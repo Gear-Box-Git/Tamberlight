@@ -6,7 +6,10 @@
 //! that many real clients to it on this computer, so both share its processors.
 //! `TL_SERVER` names another build of the server to compare with.
 //! `save` times saves to disk, which happen every ten seconds.
-//! Scenes: `battle` is everyone's ship within 5 km, `hall` everyone on foot on one pad at Vantry,
+//! `long` plays that many seconds of game time as fast as it can, saving to disk as the server does,
+//! and says how much memory it holds as it goes. Every five minutes one player leaves and returns.
+//! Scenes: `battle` is everyone's ship within 5 km, `fight` the same with every gun firing, `close`
+//! a fight within 500 m, `hall` everyone on foot on one pad at Vantry,
 //! `spread` groups of ten far apart, `join` just as they arrive.
 
 use glam::{DQuat, DVec3};
@@ -53,6 +56,7 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
         let item = game.jobs().player(*a).unwrap().first_ship;
         let pos = match scene {
             "battle" | "fight" => DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 5_000.0),
+            "close" => DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 500.0),
             "spread" => {
                 if i % 10 == 0 {
                     group = in_ball(&mut rng, 5.0e6);
@@ -74,6 +78,11 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
     }
 }
 
+/// Whether everybody holds the trigger.
+fn fights(scene: &str) -> bool {
+    matches!(scene, "fight" | "close")
+}
+
 fn control(scene: &str, i: usize, tick: Tick) -> Control {
     let t = tick.0 as f64 / 30.0 + i as f64;
     if scene == "hall" {
@@ -82,7 +91,7 @@ fn control(scene: &str, i: usize, tick: Tick) -> Control {
     }
     let rotate = DVec3::new((t * 0.7).sin(), (t * 0.4).cos(), 0.0) * 0.5;
     let throttle = if (t * 0.2).sin() > 0.0 { 0.4 } else { 0.0 };
-    Control::Pilot(PilotInput { throttle, rotate, aim: DVec3::NEG_Z, trigger: u8::from(scene == "fight"), seen: 4, ..Default::default() })
+    Control::Pilot(PilotInput { throttle, rotate, aim: DVec3::NEG_Z, trigger: u8::from(fights(scene)), seen: 4, ..Default::default() })
 }
 
 /// Full power to the guns.
@@ -99,16 +108,14 @@ fn show(what: &str, mut ms: Vec<f64>) {
     println!("  {what:<10} mean {:8.2} ms   middle {:8.2}   99% {:8.2}   worst {:8.2}", ms.iter().sum::<f64>() / ms.len() as f64, at(0.5), at(0.99), at(1.0));
 }
 
-fn alone(scene: &str, players: usize, seconds: f64) {
+/// A new world with everybody in place and in view of each other.
+fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
     let mut game = open(MemoryStorage::new());
-    let who: Vec<_> = (0..players).map(|i| AccountId(1000 + i as u128)).collect();
-    let start = Instant::now();
-    for a in &who {
+    for a in who {
         game.join(*a, "Someone").unwrap();
     }
-    println!("  joining    {:.2} ms each", start.elapsed().as_secs_f64() * 1000.0 / players as f64);
-    arrange(&mut game, scene, &who);
-    if scene == "fight" {
+    arrange(&mut game, scene, who);
+    if fights(scene) {
         game.turn_on(Preview::Combat).unwrap();
         game.step(|_, _| Control::None);
         for (i, a) in who.iter().enumerate() {
@@ -116,16 +123,29 @@ fn alone(scene: &str, players: usize, seconds: f64) {
         }
     }
     let index: HashMap<_, _> = who.iter().enumerate().map(|(i, a)| (*a, i)).collect();
-    // Everyone comes into view first; that is a one-off.
+    // Coming into view is a one-off.
     for _ in 0..6 {
         game.step(|a, t| control(scene, index[&a], t));
     }
     game.take_out();
+    game
+}
+
+fn alone(scene: &str, players: usize, seconds: f64) {
+    let who: Vec<_> = (0..players).map(|i| AccountId(1000 + i as u128)).collect();
+    let index: HashMap<_, _> = who.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+    let start = Instant::now();
+    let mut game = begin_scene(scene, &who);
+    println!("  setting up {:.2} ms each", start.elapsed().as_secs_f64() * 1000.0 / players as f64);
     let (mut steps, mut snaps, mut whole) = (vec![], vec![], vec![]);
     let (mut bytes, mut packets, mut seen, mut events) = (0, 0, 0, 0);
     let mut told = 0;
     let begin = Instant::now();
     while begin.elapsed().as_secs_f64() < seconds || steps.len() < 30 {
+        if steps.len() % 450 == 449 {
+            // Played this fast, a scene soon drifts apart. Every 15 seconds it starts afresh.
+            game = begin_scene(scene, &who);
+        }
         let t0 = Instant::now();
         game.step(|a, t| control(scene, index[&a], t));
         for (_, m) in game.take_out() {
@@ -182,6 +202,50 @@ fn saving(scene: &str, players: usize) {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+fn memory_mb(pid: &str) -> f64 {
+    let statm = std::fs::read_to_string(format!("/proc/{pid}/statm")).unwrap_or_default();
+    statm.split(' ').nth(1).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) * 4096.0 / 1.0e6
+}
+
+fn long(scene: &str, players: usize, seconds: f64) {
+    let folder = std::env::temp_dir().join(format!("tl-load-{:016x}", rand::random::<u64>()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut game = open(tl_store::SqliteStore::open(folder.join("world.tlsave")).unwrap());
+    let who: Vec<_> = (0..players).map(|i| AccountId(1000 + i as u128)).collect();
+    for a in &who {
+        game.join(*a, "Someone").unwrap();
+    }
+    arrange(&mut game, scene, &who);
+    if fights(scene) {
+        game.turn_on(Preview::Combat).unwrap();
+    }
+    let ticks = (seconds * f64::from(TICK_HZ)) as usize;
+    // Room for everything now, so that measuring does not grow.
+    let (mut plain, mut saves) = (Vec::with_capacity(ticks), Vec::with_capacity(ticks / 100));
+    plain.resize(ticks, 0.0);
+    plain.clear();
+    for n in 0..ticks {
+        if n % (ticks / 10).max(1) == 0 {
+            println!("  after {:6.2} hours of play {:7.1} MB", n as f64 / 108_000.0, memory_mb("self"));
+        }
+        let one = who[(n / 9_000) % players];
+        match n % 9_000 {
+            4_000 => game.quit(one),
+            4_300 => drop(game.join(one, "Someone").unwrap()),
+            _ => {}
+        }
+        let t = Instant::now();
+        game.step(|_, t| control(scene, 0, t));
+        drop(game.take_out());
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        if game.tick().0.is_multiple_of(300) { saves.push(ms) } else { plain.push(ms) }
+    }
+    println!("  at the end               {:7.1} MB", memory_mb("self"));
+    show("step", plain);
+    show("with save", saves);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 fn cpu_seconds(pid: u32) -> f64 {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
     let f: Vec<&str> = stat.rsplit(") ").next().unwrap_or("").split(' ').collect();
@@ -205,7 +269,7 @@ fn online(scene: &str, players: usize, seconds: f64) {
     let beside = || std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("tamberlight-server");
     let program = std::env::var_os("TL_SERVER").map_or_else(beside, PathBuf::from);
     let mut server = Command::new(program)
-        .args(if scene == "fight" { &["--preview", "combat"][..] } else { &[] })
+        .args(if fights(scene) { &["--preview", "combat"][..] } else { &[] })
         .args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--players", &players.to_string(), "--save"])
         .arg(&folder)
         .arg("--data")
@@ -229,7 +293,7 @@ fn online(scene: &str, players: usize, seconds: f64) {
     let (mut lost, mut ended, mut things, mut first, mut newest) = (0, 0, 0u64, u64::MAX, 0);
     let mut heard = vec![0u64; players];
     let mut late = 0u64;
-    let (mut told, mut shots) = (0, 0);
+    let (mut told, mut shots, mut memory) = (0, 0, 0.0);
     loop {
         let dt = last.elapsed().as_secs_f64();
         last = Instant::now();
@@ -238,7 +302,7 @@ fn online(scene: &str, players: usize, seconds: f64) {
                 match e {
                     ClientEvent::Connected { tick, rtt, .. } => {
                         *clock = Some(InputClock::new(tick, rtt.as_secs_f64()));
-                        if scene == "fight" {
+                        if fights(scene) {
                             client.request(ready());
                         }
                     }
@@ -276,13 +340,17 @@ fn online(scene: &str, players: usize, seconds: f64) {
             }
         }
         match counting {
-            None if start.elapsed() > settle => counting = Some((Instant::now(), cpu_seconds(server.id()))),
+            None if start.elapsed() > settle => {
+                memory = memory_mb(&server.id().to_string());
+                counting = Some((Instant::now(), cpu_seconds(server.id())));
+            }
             Some((since, cpu)) if since.elapsed().as_secs_f64() > seconds => {
                 let secs = since.elapsed().as_secs_f64();
                 let inside = clients.iter().filter(|c| c.1.is_some()).count();
                 heard.sort_unstable();
                 println!("  {inside} of {players} connected, {lost} dropped, {ended} ended");
                 println!("  server ran {:.1} ticks a second (30 wanted) using {:.2} processors", (newest - first) as f64 / secs, (cpu_seconds(server.id()) - cpu) / secs);
+                println!("  server holds {memory:.1} MB at the start and {:.1} MB at the end", memory_mb(&server.id().to_string()));
                 println!("  own-state snapshots a second: middle {:.1}, worst player {:.1}; {late} came with late input", heard[players / 2] as f64 / secs, heard[0] as f64 / secs);
                 if told > 0 {
                     println!("  each player: {:.0} kbit/s of combat, {:.0} shots a second", told as f64 * 0.008 / secs / players as f64, shots as f64 / secs / players as f64);
@@ -312,6 +380,8 @@ fn main() {
     println!("{mode} {scene} {players}");
     if mode == "net" {
         online(&scene, players, seconds);
+    } else if mode == "long" {
+        long(&scene, players, seconds);
     } else if mode == "save" {
         saving(&scene, players);
     } else {
