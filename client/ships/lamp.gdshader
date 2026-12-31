@@ -8,6 +8,9 @@ uniform float reach = 1.5;
 uniform int count = 0;
 uniform vec3 lamps[96];
 uniform float levels[96];
+uniform vec3 home;                  // the part's place in the ship
+uniform vec2 ends;                  // z of the tail and the nose
+uniform float dimmed = 0.0;         // 0 all lit, 1 all out, going out from the tail
 
 varying float level;
 
@@ -18,6 +21,9 @@ void vertex() {
 		float d = distance(VERTEX, lamps[i]);
 		if (d < best) { best = d; level = levels[i]; }
 	}
+	// the same sum as ShipModel._still_lit
+	float place = clamp((ends.x - VERTEX.z - home.z) / (ends.x - ends.y), 0.0, 1.0);
+	level *= clamp((place - dimmed * 1.05) / 0.05 + 1.0, 0.0, 1.0);
 }
 
 void fragment() {
