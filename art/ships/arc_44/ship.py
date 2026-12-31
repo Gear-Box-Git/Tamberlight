@@ -251,7 +251,7 @@ def cockpit(ship, skin):
     ins = ship.inside
     a, b = COCKPIT, DASH
     ins.join(rooms.floor(HULL, a, b, FLOOR, .11, "grate"))
-    ship.room("cockpit", "Cockpit", (-.62, y(a), FLOOR), (.62, y(b), CEIL), 0)
+    ship.room("cockpit", "Cockpit", (-1.1, y(a), FLOOR), (1.1, y(b), CEIL), 0)
     rooms.sheet(ship, (-1.1, y(a)), (1.1, y(b)), FLOOR-.06, .12)
     V.side_solids(ship, HULL, a, b, FLOOR, .3, .14, 1.2)
     # walls from the floor to the canopy rail, and the roof behind the glass

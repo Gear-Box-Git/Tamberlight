@@ -34,7 +34,7 @@ const WICK := {
 const COURSE := {
 	"set_course": {
 		"Busy": "Leave travel mode to end this burn first",
-		"NotAllowed": "Not enough fuel to get there",
+		"NotAllowed": "Not enough fuel to get there. A pump in the hangar or at Vantry fills the tank",
 		"NoSpace": "Something is in the way, fly clear of it first",
 		"Invalid": "Too close for a long burn, fly there yourself",
 	},
@@ -45,7 +45,32 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+const BACK := {
+	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
+	"NotAllowed": "Not while you are in a seat, holding a gun, in a fight, wanted or in prison.",
+}
+## Why a burn or its plan ended. See "burn_ended" in UiState.ship.
+const BURN_ENDED := {
+	"no_fuel": "No fuel", "broken": "The engines, the long drive or the heat panels failed", "air": "You met air",
+	"dropped": "You left travel mode", "strayed": "The ship drifted too far, set it again on the map",
+}
+## News of your own suit: a tl_core SuitNews.
+const SUIT := {
+	"AirLow": ["Air is running low. Get back aboard", "attention"],
+	"AirGone": ["The air is gone. Get inside now", "danger"],
+	"BroughtBack": ["You passed out and were brought back aboard", "attention"],
+}
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
+
+
+## News of being brought back: the words and how they look.
+static func back(news: Array) -> Array:
+	match news[0]:
+		"Wait": return ["Stand still for %d seconds and you will be brought back" % int(news[1]["seconds"]), ""]
+		"Done":
+			var fee := int(news[1]["fee"])
+			return ["You were too far out, so you were fetched home. It cost %d credits" % fee if fee > 0 else "You are back", "good"]
+	return ["You moved or were disturbed, so you were not brought back", "attention"]
 
 
 static func refusal(why: String) -> String:
@@ -74,6 +99,13 @@ const TOWER := {
 		"Landed": "You are down. Welcome to Corrin Ring.",
 		"Fined": "You landed without asking. That is a fine. Do call next time.",
 	},
+	"picket": {
+		"Cleared": "Picket 9. The arm is yours. Come in slowly, right side to us.",
+		"Queue": "The arm is taken. You are number {place}. Hold well off.",
+		"TooFast": "Too fast. Slow down or turn away.",
+		"Landed": "You are fast to the arm. Open up when you are ready.",
+		"Fined": "You docked without asking. That is a fine.",
+	},
 	"vantry": {
 		"Cleared": "You're clear for pad {pad}. Follow the lights, and mind the wind.",
 		"Queue": "Full house down here. You're number {place} in the queue. Hold where you are.",
@@ -82,8 +114,8 @@ const TOWER := {
 		"Fined": "You never called, so that's a fine. Say hello next time, it's cheaper.",
 	},
 }
-const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry"}
-const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower"}
+const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry", 51: "picket"}
+const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower", "picket": "Picket 9"}
 
 
 static func tower_name(station: int) -> String:

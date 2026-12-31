@@ -1,0 +1,17 @@
+[
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:stilts/white", "at": [3.0, 5.1, 2.95], "thick": 0.052, "long": 1.1, "points": [0.0, 1.0, 0.0], "free": 3.0},
+{"check": "ends", "what": "pipe ends in the air", "part": "sk_stair_4#0/white", "at": [3.07, 1.0, 8.2], "thick": 0.048, "long": 6.65, "points": [0.0, -0.61, 0.8], "free": 1.65, "times": 4},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "pr_tool_cart_yellow#0/steel_clean", "at": [6.47, 0.94, 7.93], "thick": 0.029, "long": 0.47, "points": [-0.98, 0.0, -0.17], "free": 1.85, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [4.59, 0.55, 19.72], "size": [0.87, 0.45, 1.5], "gap": 0.046, "nearest": "own:wrecks/white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [5.17, 0.1, 20.0], "size": [0.83, 0.16, 1.23], "gap": 0.023, "nearest": "own:footing/concrete", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [5.55, 0.44, 19.77], "size": [1.42, 0.51, 1.33], "gap": 0.052, "nearest": "own:wrecks/white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [5.92, 0.6, 19.7], "size": [1.62, 0.55, 1.47], "gap": 0.196, "nearest": "own:wrecks/white", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [5.91, 0.33, 21.06], "size": [1.17, 0.18, 1.19], "gap": 0.147, "nearest": "own:wrecks/white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "sk_counter#0/white", "at": [14.6, 5.2, -0.3], "size": [0.42, 0.29, 0.11], "gap": 0.034, "nearest": "sk_counter#0/steel", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [16.43, 0.17, 19.35], "size": [0.38, 0.09, 0.58], "gap": 0.069, "nearest": "own:wrecks/white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/rust", "at": [20.5, 2.8, 12.0], "size": [1.45, 1.1, 1.45], "gap": 0.044, "nearest": "own:wrecks/rust", "pieces": 1, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/rust", "at": [20.5, 1.68, 14.9], "size": [1.32, 1.1, 1.32], "gap": 0.053, "nearest": "own:wrecks/rust", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [22.63, 1.7, 5.07], "size": [0.27, 0.48, 0.57], "gap": 0.119, "nearest": "own:wrecks/white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "sk_bunk#0/timber_pale", "at": [23.6, 5.72, -0.63], "size": [2.0, 0.24, 0.24], "gap": 0.05, "nearest": "own:bunk/timber_pale", "pieces": 6},
+{"check": "loose", "what": "touches nothing", "part": "sk_bunk#0/white", "at": [22.8, 5.19, -0.69], "size": [0.1, 0.12, 0.12], "gap": 0.05, "nearest": "own:bunk/timber_pale", "pieces": 2}
+]

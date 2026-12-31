@@ -248,7 +248,11 @@ impl Walker {
                 map.spots.len() - 1
             }
             Goal::Crate { at, aboard } => {
-                let beside = map.nearest(if aboard { aisle } else { ground.clone() }, at, self.side % 3);
+                let beside = if aboard { map.nearest(aisle, at, self.side % 3) } else {
+                    // Left lying in the flat or its doorway.
+                    let indoors = flat.clone().filter(|i| map.spots[*i].distance(at) < 6.0);
+                    map.nearest(ground.clone().chain(indoors), at, self.side % 3)
+                };
                 let to = map.spots[beside] - at;
                 // The aisle passes within reach of every bay.
                 let here = if aboard { map.spots[beside] } else { at + to.clamp_length_max(1.3) };

@@ -1,0 +1,11 @@
+asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
+whole place,places/harrow_relay_nineteen.glb,25902,4,3,0,0,no,,,,
+door_bunk,places/harrow_relay_nineteen.glb,604,0,1,0,0,no,,,,
+door_hut,places/harrow_relay_nineteen.glb,604,0,1,0,0,no,,,,
+ground,places/harrow_relay_nineteen.glb,12800,0,0,0,0,no,,,,
+hut_trim,places/harrow_relay_nineteen.glb,4595,2,0,0,0,no,,,,
+mast,places/harrow_relay_nineteen.glb,4712,2,0,0,0,no,,,,
+pad_1_deck,places/harrow_relay_nineteen.glb,1205,0,0,0,0,no,,,,
+ridge,places/harrow_relay_nineteen.glb,1124,0,1,0,0,no,,,,
+stair_frame,places/harrow_relay_nineteen.glb,248,0,0,0,0,no,,,,
+yard,places/harrow_relay_nineteen.glb,10,0,0,0,0,no,,,,

@@ -8,6 +8,7 @@ const HURT := preload("res://fight/hurt.gdshader")
 var fight: Fight
 var _hurt: ColorRect
 var _cross: Control
+var _scope: ScopeView
 var _gun: VBoxContainer
 var _rounds: Label
 var _mode: Label
@@ -35,6 +36,8 @@ func _ready() -> void:
 	_hurt.material = ShaderMaterial.new()
 	(_hurt.material as ShaderMaterial).shader = HURT
 	add_child(_hurt)
+	_scope = ScopeView.new()
+	add_child(_scope)
 	_cross = Control.new()
 	_cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -99,6 +102,9 @@ func _process(dt: float) -> void:
 	var size := _cross.size
 	_cross.visible = not down and not quiet
 	_cross.queue_redraw()
+	_scope.closeness = 0.0 if down or quiet else fight.scoped
+	if _scope.closeness > 0.0:
+		_scope.off = _wander()
 	_show_gun(size, not down and not quiet)
 	_show_busy(size, not dead)
 	_mine.visible = not fight.prison.is_empty() and not quiet
@@ -166,6 +172,18 @@ static func _middle(c: Control, size: Vector2, y: float) -> void:
 
 
 ## Four ticks as wide apart as the shots may stray. Gone while looking through the sights.
+## Pixels for one degree, in the middle of the view.
+func _per_degree() -> float:
+	var fov := fight.ui.hud.vertical_fov(get_viewport().get_camera_3d())
+	return _cross.size.y / 2.0 / tan(deg_to_rad(fov) / 2.0) * tan(deg_to_rad(1.0))
+
+
+## How far the sights have wandered from the middle of the view, in pixels.
+func _wander() -> Vector2:
+	var off: Vector2 = Game.sway(fight.hands["sway"])
+	return Vector2(off.x, -off.y) * _per_degree()
+
+
 func _draw_cross() -> void:
 	var centre := _cross.size / 2.0
 	if fight.gun().is_empty():
@@ -174,11 +192,8 @@ func _draw_cross() -> void:
 	var shown := clampf(1.0 - fight.aimed * 2.5, 0.0, 1.0) * clampf(h["raised"] * 2.0 - 1.0, 0.0, 1.0)
 	if shown <= 0.0:
 		return
-	var fov := fight.ui.hud.vertical_fov(get_viewport().get_camera_3d())
-	var per_degree := _cross.size.y / 2.0 / tan(deg_to_rad(fov) / 2.0) * tan(deg_to_rad(1.0))
-	var gap := maxf(4.0, h["cone"] * per_degree)
-	var off: Vector2 = Game.sway(h["sway"])
-	centre += Vector2(off.x, -off.y) * per_degree
+	var gap := maxf(4.0, h["cone"] * _per_degree())
+	centre += _wander()
 	for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 		var a := centre + way * gap
 		_cross.draw_line(a, a + way * 9.0, Color(0, 0, 0, 0.5 * shown), 4.0)

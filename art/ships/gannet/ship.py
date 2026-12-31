@@ -919,7 +919,8 @@ def bridge(ship, k, up5):
     ship.solid((0, yb, z+1.2), (2.4, .12, 2.4))
     ship.room("bridge", "Bridge", (-4.5, Y(93.4), z), (4.5, 43.4, Z_ROOF-.1), 5)
     dz = .3                                                    # the pilots sit one step up to see over the nose
-    k.put(P.box(4.6, 3.6, dz, pal("#6A6A66", .7), .03, (0, 0, dz/2)), 0, 101.4, z)
+    k.put(P.box(4.6, 3.6, dz, pal("#6A6A66", .7), .03, (0, 0, dz/2)), 0, 101.4, z, solid=False)
+    k.box(-2.3, 2.3, Y(99.6), Y(103.2), z, z+dz, "floor")
     if fine():
         k.put(P.box(4.6, .06, .02, YELLOW, 0), 0, 99.65, z+dz, solid=False)
     zp = z+dz

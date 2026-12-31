@@ -130,6 +130,13 @@ jobs:
         with:
           path: *imported
           key: ${{ steps.imported.outputs.cache-primary-key }}
+  # Weighs every model. Takes a second, so it always runs.
+  budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 tools/check/budget/budget.py
   # Walks the hangar and Vantry on paper, failing if anything can no longer be reached, and builds
   # test ships with the real kit.
   art:

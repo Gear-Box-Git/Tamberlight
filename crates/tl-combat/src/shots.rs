@@ -160,7 +160,9 @@ impl Combat {
             let (Some((who, hands)), Some(gun)) = (user, guns::stats(point)) else { continue };
             let way = hands.aim.try_normalize().unwrap_or(DVec3::NEG_Z);
             let bit = if gun.kind == Damage::Stunner { STUNNERS } else { GUNS };
-            out.push(Pull { hardpoint: i, who: Some(*who), aim: way * cross - point.at, fire: hands.trigger & bit != 0, lag: hands.seen });
+            // A gunner looks from the turret, which on a big ship is a long way from the middle.
+            let eye = guns::eye(&h.sys, &h.spec, *who);
+            out.push(Pull { hardpoint: i, who: Some(*who), aim: eye + way * cross - point.at, fire: hands.trigger & bit != 0, lag: hands.seen });
         }
         out
     }
@@ -254,7 +256,7 @@ impl Combat {
         for (id, t) in near.beside(from, step.length()) {
             let h = &self.ships[id];
             // Raiders look where they shoot.
-            if *id == r.by || (r.side == Side::Raider && h.npc.is_some()) {
+            if *id == r.by || (r.side == Side::Raider && h.raider()) {
                 continue;
             }
             let drift = if quick { DVec3::ZERO } else { t.vel.linear * TICK_DT };
@@ -301,6 +303,9 @@ impl Combat {
         if before == Status::Working {
             *h.hurt_by.entry(by).or_default() += done.shield + done.plate + done.hull;
         }
+        if done.hull + done.plate > 0.0 && hit.kind != Damage::Stunner {
+            h.scorch(hit.at, done.hull + done.plate);
+        }
         let on = if done.hull > 0.0 {
             Struck::Hull
         } else if done.plate > 0.0 {
@@ -312,59 +317,69 @@ impl Combat {
         if let Some(npc) = &mut h.npc {
             npc.crew.hurt(&events);
             npc.provoked_by(by);
-        } else {
-            self.happened.push(Happened::Struck { by, victim: id, shield: done.shield, hull: done.plate + done.hull });
         }
+        self.happened.push(Happened::Struck { by, victim: id, shield: done.shield, hull: done.plate + done.hull });
         crate::tell_events(id, h, events, &mut self.out, &mut self.happened);
     }
 
     pub(crate) fn launch_missiles(&mut self, world: &World, next_id: &mut impl FnMut() -> EntityId) {
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
-            let launch = self.lock_on(world, id);
+            let h = &self.ships[&id];
+            let rack = h.sys.racks.iter().position(|n| *n > 0);
+            let tube = h.sys.tubes.iter().position(|t| t.loaded);
+            let rate = rack.and_then(|r| self.lock_rate(world, id, &h.spec.racks[r].missile, &[Role::Pilot]));
+            let tube_rate = tube.and_then(|t| self.lock_rate(world, id, &h.spec.tubes[t].torpedo, &[Role::Pilot, Role::Loader]));
             let h = self.ships.get_mut(&id).expect("listed");
-            h.launch = false;
-            if !launch {
-                continue;
+            build(&mut h.lock, rate);
+            build(&mut h.tube_lock, tube_rate);
+            let auto = h.npc.is_some();
+            let go = std::mem::take(&mut h.launch) || auto;
+            let go_tube = std::mem::take(&mut h.launch_tube) || auto;
+            if let Some(r) = rack.filter(|_| go && h.lock >= 1.0) {
+                if missiles::launch_rack(&mut h.sys, r) {
+                    h.lock = -READY;
+                    let (model, at) = (h.spec.racks[r].missile.clone(), h.spec.racks[r].at - DVec3::Y * h.spec.half.y);
+                    self.let_go(id, &model, at, next_id());
+                }
             }
-            let Some(rack) = h.sys.racks.iter().position(|n| *n > 0) else { continue };
-            let (Some(ship), true) = (h.track.now().copied(), missiles::launch_rack(&mut h.sys, rack)) else { continue };
-            h.lock = -READY;
-            h.quiet = 0.0;
-            let m = missiles_model(&h.spec.racks[rack].missile);
-            let pos = ship.pose.pos + ship.pose.rot * (h.spec.racks[rack].at - DVec3::Y * h.spec.half.y);
-            let vel = ship.vel.linear + ship.pose.forward() * m.speed * 0.3;
-            let fly = InFlight { model: m.name.clone(), from: id, target: h.target, pos, vel, hp: m.hp, left: m.burn };
-            let side = h.side();
-            self.missiles.insert(next_id(), Flying { frame: ship.pose.frame, fly, eta: f64::INFINITY, side });
+            let h = self.ships.get_mut(&id).expect("listed");
+            if let Some(t) = tube.filter(|_| go_tube && h.tube_lock >= 1.0) {
+                if missiles::launch_tube(&mut h.sys, t) {
+                    h.tube_lock = -READY;
+                    let (model, at) = (h.spec.tubes[t].torpedo.clone(), DVec3::NEG_Z * (h.spec.half.z + 4.0));
+                    self.let_go(id, &model, at, next_id());
+                }
+            }
         }
     }
 
-    /// Builds the seekers' lock on the marked ship. `true` when a missile should go.
-    fn lock_on(&mut self, world: &World, id: EntityId) -> bool {
-        let h = &self.ships[&id];
-        let ready = h.sys.manned(&h.spec, Role::Pilot) && h.sys.supply(&h.spec) > 0.0 && !h.track.held && !h.track.burning;
-        let rack = h.sys.racks.iter().position(|n| *n > 0);
-        let rate = (|| {
-            let m = missiles_model(&h.spec.racks[rack.filter(|_| ready)?].missile);
-            let t = self.ships.get(&h.target?).filter(|t| !t.track.held && t.status() != Status::Destroyed)?;
-            let me = h.track.now()?;
-            let gap = t.track.now()?.seen_from(world, me.pose.frame, self.tick)?.pose.pos - me.pose.pos;
-            if me.pose.forward().angle_between(gap) > CONE {
-                return None;
-            }
-            let sig = t.sys.signature(&t.spec, t.track.throttle, t.track.panels);
-            Some(missiles::lock_rate(m, &sig, gap.length())).filter(|r| *r > 0.0)
-        })();
-        let auto = h.npc.is_some();
+    /// Puts a missile out of the ship at `at`, ship axes, on its way to the marked ship.
+    fn let_go(&mut self, id: EntityId, model: &str, at: DVec3, new: EntityId) {
         let h = self.ships.get_mut(&id).expect("listed");
-        h.lock = match rate {
-            Some(r) => (h.lock + r * TICK_DT).min(1.0),
-            // Reaching for the next one goes on whatever the nose does.
-            None if h.lock < 0.0 => (h.lock + TICK_DT).min(0.0),
-            None => 0.0,
-        };
-        h.lock >= 1.0 && (h.launch || auto)
+        let Some(ship) = h.track.now().copied() else { return };
+        h.quiet = 0.0;
+        let m = missiles_model(model);
+        let base = ship.vel.linear;
+        let vel = base + ship.pose.forward() * m.speed * 0.3;
+        let fly = InFlight { model: m.name.clone(), from: id, target: h.target, pos: ship.pose.pos + ship.pose.rot * at, vel, base, hp: m.hp, left: m.burn };
+        let side = h.side();
+        self.missiles.insert(new, Flying { frame: ship.pose.frame, fly, eta: f64::INFINITY, side });
+    }
+
+    /// How fast this missile's seeker locks on to the marked ship, with somebody at one of the
+    /// `stations` that work it. `None` while it cannot.
+    fn lock_rate(&self, world: &World, id: EntityId, model: &str, stations: &[Role]) -> Option<f64> {
+        let h = &self.ships[&id];
+        let ready = stations.iter().any(|r| h.sys.manned(&h.spec, *r)) && h.sys.supply(&h.spec) > 0.0 && !h.track.held && !h.track.burning;
+        let t = self.ships.get(&h.target.filter(|_| ready)?).filter(|t| !t.track.held && t.status() != Status::Destroyed)?;
+        let me = h.track.now()?;
+        let gap = t.track.now()?.seen_from(world, me.pose.frame, self.tick)?.pose.pos - me.pose.pos;
+        if me.pose.forward().angle_between(gap) > CONE {
+            return None;
+        }
+        let sig = t.sys.signature(&t.spec, t.track.throttle, t.track.panels);
+        Some(missiles::lock_rate(missiles_model(model), &sig, gap.length())).filter(|r| *r > 0.0)
     }
 
     pub(crate) fn move_missiles(&mut self, world: &World) {
@@ -416,6 +431,15 @@ impl Combat {
             self.out.push((To::Seers(target), Tell::Decoy { ship: target, kind: m.lock.answer() }));
         }
     }
+}
+
+/// Moves a lock on by a tick. Below 0 the next missile is still being readied, whatever the nose does.
+fn build(lock: &mut f64, rate: Option<f64>) {
+    *lock = match rate {
+        Some(r) => (*lock + r * TICK_DT).min(1.0),
+        None if *lock < 0.0 => (*lock + TICK_DT).min(0.0),
+        None => 0.0,
+    };
 }
 
 /// A hand that wanders: a slow drift round the point meant, radians.

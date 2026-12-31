@@ -289,6 +289,10 @@ impl<S: Storage> Jobs<S> {
     pub fn jobs_of(&self, who: AccountId) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(move |j| j.has(who))
     }
+    /// Jobs under way that have points to visit.
+    pub fn with_marks(&self) -> impl Iterator<Item = &Job> + '_ {
+        self.jobs.values().filter(|j| self.content.marks.contains_key(&j.def))
+    }
     pub fn item(&self, id: ItemId) -> Option<&ItemInfo> {
         self.items.get(&id)
     }
@@ -327,8 +331,9 @@ impl<S: Storage> Jobs<S> {
 
     /// The whole jobs screen for this player, ready to send.
     pub fn screen(&self, who: AccountId) -> GameEvent {
-        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), key: o.def });
-        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect() });
+        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), notes: Vec::new(), key: o.def });
+        let lost = |j: &Job| (j.lost > 0).then(|| format!("You have lost {} percent of the pay so far.", j.lost));
+        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect(), notes: lost(j).into_iter().collect() });
         GameEvent::Jobs { offers: offers.collect(), active: active.collect(), balance: self.ledger.credits(who) }
     }
 

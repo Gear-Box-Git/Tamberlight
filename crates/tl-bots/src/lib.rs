@@ -9,6 +9,7 @@
 //! stand-in say nothing about the real server, flight or places.
 
 pub mod bot;
+pub mod decks;
 pub mod link;
 pub mod maker;
 pub mod net_link;

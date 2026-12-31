@@ -103,6 +103,8 @@ class Creature:
         self.bones, self.order = {}, []          # name -> (parent, head)
         self.prims, self.parts, self.legs = [], [], {}
         self.clips, self.meta, self.spread = [], {}, 14
+        self.clench = 0.0        # and this much tighter, so lips meet
+        self.gape = 0.0          # the jaw is modelled this far open, so there is a mouth inside; clips shut it
         self.rng = np.random.default_rng(seed)
         self.bone("root", None, (0, 0, 0))
 
@@ -118,6 +120,14 @@ class Creature:
             parent = self.bone(f"{prefix}{i + 1}", parent, p)
             out.append(parent)
         return out
+
+    def ajar(self, p):
+        """Where a point of the shut lower jaw is while modelling, with the jaw hanging open."""
+        return self.head("jaw") + rx(-self.gape) @ (np.asarray(p, float) - self.head("jaw"))
+
+    def shut(self, V):
+        """The other way: points of the open jaw as they lie when it is shut."""
+        return self.head("jaw") + (V - self.head("jaw")) @ rx(-self.gape)
 
     def head(self, b):
         return self.bones[b][1]
@@ -228,16 +238,60 @@ class Creature:
         return M / M.sum(1, keepdims=True)
 
     # -- separate hard or thin parts: teeth, claws, eyes, plates, fins
-    def part(self, V, T, weights, col, rough=0.5, bump=0.0, glow=0.0, facet=False):
-        """weights: bone name, or a list of {bone: weight} per vertex."""
+    def part(self, V, T, weights, col, rough=0.5, bump=0.0, glow=0.0, facet=False, detail=0.6, thin=0.0,
+             eye=0, rest=None, stick=None):
+        """weights: bone name, a list of {bone: weight} per vertex, or "skin" to move with the skin beneath.
+
+        col: a colour, one per vertex, a function of the points, or None (or a number) for the skin's own colour
+        (times that number). detail: strength of the fine relief. thin: how much light comes through.
+        eye: 1 an eye, 2 a dark bead; `rest` is then the direction from the middle of the ball, +Z looking out.
+        stick: (point, depth) moves the part so that the point lies on the skin, that far above it; a third entry is a direction to
+        turn until it stands straight off the skin.
+        """
         V = np.asarray(V, float)
         T = outward(V - V.mean(0), np.asarray(T, int))
         if facet:                                    # hard edges: no shared corners
             V, T = V[T].reshape(-1, 3), np.arange(T.size).reshape(-1, 3)
-        ones = np.ones(len(V))
-        self.parts.append(dict(V=V, T=T, who=weights,
-                               col=np.broadcast_to(np.asarray(col, float), (len(V), 3)).copy(),
-                               rough=ones * rough, bump=ones * bump, glow=ones * glow))
+        n, tint = len(V), None
+        if callable(col):
+            col = col(V)
+        elif col is None or np.ndim(col) == 0:
+            tint, col = 1.0 if col is None else float(col), np.ones(3)
+        full = lambda x: np.broadcast_to(np.asarray(x, float), (n,)).copy()
+        self.parts.append(dict(V=V, T=T, who=weights, tint=tint, stick=stick,
+                               col=np.broadcast_to(np.asarray(col, float), (n, 3)).copy(),
+                               rough=full(rough), bump=full(bump), glow=full(glow), detail=full(detail),
+                               thin=full(thin), eye=full(eye), rest=None if rest is None else np.asarray(rest, float)))
+
+    def settle(self, V, N, W, col):
+        """Parts that follow the skin take their place, colour and weights from it."""
+        from scipy.spatial import cKDTree
+        tree = cKDTree(V)
+        for p in self.parts:
+            if p["stick"] is not None:
+                at, deep = np.asarray(p["stick"][0], float), p["stick"][1]
+                d, i = tree.query(at, k=6)
+                w = 1 / np.maximum(d, 1e-9)
+                n = unit(N[i].T @ w)
+                near = V[i].T @ (w / w.sum())
+                if len(p["stick"]) > 2:                   # and turns to face the way the skin does there
+                    a, b = unit(p["stick"][2]), n
+                    v, k = np.cross(a, b), 1 + a @ b
+                    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+                    p["V"] = at + (p["V"] - at) @ (np.eye(3) + K + K @ K / k).T
+                p["V"] += n * (np.dot(near - at, n) + deep)
+            if p["tint"] is not None or p["who"] == "skin":
+                d, i = tree.query(p["V"], k=4)
+                w = 1 / np.maximum(d, 1e-6) ** 2
+                w /= w.sum(1, keepdims=True)
+                if p["tint"] is not None:
+                    p["col"] = (col[i] * w[..., None]).sum(1) * p["tint"]
+                    if "shade" in p:
+                        p["col"] = p["col"] * p["shade"][:, None]
+                if p["who"] == "skin":
+                    p["W"] = self._norm((W[i] * w[..., None]).sum(1))
+            if "W" not in p:
+                p["W"] = self.part_weights(p)
 
     def part_weights(self, p):
         W = np.zeros((len(p["V"]), len(self.order)))
@@ -249,8 +303,55 @@ class Creature:
                     W[i, self.order.index(b)] = x
         return W
 
-    def horn(self, bone, pts, radii, col, sides=8, rough=0.45, bump=0.15, flat=1.0, glow=0.0, facet=False):
-        """Tapered curved spike. The last radius may be near zero."""
+    def loft(self, bone, pts, radii, col, sides=12, steps=4, hint=None, ridges=None, rough=0.45, bump=0.1, **k):
+        """Smooth round body through the points. A radius may be (along hint, across it).
+
+        bone: a name, or a list with one name per span; neighbours then share the skin at each joint.
+        ridges: (how many, how deep) lengthwise ribs, as on a horn.
+        """
+        from scipy.interpolate import CubicSpline, PchipInterpolator
+        P = np.array([np.asarray(p, float) for p in pts])
+        R = np.array([np.broadcast_to(np.asarray(r, float), (2,)) for r in radii])
+        n = len(P)
+        at = np.concatenate([[0], np.cumsum(np.maximum(np.linalg.norm(np.diff(P, axis=0), axis=1), 1e-9))])
+        at /= at[-1]
+        ts = np.concatenate([np.linspace(at[i], at[i + 1], steps, endpoint=False) for i in range(n - 1)] + [[1.0]])
+        C = CubicSpline(at, P)(ts) if n > 2 else P[0] + ts[:, None] * (P[1] - P[0])
+        Q = np.maximum(PchipInterpolator(at, R)(ts), 1e-5) if n > 2 else R[0] + ts[:, None] * (R[1] - R[0])
+        D = np.gradient(C, ts, axis=0)
+        D /= np.linalg.norm(D, axis=1, keepdims=True)
+        # round off both ends
+        end = lambda i, w: [(C[i] + D[i] * w * Q[i].min() * a, Q[i] * b, D[i], ts[i]) for a, b in (((0.30, 0.86), (0.48, 0.55), (0.56, 0.02)) if sides > 9 else ((0.35, 0.70), (0.50, 0.02)))]
+        rows = (end(0, -1)[::-1] if sides > 9 else []) + list(zip(C, Q, D, ts)) + end(len(C) - 1, 1)
+        h = np.asarray(hint if hint is not None else (0.03, 1, 0.02) if abs(D[0][1]) < 0.9 else (0, 0.02, 1), float)
+        V, who, S = [], [], []
+        ang = 2 * math.pi * np.arange(sides) / sides
+        for c, q, d, t in rows:
+            f = frame(d, h)
+            h = f[:, 1]                               # carried along, so the body does not twist
+            rib = 1 - (ridges[1] * (0.5 - 0.5 * np.cos(ang * ridges[0])) if ridges else 0 * ang)
+            V.append(c + (rib * np.cos(ang))[:, None] * q[0] * f[:, 1] + (rib * np.sin(ang))[:, None] * q[1] * f[:, 2])
+            S.append(np.full(sides, t))
+            if not isinstance(bone, str):
+                x = np.interp(t, at, np.arange(n))
+                i = min(int(x), n - 2); g = x - i; w = {bone[i]: 1.0}
+                if g < 0.3 and i > 0: w = {bone[i]: 0.5 + g / 0.6, bone[i - 1]: 0.5 - g / 0.6}
+                if g > 0.7 and i < n - 2: w = {bone[i]: 0.5 + (1 - g) / 0.6, bone[i + 1]: 0.5 - (1 - g) / 0.6}
+                who += [w] * sides
+        V, S, m = np.concatenate(V), np.concatenate(S), len(rows)
+        j = np.arange(sides); j2 = (j + 1) % sides
+        T = np.concatenate([np.concatenate([np.stack([i * sides + j, i * sides + j2, (i + 1) * sides + j2], 1),
+                                            np.stack([i * sides + j, (i + 1) * sides + j2, (i + 1) * sides + j], 1)]) for i in range(m - 1)]
+                           + [np.stack([np.zeros(sides - 2, int), j[2:], j[1:-1]], 1),
+                              np.stack([np.zeros(sides - 2, int), j[1:-1], j[2:]], 1) + (m - 1) * sides])
+        if callable(col) and col.__code__.co_argcount == 2:
+            col = col(V, S)                           # also told how far along it is, 0 to 1
+        self.part(V, T, bone if isinstance(bone, str) else who, col, rough, bump, **k)
+
+    def horn(self, bone, pts, radii, col, sides=8, rough=0.45, bump=0.15, flat=1.0, glow=0.0, facet=False, **k):
+        """Tapered curved spike. The last radius may be near zero. facet: an ice splinter with flat faces."""
+        if not facet:
+            return self.loft(bone, pts, [(r, r * flat) for r in radii], col, max(sides, 5), 2 if sides < 10 else 3, None, k.pop("ridges", None), rough, bump, glow=glow, **k)
         pts = [np.asarray(p, float) for p in pts]
         V, T = [], []
         for i, (p, r) in enumerate(zip(pts, radii)):
@@ -269,28 +370,91 @@ class Creature:
         for s in range(sides):
             T.append((n, (s + 1) % sides, s))
             T.append((n + 1, n - sides + s, n - sides + (s + 1) % sides))
-        self.part(V, T, bone, col, rough, bump, glow, facet)
+        self.part(V, T, bone, col, rough, bump, glow, facet, **k)
 
-    def ball(self, bone, c, r, col, rough=0.08, seg=14, glow=0.0, pupil=None):
-        """Eye or bead. pupil: (direction, cos angle, colour)."""
+    def nail(self, bone, pts, radii, col, fold=0.24, sides=14, **k):
+        """A claw growing out of a fold of skin, so that no edge shows where it goes in."""
+        self.horn(bone, pts, radii, col, sides, **k)
+        p, q = np.asarray(pts[0], float), np.asarray(pts[1], float)
+        self.ring(bone, p * 0.8 + q * 0.2, q - p, radii[0] * 0.97, radii[0] * fold, 0.8)
+
+    def ring(self, bone, c, axis, r, thick, col=None, flat=1.0, seg=24, sides=6, **k):
+        f = frame(axis, (0.03, 1, 0.02) if abs(unit(axis)[1]) < 0.9 else (0, 0.02, 1))
         V, T = [], []
-        r = np.broadcast_to(np.asarray(r, float), (3,))
-        for i in range(seg + 1):
-            th = math.pi * i / seg
-            for j in range(seg):
-                ph = 2 * math.pi * j / seg
-                V.append((math.sin(th) * math.cos(ph), math.cos(th), math.sin(th) * math.sin(ph)))
         for i in range(seg):
-            for j in range(seg):
-                a, b = i * seg + j, i * seg + (j + 1) % seg
-                T += [(a, b, b + seg), (a, b + seg, a + seg)]
-        U = np.array(V)
-        cols = np.tile(np.asarray(col, float), (len(U), 1))
-        if pupil is not None:
-            cols[U @ unit(pupil[0]) > pupil[1]] = pupil[2]
-        self.part(np.asarray(c, float) + U * r, T, bone, cols, rough, 0.0, glow)
+            a = 2 * math.pi * i / seg
+            o = math.cos(a) * f[:, 1] + math.sin(a) * flat * f[:, 2]
+            for j in range(sides):
+                b = 2 * math.pi * j / sides
+                V.append(np.asarray(c, float) + o * (r + thick * math.cos(b)) + f[:, 0] * thick * 1.5 * math.sin(b))
+                x, y, i2, j2 = i * sides, i, (i + 1) % seg * sides, (j + 1) % sides
+                T += [(x + j, i2 + j, i2 + j2), (x + j, i2 + j2, x + j2)]
+        # `outward` works from the middle, which lies outside a ring; the sum still comes out right
+        self.part(V, T, bone, col, k.pop("rough", 0.7), k.pop("bump", 0.5), **k)
 
-    def sheet(self, grid, weights, col, thick=0.004, rough=0.5, bump=0.3, glow=0.0):
+    @staticmethod
+    def dome(rings, seg, far=math.pi):
+        """Points and triangles of a unit ball around +Z, cut off at the angle `far`; one point at each pole."""
+        shut = far > 3.14
+        th, ph = np.linspace(0, far, rings + 1)[1:rings if shut else rings + 1], 2 * math.pi * np.arange(seg) / seg
+        U = np.stack([np.outer(np.sin(th), np.cos(ph)), np.outer(np.sin(th), np.sin(ph)), np.outer(np.cos(th), np.ones(seg))], -1).reshape(-1, 3)
+        U = np.concatenate([[[0, 0, 1.0]], U] + ([[[0, 0, -1.0]]] if shut else []))
+        j = np.arange(seg); k = (j + 1) % seg
+        T = [np.stack([0 * j, 1 + j, 1 + k], 1)]
+        for i in range(len(th) - 1):
+            a = 1 + i * seg
+            T += [np.stack([a + j, a + seg + j, a + seg + k], 1), np.stack([a + j, a + seg + k, a + k], 1)]
+        if shut:
+            a = 1 + (len(th) - 1) * seg
+            T.append(np.stack([a + j, 0 * j + len(U) - 1, a + k], 1))
+        return U, np.concatenate(T)
+
+    def ball(self, bone, c, r, col, rough=0.08, seg=14, glow=0.0, **k):
+        U, T = self.dome(max(4, seg * 2 // 3), seg)
+        self.part(np.asarray(c, float) + U * np.broadcast_to(np.asarray(r, float), (3,)), T, bone, col, rough, 0.0, glow, **k)
+
+    def eye(self, bone, c, r, look, kind=1, up=(0, 1, 0), opening=(1.0, 0.72), lid=0.42, tint=0.75, seg=26, stick=None):
+        """An eyeball that the shader paints (iris, pupil, blinking), held by two lids.
+
+        look: which way it faces. opening: half width and height of the gap, as sines. lid: how far the lids
+        spread over the skin, in eye radii; 0 leaves a bare ball.
+        """
+        F = frame(look, up)
+        F = np.stack([np.cross(F[:, 1], F[:, 0]), F[:, 1], F[:, 0]], 1)     # columns: across, up, out
+        c = np.asarray(c, float)
+        U, T = self.dome(seg // 2, seg, math.pi * 0.66)
+        bulge = 1 + 0.07 * np.clip((U[:, 2] - 0.72) / 0.28, 0, 1) ** 1.5    # the cornea stands out a little
+        self.part(c + (U * bulge[:, None] * r) @ F.T, T, bone, (0.02, 0.018, 0.016), 0.05, 0.0, detail=0.0, eye=kind, rest=U, stick=stick)
+        if not lid:
+            return
+        m, V, T, C = 40, [], [], []
+        # rings from the wet edge, over the rim of the lid and down into the skin: (spread, distance out)
+        prof = [(0.00, 0.99), (0.02, 1.07), (0.09, 1.13), (0.20, 1.14), (0.42, 1.09), (0.70, 0.98), (1.0, 0.80)]
+        for e, (s, out) in enumerate(prof):
+            for j in range(m):
+                a = 2 * math.pi * j / m
+                x, y = math.cos(a), math.sin(a)
+                # almond: pointed corners, upper lid fuller than the lower
+                w, h = opening[0], opening[1] * (1.0 if y > 0 else 0.86)
+                gap = np.array([w * x, h * y * (1 - 0.25 * x * x)])
+                g = np.linalg.norm(gap)
+                th = math.asin(min(g, 0.995)) + s * lid * (1.15 if y > 0 else 0.95) * 1.5
+                q = gap / max(g, 1e-9)
+                V.append(c + r * out * (F @ np.array([q[0] * math.sin(th), q[1] * math.sin(th), math.cos(th)])))
+                C.append((0.45, 0.7, 0.85, 0.95, 1.0, 1.0, 1.0)[e] * (tint + (1 - tint) * s))
+            if e:
+                for j in range(m):
+                    a, b = (e - 1) * m + j, (e - 1) * m + (j + 1) % m
+                    T += [(a, b, b + m), (a, b + m, a + m)]
+        T = np.array(T)
+        V = np.array(V)
+        f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        if np.einsum("ij,ij->", f, V[T[:, 0]] - c) < 0:
+            T = T[:, ::-1]
+        self.part(V, T, bone, 1.0, np.repeat([0.25, 0.35, 0.55, 0.65, 0.7, 0.75, 0.75], m), 0.25, detail=0.8, stick=stick)
+        self.parts[-1].update(T=T, shade=np.array(C))
+
+    def sheet(self, grid, weights, col, thick=0.004, rough=0.5, bump=0.3, glow=0.0, thin=0.0, detail=0.4):
         """Thin fin from a grid of points [n][m], closed on both sides."""
         G = np.asarray(grid, float)
         n, m = G.shape[:2]
@@ -298,7 +462,8 @@ class Creature:
         N = np.cross(du, dv)
         N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9)
         P, w = G.reshape(-1, 3), [x for row in weights for x in row]
-        V = np.concatenate([P + N.reshape(-1, 3) * thick / 2, P - N.reshape(-1, 3) * thick / 2])
+        half = (np.broadcast_to(np.asarray(thick, float), (n, m)) / 2).reshape(-1, 1)
+        V = np.concatenate([P + N.reshape(-1, 3) * half, P - N.reshape(-1, 3) * half])
         T, o = [], n * m
         for i in range(n - 1):
             for j in range(m - 1):
@@ -309,12 +474,13 @@ class Creature:
         for a, b in zip(rim, rim[1:] + rim[:1]):
             T += [(a, a + o, b + o), (a, b + o, b)]
         c = np.asarray(col, float)
+        rough, thin = [np.concatenate([np.asarray(x, float).reshape(-1)] * 2) if np.ndim(x) == 2 else x for x in (rough, thin)]
         if c.ndim == 3:
             c = np.concatenate([c.reshape(-1, 3)] * 2)
         g = np.asarray(glow, float)
         if g.ndim == 2:
             g = np.concatenate([g.reshape(-1)] * 2)
-        self.part(V, T, w + w, c, rough, bump, g)
+        self.part(V, T, w + w, c, rough, bump, g, detail=detail, thin=thin)
 
     # ------------------------------------------------------------ legs
     def leg(self, name, bones, tip, contact=None):
@@ -457,6 +623,8 @@ def add_clip(c, name, seconds, fn, loop=True, speed=0.0, turn=0.0, side=0.0,
         p = Pose(c)
         short = fn(p, u, u * seconds) or 0.0
         worst = max(worst, short)
+        if c.gape:
+            p.turn("jaw", x=c.gape + c.clench)
         p.solve()
         frames.append(p)
     SETTLED = False
@@ -502,7 +670,7 @@ def add_clip(c, name, seconds, fn, loop=True, speed=0.0, turn=0.0, side=0.0,
 
 # ---------------------------------------------------------------- unwrap and bake
 def finish(c, paint, detail, out, size=2048):
-    """paint(V, N, W) -> dict(col, rough, bump, glow) for the skin."""
+    """paint(c, V, N, W) -> dict(col, rough, bump, glow) for the skin."""
     import bpy, os
     from PIL import Image
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -522,17 +690,19 @@ def finish(c, paint, detail, out, size=2048):
     N = np.array([v.normal[:] for v in m2.vertices])
     T = np.array([t.vertices[:] for t in m2.loop_triangles])
     W = c.skin_weights(V, T)
-    look = paint(V, N, W)
+    look = paint(c, V, N, W)
+    skin = (V, N, W)
     full = lambda k, dflt: np.broadcast_to(np.asarray(look.get(k, dflt), float), (len(V),)).copy()
-    P = [dict(V=V, T=T, W=W, col=look["col"], rough=full("rough", 0.7),
-              bump=full("bump", 1.0), glow=full("glow", 0.0))] + c.parts
-    for p in c.parts:
-        p["W"] = c.part_weights(p)
+    c.settle(V, N, W, np.clip(look["col"], 0, 1))
+    P = [dict(V=V, T=T, W=W, col=look["col"], rough=full("rough", 0.7), bump=full("bump", 1.0), glow=full("glow", 0.0),
+              detail=full("detail", 1.0), thin=full("thin", 0.0), eye=full("eye", 0.0), rest=None)] + c.parts
     off = np.cumsum([0] + [len(p["V"]) for p in P])
     cat = lambda k: np.concatenate([p[k] for p in P])
     V, W, col = cat("V"), cat("W"), np.clip(cat("col"), 0, 1)
     T = np.concatenate([p["T"] + o for p, o in zip(P, off)])
     rough, bump, glow = cat("rough"), cat("bump"), cat("glow")
+    rest = np.concatenate([p["V"] if p["rest"] is None else p["rest"] for p in P])
+    fine = np.stack([cat("detail"), cat("thin")], 1)
 
     bpy.data.objects.remove(ob)
     me = bpy.data.meshes.new(c.name)
@@ -541,6 +711,8 @@ def finish(c, paint, detail, out, size=2048):
     for nm, r, g, b in (("col", *col.T), ("mask", rough, bump, glow)):
         a = me.attributes.new(nm, "FLOAT_COLOR", "POINT")
         a.data.foreach_set("color", np.stack([r, g, b, np.ones(len(V))], 1).astype(np.float32).ravel())
+    a = me.attributes.new("own", "FLOAT_COLOR", "POINT")
+    a.data.foreach_set("color", np.repeat((np.arange(len(V)) < len(skin[0])).astype(np.float32), 4))
     ob = bpy.data.objects.new(c.name, me)
     bpy.context.scene.collection.objects.link(ob)
     bpy.context.view_layer.objects.active = ob
@@ -591,6 +763,13 @@ def finish(c, paint, detail, out, size=2048):
         return a.reshape(dim, dim, 4)[::-1, :, :3]
 
     A = bake("COL", hsv.outputs[0], size)
+    # The skin is painted point by point of the picture, so markings are as sharp as it allows.
+    geo = nd("ShaderNodeNewGeometry")
+    here, way = bake("WHERE", geo.outputs["Position"], size), bake("WAY", geo.outputs["Normal"], size)
+    for l in list(acol.outputs["Color"].links): nt.links.remove(l)
+    hsv.inputs["Color"].default_value = (1, 1, 1, 1)
+    shade, own = bake("SHADE", hsv.outputs[0], size), nd("ShaderNodeAttribute", attribute_name="own")
+    A = _repaint(c, paint, skin, A, shade, here, way, bake("OWN", own.outputs["Color"], size)[..., 0] > 0.5)
     M = bake("MASK", mask.outputs["Color"], size // 2)
     Nm = bake("NORMAL", None, size)
     sc.world.light_settings.distance = c.meta["size"] * 0.25
@@ -614,12 +793,33 @@ def finish(c, paint, detail, out, size=2048):
     first = np.full(len(uq), -1); first[inv.ravel()[::-1]] = np.arange(nl)[::-1]
     vi = uq[:, 0]
     uvs = uv[first]; uvs[:, 1] = 1 - uvs[:, 1]
-    write_glb(c, V[vi], nrm[vi], uvs, W[vi], inv.reshape(-1, 3), images, out)
+    legs = [i for i, b in enumerate(c.order) if any(b in L["bones"] for L in c.legs.values())]
+    limb = np.clip(W[:, legs].sum(1), 0, 1) if legs else np.zeros(len(V))
+    # for the skin shader: which way the skin faced at rest, where it was, and how to treat it
+    lean = np.abs(nrm) ** 4
+    lean = (lean / np.maximum(lean.sum(1, keepdims=True), 1e-9))[:, :2]
+    extra = [lean[vi], rest[vi][:, :2], np.stack([rest[:, 2], cat("eye")], 1)[vi], fine[vi], np.stack([limb, 0 * limb], 1)[vi]]
+    write_glb(c, V[vi], nrm[vi], uvs, W[vi], inv.reshape(-1, 3), images, out, extra)
     # flat colours for quick looks without a renderer
     c.meta["tris"] = len(T)
     c.meta["bounds"] = [np.round(V.min(0), 3).tolist(), np.round(V.max(0), 3).tolist()]
     print(f"{c.name}: {len(T)} triangles, {len(c.order)} joints, {len(c.clips)} clips, "
           f"{os.path.getsize(out) / 1e6:.1f} MB")
+
+
+def _repaint(c, paint, skin, A, shade, here, way, own):
+    from scipy.spatial import cKDTree
+    A = A.copy()
+    tree, at = cKDTree(skin[0]), np.argwhere(own)
+    for k in range(0, len(at), 200000):
+        i, j = at[k:k + 200000].T
+        P, N = here[i, j].astype(float), way[i, j].astype(float)
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        d, n = tree.query(P, k=3)
+        w = 1 / np.maximum(d, 1e-6)
+        W = (skin[2][n] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
+        A[i, j] = np.clip(paint(c, P, N, W)["col"], 0, 1) * shade[i, j]
+    return A
 
 
 def _node(nt, t, **k):
@@ -655,7 +855,7 @@ def _detail(nt, tc, d):
 
 
 # ---------------------------------------------------------------- .glb writer
-def write_glb(c, V, N, UV, W, T, images, out):
+def write_glb(c, V, N, UV, W, T, images, out, extra=()):
     blob, views, acc = bytearray(), [], []
 
     def view(data, target=None):
@@ -693,7 +893,8 @@ def write_glb(c, V, N, UV, W, T, images, out):
     prim = dict(attributes=dict(
         POSITION=accessor(f32(V), 5126, "VEC3", 34962, True), NORMAL=accessor(f32(N), 5126, "VEC3", 34962),
         TEXCOORD_0=accessor(f32(UV), 5126, "VEC2", 34962),
-        JOINTS_0=accessor(ji.astype(np.uint8), 5121, "VEC4", 34962), WEIGHTS_0=accessor(f32(jw), 5126, "VEC4", 34962)),
+        JOINTS_0=accessor(ji.astype(np.uint8), 5121, "VEC4", 34962), WEIGHTS_0=accessor(f32(jw), 5126, "VEC4", 34962),
+        **{f"TEXCOORD_{i + 1}": accessor(f32(e), 5126, "VEC2", 34962) for i, e in enumerate(extra)}),
         indices=accessor(T.astype(np.uint32).ravel(), 5125, "SCALAR", 34963), material=0)
     ik = list(images)
     folder = os.path.join(os.path.dirname(out), "tex")

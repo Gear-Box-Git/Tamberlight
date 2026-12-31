@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_fighting()
 	_clothes()
 	_sitting()
+	_touching()
 	await _course()
 	print("FAILED: %d" % failed if failed else "all passed")
 	quit(1 if failed else 0)
@@ -209,9 +210,87 @@ func _sitting() -> void:
 	rig.set_first_person(true)
 	rig.set_first_person(false)
 	var under: bool = not boots.is_empty() and not (boots + pack).any(func(m): return m.visible)
+	rig.set_covered(PackedStringArray(["suit_pressure", "gloves", "ring_neck"]))
+	var skin: Array = rig.get_skeleton().find_children("suit_skin*", "MeshInstance3D", true, false) + rig.get_skeleton().find_children("skin_hands*", "MeshInstance3D", true, false)
+	check(skin.any(func(m): return m.visible), "with the pressure suit taken off, the skin suit shows")
 	rig.set_covered(PackedStringArray())
 	check(under and boots.any(func(m): return m.visible) and shown.call(0), "suit parts stay hidden under armour, and come back")
 	rig.free()
+
+
+## Skins the real meshes of every body in both outfits and looks for hands inside the clothes.
+func _touching() -> void:
+	for who: String in ["body_m", "body_f", "body_m2", "body_f2"]:
+		for wear: String in ["work", "suit_dray"]:
+			var rig := _rig("res://assets/character/%s.glb" % who, "res://assets/character/%s_%s.glb" % [wear, who])
+			var clothes := ["coverall_lod1"] if wear == "work" else ["suit_pressure_lod1"]
+			var hands := ["skin_hands_lod1"] if wear == "work" else ["gloves_lod1"]
+			var arm := ["clavicle", "upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"]
+			var worst := {}
+			var soles := INF
+			for stance: int in [6, 0, 1]:
+				for i in 100:
+					var go := Vector3.ZERO if stance == 6 else Vector3(0, 0, -1.2)
+					rig.set_motion(go * i * DT, Basis.IDENTITY, go, stance, 0.0, 0.0)
+					rig.advance(DT)
+					if i in [70, 84, 98]:
+						var body := _skinned(rig, clothes, func(bone): return not arm.any(func(n): return bone.begins_with(n)), 1)
+						for p in _skinned(rig, hands, func(_bone): return true, 5):
+							worst[stance] = maxf(worst.get(stance, -INF), _inside(p[0], body))
+						for p in _skinned(rig, ["boots_lod1"], func(_bone): return true, 1):
+							soles = minf(soles, p[0].y)
+			check(worst.values().all(func(d): return d < 0.012), "%s in %s: hands lie on the body, not in it (sitting %.3f, walking %.3f, crouched %.3f m)"
+					% [who, wear, worst[6], worst[0], worst[1]])
+			check(absf(soles) < 0.01, "and the soles are on the floor (%.3f m)" % soles)
+			rig.free()
+
+
+## [point, normal] of every so many-th vertex that mostly follows a bone `wanted` says yes to, in the person's space.
+func _skinned(rig: Node3D, names: Array, wanted: Callable, every: int) -> Array:
+	var out := []
+	var skeleton: Skeleton3D = rig.get_skeleton()
+	for m: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
+		if not str(m.name) in names:
+			continue
+		var turns: Array[Transform3D] = []
+		var yes: Array[bool] = []
+		for i in m.skin.get_bind_count():
+			var bone := skeleton.find_bone(m.skin.get_bind_name(i)) if m.skin.get_bind_name(i) else m.skin.get_bind_bone(i)
+			turns.append(skeleton.transform * skeleton.get_bone_global_pose(bone) * m.skin.get_bind_pose(i))
+			yes.append(wanted.call(skeleton.get_bone_name(bone)))
+		for surface in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(surface)
+			var each: int = a[Mesh.ARRAY_BONES].size() / a[Mesh.ARRAY_VERTEX].size()
+			for v in range(0, a[Mesh.ARRAY_VERTEX].size(), every):
+				var at := Vector3.ZERO
+				var out_of := Vector3.ZERO
+				var most := 0
+				for k in each:
+					var w: float = a[Mesh.ARRAY_WEIGHTS][v * each + k]
+					if w > a[Mesh.ARRAY_WEIGHTS][v * each + most]:
+						most = k
+					if w > 0.0:
+						var t := turns[a[Mesh.ARRAY_BONES][v * each + k]]
+						at += w * (t * a[Mesh.ARRAY_VERTEX][v])
+						out_of += w * (t.basis * a[Mesh.ARRAY_NORMAL][v])
+				if yes[a[Mesh.ARRAY_BONES][v * each + most]]:
+					out.append([at, out_of.normalized()])
+	return out
+
+
+## How deep a point is under the nearest piece of a surface.
+func _inside(p: Vector3, surface: Array) -> float:
+	# Pockets, flaps and hems have a back, whose corners face inwards. A point is in the clothes only
+	# if all the nearest corners say so.
+	var near: Array = []
+	for s: Array in surface:
+		var d: float = p.distance_squared_to(s[0])
+		if d < 0.01:
+			near.append([d, (s[0] - p).dot(s[1])])
+	if near.is_empty():
+		return -1.0
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return near.slice(0, 6).reduce(func(least: float, n: Array) -> float: return minf(least, n[1]), INF)
 
 
 func _footfalls() -> void:

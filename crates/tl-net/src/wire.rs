@@ -362,7 +362,8 @@ fn fight_sizes_ok(f: &FightAction) -> bool {
         F::Rest { point, .. } | F::Browse { point, .. } | F::Labour { point, .. } => point.len() <= MAX_POINT,
         F::Buy { point, id, count, .. } => point.len() <= MAX_POINT && id.len() <= MAX_POINT && (1..=MAX_COUNT).contains(count),
         F::Throw { kind, dir } => kind.len() <= MAX_POINT && dir.is_finite() && (0.5..2.0).contains(&dir.length()),
-        F::FitPart { part, .. } => part.len() <= MAX_POINT,
+        F::FitPart { part, .. } | F::RemovePart { part, .. } => part.len() <= MAX_POINT,
+        F::TakeOff { slot } => slot.len() <= MAX_POINT,
         _ => true,
     }
 }

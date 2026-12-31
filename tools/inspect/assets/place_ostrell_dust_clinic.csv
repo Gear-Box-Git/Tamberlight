@@ -1,0 +1,8 @@
+asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
+whole place,places/ostrell_dust_clinic.glb,33091,1,0,0,0,no,,,,
+clinic,places/ostrell_dust_clinic.glb,15311,1,0,0,0,no,,,,
+door_dust,places/ostrell_dust_clinic.glb,316,0,0,0,0,no,,,,
+door_stores,places/ostrell_dust_clinic.glb,316,0,0,0,0,no,,,,
+door_surgery,places/ostrell_dust_clinic.glb,316,0,0,0,0,no,,,,
+door_triage,places/ostrell_dust_clinic.glb,316,0,0,0,0,no,,,,
+door_ward,places/ostrell_dust_clinic.glb,316,0,0,0,0,no,,,,

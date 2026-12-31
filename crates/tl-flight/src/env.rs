@@ -25,6 +25,10 @@ pub struct Env {
     pub rest: DVec3,
     /// The surface under the ship. `None` when nothing solid is near.
     pub ground: Option<Ground>,
+    /// Something solid is close enough to hit when turning on the spot, so the computer must not turn
+    /// the ship by itself, nor light a burn.
+    #[serde(default)]
+    pub crowded: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

@@ -20,6 +20,7 @@ var _head := &""
 var _on := false
 var _calm := INF
 var _layers := 0
+var _straps: SlateStraps
 
 
 ## `head` is a tool head such as &"Beam", or empty for no tool in hand. `on`: it is working now.
@@ -42,10 +43,16 @@ func show_tool(head: StringName, on: bool) -> void:
 func wear_slate(it: UiWristSlate) -> void:
 	if slate != null:
 		slate.queue_free()
+	if _straps != null:
+		_straps.queue_free()
+		_straps = null
 	slate = it
 	_layers = 0
 	if it != null:
 		rig.slate_mount().add_child(it)
+		_straps = SlateStraps.new()
+		rig.slate_mount().add_child(_straps)
+		_straps.fit(rig.slate_straps())
 
 
 func _process(dt: float) -> void:

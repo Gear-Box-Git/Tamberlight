@@ -1521,3 +1521,164 @@ fn no_mixture_of_poses_breaks_the_numbers() {
     }
     faults.done();
 }
+
+/// Every body in thin clothes, and in a suit that is a good deal thicker.
+fn dressed() -> Vec<(String, Rig)> {
+    let mut out = vec![];
+    for (name, rig) in rigs() {
+        let mut suit = rig.clone();
+        for part in super::Part::ALL {
+            let points: Vec<Vec3> = rig.shells.outline(&rig, part, 1.2);
+            suit.shells.measure(&rig, part, &points);
+        }
+        out.push((name.to_string(), rig));
+        out.push((format!("{name} in a suit"), suit.on_soles(0.022)));
+    }
+    out
+}
+
+/// Tips and joints of the fingers and thumb of one hand, and the wrist.
+fn hand_points(rig: &Rig, f: &Frame, i: usize) -> Vec<Vec3> {
+    let first = Bone::Thumb1L as usize + 15 * i;
+    let mut p = vec![f.at([Bone::HandL, Bone::HandR][i])];
+    for k in 0..5 {
+        let j = |n: usize| f.pose.pos[first + 3 * k + n];
+        let last = first + 3 * k + 2;
+        let tip = f.pose.rot[last] * (rig.rest[last] - rig.rest[last - 1]) * 0.9;
+        p.extend([j(0), j(1), j(2), j(2) + tip]);
+    }
+    p
+}
+
+/// How far a point is from the nearest of the trunk and thighs; negative inside.
+fn off_body(rig: &Rig, f: &Frame, p: Vec3) -> f32 {
+    let s = &rig.shells;
+    [&s.trunk, &s.thighs[0], &s.thighs[1]]
+        .map(|shell| shell.near(rig, &f.pose.rot, &f.pose.pos, p).gap)
+        .into_iter()
+        .fold(f32::MAX, f32::min)
+}
+
+#[test]
+fn free_hands_stay_out_of_the_body() {
+    let mut faults = Faults::default();
+    for (name, rig) in dressed() {
+        for (speed, deg, stance) in gaits() {
+            // Once under way: smoothness comes first in the first strides of a sprint from nothing.
+            let frames = play(&rig, 4.0, &floor, walking(speed, deg, stance));
+            for (n, f) in frames.iter().enumerate().skip(110) {
+                for i in 0..2 {
+                    let gap = hand_points(&rig, f, i)
+                        .into_iter()
+                        .map(|p| off_body(&rig, f, p))
+                        .fold(f32::MAX, f32::min);
+                    faults.check(gap > 0.0, || {
+                        format!("{name}, {speed} m/s at {deg}, {stance:?}: hand {i} is {gap:.3} m in the body in frame {n}")
+                    });
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn seated_hands_lie_on_the_thighs() {
+    let mut faults = Faults::default();
+    for (name, rig) in dressed() {
+        let size = rig.at(Bone::ThighL).y / 0.93;
+        for seat in [0.36, 0.45, 0.55] {
+            let frames = play(&rig, 1.5, &floor, |t| AnimInput {
+                stance: Stance::Seated,
+                seat_height: seat * size,
+                look_yaw: (t * 2.0).sin() as f32,
+                ..standing()
+            });
+            for f in &frames[40..] {
+                for i in 0..2 {
+                    let thigh = &rig.shells.thighs[i];
+                    let gaps: Vec<f32> = hand_points(&rig, f, i)
+                        .into_iter()
+                        .map(|p| thigh.near(&rig, &f.pose.rot, &f.pose.pos, p).gap)
+                        .collect();
+                    let least = gaps.iter().copied().fold(f32::MAX, f32::min);
+                    faults.check(least > 0.0, || {
+                        let at = gaps.iter().position(|g| *g == least).unwrap();
+                        format!("{name}, seat {seat}: point {at} of hand {i} is {least:.3} m in the thigh")
+                    });
+                    // Index to little finger: the tips touch.
+                    for tip in [8, 12, 16, 20] {
+                        faults.check(gaps[tip] < 0.03, || {
+                            format!("{name}, seat {seat}: a finger hovers {:.3} m up", gaps[tip])
+                        });
+                    }
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn idle_fingers_are_a_little_bent_and_side_by_side() {
+    for (name, rig) in rigs() {
+        let frames = play(&rig, 2.0, &floor, walking(1.4, 0.0, Stance::Stand));
+        for f in &frames[60..] {
+            for i in 0..2 {
+                let at = |k: usize| f.pose.pos[Bone::Thumb1L as usize + 15 * i + k];
+                let way = |k: usize| (at(k + 1) - at(k)).normalize();
+                for finger in 1..5 {
+                    let bend = way(3 * finger).angle_between(way(3 * finger + 1));
+                    assert!((0.25..1.3).contains(&bend), "{name}: finger bent {bend:.2}");
+                }
+                let fan = way(3).angle_between(way(12));
+                assert!(fan < 0.45, "{name}: fingers spread {fan:.2} rad");
+                let thumb = way(1).angle_between(way(3));
+                assert!(thumb < 0.9, "{name}: thumb sticks out {thumb:.2} rad");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_folded_slate_lies_along_the_arm_and_clear_of_the_body() {
+    let mut faults = Faults::default();
+    for (name, rig) in dressed() {
+        // The lid is as long as a small person's whole forearm.
+        if name.starts_with("short") {
+            continue;
+        }
+        let mut poses = vec![(
+            "sitting",
+            play(&rig, 1.5, &floor, |_| AnimInput {
+                stance: Stance::Seated,
+                ..standing()
+            }),
+        )];
+        for (what, speed) in [("standing", 0.0), ("walking", 1.4)] {
+            poses.push((
+                what,
+                play(&rig, 2.0, &floor, walking(speed, 0.0, Stance::Stand)),
+            ));
+        }
+        for (what, frames) in poses {
+            for f in &frames[60..] {
+                let m = f.pose.slate;
+                let along = (f.at(Bone::HandL) - f.at(Bone::LowerArmL)).normalize();
+                let off = along.angle_between(m.rot * Vec3::X);
+                faults.check(off < 0.3, || {
+                    format!("{name}, {what}: slate {off:.2} rad off the arm")
+                });
+                for x in [-0.12, 0.0, 0.12] {
+                    for z in [0.0, 0.08, 0.17] {
+                        let gap = off_body(&rig, f, m.pos + m.rot * Vec3::new(x, 0.0, z));
+                        faults.check(gap > -0.01, || {
+                            format!("{name}, {what}: slate is {gap:.3} m in the body")
+                        });
+                    }
+                }
+            }
+        }
+    }
+    faults.done();
+}

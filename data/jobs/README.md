@@ -5,6 +5,7 @@
 - `contracts.ron`: what players can ask each other for.
 - `clients.ron`: who gives out work, who speaks for them, and who their rival is.
 - `marks.ron`: where the gates, scan points and other places of a step are, by the job's key. A step that has them is counted by the server, in order. `crates/tl-jobs/src/marks.rs` explains the fields.
+- `cases.ron`: the suspects and clues of an investigation, by the job's key. `crates/tl-jobs/src/cases.rs` explains the fields. The server picks who did it for each job taken.
 - `sites.ron`: extra spots. Every place and spot in `data/characters/setting/places.ron` is a site already, as `sill_camp.clinic` or `ondra_rings`.
 
 Types, with a comment on every field, are in `crates/tl-jobs/src/content.rs` (`JobDef`, `Step`, `Goal`, `Verb`, `Prop`, `Mishap`, `Score`).

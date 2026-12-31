@@ -25,7 +25,8 @@ def main():
     many = a.columns * a.rows
     for k in range(0, len(views), many):
         some = views[k:k + many]
-        tall = a.wide * 9 // 16
+        w, h = Image.open(a.folder / f"{some[0]['name']}.jpg").size
+        tall = a.wide * h // w
         sheet = Image.new("RGB", (a.wide * a.columns, (tall + 24) * -(-len(some) // a.columns)))
         pen = ImageDraw.Draw(sheet)
         for i, v in enumerate(some):

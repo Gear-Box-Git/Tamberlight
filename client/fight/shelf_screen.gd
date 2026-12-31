@@ -12,6 +12,7 @@ var _money: Label
 var _tabs: HFlowContainer
 var _rows: VBoxContainer
 var _side: VBoxContainer
+var _bench: Button
 
 
 func build() -> void:
@@ -35,7 +36,13 @@ func build() -> void:
 	_rows = UiKit.vbox(0)
 	left.add_child(UiKit.scroll(_rows))
 	_side = UiKit.vbox(8)
-	columns.add_child(UiKit.scroll(_side))
+	var right := UiKit.vbox(12)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(right)
+	_bench = UiKit.button("Work on your guns", func() -> void: go.emit("workbench"))
+	_bench.set_meta("key", "workbench")
+	right.add_child(_bench)
+	right.add_child(UiKit.scroll(_side))
 	hint("", "Buy or move", "Enter")
 	hint("menu", "Back")
 	state.changed.connect(_on_changed)
@@ -106,14 +113,29 @@ func _row(r: Dictionary) -> Control:
 	words.add_child(UiKit.wrapped(str(r["line"]).replace(" · ", ", ")))
 	h.add_child(words)
 	var short: bool = state.money != null and float(state.money) < r["price"]
+	if r["left"] != null:
+		h.add_child(UiKit.label("Sold out" if r["left"] == 0 else "%d left" % r["left"], "Quiet", "attention" if r["left"] == 0 else ""))
 	h.add_child(UiKit.label(UiWords.number(r["price"]), "Row", "attention" if short else ""))
-	return UiFillButton.make(h, func() -> void:
+	var buy := UiFillButton.make(h, func() -> void:
 		_ask({"type": "Buy", "id": r["id"], "count": 1}), "buy:" + r["id"])
+	if r["kind"] != "gun":
+		return buy
+	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var both := UiKit.hbox(8)
+	both.add_child(buy)
+	var test := UiKit.button("Try it", func() -> void:
+		RangeScreen.trying = {"id": r["id"], "parts": [], "seed": 0}
+		go.emit("range"), "RowButton")
+	test.set_meta("key", "try:" + r["id"])
+	both.add_child(test)
+	return both
 
 
 func _fill_side() -> void:
 	UiKit.clear(_side)
 	var kit: Dictionary = state.fight.get("kit", {})
+	# Medicine counters have no bench.
+	_bench.visible = not kit.is_empty() and kit["guns"].size() > 0 and state.shelf.get("point") != "term_clinic"
 	if kit.is_empty():
 		return
 	_side.add_child(UiKit.label("On you", "Heading"))
@@ -137,23 +159,14 @@ func _fill_side() -> void:
 	if stored.is_empty():
 		_side.add_child(UiKit.wrapped("Nothing yet. What you cannot carry or wear is kept here.", "Quiet"))
 	for i in stored.size():
-		var id: String = stored[i]
-		var part := _part_for(id)
-		if part >= 0:
-			_side.add_child(_mine(FightWords.thing(id), "Fit to %s" % kit["guns"][part]["name"], "fit:%d" % i,
-				func() -> void: _ask({"type": "FitPart", "gun": part, "part": id})))
+		var id: String = stored[i]["id"]
+		# Parts go on at the bench, and suits have a locker of their own, but nothing stored is hidden here.
+		if not GearBook.part(id).is_empty():
+			_side.add_child(UiKit.fact(GearBook.part(id)["name"], "Gun part"))
+		elif stored[i]["sides"] != null:
+			_side.add_child(UiKit.fact(FightWords.thing(id), UiWords.percent(GearStage.condition(stored[i]))))
 		else:
 			_side.add_child(_mine(FightWords.thing(id), "Take it", "take:%d" % i, func() -> void: _ask({"type": "Take", "stored": i})))
-
-
-## The gun a stored part would go on: the one in hand, or else the first. -1 if it is no part.
-func _part_for(id: String) -> int:
-	if not id.get_slice("_", 0) in GunModel.PLACES:
-		return -1
-	var kit: Dictionary = state.fight["kit"]
-	if kit["guns"].is_empty():
-		return -1
-	return kit["in_hand"] if kit["in_hand"] != null else 0
 
 
 func _mine(name: String, line: String, key: String, pressed: Callable) -> Control:

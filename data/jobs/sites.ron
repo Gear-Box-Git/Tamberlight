@@ -3,5 +3,6 @@
     "corrin.hangar": (name: "Your hangar, Corrin Ring", station: "corrin"),
     "corrin.freight": (name: "Freight lift, Corrin Ring", station: "corrin"),
     "vantry.pad": (name: "Landing pad, Vantry", station: "vantry"),
+    "ostrell_picket.dock": (name: "Docking arm, Picket 9", station: "ostrell_picket"),
     "vantry.clinic": (name: "Clinic counter, Vantry", station: "vantry"),
 }

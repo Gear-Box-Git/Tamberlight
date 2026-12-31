@@ -537,7 +537,7 @@ impl Bases {
                 return Err(BaseError::Taken);
             }
             let (x, z) = Base::metres(&self.rules, f64::from(cell.x) + 0.5, f64::from(cell.z) + 0.5);
-            let depth = survey.depth(&b.spot, b.level, x, z).ok_or(BaseError::BadGround)?;
+            let depth = survey.cell_depth(&b.spot, b.level, x, z).ok_or(BaseError::BadGround)?;
             if !(0.0..=self.rules.base.legs).contains(&depth) {
                 return Err(BaseError::TooSteep);
             }
