@@ -335,7 +335,7 @@ mod tests {
             let mut s = ShipState::new(start, &spec);
             s.fuel = spec.fuel_capacity * fuel;
             plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
-            let mut me = Pilot::new(EntityId(1), s, None);
+            let mut me = Pilot::new(EntityId(1), "tern", s, None);
             let (ship, burn) = me.instruments();
             assert_eq!((&ship["burn_ended"], &burn["enough_to_land"]), (&json!(""), &json!(enough)), "{burn}");
             let after = burn["fuel_after"].as_f64().unwrap();
@@ -354,7 +354,7 @@ mod tests {
         let mut s = ShipState::new(start, &spec);
         plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
         s.fuel = spec.fuel_capacity * 0.05;
-        let mut me = Pilot::new(EntityId(1), s, None);
+        let mut me = Pilot::new(EntityId(1), "tern", s, None);
         for t in 1..=30 * 600 {
             me.predict(Tick(t), go, &doors);
         }
