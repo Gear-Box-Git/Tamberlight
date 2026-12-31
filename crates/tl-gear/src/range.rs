@@ -38,6 +38,12 @@ impl Range {
         Ok(Self { spec, gun, stats, hold: Hold::default(), sway: (0.0, 0.0), seconds: 0.0 })
     }
 
+    /// The same gun, made by a player from material of this quality.
+    pub fn made(mut self, quality: i64) -> Self {
+        self.stats = crate::made::gun(self.stats, quality);
+        self
+    }
+
     pub fn step(&mut self, input: &GunInput, aim: bool, breath: bool, dt: f64) -> Fired {
         self.seconds += dt;
         let holder = Holder { wants_breath: breath, ..HOLDER };

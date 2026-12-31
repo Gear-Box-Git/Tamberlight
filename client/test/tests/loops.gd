@@ -73,6 +73,37 @@ func _run() -> void:
 
 # --- the ways to play ---
 
+## Whether a crate lands where its carrier looks.
+func play_putting() -> void:
+	await start("First delivery")
+	var hangar := place("corrin_hangar")
+	await walk_hangar([[24.6, 18.0]])
+	if not await use("Look at the job board"):
+		return
+	ui.screen.chosen = ui.state.offers.filter(func(j: Dictionary) -> bool: return j.get("guide", false))[0]["id"]
+	ui.screen.take()
+	await until(func() -> bool: return ui.state.jobs.size() == 1, 5)
+	ui.close_all()
+	await walk_hangar([[24.2, 14.6]])
+	await use("Open the door")
+	await wait(1.0)
+	await walk_hangar([[20.5, 14.6], [18.4, 6.0]])
+	for way: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		var box := crate("cold_medicine")
+		await walk_to(box, 1.2)
+		if not await use("Pick up the crate"):
+			return
+		for i in 8:
+			face(way, hangar)
+			await wait(0.1)
+		var me_at := at(hangar)
+		var looks: Vector3 = hangar.global_basis.inverse() * -boot.camera.global_basis.z
+		await press("put_down")
+		await wait(1.5)
+		var went: Vector3 = at(hangar, box) - me_at
+		say(Vector3(went.x, 0, went.z).normalized().dot(way) > 0.99, "looked %s, and it went %s" % [looks, went])
+
+
 func play_delivery() -> void:
 	await start("First delivery")
 	await walk_hangar([[24.6, 18.0]])

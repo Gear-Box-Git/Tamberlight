@@ -117,4 +117,4 @@ func _shoot(called: String, from: Vector3, at: Vector3, frames: int) -> void:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [to, called])
 	RenderingServer.render_loop_enabled = false
-	print("saved %s with %d flashes, %d streaks, %d puffs" % [called, fight.sparks.flashes.size(), fight.sparks.dashes.size(), fight.sparks.puffs.size()])
+	print("saved %s with %d sparks and puffs" % [called, fight.sparks.count()])

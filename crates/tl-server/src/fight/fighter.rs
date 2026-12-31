@@ -5,11 +5,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    ItemId,
-    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, Paint, PieceCard, RecordCard, Threat, Work},
+    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, MadeCard, Paint, PieceCard, RecordCard, Threat, Work},
     msg::GameEvent,
     person::Outside,
-    AccountId, EntityId, Tick,
+    AccountId, EntityId, ItemId, Tick,
 };
 use tl_foot::{FootInput, FootState};
 use tl_gear::{
@@ -17,7 +16,8 @@ use tl_gear::{
     catalogue::{Ammo, Catalogue, Feed, GunSpec, Kind, Maker},
     gun::{Gun, GunInput, Magazine, Pouch, Round},
     hold,
-    stats::{fit, Stats},
+    made::Made,
+    stats::Stats,
 };
 
 /// Guns a person can carry, and of those how many may be longer than a pistol.
@@ -173,10 +173,11 @@ impl Kit {
                 condition: g.condition as f32,
                 dirt: g.dirt as f32,
                 seed: g.seed as i64,
+                made: made_card(&g.made),
             })
         });
         let totals = self.worn.totals(&cat.armour, self.load_kg(cat));
-        let worn = self.worn.pieces.iter().map(|p| PieceCard { id: p.id(), name: cat.armour.name(p).unwrap_or_default().into(), sides: p.sides.map(|s| s as f32) });
+        let worn = self.worn.pieces.iter().map(|p| PieceCard { id: p.id(), name: cat.armour.name(p).unwrap_or_default().into(), sides: p.sides.map(|s| s as f32), made: made_card(&p.made) });
         KitCard {
             guns: guns.collect(),
             in_hand: in_hand.map(|i| i as u8),
@@ -190,6 +191,10 @@ impl Kit {
             limit_kg: totals.limit_kg as f32,
         }
     }
+}
+
+pub fn made_card(m: &Option<Made>) -> Option<MadeCard> {
+    m.as_ref().map(|m| MadeCard { item: ItemId(m.item), quality: m.quality, by: m.by.clone() })
 }
 
 pub fn full(spec: &GunSpec) -> Magazine {
@@ -375,7 +380,7 @@ impl Fighter {
         self.in_hand = gun.filter(|i| *i < self.kit.guns.len());
         self.hold = hold::Hold::default();
         self.press = GunInput::default();
-        self.stats = self.gun(cat).and_then(|(g, spec)| fit(cat, spec, &g.parts, g.seed).ok());
+        self.stats = self.gun(cat).and_then(|(g, _)| g.stats(cat).ok());
         self.untold = true;
     }
 

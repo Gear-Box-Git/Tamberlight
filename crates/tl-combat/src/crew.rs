@@ -199,7 +199,8 @@ impl Combat {
             Ask::Order(o) => tl_systems::order(&mut h.sys, &h.spec, who, o).map_err(refusal)?,
             Ask::FixHere => {}
             Ask::Target(t) => {
-                need(role.is_some_and(|r| r != Role::Engineer))?;
+                // An engineer has other work, until they take a turret.
+                need(role.is_some_and(|r| r != Role::Engineer) || me.turret().is_some())?;
                 if goal == Some(Status::Destroyed) {
                     return Err(Refusal::Gone);
                 }

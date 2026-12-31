@@ -115,6 +115,11 @@ func _run() -> void:
 	var down: Dictionary = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
 	expect(is_equal_approx(down["pose"]["pos"][2], -hands.PUT_DOWN), true)
 	expect(down["strap"], false)
+	# With the head turned a quarter to the left and the feet still ahead, it goes where they look.
+	me["person"]["look_yaw"] = PI / 2
+	down = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
+	expect(is_equal_approx(down["pose"]["pos"][0], 500.0 - hands.PUT_DOWN) and absf(down["pose"]["pos"][2]) < 0.001, true)
+	me["person"]["look_yaw"] = 0.0
 
 	# Shops and trade, only where they are switched on. A tonne of freight is not for carrying.
 	me["person"]["carrying"] = null
