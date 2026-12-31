@@ -1,6 +1,6 @@
 //! Walks the player's own person at once, without waiting for the server to answer.
 
-use crate::doors::Ships;
+use crate::doors::{Crates, Ships};
 use crate::view::{Stepping, View};
 use glam::DVec3;
 use tl_core::person::Stance;
@@ -20,12 +20,13 @@ pub struct Walker {
 pub struct Nearby<'a> {
     pub doors: &'a AllDoors,
     pub ships: &'a Ships,
+    pub crates: &'a Crates,
     pub view: &'a View,
 }
 
 impl Nearby<'_> {
     pub fn at<'a>(&'a self, world: &'a World, tick: Tick) -> Around<'a> {
-        Around { world, doors: self.doors, ships: self.ships.aboard(self.view), tick }
+        Around { world, doors: self.doors, ships: self.ships.aboard(self.view), crates: self.crates.solid(self.view), tick }
     }
 }
 
@@ -105,7 +106,7 @@ mod tests {
         let mut ships = Ships::default();
         ships.hear(&ToClient::Spawn { id: ship, item: None, kind: EntityKind::Ship { model: "tern".into() }, pose });
         let doors = AllDoors::default();
-        let near = Nearby { doors: &doors, ships: &ships, view: &view };
+        let near = Nearby { doors: &doors, ships: &ships, crates: &Crates::default(), view: &view };
         let world = World::tamber();
 
         let mut truth = FootState::new(FrameId::Interior(ship), DVec3::new(0.0, -2.05, 1.0), DVec3::Y, 0.0);

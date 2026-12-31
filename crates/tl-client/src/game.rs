@@ -1,6 +1,6 @@
 use crate::combat::Combat;
 use crate::deals::Deals;
-use crate::doors::{Buildings, Ships};
+use crate::doors::{Buildings, Crates, Ships};
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::nav::Nav;
@@ -51,6 +51,7 @@ pub struct Game {
     nav: Nav,
     combat: Combat,
     buildings: Buildings,
+    crates: Crates,
     ships: Ships,
     followers: HashMap<EntityId, Vec<InstanceId>>,
     people: People,
@@ -367,7 +368,7 @@ impl Game {
     }
 
     fn feel(&self, from: Pose, way: DVec3, radius: f64) -> Option<tl_foot::Hit> {
-        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
         first_hit(&near.at(self.view.world(), Tick((self.view.now() / TICK_DT) as u64)), &from, way, radius)
     }
 
@@ -386,6 +387,7 @@ impl Game {
         self.nav = Nav::default();
         self.combat = Combat::default();
         self.buildings = Buildings::default();
+        self.crates = Crates::default();
         self.ships = Ships::default();
         self.you = None;
         self.own_ship = None;
@@ -402,6 +404,7 @@ impl Game {
 
     fn on_message(&mut self, m: ToClient) {
         self.buildings.hear(&m);
+        self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
         if let Some(news) = self.combat.hear(&m) {
             self.signals().combat().emit(&to_dict(&news));
@@ -508,7 +511,7 @@ impl Game {
                 if let Some(old) = self.flying.take() {
                     self.view.predict(old.ship(), None);
                 }
-                let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+                let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
                 match &mut self.walking {
                     Some(w) => w.correct(s.tick, *state, &near),
                     None => {
@@ -558,7 +561,7 @@ impl Game {
             self.buildings.step();
             self.ships.step();
             if let Some(w) = &mut self.walking {
-                w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view });
+                w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view });
             }
             if let Some(p) = &mut self.flying {
                 p.predict(tick, self.pilot, &self.buildings.doors);
@@ -569,7 +572,7 @@ impl Game {
             self.view.predict(p.ship(), Some(pose));
         }
         if let (Some(w), Some(you)) = (&mut self.walking, self.you) {
-            let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+            let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
             let drawn = w.drawn(part, dt, next, FootInput { jump: self.foot.jump | self.jump_tapped, ..self.foot }, &near);
             self.view.predict_person(you, Some(drawn));
         }
