@@ -64,6 +64,7 @@ impl Drawn {
         }
         self.from = Some(from);
         let at = transform((pose.pos - from.pos, pose.rot));
+        rig.set_holding(steps.holding);
         rig.set_motion(at.origin, at.basis, vec(steps.vel), steps.stance as i32, steps.look_yaw, steps.look_pitch);
         true
     }

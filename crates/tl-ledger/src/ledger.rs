@@ -1,6 +1,6 @@
 use crate::{Asset, Batch, Entry, Holder, Outcome, Place, Storage, StorageError, TxRecord, AWAY, MINT, SCRAP};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
 };
 use tl_core::{AccountId, ItemId, TxId};
@@ -55,9 +55,13 @@ pub struct Audit {
 
 pub struct Ledger<S> {
     storage: S,
+    /// All but items that are here, destroyed or at the mint. Those follow from the next two, and
+    /// there may be millions of them after a while.
     balances: HashMap<(Holder, Asset), i64>,
     /// Who has each living item, and where.
     items: HashMap<ItemId, Holder>,
+    /// Every item that was destroyed, since its id may never be used again.
+    scrapped: HashSet<ItemId>,
     by_place: HashMap<Place, BTreeSet<ItemId>>,
     stale: bool,
     reloads: u64,
@@ -65,7 +69,7 @@ pub struct Ledger<S> {
 
 impl<S: Storage> Ledger<S> {
     pub fn open(storage: S) -> Result<Self, LedgerError> {
-        let mut l = Self { storage, balances: HashMap::new(), items: HashMap::new(), by_place: HashMap::new(), stale: true, reloads: 0 };
+        let mut l = Self { storage, balances: HashMap::new(), items: HashMap::new(), scrapped: HashSet::new(), by_place: HashMap::new(), stale: true, reloads: 0 };
         l.reload()?;
         Ok(l)
     }
@@ -76,6 +80,7 @@ impl<S: Storage> Ledger<S> {
         let all = self.storage.balances().map_err(LedgerError::Storage)?;
         self.balances.clear();
         self.items.clear();
+        self.scrapped.clear();
         self.by_place.clear();
         for (holder, asset, amount) in all {
             self.set(holder, asset, amount);
@@ -169,8 +174,13 @@ impl<S: Storage> Ledger<S> {
     }
 
     fn set(&mut self, holder: Holder, asset: Asset, amount: i64) {
-        if let Asset::Item(item) = asset {
-            if !matches!(holder.owner, MINT | SCRAP | AWAY) {
+        match asset {
+            // What the mint is short of an item is whatever everyone else has of it.
+            Asset::Item(_) if holder.owner == MINT => {}
+            Asset::Item(item) if holder.owner == SCRAP => {
+                if amount == 0 { self.scrapped.remove(&item) } else { self.scrapped.insert(item) };
+            }
+            Asset::Item(item) if holder.owner != AWAY => {
                 if amount == 0 {
                     self.items.remove(&item);
                     if let Some(set) = self.by_place.get_mut(&holder.place) {
@@ -180,20 +190,30 @@ impl<S: Storage> Ledger<S> {
                         }
                     }
                 } else {
-                    self.items.insert(item, holder.clone());
                     self.by_place.entry(holder.place.clone()).or_default().insert(item);
+                    self.items.insert(item, holder);
                 }
             }
-        }
-        if amount == 0 {
-            self.balances.remove(&(holder, asset));
-        } else {
-            self.balances.insert((holder, asset), amount);
+            _ if amount == 0 => drop(self.balances.remove(&(holder, asset))),
+            _ => drop(self.balances.insert((holder, asset), amount)),
         }
     }
 
     pub fn balance(&self, holder: &Holder, asset: &Asset) -> i64 {
-        self.balances.get(&(holder.clone(), asset.clone())).copied().unwrap_or(0)
+        match asset {
+            Asset::Item(item) if holder.owner != AWAY => {
+                let here = self.items.get(item);
+                let scrapped = i64::from(self.scrapped.contains(item));
+                match holder.owner {
+                    MINT if holder.place != Place::Wallet => 0,
+                    MINT => -(i64::from(here.is_some()) + scrapped + self.balance(&Holder::wallet(AWAY), asset)),
+                    SCRAP if holder.place != Place::Wallet => 0,
+                    SCRAP => scrapped,
+                    _ => i64::from(here == Some(holder)),
+                }
+            }
+            _ => self.balances.get(&(holder.clone(), asset.clone())).copied().unwrap_or(0),
+        }
     }
     /// Credits this account can spend.
     pub fn credits(&self, owner: AccountId) -> i64 {
@@ -210,9 +230,11 @@ impl<S: Storage> Ledger<S> {
     pub fn items(&self) -> impl Iterator<Item = (ItemId, &Holder)> + '_ {
         self.items.iter().map(|(i, h)| (*i, h))
     }
-    /// Every balance that is not zero, in no particular order.
-    pub fn holdings(&self) -> impl Iterator<Item = (&Holder, &Asset, i64)> + '_ {
-        self.balances.iter().map(|((h, a), n)| (h, a, *n))
+    /// Every balance that is not zero, in no particular order, but for items at the mint or
+    /// destroyed.
+    pub fn holdings(&self) -> impl Iterator<Item = (&Holder, Asset, i64)> + '_ {
+        let items = self.items.iter().map(|(i, h)| (h, Asset::Item(*i), 1));
+        self.balances.iter().map(|((h, a), n)| (h, a.clone(), *n)).chain(items)
     }
     /// How often everything was read from storage. Anything cached beside the ledger is out of date
     /// when this changes.
@@ -236,8 +258,11 @@ impl<S: Storage> Ledger<S> {
     /// Counts everything and compares memory with storage. Any error is a serious fault.
     pub fn audit(&mut self) -> Result<Audit, String> {
         let saved = self.storage.balances().map_err(|e| e.to_string())?;
-        if saved.len() != self.balances.len() {
-            return Err(format!("{} balances saved, {} in memory", saved.len(), self.balances.len()));
+        // The mint's side of each item is not kept, but compared below.
+        let count = saved.iter().filter(|(h, a, _)| !(h.owner == MINT && matches!(a, Asset::Item(_)))).count();
+        let here = self.balances.len() + self.items.len() + self.scrapped.len();
+        if count != here {
+            return Err(format!("{count} balances saved, {here} in memory"));
         }
         let mut sums: HashMap<Asset, i128> = HashMap::new();
         let mut homes: HashMap<ItemId, u32> = HashMap::new();

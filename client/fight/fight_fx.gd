@@ -1,7 +1,7 @@
 class_name FightFx
 extends Node3D
-## Flashes, tracers, dust, blasts, smoke and the sounds of a fight. Positions are drawn ones, so
-## everything short-lived is thrown away when the drawing origin moves.
+## Flashes, tracers, dust, blasts, smoke and the sounds of a fight. What happens aboard a ship hangs from her, or
+## she would fly out from under it. The rest moves along when the drawing origin does.
 
 const COLOURS := {"Bullet": Color("ffd9a0"), "Blast": Color("ffb060"), "Beam": Color("8fe8ff"), "Rail": Color("b7c8ff"), "CuttingHeat": Color("ffa040")}
 ## Which sound a kind of gun has.
@@ -9,20 +9,30 @@ const VOICES := {"Pistol": "pistol", "ShortGun": "short", "Shotgun": "shotgun", 
 const MOMENTS := {"Empty": "gun/empty", "TooHot": "gun/hot", "LeverMoving": "gun/lever", "Jammed": "gun/jam", "Cleared": "gun/bolt",
 	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "ReloadDone": "gun/bolt"}
 const HOLES := 48
-const HOLE_FOR := 25.0
+const HOLES_SEEN := 40.0 ## metres
 const STREAK := 9.0
 const FLARE_FOR := 20.0
+## A shot is heard whole up to the first of these distances, and from the second only as a far one, metres.
+const FAR := Vector2(30.0, 110.0)
+## A thrown thing that changes its speed by this much at once has bounced, m/s.
+const BOUNCED := 1.8
+const BOUNCE_APART := 0.14 ## seconds
 
 var _entities: Node3D
 var _people: FightPeople
-var _tracers: Array = [] # {"node", "from", "to", "at", "speed", "then": Callable}
-var _holes: Array[Decal] = []
+var _tracers: Array = [] # {"node", "on", "from", "to", "at", "speed", "then": Callable}, from and to as `on` has them
+var _holes: Array = [] # decals, some gone with their ship
 var _tossed: Dictionary[int, Node3D] = {}
+var _speeds: Dictionary[int, Vector3] = {} # of those things
+var _knocked: Dictionary[int, float] = {} # seconds since they last did
 var _brief: Array = [] # [node, seconds left, seconds in all, light or null, energy]
 var _flares: Array = [] # [node, up, age]
 var _streak_mesh: BoxMesh
-var _spark: Material
+var _fire_mesh: SphereMesh
+var _glows: Dictionary[Color, StandardMaterial3D] = {}
 var _hole: Texture2D
+var _aboard: FootVfx # dust in a ship's rooms
+var _origin: Array = []
 
 
 func _init(entities: Node3D, people: FightPeople) -> void:
@@ -33,20 +43,56 @@ func _init(entities: Node3D, people: FightPeople) -> void:
 func _ready() -> void:
 	_streak_mesh = BoxMesh.new()
 	_streak_mesh.size = Vector3(0.012, 0.012, 1)
-	Game.origin_moved.connect(clear)
+	_fire_mesh = SphereMesh.new()
+	_fire_mesh.radius = 0.035
+	_fire_mesh.height = 0.22
+	_fire_mesh.radial_segments = 8
+	_fire_mesh.rings = 4
+	Game.origin_moved.connect(_moved)
 
 
 func clear() -> void:
 	for t: Dictionary in _tracers:
-		t["node"].queue_free()
+		_drop(t["node"])
 	_tracers.clear()
 	for b: Array in _brief:
-		b[0].queue_free()
+		_drop(b[0])
 	_brief.clear()
-	for h in _holes:
-		if is_instance_valid(h):
-			h.queue_free()
+	for f: Array in _flares:
+		_drop(f[0])
+	_flares.clear()
+	for h: Variant in _holes:
+		_drop(h)
 	_holes.clear()
+	_origin = []
+
+
+static func _drop(node: Variant) -> void:
+	if is_instance_valid(node):
+		node.queue_free()
+
+
+## The game draws from another place now. What hangs from a ship is moved with her.
+func _moved() -> void:
+	var was := _origin
+	_origin = Game.true_place(Vector3.ZERO)
+	if was.is_empty() or was[0] != _origin[0]:
+		clear()
+		_origin = Game.true_place(Vector3.ZERO)
+		return
+	var by := Vector3(was[1] - _origin[1], was[2] - _origin[2], was[3] - _origin[3])
+	for n: Node3D in get_children():
+		n.position += by
+	for t: Dictionary in _tracers:
+		if t["on"] == self:
+			t["from"] += by
+			t["to"] += by
+	_speeds.clear()
+
+
+## What something of this ship's hangs from.
+func _on(ship: int) -> Node3D:
+	return _entities.nodes[ship] if ship >= 0 and _entities.nodes.has(ship) else self
 
 
 func _process(dt: float) -> void:
@@ -55,6 +101,9 @@ func _process(dt: float) -> void:
 	for i in range(_brief.size() - 1, -1, -1):
 		var b: Array = _brief[i]
 		b[1] -= dt
+		if not is_instance_valid(b[0]):
+			_brief.remove_at(i) # its ship has gone
+			continue
 		if b[3] != null:
 			b[3].light_energy = b[4] * maxf(0.0, b[1] / b[2])
 		if b[1] <= 0.0:
@@ -83,45 +132,52 @@ func fire(who: int, spec: Dictionary) -> void:
 	var energy: String = spec["energy"]
 	var voice: String = {"Beam": "beam", "Rail": "rail"}.get(energy, VOICES.get(spec["kind"], "rifle"))
 	var quiet := 20.0 * log(clampf(spec["noise"] / 200.0, 0.1, 2.0)) / log(10.0)
-	_sound("gun/" + voice, at, quiet)
+	# Far off, the crack is lost and the echo is all there is.
 	var ears := get_viewport().get_camera_3d()
-	if ears != null and ears.global_position.distance_to(at) > 35.0:
-		_sound("gun/far", at, quiet)
+	var far := smoothstep(FAR.x, FAR.y, ears.global_position.distance_to(at)) if ears != null else 0.0
+	if far < 1.0:
+		_sound("gun/" + voice, at, quiet + linear_to_db(sqrt(1.0 - far)), who)
+	if far > 0.0:
+		_sound("gun/far", at, quiet + linear_to_db(sqrt(far)), who)
 	var gun := _people.gun_of(who)
 	if gun != null:
 		gun.show_event(&"Shot", 0, spec["gap"])
 	if spec["flash"] > 0.05:
-		_flash(at, COLOURS[energy], 2.2 * spec["flash"], 0.05)
+		_flash(_on(Game.ship_of(who)), at, COLOURS[energy], 2.2 * spec["flash"], 0.05)
 		if gun != null and gun.is_visible_in_tree():
 			_fire(gun.point("muzzle"), COLOURS[energy], spec["flash"])
 
 
 ## Where each of its shots went. `paths` comes from the game: {"from", "to", "normal" if it hit}.
 func paths(who: int, all: Array, spec: Dictionary) -> void:
-	var from := _people.muzzle(who)
+	var ship: int = Game.ship_of(who)
+	var on := _on(ship)
+	var from := on.to_local(_people.muzzle(who))
 	var energy: String = spec.get("energy", "Bullet")
 	for i in all.size():
 		var p: Dictionary = all[i]
 		if p["to"] == null:
 			continue
+		var to := on.to_local(p["to"])
+		var normal: Vector3 = on.global_basis.inverse() * p["normal"] if p.has("normal") else Vector3.ZERO
 		var land := func() -> void:
-			if p.has("normal"):
-				_impact(p["to"], p["normal"], energy, who, i == 0)
+			if normal != Vector3.ZERO:
+				_impact(on.to_global(to), on.global_basis * normal, energy, ship, i == 0)
 		var speed: float = spec.get("speed", 0.0)
 		if speed <= 0.0:
-			_beam(from, p["to"], COLOURS[energy])
+			_beam(on, from, to, COLOURS[energy])
 			land.call()
 		else:
-			_tracers.append({"node": _streak(COLOURS[energy]), "from": from, "to": p["to"], "at": 0.0, "speed": speed, "then": land})
+			_tracers.append({"node": _streak(on, COLOURS[energy]), "on": on, "from": from, "to": to, "at": 0.0, "speed": speed, "then": land})
 
 
 func gun_sound(who: int, event: String) -> void:
 	if MOMENTS.has(event):
-		_sound(MOMENTS[event], _people.muzzle(who))
+		_sound(MOMENTS[event], _people.muzzle(who), 0.0, who)
 
 
 func swung(who: int) -> void:
-	_sound("melee/swing", _people.muzzle(who))
+	_sound("melee/swing", _people.muzzle(who), 0.0, who)
 
 
 ## A blow or a shot landed on someone.
@@ -132,20 +188,29 @@ func struck(who: int, limb: String, plate: bool) -> void:
 	if _people.how(who) in ["Down", "Pressing", "Still"]:
 		up = 0.2
 	var at := t * Vector3(side, up, 0)
-	_sound("hit/plate" if plate else "hit/body", at)
+	var ship: int = Game.ship_of(who)
+	_sound("hit/plate" if plate else "hit/body", at, 0.0, who)
 	if plate:
-		_flash(at, Color("ffe0b0"), 0.8, 0.06)
+		_flash(_on(ship), at, Color("ffe0b0"), 0.8, 0.06)
 	else:
-		_puff(at, Color(0.30, 0.05, 0.04), 0.55)
+		_puff(ship, at, Color(0.30, 0.05, 0.04), 0.55, t.basis.y)
 
 
+## Dust where someone goes down on open ground. PersonSound has the noise of it. We are told of those who already
+## lay there when they came into sight, too: they are not drawn yet.
 func fell(who: int) -> void:
-	_sound("hit/fall", Game.transform_of(who).origin)
+	var t := Game.transform_of(who)
+	var hearing := FightSound.current
+	if _people._all[who].rig != null and hearing != null and hearing.surface(t.origin, t.basis.y, Game.ship_of(who)) == "dirt":
+		_puff(-1, t.origin, VfxRoot.current.ground_colour() if VfxRoot.current else Color(0.55, 0.45, 0.35), 1.0, t.basis.y)
 
 
 func _fly(dt: float) -> void:
 	for i in range(_tracers.size() - 1, -1, -1):
 		var t: Dictionary = _tracers[i]
+		if not is_instance_valid(t["on"]):
+			_tracers.remove_at(i) # its ship has gone
+			continue
 		var way: Vector3 = t["to"] - t["from"]
 		var far := way.length()
 		t["at"] += t["speed"] * dt
@@ -160,18 +225,18 @@ func _fly(dt: float) -> void:
 		_lay(node, t["from"] + dir * (t["at"] - long), t["from"] + dir * t["at"])
 
 
-func _streak(colour: Color) -> MeshInstance3D:
+func _streak(on: Node3D, colour: Color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = _streak_mesh
-	node.material_override = _glow(colour, 3.0)
+	node.material_override = _glow(colour * 3.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visible = false
-	add_child(node)
+	on.add_child(node)
 	return node
 
 
-func _beam(from: Vector3, to: Vector3, colour: Color) -> void:
-	var node := _streak(colour)
+func _beam(on: Node3D, from: Vector3, to: Vector3, colour: Color) -> void:
+	var node := _streak(on, colour)
 	_lay(node, from, to)
 	_brief.append([node, 0.07, 0.07, null, 0.0])
 
@@ -182,14 +247,23 @@ func _lay(node: MeshInstance3D, from: Vector3, to: Vector3) -> void:
 		return
 	node.visible = true
 	var up := Vector3.UP if absf(way.normalized().y) < 0.99 else Vector3.RIGHT
-	node.global_transform = Transform3D(Basis.looking_at(way, up).scaled_local(Vector3(1, 1, way.length())), (from + to) * 0.5)
+	node.transform = Transform3D(Basis.looking_at(way, up).scaled_local(Vector3(1, 1, way.length())), (from + to) * 0.5)
 
 
-func _impact(at: Vector3, normal: Vector3, energy: String, who: int, loud: bool) -> void:
-	_puff(at + normal * 0.03, Color(0.55, 0.50, 0.45), 0.5)
-	_flash(at + normal * 0.05, COLOURS[energy], 0.5, 0.05)
+## `ship` is the one it was fired in, or -1.
+func _impact(at: Vector3, normal: Vector3, energy: String, ship: int, loud: bool) -> void:
+	var hearing := FightSound.current
+	# From outside a hull is hit a little beyond the rooms in it.
+	if ship < 0 and hearing != null:
+		ship = hearing.ship_at(at, 1.5)
+	var what := hearing.surface(at, normal, ship) if hearing != null else "wall"
+	match what:
+		"dirt": _puff(ship, at + normal * 0.03, VfxRoot.current.ground_colour() if VfxRoot.current else Color(0.55, 0.45, 0.35), 0.8, normal)
+		"wall": _puff(ship, at + normal * 0.03, Color(0.55, 0.50, 0.45), 0.5, normal)
+		"metal": _puff(ship, at + normal * 0.03, Color(0.35, 0.35, 0.36), 0.2, normal)
+	_flash(_on(ship), at + normal * 0.05, COLOURS[energy], 1.1 if what == "metal" else 0.5, 0.05)
 	if loud:
-		_sound("hit/wall", at)
+		_sound("hit/" + what, at)
 	if energy == "Blast":
 		return
 	var d := Decal.new()
@@ -197,34 +271,27 @@ func _impact(at: Vector3, normal: Vector3, energy: String, who: int, loud: bool)
 	d.size = Vector3(0.09, 0.12, 0.09)
 	d.upper_fade = 0.1
 	d.lower_fade = 0.1
-	# Aboard a ship the hole goes along with it.
-	var ship: int = Game.ship_of(who)
-	var on: Node3D = _entities.nodes.get(ship, self)
-	on.add_child(d)
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = HOLES_SEEN * 0.7
+	d.distance_fade_length = HOLES_SEEN * 0.3
+	# In a ship or on her hull the hole goes along with her.
+	_on(ship).add_child(d)
 	var side := normal.cross(Vector3.UP if absf(normal.y) < 0.9 else Vector3.RIGHT).normalized()
 	d.global_transform = Transform3D(Basis(side, normal, side.cross(normal)), at)
 	_holes.append(d)
 	if _holes.size() > HOLES:
-		var old: Variant = _holes.pop_front()
-		if is_instance_valid(old):
-			old.queue_free()
+		_drop(_holes.pop_front())
 
 
 ## Fire at the end of the barrel, for a moment.
 func _fire(muzzle: Node3D, colour: Color, size: float) -> void:
 	var m := MeshInstance3D.new()
-	var shape := SphereMesh.new()
-	shape.radius = 0.035
-	shape.height = 0.22
-	shape.radial_segments = 8
-	shape.rings = 4
-	m.mesh = shape
-	m.material_override = _glow(colour, 5.0)
+	m.mesh = _fire_mesh
+	m.material_override = _glow(colour * 5.0)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	muzzle.add_child(m)
 	m.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2).scaled(Vector3.ONE * clampf(size, 0.3, 1.6) * randf_range(0.8, 1.2)), Vector3(0, 0, -0.09))
-	m.top_level = false
-	get_tree().create_timer(0.035).timeout.connect(m.queue_free)
+	_brief.append([m, 0.035, 0.035, null, 0.0])
 
 
 # Thrown things
@@ -246,7 +313,7 @@ func thrown(e: Dictionary) -> void:
 	shape.radius = 0.12
 	shape.height = 0.24
 	ball.mesh = shape
-	ball.material_override = _glow(Color("ff6a48"), 12.0)
+	ball.material_override = _glow(Color("ff6a48") * 12.0)
 	node.add_child(ball)
 	add_child(node)
 	node.global_position = e["place"]
@@ -258,7 +325,7 @@ func thrown(e: Dictionary) -> void:
 func _toss(dt: float) -> void:
 	var now := {}
 	for t: Dictionary in Game.thrown():
-		if t["place"] == null:
+		if t["place"] == null or t["kind"] == "flare": # that one is drawn by `thrown`
 			continue
 		now[t["id"]] = true
 		if not _tossed.has(t["id"]):
@@ -269,6 +336,7 @@ func _toss(dt: float) -> void:
 			made.global_position = t["place"]
 		var node := _tossed[t["id"]]
 		var moved: float = node.global_position.distance_to(t["place"])
+		_knock(t["id"], t["kind"], node.global_position, t["place"], dt)
 		node.global_position = t["place"]
 		if moved > 0.005:
 			node.rotate_object_local(Vector3.RIGHT, minf(moved * 3.0, dt * 14.0))
@@ -276,6 +344,23 @@ func _toss(dt: float) -> void:
 		if not now.has(id):
 			_tossed[id].queue_free()
 			_tossed.erase(id)
+			_speeds.erase(id)
+			_knocked.erase(id)
+
+
+## A thrown thing that turns or stops at once has met something hard.
+func _knock(id: int, kind: String, was: Vector3, at: Vector3, dt: float) -> void:
+	_knocked[id] = _knocked.get(id, 1.0) + dt
+	if dt <= 0.0 or was == at:
+		return
+	var speed := (at - was) / dt
+	var before: Vector3 = _speeds.get(id, speed)
+	# Drawn steps are uneven, so the speed it is compared with follows behind.
+	var change := (speed - before).length()
+	_speeds[id] = speed if change > BOUNCED else before.lerp(speed, 0.4)
+	if change > BOUNCED and change < 60.0 and _knocked[id] > BOUNCE_APART:
+		_knocked[id] = 0.0
+		_sound("throw/stick" if kind.ends_with("foam") else "throw/bounce", at, lerpf(-12.0, 0.0, clampf(change / 14.0, 0.0, 1.0)))
 
 
 func went(e: Dictionary) -> void:
@@ -283,28 +368,34 @@ func went(e: Dictionary) -> void:
 	if at == null:
 		return
 	var kind: String = e["kind"]
+	var ship := FightSound.current.ship_at(at) if FightSound.current != null else -1
+	var on := _on(ship)
+	var up: Vector3 = on.global_basis.y if ship >= 0 else VfxRoot.current.up_at(at) if VfxRoot.current != null else Vector3.UP
+	var stand := ShipVfx._level(up)
 	if kind.ends_with("frag") or kind == "shell":
-		_sound("blast/frag", at, 4.0)
-		_flash(at, Color("ffc070"), 14.0, 0.22, 26.0)
+		_sound("blast/frag", at, 1.0)
+		_flash(on, at, Color("ffc070"), 14.0, 0.22, 26.0)
 		for i in 5:
-			_puff(at + Vector3(randf_range(-0.8, 0.8), randf_range(0.0, 0.9), randf_range(-0.8, 0.8)), Color(0.22, 0.20, 0.18), 1.0)
+			_puff(ship, at + stand * Vector3(randf_range(-0.8, 0.8), randf_range(0.0, 0.9), randf_range(-0.8, 0.8)), Color(0.22, 0.20, 0.18), 1.0, up)
 	elif kind.ends_with("flash"):
-		_sound("blast/flash", at, 3.0)
-		_flash(at, Color.WHITE, 40.0, 0.3, 40.0)
+		_sound("blast/flash", at)
+		_flash(on, at, Color.WHITE, 40.0, 0.3, 40.0)
 	elif kind.ends_with("pulse"):
 		_sound("blast/pulse", at)
-		_flash(at, Color("7fb8ff"), 10.0, 0.4, 14.0)
+		_flash(on, at, Color("7fb8ff"), 10.0, 0.4, 14.0)
 	elif kind.ends_with("smoke"):
 		_sound("blast/smoke", at)
-		_cloud(at)
+		_cloud(on, Transform3D(stand, at + up * 0.8))
 	elif kind.ends_with("foam"):
-		_sound("blast/smoke", at, -4.0)
+		_sound("blast/foam", at)
 		for i in 6:
-			_puff(at + Vector3(randf_range(-0.5, 0.5), randf_range(0.0, 0.7), randf_range(-0.5, 0.5)), StuckThing.FOAM, 0.8)
+			_puff(ship, at + stand * Vector3(randf_range(-0.5, 0.5), randf_range(0.0, 0.7), randf_range(-0.5, 0.5)), StuckThing.FOAM, 0.8, up)
+	elif kind.ends_with("light"):
+		_sound("throw/stick", at)
 
 
 ## Smoke that hides what is in it. The server gives it 25 seconds and the same size.
-func _cloud(at: Vector3) -> void:
+func _cloud(on: Node3D, at: Transform3D) -> void:
 	var p := ParticleProcessMaterial.new()
 	p.direction = Vector3.UP
 	p.spread = 80.0
@@ -322,8 +413,8 @@ func _cloud(at: Vector3) -> void:
 	p.scale_curve = PlaceVfx._grow(0.25)
 	var g := VfxKit.particles(70, 9.0, p, PlaceVfx._puff(Color(0.62, 0.62, 0.60), 0.85, 1.0, 0.08), VfxKit.quad(), AABB(Vector3(-9, -3, -9), Vector3(18, 12, 18)))
 	g.explosiveness = 0.2
-	add_child(g)
-	g.global_position = at + Vector3(0, 0.8, 0)
+	on.add_child(g)
+	g.global_transform = at
 	get_tree().create_timer(16.0).timeout.connect(func() -> void:
 		if is_instance_valid(g):
 			g.emitting = false)
@@ -333,33 +424,52 @@ func _cloud(at: Vector3) -> void:
 # Small parts
 
 
-func _flash(at: Vector3, colour: Color, energy: float, seconds: float, reach := 9.0) -> void:
+func _flash(on: Node3D, at: Vector3, colour: Color, energy: float, seconds: float, reach := 9.0) -> void:
 	var l := OmniLight3D.new()
 	l.light_color = colour
 	l.light_energy = energy
 	l.omni_range = reach
-	add_child(l)
+	# A blast would light the rooms next door.
+	if reach > 20.0:
+		l.shadow_enabled = true
+		l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	on.add_child(l)
 	l.global_position = at
 	_brief.append([l, seconds, seconds, l, energy])
 
 
-func _puff(at: Vector3, colour: Color, strength: float) -> void:
-	if VfxRoot.current != null:
-		VfxRoot.current.steps.step(at, colour, strength)
+## Dust off a surface, away from it. In a ship it has to fly along with her.
+func _puff(ship: int, at: Vector3, colour: Color, strength: float, up: Vector3) -> void:
+	if VfxRoot.current == null:
+		return
+	if ship < 0 or _on(ship) == self:
+		VfxRoot.current.steps.step(at, colour, strength, up)
+		return
+	if not is_instance_valid(_aboard):
+		_aboard = FootVfx.new()
+		_on(ship).add_child(_aboard)
+		for g in _aboard._puffs:
+			g.top_level = false
+	elif _aboard.get_parent() != _on(ship):
+		_aboard.reparent(_on(ship), false)
+	_aboard.step(at, colour, strength, up)
 
 
-func _sound(id: String, at: Vector3, db := 0.0) -> void:
-	if AudioDirector.current != null and SoundBank.shared().has(id):
-		AudioDirector.current.play_at(id, at, db)
+## `who` makes it, or nobody.
+func _sound(id: String, at: Vector3, db := 0.0, who := -1) -> void:
+	if FightSound.current != null:
+		FightSound.current.heard(id, at, db, who)
 
 
-func _glow(colour: Color, energy: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = colour * energy
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.disable_receive_shadows = true
-	return m
+func _glow(colour: Color) -> StandardMaterial3D:
+	if not _glows.has(colour):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = colour
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.disable_receive_shadows = true
+		_glows[colour] = m
+	return _glows[colour]
 
 
 func _hole_texture() -> Texture2D:

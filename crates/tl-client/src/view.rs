@@ -30,6 +30,7 @@ pub const IN_HANDS: DVec3 = DVec3::new(0.0, 0.9, -0.55);
 /// How a person moves over the floor they are on, for drawing their steps.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stepping {
+    pub holding: bool,
     pub vel: DVec3,
     pub stance: Stance,
     pub look_yaw: f32,
@@ -151,7 +152,7 @@ impl View {
         }
         let s = self.latest(id)?;
         let p = s.person.unwrap_or_default();
-        Some(Stepping { vel: s.vel.linear, stance: p.stance, look_yaw: p.look_yaw, look_pitch: p.look_pitch })
+        Some(Stepping { vel: s.vel.linear, stance: p.stance, look_yaw: p.look_yaw, look_pitch: p.look_pitch, holding: p.holding })
     }
 
     pub fn latest(&self, id: EntityId) -> Option<&EntityState> {

@@ -440,6 +440,22 @@ fn mentors_earn_looks_and_take_nothing() {
         assert_eq!(w.s.person(ANN).unwrap().stayed, u32::from(d == 30), "day {d}");
     }
     assert_eq!(looks(&w), ["patch_first_lesson", "patch_still_flying"]);
+
+    // She wears one patch at a time, and only what she earned. It is still on after a restart.
+    let wear = |w: &mut World, n: &str, who, look: &str, on| w.s.wear_look(&mut w.l, at(n, after), who, look, on);
+    let wears = |w: &World| w.s.person(ANN).unwrap().wears.iter().cloned().collect::<Vec<_>>();
+    assert_eq!(refused(wear(&mut w, "w1", ANN, "jacket_instructor", true)), Refusal::NotAllowed);
+    assert_eq!(refused(wear(&mut w, "w2", BOB, "patch_first_lesson", true)), Refusal::NotAllowed);
+    wear(&mut w, "w3", ANN, "patch_first_lesson", true).unwrap();
+    wear(&mut w, "w4", ANN, "patch_still_flying", true).unwrap();
+    assert_eq!(wears(&w), ["patch_still_flying"]);
+    wear(&mut w, "w5", ANN, "patch_first_lesson", false).unwrap();
+    assert_eq!(wears(&w), ["patch_still_flying"], "that one was not on");
+    let rules = w.s.rules().clone();
+    w.s = Social::open(&mut w.l, rules).unwrap();
+    assert_eq!(wears(&w), ["patch_still_flying"]);
+    wear(&mut w, "w6", ANN, "patch_still_flying", false).unwrap();
+    assert!(wears(&w).is_empty());
 }
 
 #[test]
