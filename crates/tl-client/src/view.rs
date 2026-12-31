@@ -295,11 +295,6 @@ impl View {
         self.world.bodies().iter().find(|b| named(&b.name)).map(|b| b.id)
     }
 
-    /// The other way round: what the map calls a body.
-    pub fn place_id(&self, body: u16) -> Option<String> {
-        Some(self.name(body)?.to_lowercase().split(' ').next()?.to_owned())
-    }
-
     pub fn body_origin(body: u16) -> Pose {
         Pose { frame: FrameId::Body(body), pos: DVec3::ZERO, rot: DQuat::IDENTITY }
     }

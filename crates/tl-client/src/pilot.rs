@@ -1,13 +1,14 @@
 //! Flies the player's own ship at once, without waiting for the server to answer.
 
+use crate::nav::map_id;
 use glam::DVec3;
 use serde_json::{json, Value};
 use tl_core::ship::PilotInput;
 use tl_core::{EntityId, Pose, Tick};
-use tl_flight::{burn::LINE_UP, wick, ShipSpec, ShipState};
+use tl_flight::{burn::{PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
-use tl_sim::{ships_agree, step_ship, AllDoors};
+use tl_sim::{plot_burn, ships_agree, step_ship, AllDoors};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -59,9 +60,8 @@ impl Pilot {
         &self.predictor.state().ship
     }
 
-    /// The `wick` part of the interface's state, and what a crossing would take to each place on the
-    /// map, by body. Nothing for a ship without the drive.
-    pub fn wick(&self, tick: Tick) -> Option<(Value, Vec<(u16, Value)>)> {
+    /// The `wick` part of the interface's state. Nothing for a ship without the drive.
+    pub fn wick(&self, tick: Tick) -> Option<Value> {
         let Craft { ship, wick: Some(f) } = self.predictor.state() else { return None };
         let now = trouble(&self.world, ship, &self.spec, f, tick);
         let mut v = json!({
@@ -86,15 +86,7 @@ impl Pilot {
             }
             .into();
         }
-        let places = self.world.bodies().iter().filter_map(|b| {
-            let (cost, why) = match quote_crossing(&self.world, ship, &self.spec, f, b.id, tick) {
-                Ok(q) => (Some(q.glass), if q.glass > f.wick.glass { "no_glass" } else { "" }),
-                Err(wick::PlotError::Blocked(_)) => (None, "blocked"),
-                Err(_) => return None,
-            };
-            Some((b.id, json!({ "cost": cost, "trouble": why })))
-        });
-        Some((v, places.collect()))
+        Some(v)
     }
 
     /// The `ship` and `burn` parts of the interface's state.
@@ -123,9 +115,43 @@ impl Pilot {
                 "total_s": b.duration,
                 "left_s": (b.duration - gone).max(0.0),
                 "distance": s.pose.pos.distance(b.to),
+                "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity,
             })
         });
         (ship, burn)
+    }
+
+    /// What a crossing to a body would take. Nothing without the drive, or if there is none to make.
+    fn crossing(&self, to: u16, tick: Tick) -> Option<Value> {
+        let Craft { ship, wick: Some(f) } = self.predictor.state() else { return None };
+        match quote_crossing(&self.world, ship, &self.spec, f, to, tick) {
+            Ok(q) => Some(json!({ "cost": q.glass, "trouble": if q.glass > f.wick.glass { "no_glass" } else { "" } })),
+            Err(wick::PlotError::Blocked(_)) => Some(json!({ "trouble": "blocked" })),
+            Err(_) => None,
+        }
+    }
+
+    /// Minutes and share of a full tank to every place a burn can reach from here, by map id. For a
+    /// ship with a Wick drive, `wick` says what crossing there would take.
+    pub fn trips(&self, tick: Tick) -> Value {
+        let mut out = serde_json::Map::new();
+        for b in self.world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
+            // As if the tank were full, so that the map can say how much is missing.
+            let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, ..self.state().clone() };
+            let mut trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
+                Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
+                Err(_) => continue,
+                Ok(()) => there.burn.map_or(Value::Null, |b| {
+                    json!({ "trip_min": b.duration / 60.0, "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity })
+                }),
+            };
+            if let (Some(w), Value::Object(t)) = (self.crossing(b.id, tick), &mut trip) {
+                t.insert("wick".into(), w);
+            }
+            // Corrin's rim comes after the ring itself and shares its name.
+            out.entry(map_id(b.id, &b.name)).or_insert(trip);
+        }
+        Value::Object(out)
     }
 
     /// What the end of a burn is called: the port or moon closest to it.
@@ -251,10 +277,10 @@ mod tests {
         let mut truth = ShipState::new(start, &spec);
         let mut fitted = Fitted { drive, wick: wick::Wick::full(&drive), hold: None };
         let mut me = Pilot::new(EntityId(1), truth.clone(), Some(fitted));
-        let (now, places) = me.wick(Tick(0)).unwrap();
+        let now = me.wick(Tick(0)).unwrap();
+        let trips = me.trips(Tick(0));
         assert_eq!((&now["trouble"], now.get("state")), (&json!(""), None));
-        let place = |id| places.iter().find(|p| p.0 == id).map(|p| p.1.clone());
-        assert!(place(body::ORU).unwrap()["cost"].as_f64().unwrap() > 5.0 && place(body::CORRIN).is_none());
+        assert!(trips["oru"]["wick"]["cost"].as_f64().unwrap() > 5.0 && trips["corrin"].get("wick").is_none(), "{trips}");
 
         plot_crossing(&world, &mut truth, &spec, &mut fitted, body::ORU, [0.2, 0.3], Tick(0)).unwrap();
         let end = fitted.wick.crossing.unwrap().to;
@@ -269,7 +295,7 @@ mod tests {
                 let (ship, wick) = history[t as usize - 7].clone();
                 me.correct(Tick(t - 6), ship, Some(wick), &doors);
             }
-            let state = me.wick(Tick(t)).unwrap().0["state"].as_str().unwrap_or("").to_owned();
+            let state = me.wick(Tick(t)).unwrap()["state"].as_str().unwrap_or("").to_owned();
             if states.last() != Some(&state) {
                 states.push(state);
             }

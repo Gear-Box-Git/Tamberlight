@@ -201,6 +201,13 @@ impl Game {
         self.link.as_mut().and_then(|l| l.request(Action::PlotWick { to })).map_or(-1, i64::from)
     }
 
+    /// Minutes and fuel to each place on the map, for the ship you are flying. Plots every trip, so
+    /// ask now and then, not every frame.
+    #[func]
+    fn trips(&self) -> VarDictionary {
+        to_dict(&self.flying.as_ref().map_or_else(|| json!({}), |p| p.trips(Tick((self.view.now() / TICK_DT) as u64))))
+    }
+
     /// Any `PilotInput` fields. Fields left out keep their value.
     #[func]
     fn set_pilot(&mut self, input: VarDictionary) {
@@ -330,13 +337,8 @@ impl Game {
             v["ship"] = ship;
             v["ship"]["height"] = height;
             v["burn"] = burn;
-            if let Some((wick, places)) = p.wick(self.view.newest()) {
+            if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
-                for (body, quote) in places {
-                    if let Some(name) = self.view.place_id(body) {
-                        v["places"][name] = json!({ "wick": quote });
-                    }
-                }
             }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);

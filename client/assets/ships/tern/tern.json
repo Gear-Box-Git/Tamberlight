@@ -37,10 +37,13 @@
   {"part": "gear_door_left_b", "group": "gear", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": 1.65806, "start": 0, "end": 0.3, "rest": 0},
   {"part": "panel_nose", "group": "dock", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": -1.8326, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "door_side", "group": "door_side", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": -1.95477, "start": 0, "end": 0.45, "rest": 0},
-  {"part": "door_side_stair_1", "group": "door_side", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": 2.47837, "start": 0.35, "end": 0.8, "rest": 0},
-  {"part": "door_side_stair_2", "group": "door_side", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": -3.14159, "start": 0.55, "end": 1, "rest": 0},
-  {"part": "door_side_rail_a", "group": "door_side", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": 1.5708, "start": 0.8, "end": 1, "rest": 0},
-  {"part": "door_side_rail_b", "group": "door_side", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": -1.5708, "start": 0.8, "end": 1, "rest": 0},
+  {"part": "door_side_carriage", "group": "door_side", "kind": "slide", "axis": [1.0, 0.0, 0.0], "amount": 0.53, "start": 0.28, "end": 0.46, "rest": 0},
+  {"part": "door_side_stair_1", "group": "door_side", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": 2.33874, "start": 0.42, "end": 0.8, "rest": 0},
+  {"part": "door_side_stair_2", "group": "door_side", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": 3.14159, "start": 0.55, "end": 0.9, "rest": 0},
+  {"part": "door_side_rail_a1", "group": "door_side", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": 1.5708, "start": 0.88, "end": 1, "rest": 0},
+  {"part": "door_side_rail_b1", "group": "door_side", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": -1.5708, "start": 0.88, "end": 1, "rest": 0},
+  {"part": "door_side_rail_a2", "group": "door_side", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": -1.5708, "start": 0.88, "end": 1, "rest": 0},
+  {"part": "door_side_rail_b2", "group": "door_side", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": 1.5708, "start": 0.88, "end": 1, "rest": 0},
   {"part": "door_cargo", "group": "door_cargo", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": -1.5708, "start": 0, "end": 0.45, "rest": 0},
   {"part": "door_cargo_ramp_1", "group": "door_cargo", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": -3.66519, "start": 0.4, "end": 0.85, "rest": 0},
   {"part": "door_cargo_ramp_2", "group": "door_cargo", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": 3.14159, "start": 0.55, "end": 1, "rest": 0},
@@ -117,7 +120,7 @@
   {"name": "cockpit", "label": "Cockpit", "min": [-2.4789, 1.15, -19.0], "max": [2.4789, 3.375, -14.4], "deck": 2}
  ],
  "doors": [
-  {"name": "door_side", "pos": [2.5216, -2.05, -15.2], "size": [1.0, 2.0], "joins": ["airlock", "outside"], "airtight": true, "group": "door_side", "seconds": 3.5},
+  {"name": "door_side", "pos": [2.5216, -2.05, -15.2], "size": [1.0, 2.0], "joins": ["airlock", "outside"], "airtight": true, "group": "door_side", "seconds": 3.5, "buttons": [[2.53, -2.58, -16.12]]},
   {"name": "door_cargo", "pos": [-2.6269, -2.05, -9.0], "size": [2.2, 2.15], "joins": ["hold", "outside"], "airtight": true, "group": "door_cargo", "seconds": 6},
   {"name": "door_engineer", "pos": [0.6, -2.05, 2.3], "size": [0.9, 2.0], "joins": ["engineer", "hold"], "airtight": false, "group": "door_engineer", "seconds": 0.8},
   {"name": "door_hold", "pos": [0.6, -2.05, -10.5], "size": [0.9, 2.0], "joins": ["hold", "dockside"], "airtight": false, "group": "door_hold", "seconds": 0.8},
@@ -215,6 +218,7 @@
   {"name": "light_nav_right", "pos": [11.65, -2.0735, 12.8], "color": "#54F08A", "energy": 0.6, "range": 5, "group": "nav", "fires": null},
   {"name": "light_nav_left", "pos": [-11.65, -2.0735, 12.8], "color": "#FF3A26", "energy": 0.6, "range": 5, "group": "nav", "fires": null},
   {"name": "light_beacon", "pos": [0.0, 3.92, -14.9], "color": "#FFA23A", "energy": 0.8, "range": 9, "group": "nav", "fires": null},
+  {"name": "light_door_side_button", "pos": [2.62, -2.4, -16.12], "color": "#FFE9C4", "energy": 0.5, "range": 2.2, "group": "cabin", "fires": null},
   {"name": "light_landing_right", "pos": [1.35, -2.6904, -14.2], "color": "#F4F6FF", "energy": 5, "range": 60, "group": "landing", "fires": [0.1, -1.0, -0.55]},
   {"name": "light_landing_left", "pos": [-1.35, -2.6904, -14.2], "color": "#F4F6FF", "energy": 5, "range": 60, "group": "landing", "fires": [-0.1, -1.0, -0.55]},
   {"name": "light_dock_tube", "pos": [0.0, -0.3977, -18.075], "color": "#F2F4F5", "energy": 0.35, "range": 2.6, "group": "cabin", "fires": null},
@@ -243,7 +247,9 @@
  ],
  "solids": [
   {"pos": [2.5816, -1.05, -15.2], "half": [0.06, 1.0, 0.5], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_side", "when": "shut"},
-  {"pos": [3.3697, -3.0435, -15.2], "half": [1.2973, 0.03, 0.42], "quat": [0.0, 0.0, -0.438371, 0.898794], "kind": "ramp", "door": "door_side", "when": "open"},
+  {"pos": [2.1756, -1.3, -15.2], "half": [0.201, 0.75, 0.44], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_side", "when": "shut"},
+  {"pos": [3.6714, -3.0639, -15.2], "half": [1.4286, 0.03, 0.41], "quat": [0.0, 0.0, -0.374607, 0.927184], "kind": "ramp", "door": "door_side", "when": "open"},
+  {"pos": [2.4931, -2.1, -15.2], "half": [0.1715, 0.05, 0.41], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_side", "when": "open"},
   {"pos": [2.5016, -2.1, -15.2], "half": [0.18, 0.05, 0.5], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "floor", "door": null, "when": null},
   {"pos": [-2.6769, -0.975, -9.0], "half": [0.06, 1.075, 1.1], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_cargo", "when": "shut"},
   {"pos": [-3.5919, -2.05, -9.0], "half": [1.2, 0.05, 1.03], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_cargo", "when": "open"},
@@ -512,11 +518,11 @@
   {"name": "screen_load", "part": "screen_load", "size": [0.34, 0.24]}
  ],
  "entries": [
-  {"name": "side_stair", "pos": [4.9451, -4.0, -15.2], "group": "door_side"},
+  {"name": "side_stair", "pos": [5.4839, -4.0, -15.2], "group": "door_side"},
   {"name": "cargo_ramp", "pos": [-9.1903, -4.0, -9.0], "group": "door_cargo"}
  ],
  "turrets": [
-  {"name": "turret_1", "turn": "turret_1_turn", "gun": "turret_1_gun", "pivot": [0.0, 3.26, -2.0], "muzzle": 1.45, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.1222, "high": 1.5708}
+  {"name": "turret_1", "turn": "turret_1_turn", "gun": "turret_1_gun", "pivot": [0.0, 3.26, -2.0], "arm": [0.0, 0.0, 0.0], "muzzle": 1.45, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.1222, "high": 1.5708, "guns": [{"name": "turret_1", "at": [0.0, 0.0, 0.0]}]}
  ],
  "marks": {"dock": [0.0, -0.45, -20.25]}
 }

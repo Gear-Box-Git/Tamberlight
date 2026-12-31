@@ -33,8 +33,8 @@ def build():
     O.leg(ship, "gear_nose", 0, 7.44, -1.05, -1.05-GROUND, .27, 1, door_z=-1.44, strut=.09)
     for side, tag in ((-1, "left"), (1, "right")):
         O.leg(ship, f"gear_{tag}", side*2.1, -5.28, -1.78, -1.78-GROUND, .25, -1, door_z=-2.1, strut=.09)
-    O.turret(ship, "top", (0, -1.0, 1.84), 2.1, (-.42, 0, .42), .85, h=.72)
-    O.turret(ship, "belly", (0, -1.0, -1.70), 1.5, (0,), 1.0, down=True, h=.42)
+    O.turret(ship, "top", (0, -1.0, 1.84), 2.1, (-.42, 0, .42), .85, h=.72, points=("top turret left", None, "top turret right"))
+    O.turret(ship, "belly", (0, -1.0, -1.70), 1.5, (0,), 1.0, down=True, h=.42, points=("belly turret",))
     if fine():                                                  # four Tally missiles under the chin
         for i, x in enumerate((-.6, -.2, .2, .6)):
             ship.outside.join(P.box(.05, .9, .10, O.DGREY, .01, (x, 2.0, -1.74)))

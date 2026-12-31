@@ -121,7 +121,8 @@ var _lamp_room := PackedInt32Array()
 var _make_up := PackedFloat32Array()
 var _seen := false
 
-var _turrets: Dictionary[StringName, ShipTurret] = {}
+var _turrets: Array[ShipTurret] = []
+var _guns: Dictionary[StringName, ShipTurret] = {}
 var _swinging := false
 
 var _throttle: Mover
@@ -232,7 +233,7 @@ func _process(delta: float) -> void:
 		_show(m)
 	if _swinging:
 		_swinging = false
-		for t: StringName in _turrets:
+		for t in _turrets:
 			_swinging = _step_turret(t, delta) or _swinging
 	if _active.is_empty() and not _swinging:
 		set_process(false)
@@ -242,28 +243,28 @@ func _process(delta: float) -> void:
 
 ## Names of the guns this model can aim, as in data/systems with _ for spaces.
 func turret_names() -> Array[StringName]:
-	return _turrets.keys()
+	return _guns.keys()
 
 
 ## Point a turret along `way` (ship coordinates), or fold it away with null. Call it for each update from the server.
 ## Takes the name from data/systems ("turret 1"). A ship whose model has no such turret ignores it.
 func aim_turret(turret: String, way: Variant) -> void:
-	var t: ShipTurret = _turrets.get(StringName(turret.replace(" ", "_")))
-	if t == null:
+	var gun := StringName(turret.replace(" ", "_"))
+	if not _guns.has(gun):
 		return
-	t.want = way if way != null else Vector3.ZERO
+	_guns[gun].set_want(gun, way if way != null else Vector3.ZERO)
 	_swinging = true
 	set_process(true)
 
 
 ## Mouth of the barrel in ship coordinates, -Z the way it fires, for flashes and shots. Null without that turret.
 func turret_muzzle(turret: String) -> Variant:
-	var t: ShipTurret = _turrets.get(StringName(turret.replace(" ", "_")))
-	return t.muzzle() if t else null
+	var gun := StringName(turret.replace(" ", "_"))
+	return _guns[gun].muzzle(gun) if _guns.has(gun) else null
 
 
-func _step_turret(called: StringName, delta: float) -> bool:
-	var t := _turrets[called]
+func _step_turret(t: ShipTurret, delta: float) -> bool:
+	var called := StringName(t.data.name)
 	var m: Mover = _movers.get(called)
 	t.out = m.value if m else 1.0
 	if t.want != Vector3.ZERO and t.out < 1.0:
@@ -283,7 +284,9 @@ func _build_turrets() -> void:
 		for root in _levels:
 			t.turning.append_array(root.find_children(d.turn, "Node3D", true, false))
 			t.tilting.append_array(root.find_children(d.gun, "Node3D", true, false))
-		_turrets[StringName(d.name)] = t
+		_turrets.append(t)
+		for g: Dictionary in d.guns:
+			_guns[StringName(g.name)] = t
 
 
 func _follow(m: Mover, target: Variant, seconds: float) -> void:
