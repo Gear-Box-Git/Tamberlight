@@ -27,6 +27,7 @@ var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
 var _burning := false
+var _warming := false
 var _hull := -1.0 # as last spoken of; below 0 when there is none
 var hud: UiHud
 var screen: UiScreen
@@ -101,6 +102,7 @@ func _process(dt: float) -> void:
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
 	_watch_burn()
+	_watch_wick()
 	_watch_hull()
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
@@ -137,6 +139,20 @@ func _watch_burn() -> void:
 		controls.cut_engines()
 		state.notice.emit("The burn is over. Engines off", "good")
 	_burning = burning
+
+
+## The same after a crossing. If the wick went out instead, the glass is lost, so say so and why.
+func _watch_wick() -> void:
+	var w := state.wick
+	var warming: bool = w.get("state", "") == "warming"
+	if _warming and not warming and not w.is_empty() and w.get("to", "") == "" and state.context == "pilot" and not state.retrying:
+		controls.cut_engines()
+		if float(w.get("dark_s", 0.0)) > 0.0:
+			state.notice.emit("You are across", "good")
+		else:
+			var why := UiWords.wick_trouble(w)
+			state.notice.emit("The wick went out and its glass is lost" + (". " + why if why != "" else ""), "danger")
+	_warming = warming
 
 
 ## A knock shows at once, not only once the hull is nearly gone.
@@ -255,6 +271,8 @@ func _show(name: String, page: String) -> void:
 			screen.leave_game.connect(_leave)
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
+			if screen.has_signal("crossing_chosen"):
+				screen.crossing_chosen.connect(_set_course.bind("set_crossing"))
 	add_child(screen)
 	if name == "jobs" and state.connected:
 		link.request({"type": "ListJobs"})
@@ -372,11 +390,12 @@ func _leave() -> void:
 	_joining = false
 
 
-func _set_course(place: String) -> void:
+## `how` is the call Game has for it: a burn, or a crossing with the Wick drive.
+func _set_course(place: String, how := "set_course") -> void:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
-	elif link.game != null and link.game.has_method("set_course"):
-		link.game.call("set_course", place)
+	elif link.game != null and link.game.has_method(how):
+		link.game.call(how, place)
 	else:
 		state.notice.emit("The course computer is not ready.", "attention")
 

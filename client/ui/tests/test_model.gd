@@ -9,7 +9,7 @@ class FakeGame:
 	func request(a: Variant) -> void: sent.append(a)
 	func local_state() -> Dictionary: return now
 	func ship_of(_id: int) -> int: return 3
-	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true}}
+	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true, "wick": {"cost": 30.0, "trouble": ""}}}
 
 
 func _link() -> UiGameLink:
@@ -180,6 +180,17 @@ func test_the_course_and_trips_reach_the_map() -> void:
 	l.look_up_trips()
 	same(l.state.places["oru"]["trip_min"], 3.6, "minutes to a place")
 	check(str(l.state.places["sill"]["note"]) != "", "and why there is no way")
+	same(l.state.places["sill"]["wick"]["cost"], 30.0, "a crossing may still go there")
+	l.game.now = {"connected": true, "context": "pilot", "burn": {}, "wick": {"to": "Oru", "state": "align"}}
+	l.pull()
+	same(l.state.route, "oru", "a crossing is a course too")
+	l.game.now = {"connected": true, "context": "pilot", "burn": {}}
+	l.pull()
+	same([l.state.route, l.state.wick], ["", {}], "a ship without the drive")
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	l.on_event({"type": "EmberRead", "ember": 9, "to": 2})
+	same(said, ["This ember leads to Oru"], "an ember is read")
 	l.free()
 
 

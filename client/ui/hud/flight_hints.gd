@@ -19,7 +19,9 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return [_hint("tower", "Call for a tow")]
 	if s.landing.get("state", "") == "cleared":
 		return _leaving(s, c) if s.landing.get("leaving", false) else _landing(s, c)
-	if s.burn.get("state", "") in ["align", "ready"]:
+	if s.wick.get("state", "") != "" and s.wick.get("trouble", "") != "":
+		return [] # first what the trip panel says is wrong
+	if s.burn.get("state", "") in ["align", "ready"] or s.wick.get("state", "") != "":
 		return _burn(s, c)
 	return []
 
