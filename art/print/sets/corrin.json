@@ -1,0 +1,35 @@
+{
+ "size": [2048, 3200],
+ "sheets": {
+  "c_bay": {"mm": [420, 594], "uv": [0.003906, 0.0025, 0.291016, 0.2625], "paper": "#9A2E22", "text": "Bay 07 Boots on the deck. Nothing on the door line. If the horn sounds twice, walk to the green light. If it sounds three times, run. R. Okell, repair dock"},
+  "c_stone": {"mm": [420, 594], "uv": [0.298828, 0.0025, 0.585938, 0.2625], "paper": "#EEE6D2", "text": "No raw stone past this door Everybody on the Ring breathes the same air. Dust in here is dust in the nursery. Seal it, or sell it at Harrow. Harbour Board"},
+  "c_table": {"mm": [420, 594], "uv": [0.59375, 0.0025, 0.880859, 0.2625], "paper": "#E2BE5A", "text": "The Long Table Arrivals hall. One table, sixty seats. You will sit next to somebody. That is the point. Benno"},
+  "c_dock": {"mm": [300, 400], "uv": [0.003906, 0.2675, 0.296875, 0.5175], "paper": "#AABEAA", "text": "Dock charges Fuel, air, water and one rude remark: included. Second rude remark: ask Rosa."},
+  "c_hire": {"mm": [240, 300], "uv": [0.546875, 0.2675, 0.78125, 0.455], "paper": "#EEE6D2", "text": "Hiring hall Loaders, seven sharp. Nobody is late twice. R. Tack"},
+  "c_tower": {"mm": [300, 210], "uv": [0.003906, 0.715, 0.296875, 0.84625], "paper": "#AABECA", "text": "Before you ask for the door Pins out. Hatch shut. Cat ashore. Then call the tower, and say please. H. Adeyi"},
+  "c_insure": {"mm": [240, 320], "uv": [0.304688, 0.2675, 0.539062, 0.4675], "paper": "#EEEEE6", "text": "Tamber Mutual Took a knock? Tell us before the paint does. N. Perrault, adjuster"},
+  "c_marshal": {"mm": [240, 300], "uv": [0.003906, 0.5225, 0.238281, 0.71], "paper": "#EEE6D2", "text": "Marshals Guns stay in the locker or in the flat. A gun in the hand is a conversation with us. I. Maddock"},
+  "c_torque": {"mm": [210, 297], "uv": [0.246094, 0.5225, 0.451172, 0.708125], "paper": "#EEE6D2", "text": "Gear pins Four pins. Four flags. Count them out, count them in. If you have three, you are not finished."},
+  "c_spill": {"mm": [280, 180], "uv": [0.003906, 0.85125, 0.277344, 0.96375], "paper": "#E2BE5A", "text": "Slippery It is oil. It is always oil."},
+  "c_lift": {"mm": [200, 260], "uv": [0.458984, 0.5225, 0.654297, 0.685], "paper": "#EEEEE6", "text": "Lift It is not broken. It is thinking. Do not press it again."},
+  "c_tools": {"mm": [200, 240], "uv": [0.662109, 0.5225, 0.857422, 0.6725], "paper": "#CEBA92", "text": "Borrowed 14 mm: Rosa. Lamp: Rosa. Long bar: Rosa. Ask Rosa."},
+  "f_hello": {"mm": [148, 210], "uv": [0.304688, 0.715, 0.449219, 0.84625], "paper": "#EEE6D2", "text": "To whoever is next The tap runs hot first. The third drawer sticks. The view is better with the lights off. Be happy here."},
+  "f_plant": {"mm": [105, 148], "uv": [0.533203, 0.85125, 0.635742, 0.94375], "paper": "#AABEAA", "text": "Water me Small cup, every fourth day. I will tell you if it is wrong. I will go brown."},
+  "f_bins": {"mm": [148, 105], "uv": [0.755859, 0.85125, 0.900391, 0.916875], "paper": "#E2BE5A", "text": "Bins Glass 2. Metal 5. Food 1, 4, 8."},
+  "f_wall": {"mm": [148, 148], "uv": [0.380859, 0.85125, 0.525391, 0.94375], "paper": "#DEA696", "text": "Sorry about the trumpet It is my nephew. He leaves on the ninth. So do I, if he does not. Flat 08"},
+  "f_bread": {"mm": [148, 210], "uv": [0.457031, 0.715, 0.601562, 0.84625], "paper": "#CEBA92", "text": "Bread 500 flour. 330 water. 10 salt. Spoon of the old dough. Night in the cold box. Hot as it goes, 40 minutes. Leave it alone while it cools. You will not."},
+  "f_shop": {"mm": [90, 180], "uv": [0.285156, 0.85125, 0.373047, 0.96375], "paper": "#EEEEE6", "text": "Get tea lamp glass eggs onions socks onions"},
+  "f_benno": {"mm": [105, 148], "uv": [0.644531, 0.85125, 0.74707, 0.94375], "paper": "#AABECA", "text": "Benno says you still have his good pan."},
+  "f_rent": {"mm": [148, 210], "uv": [0.609375, 0.715, 0.753906, 0.84625], "paper": "#EEEEE6", "text": "Flat 07 Paid. Thank you. The Board notes that you are the only one on this corridor. P. Lisle, Chair"}
+ },
+ "patches": {
+  "back": [0.53711, 0.95125],
+  "tape": [0.53711, 0.96125],
+  "steel": [0.552735, 0.95125],
+  "pin_red": [0.552735, 0.96125],
+  "pin_blue": [0.56836, 0.95125],
+  "pin_yellow": [0.56836, 0.96125],
+  "pin_green": [0.583985, 0.95125],
+  "pin_white": [0.583985, 0.96125]
+ }
+}

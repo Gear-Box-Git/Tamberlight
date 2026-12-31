@@ -20,6 +20,18 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "client/assets/print"
 SETS = {                      # one picture each, loaded only where it is seen
     "tern": ["tern.html", "tern_books.html"],
+    "gannet": ["gannet.html"],
+    "commons": ["commons.html"],
+    "drudge": ["drudge.html"],
+    "ostrell": ["ostrell.html"],
+    "nocturne": ["nocturne.html"],
+    "corrin": ["corrin.html"],
+    "harrow": ["harrow.html"],
+    "stackhouse": ["stackhouse.html"],
+    "patchwork": ["patchwork.html"],
+    "burrow": ["burrow.html"],
+    "vantry": ["vantry.html"],
+    "lantern": ["lantern.html"],
 }
 # Plain patches in every set, so pins and tape cost no extra draw call.
 PATCHES = {"back": "#DAD4C5", "tape": "#D8CDA6", "steel": "#8F9294", "pin_red": "#A3301F", "pin_blue": "#2F4B78", "pin_yellow": "#D2A12E", "pin_green": "#2C6B4C", "pin_white": "#E6E2D8"}

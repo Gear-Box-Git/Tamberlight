@@ -1,0 +1,40 @@
+{
+ "size": [2048, 4096],
+ "sheets": {
+  "council": {"mm": [300, 240], "uv": [0.662109, 0.476562, 0.955078, 0.59375], "paper": "#EEE6D2", "text": "Ship meeting Every tenth evening in the street. Everyone over twelve votes. Everyone under twelve shouts. Tonight: the goat."},
+  "goat": {"mm": [200, 250], "uv": [0.458984, 0.476562, 0.654297, 0.598633], "paper": "#E2BE5A", "text": "The goat The goat has not been voted off. The goat has been moved to the port side. Please stop feeding it the minutes. Dot’s cousin"},
+  "stove_rota": {"mm": [260, 200], "uv": [0.613281, 0.607422, 0.867188, 0.705078], "paper": "#EEEEE6", "text": "Stove rota Lamp row mornings Tin row noon Bell row evenings The goat never"},
+  "water_days": {"mm": [220, 200], "uv": [0.003906, 0.728516, 0.21875, 0.826172], "paper": "#AABECA", "text": "Water Wash days are odd days. If you smell somebody on an even day, be kind."},
+  "swap_boots": {"mm": [190, 180], "uv": [0.255859, 0.830078, 0.441406, 0.917969], "paper": "#CEBA92", "text": "Swap Good boots, size small, for good boots, size not small. He will not stop growing."},
+  "lessons": {"mm": [230, 230], "uv": [0.1875, 0.607422, 0.412109, 0.719727], "paper": "#AABEAA", "text": "School Reading: the workshop, first bell. Sums: the shop, second bell. Welding: when you can do both."},
+  "quilt": {"mm": [210, 260], "uv": [0.246094, 0.476562, 0.451172, 0.603516], "paper": "#DEA696", "text": "One square each We are making the new quilt. Bring a piece of anything you have worn out. No Harrow orange. We have plenty."},
+  "band": {"mm": [240, 300], "uv": [0.451172, 0.318359, 0.685547, 0.464844], "paper": "#222A2A", "text": "The Loose Rivets Play in the street tonight. Two fiddles, one pipe that used to be a pipe."},
+  "barber": {"mm": [180, 240], "uv": [0.003906, 0.607422, 0.179688, 0.724609], "paper": "#9A2E22", "text": "Haircuts Ear left 3 Ear right 3 Both, today only 5"},
+  "bed_free": {"mm": [230, 170], "uv": [0.449219, 0.830078, 0.673828, 0.913086], "paper": "#EEE6D2", "text": "Room in Tin row Warm wall, thin wall. Couple upstairs argue about fish. Suits somebody who likes fish."},
+  "baby": {"mm": [200, 160], "uv": [0.681641, 0.830078, 0.876953, 0.908203], "paper": "#EEEEE6", "text": "It is a girl! Three kilos and very loud. Mother well. Father sitting down. Bell row"},
+  "union": {"mm": [260, 190], "uv": [0.400391, 0.728516, 0.654297, 0.821289], "paper": "#9A2E22", "text": "Cut for no breaker in a dispute Patchwork Union. Year 97, and every year since."},
+  "lost_hen": {"mm": [170, 200], "uv": [0.226562, 0.728516, 0.392578, 0.826172], "paper": "#E2BE5A", "text": "Lost: one hen Brown. Rude. If found cooked, we will know. Aunt Pell"},
+  "noise": {"mm": [210, 150], "uv": [0.003906, 0.921875, 0.208984, 0.995117], "paper": "#EEE6D2", "text": "To whoever drums You are getting better. Please get better somewhere else."},
+  "fix_list": {"mm": [240, 260], "uv": [0.003906, 0.476562, 0.238281, 0.603516], "paper": "#EEEEE6", "text": "To mend Shed 4 roof drips Stair three loose gone Lift bell too glad Pump 2 ask Ama Pump 1 do not ask"},
+  "dance": {"mm": [220, 280], "uv": [0.693359, 0.318359, 0.908203, 0.455078], "paper": "#C2622A", "text": "Lamp night When Ondra is full, all the lamps go out and we dance in the light of it. Bring a chair for your gran."},
+  "found_teeth": {"mm": [160, 130], "uv": [0.216797, 0.921875, 0.373047, 0.985352], "paper": "#AABEAA", "text": "Found: teeth Upper set. Smiling. Ask at the shop."},
+  "trade_seed": {"mm": [200, 190], "uv": [0.662109, 0.728516, 0.857422, 0.821289], "paper": "#CEBA92", "text": "Seeds Beans for onions. Onions for news of my brother on Stackhouse. Name of Per."},
+  "safety_fire": {"mm": [250, 180], "uv": [0.003906, 0.830078, 0.248047, 0.917969], "paper": "#9A2E22", "text": "If it burns Bell. Bucket. Door. Count your row, then count the next one."},
+  "poem": {"mm": [190, 230], "uv": [0.419922, 0.607422, 0.605469, 0.719727], "paper": "#EEE6D2", "text": "Small ship We took what others threw away and gave it one more working day, and then one more, and so have we been thrown and caught, and there you see. anon., Bell row"},
+  "p_union": {"mm": [1000, 700], "uv": [0.003906, 0.001953, 0.443359, 0.155762], "paper": "#9A2E22", "text": "WE BUILT A HOME FROM WHAT THEY LEFT Patchwork Union, since the year 97"},
+  "p_soup": {"mm": [1000, 700], "uv": [0.451172, 0.001953, 0.890625, 0.155762], "paper": "#C2622A", "text": "NOBODY EATS ALONE Long pot, port side, every evening. Bring a bowl."},
+  "p_strike": {"mm": [1000, 700], "uv": [0.003906, 0.160156, 0.443359, 0.313965], "paper": "#EEE6D2", "text": "FOUR PARTS IN A HUNDRED Nineteen weeks, and they opened the scales. Year 97."},
+  "p_garden": {"mm": [1000, 700], "uv": [0.451172, 0.160156, 0.890625, 0.313965], "paper": "#2E5A5E", "text": "PEACHES in our own water GROW IT HERE Every tin is a garden if you punch a hole in it."},
+  "p_lamp": {"mm": [1000, 700], "uv": [0.003906, 0.318359, 0.443359, 0.472168], "paper": "#1E262A", "text": "LEAVE A LAMP ON Somebody is late, and still coming."}
+ },
+ "patches": {
+  "back": [0.455078, 0.470703],
+  "tape": [0.470703, 0.470703],
+  "steel": [0.486328, 0.470703],
+  "pin_red": [0.501953, 0.470703],
+  "pin_blue": [0.517578, 0.470703],
+  "pin_yellow": [0.533203, 0.470703],
+  "pin_green": [0.548828, 0.470703],
+  "pin_white": [0.564453, 0.470703]
+ }
+}
