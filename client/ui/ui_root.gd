@@ -270,7 +270,7 @@ func _stuck_on_foot(dt: float) -> void:
 	_stuck += dt
 	if _stuck >= 8.0:
 		_stuck = -60.0
-		state.notice.emit("Stuck? Type /stuck in chat (%s) to be back home or aboard your ship" % UiBindings.shared().glyph("chat", controls.device), "attention")
+		state.notice.emit("Stuck? Type /back in chat (%s) or choose Bring me back in the menu" % UiBindings.shared().glyph("chat", controls.device), "attention")
 
 
 ## Opens a screen by name. `page` picks a wrist app or a settings page.

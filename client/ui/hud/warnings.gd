@@ -51,10 +51,10 @@ static func of(s: UiState) -> Array:
 			bad.append("Shut the heat panels")
 		if v.get("fuel") != null:
 			if v["fuel"] <= 0.0:
-				bad.append("No fuel. %s kg in reserve" % UiWords.number(v["reserve_kg"]) if v.get("reserve_kg") else "No fuel")
+				bad.append("No fuel. %s kg in reserve" % UiWords.number(v["reserve_kg"]) if v.get("reserve_kg") else "No fuel. Type /tow in chat for a tow")
 			elif v["fuel"] < 0.05: bad.append("Fuel nearly gone, %s" % UiWords.percent(v["fuel"]))
 			elif v["fuel"] < 0.15: mild.append("Fuel low, %s" % UiWords.percent(v["fuel"]))
-		if v.get("gear_lost", false): mild.append("Landing gear torn off. Set down very gently")
+		if v.get("gear_lost", false): mild.append("Landing gear torn off. Near a port, type /tow in chat")
 		elif v.get("gear") != null:
 			if v["gear"] > 0.01 and v["gear"] < 0.99: mild.append("Gear moving")
 			elif v["gear"] <= 0.01 and s.landing.get("state", "") == "cleared" and not s.landing.get("leaving", false) and height != null and height < 300.0:
