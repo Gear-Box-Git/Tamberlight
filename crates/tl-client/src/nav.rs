@@ -59,24 +59,37 @@ impl Nav {
     pub fn show(&self, view: &View, subject: EntityId, flying: bool, into: &mut Value) {
         let Some(at) = view.pose(subject) else { return };
         let (place, here) = where_is(view, at);
+        into["landing"] = self.landing(view, at, &here).unwrap_or_else(|| json!({}));
         into["place"] = place.into();
         into["here"] = here.into();
         into["markers"] = if flying { markers(view, at) } else { json!([]) };
-        into["landing"] = self.landing(view, at).unwrap_or_else(|| json!({}));
     }
 
-    fn landing(&self, view: &View, at: Pose) -> Option<Value> {
-        let mut t = self.told.get()?;
-        let from = t.pad.and_then(|p| {
+    fn landing(&self, view: &View, at: Pose, here: &str) -> Option<Value> {
+        // A clearance ends when you leave: the next tower must be asked afresh.
+        let mut t = self.told.get().filter(|t| t.state != "cleared" || here == map_id(t.station, view.name(t.station).unwrap_or("")))?;
+        // Along the pad's own axes: x to its right, y above it.
+        let from = |p: u16| {
             let there = *pads(t.station).get(usize::from(p))?;
-            // Along the pad's own axes: x to its right, y above it.
             Some(there.rot.inverse() * (view.seen_from(at, there.frame)?.pos - there.pos))
-        });
+        };
+        // Asked while standing on a pad: the tower answers once the door is open.
+        let on = (0..pads(t.station).len() as u16).find(|p| from(*p).is_some_and(|f| f.length() < ON_PAD));
+        let opening = t.state == "asked" && on.is_some();
+        if opening {
+            (t.state, t.pad) = ("leaving", on);
+        }
+        let from = t.pad.and_then(from);
         if std::mem::take(&mut t.fresh) && from.is_some_and(|f| f.length() < ON_PAD) {
             t.state = "leaving";
         }
-        self.told.set(Some(t));
+        if !opening {
+            self.told.set(Some(t));
+        }
         let mut v = json!({ "station": view.name(t.station)?, "state": t.state });
+        if opening {
+            v["opening"] = true.into();
+        }
         if let Some(q) = t.queue {
             v["queue"] = q.into();
         }
@@ -106,8 +119,13 @@ fn where_is(view: &View, at: Pose) -> (String, String) {
         _ => view.pulled_by(at),
     };
     let Some(name) = id.and_then(|b| view.name(b)) else { return ("Open space".into(), String::new()) };
-    let key = if id == Some(body::VANTRY) { "Oru" } else { name };
-    (name.into(), key.to_lowercase().split(' ').next().unwrap_or_default().into())
+    (name.into(), map_id(id.unwrap_or_default(), name))
+}
+
+/// A place's id on the map, where a town is part of its moon.
+pub fn map_id(body: u16, name: &str) -> String {
+    let key = if body == body::VANTRY { "Oru" } else { name };
+    key.to_lowercase().split(' ').next().unwrap_or_default().into()
 }
 
 /// Ports and moons, nearest first. A port shows only once you are at its moon.
@@ -188,6 +206,8 @@ mod tests {
         nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Cleared { pad: 1 } });
         let l = shown(&nav, &v)["landing"].clone();
         assert_eq!((&l["pad"], l["height"].as_f64().unwrap().round(), l["side"].as_f64().unwrap().round()), (&json!(1), 200.0, 5.0));
+        let gone = ship_at(body::CORRIN, DVec3::Z * 700.0);
+        assert_eq!(shown(&nav, &gone)["landing"], json!({}), "Vantry's clearance means nothing at Corrin");
         nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Landed });
         assert_eq!(shown(&nav, &v)["landing"]["state"], "landed");
         assert_eq!(shown(&nav, &ship_at(body::CORRIN, DVec3::ZERO))["landing"], json!({}));
@@ -200,7 +220,10 @@ mod tests {
         let at = |out: f64| ship_at(body::CORRIN, pad.pos + pad.rot * DVec3::new(3.0, 5.0, -out));
         let cleared = GameEvent::Tower { station: body::CORRIN, line: TowerLine::Cleared { pad: 0 } };
         nav.asked(body::CORRIN);
+        let l = shown(&nav, &at(0.0))["landing"].clone();
+        assert_eq!((&l["state"], &l["opening"], &l["pad"]), (&json!("leaving"), &json!(true), &json!(0)), "waiting for the door");
         nav.hear(&cleared);
+        assert_eq!(shown(&nav, &at(0.0))["landing"].get("opening"), None);
         for out in [0.0, 34.0, 200.0] {
             let l = shown(&nav, &at(out))["landing"].clone();
             assert_eq!((&l["state"], l.get("height"), l["side"].as_f64().unwrap().round()), (&json!("leaving"), None, 3.0));

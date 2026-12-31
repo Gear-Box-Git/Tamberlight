@@ -55,6 +55,14 @@ func _run() -> void:
 	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
 	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
 
+	# The button beside the entry steps, from the ground but not from inside.
+	var button: Vector3 = tern.global_transform * Vector3(tern.data.door("door_side")["buttons"][0])
+	var ground := button + Vector3(1.4, 0, 0)
+	ground.y = tern.global_position.y + tern.data.ground
+	expect(offer(hands, me, -1, ground, button), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
+	expect(offer(hands, me, 2, ground, button), [])
+
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
 	expect(hands.press(me, -1, use), {"type": "PickUp", "item": 3})

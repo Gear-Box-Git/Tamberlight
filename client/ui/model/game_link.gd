@@ -16,9 +16,19 @@ const NOT_A_MOON := 50000.0
 ## Settlements in data/world/system.ron. Their own axes are +Y up and +Z north.
 const SITES := [7]
 
+## Cleared this close to the pad, you are on it and leaving, not landing.
+const ON_PAD := 300.0
+## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
+const DOOR_SECONDS := {"Corrin Ring": 14.0}
+## Metres from the pad after which a ship that is leaving has left.
+const LEFT := 3000.0
 const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
 
 signal ended(reason: String)
+
+var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
+var _opening := 0 # when the hangar door began to open for us, in ms, or 0
+var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
 func _init(s: UiState = null) -> void:
@@ -49,6 +59,18 @@ func pull() -> void:
 				state.take({"retrying": false})
 				state.notice.emit("Connected again", "good")
 			state.take(translate(d))
+
+
+## How long and how much fuel to every place. Working it out takes a moment, so only for a map on screen.
+func look_up_trips() -> void:
+	if game == null or not game.has_method("trips") or Time.get_ticks_msec() < _trips_due:
+		return
+	_trips_due = Time.get_ticks_msec() + 2000
+	var found: Dictionary = game.call("trips")
+	for id in found:
+		if found[id].get("blocked", false):
+			found[id] = {"note": "Something is in the way from here. Fly round it first.", "note_tone": "attention"}
+	state.take({"places": found})
 
 
 func _on_lost() -> void:
@@ -100,6 +122,15 @@ func translate(d: Dictionary) -> Dictionary:
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
 		out["objective"] = d["objective"].duplicate()
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
+	# A new player starts with no job, so say where the first one is.
+	if d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty() \
+			and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
+		out["objective"] = {"title": "Find work", "steps": [{"text": "Take a job from the job board", "done": false}],
+			"hint": "It is on the wall by the door of your flat."}
+	if d.get("landing") is Dictionary:
+		out["landing"] = _landing(d["landing"])
+	if d.get("burn") is Dictionary and not d.has("route"):
+		out["route"] = UiMapView.id_of(str(d["burn"].get("to", "")))
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
 	if not d.has("context") and not d.has("pose"):
 		out["context"] = "menu" # connected, but our body has not arrived yet
@@ -137,6 +168,33 @@ func translate(d: Dictionary) -> Dictionary:
 		out["heading_known"] = turn != null or d.has("heading")
 	if turn != null and not d.has("heading"):
 		out["heading"] = turn["heading"]
+	return out
+
+
+## Towers clear you to leave and to land in the same words, so tell them apart by where you were.
+## Pads count from 0 in the game and from 1 on their signs.
+func _landing(l: Dictionary) -> Dictionary:
+	var out := l.duplicate()
+	if l.get("pad") != null:
+		out["pad"] = int(l["pad"]) + 1
+	if l.get("state", "") == "leaving": # the game has told them apart itself
+		out["state"] = "cleared"
+		_leaving = true
+	elif l.get("state", "") != "cleared" or l.get("distance") == null:
+		_leaving = null
+		return out
+	if _leaving == null:
+		_leaving = l["distance"] < ON_PAD
+	if _leaving and l.get("distance", 0.0) > LEFT:
+		return {}
+	out["leaving"] = _leaving
+	# The tower clears a ship to leave only once the door is fully open.
+	if _leaving and DOOR_SECONDS.has(l.get("station")):
+		out["door_s"] = 0.0
+		if l.get("opening", false):
+			if _opening == 0:
+				_opening = Time.get_ticks_msec()
+			out["door_s"] = maxf(1.0, DOOR_SECONDS[l["station"]] - (Time.get_ticks_msec() - _opening) / 1000.0)
 	return out
 
 
@@ -279,6 +337,8 @@ func on_event(e: Variant) -> void:
 				state.take({"money": b["balance"]})
 		"Tower":
 			var at := int(b.get("station", 5))
+			_leaving = null
+			_opening = 0
 			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
 		"SwapAsked":
 			state.notice.emit("%s would like to trade. Walk up to them to answer." % names.get(int(b["by"]), "Someone"), "")

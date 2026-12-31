@@ -873,3 +873,25 @@ fn a_stuck_ship_is_towed_when_asked_in_chat_but_a_flying_one_is_not() {
     assert!(near > 25.0, "put on top of another ship, {near} m");
     assert!(game.ship(bobs).unwrap().1.hull >= 0.5);
 }
+
+#[test]
+fn the_pilot_can_climb_back_in_by_the_side_steps() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    let item = ship_of(&game, ANN);
+    fly(&mut game, 60, PilotInput { gear_down: true, ..Default::default() });
+    ask(&mut game, ANN, Action::LeaveSeat).unwrap();
+    let (ship, at) = game.ship(item).map(|(id, s)| (id, s.pose)).unwrap();
+    // On the ground beside the steps, looking at the door.
+    let foot = at.rot * DVec3::new(7.5, 0.0, -15.2) + at.pos;
+    let ground = game.snapshot(ANN).map(|_| at.pos.y - 4.05).unwrap();
+    let rot = at.rot * DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2);
+    game.move_person(ANN, Pose { frame: at.frame, pos: foot.with_y(ground), rot });
+    game.request(ANN, TxId(77), Action::Interact { target: ship, point: "door_side".into() }).unwrap();
+    (0..30 * 5).for_each(|_| game.step(|_, _| Control::None));
+    let place = |g: &Game<MemoryStorage>| g.snapshot(ANN).unwrap().0.entities.into_iter().find(|e| e.person.is_some()).unwrap().pose;
+    for _ in 0..30 * 8 {
+        game.step(|_, _| Control::Foot(FootInput { move_dir: DVec3::NEG_Z, ..Default::default() }));
+    }
+    assert_eq!(place(&game).frame, FrameId::Interior(ship));
+}
