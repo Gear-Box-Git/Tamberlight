@@ -111,6 +111,25 @@ func test_a_knock_is_spoken_of() -> void:
 	ui.free()
 
 
+func test_a_stuck_ship_hears_of_the_tow() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var said := []
+	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	ui.link.game.now = {"connected": true, "context": "pilot", "here": "corrin", "ship": {"hull": 0.9, "speed": 0.0}, "landing": {"state": "cleared"}}
+	await frames(2)
+	ui.controls.throttle = 1.0
+	ui._watch_stuck(11.0)
+	same(said, [], "on its legs it is not stuck")
+	ui.controls.lift_engines = true
+	ui._watch_stuck(6.0)
+	ui._watch_stuck(6.0)
+	ui._watch_stuck(6.0)
+	same(said.size(), 1, "told once")
+	check("/tow" in said[0], "and what to type")
+	ui.free()
+
+
 func test_failed_join_says_why() -> void:
 	var ui := _ui()
 	ui.open("servers")

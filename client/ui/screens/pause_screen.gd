@@ -34,7 +34,7 @@ func build() -> void:
 	s.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	s.custom_minimum_size.x = 420
 	body.add_child(s)
-	menu_hints(self, [["Enter", "A", "Choose"], ["Esc", "B", "Back to game"]])
+	menu_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back to game"]])
 
 
 func back() -> bool:
@@ -71,24 +71,6 @@ func _ask_quit() -> void:
 	confirm = Confirm.ask(self, "Quit to desktop?",
 		"Tamberlight closes. " + _what_is_kept(),
 		"Quit", func() -> void: go.emit("quit"))
-
-
-## Hints for menu keys, which are fixed: rows of [keyboard, controller, verb].
-static func menu_hints(screen: UiScreen, rows: Array) -> void:
-	for r in rows:
-		var k := UiKeyHint.make("", r[2], null, false, r[0])
-		k.set_meta("caps", r)
-		screen.hints.add_child(k)
-	if screen.controls != null:
-		screen.controls.device_changed.connect(func(d: String) -> void: _relabel(screen.hints, d))
-		_relabel(screen.hints, screen.controls.device)
-
-
-static func _relabel(box: Node, device: String) -> void:
-	for k in box.get_children():
-		if k is UiKeyHint and k.has_meta("caps"):
-			k.fixed = k.get_meta("caps")[1 if device == "pad" else 0]
-			k.refresh()
 
 
 ## A question laid over one screen. The safe answer has focus first.
@@ -143,7 +125,8 @@ class Confirm:
 		return c
 
 	## Closes without answering. True when there was something to close.
-	static func dismiss(c: Confirm) -> bool:
+	## `c` may be gone already, which only an untyped argument survives.
+	static func dismiss(c: Variant) -> bool:
 		if not is_instance_valid(c) or c.is_queued_for_deletion():
 			return false
 		c.hide()

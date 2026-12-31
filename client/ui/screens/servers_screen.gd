@@ -61,7 +61,7 @@ func build() -> void:
 	right.add_child(host_button)
 
 	body.add_child(UiKit.scroll(page))
-	UiPauseScreen.menu_hints(self, [["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
+	menu_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	_fill_recent()
 
 
