@@ -23,7 +23,7 @@ func _ready() -> void:
 	rig = load("res://character/person.tscn").instantiate()
 	add_child(rig)
 	camera = rig.get_node("Camera")
-	rig.set_look("res://assets/character/body_m.glb", "res://assets/character/suit_m.glb", helmet)
+	rig.set_look("res://assets/character/body_m.glb", "res://assets/character/suit_dray_body_m.glb", helmet)
 	rig.set_seat(Course.SEAT_HEIGHT)
 	add_child(crate)
 	crate.position = Course.CRATE

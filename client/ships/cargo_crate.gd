@@ -110,7 +110,7 @@ func _add_label(about: Dictionary, size: float) -> void:
 	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	l.visibility_range_end = LABEL_FAR
 	var out := _vector(about.faces)
-	l.transform = Transform3D(Basis.looking_at(-out, Vector3.UP), _vector(about.pos) * size + out * 0.002)
+	l.transform = Transform3D(Basis.looking_at(-out, Vector3.FORWARD if absf(out.y) > 0.9 else Vector3.UP), _vector(about.pos) * size + out * 0.002)
 	add_child(l)
 	_labels.append(l)
 

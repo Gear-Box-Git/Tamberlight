@@ -17,6 +17,11 @@ extends Camera3D
 ## Off when the game reads the keys itself.
 @export var handle_keys := true
 
+## Finds walls where there are no physics bodies, such as inside ships:
+## `(from: Vector3, move: Vector3, radius: float) -> float`, all global, giving how much of `move`
+## a ball can do before it touches something, 0 to 1. Used as well as physics.
+var wall_probe := Callable()
+
 const SWITCH_TIME := 0.35
 const TILT_TIME := 0.25
 const PROBE_RADIUS := 0.16
@@ -144,4 +149,7 @@ func _clear(from: Vector3, move: Vector3) -> float:
 	_probe.collision_mask = collision_mask
 	_probe.exclude = rig.ground_exclude
 	var space := get_world_3d().direct_space_state
-	return space.cast_motion(_probe)[0] if space else 1.0
+	var clear := space.cast_motion(_probe)[0] if space else 1.0
+	if wall_probe.is_valid():
+		clear = minf(clear, wall_probe.call(from, move, PROBE_RADIUS))
+	return clear

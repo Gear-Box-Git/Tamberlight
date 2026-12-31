@@ -1,0 +1,874 @@
+//! Checks on the finished pose, joint by joint, never on what the animator thinks it is doing.
+
+use super::{bodies, AnimInput, Animator, Bone, Footfall, Grip, Posed, Rig};
+use crate::Ladder;
+use glam::{DQuat, DVec3, Quat, Vec3};
+use std::f64::consts::TAU;
+use tl_core::person::Stance;
+
+/// Gathers every fault in a sweep, so one run shows them all.
+#[derive(Default)]
+struct Faults(Vec<String>);
+
+impl Faults {
+    fn check(&mut self, ok: bool, what: impl FnOnce() -> String) {
+        if !ok {
+            self.0.push(what());
+        }
+    }
+    fn done(mut self) {
+        self.0.dedup();
+        let shown = self
+            .0
+            .iter()
+            .take(12)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n  ");
+        assert!(self.0.is_empty(), "{} faults:\n  {shown}", self.0.len());
+    }
+}
+
+const DT: f64 = 1.0 / 60.0;
+const FEET: [(Bone, Bone); 2] = [(Bone::FootL, Bone::BallL), (Bone::FootR, Bone::BallR)];
+
+fn rigs() -> [(&'static str, Rig); 3] {
+    [
+        ("man", &bodies::MAN),
+        ("tall heavy man", &bodies::TALL_HEAVY_MAN),
+        ("short woman", &bodies::SHORT_WOMAN),
+    ]
+    .map(|(n, r)| {
+        (
+            n,
+            Rig::new(r.iter().map(|p| Vec3::from_array(*p)).collect()).unwrap(),
+        )
+    })
+}
+
+fn standing() -> AnimInput {
+    AnimInput {
+        pos: DVec3::ZERO,
+        rot: DQuat::IDENTITY,
+        vel: DVec3::ZERO,
+        floor_vel: DVec3::ZERO,
+        stance: Stance::Stand,
+        look_yaw: 0.0,
+        look_pitch: 0.0,
+        ladder: None,
+        left_hand: None,
+        right_hand: None,
+        seat_height: 0.45,
+    }
+}
+
+fn floor(from: DVec3, reach: DVec3) -> Option<(DVec3, DVec3)> {
+    (from.y >= 0.0 && from.y + reach.y <= 0.0)
+        .then_some((DVec3::new(from.x, 0.0, from.z), DVec3::Y))
+}
+
+struct Frame {
+    input: AnimInput,
+    pose: Posed,
+}
+
+impl Frame {
+    fn at(&self, b: Bone) -> Vec3 {
+        self.pose.pos[b as usize]
+    }
+    fn world(&self, local: Vec3) -> DVec3 {
+        self.input.pos + self.input.rot * local.as_dvec3()
+    }
+    fn turn(&self, b: Bone) -> Quat {
+        self.pose.rot[b as usize]
+    }
+    /// World points under the heel and the ball of a foot, at the height of the sole.
+    fn sole(&self, rig: &Rig, foot: usize) -> [DVec3; 2] {
+        let (ankle, ball) = FEET[foot];
+        let h = rig.at(ankle).y;
+        let heel = self.at(ankle)
+            + self.turn(ankle) * Vec3::new(0.0, -h, 0.05 * rig.at(Bone::ThighL).y / 0.93);
+        let toe = self.at(ball) + self.turn(ball) * Vec3::new(0.0, -rig.at(ball).y, 0.0);
+        [self.world(heel), self.world(toe)]
+    }
+}
+
+/// Plays `path(t)` and returns every frame.
+fn play(
+    rig: &Rig,
+    seconds: f64,
+    ground: super::Ground,
+    path: impl Fn(f64) -> AnimInput,
+) -> Vec<Frame> {
+    let mut a = Animator::new(rig.clone());
+    (0..(seconds / DT) as usize)
+        .map(|i| {
+            let input = path(i as f64 * DT);
+            Frame {
+                pose: a.update(&input, ground, DT as f32),
+                input,
+            }
+        })
+        .collect()
+}
+
+/// Largest change of pace of any joint between frames, metres: a visible jump shows up here.
+fn worst_pop(frames: &[Frame]) -> (f64, usize, usize) {
+    let mut worst = (0.0, 0, 0);
+    for (n, w) in frames.windows(3).enumerate() {
+        for b in 0..w[0].pose.pos.len() {
+            let p = |i: usize| w[i].world(w[i].pose.pos[b]);
+            let d = (p(2) - p(1) * 2.0 + p(0)).length();
+            if d > worst.0 {
+                worst = (d, b, n + 1);
+            }
+        }
+    }
+    worst
+}
+
+fn sane(frames: &[Frame], rig: &Rig, what: &str) {
+    for (n, f) in frames.iter().enumerate() {
+        assert!(
+            f.pose.pos.iter().all(|p| p.is_finite()) && f.pose.rot.iter().all(|q| q.is_finite()),
+            "{what}: broken numbers in frame {n}"
+        );
+        for [a, b, c] in [
+            [Bone::ThighL, Bone::CalfL, Bone::FootL],
+            [Bone::ThighR, Bone::CalfR, Bone::FootR],
+        ] {
+            // The knee bends forward: seen from the shin, the calf muscle side is the inside of the bend.
+            let (thigh, shin) = (f.at(b) - f.at(a), f.at(c) - f.at(b));
+            let bend = thigh.angle_between(shin);
+            if bend > 0.25 {
+                let hinge = f.turn(a) * Vec3::NEG_X;
+                assert!(
+                    thigh.cross(shin).normalize().dot(hinge) > 0.5,
+                    "{what}: knee bends backwards in frame {n}"
+                );
+            }
+            assert!(bend < 2.75, "{what}: knee folded flat in frame {n}: {bend}");
+        }
+        for [a, b, c] in [
+            [Bone::UpperArmL, Bone::LowerArmL, Bone::HandL],
+            [Bone::UpperArmR, Bone::LowerArmR, Bone::HandR],
+        ] {
+            let (upper, fore) = (f.at(b) - f.at(a), f.at(c) - f.at(b));
+            if upper.angle_between(fore) > 0.25 {
+                let rest = (rig.at(b) - rig.at(a))
+                    .cross(rig.at(c) - rig.at(b))
+                    .normalize();
+                assert!(
+                    upper.cross(fore).normalize().dot(f.turn(a) * rest) > 0.5,
+                    "{what}: elbow bends backwards in frame {n}: {} {}",
+                    upper.angle_between(fore),
+                    upper.cross(fore).normalize().dot(f.turn(a) * rest)
+                );
+            }
+        }
+    }
+}
+
+fn heading(deg: f64) -> DVec3 {
+    DQuat::from_rotation_y(deg.to_radians()) * DVec3::NEG_Z
+}
+
+fn walking(speed: f64, deg: f64, stance: Stance) -> impl Fn(f64) -> AnimInput {
+    move |t| {
+        let vel = heading(deg) * speed;
+        AnimInput {
+            pos: vel * t,
+            vel,
+            stance,
+            ..standing()
+        }
+    }
+}
+
+/// Speeds the mover allows in each direction, plus slow and in-between ones from an analogue stick.
+fn gaits() -> Vec<(f64, f64, Stance)> {
+    let mut out = vec![];
+    for step in 0..16 {
+        let deg = step as f64 * 22.5;
+        let top = 3.3 + 1.1 * (1.0 + deg.to_radians().cos());
+        for speed in [0.35, 0.8, 1.5, 2.2, 3.0, top] {
+            out.push((speed, deg, Stance::Stand));
+        }
+        out.push((0.5, deg, Stance::Crouch));
+        out.push((1.0, deg, Stance::Crouch));
+    }
+    out
+}
+
+#[test]
+fn a_model_facing_the_wrong_way_is_refused() {
+    let good = rigs()[0].1.clone();
+    let turned = good
+        .rest
+        .iter()
+        .map(|p| Vec3::new(-p.x, p.y, -p.z))
+        .collect();
+    assert!(Rig::new(turned).is_err());
+    let mirrored = good
+        .rest
+        .iter()
+        .map(|p| Vec3::new(-p.x, p.y, p.z))
+        .collect();
+    assert!(Rig::new(mirrored).is_err());
+}
+
+#[test]
+fn planted_feet_never_slide_and_move_back_past_the_body() {
+    let mut faults = Faults::default();
+    for (name, rig) in rigs() {
+        for (speed, deg, stance) in gaits() {
+            let what = format!("{name}, {speed:.1} m/s at {deg} degrees, {stance:?}");
+            let frames = play(&rig, 4.0, &floor, walking(speed, deg, stance));
+            let steady = &frames[90..];
+            sane(steady, &rig, &what);
+            let mut touching = 0;
+            for w in steady.windows(2) {
+                for foot in 0..2 {
+                    let (a, b) = (w[0].sole(&rig, foot), w[1].sole(&rig, foot));
+                    let down = [0, 1].map(|k| a[k].y < 0.003 && b[k].y < 0.003);
+                    faults.check(a[0].y > -0.012 && a[1].y > -0.012, || {
+                        format!("{what}: foot {:.3} below the floor", a[0].y.min(a[1].y))
+                    });
+                    for k in 0..2 {
+                        if down[k] {
+                            touching += 1;
+                            let slide = (b[k] - a[k]).reject_from(DVec3::Y).length() / DT;
+                            faults.check(slide < 0.05 + 0.02 * speed, || {
+                                format!("{what}: slides at {slide:.2} m/s")
+                            });
+                            let past = ((b[k] - w[1].input.pos) - (a[k] - w[0].input.pos))
+                                .dot(heading(deg))
+                                / DT;
+                            faults.check(past < -0.9 * speed + 0.05, || {
+                                format!("{what}: planted foot moves forward past the body")
+                            });
+                        }
+                    }
+                }
+            }
+            faults.check(touching > 30, || {
+                format!("{what}: feet hardly touch the floor")
+            });
+            let pop = worst_pop(steady);
+            faults.check(pop.0 < 0.04 + 0.015 * speed, || {
+                format!(
+                    "{what}: joint {} jumps {:.3} m in frame {}",
+                    super::BONES[pop.1].1,
+                    pop.0,
+                    pop.2
+                )
+            });
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn feet_step_in_turn_and_swing_forwards() {
+    let mut faults = Faults::default();
+    for (name, rig) in rigs() {
+        for (speed, deg, stance) in gaits() {
+            let what = format!("{name}, {speed:.1} m/s at {deg} degrees, {stance:?}");
+            let frames = play(&rig, 5.0, &floor, walking(speed, deg, stance));
+            let steady = &frames[90..];
+            let falls: Vec<Footfall> = steady
+                .iter()
+                .flat_map(|f| f.pose.footfalls.clone())
+                .collect();
+            faults.check(falls.len() >= 4, || {
+                format!("{what}: only {} steps", falls.len())
+            });
+            faults.check(falls.windows(2).all(|w| w[0].left != w[1].left), || {
+                format!("{what}: the same foot steps twice")
+            });
+            for foot in 0..2 {
+                // Faster than the body whenever clearly off the floor, so it cannot be playing backwards.
+                let mut gain = 0.0;
+                for w in steady.windows(2) {
+                    let (a, b) = (w[0].sole(&rig, foot), w[1].sole(&rig, foot));
+                    if a[1].y > 0.01 && b[1].y > 0.01 && a[0].y > 0.01 {
+                        gain +=
+                            ((b[1] - a[1]) - (w[1].input.pos - w[0].input.pos)).dot(heading(deg));
+                    }
+                }
+                faults.check(gain > 0.0, || {
+                    format!("{what}: swinging foot goes backwards")
+                });
+            }
+            // Contact, down, passing, up: at contact the landing foot is ahead of the other one.
+            // Not so when stepping sideways, where feet draw together.
+            for f in steady {
+                for fall in &f.pose.footfalls {
+                    let (l, r) = (f.at(Bone::FootL), f.at(Bone::FootR));
+                    let ahead = if fall.left { l - r } else { r - l }
+                        .as_dvec3()
+                        .dot(heading(deg));
+                    faults.check(ahead > 0.0 || heading(deg).x.abs() > 0.6, || {
+                        format!("{what}: lands behind the other foot")
+                    });
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn walk_is_lowest_after_contact_and_highest_passing() {
+    let rig = &rigs()[0].1;
+    let frames = play(rig, 5.0, &floor, walking(1.5, 0.0, Stance::Stand));
+    let steady = &frames[90..];
+    let gap = |f: &Frame| (f.at(Bone::FootL).z - f.at(Bone::FootR).z).abs();
+    let mean = |pick: &dyn Fn(f32) -> bool| {
+        let y: Vec<f32> = steady
+            .iter()
+            .filter(|f| pick(gap(f)))
+            .map(|f| f.at(Bone::Pelvis).y)
+            .collect();
+        y.iter().sum::<f32>() / y.len() as f32
+    };
+    let widest = steady.iter().map(gap).fold(0.0, f32::max);
+    assert!(mean(&|g| g < widest * 0.25) > mean(&|g| g > widest * 0.85) + 0.015);
+    // The opposite arm goes with each leg.
+    let together: f32 = steady
+        .iter()
+        .map(|f| {
+            (f.at(Bone::FootL).z - f.at(Bone::FootR).z)
+                * (f.at(Bone::HandL).z - f.at(Bone::HandR).z)
+        })
+        .sum();
+    assert!(together < 0.0, "arms swing with the leg on the same side");
+}
+
+#[test]
+fn chest_and_toes_face_forward_whatever_the_direction() {
+    let mut faults = Faults::default();
+    for (name, rig) in rigs() {
+        for (speed, deg, stance) in gaits() {
+            for f in &play(&rig, 2.0, &floor, walking(speed, deg, stance))[60..] {
+                let chest = f.turn(Bone::Spine3) * Vec3::NEG_Z;
+                faults.check(chest.z < -0.7, || {
+                    format!("{name} {speed} {deg}: chest turned away")
+                });
+                for (ankle, ball) in FEET {
+                    let toe = f.at(ball) - f.at(ankle);
+                    let flat = Vec3::new(toe.x, 0.0, toe.z);
+                    if flat.length() > 0.06 {
+                        faults.check(flat.normalize().z < -0.45, || {
+                            format!("{name} {speed} {deg}: toes point backwards")
+                        });
+                    }
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn starting_stopping_and_turning_never_slide() {
+    let mut faults = Faults::default();
+    for (name, rig) in rigs() {
+        // Speeds up, turns while walking, reverses, stops, turns on the spot.
+        let path = |t: f64| -> (DVec3, f64) {
+            let speed = if t < 0.5 {
+                0.0
+            } else if t < 2.5 {
+                ((t - 0.5) * 8.0).min(4.5)
+            } else if t < 4.0 {
+                1.4
+            } else if t < 5.5 {
+                -1.1
+            } else {
+                0.0
+            };
+            let yaw = if t < 1.5 {
+                0.0
+            } else if t < 4.0 {
+                (t - 1.5) * 1.2
+            } else if t < 6.5 {
+                3.0
+            } else {
+                3.0 + (t.min(7.8) - 6.5) * 2.0
+            };
+            (DQuat::from_rotation_y(yaw) * DVec3::NEG_Z * speed, yaw)
+        };
+        let mut a = Animator::new(rig.clone());
+        let (mut pos, mut vel) = (DVec3::ZERO, DVec3::ZERO);
+        let frames: Vec<Frame> = (0..510)
+            .map(|i| {
+                let (want, yaw) = path(i as f64 * DT);
+                vel += (want - vel).clamp_length_max(20.0 * DT);
+                pos += vel * DT;
+                let input = AnimInput {
+                    pos,
+                    vel,
+                    rot: DQuat::from_rotation_y(yaw),
+                    ..standing()
+                };
+                Frame {
+                    pose: a.update(&input, &floor, DT as f32),
+                    input,
+                }
+            })
+            .collect();
+        sane(&frames, &rig, name);
+        for (n, w) in frames.windows(2).enumerate() {
+            for foot in 0..2 {
+                let (a, b) = (w[0].sole(&rig, foot), w[1].sole(&rig, foot));
+                for k in 0..2 {
+                    if a[k].y < 0.003 && b[k].y < 0.003 {
+                        let slide = (b[k] - a[k]).reject_from(DVec3::Y).length() / DT;
+                        faults.check(slide < 0.25, || {
+                            format!(
+                                "{name}: slides at {slide:.2} m/s, {:.2} s in",
+                                n as f64 * DT
+                            )
+                        });
+                    }
+                }
+            }
+        }
+        let pop = worst_pop(&frames);
+        faults.check(pop.0 < 0.14, || {
+            format!(
+                "{name}: joint {} jumps {:.3} m at {:.2} s",
+                super::BONES[pop.1].1,
+                pop.0,
+                pop.2 as f64 * DT
+            )
+        });
+        let last = frames.last().unwrap();
+        faults.check(
+            (last.at(Bone::FootL).x - last.at(Bone::FootR).x).abs() > 0.1,
+            || format!("{name}: feet end up crossed"),
+        );
+    }
+    faults.done();
+}
+
+#[test]
+fn stairs_are_stepped_on_not_through() {
+    let mut faults = Faults::default();
+    // 0.17 m high, 0.28 m deep, going up along -Z.
+    let height = |z: f64| ((-z / 0.28).floor() * 0.17).clamp(0.0, 5.0);
+    let stairs = |from: DVec3, reach: DVec3| {
+        let y = height(from.z);
+        (from.y >= y && from.y + reach.y <= y).then_some((DVec3::new(from.x, y, from.z), DVec3::Y))
+    };
+    for (name, rig) in rigs() {
+        for (speed, up) in [
+            (0.8, 1.0),
+            (1.5, 1.0),
+            (3.5, 1.0),
+            (0.8, -1.0),
+            (1.5, -1.0),
+            (3.5, -1.0),
+        ] {
+            let what = format!(
+                "{name} at {speed} m/s going {}",
+                if up > 0.0 { "up" } else { "down" }
+            );
+            let slope = 0.17 / 0.28;
+            let frames = play(&rig, 2.6, &stairs, |t| {
+                let z = if up > 0.0 {
+                    -speed * t - 0.28
+                } else {
+                    -9.5 + speed * t
+                };
+                let rot = DQuat::from_rotation_y(if up > 0.0 { 0.0 } else { TAU / 2.0 });
+                AnimInput {
+                    pos: DVec3::new(0.0, (-z - 0.14) * slope, z),
+                    rot,
+                    vel: DVec3::new(0.0, speed * slope * up, -speed * up),
+                    ..standing()
+                }
+            });
+            let steady = &frames[40..];
+            sane(steady, &rig, &what);
+            for w in steady.windows(2) {
+                for foot in 0..2 {
+                    let (a, b) = (w[0].sole(&rig, foot), w[1].sole(&rig, foot));
+                    let k = 1;
+                    if (a[k].y - height(a[k].z)).abs() < 0.003
+                        && (b[k].y - height(b[k].z)).abs() < 0.003
+                    {
+                        let slide = (b[k] - a[k]).reject_from(DVec3::Y).length() / DT;
+                        faults.check(slide < 0.05 + 0.05 * speed, || {
+                            format!("{what}: slides at {slide:.2}")
+                        });
+                    }
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+const LADDER: Ladder = Ladder {
+    bottom: DVec3::ZERO,
+    up: DVec3::Y,
+    out: DVec3::Z,
+    length: 6.0,
+};
+
+fn climbing(speed: f64, from: f64) -> impl Fn(f64) -> AnimInput {
+    move |t| AnimInput {
+        pos: DVec3::new(0.0, from + speed * t, Ladder::STAND_OFF),
+        vel: DVec3::Y * speed,
+        stance: Stance::Climb,
+        ladder: Some(LADDER),
+        ..standing()
+    }
+}
+
+#[test]
+fn hands_hold_rungs_on_a_ladder() {
+    let mut faults = Faults::default();
+    for (name, rig) in rigs() {
+        for (speed, from) in [
+            (0.0, 1.0),
+            (0.45, 0.6),
+            (0.9, 0.6),
+            (-0.45, 3.6),
+            (-0.9, 3.6),
+        ] {
+            let what = format!("{name} climbing at {speed} m/s");
+            let frames = play(&rig, 3.0, &floor, climbing(speed, from));
+            let steady = &frames[30..];
+            sane(steady, &rig, &what);
+            let mut held = [0; 2];
+            for w in steady.windows(2) {
+                let mut holding = 0;
+                for (i, hand) in [Bone::HandL, Bone::HandR].into_iter().enumerate() {
+                    let v = (w[1].world(w[1].at(hand)) - w[0].world(w[0].at(hand))) / DT;
+                    // Still in the world, or on its way in the direction of the climb.
+                    if v.length() < 0.03 {
+                        held[i] += 1;
+                        holding += 1;
+                    } else {
+                        faults.check(v.y * speed > -0.02, || {
+                            format!("{what}: hand moves against the climb")
+                        });
+                    }
+                }
+                faults.check(holding >= 1, || format!("{what}: lets go with both hands"));
+            }
+            faults.check(held.iter().all(|h| *h > steady.len() / 3), || {
+                format!("{what}: hands slide on the ladder")
+            });
+            faults.check(worst_pop(steady).0 < 0.04, || {
+                format!("{what}: jumps {:?}", worst_pop(steady))
+            });
+        }
+    }
+    faults.done();
+}
+
+fn directions() -> Vec<DVec3> {
+    let mut out = vec![];
+    for x in -1..=1 {
+        for y in -1..=1 {
+            for z in -1..=1 {
+                if (x, y, z) != (0, 0, 0) {
+                    out.push(DVec3::new(x as f64, y as f64, z as f64).normalize());
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn swimmers_go_head_first_and_push_water_back() {
+    let mut faults = Faults::default();
+    for (name, rig) in rigs() {
+        for dir in directions() {
+            for speed in [0.7, 1.2, 1.8] {
+                let what = format!("{name} swimming {dir:.1} at {speed} m/s");
+                let frames = play(&rig, 5.0, &|_, _| None, |t| AnimInput {
+                    pos: dir * speed * t,
+                    vel: dir * speed,
+                    stance: Stance::Swim,
+                    ..standing()
+                });
+                let steady = &frames[120..];
+                sane(steady, &rig, &what);
+                let d = dir.as_vec3();
+                for f in steady {
+                    let body = (f.at(Bone::Head) - f.at(Bone::Pelvis)).normalize();
+                    faults.check(body.dot(d) > 0.8, || format!("{what}: head does not lead"));
+                }
+                for (hand, shoulder) in [
+                    (Bone::HandL, Bone::UpperArmL),
+                    (Bone::HandR, Bone::UpperArmR),
+                ] {
+                    // Wide going back, close coming forward.
+                    let (mut back, mut forward) = ((0.0, 0), (0.0, 0));
+                    for w in steady.windows(2) {
+                        let rel = |f: &Frame| f.at(hand) - f.at(shoulder);
+                        let v = (rel(&w[1]) - rel(&w[0])).dot(d) / DT as f32;
+                        let chest = w[1].turn(Bone::Spine3).inverse()
+                            * (w[1].at(hand) - w[1].at(Bone::Spine3));
+                        let side = if v < -0.4 {
+                            &mut back
+                        } else if v > 0.4 {
+                            &mut forward
+                        } else {
+                            continue;
+                        };
+                        *side = (side.0 + chest.x.abs(), side.1 + 1);
+                    }
+                    faults.check(back.1 > 10 && forward.1 > 10, || {
+                        format!("{what}: no strokes")
+                    });
+                    faults.check(
+                        back.0 / back.1 as f32 > forward.0 / forward.1 as f32 + 0.1,
+                        || format!("{what}: the stroke is played backwards"),
+                    );
+                }
+                for (foot, hip) in [(Bone::FootL, Bone::ThighL), (Bone::FootR, Bone::ThighR)] {
+                    let v: Vec<f32> = steady
+                        .windows(2)
+                        .map(|w| {
+                            ((w[1].at(foot) - w[1].at(hip)) - (w[0].at(foot) - w[0].at(hip))).dot(d)
+                                / DT as f32
+                        })
+                        .collect();
+                    let (kick, draw) = (
+                        v.iter().copied().fold(0.0, f32::min),
+                        v.iter().copied().fold(0.0, f32::max),
+                    );
+                    faults.check(-kick > draw * 1.3, || {
+                        format!("{what}: legs draw up faster than they kick")
+                    });
+                }
+                faults.check(worst_pop(steady).0 < 0.03 + 0.02 * speed, || {
+                    format!("{what}: jumps {:?}", worst_pop(steady))
+                });
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn floating_people_lean_towards_where_they_go() {
+    let mut faults = Faults::default();
+    for (name, rig) in rigs() {
+        for dir in directions() {
+            for speed in [0.5, 1.5, 3.0] {
+                let frames = play(&rig, 4.0, &|_, _| None, |t| AnimInput {
+                    pos: dir * speed * t,
+                    vel: dir * speed,
+                    stance: Stance::Float,
+                    ..standing()
+                });
+                sane(&frames, &rig, name);
+                let f = frames.last().unwrap();
+                let body = (f.at(Bone::Head) - f.at(Bone::Pelvis)).normalize();
+                let still = Vec3::new(0.0, 1.0, -0.1).normalize();
+                // Straight down is the one way they go feet first: nobody turns a somersault to sink a metre.
+                faults.check(
+                    body.dot(dir.as_vec3()) > still.dot(dir.as_vec3()) - 0.08,
+                    || format!("{name} floating {dir:.1}: leans away"),
+                );
+                faults.check(worst_pop(&frames[2..]).0 < 0.03, || {
+                    format!("{name} floating {dir:.1}: jumps")
+                });
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn every_change_of_stance_is_smooth_whenever_it_happens() {
+    let mut faults = Faults::default();
+    let all = [
+        Stance::Stand,
+        Stance::Crouch,
+        Stance::Fall,
+        Stance::Climb,
+        Stance::Swim,
+        Stance::Float,
+        Stance::Seated,
+    ];
+    for (name, rig) in rigs() {
+        for from in all {
+            for to in all {
+                for speed in [0.0, 1.5] {
+                    for (when, waver) in [1.0, 1.25, 1.45, 1.7]
+                        .into_iter()
+                        .flat_map(|w| [(w, false), (w, true)])
+                    {
+                        // Changing back and again part way through the first change is rougher, but still no snap.
+                        let stance = |t: f64| {
+                            if t < when || (waver && t > when + 0.12 && t < when + 0.24) {
+                                from
+                            } else {
+                                to
+                            }
+                        };
+                        let mut a = Animator::new(rig.clone());
+                        let mut pos = DVec3::ZERO;
+                        let frames: Vec<Frame> = (0..150)
+                            .map(|i| {
+                                let stance = stance(i as f64 * DT);
+                                let still = matches!(stance, Stance::Seated | Stance::Climb);
+                                let vel = if still {
+                                    DVec3::ZERO
+                                } else {
+                                    DVec3::NEG_Z * speed
+                                };
+                                pos += vel * DT;
+                                let ladder = Ladder {
+                                    bottom: DVec3::new(0.0, -1.0, pos.z - Ladder::STAND_OFF),
+                                    ..LADDER
+                                };
+                                let input = AnimInput {
+                                    pos,
+                                    vel,
+                                    stance,
+                                    ladder: (stance == Stance::Climb).then_some(ladder),
+                                    ..standing()
+                                };
+                                Frame {
+                                    pose: a.update(&input, &floor, DT as f32),
+                                    input,
+                                }
+                            })
+                            .collect();
+                        let what = format!(
+                            "{name}, {from:?} to {to:?} at {speed} m/s, {when} s{}",
+                            if waver { ", wavering" } else { "" }
+                        );
+                        sane(&frames, &rig, &what);
+                        let pop = worst_pop(&frames[40..]);
+                        faults.check(pop.0 < if waver { 0.30 } else { 0.17 }, || {
+                            format!(
+                                "{what}: joint {} jumps {:.3} m at {:.2} s",
+                                super::BONES[pop.1].1,
+                                pop.0,
+                                (pop.2 + 40) as f64 * DT
+                            )
+                        });
+                    }
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn hands_reach_what_they_hold() {
+    let mut faults = Faults::default();
+    let grip = |x: f32| Grip {
+        pos: Vec3::new(x, 1.0, -0.33),
+        fingers: Vec3::NEG_Z,
+        palm: Vec3::new(-x, 0.0, 0.0).normalize(),
+    };
+    for (name, rig) in rigs() {
+        let scale = rig.at(Bone::ThighL).y / 0.93;
+        let mut grips = [grip(-0.21), grip(0.21)];
+        for g in &mut grips {
+            g.pos *= scale;
+        }
+        let frames = play(&rig, 3.0, &floor, |t| {
+            let on = t > 0.5;
+            AnimInput {
+                left_hand: on.then_some(grips[0]),
+                right_hand: on.then_some(grips[1]),
+                ..walking(1.4, 0.0, Stance::Stand)(t)
+            }
+        });
+        sane(&frames, &rig, name);
+        for f in &frames[70..] {
+            for (hand, finger, g) in [
+                (Bone::HandL, Bone::Middle1L, grips[0]),
+                (Bone::HandR, Bone::Middle1R, grips[1]),
+            ] {
+                let palm = f.at(hand) + (f.at(finger) - f.at(hand)) * 0.75;
+                faults.check(palm.distance(g.pos) < 0.02, || {
+                    format!("{name}: hand misses by {:.3} m", palm.distance(g.pos))
+                });
+                faults.check(
+                    (f.at(finger) - f.at(hand)).normalize().dot(g.fingers) > 0.9,
+                    || format!("{name}: hand turned wrong"),
+                );
+            }
+        }
+        faults.check(worst_pop(&frames).0 < 0.07, || {
+            format!("{name}: {:?}", worst_pop(&frames))
+        });
+    }
+    faults.done();
+}
+
+#[test]
+fn boarding_a_ship_leaves_the_feet_where_they_are() {
+    let rig = &rigs()[0].1;
+    let (turn, shift) = (DQuat::from_rotation_y(2.0), DVec3::new(500.0, 0.0, -90.0));
+    let path = walking(1.4, 0.0, Stance::Stand);
+    let (mut a, mut b) = (Animator::new(rig.clone()), Animator::new(rig.clone()));
+    for i in 0..200 {
+        let input = path(i as f64 * DT);
+        let plain = a.update(&input, &floor, DT as f32);
+        let mut other = input;
+        if i >= 90 {
+            if i == 90 {
+                b.rebase(turn, shift);
+            }
+            other = AnimInput {
+                pos: turn * input.pos + shift,
+                rot: turn * input.rot,
+                vel: turn * input.vel,
+                ..input
+            };
+        }
+        let moved = b.update(&other, &floor, DT as f32);
+        assert!(
+            plain
+                .pos
+                .iter()
+                .zip(&moved.pos)
+                .all(|(p, q)| p.distance(*q) < 1e-3),
+            "frame {i}"
+        );
+    }
+}
+
+#[test]
+fn a_tram_does_not_make_its_passengers_walk() {
+    let rig = &rigs()[0].1;
+    let v = DVec3::new(12.0, 0.0, 0.0);
+    let frames = play(rig, 3.0, &floor, |t| AnimInput {
+        pos: v * t,
+        vel: v,
+        floor_vel: v,
+        ..standing()
+    });
+    assert!(frames.iter().all(|f| f.pose.footfalls.is_empty()));
+    assert!((frames[179].at(Bone::FootL) - frames[10].at(Bone::FootL)).length() < 0.02);
+}
+
+#[test]
+fn low_frame_rates_and_hitches_do_no_harm() {
+    let rig = &rigs()[0].1;
+    for step in [0.004, 0.033, 0.1, 0.4] {
+        let mut a = Animator::new(rig.clone());
+        let path = walking(3.0, 30.0, Stance::Stand);
+        for i in 0..60 {
+            let input = path(i as f64 * step);
+            let pose = a.update(&input, &floor, step as f32);
+            let f = Frame { input, pose };
+            sane(std::slice::from_ref(&f), rig, "slow frames");
+        }
+    }
+}
