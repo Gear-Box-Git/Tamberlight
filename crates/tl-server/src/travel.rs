@@ -2,6 +2,7 @@
 //! `tl_ledger::parcel` says how nothing is lost or doubled on the way.
 
 use super::*;
+use crate::save::KIND_SYSTEMS;
 use crate::work::KIND_CRATE;
 use tl_ledger::{parcel::{self, Parcel}, Asset};
 
@@ -17,7 +18,7 @@ impl<S: Storage> Game<S> {
         self.save();
         let mut keys: HashSet<String> = items.iter().map(|i| key(*i)).collect();
         keys.extend(who.iter().map(|a| person_key(*a)));
-        for kind in [KIND_SHIP, KIND_PERSON, KIND_CRATE] {
+        for kind in [KIND_SHIP, KIND_PERSON, KIND_CRATE, KIND_SYSTEMS] {
             let rows = self.jobs.ledger_mut().records(kind).map_err(|e| refusal("packing", e.into()))?;
             let mut rows: Vec<_> = rows.into_iter().filter(|(k, _)| keys.contains(k)).collect();
             rows.sort();
@@ -146,6 +147,7 @@ impl<S: Storage> Game<S> {
                 log("a ship from another server", e);
             }
         }
+        self.take_in_damage(parcel);
         self.with_crates(|w, jobs, near, next_id| w.take_in(jobs, near, next_id, &items)).map_err(|e| refusal("crates from another server", e))
     }
 }

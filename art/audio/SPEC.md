@@ -47,6 +47,18 @@ Character: grounded and industrial. Heavy, damped, dry. No laser zaps, no synth 
 
 No intelligible speech in crowd beds.
 
+## Bank `combat` (gen_combat.py)
+
+Ship fights, heard through your own hull. Another ship's guns are heard only through air, like the rest of it.
+
+| id | what | bus |
+|---|---|---|
+| `combat/gun.1-4`, `combat/beam.1-3` | a gun of ours: breech, recoil and case; and switchgear closing | Ship |
+| `combat/shield_hit.1-4`, `combat/hull_hit.1-5` | a hit on the shield, and one that got through | Ship |
+| `combat/missile_launch`, `combat/decoy`, `combat/blast.1-2` | our missile leaving, decoys thrown, a missile or a ship blowing up | Ship |
+| `combat/fuse` | a glass fuse going | Ship |
+| `alarm/missile` | five quick pairs while a missile is coming; caption `alarm.missile` | UI |
+
 ## Bank `music` (gen_music.py)
 
 | id | what |

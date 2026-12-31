@@ -1283,6 +1283,7 @@ dependencies = [
  "ron",
  "serde",
  "serde_json",
+ "tl-combat",
  "tl-core",
  "tl-flight",
  "tl-foot",
@@ -1290,6 +1291,23 @@ dependencies = [
  "tl-market",
  "tl-net",
  "tl-sim",
+ "tl-systems",
+ "tl-world",
+]
+
+[[package]]
+name = "tl-combat"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "postcard",
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-flight",
+ "tl-sim",
+ "tl-systems",
  "tl-world",
 ]
 
@@ -1433,6 +1451,7 @@ dependencies = [
  "rand 0.9.5",
  "serde",
  "serde_json",
+ "tl-combat",
  "tl-core",
  "tl-flight",
  "tl-foot",
@@ -1443,6 +1462,7 @@ dependencies = [
  "tl-net",
  "tl-sim",
  "tl-store",
+ "tl-systems",
  "tl-world",
 ]
 

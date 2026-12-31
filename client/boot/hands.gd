@@ -22,6 +22,8 @@ var entities: Node3D
 var use := {}
 var _me := -1
 var _trade := false # shops and trade are switched on here
+## The ship's combat state, empty while there is none.
+var fight := {}
 
 
 func _init(all: Node3D) -> void:
@@ -38,6 +40,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if TOWERS.has(me.get("here", "")) and not me["landing"].get("state", "") in ["asked", "queued", "cleared"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
+	if me["context"] == "gunner":
+		return [{"action": "gun_leave", "text": "Leave the seat"}]
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
 		return [{"action": "use", "text": use["text"]}]
@@ -46,7 +50,12 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if ship >= 0:
 			out.push_front({"action": "strap", "text": "Strap it down"})
 		return out + _use_prompt(ship, feet, camera, false)
-	return _use_prompt(ship, feet, camera, true)
+	fight = me.get("combat", {})
+	var here := _use_prompt(ship, feet, camera, true)
+	if use.is_empty() and fight.get("fix") != null and fight.get("doing") == null:
+		use = {"text": fight["fix"], "order": {"type": "FixHere"}}
+		return [{"action": "use", "text": use["text"]}]
+	return here
 
 
 ## The request for a button pressed this moment, or {}. A screen to open comes back as {"screen"}.
@@ -55,13 +64,19 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		if pressed.call("tower") and TOWERS.has(me.get("here", "")):
 			return {"type": "HailTower", "station": TOWERS[me["here"]]}
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
+	if me["context"] == "gunner":
+		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
 				return {"type": "Place", "pose": _in_front(me["pose"]), "strap": strap}
 	if use.is_empty() or not pressed.call("use"):
 		return {}
-	return {"screen": use["screen"]} if use.has("screen") else use["action"]
+	if use.has("order"):
+		return {"order": use["order"]}
+	if use.has("screen"):
+		return {"screen": use["screen"], "then": use["action"]} if use.has("action") else {"screen": use["screen"]}
+	return use["action"]
 
 
 func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool) -> Array:
@@ -112,6 +127,12 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
 		if ship != id or not hands_free:
 			continue
+		for t: Dictionary in model.data.raw.get("terms", []):
+			if t["name"] == "term_fuses" and not fight.is_empty():
+				var panel := {"at": model.global_transform * t["pos"], "reach": 1.8, "text": "Work the fuse panel", "screen": "systems"}
+				if fight["role"] != "Engineer": # using it again would let go of it
+					panel["action"] = _interact(id, t["name"])
+				out.append(panel)
 		for s: Dictionary in model.data.seats:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"])})

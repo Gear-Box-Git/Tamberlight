@@ -30,7 +30,7 @@ Off unless the server runs with `--preview trade`. Then `UiState.deals` holds `o
 
 ## Controls
 
-`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. Set `floating` while the player has no weight, so that they can turn all the way over.
+`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. `gunner_input(dt)` does the same for somebody at a turret, whose context is `gunner`. Set `floating` while the player has no weight, so that they can turn all the way over.
 
 ## Models
 
@@ -53,6 +53,10 @@ xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810
 `tests/live.gd` plays the interface against the real `Game` node, from the title to flying and back. It needs the client library built with `tools/build/build.py`.
 
 A third argument to the capture sets text size, such as `2.0`.
+
+## Ship combat
+
+`client/combat` has the marks and sights (`combat_hud.gd`) and the ship systems screen (`systems_screen.gd`), fed by `UiState.combat`, which is empty until the server is started with `--preview combat`. See `client/combat/README.md`.
 
 ## Known gaps
 

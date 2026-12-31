@@ -8,7 +8,7 @@ signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "con
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
-## "menu", "foot" or "pilot"
+## "menu", "foot", "pilot" or "gunner"
 var context := "menu"
 var connected := false
 ## Playing alone, in a world that stops when we leave it.
@@ -49,6 +49,8 @@ var person := {}
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
 var ship := {}
+## Ship combat, empty when there is none. Made by crates/tl-client/src/combat.rs.
+var combat := {}
 ## Inertial dampeners, for the ship and the suit.
 var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]

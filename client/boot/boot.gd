@@ -8,6 +8,7 @@ extends Node3D
 ##   -- --outside        start with the view behind the ship
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
+const FOV := 75.0
 const CHASE := Vector3(14, 9, 34)
 
 @onready var camera: PersonCamera = $Camera
@@ -16,6 +17,7 @@ const CHASE := Vector3(14, 9, 34)
 @onready var entities: Node3D = $Entities
 var ui: UiRoot
 var hands: Hands
+var fight: CombatRoot
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -47,6 +49,8 @@ func _ready() -> void:
 	add_child(ui)
 	add_child(Levers.new(ui))
 	hands = Hands.new(entities)
+	fight = CombatRoot.new(ui, entities)
+	add_child(fight)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	var look := Look.new()
@@ -103,6 +107,8 @@ class Levers:
 				Game.set_foot(ui.controls.foot_input(dt))
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
+			"gunner":
+				Game.set_pilot(ui.controls.gunner_input(dt))
 
 
 func _process(dt: float) -> void:
@@ -125,10 +131,18 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	# Seated, the camera is at the eyes of a head that the ship does not know about.
 	entities.nodes[me["id"]].visible = outside or not seated
 	# Behind a parked ship is still inside it for someone who is walking about in there.
-	_go_aboard(-1 if seated and outside else ship)
+	var gunning: bool = me["context"] == "gunner" and fight.is_gunning()
+	_go_aboard(-1 if (seated and outside) or gunning else ship)
+	if not gunning:
+		camera.fov = FOV
 	if seated and outside:
 		camera.global_position = subject * CHASE
 		camera.look_at(subject.origin, subject.basis.y)
+		camera.snap()
+	elif gunning:
+		entities.nodes[me["id"]].visible = false
+		camera.global_transform = fight.gunner_view()
+		camera.fov = lerpf(camera.fov, FOV * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
 		camera.snap()
 	elif seated:
 		camera.global_transform = subject * entities.eye(me["id"], ship)
@@ -162,8 +176,12 @@ func _use_hands(me: Dictionary) -> void:
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	ui.state.take({"prompts": hands.look(me, ship, feet, camera.global_transform)})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
-	if act.has("screen"):
+	if act.has("order"):
+		Game.ship_order(act["order"])
+	elif act.has("screen"):
 		ui.open(act["screen"])
+		if act.has("then"):
+			Game.request(act["then"])
 	elif not act.is_empty():
 		Game.request(act)
 

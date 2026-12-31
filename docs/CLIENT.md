@@ -20,6 +20,8 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `set_pilot(fields)`, `set_foot(fields)` | What the player is holding down. Send only what changed. The client picks which one to use |
 | `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed` |
 | `follow(id, node)` | Moves your `Node3D` with that thing every frame |
+| `ship_order(ask) -> int` | Something about the guns or systems of the ship you are in: an `Ask` from `crates/tl-combat`, such as `{"type": "Repair"}`. Answers like `request` |
+| `turrets_of(ship) -> Dictionary` | Gun name to where it points in the ship's axes, for turrets that somebody works |
 | `follow_body(body, node)` | The same for a moon or a station, so what you put in the node stands on it |
 | `true_place(position) -> Array` | A drawn position as `[frame, x, y, z, seconds]`, with 64-bit numbers |
 | `transform_of(id)`, `ship_of(id)` | Where it is drawn; which ship it is inside, or -1 |
@@ -32,6 +34,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `state_changed(id, state)` | About 15 times a second: `pose`, `vel`, `speed`, `ship`, `person`, `air_density`, and `height` when there is ground below. |
 | `event(event)` | A `GameEvent`. A `Guide` line arrives as `Speech` with `who`, `text` and `line`, the id of its sound |
 | `replied(seq, refusal)` | `refusal` is empty when the server agreed, otherwise a `Refusal` name |
+| `combat(news)` | `Fired`, `Hit`, `Happened`, `Decoy` or `MissileGone`, to draw and hear. `client/combat` does both |
 | `origin_moved()` | All drawn positions shifted together. Restart trails and world-space particles |
 
 ## Shape of the dictionaries

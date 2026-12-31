@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 10;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -85,6 +85,8 @@ pub enum Action {
     Say { channel: Channel, text: String },
     /// Trade and contracts.
     Deal(DealAsk),
+    /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
+    Combat(Vec<u8>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +110,8 @@ pub enum ToClient {
     Spawn { id: EntityId, item: Option<ItemId>, kind: EntityKind, pose: Pose },
     Despawn { id: EntityId },
     Event(GameEvent),
+    /// A `tl_combat::Tell`.
+    Combat(Vec<u8>),
 }
 
 /// Why the server said no. The interface turns these into words.
@@ -134,6 +138,8 @@ pub enum EntityKind {
     /// Built places with doors, lifts and desks. A file name in `client/assets/places`.
     /// Its `Spawn` is followed by a `PointChanged` for every point that is not shut.
     Place { name: String },
+    /// In flight. A name in `data/systems/guns.ron`.
+    Missile { model: String },
 }
 
 /// Unreliable. Only ever holds things this player is allowed to know about.

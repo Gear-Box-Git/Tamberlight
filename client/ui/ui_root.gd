@@ -18,6 +18,7 @@ const SCREENS := {
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
+	"systems": preload("res://combat/systems_screen.gd"),
 }
 ## Sound bus for each volume setting. Missing buses are skipped.
 const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "Speech", "vol_music": "Music", "vol_voice": "Voice"}
@@ -62,6 +63,9 @@ func _ready() -> void:
 	get_viewport().gui_focus_changed.connect(_on_focus)
 	hud = UiHud.new()
 	hud.setup(state, link, controls)
+	var fight := CombatHud.make(state)
+	fight.visible_now = func() -> bool: return hud.visible and not hud.quiet
+	add_child(fight)
 	add_child(hud)
 	hud.chat_open.connect(func(on: bool) -> void:
 		_chatting = on
@@ -99,7 +103,7 @@ func _process(dt: float) -> void:
 	if state.connected and get_window().has_focus() \
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
-	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
+	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
 	_watch_burn()
 	_watch_hull()
 	state.dampeners = controls.dampeners
@@ -117,7 +121,7 @@ func _process(dt: float) -> void:
 		if leave:
 			if not screen.back():
 				close()
-		elif screen_name == "wrist" and Input.is_action_just_pressed("wrist"):
+		elif screen_name in ["wrist", "systems"] and Input.is_action_just_pressed(screen_name):
 			close()
 	elif not _chatting:
 		if slate != null and slate.raised():
@@ -128,6 +132,8 @@ func _process(dt: float) -> void:
 			open("pause")
 		elif Input.is_action_just_pressed("wrist"):
 			open("wrist")
+		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
+			open("systems")
 
 
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.

@@ -383,6 +383,23 @@ impl<S: Storage> Jobs<S> {
         Ok(amount)
     }
 
+    /// New money for something done outside a job, such as a bounty on a raider.
+    pub fn reward(&mut self, ctx: Ctx, shares: &[(AccountId, i64)]) -> Result<Outcome, JobError> {
+        self.ready()?;
+        if self.ledger.applied(ctx.tx)?.is_some() {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        if shares.iter().any(|s| s.1 <= 0) {
+            return Err(Refusal::Invalid.into());
+        }
+        let mut c = Change::with(ctx.records);
+        for (who, amount) in shares {
+            c.entries.extend(Entry::credits(Holder::wallet(MINT), Holder::wallet(*who), *amount));
+            c.paid.push((*who, *amount));
+        }
+        self.save(ctx.tx, c)
+    }
+
     pub(crate) fn ship(&self, id: ItemId) -> Result<(), JobError> {
         match self.items.get(&id).map(|i| &i.kind) {
             Some(ItemKind::Ship { .. }) => Ok(()),

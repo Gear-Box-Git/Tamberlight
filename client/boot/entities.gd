@@ -46,6 +46,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		for point: Dictionary in place.points():
 			place.set_point(point["name"], 0.0, 0.0)
 		return
+	if kind["type"] == "Missile":
+		return # drawn by CombatRoot
 	if kind["type"] == "Person":
 		_person(id)
 		return
