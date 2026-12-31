@@ -49,6 +49,17 @@ const BACK := {
 	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
 	"NotAllowed": "Not while you are in a seat, holding a gun, in a fight, wanted or in prison.",
 }
+## Why a burn or its plan ended. See "burn_ended" in UiState.ship.
+const BURN_ENDED := {
+	"no_fuel": "No fuel", "broken": "The engines, the long drive or the heat panels failed", "air": "You met air",
+	"dropped": "You left travel mode", "strayed": "The ship drifted too far, set it again on the map",
+}
+## News of your own suit: a tl_core SuitNews.
+const SUIT := {
+	"AirLow": ["Air is running low. Get back aboard", "attention"],
+	"AirGone": ["The air is gone. Get inside now", "danger"],
+	"BroughtBack": ["You passed out and were brought back aboard", "attention"],
+}
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 
 

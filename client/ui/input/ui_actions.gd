@@ -46,6 +46,9 @@ const ALL := {
 	"mend": ["foot", "Dress a wound or patch the suit", "key:J", "pad:left", "stick:b1+b12"],
 	"shoulder": ["foot", "Outside view over the other shoulder", "key:X", "pad:lb+x", "stick:b1+b2"],
 	"lamp": ["foot", "Suit lamp", "key:L", "pad:down", "stick:b1+b8"],
+	"helmet": ["foot", "Helmet on or off", "key:K", "pad:lb+down", "stick:b1+b13"],
+	"grab": ["foot", "Hold on while floating", "key:Alt", "pad:lb+lt+", "stick:b11"],
+	"suit_home": ["foot", "Hold to fly back to the ship", "key:Y", "pad:lb+rt+", "stick:b1+b14"],
 
 	"pitch_up": ["pilot", "Nose up", "key:K", "pad:ly+", "stick:a1+"],
 	"pitch_down": ["pilot", "Nose down", "key:I", "pad:ly-", "stick:a1-"],
@@ -83,6 +86,10 @@ const ALL := {
 	"gun_leave": ["gunner", "Leave the seat", "key:F", "pad:x", "stick:b1+b10"],
 }
 
+## Work, but nothing in the game answers to them yet: no ship can carry stunners, and spacewalks are
+## on their way. Left out of settings and hints.
+const NOT_YET := ["fire_stun", "gun_stun", "helmet", "grab", "suit_home"]
+
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {
 	# Nothing is left within reach, and these two are for looking for faults, not for playing.
@@ -95,6 +102,7 @@ const LEFT_HAND := {
 	"put_down": "key:Q", "strap": "key:R", "tool_use": "key:C", "tool_aim": "key:X",
 	"tool_head": "key:1", "lamp": "key:2", "foot_roll_left": "key:3", "foot_roll_right": "key:4",
 	"gun_mode": "key:B", "strike": "key:V", "mend": "key:Z",
+	"helmet": "key:CapsLock", "grab": "key:Alt", "suit_home": "key:F4",
 	"pitch_up": "key:S", "pitch_down": "key:W", "yaw_left": "key:A", "yaw_right": "key:D",
 	"roll_left": "key:Q", "roll_right": "key:E", "throttle_up": "key:Shift", "throttle_down": "key:Ctrl",
 	"throttle_cut": "key:Alt", "boost": "key:B", "push_forward": "key:R", "push_back": "key:V", "push_left": "key:Z",
@@ -114,6 +122,7 @@ const RIGHT_HAND := {
 	"put_down": "key:U", "strap": "key:P", "tool_use": "key:Semicolon", "tool_aim": "key:Apostrophe",
 	"tool_head": "key:BracketLeft", "lamp": "key:BracketRight", "foot_roll_left": "key:9", "foot_roll_right": "key:0",
 	"gun_mode": "key:8", "strike": "key:H", "mend": "key:Comma",
+	"helmet": "key:7", "grab": "key:Slash", "suit_home": "key:Period",
 	"pitch_up": "key:K", "pitch_down": "key:I", "yaw_left": "key:J", "yaw_right": "key:L",
 	"roll_left": "key:U", "roll_right": "key:O", "throttle_up": "key:P", "throttle_down": "key:Semicolon",
 	"throttle_cut": "key:Apostrophe", "boost": "key:BracketLeft", "push_forward": "key:Y", "push_back": "key:H", "push_left": "key:N",

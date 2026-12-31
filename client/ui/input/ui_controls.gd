@@ -182,6 +182,8 @@ func foot_input(dt: float) -> Dictionary:
 		"run": strength("foot_run") > 0.5 if hold_run else _run,
 		"crouch": strength("foot_down") > 0.5 if hold_crouch else _crouch,
 		"jump": strength("foot_up") > 0.5,
+		"hold": floating and strength("grab") > 0.5,
+		"home": floating and strength("suit_home") > 0.5,
 	}
 
 

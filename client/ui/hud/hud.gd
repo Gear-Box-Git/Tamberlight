@@ -33,6 +33,7 @@ var trip: UiTripPanel
 var party: UiPartyList
 var hints: UiHintList
 var chat: UiChatBox
+var tips: UiTips
 var net: Label
 
 var _vignette: ColorRect
@@ -78,8 +79,9 @@ func _ready() -> void:
 	party = UiPartyList.make()
 	warnings = UiWarnings.make(state)
 	chat = UiChatBox.make(link)
+	tips = UiTips.make(controls)
 	net = UiKit.label("", "HudSmall")
-	for w in [speech, party, warnings, chat, net]:
+	for w in [speech, party, warnings, chat, tips, net]:
 		add_child(w)
 	chat.opened.connect(_chat_changed)
 	UiSettings.shared().changed.connect(_setting)
@@ -120,6 +122,7 @@ func refresh(dt: float) -> void:
 	hints.show_state(state)
 	party.show_state(state, not quiet)
 	warnings.show_state(state, quiet)
+	tips.tick(state, not quiet and not chat.visible and not state.retrying, dt)
 	speed.put(UiReadout.speed_of(state) if air else [])
 	height.put(UiReadout.height_of(state) if air else [], UiReadout.air_facts(state))
 	var s := UiReadout.speed_of(state) if flying and not air else []
@@ -234,6 +237,17 @@ func _layout(_air: bool) -> void:
 		if y < maxf(speech.position.y + speech.get_combined_minimum_size().y, obj_end) + GAP:
 			cs.x = minf(cs.x, w - 2.0 * (side + maxf(speech.size.x, obj_w) + GAP)) # up between the corners
 		_put(chat, Vector2((w - cs.x) / 2.0, y), cs)
+	if tips.visible:
+		tips.fit(minf(room, 560.0))
+		var tip := tips.get_combined_minimum_size()
+		if state.context == "foot" and not state.fight.is_empty():
+			y = minf(y, h - 146.0) # the rounds left and the mine's count stand below (FightHud)
+		if y - tip.y < h * 0.5 or tip.x > room:
+			tips.visible = false # no space for it now
+		else:
+			y -= tip.y
+			_put(tips, Vector2((w - tip.x) / 2.0, y), tip)
+			y -= GAP
 	var alert_y := 44.0 + 34.0 + UiStyle.px(17) * 1.15
 	var corners := maxf(speech.size.x if not quiet else 0.0, obj_w if objective.visible and not quiet else 0.0)
 	var alert_w := w - 2.0 * (side + corners + GAP)
@@ -251,7 +265,7 @@ func _layout(_air: bool) -> void:
 ## Screen places of every block now showing. Used to keep labels off them, and by the tests.
 func blocks() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for b: Control in [compass, objective, speech, status, speed, height, space_speed, trip, hints, party, warnings, chat]:
+	for b: Control in [compass, objective, speech, status, speed, height, space_speed, trip, hints, party, warnings, chat, tips]:
 		if b.is_visible_in_tree() and b.size.x > 1 and b.size.y > 1 and b.get_combined_minimum_size().y > 1:
 			out.append(Rect2(b.position, b.size))
 	return out
