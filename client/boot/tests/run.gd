@@ -151,6 +151,7 @@ func _run() -> void:
 	await _outposts()
 	await _warm_up()
 	await _freeze_line()
+	await _speed_test()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
 	quit(1 if failed > 0 or checks < 51 else 0)
@@ -197,6 +198,25 @@ func _freeze_line() -> void:
 	var found := Array(text.split("\n")).filter(func(l: String) -> bool: return l.begins_with("freeze") and l.contains("a slow test 8"))
 	expect(found.size(), 1)
 	expect(FrameLog.begin(self) == log, true)
+
+
+## F8 gives one line for each view, and the clock and the view move on while it times.
+func _speed_test() -> void:
+	expect(SpeedTest.SHOW.filter(func(v: String) -> bool: return not SpeedViews.VIEWS.has(v)), [])
+	var test: SpeedTest = load(SpeedTest.SCENE).instantiate()
+	test.views = ["hangar", "ships_22"]
+	test.settle = 0.05
+	test.timed = 0.1
+	test.write_file = false
+	test.back = false
+	root.add_child(test)
+	var report: String = await test.finished
+	var lines := report.strip_edges().split("\n")
+	expect(lines.size(), 4)
+	expect(lines[3].begins_with("ships_22"), true)
+	expect(test._stage.find_children("*", "ShipModel", true, false).size() + test._stage._flames.size(), 22 + 21)
+	await process_frame
+	test.free()
 
 
 func _outposts() -> void:

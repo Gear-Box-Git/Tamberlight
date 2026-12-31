@@ -7,6 +7,7 @@ extends Node3D
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --outside        start with the view behind the ship
+##   -- --speed-test     time the fixed views, as F8 on the title does, then quit; =hangar,hold for only those
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
 const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radians
@@ -39,6 +40,8 @@ func _ready() -> void:
 		elif arg == "--walkabout":
 			walkabout = true
 			at_home = true
+		elif arg.begins_with("--speed-test"):
+			_time_views()
 		elif arg == "--at-home":
 			at_home = true
 		elif arg == "--outside":
@@ -113,6 +116,15 @@ class Levers:
 				Game.set_foot(ui.controls.foot_input(dt))
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8 and not ui.state.connected:
+		_time_views()
+
+
+func _time_views() -> void:
+	get_tree().change_scene_to_file.call_deferred(SpeedTest.SCENE)
 
 
 func _process(dt: float) -> void:

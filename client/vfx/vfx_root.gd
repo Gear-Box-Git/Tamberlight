@@ -3,6 +3,8 @@ extends Node3D
 ## Flight effects for every ship. Add one to the main scene: it finds the `Game` autoload by itself.
 ## When a ship's model is ready, call `fit(id, model)` so flames come out of the real nozzles.
 
+## Metres within which a ship's effects change every frame.
+const FULL_RATE := 120.0
 const SETTINGS := "res://ui/settings/quality.gd"
 
 static var current: VfxRoot
@@ -12,6 +14,8 @@ var quality := 2
 var ships: Dictionary[int, ShipVfx] = {}
 var steps := FootVfx.new()
 var _states: Dictionary[int, Dictionary] = {}
+var _waited: Dictionary[int, float] = {}  # seconds since each ship's last update
+var _frame := 0
 var _game: Node
 
 
@@ -82,13 +86,25 @@ func _remove(id: int) -> void:
 		ships[id].queue_free()
 		ships.erase(id)
 		_states.erase(id)
+		_waited.erase(id)
 
 
 func _process(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	_frame += 1
 	for id: int in ships:
 		var at: Transform3D = _game.call("transform_of", id)
 		ships[id].global_transform = at
-		ships[id].update(ship_state(_states[id]), dt)
+		_waited[id] = _waited.get(id, 0.0) + dt
+		var every := frames_between(cam.global_position.distance_to(at.origin)) if cam else 1
+		if (_frame + id) % every == 0:
+			ships[id].update(ship_state(_states[id]), _waited[id])
+			_waited[id] = 0.0
+
+
+## Flames far away move with their ship every frame but change less often. In a fight of 22 ships, that is most of them.
+static func frames_between(away: float) -> int:
+	return 1 if away < FULL_RATE else 2 if away < FULL_RATE * 3.0 else 4
 
 
 ## Turns what `Game` sends into what ShipVfx reads: one flat dictionary, velocity in ship axes.

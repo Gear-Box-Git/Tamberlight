@@ -102,7 +102,7 @@ func _process(_dt: float) -> void:
 	if ms > FREEZE and freezes < MOST_FREEZES:
 		freezes += 1
 		_file.store_line("freeze\t%.1f s\t%.0f ms\t%d shaders (%s)\t%+d MB\t%+d nodes\t%s\t%s" % [now / 1e6, ms, sum - _shaders, " ".join(range(5).map(func(i: int) -> String: return str(made[i] - _made[i]))),
-			(video - _video) / 1048576, nodes - _nodes, _what(now), place.call()])
+			(video - _video) / 1048576, nodes - _nodes, _what(now), _place()])
 		_file.flush()
 	_doing.clear()
 	_made = made
@@ -123,6 +123,10 @@ static func shaders_made() -> PackedInt32Array:
 	for kind: int in MADE:
 		out.append(RenderingServer.get_rendering_info(kind))
 	return out
+
+
+func _place() -> String:
+	return place.call() if place.is_valid() else "between scenes\t\t"
 
 
 ## Each thing done since the last frame that took 5 ms or more, and how long.
@@ -154,7 +158,7 @@ class Turn:
 
 func _exit_tree() -> void:
 	if _file != null and _spent > 1.0:
-		place = func() -> String: return "closing\t\t"  # the scene has gone by now
+		place = Callable()  # the scene has gone by now
 		_write()
 
 
@@ -172,7 +176,7 @@ func _write() -> void:
 		Time.get_ticks_msec() / 1000, n / _spent, 1000.0 / slow_ms, _frames[n - 1], _gpu / n, _cpu / n,
 		info.call(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		size.x, size.y, "on" if DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED else "off",
-		"".join(Quality.PARTS.map(func(p: String) -> String: return str(Quality.level(p)))), place.call(),
+		"".join(Quality.PARTS.map(func(p: String) -> String: return str(Quality.level(p)))), _place(),
 		seen["triangles"], seen["shadow draws"], _shaders - _shaders_before, _script / n, _nodes,
 		OS.get_static_memory_usage() / 1048576, _health()])
 	_shaders_before = _shaders

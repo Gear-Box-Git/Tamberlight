@@ -106,6 +106,7 @@ var lift_armed := false:
 var _movers: Dictionary[StringName, Mover] = {}
 var _active: Array[Mover] = []
 var _parts: Array[Part] = []
+var _shades: Array[MeshInstance3D] = []  # the plainest outside again, only for its shadow
 var _levels: Array[Node3D] = []
 var _rooms: Node3D
 var _aboard := false
@@ -621,6 +622,7 @@ func set_aboard(aboard: bool) -> void:
 		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
 			var others := g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER)       # doors are on the rooms' layer too
 			g.layers = others | (OWN_HULL_LAYER if aboard else OUTSIDE_LAYER)
+	_shade_from_afar(size)
 	if _rooms:
 		_range(_rooms, 0.0, 0.0 if aboard else ShipFiles.INSIDE_NEAR + data.length * 0.5)
 		for g: GeometryInstance3D in _rooms.find_children("*", "GeometryInstance3D", true, false):
@@ -640,6 +642,30 @@ func set_aboard(aboard: bool) -> void:
 		_see(all)
 	elif _look.is_inside_tree() and _look.is_stopped():
 		_look.start()
+
+
+## Past the first level's reach the last and plainest level casts the shadows for the one that is seen. With many
+## ships about, their shadows cost more than the ships. Ultra keeps the exact ones.
+func _shade_from_afar(size: float) -> void:
+	if _levels.size() < 3:
+		return
+	var plain := _shadows < 3 and not _aboard
+	if plain and _shades.is_empty():
+		for g: MeshInstance3D in _levels[-1].find_children("*", "MeshInstance3D", true, false):
+			var s := MeshInstance3D.new()
+			s.name = "Shade"
+			s.mesh = g.mesh
+			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			s.layers = g.layers
+			g.add_child(s)  # so it goes where its part goes
+			_shades.append(s)
+	for i in range(1, _levels.size() - 1):
+		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plain else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for s in _shades:
+		s.visible = plain
+		s.visibility_range_begin = LEVEL_ENDS[0] * size * NEAR_MODEL[_detail]
+		s.visibility_range_end = LEVEL_ENDS[_levels.size() - 2] * size
 
 
 func is_aboard() -> bool:
