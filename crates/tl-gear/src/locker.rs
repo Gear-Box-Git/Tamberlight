@@ -88,7 +88,8 @@ impl Gun {
     }
 
     pub fn stats(&self, cat: &Catalogue) -> Result<Stats, FitError> {
-        fit(cat, cat.gun(&self.spec).ok_or(FitError::UnknownPart)?, &self.parts, self.seed)
+        let stats = fit(cat, cat.gun(&self.spec).ok_or(FitError::UnknownPart)?, &self.parts, self.seed)?;
+        Ok(self.made.as_ref().map_or(stats, |m| crate::made::gun(stats, m.quality)))
     }
 
     /// The seven bars for fitting a part, without fitting it.

@@ -93,10 +93,16 @@ func _run() -> void:
 		await picture("here_law")
 	if part == "town":
 		await _town()
+	await _more()
 	print("seen: ", seen)
 	print("PLAYED" if failed == 0 else "FAILED %d" % failed)
 	_done()
 	quit(1 if failed else 0)
+
+
+## For whoever extends this.
+func _more() -> void:
+	pass
 
 
 func _gun() -> void:
