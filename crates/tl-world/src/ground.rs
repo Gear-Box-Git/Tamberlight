@@ -87,6 +87,45 @@ pub mod vantry {
         spurs - wild * 420.0 * valley(side, z, 1_300.0, 73)
     }
 
+    /// Gullies that split the wall across from the pads, where the city leaves gaps: the middle of the
+    /// gap, how deep it is cut, and how wide.
+    pub(super) const GULLIES: [(f64, f64, f64); 4] = [(150.0, 0.94, 37.0), (-290.0, 1.0, 43.0), (790.0, 0.97, 41.0), (-530.0, 0.7, 34.0)];
+    /// Everything a gully changes is this near its middle. Track G builds nothing in there.
+    pub const GAP: f64 = 40.0;
+    /// Where a full gully's bed lies, like `PROFILE`.
+    const BED: [(f64, f64); 9] = [
+        (150.0, -160.0), (195.0, -139.0), (262.0, -108.0), (300.0, -74.0), (345.0, -58.0),
+        (400.0, -4.0), (470.0, 34.0), (600.0, 108.0), (780.0, RIM),
+    ];
+
+    /// Height and steepness of the wall after the gullies are cut into it, how much of it is gully, and
+    /// how much is loose rubble on its bed and at its foot.
+    pub(super) fn cut(side: f64, z: f64, off: f64, (y, slope): (f64, f64)) -> (f64, f64, f64, f64) {
+        let near = GULLIES.iter().find(|g| (z - g.0).abs() < GAP);
+        let Some((middle, deep, wide)) = near.filter(|_| side < 0.0 && (150.0..780.0).contains(&off)) else { return (y, slope, 0.0, 0.0) };
+        let q = DVec3::new(off, middle * 10.0, 0.0);
+        // It winds, and spurs stand out from its sides, not across from each other.
+        let away = z - middle - 9.0 * noise(q / 95.0, 80) - 4.0 * noise(q / 34.0, 81);
+        let bank = DVec3::new(0.0, 0.0, 700.0 * away.signum());
+        let spur = 0.34 * noise((q + bank) / 47.0, 82) + 0.26 * noise((q + bank) / 17.0, 83);
+        let half = wide * lerp(0.7, 1.0, smoothstep(190.0, 330.0, off)) * (1.0 + spur);
+        let edge = 1.0 - smoothstep(GAP - 7.0, GAP, (z - middle).abs());
+        let t = edge * (1.0 - smoothstep(0.2, 1.0, away.abs() / half));
+        let i = BED.iter().rposition(|b| off >= b.0).unwrap_or(0).min(BED.len() - 2);
+        let ((d0, y0), (d1, y1)) = (BED[i], BED[i + 1]);
+        // Dry falls: the bed goes up in steps of its own, softly.
+        let bed = lerp(y0, y1, (off - d0) / (d1 - d0)) + 9.0 * noise(q / 38.0, 84);
+        let bed = lerp(y, bed.min(y), *deep);
+        // Hard layers make steps in its sides.
+        let cut = (y - bed) * lerp(t, ledges(t, 4.0), 0.6);
+        // Rubble spills out over the lowest shelf.
+        let (from, out) = (DVec3::new(off - 201.0, away, 0.0).length(), smoothstep(150.0, 160.0, off) * edge);
+        let fan = out * (18.0 * deep * (1.0 - from / 46.0) + 2.5 * noise(DVec3::new(off, z, 0.0) / 9.0, 85)).max(0.0) * (1.0 - smoothstep(207.0, 225.0, off));
+        let rubble = smoothstep(0.5, 3.0, fan).max(edge * (1.0 - smoothstep(0.1, 0.3, away.abs() / half + 0.12 * noise(q / 23.0, 86))));
+        let top = y - cut;
+        (top.max(PROFILE[4].1.min(y) + fan), lerp(slope, 0.9, t.min(4.0 * t * (1.0 - t) + 0.45)), t, rubble)
+    }
+
     /// Height of the crags that stand on the rim behind the city, and how much of them is bare rock.
     pub(super) fn crags(side: f64, z: f64, off: f64) -> (f64, f64) {
         // Not where Rimwatch stands, and running out to the north.
@@ -98,6 +137,9 @@ pub mod vantry {
         // The eastern ones are lower, or they would keep the morning sun off the pads.
         let tall = if side > 0.0 { 165.0 } else { 110.0 } * (0.8 + 0.5 * noise(q / 700.0, 74) + 0.2 * noise(q / 170.0, 75));
         let front = 0.0f64.max(80.0 + 85.0 * noise(q / 330.0, 76) + 30.0 * noise(q / 85.0, 77) + 150.0 * valley(side, z, 520.0, 78)) + BUILT.0 + 15.0;
+        // They step back from the heads of the gullies, or those would not show against the sky.
+        let gap = GULLIES.iter().filter(|_| side < 0.0).map(|g| 1.0 - smoothstep(24.0, 95.0, (z - g.0).abs())).fold(0.0, f64::max);
+        let front = front + 260.0 * gap;
         let t = ((off - front) / 110.0).clamp(0.0, 1.0);
         let back = 1.0 - smoothstep(900.0, 1_700.0, off);
         (along * tall * ledges(t, 3.0) * back, along * smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.85, 1.0, t)))
@@ -213,23 +255,24 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
             // Beyond the built-up part the walls get ragged.
             let wild = smoothstep(1_100.0, 2_200.0, z.abs());
             let rough = wild * (90.0 * d.octave(p, 520.0, 52) + 38.0 * d.octave(p, 150.0, 53) + 12.0 * d.octave(p, 45.0, 54));
-            let (mut y, mut slope) = (0.0, 0.0);
+            let (mut y, mut slope, mut gully, mut rubble) = (0.0, 0.0, 0.0, 0.0);
             for _ in 0..2 {
                 let reach = lerp(radius, (level + y) / dir.dot(up), flat);
                 let (x, z) = (-dir.dot(east) * reach, dir.dot(north) * reach);
                 let across = x - vantry::middle(z);
                 let off = across.abs();
-                (y, slope) = vantry::profile((off + rough * smoothstep(60.0, 200.0, off) + vantry::bent(across.signum(), z, off)).max(0.0));
+                let plain = vantry::profile((off + rough * smoothstep(60.0, 200.0, off) + vantry::bent(across.signum(), z, off)).max(0.0));
+                (y, slope, gully, rubble) = vantry::cut(across.signum(), z, off, plain);
             }
             let steep = smoothstep(0.3, 1.0, slope);
             let on_plane = (level + y) / dir.dot(up) - radius;
             let carved = lerp(vantry::ELEVATION + y, on_plane, flat);
             let inside = fade * (1.0 - smoothstep(600.0, 1_100.0, off));
             h = lerp(h, carved, inside);
-            rock = rock.max(inside * smoothstep(0.12, 0.6, slope));
+            rock = rock.max(inside * smoothstep(0.12, 0.6, slope)) * (1.0 - 0.75 * rubble);
             // Terraces stay smooth where people build. Cliffs keep their crags, except by the pad.
             let pad = 1.0 - smoothstep(130.0, 220.0, z.abs());
-            loose = 1.0 - inside * (1.0 - wild) * (1.0 - steep * (1.0 - pad));
+            loose = 1.0 - inside * (1.0 - wild) * (1.0 - (steep * (1.0 - pad)).max(gully).max(0.6 * rubble));
         }
         h += crags;
         rock = rock.max(bare);
@@ -345,7 +388,12 @@ mod canyon_tests {
 
     #[test]
     fn the_wild_shapes_of_the_canyon_stay_clear_of_everything_built() {
-        let same = |side: f64, z: f64, off: f64| bent(side, z, off) == 0.0 && crags(side, z, off).0 == 0.0;
+        let plain = |side: f64, z: f64, off: f64| {
+            let p = profile(off);
+            cut(side, z, off, p) == (p.0, p.1, 0.0, 0.0)
+        };
+        let gap = |side: f64, z: f64| side < 0.0 && GULLIES.iter().any(|g| (z - g.0).abs() < GAP);
+        let same = |side: f64, z: f64, off: f64| bent(side, z, off) == 0.0 && crags(side, z, off).0 == 0.0 && (gap(side, z) || plain(side, z, off));
         for side in [-1.0, 1.0] {
             for z in (-BUILT.1 as i32..=BUILT.1 as i32).step_by(7) {
                 for off in (141..=BUILT.0 as i32).step_by(3) {
@@ -369,5 +417,19 @@ mod canyon_tests {
             }
         }
         assert!(seen > 900, "only {seen} pieces read");
+    }
+
+    #[test]
+    fn the_gullies_are_deep_and_open_to_the_sky() {
+        for (z, ..) in GULLIES {
+            let depth = |off: f64| {
+                let lowest = (-25..=25).map(|k| cut(-1.0, z + f64::from(k), off, profile(off)).0).fold(f64::MAX, f64::min);
+                profile(off).0 - lowest
+            };
+            assert!(depth(290.0) > 25.0 && depth(360.0) > 60.0 && depth(480.0) > 60.0, "at {z}: {:.0}, {:.0} and {:.0} m", depth(290.0), depth(360.0), depth(480.0));
+            // Rubble lies at its foot, and both ends join the wall without a step.
+            assert!(depth(190.0) < -3.0, "at {z}: {:.0} m", depth(190.0));
+            assert!(depth(151.0).abs() < 3.0 && depth(779.0).abs() < 3.0, "at {z}: {:.1} and {:.1} m", depth(151.0), depth(779.0));
+        }
     }
 }
