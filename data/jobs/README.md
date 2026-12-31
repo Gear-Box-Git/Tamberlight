@@ -1,7 +1,7 @@
 # Jobs as data
 
 - `board/<key>.ron`: one job in each file. These three are open.
-- `work/<kind>.ron`: every variant of one kind of work, as a map from key to job. All closed (`open` left out) until the server can report the facts they need.
+- `work/<kind>.ron`: every variant of one kind of work, as a map from key to job. All closed (`open` left out) until the server can report the facts they need. Those with `trial: true`, in `two_ports.ron`, are offered on a server started with `--preview trade`.
 - `contracts.ron`: what players can ask each other for.
 - `clients.ron`: who gives out work, who speaks for them, and who their rival is.
 - `sites.ron`: extra spots. Every place and spot in `data/characters/setting/places.ron` is a site already, as `sill_camp.clinic` or `ondra_rings`.
@@ -57,7 +57,7 @@ At least ten for each kind of work, from `Beginner` to `Expert`, at least one wi
 | Buy, Sell, Refine | kilograms of a good |
 | Secure, Isolate, Heat, Crack, Cut | made safe, power shut off, brought to the right heat, broken cleanly, cut free |
 | Fit, Fix, Test | a part put in, a fault mended, a test passed |
-| Stow | a loose thing strapped down aboard |
+| Stow | a loose thing strapped down aboard. For a job's own crates the target is the good, and each counts once |
 | Disable, Clamp, Breach, Clear, Take | engines stopped, docked by force, cut through, a room emptied of fighters, a thing or place taken |
 | Arrest, Repel | someone taken alive, an attacker driven off |
 | Arrive | the ship or person being looked after gets there |

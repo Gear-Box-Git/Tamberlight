@@ -12,6 +12,7 @@ use std::{
 use tl_core::{msg::Refusal, AccountId, SNAPSHOT_HZ, TICK_HZ};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
+use tl_market::MarketSpec;
 use tl_net::{Identity, RefuseReason, Server, ServerEvent, ServerOptions};
 use tl_store::SqliteStore;
 
@@ -67,6 +68,9 @@ impl Host {
         let content = Content::load(&options.data).map_err(|e| e.0)?;
         let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
         game.start = options.start;
+        let path = options.data.join("market/places.ron");
+        let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        game.market = Some(MarketSpec::from_ron(&text)?);
         for preview in options.previews {
             game.turn_on(preview)?;
         }

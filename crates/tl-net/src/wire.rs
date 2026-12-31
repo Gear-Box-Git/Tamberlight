@@ -4,6 +4,7 @@ use crate::voice::Heard;
 use glam::{DQuat, DVec3};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
+    deal::DealAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
     person::PersonVisible,
     person::PersonOwn,
@@ -306,6 +307,8 @@ fn unpack_rot(bytes: [u8; 6]) -> DQuat {
 pub(crate) const MAX_NAME: usize = 32;
 pub(crate) const MAX_POINT: usize = 64;
 pub(crate) const MAX_SAY: usize = 400;
+/// Crates in one request.
+pub(crate) const MAX_ITEMS: usize = 64;
 
 /// Trims a player's name to something safe to print, or refuses it.
 pub(crate) fn clean_name(name: &str) -> Option<String> {
@@ -318,6 +321,19 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
     match action {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
+        Action::Deal(ask) => deal_ok(ask),
+        _ => true,
+    }
+}
+
+/// The rules refuse prices that make no sense; this only keeps what is stored and searched small.
+fn deal_ok(ask: &DealAsk) -> bool {
+    let key = |s: &str| s.len() <= MAX_POINT;
+    match ask {
+        DealAsk::Buy { good, .. } | DealAsk::Order { good, .. } => key(good),
+        DealAsk::Sell { items, .. } | DealAsk::Shift { items, .. } | DealAsk::Offer { items, .. } => items.len() <= MAX_ITEMS,
+        DealAsk::Melt { method, items } => key(method) && items.len() <= MAX_ITEMS,
+        DealAsk::Post(f) => key(&f.kind) && key(&f.from) && key(&f.to) && f.about.len() <= MAX_SAY && f.crates.len() <= MAX_ITEMS,
         _ => true,
     }
 }
@@ -325,6 +341,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tl_core::ItemId;
     use rand::{Rng, SeedableRng};
 
     fn entity(i: u64) -> EntityState {
@@ -339,6 +356,19 @@ mod tests {
             ship: Some(ShipVisible { throttle: 0.5, gear: 1.0, flaps: [-0.4, 0.4], skin_temp: 1400.0, ..Default::default() }),
             person: None,
         }
+    }
+
+    #[test]
+    fn oversized_deals_are_refused() {
+        let sell = |n: u128| Action::Deal(DealAsk::Sell { items: (0..n).map(ItemId).collect(), at_least: 0 });
+        assert!(sizes_ok(&sell(64)));
+        assert!(!sizes_ok(&sell(65)));
+        let buy = |n: usize| Action::Deal(DealAsk::Buy { good: "x".repeat(n), crates: 1, at_most: 1, aboard: false });
+        assert!(sizes_ok(&buy(64)));
+        assert!(!sizes_ok(&buy(65)));
+        let melt = |name: usize, n: u128| Action::Deal(DealAsk::Melt { method: "x".repeat(name), items: (0..n).map(ItemId).collect() });
+        assert!(sizes_ok(&melt(64, 64)));
+        assert!(!sizes_ok(&melt(65, 1)) && !sizes_ok(&melt(1, 65)));
     }
 
     #[test]
