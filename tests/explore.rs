@@ -932,26 +932,16 @@ fn survey_ships() {
             println!("{name}: nowhere to stand");
             continue;
         };
-        let r = look(&site, &[(0, *first)], &How { outdoors: false, size: 0.4, thorough: false, most: 100_000 });
-        say(&name, &r);
-        let mut spots = std::collections::BTreeMap::new();
-        for (_, i) in &r.found.gone {
-            let p = r.found.states[*i as usize].pos;
-            *spots.entry(((p.x / 4.0).round() as i32 * 4, (p.y / 1.5).round() as i32 * 15, (p.z / 6.0).round() as i32 * 6)).or_insert(0) += 1;
-        }
-        println!("  SPOTS {name} {spots:?}");
-        // Ways out of the rooms themselves.
-        let inside = |p: DVec3| c.rooms.iter().any(|q| (p + DVec3::Y * 0.4).cmpge(q.min - DVec3::splat(0.3)).all() && (p + DVec3::Y * 0.4).cmple(q.max + DVec3::splat(0.3)).all());
-        let mut outs = std::collections::BTreeMap::new();
-        for i in 0..r.found.states.len() {
-            if let Some((j, _, m)) = r.found.from[i] {
-                let (p, q) = (r.found.states[j as usize].pos, r.found.states[i].pos);
-                if inside(p) && !inside(q) {
-                    outs.entry(((p.x / 3.0).round() as i32 * 3, (p.y / 1.5).round() as i32 * 15, (p.z / 4.0).round() as i32 * 4)).or_insert_with(|| format!("{m:?} {p:.2} to {q:.2}"));
-                }
+        let how = How { outdoors: false, size: 0.4, thorough: false, most: 100_000 };
+        let mut r = look(&site, &[(0, *first)], &how);
+        // Not from a corner behind a console, if it is one.
+        for next in rested.iter().skip(1) {
+            if r.found.cells.len() > 20 {
+                break;
             }
+            r = look(&site, &[(0, *next)], &how);
         }
-        outs.values().for_each(|o| println!("  OUT {name} {o}"));
+        say(&name, &r);
         // The way there from the start, for the first and the last place where someone gets out.
         for (_, i) in r.found.gone.first().into_iter().chain(r.found.gone.last()) {
             println!("  FALLS OUT after {}", r.found.path(&site, *i));

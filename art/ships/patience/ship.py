@@ -486,6 +486,10 @@ def hangar_doors(ship, wreck):
     ship.moves(hatch, "door_port_lock", slide=-1.3, axis="y")
     ship.door("door_port_lock", (-43, 20, -16.3), (1.2, 2.1), ("port_lock", "outside"), airtight=True, seconds=2)
     ship.solid((-43.0, 20, -15.2), (.3, 1.2, 2.2), door="door_port_lock")
+    for z, h, kind in ((-16.4, .2, "floor"), (-14.1, .2, "wall")):  # the way through the hull
+        ship.solid((-42.65, 20, z), (1.0, 1.6, h), kind=kind)
+    for y in (19.3, 20.7):
+        ship.solid((-42.65, y, -15.25), (1.0, .2, 2.1))
     ship.outside.join(HULL.jamb(*LOCK, .5, O.DGREY))
     ship.outside.join(P.box(.9, 1.6, .06, "grate", 0, (-43.9, 20, -16.45)))
 
