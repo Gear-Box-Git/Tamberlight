@@ -188,7 +188,7 @@ def bell(r, length, throat=.32, outer="darkmetal", hoops=5, n=40):
             q = float(np.interp(length*t, [z for _, z in pr], [a for a, _ in pr]))
             w = length*.018
             m.join(lathe([(q, length*t-w), (q+w*1.5, length*t-w*.6), (q+w*1.5, length*t+w*.6), (q, length*t+w)], STEEL, n))
-    m.join(cyl(r*throat*1.5, length*.28, "darkmetal", 20, r2=r*throat*1.1).at(z=length))
+    m.join(cyl(r*throat*1.5, length*.28, "darkmetal", 20, r2=r*throat*1.1).at(z=length+.022))
     return m
 
 
