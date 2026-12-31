@@ -5,13 +5,15 @@ extends RefCounted
 ## screens leave it out: never show a made-up number.
 
 signal changed(part: String) ## "jobs", "money", "crew", "places", "context", "party"
-signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|sound|system"}
+signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
 ## "menu", "foot" or "pilot"
 var context := "menu"
 var connected := false
 var ping_ms := 0
+## The game sets this while you stand at a terminal: "jobs" or "map". It opens that screen.
+var terminal := ""
 var clock := "" ## "14:22"
 var place := "" ## "Corrin Ring"
 var player_name := ""
@@ -32,7 +34,7 @@ var mic_live := false
 ##  "carrying": name, "tool": name, "stance"}
 var person := {}
 
-## {"name", "model", "mode": "Work|Travel|Air", "speed", "height", "climb", "pitch", "roll" (degrees),
+## {"name", "model", "mode": "Work|Travel|Air", "speed", "height", "climb", "pitch" (degrees, nose up +), "roll" (degrees, left +, as in tl-core),
 ##  "path": Vector2 degrees right and up of the nose, "throttle", "lift", "lift_engines", "hull", "shield",
 ##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "stall_near" 0..1,
 ##  "flaps": [l, r], "g", "wind_speed", "wind_from", "engines": [4 x 0..1], "assists": {}, "docked": "",
@@ -80,4 +82,5 @@ func take(from: Dictionary) -> void:
 			"crew": changed.emit("crew")
 			"places", "route", "here", "raiders": changed.emit("places")
 			"context": changed.emit("context")
+			"terminal": changed.emit("terminal")
 			"connected": changed.emit("connected")

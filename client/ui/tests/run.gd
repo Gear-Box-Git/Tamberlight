@@ -2,6 +2,15 @@ extends SceneTree
 ## godot --headless --path client -s res://ui/tests/run.gd [-- name]
 ## Exits 1 if anything fails, or if a test file does not load.
 
+## A script error stops a test half way without failing it, so errors are counted too.
+class Errors:
+	extends Logger
+	var seen: Array[String] = []
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _notify: bool, type: int, _trace: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_WARNING:
+			seen.append("%s:%d %s %s" % [file, line, code, rationale])
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -10,6 +19,8 @@ func _run() -> void:
 	# Tests must never touch the player's own settings.
 	UiSettings.shared().path = "user://test_settings.cfg"
 	UiBindings.shared().path = "user://test_settings.cfg"
+	var errors := Errors.new()
+	OS.add_logger(errors)
 	var only := OS.get_cmdline_user_args()
 	var ran := 0
 	var bad := 0
@@ -31,7 +42,10 @@ func _run() -> void:
 			var t: UiTest = script.new()
 			t.tree = self
 			await t.call(name)
+			await process_frame
 			ran += 1
+			t.failures.append_array(errors.seen)
+			errors.seen.clear()
 			for why in t.failures:
 				printerr("FAIL %s.%s  %s" % [f, name, why])
 			bad += 1 if not t.failures.is_empty() else 0

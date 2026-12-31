@@ -1,0 +1,318 @@
+extends UiTest
+
+
+class FakeGame:
+	extends RefCounted
+	signal event(e: Dictionary)
+	var sent: Array = []
+	func request(a: Dictionary) -> void: sent.append(a)
+
+
+var state: UiState
+var game: FakeGame
+var link: UiGameLink
+var made: Array[Node] = []
+
+
+func _show(n: Node) -> Node:
+	state = UiState.new()
+	UiDemo.fill(state)
+	game = FakeGame.new()
+	link = UiGameLink.new(state)
+	link.attach(game)
+	var c := UiControls.new()
+	tree.root.size = Vector2i(1440, 810)
+	for x: Node in [link, c]:
+		tree.root.add_child(x)
+		made.append(x)
+	if n is UiScreen:
+		(n as UiScreen).setup(state, link, c)
+	elif n is UiWristApps:
+		n.state = state
+		n.link = link
+	elif n is UiWristSlate:
+		n.apps = UiWristApps.make(state, link)
+	tree.root.add_child(n)
+	made.append(n)
+	return n
+
+
+func _done() -> void:
+	for n in made:
+		n.free()
+	made.clear()
+
+
+func _focus() -> Control:
+	return tree.root.gui_get_focus_owner()
+
+
+func _button(under: Node, words: String) -> Button:
+	for b in under.find_children("*", "Button", true, false):
+		if b.text == words:
+			return b
+	return null
+
+
+func _says(under: Node, words: String) -> bool:
+	return under.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return words in l.text)
+
+
+func test_every_place_reachable_by_direction() -> void:
+	var v := UiMapView.new()
+	var seen := ["corrin"]
+	var i := 0
+	while i < seen.size():
+		for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var n := v.toward(seen[i], d)
+			if n != "" and n not in seen:
+				seen.append(n)
+		i += 1
+	same(seen.size(), UiMapView.PLACES.size(), "reachable from Corrin Ring: %s" % [seen])
+	v.free()
+
+
+func test_map_labels_never_overlap() -> void:
+	for scale in [0.8, 1.0, 1.5, 2.0]:
+		UiSettings.shared().set_value("text_scale", scale)
+		var m := _show(UiMapScreen.new()) as UiMapScreen
+		await frames(4)
+		var l := m.view.labels()
+		check(l.any(func(x: Dictionary) -> bool: return x["id"] == m.view.current), "chosen place is named at %s" % scale)
+		check(scale > 1.0 or l.size() == UiMapView.PLACES.size(), "all named at %s" % scale)
+		for a in l.size():
+			for b in a:
+				check(not l[a]["box"].intersects(l[b]["box"]), "%s over %s at %s" % [l[a]["id"], l[b]["id"], scale])
+		_done()
+
+
+func test_map_course_and_unknown_facts() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	await frames()
+	var set_to := []
+	m.course_chosen.connect(func(id: String) -> void: set_to.append(id))
+	same(_focus(), m.view as Control, "the chart has focus")
+	m.view.select("sill")
+	m.view.accepted.emit("sill")
+	m.view.select("corrin")
+	m.view.accepted.emit("corrin")
+	same(set_to, ["sill"], "a course to where you are is refused")
+	m.view.select("patience")
+	for f in m.facts("patience"):
+		same(f[1], UiMapScreen.UNKNOWN, "%s is not made up" % f[0])
+	state.ship["fuel"] = 0.05
+	same(m.facts("sill")[1][2], "danger", "short of fuel is marked")
+	check("you have 5%" in m.facts("sill")[1][1], "and said in words")
+	_done()
+
+
+func test_map_mouse() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	await frames()
+	same(m.view.under(m.view.at(UiMapView.PLACES["hale"][2])), "hale", "finds what is under the pointer")
+	same(m.view.under(m.view.at(Vector2(700, 60))), "", "empty space is nothing")
+	_done()
+
+
+func test_job_filters_counts_and_order() -> void:
+	var j := _show(UiJobsScreen.new()) as UiJobsScreen
+	await frames()
+	same(j.listed().map(func(o: Dictionary) -> int: return o["pay"]), [17250, 14000, 11500, 9800, 6200, 5900, 3400], "best paid first")
+	j.only_mine = true
+	same(j.listed().size(), 5, "only takeable")
+	j.only_mine = false
+	j.by_players = false
+	same(j.listed().size(), 6, "without player jobs")
+	j.by_players = true
+	j.group = "Cut and fix"
+	j.sort_by = "danger"
+	j.sort_down = false
+	same(j.listed().map(func(o: Dictionary) -> int: return o["id"]), [10, 12], "group, safest first")
+	state.offers[0]["off_record"] = true
+	same(j.listed().size(), 1, "off the record is hidden until asked for")
+	state.take({"offers": []})
+	await frames()
+	check(_says(j, "There are no jobs here right now"), "says so when empty")
+	_done()
+
+
+func test_take_job_waits_and_hears_no() -> void:
+	var j := _show(UiJobsScreen.new()) as UiJobsScreen
+	j.chosen = 11
+	j.refresh()
+	await frames()
+	j.take()
+	j.take()
+	same(game.sent, [{"type": "AcceptJob", "offer": 11}], "asks once")
+	check(_button(j, "Asking for the job") != null, "shows it is waiting")
+	game.event.emit({"type": "Reply", "seq": 1, "result": {"Err": "NoSpace"}})
+	check(_says(j, UiWords.REFUSALS["NoSpace"]), "refusal in words")
+	j.take()
+	same(game.sent.size(), 2, "can ask again")
+	state.take({"jobs": [{"id": 90, "offer": 11, "title": "Cold cargo to Vantry"}]})
+	same(j.waiting, null, "finished waiting")
+	check(_button(j, "You have this job") != null, "shows it is yours")
+	j._choose(13)
+	j.take()
+	same(game.sent.size(), 2, "a job you cannot take is never asked for")
+	check(_says(j, "They trust you 1 of 5"), "and says why")
+	_done()
+
+
+func test_job_wait_ends_by_itself() -> void:
+	var j := _show(UiJobsScreen.new()) as UiJobsScreen
+	await frames()
+	j.chosen = 11
+	j.take()
+	j._process(UiJobsScreen.WAIT_S + 1.0)
+	same(j.waiting, null, "gives up")
+	check(_says(j, "No answer yet"), "and says so")
+	_done()
+
+
+func test_job_focus_survives_new_offers() -> void:
+	var j := _show(UiJobsScreen.new()) as UiJobsScreen
+	await frames()
+	j._choose(14)
+	j.first_focus()
+	var more: Array = state.offers.duplicate()
+	more.append({"id": 99, "title": "New one", "pay": 99999, "danger": "Low"})
+	state.take({"offers": more})
+	await frames()
+	same(j.chosen, 14, "choice kept")
+	check(_focus() != null and str(_focus().get_meta("key", "")) == "14", "focus kept")
+	_done()
+
+
+func test_every_wrist_app() -> void:
+	for scale in [1.0, 2.0]:
+		UiSettings.shared().set_value("text_scale", scale)
+		var a := _show(UiWristApps.new()) as UiWristApps
+		for name in UiWristApps.APPS:
+			a.open_app(name)
+			await frames()
+			same(a.app, name, "opens")
+			check(_focus() != null and a.is_ancestor_of(_focus()), "%s has focus" % name)
+			check(a._page.get_child_count() > 0, "%s shows something" % name)
+			check(a.get_combined_minimum_size().x <= UiWristApps.SIZE.x, "%s fits at %s: %s" % [name, scale, a.get_combined_minimum_size()])
+			for c in a._page.get_children():
+				check(c.get_combined_minimum_size().x <= a._page.size.x + 1, "%s page fits at %s" % [name, scale])
+		_done()
+
+
+func test_wrist_with_nothing_known() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	a.state = UiState.new()
+	for name in UiWristApps.APPS:
+		a.open_app(name)
+		a.refresh()
+		check(not _says(a, "null") and not _says(a, "nan"), "%s stays in words" % name)
+	_done()
+
+
+func test_wrist_keys() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	await frames()
+	tree.root.push_input(key(KEY_E))
+	same(a.app, "Map", "E goes on")
+	tree.root.push_input(key(KEY_Q))
+	tree.root.push_input(key(KEY_Q))
+	same(a.app, "Law", "Q goes back and round")
+	tree.root.push_input(key(KEY_4))
+	same(a.app, "Crew", "numbers jump")
+	var b := pad_button(JOY_BUTTON_RIGHT_SHOULDER)
+	tree.root.push_input(b)
+	same(a.app, "Health", "RB goes on")
+	_done()
+
+
+func test_dropping_a_job_needs_two_steps() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	await frames()
+	_button(a, "Drop job").pressed.emit()
+	same(game.sent, [], "nothing sent yet")
+	same(_focus(), _button(a, "Keep it") as Control, "the safe answer has focus")
+	check(a.back(), "back leaves the question")
+	check(_button(a, "Drop it") == null, "and it is gone")
+	_button(a, "Drop job").pressed.emit()
+	_button(a, "Drop it").pressed.emit()
+	same(game.sent, [{"type": "AbandonJob", "job": 1}], "sent once confirmed")
+	_done()
+
+
+func test_wrist_numbers_follow_the_game() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	await frames()
+	state.take({"money": 12345})
+	a.refresh()
+	check(_says(a, "12,345"), "money")
+	state.take({"jobs": []})
+	a.refresh()
+	check(_says(a, "You have no jobs"), "jobs")
+	_done()
+
+
+func test_slate_opens_forward_and_closes() -> void:
+	var s := _show(UiWristSlate.new()) as UiWristSlate
+	s.set_process(false)
+	same(s.fold, 0.0, "starts folded")
+	check(not s._glass.visible, "and dark")
+	# Folded, the glass faces the arm; open, it faces the wearer.
+	check(s._glass.global_basis.z.y < -0.9, "glass down when folded: %s" % s._glass.global_basis.z)
+	var events := []
+	s.opened.connect(func() -> void: events.append("opened"))
+	s.folded.connect(func() -> void: events.append("folded"))
+	s.open()
+	var last := 0.0
+	for i in 60:
+		s.advance(1.0 / 60.0)
+		check(s.fold >= last, "opening never goes back")
+		check(s.fold - last < 0.2, "or jumps: %s" % (s.fold - last))
+		last = s.fold
+	same(events, ["opened"], "ends open")
+	check(s._glass.global_basis.z.z > 0.9, "facing the wearer")
+	s.close()
+	for i in 8:
+		s.advance(1.0 / 60.0)
+	var mid := s.fold
+	check(mid > 0.0 and mid < 1.0, "part way")
+	s.open()
+	same(s.fold, mid, "turning round does not jump")
+	s.advance(1.0 / 60.0)
+	check(s.fold > mid, "and opens from there")
+	s.advance(1.0)
+	s.close()
+	s.advance(1.0)
+	same(events, ["opened", "opened", "folded"], "each end reached once")
+	same(s.fold, 0.0, "folded")
+	_done()
+
+
+func test_slate_pointer() -> void:
+	var s := _show(UiWristSlate.new()) as UiWristSlate
+	s.position = Vector3(3, 1, -2)
+	s.rotation = Vector3(0.2, 0.7, 0.1)
+	s.fold = 1.0
+	await frames()
+	var g := s._glass.global_transform
+	for want in [Vector2(480, 300), Vector2(48, 30), Vector2(900, 590)]:
+		var local := Vector3((want.x / 960.0 - 0.5) * UiWristSlate.SCREEN.x, (0.5 - want.y / 600.0) * UiWristSlate.SCREEN.y, 0)
+		var eye := g * Vector3(0.02, 0.05, 0.4)
+		var got := s.pixel(eye, (g * local - eye).normalized())
+		check(got.distance_to(want) < 0.5, "pixel %s, got %s" % [want, got])
+	same(s.pixel(g * Vector3(0, 0, -0.4), g.basis.z), UiWristSlate.NOWHERE, "not through the back")
+	same(s.pixel(g * Vector3(0.5, 0, 0.4), -g.basis.z), UiWristSlate.NOWHERE, "not beside it")
+	check(s.send_event(key(KEY_E)), "keys go to the screen")
+	same(s.apps.app, "Map", "and work there")
+	s.fold = 0.0
+	check(not s.send_event(key(KEY_E)), "but not when folded")
+	_done()
+
+
+func test_slate_seen_by_others() -> void:
+	var s := UiWristSlate.new().screen_only()
+	tree.root.add_child(s)
+	s.fold = 1.0
+	check(s.viewport == null and s.apps == null, "no viewport to pay for")
+	check(s._glass.visible, "but still lit")
+	s.free()

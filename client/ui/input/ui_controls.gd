@@ -12,6 +12,8 @@ signal device_changed(device: String)
 var context := "foot"
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
 var blocked := false
+## A text box has the keyboard: every action stays released, so typing "v" cannot change the view.
+var typing := false
 ## Last used: "keys", "pad" or "stick". Key hints follow it.
 var device := "keys"
 
@@ -197,7 +199,7 @@ func _pressed(id: String) -> void:
 
 func _strength(id: String) -> float:
 	var c: String = UiActions.ALL[id][0]
-	if c != "any" and (c != context or blocked):
+	if typing or (c != "any" and (c != context or blocked)):
 		return 0.0
 	if blocked and id.begins_with("look_"):
 		return 0.0
