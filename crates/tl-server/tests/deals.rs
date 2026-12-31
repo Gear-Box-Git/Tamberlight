@@ -441,3 +441,125 @@ fn a_freight_job_is_loaded_flown_and_handed_over() {
     assert_eq!(g.jobs().jobs_of(ANN).count(), 0);
     check(&mut g);
 }
+
+fn works(g: &mut G, who: AccountId) -> Works {
+    g.take_out();
+    g.request(who, TxId(rand::random()), Action::Deal(DealAsk::Works)).unwrap();
+    news(g, who).into_iter().find_map(|n| if let DealNews::Works(w) = n { Some(w) } else { None }).unwrap()
+}
+/// Opens at a time of day, since furnaces go by the calendar.
+fn open_at(disk: &MemoryStorage, now: u64) -> G {
+    let mut g = open(disk);
+    g.set_now(now);
+    g
+}
+/// Enough to buy a load of stone.
+fn rich(g: &mut G, who: AccountId) {
+    let tx = TxId(rand::random());
+    g.give(tx, &Entry::credits(Holder::wallet(MINT), Holder::wallet(who), 20_000));
+}
+
+#[test]
+fn stone_goes_into_the_furnace_and_rods_come_out() {
+    let disk = MemoryStorage::new();
+    let start = 1_000_000;
+    let mut g = open_at(&disk, start);
+    join(&mut g, ANN, "Ann", vantry());
+    join(&mut g, BOB, "Bob", vantry());
+    rich(&mut g, ANN);
+    ask(&mut g, ANN, "stone", buy("lampstone", 9, false)).unwrap();
+    let w = works(&mut g, ANN);
+    let items: Vec<ItemId> = w.crates.iter().map(|c| c.item).collect();
+    let row = w.melts.iter().find(|m| m.method == "slow_leach" && m.good == "lampstone").unwrap().clone();
+    assert_eq!((items.len(), row.fee.len(), row.kg.len(), row.minutes.len()), (9, 9, 9, 9));
+    let melt = |items: &[ItemId]| DealAsk::Melt { method: "slow_leach".into(), items: items.to_vec() };
+    assert_eq!(ask(&mut g, BOB, "theft", melt(&items)), Err(Refusal::Gone));
+    assert_eq!(ask(&mut g, ANN, "twice", melt(&[items[0], items[0]])), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut g, ANN, "none", melt(&[])), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut g, ANN, "how", DealAsk::Melt { method: "magic".into(), items: items.clone() }), Err(Refusal::Invalid));
+    let before = money(&g, ANN);
+    for _ in 0..2 {
+        ask(&mut g, ANN, "melt", melt(&items)).unwrap();
+    }
+    assert_eq!(before - money(&g, ANN), row.fee[8], "the fee it showed, once");
+    let w = works(&mut g, ANN);
+    assert_eq!((w.crates.len(), w.batches.len()), (0, 1));
+    let batch = w.batches[0].clone();
+    assert_eq!((batch.kg, batch.left, batch.takes), (row.kg[8], row.minutes[8], row.minutes[8]));
+    assert_eq!(g.crates().crates().count(), 0, "the stone is gone from the pad");
+    assert!(works(&mut g, BOB).batches.is_empty());
+    let pour = DealAsk::Pour { id: batch.id, aboard: false };
+    assert_eq!(ask(&mut g, ANN, "early", pour.clone()), Err(Refusal::Busy));
+    assert_eq!(ask(&mut g, BOB, "not his", pour.clone()), Err(Refusal::Gone));
+    g.move_person(ANN, hangar(0));
+    assert_eq!(ask(&mut g, ANN, "far", pour.clone()), Err(Refusal::Gone), "the Ring has no furnace");
+    drop(g);
+
+    // It melts on while the server is down.
+    let mut g = open_at(&disk, start + 60 * row.minutes[8] as u64);
+    join(&mut g, ANN, "Ann", vantry());
+    for _ in 0..2 {
+        ask(&mut g, ANN, "pour", pour.clone()).unwrap();
+    }
+    let w = works(&mut g, ANN);
+    let each = 40;
+    assert_eq!((w.batches.len(), w.kept), (0, vec![("lampglass".to_owned(), row.kg[8] % each)]));
+    let rods = shop(&mut g, ANN).crates;
+    assert_eq!((rods.len() as i64, rods[0].good.as_str()), (row.kg[8] / each, "lampglass"));
+    g.jobs().ledger();
+    check(&mut g);
+    let before = money(&g, ANN);
+    ask(&mut g, ANN, "sell", DealAsk::Sell { items: rods.iter().map(|c| c.item).collect(), at_least: 1 }).unwrap();
+    assert!(money(&g, ANN) > before);
+    check(&mut g);
+}
+
+#[test]
+fn a_furnace_loses_nothing_when_the_disk_fails_at_any_save() {
+    let story = |g: &mut G| -> Result<(), Refusal> {
+        let items: Vec<ItemId> = (0..5).map(|n| tl_jobs::bought_id(tx("stone"), n)).collect();
+        ask(g, ANN, "melt", DealAsk::Melt { method: "rush".into(), items })
+    };
+    let pour = |g: &mut G| -> Result<(), Refusal> {
+        ask(g, ANN, &format!("look {}", rand::random::<u64>()), DealAsk::Works)?;
+        let Some(b) = works(g, ANN).batches.first().cloned() else { return Ok(()) };
+        ask(g, ANN, "pour", DealAsk::Pour { id: b.id, aboard: true })
+    };
+    let state = |g: &mut G| {
+        let w = works(g, ANN);
+        (money(g, ANN), w.kept, w.batches.len(), shop(g, ANN).crates.len())
+    };
+    let ready = |disk: &MemoryStorage| {
+        let mut g = open_at(disk, 1_000_000);
+        join(&mut g, ANN, "Ann", vantry());
+        rich(&mut g, ANN);
+        ask(&mut g, ANN, "stone", buy("lampstone", 5, false)).unwrap();
+        g
+    };
+    let mut calm = ready(&MemoryStorage::new());
+    story(&mut calm).unwrap();
+    calm.set_now(1_010_000);
+    pour(&mut calm).unwrap();
+    let want = state(&mut calm);
+    assert_eq!((&want.1, want.2, want.3), (&vec![("lampglass".to_owned(), 37)], 0, 0));
+    for fault in [Fault::BeforeCommit, Fault::AfterCommit, Fault::LostReply] {
+        for n in 0..3 {
+            let disk = MemoryStorage::new();
+            let mut g = ready(&disk);
+            disk.fail_after(n, fault);
+            let _ = story(&mut g);
+            g.set_now(1_010_000);
+            let _ = pour(&mut g);
+            disk.restart();
+            story(&mut g).unwrap();
+            g.set_now(1_020_000);
+            pour(&mut g).unwrap();
+            assert_eq!(state(&mut g), want, "{fault:?} at {n}");
+            drop(g);
+            let mut g = open_at(&disk, 1_020_000);
+            join(&mut g, ANN, "Ann", vantry());
+            assert_eq!(state(&mut g), want, "{fault:?} at {n}, reopened");
+            check(&mut g);
+        }
+    }
+}

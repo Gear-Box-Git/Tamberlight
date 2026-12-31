@@ -84,6 +84,21 @@ static func deals() -> Dictionary:
 				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 900, "share": 0.0, "bond": 150, "hours": 24, "goods": [{"name": "Cold medicine, one tonne", "count": 4}]}]}}
 
 
+static func works() -> Dictionary:
+	var row := func(method: String, name: String, recovery: float, per_tonne: int, base: int) -> Dictionary:
+		return {"key": "lampstone:" + method, "method": method, "name": name, "good": "lampstone", "from": "Lampstone", "gives": "Lampglass rods",
+			"recovery": recovery, "per_tonne": per_tonne, "crate_kg": 40, "kept": 30,
+			"fee": range(1, 10).map(func(n: int) -> int: return per_tonne * n), "kg": range(1, 10).map(func(n: int) -> int: return int(12 * n * recovery)),
+			"minutes": range(1, 10).map(func(n: int) -> int: return base + 3 * n)}
+	var stone := range(201, 210).map(func(n: int) -> Dictionary:
+		return {"item": str(n), "good": "lampstone", "kind": "lampstone_tonne", "name": "Lampstone, one tonne", "condition": 1.0, "aboard": false, "worth": null, "by_hand": false})
+	var ore: Dictionary = row.call("rush", "Rush", 0.62, 40, 6)
+	ore.merge({"key": "metal_ore:rush", "good": "metal_ore", "from": "Metal ore", "gives": "Hull plate", "crate_kg": 1000, "kept": 0, "fee": [], "kg": [], "minutes": []}, true)
+	return {"place": "Vantry", "crates": stone, "melts": [ore, row.call("slow_leach", "Slow leach", 0.92, 166, 90), row.call("steady_melt", "Steady melt", 0.82, 158, 35),
+			row.call("cold_crush", "Cold crush", 0.7, 147, 60), row.call("rush", "Rush", 0.62, 180, 6)],
+		"batches": [{"id": 31, "method": "Steady melt", "gives": "Lampglass rods", "kg": 88, "left": 12, "takes": 53}, {"id": 32, "method": "Rush", "gives": "Lampglass rods", "kg": 66, "left": 0, "takes": 15}]}
+
+
 static func swap() -> Dictionary:
 	var c: Array = deals()["shop"]["crates"]
 	return {"with": 4, "rev": 3, "mine": {"credits": 0, "crates": [c[0]], "agreed": false}, "theirs": {"credits": 75, "crates": [], "agreed": true}, "can_offer": c.slice(0, 2)}

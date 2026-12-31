@@ -671,6 +671,11 @@ impl Content {
                 return Err(format!("step {:?}: only a Do can be optional, and only optional steps have a worth", s.title));
             }
         }
+        // Dock hands load what is too heavy to carry, and nobody hears of them strapping it down.
+        let heavy = |t: &str| self.goods.get(t).is_some_and(|g| !g.by_hand);
+        if let Some(s) = j.steps.iter().find(|s| matches!(&s.goal, Goal::Do(Verb::Stow, t, _) if heavy(t))) {
+            return Err(format!("step {:?} asks a person to strap down what only dock hands can move", s.title));
+        }
         for m in &j.mishaps {
             if !known(&m.what) || (m.loses == 0 && !m.ends) || m.loses > 100 || m.warning.is_empty() {
                 return Err(format!("mishap {:?} {:?} has an unknown target, no effect or no warning", m.when, m.what));

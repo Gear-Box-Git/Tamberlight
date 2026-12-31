@@ -37,3 +37,12 @@ static func contract_send(root: Node) -> void:
 
 static func swap_table(root: Node) -> void:
 	_open(root, UiSwapScreen.new(), UiDemo.deals().merged({"swap": UiDemo.swap()}))
+
+
+static func works_melt(root: Node) -> void:
+	_open(root, UiWorksScreen.new(), UiDemo.deals().merged({"works": UiDemo.works()}))
+
+
+static func works_inside(root: Node) -> void:
+	var s: UiWorksScreen = _open(root, UiWorksScreen.new(), UiDemo.deals().merged({"works": UiDemo.works()}))
+	s._pick_group(UiWorksScreen.INSIDE)

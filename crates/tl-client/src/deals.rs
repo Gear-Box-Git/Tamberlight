@@ -5,12 +5,16 @@ use serde_json::{json, Value};
 use std::path::Path;
 use tl_core::deal::*;
 use tl_jobs::Content;
-use tl_market::MarketSpec;
+use tl_market::{
+    refine::{methods, Method},
+    MarketSpec,
+};
 
 #[derive(Default)]
 pub struct Deals {
     content: Content,
     market: Option<MarketSpec>,
+    methods: Vec<Method>,
     /// The `deals` key of the interface's state. Empty until the server says trade is open.
     shown: Value,
 }
@@ -20,7 +24,7 @@ impl Deals {
         let content = Content::load(data).map_err(|e| e.to_string())?;
         let path = data.join("market/places.ron");
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(Self { content, market: Some(MarketSpec::from_ron(&text)?), shown: json!({}) })
+        Ok(Self { content, market: Some(MarketSpec::from_ron(&text)?), methods: methods(), shown: json!({}) })
     }
 
     /// Forget the last server.
@@ -47,6 +51,7 @@ impl Deals {
                 let sites: Vec<_> = sites.iter().map(|s| json!({ "key": s, "name": self.site(s) })).collect();
                 self.shown["contracts"] = json!({ "open": open, "sites": sites });
             }
+            DealNews::Works(w) => self.shown["works"] = self.works(w),
             DealNews::SwapAsked { by } => return Some(json!({ "type": "SwapAsked", "by": by.0 })),
             DealNews::Swap(s) => {
                 let side = |s: &SwapSide| json!({ "credits": s.credits, "crates": self.crates(&s.crates), "agreed": s.agreed });
@@ -116,7 +121,29 @@ impl Deals {
                 })
             })
             .collect();
-        json!({ "place": self.place(&s.place), "tax": s.tax_bp as f64 / 10_000.0, "shelves": shelves, "crates": self.crates(&s.crates), "cargo": self.crates(&s.cargo) })
+        json!({ "place": self.place(&s.place), "tax": s.tax_bp as f64 / 10_000.0, "furnace": s.furnace, "shelves": shelves, "crates": self.crates(&s.crates), "cargo": self.crates(&s.cargo) })
+    }
+
+    fn works(&self, w: &Works) -> Value {
+        let method = |key: &str| self.methods.iter().find(|m| m.key == key).map_or(key, |m| m.name.as_str()).to_owned();
+        // Rods come 40 kg to a crate, so the kilograms alone do not say how many there will be.
+        let crate_kg = |good: &str| self.content.goods.get(self.content.freight(good)).map_or(1, |g| (g.crate_mass_kg.round() as i64).max(1));
+        let melts: Vec<_> = w
+            .melts
+            .iter()
+            .map(|m| {
+                let how = self.methods.iter().find(|x| x.key == m.method);
+                let kept = w.kept.iter().find(|(g, _)| *g == m.gives).map_or(0, |k| k.1);
+                json!({
+                    "key": format!("{}:{}", m.good, m.method), "method": m.method, "name": method(&m.method),
+                    "good": m.good, "from": self.good(&m.good), "gives": self.good(&m.gives),
+                    "recovery": how.map_or(0.0, |x| x.recovery as f64 / 1000.0), "per_tonne": m.per_tonne,
+                    "crate_kg": crate_kg(&m.gives), "kept": kept, "fee": m.fee, "kg": m.kg, "minutes": m.minutes,
+                })
+            })
+            .collect();
+        let batches: Vec<_> = w.batches.iter().map(|b| json!({ "id": b.id, "method": method(&b.method), "gives": self.good(&b.gives), "kg": b.kg, "left": b.left, "takes": b.takes })).collect();
+        json!({ "place": self.place(&w.place), "melts": melts, "crates": self.crates(&w.crates), "batches": batches })
     }
 
     fn contract(&self, c: &ContractCard) -> Value {
@@ -173,7 +200,7 @@ mod tests {
         let mut d = deals();
         let row = ShelfRow { good: "tea_and_coffee".into(), sold_as: "tea_and_coffee_tonne".into(), crate_kg: 1000, stock_kg: 720_000, room_kg: 1_200_000, price: 61, buy: vec![61, 123], sell: Some(59), bring: vec![53] };
         let seen = SeenPrice { place: "vantry".into(), good: row.good.clone(), price: 88, stock_kg: 150_000, age: 12 };
-        assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), minute: 20, tax_bp: 200, shelves: vec![row], crates: vec![tea()], cargo: vec![], seen: vec![seen] })), None);
+        assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), minute: 20, tax_bp: 200, furnace: false, shelves: vec![row], crates: vec![tea()], cargo: vec![], seen: vec![seen] })), None);
         let shop = &d.shown()["shop"];
         assert_eq!((&shop["place"], &shop["tax"]), (&json!("Corrin Ring"), &json!(0.02)));
         let places = shop["shelves"][0]["places"].as_array().unwrap();
@@ -188,6 +215,20 @@ mod tests {
         let sell = read(json!({ "type": "Deal", "value": { "type": "Sell", "items": [mine["item"]], "at_least": 53 } }));
         assert_eq!(sell, Action::Deal(DealAsk::Sell { items: vec![BIG], at_least: 53 }));
         assert_eq!(read(json!({ "type": "Deal", "value": "Shop" })), Action::Deal(DealAsk::Shop));
+    }
+
+    #[test]
+    fn a_furnace_reads_well() {
+        let mut d = deals();
+        let row = MeltRow { method: "slow_leach".into(), good: "lampstone".into(), gives: "lampglass".into(), per_tonne: 166, fee: vec![26], kg: vec![11], minutes: vec![93] };
+        let batch = BatchCard { id: 9, method: "rush".into(), gives: "lampglass".into(), kg: 80, left: 3, takes: 7 };
+        d.hear(&DealNews::Works(Works { place: "vantry".into(), melts: vec![row], crates: vec![], batches: vec![batch], kept: vec![("lampglass".into(), 30)] }));
+        let w = &d.shown()["works"];
+        let m = &w["melts"][0];
+        assert_eq!((&m["name"], &m["from"], &m["gives"]), (&json!("Slow leach"), &json!("Lampstone"), &json!("Lampglass rods")));
+        assert_eq!((&m["crate_kg"], &m["kept"], &w["batches"][0]["method"]), (&json!(40), &json!(30), &json!("Rush")));
+        let pour = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "Pour", "id": 9, "aboard": true } })).unwrap();
+        assert_eq!(pour, Action::Deal(DealAsk::Pour { id: 9, aboard: true }));
     }
 
     #[test]

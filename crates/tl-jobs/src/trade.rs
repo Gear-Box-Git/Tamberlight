@@ -350,6 +350,30 @@ impl<S: Storage> Jobs<S> {
         self.save_sale(ctx.tx, c)
     }
 
+    /// Scraps crates that go into a furnace, all or none. `entries` holds the furnace's own, with its `fee`
+    /// from the owner. If the answer is `AlreadyApplied`, throw the furnace's changes away.
+    pub fn melt(&mut self, ctx: Ctx, owner: AccountId, items: &[ItemId], entries: Vec<Entry>, fee: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let distinct = items.iter().collect::<std::collections::BTreeSet<_>>().len() == items.len();
+        if items.is_empty() || items.len() > MOST_SWAPPED || !distinct || fee < 0 {
+            return Err(Refusal::Invalid.into());
+        }
+        let mut c = Change::with(ctx.records);
+        c.entries = entries;
+        for item in items {
+            self.crate_job(*item)?;
+            let at = self.own(owner, *item)?;
+            // Whoever is owed a share of these crates is paid as if they had been sold.
+            self.sell(*item, at, Holder::wallet(SCRAP), 0, &mut c);
+            c.items.insert(*item, None);
+            c.notices.push(Notice::CrateGone { item: *item });
+        }
+        c.paid.push((owner, -fee));
+        self.save_sale(ctx.tx, c)
+    }
+
     /// Buys crates from a shop that keeps loose goods. `sale` holds the shop's own entries: the goods
     /// out of its warehouse, and `gross` from the buyer to its till. The crates are put `at` a site
     /// or aboard a ship, with ids from [`bought_id`]; the server checks first that they fit. If the answer is `AlreadyApplied`, throw the shop's changes away.
@@ -369,7 +393,9 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         c.entries = sale;
-        c.paid.push((buyer, -gross));
+        if gross > 0 {
+            c.paid.push((buyer, -gross));
+        }
         for n in 0..crates {
             let item = bought_id(ctx.tx, n);
             c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(buyer, at.clone()), item));
@@ -383,8 +409,9 @@ impl<S: Storage> Jobs<S> {
     }
 
     /// Dock hands carry a crate from the quay into a ship, or out of it to a site, for someone who
-    /// could have carried it. `ship` comes with how many crates it can hold. Two saves, and repeating the
-    /// request finishes a half-done one.
+    /// could have carried it. `ship` comes with how many crates it can hold. Two saves: repeating the
+    /// request finishes a half-done one, unless the server restarted and put the crate down in between.
+    /// Then it is refused, and a new request moves the crate.
     pub fn shift(&mut self, ctx: Ctx, who: AccountId, item: ItemId, ship: Option<(ItemId, usize)>, site: &str) -> Result<Outcome, JobError> {
         let (up, down) = (derive_id("shift.up", &[ctx.tx.0]), derive_id("shift.down", &[ctx.tx.0]));
         if self.repeated(TxId(down))? {

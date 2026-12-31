@@ -26,7 +26,7 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 ## Shops, contracts and trade
 
-Off unless the server runs with `--preview trade`. Then `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts` and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The three screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
+Off unless the server runs with `--preview trade`. Then `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts`, `works` (the furnace) and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The four screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
 
 ## Controls
 

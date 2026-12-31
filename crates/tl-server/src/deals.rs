@@ -5,6 +5,7 @@
 //! is close enough to what, and keeps the market's own numbers in step with the ledger by saving them
 //! in the same transaction as the money.
 
+use crate::works::Works;
 use std::collections::{BTreeMap, BTreeSet};
 use tl_core::{
     deal::*,
@@ -35,13 +36,13 @@ const MOST_SEEN: usize = 120;
 const CHECKED: [&str; 1] = ["contract_haul"];
 
 /// A port with a shop.
-struct Port {
+pub(crate) struct Port {
     /// What towers and jobs call it.
-    station: &'static str,
+    pub station: &'static str,
     /// Key in `data/market/places.ron`.
-    market: &'static str,
+    pub market: &'static str,
     /// Where bought goods come out.
-    freight: &'static str,
+    pub freight: &'static str,
 }
 const PORTS: [Port; 2] = [
     Port { station: "corrin", market: "corrin_ring", freight: "corrin.freight" },
@@ -82,10 +83,13 @@ pub struct Deals {
     asked: Vec<(AccountId, AccountId)>,
     /// Seconds since the market last moved.
     waited: i64,
-    out: Vec<(AccountId, DealNews)>,
+    pub(crate) works: Works,
+    /// Unix seconds at the last request.
+    pub(crate) now: u64,
+    pub(crate) out: Vec<(AccountId, DealNews)>,
 }
 
-fn why(e: MarketError) -> Refusal {
+pub(crate) fn why(e: MarketError) -> Refusal {
     match e {
         MarketError::NotEnoughStock | MarketError::UnknownShipment => Refusal::Gone,
         MarketError::WarehouseFull => Refusal::NoSpace,
@@ -96,7 +100,7 @@ fn why(e: MarketError) -> Refusal {
         MarketError::UnknownPlace | MarketError::NotTraded | MarketError::BadAmount | MarketError::WrongMaterial => Refusal::Invalid,
     }
 }
-fn part(name: &str, tx: TxId, n: u128) -> TxId {
+pub(crate) fn part(name: &str, tx: TxId, n: u128) -> TxId {
     TxId(derive_id(name, &[tx.0, n]))
 }
 fn market_record(m: &Market) -> RecordChange {
@@ -131,8 +135,9 @@ impl Deals {
                 traders.insert(AccountId(who), t);
             }
         }
+        let works = Works::open(jobs)?;
         let loaded = jobs.ledger().reloads();
-        Ok(Self { market, loaded, traders, dirty: BTreeSet::new(), tables: vec![], asked: vec![], waited: 0, out: vec![] })
+        Ok(Self { market, loaded, traders, dirty: BTreeSet::new(), tables: vec![], asked: vec![], waited: 0, works, now: 0, out: vec![] })
     }
 
     fn saved<S: Storage>(jobs: &mut Jobs<S>) -> Result<Option<MarketState>, JobError> {
@@ -147,6 +152,7 @@ impl Deals {
         let now = jobs.ledger().reloads();
         if self.loaded != now {
             let state = Self::saved(jobs)?.ok_or_else(|| JobError::BadRecord(KIND_MARKET.into()))?;
+            self.works.reload(jobs)?;
             self.market = Market::resume(self.market.spec().clone(), state).0;
             self.loaded = now;
         }
@@ -193,16 +199,18 @@ impl Deals {
 
     /// True for asks that can add to the save, which are limited to so many a minute.
     pub fn saves(ask: &DealAsk) -> bool {
-        !matches!(ask, DealAsk::Shop | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
+        !matches!(ask, DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
     }
 
     pub fn ask<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, ask: DealAsk) -> Result<(), JobError> {
         self.ready(jobs)?;
         self.meet(town, who);
+        self.now = ctx.now;
         let show = match &ask {
             DealAsk::Shop | DealAsk::Buy { .. } | DealAsk::Sell { .. } | DealAsk::Shift { .. } => Self::show_shop,
             DealAsk::Contracts | DealAsk::Post(_) | DealAsk::Unpost { .. } | DealAsk::Sign { .. } => Self::show_contracts,
             DealAsk::Pay { .. } | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap => Self::show_nothing,
+            DealAsk::Works | DealAsk::Melt { .. } | DealAsk::Pour { .. } => Self::show_works,
             _ => Self::show_stalls,
         };
         let on_stall = matches!(ask, DealAsk::List { .. } | DealAsk::BuyListed { .. } | DealAsk::Unlist { .. } | DealAsk::Fetch { .. } | DealAsk::Order { .. } | DealAsk::Fill { .. } | DealAsk::CancelOrder { .. });
@@ -222,7 +230,13 @@ impl Deals {
     fn act<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, ask: DealAsk) -> Result<(), JobError> {
         let listed = |jobs: &Jobs<S>, id| jobs.listings().find(|(i, _)| *i == id).map(|(_, l)| l.site.clone());
         match ask {
-            DealAsk::Shop | DealAsk::Stalls | DealAsk::Contracts => {}
+            DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts => {}
+            DealAsk::Melt { method, items } => {
+                let port = here(town, who)?;
+                let mine = self.all_sellable(jobs, town, port, who);
+                self.works.melt(jobs, port, &mine, ctx, who, &method, &items)?;
+            }
+            DealAsk::Pour { id, aboard } => self.works.pour(jobs, town, here(town, who)?, ctx, who, id, aboard)?,
             DealAsk::Buy { good, crates, at_most, aboard } => self.buy(jobs, town, ctx, who, &good, crates, at_most, aboard)?,
             DealAsk::Sell { items, at_least } => self.sell(jobs, town, ctx, who, &items, at_least)?,
             DealAsk::Shift { items, aboard } => self.shift(jobs, town, &ctx, who, &items, aboard)?,
@@ -428,13 +442,18 @@ impl Deals {
         Some(Goods { item, traded: jobs.content().traded(good).into(), good: good.clone(), condition: info.condition, kg, aboard })
     }
 
+    /// Every crate this player could sell or melt here, in a fixed order.
+    pub(crate) fn all_sellable<S: Storage>(&self, jobs: &Jobs<S>, town: &impl Town, port: &Port, who: AccountId) -> Vec<Goods> {
+        let mut mine: Vec<ItemId> = jobs.ledger().items().filter(|(_, h)| h.owner == who).map(|(i, _)| i).collect();
+        mine.sort_unstable();
+        mine.into_iter().filter_map(|i| self.sellable(jobs, town, port, who, i)).collect()
+    }
+
     fn show_shop<S: Storage>(&mut self, jobs: &Jobs<S>, town: &impl Town, who: AccountId) -> Result<(), JobError> {
         let port = here(town, who)?;
         let m = &self.market;
         let spec = m.spec().places.iter().find(|p| p.key == port.market).ok_or(Refusal::Invalid)?;
-        let mut mine: Vec<ItemId> = jobs.ledger().items().filter(|(_, h)| h.owner == who).map(|(i, _)| i).collect();
-        mine.sort_unstable();
-        let mine: Vec<Goods> = mine.into_iter().filter_map(|i| self.sellable(jobs, town, port, who, i)).collect();
+        let mine = self.all_sellable(jobs, town, port, who);
         let shelves = spec.shelves.iter().filter_map(|s| {
             let sold_as = jobs.content().freight(&s.good);
             let kg = crate_kg(jobs, sold_as).ok()?;
@@ -487,7 +506,7 @@ impl Deals {
         }
         seen.sort_by_key(|s| s.age);
         seen.truncate(MOST_SEEN);
-        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: CALM_TAX, shelves: shelves.collect(), crates, cargo, seen };
+        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: CALM_TAX, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
         self.out.push((who, DealNews::Shop(shop)));
         Ok(())
     }
@@ -655,15 +674,15 @@ impl Port {
     }
 }
 
-struct Goods {
-    item: ItemId,
-    good: String,
+pub(crate) struct Goods {
+    pub item: ItemId,
+    pub good: String,
     /// What the shop calls it.
-    traded: String,
-    condition: u16,
+    pub traded: String,
+    pub condition: u16,
     /// What is left of it.
-    kg: i64,
-    aboard: bool,
+    pub kg: i64,
+    pub aboard: bool,
 }
 
 /// What the seller gets and everything that moves, after tax.
@@ -672,7 +691,7 @@ fn sell_one(market: &mut Market, port: &Port, who: AccountId, c: &Goods) -> Resu
     Ok((r.quote.net, r.entries))
 }
 
-fn here(town: &impl Town, who: AccountId) -> Result<&'static Port, JobError> {
+pub(crate) fn here(town: &impl Town, who: AccountId) -> Result<&'static Port, JobError> {
     Ok(town.port(who).and_then(port_named).ok_or(Refusal::TooFar)?)
 }
 
@@ -686,7 +705,7 @@ fn station_of<'a, S: Storage>(jobs: &'a Jobs<S>, site: &str) -> Option<&'a str> 
     jobs.content().sites.get(site).map(|s| s.station.as_str())
 }
 
-fn crate_kg<S: Storage>(jobs: &Jobs<S>, good: &str) -> Result<i64, JobError> {
+pub(crate) fn crate_kg<S: Storage>(jobs: &Jobs<S>, good: &str) -> Result<i64, JobError> {
     Ok(jobs.content().goods.get(good).ok_or(Refusal::Invalid)?.crate_mass_kg.round() as i64)
 }
 
@@ -706,7 +725,7 @@ fn within_reach<S: Storage>(jobs: &Jobs<S>, town: &impl Town, who: AccountId) ->
 }
 
 /// This player's ship at this port, if so many more crates fit in it.
-fn room_aboard<S: Storage>(jobs: &Jobs<S>, town: &impl Town, port: &Port, who: AccountId, good: &str, crates: u32) -> Result<ItemId, JobError> {
+pub(crate) fn room_aboard<S: Storage>(jobs: &Jobs<S>, town: &impl Town, port: &Port, who: AccountId, good: &str, crates: u32) -> Result<ItemId, JobError> {
     let edge = jobs.content().goods.get(good).ok_or(Refusal::Invalid)?.crate_edge_m;
     let mut ships: Vec<ItemId> = jobs.ledger().items().filter(|(_, h)| h.owner == who).map(|(i, _)| i).collect();
     ships.sort_unstable();

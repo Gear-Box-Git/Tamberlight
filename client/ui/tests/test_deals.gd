@@ -175,3 +175,43 @@ func test_screens_can_be_walked_and_drawn_large() -> void:
 				s.first_focus()
 				_walk(s, "what you have at %s" % big)
 			_shut(s)
+
+
+func test_melt_and_take_out() -> void:
+	var s := UiWorksScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"works": UiDemo.works()}))
+	same(s.chosen, "lampstone:slow_leach", "what you have comes before what you have not")
+	_set_amount(s, "Crates", 3)
+	await frames(1)
+	_button(s, "Melt 3 crates for 498").pressed.emit()
+	same(g.asked[-1], {"type": "Melt", "method": "slow_leach", "items": ["201", "202", "203"]}, "the first three")
+	s.link._on_reply(1, "Busy")
+	check("furnace" in s.answer, "says why")
+	s._pick_group(UiWorksScreen.INSIDE)
+	check(_button(s, "Not ready").disabled, "the first is still melting")
+	var before := g.asked.size()
+	s._process(UiWorksScreen.LOOK_S + 1.0)
+	same(g.asked.slice(before), ["Works"], "looks again by itself")
+	s._pick("32")
+	s._fill_right()
+	_button(s, "Deliver to").pressed.emit()
+	_button(s, "Take it out").pressed.emit()
+	same(g.asked[-1], {"type": "Pour", "id": 32, "aboard": false}, "to the dock")
+	_shut(s)
+
+
+func test_the_shop_leads_to_the_furnace_where_there_is_one() -> void:
+	for furnace: bool in [false, true]:
+		var d := UiDemo.deals()
+		d["shop"]["furnace"] = furnace
+		var s := UiTradeScreen.new()
+		await _deal(s, d)
+		same(s._side.get_children().any(func(c: Node) -> bool: return c.get_meta("key", "") == "group:Furnace"), furnace, "a way there")
+		_shut(s)
+
+
+func test_walk_the_furnace() -> void:
+	var s := UiWorksScreen.new()
+	await _deal(s, UiDemo.deals().merged({"works": UiDemo.works()}))
+	_walk(s, "furnace")
+	_shut(s)

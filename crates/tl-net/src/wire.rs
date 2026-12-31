@@ -268,6 +268,7 @@ fn deal_ok(ask: &DealAsk) -> bool {
     match ask {
         DealAsk::Buy { good, .. } | DealAsk::Order { good, .. } => key(good),
         DealAsk::Sell { items, .. } | DealAsk::Shift { items, .. } | DealAsk::Offer { items, .. } => items.len() <= MAX_ITEMS,
+        DealAsk::Melt { method, items } => key(method) && items.len() <= MAX_ITEMS,
         DealAsk::Post(f) => key(&f.kind) && key(&f.from) && key(&f.to) && f.about.len() <= MAX_SAY && f.crates.len() <= MAX_ITEMS,
         _ => true,
     }
@@ -301,6 +302,9 @@ mod tests {
         let buy = |n: usize| Action::Deal(DealAsk::Buy { good: "x".repeat(n), crates: 1, at_most: 1, aboard: false });
         assert!(sizes_ok(&buy(64)));
         assert!(!sizes_ok(&buy(65)));
+        let melt = |name: usize, n: u128| Action::Deal(DealAsk::Melt { method: "x".repeat(name), items: (0..n).map(ItemId).collect() });
+        assert!(sizes_ok(&melt(64, 64)));
+        assert!(!sizes_ok(&melt(65, 1)) && !sizes_ok(&melt(1, 65)));
     }
 
     #[test]

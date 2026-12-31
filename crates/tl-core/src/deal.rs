@@ -1,4 +1,4 @@
-//! Shops, stalls, standing orders, player contracts and face-to-face trade, as they cross
+//! Shops, furnaces, stalls, standing orders, player contracts and face-to-face trade, as they cross
 //! the network. All of it is behind the server's `--preview trade`: with that off, every ask is
 //! refused as `Invalid` and no news is ever sent.
 //!
@@ -45,6 +45,13 @@ pub enum DealAsk {
     /// Agrees to the table as it was at `rev`.
     Agree { rev: u32 },
     EndSwap,
+    /// What the furnace here takes, and your batches in it. Answered with [`DealNews::Works`].
+    Works,
+    /// Puts crates of one good in the furnace. `method` is a key in `data/market/refining.ron`.
+    Melt { method: String, items: Vec<ItemId> },
+    /// Empties a batch that is ready. Whole crates come out at the port's freight spot or go into your
+    /// ship; what does not fill a crate is kept for next time.
+    Pour { id: u64, aboard: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -60,6 +67,44 @@ pub enum DealNews {
     Swap(SwapView),
     /// The table is gone. `done` if the trade was made.
     SwapOver { done: bool },
+    Works(Works),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Works {
+    /// Key in `data/market/places.ron`.
+    pub place: String,
+    pub melts: Vec<MeltRow>,
+    /// Yours that the furnace takes, here or aboard your ship on its pad.
+    pub crates: Vec<OwnCrate>,
+    pub batches: Vec<BatchCard>,
+    /// Kilograms kept for you that do not fill a crate yet.
+    pub kept: Vec<(String, i64)>,
+}
+
+/// One way to melt one good. The lists are for your first crate of it in [`Works::crates`], the first
+/// two and so on. Zero kilograms means that the furnace will not take so little.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MeltRow {
+    pub method: String,
+    pub good: String,
+    pub gives: String,
+    /// Credits for a tonne of it, here.
+    pub per_tonne: i64,
+    pub fee: Vec<i64>,
+    pub kg: Vec<i64>,
+    pub minutes: Vec<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BatchCard {
+    pub id: u64,
+    pub method: String,
+    pub gives: String,
+    pub kg: i64,
+    /// Minutes until it is ready, and how long it takes in all.
+    pub left: i64,
+    pub takes: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -70,6 +115,8 @@ pub struct Shop {
     pub minute: i64,
     /// Taken from what you sell, in hundredths of a percent.
     pub tax_bp: i64,
+    /// There is a furnace here.
+    pub furnace: bool,
     pub shelves: Vec<ShelfRow>,
     /// Yours, here or aboard your ship on its pad.
     pub crates: Vec<OwnCrate>,

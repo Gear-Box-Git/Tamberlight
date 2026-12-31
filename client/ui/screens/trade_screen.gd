@@ -99,6 +99,8 @@ func fill_lists() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 20
 	_side.add_child(gap)
+	if s.get("furnace", false):
+		group_row("Furnace", -1, false, func() -> void: go.emit("works"))
 	group_row("Player contracts", -1, false, func() -> void: go.emit("contract"))
 	group_row("Job board", -1, false, func() -> void: go.emit("jobs"))
 
