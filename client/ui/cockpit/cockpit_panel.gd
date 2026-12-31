@@ -1,15 +1,18 @@
 class_name UiCockpitPanel
 extends Control
 ## One physical screen in a cockpit, drawn at 640 x 480. Reads UiState only.
-## Kinds: "course", "load", "systems" (also called "ship"), "flight", "radar".
+## Kinds: "course", "load", "systems" (also called "ship"), "flight", "radar", "crew", and "main",
+## which is the flight screen, or the ground below while the gear or lift engines are out.
 
 const SIZE := Vector2(640, 480)
-const KINDS: Array[String] = ["course", "load", "systems", "ship", "flight", "radar"]
+const KINDS: Array[String] = ["course", "load", "systems", "ship", "flight", "radar", "crew", "main"]
 const BACK := Color("0a1214")
 const FAINT := Color(0.84, 0.91, 0.92, 0.28)
 
 var kind := "flight"
 var state: UiState
+var below: Texture2D ## what a camera under the hull sees, 90 degrees across, nose at the top
+var eye_at := Vector3.ZERO ## where that camera is, in the ship's own axes
 
 
 static func make(k: String, s: UiState) -> UiCockpitPanel:
@@ -31,6 +34,10 @@ func _draw() -> void:
 		"load": _load()
 		"systems", "ship": _systems()
 		"flight": _flight()
+		"crew": _crew()
+		"main":
+			if shows_below(): _below()
+			else: _flight()
 		"radar": _radar()
 
 
@@ -223,6 +230,54 @@ func _flight() -> void:
 	var f: Variant = _num("fuel")
 	if f != null:
 		_right("Fuel %s" % UiWords.percent(f), Vector2(616, 446), 32, UiStyle.TITLE if f > 0.35 else _health_colour(f))
+
+
+func shows_below() -> bool:
+	return below != null and (float(state.ship.get("gear", 0.0)) > 0.01 or float(state.ship.get("lift", 0.0)) > 0.01)
+
+
+## Where the point under the ship's middle is in the picture, for a level ship this high up.
+static func middle(eye: Vector3, height: float) -> Vector2:
+	var far := maxf(height + eye.y, 1.0)
+	return SIZE / 2.0 + Vector2(-eye.x, -eye.z) / far * SIZE.x / 2.0
+
+
+func _below() -> void:
+	draw_texture_rect(below, Rect2(0, (SIZE.y - SIZE.x * below.get_height() / below.get_width()) / 2.0, SIZE.x, SIZE.x * below.get_height() / below.get_width()), false)
+	var h: Variant = state.landing.get("height")
+	if h == null: h = _num("height")
+	if h != null:
+		var at := middle(eye_at, h)
+		if Rect2(40, 90, 560, 290).has_point(at):
+			draw_circle(at, 26, BACK, false, 7, true)
+			draw_circle(at, 26, UiStyle.best(), false, 3, true)
+			for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				draw_line(at + d * 26, at + d * 44, BACK, 7)
+				draw_line(at + d * 26, at + d * 44, UiStyle.best(), 3)
+	draw_rect(Rect2(0, 0, 640, 66), BACK)
+	draw_rect(Rect2(0, 398, 640, 82), BACK)
+	_text("Below", Vector2(24, 48), 36)
+	var sp: Variant = _num("speed")
+	if sp != null:
+		_right("%s %s" % UiWords.speed(sp), Vector2(616, 48), 36, UiStyle.TEXT)
+	if h != null:
+		_text("%s m up" % UiWords.number(h) if h < 9999.5 else "%s km up" % UiWords.number(h / 1000.0), Vector2(24, 450), 40, UiStyle.TEXT)
+	var climb: Variant = _num("climb")
+	if climb != null and absf(climb) >= 0.05:
+		_right("%s %.1f m/s" % ["Up" if climb > 0.0 else "Down", absf(climb)], Vector2(616, 450), 36, UiStyle.attention() if climb < -3.0 else UiStyle.TITLE)
+
+
+func _crew() -> void:
+	_head("Crew", str(state.crew.size()) if not state.crew.is_empty() else "")
+	if state.crew.is_empty():
+		_mid("Nobody else aboard", Vector2(320, 250), 32, UiStyle.SECONDARY)
+		return
+	for i in mini(state.crew.size(), 8):
+		var who: Dictionary = state.crew[i]
+		var y := 104.0 + i * 46.0
+		_text(str(who.get("name", "")), Vector2(24, y), 30)
+		var doing := str(who.get("doing", ""))
+		_right(doing if doing != "" else str(who.get("where", "")), Vector2(616, y), 26, UiStyle.SECONDARY)
 
 
 func _radar() -> void:

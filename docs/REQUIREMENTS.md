@@ -97,6 +97,8 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **FLT-016** Ship size and shape change feel. _Accept:_ Gust response falls with mass; Volt and Reefwright glide farther than Harrow; VTOL ships feel heavy and steady, not wing-like. (step 6; #air)
 - [x] **FLT-017** **[STEP 1]** Space silence turns to roar on descent. _Accept:_ Outside audio level follows air density curve. (step 1; #air; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "outside level climbs smoothly with air density", "roar only grows on the way down".
 - [ ] **FLT-018** Pirate net laid by hand, seen by a good scanner. _Accept:_ Travellers can go round, cut it or be stopped by it; each path is tested. (step 4; S23)
+- [ ] **FLT-019** The Wick: a faster-than-light drive inside Tamber with its own fuel, lampglass. Rocket burns stay as the slower, cheaper way. _Accept:_ Crossing is instant after a visible warm-up; pull, damage, nets and fights stop it and the glass burned is lost; no ship leaves a fight or a bounty for free; glass is mined, melted and sold. (step 4; `docs/WICK_DRIVE.md`; Stephen, 31 Dec 2026) _So far:_ rules built and switched off, `crates/tl-flight/tests/wick.rs`.
+- [ ] **FLT-020** Jump gates to other star systems. _Accept:_ To be designed. (after step 8; Stephen, 31 Dec 2026)
 
 ## SHP: Ships and fitting
 

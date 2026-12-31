@@ -281,7 +281,7 @@ def hold(k):
     # ceiling: lights, pipes, cable tray, hoist rail
     k.strips((-1.0, 1.0), lights, TOP-.045, .7)
     for i, s in enumerate((16.0, 19.0, 22.0, 25.6)):
-        k.lamp(f"hold_{i+1}", 0, s, -.2, energy=1.15, reach=6.5)
+        k.lamp(f"hold_{i+1}", (1.0, -1.0)[i % 2], s, -.25, energy=1.15, reach=6.5)   # by turns under each row, clear of the yellow rail
     k.alarm_light(0, 17.25, TOP-.055, "hold", "y")
     k.alarm_light(0, 26.95, TOP-.055, None, "y")
     for x, r, mat in ((-.62, .035, COPPER), (-.53, .025, STEEL), (.62, .035, COPPER), (.53, .025, STEEL), (.46, .018, RED)):

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use tl_core::{AccountId, TxId};
+use tl_law::chase::{Sight, Tethers, Trail, INNOCENT_HOLD, LEFT_ALONE};
 use tl_law::hits::{Damage, HitLog, Standing, Verdict};
 use tl_law::marshal::{active_minutes, Cause, MarshalOffice, Rank};
 use tl_law::prison::{Chore, Prison};
@@ -275,11 +276,13 @@ fn friends_never_count_and_a_real_pirate_does() {
 // LAW-006
 #[test]
 fn every_answer_to_a_stop_has_its_own_outcomes() {
-    let open = Load { kg: 120, hidden_kg: 0, heat: 500, papers: 0 };
+    let open = Load { kg: 120, hidden_kg: 0, heat: 500, glows: false, papers: 0 };
     let panel = Load { hidden_kg: 120, heat: 0, ..open };
     let papers = Load { papers: 800, ..open };
     assert!(scan_chance(&open, 500) > 4 * scan_chance(&panel, 500));
     assert!(scan_chance(&Load { heat: 1000, ..panel }, 500) > scan_chance(&panel, 500));
+    let rods = Load { glows: true, ..panel };
+    assert!(scan_chance(&rods, 500) > 2 * scan_chance(&panel, 500) && scan_chance(&rods, 500) < scan_chance(&open, 500));
     assert_eq!(scan_chance(&Load::default(), 1000), 0, "honest ships never show anything");
     assert_eq!(search_chance(&open, 0), 1000);
 
@@ -471,4 +474,79 @@ fn the_book_survives_saving() {
     raise(&mut b, Level::Watch, 0);
     let text = ron::to_string(&b).unwrap();
     assert_eq!(ron::from_str::<LawBook>(&text).unwrap(), b);
+}
+
+#[test]
+fn the_wanted_leave_a_longer_trail_that_hunters_can_see() {
+    let mut b = book();
+    let innocent = Trail::leave(&b, p(1), 0);
+    b.report(&crime(Crime::Piracy, p(2), p(3)), 0).unwrap();
+    let pirate = Trail::leave(&b, p(2), 0);
+    let sight = |t: Trail, reader, hunting, now, b: &LawBook| t.sight(reader, hunting, 120, 600, b, now);
+    assert_eq!(sight(innocent, p(4), true, 119, &b), Sight::Near, "no map mark for honest travellers");
+    assert_eq!(sight(innocent, p(4), true, 120, &b), Sight::Gone);
+    assert_eq!(sight(pirate, p(4), true, 599, &b), Sight::Marked);
+    assert_eq!(sight(pirate, p(4), false, 599, &b), Sight::Near);
+    assert_eq!(sight(pirate, p(4), true, 600, &b), Sight::Gone);
+    // An outlaw gets no police map, and paying up takes the mark off.
+    b.report(&crime(Crime::Piracy, p(5), p(6)), 0).unwrap();
+    assert_eq!(sight(pirate, p(5), true, 10, &b), Sight::Near);
+    b.pay(p(2)).unwrap();
+    assert_eq!(sight(pirate, p(4), true, 10, &b), Sight::Near);
+    // Becoming wanted later does not relight an ember.
+    b.report(&crime(Crime::Murder, p(1), p(7)), 130).unwrap();
+    assert_eq!(sight(innocent, p(4), true, 130, &b), Sight::Gone);
+}
+
+#[test]
+fn anyone_honest_can_hold_an_outlaw() {
+    let (mut b, mut o, mut t) = (book(), MarshalOffice::default(), Tethers::default());
+    b.report(&crime(Crime::Piracy, p(1), p(2)), 0).unwrap();
+    assert_eq!(t.throw(p(3), p(1), 2_001.0, None, "oru", &mut o, &mut b, 0), Err(LawError::OutOfReach));
+    assert_eq!(t.throw(p(3), p(1), f64::NAN, None, "oru", &mut o, &mut b, 0), Err(LawError::OutOfReach));
+    t.throw(p(3), p(1), 1_500.0, None, "grindstone", &mut o, &mut b, 0).unwrap();
+    t.step(&b, DAY, |_, _| Some(2_900.0));
+    assert!(t.holds(p(1)), "as long as the hunter keeps up");
+    t.step(&b, DAY, |_, _| Some(3_100.0));
+    assert!(!t.holds(p(1)));
+    t.throw(p(3), p(1), 0.0, None, "oru", &mut o, &mut b, 0).unwrap();
+    t.step(&b, 0, |_, _| None);
+    assert!(!t.holds(p(1)), "a disabled hunter holds nothing");
+    t.throw(p(3), p(1), 0.0, None, "oru", &mut o, &mut b, 0).unwrap();
+    b.pay(p(1)).unwrap();
+    t.step(&b, 0, |_, _| Some(0.0));
+    assert!(!t.holds(p(1)), "paid up");
+    b.report(&crime(Crime::Piracy, p(3), p(2)), 0).unwrap();
+    assert_eq!(t.throw(p(3), p(1), 0.0, None, "oru", &mut o, &mut b, 0), Err(LawError::BadRecord), "pirates must use a net");
+}
+
+#[test]
+fn marshals_cannot_pin_an_innocent() {
+    let (mut b, mut o, mut t) = (book(), MarshalOffice::default(), Tethers::default());
+    let scan = Some(Cause::ScanHit);
+    assert_eq!(t.throw(p(9), p(1), 0.0, scan, "oru", &mut o, &mut b, 0), Err(LawError::NotAMarshal));
+    for n in [2, 3] {
+        o.join(p(n), &mut b, 0).unwrap();
+        o.set_shift(p(n), true, &mut b, 0).unwrap();
+    }
+    assert_eq!(t.throw(p(2), p(1), 0.0, None, "oru", &mut o, &mut b, 0), Err(LawError::NoCause));
+    assert_eq!(t.throw(p(2), p(1), 0.0, scan, "grindstone", &mut o, &mut b, 0), Err(LawError::NoCause), "no law there");
+    // Two marshals taking turns, throwing whenever they are allowed to, for an hour.
+    let mut held = 0;
+    for now in 0..3_600 {
+        for n in [2, 3] {
+            let _ = t.throw(p(n), p(1), 0.0, scan, "oru", &mut o, &mut b, now);
+        }
+        t.step(&b, now, |_, _| Some(0.0));
+        held += Time::from(t.holds(p(1)));
+    }
+    assert!(held <= 3_600 * INNOCENT_HOLD / (INNOCENT_HOLD + LEFT_ALONE) + 1, "held {held} s of an hour");
+    // Unless the search finds something serious.
+    let now = 10_000;
+    t.throw(p(2), p(1), 0.0, scan, "oru", &mut o, &mut b, now).unwrap();
+    b.report(&crime(Crime::ShipTheft, p(1), p(8)), now).unwrap();
+    t.step(&b, now + 10 * INNOCENT_HOLD, |_, _| Some(0.0));
+    assert!(t.holds(p(1)));
+    t.let_go(p(2));
+    assert!(!t.holds(p(1)));
 }

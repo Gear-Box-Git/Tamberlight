@@ -1,0 +1,114 @@
+# The Wick drive
+
+Asked for by Stephen, 31 December 2026: "some kind of ftl system with its own fuel". Other star systems are reached by jump gates, added later. The Wick works inside Tamber only.
+
+**State: switched off.** The rules are built and tested in `crates/tl-flight/src/wick.rs`. No server or client calls them, and milestone 1 uses rocket burns only. Numbers are starting guesses for play.
+
+## In one paragraph
+
+A ship with a Wick holds still, points at where it is going and burns **lampglass**. Its lights go out one by one. When the last one goes, the ship is somewhere else, dark, and its lights come back. It takes no time to cross, but a minute or so to get ready, and everybody nearby can see it getting ready. It leaves an **ember** where it was, and the ember tells anyone who reads it where the ship went.
+
+## Against the long burn
+
+| | Long burn | Wick |
+|---|---|---|
+| Ring to Oru, Tern | about 3 min 40 s plus lining up | about 1 min 25 s with lining up |
+| Fuel | ordinary | lampglass, about 28 kg for a full Tern |
+| Cost at the price suggested below | about 200 credits | about 1,260 credits |
+| Which ships | all | 14 of 22, and 6 of those must buy it |
+| Under way you can | repair, eat, sort cargo | nothing: it is over |
+| Can be followed | yes | yes, by its ember |
+
+The burn stays the everyday way to travel. The Wick is for urgent work and heavy purses.
+
+## Crossing, step by step
+
+1. **Plot.** At least 1,000 km, in a straight line that misses every body. Ondra can be in the way, and then it takes two crossings or a burn.
+2. **Get clear.** Out of all air and to where the pull is under 2 m/s². Ships come out about 190 km over Oru, 130 over Sill, 100 over Hale and 1,170 over Ondra, then fly down as usual.
+3. **Hold still and line up.** Travel mode, heat panels open, under 200 m/s. The computer turns the ship.
+4. **Warm.** Hold the throttle. 35 seconds for a Relay, 75 for a Tern, 140 for a Slow Lorry. Glass burns evenly the whole time.
+5. **Cross.** Instant. The ship keeps the speed it had.
+6. **Dark.** 8 seconds with no engines, guns or shields. The hull arrives hot, so heat seekers see it.
+7. **Rest.** 3 to 7 minutes before it can warm again.
+
+## What stops it
+
+Any of these keeps it from lighting. If it was already warming it goes out, **the glass burned so far is lost**, and the crossing must be plotted again.
+
+| Cause | Rule |
+|---|---|
+| Fighting | A hit given or taken in the last 90 seconds, shields included. Misses do not count, so nobody can be pinned by wild shots |
+| Net | Inside a pirate net (FLT-018) |
+| Tether | A marshal or bounty hunter has a line on the ship |
+| Harbour | Within 10 km of a station |
+| Pull or air | Too deep in a moon's pull, or any air at all |
+| Damage | Long drive, its fuses or its power, engines dead, or heat panels lost |
+| Moving | Over 200 m/s, or 30 km from where it was plotted |
+| Cargo | Heavier than when it was plotted |
+| The pilot | Lets go, steers away or leaves travel mode |
+
+### No free escapes
+
+- To leave a fight a ship must go 90 seconds without a hit, then hold still with its panels open for its whole warm-up. Each new hit starts both again.
+- The ember lasts 2 minutes and shows the destination. **For anyone wanted, with or without a bounty, it lasts 10 minutes** and is shown to marshals and hunters.
+- A chaser with a Wick can read the ember and follow, at their own full cost. Arrivals are spread by 15 km, so nobody can wait on the exact spot.
+- The person's record, bounty and stolen goods cross with them. It is never a way to change shard.
+- Logging out while warming puts it out.
+
+## Lampglass
+
+*Lampstone*, the amber mineral in cave walls, stores radiation and lets it go as light. Melted clean and drawn into rods, it is **lampglass**. A fresh rod glows amber. A spent one is plain grey glass. The dust is bad to breathe, as it is for lampstone.
+
+- Glass used = (tonnes of loaded ship)^0.75 x (0.5 + 0.25 x powers of ten above 1,000 km) x the drive's thrift. Weight matters far more than distance.
+- A rack holds three to five crossings. Rods are a separate fuel: they never feed the engines, and ordinary fuel never feeds the Wick.
+- Rods go in by hand, 10 kg each, on ships up to the size of a Tern. Larger ships load racks by crane.
+
+## Which ships carry it
+
+`data/ships/drives/wick.ron` holds the numbers.
+
+- **Fitted by the maker:** Relay (quickest to warm), Conger and Shoal (use least glass), Evensong, Meridian, Gannet, Nocturne, Patience.
+- **Can be bought and fitted in the long-drive bay:** Tern, Mastiff, Magpie, Drudge, Commons, Slow Lorry.
+- **Too small, under 28 m:** Pick, both Stoats, Fry, Wren, Linnet, Arc 44, Stray. They need a carrier or a burn. Fighters therefore cannot hunt by Wick without a bigger ship.
+
+## Look and sound
+
+No tunnels, no streaking stars, no blue flash. The whole effect is **light going out and coming back**.
+
+- **Warming, outside:** windows and lamps go out from tail to nose in step with `warmed`. The wick itself, a rod behind thick glass in the long-drive bay, gets brighter amber (`#FACB95`), and shows through the seams of the bay.
+- **Warming, inside:** cabin lights fail room by room until the rods light everything. Fans and pumps stop one at a time.
+- **Crossing:** one frame of the ship as a black shape, then a single amber spark where it was.
+- **Ember:** a small steady amber light. No smoke, no flicker. It fades over its last 20 seconds.
+- **Dark:** black windows, then lamps coming back nose to tail while the stars outside are already different.
+- **Snuffed:** the rod cracks grey, a thread of grey smoke, and every light comes back at once.
+- **Sound:** each system stopping, one at a time, until only breathing and one thin glass note are left. The crossing is silence. Arrival is the first pump starting.
+- Players sensitive to flashing get the same effect: nothing in it flashes.
+
+## Joins with other tracks
+
+Nothing here is needed for milestone 1. Each row is work for the step that switches the drive on.
+
+| Track | What it needs |
+|---|---|
+| Server, `tl-sim` | Keep a `wick::Wick` beside each `ShipState`, save it, and call `wick::step` where `tl_flight::step` is called. Work out `Hold`. Keep the pose in the System frame while a crossing is plotted. Roll `scatter`, and move riders and cargo with the ship. Make and expire embers |
+| `tl-core` | Messages: plot a crossing; `Snuffed` and `Crossed` events; ember as a thing in the world; `warmed`, `dark` in what everyone sees; glass, rest and trouble for the pilot |
+| Ship systems | Shares the long-drive bay, fuses and power, so there is no ninth part. Guns and shields off while `dark` is above 0. A damaged drive is already covered by `drive_ready` |
+| Market | Goods `lampstone`, about 340 credits a tonne, and `lampglass`, about 45,000 a tonne. 1,000 kg of stone melts down to 10 kg of glass, so that melting a hold full pays about as well as other work. Glass is made at the Harrow refinery and dearest at the Grindstone, then Sill and Corrin Yards. Raw stone is banned on Corrin Ring because of its dust. Rods can be stolen and smuggled |
+| Jobs | Mining lampstone seams with masks; carrying rods; urgent runs that need a crossing |
+| Law | `tl_law::chase`: `Trail::leave` when a ship crosses, then `Trail::sight` with the two ember times; `Tethers::holds` gives `Hold::Tether` |
+| Cockpit and map | Glass left, crossings left, warm-up, rest, and the reason from `Wick::trouble` in plain words. The map shows both ways to travel with time and cost |
+| Ship models | A lit rod window in the long-drive bay, `light_*` lamps that can go out in order |
+| Sound and effects | As above |
+| Stories | Who found out how, and when. The *Lantern* took 91 years, so it came later |
+
+Work out the room for a body with `wick::well`. Give the star its own radius as `air_top`, because it has no pull in the data and ships would otherwise come out beside it.
+
+## Room for jump gates
+
+Gates are a separate, later feature: fixed places that lead to other star systems. What this design does so as not to be in their way:
+
+- The Wick never leaves Tamber. A `Crossing` is two positions in one system frame, so it cannot name another star.
+- A gate would need a star system id beside `FrameId::System` and in saves. The Wick does not add one, because nothing uses it yet.
+- `dark`, embers and arrival spread are written so that a gate could reuse them.
+
+What a gate looks like, costs and runs on is not decided.

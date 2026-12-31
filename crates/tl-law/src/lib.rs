@@ -7,6 +7,7 @@
 //! Not used by the server yet: this is step 4 work running ahead.
 
 pub mod book;
+pub mod chase;
 pub mod hits;
 pub mod marshal;
 pub mod prison;
@@ -36,4 +37,7 @@ pub enum LawError {
     OffDuty,
     NotAPrisoner,
     BadAmount,
+    OutOfReach,
+    /// This person was held and let go a few minutes ago.
+    HeldLately,
 }
