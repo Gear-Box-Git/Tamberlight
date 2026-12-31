@@ -204,7 +204,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				continue
 			var words := _door_words(id, d)
 			var act := _interact(id, d["name"])
-			var shut := {"NotAllowed": "Land, or climb out of the air, before you open this door."}
+			var shut := {"NotAllowed": "Not here. Land, leave the air or push off from the station first."}
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
 				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": words, "action": act, "why": shut})
 			# From the foot of the ramp too, unless there is a button near it.

@@ -39,7 +39,8 @@ impl<S: Storage> Game<S> {
     fn may_open_out(&self, s: &Ship, door: &str) -> bool {
         s.may_open(door)
             || self.can_leave(s)
-            || cabin(&s.model).is_some_and(|c| can_float(&self.world, &s.state.pose, c.reach, self.tick))
+            // At a port only its own door has air behind it.
+            || !s.state.held && cabin(&s.model).is_some_and(|c| can_float(&self.world, &s.state.pose, c.reach, self.tick))
     }
 
     pub(super) fn ask_ship_door(&mut self, who: AccountId, id: EntityId, door: &CabinDoor) -> Result<(), Refusal> {
