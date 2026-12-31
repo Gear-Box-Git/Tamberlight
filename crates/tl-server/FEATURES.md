@@ -1,0 +1,108 @@
+# Adding a feature to the server
+
+For anyone adding a system such as trading, ship combat or fighting on foot. Your rules live in your own crate or module. `src/game.rs` only gets a few short calls to them.
+
+## The shape
+
+```rust
+// src/deals.rs, or your own crate
+pub struct Deals { .. }
+
+// src/game.rs
+pub struct Game<S> { .., deals: Option<Deals> }
+```
+
+- `None` means off: no ticking, no messages, no records written. Every hook is one line that does nothing when it is `None`.
+- Your module never sees `Game`. Pass it what it needs (`&mut self.jobs`, `&Near`, poses, the tick) and carry out what it returns. That avoids borrowing trouble and keeps your rules testable without a server.
+- If your module needs private fields of `Person` or `Ship`, pass the values, or make it a child module of `game`.
+
+## Switching it on and off
+
+Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`. Do not add a flag of your own.
+
+`Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there.
+
+Something that must be known before the world is built, such as extra buildings, has to be passed to `Game::open` instead.
+
+A save must survive being opened with your feature off again. Records of a kind nobody reads are left alone. Items and money you create stay in the ledger, so do not create item kinds that the game cannot load without you.
+
+When your feature is finished, a pull request removes its name and makes it always on.
+
+## Requests from players
+
+Add one variant to `tl_core::msg::Action` for your whole feature, holding your own enum, for example `Action::Deal(Ask)`. `tl-core` belongs to the client foundation thread; send it as its own small pull request. Clean every number that comes from a player in `tl-net`, and put a limit on every list and string.
+
+In `Game::request`, add one arm. With the feature off it answers `Refusal::Invalid`.
+
+- `ctx.tx` is the same when a request is sent again after a dropped connection. Pass it to the ledger and a repeat does nothing twice. If your request changes only memory, make sure that doing it twice is harmless.
+- Check reach and hands on the server with `Near` (`person`, `hands_free`, `apart`). Never trust a position from the client.
+- Whatever adds rows to the save for good must go through `job_call`, which allows 12 a minute.
+
+## Where a tick runs your code
+
+`Game::step` runs 30 times a second, in this order:
+
+1. People whose time is up are removed.
+2. Inputs are read. Levers go to `Ship::levers`, walking input to `walks`.
+3. Every ship moves (`step_ship`).
+4. Building doors, ship doors, then people move (`move_people`).
+5. `watch_ship` notices take-offs and landings.
+6. Once a second: towers, empty hangars, jobs. Slow work such as markets goes here.
+7. Twice a second: crates, cargo weight, places reached.
+8. `look_around` for a fifth of the players, then `pass_on_notices`.
+9. Every ten seconds: `save`.
+
+What changes how something moves goes just before that thing moves. What reacts to where things ended up goes after step 5. A tick has 33 ms for everything, so say in your pull request what yours costs.
+
+The client predicts its own ship and its own person with `tl_sim::step_ship` and `step_person`. Anything that changes that movement has to be in `ShipState` or `FootState`, or in what those functions are given. If it is only on the server, players see themselves jerk back.
+
+Do not read the clock or use `HashMap` order for anything that players can see. Use `self.tick` for game time and `self.now` for calendar time, and take random numbers from the tick and an id.
+
+## Saving
+
+There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all.
+
+- **Money and items** are `entries`. Never keep a balance or an owner of your own.
+- **Everything else** is a record: a kind, a key and JSON bytes. Pick your own kind, such as `ship_systems`, and put the constant in `src/save.rs`.
+- Changes that belong together go in one batch: the coins, the goods and the stall's stock. That is what keeps a kill from losing or copying anything.
+- What may go back ten seconds, such as heat or damage, goes with the others in `Game::save`: add your records to its list. What may not, commit at once.
+- A commit can fail. Change your own memory only after it succeeds. For `NeedsReload`, read your records again.
+- Entity ids are new after every restart. Save the `ItemId` of a ship or crate and the `AccountId` of a person.
+- Use `#[serde(default)]` on every field you add later, so that old saves open.
+
+## Telling players
+
+- `self.send(who, msg)` reaches one player, if connected.
+- `self.send_seen(id, event)` reaches everyone who can see that entity.
+- Something the player must be told when they join or reconnect goes at the end of `Game::join`. The client starts from nothing then.
+
+These arrive reliably and in order. What changes many times a second goes in the snapshot (15 a second, may be lost) instead.
+
+## Things of your own in the world
+
+Computer-run ships, people and loose objects that are not in `ships`, `people` or `work`:
+
+1. Take their ids from `self.new_id()`.
+2. In `look_around`, add those in range to `seen`, and send their `Spawn` where the other kinds do. Whatever is not in `known` is never sent, and that is also the defence against map cheats.
+3. In `snapshot`, add an `EntityState` for each one in `me.known`.
+
+The server scale thread is about to move those two functions into a module of their own. Keep your part to one call in each, so that it can be moved.
+
+## People and ships coming and going
+
+- Leaving a seat or a ship: `leave_seat`. Taking a seat: `sit`.
+- Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
+- Body removed: the first lines of `step`. Close whatever they had open here.
+
+## Tests that every feature needs
+
+- With the feature off, nothing changes: the tests in `tests/game.rs` pass untouched.
+- Kill and reopen. `MemoryStorage` in `tests/game.rs` shows how: drop the `Game`, open another on the same storage, and check that nothing is lost or doubled.
+- The same request twice with the same `TxId`.
+- A request from too far away, with full hands, and with numbers that are not numbers.
+
+## Working beside each other
+
+`src/game.rs` is shared by five threads. Keep each change to it small, put your hooks in one pull request of their own, and merge main just before you open it. Do not run `cargo fmt`: it rewrites the whole repository.
+
+Questions go to the multiplayer server thread.
