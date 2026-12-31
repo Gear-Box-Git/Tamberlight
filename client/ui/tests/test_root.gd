@@ -217,6 +217,23 @@ func test_cockpit_and_hud_horizons_agree() -> void:
 	check((UiCockpitPanel.horizon(5.0, 0.0, Vector2.ZERO) * Vector2.ZERO).y > 0.0, "nose up lowers the horizon")
 
 
+func test_real_tern_screens() -> void:
+	var ship := ShipModel.create("tern")
+	check(ship != null, "the Tern loads")
+	tree.root.add_child(ship)
+	var s := UiState.new()
+	UiDemo.fill(s, "air")
+	var c := UiCockpitScreens.fit(ship, s)
+	same(c.count(), 4, "all four screens lit")
+	for n in ship.screen_names():
+		check(ship.screen_material(n).albedo_texture != null, "%s shows something" % n)
+	await frames(4)
+	c.free()
+	for n in ship.screen_names():
+		check(ship.screen_material(n).albedo_texture == null, "%s blank again" % n)
+	ship.free()
+
+
 func test_cockpit_screens_found_by_name() -> void:
 	var ship := Node3D.new()
 	for n in ["screen_course", "screen_load", "screen_systems", "screen_bogus", "door_ramp"]:
