@@ -4,7 +4,7 @@ use glam::{DQuat, DVec3};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity};
 use tl_foot::{sit, FootInput, FootState};
 use tl_sim::cabin::{cabin, CabinDoors};
-use tl_sim::{leave_seat, seat_pose, step_person, Aboard, AllDoors, Around};
+use tl_sim::{bring_in, leave_seat, seat_pose, step_person, Aboard, AllDoors, Around};
 use tl_world::World;
 
 const SHIP: EntityId = EntityId(1);
@@ -73,5 +73,16 @@ fn whoever_is_put_in_a_ceiling_comes_down_and_can_walk() {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    });
+}
+
+#[test]
+fn whoever_was_pushed_out_can_be_brought_back_in() {
+    aboard(|around| {
+        let mut s = FootState::new(FrameId::System, DVec3::X * 5.0e10 + DVec3::Y * 40.0, DVec3::Y, 0.0);
+        assert!(bring_in(&mut s, SHIP, around));
+        let yaw = s.last_input_yaw;
+        wait(&mut s, around, 30, FootInput { yaw, ..Default::default() });
+        assert_eq!(problem(&s, around), None);
     });
 }

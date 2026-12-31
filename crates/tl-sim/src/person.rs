@@ -12,6 +12,7 @@ use crate::{
 use glam::{DQuat, DVec3};
 use tl_core::{person::Stance, EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::{
+    sit,
     testworld::{Gravity, Solid, TestWorld},
     Capsule, Collision, Exit, FootInput, FootState, Hit,
 };
@@ -72,6 +73,22 @@ pub fn leave_seat(s: &mut FootState, around: &Around) -> bool {
         }
     }
     false
+}
+
+/// Puts someone in a ship, where they would stand after getting up from the first seat with room.
+pub fn bring_in(s: &mut FootState, ship: EntityId, around: &Around) -> bool {
+    let Some(cabin) = around.ships.iter().find(|a| a.id == ship).and_then(|a| cabin(a.model)) else { return false };
+    cabin.seats.iter().any(|seat| {
+        let mut up = *s;
+        seat_pose(cabin, &seat.name, ship).is_some_and(|pose| {
+            sit(&mut up, pose);
+            let out = leave_seat(&mut up, around);
+            if out {
+                *s = up;
+            }
+            out
+        })
+    })
 }
 
 /// The first solid thing a ball meets on its way, as people would. A radius of 0 is a line. Only for
