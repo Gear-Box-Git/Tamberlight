@@ -27,8 +27,17 @@ const WRECK: f64 = 100.0;
 /// they stop at `SCRAPED`.
 const CLUMSY: f64 = 45.0;
 const SCRAPED: f64 = 0.25;
+/// Boxes shorter than this each way from their middle, metres, and smaller than this, m³, are rails,
+/// steps and furniture. They would hook a wing tip and hold a whole ship.
+const FITTING: f64 = 2.5;
+const SMALL: f64 = 2.0;
 /// A ship deeper than this in a wall cannot stay there, metres.
 const WEDGED: f64 = 0.05;
+/// Slower than this, m/s, a ship pushing at an edge slides round it if one of these distances to one
+/// side would clear it, metres, by this much a tick.
+const CREEP: f64 = 3.0;
+const ROUND: [f64; 3] = [1.5, 3.0, 5.0];
+const SLIP: f64 = 0.08;
 
 /// The hull left after hitting something at this speed.
 fn dented(hull: f64, into: f64) -> f64 {
@@ -79,6 +88,9 @@ fn deepest(built: &Built, doors: &Doors, outline: &[(DVec3, f64)], pos: DVec3, r
     let reach = outline.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max);
     let mut worst: Option<Touch> = None;
     for (i, block) in built.place.colliders.iter().enumerate() {
+        if block.half.max_element() < FITTING && 8.0 * block.half.element_product() < SMALL {
+            continue;
+        }
         let moved = block.point.as_ref().and_then(|n| built.place.point(n)).map(|p| p.moved(block, doors.open(&p.name)));
         let b = moved.as_ref().unwrap_or(block);
         let (_, size) = built.round[i];
@@ -148,8 +160,17 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
             free(at, rot).then_some((at, rot))
         });
         let old = pos - went;
-        let (at, rot) = settled.unwrap_or(if free(old, old_rot) { (old, old_rot) } else { (start + first.normal * first.depth, rot) });
+        let (mut at, rot) = settled.unwrap_or(if free(old, old_rot) { (old, old_rot) } else { (start + first.normal * first.depth, rot) });
         ship.pose.rot = (turn * rot).normalize();
+        // Pushing slowly against an edge, such as the beam over a hangar door, slides round it.
+        if let Some(way) = hits.first().map(|n| -*n).filter(|_| ship.vel.linear.length() < CREEP) {
+            let up = DVec3::Y;
+            let side = way.cross(up).normalize_or_zero();
+            let clear = |by: f64| [up, -up, side, -side].into_iter().find(|d| free(at + *d * by + way * 0.5, rot));
+            if let Some(next) = ROUND.into_iter().find_map(clear).map(|d| at + d * SLIP).filter(|next| free(*next, rot)) {
+                at = next;
+            }
+        }
         let mut hardest = 0.0f64;
         for normal in hits {
             let normal = turn * normal;
