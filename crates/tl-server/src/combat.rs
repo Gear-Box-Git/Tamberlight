@@ -35,7 +35,7 @@ impl<S: Storage> Game<S> {
         self.combat = Some(combat);
     }
 
-    fn ship_name(&self, s: &Ship) -> String {
+    pub(super) fn ship_name(&self, s: &Ship) -> String {
         let model = self.specs.get(&s.model).map_or(s.model.as_str(), |m| &m.name);
         self.people.get(&s.owner).map_or(model.into(), |p| format!("{}'s {model}", p.name))
     }

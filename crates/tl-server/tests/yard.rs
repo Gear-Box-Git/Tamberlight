@@ -1,0 +1,194 @@
+//! Buying ships, keeping them and bringing them out, without a network.
+
+use glam::{DQuat, DVec3};
+use std::{collections::HashMap, path::Path};
+use tl_core::{deal::*, msg::*, AccountId, FrameId, ItemId, Pose, TxId};
+use tl_flight::ShipSpec;
+use tl_jobs::{ship_id, Content, MOST_SHIPS};
+use tl_ledger::{derive_id, Entry, Fault, Holder, MemoryStorage, Place, MINT};
+use tl_market::ships::ships;
+use tl_server::{game::{Game, Start}, preview::Preview};
+
+const ANN: AccountId = AccountId(1000);
+const BOB: AccountId = AccountId(1001);
+type G = Game<MemoryStorage>;
+
+fn open(disk: &MemoryStorage) -> G {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let files = std::fs::read_dir(data.join("ships")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron"));
+    let specs: HashMap<_, _> = files.map(|p| (p.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&p).unwrap()).unwrap())).collect();
+    let mut g = Game::open(disk.clone(), Content::load(&data).unwrap(), specs, 1_000).unwrap();
+    g.start = Start::Flat;
+    g.market = Some(tl_market::MarketSpec::standard());
+    [Preview::Trade, Preview::Combat, Preview::Wick].into_iter().for_each(|p| g.turn_on(p).unwrap());
+    g
+}
+fn join(g: &mut G, who: AccountId, rich: bool) {
+    g.join(who, "Someone").unwrap();
+    if rich {
+        g.give(TxId(rand::random()), &Entry::credits(Holder::wallet(MINT), Holder::wallet(who), 500_000));
+    }
+    wait(g, 2);
+}
+fn wait(g: &mut G, ticks: u32) {
+    (0..ticks).for_each(|_| g.step(|_, _| Control::None));
+}
+fn tx(name: &str) -> TxId {
+    TxId(derive_id(name, &[]))
+}
+fn ask(g: &mut G, who: AccountId, name: &str, a: DealAsk) -> Result<(), Refusal> {
+    g.request(who, tx(name), Action::Deal(a))
+}
+fn buy(model: &str) -> DealAsk {
+    DealAsk::BuyShip { model: model.into(), at_most: 1_000_000 }
+}
+fn mine(g: &mut G, who: AccountId) -> Vec<OwnShip> {
+    g.take_out();
+    g.request(who, TxId(rand::random()), Action::Deal(DealAsk::Ships)).unwrap();
+    let news = g.take_out().into_iter().find_map(|(a, m)| if let (true, ToClient::Event(GameEvent::Deal(DealNews::Ships { mine, .. }))) = (a == who, m) { Some(mine) } else { None });
+    news.unwrap()
+}
+fn money(g: &G, who: AccountId) -> i64 {
+    g.jobs().ledger().credits(who)
+}
+fn first(g: &G, who: AccountId) -> ItemId {
+    g.jobs().player(who).unwrap().first_ship
+}
+/// By the lift, clear of the pad.
+fn aside(g: &mut G, who: AccountId) {
+    g.move_person(who, tl_sim::scene()[0].out(DVec3::new(25.0, 0.1, 3.0), DQuat::IDENTITY));
+}
+
+#[test]
+fn every_ship_for_sale_can_be_bought_brought_out_and_flown_from_its_seat() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    for s in ships() {
+        let before = money(&g, ANN);
+        ask(&mut g, ANN, &s.model, buy(&s.model)).unwrap();
+        ask(&mut g, ANN, &s.model, buy(&s.model)).unwrap(); // the reply was lost
+        assert_eq!(before - money(&g, ANN), s.price);
+        let ship = ship_id(tx(&s.model));
+        assert!(g.ship(ship).is_none(), "in store");
+        ask(&mut g, ANN, &format!("bring {}", s.model), DealAsk::BringShip { ship }).unwrap_or_else(|e| panic!("{}: {e:?}", s.model));
+        wait(&mut g, 60);
+        let out: Vec<_> = mine(&mut g, ANN).into_iter().filter(|s| !s.in_store).map(|s| s.ship).collect();
+        assert_eq!(out, [ship], "one out at a time");
+        let (id, state) = g.ship(ship).unwrap();
+        assert!(state.on_ground(), "{} stands", s.model);
+        let cabin = tl_sim::cabin::cabin(&s.model).unwrap();
+        let seat = cabin.seats.iter().find(|s| s.name == "seat_pilot").unwrap().pos;
+        g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: seat, rot: DQuat::IDENTITY });
+        g.request(ANN, TxId(rand::random()), Action::Interact { target: id, point: "seat_pilot".into() }).unwrap_or_else(|e| panic!("{}: {e:?}", s.model));
+        // Nobody can put her away while someone is in her.
+        let tern = first(&g, ANN);
+        assert_eq!(ask(&mut g, ANN, &format!("too soon {}", s.model), DealAsk::BringShip { ship: tern }), Err(Refusal::Busy));
+        g.request(ANN, TxId(rand::random()), Action::LeaveSeat).unwrap();
+        aside(&mut g, ANN);
+        wait(&mut g, 2);
+    }
+}
+
+#[test]
+fn a_ship_from_store_is_as_it_was_and_a_restart_changes_nothing() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    ask(&mut g, ANN, "wren", buy("wren")).unwrap();
+    let (tern, wren) = (first(&g, ANN), ship_id(tx("wren")));
+    let s = g.ship_mut(tern).unwrap();
+    (s.fuel, s.hull) = (1234.0, 0.5);
+    ask(&mut g, ANN, "out", DealAsk::BringShip { ship: wren }).unwrap();
+    assert!(g.ship(tern).is_none());
+    g.save();
+    drop(g);
+    let mut g = open(&disk);
+    assert!(g.ship(tern).is_none() && g.ship(wren).is_some());
+    join(&mut g, ANN, false);
+    assert!(g.ship(tern).is_none(), "coming back does not bring it out");
+    aside(&mut g, ANN);
+    ask(&mut g, ANN, "back", DealAsk::BringShip { ship: tern }).unwrap();
+    let s = g.ship(tern).unwrap().1;
+    assert_eq!((s.fuel, s.hull), (1234.0, 0.5));
+    assert!(g.ship(wren).is_none());
+}
+
+#[test]
+fn what_the_seller_will_not_do() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    join(&mut g, BOB, false);
+    aside(&mut g, ANN);
+    assert_eq!(ask(&mut g, BOB, "poor", buy("wren")), Err(Refusal::NotEnoughMoney));
+    assert_eq!(ask(&mut g, ANN, "what", buy("patience")), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut g, ANN, "dearer", DealAsk::BuyShip { model: "wren".into(), at_most: 10 }), Err(Refusal::PriceMoved));
+    ask(&mut g, ANN, "wren", buy("wren")).unwrap();
+    let (tern, wren) = (first(&g, ANN), ship_id(tx("wren")));
+    assert_eq!(ask(&mut g, BOB, "not his", DealAsk::BringShip { ship: wren }), Err(Refusal::Gone));
+    assert_eq!(ask(&mut g, BOB, "nor to sell", DealAsk::SellShip { ship: wren, at_least: 1 }), Err(Refusal::NotAllowed));
+    assert_eq!(ask(&mut g, ANN, "the first", DealAsk::SellShip { ship: tern, at_least: 1 }), Err(Refusal::NotAllowed));
+    // Cargo stays with her, so she stays too.
+    ask(&mut g, ANN, "tea", DealAsk::Buy { good: "tea_and_coffee".into(), crates: 1, at_most: 1_000, aboard: true }).unwrap();
+    assert_eq!(ask(&mut g, ANN, "loaded", DealAsk::BringShip { ship: wren }), Err(Refusal::Busy));
+    let tea = tl_jobs::bought_id(tx("tea"), 0);
+    ask(&mut g, ANN, "sell tea", DealAsk::Sell { items: vec![tea], at_least: 1 }).unwrap();
+    // Nor does one appear on top of anybody.
+    let under = Pose { pos: g.ship(tern).unwrap().1.pose.pos, ..g.ship(tern).unwrap().1.pose };
+    g.move_person(BOB, under);
+    assert_eq!(ask(&mut g, ANN, "in the way", DealAsk::BringShip { ship: wren }), Err(Refusal::NoSpace));
+    aside(&mut g, BOB);
+    // Away on the moon there is no seller.
+    g.move_person(ANN, Pose { frame: FrameId::Body(tl_world::body::VANTRY), pos: DVec3::new(18.0, 0.0, 10.0), rot: DQuat::IDENTITY });
+    assert_eq!(ask(&mut g, ANN, "far", DealAsk::Ships), Err(Refusal::TooFar));
+    aside(&mut g, ANN);
+    // And only a ship that stands here can be changed for another.
+    g.ship_mut(tern).unwrap().pose.pos += DVec3::Y * 4_000.0;
+    wait(&mut g, 2);
+    assert_eq!(ask(&mut g, ANN, "she is out", DealAsk::BringShip { ship: wren }), Err(Refusal::NotAllowed));
+    let before = money(&g, ANN);
+    let back = mine(&mut g, ANN).into_iter().find(|s| s.ship == wren).unwrap().back.unwrap();
+    for _ in 0..2 {
+        ask(&mut g, ANN, "sold", DealAsk::SellShip { ship: wren, at_least: back }).unwrap();
+    }
+    assert_eq!(money(&g, ANN), before + back);
+    for n in 1..MOST_SHIPS {
+        ask(&mut g, ANN, &format!("another {n}"), buy("stray")).unwrap();
+    }
+    assert_eq!(ask(&mut g, ANN, "one too many", buy("stray")), Err(Refusal::NoSpace));
+}
+
+#[test]
+fn a_failing_disk_never_loses_or_doubles_a_ship() {
+    let ready = |disk: &MemoryStorage| {
+        let mut g = open(disk);
+        join(&mut g, ANN, true);
+        aside(&mut g, ANN);
+        g
+    };
+    let story = |g: &mut G| {
+        let _ = ask(g, ANN, "wren", buy("wren"));
+        let _ = ask(g, ANN, "out", DealAsk::BringShip { ship: ship_id(tx("wren")) });
+    };
+    for fault in [Fault::BeforeCommit, Fault::AfterCommit, Fault::LostReply] {
+        for n in 0..3 {
+            let disk = MemoryStorage::new();
+            let mut g = ready(&disk);
+            let had = money(&g, ANN);
+            disk.fail_after(n, fault);
+            story(&mut g);
+            drop(g);
+            disk.restart();
+            let mut g = open(&disk);
+            join(&mut g, ANN, false);
+            aside(&mut g, ANN);
+            story(&mut g);
+            let own = mine(&mut g, ANN);
+            assert_eq!((own.len(), own.iter().filter(|s| s.in_store).count()), (2, 1), "{fault:?} {n}");
+            assert_eq!(had - money(&g, ANN), 46_000);
+            assert!(own.iter().all(|s| s.in_store == g.ship(s.ship).is_none()));
+            assert!(own.iter().all(|s| s.in_store == (g.jobs().ledger().holder(s.ship).unwrap().place == Place::Store(tl_jobs::SHIP_STORE.into()))));
+        }
+    }
+}

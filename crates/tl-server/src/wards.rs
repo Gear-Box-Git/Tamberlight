@@ -9,9 +9,9 @@ pub(crate) const GUARD: &str = "contract_guard";
 /// Close enough on foot, and when either is in a ship under way, metres.
 const NEAR: (f64, f64) = (60.0, 3_000.0);
 
-/// Seconds of the minute in hand, by job.
+/// Seconds of the minute in hand, and whom the crew was last told to look after, by job.
 #[derive(Default)]
-pub(super) struct Wards(HashMap<u64, u32>);
+pub(super) struct Wards(HashMap<u64, (u32, Option<EntityId>)>);
 
 impl<S: Storage> Game<S> {
     /// Once a second.
@@ -20,17 +20,23 @@ impl<S: Storage> Game<S> {
             return;
         }
         let mut deeds = Vec::new();
-        let mut open = HashSet::new();
+        let (mut open, mut told) = (HashSet::new(), Vec::new());
         for job in self.jobs.with_contracts() {
             let step = self.jobs.content().def(&job.def).and_then(|d| d.steps.get(usize::from(job.stage)));
             if !step.is_some_and(|s| matches!(&s.goal, Goal::Do(Verb::Guard, what, _) if what == "ward")) {
                 continue;
             }
             open.insert(job.id);
+            let ward = self.ward(job.client);
+            let kept = self.wards.0.entry(job.id).or_default();
+            if kept.1 != ward {
+                kept.1 = ward;
+                told.extend(job.crew.iter().map(|c| c.who));
+            }
             if self.fight.as_ref().and_then(|f| f.body_of(job.client)).is_some_and(|b| b.is_dead()) {
                 deeds.push((job.leader, job.id, Verb::Lose));
             } else if let Some(who) = job.crew.iter().map(|c| c.who).find(|w| self.guards(*w, job.client)) {
-                let served = self.wards.0.entry(job.id).or_default();
+                let served = &mut self.wards.0.entry(job.id).or_default().0;
                 *served += 1;
                 if *served >= 60 {
                     *served = 0;
@@ -39,11 +45,16 @@ impl<S: Storage> Game<S> {
             }
         }
         self.wards.0.retain(|id, _| open.contains(id));
+        told.into_iter().for_each(|who| self.send_screen(who));
         for (who, job, verb) in deeds {
             if let Err(e) = self.jobs.did(Ctx::new(TxId(rand::random()), self.now), who, Some(job), verb, "ward", 1) {
                 log("a bodyguard's minute", e);
             }
         }
+    }
+
+    fn ward(&self, who: AccountId) -> Option<EntityId> {
+        self.people.get(&who).filter(|p| p.gone.is_none()).map(|p| p.id)
     }
 
     fn guards(&self, who: AccountId, ward: AccountId) -> bool {
@@ -61,6 +72,7 @@ impl<S: Storage> Game<S> {
         for c in active.iter_mut().filter(|c| c.key == GUARD) {
             let Some(job) = self.jobs.job(c.id) else { continue };
             let name = self.deals.as_ref().map(|d| d.name(job.client)).unwrap_or_default();
+            c.guard = self.ward(job.client);
             c.notes.push(format!("{name} hired you for {} minutes. Stay within 60 metres on foot, or 3 kilometres in flight.", job.needed(0)));
         }
     }

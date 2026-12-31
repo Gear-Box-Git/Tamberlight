@@ -54,6 +54,11 @@ impl Deals {
                 self.shown["contracts"] = json!({ "open": open, "sites": sites });
             }
             DealNews::Works(w) => self.shown["works"] = self.works(w),
+            DealNews::Ships { for_sale, mine } => {
+                let for_sale: Vec<_> = for_sale.iter().map(|r| { let mut s = ship(&r.model); s["price"] = r.price.into(); s }).collect();
+                let mine: Vec<_> = mine.iter().map(|o| { let mut s = ship(&o.model); (s["ship"], s["in_store"], s["back"]) = (json!(o.ship), o.in_store.into(), json!(o.back)); s }).collect();
+                self.shown["ships"] = json!({ "for_sale": for_sale, "mine": mine });
+            }
             DealNews::SwapAsked { by } => return Some(json!({ "type": "SwapAsked", "by": by.0 })),
             DealNews::Swap(s) => {
                 let side = |s: &SwapSide| json!({ "credits": s.credits, "crates": self.crates(&s.crates), "agreed": s.agreed });
@@ -123,7 +128,7 @@ impl Deals {
                 })
             })
             .collect();
-        json!({ "place": self.place(&s.place), "tax": s.tax_bp as f64 / 10_000.0, "furnace": s.furnace, "shelves": shelves, "crates": self.crates(&s.crates), "cargo": self.crates(&s.cargo) })
+        json!({ "place": self.place(&s.place), "tax": s.tax_bp as f64 / 10_000.0, "furnace": s.furnace, "ships": s.place == "corrin_ring", "shelves": shelves, "crates": self.crates(&s.crates), "cargo": self.crates(&s.cargo) })
     }
 
     fn works(&self, w: &Works) -> Value {
@@ -179,6 +184,17 @@ impl Deals {
     }
 }
 
+/// What a buyer wants to know about a model.
+fn ship(model: &str) -> Value {
+    let about = tl_market::ships::ships().into_iter().find(|s| s.model == model).map_or(String::new(), |s| s.about);
+    let cabin = tl_sim::cabin::cabin(model);
+    let (name, maker, length, cargo) = tl_sim::cabin::ship_spec(model).map_or((model, "", 0.0, 0.0), |s| (s.name.as_str(), s.maker.as_str(), s.size.x, s.cargo_capacity));
+    json!({
+        "model": model, "name": name, "maker": maker, "about": about, "length": length, "cargo_kg": cargo,
+        "crates": cabin.map_or(0, |c| c.crates.len()), "seats": cabin.map_or(0, |c| c.seats.len()),
+    })
+}
+
 /// Thousandths as 0 to 1.
 fn part(condition: u16) -> f64 {
     f64::from(condition) / 1000.0
@@ -197,6 +213,21 @@ mod tests {
     }
     fn tea() -> OwnCrate {
         OwnCrate { item: BIG, good: "tea_and_coffee_tonne".into(), condition: 900, aboard: true, worth: Some(50) }
+    }
+
+    #[test]
+    fn ships_for_sale_say_what_they_carry() {
+        let mut d = deals();
+        let own = OwnShip { ship: BIG, model: "tern".into(), in_store: false, back: None };
+        d.hear(&DealNews::Ships { for_sale: vec![ShipRow { model: "wren".into(), price: 46_000 }], mine: vec![own] });
+        let s = &d.shown()["ships"];
+        let wren = &s["for_sale"][0];
+        assert_eq!((&wren["name"], &wren["price"], &wren["crates"], &wren["seats"]), (&json!("Wren"), &json!(46_000), &json!(2), &json!(2)));
+        assert_eq!((&s["mine"][0]["name"], &s["mine"][0]["back"]), (&json!("Tern"), &Value::Null));
+        let bring = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "BringShip", "ship": s["mine"][0]["ship"] } })).unwrap();
+        assert_eq!(bring, Action::Deal(DealAsk::BringShip { ship: BIG }));
+        let tend = wire::from_script::<Action>(json!({ "type": "Deal", "value": { "type": "Tend", "id": 9, "hotter": true } })).unwrap();
+        assert_eq!(tend, Action::Deal(DealAsk::Tend { id: 9, hotter: true }));
     }
 
     #[test]

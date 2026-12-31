@@ -174,6 +174,8 @@ impl Jobs {
             "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
             "notes": c.notes,
+            // The person to stay near. Nobody has the id 0.
+            "guard": c.guard.map_or(0, |id| id.0),
         })
     }
 
@@ -285,7 +287,7 @@ mod tests {
     use super::*;
 
     fn card(id: u64, key: &str, stage: u8) -> JobCard {
-        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![], notes: vec![] }
+        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![], notes: vec![], guard: None }
     }
 
     #[test]

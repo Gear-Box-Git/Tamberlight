@@ -1,0 +1,9 @@
+// Ships sold at Corrin Ring, cheapest first. Prices are in-game credits and nothing else. `about` is what the
+// buyer reads. Only ships that fit a hangar and that one person can fly.
+[
+    (model: "stray", price: 24000, about: "A small tug with one bunk. Cheap to run, and slow to turn a profit on cargo."),
+    (model: "linnet", price: 38000, about: "Light and quiet. Good for a courier with a passenger."),
+    (model: "wren", price: 46000, about: "A small Tern with the same habits. Every gust moves her more."),
+    (model: "fry", price: 58000, about: "A scout with a seat for whoever watches the scanner."),
+    (model: "arc_44", price: 75000, about: "A racer. All engine, and room for one crate."),
+]

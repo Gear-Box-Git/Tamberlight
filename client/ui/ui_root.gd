@@ -14,6 +14,7 @@ const SCREENS := {
 	"map": preload("res://ui/screens/map_screen.gd"),
 	"jobs": preload("res://ui/screens/jobs_screen.gd"),
 	"trade": preload("res://ui/screens/trade_screen.gd"),
+	"ships": preload("res://ui/screens/ships_screen.gd"),
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),

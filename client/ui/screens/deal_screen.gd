@@ -165,7 +165,7 @@ func ask(what: Variant) -> void:
 
 ## What a refusal means on this screen. `words` is the usual sentence for it.
 func explain(words: String) -> String:
-	return words
+	return "That was a lot in one minute. Wait a moment, then try again." if words == UiWords.REFUSALS["Busy"] else words
 
 
 func _on_changed(part: String) -> void:

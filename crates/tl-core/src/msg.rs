@@ -234,6 +234,8 @@ pub struct JobCard {
     pub crates: Vec<ItemId>,
     /// What the crew has found out so far, and how much of the pay is lost.
     pub notes: Vec<String>,
+    /// Who hired them as a bodyguard, while that person is in the world.
+    pub guard: Option<EntityId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

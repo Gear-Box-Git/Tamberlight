@@ -25,6 +25,9 @@ mod hired;
 /// Bodyguards hired by the minute.
 #[path = "wards.rs"]
 pub(crate) mod wards;
+/// Ships for sale, and the ones their owners put away.
+#[path = "yard.rs"]
+mod yard;
 
 use glam::{DQuat, DVec3};
 use rayon::prelude::*;
@@ -117,6 +120,8 @@ const VANTRY_REACH: f64 = 250.0;
 const TOW_WORD: &str = "/tow";
 /// Each accepted job adds to the save for good, so they are limited: this many a minute.
 const JOB_CALLS: usize = 12;
+/// Buying, selling and making things a minute. People at a shop press quickly.
+const DESK_CALLS: usize = 40;
 
 /// Where someone starts the first time they join.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -210,6 +215,7 @@ struct Person {
     /// How far off the last ship shown in full detail is, metres.
     detail: f64,
     job_calls: Vec<Tick>,
+    desk_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
     suit: Suit,
@@ -498,6 +504,16 @@ impl circle::Town for Near<'_> {
     }
 }
 
+/// Notes a request that can add to the save, or refuses it if there were `most` in the last minute.
+fn one_more(calls: &mut Vec<Tick>, most: usize, now: Tick) -> Result<(), Refusal> {
+    calls.retain(|t| t.0 + 60 * SECOND > now.0);
+    if calls.len() >= most {
+        return Err(Refusal::Busy);
+    }
+    calls.push(now);
+    Ok(())
+}
+
 fn log(what: &str, e: impl Display) {
     eprintln!("{what}: {e}");
 }
@@ -784,7 +800,10 @@ impl<S: Storage> Game<S> {
         // A mentor takes nothing from a student, for some days after the lesson too.
         let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         if Deals::saves(&ask) {
-            self.job_call(who)?;
+            self.desk_call(who)?;
+        }
+        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } = ask {
+            return self.at_the_yard(who, ctx, ask);
         }
         let done = self.with_deals(|d, jobs, town| {
             d.hands_off = apart;
@@ -838,7 +857,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Busy);
         }
         if Making::saves(&ask) {
-            self.job_call(who)?;
+            self.desk_call(who)?;
         }
         let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         let done = self.with_making(|m, jobs, town, world, tick| {
@@ -983,7 +1002,7 @@ impl<S: Storage> Game<S> {
     /// Does nothing for things that are not ships, or that are in the world already.
     fn add_ship(&mut self, item: ItemId, saved: Option<&[u8]>) -> Result<(), String> {
         let Some(ItemKind::Ship { model }) = self.jobs.item(item).map(|i| i.kind.clone()) else { return Ok(()) };
-        if self.ships.values().any(|s| s.item == item) {
+        if self.ships.values().any(|s| s.item == item) || self.jobs.in_store(item) {
             return Ok(());
         }
         let Some(owner) = self.jobs.ledger().holder(item).map(|h| h.owner) else { return Ok(()) };
@@ -1082,6 +1101,7 @@ impl<S: Storage> Game<S> {
             Refusal::Invalid
         })?;
         self.bring_back_ships(who);
+        let first = self.ship_out(who).unwrap_or(first);
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = None;
             p.known.clear();
@@ -1097,7 +1117,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1329,14 +1349,12 @@ impl<S: Storage> Game<S> {
     }
 
     fn job_call(&mut self, who: AccountId) -> Result<(), Refusal> {
-        let tick = self.tick;
-        let calls = &mut self.people.get_mut(&who).ok_or(Refusal::Gone)?.job_calls;
-        calls.retain(|t| t.0 + 60 * SECOND > tick.0);
-        if calls.len() >= JOB_CALLS {
-            return Err(Refusal::Busy);
-        }
-        calls.push(tick);
-        Ok(())
+        let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+        one_more(&mut p.job_calls, JOB_CALLS, self.tick)
+    }
+    fn desk_call(&mut self, who: AccountId) -> Result<(), Refusal> {
+        let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+        one_more(&mut p.desk_calls, DESK_CALLS, self.tick)
     }
 
     fn take_job(&mut self, who: AccountId, ctx: Ctx, offer: u64) -> Result<(), Refusal> {

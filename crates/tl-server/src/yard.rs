@@ -1,0 +1,133 @@
+//! The ship seller at Corrin. One ship of each player stands or flies in the world; the others are in store,
+//! where they are only a line in the books and a saved state.
+
+use super::*;
+use crate::save::KIND_SYSTEMS;
+use tl_core::deal::{OwnShip, ShipRow};
+use tl_jobs::SHIP_STORE;
+use tl_ledger::Place;
+use tl_market::ships::{ships, BACK};
+
+/// The port of the seller, by its place in `stations`.
+const HERE: usize = 0;
+
+impl<S: Storage> Game<S> {
+    /// The ship this player has in the world: the one they brought out, or the one they began with.
+    pub(super) fn ship_out(&self, who: AccountId) -> Option<ItemId> {
+        let first = self.jobs.player(who)?.first_ship;
+        let mut own = self.ships.values().filter(|s| s.owner == who && !s.lent).map(|s| s.item);
+        own.clone().find(|i| *i == first).or_else(|| own.next())
+    }
+
+    pub(super) fn at_the_yard(&mut self, who: AccountId, ctx: Ctx, ask: DealAsk) -> Result<(), Refusal> {
+        let port = self.with_deals(|_, _, town| crate::deals::Town::port(town, who)).flatten();
+        if port != Some(self.stations[HERE].key) {
+            return Err(Refusal::TooFar);
+        }
+        let again = self.jobs.ledger_mut().applied(ctx.tx).map_err(|e| refusal("ships", e.into()))?.is_some();
+        let done = match &ask {
+            _ if again => Ok(()),
+            DealAsk::BuyShip { model, at_most } => {
+                let row = ships().into_iter().find(|r| r.model == *model).ok_or(Refusal::Invalid)?;
+                if row.price > *at_most {
+                    return Err(Refusal::PriceMoved);
+                }
+                self.jobs.buy_ship(ctx, who, model, row.price).map(drop).map_err(|e| refusal("buying a ship", e))
+            }
+            DealAsk::SellShip { ship, at_least } => {
+                let back = self.jobs.ships_of(who).into_iter().find(|s| s.0 == *ship).and_then(|(i, m)| self.back(who, i, &m)).ok_or(Refusal::NotAllowed)?;
+                if back < *at_least {
+                    return Err(Refusal::PriceMoved);
+                }
+                self.jobs.sell_ship(ctx, who, *ship, back).map(drop).map_err(|e| refusal("selling a ship", e))
+            }
+            DealAsk::BringShip { ship } => self.bring_out(who, ctx, *ship),
+            _ => Ok(()),
+        };
+        done?;
+        self.pass_on_notices();
+        let for_sale = ships().into_iter().map(|r| ShipRow { model: r.model, price: r.price }).collect();
+        let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip { ship, in_store: self.jobs.in_store(ship), back: self.back(who, ship, &model), model }).collect();
+        self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, mine })));
+        Ok(())
+    }
+
+    fn back(&self, who: AccountId, ship: ItemId, model: &str) -> Option<i64> {
+        let first = self.jobs.player(who).is_some_and(|p| p.first_ship == ship);
+        ships().iter().find(|r| r.model == model && !first).map(|r| r.price * BACK / 100)
+    }
+
+    /// Changes the ship in this player's hangar for one in store.
+    fn bring_out(&mut self, who: AccountId, ctx: Ctx, item: ItemId) -> Result<(), Refusal> {
+        let (_, model) = self.jobs.ships_of(who).into_iter().find(|s| s.0 == item).ok_or(Refusal::Gone)?;
+        let spec = self.specs.get(&model).filter(|_| self.jobs.in_store(item)).cloned().ok_or(Refusal::Invalid)?;
+        // One in the world at a time. The one that is out has to be here, empty.
+        let old = self.ships.iter().find(|(_, s)| s.owner == who && !s.lent).map(|(id, s)| (*id, s.item));
+        let mut pad = None;
+        if let Some((id, _)) = old {
+            let s = &self.ships[&id];
+            pad = self.stations[HERE].pad_under(&self.world, &s.state.pose, self.tick).filter(|_| s.at == Some(HERE) && s.was.down);
+            if pad.is_none() {
+                return Err(Refusal::NotAllowed);
+            }
+            if self.people.values().any(|p| p.foot.frame == FrameId::Interior(id)) {
+                return Err(Refusal::Busy);
+            }
+        }
+        let spot = pad.map(|p| self.stations[HERE].pads[usize::from(p)]).or_else(|| self.stand_on(HERE, item, &spec)).ok_or(Refusal::NoSpace)?;
+        let under = |p: &Person| p.foot.frame == spot.frame && {
+            let at = spot.rot.inverse() * (p.foot.pos - spot.pos);
+            at.x.abs() < spec.size.z / 2.0 && at.z.abs() < spec.size.x / 2.0 && (-1.0..spec.size.y + 1.0).contains(&at.y)
+        };
+        if !self.stations[HERE].takes(&spec) || self.people.values().any(under) {
+            return Err(Refusal::NoSpace);
+        }
+        let mut ctx = ctx;
+        if let Some((id, _)) = old {
+            ctx.records.push(self.ship_record(&self.ships[&id]));
+            ctx.records.extend(self.combat.as_ref().and_then(|c| Some(RecordChange::put(KIND_SYSTEMS, key(self.ships[&id].item), c.record(id)?))));
+            ctx.records.extend(self.wicks.iter().flat_map(Wicks::records));
+        }
+        let site = self.stations[HERE].site;
+        self.jobs.change_ships(ctx, who, old.map(|o| o.1), item, site).map_err(|e| refusal("changing ships", e))?;
+
+        // The books have changed. From here on nothing may fail.
+        if let Some((id, item)) = old {
+            self.end_loan(id);
+            debug_assert!(self.jobs.in_store(item));
+        }
+        if let Some(pad) = pad {
+            self.stations[HERE].park(item, pad);
+        }
+        if let Err(e) = self.add_ship(item, None) {
+            log("bringing out a ship", e);
+        }
+        self.as_it_was(item, &spec);
+        self.with_crates(|w, _, near, _| w.make_way(near, spot.frame, spot.up(), &spec.gear.feet.iter().map(|f| spot.pos + spot.rot * *f).collect::<Vec<_>>()));
+        Ok(())
+    }
+
+    /// Being in store mends nothing and fills no tank.
+    fn as_it_was(&mut self, item: ItemId, spec: &ShipSpec) {
+        let mut saved = |kind| match self.jobs.ledger_mut().records(kind) {
+            Ok(all) => all.into_iter().find(|(k, _)| *k == key(item)).map(|r| r.1),
+            Err(e) => {
+                log("a ship from store", e);
+                None
+            }
+        };
+        let (state, systems) = (saved(KIND_SHIP), saved(KIND_SYSTEMS));
+        let before = state.and_then(|b| serde_json::from_slice::<SavedShip>(&b).ok()).and_then(|s| s.restore(spec));
+        let Some((id, s)) = self.ships.iter_mut().find(|(_, s)| s.item == item) else { return };
+        if let Some(b) = before {
+            (s.state.fuel, s.state.hull, s.state.reserve) = (b.fuel, b.hull, b.reserve);
+        }
+        let id = *id;
+        if let Some(mut c) = self.combat.take() {
+            let s = &self.ships[&id];
+            c.add(id, &self.ship_name(s), &s.model, systems.as_deref());
+            self.combat = Some(c);
+        }
+        debug_assert!(!self.jobs.ledger().holder(item).is_some_and(|h| h.place == Place::Store(SHIP_STORE.into())));
+    }
+}

@@ -361,9 +361,9 @@ impl<S: Storage> Jobs<S> {
 
     /// The whole jobs screen for this player, ready to send.
     pub fn screen(&self, who: AccountId) -> GameEvent {
-        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), notes: Vec::new(), key: o.def });
+        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), notes: Vec::new(), guard: None, key: o.def });
         let lost = |j: &Job| (j.lost > 0).then(|| format!("You have lost {} percent of the pay so far.", j.lost));
-        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect(), notes: lost(j).into_iter().collect() });
+        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect(), notes: lost(j).into_iter().collect(), guard: None });
         GameEvent::Jobs { offers: offers.collect(), active: active.collect(), balance: self.ledger.credits(who) }
     }
 

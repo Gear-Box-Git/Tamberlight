@@ -278,3 +278,32 @@ func test_walk_the_furnace() -> void:
 	await _deal(s, UiDemo.deals().merged({"works": UiDemo.works()}))
 	_walk(s, "furnace")
 	_shut(s)
+
+
+func test_buy_keep_and_sell_ships() -> void:
+	var s := UiShipsScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	same(s.chosen, "stray", "the cheapest first")
+	_button(s, "Buy for 6,000").pressed.emit()
+	same(g.asked[-1], {"type": "BuyShip", "model": "stray", "at_most": 6000}, "buy")
+	s.link._on_reply(g.asked.size(), "")
+	s.waiting = false
+	s._pick("wren")
+	s._fill_right()
+	check(_button(s, "Buy for 46,000").disabled, "not enough money")
+	s._pick_group(UiShipsScreen.YOURS)
+	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).size(), 0, "the one that is out has no buttons")
+	s._pick("302")
+	s._fill_right()
+	_button(s, "Bring it to my hangar").pressed.emit()
+	same(g.asked[-1], {"type": "BringShip", "ship": "302"}, "bring")
+	s.waiting = false
+	var before := g.asked.size()
+	_button(s, "Sell it back for 27,600").pressed.emit()
+	same(g.asked.size(), before, "asks first")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "your ships")
+	_button(s, "Press again to sell it").pressed.emit()
+	same(g.asked[-1], {"type": "SellShip", "ship": "302", "at_least": 27600}, "sell")
+	_shut(s)

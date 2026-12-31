@@ -97,6 +97,15 @@ static func deals() -> Dictionary:
 				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 600, "share": 0.0, "bond": 0, "hours": 2, "goods": []}]}}
 
 
+static func ships() -> Dictionary:
+	var ship := func(model: String, name: String, maker: String, about: String, more: Dictionary) -> Dictionary:
+		return {"model": model, "name": name, "maker": maker, "about": about, "length": 14.0, "cargo_kg": 2000.0, "crates": 2, "seats": 2}.merged(more, true)
+	return {"for_sale": [ship.call("stray", "Stray", "Patchwork Union", "A small tug with one bunk. Cheap to run, and slow to turn a profit on cargo.", {"price": 6000, "crates": 1}),
+			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"price": 46000})],
+		"mine": [ship.call("tern", "Tern", "Dray & Sons", "", {"ship": "301", "in_store": false, "back": null, "crates": 24, "seats": 9, "cargo_kg": 24000.0, "length": 40.0}),
+			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"ship": "302", "in_store": true, "back": 27600})]}
+
+
 static func works() -> Dictionary:
 	var row := func(method: String, name: String, recovery: float, per_tonne: int, base: int) -> Dictionary:
 		return {"key": "lampstone:" + method, "method": method, "name": name, "good": "lampstone", "from": "Lampstone", "gives": "Lampglass rods",

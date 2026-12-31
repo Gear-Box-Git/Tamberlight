@@ -205,7 +205,7 @@ impl Deals {
 
     /// True for asks that can add to the save, which are limited to so many a minute.
     pub fn saves(ask: &DealAsk) -> bool {
-        !matches!(ask, DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
+        !matches!(ask, DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Ships | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
     }
 
     pub fn ask<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, ask: DealAsk) -> Result<(), JobError> {
@@ -265,6 +265,8 @@ impl Deals {
         let listed = |jobs: &Jobs<S>, id| jobs.listings().find(|(i, _)| *i == id).map(|(_, l)| l.site.clone());
         match ask {
             DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts => {}
+            // The world has a part in these: see `yard`.
+            DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } => return Err(Refusal::Invalid.into()),
             DealAsk::Melt { method, items } => {
                 let port = here(town, who)?;
                 let mine = self.all_sellable(jobs, town, port, who);
