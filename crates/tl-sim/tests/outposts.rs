@@ -81,8 +81,12 @@ fn ships_land_at_every_outpost_on_the_ground() {
     each(&all, |b| {
         let pad = pad_target(&world, id(b), 0).unwrap();
         let frame = world.anchor(id(b)).unwrap().frame;
-        let from = Pose { frame, pos: pad.pos + pad.up * 2_000.0 - pad.heading * 8_000.0, rot: pad.attitude() };
-        land(&world, &ShipSpec::tern(), frame, from, pad.heading * 120.0, pad)
+        // Down an easy line, and from so high and near that she flies past and has to come back.
+        for (up, back) in [(2_000.0, 8_000.0), (3_000.0, 6_000.0)] {
+            let from = Pose { frame, pos: pad.pos + pad.up * up - pad.heading * back, rot: pad.attitude() };
+            land(&world, &ShipSpec::tern(), frame, from, pad.heading * 120.0, pad).map_err(|e| format!("from {up} m up: {e}"))?;
+        }
+        Ok(())
     });
 }
 

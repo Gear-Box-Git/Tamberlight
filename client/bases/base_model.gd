@@ -1,0 +1,275 @@
+class_name BaseModel
+extends Node3D
+## Draws a player's base from its list of modules. The base's own frame: the middle of the first plot,
+## floor at y=0, +Y up. Pieces and how they go together come from art/bases (assets/bases/bases.json).
+## Nothing in the game shows this yet: it waits for the server, behind the unfinished-features switch.
+##
+## A module is {key, cell: Vector2i, turn: quarter turns, level, running, health: 0 to 1}, plus `id` if you
+## want to find it again. Level 0 is still being built.
+
+const FILE := "res://assets/bases/bases"
+const PLOT_CELLS := 16  ## As in data/bases/rules.ron.
+const STAIR := Vector2(0.28, 0.2)  ## One tread: along, down.
+const PORCH := 1.4
+const RAMP_SLOPE := 0.24
+const LIGHT_OUT := 90.0  ## Lamps fade out beyond this.
+const WARM := Color("#FFC98A")
+const COOL := Color("#E6EEFF")
+
+static var spec: Dictionary = {}
+static var _meshes: Dictionary = {}
+
+## Metres from the floor down to the ground at (x, z). Set it before `build`.
+var ground: Callable = func(_x: float, _z: float) -> float: return 1.5
+## 0 to 1, from the weather. Turns the wind towers.
+var wind := 0.6
+var ghost: Material  ## Set to draw everything in one see-through material, while choosing a place.
+
+var laid: Dictionary = {}  ## What `build` drew: piece -> [[Transform3D, Color]].
+var _movers: Array = []  # [node, how, module]
+var _clock := 0.0
+
+
+static func load_spec() -> Dictionary:
+	if spec.is_empty():
+		spec = JSON.parse_string(FileAccess.get_file_as_string(FILE + ".json"))
+	return spec
+
+
+static func piece(name: String) -> Mesh:
+	if _meshes.is_empty():
+		var root: Node = (load(FILE + ".glb") as PackedScene).instantiate()
+		for n in root.find_children("*", "MeshInstance3D", true, false):
+			_meshes[String(n.name)] = PlaceMaterials.dress(n.mesh)
+		root.free()
+	return _meshes.get(name)
+
+
+## Cells across and deep, once turned.
+static func footprint(key: String, turn: int) -> Vector2i:
+	var s: Array = load_spec().modules[key].size
+	return Vector2i(int(s[1]), int(s[0])) if turn % 2 else Vector2i(int(s[0]), int(s[1]))
+
+
+## The middle of a module, in metres.
+static func middle(key: String, cell: Vector2i, turn: int) -> Vector3:
+	var c := (Vector2(cell) + Vector2(footprint(key, turn)) * 0.5 - Vector2.ONE * PLOT_CELLS * 0.5) * float(load_spec().cell)
+	return Vector3(c.x, 0.0, c.y)
+
+
+static func where(m: Dictionary) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, m.turn * PI * 0.5), middle(m.key, m.cell, m.turn))
+
+
+## Doorways between sealed modules that touch, as in crates/tl-bases/src/base.rs (`meet`): the middle cell of the
+## shared edge. Returns positions in metres.
+static func links(modules: Array) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var cell := float(load_spec().cell)
+	var sealed := modules.filter(func(m: Dictionary) -> bool: return m.level > 0 and spec.modules[m.key].sealed)
+	for i in sealed.size():
+		for j in range(i + 1, sealed.size()):
+			var a := Rect2i(sealed[i].cell, footprint(sealed[i].key, sealed[i].turn))
+			var b := Rect2i(sealed[j].cell, footprint(sealed[j].key, sealed[j].turn))
+			for ax in 2:
+				if a.end[ax] != b.position[ax] and b.end[ax] != a.position[ax]:
+					continue
+				var o := 1 - ax
+				var lo := maxi(a.position[o], b.position[o])
+				var hi := mini(a.end[o], b.end[o])
+				if hi > lo:
+					@warning_ignore("integer_division")
+					var mid := lo + (hi - lo - 1) / 2 + 0.5
+					var p := Vector2.ZERO
+					p[ax] = maxi(a.position[ax], b.position[ax])
+					p[o] = mid
+					out.append((p - Vector2.ONE * PLOT_CELLS * 0.5) * cell)
+					break
+	return out
+
+
+## Draws these modules, in place of whatever was there.
+func build(modules: Array) -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	laid.clear()
+	_movers.clear()
+	load_spec()
+	var doors := links(modules)
+	var taken := {}
+	for m: Dictionary in modules:
+		var f := footprint(m.key, m.turn)
+		for x in f.x:
+			for z in f.y:
+				taken[m.cell + Vector2i(x, z)] = true
+	for m: Dictionary in modules:
+		_module(m, doors, taken)
+	for name: String in laid:
+		_draw(name, laid[name])
+
+
+func _module(m: Dictionary, doors: Array[Vector2], taken: Dictionary) -> void:
+	var s: Dictionary = spec.modules[m.key]
+	var at := where(m)
+	var health: float = m.get("health", 1.0)
+	# Damage shows as soot over the paint.
+	var tint := Color.WHITE.lerp(Color(0.42, 0.36, 0.33), clampf(1.0 - health, 0.0, 1.0))
+	var on: bool = m.get("running", true)
+	_legs(s, at, tint)
+	for p: Dictionary in s.fixed:
+		var bones: bool = p.piece in ["saddle", "drum_floor", "vault_floor", "deck_5", "deck_10", "sun_frame"]
+		if m.level >= p.from and m.level <= p.to or (m.level == 0 and bones):
+			_add(p.piece, at * Transform3D(Basis(Vector3.UP, deg_to_rad(p.turn)), _v(p.at)), tint, on)
+	if m.level == 0:
+		return
+	for k: Dictionary in s.slots:
+		_slot(k, at, doors, taken, tint, on)
+	if s.ramp != null:
+		_ramp(at, s.ramp[1], tint)
+	for p: Dictionary in s.moving:
+		if m.level >= p.from and m.level <= p.to:
+			var n := MeshInstance3D.new()
+			n.mesh = piece(p.piece)
+			n.transform = at * Transform3D(Basis.IDENTITY, _v(p.at))
+			n.material_override = ghost
+			add_child(n)
+			_movers.append([n, p.how, m, n.transform])
+	if on and ghost == null:
+		_lamps(m.key, s, at)
+
+
+func _slot(k: Dictionary, at: Transform3D, doors: Array[Vector2], taken: Dictionary, tint: Color, on: bool) -> void:
+	var here := at * Transform3D(Basis(Vector3.UP, deg_to_rad(k.turn)), Vector3(k.place[0], 0, k.place[1]))
+	var edge := at * Vector3(k.at[0], 0, k.at[1])
+	var open := doors.any(func(d: Vector2) -> bool: return d.distance_to(Vector2(edge.x, edge.z)) < 0.1)
+	_add(k.door if open or k.front else k.plain, here, tint, on)
+	if not k.front or open:
+		return
+	# The way in from outside: a shut door, a lamp, a landing, and stairs down to wherever the ground is.
+	var door := at * Transform3D(Basis(Vector3.UP, deg_to_rad(k.turn)), Vector3(k.at[0], 0, k.at[1]))
+	_add("door_leaf", door, tint, on)
+	_add("door_lamp", door, tint, on)
+	var out := door * Vector3(0, 0, -0.5 * spec.cell)
+	var cell := Vector2i((Vector2(out.x, out.z) / float(spec.cell) + Vector2.ONE * PLOT_CELLS * 0.5).floor())
+	if taken.has(cell):  # no room for stairs
+		var y := 0.0
+		while y > -ground.call(edge.x, edge.z):
+			_add("ladder", door * Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), tint, on)
+			y -= 0.5
+		return
+	_add("porch", door, tint, on)
+	for i in 60:
+		var p := door * Vector3(0, -STAIR.y * (i + 1), -PORCH - STAIR.x * (i + 0.5))
+		if p.y < -ground.call(p.x, p.z):
+			break
+		_add("step", Transform3D(door.basis, p), tint, on)
+		if i % 4 == 3:
+			_add("step_post", Transform3D(door.basis, p), tint, on)
+
+
+func _ramp(at: Transform3D, z: float, tint: Color) -> void:
+	var tilt := atan(RAMP_SLOPE)
+	for i in 40:
+		var p := at * Vector3(0, -sin(tilt) * i, z - cos(tilt) * i)
+		_add("ramp", Transform3D(at.basis * Basis(Vector3.RIGHT, -tilt), p), tint, true)
+		if p.y < -ground.call(p.x, p.z):
+			break
+
+
+func _legs(s: Dictionary, at: Transform3D, tint: Color) -> void:
+	var last := Vector3.INF
+	for l: Array in s.legs:
+		var top := Vector3(l[0], s.top, l[1])
+		var foot := top + Vector3(signf(l[0]) * s.lean, 0, 0)
+		var w := at * foot
+		foot.y = -maxf(ground.call(w.x, w.z), 0.05)
+		var long := maxf(top.y - foot.y, 0.05)
+		var b := Basis(Vector3.RIGHT, (top - foot) / 1.0, Vector3.BACK)
+		_add("leg", at * Transform3D(b, top), tint, true)
+		_add("foot", at * Transform3D(Basis.IDENTITY, foot), tint, true)
+		var gap := top - last
+		gap.y = 0.0
+		if last != Vector3.INF and long > 1.6 and gap.length() < 6.0 and (absf(gap.x) < 0.01 or absf(gap.z) < 0.01):
+			var along := gap.normalized()
+			_add("brace", at * Transform3D(Basis(along * gap.length(), Vector3.UP * (long - 0.4), along.cross(Vector3.UP)), (top + last) * 0.5), tint, true)
+		last = top
+
+
+func _add(name: String, xf: Transform3D, tint: Color, lit: bool) -> void:
+	if name == "":
+		return
+	if piece(name):
+		laid.get_or_add(name, []).append([xf, tint])
+	if lit and piece(name + "_lit"):
+		laid.get_or_add(name + "_lit", []).append([xf, Color.WHITE])
+
+
+func _draw(name: String, items: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = piece(name)
+	mm.instance_count = items.size()
+	for i in items.size():
+		mm.set_instance_transform(i, items[i][0])
+		mm.set_instance_color(i, items[i][1])
+	var n := MultiMeshInstance3D.new()
+	n.name = name
+	n.multimesh = mm
+	n.material_override = ghost
+	var far: float = spec.far.get(name, 0.0)
+	if far > 0.0:  # things indoors, seen from no further than the base is wide
+		n.visibility_range_end = far + n.get_aabb().size.length() * 0.5
+	if name.ends_with("_lit") or name == "foot" or ghost:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+
+func _lamps(key: String, s: Dictionary, at: Transform3D) -> void:
+	if s.sealed:
+		var deep := float(s.size[1]) * float(spec.cell)
+		var many := maxi(1, int(s.size[1]) - 1)
+		var warm: bool = key in ["living", "tent"]
+		for i in many:
+			_lamp(at * Vector3(0, 2.0 if key == "tent" else 3.0, (i - (many - 1) * 0.5) * deep / many), WARM if warm else COOL, 1.1 if warm else 1.6, 9.0 if not warm else 7.0)
+		for k: Dictionary in s.slots:
+			if k.front:
+				_lamp(at * Vector3(k.at[0], 2.5, k.at[1] - 0.5), WARM, 1.2, 6.0)
+	elif key == "drill":
+		_lamp(at * Vector3(1.8, 3.2, -2.9), COOL, 2.0, 12.0)
+	elif key == "landing_pad":
+		for x in [-24.0, 24.0]:
+			for z in [-24.0, 24.0]:
+				_lamp(at * Vector3(x, 4.7, z), COOL, 3.0, 14.0)
+
+
+func _lamp(at: Vector3, color: Color, energy: float, reach: float) -> void:
+	var n := OmniLight3D.new()
+	n.position = at
+	n.light_color = color
+	n.light_energy = energy
+	n.omni_range = reach
+	n.shadow_enabled = false
+	n.distance_fade_enabled = true
+	n.distance_fade_begin = LIGHT_OUT
+	n.distance_fade_length = 20.0
+	add_child(n)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	for m: Array in _movers:
+		var n: MeshInstance3D = m[0]
+		var on: bool = m[2].get("running", true)
+		match m[1]:
+			"wind":
+				n.rotate_object_local(Vector3.BACK, -delta * 2.4 * wind)
+			"turn" when on:
+				n.rotate_y(delta * 0.8)
+			"bore" when on:
+				n.position.y = m[3].origin.y + 4.0 * sin(_clock * 0.12)
+
+
+static func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
