@@ -9,6 +9,7 @@ version = "0.0.1"
 [workspace.dependencies]
 tl-core = { path = "crates/tl-core" }
 tl-flight = { path = "crates/tl-flight" }
+tl-gear = { path = "crates/tl-gear" }
 tl-jobs = { path = "crates/tl-jobs" }
 tl-ledger = { path = "crates/tl-ledger" }
 tl-world = { path = "crates/tl-world" }
