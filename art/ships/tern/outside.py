@@ -42,7 +42,8 @@ def lift_bay(s, x): return (s-.92, s+.92, x-.34, x+.34)
 
 
 def sheet(outline, holes, z, mat, uv, up, step=.75):
-    """Flat-ish skin over an (x, s) outline with rectangular holes, following height z(x, s)."""
+    """Flat-ish skin over an (x, s) outline with holes, following height z(x, s).
+    A hole is (s0, s1, x0, x1) or a list of (x, s) points."""
     step *= (1, 1.8, 5)[detail()]
     pts, edges = [], []
     def loop(q, sub):
@@ -53,7 +54,7 @@ def sheet(outline, holes, z, mat, uv, up, step=.75):
         edges.extend((i, i+1) for i in range(start, len(pts)-1))
         edges.append((len(pts)-1, start))
     loop(outline, step)
-    rects = [[(a, c), (b, c), (b, d), (a, d)] for c, d, a, b in holes]
+    rects = [h if isinstance(h, list) else [(h[2], h[0]), (h[3], h[0]), (h[3], h[1]), (h[2], h[1])] for h in holes]
     for r in rects:
         loop(r, step)
     a = np.array(outline)
@@ -599,7 +600,7 @@ def dressing(ship):
         return
     for s, x in ((8.4, 0), (16.2, 0)):                                     # blade aerials
         out.join(P.slab([(0, 0), (.42, 0), (.25, .45), (.10, .45)], -.02, .02, PALE).moved(chain(T(x, Y(s), 2.95), np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]]))))
-    for s in (18.5, 20.1, 21.7, 23.3, 6.5, 12.0):                          # grab rails along the roof
+    for s in (20.1, 21.7, 23.3, 6.5, 12.0):                                # grab rails along the roof
         for q in (.462, .538):
             out.join(P.handle(.7, STEEL, .014, .07), on_hull(s, q))
     for s, q, w, h in ((13.4, .5, 1.1, .8), (27.4, .465, .7, .5), (10.4, .30, .5, .35), (22.0, .19, .8, .45), (19.6, .81, .6, .5), (29.6, .24, .5, .45), (6.2, .36, .6, .4)):
@@ -616,12 +617,68 @@ def dressing(ship):
     out.join(P.lathe([(.05, 0), (.03, .25), (.012, .9)], DARK, 8), on_hull(37.0-.4, Q(36.6, -1.3)) @ rot("y", 60))   # air data probe
 
 
+TURRET_S, TURRET_HOLE = 19.0, (17.38, 19.62, .60)                          # s of the pivot; s0, s1 and half width cut in the roof
+
+
+def turret(ship):
+    """The copilot's gun, turret 1 in data/systems/tern.ron. It lies flat in the roof with its barrel aft, and rises to turn."""
+    roof, rise, tilt = 3.0, .36, .10
+    s, (s0, s1, w) = TURRET_S, TURRET_HOLE
+    arc = lambda r, a, b, n: [(r*math.cos(t), r*math.sin(t)) for t in np.radians(np.linspace(a, b, n if fine() else n//3))]
+    # recess, and the doubler plate round it
+    out = ship.outside
+    out.join(drop_faces(well(s-.56, s+.56, -.56, .56, roof-.43, roof), (0, 0, -1)))
+    out.join(drop_faces(well(s-1.55, s-.50, -.11, .11, roof-.24, roof), (0, 0, -1)))
+    key = [(x, s+y) for x, y in arc(.54, -78, 258, 36)]+[(-.11, s-1.55), (.11, s-1.55)]
+    edge = [(x, y+(s0+s1)/2) for x, y in P.rounded(2*w+.12, s1-s0+.12, .12)]
+    lid = roof+.014
+    out.join(sheet(edge, [key], lambda x, y: lid, TRIM, None, True, .5))
+    for loop, way in ((edge, 1), (key, -1)):                               # sides of the plate
+        n = len(loop)
+        v = [(x, Y(y), z) for z in (roof-.06, lid) for x, y in loop]
+        out.join(Mesh().add(v, [(i, (i+1) % n, n+(i+1) % n, n+i)[::way] for i in range(n)], TRIM))
+    if fine():
+        for sg in (1, -1):
+            for y in (17.55, 18.0, 18.45, 19.0, 19.5):
+                out.join(P.cyl(.016, .006, STEEL, 8).at(sg*.615, Y(y), lid))
+            out.join(P.box(.03, .74, .004, YELLOW).at(sg*.17, Y(17.92), lid+.002))   # keep clear of the barrel
+
+    at = (0, Y(s), roof)
+    base = ship.part("turret_1", at)
+    base.join(P.cyl(.53, .06, DARK, 40).at(z=-.42))                        # closes the recess when up
+    ship.moves(base, "turret_1", slide=rise, axis="z")
+    turn = ship.part("turret_1_turn", at, base.name)
+    for sg in (0, 180):
+        half = P.slab(arc(.50, -74, 74, 24), -.36, -.03, PALE).join(P.slab(arc(.47, -73, 73, 24), -.03, 0, pal(DGREEN, .4)))
+        if fine():
+            half.join(P.box(.02, .30, .22, DARK, .004, (.127, .02, -.13)))   # trunnion plate
+            half.join(P.box(.13, .22, .012, PALE, .004, (.27, .03, .002)))   # hatch on the lid
+            half.join(P.cyl(.055, .02, STEEL, 16).moved(chain(T(.49, 0, -.17), rot("y", 90))))
+        turn.join(half.turned("z", sg))
+    turn.join(P.box(.17, .06, .13, DARK, .012, (.27, -.435, -.13))).join(P.box(.12, .012, .08, "glass", 0, (.27, -.467, -.13)))   # sight
+    gun = ship.part("turret_1_gun", (0, at[1], roof-tilt), turn.name)
+    gun.join(P.box(.21, .64, .17, GREY, .02, (0, -.08, 0)))
+    gun.join(P.box(.13, .42, .12, PALE, .02, (0, -.60, 0)))
+    gun.join(P.rod((0, -.78, 0), (0, -1.40, 0), .030, DARK, 14))
+    if detail() < 2:
+        gun.join(P.rod((0, -1.27, 0), (0, -1.45, 0), .048, STEEL, 14))
+    if fine():
+        for y in (-1.31, -1.36, -1.41):                                    # muzzle brake
+            gun.join(P.box(.102, .018, .03, BLACK, 0, (0, y, 0)))
+        for sg in (1, -1):
+            gun.join(P.rod((sg*.045, -.38, -.055), (sg*.045, -1.02, -.055), .013, STEEL, 8))
+        gun.join(P.box(.11, .03, .09, DARK, .006, (0, -1.03, -.02))).join(P.box(.10, .16, .01, YELLOW, .003, (0, -.60, .061)))
+    ship.turret("turret_1", turn, gun, muzzle=1.45, rest=(0, -1, 0), low=-7, high=90)
+
+
 def add(ship):
     art = paint()
     ship.atlas = art["atlas"]
     qg = HULL_Q(35.4, .48)
     bay = (33.95, 36.8, .48)
     holes = [SIDE_DOOR, CARGO_DOOR, CAB_HOLE, *WINDOWS, *WINDOWS_PORT, (bay[0], bay[1], 0, qg), (bay[0], bay[1], 1-qg, 1)]
+    roof = [q for q in np.linspace(.4, .5, 2001) if HULL.point(19, q)[0] <= TURRET_HOLE[2]][0]
+    holes.append((*TURRET_HOLE[:2], roof, 1-roof))
     if detail() == 2:                                                      # far away: only what changes the outline
         holes = [CAB_HOLE]
     sl = HULL.lines((.42, 1.1, 3.0)[detail()], [e for h in holes for e in h[:2]], 1.3, NOSE_S-.006)
@@ -635,6 +692,8 @@ def add(ship):
     doors(ship, art)
     nose_gear(ship, bay)
     dressing(ship)
+    if detail() < 2:
+        turret(ship)
     # lumps for bumping into the world
     for k, (a, b) in enumerate(((1.3, 9), (9, 20), (20, 31.6), (31.6, 40))):
         ship.shape(f"hull_{k+1}", [HULL.point(s, q) for s in (a, (a+b)/2, min(b, 39.8)) for q in np.arange(12)/12])
