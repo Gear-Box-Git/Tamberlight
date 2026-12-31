@@ -55,4 +55,17 @@ Counted here at High, with the Tern in the hangar.
 | Hangar, everything | 3,504 draws, 4.4 million triangles | 571 draws, 0.8 million |
 | The same after the hangar was rebuilt with more detail | not counted | 717 draws, 1.0 million |
 
+With somebody walking beside the camera, as in play, which makes every shadow lamp near by draw its room again:
+
+| View | Before | After |
+|---|---|---|
+| Hangar | 2,898 draws, 4.06 million triangles | 2,666 draws, 2.71 million |
+| Cockpit, in the hangar | 1,092 draws, 3.89 million | 862 draws, 3.00 million |
+| Tern's hold, in the hangar | 1,855 draws, 4.24 million | 1,635 draws, 3.36 million, still over |
+| 22 Terns under way beside Corrin | 7,097 draws, 8.52 million | 4,385 draws, 7.59 million, still over |
+
+The cockpit and the hold were counted with whoever happened to walk near by, not with a walker of their own at first, so compare those two with care.
+
+A lamp's `shadow_caster_mask` leaves out only things that are on no other layer. The station's wheel was on two, so every hangar lamp drew all of it.
+
 Each picture in a place or ship is stored on the card at a quarter of its former size or less, and has smaller copies for distance, which the places' pictures had not.

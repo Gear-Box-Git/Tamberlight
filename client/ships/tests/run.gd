@@ -619,6 +619,12 @@ func _far_shadows(m: ShipModel) -> void:
 	m.set_aboard(true)
 	_ok(not shades.call(), "aboard there is no second shadow")
 	m.set_aboard(false)
+	var near := m._levels[0].find_children("*", "GeometryInstance3D", true, false)
+	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.DETAIL_LAYER), "a place's lamps take the plain shadow near by")
+	m.set_quality(3, 2, 2)
+	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.OUTSIDE_LAYER), "and the exact one at Ultra")
+	m.set_quality(2, 2, 2)
+	m.set_aboard(false)
 
 
 ## Small fittings of a room behind a shut door are not drawn, and shadows are not switched off and on in between.
@@ -695,16 +701,16 @@ func _own_hull(m: ShipModel) -> void:
 		outside.append_array(m.find_child("Outside%d" % i, false, false).find_children("*", "GeometryInstance3D", true, false))
 	for g: GeometryInstance3D in outside:
 		before[g] = g.layers
-		_ok(g.layers & ShipModel.OUTSIDE_LAYER != 0, "%s is not with the rest of the world" % g.name)
+		_ok(g.layers & (ShipModel.OUTSIDE_LAYER | ShipModel.DETAIL_LAYER | ShipModel.SHADE_LAYER) != 0, "%s is not with the rest of the world" % g.name)
 	m.set_aboard(true)
 	for g: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
-		_ok(g.layers & ~skip == 0, "%s shows in a camera that leaves out its own ship" % g.name)
+		_ok(g.layers & ~skip == 0 or g in m._shades, "%s shows in a camera that leaves out its own ship" % g.name)
 	for g: GeometryInstance3D in outside:
 		_ok(g.layers & ShipModel.INSIDE_LAYER == before[g] & ShipModel.INSIDE_LAYER, "%s lost its indoor side" % g.name)
 		for l: Dictionary in _json.lamps:
 			var n := m.find_child(l.name, false, false) as Light3D
 			if n.light_cull_mask != ShipModel.INSIDE_LAYER:
-				_ok(n.light_cull_mask & g.layers != 0, "%s misses %s while aboard" % [n.name, g.name])
+				_ok(n.light_cull_mask & g.layers != 0 or g in m._shades, "%s misses %s while aboard" % [n.name, g.name])
 	m.set_aboard(false)
 	for g: GeometryInstance3D in outside:
 		_ok(g.layers == before[g], "%s does not go back" % g.name)

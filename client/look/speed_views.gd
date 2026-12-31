@@ -1,7 +1,8 @@
 class_name SpeedViews
 extends Node3D
 ## The fixed views that the budget check counts (look/lab/view_costs.gd) and that F5 times on a player's computer
-## (SpeedTest). Changing one makes old numbers hard to compare, so add a view instead.
+## (SpeedTest). On foot, somebody walks up and down beside the camera, as the player's own body does: lamps draw their
+## shadows again whenever anybody moves near them, so a view with nobody in it looks far cheaper than play is. Changing one makes old numbers hard to compare, so add a view instead.
 
 const HANGAR_AT := Vector3(0, 60, -63)
 const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
@@ -28,6 +29,7 @@ var ship: ShipModel
 var view: Dictionary = {}
 var _set := ""
 var _frame := 0
+var _beside := Vector3.INF  # where the player's own body would be
 var _places: Array[Place] = []
 var _extra := Node3D.new()
 var _walkers: Array[Node3D] = []
@@ -83,7 +85,9 @@ func show_view(name: String, cam: Camera3D) -> void:
 		var side := (float(i * 7 % 21) / 20.0 - 0.5) * 0.9
 		var up := (float(i * 5 % 21) / 20.0 - 0.5) * 0.45
 		_ship(_extra, cam.global_transform * Vector3(side * away, up * away, -away), 25.0 * i, 0.0, 1.0)
-	for i: int in view.get("people", 0) if ClassDB.class_exists("PersonRig") else 0:
+	var indoors: bool = view.has("room") or name.begins_with("hangar")
+	_beside = cam.global_transform.origin + cam.global_transform.basis.z * 0.6 - Vector3(0, 1.62, 0) if indoors else Vector3.INF
+	for i: int in view.get("people", 0) + int(indoors) if ClassDB.class_exists("PersonRig") else 0:
 		var rig: Node3D = ClassDB.instantiate("PersonRig")
 		_extra.add_child(rig)
 		var body: String = BODIES[i % 4]
@@ -98,15 +102,22 @@ func run(seconds: float, dt: float, eye: Vector3) -> void:
 			c.look_from(eye)
 	for p in _places:
 		p.run_to(seconds, eye)
-	for i in _walkers.size():
-		var way := 1.0 if i % 2 == 0 else -1.0
-		var x := 40.0 + fposmod(i * 7.3 + way * seconds * 1.4, 32.0)
-		_walkers[i].set_motion(Vector3(x, 0.3, (i % 7 - 3) * 0.7), Basis(Vector3.UP, -way * PI * 0.5), Vector3(way * 1.4, 0, 0), 0, 0.0, 0.0)
+	_walk(seconds)
 	_frame += 1
 	for i in _flames.size():
 		var every := VfxRoot.frames_between(_flames[i].global_position.distance_to(eye))
 		if (_frame + i) % every == 0:
 			_flames[i].update({"mode": 1, "throttle": 1.0, "air_density": 0.0, "height": 1e6}, dt * every)
+
+
+func _walk(seconds: float) -> void:
+	if _beside.is_finite() and _walkers:
+		_walkers[0].set_motion(_beside + Vector3(sin(seconds * 2.0) * 0.5, 0, 0), Basis(), Vector3(cos(seconds * 2.0), 0, 0), 0, 0.0, 0.0)
+		return
+	for i in _walkers.size():
+		var way := 1.0 if i % 2 == 0 else -1.0
+		var x := 40.0 + fposmod(i * 7.3 + way * seconds * 1.4, 32.0)
+		_walkers[i].set_motion(Vector3(x, 0.3, (i % 7 - 3) * 0.7), Basis(Vector3.UP, -way * PI * 0.5), Vector3(way * 1.4, 0, 0), 0, 0.0, 0.0)
 
 
 ## Which body of the world the view is at, and where, for World.set_view.

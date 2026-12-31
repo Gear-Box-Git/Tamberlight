@@ -37,12 +37,17 @@ func _ring() -> void:
 		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(27, 1.7, 20), Vector3(26, 5, 3), Vector3(-21, 17, 32), Vector3(0, 5, -32.9)]:
 			check(shown.call(h.to_global(at)) == only, "from %s in hangar %d only that hangar is drawn" % [at, i + 1])
 			check(ring.rim.visible, "the wheel is still there for the windows")
+		check(ring.rim.find_children("*", "GeometryInstance3D", true, false).all(func(g: Node) -> bool: return h._lamps.all(func(l: Array) -> bool: return not h._indoors(l[0].position) or l[0].shadow_caster_mask & g.layers == 0)), "the hangar's lamps leave the wheel out")
 		for at: Vector3 in [Vector3(0, 5, -40), Vector3(60, 40, -300)]:
 			check(shown.call(h.to_global(at))[i], "hangar %d can be seen from %s before its door" % [i + 1, at])
 			check(ring.hub.visible, "the hub is drawn for someone outside")
 		check(not shown.call(h.to_global(Vector3(0, 10, 200)))[i], "hangar %d is not drawn from behind it" % (i + 1))
 		for way: Vector3 in [Vector3.FORWARD, Vector3.RIGHT]:
 			check(h.lets_in(h.global_basis * way) and not h.lets_in(h.global_basis * -way), "sunlight gets into hangar %d by its door or the flat's window alone" % (i + 1))
+		var furniture := h.find_children("*", "MultiMeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.layers == Place.SHUT_LAYER)
+		check(furniture.size() >= 6 and furniture.all(func(n: Node) -> bool: return h.to_local(n.global_position).x > 14.0), "the flat's furniture has its own layer")
+		check(h._lamps.all(func(l: Array) -> bool: return not l[1] or l[0].shadow_caster_mask & Place.SHUT_LAYER == 0), "the hangar's lamps leave the flat's furniture out")
+		check(h.find_children("*", "MeshInstance3D", true, false).all(func(n: Node) -> bool: return n.layers != Place.SHUT_LAYER), "the flat's walls keep those lamps out")
 		h.show_inside(false)
 		check(h.find_children("*", "GeometryInstance3D", true, false).any(func(n: Node) -> bool: return n.is_visible_in_tree() and n.layers == Place.HULL_LAYER), "its outside stays")
 		check(h.get_children().all(func(n: Node) -> bool: return not n is Light3D or not n.visible or not h._indoors(n.position)), "its lamps are out")

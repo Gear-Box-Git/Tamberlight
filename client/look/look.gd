@@ -7,9 +7,9 @@ extends Node
 ## picture is, never how far a player can see: air is equally thick at every level.
 
 ## Layers that hold rooms. The glow of Ondra has no shadow, so it must not reach them.
-const ROOMS := Place.INDOOR_LAYER | ShipModel.INSIDE_LAYER
+const ROOMS := Place.INDOOR_LAYER | Place.SHUT_LAYER | ShipModel.INSIDE_LAYER
 
-const ALL_LAYERS := 0xFFFFFFFF
+const ALL_LAYERS := 0xFFFFFFFF & ~ShipModel.SHADE_LAYER
 
 ## Environment values that are the same at every level.
 const ALWAYS := {
