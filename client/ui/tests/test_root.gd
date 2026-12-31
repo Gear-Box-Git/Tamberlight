@@ -285,6 +285,38 @@ func test_real_tern_screens() -> void:
 	ship.free()
 
 
+func test_screens_by_name() -> void:
+	same(["screen_ship", "screen_helm_1", "screen_helm_2", "screen_helm_6", "screen_passage_b", "screen_crew_4", "screen_bogus"].map(UiCockpitScreens.kind_of),
+		["systems", "main", "course", "main", "crew", "crew", "systems"], "kinds by name")
+	for k in UiCockpitScreens.OTHER_NAMES:
+		for kind in UiCockpitScreens.OTHER_NAMES[k]:
+			check(kind in UiCockpitPanel.KINDS, "%s shows a kind we have: %s" % [k, kind])
+
+
+func test_belly_view() -> void:
+	# Straight down, nose (-Z) at the top of the picture, ship's right (+X) on the right.
+	var t := UiCockpitScreens.below(Transform3D.IDENTITY, Vector3(0, -2, -3))
+	same([-t.basis.z, t.basis.y, t.basis.x], [Vector3.DOWN, Vector3.FORWARD, Vector3.RIGHT], "looks down, nose up")
+	same(UiCockpitPanel.middle(Vector3(0, -2, -10), 22.0), Vector2(320, 400), "10 m behind a camera 20 m up is halfway to the edge, below the middle")
+	var ship := ShipModel.create("relay")
+	tree.root.add_child(ship)
+	var s := UiState.new()
+	UiDemo.fill(s, "air")
+	s.ship["gear"] = 0.0
+	s.ship["lift"] = 0.0
+	var c := UiCockpitScreens.fit(ship, s)
+	same(c.count(), 3, "main, crew and engineer")
+	var p := c._panel_below
+	check(not p.shows_below(), "gear up: the flight screen")
+	s.ship["gear"] = 1.0
+	check(p.shows_below(), "gear down: the ground")
+	c._film(1.0)
+	same(c._eye.cull_mask & (ShipModel.OWN_HULL_LAYER | ShipModel.INSIDE_LAYER), 0, "without our own hull")
+	check(c._eye.global_position.is_equal_approx(Vector3(0, -1.64, -3.5)), "from the ship's own mark: %s" % c._eye.global_position)
+	await frames(6)
+	ship.free()
+
+
 func test_cockpit_screens_found_by_name() -> void:
 	var ship := Node3D.new()
 	for n in ["screen_course", "screen_load", "screen_systems", "screen_bogus", "door_ramp"]:
@@ -295,7 +327,7 @@ func test_cockpit_screens_found_by_name() -> void:
 	tree.root.add_child(ship)
 	var s := UiState.new()
 	var c := UiCockpitScreens.fit(ship, s)
-	same(c.count(), 3, "three known screens")
+	same(c.count(), 4, "every screen lit")
 	await frames(4) # draws with an empty state
 	UiDemo.fill(s, "air")
 	await frames(6)

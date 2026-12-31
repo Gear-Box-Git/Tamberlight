@@ -31,7 +31,7 @@ const SMALL := "small_"
 ## By quality level, 0 to 3. Two is the look the ships were made for.
 const SMALL_REACH := [3.0, 9.0, INF, INF]        # metres beyond the room at which small fittings appear
 const NEAR_MODEL := [0.6, 0.8, 1.0, 1.5]         # how far out the most detailed outside is kept
-const CABIN_SHADOWS := [0, 0, 0, 3]              # nearest cabin lamps that cast shadows
+const CABIN_SHADOWS := [0, 0, 1, 3]              # nearest cabin lamps that cast shadows
 const OUTSIDE_SHADOWS := [0, 1, 1, 2]
 const PROBES_FROM := 3                           # "lighting" level at which rooms reflect themselves
 const QUALITY := "res://ui/settings/quality.gd"
@@ -107,6 +107,7 @@ var _detail := 2
 var _shadows := 2
 var _lighting := 2
 var _probes: Array[ReflectionProbe] = []
+var _all_rooms: ReflectionProbe
 var _nearest: Timer
 var _seen := false
 
@@ -421,28 +422,44 @@ func _place_shadows() -> void:
 	set_lamp_shadows(CABIN_SHADOWS[_shadows] if _aboard else 0, OUTSIDE_SHADOWS[_shadows])
 
 
-## One reflection probe for each room, made only when wanted. Each is drawn once, so moving things are not in it.
+## The soft light of the rooms. Without it the sky's light, which is brown beside Ondra, shines through the walls.
+## One probe round all the rooms gives it at every level. Better levels add one for each room, for reflections.
+## Each is drawn once, so moving things are not in it.
 func _place_probes() -> void:
+	if _all_rooms == null and not data.rooms.is_empty():
+		var all := AABB()
+		for r in data.rooms:
+			var box := AABB(r.min, r.max - r.min)
+			all = all.merge(box) if all.has_volume() else box
+		_all_rooms = _probe("Probe_all", all)
+		_all_rooms.intensity = 0.02
 	var wanted := _aboard and _lighting >= PROBES_FROM
 	if wanted == not _probes.is_empty():
 		return
 	for p in _probes:
 		p.queue_free()
 	_probes.clear()
-	if not wanted:
-		return
-	for r in data.rooms:
-		var p := ReflectionProbe.new()
-		p.name = "Probe_" + String(r.name)
-		p.position = (r.min + r.max) * 0.5
-		p.size = r.max - r.min + Vector3.ONE * 0.4
-		p.interior = true
-		p.box_projection = true
-		p.cull_mask = INSIDE_LAYER
-		p.reflection_mask = INSIDE_LAYER
-		p.max_distance = 20.0
-		add_child(p)
-		_probes.append(p)
+	if wanted:
+		for r in data.rooms:
+			_probes.append(_probe("Probe_" + String(r.name), AABB(r.min, r.max - r.min)))
+
+
+func _probe(called: String, box: AABB) -> ReflectionProbe:
+	var p := ReflectionProbe.new()
+	p.name = called
+	p.position = box.get_center()
+	p.size = box.size + Vector3.ONE * 1.2      # walls and ceilings stand outside the box you can walk in
+	p.blend_distance = 0.1
+	p.interior = true
+	p.box_projection = true
+	p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	p.ambient_color = Color(1.0, 0.96, 0.9)
+	p.ambient_color_energy = 0.2
+	p.cull_mask = INSIDE_LAYER
+	p.reflection_mask = INSIDE_LAYER
+	p.max_distance = 20.0
+	add_child(p)
+	return p
 
 
 ## The camera is aboard: keep the rooms and the most detailed outside on, whatever the distance.
