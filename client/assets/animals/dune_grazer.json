@@ -1,0 +1,968 @@
+{
+ "size": 3.4,
+ "clips": {
+  "idle": {
+   "seconds": 5.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  "graze": {
+   "seconds": 6.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  "graze_start": {
+   "seconds": 1.6,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "graze",
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  "graze_stop": {
+   "seconds": 1.4,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "graze",
+   "end": "idle",
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   },
+   "reverse_of": "graze_start"
+  },
+  "walk": {
+   "seconds": 1.3,
+   "loop": true,
+   "speed": 1.3,
+   "turn": 0.0,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.25,
+     "up": 0.89
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.0,
+     "up": 0.64
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.75,
+     "up": 0.39
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.5,
+     "up": 0.14
+    }
+   },
+   "cycle": "walk"
+  },
+  "walk_left": {
+   "seconds": 1.3,
+   "loop": true,
+   "speed": 1.3,
+   "turn": 0.35,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.25,
+     "up": 0.89
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.0,
+     "up": 0.64
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.75,
+     "up": 0.39
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.5,
+     "up": 0.14
+    }
+   },
+   "cycle": "walk"
+  },
+  "walk_right": {
+   "seconds": 1.3,
+   "loop": true,
+   "speed": 1.3,
+   "turn": -0.35,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.25,
+     "up": 0.89
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.0,
+     "up": 0.64
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.75,
+     "up": 0.39
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.5,
+     "up": 0.14
+    }
+   },
+   "cycle": "walk"
+  },
+  "run": {
+   "seconds": 0.5667,
+   "loop": true,
+   "speed": 8.5,
+   "turn": 0.0,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.42,
+     "up": 0.62
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.0,
+     "up": 0.2
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.55,
+     "up": 0.75
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.12,
+     "up": 0.32
+    }
+   },
+   "cycle": "run"
+  },
+  "run_left": {
+   "seconds": 0.5667,
+   "loop": true,
+   "speed": 8.5,
+   "turn": 0.45,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.42,
+     "up": 0.62
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.0,
+     "up": 0.2
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.55,
+     "up": 0.75
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.12,
+     "up": 0.32
+    }
+   },
+   "cycle": "run"
+  },
+  "run_right": {
+   "seconds": 0.5667,
+   "loop": true,
+   "speed": 8.5,
+   "turn": -0.45,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.42,
+     "up": 0.62
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.0,
+     "up": 0.2
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.55,
+     "up": 0.75
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.12,
+     "up": 0.32
+    }
+   },
+   "cycle": "run"
+  },
+  "turn_left": {
+   "seconds": 1.7,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.55,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.25,
+     "up": 0.91
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.0,
+     "up": 0.66
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.75,
+     "up": 0.41
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.5,
+     "up": 0.16
+    }
+   },
+   "cycle": "turn"
+  },
+  "turn_right": {
+   "seconds": 1.7,
+   "loop": true,
+   "speed": 0.0,
+   "turn": -0.55,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.25,
+     "up": 0.91
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.0,
+     "up": 0.66
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.75,
+     "up": 0.41
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "down": 0.5,
+     "up": 0.16
+    }
+   },
+   "cycle": "turn"
+  },
+  "alert": {
+   "seconds": 2.5,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   },
+   "events": [
+    [
+     "look",
+     0.35
+    ]
+   ]
+  },
+  "call": {
+   "seconds": 2.4,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   },
+   "events": [
+    [
+     "sac_full",
+     0.6
+    ],
+    [
+     "voice",
+     0.7
+    ]
+   ]
+  },
+  "lie_down": {
+   "seconds": 3.2,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "rest",
+   "events": [
+    [
+     "front_down",
+     1.7
+    ],
+    [
+     "hind_down",
+     3.0
+    ]
+   ]
+  },
+  "rest": {
+   "seconds": 6.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0
+  },
+  "get_up": {
+   "seconds": 2.8,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "rest",
+   "end": "idle",
+   "events": [
+    [
+     "hind_up",
+     1.6
+    ],
+    [
+     "front_up",
+     2.6
+    ]
+   ],
+   "reverse_of": "lie_down"
+  },
+  "hurt": {
+   "seconds": 0.5333,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "contacts": {
+    "FL": {
+     "joint": "FL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_pad",
+     "point": [
+      0.0,
+      -0.13,
+      -0.17
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  "collapse": {
+   "seconds": 2.2,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "dead",
+   "events": [
+    [
+     "knees",
+     0.8800000000000001
+    ],
+    [
+     "ground",
+     1.7600000000000002
+    ]
+   ]
+  }
+ },
+ "name": "dune_grazer",
+ "forward": "-Z",
+ "up": "+Y",
+ "tris": 29302,
+ "bounds": [
+  [
+   -0.44,
+   0.001,
+   -2.391
+  ],
+  [
+   0.44,
+   2.342,
+   1.412
+  ]
+ ]
+}

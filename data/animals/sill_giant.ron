@@ -1,0 +1,32 @@
+Spec(
+    kind: SillGiant,
+    name: "The Sill giant",
+    mass: 900000.0,
+    health: None,
+    radius: 20.0,
+    gaits: [
+        Gait(clip: "walk", min: 0.6, max: 1.5, turn: 0.05),
+    ],
+    pivot: 0.045,
+    accel: 0.25,
+    notice: 0.0,
+    acts: { DrinkStart: 6.0, DrinkStop: 6.0, Call: 12.0, Shake: 5.5 },
+    mind: Giant(drink_for: 240.0, reach: 25.0, cycle: 11.0, foot: 3.0, crush: 400.0, steps: [
+        Footstep(at: 0.0, right: -6.3, ahead: -9.8),
+        Footstep(at: 0.1667, right: 6.3, ahead: 8.5),
+        Footstep(at: 0.3333, right: -6.3, ahead: -0.8),
+        Footstep(at: 0.5, right: 6.3, ahead: -9.8),
+        Footstep(at: 0.6667, right: -6.3, ahead: 8.5),
+        Footstep(at: 0.8333, right: 6.3, ahead: -0.8),
+    ]),
+    scan_range: 1500.0,
+    scan_seconds: 40.0,
+    notes: [
+        Note(at: 0.0, text: "It is alive."),
+        Note(at: 0.2, text: "The ice on its back is in layers, like the rings of a tree. The scanner stops counting at nine hundred."),
+        Note(at: 0.5, text: "It drinks from the geysers. The heat keeps the inside of it warm."),
+        Note(at: 0.8, text: "There are no others. No tracks, no bones, no young."),
+        Note(at: 1.0, text: "It follows the same circle each year. Something under the ice moves with it."),
+    ],
+    film: [Drink, Call, Shake],
+)

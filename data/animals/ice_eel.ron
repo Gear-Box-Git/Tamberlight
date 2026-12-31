@@ -1,0 +1,25 @@
+Spec(
+    kind: IceEel,
+    name: "Ice eel",
+    mass: 190.0,
+    health: Some(220.0),
+    radius: 0.8,
+    gaits: [
+        Gait(clip: "swim", min: 0.85, max: 2.5, turn: 0.5),
+        Gait(clip: "dash", min: 4.0, max: 9.0, turn: 0.9),
+    ],
+    pivot: 0.6,
+    accel: 5.0,
+    notice: 14.0,
+    acts: { Threat: 2.5, Attack: 1.6, Hurt: 0.6 },
+    mind: Swimmer(territory: 90.0, circle: 11.0, patience: 16.0, reach: 3.2, bite: 26.0, bite_at: 0.73, cooldown: 7.0),
+    scan_range: 40.0,
+    scan_seconds: 12.0,
+    notes: [
+        Note(at: 0.0, text: "Long body, cold blood, many teeth."),
+        Note(at: 0.3, text: "The lit line along each side is how eels recognise each other under the ice."),
+        Note(at: 0.6, text: "It feels movement in the water. Slow strokes carry less far."),
+        Note(at: 1.0, text: "It circles before it strikes, and each circle is tighter. Leave its water and it stops."),
+    ],
+    film: [Threat, Attack],
+)
