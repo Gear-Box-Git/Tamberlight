@@ -3,7 +3,7 @@ in the keels, so the guests feel nothing. Sizes, feet and lift engines follow da
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, prims as P, rooms, rot
+from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, prims as P, rooms, rot, set_round
 from shipkit.mats import DARK, pal
 from linnet import calloway as C
 
@@ -21,11 +21,15 @@ TALL, UPPER, PORTS = row(2.0, -1.25, 2.55), row(1.5, 4.55, 6.15), row(.9, -4.75,
 G0, G1, BELT, QTOP = 135.6, 160.0, -1.96, Q(135.6, 8.4)
 NOSE = C.Nose(HULL, G0, G1, BELT, QTOP)
 RAMP = (88.0, 98.0)
+BELLY = -8.4
 
 SIDE = [((11.0, Y(47), .3), (7.0, Y(14), 1.0), 1.7), ((14, Y(36), .7), (14, Y(10.5), 1.1), 1.2), ((18.5, Y(22.5), 2.1), (18.5, Y(6.8), 2.3), .6), ((21.95, Y(10.5), 4.2), (21.95, Y(3.6), 4.2), .15)]
 FIN = [((3.6, Y(40), 11.6), (1.8, Y(10), 7.4), 1.7), ((6.2, Y(28), 14.6), (6.2, Y(8), 13.3), 1.1), ((8.6, Y(17.5), 17.6), (8.6, Y(5.4), 17.1), .6), ((10.6, Y(9), 19.9), (10.6, Y(3.2), 19.8), .15)]
 SPANELS = [(.26, .46, .13, .84), (.48, .68, .14, .84), (.70, .88, .16, .82)]
 FPANELS = [(.24, .46, .15, .82), (.48, .68, .15, .82), (.70, .88, .17, .80)]
+
+
+KEEL_BELLY = -9.3
 
 
 class Keel(Hull):
@@ -40,6 +44,18 @@ class Keel(Hull):
         return (p[0]+self.x, p[1], p[2])
 
 
+def tucked(p, sg):
+    """The keels run through the turn of the hull. Whatever lies inside it is folded back against the skin, out of the cabins."""
+    s = p[1]+ORIGIN
+    w = float(HULL.half_width(s, p[2]))-.06 if HULL.s0 < s < HULL.s1 else 0
+    return (sg*w, p[1], p[2]) if w > 0 and abs(p[0]) < w else p
+
+
+def keel_floor(k, s, x):
+    """Height of a keel's skin x metres from its middle line."""
+    return max(p[2] for p in (k.point(s, q) for q in np.linspace(0, .25, 200)) if abs(p[0]-k.x) <= x)
+
+
 def mirror(rows):
     return [((-l[0], *l[1:]), (-t[0], *t[1:]), k) for l, t, k in rows]
 
@@ -49,15 +65,7 @@ def paint():
     at = Atlas(8192, 4096, C.IVORY_C, .28, seed=180)
     at.px_per_m = 40
     hull = at.region(8180, 2500, (0, 180), (0, 1))
-    C.paint_hull(hull, HULL, [12, 22, 34, 46, PIER(0), PIER(4), PIER(9), PIER(13), PIER(18), G0, 147, 158, 168], -1.96, -8.4, 3.4, 20)
-    for port in (False, True):
-        hull.text("NOCTURNE", 151, Q(151, -4.4, port), 96, "#4A2A1C", C.SERIF, port, 60)
-        hull.text("CALLOWAY & FINCH", 40, Q(40, -4.6, port), 34, "#7A4A2C", C.SERIF, port, 16)
-        for w in TALL:                                             # hairline bays and thin gold lines tie the window rows together
-            a, b = (1-w[3]-.008, 1-w[2]+.008) if port else (w[2]-.008, w[3]+.008)
-            hull.seam([(w[0]-.3, a), (w[0]-.3, b), (w[1]+.3, b), (w[1]+.3, a), (w[0]-.3, a)], 1.2, .45, 2)
-        for z in (3.5, 6.75):
-            hull.line(C.level(HULL, z, 50, G0, port, 2), 2.2, C.GOLD_C, rough=.28, metal=.85)
+    C.paint_hull(hull, HULL, [12, 22, 34, 46, PIER(0), PIER(4), PIER(9), PIER(13), PIER(18), G0, 147, 158, 168])
     regs = {}
     for name, rows, up, panels in (("side", SIDE, (0, 0, 1), SPANELS), ("fin", FIN, (1, 0, 0), FPANELS)):
         s = C.Sail(rows, up)
@@ -69,10 +77,6 @@ def paint():
     keel.fill(C.IVORY_C, rough=.28)
     for s in range(20, 166, 12):
         keel.seam([(s, 0), (s, 1)], 1.2, .5, 2)
-    keel.tiles(13, 0, 169, .10, 18, C.BELLY_C)
-    keel.tiles(13, .90, 169, 1, 18, C.BELLY_C)
-    for q in (.10, .27, .73, .90):
-        keel.line([(13, q), (169, q)], 3, C.GOLD_C, rough=.28, metal=.85)
     return at, hull, regs, keel
 
 
@@ -81,7 +85,7 @@ def clamshell(ship, hull, name, s0, s1, half, uv, group, depth, end=.3, cap=True
     q = half/hull.perimeter((s0+s1)/2)
     holes = [(s0, s1, 0, q), (s0, s1, 1-q, 1)]
     for k, h in enumerate(holes):
-        C.belly_hole(ship, hull, f"{name}_{k+1}", *h, uv, group, depth, 95, 0, end, True, cap, thick)
+        C.belly_hole(ship, hull, f"{name}_{k+1}", *h, uv, group, depth, 95, 0, end, True, cap, thick, belly=BELLY if hull is HULL else KEEL_BELLY)
     return holes
 
 
@@ -96,24 +100,30 @@ def outside(ship, uv, regs, kuv):
                 if far:
                     out.join(HULL.skin([h[0]+.12, h[1]-.12], [h[2]+.001, h[3]-.001], "glasscopper", None, (), .05))
                     continue
-                C.window(ship, HULL, h, uv, r, .10 if wins is not PORTS else .06, .25, bead=bead)
+                C.window(ship, HULL, h, uv, r, .10 if wins is not PORTS else .06, .25, inner=C.CREAM if used(w, wins) else None, bead=bead)
                 holes.append(h)
                 if not used(w, wins):                              # rooms nobody can enter: drawn curtains, some with a light on
                     out.join(HULL.skin([h[0]-.1, h[1]+.1], [h[2]-.002, h[3]+.002], "lightwarm" if lit.random() < .3 else pal("#CDB891", .9), None, (), -.42))
     holes += clamshell(ship, HULL, "gear_door_nose", 133.6, 147.0, 1.5, uv, "gear", 2.0)
     C.leg(ship, "gear_nose", (0, 55.8, -9.7), (0, 55.8, GROUND), 1.0, .6, .3, wheels=2)
     holes += clamshell(ship, HULL, "hatch_gangway", RAMP[0]+.6, RAMP[1]+.2, 1.75, uv, "door_entry", 2.2, .35, False, .1)
-    step = (1.6, 4.0, 9.0)[detail()]
+    step = (1.6, 6.0, 9.0)[detail()]
     sl = HULL.lines(step, sorted({e for h in holes for e in h[:2] if e < G0}), HULL.s0, G0)
     b, t = NOSE.belt(G0), QTOP
-    ql = HULL.qlines((80, 32, 16)[detail()], sorted({round(e, 6) for h in holes for e in h[2:]}|{b, t, 1-b, 1-t, .5}))
+    ql = HULL.qlines((80, 28, 16)[detail()], sorted({round(e, 6) for h in holes for e in h[2:]}|{b, t, 1-b, 1-t, .5}))
     # the nose leg's doors straddle the glass line, so the skin aft of it is cut there too
     nose_doors = [h for h in holes if h[1] > G0]
     aft = [h for h in holes if h[1] <= G0]+[(h[0], G0, h[2], h[3]) for h in nose_doors]
-    out.join(HULL.skin(sl, ql, "paint", uv, aft))
+    out.join(C.tiled(HULL.skin(sl, ql, "paint", uv, aft), HULL, BELLY))
     out.join(P.slab([HULL.point(5, q)[::2] for q in ql[:-1]], 0, .1, C.COPPER).moved(chain(T(0, Y(5), 0), rot("x", 90))))
     NOSE.build(ship, uv, (1.5, 3.6, 8.0)[detail()], (138.6, 141.8, 145, 148.2, 151.4, 154.6, 157.8, 161, 164.2, 167.4, 170.6, 173.6), 5, .07, inset=.3,
-               cut=[(G0, h[1], h[2], h[3]) for h in nose_doors])
+               cut=[(G0, h[1], h[2], h[3]) for h in nose_doors], belly=BELLY)
+    C.trim(ship, HULL, BELT, BELLY, 7, G0, 8, holes, .09)
+    for z in (3.5, 6.75):
+        C.stripe(ship, HULL, z, .055, C.GILT, 50, G0, holes, .006)
+    C.stripe(ship, HULL, BELT-.30, .035, C.COPPER, G0, 176, holes, .006)
+    C.lettering(ship, HULL, "NOCTURNE", 1.35, 151, -4.4, gap="  ", out=.008)
+    C.lettering(ship, HULL, "CALLOWAY & FINCH", .50, 38, -4.4, gap=" ", out=.008)
     C.main_engine(ship, 1, 0, Y(0), 3.0, 3.5, 7.5)
     n_lift = 0
     for sg, n in ((1, "right"), (-1, "left")):
@@ -122,22 +132,27 @@ def outside(ship, uv, regs, kuv):
         for y in (64.8, 32.4, -32.4, -64.8):
             n_lift += 1
             s = y+ORIGIN
-            out.join(P.bell(1.25, 1.5, outer=C.BRASS, hoops=3, n=32).at(13.0*sg, y, -9.6+.12))
+            lip = max(keel_floor(k, s+a, 1.36) for a in (-1.3, 0, 1.3))
+            out.join(C.nozzle(1.25, 1.5, 32).at(13.0*sg, y, lip+.10))
             ship.engine(f"engine_lift_{n_lift}", (13.0*sg, y, -9.6), (0, 0, -1), 1.25, "lift")
             kh += clamshell(ship, k, f"hatch_lift_{n_lift}", s-1.6, s+1.6, 1.4, kuv, "lift", 1.2, 1.0, True, .06)
         for y, m in ((0.0, "mid"), (-39.6, "aft")):
             s = y+ORIGIN
             kh += clamshell(ship, k, f"gear_door_{m}_{n}", s-12.6, s+.9, 1.35, kuv, "gear", 1.7)
-            C.leg(ship, f"gear_{m}_{n}", (13.0*sg, y, -8.0), (15.1*sg, y, GROUND), 1.0, .5, .3, wheels=2)
-        kl = k.lines((3.0, 7, 16)[detail()], sorted({e for h in kh for e in h[:2]}))
-        kq = k.qlines((36, 16, 8)[detail()], sorted({round(e, 6) for h in kh for e in h[2:]}))
-        out.join(k.skin(kl, kq, "paint", kuv, kh))
+            C.leg(ship, f"gear_{m}_{n}", (13.0*sg, y, -8.0), (15.1*sg, y, GROUND), 1.0, .5, .3, (0, -1, -.02), wheels=2)
+        kl = k.lines((3.0, 9, 16)[detail()], sorted({e for h in kh for e in h[:2]}))
+        kq = k.qlines((36, 12, 8)[detail()], sorted({round(e, 6) for h in kh for e in h[2:]}))
+        skin = C.tiled(k.skin(kl, kq, "paint", kuv, kh), k, KEEL_BELLY)
+        skin.v = [tucked(p, sg) for p in skin.v]
+        out.join(skin)
+        for z, w_, c in ((-7.5, .06, C.GILT), (-7.62, .025, C.COPPER)):
+            C.stripe(ship, k, z, w_, c, 16, 166, kh, .006, sides=(sg,))
         for s0, s1 in ((20, 34), (146, 158)):                      # blades that carry the keel ends
             blade = C.Sail([((13.0*sg, Y(s1), -6.6), (13.0*sg, Y(s0), -6.6), .8), ((5.0*sg, Y(s1-1), -3.6), (5.0*sg, Y(s0+3), -3.6), 1.0)], (0, 0, 1))
             blade.build(ship, f"blade_{n}_{s0}", up_uv=lambda a, c: kuv(60+a, .35+.1*c), low_uv=lambda a, c: kuv(60+a, .35+.1*c))
         sail = C.Sail(SIDE if sg > 0 else mirror(SIDE), hull=HULL)
         sail.build(ship, n, (), SPANELS, regs["sideup"].uv, regs["sidelow"].uv, side=n)
-        fin = C.Sail(FIN if sg > 0 else mirror(FIN), (sg, 0, 0))
+        fin = C.Sail(FIN if sg > 0 else mirror(FIN), (sg, 0, 0), meet=HULL)
         fin.build(ship, "fin_"+n, (), FPANELS, regs["finup"].uv, regs["finlow"].uv, side=n)
         for nm, p in ((f"light_nav_{n}", (21.95*sg, Y(7), 4.2)), (f"light_nav_keel_{n}", (13*sg, Y(168.4), -7.6))):
             C.nav(ship, nm, p, (sg, 0, 0) if "keel" not in nm else (0, 1, 0), "lightgreen" if sg > 0 else "lightred", "#54F08A" if sg > 0 else "#FF3A26", .18)
@@ -159,22 +174,38 @@ def used(w, wins):
 
 
 def gangway(ship):
-    """A cleated gangway: the first half swings down through the belly, the second slides out of it."""
+    """A cleated gangway: the first half swings down through the belly, the second slides out of it, and handrails rise out of both."""
     s0, s1 = RAMP
     a, L, W = 32.0, s1-s0-.15, 2.6
     drop = D0-GROUND
     total = drop/math.sin(math.radians(a))
     top = ship.part("door_entry", (0, Y(s0), D0))
     low = ship.part("door_entry_lower", (0, Y(s0), D0), parent="door_entry")
-    for part, z, w in ((top, 0, W), (low, -.16, W-.2)):
-        m = P.box(w, L, .10, "parquet", .01, (0, L/2, z-.05))
+    for part, z, w, name, begin in ((top, 0, W, "door_entry", .72), (low, -.18, W-.24, "door_entry_lower", .90)):
+        m = C.box(w-.1, L, .10, "parquet", .01, (0, L/2, z-.05))
         for x in (-1, 1):
-            m.join(P.box(.08, L, .22, C.BRASS, .01, (x*w/2, L/2, z-.03)))
+            m.join(C.box(.06, L, .26, C.BRASS, .012, (x*(w/2-.03), L/2, z-.05))).join(C.box(.012, L-.3, .03, "lightwarm", 0, (x*(w/2-.066), L/2, z+.045)))
         for k in range(int(L/.45)):
-            m.join(P.box(w-.1, .05, .02, C.BRASS, 0, (0, .3+k*.45, z+.01)))
+            m.join(C.box(w-.16, .05, .018, C.BRASS, .005, (0, .3+k*.45, z+.008)))
+        if fine():
+            for k in range(1, 5):                                  # bearers underneath
+                m.join(C.box(w-.14, .08, .10, "darkmetal", .01, (0, k*L/5, z-.15)))
+        m.join(C.rod((-w/2+.04, L, z-.05), (w/2-.04, L, z-.05), .05, C.BRASS, 12))
         part.join(m)
-    ship.moves(top, "door_entry", turn=-a, axis="x", start=.35, end=.8)
-    ship.moves(low, "door_entry", slide=total-L, axis="y", start=.75, end=1.0)
+        if detail() < 2:
+            for sg, n in ((1, "right"), (-1, "left")):
+                r, x = C.Mesh(), sg*(w/2+(.035 if part is top else -.10))
+                ys = np.linspace(.35 if part is top else L*.38, L-.3, 6 if part is top else 4)
+                for y in ys:
+                    r.join(C.rod((x, y, z-1.04), (x, y, z-.02), .020, C.BRASS, 10))
+                r.join(C.tube([(x, ys[0]-.18, z-.08), (x, ys[0], z-.01), (x, ys[-1], z-.01), (x, ys[-1]+.18, z-.08)], .032, "walnut", 12, .08))
+                for h in (.38, .70):
+                    r.join(C.rod((x, ys[0], z-1.04+h), (x, ys[-1], z-1.04+h), .010, C.CORD, 8))
+                rail = ship.part(f"{name}_rail_{n}", (0, Y(s0), D0), parent=name)
+                rail.join(r)
+                ship.moves(rail, "door_entry", slide=.98, axis="z", start=begin, end=min(1, begin+.12))
+    ship.moves(top, "door_entry", turn=-a, axis="x", start=.35, end=.72)
+    ship.moves(low, "door_entry", slide=total-L, axis="y", start=.68, end=.90)
     ship.door("door_entry", (0, Y(s0+.6), D0), (W, 2.4), ("arrivals", "outside"), airtight=True, seconds=9)
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
     c = np.array((0, Y(s0)+total/2*ca, D0-total/2*sa))-np.array((0, .05*sa, .05*ca))
@@ -182,10 +213,25 @@ def gangway(ship):
     ship.solid((0, Y((s0+s1)/2), D0-.06), (3.2, s1-s0, .12), kind="floor", door="door_entry")
     ship.entry("entry", (0, Y(s0)+total*ca+1.0, GROUND), "door_entry")
     # sides of the well between the floor and the belly, above the belly doors
-    for x in (-1.65, 1.65):
-        ship.inside.join(P.box(.06, s1-s0, 2.2, "slats", 0, (x, Y((s0+s1)/2), D0-1.12)))
+    for x in (-1.68, 1.68):
+        ship.inside.join(C.box(.06, s1-s0, 2.2, "slats", 0, (x, Y((s0+s1)/2), D0-1.12)))
     for s in (s0-.03, s1+.03):
-        ship.inside.join(P.box(3.3, .06, 2.2, "slats", 0, (0, Y(s), D0-1.12)))
+        ship.inside.join(C.box(3.36, .06, 2.2, "slats", 0, (0, Y(s), D0-1.12)))
+    if fine():                                                     # brass nosing round the opening
+        for x in (-1.66, 1.66):
+            ship.inside.join(C.box(.10, s1-s0+.1, .03, C.BRASS, .008, (x, Y((s0+s1)/2), D0+.006)))
+
+
+def door_post(ship):
+    """The lit box that works the gangway hangs on the starboard leg, where a hand can reach it from the ground."""
+    leg = next(p for p in ship.parts if p.name == "gear_mid_right")
+    out = ship.outside
+    n, f = len(out.v), len(out.f)
+    F.door_button(ship, "door_entry", (15.1, 1.12, GROUND+1.55), (0, 1, 0), C.IVORY, .85)
+    base = len(leg.v)
+    leg.v += [(x-13.0, y, z+8.0) for x, y, z in out.v[n:]]
+    leg.f += [(tuple(i-n+base for i in ids), *rest) for ids, *rest in out.f[f:]]
+    out.v, out.f = out.v[:n], out.f[:f]
 
 
 def flight(ship, x, s0, z0, z1, run, up=1, w=2.0):
@@ -217,29 +263,131 @@ def lamps(ship, name, xs, ss, z, energy, reach=18):
         for j, x in enumerate(xs):
             C.light(ship, f"light_{name}_{i+1}{'abcd'[j]}", x, Y(s), z, energy*.55, reach)
             if fine():
-                for dx, ds in ((1.6, 1.6), (-1.6, 1.6), (1.6, -1.6), (-1.6, -1.6)):
-                    ship.inside.join(P.lathe([(.07, 0), (.07, -.012), (0, -.014)], "lightwarm", 12).flipped().at(x+dx, Y(s+ds), z))
+                for dx, ds in ((1.6, 1.6), (-1.6, -1.6)):
+                    ship.inside.join(P.sheet(circle(.07, 10), [], 0, "lightwarm").flipped().at(x+dx, Y(s+ds), z-.006))
 
 
 def orrery(r=1.9):
     """Ondra, her rings and three moons in brass, on a marble drum."""
-    m = P.lathe([(r*.8, 0), (r*.8, .45), (r*.84, .5), (0, .5)], [C.MARBLE, C.BRASS, C.MARBLE], 40)
-    m.join(P.cyl(.05, 1.4, C.BRASS, 12).at(z=.5))
-    ball = lambda q, mat: P.lathe([(q*math.sin(t), -q*math.cos(t)) for t in np.linspace(0, math.pi, 15)], mat, 28)
+    m = C.lathe([(r*.8, 0), (r*.8, .45), (r*.84, .5), (0, .5)], [C.MARBLE, C.BRASS, C.MARBLE], 40)
+    m.join(C.cyl(.05, 1.4, C.BRASS, 12).at(z=.5))
+    ball = lambda q, mat: C.lathe([(q*math.sin(t), -q*math.cos(t)) for t in np.linspace(0, math.pi, 15)], mat, 28)
     m.join(ball(.55, C.COPPER).at(z=2.1))
     tilt = rot("x", 18)
     for a, b in ((.72, .98), (1.02, 1.14)):
-        g = P.lathe([(b, -.006), (b, .006), (a, .006), (a, -.006), (b, -.006)], C.BRASS, 56)
+        g = C.lathe([(b, -.006), (b, .006), (a, .006), (a, -.006), (b, -.006)], C.BRASS, 56)
         m.join(g.moved(tilt).at(z=2.1))
     for q, a, d, mat in ((1.35, 40, .16, pal("#9C5A38", .5)), (1.65, 170, .11, C.CHINA), (1.9, 285, .08, pal("#7C7A74", .6))):
         ring = [(q*math.cos(t), q*math.sin(t), 2.1) for t in np.linspace(0, 2*math.pi, 49)]
-        m.join(P.tube(ring, .012, C.BRASS, 5))
+        m.join(C.tube(ring, .012, C.BRASS, 5))
         m.join(ball(d, mat).at(q*math.cos(math.radians(a)), q*math.sin(math.radians(a)), 2.1))
     return m
 
 
+def clad(ship, wall, at, u0, u1, z, gaps=(), low=(.17, 1.02), high=None, w=2.3):
+    """Moulded panels on a flat wall. wall: fore, aft, right or left of the room; `at` is its face; u runs across the ship or along it.
+    gaps: (middle, width) of doors."""
+    e = [u0]+[v for g in sorted(gaps) for v in (g[0]-g[1]/2-.10, g[0]+g[1]/2+.10)]+[u1]
+    for a, b in zip(e[::2], e[1::2]):
+        if b-a < .3:
+            continue
+        p, q = {"aft": ((a, Y(at)), (b, Y(at))), "fore": ((b, Y(at)), (a, Y(at))), "right": ((at, Y(a)), (at, Y(b))), "left": ((at, Y(b)), (at, Y(a)))}[wall]
+        C.panels(ship, p, q, z+low[0], z+low[1], "walnut", w)
+        if high:
+            C.panels(ship, p, q, z+high[0], z+high[1], C.CREAM, w)
+
+
+def sconces(ship, spots):
+    """spots: (x, s, z, turn); turn 0 looks to the nose."""
+    if fine():
+        for x, s, z, turn in spots:
+            ship.inside.join(C.sconce().turned("z", turn).at(x, Y(s), z))
+
+
+def on_wall(ship, x, s, z, turn):
+    """Extinguisher in its bracket."""
+    if fine():
+        ship.inside.join(C.extinguisher().turned("z", turn).at(x, Y(s), z+.45))
+
+
+def switchboard(w=2.0, h=1.9):
+    """Tall walnut board against a wall at y = 0, facing +Y: dials, rows of lamps and knife switches."""
+    m = C.box(w, .16, h, "walnut", .012, (0, .08, h/2)).join(C.box(w+.06, .22, .05, "walnut", .014, (0, .10, h+.02))).join(C.box(w-.14, .012, h-.95, C.IVORY, .003, (0, .165, h/2+.36)))
+    for k in range(3):
+        m.join(C.on_front(C.gauge(.12 if k == 1 else .085, 20+50*k), (k-1)*w*.28, .171, h-.30))
+    for k in range(6):
+        x = (k-2.5)*w*.14
+        m.join(C.on_front(C.lathe([(.022, 0), (.022, .008), (.014, .010), (0, .020)], [C.BRASS]*2+["lightgreen" if k % 4 else "lightamber"], 12), x, .171, h-.56))
+        m.join(C.box(.05, .012, .16, pal("#1D1A18", .5), .003, (x, .176, h-.80)))
+        for z in (-.055, .055):
+            m.join(C.box(.030, .020, .022, C.BRASS, 0, (x, .190, h-.80+z)))
+        up = k % 3 != 1
+        m.join(C.box(.016, .012, .12, C.COPPER, 0, (x, .200, h-.80) if up else (x, .235, h-.86))).join(C.box(.020, .05, .03, C.CORK, .004, (x, .225, h-.735) if up else (x, .27, h-.90)))
+    return m.join(C.on_front(C.raised(w-.12, .72, "walnut"), 0, .16, .42))
+
+
+def circle(r, n=12):
+    return [(r*math.cos(a), r*math.sin(a)) for a in np.linspace(0, 2*math.pi, n, endpoint=False)]
+
+
+def tool_board(w=1.8, h=.8):
+    """Tools on a walnut board against a wall at y = 0, each on its brass pegs, its foot at z = 0."""
+    m = C.box(w, .03, h, "walnut", .008, (0, .015, h/2)).join(C.box(w+.04, .07, .03, "walnut", .008, (0, .03, h)))
+    steel, y = C.STEEL, .045
+    for k in range(5):                                             # spanners, long to short
+        l, x = .46-.06*k, -w/2+.14+k*.13
+        z = h-.12-l
+        m.join(C.box(.022, .010, l-.06, steel, .003, (x, y, z+l/2)))
+        for q in (z, z+l):
+            m.join(P.ring(circle(.034), circle(.017), -.007, .007, steel).turned("x", 90).at(x, y, q))
+        m.join(C.rod((x, .02, z+l), (x, .065, z+l), .006, C.BRASS, 8))
+    for k in range(4):                                             # screwdrivers through a rail
+        x = -w/2+.86+k*.085
+        m.join(C.rod((x, .065, h-.46), (x, .065, h-.26), .005, steel, 8)).join(C.lathe([(.008, 0), (.015, .015), (.013, .06), (.016, .10), (0, .115)], (C.COPPER_CLOTH, C.VELVET)[k % 2], 10).at(x, .065, h-.26))
+    m.join(C.box(.36, .07, .022, "walnut", .004, (-w/2+.99, .06, h-.275)))
+    for k, l in enumerate((.34, .28)):                             # hammers
+        x = w/2-.36+k*.20
+        m.join(C.rod((x, .06, h-.16-l), (x, .06, h-.14), .013, "wood", 10)).join(C.box(.13, .036, .036, steel, .006, (x, .06, h-.13)))
+        for s in (-1, 1):
+            m.join(C.rod((x+s*.03, .02, h-.155), (x+s*.03, .075, h-.155), .006, C.BRASS, 8))
+    m.join(C.rod((-w/2+.10, .05, .10), (w/2-.10, .05, .10), .006, C.BRASS, 8))
+    for k in range(5):                                             # pliers over the lower rail
+        x = -.32+k*.20
+        for s in (-1, 1):
+            m.join(C.tube([(x+s*.006, .062, .14), (x+s*.022, .062, .04), (x+s*.018, .062, -.02)], .006, pal("#7A2A22", .5), 6))
+        m.join(C.box(.026, .014, .05, steel, .004, (x, .062, .155)))
+    return m
+
+
+def bench(w=2.4):
+    """Workbench facing +Y: a thick top on a cabinet, a vice bolted to it."""
+    m = C.sideboard(w, .90, .62, "walnut", feet=False)
+    x, z = -w*.33, .90
+    m.join(C.box(.16, .20, .03, C.STEEL, .004, (x, .20, z+.015))).join(C.box(.11, .13, .09, "darkmetal", .012, (x, .17, z+.07))).join(C.box(.15, .045, .09, "darkmetal", .008, (x, .24, z+.11)))
+    m.join(C.box(.15, .045, .09, "darkmetal", .008, (x, .32, z+.11))).join(C.box(.06, .20, .05, "darkmetal", .006, (x, .30, z+.055))).join(C.rod((x, .34, z+.055), (x, .43, z+.055), .013, C.STEEL, 10)).join(C.rod((x-.09, .42, z+.055), (x+.09, .42, z+.055), .007, C.STEEL, 8))
+    for y in (.265, .295):
+        m.join(C.box(.15, .008, .035, C.STEEL, .002, (x, y, z+.135)))
+    m.join(C.box(.42, .20, .16, pal("#7A2A22", .45), .012, (w*.27, .02, z+.08))).join(C.box(.43, .21, .02, pal("#7A2A22", .45), .006, (w*.27, .02, z+.17)))
+    return m.join(C.tube([(w*.27-.09, .02, z+.18), (w*.27-.08, .02, z+.215), (w*.27+.08, .02, z+.215), (w*.27+.09, .02, z+.18)], .009, C.BRASS, 8, .02))
+
+
+def pipe_wall(ship, sg, s0, s1):
+    """Three mains along the works' side wall, held off it by clamps, with a drop to each machine."""
+    if not fine():
+        return
+    for k, (r, c) in enumerate(((.10, C.COPPER), (.07, C.BRASS), (.05, C.IVORY))):
+        z, x = C0-.34-k*.26, sg*(KX-.30)
+        ship.inside.join(C.pipe([(x, Y(s0), z), (x, Y(s1), z)], r, c))
+        for s in np.arange(s0+1.6, s1-.6, 3.0):
+            ship.inside.join(C.lathe([(r+.002, -.03), (r+.02, -.03), (r+.02, .03), (r+.002, .03)], C.STEEL, 16).turned("x", 90).at(x, Y(s), z)).join(C.box(.26-r, .06, .04, C.STEEL, 0, (sg*(KX-.05-(.26-r)/2), Y(s), z)))
+        for s in (55, 59, 63):
+            y = Y(s+(k-1)*.45)
+            ship.inside.join(C.pipe([(x, y, z), (sg*(8.4+.22*k), y, z), (sg*(8.4+.22*k), y, D0+2.1-.4*k), (sg*7.08, y, D0+2.1-.4*k)], r*.6, c, .18))
+
+
 def arrivals_deck(ship):
     kw = dict(inset=.3, beams=False, sides=(), xs=(-KX, KX), light=False)
+    face = KX-.05
     for sg in (-1, 1):                                             # side walls, straight, inboard of the keels
         for a, b, low in ((52.0, 66.0, "walnut"), (66.0, 84.0, "slats"), (84.0, PIER(18), "walnut")):
             C.divider(ship, HULL, sg*KX, D0, C0, (), True, (a, b), mats=(low, low), dado=1.1)
@@ -249,6 +397,14 @@ def arrivals_deck(ship):
         sg = 1 if k < 3 else -1
         C.bay(ship, kind, sg*6.2, Y(s), D0, 90*sg, 2.8, 2.8, 1.8)
     C.bay(ship, "air", 2.6, Y(53.1), D0, 0, 2.2, 2.6, 1.6)
+    C.put(ship, bench(2.8), -2.4, Y(52.42), D0, 0, (2.8, .66, .9))
+    C.put(ship, tool_board(2.2), -2.4, Y(52.05), D0+1.25)
+    for sg in (-1, 1):
+        pipe_wall(ship, sg, 52.05, 65.95)
+        C.put(ship, switchboard(), sg*3.4, Y(65.95), D0, 180, (2.0, .4, 1.9))
+        clad(ship, "right" if sg > 0 else "left", sg*face, 52.1, 65.9, D0)
+    C.beams(ship, -face, face, [Y(s) for s in (54.6, 58.2, 61.8, 65.0)], C0, .16, .22)
+    on_wall(ship, 1.6, 65.95, D0, 180)
     C.console(ship, "engineer", 0, Y(62.0), D0, 2.6, .76, 4, .5, 58)
     C.put(ship, C.seat(), 0, Y(61.2), D0, 0, (.5, .5, .55))
     ship.seat("seat_engineer", (0, Y(61.2), D0+.52), (0, Y(61.27), D0+1.24), "engineer")
@@ -259,36 +415,117 @@ def arrivals_deck(ship):
         for x in (-6.6, -5.1, -3.6, 3.6, 5.1, 6.6):
             y = Y(68.4+i*2.1)
             ship.crate_slot((x, y, D0))
-            if rng.random() < .6:
-                ship.inside.join(P.box(1.2, 1.2, 1.15, pal(("#6E4A33", "#3F5A4C", "#7A5A3A")[int(rng.integers(3))], .6), .03, (x, y, D0+.58)))
-                ship.inside.join(P.box(1.24, .06, 1.17, C.BRASS, 0, (x, y-.3, D0+.58))).join(P.box(1.24, .06, 1.17, C.BRASS, 0, (x, y+.3, D0+.58)))
-                ship.solid((x, y, D0+.58), (1.2, 1.2, 1.16), kind="furniture")
+            if rng.random() < .25:
+                C.put(ship, C.trunk(("#6E4A33", "#3F5A4C", "#7A5A3A")[int(rng.integers(3))], 1.2, 1.15), x, y, D0, 90*int(rng.integers(2)), (1.2, 1.2, 1.16))
+    C.beams(ship, -face, face, [Y(s) for s in (69, 72.5, 76, 79.5, 83)], C0, .16, .22)
+    for sg in (-1, 1):                                             # luggage racks for the small cases down both walls
+        rack(ship, sg*(face-.30), Y(75), D0, 90*sg, 14.0, rng)
+        on_wall(ship, sg*1.7, 66.05, D0, 0)
     # arrivals: down the gangway to the pad, up the stair to the cabins
     C.salon(ship, HULL, "arrivals", "Arrivals", 84.0, PIER(18), D0, C0, 0, dado=D0+1.1, floor_hole=(*RAMP, -1.6, 1.6), ceil_hole=H0, **kw)
     C.divider(ship, HULL, 84.0, D0, C0, [dict(name="door_hold", u=5, w=1.6, h=2.3, joins=("hold", "arrivals"), airtight=True)], inset=.27, dado=1.1, span=(-KX, KX))
     C.divider(ship, HULL, PIER(18), D0, C0, inset=.27, dado=1.1, span=(-KX, KX))
     gangway(ship)
-    C.rail(ship, [(-1.7, Y(RAMP[0]+.4)), (-1.7, Y(RAMP[1]+.1)), (1.7, Y(RAMP[1]+.1)), (1.7, Y(RAMP[0]+.4))], D0)
+    C.rail(ship, [(-1.76, Y(RAMP[0]+.4)), (-1.76, Y(RAMP[1]+.1)), (1.76, Y(RAMP[1]+.1)), (1.76, Y(RAMP[0]+.4))], D0)
     flight(ship, -6, 100.0, D0, D1, 5.8)
-    C.put(ship, C.bar(5.0), 0, Y(110.4), D0, 180, (5.0, .7, 1.1))
-    C.picture(ship, 0, Y(112.7), D0+2.0, 180, 3.2, 1.4, 8)
+    C.well(ship, HULL, H0, C0, D1)
+    C.put(ship, C.bar(5.0), 0, Y(110.2), D0, 180, (5.0, .7, 1.1))
+    C.put(ship, C.sideboard(5.0, .92, .5), 0, Y(112.45), D0, 180, (5.0, .52, .92))
+    if fine():
+        for sg in (-1, 1):
+            ship.inside.join(C.shelf(1.7, 2, 40+sg).moved(chain(T(sg*2.7, Y(112.75), D0+1.15), rot("z", 180))))
+    C.picture(ship, 0, Y(112.75), D0+1.95, 180, 2.4, 1.1, 8)
+    high = (1.28, 2.75)
+    clad(ship, "aft", 84.05, -face, face, D0, [(5, 1.6)], high=high)
+    clad(ship, "fore", 112.75, -face, face, D0, [(0, 7.4)], high=high)
     for sg in (-1, 1):
+        clad(ship, "right" if sg > 0 else "left", sg*face, 84.1, 112.7, D0, high=high)
+        for s in (90.5, 104.6):
+            C.picture(ship, sg*(face-.02), Y(s), D0+2.0, 90*sg, 1.7, .95, int(s)+sg)
         C.put(ship, C.rug(3.6, 6.0, .3), sg*6.2, Y(90.5), D0+.001)
-        C.put(ship, C.sofa(3.0), sg*8.9, Y(90.5), D0, 90*sg, (3.0, .74, .8))
+        C.put(ship, C.sofa(3.0), sg*8.9, Y(90.5), D0, 90*sg, (3.0, .78, .8))
         C.put(ship, C.table(.6, .42, C.MARBLE), sg*6.6, Y(90.5), D0, 0, (1, 1, .42))
+        C.put(ship, C.lamp(.45, .16), sg*6.6, Y(90.5), D0+.42)
         for y in (88.2, 92.8):
-            C.put(ship, C.armchair(), sg*6.2, Y(y), D0, 0 if y < 90 else 180, (.75, .65, .8))
-        C.put(ship, C.plant(1.3), sg*3.4, Y(85.0), D0, 0, (.36, .36, .9))
-        C.put(ship, C.plant(1.3), sg*3.6, Y(111.6), D0, 0, (.36, .36, .9))
+            C.put(ship, C.armchair(), sg*6.2, Y(y), D0, 0 if y < 90 else 180, (.74, .70, .8))
+        C.put(ship, C.plant(1.3), sg*3.4, Y(84.6), D0, 0, (.36, .36, .9))
+        C.put(ship, C.plant(1.3), sg*4.5, Y(112.1), D0, 0, (.36, .36, .9))
+        sconces(ship, [(sg*(face-.01), s, D0+1.95, 90*sg) for s in (95.5, 109.0)])
+    C.put(ship, C.sideboard(3.4, 1.05, .6, "walnut", feet=False), 6.4, Y(103.8), D0, 180, (3.4, .65, 1.05))      # porters' desk and the cases left at it
+    C.put(ship, C.lamp(.45, .16), 7.6, Y(103.8), D0+1.05)
+    for x, s, q, h, c in ((8.9, 106.5, .85, .8, "#6E4A33"), (9.1, 107.7, .7, .6, "#3F5A4C"), (8.0, 106.9, .6, .5, "#7A5A3A")):
+        C.put(ship, C.trunk(c, q, h), x, Y(s), D0, 12, (q, q, h))
+    columns(ship, [(sg*3.4, s) for sg in (-1, 1) for s in (99.6, 107.6)], D0, C0, .17)
+    C.beams(ship, -face, face, [Y(s) for s in (87, 91, 95, 99, 107, 111)], C0, .14, .20)
+    on_wall(ship, 3.2, 84.05, D0, 0)
     ship.term("term_door", (2.0, Y(87.2), D0+1.1), "door", (0, 1, 0))
-    ship.inside.join(P.box(.3, .3, 1.05, "walnut", .02, (2.0, Y(87.2), D0+.53))).join(P.box(.26, .26, .03, C.BRASS, 0, (2.0, Y(87.2), D0+1.07)))
+    ship.inside.join(C.box(.3, .3, 1.05, "walnut", .02, (2.0, Y(87.2), D0+.53))).join(C.box(.26, .26, .03, C.BRASS, .006, (2.0, Y(87.2), D0+1.07)))
     lamps(ship, "works", (-3.4, 3.4), (55.5, 62), C0, 3.4)
     lamps(ship, "hold", (-3.4, 3.4), (70, 79), C0, 3.4)
     lamps(ship, "arrivals", (-6, 6), (88, 97, 107), C0, 4.2)
     if fine():
         for sg in (-1, 1):
-            for z in (C0-.05,):
-                ship.inside.join(P.box(.05, PIER(18)-84.4, .04, "lightwarm", 0, (sg*(KX-.1), Y((84+PIER(18))/2), z)))
+            ship.inside.join(C.box(.05, PIER(18)-84.4, .04, "lightwarm", 0, (sg*(face-.03), Y((84+PIER(18))/2), C0-.05)))
+
+
+def rack(ship, x, y, z, turn, w, rng):
+    """Two-deck luggage rack on brass posts with bars in front, a few cases on each deck. Faces +Y before turning."""
+    if not fine():
+        return
+    m, n = C.Mesh(), round(w/2)
+    for k in range(n+1):
+        for q in (-.24, .24):
+            m.join(C.rod(((k/n-.5)*w, q, 0), ((k/n-.5)*w, q, 1.75), .022, C.BRASS, 8))
+    for h in (.35, 1.10):
+        for q in (-.18, 0, .18):
+            m.join(C.box(w, .11, .025, "walnut", 0, (0, q, h)))
+        m.join(C.rod((-w/2, .24, h+.12), (w/2, .24, h+.12), .012, C.BRASS, 8))
+        u = -w/2+.5
+        while u < w/2-.6:
+            q, t = .45+.35*rng.random(), .20+.22*rng.random()
+            if rng.random() < .52:
+                c = pal(("#6E4A33", "#3F5A4C", "#7A5A3A", "#5A2A1E")[int(rng.integers(4))], .6)
+                m.join(C.box(q, .40, t, c, .02, (u+q/2, -.02, h+.013+t/2)))
+                for e in (.22, .78):
+                    m.join(C.box(.035, .406, t+.005, C.CORD, 0, (u+q*e, -.02, h+.013+t/2)))
+                m.join(C.tube([(u+q*.40, .18, h+t*.60), (u+q*.41, .222, h+t*.62), (u+q*.59, .222, h+t*.62), (u+q*.60, .18, h+t*.60)], .010, C.CORD, 6))
+            u += q+.12
+    C.put(ship, m, x, y, z, turn, (w, .55, 1.75))
+
+
+def cabin(ship, sg, k, a0, wall):
+    """Double cabin: bed under one porthole, and a bathroom with a curtained arch round the other."""
+    face = sg*(wall+.05)
+    end, bx = a0+6.35, 11.25
+    C.put(ship, C.bed(1.7, 2.05), sg*12.2, Y(a0+1.17), D1, 0, (1.77, 2.1, .5))
+    C.picture(ship, sg*12.2, Y(a0+.05), D1+1.65, 0, 1.2, .62, 40+k*2+(sg > 0))
+    C.put(ship, C.table(.24, .5), sg*10.98, Y(a0+.42), D1, 0, (.4, .4, .5))
+    C.put(ship, C.lamp(), sg*10.98, Y(a0+.42), D1+.5)
+    C.put(ship, C.wardrobe(1.4, 2.1, .5), face+sg*.26, Y(a0+2.9), D1, -90*sg, (1.4, .52, 2.1))
+    C.put(ship, C.armchair(), sg*13.15, Y(a0+3.55), D1, 112*sg, (.74, .70, .8))
+    C.put(ship, C.rug(1.7, 1.9, .14), sg*11.1, Y(a0+3.2), D1+.001)
+    span = (bx, 99) if sg > 0 else (-99, -bx)
+    C.divider(ship, HULL, a0+4.24, D1, C1, span=span, inset=.27, thick=.08)
+    C.divider(ship, HULL, sg*bx, D1, C1, [dict(name="arch", u=a0+5.6, w=.85, h=2.15, leaf=False, joins=())], True, (a0+4.20, end), thick=.08)
+    C.portiere(ship, sg*bx, Y(a0+5.6), D1, 90*sg, .85, 2.15)
+    C.put(ship, C.basin(.9), sg*12.0, Y(a0+6.09), D1, 180, (.9, .46, .9))
+    C.put(ship, C.toilet(), sg*13.1, Y(a0+5.95), D1, 180, (.46, .8, .85))
+    C.put(ship, C.shower(.85), sg*13.2, Y(a0+4.72), D1, 180 if sg > 0 else 0)
+    ship.solid((sg*12.80, Y(a0+4.72), D1+1.0), (.04, .85, 2.0), kind="furniture")
+    sconces(ship, [(sg*(bx-.05), a0+4.75, D1+1.6, 90*sg)])
+
+
+def screen(h=2.35, l=2.3):
+    """Ward curtain along Y: a rail on two hangers from the ceiling at z = h+.2, the linen drawn back to the wall end."""
+    m = C.rod((0, -l/2, h), (0, l/2, h), .014, C.BRASS, 8)
+    for y in (-l/2+.1, l/2-.1):
+        m.join(C.rod((0, y, h), (0, y, h+.45), .010, C.BRASS, 8)).join(C.foot(.012).flipped().moved(np.diag([1, 1, -1.0, 1])).at(0, y, h+.45))
+    m.join(C.lathe([(0, 0), (.024, .005), (.018, .03), (.014, .03)][::-1], C.BRASS, 10).turned("x", -90).at(0, l/2, h))
+    c = C.curtain(h-.25, .8, C.LINEN, False).turned("z", 90).at(0, -l/2+.45, .19)
+    for k in range(6):
+        y = -l/2+.12+k*.13
+        c.join(C.tube([(.022*math.cos(t), y, h-.010+.022*math.sin(t)) for t in np.linspace(0, 2*math.pi, 9)], .004, C.BRASS, 5))
+    return m.join(c)
 
 
 def cabin_deck(ship):
@@ -307,37 +544,64 @@ def cabin_deck(ship):
         C.divider(ship, HULL, sg*core, D1, C1, [dict(name=f"door_clinic_{n}", u=78, w=1.2, h=2.2, joins=("clinic", f"passage_{n}"))], True, (s0, s1), dado=1.1)
         C.divider(ship, HULL, sg*wall, D1, C1, [dict(name=f"door_cabin_{n}_{k+1}", u=s0+6.4*k+5.4, w=1.0, h=2.2, joins=(f"cabin_{n}_{k+1}", f"passage_{n}"), slide=-1) for k in range(4)], True, (s0, s1), dado=1.1)
         C.put(ship, C.rug(1.2, 24.0, .1), sg*8.3, Y(84.0), D1+.001)
+        clad(ship, "left" if sg > 0 else "right", sg*(core+.05), s0+.1, s1-.1, D1, [(78, 1.2)])
+        clad(ship, "right" if sg > 0 else "left", sg*(wall-.05), s0+.1, s1-.1, D1, [(s0+6.4*k+5.4, 1.0) for k in range(4)])
         for k in range(4):
             a0 = s0+6.4*k
+            C.picture(ship, sg*(core+.07), Y(a0+3.2+(.6 if k == 1 else 0)), D1+1.75, -90*sg, 1.1, .7, 60+k*2+(sg > 0))
+            sconces(ship, [(sg*(wall-.05), a0+2.4, D1+1.75, 90*sg)])
             if k:
                 lim = (wall, 99) if sg > 0 else (-99, -wall)
                 C.divider(ship, HULL, a0, D1, C1, span=lim, inset=.27, dado=1.1)
             lo, hi = sorted((sg*(wall+.05), sg*13.4))
             ship.room(f"cabin_{n}_{k+1}", f"Cabin {k*2+(1 if sg > 0 else 2)}", (lo, Y(a0+.05), D1), (hi, Y(a0+6.35), C1), 1)
-            C.put(ship, C.bed(1.7, 2.05), sg*12.2, Y(a0+1.35), D1, 0, (1.8, 2.1, .5))
-            C.put(ship, C.table(.24, .5), sg*10.95, Y(a0+.55), D1, 0, (.4, .4, .5))
-            C.put(ship, C.lamp(), sg*10.95, Y(a0+.55), D1+.5)
-            C.put(ship, C.armchair(), sg*12.8, Y(a0+4.1), D1, 90*sg, (.75, .65, .8))
-            C.put(ship, C.wardrobe(1.4, 2.1, .5), sg*9.55, Y(a0+3.2), D1, -90*sg, (1.4, .52, 2.1))
-            C.put(ship, C.basin(1.0), sg*11.4, Y(a0+6.05), D1, 180, (1.0, .46, .9))
-            C.put(ship, C.toilet(), sg*12.9, Y(a0+5.9), D1, 180, (.45, .7, .8))
-            C.put(ship, C.rug(1.8, 2.0, .14), sg*11.2, Y(a0+3.6), D1+.001)
+            cabin(ship, sg, k, a0, wall)
             C.light(ship, f"light_cabin_{n}_{k+1}", sg*11.3, Y(a0+3.4), C1, 1.6, 7)
         for s in (76, 92):
             C.light(ship, f"light_passage_{n}_{s}", sg*8.3, Y(s), C1, 1.4, 9)
+        on_wall(ship, sg*(core+.05), 85.0, D1, -90*sg)
     C.divider(ship, HULL, 84.0, D1, C1, span=(-core, core), dado=1.1)
     ship.room("clinic", "Clinic", (-core+.05, Y(s0+.05), D1), (core-.05, Y(83.95), C1), 1)
     ship.room("galley", "Galley", (-core+.05, Y(84.05), D1), (core-.05, Y(s1-.05), C1), 1)
+    c = core-.05
+    # clinic: four beds with curtains between them, a couch under a lamp, a sink to scrub up in, the doctor's desk
     for k in range(4):
         x = -5.1+3.4*k
-        C.put(ship, C.bed(1.0, 2.0), x, Y(72.6), D1, 0, (1.1, 2.1, .5))
-        C.put(ship, C.sideboard(.6, .9), x+1.4, Y(71.9), D1, 0, (.6, .46, .9))
+        C.put(ship, C.bed(1.0, 2.0, C.LINEN), x, Y(72.4), D1, 0, (1.07, 2.1, .5))
+        C.put(ship, C.dresser(.55, .78, .42), x+1.1, Y(71.52), D1, 0, (.55, .44, .78))
+        if k:
+            C.put(ship, screen(), x-1.7, Y(72.45), D1)
+        if fine():                                                 # pulse screen on a bracket over the bed
+            m = C.box(.46, .07, .30, "walnut", .015, (0, .06, 0)).join(C.on_front(P.slab(P.rounded(.36, .20, .03, 3), 0, .004, pal("#12352B", .15)), 0, .095, .02))
+            m.join(C.tube([(-.16, .101, .02), (-.05, .101, .02), (-.02, .101, .07), (.01, .101, -.03), (.03, .101, .02), (.16, .101, .02)], .003, "lightgreen", 6))
+            for q in (-1, 0, 1):
+                m.join(C.on_front(C.knob(.012), q*.09, .095, -.115))
+            ship.inside.join(m.at(x, Y(71.25), D1+1.45))
         ship.term(f"bay_bed_{k+1}", (x, Y(73.9), D1+.9), "bed", (0, 1, 0))
-    C.put(ship, C.sideboard(6.0, .92, .6, C.CHINA), 0, Y(83.4), D1, 180, (6.0, .64, .92))
+    C.put(ship, couch(), 0, Y(78.6), D1, 0, (.75, 2.0, .85))
+    C.put(ship, C.halo(.5), 0, Y(78.6), C1)
+    C.put(ship, C.sideboard(6.0, .92, .6, C.CHINA, feet=False), 0, Y(83.62), D1, 180, (6.0, .64, .92))
+    for x in (-2.2, 2.2):
+        C.put(ship, C.basin(.8), x*2.2, Y(83.70), D1, 180, (.8, .46, .9))
+        if fine():
+            ship.inside.join(jars(1.4, 5+int(x)).turned("z", 180).at(x*.8, Y(83.78), D1+.92))
+        C.put(ship, C.wardrobe(1.6, 2.1, .5), math.copysign(c-.27, x), Y(81.7), D1, math.copysign(90, x), (1.6, .52, 2.1))
+    C.picture(ship, 0, Y(83.95), D1+1.95, 180, 1.8, .9, 77)
+    C.put(ship, C.sideboard(1.7, .75, .7, "walnut"), -5.6, Y(77.6), D1, 0, (1.7, .72, .75))
+    C.put(ship, C.chair(), -5.6, Y(78.5), D1, 180, (.45, .45, .8))
+    C.put(ship, C.lamp(), -6.2, Y(77.55), D1+.75)
+    clad(ship, "fore", 83.95, -c, c, D1, [(0, 10.4)])
+    # galley: ranges on the after wall, an island to cook at and one to serve from, cold stores by the door
     for x in (-3.4, 3.4):
-        C.put(ship, C.galley(4.6, False), x, Y(89.4), D1, 0, (4.6, .6, .95))
-        C.put(ship, C.galley(4.6), x, Y(84.45), D1, 0, (4.6, .6, .95))
-        C.put(ship, C.sideboard(4.0, .95, .8, C.MARBLE), x, Y(93.0), D1, 0, (4.0, .85, .95))
+        C.put(ship, C.galley(4.6), x, Y(84.36), D1, 0, (4.6, .6, .95))
+        C.put(ship, C.galley(4.6, False), x, Y(87.6), D1, 0, (4.6, .6, .95))
+        C.put(ship, C.sideboard(4.0, .95, .8, C.MARBLE, feet=False), x, Y(91.2), D1, 0, (4.0, .85, .95))
+        C.put(ship, C.wardrobe(2.2, 2.2, .7), x*1.15, Y(96.38), D1, 180, (2.2, .72, 2.2))
+        if fine():
+            for q in range(4):
+                ship.inside.join(cloche().at(x-1.3+q*.85, Y(91.2), D1+.95))
+            ship.inside.join(pan_rack(3.6).at(x, Y(87.6), C1))
+    on_wall(ship, 1.1, 96.75, D1, 180)
     for n, a, b in (("clinic", s0, 84), ("galley", 84, s1)):
         ship.inside.join(rooms.floor(HULL, a+.06, b-.06, D1+.004, .3, "lining", True, xs=(-core+.05, core-.05)))
         lamps(ship, n, (-3.6, 3.6), ((a+b)/2,), C1, 4.0, 11)
@@ -346,30 +610,79 @@ def cabin_deck(ship):
     C.divider(ship, HULL, PIER(18), D1, C1, inset=.27, dado=1.1)
     guard(ship, H0, D1, 1)
     flight(ship, 6, 105.6, D1, D2, 5.8, -1)
+    C.well(ship, HULL, H1, C1, D2)
     C.put(ship, C.rug(6.0, 9.0, .4), 0, Y(104.6), D1+.001)
     C.put(ship, C.ring_sofa(1.8, 200, 340), 0, Y(107), D1)
     C.solid_arc(ship, 0, Y(107), D1, 1.85, 200, 340)
     C.put(ship, C.table(.6, .45, C.MARBLE), 0, Y(107), D1, 0, (.9, .9, .45))
+    C.put(ship, C.lamp(.45, .16), 0, Y(107), D1+.45)
+    clad(ship, "fore", 112.75, -13.6, 13.6, D1, high=(1.28, 2.75))
+    clad(ship, "aft", 96.85, -13.6, 13.6, D1, [(-8.3, 1.4), (0, 1.4), (8.3, 1.4)], low=(.17, 2.75))
     for sg in (-1, 1):
         C.put(ship, C.sideboard(3.0, .9, .5), sg*7, Y(112.4), D1, 180, (3.0, .55, .9))
-        C.put(ship, C.lamp(.6, .2), sg*7, Y(112.4), D1+.9)
-        C.picture(ship, sg*7, Y(112.7), D1+1.8, 180, 1.8, .9, 20+sg)
+        for x in (-1, 1):
+            C.put(ship, C.lamp(.5, .18), sg*7+x*1.1, Y(112.4), D1+.9)
+        C.picture(ship, sg*7, Y(112.73), D1+2.0, 180, 1.5, .85, 20+sg)
+        C.put(ship, C.rug(2.6, 5.0, .3), sg*11.6, Y(105.6), D1+.001)
+        C.put(ship, C.sofa(2.4), sg*12.7, Y(105.6), D1, 90*sg, (2.4, .78, .8))
+        C.put(ship, C.table(.5, .42, C.MARBLE), sg*11.2, Y(105.6), D1, 0, (.8, .8, .42))
+        C.put(ship, C.plant(1.3), sg*12.8, Y(98.0), D1, 0, (.36, .36, .9))
+        C.put(ship, C.plant(1.3), sg*12.8, Y(111.7), D1, 0, (.36, .36, .9))
+        sconces(ship, [(sg*4.2, 96.86, D1+1.9, 0), (sg*2.6, 112.74, D1+1.9, 180)])
+    columns(ship, [(sg*3.3, s) for sg in (-1, 1) for s in (99.4, 110.4)], D1, C1, .17)
+    C.beams(ship, -14.0, 14.0, [Y(s) for s in (98.6, 107.4, 111.2)], C1, .14, .20)
     lamps(ship, "stair_hall", (-8.5, 0, 8.5), (100, 109), C1, 3.2)
+
+
+def couch():
+    """Examination couch: a padded top on a turned pedestal, a roll of linen at its head."""
+    m = C.lathe([(.36, 0), (.36, .03), (.12, .08), (.09, .14), (.09, .55), (.14, .60), (.30, .66)], [C.BRASS]*3+["darkmetal"]*2+[C.BRASS], 20)
+    m.join(C.box(.62, 1.9, .05, "walnut", .015, (0, 0, .685))).join(C.soft(.66, 1.30, .12, C.LEATHER, (0, .28, .77), .05, .010, .06)).join(C.soft(.66, .60, .12, C.LEATHER, (0, 0, 0), .05, .010, .06).turned("x", -22).at(0, -.66, .87))
+    m.join(C.rod((-.36, -.99, .90), (.36, -.99, .90), .008, C.BRASS, 8)).join(C.cyl(.055, .56, C.LINEN, 16).turned("y", 90).at(-.28, -.99, .90))
+    for s in (-1, 1):
+        m.join(C.tube([(s*.30, -.94, .70), (s*.36, -.99, .74), (s*.36, -.99, .90)], .010, C.BRASS, 8, .03))
+    return m
+
+
+def jars(w, seed):
+    """Apothecary's jars with brass lids, and a kidney dish, along a counter."""
+    rng, m = np.random.default_rng(seed), C.Mesh()
+    for k in range(int(w/.17)):
+        q, h, c = .045+.02*rng.random(), .10+.11*rng.random(), (C.CHINA, pal("#5A2A16", .1), pal("#8FA8A0", .12))[int(rng.integers(3))]
+        m.join(C.lathe([(q*.9, 0), (q, .008), (q, h*.8), (q*.75, h*.92), (q*.75, h), (q*.85, h), (q*.85, h+.018), (q*.25, h+.022), (q*.3, h+.036), (0, h+.04)], [c]*5+[C.BRASS]*4, 12).at(-w/2+k*.17, .02*rng.random(), 0))
+    return m
+
+
+def cloche(r=.15):
+    """Domed cover on a serving dish."""
+    return C.lathe([(r*1.25, 0), (r*1.32, .014), (r*1.05, .010), (r, .016), (r, .05), (r*.86, .10), (r*.5, .145), (.012, .155), (.010, .17), (.020, .18), (.014, .195), (0, .197)], [C.CHINA]*2+[pal("#D8D8D4", .12, 1)]*6+[C.BRASS]*3, 24)
+
+
+def pan_rack(w=3.6):
+    """Pans on hooks from two brass rails, hung by rods from the ceiling at z = 0."""
+    m, z = C.Mesh(), -.62
+    for y in (-.16, .16):
+        m.join(C.rod((-w/2, y, z), (w/2, y, z), .012, C.BRASS, 8))
+    for x in (-w/2+.15, w/2-.15):
+        m.join(C.rod((x, -.16, z), (x, .16, z), .010, C.BRASS, 8))
+        for y in (-.16, .16):
+            m.join(C.rod((x, y, z), (x, y, 0), .008, C.BRASS, 8)).join(C.lathe([(.04, 0), (.035, -.012), (.01, -.02)], C.BRASS, 10).flipped().at(x, y, 0))
+    for k in range(8):
+        x, y, r = -w/2+.36+k*(w-.72)/7, .16*(-1)**k, .085+.012*(k % 4)
+        m.join(C.tube([(x, y, z+.012), (x, y+.014, z), (x, y+.004, z-.05)], .004, C.BRASS, 5))
+        g = C.lathe([(0, 0), (r*.92, 0), (r, .010), (r*1.02, .075), (r*.97, .075), (r*.93, .012), (0, .010)], C.COPPER, 20).join(C.box(.024, .19, .007, C.BRASS, .002, (0, r+.085, .062)))
+        m.join(g.turned("x", 90).at(x, y+.045, z-.05-.17-r))
+    return m
 
 
 def columns(ship, pts, z0, z1, r=.22):
     for x, s in pts:
-        m = P.lathe([(r*1.7, 0), (r*1.7, .10), (r*1.15, .16), (r, .3), (r*.9, (z1-z0)*.7), (r*1.2, (z1-z0)-.5), (r*2.6, z1-z0)], ["walnut", C.BRASS, C.BRASS, pal(C.IVORY_C, .4), pal(C.IVORY_C, .4), C.BRASS], 20)
+        m = C.lathe([(r*1.7, 0), (r*1.7, .10), (r*1.15, .16), (r, .3), (r*.9, (z1-z0)*.7), (r*1.2, (z1-z0)-.5), (r*2.6, z1-z0)], ["walnut", C.BRASS, C.BRASS, pal(C.IVORY_C, .4), pal(C.IVORY_C, .4), C.BRASS], 20)
         C.put(ship, m, x, Y(s), z0, 0, (r*2.4, r*2.4, 2.0))
 
 
-def tall_curtains(ship, wins, z0, h, top):
-    if fine():
-        for w in wins:
-            for sg in (1, -1):
-                for s in (w[0]-.24, w[1]+.24):
-                    x = min(HULL.half_width(s, top, .42), HULL.half_width(s, z0+.1, .42))
-                    ship.inside.join(C.curtain(h, .42).moved(chain(T(sg*x, Y(s), z0), rot("z", 90*sg))))
+def tall_curtains(ship, wins):
+    C.curtains(ship, HULL, wins, D2+.05, 4.66, .3, .62)
 
 
 def grand_deck(ship):
@@ -379,27 +692,43 @@ def grand_deck(ship):
     C.divider(ship, HULL, a, D2, C2, inset=.27, dado=3.1)
     # dining saloon: ten round tables of eight
     C.salon(ship, HULL, "dining", "Dining saloon", a, b, D2, C2, 2, win(a, b), **kw)
+    clad(ship, "aft", a+.05, -13.4, 13.4, D2, [(0, 6.6)], low=(.17, 1.0), high=None)
+    clad(ship, "fore", b-.05, -13.4, 13.4, D2, [(0, 2.4)], low=(.17, 1.0))
+    for w in ((1.12, 2.95),):                                      # tall fields over the dado
+        clad(ship, "aft", a+.05, -13.4, 13.4, D2, [(0, 6.6)], low=w)
+        clad(ship, "fore", b-.05, -13.4, 13.4, D2, [(0, 2.4)], low=w)
     C.divider(ship, HULL, b, D2, C2, [dict(name="door_dining", u=0, w=2.4, h=2.8, joins=("dining", "grand_hall"), slide=1)], inset=.27, dado=3.1)
     k = 0
-    for i in range(5):
+    for i in range(4):
         for sg in (-1, 1):
-            x, s = sg*(7.6 if i % 2 else 6.0), 72.2+i*5.2
+            x, s = sg*(8.0 if i % 2 else 6.4), 73.0+i*6.4
             k += 1
             round_table(ship, x, Y(s), D2)
     C.put(ship, C.rug(4.2, 26.0, .4), 0, Y(82.5), D2+.001)
-    C.put(ship, C.sideboard(6, 1.0, .6), 0, Y(68.5), D2, 0, (6, .65, 1.0))
-    C.picture(ship, 0, Y(68.07), D2+2.6, 0, 6.0, 2.0, 12)
+    C.put(ship, C.sideboard(6, 1.0, .6), 0, Y(68.42), D2, 0, (6, .65, 1.0))
+    if fine():
+        for x in (-2.4, -.8, .8, 2.4):
+            ship.inside.join((C.tray(.2) if abs(x) < 1 else cloche(.18)).at(x, Y(68.42), D2+1.0))
+    C.picture(ship, 0, Y(68.05), D2+2.6, 0, 6.0, 2.0, 12)
     for s in (75, 82.4, 89.8):
-        C.put(ship, C.halo(1.7), 0, Y(s), C2)
+        C.put(ship, C.halo(1.5), 0, Y(s), C2)
         lamps(ship, f"dining_{int(s)}", (-8.2, 0, 8.2), (s,), C2, 5.5, 20)
     columns(ship, [(sg*3.2, s) for sg in (-1, 1) for s in (75, 82.4, 89.8)], D2, C2)
     # grand hall
     C.salon(ship, HULL, "grand_hall", "Grand hall", b, c, D2, C2, 2, win(b, c), floor_hole=H1, ceil_hole=H2, **kw)
     guard(ship, H1, D2, -1)
     flight(ship, -6, 100.0, D2, D3, 8.1)
+    C.well(ship, HULL, H2, C2, D3)
+    for w in ((.17, 1.0), (1.12, 2.95)):
+        clad(ship, "aft", b+.05, -13.4, 13.4, D2, [(0, 2.4)], low=w)
+        clad(ship, "fore", c-.05, -13.4, 13.4, D2, [(0, 2.4)], low=w)
+    for sg in (-1, 1):
+        C.picture(ship, sg*6.4, Y(c-.07), D2+2.2, 180, 2.6, 1.3, 90+sg)
+        C.picture(ship, sg*6.4, Y(b+.07), D2+2.2, 0, 2.6, 1.3, 94+sg)
+        sconces(ship, [(sg*x, c-.06, D2+2.2, 180) for x in (10.2,)]+[(sg*x, b+.06, D2+2.2, 0) for x in (10.2,)])
     C.put(ship, C.rug(5.0, 12.0, .4), 0, Y(104.8), D2+.001)
     for sg in (-1, 1):
-        C.put(ship, C.sofa(3.0), sg*12.4, Y(104.8), D2, 90*sg, (3.0, .74, .8))
+        C.put(ship, C.sofa(3.0), sg*12.4, Y(104.8), D2, 90*sg, (3.0, .78, .8))
         C.put(ship, C.plant(1.5), sg*11.6, Y(111.6), D2, 0, (.36, .36, .9))
         C.put(ship, C.plant(1.5), sg*2.6, Y(98), D2, 0, (.36, .36, .9))
     C.put(ship, orrery(), 0, Y(104.8), D2)
@@ -410,22 +739,29 @@ def grand_deck(ship):
     C.salon(ship, HULL, "card_room", "Card room", c, G0, D2, C2, 2, win(c, G0), **kw)
     C.divider(ship, HULL, c, D2, C2, [dict(name="door_cards", u=0, w=2.4, h=2.8, joins=("grand_hall", "card_room"))], inset=.27, dado=3.1)
     C.put(ship, C.bar(9.0), 10.0, Y(124.2), D2, 90, (9.0, .7, 1.1))
-    C.put(ship, C.sideboard(9.0, .95, .5), 12.3, Y(124.2), D2, 90, (9.0, .55, .95))
+    C.put(ship, C.sideboard(9.0, .72, .5), 12.6, Y(124.2), D2, 90, (9.0, .55, .72))      # its top is level with the window sills
     if fine():
-        ship.inside.join(C.bottles(50, 6, 8.4).turned("z", 90).at(12.3, Y(124.2), D2+.95))
-    for i in range(7):
-        C.put(ship, C.stool(), 9.2, Y(120.6+i*1.2), D2, 0, (.3, .3, .74))
-    for i, (x, s) in enumerate(((-8.6, 116.4), (-8.6, 121.6), (-8.6, 126.8), (-8.6, 132), (-3.6, 119), (-3.6, 129.4), (3.4, 119), (3.4, 129.4))):
+        ship.inside.join(C.bottles(30, 6, 8.4).turned("z", 90).at(12.6, Y(124.2), D2+.72))
+    for i in range(6):
+        C.put(ship, C.stool(), 9.2, Y(120.7+i*1.4), D2, 0, (.3, .3, .74))
+    for w in ((.17, 1.0), (1.12, 2.95)):
+        clad(ship, "aft", c+.05, -13.2, 13.2, D2, [(0, 2.4)], low=w)
+        clad(ship, "fore", G0-.05, -12.8, 12.8, D2, [(0, 4.0)], low=w)
+    for sg in (-1, 1):
+        C.picture(ship, sg*6.6, Y(c+.07), D2+2.2, 0, 2.4, 1.2, 98+sg)
+        C.picture(ship, sg*6.6, Y(G0-.07), D2+2.2, 180, 2.4, 1.2, 102+sg)
+        sconces(ship, [(sg*9.4, c+.06, D2+2.2, 0), (sg*9.4, G0-.06, D2+2.2, 180)])
+    for i, (x, s) in enumerate(((-9.0, 117.8), (-9.0, 124.2), (-9.0, 130.6), (-2.2, 121.0), (-2.2, 127.4))):
         C.put(ship, C.rug(2.8, 2.8, .2), x, Y(s), D2+.001)
-        C.put(ship, C.table(.55, .7), x, Y(s), D2, 0, (.8, .8, .7))
-        C.put(ship, C.lamp(.36, .13), x, Y(s), D2+.7)
+        C.put(ship, card_table(i), x, Y(s), D2, 0, (.9, .9, .72))
         for q in range(4):
-            t = math.radians(45+90*q)
-            C.put(ship, C.armchair(), x+1.15*math.cos(t), Y(s)+1.15*math.sin(t), D2, 45+90*q+90, (.7, .62, .8))
+            t = math.radians(90*q)
+            C.put(ship, C.chair(), x+.72*math.cos(t), Y(s)+.72*math.sin(t), D2, 90*q+90, (.46, .46, .8))
     for s in (118, 130):
         C.put(ship, C.halo(1.4), 0, Y(s), C2)
         lamps(ship, f"cards_{s}", (-8.6, 0, 9.4), (s,), C2, 5.5, 20)
     columns(ship, [(sg*6.0, s) for sg in (-1, 1) for s in (118, 130)], D2, C2)
+    on_wall(ship, 1.6, c+.05, D2, 0)
     # the saloon under the glass
     C.salon(ship, HULL, "saloon", "Saloon", G0, 162.0, D2, C2, 2, (), sides=(), light=False, beams=False, ceil="skip", inset=.3)
     C.divider(ship, HULL, G0, D2, C2, [dict(name="arch_saloon", u=0, w=4.0, h=3.4, leaf=False, joins=())], inset=.3, dado=3.6)
@@ -450,22 +786,40 @@ def grand_deck(ship):
     for sg in (-1, 1):
         for i, s in enumerate((139, 143, 147, 151)):
             x = HULL.half_width(s, D2+.4, .3)-1.6
-            C.put(ship, C.armchair(), sg*x, Y(s-.75), D2, -90*sg+35*sg, (.75, .65, .8))
-            C.put(ship, C.armchair(), sg*x, Y(s+.75), D2, -90*sg-35*sg, (.75, .65, .8))
-            C.put(ship, C.table(.3, .5), sg*(x+.5), Y(s), D2, 0, (.4, .4, .5))
-            C.put(ship, C.lamp(), sg*(x+.5), Y(s), D2+.5)
+            C.put(ship, C.armchair(), sg*x, Y(s-.35), D2, -70*sg, (.74, .70, .8))      # turned to the glass
+            C.put(ship, C.table(.3, .5), sg*(x+.1), Y(s+.45), D2, 0, (.4, .4, .5))
+            C.put(ship, C.lamp(), sg*(x+.1), Y(s+.45), D2+.5)
         C.put(ship, C.plant(1.8), sg*4.0, Y(136.6), D2, 0, (.36, .36, .9))
-    tall_curtains(ship, win(a, G0), D2+.12, 4.4, 2.4)
+    for p, q in ((a, b), (b, c), (c, G0)):
+        tall_curtains(ship, win(p, q))
 
 
-def round_table(ship, x, y, z, n=8):
-    m = C.table(.95, .75).join(P.cyl(.93, .012, C.CHINA, 32).at(z=.751)).join(C.lamp(.36, .12).at(0, 0, .763))
-    for k in range(n):
-        t = 360*k/n+22.5
-        m.join(C.chair().at(0, -1.12, 0).turned("z", t))
+def card_table(seed=0):
+    """Square table with a baize top in a walnut rim, a hand of cards out on it."""
+    m = C.lathe([(.26, 0), (.26, .02), (.08, .05), (.045, .10), (.06, .34), (.035, .48), (.06, .58), (.20, .66)], [C.BRASS]*2+["walnut"]*5, 16)
+    q = lambda e, z: [(x, y, z) for x, y in C.offset(P.rounded(.92, .92, .08, 4), e)]
+    m.join(C.loft([q(.02, .66), q(0, .675), q(0, .705), q(.012, .715), q(.075, .715), q(.080, .708)], "walnut", False, True, False)).join(P.slab([(x, y) for x, y, _ in q(.078, 0)], .700, .708, pal("#2F4A3C", .95)))
+    if fine():
+        rng = np.random.default_rng(seed)
+        for k in range(4):                                         # four fans of cards and the pack
+            for i in range(3):
+                m.join(P.sheet([(-.029, .046), (.029, .046), (.029, .134), (-.029, .134)], [], .7095+.0032*i, C.CHINA if k != 1 else pal("#7A2A22", .5)).turned("z", (i-1)*15).at(0, -.38, 0).turned("z", 90*k+rng.uniform(-8, 8)))
+        m.join(C.box(.058, .088, .022, pal("#7A2A22", .5), .002, (.05, .02, .7195)).turned("z", 25))
+        for k in range(4):
+            m.join(C.cyl(.02, .004+.004*k, (C.IVORY, C.COPPER, pal("#26303E", .6), C.BRASS)[k], 12).at(-.12+.05*(k % 2), .03+.05*(k//2), .709))
+    return m
+
+
+def round_table(ship, x, y, z, n=6):
+    """Table for six under a cloth that hangs in folds, laid for dinner."""
+    k = 48 if fine() else 24
+    ring = lambda r, h, w: [((r+w*math.cos(i*math.pi/3))*math.cos(2*math.pi*i/k), (r+w*math.cos(i*math.pi/3))*math.sin(2*math.pi*i/k), h) for i in range(k)]
+    m = C.lathe([(.42, 0), (.40, .03), (.07, .08), (.055, .5)], [C.BRASS, "walnut", "walnut"], 20).join(C.loft([ring(.985, .46, .022), ring(.95, .735, .002), ring(.93, .752, 0)], C.LINEN, True, False, True)).join(C.lamp(.40, .13).at(0, 0, .752))
+    for i in range(n):
+        a = 360*i/n+30
+        m.join(C.chair().at(0, -1.17, 0).turned("z", a))
         if fine():
-            m.join(P.lathe([(.12, 0), (.125, .012), (0, .008)], C.CHINA, 12).at(0, -.68, .765).turned("z", t))
-            m.join(P.lathe([(.03, 0), (.004, .08), (.032, .11), (.03, .17)], "glassclear", 6).at(.15, -.58, .765).turned("z", t))
+            m.join(C.place_setting().at(0, -.70, .753).turned("z", a))
     C.put(ship, m, x, y, z)
     ship.solid((x, y, z+.4), (2.2, 2.2, .8), None, kind="furniture")
 
@@ -477,7 +831,7 @@ def bridge_deck(ship):
     C.salon(ship, HULL, "library", "Library", a, b, D3, C3, 3, win(a, b), inset=.3, floor_hole=H2, beams=False)
     guard(ship, H2, D3, 1)
     for x in (-9.5, -6.2, -2.6, 2.6, 6.2, 9.5):
-        C.put(ship, books(2.6, 2.4, int(x*10)), x, Y(a+.3), D3, 0, (2.6, .4, 2.4))
+        C.put(ship, C.bookcase(2.6, 2.4, int(x*10)+100), x, Y(a+.25), D3, 0, (2.6, .4, 2.4))
     for sg in (-1, 1):
         s = 106 if sg > 0 else 113
         C.put(ship, C.rug(4.0, 4.0, .3), sg*8, Y(s), D3+.001)
@@ -485,12 +839,20 @@ def bridge_deck(ship):
         C.put(ship, C.lamp(.5, .18), sg*8, Y(s), D3+.5)
         for q in range(4):
             t = math.radians(90*q)
-            C.put(ship, C.armchair(), sg*8+1.4*math.cos(t), Y(s)+1.4*math.sin(t), D3, 90*q+90, (.75, .65, .8))
+            C.put(ship, C.armchair(), sg*8+1.4*math.cos(t), Y(s)+1.4*math.sin(t), D3, 90*q+90, (.74, .70, .8))
     C.put(ship, C.rug(6.5, 13.0, .4), 0, Y(107), D3+.001)
+    clad(ship, "fore", b-.05, -12.6, 12.6, D3, [(0, 1.8)], low=(.17, 2.6))
+    for sg in (-1, 1):
+        C.picture(ship, sg*5.6, Y(b-.07), D3+1.9, 180, 2.2, 1.2, 110+sg)
+        sconces(ship, [(sg*x, b-.06, D3+1.9, 180) for x in (3.4, 7.8)])
+    if fine():
+        for s in (105.6, 108.4):
+            ship.inside.join(C.lamp(.46, .17).at(0, Y(s), D3+.755))
+        ship.inside.join(C.globe(.17).at(.1, Y(107.0), D3+.755))
     C.put(ship, C.dining_table(5.0, 1.5), 0, Y(107), D3, 0, (1.5, 5.0, .78))
-    for k in range(4):
+    for k in range(3):
         for sg in (-1, 1):
-            C.put(ship, C.chair(), sg*1.0, Y(105.2+k*1.2), D3, 90*sg, (.45, .45, .8))
+            C.put(ship, C.chair(), sg*1.0, Y(105.4+k*1.6), D3, 90*sg, (.45, .45, .8))
     # winter garden
     C.salon(ship, HULL, "garden", "Winter garden", b, G0, D3, C3, 3, win(b, G0), inset=.3, floor="lining", low=pal("#3F5A4C", .7), beams=False)
     C.divider(ship, HULL, b, D3, C3, [dict(name="door_garden", u=0, w=1.8, h=2.3, joins=("library", "garden"))], inset=.27)
@@ -499,23 +861,22 @@ def bridge_deck(ship):
     ship.solid((0, Y(125.6), D3+.6), (3.9, 3.9, 1.2), kind="furniture")
     for sg in (-1, 1):
         for s in (119.5, 125.5, 131.5):
-            bed = P.box(3.2, 4.2, .5, "walnut", .02, (0, 0, .25)).join(P.box(3.0, 4.0, .02, pal("#2E2219", .95), 0, (0, 0, .5)))
-            for _ in range(16 if fine() else 4):
-                bed.join(C.plant(.7+1.0*rng.random()).turned("z", 360*rng.random()).at(rng.uniform(-1.3, 1.3), rng.uniform(-1.8, 1.8), .26))
-            C.put(ship, bed, sg*7.4, Y(s), D3, 0, (3.2, 4.2, 1.2))
-            C.put(ship, C.sofa(1.8), sg*4.6, Y(s), D3, 90*sg, (1.8, .74, .8))
+            C.put(ship, planter(rng), sg*7.4, Y(s), D3, 0, (3.2, 4.2, 1.2))
+            C.put(ship, C.sofa(1.8), sg*4.6, Y(s), D3, 90*sg, (1.8, .78, .8))
     # bridge: a gallery above the saloon, open at the front
     end = 151.0
     C.salon(ship, HULL, "bridge", "Bridge", G0, end, D3, C3, 3, (), inset=.9, sides=(), light=False, beams=False, ceil="skip")
     ship.inside.join(rooms.floor(HULL, G0, end, D3-.28, .87, pal(C.IVORY_C, .6), False))
+    for z0, z1 in ((C2, D3-.02), (C3, NOSE.roof(G0, .3)-.01)):      # the bulkhead goes on between the decks and up to the roof
+        C.divider(ship, HULL, G0, z0, z1, inset=.3, mats=(C.CREAM, C.CREAM), solid=False, skirt=False)
     C.divider(ship, HULL, G0, D3, C3, [dict(name="door_bridge", u=0, w=1.6, h=2.3, joins=("garden", "bridge"), airtight=True)], inset=.3)
     edge = [s for s in np.linspace(G0+.2, end, 8)]
     for sg in (-1, 1):
         C.rail(ship, [(sg*(HULL.half_width(s, D3, 1.0)), Y(s)) for s in edge], D3)
-        ship.inside.join(P.tube([(sg*HULL.half_width(s, D3, .88), Y(s), D3-.14) for s in edge], .14, C.BRASS, 8))
+        ship.inside.join(C.tube([(sg*HULL.half_width(s, D3, .88), Y(s), D3-.14) for s in edge], .14, C.BRASS, 8))
     w = HULL.half_width(end, D3, 1.0)
-    C.rail(ship, [(-w, Y(end-.05)), (w, Y(end-.05))], D3)
-    ship.inside.join(P.box(2*w+.3, .1, .28, C.BRASS, .02, (0, Y(end), D3-.14)))
+    C.rail(ship, [(q, Y(end-.05)) for q in (-w, -1.1, 1.1, w)], D3, wood=.018)      # no post in front of the pilot
+    ship.inside.join(C.box(2*w+.3, .1, .28, C.BRASS, .02, (0, Y(end), D3-.14)))
     C.put(ship, C.rug(5.0, 8.0, .4), 0, Y(142), D3+.001)
     C.console(ship, "helm", 0, Y(149.7), D3, 3.0, .66, 5, .5, 55)
     for sg, n in ((-1, "left"), (1, "right")):
@@ -532,37 +893,71 @@ def bridge_deck(ship):
         ship.lamp(f"light_bridge_{k+1}", (0, Y(s), D3+2.2), "#FFD9A8", 5.5, 14)
 
 
+def planter(rng, w=3.2, l=4.2):
+    """Walnut bed on a plinth with moulded sides and a capping you can lean on, full of leaves of three kinds."""
+    m = C.box(w-.16, l-.16, .08, DARK, 0, (0, 0, .04)).join(C.box(w-.02, l-.02, .38, "walnut", 0, (0, 0, .26)))
+    for a, u, d in ((0, w, l), (90, l, w), (180, w, l), (270, l, w)):
+        n = round(u/1.05)
+        for k in range(n):
+            m.join(C.on_front(C.raised(u/n-.06, .36, "walnut"), (k-(n-1)/2)*u/n, d/2-.01, .29).turned("z", a))
+        m.join(C.box(u+.06, .14, .04, "walnut", .010, (0, d/2-.04, .53)).turned("z", a))
+    m.join(C.box(w-.14, l-.14, .06, C.SOIL, 0, (0, 0, .47)))
+    for i in range(9 if fine() else 3):
+        h, kind = .55+.75*rng.random(), ("broad", "sword", "fern")[int(rng.integers(3))]
+        m.join(C.leaves(h, 9, int(rng.integers(99)), kind, (C.LEAF, pal("#55703F", .7), pal("#4B6B52", .7))[int(rng.integers(3))]).at(rng.uniform(-w/2+.35, w/2-.35), rng.uniform(-l/2+.35, l/2-.35), .49))
+    return m
+
+
 def orchard(rng):
-    """Round planter with a small tree, benches of walnut round it."""
-    m = P.lathe([(1.5, 0), (1.5, .5), (1.95, .5), (1.95, .44), (1.55, .43)], "walnut", 40).join(P.cyl(1.5, .02, pal("#2E2219", .95), 32).at(z=.44))
-    m.join(P.tube([(0, 0, .4), (.06, .03, 1.1), (-.04, .05, 1.7), (.02, 0, 2.1)], .07, pal("#5B4634", .9), 8, .3))
-    for k in range(40 if fine() else 8):
-        a, q, z = 2.4*k, .25+.75*rng.random(), 1.75+.85*rng.random()
-        m.join(P.slab([(-.02, 0), (.02, 0), (.14, .22), (0, .46), (-.14, .22)], -.003, .003, C.LEAF).turned("x", 20+50*rng.random()).turned("z", 57.3*a).at(q*math.cos(a), q*math.sin(a), z))
-        if k % 4 == 0:
-            m.join(P.rod((0, 0, 1.6), (q*math.cos(a), q*math.sin(a), z), .018, pal("#5B4634", .9), 5))
+    """Round planter with a small tree, a walnut bench round it."""
+    m = C.lathe([(1.42, 0), (1.42, .08), (1.5, .08), (1.5, .52), (1.44, .54), (1.40, .52)], [DARK]+["walnut"]*4, 40)
+    m.join(C.lathe([(1.50, .40), (1.92, .40), (1.96, .42), (1.96, .435), (1.92, .45), (1.50, .45)], "walnut", 40)).join(C.lathe([(1.41, .48), (0, .52)], C.SOIL, 24))
     for k in range(10):
-        m.join(C.plant(.6+.4*rng.random()).at(1.15*math.cos(.63*k), 1.15*math.sin(.63*k), .22))
+        a = 36*k
+        m.join(C.turned(.40, .035).at(1.82, 0, 0).turned("z", a)).join(C.box(.40, .05, .05, "walnut", 0, (1.70, 0, .375)).turned("z", a))
+    bark = pal("#5B4634", .9)
+    m.join(C.tube([(0, 0, .4), (.06, .03, 1.1), (-.04, .05, 1.7), (.02, 0, 2.1)], .075, bark, 10, .3))
+    for k in range(9 if fine() else 4):                            # boughs, each with its spray of leaves
+        a, q, z = 2.4*k, .45+.45*rng.random(), 1.85+.65*rng.random()
+        tip = (q*math.cos(a), q*math.sin(a), z)
+        m.join(C.tube([(0, .02, 1.35+.05*k), (tip[0]*.5, tip[1]*.5, z-.12), tip], .022, bark, 6, .1))
+        m.join(C.leaves(.42, 14, k, "broad").at(*tip)).join(C.leaves(.34, 9, k+20, "broad", pal("#55703F", .7)).moved(np.diag([1, 1, -1.0, 1])).at(*tip))
+    for k in range(9):
+        m.join(C.leaves(.35+.2*rng.random(), 9, k+40, ("fern", "broad")[k % 2]).at(1.12*math.cos(.7*k), 1.12*math.sin(.7*k), .49))
     return m
 
 
-def books(w, h, seed):
-    rng = np.random.default_rng(abs(seed))
-    m = P.box(w, .36, h, "walnut", .015, (0, -.02, h/2))
-    cols = ("#5A2A1E", "#2F4238", "#7A5A32", "#2C3440", "#8A7A5C", "#4A1F1F")
-    for r in range(5):
-        z = .12+r*(h-.2)/5
-        m.join(P.box(w-.1, .012, (h-.2)/5-.05, DARK, 0, (0, .165, z+(h-.2)/10-.02)))
-        x = -w/2+.08
-        while x < w/2-.12:
-            t = .10+.12*rng.random()
-            k = (h-.2)/5*(.62+.22*rng.random())
-            m.join(P.box(t-.008, .06, k, pal(cols[int(rng.integers(6))], .7), 0, (x+t/2, .19, z+k/2)))
-            x += t
-    return m
+def _walls():
+    """Faces of the bulkheads that furniture stands against: axis, direction into the wall, where, floor, ceiling, from, to."""
+    k, s0, s1, b, c = KX-.05, PIER(5), PIER(13), PIER(13), PIER(18)
+    out = [(1, e, Y(s)-e*.05, lo, hi, -14, 14) for s, e, lo, hi in ((52, -1, D0, C0), (66, 1, D0, C0), (66, -1, D0, C0), (84, 1, D0, C0), (84, -1, D0, C0), (c, 1, D0, C0), (s0, -1, D1, C1), (84, 1, D1, C1), (84, -1, D1, C1), (s1, 1, D1, C1),
+            (s1, -1, D1, C1), (c, 1, D1, C1), (PIER(4), -1, D2, C2), (b, 1, D2, C2), (b, -1, D2, C2), (c, 1, D2, C2), (c, -1, D2, C2), (G0, 1, D2, C2), (b, -1, D3, C3), (PIER(19), 1, D3, C3), (G0, -1, D3, C3))]
+    return out+[(0, e, e*k, D0, C0, Y(52), Y(c)) for e in (-1, 1)]
+
+
+WALLS = _walls()
+
+
+def undersides(ship):
+    """Leave out faces nobody can see: those that look straight down less than a metre above a deck, and backs that stand against a wall."""
+    m, decks = ship.inside, np.array((D0, D1, D2, D3))
+    v, keep = np.array(m.v), []
+    for f in m.f:
+        p = v[list(f[0])]
+        n = np.cross(p[1]-p[0], p[-1]-p[0])
+        l, z = np.linalg.norm(n), p[:, 2].mean()
+        below = decks[decks <= z+.02]
+        if l < 1e-9 or any(n[a]*e > .985*l and lo-.05 < p[:, 2].min() and p[:, 2].max() < hi+.05 and np.all((c-p[:, a])*e > -.03) and np.all((c-p[:, a])*e < .075)
+                           and q0 < p[:, 1-a].min() and p[:, 1-a].max() < q1 for a, e, c, lo, hi, q0, q1 in WALLS):
+            continue
+        if not (l > 1e-9 and n[2] < -.985*l and len(below) and z-below[-1] < .95):
+            keep.append(f)
+    m.f = keep
 
 
 def build():
+    C.set_soft(0)
+    set_round(.6)
     ship = Ship("nocturne", "Calloway & Finch", LENGTH, GROUND, flies=("vtol",))
     ship.atlas, hull, regs, keel = paint()
     outside(ship, hull.uv, regs, keel.uv)
@@ -573,4 +968,7 @@ def build():
         bridge_deck(ship)
     else:                                                          # only moving outside parts matter from afar
         gangway(ship)
+    if fine():
+        door_post(ship)
+        undersides(ship)
     return C.finish(ship)
