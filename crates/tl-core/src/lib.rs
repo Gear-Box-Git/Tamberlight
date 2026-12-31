@@ -10,6 +10,7 @@ pub mod make;
 pub mod msg;
 pub mod person;
 pub mod ship;
+pub mod test;
 pub mod social;
 
 pub use frame::{FrameId, Pose, Velocity};

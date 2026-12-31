@@ -69,6 +69,8 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
         && a.vel.angular.distance(b.vel.angular) < 0.001
         && a.pose.rot.dot(b.pose.rot).abs() > 1.0 - 1.0e-7
         && (a.fuel - b.fuel).abs() < 1.0
+        && (a.hull - b.hull).abs() < 0.001
+        && a.faults == b.faults
         && a.visible.mode == b.visible.mode
         && a.landing.is_some() == b.landing.is_some()
         && a.burn.is_some() == b.burn.is_some()

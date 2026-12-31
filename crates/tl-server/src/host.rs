@@ -2,7 +2,7 @@ use crate::{
     cluster::{Cluster, Strangers},
     game::{Game, Start},
     preview::Preview,
-    save::claim,
+    save::{claim, Kind},
 };
 use std::{
     collections::{BTreeSet, HashSet},
@@ -31,8 +31,8 @@ pub struct HostOptions {
     pub start: Start,
     /// Unfinished features to switch on.
     pub previews: BTreeSet<Preview>,
-    /// A single-player world. Its save and an online one are never opened as each other.
-    pub solo: bool,
+    /// Online, single player or for tests. No save is ever opened as another kind.
+    pub kind: Kind,
 }
 
 /// A game that is online.
@@ -66,9 +66,10 @@ fn save_file(folder: &Path, n: usize) -> PathBuf {
 }
 
 fn open(options: &HostOptions, n: usize, now: u64) -> Result<Game<SqliteStore>, String> {
+    let testing = options.kind == Kind::Test;
     // The save is opened first: its lock is what stops a second server on one folder.
     let mut store = SqliteStore::open(save_file(&options.folder, n)).map_err(|e| e.to_string())?;
-    claim(&mut store, options.solo)?;
+    claim(&mut store, options.kind)?;
     let content = Content::load(&options.data).map_err(|e| e.0)?;
     let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, now)?;
     game.start = options.start;
@@ -79,7 +80,14 @@ fn open(options: &HostOptions, n: usize, now: u64) -> Result<Game<SqliteStore>, 
         game.social = Some(tl_social::Rules::load(&options.data)?);
     }
     for preview in &options.previews {
-        game.turn_on(*preview)?;
+        match game.turn_on(*preview) {
+            // Not every name has something behind it yet.
+            Err(why) if testing => eprintln!("{why}"),
+            result => result?,
+        }
+    }
+    if testing {
+        game.allow_tests();
     }
     Ok(game)
 }
@@ -91,12 +99,16 @@ fn limits(players: usize, shards: usize) -> Limits {
 }
 
 impl Host {
-    pub fn start(options: HostOptions) -> Result<Self, String> {
+    pub fn start(mut options: HostOptions) -> Result<Self, String> {
         fs::create_dir_all(&options.folder).map_err(|e| format!("{}: {e}", options.folder.display()))?;
         // Copies that were run before stay open, since people's ships are in them.
         let before = (0..).take_while(|n| save_file(&options.folder, *n).exists()).count();
         let shards = options.shards.max(before).max(1);
         let now = unix_now();
+        if options.kind == Kind::Test {
+            // Everything unfinished is there to be tried.
+            options.previews = Preview::ALL.into();
+        }
         tl_world::set_outposts(options.previews.contains(&Preview::Outposts));
         let games = (0..shards).map(|n| open(&options, n, now)).collect::<Result<_, _>>()?;
         let mut games = Cluster::new(games, limits(options.players, shards));
@@ -142,6 +154,12 @@ impl Host {
                     let result = self.games.request(account, tx, action);
                     self.deliver();
                     self.net.reply(account, id, result);
+                    // Only test worlds do this, and they have one copy.
+                    if self.game().take_jump() {
+                        for who in &self.online {
+                            self.net.refuse(*who, RefuseReason::Restarting);
+                        }
+                    }
                 }
             }
             // In order, so a `Leave` never overtakes what was said before it.

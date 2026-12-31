@@ -89,7 +89,7 @@ fn two_crews_beat_raiders_together_on_a_bad_connection() {
         shards: 1,
         start: Start::Seat,
         previews: [Preview::Combat].into(),
-        solo: false,
+        kind: tl_server::save::Kind::Online,
     })
     .unwrap();
     let link = BadLink::start(host.net().local_addr().unwrap(), Quality::new(150, 15, 3.0)).unwrap();

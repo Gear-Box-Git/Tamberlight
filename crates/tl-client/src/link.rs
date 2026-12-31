@@ -110,6 +110,8 @@ impl Link for Net {
 pub struct HostedOptions {
     /// The single-player world, which never opens as an online one.
     pub solo: bool,
+    /// The world for trying things, which only opens as that.
+    pub test: bool,
     /// Other computers can join, at the usual port.
     pub open: bool,
     /// Names of unfinished features to switch on.
@@ -135,12 +137,15 @@ impl Hosted {
     pub fn start(program: &Path, data: &Path, folder: &Path, name: &str, options: HostedOptions) -> Result<Self, String> {
         let program = program.join(format!("tamberlight-server{}", std::env::consts::EXE_SUFFIX));
         let mut command = Command::new(&program);
-        let open = options.open && !options.solo;
+        let open = options.open && !options.solo && !options.test;
         let (port, bind) = if open { (DEFAULT_PORT, "0.0.0.0") } else { (0, "127.0.0.1") };
         command.args(["--port", &port.to_string(), "--bind", bind, "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
         command.args(["--start", if options.seated { "seat" } else { "flat" }]);
         if options.solo {
             command.arg("--solo");
+        }
+        if options.test {
+            command.arg("--test");
         }
         for name in &options.previews {
             command.args(["--preview", name]);

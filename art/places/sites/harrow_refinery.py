@@ -67,7 +67,7 @@ def furnish(p):
     p.put("hp_stove", (-24.9, F, 8.9), -135)
     p.put("hp_job_board", (-30, F, 9.8), 180)
     p.point("term_jobs", "terminal", (-30, F, 8.9), 1.8, label="Job board")
-    p.put("pr_locker", (-35.4, F, 8.8), 90)
+    p.put("pr_locker", (-35.52, F, 8.8), 90)
     p.put("hp_bucket", (-25.0, F, 3.0))
     # stores
     p.put("hp_counter", (-19.6, F, 7.6), 180)
@@ -109,7 +109,7 @@ def furnish(p):
     # control room
     p.put("hp_desk", (-12.4, F, -9.3))
     p.point("term_control", "terminal", (-12.4, F, -8.2), 1.8, label="Furnace control")
-    p.put("pr_locker", (-15.4, F, -6.4), 90)
+    p.put("pr_locker", (-15.53, F, -6.4), 90)
 
 
 def furnace_floor(p):
@@ -206,9 +206,9 @@ def pier(p):
         if i % 8 in (3, 4):
             continue
         c = ("orange", "white", "orange", "teal", "green")[g.integers(5)]
-        p.put(f"pr_crate_{c}", (x, G, -1.1), g.random() * 8 - 4, tint=0.8)
+        p.put(f"pr_crate_{c}", (x, G, -1.1), g.random() * 4 - 2, tint=0.8)
         if g.random() < 0.55:
-            p.put(f"pr_crate_{('orange', 'white')[g.integers(2)]}", (x, G + 1.25, -1.1), g.random() * 10 - 5, tint=0.7)
+            p.put(f"pr_crate_{('orange', 'white')[g.integers(2)]}", (x, G + 1.25, -1.1), g.random() * 4 - 2, tint=0.7)
     p.put("hp_scale", (56, G, -0.4))
     p.point("term_scale", "terminal", (56, G, 0.8), 1.8, label="Public scale")
     p.point("bay_pier", "bay", (end - 2, G, 0.6), 2.5, label="Freighter clamp")
@@ -308,8 +308,8 @@ def yard(p):
     for i, (x, z) in enumerate(spots):
         for k in range(2 + int(g.integers(3))):
             c = ("orange", "white", "orange", "teal")[g.integers(4)]
-            at = (x + 1.5 * (k % 2) + 0.2 * g.random(), 1.25 * (k // 3), z + 1.5 * (k // 2 % 2))
-            p.put(f"pr_crate_{c}", at, g.random() * 14 - 7, tint=0.65 + 0.25 * g.random())
+            at = (x + 1.5 * (k % 3 % 2) + (0.04 if k < 3 else 0.0) * g.random(), 1.25 * (k // 3), z + 1.5 * (k % 3 // 2))
+            p.put(f"pr_crate_{c}", at, g.random() * 5 - 2.5, tint=0.65 + 0.25 * g.random())
     for _ in range(46):
         x, z = -60 + 142 * g.random(), -42 + 104 * g.random()
         if (-48 < x < 80 and z < 12) or (-14 < x < 62 and z < 60) or (-38 < x < 0 and z < 34):

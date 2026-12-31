@@ -359,6 +359,13 @@ impl Combat {
         self.missiles.retain(|_, m| m.fly.target != Some(id));
     }
 
+    /// Whole and stocked, in the middle of a fight if need be: for test worlds.
+    pub fn keep_whole(&mut self, id: EntityId) {
+        if let Some(h) = self.ships.get_mut(&id) {
+            h.sys = dock::mended(&h.sys, &h.spec);
+        }
+    }
+
     fn report(&mut self, world: &World) {
         let mut made = Vec::new();
         // Ships take turns, so that a crowd's reports do not all come in one tick.
