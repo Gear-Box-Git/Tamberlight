@@ -1,0 +1,372 @@
+{
+ "bed/cave": {
+  "bus": "World",
+  "files": [
+   "bed/cave.ogg"
+  ],
+  "gain": 0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 44.0
+ },
+ "cave/drip": {
+  "bus": "World",
+  "files": [
+   "cave/drip.1.ogg",
+   "cave/drip.2.ogg",
+   "cave/drip.3.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 4,
+  "seconds": 1.966
+ },
+ "foot/fall": {
+  "bus": "Foot",
+  "files": [
+   "foot/fall.1.ogg",
+   "foot/fall.2.ogg",
+   "foot/fall.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4,
+  "seconds": 0.636
+ },
+ "foot/helmet_off": {
+  "bus": "Foot",
+  "files": [
+   "foot/helmet_off.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.946
+ },
+ "foot/helmet_on": {
+  "bus": "Foot",
+  "files": [
+   "foot/helmet_on.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 2,
+  "seconds": 1.806
+ },
+ "knock/hard": {
+  "bus": "Ship",
+  "files": [
+   "knock/hard.1.ogg",
+   "knock/hard.2.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 10,
+  "seconds": 1.115
+ },
+ "knock/hull": {
+  "bus": "Ship",
+  "files": [
+   "knock/hull.1.ogg",
+   "knock/hull.2.ogg",
+   "knock/hull.3.ogg",
+   "knock/hull.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 6,
+  "seconds": 0.38
+ },
+ "knock/scrape": {
+  "bus": "Ship",
+  "files": [
+   "knock/scrape.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 8,
+  "seconds": 14.0
+ },
+ "place/terminal": {
+  "bus": "World",
+  "files": [
+   "place/terminal.ogg"
+  ],
+  "gain": -6,
+  "loop": true,
+  "radius": 1.5,
+  "seconds": 16.0
+ },
+ "place/vent": {
+  "bus": "World",
+  "files": [
+   "place/vent.ogg"
+  ],
+  "gain": -3,
+  "loop": true,
+  "radius": 2.5,
+  "seconds": 16.0
+ },
+ "step/water_land": {
+  "bus": "Foot",
+  "files": [
+   "step/water_land.1.ogg",
+   "step/water_land.2.ogg",
+   "step/water_land.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4.0,
+  "seconds": 0.755
+ },
+ "step/water_run": {
+  "bus": "Foot",
+  "files": [
+   "step/water_run.1.ogg",
+   "step/water_run.2.ogg",
+   "step/water_run.3.ogg",
+   "step/water_run.4.ogg",
+   "step/water_run.5.ogg",
+   "step/water_run.6.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3.0,
+  "seconds": 0.359
+ },
+ "step/water_walk": {
+  "bus": "Foot",
+  "files": [
+   "step/water_walk.1.ogg",
+   "step/water_walk.2.ogg",
+   "step/water_walk.3.ogg",
+   "step/water_walk.4.ogg",
+   "step/water_walk.5.ogg",
+   "step/water_walk.6.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.0,
+  "seconds": 0.519
+ },
+ "swim/splash": {
+  "bus": "Foot",
+  "files": [
+   "swim/splash.1.ogg",
+   "swim/splash.2.ogg",
+   "swim/splash.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 5,
+  "seconds": 1.432
+ },
+ "swim/stroke": {
+  "bus": "Foot",
+  "files": [
+   "swim/stroke.1.ogg",
+   "swim/stroke.2.ogg",
+   "swim/stroke.3.ogg",
+   "swim/stroke.4.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2.5,
+  "seconds": 0.887
+ },
+ "swim/under": {
+  "bus": "Foot",
+  "files": [
+   "swim/under.ogg"
+  ],
+  "gain": -2,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 26.0
+ },
+ "tool/away": {
+  "bus": "Foot",
+  "files": [
+   "tool/away.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.451
+ },
+ "tool/beam": {
+  "bus": "World",
+  "files": [
+   "tool/beam.ogg"
+  ],
+  "gain": -2,
+  "loop": true,
+  "radius": 3,
+  "seconds": 9.0
+ },
+ "tool/cutter": {
+  "bus": "World",
+  "files": [
+   "tool/cutter.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 6,
+  "seconds": 9.0
+ },
+ "tool/drill": {
+  "bus": "World",
+  "files": [
+   "tool/drill.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 7,
+  "seconds": 10.0
+ },
+ "tool/med": {
+  "bus": "World",
+  "files": [
+   "tool/med.ogg"
+  ],
+  "gain": -2,
+  "loop": true,
+  "radius": 2,
+  "seconds": 12.0
+ },
+ "tool/out": {
+  "bus": "Foot",
+  "files": [
+   "tool/out.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.47
+ },
+ "tool/patch": {
+  "bus": "World",
+  "files": [
+   "tool/patch.ogg"
+  ],
+  "gain": -2,
+  "loop": true,
+  "radius": 3,
+  "seconds": 9.0
+ },
+ "tool/scan": {
+  "bus": "World",
+  "files": [
+   "tool/scan.ogg"
+  ],
+  "gain": -2,
+  "loop": true,
+  "radius": 2,
+  "seconds": 8.0
+ },
+ "weather/grit": {
+  "bus": "Outside",
+  "files": [
+   "weather/grit.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 24.0
+ },
+ "weather/gust": {
+  "bus": "Outside",
+  "files": [
+   "weather/gust.1.ogg",
+   "weather/gust.2.ogg",
+   "weather/gust.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 4.2
+ },
+ "weather/storm": {
+  "bus": "Outside",
+  "files": [
+   "weather/storm.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 40.0
+ },
+ "weather/wind": {
+  "bus": "Outside",
+  "files": [
+   "weather/wind.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 40.0
+ },
+ "wick/arrive": {
+  "bus": "Ship",
+  "files": [
+   "wick/arrive.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 5,
+  "seconds": 4.611
+ },
+ "wick/down": {
+  "bus": "Ship",
+  "files": [
+   "wick/down.1.ogg",
+   "wick/down.2.ogg",
+   "wick/down.3.ogg",
+   "wick/down.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 5,
+  "seconds": 2.634
+ },
+ "wick/ember": {
+  "bus": "Outside",
+  "files": [
+   "wick/ember.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4,
+  "seconds": 1.907
+ },
+ "wick/glass": {
+  "bus": "Ship",
+  "files": [
+   "wick/glass.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 3,
+  "seconds": 24.0
+ },
+ "wick/snuffed": {
+  "bus": "Ship",
+  "files": [
+   "wick/snuffed.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 6,
+  "seconds": 1.728
+ },
+ "wick/warm": {
+  "bus": "Ship",
+  "files": [
+   "wick/warm.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 5,
+  "seconds": 24.0
+ }
+}

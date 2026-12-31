@@ -57,6 +57,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	var node: Node3D = crates[id] if crates.has(id) else _ship(id, kind["model"])
 	nodes[id] = node
 	add_child(node)
+	_appeared[id] = _now()
 	Game.follow(id, node)
 	if ships.has(id):
 		VfxRoot.current.fit(id, node)
@@ -145,7 +146,11 @@ func _on_event(event: Dictionary) -> void:
 			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
 			places[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
 		"PointChanged" when ships.has(event["target"]):
-			ships[event["target"]].set_door(event["point"], event["open"] > 0.5)
+			var ship := ships[event["target"]]
+			if _now() - _appeared[event["target"]] < SETTLE_SECONDS:
+				ship.set_group(ship.data.door(event["point"])["group"], event["open"])
+			else:
+				ship.set_door(event["point"], event["open"] > 0.5)
 		"Seated":
 			seats[event["who"]] = event["seat"]
 		"LeftSeat":
