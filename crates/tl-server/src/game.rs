@@ -2655,7 +2655,7 @@ impl<S: Storage> Game<S> {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }
             } else if let Some(p) = self.people.values().find(|p| p.id == id) {
-                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone() }, pose: p.pose() };
+                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true }, pose: p.pose() };
                 let seat = p.seat.clone();
                 self.send(who, spawn);
                 if let Some(s) = seat {
