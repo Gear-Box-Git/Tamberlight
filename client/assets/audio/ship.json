@@ -1,0 +1,360 @@
+{
+ "air/buffet": {
+  "bus": "Outside",
+  "files": [
+   "air/buffet.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 14.0
+ },
+ "air/entry": {
+  "bus": "Outside",
+  "files": [
+   "air/entry.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 16.0
+ },
+ "air/roar": {
+  "bus": "Outside",
+  "files": [
+   "air/roar.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 16.0
+ },
+ "air/whistle": {
+  "bus": "Outside",
+  "files": [
+   "air/whistle.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 12.0
+ },
+ "alarm/caution": {
+  "bus": "UI",
+  "caption": "alarm.caution",
+  "files": [
+   "alarm/caution.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 0.75
+ },
+ "alarm/fuel": {
+  "bus": "UI",
+  "caption": "alarm.fuel",
+  "files": [
+   "alarm/fuel.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.7
+ },
+ "alarm/gear": {
+  "bus": "UI",
+  "caption": "alarm.gear",
+  "files": [
+   "alarm/gear.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.9
+ },
+ "alarm/heat": {
+  "bus": "UI",
+  "caption": "alarm.heat",
+  "files": [
+   "alarm/heat.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 2.6
+ },
+ "alarm/stall": {
+  "bus": "UI",
+  "caption": "alarm.stall",
+  "files": [
+   "alarm/stall.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.6
+ },
+ "dray/engine_full": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_full.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 16.0
+ },
+ "dray/engine_idle": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_idle.ogg"
+  ],
+  "gain": -5,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 16.0
+ },
+ "dray/engine_mid": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_mid.ogg"
+  ],
+  "gain": -2,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 16.0
+ },
+ "dray/engine_out_far": {
+  "bus": "Outside",
+  "files": [
+   "dray/engine_out_far.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 250,
+  "seconds": 16.0
+ },
+ "dray/engine_out_near": {
+  "bus": "Outside",
+  "files": [
+   "dray/engine_out_near.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 30,
+  "seconds": 16.0
+ },
+ "dray/engine_start": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_start.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 6.5
+ },
+ "dray/engine_stop": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_stop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 8.0
+ },
+ "dray/lift_loop": {
+  "bus": "Ship",
+  "files": [
+   "dray/lift_loop.ogg"
+  ],
+  "gain": -1,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 12.0
+ },
+ "dray/lift_out": {
+  "bus": "Outside",
+  "files": [
+   "dray/lift_out.ogg"
+  ],
+  "gain": -2,
+  "loop": true,
+  "radius": 20,
+  "seconds": 12.0
+ },
+ "ship/burn_start": {
+  "bus": "Ship",
+  "files": [
+   "ship/burn_start.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 5.5
+ },
+ "ship/cabin_air": {
+  "bus": "Ship",
+  "files": [
+   "ship/cabin_air.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 20.0
+ },
+ "ship/clank": {
+  "bus": "Ship",
+  "files": [
+   "ship/clank.1.ogg",
+   "ship/clank.2.ogg",
+   "ship/clank.3.ogg",
+   "ship/clank.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.2
+ },
+ "ship/cooler": {
+  "bus": "Ship",
+  "files": [
+   "ship/cooler.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 2,
+  "seconds": 12.0
+ },
+ "ship/creak": {
+  "bus": "Ship",
+  "files": [
+   "ship/creak.1.ogg",
+   "ship/creak.2.ogg",
+   "ship/creak.3.ogg",
+   "ship/creak.4.ogg",
+   "ship/creak.5.ogg",
+   "ship/creak.6.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.8
+ },
+ "ship/dust_hiss": {
+  "bus": "Outside",
+  "files": [
+   "ship/dust_hiss.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 10.0
+ },
+ "ship/flap_loop": {
+  "bus": "Ship",
+  "files": [
+   "ship/flap_loop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 8.0
+ },
+ "ship/gear_lock": {
+  "bus": "Ship",
+  "files": [
+   "ship/gear_lock.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.6
+ },
+ "ship/gear_loop": {
+  "bus": "Ship",
+  "files": [
+   "ship/gear_loop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 10.0
+ },
+ "ship/gear_up_lock": {
+  "bus": "Ship",
+  "files": [
+   "ship/gear_up_lock.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.5
+ },
+ "ship/panels_lock": {
+  "bus": "Ship",
+  "files": [
+   "ship/panels_lock.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.0
+ },
+ "ship/panels_loop": {
+  "bus": "Ship",
+  "files": [
+   "ship/panels_loop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 8.0
+ },
+ "ship/rcs": {
+  "bus": "Ship",
+  "files": [
+   "ship/rcs.1.ogg",
+   "ship/rcs.2.ogg",
+   "ship/rcs.3.ogg",
+   "ship/rcs.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 0.91
+ },
+ "ship/rcs_loop": {
+  "bus": "Ship",
+  "files": [
+   "ship/rcs_loop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 8.0
+ },
+ "ship/reactor": {
+  "bus": "Ship",
+  "files": [
+   "ship/reactor.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 4,
+  "seconds": 16.0
+ },
+ "ship/touchdown": {
+  "bus": "Ship",
+  "files": [
+   "ship/touchdown.1.ogg",
+   "ship/touchdown.2.ogg",
+   "ship/touchdown.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 1.8
+ }
+}

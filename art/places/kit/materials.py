@@ -16,6 +16,8 @@ MATERIALS = {
     "steel": _m("#8B8F92", 0.42, 0.85, "metal_paint", 2.0),
     "steel_bright": _m("#C4C7C8", 0.25, 1.0, "metal_paint", 2.0),
     "rust": _m("#6E4630", 0.85, 0.3, "metal_paint", 1.5),
+    "ceramic_bone": _m("#D2CCBD", 0.45, 0.0, "crazing", 2.0),
+    "plate_rust": _m("#7A4A34", 0.8, 0.2, "metal_paint", 3.0),
     "yellow": _m("#B8923A", 0.5, 0.0, "metal_paint", 2.0),
     "red": _m("#9A3B2C", 0.5, 0.0, "metal_paint", 2.0),
     "teal": _m("#2F5A5C", 0.5, 0.0, "metal_paint", 2.0),
@@ -67,6 +69,9 @@ MATERIALS = {
     "lamp_cool": _m("#F2F5FF", 0.5, emit=7.0),
     "lamp_warm": _m("#FFC98A", 0.5, emit=6.0),
     "window_warm": _m("#FFCE93", 0.4, emit=1.4),
+    "pane_amber": _m("#C9792E", 0.4, emit=0.8),
+    "glow_dull": _m("#B02A16", 0.7, emit=0.9),   # radiator walls
+    "glow_hot": _m("#FF6A1E", 0.6, emit=3.0),    # furnace mouths
     "lamp_red": _m("#FF4A32", 0.5, emit=5.0),
     "lamp_green": _m("#6BE08E", 0.5, emit=4.0),
     "lamp_amber": _m("#FFA640", 0.5, emit=5.0),

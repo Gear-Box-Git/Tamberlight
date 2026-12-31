@@ -73,6 +73,7 @@ func _group(group: String) -> Node3D:
 	if not _groups.has(group):
 		var n := Node3D.new()
 		n.name = group
+		n.visible = group != "standin_ship"  # grey boxes, only for judging scale in pictures
 		add_child(n)
 		_groups[group] = n
 	return _groups[group]

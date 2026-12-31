@@ -1,0 +1,25 @@
+Spec(
+    kind: GasDrifter,
+    name: "Gas drifter",
+    mass: 1400.0,
+    health: Some(600.0),
+    radius: 8.0,
+    gaits: [
+        Gait(clip: "drift", min: 0.85, max: 2.4, turn: 0.1),
+        Gait(clip: "flee", min: 2.8, max: 6.0, turn: 0.16),
+    ],
+    pivot: 0.1,
+    accel: 0.8,
+    notice: 120.0,
+    acts: { Vent: 4.0, Call: 3.6, Hurt: 1.2 },
+    mind: Floater(spacing: 45.0, band: 60.0, flee_at: 160.0, vent_at: 70.0, drop: 90.0, wander: 1.5),
+    scan_range: 900.0,
+    scan_seconds: 15.0,
+    notes: [
+        Note(at: 0.0, text: "Living balloon. Harmless to ships that keep their distance."),
+        Note(at: 0.3, text: "It rows with its side fins and trails its feeding threads through the cloud."),
+        Note(at: 0.6, text: "The bag holds light gas taken from the clouds. It burns."),
+        Note(at: 1.0, text: "Pods follow the calm air between storms. Skimmer pilots follow the pods."),
+    ],
+    film: [Feed, Call, Vent],
+)

@@ -1,0 +1,1050 @@
+{
+ "size": 52.0,
+ "clips": {
+  "idle": {
+   "seconds": 12.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  "walk": {
+   "seconds": 11.0,
+   "loop": true,
+   "speed": 1.1,
+   "turn": 0,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.6667,
+     "up": 0.3867
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.3333,
+     "up": 0.0533
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.0,
+     "up": 0.72
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.1667,
+     "up": 0.8867
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.8333,
+     "up": 0.5533
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.5,
+     "up": 0.22
+    }
+   },
+   "events": [
+    [
+     "step",
+     0.0,
+     "HL"
+    ],
+    [
+     "step",
+     3.667,
+     "ML"
+    ],
+    [
+     "step",
+     7.333,
+     "FL"
+    ],
+    [
+     "step",
+     5.5,
+     "HR"
+    ],
+    [
+     "step",
+     9.167,
+     "MR"
+    ],
+    [
+     "step",
+     1.833,
+     "FR"
+    ]
+   ],
+   "cycle": "walk"
+  },
+  "walk_left": {
+   "seconds": 11.0,
+   "loop": true,
+   "speed": 1.1,
+   "turn": 0.05,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.6667,
+     "up": 0.3867
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.3333,
+     "up": 0.0533
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.0,
+     "up": 0.72
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.1667,
+     "up": 0.8867
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.8333,
+     "up": 0.5533
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.5,
+     "up": 0.22
+    }
+   },
+   "events": [
+    [
+     "step",
+     0.0,
+     "HL"
+    ],
+    [
+     "step",
+     3.667,
+     "ML"
+    ],
+    [
+     "step",
+     7.333,
+     "FL"
+    ],
+    [
+     "step",
+     5.5,
+     "HR"
+    ],
+    [
+     "step",
+     9.167,
+     "MR"
+    ],
+    [
+     "step",
+     1.833,
+     "FR"
+    ]
+   ],
+   "cycle": "walk"
+  },
+  "walk_right": {
+   "seconds": 11.0,
+   "loop": true,
+   "speed": 1.1,
+   "turn": -0.05,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.6667,
+     "up": 0.3867
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.3333,
+     "up": 0.0533
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.0,
+     "up": 0.72
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.1667,
+     "up": 0.8867
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.8333,
+     "up": 0.5533
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.5,
+     "up": 0.22
+    }
+   },
+   "events": [
+    [
+     "step",
+     0.0,
+     "HL"
+    ],
+    [
+     "step",
+     3.667,
+     "ML"
+    ],
+    [
+     "step",
+     7.333,
+     "FL"
+    ],
+    [
+     "step",
+     5.5,
+     "HR"
+    ],
+    [
+     "step",
+     9.167,
+     "MR"
+    ],
+    [
+     "step",
+     1.833,
+     "FR"
+    ]
+   ],
+   "cycle": "walk"
+  },
+  "turn_left": {
+   "seconds": 11.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.045,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.6667,
+     "up": 0.3867
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.3333,
+     "up": 0.0533
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.0,
+     "up": 0.72
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.1667,
+     "up": 0.8867
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.8333,
+     "up": 0.5533
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.5,
+     "up": 0.22
+    }
+   },
+   "cycle": "turn"
+  },
+  "turn_right": {
+   "seconds": 11.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": -0.045,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.6667,
+     "up": 0.3867
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.3333,
+     "up": 0.0533
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.0,
+     "up": 0.72
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.1667,
+     "up": 0.8867
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.8333,
+     "up": 0.5533
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "down": 0.5,
+     "up": 0.22
+    }
+   },
+   "cycle": "turn"
+  },
+  "drink": {
+   "seconds": 14.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  "drink_start": {
+   "seconds": 6.0,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "drink",
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   }
+  },
+  "drink_stop": {
+   "seconds": 6.0,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "drink",
+   "end": "idle",
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   },
+   "reverse_of": "drink_start"
+  },
+  "call": {
+   "seconds": 12.0,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   },
+   "events": [
+    [
+     "raised",
+     3.4
+    ],
+    [
+     "voice",
+     3.8
+    ]
+   ]
+  },
+  "shake": {
+   "seconds": 5.5,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "contacts": {
+    "FL": {
+     "joint": "FL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ML": {
+     "joint": "ML_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HL": {
+     "joint": "HL_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "FR": {
+     "joint": "FR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "MR": {
+     "joint": "MR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "HR": {
+     "joint": "HR_foot",
+     "point": [
+      0.0,
+      -3.4,
+      0.0
+     ],
+     "spans": [
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   },
+   "events": [
+    [
+     "ice_falls",
+     1.5
+    ]
+   ]
+  }
+ },
+ "name": "sill_giant",
+ "forward": "-Z",
+ "up": "+Y",
+ "tris": 54150,
+ "bounds": [
+  [
+   -9.044,
+   -0.688,
+   -26.118
+  ],
+  [
+   9.043,
+   31.599,
+   20.582
+  ]
+ ]
+}

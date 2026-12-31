@@ -69,6 +69,8 @@ def rails(p):
         x0 = math.sqrt(R * R - APRON_Z ** 2) - 0.8
         k = 5
         for i in range(k):
+            if i == 1:  # way through to the side pads
+                continue
             p.put("pt_rail", (x0 + (APRON_X - x0) * (i + 0.5) / k, 0, s * (APRON_Z - 0.2)), yaw=180 if s > 0 else 0,
                   scale=((APRON_X - x0) / k / 3.87, 1, 1))
         for i in range(6):
@@ -96,13 +98,13 @@ def dress(p):
     for x, z in ((9.5, -23.5), (16.2, -20.6), (-6.4, -24.6), (3.2, -22.6), (18, 18.5)):
         p.put("pr_cone", (x, 0, z), yaw=x * 31)
     for c, x, y, z, w in (("green", -13.5, 0, -23.4, 10), ("orange", -11.6, 0, -24.6, -14), ("white", -13.4, 1.25, -23.4, 16),
-                          ("teal", 21.5, 0, 21.4, 6), ("orange", 23.0, 0, 22.2, -8), ("green", 33.2, 0, -21.6, 3), ("white", 33.2, 1.25, -21.6, 9), ("orange", 31.7, 0, -22.0, -6)):
+                          ("teal", 31.5, 0, 21.4, 6), ("orange", 33.2, 0, 22.2, -8), ("green", 33.2, 0, -21.6, 3), ("white", 33.2, 1.25, -21.6, 9), ("orange", 31.7, 0, -22.0, -6)):
         p.put(f"pr_crate_{c}", (x, y, z), yaw=w)
     # the street mouth: board overhead, stalls either side
     p.put("pt_board", (32.6, 0, 0), yaw=90, scale=1.0)
     for i, (z, c) in enumerate(((-9.5, "#A8402E"), (-14.2, "#2F5A44"), (-18.4, "#C2723A"), (13.6, "#D8D2C6"))):
         p.put("pt_stall_a" if i % 2 else "pt_stall_b", (33.4, 0, z), yaw=-90, tint=c)
-    for x, z in ((25.5, -21.5), (34.8, -7.2), (34.8, 7.4), (22.0, 23.0)):
+    for x, z in ((25.5, -21.5), (34.8, -7.2), (34.8, 7.4), (28.0, 23.2)):
         p.put("pt_mast", (x, 0, z), yaw=-90 if abs(z) < 10 else (0 if z < 0 else 180))
     for z in (-6.6, 6.6):
         p.light((33.0, 7.5, z), "#FFC98A", 2.0, 14, far=250)
@@ -111,6 +113,71 @@ def dress(p):
         p.put("pr_bench", (28.5, 0, z), yaw=-90)
     for z in (17.0, -23.0):
         p.put("pr_drum", (34.6, 0, z))
+
+
+SIDE_R, SIDE_X, SIDE_Z = 26.0, 2.0, 78.0
+WALK_X0 = math.sqrt(R * R - APRON_Z ** 2) - 0.8
+WALK = (WALK_X0 + (APRON_X - WALK_X0) / 5, WALK_X0 + (APRON_X - WALK_X0) * 2 / 5)  # x range of the walkways
+
+
+def side_pads(p):
+    """Pads 2 (north) and 3 (south), smaller than the main one and reached by railed walkways."""
+    wx, ww = sum(WALK) / 2, WALK[1] - WALK[0]
+    for num, s in ((2, 1), (3, -1)):
+        c = np.array([SIDE_X, 0, s * SIDE_Z])
+        m = Mesh()
+        a = np.radians(np.linspace(0, 360, 81)[:-1])
+        m.prism("pad_slab", [(SIDE_R * math.cos(t), SIDE_R * math.sin(t)) for t in a], 1.0, c - (0, 1, 0))
+        m.lathe("steel_dark", [(SIDE_R - 0.6, -1.9), (SIDE_R + 0.15, -1.9), (SIDE_R + 0.15, -0.05)], c, seg=80)
+        m.lathe("paint_white", [(22.4, 0.012), (22.0, 0.012)], c, seg=80)
+        m.box("yellow", (28, 0.006, 0.3), c + (-2, 0.012, 0), bevel=0)
+        for q in (-1, 1):
+            m.box("yellow", (5, 0.006, 0.3), c + (-14.6, 0.012, q * 1.65), ry(-q * 42), bevel=0)
+        m.text("paint_white", str(num), 5.0, c + (8.5, 0.008, 0), ry(-90) @ rx(-90), depth=0.006)
+        for z in (-16, -5, 5, 16):
+            x0 = -math.sqrt((SIDE_R - 1.5) ** 2 - z * z)
+            m.beam("steel_dark", c + (x0, -1.6, z), c + (22, -1.6, z), 0.55, 1.2)
+            for f in (0.15, 0.55):
+                m.beam("rust", c + (x0 * (1 - f) + 20 * f, -2, z), c + (21, -30 + 14 * f, z * 0.8), 1.0)
+        # walkway deck, from the apron edge to where the round deck covers its full width
+        z0, z1 = APRON_Z, SIDE_Z - math.sqrt(SIDE_R ** 2 - (WALK[1] - SIDE_X) ** 2) + 0.4
+        zm, L = s * (z0 + z1) / 2, z1 - z0
+        m.box("grating", (ww, 0.04, L), (wx, -0.02, zm), bevel=0)
+        for x in WALK:
+            m.box("steel_dark", (0.25, 0.6, L), (x, -0.32, zm), bevel=0)
+        for i in range(round(L / 4) + 1):
+            z = s * (z0 + L * i / round(L / 4))
+            m.box("steel_dark", (ww, 0.25, 0.2), (wx, -0.2, z), bevel=0)
+            if i % 3 == 1:
+                m.beam("rust", (wx, -0.6, z), (28.5, -11, z), 0.5)
+        p.own_mesh(f"side_pad_{num}", m)
+        p.collide((ww, 0.5, L + 0.2), (wx, -0.25, zm))
+        n = 12
+        for i in range(n):
+            p.collide((2 * SIDE_R * math.cos(math.pi / 2 / n), 1.0, 2 * SIDE_R * math.sin(math.pi / 2 / n) + 0.02), c - (0, 0.5, 0), ry(180 * i / n))
+        r = SIDE_R - 0.35
+        k = round(2 * math.pi * r / 3.87)
+        # line one rail joint up with each side of the walkway by leaving out every rail that crosses it
+        for i in range(k):
+            t = 2 * math.pi * (i + 0.5) / k
+            x, z = c[0] + r * math.cos(t), c[2] + r * math.sin(t)
+            if abs(x - wx) < ww / 2 + 1.0 and s * z < SIDE_Z:
+                continue
+            p.put("pt_rail", (x, 0, z), yaw=-90 - math.degrees(t))
+        for x in WALK:  # walkway rails run on over the deck to close the corners
+            e = SIDE_Z - math.sqrt(max(r * r - (x - SIDE_X) ** 2, 0)) + (1.6 if x == WALK[0] else 0.6)
+            q = round((e - z0) / 3.87)
+            for i in range(q):
+                p.put("pt_rail", (x + (0.15 if x == WALK[0] else -0.15), 0, s * (z0 + (e - z0) * (i + 0.5) / q)), yaw=90 if x == WALK[0] else -90,
+                      scale=((e - z0) / q / 3.87, 1, 1))
+        for i in range(20):
+            t = math.radians(18 * i + 9)
+            p.put("pt_deck_lamp", c + (22.8 * math.cos(t), 0, 22.8 * math.sin(t)), solid=False)
+        p.put("pt_fuel_dolly", c + (6, 0, s * 22.4), yaw=4 if s > 0 else 184)
+        p.point(f"term_fuel_{num}", "terminal", c + (3.0, 0, s * 20.8), 2.0, label="Fuel pump")
+        p.put("pr_cone", c + (11, 0, s * 19.5), yaw=20)
+        p.volume(f"pad_{num}", "pad", c + (0, 15, 0), (44, 30, 44))
+        p.spawn(f"pad_{num}", c, yaw=90)
 
 
 def people_and_use(p):
@@ -142,6 +209,8 @@ def add(p):
     people_and_use(p)
     deck(p)
     rails(p)
+    side_pads(p)
     dress(p)
     ship_box(p)
+    p.view("pads", (-75, 55, -150), (10, 0, 10), 66)
     p.view("pad", (-16, 13.5, -43), (-5, -0.5, 6), 62)
