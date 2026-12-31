@@ -142,6 +142,8 @@ func _watch_burn() -> void:
 ## A knock shows at once, not only once the hull is nearly gone.
 func _watch_hull() -> void:
 	var now: Variant = state.ship.get("hull") if state.context == "pilot" else null
+	if now != null and _hull == 0.0 and now > 0.0:
+		state.notice.emit("Towed to port and patched up", "good")
 	if now == null or now > _hull:
 		_hull = -1.0 if now == null else now
 	elif _hull - now >= 0.05:

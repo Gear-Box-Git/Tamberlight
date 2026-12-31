@@ -16,7 +16,7 @@ static func of(s: UiState, c: UiControls) -> Array:
 	if s.context != "pilot" or c == null:
 		return []
 	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
-		return [_hint("tower", "Call for a tow")] if s.here != "" else []
+		return [_hint("tower", "Call for a tow")]
 	if s.landing.get("state", "") == "cleared":
 		return _leaving(s, c) if s.landing.get("leaving", false) else _landing(s, c)
 	if s.burn.get("state", "") in ["align", "ready"]:
@@ -25,7 +25,7 @@ static func of(s: UiState, c: UiControls) -> Array:
 
 
 static func _leaving(s: UiState, c: UiControls) -> Array:
-	if float(s.landing["distance"]) > 60.0:
+	if float(s.landing.get("distance", 0.0)) > 60.0:
 		return [_hint("gear", "Landing gear up")] if c.gear_down else []
 	if not c.lift_engines:
 		return [_hint("lift_engines", "Lift engines")]

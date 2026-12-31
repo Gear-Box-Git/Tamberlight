@@ -163,6 +163,9 @@ func test_leaving_and_landing_are_told_apart() -> void:
 	at.call(4.0)
 	same(at.call(2000.0)["leaving"], true, "still leaving on the way out")
 	same(at.call(3500.0), {}, "then it is over")
+	l.game.now["landing"] = {"station": "Vantry", "pad": 0, "state": "leaving"}
+	l.pull()
+	same([l.state.landing["state"], l.state.landing["leaving"]], ["cleared", true], "or the game says so itself")
 	l.on_event({"type": "Tower", "station": 7, "line": {"type": "Cleared", "pad": 0}})
 	same([at.call(3500.0)["leaving"], l.state.landing["pad"]], [false, 1], "a new clearance from afar is to land, on the pad signed 1")
 	same(at.call(10.0)["leaving"], false, "and stays so all the way down")

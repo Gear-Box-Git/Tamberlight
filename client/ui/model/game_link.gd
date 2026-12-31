@@ -177,12 +177,15 @@ func _landing(l: Dictionary) -> Dictionary:
 	var out := l.duplicate()
 	if l.get("pad") != null:
 		out["pad"] = int(l["pad"]) + 1
-	if l.get("state", "") != "cleared" or l.get("distance") == null:
+	if l.get("state", "") == "leaving": # the game has told them apart itself
+		out["state"] = "cleared"
+		_leaving = true
+	elif l.get("state", "") != "cleared" or l.get("distance") == null:
 		_leaving = null
 		return out
 	if _leaving == null:
 		_leaving = l["distance"] < ON_PAD
-	if _leaving and l["distance"] > LEFT:
+	if _leaving and l.get("distance", 0.0) > LEFT:
 		return {}
 	out["leaving"] = _leaving
 	if _leaving and DOOR_SECONDS.has(l.get("station")):

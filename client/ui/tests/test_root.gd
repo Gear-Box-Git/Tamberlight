@@ -83,6 +83,9 @@ func test_a_knock_is_spoken_of() -> void:
 		ui.link.game.now = {"connected": true, "context": "pilot", "ship": {"hull": hull}}
 		await frames(3)
 	same(said, ["The hull took a knock, 80% left", "The hull took a knock, 20% left"], "each knock once, not every scratch")
+	ui.link.game.now = {"connected": true, "context": "pilot", "ship": {"hull": 0.5}}
+	await frames(3)
+	same(said[-1], "Towed to port and patched up", "and the tow")
 	ui.free()
 
 

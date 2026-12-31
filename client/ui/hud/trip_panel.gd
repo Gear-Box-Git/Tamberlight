@@ -26,7 +26,7 @@ static func content(s: UiState) -> Dictionary:
 	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
 		return {"title": "Ship wrecked", "right": "", "bar": null, "side": null, "rows": [
 			["text", "The hull has failed and the engines are dead", "danger"],
-			["text", "Call the tower for a tow" if s.here != "" else "Leave the seat and wait for help", ""]]}
+			["text", "Call for a tow: 150 credits, or what you have", ""]]}
 	var b := s.burn
 	if str(b.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
 		var out := {"title": "Burn to %s" % b["to"], "right": "", "bar": null, "side": null, "rows": []}
