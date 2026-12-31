@@ -81,16 +81,20 @@ func _ship(ship: String) -> void:
 	var m := ShipModel.create(ship)
 	if m:
 		_warm.show_all(m)
+		var worn := {}
+		var in_file := {}  # a mesh with each material
+		for part: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+			for i in part.mesh.get_surface_count() if part.mesh else 0:
+				worn[part.get_active_material(i)] = true
+				in_file[part.mesh.surface_get_material(i)] = part.mesh
+		kept.append_array(worn.keys())
 		var kinds := {}
-		for part: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
-			for i in part.mesh.get_surface_count() if part.mesh else 0:
-				kept.append(part.get_active_material(i))
-				kinds[WarmUp.kind_of(kept[-1])] = true
-		for part: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
-			for i in part.mesh.get_surface_count() if part.mesh else 0:
-				for other in WarmUp.kin_of(part.mesh.surface_get_material(i), kinds):
-					kept.append(other)
-					_warm.show_mesh(part.mesh, other)
+		for of: Material in worn:
+			kinds[WarmUp.kind_of(of)] = true
+		for of: Material in in_file:
+			for other in WarmUp.kin_of(of, kinds):
+				kept.append(other)
+				_warm.show_mesh(in_file[of], other)
 		m.free()
 
 
