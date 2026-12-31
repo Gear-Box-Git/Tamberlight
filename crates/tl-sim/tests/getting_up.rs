@@ -10,10 +10,19 @@ use tl_world::World;
 
 const SHIP: EntityId = EntityId(1);
 
-fn aboard(test: impl Fn(&Around)) {
+/// Every ship with an inside in the game.
+fn ships() -> Vec<String> {
+    let all = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../client/assets/ships");
+    let names = std::fs::read_dir(all).unwrap().map(|d| d.unwrap().file_name().into_string().unwrap());
+    let names: Vec<_> = names.filter(|n| cabin(n).is_some()).collect();
+    assert!(names.contains(&"tern".to_string()));
+    names
+}
+
+fn aboard(model: &str, test: impl Fn(&Around)) {
     let (world, all, doors) = (World::tamber(), AllDoors::default(), CabinDoors::default());
     let pose = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
-    let ship = Aboard { id: SHIP, model: "tern", pose, vel: Velocity::default(), doors: &doors };
+    let ship = Aboard { id: SHIP, model, pose, vel: Velocity::default(), doors: &doors };
     test(&Around { world: &world, doors: &all, ships: vec![ship], crates: vec![], tick: Tick(1) });
 }
 
@@ -33,8 +42,7 @@ fn reach(s: &FootState, around: &Around) -> f64 {
 }
 
 fn problem(s: &FootState, around: &Around) -> Option<String> {
-    let tern = cabin("tern").unwrap();
-    let Some(room) = tern.room(s.pos + DVec3::Y * 0.3) else { return Some(format!("in no room at {}", s.pos)) };
+    let Some(room) = cabin(around.ships[0].model).unwrap().room(s.pos + DVec3::Y * 0.3) else { return Some(format!("in no room at {}", s.pos)) };
     let far = reach(s, around);
     let headroom = room.max.y - (s.pos.y + s.height);
     (!s.grounded || headroom < 0.0 || far < 1.0).then(|| format!("{} at {}: on the floor {}, headroom {headroom:.2}, walks {far:.2} m", room.name, s.pos, s.grounded))
@@ -42,12 +50,13 @@ fn problem(s: &FootState, around: &Around) -> Option<String> {
 
 #[test]
 fn everyone_can_get_up_from_every_seat_and_walk_away() {
-    aboard(|around| {
-        let tern = cabin("tern").unwrap();
+    for model in ships() {
+        aboard(&model, |around| {
+        let ship = cabin(&model).unwrap();
         let mut wrong = vec![];
-        for seat in &tern.seats {
+        for seat in &ship.seats {
             let mut s = FootState::new(FrameId::Interior(SHIP), seat.pos, DVec3::Y, 0.0);
-            sit(&mut s, seat_pose(tern, &seat.name, SHIP).unwrap());
+            sit(&mut s, seat_pose(ship, &seat.name, SHIP).unwrap());
             if !leave_seat(&mut s, around) {
                 wrong.push(format!("{}: cannot get up", seat.name));
                 continue;
@@ -56,13 +65,14 @@ fn everyone_can_get_up_from_every_seat_and_walk_away() {
             wait(&mut s, around, 30, FootInput { yaw, ..Default::default() });
             wrong.extend(problem(&s, around).map(|p| format!("{}: {p}", seat.name)));
         }
-        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert!(wrong.is_empty(), "{model}: {wrong:#?}");
     });
+    }
 }
 
 #[test]
 fn whoever_is_put_in_a_ceiling_comes_down_and_can_walk() {
-    aboard(|around| {
+    aboard("tern", |around| {
         let tern = cabin("tern").unwrap();
         let mut wrong = vec![];
         for room in &tern.rooms {
@@ -79,7 +89,7 @@ fn whoever_is_put_in_a_ceiling_comes_down_and_can_walk() {
 
 #[test]
 fn whoever_was_pushed_out_can_be_brought_back_in() {
-    aboard(|around| {
+    aboard("tern", |around| {
         let mut s = FootState::new(FrameId::System, DVec3::X * 5.0e10 + DVec3::Y * 40.0, DVec3::Y, 0.0);
         assert!(bring_in(&mut s, SHIP, around));
         let yaw = s.last_input_yaw;
@@ -108,4 +118,25 @@ fn a_crate_stops_people_and_whoever_is_in_one_gets_out() {
             assert_eq!(problem(&s, &around), None, "from {off} in a crate of {edge} m");
         }
     }
+}
+
+#[test]
+fn someone_outside_comes_to_rest_beside_their_moving_ship() {
+    let (world, all, doors) = (World::tamber(), AllDoors::default(), CabinDoors::default());
+    let vel = Velocity { linear: DVec3::new(900.0, 20.0, -4000.0), ..Default::default() };
+    let mut ships = [("own", DVec3::X * 5.0e10, vel), ("passing", DVec3::X * 5.0e10 + DVec3::Y * 40.0, Velocity::default())]
+        .map(|(_, pos, vel)| (Pose { frame: FrameId::System, pos, rot: DQuat::IDENTITY }, vel));
+    let mut s = FootState::new(FrameId::System, ships[0].0.pos + DVec3::X * 20.0, DVec3::Y, 0.0);
+    s.vel = vel.linear + DVec3::new(0.0, 2.0, 1.0);
+    let mut last = DVec3::ZERO;
+    for tick in 1..90 {
+        let list = ships.iter().enumerate().map(|(i, (pose, vel))| Aboard { id: EntityId(i as u64 + 1), model: "tern", pose: *pose, vel: *vel, doors: &doors });
+        let around = Around { world: &world, doors: &all, ships: list.collect(), crates: vec![], tick: Tick(tick) };
+        step_person(&mut s, &FootInput::default(), &around);
+        ships.iter_mut().for_each(|(p, v)| p.pos += v.linear * tl_core::TICK_DT);
+        last = s.pos - ships[0].0.pos;
+    }
+    assert_eq!(s.stance, tl_core::person::Stance::Float);
+    assert!((s.vel - vel.linear).length() < 1e-6, "{}", s.vel);
+    assert!(last.distance(DVec3::X * 20.0) < 2.0, "{last}");
 }
