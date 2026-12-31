@@ -46,7 +46,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -2222,12 +2222,21 @@ impl<S: Storage> Game<S> {
     fn part_ships(&mut self) -> Vec<(EntityId, f64)> {
         let mut knocks = Vec::new();
         let mut all: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
+        // With hundreds of ships there are a great many pairs, and hardly any are close.
+        let place = |s: &ShipState, spec| Whereabouts::of(&self.world, s, spec, self.tick);
+        let mut places: Vec<_> = all.iter().map(|(_, spec, s)| place(s, spec)).collect();
         for i in 1..all.len() {
             let (before, rest) = all.split_at_mut(i);
             let (id, spec, b) = &mut rest[0];
-            for (other, sa, a) in before {
+            for (j, (other, sa, a)) in before.iter_mut().enumerate() {
+                if let (Some(x), Some(y)) = (&places[j], &places[i]) {
+                    if !x.may_meet(y) {
+                        continue;
+                    }
+                }
                 let was = (a.hull, a.vel.linear, b.hull, b.vel.linear);
                 keep_apart(&self.world, &self.doors, (a, sa), (b, spec), self.tick);
+                (places[j], places[i]) = (place(a, sa), place(b, spec));
                 if a.hull < was.0 {
                     knocks.push((*other, was.1.distance(a.vel.linear)));
                 }

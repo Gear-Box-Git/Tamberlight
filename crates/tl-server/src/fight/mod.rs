@@ -47,7 +47,7 @@ use tl_jobs::locker;
 use tl_law::book::Witness;
 use tl_ledger::{npc_account, Batch, Entry, Ledger, LedgerError, Outcome, RecordChange, Storage};
 use tl_sim::{scene, Around};
-use tl_world::{body, Environment};
+use tl_world::body;
 
 const KIND_FIGHTER: &str = "fighter";
 const KIND_STOCK: &str = "gear_stock";
