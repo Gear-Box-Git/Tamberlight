@@ -378,7 +378,7 @@ class Worn(Kit):
             unit, rise = 20.0, 1
             middle = staticmethod(lambda t: Vector((0, 0, 1.3)))
             skin = staticmethod(at)
-        self._skin(Seat(), 0.0, 1.0, mat, pleats * 6, 56, lambda t, a: 0.0035 * abs(math.sin(math.pi * pleats * t)) ** 0.7, close=False)
+        self._skin(Seat(), 0.0, 1.0, mat, pleats * 4, 40, lambda t, a: 0.0035 * abs(math.sin(math.pi * pleats * t)) ** 0.7, close=False)
         self.sweep([tuple(edge(i * 7.5, 0.006, 0.004)) for i in range(48)], 0.0062, clamp, sides=8, closed=True, n=0)
 
     def bolt(self, skin, t, a, off, r=0.006, mat="steel", hexed=True, tall=0.7):
