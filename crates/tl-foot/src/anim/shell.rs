@@ -157,7 +157,7 @@ impl Shell {
     }
 
     /// Radius at `along`, a share of the way between the joints, towards `out` at rest.
-    fn radius(&self, rig: &Rig, along: f32, out: Vec3) -> f32 {
+    pub fn radius(&self, rig: &Rig, along: f32, out: Vec3) -> f32 {
         let (_, front, left) = self.axes(rig);
         let i = ((along - self.ends[0]) / (self.ends[1] - self.ends[0])).clamp(0.0, 1.0)
             * (ROUNDS - 1) as f32;
@@ -168,14 +168,6 @@ impl Shell {
             r[k0 % SPOKES] + (r[(k0 + 1) % SPOKES] - r[k0 % SPOKES]) * (k - k0 as f32)
         };
         round(i0) + (round(i0 + 1) - round(i0)) * (i - i0 as f32)
-    }
-
-    /// Half the height and width at `along`, seen with `up` at the top, at rest.
-    pub fn across(&self, rig: &Rig, along: f32, up: Vec3) -> [f32; 2] {
-        let (axis, ..) = self.axes(rig);
-        let up = across(up, axis, Vec3::Y);
-        [up, up.cross(axis)]
-            .map(|v| (self.radius(rig, along, v) + self.radius(rig, along, -v)) * 0.5)
     }
 
     /// Farthest the surface gets from the line of the joints towards `out`, between two places, at rest.
