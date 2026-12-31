@@ -26,7 +26,7 @@ use std::{
     fmt::Display,
 };
 use tl_core::{
-    deal::{DealAsk, DealNews},
+    deal::{DealAsk, DealNews, GearCard},
     make::MakeAsk,
     msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
     person::{Outside, PersonVisible, Stance, ToolHead},
@@ -46,7 +46,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit,
 };
 use tl_world::{body, Environment, World};
 
@@ -349,6 +349,9 @@ struct Streets<'a> {
     near: Near<'a>,
     stations: &'a [Station],
     work: &'a Work,
+    /// Where made things come from. Not there while the workshop itself is asking.
+    making: Option<&'a Making>,
+    fight: Option<&'a Fight>,
 }
 
 impl Streets<'_> {
@@ -393,9 +396,28 @@ impl Town for Streets<'_> {
         let (Some(me), Some(at)) = (self.here(who), at) else { return f64::INFINITY };
         crate::work::Around::apart(&self.near, &me.pose(), &at)
     }
+    fn gear(&self, item: ItemId) -> Option<GearCard> {
+        let w = self.making?.work_of(item)?;
+        let used = self.fight.and_then(|f| f.put_away(item));
+        let condition = used.map_or(1.0, |u| u.condition());
+        // As good as it does, and no more for being old.
+        let worth = w.design.price as f64 * tl_gear::made::performance(w.quality) * condition;
+        Some(GearCard {
+            item,
+            design: w.design.key.clone(),
+            quality: w.quality,
+            maker: w.by.into(),
+            condition: (condition * 1000.0).round() as u16,
+            parts: used.map_or(Vec::new(), |u| u.parts().to_vec()),
+            worth: worth.round() as i64,
+        })
+    }
 }
 
 impl Land for Streets<'_> {
+    fn fitted(&self, gun: ItemId) -> Vec<String> {
+        self.fight.and_then(|f| f.put_away(gun)).map_or(Vec::new(), |u| u.parts().to_vec())
+    }
     fn heavy_things(&self, at: &Pose) -> Vec<(DVec3, f64)> {
         let local = |p: &Pose| {
             let (p, _) = self.near.world.change_frame(p, &Velocity::default(), at.frame, self.near.tick)?;
@@ -621,7 +643,7 @@ impl<S: Storage> Game<S> {
     fn here<R>(&mut self, foam: Vec<(FrameId, Block)>, f: impl FnOnce(&mut Here) -> R) -> R {
         let around = around(&self.world, &self.doors, &self.ships, &self.work, foam, self.tick);
         let hull = |id| self.ships.get(&id).map(|s| s.item);
-        f(&mut Here { around: &around, hull: &hull, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64 })
+        f(&mut Here { around: &around, hull: &hull, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64, making: self.making.as_ref() })
     }
     /// Does something in the fight, if there is one, then passes on what came of it.
     fn fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
@@ -666,7 +688,7 @@ impl<S: Storage> Game<S> {
     }
     fn with_deals<R>(&mut self, f: impl FnOnce(&mut Deals, &mut Jobs<S>, &Streets) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
-        let town = Streets { near, stations: &self.stations, work: &self.work };
+        let town = Streets { near, stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref() };
         let deals = self.deals.as_mut()?;
         let r = f(deals, &mut self.jobs, &town);
         for (to, news) in deals.take_out() {
@@ -705,7 +727,7 @@ impl<S: Storage> Game<S> {
     }
     fn with_making<R>(&mut self, f: impl FnOnce(&mut Making, &mut Jobs<S>, &Streets, &World, Tick) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
-        let town = Streets { near, stations: &self.stations, work: &self.work };
+        let town = Streets { near, stations: &self.stations, work: &self.work, making: None, fight: self.fight.as_deref() };
         let making = self.making.as_mut()?;
         let r = f(making, &mut self.jobs, &town, &self.world, self.tick);
         let (news, moved) = (making.take_out(), making.take_moved());
@@ -2106,7 +2128,10 @@ impl<S: Storage> Game<S> {
             if s.state.hull < hull && !s.state.on_ground() {
                 knocks.push((*id, vel.distance(s.state.vel.linear)));
             }
-            if let Some(c) = &mut self.combat {
+        }
+        knocks.extend(self.part_ships());
+        if let Some(c) = &mut self.combat {
+            for (id, s) in &mut self.ships {
                 c.after_flight(*id, &mut s.state);
             }
         }
@@ -2191,6 +2216,27 @@ impl<S: Storage> Game<S> {
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
             self.save();
         }
+    }
+
+    /// Keeps ships out of each other. Gives those it hurt, and how hard they were thrown.
+    fn part_ships(&mut self) -> Vec<(EntityId, f64)> {
+        let mut knocks = Vec::new();
+        let mut all: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
+        for i in 1..all.len() {
+            let (before, rest) = all.split_at_mut(i);
+            let (id, spec, b) = &mut rest[0];
+            for (other, sa, a) in before {
+                let was = (a.hull, a.vel.linear, b.hull, b.vel.linear);
+                keep_apart(&self.world, &self.doors, (a, sa), (b, spec), self.tick);
+                if a.hull < was.0 {
+                    knocks.push((*other, was.1.distance(a.vel.linear)));
+                }
+                if b.hull < was.2 {
+                    knocks.push((*id, was.3.distance(b.vel.linear)));
+                }
+            }
+        }
+        knocks
     }
 
     /// Holds back what injuries and loads do not allow.

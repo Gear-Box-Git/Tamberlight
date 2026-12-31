@@ -105,12 +105,13 @@ def door(m, kind, axis, x0, x1, mid=0.0):
             at = (at[0], at[1], at[2] + mid)
         m.box(mat, size, at, **k)
     l, c = x1 - x0, (x0 + x1) / 2
+    # The steel stands 1 cm proud of the wall, or the two would flicker through each other.
     for s in (-1, 1):
         put("wall_panel", (l, h + 0.3, 0.16), (c, h / 2, s * (w + 0.08)), color=TAN, bevel=0.02, solid=True)
         put("yellow", (0.05, h, 0.06), (x0 - 0.01, h / 2, s * (w + 0.05)), bevel=0.01)
-        put("steel", (0.1, h + 0.5, 0.26), (x1 - 0.05, h / 2 + 0.02, s * (w + 0.13)), color=BAND, bevel=0.02)
+        put("steel", (0.1, h + 0.5, 0.26), (x1 - 0.04, h / 2 + 0.02, s * (w + 0.13)), color=BAND, bevel=0.02)
     put("wall_panel", (l, 0.3, 2 * w + 0.32), (c, h + 0.15, 0), color=TAN, bevel=0.02, solid=True)
-    put("steel", (0.1, 0.36, 2 * w + 0.52), (x1 - 0.05, h + 0.17, 0), color=BAND, bevel=0.02)
+    put("steel", (0.1, 0.36, 2 * w + 0.52), (x1 - 0.04, h + 0.17, 0), color=BAND, bevel=0.02)
     put("grating", (l + 0.1, 0.05, 2 * w), (c, -0.025, 0), bevel=0)
     put("steel_dark", (l, 0.16, 2 * w + 0.3), (c, -0.14, 0), bevel=0, solid=True)
 

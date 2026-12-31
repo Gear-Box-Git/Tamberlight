@@ -413,6 +413,9 @@ fn a_base_stands_in_the_world_and_opens_to_its_own_people() {
     });
     let (id, name, n) = spawned.expect("Bob sees the base");
     assert_eq!((name.as_str(), n), ("Dust & Tea", 0));
+    for (n, (x, z)) in [(i32::MAX, 0), (i32::MIN, i32::MIN)].into_iter().enumerate() {
+        assert_eq!(ask(&mut g, ANN, &format!("far off {n}"), MakeAsk::Place { module: "tent".into(), x, z, turn: 0 }), Err(Refusal::NoSpace));
+    }
     // Her ship stands 75 m east, which is on the next plot: joined on, nothing can go under it.
     ask(&mut g, ANN, "extend", MakeAsk::Extend { x: 1, z: 0 }).unwrap();
     let put = |x| MakeAsk::Place { module: "tent".into(), x, z: 8, turn: 0 };

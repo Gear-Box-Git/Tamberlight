@@ -298,8 +298,15 @@ func _copies(set: Dictionary) -> void:
 			n.visibility_range_end = set.far + k[0]
 			if _is_clutter(longest, set.far):
 				_clutter.append([n, n.visibility_range_end])
+		_shade(n)
 		_group(set.group).add_child(n)
 		await _rest()
+
+
+func _shade(n: GeometryInstance3D) -> void:
+	var s := PlaceShades.use(n)
+	if s and _clutter and _clutter[-1][0] == n:
+		_clutter.append([s, s.visibility_range_end])
 
 
 ## Leaves out what is in the rooms: walls, things, lamps and people. For a place whose rooms nobody can see now.
@@ -373,6 +380,7 @@ func _own_models() -> void:
 			n.visibility_range_end = how.far + box.get_longest_axis_size() * 0.5
 			if _is_clutter(box.get_longest_axis_size(), how.far):
 				_clutter.append([n, n.visibility_range_end])
+		_shade(n)
 		_group(data.groups.get(name, "")).add_child(n)
 		await _rest()
 	for p: Dictionary in data.points:

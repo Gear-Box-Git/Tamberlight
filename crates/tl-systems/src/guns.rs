@@ -218,7 +218,8 @@ pub fn swing(s: &mut Systems, spec: &SystemsSpec, hardpoint: usize, want: DVec3,
     g.aim.angle_between(want) < 0.03
 }
 
-fn toward(from: DVec3, to: DVec3, most: f64) -> DVec3 {
+/// `from` turned toward `to`, by `most` radians or less.
+pub fn toward(from: DVec3, to: DVec3, most: f64) -> DVec3 {
     let angle = from.angle_between(to);
     if angle <= most || angle < 1.0e-9 {
         return to;

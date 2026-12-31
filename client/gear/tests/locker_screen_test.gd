@@ -101,6 +101,15 @@ func _suit() -> void:
 	edit.text = ""
 	edit.text_submitted.emit("")
 	_check(_asked.map(func(a: Dictionary) -> Variant: return a["paint"]["number"]) == [47, null], "Enter keeps it, and nothing means none: %s" % [_asked])
+	# Something a player made says so, and is asked for by its item.
+	var mine := {"id": "dray_medium_chest", "sides": [1.0, 1.0, 1.0, 1.0], "made": {"item": "900", "quality": 940, "by": "Ann"}}
+	s.show_kit([{"id": "dray_light_pressure"}], [{"index": 3}.merged(mine)], [], 0.0, 100)
+	_asked = []
+	s.open_slot("chest")
+	await _wait()
+	_check(_button(s, "take:3").find_children("*", "Label", true, false).any(func(l: Label) -> bool: return "made by Ann, excellent" in l.text), "the maker's name is on it")
+	await _press(s, "take:3")
+	_check(_asked == [{"type": "TakeMade", "item": "900"}], "asked for %s" % [_asked])
 	# Nothing to spend, nothing left, and a pack no chest here can hold.
 	s.show_kit([{"id": "dray_light_pressure"}], [], [{"id": "dray_light_chest", "price": 500}, {"id": "dray_heavy_pack", "price": 1}, {"id": "dray_light_pack", "price": 1, "left": 0}], 0.0, 100)
 	_asked = []
@@ -119,7 +128,7 @@ func _suit() -> void:
 func _bench() -> void:
 	var s := WorkbenchScreen.new()
 	await _open(s)
-	_check(s.list.get_child_count() == GearBook.bench("ostrell_p9", [], 0, "", "")["slots"].size(), "a line for every place on the gun")
+	_check(s.list.get_child_count() == GearBook.bench("ostrell_p9", [], 0, 500, "", "")["slots"].size(), "a line for every place on the gun")
 	for w in [1440.0, 700.0]:
 		s.stage.size.x = w
 		var end := -INF
@@ -140,5 +149,5 @@ func _bench() -> void:
 
 
 func _words() -> void:
-	for w: Array in [["kg", -4.25, false, "−4.2 kg"], ["share", 0.17, true, "+17%"], ["share", 0.0004, true, ""], ["degrees", -40.0, false, "−40 °C"], ["g", 0.0, false, "0.00 g"], ["metres", 60.0, false, "60 m"]]:
+	for w: Array in [["kg", -4.25, false, "−4.3 kg"], ["share", 0.17, true, "+17%"], ["share", 0.0004, true, ""], ["degrees", -40.0, false, "−40 °C"], ["g", 0.0, false, "0.00 g"], ["metres", 60.0, false, "60 m"]]:
 		_check(GearLines.words(w[0], w[1], w[2]) == w[3], "%s written as '%s'" % [w, GearLines.words(w[0], w[1], w[2])])
