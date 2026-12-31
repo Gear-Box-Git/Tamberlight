@@ -21,6 +21,7 @@ var rooms: Array[Dictionary] = []
 var screens: Array[Dictionary] = []
 var motions: Array[Dictionary] = []
 var engines: Array[Dictionary] = []
+var turrets: Array[Dictionary] = []
 
 
 ## Null, with an error, when there is no such ship.
@@ -114,6 +115,7 @@ func _read(d: Dictionary) -> void:
 	screens.assign(raw.screens)
 	motions.assign(raw.motions)
 	engines.assign(raw.engines)
+	turrets.assign(raw.get("turrets", []))
 
 
 static func _native(v: Variant) -> Variant:
