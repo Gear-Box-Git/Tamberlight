@@ -1,0 +1,30 @@
+// Where the sites in `sites.ron` are inside the built places (`client/assets/places/<place>.ron`),
+// in the place's own axes and metres.
+//   area:   being anywhere in here counts as being at the site.
+//   drop:   crates put down in here are at the site. Without one, anywhere in the area will do.
+//   crates: the middle of the floor spot where new crates appear, in rows around it.
+// A box is the name of a volume in the place's file, or its middle and half its size.
+{
+    "corrin.hangar": (
+        place: "corrin_hangar",
+        area: [Volume("interior_hangar")],
+        crates: (18.4, 0.0, 3.2),
+    ),
+    "corrin.freight": (
+        place: "corrin_hangar",
+        area: [Box((25.7, 1.7, 3.25), (3.6, 1.8, 2.8))],
+        drop: Some(Box((25.7, 1.7, 3.25), (3.6, 1.8, 2.8))),
+        crates: (25.7, 0.0, 3.25),
+    ),
+    "vantry.pad": (
+        place: "vantry",
+        area: [Volume("pad_1"), Volume("pad_2"), Volume("pad_3")],
+        crates: (18.0, 0.0, 8.0),
+    ),
+    "vantry.clinic": (
+        place: "vantry",
+        area: [Box((69.0, 1.9, 6.0), (4.6, 1.6, 2.9))],
+        drop: Some(Volume("drop_clinic")),
+        crates: (69.0, 0.3, 5.6),
+    ),
+}
