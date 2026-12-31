@@ -15,7 +15,7 @@ const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far
 const FOV := 80.0
 
 var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
-	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4"}
+	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90"}
 var world: Node3D
 var cam := Camera3D.new()
 var _stage: Node3D
@@ -172,8 +172,8 @@ func _shoot(v: Dictionary) -> void:
 	await _settle()
 	if _place:
 		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
-		for i in 24:         # people come in one a frame
-			_place.run_to(float(arg.time), cam.global_position)
+		for i in int(arg.warm):         # people come in one a frame, and need a few seconds to find their stride
+			_place.run_to(float(arg.time) + (i + 1 - int(arg.warm)) / 60.0, cam.global_position)
 			await process_frame
 		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), false)
 	for i in int(arg.frames) + (4 if v.has("level") else 0):
@@ -418,7 +418,7 @@ func _plan_ship(name: String) -> void:
 						{"pose": "%s:%s" % [g, open], "stage": "space" if g in ["dock", "hatch_dock"] else "ground"})
 	if "motion" in sets:     # everything on its way at once, as when a pilot starts up in a hurry; then the guns
 		var all: Array = Array(d.groups())
-		var r2 := box.size.length() * 0.6
+		var r2 := box.size.length() * 0.8
 		for at: float in [0.25, 0.75]:
 			for c: Array in [["front", Vector3(1, 0.15, -1)], ["rear", Vector3(-1, 0.15, 1)], ["below", Vector3(0.5, -0.8, 0.3)]]:
 				_view("motion_%02d_%s" % [at * 100, c[0]], mid + (c[1] as Vector3).normalized() * r2, mid,
@@ -558,7 +558,11 @@ func _plan_place(name: String) -> void:
 		x += step
 	# Roofs and ledges nobody can walk to are left out: keep floors joined to a place where people appear.
 	var starts: Array = _place.data.spawns.filter(func(s: Dictionary) -> bool: return not s.name.begins_with("ship") and not s.name.begins_with("hangar_origin")).map(func(s: Dictionary) -> Vector3: return Place._v(s.at) + Vector3.UP * EYE)
-	var walk := _joined(spots, starts, step)
+	for s: ShipModel in _place.find_children("*", "ShipModel", false, false):     # not inside a parked ship
+		spots = spots.filter(func(p: Vector3) -> bool:
+			var q := s.to_local(p)
+			return absf(q.x) > 3.5 or absf(q.z) > s.data.length / 2 + 1.0)
+	var walk := _joined(spots, starts, step, space)
 	print("floor spots ", spots.size(), ", walkable ", walk.size())
 	if walk.size() < 12:
 		walk = spots
@@ -632,7 +636,7 @@ static func _few(all: Array, most: int) -> Array:
 	return all if all.size() <= most else range(most).map(func(i: int) -> Variant: return all[i * all.size() / most])
 
 
-static func _joined(spots: Array[Vector3], starts: Array, step: float) -> Array[Vector3]:
+static func _joined(spots: Array[Vector3], starts: Array, step: float, space: PhysicsDirectSpaceState3D) -> Array[Vector3]:
 	var cells := {}
 	for p in spots:
 		cells.get_or_add(Vector2i(roundi(p.x / step), roundi(p.z / step)), []).append(p)
@@ -649,7 +653,7 @@ static func _joined(spots: Array[Vector3], starts: Array, step: float) -> Array[
 		for i in range(-1, 2):
 			for j in range(-1, 2):
 				for q: Vector3 in cells.get(c + Vector2i(i, j), []):
-					if not seen.has(q) and absf(q.y - p.y) < step * 0.9:
+					if not seen.has(q) and absf(q.y - p.y) < step * 0.9 and space.intersect_ray(PhysicsRayQueryParameters3D.create(p, q)).is_empty():
 						seen[q] = true
 						todo.append(q)
 	var out: Array[Vector3] = []
@@ -673,7 +677,7 @@ func _plan_kit(name: String) -> void:
 func _plan_model(kind: String, what: String) -> void:
 	_frame = 7
 	_at = HIGH
-	var name := what.get_file().replace(":", "_").replace("+", "_")
+	var name := what.get_file().get_basename().replace(":", "_").replace("+", "_")
 	var sets := _sets(["still", "motion", "damaged"])
 	var still: bool = "still" in sets or arg.sets == "levels"
 	var n: Node3D
@@ -690,7 +694,7 @@ func _plan_model(kind: String, what: String) -> void:
 		"model":
 			n = (load(what) as PackedScene).instantiate()
 			_stage.add_child(n)
-			if what.contains("/gear/"):
+			if what.contains("/gear/") and not n.find_children("*", "MeshInstance3D", true, false).any(func(g: MeshInstance3D) -> bool: return g.mesh.surface_get_material(0).resource_name == "palette"):
 				GearLook.dress(n, [], 0.2, 0.05)
 		"animal":
 			n = Animal.build(what)
@@ -877,6 +881,10 @@ func _box_of(n: Node, seen_only: bool) -> AABB:
 			continue
 		var b := g.global_transform * g.get_aabb()
 		out = b if out.size == Vector3.ZERO else out.merge(b)
+	for m: MultiMeshInstance3D in n.find_children("*", "MultiMeshInstance3D", true, false):
+		for i in m.multimesh.instance_count:        # its own box is not ready until it has been drawn
+			var b := m.global_transform * m.multimesh.get_instance_transform(i) * m.multimesh.mesh.get_aabb()
+			out = b if out.size == Vector3.ZERO else out.merge(b)
 	return out
 
 

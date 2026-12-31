@@ -39,6 +39,8 @@ Other options: `only=<pattern>` for some views, `level=low..ultra`, `list=1` to 
 **Yellow names on a sheet** mean the machine saw something. The `.check.png` beside the picture shows it: magenta is the back
 of a surface, which the player sees through; green is a hole to the outside. Green through a window is fine.
 
+In a place, `warm=90` is how many frames its people get to find their stride before the picture.
+
 Without a graphics card a picture takes several seconds. Try `only=` first, and `size=960x540`.
 
 ## 2. Measurements: `measure.py`
