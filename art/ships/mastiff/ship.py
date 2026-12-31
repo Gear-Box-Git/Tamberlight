@@ -8,7 +8,7 @@ Engines and feet follow data/ships/mastiff.ron; rooms, seats, guns and parts fol
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Mesh, Ship, T, chain, detail, fine, parts as K, prims as P, rooms, rot
+from shipkit import Atlas, Mesh, T, chain, detail, fine, parts as K, prims as P, rooms, rot
 from shipkit.mats import STEEL, pal
 from shipkit.mesh import set_round
 from stoat import airframe as A, ostrell as O
@@ -76,7 +76,7 @@ def plan():
     return pl, Sheet(pl)
 
 
-def clad(m, base, quad, nu, nv, sheet, kind, lift=.05, gap=.02, odd=.2):
+def clad(m, base, quad, nu, nv, sheet, kind, lift=.05, gap=.02, odd=.24):
     """Cover a flat four-cornered face (counter-clockwise from outside, bottom edge first) with armour plates."""
     p = [np.asarray(q, float) for q in quad]
     if detail() == 2:
@@ -99,7 +99,7 @@ def clad(m, base, quad, nu, nv, sheet, kind, lift=.05, gap=.02, odd=.2):
                     e0, e1 = q[side], q[(side+1) % 4]
                     d, inn = (e1-e0)/np.linalg.norm(e1-e0), np.cross(n, (e1-e0)/np.linalg.norm(e1-e0))
                     L = np.linalg.norm(e1-e0)
-                    for t in np.linspace(.13, L-.13, max(2, round(L/.8)))[:-1]:
+                    for t in np.linspace(.13, L-.13, max(2, round(L/.95)))[:-1]:
                         m.join(O.aim(head, e0+d*t+inn*.09+n*(lift+.001), n))
             else:
                 m.add(q, [(0, 1, 2, 3)], "paint", us)
@@ -187,7 +187,7 @@ def corner_block(ship, sheet, parts, where, side):
     foot = P.slab(pad(.93, .83, .90), -drop, -drop+.10, O.DARK).join(P.slab(pad(.80, .70, .80), -drop+.10, -drop+.18, O.DGREY)).join(P.slab(pad(.42, .38, .30), -drop+.18, -drop+.32, O.DGREY))
     leg.join(mirrored(side, foot))
     if detail() < 2:
-        leg.join(P.lathe([(.20, 0), (.25, 0), (.25, .09), (.20, .11)], O.YELLOW, 32).at(0, 0, -.5))
+        leg.join(P.lathe([(.20, 0), (.25, 0), (.25, .09), (.20, .11)], O.YELLOW, 32).at(0, 0, -.72))
         leg.join(P.lathe([(.34, 0), (.34, .05), (.22, .09), (.17, .22), (.13, .24)], STEEL, 32).at(0, 0, -drop+.32))
         for a in (45, 135, 225, 315):
             leg.join(O.beam((.40, 0, -drop+.24), (.12, 0, -drop+.95), .07, O.YELLOW).turned("z", a))
@@ -269,7 +269,7 @@ def stair(ship, x, y_foot, y_top, z0, z1, w):
 
 def guard(ship, points, floor):
     """Yellow guard rail on bolted feet, with its solid."""
-    m = P.tube([(points[0][0], points[0][1], floor+.01), *[(x, y, floor+1.0) for x, y in points], (points[-1][0], points[-1][1], floor+.01)], .02, O.YELLOW, 14, .09)
+    m = P.tube([(points[0][0], points[0][1], floor+.01), *[(x, y, floor+1.0) for x, y in points], (points[-1][0], points[-1][1], floor+.01)], .02, O.YELLOW, 14, .036)
     m.join(P.tube([(x, y, floor+.52) for x, y in points], .014, O.YELLOW, 12, .05))
     feet = [np.array(q, float) for q in points]
     for a, b in zip(feet[:], feet[1:]):
@@ -386,7 +386,7 @@ def outside(ship, pl, sheet):
             out.join(O.wedge((x-.05, y-.25), (x+.05, y+.25), z, z+hh, O.DGREY, .015, .02, .02, .25))
         out.join(P.lathe([(.17, 0), (.17, .12), (.14, .20), (.05, .24), (0, .24)], STEEL, 32).turned("x", -90).at(0, 16.9, -.72))
         for a in (-1, 1):
-            out.join(P.rod((a*.7, 15.3, -.6), (a*.72, 17.0, -.62), .025, STEEL, 6))
+            out.join(A.probe((a*.7, 15.3, -.6), (a*.72, 17.0, -.62), .025))
         for y in (-3.6, 3.4):                                  # pipes across the waist between the blocks
             for a in (-1, 1):
                 for j in range(3):
@@ -416,11 +416,19 @@ def belly_ramp(ship):
     r = ship.part("door_ramp", (0, y0, z))
     wa, wb = (abs(HULL.point(S(y), _q)[0])-.02 for y in (y0, y1))
     zb = min(HULL.point(S(y0), 0)[2], HULL.point(S(y1), 0)[2])-z-.05
-    r.join(P.slab([(-wa, .02), (wa, .02), (wb, ln-.02), (-wb, ln-.02)], zb, zb+.10, O.DARK))
-    r.join(P.slab([(-.78, .02), (.78, .02), (.78, ln-.02), (-.78, ln-.02)], -.12, 0, O.DGREY))
+    g, lap = .40, .16                                          # the belly plate starts clear of the hinge, with a slanted joint
+    wide = lambda y: np.interp(y, (0, ln), (wa, wb))
+    def plate(ends, x):
+        n, v = len(ends), [(e*x(y), y, q) for e in (-1, 1) for y, q in ends]
+        return Mesh().add(v, [tuple(range(n))[::-1], tuple(range(n, 2*n)), *[(k, (k+1) % n, n+(k+1) % n, n+k) for k in range(n)]], O.DARK)
+    r.join(plate([(g, zb), (ln-.02, zb), (ln-.02, zb+.10), (g+lap, zb+.10)], wide))
+    ship.outside.join(plate([(0, zb), (g-.02, zb), (g+lap-.02, zb+.10), (0, zb+.10)], lambda y: wide(y)+.018).at(0, y0, z))
+    for near, lo, hi in ((.02, -.03, 0), (.09, -.12, -.03)):
+        r.join(P.slab([(-.78, near), (.78, near), (.78, ln-.02), (-.78, ln-.02)], lo, hi, O.DGREY))
     r.join(P.box(1.3, ln-.1, .02, "grate", 0, (0, ln/2, .01)))
     for s in (-1, 1):
-        r.join(P.box(.06, ln-.06, -zb-.1, O.DGREY, 0, (s*.72, ln/2, (zb-.02)/2)))
+        beam = P.slab([(.63, -.03), (.74, -.09), (1.0, zb+.09), (ln-.03, zb+.09), (ln-.03, -.03)], -.03, .03, O.DGREY)      # narrow by the hinge, to clear the fixed strip
+        r.join(beam.moved(np.array([[0, 0, 1, s*.72], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
         r.join(P.box(.05, ln-.06, .03, O.YELLOW, 0, (s*.70, ln/2, .015)))
         if fine():
             r.join(P.rod((s*.74, .5, 0), (s*.74, .5, -.1), .02, STEEL, 6))
@@ -437,7 +445,7 @@ def belly_ramp(ship):
     ship.door("door_ramp", (0, (y0+y1)/2, LOW), (1.4, 2.1), ("missile_room", "outside"), airtight=True, seconds=5)
     ship.entry("entry", (0, y0+reach*math.cos(math.radians(a))+.5, GROUND), "door_ramp")
     # the button hangs on a drop arm beside the foot of the ramp and folds away with the legs
-    arm = (1.5, 10.15, -2.98)
+    arm = (1.5, 10.15, -3.14)
     zd = GROUND+1.42
     own, ship.outside = ship.outside, Mesh()
     O.door_button(ship, "door_ramp", (arm[0], arm[1]+.06, zd), (0, 1, 0), bracket=0)
@@ -445,7 +453,7 @@ def belly_ramp(ship):
     post = ship.part("arm_ramp_button", arm)
     post.join(box.at(*[-c for c in arm])).join(P.box(.07, .05, arm[2]-zd+.16, O.DGREY, .01, (0, -.075, (zd-arm[2]-.16)/2)))
     for e in (-1, 1):
-        ship.outside.join(P.box(.02, .14, .16, STEEL, .004, (arm[0]+e*.05, arm[1]-.075, arm[2]+.02)))
+        ship.outside.join(P.box(.02, .14, .30, STEEL, .004, (arm[0]+e*.05, arm[1]-.075, arm[2]+.09)))
     post.join(P.cyl(.022, .14, STEEL, 16).turned("y", 90).at(-.07, -.075, 0))
     post.join(P.tube([(.02, -.045, -.02), (.02, -.045, zd-arm[2]+.1), (.02, -.02, zd-arm[2]+.1)], .008, O.BLACK, 10, .02))
     ship.moves(post, "gear", turn=88, axis="x", rest=1, start=.2)
@@ -497,7 +505,7 @@ def torpedo_tube(ship):
     ins.join(P.cyl(.40, y1-y0, O.GREY, 56).moved(f(y0)))
     ins.join(P.lathe([(.40, 0), (.56, 0), (.56, -.04), (.44, -.07), (.40, -.07)], O.DGREY, 56).moved(f(y1)))
     for y in (6.95, 8.1, 9.3):
-        ins.join(P.lathe([(.40, 0), (.45, .01), (.45, .11), (.40, .12)], "darkmetal", 56).moved(f(y))).join(O.cradle(.455, z-LOW, 1.0, .14, O.RIB).at(x, y+.06, LOW))
+        ins.join(P.lathe([(.40, 0), (.45, .01), (.45, .11), (.40, .12)], "darkmetal", 56).moved(f(y))).join(O.cradle(.455, z-LOW+.05, 1.0, .14, O.RIB).at(x, y+.06, LOW-.05))
     ins.join(P.lathe([(.40, 0), (.49, 0), (.49, .14), (.40, .15)], O.ORANGE, 56).moved(f(6.52)))
     ins.join(P.lathe([(0, -.16), (.16, -.155), (.33, -.10), (.45, -.03), (.45, 0)], "bare", 56).moved(f(6.52)))
     ins.join(O.torus(.20, .016, O.YELLOW, 40, 12).moved(f(6.24)))
@@ -611,16 +619,16 @@ def inside(ship):
         for x, y, c in ((-1.35, 1.9, "#C9C4B4"), (-1.65, 2.5, "#6F7F5C")):
             ins.join(O.mug(c).at(x, y, UP+.762))
     O.put(ship, O.counter(1.9, .6), -3.1, -.95, UP, (1.9, .6, .92), 90)
-    O.put(ship, O.lockers(.8, 1.7, .45, 1, 3), -1.9, y0+.32, UP, (.8, .45, 1.7), 180)
+    O.put(ship, O.lockers(.8, 1.7, .45, 1, 3), -1.5, y0+.32, UP, (.8, .45, 1.7), 180)
     O.put(ship, O.gunrack(1.3, 6), 2.0, y1-.17, UP, (1.3, .3, 1.5))
     O.bay(ship, "air_plant", -2.75, 1.05, UP, (.8, .75, 1.25), 90)
     O.bay(ship, "shield", 2.75, .75, UP, (1.0, .9, 1.3), -90)
-    O.bay(ship, "scanner", 1.35, -.35, UP, (.75, .75, 1.15), 90)
+    O.bay(ship, "scanner", 1.35, -.35, UP, (.75, .75, 1.15), -90)
     washroom(ship, 2.0, y0+.05, -.55)
     O.bulkhead(ship, h, S(y0), UP, UPC, [dict(name="door_engine_bay", x=0, w=.95, h=2.0, joins=("engine_bay", "ready_room"), airtight=True)],
                signs=("READY ROOM", "ENGINES"))
     O.bulkhead(ship, h, S(y1), UP, UPC, [dict(name="door_bridge", x=0, w=.95, h=2.0, joins=("ready_room", "bridge"), airtight=True)],
-               signs=("BRIDGE", "READY ROOM"))
+               signs=("BRIDGE", "READY ROOM"), most={(-1, 1): .70})
 
     # ---- bridge
     O.room(ship, h, "bridge", "Bridge", S(y1), S(10.55), UP, UPC, 1, ribs=1.3, walk=.7, lamps=2, energy=.9, pipe_x=.66, seed=6,
@@ -667,10 +675,10 @@ def inside(ship):
     stair(ship, st, g0-2.75, g0, z0, UP, .84)
     guard(ship, [(st+.47, g0+.05), (3.72, g0+.05)], UP)
     guard(ship, [(-3.72, g0+.05), (st-.47, g0+.05)], UP)
-    O.station(ship, "engineer", 2.0, -3.35, UP, "x+", 1.35, 2, .60)             # facing the hull, so the fuses can be reached behind
+    O.station(ship, "engineer", 2.0, -3.35, UP, "x+", 1.35, 2, .74)             # facing the hull, so the fuses can be reached behind
     O.fuses(ship, "term_fuses", 3.28, -2.62, 1.2, 1)
     O.put(ship, O.lockers(1.0, 1.5, .4, 2, 3), -2.6, e1-.27, UP, (1.0, .4, 1.5))
-    ship.term("term_power", (.9, e1-.08, 1.35), "power", (0, -1, 0))
+    ship.term("term_power", (.95, e1-.17, 1.4), "power", (0, -1, 0))
     O.screen(ship, "screen_power", (.95, e1-.125, 1.4), (0, -1, 0), .5, .36)
     O.bay(ship, "reactor", 0, -5.7, z0, (1.6, 1.9, 1.75), 0)
     O.bay(ship, "cooler", 1.98, -6.6, z0, (1.15, 1.5, 1.9), -90)
@@ -697,9 +705,9 @@ def inside(ship):
 
 
 def build():
-    ship = Ship("mastiff", "Ostrell Heavy", LENGTH, GROUND, flies=("vtol",))
+    ship = O.Ship("mastiff", "Ostrell Heavy", LENGTH, GROUND, flies=("vtol",))
     pl, sheet = plan()
-    set_round(.65)
+    set_round(.6)
     outside(ship, pl, sheet)
     set_round(.6)
     O.LEAN[0] = 2.4

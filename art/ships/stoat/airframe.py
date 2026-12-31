@@ -106,6 +106,12 @@ def main_gear(ship, k, tag, side, x, y, z, drop, r, strut=.07):
     O.leg(ship, f"gear_{tag}", side*x, y, z, drop, r, -1, door_z=-1.47*k-.02, strut=strut)
 
 
+def probe(a, b, r):
+    """Air data probe from a to b: thick foot, step, and a pointed tip."""
+    ln = float(np.linalg.norm(np.subtract(b, a)))
+    return P.lathe([(0, 0), (r*2, 0), (r*2, ln*.42), (r*1.2, ln*.46), (r, ln*.5), (r, ln-r*7), (r*.7, ln-r*4), (0, ln)], STEEL, 16).moved(P.between(a, b))
+
+
 def flood(k=1.0):
     """Landing light: two lenses in an armoured box, facing +Z, its back at z = -0.12."""
     m = P.box(.34*k, .15*k, .16*k, O.BLACK, .012, (0, 0, -.06*k))
@@ -141,13 +147,16 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
         body, flap, a, b, at = O.wing(scale(WING[0]), scale(WING[1]), lambda x, y, _: w.uv(y*f, x))
         wing = ship.part(f"wing_{tag}")
         wing.join(fix(body))
+        skin = list(wing.f)
         if fine():
             up = (0, 0, 1)
             for u, c in ((.18, .22), (.80, .26)):
                 q = np.array(at(u, c, 1))+(0, 0, .031)
                 e = np.cross(np.subtract(at(u, c+.05, 1), at(u, c-.05, 1)), np.subtract(at(u+.05, c, 1), at(u-.05, c, 1)))
                 e = e*np.sign(e[2])
-                wing.join(O.lay(K.letters("NO STEP", .09*k**.5, pal("#D9DAD6", .6), "Barlow-SemiBold.ttf"), mir(q), (e[0]*side, e[1], e[2]), (0, 1, 0)))
+                n_ = np.array((e[0]*side, e[1], e[2]))
+                word = O.lay(K.letters("NO STEP", .09*k**.5, pal("#D9DAD6", .6), "Barlow-SemiBold.ttf"), mir(q), n_, (0, 1, 0))
+                wing.join(O.raised(O.on_mesh(word, wing, skin, n_, .008, False), n_, .03))
         O.hinged(ship, f"flap_{tag}", fix(flap), mir(a), mir(b), f"flap_{tag}", -35*side)
         p = [np.array(at(u, c, 1))+(0, 0, .026) for u, c in ((.14, .40), (.14, .70), (.74, .70), (.74, .40))]
         panel = O.slab4(p, .02, 0, O.DARK)
@@ -162,6 +171,7 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
         to = lambda p: mir((place @ np.r_[p, 1])[:3])
         tail = ship.part(f"tail_{tag}")
         tail.join(fix(body.moved(place)))
+        skin = list(tail.f)
         if fine():                                             # number on both faces, reading right on each
             for f, up_ in ((1, 1), (-1, -1)):
                 loc = lambda u, c: np.array(to(np.array(tail_at(u, c, f))))
@@ -169,7 +179,8 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
                 n_ = np.cross(loc(.52, .6)-loc(.52, .44), loc(.62, .52)-loc(.42, .52))
                 n_ *= np.sign(n_[0]*side*-f)
                 n_ /= np.linalg.norm(n_)
-                tail.join(O.lay(K.letters(paint.number, .46*k, pal("#E4E6E4", .55)), c0+n_*.030, n_, loc(.62, .52)-loc(.42, .52)))
+                num = O.lay(K.letters(paint.number, .46*k, pal("#E4E6E4", .55)), c0+n_*.030, n_, loc(.62, .52)-loc(.42, .52))
+                tail.join(O.raised(O.on_mesh(num, tail, skin, n_, .008, False), n_, .03))
         O.hinged(ship, f"rudder_{tag}", fix(flap.moved(place)), to(a), to(b), f"rudder_{tag}", 30*side)
         out.join(fix(O.saddle(h, 1.05*k, 1.72*k, -7.7*k, -4.2*k, 1.22*k, O.GREY, .14*k, .7*k, .12*k)))
         tip = at(1, .3, 1)
@@ -177,7 +188,7 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
         ship.lamp(f"light_nav_{tag}", (tip[0]*side*1.03, tip[1], tip[2]), "#54F08A" if side > 0 else "#FF3A26", .6, 5, "nav")
 
         # chin pod: gun in front, forward lift rocket behind it
-        xl, yl, rl = 1.32*k, 3.06*k, .25*k
+        xl, yl, rl = (1.32 if k < 1.2 else 1.40)*k, 3.06*k, .25*k      # the wider hull's belly reaches further out
         body = O.pod(h, 2.08*k, 2.2*k, 5.05*k, [(-1.0*k, .10*k, .25*k, 1.1*k), (-.52*k, 0, 0, 0), (.10*k, .22*k, .7*k, .9*k)], [O.DARK, O.GREY], .2*k)
         if lod < 2:
             lift = (xl-rl*1.04, xl+rl*1.04, yl-rl*1.04, yl+rl*1.04)
@@ -193,7 +204,7 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
         # wedge of armour the gun comes out of
         g0 = guns["y"]
         out.join(fix(O.wedge((guns["x"]-.24*k, g0-.75*k), (guns["x"]+.24*k, g0+.10*k), -.42*k, .10*k, O.DGREY, .05*k, .03*k, .10*k, .16*k)))
-        O.lift_engine(ship, f"engine_lift_front_{tag}", side*1.32*k, 3.06*k, -.98*k, .25*k)
+        O.lift_engine(ship, f"engine_lift_front_{tag}", side*xl, yl, -.98*k, rl, across=True)
         g = ship.part(f"gun_{tag}", (side*guns["x"], guns["y"], -.2*k))
         g.join(guns["mesh"]())
         out.join(fix(O.pod(h, 2.05*k, -6.0*k, -2.3*k, [(-1.06*k, 0, 0, 0), (-.40*k, .10*k, .3*k, .3*k)], O.DARK, .12*k)))
@@ -229,7 +240,7 @@ def outside(ship, h, plating, paint, k, holes, mid, canopy_rows, canopy_z, guns,
             out.join(O.wedge((x*k-.03, y*k-.14), (x*k+.03, y*k+.14), 1.24*k, 1.24*k+hh, O.DGREY, .01, .012, .02, .12))
         out.join(P.cyl(.07*k, .12*k, STEEL, 14).turned("x", -90).at(0, h.s1-h.o-.02, -.42*k))
         for s0 in (1, -1):
-            out.join(P.rod((s0*.4*k, 6.9*k, -.3*k), (s0*.42*k, 7.9*k, -.32*k), .012*k, STEEL, 6))
+            out.join(probe((s0*.4*k, 6.9*k, -.3*k), (s0*.42*k, 7.9*k, -.32*k), .012*k))
 
     pts = [h.point(s0, q0) for s0 in h.st for q0 in h.corners()[:-1]]
     ship.shape("hull", pts)
@@ -322,16 +333,23 @@ def cockpit(ship, h, s0, s1, z0, z1, top, y_step, y_seat, y_dash, steps=1, name=
     ship.solid((0, y_seat, z1+.32), (.56, .6, .64), kind="furniture")
     ship.seat("seat_pilot", (0, y_seat, z1+p+.52), (0, y_seat+.04, z1+p+1.32), "pilot")
     zt = z1+p+.98
-    dash = P.box(1.24, .5, .09, O.BLACK, .03, (0, y_dash+.18, zt)).join(P.box(1.18, .06, .52, O.DGREY, .015).turned("x", -14).at(0, y_dash+.05, zt-.30))
+    far = .62                                                  # the top narrows where the canopy does
+    if brow(y_dash+.43+o) < zt+.05:
+        far = min(far, abs(h.point(y_dash+.43+o, h.cq(4))[0])-.10)
+    half = .62                                                 # and so does all of it where the canopy's sills come down past it
+    if brow(y_dash+.1+o) < zt+.05:
+        half = min(half, abs(h.point(y_dash+.1+o, h.cq(4))[0])-.07)
+        far = min(far, half)
+    dash = P.slab([(-min(half, far+.05), y_dash-.07), (min(half, far+.05), y_dash-.07), (far, y_dash+.43), (-far, y_dash+.43)], zt-.045, zt+.045, O.BLACK).join(P.box(2*half-.06, .06, .52, O.DGREY, .015).turned("x", -14).at(0, y_dash+.05, zt-.30))
     dash.join(P.box(.36, .30, zt-z1-.45, O.DGREY, .012, (0, y_dash+.20, (zt-.45+z1)/2))).join(P.box(.50, .42, .02, STEEL, .004, (0, y_dash+.20, z1+.010)))
     for e in (-1, 1):                                          # braces out to the cabin's sides
         yy, zz = y_dash+.24, zt-.18
         x = w(yy, min(zz, brow(yy+o)-.04))+.01
         if x > .60:
-            dash.join(P.rod((e*.55, yy, zz), (e*x, yy, min(zz, brow(yy+o)-.06)), .018, STEEL, 14))
+            dash.join(P.box(.05, .08, .16, O.DGREY, .006, (e*(half-.09), yy, zt-.12))).join(P.rod((e*(half-.09), yy, zz), (e*(x+.05), yy, min(zz, brow(yy+o)-.06)), .018, STEEL, 14))
     ins.join(dash)
     ship.solid((0, y_dash+.25, z1+.6), (1.3, .5, 1.1), kind="furniture")
-    for i, (x, ww, hh) in enumerate(((-.40, .34, .26), (0, .36, .30), (.40, .34, .26))):
+    for i, (x, ww, hh) in enumerate(((.19-half+.03, .34, .26), (0, .36, .30), (half-.22, .34, .26))):
         O.screen(ship, f"screen_pilot_{i+1}", (x, y_dash-.04, zt-.27), (-x*.35, -1, .25), ww, hh)
     if fine():
         for x in (-.20, .20):                                  # rudder pedals on their bar

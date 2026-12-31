@@ -4,7 +4,6 @@ You climb the side steps into the engine bay, squeeze past the reactor and duck 
 Engines, legs and guns follow data/ships/stoat.ron; the eight parts follow data/systems/stoat.ron.
 """
 import functools
-from shipkit import Ship
 from . import airframe as A, ostrell as O
 
 LENGTH, ORIGIN, GROUND = 17.0, 8.5, -2.296
@@ -24,7 +23,7 @@ def plan():
 
 
 def build():
-    ship = Ship("stoat", "Ostrell Heavy", LENGTH, GROUND, flies=("wings", "vtol"))
+    ship = O.Ship("stoat", "Ostrell Heavy", LENGTH, GROUND, flies=("wings", "vtol"))
     pl, paint = plan()
     A.outside(ship, HULL, pl, paint, 1, [DOOR, GLASS, *WELL], ORIGIN, CANOPY, 1.62,
               dict(x=1.8, y=4.55, mesh=lambda: O.rotary(.9, length=1.35)))

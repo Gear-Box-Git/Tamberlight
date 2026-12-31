@@ -50,8 +50,8 @@ def cage(sx, sy, sz, mat=DGREY, t=None):
         for x in (-1, 1):
             for z, up in ((z0+t, 1), (sz-t, -1)):
                 tri = [(0, 0), (g, 0), (0, g)]
-                p = P.slab(tri if up > 0 else [(0, 0), (0, -g), (g, 0)], 0, .006, mat)
-                p.join(bolts([(g*.32, g*.32*up, .006)], .007, .006))
+                p = P.slab(tri if up > 0 else [(0, 0), (0, -g), (g, 0)], 0, .0075, mat)
+                p.join(bolts([(g*.32, g*.32*up, .0075)], .007, .006))
                 p = p if x < 0 else p.mirrored()
                 m.join(front(p, x*(sx/2-t*.9), -sy/2+.002, z))
     return m

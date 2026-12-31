@@ -5,7 +5,7 @@ Gunner on the left, engineer on the right beside the fuses, pilot through the ha
 Engines and legs follow data/ships/stoat_crew.ron; seats, guns and parts follow data/systems/stoat_crew.ron.
 """
 import functools
-from shipkit import Ship, fine, prims as P
+from shipkit import fine, prims as P
 from stoat import airframe as A, ostrell as O
 
 LENGTH, ORIGIN, GROUND = 24.0, 12.0, -2.972
@@ -39,7 +39,7 @@ def missile():
 
 
 def build():
-    ship = Ship("stoat_crew", "Ostrell Heavy", LENGTH, GROUND, flies=("wings", "vtol"))
+    ship = O.Ship("stoat_crew", "Ostrell Heavy", LENGTH, GROUND, flies=("wings", "vtol"))
     pl, paint = plan()
     A.outside(ship, HULL, pl, paint, K, [DOOR, GLASS, *WELL], ORIGIN, CANOPY, 1.74,
               dict(x=2.4, y=6.6, mesh=lambda: O.pike(1.25)), roof_free=(-3.0,))
