@@ -83,7 +83,7 @@ class Mesh(mesh.Mesh):
                 continue
             keep.append(i)
         p = p[keep + [len(p) - 1]]
-        return super().tube(mat, p, r, max(4, sides(r, seg) - 2), color, caps)
+        return super().tube(mat, p, r, max(3 if r < 0.0036 else 4, sides(r, seg) - 2), color, caps)
 
 
     def text(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=mesh.SANS, align="c", color=1.0, track=0.0):
@@ -203,22 +203,22 @@ def castor(m, r=0.05):
 @put
 def stockpot(m, r=0.22, h=0.3, lid=True, broth="#7A4A22"):
     """Tall steel pot with two riveted handles, and a lid with a knob or a ladle standing in soup."""
-    m.lathe("steel_clean", [(0, 0), (r - 0.012, 0), (r, 0.012), (r, h - 0.006), (r + 0.007, h), (r + 0.005, h + 0.005), (r - 0.004, h + 0.002), (r - 0.005, h - 0.09)], seg=36, crease=50)
+    m.lathe("steel_clean", [(0, 0), (r - 0.012, 0), (r, 0.012), (r, h - 0.006), (r + 0.007, h), (r + 0.005, h + 0.005), (r - 0.004, h + 0.002), (r - 0.005, h - 0.09)], seg=22, crease=50)
     for s in (-1, 1):
-        a = np.linspace(-0.55, 0.55, 7)
+        a = np.linspace(-0.55, 0.55, 5)
         loop = [(s * r, h * 0.72, -0.05)] + [(s * (r + 0.045 * math.cos(t * 1.4)), h * 0.72 + 0.01, 0.075 * t) for t in a] + [(s * r, h * 0.72, 0.05)]
-        m.tube("steel_satin", smooth_path(loop, 2), 0.006, 8)
+        m.tube("steel_satin", smooth_path(loop, 1), 0.006, 6)
         for z in (-0.05, 0.05):
             m.box("steel_satin", (0.006, 0.04, 0.03), (s * r * 0.985, h * 0.72, z), ry(-s * math.degrees(z / r)), bevel=0.002)
     if lid:
-        m.lathe("steel_clean", [(r + 0.004, h + 0.004), (r + 0.007, h + 0.008), (r + 0.002, h + 0.012), (r * 0.7, h + 0.022), (r * 0.3, h + 0.03), (0, h + 0.032)], seg=36, crease=60)
+        m.lathe("steel_clean", [(r + 0.004, h + 0.004), (r + 0.007, h + 0.008), (r + 0.002, h + 0.012), (r * 0.7, h + 0.022), (r * 0.3, h + 0.03), (0, h + 0.032)], seg=22, crease=60)
         m.lathe("plastic", [(0.008, h + 0.03), (0.008, h + 0.042), (0.021, h + 0.047), (0.022, h + 0.058), (0.012, h + 0.064), (0, h + 0.065)], seg=16, color=INK, crease=60)
     else:
         m.lathe("enamel", [(r - 0.004, h - 0.07), (r * 0.6, h - 0.068), (0, h - 0.07)], seg=30, color=broth)
         g = np.random.default_rng(int(r * 1000))
-        for _ in range(16):  # onion rings and oil on the soup
+        for _ in range(9):  # onion rings and oil on the soup
             a, q = 6.28 * g.random(), (r - 0.04) * g.random() ** 0.5
-            m.lathe("enamel", [(0.012, 0), (0.009, 0.003), (0.005, 0)], (q * math.cos(a), h - 0.069, q * math.sin(a)), seg=8, color=["#8FA85A", "#D8C79A", "#B5622A"][g.integers(3)])
+            m.lathe("enamel", [(0.012, 0), (0.009, 0.003), (0.005, 0)], (q * math.cos(a), h - 0.069, q * math.sin(a)), seg=6, color=["#8FA85A", "#D8C79A", "#B5622A"][g.integers(3)])
         ladle(m, (r * 0.35, h - 0.16, 0), 30)
 
 
@@ -237,9 +237,9 @@ def burner(m, r=0.14):
         q = ry(90 * k + 45)
         m.beam("black", q @ np.array([r * 0.35, 0.036, 0]), q @ np.array([r * 1.25, 0.036, 0]), 0.012, 0.009)
         m.beam("black", q @ np.array([r * 1.22, 0.005, 0]), q @ np.array([r * 1.22, 0.04, 0]), 0.012, 0.012)
-    for k in range(18):
-        a = k * math.pi / 9
-        m.cyl("lamp_cool", 0.004, 0.012, (r * 0.44 * math.cos(a), 0.016, r * 0.44 * math.sin(a)), seg=5, r2=0.0005, color="#2F63C8")
+    for k in range(9):
+        a = k * math.pi / 4.5
+        m.cyl("lamp_cool", 0.004, 0.012, (r * 0.44 * math.cos(a), 0.016, r * 0.44 * math.sin(a)), seg=4, r2=0.0005, color="#2F63C8")
 
 
 @put
@@ -247,16 +247,16 @@ def bowl(m, color="#D9D2C0", band="#8E3B2C", r=0.085, food=None):
     """Noodle bowl with a painted band. food: None, or the colour of the broth, which brings noodles, greens and an egg."""
     h = r * 0.82
     m.lathe("enamel", [(0, 0), (r * 0.45, 0), (r * 0.47, 0.01), (r * 0.52, 0.012), (r * 0.8, h * 0.42), (r * 0.96, h * 0.8), (r, h), (r * 0.975, h + 0.002), (r * 0.93, h * 0.82), (r * 0.76, h * 0.45), (r * 0.4, 0.016), (0, 0.014)],
-            seg=26, color=color, crease=60)
-    m.lathe("enamel", [(r * 0.905, h * 0.64), (r * 0.975, h * 0.82)], seg=26, color=band, crease=80)
+            seg=16, color=color, crease=60)
+    m.lathe("enamel", [(r * 0.905, h * 0.64), (r * 0.975, h * 0.82)], seg=18, color=band, crease=80)
     if food:
         y = h * 0.74
         m.lathe("enamel", [(r * 0.9, y), (0, y)], seg=22, color=food)
         g = np.random.default_rng(int(r * 1e4))
-        for i in range(9):
+        for i in range(8):
             a, b, q = 6.28 * g.random(), 1.2 + g.random(), r * (0.25 + 0.4 * g.random())
-            t = np.linspace(a, a + b, 7)
-            m.tube("plastic", np.column_stack([q * np.cos(t), y + 0.003 + 0.004 * np.sin(np.linspace(0, 3.1, 7)), q * np.sin(t)]), 0.0028, 4, color="#E2C88C")
+            t = np.linspace(a, a + b, 5)
+            m.tube("plastic", np.column_stack([q * np.cos(t), y + 0.003 + 0.004 * np.sin(np.linspace(0, 3.1, 5)), q * np.sin(t)]), 0.0028, 3, color="#E2C88C")
         m.sphere("enamel", r * 0.27, (r * 0.35, y, r * 0.3), seg=14, rings=5, squash=0.55, half=True, color="#EFE6D2")
         m.sphere("enamel", r * 0.13, (r * 0.35, y + r * 0.09, r * 0.3), seg=10, rings=4, squash=0.6, half=True, color="#D98A1E")
         for i in range(7):
@@ -272,12 +272,12 @@ def chopsticks(m, color="#5A3420"):
 @put
 def stick_jar(m, color="#33604F", n=9):
     """Jar of chopsticks and spoons."""
-    m.lathe("enamel", [(0, 0), (0.034, 0), (0.037, 0.005), (0.037, 0.1), (0.039, 0.104), (0.034, 0.104), (0.033, 0.02), (0, 0.02)], seg=22, color=color, crease=50)
+    m.lathe("enamel", [(0, 0), (0.034, 0), (0.037, 0.005), (0.037, 0.1), (0.039, 0.104), (0.034, 0.104), (0.033, 0.02), (0, 0.02)], seg=14, color=color, crease=50)
     g = np.random.default_rng(n)
     for i in range(n):
         a = 6.28 * i / n
         d = np.array([math.cos(a), 0, math.sin(a)])
-        m.rod("plastic", d * 0.012 + [0, 0.02, 0], d * (0.03 + 0.02 * g.random()) + [0, 0.21 + 0.02 * g.random(), 0], 0.0036, seg=6, caps=True, color="#8A5A34")
+        m.rod("plastic", d * 0.012 + [0, 0.02, 0], d * (0.03 + 0.02 * g.random()) + [0, 0.21 + 0.02 * g.random(), 0], 0.0036, seg=4, caps=True, color="#8A5A34")
 
 
 @put
@@ -340,8 +340,8 @@ STOCK = [("SOAP", "carton"), ("RICE", "packet"), ("TEA", "tin"), ("BEANS", "tin"
 
 def _tin(m, at, r, h, c, name=""):
     """Tin cheap enough to stand in rows: rolled rims, a paper band, the name on one in each run."""
-    m.lathe("enamel", [(r - 0.001, 0), (r - 0.001, h - 0.006), (r + 0.001, h - 0.003), (r - 0.004, h), (0, h - 0.002)], at, seg=14, color=c, crease=70)
-    m.lathe("paper", [(r + 0.0004, h * 0.24), (r + 0.0004, h * 0.76)], at, seg=14, color="#E4DCC8")
+    m.lathe("enamel", [(r - 0.001, 0), (r - 0.001, h - 0.006), (r + 0.001, h - 0.003), (r - 0.004, h), (0, h - 0.002)], at, seg=11, color=c, crease=70)
+    m.lathe("paper", [(r + 0.0004, h * 0.24), (r + 0.0004, h * 0.76)], at, seg=11, color="#E4DCC8")
     if name:
         s = min(0.026, 1.5 * r / len(name) / 0.5)
         m.text("plastic", name, s, np.asarray(at, float) + [0, h * 0.5 - s / 2, r + 0.0008], depth=0.001, color=INK)

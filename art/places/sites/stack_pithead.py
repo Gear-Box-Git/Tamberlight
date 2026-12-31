@@ -23,6 +23,20 @@ TOWER = (26, 36, 2, 14)
 STEEL = "#7D7A74"
 
 
+def gate(p, name, x, y, z, run):
+    """A gate at a landing: it calls its lift, opens when the lift is there and shuts when it leaves."""
+    p.moving(name, "door", Mesh().merge(KIT.pieces["sk_gate"]), (x, y + 0.02, z), (run, 0, 0), 0.8, radius=1.6, use_at=(x, y, z - 0.5))
+
+
+def cheek(m, x, y, z, w=0.36):
+    """Fixed bars that fill the gap between a gate and what it closes against."""
+    for h in (0.08, 0.7, 1.3):
+        m.box("yellow", (w, 0.06, 0.04), (x, y + h, z), bevel=0)
+    for e in (-1, 0, 1):
+        m.box("yellow", (0.03, 1.33, 0.03), (x + e * (w / 2 - 0.015), y + 0.665, z), bevel=0)
+    m.collide((w, 1.35, 0.06), (x, y + 0.68, z))
+
+
 def headframe(p):
     x, z = SHAFT
     m = Mesh()
@@ -71,7 +85,9 @@ def headframe(p):
     rails(m, (x - 1.4, 0, z - 1.4), (x - 1.4, 0, z + 1.4), (x + 1.4, 0, z + 1.4), (x + 1.4, 0, z - 1.4))
     for s in (-1, 1):
         m.box("yellow", (0.12, 0.02, 2.9), (x + s * 1.36, 0.01, z), bevel=0)
+        cheek(m, x + s * 1.03, 0, z - 2.42)
     p.own_mesh("headframe", m)
+    gate(p, "door_lift_pit_top", x, 0, z - 2.7, 1.75)
 
 
 def shaft(p):
@@ -152,7 +168,11 @@ def shaft(p):
         m.merge(k, (tx, DOWN + 0.12, 8))
         m.collide((1.9, 1.3, 1.2), (tx, DOWN + 0.65, 8))
     m.text("black", "LEVEL 1   24 M", 0.4, (X0 + 0.005, DOWN + 2.5, 8), ry(90), depth=0.01, track=0.05)
+    rails(m, (x - 1.4, DOWN, z - 1.4), (x - 1.4, DOWN, z + 1.4), (x + 1.4, DOWN, z + 1.4), (x + 1.4, DOWN, z - 1.4))
+    for s in (-1, 1):
+        cheek(m, x + s * 1.11, DOWN, z - 1.42, 0.52)
     p.own_mesh("shaft", m)
+    gate(p, "door_lift_pit", x, DOWN, z - 1.52, -1.75)
     p.put("pr_terminal", (17.0, DOWN, 5.6), 0)
     p.point("term_face", "terminal", (17.0, DOWN, 6.6), 1.5, 0, "Drill controls")
     p.put("pr_crate_orange", (5.6, DOWN, 5.2), 0).put("pr_crate_teal", (5.6, DOWN + 1.25, 5.2), 6)
@@ -178,7 +198,7 @@ def shaft(p):
     c.box("steel_satin", (0.05, 0.36, 0.22), (1.09, 1.35, -0.8), bevel=0.008)
     for y, col in ((1.44, "#33604F"), (1.35, "#B8923A"), (1.25, "#8E221A")):
         c.cyl("plastic", 0.028, 0.02, (1.066, y, -0.8), rz(90), seg=18, color=col)
-    p.moving("lift_cage", "lift", fold(c), (x, 0.04, z), (0, DOWN - 0.02, 0), 12.0, radius=1.6, use_at=(x, 0, z - 1.9))
+    p.moving("lift_cage", "lift", fold(c), (x, 0.04, z), (0, DOWN - 0.02, 0), 12.0, radius=1.6, use_at=(x, 0, z - 0.6))
 
 
 def belt(p, name, a, b, w=1.6, legs_at=(), deep=1.2):
@@ -317,9 +337,10 @@ def tower(p):
             m.collide((0.3, 17, 0.3), (x, 8.5, z))
     legs(m, [(x0 - 1.8, z0 + 2.1), (x0 - 1.8, z0 + 4.65), (x0 - 1.8, z0 + 10.1), (x0 - 1.8, z1 - 0.15)], 7.8)
     m.box("white", (x1 - x0 + 1.5, 0.15, z1 - z0 + 1), ((x0 + x1) / 2, 17.3, (z0 + z1) / 2), rz(5), bevel=0, color=PAINT["brown"])
-    for y in (0, 8):  # wind braces
+    for y in (0, 8):  # wind braces. The upper one on the lift's side leans the other way, clear of the landing
         for s in (z0 + 0.15, z1 - 0.15):
-            m.rod("steel_dark", (x0, y, s), (x1, y + 8, s), 0.05)
+            u, v = (x1, x0) if y and s > z0 + 1 else (x0, x1)
+            m.rod("steel_dark", (u, y, s), (v, y + 8, s), 0.05)
     # hopper on top, sloped screens on the two middle floors, bins below
     cx, cz = (x0 + x1) / 2 + 2.4, (z0 + z1) / 2
     m.lathe("white", [(0.5, 10.4), (0.5, 12.2), (1.9, 14.4), (1.9, 15.2), (1.83, 15.2), (1.83, 14.4), (0.42, 12.2), (0.42, 10.4)], (cx, 0, cz), ry(45), seg=4, color=PAINT["mustard"], crease=10)
@@ -403,7 +424,12 @@ def tower(p):
     m.rod("steel_dark", (lx - 0.25, 16.0, lz), (lx + 0.25, 16.0, lz), 0.22, seg=26, caps=True)
     m.box("white", (0.9, 0.5, 0.5), (lx, 16.85, lz), bevel=0.03, color=PAINT["green"])
     rails(m, (lx - 1.14, 12, lz - 1.05), (lx - 1.14, 12, lz + 1.14), (lx + 1.14, 12, lz + 1.14), (lx + 1.14, 12, lz - 1.05))
+    m.box("yellow", (0.05, 1.33, 0.05), (lx + 0.97, 12.665, lz - 1.36), bevel=0)
+    for h in (0.7, 1.3):
+        m.box("yellow", (0.04, 0.05, 0.28), (lx + 0.97, 12 + h, lz - 1.25), bevel=0)
+    m.collide((0.06, 1.35, 0.28), (lx + 0.97, 12.68, lz - 1.25))
     p.own_mesh("lift_mast", m)
+    gate(p, "door_lift_belts", lx, 12, lz - 1.48, 1.75)
     p.put("pr_terminal", (x0 + 1.2, 12, z0 + 1), 0)
     p.point("term_belts", "terminal", (x0 + 1.2, 12, z0 + 1.9), 1.5, 0, "Belt controls")
 
@@ -431,7 +457,7 @@ def sealed(p):
         m.box("steel_dark", (4.48, 0.03, 0.15), (17, 0.32 + 0.47 * j, -20.725), bevel=0)
         for i in range(16):
             n = i + 16 * j
-            if n % 11 == 4:
+            if n % 11 == 10:
                 continue  # out with somebody
             k = Mesh()
             Q.cap_lamp(k, lit="lamp_amber" if n % 7 == 5 else "lamp_green", bay=n + 1)

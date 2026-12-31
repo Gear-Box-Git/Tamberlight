@@ -241,7 +241,8 @@ def box12(m, kind="plain", seed=1):
             m.rod("steel", (-5.5, y, f - 0.02), (5.5, y, f - 0.02), 0.025, seg=6)
     # a stencilled patch and a mismatched panel
     m.box("paint_white", (1.1, 0.34, 0.012), (4.7, 3.02, f + 0.005), bevel=0, color=0.8)
-    m.text("black", f"SH {100 + seed * 41 % 900}", 0.2, (4.7, 2.92, f + 0.011), depth=0.004)
+    number = {3: 223, 5: 305, 11: 562, 12: 604, 21: 839, 24: 286, 31: 453, 37: 698}.get(seed, 902)
+    m.text("black", f"SH {number}", 0.2, (4.7, 2.92, f + 0.011), depth=0.004)
     m.collide((2 * X, H, 2 * Z), (0, (B + T) / 2, 0))
     return m
 
@@ -380,7 +381,7 @@ def front(m, kind, seed):
     m.box("black", (0.2, 0.006, 0.002), (-1.7, 1.175, 0.0035), bevel=0)
     m.lathe("steel_bright", [(0.016, 0), (0.014, 0.006), (0.007, 0.007)], (-1.7, 1.56, -0.002), rx(90), seg=16)
     m.cyl("black", 0.007, 0.001, (-1.7, 1.56, 0.0035), rx(90), seg=12)
-    m.text("steel_bright", ("104", "117", "122", "131")[i], 0.084, (-1.7, 1.68, -0.002), depth=0.004)
+    m.text("steel_bright", ("104", "117", "122", "131")[i], 0.084, (-1.7, 1.68, -0.002), depth=0.006)
     m.box("rubber", (0.96, 0.012, 0.1), (-1.7, 0.006, 0.0), bevel=0.003)
     m.box("steel_dark", (0.24, 0.12, 0.2), (-1.7, 2.42, 0.08), bevel=0.02)
     m.box("lamp_warm", (0.18, 0.012, 0.12), (-1.7, 2.357, 0.1), bevel=0, color=0.6)
@@ -505,7 +506,8 @@ def sk_gate(m):
 
 
 def lock_leaf(m, w=1.86, h=2.44):
-    """Airlock door leaf, centred in x, standing on y=0, the same on both sides: ribbed frame, port, grab bars, hand wheel, seal."""
+    """Airlock door leaf, centred in x, standing on y=0: ribbed frame, port, seal. The room side (-z) has grab bars and a hand wheel;
+    the other (+z) slides close along the wall, so everything on it is flush, no more than 65 mm from the middle."""
     m.box("white_panel", (w, h, 0.09), (0, h / 2, 0), bevel=0.012)
     for x in (-w / 2 + 0.009, w / 2 - 0.009):
         m.box("rubber", (0.026, h - 0.02, 0.104), (x, h / 2, 0), bevel=0.006)
@@ -519,23 +521,32 @@ def lock_leaf(m, w=1.86, h=2.44):
                 for y in (y0 + 0.04, (y0 + y1) / 2, y1 - 0.04):
                     q.cyl("steel", 0.013, 0.007, (x, y, 0.056), rx(90), seg=6)
         f = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
-        q.lathe("steel_dark", [(0.18, 0.056), (0.18, 0.092), (0.25, 0.092), (0.258, 0.084), (0.258, 0.056)][::-1], (0, 1.76, 0), f, seg=40, crease=50)
-        q.lathe("glass_dark", [(0.182, 0.074), (0, 0.078)], (0, 1.76, 0), f, seg=32)
-        for k in range(8):
-            a = math.pi * (k + 0.5) / 4
-            q.cyl("steel", 0.011, 0.007, (0.216 * math.cos(a), 1.76 + 0.216 * math.sin(a), 0.092), rx(90), seg=6)
-        a = np.linspace(0, 2 * math.pi, 29)  # wheel that opens it by hand
-        q.tube("red", np.column_stack([-0.45 + 0.11 * np.cos(a), 1.3 + 0.11 * np.sin(a), 0 * a + 0.088]), 0.009, 8, caps=False)
-        q.cyl("steel_dark", 0.026, 0.04, (-0.45, 1.3, 0.058), rx(90), seg=18)
-        for k in range(3):
-            t = 2.094 * k + 0.5
-            q.rod("red", (-0.45, 1.3, 0.09), (-0.45 + 0.108 * math.cos(t), 1.3 + 0.108 * math.sin(t), 0.09), 0.007, seg=8)
-        for s in (-1, 1):
-            Q.handle(q, (s * (w / 2 - 0.27), 1.2, 0.05), 0.42, rz(90), "steel_bright", 0.04, 0.01)
+        if not yaw:
+            q.lathe("steel_dark", [(0.18, 0.062), (0.18, 0.0645), (0.256, 0.0645), (0.258, 0.062)][::-1], (0, 1.76, 0), f, seg=40, crease=50)
+            q.lathe("glass_dark", [(0.181, 0.063), (0, 0.0634)], (0, 1.76, 0), f, seg=32)
+            for s in (-1, 1):  # sunk pulls
+                q.box("steel_bright", (0.09, 0.42, 0.002), (s * (w / 2 - 0.27), 1.2, 0.063), bevel=0)
+                q.box("black", (0.06, 0.38, 0.001), (s * (w / 2 - 0.27), 1.2, 0.0643), bevel=0)
+            q.cyl("steel_bright", 0.05, 0.002, (-0.45, 1.3, 0.063), rx(90), seg=20)
+            q.cyl("black", 0.016, 0.001, (-0.45, 1.3, 0.0643), rx(90), seg=6)
+        else:
+            q.lathe("steel_dark", [(0.18, 0.056), (0.18, 0.092), (0.25, 0.092), (0.258, 0.084), (0.258, 0.056)][::-1], (0, 1.76, 0), f, seg=40, crease=50)
+            q.lathe("glass_dark", [(0.182, 0.074), (0, 0.078)], (0, 1.76, 0), f, seg=32)
+            for k in range(8):
+                a = math.pi * (k + 0.5) / 4
+                q.cyl("steel", 0.011, 0.007, (0.216 * math.cos(a), 1.76 + 0.216 * math.sin(a), 0.092), rx(90), seg=6)
+            a = np.linspace(0, 2 * math.pi, 29)  # wheel that opens it by hand
+            q.tube("red", np.column_stack([-0.45 + 0.11 * np.cos(a), 1.3 + 0.11 * np.sin(a), 0 * a + 0.088]), 0.009, 8, caps=False)
+            q.cyl("steel_dark", 0.026, 0.04, (-0.45, 1.3, 0.058), rx(90), seg=18)
+            for k in range(3):
+                t = 2.094 * k + 0.5
+                q.rod("red", (-0.45, 1.3, 0.09), (-0.45 + 0.108 * math.cos(t), 1.3 + 0.108 * math.sin(t), 0.09), 0.007, seg=8)
+            for s in (-1, 1):
+                Q.handle(q, (s * (w / 2 - 0.27), 1.2, 0.05), 0.42, rz(90), "steel_bright", 0.04, 0.01)
         for k in range(10):
             q.box("yellow" if k % 2 else "black", ((w - 0.1) / 10, 0.1, 0.004), (-w / 2 + 0.05 + (w - 0.1) * (k + 0.5) / 10, 0.09, 0.0462), bevel=0)
         q.text("paint_white", "AIRLOCK", 0.084, (0, 0.6, 0.062), depth=0.0015, track=0.08)
-        q.text("paint_white", "TURN WHEEL IF POWER FAILS", 0.026, (0, 0.5, 0.062), depth=0.0012, track=0.03)
+        q.text("paint_white", "TURN WHEEL IF POWER FAILS" if yaw else "CRANK HERE IF POWER FAILS", 0.026, (0, 0.5, 0.062), depth=0.0012, track=0.03)
         m.merge(q, rot=ry(yaw))
     m.collide((w, h, 0.12), (0, h / 2, 0))
     return m
@@ -1154,7 +1165,7 @@ def sk_noodle_bar(m):
     m.box("timber", (4.5, 0.045, 0.46), (0, 1.0275, 0.55), bevel=0.012)
     m.rod("steel_clean", (-2.15, 0.2, 0.68), (2.15, 0.2, 0.68), 0.019, seg=16, caps=True)
     for i in range(5):
-        m.tube("steel_clean", smooth_path([(-2.0 + i, 0.2, 0.68), (-2.0 + i, 0.17, 0.62), (-2.0 + i, 0.16, 0.555)], 4), 0.012, 10)
+        m.tube("steel_clean", smooth_path([(-2.0 + i, 0.2, 0.68), (-2.0 + i, 0.17, 0.62), (-2.0 + i, 0.16, 0.555)], 1), 0.012, 7)
     # cook's side: a steel bench with open shelves
     m.box("steel_satin", (4.4, 0.036, 0.6), (0, 0.9, 0.14), bevel=0.004)
     m.slab("steel_satin", -2.2, 2.2, 0.918, 1.005, 0.425, 0.44, bevel=0)
@@ -1176,18 +1187,18 @@ def sk_noodle_bar(m):
     g = np.random.default_rng(5)
     for i in range(6):
         z = 0.12 + 0.014 * i
-        m.cyl("plastic", 0.006, 0.24, (-0.12, 0.956, z), rz(-90) @ rx(8 * g.random() - 4), seg=8, r2=0.004, color="#DDE3C8" if i % 2 else "#7FA35A")
-    for i in range(16):
-        m.lathe("plastic", [(0.006, 0), (0.006, 0.005), (0.003, 0.005), (0.003, 0)], (0.16 + 0.07 * g.random(), 0.948, 0.12 + 0.1 * g.random()), rx(40 * g.random()), seg=8, color="#9CBF72")
+        m.cyl("plastic", 0.006, 0.24, (-0.12, 0.956, z), rz(-90) @ rx(8 * g.random() - 4), seg=6, r2=0.004, color="#DDE3C8" if i % 2 else "#7FA35A")
+    for i in range(9):
+        m.lathe("plastic", [(0.006, 0), (0.006, 0.005), (0.003, 0.005), (0.003, 0)], (0.16 + 0.07 * g.random(), 0.948, 0.12 + 0.1 * g.random()), rx(40 * g.random()), seg=6, color="#9CBF72")
     # tubs of toppings let into the bench end, bowls stacked to serve
     for i, c in enumerate(("#B5382A", "#5E8A44", "#D9C48A")):
         x = 0.52 + 0.2 * i
         for y, h, w in ((0.918, 0.1, 0.17),):
             m.box("steel_clean", (w, h, 0.24), (x, y + h / 2, 0.13), bevel=0.008)
-            m.sheet("clay", lambda u, v, x=x: (x + (w - 0.02) * (u - 0.5), 1.019 + 0.02 * math.sin(math.pi * u) * math.sin(math.pi * v) + 0.004 * math.sin(40 * u + 31 * v), 0.13 + 0.22 * (0.5 - v)), 9, 11, color=c, both=False)
+            m.sheet("clay", lambda u, v, x=x: (x + (w - 0.02) * (u - 0.5), 1.019 + 0.02 * math.sin(math.pi * u) * math.sin(math.pi * v) + 0.004 * math.sin(40 * u + 31 * v), 0.13 + 0.22 * (0.5 - v)), 6, 7, color=c, both=False)
     for k in range(3):
         for j in range(5 - k):
-            m.lathe("enamel", [(0.036, 0), (0.044, 0.01), (0.07, 0.034), (0.083, 0.068), (0.0815, 0.069), (0.068, 0.037), (0, 0.016)], (1.3 + 0.2 * k, 0.918 + 0.024 * j, 0.1), seg=16, color="#D9D2C0", crease=60)
+            m.lathe("enamel", [(0.044, 0.01), (0.07, 0.034), (0.083, 0.068), *([(0.0815, 0.069), (0.068, 0.037), (0, 0.016)] if j == 4 - k else [(0.076, 0.055)])], (1.3 + 0.2 * k, 0.918 + 0.024 * j, 0.1), seg=12, color="#D9D2C0", crease=60)
     P.tin(m, (1.88, 0.918, 0.2), 180, "#8E3B2C", "CHILLI", 0.055, 0.14)
     Q.bottle(m, (2.0, 0.918, 0.12), 180, "#3A1A12", "#8E221A", 0.26, 0.04, "SOY")
     # stores below, seen from the cook's side
@@ -1198,12 +1209,12 @@ def sk_noodle_bar(m):
     Q.stock(q, -2.1, 0.0, 0.5, -0.1, 4, depth=0.34, hmax=0.28, kinds=("carton", "tin"), gap=0.12)
     m.merge(q, rot=r)
     for k in range(4):
-        m.lathe("enamel", [(0, 0), (0.07, 0), (0.12, 0.018), (0.12, 0.021), (0.07, 0.008), (0, 0.008)], (-0.5, 0.5 + 0.012 * k, 0.1), seg=24, color="#CFC8BA")
+        m.lathe("enamel", [(0, 0), (0.07, 0), (0.12, 0.018), (0.12, 0.021), (0.07, 0.008), (0, 0.008)], (-0.5, 0.5 + 0.012 * k, 0.1), seg=14, color="#CFC8BA")
     for i in range(2):
         Q.gas_bottle(m, (-1.5 + 0.5 * i, 0.5, 0.15), 180, "#8E221A", 0.3, 0.09)
     # on the bar top
     for i, x in enumerate((-1.75, -0.45, 1.05)):
-        Q.stick_jar(m, (x, 1.05, 0.42), 0, ("#33604F", "#8E3B2C", "#33496A")[i], 8)
+        Q.stick_jar(m, (x, 1.05, 0.42), 0, ("#33604F", "#8E3B2C", "#33496A")[i], 6)
         Q.bottle(m, (x + 0.09, 1.05, 0.42), 0, "#3A1A12", "#8E221A", 0.17, 0.027)
     for x, c in ((-1.3, "#7A4A22"), (0.45, "#A8622A"), (1.55, "#7A4A22")):
         Q.bowl(m, (x, 1.05, 0.58), 50 * x, food=c)
@@ -1212,14 +1223,14 @@ def sk_noodle_bar(m):
     m.rod("steel_dark", (-2.1, 2.35, 0.5), (2.1, 2.35, 0.5), 0.016, seg=12, caps=True)
     for x in (-1.6, 1.6):
         m.rod("steel_dark", (x, 2.35, 0.5), (x, 3.2, 0.5), 0.009, seg=8)
-        m.cyl("steel_dark", 0.05, 0.02, (x, 3.18, 0.5), seg=20)
+        m.cyl("steel_dark", 0.05, 0.02, (x, 3.18, 0.5), seg=12)
     m.tube("black", smooth_path([(-1.6, 3.19, 0.52), (-1.61, 2.8, 0.52), (-1.64, 2.4, 0.515), (-1.8, 2.37, 0.505)], 5), 0.004, 5)
     for i in range(5):
         x = -1.8 + 0.9 * i
         m.rod("black", (x, 2.35, 0.5), (x, 2.12, 0.5), 0.004, seg=6)
-        m.lathe("enamel", [(0.17, 1.985), (0.165, 1.995), (0.12, 2.04), (0.05, 2.1), (0.024, 2.115), (0.02, 2.14), (0, 2.142)], (x, 0, 0.5), seg=30, color="#8E3B2C", crease=60)
-        m.lathe("enamel", [(0.17, 1.985), (0.118, 2.035), (0.045, 2.092), (0, 2.095)][::-1], (x, 0, 0.5), seg=30, color="#E4DDD2", crease=60)
-        m.sphere("lamp_warm", 0.032, (x, 2.03, 0.5), seg=14, rings=8, color=0.6)
+        m.lathe("enamel", [(0.17, 1.985), (0.165, 1.995), (0.12, 2.04), (0.05, 2.1), (0.024, 2.115), (0.02, 2.14), (0, 2.14)], (x, 0, 0.5), seg=16, color="#8E3B2C", crease=60)
+        m.lathe("enamel", [(0.17, 1.985), (0.118, 2.035), (0.045, 2.092), (0, 2.095)][::-1], (x, 0, 0.5), seg=16, color="#E4DDD2", crease=60)
+        m.sphere("lamp_warm", 0.032, (x, 2.03, 0.5), seg=10, rings=5, color=0.6)
         m.cyl("black", 0.018, 0.04, (x, 2.055, 0.5), seg=12)
     m.collide((4.5, 1.05, 0.95), (0, 0.52, 0.3))
 

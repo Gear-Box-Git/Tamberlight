@@ -375,6 +375,9 @@ def atrium(p):
     # sill between the top landing and the platform
     m.box("steel_dark", (0.36, 0.08, 2.6), (lx - 1.45, (WALK - 1) * L - 0.05, lz), bevel=0)
     m.collide((0.36, 0.1, 2.6), (lx - 1.45, (WALK - 1) * L - 0.05, lz))
+    for x in (-11.78, 11.78):  # posts that cover the seam where the end walls meet the boxes
+        for z in (-4.03, 4.03):
+            m.box("steel_dark", (0.2, 15.4, 0.2), (x, 7.7, z), bevel=0)
     # level numbers on the blank end wall
     for k, was in enumerate((6, 7, 12, 9)):
         m.merge(S.level_sign(Mesh(), 9 + k, was), (-11.7, k * L + 1.7, 2.9), ry(90))
@@ -451,7 +454,7 @@ def arrivals(p):
     p.collide((2, 0.7, 0.14), (-3, 2.86, -4.09))
     u.add(m, S.shop_sign(Mesh(), "TO THE PAD", 3.2, 0.5, "#A9823C", "black"), 0, 2.62, 0.02)
     p.own_mesh("box_lock", m)
-    p.moving("door_lock_out", "door", S.lock_leaf(Mesh()), (-3, 0.02, -7.69), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -7.9))
+    p.moving("door_lock_out", "door", S.lock_leaf(Mesh()), (-3, 0.02, -7.69), (1.9, 0, 0), 1.6, yaw=180, radius=2.2, use_at=(-3, 0, -7.9))
     p.moving("door_lock_in", "door", S.lock_leaf(Mesh()), (-3, 0.02, -4.31), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -4.1))
     u.light(energy=2.5, color="#F2EDE4")
 

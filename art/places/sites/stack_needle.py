@@ -47,7 +47,7 @@ def core(p):
         m.text("black", str(f + 1), 0.8, (CX + 1.8, y + 1.5, CZ + 1.785), ry(180), depth=0.008)
         if f < FLOORS - 1:
             flight(p, UP, LANE, 90, y)
-    m.box("timber", (11.8, 0.05, 3.8), (CX, -0.015, CZ), bevel=0)
+    m.box("timber", (11.96, 0.2, 3.96), (CX, -0.09, CZ), bevel=0)
     m.box("white", (11.9, 0.28, 3.9), (CX, 16.05 - 0.2, CZ), bevel=0, color=np.asarray([0.2, 0.05, 0.04]))
     m.collide((12, 0.2, 4), (CX, 15.9, CZ))
     for sx in (-1, 1):

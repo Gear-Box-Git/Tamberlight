@@ -105,7 +105,7 @@ def rooms(p):
     s = room(p, "customs", -14, 4, 12, 4, "mustard", [("+z", *entry(3.4)), ("-z", -4.5, 1.5, 1.0, 2.3, "glass"), ],
              lining="white_panel")
     door(p, "door_customs", -10.6, 6, 0, slide=1, style="room", color=PAINT["mustard"])
-    s.put("sk_counter", -1, 0.2, 90).put("sk_shelf_b", -4.6, -1.8).put("pr_locker", -2.6, -1.51).put("sk_jobboard", 1.2, 1.8, 180, 1.0)
+    s.put("sk_counter", -1, 0.2, 90).put("sk_shelf_b", -4.6, -1.8).put("pr_locker", 2.6, -1.51).put("sk_jobboard", 1.2, 1.8, 180, 1.0)
     s.put("sk_stool", -2, 0.3)
     s.use("term_customs", "terminal", 0.4, 0.2, 1.4, yaw=90, label="Customs desk").use("term_jobs", "terminal", 1.2, 0.8, 1.3, label="Escort work")
     # lock-up: a corridor and three barred cells
