@@ -21,8 +21,36 @@ func _initialize() -> void:
 	_ring()
 	_hall()
 	_shades()
+	_crowd()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Of many people only the nearest few cast shadows, and what never cast one never does.
+func _crowd() -> void:
+	var rigs: Array[Node3D] = []
+	for i in 30:
+		var rig := Node3D.new()
+		for part: String in ["coat", "eyes"]:
+			var m := MeshInstance3D.new()
+			m.name = part
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if part == "coat" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rig.add_child(m)
+		root.add_child(rig)
+		rig.position.x = i
+		rigs.append(rig)
+	var crowd := CrowdShadows.new()
+	for eye: float in [0.0, 29.0, 500.0, 0.0]:
+		for i in 40:
+			crowd.run(rigs, Vector3(eye, 0, 0), 2)
+		var casting := rigs.filter(func(r: Node3D) -> bool: return r.get_node("coat").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		check(casting.size() == (0 if eye > 100.0 else CrowdShadows.MOST[2]), "from %d only the nearest few cast shadows" % eye)
+		check(casting.all(func(r: Node3D) -> bool: return absf(r.position.x - eye) < 6.0), "and they are the nearest")
+		check(rigs.all(func(r: Node3D) -> bool: return r.get_node("eyes").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "eyes never do")
+	crowd.run(rigs.slice(0, 1), Vector3.ZERO, 0)
+	check(rigs[0].get_node("coat").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "nobody does with shadows off")
+	for r in rigs:
+		r.queue_free()
 
 
 ## The arrivals hall turns with the wheel, and is drawn alone from inside.

@@ -32,6 +32,7 @@ var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
+var _crowd := CrowdShadows.new()
 var _behind := ShipView.new()
 var _reading := 0.0
 var _screens: UiCockpitScreens
@@ -200,6 +201,7 @@ func _process(dt: float) -> void:
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
 	story.run_to(me["time"], camera, dt)
+	_crowd.run(entities.people.values(), camera.global_position, Quality.level("shadows"))
 	var place: Array = Game.true_place(camera.global_position)
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
