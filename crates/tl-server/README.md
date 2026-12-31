@@ -36,6 +36,14 @@ cargo run --release -p tl-server -- --data data --save my-world
 
 `src/game.rs` is the world with no network in it, `src/host.rs` puts it online, and `crates/tl-sim` is the part of a tick that the client runs too.
 
+## Package
+
+```
+python crates/tl-server/package.py
+```
+
+This builds `build/tamberlight-server-<system>.zip` with the program, its data, a start file and [the guide for players](SELF-HOSTING.md). It then unzips it into an empty folder, starts it, stops it and starts it again.
+
 ## What works so far
 
-Players join in their own Tern off Corrin Ring, fly, see each other, talk, call a tower, land at Vantry's pads and take jobs. Walking, doors, crates and solid walls are not in yet, so a delivery cannot be finished.
+Players join in their own Tern in a Corrin hangar and see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. Doors, ship doors, seats and crates work, and walls are solid to ships. Walking is not in yet, so a delivery cannot be finished by hand.
