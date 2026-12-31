@@ -75,6 +75,7 @@ func _ready() -> void:
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
+	add_child(VoiceChat.new(ui, entities))
 	var look := Look.new()
 	look.world = world
 	add_child(look)
