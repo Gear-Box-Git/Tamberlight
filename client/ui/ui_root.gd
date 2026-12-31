@@ -232,10 +232,16 @@ func close_all() -> void:
 	_settle()
 
 
-## The character calls this when its arm has a slate. Pass null when the body goes away.
+## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
+## seen from its own eyes: then the flat one shows instead.
 func use_slate(s: UiWristSlate) -> void:
+	if s == slate:
+		return
+	if is_instance_valid(slate) and slate.raised():
+		slate.close()
 	slate = s
-	if s != null:
+	_settle()
+	if s != null and not s.folded.is_connected(_settle):
 		s.apps.course_chosen.connect(_set_course)
 		s.apps.go.connect(func(to: String) -> void:
 			s.close()
