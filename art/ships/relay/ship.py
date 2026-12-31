@@ -67,6 +67,7 @@ def build():
     outside(ship, skin, uvs, fin_uv)
     skin.close()
     R.weave(ship)
+    guns.turret(ship, "turret_1", (0, 1.5), "Lash", 4, "Halloran")
     return ship
 
 
@@ -227,7 +228,6 @@ def legs(ship, skin):
 # ---------------------------------------------------------------- rooms
 def side_frame(s, z, sg, back=0.0):
     """On the side wall of a room at height z, looking inboard."""
-    guns.turret(ship, "turret_1", (0, 1.5), "Lash", 4, "Halloran")
     return R.panel_frame((sg*(rooms._hw(HULL, s, z, .14)-back), y(s), z), (-sg, 0, 0))
 
 

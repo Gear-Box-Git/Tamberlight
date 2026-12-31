@@ -88,7 +88,9 @@ def paint():
 def build():
     set_round(.42)
     with V.spare_kit():
-        return whole()
+        guns.turret(ship, "turret_1", (0, 13.2), "Lash", 6, "Halloran", scale=1.3)
+    guns.turret(ship, "turret_2", (0, -11.2), "Lash", 6, "Halloran", "down", scale=1.3)
+    return whole()
 
 
 def whole():
@@ -437,8 +439,6 @@ def windows(ship, skin, s0, s1):
             o.join(V.lay(P.ring(P.rounded(WW+2*e, tall+2*e, .10, 6), P.rounded(WW-.03, tall-.03, .07, 6), -.004, .014, V.TITAN), HULL, s, mid, .003))
             z0, z1 = (HULL.point(s, q, -.14)[2] for q in (a, b))
             ship.inside.join(R.on_wall(V.sliced(P.ring(P.rounded(WW+.10, z1-z0+.12, .11, 5), P.rounded(WW-.03, z1-z0-.02, .07, 5), -.02, .028, R.SHELL), 9, .2), HULL, s, (z0+z1)/2, port))
-    guns.turret(ship, "turret_1", (0, 13.2), "Lash", 6, "Halloran", scale=1.3)
-    guns.turret(ship, "turret_2", (0, -11.2), "Lash", 6, "Halloran", "down", scale=1.3)
     return got
 
 
