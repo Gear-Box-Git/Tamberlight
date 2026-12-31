@@ -350,7 +350,7 @@ fn chaos(seed: u64, turns: u64) {
             let other = ids[r.random_range(0..ids.len())];
             let kit = g.fighting().unwrap().kit_of(who).cloned();
             let tx = TxId(r.random());
-            let act = match r.random_range(0..24) {
+            let act = match r.random_range(0..26) {
                 0 => { g.quit(who); on[i] = false; did = "quit"; None }
                 1 => { g.leave(who); on[i] = false; did = "drop"; None }
                 2 | 3 => { g.move_person(who, places[r.random_range(0..2)]); None }
@@ -392,6 +392,21 @@ fn chaos(seed: u64, turns: u64) {
                         rows[r.random_range(0..rows.len())].id.clone()
                     }).map(|id| FightAction::Buy { target, point, id, count: 1 })
                 }
+                24 | 25 => {
+                    // Any gun with any parts, most of which will not fit, and some of which are theirs.
+                    g.move_person(who, places[0]);
+                    g.step(|_, _| Control::None);
+                    let guns = ["ostrell_p9", "dray_courier", "dray_steward"];
+                    let parts = ["sight_ring", "sight_window", "muzzle_hider", "handle_cord", "handle_slim"];
+                    let from = match r.random_range(0..3) {
+                        0 => BuildFrom::Carried(r.random_range(0..3)),
+                        1 => BuildFrom::Stored(r.random_range(0..6)),
+                        _ => BuildFrom::New(guns[r.random_range(0..3)].into()),
+                    };
+                    let parts = parts.iter().filter(|_| r.random_bool(0.35)).map(|p| p.to_string()).collect();
+                    bought = true;
+                    Some(FightAction::Build { target: g.building_named("corrin_hangar").unwrap(), point: "term_guns".into(), from, parts, at_most: r.random_range(0..9_000) })
+                }
                 22 => { g.with_fight(|f, h| f.take_in_for_test(h, who)); did = "jail"; None }
                 _ => {
                     if r.random_range(0..4) == 0 {
@@ -409,12 +424,12 @@ fn chaos(seed: u64, turns: u64) {
                 let before = tally(&mut g);
                 let first = g.request(who, tx, Action::Fight(a.clone()));
                 let once = tally(&mut g);
-                if !matches!(a, FightAction::Buy { .. } | FightAction::Throw { .. }) {
+                if !matches!(a, FightAction::Buy { .. } | FightAction::Build { .. } | FightAction::Throw { .. }) {
                     assert_eq!(before, once, "seed {seed} turn {turn}: {name}");
                 }
                 // Sent again, as after a dropped connection.
                 let _ = g.request(who, tx, Action::Fight(a.clone()));
-                if matches!(a, FightAction::Buy { .. } | FightAction::Search { .. } | FightAction::Store { .. } | FightAction::Take { .. }) {
+                if matches!(a, FightAction::Buy { .. } | FightAction::Build { .. } | FightAction::Search { .. } | FightAction::Store { .. } | FightAction::Take { .. }) {
                     assert_eq!(tally(&mut g), once, "seed {seed} turn {turn}: twice {name}");
                 }
                 did = if first.is_ok() { Box::leak(name.split([' ', '{']).next().unwrap().to_string().into_boxed_str()) } else { "refused" };

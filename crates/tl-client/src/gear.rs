@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::sync::LazyLock;
 use tl_gear::{
     armour::{Piece, PieceSlot, WearError, Worn},
-    catalogue::Catalogue,
+    catalogue::{Catalogue, GunSpec},
     gun::{Gun, GunEvent, GunInput, Round},
     locker::{change_into, change_out_of, compare_suits, part_in},
     made::Made,
@@ -43,6 +43,13 @@ impl GearBook {
     fn bench(gun: GString, parts: PackedStringArray, seed: i64, quality: i64, fit: GString, take_off: GString) -> VarDictionary {
         let parts = parts.as_slice().iter().map(|p| p.to_string()).collect();
         to_dict(&bench(&gun.to_string(), parts, seed as u64, quality, &fit.to_string(), &take_off.to_string()))
+    }
+
+    /// The same for changing all the parts at once, from `had` to `parts`.
+    #[func]
+    fn build(gun: GString, had: PackedStringArray, parts: PackedStringArray, seed: i64, quality: i64) -> VarDictionary {
+        let list = |of: PackedStringArray| of.as_slice().iter().map(|p| p.to_string()).collect();
+        to_dict(&build(&gun.to_string(), list(had), list(parts), seed as u64, quality))
     }
 
     /// Name, slot, line, price and weight of a part. `{}` for no such part.
@@ -176,9 +183,7 @@ fn suit(worn: &Value, put_on: &Value, take_off: &str, carried_kg: f64) -> Value 
 
 fn bench(id: &str, parts: Vec<String>, seed: u64, quality: i64, fit: &str, take_off: &str) -> Value {
     let Some(spec) = CAT.gun(id) else { return json!({}) };
-    let mut was = Gun::new(spec, seed);
-    was.parts = parts;
-    was.made = Some(Made { item: 0, quality, by: String::new() });
+    let was = gun_with(spec, parts, seed, quality);
     let mut now = was.clone();
     let mut why = "";
     let off = if fit.is_empty() {
@@ -196,12 +201,28 @@ fn bench(id: &str, parts: Vec<String>, seed: u64, quality: i64, fit: &str, take_
             None
         })
     };
+    sheet(spec, &was, &now, off, why)
+}
+
+fn build(id: &str, had: Vec<String>, parts: Vec<String>, seed: u64, quality: i64) -> Value {
+    let Some(spec) = CAT.gun(id) else { return json!({}) };
+    sheet(spec, &gun_with(spec, had, seed, quality), &gun_with(spec, parts, seed, quality), None, "")
+}
+
+fn gun_with(spec: &GunSpec, parts: Vec<String>, seed: u64, quality: i64) -> Gun {
+    let mut gun = Gun::new(spec, seed);
+    gun.parts = parts;
+    gun.made = Some(Made { item: 0, quality, by: String::new() });
+    gun
+}
+
+fn sheet(spec: &GunSpec, was: &Gun, now: &Gun, off: Option<String>, why: &str) -> Value {
     let (Ok(before), Ok(after)) = (was.stats(&CAT), now.stats(&CAT)) else { return json!({}) };
     let slots = spec.slots.iter().map(|s| json!({ "slot": word(s), "part": part_in(&CAT, &now.parts, *s) }));
     json!({
         "name": spec.name, "maker": spec.maker.name(), "kind": word(&spec.kind), "price": spec.price, "gap": 60.0 / spec.rpm.max(1.0),
         "energy": word(&spec.ammo.energy()), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
-        "slots": slots.collect::<Vec<_>>(), "stops_at": after.stops_at(), "length_mm": after.length_mm, "capacity": after.capacity,
+        "slots": slots.collect::<Vec<_>>(), "stops_at": after.stops_at(), "one_of_a_kind": spec.maker.one_of_a_kind(), "length_mm": after.length_mm, "capacity": after.capacity,
     })
 }
 
@@ -244,6 +265,9 @@ mod tests {
         assert_eq!((&bare["off"], &bare["parts"]), (&json!("muzzle_hider"), &json!([])));
         assert!(!bench("ostrell_p9", vec![], 1, 500, "nonsense", "")["why"].as_str().unwrap().is_empty());
         assert_eq!(bench("nonsense", vec![], 1, 500, "", ""), json!({}));
+        let all = |parts: &[&str]| build("ostrell_p9", vec!["muzzle_hider".into()], parts.iter().map(|p| p.to_string()).collect(), 1, 500);
+        assert_eq!(all(&["muzzle_hush34"])["lines"], b["lines"], "the same change, all at once");
+        assert_eq!(all(&["muzzle_hider", "muzzle_hush34"]), json!({}), "two in one place");
         // One made from the best material, against one from a shop.
         let made = |quality| line(&bench("ostrell_p9", vec![], 1, quality, "", ""), "Accuracy")["before"].as_f64().unwrap();
         assert!(made(1000) > made(500) && made(500) > made(0));

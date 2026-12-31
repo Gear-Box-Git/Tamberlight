@@ -47,8 +47,9 @@ func _more() -> void:
 	await picture("made_rack")
 	press_row("workbench")
 	await wait(0.4)
-	ui.screen.chosen = 1
-	ui.screen.open_slot("")
+	press_row("slot:gun")
+	await wait(0.3)
+	press_row("gun:Carried:1")
 	await wait(0.3)
 	check("Made by Pilot, excellent" in ui.screen.note.text, "the bench says who made it: %s" % ui.screen.note.text)
 	await picture("made_bench")

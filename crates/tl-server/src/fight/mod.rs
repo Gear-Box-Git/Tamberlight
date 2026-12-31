@@ -578,6 +578,7 @@ impl Fight {
             A::FitPart { gun, part } => self.fit_part(h, who, tx, gun.into(), &part),
             A::TakeOff { slot } => self.take_off(h, who, tx, &slot),
             A::RemovePart { gun, part } => self.remove_part(h, who, tx, gun.into(), &part),
+            A::Build { target, point, from, parts, at_most } => self.build(h, who, tx, target, &point, from, parts, at_most),
             A::Paint { paint } => self.paint(h, who, tx, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),

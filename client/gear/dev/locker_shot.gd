@@ -1,5 +1,5 @@
 ## Development only: a picture of the suit locker or the workbench with made-up belongings.
-## xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://gear/dev/locker_shot.gd -- out.png suit|chest|bench|sight [text_scale]
+## xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://gear/dev/locker_shot.gd -- out.png suit|chest|bench|build|gun|sight [text_scale]
 extends SceneTree
 
 const WORN := ["dray_light_skin", "ostrell_light_pressure", "ostrell_medium_chest", "ostrell_medium_arms", "harrow_heavy_legs", "ostrell_medium_boots", "ostrell_medium_helmet", "ostrell_medium_pack"]
@@ -27,13 +27,18 @@ func _run() -> void:
 		root.get_texture().get_image().save_png(a[0])
 		quit()
 		return
-	var bench := a[1] in ["bench", "sight", "stock"]
+	var bench := a[1] in ["bench", "build", "gun", "sight", "stock"]
 	var s: GearScreen = WorkbenchScreen.new() if bench else SuitLockerScreen.new()
 	s.setup(UiState.new(), UiGameLink.new(), UiControls.new())
 	root.add_child(s)
 	fill(s)
-	if not a[1] in ["suit", "bench"]:
+	if a[1] == "build": # a gun from the counter, half of its parts bought and one the player has
+		(s as WorkbenchScreen).money = 9000
+		(s as WorkbenchScreen)._choose({"type": "New", "value": "ostrell_p9"})
+		(s as WorkbenchScreen)._put(["sight_ring", "muzzle_hush34", "stock_wire"])
+	elif not a[1] in ["suit", "bench"]:
 		s.open_slot(a[1])
+	s.refresh()
 	for i in 6:
 		await process_frame
 	for b: Button in s.list.find_children("*", "Button", true, false):
@@ -67,6 +72,8 @@ static func fill(s: GearScreen) -> void:
 			for id in GearBook.parts_for(g):
 				if not parts.any(func(p: Dictionary) -> bool: return p["id"] == id):
 					parts.append({"id": id, "price": GearBook.part(id)["price"], "left": 1})
+		for g: Array in [["dray_steward", "Steward", 980], ["ostrell_p9", "P-9", 3100]]:
+			parts.append({"id": g[0], "kind": "gun", "name": g[1], "price": g[2], "left": 2, "line": "From the counter"})
 		s.show_guns([{"id": "ostrell_p9", "parts": ["muzzle_hush34", "sight_window"], "seed": 3, "condition": 0.9}, {"id": "dray_courier", "parts": [], "seed": 4, "condition": 1.0}],
 			[{"index": 1, "id": "sight_ring"}, {"index": 2, "id": "sight_ring"}, {"index": 3, "id": "stock_wire"}], parts, 1000)
 		return
