@@ -18,6 +18,8 @@ pub enum Ask {
     Repair,
     /// Pay to be brought home when she cannot get there herself.
     Tow,
+    /// Fires a loaded tube at the marked ship. Needs a full lock of its own.
+    Torpedo,
 }
 
 /// What people are told. Never says anything about a ship they have not been shown.
@@ -29,6 +31,12 @@ pub enum Tell {
     /// `at` in the struck ship's axes.
     Hit { ship: EntityId, at: [f32; 3], kind: Damage, on: Struck, damage: f32 },
     Happened { ship: EntityId, what: Event },
+    /// A raider on the open radio.
+    Says { ship: EntityId, text: String },
+    /// A raider turned and ran.
+    Runs { ship: EntityId },
+    /// A raider got clean away. `share` is what each ship that hurt her is paid for seeing her off.
+    Away { name: String, share: i64 },
     Decoy { ship: EntityId, kind: Decoy },
     /// Where each manned turret points, ship axes, in the order of the ship's hardpoints. Zero for
     /// other guns.
@@ -50,6 +58,8 @@ pub enum Struck {
 pub enum Side {
     Player,
     Raider,
+    /// A freighter with a computer-run crew, minding her own business.
+    Trader,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,6 +69,8 @@ pub struct Contact {
     pub model: String,
     pub side: Side,
     pub status: Status,
+    /// A raider who has had enough and is making off.
+    pub running: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -68,6 +80,8 @@ pub struct Report {
     pub target: Option<EntityId>,
     /// 0 to 1, where 1 is locked.
     pub lock: f32,
+    /// The same for the torpedo tubes.
+    pub tube_lock: f32,
     pub incoming: Vec<Incoming>,
     /// Too near a port to fire.
     pub held: bool,

@@ -93,6 +93,8 @@ func on_news(e: Dictionary) -> void:
 		"Hit": _hit(e)
 		"Happened": _happened(e)
 		"Decoy": _decoy(e["ship"])
+		"Says": ui.state.said.emit({"who": e["who"], "text": e["text"], "kind": "speech", "channel": "Radio"})
+		"Away": ui.state.notice.emit(e["text"], e["tone"])
 		"MissileGone":
 			if missiles.has(e["id"]):
 				var at: Vector3 = Game.transform_of(e["id"]).origin
@@ -245,16 +247,33 @@ func _wrecks(dt: float) -> void:
 func _buttons() -> void:
 	if ui.controls.blocked:
 		return
-	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target"):
-		_mark(_next())
+	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target") or Input.is_action_just_pressed("seat_target"):
+		_mark(_next(true))
 	elif state["target"] == null and state["role"] in ["Pilot", "Gunner"] and (Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("gun_fire")):
 		var near := _next()
 		if near >= 0:
 			_mark(near)
-	if Input.is_action_just_pressed("missile") and state["missiles"] > 0:
-		Game.ship_order({"type": "Missile"})
-	if Input.is_action_just_pressed("decoy"):
+	# One button for both: whichever is locked, the quick ones first.
+	if Input.is_action_just_pressed("missile") and state["missiles"] + state.get("tubes", 0) > 0:
+		Game.ship_order({"type": "Torpedo" if tube_next(state) else "Missile"})
+	if Input.is_action_just_pressed("seat_torpedo") and state.get("tubes", 0) > 0:
+		Game.ship_order({"type": "Torpedo"})
+	if Input.is_action_just_pressed("seat_load") and state.get("load") != null:
+		Game.ship_order({"type": "Order", "value": {"type": "Start", "value": {"type": "LoadTube", "value": state["load"]}}})
+	if Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
 		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
+	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
+		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})
+
+
+## Whether the pilot's missile button lets go a torpedo.
+static func tube_next(s: Dictionary) -> bool:
+	return s.get("tubes", 0) > 0 and (s["missiles"] == 0 or (s["lock"] < 1.0 and s["tube_lock"] >= 1.0))
+
+
+## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.
+static func at_station(s: Dictionary, context: String, person: Dictionary) -> bool:
+	return context == "foot" and s.get("role") != null and person.get("stance") == "Seated"
 
 
 func _mark(id: int) -> void:
@@ -262,9 +281,11 @@ func _mark(id: int) -> void:
 
 
 ## The raider nearest the middle of the view, or the one after it if that is marked already.
-func _next() -> int:
+func _next(honest_too := false) -> int:
 	var cam := get_viewport().get_camera_3d()
 	var all: Array = state["contacts"].filter(func(c: Dictionary) -> bool: return c["raider"] and c["status"] != "Destroyed")
+	if all.is_empty() and honest_too: # only when asked for by name, so that nobody fires on one by mistake
+		all = state["contacts"].filter(func(c: Dictionary) -> bool: return c.get("trader", false) and c["status"] == "Working")
 	if cam == null or all.is_empty():
 		return -1
 	var off := func(c: Dictionary) -> float: return (-cam.global_basis.z).angle_to(c["position"] - cam.global_position)

@@ -163,7 +163,7 @@ impl<S: Storage> Game<S> {
             .iter()
             .zip(&opens)
             .zip(&names)
-            .map(|(((id, s), open), name)| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, open: Some(open) })
+            .map(|(((id, s), open), name)| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open) })
             .collect();
         let aboard = |p: &'_ Person| match p.foot.frame {
             FrameId::Interior(ship) => Some((ship, p.foot.pos)),
@@ -208,8 +208,13 @@ impl<S: Storage> Game<S> {
     }
 
     fn act_on(&mut self, what: Happened) {
+        if let (Happened::Struck { by, victim, .. }, Some(w)) = (&what, &mut self.wicks) {
+            // Nobody crosses away from a fight, on either side of it.
+            w.hit(*by, self.tick);
+            w.hit(*victim, self.tick);
+        }
         match what {
-            Happened::Beaten { bounty, by, .. } => {
+            Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
                 let crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
                 let share = bounty / (crew.len() as i64).max(1);
                 if crew.is_empty() || share <= 0 {
@@ -232,6 +237,8 @@ impl<S: Storage> Game<S> {
                     s.state.faults = Default::default();
                 }
             }
+            // For the jobs that asked for them.
+            Happened::Arrived { .. } | Happened::Stopped { .. } | Happened::ConvoyLost { .. } => {}
             // For the injuries and law work, which is switched on by itself.
             Happened::Hurt { .. } | Happened::Struck { .. } => {}
         }
