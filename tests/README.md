@@ -28,6 +28,8 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 
 `tests/walk.rs` animates a bot's real walk for three bodies and looks for sliding or sinking feet, joints that jump and backwards steps. Stairs are a known fault, ignored with its issue number.
 
+`tests/previews.rs` plays the real game with each preview on alone, then all of them, then a test world. Seeded players send every kind of request, sensible and not, over bad lines, while the server is killed and reopened with previews off and on. The books must balance and nothing may crash. `SEEDS` and `TURNS` make it longer.
+
 `tests/explore.rs` walks, jumps, climbs and crouches a careless beginner to every spot they can reach at Corrin, at Vantry and in the Tern, and fails on any they cannot get back from. It also uses every door and lift while someone stands in it. Reported faults are listed at `HANGAR` and `VANTRY`; take them out as they are mended. Its surveys do the same for places and ships that are not in the game yet.
 
 `tests/abuse.rs` lets two to four players loose at random on the same doors, lifts, ramps, seats, crates and tows, with requests sent twice, lines that drop, a server that is killed and a disk that fails. After each act the books must balance, every crate must be in one place, and in the end everyone must be able to walk off. `SEEDS=100..900 cargo test --release -p tl-bots --test abuse riot` runs others.
