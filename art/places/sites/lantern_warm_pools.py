@@ -122,7 +122,7 @@ def build():
                     m.box("black", (0.004, 0.014 if t % 3 else 0.022, 0.001), o(x, 1.01, RS - 0.4085) + q @ ry(180) @ rz(30 * t) @ np.array([0, 0.08, 0]), q @ ry(180) @ rz(30 * t), bevel=0)
                 m.box("red", (0.005, 0.085, 0.0015), o(x, 1.01, RS - 0.4095) + q @ ry(180) @ rz(130 * x) @ np.array([0, 0.03, 0]), q @ ry(180) @ rz(130 * x), bevel=0)
         elif k == 1:
-            props.clipboard(m, o(0.55, 0.885, RS - 0.6), yaw + 8, "gear_check")
+            props.clipboard(m, o(0.55, 0.885, RS - 0.6), yaw + 8, "lan_snow")
             props.mug(m, o(0.88, 0.885, RS - 0.45), 30, "#4F6A74")
         elif k == 2:            # spring water in bottles
             for x in range(4):

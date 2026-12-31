@@ -1413,7 +1413,7 @@ def counter(m, w):
     pp.jar(m, (w / 2 - 0.2, top, 0.12), 15, "TOFFEE", "#B5702A", True, 0.2, 0.07)
     m.lathe("steel_clean", [(0, 0), (0.035, 0), (0.037, 0.006), (0.034, 0.008), (0.03, 0.024), (0.014, 0.036), (0, 0.038)], (0.02, top, 0.2), seg=24, color="#C9A25A", crease=50)
     m.cyl("steel_clean", 0.005, 0.014, (0.02, top + 0.036, 0.2), seg=12)
-    pp.clipboard(m, (-0.12, top, -0.08), 190, "deliveries")
+    pp.clipboard(m, (-0.12, top, -0.08), 190, "bur_tab")
     m.collide((w + 0.1, 1.0, 0.72), (0, 0.5, 0))
 
 

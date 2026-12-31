@@ -659,7 +659,7 @@ def clinic_counter(m):
     counter(m, w, b, "clinic")
     reader(m, _on(w, b, 0.35, 0.05), 180, "reefwright_clinic")
     keys(m, _on(w, b, 0.35, 0.20), 180, scale=0.9)
-    props.clipboard(m, _on(w, b, 0.0, -0.05), 12, "gear_check")
+    props.clipboard(m, _on(w, b, 0.0, -0.05), 12, "reef_intake")
     balance(m, _on(w, b, -0.55), 5)
     bandages(m, _on(w, b, -0.95), 10)
     for i, (h, c) in enumerate(((0.2, "#6E4A2C"), (0.17, "#46606E"), (0.19, "#DDE3DD"))):
@@ -706,7 +706,7 @@ def _wares(m, kind, w, b):
         balance(m, at(-1.1), 0, scale=1.25)
         for i, (c, f) in enumerate((("#C9B79A", "#8E5A3C"), ("#9DB0A8", "#D9CDB2"), ("#C9B79A", "#46606E"), ("#9DB0A8", "#A5452E"))):
             dish(m, at(-0.66 + 0.21 * i, 0.06 * (-1) ** i), 0, 0.085, c, f)
-        props.clipboard(m, at(0.36, -0.02), -10, "deliveries")
+        props.clipboard(m, at(0.36, -0.02), -10, "reef_goods")
         case(m, at(0.76, 0.04), 6, 0.3, 0.14, 0.22, "#5A3A28")
         for i in range(4):  # samples of ore
             m.sphere("rock", 0.028 + 0.006 * (i % 2), at(0.64 + 0.075 * i, -0.17) + [0, 0.02, 0], 7, 5, 0.8, ("#8E5A3C", "#5E6A70", "#B08A4A")[i % 3])
@@ -1112,7 +1112,7 @@ def console(m, pages):
         m.box("steel_dark", (0.008, 0.001, 0.14), c + r @ s, r, bevel=0)
         m.box("steel_satin", (0.034, 0.014, 0.018), c + r @ (s + [0, 0.007, 0.03 * (i - 1)]), r, bevel=0.004, color=COPPER)
     props.mug(m, (0.92, y, 0.28), 60, "#A9794E")
-    props.clipboard(m, (-1.05, y, 0.22), 35, "gear_check")
+    props.clipboard(m, (-1.05, y, 0.22), 35, "reef_storm")
     m.collide((2.8, 0.76, 0.85), (0, 0.38, 0.0)).collide((2.3, 0.75, 0.3), (0, 1.1, -0.18))
     return m
 

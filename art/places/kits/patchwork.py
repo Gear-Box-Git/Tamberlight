@@ -1069,7 +1069,7 @@ def stall(m, seed, goods):
         sv.can_food(m, (0.45, 0.932, 0.08), 4, 5, 3)
     elif goods == "papers":
         m.box("plastic", (0.5, 0.006, 0.36), (-0.75, 0.935, 0.05), bevel=0.001, color="#3A2A22")
-        pp.clipboard(m, (-0.72, 0.938, 0.05), 6, "gear_check")
+        pp.clipboard(m, (-0.72, 0.938, 0.05), 6, "pat_crew")
         sv.avionics(m, (-1.3, 0.932, -0.06), 14, (0.33, 0.2, 0.32), GREEN, "STAMP", "glass")
         pp.bench_lamp(m, (-0.25, 0.932, -0.2), 20)
         for i, c in enumerate(("#6B2A22", "#2C4A5A", "#4A5236", "#6B2A22", "#3A3A3A")):

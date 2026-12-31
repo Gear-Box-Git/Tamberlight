@@ -104,7 +104,7 @@ def arms(p):
     # what a watch leaves on a desk: a lamp, a mug, the log, a desk microphone and a headset on its hook
     T.bench_lamp(m, (CX - 5.6, 4.78, CZ + 10.6), 60)
     T.mug(m, (CX - 5.2, 4.78, CZ + 6.75), 30, "#8E3B2C")
-    T.clipboard(m, (CX - 5.25, 4.782, CZ + 9.0), 80, "gear_check")
+    T.clipboard(m, (CX - 5.25, 4.782, CZ + 9.0), 80, "stack_radio")
     m.lathe("steel_dark", [(0.055, 0), (0.055, 0.018), (0.04, 0.026), (0, 0.026)], (CX - 5.42, 4.78, CZ + 7.05), seg=24)
     m.tube("steel_satin", smooth_path([(CX - 5.42, 4.80, CZ + 7.05), (CX - 5.42, 4.95, CZ + 7.05), (CX - 5.36, 5.05, CZ + 7.05)], 6), 0.005, 8)
     m.rod("rubber", (CX - 5.37, 5.035, CZ + 7.05), (CX - 5.33, 5.09, CZ + 7.05), 0.016, seg=16, caps=True)
