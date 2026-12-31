@@ -158,8 +158,9 @@ impl Jobs {
             "group": group(d.work),
             "pay": c.pay,
             "danger": format!("{:?}", d.danger),
-            "can_take": true,
-            "why_not": "",
+            // The server's only note on an offer is why it cannot be taken.
+            "can_take": c.notes.is_empty(),
+            "why_not": c.notes.first().map_or("", String::as_str),
             "by_player": false,
             "guide": d.once,
             "off_record": d.illegal,

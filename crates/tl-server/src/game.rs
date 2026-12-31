@@ -383,6 +383,9 @@ impl Streets<'_> {
 }
 
 impl Town for Streets<'_> {
+    fn tax(&self, who: AccountId) -> i64 {
+        self.fight.and_then(|f| f.area_tax(who)).unwrap_or(crate::deals::CALM_TAX)
+    }
     fn port(&self, who: AccountId) -> Option<&'static str> {
         let pose = self.here(who)?.pose();
         let (pose, tick) = match pose.frame {
@@ -1320,6 +1323,10 @@ impl<S: Storage> Game<S> {
         let result = match action {
             // A mentor does not search the pack of a student who died.
             Action::Fight(tl_core::fight::FightAction::Search { who: pack }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
+            Action::Fight(tl_core::fight::FightAction::Stop { who: on }) => {
+                let hot = self.hot_goods(on);
+                self.fight(|f, h| f.stop_over_goods(h, who, tx, on, hot)).unwrap_or(Err(Refusal::Invalid))
+            }
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
@@ -1377,6 +1384,10 @@ impl<S: Storage> Game<S> {
     }
 
     fn take_job(&mut self, who: AccountId, ctx: Ctx, offer: u64) -> Result<(), Refusal> {
+        // Refused before a deposit is held for a load that can never go aboard.
+        if self.jobs.offers(who).into_iter().find(|o| o.id == offer).is_some_and(|o| self.too_small(who, &o.def).is_some()) {
+            return Err(Refusal::NoSpace);
+        }
         let (own, others) = self.shares(who, offer);
         done("accept", self.jobs.accept(ctx, who, offer, own, &others))?;
         // Taken while already at the controls: nobody will sit down to say which ship it is for.
@@ -1615,6 +1626,8 @@ impl<S: Storage> Game<S> {
         state.pose.pos -= pose.up() * 0.05;
         state.hull = s.state.hull.max(PATCHED);
         state.fuel = s.state.fuel.max(spec.fuel_capacity * TRIP_FUEL);
+        // The fuel costs what it does at a pump, or running dry would be the cheapest way to fill up.
+        let fee = TOW_FEE + ((state.fuel - s.state.fuel) / spec.fuel_capacity * rescue::TANK).ceil() as i64;
         state.cargo = s.state.cargo;
         let pad = self.stations[station].pad_under(&self.world, &pose, self.tick);
 
@@ -1639,7 +1652,7 @@ impl<S: Storage> Game<S> {
         (s.excused, s.waiting) = (false, None);
         // Moved first and paid for after: a server that dies between the two costs nobody anything.
         self.record_place(id, pad.map(|_| station));
-        if let Err(e) = self.jobs.fine(Ctx::new(TxId(rand::random()), self.now), who, TOW_FEE) {
+        if let Err(e) = self.jobs.fine(Ctx::new(TxId(rand::random()), self.now), who, fee) {
             log("tow fee", e);
         }
         if let Some(pad) = pad {
@@ -2156,6 +2169,7 @@ impl<S: Storage> Game<S> {
             c.add_notes(&self.jobs, &mut screen);
         }
         self.add_ward_notes(&mut screen);
+        self.add_room_notes(who, &mut screen);
         self.send(who, ToClient::Event(screen));
     }
     /// For tests.

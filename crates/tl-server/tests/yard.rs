@@ -192,3 +192,29 @@ fn a_failing_disk_never_loses_or_doubles_a_ship() {
         }
     }
 }
+
+#[test]
+fn a_job_too_big_for_the_ship_says_so_and_takes_no_deposit() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    let board = |g: &mut G| {
+        g.take_out();
+        g.request(ANN, TxId(rand::random()), Action::ListJobs).unwrap();
+        let news = g.take_out().into_iter().find_map(|(a, m)| if let (true, ToClient::Event(GameEvent::Jobs { offers, .. })) = (a == ANN, m) { Some(offers) } else { None });
+        news.unwrap()
+    };
+    assert!(board(&mut g).iter().all(|o| o.notes.is_empty()), "the first ship can do them all");
+    ask(&mut g, ANN, "stray", buy("stray")).unwrap();
+    ask(&mut g, ANN, "out", DealAsk::BringShip { ship: ship_id(tx("stray")) }).unwrap();
+    let offers = board(&mut g);
+    assert!(offers.iter().any(|o| o.notes.is_empty()), "some need no hold");
+    let big: Vec<_> = offers.iter().filter(|o| !o.notes.is_empty()).collect();
+    assert!(!big.is_empty());
+    let before = money(&g, ANN);
+    for o in big.into_iter().take(5) {
+        assert!(o.notes[0].starts_with("Your Stray has places for "), "{:?}", o.notes);
+        assert_eq!(g.request(ANN, TxId(rand::random()), Action::AcceptJob { offer: o.id }), Err(Refusal::NoSpace), "{}", o.key);
+    }
+    assert_eq!(money(&g, ANN), before);
+}
