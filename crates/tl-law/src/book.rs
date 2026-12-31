@@ -254,6 +254,11 @@ impl LawBook {
         Ok(Entry::credits(Holder::wallet(who), Holder::wallet(MINT), owed).to_vec())
     }
 
+    /// Forgets everything someone has done, for nothing.
+    pub fn wipe(&mut self, who: AccountId) {
+        self.records.remove(&who);
+    }
+
     /// A town's own guards take in anyone who is down or has given up and has a sentence to serve,
     /// outlaw or not. It settles the record and pays nobody. Returns the seconds to serve.
     pub fn detain(&mut self, who: AccountId, area: &str, now: Time) -> Result<Time, LawError> {

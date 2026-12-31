@@ -497,6 +497,45 @@ fn the_vent_leads_out_and_makes_things_worse() {
     assert_eq!(ask(&mut g, ANN, FightAction::PayFines), Err(Refusal::NotAllowed), "no paying your way out of that");
 }
 
+/// In a test world nobody has to serve their time, or lie dead, before trying the next thing.
+#[test]
+fn going_somewhere_in_a_test_world_frees_and_heals() {
+    use tl_core::test::TestAsk;
+    let mut g = two(&MemoryStorage::new());
+    g.allow_tests();
+    let test = |g: &mut G, what| g.request(ANN, TxId(rand::random()), Action::Test(what)).unwrap();
+    let street = || TestAsk::Go { to: "vantry/npc_street_1".into(), ship: false };
+    wanted(&mut g);
+    g.with_fight(|f, h| f.harm_for_test(h, ANN, None, Limb::LeftLeg, 50.0));
+    test(&mut g, street());
+    assert!(g.fighting().unwrap().is_wanted(ANN), "still wanted: going somewhere is not a pardon");
+    test(&mut g, TestAsk::Mend);
+    assert!(!g.fighting().unwrap().is_wanted(ANN) && body(&g, ANN).harm(Limb::LeftLeg) < 1.0);
+
+    let mut g = two(&MemoryStorage::new());
+    g.allow_tests();
+    wanted(&mut g);
+    ask(&mut g, ANN, FightAction::GiveUp).unwrap();
+    let ann = id(&g, ANN);
+    let at = foot(&g, ANN).pose();
+    g.move_person(CAT, Pose { pos: at.pos + DVec3::X, ..at });
+    rest(&mut g, 3);
+    ask(&mut g, CAT, FightAction::Arrest { who: ann }).unwrap();
+    rest(&mut g, 60);
+    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::HALE));
+    test(&mut g, street());
+    g.take_out();
+    rest(&mut g, 60);
+    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::VANTRY));
+    let told = g.take_out().into_iter().any(|(a, m)| a == ANN && matches!(m, ToClient::Event(GameEvent::Fight(FightEvent::Prison { left: None, .. }))));
+    assert!(told, "her screen stops counting");
+
+    g.with_fight(|f, h| f.harm_for_test(h, ANN, None, Limb::Head, 400.0));
+    assert!(body(&g, ANN).is_dead());
+    test(&mut g, street());
+    assert!(body(&g, ANN).is_up());
+}
+
 #[test]
 fn guards_shoot_a_wanted_killer_who_comes_to_town_and_lock_them_up() {
     let mut g = two(&MemoryStorage::new());

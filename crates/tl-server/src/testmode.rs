@@ -37,9 +37,18 @@ impl<S: Storage> Game<S> {
     pub(super) fn test_ask(&mut self, who: AccountId, ctx: Ctx, ask: TestAsk) -> Result<(), Refusal> {
         let test = self.test.as_mut().ok_or(Refusal::NotAllowed)?;
         match ask {
-            TestAsk::Go { to, ship } => self.go(who, &to, ship),
+            TestAsk::Go { to, ship } => {
+                self.go(who, &to, ship)?;
+                if let Some(f) = &mut self.fight {
+                    f.clean_slate(who, false);
+                }
+                Ok(())
+            }
             TestAsk::Ship { model } => self.swap_ship(who, ctx, &model),
             TestAsk::Mend => {
+                if let Some(f) = &mut self.fight {
+                    f.clean_slate(who, true);
+                }
                 let id = self.own_ship(who).ok_or(Refusal::Gone)?;
                 let s = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
                 mend(&mut s.state, &self.specs[&s.model]);
