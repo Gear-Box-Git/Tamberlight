@@ -1,6 +1,6 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{fight::{FightAction, FightEvent, GunHold}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -36,8 +36,13 @@ pub struct FootInput {
     pub jump: bool,
     /// Head turned to the front of the hand tool, or `None` with the tool put away.
     pub tool: Option<ToolHead>,
-    /// Tool trigger held.
+    /// Trigger held, of the tool or of a gun in hand.
     pub trigger: bool,
+    pub gun: GunHold,
+    /// Holding their breath to aim.
+    pub breath: bool,
+    /// Server time of the picture the player is looking at, so that shots are judged by what they saw.
+    pub seen: Tick,
 }
 
 /// One-off requests. Reliable and ordered; each gets a `Reply` with the same `seq`.
@@ -63,6 +68,7 @@ pub enum Action {
     /// Plot a long burn to a body or station listed in `data/world`. `None` clears it.
     PlotBurn { to: Option<u16> },
     Say { channel: Channel, text: String },
+    Fight(FightAction),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,6 +107,8 @@ pub enum EntityKind {
     Ship { model: String },
     /// Key into `data/goods`.
     Crate { good: String },
+    /// What someone who died was carrying.
+    Pack { name: String },
     /// Built places with doors, lifts and desks. A file name in `client/assets/places`.
     /// Its `Spawn` is followed by a `PointChanged` for every point that is not shut.
     Place { name: String },
@@ -160,6 +168,7 @@ pub enum GameEvent {
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
     CrateStrapped { id: EntityId, strapped: bool },
+    Fight(FightEvent),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -47,6 +47,10 @@ pub fn scene() -> &'static [Built] {
         let homes: Vec<_> = (1..=4).filter_map(|i| hub.place.spawn(&format!("hangar_origin_{i}"))).map(|s| (s.at, s.rot())).collect();
         let mut all: Vec<_> = homes.into_iter().map(|(pos, rot)| at(file!("corrin_hangar"), body::CORRIN, pos, rot)).collect();
         all.push(hub);
+        // On level ground, half a metre clear of the highest of it.
+        let (lon, lat) = (2.7222_f64, 0.36_f64);
+        let up = DVec3::new(lat.cos() * lon.cos(), lat.sin(), lat.cos() * lon.sin());
+        all.push(at(file!("hale_prison"), body::HALE, up * 90_168.62, DQuat::from_rotation_arc(DVec3::Y, up)));
         all.push(at(file!("vantry"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY));
         all
     })

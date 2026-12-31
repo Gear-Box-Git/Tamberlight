@@ -1,0 +1,373 @@
+class_name FightFx
+extends Node3D
+## Flashes, tracers, dust, blasts, smoke and the sounds of a fight. Positions are drawn ones, so
+## everything short-lived is thrown away when the drawing origin moves.
+
+const COLOURS := {"Bullet": Color("ffd9a0"), "Blast": Color("ffb060"), "Beam": Color("8fe8ff"), "Rail": Color("b7c8ff"), "CuttingHeat": Color("ffa040")}
+## Which sound a kind of gun has.
+const VOICES := {"Pistol": "pistol", "ShortGun": "short", "Shotgun": "shotgun", "Rifle": "rifle", "LongGun": "long", "SupportGun": "support", "Launcher": "launcher", "Blade": "torch"}
+const MOMENTS := {"Empty": "gun/empty", "TooHot": "gun/hot", "LeverMoving": "gun/lever", "Jammed": "gun/jam", "Cleared": "gun/bolt",
+	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "ReloadDone": "gun/bolt"}
+const HOLES := 48
+const HOLE_FOR := 25.0
+const STREAK := 9.0
+const FLARE_FOR := 20.0
+
+var _entities: Node3D
+var _people: FightPeople
+var _tracers: Array = [] # {"node", "from", "to", "at", "speed", "then": Callable}
+var _holes: Array[Decal] = []
+var _tossed: Dictionary[int, Node3D] = {}
+var _brief: Array = [] # [node, seconds left, seconds in all, light or null, energy]
+var _flares: Array = [] # [node, up, age]
+var _streak_mesh: BoxMesh
+var _spark: Material
+var _hole: Texture2D
+
+
+func _init(entities: Node3D, people: FightPeople) -> void:
+	_entities = entities
+	_people = people
+
+
+func _ready() -> void:
+	_streak_mesh = BoxMesh.new()
+	_streak_mesh.size = Vector3(0.012, 0.012, 1)
+	Game.origin_moved.connect(clear)
+
+
+func clear() -> void:
+	for t: Dictionary in _tracers:
+		t["node"].queue_free()
+	_tracers.clear()
+	for b: Array in _brief:
+		b[0].queue_free()
+	_brief.clear()
+	for h in _holes:
+		if is_instance_valid(h):
+			h.queue_free()
+	_holes.clear()
+
+
+func _process(dt: float) -> void:
+	_fly(dt)
+	_toss(dt)
+	for i in range(_brief.size() - 1, -1, -1):
+		var b: Array = _brief[i]
+		b[1] -= dt
+		if b[3] != null:
+			b[3].light_energy = b[4] * maxf(0.0, b[1] / b[2])
+		if b[1] <= 0.0:
+			b[0].queue_free()
+			_brief.remove_at(i)
+	for i in range(_flares.size() - 1, -1, -1):
+		var f: Array = _flares[i]
+		f[2] += dt
+		var node: Node3D = f[0]
+		# Up fast, then hanging and drifting down.
+		node.global_position += f[1] * (22.0 * exp(-f[2] * 0.9) - 0.6) * dt
+		(node.get_child(0) as OmniLight3D).light_energy = 9.0 * clampf(FLARE_FOR - f[2], 0, 1) * randf_range(0.85, 1.0)
+		if f[2] > FLARE_FOR:
+			node.queue_free()
+			_flares.remove_at(i)
+
+
+# Guns
+
+
+## The flash and the noise of a gun going off.
+func fire(who: int, spec: Dictionary) -> void:
+	if spec.is_empty():
+		return
+	var at := _people.muzzle(who)
+	var energy: String = spec["energy"]
+	var voice: String = {"Beam": "beam", "Rail": "rail"}.get(energy, VOICES.get(spec["kind"], "rifle"))
+	var quiet := 20.0 * log(clampf(spec["noise"] / 200.0, 0.1, 2.0)) / log(10.0)
+	_sound("gun/" + voice, at, quiet)
+	var ears := get_viewport().get_camera_3d()
+	if ears != null and ears.global_position.distance_to(at) > 35.0:
+		_sound("gun/far", at, quiet)
+	var gun := _people.gun_of(who)
+	if gun != null:
+		gun.show_event(&"Shot", 0, spec["gap"])
+	if spec["flash"] > 0.05:
+		_flash(at, COLOURS[energy], 2.2 * spec["flash"], 0.05)
+		if gun != null and gun.is_visible_in_tree():
+			_fire(gun.point("muzzle"), COLOURS[energy], spec["flash"])
+
+
+## Where each of its shots went. `paths` comes from the game: {"from", "to", "normal" if it hit}.
+func paths(who: int, all: Array, spec: Dictionary) -> void:
+	var from := _people.muzzle(who)
+	var energy: String = spec.get("energy", "Bullet")
+	for i in all.size():
+		var p: Dictionary = all[i]
+		if p["to"] == null:
+			continue
+		var land := func() -> void:
+			if p.has("normal"):
+				_impact(p["to"], p["normal"], energy, who, i == 0)
+		var speed: float = spec.get("speed", 0.0)
+		if speed <= 0.0:
+			_beam(from, p["to"], COLOURS[energy])
+			land.call()
+		else:
+			_tracers.append({"node": _streak(COLOURS[energy]), "from": from, "to": p["to"], "at": 0.0, "speed": speed, "then": land})
+
+
+func gun_sound(who: int, event: String) -> void:
+	if MOMENTS.has(event):
+		_sound(MOMENTS[event], _people.muzzle(who))
+
+
+func swung(who: int) -> void:
+	_sound("melee/swing", _people.muzzle(who))
+
+
+## A blow or a shot landed on someone.
+func struck(who: int, limb: String, plate: bool) -> void:
+	var up: float = {"Head": 1.65, "Chest": 1.25, "LeftArm": 1.2, "RightArm": 1.2, "LeftLeg": 0.6, "RightLeg": 0.6}.get(limb, 1.2)
+	var side: float = {"LeftArm": -0.25, "RightArm": 0.25, "LeftLeg": -0.1, "RightLeg": 0.1}.get(limb, 0.0)
+	var t := Game.transform_of(who)
+	if _people.how(who) in ["Down", "Pressing", "Still"]:
+		up = 0.2
+	var at := t * Vector3(side, up, 0)
+	_sound("hit/plate" if plate else "hit/body", at)
+	if plate:
+		_flash(at, Color("ffe0b0"), 0.8, 0.06)
+	else:
+		_puff(at, Color(0.30, 0.05, 0.04), 0.55)
+
+
+func fell(who: int) -> void:
+	_sound("hit/fall", Game.transform_of(who).origin)
+
+
+func _fly(dt: float) -> void:
+	for i in range(_tracers.size() - 1, -1, -1):
+		var t: Dictionary = _tracers[i]
+		var way: Vector3 = t["to"] - t["from"]
+		var far := way.length()
+		t["at"] += t["speed"] * dt
+		var node: MeshInstance3D = t["node"]
+		if t["at"] >= far or far < 0.05:
+			t["then"].call()
+			node.queue_free()
+			_tracers.remove_at(i)
+			continue
+		var dir := way / far
+		var long := minf(STREAK, minf(t["at"], far))
+		_lay(node, t["from"] + dir * (t["at"] - long), t["from"] + dir * t["at"])
+
+
+func _streak(colour: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = _streak_mesh
+	node.material_override = _glow(colour, 3.0)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visible = false
+	add_child(node)
+	return node
+
+
+func _beam(from: Vector3, to: Vector3, colour: Color) -> void:
+	var node := _streak(colour)
+	_lay(node, from, to)
+	_brief.append([node, 0.07, 0.07, null, 0.0])
+
+
+func _lay(node: MeshInstance3D, from: Vector3, to: Vector3) -> void:
+	var way := to - from
+	if way.length() < 0.02:
+		return
+	node.visible = true
+	var up := Vector3.UP if absf(way.normalized().y) < 0.99 else Vector3.RIGHT
+	node.global_transform = Transform3D(Basis.looking_at(way, up).scaled_local(Vector3(1, 1, way.length())), (from + to) * 0.5)
+
+
+func _impact(at: Vector3, normal: Vector3, energy: String, who: int, loud: bool) -> void:
+	_puff(at + normal * 0.03, Color(0.55, 0.50, 0.45), 0.5)
+	_flash(at + normal * 0.05, COLOURS[energy], 0.5, 0.05)
+	if loud:
+		_sound("hit/wall", at)
+	if energy == "Blast":
+		return
+	var d := Decal.new()
+	d.texture_albedo = _hole_texture()
+	d.size = Vector3(0.09, 0.12, 0.09)
+	d.upper_fade = 0.1
+	d.lower_fade = 0.1
+	# Aboard a ship the hole goes along with it.
+	var ship: int = Game.ship_of(who)
+	var on: Node3D = _entities.nodes.get(ship, self)
+	on.add_child(d)
+	var side := normal.cross(Vector3.UP if absf(normal.y) < 0.9 else Vector3.RIGHT).normalized()
+	d.global_transform = Transform3D(Basis(side, normal, side.cross(normal)), at)
+	_holes.append(d)
+	if _holes.size() > HOLES:
+		var old: Variant = _holes.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+
+
+## Fire at the end of the barrel, for a moment.
+func _fire(muzzle: Node3D, colour: Color, size: float) -> void:
+	var m := MeshInstance3D.new()
+	var shape := SphereMesh.new()
+	shape.radius = 0.035
+	shape.height = 0.22
+	shape.radial_segments = 8
+	shape.rings = 4
+	m.mesh = shape
+	m.material_override = _glow(colour, 5.0)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	muzzle.add_child(m)
+	m.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2).scaled(Vector3.ONE * clampf(size, 0.3, 1.6) * randf_range(0.8, 1.2)), Vector3(0, 0, -0.09))
+	m.top_level = false
+	get_tree().create_timer(0.035).timeout.connect(m.queue_free)
+
+
+# Thrown things
+
+
+func thrown(e: Dictionary) -> void:
+	if e.get("place") == null:
+		return
+	if e["kind"] != "flare":
+		_sound("melee/throw", e["place"])
+		return
+	var node := Node3D.new()
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("ff5a3c")
+	lamp.omni_range = 60.0
+	node.add_child(lamp)
+	var ball := MeshInstance3D.new()
+	var shape := SphereMesh.new()
+	shape.radius = 0.12
+	shape.height = 0.24
+	ball.mesh = shape
+	ball.material_override = _glow(Color("ff6a48"), 12.0)
+	node.add_child(ball)
+	add_child(node)
+	node.global_position = e["place"]
+	var camera := get_viewport().get_camera_3d()
+	_flares.append([node, camera.global_basis.y if camera != null else Vector3.UP, 0.0])
+	_sound("melee/flare", e["place"])
+
+
+func _toss(dt: float) -> void:
+	var now := {}
+	for t: Dictionary in Game.thrown():
+		if t["place"] == null:
+			continue
+		now[t["id"]] = true
+		if not _tossed.has(t["id"]):
+			var made := (load("res://assets/gear/thrown/%s.glb" % t["kind"]) as PackedScene).instantiate() as Node3D
+			GearLook.dress(made)
+			add_child(made)
+			_tossed[t["id"]] = made
+			made.global_position = t["place"]
+		var node := _tossed[t["id"]]
+		var moved: float = node.global_position.distance_to(t["place"])
+		node.global_position = t["place"]
+		if moved > 0.005:
+			node.rotate_object_local(Vector3.RIGHT, minf(moved * 3.0, dt * 14.0))
+	for id: int in _tossed.keys():
+		if not now.has(id):
+			_tossed[id].queue_free()
+			_tossed.erase(id)
+
+
+func went(e: Dictionary) -> void:
+	var at: Variant = e.get("place")
+	if at == null:
+		return
+	var kind: String = e["kind"]
+	if kind.ends_with("frag") or kind == "shell":
+		_sound("blast/frag", at, 4.0)
+		_flash(at, Color("ffc070"), 14.0, 0.22, 26.0)
+		for i in 5:
+			_puff(at + Vector3(randf_range(-0.8, 0.8), randf_range(0.0, 0.9), randf_range(-0.8, 0.8)), Color(0.22, 0.20, 0.18), 1.0)
+	elif kind.ends_with("flash"):
+		_sound("blast/flash", at, 3.0)
+		_flash(at, Color.WHITE, 40.0, 0.3, 40.0)
+	elif kind.ends_with("pulse"):
+		_sound("blast/pulse", at)
+		_flash(at, Color("7fb8ff"), 10.0, 0.4, 14.0)
+	elif kind.ends_with("smoke"):
+		_sound("blast/smoke", at)
+		_cloud(at)
+
+
+## Smoke that hides what is in it. The server gives it 25 seconds and the same size.
+func _cloud(at: Vector3) -> void:
+	var p := ParticleProcessMaterial.new()
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = 0.4
+	p.initial_velocity_max = 1.8
+	p.damping_min = 0.35
+	p.damping_max = 0.7
+	p.gravity = Vector3(0, 0.05, 0)
+	p.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.2
+	p.angle_max = 360.0
+	p.anim_offset_max = 1.0
+	p.scale_min = 1.6
+	p.scale_max = 2.6
+	p.scale_curve = PlaceVfx._grow(0.25)
+	var g := VfxKit.particles(70, 9.0, p, PlaceVfx._puff(Color(0.62, 0.62, 0.60), 0.85, 1.0, 0.08), VfxKit.quad(), AABB(Vector3(-9, -3, -9), Vector3(18, 12, 18)))
+	g.explosiveness = 0.2
+	add_child(g)
+	g.global_position = at + Vector3(0, 0.8, 0)
+	get_tree().create_timer(16.0).timeout.connect(func() -> void:
+		if is_instance_valid(g):
+			g.emitting = false)
+	_brief.append([g, 26.0, 26.0, null, 0.0])
+
+
+# Small parts
+
+
+func _flash(at: Vector3, colour: Color, energy: float, seconds: float, reach := 9.0) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = colour
+	l.light_energy = energy
+	l.omni_range = reach
+	add_child(l)
+	l.global_position = at
+	_brief.append([l, seconds, seconds, l, energy])
+
+
+func _puff(at: Vector3, colour: Color, strength: float) -> void:
+	if VfxRoot.current != null:
+		VfxRoot.current.steps.step(at, colour, strength)
+
+
+func _sound(id: String, at: Vector3, db := 0.0) -> void:
+	if AudioDirector.current != null and SoundBank.shared().has(id):
+		AudioDirector.current.play_at(id, at, db)
+
+
+func _glow(colour: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = colour * energy
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_receive_shadows = true
+	return m
+
+
+func _hole_texture() -> Texture2D:
+	if _hole == null:
+		var g := GradientTexture2D.new()
+		g.fill = GradientTexture2D.FILL_RADIAL
+		g.fill_from = Vector2(0.5, 0.5)
+		g.fill_to = Vector2(0.5, 0.0)
+		g.gradient = Gradient.new()
+		g.gradient.offsets = PackedFloat32Array([0.0, 0.32, 0.45, 1.0])
+		g.gradient.colors = PackedColorArray([Color(0.02, 0.02, 0.02, 1), Color(0.03, 0.03, 0.03, 0.95), Color(0.12, 0.11, 0.10, 0.45), Color(0.2, 0.19, 0.18, 0)])
+		g.width = 64
+		g.height = 64
+		_hole = g
+	return _hole

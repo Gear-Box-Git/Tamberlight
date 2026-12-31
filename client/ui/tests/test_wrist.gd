@@ -217,7 +217,7 @@ func test_wrist_keys() -> void:
 	same(a.app, "Map", "E goes on")
 	tree.root.push_input(key(KEY_Q))
 	tree.root.push_input(key(KEY_Q))
-	same(a.app, "Law", "Q goes back and round")
+	same(a.app, "Gear", "Q goes back and round")
 	tree.root.push_input(key(KEY_4))
 	same(a.app, "Crew", "numbers jump")
 	var b := pad_button(JOY_BUTTON_RIGHT_SHOULDER)

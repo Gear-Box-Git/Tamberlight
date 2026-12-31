@@ -63,6 +63,9 @@ var jobs: Array = []
 var money: Variant = null
 var money_log: Array = [] ## [{"text", "amount", "when"}], newest first
 var law := "" ## "clean"
+## What `client/fight` knows: "kit", "record", "wrongs", "area" and so on, or empty with fighting switched off.
+var fight := {}
+var shelf := {} ## the counter being looked at: {"target", "point", "rows", "stored"}
 var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader", "you"}]
 ## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note"}
 var places := {}
@@ -88,6 +91,8 @@ func take(from: Dictionary) -> void:
 			"offers", "jobs": changed.emit("jobs")
 			"money", "money_log": changed.emit("money")
 			"crew": changed.emit("crew")
+			"fight": changed.emit("fight")
+			"shelf": changed.emit("shelf")
 			"places", "route", "here", "raiders": changed.emit("places")
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")

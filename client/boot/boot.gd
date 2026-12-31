@@ -15,6 +15,7 @@ const CHASE := Vector3(14, 9, 34)
 @onready var entities: Node3D = $Entities
 var ui: UiRoot
 var hands: Hands
+var fight: Fight
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -42,8 +43,11 @@ func _ready() -> void:
 			join = arg.trim_prefix("--join=")
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
-	add_child(Levers.new(ui))
 	hands = Hands.new(entities)
+	fight = Fight.new(ui, entities, camera)
+	add_child(fight)
+	hands.more.append(fight.things)
+	add_child(Levers.new(ui, fight))
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	var look := Look.new()
@@ -86,9 +90,11 @@ func _ready() -> void:
 class Levers:
 	extends Node
 	var ui: UiRoot
+	var fight: Fight
 
-	func _init(from: UiRoot) -> void:
+	func _init(from: UiRoot, guns: Fight) -> void:
 		ui = from
+		fight = guns
 		process_priority = -200
 
 	func _ready() -> void:
@@ -97,7 +103,7 @@ class Levers:
 	func _process(dt: float) -> void:
 		match ui.state.context:
 			"foot":
-				Game.set_foot(ui.controls.foot_input(dt))
+				Game.set_foot(fight.foot(ui.controls.foot_input(dt), dt))
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
 
@@ -157,11 +163,14 @@ func _go_aboard(ship: int) -> void:
 func _use_hands(me: Dictionary) -> void:
 	var ship: int = Game.ship_of(me["id"])
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
-	ui.state.take({"prompts": hands.look(me, ship, feet, camera.global_transform)})
+	ui.state.take({"prompts": fight.prompts(hands.look(me, ship, feet, camera.global_transform))})
+	if fight.on and fight.is_down():
+		return
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if act.has("screen"):
 		ui.open(act["screen"])
 	elif not act.is_empty():
+		fight.sent(act)
 		Game.request(act)
 
 

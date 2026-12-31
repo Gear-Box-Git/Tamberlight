@@ -6,13 +6,14 @@ signal course_chosen(place: String)
 signal app_changed(name: String)
 
 const SIZE := Vector2(960, 600)
-const APPS: Array[String] = ["Jobs", "Map", "Money", "Crew", "Health", "Ship", "Friends", "News", "Law"]
+const APPS: Array[String] = ["Jobs", "Map", "Money", "Crew", "Health", "Ship", "Friends", "News", "Law", "Gear"]
 ## Text is read at arm's length, so it is larger than on a full screen.
 const TEXT_BOOST := 1.35
 const LIMBS := [["head", "Head"], ["chest", "Chest"], ["left_arm", "Left arm"], ["right_arm", "Right arm"], ["left_leg", "Left leg"], ["right_leg", "Right leg"]]
 const LATER := {
 	"Friends": "Friends lists are not in the game yet. Your crew is under Crew.",
 	"News": "There is no news service yet.",
+	"Gear": "Guns and armour are not in the game yet.",
 }
 
 var state: UiState
@@ -170,6 +171,7 @@ func refresh() -> void:
 func _shape_now() -> int:
 	match app:
 		"Jobs": return hash(state.jobs)
+		"Law", "Gear": return FightPages.shape(app, state.fight)
 		"Money": return hash([state.money_log])
 		"Crew": return hash(state.crew)
 		"Ship":
@@ -199,6 +201,8 @@ func _build() -> void:
 		"Crew": _crew()
 		"Health": _health()
 		"Ship": _ship()
+		"Law" when not state.fight.is_empty(): FightPages.law(self)
+		"Gear" when not state.fight.is_empty(): FightPages.gear(self)
 		"Law": _plain("Law", "Your law record: %s. Wanted lists and fines come later." % state.law if state.law != "" else "The law service is not in the game yet.")
 		_: _plain(app, LATER[app])
 	for l: Callable in _live:

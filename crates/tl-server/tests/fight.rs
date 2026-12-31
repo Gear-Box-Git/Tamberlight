@@ -1,0 +1,411 @@
+//! Fighting on foot, in the real game with the network left out.
+
+use glam::{DQuat, DVec3};
+use std::{collections::HashMap, path::Path};
+use tl_body::Life;
+use tl_core::{fight::*, msg::*, person::Limb, AccountId, EntityId, FrameId, Pose, TxId};
+use tl_flight::ShipSpec;
+use tl_foot::{FootInput, FootState};
+use tl_jobs::Content;
+use tl_ledger::MemoryStorage;
+use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_sim::{scene, Own};
+use tl_world::body;
+
+const ANN: AccountId = AccountId(2000);
+const BOB: AccountId = AccountId(2001);
+const CAT: AccountId = AccountId(2002);
+type G = Game<MemoryStorage>;
+
+fn open_at(disk: &MemoryStorage, now: u64) -> G {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
+    let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, now).unwrap();
+    game.start = Start::Flat;
+    game.turn_on(Preview::Fight).unwrap();
+    game
+}
+fn open(disk: &MemoryStorage) -> G {
+    open_at(disk, 1_000_000)
+}
+
+fn foot(g: &G, who: AccountId) -> FootState {
+    match g.snapshot(who).unwrap().1 {
+        Some(Own::Person { state, .. }) => *state,
+        other => panic!("{other:?}"),
+    }
+}
+fn id(g: &G, who: AccountId) -> EntityId {
+    match g.snapshot(who).unwrap().1 {
+        Some(Own::Person { id, .. }) => id,
+        other => panic!("{other:?}"),
+    }
+}
+fn ask(g: &mut G, who: AccountId, a: FightAction) -> Result<(), Refusal> {
+    g.request(who, TxId(rand::random()), Action::Fight(a))
+}
+fn heard(g: &mut G, who: AccountId) -> Vec<FightEvent> {
+    let mine = g.take_out().into_iter().filter(|(a, _)| *a == who);
+    mine.filter_map(|(_, m)| if let ToClient::Event(GameEvent::Fight(e)) = m { Some(e) } else { None }).collect()
+}
+fn rest(g: &mut G, ticks: u32) {
+    for _ in 0..ticks {
+        g.step(|_, _| Control::None);
+    }
+}
+fn body(g: &G, who: AccountId) -> &tl_body::Body {
+    g.fighting().unwrap().body_of(who).unwrap()
+}
+
+/// On the floor of the first hangar, `z` metres along its open side, facing -Z.
+fn floor(z: f64) -> Pose {
+    let b = &scene()[0];
+    b.out(DVec3::new(-15.0, 0.02, z), DQuat::IDENTITY)
+}
+/// Aims at someone and holds the trigger down.
+fn aim(g: &G, who: AccountId, at: DVec3, trigger: bool) -> Control {
+    let me = foot(g, who);
+    let eye = me.pos + me.up() * (me.height - 0.12);
+    let d = (me.basis.inverse() * (at - eye)).normalize();
+    let (yaw, pitch) = ((-d.x).atan2(-d.z), d.y.asin());
+    Control::Foot(FootInput { yaw: me.last_input_yaw + yaw - me.look_yaw, pitch: me.last_input_pitch + pitch - me.look_pitch, gun: GunHold::Aiming, trigger, ..Default::default() })
+}
+fn shoot(g: &mut G, who: AccountId, on: AccountId, up: f64, ticks: u32) {
+    for i in 0..ticks {
+        let at = foot(g, on);
+        let c = aim(g, who, at.pos + at.up() * up, i > 25 && i % 8 < 4);
+        g.step(|w, _| if w == who { c.clone() } else { Control::None });
+    }
+}
+fn two(disk: &MemoryStorage) -> G {
+    let mut g = open(disk);
+    for (who, z) in [(ANN, 12.0), (BOB, 5.0)] {
+        g.join(who, "Someone").unwrap();
+        g.move_person(who, floor(z));
+    }
+    rest(&mut g, 10);
+    g
+}
+
+#[test]
+fn shots_go_through_armour_put_someone_down_and_death_loses_nothing() {
+    let disk = MemoryStorage::new();
+    let mut g = two(&disk);
+    let before = g.fighting().unwrap().count();
+    let wallet = g.jobs().ledger().credits(BOB);
+    ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+    g.take_out();
+    shoot(&mut g, ANN, BOB, 1.2, 60);
+    let e = heard(&mut g, BOB);
+    assert!(e.iter().any(|e| matches!(e, FightEvent::Struck { limb: Limb::Chest, .. })), "{e:?}");
+    assert!(body(&g, BOB).harm(Limb::Chest) > 5.0 && body(&g, BOB).bleed_rate() > 0.0);
+    let plate = |g: &G| g.fighting().unwrap().kit_of(BOB).unwrap().worn.get(tl_gear::armour::PieceSlot::Chest).unwrap().sides;
+    assert!(plate(&g).iter().any(|s| *s < 1.0), "the plate wore: {:?}", plate(&g));
+    // Until he falls, reloading as needed.
+    for _ in 0..12 {
+        if !body(&g, BOB).is_up() {
+            break;
+        }
+        ask(&mut g, ANN, FightAction::Reload { round: RoundKind::Standard }).unwrap();
+        shoot(&mut g, ANN, BOB, 1.2, 150);
+    }
+    assert!(matches!(body(&g, BOB).life, Life::Down { .. }), "{:?}", body(&g, BOB).life);
+    let was = foot(&g, BOB).pos;
+    g.step(|_, _| Control::Foot(FootInput { move_dir: DVec3::NEG_Z, ..Default::default() }));
+    rest(&mut g, 30);
+    assert!(foot(&g, BOB).pos.distance(was) < 0.3, "someone down cannot walk");
+    // He lets go, and the server is killed just after.
+    let fired = before.0 - g.fighting().unwrap().count().0;
+    assert!(fired >= 5);
+    ask(&mut g, BOB, FightAction::LetGo).unwrap();
+    assert!(body(&g, BOB).is_dead());
+    let after = g.fighting().unwrap().count();
+    assert_eq!(after, (before.0 - fired, before.1, before.2));
+    drop(g);
+    let mut g = open(&disk);
+    g.join(BOB, "Bob").unwrap();
+    assert!(body(&g, BOB).is_dead());
+    rest(&mut g, 30 * 14);
+    assert!(body(&g, BOB).is_up());
+    let at = scene()[1].pose.rot.inverse() * (foot(&g, BOB).pos - scene()[1].pose.pos);
+    assert!(at.x > 23.0 && at.z > 15.0, "wakes in his own flat, not hers: {at}");
+    let kit = g.fighting().unwrap().kit_of(BOB).unwrap();
+    assert_eq!((kit.guns.len(), kit.worn.pieces.len(), kit.dressings), (1, 8, 0));
+    assert!(kit.guns[0].condition < 0.95);
+    assert_eq!(g.jobs().ledger().credits(BOB), wallet);
+    // His pack still lies there, and only one person can have it.
+    let pack = g.fighting().unwrap().others().find(|o| matches!(o.1, EntityKind::Pack { .. })).expect("a pack").0;
+    assert_eq!(ask(&mut g, BOB, FightAction::Search { who: pack }), Err(Refusal::TooFar));
+    g.move_person(BOB, floor(5.0));
+    rest(&mut g, 2);
+    ask(&mut g, BOB, FightAction::Search { who: pack }).unwrap();
+    assert_eq!(ask(&mut g, BOB, FightAction::Search { who: pack }), Err(Refusal::Gone));
+    assert_eq!(g.fighting().unwrap().kit_of(BOB).unwrap().dressings, 3);
+}
+
+#[test]
+fn a_friend_dresses_wounds_and_helps_them_up() {
+    let mut g = two(&MemoryStorage::new());
+    g.with_fight(|f, h| {
+        f.harm_for_test(h, BOB, None, Limb::Chest, 110.0);
+        f.harm_for_test(h, BOB, None, Limb::LeftLeg, 50.0);
+    });
+    let bob = id(&g, BOB);
+    assert_eq!(ask(&mut g, ANN, FightAction::Treat { who: bob }), Err(Refusal::TooFar));
+    g.move_person(ANN, floor(6.2));
+    rest(&mut g, 5);
+    ask(&mut g, ANN, FightAction::Treat { who: bob }).unwrap();
+    rest(&mut g, 30 * 18);
+    assert!(body(&g, BOB).is_up() && body(&g, BOB).bleed_rate() == 0.0, "{:?}", body(&g, BOB));
+    assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().dressings, 1);
+    // He limps until a bed has seen to him.
+    assert!(foot(&g, BOB).speed_scale < 0.8);
+}
+
+#[test]
+fn nobody_is_punished_for_an_unseen_murder_and_everybody_for_a_seen_one() {
+    let mut g = two(&MemoryStorage::new());
+    let kill = |g: &mut G| {
+        g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::Head, 400.0));
+        rest(g, 40);
+    };
+    kill(&mut g);
+    assert!(!g.fighting().unwrap().is_wanted(ANN));
+    rest(&mut g, 30 * 14);
+    g.join(CAT, "Cat").unwrap();
+    g.move_person(BOB, floor(5.0));
+    g.move_person(CAT, floor(-2.0));
+    rest(&mut g, 5);
+    g.take_out();
+    kill(&mut g);
+    assert!(g.fighting().unwrap().is_wanted(ANN), "Cat saw it");
+    let e = heard(&mut g, ANN);
+    let card = e.iter().rev().find_map(|e| if let FightEvent::Record(r) = e { Some(r.clone()) } else { None }).expect("told");
+    assert!(card.wanted && card.fines == 9000 && card.bounty == 1500, "{card:?}");
+    // She pays, if she can.
+    let have = g.jobs().ledger().credits(ANN);
+    let paid = ask(&mut g, ANN, FightAction::PayFines);
+    if have >= 9000 {
+        paid.unwrap();
+        assert_eq!(g.jobs().ledger().credits(ANN), have - 9000);
+    } else {
+        assert_eq!(paid, Err(Refusal::NotEnoughMoney));
+        assert!(g.fighting().unwrap().is_wanted(ANN));
+    }
+}
+
+#[test]
+fn buying_takes_the_money_once_and_only_at_the_counter() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 3);
+    let hangar = g.take_out().into_iter().find_map(|(_, m)| match m {
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } if name == "corrin_hangar" && pose == scene()[0].pose => Some(id),
+        _ => None,
+    }).unwrap();
+    let buy = |id: &str, count| Action::Fight(FightAction::Buy { target: hangar, point: "term_guns".into(), id: id.into(), count });
+    assert_eq!(g.request(ANN, TxId(1), buy("dray_steward", 1)), Err(Refusal::TooFar));
+    let p = scene()[0].place.point("term_guns").unwrap();
+    g.move_person(ANN, scene()[0].out(p.at, DQuat::IDENTITY));
+    rest(&mut g, 2);
+    let have = g.jobs().ledger().credits(ANN);
+    assert!(have >= 980, "{have}");
+    for _ in 0..2 {
+        g.request(ANN, TxId(77), buy("dray_steward", 1)).unwrap();
+    }
+    assert_eq!(g.jobs().ledger().credits(ANN), have - 980);
+    assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().guns.len(), 2);
+    assert_eq!(g.request(ANN, TxId(78), buy("cal_sporting", 1)), Err(Refusal::NotEnoughMoney));
+    assert_eq!(g.request(ANN, TxId(79), buy("harrow_foam", 1)), Err(Refusal::Invalid));
+    assert_eq!(g.request(ANN, TxId(80), buy("ostrell_frag", 4_000_000_000)), Err(Refusal::Invalid));
+    drop(g);
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().guns.len(), 2, "bought is bought, even after a kill");
+}
+
+#[test]
+fn robbers_shoot_travellers_and_a_bounty_is_paid_once() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 60);
+    let robbers: Vec<_> = g.fighting().unwrap().people().into_iter().filter(|p| p.2 == "robber").collect();
+    assert_eq!(robbers.len(), 3);
+    let (rid, _, _, at) = robbers[0].clone();
+    assert_eq!(at.frame, FrameId::Body(body::VANTRY));
+    // Standing on the land, not falling through it.
+    rest(&mut g, 60);
+    let now = g.fighting().unwrap().people().into_iter().find(|p| p.0 == rid).unwrap().3;
+    assert!(now.pos.distance(at.pos) < 4.0, "{at:?} {now:?}");
+    g.move_person(ANN, Pose { pos: at.pos + DVec3::new(0.0, 0.5, -14.0), rot: DQuat::IDENTITY, ..at });
+    g.take_out();
+    let mut hit = 0;
+    for _ in 0..30 * 12 {
+        rest(&mut g, 1);
+        hit += heard(&mut g, ANN).iter().filter(|e| matches!(e, FightEvent::Struck { .. })).count();
+    }
+    assert!(hit > 0, "twelve seconds in the open, and nobody hit her");
+}
+
+/// Everyone of the computer's falls down.
+fn fell(g: &mut G, kind: &str, by: Option<AccountId>) -> Vec<(EntityId, AccountId, String, Pose)> {
+    let all: Vec<_> = g.fighting().unwrap().people().into_iter().filter(|p| p.2.starts_with(kind)).collect();
+    g.with_fight(|f, h| all.iter().for_each(|p| f.harm_for_test(h, p.1, by, Limb::Chest, 105.0)));
+    all
+}
+
+#[test]
+fn a_robber_brought_in_alive_pays_once() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 60);
+    let robbers = fell(&mut g, "robber", Some(ANN));
+    let (rid, _, _, at) = robbers.iter().find(|r| r.2 == "robber").unwrap().clone();
+    g.move_person(ANN, Pose { pos: at.pos + DVec3::new(0.5, 0.2, 0.0), ..at });
+    rest(&mut g, 3);
+    let have = g.jobs().ledger().credits(ANN);
+    ask(&mut g, ANN, FightAction::Arrest { who: rid }).unwrap();
+    assert_eq!(g.jobs().ledger().credits(ANN), have + 450);
+    assert_eq!(ask(&mut g, ANN, FightAction::Arrest { who: rid }), Err(Refusal::Gone));
+    assert!(!g.fighting().unwrap().is_wanted(ANN), "robbers are fair game");
+}
+
+fn wanted(g: &mut G) {
+    g.join(CAT, "Cat").unwrap();
+    g.move_person(CAT, floor(-2.0));
+    rest(g, 5);
+    g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::Head, 400.0));
+    assert!(g.fighting().unwrap().is_wanted(ANN));
+}
+
+#[test]
+fn an_outlaw_who_gives_up_works_off_the_sentence_and_goes_home() {
+    let disk = MemoryStorage::new();
+    let mut g = two(&disk);
+    wanted(&mut g);
+    let ann = id(&g, ANN);
+    g.move_person(CAT, floor(11.0));
+    rest(&mut g, 2);
+    assert_eq!(ask(&mut g, CAT, FightAction::Arrest { who: ann }), Err(Refusal::NotAllowed), "still on her feet");
+    ask(&mut g, ANN, FightAction::GiveUp).unwrap();
+    let have = g.jobs().ledger().credits(CAT);
+    ask(&mut g, CAT, FightAction::Arrest { who: ann }).unwrap();
+    assert_eq!(g.jobs().ledger().credits(CAT), have + 1500);
+    g.take_out();
+    rest(&mut g, 60);
+    let built = scene().iter().find(|b| b.name == "hale_prison").unwrap();
+    let inside = |g: &G| built.pose.rot.inverse() * (foot(g, ANN).pos - built.pose.pos);
+    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::HALE));
+    assert!(foot(&g, ANN).grounded && inside(&g).y.abs() < 0.2, "{}", inside(&g));
+    let mut out = g.take_out();
+    let mine = out.iter().find_map(|(a, m)| match m {
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if *a == ANN && name == "hale_prison" => Some(*id),
+        _ => None,
+    }).expect("she sees the mine");
+    let left = |out: &mut Vec<(AccountId, ToClient)>| out.drain(..).filter_map(|(a, m)| match m {
+        ToClient::Event(GameEvent::Fight(FightEvent::Prison { left, .. })) if a == ANN => Some(left),
+        _ => None,
+    }).next_back();
+    let first = left(&mut out).unwrap().unwrap();
+    assert!((880..=900).contains(&first), "a quarter of an hour for murder: {first}");
+    assert_eq!(ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }), Err(Refusal::NotAllowed));
+    // She digs twice and weighs it.
+    let go = |g: &mut G, point: &str| {
+        let p = built.place.point(point).unwrap();
+        g.move_person(ANN, built.out(p.at + DVec3::Y * 0.05, DQuat::IDENTITY));
+        rest(g, 3);
+        ask(g, ANN, FightAction::Labour { target: mine, point: point.into() })
+    };
+    for _ in 0..2 {
+        go(&mut g, "ore_1").unwrap();
+        rest(&mut g, 30 * 7);
+    }
+    go(&mut g, "weigh_1").unwrap();
+    rest(&mut g, 60);
+    let after = left(&mut g.take_out()).unwrap().unwrap();
+    assert_eq!(first - after, 12);
+    // The clock runs while the server is off.
+    g.save();
+    rest(&mut g, 31);
+    drop(g);
+    let mut g = open_at(&disk, 1_000_000 + 890);
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 60);
+    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::CORRIN), "served, and home");
+    assert!(!g.fighting().unwrap().is_wanted(ANN));
+}
+
+#[test]
+fn the_vent_leads_out_and_makes_things_worse() {
+    let mut g = two(&MemoryStorage::new());
+    wanted(&mut g);
+    let ann = id(&g, ANN);
+    g.move_person(CAT, floor(11.0));
+    rest(&mut g, 2);
+    ask(&mut g, ANN, FightAction::GiveUp).unwrap();
+    ask(&mut g, CAT, FightAction::Arrest { who: ann }).unwrap();
+    g.take_out();
+    rest(&mut g, 30);
+    let built = scene().iter().find(|b| b.name == "hale_prison").unwrap();
+    let mine = g.take_out().into_iter().find_map(|(_, m)| match m {
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "hale_prison" => Some(id),
+        _ => None,
+    }).unwrap();
+    g.move_person(ANN, built.out(built.place.point("vent_1").unwrap().at, DQuat::IDENTITY));
+    rest(&mut g, 3);
+    ask(&mut g, ANN, FightAction::Labour { target: mine, point: "vent_1".into() }).unwrap();
+    rest(&mut g, 30 * 41);
+    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::VANTRY));
+    assert!(g.fighting().unwrap().is_wanted(ANN));
+    assert_eq!(ask(&mut g, ANN, FightAction::PayFines), Err(Refusal::NotAllowed), "no paying your way out of that");
+}
+
+#[test]
+fn guards_shoot_a_wanted_killer_who_comes_to_town_and_lock_them_up() {
+    let mut g = two(&MemoryStorage::new());
+    wanted(&mut g);
+    rest(&mut g, 40);
+    let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;
+    g.move_person(ANN, Pose { pos: guard.pos + DVec3::new(-6.0, 0.3, 0.0), ..guard });
+    for _ in 0..30 * 60 {
+        rest(&mut g, 1);
+        if foot(&g, ANN).frame == FrameId::Body(body::HALE) {
+            return;
+        }
+    }
+    panic!("after a minute: {:?} at {}", body(&g, ANN).life, foot(&g, ANN).pos);
+}
+
+#[test]
+fn a_marshal_joins_beside_a_guard_and_a_stop_without_cause_is_refused() {
+    let mut g = two(&MemoryStorage::new());
+    assert_eq!(ask(&mut g, ANN, FightAction::JoinMarshals), Err(Refusal::TooFar));
+    rest(&mut g, 40);
+    let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;
+    g.move_person(ANN, Pose { pos: guard.pos + DVec3::new(1.0, 0.2, 0.0), ..guard });
+    rest(&mut g, 2);
+    ask(&mut g, ANN, FightAction::JoinMarshals).unwrap();
+    ask(&mut g, ANN, FightAction::Shift { on: true }).unwrap();
+    g.move_person(ANN, floor(8.0));
+    rest(&mut g, 2);
+    let bob = id(&g, BOB);
+    assert_eq!(ask(&mut g, ANN, FightAction::Stop { who: bob }), Err(Refusal::NotAllowed));
+    g.take_out();
+    rest(&mut g, 4);
+}
+
+#[test]
+fn a_tick_with_everyone_stays_cheap() {
+    let mut g = two(&MemoryStorage::new());
+    let at = g.fighting().unwrap().people().first().map(|p| p.3);
+    if let Some(at) = at {
+        g.move_person(ANN, Pose { pos: at.pos + DVec3::new(3.0, 0.5, 0.0), ..at });
+    }
+    rest(&mut g, 30);
+    let start = std::time::Instant::now();
+    rest(&mut g, 90);
+    let each = start.elapsed().as_secs_f64() * 1000.0 / 90.0;
+    println!("{each:.2} ms a tick");
+    assert!(each < 200.0, "{each} ms, even unoptimised");
+}

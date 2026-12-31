@@ -21,7 +21,8 @@ Tamberlight server
   --port N        UDP port (default 28250; 0 picks a free one)
   --bind ADDRESS  network address to listen on (default 0.0.0.0, meaning all)
   --players N     most players at once (default 4)
-  --start WHERE   where new players begin: flat or seat, the pilot's (default seat)
+  --start WHERE   where new players begin: flat (default), seat, the pilot's, or vantry:EAST,SOUTH,
+                  metres from the middle of that town, to try things there
   --preview NAME  switch on an unfinished feature; may be given more than once
   --data FOLDER   the game's data folder (default: beside this program)
   --solo          a single-player world: one player, on this computer only. Such a save and an
@@ -51,7 +52,11 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
                 start = match value()?.as_str() {
                     "flat" => Start::Flat,
                     "seat" => Start::Seat,
-                    other => return Err(format!("--start is flat or seat, not {other}")),
+                    other => {
+                        let at = other.strip_prefix("vantry:").and_then(|at| at.split_once(','));
+                        let at = at.and_then(|(x, z)| Some(Start::Vantry(x.parse().ok()?, z.parse().ok()?)));
+                        at.ok_or(format!("--start is flat, seat or vantry:EAST,SOUTH, not {other}"))?
+                    }
                 }
             }
             "--preview" => {

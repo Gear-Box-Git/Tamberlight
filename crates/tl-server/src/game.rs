@@ -1,4 +1,5 @@
 use crate::{
+    fight::{Fight, Here, Say},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
     sight::{self, Kind, Sight},
@@ -61,6 +62,9 @@ pub enum Start {
     /// At the controls of their ship.
     #[default]
     Seat,
+    /// On the land this many metres east and south of the middle of Vantry, for trying things out there.
+    /// Their ship stays at Corrin.
+    Vantry(i32, i32),
 }
 
 pub struct Game<S> {
@@ -79,6 +83,8 @@ pub struct Game<S> {
     buildings: Vec<EntityId>,
     doors: AllDoors,
     work: Work,
+    /// Guns, injuries and the law, if switched on.
+    fight: Option<Box<Fight>>,
     /// The crates no longer match the books, because storage failed. Nobody may move one until they do.
     crates_lost: bool,
     /// The hardest knock each ship has had since crates last felt one, m/s.
@@ -197,6 +203,11 @@ impl crate::work::Around for Near<'_> {
     }
 }
 
+fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityId, Ship>, work: &Work, tick: Tick) -> Around<'a> {
+    let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors }).collect();
+    Around { world, doors, ships, crates: work.solid().collect(), tick }
+}
+
 fn log(what: &str, e: impl Display) {
     eprintln!("{what}: {e}");
 }
@@ -229,6 +240,7 @@ impl<S: Storage> Game<S> {
             buildings: Vec::new(),
             doors: AllDoors::default(),
             work,
+            fight: None,
             crates_lost: false,
             knocks: BTreeMap::new(),
             holds,
@@ -260,7 +272,12 @@ impl<S: Storage> Game<S> {
     /// Switches on an unfinished feature. Call right after `open`, before anyone joins.
     pub fn turn_on(&mut self, preview: Preview) -> Result<(), String> {
         match preview {
-            Preview::Trade | Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
+            Preview::Fight => {
+                let fight = self.here(Fight::open)?;
+                self.fight = Some(Box::new(fight));
+                Ok(())
+            }
+            Preview::Trade | Preview::Combat | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
         }
     }
 
@@ -268,8 +285,29 @@ impl<S: Storage> Game<S> {
         Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors }
     }
     fn around(&self) -> Around<'_> {
-        let ships = self.ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors }).collect();
-        Around { world: &self.world, doors: &self.doors, ships, crates: self.work.solid().collect(), tick: self.tick }
+        around(&self.world, &self.doors, &self.ships, &self.work, self.tick)
+    }
+    /// The game as fighting sees it.
+    fn here<R>(&mut self, f: impl FnOnce(&mut Here) -> R) -> R {
+        let around = around(&self.world, &self.doors, &self.ships, &self.work, self.tick);
+        f(&mut Here { around: &around, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64 })
+    }
+    /// Does something in the fight, if there is one, then passes on what came of it.
+    fn fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
+        let mut fight = self.fight.take()?;
+        let result = self.here(|h| f(&mut fight, h));
+        let (say, moves) = fight.take_out();
+        self.fight = Some(fight);
+        for (who, pose) in moves {
+            self.move_person(who, pose);
+        }
+        for s in say {
+            match s {
+                Say::Me(who, event) => self.send(who, ToClient::Event(event)),
+                Say::Seen(about, event) => self.send_seen(about, event),
+            }
+        }
+        Some(result)
     }
     fn with_crates<R>(&mut self, f: impl FnOnce(&mut Work, &mut Jobs<S>, &Near, &mut u64) -> R) -> R {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors };
@@ -390,7 +428,7 @@ impl<S: Storage> Game<S> {
             let id = self.new_id();
             let (foot, seat) = match self.remembered(who) {
                 Some(found) => found,
-                None if self.start == Start::Flat && self.home(first).is_some() => (self.home(first).ok_or(Refusal::Gone)?, None),
+                None if self.first_step(first).is_some() => (self.first_step(first).ok_or(Refusal::Gone)?, None),
                 None => {
                     let ship = self.ship(first).map(|(id, _)| id).ok_or(Refusal::Gone)?;
                     let middle = Pose { frame: FrameId::Interior(ship), pos: DVec3::ZERO, rot: DQuat::IDENTITY };
@@ -404,7 +442,13 @@ impl<S: Storage> Game<S> {
                 let _ = self.sit(who, seat.ship, &seat.name);
             }
         }
-        let you = self.people[&who].id;
+        let (you, foot) = (self.people[&who].id, self.people[&who].foot);
+        let home = self.ship(first).and_then(|(_, s)| self.stations[0].pad_under(&self.world, &s.pose, self.tick)).unwrap_or(0);
+        if let Some(Err(e)) = self.fight(|f, h| f.join(h, who, you, name, &foot, home.into())) {
+            log("joining a fight", e);
+            self.people.remove(&who);
+            return Err(Refusal::Busy);
+        }
         self.send(who, ToClient::Welcome { you, tick: self.tick });
         self.sight = self.list();
         self.look_around(who);
@@ -412,6 +456,21 @@ impl<S: Storage> Game<S> {
         self.repeat_clearance(who);
         self.pass_on_notices();
         Ok(you)
+    }
+
+    /// Where a new player stands, unless they start at the controls.
+    fn first_step(&self, ship: ItemId) -> Option<FootState> {
+        match self.start {
+            Start::Seat => None,
+            Start::Flat => self.home(ship),
+            Start::Vantry(east, south) => {
+                let town = scene().iter().find(|b| b.place.name == "vantry")?;
+                // From well above, down to the ground.
+                let high = town.out(DVec3::new(east.into(), 300.0, south.into()), DQuat::IDENTITY);
+                let ground = tl_sim::ground_under(&self.world, &high, self.tick)?;
+                Some(standing(&Pose { pos: high.pos + DVec3::NEG_Y * (ground.height - 0.1), ..high }))
+            }
+        }
     }
 
     /// Standing in a free spot of the flat beside a ship's hangar, if that is where the ship is.
@@ -494,7 +553,12 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Gone);
         }
         let ctx = Ctx::new(tx, self.now);
+        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. });
+        if hands && self.fight.as_ref().is_some_and(|f| !f.may_act(who, self.tick)) {
+            return Err(Refusal::NotAllowed);
+        }
         let result = match action {
+            Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::Interact { target, point } if point.starts_with("seat_") => self.take_seat(who, target, &point),
             Action::LeaveSeat => self.leave_seat(who),
@@ -908,6 +972,14 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// For tests and moderators' tools.
+    pub fn with_fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
+        self.fight(f)
+    }
+    pub fn fighting(&self) -> Option<&Fight> {
+        self.fight.as_deref()
+    }
+
     // Time
 
     /// Moves the world on by one tick. `input` gives each connected player's controls.
@@ -916,7 +988,8 @@ impl<S: Storage> Game<S> {
         let tick = self.tick;
         let expired: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_some_and(|until| until < tick)).map(|(a, _)| *a).collect();
         for who in expired {
-            let records = self.person_record(who).into_iter().collect();
+            let fighting = self.fight.iter().flat_map(|f| f.records());
+            let records = self.person_record(who).into_iter().chain(fighting).collect();
             if let Err(e) = self.jobs.ledger_mut().commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records }) {
                 log("saving where someone was", e);
             }
@@ -924,7 +997,10 @@ impl<S: Storage> Game<S> {
             let ctx = Ctx::new(TxId(rand::random()), self.now);
             // Their body waits if the crate they hold cannot be saved yet.
             match self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)) {
-                Ok(()) => drop(self.people.remove(&who)),
+                Ok(()) => {
+                    self.people.remove(&who);
+                    self.fight.iter_mut().for_each(|f| f.gone(who));
+                }
                 Err(e) => log("letting go of a crate", e),
             }
         }
@@ -935,6 +1011,7 @@ impl<S: Storage> Game<S> {
             // Always taken, so that late inputs are cleared whatever the player is doing.
             let control = input(who, tick);
             match (self.flying(who), control) {
+                (Some(_), Control::Pilot(_)) if self.fight.as_ref().is_some_and(|f| !f.at_controls(who)) => {}
                 (Some(ship), Control::Pilot(p)) => {
                     if let Some(s) = self.ships.get_mut(&ship) {
                         s.levers = p;
@@ -962,7 +1039,15 @@ impl<S: Storage> Game<S> {
         }
         self.move_doors();
         self.move_ship_doors();
+        self.limit_people(&mut walks);
         self.move_people(&walks);
+        if self.fight.is_some() {
+            let feet: Vec<_> = self.people.iter().map(|(who, p)| (*who, p.foot)).collect();
+            self.fight(|f, h| {
+                feet.iter().for_each(|(who, foot)| f.moved(*who, foot));
+                f.after(h);
+            });
+        }
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
             self.watch_ship(id);
@@ -999,6 +1084,16 @@ impl<S: Storage> Game<S> {
         self.pass_on_notices();
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
             self.save();
+        }
+    }
+
+    /// Holds back what injuries and loads do not allow.
+    fn limit_people(&mut self, walks: &mut HashMap<AccountId, FootInput>) {
+        let Some(fight) = &mut self.fight else { return };
+        for (who, p) in &mut self.people {
+            let crate_ = self.work.carried_by(*who).and_then(|id| self.work.get(id));
+            let kg = crate_.and_then(|c| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
+            p.foot.speed_scale = fight.before(*who, &p.foot, p.seat.is_some(), p.gone.is_none(), kg, walks.get_mut(who), self.tick);
         }
     }
 
@@ -1155,6 +1250,7 @@ impl<S: Storage> Game<S> {
         let mut records: Vec<_> = self.ships.values().map(|s| self.ship_record(s)).collect();
         records.extend(self.people.keys().filter_map(|who| self.person_record(*who)));
         records.extend(self.with_crates(|w, _, near, _| w.records(near)));
+        records.extend(self.fight.iter().flat_map(|f| f.records()));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));
         let batch = Batch { tx: TxId(rand::random()), entries: Vec::new(), records };
         if let Err(e) = self.jobs.ledger_mut().commit(batch) {
@@ -1182,7 +1278,8 @@ impl<S: Storage> Game<S> {
         }
         let held: HashMap<AccountId, EntityId> = self.work.crates().filter_map(|(id, c)| Some((c.held?, id))).collect();
         for (who, p) in &self.people {
-            let person = PersonVisible { carrying: held.get(who).copied(), ..p.foot.visible(false) };
+            let helmet = self.fight.as_ref().is_some_and(|f| f.helmet_on(*who));
+            let person = PersonVisible { carrying: held.get(who).copied(), ..p.foot.visible(helmet) };
             let at_glass = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
             all.add(Kind::Person { at_glass }, EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
         }
@@ -1190,6 +1287,11 @@ impl<S: Storage> Game<S> {
             if let Some(pose) = self.work.pose(id, &self.near()) {
                 all.add(Kind::Crate, sight::still(id, pose));
             }
+        }
+        for (id, _, pose, foot) in self.fight.iter().flat_map(|f| f.others()) {
+            let kind = if foot.is_some() { Kind::Person { at_glass: false } } else { Kind::Crate };
+            let vel = foot.map_or(Velocity::default(), |f| f.velocity());
+            all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|f| f.visible(false)) });
         }
         all.finish(&self.world, &self.doors, self.tick);
         all
@@ -1233,10 +1335,20 @@ impl<S: Storage> Game<S> {
                 if let Some(s) = seat {
                     self.send(who, ToClient::Event(GameEvent::Seated { who: id, ship: s.ship, seat: s.name }));
                 }
+                self.introduce(who, id);
             } else if let (Some(c), Some(pose)) = (self.work.get(id), self.work.pose(id, &self.near())) {
                 let (item, good) = (c.item, c.good.clone());
                 self.send(who, ToClient::Spawn { id, item: Some(item), kind: EntityKind::Crate { good }, pose });
+            } else if let Some((kind, pose)) = self.fight.as_ref().and_then(|f| f.other(id)) {
+                self.send(who, ToClient::Spawn { id, item: None, kind, pose });
+                self.introduce(who, id);
             }
+        }
+    }
+
+    fn introduce(&mut self, who: AccountId, about: EntityId) {
+        for event in self.fight.as_ref().map(|f| f.intro(about)).unwrap_or_default() {
+            self.send(who, ToClient::Event(event));
         }
     }
 
@@ -1268,7 +1380,8 @@ impl<S: Storage> Game<S> {
             Some(id) => Own::Ship { id, state: Box::new(self.ships[&id].state.clone()) },
             None => Own::Person { id: me.id, state: Box::new(me.foot) },
         };
-        Some((Snapshot { tick: self.tick, acked_input: Tick(0), entities: Vec::new(), own_ship, own_person: Some(PersonOwn::default()) }, Some(own)))
+        let own_person = self.fight.as_ref().map_or(PersonOwn::default(), |f| f.own(who));
+        Some((Snapshot { tick: self.tick, acked_input: Tick(0), entities: Vec::new(), own_ship, own_person: Some(own_person) }, Some(own)))
     }
 }
 

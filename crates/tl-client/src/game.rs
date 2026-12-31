@@ -1,10 +1,11 @@
 use crate::doors::{Buildings, Crates, Ships};
+use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::nav::Nav;
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
-use crate::variant::{from_dict, to_dict};
+use crate::variant::{from_dict, to_dict, to_variant};
 use crate::view::View;
 use crate::walker::{Nearby, Walker};
 use crate::wire;
@@ -41,11 +42,13 @@ pub struct Game {
     foot: FootInput,
     /// A quick tap can begin and end between two ticks, so it is kept until one is sent.
     jump_tapped: bool,
+    trigger_tapped: bool,
     clock: Option<InputClock>,
     /// One of these at most, whichever the server says this player controls.
     flying: Option<Pilot>,
     walking: Option<Walker>,
     jobs: Jobs,
+    fight: Fight,
     nav: Nav,
     buildings: Buildings,
     crates: Crates,
@@ -196,6 +199,7 @@ impl Game {
         match wire::merged(&self.foot, from_dict(&input)) {
             Ok(f) => {
                 self.jump_tapped |= f.jump;
+                self.trigger_tapped |= f.trigger;
                 self.foot = f;
             }
             Err(e) => godot_error!("Game.set_foot: {e}"),
@@ -273,6 +277,36 @@ impl Game {
             Some(FrameId::Interior(ship)) => ship.0 as i64,
             _ => -1,
         }
+    }
+
+    /// Things thrown and not yet gone off: `[{"id", "kind", "place": Vector3}]`.
+    #[func]
+    fn thrown(&self) -> VarArray {
+        let part = self.clock.as_ref().map_or(1.0, |c| c.fraction());
+        to_variant(&self.fight.thrown(&self.view, part)).to()
+    }
+
+    /// What there is to know about a gun in `data/gear`, or `{}`.
+    #[func]
+    fn gun(&self, id: GString, parts: PackedStringArray) -> VarDictionary {
+        let parts: Vec<_> = parts.as_slice().iter().map(|p| p.to_string()).collect();
+        self.fight.gun(&id.to_string(), &parts)
+    }
+
+    /// A drawn direction in the axes that `id` is measured in.
+    #[func]
+    fn way_from(&self, id: i64, way: Vector3) -> Vector3 {
+        let frame = self.view.latest(EntityId(id as u64)).map(|s| s.pose.frame);
+        let turn = frame.and_then(|frame| self.view.draw_pose(Pose { frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }));
+        turn.map_or(way, |(_, t)| vec(t.inverse() * dvec(way)))
+    }
+
+    /// How far off the middle sights are right now that wander `sway` degrees: right and up, in degrees.
+    #[func]
+    fn sway(&self, sway: f64) -> Vector2 {
+        let now = self.clock.as_ref().map_or(0.0, |c| (c.next().0 as f64 + c.fraction()) * TICK_DT);
+        let (right, up) = tl_gear::hold::drift(sway, now);
+        Vector2::new(right as f32, up as f32)
     }
 
     /// What the interface and cockpit show now. Keys are listed in `client/ui/model/ui_state.gd`;
@@ -354,6 +388,7 @@ impl Game {
         self.you = None;
         self.own_ship = None;
         self.own_person = None;
+        self.fight = Fight::default();
         self.flying = None;
         self.walking = None;
         self.clock = None;
@@ -400,7 +435,13 @@ impl Game {
                     GameEvent::Guide { line } => self.jobs.speech(line),
                     _ => None,
                 };
-                self.signals().event().emit(&to_dict(&speech.unwrap_or_else(|| wire::to_script(&e))));
+                let mut told = speech.unwrap_or_else(|| wire::to_script(&e));
+                if let GameEvent::Fight(f) = &e {
+                    let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
+                    let tick = Tick((self.view.now() / TICK_DT) as u64);
+                    self.fight.hear(f, &near.at(self.view.world(), tick), &self.view, &mut told);
+                }
+                self.signals().event().emit(&to_dict(&told));
             }
         }
     }
@@ -499,9 +540,11 @@ impl Game {
         let (part, next) = (clock.fraction(), clock.next());
         let seated = self.seat().is_some();
         let Some(link) = self.link.as_mut() else { return };
+        let seen = Tick((self.view.now() / TICK_DT).max(0.0) as u64);
         for tick in ticks {
             let jump = self.foot.jump | std::mem::take(&mut self.jump_tapped);
-            let foot = FootInput { jump, ..self.foot };
+            let trigger = self.foot.trigger | std::mem::take(&mut self.trigger_tapped);
+            let foot = FootInput { jump, trigger, seen, ..self.foot };
             let control = match &self.flying {
                 Some(_) => Control::Pilot(self.pilot),
                 // The levers are not known yet. The ship keeps them as they are.
@@ -514,6 +557,7 @@ impl Game {
             if let Some(w) = &mut self.walking {
                 w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view });
             }
+            self.fight.step(&Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view }.at(self.view.world(), tick));
             if let Some(p) = &mut self.flying {
                 p.predict(tick, self.pilot, &self.buildings.doors);
             }

@@ -14,6 +14,7 @@ const SCREENS := {
 	"map": preload("res://ui/screens/map_screen.gd"),
 	"jobs": preload("res://ui/screens/jobs_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
+	"shelf": preload("res://fight/shelf_screen.gd"),
 }
 ## Sound bus for each volume setting. Missing buses are skipped.
 const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "Speech", "vol_music": "Music", "vol_voice": "Voice"}

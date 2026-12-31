@@ -29,6 +29,7 @@ tl-flight = { path = "crates/tl-flight" }
 tl-foot = { path = "crates/tl-foot" }
 tl-gear = { path = "crates/tl-gear" }
 tl-jobs = { path = "crates/tl-jobs" }
+tl-law = { path = "crates/tl-law" }
 tl-ledger = { path = "crates/tl-ledger" }
 tl-market = { path = "crates/tl-market" }
 tl-net = { path = "crates/tl-net" }

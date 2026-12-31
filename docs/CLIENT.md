@@ -22,6 +22,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `follow(id, node)` | Moves your `Node3D` with that thing every frame |
 | `follow_body(body, node)` | The same for a moon or a station, so what you put in the node stands on it |
 | `true_place(position) -> Array` | A drawn position as `[frame, x, y, z, seconds]`, with 64-bit numbers |
+| `gun(id, parts)`, `sway(degrees)`, `thrown()`, `way_from(id, direction)` | For `client/fight`: a gun's numbers with those parts on it, how far the sights have wandered now, where thrown things are drawn, and a direction as it is drawn |
 | `transform_of(id)`, `ship_of(id)` | Where it is drawn; which ship it is inside, or -1 |
 
 | Signal | Carries |

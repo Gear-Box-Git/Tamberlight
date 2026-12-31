@@ -204,7 +204,8 @@ impl Courier {
                 EntityKind::Ship { .. } => drop(item.map(|item| self.ships.insert(*id, item))),
                 EntityKind::Crate { .. } => drop(self.crates.insert(*id, *item)),
                 EntityKind::Place { name } => drop(self.places.insert(*id, (name.clone(), *pose))),
-                EntityKind::Person { .. } => {}
+                // Neither people nor anything newer matters to a delivery.
+                _ => {}
             },
             Incoming::Msg(ToClient::Despawn { id }) => {
                 self.ships.remove(id);
