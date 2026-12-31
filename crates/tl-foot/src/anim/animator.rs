@@ -48,6 +48,8 @@ struct Memory {
     lift_roll: [f32; 2],
     lean: Vec3,
     grip: [(f32, Option<Grip>); 2],
+    /// They lie on what they hold.
+    flat: bool,
     /// How far each arm is out from the body to be clear of it, and its elbow round.
     spread: [Option<f32>; 2],
     elbow: [Option<f32>; 2],
@@ -494,7 +496,7 @@ impl Animator {
             let long = ramp(0.1, 0.2, g.left.length());
             plan.chest *= yaw(-0.58 / self.m.size.min(1.0) * long * smooth(mem.gun.0));
             // And leans in behind the sights.
-            plan.chest = plan.chest * yaw(-0.3 * mem.cheek()) * pitch(-0.1 * mem.cheek());
+            plan.chest = plan.chest * yaw(-0.3 * mem.cheek()) * pitch(-0.12 * mem.cheek());
         }
         let mut out = self.solve(&plan, &mut mem, dt);
         if changed {
@@ -504,7 +506,10 @@ impl Animator {
         if matches!(mode, Mode::Down | Mode::Rise) {
             // Halfway between two poses the feet can be lower than in either.
             let feet = [Bone::FootL, Bone::FootR, Bone::BallL, Bone::BallR];
-            let low = feet.map(|b| out.pos[b as usize].y).into_iter().fold(0.0, f32::min);
+            let low = feet
+                .map(|b| out.pos[b as usize].y)
+                .into_iter()
+                .fold(0.0, f32::min);
             out.pos.iter_mut().skip(1).for_each(|p| p.y -= low);
         }
         self.mount(&mut out, smooth(mem.tools.read));
@@ -1380,7 +1385,7 @@ impl Animator {
             let lean = Quat::from_rotation_z(-roll * cheek) * pitch(-nod * cheek);
             plan.head * lean * plan.head.inverse()
         };
-        rot[Neck as usize] = over(0.45, 0.2) * plan.chest.slerp(plan.head, 0.45);
+        rot[Neck as usize] = over(0.6, 0.30) * plan.chest.slerp(plan.head, 0.45);
         rot[Head as usize] = plan.head * Quat::from_rotation_z(-CHEEK_ROLL * cheek);
         for i in 0..2 {
             let f = &plan.feet[i];
@@ -1417,7 +1422,7 @@ impl Animator {
             }
             if let (true, Some(g)) = (w > 0.0, grip) {
                 hold = Some(self.onto(hold, i, g, w));
-                shape = shape.lerp(Shape::BAR, w);
+                shape = shape.lerp(if mem.flat { Shape::FLAT } else { Shape::BAR }, w);
             }
             let rest = |d: Bone, e: Bone| (r.at(e) - r.at(d)).normalize();
             let hinge = self.m.elbow_hinge[i];
@@ -1428,7 +1433,11 @@ impl Animator {
             // The collar bone follows a raised arm.
             let shrug = |u: Vec3| {
                 let raised = ((plan.chest.inverse() * u).y + 0.15).max(0.0);
-                plan.chest * Quat::from_rotation_z(SIDE[i] * 0.4 * raised)
+                // Both shoulders come forward to a long gun, and the right one up to its stock.
+                let meet = if i == 1 { cheek } else { 0.0 };
+                plan.chest
+                    * yaw([-0.22, 0.25][i] * cheek)
+                    * Quat::from_rotation_z(SIDE[i] * (0.4 * raised + 0.3 * meet))
             };
             rot[clavicle as usize] = shrug(a.upper);
             set(&mut rot, a.upper, a.lower, a.hinge);
@@ -1879,7 +1888,10 @@ impl Animator {
         [
             Grip {
                 pos: at
-                    + turn * gun.left.with_z(gun.left.z * s.min(1.0) * (1.0 - 0.1 * long * aimed))
+                    + turn
+                        * gun
+                            .left
+                            .with_z(gun.left.z * s.min(1.0) * (1.0 - 0.1 * long * aimed))
                     + hold(Vec3::new(-0.045, -0.015, -0.01), Vec3::NEG_Y * 0.03),
                 fingers: hold(Vec3::new(0.35, 0.1, -0.93), Vec3::new(0.8, 0.15, -0.6)),
                 palm: hold(Vec3::new(0.93, 0.0, 0.35), Vec3::new(-0.1, 0.97, 0.15)),
@@ -2092,6 +2104,7 @@ impl Memory {
             lift_roll: [0.0; 2],
             lean: Vec3::ZERO,
             grip: [(0.0, None); 2],
+            flat: false,
             spread: [None; 2],
             elbow: [None; 2],
             tools: Tools::default(),
@@ -2126,6 +2139,9 @@ impl Memory {
         self.run += (ramp(1.9, 2.8, self.gait.pace) - self.run) * ease(0.15, dt);
         self.look.0 += (input.look_yaw - self.look.0) * ease(0.04, dt);
         self.look.1 += (input.look_pitch - self.look.1) * ease(0.04, dt);
+        if input.left_hand.is_some() || input.right_hand.is_some() {
+            self.flat = input.flat_hands;
+        }
         for (g, new) in self
             .grip
             .iter_mut()

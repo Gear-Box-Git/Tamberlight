@@ -5,7 +5,9 @@
 //! changes under them. Everything else (feet, hands, detail levels) follows from that.
 
 use crate::{
-    anim::{self, AnimInput, Animator, Bone, Down, Grip, Gun, Hurt, Rig, Shells, ToolPose, BONES},
+    anim::{
+        self, AnimInput, Animator, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, ToolPose, BONES,
+    },
     Ladder,
 };
 use glam::{DQuat, DVec3, Quat, Vec3};
@@ -109,6 +111,9 @@ pub struct PersonRig {
     seat_height: f32,
     floor_vel: Vector3,
     hands: [Option<Grip>; 2],
+    /// Floating, and holding on to what is near.
+    holding: bool,
+    hold: Hold,
     tool: ToolPose,
     reading: bool,
     gun: Option<Gun>,
@@ -267,6 +272,12 @@ impl PersonRig {
         });
     }
 
+    /// Floating beside something and holding on to it: the hands find it themselves.
+    #[func]
+    pub fn set_holding(&mut self, on: bool) {
+        self.holding = on;
+    }
+
     /// Finds the floor instead of physics rays. Called with `(from, delta)` in the parent's space;
     /// returns what `intersect_ray` does: a dictionary with `position` and `normal`, or an empty one.
     /// An empty callable goes back to physics.
@@ -305,6 +316,7 @@ impl PersonRig {
         if let Some(l) = &mut self.ladder {
             (l.bottom, l.up, l.out) = (dturn * l.bottom + dshift, dturn * l.up, dturn * l.out);
         }
+        self.hold.rebase(dturn, dshift);
         if let Some(b) = &mut self.body {
             b.animator.rebase(dturn, dshift);
         }
@@ -532,6 +544,7 @@ impl PersonRig {
             look_yaw: m.look_yaw,
             look_pitch: m.look_pitch,
             ladder: self.ladder,
+            flat_hands: false,
             left_hand: self.hands[0],
             right_hand: self.hands[1],
             seat_height: self.seat_height,
@@ -543,6 +556,16 @@ impl PersonRig {
         };
         let shown = d3(m.pos + self.lag);
         let ground = self.ground();
+        if self.holding && m.stance == Stance::Float {
+            let found = self.hold.step(shown, input.rot, &*ground, dt);
+            // What is carried stays in both hands.
+            if self.hands == [None; 2] {
+                [input.left_hand, input.right_hand] = found;
+                input.flat_hands = true;
+            }
+        } else {
+            self.hold.clear();
+        }
         let mut footfalls = vec![];
         for i in 1..=steps as u32 {
             input.pos = shown - input.vel * f64::from(run_up * (1.0 - i as f32 / steps));
