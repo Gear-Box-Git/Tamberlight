@@ -63,6 +63,14 @@
   "tile": 1.5,
   "emit": 0.0
  },
+ "ceramic_bone": {
+  "color": "#D2CCBD",
+  "rough": 0.45,
+  "metal": 0.0,
+  "tex": "crazing",
+  "tile": 2.0,
+  "emit": 0.0
+ },
  "plate_rust": {
   "color": "#7A4A34",
   "rough": 0.8,
@@ -460,6 +468,14 @@
   "tex": null,
   "tile": 2.0,
   "emit": 1.4
+ },
+ "pane_amber": {
+  "color": "#C9792E",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.8
  },
  "glow_dull": {
   "color": "#B02A16",

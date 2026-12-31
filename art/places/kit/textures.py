@@ -123,6 +123,14 @@ def _sets(name, rng):
         h = 0.9 * layer + 0.5 * big + 0.25 * fine + 0.25 * band
         a = 0.62 + 0.24 * layer + 0.1 * band + 0.1 * (fine - 0.5)
         return np.stack([a, a * (0.93 + 0.04 * band), a * (0.88 + 0.07 * band)], 2), h, 0.95 + 0 * a, 0.65 + 0.35 * smooth(0.2, 0.6, layer), 2.0
+    if name == "crazing":
+        big, fine = n(0.5), n(0.03, 0.5)
+        e1, who = cells(rng, 12, 12, 1.0)
+        e2, _ = cells(rng, 24, 24, 1.0)
+        crack = 1 - smooth(0.0, 0.05, e1 + 0.05 * (fine - 0.5))
+        hair = (1 - smooth(0.0, 0.05, e2)) * smooth(0.5, 0.8, big)
+        a = 0.93 + 0.05 * big + 0.03 * rng.random(144)[who] - 0.20 * crack - 0.09 * hair
+        return grey(a), 0.7 * big + 0.05 * fine - 0.12 * crack, 0.85 + 0.15 * big, 1 - 0.2 * crack, 0.8
     if name == "tile":
         edge, who = rows(rng, 8, 8, 0.0035, 0.0)
         a = (0.95 + 0.05 * rng.random(64)[who]) * (0.7 + 0.3 * edge)
@@ -140,7 +148,7 @@ def _sets(name, rng):
 
 
 NAMES = ["metal_paint", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
-         "flagstone", "rock", "tile", "cloth", "grating"]
+         "flagstone", "rock", "tile", "cloth", "grating", "crazing"]
 
 
 def build(out):
