@@ -209,7 +209,7 @@ func preview() -> void:
 		var names: Array = a["off"].filter(func(id: String) -> bool: return id.get_slice("_", 2) != slot).map(func(id: String) -> String: return GearBook.piece(id, null)["name"])
 		said.append("%s will come off with it." % UiWords.list(names))
 	if not a["can_walk"]:
-		said.append("A powered suit only walks with every piece on.")
+		said.append("A powered suit barely moves until every piece is on.")
 	say(said)
 
 

@@ -237,6 +237,9 @@ func _ship_runs(c: Dictionary) -> void:
 			if p["id"] == RUNS[id][1] and p["blocks"] == 0:
 				level = 0.0
 		s.running[id] = level
+	for p: Dictionary in c["parts"]:
+		if p["name"] == "Engines":
+			s.running["engines"] = p["state"]
 
 
 func _board(model: ShipModel) -> void:

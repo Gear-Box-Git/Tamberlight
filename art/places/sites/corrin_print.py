@@ -19,10 +19,10 @@ HANGAR = (  # sheet, (x, y, z) on the wall, wall, how it hangs, degrees out of t
     ("c_spill", (-W - P, 1.355, -12.25), SIDE, "tape", 1),    # over the drums
 )
 FLAT = (
-    ("f_shop", (28.02, 1.50, 13.36), KITCHEN, "one", 1),      # above the worktop
-    ("f_bread", (28.22, 1.49, 13.36), KITCHEN, "tape", -1),
+    ("f_shop", (25.42, 1.52, 14.007), KITCHEN, "tape", 2),     # on the fridge
+    ("f_bread", (28.22, 1.49, 13.36), KITCHEN, "tape", -1),   # above the worktop
     ("f_benno", (28.44, 1.53, 13.36), KITCHEN, "one", 3),
-    ("f_bins", (28.44, 1.36, 13.36), KITCHEN, "tape", 0),
+    ("f_bins", (25.55, 1.34, 14.007), KITCHEN, "tape", -3),
     ("f_hello", (23.01, 1.55, 18.10), SIDE, "two", 0),        # past the jobs screen
     ("f_rent", (23.01, 1.55, 18.30), SIDE, "two", 0),
     ("f_wall", (23.01, 1.57, 18.50), SIDE, "one", -4),

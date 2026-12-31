@@ -9,7 +9,7 @@ use tl_flight::ShipSpec;
 use tl_foot::{FootInput, FootState};
 use tl_jobs::Content;
 use tl_law::Crime;
-use tl_ledger::{Fault, MemoryStorage};
+use tl_ledger::{Entry, Fault, Holder, MemoryStorage, MINT};
 use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_sim::{scene, Own};
 
@@ -203,7 +203,6 @@ fn buy(g: &mut G, target: EntityId, what: &str) -> Result<(), Refusal> {
     ask(g, ANN, FightAction::Buy { target, point: "term_guns".into(), id: what.into(), count: 1 })
 }
 fn rich(g: &mut G) {
-    use tl_ledger::{Entry, Holder, MINT};
     for who in [ANN, BOB] {
         let from = Holder::wallet(MINT);
         g.give(TxId(rand::random()), &Entry::credits(from, Holder::wallet(who), 1_000_000));
@@ -450,4 +449,25 @@ fn chaos(seed: u64, turns: u64) {
     }
     println!("seed {seed}: {what_happened:?}");
     println!("  ends with {have:?}");
+}
+
+#[test]
+fn part_of_a_powered_suit_lets_its_wearer_shuffle_back_to_a_locker() {
+    let mut g = two(&MemoryStorage::new());
+    let (i, wardrobe) = scene().iter().enumerate().find_map(|(i, b)| Some((i, b.place.point("term_wardrobe")?))).unwrap();
+    g.move_person(ANN, scene()[i].out(wardrobe.at, DQuat::IDENTITY));
+    rest(&mut g, 0.5);
+    let buy = |target| FightAction::Buy { target, point: "term_wardrobe".into(), id: "ostrell_powered_helmet".into(), count: 1 };
+    let near = g.sight().look(id(&g, ANN), &[]);
+    g.give(TxId(77), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 1_000_000));
+    let said: Vec<_> = near.into_iter().map(|t| ask(&mut g, ANN, buy(t))).collect();
+    assert!(said.contains(&Ok(())), "{said:?}");
+    g.move_person(ANN, floor(12.0));
+    rest(&mut g, 1.0);
+    let was = foot(&g, ANN).pos;
+    for _ in 0..90 {
+        g.step(|w, _| if w == ANN { Control::Foot(FootInput { move_dir: DVec3::X, ..Default::default() }) } else { Control::None });
+    }
+    let went = foot(&g, ANN).pos.distance(was);
+    assert!((0.3..3.0).contains(&went), "{went} m in three seconds");
 }
