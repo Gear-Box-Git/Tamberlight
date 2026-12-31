@@ -69,6 +69,40 @@ static func cockpit_tern(root: Window) -> void:
 		if c is ColorRect: c.hide()
 
 
+## Landing the Relay by hand, 30 m over a marked pad, with the belly camera on its main screen.
+static func cockpit_belly(root: Window) -> void:
+	var ship := ShipModel.create("relay")
+	root.add_child(ship)
+	ship.set_aboard(true)
+	var state := _state("air")
+	state.ship["gear"] = 1.0
+	state.ship["height"] = 30.0
+	state.ship["climb"] = -1.4
+	state.landing = {}
+	UiCockpitScreens.fit(ship, state)
+	for i in 9: # 5 m squares; the red one is ahead of the ship, the white one under its middle
+		for j in 9:
+			var tile := MeshInstance3D.new()
+			tile.mesh = PlaneMesh.new()
+			tile.mesh.size = Vector2(4.8, 4.8)
+			tile.position = Vector3((i - 4) * 5.0, -30, (j - 4) * 5.0)
+			var paint := StandardMaterial3D.new()
+			paint.albedo_color = Color.WHITE if i == 4 and j == 4 else (Color.RED if i == 4 and j == 1 else Color(0.35, 0.3, 0.25))
+			tile.material_override = paint
+			root.add_child(tile)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-60, 150, 0)
+	root.add_child(sun)
+	var cam := Camera3D.new()
+	cam.near = 0.02
+	cam.fov = 45
+	cam.transform = ship.data.eye("pilot")
+	cam.rotate_object_local(Vector3.RIGHT, -deg_to_rad(float(OS.get_environment("UI_LOOK_DOWN"))))
+	root.add_child(cam)
+	for c in root.get_children():
+		if c is ColorRect: c.hide()
+
+
 static func _root(root: Window, scene: String) -> UiRoot:
 	var pic := TextureRect.new()
 	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
