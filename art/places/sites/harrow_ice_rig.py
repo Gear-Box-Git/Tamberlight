@@ -133,7 +133,7 @@ def house(p):
         p.put("hp_bunk", (x, P, z), yaw)
         p.point(f"bed_{n + 1}", "bed", (ux, P, uz), 1.4, label="Bunk")
     p.put("hp_table", (HX + 11.4, P, HZ + 1.8)).put("hp_stove", (HX + 14.9, P, HZ + 1.1), -20)
-    p.put("hp_job_board", (HX + 8.2, P, HZ + 2.0), 90)
+    p.put("hp_job_board_ice_rig", (HX + 8.2, P, HZ + 2.0), 90)
     p.point("term_jobs", "terminal", (HX + 9.1, P, HZ + 2.7), 1.6, label="Job board")
     p.put("hp_desk", (HX + 2.0, P, HZ + 11.2), 180)
     p.point("term_control", "terminal", (HX + 2.0, P, HZ + 10.0), 1.8, label="Rig control")
