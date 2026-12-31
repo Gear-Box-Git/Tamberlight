@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    catalogue::{Ammo, Feed, FireMode, GunSpec, Maker},
+    catalogue::{Ammo, Feed, FireMode, GunSpec, Kind, Maker},
     chance::unit,
     feel::ON_SIGHTS,
     made::Made,
@@ -94,6 +94,7 @@ struct Reload {
     /// 0 to 1 through the whole action, or through the current round for a tube.
     at: f64,
     from_pack: bool,
+    empty: bool,
     stage: u8,
 }
 
@@ -172,12 +173,15 @@ pub enum GunEvent {
     Rough,
     Jammed,
     Cleared,
-    ReloadStarted { from_pack: bool },
+    /// `empty`: nothing was left in it, so the bolt has to be worked before it can fire.
+    ReloadStarted { from_pack: bool, empty: bool },
     MagazineOut,
     MagazineIn,
     Opened,
     RoundIn,
     Closed,
+    /// The bolt, slide, pump or lever that puts the first round in the chamber of a gun that was empty.
+    Worked,
     ReloadDone,
     NothingToLoad,
 }
@@ -191,6 +195,11 @@ pub const JAM_AT: f64 = 0.8;
 pub const WARNING_SHOTS: u32 = 12;
 /// Searching the backpack takes this much longer.
 pub const PACK_RELOAD: f64 = 1.9;
+/// Shares of a whole load at which a bolt is worked, and at which a gun that was not empty is ready.
+pub const WORKED: f64 = 0.9;
+pub const STILL_LOADED: f64 = 0.86;
+/// Seconds to work a pump or a lever.
+pub const WORK_S: f64 = 0.45;
 const COOLS_PER_S: f64 = 0.10;
 
 impl Gun {
@@ -280,8 +289,10 @@ impl Gun {
         }
         self.start_reload(spec, stats, input, pouch, &mut out);
         // Pulling the trigger stops loading a tube, so a half full gun can still fight.
-        if spec.feed == Feed::Tube && pressed && self.loaded() > 0 && self.busy.reload.take().is_some() {
-            out.push(GunEvent::ReloadDone);
+        if spec.feed == Feed::Tube && pressed && self.loaded() > 0 {
+            if let Some(r) = self.busy.reload.take() {
+                self.shut_tube(spec, r.empty, &mut out);
+            }
         }
         if self.busy.reload.is_some() {
             self.reload(spec, stats, pouch, dt, &mut out);
@@ -348,10 +359,11 @@ impl Gun {
         };
         match from_pack {
             Some(from_pack) => {
-                self.busy.reload = Some(Reload { want, at: 0.0, from_pack, stage: 0 });
+                let empty = self.loaded() == 0;
+                self.busy.reload = Some(Reload { want, at: 0.0, from_pack, empty, stage: 0 });
                 self.busy.burst = 0;
                 self.busy.charge = 0.0;
-                out.push(GunEvent::ReloadStarted { from_pack });
+                out.push(GunEvent::ReloadStarted { from_pack, empty });
             }
             None => out.push(GunEvent::NothingToLoad),
         }
@@ -378,7 +390,12 @@ impl Gun {
                         out.push(GunEvent::MagazineIn);
                     }
                 }
-                if r.at >= 1.0 {
+                if r.stage == 2 && r.empty && r.at >= WORKED {
+                    r.stage = 3;
+                    out.push(GunEvent::Worked);
+                }
+                // With a round still in the chamber there is no bolt to work.
+                if r.at >= if r.empty { 1.0 } else { STILL_LOADED } {
                     out.push(GunEvent::ReloadDone);
                     return;
                 }
@@ -391,7 +408,7 @@ impl Gun {
                         out.push(GunEvent::RoundIn);
                     }
                     if moved == 0 || self.loaded() >= stats.capacity {
-                        out.push(GunEvent::ReloadDone);
+                        self.shut_tube(spec, r.empty, out);
                         return;
                     }
                 }
@@ -415,6 +432,15 @@ impl Gun {
             }
         }
         self.busy.reload = Some(r);
+    }
+
+    /// The last round is in a tube. One that was empty has its action worked before it can fire.
+    fn shut_tube(&mut self, spec: &GunSpec, empty: bool, out: &mut Vec<GunEvent>) {
+        if empty && spec.kind != Kind::Pistol {
+            self.busy.cooldown = self.busy.cooldown.max(WORK_S);
+            out.push(GunEvent::Worked);
+        }
+        out.push(GunEvent::ReloadDone);
     }
 
     /// Move up to `most` loose rounds into a gun that has no loose magazine.

@@ -7,15 +7,6 @@ extends Node
 const DOWN := {"Up": 0, "Down": 1, "Pressing": 2, "Still": 3, "GivenUp": 0}
 ## Seconds to bring a gun up, for people whose hands we are not told about.
 const RAISE := 0.35
-## How a gun is held while it is loaded, by its feed: degrees the muzzle goes up, and degrees it rolls to the left.
-const LOADS := {"Magazine": Vector2(16, 26), "Tube": Vector2(20, 48), "Break": Vector2(-24, 6)}
-## Where the left hand fetches the next rounds, from the right hand on the gun.
-const BELT := Vector3(-0.10, -0.34, 0.06)
-## The magazine is out and in at these shares of the time, as in tl-gear.
-const OUT := 0.3
-const IN := 0.7
-## The pack is searched this much longer.
-const FROM_PACK := 1.9
 ## Most degrees that a gun trails behind its holder's eyes.
 const TRAILS := 7.0
 const HANDS_UP := [Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(-0.32, 1.78, -0.12)), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0.32, 1.78, -0.12))]
@@ -48,9 +39,6 @@ class Someone:
 	var aimed := 0.0
 	var scoped := false
 	var jolt := 0.0
-	var loading := -1.0 ## how far through loading, 0 to 1, or -1
-	var load_s := 1.0 ## seconds that takes
-	var tilt := 0.0
 	var looked := Vector3.ZERO ## which way they looked a frame ago
 	var trail := Vector2.ZERO ## degrees that the gun is behind, right and up
 	var sway := 0.0
@@ -171,18 +159,14 @@ func jolt(id: int, degrees: float) -> void:
 	_who(id).jolt += degrees
 
 
-func gun_event(id: int, event: String, value: int, from_pack := false) -> void:
+func gun_event(id: int, event: String, value: int, from_pack := false, empty := false) -> void:
 	var s := _who(id)
-	match event:
-		"ReloadStarted":
-			s.loading = 0.0
-			s.load_s = s.spec.get("reload", 2.0) * (FROM_PACK if from_pack else 1.0)
-		"MagazineOut", "Opened": s.loading = maxf(s.loading, OUT)
-		"MagazineIn": s.loading = maxf(s.loading, IN)
-		"RoundIn": s.loading = 0.0 if s.spec.get("feed", "") == "Tube" else maxf(s.loading, IN)
-		"ReloadDone": s.loading = -1.0
 	var g := gun_of(id)
-	if g != null:
+	if g == null:
+		return
+	if event == "ReloadStarted":
+		g.loading.begin(empty, s.spec.get("reload", 2.0) * (GunLoading.FROM_PACK if from_pack else 1.0))
+	else:
 		g.show_event(event, value, spec_of(id).get("gap", 0.1))
 
 
@@ -215,6 +199,7 @@ func step(dt: float, mine_id: int, limbs: Array, camera: Camera3D) -> void:
 			s.gun = GunModel.new()
 			rig.tool_mount().add_child(s.gun)
 			s.gun.build(s.gun_id, s.parts)
+			s.gun.set_feed(s.spec.get("feed", "Magazine"), s.spec.get("ammo", ""))
 			s.layer = -1
 		var inside := id == me and from_the_eyes(id, camera)
 		_pose(s, dt, id == me, inside)
@@ -262,7 +247,7 @@ func _pose(s: Someone, dt: float, own: bool, inside: bool) -> void:
 	var held: String = _mine.get("hold", "Lowered") if own else s.hold
 	var aim_time: float = maxf(0.12, s.spec.get("aim_s", 0.3))
 	s.raised = move_toward(s.raised, 0.0 if held == "Lowered" else 1.0, dt / maxf(0.1, s.spec.get("raise_s", RAISE)))
-	s.aimed = move_toward(s.aimed, 1.0 if held == "Aiming" and s.loading < 0.0 else 0.0, dt / aim_time)
+	s.aimed = move_toward(s.aimed, 1.0 if held == "Aiming" and not s.gun.loading.active else 0.0, dt / aim_time)
 	s.jolt = lerpf(s.jolt, 0.0, 1.0 - exp(-dt / maxf(0.05, s.spec.get("settle_s", 0.2) * 0.4)))
 	var eye := s.gun.eye_shouldered(not inside, s.rig.has_helmet())
 	# The sights wander about the eye, just as the server says they do, and a shot throws them up.
@@ -272,12 +257,13 @@ func _pose(s: Someone, dt: float, own: bool, inside: bool) -> void:
 	var turn := Basis.from_euler(Vector3(deg_to_rad(off.y + s.jolt * 0.35), deg_to_rad(-off.x), 0))
 	s.gun.transform = Transform3D(turn, eye - turn * eye + Vector3(0, 0, minf(s.jolt * s.spec.get("shove", 0.01), 0.07)))
 	var left := s.gun.to_local(s.gun.point("hand_left").global_position)
-	_load(s, dt)
-	if s.tilt > 0.001:
-		# About the right hand, which stays on the grip.
-		var how: Vector2 = LOADS.get(s.spec.get("feed", "Magazine"), LOADS["Magazine"]) * s.tilt
-		s.gun.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(how.x), 0, deg_to_rad(how.y))), Vector3.ZERO) * s.gun.transform
-	s.rig.set_gun(_left_hand(s, s.gun.transform * left), eye, smoothstep(0, 1, s.raised), smoothstep(0, 1, s.aimed))
+	s.rig.set_gun(s.gun.transform * left, eye, smoothstep(0, 1, s.raised), smoothstep(0, 1, s.aimed))
+	var l := s.gun.loading
+	if own:
+		s.gun.hold_open(_mine.get("loaded", 1) == 0 and not l.active)
+	l.step(dt, s.rig.left_mount())
+	# As the right hand has it, which the sway of the gun has turned a little.
+	s.rig.set_loading(l.turn, l.shift, s.gun.transform * l.hand, turn * l.fingers, turn * l.palm, l.away, l.belt, l.grasp)
 
 
 ## Heavy guns come round after the eyes do.
@@ -290,33 +276,6 @@ func _trail(s: Someone, dt: float) -> Vector2:
 	s.looked = now
 	s.trail = (s.trail * exp(-dt / maxf(0.01, s.spec.get("lag_s", 0.04)))).limit_length(TRAILS)
 	return s.trail * lerpf(1.0, 0.25, s.aimed)
-
-
-func _load(s: Someone, dt: float) -> void:
-	if s.loading >= 0.0:
-		s.loading += dt / maxf(0.2, s.load_s)
-		if s.loading > 1.6: # it was broken off, and nobody said so
-			s.loading = -1.0
-	s.tilt = move_toward(s.tilt, 1.0 if s.loading >= 0.0 and s.loading < 0.92 or s.loading >= 0.0 and s.spec.get("feed", "") == "Tube" else 0.0, dt / 0.22)
-
-
-## The left hand goes to the magazine, takes it to the belt, brings another and goes back to its place.
-## `held` is where it holds the gun. All of it as the right hand has it.
-func _left_hand(s: Someone, held: Vector3) -> Vector3:
-	if s.loading < 0.0:
-		return held
-	var t := s.loading
-	var well := s.gun.transform * s.gun.well()
-	if s.spec.get("feed", "") == "Tube":
-		# One round at a time: down to the belt and back to the gun.
-		return well.lerp(BELT, 0.5 - 0.5 * cos(TAU * clampf(t, 0.0, 1.0)))
-	if t < OUT * 0.8:
-		return held.lerp(well, smoothstep(0.0, OUT * 0.8, t))
-	if t < 0.5:
-		return well.lerp(BELT, smoothstep(OUT, 0.5, t))
-	if t < IN + 0.06:
-		return BELT.lerp(well, smoothstep(0.5, IN, t))
-	return well.lerp(held, smoothstep(IN + 0.06, 0.95, t))
 
 
 # On and off
@@ -408,8 +367,6 @@ func _drop_gun(s: Someone) -> void:
 	s.gun = null
 	s.raised = 0.0
 	s.aimed = 0.0
-	s.loading = -1.0
-	s.tilt = 0.0
 
 
 func _bare(s: Someone) -> void:

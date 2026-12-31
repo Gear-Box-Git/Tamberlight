@@ -32,6 +32,9 @@ var _moves: Dictionary[String, Tween] = {}
 var _paint: Array[Color] = []
 var _wear := 0.2
 var _dirt := 0.05
+var _held_open := false
+## Its loading, for whoever holds it.
+var loading: GunLoading
 
 
 func build(gun: String, parts: Array[String] = [], paint: Array[Color] = [], wear := 0.2, dirt := 0.05) -> void:
@@ -57,19 +60,18 @@ func build(gun: String, parts: Array[String] = [], paint: Array[Color] = [], wea
 	_butt = 0.0
 	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		if mesh.visible:
-			_butt = maxf(_butt, (_model_space(mesh) * mesh.get_aabb()).end.z)
+			_butt = maxf(_butt, (model_space(mesh) * mesh.get_aabb()).end.z)
+	_held_open = false
+	loading = GunLoading.new(self)
+
+
+## How it is loaded, from what tl-gear says of it.
+func set_feed(feed: String, ammo: String) -> void:
+	loading.measure(feed, ammo)
 
 
 func point(marker: String) -> Node3D:
 	return _model.find_child(marker) as Node3D
-
-
-## Where rounds go in: under the magazine, at the breech of one that opens, or by the tube.
-func well() -> Vector3:
-	var at := point("mag") if point("mag") != null else point("barrels")
-	if at != null:
-		return (_model_space(at) * at.transform.affine_inverse() * (_rest[at.name] as Transform3D)).origin + Vector3(0, -0.05 if at.name == "mag" else 0.03, 0)
-	return to_local(point("hand_left").global_position) * 0.45 + Vector3(0, -0.03, 0)
 
 
 ## Where the eye goes when aiming, on the line of whatever sight is fitted.
@@ -104,19 +106,13 @@ func show_event(event: StringName, value := 0, gap := 0.1) -> void:
 			_shot(gap)
 		&"LeverMoving":
 			_go("mode_lever", [[0.18, Vector3.ZERO, Vector3(28 * value, 0, 0)]])
-		&"MagazineOut":
-			_go("mag", [[0.22, Vector3(0, -0.20, 0.02), Vector3(8, 0, 0)]], func() -> void: _show("mag", false))
-		&"MagazineIn":
-			_show("mag", true)
-			_pose("mag", Vector3(0, -0.20, 0.02), Vector3(8, 0, 0))
-			_go("mag", [[0.20, Vector3(0, -0.012, 0), Vector3.ZERO], [0.05, Vector3.ZERO, Vector3.ZERO]])
-		&"Opened":
-			_go("barrels", [[0.25, Vector3.ZERO, Vector3(-32, 0, 0)]])
-		&"Closed":
-			_go("barrels", [[0.12, Vector3.ZERO, Vector3.ZERO]])
-		&"ReloadDone":
-			if not BY_HAND.has(id) and not point("barrels"):
-				_cycle_bolt(0.16)
+		&"MagazineOut", &"MagazineIn", &"Opened", &"RoundIn", &"Closed", &"ReloadDone":
+			loading.moment(event)
+		&"Worked":
+			loading.moment(event)
+			# A pump or a lever puts the first round in the chamber. Bolts and slides are drawn by the hand.
+			if BY_HAND.get(id, "") in ["pump", "lever"]:
+				_shot_action(0.5)
 		&"Cleared":
 			_cycle_bolt(0.25)
 
@@ -138,6 +134,11 @@ func _shot(gap: float) -> void:
 	if turret:
 		turret.rotate_object_local(Vector3.BACK, TAU / 5)
 		_rest["cylinder"] = turret.transform
+	_shot_action(gap)
+
+
+## The action goes back and forward, by itself or by hand.
+func _shot_action(gap: float) -> void:
 	match BY_HAND.get(id, ""):
 		"":
 			# Break-open guns do nothing until they are opened.
@@ -155,6 +156,35 @@ func _shot(gap: float) -> void:
 			# Lift, back, forward, down.
 			_go("bolt", [[0.15, Vector3.ZERO, Vector3.ZERO], [0.14, Vector3.ZERO, Vector3(0, 0, 55)], [0.18, Vector3(0, 0, 0.07), Vector3(0, 0, 55)],
 					[0.18, Vector3.ZERO, Vector3(0, 0, 55)], [0.14, Vector3.ZERO, Vector3.ZERO]])
+
+
+## The bolt or slide this far back, in metres, and its handle this far up, 0 to 1.
+func draw_bolt(back: float, lift := 0.0) -> void:
+	_stop("bolt")
+	_pose("bolt", Vector3(0, 0, back), Vector3(0, 0, 55.0 * lift if BY_HAND.has(id) else 0.0))
+
+
+## Whether the bolt or slide stays back, as it does after the last round.
+func hold_open(yes: bool) -> void:
+	if not id in GunLoading.STAYS_BACK or point("bolt") == null or yes == _held_open:
+		return
+	if yes and _moves.has("bolt") and _moves["bolt"] and _moves["bolt"].is_running():
+		return # it is still going
+	_held_open = yes
+	draw_bolt((0.03 if point("hand_left").position.z > -0.05 else 0.043) if yes else 0.0)
+
+
+func _stop(piece: String) -> void:
+	if _moves.has(piece) and _moves[piece]:
+		_moves[piece].kill()
+
+
+## A move in the gun's space, as one of its pieces has it.
+func in_piece(piece: String, by: Vector3) -> Vector3:
+	var node := point(piece)
+	if node == null:
+		return by
+	return (model_space(node.get_parent() as Node3D).basis * (_rest[piece] as Transform3D).basis).inverse() * by
 
 
 func _cycle_bolt(seconds: float, wait := 0.0) -> void:
@@ -202,10 +232,11 @@ func _order(part: String) -> int:
 
 func _at(marker: String) -> Vector3:
 	var node := point(marker)
-	return to_local(node.global_position) if is_inside_tree() else _model_space(node).origin
+	return to_local(node.global_position) if is_inside_tree() else model_space(node).origin
 
 
-func _model_space(node: Node3D) -> Transform3D:
+## Where a part of the gun is in the gun's own space.
+func model_space(node: Node3D) -> Transform3D:
 	var t := node.transform
 	var up := node.get_parent()
 	while up is Node3D and up != self:

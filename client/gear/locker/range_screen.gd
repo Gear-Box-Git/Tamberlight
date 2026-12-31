@@ -7,10 +7,12 @@ const DISTANCES := [10, 25, 50, 100, 200, 300]
 const FOV := 60.0
 const TURN := 30.0 ## degrees a second with a stick
 const LOOK_TO := Vector2(24.0, 16.0) ## the walls of the range, degrees
+## Where a left hand goes for the next rounds, out of sight.
+const BELT := Vector3(-0.2, -0.6, -0.25)
 const HIP := Vector3(0.13, -0.15, -0.30)           # the gun's eye point from the player's eye, held ready
 const VOICES := {"pistol": "pistol", "shortgun": "short", "shotgun": "shotgun", "rifle": "rifle", "longgun": "long", "supportgun": "support", "launcher": "launcher", "blade": "torch"}
 const MOMENTS := {"Empty": "gun/empty", "TooHot": "gun/hot", "LeverMoving": "gun/lever", "Jammed": "gun/jam", "Cleared": "gun/bolt",
-	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "ReloadDone": "gun/bolt"}
+	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "Worked": "gun/bolt"}
 
 ## What to try, set by whoever opens the screen: {id, parts, seed}.
 static var trying := {}
@@ -26,12 +28,12 @@ var _view: SubViewport
 var _box: SubViewportContainer
 var _camera: Camera3D
 var _hand: Node3D
+var _left: Node3D ## where a left hand would be
 var _board: Node3D
 var _scope: ScopeView
 var _dot: Control
 var _rounds: Label
 var _breath := BreathSign.new()
-var _tilt := 0.0 ## 1 while the gun is held up to be loaded
 var _paper: RangePaper
 var _facts: VBoxContainer
 var _ways: HFlowContainer
@@ -100,6 +102,9 @@ func build() -> void:
 	var parts: Array[String] = []
 	parts.assign(trying.get("parts", []))
 	model.build(trying["id"], parts, [] as Array[Color], 0.05)
+	model.set_feed(about["feed"], about["ammo"])
+	_left = Node3D.new()
+	_hand.add_child(_left)
 	go_to(metres)
 
 
@@ -263,13 +268,15 @@ func step(input: Dictionary, dt: float) -> void:
 			state.notice.emit("It is fully loaded", "")
 		elif e[0] == "ReloadStarted":
 			_sound("gear/pouch")
+			model.loading.begin(int(e[1]) >= 2, about["reload"] * (GunLoading.FROM_PACK if int(e[1]) % 2 == 1 else 1.0))
 		model.show_event(e[0], int(e[1]), about["gap"])
 	if _now["shots"].size() > 0:
 		_show()
 	var heard := _breath.step(_now["winded"])
 	if heard != "":
 		_sound(heard)
-	_tilt = move_toward(_tilt, 1.0 if _now["reloading"] else 0.0, dt / 0.2)
+	model.hold_open(_now["loaded"] == 0 and not _now["reloading"])
+	model.loading.step(dt, _left)
 	_push *= exp(-dt / 0.22)
 	_pose()
 
@@ -282,10 +289,11 @@ func _pose() -> void:
 	var sway := Vector2(_now["sway"][0], _now["sway"][1])
 	var eye := model.eye()
 	var turn := Basis.from_euler(Vector3(deg_to_rad(sway.y - (1.0 - _now["raised"]) * 35.0), deg_to_rad(-sway.x), 0))
-	aimed *= 1.0 - _tilt
-	var up := smoothstep(0.0, 1.0, _tilt)
-	turn = Basis.from_euler(Vector3(deg_to_rad(18.0 * up), deg_to_rad(12.0 * up), deg_to_rad(-34.0 * up))) * turn
-	model.transform = Transform3D(turn, HIP.lerp(Vector3.ZERO, aimed) + Vector3(-0.05, 0.05, -0.06) * up - turn * eye)
+	var held := Transform3D(turn, HIP.lerp(Vector3.ZERO, aimed) - turn * eye)
+	var load := model.loading
+	model.transform = held * Transform3D(Basis(load.turn), load.shift)
+	_left.transform = model.transform * Transform3D(GunLoading.hand_basis(load.fingers, load.palm), load.hand)
+	_left.position = _left.position.lerp(BELT, load.belt)
 	_scope.closeness = ScopeView.closeness_for(_now["zoom"], _now["aimed"])
 	_scope.off = Vector2(sway.x, -sway.y) * _per_degree()
 	model.visible = _scope.closeness == 0.0

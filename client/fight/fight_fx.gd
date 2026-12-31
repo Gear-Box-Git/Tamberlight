@@ -7,7 +7,7 @@ const COLOURS := {"Bullet": Color("ffd9a0"), "Blast": Color("ffb060"), "Beam": C
 ## Which sound a kind of gun has.
 const VOICES := {"Pistol": "pistol", "ShortGun": "short", "Shotgun": "shotgun", "Rifle": "rifle", "LongGun": "long", "SupportGun": "support", "Launcher": "launcher", "Blade": "torch"}
 const MOMENTS := {"Empty": "gun/empty", "TooHot": "gun/hot", "LeverMoving": "gun/lever", "Jammed": "gun/jam", "Cleared": "gun/bolt",
-	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "ReloadDone": "gun/bolt"}
+	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "Worked": "gun/bolt"}
 const HOLES := 48
 const HOLES_SEEN := 40.0 ## metres
 const STREAK := 9.0

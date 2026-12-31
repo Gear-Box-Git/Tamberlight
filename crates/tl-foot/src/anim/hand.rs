@@ -126,6 +126,21 @@ impl Shape {
             v(0.40, 0.18, 0.90),
         ],
     };
+    /// Fingertips and thumb together on something small.
+    pub const PINCH: Self = Self {
+        fingers: [
+            [0.62, 0.72, 0.30],
+            [0.66, 0.76, 0.32],
+            [0.86, 0.95, 0.50],
+            [0.98, 1.05, 0.60],
+        ],
+        close: 0.95,
+        thumb: [
+            v(0.70, 0.28, 0.66),
+            v(0.90, -0.05, 0.42),
+            v(0.96, -0.12, 0.25),
+        ],
+    };
     /// Over the fingers of the other hand.
     pub const OVER: Self = Self {
         fingers: [
