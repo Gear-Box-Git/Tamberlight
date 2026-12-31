@@ -225,3 +225,102 @@ impl Cabin {
         })
     }
 }
+
+/// How open each door of one ship is, and where it is heading, 0 or 1.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CabinDoors(BTreeMap<String, (f64, f64)>);
+
+impl CabinDoors {
+    pub fn open(&self, door: &str) -> f64 {
+        self.0.get(door).map_or(0.0, |d| d.0)
+    }
+    pub fn heading(&self, door: &str) -> f64 {
+        self.0.get(door).map_or(0.0, |d| d.1)
+    }
+    pub fn set(&mut self, door: &str, open: bool) {
+        self.0.entry(door.to_owned()).or_default().1 = f64::from(u8::from(open));
+    }
+    pub fn not_shut(&self) -> impl Iterator<Item = (&str, f64)> + '_ {
+        self.0.iter().filter(|(_, d)| d.0 > 0.0 || d.1 > 0.0).map(|(n, d)| (n.as_str(), d.1))
+    }
+    /// One tick. `blocked` says whether someone is where a door is about to be solid; it then
+    /// opens again. Returns the names of doors that did.
+    pub fn step(&mut self, cabin: &Cabin, dt: f64, blocked: impl Fn(&Block) -> bool) -> Vec<String> {
+        let mut told = Vec::new();
+        for (name, d) in &mut self.0 {
+            let Some(door) = cabin.door(name).filter(|_| d.0 != d.1) else {
+                continue;
+            };
+            let by = dt / door.seconds.max(0.1);
+            let next = if d.1 > d.0 { (d.0 + by).min(1.0) } else { (d.0 - by).max(0.0) };
+            let solid = if d.1 > d.0 { When::Open } else { When::Shut };
+            let turns_solid = if solid == When::Open { d.0 < WIDE && next >= WIDE } else { d.0 >= WIDE && next < WIDE };
+            let parts = cabin.solids.iter().filter(|s| s.door.as_ref() == Some(name) && s.when == Some(solid));
+            let mut parts = parts.map(|s| Block { at: s.pos, half: s.half, rot: s.quat.normalize(), point: None });
+            if turns_solid && solid == When::Shut && parts.any(|b| blocked(&b)) {
+                d.1 = 1.0;
+                told.push(name.clone());
+            } else {
+                d.0 = next;
+            }
+        }
+        told
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tern_has_what_the_first_delivery_needs() {
+        let tern = cabin("tern").unwrap();
+        assert!(cabin("nothing").is_none());
+        let pilot = tern.seat("seat_pilot").unwrap();
+        assert!(pilot.pose(EntityId(1)).forward().distance(DVec3::NEG_Z) < 1e-9);
+        assert_eq!(tern.room(pilot.pos).unwrap().name, "cockpit");
+        assert!(tern.door("door_side").unwrap().is_outer() && tern.door("door_cargo").unwrap().is_outer());
+        assert!(tern.crates.len() >= 24);
+        for s in &tern.solids {
+            assert!(s.half.min_element() > 0.0, "{} has no size", s.pos);
+            assert_eq!(s.door.is_some(), s.when.is_some());
+            assert!(s.door.as_ref().is_none_or(|d| tern.door(d).is_some()), "{:?}", s.door);
+        }
+    }
+
+    #[test]
+    fn every_ship_can_be_boarded_and_flown() {
+        for model in SHIPS {
+            let (c, spec) = (cabin(model).unwrap(), ship_spec(model).unwrap());
+            assert!(c.seat("seat_pilot").is_some(), "{model} has no seat_pilot: {:?}", c.seats.iter().map(|s| &s.name).collect::<Vec<_>>());
+            assert!(c.doors.iter().any(CabinDoor::is_outer), "{model} has no way in");
+            let ways: Vec<_> = c.entries.iter().filter(|e| c.way_in(e).is_some()).collect();
+            assert!(!ways.is_empty(), "{model} cannot be boarded from the ground");
+            assert!(ways.iter().all(|e| (e.pos.y + spec.standing_height()).abs() < 0.05), "{model}: a way in does not meet the ground");
+            for s in &c.solids {
+                assert!(s.half.min_element() > 0.0, "{model}: {} has no size", s.pos);
+                assert_eq!(s.door.is_some(), s.when.is_some(), "{model}: {}", s.pos);
+                // The roof of the Magpie's hold is worked by its crane, so to people it stays shut.
+                assert!(s.door.as_ref().is_none_or(|d| c.door(d).is_some() || d == "bay_top"), "{model}: no door {:?}", s.door);
+            }
+        }
+    }
+
+    #[test]
+    fn an_open_door_swaps_its_wall_for_its_ramp_and_never_shuts_on_anyone() {
+        let tern = cabin("tern").unwrap();
+        let mut doors = CabinDoors::default();
+        let sill = tern.door("door_cargo").unwrap().pos + DVec3::Y;
+        let there = |d: &CabinDoors, at: DVec3| tern.solid(d).any(|b| matches!(b.nearest(at), crate::place::Nearest::Inside { .. }));
+        let wall = |d: &CabinDoors| there(d, sill);
+        let ramp = |d: &CabinDoors| [DVec3::new(-3.6, -2.05, -9.0), DVec3::new(-6.5, -3.0, -9.0)].map(|at| there(d, at));
+        assert!(wall(&doors) && ramp(&doors) == [false; 2]);
+        doors.set("door_cargo", true);
+        (0..30 * 7).for_each(|_| drop(doors.step(tern, 1.0 / 30.0, |_| false)));
+        assert!(!wall(&doors) && doors.open("door_cargo") == 1.0);
+        assert_eq!(ramp(&doors), [true; 2]);
+        doors.set("door_cargo", false);
+        let told = (0..30 * 7).filter(|_| !doors.step(tern, 1.0 / 30.0, |_| true).is_empty()).count();
+        assert_eq!((told, doors.open("door_cargo")), (1, 1.0));
+    }
+}

@@ -26,11 +26,19 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 
 `tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world. One of its tests is a known fault, ignored with its issue number: run it with `-- --include-ignored`.
 
-`tests/walk.rs` animates a bot's real walk for three bodies and looks for sliding or sinking feet, joints that jump and backwards steps. Stairs are a known fault, ignored with its issue number.
+`tests/walk.rs` animates a bot's real walk for three bodies and looks for sliding or sinking feet, joints that jump and backwards steps.
+
+`tests/previews.rs` plays the real game with each preview on alone, then all of them, then a test world. Seeded players send every kind of request, sensible and not, over bad lines, while the server is killed and reopened with previews off and on. The books must balance and nothing may crash. `SEEDS` and `TURNS` make it longer.
+
+`tests/explore.rs` walks, jumps, climbs and crouches a careless beginner to every spot they can reach at Corrin, at Vantry and in the Tern, and fails on any they cannot get back from. It also uses every door and lift while someone stands in it. Reported faults are listed at `HANGAR` and `VANTRY`; take them out as they are mended. Its surveys do the same for places and ships that are not in the game yet.
+
+`tests/abuse.rs` lets two to four players loose at random on the same doors, lifts, ramps, seats, crates and tows, with requests sent twice, lines that drop, a server that is killed and a disk that fails. After each act the books must balance, every crate must be in one place, and in the end everyone must be able to walk off. `SEEDS=100..900 cargo test --release -p tl-bots --test abuse riot` runs others.
+
+`tests/nonsense.rs` starts the real server program, on this computer only, and talks to it as a broken or rude client would: numbers that are no numbers, half messages, floods, silent crowds, odd names. An honest player must not notice, and the save must be right afterwards. It also checks that a server that cannot start says why. The longer half is ignored, for the nightly run.
 
 Planted bugs (`stand_in::Bug`) prove that double pay, silent pay, copied crates, lost crates and a stuck door are noticed.
 
-Other checks: [`tools/check/anim`](../tools/check/anim/README.md) for animations, [`tools/check/captures`](../tools/check/captures/README.md) for pictures beside the artifact, [`tools/check/coverage`](../tools/check/coverage/README.md) for what has no test.
+Other checks: [`tools/check/solid`](../tools/check/solid/README.md) for things seen but not solid and the other way round, [`tools/check/anim`](../tools/check/anim/README.md) for animations, [`tools/check/captures`](../tools/check/captures/README.md) for pictures beside the artifact, [`tools/check/coverage`](../tools/check/coverage/README.md) for what has no test.
 
 ## Every ship, on the real server
 

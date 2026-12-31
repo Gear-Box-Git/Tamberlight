@@ -195,7 +195,7 @@ fn people_walk_between_the_seat_and_the_station() {
     let sill = own.pos;
     let mut me = FootState::new(FrameId::Interior(SHIP), DVec3::ZERO, DVec3::Y, 0.0);
     tl_foot::sit(&mut me, seat_pose(c, "seat_pilot", SHIP).unwrap());
-    assert!(leave_seat(&mut me, &around(0)) && me.stance != Stance::Seated);
+    assert!(leave_seat(&mut me, &around(0), None) && me.stance != Stance::Seated);
 
     // In the ship's axes, or the station's once out there. The stairs down are not on a straight line.
     let aboard = |p: DVec3| (true, p);
