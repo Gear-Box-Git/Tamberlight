@@ -122,7 +122,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["screen"] = "jobs"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
-			elif p["kind"] == "terminal":
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
@@ -183,6 +183,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Sit down"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when _is_pump(p["name"]):
+			return "Fill the ship's tank, up to 200 credits"
 		"terminal" when p["name"] == "term_base":
 			return "See to the base"
 		"terminal" when p["name"] == "term_bench":
@@ -210,3 +212,8 @@ static func _in_front(pose: Dictionary) -> Dictionary:
 
 func _wrecked(me: Dictionary) -> bool:
 	return me.get("ship", {}).get("hull", 1.0) <= 0.0
+
+
+## The same names as `is_pump` in crates/tl-server/src/rescue.rs.
+static func _is_pump(point: String) -> bool:
+	return point.begins_with("term_fuel") or point == "term_ship"

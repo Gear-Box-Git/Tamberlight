@@ -110,6 +110,14 @@ func _person(body: String, what: String) -> Node3D:
 	for slot: String in pieces:
 		var from: PackedStringArray = pieces[slot].split("_")
 		ArmourModel.wear(skeleton, ArmourModel.BONES, from[0], from[1], slot, [], 0.3, 0.05, body)
+	# HOLDS="ostrell_p9 dray_courier" hangs these on the back and hip.
+	if OS.has_environment("HOLDS"):
+		var all: Array[Node3D] = []
+		all.assign(skeleton.find_children("*_*", "BoneAttachment3D", false, false))
+		person.set_script(load("res://gear/dev/stands.gd"))
+		var sling := GunSling.new()
+		person.add_child(sling)
+		sling.set_up(person, Array(OS.get_environment("HOLDS").split(" ")).map(func(g: String) -> Array: return [g, []]), all)
 	return person
 
 

@@ -48,6 +48,70 @@ def rows(rng, nx, ny, gap, bond=0.5, jitter=0.0, size=S):
     return smooth(gap * 0.4, gap, e), (np.floor(u).astype(int) % nx) + r * nx
 
 
+def _hull(rng, size=2048, metres=8.0):
+    """Painted station skin, 8 m to the tile: panels of many sizes with sunk seams, fastener rows, small doors and wear."""
+    px = size / metres
+    big, fine = noise(rng, 0.4, 1.0, size), noise(rng, 0.012, 0.5, size)
+    grit = noise(rng, 0.06, 0.8, size)
+    a, h, r = np.ones((size, size)), np.zeros((size, size)), np.full((size, size), 0.86)
+    seam = np.zeros((size, size))
+    todo, panels = [(0.0, 0.0, metres, metres)], []
+    while todo:
+        x, y, w, d = todo.pop()
+        if max(w, d) > 3.1 or (max(w, d) > 1.7 and rng.random() < 0.45):
+            t = [0.5, 0.375, 0.625][rng.integers(3)]
+            t = round(t * max(w, d) * 4) / 4 / max(w, d)
+            if w > d * (0.8 + 0.5 * rng.random()):
+                todo += [(x, y, w * t, d), (x + w * t, y, w - w * t, d)]
+            else:
+                todo += [(x, y, w, d * t), (x, y + d * t, w, d - d * t)]
+        else:
+            panels.append((x, y, w, d))
+    yy, xx = (np.mgrid[0:size, 0:size] + 0.5) / px
+
+    def edge(x, y, w, d, s, rad=0.0):
+        """Distance inwards from the edge of a round-cornered box, in metres."""
+        qx, qy = np.abs(xx[s] - x - w / 2) - w / 2 + rad, np.abs(yy[s] - y - d / 2) - d / 2 + rad
+        return -(np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - rad)
+
+    def area(x, y, w, d):
+        return np.s_[max(0, int(y * px)):int((y + d) * px + 1), max(0, int(x * px)):int((x + w) * px + 1)]
+    for x, y, w, d in panels:
+        s = area(x, y, w, d)
+        e = edge(x, y, w, d, s)
+        in_ = e >= 0
+        a[s] = np.where(in_, 0.90 + 0.10 * rng.random(), a[s])
+        r[s] = np.where(in_, 0.78 + 0.16 * rng.random(), r[s])
+        seam[s] = np.maximum(seam[s], np.where(in_, 1 - smooth(0.004, 0.010, e), 0))
+        step = 0.125
+        for along, across, n in ((w, d, 0), (d, w, 1)):  # fasteners in a row just inside each edge
+            u, v = ((xx[s] - x), (yy[s] - y)) if n == 0 else ((yy[s] - y), (xx[s] - x))
+            du = (u % step) - step / 2
+            for q in (0.05, across - 0.05):
+                k = np.hypot(du, v - q) * in_ + 9 * ~in_
+                if n:  # the corner already has one
+                    k = k + 9 * (np.minimum(u, along - u) < 0.12)
+                h[s] += 0.5 * (1 - smooth(0.007, 0.012, k)) - 0.25 * smooth(0.011, 0.014, k) * (1 - smooth(0.014, 0.019, k))
+                a[s] -= 0.12 * smooth(0.010, 0.014, k) * (1 - smooth(0.014, 0.020, k))
+        if min(w, d) > 1.1 and rng.random() < 0.4:  # a small door or cover with its own seam and two latches
+            ww, dd = 0.35 + 0.4 * rng.random(), 0.3 + 0.35 * rng.random()
+            x0, y0 = x + 0.2 + (w - ww - 0.4) * rng.random(), y + 0.2 + (d - dd - 0.4) * rng.random()
+            s = area(x0, y0, ww, dd)
+            e = edge(x0, y0, ww, dd, s, 0.07)
+            seam[s] = np.maximum(seam[s], 1 - smooth(0.004, 0.009, np.abs(e - 0.012)))
+            h[s] += 0.35 * smooth(0.015, 0.03, e)
+            a[s] *= 1 - (0.10 * rng.random() + 0.02) * (e > 0.015)
+            for q in (0.3, 0.7):
+                k = np.maximum(np.abs(xx[s] - x0 - ww * q) - 0.03, np.abs(yy[s] - y0 - 0.05) - 0.012)
+                h[s] += 0.5 * (1 - smooth(-0.002, 0.004, k))
+                a[s] -= 0.25 * (1 - smooth(0, 0.004, k))
+    dirt = np.clip(np.asarray(Image.fromarray((seam * 255).astype(np.uint8)).resize((size // 32,) * 2, Image.BOX).resize((size,) * 2, Image.BICUBIC), float) / 255, 0, 1)
+    wear = smooth(0.72, 0.9, grit) * smooth(0.05, 0.25, dirt)
+    a = a * (0.95 + 0.07 * big) - 0.45 * dirt * (0.4 + 0.6 * grit) - 0.10 * wear - 0.55 * seam + 0.02 * (fine - 0.5)
+    h = h - 1.2 * seam + 0.012 * fine
+    return np.repeat(np.clip(a, 0, 1)[..., None], 3, 2), h, np.clip(r + 0.10 * big - 0.05 + 0.15 * wear, 0, 1), 1 - 0.6 * seam, 0.55
+
+
 def _sets(name, rng):
     n = lambda s, r=1.0, **k: noise(rng, s, r, **k)
     grey = lambda v: np.repeat(np.clip(v, 0, 1)[..., None], 3, 2)
@@ -57,6 +121,8 @@ def _sets(name, rng):
         scuff = smooth(0.86, 0.95, n(0.08, 0.7)) * smooth(0.5, 0.8, big)
         a = 0.93 + 0.07 * big - 0.04 * smooth(0.6, 1, streak) - 0.07 * scuff + 0.03 * (fine - 0.5)
         return grey(a), 0.25 * fine + 0.15 * big - 0.3 * scuff, 0.80 + 0.2 * big - 0.12 * scuff, np.ones_like(a), 0.2
+    if name == "hull":
+        return _hull(rng)
     if name in ("concrete", "damp_concrete", "damp_slab"):
         big, mid, fine = n(0.5), n(0.12), n(0.015, 0.3)
         pits = smooth(0.93, 0.98, n(0.012, 0.2))
@@ -69,19 +135,22 @@ def _sets(name, rng):
             k = 2
             e = np.minimum(np.minimum(x * k % 1, 1 - x * k % 1), np.minimum(y * k % 1, 1 - y * k % 1)) / k
             joint = 1 - smooth(0.0004, 0.0016, e)
-            wet = smooth(0.60, 0.80, n(0.38, 1.6, aniso=(0.55, 1.6)))  # a few long pools with a soft damp rim
+            pool = n(0.38, 1.6, aniso=(0.55, 1.6))
+            wet, near = smooth(0.60, 0.80, pool), smooth(0.52, 0.66, pool)  # a few long pools with a soft damp rim
             r = 0.52 + 0.22 * mid
             line = 0.5
         else:
             e, who = cells(rng, 3, 3, 0.9)
             joint = 1 - smooth(0.002, 0.010, e + 0.008 * (fine - 0.5))
             a = a * (0.97 + 0.05 * rng.random(9)[who])
-            wet = smooth(0.36, 0.60, n(0.35, 1.3, aniso=(0.7, 1.4)))  # long pools, soft at the edge
-            r = 0.75 + 0.25 * mid
+            pool = n(0.35, 1.3, aniso=(0.7, 1.4))
+            wet, near = smooth(0.36, 0.60, pool), smooth(0.27, 0.44, pool)  # long pools, soft at the edge
+            r = 0.86 + 0.14 * mid
             line = 0.22
-        a = (a - line * joint) * (1 - 0.5 * wet)
-        r = r * (1 - wet) + 0.05 * wet + 0.3 * joint * (1 - wet)
-        return grey(a), (h - 0.8 * joint) * (1 - wet), r, ao, 0.8
+        a = (a - line * joint) * (1 - 0.42 * near - 0.08 * wet)  # damp, so dark and flat, a little before the water starts
+        gloss = smooth(0.46, 0.54, wet)  # half-gloss mirrors the sun as a white band, so keep that part thin
+        r = r * (1 - gloss) + 0.05 * gloss + 0.3 * joint * (1 - gloss)
+        return grey(a), (h - 0.8 * joint) * (1 - near) + 0.12 * near, r, ao, 0.8
     if name == "terrazzo":
         e, who = cells(rng, 60, 60, 1.0)
         tone = rng.random(3600)[who]
@@ -161,7 +230,7 @@ def _sets(name, rng):
     raise KeyError(name)
 
 
-NAMES = ["metal_paint", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
+NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
          "flagstone", "rock", "tile", "cloth", "hide", "grating", "crazing"]
 
 

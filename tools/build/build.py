@@ -87,11 +87,13 @@ def library(release):
 # Models the exported game leaves out, because nothing in it shows them yet. Test mode has everything
 # else switched on, so whatever a preview shows has to be in the download.
 LATER = ["assets/gear/armour/*", "assets/gear/blades/*", "assets/gear/guns/*", "assets/gear/parts/*", "assets/gear/thrown/*"]
+# Ships that players fly today. Their pictures are stored in the best quality.
+SHIPS = ["tern"]
 
 
 def left_out():
     raiders = re.findall(r'model: "(\w+)"', (ROOT / "data/combat/raiders.ron").read_text("utf-8"))
-    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders]]
+    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in [*SHIPS, *raiders]]
     return LATER + ships
 
 
@@ -109,7 +111,7 @@ def export(g, *how):
 def pack_pictures():
     """Godot unpacks the pictures inside ship and cargo models, with import settings that git does not hold. Makes
     sure each is stored compressed on the graphics card (a quarter of the memory or less, and faster to draw),
-    and with the best compression for the ships we ship. True if Godot must import again."""
+    and with the best compression for the ship that players live in. True if Godot must import again."""
     changed = 0
     for f in CLIENT.glob("assets/*/*/*.jpg.import"):
         old = f.read_text("utf-8")

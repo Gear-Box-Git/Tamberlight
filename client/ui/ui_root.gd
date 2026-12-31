@@ -27,6 +27,9 @@ const SCREENS := {
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
+	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
+	"workbench": preload("res://gear/locker/workbench.gd"),
+	"range": preload("res://gear/locker/range_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -356,6 +359,7 @@ func _show(name: String, page: String) -> void:
 			screen.stop.connect(_give_up)
 		"pause":
 			screen.leave_game.connect(_leave)
+			screen.bring_back.connect(func() -> void: link.request({"type": "BringBack"}))
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 			if screen.has_signal("crossing_chosen"):

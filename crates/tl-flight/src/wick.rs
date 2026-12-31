@@ -10,7 +10,7 @@ use crate::{
     burn::{line_meets, off_line, turn_to_line, Obstacle, LINE_UP, STRAY},
     Env, ShipSpec, ShipState,
 };
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tl_core::{
@@ -180,10 +180,21 @@ pub fn well(radius: f64, air_top: f64, pull: impl Fn(f64) -> f64) -> f64 {
     radius + up + STRAY
 }
 
+/// Farthest round a moon from the near side that a ship can come out, radians. Short of the edge, so
+/// that the line stays clear of the moon.
+const ROUND_MOST: f64 = 1.3;
+
 /// Where to come out near a body: just clear of `well`, on the side the ship comes from, spread by
 /// `scatter` (each part -1..=1, rolled by the server).
-pub fn arrival(body: DVec3, well: f64, from: DVec3, scatter: [f64; 2]) -> DVec3 {
-    let out = (from - body).normalize_or(DVec3::Y);
+///
+/// With a `town` it comes out above that instead, or as near to it as a straight line can reach.
+pub fn arrival(body: DVec3, well: f64, from: DVec3, town: Option<DVec3>, scatter: [f64; 2]) -> DVec3 {
+    let mut out = (from - body).normalize_or(DVec3::Y);
+    if let Some(over) = town.and_then(|t| (t - body).try_normalize()) {
+        let turn = DQuat::from_rotation_arc(out, over);
+        let (axis, angle) = turn.to_axis_angle();
+        out = DQuat::from_axis_angle(axis, angle.min(ROUND_MOST)) * out;
+    }
     let (right, up) = out.any_orthonormal_pair();
     let side = |s: f64| if s.is_finite() { s.clamp(-1.0, 1.0) * SCATTER } else { 0.0 };
     body + out * (well + 1_000.0) + right * side(scatter[0]) + up * side(scatter[1])
@@ -283,7 +294,7 @@ pub fn step(
     if let Some(mut c) = wick.crossing {
         let travel = input.mode == FlightMode::Travel;
         let off = off_line(ship, c.to);
-        if travel {
+        if travel && !env.crowded {
             turn_to_line(&mut input, off, spec);
         }
         let part = c.warmed / LINE_UP_BY;
@@ -311,6 +322,13 @@ pub fn step(
             } else {
                 wick.crossing = Some(c);
             }
+        }
+        let speed = ship.vel.linear - env.rest;
+        if travel && c.warmed == 0.0 && speed.length() > MAX_SPEED * 0.9 {
+            // Too fast to light: the computer slows the ship while it turns.
+            let push = ship.pose.rot.inverse() * -speed * ship.mass(spec) / spec.thrusters.push;
+            input.translate = push / push.abs().max_element().max(1.0);
+            input.assists.hold_velocity = false;
         }
         if travel {
             // The throttle means "light the wick" here, not the ordinary engines.

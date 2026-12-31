@@ -1,4 +1,5 @@
 use crate::{
+    cases::Cases,
     fight::{Fight, Here, Say},
     circle::{self, Circles},
     deals::{Deals, Town},
@@ -41,13 +42,18 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    make_room, plot_burn, balls, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
+    give_pad, make_room, plot_burn, balls, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
 };
 use tl_world::{body, Environment, World};
 
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
+#[path = "rescue.rs"]
+mod rescue;
 #[path = "travel.rs"]
 mod travel;
+/// A way out for people who are stuck.
+#[path = "bring_back.rs"]
+pub mod bring_back;
 /// Test worlds. It needs them too.
 #[path = "testmode.rs"]
 pub mod testmode;
@@ -79,14 +85,19 @@ const MAIN_DOOR: &str = "door_main_1";
 const PORT: f64 = 400.0;
 /// What a tow costs, or all a player has if that is less.
 const TOW_FEE: i64 = 150;
-/// A towed ship has at least this much hull and this share of its fuel.
+/// A towed ship has at least this much hull, and this share of its fuel: enough to get from home to
+/// the other port with some to spare. With less, it would only run dry and be towed again.
 const PATCHED: f64 = 0.5;
-const TOW_FUEL: f64 = 0.3;
+const TRIP_FUEL: f64 = 0.9;
 /// A wreck goes to a port this near rather than home, metres.
 const TOW_NEAR: f64 = 100_000.0;
 /// A ship that still flies is only towed this near a port, standing still. Metres and m/s.
 const TOW_STUCK: f64 = 2_000.0;
 const STILL: f64 = 1.0;
+/// Nobody stands this far below Vantry's port who came from there on foot, except by falling. Metres.
+const VANTRY_LOW: f64 = -10.0;
+/// How far from the middle of its main pad the port reaches, metres.
+const VANTRY_REACH: f64 = 250.0;
 /// Typed in chat, for a ship that is stuck.
 const TOW_WORD: &str = "/tow";
 /// Each accepted job adds to the save for good, so they are limited: this many a minute.
@@ -139,6 +150,8 @@ pub struct Game<S> {
     mining: Option<Mining>,
     /// Gates to fly through and things to scan. Comes with trade.
     marks: Option<Marks>,
+    /// Who did what, in investigations. Comes with trade.
+    cases: Option<Cases>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
     /// Friends, parties and companies. `None` unless switched on.
@@ -154,6 +167,7 @@ pub struct Game<S> {
     previews: Vec<String>,
     /// `None` in every world but one for tests.
     test: Option<testmode::TestWorld>,
+    backs: bring_back::Backs,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
 }
@@ -173,6 +187,8 @@ struct Person {
     job_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
+    /// On foot at Vantry, up at the port or not yet landed after leaving it.
+    at_vantry: bool,
     /// The head of the tool in their hand, and whether it is working.
     tool: Option<(ToolHead, bool)>,
 }
@@ -215,6 +231,10 @@ struct Ship {
     pilot: Option<AccountId>,
     /// The pad it stands on, while the tower waits for the hangar door before letting it go.
     waiting: Option<u16>,
+    /// The station whose queue it is in, by place in `stations`.
+    queued: Option<usize>,
+    /// Moved off a pad of this station while its owner is away.
+    stowed: Option<u16>,
     /// Not in the books: never saved, and nothing to do with jobs.
     lent: bool,
 }
@@ -430,6 +450,7 @@ impl<S: Storage> Game<S> {
             making: None,
             mining: None,
             marks: None,
+            cases: None,
             market: None,
             circles: None,
             social: None,
@@ -439,6 +460,7 @@ impl<S: Storage> Game<S> {
             combat: None,
             previews: Vec::new(),
             test: None,
+            backs: Default::default(),
             fleet: None,
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
@@ -482,6 +504,7 @@ impl<S: Storage> Game<S> {
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
                 self.jobs.offer_trials(true);
                 self.marks = Some(Marks::open(&mut self.jobs).map_err(|e| e.to_string())?);
+                self.cases = Some(Cases::open(&mut self.jobs).map_err(|e| e.to_string())?);
                 self.mining = Some(Mining::open(&mut self.jobs, &self.buildings, scene(), self.now).map_err(|e| e.to_string())?);
             }
             // `Host::start` put them in the world, which has to be done before `open`.
@@ -771,6 +794,11 @@ impl<S: Storage> Game<S> {
             }
         });
         let (saved, state) = saved.map_or((None, None), |(s, state)| (Some(s), Some(state)));
+        let spec = spec.clone();
+        let spec = &spec;
+        if state.is_none() && self.stand_on(0, item, spec).is_none() {
+            self.make_way(0);
+        }
         let mut state = state.unwrap_or_else(|| ShipState::new(self.berth(item, spec), spec));
         // The books say which port a ship belongs to, so that one killed on its way out still
         // counts as leaving, and one killed on its way down as landing.
@@ -796,20 +824,21 @@ impl<S: Storage> Game<S> {
         let was = Was { down: parked.is_some(), ..Was::default() };
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
         let levers = saved.as_ref().and_then(SavedShip::levers).unwrap_or(set);
+        let stowed = saved.as_ref().and_then(|s| s.stowed);
         let id = self.new_id();
         if let Some(w) = &mut self.wicks {
             w.add(id, item, &model);
         }
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), excused: saved.is_some(), pilot: None, waiting: None, lent: false },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false },
         );
         Ok(())
     }
 
     /// A free hangar at Corrin, or a place to wait outside.
     fn berth(&self, item: ItemId, spec: &ShipSpec) -> Pose {
-        self.stand_on(0, item, spec).unwrap_or_else(|| self.outside(self.ships.len()))
+        self.stand_on(0, item, spec).unwrap_or_else(|| self.berth_outside())
     }
 
     /// Standing on a pad of a station that no other ship is on or has been promised.
@@ -840,6 +869,7 @@ impl<S: Storage> Game<S> {
             log("new player's ship", e);
             Refusal::Invalid
         })?;
+        self.bring_back_ships(who);
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = None;
             p.known.clear();
@@ -855,7 +885,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, tool: None };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, at_vantry: false, tool: None };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -872,7 +902,7 @@ impl<S: Storage> Game<S> {
         self.send(who, ToClient::Welcome { you, tick: self.tick, previews: self.previews.clone() });
         self.sight = self.list();
         self.look_around(who);
-        self.send(who, ToClient::Event(self.jobs.screen(who)));
+        self.send_screen(who);
         if self.deals.is_some() {
             self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
         }
@@ -908,9 +938,13 @@ impl<S: Storage> Game<S> {
     fn home(&self, ship: ItemId) -> Option<FootState> {
         let (_, s) = self.ship(ship)?;
         let pad = self.stations[0].pad_under(&self.world, &s.pose, self.tick)?;
-        let built = scene().get(usize::from(pad)).filter(|b| b.pose.frame == s.pose.frame)?;
+        self.free_mark(scene().get(usize::from(pad)).filter(|b| b.pose.frame == s.pose.frame)?, "flat")
+    }
+
+    /// The first of a place's marks `{mark}_1` to `{mark}_4` where nobody stands.
+    fn free_mark(&self, built: &Built, mark: &str) -> Option<FootState> {
         let free = |at: &Pose| !self.people.values().any(|p| p.foot.frame == at.frame && p.foot.pos.distance(at.pos) < 1.0);
-        let spots = (1..=4).filter_map(|i| built.place.spawn(&format!("flat_{i}"))).map(|p| built.out(p.at, p.rot()));
+        let spots = (1..=4).filter_map(|i| built.place.spawn(&format!("{mark}_{i}"))).map(|p| built.out(p.at, p.rot()));
         spots.clone().find(free).or_else(|| spots.clone().next()).map(|p| standing(&p))
     }
 
@@ -1012,13 +1046,14 @@ impl<S: Storage> Game<S> {
             Action::Interact { target, point } if point.starts_with("seat_") => self.take_seat(who, target, &point),
             Action::LeaveSeat => self.leave_seat(who),
             Action::ListJobs => {
-                self.send(who, ToClient::Event(self.jobs.screen(who)));
+                self.send_screen(who);
                 Ok(())
             }
             Action::AcceptJob { offer } => self.job_call(who).and_then(|()| self.take_job(who, ctx, offer)),
             Action::AbandonJob { job } => self.job_call(who).and_then(|()| done("abandon", self.jobs.abandon(ctx, who, job))),
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
+            Action::BringBack => self.ask_back(who),
             Action::Say { text, .. } if self.fleet.is_some() && text.split_whitespace().next() == Some(fleet::COMMAND) => {
                 let mut words = text.split_whitespace().skip(1);
                 let (model, fly) = (words.next().unwrap_or_default(), words.next() == Some(fleet::FLY));
@@ -1093,7 +1128,7 @@ impl<S: Storage> Game<S> {
         let Some(s) = self.ships.get(&ship) else { return Err(Refusal::Gone) };
         let item = s.item;
         let pose = cabin(&s.model).and_then(|c| seat_pose(c, name, ship)).ok_or(Refusal::Invalid)?;
-        if name == PILOT && !self.may_fly(who, s.owner) {
+        if name == PILOT && !self.may_fly(who, s.owner) && !self.must_fly(who, ship) {
             return Err(Refusal::NotAllowed);
         }
         if self.people.iter().any(|(a, p)| *a != who && p.seat.as_ref() == Some(&seat)) {
@@ -1179,7 +1214,9 @@ impl<S: Storage> Game<S> {
             wick::PlotError::TooClose => Refusal::Invalid,
             wick::PlotError::Blocked(_) => Refusal::NoSpace,
             wick::PlotError::NotEnoughGlass => Refusal::NotAllowed,
-        })
+        })?;
+        s.state.landing = None; // it is off somewhere else
+        Ok(())
     }
 
     /// Tells those who can see the ship, and leaves the ember of one that has gone.
@@ -1268,12 +1305,12 @@ impl<S: Storage> Game<S> {
         let spec = &self.specs[&model];
         let near = self.nearest_port(&s.state.pose).filter(|n| n.1 < TOW_NEAR).map(|n| n.0);
         let spot = near.into_iter().chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
-        let (station, pose) = spot.unwrap_or_else(|| (0, self.outside(self.ships.keys().position(|k| *k == id).unwrap_or(0))));
+        let (station, pose) = spot.unwrap_or_else(|| (0, self.berth_outside()));
         let mut state = ShipState::new(pose, spec);
         // Weight on its legs: only just touching, a light ship would hang there on its thrusters.
         state.pose.pos -= pose.up() * 0.05;
         state.hull = s.state.hull.max(PATCHED);
-        state.fuel = s.state.fuel.max(spec.fuel_capacity * TOW_FUEL);
+        state.fuel = s.state.fuel.max(spec.fuel_capacity * TRIP_FUEL);
         state.cargo = s.state.cargo;
         let pad = self.stations[station].pad_under(&self.world, &pose, self.tick);
 
@@ -1324,6 +1361,7 @@ impl<S: Storage> Game<S> {
         let (id, key) = (self.stations[station].id, self.stations[station].key);
         let Some(s) = self.ships.get_mut(&ship) else { return };
         let item = s.item;
+        s.queued = matches!(line, TowerLine::Queue { .. }).then_some(station);
         if let TowerLine::Cleared { pad } = line {
             self.main_door(station, pad, true);
             let shut = !self.door_open(station, pad);
@@ -1332,12 +1370,7 @@ impl<S: Storage> Game<S> {
             if s.waiting.is_some() {
                 return; // `let_out` tells them when the way is clear
             }
-            // A ship already standing here is cleared to go, not to land.
-            if s.at != Some(station) {
-                // Far away in another frame there is no use for it yet: hail again when closer.
-                let target = self.stations[station].target(pad);
-                s.state.landing = target.filter(|_| s.state.pose.frame == self.stations[station].target_frame());
-            }
+            self.show_pad(station, ship, pad);
             self.report(Fact::Cleared { ship: item, station: key });
         }
         let crew: Vec<_> = self.people.iter().filter(|(_, p)| p.foot.frame == FrameId::Interior(ship)).map(|(a, _)| *a).collect();
@@ -1346,9 +1379,39 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// Tells the autopilot where the pad is. Too far away that waits, and is tried again each second.
+    fn show_pad(&mut self, station: usize, ship: EntityId, pad: u16) {
+        let Some(s) = self.ships.get_mut(&ship) else { return };
+        let plotted = self.wicks.as_ref().and_then(|w| w.get(ship)).is_some_and(|f| f.wick.crossing.is_some());
+        // A ship already standing here is cleared to go, not to land.
+        if s.at == Some(station) || plotted {
+            return;
+        }
+        let st = &self.stations[station];
+        let shown = st.target(pad).is_some_and(|to| give_pad(&self.world, &mut s.state, to, st.target_frame(), self.tick));
+        if !shown {
+            s.state.landing = None;
+        }
+    }
+
+    /// For ships that were cleared from far off, or that plotted a way elsewhere and thought again.
+    fn show_pads(&mut self) {
+        let lost = self.ships.iter().filter(|(_, s)| s.state.landing.is_none() && !s.state.on_ground());
+        let found = lost.filter_map(|(id, s)| {
+            let mut all = self.stations.iter().enumerate().filter(|(i, _)| s.at != Some(*i));
+            all.find_map(|(i, st)| Some((i, *id, st.tower.pad(s.item)?)))
+        });
+        for (station, ship, pad) in found.collect::<Vec<_>>() {
+            self.show_pad(station, ship, pad);
+        }
+    }
+
     fn say(&mut self, who: AccountId, channel: Channel, text: &str) -> Result<(), Refusal> {
         if text.trim().eq_ignore_ascii_case(TOW_WORD) {
             return self.ask_for_tow(who);
+        }
+        if bring_back::WORDS.iter().any(|w| text.trim().eq_ignore_ascii_case(w)) {
+            return self.ask_back(who);
         }
         let me = &self.people[&who];
         let (id, here) = (me.id, self.in_system(&me.pose()));
@@ -1417,6 +1480,8 @@ impl<S: Storage> Game<S> {
             lent: true,
             pilot: None,
             waiting: None,
+            queued: None,
+            stowed: None,
         };
         self.ships.insert(id, ship);
         if let Some(f) = &mut self.fleet {
@@ -1502,7 +1567,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::TooFar);
         }
         let open = ship.doors.heading(name) == 0.0;
-        if open && door.is_outer() && !ship.state.on_ground() {
+        if open && door.is_outer() && !self.can_leave(ship) {
             return Err(Refusal::NotAllowed);
         }
         self.ships.get_mut(&id).ok_or(Refusal::Gone)?.doors.set(name, open);
@@ -1527,7 +1592,7 @@ impl<S: Storage> Game<S> {
             };
             let mut doors = s.doors.clone();
             let mut told = Vec::new();
-            if !s.state.on_ground() {
+            if !self.can_leave(s) {
                 // Taking off shuts whatever leads outside.
                 for d in cabin.doors.iter().filter(|d| d.is_outer() && s.doors.heading(&d.name) > 0.0) {
                     doors.set(&d.name, false);
@@ -1550,6 +1615,9 @@ impl<S: Storage> Game<S> {
     }
 
     fn use_point(&mut self, who: AccountId, target: EntityId, name: &str) -> Result<(), Refusal> {
+        if rescue::is_pump(name) {
+            return self.fill_up(who, target, name);
+        }
         let i = self.building(target).ok_or(Refusal::Invalid)?;
         let ((built, doors), me) = (self.doors.get(i).ok_or(Refusal::Invalid)?, &self.people[&who]);
         let point = built.place.point(name).filter(|p| p.moves()).ok_or(Refusal::Invalid)?;
@@ -1665,6 +1733,14 @@ impl<S: Storage> Game<S> {
             let Some(p) = self.people.get_mut(&who) else { continue };
             (p.foot, p.fell_from) = (foot, None);
         }
+        // The canyon wall under Vantry's pads is too steep to climb.
+        let port = scene().iter().find(|b| b.name == "vantry");
+        let fallen: Vec<_> = self.people.iter().filter(|(_, p)| p.at_vantry && p.foot.grounded && p.foot.pos.y < VANTRY_LOW).map(|(who, _)| *who).collect();
+        for who in fallen {
+            let Some(foot) = port.and_then(|b| self.free_mark(b, "arrive")) else { continue };
+            let Some(p) = self.people.get_mut(&who) else { continue };
+            (p.foot, p.at_vantry) = (foot, false);
+        }
     }
 
     /// Puts someone somewhere, on their feet. For tests and moderators' tools.
@@ -1708,6 +1784,12 @@ impl<S: Storage> Game<S> {
                     self.find_crates();
                 }
             }
+            // Something found out: the card has a new note.
+            if let Notice::JobChanged { to, job, .. } | Notice::JobCount { to, job, .. } = &n {
+                if self.jobs.job(*job).is_some_and(|j| self.jobs.content().cases.contains_key(&j.def)) {
+                    screens.insert(*to);
+                }
+            }
             let (to, event) = match n {
                 Notice::JobChanged { to, job, stage } => (to, GameEvent::JobChanged { job, stage, done: false }),
                 Notice::JobCount { to, job, stage, done } => (to, GameEvent::JobCount { job, stage, done }),
@@ -1727,8 +1809,21 @@ impl<S: Storage> Game<S> {
             self.send(to, ToClient::Event(event));
         }
         for who in screens {
-            self.send(who, ToClient::Event(self.jobs.screen(who)));
+            self.send_screen(who);
         }
+    }
+
+    /// The job board as this player may see it.
+    fn send_screen(&mut self, who: AccountId) {
+        let mut screen = self.jobs.screen(who);
+        if let Some(c) = &self.cases {
+            c.add_notes(&self.jobs, &mut screen);
+        }
+        self.send(who, ToClient::Event(screen));
+    }
+    /// For tests.
+    pub fn cases(&self) -> Option<&Cases> {
+        self.cases.as_ref()
     }
 
     fn find_crates(&mut self) {
@@ -1823,6 +1918,7 @@ impl<S: Storage> Game<S> {
         }
         self.move_doors();
         self.move_ship_doors();
+        self.step_backs(&walks);
         self.limit_people(&mut walks);
         self.move_people(&walks);
         if self.fight.is_some() {
@@ -1847,6 +1943,8 @@ impl<S: Storage> Game<S> {
                     }
                 }
             }
+            self.help_arrivals();
+            self.show_pads();
             self.shut_empty_hangars();
             self.tend_embers();
             self.end_unused_loans();
@@ -1925,18 +2023,32 @@ impl<S: Storage> Game<S> {
     /// Job by job, the ships and tools that may be at the next point.
     fn visit_marks(&mut self, workers: &[Worker]) {
         let Some(marks) = self.marks.as_mut() else { return };
-        let mut visitors = Vec::new();
-        for (who, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
+        let crews: HashSet<AccountId> = self.jobs.with_marks().flat_map(|j| j.crew.iter().map(|c| c.who)).collect();
+        let mut visitors = HashMap::new();
+        for who in crews {
+            let Some(p) = self.people.get(&who).filter(|p| p.gone.is_none()) else { continue };
             // Only the pilot: a gate counts once, however many are aboard.
             let ship = p.seat.as_ref().filter(|s| s.name == PILOT).and_then(|s| self.ships.get(&s.ship));
-            let works = workers.iter().find(|w| w.who == *who).map(|w| (w.tool, w.eyes));
-            if ship.is_some() || works.is_some() {
-                visitors.push(Visitor { who: *who, ship: ship.map(|s| s.state.pose), works });
-            }
+            let theirs = self.ships.values().filter(|s| s.owner == who && s.state.on_ground());
+            visitors.insert(who, Visitor {
+                ship: ship.map(|s| s.state.pose),
+                works: workers.iter().find(|w| w.who == who).map(|w| (w.tool, w.eyes)),
+                feet: p.seat.is_none().then(|| p.pose()),
+                docked: theirs.filter_map(|s| Some((s.item, self.stations[s.at?].key))).collect(),
+            });
         }
         let (world, tick) = (&self.world, self.tick);
         let into = |p: &Pose, frame| world.change_frame(p, &Velocity::default(), frame, tick).map(|(p, _)| p);
-        marks.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64);
+        let told = self.cases.as_mut().map(|c| c.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64));
+        let mut lost = marks.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64);
+        match told {
+            Some(Ok(crew)) => lost.extend(crew),
+            Some(Err(e)) => log("investigations", e),
+            None => {}
+        }
+        for who in lost {
+            self.send_screen(who);
+        }
     }
 
     fn move_people(&mut self, walks: &HashMap<AccountId, FootInput>) {
@@ -1952,6 +2064,7 @@ impl<S: Storage> Game<S> {
                 (*who, foot)
             })
             .collect();
+        let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !self.can_leave(s)).map(|(id, _)| *id).collect();
         for (who, foot) in moved {
             let held = self.work.carried_by(who).and_then(|id| Some((id, self.work.get(id)?)));
             let mass = held.and_then(|(_, c)| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
@@ -1959,8 +2072,13 @@ impl<S: Storage> Game<S> {
             let Some(p) = self.people.get_mut(&who) else { continue };
             match (p.foot.frame, foot.frame) {
                 (_, FrameId::Interior(_)) => p.fell_from = None,
-                (FrameId::Interior(ship), _) if self.ships.get(&ship).is_some_and(|s| !s.state.on_ground()) => p.fell_from = Some((ship, self.tick)),
+                (FrameId::Interior(ship), _) if aloft.contains(&ship) => p.fell_from = Some((ship, self.tick)),
                 _ => {}
+            }
+            if foot.frame != FrameId::Body(body::VANTRY) {
+                p.at_vantry = false;
+            } else if foot.grounded && foot.pos.y > VANTRY_LOW {
+                p.at_vantry = foot.pos.length() < VANTRY_REACH;
             }
             p.foot = foot;
             if p.foot.carrying != held {
@@ -2099,7 +2217,8 @@ impl<S: Storage> Game<S> {
     fn ship_record(&self, s: &Ship) -> RecordChange {
         let elsewhere = self.stations.iter().enumerate().filter(|(i, _)| s.at != Some(*i));
         let pad = elsewhere.map(|(_, st)| st).find_map(|st| Some((st.id, st.tower.pad(s.item)?)));
-        let saved = SavedShip::of(&s.state, &s.levers, pad);
+        let mut saved = SavedShip::of(&s.state, &s.levers, pad);
+        saved.stowed = s.stowed;
         RecordChange::put(KIND_SHIP, key(s.item), serde_json::to_vec(&saved).expect("finite numbers"))
     }
 

@@ -140,7 +140,9 @@ fn deepest(built: &Built, doors: &Doors, outline: &[(DVec3, f64)], pos: DVec3, r
             if b.at.distance_squared(ball) > (r + size).powi(2) {
                 continue;
             }
-            if let Some(t) = touch(b, ball, *r).filter(|t| worst.as_ref().is_none_or(|w| t.depth > w.depth)) {
+            // A wing tip through the floor must not pull a ship lying on its side down after it.
+            let under = |t: &Touch| t.normal.y < -FLOOR && pos.y > b.at.y;
+            if let Some(t) = touch(b, ball, *r).filter(|t| !under(t)).filter(|t| worst.as_ref().is_none_or(|w| t.depth > w.depth)) {
                 worst = Some(t);
             }
         }

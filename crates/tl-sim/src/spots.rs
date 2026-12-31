@@ -149,6 +149,13 @@ fn facing(at: DVec3, heading: f64) -> DQuat {
     level(north * c + east * s, up)
 }
 
+/// Where visitors come into built places: free to stand on, and with a way on from there.
+pub fn ways_in() -> Vec<Pose> {
+    // A hub's marks for ships float in space, and a cell is no place to be put.
+    let good = |name: &str| for_people(name) && !name.starts_with("hangar_approach") && !name.starts_with("cell");
+    scene().iter().flat_map(|b| b.place.spawns.iter().filter(move |s| good(&s.name)).map(|s| b.out(s.at, s.rot()))).collect()
+}
+
 fn for_people(spawn: &str) -> bool {
     !["ship_", "pad_", "crate", "npc_", "queue", "hangar_origin"].iter().any(|p| spawn.starts_with(p))
 }
@@ -159,7 +166,9 @@ fn standing(b: &Built, name: &str) -> Option<Pose> {
         return Some(b.out(s.at, s.rot()));
     }
     let p = b.place.point(name)?;
-    Some(b.out(p.at, DQuat::from_rotation_y(p.yaw.to_radians())))
+    // A seam is marked by its middle, a metre up the rock.
+    let up = if p.kind == "seam" { 1.0 } else { 0.0 };
+    Some(b.out(p.at - DVec3::Y * up, DQuat::from_rotation_y(p.yaw.to_radians())))
 }
 
 impl Berth {

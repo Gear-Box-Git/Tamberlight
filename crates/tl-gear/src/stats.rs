@@ -117,7 +117,7 @@ pub fn fit(cat: &Catalogue, gun: &GunSpec, parts: &[String], seed: u64) -> Resul
         low_g_kick: 1.0,
         reload: gun.reload,
         flash: 1.0,
-        zoom: 1.0,
+        zoom: gun.zoom,
         capacity: gun.capacity,
         sees_heat: false,
         ranges: false,
@@ -160,7 +160,9 @@ pub fn fit(cat: &Catalogue, gun: &GunSpec, parts: &[String], seed: u64) -> Resul
         s.low_g_kick *= p.low_g_kick;
         s.reload *= p.reload;
         s.flash *= p.flash;
-        s.zoom = s.zoom.max(p.zoom);
+        if p.slot == Slot::Sight {
+            s.zoom = p.zoom; // it takes the place of the maker's own
+        }
         s.capacity = ((s.capacity as f64 * p.capacity).round() as u32).max(1);
         s.sees_heat |= p.sees_heat;
         s.ranges |= p.ranges;
@@ -181,22 +183,22 @@ pub struct Bar {
     pub better: Option<bool>,
 }
 
+impl Bar {
+    pub fn new(name: &'static str, before: f64, after: f64, high_is_good: bool) -> Self {
+        Self { name, before, after, better: ((before - after).abs() > 1e-9).then_some((after > before) == high_is_good) }
+    }
+}
+
 /// The seven bars for changing from one fit to another.
 pub fn compare(before: &Stats, after: &Stats) -> [Bar; 7] {
-    let bar = |name, a: f64, b: f64, high_is_good: bool| Bar {
-        name,
-        before: a,
-        after: b,
-        better: ((a - b).abs() > 1e-9).then_some((b > a) == high_is_good),
-    };
     [
-        bar("Damage", before.damage, after.damage, true),
-        bar("Kick", before.kick, after.kick, false),
-        bar("Aim speed", before.aim_s, after.aim_s, false),
-        bar("Accuracy", 1.0 / before.spread, 1.0 / after.spread, true),
-        bar("Noise", before.noise_m, after.noise_m, false),
-        bar("Weight", before.weight_g, after.weight_g, false),
-        bar("Through armour", before.pierce, after.pierce, true),
+        Bar::new("Damage", before.damage, after.damage, true),
+        Bar::new("Kick", before.kick, after.kick, false),
+        Bar::new("Aim speed", before.aim_s, after.aim_s, false),
+        Bar::new("Accuracy", 1.0 / before.spread, 1.0 / after.spread, true),
+        Bar::new("Noise", before.noise_m, after.noise_m, false),
+        Bar::new("Weight", before.weight_g, after.weight_g, false),
+        Bar::new("Through armour", before.pierce, after.pierce, true),
     ]
 }
 

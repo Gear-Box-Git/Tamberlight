@@ -7,7 +7,7 @@ extends SceneTree
 
 const PORT := 28312
 
-var ui: UiRoot
+var ui: CanvasLayer ## a UiRoot, but naming it here would load it before the Game node is known
 var ok := true
 var server := -1
 
@@ -35,7 +35,7 @@ func _run() -> void:
 	var money: int = ui.state.money
 
 	ui.open("jobs")
-	var way := ui.screen.find_children("*", "UiFillButton", true, false).filter(func(b: Button) -> bool: return b.get_meta("key") == "go:trade")
+	var way: Array = ui.screen.find_children("*", "UiFillButton", true, false).filter(func(b: Button) -> bool: return b.get_meta("key") == "go:trade")
 	_say(way.size() == 1, "the job board leads to the shop")
 	way[0].pressed.emit()
 	var shop := func() -> Dictionary: return ui.state.deals.get("shop", {})

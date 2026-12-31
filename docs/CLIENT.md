@@ -66,6 +66,10 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 | `is_testing() -> bool`, `has_preview(name) -> bool` | About the world being played |
 | `test_places() -> Array`, `test_ships() -> Array` | What the menu lists |
 
+## Stuck players
+
+"Bring me back" in the menu, or `/back` or `/stuck` in chat, is the way out for someone on foot who fell off or got shut in: `Action::BringBack`, answered with `GameEvent::Back`. The rules and their limits are in `crates/tl-server/src/bring_back.rs`. It puts people on the marks (`spawns`) that a building's file has for people, so a new building needs at least one with room to walk; `crates/tl-server/tests/bring_back.rs` tries every one of them, and every place of the test menu.
+
 ## Shape of the dictionaries
 
 They mirror the Rust types in `crates/tl-core`, so that is where to look up fields.

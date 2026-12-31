@@ -59,12 +59,15 @@ fn every_point_is_in_the_clear() {
                     let far = tl_sim::scene().iter().filter(|b| b.pose.frame == at.frame && b.name != "vantry").map(|b| b.pose.pos.distance(at.pos)).fold(f64::INFINITY, f64::min);
                     assert!(far > 280.0 + m.radius, "{key} {i}: {far} m from a building");
                     assert!(ground.is_none_or(|g| g.height > m.radius + 40.0), "{key} {i}: {ground:?}");
+                    assert!(m.under.is_none_or(|y| y > at.pos.y + m.radius), "{key} {i}: seen while going through it");
                     if let Some(o) = marks[..i].last() {
                         let apart = o.pose().pos.distance(at.pos);
                         assert!((m.radius * 2.0..1_600.0).contains(&apart), "{key} {i}: {apart} m from the last");
                     }
                 }
                 By::Tool(_) => assert!(ground.is_some_and(|g| g.height < 3.0), "{key} {i}: nobody can stand by it, {ground:?}"),
+                By::Foot | By::Boarding => assert!(ground.is_some_and(|g| g.height.abs() < 0.6), "{key} {i}: not on the floor, {ground:?}"),
+                By::Landed => {}
             }
         }
     }
@@ -159,7 +162,7 @@ fn a_ship_has_to_stay_for_a_survey() {
 #[test]
 fn work_with_the_hand_tool_is_done_point_by_point() {
     let all = content();
-    let by_hand = all.marks.iter().filter(|(_, m)| m.iter().all(|m| m.by != By::Ship));
+    let by_hand = all.marks.iter().filter(|(k, m)| m.iter().all(|m| matches!(m.by, By::Tool(_) | By::Foot)) && !all.cases.contains_key(*k) && all.jobs[*k].crates == 0);
     let mut played = 0;
     for (def, marks) in by_hand {
         let mut g = open(&MemoryStorage::new(), 1_000);
@@ -168,15 +171,22 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         let job = accept(&mut g, def);
         let before = g.jobs().ledger().credits(ANN);
         for (i, m) in marks.iter().enumerate() {
-            let By::Tool(head) = m.by else { unreachable!() };
             let there = m.pose();
             let n = marks[..i].iter().filter(|o| o.step == m.step).count() as u32;
             let state = |g: &G| g.jobs().job(job).map(|j| (j.stage, j.count()));
             assert_eq!(state(&g), Some((m.step, n)), "{def} {i}");
+            let By::Tool(head) = m.by else {
+                g.move_person(ANN, there);
+                for _ in 0..((m.seconds + 1.0) * 30.0) as u32 {
+                    g.step(|_, _| Control::Foot(FootInput::default()));
+                }
+                assert_ne!(state(&g), Some((m.step, n)), "{def} {i}: nobody can walk to it");
+                continue;
+            };
             let work = |g: &mut G, tool, side: DVec3| {
                 let feet = Pose { frame: there.frame, pos: (there.pos + side * 1.8).with_y(0.35), rot: DQuat::IDENTITY };
                 g.move_person(ANN, feet);
-                let look = there.pos - (feet.pos + DVec3::Y * 1.4);
+                let look = m.aim().pos - (feet.pos + DVec3::Y * 1.4);
                 let input = FootInput { tool: Some(tool), trigger: true, yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
                 for _ in 0..((m.seconds + 1.0) * 30.0) as u32 {
                     g.step(|_, _| Control::Foot(input));
@@ -194,7 +204,98 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         assert_eq!(g.jobs().ledger().credits(ANN) - before, all.jobs[def].pay, "{def}");
         played += 1;
     }
-    assert!(played >= 7);
+    assert!(played >= 9);
+}
+
+/// Sets a ship down on a port's first pad, as if it had come from far away.
+fn land(g: &mut G, ship: tl_core::ItemId, port: u16) {
+    let ground = port == tl_world::body::VANTRY;
+    let pad = tl_sim::pads(port)[0];
+    let above = Pose { pos: pad.pos + DVec3::Y * if ground { 30.0 } else { 4.0 }, ..pad };
+    let home = FrameId::Body(if ground { tl_world::body::ORU } else { port });
+    let (above, _) = g.world.change_frame(&above, &Default::default(), home, g.tick()).unwrap();
+    // Clear of the ground first, or the server never sees it leave.
+    let mode = if ground { FlightMode::Air } else { FlightMode::Work };
+    g.ship_mut(ship).unwrap().pose = Pose { pos: above.pos + above.rot * DVec3::Y * 1_000.0, ..above };
+    g.step(|_, _| Control::Pilot(PilotInput { mode, ..Default::default() }));
+    let s = g.ship_mut(ship).unwrap();
+    (s.pose, s.vel, s.visible.panels) = (above, Default::default(), 0.0);
+    s.visible.mode = mode;
+    let down = PilotInput { translate: if ground { DVec3::NEG_Y * 0.4 } else { DVec3::ZERO }, lift_engines: ground, gear_down: true, mode, ..Default::default() };
+    for _ in 0..1_800 {
+        g.step(|_, _| Control::Pilot(down));
+        if g.ship(ship).unwrap().1.on_ground() {
+            return;
+        }
+    }
+    let s = g.ship(ship).unwrap().1;
+    panic!("never came down at {port}: {:?} {:?}, pad {pad:?}", s.pose, s.vel);
+}
+/// Into the pilot's seat.
+fn sit_down(g: &mut G, ship: tl_core::ItemId) {
+    let id = g.ship(ship).unwrap().0;
+    let seat = tl_sim::cabin::cabin("tern").unwrap().seat("seat_pilot").unwrap().pos;
+    g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: seat, rot: DQuat::IDENTITY });
+    g.request(ANN, TxId(rand::random()), Action::Interact { target: id, point: "seat_pilot".into() }).unwrap();
+}
+fn stage(g: &G, job: u64) -> Option<(u8, u32)> {
+    g.jobs().job(job).map(|j| (j.stage, j.count()))
+}
+fn wait(g: &mut G, seconds: u32) {
+    for _ in 0..seconds * 30 {
+        g.step(|_, _| Control::None);
+    }
+}
+
+#[test]
+fn passengers_come_aboard_and_are_set_down() {
+    use tl_world::body::{CORRIN, VANTRY};
+    // Home from Vantry: nobody boards until a ship stands there, nor gets off anywhere else.
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    let def = "passengers_the_late_shift";
+    let job = accept(&mut g, def);
+    let points = marks(def);
+    g.move_person(ANN, points[0].pose());
+    wait(&mut g, 4);
+    assert_eq!(stage(&g, job), Some((0, 0)), "aboard what?");
+    sit_down(&mut g, ship);
+    land(&mut g, ship, VANTRY);
+    for m in &points[..3] {
+        g.move_person(ANN, m.pose());
+        wait(&mut g, 3);
+    }
+    assert_eq!(stage(&g, job).unwrap().0, 1);
+    for fact in [Fact::Sat { who: ANN, ship }, Fact::Cleared { ship, station: "vantry" }, Fact::Left { ship, station: "vantry" }, Fact::Burning { ship }] {
+        g.tell_jobs(fact);
+    }
+    wait(&mut g, 4);
+    assert_eq!(stage(&g, job), Some((4, 0)), "still at Vantry");
+    let before = g.jobs().ledger().credits(ANN);
+    sit_down(&mut g, ship);
+    land(&mut g, ship, CORRIN);
+    wait(&mut g, 4);
+    assert_eq!(stage(&g, job), None);
+    assert!(g.jobs().ledger().credits(ANN) > before);
+
+    // Down from Corrin, and on foot to the street.
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    let def = "passengers_first_time_down";
+    let job = accept(&mut g, def);
+    wait(&mut g, 8);
+    assert_eq!(stage(&g, job).unwrap().0, 1);
+    for fact in [Fact::Left { ship, station: "corrin" }, Fact::Burning { ship }, Fact::InAir { ship, body: "oru" }, Fact::Landed { ship, station: "vantry" }] {
+        g.tell_jobs(fact);
+    }
+    assert_eq!(stage(&g, job).unwrap().0, 5);
+    g.move_person(ANN, marks(def)[1].pose());
+    wait(&mut g, 3);
+    assert_eq!(stage(&g, job), None);
 }
 
 /// Every course flown on the ship's own controls by a careful pilot who uses only the small engines,
@@ -242,4 +343,72 @@ fn a_careful_pilot_gets_round_every_course() {
             assert!(percent > score.otherwise && percent < 100, "{def}: {seconds} s earns {percent} percent");
         }
     }
+}
+
+/// Every case solved by reading the notes, with one wrong name on the way, and a restart in the middle.
+#[test]
+fn a_case_is_solved_from_what_was_found_out() {
+    let all = content();
+    let mut picked = std::collections::BTreeSet::new();
+    for (def, case) in all.cases.iter().flat_map(|c| [c; 6]) {
+        let disk = MemoryStorage::new();
+        let mut g = open(&disk, 1_000);
+        g.join(ANN, "Ann").unwrap();
+        g.step(|_, _| Control::None);
+        let job = accept(&mut g, def);
+        let before = g.jobs().ledger().credits(ANN);
+        let hold_from = |g: &mut G, m: &Mark, seconds: f64, side: DVec3| {
+            let feet = Pose { frame: m.pose().frame, pos: (m.pose().pos + side * 1.8).with_y(0.35), rot: DQuat::IDENTITY };
+            g.move_person(ANN, feet);
+            let look = m.aim().pos - (feet.pos + DVec3::Y * 1.4);
+            let input = FootInput { tool: Some(ToolHead::Scan), trigger: true, yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
+            for _ in 0..(seconds * 30.0) as u32 {
+                g.step(|_, _| Control::Foot(input));
+            }
+        };
+        let hold = |g: &mut G, m: &Mark, seconds: f64| hold_from(g, m, seconds, DVec3::X);
+        // From whichever side has room to stand.
+        let scan = |g: &mut G, m: &Mark, seconds: f64| {
+            let before = stage(g, job);
+            assert!([DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].into_iter().any(|side| {
+                hold_from(g, m, seconds, side);
+                stage(g, job) != before
+            }), "{def}: cannot scan {m:?}");
+        };
+        let notes = |g: &mut G| {
+            g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(GameEvent::Jobs { active, .. }) = m { active.into_iter().next() } else { None }).next_back().map(|c| c.notes)
+        };
+        for m in &all.marks[def][..case.clues.len()] {
+            scan(&mut g, m, 3.5);
+        }
+        assert_eq!(notes(&mut g).unwrap().len(), case.clues.len(), "{def}: the clues and nothing else");
+        drop(g);
+        let mut g = open(&disk, 1_000);
+        g.join(ANN, "Ann").unwrap();
+        for m in &all.marks[def][case.clues.len()..] {
+            scan(&mut g, m, 2.5);
+        }
+        // Work it out as a player does, from the words alone.
+        let known = notes(&mut g).unwrap();
+        let (clues, people) = known.split_at(case.clues.len());
+        let found: Vec<&str> = clues.iter().map(|c| c.split_once(": ").unwrap().1.trim_end_matches('.')).collect();
+        let fits: Vec<usize> = (0..people.len()).filter(|i| found.iter().all(|f| people[*i].contains(f))).collect();
+        let [culprit] = fits[..] else { panic!("{def}: {known:?} fits {fits:?}") };
+        assert_eq!(g.cases().unwrap().culprit(job), Some(culprit));
+        picked.insert((def, culprit));
+
+        let at: Vec<Mark> = case.people(2, 5.0).collect();
+        let wrong = (culprit + 1) % at.len();
+        hold(&mut g, &at[wrong], 4.0);
+        assert_eq!(g.jobs().job(job).unwrap().lost, 0, "only a look");
+        hold(&mut g, &at[wrong], 12.0);
+        let loses = all.jobs[def].mishaps[0].loses;
+        assert_eq!(g.jobs().job(job).unwrap().lost, loses, "{def}: once for each person");
+        let known = notes(&mut g).unwrap();
+        assert!(known.iter().any(|n| *n == format!("It was not {}.", case.suspects[wrong].name)) && known.last().unwrap().contains(&format!("lost {loses} percent")), "{known:?}");
+        hold(&mut g, &at[culprit], 5.5);
+        assert!(g.jobs().job(job).is_none(), "{def}");
+        assert_eq!(g.jobs().ledger().credits(ANN) - before, all.jobs[def].pay * i64::from(100 - loses) / 100);
+    }
+    assert!(picked.len() > 2, "the same one every time: {picked:?}");
 }

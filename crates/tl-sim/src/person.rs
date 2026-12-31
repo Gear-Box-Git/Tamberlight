@@ -587,6 +587,7 @@ mod tests {
             let way: &[(f64, f64)] = match room(seat.pos).unwrap().as_str() {
                 "cockpit" => &[(0.0, -15.2)],
                 // Round the end of the table.
+                "galley" if seat.pos.x > 0.0 && seat.pos.z < -2.7 => &[(-0.28, -3.63), (-1.15, -2.7)],
                 "galley" if seat.pos.x > 0.0 => &[(1.4, -1.6), (-1.15, -1.6)],
                 "galley" => &[(-1.15, -2.7)],
                 "lobby" => &[(0.0, -11.0)],

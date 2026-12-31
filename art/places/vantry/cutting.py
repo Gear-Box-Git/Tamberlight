@@ -14,7 +14,7 @@ from .port import WALK, way_in
 
 X0, X1, Z0, Z1 = 44.0, 68.0, 43.0, 65.0   # the yard's floor
 TURN = 3.0                                 # radius of its two inner corners
-TOE = 0.35                                 # the solid boxes stand this far in front of the mean rock face
+TOE = 0.1                                  # the solid boxes stand this far in front of the mean rock face
 SEAMS = [("s", 50.0), ("s", 55.5), ("s", 61.0), ("e", 47.25), ("e", 51.75), ("e", 56.25), ("e", 60.75), ("n", 61.0), ("n", 55.5), ("n", 50.0)]
 
 

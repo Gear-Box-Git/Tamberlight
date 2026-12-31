@@ -22,6 +22,7 @@ const SITES := [7]
 const BODIES := {1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
 
 ## Cleared this close to the pad, you are on it and leaving, not landing.
+const LANDING_FINE := 250 ## as in data/jobs/new_player.ron, which a test compares
 const ON_PAD := 300.0
 ## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
 const DOOR_SECONDS := {"Corrin Ring": 14.0}
@@ -122,8 +123,12 @@ func _on_reply(seq: int, refusal: String) -> void:
 	if refusal == "":
 		return
 	var words := UiWords.refusal(refusal)
-	if how != "":
+	if how == "back":
+		words = UiWords.BACK.get(refusal, words)
+	elif how != "":
 		words = "Only the pilot can set a course, from the pilot's seat" if state.context != "pilot" else UiWords.COURSE[how].get(refusal, words)
+	elif refusal == "NoSpace" and state.prompts.any(func(p: Dictionary) -> bool: return str(p.get("text", "")).begins_with("Fill the ship's tank")):
+		words = "The tank is full already"
 	state.notice.emit(words, "attention")
 
 
@@ -323,7 +328,9 @@ func request(action: Dictionary) -> void:
 	elif game != null and game.has_method("request"):
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
-		game.call("request", action)
+		var seq: Variant = game.call("request", action)
+		if action.get("type") == "BringBack" and seq is int and seq >= 0:
+			_courses[seq] = "back"
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
 
@@ -396,6 +403,9 @@ func on_event(e: Variant) -> void:
 			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
+		"Back":
+			var news := UiWords.back(variant(b["value"]))
+			state.notice.emit(news[0], news[1])
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null
@@ -421,6 +431,9 @@ func on_event(e: Variant) -> void:
 			var log: Array = state.money_log.duplicate()
 			log.push_front({"text": "Payment" if b["amount"] >= 0 else "Cost", "amount": b["amount"], "when": state.clock})
 			state.take({"money_log": log.slice(0, 50)})
+			if b["amount"] == -LANDING_FINE and state.context == "pilot":
+				state.notice.emit("250 credits taken. That is the tower's fine for landing without asking", "attention")
+				return
 			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "attention")
 		"JobChanged":
 			if b["done"]:

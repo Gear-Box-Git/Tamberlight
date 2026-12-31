@@ -9,6 +9,7 @@ extends Node3D
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --fleet=FOLDER  with --preview=ships, borrow every ship in turn, fly it a little, save pictures, then quit
 ##   -- --outside        start with the view behind the ship
+##   -- --speed-test     time the fixed views, as F5 on the title does, then quit; =hangar,hold for only those
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
 const FOV := 75.0
@@ -52,6 +53,8 @@ func _ready() -> void:
 		elif arg == "--walkabout":
 			walkabout = true
 			at_home = true
+		elif arg.begins_with("--speed-test"):
+			_time_views()
 		elif arg == "--try-all":
 			try_all = true
 		elif arg == "--at-home":
@@ -171,6 +174,15 @@ class Levers:
 				Game.set_pilot(ui.controls.pilot_input(dt))
 			"gunner":
 				Game.set_pilot(ui.controls.gunner_input(dt))
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5 and not ui.state.connected:
+		_time_views()
+
+
+func _time_views() -> void:
+	get_tree().change_scene_to_file.call_deferred(SpeedTest.SCENE)
 
 
 func _process(dt: float) -> void:

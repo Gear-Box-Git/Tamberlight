@@ -1,10 +1,10 @@
-use crate::frames::{change_ship_frame, frame_for};
+use crate::frames::{change_ship_frame, frame_for_ship};
 use crate::hull::{stop_at_rocks, stop_at_walls, AllDoors};
 use crate::scene::{indoors, inside};
 use glam::DVec3;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{Ground, ShipSpec, ShipState};
-use tl_world::{Env, Environment, World};
+use tl_world::{data::Kind, Env, Environment, World};
 
 /// Moves a ship from the tick before `tick` to `tick`.
 pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
@@ -25,6 +25,7 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     if env.ground == land {
         env.ground = land.map(|g| if spec.size.x < LONG { under_feet(world, &ship.pose, spec, g, tick) } else { land_below(world, &ship.pose, spec, tick).unwrap_or(g) });
     }
+    env.crowded = crowded(world, ship, &env, spec, tick);
     let from = ship.pose;
     let plotted = fly(ship, &env);
     stop_at_walls(world, doors, ship, from, spec, tick);
@@ -32,8 +33,22 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     if !plotted {
         stop_at_rocks(world, ship, from.pos, spec, tick);
     }
-    let to = frame_for(world, &ship.pose, plotted || ship.burn.is_some(), tick);
+    let to = frame_for_ship(world, ship, plotted, tick);
     change_ship_frame(world, ship, to, tick);
+}
+
+/// Room to leave round a station's own size before a ship turns by itself, metres.
+const ELBOW_ROOM: f64 = 200.0;
+
+/// Whether the ship could hit something by turning on the spot.
+fn crowded(world: &World, ship: &ShipState, env: &Env, spec: &ShipSpec, tick: Tick) -> bool {
+    let length = spec.size.max_element();
+    if env.ground.is_some_and(|g| g.height < length) {
+        return true;
+    }
+    let Some((here, _)) = world.change_frame(&ship.pose, &Velocity::default(), FrameId::System, tick) else { return false };
+    let mut stations = world.bodies().iter().filter(|b| b.kind == Kind::Station);
+    stations.any(|b| world.body_pose(b.id, tick).pos.distance(here.pos) < b.radius + length + ELBOW_ROOM)
 }
 
 /// Higher than this and nobody needs to know what is below.
@@ -164,7 +179,7 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pad_target;
+    use crate::{frame_for, pad_target};
     use crate::scene;
     use glam::DQuat;
     use tl_flight::LandingTarget;
@@ -200,6 +215,30 @@ mod tests {
         assert_eq!(frames, [FrameId::System, FrameId::Body(body::ORU)]);
         // The pad came along: still at Oru's centre.
         assert!(s.landing.unwrap().pos.length() < 0.01);
+    }
+
+    #[test]
+    fn a_plotted_ship_does_not_turn_or_light_inside_a_station() {
+        let (world, spec) = (World::tamber(), ShipSpec::tern());
+        let home = crate::pads(body::CORRIN)[0];
+        let out = home.pos.normalize();
+        for (pose, free) in [
+            (Pose { pos: home.pos + home.up() * spec.standing_height(), ..home }, false),
+            (Pose { pos: home.pos + home.up() * 8.0, ..home }, false),
+            (Pose { pos: out * 400.0, ..home }, false),
+            (Pose { pos: out * 1_500.0, ..home }, true),
+        ] {
+            let mut s = ShipState::new(pose, &spec);
+            crate::plot_burn(&world, &mut s, &spec, body::VANTRY, Tick(0)).unwrap();
+            let start = s.pose.rot;
+            let input = PilotInput { mode: tl_core::ship::FlightMode::Travel, panels_open: true, throttle: 1.0, gear_down: true, ..Default::default() };
+            for t in 1..=30 * 30 {
+                step_ship(&mut s, &input, &spec, &world, &AllDoors::default(), Tick(t));
+            }
+            let turned = start.angle_between(s.pose.rot);
+            assert_eq!(s.burn.unwrap().elapsed.is_some(), free, "{}: turned {turned}", pose.pos);
+            assert!(s.hull > 0.999 && (free || turned < 0.05), "{}: hull {}, turned {turned}", pose.pos, s.hull);
+        }
     }
 
     #[test]
@@ -285,6 +324,25 @@ mod tests {
             assert!(nearest > 34.0, "at {speed} m/s it got to {nearest}");
             assert!(speed < 100.0 || s.hull < 0.2, "a hard crash hurts: {}", s.hull);
         }
+    }
+
+    #[test]
+    fn a_pad_can_be_given_from_high_above_its_moon() {
+        let world = World::tamber();
+        let (pad, oru) = (pad_target(&world, body::VANTRY, 0).unwrap(), FrameId::Body(body::ORU));
+        let up = |r: f64| Pose { frame: FrameId::System, pos: world.body_pose(body::ORU, Tick(0)).pos + DVec3::X * r, rot: DQuat::IDENTITY };
+        // Where a crossing ends is far outside the air.
+        let mut s = ShipState::new(up(391_000.0), &ShipSpec::tern());
+        assert_eq!(frame_for(&world, &s.pose, false, Tick(0)), FrameId::System);
+        assert!(crate::give_pad(&world, &mut s, pad, oru, Tick(0)));
+        assert_eq!((s.pose.frame, s.landing.is_some()), (oru, true));
+        assert_eq!(frame_for_ship(&world, &s, false, Tick(0)), oru);
+        // A plot for somewhere else, or no pad any more, lets it go.
+        assert_eq!(frame_for_ship(&world, &s, true, Tick(0)), FrameId::System);
+        s.landing = None;
+        assert_eq!(frame_for_ship(&world, &s, false, Tick(0)), FrameId::System);
+        let mut far = ShipState::new(up(2_000_000.0), &ShipSpec::tern());
+        assert!(!crate::give_pad(&world, &mut far, pad, oru, Tick(0)) && far.landing.is_none());
     }
 
     #[test]
@@ -402,6 +460,18 @@ mod hangar_tests {
             y.fly(&mut s, DVec3::Y, 0.0, up);
             y.fly(&mut s, OUT, 0.0, 14.0);
             assert!(y.at(&s).z < -80.0 && s.hull > 0.9, "rose for {up} s: at {}, hull {}", y.at(&s), s.hull);
+        }
+    }
+
+    #[test]
+    fn a_dead_ship_on_its_side_stays_on_the_floor() {
+        for (roll, pitch) in [(0.6, 0.0), (-0.9, 0.0), (1.4, 0.0), (3.0, 0.0), (0.0, 0.5), (0.5, -0.4)] {
+            let mut y = yard(false, false);
+            let mut s = y.tern(DVec3::Y * 6.0, 0.0);
+            s.pose.rot *= DQuat::from_euler(glam::EulerRot::XYZ, pitch, 0.0, roll);
+            (s.hull, s.fuel) = (0.0, 0.0);
+            y.fly(&mut s, DVec3::ZERO, 0.0, 10.0);
+            assert!(y.at(&s).y > 0.5 && y.at(&s).length() < 25.0, "rolled {roll}, nose {pitch}: at {}", y.at(&s));
         }
     }
 

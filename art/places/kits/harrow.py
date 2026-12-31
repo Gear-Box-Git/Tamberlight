@@ -14,6 +14,7 @@ from ..vantry import goods as VG
 from ..vantry.cutting import tub
 from ..kit.mesh import I3, Mesh, align_y, rx, ry, rz, smooth_path
 from ..kit.place import Kit
+from ..kit.screens import page
 from .station import stairs
 
 KIT = Kit("harrow")
@@ -857,23 +858,31 @@ def hp_counter(m):
     m.collide((3.7, 2.95, 0.8), (0, 1.475, 0)).collide((3.7, 2.6, 0.5), (0, 1.3, -1.75))
 
 
-@piece(far=90)
-def hp_job_board(m):
-    """Steel board with paper slips and one lit screen. Hang it with its back on a wall at z=0."""
+YARD_SLIPS = ("h_welder", "h_oreboat", "h_boots", "h_meet", "h_rock", "h_cook", "h_sell", "h_safety", "h_lorry", "h_breaker")  # may hang in any yard
+OWN_SLIPS = {  # and these only in their own place
+    "ice_rig": ("h_ice_melt", "h_ice_cold", "h_ice_fish"), "depot": ("h_dep_fork", "h_dep_count", "h_dep_door"),
+    "garage": ("h_gar_tyre", "h_gar_tea", "h_gar_rover"), "pithead": ("h_pit_cage", "h_pit_lamp", "h_pit_bird"),
+    "breakers": ("h_brk_cut", "h_brk_found", "h_brk_plate"), "refinery": ("h_ref_hot", "h_ref_pour", "h_ref_pier")}
+
+
+def job_board(m, k, own):
+    """Steel board with nine paper slips and one lit screen. Hang it with its back on a wall at z=0."""
     m.box("yellow", (2.2, 1.3, 0.05), (0, 1.75, 0.03), bevel=0.015, color=YEL)
     m.box("steel_dark", (2.08, 1.18, 0.02), (0, 1.75, 0.055), bevel=0)
     m.text("paint_white", "WORK", 0.13, (-0.96, 2.14, 0.066), depth=0.003, align="l", track=0.2)
     m.box("black", (0.8, 0.86, 0.05), (0.58, 1.68, 0.075), bevel=0.012)
-    m.box("screen_lit", (0.7, 0.74, 0.01), (0.58, 1.7, 0.1), bevel=0, color=0.6)
-    for i in range(5):
-        m.box("black", (0.3 + 0.07 * (i % 3), 0.022, 0.003), (0.42 + 0.035 * (i % 3), 1.95 - 0.11 * i, 0.107), bevel=0)
-    g = np.random.default_rng(3)
-    for i in range(3):
-        for j in range(3):
-            m.box("paint_white", (0.27, 0.2, 0.003), (-0.8 + 0.34 * i, 1.92 - 0.26 * j, 0.068), rz(8 * (g.random() - 0.5)), bevel=0,
-                  color=("#E8DFC8", "#D9C48A", "#D8D6D0")[g.integers(3)])
-            m.sphere("red", 0.012, (-0.8 + 0.34 * i, 2.0 - 0.26 * j, 0.072), seg=6, rings=3)
+    page(m, "harrow", (0.7, 0.74), (0.58, 1.7, 0.102))
+    g = np.random.default_rng(3 + k)
+    yard = [YARD_SLIPS[(3 * k + i) % 10] for i in range(6)]
+    slips = [own[0], yard[0], yard[1], yard[2], own[1], yard[3], yard[4], yard[5], own[2]]
+    for i, sheet in enumerate(slips):
+        m.printed("harrow", sheet, (-0.83 + 0.315 * (i % 3), 1.965 - 0.27 * (i // 3), 0.065), rz(5 * (g.random() - 0.5)),
+                  hold=("one", "two", "tape")[(i + k) % 3], curl=0.012, lean=1 - 2 * (i % 2), pins=i + k)
     m.collide((2.2, 1.3, 0.1), (0, 1.75, 0.05))
+
+
+for _k, (_place, _own) in enumerate(OWN_SLIPS.items()):
+    piece(f"hp_job_board_{_place}", far=90)(lambda m, k=_k, own=_own: job_board(m, k, own))
 
 
 @piece(far=120)

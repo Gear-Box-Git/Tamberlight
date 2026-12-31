@@ -16,7 +16,10 @@ class Someone:
 	var parts: Array[String] = []
 	var spec := {}
 	var hold := "Lowered"
-	var pieces: Array = []
+	var pieces: Array = [] ## [id, how worn it is in tenths]
+	var paint: Array[Color] = []
+	var number := -1
+	var guns: Array = [] ## carried and not in hand: [id, parts]
 	var how := "Up"
 	var wanted := false
 	# What is on the rig now.
@@ -24,8 +27,11 @@ class Someone:
 	var gun: GunModel
 	var worn: Array[Node3D] = []
 	var hat: Array[Node3D] = []
+	var stow: PackStow
+	var sling: GunSling
 	var raised := 0.0
 	var aimed := 0.0
+	var scoped := false
 	var jolt := 0.0
 	var sway := 0.0
 	var layer := -1
@@ -58,12 +64,22 @@ func hold(id: int, gun: Variant, how_held: String) -> void:
 		_drop_gun(s)
 
 
-func wear(id: int, pieces: Array) -> void:
+func wear(id: int, pieces: Array, paint: Array[Color] = [], number := -1) -> void:
 	var s := _who(id)
 	s.pieces = pieces
+	s.paint = paint
+	s.number = number
 	_undress(s)
 	if s.rig != null:
 		_dress(s)
+
+
+## Guns on the back and hip.
+func sling(id: int, guns: Array) -> void:
+	var s := _who(id)
+	s.guns = guns
+	if s.rig != null:
+		_hang_guns(s)
 
 
 func set_how(id: int, value: String) -> void:
@@ -107,6 +123,20 @@ func aimed_of(id: int) -> float:
 	return _all[id].aimed if _all.has(id) else 0.0
 
 
+## Whether the view is from this person's own eyes.
+func from_the_eyes(id: int, camera: Camera3D) -> bool:
+	var rig: PersonRig = _entities.people.get(id)
+	return rig != null and camera.global_position.distance_to(rig.eye_transform().origin) < PersonCamera.HEAD_CLEAR
+
+
+## Looking through a scope, the player's own gun and hands would be in front of the picture, so they are hidden.
+func scoped(id: int, on: bool) -> void:
+	var s := _who(id)
+	if s.scoped != on and s.rig != null:
+		s.scoped = on
+		s.rig.visible = not on
+
+
 func jolt(id: int, degrees: float) -> void:
 	_who(id).jolt += degrees
 
@@ -120,7 +150,7 @@ func gun_event(id: int, event: String, value: int) -> void:
 ## Where the shot leaves the gun, or the person's chest when they have none that can be seen.
 func muzzle(id: int) -> Vector3:
 	var g := gun_of(id)
-	if g != null and g.is_visible_in_tree():
+	if g != null and (g.is_visible_in_tree() or _all[id].scoped):
 		return g.point("muzzle").global_position
 	var t := Game.transform_of(id)
 	return t * Vector3(0.12, 1.35, -0.4)
@@ -150,14 +180,21 @@ func step(dt: float, me: int, limbs: Array, camera: Camera3D) -> void:
 		if id == me:
 			# Limbs in the server's order: head, chest, left arm, right arm, left leg, right leg.
 			rig.set_hurt(1.0 - limbs[4], 1.0 - limbs[5], 1.0 - limbs[2], 1.0 - limbs[3])
-		var inside := id == me and camera.global_position.distance_to(rig.eye_transform().origin) < PersonCamera.HEAD_CLEAR
+		if s.stow != null:
+			var ship: ShipModel = _entities.ships.get(Game.ship_of(id))
+			var seat: String = _entities.seats.get(id, "")
+			s.stow.room = PackStow.room_behind(ship.data.name, seat) if ship != null and seat != "" else -1.0
+		var inside := id == me and from_the_eyes(id, camera)
 		for h in s.hat:
-			h.visible = not inside
+			h.visible = not inside and _entities.has_helmet_on(id)
 		if s.layer != rig.light_layer:
 			s.layer = rig.light_layer
 			_light(rig.tool_mount(), s.layer)
 			for piece in s.worn:
 				_light(piece, s.layer)
+			if s.sling != null:
+				for held in s.sling.held():
+					_light(held, s.layer)
 
 
 func _pose(s: Someone, dt: float, own: bool) -> void:
@@ -203,22 +240,52 @@ func _dress(s: Someone) -> void:
 	var skeleton := s.rig.get_skeleton()
 	if skeleton == null:
 		return
-	for id: String in s.pieces:
-		var w := id.split("_")
+	# The shared suit's own plates and pack never show on someone dressed from a locker. Its boots and helmet do
+	# until they have others, because the pressure suit has no feet and nobody goes out without a helmet.
+	var covered := PackedStringArray(["plates", "pack"] if s.pieces else [])
+	for p: Array in s.pieces:
+		var w: PackedStringArray = p[0].split("_")
+		if w[2] == "pressure":
+			SuitLook.dress(s.rig, w[0])
 		# Suits worn under the armour have no model of their own.
-		if w.size() != 3 or not w[2] in ArmourModel.SLOTS or not ResourceLoader.exists(ArmourModel.FILE % [w[0], w[1], w[2]]):
+		if not w[2] in ArmourModel.SLOTS or not ResourceLoader.exists(ArmourModel.FILE % [w[0], w[1], w[2]]):
 			continue
-		var made := ArmourModel.wear(skeleton, ArmourModel.BONES, w[0], w[1], w[2], [], 0.2, 0.05, s.body)
+		covered.append_array(ArmourModel.COVERS.get(w[2], []))
+		var made := ArmourModel.wear(skeleton, ArmourModel.BONES, w[0], w[1], w[2], s.paint, GearStage.wear_shown(1.0 - p[1] / 10.0), 0.05, s.body, s.number)
 		s.worn.append_array(made)
 		if w[2] == "helmet":
 			s.hat.append_array(made)
+		elif w[2] == "pack":
+			s.stow = PackStow.new()
+			s.rig.add_child(s.stow)
+			s.stow.set_up(s.rig, made)
+	s.rig.set_covered(covered)
+	s.layer = -1
+	_hang_guns(s)
+
+
+func _hang_guns(s: Someone) -> void:
+	if is_instance_valid(s.sling):
+		s.sling.free()
+	s.sling = null
+	if not s.guns.is_empty() and s.rig.get_skeleton() != null:
+		s.sling = GunSling.new()
+		s.rig.add_child(s.sling)
+		s.sling.set_up(s.rig, s.guns, s.worn)
 	s.layer = -1
 
 
 func _undress(s: Someone) -> void:
+	if is_instance_valid(s.sling):
+		s.sling.free()
+	s.sling = null
+	# It may be holding the pack, so it goes after.
 	for n in s.worn:
 		if is_instance_valid(n):
 			n.queue_free()
+	if is_instance_valid(s.stow):
+		s.stow.queue_free()
+	s.stow = null
 	s.worn.clear()
 	s.hat.clear()
 
