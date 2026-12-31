@@ -176,6 +176,15 @@ impl Sight {
         }
     }
 
+    /// A direction in the frame a thing is in, as seen from the star.
+    pub(crate) fn unframed(&self, id: EntityId, way: DVec3) -> Option<DVec3> {
+        match self.state(id)?.pose.frame {
+            FrameId::System => Some(way),
+            FrameId::Body(b) => Some(self.frames.get(&b)?.rot * way),
+            FrameId::Interior(ship) | FrameId::Beside(ship) => self.turned(ship, way),
+        }
+    }
+
     /// How far off the last ship is that `viewer` sees in full detail, metres.
     pub fn detail(&self, viewer: EntityId, known: &[EntityId]) -> f64 {
         let Some(me) = self.find(viewer).map(|i| self.things[i].at) else { return 0.0 };
