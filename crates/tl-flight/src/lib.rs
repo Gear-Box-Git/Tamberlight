@@ -11,8 +11,13 @@
 //! assert!(ship.vel.linear.z < 0.0);
 //! ```
 
+mod aero;
+pub mod auto;
 pub mod burn;
+mod contact;
+mod control;
 pub mod env;
+mod heat;
 pub mod spec;
 pub mod state;
 mod step;
@@ -20,5 +25,5 @@ mod step;
 pub use burn::Burn;
 pub use env::{Env, Ground};
 pub use spec::ShipSpec;
-pub use state::{LandingTarget, Load, ShipState};
-pub use step::step;
+pub use state::{Condition, LandingTarget, Load, ShipState};
+pub use step::{step, THIN_AIR};
