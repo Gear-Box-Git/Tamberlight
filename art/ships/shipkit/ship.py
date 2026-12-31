@@ -260,6 +260,16 @@ class Ship:
         for f, to in zip(whole.f, faced):
             h = {int(home[k]) for k in f[0]} | {int(to)}
             heaps.setdefault(h.pop() if len(h) == 1 else -1, []).append(f)
+        # a piece let into a wall goes with its room too, if nothing of it is nearer to another
+        left = Mesh()
+        left.v, left.f = whole.v, heaps.pop(-1, [])
+        if left.f:
+            piece = left.pieces()
+            at = {id(f): int(to) for f, to in zip(whole.f, faced)}
+            for q in np.unique(piece):
+                mine = [left.f[j] for j in np.flatnonzero(piece == q)]
+                h = ({int(home[k]) for f in mine for k in f[0]} | {at[id(f)] for f in mine}) - {-1}
+                heaps.setdefault(h.pop() if len(h) == 1 else -1, []).extend(mine)
         made = []
         for r in [-1]+list(range(len(rooms))):
             if r >= 0 and r not in heaps:
