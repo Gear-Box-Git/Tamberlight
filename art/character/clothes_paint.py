@@ -94,10 +94,12 @@ def coverall(t, p, P, s, ch):
         front = ch[mask] == 0
         wy = s.beltline
         for sg in (-1, 1):                                    # shoulders and back pleats
-            felled(q, np.where(front, 1, (full[:, 0] - sg * .098) * -sg), full[:, 1])
+            felled(q, np.where(front | (full[:, 1] < wy - .066), 1, (full[:, 0] - sg * .098) * -sg), full[:, 1])
         su, tu = limb_xy(b, fa["upper"])                      # the armholes run on from the sleeves
         far = np.linalg.norm(np.cross(b - fa["upper"]["o"], fa["upper"]["a"]), axis=1)
         felled(q, np.where((b[:, 0] < -.125) & (b[:, 1] > J["spine_03"][1] + .03), su - .040 - 1.1 * np.maximum(far - .066, 0), 1), tu * .07, side=-1)
+        seat = full[:, 1] < wy - .03
+        felled(q, np.where(seat & (~front | (full[:, 1] < J["thigh_l"][1] + .010)), full[:, 0] + .004, 1), full[:, 1])
         back = np.where(front, 1, full[:, 1] - J["spine_03"][1] - .13)
         q.h[np.abs(back) < .0095] = 0
         felled(q, back, full[:, 0], side=-1)

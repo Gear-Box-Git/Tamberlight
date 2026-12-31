@@ -24,7 +24,9 @@ from suits import bvh, frame, lathe, limb_xy, one_bone, polar, rbox, ribbon, smo
 
 S.FILES = dict(model="work", picture="work")
 S.TINT = (.105, .165, .200)                     # washed blue, linear
-S.BUDGET = {"coverall": (21000, 5000, 1300), "boots": (5200, 1300, 460), "belt": (2600, 560, 120)}
+S.BUDGET = {"coverall": (23000, 5200, 1700), "boots": (5200, 1300, 640), "belt": (2600, 560, 130)}
+FAR = ("cloth_l", "cloth_r", "collar", "undershirt", "cuff", "chest", "chest_flap", "seat", "thigh", "thigh_flap", "knee", "waistbelt", "boot", "sole",
+       "boot_collar")
 WEAVE = .046                                     # metres that one repeat of the fine pictures covers
 METAL = ("zip", "button", "metal", "slider")
 
@@ -139,19 +141,27 @@ class Work(S.Suit):
         tight = S.taubin(P0, L, 4)
         tight = M2 @ (tight + S.normals(tight, cl.Q0) * .006)
         top = self.boot_top = .262 * self.k
-        s = 1 - smooth(B2[:, 1], top - .010, top + .022)
+        s = 1 - smooth(B2[:, 1], top - .020, top + .004)
         for sd in "lr":
             t = S.seg_t(B2, J["lowerarm_" + sd], J["hand_" + sd])
             s = np.maximum(s, smooth(t, .82, .88) * (np.sign(B2[:, 0]) == (-1 if sd == "l" else 1)) * (np.abs(B2[:, 0]) > .2))
         C2 = C2 * (1 - s[:, None]) + tight * s[:, None]
-        # Trousers belly out over the boots.
+        # The trousers belly out over the boot's rim, hang a little below it, and turn in behind it.
+        skin = bvh(self.b.verts, S.tris(self.tights()))
         for sd, sx in (("l", -1), ("r", 1)):
             f = self.leg_frames(sd)["calf"]
-            v = C2 - f["o"]
-            v = unit(v - np.outer(v @ f["a"], f["a"]))
-            on = (B2[:, 0] * sx > 0) * (np.abs(B2[:, 0]) < .3)
-            C2 = C2 + v * (.011 * self.k * on * np.exp(-((B2[:, 1] - top - .022) / .017) ** 2))[:, None]
-            C2[:, 1] -= .011 * self.k * on * np.exp(-((B2[:, 1] - top - .026) / .016) ** 2)
+            fit = self.ring_fit(skin, f, (J["calf_l"][1] - top) / (J["calf_l"][1] - J["foot_l"][1]), 4)
+            rel = C2 - f["o"]
+            h = rel @ f["a"]
+            rad = rel - np.outer(h, f["a"])
+            rho = np.linalg.norm(rad, axis=1)
+            rim = fit(np.arctan2(rad @ f["d1"], rad @ f["d0"])) + .0290
+            hh = B2[:, 1] - top
+            g, near = smooth(hh, .002, .012), 1 - smooth(hh, .030, .075)
+            want = np.minimum(rho, rim - .016) * (1 - g) + np.maximum(rho, rim + .005) * g
+            on = (B2[:, 0] * sx > 0) & (np.abs(B2[:, 0]) < .3) & (hh < .08)
+            C2 = C2 + rad * (on * near * (want / np.maximum(rho, 1e-6) - 1))[:, None]
+            C2[:, 1] -= .021 * self.k * on * g * (1 - smooth(hh, .012, .055))
         # Round the neck the cloth runs up between the undershirt and the collar's stand.
         g = self.ring
         nf, fit = self.neck_fit()
@@ -188,12 +198,38 @@ class Work(S.Suit):
         w = (c.limb * (c.B3[:, 0] > 1e-6))[:, None]
         same = lambda v, sign: v * (1 - w) + (v[c.twin] * sign) * w
         P, flat, W3 = same(P, [-1, 1, 1]), same(flat, [-1, 1, 1]), W3 * (1 - w) + W3[c.twin][:, S.MIRROR] * w
+        x = c.B3[:, 0]                            # neither half of the seat folds over the other
+        P[:, 0] = np.where(np.abs(x) < 1e-6, 0, np.where(x < 0, np.minimum(P[:, 0], .3 * np.maximum(x, -.004)), np.maximum(P[:, 0], .3 * np.minimum(x, .004))))
         N = S.normals(P, Q3)
         self.P3, self.Q3, self.W3, self.Nflat = P, Q3, W3, S.normals(flat, Q3)
         if first:
             self.cloth_uv(Q3)
+            self.sleeve_uv()
         for sd, (F, vi, uv, ch) in self.canon.halves.items():
             self.add(S.Part("cloth_" + sd, "coverall", P[vi], F, uv, W3[vi], "c", ch, np.zeros((len(vi), 3)), "cloth", N[vi], base=self.canon.B3[vi]))
+
+    def sleeve_uv(self):
+        """Unrolls the sleeves round the arm, cut along both sides. Flattened as they fall, the forearms are
+        nearly closed tubes and shrink to a tenth."""
+        F, vi, uv, ch = self.halves["l"]
+        B, fr = self.B3[vi], self.arm_frames("l")
+        su, tu = limb_xy(B, fr["upper"])
+        sl, tl = limb_xy(B, fr["lower"])
+        low = smooth(su, fr["upper"]["L"] - .06, fr["upper"]["L"] + .06)
+        wrap = lambda a: (a + np.pi) % (2 * np.pi) - np.pi
+        round_, along = tu + wrap(tl - tu) * low, su * (1 - low) + (fr["upper"]["L"] + sl) * low
+        arm = np.isin(ch, (2, 3))
+        f = arm[F].all(1)
+        c = np.cos(round_)[F].mean(1)
+        label = np.where(f, np.where(c > 0, 3, 2), ch[F[:, 0]])
+        old, at = np.unique(np.c_[F.ravel(), label.repeat(4)], axis=0, return_inverse=True)
+        k, ch = old.T
+        uv = uv[k].copy()
+        for n, mid in ((2, np.pi), (3, 0)):
+            on = (ch == n) & arm[k]
+            uv[on] = np.stack([wrap(round_[k] - mid) * .056, along[k]], -1)[on]
+        F = at.reshape(-1, 4)
+        self.halves = {"l": (F, vi[k], uv, ch), "r": (F[:, ::-1], self.halves["r"][1][k], uv.copy(), ch)}
 
     def limbs(self, B, W):
         lim = [S.JI[n + s] for n in ("upperarm", "lowerarm", "hand", "thigh", "calf", "foot") for s in ("_l", "_r")]
@@ -305,7 +341,7 @@ class Work(S.Suit):
             self.lay(name + "?", project, X[on], Y[on], 0 * X[on])
             hit = self.hits.pop(name + "?")[2] % len(self.Q3)
             self.near.append(hit)
-            self.under.append(np.setdiff1d(hit, hit[e[on] < .0115]))
+            self.under.append(np.setdiff1d(hit, hit[e[on] < .0065]))
         return p
 
     def strip(self, name, project, path, width, th, side="c", paint="strip", lip=-.004, mesh="coverall", **kw):
@@ -388,7 +424,7 @@ class Work(S.Suit):
         pocket("thigh", leg, box(0, 0, .072, .088, .010), .0024, .0150, (0, .098, .076, .050), .0026, [(-.048, .060), (.048, .060)])
         L = self.canon.leg_frames("l")["thigh"]["L"]
         o = S.round_poly([(-.056, -.115), (.056, -.115), (.066, -.02), (.060, .096), (-.060, .096), (-.066, -.02)], .022, 88)
-        self.patch("knee", self.round_leg("thigh", L - .012, .085, 0.), o, .0022, lambda x, y, e: .0012 * smooth(e, 0, .02), paint="knee")
+        self.patch("knee", self.round_leg("thigh", L - .012, .085, 0.), o, .0036, lambda x, y, e: .0012 * smooth(e, 0, .02), lip=-.009, paint="knee")
         # Hand pockets are slits with a welt.
         y = self.canon.beltline
         s = np.linspace(0, 1, 16)[:, None]
@@ -462,7 +498,8 @@ class Work(S.Suit):
         if (out * n[0, :-1]).sum() < 0:
             Q, ends = Q[:, ::-1], [q[:, ::-1] for q in ends]
         N = S.normals(P, Q)
-        Q = np.concatenate([Q, *ends])
+        # The hidden side is left out: thinned for distance it would cut through the side that is seen.
+        Q = np.concatenate([Q.reshape(R - 1, nc - 1, 4)[m - 2:].reshape(-1, 4), *ends])
         edge = np.minimum(np.abs(sr[m] - Y), (1 - np.abs(X) / .30) * .30)
         s = np.clip(np.r_[np.arange(m), m - 1, np.arange(m)[::-1]] / (m - 1), 0, 1)[:, None].repeat(nc, 1).ravel()
         up_w = (.45 * (1 - smooth(s, .30, .75)) + .03)[:, None]
@@ -596,6 +633,15 @@ class Work(S.Suit):
         fit = self.ring_fit(self.tree, fr, .5, 9, .4)
         r = lambda a: fit(a) + .0006 + .0026 * np.exp(-(np.asarray(a) / .20) ** 4)
         W = self.cloth_w
+        for p in self.parts:                      # the belt holds down whatever would stand over it
+            if p.name in ("cloth_l", "cloth_r"):
+                rel = p.P - fr["o"]
+                h = rel @ fr["a"]
+                rad = rel - np.outer(h, fr["a"])
+                rho = np.linalg.norm(rad, axis=1)
+                a = np.arctan2(rad @ fr["d1"], rad @ fr["d0"])
+                on = (np.abs(h - fr["L"] / 2) < .026) & (np.abs(p.P[:, 0]) < .23) & (rho < .26)
+                p.P = p.P - rad * (on * np.maximum(1 - (r(a) - .0012) / np.maximum(rho, 1e-6), 0))[:, None]
         self.strap("waistbelt", "belt", fr, .5, r, .038, .0034, 0., 1.05, W, "c", 96)
         for i, a in enumerate((.62, 1.45, 2.45)):
             for s in (1, -1):
@@ -604,7 +650,7 @@ class Work(S.Suit):
         self.loop("beltloop3", "coverall", fr, np.pi, .5, r, .043, .0040, .0125, W, "c", "tab", sewn=True)
 
     def boots(self):
-        """suits.py's boots, with sewn straps in place of its blocks, a pull tab and laceless sides."""
+        """suits.py's boots, with sewn straps in place of its blocks and a pull tab."""
         n = len(self.parts)
         super().boots()
         mine = [p for p in self.parts[n:] if not p.name.startswith(("boot_strap", "boot_buckle"))]
@@ -642,6 +688,7 @@ class Work(S.Suit):
             hid = np.zeros(len(self.Q3), bool)
             for f in self.under:
                 hid[f] = True
+            hid |= self.B3[self.Q3][..., 1].max(1) < self.boot_top - .045        # inside the boots
             left = np.where(self.B3[self.Q3].mean(1)[:, 0] < 0)[0]
             self.shown = ~hid[left]
         for p in self.parts:
@@ -695,12 +742,23 @@ def export(s, lv):
     return total
 
 
+def reduce_all(s):
+    """Far away only the big pieces stay, so that they keep enough triangles to hold their shape."""
+    S.reduce_all(s)
+    every, near = s.parts, {p.name: p.low[:2] for p in s.parts}
+    s.parts = [p for p in every if p.name in FAR]
+    S.reduce_all(s)
+    s.parts = every
+    for p in every:
+        p.low = near[p.name] + [p.low[2] if p.name in FAR else np.zeros((0, 3), int)]
+
+
 def main():
     cl = K.Cloth()
     canon = Work("body_m", cl, None)
     S.log("built body_m")
     dens = S.atlas(canon.parts)
-    S.reduce_all(canon)
+    reduce_all(canon)
     if not os.environ.get("TL_SUIT_NOBAKE"):
         # Belts and straps sit at another height on every body, so they leave no shadow in the shared picture.
         everything = canon.parts
@@ -712,10 +770,12 @@ def main():
         canon.parts = [p for p in everything if p.paint in ("cloth", "collar", "cuff", "knit")]
         kept = {p.name: p.ao for p in canon.parts}
         S.ambient(canon)
-        for p in canon.parts:
-            if p.paint != "cloth":
-                p.ao = kept[p.name]
+        for p in canon.parts:                     # light still reaches into collars and trouser ends
+            p.ao = np.maximum(p.ao if p.paint == "cloth" else kept[p.name], .5 if p.paint != "knit" else .35)
         canon.parts = everything
+        for p in canon.parts:
+            if p.paint in ("pad", "leather", "pocket"):
+                p.ao = np.maximum(p.ao, .45)
         S.bake(canon, dens)
     for n in os.environ.get("TL_WORK_ONLY", " ".join(S.BODIES)).split():
         s = canon if n == "body_m" else Work(n, cl, canon.folds, canon)
