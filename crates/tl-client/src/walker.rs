@@ -81,6 +81,7 @@ impl Walker {
         let stepping = Stepping {
             vel: now.vel.lerp(ahead.vel, part),
             stance: now.stance,
+            holding: now.holding,
             look_yaw: near_zero(turn) as f32,
             look_pitch: tilt.clamp(-1.5, 1.5) as f32,
         };

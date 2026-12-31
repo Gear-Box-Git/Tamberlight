@@ -4,6 +4,7 @@ use crate::data::{Air, Body};
 use crate::noise::{lerp, noise, smoothstep};
 use crate::{ground, World};
 use glam::DVec3;
+use std::cell::RefCell;
 use tl_core::{Tick, TICK_DT};
 
 /// What the sky is doing at a spot, for drawing, scanners and the map.
@@ -56,6 +57,31 @@ fn storm_at(world: &World, b: &Body, pos: DVec3, seconds: f64) -> (f64, f64, DVe
     (strength, dust, wind)
 }
 
+/// How high the land is 700 m off in eight directions, from east round by north. The same for a few
+/// metres round, and remembered, since it is slow to work out and people ask several times a tick.
+fn land_around(b: &Body, up: DVec3) -> [f64; 8] {
+    type Spot = (u16, [i64; 3]);
+    const KEPT: usize = 1024;
+    thread_local!(static SEEN: RefCell<Vec<(Spot, [f64; 8])>> = RefCell::new(vec![((u16::MAX, [0; 3]), [0.0; 8]); KEPT]));
+    const GRID: f64 = 4.0;
+    let Some(kind) = b.ground else { return [0.0; 8] };
+    let cell = (up * b.radius / GRID).round();
+    let spot = (b.id, cell.to_array().map(|x| x as i64));
+    let mix = |n: u64, x: i64| (n ^ x as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
+    let slot = spot.1.into_iter().fold(u64::from(b.id), mix) as usize % KEPT;
+    if let Some(known) = SEEN.with_borrow(|s| (s[slot].0 == spot).then(|| s[slot].1)) {
+        return known;
+    }
+    let up = cell.normalize_or(DVec3::Y);
+    let (east, north) = ground::compass(up);
+    let land = std::array::from_fn(|i| {
+        let a = i as f64 * std::f64::consts::FRAC_PI_4;
+        ground::land(kind, b.radius, (up * b.radius + (east * a.cos() + north * a.sin()) * 700.0).normalize(), 100.0).0
+    });
+    SEEN.with_borrow_mut(|s| s[slot] = (spot, land));
+    land
+}
+
 /// Air velocity over the ground, in the body's frame.
 pub(crate) fn wind(world: &World, b: &Body, air: &Air, p: DVec3, tick: Tick) -> DVec3 {
     let seconds = tick.0 as f64 * TICK_DT;
@@ -76,12 +102,9 @@ pub(crate) fn wind(world: &World, b: &Body, air: &Air, p: DVec3, tick: Tick) -> 
     let mut turbulence = 0.12;
 
     // Below a canyon rim the air can only follow the canyon, and it tumbles off the walls.
-    let around = |a: f64| {
-        let side = (up * b.radius + (east * a.cos() + north * a.sin()) * 700.0).normalize();
-        b.ground.map_or(0.0, |kind| ground::land(kind, b.radius, side, 100.0).0)
-    };
     if above < 1_500.0 && b.ground.is_some() {
-        let walls: [f64; 4] = std::array::from_fn(|i| ((around(i as f64 * std::f64::consts::FRAC_PI_4) + around((i + 4) as f64 * std::f64::consts::FRAC_PI_4)) * 0.5 - altitude).max(0.0));
+        let around = land_around(b, up);
+        let walls: [f64; 4] = std::array::from_fn(|i| ((around[i] + around[i + 4]) * 0.5 - altitude).max(0.0));
         let highest = walls.iter().copied().fold(0.0, f64::max);
         let shut_in = smoothstep(40.0, 350.0, highest);
         if shut_in > 0.0 {

@@ -3,11 +3,17 @@ on:
   push:
     branches: [main]
   pull_request:
+  # By hand, and by train.yml after it has moved main, which starts nothing by itself.
+  workflow_dispatch:
+  # From train.yml, for pull requests merged together on a branch of their own.
+  workflow_call:
+    inputs:
+      ref: { type: string, required: true }
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !inputs.ref }}
 env:
   CARGO_INCREMENTAL: 0
   # Nobody runs a debugger here, and without its data the caches are less than half the size.
@@ -28,10 +34,13 @@ jobs:
       # Only the list of files, not what is in them.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 2
           filter: blob:none
           sparse-checkout: tools/build
       - id: of
+        env:
+          ALL: ${{ inputs.ref }}
         run: |
           touches() { python3 tools/build/touches.py "$@"; }
           # The tests read data/ and the files of every place, weapon and animal.
@@ -52,10 +61,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.ref) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         part: [bots, rest]
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - id: cache
         uses: actions/cache/restore@v5
         with:
@@ -68,9 +78,9 @@ jobs:
       - if: matrix.part == 'rest'
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Our own crates are built again every time, so only what they need is worth keeping.
-      - if: github.event_name == 'push' && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      - if: github.event_name == 'push' && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *built
@@ -87,6 +97,7 @@ jobs:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - id: cache
         uses: actions/cache/restore@v5
         with:
@@ -118,14 +129,14 @@ jobs:
             imported3-${{ matrix.os }}-
             imported2-${{ matrix.os }}-
       - run: python tools/build/build.py --smoke
-      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *client
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: github.event_name == 'push' && steps.imported.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *imported
@@ -136,7 +147,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - run: python3 tools/check/budget/budget.py
+      # Everything the game can say or refuse has words on the player's side.
+      - run: python3 tools/check/words/words.py
   # Walks the hangar and Vantry on paper, failing if anything can no longer be reached, and builds
   # test ships with the real kit.
   art:
@@ -146,6 +160,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"

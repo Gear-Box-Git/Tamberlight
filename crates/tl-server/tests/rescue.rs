@@ -7,7 +7,7 @@ use tl_flight::{ShipSpec, ShipState};
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
 use tl_server::game::{Game, Start, PILOT};
-use tl_world::body;
+use tl_world::{body, Environment as _};
 
 type Play = Game<MemoryStorage>;
 const ANN: AccountId = AccountId(1000);
@@ -360,4 +360,38 @@ fn the_cargo_door_warns_before_it_empties_the_hold() {
     run(&mut g, 1);
     assert_eq!(heard(&mut g, "door_cargo"), [0.0]);
     assert_eq!(door(&mut g), Err(Refusal::NotAllowed));
+}
+
+#[test]
+fn a_crate_let_go_of_in_the_sky_goes_back_but_one_dropped_off_a_roof_lands_below() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    let (id, began) = with_crate(&mut g);
+    let world = tl_world::World::tamber();
+    let way = DVec3::new(0.2, 1.0, 0.3).normalize();
+    let ground = world.body(body::ORU).unwrap().radius + world.height(body::ORU, way);
+    // Whichever way up she floats.
+    let over = |high: f64| Pose { frame: FrameId::Body(body::ORU), pos: way * (ground + high), rot: DQuat::from_rotation_x(2.0) };
+    let falling = over(60_000.0);
+    g.move_person(ANN, falling);
+    let front = Pose { pos: falling.pos + falling.forward(), ..falling };
+    assert_eq!(ask(&mut g, ANN, Action::Place { pose: front, strap: false }), Err(Refusal::NotAllowed), "she holds on to it");
+    g.quit(ANN);
+    run(&mut g, 10);
+    let c = g.crates().get(id).unwrap();
+    let site = |g: &Play| g.jobs().ledger().holder(c.item).unwrap().place.clone();
+    assert!(c.held.is_none() && c.pose.frame == began.frame && site(&g) == tl_ledger::Place::Site("corrin.hangar".into()), "{:?} {:?}", c.pose, site(&g));
+
+    g.join(ANN, "Ann").unwrap();
+    g.move_person(ANN, c_pose(&g, id));
+    ask(&mut g, ANN, Action::PickUp { item: id }).unwrap();
+    let falling = over(20.0);
+    g.move_person(ANN, falling);
+    ask(&mut g, ANN, Action::Place { pose: Pose { pos: falling.pos + falling.forward(), ..falling }, strap: false }).unwrap();
+    let at = c_pose(&g, id);
+    let high = at.pos.length() - ground;
+    assert!(at.frame == FrameId::Body(body::ORU) && high.abs() < 0.5 && at.up().dot(way) > 0.99, "{high} m up, {at:?}");
+}
+fn c_pose(g: &Play, id: EntityId) -> Pose {
+    g.crates().get(id).unwrap().pose
 }

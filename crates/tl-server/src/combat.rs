@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::save::KIND_SYSTEMS;
+use crate::hear::{Noise, Noises, Reach};
 use tl_combat::{decode, encode, Ask, Bill, Combat, Happened, RaiderData, ShipNow, Tell, To};
 use tl_ledger::parcel::Parcel;
 
@@ -79,9 +80,9 @@ impl<S: Storage> Game<S> {
             Ask::Order(tl_systems::Order::Start(_)) | Ask::FixHere if self.work.carried_by(who).is_some() => return Err(Refusal::Busy),
             _ => {}
         }
-        let lent = self.ships.get(&ship).is_some_and(|s| s.lent);
+        let (lent, owner) = self.ships.get(&ship).map(|s| (s.lent, s.owner)).ok_or(Refusal::Gone)?;
         // A student does not pay the bills of their mentor's ship.
-        if matches!(ask, Ask::Repair | Ask::Tow) && !self.may_take(self.ships[&ship].owner, who) {
+        if matches!(ask, Ask::Repair | Ask::Tow) && !self.may_take(owner, who) {
             return Err(Refusal::NotAllowed);
         }
         let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
@@ -207,26 +208,48 @@ impl<S: Storage> Game<S> {
         for (id, speed) in knocks {
             self.jolt(id, speed);
         }
-        for (to, tell) in told {
-            self.tell(to, &tell);
-        }
+        self.tells.extend(told);
         for h in happened {
             self.act_on(h);
         }
     }
 
-    fn tell(&mut self, to: To, tell: &Tell) {
-        let hears = |p: &Person| match to {
-            To::Crew(ship) => p.foot.frame == FrameId::Interior(ship),
-            To::Seers(id) => p.known.contains(&id),
-        };
-        let to: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && hears(p)).map(|(a, _)| *a).collect();
-        if to.is_empty() {
+    /// Passes on what combat had to say. Everybody hears of their own ship, and of others as
+    /// [`crate::hear`] says, in one message each.
+    pub(super) fn tell_combat(&mut self) {
+        let Some(combat) = &self.combat else { return };
+        let tells = std::mem::take(&mut self.tells);
+        if tells.is_empty() {
             return;
         }
-        let bytes = encode(tell);
-        for who in to {
-            self.send(who, ToClient::Combat(bytes.clone()));
+        let mut crews: HashMap<EntityId, Vec<usize>> = HashMap::new();
+        let (mut public, mut noises) = (Vec::new(), Vec::new());
+        for (i, (to, tell)) in tells.iter().enumerate() {
+            match to {
+                To::Crew(ship) => crews.entry(*ship).or_default().push(i),
+                To::Seers(ship) => {
+                    public.push(i);
+                    noises.push(Noise { ship: *ship, also: None, reach: reach(combat, tell) });
+                }
+            }
+        }
+        let noises = Noises::new(&self.sight, noises, self.tick.0);
+        let bytes: Vec<_> = tells.iter().map(|(_, t)| encode(t)).collect();
+        let mut out = Vec::new();
+        for (who, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
+            let crew = match p.foot.frame {
+                FrameId::Interior(ship) => crews.get(&ship).map_or(&[][..], Vec::as_slice),
+                _ => &[],
+            };
+            // In the order they happened.
+            let mut hears: Vec<_> = noises.heard_by(&self.sight, p.id, &p.known, p.detail).map(|i| public[i]).chain(crew.iter().copied()).collect();
+            hears.sort_unstable();
+            if !hears.is_empty() {
+                out.push((*who, ToClient::Combat(hears.into_iter().flat_map(|i| &bytes[i]).copied().collect())));
+            }
+        }
+        for (who, m) in out {
+            self.send(who, m);
         }
     }
 
@@ -343,6 +366,18 @@ impl<S: Storage> Game<S> {
     /// For tests and moderators' tools.
     pub fn combat_mut(&mut self) -> Option<&mut Combat> {
         self.combat.as_mut()
+    }
+}
+
+fn reach(combat: &Combat, tell: &Tell) -> Reach {
+    match tell {
+        Tell::Fired(f) => {
+            let gun = combat.systems(f.ship).and_then(|(_, spec)| tl_systems::guns::stats(spec.hardpoints.get(usize::from(f.hardpoint))?));
+            Reach::Shot(f.aim * gun.map_or(0.0, |g| g.range))
+        }
+        Tell::Hit { .. } => Reach::Near,
+        Tell::Aims { .. } => Reach::Fine,
+        _ => Reach::All,
     }
 }
 

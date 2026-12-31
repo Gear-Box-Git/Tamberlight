@@ -698,7 +698,6 @@ fn rude_clients_harm_nobody_for_long() {
 
 /// People who only knock should not keep the others out.
 #[test]
-#[ignore = "known fault: a few dozen silent connections from one address fill the door, and nobody else can join"]
 fn a_silent_crowd_keeps_nobody_out() {
     let folder = Folder::new();
     let program = Program::start(&folder.0, &[]).unwrap();

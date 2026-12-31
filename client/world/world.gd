@@ -10,13 +10,13 @@ const MOON_COLORS := {2: Vector3(0.36, 0.20, 0.12), 3: Vector3(0.42, 0.45, 0.48)
 
 ## Ground and haze colours for each moon. Ground colours are paint; haze is linear.
 const LOOKS := {
-	2: {"sand": Color("ad805c"), "sand_red": Color("996749"), "rock_mid": Color("a86e4d"), "rock_dark": Color("73442f"),
+	2: {"layered": 1.0, "sand": Color("ad805c"), "sand_red": Color("996749"), "rock_mid": Color("a86e4d"), "rock_dark": Color("73442f"),
 		"rock_pale": Color("cc9e75"), "salt": Color("dbd1bf"), "stone": Color("a3785a"),
 		"haze": Vector3(0.98, 0.85, 0.735), "rim": Vector3(0.95, 0.80, 0.63), "plain": Vector3(0.39, 0.165, 0.078)},
-	3: {"sand": Color("c9d0d6"), "sand_red": Color("b4bec8"), "rock_mid": Color("9fb2c1"), "rock_dark": Color("6d8698"),
+	3: {"layered": 0.7, "sand": Color("c9d0d6"), "sand_red": Color("b4bec8"), "rock_mid": Color("9fb2c1"), "rock_dark": Color("6d8698"),
 		"rock_pale": Color("d3dbe0"), "salt": Color("7f98a8"), "stone": Color("b3bec7"),
 		"haze": Vector3(0.80, 0.88, 0.98), "rim": Vector3(0.70, 0.82, 0.98), "plain": Vector3(0.55, 0.60, 0.65)},
-	4: {"sand": Color("85827d"), "sand_red": Color("736f69"), "rock_mid": Color("6d6963"), "rock_dark": Color("4b4845"),
+	4: {"layered": 0.45, "sand": Color("85827d"), "sand_red": Color("736f69"), "rock_mid": Color("6d6963"), "rock_dark": Color("4b4845"),
 		"rock_pale": Color("99948c"), "salt": Color("a5a29b"), "stone": Color("77736d"),
 		"haze": Vector3(0.95, 0.90, 0.82), "rim": Vector3(0.95, 0.88, 0.76), "plain": Vector3(0.21, 0.20, 0.19)},
 }
@@ -35,6 +35,8 @@ const SKY_OCTAVES: Array[int] = [3, 4, 5, 7]
 const SKY_LIGHT := [Sky.RADIANCE_SIZE_64, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_256]
 const GROUND_DETAIL: Array[float] = [0.7, 1.0, 1.3, 1.8]
 const STONES_REACH: Array[float] = [200.0, 260.0, 350.0, 600.0]
+## How far off boulders are drawn. They are what makes open ground look near or far from the air.
+const BOULDERS_REACH: Array[float] = [500.0, 800.0, 1400.0, 2200.0]
 const QUALITY := "res://ui/settings/quality.gd"
 
 ## The last answer from the world, for sound, the HUD and effects. Useful keys: altitude,
@@ -61,6 +63,7 @@ func _ready() -> void:
 	_stone_skin.set_shader_parameter("rock_close", preload("ground_rock.png"))
 	_ground.stone_mesh = _stone(14)
 	_ground.pebble_mesh = _stone(6)
+	_ground.boulder_mesh = _stone(5)
 	_ground.scrub_mesh = _scrub()
 	# The settings live with the interface, which the lab does not have.
 	if ResourceLoader.exists(QUALITY):
@@ -73,7 +76,8 @@ func set_quality(sky: int, detail: int) -> void:
 	_haze.set_shader_parameter("view_steps", HAZE_STEPS[sky])
 	_sky.set_shader_parameter("cloud_octaves", SKY_OCTAVES[sky])
 	($Environment as WorldEnvironment).environment.sky.radiance_size = SKY_LIGHT[sky]
-	_ground.set_detail_level(GROUND_DETAIL[detail], STONES_REACH[detail])
+	_ground.set_detail_level(GROUND_DETAIL[detail], STONES_REACH[detail], BOULDERS_REACH[detail])
+	_soil.set_shader_parameter("rubble_shown", detail > 0)
 
 
 ## Call every frame, after moving this node to the camera. `frame` is a body id from
@@ -105,6 +109,7 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 			m.set_shader_parameter("atmo_dust_amount", dust)
 			m.set_shader_parameter("atmo_stand_in_depth", 3000.0 if s.has_ground else 0.0)
 		_soil.set_shader_parameter("planet_center", center)
+		_soil.set_shader_parameter("sun", sun)
 		through = AtmosphereMath.sun_transmittance(s.altitude, sun.dot(-center.normalized()), dust, s.planet_radius, s.scale_height, 2000.0, thick)
 	else:
 		for m: ShaderMaterial in [_sky, _haze]:
@@ -125,7 +130,7 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 func _dress(planet: int) -> void:
 	_dressed = planet
 	var look: Dictionary = LOOKS[planet]
-	for key: String in ["sand", "sand_red", "rock_mid", "rock_dark", "rock_pale", "salt"]:
+	for key: String in ["layered", "sand", "sand_red", "rock_mid", "rock_dark", "rock_pale", "salt"]:
 		_soil.set_shader_parameter(key, look[key])
 	_soil.set_shader_parameter("loose_close", CLOSE_UP[planet])
 	_stone_skin.set_shader_parameter("stone", look.stone)
@@ -186,13 +191,25 @@ func _stone(fine: int) -> Mesh:
 		var p := points[i]
 		for cut in cuts:
 			p -= cut.normal * maxf(cut.distance_to(p), 0.0)
+		# Worn unevenly. The same for points in the same place, so that the seam stays closed.
+		p *= 1.0 + 0.045 * sin(p.x * 7.0 + p.y * 5.0) * cos(p.z * 8.0 - p.y * 3.0)
 		points[i] = Vector3(p.x * 1.15, p.y * 0.78 + 0.16, p.z * 0.9)
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var round_at := {}
+	var flat: PackedVector3Array = []
+	for i in range(0, order.size(), 3):
+		var across := (points[order[i + 2]] - points[order[i]]).cross(points[order[i + 1]] - points[order[i]])
+		flat.append(across.normalized())
+		for k in 3:
+			var key := points[order[i + k]].snappedf(0.001)
+			round_at[key] = round_at.get(key, Vector3.ZERO) + across
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Unshared corners give flat broken faces.
-	for i: int in arrays[Mesh.ARRAY_INDEX]:
-		st.add_vertex(points[i])
-	st.generate_normals()
+	# Broken faces with worn edges: halfway between flat and round.
+	for i in order.size():
+		var at := points[order[i]]
+		st.set_normal((flat[i / 3] * 0.45 + (round_at[at.snappedf(0.001)] as Vector3).normalized() * 0.55).normalized())
+		st.add_vertex(at)
 	st.set_material(_stone_skin)
 	return st.commit()
 

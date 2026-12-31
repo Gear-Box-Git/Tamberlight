@@ -6,6 +6,7 @@ extends RefCounted
 const OFF := 0.004                                 # clear of the skin
 const LEVEL := 0.027                               # the cut at the head joint, above that joint
 const SLOPE := 0.8                                 # it runs from under the chin up to the back of the skull
+const CHIN := -0.030                               # but in front never lower than this: over the chin, under the mouth
 const CLOTH := {"harrow": "3a2d20", "ostrell": "25282b", "reefwright": "43372f", "calloway": "17181e", "dray": "3c4146"}
 
 static var _cut := {}
@@ -44,7 +45,7 @@ static func _hood(skin: MeshInstance3D, skeleton: Skeleton3D) -> ArrayMesh:
 	var all: PackedInt32Array = from[Mesh.ARRAY_INDEX]
 	for i in range(0, all.size(), 3):
 		var middle := (at[all[i]] + at[all[i + 1]] + at[all[i + 2]]) / 3.0
-		if middle.y < joint.y + LEVEL + SLOPE * (middle.z - joint.z):
+		if middle.y < joint.y + maxf(LEVEL + SLOPE * (middle.z - joint.z), CHIN):
 			faces.append_array([all[i], all[i + 1], all[i + 2]])
 	for i in at.size():
 		at[i] += normals[i] * OFF

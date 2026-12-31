@@ -67,6 +67,13 @@ pub struct Person {
     pub(crate) shown_at: u64,
     /// Paint, patches and jackets earned. They cannot be sold or given away.
     pub looks: BTreeSet<String>,
+    /// Those of `looks` they have on, at most one of each [`kind`]. For the eye only: no other rule reads this.
+    pub wears: BTreeSet<String>,
+}
+
+/// `patch`, `paint` or `jacket`: the first word of a look's key.
+pub fn kind(look: &str) -> &str {
+    look.split('_').next().unwrap_or(look)
 }
 
 impl Social {
@@ -119,6 +126,23 @@ impl Social {
             Ok(())
         })
     }
+
+    /// Puts on a look they earned, instead of any other of its kind, or takes it off.
+    pub fn wear_look<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, who: AccountId, look: &str, on: bool) -> Result<Outcome, SocialError> {
+        self.act(l, ctx.tx, |s, _, c| {
+            let mine = s.people.get(&who).filter(|p| p.looks.contains(look)).ok_or(Refusal::NotAllowed)?;
+            if mine.wears.contains(look) != on {
+                let p = s.person_in(c, who);
+                p.wears.retain(|w| kind(w) != kind(look));
+                if on {
+                    p.wears.insert(look.to_owned());
+                }
+                c.notices.push(Notice::LooksChanged { who });
+            }
+            Ok(())
+        })
+    }
+
     /// Students were not happy, so no new lessons for a while. After that the next few can judge again.
     pub fn paused(&self, mentor: AccountId, now: u64) -> bool {
         let until = self.people.get(&mentor).map_or(0, |p| p.shown_at + self.rules.mentor.pause_days * 86_400);

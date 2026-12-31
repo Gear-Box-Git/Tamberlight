@@ -23,7 +23,7 @@ mod wire;
 pub use dock::Bill;
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
-pub use wire::{decode, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
+pub use wire::{decode, decode_all, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
 
 use crate::{raiders::Raiders, shots::{Flying, Round}, space::{Place, Track}};
 use glam::DVec3;
@@ -377,9 +377,7 @@ impl Combat {
         self.launch_missiles(world, next_id);
         self.move_missiles(world);
         self.count_losses(world);
-        if tick.0.is_multiple_of(REPORT) {
-            self.report(world);
-        }
+        self.report(world);
     }
 
     /// Keeps raiders and freighters out of each other and of the players' ships. Call after [`Combat::step`],
@@ -518,7 +516,8 @@ impl Combat {
             }
         }
         let mut made = Vec::new();
-        for (id, h) in &self.ships {
+        // Ships take turns, so that a crowd's reports do not all come in one tick.
+        for (id, h) in self.ships.iter().filter(|(id, _)| (id.0 + self.tick.0).is_multiple_of(REPORT)) {
             let manned = |(i, p): (usize, &tl_systems::spec::Hardpoint)| match p.mount {
                 Mount::Crewed(seat) => h.sys.seat_manned(seat),
                 Mount::Remote => h.sys.people.iter().any(|p| p.turret() == Some(i)),
