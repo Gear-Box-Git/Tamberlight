@@ -12,7 +12,7 @@ def build():
         lo, hi = m.bounds()
         p.put(n, (x[k] - lo[0], -lo[1] if k == "ex" else 0, z[k]))
         x[k] += hi[0] - lo[0] + (4 if k == "ex" else 0.8)
-    p.collide((400, 1, 120), (100, -0.5, -30))
+    p.collide((60, 1, 30), (25, -0.5, 0))
     p.spawn("start", (0, 0, 6))
     p.view("props", (9, 3.2, 9), (9, 1, -2), 70)
     p.view("inside", (22, 5, 9), (22, 1.5, -10), 75)

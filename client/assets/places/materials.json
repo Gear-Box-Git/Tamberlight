@@ -184,13 +184,39 @@
   "emit": 0.0,
   "cut": true
  },
+ "hangar_panel": {
+  "color": "#B4B8BA",
+  "rough": 0.55,
+  "metal": 0.0,
+  "tex": "metal_paint",
+  "tile": 3.2,
+  "emit": 0.0
+ },
+ "blanket_blue": {
+  "color": "#4B6076",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "cloth",
+  "tile": 1.0,
+  "emit": 0.0
+ },
+ "linen": {
+  "color": "#C9C0AF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "cloth",
+  "tile": 1.0,
+  "emit": 0.0,
+  "double": true
+ },
  "floor_polished": {
   "color": "#6A6A69",
-  "rough": 0.55,
+  "rough": 0.75,
   "metal": 0.0,
   "tex": "damp_concrete",
   "tile": 12.0,
-  "emit": 0.0
+  "emit": 0.0,
+  "bump": 0.3
  },
  "concrete": {
   "color": "#8E8A84",
@@ -206,6 +232,22 @@
   "metal": 0.0,
   "tex": "damp_slab",
   "tile": 14.0,
+  "emit": 0.0
+ },
+ "pad_slab": {
+  "color": "#6E6A64",
+  "rough": 0.75,
+  "metal": 0.0,
+  "tex": "damp_slab",
+  "tile": 24.0,
+  "emit": 0.0
+ },
+ "cliff": {
+  "color": "#A8714F",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "rock",
+  "tile": 60.0,
   "emit": 0.0
  },
  "terrazzo": {
@@ -283,6 +325,14 @@
  "flagstone": {
   "color": "#5C5148",
   "rough": 0.6,
+  "metal": 0.0,
+  "tex": "flagstone",
+  "tile": 4.0,
+  "emit": 0.0
+ },
+ "flagstone_wet": {
+  "color": "#5C5148",
+  "rough": 0.34,
   "metal": 0.0,
   "tex": "flagstone",
   "tile": 4.0,

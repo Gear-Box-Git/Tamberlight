@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bdbgcqrlygbyl"
-path="res://.godot/imported/kit_yard.glb-8817e3ab2a39da5f8b709e26f1bd5120.scn"
+uid="uid://cdaf05danulgk"
+path="res://.godot/imported/vantry_kit.glb-076f2856e71fec97f05fe02141a229e6.scn"
 
 [deps]
 
-source_file="res://assets/places/kit_yard.glb"
-dest_files=["res://.godot/imported/kit_yard.glb-8817e3ab2a39da5f8b709e26f1bd5120.scn"]
+source_file="res://assets/places/vantry_kit.glb"
+dest_files=["res://.godot/imported/vantry_kit.glb-076f2856e71fec97f05fe02141a229e6.scn"]
 
 [params]
 

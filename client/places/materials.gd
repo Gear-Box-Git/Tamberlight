@@ -26,6 +26,7 @@ static func get_material(name: String) -> StandardMaterial3D:
 		m.albedo_texture = load(base + ("_a.png" if s.get("cut", false) else "_a.jpg"))
 		m.normal_enabled = true
 		m.normal_texture = load(base + "_n.jpg")
+		m.normal_scale = s.get("bump", 1.0)
 		var orm: Texture2D = load(base + "_r.jpg")
 		m.roughness_texture = orm
 		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN

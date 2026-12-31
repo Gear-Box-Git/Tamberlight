@@ -151,13 +151,14 @@ class Place:
 
     def save(self, out=OUT):
         os.makedirs(out, exist_ok=True)
-        glb.write(f"{out}/{self.name}.glb", self.own)
+        if self.own:  # Godot refuses a model file with nothing in it
+            glb.write(f"{out}/{self.name}.glb", self.own)
         inst = []
         for (kit, piece, group), items in self.inst.items():
             inst.append({"kit": kit, "piece": piece, "group": group, "far": self._find(piece)[0].far[piece],
                          "xf": [_r(np.column_stack([b, a]).T) for b, a, _ in items],
                          "tint": [_tint(t) for *_, t in items] if any(t is not None for *_, t in items) else []})
-        doc = {"name": self.name, "instances": inst, "groups": {n: g for n, g in self.parent.items() if g},
+        doc = {"name": self.name, "own": bool(self.own), "instances": inst, "groups": {n: g for n, g in self.parent.items() if g},
                "points": [{"name": p["name"], "kind": p["kind"], "at": _r(p["at"]), "radius": p["radius"], "label": p["label"],
                            "origin": _r(p["origin"]), "yaw": p["yaw"], "travel": _r(p["travel"]), "turn": p["turn"],
                            "seconds": p["seconds"], "moves": p["moves"]} for p in self.points],

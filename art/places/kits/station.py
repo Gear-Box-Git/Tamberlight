@@ -203,6 +203,13 @@ def module(m, r=6.0, length=12.0, windows=0.35, seed=1, mat="white_panel", accen
                 for q in (-0.25, 0.25):
                     m.box("window_warm" if g.random() < lit else "glass_dark", (d * 0.3, w * 0.38, 0.05),
                           rz(a) @ np.array([r * 0.985 + 0.08, 0, z + q * d]), rot, skip="-z")
+    for e in (-1, 1):  # round hatch and frame on each end
+        rot, z = rx(90 * e), e * L / 2
+        m.lathe("wall_panel", [(r * 0.3, 0), (r * 0.3, 0.25), (r * 0.24, 0.3)], (0, 0, z), rot, seg=16)
+        m.lathe("steel", [(r * 0.24, 0.12), (0, 0.16)], (0, 0, z), rot, seg=16)
+        for q in range(8):
+            d = rz(45 * q)
+            m.box("steel", (r * 0.38, 0.16, 0.16), d @ np.array([r * 0.5, 0, z]), d, bevel=0)
     for i in range(ribs):
         z = -L / 2 + 0.5 + (L - 1) * i / max(ribs - 1, 1)
         m.lathe("steel", [(r * 0.98, -0.16), (r * 1.045, -0.16), (r * 1.045, 0.16), (r * 0.98, 0.16)],
@@ -219,6 +226,26 @@ for _i in range(3):
     module(KIT.add(f"ex_module_{'abc'[_i]}", Mesh()), seed=11 + _i, windows=(0.4, 0.75, 0.1)[_i])
 module(KIT.add("ex_module_small", Mesh()), r=3.0, length=8, seed=21, seg=16, windows=0.4)
 module(KIT.add("ex_spoke_12", Mesh()), r=2.4, length=12, seed=31, seg=12, windows=0.15, ribs=4)
+
+
+def drum_dark(m, r=6.0, length=12.0, bars=28, seg=24, rings=5):
+    """Dark service drum under a cage of pale bars."""
+    alongz, L = rx(90), length
+    m.lathe("steel_dark", [(0, -L / 2), (r * 0.9, -L / 2), (r * 0.92, -L / 2 + 0.3), (r * 0.92, L / 2 - 0.3), (r * 0.9, L / 2), (0, L / 2)],
+            rot=alongz, seg=seg)
+    for i in range(bars):
+        a = rz(360 * i / bars)
+        m.box("wall_panel", (0.3, 0.3, L - 0.4), a @ np.array([r * 0.97, 0, 0]), a, bevel=0, skip="-x-z+z")
+    for i in range(rings):
+        z = -L / 2 + 0.35 + (L - 0.7) * i / (rings - 1)
+        m.lathe("white_panel", [(r * 0.9, -0.3), (r * 1.03, -0.3), (r * 1.03, 0.3), (r * 0.9, 0.3)], (0, 0, z), alongz, seg=seg)
+    m.collide((r * 1.5, r * 1.5, L), (0, 0, 0)).collide((r * 2, r * 0.8, L), (0, 0, 0)).collide((r * 0.8, r * 2, L), (0, 0, 0))
+    return m
+
+
+drum_dark(KIT.add("ex_drum_dark", Mesh()))
+# Low-detail drum for anything always seen from more than about 500 m.
+module(KIT.add("ex_module_low", Mesh()), length=12, seed=41, seg=10, ribs=2, windows=0.4)
 
 
 @piece()

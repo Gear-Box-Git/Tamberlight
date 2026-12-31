@@ -99,7 +99,7 @@ def _sets(name, rng):
         a = 0.80 + 0.16 * big - 0.14 * smooth(0.55, 1, run) + 0.06 * (mid - 0.5)
         c = np.stack([a, a * (0.985 - 0.02 * run), a * (0.96 - 0.05 * run)], 2)
         c = c * (1 - bare[..., None]) + np.array([0.62, 0.47, 0.38]) * bare[..., None] * (0.8 + 0.3 * mid[..., None])
-        return c, 0.5 * mid + 0.25 * fine - 0.7 * bare, 0.92 + 0.08 * mid, 1 - 0.15 * bare, 1.6
+        return c, 0.5 * mid + 0.25 * fine - 0.7 * bare, 0.92 + 0.08 * mid, 1 - 0.15 * bare, 0.8
     if name == "brick":
         edge, who = rows(rng, 8, 20, 0.0055)
         t = rng.random(160)[who]

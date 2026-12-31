@@ -120,6 +120,8 @@ func _copies(set: Dictionary) -> void:
 
 
 func _own_models() -> void:
+	if not data.own:
+		return
 	var own := meshes(place)
 	for name: String in own:
 		var n := MeshInstance3D.new()
