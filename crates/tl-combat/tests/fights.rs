@@ -398,7 +398,7 @@ fn blowing_up_is_told_once_and_the_insurer_makes_her_whole() {
 #[ignore = "prints a table"]
 fn balance() {
     const CAT: EntityId = EntityId(12);
-    let gangs: [&[&str]; 8] = [&["scrap"], &["digger"], &["wren"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
+    let gangs: [&[&str]; 10] = [&["scrap"], &["digger"], &["wren"], &["stoat"], &["stoat", "scrap"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
     for gang in gangs {
         for crew in 1..=3 {
             let runs: Vec<_> = std::thread::scope(|scope| {

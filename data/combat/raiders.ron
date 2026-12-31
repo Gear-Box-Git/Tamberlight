@@ -6,20 +6,21 @@
         "scrap": (model: "stray", names: ["Loose Tooth", "Second Hand", "Tin Whistle", "Borrowed Time"], crew: 1, hand: 0.026, bounty: 900),
         "digger": (model: "pick", names: ["Short Shift", "Widow's Pick", "Deep Pocket"], crew: 1, hand: 0.025, bounty: 900),
         "wren": (model: "wren", names: ["Plain Dealing", "No Receipt", "Good Neighbour"], crew: 2, hand: 0.020, bounty: 1400),
-        "stoat": (model: "stoat", names: ["Discharged", "Cold Pension", "Absent Leave"], crew: 1, hand: 0.018, bounty: 2600),
-        "magpie": (model: "magpie", names: ["Finders", "Shiny Thing", "Everything Must Go"], crew: 3, hand: 0.026, bounty: 3400),
-        "drudge": (model: "drudge", names: ["Overtime", "Hard Bargain"], crew: 4, hand: 0.014, bounty: 4200),
+        "stoat": (model: "stoat", names: ["Discharged", "Cold Pension", "Absent Leave"], crew: 1, hand: 0.030, bounty: 2600),
+        "magpie": (model: "magpie", names: ["Finders", "Shiny Thing", "Everything Must Go"], crew: 3, hand: 0.050, bounty: 3400),
+        "drudge": (model: "drudge", names: ["Overtime", "Hard Bargain"], crew: 4, hand: 0.036, bounty: 4200),
     },
-    // The stoat waits for its model in client/assets/ships before it joins a gang.
     // By how much of a match for them the players are: people crewing ships nearby.
     gangs: [
         (from: 1, kinds: ["scrap"]),
         (from: 1, kinds: ["digger"]),
         (from: 2, kinds: ["wren"]),
         (from: 2, kinds: ["scrap", "digger"]),
+        (from: 2, kinds: ["stoat"]),
         (from: 3, kinds: ["wren", "scrap"]),
-        (from: 3, kinds: ["magpie"]),
-        (from: 4, kinds: ["drudge", "scrap"]),
+        (from: 4, kinds: ["stoat", "scrap"]),
+        (from: 4, kinds: ["magpie"]),
+        (from: 5, kinds: ["drudge", "scrap"]),
         (from: 5, kinds: ["magpie", "wren"]),
     ],
     // Places to go looking for a fight. `at` is from the body's middle, in its own axes.
