@@ -61,7 +61,7 @@ def paint():
     HULL.colour_area("tilegrey", ahead(13.1))
     HULL.colour_area("tile", lambda s, z: BELLY-z)
     HULL.colour_area("pal:#24221F:.8:0", lambda s, z: BELLY+.014-z)                       # sealant along the tiles
-    HULL.colour_area("paint:"+D.FOREST, ahead(11.35), lambda s, z: 11.95-s)
+    HULL.colour_area(D.FOREST_CUT, ahead(11.35), lambda s, z: 11.95-s)
     D.stripe(HULL, [(SKIN0, -.02), (8.2, -.02), (9.0, -.10), (10.2, -.36), (11.35, -.44)], .15)
 
     wings = []
@@ -265,7 +265,7 @@ def tail(ship, preg):
     n = (56, 24, 10)[d]
     for side in (1, -1):
         m = chain(T(side*1.50, y(.55), -.42), rot("x", -90))
-        mats = ["paint" if not (2.5 < (a[1]+b[1])/2 < 2.7) else "paint:"+D.FOREST for a, b in zip(pr, pr[1:])]
+        mats = ["paint" if not (2.5 < (a[1]+b[1])/2 < 2.7) else D.FOREST_CUT for a, b in zip(pr, pr[1:])]
         pod = P.lathe(pr, mats, n, cap0=True, uv=lambda i, t: preg.uv(max(0, pr[i][1]), t)).moved(m)
         out.join(D.clip_in(pod, HULL, side))
         for k, c in enumerate(("lightred", "light", "lightred")):
@@ -288,7 +288,7 @@ def wings(ship, wreg):
     W = D.smooth(WING, (18, 5, 1)[d])
     hinge, fold = .80, 3.75
     top = D.foil_top(W)
-    green = lambda m: K.cut(m, "paint:"+D.FOREST, ((1, 0, 0), 4.45))
+    green = lambda m: K.cut(m, D.FOREST_CUT, ((1, 0, 0), 4.45))
     for side, name in ((1, "right"), (-1, "left")):
         put = (lambda m: green(m)) if side > 0 else (lambda m: green(m).moved(M))
         uv = lambda p, side=side: wreg[side < 0].uv(side*p[0], p[1])
@@ -344,7 +344,7 @@ def fins(ship, freg, fpreg):
     out, d, M = ship.outside, detail(), np.diag([-1.0, 1, 1, 1])
     N = D.smooth(FIN, (22, 6, 1)[d])
     lo, hi, cut = FIN[1][0][2], FIN[3][0][2], .70
-    band = lambda m: K.cut(m, "paint:"+D.FOREST, ((0, 0, 1), 1.98), ((0, 0, -1), -2.26))
+    band = lambda m: K.cut(m, D.FOREST_CUT, ((0, 0, 1), 1.98), ((0, 0, -1), -2.26))
     for side, name, fr, bk in ((1, "right", freg, fpreg), (-1, "left", fpreg, freg)):
         fuv, buv = (lambda p, r=r: r.uv(p[1], p[2]) for r in (fr, bk))
         put = (lambda m: band(m)) if side > 0 else (lambda m: band(m).moved(M))

@@ -107,13 +107,16 @@ def paint():
         f.panels(list(np.linspace(0, 28, 11)), list(np.linspace(-2, 15, 10)), rivet=False, tone=.04, dark=.14)
         f.streaks(1, -1, 25, 13, 90, length=2)
     ahead = lambda s0: lambda s, z: s-s0
+    keel = functools.cache(lambda s: HULL.point(s, BELLY)[2])
+    HULL.colour_area("darkmetal", lambda s, z: 4.6-s)
+    HULL.colour_area("tile", lambda s, z: keel(s)-z)
     HULL.colour_area("tilegrey", ahead(114.6))
     HULL.colour_area("tilegrey", lambda s, z: -9.4-z)
-    HULL.colour_area("paint:"+D.FOREST, ahead(107.2), lambda s, z: 110.0-s)
+    HULL.colour_area(D.FOREST_CUT, ahead(107.2), lambda s, z: 110.0-s)
     D.stripe(HULL, STRIPE, .72)
     STRAKE.colour_area("tilegrey", lambda s, z: -6.62-z, lambda s, z: s-6.02)
     for a in (8, 40.4):
-        TANK.colour_area("paint:"+D.FOREST, ahead(a), lambda s, z, a=a: a+.8-s)
+        TANK.colour_area(D.FOREST_CUT, ahead(a), lambda s, z, a=a: a+.8-s)
     return at, hull, strake, pod, (fin, fin_l)
 
 
@@ -181,8 +184,7 @@ def outside(ship):
     q_lines = HULL.qlines((72, 22, 14)[d], [BELLY, 1-BELLY]+[e for h in cut for e in h[2:]])
     if d:
         q_lines = _thin(q_lines, .004)
-    skin = lambda s, q: "darkmetal" if s < 4.6 else "tile" if q < BELLY or q > 1-BELLY else "paint"
-    out.join(HULL.skin(s_lines, q_lines, skin, hull.uv, holes=cut))
+    out.join(D.clear_cab(HULL.skin(s_lines, q_lines, "paint", hull.uv, holes=cut), SILL, ROOF, SKIRT, Z_SILL, Z_ROOF, Z_SKIRT, F5))
     if d < 2:
         D.windows(ship, HULL, win3+win4, .16)
     markings(ship, cut)
@@ -303,8 +305,8 @@ def strakes(ship, strake, pod):
             b = D.bay(box, STRAKE, s+6.02, s+11.2, LEG_X-1.0, LEG_X+.98, -5.95)
             wells += a+b
             doors += [(f"gear_%s_{tag}_doora", a[0], "gear", 0, .25), (f"gear_%s_{tag}_doorb", b[0], "gear", 0, .25)]
-    sl = STRAKE.lines((3, 7, 18)[d], [e for h in wells for e in h[:2]])
-    ql = STRAKE.qlines((40, 14, 8)[d], [e for h in wells for e in h[2:]])
+    sl = STRAKE.lines((3, 9, 18)[d], [e for h in wells for e in h[:2]])
+    ql = STRAKE.qlines((40, 12, 8)[d], [e for h in wells for e in h[2:]])
     if d:
         ql = _thin(ql, .004)
     m = STRAKE.skin(sl, ql, lambda s, q: "tile" if q < .13 or q > .87 else "paint", strake.uv, holes=wells)
@@ -334,7 +336,7 @@ def strakes(ship, strake, pod):
                 out.join(m.at(hull.dx))
     paper = pal(BLUE, .5)
     for uv, side in ((pod.uv, 1), (lambda s, q: pod.uv(s, 1-q), -1)):
-        m = TANK.skin(TANK.lines((2.5, 5, 9)[d], (42, 44, 45.6, 46.6, 46.9)), TANK.qlines((44, 16, 8)[d]), "paint", uv)
+        m = TANK.skin(TANK.lines((2.5, 8, 9)[d], (42, 44, 45.6, 46.6, 46.9)), TANK.qlines((44, 14, 8)[d]), "paint", uv)
         m.join(P.slab([TANK.point(5, q)[::2] for q in np.linspace(0, 1, 33)[:-1]], 0, .02, "darkmetal").moved(chain(T(0, Y(5), 0), rot("x", 90))))
         trim(m, TX)
         if d < 2:
@@ -360,9 +362,9 @@ def fins(ship, fin):
     def sec(z, le, te, t):
         return ((10.3+(z+1.5)*.42, Y(le), z), (10.3+(z+1.5)*.42, Y(te), z), t, nrm)
     secs = [sec(-1.5, 28, 5.4, 1.1), sec(1.5, 23, 5.0, .95), sec(6, 17.5, 4.2, .8), sec(11, 13.2, 3.3, .6), sec(12.8, 11.4, 3.2, .5), sec(13.7, 9.6, 3.9, .35), sec(14, 8.0, 5.2, .15)]
-    S = D.smooth(secs, (16, 6, 1)[d])
+    S = D.smooth(secs, (16, 5, 1)[d])
     right, left = (lambda p, r=r: r.uv(p[1]+ORIGIN, p[2]) for r in fin)
-    band = lambda m: K.cut(m, "paint:"+D.FOREST, ((0, 0, 1), 9.2), ((0, 0, -1), -11.0))
+    band = lambda m: K.cut(m, D.FOREST_CUT, ((0, 0, 1), 9.2), ((0, 0, -1), -11.0))
     out.join(band(D.foil(S, right, under="paint", edge=.08, uv_under=left)))
     out.join(band(D.foil(S, left, under="paint", edge=.08, uv_under=right)).mirrored())
     for sd in (-1, 1):
@@ -393,7 +395,7 @@ Z_SILL, Z_ROOF, Z_SKIRT = 3.2, 5.55, -.7
 
 
 def cab(ship):
-    D.cab(ship, SILL, ROOF, SKIRT, Z_SILL, Z_ROOF, Z_SKIRT, bar=.07, over=.4, thick=.3, blank=1)
+    D.cab(ship, SILL, ROOF, SKIRT, Z_SILL, Z_ROOF, Z_SKIRT, bar=.07, over=.4, thick=.3, blank=2, doorway=(.72, F5, F5+2.17))
     out = ship.outside
     top = Z_ROOF+.3
     if detail() < 2:
@@ -429,7 +431,7 @@ def roof(ship):
     out, d = ship.outside, detail()
     top = lambda s: HULL.point(s, .5)[2]
     for s, r in ((86, 1.9), (45, 1.5)):                        # green domes
-        out.join(P.lathe([(r*1.12, -.16), (r*1.12, .08), (r*1.10, .12), (r, .16)], WHITE, 48).join(P.lathe([(r*math.cos(a), .15+.88*math.sin(a)) for a in np.linspace(0, math.pi/2, (9, 5, 3)[d])], pal(D.FOREST, .3), 48)).at(0, Y(s), top(s)))
+        out.join(P.lathe([(r*1.12, -.16), (r*1.12, .08), (r*1.10, .12), (r, .16)], WHITE, (48, 28, 14)[d]).join(P.lathe([(r*math.cos(a), .15+.88*math.sin(a)) for a in np.linspace(0, math.pi/2, (9, 5, 3)[d])], pal(D.FOREST, .3), (48, 28, 14)[d])).at(0, Y(s), top(s)))
         if fine():
             for k in range(12):
                 a = k*math.pi/6
@@ -762,7 +764,7 @@ def board(seed):
     for x, z, w, h in ((0, .345, 1.14, .05), (0, -.345, 1.14, .05), (.545, 0, .05, .64), (-.545, 0, .05, .64)):
         m.join(P.box(w, .032, h, "wood", .006, (x, .016, z)))
     if fine():
-        for j in range(4):
+        for j in range(2):
             m.join(P.lathe([(.005, .016), (.010, .034), (0, .036)], (RED, YELLOW, MED, WHITE)[j % 4], 5).turned("x", -90).at(float(rng.uniform(-.46, .46)), 0, float(rng.uniform(.12, .28))))
         m.join(clock().at(.88, 0, .12))
     return m
@@ -837,14 +839,14 @@ def deck1(ship, k, full, well):
         k.wall_put(lambda b: tank(.75, 2.4, "#3F6EA3" if s < 32 else "#DAD7CF", 3, b(2.4)+.12).at(0, .87), s, z, -1)
     ship.term("term_tanks", (-5.9, Y(32.2), z+1.2), "tanks", (1, 0, 0), 1.6)
     k.wall_put(D.rack(2.6, .5, 2.0, 4, True, 4), 36.6, z, -1)
-    k.put(D.fuse_shelf(8, 1.4), 3.0, 39.94, z, 180, solid=False)
-    k.put(D.fuse_shelf(8, 1.4), 4.8, 39.94, z, 180, solid=False)
+    k.put(D.fuse_shelf(8, 1.4), 3.65, 39.94, z, 180, solid=False)
+    k.put(D.fuse_shelf(8, 1.4), 5.15, 39.94, z, 180, solid=False)
     ship.term("term_fuses", (4.1, Y(39.8), z+1.3), "fuses", (0, -1, 0))
     k.put(D.extinguisher(), -1.4, 39.94, z+.5, 180, solid=False)
     k.put(bench(2.4, .7, False), -4.0, 39.94, z, 180)
     if fine():
         k.pipes(((-3.2, .14, WHITE), (-2.8, .1, D.RUSSET), (3.0, .16, STEEL), (3.5, .09, GREEN)), 26.07, 39.93, z+H)
-        for s, x in ((28, 5.9), (31, 5.9), (34, 5.9)):         # coolant from the head of the reactor to each machine
+        for s, x in ((s, min(k.hw(s, z+.05), k.hw(s, z+1.8))-.55) for s in (28, 31, 34)):         # coolant from the head of the reactor to each machine
             a = math.atan2(s-32.0, 5)
             k.ins.join(D.pipe([(.62*math.cos(a), Y(32.0)+.62*math.sin(a), z+2.18), (1.3, Y(s), z+2.18), (x, Y(s), z+2.18), (x, Y(s), z+1.97)], .075, COPPER, .3))
     k.lights("engineering", 26, 40, z+H, (-4.6, 4.6), 3.4, energy=1.6)
@@ -1038,7 +1040,7 @@ def deck3(ship, k, full):
     ship.term("term_lab", (0, Y(41.2), z+1.0), "laboratory", (0, 1, 0))
     k.put(tank(.5, 2.2, "#9FB7C4"), 3.3, 30.68, z)
     k.lights("lab", 30, 44, z+H, (-4.4, 4.4))
-    ward(ship, k, "3", z, (45.8, 48.5, 51.2, 53.9, 56.6), 44, 60)
+    ward(ship, k, "3", z, (44.95, 47.4, 50.95, 54.35, 57.75), 44, 60)
     k.put(D.table(.8, 1.2, 4), 0, 48.5, z, low=.9)
     k.put(desk(1.6), 0, 54.2, z)
     ship.term("term_ward", (0, Y(55.3), z+1.1), "patients", (0, 1, 0))
@@ -1053,7 +1055,7 @@ def deck3(ship, k, full):
             m.join(P.lathe([(.024, 0), (.024, .008), (.016, .014), (0, .014)], c, 12).turned("x", -90).at(e*.075, .10, -.10))
         k.put(m, sd*(x+.02), DOCK_S+1.35, z+1.35, 90*sd, solid=False)
         k.put(stretcher(), sd*4.6, 61.8, z, 90)
-        for s in (62.1, 68.6):
+        for s in (61.15, 67.95):                               # between the windows
             k.wall_put(D.locker(.8, .5, 1.95, ORANGE), s, z, sd)
         k.put(P.box(2.6, .1, .006, YELLOW, 0), sd*(x-1.5), DOCK_S-.95, z+.003, solid=False)
         k.put(P.box(2.6, .1, .006, YELLOW, 0), sd*(x-1.5), DOCK_S+.95, z+.003, solid=False)
@@ -1124,7 +1126,11 @@ def deck4(ship, k, full, up5):
             s = 48.3+j*3.8
             for e in (-1, 1):                                  # bunks in pairs, end on to the hull, a window between
                 m = D.bunk(1.95, .8, 2, .45, 1.0, (D.BLUE, MED)[j % 2], True)
-                k.put(m if e < 0 else m.mirrored(), sd*5.55, s+e*1.72, z, 0 if e < 0 else 180)
+                m.join(P.box(1.99, .02, 2.32, D.CABINET, 0, (0, -.012, 1.16)))
+                gap = {(0, -1): .33, (2, 1): .13}.get((j, e))  # boxed in where the last bunk stands off the wall
+                if gap:
+                    m.join(P.box(1.99, gap, 2.32, D.CABINET, 0, (0, -.022-gap/2, 1.16)))
+                k.put(m if e < 0 else m.mirrored(), sd*5.55, s+e*1.875, z, 0 if e < 0 else 180)
         k.put(D.locker(.8, .5), sd*2.2, 46.07, z)
         k.put(D.locker(.8, .5), sd*3.1, 46.07, z)
     k.put(D.table(.8, 1.2, 4), 0, 50.5, z, low=.9)
@@ -1182,13 +1188,13 @@ def bridge(ship, k, up5):
     z = F5
     x_wall, y0, y1 = 4.5, Y(83.5), Y(93.2)
     ins = ship.inside
-    zc = 4.72
+    zc, zs = 4.55, 4.25                                        # ceiling, and where the sides lean in under the skin
     # lobby under the rising spine
     k.plate(z, 83.5, 93.2, [up5])
-    w = 4.0
-    ins.add([(-w, y0, zc), (w, y0, zc), (w, y1, zc), (-w, y1, zc)], [(3, 2, 1, 0)], "lining")
+    w, wc = 3.92, 3.45
+    ins.add([(-wc, y0, zc), (wc, y0, zc), (wc, y1, zc), (-wc, y1, zc)], [(3, 2, 1, 0)], "lining")
     for sd in (-1, 1):
-        ins.add([(sd*w, y0, z), (sd*w, y1, z), (sd*w, y1, zc), (sd*w, y0, zc)], [(0, 1, 2, 3) if sd > 0 else (3, 2, 1, 0)], "lining")
+        ins.add([(sd*w, y0, z), (sd*w, y1, z), (sd*w, y1, zs), (sd*w, y0, zs), (sd*wc, y1, zc), (sd*wc, y0, zc)], [q[::-sd] for q in ((0, 1, 2, 3), (3, 2, 4, 5))], "lining")
         k.box(sd*w-.05 if sd > 0 else -w-.05, w+.05 if sd > 0 else -w+.05, y0, y1, z, zc)
         ins.join(P.box(.05, 9.2, .12, GREEN, .012, (sd*(w-.04), (y0+y1)/2, z+.92)))
     k.cross(83.5, z, zc, -w, w)
@@ -1196,11 +1202,11 @@ def bridge(ship, k, up5):
     ship.room("bridge_lobby", "Chart room", (-w, y0, z), (w, y1, zc), 5)
     k.put(D.table(1.2, 2.2, 0), 1.6, 87.5, z)
     k.put(D.rack(2.0, .35, 1.6, 4, True, 71), 2.6, 83.57, z)
-    k.put(D.cupboard(1.4, .5, .95, 0, 2), 3.95, 91.3, z, 90)
+    k.put(D.cupboard(1.4, .5, .95, 0, 2), 3.88, 91.3, z, 90)
     ship.term("term_charts", (1.6, Y(88.8), z+1.0), "map", (0, 1, 0))
     k.lights("chart", 83.5, 93.2, zc, (1.5,), 3.2, warm=True)
     # bridge floor inside the skirt
-    k.cross(93.25, z, zc+.6, -4.3, 4.3, [door("bridge", 0, ("bridge_lobby", "bridge"), 1.4, airtight=True)])
+    k.cross(93.25, z, 5.32, -4.3, 4.3, [door("bridge", 0, ("bridge_lobby", "bridge"), 1.4, airtight=True)])
     t = (z-Z_SKIRT)/(Z_SILL-Z_SKIRT)
     edge = [(a[0]+(b[0]-a[0])*t-.12, a[1]+(b[1]-a[1])*t-(.1 if a[1] > 40 else 0)) for a, b in zip(SKIRT, SILL)]
     ol = edge+[(-x, y) for x, y in edge[::-1]]

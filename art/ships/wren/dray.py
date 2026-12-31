@@ -10,6 +10,7 @@ from shipkit.loft import pchip
 from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 
 IVORY, FOREST, TILEGREY, OLIVE = "#E4DDD2", "#1F4A38", "#6B655E", "#7C7F45"
+FOREST_CUT = "paint:#5D8875"                # the game shows a colour cut into the paint darker than it is named; this one comes out as FOREST
 CABINET, WORKTOP, LINEN = pal("#DAD7CF", .45), pal("#4A4845", .3), pal("#CFC7B4", .9)
 BLUE, RUSSET, MEDBLUE = pal("#4C5E7C", .9), pal("#6B3B26", .6), pal("#3F6EA3", .5)
 SHEET, SHADOW, INK, GOLD = pal("#E2DED3", .92), pal("#6E6A62", .8), pal("#2A2927", .5), pal("#B8923A", .5)
@@ -62,12 +63,12 @@ class _Shapes:
         return prims.cyl(r, h, mat, self._sides(n, max(r, r2 or 0)), r2, 0 if LEAN and r < .12 else bevel)
 
     def rod(self, a, b, r, mat, n=8):
-        if LEAN and fine() and r < .035:
+        if LEAN and fine() and r < .026:
             return _wire([a, b], r, mat)
         return prims.rod(a, b, r, mat, self._sides(n, r))
 
     def tube(self, points, r, mat, n=8, corner=0.0):
-        if LEAN and fine() and not corner and r < .035:
+        if LEAN and fine() and not corner and r < .026:
             return _wire(points, r, mat)
         if not (LEAN and fine() and corner and r < .09):
             return prims.tube(points, r, mat, self._sides(n, r), corner)
@@ -79,12 +80,12 @@ class _Shapes:
             for e in (p[k-1], p[k+1]):
                 ln = np.linalg.norm(e-q)
                 out.append(q+(e-q)/ln*min(corner*.6, ln*.45))
-        return _wire(out, r, mat) if r < .035 else prims.tube(out, r, mat, self._sides(n, r))
+        return _wire(out, r, mat) if r < .026 else prims.tube(out, r, mat, self._sides(n, r))
 
     def strip_light(self, length, width=.12, mat="light"):
         if not LEAN:
             return prims.strip_light(length, width, mat)
-        return self.box(width+.05, length+.05, .04, GREY, 0, (0, 0, -.02)).join(self.box(width, length, .012, mat, 0, (0, 0, -.045)))
+        return self.box(width+.05, length+.05, .04, GREY, 0, (0, 0, -.02)).join(_flat(width, length, mat).turned("x", 180).at(0, 0, -.044))
 
 
 P = _Shapes()
@@ -98,7 +99,7 @@ def pad(sx, sy, sz, mat, r=.04, crown=0.0, sag=0.0, k=2, mid=3):
     return F.pad(sx, sy, sz, mat, r, crown, sag, few(k, 1), few(mid, 3 if crown or sag else 2))
 
 
-def trim_unseen(m, floors, eyes=(.75, 2.1), reach=.3):
+def trim_unseen(m, floors, eyes=(.75, 2.0), reach=.3):
     """Drop faces nobody can see. A face stays if some line from it runs through open room, past the height of someone's eyes on one of the
     `floors`, to the front of another face. Backs against walls, undersides of low furniture and tops of high cupboards have no such line."""
     import bpy  # noqa: F401  (makes mathutils importable)
@@ -144,7 +145,13 @@ def trim_unseen(m, floors, eyes=(.75, 2.1), reach=.3):
                 if any(min(a, b) < hi and max(a, b) > lo for lo, hi in bands):
                     return True
         return False
-    keep = [f for f in m.f if seen([corners[k] for k in f[0]])]
+    keep = []
+    for f in m.f:
+        q = [corners[k] for k in f[0]]
+        if seen(q):
+            keep.append(f)
+        elif max((p-q[0]).length for p in q) > 1.5 and seen(q[::-1]):    # a wall wound the wrong way round
+            keep.append((f[0][::-1], f[1], f[2], f[3][::-1] if f[3] else None))
     m.f = keep
     return m
 
@@ -254,11 +261,11 @@ def windows(ship, hull, holes, depth=.14, solid=True, trim=GREY, r=.07):
 
 
 # ---------------------------------------------------------------- clean colour, lettering and lines on a hull
-def stripe(hull, line, half, color=FOREST):
+def stripe(hull, line, half, color=FOREST_CUT):
     """Band along both sides, cut into the mesh. line: (s, z) points of its middle."""
     ss, zz = zip(*line)
     f = pchip(ss, zz) if len(line) > 2 else lambda s: np.interp(s, ss, zz)
-    hull.colour_area("paint:"+color, lambda s, z: z-float(f(s))+half, lambda s, z: float(f(s))+half-z)
+    hull.colour_area(color, lambda s, z: z-float(f(s))+half, lambda s, z: float(f(s))+half-z)
 
 
 def split(m, size):
@@ -578,10 +585,10 @@ def lid(outline, z0, z1, top, side, bev=.02):
         Mesh().add([(x, y, z1) for x, y in inset(outline, bev)], [tuple(range(len(outline)))], top))
 
 
-def cab(ship, sill, roof, skirt, z_sill, z_roof, z_skirt, bar=.05, over=.16, thick=.09, blank=0, back_z=None):
+def cab(ship, sill, roof, skirt, z_sill, z_roof, z_skirt, bar=.05, over=.16, thick=.09, blank=0, back_z=None, doorway=None):
     """The raised Dray cab: dark panes in a grey frame over a green skirt, flat roof that overhangs.
     sill, roof, skirt: starboard (x, y) points, rear to front; the port side is mirrored and the plan must be convex.
-    back_z: where the rear wall starts, if a doorway passes below it.
+    back_z: where the rear wall starts, if a doorway passes below it. doorway: (half width, floor, top) of an opening in a rear wall that stands on the skirt.
     blank: how many panes at the rear of each side are solid panels instead of glass. cab_lining() dresses the inside."""
     def loop(p):
         return [tuple(q) for q in p]+[(-x, y) for x, y in p[::-1] if x > 1e-6]
@@ -596,6 +603,12 @@ def cab(ship, sill, roof, skirt, z_sill, z_roof, z_skirt, bar=.05, over=.16, thi
             wall = [(-w, a[0][1], back_z), (w, a[0][1], back_z), B[j], B[k]]
             for m, mat, dy in ((out, WHITE, 0), (ship.inside, "lining", .02)):
                 m.add([(x, y+dy, z) for x, y, z in wall], [(0, 1, 2, 3)[::1 if m is out else -1]], mat)
+            continue
+        if back and doorway:
+            w, z0, z1 = doorway
+            wall = P.sheet([(p[0], p[2]) for p in (C[k], C[j], A[j], B[j], B[k], A[k])], [[(-w, z0), (w, z0), (w, z1), (-w, z1)]], 0, WHITE).turned("x", 90)
+            out.join(wall.at(0, a[0][1], 0))
+            ship.inside.join(wall.flipped().recolour("lining").at(0, a[0][1]+.02, 0))
             continue
         out.add([C[k], C[j], A[j], A[k]], [(0, 1, 2), (0, 2, 3)], WHITE if back else GREEN)
         solid = back or k < blank or k >= n-1-blank
@@ -642,6 +655,23 @@ def cab_holes(hull, width, s0, s1, step, inside=.03, low=.12):
                 out.append((a, b, round(float(q), 4), round(1-float(q), 4)))
                 break
     return out
+
+
+def clear_cab(m, sill, roof, skirt, z_sill, z_roof, z_skirt, z_floor):
+    """Take the parts of the hull skin m that rise into the raised cab out of it."""
+    mid = np.array([0, sum(p[1] for p in sill)/len(sill)])
+    for lo, z0, up, z1, za, zb in ((skirt, z_skirt, sill, z_sill, z_floor, z_sill+.03), (sill, z_sill, roof, z_roof, z_sill, z_roof+1)):
+        planes = [((0, 0, 1), za), ((0, 0, -1), -zb), ((0, 1, 0), sill[0][1])]
+        loops_ = [[tuple(p) for p in r]+[(-r[-1][0], r[-1][1])] for r in (lo, up)]
+        for a, b, c in zip(loops_[0], loops_[0][1:], loops_[1]):
+            for e in (-1, 1):
+                p, q, u = (np.array([e*v[0], v[1], z]) for v, z in ((a, z0), (b, z0), (c, z1)))
+                n = np.cross(q-p, u-p)
+                n = n/np.linalg.norm(n)*(1 if np.dot(n[:2], mid-p[:2]) > 0 else -1)
+                planes.append((tuple(n), float(np.dot(n, p))+.02))
+        K.cut(m, "gone", *planes)
+        m.f = [f for f in m.f if f[1] != "gone"]
+    return m
 
 
 def cab_lining(ship, hull, sill, z_sill, z_floor, gap=.13, bar=.03, front=None, foot=None):
@@ -862,7 +892,7 @@ def leaf(w, h, stripe=GREEN, thick=.05, win=(.24, .36), mat=CABINET, z=None):
 
 # ---------------------------------------------------------------- small things people touch
 def mug(mat=RED):
-    m = P.lathe([(.033, 0), (.038, .008), (.040, .088), (.0365, .090), (.034, .086), (.031, .014), (0, .012)][few(0, 1)::few(1, 2)], mat, few(18, 7))
+    m = prims.lathe([(.033, 0), (.038, .008), (.040, .088), (.0365, .090), (.034, .086), (.031, .014), (0, .012)][few(0, 1)::few(1, 2)], mat, few(18, 8))
     return m.join(P.tube([(.037, 0, .074), (.066, 0, .066), (.066, 0, .028), (.036, 0, .020)], .007, mat, few(8, 3), few(.02, 0)))
 
 
@@ -964,8 +994,8 @@ def _flat(w, h, mat):
 
 def gauge(r=.05):
     """Round dial facing +Y, back at y = 0."""
-    m = P.lathe([(r, 0), (r, .022), (r*.93, .028), (r*.86, .026), (r*.86, .018)][few(0, 1)::few(1, 3)], STEEL, few(24, 7 if r < .05 else 14))
-    m.join(P.cyl(r*.88, .002, WHITE, 24).at(z=.018) if not LEAN else P.lathe([(r*.88, .020), (0, .020)], WHITE, 7 if r < .05 else 14))
+    m = prims.lathe([(r, 0), (r, .022), (r*.93, .028), (r*.86, .026), (r*.86, .018)][few(0, 1)::few(1, 3)], STEEL, few(24, 14))
+    m.join(P.cyl(r*.88, .002, WHITE, 24).at(z=.018) if not LEAN else prims.lathe([(r*.88, .020), (0, .020)], WHITE, 8))
     if fine():
         for k in range(0, 9, few(1, 4)):
             t = math.radians(225-270*k/8)
@@ -1000,7 +1030,8 @@ def pipe(points, r, mat, corner=.1, ends=(True, True), wide=None):
 # ---------------------------------------------------------------- bedding: kept in functions of its own, a shared version is coming
 def mattress(length, width, h=.12, mat=LINEN):
     """On z = 0, along X, wall at y = 0."""
-    m = pad(length, width, h, mat, .035, few(.012, 0), 0, 3, 7) if not LEAN else F.pad(length, width, h, mat, .035, 0, 0, 1, 2).at(0, width/2, h/2)
+    m = F.pad(length, width, h, mat, .035, 0, 0, 1, 2) if LEAN else pad(length, width, h, mat, .035, few(.012, 0), 0, 3, 7)
+    m = m.at(0, width/2, h/2)
     if fine() and not LEAN:
         for z in (.025, h-.025):                                   # piping
             m.join(P.tube([(x, y, z) for x, y in P.rounded(length+.002, width+.002, .045, 3)+P.rounded(length+.002, width+.002, .045, 3)[:1]], .005, SHEET, 6).at(0, width/2, 0))
@@ -1009,7 +1040,7 @@ def mattress(length, width, h=.12, mat=LINEN):
 
 def pillow(w=.34, d=.52, h=.12, mat=SHEET):
     """Soft pillow lying on z = 0, centred."""
-    n, k = few(12, 4), few(14, 4)
+    n, k = few(12, 5), few(14, 6)
     top, low = [], []
     for j in range(k+1):
         for i in range(n+1):
@@ -1020,7 +1051,8 @@ def pillow(w=.34, d=.52, h=.12, mat=SHEET):
             top.append((px, py, h*f*(1-dent)+.004*math.sin(7*x+3*y)*f))
             low.append((px, py, 0))
     f = [(j*(n+1)+i, j*(n+1)+i+1, (j+1)*(n+1)+i+1, (j+1)*(n+1)+i) for j in range(k) for i in range(n)]
-    return Mesh().add(top, f, mat, smooth=True).join(Mesh().add(low, [q[::-1] for q in f], mat, smooth=True))
+    m = Mesh().add(top, f, mat, smooth=True)
+    return m if LEAN else m.join(Mesh().add(low, [q[::-1] for q in f], mat, smooth=True))
 
 
 def blanket(length, width, drop=.16, mat=BLUE, seed=0, turn=.16, both=False):
@@ -1125,7 +1157,7 @@ def panel_door(w, h, mat=CABINET, pull=RED, hinges=True):
             m.join(handle(.14, pull, .006, .032).turned("y", 90).turned("z", 90).at(w/2-.055, .018, z))
         else:
             m.join(handle(min(.14, w*.4), pull, .006, .030).turned("x", -90).at(0, .018, h/2-.055))
-        if w > .3 and h > .4:
+        if w > .3 and h > (.7 if LEAN else .4):
             if LEAN:
                 m.join(P.box(w-.11, .003, h-(.14 if tall else .24), mat, .0012, (0, .0195, 0 if tall else -.05)))
                 return m
@@ -1241,7 +1273,9 @@ def table(w=.75, d=1.1, stools=4):
         x, y = (-1, 1)[k % 2]*(w/2+.26), (0 if stools < 3 else (-1, 1)[k//2]*d*.27)
         m.join(stool().at(x, y))
     if fine():
-        m.join(mug(RED).turned("z", 50).at(-w*.22, d*.18, .76)).join(mug(WHITE).turned("z", 200).at(w*.24, -d*.10, .76))
+        m.join(mug(RED).turned("z", 50).at(-w*.22, d*.18, .76))
+        if not LEAN:
+            m.join(mug(WHITE).turned("z", 200).at(w*.24, -d*.10, .76))
         m.join(tablet().turned("z", 12).at(.02, -d*.28, .76))
     return m
 
@@ -1433,7 +1467,7 @@ def rack(w=1.2, d=.4, h=1.8, n=4, fill=True, seed=1):
             bw = min(float(rng.uniform(.24, .40))*few(1, 1.7), end-x)
             if kind < few(.62, .80) and bw > .2:
                 m.join(tote(bw-.02, d*.86, min(room, float(rng.uniform(.17, .30))), c).at(x+bw/2, d/2, z+.004))
-            elif kind < few(.82, .92):                                         # tins
+            elif kind < few(.82, .90):                                         # tins
                 r = .043
                 for i in range(max(1, int(bw/few(.095, .13)))):
                     for j in range(few(2, 1)):
@@ -1479,7 +1513,10 @@ def unit(w=.6, d=.6, h=1.1, color="#C9C5BB", lamps=3, kind="plain", back=0.0):
     filters, "shield" a stack of coils, "plain" a cabinet with a vented access panel. All carry gauges, lamps, a handle and pipes or cables to the wall."""
     c, y = pal(color, .5), d-.02
     m = P.box(w+.03, d+.02, .07, DARK, .010, (0, d/2, .035))
-    m.join(P.box(w, d*.45+back, h, c, .012, (0, d*.225-back/2, .07+h/2)))                    # back half: closed housing
+    if back > .02:                                                                            # the housing leans back with the hull
+        m.join(P.slab([(0, .07), (d*.45, .07), (d*.45, .07+h), (-back, .07+h)], -w/2, w/2, c).moved(np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
+    else:
+        m.join(P.box(w, d*.45+back, h, c, .012, (0, d*.225-back/2, .07+h/2)))                    # back half: closed housing
     base, ph = .07, h*.56                                                                     # working bay below, control panel above
     m.join(P.box(w, d-.02, h-ph, c, .012, (0, d/2-.01, base+ph+(h-ph)/2))).join(P.box(w, d-.02, .05, c, .008, (0, d/2-.01, base+.025)))
     if not fine():
@@ -1541,7 +1578,9 @@ def unit(w=.6, d=.6, h=1.1, color="#C9C5BB", lamps=3, kind="plain", back=0.0):
         m.join(P.lathe([(.010, 0), (.010, .004), (.006, .008), (0, .009)], ("lightgreen", "lightgreen", "lightamber")[k % 3], few(12, 7)).turned("x", -90).at(w/2-.075-k*.045, d-.014, zp+(h-ph)*.22))
     for k in range(few(4, 3)):
         x = w/2-.075-k*.045
-        m.join(P.cyl(.008, .004, STEEL, few(10, 5)).turned("x", -90).at(x, d-.014, zp+(h-ph)*.06)).join(P.rod((x, d-.012, zp+(h-ph)*.06), (x, d+.010, zp+(h-ph)*.06+(.010 if k % 3 else -.010)), .003, STEEL, few(6, 4)))
+        if not LEAN:
+            m.join(P.cyl(.008, .004, STEEL, 10).turned("x", -90).at(x, d-.014, zp+(h-ph)*.06))
+        m.join(P.rod((x, d-.012, zp+(h-ph)*.06), (x, d+.010, zp+(h-ph)*.06+(.010 if k % 3 else -.010)), .003, STEEL, few(6, 4)))
     m.join(handle(min(.5, w*.5), YELLOW).turned("x", -90).at(0, d-.012, zp-(h-ph)*.26))
     # pipes or cables from the top into the wall
     zz = base+h

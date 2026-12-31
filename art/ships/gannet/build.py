@@ -1,7 +1,7 @@
 """Decks, walls, doors and stairs for a ship too big for one room across the hull, and the hospital's own things."""
 import math
 import numpy as np
-from shipkit import Mesh, T, chain, detail, fine, parts as K, rot
+from shipkit import Mesh, T, chain, detail, fine, parts as K, prims, rot
 from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from wren import dray as D
 from wren.dray import P
@@ -240,7 +240,7 @@ def _cuts(a0, a1, b0, b1, gaps):
 # ------------------------------------------------------------ hospital things
 def castor(r=.055, fork=.05):
     """Small wheel in its fork, standing on z = 0 below the point it carries."""
-    m = P.lathe([(r, -.015), (r, .015)], "rubber", 6, True, True).turned("y", 90).at(0, 0, r)
+    m = prims.lathe([(r, -.015), (r, .015)], "rubber", 8, True, True).turned("y", 90).at(0, 0, r)
     return m.join(P.box(.040, .024, r+fork, STEEL, 0, (0, 0, r*1.0+(r+fork)/2+.01)))
 
 
@@ -249,7 +249,7 @@ def monitor(w=.32, h=.22, bar=True):
     m = P.box(w, .05, h, BLACK, .012, (0, .025, 0)).join(P.box(w-.04, .003, h-.05, LIT, 0, (0, .051, .008)))
     if fine():
         n = 5
-        for k, (z, c) in enumerate(((h*.24, "lightgreen"), (.0, "lightamber"))):         # two traces
+        for k, (z, c) in enumerate(((h*.24, "lightgreen"), (.0, "lightamber"))[:2 if w > .3 else 1]):         # two traces
             pts = [(-w*.38+w*.5*i/(n-1), z+(h*.10 if i == 2 else -h*.04 if i == 3 else 0)) for i in range(n)]
             for a, b in zip(pts, pts[1:]):
                 q = np.array([b[1]-a[1], a[0]-b[0]])
@@ -281,7 +281,7 @@ def bed(cover=MED, monitor_=True, back=None, seed=0):
         m.join(P.box(1.0, .07, .22, pal("#C9D3D6", .4), .012, (0, .05, 1.45)))
         for x in (-.34, .34):
             m.join(P.box(.07, b+.03, .14, GREY, 0, (x, .015-b/2, 1.45)))
-        for k, c in enumerate((WHITE, MED, YELLOW)):               # gas outlets in coloured rings
+        for k, c in enumerate((WHITE, YELLOW)):                    # gas outlets in coloured rings
             m.join(P.lathe([(.032, .004), (.020, .018), (0, .016)], [c, BLACK], 6).turned("x", -90).at(-.36+k*.10, .085, 1.45))
         m.join(P.box(.62, .05, .035, "lightwarm", 0, (-.05, .055, 1.5785)))
         m.join(P.tube([(.36, .06, 1.55), (.36, .06, 1.70), (.36, .14, 1.76)], .012, STEEL, 6)).join(monitor().at(.36, .13, 1.80))
@@ -478,7 +478,7 @@ def tank(r, h, color="#DAD7CF", hoops=3, back=0.0):
         m.join(P.cyl(.016, .06, STEEL, 8).turned("x", -90).at(0, r-.01, h*.68)).join(D.gauge(.07).at(0, r+.045, h*.68))
         t = h-.10
         m.join(D.pipe([(0, 0, t-.02), (0, 0, t+.16), (0, -r-back, t+.16)], .045, STEEL, .12)).join(D.valve(.09).at(0, .02, t+.07))
-        m.join(D.pipe([(r*.5, r*.55, .42), (r*.5, r*.55, .16), (r*.5, -r-back, .16)], .032, COPPER, .08))
+        m.join(D.pipe([(r*.5, r*.55, .42), (r*.5, r*.55, 0)], .032, COPPER, 0))
     return m
 
 

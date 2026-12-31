@@ -261,11 +261,11 @@ def signs(k):
     def cross(s, z, x, text, forward, **kw):               # forward: on the wall's nose side
         k.put(D.sign(text, .11, **kw), x if forward else -x, s+(.07 if forward else -.07), z+1.78, 0 if forward else 180, solid=False)
     # wall, deck floor, name read while walking towards the nose, name read walking aft
-    for s, z, ahead, behind in ((40, F1, "TRIAGE", "ENGINEERING"), (70, F1, "STAIRS AND LIFT", "TRIAGE"), (82, F1, "SUIT ROOM", "STAIRS AND LIFT"),
-                                (42, F2, "THEATRES", "RECOVERY"), (82, F2, "BURNS WARD", "STAIRS AND LIFT"),
-                                (44, F3, "LONG WARD", "LABORATORY"), (60, F3, "RESCUE DOCKS", "LONG WARD"), (70, F3, "STAIRS AND LIFT", "RESCUE DOCKS"),
-                                (82, F3, "DAY ROOM", "STAIRS AND LIFT"), (58, F4, "MESS", "CREW BUNKS"), (70, F4, "STAIRS AND LIFT", "MESS"),
-                                (82, F4, "OPERATIONS", "STAIRS AND LIFT")):
+    for s, z, ahead, behind in ((40, F1, "TRIAGE", "ENGINEERING"), (70, F1, "STAIRS", "TRIAGE"), (82, F1, "SUIT ROOM", "STAIRS"),
+                                (42, F2, "THEATRES", "RECOVERY"), (82, F2, "BURNS WARD", "STAIRS"),
+                                (44, F3, "LONG WARD", "LABORATORY"), (60, F3, "RESCUE DOCKS", "LONG WARD"), (70, F3, "STAIRS", "RESCUE DOCKS"),
+                                (82, F3, "DAY ROOM", "STAIRS"), (58, F4, "MESS", "CREW BUNKS"), (70, F4, "STAIRS", "MESS"),
+                                (82, F4, "OPERATIONS", "STAIRS")):
         cross(s, z, -2.2, ahead, False)
         cross(s, z, -2.2, behind, True)
     for x, s, text in ((-1, 46.5, "THEATRE 1"), (-1, 55.5, "THEATRE 2"), (-1, 65, "IMAGING"), (1, 51, "INTENSIVE CARE"), (1, 65, "PHARMACY")):
@@ -317,9 +317,9 @@ def docks(k):
     z = F3
     for sd in (-1, 1):
         k.put(sled(), sd*2.7, 62.6, z)
-        k.wall_put(bottles(4), 67.3, z, sd)
-        k.wall_put(reel(YELLOW), 60.7, z+1.3, sd, solid=False)
-        k.put(D.rack(2.0, .45, 1.9, 4, True, 80+sd), sd*3.9, 69.94, z, 180)
+        k.put(bottles(4), sd*5.7, 60.07, z)
+        k.wall_put(reel(YELLOW), 62.95, z+1.3, sd, solid=False)
+        k.put(D.rack(2.0, .45, 1.9, 4, True, 80+sd), sd*4.7, 69.94, z, 180)
         for a, b in ((-1.0, .9), (1.0, .9)):                # stand-clear stripes on the floor before each dock
             for j in range(5):
                 k.put(P.box(.12, .5, .006, YELLOW, 0), sd*(5.6+j*.45), 65+a*b, z+.003, 35*sd, solid=False)
