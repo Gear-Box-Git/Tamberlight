@@ -25,6 +25,7 @@ impl Range {
         let spec = cat.gun(id).unwrap().clone();
         let stats = fit(&cat, &spec, &[], 1).unwrap();
         let mut gun = Gun::new(&spec, 42);
+        gun.mode = 0;
         if spec.feed == Feed::Magazine {
             gun.mag = Some(Self::mag(&spec, spec.capacity));
         } else {

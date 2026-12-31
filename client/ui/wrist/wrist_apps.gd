@@ -87,6 +87,7 @@ func _ready() -> void:
 		b.add_theme_font_override("font", UiStyle.font())
 		_tabs[a] = b
 		row.add_child(b)
+	UiNav.add_to(self)
 	UiSettings.shared().changed.connect(_on_setting)
 	open_app(app if app != "" else "Jobs")
 
@@ -399,7 +400,9 @@ func _map() -> void:
 		else:
 			trip.text = UiWords.minutes(float(live["trip_min"])) + (", %s fuel" % UiWords.percent(float(live["fuel"])) if live.get("fuel") != null else "")
 	view.selected.connect(func(_id: String) -> void: show.call())
-	_live.append(show)
+	_live.append(func() -> void:
+		if link != null: link.look_up_trips()
+		show.call())
 
 
 func _money() -> void:

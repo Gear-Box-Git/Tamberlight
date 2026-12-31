@@ -138,13 +138,14 @@ func _process(dt: float) -> void:
 	_scope.closeness = 0.0 if down or quiet else fight.scoped
 	if _scope.closeness > 0.0:
 		_scope.off = _wander()
-	_show_gun(size, not down and not quiet)
-	_show_busy(size, not dead)
 	_mine.visible = not fight.prison.is_empty() and not quiet
 	if _mine.visible:
 		var p := fight.prison
 		_mine.text = "Hale mine, block %s. %s left. Your block has dug %s kg" % [["A", "B", "C", "D"][p["block"]], FightWords.minutes(p["left"]), UiWords.number(p["dug"][p["block"]] / 1000.0)]
-		_middle(_mine, size, size.y - 92) # below the rounds, clear of the notices above
+		UiHudDraw.fold(_mine, size.x * 0.36, UiStyle.SIZE_BODY) # between the corners of the HUD
+		_middle(_mine, size, size.y - 71 - _mine.get_combined_minimum_size().y) # below the rounds, clear of the notices above
+	_show_gun(size, not down and not quiet)
+	_show_busy(size, not dead)
 	_down.visible = down and not quiet
 	if not down:
 		_most = 1.0
@@ -164,7 +165,7 @@ func _show_gun(size: Vector2, on: bool) -> void:
 	var modes: Array = fight.spec().get("modes", [])
 	var words: String = FightWords.MODES.get(modes[g["mode"]], "") if modes.size() > g["mode"] else ""
 	_mode.text = "%s. %s" % [g["name"], "Too hot" if h["heat"] > 0.95 else "Resting on something, steady" if h["rested"] else words]
-	_middle(_gun, size, size.y - 134)
+	_middle(_gun, size, minf(size.y - 92, _mine.position.y if _mine.visible else INF) - _gun.get_combined_minimum_size().y)
 
 
 func _show_busy(size: Vector2, on: bool) -> void:
@@ -180,7 +181,7 @@ func _show_busy(size: Vector2, on: bool) -> void:
 	if _busy.visible:
 		_busy_words.text = words
 		_busy_bar.value = part
-		_middle(_busy, size, size.y * 0.62)
+		_middle(_busy, size, minf(size.y * 0.62, (_gun.position.y if _gun.visible else size.y) - _busy.get_combined_minimum_size().y - 6.0))
 
 
 func _show_down(size: Vector2, dead: bool) -> void:
