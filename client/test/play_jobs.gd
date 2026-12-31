@@ -23,8 +23,10 @@ var _firing := false
 var _laden := false # a crate in both hands needs more room
 var _cell := CELL
 var _door := {} # a shut door to open first: {"place", "name", "at", "near", "until"}
-var _tried_doors := false
+var _tried_doors := 0 # when, in ms, or 0 for not yet
 var _whole := true # the way last found goes all the way
+var _short := 0.0 # how far from there a way that is not whole ends
+var _within := [] # the ship whose hold the way must not leave, and half its width
 var _fights := false # this job is one of those
 var _asked := 0 # people named so far who had nothing to do with it
 var _path_to := Vector3.INF
@@ -71,7 +73,7 @@ func _play(j: Dictionary) -> String:
 	fault = ""
 	_path = []
 	_door = {}
-	_tried_doors = false
+	_tried_doors = 0
 	_fights = j["fights"]
 	refused.clear()
 	boot.ui.close_all()
@@ -370,7 +372,8 @@ func _shop(here: Callable) -> void:
 		if boot.hands.use.get("text", "") == "Look at the job board":
 			await _tap(KEY_F, 0.5)
 		elif _lead().is_empty():
-			fault = "nothing leads to the shop: %s" % _where()
+			if not await _until(func() -> bool: return not _lead().is_empty(), 3.0):
+				fault = "nothing leads to the shop: %s" % _where()
 		else:
 			_walk(_lead()["position"], 0.6)
 			await _wait(0.05)
@@ -404,7 +407,7 @@ func _shop(here: Callable) -> void:
 			return
 		var row: Array = s.works().get("melts", []).filter(func(m: Dictionary) -> bool: return m["good"] == wants[1] and not m["fee"].is_empty())
 		if row.is_empty():
-			fault = "nothing to melt"
+			fault = "nothing to melt: %s, crates about %s" % [s.works(), boot.entities.crates.keys().map(func(id: int) -> Array: return [boot.entities.goods.get(id), Game.ship_of(id), (_anchor().affine_inverse() * boot.entities.nodes[id].global_position).snappedf(0.1)])]
 			return
 		s.chosen = row[0]["key"]
 		s.refresh()
@@ -497,7 +500,7 @@ func _walk(to: Vector3, near: float) -> void:
 			_hold(KEY_F, false)
 			_door = {}
 			_path = []
-			_tried_doors = false
+			_tried_doors = 0
 			return
 		if _flat(at).length() > _door["near"]:
 			_stroll(at, _door["near"])
@@ -510,13 +513,13 @@ func _walk(to: Vector3, near: float) -> void:
 			_door["again"] = Time.get_ticks_msec() + 4000
 		return
 	_stroll(to, near)
-	if not _whole and not _path.is_empty() and not _tried_doors and Game.ship_of(Game.local_state()["id"]) < 0:
-		_tried_doors = true
+	if not _whole and not _path.is_empty() and (_tried_doors == 0 or Time.get_ticks_msec() > _tried_doors + 15000) and Game.ship_of(Game.local_state()["id"]) < 0:
+		_tried_doors = Time.get_ticks_msec()
 		_door = _shut_door(to)
 		if not _door.is_empty():
 			_path = []
 	elif _whole:
-		_tried_doors = false
+		_tried_doors = 0
 
 
 ## The shut door that we can walk to and that brings us nearest. Empty if there is none.
@@ -531,7 +534,9 @@ func _shut_door(to: Vector3) -> Dictionary:
 			if _flat(there).length() < 40.0:
 				all.append({"place": place, "name": p["name"], "at": at, "near": p["radius"] * 0.7, "until": Time.get_ticks_msec() + 40000, "far": _flat(there).length() + there.distance_to(to)})
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["far"] < b["far"])
-	for d: Dictionary in all.slice(0, 3):
+	if OS.has_environment("PLAY_JOBS_TALK"):
+		print("        doors: %s" % [all.map(func(d: Dictionary) -> Array: return [d["name"], snappedf(d["far"], 0.1), d["place"].name])])
+	for d: Dictionary in all.slice(0, 5):
 		_find(d["place"].global_transform * d["at"], d["near"])
 		if _whole:
 			return d
@@ -554,6 +559,9 @@ func _stroll(to: Vector3, near: float) -> void:
 		if _still > 1.0: # caught on something too low to have been seen
 			_path.push_front(_path_point(feet, randf() * TAU, 1.5))
 			_still = 0.0
+		if OS.has_environment("PLAY_JOBS_TALK") and Game.ship_of(Game.local_state()["id"]) >= 0:
+			var hold: Transform3D = _hold_door()[0].global_transform.affine_inverse()
+			print("        in the ship at %s to %s by %s, crates %s" % [(hold * feet).snappedf(0.1), (hold * (boot.camera.global_position + _flat(to))).snappedf(0.1), _path.map(func(p: Vector3) -> Vector3: return (hold * p).snappedf(0.1)), boot.entities.crates.keys().map(func(id: int) -> Vector3: return (hold * boot.entities.nodes[id].global_position).snappedf(0.1))])
 		_path = _path.map(func(p: Vector3) -> Vector3: return by.affine_inverse() * p)
 	while not _path.is_empty() and _flat(by * _path[0]).length() < (0.35 if _path.size() > 1 else minf(near, 0.35)):
 		_path.pop_front()
@@ -587,9 +595,12 @@ func _find(to: Vector3, near: float) -> Array:
 		_laden = false
 		way = _look_for(to, near)
 	if not _whole: # a narrow door can lie between two steps
+		var short := _short
 		_cell = CELL / 2.0
-		way = _look_for(to, near)
+		var finer := _look_for(to, near)
 		_cell = CELL
+		if _whole or _short < short:
+			way = finer
 	return way
 
 
@@ -607,6 +618,12 @@ func _look_for(to: Vector3, near: float) -> Array:
 	var cost := {Vector2i.ZERO: 0.0}
 	var from := {}
 	_round = _ships_between(to)
+	_within = [] # to something in the hold, the way stays in it
+	var ship: int = Game.ship_of(Game.local_state()["id"])
+	if boot.entities.ships.has(ship):
+		var inwards: Transform3D = boot.entities.ships[ship].global_transform.affine_inverse()
+		if absf((inwards * (boot.camera.global_position + _flat(to))).x) < 2.4:
+			_within = [inwards, 2.4]
 	var began := Time.get_ticks_msec()
 	while not open.is_empty() and Time.get_ticks_msec() - began < 5000:
 		while not open.has(least):
@@ -630,6 +647,7 @@ func _look_for(to: Vector3, near: float) -> Array:
 				least = mini(least, f)
 				open.get_or_add(f, []).append(n)
 	_whole = false
+	_short = Vector2(best).distance_to(goal) * _cell
 	if OS.has_environment("PLAY_JOBS_TALK"):
 		print("        no whole way found over %d spots, going %s of %s" % [cost.size(), best, goal])
 	return _steps(best, from, at) if best != Vector2i.ZERO else [to]
@@ -643,13 +661,17 @@ func _steps(c: Vector2i, from: Dictionary, at: Callable) -> Array:
 	return out
 
 
-## Knees and chest both get through. A ship is walked round, unless the way begins or ends under it.
+## Knees, chest and head all get through. A ship is walked round, unless the way begins or ends under it.
 func _clear(a: Vector3, b: Vector3, up: Vector3) -> bool:
+	if not _within.is_empty() and absf((_within[0] * b).x) > _within[1]:
+		return false
+	if Game.clear_way(b + up * 0.5, up * -1.7, 0.1) >= 1.0: # over the edge
+		return false
 	for box: Array in _round:
 		var p: Vector3 = box[0] * b
 		if absf(p.x) < box[1] and absf(p.z) < box[2]:
 			return false
-	return Game.clear_way(a + up * 0.5, b - a, 0.25) >= 1.0 and Game.clear_way(a + up * 1.3, b - a, 0.5 if _laden else 0.32) >= 1.0
+	return Game.clear_way(a + up * 0.5, b - a, 0.25) >= 1.0 and Game.clear_way(a + up * 1.3, b - a, 0.5 if _laden else 0.32) >= 1.0 and Game.clear_way(a + up * 1.55, b - a, 0.27) >= 1.0
 
 
 func _ships_between(to: Vector3) -> Array:

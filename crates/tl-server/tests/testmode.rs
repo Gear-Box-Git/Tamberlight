@@ -90,7 +90,7 @@ fn every_job_can_be_started_and_its_steps_skipped() {
         ask(&mut game, TestAsk::Job { key: key.clone() }).unwrap_or_else(|e| panic!("{key}: {e:?}"));
         ask(&mut game, TestAsk::Job { key: key.clone() }).unwrap_or_else(|e| panic!("{key} again: {e:?}"));
         let mine: Vec<_> = game.jobs().jobs_of(ANN).map(|j| j.def.clone()).collect();
-        assert_eq!(mine, [key.clone()]);
+        assert_eq!(mine, std::slice::from_ref(&key));
         let was = game.jobs().ledger().credits(ANN);
         let mut skipped = 0;
         while ask(&mut game, TestAsk::Skip).is_ok() {

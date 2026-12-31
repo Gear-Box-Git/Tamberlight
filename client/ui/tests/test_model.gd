@@ -300,6 +300,7 @@ func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	l.state.context = "pilot"
 	l.on_event({"type": "Paid", "amount": -250, "balance": 750})
 	l.on_event({"type": "Paid", "amount": -30, "balance": 720})
+	l._tell_sums(1.0) # payments that come together are told of together, a moment later
 	check(said[0].contains("fine for landing without asking"), "the fine is named")
 	same(said[1], "30 credits taken", "other costs as before")
 	l.state.context = "foot"
