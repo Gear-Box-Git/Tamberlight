@@ -3,7 +3,7 @@
 //! Heights are metres above the body's datum radius, for a direction in the body's own frame.
 
 use crate::data::GroundKind;
-use crate::noise::{lerp, noise, smoothstep};
+use crate::noise::{hash, lerp, noise, smoothstep};
 use glam::DVec3;
 
 /// Degrees to a unit direction. +Y is north, longitude grows eastward from +X.
@@ -101,6 +101,8 @@ pub fn height(kind: GroundKind, radius: f64, dir: DVec3) -> f64 {
 pub fn land(kind: GroundKind, radius: f64, dir: DVec3, spacing: f64) -> (f64, Cover) {
     match kind {
         GroundKind::Oru => oru(radius, dir, Detail { spacing }),
+        GroundKind::Sill => sill(radius, dir, Detail { spacing }),
+        GroundKind::Hale => hale(radius, dir, Detail { spacing }),
     }
 }
 
@@ -148,8 +150,13 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         let off = (x - vantry::middle(z)).abs();
         let rim = vantry::ELEVATION + vantry::RIM;
         let plateau = rim + smoothstep(700.0, 2_500.0, off) * (50.0 * d.fbm(p, 2_400.0, 3, 50) + 260.0 * smoothstep(0.1, 0.42, d.octave(p, 3_100.0, 51)));
-        h = lerp(h, plateau, near);
+        // Broken peaks at the north end, framed by the canyon under Ondra.
+        let north_end = smoothstep(9_000.0, 13_000.0, z) * (1.0 - smoothstep(20_000.0, 26_000.0, z)) * (1.0 - smoothstep(7_000.0, 14_000.0, x.abs()));
+        let peak = smoothstep(-0.05, 0.62, d.octave(p, 4_200.0, 56) + 0.35 * d.octave(p, 1_500.0, 57) + 0.16 * d.octave(p, 480.0, 58));
+        let peaks = north_end * (0.35 * peak + 0.65 * ledges(peak * peak, 5.0));
+        h = lerp(h, plateau + 2_300.0 * peaks, near.max(north_end));
         rock *= 1.0 - near;
+        rock = rock.max(smoothstep(0.03, 0.15, peaks));
         salt *= 1.0 - near;
         dunes *= 1.0 - near;
 
@@ -191,4 +198,96 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let sand = (1.0 - rock).max(0.0) * (1.0 - salt);
     let tone = (0.5 + 0.55 * noise(p / 26_000.0, 66) + 0.4 * d.octave(p, 5_500.0, 67) + 0.2 * d.octave(p, 1_300.0, 68)).clamp(0.0, 1.0);
     (h, Cover { sand, rock, salt, scrub, tone })
+}
+
+/// Round features scattered over a ball, `size` metres apart. Calls `shape` with the distance from
+/// the middle over its radius, that radius, and a random number, and adds up the answers.
+fn scattered(p: DVec3, body_radius: f64, size: f64, seed: u32, share: f64, shape: impl Fn(f64, f64, f64) -> f64) -> f64 {
+    let cell = (p / size).floor();
+    let mut sum = 0.0;
+    for k in 0..27 {
+        let c = cell + DVec3::new((k % 3) as f64 - 1.0, (k / 3 % 3) as f64 - 1.0, (k / 9) as f64 - 1.0);
+        let r = |n: u32| hash(c.x as i64, c.y as i64, c.z as i64, seed + n) as f64 / u32::MAX as f64;
+        if r(0) > share {
+            continue;
+        }
+        let middle = (c + DVec3::new(r(1), r(2), r(3))) * size;
+        // Only cells the ground passes through count, so depth does not change how many there are.
+        if (middle.length() - body_radius).abs() > size * 0.5 {
+            continue;
+        }
+        let wide = size * lerp(0.12, 0.42, r(4) * r(4));
+        let away = (middle.normalize() * body_radius - p).length() / wide;
+        if away < 2.0 {
+            sum += shape(away, wide, r(5));
+        }
+    }
+    sum
+}
+
+fn crater(away: f64, wide: f64) -> f64 {
+    let bowl = if away < 1.0 { 0.24 * (away * away - 1.0) + 0.05 } else { 0.05 * (1.0 - smoothstep(1.0, 1.9, away)) };
+    bowl.max(-0.16) * wide
+}
+
+/// Ice: plains, crevasses, a frozen sea and geyser cones. `salt` means bare clear ice.
+fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
+    let p = dir * radius;
+    let broad = d.fbm(p, 60_000.0, 4, 110);
+    let sea = smoothstep(0.02, 0.2, -broad);
+    let mut h = lerp(broad.max(-0.05) * 1_300.0 + 160.0 * d.fbm(p, 6_000.0, 4, 120), -90.0, sea);
+
+    // Slabs pushed up along pressure ridges.
+    let ridge = 1.0 - (d.octave(p, 2_600.0, 130) * 3.2).abs().min(1.0);
+    h += 34.0 * ridge.powi(6) * sea;
+    // Crevasses: long, narrow, in bundles.
+    let field = smoothstep(0.05, 0.3, noise(p / 24_000.0, 131)) * (1.0 - sea);
+    let stretch = DVec3::new(1.0, 0.28, 0.7);
+    let line = d.octave(p * stretch, 700.0, 132) + 0.06 * d.octave(p, 90.0, 133);
+    let split = field * (1.0 - smoothstep(0.012, 0.05, line.abs()));
+    h -= 85.0 * split;
+    // Geyser cones, each with a throat.
+    let vents = smoothstep(0.18, 0.34, noise(p / 30_000.0, 134)) * (1.0 - sea);
+    let cones = if vents > 0.0 && d.spacing < 200.0 {
+        vents * scattered(p, radius, 900.0, 140, 0.5, |a, wide, _| {
+            wide * (0.32 * (1.0 - smoothstep(0.0, 1.0, a)) - 0.5 * (1.0 - smoothstep(0.03, 0.12, a)))
+        })
+    } else {
+        0.0
+    };
+    h += cones;
+    // Broken blocks and wind-cut snow.
+    let blocks = smoothstep(0.1, 0.4, noise(p / 5_000.0, 135));
+    h += blocks * 7.0 * ledges((0.5 + d.octave(p, 46.0, 136)).clamp(0.0, 1.0), 3.0) * lerp(1.0, 0.4, sea);
+    h += 1.6 * d.octave(p, 70.0, 137) + 0.5 * d.octave(p * DVec3::new(1.0, 1.0, 3.0), 22.0, 138) + 0.15 * d.octave(p, 7.0, 139);
+
+    let rock = (split.max(blocks * 0.5) + 0.6 * ridge.powi(6) * sea).min(1.0);
+    let salt = sea * smoothstep(-0.1, 0.25, noise(p / 3_000.0, 141)) * (1.0 - rock);
+    let tone = (0.5 + 0.5 * noise(p / 18_000.0, 142) + 0.3 * d.octave(p, 2_000.0, 143)).clamp(0.0, 1.0);
+    (h, Cover { sand: 1.0 - rock, rock, salt, scrub: 0.0, tone })
+}
+
+/// Grey and half eaten: craters, stepped mine pits and spoil heaps beside them.
+fn hale(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
+    let p = dir * radius;
+    let mut h = d.fbm(p, 45_000.0, 4, 210) * 1_500.0 + 130.0 * d.fbm(p, 4_000.0, 4, 220);
+    for (k, size) in [26_000.0, 7_000.0, 1_900.0, 420.0, 95.0].into_iter().enumerate() {
+        if size * 0.12 > d.spacing {
+            h += scattered(p, radius, size, 230 + 10 * k as u32, 0.75, |a, wide, _| crater(a, wide));
+        }
+    }
+    let worked = smoothstep(0.0, 0.2, noise(p / 33_000.0, 290));
+    let mut cut = 0.0;
+    if worked > 0.0 {
+        let pit = scattered(p, radius, 9_000.0, 300, 0.6, |a, _, _| 1.0 - smoothstep(0.35, 1.0, a)).min(1.0);
+        h -= worked * 520.0 * ledges(pit, 9.0);
+        cut = worked * (4.0 * pit * (1.0 - pit)).min(1.0);
+        if d.spacing < 200.0 {
+            let heaps = scattered(p, radius, 1_300.0, 310, 0.5, |a, wide, _| 0.3 * wide * (1.0 - a).max(0.0));
+            h += worked * (1.0 - pit) * heaps.min(95.0);
+        }
+    }
+    h += 2.2 * d.octave(p, 60.0, 320) + 0.7 * d.octave(p, 18.0, 321) + 0.2 * d.octave(p, 7.0, 322);
+    let tone = (0.5 + 0.5 * noise(p / 14_000.0, 323) + 0.3 * d.octave(p, 1_700.0, 324)).clamp(0.0, 1.0);
+    (h, Cover { sand: 1.0 - cut, rock: cut, salt: 0.0, scrub: 0.0, tone })
 }

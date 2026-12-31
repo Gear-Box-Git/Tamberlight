@@ -378,7 +378,7 @@ fn a_parked_ship_stays_put_even_on_a_weightless_pad() {
     let pad = |p: DVec3| Env { ground: Some(Ground { height: p.y, normal: DVec3::Y }), ..Env::default() };
     let mut s = floating(&spec);
     s.pose.pos.y = 30.0;
-    s.landing = Some(LandingTarget { pos: DVec3::new(40.0, 0.0, -60.0), up: DVec3::Y, heading: DVec3::X });
+    s.landing = Some(LandingTarget::open(DVec3::new(40.0, 0.0, -60.0), DVec3::Y, DVec3::X));
     run(&mut s, &spec, pad, 90.0, |_, _| PilotInput { assists: Assists { autoland: true, ..Assists::default() }, ..Default::default() });
     let want = auto::parked(&s.landing.unwrap(), &spec);
     assert!(s.on_ground() && s.vel.linear.length() < 0.05, "{:?}", s);

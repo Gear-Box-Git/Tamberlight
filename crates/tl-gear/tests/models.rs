@@ -119,3 +119,27 @@ fn thrown_things_and_blades_have_models() {
         assert!(m.points["tip"][2] < -0.08, "{} points forward", b.id);
     }
 }
+
+/// Magazines that are made in the game from the gun's own, so they have no file.
+const RESHAPED: [&str; 3] = ["mag_short", "mag_long", "mag_twin"];
+
+#[test]
+fn every_part_has_a_model() {
+    for part in Catalogue::builtin().parts {
+        if RESHAPED.contains(&part.id.as_str()) {
+            continue;
+        }
+        let m = model(&format!("parts/{}.glb", part.id));
+        assert!(m.triangles < 14_000, "{}: {} triangles", part.id, m.triangles);
+        let need: &[&str] = match part.slot {
+            Slot::Barrel => &["root", "tube", "tip"],
+            Slot::Shroud => &["root", "segment", "tip"],
+            Slot::Sight => &["eye_line"],
+            Slot::Light if part.id != "light_line" => &["lamp"],
+            _ => &[],
+        };
+        for name in need {
+            assert!(m.points.contains_key(*name), "{}: no {name}", part.id);
+        }
+    }
+}

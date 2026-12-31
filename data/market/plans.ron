@@ -1,0 +1,8 @@
+// First crafting plans, to prove the rules. Weights in kilograms. Tracks that own guns, armour and
+// ship parts supply the rest; item keys here are provisional until those tracks publish theirs.
+[
+    (item: "multi_tool", maker: "Dray & Sons", takes: [("hull_plate", 3), ("salvaged_circuits", 1)], minutes: 8, teaches: 25),
+    (item: "hand_cutter", maker: "Harrow", takes: [("hull_plate", 6), ("salvaged_circuits", 1)], minutes: 10, teaches: 25),
+    (item: "heat_tile", maker: "Reefwright", takes: [("hull_plate", 12), ("core_ice", 4)], minutes: 6, teaches: 20),
+    (item: "cooler_small", maker: "Harrow", takes: [("hull_plate", 180), ("salvaged_circuits", 12), ("core_ice", 60)], minutes: 45, teaches: 15),
+]

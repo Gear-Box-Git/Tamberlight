@@ -12,13 +12,15 @@ uniform vec3 atmo_sun_direction = vec3(0.0, 1.0, 0.0);
 uniform vec3 atmo_sun_color = vec3(3.0, 2.88, 2.7);
 uniform vec3 atmo_air_scattering = vec3(0.0032, 0.0029, 0.0026);
 uniform vec3 atmo_dust_extinction = vec3(0.104, 0.122, 0.152);
-uniform vec3 atmo_dust_albedo = vec3(0.98, 0.865, 0.765);
+uniform vec3 atmo_dust_albedo = vec3(0.98, 0.85, 0.735);
 uniform vec3 atmo_storm_albedo = vec3(1.0, 0.79, 0.66);
 uniform float atmo_dust_g : hint_range(0.0, 0.95) = 0.66;
 uniform float atmo_dust_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float atmo_storm_gain = 40.0;
 uniform vec3 atmo_ambient = vec3(0.0060, 0.0053, 0.0045);
 uniform vec3 atmo_space_tint = vec3(0.95, 0.80, 0.63);
+// How far below datum the stand-in ground lies, so it never shows through a canyon.
+uniform float atmo_stand_in_depth = 3000.0;
 uniform vec3 atmo_ground_albedo = vec3(0.39, 0.165, 0.078);
 
 vec3 atmo_dust_sigma() {
@@ -88,7 +90,7 @@ vec3 atmo_scatter(vec3 dir, float dist, int steps, out vec3 transmittance) {
 	if (dist >= 0.0) {
 		t1 = min(t1, dist * 0.001);
 	} else {
-		float rg = R + min(h0 - 0.0005, 0.0); // stay under the camera when it is below datum
+		float rg = R + min(h0 - 0.0005, -0.001 * atmo_stand_in_depth);
 		float gd = rg * rg - p2;
 		if (mu < 0.0 && gd > 0.0) {
 			t1 = max(tc - sqrt(gd), 0.0);

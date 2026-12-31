@@ -1,16 +1,17 @@
-//! Plays deliveries, one after another. Each tick it looks at what it knows and picks the next
+//! Does jobs, one after another. Each tick it looks at what it knows and picks the next
 //! thing to do. It keeps no place in a script, so it recovers from a cut line or a restarted
 //! server in the way a person would: by looking around.
 
 use crate::{link::{Incoming, Info, Link}, stand_in::*};
 use glam::DVec3;
-use std::collections::{BTreeMap, HashMap};
+use std::{collections::{BTreeMap, HashMap}, sync::Arc};
 use tl_core::{
     msg::*,
     person::Stance,
     ship::PilotInput,
     EntityId, FrameId, ItemId, Pose, Tick, TICK_HZ,
 };
+use tl_jobs::Content;
 
 struct Seen {
     item: Option<ItemId>,
@@ -33,25 +34,57 @@ struct Known {
     ship: Option<EntityId>,
     tick: Tick,
     seen: HashMap<EntityId, Seen>,
-    offer: Option<u64>,
-    /// Crate of the open job.
-    job: Option<ItemId>,
+    offers: Vec<JobCard>,
+    active: Vec<JobCard>,
     balance: i64,
     cleared: bool,
     doors: [bool; 2],
 }
 
+/// Players do not always do as they are told.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Habit {
+    #[default]
+    DoesAsTold,
+    /// Takes the seat and calls the tower before loading anything.
+    SitsFirst,
+    /// Walks to the hangar first, so the job starts with its first step already behind it.
+    AcceptsLate,
+    /// Gives up once with a crate in hand, then starts again.
+    AbandonsCarrying,
+    /// Gives up once on the way, with the crate aboard.
+    AbandonsFlying,
+}
+
 pub struct Bot {
     slot: usize,
-    goal: u64,
+    content: Arc<Content>,
+    habit: Habit,
+    /// The habit has been acted on.
+    habit_done: bool,
+    /// Set by whoever runs the bot, once it has done what was asked.
+    pub finished: bool,
     known: Known,
     pending: Option<Pending>,
     wait_until: u64,
     /// What it is trying to do, for reports.
     pub doing: &'static str,
-    pub done: u64,
     pub refusals: BTreeMap<String, u32>,
     pub faults: Vec<String>,
+}
+
+/// What matters of what it sees right now.
+struct View {
+    here: DVec3,
+    local: Pose,
+    seated: bool,
+    /// Inside its own ship.
+    aboard: bool,
+    carrying: Option<EntityId>,
+    ship_id: EntityId,
+    ship: DVec3,
+    ship_vel: DVec3,
+    landed_at: Option<DVec3>,
 }
 
 enum Next {
@@ -61,21 +94,23 @@ enum Next {
 use Next::{Do, Move};
 
 impl Bot {
-    pub fn new(slot: usize, goal: u64) -> Self {
+    pub fn new(slot: usize, content: Arc<Content>, habit: Habit) -> Self {
         Self {
             slot,
-            goal,
+            content,
+            habit,
+            habit_done: false,
+            finished: false,
             known: Known::default(),
             pending: None,
             wait_until: 0,
             doing: "starting",
-            done: 0,
             refusals: BTreeMap::new(),
             faults: Vec::new(),
         }
     }
-    pub fn finished(&self) -> bool {
-        self.done >= self.goal
+    pub fn balance(&self) -> i64 {
+        self.known.balance
     }
     pub fn position(&self) -> Option<DVec3> {
         self.world(self.known.me?)
@@ -98,8 +133,8 @@ impl Bot {
                 self.faults.push(format!("no answer to \"{}\" in 20 s", p.what));
                 self.pending = None;
             }
-        } else if now >= self.wait_until && !self.finished() {
-            match self.decide() {
+        } else if now >= self.wait_until && !self.finished {
+            match self.act_on_habit().or_else(|| self.decide()) {
                 Some(Do(what, action)) => {
                     self.doing = what;
                     self.pending = Some(Pending { seq: link.request(action), what, since: now });
@@ -152,9 +187,7 @@ impl Bot {
                 }
                 GameEvent::Jobs { offers, active, balance } => {
                     k.balance = balance;
-                    k.job = active.first().and_then(|j| j.crates.first().copied());
-                    k.offer = offers.first().map(|o| o.id);
-                    self.done = k.offer.unwrap_or(self.done);
+                    (k.offers, k.active) = (offers, active);
                 }
                 GameEvent::CrateDamaged { .. } => self.faults.push("a crate was damaged".into()),
                 _ => {}
@@ -190,7 +223,7 @@ impl Bot {
     }
 
     /// None while something needed is not known yet.
-    fn decide(&self) -> Option<Next> {
+    fn look(&self) -> Option<View> {
         let k = &self.known;
         if k.tick == Tick(0) {
             return None;
@@ -198,54 +231,113 @@ impl Bot {
         let me = k.seen.get(&k.me?)?;
         let ship_id = k.ship?;
         let ship = k.seen.get(&ship_id)?;
-        let here = self.world(k.me?)?;
-        let Some(item) = k.job else {
-            return Some(Do("accepting a job", Action::AcceptJob { offer: k.offer? }));
-        };
-        let crate_id = *k.seen.iter().find(|(_, s)| s.item == Some(item))?.0;
-        let drop = terminal(VANTRY); // the real one comes from the job's data
-        let crate_at = self.world(crate_id)?;
-        let aboard = |id: EntityId| k.seen.get(&id).is_some_and(|s| s.pose.frame == FrameId::Interior(ship_id));
-        let carrying = me.carrying == Some(crate_id);
-        let loaded = !carrying && aboard(crate_id);
-        let drop_site = site(drop);
-        let going_to = if carrying || loaded { drop_site } else { site(crate_at) };
         let landed_at = [RING, VANTRY].into_iter().find(|p| pad(*p, self.slot).distance(ship.pose.pos) < 0.5 && ship.landed);
+        Some(View {
+            here: self.world(k.me?)?,
+            local: me.pose,
+            seated: me.seated,
+            aboard: me.pose.frame == FrameId::Interior(ship_id),
+            carrying: me.carrying,
+            ship_id,
+            ship: ship.pose.pos,
+            ship_vel: ship.vel,
+            landed_at,
+        })
+    }
 
-        if landed_at == Some(going_to) {
-            if me.seated {
+    fn act_on_habit(&mut self) -> Option<Next> {
+        if self.habit_done || self.habit == Habit::DoesAsTold {
+            return None;
+        }
+        let v = self.look()?;
+        let job = self.known.active.first().map(|j| j.id);
+        match self.habit {
+            Habit::AcceptsLate => {
+                let hangar = site_at("corrin.hangar");
+                if v.here.distance(hangar) < REACH {
+                    self.habit_done = true;
+                    return None;
+                }
+                self.walk(v.here, hangar, "walking to the hangar without a job")
+            }
+            Habit::SitsFirst => {
+                job?;
+                if self.known.cleared {
+                    self.habit_done = true;
+                    return None;
+                }
+                if v.seated { Some(call_tower(&v)) } else { self.take_seat(&v) }
+            }
+            _ => {
+                let now = if self.habit == Habit::AbandonsCarrying { v.carrying.is_some() } else { v.seated && v.landed_at.is_none() };
+                let job = job.filter(|_| now)?;
+                self.habit_done = true;
+                Some(Do("giving up the job", Action::AbandonJob { job }))
+            }
+        }
+    }
+
+    fn decide(&self) -> Option<Next> {
+        let k = &self.known;
+        let v = self.look()?;
+        let Some(job) = k.active.first() else {
+            let starts_here = |o: &&JobCard| site(site_at(&self.content.jobs[&o.key].from)) == site(v.ship);
+            let offer = k.offers.iter().find(starts_here).or(k.offers.first())?.id;
+            return Some(Do("accepting a job", Action::AcceptJob { offer }));
+        };
+        let def = &self.content.jobs[&job.key];
+        let to = site_at(&def.to);
+        let crates: Vec<(EntityId, DVec3, bool)> = k
+            .seen
+            .iter()
+            .filter(|(_, s)| s.item.is_some_and(|i| job.crates.contains(&i)))
+            .filter_map(|(id, s)| Some((*id, self.world(*id)?, s.pose.frame == FrameId::Interior(v.ship_id))))
+            .collect();
+        if crates.len() < job.crates.len() {
+            return None; // not all seen yet
+        }
+        if v.carrying.is_some() {
+            if v.landed_at == Some(site(to)) {
+                if v.here.distance(to) < REACH * 0.4 {
+                    let pose = Pose { pos: v.here, ..k.seen[&v.ship_id].pose };
+                    return Some(Do("handing over a crate", Action::Place { pose, strap: false }));
+                }
+                return self.walk(v.here, to, "carrying a crate to its buyer");
+            }
+            let hold = DVec3::new(0.0, 0.0, 3.0);
+            if v.aboard && v.local.pos.distance(hold) < 1.5 {
+                return Some(Do("strapping in a crate", Action::Place { pose: v.local, strap: true }));
+            }
+            return self.walk(v.here, v.ship + hold, "loading a crate");
+        }
+        // Whatever is not aboard comes first, then the trip, then unloading.
+        let next = crates.iter().filter(|c| !c.2).min_by_key(|c| c.0).or(crates.iter().min_by_key(|c| c.0))?;
+        let (crate_id, crate_at, loaded) = *next;
+        let going_to = if loaded { site(to) } else { site(crate_at) };
+        if v.landed_at == Some(going_to) {
+            if v.seated {
                 return Some(Do("leaving the seat", Action::LeaveSeat));
             }
-            if !carrying {
-                if here.distance(crate_at) < REACH * 0.8 {
-                    return Some(Do("picking up the crate", Action::PickUp { item: crate_id }));
-                }
-                return self.walk(here, crate_at, "walking to the crate");
+            if v.here.distance(crate_at) < REACH * 0.8 {
+                return Some(Do("picking up a crate", Action::PickUp { item: crate_id }));
             }
-            if here.distance(drop) < REACH * 0.4 {
-                let pose = Pose { pos: here, ..k.seen[&ship_id].pose };
-                return Some(Do("handing over the crate", Action::Place { pose, strap: false }));
-            }
-            return self.walk(here, drop, "carrying the crate to the clinic");
+            return self.walk(v.here, crate_at, "walking to a crate");
         }
-        if carrying {
-            let hold = DVec3::new(0.0, 0.0, 3.0);
-            if aboard(k.me?) && me.pose.pos.distance(hold) < 1.5 {
-                return Some(Do("strapping in the crate", Action::Place { pose: me.pose, strap: true }));
-            }
-            return self.walk(here, ship.pose.pos + hold, "loading the crate");
+        if !v.seated {
+            return self.take_seat(&v);
         }
-        if !me.seated {
-            let seat = ship.pose.pos + SEAT;
-            if here.distance(seat) < REACH * 0.6 {
-                return Some(Do("taking the seat", Action::Interact { target: ship_id, point: SEAT_POINT.into() }));
-            }
-            return self.walk(here, seat, "walking to the seat");
+        if v.landed_at.is_some() && !k.cleared {
+            return Some(call_tower(&v));
         }
-        if landed_at.is_some() && !k.cleared {
-            return Some(Do("calling the tower", Action::HailTower { station: 0 }));
+        Some(Move("flying", Control::Pilot(fly(v.ship, v.ship_vel, pad(going_to, self.slot)))))
+    }
+
+    fn take_seat(&self, v: &View) -> Option<Next> {
+        let seat = v.ship + SEAT;
+        if v.here.distance(seat) < REACH * 0.6 {
+            return Some(Do("taking the seat", Action::Interact { target: v.ship_id, point: SEAT_POINT.into() }));
         }
-        Some(Move("flying", Control::Pilot(fly(ship.pose.pos, ship.vel, pad(going_to, self.slot)))))
+        self.walk(v.here, seat, "walking to the seat")
     }
 
     /// One leg at a time: out of the ship, through the hall door, into the ship.
@@ -282,6 +374,11 @@ impl Bot {
     }
 }
 
+fn call_tower(v: &View) -> Next {
+    Do("calling the tower", Action::HailTower { station: (site(v.ship) != RING) as u16 })
+}
+
+/// The Ring or Vantry, whichever is nearer.
 fn site(p: DVec3) -> DVec3 {
     if p.distance(RING) < p.distance(VANTRY) { RING } else { VANTRY }
 }

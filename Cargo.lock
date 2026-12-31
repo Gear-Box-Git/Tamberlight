@@ -386,6 +386,10 @@ version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
  "tl-core",
+ "tl-flight",
+ "tl-jobs",
+ "tl-ledger",
+ "tl-world",
 ]
 
 [[package]]
@@ -406,6 +410,7 @@ dependencies = [
  "ron",
  "serde",
  "tl-core",
+ "tl-world",
 ]
 
 [[package]]
@@ -431,6 +436,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-law"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "tl-core",
+ "tl-ledger",
+]
+
+[[package]]
 name = "tl-ledger"
 version = "0.0.1"
 dependencies = [
@@ -439,11 +454,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-market"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "tl-core",
+ "tl-ledger",
+]
+
+[[package]]
 name = "tl-residents"
 version = "0.0.1"
 dependencies = [
  "ron",
  "serde",
+]
+
+[[package]]
+name = "tl-systems"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "ron",
+ "serde",
+ "tl-core",
 ]
 
 [[package]]
