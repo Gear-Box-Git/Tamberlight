@@ -4,6 +4,7 @@ extends Node3D
 ##   ... -- ship=tern pose=gear:1,door_entry:1 "cam=20,5,-25>0,0,0@40" shot=/tmp/x.png
 ## cam: "x,y,z>x,y,z@fov" in ship axes, or seat:<name or role>, or room:<name>.
 ## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3 dimmed=0.5 wick=1 crates=12 sight=1 "aim=0.3,0.2,-1".
+## With tour=file it takes many pictures in one go: each line of the file is "picture.png|cam". See art/ships/closeup.py.
 ## With shot= it saves the picture and quits. Without, drag to turn and roll the wheel to come closer.
 
 var _camera := Camera3D.new()
@@ -66,6 +67,9 @@ func _ready() -> void:
 	if opt.has("quality"):
 		ship.set_quality(int(opt.quality), int(opt.quality), int(opt.quality))
 	ship.set_aboard(opt.aboard == "1" if opt.has("aboard") else ship.data.room_at(_camera.position) != "")
+	if opt.has("tour"):
+		await _tour(ship, opt.tour)
+		return
 	if opt.has("shot"):
 		for i in 4:
 			await RenderingServer.frame_post_draw
@@ -77,6 +81,19 @@ func _ready() -> void:
 		print("saved " if e == OK else "could not save ", opt.shot)
 		await get_tree().process_frame          # quitting in the middle of drawing can hang
 		get_tree().quit(e)
+
+
+func _tour(ship: ShipModel, list: String) -> void:
+	for line in FileAccess.get_file_as_string(list).split("\n", false):
+		_place(ship.data, line.get_slice("|", 1))
+		ship.set_aboard(ship.data.room_at(_camera.position) != "")
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		if get_viewport().get_texture().get_image().save_png(line.get_slice("|", 0)) != OK:
+			push_error("could not save " + line)
+	print("tour done")
+	await get_tree().process_frame
+	get_tree().quit()
 
 
 func _place(d: ShipData, cam: String) -> void:
