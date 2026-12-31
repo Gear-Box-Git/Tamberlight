@@ -19,3 +19,5 @@ window/size/viewport_height=810
 
 anti_aliasing/quality/use_taa=true
 textures/vram_compression/import_etc2_astc=false
+lights_and_shadows/contact_shadow/enabled=true
+environment/volumetric_fog/use_filter=1
