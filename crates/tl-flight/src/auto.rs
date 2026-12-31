@@ -290,7 +290,9 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
     if ask > 0.0 {
         out.throttle = (ask * mass / spec.main.thrust).clamp(0.021, 1.0);
     } else {
-        out.translate.z = (-ask * mass / spec.thrusters.push.z).clamp(0.0, 1.0);
+        // Air does most of the slowing. Winged ships need to come in cooler, wingless ones to save fuel.
+        let most = if spec.wing.is_some() { 4.0 } else { 2.0 };
+        out.translate.z = (-ask.max(-most) * mass / spec.thrusters.push.z).clamp(0.0, 1.0);
     }
     out.rotate.y = yaw_to(state, spec, b.up, b.towards);
 }

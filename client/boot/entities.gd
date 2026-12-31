@@ -1,20 +1,27 @@
 extends Node3D
 ## Gives everything the server tells us about a body on screen.
-## Grey boxes stand in for people, and for ships that have no model yet.
+## Grey boxes stand in for ships that have no model yet.
 
 ## The server repeats which doors are open just after a place appears. Those must not swing.
 const SETTLE_SECONDS := 1.0
+
+## Where a carried crate is, from its carrier's feet. The same as IN_HANDS in tl-client.
+const IN_HANDS := Vector3(0, 0.9, -0.55)
+const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 
 @export var scenery: Scenery
 
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
-var crates: Dictionary[int, String] = {} ## id -> what is in it
+var people: Dictionary[int, PersonRig] = {}
+var crates: Dictionary[int, CargoCrate] = {}
 ## Which seat each person is in, by the seat's name in the ship model.
 var seats: Dictionary[int, String] = {}
 ## Places the server has named, so that its messages about doors find them.
 var places: Dictionary[int, Place] = {}
 var _appeared: Dictionary[int, float] = {}
+var _lit: Dictionary[int, bool] = {}
+var _helmets: Dictionary[int, bool] = {}
 
 
 func _ready() -> void:
@@ -39,29 +46,72 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		for point: Dictionary in place.points():
 			place.set_point(point["name"], 0.0, 0.0)
 		return
-	var node := _ship(id, kind["model"]) if kind["type"] == "Ship" else _box_for(kind)
+	if kind["type"] == "Person":
+		_person(id)
+		return
+	if kind["type"] == "Crate":
+		crates[id] = CargoCrate.create(kind["good"])
+	var node: Node3D = crates[id] if crates.has(id) else _ship(id, kind["model"])
 	nodes[id] = node
 	add_child(node)
 	Game.follow(id, node)
-	if kind["type"] == "Crate":
-		crates[id] = kind["good"]
 	if ships.has(id):
 		VfxRoot.current.fit(id, node)
 
 
 func _ship(id: int, model: String) -> Node3D:
 	if not ResourceLoader.exists("res://assets/ships/%s/%s_in.glb" % [model, model]):
-		return _box_for({"type": "Ship"})
+		return _grey_ship()
 	var ship := ShipModel.create(model)
 	if ship == null:
-		return _box_for({"type": "Ship"})
+		return _grey_ship()
 	ships[id] = ship
 	return ship
 
 
+## The node in `nodes` is the floor they stand on; the person moves over it.
+func _person(id: int) -> void:
+	var floor_node := Node3D.new()
+	var rig := PersonRig.new()
+	floor_node.add_child(rig)
+	add_child(floor_node)
+	nodes[id] = floor_node
+	people[id] = rig
+	var body: String = BODIES[id % BODIES.size()]
+	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
+	Game.follow_person(id, rig)
+	rig.set_ground_probe(Game.floor_under.bind(id))
+
+
 func _on_state(id: int, state: Dictionary) -> void:
+	if people.has(id) and state["person"] != null:
+		_dress(id, state["person"])
+	elif crates.has(id):
+		_light(id, crates[id])
 	if ships.has(id) and state["ship"] != null:
 		ships[id].apply_visible(state["ship"])
+
+
+func _dress(id: int, body: Dictionary) -> void:
+	var rig := people[id]
+	if _helmets.get(id) != body["helmet_on"]:
+		_helmets[id] = body["helmet_on"]
+		rig.set_helmet(body["helmet_on"])
+	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
+	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
+	if crate == null:
+		rig.set_hands(null, null)
+	else:
+		var held := Transform3D(Basis(), IN_HANDS)
+		rig.set_hands(held * crate.hand("left"), held * crate.hand("right"))
+
+
+## Rooms have lamps of their own. It is slow to change, so only when someone goes in or out.
+func _light(id: int, node: Node3D) -> void:
+	var inside: bool = Game.ship_of(id) >= 0
+	if _lit.get(id) != inside:
+		_lit[id] = inside
+		ShipModel.light_inside(node, inside)
 
 
 ## Where this person's eyes are when seated, in the ship's own coordinates.
@@ -74,9 +124,12 @@ func _remove(id: int) -> void:
 	scenery.shut(places.get(id))
 	places.erase(id)
 	ships.erase(id)
+	people.erase(id)
 	seats.erase(id)
 	crates.erase(id)
 	_appeared.erase(id)
+	_lit.erase(id)
+	_helmets.erase(id)
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
@@ -99,17 +152,11 @@ func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-func _box_for(kind: Dictionary) -> Node3D:
+func _grey_ship() -> Node3D:
 	var root := Node3D.new()
-	match kind["type"]:
-		"Ship":
-			_box(root, Vector3(7, 4, 24), Vector3.ZERO, Color("9a9ea0"))
-			_box(root, Vector3(18, 0.4, 5), Vector3(0, 0, 4), Color("6a6a69"))
-			_box(root, Vector3(2.4, 1.2, 3), Vector3(0, 2.2, -9), Color("232a2e"))
-		"Person":
-			_box(root, Vector3(0.5, 1.8, 0.3), Vector3(0, 0.9, 0), Color("4f7566"))
-		_:
-			_box(root, Vector3(0.8, 0.8, 0.8), Vector3(0, 0.4, 0), Color("b8923a"))
+	_box(root, Vector3(7, 4, 24), Vector3.ZERO, Color("9a9ea0"))
+	_box(root, Vector3(18, 0.4, 5), Vector3(0, 0, 4), Color("6a6a69"))
+	_box(root, Vector3(2.4, 1.2, 3), Vector3(0, 2.2, -9), Color("232a2e"))
 	return root
 
 

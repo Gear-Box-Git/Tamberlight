@@ -6,7 +6,11 @@
   build.py --smoke      the same, then start without a screen, fly on a real server, run every
                         client/*/tests/run.gd, and fail on any error
   build.py --capture P  the same, then save one picture to P (needs xvfb-run and a Vulkan driver)
-  build.py --export     release build and a playable folder in build/<system>
+  build.py --export     release build and a playable folder in build/<system>. On Linux this also packs
+                        the game's files for Windows, in build/windows.pck, because compiling the
+                        shaders ahead of time needs a Vulkan driver (and xvfb-run)
+  build.py --export --pack build/windows.pck
+                        the same with files that are already packed, on a machine without a driver
 
 Godot is taken from $GODOT, then PATH, then downloaded to build/godot.
 """
@@ -53,7 +57,7 @@ def templates():
     dest = base / "export_templates" / VERSION.replace("-", ".")
     wanted = ["windows_release_x86_64.exe", "windows_release_x86_64_console.exe", "linux_release.x86_64", "version.txt"]
     if all((dest / w).exists() for w in wanted):
-        return
+        return dest
     name = f"Godot_v{VERSION}_export_templates.tpz"
     tpz = ROOT / "build/godot" / name
     if not tpz.exists():
@@ -62,6 +66,7 @@ def templates():
     with zipfile.ZipFile(tpz) as z:
         for w in wanted:
             (dest / w).write_bytes(z.read("templates/" + w))
+    return dest
 
 
 def library(release):
@@ -75,6 +80,30 @@ def library(release):
         new = CLIENT / "bin" / (name + ".new")
         shutil.copy2(target / ("release" if release else "debug") / name, new)
         os.replace(new, CLIENT / "bin" / name)
+
+
+# What the exported game needs of the models. The others belong to later milestones and would treble the download.
+SHIPS = ["tern"]
+PLACES = ["corrin_hangar", "corrin_hub", "corrin_rim", "vantry"]
+LATER = ["assets/gear/armour/*", "assets/gear/blades/*", "assets/gear/guns/*", "assets/gear/parts/*", "assets/gear/thrown/*"]
+
+
+def left_out():
+    kits = {i["kit"] for p in PLACES for i in json.loads((CLIENT / f"assets/places/{p}.json").read_text("utf-8"))["instances"]}
+    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in SHIPS]
+    places = [f"assets/places/{f.name}" for f in sorted((CLIENT / "assets/places").glob("*.glb")) if f.stem not in kits | set(PLACES)]
+    return LATER + ships + places
+
+
+def export(g, *how):
+    """Runs Godot's export with a driver, so that it compiles the shaders, and without the models of later milestones."""
+    presets = CLIENT / "export_presets.cfg"
+    before = presets.read_text("utf-8")
+    presets.write_text(before.replace('exclude_filter=""', f'exclude_filter="{", ".join(left_out())}"'), "utf-8")
+    try:
+        checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--rendering-driver", "vulkan", "--audio-driver", "Dummy", *how], 1500, "baking_shaders")
+    finally:
+        presets.write_text(before, "utf-8")
 
 
 def fresh_player():
@@ -144,6 +173,7 @@ def main():
     for flag in ("run", "smoke", "export", "release"):
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--capture", metavar="PNG")
+    p.add_argument("--pack", metavar="PCK")
     a = p.parse_args()
     library(a.release or a.export)
     g = godot()
@@ -152,7 +182,8 @@ def main():
     if not listed.exists():
         listed.parent.mkdir(exist_ok=True)
         listed.write_text("res://tamberlight.gdextension\n")
-    checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
+    if not a.pack:
+        checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
     if a.smoke:
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
@@ -167,7 +198,15 @@ def main():
         out = ROOT / "build" / system
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
-        checked([g, "--headless", "--path", str(CLIENT), "--export-release", system, str(out / exe)], 1200)
+        if a.pack:
+            # The same three files that Godot's own export writes.
+            shutil.copy2(templates() / ("windows_release_x86_64.exe" if WINDOWS else "linux_release.x86_64"), out / exe)
+            shutil.copy2(a.pack, out / "Tamberlight.pck")
+            lib = "tl_client.dll" if WINDOWS else "libtl_client.so"
+            shutil.copy2(CLIENT / "bin" / lib, out / lib)
+        else:
+            export(g, "--export-release", system, str(out / exe))
+            export(g, "--export-pack", "windows", str(ROOT / "build/windows.pck"))
         if not (out / exe).exists():
             sys.exit("export made no program")
         server = "tamberlight-server" + (".exe" if WINDOWS else "")

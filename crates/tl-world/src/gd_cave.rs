@@ -48,6 +48,10 @@ struct TamberCaves {
     world: Arc<World>,
     queue: Arc<Queue>,
     done: mpsc::Receiver<(ChunkId, Option<Chunk>)>,
+    /// Kept until the first `look`. The editor makes one of these for a moment just to read its
+    /// properties, and closing the library under a running thread crashes it.
+    send: Option<mpsc::Sender<(ChunkId, Option<Chunk>)>>,
+    threads: Vec<std::thread::JoinHandle<()>>,
     building: HashSet<ChunkId>,
     shown: HashMap<u16, Shown>,
 }
@@ -58,9 +62,16 @@ impl INode3D for TamberCaves {
         let world = Arc::new(World::current());
         let queue = Arc::new(Queue { wanted: Mutex::new((Vec::new(), false)), wake: Condvar::new() });
         let (send, done) = mpsc::channel();
+        Self { base, skins: Array::new(), world, queue, done, send: Some(send), threads: Vec::new(), building: HashSet::new(), shown: HashMap::new() }
+    }
+}
+
+impl TamberCaves {
+    fn start(&mut self) {
+        let Some(send) = self.send.take() else { return };
         for _ in 0..2 {
-            let (world, queue, send) = (world.clone(), queue.clone(), send.clone());
-            std::thread::spawn(move || {
+            let (world, queue, send) = (self.world.clone(), self.queue.clone(), send.clone());
+            self.threads.push(std::thread::spawn(move || {
                 // Opening takes a second or so, and must not hold up a frame.
                 let caves = world.open_caves();
                 loop {
@@ -80,9 +91,8 @@ impl INode3D for TamberCaves {
                         return;
                     }
                 }
-            });
+            }));
         }
-        Self { base, skins: Array::new(), world, queue, done, building: HashSet::new(), shown: HashMap::new() }
     }
 }
 
@@ -92,6 +102,9 @@ impl Drop for TamberCaves {
             w.1 = true;
         }
         self.queue.wake.notify_all();
+        for t in self.threads.drain(..) {
+            let _ = t.join();
+        }
     }
 }
 
@@ -102,6 +115,7 @@ impl TamberCaves {
     /// `under_water`.
     #[func]
     fn look(&mut self, frame: i64, x: f64, y: f64, z: f64, seconds: f64) -> VarDictionary {
+        self.start();
         let mut out = VarDictionary::new();
         out.set("near", &PackedInt32Array::new());
         let world = self.world.clone();

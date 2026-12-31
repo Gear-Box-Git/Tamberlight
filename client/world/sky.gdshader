@@ -28,6 +28,8 @@ uniform vec3 moon_color[3];
 
 uniform int cloud_octaves : hint_range(3, 7) = 5;
 uniform float star_brightness = 0.05;
+// Light of the whole starry sky on the ground, so that night is dark but never blind.
+uniform float starlight = 0.0;
 
 float hash1(float n) {
 	return fract(sin(n * 127.1) * 43758.5453);
@@ -250,6 +252,7 @@ void sky() {
 		vec3 tr;
 		vec3 air = atmo_scatter(d, -1.0, 6, tr);
 		col = col * tr + air;
+		col += starlight * vec3(0.72, 0.90, 1.25) * smoothstep(-0.1, 0.4, dot(d, normalize(-atmo_planet_center)));
 	} else if (atmo_camera_altitude < atmo_top_altitude) {
 		vec3 tr = atmo_transmittance_to_space(d);
 		col *= min(tr / max(dot(tr, vec3(0.2126, 0.7152, 0.0722)), 1e-6), vec3(3.0));

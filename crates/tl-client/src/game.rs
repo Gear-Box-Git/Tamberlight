@@ -1,10 +1,12 @@
-use crate::doors::Buildings;
+use crate::doors::{Buildings, Ships};
 use crate::jobs::Jobs;
 use crate::link::{Hosted, Incoming, Link, Net};
 use crate::nav::Nav;
+use crate::people::{vec, People};
 use crate::pilot::Pilot;
 use crate::variant::{from_dict, to_dict};
 use crate::view::View;
+use crate::walker::{Nearby, Walker};
 use crate::wire;
 use glam::{DQuat, DVec3};
 use godot::classes::{Os, ProjectSettings};
@@ -13,11 +15,12 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
-use tl_core::person::Stance;
+use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
-use tl_core::{EntityId, FrameId, Tick, Velocity};
+use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
+use tl_foot::PersonRig;
 use tl_net::InputClock;
-use tl_sim::Own;
+use tl_sim::{first_hit, Own};
 
 /// The one door between scripts and the game. See `docs/CLIENT.md`.
 #[derive(GodotClass)]
@@ -28,16 +31,21 @@ pub struct Game {
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
+    own_person: Option<PersonOwn>,
     pilot: PilotInput,
     foot: FootInput,
     /// A quick tap can begin and end between two ticks, so it is kept until one is sent.
     jump_tapped: bool,
     clock: Option<InputClock>,
+    /// One of these at most, whichever the server says this player controls.
     flying: Option<Pilot>,
+    walking: Option<Walker>,
     jobs: Jobs,
     nav: Nav,
     buildings: Buildings,
+    ships: Ships,
     followers: HashMap<EntityId, Vec<InstanceId>>,
+    people: People,
     /// Things standing on a body or station, by its id.
     fixed: Vec<(u16, InstanceId)>,
 }
@@ -100,6 +108,12 @@ impl Game {
     /// `refusal` is empty when the server agreed.
     #[signal]
     fn replied(seq: i64, refusal: GString);
+    /// The player is on foot from now on. Count `yaw` and `pitch` in `set_foot` from these.
+    #[signal]
+    fn look_from(yaw: f64, pitch: f64);
+    /// The player flies from now on, with the levers as the ship has them: `PilotInput` fields.
+    #[signal]
+    fn took_levers(levers: VarDictionary);
     /// Every drawn position moved together. Anything that keeps world positions must be reset.
     #[signal]
     fn origin_moved();
@@ -184,6 +198,37 @@ impl Game {
         self.place_followers();
     }
 
+    /// Moves and animates `rig` as the person `id`. Its parent is moved too, so give it one of its own.
+    #[func]
+    fn follow_person(&mut self, id: i64, rig: Gd<PersonRig>) {
+        self.people.add(EntityId(id as u64), &rig);
+        self.place_followers();
+    }
+
+    /// How much of `way` a ball can go before a wall near the player stops it, 0 to 1. All global.
+    #[func]
+    fn clear_way(&self, from: Vector3, way: Vector3, radius: f32) -> f32 {
+        let Some(w) = &self.walking else { return 1.0 };
+        let zero = Pose { frame: w.state().frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY };
+        let Some((at, turn)) = self.view.draw_pose(zero) else { return 1.0 };
+        let back = turn.inverse();
+        let start = Pose { pos: back * (dvec(from) - at), ..zero };
+        self.feel(start, back * dvec(way), radius.into()).map_or(1.0, |h| h.fraction as f32)
+    }
+
+    /// The floor under a foot of the person `id`, for `PersonRig.set_ground_probe`.
+    #[func]
+    fn floor_under(&self, from: Vector3, way: Vector3, id: i64) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(floor) = self.people.floor(EntityId(id as u64)) else { return out };
+        let start = Pose { pos: floor.pos + dvec(from), ..floor };
+        if let Some(h) = self.feel(start, dvec(way), 0.0) {
+            out.set("position", vec(h.point - floor.pos));
+            out.set("normal", vec(h.normal));
+        }
+        out
+    }
+
     /// Keeps `node` at the origin of a body or station from `data/world`, for as long as it exists.
     /// Works before joining a game, and survives leaving one.
     #[func]
@@ -250,6 +295,7 @@ impl Game {
             "ping_ms": self.link.as_ref().map_or(0.0, |l| l.ping()) * 1000.0,
             "pilot": wire::to_script(&self.pilot),
             "own_ship": wire::to_script(&self.own_ship),
+            "own_person": wire::to_script(&self.own_person),
         });
         let inside = seat.and_then(|s| self.view.latest(s));
         if let Some(ship) = inside {
@@ -278,6 +324,11 @@ impl Game {
         }
     }
 
+    fn feel(&self, from: Pose, way: DVec3, radius: f64) -> Option<tl_foot::Hit> {
+        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+        first_hit(&near.at(self.view.world(), Tick((self.view.now() / TICK_DT) as u64)), &from, way, radius)
+    }
+
     fn close(&mut self, why: &str) {
         self.link = None;
         self.forget_world();
@@ -290,11 +341,15 @@ impl Game {
         self.jobs.clear();
         self.nav = Nav::default();
         self.buildings = Buildings::default();
+        self.ships = Ships::default();
         self.you = None;
         self.own_ship = None;
+        self.own_person = None;
         self.flying = None;
+        self.walking = None;
         self.clock = None;
         self.followers.clear();
+        self.people.clear();
         for id in ids {
             self.signals().despawned().emit(id.0 as i64);
         }
@@ -302,6 +357,7 @@ impl Game {
 
     fn on_message(&mut self, m: ToClient) {
         self.buildings.hear(&m);
+        self.ships.hear(&m);
         match m {
             ToClient::Welcome { you, tick } => {
                 self.you = Some(you);
@@ -323,6 +379,7 @@ impl Game {
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
                 self.followers.remove(&id);
+                self.people.remove(id);
                 self.signals().despawned().emit(id.0 as i64);
             }
             ToClient::Reply { seq, result } => {
@@ -349,6 +406,9 @@ impl Game {
         if s.own_ship.is_some() {
             self.own_ship = s.own_ship;
         }
+        if s.own_person.is_some() {
+            self.own_person = s.own_person;
+        }
         for e in &s.entities {
             if self.view.update(e, s.tick) {
                 let state = to_dict(&script_state(e, &self.view));
@@ -364,18 +424,58 @@ impl Game {
                 self.view.predict(old.ship(), None);
             }
         }
-        let Some(Own::Ship { id, state }) = own.and_then(|b| Own::from_bytes(&b)) else { return };
-        if Some(id) != ship {
-            return;
-        }
-        match &mut self.flying {
-            Some(p) => p.correct(s.tick, *state, &self.buildings.doors),
-            None => self.flying = Some(Pilot::new(id, *state)),
+        match own.and_then(|b| Own::from_bytes(&b)) {
+            Some(Own::Ship { id, state }) => {
+                if let (Some(_), Some(you)) = (self.walking.take(), self.you) {
+                    self.view.predict_person(you, None);
+                }
+                if self.seat() != Some(id) {
+                    return;
+                }
+                match &mut self.flying {
+                    Some(p) => p.correct(s.tick, *state, &self.buildings.doors),
+                    None => {
+                        // Take the levers as they stand, or the ship would jump to where the last ones were.
+                        let v = state.visible;
+                        self.pilot = PilotInput {
+                            throttle: v.throttle.into(),
+                            mode: v.mode,
+                            gear_down: v.gear > 0.5,
+                            panels_open: v.panels > 0.5,
+                            lift_engines: v.lift > 0.01,
+                            ..Default::default()
+                        };
+                        self.flying = Some(Pilot::new(id, *state));
+                        let levers = to_dict(&wire::to_script(&self.pilot));
+                        self.signals().took_levers().emit(&levers);
+                    }
+                }
+            }
+            Some(Own::Person { state, .. }) => {
+                if let Some(old) = self.flying.take() {
+                    self.view.predict(old.ship(), None);
+                }
+                let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+                match &mut self.walking {
+                    Some(w) => w.correct(s.tick, *state, &near),
+                    None => {
+                        // Only changes in the angles count, so go on from where they were.
+                        let (yaw, pitch) = (state.last_input_yaw, state.last_input_pitch);
+                        (self.foot.yaw, self.foot.pitch) = (yaw, pitch);
+                        self.walking = Some(Walker::new(*state));
+                        self.signals().look_from().emit(yaw, pitch);
+                    }
+                }
+            }
+            None => {}
         }
     }
 
-    /// The ship this player is seated in.
+    /// The ship this player flies. Its passengers have seats too, but the server treats them as on foot.
     fn seat(&self) -> Option<EntityId> {
+        if self.walking.is_some() {
+            return None;
+        }
         let me = self.view.latest(self.you?)?;
         match me.pose.frame {
             FrameId::Interior(ship) if me.person?.stance == Stance::Seated => Some(ship),
@@ -389,21 +489,36 @@ impl Game {
             return;
         }
         let ticks: Vec<Tick> = clock.advance(dt).collect();
-        let part = clock.fraction();
+        let (part, next) = (clock.fraction(), clock.next());
         let seated = self.seat().is_some();
         let Some(link) = self.link.as_mut() else { return };
         for tick in ticks {
             let jump = self.foot.jump | std::mem::take(&mut self.jump_tapped);
-            let control = if seated { Control::Pilot(self.pilot) } else { Control::Foot(FootInput { jump, ..self.foot }) };
+            let foot = FootInput { jump, ..self.foot };
+            let control = match &self.flying {
+                Some(_) => Control::Pilot(self.pilot),
+                // The levers are not known yet. The ship keeps them as they are.
+                None if seated => Control::None,
+                None => Control::Foot(foot),
+            };
             link.send_input(InputFrame { tick, control });
             self.buildings.step();
+            self.ships.step();
+            if let Some(w) = &mut self.walking {
+                w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view });
+            }
             if let Some(p) = &mut self.flying {
                 p.predict(tick, self.pilot, &self.buildings.doors);
             }
         }
         if let Some(p) = &mut self.flying {
-            let pose = p.drawn(part, dt);
+            let pose = p.drawn(part, dt, next, self.pilot, &self.buildings.doors);
             self.view.predict(p.ship(), Some(pose));
+        }
+        if let (Some(w), Some(you)) = (&mut self.walking, self.you) {
+            let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+            let drawn = w.drawn(part, dt, next, FootInput { jump: self.foot.jump | self.jump_tapped, ..self.foot }, &near);
+            self.view.predict_person(you, Some(drawn));
         }
     }
 
@@ -415,12 +530,17 @@ impl Game {
             let Some(at) = self.view.drawn(*id).map(transform) else { continue };
             nodes.retain(|n| put(*n, at));
         }
+        self.people.place(&self.view);
         let view = &self.view;
         self.fixed.retain(|(body, n)| match view.draw_pose(View::body_origin(*body)) {
             Some(at) => put(*n, transform(at)),
             None => true,
         });
     }
+}
+
+fn dvec(v: Vector3) -> DVec3 {
+    DVec3::new(v.x.into(), v.y.into(), v.z.into())
 }
 
 /// False once the node is gone.
@@ -465,7 +585,7 @@ fn script_state(s: &EntityState, view: &View) -> Value {
     state
 }
 
-fn transform((p, r): (DVec3, DQuat)) -> Transform3D {
+pub fn transform((p, r): (DVec3, DQuat)) -> Transform3D {
     let q = Quaternion::new(r.x as f32, r.y as f32, r.z as f32, r.w as f32).normalized();
     Transform3D::new(Basis::from_quaternion(q), Vector3::new(p.x as f32, p.y as f32, p.z as f32))
 }

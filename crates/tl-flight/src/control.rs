@@ -16,6 +16,9 @@ pub const HOVER_SPEED: f64 = 30.0;
 /// Fastest climb or drop under the landing assist, m/s.
 pub const HOVER_CLIMB: f64 = 12.0;
 
+/// With legs down and the landing assist on, turning is gentler below this height, metres.
+pub const GENTLE_BELOW: f64 = 60.0;
+
 /// What the machinery should do. Ship axes.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Command {
@@ -121,7 +124,8 @@ impl Plant<'_> {
     }
 
     fn turn(&self, input: &PilotInput) -> DVec3 {
-        let gentle = if input.assists.landing && input.gear_down { 0.6 } else { 1.0 };
+        let near = self.env.ground.is_some_and(|g| g.height < GENTLE_BELOW);
+        let gentle = if near && input.assists.landing && input.gear_down { 0.6 } else { 1.0 };
         input.rotate * self.spec.limits.turn_rate * gentle
     }
 
@@ -134,7 +138,7 @@ impl Plant<'_> {
             let inv = self.state.pose.rot.inverse();
             let v = inv * (self.state.vel.linear - self.env.rest);
             let known = self.air + inv * self.weight_now() * self.mass;
-            let mut hold = -v * self.mass - known;
+            let mut hold = -v * self.mass * 2.0 - known;
             if self.state.visible.mode == FlightMode::Air && self.env.has_weight() {
                 // Carrying the ship is the work of wings and lift engines, not of the small thrusters.
                 let up = inv * self.env.up();
@@ -203,7 +207,7 @@ impl Plant<'_> {
         } else if help.hold_velocity && help.landing {
             let want = DVec3::new(input.translate.x, 0.0, input.translate.z) * HOVER_SPEED;
             let keep_forward = input.throttle > 0.02 || help.cruise;
-            push = ((want - v) * self.mass * 0.8 - self.air).reject_from_normalized(up);
+            push = ((want - v) * self.mass * 1.5 - self.air).reject_from_normalized(up);
             if keep_forward {
                 push.z = 0.0;
             }
@@ -211,7 +215,7 @@ impl Plant<'_> {
             push.x = input.translate.x * max.x;
             push.z = input.translate.z * max.z;
             if help.hold_velocity && input.translate.x.abs() < 0.02 {
-                push.x = -v.x * self.mass - self.air.x;
+                push.x = -v.x * self.mass * 2.0 - self.air.x;
             }
         }
         // Lift engines only push up. Thrusters pull down, and help when the engines are not enough.
@@ -335,7 +339,9 @@ impl Plant<'_> {
         } else {
             0.0
         };
-        Command { throttle: input.throttle, lift, push: DVec3::ZERO, rate, brake: input.translate.z.max(0.0) }
+        // Coming down to hover through thin air, brakes alone would carry the ship far past its pad.
+        let back = if input.lift_engines { input.translate.z.max(0.0) * spec.thrusters.push.z * self.thrusters } else { 0.0 };
+        Command { throttle: input.throttle, lift, push: DVec3::Z * back, rate, brake: input.translate.z.max(0.0) }
     }
 
     /// Cruise and the speed limiter.
@@ -362,6 +368,11 @@ impl Plant<'_> {
         }
         if help.limit_g && self.main_thrust > 0.0 {
             c.throttle = c.throttle.min(self.spec.limits.g * EARTH_G * self.mass / self.main_thrust);
+            // The engine can push a ship through air fast enough to melt it, so ease off in time.
+            if self.flow.q > 100.0 {
+                let hot = self.state.visible.skin_temp as f64 / self.spec.heat.limit;
+                c.throttle *= 1.0 - smooth((hot - 0.75) / 0.17);
+            }
         }
     }
 }
@@ -379,7 +390,7 @@ pub struct Steering {
 pub fn steer(p: &Plant, rate: DVec3, outside: DVec3, inertia: DVec3) -> Steering {
     let (state, spec) = (p.state, p.spec);
     let spin = state.pose.rot.inverse() * state.vel.angular;
-    let want = (rate - spin) * inertia * 4.0 - outside;
+    let want = (rate - spin) * inertia * 8.0 - outside;
     let mut torque = DVec3::ZERO;
     let mut flaps = [0.0; 2];
 

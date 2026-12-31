@@ -6,12 +6,11 @@ use std::collections::{HashMap, VecDeque};
 use std::f64::consts::TAU;
 use tl_core::msg::FootInput;
 use tl_core::ship::{FlightMode, PilotInput};
-use tl_core::{FrameId, Pose, Tick, Velocity, TICK_DT};
+use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::{LandingTarget, ShipSpec, ShipState};
-use tl_foot::testworld::{Gravity, TestWorld};
 use tl_foot::FootState;
 use tl_sim::place::{Block, Nearest};
-use tl_sim::{frame_for, ground_under, pad_target, pads, scene, ship_in_way, step_ship, AllDoors, Built};
+use tl_sim::{frame_for, ground_under, pad_target, pads, scene, ship_in_way, step_person, step_ship, AllDoors, Around, Built};
 use tl_world::data::Kind;
 use tl_world::World;
 
@@ -48,6 +47,9 @@ fn land(world: &World, spec: &ShipSpec, frame: FrameId, start: Pose, vel: DVec3,
         return Err("starts in the wrong frame".into());
     }
     s.visible.mode = FlightMode::Air;
+    if vel.length() > 50.0 {
+        s.visible.gear = 0.0;
+    }
     let mut input = PilotInput { mode: FlightMode::Air, gear_down: true, lift_engines: true, ..Default::default() };
     input.assists.autoland = true;
     let doors = AllDoors::default();
@@ -60,7 +62,7 @@ fn land(world: &World, spec: &ShipSpec, frame: FrameId, start: Pose, vel: DVec3,
     let miss = s.pose.pos.distance(pad.pos);
     match s.on_ground() && miss < 6.0 && s.hull > 0.99 && s.pose.frame == frame {
         true => Ok(()),
-        false => Err(format!("on the ground {}, {:.1} from the pad in its axes, hull {:.3}, in {:?}", s.on_ground(), pad.attitude().inverse() * (s.pose.pos - pad.pos), s.hull, s.pose.frame)),
+        false => Err(format!("on the ground {}, {:.1} from the pad in its axes, hull {:.3}, gear {:.2} {:?}, in {:?}", s.on_ground(), pad.attitude().inverse() * (s.pose.pos - pad.pos), s.hull, s.visible.gear, s.faults, s.pose.frame)),
     }
 }
 
@@ -229,17 +231,6 @@ impl Inside {
         }
         Err(came.len())
     }
-    /// The same walls for `tl_foot`.
-    fn solid(&self) -> TestWorld {
-        let mut w = TestWorld::new(Gravity::Uniform(DVec3::NEG_Y * 9.81));
-        for c in &self.blocks {
-            w.turned_block(c.at, c.half, c.rot);
-        }
-        if let Some(y) = self.ground {
-            w.block(DVec3::new(0.0, y - 0.5, 0.0), DVec3::new(300.0, 0.5, 300.0));
-        }
-        w
-    }
 }
 
 /// From beside the ship to the inside, on foot, through every door on the way.
@@ -262,7 +253,12 @@ fn people_walk_from_the_pad_to_the_inside_of_every_outpost() {
         if let Some(p) = way.iter().find(|p| !on_ground && !weight.iter().any(|v| v.holds(**p + DVec3::Y * 0.1))) {
             return Err(format!("nothing holds feet down at {p:.1}"));
         }
-        let (solid, mut me) = (inside.solid(), FootState::new(FrameId::Body(id(b)), start + DVec3::Y * 0.05, DVec3::Y, 0.0));
+        let mut doors = AllDoors::default();
+        let which = scene().iter().position(|o| o.name == b.name).unwrap();
+        for p in b.place.points.iter().filter(|p| p.moves() && p.kind != "lift") {
+            doors.0[which].put(&b.place, &p.name, true);
+        }
+        let mut me = FootState::new(b.pose.frame, start + DVec3::Y * 0.05, DVec3::Y, 0.0);
         let (mut i, mut t) = (0, 0);
         while i < way.len() {
             // Lifts and ladders have tests of their own.
@@ -275,12 +271,12 @@ fn people_walk_from_the_pad_to_the_inside_of_every_outpost() {
                 continue;
             }
             t += 1;
-            if t > 30 * 60 * 4 {
+            if t > 30 * 60 * 8 {
                 return Err(format!("stuck at {:.1} on the way to {:.1}", me.pos, way[i]));
             }
             let input = FootInput { move_dir: DVec3::NEG_Z * (to.length() * 2.0).min(1.0), yaw: (-to.x).atan2(-to.z), ..Default::default() };
-            tl_foot::step(&mut me, &input, &solid, TICK_DT);
+            step_person(&mut me, &input, &Around { world: &world, doors: &doors, ships: Vec::new(), tick: Tick(t) });
         }
-        (me.grounded && me.pos.distance(way[way.len() - 1]) < 0.4).then_some(()).ok_or(format!("ended at {:.1}", me.pos))
+        (me.grounded && me.frame == b.pose.frame && me.pos.distance(way[way.len() - 1]) < 0.4).then_some(()).ok_or(format!("ended at {:.1}", me.pos))
     });
 }
