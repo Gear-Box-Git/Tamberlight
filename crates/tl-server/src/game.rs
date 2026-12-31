@@ -47,7 +47,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -503,7 +503,7 @@ fn look_from(sight: &Sight, me: &Person) -> (Vec<EntityId>, f64) {
 
 /// The same work for each of many, shared between processors once there are enough to be worth it.
 /// Answers come in the same order either way.
-fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(crate) fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     const WORTH_IT: usize = 32;
     if all.len() < WORTH_IT {
         return all.iter().map(work).collect();
@@ -2267,12 +2267,21 @@ impl<S: Storage> Game<S> {
     fn part_ships(&mut self) -> Vec<(EntityId, f64)> {
         let mut knocks = Vec::new();
         let mut all: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
+        // With hundreds of ships there are a great many pairs, and hardly any are close.
+        let place = |s: &ShipState, spec| Whereabouts::of(&self.world, s, spec, self.tick);
+        let mut places: Vec<_> = all.iter().map(|(_, spec, s)| place(s, spec)).collect();
         for i in 1..all.len() {
             let (before, rest) = all.split_at_mut(i);
             let (id, spec, b) = &mut rest[0];
-            for (other, sa, a) in before {
+            for (j, (other, sa, a)) in before.iter_mut().enumerate() {
+                if let (Some(x), Some(y)) = (&places[j], &places[i]) {
+                    if !x.may_meet(y) {
+                        continue;
+                    }
+                }
                 let was = (a.hull, a.vel.linear, b.hull, b.vel.linear);
                 keep_apart(&self.world, &self.doors, (a, sa), (b, spec), self.tick);
+                (places[j], places[i]) = (place(a, sa), place(b, spec));
                 if a.hull < was.0 {
                     knocks.push((*other, was.1.distance(a.vel.linear)));
                 }
@@ -2670,6 +2679,7 @@ impl<S: Storage> Game<S> {
         }
         self.list_combat(&mut all);
         all.finish(&self.world, &self.doors, self.tick);
+        all.compare(&self.sight);
         all
     }
 
@@ -2782,9 +2792,11 @@ impl<S: Storage> Game<S> {
         &self.sight
     }
 
-    /// Which of those things go in this player's snapshot, as places in [`Sight::encode`].
-    pub fn picked(&self, who: AccountId) -> Vec<usize> {
-        self.people.get(&who).map_or(Vec::new(), |me| self.sight.pick(me.id, &me.known, self.tick))
+    /// Which of those things go in the next snapshot of each of these players, as places in
+    /// [`Sight::encode`].
+    pub fn picked(&self, who: &[AccountId]) -> Vec<Vec<usize>> {
+        let (people, sight, tick) = (&self.people, &self.sight, self.tick);
+        side_by_side(who, |w| people.get(w).map_or(Vec::new(), |me| sight.pick(me.id, &me.known, tick)))
     }
 
     /// For each of these who are speaking: what they are in the world, and who hears them. Both

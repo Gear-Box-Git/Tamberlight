@@ -343,9 +343,10 @@ fn main() {
         if n % 2 == 0 {
             let t = Instant::now();
             let packed = game.sight().encode();
-            for a in who.iter().zip(&all).filter(|(_, p)| p.here).map(|(a, _)| a) {
+            let here: Vec<_> = who.iter().zip(&all).filter(|(_, p)| p.here).map(|(a, _)| *a).collect();
+            for (a, picked) in here.iter().zip(game.picked(&here)) {
                 let Some((head, own)) = game.own_view(*a) else { continue };
-                let things: Vec<_> = game.picked(*a).into_iter().filter_map(|i| packed[i].as_ref()).collect();
+                let things: Vec<_> = picked.into_iter().filter_map(|i| packed[i].as_ref()).collect();
                 sent += tl_net::packed_size(&head, &things, own.map(|o| o.to_bytes()).as_deref(), 1_150).1;
             }
             spent += t.elapsed().as_secs_f64();
