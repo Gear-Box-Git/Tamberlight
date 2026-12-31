@@ -3,6 +3,8 @@ class_name PlaceShades
 ## shadow needs one. They are made as places and ships are imported (shade_import.gd) and kept on the mesh they belong to.
 
 const KEY := &"shade"
+## How far off a shadow's shape may be, metres. A dot of a shadow is about as wide.
+const OFF := 0.015
 
 
 static func of(mesh: Mesh) -> Mesh:
@@ -65,49 +67,49 @@ static func make(mesh: ArrayMesh, spec := {}) -> ArrayMesh:
 	made.generate_lods(25.0, 60.0, [])
 	var out := ArrayMesh.new()
 	for i in made.get_surface_count():
-		# One point for each corner, where the mesh itself has one for each side that meets there. Half the size.
-		var first: Dictionary[Vector3, int] = {}
-		var points := PackedVector3Array()
-		var to := PackedInt32Array()
-		for at: Vector3 in made.get_surface_arrays(i)[Mesh.ARRAY_VERTEX]:
-			if not first.has(at):
-				first[at] = points.size()
-				points.append(at)
-			to.append(first[at])
+		var all: PackedVector3Array = made.get_surface_arrays(i)[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = made.get_surface_arrays(i)[Mesh.ARRAY_INDEX]
+		var points: Dictionary[Vector3, int] = {}  # only those in use
 		var levels := {}
 		for j in made.get_surface_lod_count(i):
-			levels[made.get_surface_lod_size(i, j)] = _renumber(made.get_surface_lod_indices(i, j), to)
+			if made.get_surface_lod_size(i, j) <= OFF:
+				index = made.get_surface_lod_indices(i, j)
+			else:
+				levels[made.get_surface_lod_size(i, j)] = _renumber(made.get_surface_lod_indices(i, j), all, points)
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = points
-		arrays[Mesh.ARRAY_INDEX] = _renumber(made.get_surface_arrays(i)[Mesh.ARRAY_INDEX], to)
+		arrays[Mesh.ARRAY_INDEX] = _renumber(index, all, points)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(points.keys())  # in the order they were numbered
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], levels)
 		out.surface_set_material(i, made.get_surface_material(i))
 	return out
 
 
-static func _renumber(index: PackedInt32Array, to: PackedInt32Array) -> PackedInt32Array:
+## Numbers points anew in the order they are met, with one number for all points in the same place.
+static func _renumber(index: PackedInt32Array, all: PackedVector3Array, points: Dictionary[Vector3, int]) -> PackedInt32Array:
 	for k in index.size():
-		index[k] = to[index[k]]
+		var at := all[index[k]]
+		if not points.has(at):
+			points[at] = points.size()
+		index[k] = points[at]
 	return index
 
 
+## One surface with one point for each corner, where the mesh itself has one for each side that meets there. Joined up like
+## this it can be made much simpler. All points face the same way, so that only the shape counts in that.
 static func _join(surfaces: Array) -> Array:
-	var at := PackedVector3Array()
-	var facing := PackedVector3Array()
+	var points: Dictionary[Vector3, int] = {}
 	var index := PackedInt32Array()
 	for s: Array in surfaces:
-		var from := at.size()
-		at.append_array(s[Mesh.ARRAY_VERTEX])
-		facing.append_array(s[Mesh.ARRAY_NORMAL])
-		if s[Mesh.ARRAY_INDEX] == null:
-			index.append_array(range(from, at.size()))
-		else:
-			for i: int in s[Mesh.ARRAY_INDEX]:
-				index.append(i + from)
+		var all: PackedVector3Array = s[Mesh.ARRAY_VERTEX]
+		var order := PackedInt32Array(range(all.size())) if s[Mesh.ARRAY_INDEX] == null else PackedInt32Array(s[Mesh.ARRAY_INDEX])
+		index.append_array(_renumber(order, all, points))
+	var facing := PackedVector3Array()
+	facing.resize(points.size())
+	facing.fill(Vector3.UP)
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
-	out[Mesh.ARRAY_VERTEX] = at
+	out[Mesh.ARRAY_VERTEX] = PackedVector3Array(points.keys())
 	out[Mesh.ARRAY_NORMAL] = facing
 	out[Mesh.ARRAY_INDEX] = index
 	return out

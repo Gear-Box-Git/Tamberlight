@@ -20,6 +20,9 @@ const UPLOADS: usize = 4;
 const PICKY: f32 = 0.7;
 /// Pieces above this depth cast no shadows. They start about 3 km off, and shadows end at 1.5 km.
 const SHADOWS_FROM: u8 = 7;
+/// How far off the ground may be where it only casts a shadow, metres, for each size of piece above the finest: about a
+/// pixel and a half where such a piece starts, and no more than a dot of the Sun's shadow there. The finest stay as they are.
+const CASTER_OFF: f32 = 0.2;
 /// How much a wrong shade counts against a wrong height when choosing coarser ground.
 const SHADE: f32 = 0.35;
 /// Stones smaller than this are gone sooner, when they are a few pixels across. Most are.
@@ -68,8 +71,14 @@ fn reach(small: bool, stones: f32) -> f32 {
     if small { 110.0 + 0.2 * stones } else { stones }
 }
 
-/// The same piece with fewer triangles, and how far off that is at worst, in metres.
-type Coarser = (f32, Vec<u32>);
+/// The same piece with fewer triangles.
+struct Coarser {
+    /// How far off it looks at worst, in metres, counting its shade too.
+    off: f32,
+    /// How far off its height is at worst.
+    height_off: f32,
+    triangles: Vec<u32>,
+}
 
 /// Coarser versions of a piece, for when the difference is less than a pixel. Godot picks one.
 /// They use every second, fourth, eighth or sixteenth point, so flat ground costs next to nothing.
@@ -81,9 +90,9 @@ fn coarser(piece: &Piece) -> Vec<Coarser> {
     }
     let up = piece.origin.normalize().as_vec3();
     let spacing = piece.points[0].distance(piece.points[CELLS]) / CELLS as f32;
-    let mut all = Vec::new();
+    let mut all: Vec<Coarser> = Vec::new();
     for step in [2, 4, 8, 16] {
-        let mut worst = 0.0_f32;
+        let (mut worst, mut height_off) = (0.0_f32, 0.0_f32);
         for k in 0..ROW * ROW {
             let (i, j) = (k % ROW, k / ROW);
             if i % step == 0 && j % step == 0 {
@@ -99,8 +108,10 @@ fn coarser(piece: &Piece) -> Vec<Coarser> {
             let paint = (0..4).map(|n| (piece.cover[k][n] - (piece.cover[a][n] * wa + piece.cover[c][n] * wc + piece.cover[d][n] * wd)).abs()).fold(0.0, f32::max);
             // A patch of the wrong shade counts as much as a smaller step in the ground.
             let shade = (light.length() * 3.0 + paint) * spacing * step as f32 * SHADE;
-            worst = worst.max(height.dot(up).abs()).max(shade);
+            height_off = height_off.max(height.dot(up).abs());
+            worst = worst.max(shade);
         }
+        worst = worst.max(height_off);
         // Skirts hide the gap to finer neighbours only so far.
         if worst > spacing * 2.0 {
             break;
@@ -120,7 +131,9 @@ fn coarser(piece: &Piece) -> Vec<Coarser> {
                 order.extend([a, c, d, a, d, b].map(|v| v as u32));
             }
         }
-        all.push((worst.max(all.last().map_or(0.001, |l: &Coarser| l.0 * 1.01)), order));
+        // Godot wants each to be further off than the one before.
+        let (least, least_height) = all.last().map_or((0.001, 0.001), |l| (l.off * 1.01, l.height_off * 1.01));
+        all.push(Coarser { off: worst.max(least), height_off: height_off.max(least_height), triangles: order });
     }
     all
 }
@@ -530,8 +543,8 @@ impl TamberWorld {
         let clockwise = |all: &[u32]| all.chunks(3).flat_map(|t| [t[0] as i32, t[2] as i32, t[1] as i32]).collect::<PackedInt32Array>();
         let order = clockwise(&piece.triangles);
         let mut levels = VarDictionary::new();
-        for (off, order) in coarser {
-            levels.set(*off * PICKY, &clockwise(order));
+        for c in coarser {
+            levels.set(c.off * PICKY, &clockwise(&c.triangles));
         }
         let mut arrays = godot::builtin::VarArray::new();
         arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
@@ -549,12 +562,19 @@ impl TamberWorld {
         if let Some(m) = &self.ground_material {
             node.set_material_override(m);
         }
-        // Shadows come from a copy that may be coarser, since only its height counts there, not its shade.
         // The big pieces are far beyond the reach of any shadow.
         node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
         if piece.id.depth >= SHADOWS_FROM {
             let mut caster = MeshInstance3D::new_alloc();
-            caster.set_mesh(&mesh);
+            // Only the height counts in a shadow, not the shade, so a coarser piece will do. Laid as much lower as it is
+            // off, it never shades the ground it stands for.
+            let allowed = CASTER_OFF * f32::from(1_u16 << (FINEST - piece.id.depth));
+            if let Some(from) = coarser.iter().rposition(|c| piece.id.depth < FINEST && c.height_off <= allowed) {
+                caster.set_mesh(&plain(piece, &coarser[from..]));
+                caster.set_position(vec32(piece.origin.normalize().as_vec3() * -coarser[from].height_off));
+            } else {
+                caster.set_mesh(&mesh);
+            }
             caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
             caster.set_lod_bias(0.35);
             node.add_child(&caster);
@@ -594,6 +614,35 @@ impl TamberWorld {
             holder.add_child(&caster);
         }
     }
+}
+
+/// The first of these with only the points it uses, and the rest for further off. For shadows.
+fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
+    let mut to = vec![-1; piece.points.len()];
+    let mut points = PackedVector3Array::new();
+    let mut order = |all: &[u32]| {
+        // Godot wants clockwise.
+        all.chunks(3).flat_map(|t| [t[0], t[2], t[1]]).map(|k| {
+            let k = k as usize;
+            if to[k] < 0 {
+                to[k] = points.len() as i32;
+                points.push(vec32(piece.points[k]));
+            }
+            to[k]
+        }).collect::<PackedInt32Array>()
+    };
+    let first = order(&levels[0].triangles);
+    let mut rest = VarDictionary::new();
+    for c in &levels[1..] {
+        rest.set(c.height_off * PICKY, &order(&c.triangles));
+    }
+    let mut arrays = godot::builtin::VarArray::new();
+    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    arrays.set(ArrayType::VERTEX.ord() as usize, &points.to_variant());
+    arrays.set(ArrayType::INDEX.ord() as usize, &first.to_variant());
+    let mut mesh = ArrayMesh::new_gd();
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&rest).done();
+    mesh
 }
 
 /// One mesh drawn at many places in one go, without shadows. `None` if there is nothing to draw.

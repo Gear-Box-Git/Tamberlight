@@ -225,6 +225,21 @@ def licences(out, engine):
     (out / "rust-crates.txt").write_text(("\n\n" + "=" * 80 + "\n\n").join(parts), encoding="utf-8")
 
 
+def import_script_changed():
+    """Has Godot import models again if the script that finishes them has changed, which it does not notice itself.
+    Returns what to call once they are imported."""
+    now = hashlib.md5(b"".join((CLIENT / "places" / f).read_bytes().replace(b"\r", b"") for f in ("shades.gd", "shade_import.gd"))).hexdigest()
+    last = CLIENT / ".godot/imported/shades.md5"
+    if not last.exists() or last.read_text() != now:
+        for how in CLIENT.glob("assets/**/*.glb.import"):
+            if "shade_import.gd" in how.read_text(encoding="utf-8"):
+                model = how.with_suffix("")
+                for done in last.parent.glob(model.name + "-*.md5"):
+                    done.unlink()
+                os.utime(model)
+    return lambda: last.write_text(now)
+
+
 def main():
     sys.stdout.reconfigure(errors="replace")  # a Windows build machine cannot print every character Godot does
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -241,10 +256,12 @@ def main():
         listed.parent.mkdir(exist_ok=True)
         listed.write_text("res://tamberlight.gdextension\n")
     if not a.pack:
+        imported = import_script_changed()
         for again in range(2):
             stale = checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200, forgive=None if again else GONE)
             if not pack_pictures() and not stale:
                 break
+        imported()
     if a.smoke:
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
