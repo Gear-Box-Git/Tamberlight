@@ -225,7 +225,6 @@ fn two_people_in_and_out_while_one_of_them_flies_badly() {
         roll ^= roll << 17;
         roll % n
     };
-    let mut faults = vec![];
     for (n, model) in ["tern", "wren", "gannet", "mastiff", "relay", "stray"].into_iter().enumerate() {
         let (mut game, ship, item) = aloft(model);
         game.join(BOB, "Bob").unwrap();
@@ -237,13 +236,21 @@ fn two_people_in_and_out_while_one_of_them_flies_badly() {
         let way = c.way_out(outer[0]).unwrap();
         let inside = way.at - way.out * 0.9;
         let at = DVec3 { y: c.deck_under(inside).unwrap_or(outer[0].pos.y) + 0.02, ..inside };
-        game.move_person(BOB, Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::from_rotation_arc(DVec3::NEG_Z, DVec3 { y: 0.0, ..way.out }.normalize()) });
+        let by_the_door = Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::from_rotation_arc(DVec3::NEG_Z, DVec3 { y: 0.0, ..way.out }.normalize()) };
+        game.move_person(BOB, by_the_door);
         walk(&mut game, 5, FootInput::default());
         let ahead = person(&game, BOB).last_input_yaw;
         let mut walks = FootInput::default();
         let mut flies = PilotInput::default();
         let mut outs = 0;
         for tick in 0..30 * 120_u32 {
+            // Back to the way out whenever he is in, and asks for it twice.
+            if tick % 450 == 0 && matches!(person(&game, BOB).frame, FrameId::Interior(_)) {
+                game.move_person(BOB, by_the_door);
+                for _ in 0..2 {
+                    let _ = game.request(BOB, TxId(rand::random()), Action::Interact { target: ship, point: outer[0].name.clone() });
+                }
+            }
             if tick % 20 == 0 {
                 let ways = [DVec3::NEG_Z, DVec3::NEG_Z, DVec3::Z, DVec3::X, DVec3::Y, DVec3::ZERO];
                 walks = FootInput { move_dir: ways[next(6) as usize], yaw: ahead + if next(3) == 0 { next(628) as f64 / 100.0 } else { next(3) as f64 * 0.1 - 0.1 }, home: next(4) == 0, hold: next(5) == 0, jump: next(5) == 0, dampeners: next(2) == 0, ..Default::default() };
@@ -260,7 +267,7 @@ fn two_people_in_and_out_while_one_of_them_flies_badly() {
             assert!(bob.pos.is_finite() && bob.vel.is_finite());
             outs += u32::from(!matches!(bob.frame, FrameId::Interior(_)));
         }
-        faults.push(format!("{model} {outs}"));
+        assert!(outs > 60, "{model}: he hardly got out, {outs}");
         // However that ended, with Ann out of her seat he gets home.
         game.request(ANN, TxId(rand::random()), Action::LeaveSeat).unwrap();
         for _ in 0..30 * 80 {
@@ -268,5 +275,4 @@ fn two_people_in_and_out_while_one_of_them_flies_badly() {
         }
         assert_eq!(person(&game, BOB).frame, FrameId::Interior(ship), "{model}: at {:.1}", person(&game, BOB).pos);
     }
-    println!("{faults:?}");
 }
