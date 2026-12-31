@@ -23,7 +23,7 @@ const KEY_MARKET: &str = "state";
 /// The market moves on this often, in minutes. One market minute is one real one.
 const MARKET_STEP: i64 = 10;
 /// Trade tax while an area is calm, in hundredths of a percent. The law sets it once it is switched on.
-const CALM_TAX: i64 = 200;
+pub(crate) const CALM_TAX: i64 = 200;
 /// People this near can trade face to face, metres.
 const TALK: f64 = 4.0;
 /// Walking this far off ends it.
