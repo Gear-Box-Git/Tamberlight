@@ -156,7 +156,16 @@ func test_a_crossing_says_what_to_do() -> void:
 	same(UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["action"]), ["flight_mode"], "the next key")
 	for why: String in UiWords.WICK:
 		s.wick = UiDemo.wick(0.5, why)
-		same([UiFlightHints.of(s, c), rows.call()[0]], [[], UiWords.wick_trouble(s.wick)], "%s comes before the keys" % why)
+		same(rows.call()[0], UiWords.wick_trouble(s.wick), "%s comes first" % why)
+		if why != "too_fast": same(UiFlightHints.of(s, c), [], "and before any key")
+	s.wick = UiDemo.wick(0.0, "too_fast")
+	var next := func() -> String: return UiFlightHints.of(s, c)[0]["action"]
+	c.throttle = 1.0
+	same(next.call(), "throttle_cut", "engines off first")
+	c.throttle = 0.0
+	same(next.call(), "push_back", "then slow down")
+	s.ship["path"] = Vector2(170, 0)
+	same(next.call(), "push_forward", "which is the other way when flying backwards")
 	c.free()
 	s.wick = {"dark_s": 7.2, "glass": 64.0}
 	same(rows.call(), ["Engines back in 8 s"], "dark after it")
