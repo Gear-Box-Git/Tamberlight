@@ -142,13 +142,13 @@ mod tests {
         let mut doors = AllDoors::default();
         let vantry = scene().len() - 1;
         let clinic = |doors: &AllDoors| {
-            let around = Around { world: &world, doors, ships: vec![], tick: Tick(5) };
+            let around = Around { world: &world, doors, ships: vec![], crates: vec![], tick: Tick(5) };
             around.clear(FrameId::Body(body::VANTRY), DVec3::new(69.0, 1.5, 0.5), DVec3::new(69.0, 1.5, 5.0))
         };
         assert!(!clinic(&doors), "shut door");
         doors.0[vantry].put(&scene()[vantry].place, "door_clinic", true);
         assert!(clinic(&doors), "open door");
-        let around = Around { world: &world, doors: &doors, ships: vec![], tick: Tick(5) };
+        let around = Around { world: &world, doors: &doors, ships: vec![], crates: vec![], tick: Tick(5) };
         let v = FrameId::Body(body::VANTRY);
         // Straight down beside the town, on to the desert.
         let down = around.struck(v, DVec3::new(300.0, 900.0, -400.0), DVec3::NEG_Y * 1500.0).expect("land");
@@ -162,7 +162,7 @@ mod tests {
         let id = EntityId(3);
         let pose = Pose { frame: FrameId::System, pos: DVec3::new(4.0e8, 0.0, 9.0e8), rot: DQuat::from_rotation_y(0.5) };
         let ship = Aboard { id, model: "tern", pose, vel: Velocity::default(), doors: &shut };
-        let around = Around { world: &world, doors: &doors, ships: vec![ship], tick: Tick(5) };
+        let around = Around { world: &world, doors: &doors, ships: vec![ship], crates: vec![], tick: Tick(5) };
         let side = pose.rot * DVec3::X;
         assert!(!around.clear(FrameId::System, pose.pos - side * 20.0, pose.pos + side * 20.0));
         assert!(!around.clear(FrameId::Interior(id), DVec3::new(-1.2, -1.0, -9.0), DVec3::new(-1.2, -1.0, -60.0)));
