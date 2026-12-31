@@ -7,7 +7,7 @@ use tl_core::{
     AccountId, EntityId, FrameId, ItemId, Pose, TxId,
 };
 use tl_jobs::{Content, Ctx, Fact, JobError, Jobs, Notice};
-use tl_ledger::{derive_id, Fault, Ledger, MemoryStorage, Place as Held};
+use tl_ledger::{derive_id, Fault, Holder, Ledger, MemoryStorage, Place as Held, MINT};
 use tl_server::work::{Around, Hold, Work};
 use tl_sim::place::Place;
 use tl_world::body;
@@ -40,6 +40,7 @@ struct Rest {
     people: BTreeMap<AccountId, Pose>,
     hold: Hold,
     seated: bool,
+    doors: Option<f64>,
 }
 impl Around for Rest {
     fn ship(&self, item: ItemId) -> Option<EntityId> {
@@ -56,6 +57,9 @@ impl Around for Rest {
     }
     fn hands_free(&self, _: AccountId) -> bool {
         !self.seated
+    }
+    fn open(&self, _: &str, _: &Pose, _: &str) -> Option<f64> {
+        self.doors
     }
     fn apart(&self, a: &Pose, b: &Pose) -> f64 {
         if a.frame == b.frame { a.pos.distance(b.pos) } else { f64::INFINITY }
@@ -74,7 +78,7 @@ struct Game {
 fn open(disk: &MemoryStorage, first: u64) -> Result<Game, JobError> {
     let mut jobs = Jobs::open(Ledger::open(disk.clone())?, content())?;
     let hold = Hold::from_json(&std::fs::read_to_string(root().join("client/assets/ships/tern/tern.json")).unwrap()).unwrap();
-    let mut rest = Rest { ships: BTreeMap::new(), people: BTreeMap::new(), hold, seated: false };
+    let mut rest = Rest { ships: BTreeMap::new(), people: BTreeMap::new(), hold, seated: false, doors: Some(1.0) };
     let mut next = first;
     for who in [ANN, BOB] {
         rest.ships.insert(jobs.new_player(who)?, EntityId(next));
@@ -304,7 +308,7 @@ fn crates_strap_into_bays_and_rest_on_floors() {
     assert!(!c.strapped && (c.pose.pos.y - -2.05).abs() < 0.03, "{c:?}");
     g.take("again", ANN, id).unwrap();
     assert_eq!(refused(g.put("hull", ANN, g.aboard(ANN, 2.5, -2.05, -14.0), false)), Refusal::TooFar);
-    assert_eq!(refused(g.put("wall", ANN, g.aboard(ANN, 0.0, -4.0, -2.0), false)), Refusal::NoSpace, "through the floor");
+    assert_eq!(refused(g.put("wall", ANN, g.aboard(ANN, 0.0, -4.0, -2.0), false)), Refusal::TooFar, "through the floor");
     for bad in [DVec3::NAN, DVec3::INFINITY] {
         assert_eq!(refused(g.put("bad", ANN, Pose { pos: bad, ..hold }, false)), Refusal::Invalid);
     }
@@ -441,4 +445,181 @@ fn walking_in_counts_for_jobs_that_ask() {
     g.work.watch(&mut g.jobs, &g.rest, [ANN, BOB]).unwrap();
     assert_ne!(stage(&g), Some(0), "{def} at {site}");
     assert!(g.jobs.take_notices().iter().any(|n| matches!(n, Notice::JobChanged { .. })));
+}
+
+// Faults found in review
+
+/// A crate at rest where `place` put it, and picked up again by `ANN` from right beside it.
+fn put_at(g: &mut Game, stand: Pose, at: Pose) -> Result<(), JobError> {
+    g.stand(ANN, stand);
+    let name = format!("put {:?}", at.pos);
+    g.put(&name, ANN, at, false)
+}
+
+#[test]
+fn a_pose_in_another_frame_is_out_of_reach() {
+    let (mut g, id) = holding(&MemoryStorage::default());
+    let here = vantry(20.0, 0.0, 0.0);
+    for frame in [FrameId::System, FrameId::Body(body::CORRIN), g.aboard(BOB, 0.0, 0.0, 0.0).frame] {
+        for pos in [here.pos, DVec3::splat(1.7e308)] {
+            assert!(matches!(refused(put_at(&mut g, here, Pose { frame, pos, ..here })), Refusal::TooFar | Refusal::NotAllowed));
+        }
+    }
+    assert_eq!(refused(put_at(&mut g, here, Pose { pos: DVec3::splat(1.7e308), ..here })), Refusal::TooFar);
+    put_at(&mut g, here, vantry(20.0, 0.0, 1.0)).unwrap();
+    g.stand(ANN, Pose { frame: FrameId::System, ..here });
+    assert_eq!(refused(g.take("from space", ANN, id)), Refusal::TooFar);
+}
+
+#[test]
+fn nothing_passes_through_walls_decks_or_shut_doors() {
+    let (mut g, id) = holding(&MemoryStorage::default());
+    // Outside the clinic's front wall, beside the door.
+    let (out, inside) = (vantry(71.4, 0.3, 2.2), vantry(71.4, 0.5, 4.4));
+    assert_eq!(refused(put_at(&mut g, out, inside)), Refusal::TooFar);
+    // Through its open door, but not once that is shut.
+    let (step, mat) = (vantry(69.0, 0.3, 2.3), vantry(69.0, 0.4, 3.8));
+    g.rest.doors = Some(0.0);
+    assert_eq!(refused(put_at(&mut g, step, mat)), Refusal::TooFar);
+    g.rest.doors = Some(1.0);
+    put_at(&mut g, step, mat).unwrap();
+    g.stand(ANN, vantry(71.0, 0.3, 2.2));
+    assert_eq!(refused(g.take("through the wall", ANN, id)), Refusal::TooFar);
+    g.stand(ANN, step);
+    g.take("through the door", ANN, id).unwrap();
+    // From the hold to the deck above.
+    let (hold, galley) = (g.aboard(ANN, 0.0, -2.05, -3.0), g.aboard(ANN, 0.0, 0.3, -3.0));
+    assert_eq!(refused(put_at(&mut g, hold, galley)), Refusal::TooFar);
+}
+
+#[test]
+fn a_crate_on_an_upper_deck_stays_there() {
+    let (mut g, _) = holding(&MemoryStorage::default());
+    let (stand, at) = (g.aboard(ANN, 0.3, 0.25, -12.5), g.aboard(ANN, 0.3, 0.6, -11.6));
+    put_at(&mut g, stand, at).unwrap();
+    let y = g.the_crate().1.pose.pos.y;
+    assert!((0.2..0.3).contains(&y), "{y}");
+}
+
+#[test]
+fn nothing_is_left_on_a_lift() {
+    let (mut g, _) = holding(&MemoryStorage::default());
+    let lift = |y: f64| Pose { pos: DVec3::new(25.5, y, 3.25), ..origin(0) }.out_of_frame(origin(0));
+    for y in [0.02, 4.1] {
+        assert_eq!(refused(put_at(&mut g, lift(y), lift(y))), Refusal::NoSpace);
+    }
+}
+
+#[test]
+fn letting_go_twice_does_it_once() {
+    let (mut g, id) = holding(&MemoryStorage::default());
+    g.stand(ANN, vantry(20.0, 0.0, 0.0));
+    g.work.let_go(&mut g.jobs, &g.rest, tx("drop"), ANN).unwrap();
+    g.take("again", ANN, id).unwrap();
+    g.work.let_go(&mut g.jobs, &g.rest, tx("drop"), ANN).unwrap();
+    assert_eq!(g.work.carried_by(ANN), Some(id));
+    g.check();
+}
+
+#[test]
+fn a_crate_let_go_in_space_or_in_a_lost_ship_goes_back_to_where_its_job_began() {
+    for lost_ship in [true, false] {
+        let (mut g, _) = holding(&MemoryStorage::default());
+        let aboard = g.aboard(ANN, 0.0, -2.05, -2.0);
+        g.stand(ANN, if lost_ship { aboard } else { Pose { frame: FrameId::System, ..aboard } });
+        if lost_ship {
+            g.rest.ships.remove(&g.jobs.player(ANN).unwrap().first_ship);
+        }
+        g.work.let_go(&mut g.jobs, &g.rest, tx("gone"), ANN).unwrap();
+        let (_, c) = g.the_crate();
+        assert!(c.held.is_none());
+        assert_eq!(g.jobs.ledger().holder(c.item).unwrap().place, Held::Site("corrin.hangar".into()));
+    }
+}
+
+#[test]
+fn a_saved_place_is_kept_while_the_crate_exists() {
+    let disk = MemoryStorage::default();
+    let mut g = open(&disk, 1).unwrap();
+    g.accept("sign", ANN, "first_delivery").unwrap();
+    let (id, c) = g.the_crate();
+    // Gone and back, as when a listing is taken down again.
+    g.work.notice(&Notice::CrateGone { item: c.item }, &mut g.jobs, &g.rest, &mut g.next).unwrap();
+    assert!(g.work.get(id).is_none());
+    let back = Notice::CrateAppeared { item: c.item, good: c.good.clone(), site: "corrin.hangar".into() };
+    g.work.notice(&back, &mut g.jobs, &g.rest, &mut g.next).unwrap();
+    let was = g.the_crate().1.pose;
+    let records = g.work.records(&g.rest);
+    assert_eq!(records.len(), 1);
+    g.jobs.ledger_mut().commit(tl_ledger::Batch { tx: TxId(9), entries: vec![], records }).unwrap();
+    assert_eq!(open(&disk, 50).unwrap().the_crate().1.pose, was);
+    assert!(g.work.records(&g.rest).is_empty(), "once is enough");
+}
+
+/// Gives someone a crate of their own at a site.
+fn own_crate(g: &mut Game, who: AccountId, site: &str, n: u32) -> ItemId {
+    let (at, name) = (Held::Site(site.into()), format!("{site} {n}"));
+    let goods = tl_ledger::Asset::Bulk("cold_medicine".into());
+    let entries = tl_ledger::Entry::transfer(Holder::wallet(MINT), Holder::new(who, at.clone()), goods, 40);
+    g.jobs.ledger_mut().apply(tx(&format!("goods {name}")).tx, &entries).unwrap();
+    g.jobs.pack(tx(&name), who, "cold_medicine", at).unwrap();
+    g.hear().unwrap();
+    tl_jobs::crate_id(tx(&name).tx)
+}
+
+#[test]
+fn a_crate_swapped_from_hand_to_hand_changes_carrier() {
+    let mut g = open(&MemoryStorage::default(), 1).unwrap();
+    let item = own_crate(&mut g, ANN, "vantry.pad", 0);
+    let (id, c) = g.the_crate();
+    g.stand(ANN, beside(&c.pose));
+    g.stand(BOB, beside(&c.pose));
+    g.take("up", ANN, id).unwrap();
+    let mut t = tl_jobs::SwapTable::new(ANN, BOB);
+    t.offer(ANN, 0, vec![item]).unwrap();
+    for who in [ANN, BOB] {
+        t.agree(who, t.rev()).unwrap();
+    }
+    g.jobs.swap(tx("swap"), &mut t).unwrap();
+    g.hear().unwrap();
+    assert_eq!((g.work.carried_by(ANN), g.work.carried_by(BOB)), (None, Some(id)));
+    g.check();
+}
+
+/// Many crates wait at one site: each has its own spot, and still has it after a restart.
+#[test]
+fn waiting_crates_never_share_a_spot() {
+    for site in ["corrin.hangar", "corrin.freight", "vantry.pad", "vantry.clinic"] {
+        let disk = MemoryStorage::default();
+        let mut g = open(&disk, 1).unwrap();
+        for n in 0..24 {
+            own_crate(&mut g, ANN, site, n);
+        }
+        let spots = |g: &Game| g.work.crates().map(|(_, c)| (c.item, c.pose)).collect::<BTreeMap<_, _>>().into_iter().collect::<Vec<_>>();
+        let all = spots(&g);
+        for (i, a) in all.iter().enumerate() {
+            assert!(all[..i].iter().all(|b| a.1.pos.distance(b.1.pos) > 0.59), "{site}: {all:?}");
+        }
+        g.check();
+        let records = g.work.records(&g.rest);
+        g.jobs.ledger_mut().commit(tl_ledger::Batch { tx: TxId(9), entries: vec![], records }).unwrap();
+        let after = spots(&open(&disk, 50).unwrap());
+        assert!(after.iter().zip(&all).all(|(a, b)| a.0 == b.0 && a.1.pos.distance(b.1.pos) < 1e-6), "{site}");
+    }
+}
+
+#[test]
+fn a_hard_landing_is_saved_once() {
+    let disk = MemoryStorage::default();
+    let mut g = open(&disk, 1).unwrap();
+    g.jobs.offer_all(true);
+    let many = g.jobs.content().jobs.iter().filter(|(_, d)| d.from == "corrin.hangar" || d.from == "corrin.freight").max_by_key(|(_, d)| d.crates).unwrap().0.clone();
+    g.accept("sign", ANN, &many).unwrap();
+    let hits: Vec<_> = g.work.crates().map(|(_, c)| (c.item, 25.0)).collect();
+    assert!(hits.len() > 1);
+    let before = disk.commits();
+    g.jobs.knock_all(&hits).unwrap();
+    assert_eq!(disk.commits(), before + 1);
+    g.hear().unwrap();
+    assert_eq!(g.told.len(), hits.len());
 }

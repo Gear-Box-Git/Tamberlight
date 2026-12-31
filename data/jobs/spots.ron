@@ -12,9 +12,10 @@
     ),
     "corrin.freight": (
         place: "corrin_hangar",
-        area: [Box((25.7, 1.7, 3.25), (3.6, 1.8, 2.8))],
+        // The lift moves, so new crates wait on the floor in front of it.
+        area: [Box((23.6, 1.7, 3.25), (5.7, 1.8, 3.2))],
         drop: Some(Box((25.7, 1.7, 3.25), (3.6, 1.8, 2.8))),
-        crates: (25.7, 0.0, 3.25),
+        crates: (20.0, 0.0, 3.25),
     ),
     "vantry.pad": (
         place: "vantry",

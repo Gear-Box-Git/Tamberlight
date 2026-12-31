@@ -435,7 +435,7 @@ impl<S: Storage> Game<S> {
                 }
                 // Crates get bodies with the first floor to stand on.
                 // Props are for jobs that are still switched off.
-                Notice::Setup { .. } | Notice::CrateAppeared { .. } | Notice::CrateGone { .. } | Notice::CrateDamaged { .. } => continue,
+                Notice::Setup { .. } | Notice::CrateAppeared { .. } | Notice::CrateGone { .. } | Notice::CrateMoved { .. } | Notice::CrateDamaged { .. } => continue,
             };
             self.send(to, ToClient::Event(event));
         }
