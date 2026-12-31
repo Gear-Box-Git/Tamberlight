@@ -319,15 +319,13 @@ def tails(ship, wreck):
 def guns(ship):
     r = lambda y: HULL.point(S(y), .5)[2]+LIFT
     for name, x, y in (("fore_left", -10, 88), ("fore_right", 10, 88), ("mid", 0, -30), ("stern", 0, -116)):
-        O.turret(ship, name, (x, y, r(y)-(.3 if y > 44 else 0)), 7.5, (-1.7, 1.7), 5, facing=180 if name == "stern" else 0)
+        O.turret(ship, name, (x, y, r(y)-(.3 if y > 44 else 0)), 7.5, (-1.7, 1.7), 5, facing=180 if name == "stern" else 0,
+                 points=("turret "+name.replace("_", " "),))
     for name, y in (("belly_fore", 72), ("belly_aft", -122)):
-        O.turret(ship, name, (0, y, HULL.point(S(y), 0)[2]-LIFT), 6.5, (-1.4, 1.4), 4.4, down=True)
-    if detail() < 2:                                             # small fixed guns against missiles
-        for x in (-1, 1):
-            for y in (108, 30, -108):
-                z = r(y)
-                b = O.wedge((-.8, -1), (.8, 1), 0, 1.0, O.GREY, .3, .2).join(O.rotary(1.3).at(0, .6, .7))
-                ship.outside.join(b.at(x*(11 if y > 44 else 15.5), y, z-.2))
+        O.turret(ship, name, (0, y, HULL.point(S(y), 0)[2]-LIFT), 6.5, (-1.4, 1.4), 4.4, down=True, points=("turret "+name.replace("_", " "),))
+    if detail() < 2:                                             # small guns against missiles
+        for k, (y, x) in enumerate((y, x) for y in (108, 30, -108) for x in (1, -1)):
+            O.turret(ship, f"guard_{k+1}", (x*(11 if y > 44 else 15.5), y, r(y)-.15), 2.2, (0,), 1.3, facing=180 if y < 0 else 0, points=(f"guard {k+1}",))
 
 
 def details(ship, wreck):
@@ -446,6 +444,10 @@ def hangar_doors(ship, wreck):
         x = s*42.6
         ship.door(f"door_hangar_{tag}", (x, mid, zb), (y1-y0, zt-zb), ("hangar", "outside"), airtight=True, seconds=12)
         ship.solid((s*44.2, mid, (zb+zt)/2), (1.0, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")
+        for z, kind in ((zb-.1, "floor"), (zt+.1, "wall")):      # the way through the side, round the leaves
+            ship.solid((s*43, mid, z), (2.2, y1-y0+2, .2), kind=kind)
+        for y in (y0-.1, y1+.1):
+            ship.solid((s*43, y, (zb+zt)/2), (2.2, .2, zt-zb))
         if not (wreck and port):
             ship.outside.join(HULL.jamb(*DOORS[port], 2.6, "armourdark"))
         for z in (zb-.9, zt+.9):                                 # rails the leaves run on
@@ -482,6 +484,10 @@ def hangar_doors(ship, wreck):
     ship.moves(hatch, "door_port_lock", slide=-1.3, axis="y")
     ship.door("door_port_lock", (-43, 20, -16.3), (1.2, 2.1), ("port_lock", "outside"), airtight=True, seconds=2)
     ship.solid((-43.0, 20, -15.2), (.3, 1.2, 2.2), door="door_port_lock")
+    for z, h, kind in ((-16.4, .2, "floor"), (-14.1, .2, "wall")):  # the way through the hull
+        ship.solid((-42.65, 20, z), (1.0, 1.6, h), kind=kind)
+    for y in (19.3, 20.7):
+        ship.solid((-42.65, y, -15.25), (1.0, .2, 2.1))
     ship.outside.join(HULL.jamb(*LOCK, .5, O.DGREY))
     ship.outside.join(P.box(.9, 1.6, .06, "grate", 0, (-43.9, 20, -16.45)))
 

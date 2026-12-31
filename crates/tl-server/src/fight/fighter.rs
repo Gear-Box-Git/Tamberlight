@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, MadeCard, Paint, PieceCard, RecordCard, Threat, Work},
-    msg::GameEvent,
+    fight::{Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, Paint, PieceCard, RecordCard, Threat, Work},
     person::Outside,
     AccountId, EntityId, ItemId, Tick,
 };
@@ -31,6 +30,7 @@ pub enum Stored {
     Gun(Gun),
     Piece(Piece),
     Part(String),
+    Blade(String),
 }
 
 /// What dying does not take, what it does, and what waits at home.
@@ -361,7 +361,7 @@ impl Fighter {
     /// Whoever sees them hears of the shots that waited. The shooter knows already.
     pub fn tell_burst(&mut self, who: AccountId) -> Option<Say> {
         let (burst, _) = self.burst.take()?;
-        Some(Say::Others(who, self.id, GameEvent::Fight(FightEvent::Shots { who: self.id, burst })))
+        Some(Say::Shots(who, self.id, burst))
     }
 
     pub fn able(&self, now: Tick) -> bool {

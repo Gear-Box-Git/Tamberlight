@@ -2,7 +2,7 @@
 
 use crate::data::Kind;
 use crate::coarser::{coarser, Coarser};
-use crate::terrain::{choose, Piece, PieceId, FINEST};
+use crate::terrain::{choose, Piece, PieceId, Prop, FINEST};
 use crate::{body, Environment, World};
 use glam::{DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
@@ -24,6 +24,8 @@ const SHADOWS_FROM: u8 = 7;
 /// Stones smaller than this are gone sooner, when they are a few pixels across. Most are.
 const PEBBLE: f32 = 0.18;
 const PEBBLES: &str = "pebbles";
+/// Stones the size of a table, which can be told from the air.
+const BOULDERS: &str = "boulders";
 /// How far off the larger stones cast shadows, metres from the middle of their piece of ground.
 const STONE_SHADOWS: f32 = 90.0;
 /// Pieces kept after they stop being drawn, so turning round is free.
@@ -113,11 +115,16 @@ struct TamberWorld {
     pebble_mesh: Option<Gd<Mesh>>,
     #[export]
     scrub_mesh: Option<Gd<Mesh>>,
+    /// The same for boulders far off, a few pixels across.
+    #[export]
+    boulder_mesh: Option<Gd<Mesh>>,
     /// Higher draws finer ground further out.
     #[export]
     detail: f64,
     /// How far off loose stones and scrub are drawn, metres.
     stones_reach: f32,
+    /// The same for boulders, which only cost a few triangles each.
+    boulders_reach: f32,
     world: Arc<World>,
     /// Whether `world` has outposts.
     outposts: bool,
@@ -147,8 +154,10 @@ impl INode3D for TamberWorld {
             stone_mesh: None,
             pebble_mesh: None,
             scrub_mesh: None,
+            boulder_mesh: None,
             detail: 1.3,
             stones_reach: 350.0,
+            boulders_reach: 1_400.0,
             world,
             outposts,
             queue,
@@ -266,14 +275,15 @@ impl TamberWorld {
 
     /// For the graphics settings. The ground adjusts over the next frames, without gaps.
     #[func]
-    fn set_detail_level(&mut self, detail: f64, stones_reach: f64) {
+    fn set_detail_level(&mut self, detail: f64, stones_reach: f64, boulders_reach: f64) {
         self.detail = detail;
         self.stones_reach = stones_reach as f32;
+        self.boulders_reach = boulders_reach as f32;
         for d in self.pieces.values() {
             for child in d.node.get_children().iter_shared() {
                 if let Ok(mut stones) = child.try_cast::<MultiMeshInstance3D>() {
-                    let small = stones.is_in_group(PEBBLES);
-                    stones.set_visibility_range_end(reach(small, self.stones_reach));
+                    let end = if stones.is_in_group(BOULDERS) { self.boulders_reach } else { reach(stones.is_in_group(PEBBLES), self.stones_reach) };
+                    stones.set_visibility_range_end(end);
                 }
             }
         }
@@ -492,46 +502,59 @@ impl TamberWorld {
             node.add_child(&caster);
         }
         if piece.id.depth == FINEST {
+            let stones = |scrub: bool, small: bool| piece.props.iter().filter(move |p| p.scrub == scrub && small == (!scrub && p.size < PEBBLE)).copied().collect::<Vec<_>>();
             for (scrub, small, mesh) in [(false, false, &self.stone_mesh), (false, true, &self.pebble_mesh), (true, false, &self.scrub_mesh)] {
-                let Some(mesh) = mesh else { continue };
-                let buffer: PackedFloat32Array = piece.props.iter().filter(|p| p.scrub == scrub && small == (!scrub && p.size < PEBBLE)).flat_map(|p| {
-                    let side = p.up.any_orthonormal_vector();
-                    let (s, c) = p.turn.sin_cos();
-                    let x = (side * c + p.up.cross(side) * s) * p.size;
-                    let (y, z) = (p.up * p.size, x.cross(p.up));
-                    [x.x, y.x, z.x, p.at.x, x.y, y.y, z.y, p.at.y, x.z, y.z, z.z, p.at.z]
-                }).collect();
-                if buffer.is_empty() {
-                    continue;
-                }
-                let mut many = MultiMesh::new_gd();
-                many.set_transform_format(TransformFormat::TRANSFORM_3D);
-                many.set_mesh(mesh);
-                many.set_instance_count((buffer.len() / 12) as i32);
-                many.set_buffer(&buffer);
-                let mut holder = MultiMeshInstance3D::new_alloc();
-                holder.set_multimesh(&many);
-                holder.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+                let Some(mut holder) = many(mesh, &stones(scrub, small)) else { continue };
                 holder.set_visibility_range_end(reach(small, self.stones_reach));
                 if small {
                     holder.add_to_group(PEBBLES);
                 }
                 node.add_child(&holder);
-                // Without a shadow a stone seems to float. A rough shape is enough for it, and only close by.
-                if let Some(rough) = self.pebble_mesh.as_ref().filter(|_| !small && !scrub) {
-                    let mut same = MultiMesh::new_gd();
-                    same.set_transform_format(TransformFormat::TRANSFORM_3D);
-                    same.set_mesh(rough);
-                    same.set_instance_count((buffer.len() / 12) as i32);
-                    same.set_buffer(&buffer);
-                    let mut caster = MultiMeshInstance3D::new_alloc();
-                    caster.set_multimesh(&same);
-                    caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
-                    caster.set_visibility_range_end(STONE_SHADOWS);
-                    holder.add_child(&caster);
+                if !small && !scrub {
+                    self.shade(&mut holder, &stones(scrub, small));
                 }
+            }
+        }
+        // Pieces that are not at their finest are too far off for more than a rough shape.
+        let mesh = if piece.id.depth == FINEST { &self.stone_mesh } else { &self.boulder_mesh };
+        if let Some(mut holder) = many(mesh, &piece.boulders) {
+            holder.set_visibility_range_end(self.boulders_reach);
+            holder.add_to_group(BOULDERS);
+            node.add_child(&holder);
+            if piece.id.depth == FINEST {
+                self.shade(&mut holder, &piece.boulders);
             }
         }
         node
     }
+
+    /// Without a shadow a stone seems to float. A rough shape is enough for it, and only close by.
+    fn shade(&self, holder: &mut Gd<MultiMeshInstance3D>, stones: &[Prop]) {
+        if let Some(mut caster) = many(&self.pebble_mesh, stones) {
+            caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
+            caster.set_visibility_range_end(STONE_SHADOWS);
+            holder.add_child(&caster);
+        }
+    }
+}
+
+/// One mesh drawn at many places in one go, without shadows. `None` if there is nothing to draw.
+fn many(mesh: &Option<Gd<Mesh>>, props: &[Prop]) -> Option<Gd<MultiMeshInstance3D>> {
+    let mesh = mesh.as_ref().filter(|_| !props.is_empty())?;
+    let buffer: PackedFloat32Array = props.iter().flat_map(|p| {
+        let side = p.up.any_orthonormal_vector();
+        let (s, c) = p.turn.sin_cos();
+        let x = (side * c + p.up.cross(side) * s) * p.size;
+        let (y, z) = (p.up * p.size, x.cross(p.up));
+        [x.x, y.x, z.x, p.at.x, x.y, y.y, z.y, p.at.y, x.z, y.z, z.z, p.at.z]
+    }).collect();
+    let mut all = MultiMesh::new_gd();
+    all.set_transform_format(TransformFormat::TRANSFORM_3D);
+    all.set_mesh(mesh);
+    all.set_instance_count(props.len() as i32);
+    all.set_buffer(&buffer);
+    let mut holder = MultiMeshInstance3D::new_alloc();
+    holder.set_multimesh(&all);
+    holder.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+    Some(holder)
 }

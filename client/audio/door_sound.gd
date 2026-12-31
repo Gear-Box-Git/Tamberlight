@@ -134,6 +134,9 @@ func _place_door(id: int, place: Place, point: String, goal: float) -> void:
 
 func _ship_door(id: int, ship: ShipModel, point: String, goal: float) -> void:
 	var d := ship.data.door(point)
+	# Docked, only the leaf opens, as drawn.
+	if goal > 0.5 and director._game.has_method("docked_door") and director._game.call("docked_door", id) == point:
+		goal = ShipModel.LEAF
 	var key := "%d %s" % [id, point]
 	if d.is_empty() or _turned(key, goal) or ship.door_open(d.group) == goal:
 		return
@@ -152,7 +155,7 @@ func _ship_door(id: int, ship: ShipModel, point: String, goal: float) -> void:
 			pitch = 1.2
 	var loss := func() -> float: return _ship_loss(id, ship, outer)
 	_press(_panels(ship, d), d.seconds >= 6.0, loss.call())
-	if kind == RAMP and goal > 0.5 and d.airtight:
+	if kind == RAMP and goal > 0.0 and d.airtight:
 		_play(SHIP["open"], ship.to_global(at), loss.call())  # the seal lets go first
 	if kind == SHIP: # one step from your ears, in a quiet cabin
 		db = -4.0 if d.airtight else -8.0
@@ -173,7 +176,7 @@ func _turned(key: String, goal: float) -> bool:
 
 func _begin(key: String, kind: Dictionary, parent: Node3D, at: Vector3, goal: float, now: Callable, loss: Callable, db := 0.0, pitch := 1.0) -> void:
 	if not kind.has("loop"):
-		_play(kind["open"] if goal > 0.5 else kind["shut"], at, db + loss.call())
+		_play(kind["open"] if goal > 0.0 else kind["shut"], at, db + loss.call())
 		return
 	var m := Move.new()
 	m.anchor = Node3D.new()

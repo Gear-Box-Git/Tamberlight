@@ -825,7 +825,7 @@ func _folded(m: ShipModel) -> void:
 	var was := m.group_value("gear")
 	var legs := m._parts.filter(func(p: ShipModel.Part) -> bool: return p.behind != null)
 	if _ship == "tern":
-		_ok(legs.size() == 3, "the Tern folds three legs in")
+		_ok(legs.size() == 6, "the Tern folds in three legs and their braces")
 	for up: float in [0.0, 0.05, 1.0, 0.0]:
 		m.set_group("gear", up)
 		_ok(legs.all(func(p: ShipModel.Part) -> bool: return p.nodes.all(func(n: Node3D) -> bool: return n.visible == (up > 0.0))), "legs show wrongly at %.2f" % up)

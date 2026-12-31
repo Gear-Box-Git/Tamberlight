@@ -245,7 +245,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
-			if id != _me:
+			if id != _me and entities.players.has(id):
 				out.append({"at": entities.people[id].global_position, "reach": TRADE_REACH, "text": "Trade with them", "action": {"type": "Deal", "value": {"type": "Swap", "with": id}}})
 	return out
 
@@ -255,6 +255,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 	match p["kind"]:
 		"door":
 			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
+		"bay" when p.get("moves", false):
+			return "Shut the gate" if place.point_open(p["name"]) > 0.5 else "Open the gate"
 		"lift":
 			return "Use the lift"
 		"terminal" when p["name"].begins_with("term_jobs"):

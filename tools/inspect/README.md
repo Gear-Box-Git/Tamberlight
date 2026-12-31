@@ -3,7 +3,7 @@
 These tools find what a flattering picture hides. Run them on anything you make or change, and look at the pictures yourself.
 
 ## 1. Pictures: `look_round.gd`
-Uses the game's own renderer, light and look. Needs the built client (`tools/build/build.py`) and, without a screen, `xvfb-run` and `mesa-vulkan-drivers`.
+Uses the game's own renderer, light and look. Needs the built client (`tools/build/build.py`; build it again after a merge, because people are moved by it, and an old one shows old faults) and, without a screen, `xvfb-run` and `mesa-vulkan-drivers`.
 
 ```sh
 G=build/godot/Godot_v4.8-stable_linux.x86_64

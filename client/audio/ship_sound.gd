@@ -20,6 +20,10 @@ var thrusting := 0.0
 ## A large ship's engines are deeper, and louder from outside, than a small one's.
 var deep := 1.0
 var loud := 1.0
+## How well the parts that make a sound of their own run, 0 to 1, and the air round the player. CabinSound sets both.
+var running: Dictionary[String, float] = {}
+var room_air := 1.0
+var _main := Vector3.ZERO
 var _fitted := false
 var _state := {}
 var _own := {}
@@ -28,6 +32,9 @@ var _layers: Dictionary[String, LoopLayer] = {}
 var _was := {}
 var _lit := false
 var _pushed := 0.0
+var _hatch := 0.0
+## How far the legs and panels have gone since they last stood at an end.
+var _travel: Dictionary[String, float] = {}
 var _creak_left := 6.0
 var _moving := {"gear": 0.0, "panels": 0.0, "flaps": 0.0}
 
@@ -67,6 +74,7 @@ func _fit() -> void:
 		var size := model.data.length / SIZE
 		deep = clampf(pow(size, -0.25), 0.6, 1.35)
 		loud = clampf(sqrt(size), 0.6, 1.8)
+		_main = _nozzles(&"main")
 
 
 ## `nozzles` places the sound at the engines of that kind.
@@ -83,13 +91,13 @@ func _layer(id: String, dt: float, level: float, pitch := 1.0, nozzles := &"") -
 func _aboard(dt: float, ship: Dictionary, on: float) -> void:
 	var lit := smoothstep(0.0, 0.04, throttle)
 	var mix := AudioMix.engine_layers(throttle) * lit * on
-	var push := lerpf(0.55, 1.0, throttle)
+	var push := lerpf(0.55, 1.0, throttle) * _nearness()
 	_layer(maker + "/engine_idle", dt, mix.x * push, deep * (0.95 + throttle * 0.2))
 	_layer(maker + "/engine_mid", dt, mix.y * push, deep * (0.9 + throttle * 0.2))
 	_layer(maker + "/engine_full", dt, mix.z * push, deep * (0.85 + throttle * 0.15))
 	_layer(maker + "/lift_loop", dt, sqrt(lift) * 0.85 * on, deep * (0.9 + lift * 0.15))
-	_layer("ship/reactor", dt, 0.35 * on * _runs(ship, "ship/reactor"))
-	_layer("ship/cabin_air", dt, 0.4 * on * _runs(ship, "ship/cabin_air"))
+	_layer("ship/reactor", dt, 0.35 * on * _runs(ship, "ship/reactor"), lerpf(1.0, deep, 0.5))
+	_layer("ship/cabin_air", dt, 0.4 * on * AudioMix.air_gain(AudioMix.SEA_AIR * room_air) * _runs(ship, "ship/cabin_air"))
 	_layer("ship/cooler", dt, on * (0.15 + 0.4 * float(_own.get("heat", 0.0))) * _runs(ship, "ship/cooler"))
 	_layer("air/roar", dt, on * AudioMix.roar(density, speed), 0.85 + 0.25 * AudioMix.roar(density, speed))
 	_layer("air/whistle", dt, on * 0.5 * AudioMix.whistle(density, speed))
@@ -108,9 +116,18 @@ func _aboard(dt: float, ship: Dictionary, on: float) -> void:
 	_layer("ship/flap_loop", dt, on * (0.35 if _moving["flaps"] > 0.0 else 0.0))
 
 
-## 1 while a system runs, 0 once the Wick drive has stopped it.
-static func _runs(ship: Dictionary, system: String) -> float:
-	return 0.0 if float(ship.get("dimmed", 0.0)) > WICK_STOPS[system] else 1.0
+## 1 while a system runs, 0 once the Wick drive or a fight has stopped it.
+func _runs(ship: Dictionary, system: String) -> float:
+	return 0.0 if float(ship.get("dimmed", 0.0)) > WICK_STOPS[system] else running.get(system, 1.0)
+
+
+## The main engines are louder in the engine room than on the bridge, and most of all aboard a long ship.
+## 1 is a Tern's cockpit. Looked at from outside it stays as it is.
+func _nearness() -> float:
+	var ear := get_viewport().get_camera_3d()
+	if ear == null or not _fitted or director.get_parent().get("outside") == true:
+		return 1.0
+	return clampf(loud * sqrt(36.0 / maxf(to_local(ear.global_position).distance_to(_main), 1.0)), 0.5, 1.5)
 
 
 ## Near a stall, and with the legs out too fast, the ship shakes. Not while the lift engines hold it up.
@@ -143,6 +160,7 @@ func _nozzles(kind: StringName) -> Vector3:
 func _changes(ship: Dictionary, dt: float) -> void:
 	if _was.is_empty():
 		_lit = float(ship.get("throttle", 0.0)) > 0.004
+		_hatch = _model().group_value(&"lift") if _model() else 0.0
 		return
 	# Holding speed and the autopilot give many short, weak pushes. Those are not a start each time.
 	var power := float(ship.get("throttle", 0.0))
@@ -161,8 +179,19 @@ func _changes(ship: Dictionary, dt: float) -> void:
 			director.play("ship/clank", -4.0)
 		elif not is_equal_approx(now, before):
 			_moving[part] = 0.2
-			if now >= 1.0 or now <= 0.0:
+			# The server may take back the first of a move it forbids. The end of that is no end.
+			_travel[part] = _travel.get(part, 0.0) + absf(now - before)
+			if (now >= 1.0 or now <= 0.0) and _travel[part] > 0.1:
 				director.play("ship/panels_lock" if part == "panels" else "ship/gear_lock" if now >= 1.0 else "ship/gear_up_lock")
+			if now >= 1.0 or now <= 0.0:
+				_travel[part] = 0.0
+	var model := _model()
+	var hatch := model.group_value(&"lift") if model else 0.0
+	if hatch != _hatch: # the covers of the lift engines
+		_moving["panels"] = 0.2
+		if hatch <= 0.0 or hatch >= 1.0:
+			director.play("ship/panels_lock", -5.0)
+	_hatch = hatch
 	var flaps: Array = ship.get("flaps", [0, 0])
 	var old: Array = _was.get("flaps", [0, 0])
 	if absf(flaps[0] - old[0]) + absf(flaps[1] - old[1]) > 0.01:

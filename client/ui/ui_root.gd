@@ -167,7 +167,7 @@ func _process(dt: float) -> void:
 		elif state.testing and Input.is_action_just_pressed("test_menu"):
 			open("test")
 		elif Input.is_action_just_pressed("helmet") and state.context == "foot" and not "helmet" in UiActions.NOT_YET:
-			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)})
+			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)}, UiWords.HELMET)
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 
