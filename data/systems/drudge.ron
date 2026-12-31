@@ -3,8 +3,8 @@
 (
     name: "Drudge",
     half: (9.0, 5.5, 18.5),
-    hull: 1770.0,
-    structure: 1420.0,
+    hull: 1660.0,
+    structure: 1330.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 24,
@@ -15,7 +15,7 @@
         work: (2, 3, 6, 4, 2, 6),
         hide: (0, 0, 4, 0, 2, 4),
     ),
-    shield: (sides: 2, strength: 440.0, regen: 37.4),
+    shield: (sides: 2, strength: 410.0, regen: 34.9),
     rooms: [
         (name: "engineers_bay", at: (0.0, -3.65, 11.8), half: (3.05, 1.55, 2.8)), // 0
         (name: "ore_hold", at: (0.0, -3.65, 5.2), half: (3.05, 1.55, 3.7)), // 1
@@ -40,30 +40,28 @@
         (part: Tanks, room: 0, at: (2.25, -4.36, 11.15), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -18.5), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "tail", at: (0.0, 0.0, 18.5), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "left 1", at: (-9.0, 0.0, -9.25), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "right 1", at: (9.0, 0.0, -9.25), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "left 2", at: (-9.0, 0.0, 9.25), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "right 2", at: (9.0, 0.0, 9.25), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "back 1", at: (0.0, 5.5, 0.0), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "belly 1", at: (0.0, -5.5, 0.0), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "nose", at: (0.0, 0.0, -18.5), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "tail", at: (0.0, 0.0, 18.5), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "left 1", at: (-9.0, 0.0, -9.25), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "right 1", at: (9.0, 0.0, -9.25), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "left 2", at: (-9.0, 0.0, 9.25), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "right 2", at: (9.0, 0.0, 9.25), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "back 1", at: (0.0, 5.5, 0.0), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "belly 1", at: (0.0, -5.5, 0.0), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
     ],
     seats: [
-        (name: "seat_engineer", role: Engineer, room: 0),
         (name: "seat_pilot", role: Pilot, room: 8),
         (name: "seat_arm", role: Gunner, room: 8),
-        (name: "seat_scanner", role: Scanner, room: 8),
+        (name: "seat_engineer", role: Engineer, room: 0),
         (name: "seat_load", role: Engineer, room: 8),
+        (name: "seat_scanner", role: Scanner, room: 8),
     ],
     hardpoints: [
         (name: "nose gun", mount: Swivel, size: 3, at: (0.0, -1.92, -16.65), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Torch", size: 2))),
-        (name: "turret 1", mount: Crewed(2), size: 4, at: (0.0, 5.5, -1.85), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Gravel", size: 2))),
+        (name: "turret 1", mount: Crewed(1), size: 4, at: (0.0, 5.5, -1.85), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Gravel", size: 2))),
     ],
     racks: [],
     tubes: [],
     scan_range: 9000.0,
     decoys: 6,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 19.16, turn: 0.5, speed: 150.0),
 )

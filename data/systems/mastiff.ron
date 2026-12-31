@@ -14,7 +14,7 @@
         work: (5, 6, 6, 4, 2, 7),
         hide: (0, 0, 4, 0, 2, 4),
     ),
-    shield: (sides: 4, strength: 1000.0, regen: 195.0),
+    shield: (sides: 4, strength: 940.0, regen: 180.0),
     rooms: [
         (name: "cockpit", at: (0.0, 1.2, -13.0), half: (1.6, 1.1, 2.2)), // 0
         (name: "bridge", at: (0.0, 1.2, -8.0), half: (2.2, 1.1, 2.6)), // 1
@@ -59,10 +59,8 @@
         (name: "rear turret", mount: Remote, size: 7, at: (0.0, 3.4, 10.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),
         (name: "tail guard", mount: PointDefence, size: 3, at: (0.0, 2.4, 14.0), facing: (0.0, 0.0, 1.0), arc: 1.9, fitted: Some((model: "Lash", size: 1))),
     ],
-    racks: [(missile: "Tally", count: 6, size: 3, at: (0.0, -3.0, -3.0))],
+    racks: [(missile: "Tally", count: 2, size: 3, at: (0.0, -3.0, -3.0))],
     tubes: [(torpedo: "Doorknock", size: 6, room: 3, spares: 2)],
     scan_range: 15000.0,
     decoys: 16,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 22.0, turn: 0.6, speed: 150.0),
 )
