@@ -84,6 +84,19 @@ pub enum ToClient {
     Event(GameEvent),
 }
 
+/// What anyone looking at a seam can see of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SeamState {
+    /// 0 is cold. At 1 it bursts.
+    pub heat: f32,
+    /// Key of the good inside, once somebody has tested it.
+    pub tested: Option<String>,
+    /// How far the drill has got, 0 to 1.
+    pub drilled: f32,
+    /// Worked out. It grows back later.
+    pub gone: bool,
+}
+
 /// Why the server said no. The interface turns these into words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Refusal {
@@ -165,6 +178,8 @@ pub enum GameEvent {
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
     CrateStrapped { id: EntityId, strapped: bool },
     Deal(DealNews),
+    /// A seam of ore in the wall of a built place: `point` is its name there.
+    Seam { target: EntityId, point: String, state: SeamState },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
