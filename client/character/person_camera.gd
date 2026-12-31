@@ -14,6 +14,10 @@ extends Camera3D
 @export var distance := 2.3
 ## Physics layers that push the third-person camera in.
 @export_flags_3d_physics var collision_mask := 1
+## Looking around without turning the body, in radians: x to the left, y up.
+var around := Vector2.ZERO
+## Times `distance`.
+var zoom := 1.0
 ## Off when the game reads the keys itself.
 @export var handle_keys := true
 
@@ -87,6 +91,9 @@ func follow(dt: float) -> void:
 	var stance: int = rig.get_stance()
 	var body := rig.global_transform.orthonormalized()
 	var view := _level(body.basis.y, stance, dt) * Basis(rig.view_basis())
+	# From the eyes no further than a neck turns, over the shoulder all the way round.
+	var turn := around.x if third_person else clampf(around.x, -1.4, 1.4)
+	view = view * Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, around.y)
 	var eye := body * _eye(body, stance, dt)
 
 	_blend = move_toward(_blend, float(third_person), dt / SWITCH_TIME)
@@ -136,8 +143,9 @@ func _behind(eye: Vector3, view: Basis, up: Vector3, dt: float) -> Vector3:
 	var pivot := eye + up * 0.05
 	var side := view.x * (0.42 * _side)
 	pivot += side * _clear(pivot, side)
-	var back := view.z * distance
-	var room := distance * _clear(pivot, back)
+	var far := distance * zoom
+	var back := view.z * far
+	var room := far * _clear(pivot, back)
 	# In at once, so walls never cut into the picture; out again gently.
 	_back = room if room < _back else lerpf(_back, room, 1.0 - exp(-dt / 0.2))
 	return pivot + view.z * _back

@@ -83,11 +83,12 @@ class Place:
                 self.colliders.append((r @ (np.asarray(c) * s) + at, np.asarray(h) * s, r @ q, None))
         return self
 
-    def own_mesh(self, name, mesh, group="", solid=True, far=0.0, shadow=True):
+    def own_mesh(self, name, mesh, group="", solid=True, far=0.0, shadow=True, indoors=False):
         """A one-off model already in place coordinates. `far` hides it beyond that distance.
-        Turn `shadow` off for busy small things, which would otherwise be drawn up to five times."""
-        if far or not shadow:
-            self.how[name] = {"far": far, "shadow": shadow}
+        Turn `shadow` off for busy small things, which would otherwise be drawn up to five times.
+        `indoors` marks walls that reach out past their room, so the planet's glow, which has no shadow, stays off them."""
+        if far or not shadow or indoors:
+            self.how[name] = {"far": far, "shadow": shadow, "indoors": indoors}
         assert name not in self.own, name
         self.own[name], self.parent[name] = mesh, group
         if solid:

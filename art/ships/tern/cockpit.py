@@ -7,9 +7,11 @@ front of a seat, and the levers and sticks stay below the line from EYE to every
 import math
 import numpy as np
 from shipkit import Mesh, T, chain, detail, fine, prims as P, rot
+from shipkit.print import printed
 from shipkit.mats import BLACK, DARK, GREEN, RED, STEEL, WHITE, YELLOW, pal
 from . import cockpit_parts as C, dims
 from .cockpit_parts import CREAM, EDGE, FRAME, PANEL, PANEL2, PAPER, RUSSET, SHELL, SOFT, face, label, rivets, toward
+from .inside_parts import books
 from .dims import CAB, CAB_ROOF, CAB_SILL, HULL, PILOT_S, PILOT_X, ROOF_Z, SILL_Z, Y
 
 BACK, FRONT = 31.62, 36.0                       # bulkhead the cab starts at, end of the footwell
@@ -330,8 +332,8 @@ def dash(ship):
     m.join(P.cyl(.032, .020, SOFT, 14, bevel=.004).join(P.lathe([(.024, .02), (.036, .035), (.040, .055), (.034, .078), (.016, .090), (0, .092)], pal("#15181A", .15), 18)).join(P.lathe([(.041, .046), (.043, .052), (.041, .058)], STEEL, 18)).at(0, Y(35.80), TOP))
     m.join(C.mug(WHITE).turned("z", 150).at(-1.20, Y(35.68), TOP))
     m.join(C.mug(pal("#2F6E86", .4)).turned("z", 20).at(.17, Y(35.78), TOP))
-    m.join(C.sheets(.297, .21, 4, 8).turned("z", 6).at(-.78, Y(35.82), TOP))
-    m.join(C.sheets(.15, .21, 2, 3, pal("#B9C2B4", .85)).turned("z", -20).at(.74, Y(35.82), TOP))
+    m.join(C.sheets("licence", 3, 8).turned("z", 6).at(-.78, Y(35.82), TOP))
+    m.join(C.sheets("burn_log", 2, 3).turned("z", -20).at(.74, Y(35.82), TOP))
     m.join(P.box(.24, .17, .022, C.FOLDER, .003).turned("z", -30).at(1.06, Y(35.70), TOP+.011)).join(P.box(.225, .155, .016, PAPER, .001).turned("z", -30).at(1.062, Y(35.697), TOP+.0115))
     for x in (-1.0, 1.0):                                    # air slots along the glass
         s = dash_far(x)-.065
@@ -441,7 +443,7 @@ def console(ship, use):
         m.join(w.turned("y", 90).at(sg*(W+.022), Y(34.98), 1.49))
     # cup holder, mug, clipboard
     m.join(C.cup_ring(.047).at(-.115, Y(34.10), 1.485)).join(C.mug(WHITE, .041, .10).turned("z", 160).at(-.115, Y(34.10), 1.492))
-    m.join(C.clipboard().turned("z", -13).at(.095, Y(34.15), 1.485))
+    m.join(C.clipboard("call_signs").turned("z", -13).at(.095, Y(34.15), 1.485))
     ship.solid((0, Y(34.72), (CAB+1.6)/2), (.45, 1.6, 1.6-CAB), kind="furniture")
 
 
@@ -591,7 +593,7 @@ def side_consoles(ship, use):
     for k in range(3):
         m.join(C.gauge(.030, 50-60*k, None, 7).at(-.077+k*.077, .012, .006), t).join(C.toggle(k == 1).at(-.077+k*.077, -.06, .006), t)
     m.join(P.cyl(.042, .19, GREEN, 18, bevel=.006).join(P.cyl(.036, .055, STEEL, 18, bevel=.004).at(z=.19)).at(2.02, Y(33.86), z))
-    m.join(C.sheets(.15, .21, 3, 12).turned("z", 12).at(1.84, Y(33.98), z))
+    m.join(C.sheets("radio_log", 3, 12).turned("z", 12).at(1.84, Y(33.98), z))
     # headset: band, two cups, microphone, hung on a hook under the sill
     for sg, s in ((1, 34.10),):
         x = wall_x(s, 1.86)-.03
@@ -672,7 +674,8 @@ def back(ship):
     f = face((c, Y(s+d), 0), (0, 1, 0))
     for z, h in ((1.60, .70), ):
         m.join(P.box(x1-x0-.05, h, .014, CREAM, .005, (0, z, .006)), f).join(P.box(.10, .022, .026, RED, .005, (-.28, z+.24, .024)), f)
-        m.join(label("SUITS AND ROPE", .034, C.FOLDER, 0, z-.02, .014), f)
+        m.join(label("SUITS AND ROPE", .034, C.FOLDER, 0, z+.10, .014), f)
+    m.join(printed("tern", "approach", hold="tape", curl=.008).turned("x", -90), f @ np.array([[1, 0, 0, 0], [0, 1, 0, 1.50], [0, 0, 1, .0131], [0, 0, 0, 1.0]]))
     m.join(P.box(x1-x0-.05, .50, .012, PANEL, .004, (0, 2.27, .004)), f).join(C.screws(x1-x0-.09, .46, .006).at(0, 2.27, .010), f)
     for r in range(4):
         m.join(C.outline(.66, .092, C.INK, .0014, .0112).at(0, 2.435-.108*r, 0), f)
@@ -697,6 +700,7 @@ def back(ship):
                 q.join(P.box(.014, w-.03, h, CREAM, .005, (xi-.005, y, z))).join(P.box(.024, .10, .020, RED, .005, (xi-.022, y, z+h/2-.045)))
         q.join(P.box(.004, .16, .05, C.PAPER, 0, (xi-.0135, Y(a0+.31), 1.45)))
         m.join(q if sg > 0 else q.mirrored())
+        m.join(label("LAMPS" if sg > 0 else "MANUALS", .022, C.FOLDER), face((sg*(xi-.0155), Y(a0+.31), 1.45), (-sg, 0, 0)))
         ship.solid((sg*(xi+.25), Y((a0+a1)/2), (CAB+zt)/2), (.5, a1-a0, zt-CAB), kind="furniture")
         # green strap rail below the sill
         m.join(P.tube([(sg*(wall_x(k, 1.9)-.055), Y(k), SILL_Z+.055) for k in (31.85, 32.6, 33.35)], .013, GREEN, 8))
@@ -706,11 +710,9 @@ def back(ship):
     z = 1.885+.022
     # port: books held by a bar, a folded blanket, a tin box
     rng = np.random.default_rng(5)
-    y = Y(31.80)
-    for k, c in enumerate(("#1F4A38", "#74402A", "#8A8A4E", "#2F4B66", "#B9AE93", "#74402A", "#3B3A38", "#9A2F22", "#1F4A38", "#A98A4A")):
-        w, h = rng.uniform(.022, .046), rng.uniform(.19, .26)
-        m.join(P.box(.165, w, h, pal(c, .75), .003, (-2.10, y+w/2, z+h/2))).join(P.box(.155, w*.72, .004, PAPER, 0, (-2.10, y+w/2, z+h)))
-        y += w+.002
+    row = books(10, 5, .165)
+    m.join(row.turned("z", 90).at(-2.10, Y(31.80), z))
+    y = Y(31.80)+max(v[0] for v in row.v)
     m.join(P.box(.17, .012, .15, STEEL, .002, (-2.10, y+.008, z+.075))).join(P.rod((-2.005, Y(31.78), z+.10), (-2.005, y+.012, z+.10), .006, STEEL)).join(P.box(.17, .012, .15, STEEL, .002, (-2.10, Y(31.79), z+.075)))
     for k in range(3):
         m.join(C.pillow(.30, .36, .060, ("cloth", pal("#1F4A38", .95), "cloth")[k], .3, 20, 7, .012, k+30).at(-2.10, Y(32.52), z+.030+k*.050))
