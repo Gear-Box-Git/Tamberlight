@@ -134,9 +134,6 @@ func _place_door(id: int, place: Place, point: String, goal: float) -> void:
 
 func _ship_door(id: int, ship: ShipModel, point: String, goal: float) -> void:
 	var d := ship.data.door(point)
-	# Docked, only the leaf opens, as drawn.
-	if goal > 0.5 and director._game.has_method("docked_door") and director._game.call("docked_door", id) == point:
-		goal = ShipModel.LEAF
 	var key := "%d %s" % [id, point]
 	if d.is_empty() or _turned(key, goal) or ship.door_open(d.group) == goal:
 		return
