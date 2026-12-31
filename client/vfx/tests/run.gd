@@ -193,6 +193,7 @@ func _run() -> void:
 	f.free()
 	ok(FootS.breath_material().shader != null, "breath material")
 	_quality()
+	_real_ship()
 	for t in 40:
 		var b: float = FootS.breath_level(t * 0.3, 0.5, 1.0)
 		ok(b >= 0.0 and b <= 1.0, "breath range")
@@ -237,3 +238,31 @@ func _quality() -> void:
 		ok(v.main_light.shadow_enabled == (q == 3), "only ultra casts engine shadows")
 	all.free()
 	game.free()
+
+
+## The Tern's own engine marks. Its small thrusters were once taken for main engines, which put a
+## flame at the nose, and its lift engines fired aft.
+func _real_ship() -> void:
+	var tern: Node3D = ShipModel.create("tern")
+	root.add_child(tern)
+	var v: ShipVfx = ShipVfxS.new()
+	tern.add_child(v)
+	v.setup(tern)
+	ok(not v.used_fallback and v.engines.size() == tern.data.engines.size(), "one flame for each engine the ship has")
+	for kind in 3:
+		var want: Array = tern.data.engines_of(["main", "lift", "small"][kind])
+		var got: Array = v.engines.filter(func(e: Dictionary) -> bool: return e.kind == kind)
+		ok(got.size() == want.size() and not want.is_empty(), "engines of kind %d" % kind)
+		for e: Dictionary in got:
+			var mark: Array = want.filter(func(w: Dictionary) -> bool: return w.name == String(e.node.name))
+			ok(mark.size() == 1 and e.pos.distance_to(mark[0].pos) < 0.01 and e.dir.dot(mark[0].fires) > 0.999 and is_equal_approx(e.radius, mark[0].radius),
+					"%s burns where the ship says" % e.node.name)
+	# No renderer here, so read the engines rather than the drawn flames.
+	spin(v, {"throttle": 1.0})
+	var lit: Array = v.engines.filter(func(e: Dictionary) -> bool: return e.power > 0.0)
+	ok(lit.size() == 4 and v.plumes.multimesh.visible_instance_count == 4, "full throttle burns four engines")
+	ok(lit.all(func(e: Dictionary) -> bool: return e.dir.z > 0.999 and e.pos.z > 10.0), "all at the tail, pointing aft")
+	spin(v, {"lift": 1.0, "air_density": 1.0})
+	lit = v.engines.filter(func(e: Dictionary) -> bool: return e.power > 0.0)
+	ok(lit.size() == 4 and lit.all(func(e: Dictionary) -> bool: return e.dir.y < -0.999), "four lift engines burn downwards")
+	tern.free()

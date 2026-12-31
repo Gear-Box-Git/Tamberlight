@@ -16,6 +16,7 @@ func _initialize() -> void:
 	seed(7)
 	var ships := DirAccess.get_directories_at("res://assets/ships")
 	_ship = "all"
+	_crates()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
 	for s in ships:
 		_ship = s
@@ -25,6 +26,44 @@ func _initialize() -> void:
 		print("%s: %s" % [s, "ok" if _fails == before else "%d failed" % (_fails - before)])
 	print("%d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails else 0)
+
+
+func _crates() -> void:
+	# the sizes must be the server's
+	var edges: Dictionary[String, float] = {}
+	var find := RegEx.create_from_string("(?s)\"(\\w+)\": \\(.*?crate_edge_m: ([\\d.]+)")
+	for file in ["goods", "market"]:
+		var path := ProjectSettings.globalize_path("res://").path_join("../data/goods/%s.ron" % file)
+		for hit in find.search_all(FileAccess.get_file_as_string(path)):
+			edges[hit.get_string(1)] = hit.get_string(2).to_float()
+	_ok(edges.size() > 20, "found only %d goods" % edges.size())
+	for good in CargoCrate.EDGES:
+		_ok(edges.has(good), "%s is not a good" % good)
+	var seen := {}
+	for good in edges:
+		var edge := edges[good]
+		_ok(is_equal_approx(CargoCrate.edge_of(good), edge), "%s is %s m, not %s" % [good, edge, CargoCrate.edge_of(good)])
+		var c := CargoCrate.create(good)
+		root.add_child(c)
+		c.set_strapped(true)
+		var box := AABB(Vector3(0, edge / 2, 0), Vector3.ZERO)
+		for g: MeshInstance3D in c.find_children("*", "MeshInstance3D", true, false):
+			box = box.merge(g.global_transform * g.get_aabb())
+			if g.name.begins_with("crate_"):
+				seen[g.name] = true
+		var room := AABB(Vector3(-edge / 2, 0, -edge / 2), Vector3.ONE * edge).grow(0.002)
+		_ok(room.encloses(box), "%s sticks out of its %s m: %s" % [good, edge, box])
+		_ok(box.size.x > edge * 0.9 and box.size.y > edge * 0.6, "%s is too small: %s" % [good, box])
+		_ok(c.hand("left").origin.x < 0.0 and c.hand("right").origin.x > 0.0, "%s has its hands crossed" % good)
+		for side in ["left", "right"]:
+			var hand := c.hand(side)
+			_ok(room.grow(0.03).has_point(hand.origin), "%s: %s hand is off the crate" % [good, side])
+			_ok(is_equal_approx(hand.basis.determinant(), 1.0), "%s: %s hand is inside out" % [good, side])
+			_ok(hand.basis.y.x * hand.origin.x > 0.0, "%s: %s palm faces away" % [good, side])
+		var labels := c.find_children("*", "Label3D", true, false)
+		_ok(labels.size() > 0 and labels.all(func(l: Label3D) -> bool: return l.text != ""), "%s has no label" % good)
+		c.free()
+	_ok(seen.size() == 3, "crates come in %d colours" % seen.size())
 
 
 func _all() -> void:
@@ -483,13 +522,13 @@ func _quality(m: ShipModel) -> void:
 				if n.light_cull_mask == ShipModel.INSIDE_LAYER and n.shadow_enabled:
 					cabin += 1
 					_ok(n.visible, "a dark lamp casts shadows")
-			_ok(cabin == 0 or (aboard and q == 3), "%d cabin lamps cast shadows at level %d" % [cabin, q])
-			if q == 3 and aboard and not _json.rooms.is_empty():
+			_ok(cabin == 0 or (aboard and q >= 2), "%d cabin lamps cast shadows at level %d" % [cabin, q])
+			if q >= 2 and aboard and not _json.rooms.is_empty():
 				_ok(cabin > 0, "no cabin shadows at the top level")
 			var probes := 0
 			for n in m.get_children():
 				probes += int(n is ReflectionProbe and not n.is_queued_for_deletion())
-			_ok(probes == (_json.rooms.size() if q == 3 and aboard else 0), "%d reflection probes at level %d" % [probes, q])
+			_ok(probes == (_json.rooms.size() if q == 3 and aboard else 0) + int(not _json.rooms.is_empty()), "%d reflection probes at level %d" % [probes, q])
 		# small fittings reach further at each level, 0 meaning any distance
 		for n: GeometryInstance3D in m.find_children("small_*", "GeometryInstance3D", true, false):
 			var reach := INF if n.visibility_range_end == 0.0 else n.visibility_range_end

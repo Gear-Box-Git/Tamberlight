@@ -26,11 +26,11 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 ## Controls
 
-`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat.
+`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. Set `floating` while the player has no weight, so that they can turn all the way over.
 
 ## Models
 
-- Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`. A `ShipModel` such as the Tern works as it is; free the returned node to blank its screens. `screen_ship` shows the same as `screen_systems`.
+- Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`. A `ShipModel` such as the Tern works as it is; free the returned node to blank its screens. `screen_ship` shows the same as `screen_systems`. `screen_crew` lists the crew, and `UiCockpitScreens.OTHER_NAMES` lists other names we understand, with numbers when a post has several (`screen_helm_2`). A name we do not know shows the ship's systems, so no screen stays dark. `screen_main` is the flight screen; while the gear or lift engines are out it shows the ground below, on ships with `marks.cam_belly` in their JSON.
 - Graphics quality: `Quality.level("sky")` gives 0 Low to 3 Ultra for `shadows`, `lighting`, `detail`, `effects`, `sky` and `textures`. `Quality.follow(self, _apply_quality)` calls you now and after every change. A level must never change what a player can make out: fog and dust hide the same amount, and ships, people, crates, cover and landing lights show from the same distance at every level. Start the game with `-- --quality=ultra` to take a picture at one level.
 - Wrist device: `UiWristSlate.make(ui_root.state, ui_root.link)`, attach it to the forearm, then `ui_root.use_slate(slate)`. Other players get `UiWristSlate.new().screen_only()`; drive its `fold`.
 
