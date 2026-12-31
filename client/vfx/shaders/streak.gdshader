@@ -39,5 +39,5 @@ void fragment() {
 	} else {
 		ALBEDO = colour.rgb * gain;
 	}
-	ALPHA = clamp(a * bright * colour.a, 0.0, 1.0) * COLOR.a;
+	ALPHA = clamp(a * bright * colour.a, 0.0, 1.0) * COLOR.a * through_haze(length(VERTEX));
 }

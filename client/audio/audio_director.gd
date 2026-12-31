@@ -5,6 +5,8 @@ extends Node
 
 ## An important sound just played. Show `text` if the player wants sounds described.
 signal captioned(text: String)
+## A sound started, once or as a loop. `at` is where, or null if it has no place. For checks.
+signal played(id: String, at: Variant)
 
 const CAPTIONS := {
 	"alarm.stall": "Stall warning", "alarm.heat": "Heat warning", "alarm.gear": "Landing gear warning",
@@ -12,14 +14,33 @@ const CAPTIONS := {
 	"alarm.missile": "Missile warning",
 }
 ## Bus, and the bus it feeds. Effects, Speech, Music and Voice are the player's volume settings.
+## Around is everything that makes way for speech and alarms.
 const BUSES := [["Effects", "Master"], ["Speech", "Master"], ["Music", "Master"], ["Voice", "Master"],
-	["Ship", "Effects"], ["Outside", "Effects"], ["World", "Effects"], ["Foot", "Effects"], ["UI", "Effects"]]
+	["Around", "Effects"], ["UI", "Effects"],
+	["Ship", "Around"], ["Outside", "Around"], ["World", "Around"], ["Foot", "Around"]]
+## Decibels that the rest gives way under speech and alarms.
+const MAKE_WAY := -5.0
 const TOWERS := {5: "corrin", 6: "corrin", 7: "vantry"}
+## Sounds at once: with a place, and as many without. More than ALIKE of one kind are only louder, not more.
 const ONE_SHOTS := 24
+const ALIKE := 6
+## A placed sound is heard as far as this many times its radius.
+const REACH := 40.0
+## Who keeps their player when all are taken, in decibels over how loud it is: what the player does
+## before what others do, and an alarm before everything.
+const OWN := 200.0
+const ALARM := 400.0
+## Ships heard at once, nearest first, and how far off they still are.
+const SHIPS := 6
+const SHIP_EARSHOT := 8000.0
+## This near the middle of the ship the player is in, a sound belongs to her. Half the longest one and a little.
+const DECK := 160.0
 
 static var current: AudioDirector
 
 var ships: Dictionary[int, ShipSound] = {}
+## The ships that can be heard, nearest first. All others are left alone and cost nothing.
+var heard_ships: Array[int] = []
 var cues := MusicCues.new()
 ## Doors, feet, places and so on: each listens to the same events.
 var parts: Array[SoundPart] = []
@@ -32,8 +53,19 @@ var air_here := AudioMix.SEA_AIR
 var aboard := -1
 var helmet := false
 var _game: Node
+var _look := 0.0
+## The ship the player is in and where it was drawn in the last frame.
+var _deck_of := -1
+var _deck := Transform3D()
+## Where the middle of the drawn world was at last, as Game.true_place gives it.
+var _origin: Array = []
+## By ship, the seconds it is still attended to, so that one that goes out of earshot fades.
+var _near: Dictionary[int, float] = {}
 var _flat: Array[AudioStreamPlayer] = []
 var _placed: Array[AudioStreamPlayer3D] = []
+## What each of those players says, and how much that is worth.
+var _saying: Dictionary[Node, String] = {}
+var _worth: Dictionary[Node, float] = {}
 var _beds: Dictionary[String, LoopLayer] = {}
 var _bed := ""
 var _speech: Array[String] = []
@@ -41,6 +73,7 @@ var _speaker: AudioStreamPlayer
 var _music: AudioStreamPlayer
 var _breath: LoopLayer
 var _effort := 0.0
+var _alarm := 0.0
 
 
 func _enter_tree() -> void:
@@ -63,7 +96,18 @@ func _ready() -> void:
 		part.director = self
 		add_child(part)
 		parts.append(part)
+	add_child(Deck.new())
 	listen_to(get_node_or_null("/root/Game"))
+	# The interface comes first, and found no buses to set the player's volumes on.
+	var ui: Variant = get_parent().get("ui") if get_parent() else null
+	if ui is Node and ui.has_method("_apply"):
+		for key: String in ui.BUSES:
+			ui._apply(key)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		hush()
 
 
 ## Connects to the Game autoload, or to a stand-in with the same signals and methods.
@@ -75,36 +119,93 @@ func listen_to(game: Node) -> void:
 	game.connect("despawned", _on_despawned)
 	game.connect("state_changed", _on_state)
 	game.connect("event", on_event)
-	game.connect("disconnected", func(_why: Variant) -> void:
-		for id: int in ships.keys():
-			_on_despawned(id)
-		room_air = false
-		for part in parts:
-			part.forget()
-		set_place(""))
+	game.connect("disconnected", func(_why: Variant) -> void: _leave())
+	# Back after a lost connection, the server tells everything anew. None of that has just happened.
+	if game.has_signal("connected"):
+		game.connect("connected", func(_you: Variant) -> void: _forget())
+	if game.has_signal("origin_moved"):
+		game.connect("origin_moved", _on_origin)
+
+
+## The game moved everything it draws. A sound that still plays moves with it, or stays behind in another frame.
+func _on_origin() -> void:
+	_look = 0.0
+	var was := _origin
+	_origin = _game.call("true_place", Vector3.ZERO)
+	for p in _placed:
+		if not p.playing or (aboard >= 0 and p.position.distance_to(_deck.origin) < DECK):
+			continue # aboard, _carry_along does it
+		if was.is_empty() or was[0] != _origin[0]:
+			p.stop()
+		else:
+			p.position += Vector3(was[1] - _origin[1], was[2] - _origin[2], was[3] - _origin[3])
+
+
+## The player left the world. Loops and music fade out by themselves, as nothing asks for them any more.
+func _leave() -> void:
+	for id: int in ships.keys():
+		_on_despawned(id)
+	for p: Node in _flat + _placed:
+		p.stop()
+	_speech.clear()
+	_speaker.stop()
+	_alarm = 0.0
+	_effort = 0.0
+	room_air = false
+	cues = MusicCues.new()
+	_forget()
+	set_place("")
+
+
+func _forget() -> void:
+	for part in parts:
+		part.forget()
+
+
+## Stops every sound in the game for good, and the game with it. For when it closes: Godot counts a sound
+## that still plays then as a fault. Give it a tenth of a second after this.
+func hush() -> void:
+	get_tree().paused = true
+	_speech.clear()
+	for kind: String in ["AudioStreamPlayer", "AudioStreamPlayer3D"]:
+		for p: Node in get_tree().root.find_children("*", kind, true, false):
+			p.stop()
 
 
 ## Plays a sound with no position: your ship, your hands, the interface.
 func play(id: String, extra_db := 0.0) -> void:
-	var p := _free(_flat)
+	if not SoundBank.shared().has(id):
+		return
+	var item := SoundBank.shared().items[id]
+	var alarm := id.begins_with("alarm/")
+	var worth: float = item["gain"] + extra_db + (ALARM if alarm else OWN)
+	var p := _take(_flat, id, worth)
 	if p == null:
-		p = _new_player("Effects")
-		_flat.append(p)
-	_start(p, id, extra_db, 1.0)
+		return
+	_start(p, id, extra_db, 1.0, worth)
+	if alarm:
+		_alarm = p.stream.get_length()
 
 
 ## Plays a sound at a place in the drawn world. `pitch_spread` 0.05 is up to 5% either way.
-func play_at(id: String, at: Vector3, extra_db := 0.0, pitch_spread := 0.04) -> void:
-	var p := _free(_placed)
+## `own` is for what the player does, such as their own steps: nobody else's sound takes its player.
+func play_at(id: String, at: Vector3, extra_db := 0.0, pitch_spread := 0.04, own := false) -> void:
+	if not SoundBank.shared().has(id):
+		return
+	var item := SoundBank.shared().items[id]
+	var unit := maxf(item["radius"], 1.0)
+	var ear := get_viewport().get_camera_3d()
+	var away := ear.global_position.distance_to(at) / unit if ear else 1.0
+	if away > REACH:
+		return
+	var worth: float = item["gain"] + extra_db - linear_to_db(maxf(away, 1.0)) + (OWN if own else 0.0)
+	var p: AudioStreamPlayer3D = _take(_placed, id, worth)
 	if p == null:
-		p = AudioStreamPlayer3D.new()
-		p.attenuation_filter_cutoff_hz = 9000.0
-		add_child(p)
-		_placed.append(p)
+		return
 	p.global_position = at
-	p.unit_size = maxf(SoundBank.shared().items.get(id, {}).get("radius", 2.0), 1.0)
-	p.max_distance = p.unit_size * 40.0
-	_start(p, id, extra_db, randf_range(1.0 - pitch_spread, 1.0 + pitch_spread))
+	p.unit_size = unit
+	p.max_distance = unit * REACH
+	_start(p, id, extra_db, randf_range(1.0 - pitch_spread, 1.0 + pitch_spread), worth)
 
 
 ## Call when a foot touches down. Surface: deck, grate, concrete, tile, dust, stone or wood.
@@ -132,6 +233,7 @@ func play_music(id: String) -> void:
 	if id == "" or _music.playing:
 		return
 	_music.stream = SoundBank.shared().stream(id)
+	_music.volume_db = SoundBank.shared().items[id]["gain"]
 	_music.play()
 
 
@@ -182,6 +284,7 @@ func on_event(e: Dictionary) -> void:
 
 
 func _process(dt: float) -> void:
+	SoundBank.shared().load_ahead()
 	var me: Dictionary = _game.call("local_state") if _game else {}
 	aboard = int(_game.call("ship_of", me["id"])) if me.has("id") else -1
 	var person: Dictionary = me.get("person", {}) if me.get("person") is Dictionary else {}
@@ -190,19 +293,88 @@ func _process(dt: float) -> void:
 	var sky: float = (world as World).surroundings.get("air_density", 0.0) if world is World else me.get("air_density", 0.0)
 	# Rooms on a station have their own air. A place with a background sound is one you can hear in.
 	air_here = AudioMix.SEA_AIR if aboard >= 0 or room_air or _bed != "" else sky
-	for id: int in ships:
-		var s := ships[id]
-		if _game:
-			s.global_transform = _game.call("transform_of", id)
-		if id == aboard:
-			s.set_own(_dict(me, "own_ship"), _dict(me, "pilot"))
-		s.hear(dt, id == aboard, air_here)
+	_hear_ships(dt, me)
 	if ships.has(aboard):
 		play_music(cues.moved(dt, ships[aboard]._state.get("pose", {})))
 	for part in parts:
 		part.hear(dt, me)
 	_hear_place(dt)
+	if not me.has("id") and _music.playing:
+		_fade(_music, dt)
+	if aboard < 0:
+		for p in _flat:
+			if p.bus == &"Ship" and p.playing:
+				_fade(p, dt)
+	_alarm = maxf(_alarm - dt, 0.0)
 	_shape_buses(dt)
+
+
+## For what was left behind while it still sounded.
+func _fade(p: AudioStreamPlayer, dt: float) -> void:
+	p.volume_db -= 40.0 * dt
+	if p.volume_db < -50.0:
+		p.stop()
+
+
+## Moves what sounds aboard on with the ship, or a door or a step is left behind as she flies. Runs once the
+## game has moved everything and before anybody plays a sound at its new place.
+class Deck:
+	extends Node
+	func _init() -> void: process_priority = -50
+	func _process(_dt: float) -> void: (get_parent() as AudioDirector)._carry_along()
+
+
+func _carry_along() -> void:
+	var deck: Transform3D = _game.call("transform_of", aboard) if _game and aboard >= 0 else Transform3D()
+	if aboard >= 0 and aboard == _deck_of and deck != _deck:
+		var on := deck * _deck.affine_inverse()
+		for p in _placed:
+			if p.playing and p.global_position.distance_to(_deck.origin) < DECK:
+				p.global_position = on * p.global_position
+	_deck_of = aboard
+	_deck = deck
+
+
+func _hear_ships(dt: float, me: Dictionary) -> void:
+	_look -= dt
+	if _look <= 0.0 or (aboard >= 0 and not aboard in heard_ships):
+		_look = 0.25
+		_choose_ships()
+	for id: int in _near.keys():
+		if not ships.has(id):
+			_near.erase(id)
+			continue
+		var s := ships[id]
+		var chosen := id in heard_ships
+		_near[id] = 0.6 if chosen else _near[id] - dt
+		s.global_transform = _game.call("transform_of", id) if _game else Transform3D()
+		if id == aboard:
+			s.set_own(_dict(me, "own_ship"), _dict(me, "pilot"))
+		s.hear(dt, id == aboard, air_here if chosen else 0.0)
+		if _near[id] <= 0.0:
+			_near.erase(id)
+
+
+## Your own ship, and the nearest that have air between you and them.
+func _choose_ships() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var found: Array[Array] = []
+	for id: int in ships:
+		var s := ships[id]
+		if _game:
+			s.global_transform = _game.call("transform_of", id)
+		if id == aboard:
+			found.append([-1.0, id])
+		elif AudioMix.outside_gain(air_here, float(s._state.get("air_density", 0.0))) > 0.0:
+			var away := camera.global_position.distance_to(s.global_position) if camera else 0.0
+			if away < SHIP_EARSHOT:
+				# Two ships equally far off must not take turns.
+				found.append([away * (0.8 if _near.has(id) else 1.0), id])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	heard_ships.clear()
+	for f in found.slice(0, SHIPS):
+		heard_ships.append(f[1])
+		_near[f[1]] = 0.6
 
 
 func _hear_place(dt: float) -> void:
@@ -227,7 +399,10 @@ func _shape_buses(dt: float) -> void:
 	# With no air, your own steps still reach you through the boots.
 	_cut("Foot", lerpf(350.0, 18000.0, carry), k)
 	_level("Foot", lerpf(-8.0, 0.0, carry), k)
-	_level("Effects_duck", -5.0 if _speaker.playing else 0.0, k)
+	# Out of the way at once, and back slowly, or a repeated alarm would make the rest pump.
+	var way := MAKE_WAY if _speaker.playing or _alarm > 0.0 else 0.0
+	var duck: AudioEffectAmplify = AudioServer.get_bus_effect(AudioServer.get_bus_index("Around"), 0)
+	duck.volume_db = lerpf(duck.volume_db, way, 1.0 - exp(-dt * (12.0 if way < duck.volume_db else 1.5)))
 
 
 func _make_buses() -> void:
@@ -242,8 +417,8 @@ func _make_buses() -> void:
 				var f := AudioEffectLowPassFilter.new()
 				f.cutoff_hz = 18000.0
 				AudioServer.add_bus_effect(i, f)
-			elif pair[0] == "Effects":
-				AudioServer.add_bus_effect(i, AudioEffectAmplify.new()) # ducks under speech
+			elif pair[0] == "Around":
+				AudioServer.add_bus_effect(i, AudioEffectAmplify.new())
 	if AudioServer.get_bus_effect_count(0) == 0:
 		var limit := AudioEffectHardLimiter.new()
 		limit.ceiling_db = -1.0
@@ -256,10 +431,6 @@ func _cut(bus: String, hz: float, k: float) -> void:
 
 
 func _level(bus: String, db: float, k: float) -> void:
-	if bus == "Effects_duck": # the bus volume itself belongs to the player's settings
-		var a: AudioEffectAmplify = AudioServer.get_bus_effect(AudioServer.get_bus_index("Effects"), 0)
-		a.volume_db = lerpf(a.volume_db, db, k)
-		return
 	var i := AudioServer.get_bus_index(bus)
 	AudioServer.set_bus_volume_db(i, lerpf(AudioServer.get_bus_volume_db(i), db, k))
 
@@ -271,12 +442,14 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		s.director = self
 		add_child(s)
 		ships[id] = s
+		_look = 0.0
 
 
 func _on_despawned(id: int) -> void:
 	if ships.has(id):
 		ships[id].queue_free()
 		ships.erase(id)
+		heard_ships.erase(id)
 
 
 func _on_state(id: int, state: Dictionary) -> void:
@@ -292,29 +465,54 @@ func _next_speech() -> void:
 		_speaker.play()
 
 
-func _start(p: Node, id: String, extra_db: float, pitch: float) -> void:
-	var s := SoundBank.shared().stream(id)
-	if s == null:
-		return
+func _start(p: Node, id: String, extra_db: float, pitch: float, worth: float) -> void:
 	var item := SoundBank.shared().items[id]
-	p.stream = s
+	p.stream = SoundBank.shared().stream(id)
 	p.bus = item["bus"]
 	p.volume_db = float(item["gain"]) + extra_db
 	p.pitch_scale = pitch
 	p.play()
+	_saying[p] = id
+	_worth[p] = worth
+	played.emit(id, p.global_position if p is AudioStreamPlayer3D else null)
 	if item.has("caption"):
 		captioned.emit(CAPTIONS.get(item["caption"], ""))
 
 
-## A player that has finished, or the one closest to finishing once the limit is reached.
-func _free(pool: Array) -> Node:
-	var best: Node = null
+## A player for a sound worth this much: a free one, or once enough of them play, or enough of this kind, the one
+## that is worth least. Null if they are all worth more.
+func _take(pool: Array, id: String, worth: float) -> Node:
+	var spare: Node = null
+	var least: Node = null
+	var like: Node = null
+	var least_worth := INF
+	var like_worth := INF
+	var alike := 0
 	for p: Node in pool:
 		if not p.playing:
-			return p
-		if best == null or p.get_playback_position() > best.get_playback_position():
-			best = p
-	return best if pool.size() >= ONE_SHOTS else null
+			spare = p
+			continue
+		# What is nearly over is missed less.
+		var now: float = _worth[p] - 20.0 * p.get_playback_position() / p.stream.get_length()
+		if now < least_worth:
+			least_worth = now
+			least = p
+		if _saying[p] == id:
+			alike += 1
+			if now < like_worth:
+				like_worth = now
+				like = p
+	if alike >= ALIKE:
+		return like if like_worth < worth else null
+	if spare == null and pool.size() < ONE_SHOTS:
+		if is_same(pool, _flat):
+			spare = _new_player("Effects")
+		else:
+			spare = AudioStreamPlayer3D.new()
+			(spare as AudioStreamPlayer3D).attenuation_filter_cutoff_hz = 9000.0
+			add_child(spare)
+		pool.append(spare)
+	return spare if spare else least if least_worth < worth else null
 
 
 func _new_player(bus: String) -> AudioStreamPlayer:

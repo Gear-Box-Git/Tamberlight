@@ -6,7 +6,7 @@ extends Node3D
 ## State keys, all optional: mode (0 work, 1 travel, 2 air, or the tl-core name), throttle, lift, gear, panels, flaps,
 ## skin_temp (K), air_density (kg/m3), height (m, model origin above ground), speed (m/s),
 ## velocity (ship axes), rcs_translate, rcs_rotate (right-hand turns about ship axes),
-## ground_colour, dusty (0-1), up (world up, for round planets), wind (world, m/s). gear and flaps change nothing here:
+## ground_colour, dusty (0-1), up (world up, for round planets), wind (world, m/s), daylight (0-1). gear and flaps change nothing here:
 ## flaps catch the entry glow by themselves because it follows the hull surface.
 ##
 ## Engines come from the ship's EnginePoint marks. A bare model is read by name instead: engine_* (exhaust along the node's +Z), engine_lift* (along its -Y), rcs_* (along
@@ -31,8 +31,10 @@ const LEFT_BEHIND := 400.0
 ## Everything indexed by quality: 0 low, 1 medium, 2 high, 3 ultra.
 ## Dust must hide the same amount at every level, or players would choose Low to see through it.
 ## So fewer billows are made larger, and billow_density() makes up the rest.
-const BILLOWS := [300, 400, 620, 900]
+const BILLOWS := [230, 340, 620, 900]
 const BILLOW_SIZE := [1.3, 1.14, 1.0, 0.9]
+## Few billows leave more gaps between them than many of the same thickness. Measured with lab/cover.tscn.
+const BILLOW_EXTRA := [1.25, 1.1, 1.0, 1.0]
 const SPARKS := [60, 130, 240, 360]
 const STREAKS := [50, 100, 160, 220]
 const PLUME_STEPS := [12, 18, 26, 40]
@@ -49,6 +51,15 @@ const PLASMA_STEPS := [22, 34, 48, 72]
 var engines: Array[Dictionary] = []
 var panels: Array[MeshInstance3D] = []
 var hull_aabb := TERN_AABB
+## The caller stopped calling update() because nothing showed. The next call starts from what is round the ship then.
+var resting := false
+## How thick the haze is on the way to the camera, per metre.
+var haze := 0.0:
+	set(v):
+		if absf(v - haze) > haze * 0.02:
+			haze = v
+			for n in _seen_by_camera:
+				_param(n, "haze", v)
 var used_fallback := false
 
 var plumes: MultiMeshInstance3D
@@ -122,6 +133,17 @@ func setup(model: Node3D) -> void:
 	update({}, 0.0)
 
 
+func model() -> Node3D:
+	return _model
+
+
+## Whether a ship in this state has anything to show, however faint. Cheap, so that parked ships cost nothing.
+static func shows(state: Dictionary) -> bool:
+	return state.get("throttle", 0.0) > 0.0 or state.get("lift", 0.0) > 0.0 or state.get("panels", 0.0) > 0.0 \
+			or state.get("skin_temp", 0.0) > HAZE_FROM \
+			or state.get("speed", 0.0) > 60.0 and state.get("air_density", 0.0) > 0.0
+
+
 ## Call when the client moves its world origin: pass what was added to every world position.
 func shift_origin(offset: Vector3) -> void:
 	if anchor and anchor.is_inside_tree():
@@ -167,6 +189,7 @@ func keep_out_of(count: int, into: Transform3D, low: PackedVector3Array, high: P
 	for n in _seen_by_camera:
 		if n.is_visible_in_tree() or count == 0:
 			VfxKit.keep_out_of(n.material_override, count, into, low, high)
+	VfxKit.over_glass(dust.material_override, count == 0)
 
 
 func update(state: Dictionary, delta: float) -> void:
@@ -177,24 +200,28 @@ func update(state: Dictionary, delta: float) -> void:
 		# It may come into view with its engines already burning.
 		_fresh = false
 		delta = 60.0
+	var settle := delta
+	if resting:
+		resting = false
+		settle = 60.0
 	var rho := maxf(float(state.get("air_density", 0.0)), 0.0)
 	var vel: Vector3 = state.get("velocity", Vector3.ZERO)
 	var speed := float(state.get("speed", vel.length()))
 	var mode: Variant = state.get("mode", 0)
 	throttle = VfxKit.approach(throttle, clampf(float(state.get("throttle", 0.0)), 0, 1), 0.14, delta)
 	lift = VfxKit.approach(lift, clampf(float(state.get("lift", 0.0)), 0, 1), 0.14, delta)
-	air = VfxKit.approach(air, 1.0 - exp(-rho / 0.2), 0.5, delta)
+	air = VfxKit.approach(air, 1.0 - exp(-rho / 0.2), 0.5, settle)
 	_travel = VfxKit.approach(_travel, 1.0 if str(mode) in ["1", "Travel"] else 0.0, 0.8, delta)
-	_temp = VfxKit.approach(_temp, float(state.get("skin_temp", 280.0)), 0.6, delta)
+	_temp = VfxKit.approach(_temp, float(state.get("skin_temp", 280.0)), 0.6, settle)
 	panel_heat = VfxKit.approach(panel_heat, clampf(float(state.get("panels", 0.0)), 0, 1), 1.6, delta)
-	_colour = _colour.lerp(state.get("ground_colour", Color(0.659, 0.443, 0.310)), 1.0 - exp(-delta / 0.5))
+	_colour = _colour.lerp(state.get("ground_colour", Color(0.659, 0.443, 0.310)), 1.0 - exp(-settle / 0.5))
 	if vel.length_squared() > 1.0:
 		var to := vel.normalized()
 		# Halfway between opposite directions there is nothing to normalise, so jump.
-		_head = to if _head.dot(to) < -0.9 else _head.lerp(to, 1.0 - exp(-delta / 0.25)).normalized()
+		_head = to if _head.dot(to) < -0.9 else _head.lerp(to, 1.0 - exp(-settle / 0.25)).normalized()
 	_update_plumes(state, delta)
 	_update_entry(rho, speed, delta)
-	_update_streaks(rho, speed, delta)
+	_update_streaks(rho, speed, float(state.get("daylight", 1.0)), delta)
 	_update_dust(state, rho, delta)
 	_update_panels()
 
@@ -351,6 +378,14 @@ func _clear() -> void:
 	_panel_overlaid.clear()
 	_own_panels = null
 	_ready_done = false
+	# A ship may be fitted again with its engines running, and its new dust and sparks have yet to start.
+	_dust_left = 0.0
+	_spark_left = 0.0
+	dust_amount = 0.0
+	entry = 0.0
+	_plasma = 0.0
+	_streak = 0.0
+	haze = 0.0
 
 
 ## How big the lift engines are, and which hatches stand in front of them.
@@ -381,7 +416,8 @@ func _multi(count: int, mat: ShaderMaterial) -> MultiMeshInstance3D:
 	i.material_override = mat
 	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	i.custom_aabb = hull_aabb.grow(60.0)
+	# As far as the longest flame reaches, and it widens.
+	i.custom_aabb = hull_aabb.grow(24.0 * engines.reduce(func(most: float, e: Dictionary) -> float: return maxf(most, e.radius), 1.0))
 	return i
 
 
@@ -429,6 +465,7 @@ func _build() -> void:
 	plane.size = Vector2(2, 2)
 	dust_sheet = VfxKit.volume(plane, VfxKit.material("dust_sheet", {"noise2": n2}))
 	(dust_sheet.material_override as ShaderMaterial).render_priority = -1
+	VfxKit.over_glass(dust.material_override, true)
 	anchor.add_child(dust)
 	anchor.add_child(dust_sheet)
 
@@ -496,9 +533,10 @@ func _panel_material(box: AABB, n3: Texture3D) -> ShaderMaterial:
 
 
 func _apply_quality() -> void:
-	dust.amount = BILLOWS[quality]
-	sparks.amount = SPARKS[quality]
-	streaks.amount = STREAKS[quality]
+	for p: Array in [[dust, BILLOWS], [sparks, SPARKS], [streaks, STREAKS]]:
+		# Setting it starts the cloud afresh, even to the same number.
+		if p[0].amount != p[1][quality]:
+			p[0].amount = p[1][quality]
 	_param(plumes, "steps", PLUME_STEPS[quality])
 	_param(entry_plasma, "steps", PLASMA_STEPS[quality])
 	main_light.shadow_enabled = quality == 3
@@ -523,7 +561,10 @@ func _update_plumes(state: Dictionary, delta: float) -> void:
 	for hatch in _shut:
 		open = minf(open, _model.group_value(hatch))
 	var lifting := lift * smoothstep(0.4, 0.9, open)
+	var steering := push != Vector3.ZERO or turn != Vector3.ZERO
 	for e in engines:
+		if e.kind == 2 and e.power == 0.0 and not steering:
+			continue
 		var pos: Vector3 = e.pos
 		var dir: Vector3 = e.dir
 		if e.kind == 2:
@@ -646,7 +687,7 @@ func _update_entry(rho: float, speed: float, delta: float) -> void:
 	_spark_left = _run(sparks, hot, _spark_left, delta)
 
 
-func _update_streaks(rho: float, speed: float, delta: float) -> void:
+func _update_streaks(rho: float, speed: float, daylight: float, delta: float) -> void:
 	var want := (1.0 - exp(-rho / 0.15)) * smoothstep(60.0, 260.0, speed)
 	_streak = VfxKit.approach(_streak, want, 0.6, delta)
 	var on := _streak > 0.01
@@ -655,7 +696,9 @@ func _update_streaks(rho: float, speed: float, delta: float) -> void:
 		# Real speed past 160 m/s only aliases, so the lines get longer instead.
 		pm.set_shader_parameter("flow", -_head * minf(speed, 160.0))
 		pm.set_shader_parameter("line_length", clampf(speed / 32.0, 2.0, 11.0))
-		_param(streaks, "colour", Color(_colour.lerp(Color(0.86, 0.85, 0.83), 0.65), 0.20 * _streak))
+		# Nothing lights them but the sky.
+		var seen := _colour.lerp(Color(0.86, 0.85, 0.83), 0.65) * daylight
+		_param(streaks, "colour", Color(seen, 0.20 * _streak))
 	streaks.visible = on
 	streaks.emitting = on
 
@@ -700,7 +743,7 @@ func _update_dust(state: Dictionary, rho: float, delta: float) -> void:
 		var room := AABB(Vector3(-110, -10, -110), Vector3(220, 60, 220)).grow(60.0 * maxf(reach - 1.0, 0.0))
 		dust.visibility_aabb = AABB(room.position + at, room.size).merge(room)
 		var radius := (34.0 + 22.0 * dust_amount) * reach
-		dust_sheet.transform = Transform3D(Basis.from_scale(Vector3(radius, 1, radius)), at + Vector3(0, 0.25, 0))
+		dust_sheet.transform = Transform3D(Basis.from_scale(Vector3(radius, 1, radius)), at + Vector3(0, 0.35, 0))
 		_flow += delta * lerpf(0.5, 1.1, dust_amount) / size
 		_param(dust_sheet, "flow", fmod(_flow, 1.0))
 		_param(dust_sheet, "ring", ring / radius)
@@ -712,7 +755,7 @@ func _update_dust(state: Dictionary, rho: float, delta: float) -> void:
 
 ## Thickness of one billow at this quality, so that all of them together block what high quality blocks.
 static func billow_density(at_high: float, level: int) -> float:
-	var share: float = BILLOWS[2] / (BILLOWS[level] * pow(BILLOW_SIZE[level], 2.0))
+	var share: float = BILLOW_EXTRA[level] * BILLOWS[2] / (BILLOWS[level] * pow(BILLOW_SIZE[level], 2.0))
 	return 1.0 - pow(1.0 - at_high, share)
 
 
