@@ -2,7 +2,7 @@ shader_type canvas_item;
 // Grain shows on middle tones and fades out of blacks and whites, as film does.
 uniform sampler2D screen : hint_screen_texture, filter_nearest, repeat_disable;
 uniform float grain : hint_range(0.0, 1.0) = 0.25;
-uniform float corners : hint_range(0.0, 1.0) = 0.22;
+uniform float corners : hint_range(0.0, 1.0) = 0.1; // light, because the HUD darkens the corners behind its text too
 
 float hash(vec2 p, float t) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031 + t);

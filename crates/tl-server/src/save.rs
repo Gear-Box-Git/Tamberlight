@@ -105,6 +105,13 @@ impl SavedShip {
         }
     }
 
+    pub fn pose(&self) -> Pose {
+        self.pose
+    }
+    pub fn set_pose(&mut self, pose: Pose) {
+        self.pose = pose;
+    }
+
     pub fn levers(&self) -> Option<PilotInput> {
         serde_json::from_value(self.levers.clone()?).ok()
     }

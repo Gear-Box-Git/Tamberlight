@@ -1390,6 +1390,7 @@ name = "tl-ledger"
 version = "0.0.1"
 dependencies = [
  "serde",
+ "serde_json",
  "tl-core",
 ]
 
