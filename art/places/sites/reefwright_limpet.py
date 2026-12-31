@@ -18,8 +18,9 @@ def limpet(p, name, R, H, axis, ridges, doors, seed):
     m = Mesh()
     ridge = lambda U, V: 0.72 + 0.28 * np.cos(np.radians(V) * ridges) * (1 - 0.6 * U) + 0.08 * np.sin(U * 60)
     c = np.asarray(axis, float) - [0, 1.5, 0]
+    e = 0.36 if R > 10 else 0.41  # the boxes part here: steeper than 50 degrees below, less than 40 above
     rg.crust(m, fn, (0, 0.93), (-180, 180), c, 0.5, out=(0.80, 0.80, 0.78), out_fn=ridge, ins_fn=lambda U, V: 0.8 + 0.25 * np.cos(np.radians(V) * ridges),
-             bu=8, bv=36, doors=[h[0] for h in holes], arches=[(*d, axis) for d in doors])
+             bu=np.array([0, 0.09, 0.18, 0.27, e, e + 0.14, e + 0.28, e + 0.42, 0.93]), bv=36, low=2, doors=[h[0] for h in holes], arches=[(*d, axis) for d in doors])
     u = np.linspace(0, 0.93, 28)
     for a in np.arange(0, 360, 360 / ridges):  # ribs outside, ribs of light inside
         if min(abs((a - d[0] + 180) % 360 - 180) for d in doors) < math.degrees(2.2 / R):

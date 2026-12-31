@@ -3,6 +3,7 @@
 vine() and surf() are the two ways anything is grown; puck() is a slab of any outline with a shaped edge.
 The goods follow props.py: thing(m, at, yaw, ...) stands at `at` with its front to +Z.
 """
+import contextlib
 import functools
 import math
 
@@ -35,6 +36,99 @@ PAGES.update({
 })
 
 
+# ---------------------------------------------------------------- weight
+TOL = None      # while thrift() is on: metres a rounded thing may lie off its true curve
+
+
+def _keep(p, tol):
+    """Which points of a path to keep so that no dropped one lies further than `tol` from the straight line."""
+    p = np.asarray(p, float)
+    on, todo = np.zeros(len(p), bool), [(0, len(p) - 1)]
+    on[[0, -1]] = True
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        d, q = p[b] - p[a], p[a + 1:b] - p[a]
+        t = np.clip(q @ d / max(d @ d, 1e-12), 0, 1)
+        e = np.linalg.norm(q - t[:, None] * d, axis=1)
+        k = int(e.argmax())
+        if e[k] > tol:
+            on[a + 1 + k] = True
+            todo += [(a, a + 1 + k), (a + 1 + k, b)]
+    return on
+
+
+def _sides(r, seg, tol, least=6):
+    """Sides a round thing of radius r needs to stay within `tol`."""
+    if seg <= least or r <= tol * 1.5:
+        return min(seg, least)
+    return int(np.clip(math.ceil(math.pi / math.acos(1 - tol / r)), least, seg))
+
+
+def _rows(g, colour, tol):
+    """Rows of a grid of points (rows first) that can not be left out."""
+    n = len(g)
+    if n < 3:
+        return np.arange(n)
+    q = g if colour is None else np.concatenate([g, colour * tol * 14], 2)
+    out, a = [0], 0
+    while a < n - 1:
+        b = a + 1
+        while b + 1 < n:
+            c = b + 1
+            t = np.arange(1, c - a)
+            line = q[a] + (q[c] - q[a]) * (t / (c - a))[:, None, None]
+            if np.linalg.norm(q[a + 1:c] - line, axis=2).max() > tol:
+                break
+            b = c
+        out.append(b)
+        a = b
+    return np.array(out)
+
+
+@contextlib.contextmanager
+def thrift(tol=0.0008):
+    """Everything drawn meanwhile, shared props too, gets no more sides, rings and bends than keep it within `tol` metres."""
+    global TOL
+    was = (TOL, Mesh.lathe, Mesh.tube, Mesh.box, Mesh.prism, props._skin)
+    TOL = tol
+    _, lathe, tube, box, prism, skin = was
+
+    def lathe_(self, mat, profile, at=(0, 0, 0), rot=I3, seg=24, color=1.0, arc=360.0, crease=35.0):
+        pr = np.asarray(profile, float)
+        if len(pr) > 2:
+            pr = pr[_keep(pr, tol * 0.5)]
+        n = _sides(float(pr[:, 0].max()), seg, tol) if arc == 360.0 else seg
+        return lathe(self, mat, pr, at, rot, n, color, arc, crease)
+
+    def tube_(self, mat, path, r, seg=8, color=1.0, caps=True):
+        p = np.asarray(path, float)
+        return tube(self, mat, p[_keep(p, tol)], r, _sides(r, seg, tol, 5), color, caps)
+
+    def box_(self, mat, size, at=(0, 0, 0), rot=I3, bevel=0.01, color=1.0, solid=False, skip=""):
+        return box(self, mat, size, at, rot, 0 if bevel < tol * 5 else bevel, color, solid, skip)
+
+    def prism_(self, mat, outline, depth, at=(0, 0, 0), rot=I3, holes=(), color=1.0, bottom=True):
+        o, fine = np.asarray(outline, float), tol * (0.35 if depth < 0.004 else 1)     # letters keep more of their shape
+        thin = lambda r: np.asarray(r, float)[_keep(np.vstack([r, r[:1]]), fine)[:-1]]
+        slim = thin(o)
+        if len(slim) > 2:
+            o, holes = slim, [h for h in map(thin, holes) if len(h) > 2]
+        return prism(self, mat, o, depth, at, rot, holes, color, bottom)
+
+    def skin_(m, mat, grid, color, uv):
+        g = np.asarray(grid, float)
+        ends = np.concatenate([g, g[:1]])
+        g = g[_rows(ends, None, tol * 1.5)[:-1]]
+        return skin(m, mat, g[:, _rows(g.transpose(1, 0, 2), None, tol * 1.5)], color, uv)
+    Mesh.lathe, Mesh.tube, Mesh.box, Mesh.prism, props._skin = lathe_, tube_, box_, prism_, skin_
+    try:
+        yield
+    finally:
+        TOL, Mesh.lathe, Mesh.tube, Mesh.box, Mesh.prism, props._skin = was
+
+
 # ---------------------------------------------------------------- growing
 def surf(m, mat, fn, u, v, centre, inward=False, color=1.0, uv=1.0, keep=None, flat=None):
     """Grid surface fn(U, V) -> points. Faces away from centre(U, V), or towards it if `inward`.
@@ -56,6 +150,14 @@ def surf(m, mat, fn, u, v, centre, inward=False, color=1.0, uv=1.0, keep=None, f
     idx = np.vstack([np.column_stack([k, k + 1, k + o + 1]), np.column_stack([k, k + o + 1, k + o])])
     if callable(color):
         color = np.asarray(color(U, V), float).reshape(-1, 3)
+    if TOL and keep is None:
+        c = np.broadcast_to(color, (U.size, 3)).reshape(*U.shape, 3) if np.ndim(color) == 2 else None
+        a, b = _rows(g, c, TOL), _rows(g.transpose(1, 0, 2), None if c is None else c.transpose(1, 0, 2), TOL)
+        g, n, t = (x[a][:, b] for x in (g, n, t))
+        color = color if c is None else c[a][:, b].reshape(-1, 3)
+        i, j = np.meshgrid(np.arange(len(a) - 1), np.arange(len(b) - 1), indexing="ij")
+        k, o = (i * len(b) + j).ravel(), len(b)
+        idx = np.vstack([np.column_stack([k, k + 1, k + o + 1]), np.column_stack([k, k + o + 1, k + o])])
     return m.add(mat, g, n, t, idx, color)
 
 
@@ -70,6 +172,9 @@ def vine(m, mat, path, r, seg=8, color=1.0, exact=False):
             p, r = q[:, :3], np.maximum(q[:, 3], r.min() * 0.7)
         w = r.max()
         seg = max(seg, 6 if w < 0.01 else 8 if w < 0.025 else 12 if w < 0.08 else 18 if w < 0.25 else 26)
+    if TOL:
+        k = _keep(np.column_stack([p, r]), TOL)
+        p, r, seg = p[k], r[k], _sides(r.max(), seg, TOL, 5)
     t = np.gradient(p, axis=0)
     t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
     n, frames = align_y(t[0])[:, 0], []
@@ -111,6 +216,9 @@ def oval(w, d, power=2.0, bend=0.0, n=64):
 def puck(m, mat, outline, prof, at=(0, 0, 0), rot=I3, color=1.0, holes=(), top=True, bottom=True, crease=40):
     """Slab over an XZ outline (no repeated point). prof is [(inset, y), ...] from the bottom edge up."""
     o = np.asarray(outline, float)
+    if TOL:
+        o = o[_keep(np.vstack([o, o[:1]]), TOL)[:-1]]
+        holes = [np.asarray(h, float)[_keep(np.vstack([h, h[:1]]), TOL)[:-1]] for h in holes]
     if np.sum(o[:, 0] * np.roll(o[:, 1], -1) - np.roll(o[:, 0], -1) * o[:, 1]) < 0:
         o = o[::-1]
     e = np.roll(o, -1, 0) - np.roll(o, 1, 0)
@@ -172,12 +280,12 @@ def egg(a, b, n=56, k=1.0):
 def oval_screen(m, at, a, b, rot=I3, page="reefwright_jobs", back=0.09):
     """Egg-shaped screen in a bone rim, with a domed back. `at` is the middle of the glass, which faces +Z."""
     at, rot = np.asarray(at, float), np.asarray(rot, float)
-    e = egg(a, b)
+    e = egg(a, b, 40 if max(a, b) > 0.15 else 28)
     n = len(e) - 1
     P = np.vstack([[0, 0, 0.0], e])
     m.add("screen_page", P @ rot.T + at, np.tile(rot[:, 2], (n + 2, 1)), P[:, :2], [(0, i, i + 1) for i in range(1, n + 1)])
-    vine(m, SHELL, e @ rot.T + at - 0.004 * rot[:, 2], 0.10 * min(a, b), 10, BONE, exact=True)
-    s = np.linspace(0, 1, 7)
+    vine(m, SHELL, e @ rot.T + at - 0.004 * rot[:, 2], 0.10 * min(a, b), 8, BONE, exact=True)
+    s = np.linspace(0, 1, 5)
     dome = lambda U, V: np.stack([np.interp(V, np.arange(n + 1), e[:, 0]) * np.cos(U * math.pi / 2), np.interp(V, np.arange(n + 1), e[:, 1]) * np.cos(U * math.pi / 2),
                                   -0.01 - back * np.sin(U * math.pi / 2)], -1) @ rot.T + at
     surf(m, SHELL, dome, s, np.arange(0, n + 1, 2), at, color=BONE_DIM)
@@ -222,7 +330,7 @@ def keys(m, cols=8, rows=4, pitch=0.028):
     for i in range(cols):
         for j in range(rows):
             x, z = (i - (cols - 1) / 2) * pitch, (j - (rows - 1) / 2) * pitch
-            m.lathe("plastic", [(0.0115, 0.016), (0.011, 0.0225), (0.007, 0.0245), (0, 0.0245)], (x, 0, z), seg=9, crease=70,
+            m.lathe("plastic", [(0.0115, 0.0175), (0.010, 0.0236), (0, 0.0245)], (x, 0, z), seg=7, crease=80,
                     color="#C77A2E" if (i, j) == (cols - 1, rows - 1) else "#2E4246" if (i + j) % 5 else "#46606A")
 
 
@@ -241,7 +349,7 @@ def fold(m, n=3, w=0.27, d=0.2, colors=("#46606E", "#8E5A3C", "#C9C0AF", "#5F7A6
     for i in range(n):
         a, b = w * (1 - 0.05 * g.random()), d * (1 - 0.06 * g.random())
         r = 0.012
-        puck(m, "cloth", oval(a, b, 9, n=20), [(r, 0), (0.002, r * 0.5), (0, t * 0.38), (0.006, t * 0.48), (0.002, t * 0.56), (0.002, t - r * 0.5), (r, t)],
+        puck(m, "cloth", oval(a, b, 9, n=16), [(r * 0.8, 0), (0, t * 0.36), (0.007, t * 0.47), (0.001, t * 0.60), (r * 0.8, t)],
              (0.01 * (g.random() - 0.5), i * t, 0.01 * (g.random() - 0.5)), ry(4 * (g.random() - 0.5)), colors[(i + seed) % len(colors)], bottom=i == 0, crease=75)
 
 
@@ -492,11 +600,21 @@ def _cell_clinic(m, k, at, g):
             props.jar(m, a(i * 0.07, 0.01), 0, ("SALVE", "SWABS")[(i + 1) // 2], glass=False, glaze=("#C9D6D2", "#5E7F80")[(i + 1) // 2])
 
 
-def _boxed(m, k, at):
+LABELS = {"home": ("LINEN", "LAMPS", "TWINE", "SOAP"), "food": ("DULSE", "FLOUR", "BEANS", "SALT"), "parts": ("SEALS", "VALVES", "HOSE", "WIRE"),
+          "cloth": ("BOOTS", "GLOVES", "THREAD", "LININGS"), "clinic": ("GAUZE", "SPLINTS", "SWABS", "MASKS")}
+
+
+def label(theme, k):
+    """A word for the k-th box on a shelf that holds this kind of thing."""
+    words = LABELS.get(theme, LABELS["home"])
+    return words[k % len(words)]
+
+
+def _boxed(m, k, at, theme="home"):
     if k % 2:
-        props.carton(m, at, 3, (0.27, 0.2, 0.2))
+        props.carton(m, at, 3, (0.27, 0.2, 0.2), label=label(theme, k), seed=k)
     else:
-        props.tote(m, at, -2, (0.28, 0.2, 0.22), ("#2F5A5C", "#7E5A3A", "#46606E")[k % 3])
+        props.tote(m, at, -2, (0.28, 0.2, 0.22), ("#2F5A5C", "#7E5A3A", "#46606E")[k % 3], label(theme, k))
 
 
 def _cell_home(m, k, at, g):
@@ -514,9 +632,9 @@ def coral(m, at, h=0.5, seed=0, color="#A8603F", mat="clay"):
     def grow(p, d, L, r, n):
         q = p + d * L * 0.5 + 0.12 * L * (g.random(3) - 0.5)
         e = p + d * L
-        vine(m, mat, smooth_path([p, q, e], 2), np.linspace(r, r * 0.74, 5), 9, color, exact=True)
+        vine(m, mat, smooth_path([p, q, e], 2), np.linspace(r, r * 0.74, 5), 6, color, exact=True)
         if n == 0:
-            m.sphere(mat, r * 0.95, e, 8, 5, color="#D9B79A")
+            m.sphere(mat, r * 0.95, e, 6, 4, color="#D9B79A")
             return
         s = g.random() * 6.28
         for i in range(2 if n > 1 else 3):
@@ -533,7 +651,7 @@ def brain(m, at, r=0.2, seed=0, color="#C9A27C"):
         return np.sin(U * 15 + 2.2 * np.sin(V * 3 + seed) + 1.6 * np.sin(V * 5 - U * 4))
     f = lambda U, V: at + np.stack([np.sin(U) * np.cos(V), 0.72 * np.cos(U), np.sin(U) * np.sin(V)], -1) * (r * (1 + 0.035 * bump(U, V)))[..., None]
     from ..kit.mesh import _rgb
-    surf(m, "clay", f, np.linspace(0, 1.75, 18), np.linspace(0, 2 * math.pi, 45), at, color=lambda U, V: (0.72 + 0.28 * bump(U, V))[..., None] * _rgb(color))
+    surf(m, "clay", f, np.linspace(0, 1.75, 14), np.linspace(0, 2 * math.pi, 37), at, color=lambda U, V: (0.72 + 0.28 * bump(U, V))[..., None] * _rgb(color))
 
 
 def tubes(m, at, h=0.35, seed=0, color="#7E4A52"):

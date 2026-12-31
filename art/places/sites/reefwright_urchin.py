@@ -114,7 +114,7 @@ def build():
 
     for a, s in ((-50, 1.3), (-95, 1.0), (175, 1.2)):
         p.put("ex_dish", pol(18, a), a, scale=s)
-        p.collide((1.2, 4, 1.2), pol(18, a, 2))
+        p.collide((0.55 * s, 4, 0.55 * s), pol(18, a, 2))
     p.put("rf_gourd", pol(17, 140), 320, scale=0.8)
     p.put("rg_beacon", pol(20, -20), -20)
     p.put("rg_lamp", pol(16, 75), 200)

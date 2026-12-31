@@ -27,6 +27,7 @@ LAST = 27          # first sealed step
 TURNS = 48         # steps drawn in all
 CUT = (5, 21)      # market and passage steps joined by the short cut
 CUT_W, CUT_H = 2.2, 2.6
+TABLES = ((111, -3.4), (113, 3.6), (135, 3.2), (136.5, -3.4))      # market tables: (angle, metres out)
 BERTH, BERTH_YAW = 29, 202  # where a Tern stands, and the heading that takes it straight out clear of the walls
 
 
@@ -62,7 +63,7 @@ def shell(p):
             p.put("rf_floor_harbour" if room[0] == "harbour" else "rf_floor", yaw=yaw, scale=s)
         elif i % 2 == 1:  # sealed chambers: two crossed boxes for every two steps
             R, r = radius(yaw)
-            p.collide((1.8 * r, 1.8 * r, R * 0.75), spot(yaw, 0, LIFT * r), ry(yaw))
+            p.collide((1.5 * r, 1.6 * r, R * 0.70), spot(yaw, 0, LIFT * r), ry(yaw))
     p.put("rf_lip")
     p.put("rf_whisker", (0, 1.7, 0))
     eye = Mesh()  # the boss that closes the eye of the spiral, and carries the whiskers
@@ -121,9 +122,11 @@ def short_cut(p):
         rf.vine(m, mat, np.column_stack([(x0 + x1) / 2, q[:, 1], q[:, 0]])[1:-1], r, 9, c, exact=True)
     a, b = x0[0] - 0.6, x1[0] + 0.6
     m.box("blue_grey", (b - a, 0.3, CUT_W + 0.5), ((a + b) / 2, -0.155, 0), bevel=0)
-    m.collide((b - a, 0.4, CUT_W + 3), ((a + b) / 2, -0.2, 0))
+    m.collide((b - a + 2.4, 0.4, CUT_W + 6), ((a + b) / 2, -0.2, 0))       # laps well under both floors, or people drop into the keel
     for s in (-1, 1):
         m.collide((b - a, 3.2, 0.3), ((a + b) / 2, 1.6, s * (CUT_W / 2 + 0.15)))
+        for x in (x0[2] - 0.1, x1[2] + 0.1):  # the round rim at each end
+            m.collide((0.46, 2.1, 0.5), (x, 1.05, s * (CUT_W / 2 + 0.05)))
     m.collide((b - a, 0.3, CUT_W + 0.6), ((a + b) / 2, CUT_H + 0.17, 0))
     # walls beside the doorway, in place of the row left out of the two shell steps
     for R, r, s in ((Ra, ra, -1), (Rb, rb, 1)):
@@ -175,12 +178,12 @@ def furnish(p):
     use("term_jobs", "terminal", 96, 3.9, "Jobs")
     use("term_contracts", "terminal", 96, -3.9, "Contracts")
     put("rf_pool", 123.75, 0, "mouth")
-    for d, x, laid in ((111, -3.4, ""), (113, 3.6, "_meal"), (135, 3.2, "_game"), (136.5, -3.4, "")):
+    for (d, x), laid in zip(TABLES, ("", "_meal", "_game", "")):
         put("rf_table" + laid, d, x, "mouth")
         for a in (20, 140, 260):
             p.put("rf_stool", spot(d, x) + ry(a + d) @ np.array([1.15, 0, 0]), a)
 
-    for d, x in ((108, 4), (120, -5), (134, 4.5), (150, -1)):
+    for d, x in TABLES:      # one cluster of lamps over each table
         r = radius(d)[1]
         k = (1 + LIFT) * r / 19.6
         roof = r * (LIFT + math.sqrt(1 - (x / r) ** 2))  # the stem ends in the roof
@@ -263,6 +266,8 @@ def light(p):
             p.light(spot(mid(i) + STEP / 2, 0, 0.45 * r), c, 0.7 + 0.22 * r, 1.7 * r, far=60)
     for d, x in ((101.25, 8.4), (146.25, 7.6), (101.25, -8.4), (146.25, -7.4), (123.75, 8.2)):
         p.light(spot(d, x - math.copysign(0.4, x), 2.2), "#FFC98A", 2.0, 6, far=50)
+    for d, x in TABLES:      # and the pool of light they throw
+        p.light(spot(d, x, 3.6), "#FFBE78", 9.0, 7.0, spot=42, far=60)
     for name, a, b, look, amb in ROOMS:
         P = np.array([spot(d, x, y * radius(d)[1]) for d in np.linspace(STEP * a, STEP * b, 9) for x in (-half(d), half(d)) for y in (0, 1 + LIFT)])
         lo, hi = P.min(0), P.max(0)
@@ -284,7 +289,9 @@ def build():
     p.spawn("npc_mender", spot(171, 9.0), 171 + 90)
     p.spawn("npc_tea", spot(101.25, -9.4), 101.25 + 180 + 90)
     # weight and air: a box round the harbour, one round the rest. They stop at the mouth.
-    for n, at, size in (("harbour", (41, 11.5, -26), (48, 29, 60)), ("rooms", (-6, 9, -9), (64, 24, 84))):
+    P = np.array([spot(d, x * 1.06 * radius(d)[1]) for d in range(92, 610, 6) for x in (-1, 1)])
+    lo, hi = P.min(0) - 0.5, P.max(0) + 0.5
+    for n, at, size in (("harbour", (41, 11.5, -26), (48, 29, 60)), ("rooms", ((lo[0] + hi[0]) / 2, 9, (lo[2] + hi[2]) / 2), (hi[0] - lo[0], 24, hi[2] - lo[2]))):
         p.volume(f"gravity_{n}", "gravity", at, size, (0, -9.81, 0))
         p.volume(f"interior_{n}", "interior", at, size)
     p.volume("pad_harbour", "pad", spot(BERTH, 0, 6), (26, 12, 42))

@@ -64,7 +64,9 @@ def terrace(p, k):
     for s in (-1, 1):
         cheek = np.array([(s * 1.9, y - RISE, front + 2.1), (s * 1.95, y - RISE + 0.9, front + 1.2), (s * 1.9, y + 0.25, front - 0.4)])
         rf.vine(m, rf.SHELL, cheek, [0.3, 0.22, 0.12], 20, rf.BONE)
-        rg.solid_along(m, cheek, [0.3, 0.22, 0.12], RISE + 0.5, y - RISE)
+        for i in range(4):  # level blocks, so that nobody stands on a slope
+            top = RISE * (i + 1) / 4 + 0.22
+            m.collide((0.42, top, 0.62), (s * 1.92, y - RISE + top / 2, front + 1.75 - 0.6 * i))
     p.own_mesh(f"terrace_{k + 1}", m)
 
 
@@ -77,7 +79,7 @@ def house(p):
     ridge = lambda U, V: 0.75 + 0.25 * np.cos(np.radians(V) * 14)
     panes = [(0.24, 0.46, a - 12, a + 12) for a in (-52, 52)]
     rg.crust(m, fn, (0, 0.995), (-180, 180), axis - [0, 0.8, 0], 0.4, out=(0.86, 0.62, 0.50), out_fn=ridge, ins=(0.78, 0.66, 0.54), bu=7, bv=20,
-             doors=[hole], arches=[(0, 2.0, 2.4, axis)], windows=panes, mats=(rf.SHELL, rf.SHELL))
+             doors=[hole], arches=[(0, 2.0, 2.4, axis)], windows=panes, mats=(rf.SHELL, rf.SHELL), low=3)
     p.own_mesh("house", m)
     rg.porch(p, "house", 0, far - 0.6, near + 0.8, axis=axis, inner=False, room=fn)
     at = lambda r, a: axis + pol(r, a)

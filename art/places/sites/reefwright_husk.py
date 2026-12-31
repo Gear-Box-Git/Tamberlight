@@ -128,7 +128,7 @@ def build():
     m = Mesh()
     grime = lambda U, V: 0.62 + 0.25 * rf._wave(V / 9 + U * 14, 5) + 0.12 * np.sin(U * 260) + 0.15 * np.sin(np.radians(V))
     # the shell is long, so its solid boxes are made in short lengths around their own centres
-    cuts = np.linspace(0, 1, 35)
+    cuts = np.linspace(0, 1, 49)
     broken_shell(m, tube, lambda A, B: tube(A, B, 1.045), rg.paint((0.44, 0.44, 0.42), grime), rg.paint((0.58, 0.55, 0.49), grime))
     for a, b in zip(cuts, cuts[1:]):
         for v0, v1 in zip(np.linspace(0, 180, 9), np.linspace(0, 180, 9)[1:]):

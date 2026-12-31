@@ -12,10 +12,19 @@ import numpy as np
 from . import props
 from ..kit.mesh import Mesh, align_y, rx, ry, smooth_path
 from ..kit.place import Kit
-from .reefwright import BONE, BONE_DIM, COPPER, INK, SHELL, UP, _mouth, _wave, bedding, blade, leaf, lozenge, oval, puck, rail, surf, vine
+from .reefwright import BONE, BONE_DIM, COPPER, INK, SHELL, UP, _mouth, _wave, bedding, blade, leaf, lozenge, oval, puck, rail, surf, thrift, vine
 
 KIT = Kit("reefwright_ground")
-piece = KIT.piece
+
+
+def piece(name=None, far=0.0, tol=0.0025):
+    """KIT.piece, drawn thriftily."""
+    def deco(fn):
+        with thrift(tol):
+            return KIT.piece(name, far)(fn)
+    return deco
+
+
 
 
 def pol(r, a, y=0.0):
@@ -35,18 +44,29 @@ def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete
     k = 1 + wobble * _wave(np.minimum(t, 2 * math.pi - t) * 2, seed)
     at = np.asarray(at, float)
     edge = lambda q: np.interp(q % 360, a, k)
-    f = lambda U, V: at + np.stack([(rx_ * edge(V) + 4 * np.clip(U - 1, 0, 1)) * np.clip(U, 0, 1) * np.sin(np.radians(V)),
-                                    -4 * np.clip(U - 1, 0, 1) ** 1.5,
-                                    (rz_ * edge(V) + 4 * np.clip(U - 1, 0, 1)) * np.clip(U, 0, 1) * np.cos(np.radians(V))], -1)
+    f = lambda U, V: at + np.stack([(rx_ * edge(V) + 2 * np.clip(U - 1, 0, 1)) * np.clip(U, 0, 1) * np.sin(np.radians(V)),
+                                    -4 * np.clip(U - 1, 0, 1),
+                                    (rz_ * edge(V) + 2 * np.clip(U - 1, 0, 1)) * np.clip(U, 0, 1) * np.cos(np.radians(V))], -1)
     m = Mesh()
     rings = lambda U, V: 0.9 + 0.07 * np.sin(U * 40 + 2 * np.sin(np.radians(V) * 3)) + 0.05 * _wave(U * 9, seed)
-    surf(m, mat, f, np.array([0, .15, .3, .45, .6, .75, .9, 1, 1.15, 1.35, 1.6, 2]), a, at - [0, 60, 0], color=paint(tone, rings), flat=(0, 2))
-    n = max(6, round(2 * rz_ / 2.5))
-    z = np.linspace(-1, 1, n + 1) * rz_
-    for z0, z1 in zip(z, z[1:]):
-        c = (z0 + z1) / 2
-        w = rx_ * math.sqrt(max(0.0, 1 - (c / rz_) ** 2)) * 0.98
-        m.collide((2 * w, 4, z1 - z0), at + [0, -2, c])
+    surf(m, mat, f, np.array([0, .15, .3, .45, .6, .75, .9, 1, 1.3, 2]), a, at - [0, 60, 0], color=paint(tone, rings), flat=(0, 2))
+    q = np.linspace(0, 360, 65)  # solid ground: strips inside, and along the edge boxes that follow the outline
+    P = f(np.full(65, 1.06), q)
+    P[:, 1] = at[1]
+    for a0, a1 in zip(P, P[1:]):
+        d = a1 - a0
+        L, z = np.linalg.norm(d), d / np.linalg.norm(d)
+        x = np.array([z[2], 0, -z[0]])
+        x *= np.sign(x @ ((a0 + a1) / 2 - at))
+        deep = min(8.0, rx_ * 0.6)
+        m.collide((deep, 4, L + 0.06), (a0 + a1) / 2 - x * deep / 2 - [0, 2, 0], np.column_stack([x, [0, 1, 0], np.cross(x, [0, 1, 0])]))
+    n = max(5, round(2 * rz_ / 5))
+    e = np.linspace(-1, 1, n + 1) * (rz_ - 2.5)
+    out = P - at
+    for z0, z1 in zip(e, e[1:]):
+        half = [np.abs(out[np.sign(out[:, 0]) == s][np.argsort(np.abs(out[np.sign(out[:, 0]) == s, 2] - z))[:2], 0]).min() for z in (z0, z1) for s in (-1, 1)]
+        w = max(1.0, min(half) - 0.3)
+        m.collide((2 * w, 4, z1 - z0 + 0.02), at + [0, -2, (z0 + z1) / 2])
     p.own_mesh(name, m)
 
 
@@ -79,10 +99,11 @@ def _quad_box(m, c, centre, t, grow=0.1):
 
 
 def crust(m, fn, u, v, centre, t=0.35, out=(0.72, 0.70, 0.64), ins=(0.46, 0.50, 0.50), out_fn=None, ins_fn=None,
-          bu=6, bv=12, doors=(), arches=(), windows=(), keep=None, mats=(SHELL, "blue_grey"), solid=True):
+          bu=6, bv=12, doors=(), arches=(), windows=(), keep=None, mats=(SHELL, "blue_grey"), solid=True, low=1):
     """Shell from fn(U, V) -> inside surface. u and v are the ends of each range.
     doors and windows are (u0, u1, v0, v1). Doors leave a gap in the solid boxes, windows do not.
     A door's square hole is closed up to its arch by the matching (angle, width, height, axis) in `arches`.
+    bu may be the list of heights at which the boxes part, for keeping slopes well away from 45 degrees.
     `keep(U, V)` breaks bits off, in both the look and the boxes."""
     centre = np.asarray(centre, float)
     if abs(v[1] - v[0]) == 360:  # a closed shell: join its ends where no opening is cut
@@ -109,11 +130,15 @@ def crust(m, fn, u, v, centre, t=0.35, out=(0.72, 0.70, 0.64), ins=(0.46, 0.50, 
     surf(m, mats[0], outer, U, V, centre, color=paint(out, out_fn), keep=stay)
     surf(m, mats[1], fn, U, V, centre, True, color=paint(ins, ins_fn), keep=stay)
     if solid:
-        P, Q = grid(u, bu + 1, 0, doors), grid(v, bv + 1, 2, doors)
+        P, Q = grid(u, bu + 1, 0, doors) if isinstance(bu, int) else np.unique(np.concatenate([bu, *[c[:2] for c in doors]]).clip(*u)), grid(v, bv + 1, 2, doors)
+        floor = float(fn(np.array(P[0]), np.array(Q[0]))[1])
         for a0, a1 in zip(P, P[1:]):
             for b0, b1 in zip(Q, Q[1:]):
-                if stay(np.array((a0 + a1) / 2), np.array((b0 + b1) / 2), doors):
-                    _quad_box(m, np.array([[fn(np.array(a), np.array(b)) for b in (b0, b1)] for a in (a0, a1)]), centre, t)
+                if not stay(np.array((a0 + a1) / 2), np.array((b0 + b1) / 2), doors):
+                    continue
+                k = low if fn(np.array(a0), np.array(b0))[1] - floor < 2.4 else 1       # finer where people walk into it
+                for c0, c1 in zip(np.linspace(b0, b1, k + 1), np.linspace(b0, b1, k + 1)[1:]):
+                    _quad_box(m, np.array([[fn(np.array(a), np.array(b)) for b in (c0, c1)] for a in (a0, a1)]), centre, t)
     skins = ((lambda A, B: outer(A, B), mats[0], False, out, out_fn), (fn, mats[1], True, ins, ins_fn))
     for hole in windows:
         glass(m, fn, outer, hole, centre, skins)
@@ -313,7 +338,7 @@ def ramp(m, r_out, width, y0, y1, a0, a1, rail=(True, False), step=8.0, mat="blu
         c = at((u0 + u1) / 2, 0.5)
         yaw = a0 + (a1 - a0) * (u0 + u1) / 2
         L = r_out(y0 + (y1 - y0) * u0) * math.radians(abs(a1 - a0) / n) * 1.04
-        m.collide((L, 0.24, width), c - [0, 0.12, 0], ry(yaw))
+        m.collide((L, 0.42, width), c - [0, 0.21, 0], ry(yaw))
         for V, on in ((1, rail[0]), (0, rail[1])):
             if on and k:
                 m.collide((L, 1.3, 0.25), at((u0 + u1) / 2, V + (0.13 if V else -0.13) / width, 0.6), ry(yaw))
@@ -434,7 +459,7 @@ def rg_lamp(m):
     solid_along(m, p[::4], np.linspace(0.19, 0.08, len(p))[::4], 3.5)
 
 
-@piece(far=60)
+@piece(far=45, tol=0.0025)
 def rg_bedroll(m):
     """A made-up mattress on a groundsheet, with a lantern, a mug and a pack at the head."""
     puck(m, "leather", oval(2.25, 1.05, 8, n=48), [(0, 0.0), (0.004, 0.012)], color=0.6, bottom=False)
