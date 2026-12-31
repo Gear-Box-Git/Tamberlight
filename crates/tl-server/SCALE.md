@@ -10,7 +10,7 @@ target/release/examples/load game battle 500     # the world alone, no network
 target/release/examples/load net battle 500 10   # the real program and 500 real clients
 ```
 
-Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every gun firing), `close` (a fight within 500 m), `hall` (everyone on foot on one pad), `spread` (groups of ten far apart) and `join`. `TL_SERVER=path` runs another build of the server, to compare.
+Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every gun firing), `close` (a fight within 500 m), `hall` (everyone on foot on one pad), `spread` (groups of ten far apart), `join`, and two fights on foot with everybody firing: `gunfight` on one pad and `squads` in groups of twenty kilometres apart. `TL_SERVER=path` runs another build of the server, to compare.
 
 ## Numbers so far
 
@@ -35,6 +35,25 @@ With `--preview combat` and everybody holding the trigger, 500 connections still
 Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds.
 
 `load long close 22 36000` plays ten hours as fast as it can. On the combat branch, before it was merged, 22 fighting ships held 21.5 MB at the start, 22.1 after an hour and 22.4 at the end. That run has no network, jobs or trading.
+
+## Fights on foot
+
+The world alone with `--preview fight`, everybody firing, on 31 December 2026 in the same container. Three things made the difference: wind over land is remembered for a few metres round, a crime needs only one witness so the search stops at the first, and from 32 people on, walking and looking are shared between all processors.
+
+| Mean ms a tick | Before | After |
+|---|---|---|
+| 100 on one pad | 24 | 8 |
+| 500 in groups of twenty | 62 | 27 |
+| 500 on one pad | over 250 | 63 |
+
+So 500 people packed on one pad do not fit in a tick on this machine. Most of what is left is working out who can see whom.
+
+## Everything on, for a long time
+
+`cargo run --release -p tl-server --example soak -- 500 40` plays 40 minutes with every unfinished feature on: a fifth trade, craft, take jobs and form parties, a fifth fight in ships and the rest fly. It prints memory, the save's size, tick times and traffic as it goes.
+
+- Traffic and the server's own memory hold steady. Memory shown by the program does grow, because the pretend players remember the lists of orders and contracts they are sent.
+- The save grows by about 0.35 MB a minute, some 350 bytes for each transaction. The ledger keeps its history, and two rows for each item that ever was, for good. How long to keep history has not been decided.
 
 ## Still to be shown on a real server machine
 
