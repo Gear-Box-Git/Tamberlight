@@ -64,6 +64,20 @@ def steps(d, g, shown):
     return bad
 
 
+def close_by(t, lo, hi, long=1.0):
+    """The triangles that reach into a box, with long ones cut in four until only the parts of them near it are left.
+    On a big hull one triangle can be 100 m long, and points all over it would fill the memory."""
+    done = []
+    while len(t):
+        t = t[np.all((t.max(1) > lo) & (t.min(1) < hi), 1)]
+        big = np.ptp(t, 1).max(1) > long
+        done.append(t[~big])
+        a, b, c = t[big].transpose(1, 0, 2)
+        ab, bc, ca = (a+b)/2, (b+c)/2, (c+a)/2
+        t = np.stack([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca], 1).reshape(-1, 3, 3)
+    return np.concatenate(done) if done else t
+
+
 def poking(d, g, out):
     """Parts of a shut outer door, other than its skin, that a person facing it from outside can see."""
     door = next(x for x in d["doors"] if x["group"] == g)
@@ -72,6 +86,7 @@ def poking(d, g, out):
     if not mine:
         return []
     reach = max(2.0, *door["size"])
+    fine = max(CELL, reach/125)                                      # a hangar door of 30 m needs no 4 cm grid
     skin = max(mine, key=lambda k: area(out[k])[1].sum())
     n, a = area(out[skin])
     way = np.eye(3)[int(np.argmax((np.abs(n)*a[:, None]).sum(0)))]    # square to the door, and away from the rooms
@@ -82,11 +97,12 @@ def poking(d, g, out):
     for k, t in out.items():
         t = t[np.all((t.max(1) > pos-reach) & (t.min(1) < pos+reach), 1)]
         if len(t):
-            pts[k] = samples(t, CELL*.6)
+            t = close_by(t, pos-2*reach, pos+2*reach)
+            pts[k] = samples(t, fine*.6)
     p = np.concatenate(list(pts.values()))
     who = np.concatenate([np.full(len(q), i) for i, q in enumerate(pts.values())])
-    cell = np.floor((p[:, side]-pos[side]+2*reach)/CELL).astype(int)
-    wide = int(4*reach/CELL)+2
+    cell = np.floor((p[:, side]-pos[side]+2*reach)/fine).astype(int)
+    wide = int(4*reach/fine)+2
     ok = np.all((cell >= 0) & (cell < wide), 1)
     p, who, cell = p[ok], who[ok], cell[ok]
     key, high = cell[:, 0]*wide+cell[:, 1], p@way
@@ -98,8 +114,8 @@ def poking(d, g, out):
         top = np.full(wide*wide, -np.inf)
         np.maximum.at(top, key[~me], high[~me])
         vis = high[me] > top[key[me]]+.004
-        m2 = len(np.unique(key[me][vis]))*CELL**2
-        part = m2/max(1e-9, len(np.unique(key[me]))*CELL**2)
+        m2 = len(np.unique(key[me][vis]))*fine**2
+        part = m2/max(1e-9, len(np.unique(key[me]))*fine**2)
         if m2 > .01 and k != skin and part < .5:
             at = np.round(p[me][vis].mean(0), 2).tolist()
             bad.append(f"{g}: {k} pokes out of the shut door near {at}, {part:.0%} of it")

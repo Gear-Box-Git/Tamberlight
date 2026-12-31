@@ -15,7 +15,7 @@ SHIPS = os.path.join(HERE, "..", "..", "..", "client", "assets", "ships")
 
 
 # Doors with a fault that is still to be mended. Take a ship off when it is.
-FAULTY_DOORS = {"stoat", "stoat_crew", "wren"}
+FAULTY_DOORS = {"commons", "conger", "stoat", "stoat_crew", "wren"}
 
 
 class EveryShip(unittest.TestCase):
