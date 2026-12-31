@@ -162,7 +162,7 @@ func _run() -> void:
 		v.update({"throttle": 1, "lift": 1, "speed": 300, "air_density": 1}, 0.0)
 		spin(v, {})
 
-		for q in 3:
+		for q in 4:
 			v.quality = q
 			ok(v.particle_budget() <= 1500, "particle budget at quality %d" % q)
 		v.quality = 0
@@ -192,8 +192,48 @@ func _run() -> void:
 	ok(f.get_child(0).visible and f.get_child(0).global_position.is_equal_approx(Vector3(2, 1.02, 2)), "footstep puff")
 	f.free()
 	ok(FootS.breath_material().shader != null, "breath material")
+	_quality()
 	for t in 40:
 		var b: float = FootS.breath_level(t * 0.3, 0.5, 1.0)
 		ok(b >= 0.0 and b <= 1.0, "breath range")
 	print("vfx: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
+
+
+class Skies:
+	extends Node
+	signal spawned(id: int, info: Dictionary)
+	signal despawned(id: int)
+	signal state_changed(id: int, state: Dictionary)
+	signal disconnected(why: String)
+	func transform_of(_id: int) -> Transform3D: return Transform3D.IDENTITY
+
+
+## Choosing Low must never let anyone see better through dust. lab/cover.gd checks the same by drawing it.
+func _quality() -> void:
+	for thick: float in [0.10, 0.25, 0.42]:
+		var cover := []
+		for q in 4:
+			# What a cloud blocks goes by billows x area x log of what each lets through.
+			cover.append(-log(1.0 - ShipVfxS.billow_density(thick, q)) * ShipVfxS.BILLOWS[q] * pow(ShipVfxS.BILLOW_SIZE[q], 2.0))
+		for q in 4:
+			ok(absf(cover[q] / cover[2] - 1.0) < 0.02, "dust blocks the same at quality %d" % q)
+	var game := Skies.new()
+	root.add_child(game)
+	var all := VfxRoot.new()
+	root.add_child(all)
+	all.listen_to(game)
+	var ship_info := {"kind": {"type": "Ship"}}
+	game.spawned.emit(1, ship_info)
+	for q in 4:
+		all.set_quality(q)
+		game.spawned.emit(2, ship_info)
+		ok(all.ships[1].quality == q and all.ships[2].quality == q, "quality %d reaches ships old and new" % q)
+		var v: ShipVfx = all.ships[2]
+		spin(v, {"lift": 0.7, "air_density": 0.9, "height": 5.0}, 4.0)
+		ok(v.dust.amount == ShipVfxS.BILLOWS[q], "billow count follows quality")
+		var density: float = (v.dust.material_override as ShaderMaterial).get_shader_parameter("density")
+		ok(absf(density - ShipVfxS.billow_density(lerpf(0.10, 0.42, v.dust_amount), q)) < 0.001, "billow thickness follows quality")
+		ok(v.main_light.shadow_enabled == (q == 3), "only ultra casts engine shadows")
+	all.free()
+	game.free()
