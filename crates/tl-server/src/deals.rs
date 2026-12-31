@@ -412,14 +412,14 @@ impl Deals {
         Ok(())
     }
 
-    /// A trading job counts what is bought where it starts and what is sold where it ends. Otherwise
+    /// A trading or mining job counts what is bought where it starts and what is sold where it ends. Otherwise
     /// the bonus could be had without flying anywhere. If the server stops between a sale and this, the
     /// sale stands but that crate is not counted.
     #[allow(clippy::too_many_arguments)]
     fn traded<S: Storage>(&self, jobs: &mut Jobs<S>, port: &Port, ctx: Ctx, who: AccountId, verb: Verb, good: &str, kg: i64) -> Result<(), JobError> {
         let on: Vec<u64> = jobs
             .jobs_of(who)
-            .filter(|j| jobs.content().def(&j.def).is_some_and(|d| d.work == Work::Trading))
+            .filter(|j| jobs.content().def(&j.def).is_some_and(|d| matches!(d.work, Work::Trading | Work::Mining)))
             .filter(|j| station_of(jobs, if verb == Verb::Buy { &j.from } else { &j.to }) == Some(port.station))
             .map(|j| j.id)
             .collect();
