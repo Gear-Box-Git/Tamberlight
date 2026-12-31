@@ -20,6 +20,7 @@ BLUE, SAGE, TOWEL = pal("#50627A", .92), pal("#6E8A74", .8), pal("#B8602C", .92)
 SHEET, WORKTOP, SOIL = pal("#CFC8B8", .92), pal("#4A4947", .35, .5), pal("#3A2A1E", .95)
 LEAF, LEAF2, MUG = pal("#4F6B3C", .7), pal("#3C5630", .7), pal("#A8321F", .35)
 PAPER, PAPER2, NAVY = pal("#E3DDCB", .85), pal("#C8B98E", .85), pal("#2C3948", .8)
+PLATE = pal("#7C7B74", .68, .15)                        # painted backing plate, not bare steel
 PORCELAIN, CUSHION, CHROME = pal("#E8E6E0", .2), pal("#5B6570", .85), pal("#B9B8B4", .2, 1)
 
 
@@ -156,7 +157,7 @@ class Kit:
     def strips(self, xs, ss, z, length=.9):
         for x in xs:
             for s in ss:
-                self.put(P.box(.2, length+.1, .05, GREY, .012, (0, 0, -.02)).join(P.box(.13, length, .012, "light", 0, (0, 0, -.047))), x, s, z)
+                self.put(P.box(.2, length+.1, .05, GREY, .012, (0, 0, -.024)).join(P.box(.13, length, .012, "light", 0, (0, 0, -.051))), x, s, z)
 
     def alarm_light(self, x, s, z, room=None, along="x"):
         a, b = (.5, .06) if along == "x" else (.06, .5)
@@ -350,18 +351,52 @@ def valve(r=.09, mat=RED):
 TITLES = ("tern_manual", "hats", "winds", "patience", "soup", "strike", "rocks", "ghost", "knots", "law", "love", "race", "garden", "medic", "stars", "cards")
 
 
-def books(n=6, seed=1, deep=.13):
-    """A row of books along X from 0, spines facing -Y. No title comes twice in a row of them."""
+def books(n=6, seed=1, deep=.13, rack=True):
+    """A row of books along X from 0, spines facing -Y, some leaning on their neighbours, in a steel rack with a bar across the front.
+    No title comes twice in a row of them. rack=False only for a shelf that has a rail and ends of its own."""
     rng = np.random.default_rng(seed)
-    m, x = Mesh(), 0
-    for t in rng.permutation(TITLES)[:n]:
+    m, x, z = Mesh(), 0, .002 if rack else 0
+    lean = {n-1} if n < 5 else {n-1, n-2} if rng.random() < .6 else {n-1}    # the last ones have room to tip
+    angle, tall = 0, 0
+    for i, t in enumerate(rng.permutation(TITLES)[:n]):
         w, h = paper_size("tern", "book_"+t)
         h *= rng.uniform(.85, 1.1)
-        c = pal(paper_colour("tern", "book_"+t), .8)
-        m.join(P.box(w*.96, deep, h, c, .002, (x+w/2, 0, h/2)))
-        m.join(P.box(w*.7, deep*.94, .010, PAPER, 0, (x+w/2, 0, h-.004)))
-        m.join(spine("tern", "book_"+t, w*.96-.005, h-.005).at(x+w/2, -deep/2-.0006, .0025))
-        x += w
+        d = deep*rng.uniform(.88, 1)
+        one = book(t, w*.96, h, d).at(w*.48, (deep-d)/2-.004*rng.random(), 0)
+        if i in lean:                                       # its top corner rests on the book before it
+            if not angle:
+                angle = math.radians(rng.uniform(7, 13))
+                x += min(tall, h*math.cos(angle))*math.tan(angle)
+            m.join(one.turned("y", -math.degrees(angle)).at(x, 0, z))
+            x += w*.965/math.cos(angle)
+        else:
+            m.join(one.at(x, 0, z))
+            x += w
+        tall = h
+    return m.join(book_rack(x+.006, deep)) if rack else m
+
+
+def book(title, w, h, deep=.13):
+    """One book, centred on X and Y, standing on z = 0 with its spine to -Y: two boards, a spine, and a block of pages set in from them."""
+    c, t = pal(paper_colour("tern", "book_"+title), .8), .0026
+    m = Mesh()
+    for s in (-1, 1):
+        m.join(P.box(t, deep-.006, h, c, 0, (s*(w/2-t/2), .003, h/2)))
+    m.join(P.box(w, .0055, h, c, .0022, (0, -deep/2+.00275, h/2)))
+    m.join(P.box(w-2*t-.0004, deep-.013, h-.009, PAPER, 0, (0, -.0008, h/2)))
+    return m.join(spine("tern", "book_"+title, w-.0055, h-.006).at(0, -deep/2-.0008, .003))
+
+
+def book_rack(length, deep=.13, mat=None, h=.115):
+    """Folded steel tray for a row of books from x = 0 to `length`: base, two ends, a back lip and a bar in front to hold them in a turn."""
+    mat = mat or pal("#4B4E4C", .55, .4)
+    m = P.box(length+.004, deep+.004, .002, mat, 0, (length/2, 0, .001))
+    y0, y1 = -deep/2-.012, deep/2+.002
+    for x in (-.002, length+.002):
+        side = [(y0, 0), (y1, 0), (y1, h), (y0+.045, h), (y0+.018, h-.010), (y0, h-.045)]
+        m.join(P.slab(side, -.0012, .0012, mat).moved(np.array([[0, 0, 1, x], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
+    m.join(P.box(length+.004, .002, .030, mat, 0, (length/2, y1-.001, .016)))
+    m.join(P.tube([(-.006, y0+.005, .052), (length+.006, y0+.005, .052)], .0032, CHROME, 8))
     return m
 
 

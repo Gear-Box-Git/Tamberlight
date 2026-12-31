@@ -305,7 +305,7 @@ def door_frame(w, h, depth=.14, mat=GREY, bar=.09):
     """Frame for a w x h opening, standing on z = 0, opening along Y."""
     m = box(bar, depth, h+bar, mat, .012, (-w/2-bar/2, 0, (h+bar)/2))
     m.join(box(bar, depth, h+bar, mat, .012, (w/2+bar/2, 0, (h+bar)/2)))
-    return m.join(box(w, depth, bar, mat, .012, (0, 0, h+bar/2)))
+    return m.join(box(w+.03, depth-.002, bar-.001, mat, .012, (0, 0, h+(bar-.001)/2)))      # let into the posts, or light shows at the corners
 
 
 def rail(points, r=.02, mat=YELLOW, posts=True, floor=None):

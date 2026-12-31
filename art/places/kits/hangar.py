@@ -679,11 +679,11 @@ def fl_bed(m):
     for x in (-0.9, -0.1):
         m.prism("steel_satin", [(0, -0.12), (0, 0), (0.17, 0)], 0.006, (x, 1.486, 0), np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float) @ np.diag([1, 1, 1.0]))
     g = np.random.default_rng(8)
-    x = -0.95
+    x, shelf = -0.95, []
     for c, t in (("#7A2C22", "TIDES"), ("#3B4854", "ENGINE CARE"), ("#8C6B2A", "FAR ROADS"), ("#24474A", "VANTRY"), ("#C1B69F", "LETTERS"), ("#5A2A22", "KNOTS"), ("#2C4A36", "PLANTS"), ("#33363B", "LAW OF SPACE")):
         w, h = 0.024 + 0.02 * g.random(), 0.19 + 0.05 * g.random()
-        pp.book(m, (x + w / 2, 1.514, 0.105), w, h, 0.15, c, t)
-        x += w + 0.0015
+        shelf.append((w, h, c, t))
+    pp.book_rack(m, (x, 1.514, 0.105), shelf, 0.15)
     m.box("timber", (0.13, 0.16, 0.012), (-0.22, 1.596, 0.09), rx(-10), bevel=0.003)
     m.printed("workshop", "photo", at=(-0.22, 1.597, 0.0965), rot=rx(-10), hold="flat", shadow=False)
     m.cyl("steel_clean", 0.035, 0.012, (-0.86, 1.22, 0), rx(90), seg=20)

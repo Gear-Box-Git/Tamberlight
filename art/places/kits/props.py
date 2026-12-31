@@ -177,7 +177,7 @@ def hob(m, w=0.6, d=0.46):
     """Glass hob let into the worktop: four ringed plates of two sizes, a marked touch strip, one plate still warm."""
     m.box("steel_clean", (w + 0.012, 0.004, d + 0.012), (0, 0.002, 0), bevel=0.0015)
     m.box("enamel", (w, 0.006, d), (0, 0.004, 0), bevel=0.002, color="#0B0C0D")
-    y = 0.0072
+    y = 0.0080
     ring = lambda r, x, z, c, t=0.0016: m.lathe("plastic", [(r - t, y), (r + t, y)][::-1], (x, 0, z), seg=40, color=c)
     for x, z, r in ((-0.155, -0.105, 0.09), (0.155, -0.105, 0.075), (-0.155, 0.095, 0.075), (0.155, 0.095, 0.09)):
         for k in (1.0, 0.62):
@@ -521,6 +521,32 @@ def book(m, at, w, h, d, color, title=""):
         m.box("plastic", (w * 0.96, 0.003, 0.0006), (x, y + h * k, z + d / 2 + 0.0002), bevel=0, color="#C8A860")
     if title:
         m.text("plastic", title, min(w * 0.42, h * 0.62 / len(title) / 0.5), (x - w * 0.18, y + h * 0.5, z + d / 2 + 0.0002), rz(-90), 0.0004, color="#D8C79A")
+
+
+def book_rack(m, at, books, d=0.15, lean=2, angle=8.0, color="#4B4E4C"):
+    """A row of books from x = 0 at `at`, the last `lean` tipped against the rest, in a folded steel tray with a bar across the front.
+    books: (width, height, colour, title). Returns how long it is."""
+    x0, y0, z0 = at
+    x, tall, a = 0.0, 0.0, math.radians(angle)
+    for i, (w, h, c, t) in enumerate(books):
+        q = Mesh()
+        book(q, (w / 2, 0, 0), w, h, d, c, t)
+        if i < len(books) - lean or not tall:
+            m.merge(q, (x0 + x, y0 + 0.002, z0))
+            x += w + 0.001
+        else:
+            if i == len(books) - lean:  # its top corner rests on the last upright book
+                x += min(tall, h * math.cos(a)) * math.tan(a)
+            m.merge(q, (x0 + x, y0 + 0.002, z0), rz(angle))
+            x += w / math.cos(a) + 0.0005
+        tall = h
+    n = x + 0.004
+    m.box("satin", (n, 0.002, d + 0.006), (x0 + n / 2, y0 + 0.001, z0), bevel=0, color=color)
+    m.box("satin", (n, 0.03, 0.002), (x0 + n / 2, y0 + 0.016, z0 - d / 2 - 0.002), bevel=0, color=color)
+    for s in (-0.0015, n + 0.0015):
+        m.box("satin", (0.003, 0.11, d + 0.022), (x0 + s, y0 + 0.055, z0 + 0.008), bevel=0.001, color=color)
+    m.rod("steel_clean", (x0 - 0.007, y0 + 0.05, z0 + d / 2 + 0.013), (x0 + n + 0.007, y0 + 0.05, z0 + d / 2 + 0.013), 0.0032, seg=10, caps=True)
+    return n
 
 
 @put
