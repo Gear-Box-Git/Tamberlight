@@ -6,14 +6,16 @@
  "ground": -2.088,
  "flies": ["wings", "vtol"],
  "motions": [
-  {"part": "door_entry", "group": "door_entry", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": 2.3917, "start": 0.0, "end": 1.0, "rest": 0},
+  {"part": "door_entry", "group": "door_entry", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": 2.3917, "start": 0.0, "end": 0.9, "rest": 0},
+  {"part": "door_entry_rail_aft1", "group": "door_entry", "kind": "turn", "axis": [-0.1308, 0.9914, 0.0], "amount": 1.41372, "start": 0.9, "end": 1.0, "rest": 1},
+  {"part": "door_entry_rail_fore1", "group": "door_entry", "kind": "turn", "axis": [-0.1308, 0.9914, 0.0], "amount": -1.53589, "start": 0.9, "end": 1.0, "rest": 1},
   {"part": "gear_door_nose_1", "group": "gear", "kind": "turn", "axis": [-0.0251, 0.0691, -0.9973], "amount": -1.65806, "start": 0.0, "end": 0.35, "rest": 0},
   {"part": "gear_door_nose_2", "group": "gear", "kind": "turn", "axis": [0.0251, 0.0691, -0.9973], "amount": 1.65806, "start": 0.0, "end": 0.35, "rest": 0},
-  {"part": "gear_nose", "group": "gear", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": 1.5708, "start": 0.3, "end": 1.0, "rest": 1},
+  {"part": "gear_nose", "group": "gear", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": 1.47113, "start": 0.3, "end": 1.0, "rest": 1},
   {"part": "gear_door_right", "group": "gear", "kind": "turn", "axis": [0.15, -0.1696, -0.974], "amount": -1.65806, "start": 0.0, "end": 0.35, "rest": 0},
-  {"part": "gear_right", "group": "gear", "kind": "turn", "axis": [0.8682, 0.4961, 0.0], "amount": 1.5708, "start": 0.3, "end": 1.0, "rest": 1},
+  {"part": "gear_right", "group": "gear", "kind": "turn", "axis": [0.8631, 0.4932, -0.1085], "amount": 1.75845, "start": 0.3, "end": 1.0, "rest": 1},
   {"part": "gear_door_left", "group": "gear", "kind": "turn", "axis": [-0.15, -0.1696, -0.974], "amount": 1.65806, "start": 0.0, "end": 0.35, "rest": 0},
-  {"part": "gear_left", "group": "gear", "kind": "turn", "axis": [0.8682, -0.4961, 0.0], "amount": 1.5708, "start": 0.3, "end": 1.0, "rest": 1},
+  {"part": "gear_left", "group": "gear", "kind": "turn", "axis": [0.8631, -0.4932, 0.1085], "amount": 1.75845, "start": 0.3, "end": 1.0, "rest": 1},
   {"part": "hatch_lift_1", "group": "lift", "kind": "turn", "axis": [-0.0201, 0.0163, -0.9997], "amount": 1.8326, "start": 0, "end": 1, "rest": 0},
   {"part": "hatch_lift_2", "group": "lift", "kind": "turn", "axis": [0.0201, 0.0163, -0.9997], "amount": -1.8326, "start": 0, "end": 1, "rest": 0},
   {"part": "hatch_lift_3", "group": "lift", "kind": "turn", "axis": [0.0791, -0.1005, -0.9918], "amount": 1.8326, "start": 0, "end": 1, "rest": 0},
@@ -59,7 +61,7 @@
   {"name": "helm", "label": "Helm", "min": [-0.8548, -0.78, -6.0], "max": [0.8548, 1.3, -2.7], "deck": 0}
  ],
  "doors": [
-  {"name": "door_entry", "pos": [1.2069, -0.78, -2.0], "size": [0.88, 1.96], "joins": ["cabin", "outside"], "airtight": true, "group": "door_entry", "seconds": 4},
+  {"name": "door_entry", "pos": [1.2069, -0.78, -2.0], "size": [0.88, 1.96], "joins": ["cabin", "outside"], "airtight": true, "group": "door_entry", "seconds": 4, "buttons": [[1.4361, -0.5, -2.62]]},
   {"name": "door_works", "pos": [0.0, -0.78, 2.0], "size": [0.82, 1.97], "joins": ["works", "cabin"], "airtight": false, "group": "door_works", "seconds": 0.8}
  ],
  "seats": [
@@ -90,7 +92,8 @@
   {"name": "light_works", "pos": [0.0, 1.08, 3.0], "color": "#FFD9A8", "energy": 0.5, "range": 4, "group": "cabin", "fires": null},
   {"name": "light_cabin_1", "pos": [0.0, 1.08, 1.0], "color": "#FFD9A8", "energy": 0.55, "range": 4, "group": "cabin", "fires": null},
   {"name": "light_cabin_2", "pos": [0.0, 1.08, -1.0], "color": "#FFD9A8", "energy": 0.55, "range": 4, "group": "cabin", "fires": null},
-  {"name": "light_helm", "pos": [0.0, 1.08, -3.1], "color": "#FFD9A8", "energy": 0.8, "range": 4, "group": "cabin", "fires": null}
+  {"name": "light_helm", "pos": [0.0, 1.08, -3.1], "color": "#FFD9A8", "energy": 0.8, "range": 4, "group": "cabin", "fires": null},
+  {"name": "light_door_entry_button", "pos": [1.5261, -0.32, -2.62], "color": "#FFE9C4", "energy": 0.5, "range": 2.2, "group": "cabin", "fires": null}
  ],
  "solids": [
   {"pos": [1.1569, 0.2, -2.0], "half": [0.07, 0.98, 0.45], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_entry", "when": "shut"},
@@ -101,7 +104,7 @@
   {"pos": [0.7478, 0.7, 3.0], "half": [0.15, 0.58, 0.95], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-0.7367, -0.33, 3.0], "half": [0.15, 0.45, 0.95], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-0.7478, 0.7, 3.0], "half": [0.15, 0.58, 0.95], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
-  {"pos": [0.0, 0.25, 3.95], "half": [0.8908, 1.03, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [0.0, 0.25, 3.95], "half": [0.9309, 1.03, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.8256, -0.22, 2.4], "half": [0.27, 0.56, 0.17], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
   {"pos": [-0.8256, -0.22, 2.4], "half": [0.27, 0.56, 0.17], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.7417, -0.22, 2.98], "half": [0.27, 0.56, 0.17], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
@@ -119,16 +122,16 @@
   {"pos": [-1.0627, 0.71, 0.7875], "half": [0.15, 0.59, 1.1625], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-1.2469, -0.33, -1.5375], "half": [0.15, 0.45, 1.1625], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-1.1188, 0.71, -1.5375], "half": [0.15, 0.59, 1.1625], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
-  {"pos": [-0.7627, 0.26, 2.0], "half": [0.3527, 1.04, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [-0.7804, 0.26, 2.0], "half": [0.3704, 1.04, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, 1.245, 2.0], "half": [0.41, 0.055, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, -0.84, 2.0], "half": [0.51, 0.06, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "floor", "door": null, "when": null},
   {"pos": [0.0, 0.205, 2.0], "half": [0.41, 0.985, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_works", "when": "shut"},
-  {"pos": [0.7627, 0.26, 2.0], "half": [0.3527, 1.04, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
-  {"pos": [-0.68, -0.53, 0.85], "half": [0.4, 0.25, 0.98], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
+  {"pos": [0.7804, 0.26, 2.0], "half": [0.3704, 1.04, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [-0.68, -0.53, 0.85], "half": [0.42, 0.25, 0.98], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.8, -0.32, -0.72], "half": [0.575, 0.46, 0.275], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.82, -0.36, 0.25], "half": [0.28, 0.42, 0.2], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
-  {"pos": [0.8, 0.07, 1.55], "half": [0.3, 0.85, 0.2], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
-  {"pos": [-0.72, -0.38, -0.8], "half": [0.35, 0.4, 0.31], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
+  {"pos": [0.86, -0.39, 1.5], "half": [0.33, 0.39, 0.19], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
+  {"pos": [-0.66, -0.38, -0.8], "half": [0.37, 0.4, 0.35], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
   {"pos": [-0.82, -0.53, -1.5], "half": [0.18, 0.25, 0.18], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [-0.86, -0.22, -2.08], "half": [0.25, 0.56, 0.15], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.0, -0.84, -4.35], "half": [1.1984, 0.06, 1.65], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "floor", "door": null, "when": null},
@@ -152,10 +155,10 @@
   {"pos": [-0.6294, 0.71, -5.01], "half": [0.15, 0.59, 0.33], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-0.8655, -0.33, -5.67], "half": [0.15, 0.45, 0.33], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-0.17, 0.71, -5.67], "half": [0.15, 0.59, 0.33], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
-  {"pos": [-0.8604, 0.26, -2.7], "half": [0.3354, 1.04, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [-0.8654, 0.26, -2.7], "half": [0.3404, 1.04, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, 1.255, -2.7], "half": [0.525, 0.045, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, -0.84, -2.7], "half": [0.625, 0.06, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "floor", "door": null, "when": null},
-  {"pos": [0.8604, 0.26, -2.7], "half": [0.3354, 1.04, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [0.8654, 0.26, -2.7], "half": [0.3404, 1.04, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-0.42, -0.505, -3.95], "half": [0.25, 0.275, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.42, -0.505, -3.95], "half": [0.25, 0.275, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.0, -0.4, -4.95], "half": [0.66, 0.38, 0.18], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
@@ -175,5 +178,6 @@
  "entries": [
   {"name": "entry", "pos": [3.432, -2.088, -2.0], "group": "door_entry"}
  ],
+ "turrets": [],
  "marks": {}
 }
