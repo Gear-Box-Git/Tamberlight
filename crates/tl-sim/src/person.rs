@@ -180,7 +180,8 @@ impl Around<'_> {
         self.seen_from(ship, s.frame).filter(|(p, _)| p.pos.distance_squared(s.pos) < SHIP * SHIP)
     }
 
-    fn outside_frame(&self, pose: &Pose) -> FrameId {
+    /// What someone out in the open here is measured from.
+    pub fn outside_frame(&self, pose: &Pose) -> FrameId {
         let mut last = None;
         for b in scene() {
             if last == Some(b.pose.frame) {
