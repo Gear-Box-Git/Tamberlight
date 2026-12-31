@@ -12,7 +12,7 @@ extends SceneTree
 const PORT := 28311
 const ADDRESS := "127.0.0.1:28311"
 
-var ui: UiRoot
+var ui: CanvasLayer ## a UiRoot, but naming it here would load it before the Game node is known
 var game: Node
 var ok := true
 var _servers: Array[int] = []
