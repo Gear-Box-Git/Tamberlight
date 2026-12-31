@@ -207,7 +207,7 @@ func refresh() -> void:
 func _fill_groups() -> void:
 	UiKit.clear(_groups)
 	for g in GROUPS:
-		var b := UiFillButton.make(UiKit.label(g, "Strong" if g == group else "Body"), func() -> void:
+		var b := UiFillButton.make(UiKit.wrapped(g, "Strong" if g == group else "Body"), func() -> void:
 			group = g
 			refresh(), "group:" + g)
 		b.toggle_mode = true
