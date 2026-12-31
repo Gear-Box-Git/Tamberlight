@@ -4,7 +4,7 @@ use crate::scene::{indoors, inside};
 use glam::DVec3;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{Ground, ShipSpec, ShipState};
-use tl_world::{Env, Environment, World};
+use tl_world::{data::Kind, Env, Environment, World};
 
 /// Moves a ship from the tick before `tick` to `tick`.
 pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
@@ -21,11 +21,26 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     env.ground = land_under(world, &ship.pose, tick);
     indoors(world, &ship.pose, &mut env, tick);
     inside(doors.1.iter().map(|s| &*s.built), world, &ship.pose, &mut env, tick);
+    env.crowded = crowded(world, ship, &env, spec, tick);
     let from = ship.pose;
     let plotted = fly(ship, &env);
     stop_at_walls(world, doors, ship, from, spec, tick);
     let to = frame_for_ship(world, ship, plotted, tick);
     change_ship_frame(world, ship, to, tick);
+}
+
+/// Room to leave round a station's own size before a ship turns by itself, metres.
+const ELBOW_ROOM: f64 = 200.0;
+
+/// Whether the ship could hit something by turning on the spot.
+fn crowded(world: &World, ship: &ShipState, env: &Env, spec: &ShipSpec, tick: Tick) -> bool {
+    let length = spec.size.max_element();
+    if env.ground.is_some_and(|g| g.height < length) {
+        return true;
+    }
+    let Some((here, _)) = world.change_frame(&ship.pose, &Velocity::default(), FrameId::System, tick) else { return false };
+    let mut stations = world.bodies().iter().filter(|b| b.kind == Kind::Station);
+    stations.any(|b| world.body_pose(b.id, tick).pos.distance(here.pos) < b.radius + length + ELBOW_ROOM)
 }
 
 /// Higher than this and nobody needs to know what is below.
@@ -113,6 +128,30 @@ mod tests {
         assert_eq!(frames, [FrameId::System, FrameId::Body(body::ORU)]);
         // The pad came along: still at Oru's centre.
         assert!(s.landing.unwrap().pos.length() < 0.01);
+    }
+
+    #[test]
+    fn a_plotted_ship_does_not_turn_or_light_inside_a_station() {
+        let (world, spec) = (World::tamber(), ShipSpec::tern());
+        let home = crate::pads(body::CORRIN)[0];
+        let out = home.pos.normalize();
+        for (pose, free) in [
+            (Pose { pos: home.pos + home.up() * spec.standing_height(), ..home }, false),
+            (Pose { pos: home.pos + home.up() * 8.0, ..home }, false),
+            (Pose { pos: out * 400.0, ..home }, false),
+            (Pose { pos: out * 1_500.0, ..home }, true),
+        ] {
+            let mut s = ShipState::new(pose, &spec);
+            crate::plot_burn(&world, &mut s, &spec, body::VANTRY, Tick(0)).unwrap();
+            let start = s.pose.rot;
+            let input = PilotInput { mode: tl_core::ship::FlightMode::Travel, panels_open: true, throttle: 1.0, gear_down: true, ..Default::default() };
+            for t in 1..=30 * 30 {
+                step_ship(&mut s, &input, &spec, &world, &AllDoors::default(), Tick(t));
+            }
+            let turned = start.angle_between(s.pose.rot);
+            assert_eq!(s.burn.unwrap().elapsed.is_some(), free, "{}: turned {turned}", pose.pos);
+            assert!(s.hull > 0.999 && (free || turned < 0.05), "{}: hull {}, turned {turned}", pose.pos, s.hull);
+        }
     }
 
     #[test]

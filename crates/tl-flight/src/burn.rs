@@ -161,7 +161,7 @@ pub(crate) fn line_meets(a: DVec3, b: DVec3, o: &Obstacle) -> bool {
 /// While lining up, a centred stick lets the computer turn the ship onto the route. The drive lights
 /// when the ship is in travel mode with its panels open, lined up, and the throttle is past half.
 /// Leaving travel mode, losing fuel, engines or panels, or meeting any air drops the ship out. The
-/// drive will not light in air, however thin.
+/// drive will not light in air, however thin. Close to a station it neither turns nor lights.
 pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec: &ShipSpec, dt: f64) -> bool {
     let Some(mut burn) = state.burn else { return false };
     let broken = state.faults.engines_dead || state.fuel <= 0.0 || state.faults.panels_lost || !state.condition.drive_ready;
@@ -180,13 +180,15 @@ pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec
             return false;
         }
         let off = off_line(state, burn.to);
-        if ready && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
+        if ready && !env.crowded && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
             burn.from = state.pose.pos;
             burn.from_vel = state.vel.linear;
             burn.start = state.pose.rot;
             burn.elapsed = Some(0.0);
         } else if input.mode == FlightMode::Travel {
-            turn_to_line(input, off, spec);
+            if !env.crowded {
+                turn_to_line(input, off, spec);
+            }
             // Throttle means "go when ready" here, not the ordinary engines.
             input.throttle = 0.0;
         }

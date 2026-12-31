@@ -294,7 +294,7 @@ pub fn step(
     if let Some(mut c) = wick.crossing {
         let travel = input.mode == FlightMode::Travel;
         let off = off_line(ship, c.to);
-        if travel {
+        if travel && !env.crowded {
             turn_to_line(&mut input, off, spec);
         }
         let part = c.warmed / LINE_UP_BY;
