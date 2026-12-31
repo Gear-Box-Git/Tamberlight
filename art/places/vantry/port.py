@@ -94,9 +94,20 @@ def dress(p):
     hose = Mesh()
     hose.tube("plastic_orange", smooth_path([(12.7, 0.6, -21.6), (11.8, 0.06, -20.6), (10.5, 0.05, -18.5), (12.2, 0.05, -16.4), (10.6, 0.05, -14.2)]), 0.05)
     hose.tube("rubber", smooth_path([(0.6, 1.5, -25.8), (0.5, 0.5, -25.0), (1.6, 0.07, -24.2), (4.0, 0.07, -24.6), (6.2, 0.07, -23.2), (7.6, 0.07, -23.8)]), 0.07)
-    p.own_mesh("pad_hoses", hose)
+    # ground gear for the ship on pad 1, on its boarding side. Solid things stay 18 m from the middle line
+    # or more: a Tern reaches 11.5 m to each side, so a rough landing still misses them.
+    p.put("pt_fuel_dolly", (15.0, 0, -19.6), yaw=172)
+    p.put("pt_power_cart", (0.5, 0, -18.8), yaw=-12)
+    for c, x, y, w in (("green", 5.6, 0, 8), ("orange", 7.2, 0, -14), ("white", 6.0, 1.25, 20)):
+        p.put(f"pr_crate_{c}", (x, y, -18.9), yaw=w)
+    hose.tube("plastic_orange", smooth_path([(-1.4, 0.75, -18.4), (-2.4, 0.06, -17.6), (-4.4, 0.05, -16.2), (-5.0, 0.05, -13.6), (-3.2, 0.05, -11.2),
+                                             (-3.6, 0.05, -7.4), (-4.4, 0.05, -4.6)]), 0.05)
+    hose.tube("rubber", smooth_path([(12.0, 1.2, -19.0), (10.8, 0.3, -18.2), (10.0, 0.07, -16.8), (11.4, 0.07, -13.6), (9.6, 0.07, -10.4), (10.2, 0.07, -5.0)]), 0.07)
+    for x, z in ((-1.8, -15.6), (-8.5, -15.8), (2.6, -17.0), (11.8, -16.2)):
+        p.put("pr_cone", (x, 0, z), yaw=x * 47, solid=False)
     for x, z in ((9.5, -23.5), (16.2, -20.6), (-6.4, -24.6), (3.2, -22.6), (18, 18.5)):
         p.put("pr_cone", (x, 0, z), yaw=x * 31)
+    p.own_mesh("pad_hoses", hose)
     for c, x, y, z, w in (("green", -13.5, 0, -23.4, 10), ("orange", -11.6, 0, -24.6, -14), ("white", -13.4, 1.25, -23.4, 16),
                           ("teal", 31.5, 0, 21.4, 6), ("orange", 33.2, 0, 22.2, -8), ("green", 33.2, 0, -21.6, 3), ("white", 33.2, 1.25, -21.6, 9), ("orange", 31.7, 0, -22.0, -6)):
         p.put(f"pr_crate_{c}", (x, y, z), yaw=w)
@@ -190,7 +201,7 @@ def people_and_use(p):
     for i, z in enumerate((-1.5, 3.0, -3.0)):
         p.spawn(f"arrive_{i + 2}", (29.0, 0, z), yaw=90)
     p.spawn("pad_1", (0, 0, 0), yaw=90)
-    for i, (x, z, w) in enumerate(((31.8, -14.2, -90), (24.2, 15.0, 60), (11.0, -23.4, 40), (30.2, 11.5, 90))):
+    for i, (x, z, w) in enumerate(((31.8, -14.2, -90), (24.2, 15.0, 60), (11.0, -23.4, 40), (30.2, 11.5, 90), (0.0, -16.9, 0), (-6.6, -17.2, 20))):
         p.spawn(f"npc_port_{i + 1}", (x, 0, z), w)
 
 

@@ -458,6 +458,8 @@ def dressing(p, g):
     p.put("pr_workbench", (-17.2, 0, 21.2), 28)
     p.put("hg_stand", (-14.75, 0, -9.5))
     p.put("hg_stand", (14.9, 0, -20.5), 180)
+    p.put("hg_stand", (-6.4, 0, 23.6), 0)  # behind the tail, clear of the way out
+    p.put("pr_scaffold", (5.4, 0, 23.4), 90)
     for n, x, z, a in (("teal", -14.6, -1.0, 12), ("red", -13.9, 3.2, -20), ("yellow", 15.4, 7.6, 80), ("red", 16.0, 9.2, 95), ("teal", 18.9, -20, 10)):
         p.put(f"pr_tool_cart_{n}", (x, 0, z), a)
     for x, z in ((-13.9, 6.4), (15.0, 11.4), (13.8, -29.8), (-13.8, -29.8), (-14.2, -4.6), (13.9, 24)):
@@ -509,6 +511,7 @@ def dressing(p, g):
     p.spawn("crate_lift", (18.4, 0.0, 3.2), 0)
     p.spawn("npc_1", (-13.6, 0, 1.6), 200)
     p.spawn("npc_2", (-17.4, 0, 3.4), 150)
+    p.spawn("npc_4", (-9.2, 0, 21.0), 30)
     p.spawn("npc_3", (16.6, 0, -9.0), 90)
     p.spawn("ship_tern", (0, 0, 0), 0)
 
