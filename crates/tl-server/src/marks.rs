@@ -5,7 +5,7 @@
 use glam::DVec3;
 use std::collections::{HashMap, HashSet};
 use tl_core::{person::ToolHead, AccountId, FrameId, ItemId, Pose, TxId};
-use tl_jobs::{marks::{next, By}, Ctx, Goal, JobError, Jobs, Verb};
+use tl_jobs::{marks::{next, By, Mark}, Ctx, Goal, JobError, Jobs, Verb};
 use tl_ledger::{RecordChange, Storage};
 
 /// Unix seconds at which the clock of a job with a score started, by its id.
@@ -21,6 +21,18 @@ pub struct Visitor {
     pub feet: Option<Pose>,
     /// Their ships that stand at a port, and which port.
     pub docked: Vec<(ItemId, &'static str)>,
+}
+
+impl Visitor {
+    /// Is this head working on that point?
+    pub fn holds(&self, mark: &Mark, head: ToolHead, into: impl Fn(&Pose, FrameId) -> Option<Pose>) -> bool {
+        let at = mark.aim();
+        let eyes = self.works.as_ref().filter(|w| w.0 == head).and_then(|w| into(&w.1, at.frame));
+        eyes.is_some_and(|e| {
+            let to = at.pos - e.pos;
+            to.length() < mark.radius && (e.rot * DVec3::NEG_Z).dot(to.normalize_or_zero()) > 0.9
+        })
+    }
 }
 
 #[derive(Default)]
@@ -49,10 +61,7 @@ impl Marks {
             let is_there = |p: &Pose| into(p, there.frame).is_some_and(|p| p.pos.distance(there.pos) < mark.radius);
             let reaches = |v: &Visitor| match mark.by {
                 By::Ship => v.ship.as_ref().is_some_and(is_there),
-                By::Tool(head) => v.works.as_ref().filter(|(t, _)| *t == head).is_some_and(|(_, eyes)| {
-                    let seen = into(eyes, there.frame).is_some_and(|e| (e.rot * DVec3::NEG_Z).dot((there.pos - e.pos).normalize_or_zero()) > 0.9);
-                    seen && is_there(eyes)
-                }),
+                By::Tool(head) => v.holds(mark, head, &into),
                 By::Foot => v.feet.as_ref().is_some_and(is_there),
                 By::Boarding => v.feet.as_ref().is_some_and(is_there) && v.docked.iter().any(|d| d.1 == mark.near.station()),
                 // The ship the job is flown in, once it is known: another one parked there brings nobody.

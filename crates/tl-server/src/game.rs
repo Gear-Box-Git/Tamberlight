@@ -1,4 +1,5 @@
 use crate::{
+    cases::Cases,
     deals::{Deals, Town},
     marks::{Marks, Visitor},
     mining::{Mining, Worker},
@@ -101,6 +102,8 @@ pub struct Game<S> {
     mining: Option<Mining>,
     /// Gates to fly through and things to scan. Comes with trade.
     marks: Option<Marks>,
+    /// Who did what, in investigations. Comes with trade.
+    cases: Option<Cases>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
     sight: Sight,
@@ -311,6 +314,7 @@ impl<S: Storage> Game<S> {
             deals: None,
             mining: None,
             marks: None,
+            cases: None,
             market: None,
             sight: Sight::default(),
             out: Vec::new(),
@@ -346,6 +350,7 @@ impl<S: Storage> Game<S> {
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
                 self.jobs.offer_trials(true);
                 self.marks = Some(Marks::open(&mut self.jobs).map_err(|e| e.to_string())?);
+                self.cases = Some(Cases::open(&mut self.jobs).map_err(|e| e.to_string())?);
                 self.mining = Some(Mining::open(&mut self.jobs, &self.buildings, scene(), self.now).map_err(|e| e.to_string())?);
             }
             // `Host::start` put them in the world, which has to be done before `open`.
@@ -544,7 +549,7 @@ impl<S: Storage> Game<S> {
         self.send(who, ToClient::Welcome { you, tick: self.tick, previews: self.previews.clone() });
         self.sight = self.list();
         self.look_around(who);
-        self.send(who, ToClient::Event(self.jobs.screen(who)));
+        self.send_screen(who);
         if self.deals.is_some() {
             self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
         }
@@ -643,7 +648,7 @@ impl<S: Storage> Game<S> {
             Action::Interact { target, point } if point.starts_with("seat_") => self.take_seat(who, target, &point),
             Action::LeaveSeat => self.leave_seat(who),
             Action::ListJobs => {
-                self.send(who, ToClient::Event(self.jobs.screen(who)));
+                self.send_screen(who);
                 Ok(())
             }
             Action::AcceptJob { offer } => self.job_call(who).and_then(|()| self.take_job(who, ctx, offer)),
@@ -1036,6 +1041,12 @@ impl<S: Storage> Game<S> {
                     self.find_crates();
                 }
             }
+            // Something found out: the card has a new note.
+            if let Notice::JobChanged { to, job, .. } | Notice::JobCount { to, job, .. } = &n {
+                if self.jobs.job(*job).is_some_and(|j| self.jobs.content().cases.contains_key(&j.def)) {
+                    screens.insert(*to);
+                }
+            }
             let (to, event) = match n {
                 Notice::JobChanged { to, job, stage } => (to, GameEvent::JobChanged { job, stage, done: false }),
                 Notice::JobCount { to, job, stage, done } => (to, GameEvent::JobCount { job, stage, done }),
@@ -1055,8 +1066,21 @@ impl<S: Storage> Game<S> {
             self.send(to, ToClient::Event(event));
         }
         for who in screens {
-            self.send(who, ToClient::Event(self.jobs.screen(who)));
+            self.send_screen(who);
         }
+    }
+
+    /// The job board as this player may see it.
+    fn send_screen(&mut self, who: AccountId) {
+        let mut screen = self.jobs.screen(who);
+        if let Some(c) = &self.cases {
+            c.add_notes(&self.jobs, &mut screen);
+        }
+        self.send(who, ToClient::Event(screen));
+    }
+    /// For tests.
+    pub fn cases(&self) -> Option<&Cases> {
+        self.cases.as_ref()
     }
 
     fn find_crates(&mut self) {
@@ -1210,7 +1234,13 @@ impl<S: Storage> Game<S> {
         }
         let (world, tick) = (&self.world, self.tick);
         let into = |p: &Pose, frame| world.change_frame(p, &Velocity::default(), frame, tick).map(|(p, _)| p);
+        let told = self.cases.as_mut().map(|c| c.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64));
         marks.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64);
+        match told {
+            Some(Ok(crew)) => crew.into_iter().for_each(|who| self.send_screen(who)),
+            Some(Err(e)) => log("investigations", e),
+            None => {}
+        }
     }
 
     fn move_people(&mut self, walks: &HashMap<AccountId, FootInput>) {

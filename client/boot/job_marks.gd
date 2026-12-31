@@ -8,11 +8,10 @@ const LATER := Color(0.5, 0.62, 0.7)
 ## Size of the ring over something to scan or look over, metres.
 const SMALL := 0.22
 const HOVER := 6.0
-const OVER_HEAD := 2.1
 const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 
 var _rings: Array[MeshInstance3D] = []
-var _looks: Dictionary[String, Array] = {"Steam": [], "Sparks": [], "Person": [], "Hurt": []}
+var _looks: Dictionary[String, Dictionary] = {"Steam": {}, "Sparks": {}, "Person": {}, "Hurt": {}}
 
 
 ## `marks` as `Game.local_state()` gives them.
@@ -20,14 +19,14 @@ func show_marks(marks: Array) -> void:
 	while _rings.size() < marks.size():
 		_rings.append(_ring())
 	for i in _rings.size():
-		_rings[i].visible = i < marks.size()
+		_rings[i].visible = i < marks.size() and marks[i]["ring"]
 	for i in marks.size():
 		var m: Dictionary = marks[i]
 		var ring := _rings[i]
 		var size: float = m["radius"] if m["ship"] else (HOVER if m["hold"] else SMALL)
 		var up: Vector3 = m["up"]
 		var way: Vector3 = m["way"] if m["ship"] else up
-		ring.global_transform = Transform3D(_facing(way).scaled(Vector3.ONE * size), m["position"] + (up * OVER_HEAD if m["look"] == "Person" else Vector3.ZERO))
+		ring.global_transform = Transform3D(_facing(way).scaled(Vector3.ONE * size), m["position"] + up * float(m["over"]))
 		var paint: StandardMaterial3D = ring.material_override
 		paint.albedo_color = NEXT if m["next"] else LATER
 		paint.emission = paint.albedo_color
@@ -37,17 +36,20 @@ func show_marks(marks: Array) -> void:
 		_show_look(look, marks.filter(func(m: Dictionary) -> bool: return m["look"] == look))
 
 
+## Keyed by `who`, so that nobody changes faces when the one before them is done.
 func _show_look(look: String, at: Array) -> void:
 	var have := _looks[look]
-	while have.size() < at.size():
-		have.append(_make(look, have.size()))
-		if have[-1].get_parent() == null:
-			add_child(have[-1])
-	for i in have.size():
-		have[i].visible = i < at.size()
-		if i < at.size():
-			# Upright, whichever way the town's floor is turned.
-			have[i].global_transform = Transform3D(_facing(at[i]["up"]), at[i]["position"])
+	for who: int in have:
+		have[who].visible = false
+	for m: Dictionary in at:
+		var who: int = m["who"]
+		if not have.has(who):
+			have[who] = _make(look, who)
+			if have[who].get_parent() == null:
+				add_child(have[who])
+		have[who].visible = true
+		# Upright, whichever way the town's floor is turned.
+		have[who].global_transform = Transform3D(_facing(m["up"]), m["position"])
 
 
 func _make(look: String, number: int) -> Node3D:

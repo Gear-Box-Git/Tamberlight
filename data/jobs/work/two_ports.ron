@@ -410,4 +410,43 @@
             (goal: Do(Drop, "ring_born", 2), title: "Walk them to the street", hint: "Go to the marker outside the clinic. They will follow you and stare at the sky."),
         ],
     ),
+
+    // Investigation. Who might have done it is in cases.ron.
+
+    "investigation_the_missing_lamps": (
+        title: "The missing lamps",
+        summary: "A box of new pad lamps was emptied overnight. Four people were on shift, and one of them has very bright windows.",
+        work: Investigation, grade: Beginner, trial: true,
+        client: "harbour_board", danger: None, from: "vantry.pad", to: "vantry.pad", pay: 1100, after: "surveying_dark_lamps",
+        setup: [
+            (tag: "clue", what: "lamp_box_scene", at: "vantry.pad", count: 3),
+            (tag: "statement", what: "suspect_statement", at: "vantry.pad", count: 4),
+            (tag: "culprit", what: "suspect_loader", at: "vantry.pad"),
+            (tag: "innocent", what: "suspect_loader", at: "vantry.pad", count: 3),
+        ],
+        mishaps: [(when: Accuse, what: "innocent", loses: 50, warning: "Naming the wrong person costs you half of the pay each time.")],
+        steps: [
+            (goal: Do(Scan, "clue", 3), title: "Scan 3 clues", hint: "Hold the scanner on each spot. What you find is written on your job card."),
+            (goal: Do(Compare, "statement", 4), title: "Question 4 people", hint: "Scan each of the four. They will tell you more than they mean to."),
+            (goal: Do(Accuse, "culprit", 1), title: "Name who did it", hint: "Hold the scanner for five seconds on the one person whom every clue fits."),
+        ],
+    ),
+    "investigation_who_cut_the_cable": (
+        title: "Who cut the cable?",
+        summary: "Someone cut the tower cable last night and the whole port went quiet. Five people were near the fence and nobody saw a thing.",
+        work: Investigation, grade: Skilled, trial: true,
+        client: "harbour_board", danger: None, from: "vantry.pad", to: "vantry.pad", pay: 2100, after: "investigation_the_missing_lamps",
+        setup: [
+            (tag: "clue", what: "cut_cable_scene", at: "vantry.pad", count: 4),
+            (tag: "statement", what: "suspect_statement", at: "vantry.pad", count: 5),
+            (tag: "culprit", what: "suspect_loader", at: "vantry.pad"),
+            (tag: "innocent", what: "suspect_loader", at: "vantry.pad", count: 4),
+        ],
+        mishaps: [(when: Accuse, what: "innocent", loses: 40, warning: "Naming the wrong person costs you two fifths of the pay each time.")],
+        steps: [
+            (goal: Do(Scan, "clue", 4), title: "Scan 4 clues", hint: "Start by the fence at the end of the street and work back to the pads."),
+            (goal: Do(Compare, "statement", 5), title: "Question 5 people", hint: "Scan each of the five. Listen for the cough and the whistling."),
+            (goal: Do(Accuse, "culprit", 1), title: "Name who did it", hint: "Check all four clues first. Then hold the scanner on that person for five seconds."),
+        ],
+    ),
 }

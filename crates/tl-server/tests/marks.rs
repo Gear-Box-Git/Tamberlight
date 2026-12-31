@@ -161,7 +161,7 @@ fn a_ship_has_to_stay_for_a_survey() {
 #[test]
 fn work_with_the_hand_tool_is_done_point_by_point() {
     let all = content();
-    let by_hand = all.marks.iter().filter(|(_, m)| m.iter().all(|m| matches!(m.by, By::Tool(_) | By::Foot)));
+    let by_hand = all.marks.iter().filter(|(k, m)| m.iter().all(|m| matches!(m.by, By::Tool(_) | By::Foot)) && !all.cases.contains_key(*k));
     let mut played = 0;
     for (def, marks) in by_hand {
         let mut g = open(&MemoryStorage::new(), 1_000);
@@ -185,7 +185,7 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
             let work = |g: &mut G, tool, side: DVec3| {
                 let feet = Pose { frame: there.frame, pos: (there.pos + side * 1.8).with_y(0.35), rot: DQuat::IDENTITY };
                 g.move_person(ANN, feet);
-                let look = there.pos - (feet.pos + DVec3::Y * 1.4);
+                let look = m.aim().pos - (feet.pos + DVec3::Y * 1.4);
                 let input = FootInput { tool: Some(tool), trigger: true, yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
                 for _ in 0..((m.seconds + 1.0) * 30.0) as u32 {
                     g.step(|_, _| Control::Foot(input));
@@ -342,4 +342,71 @@ fn a_careful_pilot_gets_round_every_course() {
             assert!(percent > score.otherwise && percent < 100, "{def}: {seconds} s earns {percent} percent");
         }
     }
+}
+
+/// Every case solved by reading the notes, with one wrong name on the way, and a restart in the middle.
+#[test]
+fn a_case_is_solved_from_what_was_found_out() {
+    let all = content();
+    let mut picked = std::collections::BTreeSet::new();
+    for (def, case) in all.cases.iter().flat_map(|c| [c; 6]) {
+        let disk = MemoryStorage::new();
+        let mut g = open(&disk, 1_000);
+        g.join(ANN, "Ann").unwrap();
+        g.step(|_, _| Control::None);
+        let job = accept(&mut g, def);
+        let before = g.jobs().ledger().credits(ANN);
+        let hold_from = |g: &mut G, m: &Mark, seconds: f64, side: DVec3| {
+            let feet = Pose { frame: m.pose().frame, pos: (m.pose().pos + side * 1.8).with_y(0.35), rot: DQuat::IDENTITY };
+            g.move_person(ANN, feet);
+            let look = m.aim().pos - (feet.pos + DVec3::Y * 1.4);
+            let input = FootInput { tool: Some(ToolHead::Scan), trigger: true, yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
+            for _ in 0..(seconds * 30.0) as u32 {
+                g.step(|_, _| Control::Foot(input));
+            }
+        };
+        let hold = |g: &mut G, m: &Mark, seconds: f64| hold_from(g, m, seconds, DVec3::X);
+        // From whichever side has room to stand.
+        let scan = |g: &mut G, m: &Mark, seconds: f64| {
+            let before = stage(g, job);
+            assert!([DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].into_iter().any(|side| {
+                hold_from(g, m, seconds, side);
+                stage(g, job) != before
+            }), "{def}: cannot scan {m:?}");
+        };
+        let notes = |g: &mut G| {
+            g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(GameEvent::Jobs { active, .. }) = m { active.into_iter().next() } else { None }).next_back().map(|c| c.notes)
+        };
+        for m in &all.marks[def][..case.clues.len()] {
+            scan(&mut g, m, 3.5);
+        }
+        assert_eq!(notes(&mut g).unwrap().len(), case.clues.len(), "{def}: the clues and nothing else");
+        drop(g);
+        let mut g = open(&disk, 1_000);
+        g.join(ANN, "Ann").unwrap();
+        for m in &all.marks[def][case.clues.len()..] {
+            scan(&mut g, m, 2.5);
+        }
+        // Work it out as a player does, from the words alone.
+        let known = notes(&mut g).unwrap();
+        let (clues, people) = known.split_at(case.clues.len());
+        let found: Vec<&str> = clues.iter().map(|c| c.split_once(": ").unwrap().1.trim_end_matches('.')).collect();
+        let fits: Vec<usize> = (0..people.len()).filter(|i| found.iter().all(|f| people[*i].contains(f))).collect();
+        let [culprit] = fits[..] else { panic!("{def}: {known:?} fits {fits:?}") };
+        assert_eq!(g.cases().unwrap().culprit(job), Some(culprit));
+        picked.insert((def, culprit));
+
+        let at: Vec<Mark> = case.people(2, 5.0).collect();
+        let wrong = (culprit + 1) % at.len();
+        hold(&mut g, &at[wrong], 4.0);
+        assert_eq!(g.jobs().job(job).unwrap().lost, 0, "only a look");
+        hold(&mut g, &at[wrong], 12.0);
+        let loses = all.jobs[def].mishaps[0].loses;
+        assert_eq!(g.jobs().job(job).unwrap().lost, loses, "{def}: once for each person");
+        assert!(notes(&mut g).unwrap().last().unwrap().contains(&case.suspects[wrong].name));
+        hold(&mut g, &at[culprit], 5.5);
+        assert!(g.jobs().job(job).is_none(), "{def}");
+        assert_eq!(g.jobs().ledger().credits(ANN) - before, all.jobs[def].pay * i64::from(100 - loses) / 100);
+    }
+    assert!(picked.len() > 2, "the same one every time: {picked:?}");
 }

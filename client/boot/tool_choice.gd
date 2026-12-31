@@ -75,7 +75,7 @@ func _next(me: Dictionary) -> String:
 ## marks.rs on the server.
 static func _wanted_at(me: Dictionary, camera: Transform3D) -> String:
 	for m: Dictionary in me.get("marks", []):
-		var to: Vector3 = m["position"] - camera.origin
+		var to: Vector3 = m["aim"] - camera.origin
 		if m["next"] and m["tool"] != null and to.length() < m["radius"] and to.normalized().dot(-camera.basis.z) > 0.9:
 			return m["tool"]
 	return ""

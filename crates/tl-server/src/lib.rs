@@ -5,6 +5,7 @@ pub mod deals;
 pub mod game;
 pub mod host;
 pub mod marks;
+pub mod cases;
 pub mod mining;
 pub mod preview;
 mod save;

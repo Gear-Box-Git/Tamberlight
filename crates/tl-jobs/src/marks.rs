@@ -69,7 +69,18 @@ impl Near {
     }
 }
 
+/// Chest height above the feet of somebody standing, metres.
+const CHEST: f64 = 1.2;
+
 impl Mark {
+    /// What to point a tool at.
+    pub fn aim(&self) -> Pose {
+        let mut p = self.pose();
+        if self.look == Some(Look::Person) {
+            p.pos.y += CHEST;
+        }
+        p
+    }
     pub fn pose(&self) -> Pose {
         let body = match self.near {
             Near::Corrin => 5,

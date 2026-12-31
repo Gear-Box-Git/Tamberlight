@@ -312,6 +312,9 @@ func _job(j: Dictionary) -> Control:
 	v.add_child(UiKit.wrapped(str(j.get("line", ""))))
 	if str(j.get("stage", "")) != "":
 		v.add_child(UiKit.wrapped("Next: %s" % j["stage"], "Quiet"))
+	# What you have found out so far, in an investigation.
+	for note: String in j.get("notes", []):
+		v.add_child(UiKit.wrapped(note))
 	if j.get("progress") != null:
 		var b := UiBar.make(100.0, true)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
