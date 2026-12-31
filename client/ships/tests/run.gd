@@ -9,6 +9,7 @@ var _fails := 0
 var _ship := ""
 var _json: Dictionary
 var _told := {}
+var _loads := {}                                 # box, and triangles and surfaces, of each part of the inside
 
 
 func _initialize() -> void:
@@ -18,7 +19,10 @@ func _initialize() -> void:
 	_ship = "all"
 	_crates()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
+	var only := OS.get_cmdline_user_args()           # after --, to check just these
 	for s in ships:
+		if only and s not in only:
+			continue
 		_ship = s
 		_json = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ships/%s/%s.json" % [s, s]))
 		var before := _fails
@@ -111,7 +115,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
+			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
 		m = ShipModel.create(_ship)
 		t.call(m)
 		m.free()
@@ -414,6 +418,16 @@ func _doors(m: ShipModel) -> void:
 			for n: Node3D in was:
 				good = good and n.transform == was[n]
 		_ok(good, "%s drifts or sticks over 1,000 goes" % d.name)
+		# On a station's port only the leaf moves: steps would go through the floor there.
+		var steps := was.keys().filter(func(n: Node3D) -> bool: return n.name.contains("carriage"))
+		if not steps.is_empty():
+			m.set_door(d.name, true, true)
+			_run(m, d.seconds + 0.01, 0.1)
+			_ok(steps.all(func(n: Node3D) -> bool: return not n.visible), "%s has its steps in the way when docked" % d.name)
+			_ok(m.group_value(d.group) > 0.3 and m.group_value(d.group) < 0.5, "%s opens wrong when docked" % d.name)
+			m.set_door(d.name, false)
+			_run(m, d.seconds + 0.01, 0.1)
+			_ok(steps.all(func(n: Node3D) -> bool: return n.visible), "%s lost its steps" % d.name)
 
 
 ## 15 updates a second with a third of them lost, drawn at 60 a second.
@@ -545,6 +559,173 @@ func _sight(m: ShipModel) -> void:
 		_ok((m.find_child(l.name, false, false) as Light3D).visible == (m._lights_on[StringName(l.group)]), "%s is wrong seen from outside" % l.name)
 
 
+## Rooms out of sight are not drawn. Looks round from a grid of standing and crouching points, doors shut, open and mixed,
+## and follows each line of sight through the whole model: whatever it meets first must be drawn.
+const MOST_TRIS := 320000
+const MOST_TRIS_OPEN := 370000                   # with doors open, looking the length of the ship or both ways through the lobby
+const MOST_SURFACES := 200
+const TALL := 0.767                              # tangent of half the height of the view
+
+func _hidden_rooms(m: ShipModel) -> void:
+	if m._room_parts.is_empty():
+		_ok(m.find_children("room_*", "", true, false).is_empty(), "comes apart by rooms, but nothing says so")
+		return
+	seed(7)                                            # the same lines and views each time
+	m.set_aboard(true)
+	var room_of := {}
+	for r in m._room_parts.size():
+		for g: MeshInstance3D in m._room_parts[r]:
+			_ok(not room_of.has(g), "%s is in two rooms" % g.name)
+			room_of[g] = r
+	var around := Vector2i.ZERO                        # most drawn from one point, looking every way at once
+	var around_at := ""
+	var view := {}                                     # and in one view, by how the doors stand
+	var view_at := {}
+	_loads.clear()
+	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
+		var load_ := Vector2i(0, g.mesh.get_surface_count())
+		for s in load_.y:
+			load_.x += (g.mesh as ArrayMesh).surface_get_array_index_len(s) / 3
+		_loads[g] = [_in_ship(m, g) * g.get_aabb(), load_]
+	var looks := 0
+	var hidden := 0
+	for doors: String in ["shut", "open", "mixed"]:
+		view[doors] = Vector2i.ZERO
+		for i in m.data.doors.size():
+			var d := m.data.doors[i]
+			var inner: bool = "outside" not in d.joins
+			m.set_group(d.group, 1.0 if doors == "open" else 0.02 + 0.5 * (i % 3) if doors == "mixed" and inner and i % 2 else 0.0)
+		var faces := PackedVector3Array()
+		var ends := PackedInt32Array()                 # first corner after each patch of one part
+		var patch_room: Array[int] = []
+		var thin: Array[bool] = []                     # seen from both sides
+		for g: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+			if not g.visible:
+				continue
+			var top: Node = g
+			while top.get_parent() != m:
+				top = top.get_parent()
+			if top.name not in [&"Inside", &"Outside0"]:
+				continue
+			var at := _in_ship(m, g)
+			for s in g.mesh.get_surface_count():
+				var mat := g.mesh.surface_get_material(s)
+				if mat.resource_name in ShipFiles.GLASS or mat.resource_name.begins_with("print_"):
+					continue
+				var a := g.mesh.surface_get_arrays(s)
+				var v: PackedVector3Array = at * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+				var from := faces.size()
+				faces.resize(from + a[Mesh.ARRAY_INDEX].size())
+				for k: int in a[Mesh.ARRAY_INDEX]:
+					faces[from] = v[k]
+					from += 1
+				ends.append(faces.size())
+				patch_room.append(room_of.get(g, -1))
+				thin.append(mat is BaseMaterial3D and mat.cull_mode == BaseMaterial3D.CULL_DISABLED)
+		for f in range(0, faces.size(), 3):              # where a front lies on a back, the front is met first
+			var lift := (faces[f + 2] - faces[f]).cross(faces[f + 1] - faces[f]).normalized() * 0.0001
+			for k in 3:
+				faces[f + k] += lift
+		var whole := TriangleMesh.new()
+		whole.create_from_faces(faces)
+		for r in m.data.rooms:
+			var holes: Array = m._plan._holes[m.data.rooms.find(r)]
+			var n := Vector3i(((r.max - r.min) / 0.6).ceil())
+			for i in n.x * n.z * 2:
+				var at := Vector3(r.min.x + (i % n.x + 0.5) * (r.max.x - r.min.x) / n.x, r.min.y + (1.65 if i % 2 else 0.6),
+						r.min.z + (i / n.x % n.z + 0.5) * (r.max.z - r.min.z) / n.z)
+				m.draw_rooms_from(at)
+				var drawn := m._drawn
+				var backs := 0
+				var bad := []
+				var seen := []                          # direction, and the room it shows
+				for k in 160:
+					var way := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
+					if k % 2 and not holes.is_empty():      # half of them through the ways out
+						var hole: ShipRooms.Hole = holes.pick_random()
+						var c := hole.open if hole.shut.is_empty() or k % 4 == 1 else hole.shut
+						way = (c[0] + (c[1] - c[0]) * randf() + (c[3] - c[0]) * randf() - at).normalized()
+					var met := _first(whole, faces, ends, thin, at, way)
+					backs += int(met.back)
+					if met.patch < 0 or patch_room[met.patch] < 0:
+						continue
+					seen.append([way, patch_room[met.patch], met.at])
+					if drawn[patch_room[met.patch]] == 0:
+						var again := 0                  # a line can slip between two triangles that share an edge
+						for j in 4:
+							var near := _first(whole, faces, ends, thin, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.003, way)
+							again += int(near.patch >= 0 and patch_room[near.patch] >= 0 and drawn[patch_room[near.patch]] == 0)
+						if again >= 2:
+							bad.append([m.data.rooms[patch_room[met.patch]].name, met.at])
+				if backs > 24:                          # inside a cupboard or behind the lining, where nobody's eyes are
+					continue
+				looks += 1
+				hidden += drawn.count(0)
+				_ok(bad.is_empty(), "with doors %s, from %s in the %s the %s is missing" % [doors, at, r.name, bad[0] if bad else ""])
+				var here := _drawn_in(m, room_of, drawn, [])
+				var name_: String = "%s, doors %s" % [r.name, doors]
+				if here.x > around.x:
+					around = here
+					around_at = name_
+				var wide := 1.0 + 2 * ShipModel.VIEW_EDGE
+				for turn in 24:                           # eight ways round, each looking down, level and up
+					var eye := Transform3D(Basis.from_euler(Vector3(0.6 * (turn / 8 - 1), TAU * (turn % 8) / 8, 0)), at)
+					var corners: Array = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(func(c: Array) -> Vector3:
+						return eye * Vector3(c[0] * TALL * wide * 16 / 9, c[1] * TALL * wide, -1))
+					m.draw_rooms_from(at, PackedVector3Array(corners))
+					for s: Array in seen:
+						var ahead: Vector3 = s[0] * eye.basis
+						if ahead.z < 0.0 and absf(ahead.y / ahead.z) < TALL and absf(ahead.x / ahead.z) < TALL * 16 / 9 and drawn[s[1]] == 1:
+							_ok(m._drawn[s[1]] == 1, "with doors %s, from %s in the %s the %s is missing at the edge of the view, at %s" % [doors, at, r.name, m.data.rooms[s[1]].name, s[2]])
+					here = _drawn_in(m, room_of, m._drawn, _edges(eye))
+					if here.x > view[doors].x:
+						view_at[doors] = "%s %s" % [r.name, at.snappedf(0.1)]
+					view[doors] = view[doors].max(here)
+	print("  %s: %d points, %.1f of %d rooms hidden on average; most in the rooms in sight %d triangles, %d surfaces (%s)" % [
+			_ship, looks, float(hidden) / maxi(looks, 1), m.data.rooms.size(), around.x, around.y, around_at])
+	for doors: String in view:
+		var most: Vector2i = view[doors]
+		print("    in one view, doors %s: %d triangles (%s), %d surfaces" % [doors, most.x, view_at.get(doors, ""), most.y])
+		var limit: int = MOST_TRIS if doors == "shut" else MOST_TRIS_OPEN
+		_ok(most.x <= limit, "%d triangles in one view (%s, doors %s), at most %d" % [most.x, view_at.get(doors, ""), doors, limit])
+		_ok(most.y <= MOST_SURFACES, "%d surfaces in one view with doors %s, at most %d" % [most.y, doors, MOST_SURFACES])
+	_ok(looks > 20, "nowhere to look from")
+
+
+## The first face a line meets that is drawn from that side. patch: its place in `ends`, or -1. back: met the back of a face first.
+func _first(whole: TriangleMesh, faces: PackedVector3Array, ends: PackedInt32Array, thin: Array[bool], from: Vector3, way: Vector3) -> Dictionary:
+	var back := false
+	for hop in 12:
+		var hit := whole.intersect_ray(from, way)
+		if hit.is_empty():
+			break
+		var f: int = hit.face_index * 3
+		var p := ends.bsearch(f, false)
+		if thin[p] or (faces[f + 2] - faces[f]).cross(faces[f + 1] - faces[f]).dot(way) < 0.0:
+			return {patch = p, back = back, at = hit.position}
+		back = back or hop == 0
+		from = hit.position + way * 0.00005
+	return {patch = -1, back = back, at = from}
+
+
+## Planes of the usual view, 75 degrees tall on a wide screen, facing out.
+func _edges(eye: Transform3D) -> Array:
+	return [Vector3(0, 1, TALL), Vector3(0, -1, TALL), Vector3(1, 0, TALL * 16 / 9), Vector3(-1, 0, TALL * 16 / 9)].map(func(n: Vector3) -> Plane:
+		return Plane(eye.basis * n.normalized(), eye.origin))
+
+
+## Triangles and surfaces of the inside that are drawn, leaving out parts wholly beyond one of the planes.
+func _drawn_in(m: ShipModel, room_of: Dictionary, drawn: PackedByteArray, planes: Array) -> Vector2i:
+	var out := Vector2i.ZERO
+	for g: MeshInstance3D in _loads:
+		if room_of.has(g) and drawn[room_of[g]] == 0:
+			continue
+		var box: AABB = _loads[g][0]
+		if planes.all(func(p: Plane) -> bool: return p.distance_to(box.get_support(-p.normal)) < 0.0):
+			out += _loads[g][1]
+	return out
+
+
 ## Lamps go out one after another from the tail, and all come back.
 func _dimmed(m: ShipModel) -> void:
 	for g in m.light_groups():
@@ -604,6 +785,41 @@ func _draw_ranges(m: ShipModel) -> void:
 			_ok(drawn >= 1 and drawn <= 2 and (not aboard or drawn == 1), "%d levels drawn at %d m" % [drawn, metres])
 
 
+## Folded wheels are not drawn where doors shut them in, and are back as soon as the doors open.
+func _folded(m: ShipModel) -> void:
+	var was := m.group_value("gear")
+	var legs := m._parts.filter(func(p: ShipModel.Part) -> bool: return p.behind != null)
+	if _ship == "tern":
+		_ok(legs.size() == 3, "the Tern folds three legs in")
+	for up: float in [0.0, 0.05, 1.0, 0.0]:
+		m.set_group("gear", up)
+		_ok(legs.all(func(p: ShipModel.Part) -> bool: return p.nodes.all(func(n: Node3D) -> bool: return n.visible == (up > 0.0))), "legs show wrongly at %.2f" % up)
+	m.set_group("gear", was)
+
+
+## Far off, one level casts the shadow, and it is the plainest. Aboard and at Ultra each level casts its own.
+func _far_shadows(m: ShipModel) -> void:
+	var casts := func(level: int) -> bool:
+		return m._levels[level].find_children("*", "GeometryInstance3D", true, false).any(func(g: GeometryInstance3D) -> bool:
+			return not g in m._shades and g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	var shades := func() -> bool: return not m._shades.is_empty() and m._shades.all(func(s: MeshInstance3D) -> bool: return s.visible)
+	m.set_quality(2, 2, 2)
+	m.set_aboard(false)
+	_ok(shades.call() and casts.call(0) and not casts.call(1), "far off the plain outside casts the shadow")
+	m.set_quality(3, 2, 2)
+	_ok(not shades.call() and casts.call(1), "at Ultra each outside casts its own shadow")
+	m.set_quality(2, 2, 2)
+	m.set_aboard(true)
+	_ok(not shades.call(), "aboard there is no second shadow")
+	m.set_aboard(false)
+	var near := m._levels[0].find_children("*", "GeometryInstance3D", true, false)
+	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.DETAIL_LAYER), "a place's lamps take the plain shadow near by")
+	m.set_quality(3, 2, 2)
+	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.OUTSIDE_LAYER), "and the exact one at Ultra")
+	m.set_quality(2, 2, 2)
+	m.set_aboard(false)
+
+
 ## Small fittings of a room behind a shut door are not drawn, and shadows are not switched off and on in between.
 func _out_of_sight(m: ShipModel) -> void:
 	m.set_quality(2, 2, 2)
@@ -612,7 +828,7 @@ func _out_of_sight(m: ShipModel) -> void:
 		m.see_rooms_from(m.data.room(r.name).min.lerp(m.data.room(r.name).max, 0.5))
 		for k in m.data.rooms.size():
 			var part := m.find_child("small_" + String(m.data.rooms[k].name), true, false) as Node3D
-			if part:
+			if part and m._room_parts.is_empty():     # _rooms_drawn looks at the rest
 				_ok(part.visible == (m._in_sight[k] == 1), "%s seen from %s" % [part.name, r.name])
 	var before := m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled)
 	m.set_lamp_shadows(1, 1)
@@ -630,6 +846,8 @@ func _quality(m: ShipModel) -> void:
 	m.add_child(camera)
 	camera.make_current()
 	_out_of_sight(m)
+	_far_shadows(m)
+	_folded(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:
@@ -677,16 +895,16 @@ func _own_hull(m: ShipModel) -> void:
 		outside.append_array(m.find_child("Outside%d" % i, false, false).find_children("*", "GeometryInstance3D", true, false))
 	for g: GeometryInstance3D in outside:
 		before[g] = g.layers
-		_ok(g.layers & ShipModel.OUTSIDE_LAYER != 0, "%s is not with the rest of the world" % g.name)
+		_ok(g.layers & (ShipModel.OUTSIDE_LAYER | ShipModel.DETAIL_LAYER | ShipModel.SHADE_LAYER) != 0, "%s is not with the rest of the world" % g.name)
 	m.set_aboard(true)
 	for g: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
-		_ok(g.layers & ~skip == 0, "%s shows in a camera that leaves out its own ship" % g.name)
+		_ok(g.layers & ~skip == 0 or g in m._shades, "%s shows in a camera that leaves out its own ship" % g.name)
 	for g: GeometryInstance3D in outside:
 		_ok(g.layers & ShipModel.INSIDE_LAYER == before[g] & ShipModel.INSIDE_LAYER, "%s lost its indoor side" % g.name)
 		for l: Dictionary in _json.lamps:
 			var n := m.find_child(l.name, false, false) as Light3D
 			if n.light_cull_mask != ShipModel.INSIDE_LAYER:
-				_ok(n.light_cull_mask & g.layers != 0, "%s misses %s while aboard" % [n.name, g.name])
+				_ok(n.light_cull_mask & g.layers != 0 or g in m._shades, "%s misses %s while aboard" % [n.name, g.name])
 	m.set_aboard(false)
 	for g: GeometryInstance3D in outside:
 		_ok(g.layers == before[g], "%s does not go back" % g.name)
@@ -706,6 +924,8 @@ func _print(m: ShipModel) -> void:
 
 func _heat(m: ShipModel) -> void:
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		if mi in m._shades:  # never seen, only its shadow
+			continue
 		for i in mi.mesh.get_surface_count():
 			var raw := mi.mesh.surface_get_material(i) as BaseMaterial3D
 			if raw and (raw.resource_name.begins_with("tile") or (raw.resource_name == "paint" and raw.emission_texture)):

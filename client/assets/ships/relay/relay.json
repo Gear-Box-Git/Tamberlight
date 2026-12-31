@@ -176,7 +176,7 @@
   {"pos": [0.0, -0.175, -1.1], "half": [0.5, 1.025, 0.025], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_hold", "when": "shut"},
   {"pos": [1.3074, -0.05, -1.1], "half": [0.8074, 1.15, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-1.2044, -0.05, -6.4], "half": [0.7544, 1.15, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
-  {"pos": [0.0, 0.975, -6.4], "half": [0.45, 0.125, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [0.0, 1.07, -6.4], "half": [0.45, 0.03, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, -0.175, -6.4], "half": [0.45, 1.025, 0.025], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_cockpit", "when": "shut"},
   {"pos": [1.2044, -0.05, -6.4], "half": [0.7544, 1.15, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, -0.33, 6.95], "half": [0.693, 0.87, 1.15], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},

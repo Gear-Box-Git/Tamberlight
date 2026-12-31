@@ -119,10 +119,6 @@ class Pilot:
 		e.pressed = down
 		Input.parse_input_event(e)
 
-	func _tap(which: MouseButton) -> void:
-		_button(which, true)
-		_button(which, false)
-
 	func _key(code: Key) -> void:
 		for down in [true, false]:
 			var e := InputEventKey.new()

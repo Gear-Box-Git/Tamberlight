@@ -1,0 +1,7 @@
+asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
+whole place,places/burrow_through.glb,34703,1,2,0,0,no,,,,
+door_lock_in,places/burrow_through.glb,340,0,1,0,0,no,,,,
+door_lock_out,places/burrow_through.glb,340,0,1,0,0,no,,,,
+pad_marks_1,places/burrow_through.glb,1633,0,0,0,0,no,,,,
+ridge,places/burrow_through.glb,14604,0,0,0,0,no,,,,
+road,places/burrow_through.glb,17786,1,0,0,0,no,,,,

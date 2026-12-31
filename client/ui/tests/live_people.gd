@@ -8,7 +8,7 @@ extends SceneTree
 
 const PORT := 28313
 
-var ui: UiRoot
+var ui: CanvasLayer ## a UiRoot, but naming it here would load it before the Game node is known
 var ok := true
 var heard: Array = []
 var second := "bob" in OS.get_cmdline_user_args()

@@ -144,6 +144,22 @@ impl Change {
     }
 }
 
+/// Whose money moves in [`Jobs::settle`].
+pub enum Purse {
+    Player(AccountId),
+    /// A client or character, by key.
+    Npc(String),
+}
+
+impl Purse {
+    fn account(&self) -> AccountId {
+        match self {
+            Self::Player(who) => *who,
+            Self::Npc(key) => npc_account(key),
+        }
+    }
+}
+
 pub struct Jobs<S> {
     pub(crate) ledger: Ledger<S>,
     pub(crate) content: Content,
@@ -289,6 +305,10 @@ impl<S: Storage> Jobs<S> {
     pub fn jobs_of(&self, who: AccountId) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(move |j| j.has(who))
     }
+    /// Jobs under way that have points to visit.
+    pub fn with_marks(&self) -> impl Iterator<Item = &Job> + '_ {
+        self.jobs.values().filter(|j| self.content.marks.contains_key(&j.def))
+    }
     pub fn item(&self, id: ItemId) -> Option<&ItemInfo> {
         self.items.get(&id)
     }
@@ -327,8 +347,9 @@ impl<S: Storage> Jobs<S> {
 
     /// The whole jobs screen for this player, ready to send.
     pub fn screen(&self, who: AccountId) -> GameEvent {
-        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), key: o.def });
-        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect() });
+        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), notes: Vec::new(), key: o.def });
+        let lost = |j: &Job| (j.lost > 0).then(|| format!("You have lost {} percent of the pay so far.", j.lost));
+        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect(), notes: lost(j).into_iter().collect() });
         GameEvent::Jobs { offers: offers.collect(), active: active.collect(), balance: self.ledger.credits(who) }
     }
 
@@ -382,6 +403,35 @@ impl<S: Storage> Jobs<S> {
         let entries = Entry::credits(Holder::wallet(who), port, amount).to_vec();
         self.save(ctx.tx, Change { entries, records: ctx.records, paid: vec![(who, -amount)], ..Change::default() })?;
         Ok(amount)
+    }
+
+    /// Moves money for a moment in a story, which happens once. A computer-run owner who is short gets
+    /// the rest as new money, so that a story never waits for somebody else's.
+    pub fn settle(&mut self, ctx: Ctx, moves: &[(Purse, Purse, i64)]) -> Result<Outcome, JobError> {
+        self.ready()?;
+        if self.ledger.applied(ctx.tx)?.is_some() {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut c = Change::with(ctx.records);
+        let mut left: BTreeMap<AccountId, i64> = BTreeMap::new();
+        for (from, to, amount) in moves {
+            if *amount <= 0 {
+                return Err(Refusal::Invalid.into());
+            }
+            let (payer, paid) = (from.account(), to.account());
+            let has = *left.entry(payer).or_insert_with(|| self.ledger.credits(payer));
+            if has < *amount {
+                if let Purse::Player(_) = from {
+                    return Err(Refusal::NotEnoughMoney.into());
+                }
+                c.entries.extend(Entry::credits(Holder::wallet(MINT), Holder::wallet(payer), amount - has));
+            }
+            left.insert(payer, (has - amount).max(0));
+            *left.entry(paid).or_insert_with(|| self.ledger.credits(paid)) += amount;
+            c.entries.extend(Entry::credits(Holder::wallet(payer), Holder::wallet(paid), *amount));
+            c.paid.extend([(from, -amount), (to, *amount)].into_iter().filter_map(|(p, n)| if let Purse::Player(who) = p { Some((*who, n)) } else { None }));
+        }
+        self.save(ctx.tx, c)
     }
 
     /// New money for something done outside a job, such as a bounty on a raider.

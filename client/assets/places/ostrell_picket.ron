@@ -324,7 +324,7 @@
         (name: "hall", kind: "interior", at: (0.0, 1.6, -2.0), half: (6.0, 1.8, 6.0), down: (0.0, 0.0, 0.0)),
         (name: "booth", kind: "interior", at: (10.6, 1.6, -2.0), half: (4.0, 1.8, 6.0), down: (0.0, 0.0, 0.0)),
         (name: "holding", kind: "interior", at: (0.0, 1.6, 8.6), half: (6.0, 1.8, 4.0), down: (0.0, 0.0, 0.0)),
-        (name: "gravity_arm", kind: "gravity", at: (0.0, 1.5, -20.6), half: (2.2, 2.2, 12.4), down: (0.0, -9.81, 0.0)),
+        (name: "gravity_arm", kind: "gravity", at: (0.0, 1.5, -21.7), half: (2.2, 2.2, 13.5), down: (0.0, -9.81, 0.0)),
         (name: "gravity_body", kind: "gravity", at: (4.3, 1.5, 2.3), half: (10.5, 2.2, 10.5), down: (0.0, -9.81, 0.0)),
         (name: "scan_lane", kind: "job", at: (46.0, 0.0, 0.0), half: (21.0, 15.0, 6.0), down: (0.0, 0.0, 0.0)),
     ],

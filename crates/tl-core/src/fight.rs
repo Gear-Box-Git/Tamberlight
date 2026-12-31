@@ -57,6 +57,11 @@ pub enum FightAction {
     Take { stored: u16 },
     Store { gun: u8 },
     FitPart { gun: u8, part: String },
+    /// Take off a worn piece by its place, such as `chest`, with whatever hangs from it. Stored.
+    TakeOff { slot: String },
+    RemovePart { gun: u8, part: String },
+    /// Paint what is worn. Each piece uses the colours it has a place for.
+    Paint { paint: Paint },
     /// Bring in someone who is wanted and helpless or has given up.
     Arrest { who: EntityId },
     GiveUp,
@@ -84,6 +89,18 @@ pub enum Fettle {
     GivenUp,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Paint {
+    /// Main, second and trim, as red, green and blue. `None` leaves the maker's own colour.
+    pub colours: [Option<[u8; 3]>; 3],
+    /// Painted on the chest, shoulders and pack. Up to `Paint::HIGHEST`.
+    pub number: Option<u16>,
+}
+
+impl Paint {
+    pub const HIGHEST: u16 = 999;
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GunCard {
     pub id: String,
@@ -98,6 +115,8 @@ pub struct GunCard {
     /// 0 to 1.
     pub condition: f32,
     pub dirt: f32,
+    /// Some makers' guns each differ a little, by this number.
+    pub seed: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -115,9 +134,12 @@ pub struct KitCard {
     pub guns: Vec<GunCard>,
     pub in_hand: Option<u8>,
     pub worn: Vec<PieceCard>,
+    pub paint: Paint,
     pub blade: Option<String>,
     pub thrown: Vec<(String, u32)>,
     pub dressings: u32,
+    /// Medical supplies, for a ship's sick bay.
+    pub supplies: u32,
     pub weight_kg: f32,
     pub limit_kg: f32,
 }
@@ -148,6 +170,17 @@ pub struct ShelfRow {
     pub kind: String,
     pub price: i64,
     pub line: String,
+    /// `None` where it never runs out.
+    pub left: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StoredCard {
+    pub id: String,
+    /// What is left of each side of an armour piece, 0 to 1.
+    pub sides: Option<[f32; 4]>,
+    /// The parts on a gun.
+    pub parts: Vec<String>,
 }
 
 /// One small thing a gun did, by its name in `tl-gear`'s `GunEvent`.
@@ -258,8 +291,11 @@ pub enum FightEvent {
     /// Waking in a bed after this many seconds.
     Died { by: Option<EntityId>, wakes_in: f32 },
     Woke { place: String },
+    /// Lying down in a bed: how many can still wake there, and how many it holds. None for a bed
+    /// that never runs out.
+    Bed { place: String, left: Option<(u32, u32)> },
     /// What a locker or counter sells, and what is stored there.
-    Shelf { rows: Vec<ShelfRow>, stored: Vec<String> },
+    Shelf { rows: Vec<ShelfRow>, stored: Vec<StoredCard> },
     Record(RecordCard),
     /// A shot that did no lasting harm hit someone it should not have.
     Warning,
@@ -273,7 +309,10 @@ pub enum FightEvent {
     Prison { left: Option<i64>, block: u8, dug: Vec<i64> },
     // About someone in sight.
     Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
-    Wearing { who: EntityId, pieces: Vec<String> },
+    /// Each piece with how worn it is, in tenths.
+    Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint },
+    /// Guns they carry and do not hold, with their parts.
+    Slung { who: EntityId, guns: Vec<(String, Vec<String>)> },
     Fettle { who: EntityId, how: Fettle },
     Gun { who: EntityId, what: GunMoment },
     /// The shooter hears of each shot at once, and everyone else of a few at a time.

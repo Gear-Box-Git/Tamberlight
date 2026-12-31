@@ -145,7 +145,7 @@ def yard(p):
     p.put("hp_ingots", (-46.8, F, -28), 90).put("pr_tool_cart_yellow", (-37.0, F, -32.9)).put("hp_ingots", (-41, F, -29.4), 12).put("pr_drum", (-37.2, F, -27.2))
     p.put("hp_bunk", (-38.4, F, -22.8), 180)
     p.point("bed_1", "bed", (-38.4, F, -23.7), 1.4, label="Bunk")
-    p.put("hp_job_board", (-47.75, F, -23.6), 90)
+    p.put("hp_job_board_breakers", (-47.75, F, -23.6), 90)
     p.point("term_jobs", "terminal", (-46.8, F, -23.9), 1.6, label="Job board")
     for i, (x, z, w) in enumerate(((36, -6, 10), (36, -10, -8), (41, -8, 84), (12, -16, 4), (17, -16.5, -6), (6, -20, 90), (32, 12, 40), (-22, -14, 0))):
         p.put("hx_plates", (x, 0, z), w)

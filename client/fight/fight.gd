@@ -10,11 +10,13 @@ const REACH := 2.2
 ## Longest wait for the server to confirm a shot that was shown early, seconds.
 const OWED_FOR := 0.6
 const LET_GO_HOLD := 1.5
+## Screens that show a counter or a locker, and are kept up to date from the server.
+const COUNTERS := ["shelf", "suit_locker", "workbench", "range"]
 const HELPLESS := ["Down", "Pressing", "Still"]
 const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0}
 
 var on := false
-var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "weight_kg": 0.0, "limit_kg": 0.0}
+var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "supplies": 0, "weight_kg": 0.0, "limit_kg": 0.0}
 var hands := NO_HANDS.duplicate()
 var hurt := {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
 var record := {}
@@ -31,6 +33,7 @@ var round_kind := "Standard"
 var throw_kind := ""
 ## 0 to 1, for the view.
 var aimed := 0.0
+var scoped := 0.0 ## the same, once the eye is at the glass of a scope. Never from over the shoulder.
 var letting_go := 0.0
 
 var ui: UiRoot
@@ -167,6 +170,8 @@ func _process(dt: float) -> void:
 	var limbs: Array = (state["own_person"] if state.get("own_person") is Dictionary else {}).get("limbs", [1, 1, 1, 1, 1, 1])
 	people.step(dt, me(), limbs, _camera)
 	aimed = people.aimed_of(me()) if state["context"] == "foot" else 0.0
+	scoped = ScopeView.closeness_for(spec().get("zoom", 1.0), aimed) if people.from_the_eyes(me(), _camera) else 0.0
+	people.scoped(me(), scoped > 0.0)
 	_zoom()
 
 
@@ -323,6 +328,12 @@ func things(feet: Vector3) -> Array:
 			var what := _point(place, id, p)
 			if not what.is_empty():
 				say.call(place.global_transform * Vector3(p["at"][0], p["at"][1], p["at"][2]), p["radius"], what[0], what[1])
+	var ship := Game.ship_of(mine)
+	if _entities.ships.has(ship):
+		for t: Dictionary in _entities.ships[ship].data.raw.get("terms", []):
+			if t["name"].begins_with("term_med"):
+				var text := "Stock the sick bay and lie down" if kit["supplies"] > 0 else "Lie down and mend"
+				say.call(Game.transform_of(ship) * (t["pos"] + t["faces"] * 1.1 - Vector3.UP), t["reach"] + 0.3, text, {"type": "Rest", "target": ship, "point": t["name"]})
 	return out
 
 
@@ -385,7 +396,7 @@ func _on_event(event: Dictionary) -> void:
 			kit = e
 			if gun().is_empty():
 				_owed.clear()
-			if ui.screen_name == "shelf" and not _shelf.is_empty():
+			if ui.screen_name in COUNTERS and not _shelf.is_empty():
 				ask({"type": "Browse"}.merged(_shelf))
 		"Hands":
 			hands = e
@@ -396,13 +407,18 @@ func _on_event(event: Dictionary) -> void:
 		"Died":
 			wakes_in = e["wakes_in"]
 			ui.close_all()
+		"Bed":
+			var left: Variant = e["left"]
+			if left != null:
+				ui.state.notice.emit("Supplies here for %d more to wake, of %d" % [left[0], left[1]] if left[0] > 0 else "No medical supplies here. Nobody can wake in this bed", "" if left[0] > 0 else "attention")
 		"Woke":
 			wakes_in = -1.0
 			ui.state.notice.emit("You wake in %s" % e["place"], "")
 		"Shelf":
 			ui.state.take({"shelf": {"rows": e["rows"], "stored": e["stored"]}.merged(_shelf)})
-			if ui.screen_name != "shelf":
-				ui.open("shelf")
+			if not ui.screen_name in COUNTERS:
+				var suits: bool = _shelf.get("point") in FightWords.SUITS or e["rows"].any(func(r: Dictionary) -> bool: return r["kind"] == "armour")
+				ui.open("suit_locker" if suits else "shelf")
 		"Record":
 			record = e
 		"Warning":
@@ -439,7 +455,9 @@ func _on_event(event: Dictionary) -> void:
 		"Holding":
 			people.hold(e["who"], e["gun"], e["hold"])
 		"Wearing":
-			people.wear(e["who"], e["pieces"])
+			people.wear(e["who"], e["pieces"], GearLook.paint_from(e["paint"]), GearLook.number_from(e["paint"]))
+		"Slung":
+			people.sling(e["who"], e["guns"])
 		"Fettle":
 			if people.how(e["who"]) == "Up" and e["how"] in HELPLESS:
 				fx.fell(e["who"])
@@ -485,7 +503,7 @@ func _gun_did(who: int, what: Variant, mine: int) -> void:
 ## The wrist device reads all of this from the interface's own state.
 func _show() -> void:
 	ui.state.take({"fight": {} if not on else {
-		"kit": kit, "record": record, "wrongs": wrongs, "area": area, "round": round_kind, "throw": throw_kind,
+		"kit": kit, "record": record, "wrongs": wrongs, "area": area, "round": round_kind, "throw": throw_kind, "person": _entities.body_of(me()),
 		"given_up": people.how(me()) == "GivenUp", "bleeding": hurt["bleeding"].count(true), "blood": hurt["blood"], "act": act},
 		"law": FightWords.law(record) if on else ""})
 

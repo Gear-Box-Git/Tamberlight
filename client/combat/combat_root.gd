@@ -11,6 +11,7 @@ const REPEAT := 15000
 var ui: UiRoot
 var entities: Node3D
 var sparks := CombatSparks.new()
+var fires := CombatFires.new()
 ## Missile id to the time since its last puff of trail.
 var missiles: Dictionary[int, float] = {}
 ## The combat part of what the game says about us. Empty while there is none.
@@ -22,6 +23,9 @@ var _origin: Array = []
 var _spit := 0.0
 var _quiet := 0.0
 var _edge := ShaderMaterial.new()
+## The last "Look" of each ship, and the ones whose model has it on.
+var _looks: Dictionary[int, Dictionary] = {}
+var _dead: Dictionary[int, bool] = {}
 var _told := {} # words to when they were last said
 
 
@@ -29,6 +33,7 @@ func _init(root: UiRoot, all: Node3D) -> void:
 	ui = root
 	entities = all
 	add_child(sparks)
+	add_child(fires)
 	_edge.shader = preload("res://combat/shaders/edge.gdshader")
 
 
@@ -46,9 +51,13 @@ func _ready() -> void:
 		missiles.erase(id)
 		_where.erase(id)
 		_vel.erase(id)
+		_looks.erase(id)
+		_dead.erase(id)
 		_turrets.erase(id))
 	Game.disconnected.connect(func(_why: String) -> void:
 		sparks.clear()
+		_looks.clear()
+		_dead.clear()
 		missiles.clear())
 
 
@@ -66,7 +75,9 @@ func _process(dt: float) -> void:
 		_trail(id, dt)
 	_turn_turrets()
 	_show_up()
+	_put_scars()
 	_wrecks(dt)
+	_rooms(dt)
 	_alarm(dt)
 	_buttons()
 
@@ -86,6 +97,10 @@ func _on_origin() -> void:
 
 
 func on_news(e: Dictionary) -> void:
+	if e["type"] == "Look": # it may come before the ship itself does
+		e["new"] = true
+		_looks[e["ship"]] = e
+		return
 	if e.has("ship") and not _where.has(e["ship"]):
 		return # not placed here yet
 	match e["type"]:
@@ -93,6 +108,8 @@ func on_news(e: Dictionary) -> void:
 		"Hit": _hit(e)
 		"Happened": _happened(e)
 		"Decoy": _decoy(e["ship"])
+		"Says": ui.state.said.emit({"who": e["who"], "text": e["text"], "kind": "speech", "channel": "Radio"})
+		"Away": ui.state.notice.emit(e["text"], e["tone"])
 		"MissileGone":
 			if missiles.has(e["id"]):
 				var at: Vector3 = Game.transform_of(e["id"]).origin
@@ -227,17 +244,92 @@ func _show_up() -> void:
 			part.material_overlay = _edge
 
 
-## Ships that are dead in space spit sparks, so that anyone can see it.
+## Puts the marks on the models of the ships they belong to.
+func _put_scars() -> void:
+	for id in _looks:
+		var model: ShipModel = entities.ships.get(id)
+		if not _looks[id].get("new", false) or model == null:
+			continue
+		_looks[id].erase("new")
+		var scars: CombatScars = model.get_node_or_null("Scars")
+		var first := scars == null
+		if first:
+			if _looks[id]["marks"].is_empty():
+				continue
+			scars = CombatScars.new()
+			scars.name = "Scars"
+			model.add_child(scars)
+		scars.show_look(_looks[id], first and _looks[id]["marks"].size() > 2)
+
+
+## A place on a ship that somebody has shot, or anywhere on her if nobody has. Drawn world.
+func _sore(id: int, model: ShipModel) -> Vector3:
+	var marks: Array = _looks.get(id, {}).get("marks", [])
+	if marks.is_empty():
+		return model.global_transform * (Vector3(randf_range(-0.1, 0.1), randf_range(-0.04, 0.05), randf_range(-0.4, 0.4)) * model.data.length)
+	return model.global_transform * (marks.pick_random()["at"] * Vector3(0.7, 0.7, 0.9))
+
+
+## Hurt ships smoke from where they were hit. Dead ones spit sparks and go dark, so anyone can see it.
 func _wrecks(dt: float) -> void:
 	_spit -= dt
 	if _spit > 0.0:
 		return
-	_spit = randf_range(0.1, 0.4)
+	_spit = randf_range(0.08, 0.25)
+	for id: int in _looks:
+		var hull: float = _looks[id]["hull"]
+		if hull < 0.5 and entities.ships.has(id) and not (id == state["ship"] and entities.ships[id].is_aboard()):
+			var thick := remap(hull, 0.5, 0.0, 0.1, 0.4)
+			var way := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * 1.5
+			sparks.smoke(_sore(id, entities.ships[id]), _vel.get(id, Vector3.ZERO) * 0.97 + way, randf_range(1.5, 3.0), randf_range(0.6, 1.3), Color(0.16, 0.15, 0.14, thick))
 	for c: Dictionary in state.get("contacts", []):
 		if c["status"] == "Disabled" and entities.ships.has(c["id"]):
 			var model: ShipModel = entities.ships[c["id"]]
-			var at := model.global_transform * (Vector3(randf_range(-0.1, 0.1), randf_range(-0.04, 0.05), randf_range(-0.4, 0.4)) * model.data.length)
-			sparks.burst(at, _vel.get(c["id"], Vector3.ZERO), 5, 14.0, 1.0, CombatSparks.YELLOW)
+			sparks.burst(_sore(c["id"], model), _vel.get(c["id"], Vector3.ZERO), 5, 14.0, 1.0, CombatSparks.YELLOW)
+
+
+	var dead := {state["ship"]: state["status"] != "Working"}
+	for c: Dictionary in state["contacts"]:
+		dead[c["id"]] = c["status"] != "Working"
+	for id: int in dead:
+		if entities.ships.has(id) and _dead.get(id, false) != dead[id]:
+			_dead[id] = dead[id]
+			for g: StringName in entities.ships[id].light_groups():
+				entities.ships[id].set_lights(g, dead[id] if g == ShipModel.ALARM else not dead[id])
+
+
+## Fire and smoke in the rooms of the ship we are in, where we can see them.
+func _rooms(dt: float) -> void:
+	var model: ShipModel = entities.ships.get(state["ship"])
+	if model == null or not model.is_aboard():
+		fires.put_out()
+		return
+	fires.show_rooms(state["rooms"], model.global_transform)
+	var drift: Vector3 = _vel.get(state["ship"], Vector3.ZERO)
+	var up := model.global_basis.y
+	for r: Dictionary in state["rooms"]:
+		var half: Vector3 = r["half"]
+		var some := func(low: float, high: float) -> Vector3: return model.global_transform * (r["at"] + half * Vector3(randf_range(-0.8, 0.8), randf_range(low, high), randf_range(-0.8, 0.8)))
+		var fire: float = r["fire"]
+		if fire > 0.02:
+			for i in _count(fire * 8.0 * dt):
+				sparks.burst(some.call(-0.9, -0.3), drift + up * 1.2, 1, 1.6, 1.0, CombatSparks.YELLOW, up)
+		var smoke: float = r["smoke"]
+		if smoke > 0.03:
+			for i in _count(smoke * 20.0 * dt):
+				sparks.smoke(some.call(-0.1, 0.6), drift + up * 0.05, randf_range(2.5, 4.5), 0.45, Color(0.2, 0.19, 0.18, 0.35 + 0.5 * smoke))
+		if r["breach"] and r["air"] > 0.05:
+			# Whatever air is left goes out through the hole, and takes the smoke with it.
+			var hole: Vector3 = model.global_transform * (r["at"] + Vector3(half.x * (1 if r["at"].x >= 0 else -1), half.y * 0.2, 0))
+			for i in _count(14.0 * dt):
+				var from: Vector3 = some.call(-0.6, 0.8)
+				var way := (hole - from) * 2.2
+				sparks.dash(from, drift + way, 0.42, 0.4, 0.012, Color(1.2, 1.4, 1.6))
+
+
+## So many this frame, where `n` is seldom a whole number.
+static func _count(n: float) -> int:
+	return int(n) + int(randf() < fmod(n, 1.0))
 
 
 # The player's hands
@@ -245,16 +337,28 @@ func _wrecks(dt: float) -> void:
 func _buttons() -> void:
 	if ui.controls.blocked:
 		return
-	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target"):
-		_mark(_next())
+	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target") or Input.is_action_just_pressed("seat_target"):
+		_mark(_next(true))
 	elif state["target"] == null and state["role"] in ["Pilot", "Gunner"] and (Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("gun_fire")):
 		var near := _next()
 		if near >= 0:
 			_mark(near)
-	if Input.is_action_just_pressed("missile") and state["missiles"] > 0:
-		Game.ship_order({"type": "Missile"})
-	if Input.is_action_just_pressed("decoy"):
+	# One button for both: whichever is locked, the quick ones first.
+	if Input.is_action_just_pressed("missile") and state["missiles"] + state.get("tubes", 0) > 0:
+		Game.ship_order({"type": "Torpedo" if tube_next(state) else "Missile"})
+	if Input.is_action_just_pressed("seat_torpedo") and state.get("tubes", 0) > 0:
+		Game.ship_order({"type": "Torpedo"})
+	if Input.is_action_just_pressed("seat_load") and state.get("load") != null:
+		Game.ship_order({"type": "Order", "value": {"type": "Start", "value": {"type": "LoadTube", "value": state["load"]}}})
+	if Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
 		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
+	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
+		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})
+
+
+## Whether the pilot's missile button lets go a torpedo.
+static func tube_next(s: Dictionary) -> bool:
+	return s.get("tubes", 0) > 0 and (s["missiles"] == 0 or (s["lock"] < 1.0 and s["tube_lock"] >= 1.0))
 
 
 func _mark(id: int) -> void:
@@ -262,9 +366,11 @@ func _mark(id: int) -> void:
 
 
 ## The raider nearest the middle of the view, or the one after it if that is marked already.
-func _next() -> int:
+func _next(honest_too := false) -> int:
 	var cam := get_viewport().get_camera_3d()
 	var all: Array = state["contacts"].filter(func(c: Dictionary) -> bool: return c["raider"] and c["status"] != "Destroyed")
+	if all.is_empty() and honest_too: # only when asked for by name, so that nobody fires on one by mistake
+		all = state["contacts"].filter(func(c: Dictionary) -> bool: return c.get("trader", false) and c["status"] == "Working")
 	if cam == null or all.is_empty():
 		return -1
 	var off := func(c: Dictionary) -> float: return (-cam.global_basis.z).angle_to(c["position"] - cam.global_position)

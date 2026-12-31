@@ -12,6 +12,17 @@ static func dampeners(s: UiState) -> Array:
 	return [_hint("dampeners", "Inertial dampeners %s" % ("on" if s.dampeners else "off"))]
 
 
+## Out in a suit: how to hold on, get back and turn.
+static func floating(s: UiState) -> Array:
+	if s.context != "foot" or s.person.get("stance", "") != "Float":
+		return []
+	var out := []
+	if not "grab" in UiActions.NOT_YET:
+		out = [_hint("suit_home", "Fly back to the ship"), _hint("grab", "Hold on")]
+		for p in out: p["hold"] = true
+	return out + [_hint("foot_roll_left", "Roll left"), _hint("foot_roll_right", "Roll right")]
+
+
 static func of(s: UiState, c: UiControls) -> Array:
 	if s.context != "pilot" or c == null:
 		return []
@@ -27,6 +38,8 @@ static func of(s: UiState, c: UiControls) -> Array:
 
 
 static func _leaving(s: UiState, c: UiControls) -> Array:
+	if s.landing.get("dock", false):
+		return [_hint("push_left", "Push away")] # the door is on her right
 	if float(s.landing.get("distance", 0.0)) > 60.0:
 		return [_hint("gear", "Landing gear up")] if c.gear_down else []
 	if not c.lift_engines:
@@ -56,6 +69,8 @@ static func _slower(s: UiState, c: UiControls) -> Array:
 
 
 static func _landing(s: UiState, c: UiControls) -> Array:
+	if s.landing.get("dock", false):
+		return [] if c.autoland else [_hint("autoland", "Dock for me")]
 	var out := []
 	if c.panels_open:
 		out.append(_hint("panels", "Shut the heat panels"))

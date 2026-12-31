@@ -3,6 +3,9 @@ extends RefCounted
 ## Starts every row of the test menu in turn, for `--try-all`. An exported game cannot run a test
 ## script, so this is how the finished Windows game is tried. In each: nothing is refused, the player is
 ## at the controls or on foot as the row means, and on foot can walk at least a little.
+## Then every ship on the menu is flown, and every gun, blade and piece of armour loaded: a finished game can leave out files.
+
+const GEAR := ["guns", "parts", "armour", "blades", "thrown"]
 
 var boot: Node
 var refused: Array[String] = []
@@ -32,9 +35,41 @@ func run(from: Node) -> bool:
 		bad += int(fault != "")
 		print("ok      " if fault == "" else "FAIL    ", row["title"], "" if fault == "" else ": " + fault)
 	print("%d tried, %d failed, %d not in this version" % [TryList.ALL.size() - closed, bad, closed])
+	bad += await _ships() + _gear()
 	Game.leave()
 	await _wait(0.5)
 	return bad == 0
+
+
+func _ships() -> int:
+	var bad := 0
+	var all: Array = Game.test_ships()
+	await _try([["empty"], ["ship", "flight/near"]])
+	for s: Dictionary in all:
+		var file := "%s/%s/%s_out_lod0.glb" % [ShipData.FOLDER, s["model"], s["model"]]
+		var fault := await _try([["model", s["model"]]]) if ResourceLoader.exists(file) else "its model is missing"
+		if fault != "":
+			bad += 1
+			print("FAIL    ", s["name"], ": ", fault)
+	print("%d ships flown, %d failed" % [all.size(), bad])
+	return bad + int(all.is_empty())
+
+
+func _gear() -> int:
+	var bad := 0
+	var count := 0
+	for folder: String in GEAR:
+		var files := Array(ResourceLoader.list_directory("res://assets/gear/" + folder)).filter(func(f: String) -> bool: return f.ends_with(".glb"))
+		if files.is_empty():
+			bad += 1
+			print("FAIL    no ", folder)
+		for f: String in files:
+			count += 1
+			if not load("res://assets/gear/%s/%s" % [folder, f]) is PackedScene:
+				bad += 1
+				print("FAIL    ", f)
+	print("%d pieces of gear loaded, %d failed" % [count, bad])
+	return bad
 
 
 ## What went wrong, or nothing.
@@ -45,7 +80,7 @@ func _try(asks: Array) -> String:
 	await _wait(1.5)
 	if not refused.is_empty():
 		return "refused, " + ", ".join(refused)
-	var want := "foot" if asks[-1][0] == "foot" else "pilot"
+	var want := "foot" if asks[-1][0] in ["foot", "story"] else "pilot"
 	if boot.ui.state.context != want:
 		return "should be %s, is %s" % [want, boot.ui.state.context]
 	return "" if want == "pilot" or await _walks() else "cannot walk any way from here"

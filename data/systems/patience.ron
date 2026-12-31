@@ -105,9 +105,9 @@
     ],
     hardpoints: [
         (name: "turret fore left", mount: Crewed(1), size: 8, at: (-10.0, 30.0, -88.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
-        (name: "turret fore right", mount: Crewed(3), size: 8, at: (10.0, -30.0, -88.0), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
+        (name: "turret fore right", mount: Crewed(3), size: 8, at: (10.0, 30.0, -88.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
         (name: "turret mid", mount: Crewed(2), size: 8, at: (0.0, 30.0, 30.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
-        (name: "turret stern", mount: Crewed(4), size: 8, at: (0.0, -30.0, 116.0), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
+        (name: "turret stern", mount: Crewed(4), size: 8, at: (0.0, 30.0, 116.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
         (name: "turret belly fore", mount: Remote, size: 7, at: (0.0, -30.0, -72.0), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 5))),
         (name: "turret belly aft", mount: Remote, size: 7, at: (0.0, -30.0, 122.0), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 5))),
         (name: "guard 1", mount: PointDefence, size: 4, at: (40.5, 0.0, -87.5), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),

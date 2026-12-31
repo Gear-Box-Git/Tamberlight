@@ -13,6 +13,8 @@ const REACH := 2.6
 const ACROSS := 0.7
 ## Above this, rock that is not ready is too hot rather than too cold.
 const HOT := 0.75
+## Rock can be cracked from 0.65, but it cools while you change tools and drill. Hot enough is a little more.
+const WARM := 0.72
 
 ## "" with the tool put away.
 var head := ""
@@ -52,7 +54,7 @@ func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 func _work(state: Dictionary) -> Array:
 	var hot: bool = state["heat"] >= HOT and not state["ready"]
 	if head == "Cutter":
-		if hot or state["ready"]:
+		if hot or (state["ready"] and state["heat"] >= WARM):
 			return [_use("Warm the rock", "too hot, let it cool" if hot else "hot enough to crack")]
 		return [_use("Warm the rock")]
 	if state["tested"] == null:
@@ -99,7 +101,7 @@ func _next(me: Dictionary) -> String:
 
 ## The head that a job asks for comes first. The others that are of no use are left out.
 func _heads(me: Dictionary) -> Array:
-	var heads: Array = HEADS.duplicate()
+	var heads: Array = HEADS.duplicate() if me.get("deals", {}).get("open", false) else []
 	for m: Dictionary in me.get("marks", []):
 		if m["next"] and m["tool"] != null:
 			heads.erase(m["tool"])
@@ -111,7 +113,7 @@ func _heads(me: Dictionary) -> Array:
 ## marks.rs on the server.
 static func _wanted_at(me: Dictionary, camera: Transform3D) -> String:
 	for m: Dictionary in me.get("marks", []):
-		var to: Vector3 = m["position"] - camera.origin
+		var to: Vector3 = m["aim"] - camera.origin
 		if m["next"] and m["tool"] != null and to.length() < m["radius"] and to.normalized().dot(-camera.basis.z) > 0.9:
 			return m["tool"]
 	return ""
@@ -123,9 +125,9 @@ static func _free(me: Dictionary) -> bool:
 	return me.get("context") == "foot" and body is Dictionary and body.get("carrying") == null and body.get("stance") != "Seated"
 
 
-## Seams come with shops and trade, and both hands must be free.
+## Seams come with shops and trade, and jobs and stories bring their own work. Both hands must be free.
 static func _can_hold(me: Dictionary) -> bool:
-	return _free(me) and me.get("deals", {}).get("open", false)
+	return _free(me) and (me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null))
 
 
 static func _aimed_at(seams: Array, camera: Transform3D) -> SeamRock:

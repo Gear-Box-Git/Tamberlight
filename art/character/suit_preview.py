@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mh
 from body import shaped
-from suits import neck_ring
+from suits import worn_ring
 
 OUT = os.path.abspath(f"{HERE}/../../client/assets/character")
 DST = os.environ.get("TL_SUIT_PREVIEW", "/tmp/preview_suit")
@@ -188,7 +188,7 @@ def check(body):
                 hm = M[names.index("head")]
                 v = G[c_][0][np.unique(G[c_][1])]
                 if c_ in ("ring", "yoke"):      # the soft liner inside the ring belongs under the helmet
-                    g, sm = neck_ring(b), M[names.index("spine_03")]
+                    g, sm = worn_ring(b, body), M[names.index("spine_03")]
                     q = ((v - sm[:, 3]) @ sm[:, :3] - g["c"]) @ g["R"]
                     v = v[np.hypot(q[:, 0], q[:, 2]) > g["r"] - .002]
                 q = (v - hm[:, 3]) @ hm[:, :3] - (J["head"] + np.array(hc["helmet_centre_from_head_joint"]))
@@ -243,8 +243,8 @@ def render(shots, body, lod=0, samples=40):
         nt.links.new(tc.outputs["Generated"], sep.inputs[0]); nt.links.new(sep.outputs[2], rp.inputs[0]); nt.links.new(rp.outputs[0], bg.inputs[0])
         e = rp.color_ramp.elements
         e[0].color, e[1].color, e[1].position = (.10, .095, .09, 1), (.62, .68, .78, 1), .6
-        img = {k: bpy.data.images.load(f"{OUT}/tex/suit_{k}") for k in ("color.jpg", "normal.png", "orm.jpg")}
-        for k in ("normal.png", "orm.jpg"):
+        img = {k: bpy.data.images.load(f"{OUT}/tex/suit_{k}") for k in ("color.jpg", "normal.jpg", "orm.jpg")}
+        for k in ("normal.jpg", "orm.jpg"):
             img[k].colorspace_settings.name = "Non-Color"
         mats = {}
         for name in ("suit", "suit_cloth", "suit_screen", "suit_visor", "skin"):
@@ -264,7 +264,7 @@ def render(shots, body, lod=0, samples=40):
                 l.new(t["orm.jpg"].outputs[0], sp.inputs[0])
                 l.new(t["color.jpg"].outputs[0], mul.inputs[6]); l.new(sp.outputs[0], mul.inputs[7]); l.new(mul.outputs[2], s.inputs["Base Color"])
                 l.new(sp.outputs[1], s.inputs["Roughness"]); l.new(sp.outputs[2], s.inputs["Metallic"])
-                l.new(t["normal.png"].outputs[0], nm.inputs["Color"]); l.new(nm.outputs[0], s.inputs["Normal"])
+                l.new(t["normal.jpg"].outputs[0], nm.inputs["Color"]); l.new(nm.outputs[0], s.inputs["Normal"])
                 if name == "suit_screen":
                     l.new(t["color.jpg"].outputs[0], s.inputs["Emission Color"]); s.inputs["Emission Strength"].default_value = .55
             mats[name] = m

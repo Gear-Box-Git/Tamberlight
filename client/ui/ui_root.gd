@@ -22,11 +22,16 @@ const SCREENS := {
 	"base": preload("res://bases/base_screen.gd"),
 	"base_stores": preload("res://bases/stores_screen.gd"),
 	"bases": preload("res://bases/homes_screen.gd"),
+	"stories": preload("res://ui/screens/stories_screen.gd"),
+	"talk": preload("res://ui/screens/talk_screen.gd"),
 	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
+	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
+	"workbench": preload("res://gear/locker/workbench.gd"),
+	"range": preload("res://gear/locker/range_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -41,6 +46,8 @@ var _burn := {} ## the burn as it was a frame ago
 var _gave_up := false ## the pilot took the course away
 var _autoland := false
 var _warming := false
+var _hull_last := 0.0 ## a frame ago
+var _stuck_at := Vector3.INF ## where the pushing began; for a ship only x, its distance from the pad
 var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
 var _hull := -1.0 # as last spoken of; below 0 when there is none
 var hud: UiHud
@@ -73,6 +80,7 @@ func _ready() -> void:
 	add_child(controls)
 	link = UiGameLink.new(state)
 	add_child(link)
+	add_child(UiSuitLamp.make(controls, link))
 	sound = UiSound.new(state)
 	get_viewport().gui_focus_changed.connect(_on_focus)
 	hud = UiHud.new()
@@ -93,6 +101,7 @@ func _ready() -> void:
 	_backdrop.visible = false
 	add_child(_backdrop)
 	state.changed.connect(_on_state)
+	link.told.connect(_on_told)
 	link.ended.connect(func(reason: String) -> void:
 		if _joining and reason != "" and not state.connected:
 			join_failed(reason))
@@ -118,6 +127,8 @@ func _process(dt: float) -> void:
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
+	if UiState.at_station(state.combat, state.context, state.person):
+		controls.context = "station"
 	_watch_burn()
 	_watch_autoland()
 	_watch_wick()
@@ -149,10 +160,14 @@ func _process(dt: float) -> void:
 				_settle()
 		elif Input.is_action_just_pressed("menu"):
 			open("pause")
+		elif Input.is_action_just_pressed("answer") and state.tale().get("ask") != null:
+			open("talk")
 		elif Input.is_action_just_pressed("wrist"):
 			open("wrist")
 		elif state.testing and Input.is_action_just_pressed("test_menu"):
 			open("test")
+		elif Input.is_action_just_pressed("helmet") and state.context == "foot" and not "helmet" in UiActions.NOT_YET:
+			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)})
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 
@@ -163,7 +178,8 @@ func _watch_burn() -> void:
 	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
 		if _burn.get("state") == "burning":
 			controls.cut_engines()
-			if float(_burn.get("left_s", 0.0)) > 2.0:
+			var how: String = state.ship.get("burn_ended", "")
+			if how != "arrived" and (how != "" or float(_burn.get("left_s", 0.0)) > 2.0):
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:
 				state.notice.emit("The burn is over. Engines off", "good")
@@ -172,9 +188,11 @@ func _watch_burn() -> void:
 	_burn = b
 
 
-## What ends a burn or its plan, from the facts we have. The server does not say which it was.
+## What ended a burn or its plan: what the game says, or else what the facts show.
 func _why_no_burn() -> String:
 	var v := state.ship
+	var told: String = UiWords.BURN_ENDED.get(v.get("burn_ended", ""), "")
+	if told != "" and not v.get("panels_lost", false): return told
 	if v.get("hull") != null and v["hull"] <= 0.0: return "The ship is wrecked"
 	if v.get("fuel") != null and v["fuel"] <= 0.0: return "No fuel"
 	if v.get("panels_lost", false): return "The heat panels are torn off"
@@ -189,11 +207,20 @@ func _watch_autoland() -> void:
 	var may: bool = state.context == "pilot" and state.landing.get("state", "") == "cleared" and not state.landing.get("leaving", false)
 	if controls.autoland and not may:
 		controls.autoland = false
+		if state.landing.get("state", "") == "landed":
+			_at_rest()
 		if not _autoland and state.context == "pilot":
 			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
 		elif state.context == "pilot" and state.landing.get("state", "") != "landed":
 			state.notice.emit("The landing computer is off, you have no pad now", "attention")
 	_autoland = controls.autoland
+
+
+## The levers are where they were in the air, and would take a ship that was set down off again.
+func _at_rest() -> void:
+	controls.cut_engines()
+	controls.gear_down = true
+	controls.lift_engines = false
 
 
 ## The same after a crossing. If the wick went out instead, the glass is lost, so say so and why.
@@ -213,7 +240,13 @@ func _watch_wick() -> void:
 ## A knock shows at once, not only once the hull is nearly gone.
 func _watch_hull() -> void:
 	var now: Variant = state.ship.get("hull") if state.context == "pilot" else null
+	if now != null and _hull >= 0.0 and _hull_last - now > 0.004 and controls.device == "pad":
+		var hard: float = clampf((_hull_last - now) * 8.0, 0.25, 1.0) * UiSettings.shared().get_value("rumble")
+		for pad in Input.get_connected_joypads():
+			Input.start_joy_vibration(pad, hard, hard, 0.25)
+	_hull_last = now if now != null else 0.0
 	if now != null and _hull == 0.0 and now > 0.0:
+		_at_rest()
 		state.notice.emit("Towed to port and patched up", "good")
 	if now == null or now > _hull:
 		_hull = -1.0 if now == null else now
@@ -228,17 +261,36 @@ func _watch_stuck(dt: float) -> void:
 	if _stuck < 0.0:
 		_stuck = minf(_stuck + dt, 0.0)
 		return
+	if state.context == "foot":
+		_stuck_on_foot(dt)
+		return
 	var pushing := controls.throttle > 0.5 or ["push_forward", "push_back", "push_left", "push_right", "push_up"].any(func(a: String) -> bool: return controls.strength(a) > 0.5)
 	# On its legs with the lift engines off, or behind a shut door, the ship is not stuck: the hints say what to do.
 	var free: bool = state.context == "pilot" and controls.lift_engines and state.landing.get("state", "") in ["cleared", "none", ""] \
 			and float(state.landing.get("door_s", 0.0)) <= 0.0 and float(state.ship.get("hull", 1.0)) > 0.0
-	if not (pushing and free and state.ship.get("speed") != null and state.ship["speed"] < 0.5 and state.here != ""):
+	# A ship jammed in a doorway shakes, so its speed alone does not tell.
+	var at := float(state.landing.get("distance", 0.0))
+	var still: bool = state.ship.get("speed") != null and (state.ship["speed"] < 0.5 or (at > 0.0 and state.ship["speed"] < 5.0 and absf(at - _stuck_at.x) < 2.0))
+	if not (pushing and free and still and state.here != ""):
 		_stuck = 0.0
+		_stuck_at.x = at
 		return
 	_stuck += dt
-	if _stuck >= 10.0:
+	if _stuck >= 8.0:
 		_stuck = -60.0
 		state.notice.emit("Stuck? Type /tow in chat (%s) to be towed to a pad, for 150 credits" % UiBindings.shared().glyph("chat", controls.device), "attention")
+
+
+func _stuck_on_foot(dt: float) -> void:
+	var walking := ["foot_forward", "foot_back", "foot_left", "foot_right"].any(func(a: String) -> bool: return controls.strength(a) > 0.5)
+	if not walking or link.spot == Vector3.INF or link.spot.distance_to(_stuck_at) > 0.5:
+		_stuck = 0.0
+		_stuck_at = link.spot
+		return
+	_stuck += dt
+	if _stuck >= 8.0:
+		_stuck = -60.0
+		state.notice.emit("Stuck? Type /back in chat (%s) or choose Bring me back in the menu" % UiBindings.shared().glyph("chat", controls.device), "attention")
 
 
 ## Opens a screen by name. `page` picks a wrist app or a settings page.
@@ -356,6 +408,7 @@ func _show(name: String, page: String) -> void:
 			screen.stop.connect(_give_up)
 		"pause":
 			screen.leave_game.connect(_leave)
+			screen.bring_back.connect(func() -> void: link.request({"type": "BringBack"}, UiWords.BACK))
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 			if screen.has_signal("crossing_chosen"):
@@ -386,12 +439,27 @@ func _settle() -> void:
 	controls.blocked = busy or _chatting
 	controls.typing = _chatting
 	hud.quiet = busy
+	hud.titled = screen_name != "talk"
 	hud.visible = state.context != "menu" and screen_name != "title"
 	_backdrop.visible = menu and screen.cover > 0.0
 	if menu:
 		(_backdrop.material as ShaderMaterial).set_shader_parameter("cover", screen.cover)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if busy or _chatting or not state.connected else Input.MOUSE_MODE_CAPTURED
 	screen_changed.emit(screen_name)
+
+
+## Someone you walked up to answers face to face. The rest is heard in passing.
+func _on_told(news: Dictionary) -> void:
+	var free: bool = screen == null and not _chatting and state.context == "foot" and not (slate != null and slate.raised())
+	if screen is UiTalkScreen:
+		screen.hear(news)
+	elif free and news["type"] in ["StoryTalk", "StoryEnded"]:
+		var before := link.take_lines()
+		open("talk")
+		screen.hear({"type": "StoryHeard", "lines": before})
+		screen.hear(news)
+	else:
+		link.pass_on(news)
 
 
 func _on_state(part: String) -> void:

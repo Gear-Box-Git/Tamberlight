@@ -285,3 +285,19 @@ fn systems_and_drives_are_made_good_too() {
     wait(&mut game, 5.0, None);
     assert!(game.combat_mut().unwrap().npcs().count() > 0, "raiders come");
 }
+
+#[test]
+fn every_story_can_be_started_at_any_chapter() {
+    let mut game = open(&MemoryStorage::new(), true);
+    game.data = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"));
+    let start = |story: &str, chapter: &str| TestAsk::Story { story: story.into(), chapter: chapter.into() };
+    assert_eq!(ask(&mut game, start("second_place", "")), Err(Refusal::Invalid), "not without the stories");
+    game.turn_on(Preview::Outposts).unwrap();
+    game.turn_on(Preview::Stories).unwrap();
+    for (story, chapter) in [("second_place", ""), ("second_place", "canyon"), ("cold_hands", "")] {
+        ask(&mut game, start(story, chapter)).unwrap_or_else(|e| panic!("{story}/{chapter}: {e:?}"));
+        wait(&mut game, 1.0, None);
+    }
+    assert_eq!(ask(&mut game, start("second_place", "nowhere")), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut game, start("nothing", "")), Err(Refusal::Invalid));
+}

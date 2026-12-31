@@ -101,6 +101,9 @@ pub struct SavedShip {
     /// The pad it was cleared for: station and number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pad: Option<(u16, u16)>,
+    /// Moved off a pad of this station while its owner was away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stowed: Option<u16>,
 }
 
 fn one() -> f64 {
@@ -118,6 +121,7 @@ impl SavedShip {
             vel,
             levers: serde_json::to_value(coasting(levers)).ok(),
             pad,
+            stowed: None,
             burn: s.burn.and_then(|b| serde_json::to_value(b).ok()),
             fuel: s.fuel,
             hull: s.hull,

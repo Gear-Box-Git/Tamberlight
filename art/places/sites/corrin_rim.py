@@ -9,6 +9,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, rx, ry, rz
 from ..kit.place import Kit, Place
+from ..kits import hullwork as hw
 from ..kits.station import drum_dark, module
 
 FLOOR, MID, SLOT = 224.0, 217.0, 7.5  # floor radius, tube centre radius, degrees per module
@@ -27,30 +28,39 @@ def tanks(m, g, r, L):
     for i in range(4):
         z = -L / 2 + L / 4 * (i + 0.5)
         for x, y in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
-            mat = "gold_foil" if g.random() < 0.18 else "white_panel"
+            mat = "gold_foil" if g.random() < 0.18 else "hull_white"
             c = np.array([x * r * 0.47, y * r * 0.47, z])
-            m.sphere(mat, 3.0, c, seg=18, rings=10)
+            m.sphere(mat, 3.0, c, seg=28, rings=16)
             m.lathe("steel_dark", [(2.98, -0.12), (3.08, -0.12), (3.08, 0.12), (2.98, 0.12)], c, seg=18)
     m.collide((r * 1.8, r * 1.8, L), (0, 0, 0))
 
 
 def block(m, g, r, L, bays):
-    """Square block; with `bays` it has tall lit glazing facing up and down the axis."""
+    """Square block with frames; with `bays` it has tall lit glazing facing up and down the axis."""
     s = r * 1.65
-    m.box("wall_panel_dark", (s, s, L), bevel=0.4)
+    m.box("hull_white", (s, s, L), bevel=0)
+    zs = [-L / 2 + 0.4 + (L - 0.8) * k / 3 for k in range(4)]
     for f in range(4):
         q = rz(90 * f)
-        glazed = bays and f % 2 == 1
-        for i in range(3):
-            for j in range(4):
-                at = q @ np.array([s / 2, s / 3 * (i - 1), L / 4 * (j - 1.5)])
-                if glazed and i == 1:
-                    m.box("steel_dark", (0.5, s / 3 - 0.4, L / 4 - 0.5), at, q, bevel=0)
-                    m.box("window_warm" if g.random() < 0.7 else "glass_dark", (0.6, s / 3 - 1.2, L / 4 - 1.5), at, q, bevel=0)
-                elif g.random() < 0.9:
-                    t = 0.3 + 0.9 * g.random()
-                    mat = "orange_panel" if g.random() < 0.05 else "wall_panel" if g.random() < 0.3 else "white_panel"
-                    m.box(mat, (t, s / 3 - 0.3, L / 4 - 0.3), at + q @ np.array([t / 2, 0, 0]), q, bevel=0.08)
+        rot = q @ ry(90)
+        for z in zs:
+            hw.frame(m, q @ np.array([s / 2, -s / 2, z]), q @ np.array([s / 2, s / 2, z]), q @ np.array([1.0, 0, 0]))
+        m.box("hull_grey", (0.9, 0.9, L + 0.2), q @ np.array([s / 2, s / 2, 0]), q, bevel=0.2)
+        w = (L - 0.8) / 3 - 0.9
+        for j in range(3):
+            z = (zs[j] + zs[j + 1]) / 2
+            if bays and f % 2 == 1:
+                at = q @ np.array([s / 2, 0, z])
+                m.box("steel_dark", (0.5, s * 0.62, w), at, q, bevel=0.08)
+                for k in range(4):
+                    for n in (-1, 1):
+                        on = g.random() < 0.7
+                        m.box("window_warm" if on else "glass_dark", (0.04, s * 0.13, w / 2 - 0.35),
+                              at + q @ np.array([0.25, s * 0.15 * (k - 1.5), n * w / 4]), q, bevel=0, skip="-x", color=0.5 + 0.5 * g.random())
+            else:
+                for i, y in enumerate((-s / 4, s / 4)):
+                    kind = ("windows", "radiator", "vents", "windows", "bottles", "cabinets", "plate", "pipes")[int(g.integers(8))]
+                    hw.fit(m, kind, q @ np.array([s / 2, y, z]), rot, w, s / 2 - 0.8, i + j)
     m.collide((s + 1, s + 1, L), (0, 0, 0))
 
 
@@ -66,24 +76,24 @@ def sector(m, code, seed):
         r = 8.2 + 0.9 * g.random()
         L = ARC - 3.0 - 2.5 * g.random()
         if c in "DW":
-            module(part, r=r, length=L, seg=20, seed=seed * 10 + i, windows=0.8 if c == "W" else 0.4, ribs=3 + int(g.integers(3)))
+            module(part, r=r, length=L, seg=40, seed=seed * 10 + i, windows=0.8 if c == "W" else 0.4, ribs=3 + int(g.integers(3)), near="~450")
         elif c == "K":
-            drum_dark(part, r=r, length=L, seg=20)
+            drum_dark(part, r=r, length=L, seg=40)
         elif c == "T":
             tanks(part, g, r, L)
         else:
             block(part, g, r * 0.95, L, c == "G")
         # neck to the next module
-        part.lathe("steel_dark", [(4.6, 0), (4.6, 7)], (0, 0, L / 2 - 1), rx(90), seg=14)
+        part.lathe("hull_dark", [(4.6, 0), (4.6, 7)], (0, 0, L / 2 - 1), rx(90), seg=28)
         for z in (1.0, 2.4):
-            part.lathe("wall_panel", [(4.6, -0.3), (5.1, -0.3), (5.1, 0.3), (4.6, 0.3)], (0, 0, L / 2 + z), rx(90), seg=14)
+            part.lathe("wall_panel", [(4.6, -0.3), (5.1, -0.3), (5.1, 0.3), (4.6, 0.3)], (0, 0, L / 2 + z), rx(90), seg=28)
         at, rot = on_rim(SLOT * (i + 0.5) - 15)
         m.merge(part, at, rot)
         # roof boxes and masts on the hub side
         for _ in range(2):
             h = 1.0 + 1.8 * g.random()
             q = np.array([-r - h / 2 + 0.3, (g.random() - 0.5) * 5, (g.random() - 0.5) * L * 0.7])
-            m.box("wall_panel", (h, 2.2, 3.2), at + rot @ q, rot, bevel=0.1)
+            m.box("hull_grey", (h, 2.2, 3.2), at + rot @ q, rot, bevel=0.1)
         if i % 2 == seed % 2:  # small solar panels above and below
             for s in (-1, 1):
                 p0 = at + rot @ np.array([0, s * r, 0])
@@ -114,13 +124,13 @@ def spoke(m):
     """A pair of tubes along +X from the collar to the wheel, with a lattice between them."""
     g = np.random.default_rng(3)
     turn = ry(90)  # module length onto X
-    n, x0, x1 = 12, 15.0, MID - 6
+    n, x0, x1 = 8, 15.0, MID - 6
     d = (x1 - x0) / n
     for s in (-1, 1):
         for i in range(n):
             t = Mesh()
-            module(t, r=2.5, length=d - 0.3, seg=10, seed=300 + i + 50 * s, windows=0.12, ribs=2,
-                   accent="wall_panel", mat="orange_panel" if g.random() < 0.1 else "white_panel")
+            module(t, r=2.5, length=d - 0.3, seg=10, seed=300 + i + 50 * s, windows=0.12, ribs=2, near="~450",
+                   accent="hull_grey", mat="hull_orange" if g.random() < 0.1 else "hull_white")
             m.merge(t, (x0 + d * (i + 0.5), 0, s * 4.4), turn, col=False)
         m.collide((x1 - x0, 5, 5), ((x0 + x1) / 2, 0, s * 4.4))
     k = 24
@@ -129,8 +139,8 @@ def spoke(m):
         s = 1 if i % 2 else -1
         m.beam("steel_dark", (a, 0, -2 * s), (b, 0, 2 * s), 0.35)
         m.beam("steel_dark", (a, 0, -2), (a, 0, 2), 0.35)
-    m.box("wall_panel", (9, 9, 17), (x1 + 1, 0, 0), bevel=0.8)
-    m.box("orange_panel", (1.2, 9.4, 17.4), (x1 - 2.2, 0, 0), bevel=0.2)
+    m.box("hull_white", (9, 9, 17), (x1 + 1, 0, 0), bevel=0.8)
+    m.box("hull_orange", (1.2, 9.4, 17.4), (x1 - 2.2, 0, 0), bevel=0.2)
     # bracing cables towards the next two spokes
     for s in (-1, 1):
         e = ry(s * 24) @ np.array([MID - 9, 0, 0])
@@ -151,7 +161,7 @@ def collar(m):
             if i % 6 in (0,):
                 continue
             q = ry(10 * i)
-            m.box("white_panel" if g.random() < 0.85 else "orange_panel", (0.5, 5.6, 2.6), q @ np.array([16.6, y, 0]), q, bevel=0.06)
+            m.box("hull_white" if g.random() < 0.85 else "hull_orange", (0.5, 5.6, 2.6), q @ np.array([16.6, y, 0]), q, bevel=0.06)
             if g.random() < 0.6:
                 m.box("window_warm", (0.1, 0.9, 1.8), q @ np.array([16.9, y + 0.8, 0]), q, bevel=0)
     for a in (0, 45):
@@ -160,15 +170,15 @@ def collar(m):
 
 
 for _i, _c in enumerate(SECTORS):
-    sector(KIT.add(f"rim_sector_{'abcd'[_i]}", Mesh()), _c, 5 + _i)
-spoke(KIT.add("rim_spoke_pair", Mesh()))
+    hw.pieces(KIT, f"rim_sector_{'abcd'[_i]}", sector(Mesh(), _c, 5 + _i), (MID, 0, 0))
+hw.pieces(KIT, "rim_spoke_pair", spoke(Mesh()), (112, 0, 0))
 
 
 def add(p):
     for i in range(12):
-        p.put(f"rim_sector_{'abcd'[i % 4]}", yaw=30 * i)
+        hw.put_all(p, f"rim_sector_{'abcd'[i % 4]}", yaw=30 * i)
     for i in range(6):
-        p.put("rim_spoke_pair", yaw=60 * i)
+        hw.put_all(p, "rim_spoke_pair", yaw=60 * i)
     p.own_mesh("rim_collar", collar(Mesh()))
 
 

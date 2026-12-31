@@ -80,8 +80,7 @@ def label(text, h=.012, mat=INK, x=0, y=0, z=.0014):
 
 def rivet(r=.006, mat=FRAME):
     a = [(r*math.cos(t), r*math.sin(t)) for t in np.linspace(0, 2*math.pi, 5, endpoint=False)]
-    v = [(x, y, 0) for x, y in a]+[(x*.55, y*.55, r*.55) for x, y in a]
-    return Mesh().add(v, [(k, (k+1) % 5, 5+(k+1) % 5, 5+k) for k in range(5)]+[(5, 6, 7, 8, 9)], mat, smooth=True)
+    return Mesh().add([(x, y, 0) for x, y in a]+[(0, 0, r*.6)], [(k, (k+1) % 5, 5) for k in range(5)], mat, smooth=True)    # there are over a thousand
 
 
 def rivets(a, b, normal, pitch=.07, r=.006, mat=FRAME, ends=.5):

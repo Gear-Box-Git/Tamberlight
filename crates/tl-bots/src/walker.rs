@@ -55,7 +55,7 @@ const INSIDE: [(Spot, Option<Door>); 12] = [
 /// Beside the ramp, on the deck of the hold.
 const DECK: usize = 9;
 /// Round the outside, clear of the wings and inside the fence of a pad.
-const ROUND: [(f64, f64); 7] = [(-12.0, -9.0), (-12.0, 17.0), (0.0, 22.3), (14.5, 17.0), (14.5, -17.0), (0.0, -22.3), (-12.0, -17.0)];
+const ROUND: [(f64, f64); 7] = [(-12.0, -9.0), (-12.0, 17.0), (0.0, 22.3), (14.5, 15.4), (14.5, -17.0), (0.0, -22.3), (-12.0, -17.0)];
 /// From the flat where new players start to the hangar floor, in the hangar's axes.
 const FLAT: [(Spot, Option<Door>); 3] = [((26.4, 0.0, 20.0), None), ((24.2, 0.0, 14.6), Some(door(Whose::Hangar, "door_flat", 30))), ((20.5, 0.0, 14.6), None)];
 /// The fenced road at Vantry from the far pads to the near end of the street, north and south.
@@ -248,7 +248,11 @@ impl Walker {
                 map.spots.len() - 1
             }
             Goal::Crate { at, aboard } => {
-                let beside = map.nearest(if aboard { aisle } else { ground.clone() }, at, self.side % 3);
+                let beside = if aboard { map.nearest(aisle, at, self.side % 3) } else {
+                    // Left lying in the flat or its doorway.
+                    let indoors = flat.clone().filter(|i| map.spots[*i].distance(at) < 6.0);
+                    map.nearest(ground.clone().chain(indoors), at, self.side % 3)
+                };
                 let to = map.spots[beside] - at;
                 // The aisle passes within reach of every bay.
                 let here = if aboard { map.spots[beside] } else { at + to.clamp_length_max(1.3) };

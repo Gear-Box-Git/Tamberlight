@@ -281,3 +281,53 @@ func test_bases_everywhere() -> void:
 		return ["running", "build"].map(func(p: String) -> Array: return [p, func() -> void:
 			s.open(p)
 			s.first_focus()]))
+
+
+## What a counter sells and what you have on, with names of any length.
+static func shelf(name: String, price: int) -> Dictionary:
+	var rows := []
+	for k: Array in [["gun", "gun_a"], ["part", "sight_a"], ["ammo", "rounds_a"], ["thrown", "thrown_a"], ["blade", "blade_a"], ["care", "dressing"],
+			["armour", "armour_a_helmet"], ["armour", "armour_a_chest"], ["armour", "armour_a_arms"], ["armour", "armour_a_legs"], ["armour", "armour_a_boots"],
+			["armour", "armour_a_pack"], ["armour", "armour_a_pressure"], ["armour", "armour_a_skin"]]:
+		rows.append({"id": k[1], "kind": k[0], "name": name, "line": name + " · 4.2 kg · Harrow", "price": price, "left": [null, 0, 12][rows.size() % 3]})
+	return {"target": 1, "point": "", "rows": rows, "stored": [{"id": "sight_a", "sides": null, "parts": []}, {"id": "thrown_a", "sides": null, "parts": []},
+		{"id": "armour_a_helmet", "sides": [0.2, 0.9, 1.0, 0.5], "parts": []}]}
+
+
+static func kit(name: String) -> Dictionary:
+	var gun := {"name": name, "loaded": 30, "capacity": 30, "spare": 1200, "mode": 0}
+	return {"guns": [gun, gun], "in_hand": 0, "worn": [{"name": name, "sides": [0.2, 0.9]}, {"name": name, "sides": [1.0, 0.9]}],
+		"blade": "blade_a", "thrown": [["thrown_a", 3]], "dressings": 4, "supplies": 2, "weight_kg": 32.0, "limit_kg": 30.0}
+
+
+func test_shelf_everywhere() -> void:
+	_setup()
+	await _sweep("Shelf", ShelfScreen.new, func(s: ShelfScreen, f: String) -> Array:
+		if f != "no facts":
+			var name := "Harrow long rifle" if f == "normal" else LONG
+			s.state.take({"shelf": shelf(name, 1200 if f == "normal" else 98765432), "fight": {"kit": kit(name)}})
+		return ["", "gun", "armour:pressure"].map(func(k: String) -> Array: return [k, func() -> void:
+			s.kind = k
+			s.refresh()
+			s.first_focus()]))
+
+
+class TestGame:
+	extends RefCounted
+	var place := "Vantry"
+	func test_places() -> Array:
+		return ["Corrin Ring", "Harrow"].map(func(g: String) -> Dictionary: return {"group": g, "id": "a", "name": place, "foot": true, "ship": true})
+	func test_ships() -> Array: return [{"name": "Tern", "maker": place, "model": "tern"}]
+	func has_preview(_p: String) -> bool: return place == "Vantry"
+
+
+func test_test_menu_everywhere() -> void:
+	_setup()
+	await _sweep("Test menu", TestScreen.new, func(s: TestScreen, f: String) -> Array:
+		if s.link.game == null: # it only opens in a game
+			s.link.game = TestGame.new()
+			if f != "normal" and f != "no facts": s.link.game.place = LONG
+			s._places = s.link.game.test_places()
+		return ["Try this", "Ships", "Repairs and supplies", "Time of day"].map(func(p: String) -> Array: return [p, func() -> void:
+			s.open_page(p)
+			s.first_focus()]))

@@ -7,7 +7,10 @@
 use crate::{aero::smooth, control::turn_between, state::level, Env, ShipSpec, ShipState};
 use glam::{DQuat, DVec3};
 use serde::{Deserialize, Serialize};
-use tl_core::ship::{FlightMode, PilotInput};
+use tl_core::{
+    ship::{FlightMode, PilotInput},
+    FrameId,
+};
 
 pub const MIN_SECONDS: f64 = 120.0;
 pub const MAX_SECONDS: f64 = 540.0;
@@ -161,7 +164,7 @@ pub(crate) fn line_meets(a: DVec3, b: DVec3, o: &Obstacle) -> bool {
 /// While lining up, a centred stick lets the computer turn the ship onto the route. The drive lights
 /// when the ship is in travel mode with its panels open, lined up, and the throttle is past half.
 /// Leaving travel mode, losing fuel, engines or panels, or meeting any air drops the ship out. The
-/// drive will not light in air, however thin.
+/// drive will not light in air, however thin. Close to a station it neither turns nor lights.
 pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec: &ShipSpec, dt: f64) -> bool {
     let Some(mut burn) = state.burn else { return false };
     let broken = state.faults.engines_dead || state.fuel <= 0.0 || state.faults.panels_lost || !state.condition.drive_ready;
@@ -180,13 +183,15 @@ pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec
             return false;
         }
         let off = off_line(state, burn.to);
-        if ready && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
+        if ready && !env.crowded && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
             burn.from = state.pose.pos;
             burn.from_vel = state.vel.linear;
             burn.start = state.pose.rot;
             burn.elapsed = Some(0.0);
         } else if input.mode == FlightMode::Travel {
-            turn_to_line(input, off, spec);
+            if !env.crowded {
+                turn_to_line(input, off, spec);
+            }
             // Throttle means "go when ready" here, not the ordinary engines.
             input.throttle = 0.0;
         }
@@ -229,4 +234,37 @@ pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec
         state.burn = Some(burn);
     }
     true
+}
+
+/// Why a plotted burn is no longer there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BurnEnd {
+    Arrived,
+    NoFuel,
+    /// Engines, drive or panels gave out.
+    Broken,
+    /// It met air.
+    Air,
+    /// The pilot dropped out, or shut the panels.
+    Dropped,
+    /// Never lit, and the ship drifted too far from where it was plotted.
+    Strayed,
+}
+
+/// What became of a burn between one tick and the next. `None` when nothing did, or when the pilot
+/// cleared one that was not lit.
+pub fn ended(before: &ShipState, after: &ShipState) -> Option<BurnEnd> {
+    let burn = before.burn.filter(|_| after.burn.is_none())?;
+    let broken = after.faults.engines_dead || after.faults.panels_lost || !after.condition.drive_ready;
+    let left = burn.elapsed.map(|t| burn.duration - t);
+    Some(match left {
+        // The last tick may be a little late when the server's news came in between.
+        Some(left) if left < 0.5 => BurnEnd::Arrived,
+        _ if after.fuel <= 0.0 => BurnEnd::NoFuel,
+        _ if broken => BurnEnd::Broken,
+        Some(_) if after.pose.frame != FrameId::System => BurnEnd::Air,
+        Some(_) => BurnEnd::Dropped,
+        None if burn.from.distance(before.pose.pos) > STRAY * 0.98 => BurnEnd::Strayed,
+        None => return None,
+    })
 }

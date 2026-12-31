@@ -1,0 +1,269 @@
+// Where `dace_orrin` happens. data/stories/README.md explains the fields.
+// What stands in for what:
+// - the marshals' office: the back of Corrin's hangar, where Ilse Maddock always stands
+// - the Thaw: the mess on the Harrow ice rig
+// - the geyser field: the Warm Pools, with its springs and cones
+// - the crevasse mouth and Dace's cabin: Last Light, a one-room Ostrell shelter on the ice
+// - the upper air of Sill: the 8 km between Last Light and the Reefwright clinic
+// - Dace's ship: a Wren. She comes down on the ice beside the clinic's pad, where he is arrested
+// - the player's cell: the same spot, before take-off, as nobody can stand in a ship that moves
+// Relay nineteen is itself.
+// The trail ends at Last Light because Dace's first words there come as soon as it is done, and the
+// last trap is on the inner door because his words about the blue reel do.
+#![enable(implicit_some)]
+{
+    "warrant": (
+        way: "Marshal-Captain Maddock has a desk at the back of the hangar at Corrin Ring, in the corner by the flat.",
+        spot: (near: Place("corrin_hangar"), at: (11.5, 0.0, 26.0), yaw: -110.0),
+        people: [(who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0))],
+        props: [
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (13.0, 0.95, 31.4), yaw: 0.0)),
+            (model: "lamp", spot: (near: Place("corrin_hangar"), at: (12.2, 0.95, 31.5), yaw: 0.0)),
+        ],
+    ),
+    "ask": (
+        way: "The Thaw is the mess on the Harrow ice rig, on Sill. Land there, climb the stairs and go in by the door facing the derrick.",
+        spot: (near: Place("harrow_ice_rig"), at: (-14.0, 8.0, -17.2), yaw: -30.0),
+        heard: 7.0,
+        people: [
+            (who: "halvard", spot: (near: Place("harrow_ice_rig"), at: (-10.5, 8.0, -20.6), yaw: 151.0)),
+            (who: "kit", spot: (near: Place("harrow_ice_rig"), at: (-9.3, 8.0, -19.1), yaw: 95.0)),
+        ],
+        props: [
+            (model: "panel", spot: (near: Place("harrow_ice_rig"), at: (-10.4, 8.95, -10.7), yaw: 180.0), size: 0.35),
+            (model: "papers", spot: (near: Place("harrow_ice_rig"), at: (-12.5, 8.8, -20.2), yaw: 20.0)),
+        ],
+        tasks: [
+            (text: "Read the orders on the job board", act: Look, spot: (near: Place("harrow_ice_rig"), at: (-15.5, 9.4, -20.0)), radius: 2.0,
+                found: "The same order every tenth day, in Kit's writing: beans, batteries, lamp oil. Where the name should be, somebody has drawn a small radio mast."),
+            (text: "Look at the old coin in the tin on the table", act: Look, spot: (near: Place("harrow_ice_rig"), at: (-12.5, 8.9, -20.0)), radius: 2.0,
+                found: "Compact coin, the old kind. It has been out of use for years, but every piece is clean and dry, as if it had been kept in a box."),
+            (text: "Scan the camp radio on the workbench next door", act: Tool(Scan), spot: (near: Place("harrow_ice_rig"), at: (-10.4, 9.1, -10.7)), radius: 3.0, seconds: 3.0,
+                found: "The new joints are very neat, and every wire has a tag with a time and a frequency on it. Whoever mended this was trained on a large ship."),
+        ],
+    ),
+    "trail": (
+        way: "Fly north on Sill to the Warm Pools. The prints start by the spring east of the steps. Later they lead south, to Last Light.",
+        spot: (near: Place("lantern_warm_pools"), at: (5.0, 0.0, 17.8), yaw: -90.0),
+        radio: true,
+        props: [
+            (model: "prints", spot: (near: Place("lantern_warm_pools"), at: (12.9, 0.02, 16.5), yaw: 80.0)),
+            (model: "prints", spot: (near: Place("lantern_warm_pools"), at: (-4.0, 0.02, 10.8), yaw: 90.0)),
+            (model: "prints", spot: (near: Place("lantern_warm_pools"), at: (-12.6, 0.02, 16.6), yaw: 60.0)),
+            (model: "prints", spot: (near: Place("lantern_warm_pools"), at: (-21.5, 0.02, -5.4), yaw: 0.0)),
+            (model: "prints", spot: (near: Place("ostrell_ice_shelter"), at: (-6.0, 0.02, -10.6), yaw: -90.0)),
+        ],
+        tasks: [
+            (text: "Scan the first print, beside the eastern spring", act: Tool(Scan), spot: (near: Place("lantern_warm_pools"), at: (12.9, 0.1, 16.5)), radius: 3.0, seconds: 3.0,
+                found: "One boot print under clear ice, like something behind glass. An Ostrell service sole, worn down at the left heel."),
+            (text: "Pick up the trail again beside the steps", act: Tool(Scan), spot: (near: Place("lantern_warm_pools"), at: (-4.0, 0.1, 10.8)), radius: 3.0, seconds: 3.0,
+                found: "He stood here a while, out of the wind. There are three small dents beside his boots, the feet of an aerial stand."),
+            (text: "Follow it between the two western springs", act: Tool(Scan), spot: (near: Place("lantern_warm_pools"), at: (-12.6, 0.1, 16.6)), radius: 3.0, seconds: 3.0,
+                found: "A flat rock with old coin under it. Beside it is an empty bean tin, washed, with the lid folded in so that nobody cuts a hand."),
+            (text: "Scan the last prints, by the cone behind the sleeping dome", act: Tool(Scan), spot: (near: Place("lantern_warm_pools"), at: (-21.5, 0.1, -5.4)), radius: 3.0, seconds: 3.0,
+                found: "The prints stop between the marks of three small wheels. The ice is scorched on the north side. He took off low, heading south, towards Last Light."),
+            (text: "Fly south to Last Light and scan the prints right of the ramp", act: Tool(Scan), spot: (near: Place("ostrell_ice_shelter"), at: (-6.0, 0.1, -10.6)), radius: 3.0, seconds: 3.0,
+                found: "The same worn left heel. Between the last two prints there's a wire, thinner than a hair, and you have one foot on it."),
+        ],
+    ),
+    "trap": (
+        way: "Last Light is the orange shelter on Sill's frozen sea. The first trap is right of the ramp, the others at its two doors.",
+        spot: (near: Place("ostrell_ice_shelter"), at: (-4.0, 0.0, -10.8), yaw: 90.0),
+        radio: true,
+        props: [
+            (model: "cable", spot: (near: Place("ostrell_ice_shelter"), at: (-6.0, 0.02, -10.5), yaw: 90.0)),
+            (model: "prints", spot: (near: Place("ostrell_ice_shelter"), at: (-6.0, 0.02, -10.6), yaw: -90.0)),
+        ],
+        tasks: [
+            (text: "Seal the spring on the flash under your foot", act: Tool(Patch), spot: (near: Place("ostrell_ice_shelter"), at: (-6.0, 0.15, -10.5)), radius: 3.0, seconds: 4.0,
+                found: "A signal flash, wired to a ship's horn. He has packed snow round it so that it throws its light up and not at your eyes."),
+            (text: "Cut down the bucket hung over the outer door", act: Tool(Cutter), spot: (near: Place("ostrell_ice_shelter"), at: (0.0, 2.7, -6.4)), radius: 3.0, seconds: 4.0,
+                found: "A bucket of frozen gravel on a cord. SORRY is painted on the bottom, where you'd see it just before it hit you."),
+            (text: "Put the pin back in the flare on the inner door", act: Look, spot: (near: Place("ostrell_ice_shelter"), at: (0.4, 2.3, -1.1)), radius: 2.0,
+                found: "The pin was hanging on a hook beside the flare, on a loop of red wool. He'd left it where anyone could find it. Nobody had looked."),
+        ],
+    ),
+    "cabin": (
+        way: "Dace's cabin is the one room inside Last Light, on Sill. Go up the ramp and through both doors.",
+        spot: (near: Place("ostrell_ice_shelter"), at: (0.0, 1.2, 0.6), yaw: 180.0),
+        radio: true,
+        props: [
+            (model: "reel", spot: (near: Place("ostrell_ice_shelter"), at: (1.55, 1.7, 2.0), yaw: 90.0), size: 0.3),
+            (model: "kettle", spot: (near: Place("ostrell_ice_shelter"), at: (0.0, 1.94, 7.25), yaw: 180.0)),
+            (model: "papers", spot: (near: Place("ostrell_ice_shelter"), at: (-1.2, 1.8, 5.4), yaw: 90.0)),
+        ],
+        tasks: [
+            (text: "Press the green key beside the blue reel", act: Look, spot: (near: Place("ostrell_ice_shelter"), at: (1.5, 2.0, 2.0)), radius: 1.8,
+                found: "There's a long hiss after every call. Somebody has pencilled a stroke on the case for each one, in two bundles of five and one over."),
+            (text: "Go through the lockers", act: Look, spot: (near: Place("ostrell_ice_shelter"), at: (-1.4, 2.2, 1.4)), radius: 1.8,
+                found: "Beans, batteries, lamp oil, and four letters to the inquiry into the Patience. All four came back unopened."),
+            (text: "Look at the papers on the bunk", act: Look, spot: (near: Place("ostrell_ice_shelter"), at: (-1.0, 1.9, 5.2)), radius: 1.8,
+                found: "A photograph of a ship's crew in two rows. He has written a name under every face except his own."),
+            (text: "Lift the blue reel and read its label", act: Look, spot: (near: Place("ostrell_ice_shelter"), at: (1.5, 2.0, 2.0)), radius: 1.8,
+                found: "PATIENCE, SIDE ONE OF TWO. The case is cut to hold a second reel. That half has never been used."),
+        ],
+    ),
+    "offer": (
+        way: "Dace's ship is on the ice to the left as you leave Last Light, engine running. He is at its door.",
+        spot: (near: Place("ostrell_ice_shelter"), at: (-10.0, 0.0, -10.6), yaw: 90.0),
+        people: [(who: "dace", spot: (near: Place("ostrell_ice_shelter"), at: (-15.4, 0.0, -10.1), yaw: -90.0))],
+        props: [(model: "ship:wren", spot: (near: Place("ostrell_ice_shelter"), at: (-14.0, 1.95, -6.3), yaw: 90.0))],
+    ),
+    "chase": (
+        way: "Take off from Last Light, on Sill. Dace is running south-east, low over the ice, towards the Reefwright clinic.",
+        spot: (near: Place("ostrell_ice_shelter"), at: (-10.0, 0.0, -10.6), yaw: 90.0),
+        radio: true,
+        props: [
+            (model: "ship:wren", spot: (near: Place("ostrell_ice_shelter"), at: (166.43, 133.12, 201.6), yaw: -148.1), tilt: (6.9, 0.0), from: 0, until: 0),
+            (model: "ship:wren", spot: (near: Place("ostrell_ice_shelter"), at: (794.04, 270.38, 1091.55), yaw: -113.05), tilt: (8.6, 0.0), from: 1, until: 1),
+            (model: "ship:wren", spot: (near: Place("ostrell_ice_shelter"), at: (1968.08, 471.31, 1670.05), yaw: -154.97), tilt: (8.2, 0.0), from: 2, until: 2),
+            (model: "ship:wren", spot: (near: Place("ostrell_ice_shelter"), at: (2577.25, 615.86, 2812.19), yaw: -114.58), tilt: (-15.5, 0.0), from: 3, until: 3),
+            (model: "ship:wren", spot: (near: Place("ostrell_ice_shelter"), at: (3571.48, 304.63, 3338.77), yaw: -152.03), tilt: (-12.7, 0.0), from: 4, until: 4),
+            (model: "smoke", spot: (near: Place("ostrell_ice_shelter"), at: (3568.74, 305.95, 3333.6)), from: 4, until: 4),
+            (model: "ship:wren", spot: (near: Place("ostrell_ice_shelter"), at: (4171.64, 60.42, 4367.94), yaw: -126.55), tilt: (0.5, 0.0), from: 5, until: 5),
+            (model: "smoke", spot: (near: Place("ostrell_ice_shelter"), at: (4166.82, 60.37, 4364.37)), from: 5, until: 5),
+            (model: "ship:wren", spot: (near: Place("ostrell_ice_shelter"), at: (4986.64, 68.9, 4972.0), yaw: -126.55), tilt: (0.5, 0.0), from: 6, until: 6),
+            (model: "smoke", spot: (near: Place("ostrell_ice_shelter"), at: (4981.81, 68.85, 4968.43)), from: 6, until: 6),
+        ],
+        tasks: [
+            (text: "Take off and pick up his plume south-east of Last Light", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (108.71, 119.91, 108.9)), radius: 130.0),
+            (text: "Stay with him over the ice ridges", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (693.95, 253.93, 1048.97)), radius: 130.0),
+            (text: "Follow him up into the cloud", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (1922.01, 455.69, 1571.39)), radius: 130.0,
+                found: "There are red lamps lit along his hull, all of them. Anybody who wanted to hide would have put them out."),
+            (text: "Keep his lamp in sight at the top", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (2480.84, 645.19, 2768.09)), radius: 130.0),
+            (text: "Dive after him", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (3521.14, 328.75, 3243.98)), radius: 130.0,
+                found: "His plume is getting thinner and shorter. He's nearly out of fuel, and he's still heading for the one place on this ice with a doctor."),
+            (text: "Follow him low over the ice", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (4083.27, 59.5, 4302.45)), radius: 130.0),
+            (text: "Hold in behind him until his engine cuts out", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (4898.27, 67.98, 4906.5)), radius: 150.0, seconds: 8.0,
+                found: "One neat hole behind the main engine and nothing else touched. He lets the ship glide, and puts it down beside the clinic without a bump."),
+        ],
+        clock: 300,
+    ),
+    "board": (
+        way: "Dace came down at the Reefwright clinic, on Sill. Land on its pad. His ship is on the left as you walk to the door.",
+        spot: (near: Place("reefwright_limpet"), at: (-5.0, 0.0, 20.5), yaw: 90.0),
+        radio: true,
+        people: [(who: "dace", spot: (near: Place("reefwright_limpet"), at: (-12.8, 0.0, 20.0), yaw: -90.0))],
+        props: [
+            (model: "ship:wren", spot: (near: Place("reefwright_limpet"), at: (-18.5, 2.2, 21.5), yaw: 0.0)),
+            (model: "smoke", spot: (near: Place("reefwright_limpet"), at: (-18.5, 2.4, 28.0))),
+            (model: "reel", spot: (near: Place("reefwright_limpet"), at: (-13.4, 0.02, 19.2), yaw: -60.0), size: 0.3),
+        ],
+        tasks: [
+            (text: "Find the gun he threw out", act: Look, spot: (near: Place("reefwright_limpet"), at: (-6.0, 0.1, 21.8)), radius: 2.0,
+                found: "An Ostrell service pistol with no rounds in it. There's rust in the chamber. It hasn't been loaded for years."),
+            (text: "Scan the ship for wires before you go near it", act: Tool(Scan), spot: (near: Place("reefwright_limpet"), at: (-17.0, 1.0, 17.6)), radius: 3.2, seconds: 4.0,
+                found: "No wires. A strip of tape across the door sill says MIND THE STEP, in fresh ink."),
+            (text: "Put the cuffs on Dace, and leave him the reel", act: Look, spot: (near: Place("reefwright_limpet"), at: (-12.8, 1.0, 20.0)), radius: 2.2,
+                found: "Two of his fingers are splinted with a bit of stripped cable. He set them himself, and not badly. He holds his wrists out before you ask."),
+        ],
+    ),
+    "cell": (
+        way: "Talk to Dace before you take off. He is on the ground by the pad at the Reefwright clinic, where you arrested him.",
+        spot: (near: Place("reefwright_limpet"), at: (-8.0, 0.0, 20.2), yaw: 90.0),
+        people: [(who: "dace", spot: (near: Place("reefwright_limpet"), at: (-12.8, 0.0, 20.0), yaw: -90.0))],
+        props: [
+            (model: "ship:wren", spot: (near: Place("reefwright_limpet"), at: (-18.5, 2.2, 21.5), yaw: 0.0)),
+            (model: "reel", spot: (near: Place("reefwright_limpet"), at: (-13.4, 0.02, 19.2), yaw: -60.0), size: 0.3),
+        ],
+    ),
+    "relay": (
+        way: "Relay nineteen is a tall mast on Hale. Land on its pad. The records are in the hut, the boxes up on the dish deck.",
+        spot: (near: Place("harrow_relay_nineteen"), at: (5.0, 0.0, 6.0), yaw: 0.0),
+        radio: true,
+        people: [(who: "dace", spot: (near: Place("harrow_relay_nineteen"), at: (8.5, 0.0, -4.6), yaw: 158.0))],
+        props: [
+            (model: "panel", spot: (near: Place("harrow_relay_nineteen"), at: (-0.45, 12.95, -15.6), yaw: 90.0), size: 0.35),
+            (model: "locker", spot: (near: Place("harrow_relay_nineteen"), at: (-0.2, 12.0, -20.9), yaw: 0.0)),
+            (model: "reel", spot: (near: Place("harrow_relay_nineteen"), at: (-0.45, 12.95, -16.3), yaw: 90.0), size: 0.3, from: 4),
+        ],
+        tasks: [
+            (text: "Look up the oldest box in the relay hut's records", act: Look, spot: (near: Place("harrow_relay_nineteen"), at: (18.9, 1.6, -19.6)), radius: 2.0,
+                found: "Forty boxes are listed on the dish deck. There are forty-one on the wiring plan. Nobody has noticed in nine years."),
+            (text: "Climb the mast and cut the front off the box on the desk", act: Tool(Cutter), spot: (near: Place("harrow_relay_nineteen"), at: (-0.6, 13.1, -15.6)), radius: 3.0, seconds: 5.0,
+                found: "It's empty except for a card that says NOT THIS ONE. The wire at the back goes on, round the edge of the deck."),
+            (text: "Scan along the wire for the box behind the box", act: Tool(Scan), spot: (near: Place("harrow_relay_nineteen"), at: (-0.2, 12.9, -20.9)), radius: 3.0, seconds: 4.0,
+                found: "It's behind the corner dish and painted the same yellow as the rail. It has been drawing a trickle of power from the relay all this time."),
+            (text: "Lift out the second reel", act: Look, spot: (near: Place("harrow_relay_nineteen"), at: (-0.2, 12.9, -20.9)), radius: 2.0,
+                found: "A reel in oilcloth, tied with signal cord. On the tag: SIDE TWO OF TWO. BASTION CIRCUIT, IN CLEAR."),
+            (text: "Run the reel at the relay desk", act: Look, spot: (near: Place("harrow_relay_nineteen"), at: (-0.6, 13.1, -16.2)), radius: 2.0,
+                found: "It still plays. Dace is standing at the foot of the mast with his face turned up, and he doesn't move until it stops."),
+        ],
+    ),
+    "playback": (
+        way: "Both reels are at the foot of the mast at Relay nineteen. Load them, and take them and Dace to the marshal at Corrin Ring.",
+        spot: (near: Place("corrin_hangar"), at: (9.5, 0.0, 26.0), yaw: -130.0),
+        heard: 12.0,
+        people: [
+            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0)),
+            (who: "dace", spot: (near: Place("corrin_hangar"), at: (17.4, 0.0, 29.4), yaw: 70.0)),
+            (who: "perpetua", spot: (near: Place("corrin_hangar"), at: (8.4, 0.0, 29.4), yaw: -61.0)),
+        ],
+        props: [
+            (model: "lamp", spot: (near: Place("corrin_hangar"), at: (12.2, 0.95, 31.5), yaw: 0.0)),
+            (model: "reel", spot: (near: Place("corrin_hangar"), at: (12.8, 0.95, 31.4), yaw: 0.0), size: 0.3, from: 1),
+            (model: "reel", spot: (near: Place("corrin_hangar"), at: (13.5, 0.95, 31.4), yaw: 0.0), size: 0.3, from: 1),
+        ],
+        tasks: [
+            (text: "Carry both reels to the marshal at Corrin Ring", act: Bring(good: "story_recording", crates: 2, from: (near: Place("harrow_relay_nineteen"), at: (4.0, 0.0, 3.0))),
+                spot: (near: Place("corrin_hangar"), at: (12.0, 0.0, 27.0)), radius: 3.0),
+            (text: "Start the reels on her desk and let them run", act: Look, spot: (near: Place("corrin_hangar"), at: (13.1, 1.1, 31.3)), radius: 2.0,
+                found: "The tape runs out and the reel keeps turning. Nobody gets up to stop it. The marshal has written two times on her pad and ruled a line under them."),
+        ],
+    ),
+    "handover": (
+        way: "Take Dace to Marshal-Captain Maddock, at the back of the hangar at Corrin Ring.",
+        spot: (near: Place("corrin_hangar"), at: (9.5, 0.0, 26.0), yaw: -110.0),
+        heard: 12.0,
+        people: [
+            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0)),
+            (who: "dace", spot: (near: Place("corrin_hangar"), at: (17.4, 0.0, 29.4), yaw: 70.0)),
+        ],
+        props: [
+            (model: "lamp", spot: (near: Place("corrin_hangar"), at: (12.2, 0.95, 31.5), yaw: 0.0)),
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (13.3, 0.95, 31.4), yaw: 0.0)),
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (9.8, 0.95, 31.4), yaw: 0.0)),
+        ],
+        tasks: [
+            (text: "Walk Dace up to the marshal", act: Go, spot: (near: Place("corrin_hangar"), at: (12.6, 0.0, 27.0)), radius: 2.5),
+            (text: "Read the cutter's log on her desk", act: Look, spot: (near: Place("corrin_hangar"), at: (13.3, 1.1, 31.3)), radius: 2.0,
+                found: "INNER SEAL SLOW TO CLOSE. REPORTED. The same line comes up again and again, in the same patient handwriting. It is signed T. Reyes."),
+            (text: "Write and sign your statement at the next desk", act: Look, spot: (near: Place("corrin_hangar"), at: (9.8, 1.1, 31.3)), radius: 2.0,
+                found: "Your statement comes to two pages. The marshal reads it twice, underlines one sentence about an airlock, and signs below you."),
+        ],
+    ),
+    "loose": (
+        way: "Mend Dace's ship, beside the pad at the Reefwright clinic on Sill. Then lead any watchers away, and fly to Relay nineteen on Hale.",
+        spot: (near: Place("reefwright_limpet"), at: (-8.0, 0.0, 20.2), yaw: 90.0),
+        radio: true,
+        people: [(who: "dace", spot: (near: Place("reefwright_limpet"), at: (-12.8, 0.0, 20.0), yaw: -90.0), until: 2)],
+        props: [
+            (model: "ship:wren", spot: (near: Place("reefwright_limpet"), at: (-18.5, 2.2, 21.5), yaw: 0.0), until: 2),
+            (model: "prints", spot: (near: Place("reefwright_limpet"), at: (-7.0, 0.02, 21.6), yaw: 80.0), until: 2),
+        ],
+        tasks: [
+            (text: "Seal the fuel line you shot through", act: Tool(Patch), spot: (near: Place("reefwright_limpet"), at: (-16.9, 1.0, 17.9)), radius: 3.2, seconds: 5.0,
+                found: "There are eleven older patches on the same line, each with a date on it. He has been keeping this ship alive by himself for years."),
+            (text: "Cut the tracking tag off her nose", act: Tool(Cutter), spot: (near: Place("reefwright_limpet"), at: (-17.4, 1.0, 15.3)), radius: 3.2, seconds: 4.0,
+                found: "It's a Compact marshals' tag, stuck on by one of the four who came before you. He has painted a small face on it."),
+            (text: "Sweep away the prints between the two ships", act: Look, spot: (near: Place("reefwright_limpet"), at: (-7.0, 0.1, 21.6)), radius: 2.0,
+                found: "Two sets of prints and one loop of red wool. You sweep up the prints. The wool goes in your pocket."),
+            (text: "Lead the clinic's radar out over the ice, and hold there", act: Fly, spot: (near: Place("reefwright_limpet"), at: (700.0, 240.0, -1100.0)), radius: 150.0, seconds: 8.0,
+                found: "Behind you a small ship goes up without lights. Anybody watching the screen is watching you."),
+            (text: "Follow his signal to Relay nineteen, on Hale, and hold by the mast", act: Fly, spot: (near: Place("harrow_relay_nineteen"), at: (60.0, 130.0, 60.0)), radius: 150.0, seconds: 10.0,
+                found: "Eleven short tones on the relay's old frequency, then a gap, then eleven more. He is testing the line."),
+        ],
+    ),
+    "verdict": (
+        way: "The hearing is at Marshal-Captain Maddock's desk, at the back of the hangar at Corrin Ring.",
+        spot: (near: Place("corrin_hangar"), at: (9.5, 0.0, 26.0), yaw: -110.0),
+        people: [
+            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0)),
+            (who: "perpetua", spot: (near: Place("corrin_hangar"), at: (8.4, 0.0, 29.4), yaw: -61.0)),
+        ],
+        props: [
+            (model: "lamp", spot: (near: Place("corrin_hangar"), at: (12.2, 0.95, 31.5), yaw: 0.0)),
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (13.3, 0.95, 31.4), yaw: 0.0)),
+        ],
+    ),
+}

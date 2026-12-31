@@ -42,6 +42,22 @@ func test_warnings_name_the_danger() -> void:
 	check("Fire in the engine room" in said and "Hole in the hold" in said, "rooms are named: %s" % [said])
 
 
+func test_every_working_seat_says_what_it_can_do() -> void:
+	var f := fight().merged({"tubes": 1, "tube_lock": 0.2, "load": null, "next_turret": {"order": 3, "name": "belly"}}, true)
+	var words := func(change: Dictionary) -> Array: return Hands._station(f.merged(change, true)).map(func(p: Dictionary) -> String: return p["action"])
+	same(words.call({"role": "Scanner"}), ["seat_target", "seat_decoy", "seat_turret", "seat_leave"], "the scanner's seat")
+	same(words.call({"role": "Engineer", "next_turret": null}), ["systems", "seat_leave"], "the engineer's seat")
+	same(words.call({"role": "Loader", "load": 0}), ["seat_load", "seat_torpedo", "seat_target", "seat_turret", "seat_leave"], "the loader's seat")
+	for p: Dictionary in Hands._station(f.merged({"role": "Loader", "load": 0}, true)):
+		check(UiActions.ALL.has(p["action"]), "%s is a real action" % p["action"])
+	check(UiState.at_station(f.merged({"role": "Scanner"}, true), "foot", {"stance": "Seated"}), "a seat")
+	check(not UiState.at_station(f.merged({"role": "Engineer"}, true), "foot", {"stance": "Stand"}), "standing at the fuse panel still walks away")
+	check(not UiState.at_station({}, "foot", {"stance": "Seated"}), "nothing changes with combat off")
+	check(not CombatRoot.tube_next(f), "a missile first")
+	check(CombatRoot.tube_next(f.merged({"tube_lock": 1.0}, true)), "a torpedo while the next missile looks for its lock")
+	check(CombatRoot.tube_next(f.merged({"missiles": 0}, true)), "a torpedo when there is nothing else")
+
+
 func test_a_gunner_turns_the_gun_and_not_the_ship() -> void:
 	# A gunner turns the gun with the mouse and nothing they press flies the ship.
 	var c := UiControls.new()

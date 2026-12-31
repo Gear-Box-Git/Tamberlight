@@ -118,6 +118,10 @@ func _base(id: int, kind: Dictionary) -> void:
 	site.show_modules(kind["modules"])
 
 
+func has_helmet_on(id: int) -> bool:
+	return _helmets.get(id, false)
+
+
 ## The node in `nodes` is the floor they stand on; the person moves over it.
 func _person(id: int) -> void:
 	var floor_node := Node3D.new()
@@ -227,7 +231,7 @@ func _on_event(event: Dictionary) -> void:
 			if _now() - _appeared[event["target"]] < SETTLE_SECONDS:
 				ship.set_group(ship.data.door(event["point"])["group"], event["open"])
 			else:
-				ship.set_door(event["point"], event["open"] > 0.5)
+				ship.set_door(event["point"], event["open"] > 0.5, Game.docked_door(event["target"]) == event["point"])
 		"Seam" when places.has(event["target"]):
 			_seam(event["target"], event["point"], event["state"])
 		"Seated":

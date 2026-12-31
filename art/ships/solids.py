@@ -5,6 +5,7 @@ Reads the finished models and adds turned boxes to "solids" in the ship's JSON u
 centimetres of one. Boxes placed by hand in ship.py stay, and these only fill what they leave. build.py runs this after
 every build. Kinds made here: "hull" for the outside, "fitting" for the inside; "leaf" for an outer door standing open.
 """
+import copy
 import heapq
 import json
 import math
@@ -31,8 +32,9 @@ def turn(axis, a):
     return np.eye(3)+np.sin(a)*k+(1-np.cos(a))*k@k
 
 
-def posed(folder, stem, pose):
-    """name -> triangles in the ship's axes, with the motion groups in `pose` at those values and the rest at 0."""
+def posed(folder, stem, pose, near=None):
+    """name -> triangles in the ship's axes, with the motion groups in `pose` at those values and the rest at 0.
+    near: [(lo, hi)], keep only triangles that touch one of these boxes. Big ships need gigabytes otherwise."""
     name = os.path.basename(folder)
     d = json.load(open(os.path.join(folder, name+".json")))
     path = os.path.join(folder, f"{name}_{stem}.glb")
@@ -56,7 +58,12 @@ def posed(folder, stem, pose):
         t = t+R@(here+slide)
         R = R@spin
         if n["name"] in alone:
-            out[n["name"]] = (alone[n["name"]]-base)@R.T+t
+            tri = (alone.pop(n["name"])-base)@R.T+t
+            if near is not None:
+                a, b = tri.min(1), tri.max(1)
+                tri = tri[np.any([np.all((b > lo) & (a < hi), 1) for lo, hi in near], 0)] if near else tri[:0]
+            if len(tri):
+                out[n["name"]] = tri
         for c in n.get("children", ()):
             walk(c, R, t, base)
     for i in g["scenes"][0]["nodes"]:
@@ -121,7 +128,12 @@ class Box:
         return np.linalg.norm(np.maximum(q, 0), axis=1)
 
     def bars(self, ways):
-        return len(ways) > 0 and bool(np.any(np.all(np.abs((ways-self.at)@self.R) < self.half, 1)))
+        """Does it stand in one of these doorways? Each is a cloud of points."""
+        r = np.abs(self.R)@self.half
+        for p, lo, hi in ways:
+            if np.all((self.at-r < hi) & (self.at+r > lo)) and np.any(np.all(np.abs((p-self.at)@self.R) < self.half, 1)):
+                return True
+        return False
 
     def skin(self, gap):
         """Points all over its faces."""
@@ -168,20 +180,20 @@ def tightest(tri):
     up /= max(np.linalg.norm(up), 1e-12)
     e = tri[:, [1, 2, 0]]-tri
     e = e.reshape(-1, 3)
-    e = e[np.argsort(-np.linalg.norm(e, axis=1))[:3]]
-    for u in (up, big):
-        for w in (*e, np.array([0, 0, 1.0]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0])):
-            w = w-u*(w@u)
-            if np.linalg.norm(w) > 1e-3:
-                w = w/np.linalg.norm(w)
-                frames.append(np.stack([w, np.cross(u, w), u], 1))
+    e = e[np.argsort(-(e*e).sum(1))[:3]]
+    u = np.repeat([up, big], 6, 0)
+    w = np.concatenate([e, np.eye(3)[[2, 0, 1]]]*2)
+    w = w-u*(w*u).sum(1)[:, None]
+    long = np.sqrt((w*w).sum(1))
+    u, w = u[long > 1e-3], w[long > 1e-3]/long[long > 1e-3, None]
+    side = u[:, [1, 2, 0]]*w[:, [2, 0, 1]]-u[:, [2, 0, 1]]*w[:, [1, 2, 0]]
+    R = np.concatenate([np.array(frames), np.stack([w, side, u], 2)])
+    q = v@R
+    lo, hi = q.min(1), q.max(1)
     best = None
-    for R in frames:
-        q = v@R
-        lo, hi = q.min(0), q.max(0)
-        size = float(np.prod(np.maximum(hi-lo, .04)))
+    for i, size in enumerate(np.maximum(hi-lo, .04).prod(1).tolist()):
         if best is None or size < best[0]*.98:
-            best = size, R, lo, hi
+            best = size, R[i], lo[i], hi[i]
     return Box(*best[1:])
 
 
@@ -216,7 +228,7 @@ def cut(tri, n, d):
 class Space:
     """Where a person or their eye can be: the open air round the ship and the rooms, with every door shut."""
     def __init__(self, tris, rooms, ways=(), cell=.10):
-        self.ways = ways                                   # points in doorways, which must stay clear
+        self.ways = ways                                   # doorways, which must stay clear
         v = np.concatenate([t.reshape(-1, 3) for t in tris])
         self.lo, hi = v.min(0)-1, v.max(0)+1
         self.h = max(cell, float((hi-self.lo).max())/420)
@@ -236,6 +248,12 @@ class Space:
         self.free = np.isin(lab, list(ids))
         self.seen = ndimage.binary_dilation(self.free, iterations=2)
 
+    def plain(self):
+        """The same air with nothing said about doorways."""
+        s = copy.copy(self)
+        s.ways = ()
+        return s
+
     def cell(self, p):
         return np.clip(((p-self.lo)/self.h).astype(int), 0, self.n-1)
 
@@ -253,18 +271,19 @@ class Space:
 
 def doorways(d):
     """Points all through every doorway, a little inside its frame, closer together than the thinnest box."""
-    out = [np.zeros((0, 3))]
+    out = []
     for s in d["solids"]:
-        if s["door"] and s["when"] == "shut" and s["kind"] == "wall":
+        if s["door"] and s["when"] == "shut" and s["kind"] not in MADE:
             h = np.array(s["half"], float)
             k = int(np.argmin(h))
-            if k == 1 or min(h[1], np.delete(h, k).min()) < .3:
+            if np.delete(h, k).min() < .3:
                 continue
             h = np.maximum(h-.05, .05)
-            h[k] = .60
+            h[k] = .60 if k != 1 else .25                      # a ramp or hatch lies flat, with floors close by
             g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/.06))+1) for a in h]), -1).reshape(-1, 3)
-            out.append(g@check.rotmat(s["quat"]).T+np.array(s["pos"]))
-    return np.concatenate(out)
+            g = g@check.rotmat(s["quat"]).T+np.array(s["pos"])
+            out.append((g, g.min(0), g.max(0)))
+    return out
 
 
 def fit(tri, tol, out, space, depth=0):
@@ -273,15 +292,15 @@ def fit(tri, tol, out, space, depth=0):
         return
     b = tightest(tri)
     size = 2*b.half
-    if size.max() > SMALL*1.5 and depth < 24:
+    if size.max() > SMALL*1.5 and depth < 40:
         if space.juts(b.skin(max(tol, float(size.max())/60)), tol) or b.bars(space.ways):
             # cut it where that leaves the least to cover: across the middle, or peeling a wall off one end
             best = None
             for k in range(3):
-                if size[k] < SMALL:
+                if size[k] < (SMALL if depth <= 16 else max(SMALL, size.max()*.99)):
                     continue
                 n, lo = b.R[:, k], float(b.at@b.R[:, k])-size[k]/2
-                for f in (.5*size[k], .33*size[k], .67*size[k], tol*.7, size[k]-tol*.7):
+                for f in (.5*size[k], .33*size[k], .67*size[k], tol*.7, size[k]-tol*.7)[:1 if depth > 16 else 5]:
                     two = [t for t in cut(tri, n, lo+f) if len(t)]
                     if len(two) < 2:
                         continue
@@ -297,24 +316,57 @@ def fit(tri, tol, out, space, depth=0):
 
 class Cover:
     """All boxes so far, to ask how far points are from the nearest."""
+    BLOCK = 3.0
+
     def __init__(self, solids):
-        self.at, self.half, self.R, self.rad = [], [], [], []
+        self.n = 0
+        self.at, self.half, self.R, self.rad = np.zeros((256, 3)), np.zeros((256, 3)), np.zeros((256, 3, 3)), np.zeros(256)
         for s in solids:
             self.add(np.array(s["pos"], float), np.array(s["half"], float), check.rotmat(s["quat"]))
 
     def add(self, at, half, R):
-        self.at.append(at), self.half.append(half), self.R.append(R), self.rad.append(np.linalg.norm(half))
+        if self.n == len(self.at):
+            for k in ("at", "half", "R", "rad"):
+                v = getattr(self, k)
+                setattr(self, k, np.concatenate([v, np.zeros_like(v)]))
+        i = self.n
+        self.at[i], self.half[i], self.R[i], self.rad[i] = at, half, R, np.linalg.norm(half)
+        self.n += 1
+
+    def leave(self, i, there):
+        """Count box i, or act as if it were not there."""
+        self.rad[i] = np.linalg.norm(self.half[i]) if there else -1e9
+
+    def keep(self, which):
+        """Only these boxes, in this order."""
+        for k in ("at", "half", "R", "rad"):
+            v = getattr(self, k)
+            v[:len(which)] = v[which]
+        self.n = len(which)
 
     def far(self, p, limit):
         best = np.full(len(p), np.inf)
-        if not self.at or not len(p):
+        if not self.n or not len(p):
             return best
-        mid = (p.min(0)+p.max(0))/2
-        r = np.linalg.norm(p-mid, axis=1).max()
-        for i in np.flatnonzero(np.linalg.norm(np.array(self.at)-mid, axis=1) < r+np.array(self.rad)+limit):
-            q = np.abs((p-self.at[i])@self.R[i])-self.half[i]
-            best = np.minimum(best, np.linalg.norm(np.maximum(q, 0), axis=1))
-        return best
+        lo, hi = p.min(0), p.max(0)
+        if len(p) > 200 and (hi-lo).max() > self.BLOCK*1.5:      # block by block, each with the few boxes near it
+            k = ((p-lo)/self.BLOCK).astype(np.int64)
+            n = k.max(0)+1
+            key = k[:, 0]*n[1]*n[2]+k[:, 1]*n[2]+k[:, 2]
+            order = np.argsort(key, kind="stable")
+            for g in np.split(order, np.flatnonzero(np.diff(key[order]))+1):
+                best[g] = self.near(p[g], limit)
+            return best
+        return self.near(p, limit)
+
+    def near(self, p, limit):
+        best = np.full(len(p), np.inf)
+        lo, hi = p.min(0), p.max(0)
+        gap = np.maximum(np.maximum(lo-self.at[:self.n], self.at[:self.n]-hi), 0)
+        for i in np.flatnonzero((gap*gap).sum(1) < np.maximum(self.rad[:self.n]+limit, 0)**2):
+            q = np.maximum(np.abs((p-self.at[i])@self.R[i])-self.half[i], 0)
+            best = np.minimum(best, (q*q).sum(1))
+        return np.sqrt(best)
 
 
 def cover(tris, tol, have, space, kind, door=None, when="shut", close=CLOSE):
@@ -342,15 +394,21 @@ def cover(tris, tol, have, space, kind, door=None, when="shut", close=CLOSE):
             have.add(b.at, b.half, b.R)
             made.append((b, q))
     # drop those that the rest make needless, smallest first
-    first = len(have.at)-len(made)
+    first = have.n-len(made)
+    gone = []
     for i in sorted(range(len(made)), key=lambda i: np.prod(made[i][0].half)):
-        have.rad[first+i] = -1e9
-        if have.far(made[i][1], close*2).max() > close:
-            have.rad[first+i] = np.linalg.norm(made[i][0].half)
+        b, q = made[i]
+        reach = np.linalg.norm(b.half)+close
+        lean = [g[b.far(g) <= close] for mid, r, g in gone if np.linalg.norm(mid-b.at) < reach+r]
+        have.leave(first+i, False)
+        # what it covers itself, and what it covers for those already dropped
+        if any(len(g) and have.far(g, close*2).max() > close for g in (q, *lean)):
+            have.leave(first+i, True)
+        else:
+            mid = (q.min(0)+q.max(0))/2
+            gone.append((mid, np.linalg.norm(q-mid, axis=1).max(), q))
     kept = [i for i in range(len(made)) if have.rad[first+i] > 0]
-    for k in ("at", "half", "R", "rad"):
-        v = getattr(have, k)
-        setattr(have, k, v[:first]+[v[first+i] for i in kept])
+    have.keep([*range(first), *(first+i for i in kept)])
     return [made[i][0].entry(kind, door, when) for i in kept]
 
 
@@ -442,7 +500,7 @@ def clear_way(d, hand, made):
     return made
 
 
-def bare(folder, far=.20, room=.30, cell=.18):
+def bare(folder, far=.20, room=.30, cell=.10):
     """Places where a person would pass through something they can see: [(middle, m2)], doors shut, wheels down.
     far: metres from the nearest solid. room: smallest patch, m2, that lets a person in."""
     folder = os.path.abspath(folder)
@@ -468,7 +526,7 @@ def bare(folder, far=.20, room=.30, cell=.18):
     order = np.argsort(b.ravel())
     gone = np.concatenate([p[g][have.far(p[g], 1) > far] for g in np.split(order, np.flatnonzero(np.diff(b.ravel()[order]))+1)])
     if len(gone) and len(ways):
-        gone = gone[cKDTree(ways).query(gone)[0] > .35]
+        gone = gone[cKDTree(np.concatenate([w[0] for w in ways])).query(gone)[0] > .35]
     if not len(gone):
         return []
     grid = np.zeros(space.n//2+3, bool)
@@ -478,6 +536,40 @@ def bare(folder, far=.20, room=.30, cell=.18):
     which = lab[tuple(at.T)]
     found = [([round(float(v), 1) for v in gone[which == i].mean(0)], round((which == i).sum()*.04, 2)) for i in np.unique(which)]
     return sorted([f for f in found if f[1] >= room], key=lambda f: -f[1])
+
+
+def leaks(folder, ball=.25, cell=.1):
+    """Rooms from which something as wide as a person's shoulders can get outside with every door shut."""
+    folder = os.path.abspath(folder)
+    d = json.load(open(os.path.join(folder, os.path.basename(folder)+".json")))
+    boxes = [(np.array(s["pos"]), check.rotmat(s["quat"]), np.array(s["half"])) for s in d["solids"] if not s["door"] or s["when"] == "shut"]
+    lo = np.min([r["min"] for r in d["rooms"]], 0)-2
+    hi = np.max([r["max"] for r in d["rooms"]], 0)+2
+    cell = max(cell, (np.prod(hi-lo)/6e7)**(1/3))
+    n = np.ceil((hi-lo)/cell).astype(int)+1
+    free = np.ones(n, bool)
+    for p, R, h in boxes:
+        r = np.abs(R)@h+ball
+        a, b = np.maximum(np.floor((p-r-lo)/cell), 0).astype(int), np.minimum(np.ceil((p+r-lo)/cell)+1, n).astype(int)
+        if np.any(a >= b):
+            continue
+        g = np.stack(np.meshgrid(*[lo[i]+cell*np.arange(a[i], b[i]) for i in range(3)], indexing="ij"), -1)
+        free[tuple(slice(i, j) for i, j in zip(a, b))] &= (np.maximum(np.abs((g-p)@R)-h, 0)**2).sum(-1) > ball**2
+    for k in range(3):                                         # all round the edge is outside
+        for end in (0, -1):
+            free[tuple(end if i == k else slice(None) for i in range(3))] = True
+    lab, _ = ndimage.label(free)
+    out, bad = lab[0, 0, 0], []
+    for r in d["rooms"]:
+        a, b = (np.array(r[k], float) for k in ("min", "max"))
+        i, j = np.ceil((a-lo)/cell).astype(int), np.floor((b-lo)/cell).astype(int)+1
+        at = np.argwhere(lab[tuple(slice(x, y) for x, y in zip(i, j))])+i
+        if not len(at):
+            continue
+        mid = at[np.argmin(((lo+cell*at-(a+b)/2)**2).sum(1))]      # a room's box reaches past its walls, its middle does not
+        if lab[tuple(mid)] == out:
+            bad.append((r["name"], np.round(lo+cell*mid, 1).tolist()))
+    return bad
 
 
 def fill(folder):
@@ -504,6 +596,8 @@ def fill(folder):
         both = {**posed(folder, "in", {**down, g: 1}), **posed(folder, "out_lod1", {**down, g: 1})}
         air = Space([*out.values(), *both.values()], d["rooms"], ways)
         new += cover([t for n, t in both.items() if n in parts[g]], IN, there, air, "leaf", g, "open", close=.16)
+        there = Cover(always+new+[s for s in hand if s["door"] == g and s["when"] == "shut"])
+        new += cover([t for n, t in {**inside, **out}.items() if n in parts[g]], OUT, there, space.plain(), "leaf", g, "shut", close=.16)
     new = clear_way(d, hand, new)
     d["solids"] = hand+new
     with open(path, "w") as f:

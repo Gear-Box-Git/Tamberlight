@@ -3,21 +3,12 @@
 use glam::{DQuat, DVec3};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity};
 use tl_foot::{sit, FootInput, FootState};
-use tl_sim::cabin::{cabin, CabinDoors};
+use tl_sim::cabin::{cabin, CabinDoors, SHIPS};
 use tl_sim::place::crate_block;
 use tl_sim::{bring_in, leave_seat, seat_pose, step_person, Aboard, AllDoors, Around};
 use tl_world::World;
 
 const SHIP: EntityId = EntityId(1);
-
-/// Every ship with an inside in the game.
-fn ships() -> Vec<String> {
-    let all = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../client/assets/ships");
-    let names = std::fs::read_dir(all).unwrap().map(|d| d.unwrap().file_name().into_string().unwrap());
-    let names: Vec<_> = names.filter(|n| cabin(n).is_some()).collect();
-    assert!(names.contains(&"tern".to_string()));
-    names
-}
 
 fn aboard(model: &str, test: impl Fn(&Around)) {
     let (world, all, doors) = (World::tamber(), AllDoors::default(), CabinDoors::default());
@@ -30,8 +21,13 @@ fn wait(s: &mut FootState, around: &Around, ticks: u32, input: FootInput) {
     (0..ticks).for_each(|_| step_person(s, &input, around));
 }
 
-/// How far they get in the best direction in two seconds.
+/// How far they get in the best direction in two seconds, with the doors open: small cockpits end
+/// at theirs.
 fn reach(s: &FootState, around: &Around) -> f64 {
+    let ship = &around.ships[0];
+    let doors = cabin(ship.model).unwrap().all_open();
+    let ships = vec![Aboard { doors: &doors, id: ship.id, model: ship.model, pose: ship.pose, vel: ship.vel }];
+    let around = &Around { world: around.world, doors: around.doors, ships, crates: around.crates.clone(), tick: around.tick };
     let walk = |i: u32| {
         let mut me = *s;
         let yaw = me.last_input_yaw + f64::from(i) * std::f64::consts::FRAC_PI_4;
@@ -42,7 +38,8 @@ fn reach(s: &FootState, around: &Around) -> f64 {
 }
 
 fn problem(s: &FootState, around: &Around) -> Option<String> {
-    let Some(room) = cabin(around.ships[0].model).unwrap().room(s.pos + DVec3::Y * 0.3) else { return Some(format!("in no room at {}", s.pos)) };
+    let ship = cabin(around.ships[0].model).unwrap();
+    let Some(room) = ship.room(s.pos + DVec3::Y * 0.3) else { return Some(format!("in no room at {}", s.pos)) };
     let far = reach(s, around);
     let headroom = room.max.y - (s.pos.y + s.height);
     (!s.grounded || headroom < 0.0 || far < 1.0).then(|| format!("{} at {}: on the floor {}, headroom {headroom:.2}, walks {far:.2} m", room.name, s.pos, s.grounded))
@@ -50,25 +47,29 @@ fn problem(s: &FootState, around: &Around) -> Option<String> {
 
 #[test]
 fn everyone_can_get_up_from_every_seat_and_walk_away() {
-    for model in ships() {
-        aboard(&model, |around| {
-        let ship = cabin(&model).unwrap();
-        let mut wrong = vec![];
-        for seat in &ship.seats {
-            let mut s = FootState::new(FrameId::Interior(SHIP), seat.pos, DVec3::Y, 0.0);
-            sit(&mut s, seat_pose(ship, &seat.name, SHIP).unwrap());
-            if !leave_seat(&mut s, around) {
-                wrong.push(format!("{}: cannot get up", seat.name));
-                continue;
-            }
-            let yaw = s.last_input_yaw;
-            wait(&mut s, around, 30, FootInput { yaw, ..Default::default() });
-            wrong.extend(problem(&s, around).map(|p| format!("{}: {p}", seat.name)));
+    let mut wrong = vec![];
+    for model in SHIPS {
+        // Rows of the same seat are alike.
+        let ship = cabin(model).unwrap();
+        for seat in ship.seats.iter().enumerate().filter(|(i, _)| *i < 20 || i % 7 == 0).map(|s| s.1) {
+            aboard(model, |around| {
+                let mut s = FootState::new(FrameId::Interior(SHIP), seat.pos, DVec3::Y, 0.0);
+                sit(&mut s, seat_pose(ship, &seat.name, SHIP).unwrap());
+                if !leave_seat(&mut s, around, None) {
+                    WRONG.with_borrow_mut(|w| w.push(format!("{model} {}: cannot get up", seat.name)));
+                    return;
+                }
+                let yaw = s.last_input_yaw;
+                wait(&mut s, around, 30, FootInput { yaw, ..Default::default() });
+                WRONG.with_borrow_mut(|w| w.extend(problem(&s, around).map(|p| format!("{model} {}: {p}", seat.name))));
+            });
         }
-        assert!(wrong.is_empty(), "{model}: {wrong:#?}");
-    });
+        wrong.append(&mut WRONG.take());
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+thread_local!(static WRONG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) });
 
 #[test]
 fn whoever_is_put_in_a_ceiling_comes_down_and_can_walk() {
@@ -89,13 +90,15 @@ fn whoever_is_put_in_a_ceiling_comes_down_and_can_walk() {
 
 #[test]
 fn whoever_was_pushed_out_can_be_brought_back_in() {
-    aboard("tern", |around| {
-        let mut s = FootState::new(FrameId::System, DVec3::X * 5.0e10 + DVec3::Y * 40.0, DVec3::Y, 0.0);
-        assert!(bring_in(&mut s, SHIP, around));
-        let yaw = s.last_input_yaw;
-        wait(&mut s, around, 30, FootInput { yaw, ..Default::default() });
-        assert_eq!(problem(&s, around), None);
-    });
+    for model in SHIPS {
+        aboard(model, |around| {
+            let mut s = FootState::new(FrameId::System, DVec3::X * 5.0e10 + DVec3::Y * 40.0, DVec3::Y, 0.0);
+            assert!(bring_in(&mut s, SHIP, around), "{model}");
+            let yaw = s.last_input_yaw;
+            wait(&mut s, around, 30, FootInput { yaw, ..Default::default() });
+            assert_eq!(problem(&s, around), None, "{model}");
+        });
+    }
 }
 
 #[test]

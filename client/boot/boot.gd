@@ -2,12 +2,14 @@ extends Node3D
 ## Starts the game: puts up the interface, passes the controls on, and follows the player with
 ## the camera. Also runs the automatic checks.
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
-##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts
+##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts or ships
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --try-all        start every row of the test menu in a new test world, then quit
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
+##   -- --fleet=FOLDER  with --preview=ships, borrow every ship in turn, fly it a little, save pictures, then quit
 ##   -- --outside        start with the view behind the ship
+##   -- --speed-test     time the fixed views, as F5 on the title does, then quit; =hangar,hold for only those
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
 const FOV := 75.0
@@ -26,6 +28,7 @@ var guns: Fight
 var fight: CombatRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
+var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -42,6 +45,7 @@ func _ready() -> void:
 	var capture := ""
 	var join := ""
 	var at_home := false
+	var fleet := ""
 	var walkabout := false
 	var try_all := false
 	for arg in OS.get_cmdline_user_args():
@@ -50,6 +54,8 @@ func _ready() -> void:
 		elif arg == "--walkabout":
 			walkabout = true
 			at_home = true
+		elif arg.begins_with("--speed-test"):
+			_time_views()
 		elif arg == "--try-all":
 			try_all = true
 		elif arg == "--at-home":
@@ -58,6 +64,8 @@ func _ready() -> void:
 			outside = true
 		elif arg.begins_with("--capture="):
 			capture = arg.trim_prefix("--capture=")
+		elif arg.begins_with("--fleet="):
+			fleet = arg.trim_prefix("--fleet=")
 		elif arg.begins_with("--join="):
 			join = arg.trim_prefix("--join=")
 		elif arg.begins_with("--preview="):  # an unfinished feature, for worlds started here
@@ -77,6 +85,9 @@ func _ready() -> void:
 	add_child(fight)
 	add_child(marks)
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
+	story = StoryScene.new(scenery)
+	add_child(story)
+	hands.scene = story
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	add_child(VoiceChat.new(ui, entities))
@@ -109,7 +120,7 @@ func _ready() -> void:
 			curtain.lift_when_steady())
 	if join != "":
 		Game.connect_to(join, "Pilot")
-	elif smoke or walkabout or capture != "":
+	elif smoke or walkabout or capture != "" or fleet != "":
 		Game.start_seated = not at_home
 		Game.play_solo("Pilot")
 	if smoke:
@@ -123,6 +134,10 @@ func _ready() -> void:
 		await _finish("WALKABOUT", good)
 	elif capture != "":
 		_capture(capture)
+	elif fleet != "":
+		var tour := FleetTour.new(self, fleet)
+		add_child(tour)
+		tour.run()
 
 
 func _lay_belt() -> void:
@@ -163,6 +178,15 @@ class Levers:
 				Game.set_pilot(ui.controls.gunner_input(dt))
 
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5 and not ui.state.connected:
+		_time_views()
+
+
+func _time_views() -> void:
+	get_tree().change_scene_to_file.call_deferred(SpeedTest.SCENE)
+
+
 func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("view"):
 		outside = not outside
@@ -175,6 +199,7 @@ func _process(dt: float) -> void:
 	_look_from(me, dt)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
+	story.run_to(me["time"], camera, dt)
 	var place: Array = Game.true_place(camera.global_position)
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
@@ -193,6 +218,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	_go_aboard(-1 if (seated and outside) or gunning else ship)
 	if not gunning:
 		camera.fov = FOV
+	if seated and entities.people.has(me["id"]):
+		entities.people[me["id"]].auto_update = true  # moved on here only while it carries the camera
 	if seated and outside:
 		var length: float = entities.ships[ship].data.length if entities.ships.has(ship) else 40.0
 		camera.global_transform = _behind.place(subject, length, ui.controls.around, ui.controls.zoom, dt, Game.clear_outside.bind(ship))
@@ -240,13 +267,16 @@ func _use_hands(me: Dictionary) -> void:
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
+	if ui.state.tale().get("ask") != null:
+		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
 	if guns.on and guns.is_down():
 		return
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
-		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
+		# "markers" has the way of a story too, "leads" only that of a job.
+		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])))})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
 		ui.state.notice.emit("Wait until the connection is back.", "attention")

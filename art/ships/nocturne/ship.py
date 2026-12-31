@@ -3,7 +3,7 @@ in the keels, so the guests feel nothing. Sizes, feet and lift engines follow da
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, prims as P, rooms, rot
+from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rooms, rot
 from shipkit.mats import DARK, pal
 from linnet import calloway as C
 
@@ -550,15 +550,34 @@ def books(w, h, seed):
     rng = np.random.default_rng(abs(seed))
     m = P.box(w, .36, h, "walnut", .015, (0, -.02, h/2))
     cols = ("#5A2A1E", "#2F4238", "#7A5A32", "#2C3440", "#8A7A5C", "#4A1F1F")
+    pages, step = pal("#D9CDB2", .85), (h-.2)/5
+    def book(t, k, c):                                             # spine, two sides and an open top: the rest is never seen
+        a, b, e, y0, y1 = -t/2, t/2, .004, .158, .224
+        v = [(a, y0, 0), (a, y1, 0), (b, y1, 0), (b, y0, 0), (a, y0, k), (a, y1, k), (b, y1, k), (b, y0, k),
+             (a+e, y0, k), (a+e, y1-e, k), (b-e, y1-e, k), (b-e, y0, k)]
+        q = Mesh().add(v, [(4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (8, 9, 5, 4), (9, 10, 6, 5), (10, 11, 7, 6)], c)
+        return q.join(Mesh().add([(x, y, z-.003) for x, y, z in v[8:]], [(3, 2, 1, 0)], pages))
     for r in range(5):
-        z = .12+r*(h-.2)/5
-        m.join(P.box(w-.1, .012, (h-.2)/5-.05, DARK, 0, (0, .165, z+(h-.2)/10-.02)))
-        x = -w/2+.08
-        while x < w/2-.12:
-            t = .10+.12*rng.random()
-            k = (h-.2)/5*(.62+.22*rng.random())
-            m.join(P.box(t-.008, .06, k, pal(cols[int(rng.integers(6))], .7), 0, (x+t/2, .19, z+k/2)))
-            x += t
+        z = .12+r*step
+        m.join(P.box(w-.1, .012, step-.05, DARK, 0, (0, .152, z+step/2-.02)))
+        x, tall, tip = -w/2+.055, 0, 0
+        while True:
+            t, k = .034+.040*rng.random(), step*(.55+.25*rng.random())
+            if tip:                                                # the second of a leaning pair
+                turn, tip = tip, 0
+            elif tall and rng.random() < .09:                      # one tips against the book before it
+                turn = tip = math.radians(rng.uniform(5, 11))
+                x += min(tall, k*math.cos(turn))*math.tan(turn)
+            else:
+                turn = 0
+            if x+t/math.cos(turn)+.004 > w/2-.055:
+                break
+            m.join(book(t-.002, k, pal(cols[int(rng.integers(6))], .7)).at((t-.002)/2, 0, 0).turned("y", -math.degrees(turn)).at(x, 0, z))
+            x, tall = x+t/math.cos(turn), k
+        m.join(P.box(w-.06, .10, .010, "walnut", 0, (0, .20, z-.005)))
+        m.join(P.rod((-w/2+.04, .243, z+.055), (w/2-.04, .243, z+.055), .004, C.BRASS, 6))      # holds them in when the ship turns
+        for x in (-w/2+.04, 0, w/2-.04):
+            m.join(P.box(.010, .008, .060, C.BRASS, 0, (x, .243, z+.030)))
     return m
 
 

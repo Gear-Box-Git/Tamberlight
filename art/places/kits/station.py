@@ -183,46 +183,87 @@ def st_door_leaf(m):
 
 
 # ---------------------------------------------------------------- outside
-def module(m, r=6.0, length=12.0, windows=0.35, seed=1, mat="white_panel", accent="orange_panel", ribs=3, seg=24, lit=0.6):
-    """Pressure drum with raised panels, window rows, ribs and small fittings."""
+def module(m, r=6.0, length=12.0, windows=0.35, seed=1, mat="hull_white", accent="hull_orange", ribs=3, seg=24, lit=0.6, near=""):
+    """Pressure drum along Z: a round skin with frames, belts of windows, a service belt, pipes, grab rails and a hatch.
+    `windows` is how much of the length has windows and `lit` how many of them glow. `near` marks small fittings, as in hullwork.split."""
     g = np.random.default_rng(seed)
-    alongz = rx(90)
-    L = length
-    m.lathe("steel_dark", [(0, -L / 2), (r * 0.72, -L / 2), (r * 0.94, -L / 2 + 0.35), (r * 0.97, -L / 2 + 0.6), (r * 0.97, L / 2 - 0.6),
-                           (r * 0.94, L / 2 - 0.35), (r * 0.72, L / 2), (0, L / 2)], rot=alongz, seg=seg)
-    n, k = seg, max(3, round(L / 2.2))
-    w, d = 2 * r * math.sin(math.pi / n), (L - 1.4) / k
-    for i in range(n):
-        a = 360 * (i + 0.5) / n
-        row_win = g.random() < windows
-        for j in range(k):
-            u = g.random()
-            z = -L / 2 + 0.7 + d * (j + 0.5)
-            rot = rz(a) @ ry(90)
-            at = rz(a) @ np.array([r * 0.985, 0, z])
-            if u < 0.07:
-                continue
-            pm = accent if u > 0.965 else ("wall_panel" if u > 0.8 else "wall_panel_dark" if u > 0.72 else mat)
-            m.box(pm, (d - 0.05, w - 0.05, 0.12), at, rot, bevel=0.0, skip="-z")
-            if row_win and u < 0.7:
-                for q in (-0.25, 0.25):
-                    m.box("window_warm" if g.random() < lit else "glass_dark", (d * 0.3, w * 0.38, 0.05),
-                          rz(a) @ np.array([r * 0.985 + 0.08, 0, z + q * d]), rot, skip="-z")
-    for e in (-1, 1):  # round hatch and frame on each end
-        rot, z = rx(90 * e), e * L / 2
-        m.lathe("wall_panel", [(r * 0.3, 0), (r * 0.3, 0.25), (r * 0.24, 0.3)], (0, 0, z), rot, seg=16)
-        m.lathe("steel", [(r * 0.24, 0.12), (0, 0.16)], (0, 0, z), rot, seg=16)
-        for q in range(8):
-            d = rz(45 * q)
-            m.box("steel", (r * 0.38, 0.16, 0.16), d @ np.array([r * 0.5, 0, z]), d, bevel=0)
-    for i in range(ribs):
-        z = -L / 2 + 0.5 + (L - 1) * i / max(ribs - 1, 1)
-        m.lathe("steel", [(r * 0.98, -0.16), (r * 1.045, -0.16), (r * 1.045, 0.16), (r * 0.98, 0.16)],
-                at=(0, 0, z), rot=alongz, seg=seg)
-    for _ in range(10):
-        a, z = g.random() * 360, (g.random() - 0.5) * (L - 2)
-        s = 0.3 + 0.7 * g.random(3)
-        m.box(["steel", "wall_panel", "steel_dark"][g.integers(3)], s, rz(a) @ np.array([r * 1.02, 0, z]), rz(a), skip="-x")
+    alongz, L = rx(90), length
+    seg = max(seg, int(16 + 4.5 * r))
+    ring = lambda mt, pr, sg=seg: m.lathe(mt, pr, rot=alongz, seg=sg)  # profile runs along +Z
+    e = min(1.0, r * 0.2)
+    # ends: a dished cap with a rim
+    for s in (-1, 1):
+        cap = [(r * 0.62, 0), (r * 0.8, 0.10 * e), (r * 0.93, 0.35 * e), (r, e)]
+        q = Mesh().lathe("hull_grey", cap, seg=seg, crease=60).lathe("hull_dark", [(0, 0.12), (r * 0.62, 0.12), (r * 0.62, 0)], seg=seg)
+        q.lathe("steel", [(r * 0.34, 0.12), (r * 0.34, -0.2), (r * 0.27, -0.24), (r * 0.27, 0.06), (0, 0.06)][::-1], seg=20)
+        m.merge(q, (0, 0, s * L / 2), rx(-90 if s > 0 else 90), col=False)
+    # the barrel, zone by zone, with a frame between zones
+    z0, z1 = -L / 2 + e, L / 2 - e
+    n = max(1, round((z1 - z0) / (2.6 + r * 0.12)))
+    kinds = ["win"] * round(n * windows)
+    kinds = (kinds + ["belt"] * (1 if n > 2 else 0) + ["skin"] * n)[:n]
+    g.shuffle(kinds)
+    w = (z1 - z0) / n
+    stripe = g.random() < 0.45
+    for i, kind in enumerate(kinds):
+        a, b = z0 + w * i, z0 + w * (i + 1)
+        if kind == "skin":
+            ring(mat if g.random() < 0.75 else "hull_grey", [(r, a), (r, b)])
+            if stripe:
+                ring(accent, [(r + 0.012, a + w * 0.68), (r + 0.012, a + w * 0.84)])
+                stripe = False
+        elif kind == "win":
+            c, h = (a + b) / 2, min(0.62, w * 0.24)
+            ring(mat, [(r, a), (r, c - h - 0.1), (r + 0.1, c - h - 0.02), (r + 0.1, c - h + 0.08), (r - 0.06, c - h + 0.12)])
+            ring(mat, [(r - 0.06, c + h - 0.12), (r + 0.1, c + h - 0.08), (r + 0.1, c + h + 0.02), (r, c + h + 0.1), (r, b)])
+            ring("hull_dark", [(r - 0.06, c - h + 0.12), (r - 0.06, c + h - 0.12)])
+            k = max(6, int(2 * math.pi * r / 1.5))
+            ww = 2 * math.pi * r / k
+            for j in range(k):
+                q = rz(360 * (j + 0.5) / k)
+                if g.random() < 0.86:
+                    m.box("window_warm" if g.random() < lit else "glass_dark", (0.04, ww * 0.66, 2 * h - 0.36), q @ np.array([r - 0.045, 0, c]), q, skip="-x",
+                          color=0.6 + 0.4 * g.random())
+                q = rz(360 * j / k)
+                m.box(mat, (0.14, 0.12, 2 * h - 0.2), q @ np.array([r, 0, c]), q, bevel=0, skip="-x-z+z")
+        else:  # machinery between two rims
+            ring(mat, [(r, a), (r, a + 0.3), (r * 0.93, a + 0.32)])
+            ring(mat, [(r * 0.93, b - 0.32), (r, b - 0.3), (r, b)])
+            ring("hull_dark", [(r * 0.93, a + 0.32), (r * 0.93, b - 0.32)])
+            ang = 0.0
+            while ang < 352:
+                sp = math.degrees((0.5 + 1.3 * g.random()) / r)
+                q = rz(ang + sp / 2)
+                d = r * 0.07 + 0.05 + 0.15 * g.random()
+                m.box(["hull_grey", "steel_dark", mat, "steel"][g.integers(4)], (d, math.radians(sp) * r * 0.86, (w - 0.8) * (0.55 + 0.45 * g.random())),
+                      q @ np.array([r * 0.93 + d / 2 - 0.02, 0, (a + b) / 2]), q, bevel=0.03)
+                ang += sp
+    for z in [z0 + w * i for i in range(n + 1)]:
+        ring("hull_grey", [(r - 0.01, z - 0.17), (r + 0.09, z - 0.13), (r + 0.09, z + 0.13), (r - 0.01, z + 0.17)])
+    # along the length: pipe runs, grab rails, a crew hatch, heat panels
+    for _ in range(2 if r > 4 else 1):
+        q = rz(360 * g.random())
+        for k in range(2 if r > 4 else 1):
+            y, rr = 0.34 * k, 0.07 + 0.05 * g.random()
+            x = math.sqrt(max(r * r - y * y, 0)) + 0.13 + rr
+            m.rod(("steel" if k else "hull_white") + near, q @ np.array([x, y, z0]), q @ np.array([x, y, z1]), rr, seg=8, caps=True)
+        for i in range(n + 1):
+            m.box("steel_dark" + near, (0.36, 0.8 if r > 4 else 0.3, 0.12), q @ np.array([r + 0.12, 0.17 if r > 4 else 0, z0 + w * i]), q, bevel=0)
+    if r > 4:
+        skins = [i for i, k in enumerate(kinds) if k == "skin"]
+        for i in skins[:2]:
+            q, z = rz(360 * g.random()), z0 + w * (i + 0.5)
+            if g.random() < 0.5:  # heat panels
+                for j in range(9):
+                    qq = q @ rz(math.degrees(0.24 / r) * (j - 4))
+                    m.box("white" + near, (0.24, 0.03, w * 0.72), qq @ np.array([r + 0.12, 0, z]), qq, bevel=0)
+            else:  # round hatch with a rim and rails
+                t = q @ ry(90)
+                h = Mesh().lathe("steel_dark" + near, [(0.95, -0.08), (0.95, 0.16), (0.72, 0.18), (0.72, 0.08), (0, 0.10)], rot=rx(90), seg=24)
+                h.rod("steel" + near, (-0.3, 0, 0.16), (0.3, 0, 0.16), 0.03, caps=True)
+                for sg in (-1, 1):
+                    h.tube("yellow" + near, [(sg * 1.2, -0.6, -0.1), (sg * 1.2, -0.6, 0.16), (sg * 1.2, 0.6, 0.16), (sg * 1.2, 0.6, -0.1)], 0.03, 6)
+                m.merge(h, q @ np.array([r, 0, z]), t, col=False)
     m.collide((r * 1.5, r * 1.5, L), (0, 0, 0)).collide((r * 2, r * 0.8, L), (0, 0, 0)).collide((r * 0.8, r * 2, L), (0, 0, 0))
     return m
 
@@ -240,10 +281,10 @@ def drum_dark(m, r=6.0, length=12.0, bars=28, seg=24, rings=5):
             rot=alongz, seg=seg)
     for i in range(bars):
         a = rz(360 * i / bars)
-        m.box("wall_panel", (0.3, 0.3, L - 0.4), a @ np.array([r * 0.97, 0, 0]), a, bevel=0, skip="-x-z+z")
+        m.box("hull_grey", (0.3, 0.3, L - 0.4), a @ np.array([r * 0.97, 0, 0]), a, bevel=0, skip="-x-z+z")
     for i in range(rings):
         z = -L / 2 + 0.35 + (L - 0.7) * i / (rings - 1)
-        m.lathe("white_panel", [(r * 0.9, -0.3), (r * 1.03, -0.3), (r * 1.03, 0.3), (r * 0.9, 0.3)], (0, 0, z), alongz, seg=seg)
+        m.lathe("hull_white", [(r * 0.9, -0.3), (r * 1.03, -0.3), (r * 1.03, 0.3), (r * 0.9, 0.3)], (0, 0, z), alongz, seg=seg)
     m.collide((r * 1.5, r * 1.5, L), (0, 0, 0)).collide((r * 2, r * 0.8, L), (0, 0, 0)).collide((r * 0.8, r * 2, L), (0, 0, 0))
     return m
 

@@ -227,6 +227,158 @@ fn buying_takes_the_money_once_and_only_at_the_counter() {
     assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().guns.len(), 2, "bought is bought, even after a kill");
 }
 
+/// Ann with money to spend at a counter in her flat, and the entity that counter belongs to.
+fn shopper(disk: &MemoryStorage, now: u64, point: &str) -> (G, EntityId) {
+    let mut g = open_at(disk, now);
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 3);
+    let hangar = g.take_out().into_iter().find_map(|(_, m)| match m {
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } if name == "corrin_hangar" && pose == scene()[0].pose => Some(id),
+        _ => None,
+    }).unwrap();
+    g.move_person(ANN, scene()[0].out(scene()[0].place.point(point).unwrap().at, DQuat::IDENTITY));
+    rest(&mut g, 2);
+    g.take_out();
+    (g, hangar)
+}
+fn shelf(g: &mut G, target: EntityId, point: &str) -> (Vec<ShelfRow>, Vec<StoredCard>) {
+    g.take_out();
+    ask(g, ANN, FightAction::Browse { target, point: point.into() }).unwrap();
+    heard(g, ANN).into_iter().find_map(|e| if let FightEvent::Shelf { rows, stored } = e { Some((rows, stored)) } else { None }).unwrap()
+}
+fn worn(g: &G) -> Vec<String> {
+    g.fighting().unwrap().kit_of(ANN).unwrap().worn.pieces.iter().map(|p| p.id()).collect()
+}
+
+#[test]
+fn vantry_has_a_gunsmith_and_an_outfitter() {
+    let disk = MemoryStorage::new();
+    let (mut g, _) = shopper(&disk, 1_000_000, "term_guns");
+    let vantry = scene().iter().find(|b| b.name == "vantry").unwrap();
+    let mut at = None;
+    for (point, sells) in [("term_gunsmith", vec!["ammo", "blade", "gun", "part"]), ("term_outfitter", vec!["armour"])] {
+        g.move_person(ANN, vantry.out(vantry.place.point(point).unwrap().at, DQuat::IDENTITY));
+        rest(&mut g, 5);
+        // The client is told of the town once, on the way in.
+        at = g.take_out().into_iter().find_map(|(_, m)| match m {
+            ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "vantry" => Some(id),
+            _ => None,
+        }).or(at);
+        let mut kinds: Vec<String> = shelf(&mut g, at.unwrap(), point).0.into_iter().map(|r| r.kind).collect();
+        kinds.sort();
+        kinds.dedup();
+        assert_eq!(kinds, sells, "{point}");
+    }
+}
+
+#[test]
+fn armour_goes_on_and_comes_off_and_nothing_is_lost_on_the_way() {
+    let disk = MemoryStorage::new();
+    let (mut g, at) = shopper(&disk, 1_000_000, "term_wardrobe");
+    let count = |g: &G| {
+        let k = g.fighting().unwrap().kit_of(ANN).unwrap();
+        k.worn.pieces.len() + k.stored.len()
+    };
+    let had = count(&g);
+    let off = |slot: &str| FightAction::TakeOff { slot: slot.into() };
+    ask(&mut g, ANN, off("chest")).unwrap();
+    assert!(!worn(&g).iter().any(|p| p.ends_with("chest")));
+    assert_eq!(ask(&mut g, ANN, off("chest")), Err(Refusal::Gone));
+    assert_eq!(ask(&mut g, ANN, off("hat")), Err(Refusal::Invalid));
+    // Everyone is told what is left on, and how worn it is.
+    rest(&mut g, 1);
+    let told = heard(&mut g, ANN).into_iter().find_map(|e| if let FightEvent::Wearing { pieces, .. } = e { Some(pieces) } else { None }).unwrap();
+    assert!(!told.iter().any(|p| p.0.ends_with("chest")) && told.iter().all(|p| p.1 == 0), "{told:?}");
+    ask(&mut g, ANN, off("pressure")).unwrap();
+    assert_eq!(worn(&g), ["dray_light_skin"], "everything hung from the pressure suit");
+    // A plate cannot go on without it, and the refusal loses nothing.
+    let (_, stored) = shelf(&mut g, at, "term_wardrobe");
+    let find = |stored: &[StoredCard], id: &str| stored.iter().position(|s| s.id == id).unwrap() as u16;
+    assert_eq!(ask(&mut g, ANN, FightAction::Take { stored: find(&stored, "dray_light_chest") }), Err(Refusal::NotAllowed));
+    assert_eq!(count(&g), had);
+    assert_eq!(stored[usize::from(find(&stored, "dray_light_chest"))].sides, Some([1.0; 4]));
+    ask(&mut g, ANN, FightAction::Take { stored: find(&stored, "dray_light_pressure") }).unwrap();
+    let (_, stored) = shelf(&mut g, at, "term_wardrobe");
+    ask(&mut g, ANN, FightAction::Take { stored: find(&stored, "dray_light_chest") }).unwrap();
+    assert_eq!((worn(&g).len(), count(&g)), (3, had));
+    // Bought pieces go straight on, and what they replace is kept.
+    ask(&mut g, ANN, FightAction::Buy { target: at, point: "term_wardrobe".into(), id: "ostrell_light_chest".into(), count: 1 }).unwrap();
+    assert!(worn(&g).contains(&"ostrell_light_chest".to_string()));
+    assert_eq!(count(&g), had + 1);
+    let paint = Paint { colours: [Some([200, 40, 10]), None, Some([1, 2, 3])], number: Some(47) };
+    ask(&mut g, ANN, FightAction::Paint { paint }).unwrap();
+    assert_eq!(ask(&mut g, ANN, FightAction::Paint { paint: Paint { number: Some(1000), ..paint } }), Err(Refusal::Invalid), "only three figures fit");
+    // Away from the locker there is nothing to change into.
+    g.move_person(ANN, floor(12.0));
+    rest(&mut g, 2);
+    assert_eq!(ask(&mut g, ANN, off("chest")), Err(Refusal::TooFar));
+    assert_eq!(ask(&mut g, ANN, FightAction::Paint { paint: Paint::default() }), Err(Refusal::TooFar));
+    let was = (worn(&g), count(&g));
+    drop(g);
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    assert_eq!((worn(&g), count(&g)), was, "the same after a kill");
+    assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().paint, paint);
+}
+
+#[test]
+fn a_shelf_runs_out_stays_empty_after_a_kill_and_fills_again() {
+    let disk = MemoryStorage::new();
+    let (mut g, at) = shopper(&disk, 1_000_000, "term_guns");
+    let left = |g: &mut G, at, id: &str| shelf(g, at, "term_guns").0.into_iter().find(|r| r.id == id).unwrap().left;
+    let buy = |at, id: &str| Action::Fight(FightAction::Buy { target: at, point: "term_guns".into(), id: id.into(), count: 1 });
+    assert_eq!(left(&mut g, at, "handle_cord"), Some(20));
+    for _ in 0..2 {
+        g.request(ANN, TxId(5), buy(at, "handle_cord")).unwrap();
+    }
+    assert_eq!(left(&mut g, at, "handle_cord"), Some(19), "one request takes one, however often it is sent");
+    for _ in 0..19 {
+        ask(&mut g, ANN, FightAction::Buy { target: at, point: "term_guns".into(), id: "handle_cord".into(), count: 1 }).unwrap();
+    }
+    let have = g.jobs().ledger().credits(ANN);
+    assert_eq!(g.request(ANN, TxId(6), buy(at, "handle_cord")), Err(Refusal::Gone));
+    assert_eq!(g.jobs().ledger().credits(ANN), have, "nothing left, nothing paid");
+    let rounds = shelf(&mut g, at, "term_guns").0.into_iter().find(|r| r.kind == "ammo").unwrap();
+    assert_eq!(rounds.left, None, "rounds never run out");
+    drop(g);
+    let (mut g, at) = shopper(&disk, 1_000_000, "term_guns");
+    assert_eq!(left(&mut g, at, "handle_cord"), Some(0), "still empty after a kill");
+    drop(g);
+    let (mut g, at) = shopper(&disk, 1_000_000 + 3_600, "term_guns");
+    assert_eq!(left(&mut g, at, "handle_cord"), Some(20), "and full an hour later");
+}
+
+#[test]
+fn parts_go_on_and_come_off_a_gun_at_the_bench() {
+    let disk = MemoryStorage::new();
+    let (mut g, at) = shopper(&disk, 1_000_000, "term_guns");
+    for id in ["handle_cord", "handle_slim"] {
+        ask(&mut g, ANN, FightAction::Buy { target: at, point: "term_guns".into(), id: id.into(), count: 1 }).unwrap();
+        ask(&mut g, ANN, FightAction::FitPart { gun: 0, part: id.into() }).unwrap();
+    }
+    let kit = |g: &G| g.fighting().unwrap().kit_of(ANN).unwrap().clone();
+    assert_eq!(kit(&g).guns[0].parts, ["handle_slim"]);
+    let off = |part: &str| FightAction::RemovePart { gun: 0, part: part.into() };
+    assert_eq!(ask(&mut g, ANN, off("handle_cord")), Err(Refusal::Gone), "it is in the locker, not on the gun");
+    assert_eq!(ask(&mut g, ANN, off("nonsense")), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut g, ANN, FightAction::RemovePart { gun: 9, part: "handle_slim".into() }), Err(Refusal::Gone));
+    ask(&mut g, ANN, off("handle_slim")).unwrap();
+    assert!(kit(&g).guns[0].parts.is_empty());
+    let mut stored: Vec<_> = shelf(&mut g, at, "term_guns").1.into_iter().map(|s| s.id).collect();
+    stored.sort();
+    assert_eq!(stored, ["handle_cord", "handle_slim"]);
+    // A gun in the hand is not on the back.
+    rest(&mut g, 1);
+    g.take_out();
+    ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+    rest(&mut g, 1);
+    let slung = |g: &mut G| heard(g, ANN).into_iter().find_map(|e| if let FightEvent::Slung { guns, .. } = e { Some(guns) } else { None });
+    assert_eq!(slung(&mut g), Some(vec![]));
+    ask(&mut g, ANN, FightAction::Draw { gun: None }).unwrap();
+    rest(&mut g, 1);
+    assert_eq!(slung(&mut g), Some(vec![("dray_courier".into(), vec![])]));
+}
+
 #[test]
 fn a_fast_gun_is_told_of_a_few_shots_at_a_time() {
     let mut g = two(&MemoryStorage::new());
@@ -302,9 +454,11 @@ fn foam_sets_where_it_lands_and_can_be_shot_away_and_a_light_stays() {
     assert!(!gone(&mut g));
     // Enough shots clear it.
     ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+    let at = g.fighting().unwrap().other(foam.0).unwrap().1;
+    let middle = at.pos + at.rot * DVec3::Y * f64::from(foam.2[1] / 2.0);
     let mut cleared = false;
     for i in 0..900 {
-        let c = aim(&g, ANN, floor(7.0).pos + DVec3::Y * 0.4, i % 12 < 3);
+        let c = aim(&g, ANN, middle, i % 12 < 3);
         g.step(|w, _| if w == ANN { c.clone() } else { Control::None });
         if i % 240 == 200 {
             let _ = ask(&mut g, ANN, FightAction::Reload { round: RoundKind::Standard });
@@ -312,6 +466,53 @@ fn foam_sets_where_it_lands_and_can_be_shot_away_and_a_light_stays() {
         cleared |= gone(&mut g);
     }
     assert!(cleared, "shot away");
+}
+
+/// Kills her and waits until she is up again. Says where she woke.
+fn wake(g: &mut G) -> String {
+    g.take_out();
+    g.with_fight(|f, h| f.harm_for_test(h, ANN, None, Limb::Head, 400.0));
+    for _ in 0..30 * 16 {
+        rest(g, 1);
+        let woke = heard(g, ANN).into_iter().find_map(|e| if let FightEvent::Woke { place } = e { Some(place) } else { None });
+        if let Some(place) = woke {
+            return place;
+        }
+    }
+    panic!("never woke");
+}
+
+#[test]
+fn a_ships_sick_bay_wakes_people_only_while_it_has_supplies() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 3);
+    let mut out = g.take_out().into_iter();
+    let ship = out.find_map(|(_, m)| if let ToClient::Spawn { id, kind: EntityKind::Ship { .. }, .. } = m { Some(id) } else { None }).unwrap();
+    let bay = Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.2, 0.27, 2.4), rot: DQuat::IDENTITY };
+    let lie = |g: &mut G| {
+        g.move_person(ANN, bay);
+        rest(g, 3);
+        g.take_out();
+        ask(g, ANN, FightAction::Rest { target: ship, point: "term_medical".into() }).unwrap();
+        rest(g, 1);
+        heard(g, ANN).into_iter().find_map(|e| if let FightEvent::Bed { left, .. } = e { Some(left) } else { None }).unwrap()
+    };
+    assert_eq!(lie(&mut g), Some((0, 6)), "a ship carries none until they are brought");
+    assert_ne!(wake(&mut g), "the ship's sick bay", "an empty one wakes nobody");
+    g.with_fight(|f, _| f.give_supplies_for_test(ANN, 2));
+    assert_eq!(lie(&mut g), Some((2, 6)));
+    assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().supplies, 0);
+    assert_eq!(wake(&mut g), "the ship's sick bay");
+    assert_eq!(foot(&g, ANN).frame, FrameId::Interior(ship));
+    drop(g);
+    // Ships get new numbers when the server starts again, and the cupboard goes with the ship.
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 3);
+    assert_eq!(wake(&mut g), "the ship's sick bay");
+    assert_ne!(wake(&mut g), "the ship's sick bay", "both used up");
 }
 
 #[test]
@@ -366,6 +567,25 @@ fn wanted(g: &mut G) {
     rest(g, 5);
     g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::Head, 400.0));
     assert!(g.fighting().unwrap().is_wanted(ANN));
+}
+
+#[test]
+fn nobody_is_brought_back_out_of_a_fight_or_from_the_law() {
+    let back = |g: &mut G, who| g.request(who, TxId(rand::random()), Action::BringBack);
+    let mut g = two(&MemoryStorage::new());
+    back(&mut g, BOB).unwrap();
+    g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::Chest, 5.0));
+    let at = foot(&g, BOB).pos;
+    rest(&mut g, 330);
+    assert!(foot(&g, BOB).pos.distance(at) < 1.0, "being hurt stops it");
+    assert_eq!(back(&mut g, BOB), Err(Refusal::NotAllowed), "hurt a moment ago");
+    rest(&mut g, 1_600);
+    ask(&mut g, BOB, FightAction::Draw { gun: Some(0) }).unwrap();
+    assert_eq!(back(&mut g, BOB), Err(Refusal::NotAllowed), "gun in hand");
+    ask(&mut g, BOB, FightAction::Draw { gun: None }).unwrap();
+    back(&mut g, BOB).unwrap();
+    wanted(&mut g);
+    assert_eq!(back(&mut g, ANN), Err(Refusal::NotAllowed), "wanted");
 }
 
 #[test]
@@ -450,6 +670,75 @@ fn the_vent_leads_out_and_makes_things_worse() {
     assert_eq!(ask(&mut g, ANN, FightAction::PayFines), Err(Refusal::NotAllowed), "no paying your way out of that");
 }
 
+/// Nobody is charged a second time when someone dies of wounds that were already answered for.
+#[test]
+fn a_death_from_wounds_already_answered_for_is_no_new_crime() {
+    for jailed in [false, true] {
+        let mut g = two(&MemoryStorage::new());
+        g.join(CAT, "Cat").unwrap();
+        g.move_person(CAT, floor(11.0));
+        rest(&mut g, 5);
+        g.with_fight(|f, h| {
+            f.harm_for_test(h, BOB, Some(ANN), Limb::Chest, 105.0);
+            f.harm_for_test(h, BOB, Some(ANN), Limb::LeftLeg, 60.0);
+        });
+        assert!(!g.fighting().unwrap().record_of(ANN).crimes.is_empty());
+        if jailed {
+            g.with_fight(|f, h| f.take_in_for_test(h, ANN));
+            assert!(g.fighting().unwrap().record_of(ANN).crimes.is_empty());
+        }
+        for _ in 0..30 * 120 {
+            rest(&mut g, 1);
+            if body(&g, BOB).is_dead() {
+                break;
+            }
+        }
+        assert!(body(&g, BOB).is_dead(), "bled out");
+        rest(&mut g, 2);
+        let murder = g.fighting().unwrap().record_of(ANN).crimes.iter().any(|c| c.crime == "Murder");
+        assert_eq!(murder, !jailed, "jailed: {jailed}");
+    }
+}
+
+/// In a test world nobody has to serve their time, or lie dead, before trying the next thing.
+#[test]
+fn going_somewhere_in_a_test_world_frees_and_heals() {
+    use tl_core::test::TestAsk;
+    let mut g = two(&MemoryStorage::new());
+    g.allow_tests();
+    let test = |g: &mut G, what| g.request(ANN, TxId(rand::random()), Action::Test(what)).unwrap();
+    let street = || TestAsk::Go { to: "vantry/npc_street_1".into(), ship: false };
+    wanted(&mut g);
+    g.with_fight(|f, h| f.harm_for_test(h, ANN, None, Limb::LeftLeg, 50.0));
+    test(&mut g, street());
+    assert!(g.fighting().unwrap().is_wanted(ANN), "still wanted: going somewhere is not a pardon");
+    test(&mut g, TestAsk::Mend);
+    assert!(!g.fighting().unwrap().is_wanted(ANN) && body(&g, ANN).harm(Limb::LeftLeg) < 1.0);
+
+    let mut g = two(&MemoryStorage::new());
+    g.allow_tests();
+    wanted(&mut g);
+    ask(&mut g, ANN, FightAction::GiveUp).unwrap();
+    let ann = id(&g, ANN);
+    let at = foot(&g, ANN).pose();
+    g.move_person(CAT, Pose { pos: at.pos + DVec3::X, ..at });
+    rest(&mut g, 3);
+    ask(&mut g, CAT, FightAction::Arrest { who: ann }).unwrap();
+    rest(&mut g, 60);
+    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::HALE));
+    test(&mut g, street());
+    g.take_out();
+    rest(&mut g, 60);
+    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::VANTRY));
+    let told = g.take_out().into_iter().any(|(a, m)| a == ANN && matches!(m, ToClient::Event(GameEvent::Fight(FightEvent::Prison { left: None, .. }))));
+    assert!(told, "her screen stops counting");
+
+    g.with_fight(|f, h| f.harm_for_test(h, ANN, None, Limb::Head, 400.0));
+    assert!(body(&g, ANN).is_dead());
+    test(&mut g, street());
+    assert!(body(&g, ANN).is_up());
+}
+
 #[test]
 fn guards_shoot_a_wanted_killer_who_comes_to_town_and_lock_them_up() {
     let mut g = two(&MemoryStorage::new());
@@ -497,4 +786,65 @@ fn a_tick_with_everyone_stays_cheap() {
     let each = start.elapsed().as_secs_f64() * 1000.0 / 90.0;
     println!("{each:.2} ms a tick");
     assert!(each < 200.0, "{each} ms, even unoptimised");
+}
+
+#[test]
+fn the_air_outside_is_told_truly_with_fighting_off() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
+    let mut g = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000_000).unwrap();
+    g.start = Start::Flat;
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 12);
+    let outside = |g: &G| g.snapshot(ANN).unwrap().0.own_person.unwrap().outside;
+    assert_eq!(outside(&g), tl_core::person::Outside::Safe);
+    let up = DVec3::new(0.3, 0.8, 0.5).normalize();
+    g.move_person(ANN, Pose { frame: FrameId::Body(body::HALE), pos: up * 90_300.0, rot: DQuat::from_rotation_arc(DVec3::Y, up) });
+    rest(&mut g, 12);
+    assert_ne!(outside(&g), tl_core::person::Outside::Safe, "Hale has nothing to breathe");
+}
+
+#[test]
+fn a_camera_is_a_witness_until_it_is_shot_out() {
+    let prison = scene().iter().find(|b| b.name == "hale_prison").unwrap();
+    let at = |x: f64| prison.out(prison.place.spawn("arrive_1").unwrap().at + DVec3::new(x, 0.02, 0.0), DQuat::IDENTITY);
+    for shot_out in [false, true] {
+        let mut g = open(&MemoryStorage::new());
+        for (who, x) in [(ANN, 3.0), (BOB, 1.5)] {
+            g.join(who, "Someone").unwrap();
+            g.move_person(who, at(x));
+        }
+        rest(&mut g, 10);
+        assert_eq!(g.fighting().unwrap().cameras().len(), 6);
+        if shot_out {
+            ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+            for i in 0..240 {
+                let near = g.fighting().unwrap().cameras().into_iter().map(|c| c.1).filter(|p| p.frame == at(0.0).frame).min_by(|a, b| a.pos.distance(at(0.0).pos).total_cmp(&b.pos.distance(at(0.0).pos)));
+                let Some(cam) = near else { break };
+                let c = aim(&g, ANN, cam.pos + cam.up() * 0.08, i > 60 && i % 20 < 3);
+                g.step(|w, _| if w == ANN { c.clone() } else { Control::None });
+            }
+            assert_eq!(g.fighting().unwrap().cameras().len(), 5, "shot out");
+        }
+        g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::Head, 400.0));
+        rest(&mut g, 5);
+        assert_eq!(g.fighting().unwrap().is_wanted(ANN), !shot_out, "shot out: {shot_out}");
+    }
+}
+
+#[test]
+fn a_bed_wakes_people_only_as_far_away_as_its_grade_reaches() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 3);
+    let flat = scene()[0].place.point("bed_1").unwrap().at;
+    g.move_person(ANN, scene()[0].out(flat, DQuat::IDENTITY));
+    rest(&mut g, 3);
+    let hangar = g.sight().look(id(&g, ANN), &[]).into_iter().find(|i| ask(&mut g, ANN, FightAction::Rest { target: *i, point: "bed_1".into() }).is_ok());
+    assert!(hangar.is_some());
+    assert_eq!(wake(&mut g), "your flat at Corrin", "the bed she chose, close by");
+    let vantry = scene().iter().find(|b| b.name == "vantry").unwrap();
+    g.move_person(ANN, vantry.out(vantry.place.spawn("npc_street_3").unwrap().at, DQuat::IDENTITY));
+    rest(&mut g, 3);
+    assert_eq!(wake(&mut g), "the clinic at Vantry", "too far for a cot, and a sick bay is near");
 }

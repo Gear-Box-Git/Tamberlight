@@ -8,15 +8,17 @@ use crate::{
 };
 
 /// Bay temperatures at which trouble starts, kelvin: fuses, then the part itself, then fire.
-pub const FUSE_TEMP: f64 = 420.0;
+pub const FUSE_TEMP: f64 = 440.0;
 pub const PART_TEMP: f64 = 500.0;
 pub const FIRE_TEMP: f64 = 520.0;
 /// How far above ambient a bay sits at normal load with cooling keeping up.
 const NORMAL_RISE: f64 = 80.0;
 /// Seconds for a bay to settle.
 const SETTLE: f64 = 25.0;
-/// How much of the cooling works with the heat panels shut.
-const PANELS_SHUT: f64 = 0.65;
+/// How much of the cooling works with the heat panels shut. A whole ship comes down through the air and
+/// stands on a pad like that for as long as it likes, so it has to stay well clear of `FUSE_TEMP`: each
+/// fuse the cooler loses makes everything hotter still.
+const PANELS_SHUT: f64 = 0.85;
 
 /// What flight and the world say about the ship this tick.
 #[derive(Clone, Copy, Debug, PartialEq)]

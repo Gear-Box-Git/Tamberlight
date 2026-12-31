@@ -1,0 +1,139 @@
+## godot --headless --path client -s res://gear/tests/range_test.gd
+## The firing range: shots leave holes, the paper counts them, nothing is asked of the shop. And no sight blocks the eye.
+extends SceneTree
+
+const STEP := 1.0 / 30
+var _wrong := 0
+
+
+func _initialize() -> void:
+	await process_frame
+	await _range()
+	await _nothing_to_try()
+	_looked_through()
+	print("firing range: %d wrong" % _wrong)
+	quit(1 if _wrong else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_wrong += 1
+		printerr("FAIL " + what)
+
+
+func _open() -> RangeScreen:
+	var s := RangeScreen.new()
+	s.setup(UiState.new(), UiGameLink.new(), UiControls.new())
+	root.add_child(s)
+	s.set_process(false)
+	await process_frame
+	await process_frame
+	return s
+
+
+func _shoot(s: RangeScreen, aim: bool, frames: int) -> void:
+	for i in frames:
+		s.step({"aim": aim, "trigger": i > 30 and i % 12 == 0}, STEP)
+
+
+func _range() -> void:
+	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_window"], "seed": 3}
+	var s := await _open()
+	_shoot(s, true, 160)
+	_check(s.shots >= 8, "aimed shots were fired: %d" % s.shots)
+	_check(s.holes.size() == s.shots, "one hole for each shot: %d of %d" % [s.holes.size(), s.shots])
+	var aimed := RangeGun.group(s.holes, s.metres)
+	_check(aimed < 0.6, "aimed shots stay together at 25 m: %.2f m" % aimed)
+	_check(s.model.visible and s._scope.closeness == 0.0, "a window sight is looked at, not through a tube")
+	s.go_to(100)
+	_check(s.shots == 0 and s.holes.is_empty() and s._paper.holes.is_empty(), "a new distance is a new paper")
+	s.go_to(25)
+	for i in 60:
+		s.step({}, STEP)
+	_shoot(s, false, 160)
+	_check(RangeGun.group(s.holes, s.metres) > aimed * 1.5, "shots from the hip spread wider")
+	await process_frame
+	_check(root.gui_get_focus_owner() != null, "keys have somewhere to start")
+	s.free()
+
+	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_scope26"], "seed": 3}
+	s = await _open()
+	_shoot(s, true, 40)
+	_check(s._scope.closeness == 1.0 and not s.model.visible, "a scope is looked through")
+	_check(s._camera.fov < RangeScreen.FOV / 4, "a scope brings the paper closer")
+	_shoot(s, false, 40)
+	_check(s._scope.closeness == 0.0 and s.model.visible, "lowering the gun leaves the scope")
+	s.free()
+	_check(RangePaper.points(Vector2.ZERO) == 10 and RangePaper.points(Vector2(0.45, 0)) == 2 and RangePaper.points(Vector2(0.51, 0)) == 0, "points by ring")
+
+
+func _nothing_to_try() -> void:
+	RangeScreen.trying = {}
+	var s := await _open()
+	_check(s.model == null and not s.is_processing(), "with no gun it says so and does nothing")
+	s.free()
+
+
+## Anything solid in front of the eye must be a scope that is looked through, or the player would aim at the back of it.
+func _looked_through() -> void:
+	var seen := 0
+	for file in ResourceLoader.list_directory("res://assets/gear/guns"):
+		var id := file.get_basename()
+		if not file.ends_with(".glb") or GearBook.bench(id, PackedStringArray(), 0, "", "").is_empty():
+			continue
+		var fits: Array = [""]
+		for p in GearBook.parts_for(id):
+			if p.begins_with("sight_"):
+				fits.append(p)
+		for sight: String in fits:
+			var parts := PackedStringArray([sight] if sight != "" else [])
+			var gun := RangeGun.new()
+			if not gun.load(id, parts, 0):
+				continue
+			var zoom: float = gun.step({}, 0.01)["zoom"]
+			if ScopeView.closeness_for(zoom, 1.0) > 0.0:
+				continue
+			var m := GunModel.new()
+			root.add_child(m)
+			m.build(id, Array(Array(parts), TYPE_STRING, &"", null))
+			var what := _in_the_way(m)
+			_check(what == "", "%s with %s: %s is in front of the eye" % [id, sight if sight else "its own sight", what])
+			m.free()
+			seen += 1
+	_check(seen > 40, "sights looked over: %d" % seen)
+
+
+## How much of a small round patch about the line of sight is blocked, as the name of what blocks most of it.
+func _in_the_way(m: GunModel) -> String:
+	var eye := m.eye()
+	var hits := {}
+	var rays: Array[Vector3] = []
+	for i in 8:
+		# Just above the front post, which is meant to be there: 0.2 to 0.6 degrees up.
+		var a := PI * (i + 0.5) / 8
+		rays.append(Vector3(cos(a) * 0.004, 0.004 + sin(a) * 0.006, -1.0))
+	for mesh: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.is_visible_in_tree():
+			continue
+		var to := mesh.global_transform.affine_inverse() * m.global_transform
+		var tri: TriangleMesh = mesh.mesh.generate_triangle_mesh()
+		if tri == null:
+			continue
+		for r in rays.size():
+			var hit := tri.intersect_ray(to * eye, (to.basis * rays[r]).normalized())
+			if hit.is_empty():
+				continue
+			var look := _look_at(mesh, hit["face_index"])
+			if look != "pane":
+				hits[r] = "%s (%s)" % [mesh.name, look]
+	return hits.values()[0] if hits.size() > rays.size() / 2 else ""
+
+
+func _look_at(mesh: MeshInstance3D, face: int) -> String:
+	for i in mesh.mesh.get_surface_count():
+		var index: PackedInt32Array = mesh.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX]
+		var n := index.size() / 3
+		if face < n:
+			return mesh.mesh.surface_get_material(i).resource_name
+		face -= n
+	return "?"

@@ -177,7 +177,15 @@
   {"pos": [0.0, 0.08, -9.0], "half": [1.0, 0.7, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, -0.2, -7.55], "half": [0.28, 0.32, 0.3], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.0, 0.08, -8.45], "half": [0.65, 0.55, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
-  {"pos": [2.7354, -2.126, -0.825], "half": [1.0992, 0.03, 0.475], "quat": [0.0, 0.0, -0.425185, 0.905106], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [2.1116, -1.31, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [2.2676, -1.498, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [2.4235, -1.686, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [2.5795, -1.874, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [2.7354, -2.062, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [2.8913, -2.25, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [3.0473, -2.438, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [3.2032, -2.626, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
+  {"pos": [3.3592, -2.814, -0.825], "half": [0.093, 0.03, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "ramp", "door": "door_entry", "when": "open"},
   {"pos": [2.0337, -0.28, -0.825], "half": [0.06, 1.0, 0.475], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_entry", "when": "shut"}
  ],
  "shape": [

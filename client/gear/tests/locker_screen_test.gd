@@ -1,0 +1,144 @@
+## godot --headless --path client -s res://gear/tests/locker_screen_test.gd
+## The suit locker and the workbench: what is shown before a choice, what each choice asks for, and getting about by keys.
+extends SceneTree
+
+const Shot := preload("res://gear/dev/locker_shot.gd")
+
+var _wrong := 0
+var _asked: Array = []
+
+
+func _initialize() -> void:
+	await process_frame
+	UiSettings.shared().path = "user://test_settings.cfg"
+	UiSettings.shared().reset()
+	root.size = Vector2i(1440, 810)
+	await _suit()
+	await _bench()
+	_words()
+	print("locker screens: %d wrong" % _wrong)
+	quit(1 if _wrong else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_wrong += 1
+		printerr("FAIL " + what)
+
+
+func _open(s: GearScreen) -> void:
+	s.setup(UiState.new(), UiGameLink.new(), UiControls.new())
+	root.add_child(s)
+	Shot.fill(s)
+	_asked = []
+	s.asked.connect(func(a: Dictionary) -> void: _asked.append(a))
+	await _wait()
+
+
+func _wait() -> void:
+	for i in 3:
+		await process_frame
+
+
+func _button(s: GearScreen, key: String) -> Button:
+	for b: Button in s.list.find_children("*", "Button", true, false):
+		if str(b.get_meta("key")) == key:
+			return b
+	_check(false, "no button '%s'" % key)
+	return Button.new()
+
+
+func _press(s: GearScreen, key: String) -> void:
+	var b := _button(s, key)
+	b.grab_focus()
+	await _wait()
+	b.pressed.emit()
+	await _wait()
+
+
+func _suit() -> void:
+	var s := SuitLockerScreen.new()
+	await _open(s)
+	_check(s.list.get_child_count() == 8, "eight places to wear something")
+	_check(s.lines.find_children("*", "UiBar", true, false).all(func(b: UiBar) -> bool: return b.mark < 0), "a change is marked before anything was tried")
+	await _press(s, "slot:chest")
+	_check(s.slot == "chest", "pressing a slot opens it")
+	_check(root.gui_get_focus_owner() != null and s.is_ancestor_of(root.gui_get_focus_owner()), "nothing has focus after opening a slot")
+	_check(s.stage._held.has("chest"), "opening the choices must not undress the figure")
+	_button(s, "buy:harrow_heavy_chest").grab_focus()
+	await _wait()
+	_check(_asked.is_empty(), "looking at a piece must not buy it")
+	_check(s.stage._wears["chest"][0] == "harrow", "the figure tries the piece on")
+	_check(s.lines.find_children("*", "UiBar", true, false).any(func(b: UiBar) -> bool: return b.mark >= 0), "the change shows in the numbers")
+	await _press(s, "buy:harrow_heavy_chest")
+	await _press(s, "take:0")
+	_check(s.note.text.contains("Ruck 2 will come off"), "a medium pack cannot stay on a light chest: '%s'" % s.note.text)
+	await _press(s, "off")
+	_check(_asked == [{"type": "Buy", "id": "harrow_heavy_chest", "count": 1}, {"type": "Take", "stored": 0}, {"type": "TakeOff", "slot": "chest"}], "asked for %s" % [_asked])
+	_check(not s.stage._held.has("chest") and not s.stage._held.has("pack"), "taking the chest off takes the pack off the figure")
+	_check(s.back() and s.slot == "", "back goes to the list of slots")
+	await _wait()
+	_check(str(root.gui_get_focus_owner().get_meta("key", "")) == "slot:chest", "and to the slot it came from")
+	_check(s.stage._held.has("chest"), "leaving the choices puts the figure back as it was")
+	_check(not s.back(), "back from the list leaves the screen")
+	# A number: seen on the figure while it is typed, kept only on Enter, and only figures count.
+	_asked = []
+	var edit: LineEdit = s._paints.find_children("*", "LineEdit", true, false)[0]
+	edit.text = "4x7"
+	edit.text_changed.emit(edit.text)
+	await _wait()
+	_check(edit.text == "47" and _asked.is_empty(), "letters are dropped and typing asks nothing: '%s' %s" % [edit.text, _asked])
+	var numbered := 0
+	for slot: String in s.stage._held:
+		for h: Node in s.stage._held[slot]:
+			for m: MeshInstance3D in h.find_children("*", "MeshInstance3D", true, false):
+				var mat := m.get_surface_override_material(0) as ShaderMaterial
+				if mat != null and mat.shader == GearLook.NUMBERED:
+					numbered += 1
+					_check(mat.get_shader_parameter("figures") == Vector3i(4, 7, 0) and mat.get_shader_parameter("count") == 2, "47 is painted as 47")
+	_check(numbered >= 4, "the chest, both shoulders and the pack carry it: %d" % numbered)
+	edit.text_submitted.emit(edit.text)
+	edit.text = ""
+	edit.text_submitted.emit("")
+	_check(_asked.map(func(a: Dictionary) -> Variant: return a["paint"]["number"]) == [47, null], "Enter keeps it, and nothing means none: %s" % [_asked])
+	# Nothing to spend, nothing left, and a pack no chest here can hold.
+	s.show_kit([{"id": "dray_light_pressure"}], [], [{"id": "dray_light_chest", "price": 500}, {"id": "dray_heavy_pack", "price": 1}, {"id": "dray_light_pack", "price": 1, "left": 0}], 0.0, 100)
+	_asked = []
+	s.open_slot("chest")
+	await _wait()
+	await _press(s, "buy:dray_light_chest")
+	s.open_slot("pack")
+	await _wait()
+	await _press(s, "buy:dray_heavy_pack")
+	_check(s.note.text.contains("heavier chest"), "says why not: '%s'" % s.note.text)
+	await _press(s, "buy:dray_light_pack")
+	_check(_asked.is_empty(), "asked for what it cannot have: %s" % [_asked])
+	s.free()
+
+
+func _bench() -> void:
+	var s := WorkbenchScreen.new()
+	await _open(s)
+	_check(s.list.get_child_count() == GearBook.bench("ostrell_p9", [], 0, "", "")["slots"].size(), "a line for every place on the gun")
+	for w in [1440.0, 700.0]:
+		s.stage.size.x = w
+		var end := -INF
+		for l: Array in s._labels.laid_out():
+			_check(l[2] >= end, "label '%s' lies over the one before" % l[0])
+			end = l[2] + s._labels._wide(l[0])
+	await _press(s, "slot:sight")
+	await _press(s, "fit:sight_ring")
+	await _press(s, "buy:sight_scope26")
+	await _press(s, "off")
+	_check(_asked == [{"type": "FitPart", "gun": 0, "part": "sight_ring"}, {"type": "RemovePart", "gun": 0, "part": "sight_window"}], "asked for %s" % [_asked])
+	_check((s.stage.turntable.get_child(0) as GunModel)._fitted.size() == 1, "taking the sight off takes it off the picture")
+	s.show_guns([], [], [])
+	await _wait()
+	s.open_slot("")
+	_check(s.list.get_child(0) is Label and s.list.get_child_count() == 2, "with no gun it says so, and offers the way back")
+	s.free()
+
+
+func _words() -> void:
+	for w: Array in [["kg", -4.25, false, "−4.3 kg"], ["share", 0.17, true, "+17%"], ["share", 0.0004, true, ""], ["degrees", -40.0, false, "−40 °C"], ["g", 0.0, false, "0.00 g"], ["metres", 60.0, false, "60 m"]]:
+		_check(GearLines.words(w[0], w[1], w[2]) == w[3], "%s written as '%s'" % [w, GearLines.words(w[0], w[1], w[2])])

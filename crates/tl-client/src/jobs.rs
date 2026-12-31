@@ -79,7 +79,11 @@ impl Jobs {
         let known = |c: &JobCard| Some((c.clone(), self.content.def(&c.key)?));
         let offers: Vec<_> = self.offers.iter().filter_map(known).map(|(c, d)| self.offer(&c, d)).collect();
         let jobs: Vec<_> = self.active.iter().filter_map(known).map(|(c, d)| self.job(&c, d)).collect();
-        into["objective"] = jobs.first().map_or_else(|| json!({}), |j| json!({ "title": j["title"], "steps": [{ "text": j["now"], "done": false }] }));
+        into["objective"] = jobs.first().map_or_else(|| json!({}), |j| {
+            let known = j["notes"].as_array().into_iter().flatten().map(|n| json!({ "text": n, "done": true }));
+            let steps: Vec<_> = known.chain([json!({ "text": j["now"], "done": false })]).collect();
+            json!({ "title": j["title"], "steps": steps })
+        });
         into["offers"] = offers.into();
         into["jobs"] = jobs.into();
     }
@@ -92,6 +96,15 @@ impl Jobs {
             Some((all.iter().filter(|m| m.step == c.stage).skip(n as usize).collect(), n, of))
         };
         self.active.iter().find_map(to_do)
+    }
+
+    /// The people of a case under way, always there to see, and whether it is time to name one.
+    pub fn suspects(&self) -> Option<(Vec<(&str, Mark)>, bool)> {
+        let case = |c: &JobCard| {
+            let case = self.content.cases.get(&c.key)?;
+            Some((case.suspects.iter().map(|s| s.name.as_str()).zip(case.people(c.stage, 0.0)).collect(), c.stage == 2))
+        };
+        self.active.iter().find_map(case)
     }
 
     fn site(&self, key: &str) -> String {
@@ -130,9 +143,13 @@ impl Jobs {
             "now": d.steps.get(stage).map_or(String::new(), |s| so_far(&s.title, &s.goal, c.done)),
             "hint": d.steps.get(stage).map_or("", |s| s.hint.as_str()),
             "good": d.good,
+            "from": d.from,
+            "to": d.to,
             "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
             "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
+            "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
+            "notes": c.notes,
         })
     }
 
@@ -184,6 +201,8 @@ fn goal(g: &Goal) -> &'static str {
         Goal::Air(_) => "Air",
         Goal::Land(_) => "Land",
         Goal::Deliver => "Deliver",
+        Goal::Do(Verb::Buy | Verb::Sell | Verb::Refine, ..) => "Shop",
+        Goal::Do(Verb::Sample | Verb::Crack, what, _) if what == "lampstone" => "Seam",
         Goal::Do(..) => "Do",
     }
 }
@@ -241,7 +260,7 @@ mod tests {
     use super::*;
 
     fn card(id: u64, key: &str, stage: u8) -> JobCard {
-        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![] }
+        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![], notes: vec![] }
     }
 
     #[test]
@@ -261,6 +280,24 @@ mod tests {
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);
         assert_eq!((&v["jobs"], &v["objective"]), (&json!([]), &json!({})));
+    }
+
+    #[test]
+    fn a_case_shows_who_was_near_and_what_is_known() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let mut c = card(2, "investigation_the_missing_lamps", 1);
+        c.notes = vec!["Boot prints in the dust: small boots.".into()];
+        jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![c], balance: 0 });
+        let mut v = json!({});
+        jobs.show(&mut v);
+        let steps = &v["objective"]["steps"];
+        assert_eq!((&steps[0]["text"], &steps[1]["text"]), (&json!("Boot prints in the dust: small boots."), &json!("Question 4 people")));
+        // Asked one after another, in the order they are listed.
+        let (people, naming) = jobs.suspects().unwrap();
+        let asked: Vec<_> = jobs.marks().unwrap().0.iter().map(|m| m.at).collect();
+        assert_eq!((asked, naming), (people.iter().map(|p| p.1.at).collect(), false));
+        jobs.hear(&GameEvent::JobChanged { job: 2, stage: 2, done: false });
+        assert!(jobs.suspects().unwrap().1 && jobs.marks().is_none());
     }
 
     #[test]

@@ -291,6 +291,8 @@ func _jobs() -> void:
 		left.add_child(UiKit.wrapped("You have no jobs. Visit a job board to find work."))
 	for j in state.jobs:
 		left.add_child(_job(j))
+	if state.story.get("open", false):
+		left.add_child(_small("Stories", func() -> void: go.emit("stories"), "stories"))
 	var right := UiKit.vbox(8)
 	var clock := UiKit.label("", "Heading")
 	_live.append(func() -> void: clock.text = state.clock)
@@ -319,6 +321,9 @@ func _job(j: Dictionary) -> Control:
 	v.add_child(UiKit.wrapped(str(j.get("line", ""))))
 	if str(j.get("stage", "")) != "":
 		v.add_child(UiKit.wrapped("Next: %s" % j["stage"], "Quiet"))
+	# What you have found out so far, in an investigation.
+	for note: String in j.get("notes", []):
+		v.add_child(UiKit.wrapped(note))
 	if j.get("progress") != null:
 		var b := UiBar.make(100.0, true)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

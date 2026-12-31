@@ -38,7 +38,7 @@ func _run() -> void:
 	all.nodes[3] = crate
 	all.crates[3] = "cold_medicine"
 	await process_frame
-	var hands := Hands.new(all)
+	var hands: RefCounted = load("res://boot/hands.gd").new(all) # naming the class would load it before the Game node is known
 	var me := {"context": "foot", "person": {"carrying": null, "stance": "Stand"}, "pose": {"frame": {"Body": 7}, "pos": [500.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]}}
 	var use := func(id: String) -> bool: return id == "use"
 
@@ -69,6 +69,16 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
 	expect(offer(hands, me, 2, ground, button), [])
+	# A ship without one opens from the foot of its steps.
+	var wren := ShipModel.create("wren")
+	wren.position = Vector3(2000, 50, 0)
+	all.add_child(wren)
+	all.ships[4] = wren
+	await process_frame
+	var foot: Vector3 = wren.global_transform * wren.data.raw["entries"][0]["pos"]
+	expect(offer(hands, me, -1, foot + Vector3(0.5, 0, 0), foot), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 4, "point": "door_entry"})
+	expect(offer(hands, me, 4, foot + Vector3(0.5, 0, 0), foot), [])
 
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
@@ -76,8 +86,8 @@ func _run() -> void:
 	me["person"]["carrying"] = 3
 	expect(offer(hands, me, 2, Vector3(500, 0, 0), crate.position), ["Strap it down", "Put down"])
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Put down"])
-	var down := hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
-	expect(is_equal_approx(down["pose"]["pos"][2], -Hands.PUT_DOWN), true)
+	var down: Dictionary = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
+	expect(is_equal_approx(down["pose"]["pos"][2], -hands.PUT_DOWN), true)
 	expect(down["strap"], false)
 
 	# Shops and trade, only where they are switched on. A tonne of freight is not for carrying.
@@ -107,7 +117,7 @@ func _run() -> void:
 	expect(hands.press(me, 2, use), {"type": "LeaveSeat"})
 
 	# Flying: the tower answers near its port, and only until it has cleared you.
-	me = {"context": "pilot", "here": "oru", "landing": {}}
+	me = {"context": "pilot", "here": "oru", "tower": 7, "landing": {}}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Call the tower", "Leave the seat"])
 	expect(hands.press(me, 2, func(id: String) -> bool: return id == "tower"), {"type": "HailTower", "station": 7})
 	me["landing"] = {"state": "cleared"}
@@ -184,7 +194,7 @@ func _run() -> void:
 
 	# A job that asks for scans puts the scanner first.
 	me = {"context": "foot", "deals": {"open": true}, "person": {"carrying": null, "stance": "Stand"}, "marks": [
-		{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]}
+		{"position": rock.position, "aim": rock.position, "way": Vector3.UP, "up": Vector3.UP, "radius": 4.0, "ship": false, "hold": false, "tool": "Scan", "look": "Steam", "over": 0.0, "who": 0, "ring": true, "next": true}]}
 	tools.head = ""
 	hints = func() -> Array: return tools.prompts(me, [], view).map(UiHintList.words)
 	expect(hints.call(), ["Take out the scanner"])
@@ -206,13 +216,26 @@ func _run() -> void:
 	tools.prompts(me, [], view)
 	expect(range(5).map(func(_i: int) -> String: return next.call()), ["gun:0", "gun:1", "Cutter", "Drill", ""])
 	tools.guns.free()
-	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]
+	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "up": Vector3.UP, "radius": 4.0, "ship": false, "hold": false, "tool": "Scan", "look": "Steam", "over": 0.0, "who": 0, "ring": true, "next": true}]
 	var marks := JobMarks.new()
 	all.add_child(marks)
-	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "tool": null, "look": "", "next": true}] + me["marks"])
-	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "tool": null, "look": "", "next": true}])
+	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "up": Vector3.UP, "radius": 60.0, "ship": true, "hold": false, "tool": null, "look": "", "over": 0.0, "who": 0, "ring": true, "next": true}] + me["marks"])
+	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "up": Vector3.UP, "radius": 60.0, "ship": true, "hold": false, "tool": null, "look": "", "over": 0.0, "who": 0, "ring": true, "next": true}])
 	expect(marks._rings.map(func(r: Node3D) -> bool: return r.visible), [true, false])
 	expect(marks._rings[0].global_basis.y.normalized().is_equal_approx(Vector3.FORWARD), true)
+	# People who wait stand on a floor turned any way, under their ring, and go when the job does.
+	var waiting := {"position": Vector3(4, 0, 0), "way": Vector3.FORWARD, "up": Vector3.RIGHT, "radius": 3.0, "ship": false, "hold": false, "tool": null, "look": "Person", "over": 2.1, "who": 0, "ring": true, "next": true}
+	marks.show_marks([waiting, waiting.merged({"look": "Hurt"}, true)])
+	var person: Node3D = marks._looks["Person"][0]
+	expect(person.global_basis.y.is_equal_approx(Vector3.RIGHT), true)
+	expect(marks._rings[0].global_position.is_equal_approx(Vector3(4 + 2.1, 0, 0)), true)
+	expect([marks._looks["Hurt"][0].get_child(0).is_down(), person.get_child(0).is_down()], [true, false])
+	# The next in line keeps their own face when the first is done.
+	marks.show_marks([waiting, waiting.merged({"who": 1}, true)])
+	marks.show_marks([waiting.merged({"who": 1}, true)])
+	expect([person.visible, marks._looks["Person"][1].visible], [false, true])
+	marks.show_marks([])
+	expect(marks._looks["Person"][1].visible, false)
 
 	# The outside view: behind and above, all the way round, and never through what is in the way.
 	var out := ShipView.new()
@@ -230,8 +253,9 @@ func _run() -> void:
 	var st := UiState.new()
 	st.context = "foot"
 	all.goods[3] = "cold_medicine"
+	var to := ["vantry.clinic"]
 	var lead := func(goal: String, ship: int, carrying: bool) -> String:
-		st.jobs = [{"goal": goal, "good": "cold_medicine", "cargo": "Medicine"}]
+		st.jobs = [{"goal": goal, "good": "cold_medicine", "cargo": "Medicine", "to": to[0]}]
 		var m: Array = guide.markers(st, all, Vector3(500, 0, 5), ship, carrying)
 		return m[0]["name"] if m.size() == 1 and m[0]["distance"] > 0.0 else ""
 	expect(lead.call("Load", -1, false), "Medicine")
@@ -239,6 +263,12 @@ func _run() -> void:
 	expect(lead.call("Sit", -1, false), "Your ship")
 	expect(lead.call("Sit", 2, false), "Pilot's seat")
 	expect(lead.call("Deliver", -1, true), "Clinic")
+	to[0] = "vantry.pad"
+	expect(lead.call("Deliver", -1, true), "Landing pad")
+	expect(lead.call("Shop", -1, false), "Job board")
+	# The points of a job have markers of their own, which were once lost on foot.
+	st.jobs = [{"goal": "Do"}]
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [{"name": "1 of 4"}]), [{"name": "1 of 4"}])
 	expect(lead.call("Burn", 2, false), "")
 	st.jobs = []
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])
@@ -248,9 +278,10 @@ func _run() -> void:
 	await _outposts()
 	await _warm_up()
 	await _freeze_line()
+	await _speed_test()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 83 else 0)
+	quit(1 if failed > 0 or checks < 86 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.
@@ -296,6 +327,25 @@ func _freeze_line() -> void:
 	expect(FrameLog.begin(self) == log, true)
 
 
+## F5 gives one line for each view, and the clock and the view move on while it times.
+func _speed_test() -> void:
+	expect(SpeedTest.SHOW.filter(func(v: String) -> bool: return not SpeedViews.VIEWS.has(v)), [])
+	var test: SpeedTest = load(SpeedTest.SCENE).instantiate()
+	test.views = ["hangar", "ships_22"]
+	test.settle = 0.05
+	test.timed = 0.1
+	test.write_file = false
+	test.back = false
+	root.add_child(test)
+	var report: String = await test.finished
+	var lines := report.strip_edges().split("\n")
+	expect(lines.size(), 4)
+	expect(lines[3].begins_with("ships_22"), true)
+	expect(test._stage.find_children("*", "ShipModel", true, false).size() + test._stage._flames.size(), 22 + 21)
+	await process_frame
+	test.free()
+
+
 func _outposts() -> void:
 	var scenery: Node3D = (load("res://boot/scenery.gd") as GDScript).new()
 	root.add_child(scenery)
@@ -324,7 +374,7 @@ func _outposts() -> void:
 	expect(scenery.find("harrow_garage", Vector3.ZERO), null)
 
 
-func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:
+func offer(hands: RefCounted, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:
 	var eyes := feet + Vector3(0, 1.6, 0)
 	var camera := Transform3D(Basis(), eyes).looking_at(at + Vector3(0, 1.0, 0))
 	return hands.look(me, ship, feet, camera).map(func(p: Dictionary) -> String: return p["text"])

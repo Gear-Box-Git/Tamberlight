@@ -8,6 +8,7 @@ use crate::nav::Nav;
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
 use crate::social::Friends;
+use crate::tales::Tales;
 use crate::variant::{from_dict, to_dict, to_variant};
 use crate::view::View;
 use crate::walker::{Nearby, Walker};
@@ -25,7 +26,7 @@ use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::social::{Marked, SocialAsk, SocialNews};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
-use tl_jobs::marks::By;
+use tl_jobs::marks::{By, Look, Mark};
 use tl_net::voice::{loudness, Microphone, Voices};
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
@@ -69,6 +70,9 @@ pub struct Game {
     friends_shown: VarDictionary,
     /// `Deals::shown`, made once for each change because it is read every frame.
     deals_shown: VarDictionary,
+    tales: Tales,
+    /// `Tales::shown`, made once for each change.
+    tales_shown: VarDictionary,
     nav: Nav,
     combat: Combat,
     buildings: Buildings,
@@ -124,6 +128,10 @@ impl INode for Game {
         match Deals::load(&folders().1) {
             Ok(d) => self.deals = d,
             Err(e) => godot_error!("The shops have no words: {e}"),
+        }
+        match Tales::load(&folders().1) {
+            Ok(t) => self.tales = t,
+            Err(e) => godot_error!("The stories have no words: {e}"),
         }
     }
 
@@ -540,10 +548,39 @@ impl Game {
         self.view.is_on_ground(body)
     }
 
+    /// The door of a ship that is on a station's port, or "" if she is not docked.
+    #[func]
+    fn docked_door(&self, ship: i64) -> GString {
+        let id = EntityId(ship as u64);
+        let docked = self.ships.aboard(&self.view).into_iter().find(|s| s.id == id).and_then(|s| s.docked());
+        docked.unwrap_or("").into()
+    }
+
     /// Where `id` is drawn this frame.
     #[func]
     fn transform_of(&self, id: i64) -> Transform3D {
         self.view.drawn(EntityId(id as u64)).map_or(Transform3D::IDENTITY, transform)
+    }
+
+    /// Everyone and everything a story puts near the player. Ask now and then; `story_poses` says where
+    /// each is drawn, in the same order, every frame. Those with a key in `keep` stay until left out of it.
+    #[func]
+    fn story_scene(&mut self, keep: PackedStringArray) -> VarArray {
+        let keep: Vec<_> = keep.as_slice().iter().map(ToString::to_string).collect();
+        let found = self.you.map(|me| self.tales.gather(&self.view, me, &keep)).unwrap_or_default();
+        found.iter().map(|v| to_dict(v).to_variant()).collect()
+    }
+
+    #[func]
+    fn story_poses(&self) -> Array<Transform3D> {
+        self.tales.poses(&self.view).into_iter().map(transform).collect()
+    }
+
+    /// Marks the way to whoever begins this story. Empty for none.
+    #[func]
+    fn seek_story(&mut self, id: GString) {
+        self.tales.seek(&id.to_string());
+        self.tales_shown = to_dict(&self.tales.shown());
     }
 
     /// Where a drawn point really is: frame (a body id, or -1 for the star system), x, y, z and the
@@ -648,9 +685,11 @@ impl Game {
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
         self.friends.show(&self.view, me.id, &mut v);
+        self.tales.show(&self.view, me.id, seat.is_some(), &mut v);
         let mut state = to_dict(&v);
         state.set("deals", &self.deals_shown);
         state.set("social", &self.friends_shown);
+        state.set("story", &self.tales_shown);
         state
     }
 }
@@ -690,6 +729,8 @@ impl Game {
         self.deals_shown = VarDictionary::new();
         self.friends = Friends::default();
         self.friends_shown = VarDictionary::new();
+        self.tales.forget();
+        self.tales_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.combat = Combat::default();
         self.buildings = Buildings::default();
@@ -732,6 +773,7 @@ impl Game {
             ToClient::Spawn { id, item, kind, pose } => {
                 let state = EntityState { id, pose, vel: Velocity::default(), ship: None, person: None };
                 self.view.spawn(state, self.view.newest());
+                self.tales.spawned(id, &kind);
                 let mut info = json!({ "kind": wire::to_script(&kind) });
                 if let FrameId::Body(b) = pose.frame {
                     info["body"] = b.into();
@@ -743,6 +785,7 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
+                self.tales.despawned(id);
                 self.voices.forget(id);
                 self.followers.remove(&id);
                 self.people.remove(id);
@@ -766,6 +809,13 @@ impl Game {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
+            ToClient::Event(GameEvent::Story(news)) => {
+                let now = self.tales.hear(&news);
+                self.tales_shown = to_dict(&self.tales.shown());
+                if let Some(now) = now {
+                    self.signals().event().emit(&to_dict(&now));
+                }
+            }
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
@@ -786,38 +836,73 @@ impl Game {
     }
 
     /// The next points of a job, nearest in turn: `marks` for drawing them, and a marker that leads
-    /// to the first.
+    /// to the first. The people of an investigation are always there, under markers with their names when
+    /// it is time to name one.
     fn show_marks(&self, me: EntityId, into: &mut serde_json::Value) {
         into["marks"] = json!([]);
-        let Some((marks, done, of)) = self.jobs.marks() else { return };
         let Some((eye, _)) = self.view.latest(me).and_then(|s| self.view.draw_pose(s.pose)) else { return };
         let mut shown = Vec::new();
-        for (i, m) in marks.iter().enumerate().take(3) {
-            let mut pose = m.pose();
-            // A gate faces the way through it: on from the last one, or towards the next.
-            let way = marks.get(i + 1).map(|n| n.pose().pos - pose.pos).or_else(|| Some(pose.pos - marks.get(i.checked_sub(1)?)?.pose().pos));
-            pose.rot = DQuat::from_rotation_arc(DVec3::Z, way.and_then(DVec3::try_normalize).unwrap_or(DVec3::Z));
-            let Some((at, rot)) = self.view.draw_pose(pose) else { return };
+        let mut markers = Vec::new();
+        let marker = |name: String, at: DVec3| {
+            // Far off, a point would be lost to rounding, so mark the way there instead.
             let to = at - eye;
-            if i == 0 {
-                // Far off, a point would be lost to rounding, so mark the way there instead.
-                let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
-                let marker = json!({ "name": format!("{} of {of}", done + 1), "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } });
-                if let Some(all) = into["markers"].as_array_mut() {
-                    all.insert(0, marker);
+            let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
+            json!({ "name": name, "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } })
+        };
+        let suspects = self.jobs.suspects();
+        for (i, (name, m)) in suspects.iter().flat_map(|s| &s.0).enumerate() {
+            let naming = suspects.as_ref().is_some_and(|s| s.1);
+            let Some((at, rot)) = self.view.draw_pose(m.aim()) else { return };
+            if naming {
+                markers.push(marker((*name).to_owned(), at));
+            }
+            if at.distance(eye) < MARKS_SEEN {
+                shown.push(self.mark(m, i, rot * DVec3::Z, naming, true));
+            }
+        }
+        if let Some((marks, done, of)) = self.jobs.marks() {
+            for (i, m) in marks.iter().enumerate().take(3) {
+                // A gate faces the way through it: on from the last one, or towards the next.
+                let way = marks.get(i + 1).map(|n| n.pose().pos - m.pose().pos).or_else(|| Some(m.pose().pos - marks.get(i.checked_sub(1)?)?.pose().pos));
+                let facing = Pose { rot: DQuat::from_rotation_arc(DVec3::Z, way.and_then(DVec3::try_normalize).unwrap_or(DVec3::Z)), ..m.pose() };
+                let (Some((_, rot)), Some((at, _))) = (self.view.draw_pose(facing), self.view.draw_pose(m.aim())) else { break };
+                if i == 0 {
+                    let n = done as usize;
+                    let name = suspects.as_ref().filter(|_| m.look == Some(Look::Person)).and_then(|s| s.0.get(n)).map(|s| s.0);
+                    markers.insert(0, marker(name.map_or_else(|| format!("{} of {of}", done + 1), str::to_owned), at));
                 }
+                // Nothing to see where only the landing counts.
+                if at.distance(eye) > MARKS_SEEN || m.by == By::Landed {
+                    break;
+                }
+                // Suspects are drawn above.
+                let body = suspects.is_none() || m.look != Some(Look::Person);
+                let mut it = self.mark(m, done as usize + i, rot * DVec3::Z, true, body);
+                it["next"] = json!(i == 0);
+                shown.push(it);
             }
-            if to.length() > MARKS_SEEN {
-                break;
-            }
-            let axis = rot * DVec3::Z;
-            let tool = if let By::Tool(t) = m.by { json!(t) } else { Value::Null };
-            shown.push(json!({
-                "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [axis.x, axis.y, axis.z] }, "radius": m.radius,
-                "ship": m.by == By::Ship && m.seconds == 0.0, "tool": tool, "look": m.look.map(|l| format!("{l:?}")).unwrap_or_default(), "next": i == 0,
-            }));
+        }
+        // On foot, client/boot/boot.gd puts these after its own.
+        into["leads"] = markers.clone().into();
+        // Asked for with `get_mut`, because an index would put a null where there is nothing.
+        if let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) {
+            all.splice(0..0, markers);
         }
         into["marks"] = shown.into();
+    }
+
+    /// One point as `JobMarks` draws it. `who` tells people apart. Without `body` there is only the ring.
+    fn mark(&self, m: &Mark, who: usize, way: DVec3, ring: bool, body: bool) -> serde_json::Value {
+        let (at, rot) = self.view.draw_pose(m.pose()).unwrap_or_default();
+        let up = rot * DVec3::Y;
+        let (aim, _) = self.view.draw_pose(m.aim()).unwrap_or_default();
+        let tool = if let By::Tool(t) = m.by { json!(t) } else { Value::Null };
+        let look = m.look.filter(|_| body).map(|l| format!("{l:?}")).unwrap_or_default();
+        json!({
+            "position": { "Vector3": [at.x, at.y, at.z] }, "aim": { "Vector3": [aim.x, aim.y, aim.z] }, "way": { "Vector3": [way.x, way.y, way.z] }, "up": { "Vector3": [up.x, up.y, up.z] },
+            "radius": m.radius, "ship": m.by == By::Ship && m.seconds == 0.0, "hold": m.by == By::Ship && m.seconds > 0.0, "tool": tool,
+            "look": look, "over": if m.look == Some(Look::Person) { 2.1 } else { 0.0 }, "who": who, "ring": ring, "next": ring,
+        })
     }
 
     fn on_snapshot(&mut self, s: Snapshot, own: Option<Vec<u8>>, margin: i32) {
@@ -874,7 +959,8 @@ impl Game {
                             lift_engines: v.lift > 0.01,
                             ..Default::default()
                         };
-                        self.flying = Some(Pilot::new(id, *state, wick.map(|w| *w)));
+                        let model = self.ships.model(id).unwrap_or_default();
+                        self.flying = Some(Pilot::new(id, model, *state, wick.map(|w| *w)));
                         let levers = to_dict(&wire::to_script(&self.pilot));
                         self.signals().took_levers().emit(&levers);
                     }
