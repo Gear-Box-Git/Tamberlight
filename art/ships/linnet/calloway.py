@@ -483,10 +483,10 @@ def stripe(ship, hull, z, w, mat, s0, s1, holes=(), out=.003, step=None, sides=(
                 ship.outside.join(strip(hull, hull.lines(step, (), a, b), lambda s: hull.q_at(s, z-w/2), lambda s: hull.q_at(s, z+w/2), 1, mat, None, out, port))
 
 
-def trim(ship, hull, belt, belly, s0, s1, tail, holes, w=.016):
+def trim(ship, hull, belt, belly, s0, s1, tail, holes, w=.016, out=.003):
     """Gold line with a thin copper one under it from s0 to s1, and a gold edge along the belly tiles."""
-    stripe(ship, hull, belt, w, GILT, s0, s1, holes)
-    stripe(ship, hull, belt-w*2.6, w*.42, COPPER, s0, s1, holes)
+    stripe(ship, hull, belt, w, GILT, s0, s1, holes, out)
+    stripe(ship, hull, belt-w*2.6, w*.42, COPPER, s0, s1, holes, out)
     under = [s for s in np.linspace(tail, hull.s1, 400) if hull.params(s)[1] < belly-.02]
     stripe(ship, hull, belly, w*.6, GILT, under[0], under[-1], holes, .004)
 

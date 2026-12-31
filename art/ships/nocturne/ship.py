@@ -118,7 +118,7 @@ def outside(ship, uv, regs, kuv):
     out.join(P.slab([HULL.point(5, q)[::2] for q in ql[:-1]], 0, .1, C.COPPER).moved(chain(T(0, Y(5), 0), rot("x", 90))))
     NOSE.build(ship, uv, (1.5, 3.6, 8.0)[detail()], (138.6, 141.8, 145, 148.2, 151.4, 154.6, 157.8, 161, 164.2, 167.4, 170.6, 173.6), 5, .07, inset=.3,
                cut=[(G0, h[1], h[2], h[3]) for h in nose_doors], belly=BELLY)
-    C.trim(ship, HULL, BELT, BELLY, 7, G0, 8, holes, .09)
+    C.trim(ship, HULL, BELT, BELLY, 7, G0, 8, holes, .09, .025)
     for z in (3.5, 6.75):
         C.stripe(ship, HULL, z, .055, C.GILT, 50, G0, holes, .006)
     C.stripe(ship, HULL, BELT-.30, .035, C.COPPER, G0, 176, holes, .006)
@@ -145,6 +145,9 @@ def outside(ship, uv, regs, kuv):
         skin = C.tiled(k.skin(kl, kq, "paint", kuv, kh), k, KEEL_BELLY)
         skin.v = [tucked(p, sg) for p in skin.v]
         out.join(skin)
+        ring = [k.point(k.s0+.02, q) for q in np.linspace(0, 1, (25, 13, 7)[detail()])[:-1]]      # copper plate over the tail
+        mid = np.mean(ring, 0)
+        out.add([*ring, mid], [(i, (i+1) % len(ring), len(ring)) for i in range(len(ring))], C.COPPER)
         for z, w_, c in ((-7.5, .06, C.GILT), (-7.62, .025, C.COPPER)):
             C.stripe(ship, k, z, w_, c, 16, 166, kh, .006, sides=(sg,))
         for s0, s1 in ((20, 34), (146, 158)):                      # blades that carry the keel ends
