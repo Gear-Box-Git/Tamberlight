@@ -135,7 +135,8 @@ impl<S: Storage> Jobs<S> {
         }
     }
 
-    pub(crate) fn is_new(&self, who: AccountId) -> bool {
+    /// New accounts can only give a little away each day.
+    pub fn is_new(&self, who: AccountId) -> bool {
         self.players.get(&who).is_none_or(|p| p.done.values().sum::<u32>() < SETTLED_AFTER_JOBS)
     }
 
@@ -200,7 +201,19 @@ impl<S: Storage> Jobs<S> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
-        if amount <= 0 || from == to || !self.players.contains_key(&to) {
+        if !self.players.contains_key(&to) {
+            return Err(Refusal::Invalid.into());
+        }
+        self.pay_into(ctx, from, to, amount)
+    }
+
+    /// As `send_money`, into an account that belongs to no one player, such as a company's bank. It
+    /// counts as a gift all the same, since others can take it out.
+    pub fn pay_into(&mut self, ctx: Ctx, from: AccountId, to: AccountId, amount: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        if amount <= 0 || from == to {
             return Err(Refusal::Invalid.into());
         }
         let mut c = Change::with(ctx.records);
@@ -270,19 +283,50 @@ impl<S: Storage> Jobs<S> {
             Place::Ship(_) => None,
             _ => return Err(Refusal::TooFar.into()),
         };
-        let kg = self.crate_kg(good)?;
         let item = crate_id(ctx.tx);
         let mut c = Change::with(ctx.records);
-        let here = Holder::new(who, at);
-        c.entries.extend(Entry::transfer(here.clone(), Holder::wallet(SCRAP), Asset::Bulk(good.to_owned()), kg));
-        c.entries.extend(Entry::item(Holder::wallet(MINT), here, item));
-        c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+        self.box_up(who, item, good, Holder::new(who, at.clone()), at, &mut c)?;
         if let Some(site) = site {
             c.notices.push(Notice::CrateAppeared { item, good: good.to_owned(), site });
         } else {
             c.notices.push(Notice::CrateMoved { item });
         }
         self.save(ctx.tx, c)
+    }
+
+    /// As [`Jobs::pack`], from goods kept in a store, such as a workshop's. The server checks that the
+    /// crate fits where it goes: a site, a ship, or the asker's empty hands. Its id is [`crate_id`].
+    pub fn fill_crate(&mut self, ctx: Ctx, who: AccountId, good: &str, from: Holder, at: Place) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        match &at {
+            Place::Site(s) if self.content.sites.contains_key(s) => {}
+            Place::Ship(s) => drop(self.ship(*s)?),
+            Place::Hands(h) if *h != who || self.ledger.items_at(&at).next().is_some() => return Err(Refusal::Busy.into()),
+            Place::Hands(_) => {}
+            _ => return Err(Refusal::TooFar.into()),
+        }
+        let item = crate_id(ctx.tx);
+        let mut c = Change::with(ctx.records);
+        c.notices.push(match &at {
+            Place::Site(site) => Notice::CrateAppeared { item, good: good.to_owned(), site: site.clone() },
+            _ => Notice::CrateMoved { item },
+        });
+        self.box_up(who, item, good, from, at, &mut c)?;
+        self.save(ctx.tx, c)
+    }
+
+    fn box_up(&self, who: AccountId, item: ItemId, good: &str, from: Holder, at: Place, c: &mut Change) -> Result<(), JobError> {
+        let kg = self.crate_kg(good)?;
+        let loose = Asset::Bulk(self.content.traded(good).to_owned());
+        if self.ledger.balance(&from, &loose) < kg {
+            return Err(Refusal::Gone.into());
+        }
+        c.entries.extend(Entry::transfer(from, Holder::wallet(SCRAP), loose, kg));
+        c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(who, at), item));
+        c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+        Ok(())
     }
 
     /// Empties a crate into loose goods where it stands. What was ruined is lost. A crate that owes a
@@ -292,23 +336,48 @@ impl<S: Storage> Jobs<S> {
             return Ok(Outcome::AlreadyApplied);
         }
         let at = self.own(who, item)?;
-        let info = &self.items[&item];
-        let ItemKind::Crate { good, .. } = &info.kind else { return Err(Refusal::Invalid.into()) };
-        if info.share.is_some() || !matches!(at.place, Place::Site(_) | Place::Ship(_)) {
+        if !matches!(at.place, Place::Site(_) | Place::Ship(_)) {
             return Err(Refusal::NotAllowed.into());
         }
-        let kg = self.crate_kg(good)? * i64::from(info.condition) / 1000;
+        self.empty(ctx, item, at.clone(), at)
+    }
+
+    /// As [`Jobs::unpack`], into a store. The crate may also stand loose in the world, or be in the
+    /// asker's own hands. The server checks that it is near enough.
+    pub fn open_crate(&mut self, ctx: Ctx, who: AccountId, item: ItemId, to: Holder) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let at = self.own(who, item)?;
+        if matches!(at.place, Place::Store(_)) || !matches!(to.place, Place::Store(_)) {
+            return Err(Refusal::NotAllowed.into());
+        }
+        self.empty(ctx, item, at, to)
+    }
+
+    /// The loose goods that a crate would give, and how many kilograms. What was ruined is lost.
+    pub fn contents(&self, item: ItemId) -> Option<(&str, i64)> {
+        let info = self.items.get(&item)?;
+        let ItemKind::Crate { good, .. } = &info.kind else { return None };
+        Some((self.content.traded(good), self.crate_kg(good).ok()? * i64::from(info.condition) / 1000))
+    }
+
+    fn empty(&mut self, ctx: Ctx, item: ItemId, at: Holder, to: Holder) -> Result<Outcome, JobError> {
+        if self.items[&item].share.is_some() {
+            return Err(Refusal::NotAllowed.into());
+        }
+        let (good, kg) = self.contents(item).map(|(g, kg)| (g.to_owned(), kg)).ok_or(Refusal::Invalid)?;
         let mut c = Change::with(ctx.records);
-        c.entries.extend(Entry::item(at.clone(), Holder::wallet(SCRAP), item));
+        c.entries.extend(Entry::item(at, Holder::wallet(SCRAP), item));
         if kg > 0 {
-            c.entries.extend(Entry::transfer(Holder::wallet(MINT), at, Asset::Bulk(good.clone()), kg));
+            c.entries.extend(Entry::transfer(Holder::wallet(MINT), to, Asset::Bulk(good), kg));
         }
         c.items.insert(item, None);
         c.notices.push(Notice::CrateGone { item });
         self.save(ctx.tx, c)
     }
 
-    fn crate_kg(&self, good: &str) -> Result<i64, JobError> {
+    pub fn crate_kg(&self, good: &str) -> Result<i64, JobError> {
         Ok((self.content.goods.get(good).ok_or(Refusal::Invalid)?.crate_mass_kg.round() as i64).max(1))
     }
 
@@ -406,6 +475,24 @@ impl<S: Storage> Jobs<S> {
             });
         }
         self.save_sale(ctx.tx, c)
+    }
+
+    /// A new crate out of the ground for whoever dug it, lying at a site or anywhere else (`None`). Its id is [`bought_id`] 0 of the
+    /// request. Give the server's record of where it lies with `ctx`.
+    pub fn dug(&mut self, ctx: Ctx, who: AccountId, good: &str, site: Option<&str>) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        if !self.content.goods.contains_key(good) || !self.players.contains_key(&who) {
+            return Err(Refusal::Invalid.into());
+        }
+        let place = self.at(site)?;
+        let item = bought_id(ctx.tx, 0);
+        let mut c = Change::with(ctx.records);
+        c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(who, place), item));
+        c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+        c.notices.push(Notice::CrateMoved { item });
+        self.save(ctx.tx, c)
     }
 
     /// Dock hands carry a crate from the quay into a ship, or out of it to a site, for someone who

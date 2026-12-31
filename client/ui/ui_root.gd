@@ -17,7 +17,15 @@ const SCREENS := {
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),
+	"bench": preload("res://bases/craft_screen.gd"),
+	"stores": preload("res://bases/stores_screen.gd"),
+	"base": preload("res://bases/base_screen.gd"),
+	"base_stores": preload("res://bases/stores_screen.gd"),
+	"bases": preload("res://bases/homes_screen.gd"),
+	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
+	"test": preload("res://test/test_screen.gd"),
+	"systems": preload("res://combat/systems_screen.gd"),
 }
 ## Sound bus for each volume setting. Missing buses are skipped.
 const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "Speech", "vol_music": "Music", "vol_voice": "Voice"}
@@ -27,6 +35,7 @@ var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
 var _burning := false
+var _warming := false
 var _hull := -1.0 # as last spoken of; below 0 when there is none
 var hud: UiHud
 var screen: UiScreen
@@ -62,6 +71,9 @@ func _ready() -> void:
 	get_viewport().gui_focus_changed.connect(_on_focus)
 	hud = UiHud.new()
 	hud.setup(state, link, controls)
+	var fight := CombatHud.make(state)
+	fight.visible_now = func() -> bool: return hud.visible and not hud.quiet
+	add_child(fight)
 	add_child(hud)
 	hud.chat_open.connect(func(on: bool) -> void:
 		_chatting = on
@@ -99,8 +111,9 @@ func _process(dt: float) -> void:
 	if state.connected and get_window().has_focus() \
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
-	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
+	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
 	_watch_burn()
+	_watch_wick()
 	_watch_hull()
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
@@ -117,7 +130,7 @@ func _process(dt: float) -> void:
 		if leave:
 			if not screen.back():
 				close()
-		elif screen_name == "wrist" and Input.is_action_just_pressed("wrist"):
+		elif screen_name in ["wrist", "systems", "test"] and Input.is_action_just_pressed("test_menu" if screen_name == "test" else screen_name):
 			close()
 	elif not _chatting:
 		if slate != null and slate.raised():
@@ -128,6 +141,10 @@ func _process(dt: float) -> void:
 			open("pause")
 		elif Input.is_action_just_pressed("wrist"):
 			open("wrist")
+		elif state.testing and Input.is_action_just_pressed("test_menu"):
+			open("test")
+		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
+			open("systems")
 
 
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
@@ -137,6 +154,20 @@ func _watch_burn() -> void:
 		controls.cut_engines()
 		state.notice.emit("The burn is over. Engines off", "good")
 	_burning = burning
+
+
+## The same after a crossing. If the wick went out instead, the glass is lost, so say so and why.
+func _watch_wick() -> void:
+	var w := state.wick
+	var warming: bool = w.get("state", "") == "warming"
+	if _warming and not warming and not w.is_empty() and w.get("to", "") == "" and state.context == "pilot" and not state.retrying:
+		controls.cut_engines()
+		if float(w.get("dark_s", 0.0)) > 0.0:
+			state.notice.emit("You are across", "good")
+		else:
+			var why := UiWords.wick_trouble(w)
+			state.notice.emit("The wick went out and its glass is lost" + (". " + why if why != "" else ""), "danger")
+	_warming = warming
 
 
 ## A knock shows at once, not only once the hull is nearly gone.
@@ -201,11 +232,20 @@ func close_all() -> void:
 	_settle()
 
 
-## The character calls this when its arm has a slate. Pass null when the body goes away.
+## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
+## seen from its own eyes: then the flat one shows instead.
 func use_slate(s: UiWristSlate) -> void:
+	if s == slate:
+		return
+	if is_instance_valid(slate) and slate.raised():
+		slate.close()
 	slate = s
-	if s != null:
+	_settle()
+	if s != null and not s.folded.is_connected(_settle):
 		s.apps.course_chosen.connect(_set_course)
+		s.apps.go.connect(func(to: String) -> void:
+			s.close()
+			open(to))
 		s.folded.connect(_settle)
 
 
@@ -242,11 +282,16 @@ func _show(name: String, page: String) -> void:
 	screen.setup(state, link, controls)
 	if name == "wrist" and page != "":
 		screen.start_app = page
+	if name == "base_stores":
+		screen.at_base = true
 	screen.closed.connect(close)
 	screen.go.connect(open)
 	match name:
 		"title":
 			screen.play_here.connect(_play_solo)
+			screen.test_here.connect(_play_test)
+		"test":
+			screen.done.connect(close_all)
 		"servers":
 			screen.join.connect(_join)
 			screen.host.connect(_host)
@@ -255,10 +300,12 @@ func _show(name: String, page: String) -> void:
 			screen.leave_game.connect(_leave)
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
+			if screen.has_signal("crossing_chosen"):
+				screen.crossing_chosen.connect(_set_course.bind("set_crossing"))
 	add_child(screen)
 	if name == "jobs" and state.connected:
 		link.request({"type": "ListJobs"})
-	elif screen is UiDealScreen and state.connected:
+	elif screen.has_method("first_ask") and state.connected:
 		screen.first_ask()
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
 	if name == "settings" and page != "":
@@ -295,6 +342,8 @@ func _on_state(part: String) -> void:
 			if state.connected:
 				_joining = false
 				close_all()
+				if state.testing:
+					state.notice.emit("Test world. %s opens the test menu" % UiBindings.shared().glyph("test_menu", controls.device), "")
 			else:
 				_trail.clear()
 				var lost := not _joining
@@ -304,7 +353,7 @@ func _on_state(part: String) -> void:
 		"retrying":
 			if not state.retrying and state.connected and screen_name == "jobs":
 				link.request({"type": "ListJobs"}) # the board was emptied by the drop
-			elif not state.retrying and state.connected and screen is UiDealScreen:
+			elif not state.retrying and state.connected and screen != null and screen.has_method("first_ask"):
 				screen.first_ask()
 		"context":
 			_settle()
@@ -331,6 +380,11 @@ func _play_solo(player: String) -> void:
 	_start("play_solo", [player], "Starting your system.")
 
 
+func _play_test(player: String, fresh: bool) -> void:
+	TestScreen.safe = false
+	_start("play_test", [player, fresh], "Starting the test world.")
+
+
 func _host(player: String) -> void:
 	_start("host_local", [player], "Starting a server on this computer.")
 
@@ -339,7 +393,7 @@ func _start(method: String, args: Array, words: String) -> void:
 	if link.game == null or not link.game.has_method(method):
 		_say("This build has no game to join yet.", "attention")
 		return
-	_player = args[-1]
+	_player = args[1] if method == "connect_to" else args[0]
 	_joining = true
 	_say(words)
 	link.game.callv(method, args)
@@ -372,11 +426,12 @@ func _leave() -> void:
 	_joining = false
 
 
-func _set_course(place: String) -> void:
+## `how` is the call Game has for it: a burn, or a crossing with the Wick drive.
+func _set_course(place: String, how := "set_course") -> void:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
-	elif link.game != null and link.game.has_method("set_course"):
-		link.game.call("set_course", place)
+	elif link.game != null and link.game.has_method(how):
+		link.game.call(how, place)
 	else:
 		state.notice.emit("The course computer is not ready.", "attention")
 

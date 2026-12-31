@@ -95,6 +95,7 @@ impl Collision for Course {
         let over = p.x > w.position.x && p.x < w.end().x && p.z > w.position.z && p.z < w.end().z;
         let weightless = self.zero_g.contains_point(p);
         Surroundings {
+            rest: Some(DVec3::ZERO),
             gravity: if weightless {
                 DVec3::ZERO
             } else {

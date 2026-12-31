@@ -9,6 +9,7 @@ signal captioned(text: String)
 const CAPTIONS := {
 	"alarm.stall": "Stall warning", "alarm.heat": "Heat warning", "alarm.gear": "Landing gear warning",
 	"alarm.fuel": "Low fuel warning", "alarm.caution": "Caution tone",
+	"alarm.missile": "Missile warning",
 }
 ## Bus, and the bus it feeds. Effects, Speech, Music and Voice are the player's volume settings.
 const BUSES := [["Effects", "Master"], ["Speech", "Master"], ["Music", "Master"], ["Voice", "Master"],
@@ -20,6 +21,12 @@ static var current: AudioDirector
 
 var ships: Dictionary[int, ShipSound] = {}
 var cues := MusicCues.new()
+## Doors, feet, places and so on: each listens to the same events.
+var parts: Array[SoundPart] = []
+## What is drawn, by id: `nodes`, `ships`, `people`, `crates`, `places`. Null outside the full game.
+var stage: Node
+## True while the player stands in a room that has air, whatever the sky outside is. PlaceSound sets it.
+var room_air := false
 ## Air around the player's ears: the cabin's, not the sky's, when aboard.
 var air_here := AudioMix.SEA_AIR
 var aboard := -1
@@ -51,6 +58,11 @@ func _ready() -> void:
 	_speaker = _new_player("Speech")
 	_speaker.finished.connect(_next_speech)
 	_music = _new_player("Music")
+	stage = get_parent().get("entities") if get_parent() else null
+	for part: SoundPart in [PersonSound.new(), PlaceSound.new(), DoorSound.new(), CargoSound.new(), ShipKnocks.new(), WeatherSound.new(), WickSound.new()]:
+		part.director = self
+		add_child(part)
+		parts.append(part)
 	listen_to(get_node_or_null("/root/Game"))
 
 
@@ -66,6 +78,9 @@ func listen_to(game: Node) -> void:
 	game.connect("disconnected", func(_why: Variant) -> void:
 		for id: int in ships.keys():
 			_on_despawned(id)
+		room_air = false
+		for part in parts:
+			part.forget()
 		set_place(""))
 
 
@@ -143,6 +158,8 @@ static func tower_line(station: int, line: Variant) -> String:
 
 ## A tl_core GameEvent as a dictionary.
 func on_event(e: Dictionary) -> void:
+	for part in parts:
+		part.on_event(e)
 	match str(e.get("type", "")):
 		"Tower":
 			radio(tower_line(int(e["station"]), e["line"]))
@@ -154,16 +171,14 @@ func on_event(e: Dictionary) -> void:
 				play_music(cues.paid())
 		"Paid":
 			play("ui/paid" if int(e["amount"]) >= 0 else "ui/message")
-		"Said":
+		"Speech":
+			radio(str(e.get("line", "")))
+		"Said", "Asked", "SwapAsked":
 			play("ui/message", -6.0)
-		"Seated":
-			_if_mine(e, "use/seat_in")
-		"LeftSeat":
-			_if_mine(e, "use/seat_out")
-		"CrateDamaged":
-			_at_thing("crate/bump", int(e["id"]))
-		"PointChanged":
-			_point(str(e["point"]), float(e["open"]), int(e["target"]))
+		"SwapOver":
+			play("ui/ok" if e["done"] else "ui/back")
+		"Make" when e["value"] is Dictionary and e["value"].get("type") in ["Ready", "Happened"]:
+			play("ui/message", -6.0)
 
 
 func _process(dt: float) -> void:
@@ -171,9 +186,10 @@ func _process(dt: float) -> void:
 	aboard = int(_game.call("ship_of", me["id"])) if me.has("id") else -1
 	var person: Dictionary = me.get("person", {}) if me.get("person") is Dictionary else {}
 	helmet = person.get("helmet_on", false)
-	var sky: float = me.get("air_density", 0.0)
+	var world: Variant = get_parent().get("world")
+	var sky: float = (world as World).surroundings.get("air_density", 0.0) if world is World else me.get("air_density", 0.0)
 	# Rooms on a station have their own air. A place with a background sound is one you can hear in.
-	air_here = AudioMix.SEA_AIR if aboard >= 0 or _bed != "" else sky
+	air_here = AudioMix.SEA_AIR if aboard >= 0 or room_air or _bed != "" else sky
 	for id: int in ships:
 		var s := ships[id]
 		if _game:
@@ -183,6 +199,8 @@ func _process(dt: float) -> void:
 		s.hear(dt, id == aboard, air_here)
 	if ships.has(aboard):
 		play_music(cues.moved(dt, ships[aboard]._state.get("pose", {})))
+	for part in parts:
+		part.hear(dt, me)
 	_hear_place(dt)
 	_shape_buses(dt)
 
@@ -304,34 +322,6 @@ func _new_player(bus: String) -> AudioStreamPlayer:
 	p.bus = bus
 	add_child(p)
 	return p
-
-
-func _if_mine(e: Dictionary, id: String) -> void:
-	if _game and int(e["who"]) == int(_game.call("local_state").get("id", -1)):
-		play(id)
-
-
-func _at_thing(id: String, thing: int) -> void:
-	if _game:
-		play_at(id, _game.call("transform_of", thing).origin)
-
-
-func _point(point: String, open: float, target: int) -> void:
-	var opening := open > 0.5
-	if "ramp" in point:
-		_at_thing("door/ramp_end", target)
-	elif "hangar" in point:
-		_at_thing("door/hangar_end", target)
-	elif "airlock" in point:
-		_at_thing("door/airlock", target)
-	elif point.begins_with("door_"):
-		_at_thing("door/ship_open" if opening else "door/ship_close", target)
-	elif point.begins_with("lift_"):
-		_at_thing("lift/stop", target)
-	elif point.begins_with("seat_"):
-		pass # Seated and LeftSeat say it better
-	else:
-		_at_thing("use/switch", target)
 
 
 static func _dict(from: Dictionary, key: String) -> Dictionary:

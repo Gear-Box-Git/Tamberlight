@@ -1,13 +1,13 @@
 """Bank `world`: feet, doors, cargo, things you touch, interface, radio, place beds.
 
 Run: python art/audio/gen_world.py            whole bank and world.json
-     python art/audio/gen_world.py steps ui   only those groups, json left alone (for tuning)
+     python art/audio/gen_world.py steps ui   only those groups, other sounds left as they are
 """
-import subprocess, sys
+import json, subprocess, sys
 from multiprocessing import Pool
 import numpy as np
 from scipy.signal import fftconvolve
-from tl_audio import ROOT, SR, Bank, band, db, env, loop_xfade, modes, noise, reverb, rng, soft, t
+from tl_audio import OUT, ROOT, SR, Bank, band, db, env, loop_xfade, modes, noise, reverb, rng, soft, t
 
 B = Bank("world")
 
@@ -252,10 +252,10 @@ def breath(name, cycle, count, depth):
     lens *= (secs - 0.0) / (lens.sum() * cycle)
     for i, m in enumerate(lens * cycle):
         a, din, dout = r.uniform(0.8, 1.05), m * r.uniform(0.34, 0.39), m * r.uniform(0.42, 0.5)
-        for kind, start, d, forms, lv in (("in", at, din, ((620, 0.5), (1500, 1.0), (2900, 0.7), (4600, 0.25)), 0.75),
-                                          ("out", at + din + m * r.uniform(0.03, 0.07), dout, ((330, 1.0), (760, 0.8), (1500, 0.4), (2600, 0.16)), 1.0)):
+        for kind, start, d, forms, lv in (("in", at, din, ((620, 0.8), (1500, 1.0), (2900, 0.17), (4600, 0.05)), 0.75),
+                                          ("out", at + din + m * r.uniform(0.03, 0.07), dout, ((330, 1.0), (760, 0.8), (1500, 0.36), (2600, 0.10)), 1.0)):
             src, tt = noise(d, f"{name}{kind}{i}", -1), t(d) / d
-            x = 0.05 * band(src, 300, 5000)
+            x = 0.05 * band(src, 300, 3500)
             for j, (f, g) in enumerate(forms):
                 f *= r.uniform(0.93, 1.07)
                 # the throat opens then closes: each colour peaks a little earlier or later
@@ -332,7 +332,7 @@ def doors():
     takes("door/ramp_end", [room(mix((hydraulic("rampend", 0.5) * env(0.5, [(0, 0), (0.03, 1), (0.15, 0.8), (0.5, 0)]), 0, 0.22), (slam("re", 38, 0.13, 74, 0.24), 0.12, 1.1), (slam("re2", 47, 0.08, 96, 0.15), 0.27, 0.5),
           (air("re", [(0, 0), (0.05, 1), (0.9, 0)], 700, 6000), 0.35, 0.16), (rattle("re", 7, 0.5, 380, 2800, 0.035), 0.2, 0.13)), 0.8, "ramp", 0.15)], radius=9)
     loop("door/hangar_loop", fold(room(great_door("hang", 10), 2.5, "hangar", 0.35, 3200), 10), radius=20, q=8)
-    takes("door/hangar_end", [room(mix((great_door("hangend", 1.0) * env(1.0, [(0, 0), (0.03, 0.8), (0.4, 0.5), (1, 0)]), 0, 0.2), (slam("he", 33, 0.22, 62, 0.4), 0.35, 1.2), (slam("he2", 42, 0.12, 83, 0.25), 0.62, 0.45),
+    takes("door/hangar_end", [room(mix((great_door("hangend", 1.0) * env(1.0, [(0, 0), (0.03, 0.8), (0.4, 0.5), (1, 0)]), 0, 0.2), (slam("he", 44, 0.18, 108, 0.32), 0.35, 1.1), (slam("he2", 42, 0.12, 83, 0.25), 0.62, 0.45),
           (rattle("he", 9, 0.9, 300, 2400, 0.05), 0.45, 0.12), (solenoid("he", 300), 1.45, 0.3), (air("he", [(0, 0), (0.08, 1), (1.1, 0)], 400, 4500), 1.4, 0.10)), 3.2, "hangar", 0.3, 2200)], radius=20)
     takes("door/shop", [room(mix((metal("shl", 700, 4500, 7, 0.02, 1.2), 0, 0.3), (thud("shl", 140, 0.02), 0, 0.3),
           (slide("sh", 0.75, 47, 180, 3200, (0.5, 1, 0.6)), 0.06, 0.4), (rattle("shg", 12, 0.7, 1500, 6500, 0.012, 1), 0.08, 0.12),
@@ -606,7 +606,7 @@ def places():
                            (motor(n, d + 0.2, 210, 6, 0.03, 0.7, [(0, 0.5), (0.1, 1.2), (0.25, 1), (d, 0.95), (d + 0.2, 0.4)], 4500) * env(d + 0.2, [(0, 0), (0.05, 1), (d, 0.8), (d + 0.2, 0)]), 0, 0.45))
     e = env(2.2, [(0, 0), (0.2, 0.5), (0.5, 1), (1.5, 0.9), (1.7, 0.4), (2.2, 0)])
     grind = motor("grind", 2.2, 185, 14, 0.02, 0.5, [(0, 0.5), (0.35, 1.15), (0.5, 0.95), (1.5, 0.97), (1.7, 1.1), (2.2, 0.5)], 5000, 0.5) * e + 0.35 * norm(band(noise(2.2, "gr"), 1800, 7500) * (1 + 0.45 * slow(2.2, "gr", 30))) * np.clip(e * 2 - 1, 0, 1)
-    drop = mix(*[(metal(f"td{i}", 760 * r.uniform(0.9, 1.15), 7000, 10, 0.06, 1.5, 0.3), a, g) for i, (a, g) in enumerate(((0, 1), (0.13, 0.6), (0.215, 0.45), (0.27, 0.35), (0.305, 0.25), (0.33, 0.2)))])
+    drop = mix(*[(metal(f"td{i}", 540 * r.uniform(0.9, 1.15), 4600, 10, 0.045, 1.2, 0.5), a, g) for i, (a, g) in enumerate(((0, 1), (0.13, 0.6), (0.215, 0.45), (0.27, 0.35), (0.305, 0.25), (0.33, 0.2)))])
     takes("hangar/tool", [hang(ratchet("tr", 11, 0.062, 1250)), hang(hammer), hang(mix((gun("tg", 0.55), 0, 1), (gun("th", 0.32), 1.0, 0.9))), hang(grind), hang(drop)], radius=6, gain=-3, drive=2)
     s = 7.5
     e = env(s, [(0, 0), (0.25, 1), (6.2, 0.9), (6.7, 0), (s, 0)])
@@ -631,8 +631,9 @@ def run(name):
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(GROUPS)
+    if sys.argv[1:]:
+        B.items = json.loads((OUT / "world.json").read_text())
     with Pool(4) as pool:
         for items in pool.imap(run, want, chunksize=1):
             B.items.update(items)
-    if not sys.argv[1:]:
-        B.close()
+    B.close()

@@ -27,6 +27,11 @@ static func content(s: UiState) -> Dictionary:
 		return {"title": "Ship wrecked", "right": "", "bar": null, "side": null, "rows": [
 			["text", "The hull has failed and the engines are dead", "danger"],
 			["text", "Call for a tow: 150 credits, or what you have", ""]]}
+	if float(s.wick.get("dark_s", 0.0)) > 0.0:
+		return {"title": "Everything is dark", "right": "", "bar": null, "side": null,
+			"rows": [["text", "Engines back in %s" % UiWords.time_left(s.wick["dark_s"]), "attention"]]}
+	if str(s.wick.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
+		return _crossing(s)
 	var b := s.burn
 	if str(b.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
 		var out := {"title": "Burn to %s" % b["to"], "right": "", "bar": null, "side": null, "rows": []}
@@ -78,6 +83,28 @@ static func content(s: UiState) -> Dictionary:
 				out["rows"].append(["text", ", ".join(facts), ""])
 		return out
 	return {}
+
+
+## The minute before a crossing. Whatever stops the wick comes first, because it costs the glass burned.
+static func _crossing(s: UiState) -> Dictionary:
+	var w := s.wick
+	var warmed := float(w.get("warmed", 0.0))
+	var out := {"title": "Crossing to %s" % w["to"], "right": "", "bar": null, "side": null, "rows": []}
+	if w.get("warm_s") != null:
+		out["right"] = UiWords.time_left(w["warm_s"] * (1.0 - warmed))
+	if w.get("state") == "warming":
+		out["bar"] = warmed
+	if str(w.get("trouble", "")) != "":
+		out["rows"].append(["todo", UiWords.wick_trouble(w), "danger" if w.get("state") == "warming" else "attention"])
+	if w.get("off_line") != null:
+		out["rows"].append(["done", "Lined up", ""] if w["off_line"] <= 1.0 else ["todo", "Line up, %.1f° off" % w["off_line"], "attention"])
+	if s.ship.get("panels") != null and s.ship["panels"] <= 0.99:
+		out["rows"].append(["todo", "Heat panels opening" if s.ship["panels"] > 0.01 else "Open the heat panels", "attention"])
+	if w.get("state") == "warming":
+		out["rows"].append(["text", "Keep the engine lever open and the stick still", ""])
+	elif w.get("cost") != null and w.get("glass") != null and w.get("trouble") != "no_glass":
+		out["rows"].append(["done", "Lampglass for the crossing, %s of %s" % [UiWords.glass(w["cost"]), UiWords.glass(w["glass"])], ""])
+	return out
 
 
 ## The way out. The hangar door takes a while, and its frame is what ships hit.

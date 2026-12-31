@@ -120,14 +120,13 @@ fn nobody_leaves_in_flight_or_with_a_guest_aboard_and_nothing_changes() {
 }
 
 #[test]
-fn a_full_server_turns_them_away_and_they_are_back_where_they_were() {
+fn a_server_that_turns_them_away_leaves_them_where_they_were() {
     let (from, mut a) = server(&[ANN]);
-    let others: Vec<_> = (0..4).map(|i| AccountId(2_000 + i)).collect();
-    let (_, mut b) = server(&others);
+    let (_, mut b) = server(&[]);
     let was = place(&a, ANN);
     let parcel = a.pack(&[ANN], TxId(9), "b").unwrap();
-    assert_eq!(b.unpack(&parcel), Err(Refusal::Busy), "all four hangars are taken");
     b.turn_away(&parcel).unwrap();
+    assert!(b.unpack(&parcel).is_err(), "never after that");
     // The first server stops before it hears.
     drop(a);
     let mut a = open(&from);
@@ -139,4 +138,16 @@ fn a_full_server_turns_them_away_and_they_are_back_where_they_were() {
     assert_eq!(a.jobs().item(ship(&a, ANN)).unwrap().kind, ItemKind::Ship { model: "tern".into() });
     assert!(matches!(a.jobs().ledger().holder(ship(&a, ANN)).unwrap().place, Place::Site(_)));
     assert!(a.parcels().unwrap().is_empty());
+}
+
+#[test]
+fn when_the_hangars_are_full_there_is_room_outside() {
+    let (_, mut a) = server(&[ANN]);
+    let others: Vec<_> = (0..5).map(|i| AccountId(2_000 + i)).collect();
+    let (_, mut b) = server(&others);
+    let parcel = a.pack(&[ANN], TxId(9), "b").unwrap();
+    b.unpack(&parcel).unwrap();
+    b.join(ANN, "Ann").unwrap();
+    let nearest = others.iter().map(|o| place(&b, *o).pos.distance(place(&b, ANN).pos)).fold(f64::INFINITY, f64::min);
+    assert!(nearest > 40.0, "{nearest}");
 }

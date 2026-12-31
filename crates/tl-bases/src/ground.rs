@@ -72,6 +72,12 @@ impl Spot {
         DQuat::from_mat3(&glam::DMat3::from_cols(east, up, -north)) * DQuat::from_rotation_y(-heading.to_radians())
     }
 
+    /// The spot under a point in a moon's own frame.
+    pub fn under(body: u16, at: DVec3, heading: f64) -> Self {
+        let up = at.normalize_or(DVec3::X);
+        Spot::Moon { body, lat: up.y.clamp(-1.0, 1.0).asin().to_degrees(), lon: (-up.z).atan2(up.x).to_degrees(), heading }
+    }
+
     /// Numbers a person can send that do not make sense.
     pub fn sound(&self) -> bool {
         match *self {

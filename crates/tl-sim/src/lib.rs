@@ -5,6 +5,7 @@
 //! or the network.
 
 mod burn;
+pub mod base;
 pub mod cabin;
 mod docks;
 mod frames;
@@ -18,11 +19,13 @@ mod rough;
 mod scene;
 mod ship;
 mod shot;
+pub mod spots;
+pub mod wick;
 
 pub use burn::{clear_burn, plot_burn};
 pub use docks::{dock_target, mated, ports, ship_docks, Mated, Port, ShipDock};
 pub use frames::{change_ship_frame, frame_for};
-pub use hull::{balls, ship_in_way, AllDoors};
+pub use hull::{balls, ship_in_way, AllDoors, Standing};
 pub use own::Own;
 pub use person::{bring_in, first_hit, leave_seat, people_agree, seat_pose, step_person, Aboard, Around};
 pub use pads::{berths, pad_target, pads};

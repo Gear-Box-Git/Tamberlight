@@ -151,7 +151,7 @@ pub(crate) fn slack(built: usize, pos: DVec3, rot: DQuat, spec: &ShipSpec) -> Op
     // Less and less of it as she turns away, so that nothing jumps.
     let off = (rot * own.faces).angle_between(-out);
     let by = (bulge + 0.02) * (1.5 - off / 0.5).clamp(0.0, 1.0);
-    (by > 0.0).then_some(Slack { at, out, by })
+    Some(Slack { at, out, by })
 }
 
 pub(crate) struct Slack {
@@ -161,11 +161,11 @@ pub(crate) struct Slack {
 }
 
 impl Slack {
-    /// How much deeper than it looks something may go into a box here.
-    pub(crate) fn of(&self, middle: DVec3) -> f64 {
+    /// How much deeper than it looks something may go into a box here, if it is part of the collar.
+    pub(crate) fn of(&self, middle: DVec3) -> Option<f64> {
         let from = middle - self.at;
         let behind = -from.dot(self.out);
         // The collar, which is what sticks out past the wall that the port's door is in.
-        if (0.0..1.6).contains(&behind) && from.length() < 3.0 { self.by } else { 0.0 }
+        ((0.0..1.6).contains(&behind) && from.length() < 3.0).then_some(self.by)
     }
 }

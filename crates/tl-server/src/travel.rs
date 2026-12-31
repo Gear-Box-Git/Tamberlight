@@ -2,6 +2,7 @@
 //! `tl_ledger::parcel` says how nothing is lost or doubled on the way.
 
 use super::*;
+use crate::save::KIND_SYSTEMS;
 use crate::work::KIND_CRATE;
 use tl_ledger::{parcel::{self, Parcel}, Asset};
 
@@ -10,6 +11,42 @@ impl<S: Storage> Game<S> {
     /// their ships must stand still with nobody else aboard: anything else is refused with `Busy`,
     /// and nothing changes. The parcel stays in [`Game::parcels`] until [`Game::delivered`].
     pub fn pack(&mut self, who: &[AccountId], id: TxId, to: &str) -> Result<Parcel, Refusal> {
+        self.may_leave(who)?;
+        let mut parcel = Parcel { id, to: to.into(), holdings: Vec::new(), records: Vec::new() };
+        let items = self.jobs.belongings(&mut parcel, who).map_err(|e| refusal("packing", e))?;
+        // Where everything is now goes along, by the same records a restart would use.
+        self.save();
+        let mut keys: HashSet<String> = items.iter().map(|i| key(*i)).collect();
+        keys.extend(who.iter().map(|a| person_key(*a)));
+        for kind in [KIND_SHIP, KIND_PERSON, KIND_CRATE, KIND_SYSTEMS] {
+            let rows = self.jobs.ledger_mut().records(kind).map_err(|e| refusal("packing", e.into()))?;
+            let mut rows: Vec<_> = rows.into_iter().filter(|(k, _)| keys.contains(k)).collect();
+            rows.sort();
+            parcel.records.extend(rows.into_iter().map(|(k, v)| (kind.to_owned(), k, v)));
+        }
+        self.jobs.depart(&parcel).map_err(|e| refusal("leaving for another server", e))?;
+        self.people.retain(|a, _| !who.contains(a));
+        self.out.retain(|(a, _)| !who.contains(a));
+        let gone: Vec<_> = self.ships.iter().filter(|(_, s)| items.contains(&s.item)).map(|(id, s)| (*id, s.item)).collect();
+        for (ship, item) in gone {
+            self.ships.remove(&ship);
+            self.stations.iter_mut().for_each(|s| s.tower.left(item));
+        }
+        self.pass_on_notices();
+        Ok(parcel)
+    }
+
+    /// Whether these people are standing somewhere they can be moved from. Deals they have open are
+    /// only looked at by [`Game::pack`].
+    pub fn may_leave(&self, who: &[AccountId]) -> Result<(), Refusal> {
+        // Price books and furnaces are saved by themselves, and would stay behind.
+        if self.deals.is_some() {
+            return Err(Refusal::NotAllowed);
+        }
+        // Friends, party and company would stay behind too.
+        if self.circles.is_some() {
+            return Err(Refusal::NotAllowed);
+        }
         let theirs = |ship: EntityId| self.ships.get(&ship).is_some_and(|s| who.contains(&s.owner));
         for a in who {
             let p = self.people.get(a).ok_or(Refusal::Gone)?;
@@ -24,27 +61,12 @@ impl<S: Storage> Game<S> {
         if guest || flying || self.crates_lost {
             return Err(Refusal::Busy);
         }
-        let mut parcel = Parcel { id, to: to.into(), holdings: Vec::new(), records: Vec::new() };
-        let items = self.jobs.belongings(&mut parcel, who).map_err(|e| refusal("packing", e))?;
-        // Where everything is now goes along, by the same records a restart would use.
-        self.save();
-        let mut keys: HashSet<String> = items.iter().map(|i| key(*i)).collect();
-        keys.extend(who.iter().map(|a| person_key(*a)));
-        for kind in [KIND_SHIP, KIND_PERSON, KIND_CRATE] {
-            let rows = self.jobs.ledger_mut().records(kind).map_err(|e| refusal("packing", e.into()))?;
-            let mut rows: Vec<_> = rows.into_iter().filter(|(k, _)| keys.contains(k)).collect();
-            rows.sort();
-            parcel.records.extend(rows.into_iter().map(|(k, v)| (kind.to_owned(), k, v)));
-        }
-        self.jobs.depart(&parcel).map_err(|e| refusal("leaving for another server", e))?;
-        self.people.retain(|a, _| !who.contains(a));
-        let gone: Vec<_> = self.ships.iter().filter(|(_, s)| items.contains(&s.item)).map(|(id, s)| (*id, s.item)).collect();
-        for (ship, item) in gone {
-            self.ships.remove(&ship);
-            self.stations.iter_mut().for_each(|s| s.tower.left(item));
-        }
-        self.pass_on_notices();
-        Ok(parcel)
+        Ok(())
+    }
+
+    /// For servers that run side by side. Call before anyone joins.
+    pub fn catch_up(&mut self, to: Tick) {
+        self.tick = self.tick.max(to);
     }
 
     /// Takes in a group from another server. They can then join as if they had always been here.
@@ -81,7 +103,8 @@ impl<S: Storage> Game<S> {
         parcel::delivered(self.jobs.ledger_mut(), id).map(drop).map_err(|e| e.to_string())
     }
 
-    /// Moves ships whose pad is taken here to another pad of the same port. `None` if it is full.
+    /// Moves ships whose pad is taken here to another pad of the same port. At home there is
+    /// always room outside; `None` if another port is full.
     fn make_room(&self, parcel: &Parcel) -> Option<Parcel> {
         let mut parcel = parcel.clone();
         let mut taken: HashSet<(usize, u16)> = HashSet::new();
@@ -91,16 +114,27 @@ impl<S: Storage> Game<S> {
             let promised = self.ships.values().filter_map(|x| s.tower.pad(x.item));
             taken.extend(under.chain(promised).map(|p| (i, p)));
         }
+        let mut waiting = 0;
         for (_, _, bytes) in parcel.records.iter_mut().filter(|r| r.0 == KIND_SHIP) {
             let Ok(mut saved) = serde_json::from_slice::<SavedShip>(bytes) else { continue };
             let pose = saved.pose();
             let Some((i, pad)) = self.stations.iter().enumerate().find_map(|(i, s)| Some((i, s.pad_under(&self.world, &pose, self.tick)?))) else { continue };
             if !taken.insert((i, pad)) {
                 let pads = &self.stations[i].pads;
-                let free = (0..pads.len() as u16).find(|p| !taken.contains(&(i, *p)))?;
-                taken.insert((i, free));
-                let from = &pads[usize::from(pad)];
-                saved.set_pose(pose.into_frame(from, pose.frame).out_of(&pads[usize::from(free)]));
+                let free = (0..pads.len() as u16).find(|p| !taken.contains(&(i, *p)));
+                let to = match free {
+                    Some(free) => {
+                        taken.insert((i, free));
+                        pose.into_frame(&pads[usize::from(pad)], pose.frame).out_of(&pads[usize::from(free)])
+                    }
+                    // As for a new player when the hangars are full.
+                    None if i == 0 => {
+                        waiting += 1;
+                        self.outside(self.ships.len() + waiting - 1)
+                    }
+                    None => return None,
+                };
+                saved.set_pose(to);
                 *bytes = serde_json::to_vec(&saved).expect("finite numbers");
             }
         }
@@ -117,6 +151,7 @@ impl<S: Storage> Game<S> {
                 log("a ship from another server", e);
             }
         }
+        self.take_in_damage(parcel);
         self.with_crates(|w, jobs, near, next_id| w.take_in(jobs, near, next_id, &items)).map_err(|e| refusal("crates from another server", e))
     }
 }

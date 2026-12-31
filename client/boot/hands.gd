@@ -14,12 +14,16 @@ const BUTTON_REACH := 2.4
 const TRADE_REACH := 3.0
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
+## Corrin's tower, which sends a tow to wrecks that are near no port.
+const CORRIN := 5
 
 var entities: Node3D
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
 var use := {}
 var _me := -1
 var _trade := false # shops and trade are switched on here
+## The ship's combat state, empty while there is none.
+var fight := {}
 
 
 func _init(all: Node3D) -> void:
@@ -33,9 +37,13 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 	_trade = me.get("deals", {}).get("open", false)
 	if me["context"] == "pilot":
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
-		if me.get("tower", -1) >= 0 and not me["landing"].get("state", "") in ["asked", "queued", "cleared"]:
+		if _wrecked(me):
+			seated.push_front({"action": "tower", "text": "Call for a tow"})
+		elif me.get("tower", -1) >= 0 and not me["landing"].get("state", "") in ["asked", "queued", "cleared", "leaving"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
+	if me["context"] == "gunner":
+		return [{"action": "gun_leave", "text": "Leave the seat"}]
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
 		return [{"action": "use", "text": use["text"]}]
@@ -44,22 +52,35 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if ship >= 0:
 			out.push_front({"action": "strap", "text": "Strap it down"})
 		return out + _use_prompt(ship, feet, camera, false)
-	return _use_prompt(ship, feet, camera, true)
+	fight = me.get("combat", {})
+	var here := _use_prompt(ship, feet, camera, true)
+	if use.is_empty() and fight.get("fix") != null and fight.get("doing") == null:
+		use = {"text": fight["fix"], "order": {"type": "FixHere"}}
+		return [{"action": "use", "text": use["text"]}]
+	return here
 
 
 ## The request for a button pressed this moment, or {}. A screen to open comes back as {"screen"}.
 func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 	if me["context"] == "pilot":
-		if pressed.call("tower") and me.get("tower", -1) >= 0:
-			return {"type": "HailTower", "station": me["tower"]}
+		# A wreck is towed from anywhere, by whichever port is asked.
+		var tower: int = me.get("tower", -1)
+		if pressed.call("tower") and (tower >= 0 or _wrecked(me)):
+			return {"type": "HailTower", "station": tower if tower >= 0 else CORRIN}
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
+	if me["context"] == "gunner":
+		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
 				return {"type": "Place", "pose": _in_front(me["pose"]), "strap": strap}
 	if use.is_empty() or not pressed.call("use"):
 		return {}
-	return {"screen": use["screen"]} if use.has("screen") else use["action"]
+	if use.has("order"):
+		return {"order": use["order"]}
+	if use.has("screen"):
+		return {"screen": use["screen"], "then": use["action"]} if use.has("action") else {"screen": use["screen"]}
+	return use["action"]
 
 
 func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool) -> Array:
@@ -83,8 +104,9 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 
 func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 	var out := []
-	for id: int in entities.places:
-		var place: Place = entities.places[id]
+	# A base offers its doors and desks as a place does.
+	for id: int in entities.places.keys() + entities.bases.keys():
+		var place: Node3D = entities.places.get(id, entities.bases.get(id))
 		for p: Dictionary in place.points():
 			var words := _point_words(p, place)
 			if words == "" or (p["kind"] == "seat" and not hands_free):
@@ -93,6 +115,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words}
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
+			elif p["name"] in ["term_base", "term_bench"]:
+				t["screen"] = p["name"].trim_prefix("term_")
 			elif p["kind"] == "terminal":
 				t["screen"] = "trade"
 			else:
@@ -110,6 +134,12 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
 		if ship != id or not hands_free:
 			continue
+		for t: Dictionary in model.data.raw.get("terms", []):
+			if t["name"] == "term_fuses" and not fight.is_empty():
+				var panel := {"at": model.global_transform * t["pos"], "reach": 1.8, "text": "Work the fuse panel", "screen": "systems"}
+				if fight["role"] != "Engineer": # using it again would let go of it
+					panel["action"] = _interact(id, t["name"])
+				out.append(panel)
 		for s: Dictionary in model.data.seats:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"])})
@@ -126,7 +156,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 
 
 ## Empty for things that do nothing yet: offering them would only be refused.
-func _point_words(p: Dictionary, place: Place) -> String:
+func _point_words(p: Dictionary, place: Node3D) -> String:
 	match p["kind"]:
 		"door":
 			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
@@ -136,6 +166,10 @@ func _point_words(p: Dictionary, place: Place) -> String:
 			return "Sit down"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when p["name"] == "term_base":
+			return "See to the base"
+		"terminal" when p["name"] == "term_bench":
+			return "Use the workbench"
 		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""
@@ -155,3 +189,7 @@ static func _in_front(pose: Dictionary) -> Dictionary:
 	var r: Array = pose["rot"]
 	var ahead := Quaternion(r[0], r[1], r[2], r[3]) * Vector3(0, 0, -PUT_DOWN)
 	return {"frame": pose["frame"], "pos": [p[0] + ahead.x, p[1] + ahead.y, p[2] + ahead.z], "rot": r}
+
+
+func _wrecked(me: Dictionary) -> bool:
+	return me.get("ship", {}).get("hull", 1.0) <= 0.0

@@ -14,6 +14,9 @@ const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
+## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
+var own_slate := Callable()
+var me := -1
 var crates: Dictionary[int, CargoCrate] = {}
 ## What is in each crate, by the good's key.
 var goods: Dictionary[int, String] = {}
@@ -21,12 +24,20 @@ var goods: Dictionary[int, String] = {}
 var seats: Dictionary[int, String] = {}
 ## Places the server has named, so that its messages about doors find them.
 var places: Dictionary[int, Place] = {}
+## Bases that players have built.
+var bases: Dictionary[int, BaseSite] = {}
+## Seams of ore, by "place/point". The state is `SeamState` of tl-core.
+var seams: Dictionary[String, SeamRock] = {}
 var _appeared: Dictionary[int, float] = {}
+var _tools: Dictionary[int, PersonHands] = {}
 var _lit: Dictionary[int, bool] = {}
 var _helmets: Dictionary[int, bool] = {}
+## How dark each ship was when last heard of.
+var _dimmed: Dictionary[int, float] = {}
 
 
 func _ready() -> void:
+	Game.connected.connect(func(you: int) -> void: me = you)
 	Game.spawned.connect(_on_spawned)
 	Game.despawned.connect(_remove)
 	Game.state_changed.connect(_on_state)
@@ -48,8 +59,18 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		for point: Dictionary in place.points():
 			place.set_point(point["name"], 0.0, 0.0)
 		return
+	if kind["type"] == "Missile":
+		return # drawn by CombatRoot
 	if kind["type"] == "Person":
 		_person(id)
+		return
+	if kind["type"] == "Ember":
+		nodes[id] = Ember.create(kind["left"])
+		add_child(nodes[id])
+		Game.follow(id, nodes[id])
+		return
+	if kind["type"] == "Base":
+		_base(id, kind)
 		return
 	if kind["type"] == "Crate":
 		crates[id] = CargoCrate.create(kind["good"])
@@ -57,6 +78,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	var node: Node3D = crates[id] if crates.has(id) else _ship(id, kind["model"])
 	nodes[id] = node
 	add_child(node)
+	_appeared[id] = _now()
 	Game.follow(id, node)
 	if ships.has(id):
 		VfxRoot.current.fit(id, node)
@@ -72,6 +94,16 @@ func _ship(id: int, model: String) -> Node3D:
 	return ship
 
 
+func _base(id: int, kind: Dictionary) -> void:
+	var site := BaseSite.create(kind["name"], Game.depth_under_base.bind(id))
+	bases[id] = site
+	nodes[id] = site
+	_appeared[id] = _now()
+	add_child(site)
+	Game.follow(id, site)
+	site.show_modules(kind["modules"])
+
+
 ## The node in `nodes` is the floor they stand on; the person moves over it.
 func _person(id: int) -> void:
 	var floor_node := Node3D.new()
@@ -84,6 +116,11 @@ func _person(id: int) -> void:
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
+	var hands := PersonHands.new()
+	hands.rig = rig
+	rig.add_child(hands)
+	_tools[id] = hands
+	hands.wear_slate(own_slate.call() if id == me and own_slate.is_valid() else UiWristSlate.new().screen_only())
 
 
 func _on_state(id: int, state: Dictionary) -> void:
@@ -93,6 +130,15 @@ func _on_state(id: int, state: Dictionary) -> void:
 		_light(id, crates[id])
 	if ships.has(id) and state["ship"] != null:
 		ships[id].apply_visible(state["ship"])
+		_wick(id, state["ship"]["dimmed"])
+
+
+## The rod glows as the lights go out. While they come back it is spent, wherever the ship is now.
+func _wick(id: int, dimmed: float) -> void:
+	var was: float = _dimmed.get(id, dimmed)
+	_dimmed[id] = dimmed
+	if dimmed != was:
+		ships[id].set_wick(dimmed if dimmed > was else 0.0)
 
 
 func _dress(id: int, body: Dictionary) -> void:
@@ -101,6 +147,7 @@ func _dress(id: int, body: Dictionary) -> void:
 		_helmets[id] = body["helmet_on"]
 		rig.set_helmet(body["helmet_on"])
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
+	_tools[id].show_tool(body["tool"] if body["tool"] != null else "", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
 	if crate == null:
 		rig.set_hands(null, null)
@@ -126,6 +173,12 @@ func eye(person: int, ship: int) -> Transform3D:
 func _remove(id: int) -> void:
 	scenery.shut(places.get(id))
 	places.erase(id)
+	bases.erase(id)
+	for key: String in seams.keys():
+		if key.begins_with("%d/" % id):
+			seams[key].queue_free()
+			seams.erase(key)
+	_tools.erase(id)
 	ships.erase(id)
 	people.erase(id)
 	seats.erase(id)
@@ -134,6 +187,7 @@ func _remove(id: int) -> void:
 	_appeared.erase(id)
 	_lit.erase(id)
 	_helmets.erase(id)
+	_dimmed.erase(id)
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
@@ -144,14 +198,49 @@ func _on_event(event: Dictionary) -> void:
 		"PointChanged" when places.has(event["target"]):
 			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
 			places[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
+		"PointChanged" when bases.has(event["target"]):
+			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
+			bases[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
+		"BaseChanged" when bases.has(event["id"]):
+			bases[event["id"]].show_modules(event["modules"])
 		"PointChanged" when ships.has(event["target"]):
-			ships[event["target"]].set_door(event["point"], event["open"] > 0.5, Game.docked_door(event["target"]) == event["point"])
+			var ship := ships[event["target"]]
+			if _now() - _appeared[event["target"]] < SETTLE_SECONDS:
+				ship.set_group(ship.data.door(event["point"])["group"], event["open"])
+			else:
+				ship.set_door(event["point"], event["open"] > 0.5, Game.docked_door(event["target"]) == event["point"])
+		"Seam" when places.has(event["target"]):
+			_seam(event["target"], event["point"], event["state"])
 		"Seated":
 			seats[event["who"]] = event["seat"]
 		"LeftSeat":
 			seats.erase(event["who"])
 		"CrateStrapped" when crates.has(event["id"]):
 			crates[event["id"]].set_strapped(event["strapped"])
+
+
+func _seam(place: int, point: String, state: Dictionary) -> void:
+	var key := "%d/%s" % [place, point]
+	if not seams.has(key):
+		for p: Dictionary in places[place].points():
+			if p["name"] == point:
+				var rock := SeamRock.create(hash(point))
+				rock.position = Vector3(p["at"][0], p["at"][1], p["at"][2])
+				rock.rotation.y = deg_to_rad(p["yaw"])
+				places[place].add_child(rock)
+				seams[key] = rock
+	if seams.has(key):
+		seams[key].show_state(state)
+
+
+func slate_of(id: int) -> UiWristSlate:
+	return _tools[id].slate if _tools.has(id) else null
+
+
+## Holds the tool of this player up while they aim.
+func aim_tool(id: int, on: bool) -> void:
+	if _tools.has(id):
+		_tools[id].aiming = on
 
 
 func _now() -> float:

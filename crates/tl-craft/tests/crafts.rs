@@ -112,15 +112,14 @@ fn everything_in_the_game_has_a_plan_that_can_be_made() {
 }
 
 #[test]
-fn new_goods_can_be_crated() {
-    let goods: BTreeMap<String, tl_jobs::Good> = ron::from_str(include_str!("../../../data/craft/materials.ron")).unwrap();
-    let r = Rules::standard();
-    for p in r.processes.values().filter(|p| price(&p.gives.0) == 0) {
-        assert!(goods.contains_key(&p.gives.0), "{} has no crate", p.gives.0);
-    }
-    for (k, g) in &goods {
-        assert!(!g.name.is_empty() && g.crate_mass_kg > 0.0 && g.ruin_knock > g.safe_knock, "{k}");
-        assert_eq!(price(k), 0, "{k} has reached the shops: move it to data/goods");
+fn everything_a_bench_refines_can_be_crated_and_sold() {
+    let read = |text: &str| ron::from_str::<BTreeMap<String, tl_jobs::Good>>(text).unwrap();
+    let mut goods = read(include_str!("../../../data/goods/market.ron"));
+    goods.extend(read(include_str!("../../../data/goods/goods.ron")));
+    for p in Rules::standard().processes.values() {
+        let good = &p.gives.0;
+        assert!(goods.get(good).is_some_and(|g| g.crate_mass_kg > 0.0), "{good} has no crate");
+        assert!(price(good) > 0, "{good} has no price");
     }
 }
 
@@ -412,4 +411,28 @@ fn a_crash_at_any_moment_loses_and_copies_nothing() {
         assert_eq!(r.l.items().count(), 1);
         r.l.audit().unwrap();
     }
+}
+
+#[test]
+fn a_crate_keeps_the_quality_of_what_is_in_it() {
+    let mut l = Ledger::open(MemoryStorage::new()).unwrap();
+    let mut c = Crafts::open(&mut l, Rules::standard()).unwrap();
+    let shelf = Holder::new(AccountId(7), Place::Store("works.corrin".into()));
+    let good = "fine_steel";
+    let move_all = |c: &mut Crafts, l: &mut Ledger<MemoryStorage>, tx: u128, p: tl_craft::Packed, entries: Vec<Entry>| {
+        l.commit(Batch { tx: TxId(tx), entries, records: p.records() }).unwrap();
+        c.packed(p);
+    };
+    let fine = BTreeMap::from([(good.to_string(), 900)]);
+    let dug = Entry::transfer(world(), shelf.clone(), Asset::Bulk(good.into()), 400).to_vec();
+    c.commit(&mut l, Batch { tx: TxId(1), entries: dug, records: vec![] }, &fine).unwrap();
+    let item = ItemId(99);
+    let p = c.filling(&mut l, item, good, 400, &shelf).unwrap();
+    move_all(&mut c, &mut l, 2, p, Entry::transfer(shelf.clone(), world(), Asset::Bulk(good.into()), 400).to_vec());
+    // Read back from the save, as after a restart.
+    let mut c = Crafts::open(&mut l, Rules::standard()).unwrap();
+    assert_eq!((c.crate_quality(item), c.crate_quality(ItemId(1))), (900, tl_craft::STANDARD));
+    let p = c.opening(&mut l, item, good, 380, &shelf).unwrap();
+    move_all(&mut c, &mut l, 3, p, Entry::transfer(world(), shelf.clone(), Asset::Bulk(good.into()), 380).to_vec());
+    assert_eq!((c.quality(&l, &shelf, good), c.crate_quality(item)), (900, tl_craft::STANDARD));
 }

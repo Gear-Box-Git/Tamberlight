@@ -19,6 +19,8 @@ const WAITS: f64 = 1.5;
 const LONGEST: f64 = 2.0;
 /// Seconds in which most of a wrong guess is eased away.
 const EASE: f64 = 0.2;
+/// Further than any engine could have taken it: a crossing, which is shown as a jump, metres.
+const CROSSED: f64 = 100_000.0;
 /// The drawing origin moves once the player is this far from it, metres.
 const RECENTRE: f64 = 1024.0;
 const KEEP: usize = 32;
@@ -91,7 +93,7 @@ impl View {
         }
         buf.push_back((secs(tick), state.clone()));
         if let (Some(was), Some(is)) = (drawn, self.smoothed(state.id)) {
-            if was.frame == is.frame {
+            if was.frame == is.frame && was.pos.distance(is.pos) < CROSSED {
                 self.off.insert(state.id, (is.frame, was.pos - is.pos, self.now));
             }
         }
@@ -203,9 +205,12 @@ impl View {
         let (t0, a) = &buf[after? - 1];
         let step = t1 - t0;
         let k = (now - t0) / step;
+        let from = if a.pose.frame == b.pose.frame { a.pose } else { self.resolve(a.pose, b.pose.frame, 0)? };
+        if from.pos.distance(b.pose.pos) > CROSSED + 2.0 * step * (a.vel.linear.length() + b.vel.linear.length()) {
+            return Some(a.pose);
+        }
         if a.pose.frame != b.pose.frame {
             // Boarding or leaving something: slide between the two places as seen in the new frame.
-            let from = self.resolve(a.pose, b.pose.frame, 0)?;
             return Some(Pose { pos: from.pos.lerp(b.pose.pos, k), rot: from.rot.slerp(b.pose.rot, k), ..b.pose });
         }
         let (k2, k3) = (k * k, k * k * k);
@@ -328,6 +333,24 @@ fn secs(t: Tick) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_ship_that_crosses_is_at_one_end_or_the_other() {
+        let mut v = View::default();
+        let id = EntityId(9);
+        let at = |frame, pos| EntityState { id, pose: Pose { frame, pos, rot: DQuat::IDENTITY }, vel: Default::default(), ship: None, person: None };
+        let here = DVec3::X * 4.0e8;
+        for (frame, there) in [(FrameId::System, DVec3::Z * 9.0e8), (FrameId::Body(tl_world::body::ORU), DVec3::Y * 900_000.0)] {
+            v.spawn(at(FrameId::System, here), Tick(100));
+            v.update(&at(frame, there), Tick(102));
+            for tick in [100.2, 101.0, 101.8] {
+                v.now = tick * TICK_DT;
+                assert_eq!(v.pose(id).unwrap().pos, here, "{tick}");
+            }
+            v.now = 102.0 * TICK_DT;
+            assert_eq!(v.pose(id).unwrap().pos, there);
+        }
+    }
+
     #[test]
     fn standing_at_vantry_has_air_and_ground() {
         let v = View::default();

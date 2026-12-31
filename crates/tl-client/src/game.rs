@@ -1,3 +1,4 @@
+use crate::combat::Combat;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
 use crate::jobs::Jobs;
@@ -5,6 +6,7 @@ use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::nav::Nav;
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
+use crate::social::Friends;
 use crate::variant::{from_dict, to_dict};
 use crate::view::View;
 use crate::walker::{Nearby, Walker};
@@ -18,12 +20,17 @@ use std::path::{Path, PathBuf};
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
+use tl_core::social::{Marked, SocialAsk, SocialNews};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
+use tl_jobs::marks::By;
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
 
 /// The one door between scripts and the game. See `docs/CLIENT.md`.
+/// Points of a job further off than this are not drawn, metres.
+const MARKS_SEEN: f64 = 20_000.0;
+
 #[derive(GodotClass)]
 #[class(init, base=Node, rename=GameLink)]
 pub struct Game {
@@ -33,6 +40,8 @@ pub struct Game {
     solo: bool,
     /// Unfinished features for worlds started from here.
     previews: Vec<String>,
+    /// Those that are on in the world being played.
+    switched_on: Vec<String>,
     /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
     #[var]
     start_seated: bool,
@@ -50,9 +59,13 @@ pub struct Game {
     walking: Option<Walker>,
     jobs: Jobs,
     deals: Deals,
+    friends: Friends,
+    /// `Friends::shown`, made once for each change.
+    friends_shown: VarDictionary,
     /// `Deals::shown`, made once for each change because it is read every frame.
     deals_shown: VarDictionary,
     nav: Nav,
+    combat: Combat,
     buildings: Buildings,
     crates: Crates,
     ships: Ships,
@@ -79,6 +92,7 @@ impl INode for Game {
 
     fn process(&mut self, dt: f64) {
         self.view.advance(dt);
+        self.combat.advance(dt);
         // A handler may leave or join another server, so look at the link again every time.
         while let Some(m) = self.link.as_mut().and_then(|l| l.poll()) {
             match m {
@@ -130,6 +144,10 @@ impl Game {
     /// The player flies from now on, with the levers as the ship has them: `PilotInput` fields.
     #[signal]
     fn took_levers(levers: VarDictionary);
+    /// Something to draw or hear in a ship fight: `Fired`, `Hit`, `Happened`, `Decoy` or
+    /// `MissileGone` under `type`. See `combat.rs`. Never comes with combat switched off.
+    #[signal]
+    fn combat(news: VarDictionary);
     /// Every drawn position moved together. Anything that keeps world positions must be reset.
     #[signal]
     fn origin_moved();
@@ -145,6 +163,61 @@ impl Game {
     #[func]
     fn play_solo(&mut self, player_name: GString) {
         self.start_here(&user_folder().join("solo"), player_name, true);
+    }
+
+    /// Plays alone in the test world, where `Test` requests are answered and everything unfinished
+    /// is on. It has a folder of its own too. `fresh` throws the old one away first.
+    #[func]
+    fn play_test(&mut self, player_name: GString, fresh: bool) {
+        self.leave();
+        let folder = user_folder().join("test");
+        if fresh {
+            if let Err(e) = std::fs::remove_dir_all(folder.join("world")) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.signals().disconnected().emit(format!("The old test world could not be removed ({e}).").as_str());
+                    return;
+                }
+            }
+        }
+        self.solo = true;
+        let (program, data) = folders();
+        self.join(Hosted::start(&program, &data, &folder, &player_name.to_string(), HostedOptions { test: true, seated: self.start_seated, ..Default::default() }));
+    }
+
+    /// Whether `Test` requests are answered in this world.
+    #[func]
+    fn is_testing(&self) -> bool {
+        self.has_preview("test".into())
+    }
+
+    /// Whether an unfinished feature is on in this world, by its `--preview` name.
+    #[func]
+    fn has_preview(&self, name: GString) -> bool {
+        self.switched_on.iter().any(|p| name == p.as_str())
+    }
+
+    /// Every place a test world can take you: `id`, `name`, `group`, and whether you can go on `foot`
+    /// or by `ship`.
+    #[func]
+    fn test_places(&self) -> VarArray {
+        let all = tl_sim::spots::spots(self.view.world());
+        all.iter().map(|s| to_dict(&json!({ "id": s.id, "name": s.name, "group": s.group, "foot": s.foot.is_some(), "ship": s.ship.is_some() })).to_variant()).collect()
+    }
+
+    /// Ships that can be boarded and flown: `model`, `name` and `maker`, by maker.
+    #[func]
+    fn test_ships(&self) -> VarArray {
+        let files = std::fs::read_dir(folders().1.join("ships")).into_iter().flatten().flatten().map(|f| f.path());
+        let mut all: Vec<(String, String, String)> = files
+            .filter_map(|f| {
+                let model = f.file_stem()?.to_str()?.to_owned();
+                tl_sim::cabin::cabin(&model)?;
+                let spec = tl_flight::ShipSpec::from_ron(&std::fs::read_to_string(&f).ok()?).ok()?;
+                Some((spec.maker, spec.name, model))
+            })
+            .collect();
+        all.sort();
+        all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
     /// Starts a multiplayer world on this computer and joins it. It is saved and stopped on leaving.
@@ -185,6 +258,25 @@ impl Game {
         self.link.as_mut().and_then(|l| l.request(action)).map_or(-1, i64::from)
     }
 
+    /// Asks something of the ship you are in, shaped like `tl_combat::Ask`, such as
+    /// `{"type": "Target", "value": id}`. Answers like `request`.
+    #[func]
+    fn ship_order(&mut self, ask: VarDictionary) -> i64 {
+        match wire::from_script::<tl_combat::Ask>(from_dict(&ask)) {
+            Ok(a) => self.link.as_mut().and_then(|l| l.request(Action::Combat(tl_combat::encode(&a)))).map_or(-1, i64::from),
+            Err(e) => {
+                godot_error!("Game.ship_order: {e}");
+                -1
+            }
+        }
+    }
+
+    /// Where each manned turret of a ship points, by name, in the ship's axes.
+    #[func]
+    fn turrets_of(&self, ship: i64) -> VarDictionary {
+        self.combat.turrets(EntityId(ship as u64)).into_iter().map(|(n, a)| (n.to_variant(), Vector3::new(a[0], a[1], a[2]).to_variant())).collect()
+    }
+
     /// Plots a long burn to a place on the map, such as `oru` or `corrin`. Empty clears it.
     /// Answers like `request`.
     #[func]
@@ -197,11 +289,32 @@ impl Game {
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
     }
 
+    /// Plots a crossing with the Wick drive, for a ship that carries one. Works like `set_course`, and
+    /// takes the place of any burn, as a burn does of a crossing.
+    #[func]
+    fn set_crossing(&mut self, place: GString) -> i64 {
+        let place = place.to_string();
+        let to = self.view.body_named(&place);
+        if to.is_none() && !place.is_empty() {
+            return -1;
+        }
+        self.link.as_mut().and_then(|l| l.request(Action::PlotWick { to })).map_or(-1, i64::from)
+    }
+
     /// Minutes and fuel to each place on the map, for the ship you are flying. Plots every trip, so
     /// ask now and then, not every frame.
     #[func]
     fn trips(&self) -> VarDictionary {
         to_dict(&self.flying.as_ref().map_or_else(|| json!({}), |p| p.trips(Tick((self.view.now() / TICK_DT) as u64))))
+    }
+
+    /// Marks for the party where the player is now. Answers like `request`.
+    #[func]
+    fn mark_here(&mut self, label: GString) -> i64 {
+        let at = self.you.and_then(|y| self.view.pose(y)).and_then(|p| self.view.outside(p, 0));
+        let Some(at) = at else { return -1 };
+        let ask = SocialAsk::Mark(Some(Marked { at, label: label.to_string() }));
+        self.link.as_mut().and_then(|l| l.request(Action::Social(ask))).map_or(-1, i64::from)
     }
 
     /// Any `PilotInput` fields. Fields left out keep their value.
@@ -333,6 +446,13 @@ impl Game {
         varray![frame, at.x, at.y, at.z, self.view.now()]
     }
 
+    /// Metres from the floor of the base `id` down to the ground at `x`, `z` in its own axes.
+    #[func]
+    fn depth_under_base(&self, id: i64, x: f64, z: f64) -> f64 {
+        let base = self.view.latest(EntityId(id as u64));
+        base.and_then(|b| tl_sim::base::depth(self.view.world(), &b.pose, x, z)).unwrap_or(1.5)
+    }
+
     /// Ship the player is inside, or -1.
     #[func]
     fn ship_of(&self, id: i64) -> i64 {
@@ -353,6 +473,7 @@ impl Game {
         let mut v = json!({
             "connected": true,
             "solo": self.solo,
+            "testing": self.is_testing(),
             "open_port": self.link.as_ref().and_then(|l| l.open_port()).unwrap_or(0),
             "context": if seat.is_some() { "pilot" } else { "foot" },
             "id": me.id.0,
@@ -364,6 +485,7 @@ impl Game {
             "pilot": wire::to_script(&self.pilot),
             "own_ship": wire::to_script(&self.own_ship),
             "own_person": wire::to_script(&self.own_person),
+            "combat": {},
         });
         let inside = seat.and_then(|s| self.view.latest(s));
         if let Some(ship) = inside {
@@ -377,11 +499,18 @@ impl Game {
             v["ship"] = ship;
             v["ship"]["height"] = height;
             v["burn"] = burn;
+            if let Some(wick) = p.wick(self.view.newest()) {
+                v["wick"] = wick;
+            }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
+        self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
+        self.show_marks(seat.unwrap_or(me.id), &mut v);
+        self.friends.show(&self.view, me.id, &mut v);
         let mut state = to_dict(&v);
         state.set("deals", &self.deals_shown);
+        state.set("social", &self.friends_shown);
         state
     }
 }
@@ -391,7 +520,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -418,7 +547,10 @@ impl Game {
         self.jobs.clear();
         self.deals.clear();
         self.deals_shown = VarDictionary::new();
+        self.friends = Friends::default();
+        self.friends_shown = VarDictionary::new();
         self.nav = Nav::default();
+        self.combat = Combat::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
         self.ships = Ships::default();
@@ -436,9 +568,12 @@ impl Game {
     }
 
     fn on_message(&mut self, m: ToClient) {
-        self.buildings.hear(&m);
+        self.buildings.hear(&m, self.view.world());
         self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
+        if let Some(news) = self.combat.hear(&m) {
+            self.signals().combat().emit(&to_dict(&news));
+        }
         match m {
             ToClient::Welcome { you, tick, previews } => {
                 let outposts = previews.iter().any(|p| p == "outposts");
@@ -447,6 +582,7 @@ impl Game {
                     self.view = View::default();
                     self.buildings = Buildings::default();
                 }
+                self.switched_on = previews;
                 self.you = Some(you);
                 self.view.heard(tick);
                 self.signals().connected().emit(you.0 as i64);
@@ -480,6 +616,13 @@ impl Game {
                     self.signals().event().emit(&to_dict(&now));
                 }
             }
+            ToClient::Event(GameEvent::Social(news)) => {
+                self.friends.hear(&news);
+                self.friends_shown = to_dict(&self.friends.shown());
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged = news {
+                    self.signals().event().emit(&to_dict(&wire::to_script(&news)));
+                }
+            }
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
@@ -489,7 +632,43 @@ impl Game {
                 };
                 self.signals().event().emit(&to_dict(&speech.unwrap_or_else(|| wire::to_script(&e))));
             }
+            ToClient::Combat(_) => {}
         }
+    }
+
+    /// The next points of a job, nearest in turn: `marks` for drawing them, and a marker that leads
+    /// to the first.
+    fn show_marks(&self, me: EntityId, into: &mut serde_json::Value) {
+        into["marks"] = json!([]);
+        let Some((marks, done, of)) = self.jobs.marks() else { return };
+        let Some((eye, _)) = self.view.latest(me).and_then(|s| self.view.draw_pose(s.pose)) else { return };
+        let mut shown = Vec::new();
+        for (i, m) in marks.iter().enumerate().take(3) {
+            let mut pose = m.pose();
+            // A gate faces the way through it: on from the last one, or towards the next.
+            let way = marks.get(i + 1).map(|n| n.pose().pos - pose.pos).or_else(|| Some(pose.pos - marks.get(i.checked_sub(1)?)?.pose().pos));
+            pose.rot = DQuat::from_rotation_arc(DVec3::Z, way.and_then(DVec3::try_normalize).unwrap_or(DVec3::Z));
+            let Some((at, rot)) = self.view.draw_pose(pose) else { return };
+            let to = at - eye;
+            if i == 0 {
+                // Far off, a point would be lost to rounding, so mark the way there instead.
+                let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
+                let marker = json!({ "name": format!("{} of {of}", done + 1), "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } });
+                if let Some(all) = into["markers"].as_array_mut() {
+                    all.insert(0, marker);
+                }
+            }
+            if to.length() > MARKS_SEEN {
+                break;
+            }
+            let axis = rot * DVec3::Z;
+            let tool = if let By::Tool(t) = m.by { json!(t) } else { Value::Null };
+            shown.push(json!({
+                "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [axis.x, axis.y, axis.z] }, "radius": m.radius,
+                "ship": m.by == By::Ship && m.seconds == 0.0, "tool": tool, "look": m.look.map(|l| format!("{l:?}")).unwrap_or_default(), "next": i == 0,
+            }));
+        }
+        into["marks"] = shown.into();
     }
 
     fn on_snapshot(&mut self, s: Snapshot, own: Option<Vec<u8>>, margin: i32) {
@@ -519,15 +698,20 @@ impl Game {
             }
         }
         match own.and_then(|b| Own::from_bytes(&b)) {
-            Some(Own::Ship { id, state }) => {
+            Some(Own::Ship { id, state, wick }) => {
                 if let (Some(_), Some(you)) = (self.walking.take(), self.you) {
                     self.view.predict_person(you, None);
                 }
                 if self.seat() != Some(id) {
                     return;
                 }
+                if self.is_testing() && self.flying.as_ref().is_some_and(|p| p.moved_away(&state, s.tick)) {
+                    // Its levers are not where the player left them, either.
+                    self.view.predict(id, None);
+                    self.flying = None;
+                }
                 match &mut self.flying {
-                    Some(p) => p.correct(s.tick, *state, &self.buildings.doors),
+                    Some(p) => p.correct(s.tick, *state, wick.map(|w| *w), &self.buildings.doors),
                     None => {
                         // Take the levers as they stand, or the ship would jump to where the last ones were.
                         let v = state.visible;
@@ -539,7 +723,7 @@ impl Game {
                             lift_engines: v.lift > 0.01,
                             ..Default::default()
                         };
-                        self.flying = Some(Pilot::new(id, *state));
+                        self.flying = Some(Pilot::new(id, *state, wick.map(|w| *w)));
                         let levers = to_dict(&wire::to_script(&self.pilot));
                         self.signals().took_levers().emit(&levers);
                     }
@@ -585,15 +769,15 @@ impl Game {
         let ticks: Vec<Tick> = clock.advance(dt).collect();
         let (part, next) = (clock.fraction(), clock.next());
         let seated = self.seat().is_some();
+        let gunning = self.you.is_some_and(|y| self.combat.gunning(&self.view, y));
         let Some(link) = self.link.as_mut() else { return };
         for tick in ticks {
             let jump = self.foot.jump | std::mem::take(&mut self.jump_tapped);
             let foot = FootInput { jump, ..self.foot };
             let control = match &self.flying {
-                Some(_) => Control::Pilot(self.pilot),
-                // The levers are not known yet. The ship keeps them as they are.
-                None if seated => Control::None,
-                None => Control::Foot(foot),
+                None if !gunning && seated => Control::None, // The levers are not known yet. The ship keeps them as they are.
+                None if !gunning => Control::Foot(foot),
+                _ => Control::Pilot(self.combat.aimed(&self.view, self.you, self.pilot, tick)),
             };
             link.send_input(InputFrame { tick, control });
             self.buildings.step();

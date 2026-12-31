@@ -8,6 +8,7 @@ use tl_flight::Ground;
 use tl_world::{body, Env, World};
 
 /// One place where it stands. Four hangars share one file.
+#[derive(Debug)]
 pub struct Built {
     /// File name in `client/assets/places`, for `EntityKind::Place`.
     pub name: &'static str,
@@ -43,10 +44,7 @@ pub fn scene() -> &'static [Built] {
         }
         let at = |(name, text): (&'static str, &str), station, pos, rot| {
             let place = Place::from_ron(text).unwrap_or_else(|e| panic!("{e}"));
-            let round: Vec<(DVec3, f64)> = place.colliders.iter().map(|b| (b.at, b.half.length())).collect();
-            // Room for doors, which slide.
-            let reach = round.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max) + 20.0;
-            Built { name, pose: Pose { frame: FrameId::Body(station), pos, rot }, place, round, reach, anchor: None }
+            Built::new(name, Pose { frame: FrameId::Body(station), pos, rot }, place)
         };
         let hub = at(file!("corrin_hub"), body::CORRIN, DVec3::ZERO, DQuat::IDENTITY);
         let homes: Vec<_> = (1..=4).filter_map(|i| hub.place.spawn(&format!("hangar_origin_{i}"))).map(|s| (s.at, s.rot())).collect();
@@ -65,6 +63,12 @@ pub fn scene() -> &'static [Built] {
 }
 
 impl Built {
+    pub fn new(name: &'static str, pose: Pose, place: Place) -> Self {
+        let round: Vec<(DVec3, f64)> = place.colliders.iter().map(|b| (b.at, b.half.length())).collect();
+        // Room for doors, which slide.
+        let reach = round.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max) + 20.0;
+        Self { name, pose, place, round, reach, anchor: None }
+    }
     /// Something of this place's, in the frame of its station or town.
     pub fn out(&self, at: DVec3, rot: DQuat) -> Pose {
         Pose { frame: self.pose.frame, pos: self.pose.pos + self.pose.rot * at, rot: self.pose.rot * rot }
@@ -122,8 +126,12 @@ pub(crate) fn nearby<'a>(world: &'a World, pose: Pose, far: f64, tick: Tick) -> 
 /// What the buildings round a pose change about its surroundings: a floor to stand on, and weight
 /// from powered floors.
 pub fn indoors(world: &World, pose: &Pose, env: &mut Env, tick: Tick) {
+    inside(nearby(world, *pose, HIGH, tick).map(|(_, b)| b), world, pose, env, tick);
+}
+
+pub(crate) fn inside<'a>(all: impl Iterator<Item = &'a Built>, world: &World, pose: &Pose, env: &mut Env, tick: Tick) {
     let mut frame = None;
-    for (_, b) in nearby(world, *pose, HIGH, tick) {
+    for b in all {
         // Most ships are nowhere near most buildings. Those at one station come together.
         if frame.is_none_or(|(f, _)| f != b.pose.frame) {
             frame = world.change_frame(pose, &Velocity::default(), b.pose.frame, tick).map(|(p, _)| (b.pose.frame, p));

@@ -16,11 +16,33 @@ const OUTSIDE := {
 	"safe": ["Outside air is safe", ""], "thin": ["Outside air is thin", "attention"],
 	"none": ["No air outside", "attention"], "bad": ["Outside air is poisonous", "danger"],
 }
+## Why the Wick drive will not light. See UiState.wick.
+const WICK := {
+	"fight": "You were in a fight less than 90 seconds ago",
+	"net": "A net is holding the ship",
+	"tether": "A tether is holding the ship",
+	"harbour": "Too near the station, fly 10 km out",
+	"broken": "The long drive is damaged",
+	"too_deep": "Too near a moon or its air, climb away",
+	"too_fast": "Too fast, slow to under 200 m/s",
+	"strayed": "Too far from where you plotted, plot it again",
+	"too_heavy": "Heavier than when you plotted, plot it again",
+	"no_glass": "Not enough lampglass",
+	"resting": "The drive is resting",
+}
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 
 
 static func refusal(why: String) -> String:
 	return REFUSALS.get(why, REFUSALS["Invalid"])
+
+
+const ASKED := {
+	"Friend": "would like to be friends",
+	"Party": "asks you to join their party",
+	"Link": "asks your party to join up with theirs",
+	"Company": "asks you to join their company",
+}
 
 
 static func is_refusal(text: String) -> bool:
@@ -90,6 +112,17 @@ static func weight(kg: float) -> String:
 	if kg < 1000.0: return "%d kg" % roundi(kg)
 	var t := kg / 1000.0
 	return "1 tonne" if is_equal_approx(t, 1.0) else "%s tonnes" % (number(t) if t >= 10.0 or is_equal_approx(t, roundf(t)) else "%.1f" % t)
+
+
+static func glass(kg: float) -> String:
+	return "%d kg" % ceili(kg)
+
+
+static func wick_trouble(w: Dictionary) -> String:
+	var why := str(w.get("trouble", ""))
+	if why == "": return ""
+	var text: String = WICK.get(why, "The Wick will not light")
+	return "%s, %s" % [text, time_left(w["rest_s"])] if why == "resting" and w.get("rest_s") != null else text
 
 
 ## "1 crate", "3 crates"

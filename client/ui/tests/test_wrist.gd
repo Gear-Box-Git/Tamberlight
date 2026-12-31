@@ -106,6 +106,29 @@ func test_map_course_and_unknown_facts() -> void:
 	_done()
 
 
+func test_map_crossing() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	await frames()
+	var set_to := []
+	m.crossing_chosen.connect(func(id: String) -> void: set_to.append(id))
+	m.view.select("hale")
+	check(m._cross == null and not m._hint_cross.visible, "no drive, no button")
+	state.take({"route": "", "wick": {"glass": 10.0, "warm_s": 60.0}, "places": {
+		"hale": {"trip_min": 3.0, "wick": {"cost": 28.0, "trouble": "no_glass"}}, "oru": {"wick": {"cost": 9.0, "trouble": ""}}, "sill": {"wick": {"trouble": "blocked"}}}})
+	check(m._cross.disabled, "not without the glass")
+	same(m.facts("hale")[3], ["Lampglass needed", "28 kg, you have 10 kg", "danger"], "which is said")
+	same(m.facts("sill")[2][1], "Something is in the way", "blocked")
+	m.view.select("oru")
+	m._cross.pressed.emit()
+	state.take({"route": "oru", "wick": {"to": "Oru", "state": "align"}})
+	await frames(2)
+	same(m._cross.text, "Give up the crossing", "plotted")
+	check(not m._go.disabled, "a burn there may replace it")
+	m._cross.pressed.emit()
+	same(set_to, ["oru", ""], "plotted and given up")
+	_done()
+
+
 func test_map_mouse() -> void:
 	var m := _show(UiMapScreen.new()) as UiMapScreen
 	await frames()

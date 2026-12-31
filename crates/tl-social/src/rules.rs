@@ -5,10 +5,20 @@ use std::path::Path;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rules {
+    pub friend: FriendRules,
     pub party: PartyRules,
     pub company: CompanyRules,
     pub war: WarRules,
     pub mentor: MentorRules,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FriendRules {
+    pub most: usize,
+    /// Questions waiting for one person's answer.
+    pub asking: usize,
+    pub blocked: usize,
 }
 
 #[derive(Clone, Debug, Deserialize)]

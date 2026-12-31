@@ -19,7 +19,9 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return [_hint("tower", "Call for a tow")]
 	if s.landing.get("state", "") == "cleared":
 		return _leaving(s, c) if s.landing.get("leaving", false) else _landing(s, c)
-	if s.burn.get("state", "") in ["align", "ready"]:
+	if s.wick.get("state", "") != "" and s.wick.get("trouble", "") != "":
+		return _slower(s, c) if s.wick["trouble"] == "too_fast" else [] # first what the trip panel says is wrong
+	if s.burn.get("state", "") in ["align", "ready"] or s.wick.get("state", "") != "":
 		return _burn(s, c)
 	return []
 
@@ -45,6 +47,14 @@ static func _burn(s: UiState, c: UiControls) -> Array:
 	elif c.throttle < 0.6:
 		out.append(_hint("throttle_up", "Engines to full"))
 	return out
+
+
+## The dampeners stop drift but keep the speed along the nose, so that part is the pilot's to lose.
+static func _slower(s: UiState, c: UiControls) -> Array:
+	if c.throttle > 0.02:
+		return [_hint("throttle_cut", "Engines off")]
+	var path: Variant = s.ship.get("path")
+	return [_hint("push_forward" if path is Vector2 and absf(path.x) > 90.0 else "push_back", "Slow down")]
 
 
 static func _landing(s: UiState, c: UiControls) -> Array:

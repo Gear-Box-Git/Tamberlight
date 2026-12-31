@@ -1,0 +1,450 @@
+//! Whole fights with the real flight model, ship systems and shots. No network.
+
+use glam::{DQuat, DVec3};
+use std::collections::HashMap;
+use tl_combat::*;
+use tl_core::{msg::Refusal, ship::PilotInput, EntityId, FrameId, Pose, Tick, TICK_DT};
+use tl_flight::{ShipSpec, ShipState};
+use tl_sim::{step_ship, AllDoors};
+use tl_systems::{missiles::Decoy, Damage, Event, Hit, Job, Order, PartKind, Preset, Status};
+use tl_world::World;
+
+const TERN: EntityId = EntityId(1);
+const ANN: EntityId = EntityId(10);
+const BOB: EntityId = EntityId(11);
+/// Empty space, well away from any port or moon.
+const EMPTY: DVec3 = DVec3::new(1.0e8, 2.0e7, 5.0e7);
+
+fn hull() -> f64 {
+    tl_systems::SystemsSpec::tern().hull
+}
+
+fn flights() -> HashMap<String, ShipSpec> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ships");
+    let files = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron"));
+    files.map(|p| (p.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&p).unwrap()).unwrap())).collect()
+}
+
+struct Sim {
+    world: World,
+    combat: Combat,
+    ship: ShipState,
+    spec: ShipSpec,
+    people: Vec<(EntityId, DVec3, Option<&'static str>)>,
+    levers: PilotInput,
+    docked: bool,
+    tick: Tick,
+    next: u64,
+    told: Vec<(To, Tell)>,
+    happened: Vec<Happened>,
+}
+
+impl Sim {
+    fn new(model: &str, seed: u64) -> Self {
+        let spec = flights()[model].clone();
+        let mut ship = ShipState::new(Pose { frame: FrameId::System, pos: EMPTY, rot: DQuat::IDENTITY }, &spec);
+        ship.visible.gear = 0.0;
+        let mut combat = Combat::new(flights(), RaiderData::builtin(), seed);
+        assert!(combat.add(TERN, "Ann's Tern", model, None));
+        let levers = PilotInput { panels_open: true, ..Default::default() };
+        Self {
+            world: World::tamber(), combat, ship, spec, levers, docked: false, tick: Tick(1000), next: 100,
+            people: vec![(ANN, DVec3::new(0.0, 2.0, -17.0), Some("seat_pilot"))], told: vec![], happened: vec![],
+        }
+    }
+    fn raider(&mut self, kind: &str, off: DVec3) -> EntityId {
+        let at = Pose { pos: self.ship.pose.pos + off, ..self.ship.pose };
+        let next = &mut self.next;
+        self.combat.raider(&self.world, kind, &at, self.ship.vel, &mut || { *next += 1; EntityId(*next) }).unwrap()
+    }
+    fn step(&mut self) {
+        self.tick.0 += 1;
+        self.combat.before_flight(TERN, &mut self.ship);
+        step_ship(&mut self.ship, &self.levers, &self.spec, &self.world, &AllDoors::default(), self.tick);
+        self.combat.after_flight(TERN, &mut self.ship);
+        let now = [ShipNow { id: TERN, model: "tern", name: "Ann's Tern", state: &self.ship, docked: self.docked, open: Some(&|_, _| true) }];
+        let people: Vec<_> = self.people.iter().map(|(who, at, seat)| Aboard { who: *who, ship: TERN, at: *at, seat: *seat, able: true }).collect();
+        let next = &mut self.next;
+        self.combat.step(&self.world, &AllDoors::default(), self.tick, &now, &people, &mut || { *next += 1; EntityId(*next) });
+        self.told.extend(self.combat.take_out());
+        self.happened.extend(self.combat.take_happened());
+    }
+    fn secs(&mut self, s: f64) {
+        for _ in 0..(s / TICK_DT) as u32 {
+            self.step();
+        }
+    }
+    fn gap(&self, id: EntityId) -> Option<(DVec3, DVec3)> {
+        let s = self.combat.npc(id)?.1;
+        Some((s.pose.pos - self.ship.pose.pos, s.vel.linear - self.ship.vel.linear))
+    }
+    /// A simple player: points at the raider and holds the trigger when lined up.
+    fn duel(&mut self, id: EntityId, limit: f64, gunner: bool) -> f64 {
+        self.step();
+        let start = self.tick.0;
+        self.combat.ask(TERN, ANN, Ask::Order(Order::Preset(Preset::Fight))).unwrap();
+        while !self.happened.iter().any(|h| matches!(h, Happened::Beaten { .. } | Happened::Lost { .. })) {
+            let secs = (self.tick.0 - start) as f64 * TICK_DT;
+            if secs > limit || self.combat.systems(TERN).unwrap().0.hull <= 0.0 {
+                break;
+            }
+            let Some((gap, drift)) = self.gap(id) else { break };
+            let lead = self.ship.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0);
+            let nose = lead.normalize();
+            let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, nose).to_axis_angle();
+            self.levers.rotate = (axis * angle * 3.0 / self.spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
+            let hands = PilotInput { aim: nose, trigger: 1, ..self.levers };
+            self.combat.control(TERN, ANN, &hands);
+            if gunner {
+                self.combat.control(TERN, BOB, &hands);
+            }
+            self.step();
+        }
+        (self.tick.0 - start) as f64 * TICK_DT
+    }
+    fn sys(&mut self) -> &mut tl_systems::Systems {
+        self.combat.systems_mut(TERN).unwrap()
+    }
+}
+
+#[test]
+fn sys_007_a_crewed_turret_is_silent_until_somebody_sits_there() {
+    let mut s = Sim::new("tern", 1);
+    let up = PilotInput { aim: DVec3::Y, trigger: 1, ..Default::default() };
+    let fired = |s: &mut Sim, who| {
+        s.told.clear();
+        for _ in 0..90 {
+            s.combat.control(TERN, who, &up);
+            s.step();
+        }
+        s.told.iter().filter_map(|(_, t)| match t { Tell::Fired(f) => Some(f.hardpoint), _ => None }).collect::<Vec<_>>()
+    };
+    s.people.push((BOB, DVec3::new(0.0, 1.4, -11.0), None));
+    assert!(fired(&mut s, BOB).is_empty(), "standing about works nothing");
+    assert!(fired(&mut s, ANN).iter().all(|h| *h == 0), "the pilot has only the nose gun");
+    s.people[1] = (BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot"));
+    let shots = fired(&mut s, BOB);
+    assert!(!shots.is_empty() && shots.iter().all(|h| *h == 1), "{shots:?}");
+}
+
+#[test]
+fn a_lone_player_can_beat_the_smallest_raider_and_a_gunner_helps() {
+    let run = |gunner: bool| {
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..4)
+                .map(|seed| {
+                    scope.spawn(move || {
+                        let mut s = Sim::new("tern", seed);
+                        if gunner {
+                            s.people.push((BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot")));
+                        }
+                        let id = s.raider("scrap", DVec3::new(400.0, 0.0, -2500.0));
+                        let secs = s.duel(id, 300.0, gunner);
+                        let won = s.happened.iter().any(|h| matches!(h, Happened::Beaten { by, bounty: 900, .. } if by == &[TERN]));
+                        let hurt = 1.0 - s.combat.systems(TERN).unwrap().0.hull / s.combat.systems(TERN).unwrap().1.hull;
+                        println!("gunner {gunner} seed {seed}: won {won} in {secs:.0} s, hull lost {hurt:.2}");
+                        (won, secs)
+                    })
+                })
+                .collect();
+            jobs.into_iter().map(|j| j.join().unwrap()).collect::<Vec<_>>()
+        })
+    };
+    let (solo, pair) = (run(false), run(true));
+    assert!(solo.iter().filter(|r| r.0).count() >= 3, "{solo:?}");
+    assert!(pair.iter().filter(|r| r.0).count() >= 3, "{pair:?}");
+    let mean = |r: &[(bool, f64)]| r.iter().map(|x| x.1).sum::<f64>() / r.len() as f64;
+    assert!(mean(&pair) < mean(&solo), "{} {}", mean(&pair), mean(&solo));
+}
+
+#[test]
+fn raiders_do_harm_to_somebody_who_does_nothing_and_stop_at_dead_in_space() {
+    let mut s = Sim::new("tern", 3);
+    let id = s.raider("stoat", DVec3::new(0.0, 0.0, -3000.0));
+    let hits = |s: &Sim| s.told.iter().filter(|(_, t)| matches!(t, Tell::Hit { ship: TERN, .. })).count();
+    for _ in 0..240 {
+        s.secs(1.0);
+        if s.combat.systems(TERN).unwrap().0.status(s.combat.systems(TERN).unwrap().1) == Status::Disabled {
+            break;
+        }
+    }
+    assert!(hits(&s) > 10, "{}", hits(&s));
+    assert!(s.told.iter().any(|(_, t)| matches!(t, Tell::Happened { ship: TERN, what: Event::Disabled })), "hull {}", s.sys().hull);
+    s.told.clear();
+    s.secs(60.0);
+    assert!(!s.happened.iter().any(|h| matches!(h, Happened::Lost { .. })), "they do not finish you off");
+    assert!(hits(&s) < 6, "{}", hits(&s));
+    assert!(s.combat.npc(id).is_none_or(|(_, n)| n.pose.pos.distance(s.ship.pose.pos) > 2_000.0), "and they go");
+    // She can be brought home, once it is quiet.
+    assert!(matches!(s.combat.ask(TERN, ANN, Ask::Tow), Ok(Some(Bill::Tow { .. }))));
+}
+
+#[test]
+fn net_003_shots_meet_the_target_where_the_shooter_saw_it() {
+    // They pass at 60 m/s; the shooter's picture is 8 ticks old.
+    let hits = |claimed: u8| {
+        let mut s = Sim::new("tern", 5);
+        s.levers.assists.hold_velocity = false;
+        s.ship.vel.linear = DVec3::X * 60.0;
+        let id = s.raider("scrap", DVec3::new(-60.0, 0.0, -500.0));
+        s.combat.systems_mut(id).unwrap().people.clear();
+        s.secs(0.5);
+        s.ship.vel.linear = DVec3::ZERO;
+        s.combat.systems_mut(id).unwrap().people.clear();
+        s.combat.systems_mut(id).unwrap().hull = 1.0e6;
+        for _ in 0..60 {
+            let late = 8.0 * TICK_DT;
+            let (gap, drift) = s.gap(id).unwrap();
+            // Without the ship's own offsets, aim exactly at the old picture.
+            let old = gap - drift * late;
+            let lead = s.ship.pose.rot.inverse() * (old + drift * old.length() / 1100.0);
+            // The nose gun is a slow one; this is about where its shots go.
+            s.sys().guns[0].wait = 0.0;
+            s.combat.control(TERN, ANN, &PilotInput { aim: lead, trigger: 1, seen: claimed, ..Default::default() });
+            s.step();
+        }
+        s.secs(1.0);
+        s.told.iter().filter(|(_, t)| matches!(t, Tell::Hit { ship, .. } if *ship == id)).count()
+    };
+    let (fair, unfair) = (hits(8), hits(0));
+    assert!(fair >= 20 && unfair * 5 < fair, "{fair} {unfair}");
+}
+
+#[test]
+fn guns_stay_locked_near_a_port() {
+    let mut s = Sim::new("tern", 6);
+    s.ship.pose = Pose { frame: FrameId::Body(tl_world::body::CORRIN), pos: DVec3::new(0.0, 0.0, -3000.0), rot: DQuat::IDENTITY };
+    for _ in 0..60 {
+        s.combat.control(TERN, ANN, &PilotInput { trigger: 1, ..Default::default() });
+        s.step();
+    }
+    assert!(!s.told.iter().any(|(_, t)| matches!(t, Tell::Fired(_))));
+    assert!(s.told.iter().any(|(_, t)| matches!(t, Tell::Report(r) if r.held)));
+}
+
+#[test]
+fn sys_014_patches_are_partial_and_a_dock_is_full() {
+    let mut s = Sim::new("tern", 7);
+    let bay = DVec3::new(0.0, -0.97, 4.1);
+    s.people.push((BOB, bay, None));
+    s.secs(0.2);
+    s.sys().part_mut(PartKind::Engines).health = 0.0;
+    s.sys().hull = 200.0;
+    assert_eq!(s.combat.ask(TERN, ANN, Ask::Order(Order::Start(Job::PatchPart(PartKind::Engines)))), Err(Refusal::Busy), "not from a chair");
+    s.combat.ask(TERN, BOB, Ask::FixHere).unwrap();
+    s.secs(14.0);
+    // The first job was the worst one; carry on until the engines are done.
+    for _ in 0..12 {
+        let _ = s.combat.ask(TERN, BOB, Ask::FixHere);
+        s.secs(12.5);
+    }
+    let e = *s.sys().part(PartKind::Engines);
+    assert!(e.patched && (0.5..0.7).contains(&e.health), "{e:?}");
+    assert!(s.sys().hull <= 0.6 * hull() + 1.0 && s.sys().hull > 300.0, "{}", s.sys().hull);
+
+    assert_eq!(s.combat.ask(TERN, ANN, Ask::Repair), Err(Refusal::TooFar));
+    s.docked = true;
+    s.step();
+    let Ok(Some(bill @ Bill::Repair { price, .. })) = s.combat.ask(TERN, ANN, Ask::Repair) else { panic!("no bill") };
+    assert!(price > 100, "{price}");
+    s.combat.paid(bill);
+    s.secs(120.0);
+    assert!(s.happened.contains(&Happened::Mended { ship: TERN }));
+    let e = *s.sys().part(PartKind::Engines);
+    assert!(!e.patched && e.health == 1.0 && s.sys().hull == hull());
+    assert_eq!(s.combat.ask(TERN, ANN, Ask::Repair), Err(Refusal::Gone), "nothing left to do");
+    assert_eq!(s.sys().people.len(), 2, "nobody is lost in a repair");
+}
+
+#[test]
+fn the_engineer_works_standing_at_the_fuse_panel() {
+    let mut s = Sim::new("tern", 8);
+    let panel = DVec3::new(1.0, -1.2, 3.4);
+    s.people.push((BOB, panel, None));
+    s.step();
+    let more = Ask::Order(Order::MoveBlock { from: None, to: Some(tl_systems::Consumer::Shield) });
+    assert_eq!(s.combat.ask(TERN, BOB, more), Err(Refusal::NotAllowed));
+    assert_eq!(s.combat.use_panel(TERN, BOB, panel, "term_fuses"), Ok(true));
+    s.step();
+    s.combat.ask(TERN, BOB, more).unwrap();
+    s.people[1].1 = DVec3::new(-1.5, -1.2, 5.5);
+    s.step();
+    assert_eq!(s.combat.ask(TERN, BOB, more), Err(Refusal::NotAllowed), "walked away");
+}
+
+#[test]
+fn scrapes_become_damage_inside_and_insides_change_the_flying() {
+    let mut s = Sim::new("tern", 9);
+    s.step();
+    s.combat.before_flight(TERN, &mut s.ship);
+    s.ship.hull -= 0.25;
+    s.combat.after_flight(TERN, &mut s.ship);
+    assert_eq!(s.sys().hull, hull() * 0.75);
+    assert_eq!(s.ship.hull, 0.75);
+    s.sys().part_mut(PartKind::Engines).health = 0.0;
+    s.levers.throttle = 1.0;
+    let v = s.ship.vel.linear;
+    s.secs(3.0);
+    assert!(s.ship.vel.linear.distance(v) < 1.0, "dead engines do not push");
+    // Saved and opened again, the damage is still there.
+    let saved = s.combat.record(TERN).unwrap();
+    assert!(s.combat.add(TERN, "Ann's Tern", "tern", Some(&saved)));
+    assert_eq!(s.sys().part(PartKind::Engines).health, 0.0);
+    assert!(s.combat.add(TERN, "Ann's Tern", "tern", Some(b"{}")));
+    assert_eq!(s.sys().hull, hull(), "a broken save is a whole ship");
+}
+
+#[test]
+fn missiles_need_a_lock_and_decoys_fool_them() {
+    let mut fooled = 0;
+    for seed in 0..12 {
+        let mut s = Sim::new("tern", seed);
+        let id = s.raider("stoat", DVec3::new(0.0, 0.0, -1800.0));
+        let mut thrown = false;
+        for _ in 0..30 * 40 {
+            s.step();
+            let coming = s.told.iter().rev().find_map(|(_, t)| match t { Tell::Report(r) => Some(r.incoming.clone()), _ => None }).unwrap_or_default();
+            if let Some(m) = coming.first().filter(|m| m.far < 900.0 && !thrown) {
+                assert_eq!(m.model, "Ember");
+                s.combat.ask(TERN, ANN, Ask::Decoy(Decoy::Flare)).unwrap();
+                thrown = true;
+                let m = m.id;
+                s.told.clear();
+                s.secs(12.0);
+                fooled += s.told.iter().any(|(_, t)| *t == Tell::MissileGone { id: m, burst: false }) as u32;
+                break;
+            }
+        }
+        assert!(thrown, "seed {seed}: no missile came from {id:?}");
+    }
+    assert!((2..=10).contains(&fooled), "{fooled} of 12");
+}
+
+#[test]
+fn hidden_ships_show_once_the_scanner_reaches_them() {
+    let mut s = Sim::new("tern", 11);
+    let id = s.raider("scrap", DVec3::new(0.0, 0.0, -9000.0));
+    s.step();
+    assert!(!s.combat.spots(Some(TERN), id, 30_000.0));
+    assert!(s.combat.spots(Some(TERN), id, 2_000.0) && s.combat.spots(None, id, 2_000.0));
+    assert!(!s.combat.spots(None, id, 6_000.0), "nobody on foot sees that far");
+}
+
+#[test]
+fn a_lair_wakes_when_somebody_comes_and_sleeps_after() {
+    let mut s = Sim::new("tern", 12);
+    let lair = RaiderData::builtin().lairs[0].clone();
+    s.ship.pose = Pose { frame: FrameId::Body(lair.body), pos: lair.at + DVec3::Z * 10_000.0, rot: DQuat::IDENTITY };
+    s.secs(3.0);
+    let first = s.combat.npcs().count();
+    assert_eq!(first, 1, "one raider for a lone player");
+    s.secs(10.0);
+    assert_eq!(s.combat.npcs().count(), first);
+}
+
+#[test]
+fn a_lair_never_wakes_on_top_of_a_ship_that_is_already_there() {
+    for seed in 0..8 {
+        let mut s = Sim::new("tern", 40 + seed);
+        let lair = RaiderData::builtin().lairs[0].clone();
+        s.ship.pose = Pose { frame: FrameId::Body(lair.body), pos: lair.at, rot: DQuat::IDENTITY };
+        s.secs(1.5);
+        let me = s.ship.pose;
+        for (_, name, n) in s.combat.npcs() {
+            assert_eq!(n.pose.frame, me.frame);
+            assert!(n.pose.pos.distance(me.pos) > 4_500.0, "{name} came out of nowhere");
+        }
+        assert_eq!(s.combat.npcs().count(), 1);
+    }
+}
+
+#[test]
+fn words_on_the_wire_survive_and_rubbish_is_refused() {
+    let ask = Ask::Order(Order::Start(Job::PatchPart(PartKind::Cooler)));
+    let bytes = encode(&ask);
+    assert!(bytes.len() < 16);
+    assert_eq!(decode::<Ask>(&bytes), Some(ask));
+    for n in 0..2000u32 {
+        let junk: Vec<u8> = (0..n % 40).map(|i| (n.wrapping_mul(2654435761).rotate_left(i) >> 5) as u8).collect();
+        let _ = decode::<Ask>(&junk);
+        let _ = decode::<Tell>(&junk);
+    }
+    let mut s = Sim::new("tern", 13);
+    s.secs(0.5);
+    let report = s.told.iter().find(|(_, t)| matches!(t, Tell::Report(_))).unwrap();
+    let size = encode(&report.1).len();
+    assert!(size < 1500, "{size} bytes five times a second");
+}
+
+#[test]
+fn blowing_up_is_told_once_and_the_insurer_makes_her_whole() {
+    let mut s = Sim::new("tern", 14);
+    s.step();
+    let (sys, spec) = (s.combat.systems(TERN).unwrap().0.clone(), s.combat.systems(TERN).unwrap().1.clone());
+    let mut sys = sys;
+    tl_systems::hit(&mut sys, &spec, &Hit { at: DVec3::Z * 20.0, dir: DVec3::NEG_Z, damage: 9.0e4, kind: Damage::Blast, weak_spots: false }, &mut vec![]);
+    *s.sys() = sys;
+    s.secs(1.0);
+    assert_eq!(s.happened.iter().filter(|h| **h == Happened::Lost { ship: TERN }).count(), 1);
+    s.combat.renew(TERN);
+    s.secs(1.0);
+    assert_eq!(s.sys().hull, hull());
+    assert_eq!(s.sys().people.len(), 1);
+}
+
+/// How crews do against each gang. For setting the numbers in raiders.ron:
+/// cargo test --release -p tl-combat --test fights -- --ignored --nocapture balance
+#[test]
+#[ignore = "prints a table"]
+fn balance() {
+    const CAT: EntityId = EntityId(12);
+    let gangs: [&[&str]; 10] = [&["scrap"], &["digger"], &["wren"], &["stoat"], &["stoat", "scrap"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
+    for gang in gangs {
+        for crew in 1..=3 {
+            let runs: Vec<_> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = (0..6)
+                    .map(|seed| {
+                        scope.spawn(move || {
+                            let mut s = Sim::new("tern", seed);
+                            s.people.push((BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot")));
+                            s.people.push((CAT, DVec3::new(0.0, -2.0, 4.0), None));
+                            s.people.truncate(crew);
+                            for (n, kind) in gang.iter().enumerate() {
+                                s.raider(kind, DVec3::new(200.0 * n as f64, 100.0, -5000.0));
+                            }
+                            s.step();
+                            s.combat.ask(TERN, ANN, Ask::Order(Order::Preset(Preset::Fight))).unwrap();
+                            for i in 0..30 * 300 {
+                                let left = s.combat.npcs().filter(|n| s.combat.systems(n.0).is_some_and(|(s, spec)| s.status(spec) == Status::Working)).map(|n| n.0).min_by_key(|id| s.gap(*id).unwrap().0.length() as u64);
+                                let Some(id) = left else { return (true, i / 30, s.sys().hull) };
+                                let (mine, spec) = s.combat.systems(TERN).unwrap();
+                                if mine.status(spec) != Status::Working {
+                                    return (false, i / 30, 0.0);
+                                }
+                                let (gap, drift) = s.gap(id).unwrap();
+                                let nose = (s.ship.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0)).normalize();
+                                let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, nose).to_axis_angle();
+                                s.levers.rotate = (axis * angle * 3.0 / s.spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
+                                let side = if i / 90 % 2 == 0 { 1.0 } else { -1.0 };
+                                s.levers.translate = DVec3::new(side, if i / 60 % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
+                                let hands = PilotInput { aim: nose, trigger: 1, ..s.levers };
+                                s.combat.control(TERN, ANN, &hands);
+                                s.combat.control(TERN, BOB, &hands);
+                                if crew == 3 && i % 30 == 0 {
+                                    let _ = s.combat.ask(TERN, CAT, Ask::FixHere);
+                                }
+                                s.step();
+                            }
+                            (false, 300, s.sys().hull)
+                        })
+                    })
+                    .collect();
+                jobs.into_iter().map(|j| j.join().unwrap()).collect()
+            });
+            let won: Vec<_> = runs.iter().filter(|r| r.0).collect();
+            let secs = |all: &[&(bool, i32, f64)]| all.iter().map(|r| r.1).sum::<i32>() / all.len().max(1) as i32;
+            let lost: Vec<_> = runs.iter().filter(|r| !r.0).collect();
+            println!("{:28} crew {crew}: won {}/6 in {:3} s with hull {:4.0}, else down in {:3} s", gang.join("+"), won.len(), secs(&won), won.iter().map(|r| r.2).sum::<f64>() / won.len().max(1) as f64, secs(&lost));
+        }
+    }
+}

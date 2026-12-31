@@ -69,6 +69,17 @@ func _run() -> void:
 	ui.open("contract")
 	await _until(func() -> bool: return not ui.screen.waiting)
 	_say(ui.state.deals.get("contracts", {}).get("sites", []).size() == 1, "contracts: %s" % ui.state.deals.get("contracts"))
+
+	# A job with points to visit: the first one is marked, with the tool it needs.
+	var offers: Array = ui.state.offers.filter(func(o: Dictionary) -> bool: return o["title"] == "What is in the wall")
+	_say(offers.size() == 1, "the survey is on the board")
+	if offers.size() == 1:
+		var game := root.get_node("Game")
+		game.request({"type": "AcceptJob", "offer": offers[0]["id"]})
+		var first := func() -> Dictionary: return game.local_state()["markers"][0] if game.local_state()["markers"].size() > 0 else {}
+		await _until(func() -> bool: return first.call().get("name", "") == "1 of 5")
+		_say(first.call().get("name", "") == "1 of 5" and first.call()["distance"] > 1.0e6, "a marker leads there: %s" % first.call())
+		_say(game.local_state()["marks"].is_empty(), "and nothing is drawn so far away")
 	OS.kill(server)
 	print("LIVE TRADE OK" if ok else "LIVE TRADE FAILED")
 	quit(0 if ok else 1)

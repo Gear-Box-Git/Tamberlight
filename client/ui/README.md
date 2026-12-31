@@ -13,7 +13,7 @@ Boot adds one node, `res://ui/ui_root.tscn`. It finds the `Game` autoload, opens
 
 ## What Game provides
 
-All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `play_solo(name)`, `host_local(name)`, `leave()`, `set_course(place_id)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
+All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `play_solo(name)`, `host_local(name)`, `leave()`, `set_course(place_id)`, `set_crossing(place_id)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
 
 `UiGameLink` also listens to `spawned`, `state_changed`, `replied`, `connected`, `connection_lost` and `disconnected`, and works out heading, pitch, roll and the flight path from poses measured from a body.
 
@@ -28,9 +28,14 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 Off unless the server runs with `--preview trade`. Then `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts`, `works` (the furnace) and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The four screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
 
+Workshops and bases work the same way, off unless the server runs with `--preview craft` or `--preview bases`. `UiState.making` holds the last news of each kind as the server sent it. The screens are in `client/bases`: `making.gd` turns the news into words and into what the screens show, and `make_desk.gd` sends one request at a time and looks again every ten seconds.
+## Friends, party and company
+
+Off unless the server runs with `--preview social`. Then `UiState.social` holds `open`, the fields of `Circle` in `crates/tl-core/src/social.rs`, and `roster`, the company's card, once asked for. `UiDemo.social()` shows the shape. `UiPeopleScreen` extends `UiDealScreen` and sends `{"type": "Social", "value": ...}`. The server tells a player that the company's card has changed once for each card it sent, so a screen that shows it asks again. `UiState.crew` is the party for the HUD, and `UiGameLink.mark_here()` marks where the player stands.
+
 ## Controls
 
-`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. Set `floating` while the player has no weight, so that they can turn all the way over.
+`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. `gunner_input(dt)` does the same for somebody at a turret, whose context is `gunner`. Set `floating` while the player has no weight, so that they can turn all the way over.
 
 ## Models
 
@@ -54,6 +59,10 @@ xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810
 
 A third argument to the capture sets text size, such as `2.0`.
 
+## Ship combat
+
+`client/combat` has the marks and sights (`combat_hud.gd`) and the ship systems screen (`systems_screen.gd`), fed by `UiState.combat`, which is empty until the server is started with `--preview combat`. See `client/combat/README.md`.
+
 ## Known gaps
 
 - No on-screen keyboard, so typing a name or address needs a keyboard.
@@ -61,6 +70,8 @@ A third argument to the capture sets text size, such as `2.0`.
 - Friends, News and Law on the wrist device say they are not open yet.
 - The map has no zoom to a landing pad, and the job board cannot post or share jobs.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
+
+`tests/live_people.gd` starts two players who become friends, party up, talk and lend a ship on a real server, in about 15 seconds. Linux only.
 
 `tests/live_trade.gd` buys and sells on a real server, in about ten seconds.
 
