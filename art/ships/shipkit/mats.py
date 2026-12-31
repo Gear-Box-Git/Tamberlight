@@ -29,12 +29,17 @@ TILE = {
     "wood":     ("#A9814F", .45, 0, 1.0, "wood"),
     "rubber":   ("#1C1C1B", .85, 0, 0.5, "cloud"),
     "plate":    ("#9A8A5C", .60, .3, 1.5, "plates"),   # bolted plate for heavy makers
+    "bone":     ("#B4AF9C", .62, 0, 1.2, "cells"),     # grown ceramic: ribs, arches, frames
+    "grown":    ("#56605E", .50, 0, 1.6, "cells"),     # darker grown wall between ribs
+    "resin":    ("#5B6062", .32, 0, 2.4, "cells"),     # smooth grown floor
+    "copperskin": ("#9C5C38", .42, .6, 1.6, "veins"),  # thin copper heat skin
 }
 PLAIN = {
     # name: colour, roughness, metal, emission strength, alpha
     "glass":      ("#0B1012", .06, 0, 0, .55),          # from outside: dark, from inside: clear enough
     "glassclear": ("#C8D4D4", .05, 0, 0, .12),
     "light":      ("#FFF4E0", .5, 0, 6, 1),             # white lamps
+    "lightcool":  ("#DDF0F2", .5, 0, 4, 1),            # dim cool white, for lines that follow ribs
     "lightwarm":  ("#FFC98A", .5, 0, 5, 1),
     "lightred":   ("#FF3A26", .5, 0, 5, 1),
     "lightgreen": ("#54F08A", .5, 0, 4, 1),
@@ -49,6 +54,21 @@ def _norm(h, px_mm):
     gx = (np.roll(h, -1, 1)-np.roll(h, 1, 1))/2/px_mm
     n = np.stack([-gx, gy, np.ones_like(h)], -1)
     return n/np.linalg.norm(n, axis=-1, keepdims=True)*.5+.5
+
+
+def _cells(x, y, k, rng):
+    """Tiling cell pattern: distance to the nearest border (0 at it, in cells) and a shade per cell."""
+    pts, tone = rng.random((k, k, 2))*.8+.1, rng.random((k, k))
+    cx, cy = np.floor(x*k).astype(int), np.floor(y*k).astype(int)
+    d = []
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            q = pts[(cy+j) % k, (cx+i) % k]
+            d.append(np.hypot(cx+i+q[..., 0]-x*k, cy+j+q[..., 1]-y*k))
+    d = np.stack(d)
+    near = d.argmin(0)
+    first, second = np.partition(d, 1, axis=0)[:2]
+    return second-first, tone[(cy+near % 3-1) % k, (cx+near//3-1) % k]
 
 
 def make_tile(name, folder, n=512):
@@ -89,6 +109,15 @@ def make_tile(name, folder, n=512):
     elif kind == "wood":
         w = np.sin(2*np.pi*(y*9+.35*periodic_noise(n, n, n, rng, 2)))
         shade = shade*(1+.10*w)
+    elif kind == "cells":
+        edge, tone = _cells(x, y, 14, rng)
+        g = np.clip(1-edge/.10, 0, 1)
+        shade, h, r = shade*(1-.16*g)*(1+.07*(tone-.5)), h-1.6*g+.5*np.minimum(edge, .5), r+.1*g
+    elif kind == "veins":
+        g = np.zeros((n, n))
+        for k, w, a in ((4, .05, 1), (11, .06, .45)):
+            g = np.maximum(g, a*np.clip(1-_cells(x, y, k, rng)[0]/w, 0, 1))
+        shade, h = shade*(1-.5*g)*(1+.10*cloud), h+2*g
     elif kind == "plates":
         g = np.maximum(gap(x*2, .006), gap(y*2, .006))
         bolt = (np.hypot((x*2 % 1*8 % 1)-.5, (y*2 % 1)-.06) < .05).astype(float)

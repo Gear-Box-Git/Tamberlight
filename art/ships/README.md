@@ -25,7 +25,7 @@ The origin is the centre of mass of the empty ship. `ground` is the height of th
 | `prims.py` | Boxes, pipes, rails, stairs, ladders, windows, doors, lamps, seats, crates, wheels, legs, thruster blocks, rocket bells |
 | `rooms.py` | Rooms, floors and partitions cut to the hull, with sliding doors and the boxes people bump into |
 | `Atlas` (`paint.py`) | One painted picture per ship: panels, seams, rivets, bands, lettering, heat tiles, dirt, chips |
-| `mats.py` | Shared surfaces. Use `pal("#colour", rough, metal)` for small plain parts: all of them cost one draw call together |
+| `mats.py` | Shared surfaces. Use `pal("#colour", rough, metal)` for small plain parts: all of them cost one draw call together. `bone`, `grown`, `resin`, `copperskin` and `lightcool` suit grown ceramic interiors |
 | `Ship` | Parts, motions, engines, seats, doors and export |
 
 Makers that are not smooth (Ostrell, Harrow, Patchwork) can use few sections with high `n`, `prims.slab`, `prims.box`,
