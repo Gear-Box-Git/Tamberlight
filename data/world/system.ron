@@ -1,0 +1,40 @@
+// The Tamber system. Metres, seconds, kelvin, pascals. See data/world/README.md.
+// Ids are what FrameId::Body(id) and TowerLine station numbers mean. Never renumber.
+(
+    bodies: [
+        (id: 0, name: "Tamber", kind: Star, radius: 3.5e6, place: Fixed(pos: (0.0, 0.0, 0.0), pole: (0.0, 1.0, 0.0))),
+        (id: 1, name: "Ondra", kind: Giant, radius: 2.0e6,
+            place: Fixed(pos: (4.0e8, 0.0, 0.0), pole: (-0.25, 1.0, 0.42)), day: 5400.0,
+            gravity: Some((surface: 12.0, full_to: 5.0e5, zero_at: 1.5e6)),
+            air: Some((pressure: 2.0e5, temperature: 210.0, gas: 3000.0, lapse: 0.0, floor_temperature: 210.0, fade_from: 4.0e5, top: 5.0e5, day_swing: 0.0, wind: 60.0)),
+            rings: Some((inner: 2.6e6, outer: 4.6e6))),
+        // The three moons keep a pole pointed at Ondra, so Ondra never sets in their northern
+        // halves while the sun rises in the east and sets in the west.
+        (id: 2, name: "Oru", kind: Moon, radius: 2.0e5,
+            place: Facing(pos: (4.0e8, 1.5e6, 1.6e7), body: 1), day: 9000.0, phase: 125.0,
+            gravity: Some((surface: 6.0, full_to: 1.0e5, zero_at: 3.0e5)),
+            air: Some((pressure: 7.68e4, temperature: 290.0, gas: 165.5, lapse: 0.004, floor_temperature: 200.0, fade_from: 7.0e4, top: 9.0e4, day_swing: 18.0, wind: 7.0)),
+            ground: Some(Oru)),
+        (id: 3, name: "Sill", kind: Moon, radius: 1.25e5,
+            place: Facing(pos: (3.874e8, -3.0e6, -2.49e7), body: 1), day: 7800.0,
+            gravity: Some((surface: 4.5, full_to: 1.0e5, zero_at: 2.5e5)),
+            air: Some((pressure: 3.5e4, temperature: 190.0, gas: 260.0, lapse: 0.002, floor_temperature: 150.0, fade_from: 5.5e4, top: 7.0e4, day_swing: 8.0, wind: 11.0))),
+        (id: 4, name: "Hale", kind: Moon, radius: 9.0e4,
+            place: Facing(pos: (4.09e8, 3.0e6, -2.0e7), body: 1), day: 6600.0,
+            gravity: Some((surface: 3.0, full_to: 8.0e4, zero_at: 2.0e5)),
+            air: Some((pressure: 2.5e3, temperature: 230.0, gas: 230.0, lapse: 0.001, floor_temperature: 180.0, fade_from: 5.0e4, top: 6.5e4, day_swing: 30.0, wind: 5.0))),
+        // Hub and docking arms do not turn. The rim does, about +Y, twice a minute.
+        (id: 5, name: "Corrin Ring", kind: Station, radius: 300.0,
+            place: Fixed(pos: (3.946e8, 6.0e5, 2.7e6), pole: (0.1, 1.0, 0.25))),
+        (id: 6, name: "Corrin Ring rim", kind: Station, radius: 230.0,
+            place: On(body: 5, pos: (0.0, 0.0, 0.0)), day: 30.0),
+        // Origin on the surface of the main pad, +Y up, +Z north up the canyon towards Ondra, -X out
+        // over the drop. The pad is on the west wall, so it gets the morning sun.
+        (id: 7, name: "Vantry", kind: Site, radius: 3000.0,
+            place: Ground(body: 2, lat: 22.0, lon: 0.0, elevation: -190.0, heading: 180.0)),
+    ],
+    storms: [
+        // The southern basin dust storm.
+        (body: 2, lat: -28.0, lon: 40.0, radius: 3.0e4, top: 9.0e3, drift: -9.0, wind: 24.0, dust: 1.0),
+    ],
+)

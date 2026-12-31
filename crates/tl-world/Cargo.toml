@@ -1,0 +1,11 @@
+[package]
+name = "tl-world"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+ron.workspace = true
+serde.workspace = true
+tl-core.workspace = true
+tl-flight.workspace = true
