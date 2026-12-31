@@ -255,7 +255,6 @@ def floating(place):
     """Something must be close under each standing prop, and close behind each one that belongs against a wall."""
     s = Shapes()
     named = list(props(place))
-    count = {}
     for i, (piece, m, at, mesh) in enumerate(named):
         s.add(mesh, m, at + (0, 0.0006, 0), i + 1)  # a hair up, or its underside and the floor would be one hit
     moves = {p["name"]: p for p in place.points if p["moves"]}
@@ -267,6 +266,8 @@ def floating(place):
         if not group and not piece.startswith(PROPS):
             for m, at, _ in items:
                 s.add(place._find(piece)[1], m, at, 0)
+    if not named:
+        return []
     s.done()
     out = []
     for i, (piece, m, at, mesh) in enumerate(named):
@@ -276,7 +277,15 @@ def floating(place):
             feet = q[q[:, 1] < q[:, 1].min() + 0.012]
             dist, _ = s.shoot(_nudge(feet) + (0, 0.15, 0), np.tile([0, -1.0, 0], (len(feet), 1)), 1.0, lambda k, r: (s.part[k] != i + 1) & (s.n[k, 1] > 0.5), 40)
             gap = np.where(np.isfinite(dist), dist - 0.15, 1.0)  # below zero is sunk in, which nobody sees
-            if (gap > 0.03).mean() > 0.5:
+            if (gap > 0.03).mean() > 0.5:  # corners may hang over the edge of a crate below, as long as its middle is held up
+                low, high = p.min(0) * 0.8 + p.mean(0) * 0.2, p.max(0) * 0.8 + p.mean(0) * 0.2
+                grid = np.array([(x, p[:, 1].min() + 0.15, z) for x in np.linspace(low[0], high[0], 6) for z in np.linspace(low[2], high[2], 6)]) @ m.T + at
+                dist, _ = s.shoot(_nudge(grid), np.tile([0, -1.0, 0], (len(grid), 1)), 1.0, lambda k, r: (s.part[k] != i + 1) & (s.n[k, 1] > 0.5), 40)
+                under = np.where(np.isfinite(dist), dist - 0.15, 1.0)
+                if (under < 0.03).mean() > 0.4:
+                    continue
+                if (under < 0.06).mean() > 0.4:
+                    gap = under[under < 0.06]
                 out.append(f"{piece} at {np.round(at, 2)}: feet {np.median(gap):.3f} m above what is under them")
         if piece in WALLED:
             pick = p[:, 2] < p[:, 2].min() + 0.012
@@ -293,6 +302,8 @@ def through(place, deep=0.03):
     """Pairs of props where an edge of one goes into the other by more than `deep` at both ends."""
     s = Shapes()
     named = list(props(place)) + [("stair", m, np.asarray(at, float), place._find(k[1])[1]) for k, v in place.inst.items() if "stair" in k[1] for m, at, _ in v]
+    if not named:
+        return []
     for i, (_, m, at, mesh) in enumerate(named):
         s.add(mesh, m, at, i)
     s.done()
