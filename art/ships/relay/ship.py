@@ -2,7 +2,7 @@
 wings with a tank pod at each elbow, and one tall fin."""
 import functools
 import numpy as np
-from shipkit import guns, Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, parts as K, prims as P, rooms, rot, set_round
+from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, parts as K, prims as P, rooms, rot, set_round
 from shipkit.mats import BLACK, DARK, STEEL, pal
 from arc_44 import fitout as R, volt as V
 
@@ -67,7 +67,7 @@ def build():
     outside(ship, skin, uvs, fin_uv)
     skin.close()
     R.weave(ship)
-    guns.turret(ship, "turret_1", (0, 1.5), "Lash", 4, "Halloran")
+    V.turret(ship, HULL, "turret_1", (0, 1.5), "Lash", 4, "Halloran")
     return ship
 
 
@@ -169,7 +169,7 @@ def outside(ship, skin, uvs, fin_uv):
     V.jets(skin, "nose_up", 24.3, .42, 2, .062)
     V.jets(skin, "nose_down", 25.12, .16, 2, .045)
     V.jets(skin, "tail_side", 3.3, .25, 3, .075)
-    V.belly_camera(ship, (0, y(16.5), -1.58))
+    V.belly_camera(ship, (0, y(16.5), -1.562))
     ship.lamp("light_landing", (0, y(26.2), -1.32), "#FFF4E0", 7, 100, "landing", (0, .8, -.6))
     # names and numbers
     skin.number("08", PATCH)
@@ -183,8 +183,8 @@ def outside(ship, skin, uvs, fin_uv):
     skin.say("CARGO", 13.75, .15, True, .15, V.PALE)
     V.door_outline(skin, ENTRY)
     V.door_outline(skin, CARGO)
-    F.door_button(ship, "door_entry", (HULL.half_width(14.55, -1.42)+.165, y(14.55), -1.42), (1, 0, 0), V.ORANGE, .16)
-    F.door_button(ship, "door_cargo", (-HULL.half_width(13.55, -1.42)-.165, y(13.55), -1.42), (-1, 0, 0), V.ORANGE, .16)
+    V.button(ship, "door_entry", (HULL.half_width(14.55, -1.42)+.165, y(14.55), -1.42), (1, 0, 0), V.ORANGE, .16)
+    V.button(ship, "door_cargo", (-HULL.half_width(13.55, -1.42)-.165, y(13.55), -1.42), (-1, 0, 0), V.ORANGE, .16)
     if fine():
         out.join(P.rod((0, y(29.1), -1.01), (0, y(30), -1.03), .014, STEEL, 12))
         out.join(P.lathe([(.040, 0), (.030, .06), (.014, .12)], V.TITAN, 20).moved(P.between((0, y(29.2), -1.012), (0, y(30), -1.03))))
@@ -208,7 +208,7 @@ def legs(ship, skin):
     nose_s, main_s = ORIGIN+9.3, ORIGIN-6.6
     qn = V.q_below(HULL, 23.4, .36)
     for sg, side in ((1, "right"), (-1, "left")):
-        hole = skin.cut(22.05, 24.95, *((0, qn) if sg > 0 else (1-qn, 1)))
+        hole = skin.cut(21.98, 24.95, *((0, qn) if sg > 0 else (1-qn, 1)))
         skin.cover(f"gear_door_nose_{side}", hole, "gear", 95, "high" if sg > 0 else "low", 0, .35)
         skin.well(hole, .7, top=-.55)
         q = sorted((V.q_below(HULL, 5, sg*1.28), V.q_below(HULL, 5, sg*1.98)))
@@ -217,11 +217,11 @@ def legs(ship, skin):
         skin.cover(f"gear_door_{side}", hole, "gear", 85, "high" if sg > 0 else "low", 0, .35)
         leg = ship.part(f"gear_{side}", (sg*1.68, y(main_s), -.82))
         leg.join(P.gear_leg(-GROUND-.82, 1, .42, .30, .09, .36))
-        ship.moves(leg, "gear", turn=-88, axis="x", start=.3, end=1, rest=1)
+        ship.moves(leg, "gear", turn=88, axis="x", start=.3, end=1, rest=1)
         ship.foot(f"gear_{side}", (sg*1.68, y(main_s), GROUND))
     leg = ship.part("gear_nose", (0, y(nose_s), -.86))
     leg.join(P.gear_leg(-GROUND-.86, 2, .28, .15, .07, .32))
-    ship.moves(leg, "gear", turn=88, axis="x", start=.3, end=1, rest=1)
+    ship.moves(leg, "gear", turn=-88, axis="x", start=.3, end=1, rest=1)
     ship.foot("gear_nose", (0, y(nose_s), GROUND))
 
 
@@ -240,14 +240,18 @@ def inside(ship, skin):
     V.airstair(ship, skin, "door_entry", ENTRY, FLOOR, GROUND, ("cabin", "outside"), ext=.70)
     V.airstair(ship, skin, "door_cargo", CARGO, FLOOR, GROUND, ("hold", "outside"), ext=1.2, steps=False, seconds=5)
     bunk_port = skin.porthole(18.35, .08, .55, .32, True)
-    R.room(ship, HULL, "engine_bay", "Engineer's bay", BAY, HOLD, FLOOR, CEIL, 0)
+    R.room(ship, HULL, "engine_bay", "Engineer's bay", BAY, HOLD, FLOOR, CEIL, 0, floors=((BAY, 7.0, 1.10), (7.0, HOLD, 0)))
     R.room(ship, HULL, "hold", "Hold", HOLD, CABIN, FLOOR, CEIL, 0, holes=[CARGO])
     R.room(ship, HULL, "cabin", "Cabin", CABIN, COCKPIT, FLOOR, CEIL, 0, holes=[ENTRY, bunk_port])
     ins.join(HULL.jamb(*bunk_port, .15, V.COMP)).join(R.porthole_trim(HULL, 18.35, .08, .55, .32, True))
-    R.partition(ship, HULL, BAY, FLOOR, CEIL, clad=(0, 1))
+    R.partition(ship, HULL, BAY, FLOOR, CEIL, clad=(0, 1), gaps=((-1.7, 1.0, .87), (1.7, 1.0, .87)))      # the legs fold up through here, behind the casings
     for s, name, w, joins in ((HOLD, "door_bay", .9, ("engine_bay", "hold")), (CABIN, "door_hold", 1.0, ("hold", "cabin")),
                               (COCKPIT, "door_cockpit", .9, ("cabin", "cockpit"))):
         R.partition(ship, HULL, s, FLOOR, CEIL, [dict(name=name, x=0, w=w, h=2.05, joins=joins, airtight=True)])
+    # A standing person needs more headroom under the cockpit door's lintel than it has, to take the step behind it.
+    for q in ship.data["solids"]:
+        if q["door"] is None and abs(q["pos"][2]+y(COCKPIT)) < .1 and abs(q["pos"][0]) < .01 and q["pos"][1] > .8:
+            q["pos"][1], q["half"][1] = CEIL-.03, .03
     engine_bay(ship)
     hold(ship)
     cabin(ship)
@@ -300,11 +304,11 @@ def drive(ship):
             ins.join(P.box(.16, .20, .02, V.TITAN, .005, (x, y(s), FLOOR+.01))).join(V.bolts([(x+e, y(s)+q, FLOOR+.02) for e in (-.05, .05) for q in (-.075, .075)], .012, .010))
     if fine():
         for x in (-.44, .44):
-            ins.join(V.grip(.30, V.ORANGE, .016, .06).moved(chain(R.panel_frame((x, y(b)+.002, z), (0, 1, 0)), rot("z", 90))))
+            ins.join(V.grip(.30, V.ORANGE, .016, .06).moved(chain(R.panel_frame((x, y(b)+.050, z), (0, 1, 0)), rot("z", 90))))
         ins.join(R.tag("LONG DRIVE", .62, .075, R.LABEL["long_drive"]), R.panel_frame((0, y(b)+.001, z+r*.88), (0, 1, 0)))
         for sg, mat in ((1, R.FROST), (-1, V.BRONZE)):                  # feed lines from the drum up into the ceiling
             for s in (5.7, 6.35):
-                ins.join(V.pipe([(sg*.34, y(s), z+r*.88), (sg*.34, y(s), CEIL)], .035, mat))
+                ins.join(V.pipe([(sg*.34, y(s), z+r*.55), (sg*.34, y(s), CEIL)], .035, mat))
         ins.join(R.status(.34, .20), R.panel_frame((.0, y(b)+.06, FLOOR+.26), (0, 1, 0))).join(P.box(.06, .12, .30, V.TITAN, .006, (0, y(b), FLOOR+.15)))
         for x in (-.26, .26):
             ins.join(R.loom([(x*.6, y(b)+.075, FLOOR+.20), (x*1.6, y(b)+.10, FLOOR+.12), (x*1.9, y(6.9), FLOOR+.07), (x*1.9, y(6.68), FLOOR+.07)], .010, V.ORANGE if x > 0 else BLACK))
@@ -315,7 +319,7 @@ def drive(ship):
 def casing(ship, s0, s1, x0, back, h, rows):
     """Bolted casing over a lift engine and a leg, on both sides."""
     for sg in (1, -1):
-        ship.inside.join(R.cabinet(s1-s0, h, back-x0, rows, top=V.TITAN), R.panel_frame((sg*back, y((s0+s1)/2), FLOOR), (-sg, 0, 0)))
+        R.casing(ship, (sg*back, y((s0+s1)/2), FLOOR), (-sg, 0, 0), s1-s0, h, back-x0, rows, lambda p: p[1] > y(s0)+.03 and abs(p[0]) < back-.02 and p[2] > FLOOR+.072)
         ship.solid((sg*(x0+back)/2, y((s0+s1)/2), FLOOR+h/2), (back-x0, s1-s0, h), kind="furniture")
 
 
@@ -324,7 +328,7 @@ def engine_bay(ship):
     drive(ship)
     casing(ship, BAY+.05, 8.2, 1.02, 2.2, .88, [(1, 5, "slats")])
     for sg, use, s in ((1, "reactor", 7.70), (-1, "cooler", 7.70), (1, "engines", 6.74), (-1, "tanks", 6.74)):
-        R.unit(ship, use, (sg*2.13, y(s), FLOOR+.88), (-sg, 0, 0), .94, .97, .56)
+        R.unit(ship, use, (sg*2.13, y(s), FLOOR+.88), (-sg, 0, 0), .94, .97, .56, along=-sg*.38 if s < 7 else 0)
     R.unit(ship, "shield", (2.16, y(9.05), FLOOR), (-1, 0, 0), 1.0, 1.05, .5)
     R.unit(ship, "air_plant", (-2.16, y(9.05), FLOOR), (1, 0, 0), 1.0, 1.05, .5)
     R.fuses(ship, (rooms._hw(HULL, 9.05, .32, .14)-.03, y(9.05), .28), (-1, 0, 0))
@@ -366,18 +370,18 @@ def washroom(ship):
     ship.solid(((x-2.1)/2, y(s1), FLOOR+H/2), (2.1+x, .08, H))
     ship.room("washroom", "Washroom", (-1.95, y(s0), FLOOR), (x-.04, y(s1), CEIL), 0)
     ship.data["rooms"].insert(0, ship.data["rooms"].pop())      # first, because it stands inside another room
-    ins.join(R.toilet().at(-1.42, y(s0)+.012, FLOOR))
-    ship.solid((-1.42, y(s0)+.31, FLOOR+.22), (.42, .62, .44), kind="furniture")
+    ins.join(R.toilet().at(-1.60, y(s0)+.012, FLOOR))
+    ship.solid((-1.60, y(s0)+.31, FLOOR+.22), (.42, .62, .44), kind="furniture")
     f = R.panel_frame((-1.93, y(15.23), FLOOR), (1, 0, 0))
-    ins.join(R.cabinet(.56, .84, .40, [(1, 1, "door")], R.SHELL, "bare", bowl=0), f)
-    ship.solid((-1.72, y(15.23), FLOOR+.42), (.42, .56, .84), kind="furniture")
-    ins.join(R.mirror(.40, .50), side_frame(15.23, .30, -1, .012)).join(R.shelf(.44, .10, R.SHELL, .03), side_frame(15.23, -.06, -1))
+    ins.join(R.cabinet(.56, .84, .36, [(1, 1, "door")], R.SHELL, "bare", bowl=0), f)
+    ship.solid((-1.74, y(15.23), FLOOR+.42), (.38, .56, .84), kind="furniture")
+    ins.join(R.mirror(.40, .50), R.lean(lambda s, z: side_frame(s, z, -1, .002)[:3, 3], 15.23, .30, .42, .54)).join(R.shelf(.44, .10, R.SHELL, .03), side_frame(15.23, -.06, -1))
     if fine():
         ins.join(R.on_wall(R.bent_plate(1.36, 1.55, R.SHELL), HULL, 14.87, .0, True))            # pale wall panels
         g = R.panel_frame((-1.38, y(s0)+.001, FLOOR), (0, 1, 0))
         zs = np.linspace(.10, H-.05, 9)                                 # one pale board over the whole end, up along the curve of the hull
         ins.join(P.slab([(-.50, zs[-1]), (-.50, zs[0])]+[(rooms._hw(HULL, s0+.01, FLOOR+z, .14)-1.38-.03, z) for z in zs], 0, .030, R.SHELL), g).join(R.towel(.26).at(-.34, 1.12, .030), g)
-        ins.join(P.lathe([(.05, -.05), (.055, -.048), (.055, .048), (.05, .05), (.02, .05), (.02, -.05), (.05, -.05)], V.PALE, 28).moved(chain(g, T(.33, .78, .093), rot("y", 90)))).join(V.grip(.14, STEEL, .008, .062).at(.33, .78, .030), g)
+        ins.join(P.lathe([(.05, -.05), (.055, -.048), (.055, .048), (.05, .05), (.0075, .05), (.0075, -.05), (.05, -.05)], V.PALE, 28).moved(chain(g, T(.33, .78, .093), rot("y", 90)))).join(V.grip(.14, STEEL, .008, .062).at(.33, .78, .030), g)
         ins.join(P.lathe([(.030, 0), (.033, .01), (.033, .09), (.014, .105), (.014, .125), (0, .128)], pal("#3E6E6A", .3), 24).moved(chain(side_frame(15.23, -.06, -1), T(-.14, 0, .05), R.UPRIGHT)))
         ins.join(R.mug(V.PALE, .032, .08).moved(chain(side_frame(15.23, -.06, -1), T(.12, 0, .05), R.UPRIGHT)))
     ship.term("term_washroom", (-1.6, y(15.2), -.3), "wash", (1, 0, 0))
@@ -404,7 +408,7 @@ def cabin(ship):
         ins.join(P.tube([(-1.045, y(17.92), z), (-1.045, y(17.92), z+.20), (-1.045, y(19.18), z+.20), (-1.045, y(19.18), z)], .013, V.TITAN, 12, .05))    # rail that keeps the sleeper in
         ins.join(P.tube([(-1.045, y(17.92), z+.11), (-1.045, y(19.18), z+.11)], .008, V.TITAN, 10))
     for s in (17.385, 19.255):
-        ins.join(P.rod((-1.055, y(s), FLOOR+.80), (-1.055, y(s), CEIL), .020, V.TITAN, 14)).join(F.flange(.020, V.TITAN).turned("x", 180).at(-1.055, y(s), CEIL))
+        ins.join(P.rod((-1.035, y(s), FLOOR), (-1.035, y(s), CEIL), .020, V.TITAN, 14)).join(F.flange(.020, V.TITAN).turned("x", 180).at(-1.035, y(s), CEIL)).join(F.flange(.020, V.TITAN).at(-1.035, y(s), FLOOR))
         ins.join(P.box(.70, .03, .05, V.TITAN, .005, (-1.40, y(s), .39)))
     ship.solid((-1.42, y(18.32), .05), (.74, 1.92, .85), kind="furniture")
     ins.join(F.ladder(1.80, .30, V.ORANGE, .28).turned("z", 90).at(-.995, y(17.64), FLOOR))
@@ -443,10 +447,10 @@ def cockpit(ship):
         for port in (False, True):
             for t in (20.05, 20.75, 21.40):                             # ribs from the floor to the rail
                 qs = np.linspace(Q(t, f, port), CANOPY[3 if port else 2], 14)
-                ins.join(P.tube([HULL.point(t, q, -.10) for q in qs], .026, V.TITAN, 12))
+                ins.join(P.tube([HULL.point(t, q, -.10) for q in qs]+[HULL.point(t, qs[-1], -.015)], .026, V.TITAN, 12))
             for t0, t1 in ((20.09, 20.71), (20.79, 21.36)):
                 for z, h in ((-.58, .36), (-.14, .38)):
-                    ins.join(R.on_wall(R.bent_plate(t1-t0-.06, h) if z < -.3 else R.quilt(t1-t0-.06, h), HULL, (t0+t1)/2, z, port, .10, .004))
+                    ins.join(R.on_wall(R.bent_plate(t1-t0-.06, h) if z < -.3 else R.quilt(t1-t0-.06, h), HULL, (t0+t1)/2, z, port, .09, -.002))
     rooms.partition(ship, HULL, b, FLOOR, .12, mats=("composite", "composite"))
     # close the space between the dash and the front of the glass, or the pilot sees into the nose
     ins.join(rooms.floor(HULL, 21.7, 23.4, .02, .05, "composite", step=.25))

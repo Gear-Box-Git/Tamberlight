@@ -1,7 +1,7 @@
 """Furniture for the Meridian's passengers: seats by the row, railings, the bar, the crane in the hold and the thrust chamber."""
 import math
 import numpy as np
-from shipkit import prims, Mesh, T, chain, detail, fine, fittings as F, rot
+from shipkit import prims, Mesh, T, chain, detail, fine, fittings as F, parts as K, rot
 from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
 from arc_44 import fitout as R, volt as V
 from arc_44.fitout import P
@@ -42,10 +42,10 @@ def bench_seat(crew=False):
         for sg in (-1, 1):
             m.join(P.tube([(sg*.20, -.17, .39), (sg*.31, -.17, .39), (sg*.31, -.17, .64)], .016, V.TITAN, 12, .04)).join(F.pad(.065, .34, .045, BLACK, .015, k=1, mid=2).at(sg*.31, -.03, .640))
             m.join(P.slab([(0, -.022), (.24, -.022), (.24, .022), (0, .022)], 0, .003, R.WEB).moved(chain(T(sg*.25, -.14, .500), rot("z", 90-90*sg), rot("z", -20*sg))))
-        return m.join(P.box(.06, .065, .016, STEEL, .004, (0, -.055, .502)))
+        return m.join(P.box(.06, .065, .016, STEEL, .004, (0, -.055, .488)))
     m.add([(-.24, -.17, .50), (-.24, -.12, .50), (.24, -.12, .50), (.24, -.17, .50)], [(3, 2, 1, 0)], R.WEB).join(P.box(.05, .055, .012, STEEL, 0, (0, -.145, .502)))
     q = np.interp(.80, path[:, 1], range(k))                     # what the person behind looks at: a folded table
-    return m.join(P.box(.36, .020, .52, R.HARD).turned("x", 11).at(0, np.interp(q, range(k), path[:, 0])-.037, .80))
+    return m.join(P.box(.36, .020, .52, R.HARD).turned("x", 11).at(0, np.interp(q, range(k), path[:, 0])-.012, .80))
 
 
 def seat_row(xs, pitch=.6):
@@ -55,7 +55,7 @@ def seat_row(xs, pitch=.6):
         m.join(seat, T(x, 0, 0))
     m.join(P.box(xs[-1]-xs[0]+pitch+.05, .10, .05, V.TITAN, 0, (0, -.13, .375)))
     for x in (xs[0], xs[-1]):
-        m.join(P.box(.05, .10, .34, V.TITAN, 0, (x, -.13, .18))).join(P.box(.07, .34, .03, V.TITAN, 0, (x, -.02, .015)))
+        m.join(P.box(.05, .10, .36, V.TITAN, 0, (x, -.13, .19))).join(P.box(.07, .34, .03, V.TITAN, 0, (x, -.02, .015)))
     for x in [xs[0]-pitch/2]+[x+pitch/2 for x in xs]:
         m.join(P.box(.035, .035, .27, V.TITAN, 0, (x, -.17, .52))).join(P.box(.05, .30, .03, BLACK, 0, (x, -.03, .665)))
     return m
@@ -97,7 +97,7 @@ def table(w, l, h=.74, legs=1):
     """Table with a rounded top, w along X, on a bolted column."""
     m = P.slab(P.rounded(w, l, .07, 6), h-.032, h, "composite").join(P.ring(P.rounded(w+.012, l+.012, .076, 6), P.rounded(w-.002, l-.002, .069, 6), h-.036, h+.004, V.TITAN))
     for x in ([0] if legs == 1 else [-w*.3, w*.3]):
-        m.join(P.lathe([(.19, 0), (.19, .012), (.06, .03), (.040, .07), (.040, h-.10), (.09, h-.045), (.09, h-.034)], V.TITAN, 28).at(x, 0, 0))
+        m.join(P.lathe([(.19, 0), (.19, .012), (.06, .03), (.040, .07), (.040, h-.10), (.09, h-.045), (.09, h-.026)], V.TITAN, 28).at(x, 0, 0))
         m.join(V.bolts([(x+.155*math.cos(a), .155*math.sin(a), .013) for a in np.arange(.4, 6.2, 1.047)], .011, .008))
     return m
 
@@ -124,6 +124,79 @@ def jump_bench(l, mat=PAD):
     for x in (-l*.38, l*.38):
         m.join(P.tube([(x, .10, .012), (x, .395, .34)], .014, V.TITAN, 12)).join(P.box(.06, .08, .016, V.TITAN, .004, (x, .10, .008))).join(P.box(.05, .02, .09, V.TITAN, .004, (x, .400, .33)))
     return m.join(P.rod((-l/2, .412, .022), (l/2, .412, .022), .012, STEEL, 12))
+
+
+# ---------------------------------------------------------------- hall and lobby
+def sign(words, w=.9, h=.17, mat=None):
+    """White words on a red board in the wall frame, middle on the origin."""
+    m = P.box(w+.03, h+.03, .02, V.TITAN, .003, (0, 0, .010)).join(P.box(w, h, .012, mat or V.REDP, 0, (0, 0, .020)))
+    return m.join(K.letters(words, h*.58, V.PALE).at(0, 0, .0285))
+
+
+def case(w, h, d, mat):
+    """Suitcase standing on z = 0, its handle up, w along X."""
+    m = P.box(w, d, h, mat, .012, (0, 0, h/2)).join(P.box(w+.006, .012, h+.006, DARK, 0, (0, 0, h/2)))
+    m.join(V.grip(min(.18, w*.4), BLACK, .009, .030).at(0, 0, h))
+    for x in (-w*.3, w*.3):
+        m.join(P.box(.035, d+.008, .05, STEEL, 0, (x, 0, h-.05)))
+    return m
+
+
+def luggage_rack(ship, at, faces, w=1.5, d=.46, h=1.62):
+    """Two shelves of tube with a bar in front, for the big cases, some already on it."""
+    m = Mesh()
+    for x in (-w/2, w/2):
+        m.join(P.tube([(x, 0, .02), (x, h, .02), (x, h, d), (x, 0, d)], .018, V.ORANGE, 10, .06))
+    for z in (.10, .86):
+        m.join(P.box(w, .022, d-.02, "grate", 0, (0, z, d/2+.01)))
+        for q in (.03, d-.01):
+            m.join(P.box(w, .045, .02, V.TITAN, 0, (0, z-.005, q)))
+        m.join(P.rod((-w/2, z+.16, d), (w/2, z+.16, d), .011, V.ORANGE, 10))
+    up = lambda x, z, turn=0: chain(T(x, z, d*.5), R.UPRIGHT, rot("z", turn))
+    for x, z, s, c in ((-.45, .113, (.50, .60, .24), "#8C2A22"), (.18, .113, (.44, .52, .22), "#3C4650"), (-.38, .873, (.56, .38, .22), "#C6A24A"), (.34, .873, (.48, .34, .20), "#5B6A5C")):
+        m.join(case(*s, pal(c, .6)), up(x, z, 4 if x > 0 else -3))
+    ship.inside.join(m, R.panel_frame(at, faces))
+    R.box_solid(ship, at, faces, w+.04, h, d+.02)
+
+
+def deck_plan(hull, w=2.0):
+    """The ship from above on a white board in the wall frame: rooms in their own greys, the seats, both stairs and a red spot at the lobby."""
+    k, h = w/96, .62
+    m = P.box(w+.06, h+.06, .02, V.TITAN, .004, (0, 0, .010)).join(P.box(w, h, .010, V.PALE, 0, (0, 0, .020)))
+    X = lambda s: (s-46)*k
+    def strip(a, b, mat, z, e=0.0):
+        s = np.linspace(a, b, max(2, round((b-a)/5)+1))
+        o = [(X(v), -(hull.half_width(v, 0)-e)*k-.03) for v in s]+[(X(v), (hull.half_width(v, 0)-e)*k-.03) for v in s[::-1]]
+        return P.slab(o, .024, z, mat)
+    m.join(strip(6, 87.5, pal(V.INK, .5), .0265))
+    for a, b, c in ((17.5, 24.5, V.REDP), (24.8, 27.3, pal("#8FA3AD")), (27.6, 49.9, pal("#B9B6AE")), (50.1, 57.4, V.LINEP), (57.6, 63.4, pal("#8FA3AD")), (63.6, 71, pal("#B9B6AE"))):
+        m.join(strip(a, b, c, .0290, .5))
+    for r in range(0, 18, 2):
+        for x in (-3, 0, 3):
+            m.join(P.box(1.2*k, 1.9*k, .006, pal(V.INK, .5), 0, (X(29.3+1.18*r), x*k-.03, .029)))
+    m.join(P.lathe([(.020, .029), (.020, .034), (0, .034)], V.REDP, 14).at(X(55), -.03, 0)).join(P.lathe([(.011, .034), (0, .0365)], V.PALE, 10).at(X(55), -.03, 0))
+    return m.join(R.raised(K.letters("MERIDIAN 12", .062, V.REDP), .006).at(-w*.30, h/2-.075, .024)).join(K.letters("YOU ARE HERE", .040, pal(V.INK, .5)).at(X(55), -h/2+.095, .0255))
+
+
+def lobby_things(ship, hull, y, z, s0):
+    ins, wall = ship.inside, lambda s, up, sg: R.panel_frame((sg*3.40, y(s), z+up), (-sg, 0, 0))
+    ins.join(deck_plan(hull), wall(59.3, 1.72, -1))
+    ins.join(sign("BAR AND CABIN  UP THE STAIRS", 1.9, .15).at(0, 0, 0), wall(59.3, 1.72, 1))
+    f = R.panel_frame((0, y(s0)+.09, z+2.33), (0, 1, 0))
+    ins.join(sign("HOLD", .50, .085, pal(V.INK, .5)), f)
+    for s in (58.2, 60.4):                                       # breathing masks behind a pull-down front
+        g = wall(s, 1.72, 1)
+        ins.join(P.box(.42, .30, .13, V.LINEP, .012, (0, 0, .065)).join(R.plate(.36, .24, R.SHELL, .010, .02, 0).at(0, 0, .130)).join(V.grip(.14, V.REDP, .008, .03).at(0, -.07, .140)).join(K.letters("AIR", .060, V.REDP).at(0, .035, .1415)), g)
+
+
+def hall_things(ship, hull, y, z, top, s0, s1):
+    ins = ship.inside
+    for sg in (1, -1):
+        luggage_rack(ship, (sg*3.62, y(s0)+.065, z), (0, 1, 0))
+        ins.join(jump_bench(1.62, PIPE), R.panel_frame((sg*2.35, y(s1)-.055, z), (0, -1, 0)))
+        ship.solid((sg*2.35, y(s1)-.28, z+.25), (1.62, .44, .5), kind="furniture")
+        ins.join(sign("CREW ONLY" if sg < 0 else "BOARDING  DOWN", 1.0, .13), R.panel_frame((sg*2.35, y(s1)-.055, z+1.72), (0, -1, 0)))
+    ins.join(sign("CABIN", .70, .15), R.panel_frame((0, y(s0)+.055, z+1.85), (0, 1, 0)))
 
 
 # ---------------------------------------------------------------- the bar
@@ -193,13 +266,13 @@ def crane(ship, x, y0, y1, yb, z):
         ins.join(P.box(.12, .74, .12, V.LINEP, .015, (sg*x, yb, z-.225)))                     # end trucks with their wheels
         for q in (-.26, .26):
             for e in (-1, 1):
-                ins.join(P.cyl(.045, .034, STEEL, 24, bevel=.004).turned("y", 90).at(sg*x+(.016 if e > 0 else -.050), yb+q, z-.097)).join(P.box(.012, .10, .17, DARK, .003, (sg*x+e*.060, yb+q, z-.15)))
+                ins.join(P.cyl(.045, .040, STEEL, 24, bevel=.004).turned("y", 90).at(sg*x+(.016 if e > 0 else -.056), yb+q, z-.101)).join(P.box(.012, .10, .17, DARK, .003, (sg*x+e*.060, yb+q, z-.15)))
     ins.join(beam(-x-.06, x+.06, 1.2).turned("z", -90).at(0, yb, z-.28))
     t, b = .55, z-.28
     for e in (-1, 1):
         ins.join(P.box(.40, .014, .24, DARK, .004, (t, yb+e*.095, b-.17)))
         for q in (-.13, .13):
-            ins.join(P.cyl(.045, .034, STEEL, 24, bevel=.004).turned("x", 90).at(t+q, yb+(.050 if e > 0 else -.016), b-.10))
+            ins.join(P.cyl(.045, .034, STEEL, 24, bevel=.004).turned("x", 90).at(t+q, yb+(.050 if e > 0 else -.016), b-.104)).join(P.rod((t+q, yb+e*.045, b-.104), (t+q, yb+e*.096, b-.104), .016, STEEL, 12))
     ins.join(P.box(.52, .30, .24, V.LINEP, .03, (t, yb, b-.36))).join(prims.cyl(.10, .30, DARK, 32, bevel=.01).turned("y", 90).at(t-.52, yb, b-.36))
     for q in (-.44, -.38, -.32):
         ins.join(P.lathe([(.10, -.004), (.112, -.004), (.112, .004), (.10, .004)], DARK, 32).turned("y", 90).at(t+q, yb, b-.36))

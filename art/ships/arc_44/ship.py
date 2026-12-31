@@ -80,25 +80,25 @@ def outside(ship, skin, wing_uv, fin_uv):
         for q0, q1 in ((.392, .412), (.588, .608)):
             skin.vent(skin.cut(a, b, q0, q1), .05, 9)
 
-    # legs: nose leg folds forward under the dash, main legs fold aft beside the engine
+    # legs: nose leg folds forward under the dash, main legs fold aft and in, where the hull is deep enough for a wheel
     nose_s, main_s = ORIGIN+5.89, ORIGIN-4.18
-    qn = V.q_below(HULL, 15.0, .24)
+    qn = V.q_below(HULL, 15.0, .29)
     for sg, side in ((1, "right"), (-1, "left")):
-        hole = skin.cut(14.25, 15.85, *((0, qn) if sg > 0 else (1-qn, 1)))
+        hole = skin.cut(14.25, 15.98, *((0, qn) if sg > 0 else (1-qn, 1)))
         skin.cover(f"gear_door_nose_{side}", hole, "gear", 95, "high" if sg > 0 else "low", 0, .35)
-        q = sorted((V.q_below(HULL, 3.6, sg*.80), Q(3.6, -.62, sg < 0)))
+        q = sorted((V.q_below(HULL, 3.6, sg*.68), Q(3.6, -.62, sg < 0)))
         hole = skin.cut(2.65, 4.72, *q)
-        skin.well(hole, .55)
+        skin.well(hole, .75, top=-.03)
         skin.cover(f"gear_door_{side}", hole, "gear", 80, "high" if sg > 0 else "low", 0, .35)
         leg = ship.part(f"gear_{side}", (sg*1.092, y(main_s), -.52))
         leg.join(P.gear_leg(-GROUND-.52, 1, .27, .17, .055, .21))
-        ship.moves(leg, "gear", turn=-86, axis="x", start=.3, end=1, rest=1)
+        V.fold(ship, leg, (-sg*.232, -1.16, .16), .36)
         ship.foot(f"gear_{side}", (sg*1.092, y(main_s), GROUND))
-    skin.well((14.25, 15.85, 0, qn), .5)
-    skin.well((14.25, 15.85, 1-qn, 1), .5)
+    skin.well((14.25, 15.98, 0, qn), .5, top=-.385)
+    skin.well((14.25, 15.98, 1-qn, 1), .5, top=-.385)
     leg = ship.part("gear_nose", (0, y(nose_s), -.52))
     leg.join(P.gear_leg(-GROUND-.52, 2, .22, .11, .05, .24))
-    ship.moves(leg, "gear", turn=86, axis="x", start=.3, end=1, rest=1)
+    ship.moves(leg, "gear", turn=-86, axis="x", start=.3, end=1, rest=1)
     ship.foot("gear_nose", (0, y(nose_s), GROUND))
 
     # lift engines behind flush covers
@@ -130,7 +130,7 @@ def outside(ship, skin, wing_uv, fin_uv):
         ship.engine(f"engine_tip_up_{side}", (sg*tip[0], tip[1], tip[2]+.1), (0, 0, 1), .05, "small")
         ship.engine(f"engine_tip_down_{side}", (sg*tip[0], tip[1], tip[2]-.1), (0, 0, -1), .05, "small")
         for a, b in ((8.6, DOOR[0]), DOOR[:2], (DOOR[1], 14.1)):
-            bit = V.strake(HULL, STRAKE, a+.01, b-.01, -.35)
+            bit = V.strake(HULL, STRAKE, a+.01, b-.01, -.35, tips=(a == 8.6, b == 14.1))
             if sg > 0 and a == DOOR[0]:                                 # this length swings out with the door
                 door = next(p for p in ship.parts if p.name == "door_entry")
                 door.join(bit.at(*[-c for c in door.pivot]))
@@ -159,11 +159,11 @@ def outside(ship, skin, wing_uv, fin_uv):
     for port in (False, True):
         skin.say("HALLORAN VOLT", 12.85, .03, port, .19, V.PALE)
         skin.say("ARC 44", 7.2, .02, port, .34, V.PALE)
-        skin.say("RESCUE", 14.7, .10, port, .055, V.LINEP)
+        skin.say("RESCUE", 14.7, .055, port, .055, V.LINEP)
         V.hatch(skin, 5.2, .10, port, .52, .34, "FUEL")
         V.hatch(skin, 14.7, -.14, port, .34, .22, "PULL TO OPEN")
     V.door_outline(skin, DOOR)
-    F.door_button(ship, "door_entry", (HULL.half_width(8.95, -.68)+.155, y(8.95), -.68), (1, 0, 0), V.ORANGE, .14)
+    V.button(ship, "door_entry", (HULL.half_width(8.95, -.68)+.155, y(8.95), -.68), (1, 0, 0), V.ORANGE, .14)
     if fine():
         out.join(P.rod((0, y(18.4), -.51), (0, y(19), -.53), .012, STEEL, 12))
         out.join(P.lathe([(.034, 0), (.026, .05), (.012, .09)], V.TITAN, 20).moved(P.between((0, y(18.5), -.513), (0, y(19), -.53))))
@@ -188,18 +188,18 @@ def inside(ship, skin):
     skin.cut(*DOOR)
     ship.outside.join(HULL.jamb(*DOOR, .14, V.COMP))
     V.airstair(ship, skin, "door_entry", DOOR, FLOOR, GROUND, ("cabin", "outside"))
-    R.room(ship, HULL, "engine_bay", "Engine bay", BAY, CABIN, FLOOR, CEIL, 0)
+    legs = [(BAY, 4.86, *sorted((V.q_below(HULL, 4.4, -.9 if p else .9), Q(4.4, -.20, p)))) for p in (False, True)]             # open behind the casings, where the legs swing
+    R.room(ship, HULL, "engine_bay", "Engine bay", BAY, CABIN, FLOOR, CEIL, 0, floors=((BAY, 4.85, .72), (4.85, CABIN, 0)), holes=legs)
     port = skin.porthole(8.1, .45, .5, .3, True)
     R.room(ship, HULL, "cabin", "Cabin", CABIN, COCKPIT, FLOOR, CEIL, 0, holes=[DOOR, port])
     ins.join(HULL.jamb(*port, .15, V.COMP)).join(R.porthole_trim(HULL, 8.1, .45, .5, .3, True))
-    R.partition(ship, HULL, BAY, FLOOR, CEIL, clad=(0, 0))
-    R.partition(ship, HULL, CABIN, FLOOR, CEIL, [dict(name="door_bay", x=0, w=.8, h=1.96, joins=("engine_bay", "cabin"), airtight=True)])
-    R.partition(ship, HULL, COCKPIT, FLOOR, CEIL, [dict(name="door_cockpit", x=0, w=.8, h=1.96, joins=("cabin", "cockpit"), airtight=True)])
+    R.partition(ship, HULL, BAY, FLOOR, CEIL, clad=(0, 0), gaps=((-1.0, .5, .62), (1.0, .5, .62)))      # the legs fold up through here, behind the casings
+    R.partition(ship, HULL, CABIN, FLOOR, CEIL, [dict(name="door_bay", x=0, w=.8, h=1.96, cut=(.13, .16), joins=("engine_bay", "cabin"), airtight=True)])
+    R.partition(ship, HULL, COCKPIT, FLOOR, CEIL, [dict(name="door_cockpit", x=0, w=.8, h=1.96, cut=(.13, .16), joins=("cabin", "cockpit"), airtight=True)])
 
     # ---- engine bay: casings over the legs and lift engines, machines on them and forward of them
     for sg in (1, -1):
-        f = R.panel_frame((sg*1.12, y(4.97), FLOOR), (-sg, 0, 0))
-        ins.join(R.cabinet(1.62, .82, .48, [(1, 3, "slats")], top=V.TITAN), f)
+        R.casing(ship, (sg*1.12, y(4.97), FLOOR), (-sg, 0, 0), 1.62, .82, .48, [(1, 3, "slats")], lambda p: p[1] > y(4.2) and abs(p[0]) < 1.10 and p[2] > FLOOR+.072)
         ship.solid((sg*.9, y(4.96), -.36), (.54, 1.64, .84), kind="furniture")
     top = FLOOR+.82
     R.unit(ship, "engines", (0, y(BAY)+.06, FLOOR), (0, 1, 0), .9, 1.5, .36)
@@ -263,12 +263,12 @@ def inside(ship, skin):
 def cockpit(ship, skin):
     ins = ship.inside
     a, b = COCKPIT, DASH
-    ins.join(rooms.floor(HULL, a, b, FLOOR, .07, "grate"))
+    ins.join(rooms.floor(HULL, a, b, FLOOR, .07, "grate", hole=(14.24, b, -.275, .275)))     # the nose leg folds up under the dash
     ship.room("cockpit", "Cockpit", (-.62, y(a), FLOOR), (.62, y(b), CEIL), 0)
     rooms.sheet(ship, (-1.1, y(a)), (1.1, y(b)), FLOOR-.06, .12)
     R.side_solids(ship, HULL, a, b, FLOOR, .3, .14, 1.2)
     # walls from below the floor to the canopy rail, and the roof behind the glass
-    s = HULL.lines(.3, (12.0,), a, b)
+    s = HULL.lines(.15, (12.0,), a, b)
     for q0, q1 in ((.09, CANOPY[2]), (CANOPY[3], .91)):
         ins.join(HULL.skin(s, list(np.linspace(q0, q1, 19)), "composite", None, out=-.09).flipped())
     ins.join(HULL.skin([a, 12.0], list(np.linspace(CANOPY[2], CANOPY[3], 33)), "composite", None, out=-.09).flipped())
@@ -276,11 +276,11 @@ def cockpit(ship, skin):
         for sg in (False, True):
             qs = np.linspace(Q(13, FLOOR, sg), CANOPY[3 if sg else 2], 18)
             for t in (12.62, 13.4, 14.2):                               # ribs from the floor to the rail
-                ins.join(P.tube([HULL.point(t, q, -.10) for q in qs], .024, V.TITAN, 12))
+                ins.join(P.tube([HULL.point(t, q, -.10) for q in qs]+[HULL.point(t, qs[-1], -.015)], .024, V.TITAN, 12))
             for t0, t1 in ((12.70, 13.32), (13.48, 14.12)):
                 for z, h in ((-.42, .44), (.05, .36)):
-                    ins.join(R.on_wall(R.bent_plate(t1-t0-.06, h) if z < 0 else R.quilt(t1-t0-.06, h), HULL, (t0+t1)/2, z, sg, .10, .004))
-    rooms.partition(ship, HULL, b, FLOOR, .34, mats=("composite", "composite"))
+                    ins.join(R.on_wall(R.bent_plate(t1-t0-.06, h) if z < 0 else R.quilt(t1-t0-.06, h), HULL, (t0+t1)/2, z, sg, .09, .003))
+    R.partition(ship, HULL, b, FLOOR, .34, clad=(0, 0), gaps=((0, .55, .40),))
     ins.join(rooms.floor(HULL, b-.06, CANOPY[1]-.01, .02, .05, "composite", step=.25))     # shelf under the front glass
     R.nose_wall(ship, HULL, CANOPY[1]-.012, -.02)
     for sg in (1, -1):                                                  # front lift engines, cased beside the way in
@@ -304,8 +304,10 @@ def cockpit(ship, skin):
         ship.term("term_"+name, (x, y(14.57), .06), use, (0, -1, 0), 1.8)
     ins.join(R.lights(5, .035).at(0, -.022, .002), f)
     R.pedals(ship, 0, y(14.62), -.10)
-    g = P.box(.58, .74, .41, "composite", .02, (0, y(14.59), FLOOR+.205))     # cover over the nose leg, and a rest for the heels
+    g = P.box(.60, .75, .41, "composite", .02, (0, y(14.595), FLOOR+.205))     # cover over the nose leg, and a rest for the heels
     g.join(R.plate(.52, .66, V.TITAN, .008, .02).at(0, y(14.59), FLOOR+.41)).join(R.louvre(.36, .18), R.panel_frame((0, y(14.22), FLOOR+.21), (0, -1, 0)))
+    v = np.asarray(g.v)                                                 # open below and ahead
+    g.f = [f for f in g.f if v[list(f[0])][:, 2].max() > FLOOR+.03 and v[list(f[0])][:, 1].min() < y(14.94)]
     ins.join(g)
     ship.solid((0, y(14.59), FLOOR+.2), (.58, .74, .42), kind="furniture")
     for sg in (1, -1):                                                  # canopy rail handles

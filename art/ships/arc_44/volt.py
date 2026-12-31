@@ -6,7 +6,7 @@ the vents, red heat panels, white nose with a yellow ring, and orange handles on
 import contextlib
 import math
 import numpy as np
-from shipkit import mesh, Mesh, T, chain, detail, fine, fittings as F, parts as K, prims, rooms, rot
+from shipkit import guns, mesh, Mesh, T, chain, detail, fine, fittings as F, parts as K, prims, rooms, rot
 from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
 
 
@@ -42,6 +42,8 @@ class Prims:
 
 
 def sides(n, r=0):
+    if spare() and .5 < r < .8:
+        return round(n*.8)
     return n if n < 8 or r > .5 else max(7, round(n*min(1, mesh.ROUND*1.15)))
 
 
@@ -56,11 +58,15 @@ P = Prims()
 @contextlib.contextmanager
 def spare_kit():
     """Doors, legs and pads from the shared kit are drawn with these round shapes too while this is open."""
+    was = F.collar, F.flange
+    ring = lambda r, mat, w: P.lathe([(r+w, 0), (r+w, .010), (r, .016)], mat, 16)
     try:
         K.P = F.P = rooms.P = P
+        F.collar, F.flange = (lambda r, mat=STEEL, wide=None: ring(r, mat, wide or r)), (lambda r, mat=STEEL: ring(r, mat, r))
         yield
     finally:
         K.P = F.P = rooms.P = prims
+        F.collar, F.flange = was
 
 
 INK, RED, WHITE, LINE = "#1B1A1A", "#6E1212", "#F0EFEC", "#D9B52F"
@@ -190,6 +196,7 @@ class Skin:
     def __init__(self, ship, hull, regs, step=.35, around=52, seams=(), rows=(), split=None, big=1.0):
         self.ship, self.hull, self.regs, self.split = ship, hull, regs if isinstance(regs, tuple) else (regs,), split
         self.step, self.around, self.holes, self.seams, self.rows, self.big = step, around, [], list(seams), list(rows), big
+        self.words, self.screws, self.lines = [], [], None
 
     def uv(self, s):
         return self.regs[self.split is not None and s >= self.split].uv
@@ -207,8 +214,30 @@ class Skin:
         q = h.qlines(int(self.around/(1, 1.8, 3.4)[k]), [e for c in self.holes for e in c[2:]]+(self.rows if k == 0 else []))
         for reg, part in zip(self.regs, (s,) if not self.split else ([v for v in s if v <= self.split], [v for v in s if v >= self.split])):
             self.ship.outside.join(h.skin(part, q, "paint", reg.uv, holes=self.holes))
+        self.lines = s, q
+        for say in self.words:
+            self.write(*say)
+        for m, a, b in self.screws:
+            f = on_hull(h, a, b)
+            f[:3, 3] = self.flat(a, b)
+            self.ship.outside.join(m, f)
         if fine():
             self.gaps(s, q)
+
+    def flat(self, s, q):
+        """On the flat faces of the skin, which cut the corners of the true curve."""
+        (i, x), (j, y) = ((min(max(int(np.searchsorted(x, v))-1, 0), len(x)-2), x) for x, v in zip(self.lines, (s, q)))
+        a, c, d, e = x[i], x[i+1], y[j], y[j+1]
+        t, u = (s-a)/(c-a), (q-d)/(e-d)
+        p = [np.array(self.hull.point(*k)) for k in ((a, d), (c, d), (a, e), (c, e))]
+        return (p[0]*(1-t)+p[1]*t)*(1-u)+(p[2]*(1-t)+p[3]*t)*u
+
+    # the skin as something to lay things on, see lay()
+    def perimeter(self, s):
+        return self.hull.perimeter(s)
+
+    def point(self, s, q, out=0.0):
+        return self.flat(s, q)+np.subtract(self.hull.point(s, q, out), self.hull.point(s, q))
 
     def gaps(self, s_lines, q_lines):
         h, out, b = self.hull, self.ship.outside, self.big
@@ -225,7 +254,9 @@ class Skin:
             for q in np.arange(.5, n)/n:
                 for e in (-.045*b, .045*b):
                     if .10 < q < .90 and not self.blocked(s+e, q):
-                        out.join(P.lathe([(.0070*b, -.002), (.0055*b, .0022)], EDGE, 5, cap1=True, smooth=False), on_hull(h, s+e, float(q)))
+                        f = on_hull(h, s+e, float(q))
+                        f[:3, 3] = self.flat(s+e, q)
+                        out.join(P.lathe([(.0070*b, -.002), (.0055*b, .0022)], EDGE, 5, cap1=True, smooth=False), f)
         for q in self.rows:
             for a, c in zip(s_lines, s_lines[1:]):
                 e = w/h.perimeter((a+c)/2)
@@ -236,7 +267,16 @@ class Skin:
         if detail() == 2:
             return
         g = sliced(K.letters(text, high, mat), .25, max(.02, min(.06*max(1, self.big), high/3)))
-        (to or self.ship.outside).join(lay(g, self.hull, s, self.hull.q_at(s, z, port), out))
+        at = g, s, self.hull.q_at(s, z, port), out
+        if to:
+            to.join(lay(g, self.hull, *at[1:]))
+        elif self.lines:
+            self.write(*at)
+        else:
+            self.words.append(at)                                 # once the skin is there
+
+    def write(self, g, s, q, out):
+        self.ship.outside.join(lay(g, self, s, q, out))
 
     def number(self, text, patch, high=.55):
         """Race number on both of its white squares, with the square's edge and fixings."""
@@ -287,17 +327,27 @@ class Skin:
         """Dark box behind a hole so you cannot see into the ship, with frames and pipes. depth in metres up from the belly."""
         h, (s0, s1, q0, q1) = self.hull, hole
         out = self.ship.outside
-        out.join(h.jamb(*hole, .06, DARK))
+        edge = h.jamb(*hole, .06, DARK)
+        if q0 == 0 or q1 == 1:                                   # nothing along the keel, where the other half begins
+            edge.f = [f for f in edge.f if max(abs(edge.v[k][0]) for k in f[0]) > .003]
+        out.join(edge)
         if detail() == 2:
             return
         p = np.array([h.point(s, q, -.05) for s in (s0, s1) for q in (q0, q1)])
         lo, hi = p.min(0), p.max(0)
         hi[2] = top if top is not None else lo[2]+depth
         c, d = (lo+hi)/2, hi-lo
-        m = P.box(*d, mat).flipped()
-        n = [i for i, f in enumerate(m.f) if np.mean([m.v[k][2] for k in f[0]]) > -d[2]/2+1e-6]   # open below
-        m.f = [m.f[i] for i in n]
-        out.join(m, T(*c))
+        n = 9                                                    # walls start at the skin and run straight up, open below
+        rows = [[np.array(h.point(s, q, -.05)) for q in np.linspace(q0, q1, n)] for s in (s0, s1)]
+        v = [tuple(p) for r in rows for p in r]+[(p[0], p[1], hi[2]) for r in rows for p in r]
+        f = [(2*n+j, 2*n+j+1, 3*n+j+1, 3*n+j) for j in range(n-1)]+[(j, j+1, 2*n+j+1, 2*n+j) for j in range(n-1)]
+        f += [(n+j, n+j+1, 3*n+j+1, 3*n+j) for j in range(n-1)]+[(0, n, 3*n, 2*n)]*(q0 > 0)+[(n-1, 2*n-1, 4*n-1, 3*n-1)]*(q1 < 1)      # two halves that meet on the keel are one space
+        a = np.array(v)
+        for i, k in enumerate(f):                                # all of it faces the middle
+            p = a[list(k)]
+            x = np.cross(p[1]-p[0], p[2]-p[0])+np.cross(p[2]-p[0], p[3]-p[0])
+            f[i] = k if np.dot(x, c-p.mean(0)) > 0 else k[::-1]
+        out.join(Mesh().add(v, f, mat))
         if fine():
             b = self.big
             for y in np.arange(lo[1]+.2*b, hi[1]-.1*b, .42*b):
@@ -344,7 +394,7 @@ class Skin:
         if fine():
             for q in (q0, q1):                                   # screws along the sill
                 for s in np.arange(s0+.1, s1-.05, .16*self.big):
-                    out.join(K.bolt(.006*self.big, .003, STEEL, False), on_hull(h, float(s), q+(.035*self.big if q > .5 else -.035*self.big)/h.perimeter(s), .0))
+                    self.screws.append((K.bolt(.006*self.big, .003, STEEL, False), float(s), q+(.035*self.big if q > .5 else -.035*self.big)/h.perimeter(s)))
 
     def porthole(self, s, z, w, h_, port):
         """A small window with round corners. Returns its hole, to pass on to the lining as well."""
@@ -680,7 +730,7 @@ def tail_end(ship, hull, s, z, r, length, throat=.3):
     out.join(P.tube([(x, y, h) for x, h in edge], .032*r, TITAN, 12))
     if detail() == 2:
         return
-    ball = lambda k, t, back=0.0: np.array([hole[k][0]+(edge[k][0]-hole[k][0])*t, y+d*.95-back, hole[k][1]+(edge[k][1]-hole[k][1])*t])
+    ball = lambda k, t, back=0.0: np.array([hole[k][0]+(edge[k][0]-hole[k][0])*t, y+d*np.interp(1-t, (0, .33, .66, 1), deep)-back, hole[k][1]+(edge[k][1]-hole[k][1])*t])      # on the foil
     at = lambda deg: int(round(deg/360*n)) % n
     out.join(P.tube([tuple(ball(k, .03)) for k in range(0, m)], .02*r, TITAN, 10))
     def bell(k, q, up=0.0):
@@ -688,16 +738,16 @@ def tail_end(ship, hull, s, z, r, length, throat=.3):
         return np.array([way[k][0]*a, q*length-hull.o, z+way[k][1]*a])
     for deg in range(0, 360, 30):                                # straps that hold the foil
         k = at(deg+15)
-        out.join(P.tube([tuple(ball(k, t)) for t in (.03, .3, .64, .98)], .010*r, STEEL, 8))
+        out.join(P.tube([tuple(ball(k, t, .004*r)) for t in (0, .34, .67, 1)], .010*r, STEEL, 8))
     qm = max(.12, (s/length)*.80)
     for deg in (52, 128, 232, 308):                              # steering jacks
         k = at(deg)
         a, b = ball(k, .55), bell(k, qm*.95, .05*r)
-        out.join(P.rod(a, a+(b-a)*.58, .035*r, DARK, 14)).join(P.rod(a+(b-a)*.55, b, .018*r, K.CHROME, 12))
+        out.join(P.rod(a, a+(b-a)*.58, .035*r, DARK, 14)).join(P.rod(a+(b-a)*.30, b, .018*r, K.CHROME, 12))
         out.join(P.box(.10*r, .06*r, .10*r, TITAN, .01*r).at(*a)).join(P.box(.09*r, .07*r, .09*r, TITAN, .01*r).at(*b))
     for deg, mat, w in ((18, BRONZE, .05), (90, STEEL, .04), (162, BRONZE, .05), (198, STEEL, .04), (270, BRONZE, .05), (342, STEEL, .04)):
         k = at(deg)
-        a, b = ball(k, .62), bell(k, qm, .015*r)
+        a, b = ball(k, .62, -.05*r), bell(k, qm, -.008*r)
         out.join(pipe([tuple(a), tuple(a-[0, .35*(s-qm*length), 0]), tuple(b+[way[k][0]*.1*r, 0, way[k][1]*.1*r]), tuple(b)], w*r, mat, .12*r))
 
 
@@ -711,7 +761,7 @@ def lift_engine(r, h):
     if fine():
         m.join(bolts(K.round_about(r*.71, 12, h*.64), r*.04, r*.03))
         for a in (0, 120, 240):
-            m.join(P.tube([(r*.5, 0, h*.72), (r*.95, 0, h*.70), (r*.95, 0, h*.42), (r*.60, 0, h*.38)], r*.06, BRONZE, 10, r*.2).turned("z", a+20))
+            m.join(P.tube([(r*.5, 0, h*.72), (r*.95, 0, h*.70), (r*.95, 0, h*.42), (r*.34, 0, h*.40)], r*.06, BRONZE, 10, r*.2).turned("z", a+20))
             m.join(P.rod((r*.75, 0, h*.62), (r*.40, 0, h*.95), r*.045, STEEL, 10).turned("z", a+70))
     return m
 
@@ -750,7 +800,7 @@ def jets(skin, name, s, q, n=2, r=.05):
         for k in range(n):
             c = at @ T((k-(n-1)/2)*pitch, 0, -deep)
             t = deep+r*.10
-            wall = [(r*1.02, t), (r*.95, t*.75), (r*.72, t*.42), (r*.42, t*.18), (r*.42, 0)]
+            wall = [(r*1.02, t), (r*.95, t*.75), (r*.72, t*.42), (r*.42, t*.18), (r*.42, -t*.2)]          # its foot goes through the floor of the box
             out.join(P.lathe(wall[::-1], [TITAN, TITAN, BRONZE, pal(TINT[4], .35, .8)], 28), c)
             out.join(P.lathe([(r*1.02, t), (r*.94, t+.002), (r*.87, t*.75), (r*.64, t*.42), (r*.34, t*.20), (0, t*.19)], ["bare"]+["throat"]*4, 28), c)
             if fine():
@@ -759,7 +809,7 @@ def jets(skin, name, s, q, n=2, r=.05):
         if fine():
             for x in np.linspace(-1, 1, 2+n):
                 for y in (-1, 1):
-                    out.join(lay(K.bolt(r*.10, r*.05, STEEL, False).at(x*(w/2+r*.26), y*(h/2+r*.26), .008+r*.05), hull, s, qq, .002))
+                    out.join(lay(K.bolt(r*.10, r*.05, STEEL, False).at(x*(w/2+r*.26), y*(h/2+r*.26), .008+r*.02), hull, s, qq, .002))
 
 
 def heat_panel(ship, name, blade, sign, flip, u0, u1, c0, c1, uv, turn=38, big=1.0, ribs=14, text=None):
@@ -830,6 +880,25 @@ def outline(blade, u0, u1, c0, c1, sign=1):
     return [(sign*u, blade.local(u, c)[1]) for u, c in ((u0, c0), (u1, c0), (u1, c1), (u0, c1))]
 
 
+# ---------------------------------------------------------------- legs, buttons
+def fold(ship, leg, to, start=.3, end=1.0):
+    """Swing a leg, modelled down, up until it lies along `to` (build axes), its axle level all the same."""
+    z = -np.array(to, float)/np.linalg.norm(to)
+    x = np.array([-z[1], z[0], 0]) if z[1] < 0 else np.array([z[1], -z[0], 0])
+    x /= np.linalg.norm(x)
+    R = np.stack([x, np.cross(z, x), z], 1)
+    turn = math.acos((np.trace(R)-1)/2)
+    axis = np.array([R[2, 1]-R[1, 2], R[0, 2]-R[2, 0], R[1, 0]-R[0, 1]])/(2*math.sin(turn))
+    ship.moves(leg, "gear", turn=-math.degrees(turn), axis=tuple(axis), start=start, end=end, rest=1)      # at rest when down
+
+
+def button(ship, door, at, faces, mat=ORANGE, bracket=.22):
+    """fittings.door_button, with the hood joined to its box."""
+    F.door_button(ship, door, at, faces, mat, bracket)
+    if detail() < 2:
+        ship.outside.join(P.box(.18, .03, .016, mat, 0, (0, .008, .211)).turned("z", math.degrees(math.atan2(faces[0], -faces[1]))).at(*at))
+
+
 # ---------------------------------------------------------------- airstairs
 def airstair(ship, skin, name, hole, floor, ground, joins, ext=.0, steps=True, seconds=3.0, group=None, over=None):
     """Side door hinged at the floor that swings out to become a stair with level treads, or a ramp if steps is False.
@@ -895,7 +964,7 @@ def airstair(ship, skin, name, hole, floor, ground, joins, ext=.0, steps=True, s
         if fine():
             m = P.rod((0, -wide/2+.03, 0), (0, wide/2-.03, 0), .016, STEEL, 12)      # hinge
             for y in np.linspace(-wide/2+.12, wide/2-.12, max(3, round(wide/.3))):
-                m.join(P.rod((0, y-.04, 0), (0, y+.04, 0), .024, TITAN, 14))
+                m.join(P.rod((0, y-.04, .004), (0, y+.04, .004), .020, TITAN, 14))
             for e in (-1, 1):
                 m.join(grip(.22, ORANGE, .012, .045).moved(chain(T(leaf-.16, e*(wide/2-.24), inner(.94)[1]), rot("z", 90))))
                 m.join(P.box(.10, .06, .02, STEEL, .004, (leaf-.05, e*(wide/2-.12), .008)))        # locks
@@ -968,9 +1037,9 @@ def blade_shape(ship, blade, name):
         ship.shape(f"{name}_{n}", [(sg*p[0], p[1], p[2]) for p in pts])
 
 
-def strake(hull, edge, s0, s1, z, t=.12, bury=.05, step=.2):
+def strake(hull, edge, s0, s1, z, t=.12, bury=.05, step=.2, tips=(0, 0)):
     """Sharp shelf along the starboard side between s0 and s1. edge: (s, x) points of its outer line.
-    Made in lengths, so the bit across a door can move with the door."""
+    Made in lengths, so the bit across a door can move with the door. tips: where the metal edge turns in to the hull, aft and fore."""
     es, ex = zip(*sorted(edge))
     s = [v for v in np.linspace(s0, s1, max(2, round((s1-s0)/(step*(1, 4, 8)[detail()]))+1))]
     v = []
@@ -983,7 +1052,9 @@ def strake(hull, edge, s0, s1, z, t=.12, bury=.05, step=.2):
     n = (len(s)-1)*4
     m = Mesh().add(v, f+[(3, 2, 1, 0), (n, n+1, n+2, n+3)], "composite")
     if detail() < 2:
-        m.join(P.tube([v[i*4+1] for i in range(len(s))], .011, pal("#B9B7B2", .35, .8), 8))
+        p = [(x, y, z) for x, y, _ in v[1::4]]
+        turn = lambda i, e: [(v[4*i][0], p[i][1]+e*(p[i][0]-v[4*i][0])*.5, z)]
+        m.join(P.tube(turn(0, -1)*tips[0]+p+turn(len(p)-1, 1)*tips[1], .011, pal("#B9B7B2", .35, .8), 8))
     return m
 
 
@@ -1028,3 +1099,22 @@ def hatch(skin, s, z, port, w, h, words=None):
     if words:
         g.join(sliced(K.letters(words, .028, LINEP), .1, .05).at(0, -h/2-.045))
     skin.ship.outside.join(lay(g, hull, s, q, .0025))
+
+
+def turret(ship, hull, *a, **k):
+    """guns.turret, standing on the true curve of the hull, so that it hangs in the same place however coarse the skin is."""
+    def skin_at(_, here, out, spread, frame):
+        z = []
+        for dx in np.linspace(-spread, spread, 5):
+            for dy in np.linspace(-spread, spread, 5):
+                p = frame[:3, :3] @ (here+[dx, dy, 0])
+                up = frame[2, 2] > 0
+                q = np.array([hull.point(p[1]+hull.o, t) for t in (np.linspace(.3, .7, 160) if up else np.r_[np.linspace(.8, 1, 80), np.linspace(0, .2, 80)])])
+                q = q[np.argsort(q[:, 0])]
+                z.append(float(np.interp(p[0], q[:, 0], q[:, 2]))*(1 if up else -1))
+        return min(z), max(z)+.006
+    was, guns.skin_at = guns.skin_at, skin_at
+    try:
+        guns.turret(ship, *a, **k)
+    finally:
+        guns.skin_at = was
