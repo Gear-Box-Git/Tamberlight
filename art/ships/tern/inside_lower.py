@@ -13,6 +13,7 @@ DOOR_X = .6
 CEILING = pal("#A8A59C", .6)
 WELL = dict(s0=15.3, s1=23.1, x=1.10, z=LOW-.2)
 CRATE_X, CRATE_H = 1.74, 1.15
+DOCK_Z = -.98                            # middle of the docking hatch
 
 
 def add(k):
@@ -28,7 +29,7 @@ def add(k):
     rooms.partition(ship, HULL, 27.5, LOW, LOW_TOP, [dict(name="door_hold", x=DOOR_X, w=DOOR_W, h=DOOR_H, joins=("hold", "dockside"), stripe=GREEN)],
                     mats=("ribbed", "lining"))
     rooms.partition(ship, HULL, 31.0, LOW, LOW_TOP, [dict(name="door_airlock", x=DOOR_X, w=DOOR_W, h=DOOR_H, joins=("dockside", "airlock"), airtight=True, stripe=ORANGE, frame=YELLOW, slide=-1)])
-    rooms.partition(ship, HULL, 33.4, LOW, LOW_TOP)
+    dock_wall(k)
     for s, side in ((14.7, -1), (14.7, 1), (27.5, -1), (27.5, 1), (31.0, -1), (31.0, 1)):
         k.put(I.panel_box(.1, .16, .025, CREAM, ("lightgreen",), 1), DOOR_X+.64, s+side*.05, -.85, 180 if side > 0 else 0)
     engineer(k)
@@ -69,7 +70,7 @@ def engineer(k):
     k.b(cx+r+.08, cx+r+.12, 12.66, 12.74, -1.28, -.92, DARK, .008)
     k.b(cx+r+.10, cx+r+.17, 12.68, 12.72, -.98, -.94, RED, .006)
     k.put(I.panel_box(.42, .26, .06, GREY, ("lightgreen", "lightgreen", "lightamber"), 3, True), cx+r+.03, 13.25, -.98, 90)
-    k.put(I.label(.34, .16, 3, YELLOW), cx+r+.045, 12.25, -1.05, 90)
+    k.put(I.label(.34, .16, 3, YELLOW, text="Reactor"), cx+r+.045, 12.25, -1.05, 90)
     k.term("reactor", cx+r+.1, 12.7, -1.05, "reactor", (1, 0, 0))
     # hoses and pipes over it
     rib = pal("#2C2B2A", .75)
@@ -161,9 +162,9 @@ def engineer(k):
         for z in (-.2, -.95):
             door.join(P.box(.05, .05, .1, YELLOW, .006, (-.005, d*.01, z)))
         door.join(P.box(.008, w*.8, .9, GREY, .003, (.018, d*w/2, -.57)))
-        door.join(I.label(.22, .3, 4, PAPER).turned("z", 90).at(.022, d*w*.5, -.4))
+        door.join(I.label(.22, .3, 4, PAPER, text="Fuse list").turned("z", 90).at(.022, d*w*.5, -.4))
         if d < 0:
-            door.join(I.label(.3, .4, 4, PAPER2).turned("z", -90).at(-.027, d*w*.5, -.42))
+            door.join(I.label(.3, .4, 4, PAPER2, text="Fuses").turned("z", -90).at(-.027, d*w*.5, -.42))
         else:
             door.join(I.vent(.3, .3).turned("z", -90).at(-.027, d*w*.5, -.8))
         ship.moves(door, "hatch_fuses", turn=120*d, axis="z")
@@ -173,7 +174,7 @@ def engineer(k):
         k.b(-.23, -.01, 14.42, 14.62, z, z+.025, DARK, .003)
     k.put(P.extinguisher(), -.12, 14.52, -1.72)
     k.term("extinguisher", -.12, 14.5, -1.4, "extinguisher", (0, -1, 0))
-    k.put(label(.22, .14, 3, RED, WHITE), -.12, 14.645, -.6)
+    k.put(label(.22, .14, 3, RED, WHITE, "Fire"), -.12, 14.645, -.6)
     k.wall_panels(14.7, False, [(-2.3, -1.2), (-1.2, -.4)], [(Z+.15, -1.2), (-1.2, -.2)])
     k.put(I.toolbox(RED), -.66, 14.42, Z, 0)
     k.solid(-.88, -.44, 14.3, 14.55, Z, Z+.2)
@@ -274,7 +275,7 @@ def hold(k):
             k.b(side*(w["x"]-.002), side*(w["x"]-.014), s+.5, s+.8, LOW-.09, LOW-.03, YELLOW, 0)
             for lvl in (0, 1):
                 ship.crate_slot((side*CRATE_X, Y(s+.65), w["z"]+CRATE_H*lvl))
-            k.put(label(.2, .1, 1, YELLOW), side*(wx(s+.65, TOP-.14)-.0), s+.65, TOP-.14, -90*side)
+            k.put(label(.2, .1, 1, YELLOW, text=f"{'S' if side > 0 else 'P'}{i+1}"), side*(wx(s+.65, TOP-.14)-.0), s+.65, TOP-.14, -90*side)
         for s in (w["s0"], w["s1"]):
             k.b(side*w["x"], side*(wx(s, LOW)-.01), s-.05, s+.05, LOW-.01, LOW+.006, YELLOW, 0)
     # ceiling: lights, pipes, cable tray, hoist rail
@@ -294,18 +295,26 @@ def hold(k):
     for s in (15.0, 26.6):
         k.b(-.08, .08, s-.03, s+.03, TOP-.18, TOP-.05, DARK, .008)
     h = 24.05
-    k.b(-.17, .17, h-.16, h+.16, TOP-.30, TOP-.17, YELLOW, .02)
-    k.b(-.10, .10, h+.14, h+.27, TOP-.28, TOP-.18, DARK, .015)
+    # group "crane": the trolley runs aft along the rail, then the hook comes down on a two-part rope
+    top = TOP-.17
+    car = ship.part("hoist_car", (0, Y(h), top), where="inside")
+    car.join(P.box(.34, .32, .13, YELLOW, .02, (0, 0, -.065))).join(P.box(.20, .13, .10, DARK, .015, (0, .205, -.06)))
     for x in (-.1, .1):
-        k.put(P.cyl(.035, .03, STEEL, 12).turned("y", 90), x-.015, h, TOP-.14)
-    k.put(label(.2, .07, 1), 0, h-.16, TOP-.235)
-    k.rod((0, h, TOP-.30), (0, h, TOP-.38), .012, STEEL)
-    k.put(P.cyl(.05, .05, RED, 12, bevel=.01), 0, h, TOP-.42)
-    k.tube([(0, h, TOP-.42), (.0, h+.045, TOP-.47), (0, h+.02, TOP-.53), (0, h-.04, TOP-.50)], .013, STEEL, 8, .03)
+        car.join(P.cyl(.035, .03, STEEL, 12).turned("y", 90).at(x-.015, 0, .03))
+    car.join(label(.2, .07, 1, text="250 kg").at(0, -.16, -.065))
+    ship.moves(car, "crane", slide=-7.0, axis="y", end=.6)
+    drop, rope = .42, None
+    for i, r in enumerate((.009, .006)):                      # each half waits inside the rail and the floor above
+        low = -.21+.01*i
+        rope = ship.part(("hoist_rope", "hoist_hook")[i], (0, Y(h), top), rope.name if rope else car.name, where="inside")
+        rope.join(P.rod((0, 0, low), (0, 0, low+drop+.03), r, STEEL, 8))
+        ship.moves(rope, "crane", slide=-drop, axis="z", start=.6)
+    rope.join(P.cyl(.05, .05, RED, 12, bevel=.01).at(0, 0, -.25))
+    rope.join(P.tube([(0, 0, -.25), (0, .045, -.30), (0, .02, -.36), (0, -.04, -.33)], .013, STEEL, 8, .03))
     # hoist box on a post by the bays
     x = wx(23.75, -.95)-.04
     k.put(I.panel_box(.22, .32, .08, YELLOW, ("lightgreen",), 2), x, 23.75, -.86, -90)
-    k.put(label(.22, .08, 1), x+.03, 23.75, -.62, -90)
+    k.put(label(.22, .08, 1, text="Hoist"), x+.03, 23.75, -.62, -90)
     k.term("hoist", 2.4, 23.75, -.86, "hoist", (-1, 0, 0))
     # loose straps, trolley, extinguisher, net locker in the open end
     for s, c in ((24.75, YELLOW), (25.0, YELLOW), (25.25, ORANGE)):
@@ -320,8 +329,8 @@ def hold(k):
     k.put(P.extinguisher(), 1.45, 14.86, LOW+.55, 180)
     k.b(1.37, 1.53, 14.75, 14.79, LOW+.5, LOW+1.1, STEEL, .005)
     k.put(I.clipboard(), -.35, 27.44, -.85)
-    k.put(label(.5, .3, 4, WHITE), -1.0, 27.44, -.75)
-    k.put(label(.6, .14, 1, GREEN, WHITE), DOOR_X, 14.845, .0-.005+.02, 180)
+    k.put(label(.5, .3, 4, WHITE, text="Load plan"), -1.0, 27.44, -.75)
+    k.put(label(.6, .14, 1, GREEN, WHITE, "Engineer's bay"), DOOR_X, 14.845, .0-.005+.02, 180)
     for sgn, s, turn in ((1, 14.755, 180), (-1, 27.445, 0)):
         for z in (LOW+.95, LOW+1.52):
             for xa, xb in ((-2.4, -.5), (1.6, 2.4)):
@@ -365,7 +374,7 @@ def dockside(k):
     k.fit(1, X, 27.95, 29.55, LOW, .02, CREAM)
     for i in range(4):
         k.front(1, X, 27.96+.395*i, 28.355+.395*i, LOW+.1, -.02, mat=pal("#2F6B52", .5), handle="right", grip=STEEL, vent=True)
-        k.put(label(.14, .06, 1), X-.024, 28.157+.395*i, -.25, -90)
+        k.put(label(.14, .06, 1, text=f"Suit {i+1}"), X-.024, 28.157+.395*i, -.25, -90)
     k.term("lockers_dockside", X, 28.7, -.8, "locker", (-1, 0, 0))
     k.fit(1, 2.05, 29.6, 30.9, LOW, LOW+.42, CREAM)
     k.b(2.02, 2.5, 29.6, 30.92, LOW+.42, LOW+.48, "leather", .02)
@@ -385,14 +394,14 @@ def dockside(k):
     k.wall_panels(31.0, False, [(-2.3, -1.3), (-1.3, -.45)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.put(I.panel_box(.36, .5, .09, GREY, ("lightgreen", "lightgreen", "lightred"), 3, True), -.42, 30.93, -.8)
     k.term("dock_panel", -.42, 30.9, -.8, "dock_panel", (0, -1, 0))
-    k.put(label(.36, .1, 1, YELLOW), -.42, 30.93, -.42)
-    k.put(I.label(.4, .28, 4, PAPER), -1.6, 30.92, -.65)
+    k.put(label(.36, .1, 1, YELLOW, text="Docking"), -.42, 30.93, -.42)
+    k.put(I.label(.4, .28, 4, PAPER, text="Airlock steps"), -1.6, 30.92, -.65)
     k.put(P.extinguisher(), 1.55, 30.83, LOW+.6)
     k.b(1.47, 1.63, 30.91, 30.95, LOW+.55, LOW+1.15, STEEL, .005)
     k.wall_panels(27.5, True, [(-.4, .02)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.put(I.gauge(.09), -.2, 27.57, -.65, 180)
-    k.put(label(.42, .28, 4, PAPER), 1.62, 27.56, -.7, 180)
-    k.put(P.box(.34, .12, .42, RED, .012, (0, -.06, 0)).join(label(.2, .1, 2).at(0, -.12, .08)), 1.62, 27.56, -1.2, 180)
+    k.put(label(.42, .28, 4, PAPER, text="Lift plan"), 1.62, 27.56, -.7, 180)
+    k.put(P.box(.34, .12, .42, RED, .012, (0, -.06, 0)).join(label(.2, .1, 1, text="First aid").at(0, -.12, .08)), 1.62, 27.56, -1.2, 180)
     for y, r, mat in ((-.30, .04, COPPER), (-.40, .025, STEEL), (1.92, .05, pal("#A5A29A", .5))):
         k.tube([(y, 27.55, .02), (y, 30.95, .02)], r, mat, 10)
     for s in (28.2, 30.2):
@@ -404,12 +413,55 @@ def dockside(k):
 
 
 # ---------------------------------------------------------------- airlock
+def dock_wall(k):
+    """The wall ahead of the airlock, with a round hole for the hatch and the crawl tube to the docking port."""
+    W, top, r, ins = .66, DOCK_Z+.66, .5, k.ins
+    hole = [(0, 2*W, top-LOW)]
+    ins.join(rooms.wall(HULL, 33.35, LOW, LOW_TOP, INSET-.03, "lining", hole, False))
+    ins.join(rooms.wall(HULL, 33.45, LOW, LOW_TOP, INSET-.03, "lining", hole, True))
+    k.solid(-2.7, 2.7, 33.35, 33.45, LOW, LOW_TOP, "wall")
+    n = 40
+    ang = [2*math.pi*(i+.5)/n+math.pi/4-math.pi/n for i in range(n)]          # so the corners fall on points
+    box = [(W*math.cos(t)/max(abs(math.cos(t)), abs(math.sin(t))), W*math.sin(t)/max(abs(math.cos(t)), abs(math.sin(t)))) for t in ang]
+    v = [(x, Y(33.35), DOCK_Z+z) for x, z in box]+[(r*math.cos(t), Y(33.35), DOCK_Z+r*math.sin(t)) for t in ang]
+    ins.join(Mesh().add(v, [(i, (i+1) % n, n+(i+1) % n, n+i) for i in range(n)], CREAM))
+    k.b(-W, W, 33.35, 33.45, LOW, DOCK_Z-W, CREAM, 0)
+    # tube: steps up over the nose wheel's well, then widens to the port in the nose
+    def at(f, d=0):
+        s = 33.35+(36.80-33.35)*f
+        return (0, s, float(np.interp(s, (33.35, 33.88, 36.8), (DOCK_Z, -.70, -.45)))), float(np.interp(s, (33.88, 36.8), (r, .70)))-d
+    def hoop(f, d=0):
+        (_, s, z), q = at(f, d)
+        return [(q*math.cos(t), Y(s), z+q*math.sin(t)) for t in ang]
+    def band(a, b, mat):
+        ins.join(Mesh().add(a+b, [(i, (i+1) % n, n+(i+1) % n, n+i) for i in range(n)], mat, smooth=True))
+    fs = [0, .1536, .36, .57, .79, 1]
+    for a, b in zip(fs, fs[1:]):
+        band(hoop(a), hoop(b), CREAM)
+        band(hoop(b-.02), hoop(b-.018, .03), STEEL), band(hoop(b-.018, .03), hoop(b-.004, .03), STEEL)
+    ins.join(Mesh().add(hoop(1), [tuple(range(n))], STEEL))                    # inside of the outer hatch
+    k.put(P.lathe([(.42, 0), (.42, .03), (.30, .07), (0, .08)], GREY, 32).turned("x", 90), 0, 36.80, -.45)
+    k.put(I.valve(.16, YELLOW), 0, 36.71, -.45)
+    for f in (.25, .46, .68, .89):                                             # pull yourself along
+        (_, s, z), q = at(f)
+        k.put(P.handle(.3, YELLOW, .014, .06).turned("z", 90), 0, s, z-q)
+    (_, s, z), q = at(.5)
+    k.put(P.box(.10, .5, .02, "light", .004), 0, s, z+q-.02)
+    k.lamp("dock_tube", 0, s, z+.2, energy=.35, reach=2.6)
+
+
 def airlock(k):
     s0, s1 = 31.05, 33.35
     k.strips((0,), (32.2,), TOP, 1.1)
     k.lamp("airlock", 0, 32.2, -.2, energy=.9, reach=5)
     k.alarm_light(-.8, 32.2, TOP, None, "y")
-    k.put(I.hatch(.5), 0, 33.34, -.98)
+    ring, leaf = I.hatch(.5)
+    k.put(ring, 0, 33.34, DOCK_Z)
+    hinge = (-.56, Y(33.34)-.05, DOCK_Z)
+    door = k.ship.part("hatch_dock", hinge, where="inside")
+    door.join(leaf.at(.56, .05, 0))
+    door.join(P.box(.07, .07, .22, YELLOW, .01))
+    k.ship.moves(door, "hatch_dock", turn=-105, axis="z")
     k.solid(-.7, .7, 33.2, 33.36, LOW, 0)
     k.b(-.75, .75, 33.0, 33.3, LOW, LOW+.005, YELLOW, 0)
     k.term("dock_hatch", 0, 33.2, -1.0, "dock_hatch", (0, -1, 0))
@@ -446,7 +498,7 @@ def airlock(k):
     k.tube([(-2.22, 32.95, LOW+1.02), (-2.22, 32.95, -.3), (-1.2, 33.3, -.2), (-.4, 33.3, -.16)], .016, COPPER, 8, .15)
     k.wall_panels(31.0, True, [(-2.2, -1.2), (-1.2, -.45)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.wall_panels(33.4, False, [(-2.0, -.75), (.75, 2.0)], [(LOW+.15, -1.15), (-1.15, -.1)])
-    k.put(label(.42, .26, 4, PAPER), 1.35, 33.33, -.65)
+    k.put(label(.42, .26, 4, PAPER, text="Hatch checks"), 1.35, 33.33, -.65)
     k.put(I.gauge(.09), 1.2, 33.33, -1.0)
     k.put(I.gauge(.06), 1.42, 33.33, -1.0)
     k.on(-1, s0, s1, LOW+.02, LOW+.12, INSET-.004, .02, DARK, bev=.006)
