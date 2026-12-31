@@ -105,4 +105,29 @@
         (step: 2, by: Ship, near: Vantry, at: (-1800.0, 8600.0, -1000.0), radius: 120.0, seconds: 12.0, counts: 250),
         (step: 2, by: Ship, near: Vantry, at: (-2400.0, 8300.0, -300.0), radius: 120.0, seconds: 12.0, counts: 250),
     ],
+    "medical_too_much_sun": [
+        (step: 0, by: Tool(Scan), near: Vantry, at: (27.5, 0.0, -8.0), radius: 4.0, seconds: 2.0, look: Person),
+        (step: 0, by: Tool(Scan), near: Vantry, at: (12.0, 0.0, 24.5), radius: 4.0, seconds: 2.0, look: Person),
+        (step: 0, by: Tool(Scan), near: Vantry, at: (-3.0, 0.0, -25.0), radius: 4.0, seconds: 2.0, look: Person),
+        (step: 0, by: Tool(Scan), near: Vantry, at: (8.0, 0.0, 100.5), radius: 4.0, seconds: 2.0, look: Person),
+        (step: 1, by: Tool(Med), near: Vantry, at: (27.5, 0.0, -8.0), radius: 4.0, seconds: 4.0, look: Person),
+        (step: 1, by: Tool(Med), near: Vantry, at: (12.0, 0.0, 24.5), radius: 4.0, seconds: 4.0, look: Person),
+        (step: 1, by: Tool(Med), near: Vantry, at: (-3.0, 0.0, -25.0), radius: 4.0, seconds: 4.0, look: Person),
+        (step: 1, by: Tool(Med), near: Vantry, at: (8.0, 0.0, 100.5), radius: 4.0, seconds: 4.0, look: Person),
+    ],
+    "medical_fall_on_pad_four": [
+        (step: 0, by: Foot, near: Vantry, at: (9.0, 0.0, 160.0), radius: 3.0, seconds: 0.0, look: Hurt),
+        (step: 1, by: Tool(Med), near: Vantry, at: (9.0, 0.0, 160.0), radius: 4.0, seconds: 8.0, look: Hurt),
+        (step: 2, by: Foot, near: Vantry, at: (66.5, 0.3, 4.3), radius: 2.5, seconds: 1.0),
+    ],
+    "passengers_the_late_shift": [
+        (step: 0, by: Boarding, near: Vantry, at: (28.0, 0.0, -6.0), radius: 3.0, seconds: 1.5, look: Person),
+        (step: 0, by: Boarding, near: Vantry, at: (28.0, 0.0, -4.6), radius: 3.0, seconds: 1.5, look: Person),
+        (step: 0, by: Boarding, near: Vantry, at: (28.0, 0.0, 6.2), radius: 3.0, seconds: 1.5, look: Person),
+        (step: 4, by: Landed, near: Corrin, at: (0.0, 60.0, 0.0), radius: 1.0, seconds: 2.0, counts: 3),
+    ],
+    "passengers_first_time_down": [
+        (step: 0, by: Landed, near: Corrin, at: (0.0, 60.0, 0.0), radius: 1.0, seconds: 5.0, counts: 2),
+        (step: 5, by: Foot, near: Vantry, at: (58.0, 0.3, 0.0), radius: 3.0, seconds: 1.0, counts: 2),
+    ],
 }

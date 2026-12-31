@@ -386,7 +386,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
     join(&mut g, ANN, "Ann", hangar(0));
     let content = g.jobs().content().clone();
     let trials: Vec<_> = content.jobs.iter().filter(|(_, d)| d.trial).collect();
-    assert!(trials.len() >= 25);
+    assert!(trials.len() >= 29);
     let market = MarketSpec::standard();
     let sells = |station: &str, good: &str| {
         let place = if station == "corrin" { "corrin_ring" } else { station };

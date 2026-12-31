@@ -1194,14 +1194,19 @@ impl<S: Storage> Game<S> {
     /// Job by job, the ships and tools that may be at the next point.
     fn visit_marks(&mut self, workers: &[Worker]) {
         let Some(marks) = self.marks.as_mut() else { return };
-        let mut visitors = Vec::new();
-        for (who, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
+        let crews: HashSet<AccountId> = self.jobs.with_marks().flat_map(|j| j.crew.iter().map(|c| c.who)).collect();
+        let mut visitors = HashMap::new();
+        for who in crews {
+            let Some(p) = self.people.get(&who).filter(|p| p.gone.is_none()) else { continue };
             // Only the pilot: a gate counts once, however many are aboard.
             let ship = p.seat.as_ref().filter(|s| s.name == PILOT).and_then(|s| self.ships.get(&s.ship));
-            let works = workers.iter().find(|w| w.who == *who).map(|w| (w.tool, w.eyes));
-            if ship.is_some() || works.is_some() {
-                visitors.push(Visitor { who: *who, ship: ship.map(|s| s.state.pose), works });
-            }
+            let theirs = self.ships.values().filter(|s| s.owner == who && s.state.on_ground());
+            visitors.insert(who, Visitor {
+                ship: ship.map(|s| s.state.pose),
+                works: workers.iter().find(|w| w.who == who).map(|w| (w.tool, w.eyes)),
+                feet: p.seat.is_none().then(|| p.pose()),
+                docked: theirs.filter_map(|s| Some((s.item, self.stations[s.at?].key))).collect(),
+            });
         }
         let (world, tick) = (&self.world, self.tick);
         let into = |p: &Pose, frame| world.change_frame(p, &Velocity::default(), frame, tick).map(|(p, _)| p);

@@ -8,9 +8,11 @@ const LATER := Color(0.5, 0.62, 0.7)
 ## Size of the ring over something to scan or look over, metres.
 const SMALL := 0.22
 const HOVER := 6.0
+const OVER_HEAD := 2.1
+const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 
 var _rings: Array[MeshInstance3D] = []
-var _looks: Dictionary[String, Array] = {"Steam": [], "Sparks": []}
+var _looks: Dictionary[String, Array] = {"Steam": [], "Sparks": [], "Person": [], "Hurt": []}
 
 
 ## `marks` as `Game.local_state()` gives them.
@@ -22,9 +24,10 @@ func show_marks(marks: Array) -> void:
 	for i in marks.size():
 		var m: Dictionary = marks[i]
 		var ring := _rings[i]
-		var size: float = m["radius"] if m["ship"] else (SMALL if m["tool"] != null else HOVER)
-		var way: Vector3 = m["way"] if m["ship"] else Vector3.UP
-		ring.global_transform = Transform3D(_facing(way).scaled(Vector3.ONE * size), m["position"])
+		var size: float = m["radius"] if m["ship"] else (HOVER if m["hold"] else SMALL)
+		var up: Vector3 = m["up"]
+		var way: Vector3 = m["way"] if m["ship"] else up
+		ring.global_transform = Transform3D(_facing(way).scaled(Vector3.ONE * size), m["position"] + (up * OVER_HEAD if m["look"] == "Person" else Vector3.ZERO))
 		var paint: StandardMaterial3D = ring.material_override
 		paint.albedo_color = NEXT if m["next"] else LATER
 		paint.emission = paint.albedo_color
@@ -37,12 +40,36 @@ func show_marks(marks: Array) -> void:
 func _show_look(look: String, at: Array) -> void:
 	var have := _looks[look]
 	while have.size() < at.size():
-		have.append(PlaceVfx.steam_vent() if look == "Steam" else PlaceVfx.welding_sparks())
-		add_child(have[-1])
+		have.append(_make(look, have.size()))
+		if have[-1].get_parent() == null:
+			add_child(have[-1])
 	for i in have.size():
 		have[i].visible = i < at.size()
 		if i < at.size():
-			have[i].global_position = at[i]["position"]
+			# Upright, whichever way the town's floor is turned.
+			have[i].global_transform = Transform3D(_facing(at[i]["up"]), at[i]["position"])
+
+
+func _make(look: String, number: int) -> Node3D:
+	match look:
+		"Steam":
+			return PlaceVfx.steam_vent()
+		"Sparks":
+			return PlaceVfx.welding_sparks()
+	# The rig walks in its parent's space, so a floor of its own keeps it still and upright.
+	var floor_node := Node3D.new()
+	var rig := PersonRig.new()
+	add_child(floor_node)
+	floor_node.add_child(rig)
+	var body: String = BODIES[number % BODIES.size()]
+	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/work_%s.glb" % body, false)
+	rig.set_ground_probe(func(from: Vector3, delta: Vector3) -> Dictionary:
+		if delta.y >= 0.0 or from.y < 0.0 or from.y + delta.y > 0.0:
+			return {}
+		return {"position": from + delta * (-from.y / delta.y), "normal": Vector3.UP})
+	rig.set_motion(Vector3.ZERO, Basis(Vector3.UP, number * 1.9), Vector3.ZERO, 0, 0.0, -0.05)
+	rig.set_down(2 if look == "Hurt" else 0)
+	return floor_node
 
 
 ## A torus lies flat: turns its axis to point along `way`.

@@ -289,6 +289,10 @@ impl<S: Storage> Jobs<S> {
     pub fn jobs_of(&self, who: AccountId) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(move |j| j.has(who))
     }
+    /// Jobs under way that have points to visit.
+    pub fn with_marks(&self) -> impl Iterator<Item = &Job> + '_ {
+        self.jobs.values().filter(|j| self.content.marks.contains_key(&j.def))
+    }
     pub fn item(&self, id: ItemId) -> Option<&ItemInfo> {
         self.items.get(&id)
     }

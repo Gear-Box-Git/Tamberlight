@@ -351,4 +351,63 @@
             (goal: Do(Scoop, "clean_air", 1000), title: "Scoop 1000 kg of air", hint: "Hold still for twelve seconds at each marker. Come in slowly, because stopping takes longer up here."),
         ],
     ),
+
+    // Medical rescue
+
+    "medical_too_much_sun": (
+        title: "Too much sun",
+        summary: "Four port workers have been out on the hot concrete since dawn and one has started singing. Check them all and cool them down.",
+        work: MedicalRescue, grade: Beginner, trial: true,
+        client: "vantry.clinic", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 750,
+        setup: [(tag: "hot_worker", what: "person_with_heatstroke", at: "vantry.pad", count: 4)],
+        steps: [
+            (goal: Do(Scan, "hot_worker", 4), title: "Check 4 workers", hint: "Hold the scanner on each of them. They will all say they are fine."),
+            (goal: Do(Treat, "hot_worker", 4), title: "Treat all 4", hint: "Change to the medical head and stay with each one until the colour comes back."),
+        ],
+    ),
+    "medical_fall_on_pad_four": (
+        title: "A fall on pad four",
+        summary: "Someone has come off a ladder at the far pad. Get there on foot, stop the bleeding and help them back to the clinic.",
+        work: MedicalRescue, grade: Skilled, trial: true,
+        client: "vantry.clinic", danger: Medium, from: "vantry.pad", to: "vantry.clinic", pay: 1400, after: "medical_too_much_sun",
+        due_minutes: 8, late_loses: 40,
+        setup: [(tag: "fallen_worker", what: "person_bleeding_leg", at: "vantry.pad")],
+        steps: [
+            (goal: Do(Reach, "fallen_worker", 1), title: "Run to pad four", hint: "It is the pad furthest along the canyon. Go straight past pad two."),
+            (goal: Do(Treat, "fallen_worker", 1), title: "Stop the bleeding", hint: "Hold the medical head on the leg for eight seconds and do not let go."),
+            (goal: Do(Drop, "fallen_worker", 1), title: "Lead them to a clinic bed", hint: "They can lean on you now. The clinic door is on the street."),
+        ],
+    ),
+
+    // Passengers
+
+    "passengers_the_late_shift": (
+        title: "The late shift",
+        summary: "Three dock hands missed the last boat back to Corrin Ring. They are tired, polite and very ready to go home.",
+        work: Passengers, grade: Beginner, trial: true, ships: ["tern"],
+        client: "hiring_hall", danger: Low, from: "vantry.pad", to: "corrin.freight", pay: 1300, after: "first_delivery",
+        setup: [(tag: "dock_hand", what: "person_waiting", at: "vantry.pad", count: 3)],
+        steps: [
+            (goal: Do(Board, "dock_hand", 3), title: "Call 3 dock hands aboard", hint: "Land at Vantry first. Then walk up to each of them by the port office."),
+            (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave once everyone is in."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Lift off gently. Somebody is already asleep."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Do(Drop, "dock_hand", 3), title: "Set them down at Corrin", hint: "Land in the hangar and open up. They know the way from there."),
+        ],
+    ),
+    "passengers_first_time_down": (
+        title: "First time down",
+        summary: "Two people born on Corrin Ring have never stood on a planet. Fly them to Vantry and show them the street.",
+        work: Passengers, grade: Skilled, trial: true, ships: ["tern"],
+        client: "tea_house", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 1900, after: "passengers_the_late_shift",
+        setup: [(tag: "ring_born", what: "person_waiting", at: "corrin.freight", count: 2)],
+        steps: [
+            (goal: Do(Board, "ring_born", 2), title: "Wait while 2 people come aboard", hint: "Keep the ship on its pad at Corrin. They are bringing far too much luggage."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and tell them that the shaking is normal."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Do(Drop, "ring_born", 2), title: "Walk them to the street", hint: "Go to the marker outside the clinic. They will follow you and stare at the sky."),
+        ],
+    ),
 }

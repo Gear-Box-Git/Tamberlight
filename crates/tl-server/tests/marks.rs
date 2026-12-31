@@ -65,6 +65,8 @@ fn every_point_is_in_the_clear() {
                     }
                 }
                 By::Tool(_) => assert!(ground.is_some_and(|g| g.height < 3.0), "{key} {i}: nobody can stand by it, {ground:?}"),
+                By::Foot | By::Boarding => assert!(ground.is_some_and(|g| g.height.abs() < 0.6), "{key} {i}: not on the floor, {ground:?}"),
+                By::Landed => {}
             }
         }
     }
@@ -159,7 +161,7 @@ fn a_ship_has_to_stay_for_a_survey() {
 #[test]
 fn work_with_the_hand_tool_is_done_point_by_point() {
     let all = content();
-    let by_hand = all.marks.iter().filter(|(_, m)| m.iter().all(|m| m.by != By::Ship));
+    let by_hand = all.marks.iter().filter(|(_, m)| m.iter().all(|m| matches!(m.by, By::Tool(_) | By::Foot)));
     let mut played = 0;
     for (def, marks) in by_hand {
         let mut g = open(&MemoryStorage::new(), 1_000);
@@ -168,11 +170,18 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         let job = accept(&mut g, def);
         let before = g.jobs().ledger().credits(ANN);
         for (i, m) in marks.iter().enumerate() {
-            let By::Tool(head) = m.by else { unreachable!() };
             let there = m.pose();
             let n = marks[..i].iter().filter(|o| o.step == m.step).count() as u32;
             let state = |g: &G| g.jobs().job(job).map(|j| (j.stage, j.count()));
             assert_eq!(state(&g), Some((m.step, n)), "{def} {i}");
+            let By::Tool(head) = m.by else {
+                g.move_person(ANN, there);
+                for _ in 0..((m.seconds + 1.0) * 30.0) as u32 {
+                    g.step(|_, _| Control::Foot(FootInput::default()));
+                }
+                assert_ne!(state(&g), Some((m.step, n)), "{def} {i}: nobody can walk to it");
+                continue;
+            };
             let work = |g: &mut G, tool, side: DVec3| {
                 let feet = Pose { frame: there.frame, pos: (there.pos + side * 1.8).with_y(0.35), rot: DQuat::IDENTITY };
                 g.move_person(ANN, feet);
@@ -194,7 +203,98 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         assert_eq!(g.jobs().ledger().credits(ANN) - before, all.jobs[def].pay, "{def}");
         played += 1;
     }
-    assert!(played >= 7);
+    assert!(played >= 9);
+}
+
+/// Sets a ship down on a port's first pad, as if it had come from far away.
+fn land(g: &mut G, ship: tl_core::ItemId, port: u16) {
+    let ground = port == tl_world::body::VANTRY;
+    let pad = tl_sim::pads(port)[0];
+    let above = Pose { pos: pad.pos + DVec3::Y * if ground { 30.0 } else { 4.0 }, ..pad };
+    let home = FrameId::Body(if ground { tl_world::body::ORU } else { port });
+    let (above, _) = g.world.change_frame(&above, &Default::default(), home, g.tick()).unwrap();
+    // Clear of the ground first, or the server never sees it leave.
+    let mode = if ground { FlightMode::Air } else { FlightMode::Work };
+    g.ship_mut(ship).unwrap().pose = Pose { pos: above.pos + above.rot * DVec3::Y * 1_000.0, ..above };
+    g.step(|_, _| Control::Pilot(PilotInput { mode, ..Default::default() }));
+    let s = g.ship_mut(ship).unwrap();
+    (s.pose, s.vel, s.visible.panels) = (above, Default::default(), 0.0);
+    s.visible.mode = mode;
+    let down = PilotInput { translate: if ground { DVec3::NEG_Y * 0.4 } else { DVec3::ZERO }, lift_engines: ground, gear_down: true, mode, ..Default::default() };
+    for _ in 0..1_800 {
+        g.step(|_, _| Control::Pilot(down));
+        if g.ship(ship).unwrap().1.on_ground() {
+            return;
+        }
+    }
+    let s = g.ship(ship).unwrap().1;
+    panic!("never came down at {port}: {:?} {:?}, pad {pad:?}", s.pose, s.vel);
+}
+/// Into the pilot's seat.
+fn sit_down(g: &mut G, ship: tl_core::ItemId) {
+    let id = g.ship(ship).unwrap().0;
+    let seat = tl_sim::cabin::cabin("tern").unwrap().seat("seat_pilot").unwrap().pos;
+    g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: seat, rot: DQuat::IDENTITY });
+    g.request(ANN, TxId(rand::random()), Action::Interact { target: id, point: "seat_pilot".into() }).unwrap();
+}
+fn stage(g: &G, job: u64) -> Option<(u8, u32)> {
+    g.jobs().job(job).map(|j| (j.stage, j.count()))
+}
+fn wait(g: &mut G, seconds: u32) {
+    for _ in 0..seconds * 30 {
+        g.step(|_, _| Control::None);
+    }
+}
+
+#[test]
+fn passengers_come_aboard_and_are_set_down() {
+    use tl_world::body::{CORRIN, VANTRY};
+    // Home from Vantry: nobody boards until a ship stands there, nor gets off anywhere else.
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    let def = "passengers_the_late_shift";
+    let job = accept(&mut g, def);
+    let points = marks(def);
+    g.move_person(ANN, points[0].pose());
+    wait(&mut g, 4);
+    assert_eq!(stage(&g, job), Some((0, 0)), "aboard what?");
+    sit_down(&mut g, ship);
+    land(&mut g, ship, VANTRY);
+    for m in &points[..3] {
+        g.move_person(ANN, m.pose());
+        wait(&mut g, 3);
+    }
+    assert_eq!(stage(&g, job).unwrap().0, 1);
+    for fact in [Fact::Sat { who: ANN, ship }, Fact::Cleared { ship, station: "vantry" }, Fact::Left { ship, station: "vantry" }, Fact::Burning { ship }] {
+        g.tell_jobs(fact);
+    }
+    wait(&mut g, 4);
+    assert_eq!(stage(&g, job), Some((4, 0)), "still at Vantry");
+    let before = g.jobs().ledger().credits(ANN);
+    sit_down(&mut g, ship);
+    land(&mut g, ship, CORRIN);
+    wait(&mut g, 4);
+    assert_eq!(stage(&g, job), None);
+    assert!(g.jobs().ledger().credits(ANN) > before);
+
+    // Down from Corrin, and on foot to the street.
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    let def = "passengers_first_time_down";
+    let job = accept(&mut g, def);
+    wait(&mut g, 8);
+    assert_eq!(stage(&g, job).unwrap().0, 1);
+    for fact in [Fact::Left { ship, station: "corrin" }, Fact::Burning { ship }, Fact::InAir { ship, body: "oru" }, Fact::Landed { ship, station: "vantry" }] {
+        g.tell_jobs(fact);
+    }
+    assert_eq!(stage(&g, job).unwrap().0, 5);
+    g.move_person(ANN, marks(def)[1].pose());
+    wait(&mut g, 3);
+    assert_eq!(stage(&g, job), None);
 }
 
 /// Every course flown on the ship's own controls by a careful pilot who uses only the small engines,

@@ -487,14 +487,16 @@ impl Game {
                     all.insert(0, marker);
                 }
             }
-            if to.length() > MARKS_SEEN {
+            // Nothing to see where only the landing counts.
+            if to.length() > MARKS_SEEN || m.by == By::Landed {
                 break;
             }
             let axis = rot * DVec3::Z;
+            let up = self.view.draw_pose(m.pose()).map_or(DVec3::Y, |(_, r)| r * DVec3::Y);
             let tool = if let By::Tool(t) = m.by { json!(t) } else { Value::Null };
             shown.push(json!({
-                "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [axis.x, axis.y, axis.z] }, "radius": m.radius,
-                "ship": m.by == By::Ship && m.seconds == 0.0, "tool": tool, "look": m.look.map(|l| format!("{l:?}")).unwrap_or_default(), "next": i == 0,
+                "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [axis.x, axis.y, axis.z] }, "up": { "Vector3": [up.x, up.y, up.z] }, "radius": m.radius,
+                "ship": m.by == By::Ship && m.seconds == 0.0, "hold": m.by == By::Ship && m.seconds > 0.0, "tool": tool, "look": m.look.map(|l| format!("{l:?}")).unwrap_or_default(), "next": i == 0,
             }));
         }
         into["marks"] = shown.into();

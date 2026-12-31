@@ -13,6 +13,12 @@ pub enum By {
     Ship,
     /// This head of the hand tool is held on it.
     Tool(ToolHead),
+    /// Someone of the crew on foot comes near it.
+    Foot,
+    /// The same, with a ship of theirs standing at that port. For people who are to come aboard.
+    Boarding,
+    /// A ship of the crew stands at that port, wherever on it. The point only leads there.
+    Landed,
 }
 
 /// What there is to see at a point besides its marker, until it is done.
@@ -20,6 +26,10 @@ pub enum By {
 pub enum Look {
     Steam,
     Sparks,
+    /// Somebody waiting on their feet, whose floor is at the point.
+    Person,
+    /// Somebody lying there hurt.
+    Hurt,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -47,6 +57,16 @@ pub struct Mark {
 pub enum Near {
     Corrin,
     Vantry,
+}
+
+impl Near {
+    /// The port's key.
+    pub fn station(self) -> &'static str {
+        match self {
+            Near::Corrin => "corrin",
+            Near::Vantry => "vantry",
+        }
+    }
 }
 
 impl Mark {
