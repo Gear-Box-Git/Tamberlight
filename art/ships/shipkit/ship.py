@@ -277,6 +277,9 @@ def _material(bpy, m, tex):
         n = nt.nodes.new("ShaderNodeNormalMap")
         nt.links.new(image(tex["nrm"], True).outputs["Color"], n.inputs["Color"])
         nt.links.new(n.outputs["Normal"], b.inputs["Normal"])
+    if "heat" in tex:                       # next to nothing here; the game turns it up as the skin gets hot
+        nt.links.new(image(tex["heat"], False).outputs["Color"], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = .001
     m.use_backface_culling = True
 
 

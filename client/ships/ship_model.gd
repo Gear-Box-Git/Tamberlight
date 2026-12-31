@@ -556,10 +556,12 @@ func _build_surfaces() -> void:
 				mi.set_surface_override_material(i, _throat(m, _home(mi)))
 			elif m.resource_name.begins_with("light"):
 				mi.set_surface_override_material(i, _lamp_face(m, _home(mi)))
-			elif m.resource_name in HEATED:
+			elif m.resource_name in HEATED or (m.resource_name == "paint" and m.emission_texture != null):
 				if not tiles.has(m):
 					tiles[m] = m.duplicate()
 					tiles[m].emission_enabled = true
+					if m.emission_texture:                 # painted tiles come with a map of where they glow
+						tiles[m].emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 					tiles[m].emission_energy_multiplier = 0.0
 					_tiles.append(tiles[m])
 				mi.set_surface_override_material(i, tiles[m])

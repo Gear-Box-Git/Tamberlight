@@ -467,10 +467,13 @@ func _draw_ranges(m: ShipModel) -> void:
 func _heat(m: ShipModel) -> void:
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
-			if mi.mesh.surface_get_material(i).resource_name.begins_with("tile"):
+			var raw := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if raw and (raw.resource_name.begins_with("tile") or (raw.resource_name == "paint" and raw.emission_texture)):
 				var mat := mi.get_surface_override_material(i) as BaseMaterial3D
 				if not _ok(mat != null, "tiles on %s cannot glow" % mi.name):
 					continue
+				# multiplying by a map that is not there gives black
+				_ok((mat.emission_texture != null) == (mat.emission_operator == BaseMaterial3D.EMISSION_OP_MULTIPLY), "tiles on %s mix their glow wrongly" % mi.name)
 				m.apply_visible({skin_temp = 650.0}, 0.0)
 				_ok(mat.emission_energy_multiplier == 0.0, "tiles glow when cool")
 				m.apply_visible({skin_temp = 1100.0}, 0.0)

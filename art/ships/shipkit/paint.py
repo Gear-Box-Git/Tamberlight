@@ -42,6 +42,7 @@ class Atlas:
         self.rough = np.full((self.h, self.w), rough, np.float32)
         self.metal = np.zeros((self.h, self.w), np.float32)
         self.height = np.zeros((self.h, self.w), np.float32)   # millimetres
+        self.heat = np.zeros((self.h, self.w), np.float32)     # 1 glows fully on a hot entry, 0 not at all
         self.px_per_m = 100.0
         self._files = None
         self._row = [0, 0, 0]                                  # simple shelf packer: x, y, height
@@ -88,6 +89,10 @@ class Atlas:
             p = os.path.join(folder, f"{name}_{key}.jpg")
             im.save(p, quality=quality, subsampling=0 if key == "nrm" else 2)
             out[key] = p
+        if self.heat.max() > 0:
+            im = Image.fromarray((np.clip(self.heat*(1+.25*fineg), 0, 1)*255+0.5).astype(np.uint8)).convert("RGB")
+            out["heat"] = os.path.join(folder, f"{name}_heat.jpg")
+            im.resize((self.w//4, self.h//4), Image.LANCZOS).save(out["heat"], quality=85)
         return out
 
 
@@ -111,7 +116,7 @@ class Region:
         k = self.at.k
         return int(self.x*k), int(self.y*k), int((self.x+self.w)*k), int((self.y+self.h)*k)
 
-    def _apply(self, draw, box, color, rough, metal, height, alpha, add):
+    def _apply(self, draw, box, color, rough, metal, height, alpha, add, heat=None):
         """draw(ImageDraw, map) paints white on a 2x mask covering box in pixels."""
         cx0, cy0, cx1, cy1 = self._clip()
         x0, y0 = max(cx0, int(np.floor(box[0]))-2), max(cy0, int(np.floor(box[1]))-2)
@@ -131,13 +136,16 @@ class Region:
             A.metal[s] += (metal - A.metal[s]) * m
         if height is not None:
             A.height[s] += height*m if add else (height - A.height[s])*m
+        if heat is not None:
+            A.heat[s] += (heat - A.heat[s]) * m
 
     # -- drawing, all in the region's own units --
-    def poly(self, pts, color=None, rough=None, metal=None, height=None, alpha=1.0, add=False):
+    def poly(self, pts, color=None, rough=None, metal=None, height=None, alpha=1.0, add=False, heat=None):
+        """heat: how much this area glows on a hot entry, 0 to 1. Set it on painted heat tiles."""
         p = [self.px(*q) for q in pts]
         xs, ys = zip(*p)
         self._apply(lambda d, f, _: d.polygon([f(q) for q in p], fill=255),
-                    (min(xs), min(ys), max(xs), max(ys)), color, rough, metal, height, alpha, add)
+                    (min(xs), min(ys), max(xs), max(ys)), color, rough, metal, height, alpha, add, heat)
 
     def rect(self, a0, b0, a1, b1, color=None, **k):
         self.poly([(a0, b0), (a1, b0), (a1, b1), (a0, b1)], color, **k)
@@ -215,7 +223,7 @@ class Region:
         rng = self.at.rng
         A = (self.a[1]-self.a[0])/self.w*size_px
         B = (self.b[1]-self.b[0])/self.h*size_px
-        self.rect(a0, b0, a1, b1, color, rough=0.82, metal=0)
+        self.rect(a0, b0, a1, b1, color, rough=0.82, metal=0, heat=1)
         nb, na = max(1, round((b1-b0)/B)), max(1, round((a1-a0)/A))
         for j in range(nb):
             y0, y1 = b0+(b1-b0)*j/nb, b0+(b1-b0)*(j+1)/nb

@@ -27,7 +27,7 @@ A new ship has everything shut and stowed, room lamps on and outside lamps off.
 - **Values:** groups run 0 (shut) to 1 (open). `flap_*`, `rudder_*` and `stick*` run -1 to 1 when their motion has start 0 and rest 0. `apply_visible` turns flap radians into that by dividing by the flap's own travel. It drives only `flap_left` and `flap_right`; use `set_group` for `flap_body`, rudders, sticks and levers.
 - **Several motions on one part** add up in file order: slides along the ship's axes, turns about the part's own pivot.
 - **Distance:** detail changes at 120 m and 600 m for a 40 m ship, in proportion for others. Rooms show within 60 m plus half the ship's length, and window glass turns solid by 60 m.
-- **Glow:** nozzles (`throat`) follow the nearest engine. Lamp faces (`light*`) follow the nearest lamp within 1.5 m, or stay lit. `tile` and `tilegrey` surfaces glow above 700 K; tiles painted into the hull picture do not.
+- **Glow:** nozzles (`throat`) follow the nearest engine. Lamp faces (`light*`) follow the nearest lamp within 1.5 m, or stay lit. `tile` and `tilegrey` surfaces glow above 700 K; tiles painted into the hull picture do too, where the painter gave them `heat`.
 - Part names must not end in `_col`, `_wheel`, `_rigid` or the like: Godot's importer changes such parts into something else.
 
 ## Look and test
