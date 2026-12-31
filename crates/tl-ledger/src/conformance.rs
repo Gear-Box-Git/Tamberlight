@@ -1,6 +1,6 @@
 //! Checks that a [`Storage`] keeps its promises. Call [`check`] from the tests of any new one.
 
-use crate::{npc_account, Asset, Batch, Entry, Holder, Ledger, Outcome, Place, RecordChange, Storage, MINT, SCRAP};
+use crate::{npc_account, Applied, Asset, Batch, DayTotal, Entry, Holder, Ledger, Outcome, Place, RecordChange, Storage, MINT, SCRAP};
 use std::collections::BTreeMap;
 use tl_core::{AccountId, ItemId, TxId};
 
@@ -47,7 +47,7 @@ pub fn check<S: Storage>(mut open: impl FnMut() -> S) {
     drop(s);
     let mut s = open();
     assert_eq!(read(&mut s), want, "balances did not survive reopening");
-    assert_eq!(s.applied(first.tx).unwrap().as_ref(), Some(&entries), "entries must come back in order");
+    assert_eq!(s.applied(first.tx).unwrap(), Some(Applied::Entries(entries.clone())), "entries must come back in order");
     let mut jobs = s.records("job").unwrap();
     jobs.sort();
     assert_eq!(jobs, vec![("a".to_owned(), vec![0, 255, 10]), ("b".to_owned(), vec![])]);
@@ -61,7 +61,7 @@ pub fn check<S: Storage>(mut open: impl FnMut() -> S) {
     // Records alone; overwrite, delete, and delete something that is not there.
     let records = vec![RecordChange::put("job", "a", b"new".to_vec()), RecordChange::delete("job", "b"), RecordChange::delete("job", "none")];
     assert_eq!(s.commit(&Batch { tx: TxId(2), entries: vec![], records }).unwrap(), Outcome::Applied);
-    assert_eq!(s.applied(TxId(2)).unwrap(), Some(vec![]), "a batch without entries still uses up its id");
+    assert_eq!(s.applied(TxId(2)).unwrap(), Some(Applied::Entries(vec![])), "a batch without entries still uses up its id");
 
     // A balance that returns to zero disappears. The same holder may appear twice in one batch.
     let loose = Holder::new(ann, Place::Loose);
@@ -93,6 +93,70 @@ pub fn check<S: Storage>(mut open: impl FnMut() -> S) {
     l.apply(TxId(4), &Entry::credits(Holder::wallet(ann), Holder::wallet(bob), 5)).unwrap();
     l.apply(TxId(4), &Entry::credits(Holder::wallet(ann), Holder::wallet(bob), 5)).unwrap();
     assert_eq!(l.credits(ann), 1 + 7 - 5);
+    drop(l);
+    rolls_up(&mut open);
+}
+
+/// Old changes turn into daily totals, and nothing but their detail is lost.
+fn rolls_up<S: Storage>(open: &mut impl FnMut() -> S) {
+    let (cat, dan) = (npc_account("test.cat"), npc_account("test.dan"));
+    let mint = Holder::wallet(MINT);
+    let pay = |tx: u128, who: AccountId, n: i64| Batch { tx: TxId(tx), entries: Entry::credits(mint.clone(), Holder::wallet(who), n).to_vec(), records: vec![] };
+    let mut s = open();
+    let day = |day, what: &str, came, went, changes| DayTotal { day, what: what.into(), came, went, changes };
+    assert_eq!(s.roll_up(1000, 9).unwrap(), 0, "without a day, nothing is old");
+    s.commit(&pay(100, cat, 50)).unwrap();
+    s.start_day(10).unwrap();
+    s.start_day(9).unwrap();
+    s.commit(&pay(101, cat, 5)).unwrap();
+    let shed = Holder::new(cat, Place::Store("shed".into()));
+    let thing = ItemId(77);
+    // Between their own places, and an item with it.
+    let moved = [Entry::credits(Holder::wallet(cat), Holder::new(cat, Place::Escrow(3)), 20), Entry::item(mint.clone(), shed.clone(), thing)].concat();
+    s.commit(&Batch { tx: TxId(102), entries: moved, records: vec![] }).unwrap();
+    s.start_day(11).unwrap();
+    let last = [Entry::credits(Holder::wallet(cat), Holder::wallet(dan), 7), Entry::item(shed, Holder::wallet(SCRAP), thing)].concat();
+    s.commit(&Batch { tx: TxId(103), entries: last.clone(), records: vec![] }).unwrap();
+    s.start_day(12).unwrap();
+    s.commit(&Batch { tx: TxId(104), entries: vec![], records: vec![] }).unwrap();
+    let balances = read(&mut s);
+    let all = s.history(cat, 99).unwrap();
+    assert_eq!(all.len(), 4);
+
+    assert_eq!(s.roll_up(10, 99).unwrap(), 0, "the first day holds everything before it");
+    assert!(s.totals(cat).unwrap().is_empty());
+    // A few at a time comes to the same, and what is left is still there.
+    let mut steps = 0;
+    while s.roll_up(11, 2).unwrap() == 2 {
+        steps += 1;
+        drop(s);
+        s = open();
+    }
+    assert!(steps > 0);
+    assert_eq!(s.roll_up(11, 2).unwrap(), 0);
+    assert_eq!(s.totals(cat).unwrap(), [day(10, "credits", 55, 0, 2), day(10, "items", 1, 0, 1)]);
+    assert_eq!(s.history(cat, 99).unwrap(), all[..1]);
+    assert_eq!(s.roll_up(12, 99).unwrap(), 1);
+    drop(s);
+    let mut s = open();
+    assert_eq!(s.totals(cat).unwrap()[2..], [day(11, "credits", 0, 7, 1), day(11, "items", 0, 1, 1)]);
+    assert_eq!(s.totals(dan).unwrap(), [day(11, "credits", 7, 0, 1)]);
+    assert!(s.history(cat, 99).unwrap().is_empty());
+    assert_eq!(read(&mut s), balances, "rolling up changed a balance");
+
+    // The ids stay used, and a different change under one is still told apart.
+    assert_eq!(s.commit(&pay(100, cat, 50)).unwrap(), Outcome::AlreadyApplied);
+    assert!(s.applied(TxId(103)).unwrap().unwrap().is(&last));
+    assert_eq!(s.applied(TxId(104)).unwrap(), Some(Applied::Entries(vec![])));
+    drop(s);
+    let mut l = Ledger::open(open()).unwrap();
+    assert_eq!(l.commit(pay(101, cat, 5)).unwrap(), Outcome::AlreadyApplied);
+    for wrong in [pay(101, cat, 6), Batch { entries: vec![], ..pay(101, cat, 5) }] {
+        assert!(matches!(l.commit(wrong), Err(crate::LedgerError::TxReused(TxId(101)))));
+    }
+    assert_eq!(l.credits(cat), 50 + 5 - 20 - 7);
+    drop(l);
+    assert_eq!(read(&mut open()), balances);
 }
 
 type Totals = BTreeMap<(Holder, Asset), i64>;

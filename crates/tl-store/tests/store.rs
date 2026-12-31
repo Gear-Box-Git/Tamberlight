@@ -4,7 +4,7 @@ use common::folder;
 use rusqlite::Connection;
 use std::{fs, path::Path};
 use tl_core::{AccountId, TxId};
-use tl_ledger::{Asset, Batch, Entry, Holder, Outcome, RecordChange, Storage, MINT};
+use tl_ledger::{Applied, Asset, Batch, Entry, Holder, Outcome, RecordChange, Storage, MINT};
 use tl_store::SqliteStore;
 
 const ANN: AccountId = AccountId(1000);
@@ -50,7 +50,7 @@ fn second_open_fails_at_once() {
     drop(tool);
     first.commit(&pay(1, 5)).unwrap();
     drop(first);
-    assert_eq!(SqliteStore::open(&path).unwrap().applied(TxId(1)).unwrap(), Some(pay(1, 5).entries));
+    assert_eq!(SqliteStore::open(&path).unwrap().applied(TxId(1)).unwrap(), Some(Applied::Entries(pay(1, 5).entries)));
 }
 
 #[test]
@@ -99,10 +99,40 @@ fn migrates_an_older_file() {
         let mut s = SqliteStore::open(&path).unwrap();
         s.commit(&pay(1, 5)).unwrap();
         // The version must be in the raw header at once, not only in the log.
-        assert_eq!(fs::read(&path).unwrap()[60..64], [0, 0, 0, 1]);
+        assert_eq!(fs::read(&path).unwrap()[60..64], [0, 0, 0, 2]);
         drop(s);
         assert!(SqliteStore::open(&path).unwrap().applied(TxId(1)).unwrap().is_some());
     }
+}
+
+#[test]
+fn a_save_from_before_daily_totals_loses_nothing() {
+    let path = folder("before_totals").join("save.db");
+    let old = Connection::open(&path).unwrap();
+    old.execute_batch(include_str!("../src/schema.sql")).unwrap();
+    // One payment of 5, as version 1 saved it.
+    old.execute_batch(&format!(
+        "PRAGMA application_id = {}; PRAGMA user_version = 1;
+         INSERT INTO tx VALUES (1, x'{:032x}');
+         INSERT INTO entry VALUES (1, 0, x'{:032x}', 'wallet', 'credits', -5), (1, 1, x'{:032x}', 'wallet', 'credits', 5);
+         INSERT INTO balance VALUES (x'{2:032x}', 'wallet', 'credits', -5), (x'{3:032x}', 'wallet', 'credits', 5);",
+        0x5461_6d62, 1, MINT.0, ANN.0
+    )).unwrap();
+    drop(old);
+    let mut s = SqliteStore::open(&path).unwrap();
+    assert_eq!(s.applied(TxId(1)).unwrap(), Some(Applied::Entries(pay(1, 5).entries)));
+    let before = s.balances().unwrap();
+    s.start_day(500).unwrap();
+    // Old changes count as made on the first day we know of.
+    assert_eq!(s.roll_up(500, 9).unwrap(), 0);
+    s.start_day(531).unwrap();
+    assert_eq!(s.roll_up(501, 9).unwrap(), 1);
+    assert_eq!(s.balances().unwrap(), before);
+    // A repeat is told from another change under the same id, as it was before.
+    let mut l = tl_ledger::Ledger::open(s).unwrap();
+    assert_eq!(l.commit(pay(1, 5)).unwrap(), Outcome::AlreadyApplied);
+    assert_eq!(l.commit(pay(1, 6)), Err(tl_ledger::LedgerError::TxReused(TxId(1))));
+    l.audit().unwrap();
 }
 
 #[test]
@@ -156,7 +186,7 @@ fn a_million_transactions() {
     c.execute_batch(
         "PRAGMA synchronous = OFF; BEGIN;
          WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000)
-             INSERT INTO tx SELECT i, randomblob(16) FROM n;
+             INSERT INTO tx (seq, id) SELECT i, randomblob(16) FROM n;
          INSERT INTO entry SELECT seq, 0, zeroblob(16), 'wallet', 'credits', -1 FROM tx;
          INSERT INTO entry SELECT seq, 1, CAST(printf('%016d', seq % 1000) AS BLOB), 'wallet', 'credits', 1 FROM tx;
          COMMIT;",
@@ -173,10 +203,14 @@ fn a_million_transactions() {
     let mut store = None;
     time("open", &mut || store = Some(SqliteStore::open(&path).unwrap()));
     let mut s = store.unwrap();
-    time("applied", &mut || assert_eq!(s.applied(last).unwrap().unwrap().len(), 2));
+    time("applied", &mut || assert_eq!(s.applied(last).unwrap().unwrap().entries().len(), 2));
     time("history of the mint", &mut || assert_eq!(s.history(MINT, 50).unwrap().len(), 50));
     let someone = AccountId(u128::from_be_bytes(*b"0000000000000007"));
     time("history of a player", &mut || assert_eq!(s.history(someone, 50).unwrap().len(), 50));
     time("100 commits", &mut || (0..100).for_each(|n| assert_eq!(s.commit(&pay(n, 1)).unwrap(), Outcome::Applied)));
+    (s.start_day(1).unwrap(), s.start_day(2).unwrap());
+    time("roll up 500", &mut || assert_eq!(s.roll_up(2, 500).unwrap(), 500));
+    time("roll up the next 500", &mut || assert_eq!(s.roll_up(2, 500).unwrap(), 500));
+    time("nothing to roll up", &mut || assert_eq!(s.roll_up(1, 500).unwrap(), 0));
     time("backup", &mut || s.backup(path.with_extension("copy")).unwrap());
 }

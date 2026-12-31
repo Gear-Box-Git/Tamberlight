@@ -403,7 +403,7 @@ impl<S: Storage> Jobs<S> {
     pub fn fine(&mut self, ctx: Ctx, who: AccountId, amount: i64) -> Result<i64, JobError> {
         self.ready()?;
         if let Some(before) = self.ledger.applied(ctx.tx)? {
-            return Ok(before.first().map_or(0, |e| -e.amount));
+            return Ok(before.entries().first().map_or(0, |e| -e.amount));
         }
         if amount < 0 {
             return Err(Refusal::Invalid.into());
