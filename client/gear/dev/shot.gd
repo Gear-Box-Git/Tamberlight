@@ -2,6 +2,7 @@
 ## godot --path client -s res://gear/dev/shot.gd -- out.png model.glb[,yaw,pitch,zoom,wear,dirt] ...
 ## Or a gun with parts: ostrell_p9+muzzle_hush34+sight_scope26,90,8
 ## To catch it moving, add an event and seconds: ostrell_p9,90,8,1,0.3,0.1,Shot,0.04
+## A person in armour: set:dray_light, or set:dray_light+harrow_heavy_helmet to swap pieces.
 ## Several models are laid out in a grid, each turned by yaw and pitch degrees.
 extends SceneTree
 
@@ -14,6 +15,9 @@ func _initialize() -> void:
 	var shots := args.slice(1)
 	var columns := 1 if shots.size() == 1 else (2 if shots.size() < 7 else 3)
 	var cell := CELL if columns == 1 else CELL / 2 * 3 / columns
+	if shots[0].begins_with("set:"):
+		columns = mini(shots.size(), 4)
+		cell = Vector2i(480, 900)
 	var sheet := Image.create(cell.x * columns, cell.y * ceili(shots.size() / float(columns)), false, Image.FORMAT_RGB8)
 	var view := _studio(cell)
 	for i in shots.size():
@@ -55,7 +59,22 @@ func _initialize() -> void:
 func _open(what: String) -> Node3D:
 	if what.ends_with(".glb"):
 		return (load("res://assets/gear/" + what) as PackedScene).instantiate() as Node3D
+	if what.begins_with("set:"):
+		return _dressed(what.trim_prefix("set:"))
 	return GunModel.new()
+
+
+func _dressed(what: String) -> Node3D:
+	var bits := what.split("+")
+	var pieces := {"body": "stand_in_" + bits[0].get_slice("_", 0)}
+	for slot: String in ["helmet", "chest", "arms", "legs", "boots", "pack"]:
+		pieces[slot] = bits[0] + "_" + slot
+	for other in bits.slice(1):
+		pieces[other.get_slice("_", 2)] = other
+	var person := Node3D.new()
+	for slot: String in pieces:
+		person.add_child((load("res://assets/gear/armour/%s.glb" % pieces[slot]) as PackedScene).instantiate())
+	return person
 
 
 func _catch(gun: GunModel, event: String, seconds: float) -> void:
