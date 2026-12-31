@@ -4,7 +4,7 @@
 //! ship keeps its own ordinary speed underneath. Dropping out early leaves you where you are, moving
 //! as you would have been without the drive.
 
-use crate::{aero::smooth, control::turn_between, state::level, ShipSpec, ShipState};
+use crate::{aero::smooth, control::turn_between, state::level, Env, ShipSpec, ShipState};
 use glam::{DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 use tl_core::ship::{FlightMode, PilotInput};
@@ -15,6 +15,8 @@ pub const MAX_SECONDS: f64 = 540.0;
 pub const MIN_DISTANCE: f64 = 100_000.0;
 /// The ship must point this close to the route before the drive lights, radians.
 pub const LINE_UP: f64 = 0.035;
+/// A ship that wanders this far from where it plotted, before the drive lights, must plot again.
+pub const STRAY: f64 = 30_000.0;
 /// Seconds the turn-over takes in the middle of the trip.
 const FLIP_SECONDS: f64 = 12.0;
 
@@ -38,7 +40,7 @@ pub struct Burn {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Obstacle {
     pub pos: DVec3,
-    /// Include the air and a margin.
+    /// Include the air and at least [`STRAY`] more.
     pub radius: f64,
 }
 
@@ -124,9 +126,15 @@ impl Burn {
     }
 
     fn passes_through(&self, o: &Obstacle) -> bool {
-        let line = self.to - self.from;
-        let x = ((o.pos - self.from).dot(line) / line.length_squared()).clamp(0.0, 1.0);
-        (self.from + line * x).distance(o.pos) < o.radius
+        // The path bends when either end is moving, so follow it in short straight pieces.
+        const PIECES: usize = 48;
+        let point = |i: usize| self.at(self.duration * i as f64 / PIECES as f64).0;
+        (0..PIECES).any(|i| {
+            let (a, b) = (point(i), point(i + 1));
+            let line = b - a;
+            let x = ((o.pos - a).dot(line) / line.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            (a + line * x).distance(o.pos) < o.radius
+        })
     }
 }
 
@@ -134,27 +142,32 @@ impl Burn {
 ///
 /// While lining up, a centred stick lets the computer turn the ship onto the route. The drive lights
 /// when the ship is in travel mode with its panels open, lined up, and the throttle is past half.
-/// Leaving travel mode, or losing fuel, engines or panels, drops the ship out.
-pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, spec: &ShipSpec, dt: f64) -> bool {
+/// Leaving travel mode, losing fuel, engines or panels, or meeting any air drops the ship out. The
+/// drive will not light in air, however thin.
+pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec: &ShipSpec, dt: f64) -> bool {
     let Some(mut burn) = state.burn else { return false };
     let broken = state.faults.engines_dead || state.fuel <= 0.0 || state.faults.panels_lost || !state.condition.drive_ready;
     let ready = state.visible.mode == FlightMode::Travel && state.visible.panels >= 1.0;
 
-    let Some(t) = burn.elapsed else {
+    if burn.elapsed.is_none() {
         if broken {
             state.burn = None;
             return false;
         }
         // The destination keeps moving while the pilot gets ready.
         burn.to += burn.to_vel * dt;
-        burn.from = state.pose.pos;
-        let along = level(burn.direction(), state.pose.up());
+        burn.from += burn.from_vel * dt;
+        if burn.from.distance(state.pose.pos) > STRAY {
+            state.burn = None;
+            return false;
+        }
+        let along = level(burn.to - state.pose.pos, state.pose.up());
         let off = turn_between(state.pose.rot, along);
-        if ready && input.throttle > 0.5 && off.length() < LINE_UP {
+        if ready && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
+            burn.from = state.pose.pos;
             burn.from_vel = state.vel.linear;
             burn.start = state.pose.rot;
             burn.elapsed = Some(0.0);
-            state.vel.angular = DVec3::ZERO;
         } else if input.mode == FlightMode::Travel {
             // Slow down in time to stop on the line, whatever this ship's thrusters can do.
             if input.rotate.abs().max_element() < 0.02 {
@@ -163,11 +176,14 @@ pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, spec: &ShipSpec
             // Throttle means "go when ready" here, not the ordinary engines.
             input.throttle = 0.0;
         }
-        state.burn = Some(burn);
-        return false;
-    };
+        if burn.elapsed.is_none() {
+            state.burn = Some(burn);
+            return false;
+        }
+    }
+    let t = burn.elapsed.unwrap_or(0.0);
 
-    if broken || !ready || input.mode != FlightMode::Travel {
+    if broken || env.air_density > 0.0 || !ready || input.mode != FlightMode::Travel {
         state.vel.linear = burn.drift(t);
         state.vel.angular = DVec3::ZERO;
         state.visible.throttle = 0.0;

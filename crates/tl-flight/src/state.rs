@@ -1,7 +1,7 @@
 use crate::{burn::Burn, spec::ShipSpec};
 use glam::{DMat3, DQuat, DVec3};
 use serde::{Deserialize, Serialize};
-use tl_core::{ship::{ShipOwn, ShipVisible}, FrameId, Pose, Velocity};
+use tl_core::{ship::{FlightMode, ShipOwn, ShipVisible}, FrameId, Pose, Velocity};
 
 /// Everything about a ship that changes in flight. The server owns it; the client predicts it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -18,6 +18,10 @@ pub struct ShipState {
     pub reserve: f64,
     /// Seconds left of the present mode change. 0 when settled.
     pub mode_change: f64,
+    /// The mode that change is towards.
+    pub mode_wanted: FlightMode,
+    /// The wings, not the lift engines, are in charge of holding the ship up.
+    pub on_wings: bool,
     /// 1 is whole, 0 is wrecked. Ships are disabled at 0, not deleted.
     pub hull: f64,
     pub faults: Faults,
@@ -139,6 +143,8 @@ impl ShipState {
             cargo: Load::default(),
             reserve: spec.lift.as_ref().map_or(0.0, |l| l.reserve),
             mode_change: 0.0,
+            mode_wanted: FlightMode::Work,
+            on_wings: false,
             hull: 1.0,
             faults: Faults::default(),
             condition: Condition::default(),

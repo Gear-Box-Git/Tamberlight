@@ -8,6 +8,7 @@ version = "0.0.1"
 
 [workspace.dependencies]
 glam = { version = "0.30", features = ["serde"] }
+godot = "0.5.6"
 postcard = { version = "1", features = ["alloc", "use-std"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rand = "0.9"
@@ -19,10 +20,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tl-core = { path = "crates/tl-core" }
+tl-flight = { path = "crates/tl-flight" }
 tl-jobs = { path = "crates/tl-jobs" }
 tl-ledger = { path = "crates/tl-ledger" }
 tl-net = { path = "crates/tl-net" }
+tl-world = { path = "crates/tl-world" }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [profile.dev.package."*"]
+opt-level = 2
+
+# Builds the ground while you play, far too slow without this.
+[profile.dev.package.tl-world]
 opt-level = 2
