@@ -15,7 +15,7 @@ venv/bin/python art/gear/tool.py       # one model
 
 `GUNS.md` says how a gun model is laid out. `guns_<maker>.py` builds each maker's guns, `parts.py` the parts and `thrown.py` the thrown things and blades.
 
-`ARMOUR.md` says how armour is laid out. `armour_<maker>.py` builds each maker's sets on `worn.py`. After changing any, run `check_armour.py`, which needs `stand_in.py` run once first.
+`ARMOUR.md` says how armour is laid out. `armour_<maker>.py` builds each maker's sets on `worn.py`. After changing any, run `check_armour.py`, which needs `stand_in.py` run once first, and `check_worn.py`.
 
 In the game, `GunModel` shows a gun with its parts and moving pieces, and `ArmourModel.wear` hangs armour on a skeleton. Their tests are in `client/gear/tests`.
 
