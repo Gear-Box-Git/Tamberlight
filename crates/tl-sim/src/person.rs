@@ -106,12 +106,19 @@ pub fn first_hit(around: &Around, from: &Pose, delta: DVec3, radius: f64) -> Opt
     }
 }
 
-/// Whether someone could walk a metre from here in some direction.
+/// Whether someone can walk most of a metre from here in some direction. Looking for a clear way is
+/// not enough: a low sill under a dash looks like a step, and has no room above it for one.
 fn open(space: &TestWorld, s: &FootState) -> bool {
     let centre = s.centre() + s.up() * STEP;
-    (0..8).any(|i| {
-        let way = s.basis * DQuat::from_rotation_y(f64::from(i) * std::f64::consts::FRAC_PI_4) * DVec3::NEG_Z;
-        space.sweep(Capsule { height: s.height - STEP, ..s.capsule() }, centre, s.up(), way).is_none()
+    let floating = space.surroundings(s.centre()).gravity.length() < 0.1;
+    (0..8).map(|i| f64::from(i) * std::f64::consts::FRAC_PI_4).any(|turn| {
+        let way = s.basis * DQuat::from_rotation_y(turn) * DVec3::NEG_Z;
+        space.sweep(Capsule { height: s.height - STEP, ..s.capsule() }, centre, s.up(), way).is_none() && (floating || {
+            let mut there = *s;
+            let input = FootInput { move_dir: DVec3::NEG_Z, yaw: s.last_input_yaw + turn, ..Default::default() };
+            (0..45).for_each(|_| tl_foot::step(&mut there, &input, space, TICK_DT));
+            there.pos.distance(s.pos) > 0.8
+        })
     })
 }
 
