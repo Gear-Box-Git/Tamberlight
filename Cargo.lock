@@ -384,8 +384,10 @@ dependencies = [
 name = "tl-bots"
 version = "0.0.1"
 dependencies = [
- "glam",
+ "glam 0.30.10",
  "tl-core",
+ "tl-jobs",
+ "tl-ledger",
 ]
 
 [[package]]

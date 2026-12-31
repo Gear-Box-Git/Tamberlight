@@ -1,18 +1,21 @@
-//! A grey-box server, just real enough to deliver a crate on. It is not the game: flight is a
-//! thruster box with no air, and nothing here should be tuned or reused.
+//! A grey-box server, just real enough to do jobs on. Jobs, money and crates are the game's own
+//! (`tl-jobs`, `tl-ledger`). The rest is not: flight is a thruster box with no air, and nothing
+//! here should be tuned or reused.
 //!
 //! The Ring hangar and Vantry share one flat layout at two places. Along z: people start at 20,
 //! a wall with a sliding door stands at 10, ships are parked at -15, one every 12 m along x.
 
-use crate::{books::{Books, Expected}, link::{Incoming, Info}};
+use crate::link::{Incoming, Info};
 use glam::{DQuat, DVec3};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use tl_core::{
     msg::*,
     person::{PersonVisible, Stance},
     ship::{FlightMode, ShipVisible},
-    AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, Velocity, TICK_DT,
+    AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, Velocity, TICK_DT, TICK_HZ,
 };
+use tl_jobs::{Content, Ctx, Fact, ItemKind, JobError, Jobs, Notice};
+use tl_ledger::{derive_id, Batch, Entry, Holder, Ledger, MemoryStorage, Place, RecordChange, MINT};
 
 pub const RING: DVec3 = DVec3::new(0.0, 20_000.0, 0.0);
 pub const VANTRY: DVec3 = DVec3::new(0.0, 0.0, -60_000.0);
@@ -24,24 +27,34 @@ pub const SHIP_HALF: DVec3 = DVec3::new(3.0, 0.0, 8.0);
 pub const RAMP_HALF: f64 = 1.0;
 pub const SEAT: DVec3 = DVec3::new(0.0, 0.0, -6.0);
 pub const REACH: f64 = 2.0;
-pub const PAY: i64 = 400;
 /// The stand-in's own point names. The Tern's come from its model.
 pub const DOOR: &str = "door_hall";
 pub const SEAT_POINT: &str = "seat_pilot";
 const GRID: FrameId = FrameId::Body(0);
 const DOOR_TICKS: u64 = 150;
-const SHOP: AccountId = AccountId(1);
-const ESCROW: AccountId = AccountId(2);
-const SHOP_START: i64 = 1_000_000;
+const HOLD_CAPACITY: usize = 24;
+const STATIONS: [(DVec3, &str, &str); 2] = [(RING, "corrin", "corrin.hangar"), (VANTRY, "vantry", "vantry.pad")];
+// Kinds of the stand-in's own records.
+const PERSON: &str = "stand_in.person";
+const SHIP: &str = "stand_in.ship";
+const CRATE: &str = "stand_in.crate";
 
-pub fn terminal(place: DVec3) -> DVec3 {
+pub fn hall(place: DVec3) -> DVec3 {
     place + DVec3::new(0.0, 0.0, 20.0)
 }
 pub fn pad(place: DVec3, slot: usize) -> DVec3 {
     place + DVec3::new(12.0 * slot as f64, 0.0, PAD_Z)
 }
-fn crate_start(slot: usize) -> DVec3 {
-    RING + DVec3::new(12.0 * slot as f64 + 4.0, 0.0, 5.0)
+
+/// Named sites from `data/jobs/sites.ron`.
+pub fn site_at(site: &str) -> DVec3 {
+    match site {
+        "corrin.hangar" => RING + DVec3::new(6.0, 0.0, 5.0),
+        "corrin.freight" => RING + DVec3::new(-6.0, 0.0, 5.0),
+        "vantry.pad" => VANTRY + DVec3::new(-6.0, 0.0, 5.0),
+        "vantry.clinic" => hall(VANTRY),
+        _ => panic!("the stand-in has no place for {site}"),
+    }
 }
 
 /// Faults put in on purpose, to prove the checks notice them.
@@ -49,22 +62,24 @@ fn crate_start(slot: usize) -> DVec3 {
 pub enum Bug {
     #[default]
     None,
-    /// Pays in one save and closes the job in the next.
-    PaysBeforeClosing,
-    /// Writes a crate's new place in one save and clears the old one in the next.
-    CopiesCrate,
-    /// The same, the other way round.
-    DropsCrate,
-    /// Sends the pay message without the money.
-    PaysNothing,
+    PaysTwice,
+    /// Moves the money but does not tell the player.
+    SilentPay,
+    /// Puts every crate into the world twice after a restart.
+    CopiesCrates,
+    /// Does not put crates back after a restart.
+    ForgetsCrates,
     DoorStuck,
 }
 
-/// When to kill the server: at the n-th save, before or after it reaches the disk.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CrashAt {
-    pub save: u64,
-    pub after: bool,
+/// The server cannot go on.
+#[derive(Debug)]
+pub struct Crashed;
+
+type Act = Result<Result<(), Refusal>, Crashed>;
+
+pub fn account(slot: usize) -> AccountId {
+    AccountId(1000 + slot as u128)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,92 +89,19 @@ enum Spot {
     Held(AccountId),
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Job {
-    crate_item: ItemId,
-    done: bool,
+fn put(kind: &str, key: String, p: DVec3) -> RecordChange {
+    RecordChange::put(kind, key, format!("{} {} {}", p.x, p.y, p.z).into_bytes())
 }
-
-/// What survives a crash.
-#[derive(Clone, Debug, Default)]
-struct Saved {
-    credits: BTreeMap<AccountId, i64>,
-    crates: Vec<(ItemId, Spot)>,
-    ships: BTreeMap<ItemId, DVec3>,
-    people: BTreeMap<AccountId, Spot>,
-    jobs: BTreeMap<(AccountId, u64), Job>,
-    paid: BTreeSet<TxId>,
-    minted: Vec<ItemId>,
-    used_up: Vec<ItemId>,
-}
-
-pub struct Disk {
-    data: Saved,
-    pub saves: u64,
-    pub crash_at: Option<CrashAt>,
-    pub bug: Bug,
-}
-
-/// The server died.
-#[derive(Debug)]
-pub struct Crashed;
-
-impl Disk {
-    pub fn new(players: usize, bug: Bug) -> Self {
-        let mut data = Saved::default();
-        data.credits.insert(SHOP, SHOP_START);
-        for slot in 0..players {
-            data.credits.insert(account(slot), 0);
-            data.ships.insert(ship_item(slot), pad(RING, slot));
-            data.people.insert(account(slot), Spot::At(terminal(RING) + DVec3::X * slot as f64));
-        }
-        Self { data, saves: 0, crash_at: None, bug }
-    }
-    /// All of `change` or none of it.
-    fn save(&mut self, change: impl FnOnce(&mut Saved)) -> Result<(), Crashed> {
-        let now = CrashAt { save: self.saves, after: false };
-        self.saves += 1;
-        if self.crash_at == Some(now) {
-            self.crash_at = None;
-            return Err(Crashed);
-        }
-        change(&mut self.data);
-        if self.crash_at == Some(CrashAt { after: true, ..now }) {
-            self.crash_at = None;
-            return Err(Crashed);
-        }
-        Ok(())
-    }
-    pub fn books(&self) -> (Books, Expected) {
-        let d = &self.data;
-        let live = d.minted.iter().filter(|i| !d.used_up.contains(i));
-        (
-            Books {
-                credits: d.credits.clone(),
-                items: d.ships.keys().copied().chain(d.crates.iter().map(|c| c.0)).collect(),
-            },
-            Expected { credits: SHOP_START, items: d.ships.keys().chain(live).copied().collect() },
-        )
-    }
-    pub fn balance(&self, slot: usize) -> i64 {
-        self.data.credits[&account(slot)]
-    }
-    pub fn jobs_done(&self, slot: usize) -> usize {
-        self.data.jobs.iter().filter(|(k, j)| k.0 == account(slot) && j.done).count()
-    }
-}
-
-fn account(slot: usize) -> AccountId {
-    AccountId(100 + slot as u128)
-}
-fn ship_item(slot: usize) -> ItemId {
-    ItemId(1 + slot as u128)
+fn read(bytes: &[u8]) -> DVec3 {
+    let n: Vec<f64> = std::str::from_utf8(bytes).unwrap().split(' ').map(|n| n.parse().unwrap()).collect();
+    DVec3::from_slice(&n)
 }
 
 struct Person {
     entity: EntityId,
     spot: Spot,
     seated: bool,
+    in_hangar: bool,
     input: InputFrame,
     heard: u64,
     vel: DVec3,
@@ -168,53 +110,75 @@ struct Person {
 
 struct Ship {
     entity: EntityId,
+    item: ItemId,
     pos: DVec3,
     vel: DVec3,
     landed: bool,
     /// Stays as last set when the pilot's line drops.
     gear: bool,
     cleared: bool,
+    /// Said to be on a long burn, or in the air, since it last took off.
+    burning: bool,
+    in_air: bool,
 }
 
 pub struct Server {
     now: u64,
+    pub jobs: Jobs<MemoryStorage>,
     people: Vec<Person>,
     ships: Vec<Ship>,
-    crates: BTreeMap<ItemId, EntityId>,
+    crates: BTreeMap<ItemId, (EntityId, Spot)>,
+    /// Where crates were put down: in the world, or inside the ship they are in.
+    put_down: BTreeMap<ItemId, DVec3>,
     /// Door at the Ring, door at Vantry: open until this tick.
     doors: [u64; 2],
     next_entity: u64,
     out: Vec<(usize, Incoming)>,
+    bug: Bug,
+    restarted: bool,
+}
+
+fn crashed(_: impl std::fmt::Debug) -> Crashed {
+    Crashed
 }
 
 impl Server {
     /// `now` keeps rising over restarts; entity ids do not carry over, as `tl-core` says.
-    pub fn start(disk: &Disk, now: u64) -> Self {
-        let d = &disk.data;
+    pub fn start(disk: &MemoryStorage, content: &Content, players: usize, bug: Bug, now: u64) -> Result<Self, Crashed> {
+        let ledger = Ledger::open(disk.clone()).map_err(crashed)?;
+        let mut jobs = Jobs::open(ledger, content.clone()).map_err(crashed)?;
+        let items: Vec<ItemId> = (0..players).map(|i| jobs.new_player(account(i)).map_err(crashed)).collect::<Result<_, _>>()?;
+        let mut saved = |kind| -> Result<BTreeMap<String, DVec3>, Crashed> {
+            Ok(jobs.ledger_mut().records(kind).map_err(crashed)?.into_iter().map(|(k, v)| (k, read(&v))).collect())
+        };
+        let (people, ships, crates) = (saved(PERSON)?, saved(SHIP)?, saved(CRATE)?);
         let mut s = Self {
             now,
+            jobs,
             people: vec![],
             ships: vec![],
             crates: BTreeMap::new(),
+            put_down: crates.into_iter().map(|(k, v)| (ItemId(k.parse().unwrap()), v)).collect(),
             doors: [0; 2],
             next_entity: (now + 1) * 1000,
             out: vec![],
+            bug,
+            restarted: now > 1,
         };
-        for pos in d.ships.values() {
+        for (slot, item) in items.into_iter().enumerate() {
+            let pos = ships.get(&item.0.to_string()).copied().unwrap_or(pad(RING, slot));
+            let landed = STATIONS.iter().any(|p| pad(p.0, slot).distance(pos) < 0.01);
             let entity = s.entity();
-            let landed = [RING, VANTRY].iter().any(|p| (0..d.ships.len()).any(|i| pad(*p, i).distance(*pos) < 0.5));
-            s.ships.push(Ship { entity, pos: *pos, vel: DVec3::ZERO, landed, gear: landed, cleared: false });
+            s.ships.push(Ship { entity, item, pos, vel: DVec3::ZERO, landed, gear: landed, cleared: false, burning: false, in_air: false });
         }
-        for spot in d.people.values() {
-            let entity = s.entity();
+        for slot in 0..players {
+            let at = people.get(&slot.to_string()).copied().unwrap_or(hall(RING) + DVec3::X * (slot % 3) as f64);
             let input = InputFrame { tick: Tick(0), control: Control::None };
-            s.people.push(Person { entity, spot: *spot, seated: false, input, heard: 0, vel: DVec3::ZERO, yaw: 0.0 });
+            let (entity, spot) = (s.entity(), s.spot(at));
+            s.people.push(Person { entity, spot, seated: false, in_hangar: false, input, heard: 0, vel: DVec3::ZERO, yaw: 0.0 });
         }
-        for (item, _) in &d.crates {
-            let entity = s.entity();
-            s.crates.insert(*item, entity);
-        }
-        s
+        s.sync();
+        Ok(s)
     }
 
     fn entity(&mut self) -> EntityId {
@@ -233,58 +197,171 @@ impl Server {
         std::mem::take(&mut self.out)
     }
 
+    /// Standing in the world, or inside whichever ship is there.
+    fn spot(&self, p: DVec3) -> Spot {
+        match self.ships.iter().find(|s| inside(p - s.pos)) {
+            Some(s) => Spot::InShip(s.item, p - s.pos),
+            None => Spot::At(p),
+        }
+    }
+    fn ship(&self, item: ItemId) -> &Ship {
+        self.ships.iter().find(|s| s.item == item).expect("every ship belongs to a player here")
+    }
     fn pose(&self, spot: Spot) -> Pose {
         let (frame, pos) = match spot {
             Spot::At(p) => (GRID, p),
-            Spot::InShip(ship, p) => (FrameId::Interior(self.ships[slot_of(ship)].entity), p),
-            Spot::Held(who) => return self.pose(self.people[(who.0 - 100) as usize].spot),
+            Spot::InShip(ship, p) => (FrameId::Interior(self.ship(ship).entity), p),
+            Spot::Held(who) => return self.pose(self.people[slot_of(who)].spot),
         };
         Pose { frame, pos, rot: DQuat::IDENTITY }
     }
     fn world(&self, spot: Spot) -> DVec3 {
         match spot {
             Spot::At(p) => p,
-            Spot::InShip(ship, p) => self.ships[slot_of(ship)].pos + p,
-            Spot::Held(who) => self.world(self.people[(who.0 - 100) as usize].spot),
+            Spot::InShip(ship, p) => self.ship(ship).pos + p,
+            Spot::Held(who) => self.world(self.people[slot_of(who)].spot),
         }
+    }
+    fn places(&self) -> Vec<RecordChange> {
+        let ships = self.ships.iter().map(|s| put(SHIP, s.item.0.to_string(), s.pos));
+        ships.chain(self.people.iter().enumerate().map(|(i, p)| put(PERSON, i.to_string(), self.world(p.spot)))).collect()
+    }
+
+    /// Makes the crates in the world agree with the ledger.
+    fn sync(&mut self) {
+        if self.bug == Bug::ForgetsCrates && self.restarted {
+            return;
+        }
+        let mut want = BTreeMap::new();
+        for (item, holder) in self.jobs.ledger().items() {
+            if !matches!(self.jobs.item(item), Some(i) if matches!(i.kind, ItemKind::Crate { .. })) {
+                continue;
+            }
+            let put_down = self.put_down.get(&item).copied();
+            want.insert(item, match &holder.place {
+                Place::Hands(who) => Spot::Held(*who),
+                Place::Ship(ship) => Spot::InShip(*ship, put_down.expect("saved with the move")),
+                Place::Site(site) => Spot::At(put_down.unwrap_or(site_at(site))),
+                Place::Loose => Spot::At(put_down.expect("saved with the move")),
+                _ => continue,
+            });
+        }
+        let gone: Vec<_> = self.crates.iter().filter(|(i, _)| !want.contains_key(i)).map(|(i, c)| (*i, c.0)).collect();
+        for (item, id) in gone {
+            self.crates.remove(&item);
+            (0..self.people.len()).for_each(|to| self.msg(to, ToClient::Despawn { id }));
+        }
+        for (item, spot) in want {
+            if let Some(c) = self.crates.get_mut(&item) {
+                c.1 = spot;
+                continue;
+            }
+            let id = self.entity();
+            self.crates.insert(item, (id, spot));
+            let m = self.spawn_crate(item);
+            (0..self.people.len()).for_each(|to| self.msg(to, m.clone()));
+        }
+    }
+    fn spawn_crate(&self, item: ItemId) -> ToClient {
+        let (id, spot) = self.crates[&item];
+        let good = match self.jobs.item(item).map(|i| &i.kind) {
+            Some(ItemKind::Crate { good, .. }) => good.clone(),
+            _ => unreachable!("only crates are kept here"),
+        };
+        ToClient::Spawn { id, item: Some(item), kind: EntityKind::Crate { good }, pose: self.pose(spot) }
+    }
+
+    /// Calls the job rules. A storage failure is tried once more with the same id, as they ask.
+    fn property<T>(&mut self, f: impl Fn(&mut Jobs<MemoryStorage>) -> Result<T, JobError>) -> Result<Result<T, Refusal>, Crashed> {
+        let first = match f(&mut self.jobs) {
+            Err(JobError::Ledger(_)) => f(&mut self.jobs),
+            r => r,
+        };
+        let result = match first {
+            Ok(v) => Ok(v),
+            Err(JobError::Refused(why)) => Err(why),
+            Err(e) => return Err(crashed(e)),
+        };
+        self.sync();
+        let mut screens = vec![false; self.people.len()];
+        for n in self.jobs.take_notices() {
+            match n {
+                Notice::JobChanged { to, job, stage } => {
+                    self.msg(slot_of(to), ToClient::Event(GameEvent::JobChanged { job, stage, done: false }));
+                    screens[slot_of(to)] = true;
+                }
+                Notice::JobClosed { to, job, stage, how } => {
+                    let done = how == tl_jobs::Closed::Paid;
+                    self.msg(slot_of(to), ToClient::Event(GameEvent::JobChanged { job, stage, done }));
+                    screens[slot_of(to)] = true;
+                }
+                Notice::Paid { to, .. } if self.bug == Bug::SilentPay => screens[slot_of(to)] = false,
+                Notice::Paid { to, amount, balance } => {
+                    self.msg(slot_of(to), ToClient::Event(GameEvent::Paid { amount, balance }));
+                    if self.bug == Bug::PaysTwice && amount > 0 {
+                        let again = Entry::credits(Holder::wallet(MINT), Holder::wallet(to), amount);
+                        self.jobs.ledger_mut().apply(TxId(derive_id("again", &[self.now.into()])), &again).map_err(crashed)?;
+                    }
+                }
+                Notice::Say { to, line } => self.msg(slot_of(to), ToClient::Event(GameEvent::Guide { line })),
+                Notice::CrateDamaged { item, condition } => {
+                    let id = self.crates[&item].0;
+                    self.event(GameEvent::CrateDamaged { id, condition: f32::from(condition) / 1000.0 });
+                }
+                Notice::Reloaded => screens.fill(true),
+                Notice::CrateAppeared { .. } | Notice::CrateGone { .. } => {}
+            }
+        }
+        for (slot, wanted) in screens.into_iter().enumerate() {
+            if wanted {
+                self.screen(slot);
+            }
+        }
+        Ok(result)
+    }
+    fn screen(&mut self, slot: usize) {
+        let e = self.jobs.screen(account(slot));
+        self.msg(slot, ToClient::Event(e));
+    }
+    fn report(&mut self, fact: Fact<'_>) -> Result<(), Crashed> {
+        self.property(|j| j.report(fact))?.map_err(crashed)
+    }
+    fn unix(&self) -> u64 {
+        1_800_000_000 + self.now / u64::from(TICK_HZ)
     }
 
     /// Sends everything a returning player has to know.
-    pub fn join(&mut self, slot: usize, disk: &Disk) {
+    pub fn join(&mut self, slot: usize) {
         let (you, tick) = (self.people[slot].entity, Tick(self.now));
         self.people[slot].input = InputFrame { tick: Tick(0), control: Control::None };
         self.msg(slot, ToClient::Welcome { you, tick });
         for i in 0..self.people.len() {
             let (id, pose) = (self.people[i].entity, self.pose(self.people[i].spot));
             self.msg(slot, ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: format!("Bot {i}") }, pose });
-            let (id, pos) = (self.ships[i].entity, self.ships[i].pos);
-            let pose = Pose { frame: GRID, pos, rot: DQuat::IDENTITY };
-            self.msg(slot, ToClient::Spawn { id, item: Some(ship_item(i)), kind: EntityKind::Ship { model: "tern".into() }, pose });
-        }
-        self.out.push((slot, Incoming::Info(Info::YourShip(self.ships[slot].entity))));
-        for (item, spot) in &disk.data.crates {
-            let m = self.spawn_crate(*item, *spot);
+            let s = &self.ships[i];
+            let pose = Pose { frame: GRID, pos: s.pos, rot: DQuat::IDENTITY };
+            let m = ToClient::Spawn { id: s.entity, item: Some(s.item), kind: EntityKind::Ship { model: "tern".into() }, pose };
             self.msg(slot, m);
         }
-        if self.people[slot].seated {
-            let ship = self.ships[slot].entity;
-            self.msg(slot, ToClient::Event(GameEvent::Seated { who: you, ship, seat: SEAT_POINT.into() }));
+        self.out.push((slot, Incoming::Info(Info::YourShip(self.ships[slot].entity))));
+        for item in self.crates.keys().copied().collect::<Vec<_>>() {
+            let mut m = self.spawn_crate(item);
+            self.msg(slot, m.clone());
+            if self.bug == Bug::CopiesCrates {
+                if let ToClient::Spawn { id, .. } = &mut m {
+                    id.0 += 500;
+                }
+                self.msg(slot, m);
+            }
         }
-        self.jobs(slot, disk);
-    }
-    fn spawn_crate(&self, item: ItemId, spot: Spot) -> ToClient {
-        ToClient::Spawn { id: self.crates[&item], item: Some(item), kind: EntityKind::Crate { good: "medicine".into() }, pose: self.pose(spot) }
-    }
-    /// Offers are numbered from 0 for each player, so the open offer also counts the jobs done.
-    fn jobs(&mut self, slot: usize, disk: &Disk) {
-        let mine = disk.data.jobs.iter().filter(|(k, _)| k.0 == account(slot));
-        let card = |id, crates| JobCard { id, key: "first_delivery".into(), stage: 0, pay: PAY, due: None, crates };
-        let active: Vec<_> = mine.clone().filter(|(_, j)| !j.done).map(|(k, j)| card(k.1, vec![j.crate_item])).collect();
-        let offers = if active.is_empty() { vec![card(mine.count() as u64, vec![])] } else { vec![] };
-        self.msg(slot, ToClient::Event(GameEvent::Jobs { offers, active, balance: disk.balance(slot) }));
+        for d in 0..2 {
+            let (target, open) = (EntityId(d + 1), (self.doors[d as usize] > self.now) as u8 as f32);
+            self.msg(slot, ToClient::Event(GameEvent::PointChanged { target, point: DOOR.into(), open }));
+        }
+        self.screen(slot);
     }
 
-    pub fn step(&mut self, now: u64, inbox: Vec<(Vec<InputFrame>, Vec<Request>)>, disk: &mut Disk) -> Result<(), Crashed> {
+    pub fn step(&mut self, now: u64, inbox: Vec<(Vec<InputFrame>, Vec<Request>)>) -> Result<(), Crashed> {
         self.now = now;
         for (slot, (inputs, requests)) in inbox.into_iter().enumerate() {
             for i in inputs {
@@ -294,7 +371,8 @@ impl Server {
                 }
             }
             for r in requests {
-                let result = self.act(slot, r.action, disk)?;
+                let tx = TxId(derive_id("request", &[account(slot).0, r.seq.into()]));
+                let result = self.act(slot, r.action, tx)?;
                 self.msg(slot, ToClient::Reply { seq: r.seq, result });
             }
         }
@@ -303,28 +381,36 @@ impl Server {
                 self.people[slot].input.control = Control::None;
             }
             self.walk(slot);
-            self.fly(slot);
+            let at = self.world(self.people[slot].spot) - RING;
+            let in_hangar = at.length() < 1000.0 && at.z < WALL_Z;
+            if in_hangar && !self.people[slot].in_hangar {
+                self.report(Fact::Entered { who: account(slot), site: "corrin.hangar" })?;
+            }
+            self.people[slot].in_hangar = in_hangar;
+            self.fly(slot)?;
         }
         for d in 0..2 {
             if self.doors[d] == now {
-                let gap = [RING, VANTRY][d] + DVec3::Z * WALL_Z;
+                let gap = STATIONS[d].0 + DVec3::Z * WALL_Z;
                 if self.people.iter().any(|p| self.world(p.spot).distance(gap) < 1.5) {
-                    self.doors[d] += 1;
+                    self.doors[d] += 15;
                 } else {
                     self.door_event(d, 0.0);
                 }
             }
         }
         if now.is_multiple_of(150) {
-            let people: Vec<_> = self.people.iter().map(|p| p.spot).collect();
-            let ships: Vec<_> = self.ships.iter().map(|s| s.pos).collect();
-            disk.save(|d| {
-                d.people.values_mut().zip(people).for_each(|(a, b)| *a = b);
-                d.ships.values_mut().zip(ships).for_each(|(a, b)| *a = b);
-            })?;
+            let unix = self.unix();
+            self.property(|j| j.update(unix))?.map_err(crashed)?;
+            let batch = Batch { tx: TxId(derive_id("places", &[now.into()])), entries: vec![], records: self.places() };
+            if self.jobs.ledger_mut().commit(batch.clone()).is_err() {
+                // Goes through the job rules, so that they notice the reload too.
+                self.property(|j| j.ledger_mut().reload().map_err(JobError::from))?.map_err(crashed)?;
+                self.jobs.ledger_mut().commit(batch).map_err(crashed)?;
+            }
         }
         if now.is_multiple_of(2) {
-            self.snapshots(disk);
+            self.snapshots();
         }
         Ok(())
     }
@@ -350,7 +436,7 @@ impl Server {
         let yaw = f.yaw;
         let mut to = before + step;
         // Walls: the hall door, then the sides of parked ships.
-        for (d, place) in [RING, VANTRY].into_iter().enumerate() {
+        for (d, (place, ..)) in STATIONS.into_iter().enumerate() {
             let (a, b) = (before - place, to - place);
             let through = (a.z > WALL_Z) != (b.z > WALL_Z) && a.length() < 1000.0;
             if through && (b.x.abs() > DOOR_HALF || self.doors[d] <= self.now) {
@@ -367,62 +453,84 @@ impl Server {
                 to = before;
             }
         }
-        let new = self.ships.iter().position(|s| inside(to - s.pos));
+        let spot = self.spot(to);
         let p = &mut self.people[slot];
         p.vel = (to - before) / TICK_DT;
         p.yaw = yaw;
-        p.spot = match new {
-            Some(i) => Spot::InShip(ship_item(i), to - self.ships[i].pos),
-            None => Spot::At(to),
-        };
+        p.spot = spot;
     }
 
-    fn fly(&mut self, slot: usize) {
+    fn fly(&mut self, slot: usize) -> Result<(), Crashed> {
         let pilot = match &self.people[slot].input.control {
             Control::Pilot(p) if self.people[slot].seated => Some(*p),
             _ => None,
         };
-        let players = self.ships.len();
         let s = &mut self.ships[slot];
+        let ship = s.item;
         s.gear = pilot.map_or(s.gear, |p| p.gear_down);
         // With nobody flying, the ship brings itself to a stop.
         let push = pilot.map_or((-s.vel).clamp_length_max(1.0), |p| p.translate.clamp(DVec3::NEG_ONE, DVec3::ONE));
-        if s.landed {
-            if !s.cleared || push.y < 0.1 {
-                return;
-            }
-            s.landed = false;
+        let took_off = s.landed && s.cleared && push.y >= 0.1;
+        if s.landed && !took_off {
+            return Ok(());
         }
+        s.landed = false;
         s.vel += push * 30.0 * TICK_DT;
         s.pos += s.vel * TICK_DT;
-        let Some((ground, station)) = [RING, VANTRY].iter().enumerate().find_map(|(n, p)| {
-            (0..players).map(|i| pad(*p, i)).find(|p| p.distance(s.pos) < 5.0 && s.pos.y <= p.y).map(|p| (p, n as u16))
-        }) else {
-            return;
-        };
-        let (hit, gear) = (s.vel.length(), s.gear);
-        *s = Ship { pos: ground, vel: DVec3::ZERO, landed: true, cleared: false, ..*s };
-        if hit > 3.0 || !gear {
-            for id in self.crates.clone().into_values() {
-                self.event(GameEvent::CrateDamaged { id, condition: 0.5 });
+        let (pos, vel) = (s.pos, s.vel);
+        if took_off {
+            let station = nearest(pos).1;
+            self.move_ship(ship, None)?;
+            self.report(Fact::Left { ship, station })?;
+        }
+        if vel.length() > 300.0 && !self.ships[slot].burning {
+            self.ships[slot].burning = true;
+            self.report(Fact::Burning { ship })?;
+        }
+        if pos.distance(VANTRY) < 5000.0 && !self.ships[slot].in_air {
+            self.ships[slot].in_air = true;
+            self.report(Fact::InAir { ship, body: "oru" })?;
+        }
+        let (place, station, site) = nearest(pos);
+        let ground = pad(place, slot);
+        if ground.distance(pos) > 5.0 || pos.y > ground.y {
+            return Ok(());
+        }
+        let s = &mut self.ships[slot];
+        // Landing on the belly shakes the hold as much as a hard landing.
+        let hit = if s.gear { vel.length() } else { vel.length() + 5.0 };
+        *s = Ship { pos: ground, vel: DVec3::ZERO, landed: true, cleared: false, burning: false, in_air: false, ..*s };
+        self.move_ship(ship, Some(site))?;
+        self.report(Fact::Landed { ship, station })?;
+        if hit > 3.0 {
+            let aboard: Vec<ItemId> = self.jobs.ledger().items_at(&Place::Ship(ship)).collect();
+            for item in aboard {
+                self.property(|j| j.knock(item, hit))?.map_err(crashed)?;
             }
         }
+        let station = (place != RING) as u16;
         self.msg(slot, ToClient::Event(GameEvent::Tower { station, line: TowerLine::Landed }));
+        Ok(())
+    }
+    fn move_ship(&mut self, ship: ItemId, site: Option<&str>) -> Result<(), Crashed> {
+        let ctx = Ctx { tx: TxId(derive_id("ship", &[ship.0, self.now.into()])), now: self.unix(), records: self.places() };
+        self.property(|j| j.move_ship(ctx.clone(), ship, site))?.map(|_| ()).map_err(crashed)
     }
 
-    fn act(&mut self, slot: usize, action: Action, disk: &mut Disk) -> Result<Result<(), Refusal>, Crashed> {
+    fn act(&mut self, slot: usize, action: Action, tx: TxId) -> Act {
         let me = account(slot);
         let here = self.world(self.people[slot].spot);
         let who = self.people[slot].entity;
-        let ship = self.ships[slot].entity;
-        let held = disk.data.crates.iter().find(|c| c.1 == Spot::Held(me)).map(|c| c.0);
+        let (ship, ship_item) = (self.ships[slot].entity, self.ships[slot].item);
+        let held = self.crates.iter().find(|c| c.1 .1 == Spot::Held(me)).map(|c| *c.0);
+        let ctx = Ctx::new(tx, self.unix());
         Ok(match action {
             Action::Interact { target, point } if point == DOOR => {
                 let d = (target.0.clamp(1, 2) - 1) as usize;
-                if here.distance([RING, VANTRY][d] + DVec3::Z * WALL_Z) > REACH + 1.0 {
+                if here.distance(STATIONS[d].0 + DVec3::Z * WALL_Z) > REACH + 1.0 {
                     return Ok(Err(Refusal::TooFar));
                 }
-                if disk.bug != Bug::DoorStuck {
+                if self.bug != Bug::DoorStuck {
                     self.doors[d] = self.now + DOOR_TICKS;
                     self.door_event(d, 1.0);
                 }
@@ -436,8 +544,9 @@ impl Server {
                     return Ok(Err(Refusal::Busy));
                 }
                 self.people[slot].seated = true;
-                self.people[slot].spot = Spot::InShip(ship_item(slot), SEAT);
+                self.people[slot].spot = Spot::InShip(ship_item, SEAT);
                 self.event(GameEvent::Seated { who, ship, seat: SEAT_POINT.into() });
+                self.report(Fact::Sat { who: me, ship: ship_item })?;
                 Ok(())
             }
             Action::LeaveSeat if self.people[slot].seated => {
@@ -445,140 +554,63 @@ impl Server {
                 self.event(GameEvent::LeftSeat { who, ship, seat: SEAT_POINT.into() });
                 Ok(())
             }
-            Action::HailTower { .. } if self.ships[slot].landed => {
+            Action::HailTower { station } if self.ships[slot].landed => {
                 self.ships[slot].cleared = true;
                 let line = TowerLine::Cleared { pad: slot as u16 };
-                self.msg(slot, ToClient::Event(GameEvent::Tower { station: 0, line }));
+                self.msg(slot, ToClient::Event(GameEvent::Tower { station, line }));
+                self.report(Fact::Cleared { ship: ship_item, station: nearest(here).1 })?;
                 Ok(())
             }
             Action::ListJobs => {
-                self.jobs(slot, disk);
+                self.screen(slot);
                 Ok(())
             }
-            Action::AcceptJob { offer } => {
-                let mine = disk.data.jobs.iter().filter(|(k, _)| k.0 == me);
-                if offer != mine.clone().count() as u64 || mine.clone().any(|(_, j)| !j.done) {
-                    return Ok(Err(Refusal::Gone));
-                }
-                let item = ItemId(1_000_000 * (slot as u128 + 1) + offer as u128);
-                let spot = Spot::At(crate_start(slot));
-                disk.save(|d| {
-                    d.minted.push(item);
-                    d.crates.push((item, spot));
-                    d.jobs.insert((me, offer), Job { crate_item: item, done: false });
-                    *d.credits.entry(SHOP).or_default() -= PAY;
-                    *d.credits.entry(ESCROW).or_default() += PAY;
-                })?;
-                let id = self.entity();
-                self.crates.insert(item, id);
-                for to in 0..self.people.len() {
-                    let m = self.spawn_crate(item, spot);
-                    self.msg(to, m);
-                }
-                self.jobs(slot, disk);
-                Ok(())
-            }
+            Action::AcceptJob { offer } => self.property(|j| j.accept(ctx.clone(), me, offer, 1, &[]))?.map(|_| ()),
+            Action::AbandonJob { job } => self.property(|j| j.abandon(ctx.clone(), me, job))?.map(|_| ()),
             Action::PickUp { item: entity } => {
-                let Some((item, spot)) = disk.data.crates.iter().find(|c| self.crates.get(&c.0) == Some(&entity)).copied() else {
+                let Some((item, spot)) = self.crates.iter().find(|c| c.1 .0 == entity).map(|c| (*c.0, c.1 .1)) else {
                     return Ok(Err(Refusal::Gone));
                 };
-                if held.is_some() || matches!(spot, Spot::Held(_)) {
-                    return Ok(Err(Refusal::Busy));
-                }
                 if here.distance(self.world(spot)) > REACH {
                     return Ok(Err(Refusal::TooFar));
                 }
-                self.move_crate(item, Spot::Held(me), disk)?;
-                Ok(())
+                self.property(|j| j.pick_up(ctx.clone(), me, item))?.map(|_| ())
             }
             Action::Place { pose, strap } => {
                 let Some(item) = held else { return Ok(Err(Refusal::Gone)) };
-                let spot = match pose.frame {
-                    FrameId::Interior(e) if e == ship && strap => Spot::InShip(ship_item(slot), pose.pos),
-                    GRID => Spot::At(pose.pos),
+                let aboard = match pose.frame {
+                    FrameId::Interior(e) if e == ship && strap => true,
+                    GRID => false,
                     _ => return Ok(Err(Refusal::Invalid)),
                 };
-                if here.distance(self.world(spot)) > REACH {
+                let at = if aboard { self.ships[slot].pos + pose.pos } else { pose.pos };
+                if here.distance(at) > REACH {
                     return Ok(Err(Refusal::TooFar));
                 }
-                let open = disk.data.jobs.iter().find(|(k, j)| k.0 == me && !j.done && j.crate_item == item);
-                let job = open.map(|(k, _)| k.1);
-                match job {
-                    Some(job) if self.world(spot).distance(terminal(VANTRY)) < REACH => self.deliver(slot, job, item, disk)?,
-                    _ => self.move_crate(item, spot, disk)?,
+                let ctx = Ctx { records: vec![put(CRATE, item.0.to_string(), pose.pos)], ..ctx };
+                let site = self.jobs.content().sites.keys().find(|s| site_at(s).distance(at) < REACH).cloned();
+                let old = self.put_down.insert(item, pose.pos);
+                let r = self.property(|j| match aboard {
+                    true => j.load(ctx.clone(), me, item, ship_item, HOLD_CAPACITY),
+                    false => j.set_down(ctx.clone(), me, item, site.as_deref()),
+                })?;
+                if r.is_err() {
+                    old.map(|p| self.put_down.insert(item, p));
                 }
-                Ok(())
+                r.map(|_| ())
             }
             _ => Err(Refusal::NotAllowed),
         })
     }
 
-    fn move_crate(&mut self, item: ItemId, spot: Spot, disk: &mut Disk) -> Result<(), Crashed> {
-        let old = |c: &(ItemId, Spot)| c.0 == item && c.1 != spot;
-        let new = (item, spot);
-        match disk.bug {
-            Bug::CopiesCrate => {
-                disk.save(|d| d.crates.push(new))?;
-                disk.save(|d| d.crates.retain(|c| !old(c)))?;
-            }
-            Bug::DropsCrate => {
-                disk.save(|d| d.crates.retain(|c| !old(c)))?;
-                disk.save(|d| d.crates.push(new))?;
-            }
-            _ => disk.save(|d| {
-                d.crates.retain(|c| !old(c));
-                d.crates.push(new);
-            })?,
-        }
-        Ok(())
-    }
-
-    fn deliver(&mut self, slot: usize, job: u64, item: ItemId, disk: &mut Disk) -> Result<(), Crashed> {
-        let me = account(slot);
-        let bug = disk.bug;
-        let pay = |d: &mut Saved| {
-            if bug != Bug::PaysNothing {
-                *d.credits.entry(ESCROW).or_default() -= PAY;
-                *d.credits.entry(me).or_default() += PAY;
-            }
-        };
-        let close = |d: &mut Saved| {
-            d.crates.retain(|c| c.0 != item);
-            d.used_up.push(item);
-            d.jobs.insert((me, job), Job { crate_item: item, done: true });
-        };
-        if bug == Bug::PaysBeforeClosing {
-            disk.save(pay)?;
-            disk.save(close)?;
-        } else {
-            let tx = TxId(me.0 << 64 | job as u128);
-            disk.save(|d| {
-                if d.paid.insert(tx) {
-                    pay(d);
-                    close(d);
-                }
-            })?;
-        }
-        if let Some(id) = self.crates.remove(&item) {
-            for to in 0..self.people.len() {
-                self.msg(to, ToClient::Despawn { id });
-            }
-        }
-        self.msg(slot, ToClient::Event(GameEvent::JobChanged { job, stage: 1, done: true }));
-        let balance = disk.balance(slot);
-        self.msg(slot, ToClient::Event(GameEvent::Paid { amount: PAY, balance }));
-        self.jobs(slot, disk);
-        Ok(())
-    }
-
-    fn snapshots(&mut self, disk: &Disk) {
+    fn snapshots(&mut self) {
         let mut entities = Vec::new();
         let still = |id, pose| EntityState { id, pose, vel: Velocity::default(), ship: None, person: None };
         for (slot, p) in self.people.iter().enumerate() {
-            let held = disk.data.crates.iter().find(|c| c.1 == Spot::Held(account(slot)));
+            let held = self.crates.values().find(|c| c.1 == Spot::Held(account(slot)));
             let person = PersonVisible {
                 stance: if p.seated { Stance::Seated } else { Stance::Stand },
-                carrying: held.and_then(|c| self.crates.get(&c.0).copied()),
+                carrying: held.map(|c| c.0),
                 ..Default::default()
             };
             let mut pose = self.pose(p.spot);
@@ -592,9 +624,7 @@ impl Server {
             let pose = Pose { frame: GRID, pos: s.pos, rot: DQuat::IDENTITY };
             entities.push(EntityState { vel, ship: Some(ship), ..still(s.entity, pose) });
         }
-        for (item, spot) in &disk.data.crates {
-            entities.push(still(self.crates[item], self.pose(*spot)));
-        }
+        entities.extend(self.crates.values().map(|(id, spot)| still(*id, self.pose(*spot))));
         for slot in 0..self.people.len() {
             let snap = Snapshot { tick: Tick(self.now), acked_input: self.people[slot].input.tick, entities: entities.clone(), own_ship: None };
             self.out.push((slot, Incoming::Snapshot(snap)));
@@ -602,8 +632,11 @@ impl Server {
     }
 }
 
-fn slot_of(ship: ItemId) -> usize {
-    ship.0 as usize - 1
+fn nearest(p: DVec3) -> (DVec3, &'static str, &'static str) {
+    STATIONS[(p.distance(VANTRY) < p.distance(RING)) as usize]
+}
+fn slot_of(who: AccountId) -> usize {
+    (who.0 - account(0).0) as usize
 }
 fn inside(local: DVec3) -> bool {
     local.x.abs() < SHIP_HALF.x && local.z.abs() < SHIP_HALF.z && local.y.abs() < 3.0
