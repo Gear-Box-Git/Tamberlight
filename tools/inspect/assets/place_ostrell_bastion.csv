@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_bastion.glb,96732,5,1,0,0,no,,,,
+whole place,places/ostrell_bastion.glb,96732,5,1,0,0,yes,/mnt/project-files/checks/review/rooms_ostrell_bastion_battery.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
 bay_main_low,places/ostrell_bastion.glb,1592,0,0,0,0,no,,,,
 bay_main_top,places/ostrell_bastion.glb,1592,0,0,0,0,no,,,,
 command_room,places/ostrell_bastion.glb,904,0,0,0,0,no,,,,

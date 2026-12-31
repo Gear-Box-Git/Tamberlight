@@ -37,6 +37,11 @@ static func room_behind(ship: String, seat: String) -> float:
 	return _rooms.get(ship, {}).get(seat, -1.0)
 
 
+## From side to side, in metres. PersonRig.set_pack_width wants to know.
+func width() -> float:
+	return _box.size.x
+
+
 func set_up(rig: Node3D, held: Array[Node3D]) -> void:
 	_rig = rig
 	_skeleton = rig.get_skeleton()

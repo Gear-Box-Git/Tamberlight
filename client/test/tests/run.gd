@@ -56,6 +56,17 @@ func _run() -> void:
 	expect(game.asked, [{"type": "Go", "to": "pad/5/0", "ship": true}, {"type": "Go", "to": "corrin_hangar/flat_1", "ship": false}])
 	expect(closed.size(), 1)
 
+	# A story in hand comes first, and goes on wherever it is.
+	expect(words(s).has("Take me there"), false)
+	state.story = {"following": "marrow", "stories": [{"id": "marrow", "title": "Find the Marrow"}]}
+	s.open_page("Corrin Ring")
+	s.open_page("Try this")
+	expect(words(s)[0], "Take me there")
+	game.asked.clear()
+	ways(s)[0].pressed.emit()
+	expect(game.asked, [{"type": "Go", "to": "story", "ship": false}])
+	closed.clear()
+
 	s.open_page("Corrin Ring")
 	expect(ways(s).size(), 1)
 	s.open_page("Outposts on Oru")

@@ -70,7 +70,16 @@ Nobody was dropped in any of them. From 400 on one pad the pretend players need 
 
 ## Everything on, for a long time
 
-`cargo run --release -p tl-server --example soak -- 500 40` plays 40 minutes with every unfinished feature on: a fifth trade, craft, take jobs and form parties, a fifth fight in ships and the rest fly. It prints memory, the save's size, tick times and traffic as it goes.
+`cargo run --release -p tl-server --example soak -- 500 40` plays 40 minutes with every unfinished feature on. A fifth trade, craft, take jobs and form parties, a fifth fight in ships, a fifth fight on foot in groups of twenty, a fifth walk about Vantry asking after stories, and the rest fly. It prints memory, the save's size, tick times and traffic as it goes.
+
+| 500 players, two minutes | Middle of all ticks | Slowest in a hundred | Slowest |
+|---|---|---|---|
+| Before crowds on foot were made cheap | 28 ms | 40 to 48 ms | not noted |
+| Now, with ships flown side by side | 18 ms | 27 to 32 ms | 61 ms |
+
+A tick may take 33 ms. Each player is sent about 245 kbit/s of who is where and 18 kbit/s of news. The first tick after all 500 join at the same moment takes about half a second.
+
+The 5,000 simulated residents (`residents.rs`) are part of this. Working out where all of them are takes 0.4 ms, once a minute. Players near a town are told who stands there when it changes, and nothing in the snapshots.
 
 - Traffic and the server's own memory hold steady. Memory shown by the program does grow, because the pretend players remember the lists of orders and contracts they are sent.
 - The save grows by about 0.35 MB a minute, some 350 bytes for each transaction. The ledger keeps its history, and two rows for each item that ever was, for good. How long to keep history has not been decided.

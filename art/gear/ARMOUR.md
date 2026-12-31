@@ -31,3 +31,5 @@ In the game:
 - **First person:** give a helmet's nodes `PersonRig.OWN_HEAD_LAYER` with `ArmourModel.set_layer`, or the wearer sees the inside of it.
 - **Sitting:** `PackStow` hangs the pack on the rear of the seat. `seat_room.py` measures the room behind every ship seat into `client/gear/seat_room.json`; run it again when a cabin changes. `client/gear/dev/seated.gd` takes pictures of someone sitting down.
 - **Hoses:** `HoseSwing` swings the `hose` node between its fixed ends, `hose_in` and `hose_out`, and moves it out of the way of a raised or aiming arm. `ArmourModel.wear` adds it.
+
+Shoulder plates of one maker meet helmets and collars of every other, so `client/gear/shoulder_cap.gd` rocks and slides a plate away from the helmet or collar beside it (`head_room.gd` measures how wide those are). A plate that should move like that belongs in the part named `shoulder`, and nothing that sits low on the arm does. Under an earned jacket the game leaves out the suit that `jacket_fit.gd` says is covered; `jacket.py` writes that file.
