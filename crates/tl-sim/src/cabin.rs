@@ -412,6 +412,33 @@ impl Cabin {
         let under = floors.filter(|s| (at.x - s.pos.x).abs() <= s.half.x && (at.z - s.pos.z).abs() <= s.half.z);
         under.map(|s| s.pos.y + s.half.y).filter(|y| *y <= at.y + 0.05).max_by(f64::total_cmp)
     }
+    /// Whether someone aboard who is in none of the rooms is still in the ship: on a stair or a ladder
+    /// between two of them, or anywhere in the hull while every way out is shut.
+    pub(crate) fn between_rooms(&self, doors: &CabinDoors, at: DVec3) -> bool {
+        let within = |p: DVec3| self.rooms.iter().any(|r| (p + DVec3::Y * 0.1).cmpge(r.min - 0.3).all() && p.cmple(r.max + 0.3).all());
+        let mut ladders = self.ladders.iter().filter(|l| within(l.foot) && within(l.top));
+        if ladders.any(|l| at.y > l.foot.y - 0.5 && at.y < l.top.y + 0.5 && (at - l.foot).with_y(0.0).length() < 1.5) {
+            return true;
+        }
+        let shut = self.doors.iter().filter(|d| d.is_outer()).all(|d| doors.open(&d.name) <= 0.0);
+        let in_hull = |p: DVec3| self.hull().iter().any(|sides| sides.iter().all(|(n, far)| n.dot(p) < *far));
+        shut && (in_hull(at) || in_hull(at + DVec3::Y * 0.9)) || self.stair_under(at)
+    }
+    /// Whether an inside stair is close under someone.
+    fn stair_under(&self, at: DVec3) -> bool {
+        let mut stairs = self.solids.iter().filter(|s| s.kind == "ramp" && s.door.is_none());
+        stairs.any(|s| {
+            let turn = s.quat.normalize().inverse();
+            let off = turn * (at - s.pos);
+            off.x.abs() < s.half.x + 0.3 && off.z.abs() < s.half.z + 0.3 && off.y > -s.half.y - 0.1 && off.y < s.half.y + 1.5
+        })
+    }
+    /// Whether a spot is by a door to the outside, or a ladder.
+    pub(crate) fn by_way_in(&self, at: DVec3) -> bool {
+        let doors = self.doors.iter().filter(|d| d.is_outer()).map(|d| (d.pos, d.size[0] * 0.5 + 1.2));
+        let ladders = self.ladders.iter().flat_map(|l| [(l.foot, 1.5), (l.top, 1.5)]);
+        doors.chain(ladders).any(|(p, by)| (at.y - p.y).abs() < 1.5 && (at - p).with_y(0.0).length() < by)
+    }
     /// What sticks out of the hull: rails, and the ramps and stairs of the ways out, let down.
     pub(crate) fn ramps(&self) -> &[Arc<[Side]>] {
         self.ramps.get_or_init(|| {

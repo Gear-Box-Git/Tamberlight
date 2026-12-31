@@ -79,6 +79,8 @@ const STEP: f64 = 0.42;
 const OUT: f64 = 0.4;
 /// Walls and doorways are no thicker than this.
 const SILL: f64 = 1.0;
+/// The walls of a cockpit can be this far inside the box of its room, metres.
+const EDGE: f64 = 0.5;
 /// Someone who has jumped, or stands on something, is no higher than this over the deck.
 const DECK: f64 = 2.5;
 
@@ -362,7 +364,7 @@ impl Around<'_> {
             let Some(ship) = self.ship(id) else { return };
             // The step over the sill, not the lamp above it, decides.
             // Builders leave wide walls between rooms, so whoever is still on a deck is still aboard.
-            if cabin(ship.model).is_none_or(|c| inside(c, s.pos + DVec3::Y * 0.1, OUT) || c.deck_under(s.pos).is_some_and(|y| s.pos.y - y < DECK)) {
+            if cabin(ship.model).is_none_or(|c| inside(c, s.pos + DVec3::Y * 0.1, OUT) || c.deck_under(s.pos).is_some_and(|y| s.pos.y - y < DECK) || c.between_rooms(ship.doors, s.pos)) {
                 return;
             }
             leave(s, &before(ship));
@@ -414,7 +416,9 @@ impl Around<'_> {
             }
             // Or on the sill of a doorway.
             let on_deck = || (!floats || c.past_door(ship.doors, middle)) && inside(c, at + DVec3::Y * 0.1, SILL) && c.deck_under(at + DVec3::Y * 0.1).is_some_and(|y| at.y - y < 0.2);
-            if inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck() {
+            // Some decks go on past the walls, where someone can stand against the outside of them.
+            let well_in = || inside(c, at + DVec3::Y * 0.1, -EDGE);
+            if well_in() || (floats || c.by_way_in(at)) && (inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck()) {
                 enter(s, &p, &v, FrameId::Interior(ship.id));
                 return true;
             }
