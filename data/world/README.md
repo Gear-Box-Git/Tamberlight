@@ -20,4 +20,4 @@ let h = world.height(body::ORU, direction);       // metres above the 200 km dat
 let (pose, vel) = world.change_frame(&pose, &vel, FrameId::Body(body::ORU), tick).unwrap();
 ```
 
-Air is thickest on Oru, thin on Hale. `weather()` gives dust and storm strength for drawing, scanners and the map.
+Air is thickest on Oru, thin on Hale. All three moons have ground: Oru has canyons, dunes and salt flats; Sill has crevasses, a frozen sea and geyser cones; Hale has craters, stepped mine pits and spoil heaps. `weather()` gives dust and storm strength for drawing, scanners and the map.

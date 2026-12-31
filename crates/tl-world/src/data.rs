@@ -93,6 +93,8 @@ pub struct Rings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum GroundKind {
     Oru,
+    Sill,
+    Hale,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
