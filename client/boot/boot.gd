@@ -3,13 +3,14 @@ extends Node3D
 ## the camera. Also runs the automatic checks.
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
 ##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts
+##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --outside        start with the view behind the ship
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
 const FOV := 75.0
-const CHASE := Vector3(14, 9, 34)
+const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radians
 
 @onready var camera: PersonCamera = $Camera
 @onready var world: World = $World
@@ -23,6 +24,7 @@ var marks := JobMarks.new()
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
+var _behind := ShipView.new()
 var _screens: UiCockpitScreens
 
 
@@ -34,9 +36,13 @@ func _ready() -> void:
 	var capture := ""
 	var join := ""
 	var at_home := false
+	var walkabout := false
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--smoke":
 			smoke = true
+		elif arg == "--walkabout":
+			walkabout = true
+			at_home = true
 		elif arg == "--at-home":
 			at_home = true
 		elif arg == "--outside":
@@ -83,11 +89,16 @@ func _ready() -> void:
 			curtain.lift_when_steady())
 	if join != "":
 		Game.connect_to(join, "Pilot")
-	elif smoke or capture != "":
+	elif smoke or walkabout or capture != "":
 		Game.start_seated = not at_home
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()
+	elif walkabout:
+		await _joined()
+		var good: bool = await Walkabout.new().run(self)
+		print("WALKABOUT OK" if good else "WALKABOUT FAILED")
+		get_tree().quit(0 if good else 1)
 	elif capture != "":
 		_capture(capture)
 
@@ -121,6 +132,9 @@ class Levers:
 func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("view"):
 		outside = not outside
+		_behind.forget()
+	if Input.is_action_just_pressed("shoulder"):
+		camera.swap_shoulder()
 	var me := Game.local_state()
 	if not me.has("id"):
 		return
@@ -143,8 +157,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	if not gunning:
 		camera.fov = FOV
 	if seated and outside:
-		camera.global_position = subject * CHASE
-		camera.look_at(subject.origin, subject.basis.y)
+		var length: float = entities.ships[ship].data.length if entities.ships.has(ship) else 40.0
+		camera.global_transform = _behind.place(subject, length, ui.controls.around, ui.controls.zoom, dt, Game.clear_outside.bind(ship))
 		camera.snap()
 	elif gunning:
 		entities.nodes[me["id"]].visible = false
@@ -152,7 +166,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		camera.fov = lerpf(camera.fov, FOV * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
 		camera.snap()
 	elif seated:
-		camera.global_transform = subject * entities.eye(me["id"], ship)
+		var turn: Vector2 = ui.controls.around.clamp(-NECK, NECK)
+		camera.global_transform = subject * entities.eye(me["id"], ship) * Transform3D(Basis(Vector3.UP, turn.x) * Basis(Vector3.RIGHT, turn.y))
 		camera.snap()
 	elif entities.people.has(me["id"]):
 		var body: PersonRig = entities.people[me["id"]]
@@ -161,6 +176,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		camera.rig = body
 		ui.controls.floating = me["person"]["stance"] == "Float"
 		camera.third_person = outside
+		camera.around = ui.controls.around
+		camera.zoom = ui.controls.zoom
 		camera.follow(dt)
 
 
@@ -186,6 +203,8 @@ func _use_hands(me: Dictionary) -> void:
 	ui.state.take({"prompts": prompts})
 	marks.show_marks(me.get("marks", []))
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim"))
+	if ui.state.context == "foot":
+		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if act.has("order"):
 		Game.ship_order(act["order"])
