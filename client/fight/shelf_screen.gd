@@ -114,7 +114,7 @@ func _row(r: Dictionary) -> Control:
 	h.add_child(words)
 	var short: bool = state.money != null and float(state.money) < r["price"]
 	if r["left"] != null:
-		h.add_child(UiKit.label("Sold out" if r["left"] == 0 else "%d left" % r["left"], "Quiet", "attention" if r["left"] == 0 else ""))
+		words.add_child(UiKit.label("Sold out" if r["left"] == 0 else "%d left" % r["left"], "Quiet", "attention" if r["left"] == 0 else ""))
 	h.add_child(UiKit.label(UiWords.number(r["price"]), "Row", "attention" if short else ""))
 	var buy := UiFillButton.make(h, func() -> void:
 		_ask({"type": "Buy", "id": r["id"], "count": 1}), "buy:" + r["id"])
