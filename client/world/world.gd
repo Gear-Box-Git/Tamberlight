@@ -8,6 +8,19 @@ const AIR := Vector3(0.0032, 0.0029, 0.0026)
 const DUST := Vector3(0.104, 0.122, 0.152)
 const MOON_COLORS := {2: Vector3(0.36, 0.20, 0.12), 3: Vector3(0.42, 0.45, 0.48), 4: Vector3(0.25, 0.24, 0.23)}
 
+## Ground and haze colours for each moon. Ground colours are paint; haze is linear.
+const LOOKS := {
+	2: {"sand": Color("ad805c"), "sand_red": Color("996749"), "rock_mid": Color("a86e4d"), "rock_dark": Color("73442f"),
+		"rock_pale": Color("cc9e75"), "salt": Color("dbd1bf"), "stone": Color("a3785a"),
+		"haze": Vector3(0.98, 0.85, 0.735), "rim": Vector3(0.95, 0.80, 0.63), "plain": Vector3(0.39, 0.165, 0.078)},
+	3: {"sand": Color("c9d0d6"), "sand_red": Color("b4bec8"), "rock_mid": Color("9fb2c1"), "rock_dark": Color("6d8698"),
+		"rock_pale": Color("d3dbe0"), "salt": Color("7f98a8"), "stone": Color("b3bec7"),
+		"haze": Vector3(0.80, 0.88, 0.98), "rim": Vector3(0.70, 0.82, 0.98), "plain": Vector3(0.55, 0.60, 0.65)},
+	4: {"sand": Color("85827d"), "sand_red": Color("736f69"), "rock_mid": Color("6d6963"), "rock_dark": Color("4b4845"),
+		"rock_pale": Color("99948c"), "salt": Color("a5a29b"), "stone": Color("77736d"),
+		"haze": Vector3(0.95, 0.90, 0.82), "rim": Vector3(0.95, 0.88, 0.76), "plain": Vector3(0.21, 0.20, 0.19)},
+}
+
 ## The last answer from the world, for sound, the HUD and effects. Useful keys: altitude,
 ## air_density (kg/m³), wind (m/s), dust (0 to 1), sun_direction, sunlight. No planet key in open space.
 var surroundings := {}
@@ -15,7 +28,8 @@ var surroundings := {}
 var _sky: ShaderMaterial
 var _haze: ShaderMaterial
 var _soil: ShaderMaterial
-var _last_sky := {}
+var _stone_skin: StandardMaterial3D
+var _dressed := -1
 
 @onready var _ground: Node3D = $Ground
 @onready var _sun: DirectionalLight3D = $Sun
@@ -42,6 +56,8 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 	var through := Color.WHITE
 	_haze_quad.visible = near
 	if near:
+		if _dressed != s.planet:
+			_dress(s.planet)
 		var center: Vector3 = s.planet_center
 		var dust: float = s.dust
 		var thick: float = s.air_thickness
@@ -58,7 +74,7 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 			m.set_shader_parameter("atmo_dust_amount", dust)
 			m.set_shader_parameter("atmo_stand_in_depth", 3000.0 if s.has_ground else 0.0)
 		_soil.set_shader_parameter("planet_center", center)
-		through = AtmosphereMath.sun_transmittance(s.altitude, sun.dot(-center.normalized()), dust, s.planet_radius, s.scale_height)
+		through = AtmosphereMath.sun_transmittance(s.altitude, sun.dot(-center.normalized()), dust, s.planet_radius, s.scale_height, 2000.0, thick)
 	else:
 		for m: ShaderMaterial in [_sky, _haze]:
 			m.set_shader_parameter("atmo_air_scattering", Vector3.ZERO)
@@ -69,6 +85,18 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 	var ondra: Vector3 = s.ondra_position
 	var size := 2.0 / ondra.length()
 	_shine(_ondra_light, ondra.normalized(), Vector3(1.0, 0.84, 0.66) * 1.4 * size * size * 4.0)
+
+
+func _dress(planet: int) -> void:
+	_dressed = planet
+	var look: Dictionary = LOOKS[planet]
+	for key: String in ["sand", "sand_red", "rock_mid", "rock_dark", "rock_pale", "salt"]:
+		_soil.set_shader_parameter(key, look[key])
+	_stone_skin.albedo_color = look.stone
+	for m: ShaderMaterial in [_sky, _haze]:
+		m.set_shader_parameter("atmo_dust_albedo", look.haze)
+		m.set_shader_parameter("atmo_space_tint", look.rim)
+		m.set_shader_parameter("atmo_ground_albedo", look.plain)
 
 
 func _set_sky(s: Dictionary, sun: Vector3, light: Vector3) -> void:
@@ -121,10 +149,9 @@ func _stone() -> Mesh:
 	for i: int in arrays[Mesh.ARRAY_INDEX]:
 		st.add_vertex(points[i])
 	st.generate_normals()
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color("a3785a")
-	skin.roughness = 0.95
-	st.set_material(skin)
+	_stone_skin = StandardMaterial3D.new()
+	_stone_skin.roughness = 0.95
+	st.set_material(_stone_skin)
 	return st.commit()
 
 
