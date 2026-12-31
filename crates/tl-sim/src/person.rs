@@ -1,0 +1,410 @@
+//! People on foot: what is solid near them, what weighs on them, and getting in and out of ships.
+//! `tl-foot` moves them.
+
+use crate::{
+    cabin::{cabin, Cabin, CabinDoors},
+    frames::frame_for,
+    hull::AllDoors,
+    place::Block,
+    scene::{indoors, scene},
+    ship::land_under,
+};
+use glam::{DQuat, DVec3};
+use tl_core::{person::Stance, EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
+use tl_foot::{
+    testworld::{Gravity, Solid, TestWorld},
+    Capsule, Collision, Exit, FootInput, FootState,
+};
+use tl_world::{Environment, World};
+
+/// A ship people may be in or near, as it is now.
+pub struct Aboard<'a> {
+    pub id: EntityId,
+    pub model: &'a str,
+    pub pose: Pose,
+    pub vel: Velocity,
+    pub doors: &'a CabinDoors,
+}
+
+/// Everything round people that matters to walking.
+pub struct Around<'a> {
+    pub world: &'a World,
+    pub doors: &'a AllDoors,
+    pub ships: Vec<Aboard<'a>>,
+    pub tick: Tick,
+}
+
+/// Solid things further away than this cannot be reached in a tick or stepped out on to, metres.
+const REACH: f64 = 4.0;
+/// Ships further away than this are not felt, and buildings further than this give no frame.
+const SHIP: f64 = 60.0;
+const PLACE: f64 = 3_000.0;
+/// Ships have powered floors.
+const WEIGHT: DVec3 = DVec3::new(0.0, -9.81, 0.0);
+/// Lower things than this are stepped over.
+const STEP: f64 = 0.35;
+/// Past the walls of a ship's rooms by this much, someone is outside.
+const OUT: f64 = 0.4;
+
+/// Moves a person on by one tick. They change frame as they walk in and out of ships.
+pub fn step_person(s: &mut FootState, input: &FootInput, around: &Around) {
+    if s.stance != Stance::Seated {
+        around.settle_frame(s);
+    }
+    let Some(space) = around.near(s) else { return };
+    tl_foot::step(s, input, &space, TICK_DT);
+}
+
+/// Gets someone out of their seat, if there is room to stand: ahead, to a side or behind, whichever
+/// is nearest and not shut in, as a pilot's footwell is.
+pub fn leave_seat(s: &mut FootState, around: &Around) -> bool {
+    let Some(space) = around.near(s) else { return false };
+    let ways = [DVec3::NEG_Z, DVec3::X, DVec3::NEG_X, DVec3::Z];
+    for far in [0.6, 0.8, 1.0, 1.2] {
+        for way in ways {
+            let mut up = *s;
+            let exit = Exit { pos: s.pos + s.basis * way * far, yaw: 0.0 };
+            // `leave_seat` looks further by itself if this spot is taken; those count only if open too.
+            if tl_foot::leave_seat(&mut up, &space, &[exit]) && open(&space, &up) {
+                *s = up;
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether someone could walk a metre from here in some direction.
+fn open(space: &TestWorld, s: &FootState) -> bool {
+    let centre = s.centre() + s.up() * STEP;
+    (0..8).any(|i| {
+        let way = s.basis * DQuat::from_rotation_y(f64::from(i) * std::f64::consts::FRAC_PI_4) * DVec3::NEG_Z;
+        space.sweep(Capsule { height: s.height - STEP, ..s.capsule() }, centre, s.up(), way).is_none()
+    })
+}
+
+/// Where the soles of someone in this seat are.
+pub fn seat_pose(cabin: &Cabin, name: &str, ship: EntityId) -> Option<Pose> {
+    let seat = cabin.seat(name)?;
+    let pose = seat.pose(ship);
+    let floor = cabin.room(seat.pos).map_or(pose.pos.y, |r| r.min.y);
+    Some(Pose { pos: pose.pos.with_y(floor), ..pose })
+}
+
+/// Close enough that the client's guess can stand.
+pub fn people_agree(a: &FootState, b: &FootState) -> bool {
+    a.frame == b.frame
+        && a.stance == b.stance
+        && a.carrying == b.carrying
+        && a.climb.is_some() == b.climb.is_some()
+        && a.pos.distance(b.pos) < 0.01
+        && a.vel.distance(b.vel) < 0.02
+        && a.view_rot().dot(b.view_rot()).abs() > 1.0 - 1.0e-6
+}
+
+fn solid(b: &Block, vel: DVec3) -> Solid {
+    Solid { centre: b.at, half: b.half, rot: b.rot, vel }
+}
+
+fn inside(cabin: &Cabin, at: DVec3, by: f64) -> bool {
+    cabin.rooms.iter().any(|r| at.cmpge(r.min - by).all() && at.cmple(r.max + by).all())
+}
+
+impl Around<'_> {
+    fn ship(&self, id: EntityId) -> Option<&Aboard<'_>> {
+        self.ships.iter().find(|s| s.id == id)
+    }
+
+    /// Where a ship is and how it moves, in another frame.
+    fn seen_from(&self, ship: &Aboard, frame: FrameId) -> Option<(Pose, Velocity)> {
+        if ship.pose.frame == frame {
+            return Some((ship.pose, ship.vel));
+        }
+        self.world.change_frame(&ship.pose, &ship.vel, frame, self.tick)
+    }
+
+    /// Puts someone in the frame they belong in: the ship they are in, else the place or moon.
+    fn settle_frame(&self, s: &mut FootState) {
+        if let FrameId::Interior(id) = s.frame {
+            let Some(ship) = self.ship(id) else { return };
+            // The step over the sill, not the lamp above it, decides.
+            if cabin(ship.model).is_none_or(|c| inside(c, s.pos + DVec3::Y * 0.1, OUT)) {
+                return;
+            }
+            let (p, v) = (ship.pose, ship.vel);
+            let out = p.rot * s.pos;
+            s.pos = p.pos + out;
+            s.vel = p.rot * s.vel + v.linear + (p.rot * v.angular).cross(out);
+            s.basis = (p.rot * s.basis).normalize();
+            s.floor_vel = p.rot * s.floor_vel;
+            s.frame = p.frame;
+        }
+        let to = self.outside_frame(&s.pose());
+        if to != s.frame {
+            let was = Pose { frame: s.frame, pos: s.pos, rot: s.basis };
+            let still = Velocity { linear: s.vel, ..Default::default() };
+            let Some((p, v)) = self.world.change_frame(&was, &still, to, self.tick) else { return };
+            let turn = p.rot * was.rot.inverse();
+            (s.frame, s.pos, s.vel, s.basis, s.floor_vel) = (to, p.pos, v.linear, p.rot, turn * s.floor_vel);
+        }
+        for ship in &self.ships {
+            let Some(c) = cabin(ship.model) else { continue };
+            let Some((p, v)) = self.near_ship(ship, s) else { continue };
+            let turn = p.rot.inverse();
+            let at = turn * (s.pos - p.pos);
+            if inside(c, at + DVec3::Y * 0.1, 0.0) {
+                s.vel = turn * (s.vel - v.linear) - v.angular.cross(at);
+                s.pos = at;
+                s.basis = (turn * s.basis).normalize();
+                s.floor_vel = DVec3::ZERO;
+                s.frame = FrameId::Interior(ship.id);
+                return;
+            }
+        }
+    }
+
+    fn near_ship(&self, ship: &Aboard, s: &FootState) -> Option<(Pose, Velocity)> {
+        self.seen_from(ship, s.frame).filter(|(p, _)| p.pos.distance_squared(s.pos) < SHIP * SHIP)
+    }
+
+    fn outside_frame(&self, pose: &Pose) -> FrameId {
+        let mut last = None;
+        for b in scene() {
+            if last == Some(b.pose.frame) {
+                continue;
+            }
+            last = Some(b.pose.frame);
+            let here = if pose.frame == b.pose.frame { Some(pose.pos) } else { self.world.change_frame(pose, &Velocity::default(), b.pose.frame, self.tick).map(|(p, _)| p.pos) };
+            // Whoever walks out this far keeps the frame a little longer, so it does not flicker.
+            let reach = if pose.frame == b.pose.frame { PLACE * 1.1 } else { PLACE };
+            if here.is_some_and(|p| p.length() < reach) {
+                return b.pose.frame;
+            }
+        }
+        frame_for(self.world, pose, false, self.tick)
+    }
+
+    /// The solid things within reach, and the weight and air here.
+    fn near(&self, s: &FootState) -> Option<TestWorld> {
+        let mid = s.pos + s.up() * 0.9;
+        // Someone falling fast covers more ground in a tick.
+        let reach = REACH + s.vel.length() * TICK_DT;
+        if let FrameId::Interior(id) = s.frame {
+            let ship = self.ship(id)?;
+            let mut out = TestWorld::new(Gravity::Uniform(WEIGHT));
+            out.air_density = 1.2;
+            if let Some(c) = cabin(ship.model) {
+                let close = c.solid(ship.doors).filter(|b| b.at.distance(mid) < reach + b.half.length());
+                out.solids.extend(close.map(|b| solid(&b, DVec3::ZERO)));
+            }
+            return Some(out);
+        }
+
+        // In the frame's own axes, whichever way the person is turned.
+        let here = Pose { frame: s.frame, pos: mid, rot: DQuat::IDENTITY };
+        let mut env = self.world.sample(&here, self.tick);
+        indoors(self.world, &here, &mut env, self.tick);
+        let mut out = TestWorld::new(Gravity::Uniform(env.gravity));
+        out.air_density = env.air_density;
+        for (i, b) in scene().iter().enumerate().filter(|(_, b)| b.pose.frame == s.frame) {
+            let local = b.pose.rot.inverse() * (mid - b.pose.pos);
+            if local.length() > b.reach + reach {
+                continue;
+            }
+            let put = |c: &Block, vel: DVec3| {
+                let p = b.out(c.at, c.rot);
+                Solid { centre: p.pos, half: c.half, rot: p.rot, vel: b.pose.rot * vel }
+            };
+            let close = b.place.colliders.iter().zip(&b.round).filter(|(c, (at, r))| c.point.is_none() && at.distance(local) < reach + r);
+            out.solids.extend(close.map(|(c, _)| put(c, DVec3::ZERO)));
+            let Some(doors) = self.doors.0.get(i) else { continue };
+            for p in b.place.points.iter().filter(|p| p.moves()) {
+                let close = doors.parts(&b.place, p).filter(|c| c.at.distance(local) < reach + c.half.length());
+                out.solids.extend(close.map(|c| put(&c, doors.speed(&b.place, p))));
+            }
+        }
+        if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
+            // The land is flat enough across a stride.
+            let up = here.pos.normalize_or(DVec3::Y);
+            let up = if env.gravity.length() > 0.1 { -env.gravity.normalize() } else { up };
+            let at = here.pos - up * g.height;
+            out.solids.push(Solid { centre: at - g.normal * 2.0, half: DVec3::new(6.0, 2.0, 6.0), rot: DQuat::from_rotation_arc(DVec3::Y, g.normal), vel: DVec3::ZERO });
+        }
+        for ship in &self.ships {
+            let Some(c) = cabin(ship.model) else { continue };
+            let Some((p, v)) = self.near_ship(ship, s) else { continue };
+            let local = p.rot.inverse() * (mid - p.pos);
+            let close = c.solid(ship.doors).filter(|b| b.at.distance(local) < reach + b.half.length());
+            out.solids.extend(close.map(|b| Solid { centre: p.pos + p.rot * b.at, half: b.half, rot: p.rot * b.rot, vel: v.linear }));
+        }
+        Some(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pads;
+    use tl_flight::ShipSpec;
+    use tl_world::body;
+
+    struct Stage {
+        world: World,
+        doors: AllDoors,
+        cabin: CabinDoors,
+        ship: Pose,
+        tick: Tick,
+        who: FootState,
+    }
+
+    impl Stage {
+        /// Someone at a named spot of a building, with a Tern parked on a pad.
+        fn new(building: usize, spot: &str, station: u16, pad: usize) -> Self {
+            let b = &scene()[building];
+            let spot = b.place.spawn(spot).unwrap();
+            let at = b.out(spot.at, spot.rot());
+            let pad = pads(station)[pad];
+            let ship = Pose { pos: pad.pos + pad.up() * ShipSpec::tern().standing_height(), ..pad };
+            let who = FootState::new(at.frame, at.pos, DVec3::Y, 0.0);
+            Self { world: World::tamber(), doors: AllDoors::default(), cabin: CabinDoors::default(), ship, tick: Tick(1000), who }
+        }
+        fn step(&mut self, input: &FootInput) {
+            self.tick.0 += 1;
+            for (i, b) in scene().iter().enumerate() {
+                self.doors.0[i].step(&b.place, TICK_DT, |_| false);
+            }
+            self.cabin.step(cabin("tern").unwrap(), TICK_DT, |_| false);
+            let ship = Aboard { id: EntityId(1), model: "tern", pose: self.ship, vel: Velocity::default(), doors: &self.cabin };
+            let around = Around { world: &self.world, doors: &self.doors, ships: vec![ship], tick: self.tick };
+            step_person(&mut self.who, input, &around);
+        }
+        fn wait(&mut self, ticks: u32) {
+            (0..ticks).for_each(|_| self.step(&FootInput { yaw: self.who.last_input_yaw, ..Default::default() }));
+        }
+        /// Where the person is in the ship's axes.
+        fn in_ship(&self) -> DVec3 {
+            if self.who.frame == FrameId::Interior(EntityId(1)) {
+                return self.who.pos;
+            }
+            let (p, _) = self.world.change_frame(&self.who.pose(), &Velocity::default(), self.ship.frame, self.tick).unwrap();
+            self.ship.rot.inverse() * (p.pos - self.ship.pos)
+        }
+        /// Runs straight at a spot, given in the axes that `at` measures in, and says how it went.
+        fn walk(&mut self, to: DVec3, at: impl Fn(&Self) -> DVec3, turn: impl Fn(&Self) -> DQuat) {
+            for _ in 0..30 * 20 {
+                let way = (to - at(self)).with_y(0.0);
+                if way.length() < 0.15 {
+                    return;
+                }
+                let way = self.who.basis.inverse() * turn(self) * way;
+                let want = (-way.x).atan2(-way.z);
+                // The view turns by the change in the running total.
+                let yaw = self.who.last_input_yaw + want - self.who.look_yaw;
+                self.step(&FootInput { move_dir: DVec3::NEG_Z, yaw, run: way.length() > 2.0, ..Default::default() });
+            }
+            panic!("stuck at {} on the way to {to}, frame {:?}, {:?}", at(self), self.who.frame, self.who.stance);
+        }
+        fn walk_in(&mut self, building: usize, x: f64, z: f64) {
+            let b = &scene()[building];
+            self.walk(DVec3::new(x, 0.0, z), |s| b.pose.rot.inverse() * (s.who.pos - b.pose.pos), |_| b.pose.rot);
+        }
+        fn walk_ship(&mut self, x: f64, z: f64) {
+            let aboard = |s: &Self| s.who.frame == FrameId::Interior(EntityId(1));
+            self.walk(DVec3::new(x, 0.0, z), Self::in_ship, |s| if aboard(s) { DQuat::IDENTITY } else { s.ship.rot });
+        }
+    }
+
+    #[test]
+    fn from_the_flat_through_the_hangar_up_the_ramp_to_the_cockpit_and_out() {
+        for hangar in [0, 1] {
+            let mut s = Stage::new(hangar, "flat_1", body::CORRIN, hangar);
+            let home = &scene()[hangar].place;
+            s.wait(30);
+            assert!(s.who.grounded && s.who.stance == Stance::Stand, "{:?}", s.who);
+            s.doors.0[hangar].use_point(home, "door_flat");
+            s.wait(40);
+            for (x, z) in [(26.4, 20.0), (25.0, 14.6), (20.0, 14.6)] {
+                s.walk_in(hangar, x, z);
+            }
+            // The hold is on the port side, up a ramp.
+            s.cabin.set("door_cargo", true);
+            s.wait(200);
+            s.walk_in(hangar, 16.0, 19.0);
+            s.walk_in(hangar, -12.0, 19.0);
+            s.walk_in(hangar, -13.0, -9.0);
+            for (x, z) in [(-9.5, -9.0), (-1.2, -9.0)] {
+                s.walk_ship(x, z);
+            }
+            assert_eq!(s.who.frame, FrameId::Interior(EntityId(1)));
+            assert!((s.who.pos.y - -2.05).abs() < 0.05, "on the deck of the hold: {}", s.who.pos);
+            s.walk_ship(-6.0, -9.0);
+            assert_eq!(s.who.frame, FrameId::Body(body::CORRIN), "back out on the ramp");
+        }
+    }
+
+    #[test]
+    fn someone_aboard_stays_put_however_the_ship_moves() {
+        let mut s = Stage::new(0, "flat_1", body::CORRIN, 0);
+        s.who = FootState::new(FrameId::Interior(EntityId(1)), DVec3::new(-1.2, -2.05, -9.0), DVec3::Y, 0.0);
+        s.wait(30);
+        let at = s.who.pos;
+        for i in 0..60 {
+            s.ship.pos += DVec3::Z * 200.0;
+            s.ship.rot = DQuat::from_rotation_z(f64::from(i) * 0.05);
+            s.wait(1);
+        }
+        assert!(s.who.pos.distance(at) < 0.01 && s.who.grounded);
+    }
+
+    #[test]
+    fn from_a_pad_at_vantry_to_the_clinic_counter() {
+        let vantry = scene().len() - 1;
+        let mut s = Stage::new(vantry, "arrive_1", body::VANTRY, 0);
+        s.wait(30);
+        assert!(s.who.grounded, "{:?}", s.who);
+        for (x, z) in [(40.0, 0.0), (60.0, 0.0), (69.0, 0.5)] {
+            s.walk_in(vantry, x, z);
+        }
+        s.doors.0[vantry].use_point(&scene()[vantry].place, "door_clinic");
+        s.wait(40);
+        for (x, z) in [(69.0, 2.4), (69.0, 4.2), (70.4, 6.0)] {
+            s.walk_in(vantry, x, z);
+        }
+    }
+
+    #[test]
+    fn the_pilot_can_get_up_and_go_down_to_the_hold() {
+        let mut s = Stage::new(0, "flat_1", body::CORRIN, 0);
+        let tern = cabin("tern").unwrap();
+        for seat in &tern.seats {
+            tl_foot::sit(&mut s.who, seat_pose(tern, &seat.name, EntityId(1)).unwrap());
+            s.wait(10);
+            let ship = Aboard { id: EntityId(1), model: "tern", pose: s.ship, vel: Velocity::default(), doors: &s.cabin };
+            let around = Around { world: &s.world, doors: &s.doors, ships: vec![ship], tick: s.tick };
+            assert!(leave_seat(&mut s.who, &around), "no way out of {}", seat.name);
+            let room = |at: DVec3| tern.room(at + DVec3::Y * 0.3).map(|r| &r.name);
+            assert_eq!(room(s.who.pos), room(seat.pos), "through a wall from {}", seat.name);
+            s.wait(30);
+            assert!(s.who.grounded && s.who.frame == FrameId::Interior(EntityId(1)), "{}: {:?}", seat.name, s.who);
+            // Not shut in: from there they can walk on.
+            let way: &[(f64, f64)] = match room(seat.pos).unwrap().as_str() {
+                "cockpit" => &[(0.0, -15.2)],
+                // Round the end of the table.
+                "galley" if seat.pos.x > 0.0 => &[(1.4, -1.6), (-1.15, -1.6)],
+                "galley" => &[(-1.15, -2.7)],
+                "lobby" => &[(0.0, -11.0)],
+                other => panic!("no way known out of {other}"),
+            };
+            way.iter().for_each(|(x, z)| s.walk_ship(*x, *z));
+        }
+        // From the last, in the cockpit, aft and down.
+        for d in &tern.doors {
+            s.cabin.set(&d.name, !d.is_outer());
+        }
+        s.wait(40);
+        for (x, z) in [(0.0, -15.0), (0.0, -13.0), (0.0, -9.6), (-1.75, -9.6), (-1.75, -13.6)] {
+            s.walk_ship(x, z);
+        }
+        assert!((s.who.pos.y - -2.05).abs() < 0.05, "down in the hold: {}", s.who.pos);
+    }
+}
