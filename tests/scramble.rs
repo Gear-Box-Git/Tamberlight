@@ -402,7 +402,10 @@ impl Den {
                 let open = c.doors.iter().any(|d| d.is_outer() && doors.open(&d.name) > 0.0);
                 // Some ladders are on the outside, and lead from one to the other.
                 let rungs = c.ladders.iter().any(|l| l.foot.distance(at) < 2.0 || l.top.distance(at) < 2.0);
-                if !open && !rungs {
+                // Whoever hops about under her stairs while a door is open may count as outside until they
+                // land, also when it has shut meanwhile. That is no way in.
+                let returns = aboard && c.room(before + DVec3::Y * 0.3).is_some();
+                if !open && !rungs && !returns {
                     self.fault(i, if aboard { "IN THROUGH THE HULL" } else { "OUT THROUGH THE HULL" }, at, &format!("from {before:.2}, every door is shut"));
                 }
             }
