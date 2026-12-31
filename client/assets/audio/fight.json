@@ -5,7 +5,7 @@
    "blast/flash.1.ogg",
    "blast/flash.2.ogg"
   ],
-  "gain": 0.0,
+  "gain": 1.5,
   "loop": false,
   "radius": 25,
   "seconds": 3.577
@@ -27,7 +27,7 @@
    "blast/frag.2.ogg",
    "blast/frag.3.ogg"
   ],
-  "gain": 0.0,
+  "gain": 1.5,
   "loop": false,
   "radius": 30,
   "seconds": 3.575
@@ -37,7 +37,7 @@
   "files": [
    "blast/pulse.ogg"
   ],
-  "gain": 0.0,
+  "gain": 1.5,
   "loop": false,
   "radius": 15,
   "seconds": 1.838
@@ -47,7 +47,7 @@
   "files": [
    "blast/smoke.ogg"
   ],
-  "gain": 0.0,
+  "gain": 1.5,
   "loop": false,
   "radius": 5,
   "seconds": 2.6
@@ -210,7 +210,7 @@
    "gun/beam.3.ogg",
    "gun/beam.4.ogg"
   ],
-  "gain": -9,
+  "gain": -7.5,
   "loop": false,
   "radius": 5,
   "seconds": 0.763
@@ -222,7 +222,7 @@
    "gun/bolt.2.ogg",
    "gun/bolt.3.ogg"
   ],
-  "gain": -4,
+  "gain": -2.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.27
@@ -233,7 +233,7 @@
    "gun/close.1.ogg",
    "gun/close.2.ogg"
   ],
-  "gain": -4,
+  "gain": -2.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.21
@@ -244,7 +244,7 @@
    "gun/empty.1.ogg",
    "gun/empty.2.ogg"
   ],
-  "gain": -8,
+  "gain": -6.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.042
@@ -257,7 +257,7 @@
    "gun/far.3.ogg",
    "gun/far.4.ogg"
   ],
-  "gain": -11,
+  "gain": -9.5,
   "loop": false,
   "radius": 30,
   "seconds": 4.053
@@ -268,7 +268,7 @@
    "gun/hot.1.ogg",
    "gun/hot.2.ogg"
   ],
-  "gain": -8,
+  "gain": -6.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.18
@@ -279,7 +279,7 @@
    "gun/jam.1.ogg",
    "gun/jam.2.ogg"
   ],
-  "gain": -3,
+  "gain": -1.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.225
@@ -291,7 +291,7 @@
    "gun/launcher.2.ogg",
    "gun/launcher.3.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 6,
   "seconds": 1.316
@@ -302,7 +302,7 @@
    "gun/lever.1.ogg",
    "gun/lever.2.ogg"
   ],
-  "gain": -10,
+  "gain": -8.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.036
@@ -315,7 +315,7 @@
    "gun/long.3.ogg",
    "gun/long.4.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 7,
   "seconds": 2.407
@@ -326,7 +326,7 @@
    "gun/mag_in.1.ogg",
    "gun/mag_in.2.ogg"
   ],
-  "gain": -4,
+  "gain": -2.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.25
@@ -337,7 +337,7 @@
    "gun/mag_out.1.ogg",
    "gun/mag_out.2.ogg"
   ],
-  "gain": -6,
+  "gain": -4.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.287
@@ -348,7 +348,7 @@
    "gun/open.1.ogg",
    "gun/open.2.ogg"
   ],
-  "gain": -5,
+  "gain": -3.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.33
@@ -361,7 +361,7 @@
    "gun/pistol.3.ogg",
    "gun/pistol.4.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 7,
   "seconds": 0.964
@@ -373,7 +373,7 @@
    "gun/rail.2.ogg",
    "gun/rail.3.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 7,
   "seconds": 2.09
@@ -386,7 +386,7 @@
    "gun/rifle.3.ogg",
    "gun/rifle.4.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 7,
   "seconds": 1.454
@@ -398,7 +398,7 @@
    "gun/round_in.2.ogg",
    "gun/round_in.3.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.204
@@ -411,7 +411,7 @@
    "gun/short.3.ogg",
    "gun/short.4.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 7,
   "seconds": 0.879
@@ -424,7 +424,7 @@
    "gun/shotgun.3.ogg",
    "gun/shotgun.4.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 7,
   "seconds": 1.656
@@ -437,7 +437,7 @@
    "gun/support.3.ogg",
    "gun/support.4.ogg"
   ],
-  "gain": -7,
+  "gain": -5.5,
   "loop": false,
   "radius": 7,
   "seconds": 1.386
@@ -449,7 +449,7 @@
    "gun/torch.2.ogg",
    "gun/torch.3.ogg"
   ],
-  "gain": -8,
+  "gain": -6.5,
   "loop": false,
   "radius": 4,
   "seconds": 0.18
@@ -462,7 +462,7 @@
    "hit/body.3.ogg",
    "hit/body.4.ogg"
   ],
-  "gain": -2,
+  "gain": -0.5,
   "loop": false,
   "radius": 4,
   "seconds": 0.315
@@ -501,7 +501,7 @@
    "hit/plate.3.ogg",
    "hit/plate.4.ogg"
   ],
-  "gain": -1,
+  "gain": 0.5,
   "loop": false,
   "radius": 5,
   "seconds": 0.3
@@ -515,7 +515,7 @@
    "hit/wall.4.ogg",
    "hit/wall.5.ogg"
   ],
-  "gain": -8,
+  "gain": -6.5,
   "loop": false,
   "radius": 4,
   "seconds": 0.312
@@ -545,7 +545,7 @@
   "files": [
    "melee/flare.ogg"
   ],
-  "gain": -3,
+  "gain": -1.5,
   "loop": false,
   "radius": 12,
   "seconds": 1.663
@@ -557,7 +557,7 @@
    "melee/swing.2.ogg",
    "melee/swing.3.ogg"
   ],
-  "gain": -9,
+  "gain": -7.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.22
@@ -568,7 +568,7 @@
    "melee/throw.1.ogg",
    "melee/throw.2.ogg"
   ],
-  "gain": -10,
+  "gain": -8.5,
   "loop": false,
   "radius": 2,
   "seconds": 0.22

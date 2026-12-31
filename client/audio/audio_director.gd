@@ -50,6 +50,8 @@ var stage: Node
 var room_air := false
 ## Air around the player's ears: the cabin's, not the sky's, when aboard.
 var air_here := AudioMix.SEA_AIR
+## How much air is left in the room of the ship around the player's ears, 0 to 1. StorySound sets it.
+var lock_air := 1.0
 var aboard := -1
 var helmet := false
 var _game: Node
@@ -292,7 +294,8 @@ func _process(dt: float) -> void:
 	var world: Variant = get_parent().get("world")
 	var sky: float = (world as World).surroundings.get("air_density", 0.0) if world is World else me.get("air_density", 0.0)
 	# Rooms on a station have their own air. A place with a background sound is one you can hear in.
-	air_here = AudioMix.SEA_AIR if aboard >= 0 or room_air or _bed != "" else sky
+	var cabin: float = minf(lock_air, ships[aboard].room_air) if ships.has(aboard) else 1.0
+	air_here = AudioMix.SEA_AIR * cabin if aboard >= 0 or room_air or _bed != "" else sky
 	_hear_ships(dt, me)
 	if ships.has(aboard):
 		play_music(cues.moved(dt, ships[aboard]._state.get("pose", {})))

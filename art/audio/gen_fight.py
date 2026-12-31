@@ -84,7 +84,10 @@ def click(name, lo, hi, dec=0.012, weight=0.0):
 
 def make(job):
     sid, how = job
-    return sid, how[0](*how[1:])
+    x = how[0](*how[1:])
+    n = min(int(0.06 * SR), len(x) // 3)
+    x[-n:] *= np.linspace(1, 0, n)[(...,) + (None,) * (x.ndim - 1)] ** 2
+    return sid, x
 
 
 JOBS, SAVE = [], {}
@@ -94,7 +97,8 @@ def add(sid, takes, how, **save):
     for i in range(1, takes + 1):
         full = f"{sid}.{i}" if takes > 1 else sid
         JOBS.append((full, (how[0], full, *how[1:])))
-        SAVE[full] = save
+        # The codec overshoots sharp starts by up to 1.5 dB, so all keep that much room and get it back when played.
+        SAVE[full] = save if "peak" in save else save | {"peak": -2.5, "gain": save.get("gain", 0) + 1.5}
 
 
 def two(name, a, b, gap, weight=0.3):

@@ -132,6 +132,7 @@ func _run() -> void:
 		bad += 1
 		printerr("FAIL the muffling filter stays behind")
 	print("OK %d checks" % checks if bad == 0 else "%d of %d failed" % [bad, checks])
+	await Ears.let_go(self)
 	quit(1 if bad else 0)
 
 

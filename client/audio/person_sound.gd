@@ -56,9 +56,11 @@ class Near:
 	var climbed := 0.0
 	var stroke := 0.0
 	var pushed := 0.0 ## Its smoothed change of speed while floating, m/s².
+	var puffed := 0.0 ## Seconds until the jets are heard again.
 	var quiet := 0.0 ## Seconds in which steps are part of a landing already heard.
 	var down := false
 	var helmet: Variant
+	var holding := false
 	var tool: Variant
 	var loop: LoopLayer
 	var loop_id := ""
@@ -277,9 +279,14 @@ func _follow(n: Near, dt: float) -> void:
 				_play(n, "foot/grab", _hips(n), lerpf(-10.0, 0.0, clampf((n.vel - was).length() / 3.0, 0.0, 1.0)))
 			# A steady push in mid air can only be the jets.
 			n.pushed = lerpf(n.pushed, (n.vel - was).length() / dt if dt > 0.0 else 0.0, minf(dt * 4.0, 1.0))
-			if n.quiet <= 0.0 and n.age > SETTLE and n.pushed > JETS:
-				n.quiet = 0.4
+			n.puffed -= dt
+			if n.quiet <= 0.0 and n.puffed <= 0.0 and n.age > SETTLE and n.pushed > JETS:
+				n.puffed = 0.4
 				_play(n, "suit/jet", _hips(n))
+				if VfxRoot.current:
+					# Cold gas from the pack, away from where it pushes.
+					var pack := _hips(n) + n.rig.global_basis.z * 0.3
+					VfxRoot.current.steps.step(pack, Color(0.85, 0.88, 0.92), 0.25, was - n.vel)
 	var down: bool = n.rig.is_down()
 	if down != n.down:
 		n.down = down
@@ -321,6 +328,12 @@ func _wear(n: Near, body: Dictionary, dt: float) -> void:
 		n.helmet = body["helmet_on"]
 		if not fresh:
 			_play(n, "foot/helmet_on" if n.helmet else "foot/helmet_off", n.rig.eye_transform().origin)
+	var holding: bool = body.get("holding", false)
+	if holding != n.holding:
+		n.holding = holding
+		n.quiet = 0.5
+		if not fresh:
+			_play(n, "foot/grab" if holding else "foot/cloth", _hips(n), -3.0)
 	var tool: Variant = body.get("tool")
 	if tool != n.tool:
 		if not fresh:
