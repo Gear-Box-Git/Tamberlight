@@ -1,12 +1,18 @@
 //! Connects the shared Rust code to Godot. Everything Godot sees goes through the `Game` node.
 
+pub mod doors;
 mod game;
+pub mod jobs;
 pub mod link;
+pub mod nav;
+pub mod pilot;
 mod variant;
 pub mod view;
 pub mod wire;
 
 use godot::prelude::*;
+// Linked for the Godot classes they register.
+use tl_world as _;
 
 struct Tamberlight;
 

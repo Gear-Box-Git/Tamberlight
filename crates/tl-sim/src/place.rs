@@ -86,7 +86,31 @@ impl Volume {
     }
 }
 
+impl Spawn {
+    pub fn rot(&self) -> DQuat {
+        DQuat::from_rotation_y(self.yaw.to_radians())
+    }
+}
+
 impl Block {
+    /// Height of the top of the box straight above or below a spot, if it is over or under it.
+    pub fn top(&self, x: f64, z: f64) -> Option<f64> {
+        let inv = self.rot.inverse();
+        let (from, up) = (inv * (DVec3::new(x, self.at.y, z) - self.at), inv * DVec3::Y);
+        let (mut enter, mut leave) = (f64::MIN, f64::MAX);
+        for i in 0..3 {
+            if up[i].abs() < 1e-9 {
+                if from[i].abs() > self.half[i] {
+                    return None;
+                }
+                continue;
+            }
+            let (a, b) = ((-self.half[i] - from[i]) / up[i], (self.half[i] - from[i]) / up[i]);
+            enter = enter.max(a.min(b));
+            leave = leave.min(a.max(b));
+        }
+        (enter <= leave).then_some(self.at.y + leave)
+    }
     /// The nearest point of the box to `pos`, and the way out if `pos` is inside.
     pub fn nearest(&self, pos: DVec3) -> Nearest {
         let local = self.rot.inverse() * (pos - self.at);
@@ -211,12 +235,30 @@ impl Doors {
         }
         told
     }
+    /// Opens or shuts a door, whichever way it was going.
+    pub fn set(&mut self, place: &Place, name: &str, open: bool) -> Vec<String> {
+        let mut told = Vec::new();
+        if let Some(p) = place.point(name).filter(|p| p.moves()) {
+            self.turn(place, p, f64::from(u8::from(open)), &mut told);
+        }
+        told
+    }
+    /// As `set`, but already open or shut, for loading a world.
+    pub fn put(&mut self, place: &Place, name: &str, open: bool) {
+        for name in self.set(place, name, open) {
+            let d = self.0.entry(name).or_default();
+            d.open = d.heading;
+        }
+    }
     /// The lift itself waits in `step` until its landing doors have shut.
     fn start_lift(&mut self, place: &Place, lift: &Point, floor: f64, told: &mut Vec<String>) {
         self.turn(place, lift, floor, told);
         for door in place.points.iter().filter(|d| place.landing(d).is_some_and(|(l, _)| l.name == lift.name)) {
             self.turn(place, door, 0.0, told);
         }
+    }
+    pub fn at_rest(&self) -> bool {
+        self.0.values().all(|d| d.open == d.heading)
     }
     /// Every door that is open or on its way, and where it is heading.
     pub fn not_shut(&self) -> impl Iterator<Item = (&str, f64)> + '_ {
@@ -255,6 +297,12 @@ impl Doors {
             }
         }
         told
+    }
+
+    /// The boxes that move with one door or lift, where they are now.
+    pub fn parts<'a>(&'a self, place: &'a Place, p: &'a Point) -> impl Iterator<Item = Block> + 'a {
+        let own = place.colliders.iter().filter(move |b| b.point.as_ref() == Some(&p.name));
+        own.map(move |b| p.moved(b, self.open(&p.name)))
     }
 
     /// Every solid box of the place, with doors and lifts where they are now.
@@ -380,6 +428,9 @@ mod tests {
     fn nearest_point_and_way_out_of_a_turned_box() {
         let b = Block { at: DVec3::X * 10.0, half: DVec3::new(3.0, 1.0, 1.0), rot: DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2), point: None };
         assert!(matches!(b.nearest(DVec3::ZERO), Nearest::Outside(p) if (p - DVec3::X * 9.0).length() < 1e-9));
+        let ramp = Block { at: DVec3::ZERO, half: DVec3::new(2.0, 0.5, 2.0), rot: DQuat::from_rotation_z(std::f64::consts::FRAC_PI_4), point: None };
+        assert!(ramp.top(1.0, 0.0).is_some_and(|y| (y - 1.0 - 0.5 * 2f64.sqrt()).abs() < 1e-9));
+        assert_eq!((ramp.top(3.0, 0.0), ramp.top(0.0, 2.1)), (None, None));
         assert!(matches!(b.nearest(DVec3::new(9.2, 0.0, 2.0)), Nearest::Inside { normal, depth } if (normal + DVec3::X).length() < 1e-9 && (depth - 0.2).abs() < 1e-9));
     }
 
