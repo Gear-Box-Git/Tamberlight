@@ -26,6 +26,35 @@ def outward(mesh, center=(0, 0, 0)):
     return good/len(mesh.f)
 
 
+class Rooms(unittest.TestCase):
+    def test_rooms_come_apart_and_holes_are_found(self):
+        from shipkit import Ship
+        set_lod(0)
+        ship = Ship("two", "Test", 10, 0)
+        ship.room("aft", "Aft", (-1, -3, 0), (1, 0, 2.2), 0)
+        ship.room("fore", "Fore", (-1, 0, 0), (1, 3, 2.2), 0)
+        ship.door("door_mid", (-.4, 0, 0), (.8, 2.0), ("aft", "fore"))
+        m = ship.inside
+        m.join(P.box(2, 6, .1, "lining", 0, (0, 0, -.05))).join(P.box(2, 6, .1, "lining", 0, (0, 0, 2.25)))
+        for x in (-1.05, 1.05):
+            m.join(P.box(.1, 6, 2.2, "lining", 0, (x, 0, 1.1)))
+        # a wall across the middle with the doorway cut out and a hatch beside it
+        m.join(P.box(.2, .1, 2.2, "lining", 0, (-.9, 0, 1.1))).join(P.box(.8, .1, .2, "lining", 0, (-.4, 0, 2.1)))
+        m.join(P.box(.4, .1, 2.2, "lining", 0, (.2, 0, 1.1))).join(P.box(.6, .1, .8, "lining", 0, (.7, 0, .4)))
+        m.join(P.box(.6, .1, .6, "lining", 0, (.7, 0, 1.9))).join(P.box(.5, .5, .5, "wood", 0, (0, -2, .3)))
+        faces = len(m.f)
+        parts = {p.name: p for p in ship._split(ship.parts)}
+        self.assertEqual(set(parts), {"hull", "rooms", "room_aft", "room_fore"})
+        self.assertEqual(sum(len(parts[k].f) for k in ("rooms", "room_aft", "room_fore")), faces)
+        self.assertTrue(any(f[1] == "wood" for f in parts["room_aft"].f))
+        self.assertLessEqual(np.asarray(parts["room_aft"].v)[:, 1].max(), 0)
+        self.assertGreaterEqual(np.asarray(parts["room_fore"].v)[:, 1].min(), 0)
+        hole, = ship.data["openings"]                      # the hatch, not the doorway
+        self.assertEqual(hole["joins"], ["aft", "fore"])
+        for got, want in zip(hole["min"]+hole["max"], (.4, .8, 0, 1.0, 1.6, 0)):
+            self.assertAlmostEqual(got, want, delta=.06)
+
+
 class Shapes(unittest.TestCase):
     def test_solid_parts_face_outwards(self):
         for lod in (0, 1, 2):

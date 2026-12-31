@@ -524,5 +524,8 @@
  "turrets": [
   {"name": "turret_1", "turn": "turret_1_turn", "gun": "turret_1_gun", "pivot": [0.0, 3.26, -2.0], "arm": [0.0, 0.0, 0.0], "muzzle": 1.45, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.1222, "high": 1.5708, "guns": [{"name": "turret_1", "at": [0.0, 0.0, 0.0]}]}
  ],
- "marks": {"dock": [0.0, -0.45, -20.25]}
+ "marks": {"dock": [0.0, -0.45, -20.25]},
+ "openings": [
+  {"joins": ["dockside", "lobby"], "min": [-2.47, 0.175, -13.38], "max": [-1.19, 0.175, -10.78]}
+ ]
 }

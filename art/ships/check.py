@@ -15,6 +15,7 @@ import numpy as np
 
 BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 460_000}
 SURFACES = {"out_lod0": 220, "out_lod1": 110, "out_lod2": 60, "in": 200}
+SURFACES_SPLIT = 330     # an inside cut up by rooms holds more; what is drawn at once is counted by client/ships/tests/run.gd
 DOWN = 11                 # degrees below the horizon a pilot must see, to land by hand
 # endings that Godot's importer treats as instructions
 GODOT = re.compile(r"[-_$](col|colonly|convcol|convcolonly|rigid|wheel|vehicle|navmesh|occ|occonly|noimp|loop|cycle)$", re.I)
@@ -240,7 +241,8 @@ def check(folder):
         tri, prim = sum(v[2] for v in n.values()), sum(v[1] for v in n.values())
         info.append(f"{stem} {tri} tris, {prim} surfaces, {os.path.getsize(p)/1e6:.1f} MB")
         need(tri <= BUDGET[stem], f"{stem}: {tri} triangles, budget {BUDGET[stem]}")
-        need(prim <= SURFACES[stem], f"{stem}: {prim} surfaces, budget {SURFACES[stem]}")
+        most = SURFACES_SPLIT if stem == "in" and any(k.startswith("room_") for k in n) else SURFACES[stem]
+        need(prim <= most, f"{stem}: {prim} surfaces, budget {most}")
         for k, v in n.items():
             need(not BANNED.search(k), f"{k}: rockets only, no intakes or fans")
             need(not GODOT.search(k), f"{k}: Godot reads that ending as an instruction, rename it")
