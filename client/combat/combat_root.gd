@@ -1,0 +1,287 @@
+class_name CombatRoot
+extends Node3D
+## Ship fights on screen: rounds, hits, missiles, decoys, turrets and wrecks, the turret view, and
+## the pilot's and gunners' buttons. Boot adds one. It does nothing until the server speaks of combat.
+
+## Rounds are drawn this long, seconds of flight.
+const STREAK := 0.022
+
+var ui: UiRoot
+var entities: Node3D
+var sparks := CombatSparks.new()
+## Missile id to the time since its last puff of trail.
+var missiles: Dictionary[int, float] = {}
+## The combat part of what the game says about us. Empty while there is none.
+var state := {}
+var _where: Dictionary[int, Vector3] = {}
+var _vel: Dictionary[int, Vector3] = {}
+var _turrets: Dictionary[int, Array] = {}
+var _origin: Array = []
+var _spit := 0.0
+
+
+func _init(root: UiRoot, all: Node3D) -> void:
+	ui = root
+	entities = all
+	add_child(sparks)
+
+
+func _ready() -> void:
+	Game.combat.connect(on_news)
+	Game.origin_moved.connect(_on_origin)
+	Game.spawned.connect(func(id: int, info: Dictionary) -> void:
+		if info["kind"]["type"] == "Missile":
+			missiles[id] = 0.0
+			_sound("combat/missile_launch", Game.transform_of(id).origin))
+	Game.despawned.connect(func(id: int) -> void:
+		missiles.erase(id)
+		_where.erase(id)
+		_vel.erase(id)
+		_turrets.erase(id))
+	Game.disconnected.connect(func(_why: String) -> void:
+		sparks.clear()
+		missiles.clear())
+
+
+func _process(dt: float) -> void:
+	state = ui.state.combat if ui.state.connected else {}
+	_origin = Game.true_place(Vector3.ZERO)
+	if state.is_empty():
+		return
+	for id: int in entities.ships.keys() + missiles.keys():
+		var at: Vector3 = Game.transform_of(id).origin
+		if _where.has(id) and dt > 0.0:
+			_vel[id] = _vel.get(id, Vector3.ZERO).lerp((at - _where[id]) / dt, 0.5)
+		_where[id] = at
+	for id: int in missiles:
+		_trail(id, dt)
+	_turn_turrets()
+	_wrecks(dt)
+	_buttons()
+
+
+## The game moved everything it draws; what we remember in drawn positions moves the same way.
+func _on_origin() -> void:
+	var now: Array = Game.true_place(Vector3.ZERO)
+	if _origin.is_empty() or _origin[0] != now[0]:
+		sparks.clear()
+		_where.clear()
+	else:
+		var by := Vector3(_origin[1] - now[1], _origin[2] - now[2], _origin[3] - now[3])
+		sparks.shift(by)
+		for id in _where:
+			_where[id] += by
+	_origin = now
+
+
+func on_news(e: Dictionary) -> void:
+	match e["type"]:
+		"Fired": _fired(e)
+		"Hit": _hit(e)
+		"Happened": _happened(e)
+		"Decoy": _decoy(e["ship"])
+		"MissileGone":
+			if missiles.has(e["id"]):
+				var at: Vector3 = Game.transform_of(e["id"]).origin
+				if e["burst"]:
+					sparks.flash(at, _vel.get(e["id"], Vector3.ZERO) * 0.1, 0.5, 9.0, CombatSparks.ORANGE)
+					sparks.burst(at, Vector3.ZERO, 24, 90.0, 0.8, CombatSparks.YELLOW)
+					_sound("combat/blast", at)
+
+
+func _fired(e: Dictionary) -> void:
+	var ship: Transform3D = Game.transform_of(e["ship"])
+	var muzzle: Vector3 = ship * _muzzle(e["ship"], e["gun"], e["at"], e["ways"][0])
+	var drift: Vector3 = _vel.get(e["ship"], Vector3.ZERO)
+	var size: float = e["size"]
+	var colour := CombatSparks.STUN if e["kind"] == "stunner" else CombatSparks.YELLOW
+	for way: Vector3 in e["ways"]:
+		var to := (ship.basis * way).normalized()
+		if e["speed"] > 0.0:
+			var speed: float = e["speed"]
+			sparks.dash(muzzle + to * speed * STREAK, drift + to * speed, _until_hit(muzzle, to, e) / speed, speed * STREAK, 0.05 + 0.06 * size, colour)
+		else:
+			sparks.beam(muzzle, muzzle + to * _until_hit(muzzle, to, e), 0.06 + 0.08 * size, Color(4.5, 1.6, 0.6))
+	sparks.flash(muzzle, drift, 0.07, 0.8 + size, colour)
+	_sound("combat/beam" if e["kind"] == "beam" else "combat/gun", muzzle, e["ship"])
+
+
+## The gun's end, in the ship's axes: from its turret's model if it has one.
+func _muzzle(ship: int, gun: String, at: Vector3, way: Vector3) -> Vector3:
+	var model: ShipModel = entities.ships.get(ship)
+	if model != null and model.has_method("turret_muzzle"):
+		var end: Variant = model.call("turret_muzzle", gun)
+		if end is Transform3D:
+			return end.origin
+	return at + way * 1.4
+
+
+## Metres a round goes before something drawn stops it, so rounds never fly on through a ship. The
+## server decides what is really hit and says so.
+func _until_hit(from: Vector3, way: Vector3, e: Dictionary) -> float:
+	var best: float = e["range"]
+	for id: int in entities.ships:
+		if id == e["ship"]:
+			continue
+		var model: ShipModel = entities.ships[id]
+		var there := model.global_position
+		if e["speed"] > 0.0:
+			there += (_vel.get(id, Vector3.ZERO) - _vel.get(e["ship"], Vector3.ZERO)) * from.distance_to(there) / e["speed"]
+		var along := (there - from).dot(way)
+		if along > 0.0 and (from + way * along).distance_to(there) < model.data.length * 0.22:
+			best = minf(best, along)
+	return best
+
+
+func _hit(e: Dictionary) -> void:
+	var ship: Transform3D = Game.transform_of(e["ship"])
+	var at: Vector3 = ship * e["at"]
+	var drift: Vector3 = _vel.get(e["ship"], Vector3.ZERO)
+	var out := (at - ship.origin).normalized()
+	var big := clampf(sqrt(e["damage"] / 30.0), 0.4, 4.0)
+	match e["on"]:
+		"Shield":
+			sparks.flash(at, drift, 0.22, 2.6 * big, CombatSparks.STUN if e["kind"] == "stunner" else CombatSparks.SHIELD)
+		"Armour":
+			sparks.flash(at, drift, 0.12, 1.3 * big, CombatSparks.WHITE)
+			sparks.burst(at, drift, int(5 * big), 45.0, 0.5, CombatSparks.YELLOW, out)
+		_:
+			sparks.flash(at, drift, 0.18, 1.8 * big, CombatSparks.ORANGE)
+			sparks.burst(at, drift, int(9 * big), 40.0, 0.9, CombatSparks.ORANGE, out)
+	var mine: bool = e["ship"] == state.get("ship", -1)
+	_sound("combat/shield_hit" if e["on"] == "Shield" else "combat/hull_hit", at, e["ship"] if mine else -1)
+
+
+func _happened(e: Dictionary) -> void:
+	if e["what"] == "Exploded":
+		var at: Vector3 = Game.transform_of(e["ship"]).origin
+		var drift: Vector3 = _vel.get(e["ship"], Vector3.ZERO)
+		sparks.flash(at, drift, 1.4, 60.0, CombatSparks.YELLOW)
+		sparks.flash(at, drift, 0.3, 140.0, CombatSparks.WHITE)
+		sparks.burst(at, drift, 110, 160.0, 3.0, CombatSparks.ORANGE)
+		sparks.burst(at, drift, 60, 60.0, 5.0, CombatSparks.YELLOW)
+		_sound("combat/blast", at)
+	if e["text"] != "" and e["ship"] == state.get("ship", -1):
+		ui.state.notice.emit(e["text"], e["tone"])
+
+
+func _decoy(ship: int) -> void:
+	var at: Transform3D = Game.transform_of(ship)
+	for i in 6:
+		var way := at.basis * Vector3(randf_range(-1, 1), randf_range(-1.2, -0.3), 1).normalized()
+		sparks.flash(at.origin + way * 8.0, _vel.get(ship, Vector3.ZERO) + way * randf_range(20, 45), randf_range(1.2, 2.2), 2.4, CombatSparks.WHITE)
+	_sound("combat/decoy", at.origin, ship)
+
+
+func _trail(id: int, dt: float) -> void:
+	missiles[id] += dt
+	var at: Vector3 = Game.transform_of(id).origin
+	var vel: Vector3 = _vel.get(id, Vector3.ZERO)
+	sparks.flash(at, vel, 0.05, 1.6, CombatSparks.WHITE)
+	if missiles[id] > 0.02:
+		missiles[id] = 0.0
+		sparks.flash(at - vel.normalized() * 1.5, vel * 0.02, 0.9, 0.8, CombatSparks.ORANGE)
+
+
+func _turn_turrets() -> void:
+	for id: int in entities.ships:
+		var model: ShipModel = entities.ships[id]
+		if not model.has_method("aim_turret"):
+			continue
+		var now: Dictionary = Game.turrets_of(id)
+		if id == state.get("ship", -1) and state.get("eye") != null:
+			now[state["eye"]["gun"]] = gun_way() # our own hands, without the wait
+		for gone: String in _turrets.get(id, []):
+			if not now.has(gone):
+				model.call("aim_turret", gone, null)
+		for gun: String in now:
+			model.call("aim_turret", gun, now[gun])
+		_turrets[id] = now.keys()
+
+
+## Ships that are dead in space spit sparks, so that anyone can see it.
+func _wrecks(dt: float) -> void:
+	_spit -= dt
+	if _spit > 0.0:
+		return
+	_spit = randf_range(0.1, 0.4)
+	for c: Dictionary in state.get("contacts", []):
+		if c["status"] == "Disabled" and entities.ships.has(c["id"]):
+			var model: ShipModel = entities.ships[c["id"]]
+			var at := model.global_transform * (Vector3(randf_range(-0.1, 0.1), randf_range(-0.04, 0.05), randf_range(-0.4, 0.4)) * model.data.length)
+			sparks.burst(at, _vel.get(c["id"], Vector3.ZERO), 5, 14.0, 1.0, CombatSparks.YELLOW)
+
+
+# The player's hands
+
+func _buttons() -> void:
+	if ui.controls.blocked:
+		return
+	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target"):
+		_mark(_next())
+	elif state["target"] == null and state["role"] in ["Pilot", "Gunner"] and (Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("gun_fire")):
+		var near := _next()
+		if near >= 0:
+			_mark(near)
+	if Input.is_action_just_pressed("missile") and state["missiles"] > 0:
+		Game.ship_order({"type": "Missile"})
+	if Input.is_action_just_pressed("decoy"):
+		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
+
+
+func _mark(id: int) -> void:
+	Game.ship_order({"type": "Target", "value": id if id >= 0 else null})
+
+
+## The raider nearest the middle of the view, or the one after it if that is marked already.
+func _next() -> int:
+	var cam := get_viewport().get_camera_3d()
+	var all: Array = state["contacts"].filter(func(c: Dictionary) -> bool: return c["raider"] and c["status"] != "Destroyed")
+	if cam == null or all.is_empty():
+		return -1
+	var off := func(c: Dictionary) -> float: return (-cam.global_basis.z).angle_to(c["position"] - cam.global_position)
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return off.call(a) < off.call(b))
+	if all[0]["id"] == state["target"] and all.size() > 1:
+		return all[1]["id"]
+	return all[0]["id"]
+
+
+## What fools the nearest missile. With none coming, whichever there is most of.
+static func best_decoy(s: Dictionary) -> String:
+	var near: Array = s["incoming"].filter(func(m: Dictionary) -> bool: return m["answer"] != null)
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["far"] < b["far"])
+	if not near.is_empty():
+		return near[0]["answer"]
+	var most := "Flare"
+	for k: String in s["decoys"]:
+		if s["decoys"][k] > s["decoys"][most]:
+			most = k
+	return most
+
+
+## Where the turret this player works should point, in the ship's axes.
+func gun_way() -> Vector3:
+	return Basis.from_euler(Vector3(ui.controls.gun_pitch, ui.controls.gun_yaw, 0)) * Vector3.FORWARD
+
+
+## The gunner's eyes, just above the turret, in the drawn world.
+func gunner_view() -> Transform3D:
+	var ship: Transform3D = Game.transform_of(state["ship"])
+	var eye: Dictionary = state["eye"]
+	var turn := Basis.from_euler(Vector3(ui.controls.gun_pitch, ui.controls.gun_yaw, 0))
+	return ship * Transform3D(turn, eye["at"] + eye["up"] * 1.7 + turn.z * 1.2)
+
+
+func is_gunning() -> bool:
+	return not state.is_empty() and state["eye"] != null
+
+
+## `of` is the ship it belongs to: a hit or gun of our own ship is heard through the hull.
+func _sound(id: String, at: Vector3, of := -1) -> void:
+	var director := AudioDirector.current
+	if director == null or not SoundBank.shared().has(id):
+		return
+	if of >= 0 and of == state.get("ship", -1):
+		director.play(id)
+	else:
+		director.play_at(id, at)

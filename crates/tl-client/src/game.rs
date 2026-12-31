@@ -313,6 +313,7 @@ impl Game {
             "ping_ms": self.link.as_ref().map_or(0.0, |l| l.ping()) * 1000.0,
             "pilot": wire::to_script(&self.pilot),
             "own_ship": wire::to_script(&self.own_ship),
+            "combat": {},
         });
         let inside = seat.and_then(|s| self.view.latest(s));
         if let Some(ship) = inside {
