@@ -1,0 +1,138 @@
+//! Walks the player's own person at once, without waiting for the server to answer.
+
+use crate::doors::Ships;
+use crate::view::{Stepping, View};
+use glam::DVec3;
+use tl_core::person::Stance;
+use tl_core::{Pose, Tick};
+use tl_foot::{FootInput, FootState};
+use tl_net::{Correction, Predictor, Smoother};
+use tl_sim::{people_agree, step_person, AllDoors, Around};
+use tl_world::World;
+
+pub struct Walker {
+    world: World,
+    predictor: Predictor<FootState, (Tick, FootInput)>,
+    smoother: Smoother,
+}
+
+/// What is round the player, besides the moons.
+pub struct Nearby<'a> {
+    pub doors: &'a AllDoors,
+    pub ships: &'a Ships,
+    pub view: &'a View,
+}
+
+impl Nearby<'_> {
+    pub fn at<'a>(&'a self, world: &'a World, tick: Tick) -> Around<'a> {
+        Around { world, doors: self.doors, ships: self.ships.aboard(self.view), tick }
+    }
+}
+
+impl Walker {
+    pub fn new(state: FootState) -> Self {
+        Self { world: World::tamber(), predictor: Predictor::new(state), smoother: Smoother::default() }
+    }
+
+    pub fn state(&self) -> &FootState {
+        self.predictor.state()
+    }
+
+    pub fn predict(&mut self, tick: Tick, input: FootInput, near: &Nearby) {
+        let world = &self.world;
+        self.predictor.predict(tick, (tick, input), |s, i| step_person(s, &i.1, &near.at(world, i.0)));
+    }
+
+    pub fn correct(&mut self, tick: Tick, truth: FootState, near: &Nearby) {
+        let old = self.state().pose();
+        let world = &self.world;
+        let done = self.predictor.correct(tick, truth, people_agree, |s, i| step_person(s, &i.1, &near.at(world, i.0)));
+        if done == Correction::None {
+            return;
+        }
+        let new = self.state().pose();
+        if new.frame == old.frame {
+            self.smoother.corrected((old.pos, old.rot), (new.pos, new.rot));
+        } else {
+            self.smoother = Smoother::default();
+        }
+    }
+
+    /// Where to draw the person, `part` of the way from the last tick to `next`, which has not come
+    /// yet. `input` is what the player holds right now, so a key shows in the very next picture.
+    pub fn drawn(&mut self, part: f64, dt: f64, next: Tick, input: FootInput, near: &Nearby) -> (Pose, Stepping) {
+        let now = *self.state();
+        let mut ahead = now;
+        step_person(&mut ahead, &input, &near.at(&self.world, next));
+        // About to board or leave a ship: the next tick is measured from something else.
+        let ahead = if ahead.frame == now.frame { ahead } else { now };
+        let rot = now.body_rot().slerp(ahead.body_rot(), part);
+        let (pos, rot) = self.smoother.apply(now.pos.lerp(ahead.pos, part), rot, dt);
+
+        // What the mouse did since the tick. Floating, it turns the whole body, so that waits for the tick.
+        let since = if matches!(now.stance, Stance::Float) { 0.0 } else { 1.0 };
+        let heading = now.basis.inverse() * rot * DVec3::NEG_Z;
+        let turn = now.look_yaw + since * (input.yaw - now.last_input_yaw) - (-heading.x).atan2(-heading.z);
+        let tilt = now.look_pitch + since * (input.pitch - now.last_input_pitch);
+        let stepping = Stepping {
+            vel: now.vel.lerp(ahead.vel, part),
+            stance: now.stance,
+            look_yaw: near_zero(turn) as f32,
+            look_pitch: tilt.clamp(-1.5, 1.5) as f32,
+        };
+        (Pose { frame: now.frame, pos, rot }, stepping)
+    }
+}
+
+fn near_zero(angle: f64) -> f64 {
+    angle - (angle / std::f64::consts::TAU).round() * std::f64::consts::TAU
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::DQuat;
+    use tl_core::msg::{EntityKind, EntityState, ToClient};
+    use tl_core::{EntityId, FrameId, Velocity, TICK_DT};
+
+    /// Someone walks forward in the Tern's hold while the ship flies, and is pushed once.
+    #[test]
+    fn a_late_push_is_corrected_without_a_visible_jump() {
+        let ship = EntityId(3);
+        let pose = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
+        let mut view = View::default();
+        view.spawn(EntityState { id: ship, pose, vel: Velocity::default(), ship: None, person: None }, Tick(0));
+        let mut ships = Ships::default();
+        ships.hear(&ToClient::Spawn { id: ship, item: None, kind: EntityKind::Ship { model: "tern".into() }, pose });
+        let doors = AllDoors::default();
+        let near = Nearby { doors: &doors, ships: &ships, view: &view };
+        let world = World::tamber();
+
+        let mut truth = FootState::new(FrameId::Interior(ship), DVec3::new(0.0, -2.05, 1.0), DVec3::Y, 0.0);
+        let start = truth.pos;
+        let mut me = Walker::new(truth);
+        let input = FootInput { move_dir: DVec3::NEG_Z, ..Default::default() };
+        let mut history = vec![];
+        let mut last: Option<DVec3> = None;
+        for t in 1..=90u64 {
+            step_person(&mut truth, &input, &near.at(&world, Tick(t)));
+            if t == 40 {
+                truth.pos += DVec3::X * 0.3; // something the client could not foresee
+            }
+            history.push(truth);
+            me.predict(Tick(t), input, &near);
+            if t > 6 {
+                me.correct(Tick(t - 6), history[t as usize - 7], &near);
+            }
+            for part in [0.25, 0.75] {
+                let (p, _) = me.drawn(part, TICK_DT / 2.0, Tick(t + 1), input, &near);
+                if let Some(l) = last {
+                    assert!(p.pos.distance(l) < 0.2, "jumped {} at {t}", p.pos.distance(l));
+                }
+                last = Some(p.pos);
+            }
+        }
+        assert!(truth.pos.distance(start) > 2.0, "did not walk: {}", truth.pos);
+        assert!(me.state().pos.distance(truth.pos) < 0.02);
+    }
+}

@@ -30,6 +30,9 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if TOWERS.has(me.get("here", "")) and not me["landing"].get("state", "") in ["asked", "queued", "cleared"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
+	if me["person"]["stance"] == "Seated":
+		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
+		return [{"action": "use", "text": use["text"]}]
 	if _carried(me) >= 0:
 		var out := [{"action": "put_down", "text": "Put down"}]
 		if ship >= 0:
