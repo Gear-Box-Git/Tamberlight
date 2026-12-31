@@ -307,6 +307,18 @@ mod hangar_tests {
     }
 
     #[test]
+    fn a_ship_that_rose_too_little_or_too_much_still_gets_out() {
+        for up in [0.2, 0.5, 0.8, 1.2, 2.0] {
+            let mut y = yard(false, true);
+            let mut s = y.tern(DVec3::Y * (y.spec.standing_height() - 0.05), 0.0);
+            y.fly(&mut s, DVec3::ZERO, 0.0, 1.0);
+            y.fly(&mut s, DVec3::Y, 0.0, up);
+            y.fly(&mut s, OUT, 0.0, 14.0);
+            assert!(y.at(&s).z < -80.0 && s.hull > 0.95, "rose for {up} s: at {}, hull {}", y.at(&s), s.hull);
+        }
+    }
+
+    #[test]
     fn sliding_along_a_wall_and_leaning_on_it_costs_next_to_nothing() {
         let mut y = yard(false, false);
         let mut s = y.tern(DVec3::Y * 8.0, 0.0);
@@ -372,7 +384,8 @@ mod hangar_tests {
                             y.fly(&mut s, way, 0.0, 6.0);
                             y.at(&s).distance(at)
                         });
-                        wedged += usize::from(best.fold(0.0, f64::max) < 5.0);
+                        let best = best.fold(0.0, f64::max);
+                        wedged += usize::from(best < 5.0);
                     }
                     wedged
                 })
