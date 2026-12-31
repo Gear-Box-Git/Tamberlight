@@ -48,7 +48,7 @@ use tl_jobs::locker;
 use tl_law::book::Witness;
 use tl_ledger::{npc_account, Batch, Entry, Ledger, LedgerError, Outcome, RecordChange, Storage};
 use tl_sim::{scene, Around};
-use tl_world::{body, Environment};
+use tl_world::body;
 
 const KIND_FIGHTER: &str = "fighter";
 const KIND_STOCK: &str = "gear_stock";
@@ -139,10 +139,16 @@ impl Here<'_, '_> {
     }
 }
 
+/// Ticks that others wait to hear how worn someone's plates are.
+const WORN: u64 = 45;
+
 pub enum Say {
     Me(AccountId, GameEvent),
     /// To everyone who can see this.
     Seen(EntityId, GameEvent),
+    /// The same, of something small, such as a magazine going in: in a crowd only of the nearest.
+    /// This other person always hears if they see it.
+    Near(EntityId, Option<AccountId>, GameEvent),
     /// Shots by this person, who knows already, to those near enough to hear.
     Shots(AccountId, EntityId, Burst),
 }
@@ -445,9 +451,11 @@ impl Fight {
     /// What someone who has just caught sight of a person must be told.
     pub fn intro(&self, id: EntityId) -> Vec<GameEvent> {
         let Some((who, f)) = self.fighters.iter().find(|(_, f)| f.id == id) else { return Vec::new() };
+        // What everyone was told last is quicker to copy than to work out, and is true unless news waits.
+        let ((pieces, paint), guns) = if f.untold { (f.wearing(), f.slung()) } else { (f.told.wearing.clone(), f.told.slung.clone()) };
         let mut out = vec![
-            FightEvent::Wearing { who: id, pieces: f.wearing().0, paint: f.kit.paint },
-            FightEvent::Slung { who: id, guns: f.slung() },
+            FightEvent::Wearing { who: id, pieces, paint },
+            FightEvent::Slung { who: id, guns },
             FightEvent::Fettle { who: id, how: f.fettle() },
         ];
         if f.told.holding.0.is_some() {
@@ -692,9 +700,10 @@ impl Fight {
             let dead = tick < f.dead_power && matches!(spec.ammo.energy(), Energy::Beam | Energy::Rail);
             let press = std::mem::take(&mut f.press);
             let input = GunInput { trigger: f.input.trigger && usable && f.hold.can_fire() && !dead, ..press };
+            let gravity = f.pull(h.around);
             let g = &mut f.kit.guns[i];
             let dt = if g.reloading() { TICK_DT / s.slow_hands } else { TICK_DT };
-            let events = g.step(spec, &stats, &input, &mut f.kit.pouch, &gun::Around { gravity: h.around.weight(f.foot.frame, f.foot.pos).length() / 9.81, dust: 0.0 }, dt);
+            let events = g.step(spec, &stats, &input, &mut f.kit.pouch, &gun::Around { gravity, dust: 0.0 }, dt);
             let cone = f.kit.guns[i].cone(&stats, f.hold.aimed);
             for e in events {
                 let what = match e {
@@ -767,7 +776,7 @@ impl Fight {
                     GunEvent::Cycled | GunEvent::Charging(_) | GunEvent::ModeReady(_) => continue,
                 };
                 f.untold |= matches!(what, GunMoment::ReloadDone | GunMoment::Jammed);
-                self.say.push(Say::Seen(f.id, GameEvent::Fight(FightEvent::Gun { who: f.id, what })));
+                self.say.push(Say::Near(f.id, None, GameEvent::Fight(FightEvent::Gun { who: f.id, what })));
             }
         }
         self.bullets.extend(shots);
@@ -776,10 +785,13 @@ impl Fight {
     fn fly(&mut self, h: &mut Here) {
         let tick = h.tick();
         let mut going = Vec::new();
-        for mut b in std::mem::take(&mut self.bullets) {
-            let along = (b.vel * TICK_DT).clamp_length_max(b.most - b.far);
-            let wall = h.around.struck(b.frame, b.pos, along);
-            let met = shots::first(h.around, self.fighters.iter(), b.by, Tick(tick.0.saturating_sub(b.late)), b.frame, b.pos, along);
+        let mut stood = shots::Stood::default();
+        let bullets = std::mem::take(&mut self.bullets);
+        // Walls do not change while this tick's bullets fly, so each can be asked about on its own.
+        let walls = crate::game::side_by_side(&bullets, |b| h.around.struck(b.frame, b.pos, b.along()));
+        for (mut b, wall) in bullets.into_iter().zip(walls) {
+            let along = b.along();
+            let met = stood.first(h.around, &self.fighters, b.by, Tick(tick.0.saturating_sub(b.late)), b.frame, b.pos, along);
             let met = met.filter(|m| wall.is_none_or(|w| m.0 < w.part));
             let part = met.map(|m| m.0).or(wall.map(|w| w.part));
             if b.energy == Energy::Blast {
@@ -1012,7 +1024,7 @@ impl Fight {
         let event = GameEvent::Fight(FightEvent::Struck { who: id, limb, plate });
         if tick.0 >= f.struck_at.0 + STRUCK || f.struck_at.0 == 0 {
             f.struck_at = tick;
-            self.say.push(Say::Seen(id, event));
+            self.say.push(Say::Near(id, by, event));
         } else if f.mind.is_none() {
             self.say.push(Say::Me(on, event));
         }
@@ -1147,12 +1159,22 @@ impl Fight {
                 f.told.wanted = wanted;
                 seen(FightEvent::Wanted { who: id, wanted });
             }
-            if f.untold {
+            if f.untold || f.worn_waits.is_some_and(|t| tick >= t) {
                 let wearing = f.wearing();
-                if wearing != f.told.wearing {
+                let was = &f.told.wearing;
+                // In a fight plates wear with every hit. That can wait a little, other clothes cannot.
+                let dressed = wearing.1 != was.1 || !wearing.0.iter().map(|p| &p.0).eq(was.0.iter().map(|p| &p.0));
+                if wearing == *was {
+                    f.worn_waits = None;
+                } else if dressed || f.worn_waits.is_some_and(|t| tick >= t) {
+                    f.worn_waits = None;
                     f.told.wearing.clone_from(&wearing);
                     seen(FightEvent::Wearing { who: id, pieces: wearing.0, paint: wearing.1 });
+                } else if f.worn_waits.is_none() {
+                    f.worn_waits = Some(Tick(tick.0 + WORN));
                 }
+            }
+            if f.untold {
                 let guns = f.slung();
                 if guns != f.told.slung {
                     f.told.slung.clone_from(&guns);
@@ -1219,6 +1241,14 @@ impl Fight {
 
     pub fn give_supplies_for_test(&mut self, who: AccountId, n: u32) {
         self.fighters.get_mut(&who).expect("joined").kit.supplies += n;
+    }
+    /// This gun in hand, set to keep firing, with twelve magazines.
+    #[doc(hidden)]
+    pub fn arm_for_test(&mut self, who: AccountId, gun: &str) {
+        let f = self.fighters.get_mut(&who).expect("joined");
+        f.kit.arm(&self.cat, gun, 12);
+        f.draw(&self.cat, Some(f.kit.guns.len() - 1));
+        f.press.next_mode = true;
     }
     #[doc(hidden)]
     pub fn record_of(&self, who: AccountId) -> tl_core::fight::RecordCard {

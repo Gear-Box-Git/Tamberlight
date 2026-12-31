@@ -182,11 +182,16 @@ impl Fight {
             if !noticed || (far > spec.sees * 1.5 && !heard) || (known && far > spec.sees * 3.0) {
                 continue;
             }
+            let least = far - if known { 8.0 } else { 0.0 };
+            // Looking is slow, and whoever is further than the best so far cannot be better.
+            if best.as_ref().is_some_and(|b| least >= b.0) {
+                continue;
+            }
             let sight = !blind && !smoky(here.pos, p.pos, here.frame) && in_view(h.around, &me.foot, &f.foot);
             if !sight && !heard && !known {
                 continue;
             }
-            let worth = far - if known { 8.0 } else { 0.0 } + if sight { 0.0 } else { 40.0 };
+            let worth = least + if sight { 0.0 } else { 40.0 };
             if best.as_ref().is_none_or(|b| worth < b.0) {
                 best = Some((worth, *a, f.foot.pose(), sight));
             }

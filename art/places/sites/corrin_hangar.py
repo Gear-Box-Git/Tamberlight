@@ -423,7 +423,7 @@ def gallery(p):
     p.put("st_rail_2", (22.25, GY, z0), scale=(0.22, 1, 1))
     p.put("st_stair_4", (21.35, 0, z0 - 4.8), 180)
     p.own_mesh("gallery", m)
-    p.put("pr_terminal_lift", (22.2, GY, -0.6), -90)
+    p.put("pr_terminal_lift", (22.2, GY, -1.75), -90)  # clear of the wall column
 
 
 def lift(p):
@@ -472,6 +472,8 @@ def lift(p):
     for y in (3.0, 7.6):
         m.box("lamp_warm", (0.05, 0.25, 1.4), (LX1 - 0.08, y, cz), bevel=0.01)
         m.box("steel_dark", (0.04, 0.4, 1.6), (LX1 - 0.03, y, cz), bevel=0)
+    for y0, y1 in ((3.2, 7.4), (7.8, top)):  # the lamps' wire, clipped behind the buffers
+        m.rod("steel_satin", (LX1 - 0.014, y0, cz + 0.3), (LX1 - 0.014, y1, cz + 0.3), 0.012, seg=8)
     p.own_mesh("lift_shaft", m, indoors=True)
     q = Mesh()
     w, d = LX1 - LX0 - 0.06, LZ1 - LZ0 - 0.55  # inside the shaft: the wall between the floors is in the way of anything wider
@@ -614,9 +616,27 @@ def flat(p):
     m.merge(garment("m", "#8A5A2C", "jacket"), (27.12, 1.82, pz + 0.125), ry(0), (0.8, 1, 0.9))
     m.merge(garment("f", "#3E4F60", "jacket"), (27.765, 1.82, pz + 0.125), ry(0), (0.8, 1, 0.9))
     # rug, window seat
-    m.slab("cloth", 25.4, 28.8, 0.021, 0.032, 18.6, 21.8, bevel=0, color="#6E3B2C")
-    m.slab("cloth", 25.6, 28.6, 0.031, 0.036, 18.8, 21.6, bevel=0, color="#8A6A4C")
-    m.slab("satin", 29.9, FX1 - 0.03, 0.02, 0.5, 22.02, 22.7, bevel=0.006)  # side table with the big plant
+    # a striped rug, woven across, with a fringe at both ends
+    m.slab("cloth", 25.4, 28.8, 0.021, 0.030, 18.6, 21.8, bevel=0, color="#6E3B2C")
+    x = 25.5
+    for w_, c in ((0.16, "#8A6A4C"), (0.05, "#C9B48A"), (0.1, "#3F5A66"), (0.05, "#C9B48A"), (0.3, "#8A6A4C"), (0.08, "#B5602F"), (0.04, "#C9B48A"), (0.36, "#7C5C42"),
+                  (0.04, "#C9B48A"), (0.1, "#3F5A66"), (0.1, "#B5602F"), (0.1, "#3F5A66"), (0.04, "#C9B48A"), (0.36, "#7C5C42"), (0.04, "#C9B48A"), (0.08, "#B5602F"),
+                  (0.3, "#8A6A4C"), (0.05, "#C9B48A"), (0.1, "#3F5A66"), (0.05, "#C9B48A"), (0.16, "#8A6A4C")):
+        w_ *= 3.2 / 2.66
+        m.slab("cloth", x, x + w_, 0.028, 0.034, 18.68, 21.72, bevel=0, color=c)
+        x += w_
+    g = np.random.default_rng(4)
+    for x in (25.4, 28.8):
+        for k in range(80):
+            z, s_ = 18.62 + 3.16 * k / 79, np.sign(x - 27)
+            m.rod("cloth", (x, 0.026, z), (x + s_ * 0.07, 0.023, z + float(g.uniform(-0.016, 0.016))), 0.0035, seg=5, color="#C9B48A")
+    m.slab("satin", 29.9, FX1 - 0.03, 0.08, 0.5, 22.02, 22.7, bevel=0.006)  # side table with the big plant: a cupboard with one door
+    m.slab("black", 29.94, FX1 - 0.03, 0.02, 0.08, 22.06, 22.66, bevel=0)
+    m.box("black", (0.004, 0.4, 0.664), (29.899, 0.29, 22.36), bevel=0)
+    m.box("satin", (0.016, 0.39, 0.65), (29.89, 0.29, 22.36), bevel=0.004)
+    m.rod("steel_clean", (29.858, 0.3, 22.1), (29.858, 0.42, 22.1), 0.006, seg=10, caps=True)
+    for y in (0.315, 0.405):
+        m.rod("steel_clean", (29.858, y, 22.1), (29.885, y, 22.1), 0.005)
     m.slab("timber_pale", 29.88, FX1 - 0.03, 0.5, 0.53, 22.0, 22.72, bevel=0.005)
     p.collide((0.7, 0.53, 0.7), (30.22, 0.265, 22.36))
     pp.plant(m, (30.2, 0.53, 22.36), 0, 1.9, 5, 26)
@@ -635,6 +655,22 @@ def flat(p):
     m.lathe("enamel", [(0, 0), (0.045, 0), (0.07, 0.02), (0.072, 0.024), (0.045, 0.008), (0, 0.008)], (FX0 + 0.24, 0.905, 17.35), seg=26, color="#2F5A5C", crease=60)
     m.rod("steel_clean", (FX0 + 0.21, 0.915, 17.33), (FX0 + 0.27, 0.925, 17.38), 0.003, caps=True)  # keys in a dish
     p.collide((0.42, 0.92, 1.6), (FX0 + 0.26, 0.46, 17.2))
+    # the screen's cable, sockets by the skirting, a switch and a vent
+    m.tube("rubber", smooth_path([(FX0 + 0.075, 1.12, 17.5), (FX0 + 0.078, 1.0, 17.52), (FX0 + 0.078, 0.9, 17.5)], 4), 0.006, 7)
+    def plate(at, rot, holes=2):
+        at, rot = np.asarray(at, float), np.asarray(rot, float)
+        m.box("plastic", (0.075 * holes + 0.02, 0.09, 0.01), at + rot @ np.array([0, 0, 0.005]), rot, bevel=0.003, color="#D8D2C4")
+        for k in range(holes):
+            c = rot @ np.array([(k - (holes - 1) / 2) * 0.075, 0, 0.0])
+            m.cyl("black", 0.02, 0.001, at + c + rot @ np.array([0, 0, 0.0102]), rot @ rx(90), seg=18)
+    for z in (18.55, 26.05):
+        plate((FX0 + 0.06, 0.32, z), ry(90))
+    plate((25.75, 0.32, FZ1 - 0.03), ry(180))
+    m.box("steel_dark", (0.012, 0.2, 0.42), (FX0 + 0.066, 2.55, 18.6), bevel=0.003)
+    for k in range(6):
+        m.box("steel_satin", (0.012, 0.016, 0.38), (FX0 + 0.074, 2.475 + 0.03 * k, 18.6), rz(-35), bevel=0)
+    p.put("fl_heater", (FX0 + 0.06, 0.02, 22.75), 90)
+    p.put("fl_fridge", (25.4, 0.02, FZ0 + 0.05))
     # boots on a tray by the door, a coat on a hook above them
     m.box("rubber", (0.42, 0.012, 0.42), (FX0 + 0.3, 0.026, 15.95), bevel=0.004)
     m.merge(boots(), (FX0 + 0.31, 0.031, 15.95), ry(-86))

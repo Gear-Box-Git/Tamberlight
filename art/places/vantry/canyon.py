@@ -351,7 +351,7 @@ def pipes(p):
         m.tube("plaster", [np.add(q, (0, r * 0.8, 0)) for q in path], r * 0.4, seg=5, color="#CDB596", caps=False)  # dust lies along the top
         for q in path[2::4]:
             m.beam("rust", q, q + (side * 7, -4, 0), 0.4)
-    p.own_mesh("pipes", m, solid=False)
+    p.own_mesh("pipes", m, solid=False, shadow=False)
 
 
 # ---------------------------------------------------------------- traffic

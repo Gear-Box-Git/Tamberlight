@@ -19,6 +19,9 @@ class FakeGame:
 	func test_places() -> Array:
 		return [{"id": "a/b", "name": "Your flat", "group": "Corrin Ring", "foot": true, "ship": false},
 			{"id": "fort", "name": "Rimwatch", "group": "Outposts on Oru", "foot": true, "ship": true}]
+	func test_jobs() -> Array:
+		return [{"key": "a", "title": "A", "line": "Mining", "about": "Dig.", "station": "vantry", "seated": false, "fights": false},
+			{"key": "b", "title": "B", "line": "Bounty hunting", "about": "Hunt.", "station": "corrin", "seated": true, "fights": true}]
 	func test_ships() -> Array:
 		return [{"model": "tern", "name": "Tern", "maker": "Dray & Sons"}, {"model": "teapot", "name": "Teapot", "maker": "Nobody"}]
 
@@ -40,7 +43,7 @@ func _run() -> void:
 	root.add_child(s)
 	await process_frame
 	await process_frame
-	expect(s.pages(), ["Try this", "Corrin Ring", "Outposts on Oru", "Ships", "Repairs and supplies", "Time of day"])
+	expect(s.pages(), ["Try this", "Corrin Ring", "Outposts on Oru", "Jobs", "Ships", "Repairs and supplies", "Time of day"])
 	expect(root.gui_get_focus_owner(), s._buttons["Try this"])
 
 	# Only what this world has can be started.
@@ -60,6 +63,14 @@ func _run() -> void:
 	game.asked.clear()
 	ways(s)[1].pressed.emit()
 	expect(game.asked, [{"type": "Go", "to": "fort", "ship": true}])
+	# A job begins at its own port, on foot or at the controls as its first step means.
+	s.open_page("Jobs")
+	s.open_page("Ships")
+	s.open_page("Jobs")
+	expect(ways(s).size(), 1) # fighting jobs need combat too, and there is no job to skip a step of
+	game.asked.clear()
+	ways(s)[0].pressed.emit()
+	expect(game.asked.slice(2), [{"type": "Go", "to": "pad/7/0", "ship": true}, {"type": "Money", "amount": 50000}, {"type": "Job", "key": "a"}, {"type": "Go", "to": "vantry/term_jobs_vantry", "ship": false}])
 	s.open_page("Ships")
 	expect(words(s), ["Fly it"]) # and no teapot, which has no model
 

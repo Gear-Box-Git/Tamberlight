@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
-use tl_core::msg::{GameEvent, JobCard};
+use tl_core::{msg::{GameEvent, JobCard}, Pose};
 use tl_jobs::{marks::{next, Mark}, Content, Goal, JobDef, Verb, Work};
 
 #[derive(Default)]
@@ -14,6 +14,8 @@ pub struct Jobs {
     names: BTreeMap<String, String>,
     offers: Vec<JobCard>,
     active: Vec<JobCard>,
+    /// Where the ships of a job are, by its id.
+    spots: BTreeMap<u64, (String, Pose)>,
 }
 
 #[derive(Deserialize)]
@@ -44,14 +46,20 @@ impl Jobs {
     pub fn clear(&mut self) {
         self.offers.clear();
         self.active.clear();
+        self.spots.clear();
     }
 
     pub fn hear(&mut self, e: &GameEvent) {
+        // Told again within a second if they still matter.
+        if let GameEvent::JobChanged { job, .. } = e {
+            self.spots.remove(job);
+        }
         match e {
             GameEvent::Jobs { offers, active, .. } => {
                 self.offers.clone_from(offers);
                 self.active.clone_from(active);
             }
+            GameEvent::JobSpot { job, name, pose } => drop(self.spots.insert(*job, (name.clone(), *pose))),
             GameEvent::JobChanged { job, done: true, .. } => self.active.retain(|c| c.id != *job),
             GameEvent::JobChanged { job, stage, .. } => {
                 for c in self.active.iter_mut().filter(|c| c.id == *job) {
@@ -105,6 +113,22 @@ impl Jobs {
             Some((case.suspects.iter().map(|s| s.name.as_str()).zip(case.people(c.stage, 0.0)).collect(), c.stage == 2))
         };
         self.active.iter().find_map(case)
+    }
+
+    /// The ships to go to.
+    pub fn spots(&self) -> impl Iterator<Item = &(String, Pose)> {
+        self.spots.iter().filter(|(id, _)| self.active.iter().any(|c| c.id == **id)).map(|(_, s)| s)
+    }
+
+    /// Every job behind the switch, by kind, for the test menu.
+    pub fn for_tests(&self) -> Vec<Value> {
+        let mut all: Vec<_> = self.content.jobs.iter().filter(|(_, d)| d.trial).collect();
+        all.sort_by_key(|(key, d)| (format!("{:?}", d.work), d.grade, *key));
+        let station = |d: &JobDef| self.content.sites.get(&d.from).map(|s| s.station.clone());
+        let seated = |d: &JobDef| matches!(d.steps.first().map(|s| &s.goal), Some(Goal::Clearance(_) | Goal::Leave(_)));
+        all.into_iter()
+            .map(|(key, d)| json!({ "key": key, "title": d.title, "line": line(d), "about": d.summary, "station": station(d), "seated": seated(d), "fights": self.content.fights.contains_key(key) }))
+            .collect()
     }
 
     fn site(&self, key: &str) -> String {

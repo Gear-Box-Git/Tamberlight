@@ -55,9 +55,25 @@ static func get_material(name: String) -> StandardMaterial3D:
 	if s.get("cut", false):
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.next_pass = _closed(m)
 	if s.get("double", false):
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_made[name] = m
+	return m
+
+
+## Bars thinner than a pixel break up and crawl as you walk. So a grating closes with distance into a plain sheet as dark as
+## its bars and holes together.
+static func _closed(bars: StandardMaterial3D) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = bars.albedo_color.darkened(0.55)
+	m.roughness = 0.8
+	m.metallic = bars.metallic * 0.5
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 3.0
+	m.distance_fade_max_distance = 8.0
 	return m
 
 

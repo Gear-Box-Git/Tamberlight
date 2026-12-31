@@ -94,6 +94,14 @@ class Mesh:
         self.col.append((np.asarray(at, float), half_size(size, at), rot))
         return self
 
+    def shade_boxes(self, inset=0.3):
+        """Plain boxes a little inside the solid ones, to cast the shadow of something with much detail. For own_mesh(shadow="only")."""
+        m = Mesh()
+        for c, h, r in self.col:
+            h = np.asarray(h, float)
+            m.box("concrete", 2 * (h - np.minimum(inset, h * 0.2)), c, r, bevel=0)
+        return m
+
     # ---- solids ----------------------------------------------------------
     def box(self, mat, size, at=(0, 0, 0), rot=I3, bevel=0.01, color=1.0, solid=False, skip=""):
         """Box centred on `at`. Bevel edges share the face normals, so they catch light softly.

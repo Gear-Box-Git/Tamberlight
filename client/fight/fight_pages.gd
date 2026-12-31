@@ -52,7 +52,7 @@ static func gear(apps: UiWristApps) -> void:
 	var left := UiKit.vbox(8)
 	left.add_child(apps._heading("Guns"))
 	if kit["guns"].is_empty():
-		left.add_child(UiKit.wrapped("You carry no gun. There is a locker in your hangar."))
+		left.add_child(UiKit.wrapped("You carry no gun. There is a gun locker in your flat."))
 	for i in kit["guns"].size():
 		var g: Dictionary = kit["guns"][i]
 		var drawn: bool = kit["in_hand"] != null and int(kit["in_hand"]) == i

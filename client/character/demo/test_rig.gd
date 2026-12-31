@@ -19,8 +19,10 @@ func _initialize() -> void:
 	_small_jumps()
 	_rebase()
 	_hands()
+	_faces()
 	_fighting()
 	_clothes()
+	_extras()
 	_sitting()
 	_touching()
 	await _course()
@@ -151,6 +153,17 @@ func _first_person() -> void:
 	rig.free()
 
 
+func _faces() -> void:
+	var rig := _rig()
+	PersonFace.wear(rig, "body_m", "halvard")
+	var head: MeshInstance3D = rig.get_skeleton().find_child("skin_head", true, false)
+	check(PersonFace.SHAPES.all(func(n: String) -> bool: return head.find_blend_shape_by_name(n) >= 0), "a head can take every shape a face has")
+	check(is_equal_approx(head.get("blend_shapes/jaw"), PersonFace.named("halvard").jaw), "people with names have their own")
+	check(PersonFace.made_up("body_f", 7) == PersonFace.made_up("body_f", 7) and PersonFace.made_up("body_f", 7) != PersonFace.made_up("body_f", 8),
+			"anyone else's follows from their number")
+	rig.free()
+
+
 func _fighting() -> void:
 	var rig := _rig()
 	_walk(rig, 0.5)
@@ -165,8 +178,18 @@ func _fighting() -> void:
 	rig.set_hurt(1, 0, 0, 1)
 	_walk(rig, 1.0)
 	check(rig.get_aimed() == 0.0, "the gun is put away")
+	var lids := func() -> float: return rig.get_skeleton().find_child("skin_head", true, false).get("blend_shapes/shut")
+	var most := 0.0
+	for i in 80:
+		_walk(rig, 0.1)
+		most = maxf(most, lids.call())
+	check(most > 0.0, "people blink")
+	rig.set_down(3)
+	_walk(rig, 1.0)
+	check(lids.call() == 1.0, "the eyes of the dead are shut")
 	rig.set_down(1)
 	_walk(rig, 1.5)
+	check(lids.call() < 1.0, "and open when they come round")
 	check(rig.is_down() and rig.eye_transform().origin.y < 0.5, "whoever is knocked down lies there")
 	rig.set_down(0)
 	_walk(rig, 1.0)
@@ -189,6 +212,35 @@ func _clothes() -> void:
 		check(rig.get_error() == "" and dyed and ["coverall", "boots", "belt", "skin_hands", "coverall_lod2"].all(func(n): return n in seen)
 				and not seen.any(func(n): return n.begins_with("suit_skin")), "%s wears work clothes, hands bare, nothing poking through" % who)
 		rig.free()
+
+
+func _extras() -> void:
+	# Everything anybody can wear is there on their body, near and far.
+	var faces: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PersonFace.NAMED))
+	var known := {}
+	for who: String in ["body_m", "body_f", "body_m2", "body_f2"]:
+		var scene: Node = load("res://assets/character/extras_%s.glb" % who).instantiate()
+		known[who] = scene.find_children("*", "MeshInstance3D", true, false).map(func(m): return str(m.name))
+		scene.free()
+	for name: String in faces:
+		for part: String in faces[name].get("wears", []):
+			check(known.values().any(func(k): return part in k), "%s wears a %s, and there is one" % [name, part])
+	for who: String in known:
+		var men := who.begins_with("body_m")
+		check(("beard_full" in known[who]) == men and "hat_knit" in known[who], "%s has what fits them" % who)
+	var rig := _rig("res://assets/character/body_m.glb", "res://assets/character/suit_dray_body_m.glb")
+	PersonFace.wear(rig, "body_m", "hollis")
+	var shown := func(part: String) -> bool:
+		return rig.get_skeleton().find_children(part + "*", "MeshInstance3D", true, false).any(func(m): return m.visible)
+	rig.set_helmet(false)
+	check(shown.call("beard_short") and shown.call("glasses_up"), "a beard and the glasses on top show")
+	check(not shown.call("hat"), "nothing shows that they do not wear")
+	rig.set_helmet(true)
+	check(shown.call("beard_short") and not shown.call("glasses_up"), "glasses on top come off for a helmet, a beard stays")
+	rig.set_first_person(true)
+	check(rig.get_skeleton().find_child("beard_short", true, false).layers != rig.light_layer, "nobody sees their own beard from inside")
+	check(not rig.add_parts("res://assets/character/none.glb", ["hat_knit"]) and rig.get_error() != "", "a model that is not there is an error, not a crash")
+	rig.free()
 
 
 func _sitting() -> void:

@@ -1,0 +1,38 @@
+// The ships that a job brings along. Metres from the middle of the place, in its own axes. A freighter
+// flies in a straight line, so nothing may stand between its two ends.
+{
+    "bounty_the_scrap_thief": (
+        near: Corrin, first: 2, last: 2,
+        gang: (target: "raider", kinds: ["scrap"], at: (4000.0, 2500.0, -9000.0), spread: 400.0),
+    ),
+    "bounty_a_deserter_in_a_stoat": (
+        near: Corrin, first: 3, last: 3,
+        gang: (target: "raider", kinds: ["stoat"], at: (-6000.0, -2000.0, -11000.0), spread: 400.0),
+    ),
+    "escort_slow_and_steady": (
+        near: Corrin, first: 2, last: 3,
+        gang: (target: "raider", kinds: ["scrap"], at: (0.0, 3500.0, -11000.0), spread: 800.0),
+        freighter: (target: "freighter", name: "Patient Hazel", model: "slow_lorry", from: (0.0, 1500.0, -4000.0), to: (0.0, 4500.0, -16000.0), speed: 45.0, friendly: true),
+    ),
+    "escort_the_medicine_ship": (
+        near: Corrin, first: 2, last: 4,
+        gang: (target: "raider", kinds: ["wren", "scrap"], at: (9000.0, -2500.0, -7000.0), spread: 900.0),
+        freighter: (target: "freighter", name: "Kind Regards", model: "commons", from: (3500.0, -1500.0, -3000.0), to: (14000.0, -3500.0, -11000.0), speed: 50.0, friendly: true),
+    ),
+    "piracy_three_tonnes_of_lunch": (
+        near: Corrin, first: 2, last: 4,
+        freighter: (target: "freighter", name: "Early Lunch", model: "wren", from: (-4000.0, 2000.0, -8000.0), to: (-26000.0, 5000.0, -16000.0), speed: 40.0, friendly: false),
+    ),
+    "piracy_the_fuel_run": (
+        near: Corrin, first: 2, last: 5,
+        freighter: (target: "freighter", name: "Full Measure", model: "drudge", from: (5000.0, -3000.0, -9000.0), to: (27000.0, -6000.0, -18000.0), speed: 45.0, friendly: false),
+    ),
+    "soldier_hold_the_north_lane": (
+        near: Corrin, first: 3, last: 3,
+        gang: (target: "raider", kinds: ["scrap", "digger"], at: (0.0, 4000.0, -10500.0), spread: 700.0),
+    ),
+    "soldier_the_long_watch": (
+        near: Corrin, first: 3, last: 3,
+        gang: (target: "raider", kinds: ["wren", "scrap", "scrap"], at: (6000.0, 3500.0, -10000.0), spread: 900.0),
+    ),
+}
