@@ -1,0 +1,403 @@
+//! Raiders that players take: clamping on to one that is beaten, cutting her door, taking her
+//! controls, and bringing her to a port for the prize money.
+//!
+//! A raider is a ship of `tl-combat`'s until somebody clamps on to her. Then she becomes a [`Ship`]
+//! like any other, with the same id, so that her rooms, doors and air work as they do everywhere else.
+//! She is never in the books: nobody can keep her, and a server that stops forgets her.
+//!
+//! Players hear of cutting as `PointChanged` on the ship: `cut_<door>`, from 0 to 1.
+
+use super::*;
+use tl_combat::{Tell, To};
+use tl_sim::{alongside, cabin::CabinDoor, Alongside};
+
+/// Room between the two hulls, about, and how fast they may pass each other, to clamp on: metres and m/s.
+const NEAR: f64 = 80.0;
+const SLOW: f64 = 10.0;
+/// The clamps draw a ship in at about this speed, m/s, and never in less than this many seconds.
+const DRAW: f64 = 12.0;
+const LEAST: f64 = 4.0;
+/// Seconds to cut through a door.
+const CUT: f64 = 15.0;
+/// How fast she drifts off when she is let go, m/s.
+const PUSH: f64 = 0.6;
+/// The harbour pays this much of the bounty again for a ship without a scratch, and this part of it
+/// for one with no hull left.
+const PRICE: f64 = 1.5;
+const SCRAP: f64 = 0.3;
+/// Nobody aboard, beside her or near her for this long, seconds, and she is gone. Near is in metres.
+const LEFT: u64 = 600;
+const ABOUT: f64 = 3_000.0;
+/// What blowing up does to people aboard, where 100 is about a life.
+const BLAST: f64 = 60.0;
+/// Nobody. Raiders' ships are theirs until they are taken.
+const NOBODY: AccountId = AccountId(u128::MAX);
+
+pub(super) type Prizes = BTreeMap<EntityId, Prize>;
+
+pub(super) struct Prize {
+    pub name: String,
+    bounty: i64,
+    /// Her crew, who are still aboard.
+    crew: usize,
+    hold: Option<Hold>,
+    /// Doors somebody has begun to cut.
+    cuts: BTreeMap<String, Cut>,
+    taken: bool,
+    sold: bool,
+    /// When somebody was last near.
+    seen: Tick,
+}
+
+/// The ship that holds her, and how.
+struct Hold {
+    by: EntityId,
+    to: Alongside,
+    /// Where she was when the clamps caught her, in the axes of the ship that holds her.
+    from: (DVec3, DQuat),
+    since: Tick,
+    seconds: f64,
+}
+
+struct Cut {
+    by: AccountId,
+    done: f64,
+}
+
+impl Hold {
+    /// Where she is now, in the axes of the ship that holds her: round her, never through her.
+    fn now(&self, tick: Tick) -> (DVec3, DQuat) {
+        let t = ((tick.0.saturating_sub(self.since.0)) as f64 * TICK_DT / self.seconds).min(1.0);
+        let t = t * t * (3.0 - 2.0 * t);
+        let (a, b) = (self.from.0, self.to.pos);
+        let way = DQuat::IDENTITY.slerp(DQuat::from_rotation_arc(a.normalize_or(DVec3::X), b.normalize_or(DVec3::X)), t) * a.normalize_or(DVec3::X);
+        (way * (a.length() + (b.length() - a.length()) * t), self.from.1.slerp(self.to.rot, t))
+    }
+}
+
+impl<S: Storage> Game<S> {
+    // Asking
+
+    /// The pilot of `ship` clamps on to the raider she has marked.
+    pub(super) fn clamp(&mut self, ship: EntityId) -> Result<(), Refusal> {
+        let combat = self.combat.as_ref().ok_or(Refusal::Invalid)?;
+        if self.prizes.values().any(|p| p.hold.as_ref().is_some_and(|h| h.by == ship)) || self.prizes.get(&ship).is_some_and(|p| p.hold.is_some()) {
+            return Err(Refusal::Busy);
+        }
+        let target = combat.target_of(ship).ok_or(Refusal::Gone)?;
+        let me = self.ships.get(&ship).ok_or(Refusal::Gone)?;
+        let old = self.prizes.get(&target);
+        let (state, model) = match (self.ships.get(&target), old) {
+            // Let go of before, or drifting since.
+            (Some(s), Some(p)) if p.hold.is_none() && !p.sold => (&s.state, s.model.clone()),
+            (Some(_), _) => return Err(Refusal::NotAllowed),
+            _ => (combat.may_board(target)?, combat.npc(target).ok_or(Refusal::Gone)?.0.to_string()),
+        };
+        if state.is_down() || !self.may_hold(&me.state) {
+            return Err(Refusal::NotAllowed);
+        }
+        let (spec, hers) = (&self.specs[&me.model], self.specs.get(&model).ok_or(Refusal::Invalid)?);
+        let to = alongside((&me.model, spec), (&model, hers)).ok_or(Refusal::Invalid)?;
+        let (pose, vel) = self.world.change_frame(&state.pose, &state.vel, me.state.pose.frame, self.tick).ok_or(Refusal::TooFar)?;
+        let off = pose.pos - me.state.pose.pos;
+        if off.length() > (spec.size.length() + hers.size.length()) / 2.0 + NEAR || vel.linear.distance(me.state.vel.linear) > SLOW {
+            return Err(Refusal::TooFar);
+        }
+        let turn = me.state.pose.rot.inverse();
+        let from = (turn * off, turn * pose.rot);
+        let hold = Hold { by: ship, seconds: (from.0.distance(to.pos) / DRAW).max(LEAST), to, from, since: self.tick };
+        if old.is_none() {
+            let got = self.combat.as_mut().ok_or(Refusal::Invalid)?.hand_over(target)?;
+            let lent = Ship {
+                item: fleet::item(NOBODY, target),
+                owner: NOBODY,
+                levers: PilotInput { mode: got.state.visible.mode, ..PilotInput::default() },
+                state: got.state,
+                at: None,
+                was: Was::default(),
+                doors: CabinDoors::default(),
+                air: airlock::filled(&model, &[]),
+                model,
+                excused: true,
+                lent: true,
+                pilot: None,
+                waiting: None,
+                queued: None,
+                stowed: None,
+            };
+            self.ships.insert(target, lent);
+            self.prizes.insert(target, Prize { name: got.name, bounty: got.bounty, crew: got.crew, hold: None, cuts: BTreeMap::new(), taken: false, sold: false, seen: self.tick });
+        }
+        if let Some(p) = self.prizes.get_mut(&target) {
+            p.hold = Some(hold);
+        }
+        self.tell_prize(target);
+        Ok(())
+    }
+
+    /// The pilot of either ship lets go.
+    pub(super) fn let_go(&mut self, ship: EntityId) -> Result<(), Refusal> {
+        let held = |(id, p): (&EntityId, &Prize)| p.hold.as_ref().filter(|h| h.by == ship || *id == ship).map(|_| *id);
+        let id = self.prizes.iter().find_map(held).ok_or(Refusal::Gone)?;
+        self.part(id);
+        Ok(())
+    }
+
+    /// Whether a ship may have another on her clamps where she is: in space, and free.
+    fn may_hold(&self, s: &ShipState) -> bool {
+        !s.is_down() && self.world.sample(&s.pose, self.tick).air_density <= 0.0
+    }
+
+    fn part(&mut self, id: EntityId) {
+        let Some(hold) = self.prizes.get_mut(&id).and_then(|p| p.hold.take()) else { return };
+        if let Some(s) = self.ships.get_mut(&id) {
+            // Away from whoever held her.
+            let out = s.state.pose.rot * (hold.to.rot.inverse() * hold.to.pos.normalize_or(DVec3::X));
+            s.state.vel.linear += out * PUSH;
+            s.state.vel.angular = DVec3::ZERO;
+        }
+        self.tell_prize(id);
+    }
+
+    fn tell_prize(&mut self, id: EntityId) {
+        self.tells.extend(self.prize_news(id).map(|t| (To::Seers(id), t)));
+    }
+
+    /// What anybody who sees a ship should know of her, if she is a prize.
+    pub(super) fn prize_news(&self, id: EntityId) -> Option<Tell> {
+        let p = self.prizes.get(&id)?;
+        Some(Tell::Prize { ship: id, held: p.hold.as_ref().map(|h| h.by), taken: p.taken })
+    }
+
+    /// Where any ship is. For tests and moderators' tools.
+    pub fn ship_pose(&self, id: EntityId) -> Option<Pose> {
+        self.ships.get(&id).map(|s| s.state.pose)
+    }
+
+    // Doors
+
+    /// Whether using this door does something else than open or shut it: her crew keep her doors
+    /// locked, so somebody outside has to cut, and a door that was cut never shuts again.
+    pub(super) fn cut_door(&mut self, who: AccountId, id: EntityId, door: &CabinDoor) -> Option<Result<(), Refusal>> {
+        let outside = self.people.get(&who)?.foot.frame != FrameId::Interior(id);
+        let locked = self.crew_fights(id);
+        let p = self.prizes.get_mut(&id).filter(|_| door.is_outer())?;
+        match p.cuts.get_mut(&door.name) {
+            Some(c) if c.done >= 1.0 => Some(Err(Refusal::NotAllowed)),
+            // Somebody else goes on where the last one stopped.
+            Some(c) => {
+                c.by = who;
+                Some(Ok(()))
+            }
+            None if outside && locked && self.ships.get(&id)?.doors.heading(&door.name) == 0.0 => {
+                p.cuts.insert(door.name.clone(), Cut { by: who, done: 0.0 });
+                Some(Ok(()))
+            }
+            None => None,
+        }
+    }
+
+    /// Whether any of her own crew are still fighting for her.
+    pub(super) fn crew_fights(&self, id: EntityId) -> bool {
+        self.prizes.get(&id).is_some_and(|p| !p.taken && p.crew > 0)
+    }
+
+    /// Her crew are dead, out cold, or have given up.
+    pub fn beat_crew(&mut self, id: EntityId) {
+        if let Some(p) = self.prizes.get_mut(&id) {
+            p.crew = 0;
+        }
+    }
+
+    /// Whether somebody is still by the door, with nothing else in their hands.
+    fn is_cutting(&self, who: AccountId, id: EntityId, door: &CabinDoor) -> bool {
+        let (Some(p), Some(s)) = (self.people.get(&who), self.ships.get(&id)) else { return false };
+        let middle = Pose { pos: p.foot.centre(), ..p.pose() };
+        p.gone.is_none() && p.seat.is_none() && p.foot.carrying.is_none() && self.aboard(&middle, id, s).is_some_and(|at| Cabin::in_reach(at, door.middle()))
+    }
+
+    fn step_cuts(&mut self) {
+        let mut news = Vec::new();
+        let mut prizes = std::mem::take(&mut self.prizes);
+        for (id, p) in &mut prizes {
+            let Some(cabin) = self.ships.get(id).and_then(|s| cabin(&s.model)) else { continue };
+            for (name, cut) in &mut p.cuts {
+                let Some(door) = cabin.door(name) else { continue };
+                if cut.done < 1.0 {
+                    if !self.is_cutting(cut.by, *id, door) {
+                        continue;
+                    }
+                    let was = cut.done;
+                    cut.done = (cut.done + TICK_DT / CUT).min(1.0);
+                    // Told in twentieths.
+                    if (was * 20.0).floor() != (cut.done * 20.0).floor() || was == 0.0 {
+                        news.push((*id, GameEvent::PointChanged { target: *id, point: format!("cut_{name}"), open: cut.done as f32 }));
+                    }
+                }
+                if let Some(s) = self.ships.get_mut(id).filter(|_| cut.done >= 1.0) {
+                    s.air.forget(name);
+                    if s.doors.heading(name) < 1.0 {
+                        s.doors.set(name, true);
+                    }
+                }
+            }
+        }
+        self.prizes = prizes;
+        for (id, event) in news {
+            self.send_seen(id, event);
+        }
+    }
+
+    // Her controls
+
+    /// Whether a seat aboard may be taken, as far as being a prize goes. `true` if she is there for the taking.
+    pub(super) fn prize_seat(&self, ship: EntityId) -> Result<bool, Refusal> {
+        match self.prizes.get(&ship) {
+            Some(p) if p.sold || self.crew_fights(ship) => Err(Refusal::NotAllowed),
+            Some(p) => Ok(!p.taken),
+            None => Ok(false),
+        }
+    }
+
+    /// Somebody sat down at her controls.
+    pub(super) fn take_prize(&mut self, who: AccountId, ship: EntityId) {
+        let Some(p) = self.prizes.get_mut(&ship).filter(|p| !p.taken) else { return };
+        p.taken = true;
+        if let Some(s) = self.ships.get_mut(&ship) {
+            s.owner = who;
+        }
+        self.tell_prize(ship);
+    }
+
+    // Time
+
+    /// Keeps every prize that is held where she is held. Call when all ships have moved, before people do.
+    pub(super) fn hold_prizes(&mut self) {
+        let mut loose = Vec::new();
+        for (id, p) in &self.prizes {
+            let Some(hold) = &p.hold else { continue };
+            let Some(by) = self.ships.get(&hold.by).map(|s| s.state.clone()).filter(|s| self.may_hold(s)) else {
+                loose.push(*id);
+                continue;
+            };
+            let Some(s) = self.ships.get(id) else { continue };
+            // A ship that is suddenly somewhere else went without her.
+            let was = self.world.change_frame(&s.state.pose, &s.state.vel, by.pose.frame, self.tick);
+            let far = hold.from.0.length().max(hold.to.pos.length()) + 100.0 + by.vel.linear.length() * TICK_DT * 4.0;
+            if was.is_none_or(|(w, _)| w.pos.distance(by.pose.pos) > far) {
+                loose.push(*id);
+                continue;
+            }
+            let (pos, rot) = hold.now(self.tick);
+            let s = self.ships.get_mut(id).expect("just seen");
+            let spin = by.pose.rot * by.vel.angular;
+            let off = by.pose.rot * pos;
+            s.state.pose = Pose { frame: by.pose.frame, pos: by.pose.pos + off, rot: (by.pose.rot * rot).normalize() };
+            s.state.vel = Velocity { linear: by.vel.linear + spin.cross(off), angular: s.state.pose.rot.inverse() * spin };
+        }
+        for id in loose {
+            self.part(id);
+        }
+        self.step_cuts();
+    }
+
+    /// A ship with another on her clamps is as heavy as both. Call when cargo has been weighed.
+    pub(super) fn weigh_prizes(&mut self) {
+        for (id, p) in &self.prizes {
+            let Some(hold) = &p.hold else { continue };
+            let Some(more) = self.ships.get(id).map(|s| s.state.mass(&self.specs[&s.model])) else { continue };
+            if let Some(by) = self.ships.get_mut(&hold.by) {
+                let load = &mut by.state.cargo;
+                let all = load.mass + more;
+                (load.at, load.mass) = (load.at * (load.mass / all), all);
+            }
+        }
+    }
+
+    /// Once a second: sells those that got to a port, and clears away those nobody wants.
+    pub(super) fn tend_prizes(&mut self) {
+        let ids: Vec<_> = self.prizes.keys().copied().collect();
+        for id in ids {
+            let (Some(s), Some(p)) = (self.ships.get(&id), self.prizes.get(&id)) else {
+                self.prizes.remove(&id);
+                continue;
+            };
+            let at_port = s.at.is_some() && s.was.down || p.hold.is_some() && self.combat.as_ref().is_some_and(|c| c.near_port(id));
+            if p.taken && !p.sold && at_port {
+                self.sell_prize(id);
+            }
+            let there = self.in_system(&self.ships[&id].state.pose);
+            let inside = |f: FrameId| f == FrameId::Interior(id) || f == FrameId::Beside(id);
+            let used = self.people.values().any(|p| inside(p.foot.frame));
+            let near = used || self.people.values().any(|p| self.in_system(&p.pose()).distance(there) < ABOUT);
+            let tick = self.tick;
+            let Some(p) = self.prizes.get_mut(&id) else { continue };
+            if near {
+                p.seen = tick;
+            }
+            if !used && (p.sold || p.seen.0 + LEFT * SECOND < tick.0) {
+                self.remove_prize(id);
+            }
+        }
+    }
+
+    /// Pays everybody in either ship the same.
+    fn sell_prize(&mut self, id: EntityId) {
+        let Some(p) = self.prizes.get(&id) else { return };
+        let by = p.hold.as_ref().map(|h| h.by);
+        let aboard = |f: FrameId| matches!(f, FrameId::Interior(s) | FrameId::Beside(s) if s == id || Some(s) == by);
+        let crew: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && aboard(p.foot.frame)).map(|(a, _)| *a).collect();
+        let hull = self.combat.as_ref().map_or(0.0, |c| c.hull_left(id));
+        let price = (p.bounty as f64 * PRICE * (SCRAP + (1.0 - SCRAP) * hull)) as i64;
+        let share = price / (crew.len() as i64).max(1);
+        if crew.is_empty() || share <= 0 {
+            return; // when somebody is here to be paid
+        }
+        let shares: Vec<_> = crew.iter().map(|a| (*a, share)).collect();
+        if let Err(e) = self.jobs.reward(Ctx::new(TxId(rand::random()), self.now), &shares) {
+            return log("prize money", e);
+        }
+        let news = tl_combat::encode(&Tell::Sold { name: p.name.clone(), share });
+        for a in crew {
+            self.send(a, ToClient::Combat(news.clone()));
+        }
+        if let Some(p) = self.prizes.get_mut(&id) {
+            p.sold = true;
+        }
+        if let Some(s) = self.ships.get_mut(&id) {
+            s.owner = NOBODY;
+        }
+        // Her new crew are on their way.
+        let seated: Vec<_> = self.people.iter().filter(|(_, p)| p.seat.as_ref().is_some_and(|s| s.ship == id)).map(|(a, _)| *a).collect();
+        for a in seated {
+            let _ = self.leave_seat(a); // they may stay sitting if there is nowhere to stand
+        }
+    }
+
+    fn remove_prize(&mut self, id: EntityId) {
+        self.prizes.remove(&id);
+        self.end_loan(id);
+    }
+
+    /// She blew up. Whoever was in her or beside her is hurt, and is in the ship that held her, or out in the open.
+    pub(super) fn prize_lost(&mut self, id: EntityId) {
+        let by = self.prizes.get(&id).and_then(|p| p.hold.as_ref()).map(|h| h.by);
+        let Some(state) = self.ships.get(&id).map(|s| s.state.clone()) else { return };
+        let caught = |f: FrameId| f == FrameId::Interior(id) || f == FrameId::Beside(id);
+        let there: Vec<_> = self.people.iter().filter(|(_, p)| caught(p.foot.frame)).map(|(a, p)| (*a, p.id, p.pose())).collect();
+        for (who, body, pose) in there {
+            self.empty_seat(who);
+            let mut foot = standing(&pose.out_of(&state.pose));
+            foot.vel = state.vel.linear;
+            if let Some(by) = by {
+                bring_in(&mut foot, by, &self.around());
+            }
+            if let Some(p) = self.people.get_mut(&who) {
+                (foot.last_input_yaw, foot.last_input_pitch) = (p.foot.last_input_yaw, p.foot.last_input_pitch);
+                (p.foot, p.fell_from) = (foot, by.map(|b| (b, self.tick)));
+            }
+            self.fight(|f, h| f.hurt_aboard(h, body, BLAST, true));
+        }
+        self.remove_prize(id);
+    }
+}
