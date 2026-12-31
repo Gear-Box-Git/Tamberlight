@@ -27,7 +27,7 @@ var heading_known := true
 var heading := 0.0 ## degrees, 0 north, clockwise
 ## {"name", "tone", "position": Vector3 in the scene, "distance": m, "note", "bearing": degrees}
 var markers: Array = []
-## {"title", "steps": [{"text", "done"}]}
+## {"title", "steps": [{"text", "done"}], "hint": how to do the step}
 var objective := {}
 ## What can be done right now: [{"action": id, "text", "hold": bool, "off": reason or ""}]
 var prompts: Array = []

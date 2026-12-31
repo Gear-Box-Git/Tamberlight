@@ -24,8 +24,9 @@ static func words(p: Dictionary) -> String:
 func show_state(s: UiState) -> void:
 	var tool := ""
 	if s.context == "foot":
-		if str(s.person.get("carrying", "")) != "": tool = "Carrying %s" % s.person["carrying"]
-		elif str(s.person.get("tool", "")) != "": tool = s.person["tool"]
+		# Both are null with empty hands.
+		if s.person.get("carrying"): tool = "Carrying %s" % s.person["carrying"]
+		elif s.person.get("tool"): tool = str(s.person["tool"])
 	var next := [tool, s.prompts]
 	if next == _seen:
 		return
