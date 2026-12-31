@@ -83,8 +83,17 @@ def linear(h):
     return [round((int(h[i:i + 2], 16) / 255) ** 2.2, 4) for i in (0, 2, 4)]
 
 
+def spec(name):
+    """What a material is like. Printed paper is "print_<set>" and "print_shadow"; the game makes those (PrintPaper)."""
+    if name == "print_shadow":
+        return _m("#000000", 1.0, alpha=0.4)
+    if name.startswith("print_"):
+        return _m("#DAD4C5", 0.9)
+    return MATERIALS[name]
+
+
 def fallback(name):
-    m = MATERIALS[name]
+    m = spec(name)
     d = {"name": name, "pbrMetallicRoughness": {
         "baseColorFactor": linear(m["color"]) + [m.get("alpha", 1.0)],
         "metallicFactor": m["metal"], "roughnessFactor": m["rough"]}}

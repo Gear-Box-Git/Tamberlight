@@ -9,6 +9,8 @@ static var _made: Dictionary = {}
 static func get_material(name: String) -> StandardMaterial3D:
 	if _made.has(name):
 		return _made[name]
+	if PrintPaper.is_print(name):
+		return PrintPaper.material(name)
 	if _spec.is_empty():
 		_spec = JSON.parse_string(FileAccess.get_file_as_string(DIR + "materials.json"))
 	if not _spec.has(name):
@@ -72,6 +74,8 @@ static func dress(mesh: Mesh) -> Mesh:
 
 
 static func _is_known(name: String) -> bool:
+	if PrintPaper.is_print(name):
+		return true
 	if _spec.is_empty():
 		_spec = JSON.parse_string(FileAccess.get_file_as_string(DIR + "materials.json"))
 	return _spec.has(name)
