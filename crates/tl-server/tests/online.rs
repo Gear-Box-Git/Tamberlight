@@ -38,7 +38,7 @@ impl Program {
     fn start(folder: &Path, port: u16) -> Self {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let mut child = Command::new(env!("CARGO_BIN_EXE_tamberlight-server"))
-            .args(["--port", &port.to_string(), "--bind", "127.0.0.1", "--with-parent", "--save"])
+            .args(["--port", &port.to_string(), "--bind", "127.0.0.1", "--with-parent", "--start", "seat", "--save"])
             .arg(folder)
             .arg("--data")
             .arg(data)
@@ -105,6 +105,7 @@ fn launch(folder: &Path, players: &[&Identity]) {
     let store = tl_store::SqliteStore::open(folder.join("world.tlsave")).unwrap();
     let ships = [("tern".to_string(), ShipSpec::tern())].into();
     let mut game = tl_server::game::Game::open(store, tl_jobs::Content::load(&data).unwrap(), ships, 1_000).unwrap();
+    game.start = tl_server::game::Start::Seat;
     for (i, id) in players.iter().enumerate() {
         game.join(id.account(), "Someone").unwrap();
         let item = game.jobs().player(id.account()).unwrap().first_ship;

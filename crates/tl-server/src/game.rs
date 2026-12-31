@@ -1,4 +1,5 @@
 use crate::{
+    preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
     stations::Station,
     work::{Hold, Work},
@@ -58,8 +59,19 @@ const MAIN_DOOR: &str = "door_main_1";
 /// Each accepted job adds to the save for good, so they are limited: this many a minute.
 const JOB_CALLS: usize = 12;
 
+/// Where someone starts the first time they join.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Start {
+    /// In the flat beside their ship's hangar. The default once the client on main can walk.
+    Flat,
+    /// At the controls of their ship.
+    #[default]
+    Seat,
+}
+
 pub struct Game<S> {
     pub world: World,
+    pub start: Start,
     jobs: Jobs<S>,
     specs: HashMap<String, ShipSpec>,
     stations: Vec<Station>,
@@ -208,6 +220,7 @@ impl<S: Storage> Game<S> {
         let mut game = Self {
             stations: Station::all(&world),
             world,
+            start: Start::default(),
             jobs,
             specs,
             tick,
@@ -243,6 +256,13 @@ impl<S: Storage> Game<S> {
         }
         game.pass_on_notices();
         Ok(game)
+    }
+
+    /// Switches on an unfinished feature. Call right after `open`, before anyone joins.
+    pub fn turn_on(&mut self, preview: Preview) -> Result<(), String> {
+        match preview {
+            Preview::Trade | Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
+        }
     }
 
     fn near(&self) -> Near<'_> {
@@ -371,6 +391,7 @@ impl<S: Storage> Game<S> {
             let id = self.new_id();
             let (foot, seat) = match self.remembered(who) {
                 Some(found) => found,
+                None if self.start == Start::Flat && self.home(first).is_some() => (self.home(first).ok_or(Refusal::Gone)?, None),
                 None => {
                     let ship = self.ship(first).map(|(id, _)| id).ok_or(Refusal::Gone)?;
                     let middle = Pose { frame: FrameId::Interior(ship), pos: DVec3::ZERO, rot: DQuat::IDENTITY };
@@ -391,6 +412,16 @@ impl<S: Storage> Game<S> {
         self.repeat_clearance(who);
         self.pass_on_notices();
         Ok(you)
+    }
+
+    /// Standing in a free spot of the flat beside a ship's hangar, if that is where the ship is.
+    fn home(&self, ship: ItemId) -> Option<FootState> {
+        let (_, s) = self.ship(ship)?;
+        let pad = self.stations[0].pad_under(&self.world, &s.pose, self.tick)?;
+        let built = scene().get(usize::from(pad)).filter(|b| b.pose.frame == s.pose.frame)?;
+        let free = |at: &Pose| !self.people.values().any(|p| p.foot.frame == at.frame && p.foot.pos.distance(at.pos) < 1.0);
+        let spots = (1..=4).filter_map(|i| built.place.spawn(&format!("flat_{i}"))).map(|p| built.out(p.at, p.rot()));
+        spots.clone().find(free).or_else(|| spots.clone().next()).map(|p| standing(&p))
     }
 
     /// Where someone was when they left or the server stopped, if that place is still there.
@@ -803,6 +834,8 @@ impl<S: Storage> Game<S> {
     }
 
     fn pass_on_notices(&mut self) {
+        // These hold the new balance, so they go after the news of what was paid.
+        let mut screens = std::collections::BTreeSet::new();
         for n in self.jobs.take_notices() {
             match self.with_crates(|w, jobs, near, next_id| w.notice(&n, jobs, near, next_id)) {
                 Ok(Some((about, event))) => self.send_seen(about, event),
@@ -816,22 +849,22 @@ impl<S: Storage> Game<S> {
             let (to, event) = match n {
                 Notice::JobChanged { to, job, stage } => (to, GameEvent::JobChanged { job, stage, done: false }),
                 Notice::JobClosed { to, job, stage, how } => {
-                    self.send(to, ToClient::Event(GameEvent::JobChanged { job, stage, done: how == Closed::Paid }));
-                    (to, self.jobs.screen(to))
+                    screens.insert(to);
+                    (to, GameEvent::JobChanged { job, stage, done: how == Closed::Paid })
                 }
                 Notice::Paid { to, amount, balance } => (to, GameEvent::Paid { amount, balance }),
                 Notice::Say { to, line } => (to, GameEvent::Guide { line }),
                 Notice::Reloaded => {
-                    let all: Vec<_> = self.people.keys().copied().collect();
-                    for a in all {
-                        self.send(a, ToClient::Event(self.jobs.screen(a)));
-                    }
+                    screens.extend(self.people.keys());
                     continue;
                 }
                 // Props are for jobs that are still switched off.
                 Notice::Setup { .. } | Notice::CrateAppeared { .. } | Notice::CrateGone { .. } | Notice::CrateMoved { .. } | Notice::CrateDamaged { .. } => continue,
             };
             self.send(to, ToClient::Event(event));
+        }
+        for who in screens {
+            self.send(who, ToClient::Event(self.jobs.screen(who)));
         }
     }
 

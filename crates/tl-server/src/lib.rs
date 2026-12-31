@@ -3,6 +3,7 @@
 
 pub mod game;
 pub mod host;
+pub mod preview;
 mod save;
 mod stations;
 pub mod work;
