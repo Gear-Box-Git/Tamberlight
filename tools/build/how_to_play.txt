@@ -8,9 +8,8 @@ Choose "More info", then "Run anyway".
 If Windows asks about network access for tamberlight-server, you can say no:
 playing alone stays on this computer.
 
-What works: play alone from the title screen and fly the Tern near Corrin Ring.
-You start in the pilot's seat. You can get up and walk about, but people don't
-move their arms and legs yet.
+What works: choose Single player on the title screen and fly the Tern near Corrin Ring.
+You start in the pilot's seat, and can get up and walk about.
 
   Shift, Ctrl       engines up, engines down
   X                 engines off

@@ -1,6 +1,6 @@
 use crate::doors::{Buildings, Ships};
 use crate::jobs::Jobs;
-use crate::link::{Hosted, Incoming, Link, Net};
+use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::nav::Nav;
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
@@ -13,7 +13,7 @@ use godot::classes::{Os, ProjectSettings};
 use godot::prelude::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
 use tl_core::person::Stance;
 use tl_core::ship::{PilotInput, ShipOwn};
@@ -28,6 +28,8 @@ use tl_sim::{first_hit, Own};
 pub struct Game {
     base: Base<Node>,
     link: Option<Box<dyn Link>>,
+    /// The world being played, or last played, is the single-player one.
+    solo: bool,
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
@@ -114,19 +116,24 @@ impl Game {
     #[signal]
     fn origin_moved();
 
-    /// Starts a world on this computer and joins it. It is saved and stopped on leaving.
+    /// Plays alone on this computer. The same game, but its world and the player's identity in it
+    /// have a folder of their own, so nothing passes between it and any multiplayer world.
+    #[func]
+    fn play_solo(&mut self, player_name: GString) {
+        self.start_here(&user_folder().join("solo"), player_name, true);
+    }
+
+    /// Starts a multiplayer world on this computer and joins it. It is saved and stopped on leaving.
     #[func]
     fn host_local(&mut self, player_name: GString) {
-        self.leave();
-        let (program, data) = folders();
-        let link = Hosted::start(&program, &data, &user_folder(), &player_name.to_string());
-        self.join(link);
+        self.start_here(&user_folder(), player_name, false);
     }
 
     /// `address` may leave out the port. Answers with `connected` or `disconnected`.
     #[func]
     fn connect_to(&mut self, address: GString, player_name: GString) {
         self.leave();
+        self.solo = false;
         let link = Net::connect(&address.to_string(), &player_name.to_string(), &user_folder(), None);
         self.join(link);
     }
@@ -270,6 +277,7 @@ impl Game {
         let seat = self.seat();
         let mut v = json!({
             "connected": true,
+            "solo": self.solo,
             "context": if seat.is_some() { "pilot" } else { "foot" },
             "id": me.id.0,
             "pose": wire::to_script(&me.pose),
@@ -300,6 +308,13 @@ impl Game {
 }
 
 impl Game {
+    fn start_here(&mut self, folder: &Path, player_name: GString, solo: bool) {
+        self.leave();
+        self.solo = solo;
+        let (program, data) = folders();
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo }));
+    }
+
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
         match link {
             Ok(l) => self.link = Some(Box::new(l)),
