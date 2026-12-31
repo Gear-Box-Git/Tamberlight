@@ -233,6 +233,27 @@ func _run() -> void:
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
 	expect(ShipFiles.is_loaded("fry"), true)
+	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.
+	var seam_work := SeamRock.create(3)
+	root.add_child(seam_work)
+	var cold := {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false}
+	var puffs := func() -> int: return fire.bursts._next[BurstVfx.Kind.DUST]
+	var before: int = puffs.call()
+	seam_work.show_state(cold.merged({"drilled": 0.2}, true))
+	expect(puffs.call() != before and seam_work._sparks == null, true)
+	seam_work.show_state(cold.merged({"heat": 0.3}, true))
+	expect(seam_work._sparks.get_child(0).emitting, true)
+	seam_work._process(1.0)
+	expect(seam_work._sparks.get_child(0).emitting or seam_work._sparks.get_child(1).visible, false)
+	seam_work.show_state(cold.merged({"heat": 0.4}, true))
+	expect(seam_work._sparks.get_child(0).emitting and seam_work._sparks.get_child(1).visible, true)
+	seam_work.show_state(cold.merged({"heat": 0.35}, true))
+	seam_work._process(5.0)
+	expect(seam_work._sparks == null, true)
+	before = puffs.call()
+	seam_work.show_state(cold.merged({"gone": true}, true))
+	expect(puffs.call() != before, true)
+	seam_work.free()
 	# A crate on the ground that goes out of sight is remembered. One in a ship is not.
 	var spot := Place.new()
 	root.add_child(spot)
