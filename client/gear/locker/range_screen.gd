@@ -37,7 +37,7 @@ var _now := {}
 
 func build() -> void:
 	cover = 0.95
-	var about: Dictionary = GearBook.bench(trying.get("id", ""), PackedStringArray(trying.get("parts", [])), int(trying.get("seed", 0)), "", "")
+	var about: Dictionary = GearBook.bench(trying.get("id", ""), PackedStringArray(trying.get("parts", [])), int(trying.get("seed", 0)), int(trying.get("quality", 500)), "", "")
 	var v := UiKit.vbox(14)
 	body.add_child(v)
 	v.add_child(UiKit.label("Firing range: %s" % about.get("name", "no gun"), "Title"))
@@ -76,7 +76,7 @@ func build() -> void:
 		hint("", "Single or automatic", "B")
 	hint("", "Hold your breath", "Shift")
 	hint("menu", "Back")
-	if about.is_empty() or not gun.load(trying["id"], PackedStringArray(trying.get("parts", [])), int(trying.get("seed", 0))):
+	if about.is_empty() or not gun.load(trying["id"], PackedStringArray(trying.get("parts", [])), int(trying.get("seed", 0)), int(trying.get("quality", 500))):
 		_facts.add_child(UiKit.wrapped("Pick a gun at the counter first.", "Quiet"))
 		set_process(false)
 		return

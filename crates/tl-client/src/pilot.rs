@@ -27,7 +27,7 @@ impl Craft {
             }
             None => step_ship(&mut self.ship, input, spec, world, doors, tick),
         }
-        stop_at_ships(world, &mut self.ship, spec, others, tick);
+        stop_at_ships(world, doors, &mut self.ship, spec, others, tick);
     }
 
     fn agrees(&self, other: &Self) -> bool {
