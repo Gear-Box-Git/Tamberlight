@@ -12,6 +12,7 @@ mod job;
 mod jobs;
 mod tower;
 mod trade;
+mod travel;
 
 pub use content::{Area, Client, Content, ContentError, Danger, Goal, Good, Grade, JobDef, Line, Mishap, NewPlayer, Prop, Score, Site, Spot, Step, Verb, Work, BODIES};
 pub use contracts::{deal_id, Contract, NewContract, Posting, ShareOwed, LEAST_PAY, MOST_HOURS, MOST_SHARE_BP, SHARE_DAYS};
