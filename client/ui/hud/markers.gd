@@ -1,0 +1,108 @@
+class_name UiMarkers
+extends Control
+## Names and distances over places, ships and people, with a pointer for those out of view.
+
+var fov := 75.0
+var pitch := 0.0
+var heading := 0.0
+var camera: Camera3D
+var items: Array = []
+## Panels a label must not cover. The diamond still shows.
+var avoid: Array[Rect2] = []
+## Pointers to things out of view stay inside this.
+var ring := Rect2()
+var dot := false
+
+
+static func make() -> UiMarkers:
+	var m := UiMarkers.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return m
+
+
+func show_state(s: UiState, cam: Camera3D, vertical_fov: float) -> void:
+	items = s.markers
+	camera = cam
+	fov = vertical_fov
+	heading = s.heading
+	pitch = float(s.ship.get("pitch", 0.0)) if s.context == "pilot" and s.ship.get("pitch") != null else 0.0
+	dot = s.context == "foot" and s.prompts.any(func(p: Dictionary) -> bool: return p.get("action") == "use" and str(p.get("off", "")) == "")
+	queue_redraw()
+
+
+## {"at": place, "seen": bool, "way": direction for the pointer}, or empty when unknown.
+func place(m: Dictionary) -> Dictionary:
+	var mid := size / 2.0
+	var at: Vector2
+	var seen := true
+	if m.get("position") is Vector3 and camera != null and camera.is_inside_tree():
+		var local := camera.global_transform.affine_inverse() * (m["position"] as Vector3)
+		if local.z < -0.01:
+			at = camera.unproject_position(m["position"])
+			# The camera answers in its viewport's own pixels.
+			at *= size / camera.get_viewport().get_visible_rect().size
+		else:
+			seen = false
+			var flat := Vector2(local.x, -local.y)
+			at = mid + (flat.normalized() if flat.length() > 0.001 else Vector2.DOWN) * size.length()
+	elif m.get("bearing") != null:
+		var off := UiHudDraw.turn(heading, m["bearing"])
+		var px := size.y / 2.0 / tan(deg_to_rad(fov / 2.0))
+		if absf(off) < 80.0:
+			at = mid + Vector2(px * tan(deg_to_rad(off)), px * tan(deg_to_rad(clampf(pitch, -80, 80))))
+		else:
+			seen = false
+			at = Vector2(size.x * (2.0 if off > 0 else -1.0), mid.y)
+	else:
+		return {}
+	if not seen or not Rect2(Vector2.ZERO, size).grow(-24).has_point(at):
+		var way := (at - ring.get_center()).normalized()
+		return {"at": to_edge(ring, way), "seen": false, "way": way}
+	return {"at": at, "seen": true, "way": Vector2.ZERO}
+
+
+static func to_edge(r: Rect2, way: Vector2) -> Vector2:
+	var half := r.size / 2.0
+	var t := minf(half.x / maxf(absf(way.x), 0.0001), half.y / maxf(absf(way.y), 0.0001))
+	return r.get_center() + way * t
+
+
+static func words(m: Dictionary) -> String:
+	var out := str(m.get("name", ""))
+	if m.get("distance") != null:
+		out += "  " + UiWords.distance(m["distance"])
+	if str(m.get("note", "")) != "":
+		out += "  " + str(m["note"])
+	return out
+
+
+func _draw() -> void:
+	if dot:
+		draw_circle(size / 2.0, 3.0, Color(0, 0, 0, 0.5), true, -1, true)
+		draw_circle(size / 2.0, 2.0, UiStyle.TEXT, true, -1, true)
+	var used: Array[Rect2] = []
+	for m in items:
+		var p := place(m)
+		if p.is_empty():
+			continue
+		var at: Vector2 = p["at"]
+		var colour := UiStyle.tone(str(m.get("tone", "")))
+		if p["seen"]:
+			UiHudDraw.diamond(self, at, 7, colour)
+		else:
+			var w: Vector2 = p["way"]
+			var n := Vector2(-w.y, w.x)
+			UiHudDraw.stroke(self, PackedVector2Array([at - w * 7 + n * 7, at, at - w * 7 - n * 7]), colour, 2)
+		var text := words(m)
+		var px := UiStyle.px(UiStyle.SIZE_BODY)
+		var dims := UiStyle.font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+		var to_left: bool = at.x + 24 + dims.x > size.x - 20 or (not p["seen"] and p["way"].x > 0.3)
+		var plate := Rect2(at + Vector2(-20 - dims.x - 6 if to_left else 14, -dims.y / 2.0), dims + Vector2(12, 0))
+		for u in used:
+			if u.intersects(plate):
+				plate.position.y = u.end.y + 2
+		if avoid.any(func(r: Rect2) -> bool: return r.intersects(plate)):
+			continue
+		used.append(plate)
+		draw_rect(plate, Color(0, 0, 0, 0.5))
+		UiHudDraw.text(self, Vector2(plate.position.x + 6, plate.get_center().y), text, UiStyle.SIZE_BODY, UiStyle.TEXT)

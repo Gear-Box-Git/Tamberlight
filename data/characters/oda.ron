@@ -1,0 +1,37 @@
+(
+    id: "oda",
+    name: "Oda Nwosu",
+    pronouns: SheHer,
+    age: 61,
+    home: "vantry",
+    works_at: "vantry/oda_noodles",
+    group: "Vantry traders",
+    role: "Owner of Oda's Noodles",
+    from_artifact: true,
+    look: "Small, straight-backed, red scarf, sleeves held up with clothes pegs.",
+    voice: "Rapid, musical, bossy. Tells you what you want. Calls everyone by what they ordered first.",
+    wants: "Her lane loud, lit and paid up.",
+    fears: "The day the water costs more than the noodles.",
+    knows: "Everything said at her counter, in order, for thirty years.",
+    shift: (start: 9, hours: 13),
+    likes: [OnTime, Paid],
+    dislikes: [Late, Abandoned],
+    greet: [
+        (id: "oda_greet_a", who: "oda", text: "You're thin. Sit."),
+        (id: "oda_greet_b", who: "oda", text: "Don't read the menu, it's for tourists. You're having the broth."),
+    ],
+    warm: [
+        (id: "oda_warm_a", who: "oda", text: "Ah, good, it's you. Hold this. No, higher."),
+    ],
+    cold: [
+        (id: "oda_cold_a", who: "oda", text: "Kitchen's closed. That steam is something else."),
+    ],
+    goodbye: [
+        (id: "oda_goodbye_a", who: "oda", text: "Go on then. Mind the third step, it's older than I am."),
+    ],
+    recall: [
+        (OnTime, (id: "oda_recall_on_time", who: "oda", text: "Water came the day you said. I served two hundred bowls and not one was short.")),
+        (Late, (id: "oda_recall_late", who: "oda", text: "Three days with no ice. You know what three-day noodles taste like? Neither do my customers, they left.")),
+        (Rescued, (id: "oda_recall_rescued", who: "oda", text: "They told me what you did. Tonight you don't pay. Tomorrow you pay.")),
+    ],
+)

@@ -1,0 +1,37 @@
+(
+    id: "bram",
+    name: "Bram Oyelowo",
+    pronouns: HeHim,
+    age: 50,
+    home: "vantry",
+    works_at: "vantry/guard_post",
+    group: "Vantry City Guard",
+    role: "Guard sergeant",
+    from_artifact: false,
+    look: "Heavy, slow, careful. Blue city coat, polished boots, a torch the size of a loaf.",
+    voice: "Deep and patient. Tells small stories instead of giving warnings.",
+    wants: "To retire with the same number of holes he was born with.",
+    fears: "His youngest recruit being braver than she is clever.",
+    knows: "Which panels in a Tern come off, and how fast a guilty person looks at them.",
+    shift: (start: 14, hours: 10),
+    likes: [ToldTruth, Arrested],
+    dislikes: [Stole, Lied],
+    greet: [
+        (id: "bram_greet_a", who: "bram", text: "Evening. Nice ship. Mind if I admire the inside of it?"),
+        (id: "bram_greet_b", who: "bram", text: "No hurry. I'm only standing here because my feet are."),
+    ],
+    warm: [
+        (id: "bram_warm_a", who: "bram", text: "Go on through. If you were up to something you'd have been less polite."),
+    ],
+    cold: [
+        (id: "bram_cold_a", who: "bram", text: "Open the hold, please. And the other hold."),
+    ],
+    goodbye: [
+        (id: "bram_goodbye_a", who: "bram", text: "Off you go. Slowly. There's children on that street."),
+    ],
+    recall: [
+        (Stole, (id: "bram_recall_stole", who: "bram", text: "You had a man's whole month in that hold. He came to see me. He wasn't even angry.")),
+        (Arrested, (id: "bram_recall_arrested", who: "bram", text: "You brought that one in without a shot. I told the recruits. Twice.")),
+        (ToldTruth, (id: "bram_recall_told_truth", who: "bram", text: "I asked what was behind the panel and you told me. Do you know how much walking that saved me?")),
+    ],
+)

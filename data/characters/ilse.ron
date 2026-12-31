@@ -1,0 +1,37 @@
+(
+    id: "ilse",
+    name: "Ilse Maddock",
+    pronouns: SheHer,
+    age: 48,
+    home: "corrin_ring",
+    works_at: "corrin_ring/marshals_office",
+    group: "Compact Marshals",
+    role: "Marshal-captain",
+    from_artifact: false,
+    look: "Cropped fair hair, broken nose set slightly wrong, grey Ostrell uniform with the sleeves rolled exactly twice.",
+    voice: "Flat and fair. Short sentences. Will repeat a question in the same tone until it is answered.",
+    wants: "Prisoners who arrive breathing.",
+    fears: "That she has jailed somebody who told her the truth.",
+    knows: "The warrant for Dace Orrin was typed before the marshal's body was found.",
+    shift: (start: 6, hours: 12),
+    likes: [Arrested, ToldTruth],
+    dislikes: [Lied, Stole],
+    greet: [
+        (id: "ilse_greet_a", who: "ilse", text: "Hands where they are. Joke. Sit down."),
+        (id: "ilse_greet_b", who: "ilse", text: "You're not in trouble. If you were, we'd be having this talk at your ship."),
+    ],
+    warm: [
+        (id: "ilse_warm_a", who: "ilse", text: "If you ever want a badge, I have one that would fit."),
+    ],
+    cold: [
+        (id: "ilse_cold_a", who: "ilse", text: "I know your ship, I know your name, and I know what time you docked."),
+    ],
+    goodbye: [
+        (id: "ilse_goodbye_a", who: "ilse", text: "Stay on the right side of it. The paperwork is shorter."),
+    ],
+    recall: [
+        (Arrested, (id: "ilse_recall_arrested", who: "ilse", text: "You brought them in alive. My people went home that night. Thank you.")),
+        (Lied, (id: "ilse_recall_lied", who: "ilse", text: "You told me one thing and your ship's log told me another. The log didn't blink.")),
+        (Stole, (id: "ilse_recall_stole", who: "ilse", text: "Everyone thinks the camera was broken. The camera is never broken.")),
+    ],
+)

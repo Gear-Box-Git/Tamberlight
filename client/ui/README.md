@@ -1,0 +1,54 @@
+# Interface
+
+Boot adds one node, `res://ui/ui_root.tscn`. It finds the `Game` autoload, opens the title screen, and shows the HUD once `connected` is true. It never pauses the game. With no `Game` node it still runs, so the interface can be worked on alone.
+
+| Folder | Holds |
+|---|---|
+| `theme` | Colours, type and shaders, from section 4 of the style guide |
+| `settings` | Player settings. A new row in `UiSettings.SPEC` appears on the settings screen by itself |
+| `input` | Every action, its default bindings, remapping, and `UiControls` |
+| `model` | `UiState` (everything shown), `UiGameLink` (the only file that knows `Game`), wording, demo data |
+| `hud`, `screens`, `wrist`, `cockpit` | What you see |
+| `tests` | Tests, and scenes for pictures |
+
+## What Game provides
+
+All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `host_local(name)`, `leave()`, `set_course(place_id)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
+
+`local_state()` returns a dictionary, read every frame. The keys are the fields of `UiState`, described in `model/ui_state.gd`. Two more are understood: `ship_visible` and `own_ship`, holding `ShipVisible` and `ShipOwn` from tl-core. Leave out what is not known: screens hide a missing fact and never invent one.
+
+Besides the tl-core events, `{"type": "Speech", "who", "text"}` shows a character line that has already been looked up in `data/dialogue`. Opening the job board sends `{"type": "ListJobs"}`.
+
+An offer: `id`, `title`, `line`, `group`, `pay`, `danger` (Low, Medium, High), `can_take`, `why_not`, `by_player`, `off_record`, `about`, `route` (list of `name`, `note`, `tone`), `terms` (list of `[label, value]`).
+A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage`, `steps` (list of `text`, `done`), `to`.
+
+## Controls
+
+`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat.
+
+## Models
+
+- Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`.
+- Wrist device: `UiWristSlate.make(ui_root.state, ui_root.link)`, attach it to the forearm, then `ui_root.use_slate(slate)`. Other players get `UiWristSlate.new().screen_only()`; drive its `fold`.
+
+## Sound buses
+
+Volume settings control buses named `Master`, `Effects`, `Speech`, `Music` and `Voice`.
+
+## Checking
+
+```
+godot --headless --path client --import
+godot --headless --path client -s res://ui/tests/run.gd
+xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://ui/tests/capture.gd -- root_foot out.png
+```
+
+A third argument to the capture sets text size, such as `2.0`.
+
+## Known gaps
+
+- No on-screen keyboard, so typing a name or address needs a keyboard.
+- Voice shows who is talking; carrying the sound itself is not built.
+- Friends, News and Law on the wrist device say they are not open yet.
+- The map has no zoom to a landing pad, and the job board cannot post or share jobs.
+- No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.

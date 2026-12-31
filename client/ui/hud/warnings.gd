@@ -1,0 +1,122 @@
+class_name UiWarnings
+extends VBoxContainer
+## Things that need doing now, and short notices, under the compass. Always words plus a shape.
+
+const NOTICE_TIME := 5.0
+
+var _now: Array = []
+var _warn: VBoxContainer
+var _notes: VBoxContainer
+var _was_connected := false
+
+
+static func make(s: UiState) -> UiWarnings:
+	var w := UiWarnings.new()
+	w.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	w.add_theme_constant_override("separation", 4)
+	w._warn = UiKit.vbox(4)
+	w._notes = UiKit.vbox(4)
+	w.add_child(w._warn)
+	w.add_child(w._notes)
+	s.notice.connect(w.add_notice)
+	return w
+
+
+## [{"text", "tone"}], worst first. Only from facts we were given.
+static func of(s: UiState) -> Array:
+	var bad: Array = []
+	var mild: Array = []
+	if s.context == "pilot":
+		var v := s.ship
+		var air: bool = v.get("mode", "") == "Air"
+		if v.get("stalling", false): bad.append("Stalling. Put the nose down")
+		elif air and float(v.get("stall_near", 0.0)) > 0.75: mild.append("Close to stalling")
+		var height: Variant = v.get("height")
+		var climb := float(v.get("climb", 0.0)) if v.get("climb") != null else 0.0
+		if air and height != null and climb < -8.0 and float(height) / -climb < 6.0:
+			bad.append("Pull up")
+		if v.get("heat") != null:
+			if v["heat"] > 0.9: bad.append("Overheating. Cut engine power")
+			elif v["heat"] > 0.75: mild.append("Running hot, %s" % UiWords.percent(v["heat"]))
+		if v.get("skin_temp") != null and v["skin_temp"] > 900.0:
+			mild.append("Hull skin %s°C" % UiWords.number(v["skin_temp"] - 273.15))
+		if air and float(v.get("panels", 0.0)) > 0.05:
+			bad.append("Shut the heat panels")
+		if v.get("fuel") != null:
+			if v["fuel"] <= 0.0:
+				bad.append("No fuel. %s kg in reserve" % UiWords.number(v["reserve_kg"]) if v.get("reserve_kg") else "No fuel")
+			elif v["fuel"] < 0.05: bad.append("Fuel nearly gone, %s" % UiWords.percent(v["fuel"]))
+			elif v["fuel"] < 0.15: mild.append("Fuel low, %s" % UiWords.percent(v["fuel"]))
+		if v.get("gear") != null:
+			if v["gear"] > 0.01 and v["gear"] < 0.99: mild.append("Gear moving")
+			elif v["gear"] <= 0.01 and s.landing.get("state", "") == "cleared" and height != null and height < 300.0:
+				bad.append("Gear is up")
+		if float(v.get("g", 1.0)) > 5.0: mild.append("Turning at %.1f g" % v["g"])
+	elif s.context == "foot":
+		var p := s.person
+		var outside: String = p.get("outside", "")
+		if outside in ["none", "bad"] and p.has("helmet") and not p["helmet"]: bad.append("Put your helmet on")
+		if p.get("air") != null and outside != "safe":
+			if p["air"] < 0.1: bad.append("Air nearly gone, %s" % UiWords.percent(p["air"]))
+			elif p["air"] < 0.25: mild.append("Air low, %s" % UiWords.percent(p["air"]))
+		if p.get("health") != null and p["health"] < 0.25: bad.append("Badly hurt. Find a medical bed")
+		if p.get("temperature") != null:
+			if p["temperature"] < 268.0: mild.append("Too cold, %d°C" % roundi(p["temperature"] - 273.15))
+			elif p["temperature"] > 318.0: mild.append("Too hot, %d°C" % roundi(p["temperature"] - 273.15))
+	if s.connected and s.ping_ms > 250: mild.append("Slow connection, %d ms" % s.ping_ms)
+	var out := []
+	for t in bad: out.append({"text": t, "tone": "danger"})
+	for t in mild: out.append({"text": t, "tone": "attention"})
+	return out
+
+
+func show_state(s: UiState, quiet := false) -> void:
+	var next := of(s)
+	if s.connected:
+		_was_connected = true
+	elif _was_connected:
+		next.push_front({"text": "Connection lost. Trying again", "tone": "danger"})
+	if quiet:
+		next = next.filter(func(w: Dictionary) -> bool: return w["tone"] == "danger")
+	next = next.slice(0, 3)
+	if next != _now:
+		_now = next
+		UiKit.clear(_warn)
+		for w in next:
+			_warn.add_child(_plate(w["text"], w["tone"]))
+
+
+func add_notice(text: String, tone: String) -> void:
+	if _notes.get_child_count() > 0 and _notes.get_child(-1).get_meta("text") == text:
+		_notes.get_child(-1).set_meta("left", NOTICE_TIME)
+		return
+	var p := _plate(text, tone)
+	p.set_meta("left", NOTICE_TIME)
+	p.set_meta("text", text)
+	_notes.add_child(p)
+	if _notes.get_child_count() > 3:
+		_notes.get_child(0).free()
+
+
+func notices() -> Array:
+	return _notes.get_children().map(func(c: Node) -> String: return c.get_meta("text"))
+
+
+func tick(dt: float) -> void:
+	for c in _notes.get_children():
+		c.set_meta("left", c.get_meta("left") - dt)
+		c.modulate.a = clampf(c.get_meta("left") * 3.0, 0, 1)
+		if c.get_meta("left") <= 0.0:
+			c.free()
+
+
+func _plate(text: String, tone: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.theme_type_variation = "Plate"
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := UiKit.hbox(9)
+	h.add_child(UiToneMark.make(tone))
+	h.add_child(UiKit.label(text, "Strong", tone if tone in ["danger", "attention"] else ""))
+	p.add_child(h)
+	return p

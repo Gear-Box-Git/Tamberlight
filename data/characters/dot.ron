@@ -1,0 +1,37 @@
+(
+    id: "dot",
+    name: "Dot Malloy",
+    pronouns: SheHer,
+    age: 68,
+    home: "patchwork_wheel",
+    works_at: "patchwork_wheel/union_hall",
+    group: "Patchwork Union",
+    role: "Union secretary",
+    from_artifact: false,
+    look: "Vast cardigan, union pins to the collarbone, reading glasses on a fuel-line cord.",
+    voice: "Chairs every conversation. 'Through me, please.' Filthy laugh.",
+    wants: "Every member buried old.",
+    fears: "The Union getting respectable.",
+    knows: "Her grandmother was the first name off the Hale gates in the Scales Strike.",
+    shift: (start: 9, hours: 10),
+    likes: [KeptWord, ToldTruth],
+    dislikes: [BrokeWord, HelpedRival],
+    greet: [
+        (id: "dot_greet_a", who: "dot", text: "Is this a visit or a motion?"),
+        (id: "dot_greet_b", who: "dot", text: "Dues are over there. Biscuits are over here. Start with the biscuits."),
+    ],
+    warm: [
+        (id: "dot_warm_a", who: "dot", text: "All those in favour of this one? Carried."),
+    ],
+    cold: [
+        (id: "dot_cold_a", who: "dot", text: "You're out of order, love."),
+    ],
+    goodbye: [
+        (id: "dot_goodbye_a", who: "dot", text: "Meeting closed. Mind the gap, it's an actual gap."),
+    ],
+    recall: [
+        (KeptWord, (id: "dot_recall_kept_word", who: "dot", text: "You turned up when you said, with what you said. I've had it minuted.")),
+        (HelpedRival, (id: "dot_recall_helped_rival", who: "dot", text: "You cut for the Harrow breakers. During a dispute. I've had that minuted too.")),
+        (Rescued, (id: "dot_recall_rescued", who: "dot", text: "That was a member you pulled out. So you're a member. That's the rule, I just made it.")),
+    ],
+)

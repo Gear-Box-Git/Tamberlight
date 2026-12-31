@@ -1,0 +1,37 @@
+(
+    id: "pim",
+    name: "Pim Garrity",
+    pronouns: HeHim,
+    age: 74,
+    home: "hale_prison",
+    works_at: "hale_prison/block_two",
+    group: "Hale prison",
+    role: "The longest-serving inmate",
+    from_artifact: false,
+    look: "Tiny, toothless grin, knitted cap, forearms like cable.",
+    voice: "Creaky and gleeful. Everything is a story, some of them true. Trades in favours and counts them aloud.",
+    wants: "To be asked to stay for supper.",
+    fears: "His release date.",
+    knows: "He could have left eleven years ago. He keeps losing the form.",
+    shift: (start: 8, hours: 8),
+    likes: [KeptWord, Stole],
+    dislikes: [BrokeWord, Lied],
+    greet: [
+        (id: "pim_greet_a", who: "pim", text: "New face! Or old face, new crime. Either way, sit."),
+        (id: "pim_greet_b", who: "pim", text: "Trade you a spoon for a story. It's a good spoon."),
+    ],
+    warm: [
+        (id: "pim_warm_a", who: "pim", text: "You're family. That means I'll still charge you, but I'll feel bad."),
+    ],
+    cold: [
+        (id: "pim_cold_a", who: "pim", text: "I'm busy. I'm in prison."),
+    ],
+    goodbye: [
+        (id: "pim_goodbye_a", who: "pim", text: "Dig on the left. The left's softer, and don't say who told you."),
+    ],
+    recall: [
+        (KeptWord, (id: "pim_recall_kept_word", who: "pim", text: "You said you'd bring me an orange. From outside. I kept the peel. Smell it.")),
+        (BrokeWord, (id: "pim_recall_broke_word", who: "pim", text: "That's one favour you owe, and I've got a wall I write them on.")),
+        (Rescued, (id: "pim_recall_rescued", who: "pim", text: "You held that prop up with your back while nine of us crawled out. I've told it so often you're ten feet tall now.")),
+    ],
+)
