@@ -501,14 +501,24 @@ fn look_from(sight: &Sight, me: &Person) -> (Vec<EntityId>, f64) {
     (seen, detail)
 }
 
+/// How many make it worth sharing work between processors.
+const WORTH_IT: usize = 32;
+
 /// The same work for each of many, shared between processors once there are enough to be worth it.
 /// Answers come in the same order either way.
 pub(crate) fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    const WORTH_IT: usize = 32;
     if all.len() < WORTH_IT {
         return all.iter().map(work).collect();
     }
     all.par_iter().with_min_len(8).map(&work).collect()
+}
+
+/// [`side_by_side`] for work that changes what it is given.
+fn each_side_by_side<T: Send, R: Send>(all: Vec<T>, work: impl Fn(T) -> R + Sync + Send) -> Vec<R> {
+    if all.len() < WORTH_IT {
+        return all.into_iter().map(work).collect();
+    }
+    all.into_par_iter().with_min_len(8).map(work).collect()
 }
 
 impl<S: Storage> Game<S> {
@@ -2149,25 +2159,7 @@ impl<S: Storage> Game<S> {
                 _ => {}
             }
         }
-        let (mut knocks, mut news) = (Vec::new(), Vec::new());
-        for (id, s) in &mut self.ships {
-            if !flown.contains(id) {
-                s.levers = coasting(&s.levers);
-            }
-            if let Some(c) = &self.combat {
-                c.before_flight(*id, &mut s.state);
-            }
-            let (vel, hull) = (s.state.vel.linear, s.state.hull);
-            let spec = &self.specs[&s.model];
-            match self.wicks.as_mut().and_then(|w| w.step(*id, &mut s.state, &s.levers, spec, &self.world, &self.doors, tick)) {
-                Some(event) => news.extend(event.map(|e| (*id, e))),
-                None => step_ship(&mut s.state, &s.levers, spec, &self.world, &self.doors, tick),
-            }
-            // Landings are felt on touching down.
-            if s.state.hull < hull && !s.state.on_ground() {
-                knocks.push((*id, vel.distance(s.state.vel.linear)));
-            }
-        }
+        let (mut knocks, news) = self.fly_ships(&flown);
         knocks.extend(self.part_ships());
         if let Some(c) = &mut self.combat {
             for (id, s) in &mut self.ships {
@@ -2261,6 +2253,40 @@ impl<S: Storage> Game<S> {
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
             self.save();
         }
+    }
+
+    /// Moves every ship for a tick. Gives which touched something and how hard, and what drives did.
+    fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Vec<(EntityId, f64)>, Vec<(EntityId, wick::Event)>) {
+        let tick = self.tick;
+        let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
+        let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
+            while drives.next_if(|d| d.0 < *id).is_some() {}
+            (*id, s, drives.next_if(|d| d.0 == *id).map(|d| d.1))
+        }).collect();
+        let (combat, specs, world, doors) = (&self.combat, &self.specs, &self.world, &self.doors);
+        let felt = each_side_by_side(ships, |(id, s, drive)| {
+            if !flown.contains(&id) {
+                s.levers = coasting(&s.levers);
+            }
+            if let Some(c) = combat {
+                c.before_flight(id, &mut s.state);
+            }
+            let (vel, hull) = (s.state.vel.linear, s.state.hull);
+            let spec = &specs[&s.model];
+            let event = match drive {
+                Some(d) => d.step(&mut s.state, &s.levers, spec, world, doors, tick),
+                None => {
+                    step_ship(&mut s.state, &s.levers, spec, world, doors, tick);
+                    None
+                }
+            };
+            // Landings are felt on touching down.
+            let knock = (s.state.hull < hull && !s.state.on_ground()).then(|| vel.distance(s.state.vel.linear));
+            (id, knock, event)
+        });
+        let knocks = felt.iter().filter_map(|(id, knock, _)| Some((*id, (*knock)?))).collect();
+        let news = felt.into_iter().filter_map(|(id, _, event)| Some((id, event?))).collect();
+        (knocks, news)
     }
 
     /// Keeps ships out of each other. Gives those it hurt, and how hard they were thrown.

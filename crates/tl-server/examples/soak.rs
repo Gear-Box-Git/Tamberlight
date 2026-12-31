@@ -11,7 +11,7 @@
 use glam::{DQuat, DVec3};
 use rand::{rngs::StdRng, seq::IndexedRandom, Rng, SeedableRng};
 use std::{collections::{BTreeMap, HashMap}, path::Path, time::Instant};
-use tl_core::{deal::*, make::*, msg::*, ship::PilotInput, fight::{FightEvent, GunHold}, social::*, story::StoryAsk, AccountId, EntityId, FrameId, Pose, Tick, TxId};
+use tl_core::{deal::*, make::*, msg::*, ship::PilotInput, fight::{FightAction, FightEvent, GunHold, RoundKind}, social::*, story::StoryAsk, AccountId, EntityId, FrameId, Pose, Tick, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{Batch, Entry, Holder, RecordChange, Storage, MINT};
@@ -299,6 +299,15 @@ fn main() {
                 away.push(i);
                 if n % 60 == 0 { game.quit(who[i]) } else { game.leave(who[i]) }
             }
+        }
+        // Every gun is drawn once, and loaded again every few seconds.
+        for i in gunmen.clone().filter(|i| all[*i].here) {
+            let ask = match (n + i as u64) % 150 {
+                0 => FightAction::Reload { round: RoundKind::default() },
+                75 => FightAction::Draw { gun: Some(0) },
+                _ => continue,
+            };
+            let _ = game.request(who[i], TxId(rng.random()), Action::Fight(ask));
         }
         let bodies: Vec<_> = all[..ports].iter().map(|p| p.body.filter(|_| p.here)).collect();
         for i in (n as usize % 90..ports).step_by(90) {
