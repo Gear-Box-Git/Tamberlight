@@ -120,6 +120,7 @@ func _person(i: Dictionary, layer: int) -> Node3D:
 		push_warning("story: " + rig.get_error())
 	rig.set_light_layer(layer)
 	Residents.dress(rig, i["dye"])
+	PersonFace.wear(rig, body, i["key"])
 	rig.set_down(1 if i["how"] == "Lie" else 0)
 	return floor_node
 

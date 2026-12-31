@@ -95,6 +95,27 @@ fn knock(world: &World, doors: &AllDoors, tick: Tick, (s, spec): (&mut ShipState
     stop_at_walls(world, doors, s, from, spec, tick);
 }
 
+/// Where a ship is in the whole system, to rule out quickly that two are touching.
+pub struct Whereabouts {
+    at: DVec3,
+    vel: DVec3,
+    reach: f64,
+}
+
+impl Whereabouts {
+    pub fn of(world: &World, s: &ShipState, spec: &ShipSpec, tick: Tick) -> Option<Self> {
+        let (p, v) = world.change_frame(&s.pose, &s.vel, FrameId::System, tick)?;
+        Some(Self { at: p.pos, vel: v.linear, reach: spec.size.length() / 2.0 })
+    }
+
+    /// Whether [`keep_apart`] could find these two touching. The metre is for rounding, and the
+    /// hundredth for speeds measured from ground that turns.
+    pub fn may_meet(&self, other: &Self) -> bool {
+        let room = self.reach + other.reach + 1.0 + self.vel.distance(other.vel) * TICK_DT;
+        self.at.distance_squared(other.at) * 0.98 < room * room
+    }
+}
+
 /// Keeps two ships that have both just moved out of each other. The lighter one is thrown further.
 pub fn keep_apart(world: &World, doors: &AllDoors, a: (&mut ShipState, &ShipSpec), b: (&mut ShipState, &ShipSpec), tick: Tick) {
     let ((a, sa), (b, sb)) = (a, b);

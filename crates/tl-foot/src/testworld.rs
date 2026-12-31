@@ -487,7 +487,13 @@ impl Collision for TestWorld {
         let mut moved = DVec3::ZERO;
         let mut worst = DVec3::ZERO;
         for _ in 0..12 {
-            let gaps = self.solids.iter().map(|s| s.gap(shape, centre + moved, up));
+            // Only solids that reach into the shape matter, so skip those that are clear of it.
+            let near = |s: &&Solid| {
+                let room = s.half.length() + shape.height * 0.5 + shape.radius;
+                s.centre.distance_squared(centre + moved) <= room * room
+            };
+            let gaps = self.solids.iter().filter(near);
+            let gaps = gaps.map(|s| s.gap(shape, centre + moved, up));
             let gaps = gaps.map(|(gap, normal, _)| (gap, normal));
             let gaps = gaps.chain(self.convex.iter().map(|c| c.gap(shape, centre + moved, up)));
             match gaps.min_by(|a, b| a.0.total_cmp(&b.0)) {

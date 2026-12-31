@@ -5,6 +5,7 @@
 
 use super::*;
 use tl_core::test::{Hour, TestAsk};
+use tl_jobs::Goal;
 use tl_sim::spots::{find_spot, upright, Berth};
 
 /// The name that `Welcome` lists among the unfinished features, so that the client shows its menu.
@@ -85,6 +86,25 @@ impl<S: Storage> Game<S> {
                 (me.foot, me.fell_from) = (standing(&at), None);
                 Ok(())
             }
+            TestAsk::Job { key } => {
+                self.clear_jobs(who)?;
+                done("test job", self.jobs.start(ctx, who, &key))
+            }
+            TestAsk::Skip => {
+                let job = self.jobs.jobs_of(who).next().ok_or(Refusal::Gone)?;
+                let (id, def) = (job.id, self.jobs.content().def(&job.def).ok_or(Refusal::Gone)?);
+                let to = match def.steps.get(usize::from(job.stage)).map(|s| &s.goal) {
+                    Some(Goal::Leave(s)) if s == "corrin" => Some("flight/near"),
+                    Some(Goal::Leave(s)) if s == "vantry" => Some("flight/vantry"),
+                    Some(Goal::Land(s)) if s == "corrin" => Some("pad/5/0"),
+                    Some(Goal::Land(s)) if s == "vantry" => Some("pad/7/0"),
+                    _ => None,
+                };
+                if let Some(to) = to {
+                    self.go(who, to, true)?;
+                }
+                done("test skip", self.jobs.skip(ctx, id))
+            }
             TestAsk::Hour(hour) => self.wait_until(who, hour),
             TestAsk::Safe { on } => {
                 test.safe = on;
@@ -104,6 +124,11 @@ impl<S: Storage> Game<S> {
                 }
             }
         }
+    }
+
+    fn clear_jobs(&mut self, who: AccountId) -> Result<(), Refusal> {
+        let led: Vec<u64> = self.jobs.jobs_of(who).filter(|j| j.leader == who).map(|j| j.id).collect();
+        led.into_iter().try_for_each(|job| done("test job", self.jobs.abandon(Ctx::new(TxId(rand::random()), self.now), who, job)))
     }
 
     fn own_ship(&self, who: AccountId) -> Option<EntityId> {

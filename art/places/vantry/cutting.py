@@ -102,12 +102,14 @@ def rock(m):
     if (nrm[:, 0] * mid[:, 0] + nrm[:, 2] * mid[:, 1] + nrm[:, 1]).sum() < 0:
         nrm = -nrm
     along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
-    up = np.concatenate([np.zeros((n, 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1)
     A = np.repeat(along[:, None], c, 1)
-    uv = np.stack([np.stack([A[a, b], -up[a, b]], -1) for a, b in ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))], 2).reshape(-1, 2)
-    k = 4 * np.arange(len(q))
-    m.add("rock", q.reshape(-1, 3), np.repeat(nrm, 4, 0), uv, np.vstack([np.column_stack([k, k + 1, k + 2]), np.column_stack([k, k + 2, k + 3])]),
-          np.stack([u, u * 0.97, u * 0.93], 2).reshape(-1, 3))
+    corners = ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))
+    uv = np.stack([np.stack([A[a, b], -G[a, b, 1]], -1) for a, b in corners], 2).reshape(-1, 4, 2)  # beds lie level on every face
+    lies = nrm[:, 1] > 0.72  # tops and gentle slopes carry dust, seen from above
+    for mat, on, st in (("strata_near", ~lies, uv), ("dust", lies, q[..., [0, 2]])):
+        k = 4 * np.arange(on.sum())
+        m.add(mat, q[on].reshape(-1, 3), np.repeat(nrm[on], 4, 0), st[on].reshape(-1, 2),
+              np.vstack([np.column_stack([k, k + 1, k + 2]), np.column_stack([k, k + 2, k + 3])]), np.stack([u, u * 0.97, u * 0.93], 2)[on].reshape(-1, 3))
 
 
 def boulders(m):
@@ -329,7 +331,7 @@ def add(p):
             f.beam("rust", (x, -0.3, z), (x, -4.5, z), 0.2)
     p.collide((X0 - WALK[1] + 0.2, 0.5, w), ((X0 + WALK[1]) / 2, -0.25, zc))
     # the yard: dusty trodden rock behind a concrete kerb
-    f.box("rock", (X1 - X0 + 2, 5.0, Z1 - Z0 + 2), ((X0 + X1) / 2 + 1, -2.5, (Z0 + Z1) / 2), bevel=0, color=0.72)
+    f.box("dust", (X1 - X0 + 2, 5.0, Z1 - Z0 + 2), ((X0 + X1) / 2 + 1, -2.5, (Z0 + Z1) / 2), bevel=0, color=0.72)
     f.box("concrete", (0.5, 5.2, Z1 - Z0 + 2), (X0 + 0.1, -2.595, (Z0 + Z1) / 2), bevel=0, color=0.8)
     f.box("yellow", (0.12, 0.006, w), (X0 + 0.5, 0.004, zc), bevel=0)
     p.collide((X1 - X0 + 2, 1.0, Z1 - Z0 + 2), ((X0 + X1) / 2 + 1, -0.5, (Z0 + Z1) / 2))

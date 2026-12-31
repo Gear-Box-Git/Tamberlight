@@ -395,3 +395,34 @@ fn a_crate_let_go_of_in_the_sky_goes_back_but_one_dropped_off_a_roof_lands_below
 fn c_pose(g: &Play, id: EntityId) -> Pose {
     g.crates().get(id).unwrap().pose
 }
+
+#[test]
+fn the_first_crate_comes_to_the_hangar_its_owner_lands_in() {
+    let mut g = open(&MemoryStorage::new());
+    let all: Vec<_> = (2_001..=2_005).map(AccountId).collect();
+    for who in &all {
+        g.join(*who, "Someone").unwrap();
+    }
+    run(&mut g, 1);
+    let eve = all[4];
+    assert!(!on_a_pad(&g, eve, body::CORRIN), "the hangars are full");
+    let offer = g.jobs().offers(eve).into_iter().find(|o| o.def == "first_delivery").unwrap().id;
+    ask(&mut g, eve, Action::AcceptJob { offer }).unwrap();
+    run(&mut g, 1);
+    let crate_ = |g: &Play| g.crates().crates().map(|(_, c)| c.pose.pos).next().unwrap();
+    let began = crate_(&g);
+    // Someone in another hangar than the crate's flies off, and she lands there.
+    let pads: Vec<_> = all[..4].iter().map(|w| ship(&g, *w).1.pose).collect();
+    let far = (0..4).max_by(|a, b| pads[*a].pos.distance(began).total_cmp(&pads[*b].pos.distance(began))).unwrap();
+    let (theirs, hers) = (item(&g, all[far]), item(&g, eve));
+    let away = ship(&g, eve).1.pose;
+    g.ship_mut(theirs).unwrap().pose = Pose { pos: away.pos + DVec3::Y * 300.0, ..away };
+    let parked = pads[far];
+    let state = g.ship_mut(hers).unwrap();
+    (state.pose, state.vel) = (parked, Default::default());
+    run(&mut g, 2);
+    let now = crate_(&g);
+    assert!(now.distance(parked.pos) < 40.0 && now.distance(began) > 50.0, "{began} to {now}, she is at {}", parked.pos);
+    run(&mut g, 2);
+    assert_eq!(crate_(&g), now, "and it stays there");
+}

@@ -9,7 +9,7 @@ import unittest
 import numpy as np
 
 from . import faults
-from .check import CELL, rot, tern, walk, way_out
+from .check import CELL, rot, tern, walk, no_room, way_out
 from .kit.mesh import Mesh
 from .kit.place import OUT, Kit, Place
 
@@ -66,6 +66,14 @@ class Places(unittest.TestCase):
             for kind, lines in faults.look(n).items():
                 with self.subTest(n, kind=kind):
                     self.assertEqual(lines, [])
+
+    def test_what_opens_has_room_for_a_person(self):
+        """Every door, drawer and screen can be walked up to, with room to open it. See OPENS in check.py."""
+        for n in LOOKED_OVER:
+            stood = set()
+            walk(n, verbose=False, stood=stood)
+            with self.subTest(n):
+                self.assertEqual(no_room(importlib.import_module(f"art.places.sites.{n}").build(), stood), [])
 
     def test_nobody_climbs_out_of_the_hangar(self):
         self.assertIsNone(way_out("corrin_hangar", (0, 2, 0), (-27, -3, -38), (34, 21, 37)))

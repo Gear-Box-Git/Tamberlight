@@ -20,6 +20,7 @@ impl<S: Storage> Game<S> {
             combat.add(*id, &self.ship_name(s), &s.model, saved.get(&key(s.item)).map(Vec::as_slice));
         }
         self.combat = Some(combat);
+        self.jobs.offer_fights(true);
         Ok(())
     }
 
@@ -254,6 +255,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn act_on(&mut self, what: Happened) {
+        self.hired_news(&what);
         if let (Happened::Struck { by, victim, .. }, Some(w)) = (&what, &mut self.wicks) {
             // Nobody crosses away from a fight, on either side of it.
             w.hit(*by, self.tick);
@@ -284,7 +286,7 @@ impl<S: Storage> Game<S> {
                     s.state.faults = Default::default();
                 }
             }
-            // For the jobs that asked for them.
+            // For the jobs that asked for them, above.
             Happened::Arrived { .. } | Happened::Stopped { .. } | Happened::ConvoyLost { .. } => {}
             // These do nothing unless fighting on foot is on as well.
             Happened::Hurt { who, damage, burnt } => {

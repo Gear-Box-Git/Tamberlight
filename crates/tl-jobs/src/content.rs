@@ -22,6 +22,7 @@ pub struct Content {
     /// Points to visit, by the job's key.
     pub marks: BTreeMap<String, Vec<crate::marks::Mark>>,
     pub cases: BTreeMap<String, crate::cases::Case>,
+    pub fights: BTreeMap<String, crate::fights::Fight>,
     /// Ids of the people in `data/characters`, who may be named as targets.
     pub people: BTreeSet<String>,
     pub new_player: NewPlayer,
@@ -545,6 +546,7 @@ impl Content {
             contracts: read(&jobs_dir.join("contracts.ron"))?,
             marks: read(&jobs_dir.join("marks.ron"))?,
             cases: read(&jobs_dir.join("cases.ron"))?,
+            fights: read(&jobs_dir.join("fights.ron"))?,
             people,
             jobs,
         };
@@ -587,6 +589,10 @@ impl Content {
         for (key, marks) in &self.marks {
             let def = self.jobs.get(key).ok_or_else(|| format!("marks.ron: unknown job {key}"))?;
             crate::marks::check(def, marks).map_err(|why| format!("marks.ron: {key}: {why}"))?;
+        }
+        for (key, fight) in &self.fights {
+            let def = self.jobs.get(key).ok_or_else(|| format!("fights.ron: unknown job {key}"))?;
+            fight.check(def).map_err(|why| format!("fights.ron: {key}: {why}"))?;
         }
         for (key, case) in &self.cases {
             let def = self.jobs.get(key).ok_or_else(|| format!("cases.ron: unknown job {key}"))?;
