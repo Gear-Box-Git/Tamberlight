@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_front, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "common.gdshaderinc"
+#include "rooms.gdshaderinc"
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler3D noise3 : repeat_enable, filter_linear;
@@ -29,6 +30,7 @@ void fragment() {
 	vec3 lo = min((vec3(-0.5) - cam) * inv, (vec3(0.5) - cam) * inv);
 	float t0 = clamp(max(max(lo.x, lo.y), lo.z), 0.0, 1.0);
 	float len = length(wpos - CAMERA_POSITION_WORLD);
+	t0 = max(t0, leave_rooms(CAMERA_POSITION_WORLD, (wpos - CAMERA_POSITION_WORLD) / len) / len);
 	float t1 = min(1.0, scene_distance(depth_tex, SCREEN_UV, INV_PROJECTION_MATRIX) / len);
 	if (t1 <= t0) {
 		discard;
@@ -63,6 +65,8 @@ void fragment() {
 			float thick = 0.55 + 0.05 * back_m;
 			float rag = smoothstep(0.42, 0.80, n * 0.65 + n2 * 0.35 + 0.06);
 			gas = exp(-abs(dist + 0.15 * thick) / thick) * exp(-back_m / tail * 2.6) * rag * 0.30;
+			// Grow out of the layer in front, or their join shows as a line across the sky.
+			gas = mix(exp(-abs(dist - 0.35) / 0.55) * 0.05 * step(-0.6, dist), gas, smoothstep(0.0, 6.0, back_m));
 		}
 		float cool = back_m / tail * 420.0 + abs(dist) * 60.0;
 		sum += heat_ramp(kelvin + 60.0 - cool) * gas * even;

@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform;
 #include "common.gdshaderinc"
+#include "rooms.gdshaderinc"
 
 uniform float width = 0.03;
 uniform float min_pixels = 0.9;
@@ -27,6 +28,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (in_a_room((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz)) {
+		discard;
+	}
 	vec2 q = abs(UV * 2.0 - 1.0);
 	float a = (1.0 - q.x * q.x) * smoothstep(1.0, 0.2, q.y);
 	if (hot_kelvin > 0.0) {
