@@ -193,7 +193,7 @@ fn walk(model: &str, spec: &ShipSpec) {
     (0..300).for_each(|_| drop(cabin_doors.step(c, TICK_DT, |_| false)));
 
     let around = |t: u64| {
-        let me = Aboard { id: SHIP, model, pose: ship.pose, vel: ship.vel, doors: &cabin_doors };
+        let me = Aboard { id: SHIP, model, pose: ship.pose, vel: ship.vel, doors: &cabin_doors, air: None };
         Around { world: &world, doors: &doors, ships: vec![me], crates: vec![], tick: Tick(t) }
     };
     // Straight up to and through the doors, the whole way in the airlock and the collar.
@@ -298,7 +298,7 @@ fn the_way_to_the_shut_door_is_clear() {
     let (world, port) = open();
     let ship = docked(&world, port, "tern", &ShipSpec::tern());
     let (doors, own) = (AllDoors::default(), CabinDoors::default());
-    let me = Aboard { id: SHIP, model: "tern", pose: ship.pose, vel: ship.vel, doors: &own };
+    let me = Aboard { id: SHIP, model: "tern", pose: ship.pose, vel: ship.vel, doors: &own, air: None };
     let around = Around { world: &world, doors: &doors, ships: vec![me], crates: vec![], tick: Tick(0) };
     let spawn = scene()[port.built].place.spawn("dock").unwrap();
     let mut s = FootState::new(port.pose.frame, spawn.at, DVec3::Y, 0.0);

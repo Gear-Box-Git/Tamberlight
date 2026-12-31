@@ -805,7 +805,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
@@ -927,6 +927,9 @@ impl Game {
         let ship = self.seat();
         if ship.is_none() {
             self.own_ship = None;
+        }
+        if let Some(p) = &mut self.flying {
+            p.sees(self.ships.others(p.ship(), &self.view));
         }
         if self.flying.as_ref().map(Pilot::ship) != ship {
             if let Some(old) = self.flying.take() {

@@ -36,6 +36,10 @@ static func people_company(root: Node) -> void:
 	_open(root, UiPeopleScreen.COMPANY, "own")
 
 
+static func people_lessons(root: Node) -> void:
+	_open(root, UiPeopleScreen.LESSONS, "own")
+
+
 static func people_ranks(root: Node) -> void:
 	_open(root, UiPeopleScreen.RANKS, "rank:1")
 

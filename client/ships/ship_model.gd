@@ -566,14 +566,18 @@ func _draw_rooms(rooms: PackedByteArray) -> void:
 	for i in _room_parts.size():
 		if _drawn.is_empty() or _drawn[i] != rooms[i]:
 			for g: GeometryInstance3D in _room_parts[i]:
-				g.cast_shadow = _shadow(rooms[i] == 1)
+				_draw_part(g, rooms[i] == 1)
 	_drawn = rooms
 
 
-func _shadow(drawn: bool) -> GeometryInstance3D.ShadowCastingSetting:
-	if not drawn:
-		return GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _aboard else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+## A part that is left out still casts its shadow. If a plain mesh does that for it, the part itself goes to no layer.
+func _draw_part(g: GeometryInstance3D, drawn: bool) -> void:
+	if g.has_node(^"Shade"):
+		g.layers = INSIDE_LAYER if drawn else 0
+	elif not drawn:
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	else:
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _aboard else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _see(rooms: PackedByteArray) -> void:
@@ -719,9 +723,14 @@ func set_aboard(aboard: bool) -> void:
 	if _rooms:
 		_range(_rooms, 0.0, 0.0 if aboard else ShipFiles.INSIDE_NEAR + data.length * 0.5)
 		for g: GeometryInstance3D in _rooms.find_children("*", "GeometryInstance3D", true, false):
-			g.cast_shadow = _shadow(true)
+			if g.name == &"Shade":
+				g.visible = aboard
+				continue
+			_draw_part(g, true)
 			if g.name.begins_with(SMALL) and SMALL_REACH[_detail] < INF:      # measured from the middle of the part
 				g.visibility_range_end = SMALL_REACH[_detail] + g.get_aabb().size.length() * 0.5
+				if g.has_node(^"Shade"):
+					(g.get_node(^"Shade") as GeometryInstance3D).visibility_range_end = g.visibility_range_end
 		_drawn = PackedByteArray()
 		_draw_rooms(_drawn)
 		if aboard != RenderingServer.frame_pre_draw.is_connected(_hide_rooms):
@@ -770,7 +779,7 @@ func _add_shades(level: Node3D, layer: int) -> void:
 	for g: MeshInstance3D in level.find_children("*", "MeshInstance3D", true, false):
 		var s := MeshInstance3D.new()
 		s.name = "Shade"
-		s.mesh = g.mesh
+		s.mesh = PlaceShades.of(g.mesh) if PlaceShades.of(g.mesh) else g.mesh
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		s.layers = layer
 		g.add_child(s)  # so it goes where its part goes
@@ -808,7 +817,11 @@ func _build(d: ShipData, files: ShipFiles) -> void:
 	_build_engines()
 	_build_lamps()
 	_build_surfaces()
-	_build_rooms()
+	_build_rooms()  # before the shadows, which are no parts of a room
+	for root: Node3D in [_levels[0], _rooms]:
+		if root:
+			for g: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+				PlaceShades.use(g)
 	_throttle = _level_mover(func(v: float) -> void: set_engine_level(&"main", v), 1.0)
 	_lift = _level_mover(func(v: float) -> void: set_engine_level(&"lift", v), 1.0)
 	_heat = _level_mover(_set_heat, INF)

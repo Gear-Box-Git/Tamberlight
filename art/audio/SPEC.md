@@ -68,6 +68,7 @@ Guns are dry and heavy, with the room or the open left to the reverb. No science
 | `step/water_walk.1-6`, `water_run.1-6`, `water_land.1-3` | shallow water, played like any other surface | Foot |
 | `swim/stroke.1-4`, `swim/splash.1-3`, `swim/under` | an arm through water; falling in; loop with the head under | Foot |
 | `foot/helmet_on`, `helmet_off`, `foot/fall.1-3` | seal, two latches and air; a body meeting the ground | Foot |
+| `suit/jet.1-3` | a puff of cold gas pushing someone who floats | Foot |
 | `tool/out`, `tool/away` | hand tool leaving and entering its holster | Foot |
 | `tool/beam`, `patch`, `cutter`, `drill`, `scan`, `med` | loops, one for each head, under load | World |
 | `weather/wind`, `weather/storm`, `weather/grit` | loops, stereo: wind; a dust storm; dust on a helmet or hull | Outside |
@@ -76,7 +77,7 @@ Guns are dry and heavy, with the room or the open left to the reverb. No science
 | `wick/warm`, `wick/glass` | loops: the drive taking hold; the thin note left when all else is off | Ship |
 | `wick/down.1-4` | one system running down, for each that stops | Ship |
 | `wick/snuffed`, `wick/arrive` | the rod cracking; the first pump starting after a crossing | Ship |
-| `wick/ember` | the ember settling: small ticks of cooling glass | Outside |
+| `wick/ember` | the ember settling: small ticks of cooling glass | Ship |
 | `seam/crack.1-3` | a hot seam of ore giving way, and its rubble | World |
 | `place/terminal`, `place/vent` | loops, placed: a screen's fan and hum; an air vent | World |
 

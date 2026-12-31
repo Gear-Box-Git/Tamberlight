@@ -7,8 +7,12 @@ const POOL := 3
 
 enum Kind { SPARKS, DUST, AIR }
 
+## Of the way to the camera, per metre, for what starts next. See VfxRoot.haze_between().
+var haze := 0.0
 var _all: Array[Array] = [[], [], []]
 var _left: Dictionary[GPUParticles3D, float] = {}
+## For those that go along with a moving ship: what gives its drawn position, and that position a frame ago.
+var _riding: Dictionary[GPUParticles3D, Array] = {}
 var _next: Array[int] = [0, 0, 0]
 
 
@@ -19,9 +23,10 @@ func _init() -> void:
 		_add(Kind.AIR, _air())
 
 
-## Metal on something hard. `gravity` is zero in free fall, where sparks fly straight.
-func sparks(at: Vector3, away: Vector3, strength: float, gravity: Vector3) -> void:
-	var p := _start(Kind.SPARKS, at, away, strength)
+## Metal on something hard. `gravity` is zero in free fall, where sparks fly straight. `ride` gives the drawn
+## position of the ship they come from, or they would be left behind by one under way.
+func sparks(at: Vector3, away: Vector3, strength: float, gravity: Vector3, ride := Callable()) -> void:
+	var p := _start(Kind.SPARKS, at, away, strength, ride)
 	if p:
 		(p.process_material as ParticleProcessMaterial).gravity = p.global_basis.inverse() * gravity
 
@@ -38,8 +43,8 @@ func dust(at: Vector3, up: Vector3, size: float, strength: float, colour: Color)
 
 
 ## White breath of a room's air rushing out. It spreads and is gone within two seconds.
-func air(at: Vector3, away: Vector3, size: float) -> void:
-	var p := _start(Kind.AIR, at, away, 1.0)
+func air(at: Vector3, away: Vector3, size: float, ride := Callable()) -> void:
+	var p := _start(Kind.AIR, at, away, 1.0, ride)
 	if p:
 		p.global_basis = p.global_basis.scaled(Vector3.ONE * size)
 
@@ -54,9 +59,12 @@ func materials() -> Array[ShaderMaterial]:
 func shift_origin(offset: Vector3) -> void:
 	for p in _left:
 		p.global_position += offset
+	for r: Array in _riding.values():
+		r[1] += offset
 
 
 func forget() -> void:
+	_riding.clear()
 	for p in _left:
 		_left[p] = 0.0
 		p.visible = false
@@ -68,15 +76,26 @@ func _process(delta: float) -> void:
 			_left[p] -= delta
 			if _left[p] <= 0.0:
 				p.visible = false
+				_riding.erase(p)
+	for p in _riding:
+		var now: Vector3 = _riding[p][0].call()
+		# A crossing or another frame takes the ship away from its sparks.
+		if now.distance_to(_riding[p][1]) < 1000.0:
+			p.global_position += now - _riding[p][1]
+		_riding[p][1] = now
 
 
-func _start(kind: Kind, at: Vector3, away: Vector3, strength: float) -> GPUParticles3D:
-	if not is_inside_tree() or strength <= 0.02 or away.length_squared() < 0.0001:
+func _start(kind: Kind, at: Vector3, away: Vector3, strength: float, ride := Callable()) -> GPUParticles3D:
+	if not is_inside_tree() or strength <= 0.02 or not at.is_finite() or not away.is_finite() or away.length_squared() < 0.0001:
 		return null
 	var p: GPUParticles3D = _all[kind][_next[kind]]
 	_next[kind] = (_next[kind] + 1) % POOL
 	_left[p] = p.lifetime * 1.2
+	_riding.erase(p)
+	if ride.is_valid():
+		_riding[p] = [ride, ride.call()]
 	p.global_transform = Transform3D(ShipVfx._level(away.normalized()), at)
+	(p.material_override as ShaderMaterial).set_shader_parameter("haze", haze)
 	p.amount_ratio = clampf(strength, 0.15, 1.0)
 	p.visible = true
 	p.restart()

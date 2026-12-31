@@ -49,9 +49,12 @@ func on_event(e: Dictionary) -> void:
 	if director.stage.places.has(id):
 		_place_door(id, director.stage.places[id], e["point"], e["open"])
 	elif _bases().has(id):
-		for p: Dictionary in _bases()[id].points():
-			if p.name == e["point"] and _bases()[id].point_open(p.name) != float(e["open"]):
-				_play("door/shop", _bases()[id].to_global(Place._v(p.at) + CHEST), _hall().loss_to(_bases()[id].global_position))
+		var site: Node3D = _bases()[id]
+		for p: Dictionary in site.points():
+			if p.name == e["point"] and site.point_open(p.name) != float(e["open"]):
+				var at := site.to_global(Place._v(p.at) + CHEST)
+				_press([at], false, _hall().loss_to(at))
+				_play("door/shop", at, _hall().loss_to(at))
 	elif director.stage.ships.has(id):
 		_ship_door(id, director.stage.ships[id], e["point"], e["open"])
 
@@ -151,8 +154,8 @@ func _ship_door(id: int, ship: ShipModel, point: String, goal: float) -> void:
 	_press(_panels(ship, d), d.seconds >= 6.0, loss.call())
 	if kind == RAMP and goal > 0.5 and d.airtight:
 		_play(SHIP["open"], ship.to_global(at), loss.call())  # the seal lets go first
-	if kind == SHIP and not d.airtight:
-		db = -4.0
+	if kind == SHIP: # one step from your ears, in a quiet cabin
+		db = -4.0 if d.airtight else -8.0
 	_begin(key, kind, ship, ship.to_global(at), goal, ship.door_open.bind(StringName(d.group)), loss, db, pitch)
 
 
@@ -219,7 +222,8 @@ func _press(buttons: Array[Vector3], lever: bool, loss: float) -> void:
 	for id: int in director.stage.people:
 		if director.stage.seats.has(id):
 			continue
-		var chest: Vector3 = director._game.call("transform_of", id) * CHEST
+		# As drawn, like the buttons: the game itself is a frame ahead, which is metres in flight.
+		var chest: Vector3 = director.stage.people[id].global_transform * CHEST
 		for b in buttons:
 			if chest.distance_to(b) < best:
 				best = chest.distance_to(b)
