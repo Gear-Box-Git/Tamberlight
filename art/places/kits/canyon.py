@@ -21,7 +21,7 @@ piece = KIT.piece
 STOREY = 3.0
 TERRACE_SLOPE = 0.13
 
-PLASTERS = ["#CDBFA6", "#B9A68C", "#A9A49A", "#8E9696", "#B08C70", "#976A54", "#D8D0C0", "#826051"]
+PLASTERS = ["#CDBFA6", "#BFA684", "#D2BC98", "#9C9A90", "#BC946E", "#A8694C", "#D8D0C0", "#96644C"]  # sand, cream and clay, and one grey
 
 
 def quad(m, mat, at, u, v, color=1.0):
@@ -36,8 +36,12 @@ def quad(m, mat, at, u, v, color=1.0):
 
 # ---------------------------------------------------------------- city blocks
 def pane(m, on, *a):
-    """Window. Dark ones are nearly black plaster, so a whole block draws with three materials."""
-    quad(m, "window_warm", *a) if on else quad(m, "plaster", *a, color=0.035)
+    """Window. Dark ones are nearly black plaster, so a whole block draws with few materials. Only a third of the
+    lit ones shine by day; the light in the others is too weak to see before dusk."""
+    if on:
+        x, y, z = np.asarray(a[0], float)
+        day = math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453 % 1 < 0.33
+    quad(m, "window_warm" if day else "window_dusk", *a, color=1.0 if day else 0.05) if on else quad(m, "plaster", *a, color=0.035)
 
 
 def _opening(m, at, rot, half, tall, frame, door=None, plain=False):
@@ -90,7 +94,7 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
     small = Mesh() if far else m
     x, y, z = at
     h = floors * STOREY + 0.6
-    brick = g.random() < 0.42
+    brick = g.random() < 0.3
     mat = "brick" if brick else "plaster"
     tone = 0.75 + 0.35 * g.random() if brick else None
     from ..kit.mesh import _rgb

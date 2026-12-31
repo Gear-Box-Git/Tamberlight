@@ -800,8 +800,9 @@ def row(m, x0, x1, y, z, rng, names, deep=1, depth=0.12, gap=0.012):
 def shelves(m, w, at, rng, names, n=4, h=2.3, rot=I3, low=0.25, bread=False):
     """Boarded shelf unit. `names` is one list of goods, or one per shelf from the bottom."""
     b = Mesh()
+    side = low + (n - 1) * (h - low - 0.1) / (n - 0.4) + 0.02  # the ends stop at the top shelf
     for s in (-1, 1):
-        plank(b, "timber_dark", (0.03, h, 0.36), (s * (w / 2 - 0.015), h / 2, 0), seed=int(rng.integers(6)))
+        plank(b, "timber_dark", (0.03, side, 0.36), (s * (w / 2 - 0.015), side / 2, 0), seed=int(rng.integers(6)))
     for i in range(n):
         y = low + i * (h - low - 0.1) / (n - 0.4)
         plank(b, "timber", (w - 0.06, 0.03, 0.36), (0, y - 0.015, 0), seed=int(rng.integers(6)))
