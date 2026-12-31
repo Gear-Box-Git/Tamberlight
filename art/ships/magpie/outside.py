@@ -43,8 +43,8 @@ def outside(ship, hull, sh, skin):
         if fine():
             out.join(W.bolts(parts.round_about(.56, 14), .020, .016), chain(T(0, y(34.92), -.25), BACK))
             out.join(P.tube([(.24, y(34.55), -.86), (.24, y(35.10), -1.00), (.24, y(35.16), -.72), (.24, y(34.95), -.62)], .026, STEEL, 12, .08))
-        out.join(skin.say("SECOND HELPING", 29.25, 1.02, .58, pal("#9A3322", .5), .31, False, 5, .12, W.CREAM, .10))
-        out.join(skin.say("SECOND HELPING", 29.25, 1.02, .58, pal("#9A3322", .5), .31, True, 6, .12, W.CREAM, .10))
+        out.join(skin.say("SECOND HELPING", 29.583, 1.02, .58, pal("#9A3322", .5), .295, False, 5, .12, W.CREAM, .10))
+        out.join(skin.say("SECOND HELPING", 29.217, 1.02, .58, pal("#9A3322", .5), .295, True, 6, .12, W.CREAM, .10))
         for port in (False, True):
             out.join(skin.say("31", 6.7, .25, .85, pal(W.CREAM, .55), .5, port, 8, .13))
     if fine():
@@ -475,7 +475,7 @@ def tail(ship, sh):
 
 def engines(ship, sh):
     out, z0 = ship.outside, .1
-    b = parts.bell(1.35, 2.1, .4, 80) if detail() < 2 else P.bell(1.35, 2.1, .4, "darkmetal", 3)
+    b = parts.bell(1.35, 2.1, .4, 72) if detail() < 2 else P.bell(1.35, 2.1, .4, "darkmetal", 3)
     out.join(b, chain(T(0, y(0), z0), BACK))
     ship.engine("engine_main_1", (0, y(0), z0), (0, -1, 0), 1.35, thrust=.8)
     out.join(P.lathe([(.60, -.32), (.98, -.10), (1.02, .02), (1.02, .30), (1.30, .55)], COPPER, 48), chain(T(0, y(1.9), z0), BACK))
@@ -509,7 +509,7 @@ def engines(ship, sh):
         out.join(W.nozzle(.46, .42, .4, (COPPER, "darkmetal")[i % 2], 40 if fine() else 20).at(x, y(s), -2.7))
         ship.engine(f"engine_lift_{i+1}", (x, y(s), -2.7), (0, 0, -1), .46, "lift")
         if fine():
-            out.join(P.lathe([(.44, -.016), (.44, 0), (.28, 0)], STEEL, 40).at(x, y(s), WZ-.395)).join(W.bolts(parts.round_about(.40, 14), .014, .012).turned("x", 180).at(x, y(s), WZ-.411))
+            out.join(P.lathe([(.44, -.016), (.44, 0), (.28, 0)], STEEL, 40).at(x, y(s), WZ-.395)).join(W.bolts(parts.round_about(.40, 14), .014, .012).turned("x", 180).at(x, y(s), WZ-.3945))
             out.join(P.box(.40, 1.1, .03, STEEL, .006, (sg*2.97, y(s), -1.300)))
             for k in range(6):                               # louvres
                 out.join(P.box(.34, .10, .010, DARK, 0).turned("x", 32).at(sg*2.97, y(s-.42+k*.17), -1.262))
@@ -557,7 +557,7 @@ def legs(ship, sh):
     for sg, n, c in ((1, "right", "green"), (-1, "left", "orange")):
         x = sg*2.94
         out.join(sh.box(c, 1.1, 3.7, .95, (x, y(8.0), -2.42), skip="z"))
-        out.join(well(x-.5, x+.5, y(6.2), y(9.8), -2.89, -2.0))
+        out.join(well(x-.5, x+.5, y(6.2), y(9.8), -2.89, -1.955))
         for k in (-1, 1):
             d = ship.part(f"gear_door_{n}_{'a' if k < 0 else 'b'}", (x+k*.55, y(8.0), -2.9))
             d.join(sh.box(c, .54, 3.68, .05, (-k*.275, 0, 0)))
@@ -592,7 +592,7 @@ def entry(ship, hull, skin):
         leaf.join(g.at(*back))
     ship.moves(leaf, "door_entry", turn=-100, axis="y", end=.4)
     x0, run = HULL.half_width(s, FLOOR)-.02, 3.1
-    W.airstair(ship, "step_entry", (x0, y(s), FLOOR), GROUND, .9, run, "door_entry")
+    W.airstair(ship, "step_entry", (x0, y(s), FLOOR), GROUND, .80, run, "door_entry", parts=3)
     ship.door("door_entry", (x0, y(s), FLOOR), (1.0, 2.05), ("lobby", "outside"), airtight=True, seconds=4)
     ship.solid((x0+.2, y(s), FLOOR+1.05), (.12, 1.0, 2.1), door="door_entry")
     ship.solid((x0-.1, y(s), FLOOR-.06), (.4, 1.0, .12), kind="floor")

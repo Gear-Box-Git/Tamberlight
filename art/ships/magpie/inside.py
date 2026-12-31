@@ -1,6 +1,9 @@
 """Rooms: engine room, hold, workshop, mess, lobby, nose, and the wheelhouse up the stair."""
 import numpy as np
 from shipkit import Mesh, T, chain, fine, fittings, parts, prims as P, rooms, rot
+from shipkit.print import printed
+from shipkit.soft import shelf
+from shipkit.things import coat, peg
 from shipkit.mats import BLACK, COPPER, DARK, GREY, RED, STEEL, YELLOW, pal
 from stray import patchwork as W
 from .hull import BAY, CAB, CABTOP, CEIL, DOOR, FLOOR, HULL, LOW, PORTS, Q, y
@@ -18,7 +21,7 @@ def hull_at(s, z, inset=.17, port=False):
 def rib(ship, s, z1, mat=YELLOW, r=.05):
     qs = np.linspace(Q(s, FLOOR), Q(s, z1-.03), 25)
     side = [HULL.point(s, q, -.17) for q in qs]
-    ship.inside.join(P.tube(side+[(-p[0], p[1], p[2]) for p in side[::-1]], r, mat, 14, .06))
+    ship.inside.join(P.tube(side+[(-p[0], p[1], p[2]) for p in side[::-1]], r, mat, 14, 0))
     for sg in (-1, 1):                                       # foot plates
         ship.inside.join(P.box(.16, .20, .014, mat, .003, (sg*(side[0][0]-.02), y(s), FLOOR+.007)))
 
@@ -164,7 +167,7 @@ def engine_room(ship, sh, kit):
     W.against(ship, W.toolbox(.5, .24, .24, W.RUST), 1.75, y(8.45), F, -90)
     kit["engine", False].box(8.25, -.30, W.extinguisher())
     for s in (5.2, 7.6):
-        W.light(ship, f"engine_{int(s)}", -.4 if s < 6 else .3, y(s), 1.58, True, 1.0, 6)
+        W.light(ship, f"engine_{int(s)}", -.4 if s < 6 else .3, y(s), 1.605, True, 1.0, 6)
 
 
 def skip(seed=7):
@@ -178,7 +181,7 @@ def skip(seed=7):
             m.join(P.box(.04, .02, .42, YELLOW, .003, (x, e*.358, .34)))
     for x in (-.42, .42):
         m.join(P.box(.12, .66, .10, DARK, .006, (x, 0, .05)))
-    for x, yy, z, a, g in ((-.28, .02, .34, 18, W.motor(.10, .30)), (.05, .14, .36, -30, W.motor(.08, .26)), (.32, -.05, .36, 74, W.coil(.15, pal(W.ORANGE))), (-.10, -.16, .40, 10, W.valve(.10, RED, .10)), (.28, .18, .42, 40, W.tin(.07, .16, W.GREEN))):
+    for x, yy, z, a, g in ((-.28, .02, .325, 18, W.motor(.10, .30)), (.05, .14, .325, -30, W.motor(.08, .26)), (.32, -.05, .325, 74, W.coil(.15, pal(W.ORANGE))), (-.10, -.16, .345, 10, W.valve(.10, RED, .10)), (.28, .18, .325, 40, W.tin(.07, .16, W.GREEN))):
         m.join(g.turned("z", a).at(x, yy, z))
     for k, (x, c) in enumerate(((-.42, COPPER), (-.36, STEEL), (.44, pal(W.GREEN)), (.10, STEEL))):       # pipe ends leaning on the rim
         q = [(x, .26, .15), (x+.05*k, -.26, .62), (x+.06*k, -.40, .74)]
@@ -192,8 +195,10 @@ def bellstand():
     """An engine bell waiting for an engine: mouth down on a timber pallet, chained."""
     m = W.boards(1.2, 1.2, .03, "x", 3, .14).at(0, 0, .115)
     for x in (-.52, 0, .52):
-        m.join(P.box(.10, 1.18, .10, pal("#6B4F33", .9), .008, (x, 0, .05)))
+        m.join(P.box(.10, 1.18, .1155, pal("#6B4F33", .9), .008, (x, 0, .05775)))
     m.join(W.nozzle(.50, .95, .4, COPPER, 48, False).at(0, 0, .163))
+    for a in (0, 90, 180, 270):                              # chocks under the lip
+        m.join(P.box(.16, .10, .055, pal("#6B4F33", .9), .004, (.47, 0, .150)).turned("z", a+45))
     m.join(P.lathe([(.195, 1.075), (.275, 1.078), (.275, 1.112), (.215, 1.116)], STEEL, 40)).join(P.cyl(.215, .022, pal("#9A7448", .9), 40, bevel=.004).at(0, 0, 1.108))
     m.join(W.bolts([(.247*np.cos(t), .247*np.sin(t), 1.112) for t in np.linspace(0, 2*np.pi, 13)[:-1]], .011, .010))
     for a in (45, 135, 225, 315):
@@ -217,6 +222,8 @@ def hold(ship, sh, kit):
     W.put(ship, bellstand(), -1.62, y(16.25), F, 0, (1.2, 1.2, 1.3))
     W.put(ship, skip(), 1.15, y(9.42), F, 0, (1.1, .75, .7))
     ins.join(sh.plate("hold").at(.3, y(17.35)-.055, 1.20))
+    for z in (1.10, 1.30):                                   # battens that carry the sign over the ribs
+        ins.join(P.box(1.76, .062, .03, "wood", .003, (.3, y(17.35)-.022, z)))
     for port in (False, True):                               # strap rails, turned into the wall at both ends
         k = kit["hold", port]
         r = [k.at(float(s), -.40, .10) for s in np.linspace(10.2, 16.0, 12)]
@@ -234,7 +241,7 @@ def hold(ship, sh, kit):
     kit["hold", False].box(16.25, .1, W.switchbox(.18, .30))
     ship.term("term_bay", tuple(hull_at(16.25, .1, .34)), "bay_top", (-1, 0, 0))
     ship.term("term_tanks", (-1.75, y(9.42), F+.9), "tanks", (1, 0, 0))
-    W.against(ship, W.machine(.85, .40, 1.5, pal(W.GREEN), 9, "tanks", CEIL-F), -2.24, y(9.42), F, 90, (.85, .40, 1.6))
+    W.against(ship, W.machine(.85, .40, 1.5, pal(W.GREEN), 9, "tanks"), -2.24, y(9.42), F, 90, (.85, .40, 1.6))
     kit["hold", False].box(17.05, -.35, W.extinguisher())
     for k, (x, s) in enumerate(((-1.75, 11), (1.75, 11), (-1.75, 15.2), (1.75, 15.2))):
         W.light(ship, f"hold_{k}", x, y(s), CEIL-.02, k % 2 == 0, .9, 7)
@@ -287,8 +294,23 @@ def mess(ship, sh, kit):
     ship.term("term_bunk", (-1.3, y(23.6), F+.7), "bunk", (1, 0, 0))
     ship.term("term_galley", (1.65, y(22.85), F+1.0), "galley", (-1, 0, 0))
     kit["mess", False].box(21.34, -.35, W.extinguisher(), .011)
-    W.light(ship, "mess", .2, y(21.9), CEIL, True, 1.3, 5)
-    W.light(ship, "mess_b", .4, y(23.6), CEIL, True, .9, 4)
+    W.light(ship, "mess", .2, y(21.9), CEIL, True, 2.0, 6)
+    W.light(ship, "mess_b", .4, y(23.6), CEIL, True, 1.7, 5)
+    ins.join(W.bulb().turned("x", -90).at(-1.56, y(24.4)-.0505, F+1.02))       # to read by in the lower bunk
+    ship.lamp("light_mess_bunk", (-1.56, y(24.05), F+1.02), "#FFC98A", .5, 2.5)
+    larder = W.locker(.86, 1.95, .34, pal(W.OCHRE, .6), 2)
+    larder.join(printed("patchwork", "w_dues", hold="tape", lean=2).at(-.21, -.3388, 1.33)).join(printed("patchwork", "w_kid", hold="tape", lean=-3).at(.20, -.3388, 1.36))
+    W.against(ship, larder, 1.14, y(21.0)+.088, F, 180, (.86, .36, 1.95))
+    for k, z in enumerate((F+1.52, F+1.94)):                 # pantry shelves on the forward wall
+        ins.join(shelf(1.0, .17).at(1.62, y(24.4)-.086, z))
+        x = 1.18
+        for j, (r, h, c) in enumerate(((.050, .14, W.CREAM), (.045, .11, W.RUST), (.055, .16, W.GREEN), (.045, .12, W.OCHRE), (.060, .10, W.BLUE), (.050, .15, W.CREAM), (.042, .11, W.TEAL))):
+            if (j+k) % 5:
+                ins.join(W.tin(r, h, c).at(x+r, y(24.4)-.172, z))
+            x += 2*r+.022
+    ins.join(printed("patchwork", "w_music", hold="four", lean=-1).at(1.22, y(24.4)-.0515, F+1.20))
+    for x, c in ((-1.13, W.BLUE), (-.60, W.OCHRE)):           # coats by the bunk
+        ins.join(P.box(.10, .05, .10, "wood", .004, (x, y(24.4)-.085, F+1.62))).join(peg().at(x, y(24.4)-.110, F+1.62)).join(coat(pal(c, .95), .80, 3).at(x, y(24.4)-.125, F+1.60))
 
 
 def lobby(ship, sh, kit):
@@ -317,7 +339,7 @@ def nose(ship, sh, kit):
     W.put(ship, W.console(1.5, pal(W.SLATE), seed=8), -.55, y(30.35), F, 0, (1.5, .5, .8))
     for n, dx, a in (("radar", -.36, 12), ("scan", .36, -12)):
         W.screen(ship, n, -.55+dx, y(30.6), F+1.02, 18, a, .44)
-    ins.join(P.seat(STEEL, pal(W.BLUE, .9), "leather").at(-.55, y(29.6), F))
+    ins.join(W.pilot_seat(STEEL, pal(W.BLUE, .9), "leather").at(-.55, y(29.6), F))
     ship.solid((-.55, y(29.55), F+.3), (.56, .56, .6), kind="furniture")
     ship.seat("seat_scanner", (-.55, y(29.6), F+.52), (-.55, y(29.68), F+1.24), "scanner")
     W.against(ship, W.machine(.9, .5, 1.7, pal(W.ORANGE), 15, "coil", up), 1.2, y(30.94), F, 0, (.9, .5, 1.8))
@@ -337,8 +359,14 @@ def wheelhouse(ship, sh, hole):
     X = 1.5
     d = W.Deck(ship)
     # floor with the stairwell; walls are the wheelhouse's own, drawn with the outside
-    holes = [(hole[2]+X, hole[3]+X, hole[0]-s0, hole[1]-s0)]
-    ins.join(W.panel((-X, y(s0), F), (1, 0, 0), (0, 1, 0), 2*X, s1-s0, holes, "deck"))
+    sd = 24.44                                               # the sheet starts past the mess wall
+    ins.join(W.panel((-X, y(sd), F), (1, 0, 0), (0, 1, 0), 2*X, s1-sd, [(hole[2]+X, hole[3]+X, hole[0]-sd, hole[1]-sd)], "deck"))
+    for e0, e1 in ((-1.68, -X), (X, 1.68)):                  # on under the walls, or the rooms below show at their foot
+        ins.add([(e0, y(sd), F), (e1, y(sd), F), (e1, y(30.6), F), (e0, y(30.6), F)], [(0, 1, 2, 3)], "deck")
+    x0, x1, ya, yb = hole[2], hole[3], y(hole[0]), y(hole[1])    # the stairwell is lined between ceiling and floor
+    for a, b in (((x0, ya), (x1, ya)), ((x1, ya), (x1, yb)), ((x1, yb), (x0, yb)), ((x0, yb), (x0, ya))):
+        low = LOW-(.2 if a[1] == b[1] == yb else .012)       # forward it runs down inside the wall to the nose
+        ins.add([(*b, low), (*a, low), (*a, F), (*b, F)], [(0, 1, 2, 3)], pal(W.SLATE, .7))
     for x0, x1, s_0, s_1 in ((-.55, 1.42, 24.45, 27.5), (-1.42, 1.42, 27.85, 28.55)):      # duckboards where people stand
         ins.join(W.boards(x1-x0, s_1-s_0, .014, "x", int(s_0), .15).at((x0+x1)/2, y((s_0+s_1)/2), F+.001))
     d._slab(-X, X, y(s0), y(s1), F-.06, [(hole[2], hole[3], y(hole[0]), y(hole[1]))], "floor")

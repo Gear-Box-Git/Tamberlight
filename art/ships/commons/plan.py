@@ -54,7 +54,9 @@ def windows(r):
 def fronts(r):
     """Shop windows on to the street, clear of the door and the stairwell."""
     out = []
-    for c in (r.door-r.dw/2-1.7, r.door+r.dw/2+1.7):
+    slide = 1 if r.door < (r.y0+r.y1)/2 else -1              # the open leaf stands beside the door on this side
+    for k in (-1, 1):
+        c = r.door+k*(r.dw/2+(r.dw+1.16 if k == slide else 1.7))
         if r.y0+1.2 < c < r.y1-1.2:
             out.append((c, 1.8, .95, 1.2))
     return out

@@ -49,7 +49,9 @@ def build():
     ship = Ship("commons", "Patchwork Union", LENGTH, GROUND, flies=("vtol",))
     ship.atlas, hull, sh, skin = paint()
     outside(ship, hull, sh, skin)
+    set_round(.40)
     inside(ship, sh)
+    set_round(.45)
     for lamp in ship.data["lamps"]:                          # big rooms, high ceilings
         if lamp["group"] == "cabin":
             lamp["energy"], lamp["range"] = round(lamp["energy"]*1.9, 2), round(lamp["range"]*1.15, 1)
