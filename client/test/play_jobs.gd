@@ -26,6 +26,7 @@ var _door := {} # a shut door to open first: {"place", "name", "at", "near", "un
 var _tried_doors := 0 # when, in ms, or 0 for not yet
 var _whole := true # the way last found goes all the way
 var _short := 0.0 # how far from there a way that is not whole ends
+var _within := [] # the ship whose hold the way must not leave, and half its width
 var _fights := false # this job is one of those
 var _asked := 0 # people named so far who had nothing to do with it
 var _path_to := Vector3.INF
@@ -614,6 +615,12 @@ func _look_for(to: Vector3, near: float) -> Array:
 	var cost := {Vector2i.ZERO: 0.0}
 	var from := {}
 	_round = _ships_between(to)
+	_within = [] # to something in the hold, the way stays in it
+	var ship: int = Game.ship_of(Game.local_state()["id"])
+	if boot.entities.ships.has(ship):
+		var inwards: Transform3D = boot.entities.ships[ship].global_transform.affine_inverse()
+		if absf((inwards * (boot.camera.global_position + _flat(to))).x) < 2.4:
+			_within = [inwards, 2.4]
 	var began := Time.get_ticks_msec()
 	while not open.is_empty() and Time.get_ticks_msec() - began < 5000:
 		while not open.has(least):
@@ -653,6 +660,8 @@ func _steps(c: Vector2i, from: Dictionary, at: Callable) -> Array:
 
 ## Knees, chest and head all get through. A ship is walked round, unless the way begins or ends under it.
 func _clear(a: Vector3, b: Vector3, up: Vector3) -> bool:
+	if not _within.is_empty() and absf((_within[0] * b).x) > _within[1]:
+		return false
 	for box: Array in _round:
 		var p: Vector3 = box[0] * b
 		if absf(p.x) < box[1] and absf(p.z) < box[2]:
