@@ -1215,7 +1215,7 @@ impl<S: Storage> Game<S> {
         }
         self.sight = self.list();
         // Spread out, so that players do not all look round on the same tick.
-        let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(5)).map(|(a, _)| *a).collect();
+        let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).map(|(a, _)| *a).collect();
         for who in looking {
             self.look_around(who);
         }
@@ -1419,7 +1419,7 @@ impl<S: Storage> Game<S> {
                 all.add(Kind::Crate, sight::still(id, pose));
             }
         }
-        all.finish(&self.world, self.tick);
+        all.finish(&self.world, &self.doors, self.tick);
         all
     }
 

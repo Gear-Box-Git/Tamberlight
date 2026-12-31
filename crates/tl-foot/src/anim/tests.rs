@@ -1397,3 +1397,127 @@ fn a_limp_favours_the_good_leg_without_sliding() {
     }
     faults.done();
 }
+
+/// Anything at any moment, with frames of any length, must still give whole rotations: Godot stops
+/// the game over one that is not.
+#[test]
+fn no_mixture_of_poses_breaks_the_numbers() {
+    let mut seed = 7u32;
+    let mut roll = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as f32 / u32::MAX as f32
+    };
+    let mut faults = Faults::default();
+    for (name, rig) in &rigs() {
+        for run in 0..40 {
+            let mut a = Animator::new(rig.clone());
+            let mut input = standing();
+            // Uneven, now and then missing or as steep as a wall.
+            let ground = |from: DVec3, reach: DVec3| {
+                let (x, z) = (from.x * 1.7, from.z * 2.3);
+                let y = from.y + reach.y * (0.5 + 0.4 * (x.sin() * z.cos()));
+                let n = DVec3::new(x.cos() * 2.0, (x + z).sin().abs() + 0.01, z.sin() * 2.0);
+                ((x * 3.0).sin() > -0.7).then_some((DVec3::new(from.x, y, from.z), n.normalize()))
+            };
+            for n in 0..250 {
+                let dt = [1.0 / 60.0, 1e-5, 0.1, 3.0 * roll()][(roll() * 4.0) as usize % 4];
+                if roll() < 0.2 {
+                    input.stance = [
+                        Stance::Stand,
+                        Stance::Crouch,
+                        Stance::Fall,
+                        Stance::Swim,
+                        Stance::Float,
+                        Stance::Seated,
+                        Stance::Climb,
+                    ][(roll() * 7.0) as usize % 7];
+                }
+                if roll() < 0.2 {
+                    use super::Down::*;
+                    input.down = [Up, Alive, Pressing, Still][(roll() * 4.0) as usize % 4];
+                }
+                if roll() < 0.2 {
+                    let gun = if roll() < 0.5 { RIFLE } else { PISTOL };
+                    input.gun = (roll() < 0.6).then_some(super::Gun {
+                        raised: roll(),
+                        aimed: roll(),
+                        ..gun
+                    });
+                }
+                if roll() < 0.2 {
+                    input.hurt.legs = [roll(), roll()];
+                    input.hurt.arms = [roll().round(), roll()];
+                }
+                if roll() < 0.2 {
+                    let speed = 6.0 * roll() * roll().round();
+                    input.vel =
+                        (DQuat::from_rotation_y(roll() as f64 * 6.3) * DVec3::NEG_Z) * speed as f64;
+                    input.tool = [
+                        ToolPose::None,
+                        ToolPose::Low,
+                        ToolPose::Aim,
+                        ToolPose::Patch,
+                    ][(roll() * 4.0) as usize % 4];
+                    input.reading = roll() < 0.3;
+                    (input.look_yaw, input.look_pitch) = (3.0 * roll() - 1.5, 3.0 * roll() - 1.5);
+                    let grip = |r: f32| Grip {
+                        pos: Vec3::new(r - 0.5, 0.3 + r, -0.4 * r),
+                        fingers: Vec3::NEG_Z,
+                        palm: Vec3::NEG_Y,
+                    };
+                    input.left_hand = (roll() < 0.3).then(|| grip(0.3));
+                    input.right_hand = (roll() < 0.3).then(|| grip(0.8));
+                    input.ladder = (roll() < 0.5).then_some(LADDER);
+                    input.floor_vel = DVec3::X * (roll().round() * 3.0) as f64;
+                    if roll() < 0.3 {
+                        let turn = [0; 3].map(|_| roll() as f64 * 6.3);
+                        input.rot =
+                            DQuat::from_euler(glam::EulerRot::XYZ, turn[0], turn[1], turn[2]);
+                    }
+                    if roll() < 0.1 {
+                        a.rebase(DQuat::from_rotation_x(roll() as f64 * 6.3), DVec3::X * 50.0);
+                    }
+                    if roll() < 0.3 {
+                        input.rot = DQuat::from_rotation_y(roll() as f64 * 6.3);
+                    }
+                }
+                input.pos += input.vel * dt as f64;
+                let pose = a.update(&input, &ground, dt);
+                let bad = pose
+                    .rot
+                    .iter()
+                    .position(|q| !q.is_finite() || (q.length_squared() - 1.0).abs() > 1e-4);
+                let what = || {
+                    format!(
+                        "run {run} frame {n}, dt {dt}, {:?}, {:?}",
+                        input.stance, input.down
+                    )
+                };
+                faults.check(bad.is_none(), || {
+                    let b = bad.unwrap();
+                    format!(
+                        "{name}, {}: {} is {:?}",
+                        what(),
+                        super::BONES[b].1,
+                        pose.rot[b]
+                    )
+                });
+                for m in [&pose.tool, &pose.slate] {
+                    faults.check(
+                        m.pos.is_finite() && (m.rot.length_squared() - 1.0).abs() < 1e-4,
+                        || format!("{name}, {}: a mount is {:?}", what(), m.rot),
+                    );
+                }
+                faults.check(pose.pos.iter().all(|p| p.is_finite()), || {
+                    format!("{name}, {}: a joint is nowhere", what())
+                });
+                if bad.is_some() {
+                    break;
+                }
+            }
+        }
+    }
+    faults.done();
+}

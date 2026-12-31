@@ -12,6 +12,10 @@ pub struct Place {
     pub points: Vec<Point>,
     pub spawns: Vec<Spawn>,
     pub volumes: Vec<Volume>,
+    /// Flat pieces of wall, floor and shut door that nobody can see through anywhere, facing along
+    /// their own Z. Files built before these were worked out have none.
+    #[serde(default)]
+    pub opaque: Vec<Block>,
 }
 
 /// A solid box.
