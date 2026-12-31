@@ -283,15 +283,13 @@ def tails(ship, wreck):
 def guns(ship):
     r = lambda y: HULL.point(S(y), .5)[2]+LIFT
     for name, x, y in (("fore_left", -10, 88), ("fore_right", 10, 88), ("mid", 0, -30), ("stern", 0, -116)):
-        O.turret(ship, name, (x, y, r(y)-(.3 if y > 44 else 0)), 7.5, (-1.7, 1.7), 5, facing=180 if name == "stern" else 0)
+        O.turret(ship, name, (x, y, r(y)-(.3 if y > 44 else 0)), 7.5, (-1.7, 1.7), 5, facing=180 if name == "stern" else 0,
+                 points=("turret "+name.replace("_", " "),))
     for name, y in (("belly_fore", 72), ("belly_aft", -122)):
-        O.turret(ship, name, (0, y, HULL.point(S(y), 0)[2]-LIFT), 6.5, (-1.4, 1.4), 4.4, down=True)
-    if detail() < 2:                                             # small fixed guns against missiles
-        for x in (-1, 1):
-            for y in (108, 30, -108):
-                z = r(y)
-                b = O.wedge((-.8, -1), (.8, 1), 0, 1.0, O.GREY, .3, .2).join(O.rotary(1.3).at(0, .6, .7))
-                ship.outside.join(b.at(x*(11 if y > 44 else 15.5), y, z-.2))
+        O.turret(ship, name, (0, y, HULL.point(S(y), 0)[2]-LIFT), 6.5, (-1.4, 1.4), 4.4, down=True, points=("turret "+name.replace("_", " "),))
+    if detail() < 2:                                             # small guns against missiles
+        for k, (y, x) in enumerate((y, x) for y in (108, 30, -108) for x in (1, -1)):
+            O.turret(ship, f"guard_{k+1}", (x*(11 if y > 44 else 15.5), y, r(y)-.15), 2.2, (0,), 1.3, facing=180 if y < 0 else 0, points=(f"guard {k+1}",))
 
 
 def details(ship, wreck):

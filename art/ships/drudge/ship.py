@@ -8,7 +8,7 @@ import math
 import numpy as np
 from drudge import harrow as H
 from drudge.harrow import CAST, BELLY, SHOULDER, SIDE, ROOF, YELLOW, SOOT, STEEL, section
-from shipkit import Ship, fittings as F, T, chain, detail, fine, prims as P, rot
+from shipkit import guns, Ship, fittings as F, T, chain, detail, fine, prims as P, rot
 from shipkit.mats import BLACK, DARK, GREY, RED, pal
 from shipkit.mesh import Mesh
 
@@ -905,4 +905,5 @@ def build():
     for s, n in ((1, "right"), (-1, "left")):
         ship.shape(f"runner_{n}", [(s*x, y, z) for x in (RX0, RX1) for y in (RY0, RY1) for z in (RZ0, RZ1)])
     ship.shape("engines", [(x, y, z) for x in (-2.8, 2.8) for y in (-18.5, -15.9) for z in (-4.3, 1.4)])
+    guns.turret(ship, "turret_1", (0, -9), "Gravel", 4, "Harrow")
     return ship

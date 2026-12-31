@@ -7,7 +7,7 @@ Sizes, lift engines and feet match data/ships/gannet.ron.
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, fittings as F, parts as K, rot, set_round
+from shipkit import guns, Atlas, Hull, Mesh, Ship, T, chain, detail, fine, fittings as F, parts as K, rot, set_round
 from shipkit.mats import BLACK, COPPER, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from wren import dray as D
 from wren.dray import P
@@ -1276,4 +1276,6 @@ def build():
         furnish(ship, Decks(ship, HULL))
         D.trim_unseen(ship.inside, (F1, F2, F3, F4, F5))
     ship.mark("cam_belly", (0, 0, -12.4))                    # the hand-landing view looks straight down from here
+    guns.turret(ship, "turret_1", (0, 17.2), "Pike Single", 6, "Dray", scale=1.45)
+    guns.turret(ship, "turret_2", (0, -15), "Pike Single", 6, "Dray", "down", scale=1.45)
     return ship

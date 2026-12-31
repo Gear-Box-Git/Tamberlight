@@ -2,7 +2,7 @@
 Sizes, feet and lift engines follow data/ships/evensong.ron."""
 import functools
 import numpy as np
-from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, prims as P, rot, set_round
+from shipkit import guns, Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, prims as P, rot, set_round
 from linnet import calloway as C
 
 LENGTH, ORIGIN, GROUND = 43.0, 20.5, -4.28
@@ -290,4 +290,5 @@ def build():
     if fine():                                                       # the box hangs under the turn of the hull on two brass stays
         for d in (-.07, .07):
             ship.outside.join(C.pipe([(x-.19, Y(26.15)+d, GROUND+1.82), (x-.19, Y(26.15)+d, z+.10)], .014, C.BRASS, ends=(True, False)))
+    guns.turret(ship, "turret_1", (0, 2.15), "Fine Line", 5, "Calloway")
     return C.finish(ship)

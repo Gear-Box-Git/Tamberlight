@@ -3,7 +3,7 @@ in the keels, so the guests feel nothing. Sizes, feet and lift engines follow da
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, prims as P, rooms, rot, set_round
+from shipkit import guns, Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, prims as P, rooms, rot, set_round
 from shipkit.mats import DARK, pal
 from linnet import calloway as C
 
@@ -974,4 +974,6 @@ def build():
     if fine():
         door_post(ship)
         undersides(ship)
+    for k, (y, side) in enumerate(((22.5, "up"), (-22.5, "down"))):
+        guns.turret(ship, f"turret_{k+1}", (0, y), "Fine Line", 6, "Calloway", side, scale=1.25)
     return C.finish(ship)

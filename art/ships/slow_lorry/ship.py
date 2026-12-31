@@ -2,7 +2,7 @@
 import functools
 import math
 import numpy as np
-from shipkit import Ship, T, chain, detail, fine, prims as P, rot
+from shipkit import guns, Ship, T, chain, detail, fine, prims as P, rot
 from shipkit.mats import DARK, RED, STEEL, pal
 from shipkit.mesh import Mesh
 from shipkit.paint import Region
@@ -546,4 +546,6 @@ def build():
             if p.where == "outside" and p.f and p.name != "hull" and not p.name.startswith("cargo"):
                 names = [m for _, m, _, _ in p.f if m != "paint"]
                 p.f = [(i, max(set(names), key=names.count), s, None) for i, _, s, _ in p.f]
+    for k, (at, side) in enumerate((((2.4, 84), "up"), ((0, 0), "down"), ((0, -79), "up"))):
+        guns.turret(ship, f"turret_{k+1}", at, "Bolt Driver", 6, "Harrow", side, scale=1.5)
     return ship

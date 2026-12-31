@@ -4,7 +4,7 @@ Numbers follow data/ships/conger.ron: lift engines at (2.52, +-5.4), feet at 9.3
 """
 import functools
 import numpy as np
-from shipkit import Hull, Ship, T, chain, detail, prims as P, rot, set_round
+from shipkit import guns, Hull, Ship, T, chain, detail, prims as P, rot, set_round
 from fry import reef as R
 
 LENGTH, ORIGIN, GROUND = 30.0, 13.6, -3.36
@@ -119,6 +119,7 @@ def build():
         ship.shape("wing_"+w, [WING.point(c, t, 0, u, sd) for t in (.1, .55, 1) for c in (.02, .3, .98) for u in (1, -1)])
     if not detail():
         furnish(ship)
+    guns.turret(ship, "turret_1", (0, 1.5), "Quill", 4, "Reefwright")
     return ship
 
 

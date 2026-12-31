@@ -6,7 +6,7 @@ Doors, windows, rails and steps are the same size as on the small ships.
 """
 import functools
 import numpy as np
-from shipkit import Hull, Ship, T, chain, detail, prims as P, rot, set_round
+from shipkit import guns, Hull, Ship, T, chain, detail, prims as P, rot, set_round
 from fry import reef as R
 
 LENGTH, ORIGIN, GROUND = 140.0, 64.0, -8.98
@@ -174,6 +174,8 @@ def rooms(ship):
     for n, hall, at in (("canteen", "fore", 84.5), ("cabin_a", "fore", 93.8), ("cabin_b", "fore", 100.2), ("sickbay", "fore", 83.2), ("wetlab", "fore", 92.2),
                         ("drylab", "fore", 100), ("maproom", "aft", 55.5), ("workshop", "aft", 43), ("samples", "aft", 55.5), ("suits", "aft", 43)):
         L("door_"+n, hall, n, 1.2, 2.05, at=at)
+    for k, (at, side) in enumerate(((23.3, "up"), (0, "down"), (-23.3, "up"))):
+        guns.turret(ship, f"turret_{k+1}", (0, at), "Quill", 6, "Reefwright", side, scale=1.2)
     return ins
 
 

@@ -2,7 +2,7 @@
 wings with a tank pod at each elbow, and one tall fin."""
 import functools
 import numpy as np
-from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, parts as K, prims as P, rooms, rot, set_round
+from shipkit import guns, Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, parts as K, prims as P, rooms, rot, set_round
 from shipkit.mats import BLACK, DARK, STEEL, pal
 from arc_44 import fitout as R, volt as V
 
@@ -227,6 +227,7 @@ def legs(ship, skin):
 # ---------------------------------------------------------------- rooms
 def side_frame(s, z, sg, back=0.0):
     """On the side wall of a room at height z, looking inboard."""
+    guns.turret(ship, "turret_1", (0, 1.5), "Lash", 4, "Halloran")
     return R.panel_frame((sg*(rooms._hw(HULL, s, z, .14)-back), y(s), z), (-sg, 0, 0))
 
 
