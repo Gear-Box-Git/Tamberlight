@@ -5,7 +5,7 @@ use glam::DVec3;
 use std::cell::Cell;
 use serde_json::{json, Value};
 use tl_core::msg::{GameEvent, TowerLine};
-use tl_core::{EntityId, FrameId, Pose};
+use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_sim::{berths, mated, pads, ports, ship_docks};
 use tl_world::body;
 use tl_world::data::Kind;
@@ -143,8 +143,19 @@ fn tower_at(view: &View, here: &str) -> i64 {
     [body::CORRIN, body::VANTRY].into_iter().chain(docks).find(named).map_or(-1, i64::from)
 }
 
+/// A ship with a course set is measured from the star, even in her hangar. For names, towers and pads she is
+/// still at the port.
+fn at_port(view: &View, at: Pose) -> Pose {
+    if at.frame != FrameId::System {
+        return at;
+    }
+    let near = tl_sim::frame_for(view.world(), &at, false, Tick((view.now() / TICK_DT) as u64));
+    view.seen_from(at, near).unwrap_or(at)
+}
+
 /// Its name, and its id on the map.
 pub fn where_is(view: &View, at: Pose) -> (String, String) {
+    let at = at_port(view, at);
     let frame = view.outside(at, 0).map(|p| p.frame);
     let id = match frame {
         Some(FrameId::Body(body::CORRIN_RIM)) => Some(body::CORRIN),
@@ -161,29 +172,59 @@ pub fn map_id(body: u16, name: &str) -> String {
     key.to_lowercase().split(' ').next().unwrap_or_default().into()
 }
 
+/// The body of a port, a moon or an outpost, by its key in `data/jobs`.
+fn port(view: &View, key: &str) -> Option<u16> {
+    let named = |b: &&tl_world::data::Body| match b.id {
+        body::CORRIN => key == "corrin",
+        _ => b.name.to_lowercase() == key.replace('_', " "),
+    };
+    let built = || tl_sim::scene().iter().find(|b| b.name == key).map(|b| b.pose.frame);
+    view.bodies().iter().find(named).map(|b| b.id).or_else(|| if let FrameId::Body(b) = built()? { Some(b) } else { None })
+}
+
+/// Puts where the job in hand goes, then the course, before the nearest places in `all`, however many are
+/// nearer. `course` is the name of a body, and `job` the key of a port.
+pub fn mark_the_way(view: &View, at: Pose, course: Option<&str>, job: Option<&str>, all: &mut Vec<Value>) {
+    let job = job.and_then(|key| port(view, key));
+    let course = course.and_then(|n| view.bodies().iter().find(|b| b.name == n)).map(|b| b.id);
+    // From another world a town and its moon are one point in the sky, so one name is enough.
+    let same = job == Some(body::VANTRY) && where_is(view, at).1 != "oru";
+    let mut way: Vec<Value> = vec![];
+    for b in view.bodies().iter().filter(|b| [job, course].contains(&Some(b.id))) {
+        let Some((_, mut it)) = marker(view, at, b).filter(|_| !(same && b.id == body::ORU)) else { continue };
+        it["goal"] = true.into();
+        if job == Some(b.id) {
+            it["tone"] = "good".into();
+        }
+        way.insert(if job == Some(b.id) { 0 } else { way.len() }, it);
+    }
+    all.retain(|m| !(same && m["name"] == "Oru") && way.iter().all(|w| w["name"] != m["name"]));
+    all.splice(0..0, way);
+}
+
+/// Where a body is and how far. Nothing when it is right here.
+fn marker(view: &View, at: Pose, b: &tl_world::data::Body) -> Option<(f64, Value)> {
+    let away = view.seen_from(at, FrameId::Body(b.id))?.pos.length();
+    if away < HERE {
+        return None;
+    }
+    let (pos, _) = view.draw_pose(View::body_origin(b.id))?;
+    // A point 100 million km off would be lost to rounding, so mark the way there instead.
+    let (eye, _) = view.draw_pose(at)?;
+    let mark = eye + (pos - eye).normalize_or(DVec3::NEG_Z) * away.min(10_000.0);
+    Some((away, json!({ "name": b.name, "tone": "", "distance": (away - surface(b.kind, b.radius)).max(0.0), "position": { "Vector3": [mark.x, mark.y, mark.z] } })))
+}
+
 /// Ports and moons, nearest first. A port shows only once you are at its moon.
 fn markers(view: &View, at: Pose) -> Value {
     let (_, here) = where_is(view, at);
-    let mut found: Vec<(f64, Value)> = vec![];
-    for b in view.bodies() {
-        let wanted = match b.kind {
-            Kind::Moon => b.id != body::ORU || here != "oru",
-            Kind::Station => b.id != body::CORRIN_RIM,
-            Kind::Site => here == "oru",
-            Kind::Star | Kind::Giant => false,
-        };
-        let Some(from) = view.seen_from(at, FrameId::Body(b.id)) else { continue };
-        let away = from.pos.length();
-        if !wanted || away < HERE {
-            continue;
-        }
-        let Some((pos, _)) = view.draw_pose(View::body_origin(b.id)) else { continue };
-        // A point 100 million km off would be lost to rounding, so mark the way there instead.
-        let Some((eye, _)) = view.draw_pose(at) else { continue };
-        let way = (pos - eye).normalize_or(DVec3::NEG_Z) * away.min(10_000.0);
-        let mark = eye + way;
-        found.push((away, json!({ "name": b.name, "tone": "", "distance": (away - surface(b.kind, b.radius)).max(0.0), "position": { "Vector3": [mark.x, mark.y, mark.z] } })));
-    }
+    let wanted = |b: &&tl_world::data::Body| match b.kind {
+        Kind::Moon => b.id != body::ORU || here != "oru",
+        Kind::Station => b.id != body::CORRIN_RIM,
+        Kind::Site => here == "oru",
+        Kind::Star | Kind::Giant => false,
+    };
+    let mut found: Vec<_> = view.bodies().iter().filter(wanted).filter_map(|b| marker(view, at, b)).collect();
     found.sort_by(|a, b| a.0.total_cmp(&b.0));
     found.into_iter().take(4).map(|f| f.1).collect()
 }
@@ -202,7 +243,7 @@ mod tests {
     use super::*;
     use glam::DQuat;
     use tl_core::msg::EntityState;
-    use tl_core::{Tick, Velocity};
+    use tl_core::Velocity;
 
     fn ship_at(frame: u16, pos: DVec3) -> View {
         let mut v = View::default();
@@ -227,6 +268,42 @@ mod tests {
         assert!(names.contains(&"Oru") && !names.contains(&"Vantry") && !names.contains(&"Corrin Ring"), "{names:?}");
         let out = shown(&Nav::default(), &ship_at(body::VANTRY, DVec3::new(0.0, 4_000.0, 0.0)));
         assert_eq!((&out["place"], &out["here"], &out["markers"][0]["name"]), (&json!("Vantry"), &json!("oru"), &json!("Vantry")));
+    }
+
+    /// Setting a course in the hangar took the tower away, and with it the only way out.
+    #[test]
+    fn a_ship_with_a_course_can_still_call_the_tower() {
+        let mut v = ship_at(body::CORRIN, DVec3::Z * 700.0);
+        let at = v.seen_from(v.pose(EntityId(1)).unwrap(), FrameId::System).unwrap();
+        v.spawn(EntityState { id: EntityId(1), pose: at, vel: Velocity::default(), ship: None, person: None }, Tick(0));
+        let mut nav = Nav::default();
+        let out = shown(&nav, &v);
+        assert_eq!((&out["place"], &out["here"], &out["tower"]), (&json!("Corrin Ring"), &json!("corrin"), &json!(5)));
+        nav.asked(body::CORRIN, Some(1));
+        nav.hear(&GameEvent::Tower { station: body::CORRIN, line: TowerLine::Cleared { pad: 0 } });
+        assert_eq!(shown(&nav, &v)["landing"]["state"], "cleared");
+    }
+
+    /// Five stations are nearer to Corrin than Oru is, and a player who had set a course to Oru saw no mark for it.
+    #[test]
+    fn where_you_are_going_is_marked_however_far() {
+        tl_world::set_outposts(true);
+        let v = ship_at(body::CORRIN, DVec3::Z * 15_000.0);
+        let seen = |job: Option<&str>, course: &str| {
+            let mut out = shown(&Nav::default(), &v);
+            let all = out["markers"].as_array_mut().unwrap();
+            mark_the_way(&v, v.pose(EntityId(1)).unwrap(), Some(course), job, all);
+            assert!((4..=6).contains(&all.len()));
+            let goals = all.iter().filter(|m| m["goal"] == true);
+            goals.map(|m| m["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        assert_eq!(seen(None, ""), [""; 0]);
+        assert_eq!(seen(None, "Oru"), ["Oru"]);
+        assert_eq!(seen(Some("vantry"), ""), ["Vantry"], "with no course at all");
+        assert_eq!(seen(Some("vantry"), "Hale"), ["Vantry", "Hale"]);
+        for (key, name) in [("corrin", "Corrin Ring"), ("ostrell_picket", "Picket 9"), ("ostrell_bastion", "Ostrell Bastion"), ("hale", "Hale")] {
+            assert_eq!(seen(Some(key), ""), [name]);
+        }
     }
 
     #[test]

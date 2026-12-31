@@ -181,7 +181,12 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
         && a.landing.is_some() == b.landing.is_some()
         && a.docking.map(|d| d.let_go) == b.docking.map(|d| d.let_go)
         && a.held == b.held
-        && a.burn.is_some() == b.burn.is_some()
+        && match (&a.burn, &b.burn) {
+            // Another course may have been set meanwhile.
+            (Some(a), Some(b)) => a.to.distance(b.to) < 100.0,
+            (None, None) => true,
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -198,6 +203,19 @@ mod tests {
     }
     fn in_system(world: &World, s: &ShipState, tick: Tick) -> (Pose, Velocity) {
         world.change_frame(&s.pose, &s.vel, FrameId::System, tick).unwrap()
+    }
+
+    /// A player who changed the course from Hale to Oru was shown the way to Hale.
+    #[test]
+    fn another_course_is_not_the_same_ship() {
+        let (world, spec) = (World::current(), ShipSpec::tern());
+        let to = |body: u16| {
+            let mut s = ship(FrameId::Body(body::CORRIN), DVec3::Z * 9_000.0);
+            crate::plot_burn(&world, &mut s, &spec, body, Tick(0)).unwrap();
+            s
+        };
+        assert!(ships_agree(&to(body::HALE), &to(body::HALE)));
+        assert!(!ships_agree(&to(body::HALE), &to(body::VANTRY)));
     }
 
     #[test]
