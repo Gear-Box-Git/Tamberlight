@@ -17,6 +17,16 @@ pub struct Market {
     minute: i64,
 }
 
+/// What a save keeps of a [`Market`]: everything but the spec, so that new prices in `data/market`
+/// also reach worlds that are already running.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MarketState {
+    places: BTreeMap<String, PlaceState>,
+    shipments: Vec<Shipment>,
+    next_shipment: u64,
+    minute: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct PlaceState {
     till: i64,
@@ -94,6 +104,55 @@ impl Market {
             }
         }
         out
+    }
+
+    pub fn state(&self) -> MarketState {
+        let places = self.spec.places.iter().map(|p| p.key.clone()).zip(self.places.iter().cloned()).collect();
+        MarketState { places, shipments: self.shipments.clone(), next_shipment: self.next_shipment, minute: self.minute }
+    }
+
+    /// Opens a saved market with the spec of today. Shops and shelves that are new open stocked, and
+    /// what lay on those that are gone is written off. Commit the entries, if any, before trading.
+    pub fn resume(spec: MarketSpec, mut saved: MarketState) -> (Self, Vec<Entry>) {
+        let mut m = Self::new(spec);
+        (m.next_shipment, m.minute) = (saved.next_shipment, saved.minute);
+        let mut out = vec![];
+        for (p, now) in m.spec.places.iter().zip(&mut m.places) {
+            let was = saved.places.remove(&p.key);
+            if was.is_none() {
+                pay(&mut out, world(), till(&p.key), now.till);
+            }
+            let mut was = was.unwrap_or_else(|| PlaceState { till: now.till, stock: BTreeMap::new(), carry: BTreeMap::new() });
+            for (good, kg) in &mut now.stock {
+                match was.stock.remove(good) {
+                    Some(old) => {
+                        // A shelf may have shrunk, and prices only make sense up to its room.
+                        let room = p.shelves.iter().find(|s| s.good == *good).map_or(old, |s| s.room);
+                        *kg = old.min(room);
+                        carry(&mut out, warehouse(&p.key), world(), good, old - *kg);
+                    }
+                    None => carry(&mut out, world(), warehouse(&p.key), good, *kg),
+                }
+            }
+            for (good, kg) in was.stock {
+                carry(&mut out, warehouse(&p.key), world(), &good, kg);
+            }
+            (now.till, now.carry) = (was.till, was.carry);
+        }
+        for (key, was) in saved.places {
+            pay(&mut out, till(&key), world(), was.till);
+            for (good, kg) in was.stock {
+                carry(&mut out, warehouse(&key), world(), &good, kg);
+            }
+        }
+        for s in saved.shipments {
+            if m.index(&s.to).and_then(|i| m.shelf(i, &s.good).map(drop)).is_ok() {
+                m.shipments.push(s);
+            } else {
+                carry(&mut out, freight(), world(), &s.good, s.kg);
+            }
+        }
+        (m, out)
     }
 
     /// Runs `change` on a copy and keeps the copy only if `commit` accepts its entries.

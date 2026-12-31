@@ -10,6 +10,8 @@ const DOOR_REACH := 2.0
 const SEAT_REACH := 1.3
 ## From the feet to a button on a hull, which hangs at chest height.
 const BUTTON_REACH := 2.4
+## The server lets people trade up to 4 m apart.
+const TRADE_REACH := 3.0
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
 ## Which tower answers, by map id.
@@ -18,6 +20,8 @@ const TOWERS := {"corrin": 5, "oru": 7}
 var entities: Node3D
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
 var use := {}
+var _me := -1
+var _trade := false # shops and trade are switched on here
 
 
 func _init(all: Node3D) -> void:
@@ -27,6 +31,8 @@ func _init(all: Node3D) -> void:
 ## The prompts to show. `me` is `Game.local_state()`, `ship` the ship around you or -1.
 func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Array:
 	use = {}
+	_me = me.get("id", -1)
+	_trade = me.get("deals", {}).get("open", false)
 	if me["context"] == "pilot":
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
 		if TOWERS.has(me.get("here", "")) and not me["landing"].get("state", "") in ["asked", "queued", "cleared"]:
@@ -89,6 +95,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words}
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
+			elif p["kind"] == "terminal":
+				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
 			out.append(t)
@@ -109,7 +117,13 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"])})
 	if hands_free:
 		for id: int in entities.crates:
+			if entities.crates[id] is CargoCrate and entities.crates[id].edge >= CargoCrate.FREIGHT_EDGE:
+				continue # a tonne; dock hands shift those
 			out.append({"at": entities.nodes[id].global_position, "reach": CRATE_REACH, "text": "Pick up the crate", "action": {"type": "PickUp", "item": id}})
+	if _trade:
+		for id: int in entities.people:
+			if id != _me:
+				out.append({"at": entities.people[id].global_position, "reach": TRADE_REACH, "text": "Trade with them", "action": {"type": "Deal", "value": {"type": "Swap", "with": id}}})
 	return out
 
 
@@ -124,6 +138,8 @@ func _point_words(p: Dictionary, place: Place) -> String:
 			return "Sit down"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
+			return "Buy and sell"
 	return ""
 
 

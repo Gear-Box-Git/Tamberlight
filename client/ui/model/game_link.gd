@@ -280,6 +280,10 @@ func on_event(e: Variant) -> void:
 		"Tower":
 			var at := int(b.get("station", 5))
 			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
+		"SwapAsked":
+			state.notice.emit("%s would like to trade. Walk up to them to answer." % names.get(int(b["by"]), "Someone"), "")
+		"SwapOver":
+			state.notice.emit("The trade is done" if b["done"] else "The trade was called off", "good" if b["done"] else "")
 		"Paid":
 			state.take({"money": b["balance"]})
 			var log: Array = state.money_log.duplicate()

@@ -22,6 +22,7 @@ pub enum Stage {
     Landed,
 }
 
+const JOB: &str = "first_delivery";
 const PLOT: &str = "plotting a burn";
 /// The hangar door takes 14 seconds.
 const DOOR_TICKS: u64 = 15 * TICK_HZ as u64;
@@ -51,7 +52,7 @@ pub struct Pilot {
     cleared: Option<u16>,
     queued: Option<u16>,
     pending: Option<(u32, &'static str, u64)>,
-    wait_until: u64,
+    pub(crate) wait_until: u64,
 }
 
 impl Default for Pilot {
@@ -161,11 +162,12 @@ impl Pilot {
                 }
                 GameEvent::Jobs { offers, active, balance } => {
                     self.balance = Some(balance);
-                    self.offers = offers;
-                    self.job = active.first().map(|j| j.id);
-                    self.job_stage = active.first().map(|j| j.stage);
+                    let ours = active.iter().find(|j| j.key == JOB);
+                    self.offers = offers.into_iter().filter(|j| j.key == JOB).collect();
+                    self.job = ours.map(|j| j.id);
+                    self.job_stage = ours.map(|j| j.stage);
                 }
-                GameEvent::JobChanged { job, stage, .. } => (self.job, self.job_stage) = (Some(job), Some(stage)),
+                GameEvent::JobChanged { job, stage, .. } if self.job == Some(job) || self.offers.iter().any(|o| o.id == job) => (self.job, self.job_stage) = (Some(job), Some(stage)),
                 GameEvent::Paid { amount, balance } => {
                     if self.balance.is_some_and(|b| b + amount != balance) {
                         self.faults.push(format!("paid {amount} but balance went from {:?} to {balance}", self.balance));

@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_hands()
 	_fighting()
 	_clothes()
+	_sitting()
 	await _course()
 	print("FAILED: %d" % failed if failed else "all passed")
 	quit(1 if failed else 0)
@@ -189,6 +190,23 @@ func _clothes() -> void:
 		rig.free()
 
 
+func _sitting() -> void:
+	var rig := _rig()
+	var pack: Array = rig.get_skeleton().find_children("pack*", "MeshInstance3D", true, false)
+	var shown := func(stance: int) -> bool:
+		rig.set_motion(Vector3.ZERO, Basis.IDENTITY, Vector3.ZERO, stance, 0.0, 0.0)
+		for i in 40:
+			rig.advance(DT)
+		return pack.any(func(m): return m.visible)
+	var before: bool = shown.call(0)
+	var seated: bool = shown.call(6)
+	var skeleton: Skeleton3D = rig.get_skeleton()
+	var hips := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("pelvis"))).origin
+	check(absf(hips.z) < 0.05 and hips.y > 0.5, "sits with the hips over the seat (%s)" % hips)
+	check(before and not seated and shown.call(0), "the pack comes off to sit and goes back on")
+	rig.free()
+
+
 func _footfalls() -> void:
 	var rig := _rig()
 	steps.clear()
@@ -303,7 +321,7 @@ func _course() -> void:
 	go.call(Vector3.UP, 0.5)
 	check(w.stance() == 5, "floats in the zero-g box")
 	w.place(Course.CHAIR + Vector3(0, 0, -1), 0.0)
-	w.sit(Course.CHAIR + Vector3(0, 0, -0.4))
+	w.sit(Course.CHAIR)
 	check(w.stance() == 6, "sits")
 	w.leave()
 	at = go.call(Vector3.ZERO, 0.5)

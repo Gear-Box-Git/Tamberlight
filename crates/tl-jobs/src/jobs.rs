@@ -5,7 +5,7 @@ use std::{
     fmt,
 };
 use tl_core::{msg::{GameEvent, JobCard, Refusal}, AccountId, ItemId, TxId};
-use tl_ledger::{derive_id, npc_account, Batch, Entry, Holder, Ledger, LedgerError, Outcome, Place, RecordChange, Storage, MINT, SCRAP};
+use tl_ledger::{derive_id, npc_account, Batch, Entry, Holder, Ledger, LedgerError, Outcome, Place, RecordChange, Storage, AWAY, MINT, SCRAP};
 
 pub const KIND_JOB: &str = "job";
 pub const KIND_ITEM: &str = "item";
@@ -153,10 +153,11 @@ pub struct Jobs<S> {
     pub(crate) shares: BTreeMap<u64, ShareOwed>,
     pub(crate) listings: BTreeMap<u64, Listing>,
     pub(crate) orders: BTreeMap<u64, Order>,
-    notices: Vec<Notice>,
+    pub(crate) notices: Vec<Notice>,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
     offer_all: bool,
+    offer_trials: bool,
     /// The last day clients were topped up.
     topped_up: u64,
 }
@@ -177,6 +178,7 @@ impl<S: Storage> Jobs<S> {
             notices: Vec::new(),
             loaded: None,
             offer_all: false,
+            offer_trials: false,
             topped_up: 0,
         };
         j.ready()?;
@@ -191,8 +193,9 @@ impl<S: Storage> Jobs<S> {
         Ok(j)
     }
 
-    /// Reads everything again after a storage failure left it unclear what was saved.
-    pub(crate) fn ready(&mut self) -> Result<(), JobError> {
+    /// Reads everything again after a storage failure left it unclear what was saved. Every change does
+    /// this first; call it before only looking.
+    pub fn ready(&mut self) -> Result<(), JobError> {
         if self.ledger.needs_reload() {
             self.ledger.reload()?;
         }
@@ -261,6 +264,10 @@ impl<S: Storage> Jobs<S> {
     pub fn offer_all(&mut self, yes: bool) {
         self.offer_all = yes;
     }
+    /// Also offers work marked `trial`, on a server that previews it.
+    pub fn offer_trials(&mut self, yes: bool) {
+        self.offer_trials = yes;
+    }
 
     // Reading
 
@@ -291,6 +298,10 @@ impl<S: Storage> Jobs<S> {
         std::mem::take(&mut self.notices)
     }
 
+    pub(crate) fn tell(&mut self, n: Notice) {
+        self.notices.push(n);
+    }
+
     fn offer_id(&self, def: &str, who: AccountId, p: &Player) -> u64 {
         let n = p.taken.get(def).copied().unwrap_or(0);
         // 63 bits, because Godot's whole numbers are signed.
@@ -306,7 +317,7 @@ impl<S: Storage> Jobs<S> {
             .filter(|(key, d)| {
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
-                let ready = self.offer_all || (d.open && p.trust(&d.client) >= d.trust);
+                let ready = self.offer_all || ((d.open || d.trial && self.offer_trials) && p.trust(&d.client) >= d.trust);
                 ready && !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
@@ -328,7 +339,7 @@ impl<S: Storage> Jobs<S> {
         if let Some(p) = self.players.get(&who) {
             return Ok(p.first_ship);
         }
-        if who == MINT || who == SCRAP || self.content.clients.keys().any(|k| npc_account(k) == who) {
+        if matches!(who, MINT | SCRAP | AWAY) || self.content.clients.keys().any(|k| npc_account(k) == who) {
             return Err(Refusal::NotAllowed.into());
         }
         let n = self.content.new_player.clone();
@@ -372,7 +383,7 @@ impl<S: Storage> Jobs<S> {
         Ok(amount)
     }
 
-    fn ship(&self, id: ItemId) -> Result<(), JobError> {
+    pub(crate) fn ship(&self, id: ItemId) -> Result<(), JobError> {
         match self.items.get(&id).map(|i| &i.kind) {
             Some(ItemKind::Ship { .. }) => Ok(()),
             _ => Err(Refusal::Gone.into()),

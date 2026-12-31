@@ -149,6 +149,23 @@ class Places(unittest.TestCase):
                             m = o + (e - o) * o[2] / (o[2] - e[2])
                             self.assertFalse((np.abs(m[:2]) < half[:2]).all(), f"{name}: {at} hides {b} from {a}")
 
+    def test_seams_have_room_to_work(self):
+        d = load("vantry")
+        seams = [p for p in d["points"] if p["kind"] == "seam"]
+        self.assertEqual([p["name"] for p in seams], [f"seam_{i}" for i in range(1, 11)])
+        boxes = [(np.array(c["at"]), np.array(c["half"]), rot(np.array(c["rot"]))) for c in d["colliders"]]
+        for i, p in enumerate(seams):
+            at, a = np.array(p["at"]), math.radians(p["yaw"])
+            out, side = np.array([-math.sin(a), 0, -math.cos(a)]), np.array([math.cos(a), 0, -math.sin(a)])
+            for q in seams[:i]:
+                self.assertGreaterEqual(math.dist(p["at"], q["at"]), 2.5)
+            for far in np.arange(0.75, 3.8, 0.25):
+                for w in (-1, -0.5, 0, 0.5, 1):
+                    foot = at + out * far + side * w - (0, 1, 0)
+                    for y, solid in ((-0.1, True), (0.3, False), (1.5, False)):
+                        hit = any((np.abs((foot + (0, y, 0) - c) @ r) <= h).all() for c, h, r in boxes)
+                        self.assertEqual(hit, solid, f"{p['name']} {far} m out, {w} m across, {y} m up")
+
     def test_four_pads_with_room_for_a_tern(self):
         import re
         ron = read("vantry.ron")
