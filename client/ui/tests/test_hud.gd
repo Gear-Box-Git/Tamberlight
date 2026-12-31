@@ -189,6 +189,49 @@ func test_hints_follow_state() -> void:
 	made[0].free()
 
 
+func test_flying_shows_the_next_key() -> void:
+	var c := UiControls.new()
+	var s := UiState.new()
+	var next := func() -> Array: return UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["action"])
+	s.context = "pilot"
+	same(next.call(), [], "nothing to do, nothing said")
+	s.landing = {"state": "cleared", "leaving": true, "distance": 4.0}
+	same(next.call(), ["lift_engines"], "first the lift engines")
+	c.lift_engines = true
+	same(next.call(), ["push_up", "push_forward"], "then up and out")
+	s.landing["distance"] = 90.0
+	same(next.call(), ["gear"], "then the gear")
+	s.landing = {}
+	s.burn = {"to": "Oru", "state": "align"}
+	s.ship = {"panels": 0.0}
+	same(next.call(), ["panels", "flight_mode"], "getting ready to burn")
+	c.panels_open = true
+	c.flight_mode = "Travel"
+	same(next.call(), ["throttle_up"], "and going")
+	s.burn = {}
+	c.gear_down = false
+	s.landing = {"state": "cleared", "leaving": false, "distance": 9000.0}
+	same(next.call(), ["panels", "flight_mode", "gear"], "coming down")
+	c.flight_mode = "Air"
+	same(next.call(), ["panels", "autoland", "gear"], "the ship can land itself once in air mode")
+	for id in ["lift_engines", "push_up", "push_forward", "gear", "panels", "flight_mode", "throttle_up", "autoland"]:
+		check(UiActions.ALL.has(id), "%s is a real action" % id)
+	c.free()
+
+
+func test_dampeners_show_in_ship_and_suit() -> void:
+	var s := UiState.new()
+	var line := func() -> Array: return UiFlightHints.dampeners(s).map(func(p: Dictionary) -> String: return p["text"])
+	s.context = "foot"
+	same(line.call(), [], "nothing while walking")
+	s.person = {"stance": "Float"}
+	same(line.call(), ["Inertial dampeners on"], "floating")
+	s.context = "pilot"
+	s.dampeners = false
+	same(line.call(), ["Inertial dampeners off"], "flying")
+	check(UiWarnings.of(s).any(func(w: Dictionary) -> bool: return w["text"] == "Inertial dampeners off"), "and a reminder while they are off")
+
+
 func test_chat() -> void:
 	var made := _hud("hud_foot")
 	var h: UiHud = made[1]

@@ -60,7 +60,7 @@ func _run() -> void:
 	if part in ["", "gun"]:
 		await _gun()
 	if part == "look":
-		await tap(KEY_Q)
+		await tap(KEY_T)
 		await wait(1.0)
 		await tap(KEY_V)
 		await wait(1.0)
@@ -93,7 +93,7 @@ func _run() -> void:
 
 func _gun() -> void:
 	# The gun comes to hand, fires, and is loaded again.
-	await tap(KEY_Q)
+	await tap(KEY_T)
 	await until(func() -> bool: return not fight.call("gun").is_empty(), 3.0)
 	await until(func() -> bool: return fight.get("hands")["raised"] > 0.95, 3.0)
 	check(fight.get("hands")["raised"] > 0.95, "the gun comes up")
@@ -201,7 +201,7 @@ func _foam() -> void:
 func _robbers() -> void:
 	await face(nearest(func(_id: int) -> bool: return true))
 	await picture("robber")
-	await tap(KEY_Q)
+	await tap(KEY_T)
 	await wait(1.0)
 	var end := Time.get_ticks_msec() + 25000
 	while Time.get_ticks_msec() < end and not fight.call("is_down"):
@@ -231,7 +231,7 @@ func _robbers() -> void:
 
 ## Murders whoever is nearest in the street, and is taken to Hale for it.
 func _town() -> void:
-	await tap(KEY_Q)
+	await tap(KEY_T)
 	await wait(1.5)
 	var foe := nearest(func(id: int) -> bool: return fight.get("people").get("_all")[id].pieces.is_empty()) # no armour
 	var end := Time.get_ticks_msec() + 25000
