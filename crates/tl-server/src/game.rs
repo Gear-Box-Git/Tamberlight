@@ -444,6 +444,17 @@ impl circle::Town for Near<'_> {
         let flying = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
         (self.ships.get(&ship).map(|s| s.state.pose), if flying { Doing::Flying } else { Doing::Aboard })
     }
+    fn rides_with(&self, who: AccountId) -> Option<AccountId> {
+        let here = |a: &AccountId| self.people.get(a).filter(|p| p.gone.is_none());
+        let seat = here(&who)?.seat.as_ref().filter(|s| s.name != PILOT)?;
+        let owner = self.ships.get(&seat.ship)?.owner;
+        (owner != who && here(&owner)?.foot.frame == FrameId::Interior(seat.ship)).then_some(owner)
+    }
+    fn apart(&self, a: AccountId, b: AccountId) -> f64 {
+        let outside = |w| circle::Town::whereabouts(self, w).0;
+        let (Some(a), Some(b)) = (outside(a), outside(b)) else { return f64::INFINITY };
+        crate::work::Around::apart(self, &a, &b)
+    }
 }
 
 fn log(what: &str, e: impl Display) {
@@ -558,7 +569,7 @@ impl<S: Storage> Game<S> {
             }
             Preview::Social => {
                 let rules = self.social.take().ok_or("the limits for parties are missing")?;
-                self.circles = Some(Circles::open(&mut self.jobs, rules).map_err(|e| e.to_string())?);
+                self.circles = Some(Circles::open(&mut self.jobs, rules, self.now).map_err(|e| e.to_string())?);
             }
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
@@ -654,10 +665,15 @@ impl<S: Storage> Game<S> {
                 return Err(Refusal::Gone);
             }
         }
+        // A mentor takes nothing from a student, for some days after the lesson too.
+        let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         if Deals::saves(&ask) {
             self.job_call(who)?;
         }
-        let done = self.with_deals(|d, jobs, town| d.ask(jobs, town, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        let done = self.with_deals(|d, jobs, town| {
+            d.hands_off = apart;
+            d.ask(jobs, town, ctx, who, ask)
+        }).unwrap_or(Err(Refusal::Invalid.into()));
         done.map_err(|e| refusal("deal", e))
     }
 
@@ -708,7 +724,12 @@ impl<S: Storage> Game<S> {
         if Making::saves(&ask) {
             self.job_call(who)?;
         }
-        let done = self.with_making(|m, jobs, town, world, tick| m.ask(jobs, town, world, tick, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
+        let done = self.with_making(|m, jobs, town, world, tick| {
+            m.students = apart.1.iter().copied().collect();
+            m.hands_off = apart.0.into_iter().chain(apart.1).collect();
+            m.ask(jobs, town, world, tick, ctx, who, ask)
+        }).unwrap_or(Err(Refusal::Invalid.into()));
         self.stand_bases();
         done.map_err(|e| refusal("make", e))
     }
@@ -757,6 +778,10 @@ impl<S: Storage> Game<S> {
     /// Everyone in this person's party and those linked with it, themselves included.
     pub fn crew(&self, who: AccountId) -> Vec<AccountId> {
         self.circles.as_ref().map_or_else(|| vec![who], |c| c.crew(who))
+    }
+    /// False for a mentor and what belongs to their student.
+    fn may_take(&self, taker: AccountId, owner: AccountId) -> bool {
+        self.circles.as_ref().is_none_or(|c| c.social().may_take(taker, owner, self.now))
     }
     fn may_fly(&self, who: AccountId, owner: AccountId) -> bool {
         who == owner || self.circles.as_ref().is_some_and(|c| c.may_fly(who, owner, self.now))
@@ -1135,6 +1160,8 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::NotAllowed);
         }
         let result = match action {
+            // A mentor does not search the pack of a student who died.
+            Action::Fight(tl_core::fight::FightAction::Search { who: pack }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),

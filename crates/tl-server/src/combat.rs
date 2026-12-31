@@ -68,7 +68,9 @@ impl<S: Storage> Game<S> {
     }
 
     pub(super) fn combat_ask(&mut self, who: AccountId, tx: TxId, bytes: &[u8]) -> Result<(), Refusal> {
-        let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
+        if self.combat.is_none() {
+            return Err(Refusal::Invalid);
+        }
         let ask: Ask = decode(bytes).ok_or(Refusal::Invalid)?;
         let me = &self.people[&who];
         let FrameId::Interior(ship) = me.foot.frame else { return Err(Refusal::TooFar) };
@@ -78,6 +80,12 @@ impl<S: Storage> Game<S> {
             _ => {}
         }
         let lent = self.ships.get(&ship).is_some_and(|s| s.lent);
+        // A student does not pay the bills of their mentor's ship.
+        if matches!(ask, Ask::Repair | Ask::Tow) && !self.may_take(self.ships[&ship].owner, who) {
+            return Err(Refusal::NotAllowed);
+        }
+        let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
+        let me = &self.people[&who];
         match combat.ask(ship, me.id, ask)? {
             // Nobody pays for wear on a ship they only borrowed.
             Some(bill @ Bill::Repair { .. }) if lent => {

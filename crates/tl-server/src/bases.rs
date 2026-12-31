@@ -324,6 +324,9 @@ impl Making {
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
         let Some(id) = h.at(land, who).filter(|id| h.bases.friend(*id, by(who))) else { return Ok(None) };
         let (Some(b), Some(goods)) = (h.bases.base(id), h.bases.holder(id)) else { return Ok(None) };
+        if self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)) || people(b).any(|a| self.students.contains(&a)) {
+            return Err(Refusal::NotAllowed.into());
+        }
         let r = h.bases.rules();
         Ok(Some(Desk { key: Bases::bench_key(id), level: b.bench(r), base: Some(id), goods, room: h.space(jobs, id, b).0, freight: None, may: h.may(id, who) }))
     }
@@ -342,11 +345,13 @@ impl Making {
         let tx = ctx.tx;
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
+        let apart = |h: &Homes, id: u64| h.bases.base(id).is_some_and(|b| self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)));
         match ask {
             A::Mine => {
                 self.show_mine(at, who);
                 return Ok(());
             }
+            A::PayRent { base, .. } if apart(h, base) => return Err(Refusal::NotAllowed.into()),
             A::PayRent { base, days } => {
                 change!(self, jobs, at, tx, pay_rent(by(who), base, days.into()))?;
                 self.show_mine(at, who);
@@ -373,7 +378,7 @@ impl Making {
         let again = jobs.ledger_mut().applied(tx)?.is_some();
         let Some(id) = h.at(land, who) else { return if again { Ok(()) } else { Err(Refusal::TooFar.into()) } };
         let may = h.may(id, who);
-        if !h.bases.friend(id, by(who)) {
+        if !h.bases.friend(id, by(who)) || (apart(h, id) && !matches!(ask, A::Base | A::Ground)) {
             return Err(Refusal::NotAllowed.into());
         }
         // Anything left on the way by a crash comes in first.
@@ -385,6 +390,10 @@ impl Making {
         }
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
+        // In a third person's base a student may have left things that their mentor could carry off.
+        if matches!(ask, A::Unrack { .. }) && h.bases.base(id).is_some_and(|b| people(b).any(|a| self.students.contains(&a))) {
+            return Err(Refusal::NotAllowed.into());
+        }
         match ask {
             _ if again => {}
             A::Base => {}
@@ -393,6 +402,9 @@ impl Making {
             A::Rename { name } => drop(change!(self, jobs, at, tx, rename(by(who), id, &name))?),
             A::Admit { who: guest, role: r } => {
                 let guest = land.account(guest).filter(|g| *g != who).ok_or(Refusal::Gone)?;
+                if self.hands_off.contains(&guest) {
+                    return Err(Refusal::NotAllowed.into());
+                }
                 if land.apart(who, guest) > TALK {
                     return Err(Refusal::TooFar.into());
                 }
