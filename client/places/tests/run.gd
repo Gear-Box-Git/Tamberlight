@@ -20,10 +20,37 @@ func _initialize() -> void:
 	await process_frame
 	_ring()
 	_hall()
+	_numbers()
 	_shades()
 	_crowd()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## The tower's voice, its words and the panels call each pad what is painted on it, counted from 1.
+## The paint itself is held to the pads' names by art/places/test_pad_numbers.py.
+func _numbers() -> void:
+	var tower := FileAccess.get_file_as_string("res://../data/dialogue/tower.ron")
+	var link := UiGameLink.new()
+	for town: Array in [[5, "corrin", 4], [7, "vantry", 4]]:
+		for pad: int in town[2]:
+			var n := str(pad + 1)
+			var line := {"type": "Cleared", "pad": pad}
+			var clip := AudioDirector.tower_line(town[0], line)
+			check(clip == "tower_%s_cleared_%s" % [town[1], n] and SoundBank.shared().has("voice/" + clip), "%s says pad %s, not %s" % [town[1], n, clip])
+			check(UiWords.tower(town[0], line).to_lower().contains("pad %s." % n), "%s writes pad %s" % [town[1], n])
+			check(str(link._landing({"state": "cleared", "pad": pad}).pad) == n, "the landing panel shows pad %s" % n)
+	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}."), "and the clips are read from the same words")
+	link.free()
+	var ring := CorrinRing.new()
+	root.add_child(ring)
+	for i in ring.hangars.size():
+		var h := ring.hangars[i]
+		var shown := range(1, 5).filter(func(n: int) -> bool: return h._groups["home_%d" % n].visible and h._groups["home_%d" % n].get_child_count() == 2)
+		check(shown == [i + 1], "hangar %d is painted %s" % [i + 1, shown])
+		var origin: Dictionary = ring.hub.data.spawns.filter(func(s: Dictionary) -> bool: return s.name == "hangar_origin_%d" % (i + 1))[0]
+		check(h.position.is_equal_approx(Place._v(origin.at)), "and stands where the tower's pad %d is" % (i + 1))
+	ring.free()
 
 
 ## Of many people only the nearest few cast shadows, and what never cast one never does.

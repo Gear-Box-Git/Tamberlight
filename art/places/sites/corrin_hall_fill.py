@@ -323,7 +323,6 @@ def lifts(p):
     xs = X + 0.15 + cc.CAR_D / 2
     for i in (7, 8):
         m = Mesh()
-        cars = [(-1.5, 1, 2), (1.5, 3, 4)][0:0]
         zs = (-1.5, 1.5)
         edges = [-2.9 if i == 7 else -3.0, *[z + d for z in zs for d in (-cc.DOOR_W / 2, cc.DOOR_W / 2)], 3.0 if i == 7 else 2.9]
         for a, b in ((edges[0], edges[1]), (edges[2], edges[3]), (edges[4], edges[5])):

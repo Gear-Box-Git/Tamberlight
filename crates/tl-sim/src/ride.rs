@@ -58,3 +58,27 @@ pub fn cross(s: &mut FootState, from: &End, to: &End) {
     s.carrier = None;
     s.frame = to.floor.frame;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{pads::pads, spots::spots};
+    use tl_world::body::CORRIN;
+    use tl_world::World;
+
+    /// The client paints hangar n with an n, and the lift doors in the hall say "Hangar n".
+    #[test]
+    fn a_pad_and_the_lift_to_it_have_the_same_number() {
+        let named = spots(&World::tamber());
+        let hub = &scene().iter().find(|b| b.name == "corrin_hub").unwrap().place;
+        assert_eq!((pads(CORRIN).len(), rides().len()), (4, 4));
+        for (i, (pad, ends)) in pads(CORRIN).iter().zip(rides()).enumerate() {
+            let n = i + 1;
+            let hangar = &scene()[ends[0].built].pose;
+            assert_eq!(hangar.pos, hub.spawn(&format!("hangar_origin_{n}")).unwrap().at);
+            assert!(pad.pos.distance(hangar.pos) < 10.0, "pad {n} is in hangar {n}");
+            assert_eq!(ends[1].run, format!("ride_{n}"));
+            assert!(named.iter().any(|s| s.id == format!("pad/{CORRIN}/{i}") && s.name == format!("Hangar {n}")));
+        }
+    }
+}

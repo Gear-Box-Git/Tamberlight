@@ -4,6 +4,7 @@ extends Node3D
 ## Add one, then call set_time() every frame with the shared game time so all players agree.
 
 const TURN_SECONDS := 30.0
+const HOMES := 4
 ## All of a hangar with its flat, lift and gallery, and some room to spare, in its own metres.
 const HANGAR := AABB(Vector3(-30, -6, -33), Vector3(68, 36, 75))
 ## Where the arrivals hall stands on the wheel, a twelfth of a turn on from a spoke. The same as in tl_sim::scene.
@@ -16,7 +17,7 @@ const DOOR := -30.0  ## A hangar's own z, just inside its main door.
 var hub := Place.new()
 var rim := Place.new()
 ## The home hangars, 1 to 4, in order. Set `homes` before adding the node to draw fewer.
-var homes := 4
+var homes := HOMES
 ## False where something else keeps the wheel at Body 6, as the game does.
 var turns := true
 ## The arrivals hall, in the wheel.
@@ -44,6 +45,8 @@ func _ready() -> void:
 			h.rotation_degrees.y = s.yaw
 			add_child(h)
 			hangars.append(h)
+			for n in HOMES:  # painted with the number the tower calls it by
+				h.show_group("home_%d" % (n + 1), n + 1 == int(s.name.get_slice("_", 2)))
 
 
 ## Draws the rooms of only those hangars that can be seen from `eye`. A hangar is seen from inside it and from

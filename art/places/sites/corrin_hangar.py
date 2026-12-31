@@ -29,6 +29,22 @@ GY = 4.0                                                  # gallery height
 WAYS_OUT = [((-DOOR_W - 0.8, -0.05, -34.9), (DOOR_W + 0.8, DOOR_H + 0.8, -32.9))]  # the main door's glass leaves pass one another: you may see out past them
 
 
+NUMBERS = 4  # home hangars there are: one model, stood up four times
+
+
+def numbered(p, mat, words, size, at, rot=np.eye(3), depth=0.0, **k):
+    """Lettering with the number of the pad in it, {}, as the tower says it. All four are made; the game shows the hangar's own."""
+    out = abs(at[0]) > 23.5 or at[2] < -34 or at[1] > 17.5
+    lots = p.__dict__.setdefault("numbers", {})
+    for n in range(1, NUMBERS + 1):
+        lots.setdefault((n, out), Mesh()).text(mat, words.format(n), size, at, rot, depth, **k)
+
+
+def numbers(p):
+    for (n, out), m in p.numbers.items():
+        p.own_mesh(f"number_{n}{'_out' * out}", m, group=f"home_{n}", solid=False, shadow=False, indoors=not out, far=450 if out else 90)
+
+
 def holed(m, w, h, x0, x1, y0, y1, mat, t=0.45, trim="yellow"):
     """Wall 0..w by 0..h, face at z=0 looking to +Z, with a hole and a trim round it."""
     for a, b, c, d in ((0, x0, 0, h), (x1, w, 0, h), (x0, x1, y1, h), (x0, x1, 0, y0)):
@@ -205,7 +221,7 @@ def markings(p):
         line(-0.09, 0.09, z, z + 1.7)
     flat = rx(-90)
     m.text("yellow", "KEEP CLEAR OF DOOR SWEEP", 0.75, (0, 0.002, -29.2), ry(180) @ flat, 0.005, color=0.9)
-    m.text("yellow", "07", 2.6, (0, 0.002, 25.8), flat, 0.005, color=0.9)
+    numbered(p, "yellow", "{}", 2.6, (0, 0.002, 25.8), flat, 0.005, color=0.9)
     m.text("paint_white", "FREIGHT", 0.6, (18.9, 0.002, 3.25), ry(-90) @ flat, 0.005, color=0.8)
     for x in (-16.4, -14.0):  # loading square by the cargo ramp
         line(x - 0.06, x + 0.06, -11.0, -5.0)
@@ -213,10 +229,10 @@ def markings(p):
         line(-16.46, -13.94, z - 0.06, z + 0.06)
     m.text("yellow", "LOAD", 0.8, (-13.2, 0.002, -8.0), ry(90) @ flat, 0.005, color=0.9)
     # wall lettering
-    m.text("steel_dark", "07", 2.3, (-X + 0.02, 7.65, -14.9), ry(90), 0.02)  # between two columns, above the pipes
-    m.text("steel_dark", "CORRIN HUB  BAY 07", 0.9, (0, 13.3, -Z + 0.02), depth=0.02)
+    numbered(p, "steel_dark", "{}", 2.3, (-X + 0.02, 7.65, -14.9), ry(90), 0.02)  # between two columns, above the pipes
+    numbered(p, "steel_dark", "CORRIN HUB  PAD {}", 0.9, (0, 13.3, -Z + 0.02), depth=0.02)
     m.text("steel_dark", "FREIGHT LIFT", 0.32, (X - 0.02, 6.5, 3.25), ry(-90), 0.01)
-    m.text("steel_dark", "FLAT 07", 0.2, (X - 0.02, 2.62, 14.62), ry(-90), 0.01)
+    numbered(p, "steel_dark", "FLAT {}", 0.2, (X - 0.02, 2.62, 14.62), ry(-90), 0.01)
     # yellow door frame
     for s in (-1, 1):
         m.slab("yellow", *sorted((s * DOOR_W, s * (DOOR_W + 0.75))), 0, DOOR_H + 0.75, -Z - 0.5, -Z + 0.3, bevel=0.03)
@@ -300,8 +316,8 @@ def hull(p, g):
                 if kind != "." and clear(z, a + 0.2) and room[1] > 3:
                     hw.fit(m if kind in ("windows", "windows2", "radiator", "plate") else low, kind, (x, (a + b) / 2, room[0]), rot, room[1], b - a, i + 3 * t)
         n = [i for i, kind in enumerate(plan[s][1].split()) if kind == "sign"][::s and -s]  # read from the left as you look at it
-        for i, word, size, y in ((n[0], "CORRIN", 1.75, 8.85), (n[1], "07", 3.1, 8.15)):  # one word to a bay, clear of the frames
-            m.text("black", word, size, (x + 0.02 * s, y, (fz[i] + fz[i + 1]) / 2), rot, 0.0, track=0.05)
+        for i, word, size, y in ((n[0], "CORRIN", 1.75, 8.85), (n[1], "{}", 3.1, 8.15)):  # one word to a bay, clear of the frames
+            numbered(p, "black", word, size, (x + 0.02 * s, y, (fz[i] + fz[i + 1]) / 2), rot, 0.0, track=0.05)
     # top: ducts, heat panels, tanks, a walkway
     up = rx(-90)
     for z in fz:
@@ -347,7 +363,7 @@ def hull(p, g):
             m.box("black", (0.62, 0.2, 0.01), (sx * (w + 0.47), 0.9 + 1.2 * k, -36.303), rz(40 * sx), bevel=0)
         m.box("steel_dark", (0.3, 7.4, 0.12), (sx * (w + 1.7), 6.5, -35.9), bevel=0.03)
         m.box("lamp_cool", (0.12, 7, 0.02), (sx * (w + 1.7), 6.5, -35.965), bevel=0)
-        m.text("black", "07", 3.2, (sx * 21.2, 8.2, -35.855), back, 0.0, track=0.02, color=2.2)
+        numbered(p, "black", "{}", 3.2, (sx * 21.2, 8.2, -35.855), back, 0.0, color=2.2)
         hw.ladder(low, (sx * 19.4, 6.0, -35.85), back, 13.0)
         hw.fit(low, "cabinets" if sx < 0 else "vents", (sx * 21.4, 2.9, -35.85), back, 3.6, 4.0, 1)
         hw.windows(m, (sx * 19.5, 15.6, -35.85), back, 4, lit=(1, 0, 1, 1))
@@ -355,7 +371,7 @@ def hull(p, g):
     m.slab("hull_orange", -w - 0.95, w + 0.95, h, h + 0.95, -36.3, -35.0, bevel=0.08)
     m.box("steel_dark", (19, 2.3, 0.3), (0, 15.6, -35.95), bevel=0.06)
     m.box("black", (18.6, 1.9, 0.02), (0, 15.6, -36.11), bevel=0)
-    m.text("window_warm", "CORRIN RING   BAY 07", 0.95, (0, 15.15, -36.125), back, 0.02, track=0.1)
+    numbered(p, "window_warm", "CORRIN RING   PAD {}", 0.95, (0, 15.15, -36.125), back, 0.02, track=0.1)
     for x in np.arange(-14.4, 14.5, 4.8):  # lamps under the lintel shine on the sill
         m.box("steel_dark", (1.3, 0.22, 0.5), (x, h - 0.1, -35.9), bevel=0.04)
         m.box("lamp_cool", (1.1, 0.02, 0.3), (x, h - 0.22, -35.9), bevel=0)
@@ -400,7 +416,7 @@ def hull(p, g):
         q.box("yellow", (0.5, 0.16, 0.5), (sg * 2.0, -2.35, 0.25), bevel=0.03)
         q.box("lamp_amber", (0.3, 0.12, 0.02), (sg * 1.6, 2.13, 0.31), bevel=0)
     m.merge(q, (lx, 3.6, zc), rot, col=False)
-    m.text("black", "FREIGHT 07", 0.75, (lx + 0.01, 7.3, zc), rot, 0.0, track=0.06, color=2.2)
+    numbered(p, "black", "FREIGHT {}", 0.75, (lx + 0.01, 7.3, zc), rot, 0.0, track=0.06, color=2.2)
     # the flat: a lighter block with its own frame, a hooded window, a heat panel and a planted look
     fx, a, b = FX1 + 0.42, FZ0 - 0.4, FZ1 + 0.4
     for c, d, e, f in ((-0.45, 0.8, a, b), (2.4, FH + 0.3, a, b), (0.8, 2.4, a, 16.8), (0.8, 2.4, 22.0, b)):
@@ -421,7 +437,7 @@ def hull(p, g):
         m.slab("hull_grey", fx, fx + 0.35, 0.7, 2.5, z - 0.14, z + 0.14, bevel=0.03)
     hw.fit(low, "cabinets", (fx + 0.02, 1.0, 25.1), rot, 4.2, 3.0, 1)
     hw.vents(low, (fx + 0.02, 1.2, 14.8), rot, 1.9, 1.3)
-    m.text("black", "FLAT 07", 0.42, (fx + 0.03, 2.85, 24.9), rot, 0.0, track=0.06, color=2.2)
+    numbered(p, "black", "FLAT {}", 0.42, (fx + 0.03, 2.85, 24.9), rot, 0.0, track=0.06, color=2.2)
     for i in range(3):
         hw.fit(m, ("radiator", "plate", "radiator")[i], (27.0, FH + 0.9, a + 2.6 + 4.8 * i), rx(-90) @ rz(0), 6.0, 4.0, i)
     m.merge(hw.seen_to(low, 450))
@@ -931,6 +947,7 @@ def build():
     dressing(p, g)
     corrin_print.hang(p)
     hull(p, g)
+    numbers(p)
     standin(p)
     lights(p)
     p.volume("gravity_hangar", "gravity", (4, 8.5, -0.25), (54.5, 19, 67.5), (0, -9.81, 0))

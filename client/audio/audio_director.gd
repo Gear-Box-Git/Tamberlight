@@ -253,7 +253,7 @@ static func tower_line(station: int, line: Variant) -> String:
 	var kind := str(line.get("type", "")) if line is Dictionary else str(line)
 	var start := "tower_%s_" % TOWERS.get(station, "corrin")
 	match kind:
-		"Cleared": return start + "cleared_%d" % int(line["pad"])
+		"Cleared": return start + "cleared_%d" % (int(line["pad"]) + 1)  # pads count from 0, their signs and the words from 1
 		"Queue": return start + "queue_%d" % int(line["place"])
 		"TooFast": return start + "too_fast"
 		"Landed": return start + "landed"

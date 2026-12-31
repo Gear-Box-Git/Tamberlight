@@ -573,7 +573,7 @@ def pr_locker(m):
         m.box("paper", (0.108, 0.03, 0.001), (x, 1.55, 0.2445), bevel=0, color="#E9E0C9")
         m.text("plastic", names[i], 0.017, (x, 1.542, 0.2455), depth=0.001, color="#26282A")
     m.box("plastic", (0.09, 0.09, 0.001), (0.36, 1.35, 0.2415), rz(4), bevel=0, color="#B8923A")
-    m.text("plastic", "07", 0.05, (0.36, 1.325, 0.2425), rz(4), 0.001, color="#26282A")
+    m.text("plastic", "CR", 0.05, (0.36, 1.325, 0.2425), rz(4), 0.001, color="#26282A")
     m.collide((1.2, 2.05, 0.5), (0, 1.025, 0))
 
 
