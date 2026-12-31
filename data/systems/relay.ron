@@ -3,8 +3,8 @@
 (
     name: "Relay",
     half: (8.5, 2.5, 15.0),
-    hull: 360.0,
-    structure: 290.0,
+    hull: 730.0,
+    structure: 580.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 24,
@@ -15,7 +15,7 @@
         work: (2, 3, 6, 4, 2, 6),
         hide: (0, 0, 4, 0, 2, 4),
     ),
-    shield: (sides: 2, strength: 210.0, regen: 17.9),
+    shield: (sides: 2, strength: 420.0, regen: 35.7),
     rooms: [
         (name: "washroom", at: (-1.39, -0.05, -1.88), half: (0.56, 1.15, 0.73)), // 0
         (name: "engine_bay", at: (0.0, -0.05, 5.5), half: (2.11, 1.15, 2.6)), // 1
@@ -36,14 +36,14 @@
         (part: Tanks, room: 1, at: (-1.43, 0.27, 6.3), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -15.0), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
-        (name: "tail", at: (0.0, 0.0, 15.0), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
-        (name: "left 1", at: (-8.5, 0.0, -7.5), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
-        (name: "right 1", at: (8.5, 0.0, -7.5), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
-        (name: "left 2", at: (-8.5, 0.0, 7.5), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
-        (name: "right 2", at: (8.5, 0.0, 7.5), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
-        (name: "back 1", at: (0.0, 2.5, 0.0), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
-        (name: "belly 1", at: (0.0, -2.5, 0.0), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "nose", at: (0.0, 0.0, -15.0), hp: 80.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "tail", at: (0.0, 0.0, 15.0), hp: 80.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "left 1", at: (-8.5, 0.0, -7.5), hp: 80.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "right 1", at: (8.5, 0.0, -7.5), hp: 80.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "left 2", at: (-8.5, 0.0, 7.5), hp: 80.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "right 2", at: (8.5, 0.0, 7.5), hp: 80.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "back 1", at: (0.0, 2.5, 0.0), hp: 80.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "belly 1", at: (0.0, -2.5, 0.0), hp: 80.0, stops: 0.15, mass: 68.0, drag: 5.6),
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 4),
@@ -58,6 +58,4 @@
     tubes: [],
     scan_range: 11000.0,
     decoys: 6,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 42.73, turn: 0.5, speed: 150.0),
 )

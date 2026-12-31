@@ -445,6 +445,8 @@ def bulwark_helmet():
 
     def loop(w, f, b, nose, nape, cheek=0.070, ear=-0.090):
         return eight(w, f, b, nose, nape, cheek, ear)
+    with k.on("chest"):  # Closes the well inside the collar wall, which showed the bare neck from above.
+        k.seat(0.114, DARK, STEEL, 3, high=1.556)
     with k.on("head"):
         hull(k, [(1.545, loop(0.125, 0.150, -0.140, 0.055, 0.065)), (1.600, loop(0.146, 0.186, -0.160, 0.060, 0.075)), (1.640, loop(0.146, 0.182, -0.164, 0.066, 0.078))], GREY, 0.004)
         hull(k, [(1.625, loop(0.134, 0.164, -0.12, 0.062, 0.06)), (1.685, loop(0.134, 0.164, -0.12, 0.062, 0.06))], "visor_blue", 0.0015)

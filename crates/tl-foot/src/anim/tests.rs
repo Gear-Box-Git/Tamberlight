@@ -515,6 +515,92 @@ fn stairs_are_stepped_on_not_through() {
     faults.done();
 }
 
+/// What the server sends on stairs: the speed stays level while the position climbs, and the shown
+/// position catches up with it as in `PersonRig`.
+#[test]
+fn stairs_and_ramps_need_no_climbing_speed() {
+    let mut faults = Faults::default();
+    for (kind, rise, run, solid) in [
+        ("ramp", 0.19, 0.275, false),
+        ("stairs", 0.19, 0.275, true),
+        ("steep steps", 0.225, 0.275, true),
+    ] {
+        // Level ground, ten steps, level ground; up along -Z.
+        let tread = |z: f64| (-z / run).clamp(0.0, 10.0);
+        let height = |z: f64| if solid { tread(z).ceil() } else { tread(z) } * rise;
+        let normal = |z: f64| {
+            if solid || !(-10.0 * run..0.0).contains(&z) {
+                DVec3::Y
+            } else {
+                DVec3::new(0.0, run, rise).normalize()
+            }
+        };
+        let ground = |from: DVec3, reach: DVec3| {
+            let y = height(from.z);
+            (from.y >= y && from.y + reach.y <= y)
+                .then_some((DVec3::new(from.x, y, from.z), normal(from.z)))
+        };
+        for (name, rig) in rigs() {
+            for (speed, up) in [
+                (0.78, 1.0),
+                (1.4, 1.0),
+                (3.0, 1.0),
+                (0.78, -1.0),
+                (1.4, -1.0),
+                (3.0, -1.0),
+            ] {
+                let way = if up > 0.0 { "up" } else { "down" };
+                let what = format!("{name}, {kind}, {speed} m/s {way}");
+                let start = if up > 0.0 { 1.5 } else { -10.0 * run - 1.5 };
+                let (last, lag) = (std::cell::Cell::new(None), std::cell::Cell::new(0.0));
+                let frames = play(&rig, (10.0 * run + 3.0) / speed, &ground, |t| {
+                    let z = start - speed * up * t;
+                    // The body is round underneath, so it goes over edges a little early.
+                    let y = height(z - 0.1 * up.max(0.0)).max(height(z + 0.1 * up.min(0.0)));
+                    lag.set((lag.get() + last.get().map_or(0.0, |l| l - y)) * (-DT / 0.09).exp());
+                    last.set(Some(y));
+                    AnimInput {
+                        pos: DVec3::new(0.0, y + lag.get(), z),
+                        rot: DQuat::from_rotation_y(if up > 0.0 { 0.0 } else { TAU / 2.0 }),
+                        vel: DVec3::new(0.0, 0.0, -speed * up),
+                        ..standing()
+                    }
+                });
+                let steady = &frames[30..];
+                sane(steady, &rig, &what);
+                let pop = worst_pop(steady);
+                // Legs are quick on stairs; a knee turned inside out jumps half a metre and more.
+                faults.check(pop.0 < 0.1 + 0.053 * speed, || {
+                    format!(
+                        "{what}: joint {} jumps {:.3} m in frame {}",
+                        super::BONES[pop.1].1,
+                        pop.0,
+                        pop.2 + 30
+                    )
+                });
+                let mut sunk = (0.0, 0);
+                for (n, f) in steady.iter().enumerate() {
+                    for foot in 0..2 {
+                        let toe = f.sole(&rig, foot)[1];
+                        let deep = height(toe.z) - toe.y;
+                        if deep > sunk.0 {
+                            sunk = (deep, n + 30);
+                        }
+                    }
+                }
+                // Running up steps this steep, toes may still brush an edge.
+                faults.check(sunk.0 < if speed > 2.0 { 0.15 } else { 0.035 }, || {
+                    format!(
+                        "{what}: a sole is {:.3} m under in frame {}",
+                        sunk.0, sunk.1
+                    )
+                });
+            }
+        }
+    }
+    faults.done();
+}
+
 const LADDER: Ladder = Ladder {
     bottom: DVec3::ZERO,
     up: DVec3::Y,

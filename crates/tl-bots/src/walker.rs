@@ -131,8 +131,9 @@ impl Walker {
         if !self.goal.is_some_and(|g| g.same(goal)) {
             self.plan(goal, s);
         }
-        // Something may stand where it meant to, but the crate is in reach.
-        if matches!(goal, Goal::Crate { at, .. } if self.legs.len() == 1 && self.side == 0 && matches!(self.legs[0], Leg::Go(_)) && at.distance(s.me.pos) < 1.9) {
+        // Near enough. Crates are solid, so it may not get to where it meant to stand.
+        let no_door = self.legs.iter().all(|l| matches!(l, Leg::Go(_)));
+        if matches!(goal, Goal::Crate { at, .. } if no_door && self.side == 0 && at.distance(s.me.pos) < 1.9) {
             self.goal = None;
             return Step::Arrived;
         }
@@ -252,7 +253,10 @@ impl Walker {
         if let (0, [Leg::Go(a), Leg::Go(b), ..]) = (self.blocked, &self.legs[..]) {
             let along = *b - *a;
             let t = (s.me.pos - *a).dot(along) / along.length_squared().max(1e-6);
-            if t > 0.0 && t < 1.0 && s.me.pos.distance(*a + along * t) < 0.5 {
+            // It may be standing on its crate, but not on the deck above.
+            let off = s.me.pos - (*a + along * t);
+            let high = off.dot(s.me.up());
+            if t > 0.0 && t < 1.0 && high.abs() < 1.0 && (off - s.me.up() * high).length() < 0.5 {
                 self.legs.remove(0);
             }
         }

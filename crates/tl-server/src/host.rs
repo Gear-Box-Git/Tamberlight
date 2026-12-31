@@ -1,6 +1,10 @@
-use crate::{game::Game, save::claim};
+use crate::{
+    game::{Game, Start},
+    preview::Preview,
+    save::claim,
+};
 use std::{
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     fs,
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -18,6 +22,9 @@ pub struct HostOptions {
     /// The game's `data` folder.
     pub data: PathBuf,
     pub players: usize,
+    pub start: Start,
+    /// Unfinished features to switch on.
+    pub previews: BTreeSet<Preview>,
     /// A single-player world. Its save and an online one are never opened as each other.
     pub solo: bool,
 }
@@ -55,7 +62,11 @@ impl Host {
         let mut store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
         claim(&mut store, options.solo)?;
         let content = Content::load(&options.data).map_err(|e| e.0)?;
-        let game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
+        let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
+        game.start = options.start;
+        for preview in options.previews {
+            game.turn_on(preview)?;
+        }
         let identity = Identity::load_or_create(&options.folder.join("server.key")).map_err(|e| e.to_string())?;
         let net = ServerOptions { bind: options.bind, identity, max_connections: options.players * 2 + 16 };
         let net = Server::start(net).map_err(|e| format!("{}: {e}", options.bind))?;

@@ -33,6 +33,10 @@ const SMALL_REACH := [3.0, 9.0, INF, INF]        # metres beyond the room at whi
 const NEAR_MODEL := [0.6, 0.8, 1.0, 1.5]         # how far out the most detailed outside is kept
 const CABIN_SHADOWS := [0, 0, 1, 3]              # nearest cabin lamps that cast shadows
 const OUTSIDE_SHADOWS := [0, 1, 1, 2]
+const WICK_ROD := &"wick_rod"
+const WICK_COLD := Color("a8a69e")
+const WICK_LIT := Color("facb95")
+const SETTLE := 10                               # looks round before rooms out of sight go dark
 const PROBES_FROM := 3                           # "lighting" level at which rooms reflect themselves
 const QUALITY := "res://ui/settings/quality.gd"
 const LAMP_SHADER := preload("lamp.gdshader")
@@ -108,12 +112,25 @@ var _shadows := 2
 var _lighting := 2
 var _probes: Array[ReflectionProbe] = []
 var _all_rooms: ReflectionProbe
-var _nearest: Timer
+var _look: Timer
+var _looks := 0
+var _plan: ShipRooms
+## Rooms the camera can see, in the order of data.rooms.
+var _in_sight := PackedByteArray()
+var _lamp_room := PackedInt32Array()
+var _make_up := PackedFloat32Array()
 var _seen := false
+
+var _turrets: Dictionary[StringName, ShipTurret] = {}
+var _swinging := false
 
 var _throttle: Mover
 var _lift: Mover
 var _heat: Mover
+var _dim: Mover
+var _dimmed := 0.0
+var _ends: Vector2                          # z of the tail and of the nose
+var _wick: StandardMaterial3D
 var _covers: Array[Mover] = []
 var _flaps: Array[Mover] = [null, null]
 var _flap_max: Array[float] = [1.0, 1.0]
@@ -194,6 +211,7 @@ func apply_visible(v: Variant, seconds := 0.1) -> void:
 	_follow(_throttle, v.get("throttle"), seconds)
 	_follow(_lift, v.get("lift"), seconds)
 	_follow(_heat, v.get("skin_temp"), seconds)
+	_follow(_dim, v.get("dimmed"), seconds)
 	_follow(_movers.get(&"gear"), v.get("gear"), seconds)
 	_follow(_movers.get(&"panels"), v.get("panels"), seconds)
 	x = v.get("flaps")
@@ -212,8 +230,60 @@ func _process(delta: float) -> void:
 		if not m.moving:
 			_active.remove_at(i)
 		_show(m)
-	if _active.is_empty():
+	if _swinging:
+		_swinging = false
+		for t: StringName in _turrets:
+			_swinging = _step_turret(t, delta) or _swinging
+	if _active.is_empty() and not _swinging:
 		set_process(false)
+
+
+# ---------------------------------------------------------------- turrets
+
+## Names of the guns this model can aim, as in data/systems with _ for spaces.
+func turret_names() -> Array[StringName]:
+	return _turrets.keys()
+
+
+## Point a turret along `way` (ship coordinates), or fold it away with null. Call it for each update from the server.
+## Takes the name from data/systems ("turret 1"). A ship whose model has no such turret ignores it.
+func aim_turret(turret: String, way: Variant) -> void:
+	var t: ShipTurret = _turrets.get(StringName(turret.replace(" ", "_")))
+	if t == null:
+		return
+	t.want = way if way != null else Vector3.ZERO
+	_swinging = true
+	set_process(true)
+
+
+## Mouth of the barrel in ship coordinates, -Z the way it fires, for flashes and shots. Null without that turret.
+func turret_muzzle(turret: String) -> Variant:
+	var t: ShipTurret = _turrets.get(StringName(turret.replace(" ", "_")))
+	return t.muzzle() if t else null
+
+
+func _step_turret(called: StringName, delta: float) -> bool:
+	var t := _turrets[called]
+	var m: Mover = _movers.get(called)
+	t.out = m.value if m else 1.0
+	if t.want != Vector3.ZERO and t.out < 1.0:
+		move_group(called, 1.0, ShipTurret.FOLD_SECONDS * (1.0 - t.out))
+		return true
+	if t.step(delta):
+		return true
+	if t.want == Vector3.ZERO and m and m.target > 0.0:
+		move_group(called, 0.0, ShipTurret.FOLD_SECONDS)
+	return false
+
+
+func _build_turrets() -> void:
+	for d in data.turrets:
+		var t := ShipTurret.new()
+		t.data = d
+		for root in _levels:
+			t.turning.append_array(root.find_children(d.turn, "Node3D", true, false))
+			t.tilting.append_array(root.find_children(d.gun, "Node3D", true, false))
+		_turrets[StringName(d.name)] = t
 
 
 func _follow(m: Mover, target: Variant, seconds: float) -> void:
@@ -359,10 +429,71 @@ static func light_inside(node: Node, aboard: bool) -> void:
 			n.layers = INSIDE_LAYER if aboard else OUTSIDE_LAYER
 
 
+## A lamp costs something for everything within its reach, walls or not, so only rooms in sight are lit.
+## Their glowing faces stay on. From outside every room counts as in sight.
+func _show_lamp(i: int) -> void:
+	var room := _lamp_room[i]
+	var group := StringName(data.lamps[i].group)
+	_lamps[i].visible = _lights_on[group] and (group != BLINKING or _blink_lit) and (room < 0 or _in_sight[room] == 1)
+	var energy: float = data.lamps[i].energy * _still_lit(data.lamps[i].pos.z)
+	if room >= 0 and _in_sight.has(0):
+		energy *= _make_up[room]
+	_lamps[i].light_energy = energy
+	_lamps[i].visible = _lamps[i].visible and energy > 0.0
+
+
+## 1 for lamps at this z that the Wick leaves alone, 0 for those it has put out, and between as they fail.
+func _still_lit(z: float) -> float:
+	var place := clampf((_ends.x - z) / (_ends.x - _ends.y), 0.0, 1.0)
+	return clampf((place - _dimmed * 1.05) / 0.05 + 1.0, 0.0, 1.0)
+
+
+func _set_dimmed(v: float) -> void:
+	_dimmed = v
+	for f in _lamp_faces:
+		f.set_shader_parameter(&"dimmed", v)
+	for i in _lamps.size():
+		_show_lamp(i)
+
+
+## The rod of a Wick drive: 0 plain grey glass, 1 as bright as it gets. Ships without one ignore it.
+func set_wick(level: float) -> void:
+	if _wick:
+		_wick.albedo_color = WICK_COLD.lerp(WICK_LIT, minf(level * 4.0, 1.0))
+		_wick.emission_energy_multiplier = level * 8.0
+
+
+## Several times a second while aboard.
+func _look_round() -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera and _aboard:
+		_looks += 1
+		if _looks > SETTLE:                       # the light of all rooms is caught first, with every lamp on
+			see_rooms_from(to_local(camera.global_position))
+	if _looks % 5 == 0:
+		_place_shadows()
+
+
+## Light the rooms in sight of a point in ship coordinates: its own, and those through doors that are not shut.
+func see_rooms_from(point: Vector3) -> void:
+	_see(_plan.seen_from(point, func(door: StringName) -> bool: return group_value(door) > 0.0))
+
+
+func _see(rooms: PackedByteArray) -> void:
+	if rooms == _in_sight:
+		return
+	_in_sight = rooms
+	for i in _lamps.size():
+		_show_lamp(i)
+	for i in _probes.size():
+		_probes[i].visible = _in_sight[i] == 1
+	_place_shadows()
+
+
 func _light(group: StringName, lit: bool) -> void:
 	for i in _lamps.size():
 		if data.lamps[i].group == group:
-			_lamps[i].visible = lit
+			_show_lamp(i)
 			if i < MAX_LAMPS:
 				_lamp_levels[i] = 1.0 if lit else 0.0
 	for f in _lamp_faces:
@@ -442,6 +573,7 @@ func _place_probes() -> void:
 	if wanted:
 		for r in data.rooms:
 			_probes.append(_probe("Probe_" + String(r.name), AABB(r.min, r.max - r.min)))
+			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
 
 
 func _probe(called: String, box: AABB) -> ReflectionProbe:
@@ -487,11 +619,15 @@ func set_aboard(aboard: bool) -> void:
 		g.set_instance_shader_parameter(&"clear", 1.0 if aboard else 0.0)
 	_place_shadows()
 	_place_probes()
-	_nearest.autostart = _aboard and CABIN_SHADOWS[_shadows] > 0      # for when it is not in the tree yet
-	if not _nearest.autostart:
-		_nearest.stop()
-	elif _nearest.is_inside_tree() and _nearest.is_stopped():
-		_nearest.start()
+	_look.autostart = _aboard                 # for when it is not in the tree yet
+	if not _aboard:
+		_look.stop()
+		var all := _in_sight.duplicate()
+		all.fill(1)
+		_looks = 0
+		_see(all)
+	elif _look.is_inside_tree() and _look.is_stopped():
+		_look.start()
 
 
 func is_aboard() -> bool:
@@ -521,12 +657,14 @@ func _build(d: ShipData, files: ShipFiles) -> void:
 		for g: GeometryInstance3D in _rooms.find_children("*", "GeometryInstance3D", true, false):
 			g.layers = INSIDE_LAYER
 	_build_motions()
+	_build_turrets()
 	_build_engines()
 	_build_lamps()
 	_build_surfaces()
 	_throttle = _level_mover(func(v: float) -> void: set_engine_level(&"main", v), 1.0)
 	_lift = _level_mover(func(v: float) -> void: set_engine_level(&"lift", v), 1.0)
 	_heat = _level_mover(_set_heat, INF)
+	_dim = _level_mover(_set_dimmed, 1.0)
 	set_aboard(false)
 	set_process(false)
 
@@ -603,6 +741,12 @@ func _build_engines() -> void:
 
 
 func _build_lamps() -> void:
+	_plan = ShipRooms.new(data)
+	_ends = Vector2(0.0, -0.01)
+	for l in data.lamps:
+		_ends = Vector2(maxf(_ends.x, l.pos.z), minf(_ends.y, l.pos.z))
+	_in_sight.resize(data.rooms.size())
+	_in_sight.fill(1)
 	_lamp_levels.resize(MAX_LAMPS)
 	for i in data.lamps.size():
 		var d := data.lamps[i]
@@ -628,11 +772,18 @@ func _build_lamps() -> void:
 		l.distance_fade_shadow = l.distance_fade_begin * 0.5
 		add_child(l)
 		_lamps.append(l)
+		_lamp_room.append(_plan.room_of(d.pos) if inside else -1)
 		_lights_on[StringName(d.group)] = (inside and d.group != ALARM) or _lights_on.get(StringName(d.group), false)
-	_nearest = Timer.new()                    # follows the camera from room to room
-	_nearest.wait_time = 0.5
-	_nearest.timeout.connect(_place_shadows)
-	add_child(_nearest)
+	# alarm lamps are seldom on, so they neither give nor need any
+	var homes := _lamp_room.duplicate()
+	for i in homes.size():
+		if data.lamps[i].group == ALARM:
+			homes[i] = -1
+	_make_up = _plan.make_up(data.lamps, homes)
+	_look = Timer.new()                       # follows the camera from room to room
+	_look.wait_time = 0.1
+	_look.timeout.connect(_look_round)
+	add_child(_look)
 	if _lights_on.has(BLINKING):
 		_blink = Timer.new()
 		_blink.one_shot = true
@@ -653,6 +804,14 @@ func _build_surfaces() -> void:
 	for s in data.screens:
 		_screens[StringName(s.name)] = _blank_screen()
 	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if mi.name == WICK_ROD:
+			_wick = StandardMaterial3D.new()
+			_wick.roughness = 0.15
+			_wick.emission_enabled = true
+			_wick.emission = WICK_LIT
+			mi.material_override = _wick
+			set_wick(0.0)
+			continue
 		for i in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(i)
 			if m == null:
@@ -709,6 +868,8 @@ func _lamp_face(m: BaseMaterial3D, home: Vector3) -> ShaderMaterial:
 	out.set_shader_parameter(&"count", at.size())
 	out.set_shader_parameter(&"lamps", at)
 	out.set_shader_parameter(&"levels", _lamp_levels)
+	out.set_shader_parameter(&"home", home)
+	out.set_shader_parameter(&"ends", _ends)
 	_lamp_faces.append(out)
 	return out
 

@@ -299,7 +299,9 @@ impl Pilot {
             let p = if p.frame == aboard { p.out_of(&pose) } else { *p };
             self.world.change_frame(&p, &Velocity::default(), FrameId::Body(home), self.tick).map(|p| p.0)
         };
-        let (goal, then) = if step > LOAD && step < DELIVER {
+        // A restart drops what people carry. That counts as loaded, but lies in the way in the aisle.
+        let loose = looks.carrying.is_some() || crate_at.frame == aboard && crate_at.pos.x.abs() < 1.2;
+        let (goal, then) = if step > LOAD && step < DELIVER && !loose {
             (Goal::Seat, ("taking the seat", Action::Interact { target: ship, point: "seat_pilot".into() }))
         } else if looks.carrying.is_none() {
             (Goal::Crate { at: here(&crate_at)?.pos, aboard: crate_at.frame == aboard }, ("lifting the crate", Action::PickUp { item: *id }))

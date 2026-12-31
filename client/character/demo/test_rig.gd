@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_rebase()
 	_hands()
 	_fighting()
+	_clothes()
 	await _course()
 	print("FAILED: %d" % failed if failed else "all passed")
 	quit(1 if failed else 0)
@@ -171,6 +172,21 @@ func _fighting() -> void:
 	_walk(rig, 1.5)
 	check(not rig.is_down() and rig.eye_transform().origin.y > 1.2, "and then they stand again")
 	rig.free()
+
+
+func _clothes() -> void:
+	for who: String in ["body_m", "body_f", "body_m2", "body_f2"]:
+		var rig := _rig("res://assets/character/%s.glb" % who, "res://assets/character/work_%s.glb" % who)
+		var seen := []
+		var dyed := false
+		for m: MeshInstance3D in rig.get_skeleton().find_children("*", "MeshInstance3D", true, false):
+			if m.visible:
+				seen.append(str(m.name))
+			for i in m.mesh.get_surface_count():
+				dyed = dyed or m.mesh.surface_get_material(i).resource_name == "suit"
+		check(rig.get_error() == "" and dyed and ["coverall", "boots", "belt", "skin_hands", "coverall_lod2"].all(func(n): return n in seen)
+				and not seen.any(func(n): return n.begins_with("suit_skin")), "%s wears work clothes, hands bare, nothing poking through" % who)
+		rig.free()
 
 
 func _footfalls() -> void:

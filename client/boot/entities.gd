@@ -143,6 +143,8 @@ func _on_event(event: Dictionary) -> void:
 			seats[event["who"]] = event["seat"]
 		"LeftSeat":
 			seats.erase(event["who"])
+		"CrateStrapped" when crates.has(event["id"]):
+			crates[event["id"]].set_strapped(event["strapped"])
 
 
 func _now() -> float:
