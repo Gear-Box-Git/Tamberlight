@@ -397,6 +397,56 @@ def bun(sc, names, count=110, k=9, wide=1.0):
     return join(parts)
 
 
+def bob(sc, names, reach, low, count=950, k=9, wide=1.0, side=0):
+    """Hair to the jaw, with a fringe. `reach(az, el)` is how far head and ears go from sc.c in degrees, `low` the
+    height of its ends. `side`: 1 or -1 leaves that side of the head bare."""
+    rng = sc.rng
+    n = count
+    az = rng.uniform(-180, 180, n)
+    # From rows over the whole crown, so that later rows lie over the earlier.
+    top = rng.uniform(0, 1, n) ** 0.8
+    line = np.interp(np.abs(az), *np.array([(0, 38), (30, 36), (45, 26), (60, 4), (75, 0), (100, 0), (130, -25), (180, -30)], float).T)
+    e0 = line + 3 + (84 - line) * top
+    layer = 0.0035 + 0.0085 * top * rng.uniform(0.75, 1.1, n)
+    fringe = smooth(-np.abs(az), -44, -34)
+    # Where a lock ends: the brows in front, else the jaw, a little longer in front than at the nape.
+    brow = sc.c[1] + 0.012 + rng.normal(0, 0.0022, n)
+    jaw = low + 0.016 * smooth(np.abs(az), 100, 180) + rng.normal(0, 0.0035, n)
+    s = np.linspace(0, 1, k)[None]
+    fine = np.linspace(0, 1, 60)
+    path = np.zeros((n, k, 3))
+    for j in range(n):
+        # Over the skull along one meridian, then straight down from its widest place.
+        a = az[j] + rng.normal(0, 3) * fine
+        el = e0[j] + (-75 - e0[j]) * fine
+        r = reach(a, np.maximum(el, -80)) + layer[j]
+        flat, y = r * np.cos(np.radians(el)), r * np.sin(np.radians(el))
+        flat = np.maximum.accumulate(flat)
+        end = brow[j] if fringe[j] > 0.5 else jaw[j]
+        keep = np.linspace(0, 1, k)
+        yy = sc.c[1] + y
+        stop = np.interp(-end, -yy, fine)
+        t = keep * stop
+        f = np.interp(t, fine, flat)
+        a, yy = np.interp(t, fine, a), np.interp(t, fine, yy)
+        if fringe[j] <= 0.5:
+            f = f - 0.007 * smooth(-yy, -end - 0.035, -end)              # turned in at the ends
+        path[j] = np.stack([np.sin(np.radians(a)) * f, yy, sc.c[2] - np.cos(np.radians(a)) * f], 1)
+        path[j, 0] -= unit(path[j, 0] - sc.c) * (layer[j] + 0.001) * 0.8
+    nor = unit((path - sc.c) * [1, 0.35, 1])
+    if side:
+        keep = az * side < 25 + 40 * (np.abs(az) > 90) * rng.uniform(0.6, 1, n)
+        path, nor, layer, top = path[keep], nor[keep], layer[keep], top[keep]
+        n = len(path)
+    along = unit(np.gradient(path, axis=1))
+    across = unit(np.cross(along, nor))
+    roll = rng.normal(0, 0.12, n)[:, None, None]
+    across = unit(across * np.cos(roll) + nor * np.sin(roll))
+    width = 0.0135 * wide * rng.uniform(0.75, 1.2, n)[:, None] * (np.linspace(0.8, 0.9, k)[None] - 0.55 * top[:, None] * np.linspace(1, 0, k)[None] ** 2)
+    c = shade(rng, n, k, 0.70 + 0.30 * (layer - layer.min()) / np.ptp(layer), 0.13)
+    return strips(path, across, nor, width, pick(rng, LONG, n), c, head_weight(names, path.shape[:2]))
+
+
 def curls(sc, names, layers=8, tall=0.0050, tile=16.0):
     """Tight curls as shells. A vertex colour's alpha decides how much of the curl pattern each shell shows."""
     h = sc.head

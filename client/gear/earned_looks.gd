@@ -28,6 +28,11 @@ const PAINTS := {
 	"paint_wingman_white": {"colours": ["eeeeea", "b9c0c8", "1f3f7a"], "stripe": 2, "parts": {"head": 2, "forearm_l": 3, "forearm_r": 3}},
 }
 
+## Metres of suit left under the edges of a jacket, and for the cuff a share of the forearm.
+const UNDER_HEM := 0.035
+const UNDER_NECK := 0.004
+const UNDER_CUFF := 0.15
+
 static var _cache := {}
 
 
@@ -108,6 +113,74 @@ static func wear(skeleton: Skeleton3D, body: String, looks: Array, over: String)
 			m.set_surface_override_material(i, _cloth(jacket, m.mesh.surface_get_material(i).resource_name) if cloth else sewn(patch))
 		out.append(m)
 	root.free()
+	return out
+
+
+## The suit under a jacket is left out where the jacket hides it, so that it cannot come through a fold in any pose.
+## Called again with false, the suit is whole.
+static func trim_suit(suit: Node, body: String, jacket: bool) -> void:
+	for part: String in ["suit_pressure", "ring_neck"]:
+		var m := suit.find_child(part, true, false) as MeshInstance3D
+		if m == null:
+			continue
+		var whole: Mesh = m.get_meta(&"whole", m.mesh)
+		if not jacket:
+			m.mesh = whole
+			continue
+		m.set_meta(&"whole", whole)
+		var key := [whole, body]
+		if not _cache.has(key):
+			_cache[key] = _trimmed(whole, m.skin, body)
+		var over := range(whole.get_surface_count()).map(func(i: int) -> Material: return m.get_surface_override_material(i))
+		m.mesh = _cache[key]
+		for i in over.size():
+			m.set_surface_override_material(i, over[i])
+
+
+static func _trimmed(whole: Mesh, skin: Skin, body: String) -> ArrayMesh:
+	var fit: Array = JacketFit.PEOPLE[body]
+	var arm_bones := {}
+	var ends := {}
+	for b in skin.get_bind_count():
+		var name := str(skin.get_bind_name(b))
+		if name.get_slice("_", 0) in ["upperarm", "lowerarm", "hand"]:
+			arm_bones[b] = true
+			ends[name] = skin.get_bind_pose(b).affine_inverse().origin
+	var out := ArrayMesh.new()
+	for s in whole.get_surface_count():
+		var arrays := whole.surface_get_arrays(s)
+		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var each := bones.size() / at.size()
+		var under := PackedByteArray()
+		under.resize(at.size())
+		for v in at.size():
+			var arm := 0.0
+			for k in range(v * each, v * each + each):
+				if arm_bones.has(bones[k]):
+					arm += weights[k]
+			var from: Vector3 = at[v] - fit[1]
+			var high := from.dot(fit[2])
+			var hidden: bool = (from - high * fit[2]).length() > fit[3] + UNDER_NECK or high < -0.05
+			if arm > 0.5:
+				var side := "_l" if at[v].x < 0.0 else "_r"
+				var elbow: Vector3 = ends["lowerarm" + side]
+				var fore: Vector3 = ends["hand" + side] - elbow
+				hidden = hidden and (at[v] - elbow).dot(fore) / fore.length_squared() < JacketFit.CUFF - UNDER_CUFF
+			else:
+				hidden = hidden and at[v].y > fit[0] + UNDER_HEM
+			under[v] = 1 if hidden else 0
+		var kept := PackedInt32Array()
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for t in range(0, index.size(), 3):
+			if under[index[t]] + under[index[t + 1]] + under[index[t + 2]] < 3:
+				kept.append_array(index.slice(t, t + 3))
+		if kept.is_empty():
+			kept = index.slice(0, 3)
+		arrays[Mesh.ARRAY_INDEX] = kept
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, whole.surface_get_format(s) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+		out.surface_set_material(s, whole.surface_get_material(s))
 	return out
 
 

@@ -70,6 +70,13 @@ func _ready() -> void:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
 		InputMap.action_add_event("ui_click", click)
+	# Godot gives these two no part in menus.
+	for pair: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var b := InputEventJoypadButton.new()
+		b.button_index = pair[1]
+		b.device = -1
+		if not InputMap.action_has_event(pair[0], b):
+			InputMap.action_add_event(pair[0], b)
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var w := get_window()
@@ -87,6 +94,7 @@ func _ready() -> void:
 	hud.setup(state, link, controls)
 	var fight := CombatHud.make(state)
 	fight.visible_now = func() -> bool: return hud.visible and not hud.quiet
+	fight.avoid = hud.blocks
 	add_child(fight)
 	add_child(hud)
 	hud.chat_open.connect(func(on: bool) -> void:

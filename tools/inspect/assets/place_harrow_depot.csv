@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/harrow_depot.glb,40356,2,3,0,0,no,,,,
+whole place,places/harrow_depot.glb,40356,2,3,0,0,yes,/mnt/project-files/checks/review/rooms_false_bottom_keel_harrow.jpg,"closed rooms from two spots each, two ways",gap to the sky under the roof at the end walls,
 bay_dock_1,places/harrow_depot.glb,396,0,0,0,0,no,,,,
 bay_dock_2,places/harrow_depot.glb,396,0,0,0,0,no,,,,
 bay_dock_3,places/harrow_depot.glb,396,0,0,0,0,no,,,,

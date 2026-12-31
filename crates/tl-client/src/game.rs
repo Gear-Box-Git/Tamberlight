@@ -4,7 +4,7 @@ use crate::doors::{Buildings, Crates, Ships};
 use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
-use crate::nav::Nav;
+use crate::nav::{self, Nav};
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
 use crate::social::Friends;
@@ -835,6 +835,11 @@ impl Game {
                     self.signals().event().emit(&to_dict(&now));
                 }
             }
+            ToClient::Event(GameEvent::Local(news)) => {
+                if let Some(now) = self.tales.hear_local(news) {
+                    self.signals().event().emit(&to_dict(&now));
+                }
+            }
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
@@ -908,8 +913,10 @@ impl Game {
         }
         // On foot, client/boot/boot.gd puts these after its own.
         into["leads"] = markers.clone().into();
+        let course = ["burn", "wick"].into_iter().find_map(|k| into.get(k)?.get("to")?.as_str()).map(str::to_owned);
         // Asked for with `get_mut`, because an index would put a null where there is nothing.
         if let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) {
+            nav::mark_the_way(&self.view, self.view.pose(me).unwrap_or(View::body_origin(0)), course.as_deref(), self.jobs.bound_for(), all);
             all.splice(0..0, markers);
         }
         into["marks"] = shown.into();
