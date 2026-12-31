@@ -570,6 +570,7 @@ func _hidden_rooms(m: ShipModel) -> void:
 	if m._room_parts.is_empty():
 		_ok(m.find_children("room_*", "", true, false).is_empty(), "comes apart by rooms, but nothing says so")
 		return
+	seed(7)                                            # the same lines and views each time
 	m.set_aboard(true)
 	var room_of := {}
 	for r in m._room_parts.size():
@@ -667,8 +668,8 @@ func _hidden_rooms(m: ShipModel) -> void:
 					around = here
 					around_at = name_
 				var wide := 1.0 + 2 * ShipModel.VIEW_EDGE
-				for turn in 8:
-					var eye := Transform3D(Basis.from_euler(Vector3(randf_range(-0.6, 0.6), TAU * turn / 8, 0)), at)
+				for turn in 24:                           # eight ways round, each looking down, level and up
+					var eye := Transform3D(Basis.from_euler(Vector3(0.6 * (turn / 8 - 1), TAU * (turn % 8) / 8, 0)), at)
 					var corners: Array = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(func(c: Array) -> Vector3:
 						return eye * Vector3(c[0] * TALL * wide * 16 / 9, c[1] * TALL * wide, -1))
 					m.draw_rooms_from(at, PackedVector3Array(corners))
