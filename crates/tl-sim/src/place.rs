@@ -110,7 +110,8 @@ pub enum Nearest {
 
 impl Point {
     pub fn moves(&self) -> bool {
-        self.travel != DVec3::ZERO || self.turn != 0.0
+        // A ladder's travel is the way it takes you.
+        self.kind != "ladder" && (self.travel != DVec3::ZERO || self.turn != 0.0)
     }
     /// Where a block belonging to this point is when it is `open` of the way, 0..=1.
     pub fn moved(&self, block: &Block, open: f64) -> Block {
@@ -385,7 +386,10 @@ mod tests {
     #[test]
     fn bad_files_are_refused() {
         assert!(Place::from_ron(&ROOM.replace("Some(\"door_a\")", "Some(\"seat_a\")")).unwrap_err().contains("does not move"));
-        assert!(Place::from_ron(&ROOM.replace("seconds: 1.0", "seconds: 0.0")).is_err());
+        let still = ROOM.replace("seconds: 1.0", "seconds: 0.0");
+        assert!(Place::from_ron(&still).is_err());
+        let ladders = still.replace("kind: \"door\"", "kind: \"ladder\"").replace("Some(\"door_a\")", "None").replace("Some(\"door_hinge\")", "None");
+        assert!(Place::from_ron(&ladders).is_ok_and(|p| p.point("door_a").is_some_and(|l| !l.moves())));
         assert!(Place::from_ron(&ROOM.replace("(5.0, 0.5, 5.0)", "(5.0, 0.0, 5.0)")).is_err());
     }
 
