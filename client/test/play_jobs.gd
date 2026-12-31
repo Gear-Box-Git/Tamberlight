@@ -77,10 +77,12 @@ func _open_world(from: Node) -> bool:
 ## A new player's way to a ship of their own, for `--play-money`: jobs from the board on the money they
 ## bring in, best pay first. Freight by the tonne is taken again and again, and anything else once, when
 ## there is no freight. Then to the seller, to buy a ship, bring it out and
-## take its seat. Flights are skipped and counted.
+## take its seat. Flights are skipped and counted. PLAY_MONEY_RICH=1 goes straight to the seller.
 func first_ship(from: Node) -> bool:
 	if not await _open_world(from):
 		return false
+	if OS.has_environment("PLAY_MONEY_RICH"): # only the seller, to try that alone
+		await _ask(["money", 30000])
 	await _ask(["safe", true]) # flying without scratches is not what this is about
 	var played: Array[String] = []
 	var flights := 0
@@ -163,12 +165,15 @@ func _buy_first() -> void:
 	boot.ui.open("ships")
 	var s: UiScreen = boot.ui.screen
 	var mine := func() -> Array: return s.ships().get("mine", [])
-	await _until(func() -> bool: return not mine.call().is_empty(), 5.0)
+	await _wait(0.5) # the screen asks once it is open
+	await _until(func() -> bool: return not s.waiting and not mine.call().is_empty(), 5.0)
 	var row: Array = s.listed(s.SALE).filter(func(r: Array) -> bool: return r[1]["price"] <= boot.ui.state.money)
 	s._pick(row[0][0])
 	s.refresh()
 	await _wait(0.3)
 	_press_foot(s, "Buy for")
+	if fault != "":
+		return
 	if not await _until(func() -> bool: return mine.call().size() == 2, 5.0):
 		fault = "did not get the ship: %s" % s.answer
 		return
@@ -177,7 +182,10 @@ func _buy_first() -> void:
 	s._pick(new["ship"])
 	s.refresh()
 	await _wait(0.3)
+	await _until(func() -> bool: return not s.waiting, 5.0)
 	_press_foot(s, "Bring it")
+	if fault != "":
+		return
 	if not await _until(func() -> bool: return mine.call().any(func(o: Dictionary) -> bool: return o["ship"] == new["ship"] and not o["in_store"]), 5.0):
 		fault = "the ship did not come out: %s" % s.answer
 		return
@@ -196,7 +204,7 @@ func _press_foot(s: UiScreen, words: String) -> void:
 		if c is Button and c.text.begins_with(words) and not c.disabled:
 			c.pressed.emit()
 			return
-	fault = "no button \"%s\"" % words
+	fault = "no button \"%s\" to press, only %s. %s" % [words, s._foot.get_children().map(func(c: Node) -> String: return "%s %s" % [c.get("text"), c.get("disabled")]), "%s, waiting %s, %s credits" % [s.answer, s.waiting, boot.ui.state.money]]
 
 
 ## Plays one through to its pay. What was done, in words; `fault` says what went wrong.
@@ -564,7 +572,7 @@ func _shop(here: Callable) -> void:
 			c.pressed.emit()
 			break
 	if pressed == "":
-		fault = "no button to press in the shop: %s. %s" % [s._foot.get_children().map(func(c: Node) -> String: return c.text if "text" in c else c.get_class()), s.answer]
+		fault = "no button to press in the shop: %s. %s" % [s._foot.get_children().map(func(c: Node) -> String: return c.text if "text" in c else c.get_class()), "%s, waiting %s, %s credits" % [s.answer, s.waiting, boot.ui.state.money]]
 		return
 	await _until(func() -> bool: return not is_instance_valid(s) or not s.waiting, 5.0)
 	await _wait(0.4)

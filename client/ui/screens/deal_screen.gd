@@ -10,6 +10,7 @@ var verb := "Deal"
 var part_shown := "deals"
 
 var waiting := false
+var _agreed := 0 # frames until a yes counts, so that its news is on screen first
 var answer := "" ## why the last request failed
 
 var _title: Label
@@ -92,6 +93,7 @@ func build() -> void:
 	if not state.changed.is_connected(_on_changed):
 		state.changed.connect(_on_changed)
 		state.notice.connect(_on_notice)
+		link.answered.connect(_on_answered)
 		UiSettings.shared().changed.connect(_on_setting)
 	refresh()
 
@@ -157,6 +159,7 @@ func ask(what: Variant) -> void:
 	if waiting:
 		return
 	waiting = true
+	_agreed = 0
 	_waited = 0.0
 	answer = ""
 	link.request({"type": verb, "value": what})
@@ -176,6 +179,12 @@ func _on_changed(part: String) -> void:
 		refresh()
 
 
+## The server agreed. If its news is the same as before, nothing changes and nothing else tells us.
+func _on_answered(refusal: String) -> void:
+	if waiting and refusal == "":
+		_agreed = 2
+
+
 func _on_notice(text: String, _tone: String) -> void:
 	# The server's "no" reaches us in words. While we wait for one answer, it is ours.
 	if waiting and UiWords.is_refusal(text):
@@ -185,6 +194,11 @@ func _on_notice(text: String, _tone: String) -> void:
 
 
 func _process(dt: float) -> void:
+	if waiting and _agreed > 0:
+		_agreed -= 1
+		if _agreed == 0:
+			waiting = false
+			refresh()
 	if waiting:
 		_waited += dt
 		if _waited > WAIT_S:

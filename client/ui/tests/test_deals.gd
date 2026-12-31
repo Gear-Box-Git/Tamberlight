@@ -280,6 +280,22 @@ func test_walk_the_furnace() -> void:
 	_shut(s)
 
 
+## The shop said the same as last time, so no state changed, and the buttons stayed grey for 8 seconds.
+func test_a_yes_without_news_ends_the_wait() -> void:
+	var s := UiShipsScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(UiShipsScreen.YOURS)
+	s._pick("302")
+	s.ask("Ships")
+	check(_button(s, "Bring it").disabled, "waits for the answer")
+	s.link._on_reply(g.asked.size(), "")
+	s._process(0.02)
+	s._process(0.02)
+	check(not s.waiting and not _button(s, "Bring it").disabled, "and then it can be pressed")
+	same(s.answer, "", "with nothing to complain about")
+	_shut(s)
+
+
 func test_buy_keep_and_sell_ships() -> void:
 	var s := UiShipsScreen.new()
 	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
