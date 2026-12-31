@@ -30,7 +30,9 @@ const DISMAY: f64 = 0.2;
 /// Seconds between two things one raider says.
 const BREATH: f64 = 9.0;
 /// The best and worst a ship's record can make of it. See [`Raiders::form`].
-const FORM: (f64, f64) = (-2.0, 3.0);
+const FORM: (f64, f64) = (-4.0, 3.0);
+/// Where a ship that has not fought yet begins: against raiders who aim worse and wait longer.
+const START: f64 = -2.0;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -334,7 +336,7 @@ impl Combat {
         for i in from..self.happened.len() {
             let Happened::Beaten { ship, by, .. } = &self.happened[i] else { continue };
             for b in by {
-                let f = self.raiders.form.entry(*b).or_default();
+                let f = self.raiders.form.entry(*b).or_insert(START);
                 *f = (*f + 0.5).min(FORM.1);
             }
             let Some(at) = self.ships.get(ship).and_then(|h| Some(h.track.now()?.pose)) else { continue };
@@ -351,7 +353,7 @@ impl Combat {
 
     /// A player's ship has been stopped by somebody.
     pub(crate) fn stopped(&mut self, id: EntityId) {
-        let f = self.raiders.form.entry(id).or_default();
+        let f = self.raiders.form.entry(id).or_insert(START);
         *f = (*f - 1.0).max(FORM.0);
     }
 
@@ -515,7 +517,7 @@ impl Combat {
     fn fit_gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
         // Whoever keeps winning gets more of a fight, and whoever keeps losing less of one.
         let near = |(id, h): &(&EntityId, &Hull)| h.npc.is_none() && self.raiders.form.contains_key(id) && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
-        let form = self.ships.iter().filter(near).map(|(id, _)| self.raiders.form[id]).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).unwrap_or(0.0);
+        let form = self.ships.iter().filter(near).map(|(id, _)| self.raiders.form[id]).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).unwrap_or(START);
         let crowd = (crowd.max(1) as i64 + form.trunc().clamp(-1.0, 2.0) as i64).max(1) as usize;
         let gangs = &self.raiders.data.gangs;
         // The hardest that suits them, or the one below.
