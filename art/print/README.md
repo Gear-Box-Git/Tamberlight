@@ -46,6 +46,8 @@ One set for each ship or place, so that changing one never moves another's sheet
 | `goods` | labels for tins, jars, bottles, packets, boxes and crates; the forms on counters | everything in `art/places/vantry/goods.py`, so every place whose shelves use it |
 | `corrin` | dock notices `c_*`, notes for the flat `f_*` | the Corrin hangar and Flat 07 |
 | `workshop` | clipboard forms, a pump drawing, a licence, a photograph | shared benches and shelves (`kits/props.py`) |
+| `forms` | 19 forms for `props.clipboard("name")`, `sick_chart`, book spines `cottage_1` to `cottage_4` | stations of every builder |
+| `windfall` | `geysers`, a wall chart, 1700 x 1100 | Windfall |
 
 ## Hang it
 

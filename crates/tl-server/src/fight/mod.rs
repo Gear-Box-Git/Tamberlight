@@ -439,7 +439,7 @@ impl Fight {
 
     /// People and packs that only this module knows: what they are, where, and how they move.
     pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<&FootState>)> {
-        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone() }, f.foot.pose(), Some(&f.foot)));
+        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false }, f.foot.pose(), Some(&f.foot)));
         people.chain(self.remains.iter().map(|r| (r.entity, EntityKind::Pack { name: r.name.clone() }, r.pose, None)))
             .chain(self.stuck.iter().map(|s| (s.id, s.kind(), s.pose, None)))
     }

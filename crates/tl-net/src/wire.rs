@@ -432,6 +432,7 @@ fn social_ok(ask: &SocialAsk) -> bool {
         SocialAsk::Split(parts) => parts.len() <= MAX_ITEMS,
         SocialAsk::Mark(Some(m)) => m.label.len() <= MAX_LABEL && m.at.pos.is_finite() && m.at.rot.is_finite(),
         SocialAsk::Found { name, tag } => name.len() <= MAX_LABEL && tag.len() <= MAX_LABEL,
+        SocialAsk::WearLook { look, .. } => look.len() <= MAX_LABEL,
         SocialAsk::EditRank { to, .. } => to.name.len() <= MAX_LABEL && to.may.len() <= Right::ALL.len(),
         _ => true,
     }
@@ -487,6 +488,7 @@ mod tests {
         both(mark(MAX_LABEL, 1.0), mark(MAX_LABEL + 1, 1.0));
         both(mark(0, 1.0), mark(0, f64::NAN));
         both(SocialAsk::Found { name: long(3), tag: long(3) }, SocialAsk::Found { name: long(3), tag: long(MAX_LABEL + 1) });
+        both(SocialAsk::WearLook { look: long(MAX_LABEL), on: true }, SocialAsk::WearLook { look: long(MAX_LABEL + 1), on: true });
         let rank = |n: usize, rights: usize| SocialAsk::EditRank { rank: None, to: RankCard { name: long(n), may: vec![Right::Use; rights], daily: 0 } };
         both(rank(3, Right::ALL.len()), rank(3, Right::ALL.len() + 1));
         both(rank(3, 0), rank(MAX_LABEL + 1, 0));

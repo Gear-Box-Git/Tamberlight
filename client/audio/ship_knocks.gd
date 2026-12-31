@@ -7,10 +7,11 @@ extends SoundPart
 const REPORT := 1.0 / 15.0
 ## A blow slower than this is not worth a sound, m/s.
 const SOFT := 0.3
-## Walls stand only near a port, and nothing is hit in open space.
+## Walls stand only near a port. In open space only another ship can be hit.
 const PORT := 3000.0
 const LOW := 60.0
 const EARSHOT := 150.0
+const NEAR := 600.0
 ## Reports in a row that a push must do nothing, longer than engines take to answer.
 const HELD := 6
 ## What each lever sounds like, by its key in PilotInput.
@@ -49,6 +50,11 @@ class Motion:
 	var frame := -2
 	var at := Vector3.ZERO
 	var vel := PackedFloat64Array([0, 0, 0])
+	## The speed at the report before the last, and whether the last one came in this frame.
+	var was := PackedFloat64Array([0, 0, 0])
+	var fresh := false
+	## Where it is, exactly: between planets a Vector3 is kilometres out.
+	var spot := PackedFloat64Array([0, 0, 0])
 	var turn := Vector3.ZERO
 	## How its speed was changing, m/s2, and along its own up.
 	var pull := Vector3.ZERO
@@ -68,6 +74,8 @@ class Motion:
 	var thrust := 0.0
 
 
+## The ships that are heard, and any other near enough to run into something in sight.
+var _watched: Array[int] = []
 var _motions: Dictionary[int, Motion] = {}
 var _loops: Dictionary[String, LoopLayer] = {}
 var _levers := {}
@@ -89,22 +97,33 @@ func forget() -> void:
 
 func hear(dt: float, me: Dictionary) -> void:
 	_me = me
+	_watch()
 	for id: int in _motions.keys():
-		if not id in director.heard_ships:
+		if not id in _watched:
 			_motions.erase(id)
-	for id: int in director.heard_ships:
+	for id: int in _watched:
 		var m: Motion = _motions.get_or_add(id, Motion.new())
 		m.age += dt
 		m.since_blow += dt
+		m.fresh = false
 		var state := director.ships[id]._state
 		if not is_same(state, m.state) and state.get("ship") is Dictionary and state.get("vel") is Dictionary:
 			_report(id, m, state)
+	_meet()
 	_steady(dt)
 	_pull_levers(dt, me)
 	_look -= dt
 	if _look <= 0.0:
 		_warn(0.2)
 		_look = 0.2
+
+
+func _watch() -> void:
+	_watched = director.heard_ships.duplicate()
+	var camera := get_viewport().get_camera_3d()
+	for id: int in director.ships:
+		if camera and not id in _watched and camera.global_position.distance_to(director.ships[id].global_position) < NEAR:
+			_watched.append(id)
 
 
 ## A new report from the server about one ship.
@@ -127,7 +146,8 @@ func _report(id: int, m: Motion, state: Dictionary) -> void:
 	var lift := float(ship.get("lift", 0.0))
 	var at := Vector3(pos[0], pos[1], pos[2])
 	# Put somewhere else altogether, by a tow or a test world, is not flown there.
-	var jumped := at.distance_to(m.at) > (now.length() + change.length()) * gone * 3.0 + 50.0
+	var spot := PackedFloat64Array(pos)
+	var jumped := _apart(spot, m.spot).length() > (now.length() + change.length()) * gone * 3.0 + 50.0
 	var first := m.state.is_empty() or frame != m.frame or gone > 1.0 or jumped
 	# Positions on a moon count from its middle, at a station from the station.
 	var station := frame >= 0 and at.length() < PORT
@@ -162,6 +182,9 @@ func _report(id: int, m: Motion, state: Dictionary) -> void:
 	m.state = state
 	m.frame = frame
 	m.at = at
+	m.spot = spot
+	m.was = m.vel
+	m.fresh = not first
 	m.vel = PackedFloat64Array(linear)
 	m.turn = spin
 	m.climb = climb
@@ -169,6 +192,49 @@ func _report(id: int, m: Motion, state: Dictionary) -> void:
 	m.pull = Vector3.ZERO if first else change / gone
 	m.lift = lift
 	m.age = 0.0
+
+
+## Ships that run into each other, anywhere. Both reports of a moment come together, so what the one did as seen
+## from the other is exact, however fast both go round a planet.
+func _meet() -> void:
+	for i in range(1, _watched.size()):
+		var a := _watched[i]
+		var ma := _motions[a]
+		for j in i:
+			var b := _watched[j]
+			var mb := _motions[b]
+			if not ma.fresh or not mb.fresh or ma.frame != mb.frame:
+				continue
+			var off := _apart(ma.spot, mb.spot)
+			var reach := (_length(a) + _length(b)) * 0.6
+			if off.length() > reach:
+				continue
+			var before := _apart(ma.was, mb.was)
+			var after := _apart(ma.vel, mb.vel)
+			var out := (after - before).normalized()
+			var into := -before.dot(out)
+			# They came together, and in one report no longer do.
+			if into < SOFT or after.dot(out) < -0.02 or after.dot(out) > into * 0.45 + 0.1 or off.dot(out) <= 0.0:
+				continue
+			if minf(ma.since_blow, mb.since_blow) < 0.4:
+				continue
+			ma.since_blow = 0.0
+			mb.since_blow = 0.0
+			ma.blow = into
+			mb.blow = into
+			# Heard once: through the hull of the player's own, or else from the nearer of the two.
+			_struck(a if a == director.aboard else b, into)
+			if VfxRoot.current:
+				VfxRoot.current.ships_met(a, b, into)
+
+
+static func _apart(a: PackedFloat64Array, b: PackedFloat64Array) -> Vector3:
+	return Vector3(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+func _length(id: int) -> float:
+	var model := director.ships[id]._model()
+	return model.data.length if model else 30.0
 
 
 func _by_a_port(id: int) -> bool:
@@ -229,6 +295,10 @@ func _blow(id: int, m: Motion, now: Vector3, change: Vector3, gone: float) -> vo
 		return
 	m.since_blow = 0.0
 	m.blow = into
+	_struck(id, into)
+
+
+func _struck(id: int, into: float) -> void:
 	var hard := smoothstep(SOFT, 8.0, into)
 	_sound(id, "knock/hull", lerpf(-15.0, 0.0, sqrt(hard)))
 	if into > 3.0:

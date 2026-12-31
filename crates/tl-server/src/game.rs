@@ -331,6 +331,11 @@ impl crate::work::Around for Near<'_> {
         let (_, doors) = self.doors.buildings().find(|(b, _)| b.name == place && b.pose == *origin)?;
         Some(doors.open(point))
     }
+    fn over_ground(&self, pose: &Pose) -> f64 {
+        let FrameId::Body(id) = pose.frame else { return f64::INFINITY };
+        let ground = self.world.body(id).filter(|b| b.ground.is_some()).map(|b| b.radius + self.world.height(id, pose.pos.normalize()));
+        ground.map_or(f64::INFINITY, |g| pose.pos.length() - g)
+    }
     fn apart(&self, a: &Pose, b: &Pose) -> f64 {
         if a.frame == b.frame {
             return a.pos.distance(b.pos);
@@ -839,8 +844,12 @@ impl<S: Storage> Game<S> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
         let circles = self.circles.as_mut()?;
         let r = f(circles, &mut self.jobs, &near);
+        let seen = circles.take_seen();
         for (to, news) in circles.take_out() {
             self.send(to, ToClient::Event(GameEvent::Social(news)));
+        }
+        for (about, news) in seen {
+            self.send_seen(about, GameEvent::Social(news));
         }
         Some(r)
     }
@@ -980,7 +989,7 @@ impl<S: Storage> Game<S> {
         let (saved, state) = saved.map_or((None, None), |(s, state)| (Some(s), Some(state)));
         let spec = spec.clone();
         let spec = &spec;
-        if state.is_none() && self.stand_on(0, item, spec).is_none() {
+        if state.is_none() && self.stations[0].takes(spec) && self.stand_on(0, item, spec).is_none() {
             self.make_way(0);
         }
         let mut state = state.unwrap_or_else(|| ShipState::new(self.berth(item, spec), spec));
@@ -1034,6 +1043,9 @@ impl<S: Storage> Game<S> {
     /// Standing on a pad of a station that no other ship is on or has been promised.
     fn stand_on(&self, station: usize, item: ItemId, spec: &ShipSpec) -> Option<Pose> {
         let st = &self.stations[station];
+        if !st.takes(spec) {
+            return None;
+        }
         let others = || self.ships.values().filter(|s| s.item != item);
         let mut taken: HashSet<u16> = others().filter_map(|s| st.pad_under(&self.world, &s.state.pose, self.tick)).collect();
         taken.extend(others().filter_map(|s| st.tower.pad(s.item)));
@@ -2755,12 +2767,16 @@ impl<S: Storage> Game<S> {
                 for (point, open) in open {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }
-            } else if let Some(p) = self.people.values().find(|p| p.id == id) {
-                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone() }, pose: p.pose() };
+            } else if let Some((them, p)) = self.people.iter().find(|(_, p)| p.id == id) {
+                let looks = self.circles.as_ref().and_then(|c| c.intro(*them, id));
+                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true }, pose: p.pose() };
                 let seat = p.seat.clone();
                 self.send(who, spawn);
                 if let Some(s) = seat {
                     self.send(who, ToClient::Event(GameEvent::Seated { who: id, ship: s.ship, seat: s.name }));
+                }
+                if let Some(news) = looks {
+                    self.send(who, ToClient::Event(GameEvent::Social(news)));
                 }
                 self.introduce(who, id);
             } else if let (Some(c), Some(pose)) = (self.work.get(id), self.work.pose(id, &self.near())) {

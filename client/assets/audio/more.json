@@ -87,6 +87,37 @@
   "radius": 8,
   "seconds": 14.0
  },
+ "lock/felt": {
+  "bus": "Foot",
+  "files": [
+   "lock/felt.1.ogg",
+   "lock/felt.2.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 3,
+  "seconds": 0.524
+ },
+ "lock/pump": {
+  "bus": "World",
+  "files": [
+   "lock/pump.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 1.5,
+  "seconds": 12.0
+ },
+ "lock/rush": {
+  "bus": "Ship",
+  "files": [
+   "lock/rush.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 8,
+  "seconds": 2.061
+ },
  "place/terminal": {
   "bus": "World",
   "files": [

@@ -22,6 +22,7 @@ func ok(cond: bool, what: String) -> void:
 
 func _run() -> void:
 	_grade()
+	_stones()
 	await _in_the_world()
 	print("look: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
@@ -35,6 +36,26 @@ func _grade() -> void:
 		var y := LookGrade.grade(Color.WHITE * (i / 100.0)).get_luminance()
 		ok(y >= last - 0.0001, "the grade never turns a brighter grey darker, at %d%%" % i)
 		last = y
+
+
+## People walk through stones, so none may stand higher than crates/tl-world allows for.
+func _stones() -> void:
+	var world: World = load("res://world/world.tscn").instantiate()
+	for fine: int in [14, 6, 5]:
+		var box := world._stone(fine).get_aabb()
+		ok(box.end.y <= 0.98, "a stone of %d sides is no taller than STONE_TOP, %.2f" % [fine, box.end.y])
+		ok(box.position.y < -0.2, "and reaches into the ground")
+	var at_ground := world._stone(14).surface_get_arrays(0)
+	var points: PackedVector3Array = at_ground[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = at_ground[Mesh.ARRAY_NORMAL]
+	var out := 0
+	for i in points.size():
+		out += int(normals[i].dot(points[i] - Vector3(0, 0.16, 0)) > 0.0)
+	ok(out == points.size(), "every face of a stone is lit from outside, %d of %d" % [out, points.size()])
+	for level in 3:
+		ok(World.BOULDERS_REACH[level] < World.BOULDERS_REACH[level + 1], "boulders go further with each level")
+		ok(World.BOULDERS_REACH[level] > World.STONES_REACH[level], "and further than small stones")
+	world.free()
 
 
 func _in_the_world() -> void:
@@ -103,6 +124,11 @@ func _in_the_world() -> void:
 		ok(share <= last and last - share < 0.1, "going up, shade changes little by little")
 		last = share
 	ok(last == 0.0, "and the sky is gone above the air")
+	ok(env.ssao_intensity * env.ssao_light_affect < 1.0, "corners under cupboards are shaded, not black")
+	ok(Quality.SHADOW_FILTER[0] == RenderingServer.SHADOW_QUALITY_HARD, "no dotted shadows on Low")
+	ok(Look.open_eyes(2.0, 1.0) == Look.EXPOSURE, "a moon's day is as it was")
+	ok(Look.open_eyes(0.0, 1.0) > Look.EXPOSURE * 1.8, "eyes open up at night on a moon")
+	ok(Look.open_eyes(0.0, 0.0) == Look.EXPOSURE, "but not in a shadow in space")
 
 
 ## Timing the effects must leave the picture and the settings as they were.
