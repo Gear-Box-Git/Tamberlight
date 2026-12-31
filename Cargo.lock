@@ -1430,6 +1430,7 @@ dependencies = [
  "ron",
  "serde",
  "tl-core",
+ "tl-flight",
 ]
 
 [[package]]

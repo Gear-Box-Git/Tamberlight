@@ -2,7 +2,7 @@
 (
     name: "Crew Stoat",
     half: (6.0, 2.6, 12.0),
-    hull: 780.0,
+    hull: 820.0,
     structure: 560.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
@@ -14,7 +14,7 @@
         work: (3, 4, 4, 2, 1, 4),
         hide: (0, 0, 3, 0, 1, 3),
     ),
-    shield: (sides: 2, strength: 1000.0, regen: 130.0),
+    shield: (sides: 2, strength: 1000.0, regen: 180.0),
     rooms: [
         (name: "cockpit", at: (0.0, 0.4, -8.0), half: (1.2, 1.0, 2.0)), // 0
         (name: "crew room", at: (0.0, 0.2, -3.0), half: (1.8, 1.1, 2.8)), // 1
@@ -48,17 +48,13 @@
         (name: "engineer", role: Engineer, room: 1),
     ],
     hardpoints: [
-        (name: "left gun", mount: Swivel, size: 2, at: (-2.4, -0.2, -6.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
-        (name: "right gun", mount: Swivel, size: 2, at: (2.4, -0.2, -6.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
+        (name: "nose gun", mount: Swivel, size: 2, at: (0.0, -0.2, -6.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
         (name: "top turret left", mount: Crewed(1), size: 6, at: (-0.4, 2.4, 1.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 4))),
         (name: "top turret right", mount: Crewed(1), size: 6, at: (0.4, 2.4, 1.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 4))),
-        (name: "top turret middle", mount: Crewed(1), size: 6, at: (0.0, 2.4, 1.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 4))),
-        (name: "belly turret", mount: Remote, size: 7, at: (0.0, -2.4, 1.0), facing: (0.0, -1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),
+        (name: "belly turret", mount: Remote, size: 8, at: (0.0, -2.4, 1.0), facing: (0.0, -1.0, 0.0), arc: 1.75, fitted: Some((model: "Bolt Driver", size: 6))),
     ],
-    racks: [(missile: "Tally", count: 4, size: 3, at: (0.0, -2.0, -2.0))],
+    racks: [(missile: "Tally", count: 3, size: 3, at: (0.0, -2.0, -2.0))],
     tubes: [],
     scan_range: 11000.0,
     decoys: 10,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 30.0, turn: 0.75, speed: 170.0),
 )

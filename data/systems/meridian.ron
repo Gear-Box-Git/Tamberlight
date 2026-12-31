@@ -3,8 +3,8 @@
 (
     name: "Meridian",
     half: (26.0, 6.5, 45.0),
-    hull: 1880.0,
-    structure: 1500.0,
+    hull: 2260.0,
+    structure: 1810.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 48,
@@ -15,7 +15,7 @@
         work: (4, 6, 12, 8, 4, 12),
         hide: (0, 0, 8, 0, 4, 8),
     ),
-    shield: (sides: 4, strength: 830.0, regen: 70.6),
+    shield: (sides: 4, strength: 1000.0, regen: 85.0),
     rooms: [
         (name: "wash_left", at: (-3.0, 0.6, 13.95), half: (1.6, 1.3, 1.45)), // 0
         (name: "wash_right", at: (3.0, 0.6, 13.95), half: (1.6, 1.3, 1.45)), // 1
@@ -42,36 +42,34 @@
         (part: Tanks, room: 2, at: (-2.31, -2.31, 19.5), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -45.0), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "tail", at: (0.0, 0.0, 45.0), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "left 1", at: (-26.0, 0.0, -33.75), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "right 1", at: (26.0, 0.0, -33.75), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "left 2", at: (-26.0, 0.0, -11.25), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "right 2", at: (26.0, 0.0, -11.25), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "left 3", at: (-26.0, 0.0, 11.25), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "right 3", at: (26.0, 0.0, 11.25), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "left 4", at: (-26.0, 0.0, 33.75), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "right 4", at: (26.0, 0.0, 33.75), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "back 1", at: (0.0, 6.5, -22.5), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "belly 1", at: (0.0, -6.5, -22.5), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "back 2", at: (0.0, 6.5, 22.5), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
-        (name: "belly 2", at: (0.0, -6.5, 22.5), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "nose", at: (0.0, 0.0, -45.0), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "tail", at: (0.0, 0.0, 45.0), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "left 1", at: (-26.0, 0.0, -33.75), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "right 1", at: (26.0, 0.0, -33.75), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "left 2", at: (-26.0, 0.0, -11.25), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "right 2", at: (26.0, 0.0, -11.25), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "left 3", at: (-26.0, 0.0, 11.25), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "right 3", at: (26.0, 0.0, 11.25), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "left 4", at: (-26.0, 0.0, 33.75), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "right 4", at: (26.0, 0.0, 33.75), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "back 1", at: (0.0, 6.5, -22.5), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "belly 1", at: (0.0, -6.5, -22.5), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "back 2", at: (0.0, 6.5, 22.5), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "belly 2", at: (0.0, -6.5, 22.5), hp: 260.0, stops: 0.15, mass: 1050.0, drag: 21.9),
     ],
     seats: [
-        (name: "seat_engineer", role: Engineer, room: 2),
         (name: "seat_pilot", role: Pilot, room: 10),
+        (name: "seat_engineer", role: Engineer, room: 2),
         (name: "seat_navigator", role: Scanner, room: 10),
         (name: "seat_scanner", role: Scanner, room: 10),
     ],
     hardpoints: [
-        (name: "turret 1", mount: Remote, size: 5, at: (0.0, 6.5, -11.25), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Lash", size: 3))),
-        (name: "turret 2", mount: Remote, size: 5, at: (0.0, -6.5, 11.25), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Lash", size: 3))),
+        (name: "turret 1", mount: Remote, size: 6, at: (0.0, 6.5, -11.25), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Lash", size: 4))),
+        (name: "turret 2", mount: Remote, size: 6, at: (0.0, -6.5, 11.25), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Lash", size: 4))),
         (name: "guard 1", mount: PointDefence, size: 4, at: (23.4, 0.0, 0.0), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
     ],
     racks: [],
     tubes: [],
     scan_range: 14000.0,
     decoys: 20,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 21.84, turn: 0.2, speed: 110.0),
 )

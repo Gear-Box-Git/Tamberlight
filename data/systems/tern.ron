@@ -3,8 +3,8 @@
 (
     name: "Tern",
     half: (11.65, 4.1, 20.0),
-    hull: 800.0,
-    structure: 640.0,
+    hull: 940.0,
+    structure: 750.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 24,
@@ -15,7 +15,7 @@
         work: (2, 3, 6, 4, 2, 6),
         hide: (0, 0, 4, 0, 2, 4),
     ),
-    shield: (sides: 2, strength: 300.0, regen: 25.5),
+    shield: (sides: 2, strength: 350.0, regen: 29.8),
     rooms: [
         (name: "engineer", at: (0.0, -0.97, 4.1), half: (2.56, 1.07, 1.8)), // 0
         (name: "hold", at: (0.0, -0.97, -4.1), half: (2.56, 1.07, 6.4)), // 1
@@ -42,14 +42,14 @@
         (part: Tanks, room: 0, at: (-1.54, -1.3, 5.36), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -20.0), hp: 90.0, stops: 0.22, mass: 232.0, drag: 12.3),
-        (name: "tail", at: (0.0, 0.0, 20.0), hp: 90.0, stops: 0.22, mass: 232.0, drag: 12.3),
-        (name: "left 1", at: (-11.65, 0.0, -10.0), hp: 90.0, stops: 0.22, mass: 232.0, drag: 12.3),
-        (name: "right 1", at: (11.65, 0.0, -10.0), hp: 90.0, stops: 0.22, mass: 232.0, drag: 12.3),
-        (name: "left 2", at: (-11.65, 0.0, 10.0), hp: 90.0, stops: 0.22, mass: 232.0, drag: 12.3),
-        (name: "right 2", at: (11.65, 0.0, 10.0), hp: 90.0, stops: 0.22, mass: 232.0, drag: 12.3),
-        (name: "back 1", at: (0.0, 4.1, 0.0), hp: 90.0, stops: 0.22, mass: 232.0, drag: 12.3),
-        (name: "belly 1", at: (0.0, -4.1, 0.0), hp: 90.0, stops: 0.22, mass: 232.0, drag: 12.3),
+        (name: "nose", at: (0.0, 0.0, -20.0), hp: 110.0, stops: 0.22, mass: 232.0, drag: 12.3),
+        (name: "tail", at: (0.0, 0.0, 20.0), hp: 110.0, stops: 0.22, mass: 232.0, drag: 12.3),
+        (name: "left 1", at: (-11.65, 0.0, -10.0), hp: 110.0, stops: 0.22, mass: 232.0, drag: 12.3),
+        (name: "right 1", at: (11.65, 0.0, -10.0), hp: 110.0, stops: 0.22, mass: 232.0, drag: 12.3),
+        (name: "left 2", at: (-11.65, 0.0, 10.0), hp: 110.0, stops: 0.22, mass: 232.0, drag: 12.3),
+        (name: "right 2", at: (11.65, 0.0, 10.0), hp: 110.0, stops: 0.22, mass: 232.0, drag: 12.3),
+        (name: "back 1", at: (0.0, 4.1, 0.0), hp: 110.0, stops: 0.22, mass: 232.0, drag: 12.3),
+        (name: "belly 1", at: (0.0, -4.1, 0.0), hp: 110.0, stops: 0.22, mass: 232.0, drag: 12.3),
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 10),
@@ -58,12 +58,10 @@
     ],
     hardpoints: [
         (name: "nose gun", mount: Swivel, size: 2, at: (0.0, -1.43, -18.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
-        (name: "turret 1", mount: Crewed(1), size: 4, at: (0.0, 4.1, -2.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: None),
+        (name: "turret 1", mount: Crewed(1), size: 4, at: (0.0, 4.1, -2.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pike Single", size: 2))),
     ],
     racks: [],
     tubes: [],
     scan_range: 10000.0,
     decoys: 6,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 26.61, turn: 0.5, speed: 150.0),
 )

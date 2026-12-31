@@ -52,6 +52,4 @@
     tubes: [],
     scan_range: 9000.0,
     decoys: 8,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 42.0, turn: 1.1, speed: 190.0),
 )

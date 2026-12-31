@@ -74,13 +74,13 @@
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 16),
-        (name: "seat_scanner_1", role: Scanner, room: 16),
         (name: "seat_engineer_2", role: Engineer, room: 16),
+        (name: "seat_engineer", role: Engineer, room: 17),
+        (name: "seat_scanner_1", role: Scanner, room: 16),
         (name: "seat_scanner_3", role: Scanner, room: 16),
         (name: "seat_crew_4", role: Loader, room: 16),
         (name: "seat_crew_5", role: Loader, room: 16),
         (name: "seat_crew_6", role: Loader, room: 16),
-        (name: "seat_engineer", role: Engineer, room: 17),
     ],
     hardpoints: [
         (name: "turret 1", mount: Remote, size: 6, at: (0.0, 9.0, -23.33), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Quill", size: 4))),
@@ -93,6 +93,4 @@
     tubes: [],
     scan_range: 30000.0,
     decoys: 20,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 13.33, turn: 0.08, speed: 80.0),
 )
