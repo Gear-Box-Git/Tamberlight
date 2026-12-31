@@ -217,6 +217,11 @@ func _carry(goal: String, here: Callable) -> void:
 		return
 	if carrying and goal != "Load" and _flat(to["position"]).length() < (6.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
 		await _tap(KEY_G, 0.6)
+		if Game.local_state()["person"]["carrying"] != null: # no room there, so a little to one side
+			boot.ui.controls.yaw += randf_range(-1.5, 1.5)
+			_hold(KEY_W, true)
+			await _wait(1.2)
+			_hold(KEY_W, false)
 		return
 	if goal == "Deliver" and not carrying and not inside:
 		await _board()
@@ -315,6 +320,8 @@ func _to(ship: Node3D, at: Vector3, near: float) -> bool:
 			fault = "could not get to %s of the ship: %s" % [at, _where()]
 		if OS.has_environment("PLAY_JOBS_TALK") and Time.get_ticks_msec() > said:
 			said = Time.get_ticks_msec() + 5000
+			if _still > 0.4:
+				print("        beside: %s" % [boot.entities.crates.keys().map(func(id: int) -> Vector3: return (_anchor().affine_inverse() * boot.entities.nodes[id].global_position).snappedf(0.1)).filter(func(v: Vector3) -> bool: return v.distance_to(_anchor().affine_inverse() * _feet()) < 4.0)])
 			print("        on the way: %s, next %s" % [_where(), _flat(_anchor() * _path[0]) if not _path.is_empty() else Vector3.ZERO])
 		_walk(ship.global_transform * at, near)
 		await _wait(0.05)

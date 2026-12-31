@@ -119,9 +119,11 @@ impl Job {
         self.reached = self.reached.max(self.stage);
     }
 
-    /// The next step not yet passed whose goal matches.
+    /// The next step not yet passed whose goal matches. Landing somewhere before the work on the way is done
+    /// does not count: she has to come back for that, and then make the journey.
     pub(crate) fn next(&self, steps: &[Step], matches: impl Fn(&Goal) -> bool) -> Option<usize> {
-        (usize::from(self.stage)..steps.len()).find(|i| *i >= usize::from(self.reached) && matches(&steps[*i].goal))
+        let work = (0..steps.len()).find(|i| matches!(steps[*i].goal, Goal::Do(..)) && !steps[*i].optional && !self.done(*i, &steps[*i]));
+        (usize::from(self.stage)..work.unwrap_or(steps.len())).find(|i| *i >= usize::from(self.reached) && matches(&steps[*i].goal))
     }
 
     /// The first step this deed still counts for, whatever the order.
