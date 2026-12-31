@@ -30,7 +30,7 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 ## Models
 
-- Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`.
+- Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`. A `ShipModel` such as the Tern works as it is; free the returned node to blank its screens. `screen_ship` shows the same as `screen_systems`.
 - Wrist device: `UiWristSlate.make(ui_root.state, ui_root.link)`, attach it to the forearm, then `ui_root.use_slate(slate)`. Other players get `UiWristSlate.new().screen_only()`; drive its `fold`.
 
 ## Sound buses

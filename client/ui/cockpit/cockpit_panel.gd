@@ -1,10 +1,10 @@
 class_name UiCockpitPanel
 extends Control
 ## One physical screen in a cockpit, drawn at 640 x 480. Reads UiState only.
-## Kinds: "course", "load", "systems", "flight", "radar".
+## Kinds: "course", "load", "systems" (also called "ship"), "flight", "radar".
 
 const SIZE := Vector2(640, 480)
-const KINDS: Array[String] = ["course", "load", "systems", "flight", "radar"]
+const KINDS: Array[String] = ["course", "load", "systems", "ship", "flight", "radar"]
 const BACK := Color("0a1214")
 const FAINT := Color(0.84, 0.91, 0.92, 0.28)
 
@@ -29,7 +29,7 @@ func _draw() -> void:
 	match kind:
 		"course": _course()
 		"load": _load()
-		"systems": _systems()
+		"systems", "ship": _systems()
 		"flight": _flight()
 		"radar": _radar()
 
