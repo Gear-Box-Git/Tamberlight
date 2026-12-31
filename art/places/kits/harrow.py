@@ -1126,7 +1126,7 @@ def ground(p, moon, w, d, at=(0, 0), hole=None, seed=2, rough=1.0):
     for a, b, c, e in parts:
         m.slab(mat, a, b, -0.6, 0.0, c, e, bevel=0, color=tint, skip="-y")
         p.collide((b - a, 1.0, e - c), ((a + b) / 2, -0.5, (c + e) / 2))
-    p.own_mesh("yard", m, solid=False)
+    p.own_mesh("yard", m, group="standin_terrain", solid=False)
     g = np.random.default_rng(seed)
     k = [(g.normal(size=2) * s, g.random() * 6, a * rough) for s, a in ((0.02, 5), (0.03, 3.5), (0.06, 1.4), (0.09, 0.9), (0.2, 0.35)) for _ in range(3)]
 

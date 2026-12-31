@@ -106,12 +106,14 @@ impl Link for Net {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct HostedOptions {
     /// The single-player world, which never opens as an online one.
     pub solo: bool,
     /// Other computers can join, at the usual port.
     pub open: bool,
+    /// Names of unfinished features to switch on.
+    pub previews: Vec<String>,
     /// New players start in the pilot's seat instead of at home.
     pub seated: bool,
 }
@@ -139,6 +141,9 @@ impl Hosted {
         command.args(["--start", if options.seated { "seat" } else { "flat" }]);
         if options.solo {
             command.arg("--solo");
+        }
+        for name in &options.previews {
+            command.args(["--preview", name]);
         }
         #[cfg(windows)]
         {

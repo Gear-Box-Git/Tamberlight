@@ -63,6 +63,7 @@ impl Host {
         let mut store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
         claim(&mut store, options.solo)?;
         let content = Content::load(&options.data).map_err(|e| e.0)?;
+        tl_world::set_outposts(options.previews.contains(&Preview::Outposts));
         let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
         game.start = options.start;
         let path = options.data.join("market/places.ron");

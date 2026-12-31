@@ -27,6 +27,7 @@ func _initialize() -> void:
 	for body: String in BodyFit.PEOPLE:
 		await _fit(body)
 		_neck(body)
+	await _hoses()
 	print("armour: %d pieces, %d wrong" % [count, _wrong])
 	quit(1 if _wrong or count != 96 else 0)
 
@@ -113,6 +114,48 @@ func _bend(person: Skeleton3D, bones: Dictionary) -> void:
 	await process_frame
 	var after := person.get_bone_global_pose(shin).affine_inverse() * plate.global_transform.origin
 	_check(before.distance_to(after) < 0.001 and was.distance_to(_box(plate).get_center()) > 0.05, "the shin plate did not follow the knee")
+
+
+## Harrow's hoses keep still at rest, swing when the wearer jumps, settle again, and make way for a raised arm.
+func _hoses() -> void:
+	var person := (load("res://assets/character/suit_dray_body_m.glb") as PackedScene).instantiate() as Node3D
+	root.add_child(person)
+	var skeleton := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for weight: String in ["light", "medium", "heavy"]:
+		person.position = Vector3.ZERO
+		GearPoses.strike(skeleton, "rest")
+		var held := ArmourModel.wear(skeleton, ArmourModel.BONES, "harrow", weight, "pack", [], 0.2, 0.05, "body_m")
+		var hose: HoseSwing
+		for h in held:
+			for s: Node in h.find_children("*", "Node3D", true, false):
+				hose = s as HoseSwing if s is HoseSwing else hose
+		_check(hose != null, "harrow %s: a hose that does not swing" % weight)
+		if hose == null:
+			continue
+		hose.set_process(false)
+		await process_frame
+		var look := (hose.get_parent().get_child(0) if hose.get_parent().get_child(0) is MeshInstance3D else hose.get_parent().find_children("*", "MeshInstance3D", true, false)[0]) as MeshInstance3D
+		var swing := func() -> Vector3: return (look.get_surface_override_material(0) as ShaderMaterial).get_shader_parameter("swing_right")
+		for i in 60:
+			hose.step(1.0 / 60)
+		var still: Vector3 = swing.call()
+		_check(still.length() < 0.02, "harrow %s: the hose hangs %.3f m from where it was made" % [weight, still.length()])
+		var most := 0.0
+		for i in 30:
+			person.position.y += 0.05 if i < 15 else -0.05
+			await process_frame
+			hose.step(1.0 / 60)
+			most = maxf(most, (swing.call() as Vector3).distance_to(still))
+		_check(most > 0.004 and most <= HoseSwing.MOST + 0.001, "harrow %s: the hose swung %.3f m in a jump" % [weight, most])
+		for i in 180:
+			hose.step(1.0 / 60)
+		_check((swing.call() as Vector3).distance_to(still) < 0.001, "harrow %s: the hose did not settle" % weight)
+		GearPoses.strike(skeleton, "reach")
+		hose.step(1.0 / 60)
+		_check((swing.call() as Vector3).y > 0.03, "harrow %s: the hose does not make way for a raised arm" % weight)
+		for h in held:
+			h.free()
+	person.free()
 
 
 ## With the head tipped well forward, cloth covers all the skin between the helmet and the collar.
