@@ -1,0 +1,66 @@
+// Calloway & Finch Evensong, 43 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from a plan: this ship has no model yet.
+(
+    name: "Evensong",
+    half: (15.5, 4.0, 21.5),
+    hull: 680.0,
+    structure: 540.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 24,
+        normal: (4, 5, 6, 4, 2, 5),
+        most: (6, 8, 10, 6, 3, 8),
+        fight: (5, 6, 6, 0, 2, 5),
+        run: (0, 4, 8, 4, 2, 6),
+        work: (2, 3, 6, 4, 2, 6),
+        hide: (0, 0, 4, 0, 2, 4),
+    ),
+    shield: (sides: 2, strength: 300.0, regen: 25.5),
+    rooms: [
+        (name: "cockpit", at: (0.0, 1.7, -14.25), half: (1.5, 1.1, 1.75)), // 0
+        (name: "saloon", at: (0.0, 1.55, -8.75), half: (2.4, 1.15, 3.75)), // 1
+        (name: "galley", at: (0.0, 1.55, -3.5), half: (2.4, 1.15, 1.5)), // 2
+        (name: "cabin_a", at: (0.0, 1.55, 0.0), half: (2.4, 1.15, 2.0)), // 3
+        (name: "cabin_b", at: (0.0, 1.55, 4.0), half: (2.4, 1.15, 2.0)), // 4
+        (name: "washroom", at: (0.0, 1.55, 7.0), half: (2.2, 1.15, 1.0)), // 5
+        (name: "lobby", at: (0.0, -1.1, -6.5), half: (2.2, 1.1, 2.5)), // 6
+        (name: "hold", at: (0.0, -1.1, -0.5), half: (2.2, 1.1, 3.5)), // 7
+        (name: "engine_room", at: (0.0, -1.0, 6.5), half: (2.2, 1.2, 3.5)), // 8
+    ],
+    doors: [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)],
+    passages: [(1, 6)],
+    bays: [
+        (part: Reactor, room: 8, at: (-0.88, -1.36, 6.5), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
+        (part: Cooler, room: 8, at: (1.1, -1.36, 5.1), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
+        (part: Shield, room: 8, at: (-1.1, -1.36, 5.1), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
+        (part: LongDrive, room: 8, at: (0.0, -1.36, 7.9), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
+        (part: AirPlant, room: 7, at: (1.32, -1.43, 0.2), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
+        (part: Scanner, room: 6, at: (0.0, -1.43, -7.0), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
+        (part: Engines, room: 8, at: (0.0, -1.36, 9.3), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
+        (part: Tanks, room: 8, at: (-1.32, -1.36, 8.95), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -21.5), hp: 80.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "tail", at: (0.0, 0.0, 21.5), hp: 80.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "left 1", at: (-15.5, 0.0, -10.75), hp: 80.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "right 1", at: (15.5, 0.0, -10.75), hp: 80.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "left 2", at: (-15.5, 0.0, 10.75), hp: 80.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "right 2", at: (15.5, 0.0, 10.75), hp: 80.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "back 1", at: (0.0, 4.0, 0.0), hp: 80.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "belly 1", at: (0.0, -4.0, 0.0), hp: 80.0, stops: 0.19, mass: 198.0, drag: 12.9),
+    ],
+    seats: [
+        (name: "seat_pilot", role: Pilot, room: 0),
+        (name: "seat_scanner", role: Scanner, room: 0),
+        (name: "seat_engineer", role: Engineer, room: 8),
+    ],
+    hardpoints: [
+        (name: "turret 1", mount: Remote, size: 5, at: (0.0, 4.0, -2.15), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Fine Line", size: 3))),
+    ],
+    racks: [(missile: "Likeness", count: 2, size: 3, at: (0.0, -3.2, 0.0))],
+    tubes: [],
+    scan_range: 12000.0,
+    decoys: 6,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 20.94, turn: 0.5, speed: 150.0),
+)

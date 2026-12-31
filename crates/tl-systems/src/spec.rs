@@ -18,8 +18,10 @@ pub struct SystemsSpec {
     pub power: PowerSpec,
     pub shield: ShieldSpec,
     pub rooms: Vec<Room>,
-    /// Pairs of rooms.
+    /// Pairs of rooms with a door between them.
     pub doors: Vec<(usize, usize)>,
+    /// Pairs of rooms that are always open to each other: stairs, lifts and archways.
+    pub passages: Vec<(usize, usize)>,
     /// Exactly one for each of the eight parts.
     pub bays: Vec<Bay>,
     pub plates: Vec<Plate>,
@@ -233,23 +235,30 @@ impl SystemsSpec {
         Ok(spec)
     }
 
+    /// One of the game's own ships, by its file name in `data/systems`, the same as in `data/ships`.
+    pub fn named(name: &str) -> Option<Self> {
+        let (_, text) = HULLS.iter().find(|(n, _)| *n == name)?;
+        Some(Self::from_ron(text).unwrap_or_else(|e| panic!("{name}.ron: {e}")))
+    }
+
     pub fn tern() -> Self {
-        Self::from_ron(include_str!("../../../data/systems/tern.ron")).expect("tern.ron")
+        Self::named("tern").expect("built in")
     }
     /// One seat, 17 m.
     pub fn stoat() -> Self {
-        Self::from_ron(include_str!("../../../data/systems/stoat.ron")).expect("stoat.ron")
+        Self::named("stoat").expect("built in")
     }
     /// Pilot, gunner and engineer, 24 m.
     pub fn stoat_crew() -> Self {
-        Self::from_ron(include_str!("../../../data/systems/stoat_crew.ron")).expect("stoat_crew.ron")
+        Self::named("stoat_crew").expect("built in")
     }
     /// Pilot, gunner, engineer and scanner, 34 m.
     pub fn mastiff() -> Self {
-        Self::from_ron(include_str!("../../../data/systems/mastiff.ron")).expect("mastiff.ron")
+        Self::named("mastiff").expect("built in")
     }
-    pub fn builtin() -> [Self; 4] {
-        [Self::tern(), Self::stoat(), Self::stoat_crew(), Self::mastiff()]
+    /// Every hull there is.
+    pub fn builtin() -> Vec<Self> {
+        HULLS.iter().filter_map(|(n, _)| Self::named(n)).collect()
     }
 
     /// The server runs this on every change of fit.
@@ -269,7 +278,7 @@ impl SystemsSpec {
                 return Err(FitError::TooBig { slot: format!("{:?}", b.part), size: b.fitted.size, limit: b.size });
             }
         }
-        if self.doors.iter().any(|&(a, b)| a >= rooms || b >= rooms || a == b) {
+        if self.ways().any(|(a, b)| a >= rooms || b >= rooms || a == b) {
             return broken("door leads nowhere");
         }
         if (1..rooms).any(|r| self.walk(0, r).is_none()) {
@@ -331,6 +340,11 @@ impl SystemsSpec {
         Ok(())
     }
 
+    /// Doors and passages alike.
+    pub fn ways(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.doors.iter().chain(&self.passages).copied()
+    }
+
     pub fn bay(&self, kind: PartKind) -> &Bay {
         &self.bays[kind as usize]
     }
@@ -344,7 +358,7 @@ impl SystemsSpec {
         let mut best = vec![f64::INFINITY; self.rooms.len()];
         best[from] = 0.0;
         for _ in 0..self.rooms.len() {
-            for &(a, b) in &self.doors {
+            for (a, b) in self.ways() {
                 let d = self.rooms[a].at.distance(self.rooms[b].at);
                 best[b] = best[b].min(best[a] + d);
                 best[a] = best[a].min(best[b] + d);
@@ -390,3 +404,16 @@ impl SystemsSpec {
 pub(crate) fn off_line(p: DVec3, at: DVec3, dir: DVec3) -> f64 {
     (p - at).cross(dir).length()
 }
+
+macro_rules! hulls {
+    ($($name:literal)*) => {
+        [$(($name, include_str!(concat!("../../../data/systems/", $name, ".ron")))),*]
+    };
+}
+
+/// File name and contents.
+pub const HULLS: [(&str, &str); 22] = hulls! {
+    "arc_44" "commons" "conger" "drudge" "evensong" "fry" "gannet" "linnet"
+    "magpie" "mastiff" "meridian" "nocturne" "patience" "pick" "relay" "shoal"
+    "slow_lorry" "stoat" "stoat_crew" "stray" "tern" "wren"
+};

@@ -196,7 +196,7 @@ pub fn wander(s: &Systems, spec: &SystemsSpec) -> f64 {
 /// Swings a gun towards `want` (ship axes). Returns whether it points there.
 pub fn swing(s: &mut Systems, spec: &SystemsSpec, hardpoint: usize, want: DVec3, dt: f64) -> bool {
     let h = &spec.hardpoints[hardpoint];
-    let Some(want) = want.try_normalize() else { return false };
+    let Some(want) = want.try_normalize().filter(|_| !s.dark) else { return false };
     let speed = if h.mount.is_turret() {
         // Turret motors run off the guns' power, and big ones are slow.
         (2.4 - 0.22 * h.size as f64).max(0.5) * s.effect(spec, Consumer::Guns).clamp(0.0, 1.2)
@@ -239,7 +239,7 @@ pub fn try_fire(
         None => {}
     }
     let power = s.effect(spec, Consumer::Guns);
-    if power <= 0.0 {
+    if power <= 0.0 || s.dark {
         return Err(NoFire::NoPower);
     }
     // Shell guns only need enough to turn the feed. Beams and stunners fire as fast as they are fed.
