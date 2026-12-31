@@ -94,4 +94,11 @@ func test_followers_hear_until_they_are_gone() -> void:
 	goes.free()
 	UiSettings.shared().set_value("graphics", "low")
 	same(heard.slice(2), ["stays"], "a freed node is left alone")
+	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
+	for i in 20:
+		var n := Node.new()
+		Quality.follow(n, n.is_inside_tree)
+		n.free()
+	same(Performance.get_monitor(Performance.OBJECT_COUNT), objects, "keeps nothing of what is freed")
+	check(Quality.shared()._followers.size() < 5, "and its list does not grow")
 	stays.free()

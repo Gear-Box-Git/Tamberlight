@@ -44,7 +44,7 @@ var opts: UiSettings
 var card := "" ## name of the graphics card
 var card_type := RenderingDevice.DEVICE_TYPE_OTHER
 var _setting := false
-var _followers: Array = [] ## [WeakRef to a node, Callable]
+var _followers: Array = [] ## [instance id of a node, Callable]
 var _slow := 0.0
 
 
@@ -71,14 +71,18 @@ static func level(part: String) -> int:
 
 static func follow(node: Node, apply: Callable) -> void:
 	apply.call()
-	shared()._followers.append([weakref(node), apply])
+	shared()._forget_freed()
+	shared()._followers.append([node.get_instance_id(), apply])
 
 
-## Forgets nodes that are gone.
+func _forget_freed() -> void:
+	_followers = _followers.filter(func(f: Array) -> bool: return is_instance_id_valid(f[0]))
+
+
 func _tell() -> void:
-	_followers = _followers.filter(func(f: Array) -> bool: return f[0].get_ref() != null)
+	_forget_freed()
 	for f in _followers.duplicate():
-		if f[0].get_ref() != null:
+		if is_instance_id_valid(f[0]): # one follower may free another
 			f[1].call()
 	changed.emit()
 
