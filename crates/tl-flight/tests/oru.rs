@@ -48,7 +48,7 @@ fn fly(world: &World, mut s: ShipState, spec: &ShipSpec, start: u64, limit: f64)
         step(&mut s, &input, &env, spec, TICK_DT);
         t += TICK_DT;
         tick.0 += 1;
-        if std::env::var("TRACE").is_ok() && tick.0 % 300 == 0 {
+        if std::env::var("TRACE").is_ok() && tick.0.is_multiple_of(300) {
             let away = s.pose.pos.distance(pad.pos);
             eprintln!("{t:5.0} h {altitude:8.0} room {:7.0} away {away:8.0} v {:6.1} T {:5.0} hull {:.2} wind {:.0} fuel {:.0}", env.ground.map_or(-1.0, |g| g.height), s.vel.linear.length(), s.visible.skin_temp, s.hull, env.wind.length(), s.fuel);
         }
