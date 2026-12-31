@@ -7,7 +7,6 @@ extends Node3D
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
 const CHASE := Vector3(14, 9, 34)
-const INDOOR_SHADOWS := 60.0
 ## Eye height on foot, and the step back for the view from behind.
 const STANDING := 1.65
 const CROUCHED := 1.1
@@ -16,8 +15,6 @@ const BEHIND := Vector3(0.5, 0.2, 2.6)
 @onready var camera: Camera3D = $Camera
 @onready var world: World = $World
 @onready var scenery: Scenery = $Scenery
-@onready var sun: DirectionalLight3D = $World/Sun
-@onready var _sun_reach := sun.directional_shadow_max_distance
 @onready var entities: Node3D = $Entities
 var ui: UiRoot
 var hands: Hands
@@ -45,6 +42,9 @@ func _ready() -> void:
 	hands = Hands.new(entities)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
+	var look := Look.new()
+	look.world = world
+	add_child(look)
 	var log := FrameLog.new()
 	log.place = func() -> String: return ui.state.place if ui.state.connected else "title"
 	add_child(log)
@@ -73,8 +73,6 @@ func _process(dt: float) -> void:
 	_look_from(me)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
-	# In a closed room, most of the drawing would be the sun's shadows of things nobody can see.
-	sun.directional_shadow_max_distance = INDOOR_SHADOWS if scenery.is_indoors(camera.global_position) else _sun_reach
 	world.global_position = camera.global_position
 	world.callv("set_view", Game.true_place(camera.global_position))
 

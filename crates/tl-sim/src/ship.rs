@@ -29,7 +29,7 @@ pub fn ground_under(world: &World, pose: &Pose, tick: Tick) -> Option<Ground> {
 }
 
 /// The land, as the same triangles the client draws.
-fn land_under(world: &World, pose: &Pose, tick: Tick) -> Option<Ground> {
+pub(crate) fn land_under(world: &World, pose: &Pose, tick: Tick) -> Option<Ground> {
     let still = Velocity::default();
     let (sys, _) = world.change_frame(pose, &still, FrameId::System, tick)?;
     let id = world.nearest_body(sys.pos, tick)?;

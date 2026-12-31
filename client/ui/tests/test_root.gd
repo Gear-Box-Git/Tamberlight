@@ -276,6 +276,14 @@ func test_real_tern_screens() -> void:
 	ship.free()
 
 
+func test_screens_by_name() -> void:
+	same(["screen_ship", "screen_helm_1", "screen_helm_2", "screen_helm_6", "screen_passage_b", "screen_crew_4", "screen_bogus"].map(UiCockpitScreens.kind_of),
+		["systems", "main", "course", "main", "crew", "crew", "systems"], "kinds by name")
+	for k in UiCockpitScreens.OTHER_NAMES:
+		for kind in UiCockpitScreens.OTHER_NAMES[k]:
+			check(kind in UiCockpitPanel.KINDS, "%s shows a kind we have: %s" % [k, kind])
+
+
 func test_belly_view() -> void:
 	# Straight down, nose (-Z) at the top of the picture, ship's right (+X) on the right.
 	var t := UiCockpitScreens.below(Transform3D.IDENTITY, Vector3(0, -2, -3))
@@ -310,7 +318,7 @@ func test_cockpit_screens_found_by_name() -> void:
 	tree.root.add_child(ship)
 	var s := UiState.new()
 	var c := UiCockpitScreens.fit(ship, s)
-	same(c.count(), 3, "three known screens")
+	same(c.count(), 4, "every screen lit")
 	await frames(4) # draws with an empty state
 	UiDemo.fill(s, "air")
 	await frames(6)
