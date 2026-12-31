@@ -685,9 +685,7 @@ def fl_bed(m):
         pp.book(m, (x + w / 2, 1.514, 0.105), w, h, 0.15, c, t)
         x += w + 0.0015
     m.box("timber", (0.13, 0.16, 0.012), (-0.22, 1.596, 0.09), rx(-10), bevel=0.003)
-    m.box("paper", (0.108, 0.138, 0.002), (-0.22, 1.597, 0.0965), rx(-10), bevel=0, color="#CDBFA0")
-    m.box("plastic", (0.092, 0.07, 0.001), (-0.22, 1.614, 0.095), rx(-10), bevel=0, color="#7FA3B8")
-    m.box("plastic", (0.092, 0.04, 0.001), (-0.22, 1.560, 0.1045), rx(-10), bevel=0, color="#A8714F")
+    m.printed("workshop", "photo", at=(-0.22, 1.597, 0.0965), rot=rx(-10), hold="flat", shadow=False)
     m.cyl("steel_clean", 0.035, 0.012, (-0.86, 1.22, 0), rx(90), seg=20)
     m.tube("steel_clean", smooth_path([(-0.86, 1.22, 0.01), (-0.86, 1.24, 0.09), (-0.84, 1.3, 0.16), (-0.82, 1.29, 0.21)], 6), 0.006, 8)
     m.lathe("enamel", [(0.055, -0.07), (0.045, -0.02), (0.018, 0.012), (0, 0.014)], (-0.815, 1.275, 0.225), rx(-25), seg=26, color="#B8923A", crease=60)
@@ -816,9 +814,5 @@ def fl_trophies(m):
     card(0.42, 1.5, "TERN")
     # licence in a frame, and a pilot's cap badge
     m.box("timber_dark", (0.3, 0.234, 0.014), (0.68, 1.178, 0.075), rx(-10), bevel=0.004)
-    m.box("paper", (0.262, 0.182, 0.002), (0.68, 1.179, 0.0832), rx(-10), bevel=0, color="#E6DEC8")
-    m.text("plastic", "PILOT'S LICENCE", 0.021, (0.68, 1.225, 0.0765), rx(-10), 0.0008, color="#24474A")
-    for k in range(4):
-        m.box("plastic", (0.2 - 0.03 * (k % 2), 0.004, 0.001), (0.68, 1.2 - 0.02 * k, 0.0808 + 0.0035 * k), rx(-10), bevel=0, color="#8A8C8E")
-    m.cyl("steel_clean", 0.014, 0.001, (0.77, 1.118, 0.0942), rx(80), seg=20, color="#C06030")
+    m.printed("workshop", "licence", at=(0.68, 1.179, 0.0832), rot=rx(-10), hold="flat", shadow=False)
     m.collide((2.0, 1.1, 0.27), (0, 1.5, 0.135))
