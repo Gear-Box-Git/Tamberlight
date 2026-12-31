@@ -337,21 +337,21 @@ def arms(w):
         upper, fore = limb("upper_arm", s), limb("forearm", s)
         with k.on("shoulder", s):
             if w == "light":  # a small cap with a canvas short sleeve
-                k.patch(upper, (-0.14, 0.24), (22, 158), YELLOW, 0.012, 0.007, 3.4, 0.006, 14, 10, (0.72, 1.0), 0.002,
+                k.patch(upper, (-0.09, 0.21), (38, 142), YELLOW, 0.012, 0.007, 3.4, 0.006, 14, 10, (0.72, 1.0), 0.002,
                         lambda u, v: dents(s + 1)(u, v) - 0.020 * max(0, -v - 0.25) ** 1.5)
                 for a in (50, 130):
                     k.bolt(upper, 0.17, a, 0.021, 0.006)
                 with k.on("upper_arm", s):
-                    k.band(upper, (0.36, 0.44), CANVAS, 0.002, 0.008, (-14, 194), steps=30, bevel=0.003)
-                    stripe(k, upper, (0.27, 0.35), (-14, 194))
+                    k.band(upper, (0.36, 0.44), CANVAS, 0.002, 0.008, (4, 176), steps=30, bevel=0.003)
+                    stripe(k, upper, (0.27, 0.35), (4, 176))
             elif w == "medium":  # flat boards that jut past the arm
                 x, y, z = JOINTS["upper_arm"]
                 for i, (dz, wide, deep, tilt) in enumerate(((0.068, 0.122, 0.190, 16), (0.036, 0.104, 0.172, 40))):
-                    k.box((s * (x + 0.012 + i * 0.044), y, z + dz + 0.021 - i * 0.012), (wide, deep, 0.012), YELLOW if i == 0 else GREY, 0.004, (0, s * tilt, 0), segments=3)
+                    k.box((s * (x + 0.024 + i * 0.044), y, z + dz + 0.030 - i * 0.012), (wide, deep, 0.012), YELLOW if i == 0 else GREY, 0.004, (0, s * tilt, 0), segments=3)
                     for yy in (-0.066, 0.066):
                         q = math.radians(tilt)
-                        k.lathe([(0, 0), (0, 0.0068), (0.005, 0.005), (0.005, 0)], STEEL, (s * (x + 0.012 + i * 0.044 + 0.030 * math.cos(q)), y + yy, z + dz + 0.021 - i * 0.012 - 0.030 * math.sin(q) + 0.006), (90, s * tilt, 0), 6)
-                k.box((s * (x + 0.012), y, z + 0.075), (0.080, 0.130, 0.020), LEATHER, 0.008, (0, s * 14, 0))
+                        k.lathe([(0, 0), (0, 0.0068), (0.005, 0.005), (0.005, 0)], STEEL, (s * (x + 0.024 + i * 0.044 + 0.030 * math.cos(q)), y + yy, z + dz + 0.030 - i * 0.012 - 0.030 * math.sin(q) + 0.006), (90, s * tilt, 0), 6)
+                k.box((s * (x + 0.024), y, z + 0.084), (0.070, 0.130, 0.018), LEATHER, 0.008, (0, s * 14, 0))
                 with k.on("upper_arm", s):
                     sheet(k, upper, (0.10, 0.36), (34, 146), 0.008, 0.007, s + 4, 6, 0.003, bolts=(30, 150), mat=DARK, across=12, along=7, lip=0)
                     stripe(k, upper, (0.42, 0.52), (-14, 194))
@@ -505,6 +505,9 @@ def front_hose(k, s, start, r):
             (s * 0.196, 0.196, 1.420), (s * 0.160, 0.206, 1.300), (foot.x + s * 0.010, foot.y + 0.012, 1.222)]
     with k.on("hose"):  # a node of its own, put away while the wearer sits and the pack hangs on the seat
         k.hose(over, r, rib=0.0068, sides=10)
+        if s > 0:  # the fixed ends, for client/gear/hose_swing.gd
+            k.empty("hose_in", start)
+            k.empty("hose_out", over[-1])
         end = (foot.x, foot.y - 0.004, foot.z)
         coupling(k, end, over[-1], r)
         k.lathe([(-0.014, 0), (-0.014, r * 1.35), (0.004, r * 1.35), (0.007, r * 1.1), (0.007, 0)], DARK, tuple(BODY.at(1.188, 33 * s, 0.033)), _out(BODY.normal(1.188, 33 * s)), 22)

@@ -144,7 +144,8 @@ fn ondra_stands_still_over_vantry_and_the_sun_does_not() {
     for k in 0..24 {
         let t = day * k / 24;
         let ondra = look(body::ONDRA, t);
-        assert!((ondra.y.asin().to_degrees() - 22.0).abs() < 1.5, "{ondra}");
+        // Low enough to be framed by the canyon, with its rings clear of the peaks at the north end.
+        assert!((ondra.y.asin().to_degrees() - 12.5).abs() < 1.5, "{ondra}");
         assert!(ondra.z > 0.9, "Ondra hangs at the north end of the canyon: {ondra}");
         let sun = look(body::TAMBER, t).y;
         (lowest, highest) = (lowest.min(sun), highest.max(sun));
@@ -196,7 +197,7 @@ fn the_basin_storm_moves_and_vantry_starts_clear() {
     assert!(radius > 1_000.0);
     assert!(w.weather(body::ORU, centre * 200_500.0, Tick(0)).dust > 0.9);
     assert!(w.weather(body::ORU, centre * 200_500.0, Tick(30 * 7_200)).dust < 0.1);
-    assert_eq!(w.weather(body::ORU, ground::direction(22.0, 0.0) * 199_900.0, Tick(0)).dust, 0.0);
+    assert_eq!(w.weather(body::ORU, ground::direction(ground::vantry::LAT, 0.0) * 199_900.0, Tick(0)).dust, 0.0);
 }
 
 #[test]

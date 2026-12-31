@@ -19,6 +19,8 @@ uniform float atmo_dust_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float atmo_storm_gain = 40.0;
 uniform vec3 atmo_ambient = vec3(0.0060, 0.0053, 0.0045);
 uniform vec3 atmo_space_tint = vec3(0.95, 0.80, 0.63);
+// Clear air round a camera low down: how much of the dust is missing right at the camera.
+uniform float atmo_near_clear : hint_range(0.0, 0.95) = 0.92;
 // How far below datum the stand-in ground lies, so it never shows through a canyon.
 uniform float atmo_stand_in_depth = 3000.0;
 uniform vec3 atmo_ground_albedo = vec3(0.39, 0.165, 0.078);
@@ -38,6 +40,26 @@ float atmo_chapman(float x, float a, float mu) {
 	float s = sqrt(max(1.0 - mu * mu, 0.0));
 	float a0 = a - x * mu * mu / (1.0 + s); // altitude of the lowest point of the path
 	return max(2.0 * sqrt(1.5708 * x * s) * exp(min(-a0, 12.0)) - up, 0.0);
+}
+
+// Kilometres of dusty air met over the first t kilometres. Art direction: near things keep their
+// dark shadows, at 3 km there is as much haze as in even air, and far off it thickens more slowly,
+// so that hills still show on the horizon. The same at every graphics level.
+float atmo_dust_path(float t, float low) {
+	float far = max(t - 4.0, 0.0);
+	return t - low * (atmo_near_clear * t * exp(-t / 1.2) + 0.6 * far * far / (far + 3.0));
+}
+
+// Storms have to hide things, and from high up the clear air round the camera would show as a hole.
+float atmo_low(float h0) {
+	return (1.0 - atmo_dust_amount) * (1.0 - smoothstep(3.0, 15.0, h0));
+}
+
+// Whether the haze over this many metres is too faint to see, even towards the sun. Most of a room is.
+bool atmo_unseen(float dist) {
+	float t = dist * 0.001;
+	vec3 most = atmo_dust_sigma() * atmo_dust_path(t, atmo_low(atmo_camera_altitude * 0.001)) + atmo_air_scattering * t;
+	return max(most.r, max(most.g, most.b)) < 0.0005;
 }
 
 // Mean of exp(-h) over a segment whose height runs linearly from a to b.
@@ -117,6 +139,7 @@ vec3 atmo_scatter(vec3 dir, float dist, int steps, out vec3 transmittance) {
 	float ph_d = 0.7 * 0.27 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cs, 1.5) + 0.3 * 0.27;
 	float ph_a = 0.1875 * (1.0 + cs * cs);
 
+	float low = atmo_low(h0);
 	vec3 sum = vec3(0.0);
 	float t = t0;
 	float h = h0 + t * (t - 2.0 * tc) / (sqrt(max(r0 * r0 + t * (t - 2.0 * tc), 0.0)) + r0);
@@ -134,7 +157,8 @@ vec3 atmo_scatter(vec3 dir, float dist, int steps, out vec3 transmittance) {
 		float mus = (r0 * mus0 + tm * cs) / rm;
 
 		float dt = tn - t;
-		vec3 tau_d = sig_d * dt * atmo_mean_density(max(h, -2.0) / hd, max(hn, -2.0) / hd);
+		float dust_dt = atmo_dust_path(tn, low) - atmo_dust_path(t, low);
+		vec3 tau_d = sig_d * dust_dt * atmo_mean_density(max(h, -2.0) / hd, max(hn, -2.0) / hd);
 		vec3 tau_a = atmo_air_scattering * dt * atmo_mean_density(max(h, -2.0) / ha, max(hn, -2.0) / ha);
 		vec3 tau = tau_d + tau_a;
 
