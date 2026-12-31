@@ -1,0 +1,93 @@
+"""Clinic on Sill: a ribbed limpet clamped to the ice, one round ward, with a smaller shell behind for the staff."""
+import math
+
+import numpy as np
+
+from ..kit.mesh import Mesh
+from ..kit.place import Place
+from ..kits import reefwright as rf
+from ..kits import reefwright_ground as rg
+from ..kits.reefwright_ground import pol
+
+BACK = np.array([0, 0, -22.5])
+
+
+def limpet(p, name, R, H, axis, ridges, doors, seed):
+    fn = rg.dome(R, H, ridges, 0.045, 0.85, axis)
+    holes = [rg.door_hole(fn, a, w, h, axis) for a, w, h in doors]
+    m = Mesh()
+    ridge = lambda U, V: 0.72 + 0.28 * np.cos(np.radians(V) * ridges) * (1 - 0.6 * U) + 0.08 * np.sin(U * 60)
+    c = np.asarray(axis, float) - [0, 1.5, 0]
+    rg.crust(m, fn, (0, 0.93), (-180, 180), c, 0.5, out=(0.80, 0.80, 0.78), out_fn=ridge, ins_fn=lambda U, V: 0.8 + 0.25 * np.cos(np.radians(V) * ridges),
+             bu=8, bv=24, doors=[h[0] for h in holes])
+    u = np.linspace(0, 0.93, 16)
+    for a in np.arange(0, 360, 360 / ridges):  # ribs outside, ribs of light inside
+        if min(abs((a - d[0] + 180) % 360 - 180) for d in doors) < math.degrees(2.2 / R):
+            continue
+        q = fn(u, 0 * u + a)
+        rf.vine(m, rf.SHELL, c + (q - c) * (1 + 0.5 / R), 0.05 * R * (1.1 - u) * 0.55, 7, rf.BONE)
+        rf.vine(m, rf.SHELL, c + (q - c) * (1 - 0.004), 0.022 * R * (1.15 - u), 7, rf.BONE_DIM)
+        if round(a / (360 / ridges)) % 2:
+            rf.vine(m, "screen_lit", (c + (q - c) * (1 - 0.034))[1:11], 0.02, 5)
+    e = np.linspace(0, 360, 25)
+    ring = fn(0 * e + 0.93, e)
+    rf.vine(m, rf.SHELL, ring, 0.028 * R, 8, rf.BONE)
+    top = ring.mean(0)
+    rf.surf(m, "glass", lambda U, V: top + (ring[V.astype(int)] - top) * U[..., None] + [0, 1, 0] * ((1 - U ** 2) * 0.05 * R)[..., None],
+            np.linspace(0, 1, 5), np.arange(25), top - [0, 9, 0])
+    m.collide((0.3 * R, 0.4, 0.3 * R), top + [0, 0.4, 0])
+    p.own_mesh(name, m)
+    return [h[1:] for h in holes]
+
+
+def build():
+    p = Place("reefwright_limpet", [rf.KIT, rg.KIT])
+    rg.slab(p, "ground", 26, 34, (0, 0, -8), tone=(0.72, 0.75, 0.77), seed=5)
+    rg.pad(p, (0, 0, 46), 0)
+    (f0, f1), (b0, b1) = limpet(p, "ward", 13.5, 8.2, (0, 0, 0), 18, [(0, 2.6, 2.6), (180, 2.0, 2.4)], 1)
+    ((s0, s1),) = limpet(p, "staff_shell", 6.6, 5.0, BACK, 12, [(0, 2.0, 2.4)], 2)
+    rg.porch(p, "ward", 0, f1 - 0.9, f0 + 2.4, 2.6, 2.6)            # airlock, wide enough for a stretcher
+    # link between the shells, from the staff shell's front to the back of the ward
+    rg.porch(p, "staff", 0, s1 - 0.7, -BACK[2] - b1 + 0.7, axis=BACK, lock=False, inner=True)
+
+    for i, a in enumerate((48, 80, 112, -48, -80, -112)):
+        p.put("rf_medbed", pol(9.6, a), a + 180)
+        p.point(f"bed_{i + 1}", "bed", pol(8.0, a), 1.5, label="Medical bed")
+    p.put("rf_pool", (0, 0, 0), 0, scale=0.9)
+    p.put("rf_lantern", (0, 4.9, 0), 0, scale=0.4, solid=False)
+    p.put("rf_counter", pol(9.2, 150), 330)
+    p.put("rf_niches", pol(10.9, 150), 330)
+    p.point("term_clinic", "terminal", pol(7.9, 150), 1.6, label="Clinic")
+    p.put("rf_screen", pol(9.8, -150), 30)
+    p.point("term_jobs", "terminal", pol(8.8, -150), 1.6, label="Rescue calls")
+    for a in (20, -20, 25, -25):
+        p.put("rf_stool", pol(7.4 if abs(a) == 20 else 9.0, a), a)
+    for i, a in enumerate((90, -90, 180)):
+        q = BACK + pol(4.6, a)
+        p.put("rf_bunk", q, a + 180)
+        p.point(f"bed_staff_{i + 1}", "bed", BACK + pol(3.3, a), 1.5, label="Sleep")
+    p.put("rf_table", BACK + [0, 0, -0.2], 0)
+
+    for a, r in ((62, 21), (-62, 21)):  # flares for a bad landing
+        p.put("rg_beacon", pol(r, a), a)
+    for a in (14, -14):
+        p.put("rg_lamp", pol(20, a), 180 - a * 3)
+    p.put("rf_gourd", pol(18, 95), -85, scale=0.85)
+    p.put("rf_gourd", pol(19, 108), -72, scale=0.75)
+    p.put("rf_scale_stack", pol(18, -100), 80)
+
+    for a in (60, 180, -60):
+        p.light(pol(5.5, a, 5.0), "#E4F0F6", 11, 14, shadow=a == 180, far=70)
+    p.light((0, 3.0, 0), "#FFE2BC", 2, 7, far=60)
+    p.light(BACK + [0, 3.2, 0], "#FFE2BC", 7, 9, far=60)
+    for a in (14, -14):
+        p.light(pol(18.6, a, 4.2), "#FFC98A", 3, 12, far=120)
+    p.probe((0, 4, 0), (26, 9, 26), "#A8B2B4", 0.8)
+    p.spawn("front", pol(24, 0), 0)
+    p.spawn("npc_medic", pol(6.0, 100), 280)
+    p.volume("interior_ward", "interior", (0, 4.2, 0.5), (25, 8.4, 28))
+    p.volume("interior_staff", "interior", BACK + [0, 2.6, 2], (13, 5.2, 17))
+    p.view("outside", (25, 11, 36), (-1, 3, -4), 68)
+    p.view("inside", pol(9.5, 14, 1.7), (-1.5, 2.6, -4), 85)
+    p.view("staff", BACK + [0.6, 1.7, 4.0], BACK + [-1, 1.2, -4], 85)
+    return p

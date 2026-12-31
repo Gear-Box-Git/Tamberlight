@@ -28,6 +28,7 @@ tl-jobs = { path = "crates/tl-jobs" }
 tl-ledger = { path = "crates/tl-ledger" }
 tl-net = { path = "crates/tl-net" }
 tl-sim = { path = "crates/tl-sim" }
+tl-social = { path = "crates/tl-social" }
 tl-store = { path = "crates/tl-store" }
 tl-world = { path = "crates/tl-world" }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
