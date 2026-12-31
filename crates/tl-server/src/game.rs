@@ -1443,7 +1443,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Busy); // drop out first
         }
         if s.state.held {
-            return Err(Refusal::NotAllowed); // push off first: plotting takes her out of the station's frame
+            return Err(Refusal::Busy); // push off first: plotting takes her out of the station's frame
         }
         // Oru has one port, so that is where people going there want to be.
         let to = if to == body::ORU { body::VANTRY } else { to };
@@ -1464,6 +1464,9 @@ impl<S: Storage> Game<S> {
         };
         if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
             return Err(Refusal::Busy); // drop out first
+        }
+        if s.state.held {
+            return Err(Refusal::Busy); // as for a burn: push off first
         }
         let plotted = wicks.plot(&self.world, ship, &mut s.state, &self.specs[&s.model], to, self.tick).ok_or(Refusal::Invalid)?;
         plotted.map_err(|e| match e {

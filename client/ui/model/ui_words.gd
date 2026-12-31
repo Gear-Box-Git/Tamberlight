@@ -33,13 +33,13 @@ const WICK := {
 ## Refusals of a course mean something else than at a counter. How it was asked, then the refusal.
 const COURSE := {
 	"set_course": {
-		"Busy": "Leave travel mode to end this burn first",
+		"Busy": "Push off from the dock, or end the burn you are in, first",
 		"NotAllowed": "Not enough fuel to get there. A pump in the hangar or at Vantry fills the tank",
 		"NoSpace": "Something is in the way, fly clear of it first",
 		"Invalid": "Too close for a long burn, fly there yourself",
 	},
 	"set_crossing": {
-		"Busy": "Leave travel mode to end this burn first",
+		"Busy": "Push off from the dock, or end the burn you are in, first",
 		"NotAllowed": "Not enough lampglass to get there",
 		"NoSpace": "Something is in the way, fly clear of it first",
 		"Invalid": "No crossing from here to there",
