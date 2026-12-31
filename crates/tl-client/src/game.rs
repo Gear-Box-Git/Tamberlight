@@ -682,7 +682,7 @@ impl Game {
                 v["wick"] = wick;
             }
         }
-        self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
+        self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);

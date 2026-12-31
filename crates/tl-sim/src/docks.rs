@@ -1,6 +1,6 @@
 //! Stations' docking ports and the ship doors that fit them.
 
-use crate::{cabin::cabin_file, scene::{scene, Built}};
+use crate::{cabin::{cabin, ship_spec, SHIPS}, place::Block, scene::{scene, Built}};
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -31,35 +31,40 @@ pub struct ShipDock {
     pub door: String,
 }
 
-/// For ship files written before they had `docks`. A file's own always win.
-fn not_in_file(model: &str) -> Vec<ShipDock> {
+/// For ship files that do not have `docks` yet. A file's own always win.
+/// Two more have side doors, but the Drudge's leads on to a walkway that sticks out past it, and the
+/// Patience's has no floor in its doorway.
+pub(crate) fn not_in_file(model: &str) -> Vec<ShipDock> {
     match model {
-        "tern" => vec![ShipDock { name: "dock_side".into(), pos: DVec3::new(2.52, -2.05, -15.2), faces: DVec3::X, size: [1.0, 2.0], door: "door_side".into() }],
+        // The door is set back 0.4 m between the fenders, which are what rests on a port.
+        "gannet" => vec![ShipDock { name: "right".into(), pos: DVec3::new(8.85, -4.3, -5.0), faces: DVec3::X, size: [1.4, 2.1], door: "door_dock_right".into() }],
         _ => Vec::new(),
+    }
+}
+
+impl ShipDock {
+    /// Whether someone's feet are on [`Self::lip`], and well past the port.
+    pub(crate) fn on_lip(&self, feet: DVec3) -> bool {
+        let off = feet - self.pos;
+        let (ahead, side) = (off.dot(self.faces), off.dot(self.faces.cross(DVec3::Y)));
+        (-0.8..-0.1).contains(&ahead) && side.abs() < self.size[0] / 2.0 && (-0.1..0.3).contains(&off.y)
+    }
+    /// Floor from the door to the port, where a door is set back in the hull.
+    pub(crate) fn lip(&self) -> Block {
+        const DEEP: f64 = 0.05;
+        let half = DVec3::new(self.size[0] / 2.0, DEEP, 0.4);
+        Block { at: self.pos - self.faces * half.z - DVec3::Y * DEEP, half, rot: level(self.faces, DVec3::Y), point: None }
     }
 }
 
 /// The doors of a ship model that fit a port, best first.
 pub fn ship_docks(model: &str) -> &'static [ShipDock] {
-    static TERN: OnceLock<Vec<ShipDock>> = OnceLock::new();
-    #[derive(Deserialize)]
-    struct File {
-        #[serde(default)]
-        docks: Vec<ShipDock>,
-    }
-    let load = || {
-        let file = cabin_file(model).map(|t| serde_json::from_str::<File>(t).unwrap_or_else(|e| panic!("{model}.json: {e}")));
-        file.map(|f| f.docks).filter(|d| !d.is_empty()).unwrap_or_else(|| not_in_file(model))
-    };
-    match model {
-        "tern" => TERN.get_or_init(load),
-        _ => &[],
-    }
+    cabin(model).map_or(&[], |c| &c.docks)
 }
 
 /// The model a flight file is for.
 fn model_of(spec: &ShipSpec) -> &'static str {
-    if spec.name == "Tern" { "tern" } else { "" }
+    SHIPS.iter().find(|m| ship_spec(m).is_some_and(|s| s.name == spec.name)).copied().unwrap_or_default()
 }
 
 /// A port, where it stands.

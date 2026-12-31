@@ -299,7 +299,9 @@ impl World {
                     continue;
                 }
                 let lean = (ground(1.0, 0.0).0 - at).cross(ground(0.0, 1.0).0 - at).normalize().as_vec3();
-                if lean.dot(up) < 0.85 {
+                // Nor does one lie on a ledge or in a crack, where it would hang in the air or be buried.
+                let behind = (at - ground(-1.0, 0.0).0).cross(at - ground(0.0, -1.0).0).normalize().as_vec3();
+                if lean.dot(up) < 0.85 || lean.dot(behind) < 0.95 {
                     continue;
                 }
                 let size = 0.45 + 1.35 * size.powi(2);

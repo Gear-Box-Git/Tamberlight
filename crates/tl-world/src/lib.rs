@@ -7,6 +7,7 @@ pub mod belt;
 pub mod boulder;
 pub mod cave;
 mod cave_mesh;
+pub mod coarser;
 pub mod data;
 #[cfg(feature = "godot")]
 mod gd;

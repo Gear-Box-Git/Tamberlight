@@ -2,7 +2,8 @@
 
 use crate::data::Kind;
 use crate::boulder::{self, Boulder, SHAPES};
-use crate::terrain::{choose, Piece, Prop, PieceId, BIG_FROM, CELLS, FINEST, square};
+use crate::coarser::{coarser, Coarser};
+use crate::terrain::{choose, Piece, PieceId, Prop, BIG_FROM, FINEST};
 use crate::{body, Environment, World};
 use glam::{DMat3, DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
@@ -21,8 +22,6 @@ const UPLOADS: usize = 4;
 const PICKY: f32 = 0.7;
 /// Pieces above this depth cast no shadows. They start about 3 km off, and shadows end at 1.5 km.
 const SHADOWS_FROM: u8 = 7;
-/// How much a wrong shade counts against a wrong height when choosing coarser ground.
-const SHADE: f32 = 0.35;
 /// Stones smaller than this are gone sooner, when they are a few pixels across. Most are.
 const PEBBLE: f32 = 0.18;
 const PEBBLES: &str = "pebbles";
@@ -70,63 +69,6 @@ struct Drawn {
 /// How far a piece's stones are drawn, from its middle. Never so near that they go from underfoot.
 fn reach(small: bool, stones: f32) -> f32 {
     if small { 110.0 + 0.2 * stones } else { stones }
-}
-
-/// The same piece with fewer triangles, and how far off that is at worst, in metres.
-type Coarser = (f32, Vec<u32>);
-
-/// Coarser versions of a piece, for when the difference is less than a pixel. Godot picks one.
-/// They use every second, fourth, eighth or sixteenth point, so flat ground costs next to nothing.
-fn coarser(piece: &Piece) -> Vec<Coarser> {
-    const ROW: usize = CELLS + 1;
-    // One with a cave mouth cut into it has points of its own.
-    if piece.points.len() != ROW * ROW + 4 * ROW || piece.solid != CELLS * CELLS * 6 {
-        return Vec::new();
-    }
-    let up = piece.origin.normalize().as_vec3();
-    let spacing = piece.points[0].distance(piece.points[CELLS]) / CELLS as f32;
-    let mut all = Vec::new();
-    for step in [2, 4, 8, 16] {
-        let mut worst = 0.0_f32;
-        for k in 0..ROW * ROW {
-            let (i, j) = (k % ROW, k / ROW);
-            if i % step == 0 && j % step == 0 {
-                continue;
-            }
-            let (ci, cj) = ((i / step * step).min(CELLS - step), (j / step * step).min(CELLS - step));
-            let (s, t) = ((i - ci) as f32 / step as f32, (j - cj) as f32 / step as f32);
-            let (a, d) = (cj * ROW + ci, (cj + step) * ROW + ci + step);
-            // The same two triangles as `terrain::square`.
-            let (c, wa, wc, wd) = if s >= t { (a + step, 1.0 - s, s - t, t) } else { (a + step * ROW, 1.0 - t, t - s, s) };
-            let height = piece.points[k] - (piece.points[a] * wa + piece.points[c] * wc + piece.points[d] * wd);
-            let light = piece.normals[k] - (piece.normals[a] * wa + piece.normals[c] * wc + piece.normals[d] * wd);
-            let paint = (0..4).map(|n| (piece.cover[k][n] - (piece.cover[a][n] * wa + piece.cover[c][n] * wc + piece.cover[d][n] * wd)).abs()).fold(0.0, f32::max);
-            // A patch of the wrong shade counts as much as a smaller step in the ground.
-            let shade = (light.length() * 3.0 + paint) * spacing * step as f32 * SHADE;
-            worst = worst.max(height.dot(up).abs()).max(shade);
-        }
-        // Skirts hide the gap to finer neighbours only so far.
-        if worst > spacing * 2.0 {
-            break;
-        }
-        let mut order = Vec::with_capacity((CELLS / step) * (CELLS / step + 4) * 6);
-        for j in (0..CELLS).step_by(step) {
-            for i in (0..CELLS).step_by(step) {
-                order.extend(square(i, j).map(|(x, y)| ((j + (y - j) * step) * ROW + i + (x - i) * step) as u32));
-            }
-        }
-        // Skirts, in the order `World::piece` adds them.
-        let edges: [fn(usize) -> usize; 4] = [|k| k, |k| k * ROW + CELLS, |k| CELLS * ROW + CELLS - k, |k| (CELLS - k) * ROW];
-        for (n, edge) in edges.into_iter().enumerate() {
-            let first = ROW * ROW + n * ROW;
-            for k in (0..CELLS).step_by(step) {
-                let (a, b, c, d) = (edge(k), edge(k + step), first + k, first + k + step);
-                order.extend([a, c, d, a, d, b].map(|v| v as u32));
-            }
-        }
-        all.push((worst.max(all.last().map_or(0.001, |l: &Coarser| l.0 * 1.01)), order));
-    }
-    all
 }
 
 /// Threads that build ground until the queue is told to stop.

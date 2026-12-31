@@ -305,7 +305,8 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
         && staying
         && lift < 0.01
         && throttle < 0.01
-        && (state.vel.linear - env.rest).length() < 0.05
+        // Grip only builds up with speed, so with her nose down a slope of 9 degrees she still creeps at 0.07.
+        && (state.vel.linear - env.rest).length() < 0.08
         && state.vel.angular.length() < 0.02;
     if parked {
         state.vel.linear = env.rest;

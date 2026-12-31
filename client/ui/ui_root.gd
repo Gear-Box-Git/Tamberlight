@@ -211,7 +211,7 @@ func _watch_autoland() -> void:
 			_at_rest()
 		if not _autoland and state.context == "pilot":
 			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
-		elif state.context == "pilot" and state.landing.get("state", "") != "landed":
+		elif state.context == "pilot" and state.landing.get("state", "") != "landed" and not state.landing.get("leaving", false):
 			state.notice.emit("The landing computer is off, you have no pad now", "attention")
 	_autoland = controls.autoland
 

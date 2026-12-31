@@ -7,6 +7,9 @@ use tl_world::data::Body;
 use tl_world::ground::{compass, direction, land, vantry};
 use tl_world::{body, World};
 
+/// What the caves are called in the list, in the order of `caves.ron`.
+const CAVES: [&str; 4] = ["Mouth of Threadneedle", "Mouth of the Long Crack", "Mouth of Stillwater", "Mouth of Cinder Way"];
+
 /// A Tern's origin over flat ground, and her feet across and ahead.
 const STANDING: f64 = 4.2;
 const FEET: [(f64, f64); 5] = [(0.0, 17.4), (3.75, -9.0), (-3.75, -9.0), (0.0, 0.0), (0.0, -18.0)];
@@ -120,6 +123,17 @@ fn spots(world: &World) -> Vec<Spot> {
     all.push(hale.spot("Hale", "Steps of an old mine pit", step, None));
     all.push(hale.spot("Hale", "South pole", direction(-87.0, 0.0), None));
     all.push(hale.spot("Hale", "Highest point", hale.best(|d| hale.height(d)), None));
+
+    let caved = World::tamber();
+    for (c, name) in caved.open_caves().all().iter().zip(CAVES) {
+        let (moon, group) = [(&oru, "Oru"), (&sill, "Sill"), (&hale, "Hale")].into_iter().find(|m| m.0.b.id == c.on).unwrap();
+        // A few steps outside, looking in.
+        let m = &c.mouths[0];
+        let outside = c.body(m.at + m.out * (m.width + 6.0)).normalize();
+        let (east, north) = compass(outside);
+        let inward = c.turn() * -m.out;
+        all.push(moon.spot(group, name, outside, Some(inward.dot(east).atan2(inward.dot(north)).to_degrees().rem_euclid(360.0))));
+    }
 
     let belt = Belt::grindstone(world);
     let home = belt.station().0;
