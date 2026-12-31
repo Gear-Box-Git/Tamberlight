@@ -19,6 +19,9 @@ use crate::{
 /// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
+/// Ships that jobs bring along. Next to combat, for the same reason.
+#[path = "hired.rs"]
+mod hired;
 
 use glam::{DQuat, DVec3};
 use rayon::prelude::*;
@@ -176,6 +179,7 @@ pub struct Game<S> {
     wicks: Option<Wicks>,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
+    hired: hired::Hired,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
     /// What it has to say this tick, until everybody has been moved.
@@ -558,6 +562,7 @@ impl<S: Storage> Game<S> {
             combat: None,
             tales: None,
             data: None,
+            hired: Default::default(),
             previews: Vec::new(),
             tells: Vec::new(),
             test: None,
@@ -2210,6 +2215,7 @@ impl<S: Storage> Game<S> {
             self.clear_landings();
         }
         if tick.0.is_multiple_of(SECOND) {
+            self.step_hired();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     if let Some((ship, _)) = self.ship(item) {

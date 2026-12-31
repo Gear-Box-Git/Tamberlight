@@ -68,6 +68,8 @@ fn every_other_world_refuses_all_of_it() {
         TestAsk::Money { amount: 5 },
         TestAsk::Crates { good: "tea_and_coffee".into(), count: 1 },
         TestAsk::EmptyHold,
+        TestAsk::Job { key: "courier_letters_down".into() },
+        TestAsk::Skip,
         TestAsk::Hour(Hour::Noon),
         TestAsk::Safe { on: true },
     ] {
@@ -75,6 +77,32 @@ fn every_other_world_refuses_all_of_it() {
     }
     assert_eq!(game.jobs().ledger().credits(ANN), was);
     assert!(!game.take_jump());
+}
+
+/// Every job can be had at once, replaces the one before, and can be skipped through as far as its crates.
+#[test]
+fn every_job_can_be_started_and_its_steps_skipped() {
+    let mut game = open(&MemoryStorage::new(), true);
+    ask(&mut game, TestAsk::Money { amount: 100_000 }).unwrap();
+    let keys: Vec<_> = game.jobs().content().jobs.iter().filter(|(_, d)| d.trial).map(|(k, d)| (k.clone(), d.crates, d.pay)).collect();
+    assert!(keys.len() >= 43);
+    for (key, crates, pay) in keys {
+        ask(&mut game, TestAsk::Job { key: key.clone() }).unwrap_or_else(|e| panic!("{key}: {e:?}"));
+        ask(&mut game, TestAsk::Job { key: key.clone() }).unwrap_or_else(|e| panic!("{key} again: {e:?}"));
+        let mine: Vec<_> = game.jobs().jobs_of(ANN).map(|j| j.def.clone()).collect();
+        assert_eq!(mine, std::slice::from_ref(&key));
+        let was = game.jobs().ledger().credits(ANN);
+        let mut skipped = 0;
+        while ask(&mut game, TestAsk::Skip).is_ok() {
+            skipped += 1;
+            assert!(skipped < 20, "{key} never ends");
+        }
+        if crates == 0 {
+            assert!(game.jobs().jobs_of(ANN).next().is_none(), "{key} is not over");
+            assert!(game.jobs().ledger().credits(ANN) > was + pay / 4, "{key} was not paid");
+        }
+    }
+    assert_eq!(ask(&mut game, TestAsk::Job { key: "no_such_job".into() }), Err(Refusal::Invalid));
 }
 
 #[test]

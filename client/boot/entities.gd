@@ -23,6 +23,9 @@ var crates: Dictionary[int, CargoCrate] = {}
 var packs: Dictionary[int, String] = {}
 ## What is in each crate, by the good's key.
 var goods: Dictionary[int, String] = {}
+## Crates on the ground that went out of sight, behind a wall as often as not: what is in each, the place it
+## lies at and where there. The guide leads back to them.
+var unseen: Dictionary[int, Array] = {}
 ## Which seat each person is in, by the seat's name in the ship model.
 var seats: Dictionary[int, String] = {}
 ## Places the server has named, so that its messages about doors find them.
@@ -88,6 +91,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		return
 	if kind["type"] == "Crate":
 		crates[id] = CargoCrate.create(kind["good"])
+		unseen.erase(id)
 		goods[id] = kind["good"]
 	if kind["type"] == "Pack":
 		packs[id] = kind["name"]
@@ -243,6 +247,14 @@ func _remove(id: int) -> void:
 	players.erase(id)
 	_tools.erase(id)
 	seats.erase(id)
+	if crates.has(id) and not _lit.get(id, false) and nodes.has(id):
+		var at := nodes[id].global_position
+		var near: Place = null
+		for place: Place in places.values():
+			if near == null or place.global_position.distance_to(at) < near.global_position.distance_to(at):
+				near = place
+		if near != null:
+			unseen[id] = [goods.get(id, ""), near, near.global_transform.affine_inverse() * at]
 	crates.erase(id)
 	packs.erase(id)
 	goods.erase(id)

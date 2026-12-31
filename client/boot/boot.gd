@@ -5,6 +5,7 @@ extends Node3D
 ##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts or ships
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --try-all        start every row of the test menu in a new test world, then quit
+##   -- --play-jobs[=WORDS]  play the jobs in a new test world with real keys, or those with a word in their key
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --fleet=FOLDER  with --preview=ships, borrow every ship in turn, fly it a little, save pictures, then quit
@@ -48,6 +49,8 @@ func _ready() -> void:
 	var fleet := ""
 	var walkabout := false
 	var try_all := false
+	var play_jobs := false
+	var which: PackedStringArray = []
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--smoke":
 			smoke = true
@@ -58,6 +61,9 @@ func _ready() -> void:
 			_time_views()
 		elif arg == "--try-all":
 			try_all = true
+		elif arg.begins_with("--play-jobs"):
+			play_jobs = true
+			which = arg.trim_prefix("--play-jobs").trim_prefix("=").split(",", false)
 		elif arg == "--at-home":
 			at_home = true
 		elif arg == "--outside":
@@ -128,6 +134,9 @@ func _ready() -> void:
 	elif try_all:
 		var good: bool = await TryAll.new().run(self)
 		await _finish("TRY ALL", good)
+	elif play_jobs:
+		var good: bool = await PlayJobs.new().run(self, which)
+		await _finish("PLAY JOBS", good)
 	elif walkabout:
 		await _joined()
 		var good: bool = await Walkabout.new().run(self)
