@@ -6,7 +6,8 @@ class_name PersonFace
 ## A face: nose, hook, chin, jaw, cheeks, mouth, lips, old: from -1 to 1. hair, skin: what their usual colours are
 ## multiplied by. light, skin_light: how much brighter they are, for white on a dark-haired body. bald: true.
 ## wears: parts of extras_body_*.glb: beard_full, beard_short, moustache, glasses, glasses_up, goggles_up, lamp_up,
-## hat_knit, hat_straw, hat_hard. hat: what the hat's colour is multiplied by.
+## hat_knit, hat_straw, hat_hard. style: other hair for body_f and body_f2: bob, half (shaved on one side) or short.
+## Hats fit their own hair only. hat: what the hat's colour is multiplied by.
 
 const NAMED := "res://character/faces.json"
 const SHAPES: Array[String] = ["nose", "hook", "chin", "jaw", "cheeks", "mouth", "lips", "old"]
@@ -27,6 +28,9 @@ static func wear(rig: Node3D, body: String, who: Variant) -> void:
 	if face.is_empty():
 		face = made_up(body, hash(who))
 	var wears := PackedStringArray(face.get("wears", []))
+	var style := "hair_" + (face.style as String) if face.has("style") else ""
+	if style:
+		wears.append(style)
 	if not wears.is_empty() and not rig.add_parts("res://assets/character/extras_%s.glb" % body, wears):
 		push_warning("face: " + rig.get_error())
 	for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
@@ -36,8 +40,8 @@ static func wear(rig: Node3D, body: String, who: Variant) -> void:
 			for shape in SHAPES:
 				if m.find_blend_shape_by_name(shape) >= 0:
 					m.set("blend_shapes/" + shape, float(face.get(shape, 0.0)))
-		if part.begins_with("hair") and face.get("bald", false):
-			m.mesh = null
+		if part.begins_with("hair") and (face.get("bald", false) or style and not part.begins_with(style)):
+			m.mesh = ArrayMesh.new()        # empty, not null: others dye and count the surfaces of every part
 		elif beard or part.begins_with("hair") or part.begins_with("brows"):
 			_tint(m, Color(face.get("hair", "#ffffff")), face.get("light", 1.0))
 		elif part.begins_with("skin"):
@@ -69,6 +73,8 @@ static func made_up(body: String, number: int) -> Dictionary:
 		wears.append("beard_short" if luck < 0.2 else "beard_full" if luck < 0.32 else "moustache")
 	if rng.randf() < 0.09:
 		wears.append("glasses")
+	if body.begins_with("body_f") and rng.randf() < 0.6:
+		face.style = ["bob", "bob", "short"][rng.randi() % 3]
 	face.wears = wears
 	return face
 

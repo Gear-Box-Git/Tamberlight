@@ -93,6 +93,7 @@ func show_person(body: String, worn: Array, paint: Array[Color] = [], number := 
 	_see(_person, UNDER, false)
 	# The pressure suit has no feet of its own.
 	_see(_person, ["boots"], now.has("pressure") and not now.has("boots"))
+	_see(_person, ["ankles"], now.has("pressure") and now.has("boots"))
 	for slot in ArmourModel.SLOTS:
 		var want: Array = now.get(slot, [])
 		if _wears.get(slot, ["never"]) == want:

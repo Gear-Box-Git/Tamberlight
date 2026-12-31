@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_long_acre.glb,100381,3,0,0,0,no,,,,
+whole place,places/lantern_long_acre.glb,100381,3,0,0,0,yes,/mnt/project-files/checks/review/rooms_lantern_1.jpg,"closed rooms from two spots each, two ways",,
 building,places/lantern_long_acre.glb,90541,2,0,0,0,no,,,,
 door_bunkroom,places/lantern_long_acre.glb,276,0,0,0,0,no,,,,
 door_yard,places/lantern_long_acre.glb,276,0,0,0,0,no,,,,

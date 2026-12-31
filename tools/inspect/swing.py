@@ -15,7 +15,8 @@ DEEP = .04
 JOINT = .15          # parts of one mechanism share pins and elbows
 POSES = 13
 HINGE = .10
-FREE = re.compile("stick|lever|switch|flap|rudder|turret|throttle|pedal|hoist|crane|fuse|yoke|wheel|spoiler|elev|aileron|knob|valve")
+FREE = re.compile("stick|lever|switch|turret|throttle|pedal|hoist|crane|fuse|yoke|wheel|spoiler|elev|aileron|knob|valve")
+BOTH = re.compile("flap_|rudder_")            # these turn both ways from where they rest (client/ships/ship_data.gd, is_signed)
 WALL = re.compile("wall|frame|jamb|pocket|door|gate|portal|shell|facade|front")
 
 
@@ -72,7 +73,7 @@ def ship_bodies(s, tree):
                         for m in motions.get(c, []):
                             if m["group"] != group:
                                 continue
-                            k = m["amount"] * (np.clip((v - m["start"]) / (m["end"] - m["start"]), 0, 1) - m["rest"])
+                            k = m["amount"] * (np.clip((v - m["start"]) / (m["end"] - m["start"]), -1 if BOTH.match(group) else 0, 1) - m["rest"])
                             if m["kind"] == "turn":
                                 q = q @ turn(m["axis"], k)
                             else:
@@ -129,7 +130,7 @@ def lines(s, body, most=2600):
             d = [only(s, p, ax * k, I) for k in (1, -1)]
             near.append(np.maximum(*d))
         near = np.array(near)
-        ok &= (near.min(0) < .06) | (near.max(0) < 9)
+        ok &= (near.min(0) < (.13 if BOTH.match(body.group) else .06)) | (near.max(0) < 9)   # wings and fins are thicker plates
     A, B = A[ok], B[ok]
     if len(A) > most:
         q = rng.permutation(len(A))[:most]
@@ -272,7 +273,7 @@ def crossings(s, bodies, visited=None):
             if not len(A):
                 continue
             hits = []
-            for v in [None, *np.linspace(0, 1, POSES)]:
+            for v in [None, *np.linspace(-1 if BOTH.match(group) else 0, 1, POSES)]:
                 R, p = (np.eye(3), np.zeros(3)) if v is None else b.pose(v)
                 if v is not None and np.allclose(R, np.eye(3)) and np.abs(p).max() < 1e-4:
                     continue

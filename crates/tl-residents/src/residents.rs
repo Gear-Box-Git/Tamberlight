@@ -153,6 +153,14 @@ impl Population {
         self.people.iter().filter_map(matches).take(limit)
     }
 
+    /// Everyone who is up and not in a ship, with their "place/spot".
+    pub fn awake<'a>(&'a self, setting: &'a Setting, minute: u64) -> impl Iterator<Item = (&'a Resident, String)> + 'a {
+        self.people.iter().filter_map(move |r| match r.whereabouts(setting, self.seed, minute) {
+            Where::Flying { .. } | Where::At { doing: Doing::Asleep, .. } => None,
+            Where::At { place, spot, .. } => Some((r, format!("{place}/{spot}"))),
+        })
+    }
+
     pub fn whereabouts<'a>(&self, setting: &'a Setting, resident: &Resident, minute: u64) -> Where<'a> {
         resident.whereabouts(setting, self.seed, minute)
     }
