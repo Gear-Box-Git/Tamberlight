@@ -1,6 +1,6 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -83,6 +83,8 @@ pub enum Action {
     /// Plot a long burn to a body or station listed in `data/world`. `None` clears it.
     PlotBurn { to: Option<u16> },
     Say { channel: Channel, text: String },
+    /// Trade and contracts.
+    Deal(DealAsk),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +114,8 @@ pub enum Refusal {
     NoSpace,
     Gone,
     Invalid,
+    /// The price is no longer within the limit you gave.
+    PriceMoved,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -180,6 +184,7 @@ pub enum GameEvent {
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
     CrateStrapped { id: EntityId, strapped: bool },
+    Deal(DealNews),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

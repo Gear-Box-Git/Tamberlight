@@ -26,6 +26,7 @@ func _initialize() -> void:
 	await _bend(person, bones)
 	for body: String in BodyFit.PEOPLE:
 		await _fit(body)
+		_neck(body)
 	print("armour: %d pieces, %d wrong" % [count, _wrong])
 	quit(1 if _wrong or count != 96 else 0)
 
@@ -112,6 +113,34 @@ func _bend(person: Skeleton3D, bones: Dictionary) -> void:
 	await process_frame
 	var after := person.get_bone_global_pose(shin).affine_inverse() * plate.global_transform.origin
 	_check(before.distance_to(after) < 0.001 and was.distance_to(_box(plate).get_center()) > 0.05, "the shin plate did not follow the knee")
+
+
+## With the head tipped well forward, cloth covers all the skin between the helmet and the collar.
+func _neck(body: String) -> void:
+	var person := (load("res://assets/character/%s.glb" % body) as PackedScene).instantiate() as Node3D
+	root.add_child(person)
+	var skeleton := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var held := ArmourModel.wear(skeleton, ArmourModel.BONES, "ostrell", "light", "helmet", [], 0.2, 0.05, body)
+	var seals := held.filter(func(h: Node3D) -> bool: return h.name == "helmet_seal")
+	_check(seals.size() == 1, "%s: no cloth at the neck" % body)
+	if seals:
+		var seal := seals[0] as MeshInstance3D
+		var skin := person.find_child("skin_head", true, false) as MeshInstance3D
+		_check(seal.skin == skin.skin and seal.get_node_or_null(seal.skeleton) == skeleton, "%s: the neck cloth does not bend with the neck" % body)
+		var joint := skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin
+		var cloth: PackedInt32Array = seal.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+		var covered := {}
+		for i in cloth:
+			covered[i] = true
+		var at: PackedVector3Array = skin.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var bare := 0
+		for i in at.size():
+			if at[i].y < joint.y - 0.07 or at[i].z > joint.z + 0.05 and at[i].y < joint.y + 0.03:
+				bare += 0 if covered.has(i) else 1
+		_check(bare == 0, "%s: %d points of the neck are bare" % [body, bare])
+		ArmourModel.set_layer(held, PersonRig.OWN_HEAD_LAYER)
+		_check(person.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.layers == PersonRig.OWN_HEAD_LAYER).size() >= 3, "%s: the wearer would see the inside of the helmet" % body)
+	person.free()
 
 
 ## On the game's own people: every part finds its bone, the soft layers take a maker's cloth, and a shoulder cap

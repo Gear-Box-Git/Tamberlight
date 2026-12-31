@@ -13,6 +13,10 @@ const SCREENS := {
 	"credits": preload("res://ui/screens/credits_screen.gd"),
 	"map": preload("res://ui/screens/map_screen.gd"),
 	"jobs": preload("res://ui/screens/jobs_screen.gd"),
+	"trade": preload("res://ui/screens/trade_screen.gd"),
+	"works": preload("res://ui/screens/works_screen.gd"),
+	"contract": preload("res://ui/screens/contract_screen.gd"),
+	"swap": preload("res://ui/screens/swap_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 }
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -22,6 +26,7 @@ var state := UiState.new()
 var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
+var _burning := false
 var hud: UiHud
 var screen: UiScreen
 var screen_name := ""
@@ -94,6 +99,8 @@ func _process(dt: float) -> void:
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
+	_watch_burn()
+	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
 	if hud.chat_closed_frame == Engine.get_process_frames():
@@ -121,6 +128,15 @@ func _process(dt: float) -> void:
 			open("wrist")
 
 
+## The lever is still at full when a burn ends, and would carry the ship straight past the place.
+func _watch_burn() -> void:
+	var burning: bool = state.burn.get("state", "") == "burning"
+	if _burning and state.burn.is_empty() and state.context == "pilot" and not state.retrying:
+		controls.cut_engines()
+		state.notice.emit("The burn is over. Engines off", "good")
+	_burning = burning
+
+
 ## Opens a screen by name. `page` picks a wrist app or a settings page.
 func open(name: String, page := "") -> void:
 	if name == "quit":
@@ -142,7 +158,9 @@ func open(name: String, page := "") -> void:
 	if not SCREENS.has(name):
 		push_warning("No screen called %s" % name)
 		return
-	if screen_name != "" and screen_name != name:
+	if name in _trail: # going round between screens that lead to each other
+		_trail = _trail.slice(0, _trail.find(name))
+	elif screen_name != "" and screen_name != name:
 		_trail.append(screen_name)
 	_show(name, page)
 
@@ -225,6 +243,8 @@ func _show(name: String, page: String) -> void:
 	add_child(screen)
 	if name == "jobs" and state.connected:
 		link.request({"type": "ListJobs"})
+	elif screen is UiDealScreen and state.connected:
+		screen.first_ask()
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
 	if name == "settings" and page != "":
 		screen.open_page(page)
@@ -269,8 +289,18 @@ func _on_state(part: String) -> void:
 		"retrying":
 			if not state.retrying and state.connected and screen_name == "jobs":
 				link.request({"type": "ListJobs"}) # the board was emptied by the drop
+			elif not state.retrying and state.connected and screen is UiDealScreen:
+				screen.first_ask()
 		"context":
 			_settle()
+		"deals":
+			# Both sides said yes, so the table comes up by itself, and goes when it is over.
+			var trading: bool = not state.deals.get("swap", {}).is_empty()
+			if trading and screen_name != "swap":
+				close_all()
+				open("swap")
+			elif not trading and screen_name == "swap":
+				close()
 		"terminal":
 			if state.terminal in ["jobs", "map"]:
 				open(state.terminal)

@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -49,12 +49,15 @@ var person := {}
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
 var ship := {}
+## Inertial dampeners, for the ship and the suit.
+var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]
 var radar: Array = []
 var radar_range := 2000.0
 ## {"to", "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1}
 var burn := {}
-## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre}
+## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
+##  "leaving": cleared to go, not to land}
 var landing := {}
 
 ## Offers and jobs you hold. See README.md for the fields.
@@ -68,6 +71,9 @@ var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader
 var places := {}
 var route := "" ## place id we have a course to
 var here := "" ## place id
+## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
+## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
+var deals := {}
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -91,5 +97,6 @@ func take(from: Dictionary) -> void:
 			"places", "route", "here", "raiders": changed.emit("places")
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")
+			"deals": changed.emit("deals")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")

@@ -9,6 +9,7 @@ const REFUSALS := {
 	"NotEnoughMoney": "You do not have enough credits.",
 	"NoSpace": "There is no room there.",
 	"Gone": "That is no longer here.",
+	"PriceMoved": "The price has changed. Look again.",
 	"Invalid": "That did not work.",
 }
 const OUTSIDE := {
@@ -20,6 +21,10 @@ const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 
 static func refusal(why: String) -> String:
 	return REFUSALS.get(why, REFUSALS["Invalid"])
+
+
+static func is_refusal(text: String) -> bool:
+	return text in REFUSALS.values()
 
 
 ## The same words the recorded voices say, copied from data/dialogue/tower.ron, which is outside
@@ -55,7 +60,7 @@ static func tower(station: int, line: Variant) -> String:
 	var facts := {}
 	for k in ["pad", "place"]:
 		if v[1] is Dictionary and v[1].has(k):
-			facts[k] = int(v[1][k])
+			facts[k] = int(v[1][k]) + (1 if k == "pad" else 0) # pads count from 0, their signs from 1
 	return text.format(facts)
 
 
@@ -72,6 +77,28 @@ static func distance(m: float) -> String:
 	if m < 1000.0: return "%d m" % roundi(m)
 	if m < 9950.0: return "%.1f km" % (m / 1000.0)
 	return "%s km" % number(m / 1000.0)
+
+
+static func weight(kg: float) -> String:
+	if kg < 1000.0: return "%d kg" % roundi(kg)
+	var t := kg / 1000.0
+	return "1 tonne" if is_equal_approx(t, 1.0) else "%s tonnes" % (number(t) if t >= 10.0 or is_equal_approx(t, roundf(t)) else "%.1f" % t)
+
+
+## "1 crate", "3 crates"
+static func crates(n: int, what := "crate") -> String:
+	return "%s %s%s" % [number(n), what, "" if n == 1 else "s"]
+
+
+static func ago(minutes_old: float) -> String:
+	if minutes_old < 1.0: return "Just now"
+	if minutes_old < 90.0: return "%d min ago" % roundi(minutes_old)
+	return "%s ago" % (crates(roundi(minutes_old / 60.0), "hour") if minutes_old < 2160.0 else crates(roundi(minutes_old / 1440.0), "day"))
+
+
+## "a, b and c"
+static func list(names: Array) -> String:
+	return "" if names.is_empty() else str(names[0]) if names.size() == 1 else ", ".join(names.slice(0, -1)) + " and " + str(names[-1])
 
 
 ## [number, unit]

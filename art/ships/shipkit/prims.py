@@ -154,6 +154,32 @@ def slab(outline, z0, z1, mat, side=None, uv=None):
     return m
 
 
+def sheet(outline, holes, z, mat):
+    """Flat plate of any shape, seen from above, with holes. outline and each hole: (x, y) points."""
+    import bpy  # noqa: F401  (makes mathutils importable)
+    from mathutils import Vector
+    from mathutils.geometry import delaunay_2d_cdt
+    pts, edges = [], []
+    for loop in [outline, *holes]:
+        a = len(pts)
+        pts += [Vector((float(x), float(y))) for x, y in loop]
+        edges += [(a+i, a+(i+1) % len(loop)) for i in range(len(loop))]
+    def inside(c, poly):
+        odd = False
+        for (x0, y0), (x1, y1) in zip(poly, poly[1:]+poly[:1]):
+            if (y0 > c.y) != (y1 > c.y) and c.x < (x1-x0)*(c.y-y0)/(y1-y0)+x0:
+                odd = not odd
+        return odd
+    v, _, f, *_ = delaunay_2d_cdt(pts, edges, [], 0, 1e-5)
+    keep = []
+    for t in f:
+        p = [v[i] for i in t]
+        c = sum(p, Vector((0, 0)))/len(p)
+        if inside(c, outline) and not any(inside(c, h) for h in holes):
+            keep.append(tuple(t) if (p[1]-p[0]).cross(p[2]-p[0]) > 0 else tuple(t)[::-1])
+    return Mesh().add([(p.x, p.y, z) for p in v], keep, mat)
+
+
 def rounded(w, h, r, k=4):
     """Rounded rectangle outline, counter-clockwise, centred."""
     k = k if fine() else 1

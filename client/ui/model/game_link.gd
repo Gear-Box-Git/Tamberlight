@@ -16,9 +16,16 @@ const NOT_A_MOON := 50000.0
 ## Settlements in data/world/system.ron. Their own axes are +Y up and +Z north.
 const SITES := [7]
 
+## Cleared this close to the pad, you are on it and leaving, not landing.
+const ON_PAD := 300.0
+## Metres from the pad after which a ship that is leaving has left.
+const LEFT := 3000.0
 const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
 
 signal ended(reason: String)
+
+var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
+var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
 func _init(s: UiState = null) -> void:
@@ -49,6 +56,18 @@ func pull() -> void:
 				state.take({"retrying": false})
 				state.notice.emit("Connected again", "good")
 			state.take(translate(d))
+
+
+## How long and how much fuel to every place. Working it out takes a moment, so only for a map on screen.
+func look_up_trips() -> void:
+	if game == null or not game.has_method("trips") or Time.get_ticks_msec() < _trips_due:
+		return
+	_trips_due = Time.get_ticks_msec() + 2000
+	var found: Dictionary = game.call("trips")
+	for id in found:
+		if found[id].get("blocked", false):
+			found[id] = {"note": "Something is in the way from here. Fly round it first.", "note_tone": "attention"}
+	state.take({"places": found})
 
 
 func _on_lost() -> void:
@@ -100,6 +119,15 @@ func translate(d: Dictionary) -> Dictionary:
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
 		out["objective"] = d["objective"].duplicate()
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
+	# A new player starts with no job, so say where the first one is.
+	if d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty() \
+			and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
+		out["objective"] = {"title": "Find work", "steps": [{"text": "Take a job from the job board", "done": false}],
+			"hint": "It is on the wall by the door of your flat."}
+	if d.get("landing") is Dictionary:
+		out["landing"] = _landing(d["landing"])
+	if d.get("burn") is Dictionary and not d.has("route"):
+		out["route"] = UiMapView.id_of(str(d["burn"].get("to", "")))
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
 	if not d.has("context") and not d.has("pose"):
 		out["context"] = "menu" # connected, but our body has not arrived yet
@@ -137,6 +165,23 @@ func translate(d: Dictionary) -> Dictionary:
 		out["heading_known"] = turn != null or d.has("heading")
 	if turn != null and not d.has("heading"):
 		out["heading"] = turn["heading"]
+	return out
+
+
+## Towers clear you to leave and to land in the same words, so tell them apart by where you were.
+## Pads count from 0 in the game and from 1 on their signs.
+func _landing(l: Dictionary) -> Dictionary:
+	var out := l.duplicate()
+	if l.get("pad") != null:
+		out["pad"] = int(l["pad"]) + 1
+	if l.get("state", "") != "cleared" or l.get("distance") == null:
+		_leaving = null
+		return out
+	if _leaving == null:
+		_leaving = l["distance"] < ON_PAD
+	if _leaving and l["distance"] > LEFT:
+		return {}
+	out["leaving"] = _leaving
 	return out
 
 
@@ -279,7 +324,12 @@ func on_event(e: Variant) -> void:
 				state.take({"money": b["balance"]})
 		"Tower":
 			var at := int(b.get("station", 5))
+			_leaving = null
 			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
+		"SwapAsked":
+			state.notice.emit("%s would like to trade. Walk up to them to answer." % names.get(int(b["by"]), "Someone"), "")
+		"SwapOver":
+			state.notice.emit("The trade is done" if b["done"] else "The trade was called off", "good" if b["done"] else "")
 		"Paid":
 			state.take({"money": b["balance"]})
 			var log: Array = state.money_log.duplicate()
