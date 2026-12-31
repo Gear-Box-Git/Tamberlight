@@ -58,6 +58,8 @@ pub struct Pilot {
     me: Option<EntityId>,
     looks: Option<PersonVisible>,
     ship: Option<EntityId>,
+    /// Every ship in sight.
+    ships: Vec<EntityId>,
     seen: HashMap<EntityId, (Pose, DVec3)>,
     items: HashMap<EntityId, ItemId>,
     crates: Vec<ItemId>,
@@ -93,6 +95,7 @@ impl Default for Pilot {
             me: None,
             looks: None,
             ship: None,
+            ships: vec![],
             seen: HashMap::new(),
             items: HashMap::new(),
             crates: vec![],
@@ -175,8 +178,10 @@ impl Pilot {
                 None => self.faults.push(format!("answer to request {seq}, which is not open")),
             },
             Incoming::Msg(ToClient::Spawn { id, pose, kind, item }) => {
-                if let EntityKind::Place { name } = kind {
-                    self.places.insert(id, (name, pose));
+                match kind {
+                    EntityKind::Place { name } => drop(self.places.insert(id, (name, pose))),
+                    EntityKind::Ship { .. } => self.ships.push(id),
+                    _ => {}
                 }
                 if let Some(item) = item {
                     if self.items.iter().any(|(other, i)| *other != id && *i == item) {
@@ -193,6 +198,7 @@ impl Pilot {
             }
             Incoming::Msg(ToClient::Despawn { id }) => {
                 self.items.remove(&id);
+                self.ships.retain(|s| *s != id);
                 if self.seen.remove(&id).is_none() {
                     self.faults.push(format!("{id:?} went without having appeared"));
                 }
@@ -242,7 +248,8 @@ impl Pilot {
                 }
                 _ => {}
             },
-            Incoming::Snapshot(s) if s.tick > self.tick => {
+            // Several can share a tick, each with some of what is there.
+            Incoming::Snapshot(s) if s.tick >= self.tick => {
                 self.tick = s.tick;
                 for e in s.entities {
                     if let Some(seen) = self.seen.get_mut(&e.id) {
@@ -257,8 +264,19 @@ impl Pilot {
         }
     }
 
+    /// Someone new wakes beside their own ship. The neighbours' are further off.
+    fn ship_beside_flat(&self) -> Option<EntityId> {
+        let me = self.seen.get(&self.me?).filter(|_| self.tick.0 > 0)?.0;
+        let far = |id: &EntityId| self.seen.get(id).filter(|s| s.0.frame == me.frame).map_or(f64::INFINITY, |s| s.0.pos.distance(me.pos));
+        self.ships.iter().copied().filter(|id| far(id) < 45.0).min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
+
     /// None while something needed is not known yet.
     fn decide(&mut self) -> Option<(Control, Option<Ask>)> {
+        if self.ship_item.is_none() {
+            self.ship = self.ship_beside_flat();
+            self.ship_item = self.ship.and_then(|s| self.items.get(&s).copied());
+        }
         let ship = self.ship?;
         let (pose, _) = *self.seen.get(&ship).filter(|_| self.tick.0 > 0 && self.knows_jobs)?;
         let looks = self.looks?;
@@ -289,8 +307,7 @@ impl Pilot {
             // Accepting tells us the job's number, and only its card says which crate is ours.
             return Some((still, Some(("asking which crate", Action::ListJobs))));
         }
-        let (id, _) = self.items.iter().find(|(_, i)| self.crates.contains(i))?;
-        let crate_at = self.seen.get(id)?.0;
+        let ours = self.items.iter().find(|(_, i)| self.crates.contains(i)).and_then(|(id, _)| Some((*id, self.seen.get(id)?.0)));
         let aboard = FrameId::Interior(ship);
         let inside = |x, y, z| Pose { frame: aboard, pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY };
         // In the axes of the place the ship stands in.
@@ -300,25 +317,36 @@ impl Pilot {
             self.world.change_frame(&p, &Velocity::default(), FrameId::Body(home), self.tick).map(|p| p.0)
         };
         // A restart drops what people carry. That counts as loaded, but lies in the way in the aisle.
-        let loose = looks.carrying.is_some() || crate_at.frame == aboard && crate_at.pos.x.abs() < 1.2;
+        let loose = looks.carrying.is_some() || ours.is_some_and(|(_, p)| p.frame == aboard && p.pos.x.abs() < 1.2);
         let (goal, then) = if step > LOAD && step < DELIVER && !loose {
-            (Goal::Seat, ("taking the seat", Action::Interact { target: ship, point: "seat_pilot".into() }))
+            (Goal::Seat, Some(("taking the seat", Action::Interact { target: ship, point: "seat_pilot".into() })))
         } else if looks.carrying.is_none() {
-            (Goal::Crate { at: here(&crate_at)?.pos, aboard: crate_at.frame == aboard }, ("lifting the crate", Action::PickUp { item: *id }))
+            match ours {
+                Some((id, p)) => (Goal::Crate { at: here(&p)?.pos, aboard: p.frame == aboard }, Some(("lifting the crate", Action::PickUp { item: id }))),
+                // Shut in the hold, where nobody outside can see it.
+                None => (Goal::Bays, None),
+            }
         } else if step == DELIVER {
             let counter = Pose { frame: FrameId::Body(home), pos: DVec3::new(71.6, 1.4, 4.95), rot: DQuat::IDENTITY };
-            (Goal::Counter, ("handing over the crate", Action::Place { pose: counter, strap: false }))
+            (Goal::Counter, Some(("handing over the crate", Action::Place { pose: counter, strap: false })))
         } else {
-            (Goal::Bays, ("strapping in the crate", Action::Place { pose: inside(1.5, -1.5, -1.8), strap: true }))
+            (Goal::Bays, Some(("strapping in the crate", Action::Place { pose: inside(1.5, -1.5, -1.8), strap: true })))
         };
         let me = self.seen.get(&self.me?)?.0;
         let town = self.places.iter().find(|(_, (n, _))| n == "vantry").map(|(id, _)| *id);
-        let of = |d: Door| if d.of == Whose::Ship { Some(ship) } else { town };
+        let ship_at = here(&pose)?;
+        let hangars = self.places.iter().filter(|(_, (n, p))| n == "corrin_hangar" && p.frame == ship_at.frame);
+        let hangar = hangars.map(|(id, (_, p))| (*id, *p)).filter(|(_, p)| p.pos.distance(ship_at.pos) < 10.0).min_by(|a, b| a.1.pos.distance(ship_at.pos).total_cmp(&b.1.pos.distance(ship_at.pos)));
+        let of = |d: Door| match d.of {
+            Whose::Ship => Some(ship),
+            Whose::Hangar => hangar.map(|h| h.0),
+            Whose::Town => town,
+        };
         let opened = |d: Door| self.open.get(&(of(d)?, d.name.to_string())).copied();
-        let sight = Sight { now: self.now, me: here(&me)?, looks, ship: here(&pose)?, aboard: me.frame == aboard, opened: &opened };
+        let sight = Sight { now: self.now, me: here(&me)?, looks, ship: ship_at, hangar: hangar.map(|h| h.1), aboard: me.frame == aboard, opened: &opened };
         Some(match self.walker.step(goal, &sight) {
             Step::Walk(input) => (Control::Foot(input), None),
-            Step::Arrived => (Control::Foot(self.walker.stand()), Some(then)),
+            Step::Arrived => (Control::Foot(self.walker.stand()), then),
             Step::Use(d) => (Control::Foot(self.walker.stand()), Some(("opening a door", Action::Interact { target: of(d)?, point: d.name.into() }))),
         })
     }

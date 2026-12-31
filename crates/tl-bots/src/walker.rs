@@ -11,6 +11,7 @@ type Spot = (f64, f64, f64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Whose {
     Ship,
+    Hangar,
     Town,
 }
 
@@ -55,6 +56,8 @@ const INSIDE: [(Spot, Option<Door>); 12] = [
 const DECK: usize = 9;
 /// Round the outside, clear of the wings and inside the fence of a pad.
 const ROUND: [(f64, f64); 7] = [(-14.5, -9.0), (-14.5, 17.0), (0.0, 22.3), (14.5, 17.0), (14.5, -17.0), (0.0, -22.3), (-14.5, -17.0)];
+/// From the flat where new players start to the hangar floor, in the hangar's axes.
+const FLAT: [(Spot, Option<Door>); 3] = [((26.4, 0.0, 20.0), None), ((24.2, 0.0, 14.6), Some(door(Whose::Hangar, "door_flat", 30))), ((20.5, 0.0, 14.6), None)];
 /// The fenced road at Vantry from the far pads to the near end of the street, north and south.
 const ROAD: f64 = 23.0;
 const NORTH: [f64; 8] = [128.5, 126.0, 95.0, 91.5, 64.5, 61.0, 27.0, 8.0];
@@ -99,6 +102,8 @@ pub struct Sight<'a> {
     pub me: Pose,
     pub looks: PersonVisible,
     pub ship: Pose,
+    /// The hangar the ship is in, if it is in one.
+    pub hangar: Option<Pose>,
     pub aboard: bool,
     /// The tick at which a door was last told to open, if it is open or opening.
     pub opened: &'a dyn Fn(Door) -> Option<u64>,
@@ -212,6 +217,11 @@ impl Walker {
         let ring = map.chain(ROUND.iter().map(|(x, z)| (out(DVec3::new(*x, -4.0, *z)), None)));
         map.link(ring.start, ring.end - 1, None);
         map.link(ring.start, inside.end - 1, None);
+        let mut flat = 0..0;
+        if let Some(h) = s.hangar {
+            flat = map.chain(FLAT.iter().map(|(p, d)| (h.pos + h.rot * at(*p), *d)));
+            map.link(flat.end - 1, map.nearest(ring.clone(), map.spots[flat.end - 1], 0), None);
+        }
         let mut ground = ring.clone();
         let mut counter = 0;
         if s.ship.frame == FrameId::Body(tl_world::body::VANTRY) {
@@ -247,7 +257,7 @@ impl Walker {
                 map.spots.len() - 1
             }
         };
-        let start = if s.aboard { map.nearest(0..ground.start, s.me.pos, self.blocked) } else { map.nearest((inside.end - 2..inside.end).chain(ground), s.me.pos, self.blocked) };
+        let start = if s.aboard { map.nearest(0..ground.start, s.me.pos, self.blocked) } else { map.nearest((inside.end - 2..inside.end).chain(ground).chain(flat), s.me.pos, self.blocked) };
         self.legs = map.way(start, end);
         // Part of the way along already: no going back to where it starts.
         if let (0, [Leg::Go(a), Leg::Go(b), ..]) = (self.blocked, &self.legs[..]) {

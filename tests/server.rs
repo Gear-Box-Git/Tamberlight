@@ -2,7 +2,7 @@
 //! runs in this process and faster than life, so there is no real network and no save file:
 //! `crates/tl-server/tests/online.rs` covers those.
 //!
-//! Each bot plays the whole first delivery: walks to its crate, straps it in, flies to Vantry and
+//! Each bot plays the whole first delivery: starts in the flat, walks to its crate, straps it in, flies to Vantry and
 //! carries it to the clinic. Nothing is moved by hand.
 
 use std::{collections::HashMap, path::Path};
@@ -11,7 +11,7 @@ use tl_core::{msg::*, AccountId, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{derive_id, MemoryStorage, Place};
-use tl_server::game::Game;
+use tl_server::game::{Game, Start};
 
 #[derive(Clone, Copy, Debug)]
 struct Case {
@@ -29,7 +29,9 @@ const WORSE: Quality = Quality { delay_ms: 200.0, jitter_ms: 60.0, loss: 0.05 };
 fn open(disk: &MemoryStorage) -> Game<MemoryStorage> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
-    Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_800_000_000).unwrap()
+    let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_800_000_000).unwrap();
+    game.start = Start::Flat;
+    game
 }
 fn audit(disk: &MemoryStorage) -> Result<(), String> {
     tl_ledger::Ledger::open(disk.clone()).unwrap().audit().map(|_| ())

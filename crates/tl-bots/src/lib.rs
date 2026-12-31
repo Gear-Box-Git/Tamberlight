@@ -10,6 +10,7 @@
 
 pub mod bot;
 pub mod link;
+pub mod net_link;
 pub mod pilot;
 pub mod run;
 pub mod sim_link;

@@ -7,11 +7,16 @@ Bots (`crates/tl-bots`) do jobs the way a player's client would.
 
 Delay and loss are each way. The same seed replays the same run.
 
-**`server.rs`: the real server's game.** Four bots at a time play the whole first delivery: walk to the crate, strap it in, fly to Vantry on the autopilot, carry it to the clinic and get paid. Doors, floors, flight, crates, jobs and money are the game's own. Not covered: a real network or save file (`crates/tl-server/tests/online.rs` has those), people flying by hand, and what it looks like.
+**`server.rs`: the real server's game.** Four bots at a time play the whole first delivery: walk to the crate, strap it in, fly to Vantry on the autopilot, carry it to the clinic and get paid. Doors, floors, flight, crates, jobs and money are the game's own. Players start in the flat. Not covered: a real network or save file, people flying by hand, and what it looks like.
 
     cargo test --release -p tl-bots --test server
 
 Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing the server while lines drop, take about three minutes on four cores. A debug build, as in CI, runs one case of each.
+
+**`online.rs`: the real program.** The same delivery with the server program, its save file and the network code, over a bad line at 150 ms each way and 3% loss, and again with the program killed every 97 seconds. It runs in real time, 30 to 50 minutes, so it is ignored unless asked for:
+
+    cargo build --release -p tl-server
+    cargo test --release -p tl-bots --test online -- --ignored --nocapture
 
 **`delivery.rs`: the stand-in.** Jobs, money and crates are the game's own (`tl-jobs`, `tl-ledger`, `data/jobs`), kept in the ledger's in-memory storage. The server around them is a grey box, so that storage can fail at any save. A pass says nothing about the real server, flight or places.
 
