@@ -819,8 +819,12 @@ impl<S: Storage> Game<S> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
         let circles = self.circles.as_mut()?;
         let r = f(circles, &mut self.jobs, &near);
+        let seen = circles.take_seen();
         for (to, news) in circles.take_out() {
             self.send(to, ToClient::Event(GameEvent::Social(news)));
+        }
+        for (about, news) in seen {
+            self.send_seen(about, GameEvent::Social(news));
         }
         Some(r)
     }
@@ -2725,12 +2729,16 @@ impl<S: Storage> Game<S> {
                 for (point, open) in open {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }
-            } else if let Some(p) = self.people.values().find(|p| p.id == id) {
+            } else if let Some((them, p)) = self.people.iter().find(|(_, p)| p.id == id) {
+                let looks = self.circles.as_ref().and_then(|c| c.intro(*them, id));
                 let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true }, pose: p.pose() };
                 let seat = p.seat.clone();
                 self.send(who, spawn);
                 if let Some(s) = seat {
                     self.send(who, ToClient::Event(GameEvent::Seated { who: id, ship: s.ship, seat: s.name }));
+                }
+                if let Some(news) = looks {
+                    self.send(who, ToClient::Event(GameEvent::Social(news)));
                 }
                 self.introduce(who, id);
             } else if let (Some(c), Some(pose)) = (self.work.get(id), self.work.pose(id, &self.near())) {

@@ -64,6 +64,9 @@ pub enum SocialAsk {
     EndLesson,
     /// What you thought of someone who taught you, 1 to 5. Only ever shown as part of an average.
     Rate { who: Who, stars: u8 },
+    /// Puts on a look you earned for teaching, instead of any other of its kind, or takes it off. The kind is
+    /// the first word of its key: `patch`, `paint` or `jacket`.
+    WearLook { look: String, on: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -79,6 +82,9 @@ pub enum SocialNews {
     /// Someone asks you something. The question itself is in `Circle`.
     Asked { by: String, what: Asking },
     Lesson(LessonNews),
+    /// The looks that someone in sight has on, or you yourself. Not sent for people who have none on until
+    /// they put on their first. Looks change nothing but how somebody looks.
+    Wears { who: EntityId, looks: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -145,6 +151,8 @@ pub struct Lessons {
     pub stayed: u32,
     pub stars: Option<f32>,
     pub looks: Vec<String>,
+    /// Which of them you have on.
+    pub wears: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

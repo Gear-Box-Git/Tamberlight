@@ -807,7 +807,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
