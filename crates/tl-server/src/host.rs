@@ -37,6 +37,9 @@ pub struct Host {
     players: usize,
 }
 
+/// Ticks between working out who can hear whom.
+const HEARING_EVERY: u64 = 6;
+
 fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -121,6 +124,9 @@ impl Host {
         let tick = self.game.tick();
         self.net.finished(tick);
         self.deliver();
+        if tick.0.is_multiple_of(HEARING_EVERY) {
+            self.net.set_hearing(self.game.hearing());
+        }
         if tick.0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
             let packed = self.game.sight().encode();
             for who in &self.online {

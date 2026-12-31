@@ -740,3 +740,35 @@ fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
         assert_eq!(aboard(&game), flying, "outside a parked ship is a fine place to be");
     }
 }
+
+#[test]
+fn people_hear_those_near_them_whom_they_can_see() {
+    let mut game = open(&MemoryStorage::new());
+    let ann = game.join(ANN, "Ann").unwrap();
+    let bob = game.join(BOB, "Bob").unwrap();
+    let item = ship_of(&game, ANN);
+    let ship = game.ship(item).unwrap().0;
+    let wait = |g: &mut Game<MemoryStorage>| (0..10).for_each(|_| g.step(|_, _| Control::None));
+    let aboard = Pose { frame: FrameId::Interior(ship), pos: DVec3::new(-1.0, -2.05, -9.0), rot: DQuat::IDENTITY };
+    ask(&mut game, ANN, Action::LeaveSeat).unwrap();
+    ask(&mut game, BOB, Action::LeaveSeat).unwrap();
+    wait(&mut game);
+    assert!(game.hearing().is_empty(), "each in their own ship");
+
+    game.move_person(ANN, aboard);
+    game.move_person(BOB, Pose { pos: aboard.pos + DVec3::Z * 3.0, ..aboard });
+    wait(&mut game);
+    let both = game.hearing();
+    assert_eq!(both, [(ANN, (ann, vec![BOB])), (BOB, (bob, vec![ANN]))].into());
+
+    // Through the shut hull he is as near as before, but out of sight.
+    let outside = game.ship(item).unwrap().1.pose;
+    game.move_person(BOB, Pose { pos: outside.pos + outside.rot * DVec3::new(-9.2, -4.0, -9.0), ..outside });
+    wait(&mut game);
+    assert!(game.hearing().is_empty(), "{:?}", game.hearing());
+
+    game.move_person(BOB, aboard);
+    wait(&mut game);
+    game.leave(BOB);
+    assert!(game.hearing().is_empty(), "a body whose player has gone hears nothing");
+}

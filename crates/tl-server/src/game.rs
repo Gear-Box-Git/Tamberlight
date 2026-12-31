@@ -19,6 +19,7 @@ use tl_core::{
 use tl_flight::{burn::PlotError, state::Load, ShipSpec, ShipState};
 use tl_foot::{FootInput, FootState};
 use tl_jobs::{Closed, Content, Ctx, Fact, ItemKind, JobError, Jobs, Landing, Notice};
+use tl_net::voice::RANGE;
 use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
     bring_in,
@@ -40,6 +41,8 @@ const LINGER: u64 = 5 * 60 * SECOND;
 /// Someone who leaves on purpose keeps them only this long.
 const GOODBYE: u64 = 5 * SECOND;
 const HEAR: f64 = 40.0;
+/// The nearest this many voices reach someone. More at once is only noise.
+const MOST_VOICES: usize = 12;
 /// Metres past a door's own reach that still count, since the player may have moved a little.
 const SLACK: f64 = 0.5;
 /// Metres round the middle of a person that a door must not close on.
@@ -1257,6 +1260,24 @@ impl<S: Storage> Game<S> {
     /// Which of those things go in this player's snapshot, as places in [`Sight::encode`].
     pub fn picked(&self, who: AccountId) -> Vec<usize> {
         self.people.get(&who).map_or(Vec::new(), |me| self.sight.pick(me.id, &me.known, self.tick))
+    }
+
+    /// Who hears whom: for each player with anyone near, what they are in the world and who hears
+    /// them. Both must be able to see each other, so a voice never gives away someone hidden.
+    pub fn hearing(&self) -> HashMap<AccountId, (EntityId, Vec<AccountId>)> {
+        let mut out: HashMap<AccountId, (EntityId, Vec<AccountId>)> = HashMap::new();
+        let who: HashMap<EntityId, AccountId> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, p)| (p.id, *a)).collect();
+        for (listener, me) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
+            let mut near: Vec<_> = me.known.iter().filter(|id| **id != me.id).filter_map(|id| Some((self.sight.apart(me.id, *id)?, *id, *who.get(id)?)))
+                // Someone in a ship sees the people outside, who do not see them. Its hull keeps sound in both ways.
+                .filter(|(far, _, speaker)| *far < RANGE && self.people[speaker].known.binary_search(&me.id).is_ok())
+                .collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, id, speaker) in near.into_iter().take(MOST_VOICES) {
+                out.entry(speaker).or_insert_with(|| (id, Vec::new())).1.push(*listener);
+            }
+        }
+        out
     }
 
     /// A player's snapshot without the things round them.

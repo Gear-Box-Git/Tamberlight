@@ -294,3 +294,40 @@ fn prediction_holds_on_a_bad_connection() {
     assert!(missed * 20 <= checked, "{missed} late in {checked}");
     assert!(worst_view < 0.1, "{worst_view}");
 }
+
+#[test]
+fn speech_goes_only_to_those_who_may_hear_it() {
+    let server = server();
+    let addr = server.local_addr().unwrap();
+    let mut clients: Vec<_> = (0..3).map(|_| Client::connect(options(addr)).unwrap()).collect();
+    let mut accounts = Vec::new();
+    clients.iter().for_each(|_| _ = join(&server));
+    for c in &mut clients {
+        let connected = until("in", || match c.poll() {
+            Some(ClientEvent::Connected { account, .. }) => Some(account),
+            _ => None,
+        });
+        accounts.push(connected);
+    }
+    let mut mic = voice::Microphone::new(48_000.0).unwrap();
+    mic.threshold = 0.0;
+    let mut say = |c: &Client| mic.push(&[0.1; voice::FRAME]).iter().for_each(|s| c.say_aloud(s));
+    // Nobody has been said to hear anybody yet.
+    say(&clients[0]);
+    std::thread::sleep(Duration::from_millis(100));
+    server.set_hearing([(accounts[0], (EntityId(40), vec![accounts[1]]))].into());
+    say(&clients[0]);
+    let heard = until("speech", || clients[1].poll_voice());
+    assert_eq!(heard.from, EntityId(40));
+    say(&clients[1]);
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(clients.iter_mut().all(|c| c.poll_voice().is_none()));
+    // Far too much at once is thinned out, and nobody is thrown off for it.
+    for _ in 0..300 {
+        say(&clients[0]);
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let got = std::iter::from_fn(|| clients[1].poll_voice()).count();
+    assert!((1..=150).contains(&got), "{got} frames of 300 got through");
+    assert!(server.poll().is_none());
+}
