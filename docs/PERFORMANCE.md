@@ -65,7 +65,7 @@ with everything solid joined, which alone casts the shadow (`client/places/shade
 off by 1.5 cm at most, which is about one dot of a shadow. The ground's shadows come from coarser pieces too, except right
 around you (`CASTER_OFF` in `crates/tl-world/src/gd.rs`). Pictures with and without this, by day and at dusk, differ no
 more than two pictures of the same version. The Tern's hold went from 3.01 to 2.16 million triangles, a landing pad at
-Vantry from 4.92 to 4.23. `build.py` imports the models again when the script changes; Godot alone does not. A new `.glb` in `assets/places` or `assets/ships` needs `import_script/path` set
+Vantry from 4.92 to 4.23 before the city got lighter too. `build.py` imports the models again when the script changes; Godot alone does not. A new `.glb` in `assets/places` or `assets/ships` needs `import_script/path` set
 as in the others, which a test checks.
 
 ## Before and after

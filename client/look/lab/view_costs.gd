@@ -12,9 +12,9 @@ const MOST := {"draws": 2000, "triangles": 3_000_000, "lamps": 40, "shadow lamps
 const FOR_NOW := {
 	"hangar": {"lamps": 48},
 	"ships_22": {"draws": 3260, "triangles": 4_420_000, "lamps": 62},
-	"pad": {"draws": 2190, "triangles": 3_850_000},
-	"street": {"triangles": 3_390_000, "lamps": 52},
-	"street_full": {"triangles": 5_150_000, "lamps": 52},
+	"pad": {"draws": 2380, "triangles": 3_930_000, "lamps": 46},
+	"street": {"lamps": 52},
+	"street_full": {"triangles": 4_360_000, "lamps": 52},
 }
 
 var tall := 90  ## Lines drawn. Meshes are simplified as for 1080.

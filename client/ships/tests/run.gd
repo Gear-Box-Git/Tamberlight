@@ -437,15 +437,20 @@ func _doors(m: ShipModel) -> void:
 				good = good and n.transform == was[n]
 		_ok(good, "%s drifts or sticks over 1,000 goes" % d.name)
 		# On a station's port only the leaf moves: steps would go through the floor there.
-		var steps := was.keys().filter(func(n: Node3D) -> bool: return n.name.contains("carriage"))
-		if not steps.is_empty():
+		var dock: String = d.group.replace("door_", "dock_")
+		if dock != d.group and m.has_group(dock):
 			m.set_door(d.name, true, true)
 			_run(m, d.seconds + 0.01, 0.1)
-			_ok(steps.all(func(n: Node3D) -> bool: return not n.visible), "%s has its steps in the way when docked" % d.name)
-			_ok(m.group_value(d.group) > 0.3 and m.group_value(d.group) < 0.5, "%s opens wrong when docked" % d.name)
+			_ok(m.group_value(dock) == 1.0 and m.group_value(d.group) == 0.0 and m.door_open(d.group) == 1.0, "%s opens wrong when docked" % d.name)
 			m.set_door(d.name, false)
 			_run(m, d.seconds + 0.01, 0.1)
-			_ok(steps.all(func(n: Node3D) -> bool: return n.visible), "%s lost its steps" % d.name)
+			_ok(m.group_value(dock) == 0.0 and was.keys().all(func(n: Node3D) -> bool: return n.transform == was[n]), "%s shuts wrong after docking" % d.name)
+		else:
+			m.set_door(d.name, true, true)
+			_run(m, d.seconds + 0.01, 0.1)
+			_ok(m.group_value(d.group) == 1.0, "%s stays shut when docked" % d.name)
+			m.set_door(d.name, false)
+			_run(m, d.seconds + 0.01, 0.1)
 
 
 ## 15 updates a second with a third of them lost, drawn at 60 a second.

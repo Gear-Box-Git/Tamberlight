@@ -34,12 +34,12 @@ func _up() -> bool:
 func _open(door: String) -> bool:
 	# Two doors can be in reach, and a slow computer can miss a key: pressed again until this one is open.
 	for again in 3:
-		if boot.entities.ships[ship].group_value(door) > 0.5:
+		if boot.entities.ships[ship].door_open(door) > 0.5:
 			return true
 		if not await _use("Open the door"):
 			return false
 		for i in 30:
-			if boot.entities.ships[ship].group_value(door) > 0.5:
+			if boot.entities.ships[ship].door_open(door) > 0.5:
 				return true
 			await _wait(0.1)
 	return _no("%s stayed shut" % door)
