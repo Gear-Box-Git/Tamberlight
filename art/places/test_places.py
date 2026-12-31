@@ -2,12 +2,13 @@
 import functools
 import json
 import math
+import os
 import unittest
 
 from .check import walk
 from .kit.place import OUT
 
-PLACES = ["corrin_hangar", "vantry"]
+PLACES = ["corrin_hangar", "vantry", "reefwright_shell"]
 
 
 def read(file):
@@ -30,6 +31,12 @@ class Places(unittest.TestCase):
 
     def test_vantry_has_no_unguarded_drops(self):
         self.assertEqual(walked("vantry")[1], [])
+
+    def test_solid_boxes_have_a_size(self):
+        for file in sorted(os.listdir(OUT)):
+            if file.endswith(".json"):
+                for c in json.loads(read(file)).get("colliders", []):
+                    self.assertGreater(min(c["half"]), 0, f"{file}: {c}")
 
     def test_moving_things_are_solid(self):
         for n in PLACES:

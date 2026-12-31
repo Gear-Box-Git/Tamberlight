@@ -6,7 +6,14 @@ extends Node3D
 signal point_moved(point: String, open: float)
 
 const DIR := "res://assets/places/"
-const CELL := 48.0  ## Copies of a piece are drawn in blocks this wide, so unseen blocks are skipped.
+## Copies of a piece are drawn in blocks this wide, so unseen blocks are skipped. Blocks are wider far out.
+const CELL := 48.0
+const FAR_CELL := 192.0
+const FAR_OUT := 200.0
+const SHADOW_OUT := 350.0  ## Pieces further than this from the place's origin cast no shadow.
+const SMALL := 0.9  ## Pieces smaller than this cast no shadow.
+const INDOOR_LAYER := 2  ## Render layer for rooms, so light without shadows (Ondra's glow) can leave them out.
+const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
 @export var place := ""
 ## Solid boxes for testing in Godot. In play the shared Rust code does this from the .ron file.
@@ -92,19 +99,22 @@ static func meshes(file: String) -> Dictionary:
 
 func _copies(set: Dictionary) -> void:
 	var mesh: Mesh = meshes(set.kit)[set.piece]
+	var longest := mesh.get_aabb().get_longest_axis_size()
 	var cells := {}
 	for i in set.xf.size():
 		var f: Array = set.xf[i]
-		var k := Vector3i(floori(f[9] / CELL), floori(f[10] / CELL), floori(f[11] / CELL))
-		cells.get_or_add(k, []).append(i)
-	for k: Vector3i in cells:
+		var at := Vector3(f[9], f[10], f[11])
+		var inside := _indoors(at)
+		var wide := FAR_CELL if at.length() > FAR_OUT else CELL
+		cells.get_or_add([wide, Vector3i((at / wide).floor()), inside], []).append(i)
+	for k: Array in cells:
 		var ids: Array = cells[k]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = not set.tint.is_empty()
 		mm.mesh = mesh
 		mm.instance_count = ids.size()
-		var o := (Vector3(k) + Vector3.ONE * 0.5) * CELL
+		var o := (Vector3(k[1]) + Vector3.ONE * 0.5) * float(k[0])
 		for j in ids.size():
 			var f: Array = set.xf[ids[j]]
 			mm.set_instance_transform(j, Transform3D(Vector3(f[0], f[1], f[2]), Vector3(f[3], f[4], f[5]),
@@ -115,9 +125,30 @@ func _copies(set: Dictionary) -> void:
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
 		n.position = o
+		if longest < SMALL or o.length() > SHADOW_OUT:
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if k[2]:
+			n.layers = INDOOR_LAYER
+			n.visibility_range_end = INDOOR_SEEN
 		if set.far > 0.0:
-			n.visibility_range_end = set.far + CELL
+			n.visibility_range_end = set.far + k[0]
 		_group(set.group).add_child(n)
+
+
+## True if a point in the scene is inside one of the place's rooms. While the camera is, the client can
+## pull the sun's shadow distance in to about 60 m, which saves most of the drawing in closed rooms.
+func is_indoors(scene_point: Vector3) -> bool:
+	return is_inside_tree() and _indoors(global_transform.affine_inverse() * scene_point)
+
+
+## True inside one of the place's rooms.
+func _indoors(at: Vector3, size := Vector3.ZERO) -> bool:
+	for p: Dictionary in data.probes:
+		if p.interior:
+			var room := AABB(_v(p.at) - _v(p.size) * 0.5, _v(p.size)).grow(0.4)
+			if room.has_point(at - size * 0.5) and room.has_point(at + size * 0.5):
+				return true
+	return false
 
 
 func _own_models() -> void:
@@ -128,12 +159,24 @@ func _own_models() -> void:
 		var n := MeshInstance3D.new()
 		n.name = name
 		n.mesh = own[name]
+		var how: Dictionary = data.get("how", {}).get(name, {})
+		if not how.get("shadow", true):
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var box: AABB = n.mesh.get_aabb()
+		if _indoors(box.get_center(), box.size) and not _is_mover(name):
+			n.layers = INDOOR_LAYER
+		if how.get("far", 0.0) > 0.0:
+			n.visibility_range_end = how.far + box.get_longest_axis_size() * 0.5
 		_group(data.groups.get(name, "")).add_child(n)
 	for p: Dictionary in data.points:
 		if p.moves:
 			var m := {"node": get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
 			_movers[p.name] = m
 			_pose(m, 0.0)
+
+
+func _is_mover(name: String) -> bool:
+	return data.points.any(func(p: Dictionary) -> bool: return p.moves and p.name == name)
 
 
 func _pose(m: Dictionary, open: float) -> void:
@@ -170,6 +213,9 @@ func _probe(p: Dictionary) -> void:
 	var n := ReflectionProbe.new()
 	n.position = _v(p.at)
 	n.size = _v(p.size)
+	if p.interior:  # past the walls, or the sky's light fades in along them
+		n.size += Vector3.ONE * 2.0
+		n.blend_distance = 0.5
 	n.interior = p.interior
 	n.box_projection = true
 	n.max_distance = 400.0
