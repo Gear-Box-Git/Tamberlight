@@ -40,7 +40,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    make_room, plot_burn, balls, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
+    give_pad, make_room, plot_burn, balls, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
 };
 use tl_world::{body, Environment, World};
 
@@ -1188,7 +1188,9 @@ impl<S: Storage> Game<S> {
             wick::PlotError::TooClose => Refusal::Invalid,
             wick::PlotError::Blocked(_) => Refusal::NoSpace,
             wick::PlotError::NotEnoughGlass => Refusal::NotAllowed,
-        })
+        })?;
+        s.state.landing = None; // it is off somewhere else
+        Ok(())
     }
 
     /// Tells those who can see the ship, and leaves the ember of one that has gone.
@@ -1339,17 +1341,39 @@ impl<S: Storage> Game<S> {
             if s.waiting.is_some() {
                 return; // `let_out` tells them when the way is clear
             }
-            // A ship already standing here is cleared to go, not to land.
-            if s.at != Some(station) {
-                // Far away in another frame there is no use for it yet: hail again when closer.
-                let target = self.stations[station].target(pad);
-                s.state.landing = target.filter(|_| s.state.pose.frame == self.stations[station].target_frame());
-            }
+            self.show_pad(station, ship, pad);
             self.report(Fact::Cleared { ship: item, station: key });
         }
         let crew: Vec<_> = self.people.iter().filter(|(_, p)| p.foot.frame == FrameId::Interior(ship)).map(|(a, _)| *a).collect();
         for who in crew {
             self.send(who, ToClient::Event(GameEvent::Tower { station: id, line }));
+        }
+    }
+
+    /// Tells the autopilot where the pad is. Too far away that waits, and is tried again each second.
+    fn show_pad(&mut self, station: usize, ship: EntityId, pad: u16) {
+        let Some(s) = self.ships.get_mut(&ship) else { return };
+        let plotted = self.wicks.as_ref().and_then(|w| w.get(ship)).is_some_and(|f| f.wick.crossing.is_some());
+        // A ship already standing here is cleared to go, not to land.
+        if s.at == Some(station) || plotted {
+            return;
+        }
+        let st = &self.stations[station];
+        let shown = st.target(pad).is_some_and(|to| give_pad(&self.world, &mut s.state, to, st.target_frame(), self.tick));
+        if !shown {
+            s.state.landing = None;
+        }
+    }
+
+    /// For ships that were cleared from far off, or that plotted a way elsewhere and thought again.
+    fn show_pads(&mut self) {
+        let lost = self.ships.iter().filter(|(_, s)| s.state.landing.is_none() && !s.state.on_ground());
+        let found = lost.filter_map(|(id, s)| {
+            let mut all = self.stations.iter().enumerate().filter(|(i, _)| s.at != Some(*i));
+            all.find_map(|(i, st)| Some((i, *id, st.tower.pad(s.item)?)))
+        });
+        for (station, ship, pad) in found.collect::<Vec<_>>() {
+            self.show_pad(station, ship, pad);
         }
     }
 
@@ -1755,6 +1779,7 @@ impl<S: Storage> Game<S> {
                 }
             }
             self.help_arrivals();
+            self.show_pads();
             self.shut_empty_hangars();
             self.tend_embers();
             self.bring_in_the_lost();
