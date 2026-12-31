@@ -37,7 +37,7 @@ pub struct HostOptions {
 
 /// A game that is online.
 pub struct Host {
-    games: Cluster<SqliteStore>,
+    pub games: Cluster<SqliteStore>,
     net: Server,
     online: HashSet<AccountId>,
 }
