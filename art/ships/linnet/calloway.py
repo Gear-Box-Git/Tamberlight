@@ -620,7 +620,7 @@ def salon(ship, hull, name, label, s0, s1, z0, z1, deck, holes=(), doors=(), ins
     lo, hi = xs or (-w, w)
     if record:
         ship.room(name, label, (max(lo, -w), s0-hull.o, z0), (min(hi, w), s1-hull.o, z1), deck)
-    W = max(hull.half_width(s, z0+k, 0) for s in (s0, s1, (s0+s1)/2) for k in (0, .6))
+    W = max(hull.half_width(s, z0, 0) for s in (s0, s1, (s0+s1)/2))      # no wider, or it is a ledge over the airstair
     a, b = xs or (-W, W)
     rooms.sheet(ship, (max(a, -W), s0-hull.o), (min(b, W), s1-hull.o), z0-.06, .12, "floor", rooms._rect(hull, floor_hole))
     side_solids(ship, hull, s0, s1, z0, z1, inset, doors, sides)
