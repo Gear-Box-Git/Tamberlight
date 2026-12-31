@@ -20,7 +20,7 @@ python -m art.places.check vantry     # walks the place and lists problems
 | `kits/*.py` | Piece sets. `station.py` is the shared station kit. **Start here for a new builder** |
 | `sites/*.py` | Places. Each has `build()` returning a `Place` |
 
-Outputs: `<kit>.glb` holds pieces; `<place>.glb` holds one-off models; `<place>.json` is what the client draws; `<place>.ron` is what the server reads (solid boxes, doors, spawns, gravity).
+Outputs: `<kit>.glb` holds pieces; `<place>.glb` holds one-off models; `<place>.json` is what the client draws; `<place>.ron` is what the server reads (solid boxes, doors, spawns, gravity, and `opaque`: the parts of walls that hide people, found by `kit/opaque.py`).
 
 Axes are the game's own: metres, +Y up, -Z forward. No Blender axis swap is needed, because we write `.glb` directly.
 
