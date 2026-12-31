@@ -1,0 +1,21 @@
+{
+ "size": [1024, 2304],
+ "sheets": {
+  "gear_check": {"mm": [205, 280], "uv": [0.007812, 0.296875, 0.408203, 0.539931], "paper": "#EEE6D2", "text": "Gear check Nose leg ok Left leg ok Right leg squeaks Tyres ok Pins 4 of 4 Doors ok Brakes new Horn too loud Greased the squeak. Now it hums."},
+  "tyres": {"mm": [205, 280], "uv": [0.425781, 0.296875, 0.826172, 0.539931], "paper": "#EEE6D2", "text": "Tyres Nose, left 6.1 Nose, right 6.1 Main, left 8.0 Main, right 7.4 Spare flat Other spare a chair Top up main right. Find a new chair."},
+  "deliveries": {"mm": [205, 280], "uv": [0.007812, 0.546875, 0.408203, 0.789931], "paper": "#EEE6D2", "text": "Deliveries Medicine Vantry Tea, 4 crates here Air filters Vantry Spares Harrow Onions not mine Lamp glass late Whose onions?"},
+  "pump": {"mm": [620, 440], "uv": [0.007812, 0.003472, 0.916016, 0.289931], "paper": "#C2D2DE", "text": "192 150 SEAL CUT THROUGH TRANSFER PUMP Reefwright pattern, sheet 2 of 3 Turns one way only it does NOT turn one way only. Ro."},
+  "licence": {"mm": [262, 182], "uv": [0.007812, 0.796875, 0.519531, 0.954861], "paper": "#EEE6D2", "text": "Pilot’s Licence CORRIN HARBOUR BOARD, YEAR 214 The holder may fly small ships by day, by night and in poor judgement, and shall answer any call for help. P. Lisle Chair"},
+  "photo": {"mm": [108, 138], "uv": [0.425781, 0.546875, 0.847656, 0.786458], "paper": "#EEE6D2", "text": "Nobody hurt."}
+ },
+ "patches": {
+  "back": [0.542968, 0.800347],
+  "tape": [0.542968, 0.814236],
+  "steel": [0.542968, 0.828125],
+  "pin_red": [0.542968, 0.842014],
+  "pin_blue": [0.542968, 0.855903],
+  "pin_yellow": [0.542968, 0.869792],
+  "pin_green": [0.542968, 0.88368],
+  "pin_white": [0.542968, 0.89757]
+ }
+}

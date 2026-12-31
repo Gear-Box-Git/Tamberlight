@@ -410,7 +410,7 @@ def pr_workbench_b(m):
     pp.tin(m, (0.2, b, -0.24), 10, "#B8923A", "GREASE")
     pp.tin(m, (0.34, b, -0.28), -12, "#2F5A5C", "SEALANT", 0.04, 0.15)
     pp.rag(m, (0.42, b, 0.06), 40, "#8C7A60", 5)
-    pp.clipboard(m, (-0.32, b, -0.2), -16, "GEAR CHECK")
+    pp.clipboard(m, (-0.32, b, -0.2), -16, "gear_check")
     m.lathe("rubber", [(0.09, 0), (0.17, 0.0), (0.18, 0.03), (0.17, 0.06), (0.09, 0.06), (0.09, 0)], (0.5, 0.269, 0), seg=28)
     pp.tote(m, (-0.3, 0.269, 0.02), 0, (0.6, 0.24, 0.42), "#3F4A52", "OIL RAGS")
 
@@ -423,11 +423,7 @@ def pr_workbench_c(m):
     pp.armature(m, (0.05, b, -0.02), 12)
     pp.bench_lamp(m, (0.42, b, -0.27), -25)
     pp.bins(m, (0.85, b, -0.28), 0, 4, 1, 4)
-    m.sheet("paper", lambda u, v: (-0.98 + 0.62 * u, b + 0.003 + 0.018 * max(0, 1 - u * 7) ** 2, -0.24 + 0.44 * v), 14, 2, color="#B9CAD6")
-    for i in range(5):  # the pump drawn on it
-        m.box("plastic", (0.05, 0.0004, 0.10 + 0.04 * (i % 3)), (-0.78 + 0.075 * i, b + 0.0038, -0.02), bevel=0, color="#36566E")
-        m.box("paper", (0.044, 0.0004, 0.094 + 0.04 * (i % 3)), (-0.78 + 0.075 * i, b + 0.0042, -0.02), bevel=0, color="#B9CAD6")
-    m.text("plastic", "TRANSFER PUMP", 0.018, (-0.62, b + 0.0038, 0.17), rx(-90), 0.0004, color="#36566E")
+    m.printed("workshop", "pump", at=(-0.67, b, -0.02), rot=rx(-90), hold="lying", curl=0.02, shadow=False)
     pp.mug(m, (-0.42, b, -0.27), 200, "#B9502A")
     pp.spanner(m, (0.32, b, 0.22), 160, 0.22)
     pp.screwdriver(m, (0.56, b, 0.2), 172, "#B8923A")
@@ -481,7 +477,7 @@ for _c, _load in (("teal", "a"), ("red", "b"), ("yellow", "c")):
     else:
         pp.hammer(_m, (-0.05, _y, 0.05), 24)
         pp.screwdriver(_m, (0.2, _y, 0.14), 170)
-        pp.clipboard(_m, (0.26, _y, -0.07), 96, "TYRES")
+        pp.clipboard(_m, (0.26, _y, -0.07), 96, "tyres")
 
 
 @piece(far=70)
