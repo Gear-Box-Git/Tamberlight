@@ -118,7 +118,10 @@ func _over_a_moon() -> void:
 	await _wait(1.5)
 	say(await _to_the_lock(), "over a moon: walks into the airlock")
 	var model: Node3D = boot.entities.ships[legs.ship]
-	say(await legs._use("Open the door", 1.0) and await legs._use("Open it now", 0.5), "asks for the outer door twice")
+	say(await legs._use("Open the door", 0.3), "asks for the outer door")
+	await _until(func() -> bool: return boot.hands.use.get("text", "").begins_with("Open it now"), 2)
+	say(boot.hands.use.get("text", "").begins_with("Open it now"), "is offered to open it now")
+	await legs._press_use(0.3)
 	await _until(func() -> bool: return model.group_value("door_side") > 0.9, 5)
 	say(model.group_value("door_side") > 0.9, "it opens at once")
 	await _turn(Vector3.RIGHT)
