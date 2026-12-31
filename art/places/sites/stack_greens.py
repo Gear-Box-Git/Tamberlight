@@ -4,9 +4,10 @@ Leaf, vines, roots and rice with fish, and a dark box of mushrooms at the end. T
 """
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
+from ..kit.mesh import rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import KIT, PAINT, shop_sign
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import SILL, door, entry, finish, footing, lock, pad, room
@@ -73,8 +74,8 @@ def tubes(p):
                 g = np.random.default_rng(int(9 + bx))
                 for a in range(7):  # rice in rows, a hand's breadth apart
                     for b in range(19):
-                        Q.leaves(m, (x + bx - 1.14 + 0.38 * a + 0.03 * g.normal(), 0.39, z + 2.36 + 0.36 * b + 0.03 * g.normal()), 7, 0.55 + 0.12 * g.random(), 0.009, 100 * a + b,
-                                 color=(0.8, 1.0, 0.5), up=(1.3, 1.9), droop=0.9, seg=4, twist=0.2, r0=0.012, tip=3)
+                        Q.leaves(m, (x + bx - 1.14 + 0.38 * a + 0.03 * g.normal(), 0.39, z + 2.36 + 0.36 * b + 0.03 * g.normal()), 6, 0.55 + 0.12 * g.random(), 0.01, 100 * a + b,
+                                 color=(0.8, 1.0, 0.5), up=(1.3, 1.9), droop=0.9, seg=3, twist=0.2, r0=0.012, tip=3)
                 m.collide((0.14, 1.1, 1.3), (x + bx, 0.55, z + 1.5))
                 o = np.array([x + bx, 0, z - 0.4])  # overflow from the last tank into the paddy
                 m.tube("teal", smooth_path([o + [0, 0.95, 1.2], o + [0, 0.95, 2.1], o + [0, 0.95, 2.62], o + [0, 0.85, 2.72], o + [0, 0.50, 2.72]], 6), 0.045, 18)

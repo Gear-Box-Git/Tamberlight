@@ -4,10 +4,11 @@ Ships land close, a canopy covers the walk to a wide double lock, and everything
 """
 import numpy as np
 
-from ..kit.mesh import Mesh, ry, smooth_path
+from ..kit.mesh import ry, smooth_path
 from ..kit.place import Place
 from ..kit.screens import page
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import HALE, door, entry, finish, footing, lock, pad, room

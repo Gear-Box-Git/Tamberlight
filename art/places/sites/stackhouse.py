@@ -12,10 +12,11 @@ import math
 import numpy as np
 
 from ..kit.borrow import garment, gear
-from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz, smooth_path
+from ..kit.mesh import align_y, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kits import stackhouse as S
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, FRAME_GREY, KIT, PAINT, rail
 from ..kits.station import KIT as STATION
 

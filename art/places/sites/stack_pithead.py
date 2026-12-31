@@ -6,9 +6,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz
+from ..kit.mesh import rx, ry, rz
 from ..kit.place import Place
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, fold, shop_sign
 from ..kits.station import KIT as STATION
 from ..kits.station import truss

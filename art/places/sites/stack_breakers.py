@@ -6,9 +6,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz
+from ..kit.mesh import rx, ry, rz
 from ..kit.place import Place
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, box12, corr, shop_sign
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import HALE, deck, door, entry, finish, flight, footing, legs, lock, pad, rails, room

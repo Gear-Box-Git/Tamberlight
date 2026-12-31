@@ -9,8 +9,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import I3, Mesh, rx, ry, rz
+from ..kit.mesh import I3, rx, ry, rz
 from ..kits import stackhouse as S
+from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, PAINT, corr_wall, rail
 
 ORU, SILL, HALE = 2, 3, 4
@@ -320,6 +322,7 @@ def finish(p, keep=()):
     for n, m in p.own.items():
         if n not in keep:
             S.fold(m, ("cloth",))
+        Q.trim(m)
     return p
 
 

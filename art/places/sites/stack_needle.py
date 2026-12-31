@@ -5,10 +5,10 @@ The way up is inside until the third floor, then through a lock and up the open 
 
 import numpy as np
 
-from ..kit.mesh import Mesh, ry, smooth_path, align_y
+from ..kit.mesh import ry, smooth_path, align_y
 from ..kit.place import Place
-from ..kits import props as T
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh, T
 from ..kits.stackhouse import FRAME, KIT, PAINT
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import SILL, boxes, deck, door, entry, finish, flight, footing, lock, pad, rails, room, side
