@@ -57,11 +57,12 @@ pub struct Ledger<S> {
     items: HashMap<ItemId, Holder>,
     by_place: HashMap<Place, BTreeSet<ItemId>>,
     stale: bool,
+    reloads: u64,
 }
 
 impl<S: Storage> Ledger<S> {
     pub fn open(storage: S) -> Result<Self, LedgerError> {
-        let mut l = Self { storage, balances: HashMap::new(), items: HashMap::new(), by_place: HashMap::new(), stale: true };
+        let mut l = Self { storage, balances: HashMap::new(), items: HashMap::new(), by_place: HashMap::new(), stale: true, reloads: 0 };
         l.reload()?;
         Ok(l)
     }
@@ -77,6 +78,7 @@ impl<S: Storage> Ledger<S> {
             self.set(holder, asset, amount);
         }
         self.stale = false;
+        self.reloads += 1;
         Ok(())
     }
 
@@ -204,9 +206,14 @@ impl<S: Storage> Ledger<S> {
     pub fn items(&self) -> impl Iterator<Item = (ItemId, &Holder)> + '_ {
         self.items.iter().map(|(i, h)| (*i, h))
     }
-    /// Whether this change was saved before.
-    pub fn applied(&mut self, tx: TxId) -> Result<bool, LedgerError> {
-        Ok(self.storage.applied(tx).map_err(LedgerError::Storage)?.is_some())
+    /// How often everything was read from storage. Anything cached beside the ledger is out of date
+    /// when this changes.
+    pub fn reloads(&self) -> u64 {
+        self.reloads
+    }
+    /// What this id moved, if it was saved before.
+    pub fn applied(&mut self, tx: TxId) -> Result<Option<Vec<Entry>>, LedgerError> {
+        self.storage.applied(tx).map_err(LedgerError::Storage)
     }
     pub fn records(&mut self, kind: &str) -> Result<Vec<(String, Vec<u8>)>, LedgerError> {
         self.storage.records(kind).map_err(LedgerError::Storage)

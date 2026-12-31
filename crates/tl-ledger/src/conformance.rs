@@ -80,6 +80,13 @@ pub fn check<S: Storage>(mut open: impl FnMut() -> S) {
     assert_eq!(s.history(bob, 10).unwrap().len(), 1);
     assert!(s.history(AccountId(99), 10).unwrap().is_empty());
 
+    // Fits in the end, but not half way through.
+    let rich = Holder::wallet(bob);
+    let steps = [(&rich, i64::MAX), (&rich, 900), (&mint, i64::MIN + 1), (&mint, -900), (&rich, -i64::MAX), (&mint, i64::MAX)];
+    let up_down = steps.map(|(h, amount)| Entry { holder: h.clone(), asset: Asset::Credits, amount }).to_vec();
+    s.commit(&Batch { tx: TxId(5), entries: up_down.clone(), records: vec![] }).expect("only the sums have to fit");
+    assert_eq!(read(&mut s), totals(entries.iter().chain(&back).chain(&up_down)));
+
     // The ledger on top agrees with it.
     drop(s);
     let mut l = Ledger::open(open()).unwrap();
@@ -91,12 +98,11 @@ pub fn check<S: Storage>(mut open: impl FnMut() -> S) {
 type Totals = BTreeMap<(Holder, Asset), i64>;
 
 fn totals<'a>(entries: impl Iterator<Item = &'a Entry>) -> Totals {
-    let mut t = Totals::new();
+    let mut t: BTreeMap<_, i128> = BTreeMap::new();
     for e in entries {
-        *t.entry((e.holder.clone(), e.asset.clone())).or_default() += e.amount;
+        *t.entry((e.holder.clone(), e.asset.clone())).or_default() += i128::from(e.amount);
     }
-    t.retain(|_, n| *n != 0);
-    t
+    t.into_iter().filter(|(_, n)| *n != 0).map(|(k, n)| (k, n as i64)).collect()
 }
 
 fn read(s: &mut impl Storage) -> Totals {

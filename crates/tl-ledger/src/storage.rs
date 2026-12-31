@@ -63,7 +63,8 @@ pub struct TxRecord {
 /// Test an implementation with [`crate::conformance::check`].
 pub trait Storage: Send {
     /// Saves the batch in one transaction and returns once it would survive a power cut.
-    /// Adds each entry to its balance. If `tx` was saved before, changes nothing at all.
+    /// Adds the entries to the balances. Only the sum for each holder and asset is sure to fit in
+    /// 64 bits: adding entries one at a time may overflow on the way. If `tx` was saved before, changes nothing at all.
     fn commit(&mut self, batch: &Batch) -> Result<Outcome, StorageError>;
     /// Every balance that is not zero, in any order.
     fn balances(&mut self) -> Result<Vec<(Holder, Asset, i64)>, StorageError>;
@@ -142,9 +143,13 @@ impl Storage for MemoryStorage {
         if fault == Some(Fault::BeforeCommit) {
             return Err(StorageError("lost before saving".into()));
         }
+        let mut net: BTreeMap<_, i128> = BTreeMap::new();
         for e in &batch.entries {
-            let key = (e.holder.clone(), e.asset.clone());
-            let total = s.balances.get(&key).copied().unwrap_or(0) + e.amount;
+            *net.entry((e.holder.clone(), e.asset.clone())).or_default() += i128::from(e.amount);
+        }
+        for (key, change) in net {
+            let total = i128::from(s.balances.get(&key).copied().unwrap_or(0)) + change;
+            let total = i64::try_from(total).map_err(|_| StorageError("balance out of range".into()))?;
             if total == 0 {
                 s.balances.remove(&key);
             } else {
