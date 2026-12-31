@@ -5,7 +5,7 @@
 (
     bodies: [
         (id: 8, name: "Rimwatch", scene: "ostrell_canyon_fort", kind: Site, radius: 99.0,
-            place: Ground(body: 2, lat: 21.304, lon: 0.217, heading: 75.0),
+            place: Ground(body: 2, lat: 12.304, lon: 0.217, heading: 75.0),
             level: [(x: (-62.2, 62.2), z: (-76.0, 65.0))]),
         (id: 9, name: "High Watch", scene: "ostrell_high_watch", kind: Site, radius: 72.0,
             place: Ground(body: 2, lat: 35.304, lon: -16.377, heading: 0.0),
