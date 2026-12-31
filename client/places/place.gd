@@ -1,0 +1,198 @@
+class_name Place
+extends Node3D
+## Draws one place, such as "corrin_hangar" or "vantry", from its files in assets/places.
+## Set `place` and add it to the scene. Everything is in the place's own frame.
+
+signal point_moved(point: String, open: float)
+
+const DIR := "res://assets/places/"
+const CELL := 48.0  ## Copies of a piece are drawn in blocks this wide, so unseen blocks are skipped.
+
+@export var place := ""
+## Solid boxes for testing in Godot. In play the shared Rust code does this from the .ron file.
+@export var with_collision := false
+
+var data: Dictionary = {}
+var _movers: Dictionary = {}
+var _groups: Dictionary = {}
+static var _kits: Dictionary = {}
+
+
+func _ready() -> void:
+	if place != "":
+		build()
+
+
+func build() -> void:
+	data = JSON.parse_string(FileAccess.get_file_as_string(DIR + place + ".json"))
+	for set: Dictionary in data.instances:
+		_copies(set)
+	_own_models()
+	for l: Dictionary in data.lights:
+		_light(l)
+	for p: Dictionary in data.probes:
+		_probe(p)
+	if with_collision:
+		_solids()
+
+
+## Opens or shuts a door, or moves a lift: 0 is shut or down, 1 is open or up.
+## Pass seconds < 0 to use the door's own time, 0 to snap.
+func set_point(point: String, open: float, seconds := -1.0) -> void:
+	var m: Dictionary = _movers.get(point, {})
+	if m.is_empty():
+		return
+	if m.tween:
+		m.tween.kill()
+	var t: float = (m.spec.seconds if seconds < 0.0 else seconds) * absf(open - m.open)
+	if t <= 0.0:
+		_pose(m, open)
+	else:
+		m.tween = create_tween()
+		m.tween.tween_method(func(v: float) -> void: _pose(m, v), m.open, open, t)
+	point_moved.emit(point, open)
+
+
+func point_open(point: String) -> float:
+	return _movers[point].open if _movers.has(point) else 0.0
+
+
+func points() -> Array:
+	return data.points
+
+
+## Shows or hides a named group, such as "standin_terrain".
+func show_group(group: String, on: bool) -> void:
+	if _groups.has(group):
+		_groups[group].visible = on
+
+
+func _group(group: String) -> Node3D:
+	if group == "":
+		return self
+	if not _groups.has(group):
+		var n := Node3D.new()
+		n.name = group
+		add_child(n)
+		_groups[group] = n
+	return _groups[group]
+
+
+static func meshes(file: String) -> Dictionary:
+	if not _kits.has(file):
+		var out := {}
+		var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
+		for n in root.find_children("*", "MeshInstance3D", true, false):
+			out[String(n.name)] = PlaceMaterials.dress(n.mesh)
+		root.free()
+		_kits[file] = out
+	return _kits[file]
+
+
+func _copies(set: Dictionary) -> void:
+	var mesh: Mesh = meshes(set.kit)[set.piece]
+	var cells := {}
+	for i in set.xf.size():
+		var f: Array = set.xf[i]
+		var k := Vector3i(floori(f[9] / CELL), floori(f[10] / CELL), floori(f[11] / CELL))
+		cells.get_or_add(k, []).append(i)
+	for k: Vector3i in cells:
+		var ids: Array = cells[k]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = not set.tint.is_empty()
+		mm.mesh = mesh
+		mm.instance_count = ids.size()
+		var o := (Vector3(k) + Vector3.ONE * 0.5) * CELL
+		for j in ids.size():
+			var f: Array = set.xf[ids[j]]
+			mm.set_instance_transform(j, Transform3D(Vector3(f[0], f[1], f[2]), Vector3(f[3], f[4], f[5]),
+				Vector3(f[6], f[7], f[8]), Vector3(f[9], f[10], f[11]) - o))
+			if mm.use_colors:
+				var c: Array = set.tint[ids[j]]
+				mm.set_instance_color(j, Color(c[0], c[1], c[2]))
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		n.position = o
+		if set.far > 0.0:
+			n.visibility_range_end = set.far + CELL
+		_group(set.group).add_child(n)
+
+
+func _own_models() -> void:
+	var own := meshes(place)
+	for name: String in own:
+		var n := MeshInstance3D.new()
+		n.name = name
+		n.mesh = own[name]
+		_group(data.groups.get(name, "")).add_child(n)
+	for p: Dictionary in data.points:
+		if p.moves:
+			var m := {"node": get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
+			_movers[p.name] = m
+			_pose(m, 0.0)
+
+
+func _pose(m: Dictionary, open: float) -> void:
+	m.open = open
+	var s: Dictionary = m.spec
+	var e := smoothstep(0.0, 1.0, open)
+	m.node.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(s.yaw + s.turn * e)),
+		_v(s.origin) + _v(s.travel) * e)
+
+
+func _light(l: Dictionary) -> void:
+	var n: Light3D
+	if l.spot == null:
+		n = OmniLight3D.new()
+		n.omni_range = l.range
+	else:
+		n = SpotLight3D.new()
+		n.spot_range = l.range
+		n.spot_angle = l.spot
+	n.position = _v(l.at)
+	n.light_color = Color(l.color as String)
+	n.light_energy = l.energy
+	n.shadow_enabled = l.shadow
+	n.distance_fade_enabled = true
+	n.distance_fade_begin = l.far
+	n.distance_fade_shadow = l.far * 0.5
+	add_child(n)
+	if l.spot != null:
+		var aim := _v(l.aim).normalized()
+		n.basis = Basis.looking_at(aim, Vector3.RIGHT if absf(aim.y) > 0.9 else Vector3.UP)
+
+
+func _probe(p: Dictionary) -> void:
+	var n := ReflectionProbe.new()
+	n.position = _v(p.at)
+	n.size = _v(p.size)
+	n.interior = p.interior
+	n.box_projection = true
+	n.max_distance = 400.0
+	n.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	n.ambient_color = Color(p.ambient as String)
+	n.ambient_color_energy = p.energy
+	add_child(n)
+
+
+func _solids() -> void:
+	for c: Dictionary in data.colliders:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = _v(c.half) * 2.0
+		shape.shape = box
+		body.add_child(shape)
+		body.quaternion = Quaternion(c.rot[0], c.rot[1], c.rot[2], c.rot[3])
+		body.position = _v(c.at)
+		if c.point == "":
+			add_child(body)
+		else:
+			var n: Node3D = _movers[c.point].node
+			n.add_child(body)
+			body.transform = n.transform.affine_inverse() * body.transform
+
+
+static func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
