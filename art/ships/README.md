@@ -43,6 +43,10 @@ Motion groups: `gear`, `panels`, `lift` (covers over the lift engines), `dock`, 
 
 `flap_left` and `flap_right`: a positive value is trailing edge **up**, as the flight model sends it. With `axis="x"` that means a negative `turn`. The checker refuses the other way round.
 
+Heat tiles glow on a hot entry. `tile` and `tilegrey` surfaces do it by themselves; for tiles painted on the hull picture, `Region.tiles` marks them, or pass `heat=` (0 to 1) to `poly` or `rect`.
+
+Loose pieces under 0.3 m inside the rooms are split into one `small_<room>` part per room when you export, so low graphics settings can leave them out at a distance. You need do nothing. Anything a person must see to find a switch or a way out should be larger than that, or a part of its own.
+
 ## Rules the checker enforces
 Right length within 2%, nose forward, rockets only, main engines fire aft, lift engines balance round the origin,
 feet level and either side of the origin, doors at least 0.8 x 1.95 m, ceilings at least 2.05 m, triangle and draw budgets,
