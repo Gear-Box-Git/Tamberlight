@@ -1,0 +1,300 @@
+(
+    id: "slow_lorry",
+    title: "Walk the Slow Lorry Home",
+    person: "abel",
+    job: Hauling,
+    paid_by: "harrow",
+    pay: 11500,
+    no_pay_if: [],
+    summary: "A freighter captain's last run before the breakers. The load weighs more than the paperwork says it should.",
+    truth: "Hold Nine still carries the fuel Abel was ordered to turn back with on the night the Patience was lost.",
+    start: "yard",
+    beats: [
+        (
+            id: "yard",
+            title: "Slippers",
+            place: "corrin_yards/slow_lorry",
+            minutes: 8,
+            goal: (Talk, "abel", 1),
+            objective: "Meet Captain Quarrie aboard the Slow Lorry",
+            say: [
+                (lines: [
+                    (id: "sl_yard_01", who: "abel", text: "You'll be the escort. Come up. It's a long way, I'd bring a sandwich. Mind, she's two hundred and five metres of stairs."),
+                    (id: "sl_yard_02", who: "abel", text: "One last loop. Plate to Vantry, empty home, and then they take her apart. It's all right. She's older than most of the people doing it."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_yard_03", who: "abel", text: "I'd like some company on it, that's all. I've had a lot of runs. I'd like somebody else to remember this one."),
+                ]),
+            ],
+            next: To("load"),
+        ),
+        (
+            id: "load",
+            title: "Strapped right",
+            place: "corrin_yards/slow_lorry",
+            minutes: 12,
+            goal: (Deliver, "hull_plate", 8),
+            objective: "Load and strap eight crates in Hold Two",
+            say: [
+                (lines: [
+                    (id: "sl_load_01", who: "abel", text: "Heavy ones low, and nose to tail. She rolls like a cow if you stack her high. A nice cow."),
+                    (id: "sl_load_02", who: "gunnar", text: "That's eight on the sheet! If there's nine I don't want to know, and if there's seven I do!"),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_load_03", who: "abel", text: "Pull that strap again. There. Hear it hum? That's a load that'll stay where it's told."),
+                ]),
+            ],
+            retry: "A strap has slipped. The crates are safe; set them straight and pull again.",
+            next: To("scale"),
+        ),
+        (
+            id: "scale",
+            title: "The weigh gate",
+            place: "corrin_yards/committee_room",
+            minutes: 8,
+            goal: (Talk, "rukhsana", 1),
+            objective: "Find out why the scale disagrees with the books",
+            say: [
+                (lines: [
+                    (id: "sl_scale_01", who: "rukhsana", text: "She's forty tonnes over. She's been forty tonnes over every time she's crossed this scale for nine years."),
+                    (id: "sl_scale_02", who: "rukhsana", text: "Gunnar writes it down as ice on the hull. I write it down as Gunnar writing it down."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_scale_03", who: "rukhsana", text: "My great-grandmother stood outside in the cold for nineteen weeks over a scale. So I'd like to know. Quietly, if you like. But I'd like to know."),
+                ]),
+            ],
+            next: To("burn"),
+        ),
+        (
+            id: "burn",
+            title: "Ten minutes to the kettle",
+            place: "slow_lorry/spine",
+            minutes: 12,
+            goal: (Fix, "cooler", 2),
+            objective: "Ride along, and mend two tired coolers during the burn",
+            say: [
+                (lines: [
+                    (id: "sl_burn_01", who: "abel", text: "Coolers four and seven are sulking. They've sulked since before you were born. Take a big spanner and a kind word."),
+                    (id: "sl_burn_02", who: "abel", text: "I met my wife in Hold Three. She was stealing a lift. I charged her full fare and she married me to get it back."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_burn_03", who: "abel", text: "That's got her purring. You've good hands. Hold Nine? No, don't bother with Nine. Nine sticks."),
+                ]),
+            ],
+            next: To("refinery"),
+        ),
+        (
+            id: "refinery",
+            title: "The bell",
+            place: "harrow_refinery/pier",
+            minutes: 10,
+            goal: (Deliver, "hull_plate", 6),
+            objective: "Take on six more crates at the refinery before the bell",
+            say: [
+                (lines: [
+                    (id: "sl_refinery_01", who: "gunnar", text: "I'm on the radio! You've got till the bell! After that I'm paying four hundred people to look at your ship!"),
+                    (id: "sl_refinery_02", who: "abel", text: "He shouts because he's frightened. If there's no old ships to break, there's no yard. He knows that. He's not a bad lad."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_refinery_03", who: "abel", text: "Six on, sealed and signed. Now, before we go on, there's something back there I'd best show you. Bring the lamp."),
+                ]),
+            ],
+            retry: "The bell has gone and Harrow has docked the pay. The pier will still load you.",
+            next: To("nine"),
+        ),
+        (
+            id: "nine",
+            title: "Hold Nine",
+            place: "slow_lorry/hold_nine",
+            minutes: 9,
+            goal: (Find, "sealed_tanks", 1),
+            objective: "Follow Abel into Hold Nine",
+            say: [
+                (lines: [
+                    (id: "sl_nine_01", who: "abel", text: "Fuel. Forty tonnes of it. Read the label. I can't, not out loud."),
+                    (id: "sl_nine_02", who: "abel", text: "'CV Patience. Urgent.' I was five hours out with it when they rang and told me to turn round. So I turned round."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_nine_03", who: "abel", text: "She went dark that same night. Ninety-six people. I never could unload it. Unloading it would be saying it was finished."),
+                ]),
+            ],
+            next: Choice("What do you say to Abel?", [
+                (id: "kind", text: "You followed an order. You couldn't have known.", to: Beat("net"), facts: ["told_kind"], regard: [("abel", 1)]),
+                (id: "plain", text: "You could have kept going. You know that already.", to: Beat("net"), facts: ["told_plain"], regard: [("abel", 1)]),
+                (id: "report", text: "The committee asked. They should hear it from you.", to: Beat("net"), facts: ["told_report"], regard: [("rukhsana", 1), ("abel", -1)]),
+            ]),
+        ),
+        (
+            id: "net",
+            title: "The net",
+            place: "grindstone_road",
+            minutes: 14,
+            goal: (Protect, "slow_lorry", 1),
+            objective: "Get the Slow Lorry through a pirate net",
+            say: [
+                (lines: [
+                    (id: "sl_net_01", who: "abel", text: "Something's pulling at her. That's a net. They've strung a net across the road, the cheeky beggars."),
+                    (id: "sl_net_02", who: "abel", text: "She can't dodge and she can't run. She can carry on, though. She's very good at carrying on. Keep them off her engines."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_net_03", who: "abel", text: "Would you look at that. One dent. She's had worse from a car park."),
+                ]),
+            ],
+            retry: "The Lorry has lost an engine and drifted out of the net. Patch it and bring her on. Your cargo is still aboard.",
+            next: To("storm"),
+        ),
+        (
+            id: "storm",
+            title: "Down through Bertil",
+            place: "vantry/port",
+            minutes: 14,
+            goal: (Deliver, "hull_plate", 14),
+            objective: "Bring fourteen crates down through a dust storm to Vantry",
+            say: [
+                (lines: [
+                    (id: "sl_storm_01", who: "yusuf", text: "Slow Lorry, Vantry. You're about the size of my street, so I've moved the street. Wind's west and in a filthy mood."),
+                    (id: "sl_storm_02", who: "yusuf", text: "Hold her nose there. There. Don't look at the wall, the wall's just jealous."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_storm_03", who: "yusuf", text: "She's down. She is down! Two hundred metres of old ship in that! I'm going to go and lie on the floor."),
+                    (id: "sl_storm_04", who: "abel", text: "Thank you, old girl. That's the last heavy one. You did it lovely."),
+                ]),
+            ],
+            retry: "Too much wind. Yusuf waves you round for another try. Nothing is lost but fuel.",
+            next: To("nash"),
+        ),
+        (
+            id: "nash",
+            title: "A man with a kettle",
+            place: "ostrell_bastion/stores",
+            minutes: 9,
+            goal: (Talk, "nash", 1),
+            objective: "Take Abel to the Patience's old quartermaster",
+            say: [
+                (lines: [
+                    (id: "sl_nash_01", who: "nash", text: "Slow Lorry. I had you on the sheet. Delivery four. I kept the kettle on for delivery four."),
+                    (id: "sl_nash_02", who: "abel", text: "I turned round."),
+                    (id: "sl_nash_03", who: "nash", text: "Yes. So did everybody. They told me you were only late, so I signed for you. I thought I was being helpful."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_nash_04", who: "nash", text: "She'd still take it, you know. Her tanks. I go out there, some months. I keep a light or two going. Someone should."),
+                    (id: "sl_nash_05", who: "abel", text: "Then I've a delivery to make."),
+                ]),
+            ],
+            next: To("patience"),
+        ),
+        (
+            id: "patience",
+            title: "Delivery four",
+            place: "patience/fuel_dock",
+            minutes: 14,
+            goal: (Deliver, "patience_fuel", 4),
+            objective: "Carry the four tanks from Hold Nine to the Patience",
+            say: [
+                (lines: [
+                    (id: "sl_patience_01", who: "abel", text: "This is Slow Lorry for the Patience. Fuel, forty tonnes. Sorry we're late."),
+                    (id: "sl_patience_02", who: "nash", text: "Slow Lorry, Patience. You're cleared to the fuel dock. You're cleared. Come in, Captain."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_patience_03", who: "nash", text: "Received, one delivery, in full. I'll just sign. It's a proper signature this time."),
+                ]),
+                (only_if: "told_plain", lines: [
+                    (id: "sl_patience_04", who: "abel", text: "You were right, what you said. I could've kept going. I wanted somebody to say it who'd still get in the ship with me."),
+                ]),
+                (only_if: "told_kind", lines: [
+                    (id: "sl_patience_05", who: "abel", text: "You said I couldn't have known. I've turned that over. I think it's half true, and I'll take the half."),
+                ]),
+            ],
+            retry: "A tank has come loose in the dock. Catch it before it drifts; nothing has been spilled.",
+            next: To("home"),
+        ),
+        (
+            id: "home",
+            title: "The left seat",
+            place: "corrin_yards/slow_lorry",
+            minutes: 12,
+            goal: (Reach, "corrin_yards", 1),
+            objective: "Fly the Slow Lorry home to Hale",
+            say: [
+                (lines: [
+                    (id: "sl_home_01", who: "abel", text: "You take her in. I'll sit here. I've never seen it from this seat with my hands empty. It's a nice view."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sl_home_02", who: "abel", text: "There's the yard. There's the breakers' lamps on. They've left it to me to shut her down. It's a red switch. It's a very small switch."),
+                ]),
+            ],
+            next: To("last"),
+        ),
+        (
+            id: "last",
+            title: "A small red switch",
+            place: "corrin_yards/harrow_office",
+            minutes: 6,
+            goal: (Talk, "gunnar", 1),
+            objective: "Decide what becomes of the Slow Lorry",
+            say: [
+                (lines: [
+                    (id: "sl_last_01", who: "gunnar", text: "Right! I've got the breakers at eight! Unless anybody has a better idea, and it had better be a paying one!"),
+                ]),
+                (only_if: "told_report", lines: [
+                    (id: "sl_last_02", who: "rukhsana", text: "He came to the hall himself and told all of us. Nobody spoke. Then old Petter got up and poured him a tea."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("What becomes of the Slow Lorry?", [
+                (id: "break", text: "Let the yard take her apart, properly, with Abel there.", to: End("broken"), facts: ["lorry_broken"], regard: []),
+                (id: "home", text: "Philippa Burrow needs more rooms. A hull is a lot of rooms.", to: End("rooms"), facts: ["lorry_rooms"], regard: []),
+                (id: "union", text: "The Patchwork Union could keep her hauling.", to: End("hauling"), facts: ["lorry_hauling"], regard: []),
+            ]),
+        ),
+    ],
+    endings: [
+        (
+            id: "broken",
+            title: "Taken apart by hand",
+            text: "It takes the yard nine weeks. They do it gently, bay by bay, and every worker gets a plate with a rivet in it. Abel makes the tea.",
+            news: "Slow Lorry's last run ends at Corrin Yards. She delivered everything.",
+            regard: [("abel", 2), ("gunnar", 2), ("rukhsana", 1)],
+            remember: [("abel", KeptWord), ("gunnar", OnTime)],
+        ),
+        (
+            id: "rooms",
+            title: "More chairs",
+            text: "They tow her into the biggest shaft and cut windows. Hold Three becomes a school. Hold Nine becomes a dining room with ninety-six chairs, and it is usually full.",
+            news: "Freighter finds a second life as Burrow's newest street.",
+            regard: [("abel", 2), ("philippa", 2), ("gunnar", -1)],
+            remember: [("abel", KeptWord), ("philippa", KeptWord)],
+        ),
+        (
+            id: "hauling",
+            title: "Carrying on",
+            text: "The Union repaints one letter a week, whenever somebody has paint. Abel says he has retired. He is aboard every day, in his slippers.",
+            news: "Slow Lorry saved. Patchwork Union takes on Harrow's oldest freighter.",
+            regard: [("abel", 2), ("dot", 2), ("bek", 1), ("gunnar", -1)],
+            remember: [("abel", KeptWord), ("dot", KeptWord)],
+        ),
+    ],
+)

@@ -1,0 +1,37 @@
+(
+    id: "sefa",
+    name: "Sefa Marrow",
+    pronouns: SheHer,
+    age: 26,
+    home: "vantry",
+    works_at: "vantry/survey_office",
+    group: "Marrow Survey",
+    role: "Map maker, daughter of the Marrow's captain",
+    from_artifact: true,
+    look: "Ink on both hands, cropped dark hair she cuts herself, her mother's survey jacket, two sizes too large.",
+    voice: "Careful, starts sentences over to get them right. Angry in a very quiet way. Laughs suddenly.",
+    wants: "Her mother, or at least the truth about her mother.",
+    fears: "That she already missed the message that mattered.",
+    knows: "Her mother's last chart had one corner folded down. Nobody asked about it.",
+    shift: (start: 9, hours: 10),
+    likes: [ToldTruth, KeptWord],
+    dislikes: [Lied, Abandoned],
+    greet: [
+        (id: "sefa_greet_a", who: "sefa", text: "Sorry, one second, if I stop now I'll lose the line. There. Hello."),
+        (id: "sefa_greet_b", who: "sefa", text: "Mind the floor. That's the southern basin you're standing on."),
+    ],
+    warm: [
+        (id: "sefa_warm_a", who: "sefa", text: "I drew you a chart. It has the good caves on. Don't sell it."),
+    ],
+    cold: [
+        (id: "sefa_cold_a", who: "sefa", text: "The public maps are on the wall."),
+    ],
+    goodbye: [
+        (id: "sefa_goodbye_a", who: "sefa", text: "If you find anywhere that isn't on here, tell me what it looked like."),
+    ],
+    recall: [
+        (ToldTruth, (id: "sefa_recall_told_truth", who: "sefa", text: "You told me the hard part first. Everyone else saved it for the door.")),
+        (Abandoned, (id: "sefa_recall_abandoned", who: "sefa", text: "You said you'd keep looking. I left the light on in the office for a week.")),
+        (KeptWord, (id: "sefa_recall_kept_word", who: "sefa", text: "You said you'd bring back whatever was there. And you did. All of it.")),
+    ],
+)

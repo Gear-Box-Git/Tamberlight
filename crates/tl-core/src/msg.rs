@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -51,6 +51,8 @@ pub enum Action {
     PickUp { item: EntityId },
     /// Put down or strap the held crate.
     Place { pose: Pose, strap: bool },
+    /// Answered with `GameEvent::Jobs`.
+    ListJobs,
     AcceptJob { offer: u64 },
     AbandonJob { job: u64 },
     HailTower { station: u16 },
@@ -116,12 +118,30 @@ pub struct EntityState {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct JobCard {
+    /// The offer to accept, or the job once accepted. Fits in 63 bits.
+    pub id: u64,
+    /// File name in `data/jobs/board`, which holds the words, route, penalties and steps.
+    pub key: String,
+    pub stage: u8,
+    pub pay: i64,
+    /// Unix seconds. Later than this pays less.
+    pub due: Option<u64>,
+    /// Still to be handed over. Empty for an offer.
+    pub crates: Vec<ItemId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum GameEvent {
     PointChanged { target: EntityId, point: String, open: f32 },
     Seated { who: EntityId, ship: EntityId, seat: String },
     LeftSeat { who: EntityId, ship: EntityId, seat: String },
     Said { who: EntityId, channel: Channel, text: String },
     Tower { station: u16, line: TowerLine },
+    /// Everything on the jobs screen. Sent on joining, on `ListJobs` and when a job closes.
+    Jobs { offers: Vec<JobCard>, active: Vec<JobCard>, balance: i64 },
+    /// Play a guide line: an id in `data/dialogue`.
+    Guide { line: String },
     JobChanged { job: u64, stage: u8, done: bool },
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },

@@ -1,0 +1,37 @@
+(
+    id: "noor",
+    name: "Noor Eskildsen",
+    pronouns: SheHer,
+    age: 37,
+    home: "sill_camp",
+    works_at: "sill_camp/clinic",
+    group: "Sill Camp",
+    role: "Camp doctor",
+    from_artifact: false,
+    look: "Wind-burnt, dark braid frozen stiff at the end, padded coat over scrubs, steady bare hands.",
+    voice: "Calm, low, economical. Counts breaths out loud without noticing. Gallows humour.",
+    wants: "To know what is making her people cough.",
+    fears: "Running out of night before she runs out of patients.",
+    knows: "Eleven cutters have the same shadow on the lung, and all eleven work the new cut.",
+    shift: (start: 0, hours: 16),
+    likes: [Rescued, ToldTruth],
+    dislikes: [Abandoned, BrokeCargo],
+    greet: [
+        (id: "noor_greet_a", who: "noor", text: "Door! Shut it. Now, who's hurt?"),
+        (id: "noor_greet_b", who: "noor", text: "If you can complain, you can wait. If you can't, lie down."),
+    ],
+    warm: [
+        (id: "noor_warm_a", who: "noor", text: "Good hands and you don't faint. Stay as long as you like."),
+    ],
+    cold: [
+        (id: "noor_cold_a", who: "noor", text: "I have eight beds and nine patients, so be brief."),
+    ],
+    goodbye: [
+        (id: "noor_goodbye_a", who: "noor", text: "Keep your gloves dry. Everything else is a bonus."),
+    ],
+    recall: [
+        (Rescued, (id: "noor_recall_rescued", who: "noor", text: "He asked for you when he woke up. He called you 'the lamp'. I think that's you.")),
+        (Abandoned, (id: "noor_recall_abandoned", who: "noor", text: "I listened to that distress call until it stopped. You were the nearest ship.")),
+        (BrokeCargo, (id: "noor_recall_broke_cargo", who: "noor", text: "The medicine froze and split. You don't freeze cold medicine. It's in the name, I know. It's still true.")),
+    ],
+)

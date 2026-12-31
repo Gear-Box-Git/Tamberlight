@@ -1,0 +1,101 @@
+class_name UiDemo
+extends RefCounted
+## A fake game for captures, tests and working on the interface alone. Never used once a
+## real Game node is present. Numbers follow the artifact pictures where they agree with
+## the style guide's decisions.
+
+
+static func fill(s: UiState, scene := "foot") -> void:
+	s.take({
+		"context": "foot", "connected": true, "ping_ms": 34, "clock": "14:22", "place": "Corrin Ring",
+		"player_name": "Sam", "heading": 212.0, "money": 8450, "law": "clean", "here": "corrin", "route": "oru",
+		"money_log": [
+			{"text": "Port Clinic, Vantry", "amount": 1450, "when": "13:58"},
+			{"text": "Fuel at Corrin Ring", "amount": -310, "when": "12:40"},
+			{"text": "Landing fee, Vantry", "amount": -40, "when": "12:02"},
+		],
+		"person": {"health": 0.92, "air": 1.0, "outside": "safe", "helmet": false, "temperature": 294.0,
+			"limbs": {"head": 1.0, "chest": 1.0, "left_arm": 1.0, "right_arm": 0.7, "left_leg": 1.0, "right_leg": 1.0}},
+		"ship": tern(), "radar": [
+			{"name": "Little Mercy", "tone": "good", "x": 900.0, "y": 500.0},
+			{"name": "Ari", "tone": "good", "x": -1000.0, "y": 300.0},
+			{"name": "Unknown", "tone": "attention", "x": 100.0, "y": 1500.0}],
+		"crew": [
+			{"name": "Sam", "where": "Tern 117, hold", "doing": "Loading crates", "online": true, "you": true, "leader": true},
+			{"name": "Ari", "where": "Tern 117, cockpit", "doing": "In the right seat", "online": true, "talking": true},
+			{"name": "Juno", "where": "Vantry, port street", "doing": "On foot", "online": true},
+			{"name": "Moss", "where": "Last seen at Hale", "doing": "", "online": false}],
+		"jobs": [first_job()], "offers": offers(),
+		"places": {
+			"oru": {"trip_min": 22, "fuel": 0.11, "weather": "Clear, light wind", "law": "City guard, strict", "crew": ["Moss", "Juno"], "note": "Dust storm in the southern basin", "note_tone": "attention"},
+			"sill": {"trip_min": 31, "fuel": 0.17, "weather": "Ice storm now", "weather_tone": "attention", "law": "Camp wardens"},
+			"hale": {"trip_min": 27, "fuel": 0.14, "weather": "Clear", "law": "Prison guard, strict"},
+			"corrin": {"trip_min": 0, "fuel": 0.0, "weather": "Indoors", "law": "Station guard"}},
+		"raiders": [["harrow", "grindstone"]],
+	})
+	match scene:
+		"foot":
+			s.take({
+				"objective": {"title": "First delivery", "steps": [{"text": "Load 4 crates of medicine", "done": false}, {"text": "1 of 4 strapped down", "done": false}]},
+				"prompts": [{"action": "use", "text": "Pick up crate"}, {"action": "tool_use", "text": "Tractor beam"}, {"action": "wrist", "text": "Map and jobs"}],
+				"markers": [{"name": "Ari", "distance": 9.0, "bearing": 214.0, "tone": ""}, {"name": "Tern 117", "distance": 22.0, "bearing": 228.0, "tone": "best"}]})
+		"air":
+			s.take({
+				"context": "pilot", "heading": 8.0, "place": "Oru",
+				"objective": {"title": "First delivery", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}]},
+				"prompts": [{"action": "gear", "text": "Landing gear"}, {"action": "lift_engines", "text": "Lift engines"}, {"action": "autoland", "text": "Land for me"}],
+				"markers": [{"name": "Pad 14", "distance": 6800.0, "bearing": 357.0, "tone": "best"}],
+				"landing": {"station": "Vantry", "pad": 14, "state": "cleared", "distance": 6800.0, "height": 1240.0, "side": -35.0}})
+			s.ship.merge({"mode": "Air", "speed": 215.0, "height": 1240.0, "climb": -12.0, "pitch": -4.0, "roll": 6.0,
+				"path": Vector2(1.5, -3.0), "wind_speed": 9.0, "wind_from": 310.0, "panels": 0.0, "skin_temp": 480.0, "stall_near": 0.3}, true)
+		"space":
+			s.take({
+				"context": "pilot", "heading": 74.0, "place": "Open space",
+				"objective": {"title": "First delivery", "steps": [{"text": "Line up with Oru", "done": false}, {"text": "Open the heat panels", "done": true}]},
+				"prompts": [{"action": "flight_mode", "text": "Start the burn"}, {"action": "panels", "text": "Heat panels"}],
+				"markers": [{"name": "Oru", "distance": 9.2e7, "bearing": 71.0, "tone": "best"}],
+				"burn": {"to": "Oru", "state": "align", "off_line": 3.2, "total_s": 260.0, "left_s": 260.0, "distance": 9.2e7, "fuel": 0.11}, "landing": {}})
+			s.ship.merge({"mode": "Work", "speed": 312.0, "height": null, "path": Vector2(4, 1), "panels": 1.0}, true)
+
+
+static func tern() -> Dictionary:
+	return {
+		"name": "Tern 117", "model": "tern", "mode": "Work", "speed": 0.0, "height": 0.0, "climb": 0.0,
+		"pitch": 0.0, "roll": 0.0, "path": Vector2.ZERO, "throttle": 0.6, "lift": 0.0, "lift_engines": false,
+		"hull": 1.0, "shield": 0.86, "fuel": 0.71, "fuel_kg": 14200.0, "reserve_kg": 900.0, "gear": 0.0, "panels": 0.0,
+		"skin_temp": 310.0, "heat": 0.34, "stalling": false, "stall_near": 0.0, "g": 1.0, "engines": [0.6, 0.6, 0.6, 0.6],
+		"assists": {"hold_velocity": true, "limit_g": true, "prevent_stall": true, "autoland": false}, "docked": "",
+		"cargo": {"crates": 4, "room": 24, "kg": 1200.0, "balance": 0.05}, "power": {"used": 17, "total": 24},
+		"parts": [
+			{"name": "Reactor", "state": 1.0}, {"name": "Cooler", "state": 0.94}, {"name": "Shield", "state": 1.0},
+			{"name": "Long drive", "state": 1.0}, {"name": "Air plant", "state": 1.0}, {"name": "Scanner", "state": 1.0},
+			{"name": "Engines", "state": 0.88}, {"name": "Left flap", "state": 0.55, "note": "Stiff"}],
+	}
+
+
+static func first_job() -> Dictionary:
+	return {"id": 1, "title": "First delivery", "line": "4 crates, no hurry", "pay": 1200, "progress": 0.25, "stage": "Load the crates",
+		"steps": [{"text": "Load 4 crates", "done": false}, {"text": "Fly to Vantry", "done": false}, {"text": "Carry them to the clinic", "done": false}], "to": "oru"}
+
+
+static func offers() -> Array:
+	var rows := [
+		[10, "Core ice for the Ice Bar", "Mining, Sill to Vantry, bring 20 tonnes", "Cut and fix", 5900, "Low"],
+		[11, "Cold cargo to Vantry", "Hauling, 12 crates, spoils in 38 min", "Carry things", 6200, "Medium"],
+		[12, "Strip the Patience", "Salvage, first cutter there takes the best", "Cut and fix", 14000, "Medium"],
+		[13, "Walk the Slow Lorry home", "Escort, 3 ships wanted, 2 have joined", "Ship guns", 11500, "High"],
+		[14, "Find the Marrow survey ship", "Investigation, three clues, no deadline", "Scan and hide", 9800, "Medium"],
+		[15, "Four miners to Hale", "Passengers, tips for a calm ride", "Look after people", 3400, "Low"],
+		[16, "Bring in Dace Orrin", "Bounty, wanted alive, last seen near Sill", "Fight on foot", 17250, "High"]]
+	var out := []
+	for r in rows:
+		out.append({"id": r[0], "title": r[1], "line": r[2], "group": r[3], "pay": r[4], "danger": r[5],
+			"can_take": r[5] != "High", "why_not": "They trust you 1 of 5, and need 3." if r[5] == "High" else "",
+			"by_player": r[0] == 13, "off_record": false,
+			"about": "", "route": [], "terms": []})
+	out[1].merge({
+		"about": "Medicine for the port clinic. Keep the crates below 4°C and don't drop them.",
+		"route": [{"name": "Corrin Ring", "note": "Bay 6"}, {"name": "Raiders seen", "note": "2 today", "tone": "danger"}, {"name": "Pad 14, Vantry", "note": "22 min away"}],
+		"terms": [["Posted by", "Port Clinic, Vantry"], ["Room needed", "12 crates, 20 free"], ["They trust you", "2 of 5, needs 2"],
+			["Pay if all arrive", "6,200"], ["Each broken crate", "Lose 700"], ["If you drop the job", "Lose 1 trust"], ["Share with crew", "Up to 4, split evenly"]]}, true)
+	return out

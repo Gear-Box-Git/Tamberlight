@@ -1,0 +1,535 @@
+class_name UiWristApps
+extends Control
+## What the wrist device shows, designed at 960 x 600. Runs in the slate's own viewport or flat.
+
+signal course_chosen(place: String)
+signal app_changed(name: String)
+
+const SIZE := Vector2(960, 600)
+const APPS: Array[String] = ["Jobs", "Map", "Money", "Crew", "Health", "Ship", "Friends", "News", "Law"]
+## Text is read at arm's length, so it is larger than on a full screen.
+const TEXT_BOOST := 1.35
+const LIMBS := [["head", "Head"], ["chest", "Chest"], ["left_arm", "Left arm"], ["right_arm", "Right arm"], ["left_leg", "Left leg"], ["right_leg", "Right leg"]]
+const LATER := {
+	"Friends": "Friends lists are not in the game yet. Your crew is under Crew.",
+	"News": "There is no news service yet.",
+}
+
+var state: UiState
+var link: UiGameLink
+var app := ""
+var asking: Variant = null ## job id waiting for "Drop it?"
+
+var _page: MarginContainer
+var _tabs := {}
+var _strip: ScrollContainer
+var _live: Array = [] # [Callable], run a few times a second
+var _shape := 0
+var _since := 0.0
+
+
+static func make(s: UiState, l: UiGameLink) -> UiWristApps:
+	var a := UiWristApps.new()
+	a.state = s
+	a.link = l
+	return a
+
+
+func _ready() -> void:
+	custom_minimum_size = SIZE
+	clip_contents = true
+	theme = _big_theme()
+	var bg := ColorRect.new()
+	bg.color = UiStyle.SLATE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + side, 40)
+	m.add_theme_constant_override("margin_top", 24)
+	m.add_theme_constant_override("margin_bottom", 14)
+	add_child(m)
+	var v := UiKit.vbox(8)
+	m.add_child(v)
+	_page = MarginContainer.new()
+	_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page.clip_contents = true
+	v.add_child(_page)
+	v.add_child(UiKit.line())
+	_strip = ScrollContainer.new()
+	_strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_strip.follow_focus = true
+	v.add_child(_strip)
+	var row := UiKit.hbox(6)
+	_strip.add_child(row)
+	var none := UiStyle.box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 8)
+	var under := UiStyle.box(Color.TRANSPARENT, UiStyle.danger(), 0, 8)
+	under.border_width_bottom = 3
+	for a in APPS:
+		var b := UiKit.button(a, open_app.bind(a))
+		b.toggle_mode = true
+		for s in ["normal", "disabled"]:
+			b.add_theme_stylebox_override(s, none)
+		b.add_theme_stylebox_override("hover", UiStyle.box(Color(1, 1, 1, 0.07), Color.TRANSPARENT, 0, 8))
+		for s in ["pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(s, under)
+		var ring := UiStyle.box(Color(1, 1, 1, 0.08), UiStyle.FILL, 2, 8)
+		ring.border_width_bottom = 0 # the underline of the open page stays visible
+		b.add_theme_stylebox_override("focus", ring)
+		b.add_theme_color_override("font_color", UiStyle.TITLE)
+		for s in ["font_pressed_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(s, UiStyle.TEXT)
+		b.add_theme_font_override("font", UiStyle.font())
+		_tabs[a] = b
+		row.add_child(b)
+	UiSettings.shared().changed.connect(_on_setting)
+	open_app(app if app != "" else "Jobs")
+
+
+func _on_setting(key: String) -> void:
+	if key in ["text_scale", "colours"]:
+		theme = _big_theme()
+		_build()
+
+
+static func _big_theme() -> Theme:
+	var t: Theme = UiStyle.theme().duplicate()
+	for type in t.get_font_size_type_list():
+		for n in t.get_font_size_list(type):
+			t.set_font_size(n, type, roundi(t.get_font_size(n, type) * TEXT_BOOST))
+	t.default_font_size = roundi(t.default_font_size * TEXT_BOOST)
+	return t
+
+
+func open_app(name: String) -> void:
+	if name not in APPS:
+		return
+	var moved := name != app
+	app = name
+	asking = null
+	for a in _tabs:
+		_tabs[a].set_pressed_no_signal(a == name)
+	if not is_inside_tree():
+		return
+	_build()
+	_tabs[name].grab_focus()
+	if moved:
+		app_changed.emit(name)
+
+
+func step(by: int) -> void:
+	open_app(APPS[posmod(APPS.find(app) + by, APPS.size())])
+
+
+func _input(e: InputEvent) -> void:
+	if not is_visible_in_tree() or not e.is_pressed() or e.is_echo():
+		return
+	var by := 0
+	if e is InputEventJoypadButton:
+		by = {JOY_BUTTON_LEFT_SHOULDER: -1, JOY_BUTTON_RIGHT_SHOULDER: 1}.get(e.button_index, 0)
+	elif e is InputEventKey:
+		var k: Key = e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode
+		by = {KEY_Q: -1, KEY_E: 1}.get(k, 0)
+		if k >= KEY_1 and k <= KEY_9:
+			open_app(APPS[k - KEY_1])
+			get_viewport().set_input_as_handled()
+			return
+	if by != 0:
+		step(by)
+		get_viewport().set_input_as_handled()
+
+
+## Leaves the "Drop this job?" question first. True when it used the press.
+func back() -> bool:
+	if asking != null:
+		asking = null
+		_build()
+		return true
+	return false
+
+
+func _process(dt: float) -> void:
+	_since += dt
+	if _since < 0.25 or not is_visible_in_tree():
+		return
+	_since = 0.0
+	refresh()
+
+
+## Rebuilds when the list itself changed, otherwise only updates the numbers.
+func refresh() -> void:
+	if _shape_now() != _shape:
+		_build()
+	for f: Callable in _live:
+		f.call()
+
+
+func _shape_now() -> int:
+	match app:
+		"Jobs": return hash(state.jobs)
+		"Money": return hash([state.money_log])
+		"Crew": return hash(state.crew)
+		"Ship":
+			var parts := []
+			for p in state.ship.get("parts", []):
+				parts.append([p.get("name"), roundi(float(p.get("state", 1.0)) * 100), p.get("note")])
+			return hash([parts, state.ship.is_empty(), state.ship.get("docked"), state.ship.get("cargo")])
+		"Health":
+			var l := []
+			for k in state.person.get("limbs", {}).values():
+				l.append(roundi(float(k) * 100))
+			return hash([l, state.person.is_empty(), state.person.get("suit_leak")])
+	return 0
+
+
+func _build() -> void:
+	var f := get_viewport().gui_get_focus_owner()
+	var key := str(f.get_meta("key", "")) if f != null and _page.is_ancestor_of(f) else ""
+	var inside := f != null and _page.is_ancestor_of(f)
+	_live.clear()
+	UiKit.clear(_page)
+	_shape = _shape_now()
+	match app:
+		"Jobs": _jobs()
+		"Map": _map()
+		"Money": _money()
+		"Crew": _crew()
+		"Health": _health()
+		"Ship": _ship()
+		"Law": _plain("Law", "Your law record: %s. Wanted lists and fines come later." % state.law if state.law != "" else "The law service is not in the game yet.")
+		_: _plain(app, LATER[app])
+	for l: Callable in _live:
+		l.call()
+	if inside:
+		_refocus(key)
+
+
+func _refocus(key: String) -> void:
+	for b in _page.find_children("*", "Button", true, false):
+		if str(b.get_meta("key", "")) == key and not b.disabled:
+			b.grab_focus()
+			return
+	_tabs[app].grab_focus()
+
+
+func _heading(words: String) -> VBoxContainer:
+	var v := UiKit.vbox(4)
+	v.add_child(UiKit.label(words, "Heading"))
+	var bar := ColorRect.new()
+	bar.color = UiStyle.danger()
+	bar.custom_minimum_size.y = 2
+	v.add_child(bar)
+	return v
+
+
+## A fact whose value is read again a few times a second. `read` returns text or [text, tone].
+func _fact(words: String, read: Callable) -> Control:
+	var v := UiKit.vbox(4)
+	var h := UiKit.hbox(12)
+	h.add_child(UiKit.label(words))
+	h.add_child(UiKit.space())
+	var l := UiKit.label("", "Strong")
+	h.add_child(l)
+	v.add_child(h)
+	v.add_child(UiKit.line())
+	_live.append(func() -> void:
+		var got: Variant = read.call()
+		l.text = got[0] if got is Array else got
+		l.add_theme_color_override("font_color", UiStyle.tone(got[1] if got is Array else "")))
+	return v
+
+
+static func _share(from: Dictionary, key: String) -> String:
+	return UiWords.percent(float(from[key])) if from.get(key) != null else "Not known"
+
+
+func _bar_fact(words: String, from: Callable, key: String, plain := false) -> Control:
+	var v := UiKit.vbox(2)
+	v.add_child(_fact(words, func() -> String: return _share(from.call(), key)))
+	var b := UiBar.make(100.0, plain)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(b)
+	_live.append(func() -> void:
+		var got: Variant = from.call().get(key)
+		b.visible = got != null
+		if got != null:
+			b.value = float(got)
+		b.queue_redraw())
+	return v
+
+
+func _plain(title: String, sentence: String) -> void:
+	var v := UiKit.vbox(16)
+	v.add_child(_heading(title))
+	v.add_child(UiKit.wrapped(sentence))
+	_page.add_child(UiKit.scroll(v))
+
+
+func _two(left: Control, right: Control, ratio: float) -> void:
+	var h := UiKit.hbox(28)
+	_page.add_child(h)
+	var a := UiKit.scroll(left)
+	a.size_flags_stretch_ratio = ratio
+	h.add_child(a)
+	h.add_child(UiKit.scroll(right))
+
+
+func _jobs() -> void:
+	var left := UiKit.vbox(6)
+	left.add_child(_heading("Your jobs"))
+	if state.jobs.is_empty():
+		left.add_child(UiKit.wrapped("You have no jobs. Visit a job board to find work."))
+	for j in state.jobs:
+		left.add_child(_job(j))
+	var right := UiKit.vbox(8)
+	var clock := UiKit.label("", "Heading")
+	_live.append(func() -> void: clock.text = state.clock)
+	right.add_child(clock)
+	right.add_child(UiKit.line())
+	right.add_child(_fact("Money", func() -> String: return UiWords.number(float(state.money)) if state.money != null else "Not known"))
+	right.add_child(_fact("Health", func() -> String: return _share(state.person, "health")))
+	right.add_child(_fact("Suit air", func() -> String: return _share(state.person, "air")))
+	right.add_child(_fact("Crew", func() -> String: return "%d online" % state.crew.filter(func(c: Dictionary) -> bool: return c.get("online", false)).size()))
+	right.add_child(_fact(str(state.ship.get("name", "Ship")), func() -> String: return _ship_place()))
+	_two(left, right, 1.9)
+
+
+func _ship_place() -> String:
+	if state.ship.is_empty(): return "None"
+	var at := str(state.ship.get("docked", ""))
+	return at if at != "" else UiWords.MODES.get(state.ship.get("mode", ""), "Not known")
+
+
+func _job(j: Dictionary) -> Control:
+	var v := UiKit.vbox(8)
+	var h := UiKit.hbox(12)
+	h.add_child(UiKit.wrapped(str(j.get("title", "")), "Row"))
+	h.add_child(UiKit.label(UiWords.number(float(j.get("pay", 0))), "Row"))
+	v.add_child(h)
+	v.add_child(UiKit.wrapped(str(j.get("line", ""))))
+	if str(j.get("stage", "")) != "":
+		v.add_child(UiKit.wrapped("Next: %s" % j["stage"], "Quiet"))
+	if j.get("progress") != null:
+		var b := UiBar.make(100.0, true)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.value = float(j["progress"])
+		v.add_child(b)
+	var id: Variant = j.get("id")
+	var row := _flow()
+	v.add_child(row)
+	if asking != null and asking == id:
+		row.add_child(UiKit.wrapped("Drop this job? You will not be paid."))
+		row.add_child(_small("Keep it", func() -> void:
+			asking = null
+			_build(), "keep"))
+		row.add_child(_small("Drop it", func() -> void:
+			asking = null
+			link.request({"type": "AbandonJob", "job": id})
+			_build(), "drop"))
+	else:
+		row.add_child(_small("Drop job", func() -> void:
+			asking = id
+			_build()
+			_refocus("keep"), "ask:%s" % id))
+	v.add_child(UiKit.line())
+	return v
+
+
+static func _flow() -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 12)
+	return f
+
+
+func _small(words: String, call: Callable, key: String) -> Button:
+	var b := UiKit.button(words, call)
+	b.set_meta("key", key)
+	b.add_theme_font_size_override("font_size", roundi(UiStyle.px(UiStyle.SIZE_SMALL) * TEXT_BOOST))
+	for s in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var box: StyleBoxFlat = theme.get_stylebox(s, "Button").duplicate()
+		box.content_margin_top = 2
+		box.content_margin_bottom = 2
+		b.add_theme_stylebox_override(s, box)
+	return b
+
+
+func _map() -> void:
+	var v := UiKit.vbox(6)
+	_page.add_child(v)
+	var view := UiMapView.make(state, true)
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	view.set_meta("key", "map")
+	v.add_child(view)
+	var h := UiKit.hbox(16)
+	v.add_child(h)
+	var name_label := UiKit.label("", "Row")
+	var trip := UiKit.wrapped("")
+	trip.autowrap_mode = TextServer.AUTOWRAP_OFF
+	trip.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	h.add_child(name_label)
+	h.add_child(trip)
+	var choose := func() -> void:
+		if view.current != state.here and view.current != state.route:
+			course_chosen.emit(view.current)
+	var b := _small("Set course", choose, "course")
+	h.add_child(b)
+	view.accepted.connect(func(_id: String) -> void: choose.call())
+	var show := func() -> void:
+		var live: Dictionary = state.places.get(view.current, {})
+		name_label.text = UiMapView.PLACES[view.current][0]
+		b.disabled = view.current == state.here or view.current == state.route
+		b.text = "You are here" if view.current == state.here else ("Course is set" if view.current == state.route else "Set course")
+		if live.get("trip_min") == null or view.current == state.here:
+			trip.text = "" if view.current == state.here else "Trip not known"
+		else:
+			trip.text = UiWords.minutes(float(live["trip_min"])) + (", %s fuel" % UiWords.percent(float(live["fuel"])) if live.get("fuel") != null else "")
+	view.selected.connect(func(_id: String) -> void: show.call())
+	_live.append(show)
+
+
+func _money() -> void:
+	var v := UiKit.vbox(8)
+	v.add_child(_heading("Money"))
+	v.add_child(_fact("You have", func() -> String: return "%s credits" % UiWords.number(float(state.money)) if state.money != null else "Not known"))
+	if state.money_log.is_empty():
+		v.add_child(UiKit.wrapped("Nothing paid or spent yet.", "Quiet"))
+	for m in state.money_log:
+		var h := UiKit.hbox(16)
+		h.add_child(UiKit.label(str(m.get("when", "")), "Quiet"))
+		h.add_child(UiKit.wrapped(str(m.get("text", ""))))
+		var n := float(m.get("amount", 0))
+		h.add_child(UiKit.label(("+" if n > 0 else "") + UiWords.number(n), "Strong", "good" if n > 0 else ""))
+		v.add_child(h)
+		v.add_child(UiKit.line())
+	_page.add_child(_focus_scroll(v))
+
+
+## A page with no buttons still scrolls with keys and the controller.
+func _focus_scroll(v: Control) -> ScrollContainer:
+	var s := UiKit.scroll(v)
+	s.focus_mode = Control.FOCUS_ALL
+	s.set_meta("key", "scroll")
+	s.gui_input.connect(func(e: InputEvent) -> void:
+		for d in [["ui_down", 1], ["ui_up", -1]]:
+			if e.is_action_pressed(d[0], true):
+				var before := s.scroll_vertical
+				s.scroll_vertical += 70 * int(d[1])
+				if s.scroll_vertical != before:
+					s.accept_event())
+	return s
+
+
+func _crew() -> void:
+	var v := UiKit.vbox(8)
+	v.add_child(_heading("Crew"))
+	if state.crew.is_empty():
+		v.add_child(UiKit.wrapped("You are flying alone."))
+	for c in state.crew:
+		var on: bool = c.get("online", false)
+		var h := UiKit.hbox(16)
+		var words := UiKit.vbox(0)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var extra := PackedStringArray()
+		if c.get("you", false): extra.append("you")
+		if c.get("leader", false): extra.append("leader")
+		words.add_child(UiKit.wrapped(str(c.get("name", "")) + (" (%s)" % ", ".join(extra) if not extra.is_empty() else ""), "Row"))
+		var where := PackedStringArray()
+		for k in ["where", "doing"]:
+			if str(c.get(k, "")) != "": where.append(str(c[k]))
+		words.add_child(UiKit.wrapped(". ".join(where), "Quiet"))
+		h.add_child(words)
+		h.add_child(UiKit.label("Talking" if c.get("talking", false) else ("Online" if on else "Offline"), "Body", "good" if on else "quiet"))
+		v.add_child(h)
+		v.add_child(UiKit.line())
+	_page.add_child(_focus_scroll(v))
+
+
+static func hurt(v: float) -> Array:
+	if v >= 0.95: return ["Fine", ""]
+	if v >= 0.6: return ["Hurt", "attention"]
+	if v >= 0.25: return ["Badly hurt", "danger"]
+	return ["Useless", "danger"]
+
+
+func _health() -> void:
+	if state.person.is_empty():
+		_plain("Health", "Your suit is not sending any readings.")
+		return
+	var get_person := func() -> Dictionary: return state.person
+	var left := UiKit.vbox(8)
+	left.add_child(_heading("Health"))
+	left.add_child(_bar_fact("Health", get_person, "health"))
+	left.add_child(_bar_fact("Suit air", get_person, "air"))
+	left.add_child(_fact("Outside", func() -> Variant:
+		var w: Variant = UiWords.OUTSIDE.get(state.person.get("outside", ""))
+		return "Not known" if w == null else [str(w[0]).trim_prefix("Outside air is ").capitalize(), w[1]]))
+	left.add_child(_fact("Temperature", func() -> String: return "%d°C" % roundi(float(state.person["temperature"]) - 273.15) if state.person.get("temperature") != null else "Not known"))
+	left.add_child(_fact("Helmet", func() -> String: return "Not known" if state.person.get("helmet") == null else ("On" if state.person["helmet"] else "Off")))
+	if state.person.get("suit_leak", false):
+		left.add_child(UiKit.label("Your suit is leaking. Patch it.", "Strong", "danger"))
+	var right := UiKit.hbox(14)
+	var limbs: Dictionary = state.person.get("limbs", {})
+	var figure := Control.new()
+	figure.custom_minimum_size = Vector2(110, 250)
+	figure.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	figure.draw.connect(_draw_figure.bind(figure, limbs))
+	right.add_child(figure)
+	var list := UiKit.vbox(6)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for l in LIMBS:
+		if limbs.has(l[0]):
+			var w := hurt(float(limbs[l[0]]))
+			list.add_child(UiKit.fact(l[1], w[0], w[1]))
+	right.add_child(list)
+	_two(left, right, 0.9)
+
+
+static func _draw_figure(c: Control, limbs: Dictionary) -> void:
+	# Seen from the front, so the left arm is on the right of the picture.
+	var shapes := {
+		"head": [Vector2(55, 22), Vector2(26, 32)], "chest": [Vector2(55, 86), Vector2(42, 84)],
+		"left_arm": [Vector2(91, 92), Vector2(15, 92)], "right_arm": [Vector2(19, 92), Vector2(15, 92)],
+		"left_leg": [Vector2(67, 188), Vector2(18, 108)], "right_leg": [Vector2(43, 188), Vector2(18, 108)],
+	}
+	for k in shapes:
+		var v := float(limbs.get(k, 1.0))
+		var w := hurt(v)
+		var col := UiStyle.FILL if w[1] == "" else UiStyle.tone(w[1])
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(col, 0.1 if w[1] == "" else 0.55)
+		s.border_color = col
+		s.set_border_width_all(2)
+		s.set_corner_radius_all(12 if k == "head" else 7)
+		c.draw_style_box(s, Rect2(shapes[k][0] - shapes[k][1] * 0.5, shapes[k][1]))
+
+
+func _ship() -> void:
+	if state.ship.is_empty():
+		_plain("Ship", "You have no ship nearby.")
+		return
+	var get_ship := func() -> Dictionary: return state.ship
+	var left := UiKit.vbox(8)
+	left.add_child(_heading(str(state.ship.get("name", "Ship"))))
+	left.add_child(_fact("Where", func() -> String: return _ship_place()))
+	for b in [["Hull", "hull"], ["Shield", "shield"], ["Fuel", "fuel"]]:
+		left.add_child(_bar_fact(b[0], get_ship, b[1]))
+	left.add_child(_fact("Heat", func() -> Variant:
+		var h: Variant = state.ship.get("heat")
+		return "Not known" if h == null else [UiWords.percent(float(h)), "danger" if float(h) > 0.9 else ("attention" if float(h) > 0.7 else "")]))
+	left.add_child(_fact("Landing reserve", func() -> String: return "%s kg" % UiWords.number(float(state.ship["reserve_kg"])) if state.ship.get("reserve_kg") != null else "Not known"))
+	var cargo: Dictionary = state.ship.get("cargo", {})
+	if cargo.has("crates"):
+		left.add_child(UiKit.fact("Crates", "%d of %d" % [cargo["crates"], cargo["room"]] if cargo.has("room") else str(cargo["crates"])))
+	var right := UiKit.vbox(6)
+	right.add_child(UiKit.label("Parts", "Heading"))
+	var parts: Array = state.ship.get("parts", [])
+	if parts.is_empty():
+		right.add_child(UiKit.wrapped("No reading from the parts.", "Quiet"))
+	for p in parts:
+		var v := float(p.get("state", 1.0))
+		var note := str(p.get("note", ""))
+		right.add_child(UiKit.fact(str(p.get("name", "")), (note + ", " if note != "" else "") + UiWords.percent(v), "danger" if v < 0.3 else ("attention" if v < 0.7 else "")))
+	_two(left, right, 1.1)

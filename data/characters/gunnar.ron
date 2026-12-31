@@ -1,0 +1,37 @@
+(
+    id: "gunnar",
+    name: "Gunnar Beale",
+    pronouns: HeHim,
+    age: 53,
+    home: "corrin_yards",
+    works_at: "corrin_yards/harrow_office",
+    group: "Harrow",
+    role: "Yard manager for Harrow",
+    from_artifact: false,
+    look: "Square, red-faced, good boots, hard hat with thirty years of stickers.",
+    voice: "Loud from years beside furnaces. Blunt, not unkind. Thinks in tonnes and shifts.",
+    wants: "The yard full for ten more years.",
+    fears: "Being the manager who shut it.",
+    knows: "The books say the Slow Lorry was emptied nine years ago. The scales have never agreed.",
+    shift: (start: 6, hours: 12),
+    likes: [OnTime, KeptWord],
+    dislikes: [Late, Stole],
+    greet: [
+        (id: "gunnar_greet_a", who: "gunnar", text: "Speak up! Oh. It's off. Sorry. What?"),
+        (id: "gunnar_greet_b", who: "gunnar", text: "If you're here to buy, good. If you're here to work, better."),
+    ],
+    warm: [
+        (id: "gunnar_warm_a", who: "gunnar", text: "You, I'd hire. I don't say that. I've got four hundred people and I'd have said no to half."),
+    ],
+    cold: [
+        (id: "gunnar_cold_a", who: "gunnar", text: "Yard's closed to visitors. You're a visitor."),
+    ],
+    goodbye: [
+        (id: "gunnar_goodbye_a", who: "gunnar", text: "Hat on till you're past the gate!"),
+    ],
+    recall: [
+        (OnTime, (id: "gunnar_recall_on_time", who: "gunnar", text: "Your plate came in on the bell. We never cooled a furnace. That's forty people's bonus.")),
+        (Late, (id: "gunnar_recall_late", who: "gunnar", text: "I had sixty people sat on upturned buckets waiting for your ship.")),
+        (Stole, (id: "gunnar_recall_stole", who: "gunnar", text: "Eleven tonnes went missing on your watch. I don't want an answer. I want eleven tonnes.")),
+    ],
+)
