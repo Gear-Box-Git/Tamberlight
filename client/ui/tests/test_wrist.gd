@@ -72,6 +72,50 @@ func test_every_place_reachable_by_direction() -> void:
 	v.free()
 
 
+const VANTRY := {"body": 7, "name": "Vantry", "at": "oru"}
+const SITES := [VANTRY, {"body": 11, "name": "Last Light", "at": "sill"}, {"body": 51, "name": "Picket 9", "at": "picket"}]
+
+
+func test_towns_and_outposts_can_be_chosen() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	state.take({"sites": SITES, "here": "oru", "place": "Oru", "route": "", "burn": {}, "destination": {}, "job_to": VANTRY})
+	var asked: Array[String] = []
+	m.course_chosen.connect(func(to: String) -> void: asked.append(to))
+	m.view.select("vantry")
+	check(_says(m, "Your job goes here") and not _button(m, "Set course").disabled, "the city, from above its moon")
+	m._choose()
+	m.view.select("sill")
+	check(_says(m, "Your job goes to Vantry, not here"), "says when it is the wrong way")
+	for b in m.find_children("*", "UiFillButton", true, false):
+		if str(b.get_meta("key")) == "town:11": b.pressed.emit()
+	check(_says(m, "An outpost on Sill"), "an outpost")
+	m._choose()
+	m.view.select("ondra")
+	check(_says(m, "Picket 9") and not _says(m, "Last Light"), "stations with no mark of their own")
+	same(asked, ["vantry", "11"] as Array[String], "asks for them")
+	state.take({"route": "sill", "burn": {"to": "Last Light"}, "destination": SITES[1]})
+	m.view.select("sill")
+	check(not _button(m, "Set course").disabled, "a course to an outpost is not one to its moon")
+	state.take({"here": "corrin", "route": "vantry", "burn": {"to": "Vantry"}, "destination": VANTRY})
+	m.view.select("oru")
+	check(_button(m, "Course is set") != null, "Oru has one port")
+	_done()
+
+
+func test_the_course_for_the_job_from_the_jobs_page() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	state.take({"job_to": VANTRY, "destination": {}})
+	a.open_app("Jobs")
+	var asked: Array[String] = []
+	a.course_chosen.connect(func(to: String) -> void: asked.append(to))
+	_button(a, "Set course for Vantry").pressed.emit()
+	same(asked, ["7"] as Array[String], "one press")
+	state.take({"destination": VANTRY})
+	a.refresh()
+	same(_button(a, "Set course for Vantry"), null, "already going there")
+	_done()
+
+
 func test_the_map_on_the_wrist_asks_for_the_trips() -> void:
 	var a := _show(UiWristApps.new()) as UiWristApps
 	var trips := GDScript.new()

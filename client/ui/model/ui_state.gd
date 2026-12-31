@@ -87,6 +87,11 @@ var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader
 var places := {}
 var route := "" ## place id we have a course to
 var here := "" ## place id
+## The place chosen on the map, marked until you land there, and where the job in hand goes next:
+## {"body", "name", "at": place id of its moon, or its own}. Empty when there is none.
+var destination := {}
+var job_to := {}
+var sites: Array = [] ## every town, outpost and station, as `destination`
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
 var deals := {}
@@ -128,7 +133,7 @@ func take(from: Dictionary) -> void:
 			"crew": changed.emit("crew")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")
-			"places", "route", "here", "raiders": changed.emit("places")
+			"places", "route", "here", "raiders", "destination", "job_to", "sites": changed.emit("places")
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")
 			"deals": changed.emit("deals")

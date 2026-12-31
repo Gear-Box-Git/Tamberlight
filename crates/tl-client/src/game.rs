@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
+use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient, TowerLine};
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::social::{Marked, SocialAsk, SocialNews};
@@ -74,6 +74,8 @@ pub struct Game {
     /// `Tales::shown`, made once for each change.
     tales_shown: VarDictionary,
     nav: Nav,
+    /// The body last chosen on the map, until you land there.
+    chosen: Option<u16>,
     combat: Combat,
     buildings: Buildings,
     crates: Crates,
@@ -411,8 +413,8 @@ impl Game {
         self.voices.mute(EntityId(id as u64), muted);
     }
 
-    /// Plots a long burn to a place on the map, such as `oru` or `corrin`. Empty clears it.
-    /// Answers like `request`.
+    /// Plots a long burn to a place on the map, such as `oru`, `corrin` or the number of an outpost from
+    /// `places`, and marks it until you land there, however near it is. Empty clears both. Answers like `request`.
     #[func]
     fn set_course(&mut self, place: GString) -> i64 {
         let place = place.to_string();
@@ -420,6 +422,7 @@ impl Game {
         if to.is_none() && !place.is_empty() {
             return -1;
         }
+        self.chosen = to.map(nav::meant);
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
     }
 
@@ -432,7 +435,21 @@ impl Game {
         if to.is_none() && !place.is_empty() {
             return -1;
         }
+        self.chosen = to.map(nav::meant);
         self.link.as_mut().and_then(|l| l.request(Action::PlotWick { to })).map_or(-1, i64::from)
+    }
+
+    /// Marks a place as `set_course` does, without asking for a course. For when it is near, or you are not flying.
+    #[func]
+    fn head_for(&mut self, place: GString) -> bool {
+        self.chosen = self.view.body_named(&place.to_string()).map(nav::meant);
+        self.chosen.is_some()
+    }
+
+    /// Every town, outpost and station: `[{"body", "name", "at": the id on the map of its moon, or its own}]`.
+    #[func]
+    fn places(&self) -> Array<VarDictionary> {
+        nav::places(&self.view).as_array().into_iter().flatten().map(to_dict).collect()
     }
 
     /// Minutes and fuel to each place on the map, for the ship you are flying. Plots every trip, so
@@ -690,11 +707,23 @@ impl Game {
             if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
             }
+            // A trip ends over a moon, but you are going to the town on it.
+            if let Some(chosen) = self.chosen.and_then(|c| nav::place(&self.view, c)) {
+                for how in ["burn", "wick"] {
+                    if v[how]["to"].as_str().is_some_and(|to| nav::map_id(0, to) == chosen["at"]) {
+                        v[how]["to"] = chosen["name"].clone();
+                    }
+                }
+            }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
+        let job = self.jobs.bound_for().and_then(|key| nav::port(&self.view, key));
+        nav::mark_the_way(&self.view, seat.unwrap_or(me.id), self.chosen, job, &mut v);
+        v["destination"] = self.chosen.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
+        v["job_to"] = job.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
         self.friends.show(&self.view, me.id, &mut v);
         self.tales.show(&self.view, me.id, seat.is_some(), &mut v);
         let mut state = to_dict(&v);
@@ -743,6 +772,7 @@ impl Game {
         self.tales.forget();
         self.tales_shown = VarDictionary::new();
         self.nav = Nav::default();
+        self.chosen = None;
         self.combat = Combat::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
@@ -843,6 +873,9 @@ impl Game {
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
+                if let GameEvent::Tower { station, line: TowerLine::Landed } = e {
+                    self.chosen = self.chosen.filter(|c| *c != station);
+                }
                 let speech = match &e {
                     GameEvent::Guide { line } => self.jobs.speech(line),
                     _ => None,
@@ -871,7 +904,7 @@ impl Game {
             // Far off, a point would be lost to rounding, so mark the way there instead.
             let to = at - eye;
             let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
-            json!({ "name": name, "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } })
+            json!({ "name": name, "tone": "good", "goal": true, "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } })
         };
         for (name, pose) in self.jobs.spots() {
             if let Some((at, _)) = self.view.draw_pose(*pose) {
@@ -913,10 +946,8 @@ impl Game {
         }
         // On foot, client/boot/boot.gd puts these after its own.
         into["leads"] = markers.clone().into();
-        let course = ["burn", "wick"].into_iter().find_map(|k| into.get(k)?.get("to")?.as_str()).map(str::to_owned);
         // Asked for with `get_mut`, because an index would put a null where there is nothing.
         if let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) {
-            nav::mark_the_way(&self.view, self.view.pose(me).unwrap_or(View::body_origin(0)), course.as_deref(), self.jobs.bound_for(), all);
             all.splice(0..0, markers);
         }
         into["marks"] = shown.into();

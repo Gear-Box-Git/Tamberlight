@@ -36,7 +36,7 @@ const COURSE := {
 		"Busy": "Push off from the dock, or end the burn you are in, first",
 		"NotAllowed": "Not enough fuel to get there. A pump in the hangar or at Vantry fills the tank",
 		"NoSpace": "Something is in the way, fly clear of it first",
-		"Invalid": "Too close for a long burn, fly there yourself",
+		"Invalid": "It is marked. Too close for a long burn, so fly there yourself",
 	},
 	"set_crossing": {
 		"Busy": "Push off from the dock, or end the burn you are in, first",

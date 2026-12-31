@@ -247,6 +247,32 @@ func test_other_worlds_only_when_setting_off() -> void:
 	check(UiMarkers.wanted(oru, s), "with a course set")
 
 
+func test_the_next_step_after_a_long_burn() -> void:
+	var s := UiState.new()
+	var c := UiControls.new()
+	s.take({"context": "pilot", "here": "oru", "destination": {"body": 7, "name": "Vantry", "at": "oru"}, "prompts": [{"action": "tower", "text": "Call the tower"}]})
+	c.panels_open = true
+	c.flight_mode = "Travel"
+	var said := func() -> Array: return UiFlightHints.of(s, c).map(func(h: Dictionary) -> String: return h["text"])
+	same(said.call(), ["Call the tower for a pad", "Shut the heat panels", "Air mode"], "above the moon")
+	s.here = "corrin"
+	same(said.call(), [], "not elsewhere")
+	s.take({"here": "oru", "destination": {}, "job_to": {"body": 7, "name": "Vantry", "at": "oru"}})
+	same(said.call().size(), 3, "a job is enough")
+	s.landing = {"state": "asked"}
+	same(said.call(), [], "the tower has been called")
+	c.free()
+
+
+func test_the_trip_panel_says_when_the_job_is_elsewhere() -> void:
+	var s := UiState.new()
+	s.take({"context": "pilot", "burn": {"to": "Hale", "state": "ready"}, "job_to": {"body": 7, "name": "Vantry", "at": "oru"}})
+	var rows := func() -> Array: return UiTripPanel.content(s)["rows"].map(func(r: Array) -> String: return r[1])
+	same(rows.call(), ["Your job goes to Vantry", "Ready to burn"], "before the burn")
+	s.burn = {"to": "Vantry", "state": "ready"}
+	same(rows.call(), ["Ready to burn"], "the right way")
+
+
 func test_horizon_directions() -> void:
 	var l := UiLadder.make()
 	l.size = Vector2(1440, 810)

@@ -103,6 +103,8 @@ func look_up_trips() -> void:
 	if game == null or not game.has_method("trips") or Time.get_ticks_msec() < _trips_due:
 		return
 	_trips_due = Time.get_ticks_msec() + 2000
+	if game.has_method("places"):
+		state.take({"sites": game.call("places")})
 	var found: Dictionary = game.call("trips")
 	for id in found:
 		if found[id].get("blocked", false):
@@ -217,7 +219,10 @@ func translate(d: Dictionary) -> Dictionary:
 	if d.get("landing") is Dictionary:
 		out["landing"] = _landing(d["landing"])
 	if d.get("burn") is Dictionary and not d.has("route"):
-		out["route"] = UiMapView.id_of(str(d["burn"].get("to", d["wick"].get("to", "") if d.get("wick") is Dictionary else "")))
+		var to := str(d["burn"].get("to", d["wick"].get("to", "") if d.get("wick") is Dictionary else ""))
+		out["route"] = UiMapView.id_of(to)
+		if out["route"] == "" and to != "" and d.get("destination") is Dictionary:
+			out["route"] = str(d["destination"].get("at", ""))
 	if not d.get("wick") is Dictionary:
 		out["wick"] = {} # this ship has no such drive
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
@@ -381,6 +386,11 @@ func set_course(place: String, how: String) -> bool:
 	if seq is int and seq >= 0:
 		_courses[seq] = how
 	return true
+
+
+## Marks a place without a course to it, for when none can be plotted yet.
+func head_for(place: String) -> bool:
+	return game != null and game.has_method("head_for") and game.call("head_for", place)
 
 
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.

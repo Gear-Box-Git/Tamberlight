@@ -1593,6 +1593,28 @@ impl<S: Storage> Game<S> {
         self.ships.iter().filter(move |(_, s)| s.owner == who && !s.lent).map(|(id, _)| *id)
     }
 
+    /// Tells those on foot where they left their ship.
+    fn tell_own_ships(&mut self) {
+        let place = |p: &Pose| match p.frame {
+            FrameId::Interior(ship) | FrameId::Beside(ship) => self.ships.get(&ship).map(|s| p.out_of(&s.state.pose)),
+            _ => Some(*p),
+        };
+        let still = Velocity::default();
+        let mut news = Vec::new();
+        for (who, _) in self.people.iter().filter(|(_, p)| p.gone.is_none() && p.seat.is_none()) {
+            let Some(me) = place(&self.people[who].foot.pose()) else { continue };
+            let far = |id: &EntityId| Some(self.world.change_frame(&self.ships[id].state.pose, &still, me.frame, self.tick)?.0.pos.distance(me.pos));
+            let nearest = self.own_ships(*who).filter_map(|id| Some((id, far(&id)?))).min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((ship, _)) = nearest {
+                let s = &self.ships[&ship];
+                news.push((*who, GameEvent::OwnShip { ship, model: s.model.clone(), pose: s.state.pose }));
+            }
+        }
+        for (who, event) in news {
+            self.send(who, ToClient::Event(event));
+        }
+    }
+
     /// The port nearest to a ship, and how far.
     fn nearest_port(&self, pose: &Pose) -> Option<(usize, f64)> {
         let far = self.stations.iter().enumerate().filter_map(|(i, s)| Some((i, s.nearest(&self.world, pose, self.tick)?.1)));
@@ -2285,6 +2307,9 @@ impl<S: Storage> Game<S> {
         self.let_out();
         if tick.0.is_multiple_of(5) {
             self.clear_landings();
+        }
+        if tick.0.is_multiple_of(SECOND * 2) {
+            self.tell_own_ships();
         }
         if tick.0.is_multiple_of(SECOND) {
             self.step_hired();

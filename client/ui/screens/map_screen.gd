@@ -8,6 +8,7 @@ signal crossing_chosen(place: String) ## with the Wick drive; empty gives it up
 const UNKNOWN := "Not known"
 
 var view: UiMapView
+var town := {} ## one of `UiState.sites` chosen from the list on the card, or {} for the place itself
 var _card: PanelContainer
 var _facts: VBoxContainer
 var _titles: VBoxContainer
@@ -30,7 +31,9 @@ func build() -> void:
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(view)
 	move_child(view, 0)
-	view.selected.connect(func(_id: String) -> void: _fill())
+	view.selected.connect(func(_id: String) -> void:
+		town = {}
+		_fill())
 	view.accepted.connect(func(_id: String) -> void: _choose())
 
 	var over := UiKit.hbox(24)
@@ -54,6 +57,8 @@ func build() -> void:
 	legend.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_legend_box = legend
 	left.add_child(legend)
+	if not state.job_to.is_empty():
+		legend.add_child(_legend("Your job goes here", 3))
 	legend.add_child(_legend("Your route", 0))
 	legend.add_child(_legend("Trade lane", 1))
 	if not state.raiders.is_empty():
@@ -142,6 +147,7 @@ static func _draw_legend(c: Control, kind: int) -> void:
 		0: c.draw_line(pts[0], pts[1], UiStyle.TEXT, 3)
 		1: UiMapView.dashes(c, pts, 7, 5, Color("8fb0b0"), 1.5)
 		2: UiMapView.dashes(c, pts, 2, 5, UiStyle.danger(), 2.5)
+		3: UiHudDraw.goal(c, Vector2(16, y), 7.0, UiStyle.good())
 
 
 func _fit() -> void:
@@ -165,7 +171,7 @@ func _fill() -> void:
 	var had_cross := _cross != null and _cross.has_focus()
 	UiKit.clear(_facts)
 	var id := view.current
-	var live: Dictionary = state.places.get(id, {})
+	var live := UiMapView.live(state, id)
 	var pic := "res://assets/ui/places/%s.jpg" % id
 	if ResourceLoader.exists(pic):
 		var t := TextureRect.new()
@@ -180,11 +186,19 @@ func _fill() -> void:
 		m.add_theme_constant_override("margin_" + side, 20 if side != "top" else 14)
 	var v := UiKit.vbox(8)
 	m.add_child(v)
-	v.add_child(UiKit.label(UiMapView.PLACES[id][0], "Heading"))
-	v.add_child(UiKit.wrapped(UiMapView.PLACES[id][6]))
+	v.add_child(UiKit.wrapped(_name(), "Heading"))
+	v.add_child(UiKit.wrapped(UiMapView.PLACES[id][6] if town.is_empty() else "An outpost on %s." % UiMapView.PLACES[id][0] if id != "ondra" else "A station in open space."))
+	var job := UiMapView.job_elsewhere(state, id, int(town.get("body", -1)))
+	if job != "":
+		v.add_child(UiKit.wrapped("Your job goes to %s, not here." % job))
+		(v.get_child(-1) as Label).add_theme_color_override("font_color", UiStyle.attention())
+	elif not state.job_to.is_empty():
+		v.add_child(UiKit.wrapped("Your job goes here."))
+		(v.get_child(-1) as Label).add_theme_color_override("font_color", UiStyle.good())
 	v.add_child(UiKit.line())
 	for f in facts(id):
 		v.add_child(UiKit.fact(f[0], f[1], f[2]))
+	_towns(v, id)
 	if str(live.get("note", "")) != "":
 		var n := UiKit.wrapped(str(live["note"]))
 		n.add_theme_color_override("font_color", UiStyle.tone(str(live.get("note_tone", ""))))
@@ -203,7 +217,7 @@ func _fill() -> void:
 	buttons.add_child(_go)
 	_plotted = _how()
 	_cross = null
-	if live.has("wick") and id != state.here:
+	if live.has("wick") and town.is_empty() and id != state.here:
 		_cross = UiKit.button("Cross with the Wick", _choose_crossing)
 		if _plotted == "wick" and id == state.route:
 			_cross.text = "Give up the crossing"
@@ -212,10 +226,10 @@ func _fill() -> void:
 		buttons.add_child(_cross)
 	if _hint_cross != null:
 		_hint_cross.visible = _can_cross() and (controls == null or controls.device != "stick")
-	if id == state.here:
+	if town.is_empty() and UiMapView.is_here(state, id):
 		_go.text = "You are here"
 		_go.disabled = true
-	elif id == state.route and _plotted != "wick":
+	elif _is_set() and _plotted != "wick":
 		_go.text = "Course is set"
 		_go.disabled = true
 	if had and not _go.disabled:
@@ -232,7 +246,7 @@ func _fill() -> void:
 
 ## Only what the server told us. [name, value, tone]
 func facts(id: String) -> Array:
-	var live: Dictionary = state.places.get(id, {})
+	var live := UiMapView.live(state, id)
 	var out := []
 	if id != state.here:
 		out.append(["Trip from here", UiWords.minutes(float(live["trip_min"])) if live.get("trip_min") != null else UNKNOWN, ""])
@@ -270,8 +284,43 @@ func _choose_crossing() -> void:
 
 
 func _choose() -> void:
-	if view.current != state.here and (view.current != state.route or _how() == "wick"):
-		course_chosen.emit(view.current)
+	if (not town.is_empty() or not UiMapView.is_here(state, view.current)) and (not _is_set() or _how() == "wick"):
+		course_chosen.emit(str(town["body"]) if not town.is_empty() else view.current)
+
+
+func _focus_go() -> void:
+	if is_instance_valid(_go) and _go.is_inside_tree() and not _go.disabled:
+		_go.grab_focus()
+
+
+func _name() -> String:
+	return str(town.get("name", UiMapView.PLACES[view.current][0]))
+
+
+## Whether the course set goes to what the card shows. Several places can share a mark.
+func _is_set() -> bool:
+	if not town.is_empty():
+		return state.route != "" and state.destination.get("body") == town["body"]
+	var to := str(state.destination.get("name", ""))
+	return UiMapView.is_course(state, view.current) and (to == "" or to in [_name(), "Vantry"])
+
+
+## The outposts of a moon, and on Ondra's card the stations with no mark of their own. Each can be chosen.
+func _towns(v: Control, id: String) -> void:
+	var there := state.sites.filter(func(s: Dictionary) -> bool:
+		return UiMapView.id_of(str(s["name"])) == "" and (s["at"] == id or (id == "ondra" and not UiMapView.PLACES.has(s["at"]))))
+	if there.is_empty():
+		return
+	v.add_child(UiKit.label("Stations nearby" if id == "ondra" else "Places on %s" % UiMapView.PLACES[id][0], "Row"))
+	for s: Dictionary in there:
+		var chosen: bool = town.get("body") == s["body"]
+		var b := UiFillButton.make(UiKit.label(str(s["name"]), "Strong" if chosen else "Body"), func() -> void:
+			town = {} if chosen else s
+			_fill()
+			_focus_go.call_deferred(), "town:%s" % s["body"])
+		b.toggle_mode = true
+		b.button_pressed = chosen
+		v.add_child(b)
 
 
 func _unhandled_input(e: InputEvent) -> void:

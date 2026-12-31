@@ -36,7 +36,27 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return [_hint("push_forward", "Fly clear")]
 	if s.burn.get("state", "") in ["align", "ready"] or s.wick.get("state", "") != "":
 		return _burn(s, c)
+	if s.burn.is_empty() and arriving(s):
+		return _arriving(s, c)
 	return []
+
+
+## At the moon or port you were going to, with no pad asked for yet.
+static func arriving(s: UiState) -> bool:
+	var to := s.destination if not s.destination.is_empty() else s.job_to
+	return s.here != "" and s.here == to.get("at", "") and s.landing.get("state", "") in ["", "none"]
+
+
+## What comes after a long burn. The tower first: a pad gives the landing computer somewhere to go.
+static func _arriving(s: UiState, c: UiControls) -> Array:
+	var out := []
+	if s.prompts.any(func(p: Dictionary) -> bool: return p.get("action", "") == "tower"):
+		out.append(_hint("tower", "Call the tower for a pad"))
+	if c.panels_open:
+		out.append(_hint("panels", "Shut the heat panels"))
+	if s.here in ["oru", "sill"] and c.flight_mode != "Air":
+		out.append(_hint("flight_mode", "Air mode"))
+	return out
 
 
 static func _leaving(s: UiState, c: UiControls) -> Array:

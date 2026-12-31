@@ -172,7 +172,7 @@ func refresh() -> void:
 
 func _shape_now() -> int:
 	match app:
-		"Jobs": return hash(state.jobs)
+		"Jobs": return hash([state.jobs, state.job_to, state.destination])
 		"Law", "Gear": return FightPages.shape(app, state.fight)
 		"Money": return hash([state.money_log])
 		"Crew": return hash([state.crew, state.social.get("open", false)])
@@ -321,7 +321,9 @@ func _job(j: Dictionary) -> Control:
 	v.add_child(h)
 	v.add_child(UiKit.wrapped(str(j.get("line", ""))))
 	if str(j.get("stage", "")) != "":
-		v.add_child(UiKit.wrapped("Next: %s" % j["stage"], "Quiet"))
+		v.add_child(UiKit.wrapped("Next: %s" % j["stage"], "Strong"))
+	if str(j.get("hint", "")) != "":
+		v.add_child(UiKit.wrapped(str(j["hint"]), "Quiet"))
 	# What you have found out so far, in an investigation.
 	for note: String in j.get("notes", []):
 		v.add_child(UiKit.wrapped(note))
@@ -343,6 +345,8 @@ func _job(j: Dictionary) -> Control:
 			link.request({"type": "AbandonJob", "job": id})
 			_build(), "drop"))
 	else:
+		if j == state.jobs[0] and not state.job_to.is_empty() and state.job_to != state.destination:
+			row.add_child(_small("Set course for %s" % state.job_to["name"], func() -> void: course_chosen.emit(str(state.job_to["body"])), "course"))
 		row.add_child(_small("Drop job", func() -> void:
 			asking = id
 			_build()
@@ -385,18 +389,24 @@ func _map() -> void:
 	h.add_child(name_label)
 	h.add_child(trip)
 	var choose := func() -> void:
-		if view.current != state.here and view.current != state.route:
+		if not UiMapView.is_here(state, view.current) and not UiMapView.is_course(state, view.current):
 			course_chosen.emit(view.current)
 	var b := _small("Set course", choose, "course")
 	h.add_child(b)
 	view.accepted.connect(func(_id: String) -> void: choose.call())
 	var show := func() -> void:
-		var live: Dictionary = state.places.get(view.current, {})
+		var live := UiMapView.live(state, view.current)
+		var here := UiMapView.is_here(state, view.current)
+		var set := UiMapView.is_course(state, view.current)
+		var job := UiMapView.job_elsewhere(state, view.current)
 		name_label.text = UiMapView.PLACES[view.current][0]
-		b.disabled = view.current == state.here or view.current == state.route
-		b.text = "You are here" if view.current == state.here else ("Course is set" if view.current == state.route else "Set course")
-		if live.get("trip_min") == null or view.current == state.here:
-			trip.text = "" if view.current == state.here else "Trip not known"
+		b.disabled = here or set
+		b.text = "You are here" if here else ("Course is set" if set else "Set course")
+		trip.theme_type_variation = ""
+		if job != "" and not here:
+			trip.text = "Your job goes to %s" % job
+		elif live.get("trip_min") == null or here:
+			trip.text = "" if here or state.context != "pilot" else "Trip not known"
 		else:
 			trip.text = UiWords.minutes(float(live["trip_min"])) + (", %s fuel" % UiWords.percent(float(live["fuel"])) if live.get("fuel") != null else "")
 	view.selected.connect(func(_id: String) -> void: show.call())
