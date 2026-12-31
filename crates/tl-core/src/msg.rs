@@ -173,7 +173,8 @@ pub enum Refusal {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum EntityKind {
-    Person { name: String },
+    /// `player` is false for townspeople, guards and others the server plays.
+    Person { name: String, player: bool },
     /// Key into `data/ships`.
     Ship { model: String },
     /// Key into `data/goods`.

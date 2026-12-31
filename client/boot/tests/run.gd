@@ -15,6 +15,7 @@ class Things:
 	var crates := {}
 	var goods := {}
 	var people := {}
+	var players := {}
 	var locks := {}
 
 
@@ -141,6 +142,8 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
+	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), []) # a guard
+	all.players[4] = true
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), ["Trade with them"])
 	expect(hands.press(me, -1, use), {"type": "Deal", "value": {"type": "Swap", "with": 4}})
 	var freight := CargoCrate.create("food_tonne")

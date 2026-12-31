@@ -331,6 +331,11 @@ impl crate::work::Around for Near<'_> {
         let (_, doors) = self.doors.buildings().find(|(b, _)| b.name == place && b.pose == *origin)?;
         Some(doors.open(point))
     }
+    fn over_ground(&self, pose: &Pose) -> f64 {
+        let FrameId::Body(id) = pose.frame else { return f64::INFINITY };
+        let ground = self.world.body(id).filter(|b| b.ground.is_some()).map(|b| b.radius + self.world.height(id, pose.pos.normalize()));
+        ground.map_or(f64::INFINITY, |g| pose.pos.length() - g)
+    }
     fn apart(&self, a: &Pose, b: &Pose) -> f64 {
         if a.frame == b.frame {
             return a.pos.distance(b.pos);
@@ -2721,7 +2726,7 @@ impl<S: Storage> Game<S> {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }
             } else if let Some(p) = self.people.values().find(|p| p.id == id) {
-                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone() }, pose: p.pose() };
+                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true }, pose: p.pose() };
                 let seat = p.seat.clone();
                 self.send(who, spawn);
                 if let Some(s) = seat {
