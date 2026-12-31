@@ -50,7 +50,7 @@ fn every_ship_stops_at_every_other() {
                         a.pose.pos += a.vel.linear * TICK_DT;
                         b.pose.pos += b.vel.linear * TICK_DT;
                         let old = a.vel.linear;
-                        keep_apart(&world, (&mut a, sa), (&mut b, sb), Tick(t));
+                        keep_apart(&world, &AllDoors::default(), (&mut a, sa), (&mut b, sb), Tick(t));
                         met |= a.vel.linear != old;
                         assert!(depth(&a, sa, &b, sb) < 0.05, "{what}: {:.2} m deep", depth(&a, sa, &b, sb));
                         assert!(met || (a.pose.pos - b.pose.pos).z > 0.0, "{what}: went through");
@@ -80,7 +80,7 @@ fn the_lighter_ship_is_thrown_further() {
         for s in [&mut a, &mut b] {
             s.pose.pos += s.vel.linear * TICK_DT;
         }
-        keep_apart(&world, (&mut a, &light.1), (&mut b, &heavy.1), Tick(t));
+        keep_apart(&world, &AllDoors::default(), (&mut a, &light.1), (&mut b, &heavy.1), Tick(t));
     }
     assert!(a.hull < b.hull, "{} {}", a.hull, b.hull);
     assert!((a.vel.linear.z + 30.0).abs() > 5.0 * b.vel.linear.length(), "{} {}", a.vel.linear, b.vel.linear);
@@ -94,7 +94,7 @@ fn ships_inside_each_other_drift_apart() {
     let mut b = ship(&spec, DVec3::ZERO, DQuat::IDENTITY, DVec3::ZERO);
     for t in 0..3_000 {
         let was = a.pose.pos;
-        keep_apart(&world, (&mut a, &spec), (&mut b, &spec), Tick(t));
+        keep_apart(&world, &AllDoors::default(), (&mut a, &spec), (&mut b, &spec), Tick(t));
         assert!(a.pose.pos.distance(was) < 0.05);
     }
     assert!(depth(&a, &spec, &b, &spec) < 0.03 && a.hull == 1.0 && b.hull == 1.0, "{}", depth(&a, &spec, &b, &spec));
@@ -113,9 +113,9 @@ fn the_client_and_the_server_agree_about_a_docked_ship() {
     let (doors, idle) = (AllDoors::default(), PilotInput::default());
     for t in 0..120 {
         step_ship(&mut server, &idle, spec, &world, &doors, Tick(t));
-        keep_apart(&world, (&mut b, spec), (&mut server, spec), Tick(t));
+        keep_apart(&world, &AllDoors::default(), (&mut b, spec), (&mut server, spec), Tick(t));
         step_ship(&mut client, &idle, spec, &world, &doors, Tick(t));
-        stop_at_ships(&world, &mut client, spec, &others, Tick(t));
+        stop_at_ships(&world, &doors, &mut client, spec, &others, Tick(t));
         assert!(server.pose.pos.distance(client.pose.pos) < 1e-3 && (server.hull - client.hull).abs() < 1e-6, "{t}: {} {}", server.pose.pos, client.pose.pos);
     }
     assert!(server.hull < 1.0);
@@ -147,7 +147,7 @@ fn land_among(taken: bool) {
         for t in 0..30 * 90 {
             step_ship(&mut s, &input, &spec, &world, &doors, Tick(t));
             for o in &mut others {
-                keep_apart(&world, (o, &tern), (&mut s, &spec), Tick(t));
+                keep_apart(&world, &AllDoors::default(), (o, &tern), (&mut s, &spec), Tick(t));
             }
         }
         println!("{name}: hull {:.2}, feet {}, {:.1} m off", s.hull, s.telemetry.feet_down, s.pose.pos.distance(goal.pos));

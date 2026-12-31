@@ -2170,7 +2170,7 @@ impl<S: Storage> Game<S> {
             let (id, spec, b) = &mut rest[0];
             for (other, sa, a) in before {
                 let was = (a.hull, a.vel.linear, b.hull, b.vel.linear);
-                keep_apart(&self.world, (a, sa), (b, spec), self.tick);
+                keep_apart(&self.world, &self.doors, (a, sa), (b, spec), self.tick);
                 if a.hull < was.0 {
                     knocks.push((*other, was.1.distance(a.vel.linear)));
                 }

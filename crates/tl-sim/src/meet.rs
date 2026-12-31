@@ -1,6 +1,6 @@
 //! Ships against each other.
 
-use crate::hull::{balls, dented, STRIDE};
+use crate::hull::{balls, dented, stop_at_walls, AllDoors, STRIDE};
 use glam::DVec3;
 use tl_core::{FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{ShipSpec, ShipState};
@@ -83,18 +83,20 @@ fn contact(a: (&Pose, DVec3, &ShipSpec), b: (&Pose, DVec3, &ShipSpec)) -> Option
     Some(Contact { by: at - off, normal: first.1, into: 0.0f64.max(-speed.dot(first.1)) })
 }
 
-/// Moves a ship by its share of the push, and dents it.
-fn knock(s: &mut ShipState, by: DVec3, normal: DVec3, into: f64) {
+/// Moves a ship by its share of the push, and dents it. Walls have the last word.
+fn knock(world: &World, doors: &AllDoors, tick: Tick, (s, spec): (&mut ShipState, &ShipSpec), by: DVec3, normal: DVec3, into: f64) {
+    let from = s.pose;
     s.pose.pos += by;
     if into > 0.0 {
         s.vel.linear += normal * into * 1.1;
         s.vel.angular *= 0.8;
         s.hull = dented(s.hull, into);
     }
+    stop_at_walls(world, doors, s, from, spec, tick);
 }
 
 /// Keeps two ships that have both just moved out of each other. The lighter one is thrown further.
-pub fn keep_apart(world: &World, a: (&mut ShipState, &ShipSpec), b: (&mut ShipState, &ShipSpec), tick: Tick) {
+pub fn keep_apart(world: &World, doors: &AllDoors, a: (&mut ShipState, &ShipSpec), b: (&mut ShipState, &ShipSpec), tick: Tick) {
     let ((a, sa), (b, sb)) = (a, b);
     let share = match (parked(a), parked(b)) {
         (true, true) => return,
@@ -111,23 +113,23 @@ pub fn keep_apart(world: &World, a: (&mut ShipState, &ShipSpec), b: (&mut ShipSt
     let Some(c) = contact((&a.pose, a.vel.linear, sa), (&there, vel.linear, sb)) else { return };
     let back = b.pose.rot * there.rot.inverse();
     if share > 0.0 {
-        knock(a, c.by * share, c.normal, c.into * share);
+        knock(world, doors, tick, (a, sa), c.by * share, c.normal, c.into * share);
     }
     if share < 1.0 {
-        knock(b, back * -c.by * (1.0 - share), back * -c.normal, c.into * (1.0 - share));
+        knock(world, doors, tick, (b, sb), back * -c.by * (1.0 - share), back * -c.normal, c.into * (1.0 - share));
     }
 }
 
 /// [`keep_apart`] for the client, which knows of other ships only where they are. Those that stand
 /// still are as good as walls, and the server settles the rest.
-pub fn stop_at_ships(world: &World, ship: &mut ShipState, spec: &ShipSpec, others: &[Other], tick: Tick) {
+pub fn stop_at_ships(world: &World, doors: &AllDoors, ship: &mut ShipState, spec: &ShipSpec, others: &[Other], tick: Tick) {
     if parked(ship) || elsewhere(ship) {
         return;
     }
     for o in others.iter().filter(|o| o.vel.linear.length() < PARKED) {
         let Some((there, vel)) = world.change_frame(&o.pose, &o.vel, ship.pose.frame, tick) else { continue };
         if let Some(c) = contact((&ship.pose, ship.vel.linear, spec), (&there, vel.linear, o.spec)) {
-            knock(ship, c.by, c.normal, c.into);
+            knock(world, doors, tick, (ship, spec), c.by, c.normal, c.into);
         }
     }
 }
