@@ -40,6 +40,8 @@ const GLIDES: f64 = 110.0;
 const GATE_HEIGHT: f64 = 150.0;
 /// Room to keep above land on the way to a pad, metres.
 const LAND_ROOM: f64 = 130.0;
+/// The same within hovering range of it.
+const NEAR_ROOM: f64 = 35.0;
 /// Dead-engine circles round the pad: radius, and the height at which to turn in. Metres.
 const CIRCLE: f64 = 4000.0;
 const CIRCLE_EXIT: f64 = 1300.0;
@@ -346,11 +348,19 @@ fn slowest(env: &Env, w: &crate::spec::Wing, mass: f64) -> f64 {
     (2.0 * mass * env.gravity.length().max(0.5) / (env.air_density.max(1e-4) * w.area * best)).sqrt()
 }
 
-/// Least climb, m/s, that keeps the ship above the land outside the part a pad's clearance covers.
-/// Reads only the ground below and its slope, so it helps on hills but cannot see a cliff coming.
-fn over_land(state: &ShipState, env: &Env, b: &Bearing) -> f64 {
-    let Some(g) = env.ground.filter(|_| b.range > HOVER_RANGE) else { return f64::NEG_INFINITY };
+/// Least climb, m/s, that keeps the ship above the land and roofs ahead, and the fastest it may go to
+/// manage that. Without a look ahead it goes by the ground below and its slope, outside the part a
+/// pad's clearance covers.
+fn over_land(state: &ShipState, env: &Env, b: &Bearing) -> (f64, f64) {
     let level = (state.vel.linear - env.rest).reject_from_normalized(b.up);
+    // Close in, the pad's clearance has already taken the ship up.
+    let room = NEAR_ROOM + (LAND_ROOM - NEAR_ROOM) * smooth((b.range - HOVER_RANGE) / HOVER_RANGE);
+    let (climb, most) = env.around.over_land(level.length(), room);
+    (climb.max(over_slope(level, env, b)), most)
+}
+
+fn over_slope(level: DVec3, env: &Env, b: &Bearing) -> f64 {
+    let Some(g) = env.ground.filter(|_| b.range > HOVER_RANGE) else { return f64::NEG_INFINITY };
     let rise = -level.dot(g.normal) / g.normal.dot(b.up).max(0.2);
     // Uphill, aim higher the faster it comes up.
     (LAND_ROOM + rise.max(0.0) * 4.0 - g.height) * 0.3 + rise
@@ -378,15 +388,25 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
         out.assists.prevent_stall = false;
         want = want.min(jammed_speed(env));
     }
-    let want = want * smooth((facing - 0.7) / 0.25);
+    let (least, most) = over_land(state, env, b);
+    let want = want.min(most) * smooth((facing - 0.7) / 0.25);
     let over = b.height - line_height(pad, b.range);
     // Never drop faster than can be stopped above the line's lowest point.
     let safe = (2.0 * 3.0 * (b.height - pad.clearance.max(GATE_HEIGHT) * 0.6).max(0.0)).sqrt();
     let climb = (-over * 0.04).clamp(-250.0_f64.min(safe), 60.0);
-    let climb = climb.max(over_land(state, env, b).min(60.0));
+    let climb = climb.max(least.min(60.0));
+    let mass = state.mass(spec);
+    let push = thrust(state, spec) / mass;
+    let level_nose = nose.reject_from_normalized(b.up).normalize_or(b.towards);
+    let asked = level_nose * want + b.up * climb;
+    let safe = env.around.keep_clear(asked, pad.pos - state.pose.pos, b.up, push.x.min(push.z) * 0.5);
+    let (want, climb) = (safe.dot(level_nose), safe.dot(b.up).max(least.min(60.0)));
+    if safe != asked {
+        let right = level_nose.cross(b.up);
+        out.translate.x = ((safe - vel).dot(right) * 0.8 / push.x).clamp(-1.0, 1.0);
+    }
     out.translate.y = (climb / climb_range(&out.assists, env)).clamp(-1.0, 1.0);
     let ask = (want - forward) * 0.4;
-    let mass = state.mass(spec);
     if ask > 0.0 {
         let main = spec.main.thrust * state.condition.main;
         out.throttle = (ask * mass / main.max(1.0)).clamp(0.021, 1.0);
@@ -441,14 +461,17 @@ fn cruise(
     let climb = ((want_height - b.height) / ahead.max(500.0)).atan().clamp(-0.45, 0.25);
     // Up high, come down no faster than the thin air can slow the ship.
     let climb = climb.max(-(b.height * 0.006).clamp(60.0, 250.0) / speed);
-    let climb = climb.max((over_land(state, env, b) / speed).clamp(-1.0, 0.45));
+    let (least, most) = over_land(state, env, b);
+    let (higher, aside) = env.around.dodge(vel, b.up);
+    let climb = (climb + higher).clamp(-0.45, 0.45).max((least / speed).clamp(-1.0, 0.45));
     // Low down, a wide ship must not dip a wingtip into the ground.
     let room = env.ground.map_or(f64::INFINITY, |g| g.height - 25.0) / (spec.size.z * 0.5);
-    let bank = bank_to(vel, b.up, b.towards, env.gravity.length(), room.clamp(0.05, 1.0).asin().min(0.8));
+    let limit = room.clamp(0.05, 1.0).asin().min(0.8);
+    let bank = (bank_to(vel, b.up, b.towards, env.gravity.length(), limit) + aside).clamp(-limit, limit);
     out.gear_down = false;
     out.assists.landing = false;
     fly(state, spec, b.up, flow, climb, bank, out);
-    let mut want = line_speed(b.range, b.height);
+    let mut want = line_speed(b.range, b.height).min(most);
     let mass = state.mass(spec);
     let turn = speed * speed / env.gravity.length().max(1.0);
     if vel.normalize().dot(b.towards) < 0.7 && b.range < turn * 2.5 {
@@ -562,7 +585,8 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let push = thrust(state, spec);
     let brake = push.x.min(push.z) / state.mass(spec) * 0.35;
     let ease = (2.0 * brake * b.range).sqrt().min(b.range * 0.35).min(if jammed { jammed_speed(env) } else { f64::INFINITY });
-    let want = b.towards * ease;
+    let (least, most) = over_land(state, env, b);
+    let want = b.towards * ease.min(most);
 
     let over_pad = b.range < 1.5 && vel.reject_from_normalized(b.up).length() < 0.6;
     let turned = state.pose.forward().dot(pad.heading) > 0.99;
@@ -578,7 +602,8 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let gap = gate - height;
     // Only ships that can brake on their nose thrusters and pull up smartly.
     let nimble = push.z / state.mass(spec) - env.gravity.length() > 2.5 && spec.limits.turn_rate.x > 0.4;
-    if spec.wing.is_some() && nimble && !jammed && b.range < -gap * 0.3 && (-gap > DIVE_ABOVE || -gap > DIVE_ABOVE * 0.4 && -vel.dot(b.up) > LEVEL_OUT * 1.1) {
+    let clear = !env.around.below(off, b.up);
+    if clear && spec.wing.is_some() && nimble && !jammed && b.range < -gap * 0.3 && (-gap > DIVE_ABOVE || -gap > DIVE_ABOVE * 0.4 && -vel.dot(b.up) > LEVEL_OUT * 1.1) {
         dive(state, env, spec, pad, b, -gap, want, out);
         return;
     }
@@ -593,7 +618,10 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     } else {
         -(-gap * if short_of_fuel(state, spec) { 0.4 } else { 0.2 }).min(drop_speed(state, env, spec, -gap))
     } - if last { 0.9 } else { 0.0 };
-    let climb = climb.max(over_land(state, env, b).min(60.0));
+    let climb = climb.max(least.min(60.0));
+    let asked = want + b.up * climb;
+    let safe = env.around.keep_clear(asked, pad.pos + b.up * stand - state.pose.pos, b.up, brake * 1.5);
+    let (want, climb) = (safe.reject_from_normalized(b.up), safe.dot(b.up).max(least.min(60.0)));
 
     let inv = state.pose.rot.inverse();
     if ease < HOVER_SPEED && vel.reject_from_normalized(b.up).length() < HOVER_SPEED * 1.2 && height < 1500.0 {
@@ -612,6 +640,12 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     out.rotate.y = yaw_to(state, spec, b.up, face);
 }
 
+/// Where a ship stops in front of the hangar its pad is in, before it goes in through the door.
+pub fn door_gate(pad: &LandingTarget, spec: &ShipSpec) -> DVec3 {
+    let far = pad.door + spec.size.x.max(spec.size.z) * 0.5 + 20.0;
+    pad.pos + pad.heading * far + pad.up * (spec.standing_height() + DOOR_FEET)
+}
+
 /// Into a hangar, tail first, so that the nose looks out when it is down. It stops in front of the door,
 /// lines up, and only then goes in.
 fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, out: &mut PilotInput) {
@@ -625,7 +659,7 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     let side = off.reject_from_normalized(up).reject_from_normalized(ahead);
     let vel = state.vel.linear - env.rest;
     let half = spec.size.x.max(spec.size.z) * 0.5;
-    let gate = pad.door + half + 20.0;
+    let gate = (door_gate(pad, spec) - pad.pos).dot(ahead);
 
     let square = state.pose.forward().dot(ahead) > 0.998 && state.pose.up().dot(up) > 0.998;
     let lined_up = square && side.length() < DOOR_OFF && (height - DOOR_FEET).abs() < 0.5 && state.visible.gear >= 1.0;
@@ -633,7 +667,10 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     let inside = far < pad.door + half && side.length() < 3.0;
     let over_pad = far.abs() < 0.6 && side.length() < 0.6 && vel.reject_from_normalized(up).length() < 0.4;
     let beside = far < gate - 10.0;
-    let (to, most) = if inside || lined_up && far < gate + 5.0 {
+    let via = env.around.via.filter(|_| !inside);
+    let (to, most) = if let Some(v) = via {
+        (v.to - state.pose.pos, v.most.min(DOOR_SPEEDS.0))
+    } else if inside || lined_up && far < gate + 5.0 {
         (-ahead * far - side, DOOR_SPEEDS.1)
     } else if beside {
         (ahead * (gate + 20.0 - far), DOOR_SPEEDS.1 * 2.0) // beside or behind the hangar: out in front first
@@ -641,8 +678,12 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
         (ahead * (gate - far) - side, DOOR_SPEEDS.0)
     };
     let push = thrust(state, spec) / state.mass(spec) * 0.35;
-    let want = to.normalize_or_zero() * (2.0 * push.x.min(push.z) * to.length()).sqrt().min(to.length() * 0.35).min(most);
-    let climb = if over_pad {
+    let brake = push.x.min(push.z);
+    let want = to.normalize_or_zero() * (2.0 * brake * to.length()).sqrt().min(to.length() * 0.35).min(most);
+    let climb = if via.is_some() {
+        out.assists.autoland = true; // full stick climbs as fast as it goes along
+        want.dot(up)
+    } else if over_pad {
         -0.7
     } else if state.on_ground() {
         2.0 // the floor's weight took hold in the doorway, before the lift engines were up
@@ -651,9 +692,12 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     } else {
         ((DOOR_FEET - height) * 0.4).clamp(-HOVER_CLIMB, HOVER_CLIMB)
     };
+    let asked = want.reject_from_normalized(up) + up * climb;
+    let berth = pad.pos + up * spec.standing_height() - state.pose.pos;
+    let safe = if state.on_ground() { asked } else { env.around.keep_clear(asked, berth, up, brake * 1.5) };
     let inv = state.pose.rot.inverse();
-    out.translate = inv * want / HOVER_SPEED;
-    out.translate.y = climb / climb_range(&out.assists, env);
+    out.translate = inv * safe / HOVER_SPEED;
+    out.translate.y = safe.dot(up) / climb_range(&out.assists, env);
     out.translate = out.translate.clamp(DVec3::NEG_ONE, DVec3::ONE);
     // Nose first on the way there, then turned round.
     let face = if to.length() > 150.0 { to.normalize_or(ahead) } else { ahead };
@@ -701,6 +745,10 @@ fn glide(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, flo
     };
     let limit = if feet < 300.0 { 0.2 } else { 0.7 };
     let mut bank = bank_to(vel, b.up, course, gravity, limit);
+    if feet > 300.0 {
+        // Nothing to spare for a climb, but a turn costs little.
+        bank = (bank + env.around.dodge(vel, b.up).1).clamp(-limit, limit);
+    }
 
     // Speed is held with the climb angle, starting from the angle this ship glides at.
     let steady = -0.14 - 0.10 * state.visible.gear as f64;

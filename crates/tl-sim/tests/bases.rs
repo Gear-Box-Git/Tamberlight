@@ -34,7 +34,7 @@ fn put_up_over(world: &World, modules: &[ModuleLook], clear: f64) -> AllDoors {
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .unwrap();
     let built = Arc::new(base::put_up(world, pose, modules));
-    AllDoors(AllDoors::default().0, vec![Standing { id: EntityId(9), built, doors: Default::default() }])
+    AllDoors(AllDoors::default().0, vec![Standing { id: EntityId(9), built, doors: Default::default() }], Vec::new())
 }
 
 struct Walk {

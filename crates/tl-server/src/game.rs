@@ -52,10 +52,10 @@ use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
     air::Air,
     bring_in,
-    cabin::{cabin, cabin_file, Cabin, CabinDoors},
+    cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn_in, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn_in, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -2429,11 +2429,13 @@ impl<S: Storage> Game<S> {
     fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Knocks, Vec<(EntityId, wick::Event)>) {
         let tick = self.tick;
         let left: HashSet<_> = self.people.values().filter_map(|p| if let FrameId::Beside(ship) = p.foot.frame { Some(ship) } else { None }).collect();
+        let seen = self.ships_about();
         let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
         let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
             while drives.next_if(|d| d.0 < *id).is_some() {}
             (*id, s, drives.next_if(|d| d.0 == *id).map(|d| d.1))
         }).collect();
+        self.doors.2 = seen;
         let (combat, specs, world, doors) = (&self.combat, &self.specs, &self.world, &self.doors);
         let felt = each_side_by_side(ships, |(id, s, drive)| {
             if !flown.contains(&id) {
@@ -2463,6 +2465,13 @@ impl<S: Storage> Game<S> {
         let knocks = felt.iter().filter_map(|(id, knock, _)| Some((*id, (*knock)?))).collect();
         let news = felt.into_iter().filter_map(|(id, _, event)| Some((id, event?))).collect();
         (knocks, news)
+    }
+
+    /// Every ship as it is before any has moved, for those that fly themselves to keep clear of.
+    fn ships_about(&self) -> Vec<Other> {
+        let burning = |s: &ShipState| s.burn.is_some_and(|b| b.elapsed.is_some());
+        let own = self.ships.values().filter(|s| !burning(&s.state)).filter_map(|s| Some(Other { pose: s.state.pose, vel: s.state.vel, spec: ship_spec(&s.model)? }));
+        own.chain(self.combat.iter().flat_map(|c| c.about())).collect()
     }
 
     /// Keeps ships out of each other. Gives those it hurt, and how hard they were thrown.
