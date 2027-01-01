@@ -24,7 +24,7 @@ def build():
     slab(m, -30, 30, -70, -21, depth=4.0, color=0.75)
     ramp(m, -2, 40, 180, 18.0, color=0.75)
     ramp(m, 0, -70, 0, 18.0, color=0.75)
-    pad(p, m, "pad_1", 0, -47, 42, 42, "3")
+    pad(p, m, "pad_1", 0, -47, 42, 42, "1")
     kw = dict(course=1.7, wide=(1.8, 4.6), thick=(0.05, 0.18), solid=0.5)
     # long walls
     for s in (-1, 1):

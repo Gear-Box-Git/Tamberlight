@@ -424,7 +424,9 @@ fn sys_018_nobody_computer_run_sits_in_a_players_ship_whoever_attacks() {
             s.step();
             only_players(&s);
         }
-        assert!(s.hit_on(TERN) || s.hit_on(FOE), "gang {n} never fought");
+        // The Mastiff can stop a small gang before one of their shots goes home.
+        let won = raiders.iter().any(|(id, _)| s.hit_on(*id) && s.combat.systems(*id).is_none_or(|(sys, spec)| sys.status(spec) != Status::Working));
+        assert!(s.hit_on(TERN) || s.hit_on(FOE) || won, "gang {n} never fought");
         // Then one of them is beaten and taken as a prize, which makes her a player's ship.
         let Some(first) = raiders.iter().map(|r| r.0).find(|id| s.combat.npc(*id).is_some()) else { return };
         let sys = s.combat.systems_mut(first).unwrap();

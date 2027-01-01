@@ -1,4 +1,5 @@
-//! Unfinished features, each off unless the server is started with `--preview NAME`.
+//! Unfinished features, each off unless the server is started with `--preview NAME`. Those in
+//! `Preview::OPEN` are finished, and on in every world.
 //! How to add one: FEATURES.md.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -30,6 +31,9 @@ pub enum Preview {
 
 impl Preview {
     pub const ALL: [Self; 11] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals];
+
+    /// On in every world. They keep their names, so that tests can run without them and the game can ask.
+    pub const OPEN: [Self; 1] = [Self::Trade];
 
     pub fn name(self) -> &'static str {
         match self {

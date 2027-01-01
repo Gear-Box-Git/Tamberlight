@@ -311,10 +311,33 @@ impl View {
         self.world.nearest_body(self.seen_from(pose, FrameId::System)?.pos, Tick((self.now / TICK_DT) as u64))
     }
 
-    /// `corrin` finds Corrin Ring.
+    /// `corrin` finds Corrin Ring, and `12` the outpost with that number. A station goes before an outpost
+    /// that shares its first word, as Harrow refinery and Harrow pithead do.
     pub fn body_named(&self, place: &str) -> Option<u16> {
-        let named = |n: &str| n.to_lowercase().split(' ').next() == Some(place);
-        self.world.bodies().iter().find(|b| named(&b.name)).map(|b| b.id)
+        if let Ok(id) = place.parse() {
+            return self.world.body(id).map(|b| b.id);
+        }
+        let named = |b: &&Body| b.name.to_lowercase().split(' ').next() == Some(place);
+        self.world.bodies().iter().filter(named).min_by_key(|b| b.kind == Kind::Site).map(|b| b.id)
+    }
+
+    /// The way to a place on the far side of a moon, and how far along the ground: towards it over the horizon.
+    /// Nothing when it is in plain sight. Both are where to draw.
+    pub fn over_the_horizon(&self, from: Pose, to: Pose) -> Option<(DVec3, f64)> {
+        let moon = self.pulled_by(to)?;
+        let ground = self.world.body(moon).filter(|b| b.kind == Kind::Moon)?.radius;
+        let frame = FrameId::Body(moon);
+        let (a, b) = (self.seen_from(from, frame)?, self.seen_from(to, frame)?.pos);
+        let line = b - a.pos;
+        let nearest = a.pos + line * (-a.pos.dot(line) / line.length_squared().max(1.0)).clamp(0.0, 1.0);
+        // From another world the whole moon is one point, and hills are not the horizon.
+        if b.length() > ground * 1.2 || a.pos.length() > ground * 3.0 || nearest.length() > ground * 0.99 {
+            return None;
+        }
+        let up = a.pos.normalize();
+        let along = (b - up * b.dot(up)).try_normalize().unwrap_or_else(|| up.any_orthonormal_vector());
+        let (at, _) = self.draw_pose(Pose { pos: a.pos + along * 10_000.0, ..a })?;
+        Some((at, a.pos.angle_between(b) * ground + (a.pos.length() - ground).max(0.0)))
     }
 
     pub fn body_origin(body: u16) -> Pose {

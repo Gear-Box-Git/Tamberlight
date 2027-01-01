@@ -3,7 +3,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rooms, scatter
+from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rooms, scatter, step
 from ..kits.station import KIT as STATION
 from ..vantry import goods as VG
 
@@ -19,12 +19,12 @@ def garage(p):
               (6, 1, "e"): ("hw_wall_door", "door_side"), (6, 2, "n"): "hw_wall_open", (4, 2, "s"): "hw_wall"}  # the job board hangs on the last
     t = rooms(p, ["GGGGSMM", "GGGGSMM", "GGGGCCC"], X0, Z0, F, open_, {"M": "hw_floor_plate", "C": "hw_floor_walk"}, 4.0)
     z = Z0 + 12
-    t.slab("concrete", X0, X0 + 16, -0.2, 0.0, z, z + 3, bevel=0, color=0.6)
+    t.slab("concrete", X0, X0 + 16, -0.2, 0.012, z, z + 3, bevel=0, color=0.6)
     q = rx(np.degrees(np.arctan2(0.5, 3.0)))
     t.box("concrete", (16.2, 0.3, 3.1), (X0 + 8, 0.25 - 0.15, z + 1.5), q, bevel=0, color=0.6, solid=True)
     for i in range(17):
         t.box("yellow", (0.14, 0.01, 2.9), (X0 + i, 0.256, z + 1.5), q, bevel=0, color=OLD) if i % 4 == 0 else None
-    t.box("grating", (1.8, 0.25, 0.9), (X0 + 22, 0.125, z + 0.6), bevel=0.01, solid=True).box("grating", (0.9, 0.25, 1.8), (X0 + 28.6, 0.125, Z0 + 6), bevel=0.01, solid=True)
+    step(step(t, 1.8, 0.9, 0.25, (X0 + 22, 0, z + 0.6)), 0.9, 1.8, 0.25, (X0 + 28.6, 0, Z0 + 6))
     t.box("black", (9.0, 1.5, 0.14), (X0 + 8, F + 5.6, z + 0.2), bevel=0.02)
     t.text("yellow", "HARROW GARAGE", 0.75, (X0 + 8, F + 5.25, z + 0.28), depth=0.03, color=YEL, track=0.12)
     t.text("yellow", "CAFE", 0.45, (X0 + 26, F + 3.1, z + 0.2), depth=0.02, color=YEL, track=0.2)
