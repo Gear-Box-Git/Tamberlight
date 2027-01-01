@@ -28,6 +28,7 @@ fn open(disk: &MemoryStorage) -> G {
     drop(j);
     let mut g = Game::open(disk.clone(), content(), ships, 1_000).unwrap();
     g.start = Start::Flat;
+    g.data = Some(data);
     g.market = Some(MarketSpec::standard());
     for p in Preview::OPEN {
         g.turn_on(p).unwrap();
