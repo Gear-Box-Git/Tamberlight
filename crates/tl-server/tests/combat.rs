@@ -390,3 +390,28 @@ fn a_hit_holds_the_wick_and_the_dark_has_no_guns_or_shields() {
     p.run(90);
     assert!(p.tells(ANN).any(|t| matches!(t, Tell::Fired(_))), "and then she can fight again");
 }
+
+#[test]
+fn beginners_are_not_ambushed_until_their_first_job_is_done() {
+    let disk = MemoryStorage::new();
+    let mut p = Play::crewed(&disk);
+    p.run(31);
+    let ship = p.ship();
+    assert!(p.game.combat_mut().unwrap().is_spared(ship));
+    drop(p);
+    // Once they have finished one, raiders take them as they come.
+    let mut l = tl_ledger::Ledger::open(disk.clone()).unwrap();
+    let mut rows = l.records(tl_jobs::KIND_PLAYER).unwrap();
+    for (_, row) in &mut rows {
+        let mut player: serde_json::Value = serde_json::from_slice(row).unwrap();
+        player["done"] = serde_json::json!({ "medicine": 1 });
+        *row = serde_json::to_vec(&player).unwrap();
+    }
+    let records = rows.into_iter().map(|(k, r)| tl_ledger::RecordChange::put(tl_jobs::KIND_PLAYER, k, r)).collect();
+    l.commit(tl_ledger::Batch { tx: TxId(77), entries: vec![], records }).unwrap();
+    drop(l);
+    let mut p = Play::crewed(&disk);
+    p.run(31);
+    let ship = p.ship();
+    assert!(!p.game.combat_mut().unwrap().is_spared(ship));
+}

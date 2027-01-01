@@ -2354,6 +2354,7 @@ impl<S: Storage> Game<S> {
             self.clear_landings();
         }
         if tick.0.is_multiple_of(SECOND) {
+            self.spare_beginners();
             self.step_hired();
             self.step_wards();
             for i in 0..self.stations.len() {

@@ -4,7 +4,7 @@
 use crate::{after_flight, before_flight, hired::Trip, man, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Tell, To};
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{
     ship::{Assists, FlightMode, PilotInput},
     EntityId, FrameId, Pose, Tick, Velocity, TICK_DT, TICK_HZ,
@@ -210,11 +210,13 @@ pub struct Raiders {
     /// one. Those who keep winning meet harder gangs with steadier hands, and those who keep losing
     /// get an easier time.
     form: BTreeMap<EntityId, f64>,
+    /// Ships nobody ambushes. See [`Combat::spare`].
+    spared: BTreeSet<EntityId>,
 }
 
 impl Raiders {
     pub fn new(data: RaiderData) -> Self {
-        Self { asleep: vec![Tick(0); data.lairs.len()], data, loitering: BTreeMap::new(), form: BTreeMap::new() }
+        Self { asleep: vec![Tick(0); data.lairs.len()], data, loitering: BTreeMap::new(), form: BTreeMap::new(), spared: BTreeSet::new() }
     }
 }
 
@@ -259,6 +261,16 @@ impl Combat {
                 None => {}
             }
         }
+    }
+
+    /// From now on nobody comes uninvited for these ships, and for no others but these. They still meet
+    /// raiders where those live, on a job, or beside somebody who is not spared.
+    pub fn spare(&mut self, ships: impl IntoIterator<Item = EntityId>) {
+        self.raiders.spared = ships.into_iter().collect();
+    }
+
+    pub fn is_spared(&self, ship: EntityId) -> bool {
+        self.raiders.spared.contains(&ship)
     }
 
     /// Ships that are worth a raider's while.
@@ -521,7 +533,7 @@ impl Combat {
 
     fn plan_ambush(&mut self, world: &World, next_id: &mut impl FnMut() -> EntityId) {
         let Ambush { after, every, from } = self.raiders.data.ambush.clone();
-        let out_there: Vec<_> = self.prey().filter(|(_, h)| !h.sys.people.is_empty()).filter_map(|(id, h)| Some((*id, *h.track.now()?))).collect();
+        let out_there: Vec<_> = self.prey().filter(|(id, h)| !h.sys.people.is_empty() && !self.raiders.spared.contains(id)).filter_map(|(id, h)| Some((*id, *h.track.now()?))).collect();
         self.raiders.loitering.retain(|id, _| out_there.iter().any(|(o, _)| o == id));
         for (id, p) in out_there {
             // Only in open space, and one gang at a time.

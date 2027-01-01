@@ -177,6 +177,15 @@ impl<S: Storage> Game<S> {
 
     // Time
 
+    /// Once a second: nobody is ambushed before they have finished a first job, unless they are in the
+    /// test world, where people go to be.
+    pub(super) fn spare_beginners(&mut self) {
+        let Some(combat) = &mut self.combat else { return };
+        let old = |who: &AccountId| self.test.is_some() || self.jobs.player(*who).is_some_and(|p| !p.done.is_empty());
+        let met: HashSet<EntityId> = self.people.iter().filter(|(who, _)| old(who)).filter_map(|(_, p)| if let FrameId::Interior(ship) = p.foot.frame { Some(ship) } else { None }).collect();
+        combat.spare(self.ships.keys().copied().filter(|id| !met.contains(id)));
+    }
+
     pub(super) fn step_combat(&mut self) {
         let Some(mut combat) = self.combat.take() else { return };
         // Between rooms with no door in the model, the way is always open.

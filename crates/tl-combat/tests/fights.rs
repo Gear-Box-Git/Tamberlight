@@ -1132,3 +1132,21 @@ fn job_balance() {
         }
     }
 }
+
+#[test]
+fn nobody_ambushes_a_ship_that_is_spared() {
+    for spared in [true, false] {
+        let mut s = Sim::new("tern", 5);
+        s.combat.spare(spared.then_some(TERN));
+        s.step();
+        let mut came = false;
+        for _ in 0..3600 {
+            s.secs(1.0);
+            came |= s.combat.npcs().next().is_some();
+            if came {
+                break;
+            }
+        }
+        assert_eq!(came, !spared);
+    }
+}
