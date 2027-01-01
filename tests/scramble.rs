@@ -583,7 +583,7 @@ fn riders_close_behind_the_door_do_not_keep_a_lift_waiting() {
     for (n, (z, leaves)) in [(1.265, false), (1.265 - 0.35, true)].into_iter().enumerate() { // the leaves slide 1.265 m from the middle of the car
         let spot = |x: f64, z: f64| Pose { pos: from.floor.pos + from.floor.rot * DVec3::new(x, 0.0, z), ..from.floor };
         let (at, beside) = (spot(-0.35, z), spot(0.35, 1.265 - 0.35));
-        let mut ask = |g: &mut Game<MemoryStorage>, k: u128, point: &str| {
+        let ask = |g: &mut Game<MemoryStorage>, k: u128, point: &str| {
             g.move_person(account(0), from.floor);
             g.request(account(0), TxId(900 + 10 * n as u128 + k), Action::Interact { target, point: point.into() }).unwrap();
         };
