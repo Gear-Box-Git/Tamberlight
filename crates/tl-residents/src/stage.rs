@@ -64,6 +64,23 @@ pub enum How {
     Lie,
 }
 
+/// What somebody who stands is busy with. Two who face each other talk instead. For show only:
+/// `client/places/manners.gd` draws it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum Busy {
+    /// Arms folded, a hand on a hip, a look round.
+    #[default]
+    Wait,
+    /// At the slate on their arm.
+    Read,
+    /// A mug in hand.
+    Drink,
+    /// Both hands at something about 1 m high, 0.4 m in front of them.
+    Work,
+    /// Against a wall 0.36 m behind them.
+    Lean,
+}
+
 fn whole() -> f64 {
     1.0
 }
@@ -188,6 +205,9 @@ pub struct Looks {
     pub dye: String,
     #[serde(default)]
     pub home: Option<Spot>,
+    /// What they do there.
+    #[serde(default)]
+    pub busy: Busy,
 }
 
 #[derive(Clone, Debug)]

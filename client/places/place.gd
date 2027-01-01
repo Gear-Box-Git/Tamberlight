@@ -7,6 +7,7 @@ signal point_moved(point: String, open: float)
 signal finished  ## Everything is there. Only `build_slowly` takes long enough to wait for.
 
 const DIR := "res://assets/places/"
+const ROUNDS := "res://places/rounds.json"  ## Who walks about in the places whose own files name nobody.
 const QUALITY := "res://ui/settings/quality.gd"  ## The player's graphics settings.
 ## Copies of a piece are drawn in blocks this wide, so unseen blocks are skipped. Blocks are wider far out.
 const CELL := 48.0
@@ -98,7 +99,12 @@ func build() -> void:
 
 
 static func _read(of: String) -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string(DIR + of + ".json"))
+	var out: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + of + ".json"))
+	if not out.has("residents"):
+		var rounds: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ROUNDS))
+		if rounds.has(of):
+			out.residents = rounds[of]
+	return out
 
 
 ## Reads the files on other threads, so that nobody notices.

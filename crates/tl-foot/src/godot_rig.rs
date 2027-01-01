@@ -6,7 +6,7 @@
 
 use crate::{
     anim::{
-        self, AnimInput, Animator, Blink, Bone, Down, Grasp, Grip, Gun, Hold, Hurt, Loading, Rig, Shells, Sleeve, ToolPose,
+        self, AnimInput, Animator, Blink, Bone, Doing, Down, Grasp, Grip, Gun, Hold, Hurt, Manner, Loading, Rig, Shells, Sleeve, ToolPose,
         BONES,
     },
     Ladder,
@@ -124,6 +124,7 @@ pub struct PersonRig {
     gun: Option<Gun>,
     down: Down,
     hurt: Hurt,
+    manner: Manner,
     /// Where the hand tool and the slate go.
     mounts: Option<[Gd<Node3D>; 4]>,
     wings: Vector2,
@@ -494,6 +495,17 @@ impl PersonRig {
             .unwrap_or(&Down::Up);
     }
 
+    /// What they do with themselves while they stand, and a number of their own, so that no two do it
+    /// together. 0 nothing, for a player; 1 waiting; 2 speaking and 3 listening to somebody in front of
+    /// them; 4 working on the slate on their arm; 5 drinking from what hangs on `tool_mount`; 6 both hands at
+    /// something 1 m high and 0.4 m in front; 7 back against a wall 0.36 m behind;
+    /// 8 speaking with that mug in hand.
+    #[func]
+    pub fn set_manner(&mut self, seed: i64, doing: i32) {
+        self.manner.seed = seed as u32;
+        self.manner.doing = *Doing::ALL.get(doing as usize).unwrap_or(&Doing::Nothing);
+    }
+
     /// True from the start of a fall until back on their feet.
     #[func]
     pub fn is_down(&self) -> bool {
@@ -656,6 +668,10 @@ impl PersonRig {
             gun: self.gun,
             down: self.down,
             hurt: self.hurt,
+            manner: Manner {
+                calm: if self.first_person { 1.0 } else { self.manner.calm },
+                ..self.manner
+            },
         };
         let shown = d3(m.pos + self.lag);
         let ground = self.ground();

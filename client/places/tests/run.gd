@@ -16,7 +16,15 @@ func _initialize() -> void:
 			for r: Dictionary in data.get("residents", []):
 				people += 1
 				_round(file, r)
+	var rounds: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Place.ROUNDS))
+	for of: String in rounds:
+		check(FileAccess.file_exists(Place.DIR + of + ".json"), "there is a place %s to walk in" % of)
+		check(Place._read(of).residents.size() > 0, "%s has people" % of)
+		for r: Dictionary in rounds[of]:
+			people += 1
+			_round(of, r)
 	check(people > 0, "found people")
+	_manners()
 	await process_frame
 	_ring()
 	_shades()
@@ -185,3 +193,29 @@ func _round(file: String, r: Dictionary) -> void:
 	check(step < (r.speed + 0.05) * DT, "%s jumps %.2f m" % [who, step])
 	check(turn < 6.0 * DT, "%s turns %.0f degrees at once" % [who, rad_to_deg(turn)])
 	check(slide < 0.6, "%s slides at %.2f m/s" % [who, slide])
+
+
+## Two who stand face to face talk in turn, and everybody has something to do.
+func _manners() -> void:
+	var at: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY, Vector3.ZERO), Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -1.3)),  # face to face
+		Transform3D(Basis.IDENTITY, Vector3(1.0, 0, 0)), Transform3D(Basis(Vector3.UP, PI), Vector3(1, 0, -4)),  # side by side with them, and too far off
+	]
+	check(Manners.pairs(at) == PackedInt32Array([1, 0, -1, -1]), "only the two face to face talk: %s" % Manners.pairs(at))
+	for busy: int in [Manners.Doing.WAIT, Manners.Doing.READ, Manners.Doing.DRINK]:
+		var spoke := [0, 0]
+		for t in 600:
+			var a := Manners.talk(7, true, busy, t)
+			var b := Manners.talk(7, false, busy, t)
+			var says := [a, b].map(func(d: int) -> bool: return d in [Manners.Doing.SPEAK, Manners.Doing.TOAST])
+			check(not (says[0] and says[1]), "only one speaks at a time")
+			check((busy == Manners.Doing.DRINK) == (a in [Manners.Doing.DRINK, Manners.Doing.TOAST]), "a mug stays in the hand")
+			for k in 2:
+				spoke[k] += int(says[k])
+		check(spoke.min() > 120 and spoke.max() < 480, "both get to speak: %s" % [spoke])
+	for who in 2:  # the two at the ends of a stop: busy in the middle, hands empty before they go
+		var p := Residents.plan({"stops": [[who, 0, 0, 12, 0], [5, 0, 0, 12, 90]], "speed": 1.3})
+		for s: Dictionary in p.steps:
+			if s.kind == "stand":
+				check(Residents.pose(p, s.start + s.seconds - 0.5 - p.phase).doing == Manners.Doing.WAIT, "hands are empty before they set off")
+	check(Residents.pose(Residents.plan({"stops": [[0, 0, 0, 0, 0]], "speed": 1.0}), 3.0).doing == Manners.Doing.READ, "somebody who never walks has work")
