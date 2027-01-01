@@ -31,6 +31,9 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return []
 	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
 		return [_hint("tower", "Call for a tow")]
+	match s.combat.get("clamp"):
+		"ready": return [_hint("missile", "Clamp on to her")]
+		"held": return [_hint("missile", "Let go of her")]
 	var power := _power(s.combat)
 	if not power.is_empty():
 		return power

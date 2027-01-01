@@ -12,6 +12,7 @@ var ui: UiRoot
 var entities: Node3D
 var sparks := CombatSparks.new()
 var fires := CombatFires.new()
+var clamps := CombatClamps.new()
 ## Missile id to the time since its last puff of trail.
 var missiles: Dictionary[int, float] = {}
 ## The combat part of what the game says about us. Empty while there is none.
@@ -34,6 +35,8 @@ func _init(root: UiRoot, all: Node3D) -> void:
 	entities = all
 	add_child(sparks)
 	add_child(fires)
+	add_child(clamps)
+	clamps.root = self
 	_edge.shader = preload("res://combat/shaders/edge.gdshader")
 
 
@@ -64,6 +67,7 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	state = ui.state.combat if ui.state.connected else {}
 	_origin = Game.true_place(Vector3.ZERO)
+	clamps.step(dt) # also for people outside, who have no reports
 	if state.is_empty():
 		return
 	for id: int in entities.ships.keys() + missiles.keys():
@@ -101,6 +105,9 @@ func on_news(e: Dictionary) -> void:
 		e["new"] = true
 		_looks[e["ship"]] = e
 		return
+	if e["type"] == "Prize":
+		clamps.on_news(e)
+		return
 	if e.has("ship") and not _where.has(e["ship"]):
 		return # not placed here yet
 	match e["type"]:
@@ -109,7 +116,7 @@ func on_news(e: Dictionary) -> void:
 		"Happened": _happened(e)
 		"Decoy": _decoy(e["ship"])
 		"Says": ui.state.said.emit({"who": e["who"], "text": e["text"], "kind": "speech", "channel": "Radio"})
-		"Away": ui.state.notice.emit(e["text"], e["tone"])
+		"Away", "Sold": ui.state.notice.emit(e["text"], e["tone"])
 		"MissileGone":
 			if missiles.has(e["id"]):
 				var at: Vector3 = Game.transform_of(e["id"]).origin
@@ -343,8 +350,12 @@ func _buttons() -> void:
 		var near := _next()
 		if near >= 0:
 			_mark(near)
+	# The missile button works the clamps when there is nothing to fire at.
+	var clamp: Variant = state.get("clamp")
+	if state["role"] == "Pilot" and Input.is_action_just_pressed("missile") and (clamp == "ready" or clamp == "held" and not _fighting()):
+		Game.ship_order({"type": "Clamp" if clamp == "ready" else "LetGo"})
 	# One button for both: whichever is locked, the quick ones first.
-	if Input.is_action_just_pressed("missile") and state["missiles"] + state.get("tubes", 0) > 0:
+	elif Input.is_action_just_pressed("missile") and state["missiles"] + state.get("tubes", 0) > 0:
 		Game.ship_order({"type": "Torpedo" if tube_next(state) else "Missile"})
 	if Input.is_action_just_pressed("seat_torpedo") and state.get("tubes", 0) > 0:
 		Game.ship_order({"type": "Torpedo"})
@@ -356,6 +367,11 @@ func _buttons() -> void:
 		Game.ship_order({"type": "Order", "value": {"type": "Preset", "value": "Work" if state.get("preset") == "Fight" else "Fight"}})
 	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})
+
+
+## Whether the marked ship is one to shoot at.
+func _fighting() -> bool:
+	return state["contacts"].any(func(c: Dictionary) -> bool: return c["id"] == state["target"] and c["status"] == "Working" and not c.get("prize", false))
 
 
 ## Whether the pilot's missile button lets go a torpedo.
@@ -372,7 +388,7 @@ func _next(honest_too := false) -> int:
 	var cam := get_viewport().get_camera_3d()
 	var all: Array = state["contacts"].filter(func(c: Dictionary) -> bool: return c["raider"] and c["status"] != "Destroyed")
 	if all.is_empty() and honest_too: # only when asked for by name, so that nobody fires on one by mistake
-		all = state["contacts"].filter(func(c: Dictionary) -> bool: return c.get("trader", false) and c["status"] == "Working")
+		all = state["contacts"].filter(func(c: Dictionary) -> bool: return c.get("trader", false) and c["status"] == "Working" or c.get("prize", false))
 	if cam == null or all.is_empty():
 		return -1
 	var off := func(c: Dictionary) -> float: return (-cam.global_basis.z).angle_to(c["position"] - cam.global_position)
