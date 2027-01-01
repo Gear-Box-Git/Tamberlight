@@ -10,8 +10,6 @@ use tl_market::ships::{ships, BACK};
 
 /// The port of the seller, by its place in `stations`.
 const HERE: usize = 0;
-/// How near a ship has to be to whoever is stopped for a marshal to scan it, metres.
-const SCAN: f64 = 150.0;
 /// A job with no more minutes than this is taken where it starts: flying there first would use them up.
 const HURRY: u32 = 45;
 
@@ -173,22 +171,5 @@ impl<S: Storage> Game<S> {
         for c in offers {
             c.notes.extend(self.too_late(who, &c.key).or_else(|| self.too_small(who, &c.key)));
         }
-    }
-
-    /// Whether someone carries goods that are not theirs to have, or has them in a ship of theirs that is
-    /// here: the load of a job outside the law, or a crate of somebody who is neither a friend nor in their crew.
-    pub(super) fn hot_goods(&self, on: EntityId) -> bool {
-        let Some((&who, person)) = self.people.iter().find(|(_, p)| p.id == on) else { return false };
-        let at = person.pose();
-        let friends = |owner| self.circles.as_ref().is_some_and(|c| c.social().friends(who, owner) || c.crew(who).contains(&owner));
-        let near = |id: &EntityId, s: &Ship| at.frame == FrameId::Interior(*id) || (at.frame == s.state.pose.frame && at.pos.distance(s.state.pose.pos) < SCAN);
-        let ships = self.ships.iter().filter(|(id, s)| (s.owner == who || s.pilot == Some(who)) && near(id, s)).map(|(_, s)| Place::Ship(s.item));
-        ships.chain([Place::Hands(who)]).any(|place| {
-            self.jobs.ledger().items_at(&place).any(|item| match self.jobs.item(item).map(|i| &i.kind) {
-                Some(tl_jobs::ItemKind::Crate { job: Some(job), .. }) => self.jobs.job(*job).and_then(|j| self.jobs.content().def(&j.def)).is_some_and(|d| d.illegal),
-                Some(tl_jobs::ItemKind::Crate { .. }) => self.jobs.ledger().holder(item).is_some_and(|h| h.owner != who && !friends(h.owner)),
-                _ => false,
-            })
-        })
     }
 }
