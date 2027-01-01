@@ -3191,9 +3191,9 @@ impl<S: Storage> Game<S> {
             self.jolt(id, speed);
         }
         // Or it slid on to its pad after touching the floor beside it, and has come to rest.
-        let slid = down && !touched && self.ships[&id].at.is_none() && self.tick.0.is_multiple_of(10) && speed_over.distance(env.rest) < AT_REST;
+        let slid = down && self.ships[&id].at.is_none() && self.tick.0.is_multiple_of(10) && speed_over.distance(env.rest) < AT_REST;
         if touched || slid {
-            let on = |s: &Station| s.pad_under(&self.world, &pose, self.tick);
+            let on = |s: &Station| s.pad_under(&self.world, &pose, self.tick).filter(|_| slid || at.is_some() || s.down_at_once(&self.world, &pose, self.tick));
             if let Some((i, pad)) = self.stations.iter().enumerate().find_map(|(i, s)| Some((i, on(s)?))) {
                 self.touch_down(id, i, pad);
             }
