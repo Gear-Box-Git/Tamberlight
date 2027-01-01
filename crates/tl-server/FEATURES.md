@@ -118,6 +118,10 @@ Known limits: nobody moves to another copy of the star system while this is on. 
 
 `tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other and have not blocked each other. A rule about who may hear whom goes in that function. Sound is never kept.
 
+## Events in the towns
+
+`src/events.rs` looks every ten seconds at the shops, the people's mood and the ships lost, and starts what `data/events/events.ron` says follows from it. It never pays anyone: its jobs are paid by the board as others are. A new kind is a row there, its job a row in `jobs.ron`, and its name a line in `data/events/README.md`. When something of yours ends a ship's voyage or beats raiders, call `Deals::ship_lost` or `Deals::raiders_beaten`.
+
 ## Tests that every feature needs
 
 - With the feature off, nothing changes: the tests in `tests/game.rs` pass untouched.

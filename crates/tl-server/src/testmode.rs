@@ -108,6 +108,15 @@ impl<S: Storage> Game<S> {
                 }
                 done("test skip", self.jobs.skip(ctx, id))
             }
+            TestAsk::Event { kind } => {
+                let place = self.streets().port(who).and_then(crate::deals::market_of).unwrap_or("vantry");
+                let (now, mut begun) = (self.now, false);
+                self.with_events(|d, jobs, _, here| {
+                    begun = d.want_event(jobs, &kind, place, here, now)?;
+                    Ok(())
+                });
+                if begun { Ok(()) } else { Err(Refusal::Invalid) }
+            }
             TestAsk::Hour(hour) => self.wait_until(who, hour),
             TestAsk::Safe { on } => {
                 test.safe = on;

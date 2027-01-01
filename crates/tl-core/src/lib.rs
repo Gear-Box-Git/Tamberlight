@@ -6,6 +6,7 @@
 pub mod animal;
 pub mod fight;
 pub mod deal;
+pub mod event;
 pub mod frame;
 pub mod id;
 pub mod make;

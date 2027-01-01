@@ -197,6 +197,19 @@ impl Population {
         (work / posts).min(1.0)
     }
 
+    /// The average mood at a place, 0 to 100. `None` where nobody lives.
+    pub fn mood(&self, setting: &Setting, place: &str) -> Option<f64> {
+        let (sum, n) = self.people.iter().filter(|r| r.place(setting).id == place).fold((0u32, 0u32), |(s, n), r| (s + u32::from(r.mood), n + 1));
+        (n > 0).then(|| f64::from(sum) / f64::from(n))
+    }
+
+    /// Something happened that everyone at a place is glad or sorry about.
+    pub fn cheer(&mut self, setting: &Setting, place: &str, by: i32) {
+        for r in self.people.iter_mut().filter(|r| r.place(setting).id == place) {
+            r.mood = (i32::from(r.mood) + by).clamp(0, 100) as u8;
+        }
+    }
+
     /// One day passes. Calling it twice for the same day would age people twice, so the caller
     /// saves the day it last ran along with the result.
     pub fn day(&mut self, setting: &Setting, day: u32, supply: &Supply) -> Vec<Move> {

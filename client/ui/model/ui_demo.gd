@@ -65,6 +65,16 @@ static func wick(warmed := 0.0, trouble := "") -> Dictionary:
 		"distance": 9.2e7, "cost": 28.0, "warmed": warmed, "off_line": 0.2 if warmed > 0.2 else 14.0, "state": "warming" if warmed > 0.0 else "align"}
 
 
+static func news() -> Dictionary:
+	return {"open": true, "events": [
+		{"place": "Vantry", "title": "Cold medicine for Vantry", "about": "Vantry is running out of cold medicine. The shop pays well for it, and the whole town is watching the shelf.",
+			"helps": "Sell cold medicine at the port. Everybody's loads count together.", "so_far": "2.5 of 4 tonnes", "share": 0.625, "until": 3000.0, "over": false, "well": false},
+		{"place": "Corrin Ring", "title": "Raiders on the way to Corrin Ring", "about": "Ships bound for Corrin Ring have been lost, and the freighter captains want somebody to do something.",
+			"helps": "Beat raiders, or drive them off. It counts wherever you find them.", "so_far": "1 of 3 raiders", "share": 0.333, "until": 1100.0, "over": false, "well": false},
+		{"place": "Vantry", "title": "Market evening at Vantry", "about": "", "helps": "", "so_far": "4 of 4 tonnes", "share": 1.0, "until": -5400.0, "over": true, "well": true},
+		{"place": "Corrin Ring", "title": "The strike at Corrin Ring", "about": "", "helps": "", "so_far": "1 of 12 tonnes", "share": 0.083, "until": -9000.0, "over": true, "well": false}]}
+
+
 ## In the shape that crates/tl-client/src/deals.rs makes. Prices are the opening ones.
 static func deals() -> Dictionary:
 	var shelf := func(good: String, name: String, stock: int, here: int, there: Variant) -> Dictionary:

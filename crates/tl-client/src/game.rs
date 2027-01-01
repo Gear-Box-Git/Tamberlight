@@ -1,6 +1,7 @@
 use crate::combat::Combat;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
+use crate::events::Events;
 use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
@@ -73,6 +74,9 @@ pub struct Game {
     tales: Tales,
     /// `Tales::shown`, made once for each change.
     tales_shown: VarDictionary,
+    events: Events,
+    /// `Events::shown`, made once for each change.
+    events_shown: VarDictionary,
     nav: Nav,
     combat: Combat,
     buildings: Buildings,
@@ -702,6 +706,7 @@ impl Game {
         state.set("deals", &self.deals_shown);
         state.set("social", &self.friends_shown);
         state.set("story", &self.tales_shown);
+        state.set("news", &self.events_shown);
         state
     }
 }
@@ -743,6 +748,8 @@ impl Game {
         self.friends_shown = VarDictionary::new();
         self.tales.forget();
         self.tales_shown = VarDictionary::new();
+        self.events = Events::default();
+        self.events_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.combat = Combat::default();
         self.buildings = Buildings::default();
@@ -838,6 +845,13 @@ impl Game {
             }
             ToClient::Event(GameEvent::Local(news)) => {
                 if let Some(now) = self.tales.hear_local(news) {
+                    self.signals().event().emit(&to_dict(&now));
+                }
+            }
+            ToClient::Event(GameEvent::World(news)) => {
+                let now = self.events.hear(news, self.view.now());
+                self.events_shown = to_dict(&self.events.shown());
+                if let Some(now) = now {
                     self.signals().event().emit(&to_dict(&now));
                 }
             }

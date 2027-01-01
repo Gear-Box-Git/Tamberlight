@@ -448,23 +448,70 @@ impl Market {
         let f = self.spec.freight.clone();
         while self.shipments.len() < f.ships {
             let Some((from, to, good, kg)) = self.best_run() else { break };
-            let shelf = self.shelf(from, &good).expect("found there").clone();
-            let stock = self.places[from].stock[&good];
-            let paid = shelf.worth_up(stock - kg, stock);
-            *self.places[from].stock.get_mut(&good).unwrap() -= kg;
-            self.places[from].till += paid;
-            pay(out, world(), till(&self.spec.places[from].key), paid);
-            carry(out, warehouse(&self.spec.places[from].key), freight(), &good, kg);
-            self.shipments.push(Shipment {
-                id: self.next_shipment,
-                good,
-                kg,
-                from: self.spec.places[from].key.clone(),
-                to: self.spec.places[to].key.clone(),
-                arrives: self.minute + f.trip_minutes,
-            });
-            self.next_shipment += 1;
+            self.set_off(from, to, good, kg, out);
         }
+    }
+
+    fn set_off(&mut self, from: usize, to: usize, good: String, kg: i64, out: &mut Vec<Entry>) {
+        let shelf = self.shelf(from, &good).expect("found there").clone();
+        let stock = self.places[from].stock[&good];
+        let paid = shelf.worth_up(stock - kg, stock);
+        *self.places[from].stock.get_mut(&good).unwrap() -= kg;
+        self.places[from].till += paid;
+        pay(out, world(), till(&self.spec.places[from].key), paid);
+        carry(out, warehouse(&self.spec.places[from].key), freight(), &good, kg);
+        self.shipments.push(Shipment {
+            id: self.next_shipment,
+            good,
+            kg,
+            from: self.spec.places[from].key.clone(),
+            to: self.spec.places[to].key.clone(),
+            arrives: self.minute + self.spec.freight.trip_minutes,
+        });
+        self.next_shipment += 1;
+    }
+
+    // What events do to a shop: see `tl-server/src/events.rs`.
+
+    /// A freighter flies for its people's sake, not for the price, from whoever has the most to spare. It takes
+    /// nobody below three quarters of normal and no more than `kg`. `None` if nobody has enough to be worth the trip.
+    pub fn send(&mut self, to: &str, good: &str, kg: i64) -> Result<Option<Vec<Entry>>, MarketError> {
+        let b = self.index(to)?;
+        let shelf = self.shelf(b, good)?;
+        let free = shelf.room - self.places[b].stock[good] - self.incoming(to, good);
+        let spare = |a: usize| self.shelf(a, good).ok().map(|s| self.places[a].stock[good] - s.stock * 3 / 4);
+        let most = (0..self.places.len()).filter(|a| *a != b).filter_map(|a| Some((spare(a)?, a))).max();
+        let Some((kg, from)) = most.map(|(s, a)| (s.min(kg).min(free), a)).filter(|(kg, _)| *kg >= 100) else { return Ok(None) };
+        let mut out = vec![];
+        self.set_off(from, b, good.into(), kg, &mut out);
+        Ok(Some(out))
+    }
+
+    /// People buy this much more than they use, as far as there is any.
+    pub fn run_down(&mut self, place: &str, good: &str, kg: i64) -> Result<Vec<Entry>, MarketError> {
+        let i = self.index(place)?;
+        let shelf = self.shelf(i, good)?;
+        let stock = self.places[i].stock[good];
+        let kg = kg.clamp(0, stock);
+        let paid = shelf.worth_down(stock - kg, stock);
+        *self.places[i].stock.get_mut(good).unwrap() -= kg;
+        self.places[i].till += paid;
+        let mut out = vec![];
+        carry(&mut out, warehouse(place), world(), good, kg);
+        pay(&mut out, world(), till(place), paid);
+        self.empty_till(i, &mut out);
+        Ok(out)
+    }
+
+    /// This much goes bad on the shelf, and nobody is paid for it.
+    pub fn spoil(&mut self, place: &str, good: &str, kg: i64) -> Result<Vec<Entry>, MarketError> {
+        let i = self.index(place)?;
+        self.shelf(i, good)?;
+        let kg = kg.clamp(0, self.places[i].stock[good]);
+        *self.places[i].stock.get_mut(good).unwrap() -= kg;
+        let mut out = vec![];
+        carry(&mut out, warehouse(place), world(), good, kg);
+        Ok(out)
     }
 
     /// The run with the best return for its price, if any clears the cost of flying.

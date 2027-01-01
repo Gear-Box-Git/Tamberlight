@@ -379,7 +379,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Fight(f) => fight_sizes_ok(f),
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
-        Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. } | TestAsk::Job { key }) => key.len() <= MAX_POINT,
+        Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. } | TestAsk::Job { key } | TestAsk::Event { kind: key }) => key.len() <= MAX_POINT,
         Action::Test(TestAsk::Arm { guns }) => guns.len() <= 3 && guns.iter().all(|g| g.len() <= MAX_POINT),
         Action::Test(TestAsk::Story { story, chapter }) => story.len() <= MAX_LABEL && chapter.len() <= MAX_LABEL,
         Action::Social(ask) => social_ok(ask),

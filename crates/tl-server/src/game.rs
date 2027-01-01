@@ -717,6 +717,12 @@ impl<S: Storage> Game<S> {
                 self.animals = Some(Animals::open(data, &self.world, notes)?);
             }
         }
+        // Events need both the shops and the people, whichever comes first.
+        if let (Some(d), Some(_), Some(data)) = (&mut self.deals, &self.residents, &self.data) {
+            if d.events().is_none() {
+                d.open_events(&mut self.jobs, data)?;
+            }
+        }
         self.previews.push(preview.name().into());
         Ok(())
     }
@@ -849,10 +855,51 @@ impl<S: Storage> Game<S> {
         let town = Streets { near, stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() };
         let deals = self.deals.as_mut()?;
         let r = f(deals, &mut self.jobs, &town);
+        let world = deals.events.as_mut().map(|e| std::mem::take(&mut e.out)).unwrap_or_default();
         for (to, news) in deals.take_out() {
             self.send(to, ToClient::Event(GameEvent::Deal(news)));
         }
+        for (to, news) in world {
+            self.send(to, ToClient::Event(GameEvent::World(news)));
+        }
         Some(r)
+    }
+    /// Everyone playing, and the market of the port they are at.
+    fn at_markets(&self) -> Vec<(AccountId, Option<&'static str>)> {
+        let town = self.streets();
+        self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, _)| (*a, town.port(*a).and_then(crate::deals::market_of))).collect()
+    }
+    /// Looks at how the world is doing. `f` is what to do about it.
+    fn with_events(&mut self, f: impl FnOnce(&mut Deals, &mut Jobs<S>, &mut Residents, &[(AccountId, Option<&str>)]) -> Result<(), JobError>) {
+        if self.deals.as_ref().is_none_or(|d| d.events().is_none()) {
+            return;
+        }
+        let here = self.at_markets();
+        let Some(mut residents) = self.residents.take() else { return };
+        let done = self.with_deals(|d, jobs, _| f(d, jobs, &mut residents, &here));
+        self.residents = Some(residents);
+        if let Some(Err(e)) = done {
+            log("events", e);
+        }
+        if self.deals.as_mut().and_then(|d| d.events.as_mut()).is_some_and(|e| std::mem::take(&mut e.boards)) {
+            for (who, _) in here {
+                self.send_screen(who);
+            }
+        }
+    }
+    /// These three are for tests: what fighting and bad times do, without waiting for them.
+    pub fn lose_a_ship(&mut self, place: &str) {
+        let now = self.now;
+        self.with_events(|d, jobs, _, _| d.ship_lost(jobs, place, now));
+    }
+    pub fn beat_a_raider(&mut self, crew: &[AccountId]) {
+        self.with_events(|d, jobs, _, _| d.raiders_beaten(jobs, crew));
+    }
+    pub fn upset(&mut self, place: &str, by: i32) {
+        if let Some(r) = &mut self.residents {
+            let (people, _) = r.cheered(place, by);
+            r.adopt(people);
+        }
     }
     fn deal(&mut self, who: AccountId, ctx: Ctx, ask: DealAsk) -> Result<(), Refusal> {
         if self.deals.is_none() {
@@ -1234,6 +1281,10 @@ impl<S: Storage> Game<S> {
             r.left(who);
         }
         self.pass_on_stories();
+        self.with_events(|d, jobs, _, _| {
+            d.events.iter_mut().for_each(|e| e.joined(jobs.content(), who));
+            Ok(())
+        });
         self.tell_who_is_here(who, if was_here { Coming::Again } else { Coming::Joined });
         Ok(you)
     }
@@ -2431,6 +2482,9 @@ impl<S: Storage> Game<S> {
                 log("parties", e);
             }
             self.end_loans();
+            if tick.0.is_multiple_of(crate::events::EVERY * SECOND) {
+                self.with_events(|d, jobs, residents, here| d.step_events(jobs, residents, here, now));
+            }
         }
         if tick.0.is_multiple_of(SECOND / 2) {
             self.find_crates();
@@ -2652,8 +2706,9 @@ impl<S: Storage> Game<S> {
 
     fn greet(&mut self, who: AccountId, whom: u32) -> Result<(), Refusal> {
         let v = self.visitor(who, &[]).ok_or(Refusal::Gone)?;
+        let events = self.deals.as_ref().and_then(Deals::events).map(|e| e.talk()).unwrap_or_default();
         let residents = self.residents.as_mut().ok_or(Refusal::Invalid)?;
-        residents.greet(&self.world, self.tick, &v, whom)?;
+        residents.greet(&self.world, self.tick, &v, whom, &events)?;
         self.pass_on_residents();
         Ok(())
     }
@@ -2902,6 +2957,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
         records.extend(self.residents.as_mut().and_then(Residents::records));
+        records.extend(self.deals.as_ref().and_then(Deals::events).map(|e| e.record()));
         records.extend(self.animals.iter_mut().flat_map(Animals::records));
         let now = self.now;
         records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));

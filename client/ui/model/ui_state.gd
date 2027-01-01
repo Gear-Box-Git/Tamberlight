@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "news", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -98,6 +98,11 @@ var social := {}
 ## The stories, as crates/tl-client/src/tales.rs makes it: "open" once the server has them switched on,
 ## then "following", "seeking" and "stories".
 var story := {}
+## Events that everyone has a part in, as crates/tl-client/src/events.rs makes them: "open" once the server has
+## them, and "events", those that are on first: {"place", "title", "about", "helps", "so_far", "share": 0..1,
+## "until": by `time`, when it ends or ended, "over", "well"}.
+var news := {}
+var time := 0.0 ## the server's, seconds
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -135,6 +140,7 @@ func take(from: Dictionary) -> void:
 			"making": changed.emit("making")
 			"social": changed.emit("social")
 			"story": changed.emit("story")
+			"news": changed.emit("news")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
 
