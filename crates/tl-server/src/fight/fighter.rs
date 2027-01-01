@@ -523,7 +523,7 @@ mod tests {
             assert!(slower <= 0.4, "{guns:?} make a person {:.0}% slower", slower * 100.0);
             for g in &guns {
                 let spec = cat.gun(g).unwrap();
-                assert!(kit.pouch.rounds(spec.ammo) >= u32::from(spec.capacity), "{g} has next to nothing to fire");
+                assert!(kit.pouch.rounds(spec.ammo) >= spec.capacity, "{g} has next to nothing to fire");
             }
         }
     }
