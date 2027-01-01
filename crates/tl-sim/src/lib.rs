@@ -6,6 +6,7 @@
 
 pub mod air;
 mod alongside;
+mod avoid;
 mod burn;
 pub mod base;
 pub mod cabin;
@@ -30,10 +31,11 @@ mod suit;
 pub mod wick;
 
 pub use alongside::{alongside, Alongside};
+pub use avoid::round_about;
 pub use burn::{clear_burn, is_round, plot_burn, plot_burn_in, plot_burn_over, plot_course, Course};
 pub use docks::{dock_target, mated, ports, ship_docks, Mated, Port, ShipDock};
 pub use frames::{change_ship_frame, frame_for, give_pad, pad_frame};
-pub use hull::{balls, caught_in, ship_in_way, AllDoors, Standing};
+pub use hull::{balls, caught_in, room_round, ship_in_way, AllDoors, Standing};
 pub use meet::{keep_apart, stop_at_ships, Other, Whereabouts};
 pub use own::Own;
 pub use person::{bring_in, first_hit, leave_seat, make_room, people_agree, seat_pose, step_in, step_person, Aboard, Around};

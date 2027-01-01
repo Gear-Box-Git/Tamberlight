@@ -188,7 +188,7 @@ impl Pilot {
         });
         let burn = s.burn.map_or_else(|| json!({}), |b| {
             let gone = b.elapsed.unwrap_or(0.0);
-            let off = s.pose.forward().angle_between(b.direction());
+            let off = s.pose.forward().angle_between(b.first_mark() - b.from);
             let stage = match b.elapsed {
                 Some(_) => "burning",
                 None if off < LINE_UP => "ready",

@@ -135,6 +135,11 @@ impl Rough<'_> {
         Some(Struck { part, normal: self.frame.rot.inverse() * normal })
     }
 
+    /// Its middle, in the person's axes.
+    pub fn middle(&self) -> DVec3 {
+        self.frame.rot.inverse() * -self.frame.pos
+    }
+
     /// How fast a point of the surface moves.
     pub fn speed(&self, at: DVec3) -> DVec3 {
         match self.shape {

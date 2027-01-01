@@ -351,11 +351,20 @@ fn surface(kind: Kind, radius: f64) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use glam::DQuat;
     use tl_core::msg::EntityState;
     use tl_core::Velocity;
+
+    /// Whether the outposts are there is one switch for the whole program, and tests run side by side. Hold on to what
+    /// this gives for as long as it matters.
+    pub fn outposts(open: bool) -> std::sync::MutexGuard<'static, ()> {
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let held = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        tl_world::set_outposts(open);
+        held
+    }
 
     fn ship_at(frame: u16, pos: DVec3) -> View {
         let mut v = View::default();
@@ -374,6 +383,7 @@ mod tests {
 
     #[test]
     fn names_the_place_and_marks_the_rest() {
+        let _held = outposts(false);
         let out = shown(&Nav::default(), &ship_at(body::CORRIN, DVec3::Z * 700.0));
         assert_eq!((&out["place"], &out["here"]), (&json!("Corrin Ring"), &json!("corrin")));
         let names: Vec<_> = out["markers"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
@@ -401,7 +411,7 @@ mod tests {
     /// Five stations are nearer to Corrin than Oru is, and a player who had set a course to Oru saw no mark for it.
     #[test]
     fn where_you_are_going_is_marked_however_far() {
-        tl_world::set_outposts(true);
+        let _held = outposts(true);
         let v = ship_at(body::CORRIN, DVec3::Z * 15_000.0);
         let seen = |job: Option<&str>, course: &str| {
             let mut out = shown(&Nav::default(), &v);
