@@ -1063,6 +1063,7 @@ impl<S: Storage> Game<S> {
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
         let levers = saved.as_ref().and_then(SavedShip::levers).unwrap_or(set);
         let stowed = saved.as_ref().and_then(|s| s.stowed);
+        let lane = saved.as_ref().and_then(|s| s.lane);
         let air = airlock::filled(&model, saved.as_ref().map_or(&[], |s| &s.air));
         let id = self.new_id();
         if let Some(w) = &mut self.wicks {
@@ -1070,7 +1071,7 @@ impl<S: Storage> Game<S> {
         }
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane: None },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane },
         );
         Ok(())
     }
@@ -2785,6 +2786,7 @@ impl<S: Storage> Game<S> {
         let pad = elsewhere.map(|(_, st)| st).find_map(|st| Some((st.id, st.tower.pad(s.item)?)));
         let mut saved = SavedShip::of(&s.state, &s.levers, pad);
         saved.stowed = s.stowed;
+        saved.lane = s.lane;
         saved.air = airlock::missing(s);
         RecordChange::put(KIND_SHIP, key(s.item), serde_json::to_vec(&saved).expect("finite numbers"))
     }

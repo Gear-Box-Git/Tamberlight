@@ -208,7 +208,8 @@ fn landing_is_noticed_and_only_the_uncleared_are_fined() {
 /// Each ship gets a place of its own to arrive, the nearest to the middle that nobody else is bound for.
 #[test]
 fn ships_bound_for_the_same_place_are_sent_apart() {
-    let mut game = open(&MemoryStorage::new());
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
     let crew: Vec<AccountId> = (0..4).map(|n| AccountId(1000 + n)).collect();
     let end = |g: &mut Game<MemoryStorage>, who| {
         ask(g, who, Action::PlotBurn { to: Some(body::VANTRY) }).unwrap();
@@ -227,6 +228,16 @@ fn ships_bound_for_the_same_place_are_sent_apart() {
     }
     let again = end(&mut game, crew[1]);
     assert!(again.distance(ends[1]) < 1.0, "asking twice keeps the place");
+
+    // A server that was killed still knows which places are taken.
+    game.save();
+    drop(game);
+    let mut game = open(&disk);
+    let late = AccountId(1010);
+    game.join(late, "Late").unwrap();
+    launch(&mut game, late);
+    let last = end(&mut game, late);
+    assert!(ends.iter().all(|e| e.distance(last) > 200.0), "sent to a place that was taken");
 }
 
 #[test]
