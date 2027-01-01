@@ -36,44 +36,54 @@ def blown(m, outline, seed=1, wide=(3.4, 5.6), drop=1.1, mat="snow", color=1.0, 
     out = np.roll(rim, -1, 0) - np.roll(rim, 1, 0)
     out = np.column_stack([out[:, 1], -out[:, 0]]) / np.linalg.norm(out, axis=1)[:, None]
     out *= np.sign((out * (rim - mid)).sum(1))[:, None]
+    out[corner] *= 1.2       # the sand goes on round a corner, not across it
     low = np.zeros(n)
     for x, z, r in gaps:
         low = np.maximum(low, np.clip((r + 1.2 - np.hypot(*(rim - [x, z]).T)) / 1.2, 0, 1))
 
     def fall(v):       # runs out level where it meets the land, and only then goes under it
         t = min(v / TOE, 1)
-        return (land + 0.03) * (0.35 * t + 0.65 * t * t * (3 - 2 * t)) + (drop - land) * max(v - TOE, 0) / (1 - TOE)
+        return (land + UNDER) * (0.35 * t + 0.65 * t * t * (3 - 2 * t)) + (drop - land - UNDER) * max(v - TOE, 0) / (1 - TOE)
 
     def f(u, v):
         k, j = round(u * n) % n, round(v * 9)
-        v = max(j - 1, 0) / 8
+        v = TOE * max(j - 1, 0) / 7 if j < 9 else 1      # one row just where the level part ends
         x, z = rim[k] + out[k] * (w[k] * v + (0.05 if j else -0.6 - over[k]))       # laps over the edge of the yard
         top = (0.015 + 0.04 * min(over[k], lap) if j else -0.012) - 0.9 * low[k]
-        return x, top - fall(v) + 0.05 * math.sin(9 * a[k] + ph[3]) * math.sin(math.pi * min(v / TOE, 1)), z
+        return x, top - fall(v) + 0.03 * math.sin(9 * a[k] + ph[3]) * math.sin(math.pi * min(v / TOE, 1)), z
     q = Mesh().sheet(mat, f, n, 9, color=color, both=False)
     m.merge(lay(q, turn))
-    ww = sum(wide) / 2
-    slope = [((0, 0.02), (TOE, -land - 0.03)), ((TOE, -land - 0.03), (1, -drop))]
-
-    def solid(at, yaw, across, fan=0.0):
-        for (v0, y0), (v1, y1) in slope:      # two flat pieces, as the drift is steeper further out
-            r, ln = ry(yaw) @ rx(math.degrees(math.atan2(y0 - y1, ww * (v1 - v0)))), math.hypot(y0 - y1, ww * (v1 - v0))
-            c = ry(yaw) @ np.array([0, (y0 + y1) / 2, ww * (v0 + v1) / 2])
-            m.collide((across * (1 if isinstance(at, tuple) else (v0 + v1)) + fan * ww * v1, 0.4, ln), np.array([at[0], 0, at[1]]) + c - r @ np.array([0, 0.2, 0]), r)
-    way = np.unwrap(np.arctan2(*(np.roll(pts, -1, 0) - pts).T))
-    bend = np.abs((way - np.roll(way, 1) + math.pi) % (2 * math.pi) - math.pi)
-    bend = np.where(bend < 0.75, bend, 0)       # sharper corners get a fan of their own
-    bend = np.maximum(bend, np.roll(bend, -1))
-    for i, (p0, p1, p2) in enumerate(zip(np.roll(pts, 1, 0), pts, np.roll(pts, -1, 0))):
-        d = p2 - p1
-        e = np.array([d[1], -d[0]]) / np.hypot(*d)
-        e *= np.sign(e @ (p1 - mid))
-        solid(tuple((p1 + p2) / 2), math.degrees(math.atan2(e[0], e[1])), np.hypot(*d), min(bend[i], 0.75))
-        a, b = (p1 - p0) / np.hypot(*(p1 - p0)), d / np.hypot(*d)
-        if a @ b < 0.7:         # and the fan at a corner
-            for turn in (-22.5, 22.5):
-                solid(p1, math.degrees(math.atan2(*(a - b))) + turn, ww * 0.8)
+    _solid(m, rim, out, w * TOE * 0.88, low, corner, -land - 0.02)      # to where the land is, which is solid itself
     return m
+
+
+def _solid(m, rim, out, w, low, corner, foot):
+    """Boxes from the rim down to y = `foot`, `w` metres out: one for each few steps along it, as wide as the sand is there, and
+    two across each corner. None where it is `low`."""
+    def ramp(mid, e, across, deep):
+        r = ry(math.degrees(math.atan2(e[0], e[1]))) @ rx(math.degrees(math.atan2(0.02 - foot, deep)))
+        c = mid + e * deep / 2
+        m.collide((across, 0.4, math.hypot(0.02 - foot, deep)), np.array([c[0], (0.02 + foot) / 2, c[1]]) - r @ np.array([0, 0.2, 0]), r)
+
+    n, k0 = len(rim), 0
+    near = corner | np.roll(corner, 1) | np.roll(corner, -1)
+    out = out * w[:, None] * 1.06
+    for k in range(1, n + 1):
+        if k < n and k - k0 < 2 and not near[k] and not near[k0] and (low[k] > 0.1) == (low[k0] > 0.1):
+            continue
+        k0, k1, all_ = k, k % n, np.arange(k0, k + 1) % n
+        a, b, oa, ob = rim[all_[0]], rim[k1], out[all_[0]], out[k1]
+        d = (b - a) / np.hypot(*(b - a))
+        e = np.array([d[1], -d[0]])
+        e *= np.sign(e @ (oa + ob))
+        if low[all_].max() < 0.1:
+            side = [q @ d for q in (a, b, *([] if corner[all_[0]] else [a + oa]), *([] if corner[k1] else [b + ob]))]
+            ramp(d * (min(side) + max(side)) / 2 + e * (a @ e), e, max(side) - min(side), (0.35 * max(oa @ e, ob @ e) + 0.65 * min(oa @ e, ob @ e)))
+    for k in np.flatnonzero(corner & (low < 0.1)):
+        for t in (-22.5, 22.5):
+            e = (ry(t) @ np.array([out[k][0], 0, out[k][1]]))[[0, 2]]
+            deep = np.hypot(*e) * 0.9
+            ramp(rim[k], e / np.hypot(*e), deep / 2, deep)
 
 
 def lay(q, turn=0.0):
@@ -101,6 +111,7 @@ def round_yards(m, rects, seed=1, gaps=(), clear=(), **k):
 
 
 TOE = 0.8       # how far out a drift meets it
+UNDER = 0.07    # and how far under it the level part ends, metres, so that it has met it by then wherever it is thickest
 
 # what lies about on each kind of ground: the colours of client/world/world.gd over the mean of the texture
 PAINT = {"sand": ("#AD805C", "#996749"), "salt": ("#DBD1BF", "#DBD1BF"), "snow": ("#C9D0D6", "#B4BEC8"), "dust": ("#85827D", "#736F69")}

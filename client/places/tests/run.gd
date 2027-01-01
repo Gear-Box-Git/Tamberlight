@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_ring()
 	_shades()
 	_glows()
+	_hills()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -90,6 +91,13 @@ func _shades() -> void:
 		for file in _files("res://assets/%s/" % dir):
 			if file.ends_with(".glb.import"):
 				check(FileAccess.get_file_as_string(file).contains('import_script/path="res://places/shade_import.gd"'), "%s: set import_script/path as the others have it" % file)
+
+
+## A hill has no uv of its own: laid on flat, its texture would be one smear, or torn where the side changes.
+func _hills() -> void:
+	var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/places/materials.json"))
+	for name: String in spec:
+		check(PlaceMaterials.get_material(name).uv1_triplanar == spec[name].get("wrap", false), "%s wraps if it should" % name)
 
 
 ## Godot leaves small panes out of far buildings, so a city went dark at night. Soft points of light take over before that.

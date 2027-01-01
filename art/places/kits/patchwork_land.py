@@ -766,7 +766,9 @@ def pl_drift(m):
 
     q = Mesh().sheet(ICE["mat"], lambda u, v: f(-u, v), 44, 14, color=ICE["color"], both=False)
     m.merge(lay(q))
-    m.collide((2.2, 0.75, 1.3), (0.1, 0.33, 0)).collide((3.8, 0.45, 2.0), (0, 0.16, 0)).collide((5.4, 0.2, 2.9), (0, 0.06, 0))
+    for d in (0.2, 0.35, 0.47, 0.58, 0.68, 0.79):       # steps that follow the crest, which lies to one side
+        top = (1 - d * d) ** 2 - 0.12
+        m.collide((6.4 * d, 0.3 + top, 3.7 * d), (0.9 * (1 - d * d), (top - 0.3) / 2, 0))
 
 
 @piece()

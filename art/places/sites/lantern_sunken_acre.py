@@ -10,6 +10,7 @@ import numpy as np
 from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
+from ..kits.burrow import fbm
 from ..kits import lantern_domes as ld
 from ..kits import props_lantern as L
 from ..kits.lantern import CROPS, KIT as GARDEN, path_light, put_bed, put_lawn, put_plant
@@ -22,6 +23,17 @@ N, R, WALL = 20, 30.0, 8.4
 STEPS = ((13.0, 1.8), (18.6, 3.6), (24.2, 5.4))      # inner radius and top of each terrace
 STAIRS = {3: 0, 17: 0, 6: 1, 14: 1, 9: 2, 11: 2}     # side: terrace it climbs to
 PAD_Z = 63.0
+
+
+def bank(u, v):
+    """The drawn face of the spoil: loose ground tipped from the top, which runs out over the edge of the slab at its foot."""
+    a, r = math.radians(360 / N * (N - 0.5 - u * (N - 1))), 30.3 + 15.4 * v
+    at = np.array([math.sin(a), 0, math.cos(a)])
+    line = WALL - 0.9 - (r - 30.4) * (WALL - 0.6) / 12.1
+    on = min(max(line, 0), 1) * min((1 - v) * 4, 1)
+    line += on * 0.5 * (fbm(at * r / 5, 3, 7) - 0.5)
+    flat = 0.06 - 0.5 * max(r - 45.3, 0)
+    return at * r * 1.004 + [0, max(line, flat) + max(0.6 - abs(line - flat), 0) ** 2 / 2.4, 0]
 
 
 def build():
@@ -68,10 +80,8 @@ def build():
         ln, tilt = math.hypot(*(slope[0] - slope[1])), math.degrees(math.atan2(slope[1][1] - slope[0][1], slope[0][0] - slope[1][0]))
         w = 2 * (40 if i in (1, N - 1) else 42.5) * tan + 0.3
         at = q @ np.array([0, (slope[0][1] + slope[1][1]) / 2 - 0.6, slope[:, 0].mean() - 0.3])
-        a, b = slope[1][0] * tan, slope[0][0] * tan + 0.02       # each side a true wedge, so neighbours meet from top to foot
-        r = q @ rx(tilt)
-        m.prism(dust["mat"], [(-a, -ln / 2), (a, -ln / 2), (b, ln / 2), (-b, ln / 2)], 1.2, at - r @ np.array([0, 0.6, 0]), r, color=np.array(dust["color"]) * (0.97 + 0.02 * (i * 7 % 4)), bottom=False)
         m.collide((w, 1.2, ln), at, q @ rx(tilt))
+        m.collide((w, 1.2, 4.0), q @ np.array([0, -0.28, 42.1]), q @ rx(17))       # where the foot runs out
         for _ in range(9):
             t, x = g.random(), g.uniform(-0.45, 0.45)
             b = slope[0] * t + slope[1] * (1 - t)
@@ -79,6 +89,7 @@ def build():
             ld.stone(m, q @ np.array([x * 2 * b[0] * tan, b[1] - 0.12 * s, b[0]]), s, g, "loose_rock", "#A5A09A")
             if s > 0.3:
                 m.collide((1.6 * s, 1.1 * s, 1.4 * s), q @ np.array([x * 2 * b[0] * tan, b[1] - 0.12 * s, b[0]]), q @ rx(tilt))
+    m.sheet("hill_dust", bank, 200, 34, color=dust["color"], both=False)
     # retaining walls each side of the wedge
     for s in (-1, 1):
         a = ry(s * 360 / N / 2)

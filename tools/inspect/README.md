@@ -14,7 +14,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 | Subject | Sets (all by default; choose with `sets=a,b`) |
 |---|---|
 | `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
-| `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides. An outpost stands on its real moon by day, on the ground the game works for it |
+| `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides. `yard` an outpost from outside: 12 ways in at eye height, 12 along the edge where its slab meets the land, and 4 from the air. An outpost stands on its real moon by day, on the ground the game works for it |
 | `spot:<id>` | A spot on a moon from `data/world/places.json`, in daylight: `eye`, `roof` (12 m up) and `air` (250 m up), 4 ways each. Use `frames=6` to judge the ground close by; fewer leave streaks |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
 | `gun:<name>[+part]` | `still` 4 sides, above, below. `motion` trigger held, shot (early and late), fire lever over, pump, lever or bolt worked by hand, barrels opened, magazine leaving and going in |

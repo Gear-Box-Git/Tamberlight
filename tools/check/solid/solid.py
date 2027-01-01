@@ -269,11 +269,13 @@ def look(drawn, boxes, spots, hollow):
     keep = near_people(walk, drawn.tris)
     p, what, normal, area = scatter(drawn.tris[keep], drawn.what[keep], rng)
     out = []
-    ghost = walk.someone_at(p)
+    # Sand, snow and dust blown over a yard's edge run on down under the open ground, which the game makes solid itself.
+    buried = np.array([n.split("/")[-1].startswith("blown_") for n in drawn.names])[what] & (p[:, 1] < -0.18)
+    ghost = walk.someone_at(p) & ~buried
     out += finds("ghost", drawn.names, lumps(p[ghost], what[ghost], area[ghost]))
 
     # Drawn floor, level with where someone stands beside it, with nothing solid there.
-    flat = np.nonzero(np.abs(normal[:, 1]) > 0.9)[0]
+    flat = np.nonzero((np.abs(normal[:, 1]) > 0.9) & ~buried)[0]
     col = walk.column(p[flat])
     beside = np.zeros(len(flat), bool)
     for di, dj in ((2, 0), (-2, 0), (0, 2), (0, -2)):

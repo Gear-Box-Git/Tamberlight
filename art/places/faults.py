@@ -21,6 +21,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from .check import CELL, walk
+from .kit.drift import _sites
 from .kit.materials import MATERIALS
 from .kit.mesh import Mesh, ry
 
@@ -139,8 +140,10 @@ def floor(place, s, stood, pitch=0.05, gap=0.06):
     for c, h, r, _ in boxes:
         near = np.flatnonzero((np.abs(o - c) < np.abs(r) @ h + 0.1).all(1))
         solid[near] |= (np.abs((o[near] - (0, 0.04, 0) - c) @ r) < np.asarray(h)).all(1)
+    low = -_sites().get(place.name, (0, 99))[1]       # where an outpost's sand runs out, the land takes over
+    solid &= o[:, 1] > low + 0.01
     o, top = o[solid], top[solid]
-    _, hit = s.shoot(top, np.tile([0, -1.0, 0], (len(o), 1)), 0.35 + gap, lambda k, r: np.where(s.double[k], abs(s.n[k, 1]), s.n[k, 1]) > 0.2)
+    _, hit = s.shoot(top, np.tile([0, -1.0, 0], (len(o), 1)), 0.35 + np.where(o[:, 1] < low + 0.1, 2 * gap, gap), lambda k, r: np.where(s.double[k], abs(s.n[k, 1]), s.n[k, 1]) > 0.2)
     return _spots(o[hit < 0], 0.5)
 
 

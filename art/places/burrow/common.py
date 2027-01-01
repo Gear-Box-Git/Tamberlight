@@ -154,9 +154,9 @@ class Rock:
             q0, q1 = self.lo + cell * np.array([i, j, k]), self.lo + cell * np.array([i1, j1, k1])
             p.collide(q1 - q0, (q0 + q1) / 2)
 
-    def skin(self, p, cell=4.0, near=None, keep_out=(), sink=0.1):
+    def skin(self, p, cell=4.0, near=None, keep_out=(), sink=0.1, thick=None):
         """Tilted slabs that follow the surface closely, so that nobody sinks into a slope. `near(points)` picks where they are
-        wanted; `keep_out` lists boxes (lo, hi) that people walk in. `solids` fills the inside for ships."""
+        wanted; `thick` ones leave no room to stand between them and `solids`; `keep_out` lists boxes (lo, hi) that people walk in. `solids` fills the inside for ships."""
         P, _ = surface_nets(self.f, self.lo, self.hi, cell)
         grad = lambda P, e: np.stack([self.f(P + d) - self.f(P - d) for d in np.eye(3) * e], 1) / (2 * e)
         for _ in range(3):
@@ -164,7 +164,7 @@ class Rock:
             P = P - g * (self.f(P) / np.maximum((g * g).sum(1), 0.25))[:, None]
         N = grad(P, cell * 0.45)
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-        t, w = cell * 0.4, cell * 1.2
+        t, w = thick or cell * 0.4, cell * 1.2
         on = np.ones(len(P), bool) if near is None else near(P)
         C = P - N * (t / 2 + sink)
         half = np.abs(N) * t / 2 + np.sqrt(np.maximum(1 - N * N, 0)) * w * 0.62
