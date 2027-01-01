@@ -67,7 +67,7 @@ impl Sim {
             step_ship(&mut s.state, &s.levers, &s.flight, &self.world, &AllDoors::default(), self.tick);
             self.combat.after_flight(s.id, &mut s.state);
         }
-        let now: Vec<_> = self.ships.iter().map(|s| ShipNow { id: s.id, model: &s.model, name: &s.model, state: &s.state, docked: false, dark: 0.0, open: None }).collect();
+        let now: Vec<_> = self.ships.iter().map(|s| ShipNow { id: s.id, model: &s.model, name: &s.model, state: &s.state, air: None, docked: false, dark: 0.0, open: None }).collect();
         let people: Vec<_> = self
             .people
             .iter()
