@@ -355,9 +355,11 @@ fn patch(world: &World, cave: &Cave, mouth: &Mouth, ring: &[DVec3]) -> Result<Pa
     }
     let triangles = triangulate(&spread, &outer, &hole, first).ok_or("the ground round the hole could not be filled")?;
     // Or the floor would stop at a line as if cut with a knife.
-    let spilled = points.iter().map(|(_, pos, _)| {
+    let spilled = points.iter().map(|(f, pos, _)| {
         let p = cave.local(*pos) - mouth.at;
-        (smoothstep(2.0, 0.8, p.y) * smoothstep(5.0, 1.0, p.x.hypot(p.z) - 0.5 * mouth.width)) as f32
+        // Gone by the edge of the patch: the ground beyond it may be another piece, which knows nothing of this.
+        let edge = (f.x - i0 as f64).min(i1 as f64 - f.x).min(f.y - j0 as f64).min(j1 as f64 - f.y);
+        (smoothstep(2.0, 0.8, p.y) * smoothstep(5.0, 1.0, p.x.hypot(p.z) - 0.5 * mouth.width) * smoothstep(0.0, 1.0, edge)) as f32
     }).collect();
     Ok(Patch { piece, low: (i0, j0), high: (i1, j1), points, spilled, triangles })
 }

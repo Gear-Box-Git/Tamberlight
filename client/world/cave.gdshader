@@ -69,7 +69,7 @@ void fragment() {
 		// Clear blue ice: dark where it is deep, white where it is broken.
 		float deep = smoothstep(0.3, 0.7, wide.r * 0.6 + near.r * 0.4);
 		paint = mix(mid, dark, deep);
-		float cracks = max(line_of(wide.g, 0.012), line_of(near.g, 0.02) * 0.6 * smoothstep(0.45, 0.6, wide.r));
+		float cracks = max(line_of(wide.g, 0.012), line_of(near.g, 0.02) * 0.6 * smoothstep(0.45, 0.6, wide.r) * (1.0 - smoothstep(2.0, 9.0, far)));
 		vec4 layers = texture(noise, vec2(wide.r * 0.1, place.y / 9.0));
 		paint = mix(paint, pale, clamp(cracks * 0.55 + smoothstep(0.6, 0.8, layers.r) * 0.25, 0.0, 1.0));
 		float frost = floor_part * smoothstep(0.25, 0.6, near.r + 0.15);
@@ -154,7 +154,7 @@ void light() {
 	// A lamp held near a wall would burn it out to white, so strong light is squeezed, as eyes do.
 	vec3 lit = LIGHT_COLOR * reach;
 	if (!LIGHT_IS_DIRECTIONAL) {
-		lit *= 1.45 / (1.0 + max(lit.r, max(lit.g, lit.b)) / 20.0);
+		lit *= 1.45 / (1.0 + max(lit.r * ALBEDO.r, max(lit.g * ALBEDO.g, lit.b * ALBEDO.b)) / 7.0);
 	}
 	// Ice passes some light round corners and back out bluer.
 	float soft = clamp((toward + 0.45) / 1.45, 0.0, 1.0);

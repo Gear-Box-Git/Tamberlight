@@ -82,7 +82,7 @@ void fragment() {
 	float close = 1.0 - smoothstep(12.0, 40.0, far);
 	if (close > 0.0) {
 		vec4 fine = around_bumps(place, w, 0.8, fine_up);
-		c *= 1.0 + ((fine.r - 0.5) * 0.7 - 0.25 * smoothstep(0.25, 0.05, fine.g)) * close;
+		c *= 1.0 + (fine.r - 0.5) * 0.7 * close;
 	}
 	ALBEDO = c;
 
@@ -93,7 +93,7 @@ void fragment() {
 	uphill = to_view * uphill / length(to_view[1]) * (1.0 - 0.5 * COLOR.r);
 	NORMAL = normalize(n - (uphill - n * dot(uphill, n)));
 	// A trace of light from Ondra and her rings, so that a rock's dark side is not a hole with no stars in it.
-	EMISSION = c * vec3(1.0, 0.93, 0.85) * 0.022 * (0.25 + 0.75 * max(dot(NORMAL, VIEW), 0.0));
+	EMISSION = c * vec3(1.0, 0.93, 0.85) * 0.3 * (0.25 + 0.75 * max(dot(NORMAL, VIEW), 0.0));
 }
 
 void light() {
@@ -101,6 +101,6 @@ void light() {
 	// noise where the sun only grazes the mesh.
 	float n = max(dot(NORMAL, LIGHT), 0.0);
 	float v = max(dot(NORMAL, VIEW), 0.05);
-	float dusty = mix(n, n / (n + v), 0.35) * smoothstep(0.0, 0.14, dot(smooth_normal, LIGHT));
+	float dusty = mix(n, n / (n + v), 0.35) * smoothstep(0.0, 0.25, dot(smooth_normal, LIGHT));
 	DIFFUSE_LIGHT += dusty * ATTENUATION * LIGHT_COLOR / PI;
 }
