@@ -21,6 +21,9 @@ const UPLOADS: usize = 4;
 const PICKY: f32 = 0.7;
 /// Pieces above this depth cast no shadows. They start about 3 km off, and shadows end at 1.5 km.
 const SHADOWS_FROM: u8 = 7;
+/// How far off the ground may be where it only casts a shadow, metres, for each size of piece above the finest: about a
+/// pixel and a half where such a piece starts, and no more than a dot of the Sun's shadow there. The finest stay as they are.
+const CASTER_OFF: f32 = 0.2;
 /// Stones smaller than this are gone sooner, when they are a few pixels across. Most are.
 const PEBBLE: f32 = 0.18;
 const PEBBLES: &str = "pebbles";
@@ -491,12 +494,19 @@ impl TamberWorld {
         if let Some(m) = &self.ground_material {
             node.set_material_override(m);
         }
-        // Shadows come from a copy that may be coarser, since only its height counts there, not its shade.
         // The big pieces are far beyond the reach of any shadow.
         node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
         if piece.id.depth >= SHADOWS_FROM {
             let mut caster = MeshInstance3D::new_alloc();
-            caster.set_mesh(&mesh);
+            // A shadow is blurred enough for coarser ground. Laid as much lower as it is off, it never shades the ground it
+            // stands for.
+            let allowed = CASTER_OFF * f32::from(1_u16 << (FINEST - piece.id.depth));
+            if let Some(from) = coarser.iter().rposition(|(off, _)| piece.id.depth < FINEST && *off <= allowed) {
+                caster.set_mesh(&plain(piece, &coarser[from..]));
+                caster.set_position(vec32(piece.origin.normalize().as_vec3() * -coarser[from].0));
+            } else {
+                caster.set_mesh(&mesh);
+            }
             caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
             caster.set_lod_bias(0.35);
             node.add_child(&caster);
@@ -536,6 +546,35 @@ impl TamberWorld {
             holder.add_child(&caster);
         }
     }
+}
+
+/// The first of these with only the points it uses, and the rest for further off. For shadows.
+fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
+    let mut to = vec![-1; piece.points.len()];
+    let mut points = PackedVector3Array::new();
+    let mut order = |all: &[u32]| {
+        // Godot wants clockwise.
+        all.chunks(3).flat_map(|t| [t[0], t[2], t[1]]).map(|k| {
+            let k = k as usize;
+            if to[k] < 0 {
+                to[k] = points.len() as i32;
+                points.push(vec32(piece.points[k]));
+            }
+            to[k]
+        }).collect::<PackedInt32Array>()
+    };
+    let first = order(&levels[0].1);
+    let mut rest = VarDictionary::new();
+    for (off, triangles) in &levels[1..] {
+        rest.set(*off * PICKY, &order(triangles));
+    }
+    let mut arrays = godot::builtin::VarArray::new();
+    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    arrays.set(ArrayType::VERTEX.ord() as usize, &points.to_variant());
+    arrays.set(ArrayType::INDEX.ord() as usize, &first.to_variant());
+    let mut mesh = ArrayMesh::new_gd();
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&rest).done();
+    mesh
 }
 
 /// One mesh drawn at many places in one go, without shadows. `None` if there is nothing to draw.

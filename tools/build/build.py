@@ -16,7 +16,7 @@
 
 Godot is taken from $GODOT, then PATH, then downloaded to build/godot.
 """
-import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, subprocess, sys, tempfile, time, urllib.request, zipfile
+import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, struct, subprocess, sys, tempfile, time, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,6 +89,46 @@ def library(release):
 def export(g, *how):
     """Runs Godot's export with a driver, so that it compiles the shaders."""
     checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--rendering-driver", "vulkan", "--audio-driver", "Dummy", *how], 1500, "baking_shaders")
+
+
+def store_once(pck):
+    """Every ship model brings its own copies of the same pictures. Keeps one of each in the game's package, and points
+    the others to it, which the format allows. Reads the newest format only, so a new Godot may need changes here."""
+    small = pck.with_suffix(".small")
+    with pck.open("rb") as old, small.open("wb") as new:
+        head = bytearray(old.read(112))
+        magic, version, flags = head[:4], *struct.unpack_from("<I", head, 4), *struct.unpack_from("<I", head, 20)
+        base, listed = struct.unpack_from("<QQ", head, 24)
+        if magic != b"GDPC" or version != 4 or flags != 2 or base != 112:
+            sys.exit(f"{pck.name} is not in the format that store_once knows")
+        old.seek(listed)
+        names, rows = [], []
+        for _ in range(*struct.unpack("<I", old.read(4))):
+            names.append(old.read(*struct.unpack("<I", old.read(4))))
+            rows.append(struct.unpack("<QQ16sI", old.read(36)))
+        if any(row[3] for row in rows):
+            sys.exit(f"{pck.name} holds encrypted or removed files, which store_once does not know")
+        new.write(head)
+        kept, places = {}, []
+        for start, size, md5, _ in rows:
+            old.seek(base + start)
+            if (md5, size) not in kept:
+                new.write(bytes(-new.tell() % 32))
+                kept[md5, size] = new.tell() - base
+                data = old.read(size)
+                if hashlib.md5(data).digest() != md5:
+                    sys.exit(f"{pck.name} has a damaged file")
+                new.write(data)
+            places.append(kept[md5, size])
+        new.write(bytes(-new.tell() % 32))
+        struct.pack_into("<Q", head, 32, new.tell())
+        new.write(struct.pack("<I", len(rows)))
+        for name, (_, size, md5, flag), at in zip(names, rows, places):
+            new.write(struct.pack("<I", len(name)) + name + struct.pack("<QQ16sI", at, size, md5, flag))
+        new.seek(0)
+        new.write(head)
+    print(f"{pck.name}: {pck.stat().st_size / 1e6:.0f} MB, now {small.stat().st_size / 1e6:.0f} MB")
+    small.replace(pck)
 
 
 def pack_pictures():
@@ -185,6 +225,21 @@ def licences(out, engine):
     (out / "rust-crates.txt").write_text(("\n\n" + "=" * 80 + "\n\n").join(parts), encoding="utf-8")
 
 
+def import_script_changed():
+    """Has Godot import models again if the script that finishes them has changed, which it does not notice itself.
+    Returns what to call once they are imported."""
+    now = hashlib.md5(b"".join((CLIENT / "places" / f).read_bytes().replace(b"\r", b"") for f in ("shades.gd", "shade_import.gd"))).hexdigest()
+    last = CLIENT / ".godot/imported/shades.md5"
+    if not last.exists() or last.read_text() != now:
+        for how in CLIENT.glob("assets/**/*.glb.import"):
+            if "shade_import.gd" in how.read_text(encoding="utf-8"):
+                model = how.with_suffix("")
+                for done in last.parent.glob(model.name + "-*.md5"):
+                    done.unlink()
+                os.utime(model)
+    return lambda: last.write_text(now)
+
+
 def main():
     sys.stdout.reconfigure(errors="replace")  # a Windows build machine cannot print every character Godot does
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -201,10 +256,12 @@ def main():
         listed.parent.mkdir(exist_ok=True)
         listed.write_text("res://tamberlight.gdextension\n")
     if not a.pack:
+        imported = import_script_changed()
         for again in range(2):
             stale = checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200, forgive=None if again else GONE)
             if not pack_pictures() and not stale:
                 break
+        imported()
     if a.smoke:
         # All of them, so that one fault does not hide the next until the next try.
         failed = []
@@ -239,7 +296,8 @@ def main():
             result.unlink(missing_ok=True)
             with log.open("w") as said:
                 run = subprocess.Popen(["xvfb-run", "-a", g, "--path", str(CLIENT), "--fixed-fps", "30", "--rendering-driver", "vulkan", "--audio-driver", "Dummy",
-                    "-s", "res://look/lab/view_costs.gd", "--", f"shots={name}", f"result={result}"], stdout=said, stderr=said, start_new_session=True)
+                    "-s", "res://look/lab/view_costs.gd", "--", f"shots={name}", f"result={result}"], stdout=said, stderr=said, start_new_session=True,
+                    env={**os.environ, "MALLOC_ARENA_MAX": "1"})  # needs less memory
                 # Its answer counts, not its end: with little memory left it can hang as it closes.
                 until = time.time() + 900
                 while run.poll() is None and not result.exists() and time.time() < until:
@@ -270,6 +328,8 @@ def main():
         else:
             export(g, "--export-release", system, str(out / exe))
             export(g, "--export-pack", "windows", str(ROOT / "build/windows.pck"))
+            store_once(out / "Tamberlight.pck")
+            store_once(ROOT / "build/windows.pck")
         if not (out / exe).exists():
             sys.exit("export made no program")
         server = "tamberlight-server" + (".exe" if WINDOWS else "")
