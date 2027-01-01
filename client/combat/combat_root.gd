@@ -14,6 +14,8 @@ var sparks := CombatSparks.new()
 var fires := CombatFires.new()
 var clamps := CombatClamps.new()
 var wounds := CombatWounds.new()
+## When work on the hull within reach was last seen to go on, in `Time.get_ticks_msec`. CabinSound asks.
+var worked_outside := -1000000
 ## Missile id to the time since its last puff of trail.
 var missiles: Dictionary[int, float] = {}
 ## The combat part of what the game says about us. Empty while there is none.
@@ -342,6 +344,11 @@ func _rooms(dt: float) -> void:
 		if randf() < 1.3 * dt:
 			sparks.flash(at, drift, 0.06, 0.5, CombatSparks.WHITE)
 			sparks.burst(at, drift, 7, 2.2, 0.7, CombatSparks.YELLOW)
+			var director := AudioDirector.current
+			if director and director.ships.has(state["ship"]):
+				var loud := AudioMix.air_gain(AudioMix.SEA_AIR * director.ships[state["ship"]].room_air)
+				if loud > 0.01:
+					director.play_at("combat/fuse", at, AudioMix.to_db(loud) - 16.0, 0.15)
 
 
 ## So many this frame, where `n` is seldom a whole number.
@@ -396,6 +403,7 @@ func outside_work(feet: Vector3) -> Array:
 				continue
 			var words: String = m["text"]
 			var done: float = entities.locks.get("%d/%s" % [id, m["point"]], [0.0, 0.0])[0]
+			if done > 0.0: worked_outside = Time.get_ticks_msec()
 			if done > 0.0: words = "Stay by it, %d%% done" % roundi(done * 100.0)
 			var there := ship * near
 			out.append({"at": there - up * (there - feet).dot(up), "reach": m["reach"] + 0.5, "text": words,
