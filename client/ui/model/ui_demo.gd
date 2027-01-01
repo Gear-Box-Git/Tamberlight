@@ -94,7 +94,11 @@ static func deals() -> Dictionary:
 			{"id": 9, "kind": "contract_haul", "count": 4, "title": "Haul crates", "summary": "Carry someone's crates from one place to another.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
 				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 900, "share": 0.0, "bond": 150, "hours": 24, "goods": [{"name": "Cold medicine, one tonne", "count": 4}]},
 			{"id": 10, "kind": "contract_guard", "count": 30, "title": "Bodyguard", "summary": "Keep someone alive for an agreed time.", "about": "", "poster": "Ari", "mine": false, "ends": 0,
-				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 600, "share": 0.0, "bond": 0, "hours": 2, "goods": []}]}}
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 600, "share": 0.0, "bond": 0, "hours": 2, "goods": []},
+			{"id": 11, "kind": "contract_escort", "count": 1, "title": "Escort", "summary": "Stay with someone until they arrive safely.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 450, "share": 0.0, "bond": 0, "hours": 2, "goods": []},
+			{"id": 12, "kind": "contract_gunner", "count": 20, "title": "Gunner", "summary": "Man a turret on someone's ship.", "about": "", "poster": "Ari", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 400, "share": 0.0, "bond": 0, "hours": 2, "goods": []}]}}
 
 
 static func ships() -> Dictionary:

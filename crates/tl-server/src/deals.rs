@@ -5,7 +5,7 @@
 //! is close enough to what, and keeps the market's own numbers in step with the ledger by saving them
 //! in the same transaction as the money.
 
-use crate::{game::wards::GUARD, works::Works};
+use crate::{game::wards::{ESCORT, GUARD, GUNNER}, works::Works};
 use std::collections::{BTreeMap, BTreeSet};
 use tl_core::{
     deal::*,
@@ -33,7 +33,7 @@ const LAID_OUT: f64 = 12.0;
 /// Prices from other places sent to one player.
 const MOST_SEEN: usize = 120;
 /// Contracts whose every step the server can check today.
-const CHECKED: [&str; 2] = ["contract_haul", GUARD];
+const CHECKED: [&str; 4] = ["contract_haul", GUARD, GUNNER, ESCORT];
 
 /// A port with a shop.
 pub(crate) struct Port {
@@ -66,6 +66,10 @@ pub trait Town {
     /// The trade tax where this person is, in hundredths of a percent.
     fn tax(&self, _who: AccountId) -> i64 {
         CALM_TAX
+    }
+    /// Whether a ship of theirs is out here with a turret somebody can man.
+    fn has_turret(&self, _who: AccountId) -> bool {
+        false
     }
     /// Something a player made, as a buyer sees it. `None` for crates, ships and what shops sell.
     fn gear(&self, _item: ItemId) -> Option<GearCard> {
@@ -319,7 +323,14 @@ impl Deals {
             }
             DealAsk::Post(form) => self.post(jobs, town, ctx, who, form)?,
             DealAsk::Unpost { id } => drop(jobs.unpost(ctx, who, id)?),
-            DealAsk::Sign { id } => drop(jobs.sign(ctx, who, id, 1, &[])?),
+            DealAsk::Sign { id } => {
+                // Otherwise an escort could sign once the trip is over, and be paid for nothing.
+                let left = |p: &tl_jobs::Posting| p.wanted.kind == ESCORT && station_of(jobs, &p.wanted.from) != town.port(p.poster);
+                if jobs.postings().any(|(i, p)| i == id && left(p)) {
+                    return Err(Refusal::TooFar.into());
+                }
+                jobs.sign(ctx, who, id, 1, &[])?;
+            }
             DealAsk::Pay { to, amount } => {
                 let to = near(town, who, to)?;
                 jobs.send_money(ctx, who, to, amount)?;
@@ -600,10 +611,22 @@ impl Deals {
             let Some(Place::Site(at)) = jobs.ledger().holder(*first).map(|h| &h.place) else { return Err(Refusal::TooFar.into()) };
             f.from.clone_from(at);
         }
-        if f.kind == GUARD {
+        if [GUARD, GUNNER].contains(&f.kind.as_str()) {
             // It is about a person, not a place. It is posted where they are.
             f.from = here(town, who)?.freight.into();
             f.to.clone_from(&f.from);
+        }
+        if f.kind == ESCORT {
+            // The trip starts where they are.
+            let port = here(town, who)?;
+            f.from = port.freight.into();
+            f.count = 1;
+            if port.has(&f.to) {
+                return Err(Refusal::Invalid.into());
+            }
+        }
+        if f.kind == GUNNER && !town.has_turret(who) {
+            return Err(Refusal::NotAllowed.into());
         }
         let built = |s: &str| jobs.content().spots.contains_key(s);
         if !CHECKED.contains(&f.kind.as_str()) || !built(&f.from) || !built(&f.to) {

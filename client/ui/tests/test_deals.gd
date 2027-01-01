@@ -194,6 +194,38 @@ func test_hire_a_bodyguard() -> void:
 	_shut(s)
 
 
+func test_hire_an_escort_and_a_gunner() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	for id: String in ["11", "12"]:
+		s._pick(id)
+		s._fill_right()
+		_button(s, "Sign").pressed.emit()
+		same(g.asked[-1], {"type": "Sign", "id": int(id)}, "sign")
+		s.state.take({"deals": UiDemo.deals().merged({"n": int(id)})})
+	same(s.explain(UiWords.REFUSALS["TooFar"]), "They have already left. An escort has to sign before the trip starts.", "too late")
+	s.group = UiContractScreen.ESCORT
+	s.refresh()
+	check(_button(s, "To: Vantry") != null, "says where to")
+	_set_amount(s, "Pay in all", 700)
+	_button(s, "Post it").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["kind"], form["to"], form["count"], form["flat"]], ["contract_escort", "vantry.pad", 1, 700], "a trip")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 20})})
+	s.group = UiContractScreen.GUNNER
+	s.refresh()
+	_set_amount(s, "Minutes", 90)
+	_button(s, "Post it").pressed.emit()
+	form = g.asked[-1]
+	same([form["kind"], form["to"], form["count"]], ["contract_gunner", "", 90], "by the minute")
+	check(form["hours"] * 60 >= 90, "there is time to serve it all")
+	same(s.explain(UiWords.REFUSALS["NotAllowed"]), "None of your ships here has a turret.", "no turret")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "hiring")
+	_shut(s)
+
+
 func test_swap() -> void:
 	var s := UiSwapScreen.new()
 	var g: FakeGame = await _deal(s, {"open": true, "swap": UiDemo.swap()})

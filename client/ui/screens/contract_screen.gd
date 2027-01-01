@@ -7,6 +7,17 @@ const OPEN := "Open to anyone"
 const YOURS := "Posted by you"
 const SEND := "Have crates carried"
 const GUARD := "Hire a bodyguard"
+const ESCORT := "Hire an escort"
+const GUNNER := "Hire a gunner"
+## People you can hire: the contract, what the row says, and what they do for the pay.
+const HIRES := {
+	GUARD: ["contract_guard", "Someone to look after you", "Paid for each minute they are close to you",
+		"Someone signs and stays close to you, on foot or in their own ship. Each minute they are near is paid. If they leave or you die, you get the rest back."],
+	ESCORT: ["contract_escort", "Someone to fly beside you", "Paid when you arrive with them near",
+		"Someone signs and flies with you in their own ship. They are paid when you land with them within 3 kilometres. You get a tenth back for each minute they leave you alone. If you die on the way, you get it all back."],
+	GUNNER: ["contract_gunner", "Someone to man a turret", "Paid for each minute at the turret in flight",
+		"Someone signs, boards your ship and sits at a turret. Each minute they are at it while you fly is paid. You get the rest back."],
+}
 
 var group := OPEN
 var chosen := ""
@@ -26,6 +37,10 @@ func first_ask() -> void:
 func explain(words: String) -> String:
 	if words == UiWords.REFUSALS["NotEnoughMoney"]:
 		return "You do not have enough credits. The pay, or the deposit, is set aside at once."
+	if group == GUNNER and words == UiWords.REFUSALS["NotAllowed"]:
+		return "None of your ships here has a turret."
+	if group == OPEN and words == UiWords.REFUSALS["TooFar"]:
+		return "They have already left. An escort has to sign before the trip starts."
 	return super(words)
 
 
@@ -45,8 +60,8 @@ func piles() -> Array:
 func listed(name: String) -> Array:
 	if name == SEND:
 		return piles()
-	if name == GUARD:
-		return [[GUARD, {}]]
+	if HIRES.has(name):
+		return [[name, {}]]
 	return contracts().get("open", []).filter(func(c: Dictionary) -> bool: return c["mine"] == (name == YOURS)) \
 		.map(func(c: Dictionary) -> Array: return [str(c["id"]), c])
 
@@ -61,8 +76,8 @@ func _pick(key: String) -> void:
 func fill_lists() -> void:
 	_title.text = "Player contracts"
 	_sub.text = "Paid from money that is already set aside"
-	for g: String in [OPEN, YOURS, SEND, GUARD]:
-		group_row(g, -1 if g == GUARD else listed(g).size(), g == group, func() -> void:
+	for g: String in [OPEN, YOURS, SEND] + HIRES.keys():
+		group_row(g, -1 if HIRES.has(g) else listed(g).size(), g == group, func() -> void:
 			group = g
 			_pick("")
 			answer = ""
@@ -85,17 +100,21 @@ func fill_lists() -> void:
 	for r: Array in rows:
 		if group == SEND:
 			list_row(r[0], r[1][0]["name"], "%s standing here" % UiWords.crates(r[1].size()), [], r[0] == chosen, _pick.bind(r[0]))
-		elif group == GUARD:
-			list_row(GUARD, "Someone to look after you", "Paid for each minute they are close to you", [], true, _pick.bind(GUARD))
+		elif HIRES.has(group):
+			list_row(group, HIRES[group][1], HIRES[group][2], [], true, _pick.bind(group))
 		else:
 			var c: Dictionary = r[1]
-			var line := "%s, from %s" % [UiWords.crates(c["count"], "minute"), c["from"]] if _guards(c) else "%s, %s to %s" % [_goods(c), c["from"], c["to"]]
+			var line := "%s, from %s" % [UiWords.crates(c["count"], "minute"), c["from"]] if _by_minute(c) else "%s to %s, with %s" % [c["from"], c["to"], c["poster"]] if _escorts(c) else "%s, %s to %s" % [_goods(c), c["from"], c["to"]]
 			list_row(r[0], c["title"], line, [["pay", UiWords.number(c["pay"])]], r[0] == chosen, _pick.bind(r[0]))
 
 
 ## Work that is about a person and paid by the minute.
-func _guards(c: Dictionary) -> bool:
-	return c["kind"] == "contract_guard"
+func _by_minute(c: Dictionary) -> bool:
+	return c["kind"] in ["contract_guard", "contract_gunner"]
+
+
+func _escorts(c: Dictionary) -> bool:
+	return c["kind"] == "contract_escort"
 
 
 func _goods(c: Dictionary) -> String:
@@ -110,18 +129,28 @@ func fill_detail() -> void:
 	if group == SEND:
 		_send(found[0][1])
 		return
-	if group == GUARD:
+	if HIRES.has(group):
 		_hire()
 		return
 	var c: Dictionary = found[0][1]
 	_detail.add_child(UiKit.wrapped(c["title"], "Heading"))
 	_detail.add_child(UiKit.wrapped(c["about"] if c["about"] != "" else c["summary"]))
-	if _guards(c):
+	if c["kind"] == "contract_guard":
 		_detail.add_child(UiKit.wrapped("Minutes count within 60 metres on foot, or 3 kilometres in flight. The minutes you serve are paid, however it ends.", "Quiet"))
+	elif c["kind"] == "contract_gunner":
+		_detail.add_child(UiKit.wrapped("Minutes count while you sit at a turret of their ship and it flies. The minutes you serve are paid, however it ends.", "Quiet"))
 	else:
 		_detail.add_child(UiJobsScreen.UiRouteLine.make([{"name": c["from"]}, {"name": c["to"]}]))
+	if _escorts(c):
+		_detail.add_child(UiKit.wrapped("Fly within 3 kilometres of them. You are paid when they land with you near. Each minute you leave them alone costs a tenth, and if they die you are not paid.", "Quiet"))
 	_detail.add_child(UiKit.line())
-	for f: Array in [["Posted by", "You" if c["mine"] else c["poster"]], ["Minutes", str(c["count"])] if _guards(c) else ["Cargo", _goods(c)], ["Pays", "%s credits" % UiWords.number(c["pay"])]]:
+	var facts := [["Posted by", "You" if c["mine"] else c["poster"]]]
+	if _by_minute(c):
+		facts.append(["Minutes", str(c["count"])])
+	elif not _escorts(c):
+		facts.append(["Cargo", _goods(c)])
+	facts.append(["Pays", "%s credits" % UiWords.number(c["pay"])])
+	for f: Array in facts:
 		_detail.add_child(UiKit.fact(f[0], f[1]))
 	if c["bond"] > 0:
 		_detail.add_child(UiKit.fact("Held until done", "%s credits" % UiWords.number(c["bond"])))
@@ -157,16 +186,28 @@ func _send(pile: Array) -> void:
 
 
 func _hire() -> void:
-	_detail.add_child(UiKit.wrapped("Hire a bodyguard", "Heading"))
-	_detail.add_child(UiKit.wrapped("Someone signs and stays close to you, on foot or in their own ship. Each minute they are near is paid. If they leave or you die, you get the rest back."))
+	var hire: Array = HIRES[group]
+	var trip := group == ESCORT
+	var sites: Array = contracts().get("sites", [])
+	_detail.add_child(UiKit.wrapped(group, "Heading"))
+	_detail.add_child(UiKit.wrapped(hire[3]))
+	if trip and sites.is_empty():
+		return
 	if pay <= 0:
 		pay = 300
-	hours = clampi(hours, ceili(minutes / 60.0), 72)
-	_amount("Minutes", 5, 240, minutes, false, func(n: int) -> void: minutes = n)
+	var least := 1 if trip else ceili(minutes / 60.0)
+	hours = clampi(hours, least, 72)
+	if trip:
+		to = posmod(to, sites.size())
+		foot_button("To: %s" % sites[to]["name"], func() -> void:
+			to += 1
+			_redraw())
+	else:
+		_amount("Minutes", 5, 240, minutes, false, func(n: int) -> void: minutes = n)
 	_amount("Pay in all", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
-	_amount("Hours to finish", ceili(minutes / 60.0), 72, hours, false, func(n: int) -> void: hours = n)
+	_amount("Hours to finish", least, 72, hours, false, func(n: int) -> void: hours = n)
 	foot_button("Post it, and set %s credits aside" % UiWords.number(pay), func() -> void:
-		ask({"type": "Post", "kind": "contract_guard", "about": "", "count": minutes, "from": "", "to": "", "crates": [],
+		ask({"type": "Post", "kind": hire[0], "about": "", "count": 1 if trip else minutes, "from": "", "to": sites[to]["key"] if trip else "", "crates": [],
 			"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": 0, "hours": hours}),
 		state.money != null and pay > state.money)
 

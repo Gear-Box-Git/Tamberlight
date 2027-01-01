@@ -1,11 +1,14 @@
-//! Bodyguards hired by the minute. Minutes count while they are close enough to whoever hired them to help.
-//! Nothing is saved but whole minutes served, so a restart costs half a minute at most.
+//! Players hired by players to look after them: bodyguards and turret gunners by the minute, and escorts
+//! for a trip. Minutes count while they are where they can help. Nothing is saved but whole minutes, so a
+//! restart costs half a minute at most.
 
 use super::*;
-use tl_jobs::{Goal, Verb};
+use tl_jobs::{Goal, Job, Verb};
 
-/// Its key in `data/jobs/contracts.ron`.
+/// Keys in `data/jobs/contracts.ron`.
 pub(crate) const GUARD: &str = "contract_guard";
+pub(crate) const GUNNER: &str = "contract_gunner";
+pub(crate) const ESCORT: &str = "contract_escort";
 /// Close enough on foot, and when either is in a ship under way, metres.
 const NEAR: (f64, f64) = (60.0, 3_000.0);
 
@@ -22,66 +25,140 @@ impl<S: Storage> Game<S> {
         }
         let mut deeds = Vec::new();
         let (mut open, mut told) = (HashSet::new(), Vec::new());
-        for job in self.jobs.with_contracts() {
+        for job in self.jobs.with_contracts().filter(|j| [GUARD, GUNNER, ESCORT].contains(&j.def.as_str())) {
             let step = self.jobs.content().def(&job.def).and_then(|d| d.steps.get(usize::from(job.stage)));
-            if !step.is_some_and(|s| matches!(&s.goal, Goal::Do(Verb::Guard, what, _) if what == "ward")) {
-                continue;
-            }
+            let Some(Goal::Do(_, what, _)) = step.map(|s| &s.goal) else { continue };
             open.insert(job.id);
             let ward = self.ward(job.client);
-            let by = job.crew.iter().map(|c| c.who).find(|w| self.guards(*w, job.client));
+            let by = job.crew.iter().map(|c| c.who).find(|w| self.helps(job, *w));
             let kept = self.wards.0.entry(job.id).or_default();
             if (kept.1, kept.2) != (ward, by.is_some()) {
                 (kept.1, kept.2) = (ward, by.is_some());
                 told.extend(job.crew.iter().map(|c| c.who));
             }
-            if self.fight.as_ref().and_then(|f| f.body_of(job.client)).is_some_and(|b| b.is_dead()) {
-                deeds.push((job.leader, job.id, Verb::Lose));
-            } else if let Some(who) = by {
-                let served = &mut kept.0;
-                *served += 1;
-                if *served >= 60 {
-                    *served = 0;
-                    deeds.push((who, job.id, Verb::Guard));
+            let mut a_second = || {
+                kept.0 += 1;
+                let whole = kept.0 >= 60;
+                kept.0 %= 60;
+                whole
+            };
+            if job.def != GUNNER && self.fight.as_ref().and_then(|f| f.body_of(job.client)).is_some_and(|b| b.is_dead()) {
+                deeds.push((job.leader, job.id, Verb::Lose, what.clone()));
+            } else if job.def == ESCORT {
+                if let Some(who) = by.filter(|_| self.has_come_to(job.client, &job.to)) {
+                    deeds.push((who, job.id, Verb::Arrive, what.clone()));
+                } else if by.is_none() && job.crew.iter().all(|m| self.leaves_alone(m.who, job.client)) && a_second() {
+                    deeds.push((job.leader, job.id, Verb::Stray, what.clone()));
                 }
+            } else if let Some(who) = by.filter(|_| a_second()) {
+                deeds.push((who, job.id, Verb::Guard, what.clone()));
             }
         }
         self.wards.0.retain(|id, _| open.contains(id));
         told.into_iter().for_each(|who| self.send_screen(who));
-        for (who, job, verb) in deeds {
-            if let Err(e) = self.jobs.did(Ctx::new(TxId(rand::random()), self.now), who, Some(job), verb, "ward", 1) {
-                log("a bodyguard's minute", e);
+        for (who, job, verb, what) in deeds {
+            if let Err(e) = self.jobs.did(Ctx::new(TxId(rand::random()), self.now), who, Some(job), verb, &what, 1) {
+                log("work for another player", e);
             }
         }
+    }
+
+    /// Whether this one of the crew is where they are paid to be.
+    fn helps(&self, job: &Job, who: AccountId) -> bool {
+        match job.def.as_str() {
+            GUNNER => self.mans_turret(who, job.client),
+            // Pads are further apart than a bodyguard may be.
+            ESCORT => self.both_up(who, job.client) && self.between(who, job.client) < NEAR.1,
+            _ => self.guards(who, job.client),
+        }
+    }
+
+    /// The ship this person is in, unless it stands somewhere.
+    fn under_way(&self, who: AccountId) -> Option<(EntityId, &Ship)> {
+        let FrameId::Interior(ship) = self.people.get(&who)?.foot.frame else { return None };
+        Some((ship, self.ships.get(&ship).filter(|s| !s.state.is_down())?))
+    }
+
+    fn has_come_to(&self, who: AccountId, site: &str) -> bool {
+        let to = self.jobs.content().sites.get(site).map(|s| s.station.as_str());
+        to.is_some() && crate::deals::Town::port(&self.streets(), who) == to
+    }
+
+    /// At a turret of a ship under way that is the client's, or has them aboard.
+    fn mans_turret(&self, who: AccountId, client: AccountId) -> bool {
+        let Some((id, ship)) = self.under_way(who).filter(|_| self.both_up(who, client)) else { return false };
+        let theirs = ship.owner == client || self.people[&client].foot.frame == FrameId::Interior(id);
+        let Some((sys, spec)) = self.combat.as_ref().filter(|_| theirs).and_then(|c| c.systems(id)) else { return false };
+        let Some(me) = sys.person(self.people[&who].id) else { return false };
+        me.turret().is_some() || me.working_seat().is_some_and(|s| spec.hardpoints.iter().any(|h| h.mount == tl_systems::Mount::Crewed(s)))
+    }
+
+    /// Whether it is the escort's own doing that the two are apart. Someone who flies away from their
+    /// escort, or faster than it can, has nobody else to blame.
+    fn leaves_alone(&self, who: AccountId, ward: AccountId) -> bool {
+        let Some((_, theirs)) = self.under_way(ward) else { return false };
+        let Some((_, mine)) = self.under_way(who) else { return true };
+        let (a, b) = (&theirs.state, &mine.state);
+        if a.pose.frame != b.pose.frame {
+            return false;
+        }
+        let away = (b.pose.pos - a.pose.pos).normalize_or_zero();
+        // Neither drifting nor a turn to meet them is leaving.
+        b.vel.linear.dot(away) > (-a.vel.linear.dot(away)).max(5.0)
     }
 
     fn ward(&self, who: AccountId) -> Option<EntityId> {
         self.people.get(&who).filter(|p| p.gone.is_none()).map(|p| p.id)
     }
 
-    fn guards(&self, who: AccountId, ward: AccountId) -> bool {
-        let up = |a: AccountId| self.people.get(&a).is_some_and(|p| p.gone.is_none()) && self.fight.as_ref().is_none_or(|f| f.may_act(a, self.tick));
-        let under_way = |a: AccountId| match self.people[&a].foot.frame {
-            FrameId::Interior(ship) => self.ships.get(&ship).is_some_and(|s| !s.state.on_ground()),
-            _ => false,
-        };
-        up(who) && up(ward) && circle::Town::apart(&self.near(), who, ward) < if under_way(who) || under_way(ward) { NEAR.1 } else { NEAR.0 }
+    /// Both here and on their feet.
+    fn both_up(&self, a: AccountId, b: AccountId) -> bool {
+        let up = |a: AccountId| self.ward(a).is_some() && self.fight.as_ref().is_none_or(|f| f.may_act(a, self.tick));
+        up(a) && up(b)
+    }
+    fn between(&self, a: AccountId, b: AccountId) -> f64 {
+        circle::Town::apart(&self.near(), a, b)
     }
 
-    /// Who hired them and for how long, on the jobs screen.
+    fn guards(&self, who: AccountId, ward: AccountId) -> bool {
+        let far = if [who, ward].iter().any(|w| self.under_way(*w).is_some()) { NEAR.1 } else { NEAR.0 };
+        self.both_up(who, ward) && self.between(who, ward) < far
+    }
+
+    /// Who hired them and for what, on the jobs screen.
     pub(super) fn add_ward_notes(&self, screen: &mut GameEvent) {
         let GameEvent::Jobs { active, .. } = screen else { return };
-        for c in active.iter_mut().filter(|c| c.key == GUARD) {
+        for c in active.iter_mut().filter(|c| [GUARD, GUNNER, ESCORT].contains(&c.key.as_str())) {
             let Some(job) = self.jobs.job(c.id) else { continue };
             let name = self.deals.as_ref().map(|d| d.name(job.client)).unwrap_or_default();
-            c.guard = self.ward(job.client);
+            let minutes = job.needed(0);
+            let to = self.jobs.content().sites.get(&job.to).map_or("", |s| &s.name);
+            // Nobody has to walk up to the one whose gun they man.
+            c.guard = self.ward(job.client).filter(|_| c.key != GUNNER);
+            let (gone, far, terms) = match c.key.as_str() {
+                GUNNER => (
+                    format!("{name} is not here now. Your minutes count again when they are back."),
+                    format!("Your minutes do not count now. Sit at a turret of {name}'s ship while it flies."),
+                    format!("{name} hired you for {minutes} minutes at a turret."),
+                ),
+                ESCORT => (
+                    format!("{name} is not here now. The trip goes on when they are back."),
+                    format!("You are too far from {name}."),
+                    format!("{name} hired you for the trip to {to}. Stay within 3 kilometres. You are paid when they arrive with you near."),
+                ),
+                _ => (
+                    format!("{name} is not here now. Your minutes count again when they are back."),
+                    format!("You are too far from {name}, so your minutes do not count now."),
+                    format!("{name} hired you for {minutes} minutes. Stay within 60 metres on foot, or 3 kilometres in flight."),
+                ),
+            };
             // Minutes that quietly do not count would look like a fault.
-            if c.guard.is_none() {
-                c.notes.push(format!("{name} is not here now. Your minutes count again when they are back."));
-            } else if !job.crew.iter().any(|m| self.guards(m.who, job.client)) {
-                c.notes.push(format!("You are too far from {name}, so your minutes do not count now."));
+            if self.ward(job.client).is_none() {
+                c.notes.push(gone);
+            } else if !job.crew.iter().any(|m| self.helps(job, m.who)) {
+                c.notes.push(far);
             }
-            c.notes.push(format!("{name} hired you for {} minutes. Stay within 60 metres on foot, or 3 kilometres in flight.", job.needed(0)));
+            c.notes.push(terms);
         }
     }
 }
