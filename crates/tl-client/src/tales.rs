@@ -137,10 +137,11 @@ impl Tales {
         let taken = |l: &Local, key: &str| kept.iter().any(|(k, _, v)| (k == key) != (v["spot"] == json!(l.spot)));
         let mut out: Vec<_> = self.locals.iter().filter_map(|l| {
             let key = format!("{RESIDENT}{}", l.id);
-            let spot = &setting.stands.get(usize::from(l.spot))?.spot;
+            let stand = setting.stands.get(usize::from(l.spot))?;
+            let spot = &stand.spot;
             let (away, p) = near(spot, LOCALS_SEEN).filter(|_| !taken(l, &key))?;
             let (body, wear, dye) = looks(setting, l.id, &l.name);
-            Some((away, p, json!({ "kind": "person", "key": key, "resident": l.id, "spot": l.spot, "name": l.name, "body": body, "wear": wear, "dye": dye, "how": "Stand", "place": place(spot) })))
+            Some((away, p, json!({ "kind": "person", "key": key, "resident": l.id, "spot": l.spot, "name": l.name, "body": body, "wear": wear, "dye": dye, "how": "Stand", "busy": format!("{:?}", stand.busy), "place": place(spot) })))
         }).collect();
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
         out.truncate(MOST_LOCALS);
@@ -342,7 +343,7 @@ impl Tales {
         for (who, spot, how) in self.cast() {
             let looks = &self.words.as_ref().expect("has a cast").1.looks;
             let (Some((away, p)), Some(look)) = (near(spot, PEOPLE_SEEN), looks.get(who)) else { continue };
-            people.push((away, p, json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "place": place(spot) })));
+            people.push((away, p, json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "busy": format!("{:?}", look.busy), "place": place(spot) })));
         }
         people.sort_by(|a, b| a.0.total_cmp(&b.0));
         people.truncate(MOST_PEOPLE);

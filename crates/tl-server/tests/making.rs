@@ -25,6 +25,7 @@ fn shut(disk: &MemoryStorage, now: u64) -> G {
 fn open(disk: &MemoryStorage, now: u64) -> G {
     let mut g = shut(disk, now);
     g.turn_on(Preview::Bases).unwrap();
+    g.turn_on(Preview::Craft).unwrap();
     g
 }
 fn tx(name: &str) -> TxId {
@@ -115,12 +116,24 @@ fn switched_off_there_are_no_workshops_and_nothing_is_saved() {
     }
 }
 
+/// Where nobody fights, a workshop makes materials and nothing that could not be used.
+#[test]
+fn bases_alone_make_only_materials() {
+    let mut g = shut(&MemoryStorage::new(), START);
+    g.turn_on(Preview::Bases).unwrap();
+    g.join(ANN, "Ann").unwrap();
+    assert!(news(&mut g, ANN).contains(&MakeNews::Open { bases: true, things: false }));
+    assert_eq!(ask(&mut g, ANN, "gun", MakeAsk::Make { design: "gun.ostrell_p9".into() }), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut g, ANN, "plan", MakeAsk::BuyPlan { design: "part.handle_cord".into() }), Err(Refusal::Invalid));
+    assert_ne!(ask(&mut g, ANN, "resin", MakeAsk::Refine { process: "resin".into(), batches: 1 }), Err(Refusal::Invalid));
+}
+
 #[test]
 fn workshops_alone_have_no_bases() {
     let mut g = shut(&MemoryStorage::new(), START);
     g.turn_on(Preview::Craft).unwrap();
     g.join(ANN, "Ann").unwrap();
-    assert_eq!(news(&mut g, ANN), [MakeNews::Open { bases: false }]);
+    assert_eq!(news(&mut g, ANN), [MakeNews::Open { bases: false, things: true }]);
     assert_eq!(ask(&mut g, ANN, "mine", MakeAsk::Mine), Err(Refusal::Invalid));
 }
 

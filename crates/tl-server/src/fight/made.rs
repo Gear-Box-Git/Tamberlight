@@ -20,6 +20,11 @@ pub(super) fn worn_by(who: AccountId) -> Holder {
     Holder::new(who, Place::Store("worn".into()))
 }
 
+/// Where the books keep what someone dropped or died with, until it is picked up.
+pub(super) fn pile_of(who: AccountId) -> Holder {
+    Holder::new(who, Place::Store("pile".into()))
+}
+
 pub(super) fn record(item: ItemId, what: &Stored) -> RecordChange {
     RecordChange::put(KIND_GEAR, format!("{:032x}", item.0), serde_json::to_vec(what).expect("plain data"))
 }
@@ -27,7 +32,7 @@ pub(super) fn record(item: ItemId, what: &Stored) -> RecordChange {
 /// What is made and on someone, by its item.
 fn on(kit: &Kit) -> BTreeMap<ItemId, Stored> {
     let guns = kit.guns.iter().cloned().map(Stored::Gun);
-    guns.chain(kit.worn.pieces.iter().cloned().map(Stored::Piece)).filter_map(|s| Some((s.item()?, s))).collect()
+    guns.chain(kit.worn.pieces.iter().cloned().map(Stored::Piece)).chain(kit.bag.iter().cloned()).filter_map(|s| Some((s.item()?, s))).collect()
 }
 
 /// What is made and on someone in the first kit, and not in the second.
@@ -42,6 +47,8 @@ pub(super) struct Unsure {
     pub tx: TxId,
     pub kit: Kit,
     pub off: BTreeMap<ItemId, Stored>,
+    /// What lies on the ground changed with it.
+    pub piles: Vec<Remains>,
 }
 
 impl Stored {
@@ -86,12 +93,12 @@ impl Fight {
             let w = h.making?.work_of(item)?;
             let (Blueprint::GunPart(id) | Blueprint::Blade(id) | Blueprint::Thrown(id)) = &w.design.makes else { return None };
             let made = Some(Made { item: item.0, quality: w.quality, by: w.by.into() });
-            Some((item, StoredCard { id: id.clone(), sides: None, parts: Vec::new(), seed: 0, made: fighter::made_card(&made) }))
+            Some((item, StoredCard { made: fighter::made_card(&made), ..fighter::stored_card(&Stored::Part(id.clone())) }))
         };
         h.books.held(&locker(who)).into_iter().filter_map(of).collect()
     }
 
-    fn off_bench(&self, h: &Here, item: ItemId) -> Option<Stored> {
+    pub(super) fn off_bench(&self, h: &Here, item: ItemId) -> Option<Stored> {
         let w = h.making?.work_of(item)?;
         let made = Some(Made { item: item.0, quality: w.quality, by: w.by.into() });
         let mut it = match (&w.design.makes, self.used.get(&item).cloned()) {
@@ -159,6 +166,7 @@ impl Fight {
             *f.own_kit_mut() = u.kit;
             (f.untold, f.unsaved) = (true, true);
             self.used.extend(u.off);
+            self.lay(u.piles);
         }
     }
 

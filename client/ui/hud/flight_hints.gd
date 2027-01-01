@@ -48,8 +48,10 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return [_hint("push_forward", "Fly clear")]
 	if s.burn.get("state", "") in ["align", "ready"] or s.wick.get("state", "") != "":
 		return _burn(s, c)
-	if s.burn.is_empty() and arriving(s):
-		return _arriving(s, c)
+	if s.burn.is_empty() and arriving(s) and not c.autoland and not s.landing.has("base"):
+		return _arriving(s, c) + (_open_ground(s, c) if s.landing.get("state", "") == "open" else [])
+	if s.landing.get("state", "") == "open":
+		return _open_ground(s, c)
 	return []
 
 
@@ -71,7 +73,7 @@ static func _flame(s: UiState, c: UiControls) -> Array:
 ## At the moon or port you were going to, with no pad asked for yet.
 static func arriving(s: UiState) -> bool:
 	var to := s.destination if not s.destination.is_empty() else s.job_to
-	return s.here != "" and s.here == to.get("at", "") and s.landing.get("state", "") in ["", "none"]
+	return s.here != "" and s.here == to.get("at", "") and s.landing.get("state", "") in ["", "none", "open"]
 
 
 ## What comes after a long burn. The tower first: a pad gives the landing computer somewhere to go.
@@ -136,6 +138,15 @@ static func _landing(s: UiState, c: UiControls) -> Array:
 	if not c.gear_down and not s.ship.get("gear_lost", false):
 		out.append(_hint("gear", "Landing gear"))
 	return out
+
+
+## Over a moon with no pad to go to. Not while climbing away from one.
+static func _open_ground(s: UiState, c: UiControls) -> Array:
+	if c.autoland:
+		return [_hint("autoland", "Landing by itself. Take over")]
+	if s.ship.get("climb") != null and s.ship["climb"] > 5.0:
+		return []
+	return [_hint("autoland", "Land at %s" % s.landing["base"] if s.landing.has("base") else "Land on open ground")]
 
 
 static func _hint(action: String, text: String) -> Dictionary:
