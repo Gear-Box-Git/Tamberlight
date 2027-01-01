@@ -38,6 +38,8 @@ var handles := false:
 		if over != null:
 			over.queue_redraw()
 var suited := false ## in the suit rather than work clothes
+var moving := Vector3.ZERO ## for pictures of them walking on the spot
+var stance := 0
 var _near := 1.0 ## as shown
 var _yaw := 0.0
 var _eye := 1.6
@@ -225,7 +227,7 @@ func _draw_handles() -> void:
 
 
 func _stand() -> void:
-	rig.call("set_motion", Vector3.ZERO, Basis(), Vector3.ZERO, 0, _head.x, _head.y)
+	rig.call("set_motion", Vector3.ZERO, Basis(), moving, stance, _head.x, _head.y)
 
 
 func _floor(from: Vector3, delta: Vector3) -> Dictionary:

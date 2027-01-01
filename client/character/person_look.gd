@@ -166,6 +166,31 @@ static func _skin(old: BaseMaterial3D, body: String, head: bool, near: bool) -> 
 	return made
 
 
+## Bare arms, which clothes add to somebody: skin like the rest of them.
+static func add_arms(rig: Node3D, body: String, arms: Array) -> void:
+	var bones := _skeleton(rig)
+	var did: Dictionary = bones.get_meta(&"look", {})
+	for m: MeshInstance3D in arms:
+		var made := ShaderMaterial.new()
+		made.shader = load("res://character/skin_far.gdshader" if "_lod" in m.name else "res://character/skin.gdshader")
+		made.set_shader_parameter("normals", load("res://assets/character/wear/%s_arms_normal.jpg" % body))
+		made.set_shader_parameter("orm", _plain_rough())
+		made.set_meta(&"pictures", "arms_%s.jpg")
+		m.set_surface_override_material(0, made)
+		if not did.is_empty():
+			did.skin.append(made)
+	if not did.is_empty():
+		_colour(did, body, did.look, true)
+
+
+static func _plain_rough() -> Texture2D:
+	if not _kept.has("rough"):
+		var image := Image.create(4, 4, false, Image.FORMAT_RGB8)
+		image.fill(Color(1, 0.56, 0))
+		_kept.rough = ImageTexture.create_from_image(image)
+	return _kept.rough
+
+
 ## Puts on hair, beard and glasses. What was worn before keeps its place without a mesh, for when it is chosen again.
 static func _style(rig: Node3D, bones: Node3D, did: Dictionary, body: String, look: Dictionary) -> void:
 	var hair: String = "hair_" + look.hair if look.hair != "bald" else ""
@@ -229,10 +254,11 @@ static func _shape(did: Dictionary, look: Dictionary) -> void:
 					m.set_blend_shape_value(i, much)
 
 
-static func _colour(did: Dictionary, body: String, look: Dictionary) -> void:
+static func _colour(did: Dictionary, body: String, look: Dictionary, again := false) -> void:
 	var tint := [look.beard, look.skin, look.warmth, look.hair, look.hair_colour, look.grey, look.eyes, look.marks.duplicate(), look.lip_colour, look.shadow_colour]
-	if did.get("tint") == tint:
+	if did.get("tint") == tint and not again:
 		return
+	did.look = look
 	did.tint = tint
 	var hair: Color = rgb(look.hair_colour).lerp(Color8(138, 135, 130), look.grey / 100.0)
 	for eyes: ShaderMaterial in did.eyes:
@@ -247,8 +273,9 @@ static func _colour(did: Dictionary, body: String, look: Dictionary) -> void:
 	var much := func(a: String, b: String, c: String) -> Vector3: return Vector3(look.marks.get(a, 0), look.marks.get(b, 0), look.marks.get(c, 0)) / 100.0
 	for skin: ShaderMaterial in did.skin:
 		var pictures: String = skin.get_meta(&"pictures")
-		skin.set_shader_parameter("skin_a", load(_file(body, pictures % TONES[two][0])))
-		skin.set_shader_parameter("skin_b", load(_file(body, pictures % TONES[two + 1][0])))
+		var folder := "res://assets/character/wear/%s_%s" if pictures.begins_with("arms") else FOLDER
+		skin.set_shader_parameter("skin_a", load(folder % [body, pictures % TONES[two][0]]))
+		skin.set_shader_parameter("skin_b", load(folder % [body, pictures % TONES[two + 1][0]]))
 		skin.set_shader_parameter("skin_mix", clampf((look.skin - from) / (to - from), 0.0, 1.0))
 		skin.set_shader_parameter("tone", tone)
 		if not pictures.begins_with("skin"):

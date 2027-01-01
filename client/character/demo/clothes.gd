@@ -1,0 +1,58 @@
+extends SceneTree
+## Pictures of everyday clothes, one cell for each outfit, body and turn:
+##
+##     godot --path client -s res://character/demo/clothes.gd -- out=/tmp/c.png wear=tee:2+trousers:0,tee+long_coat [body=body_m,body_f] [yaw=0,180] [pose=sit] [near=0.4] [cell=420]
+##
+## pose: stand, walk, run, sit, crouch. near: 1 is head and shoulders, 0 the whole person. fov and up aim the camera.
+
+func _initialize() -> void:
+	var said := {"out": "/tmp/c.png", "wear": "tee+trousers", "body": "body_m", "yaw": "0,90,180", "pose": "stand", "near": "0", "cell": "420", "fov": "", "up": "0", "hair": ""}
+	for a in OS.get_cmdline_user_args():
+		said[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	var cell := Vector2i(int(said.cell), int(int(said.cell) * 1.5))
+	root.size = cell
+	var stage := LookStage.new()
+	stage.size = cell
+	root.add_child(stage)
+	await process_frame
+	stage.near = float(said.near)
+	stage._near = stage.near
+	if said.fov != "":
+		stage.camera.fov = float(said.fov)
+	stage.camera.v_offset = float(said.up)
+	stage.suited = true
+	var yaws := (said.yaw as String).split(",")
+	var wears := (said.wear as String).split(",")
+	var bodies := (said.body as String).split(",")
+	var sheet := Image.create(cell.x * yaws.size() * wears.size(), cell.y * bodies.size(), false, Image.FORMAT_RGB8)
+	for b in bodies.size():
+		for w in wears.size():
+			var look := PersonLook.plain(bodies[b])
+			if said.hair != "":
+				look.hair = said.hair
+			stage.show_look(look)
+			var outfit := {"on": true, "worn": {}}
+			for piece in wears[w].split("+"):
+				var id := piece.get_slice(":", 0)
+				outfit.worn[PersonClothes.item(id).get("kind", id)] = {"id": id, "colour": int(piece.get_slice(":", 1)) if ":" in piece else 0}
+			PersonClothes.wear(stage.rig as PersonRig, look.body, outfit, look.hair in ["tail", "bun", "bob", "half"])
+			PersonLook.wear(stage.rig, look)
+			stage.stance = {"crouch": 1, "climb": 3, "sit": 6}.get(said.pose, 0)
+			stage.moving = Vector3(0, 0, {"walk": -1.5, "run": -4.5}.get(said.pose, 0.0))
+			for y in yaws.size():
+				stage.turn(deg_to_rad(float(yaws[y])) - stage._yaw)
+				RenderingServer.render_loop_enabled = false
+				for f in 25 if y == 0 else 3:
+					await process_frame
+				RenderingServer.render_loop_enabled = true
+				await RenderingServer.frame_post_draw
+				var shot := stage.view.get_texture().get_image()
+				shot.convert(Image.FORMAT_RGB8)
+				sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, cell), Vector2i(w * yaws.size() + y, b) * cell)
+	if said.out.ends_with(".jpg"):
+		sheet.save_jpg(said.out, 0.9)
+	else:
+		sheet.save_png(said.out)
+	print("clothes: ", said.out)
+	quit()
+
