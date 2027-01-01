@@ -1,10 +1,12 @@
 use crate::combat::Combat;
+use crate::damping::Damping;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
 use crate::facts;
 use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
+use crate::homes::Homes;
 use crate::nav::{self, Nav};
 use crate::people::{vec, People};
 use crate::pilot::{trips_from, Pilot};
@@ -76,11 +78,13 @@ pub struct Game {
     /// `Tales::shown`, made once for each change.
     tales_shown: VarDictionary,
     nav: Nav,
+    homes: Homes,
     /// The body last chosen on the map, until you land there.
     chosen: Option<u16>,
     way: WayOnFoot,
     mine: Parked,
     combat: Combat,
+    damping: std::cell::RefCell<Damping>,
     buildings: Buildings,
     crates: Crates,
     ships: Ships,
@@ -336,7 +340,11 @@ impl Game {
             }
         };
         let tower = if let Action::HailTower { station } = action { Some(station) } else { None };
+        let make = if let Action::Make(ask) = &action { Some(ask.clone()) } else { None };
         let seq = self.link.as_mut().and_then(|l| l.request(action));
+        if let Some(ask) = make {
+            self.homes.asked(&ask, seq);
+        }
         if let Some(station) = tower {
             self.nav.asked(station, seq);
         }
@@ -426,6 +434,7 @@ impl Game {
         if to.is_none() && !place.is_empty() {
             return -1;
         }
+        self.homes.forget_course();
         self.chosen = to.map(nav::meant);
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
     }
@@ -441,6 +450,12 @@ impl Game {
         }
         self.chosen = to.map(nav::meant);
         self.link.as_mut().and_then(|l| l.request(Action::PlotWick { to })).map_or(-1, i64::from)
+    }
+
+    /// Turns the damper of the ship you fly on or off. Answers like `request`.
+    #[func]
+    fn set_damper(&mut self, on: bool) -> i64 {
+        self.link.as_mut().and_then(|l| l.request(Action::Damp { on })).map_or(-1, i64::from)
     }
 
     /// Marks a place as `set_course` does, without asking for a course. For when it is near, or you are not flying.
@@ -739,6 +754,11 @@ impl Game {
             let tick = Tick((self.view.now() / TICK_DT) as u64);
             v["ship"]["height"] = if over_land.is_null() { over_land } else { p.clearance(tick).map_or(over_land, Value::from) };
             v["burn"] = burn;
+            // A burn that only goes round something is one half of the course that was asked for.
+            let to = self.homes.moon().or(self.chosen).and_then(|b| self.view.world().body(b));
+            if let Some(to) = to.filter(|_| v["burn"]["round"].is_string()) {
+                v["burn"]["to"] = to.name.clone().into();
+            }
             v["ship"]["parts"] = facts::parts(p.state(), p.spec());
             if let Some((speed, from)) = self.view.pose(p.ship()).and_then(|at| facts::wind(&self.view, at)) {
                 v["ship"]["wind_speed"] = speed.into();
@@ -749,6 +769,10 @@ impl Game {
             }
             if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
+            }
+            if self.switched_on.iter().any(|p| p == "wick") {
+                let model = self.ships.model(p.ship()).unwrap_or_default();
+                self.damping.borrow_mut().show(&self.view, p.ship(), model, &mut v);
             }
             // A trip ends over a moon, but you are going to the town on it.
             if let Some(chosen) = self.chosen.and_then(|c| nav::place(&self.view, c)) {
@@ -766,10 +790,23 @@ impl Game {
             }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
+        if let Some(p) = self.flying.as_ref().filter(|_| v["landing"].get("state").is_none()) {
+            v["landing"] = nav::open_ground(&self.view, p.state());
+        }
+        if let Some(at) = seat.or(Some(me.id)).and_then(|id| self.view.pose(id)).and_then(|p| self.view.outside(p, 0)) {
+            self.homes.show(&self.view, at, &mut v);
+        }
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
+        self.damping.borrow().mark(&self.view, &mut v);
         let job = self.jobs.bound_for().and_then(|key| nav::port(&self.view, key));
+        // A step at the other port comes first, wherever the job itself goes.
+        let elsewhere = self.jobs.done_at().and_then(|key| nav::port(&self.view, key)).filter(|b| nav::is_abroad(&self.view, me.id, *b));
+        if let Some(name) = elsewhere.and_then(|b| self.view.name(b)) {
+            Jobs::first_fly_to(name, &mut v);
+        }
+        let job = elsewhere.or(job);
         nav::mark_the_way(&self.view, seat.unwrap_or(me.id), self.chosen, job, &mut v);
         v["destination"] = self.chosen.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
         v["mine"] = self.mine.show(&self.view, me.id).unwrap_or_else(|| json!({}));
@@ -825,10 +862,12 @@ impl Game {
         self.tales.forget();
         self.tales_shown = VarDictionary::new();
         self.nav = Nav::default();
+        self.homes = Homes::default();
         self.chosen = None;
         self.way = WayOnFoot::default();
         self.mine = Parked::default();
         self.combat = Combat::default();
+        self.damping = Default::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
         self.ships = Ships::default();
@@ -886,6 +925,7 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
+                self.damping.get_mut().forget(id);
                 self.tales.despawned(id);
                 self.voices.forget(id);
                 self.followers.remove(&id);
@@ -895,6 +935,7 @@ impl Game {
             ToClient::Reply { seq, result } => {
                 if result.is_err() {
                     self.nav.refused(seq);
+                    self.homes.refused(seq);
                 }
                 let refusal = result.err().map_or(String::new(), |r| format!("{r:?}"));
                 self.signals().replied().emit(i64::from(seq), refusal.as_str());
@@ -909,7 +950,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::CrewSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
@@ -928,6 +969,10 @@ impl Game {
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
+                if let GameEvent::Make(news) = &e {
+                    self.homes.hear(news);
+                }
+                self.damping.get_mut().hear(&e, self.view.now());
                 self.mine.hear(&e);
                 if let GameEvent::OwnShip { .. } = e {
                     return;
@@ -1042,6 +1087,7 @@ impl Game {
             self.own_person = s.own_person;
         }
         for e in &s.entities {
+            self.damping.get_mut().see(e);
             if self.view.update(e, s.tick) {
                 let state = to_dict(&script_state(e, &self.view));
                 self.signals().state_changed().emit(e.id.0 as i64, &state);

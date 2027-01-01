@@ -81,6 +81,8 @@ func test_picture_follows_the_level() -> void:
 	check(is_equal_approx(tree.root.scaling_3d_scale, 0.7), "smaller picture")
 	UiSettings.shared().set_value("graphics", "ultra")
 	same([tree.root.mesh_lod_threshold, tree.root.positional_shadow_atlas_size], [0.5, 8192], "ultra")
+	for quarter in 4:
+		same(tree.root.get_positional_shadow_atlas_quadrant_subdiv(quarter), Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4, "lamps' shadows all get the same room")
 	ui.free()
 
 
@@ -102,3 +104,39 @@ func test_followers_hear_until_they_are_gone() -> void:
 	same(Performance.get_monitor(Performance.OBJECT_COUNT), objects, "keeps nothing of what is freed")
 	check(Quality.shared()._followers.size() < 5, "and its list does not grow")
 	stays.free()
+
+
+func test_the_keys_page_goes_to_what_has_nothing_set() -> void:
+	var s := UiSettingsScreen.new()
+	var state := UiState.new()
+	var link := UiGameLink.new(state)
+	var controls := UiControls.new()
+	UiBindings.shared().bind("use", "keys", "")
+	s.setup(state, link, controls)
+	tree.root.add_child(s)
+	s.open_page("keys")
+	await frames(3)
+	check(s._to_missing.visible, "a way there")
+	s._to_missing.pressed.emit()
+	same(tree.root.gui_get_focus_owner(), s.rows["use"], "to the first with nothing set")
+	s.free()
+	link.free()
+	controls.free()
+
+
+func test_the_title_keeps_its_words_clear_of_the_last_choice() -> void:
+	UiSettings.shared().set_value("text_scale", 2.0)
+	var s := UiTitleScreen.new()
+	var state := UiState.new()
+	var link := UiGameLink.new(state)
+	var controls := UiControls.new()
+	s.setup(state, link, controls)
+	tree.root.add_child(s)
+	await frames(4)
+	var quit: Button = s.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Quit")[0]
+	check(s.about.get_global_rect().position.y - quit.get_global_rect().end.y >= UiStyle.px(10) - 1, "a gap")
+	var list: ScrollContainer = s.body.find_children("*", "ScrollContainer", true, false)[0]
+	check(list.get_global_rect().grow(1).encloses(s.about.get_global_rect()), "and all of them still show")
+	s.free()
+	link.free()
+	controls.free()

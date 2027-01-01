@@ -27,6 +27,13 @@ class Passing extends Node3D:
 	func people() -> Array: return all
 
 
+## Stands in for an outpost with one desk.
+class Desks extends Node3D:
+	var place := "ostrell_bastion"
+	var desk := "term_shop"
+	func points() -> Array: return [{"name": desk, "kind": "terminal", "at": [0.0, 0.0, 0.0], "radius": 1.8}]
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -197,6 +204,23 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
+	# An outpost's counter trades nothing. Maps hang in some places and aboard some ships.
+	var outpost := Desks.new()
+	outpost.position = Vector3(0, 0, -3000)
+	all.add_child(outpost)
+	all.places[6] = outpost
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), [])
+	outpost.desk = "term_map"
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Look at the map"])
+	expect(hands.press(me, -1, use), {"screen": "map"})
+	var desks: Array = tern.data.raw.get("terms", [])
+	tern.data.raw["terms"] = [{"name": "term_map", "pos": tern.data.seat("pilot")["pos"] + Vector3(0, 0, 3), "use": "map", "reach": 1.3}]
+	var chart: Vector3 = tern.global_transform * tern.data.raw["terms"][0]["pos"]
+	expect(offer(hands, me, 2, chart + Vector3(0, 0, 1), chart), ["Look at the map"])
+	expect(hands.press(me, 2, use), {"screen": "map"})
+	tern.data.raw["terms"] = desks
+	all.places.erase(6)
+	outpost.free()
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), []) # a guard
 	all.players[4] = true
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), ["Trade with them"])
@@ -220,7 +244,7 @@ func _run() -> void:
 	me["landing"] = {"state": "cleared"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
-	# A tent of someone's: its door outside, and the console inside.
+	# A tent of someone's: its door outside, and the panel beside it inside.
 	var base := BaseSite.create("Home", func(_x: float, _z: float) -> float: return 1.0)
 	base.position = Vector3(-900, 0, 0)
 	all.add_child(base)
@@ -233,7 +257,19 @@ func _run() -> void:
 	base.set_point("door_4", 1.0, 0.0)
 	expect(offer(hands, me, -1, flap + Vector3(0, 0, -1), flap), ["Shut the door"])
 	expect(absf(base.model.leaves[4].position.x - 1.2) < 0.2 or absf(base.model.leaves[4].position.x - 3.8) < 0.2, true)
-	expect(offer(hands, me, -1, flap + Vector3(0, 0, 2.6), flap + Vector3(0, 0, 1.7)), ["See to the base"])
+	# In every room with a way in, the panel works for whoever stands at it, and the door for whoever stands at that.
+	for kind: String in BaseModel.load_spec().modules:
+		base.set_point("door_4", 0.0, 0.0)
+		base.show_modules([{"id": 4, "kind": kind, "x": 8, "z": 8, "turn": 1, "level": 1, "running": true, "health": 10}])
+		if base.model.leaves.is_empty():
+			continue
+		var leaf: Transform3D = base.global_transform * base.model.leaves[4].transform
+		leaf.origin.y = base.global_position.y
+		var panel: Vector3 = base.global_transform * base.model.panels[4]
+		panel.y = leaf.origin.y
+		expect([kind, offer(hands, me, -1, panel + leaf.basis.z * 0.7, panel)], [kind, ["See to the base"]])
+		expect(hands.use["screen"], "base")
+		expect([kind, offer(hands, me, -1, leaf * Vector3(0, 0, 1.3), leaf.origin)], [kind, ["Open the door"]])
 
 	# The server says when a crate is strapped down and let go.
 	var entities: Node3D = load("res://boot/entities.gd").new()
@@ -520,8 +556,9 @@ func _run() -> void:
 	await _freeze_line()
 	await _speed_test()
 
+	_lying_view()
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 86 else 0)
+	quit(1 if failed > 0 or checks < 89 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.
@@ -583,7 +620,12 @@ func _speed_test() -> void:
 	expect(lines[3].begins_with("ships_22"), true)
 	expect(test._stage.find_children("*", "ShipModel", true, false).size() + test._stage._flames.size(), 22 + 21)
 	await process_frame
+	var log := FrameLog.begin(self)
+	expect(log._place().begins_with("speed test"), true)
+	# The log outlives the scene, and a lambda can count as valid when its scene is gone. A method never does.
+	expect(log.place.is_custom(), false)
 	test.free()
+	expect(log._place().begins_with("between scenes"), true)
 
 
 func _outposts() -> void:
@@ -641,3 +683,30 @@ class Guns:
 
 	func is_down() -> bool:
 		return false
+
+
+## Someone knocked down sees the room, and not the inside of their own collar.
+func _lying_view() -> void:
+	var rig := PersonRig.new()
+	rig.auto_update = false
+	rig.always_animate = true
+	root.add_child(rig)
+	rig.set_look("res://assets/character/body_m.glb", "", false)
+	rig.set_motion(Vector3(0, 0, -500), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
+	var camera := PersonCamera.new()
+	root.add_child(camera)
+	camera.rig = rig
+	var go := func() -> float:
+		for i in 240:
+			rig.advance(1.0 / 60.0)
+			camera.follow(1.0 / 60.0)
+		return camera.global_position.y - rig.eye_transform().origin.y
+	expect(absf(go.call()) < 0.05, true)
+	camera.down = true
+	rig.set_down(1)
+	expect(go.call() > 0.6, true)
+	camera.down = false
+	rig.set_down(0)
+	expect(absf(go.call()) < 0.05, true)
+	rig.queue_free()
+	camera.queue_free()

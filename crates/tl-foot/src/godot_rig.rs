@@ -6,7 +6,7 @@
 
 use crate::{
     anim::{
-        self, AnimInput, Animator, Blink, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, Sleeve, ToolPose,
+        self, AnimInput, Animator, Blink, Bone, Doing, Down, Grasp, Grip, Gun, Hold, Hurt, Manner, Loading, Rig, Shells, Sleeve, ToolPose,
         BONES,
     },
     Ladder,
@@ -14,7 +14,7 @@ use crate::{
 use glam::{DQuat, DVec3, Quat, Vec2, Vec3};
 use godot::{
     classes::{
-        geometry_instance_3d::VisibilityRangeFadeMode, mesh::ArrayType, BoneAttachment3D, MeshInstance3D,
+        geometry_instance_3d::{ShadowCastingSetting, VisibilityRangeFadeMode}, mesh::ArrayType, BoneAttachment3D, MeshInstance3D,
         PackedScene, PhysicsRayQueryParameters3D, ResourceLoader, Skeleton3D,
         VisibleOnScreenNotifier3D,
     },
@@ -24,6 +24,8 @@ use tl_core::person::Stance;
 
 /// Detail level 1 and 2 start at these distances, metres.
 const LOD_FROM: [f32; 2] = [8.0, 25.0];
+/// The same for the shadows of people indoors. There is no Sun there, and a lamp's shadow is too soft to tell.
+const SHADOW_LOD_FROM: [f32; 2] = [3.0, 10.0];
 /// Animated less often beyond this.
 const FAR: f32 = 25.0;
 /// Time constant for hiding small jumps: stairs, prediction corrections, getting into a seat.
@@ -64,6 +66,10 @@ struct Part {
     name: String,
     mesh: Gd<MeshInstance3D>,
     suit: bool,
+    /// Detail level, 0 the finest.
+    level: usize,
+    /// Casts a shadow now. None if it never does.
+    casts: Option<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -98,6 +104,10 @@ pub struct PersonRig {
     #[var(get, set = set_light_layer)]
     #[init(val = 1)]
     light_layer: u32,
+    /// Casts shadows. Meshes with the meta `no_shadow` never do.
+    #[var]
+    #[init(val = true)]
+    shadows: bool,
 
     body: Option<Body>,
     error: GString,
@@ -124,8 +134,9 @@ pub struct PersonRig {
     gun: Option<Gun>,
     down: Down,
     hurt: Hurt,
+    manner: Manner,
     /// Where the hand tool and the slate go.
-    mounts: Option<[Gd<Node3D>; 3]>,
+    mounts: Option<[Gd<Node3D>; 4]>,
     wings: Vector2,
     /// Something was put on or taken off since the forearm was measured.
     sleeve_stale: bool,
@@ -445,7 +456,34 @@ impl PersonRig {
             eye: f3(eye),
             raised,
             aimed,
+            loading: None,
         });
+    }
+
+    /// The gun of `set_gun` being loaded, called after it each frame while it is. Both hands turn and
+    /// move the gun by `turn` and `shift`. The left hand leaves its place by `away`, 0 to 1, with the
+    /// middle of its palm at `hand` in the gun's space, and goes to the belt instead by `belt`.
+    /// `grasp`: 0 holding the gun, 1 round a magazine, 2 pinching a round or a bolt, 3 under a magazine.
+    #[func]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_loading(&mut self, turn: Quaternion, shift: Vector3, hand: Vector3, fingers: Vector3, palm: Vector3, away: f32, belt: f32, grasp: i32, look: f32) {
+        let Some(gun) = &mut self.gun else { return };
+        gun.loading = Some(Loading {
+            turn: Quat::from_xyzw(turn.x, turn.y, turn.z, turn.w).normalize(),
+            shift: f3(shift),
+            hand: Grip { pos: f3(hand), fingers: f3(fingers).normalize_or(Vec3::NEG_Z), palm: f3(palm).normalize_or(Vec3::X) },
+            away: away.clamp(0.0, 1.0),
+            belt: belt.clamp(0.0, 1.0),
+            grasp: *[Grasp::Hold, Grasp::Wrap, Grasp::Pinch, Grasp::Palm].get(grasp as usize).unwrap_or(&Grasp::Hold),
+            look: look.clamp(0.0, 1.0),
+        });
+    }
+
+    /// Put what the left hand carries under this: -Z along its fingers, -Y out of the palm, from the
+    /// middle of the palm.
+    #[func]
+    pub fn left_mount(&mut self) -> Gd<Node3D> {
+        self.mounts()[3].clone()
     }
 
     #[func]
@@ -466,6 +504,17 @@ impl PersonRig {
         self.down = *[Down::Up, Down::Alive, Down::Pressing, Down::Still]
             .get(state as usize)
             .unwrap_or(&Down::Up);
+    }
+
+    /// What they do with themselves while they stand, and a number of their own, so that no two do it
+    /// together. 0 nothing, for a player; 1 waiting; 2 speaking and 3 listening to somebody in front of
+    /// them; 4 working on the slate on their arm; 5 drinking from what hangs on `tool_mount`; 6 both hands at
+    /// something 1 m high and 0.4 m in front; 7 back against a wall 0.36 m behind;
+    /// 8 speaking with that mug in hand.
+    #[func]
+    pub fn set_manner(&mut self, seed: i64, doing: i32) {
+        self.manner.seed = seed as u32;
+        self.manner.doing = *Doing::ALL.get(doing as usize).unwrap_or(&Doing::Nothing);
     }
 
     /// True from the start of a fall until back on their feet.
@@ -548,6 +597,7 @@ impl PersonRig {
         }
         self.last_pos = Some(self.motion.pos);
         self.place_node();
+        self.pick_shadows();
 
         self.owed += dt;
         if self.owed >= self.interval() {
@@ -558,11 +608,11 @@ impl PersonRig {
 }
 
 impl PersonRig {
-    fn mounts(&mut self) -> [Gd<Node3D>; 3] {
+    fn mounts(&mut self) -> [Gd<Node3D>; 4] {
         if let Some(m) = &self.mounts {
             return m.clone();
         }
-        let made = ["ToolMount", "SlateMount", "CradleMount"].map(|name| {
+        let made = ["ToolMount", "SlateMount", "CradleMount", "LeftMount"].map(|name| {
             let mut n = Node3D::new_alloc();
             n.set_name(name);
             self.base_mut().add_child(&n);
@@ -580,17 +630,45 @@ impl PersonRig {
         self.base_mut().set_transform(t);
     }
 
+    /// Metres from the camera, 0 without one.
+    fn away(&self) -> f32 {
+        let camera = self.base().get_viewport().and_then(|v| v.get_camera_3d());
+        camera.map_or(0.0, |c| {
+            c.get_global_position()
+                .distance_to(self.base().get_global_position())
+        })
+    }
+
+    /// Only one detail level casts a shadow. Godot draws all of them into a lamp's shadow, however far the
+    /// camera is, and somebody who walks makes every lamp near by draw its shadow again each frame.
+    /// Outdoors it is the level on show, because the Sun's shadow leaves out the others.
+    fn pick_shadows(&mut self) {
+        let away = self.away();
+        let from = if self.light_layer == 1 { LOD_FROM } else { SHADOW_LOD_FROM };
+        let level = from.iter().filter(|from| away > **from).count();
+        let on = self.shadows;
+        let Some(body) = &mut self.body else { return };
+        let most = body.parts.iter().map(|p| p.level).max().unwrap_or(0);
+        for p in &mut body.parts {
+            let casts = on && p.level == level.min(most);
+            if p.casts.is_some_and(|now| now != casts) && !p.mesh.has_meta("no_shadow") {
+                p.casts = Some(casts);
+                p.mesh.set_cast_shadows_setting(if casts {
+                    ShadowCastingSetting::ON
+                } else {
+                    ShadowCastingSetting::OFF
+                });
+            }
+        }
+    }
+
     /// Seconds between poses. Unseen people nearby still step, because their footsteps are heard.
     fn interval(&self) -> f32 {
         if self.first_person || self.always_animate {
             return 0.0;
         }
         let seen = self.seen.as_ref().is_some_and(|s| s.is_on_screen());
-        let camera = self.base().get_viewport().and_then(|v| v.get_camera_3d());
-        let far = camera.map_or(0.0, |c| {
-            c.get_global_position()
-                .distance_to(self.base().get_global_position())
-        });
+        let far = self.away();
         match (seen, far > FAR) {
             (true, false) => 0.0,
             (true, true) => (far / FAR * 0.03).min(0.12),
@@ -630,6 +708,10 @@ impl PersonRig {
             gun: self.gun,
             down: self.down,
             hurt: self.hurt,
+            manner: Manner {
+                calm: if self.first_person { 1.0 } else { self.manner.calm },
+                ..self.manner
+            },
         };
         let shown = d3(m.pos + self.lag);
         let ground = self.ground();
@@ -656,7 +738,7 @@ impl PersonRig {
                     .mounts
                     .iter_mut()
                     .flatten()
-                    .zip([posed.tool, posed.slate, posed.cradle])
+                    .zip([posed.tool, posed.slate, posed.cradle, posed.left])
                 {
                     n.set_transform(Transform3D::new(
                         Basis::from_quaternion(gq(m.rot)),
@@ -766,6 +848,8 @@ impl PersonRig {
             .fold(0.0, f32::min);
         let eye = eye.unwrap_or(Vec3::new(0.0, 0.05, -0.075) * rig.at(Bone::Head).y);
         self.base_mut().add_child(&root);
+        let mut animator = Animator::new(rig.on_soles((-low).min(0.06)));
+        animator.set_eye(eye);
         let blink = Blink::new(root.instance_id().to_i64() as u32);
         Ok(Body {
             root,
@@ -773,7 +857,7 @@ impl PersonRig {
             place,
             order,
             joints,
-            animator: Animator::new(rig.on_soles((-low).min(0.06))),
+            animator,
             lids: parts
                 .iter_mut()
                 .filter_map(|p| {
@@ -969,7 +1053,14 @@ fn read_parts(
                 mesh.set_visibility_range_end_margin(if edge(level) > 0.0 { 0.5 } else { 0.0 });
                 mesh.set_visibility_range_fade_mode(VisibilityRangeFadeMode::DISABLED);
             }
-            parts.push(Part { name, mesh, suit });
+            let casts = mesh.get_cast_shadows_setting() == ShadowCastingSetting::ON;
+            parts.push(Part {
+                name,
+                mesh,
+                suit,
+                level,
+                casts: casts.then_some(true),
+            });
         }
         if donor != *root {
             donor.free();

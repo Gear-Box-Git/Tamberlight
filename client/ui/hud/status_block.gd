@@ -99,8 +99,10 @@ static func ship_notes(s: Dictionary) -> Array:
 			worst = p
 	var a := ["", ""]
 	if not worst.is_empty():
-		a = ["%s %s" % [worst.get("name", "Part"), UiWords.percent(worst["state"])], "danger" if worst["state"] < 0.3 else "attention"]
+		a = ["%s %s, %s" % [worst.get("name", "Part"), UiWords.percent(worst["state"]), UiCockpitPanel.part_word(worst).to_lower()], "danger" if worst["state"] < 0.3 else "attention"]
 	var b := ["", ""]
 	if s.get("hull") != null and s["hull"] < 0.5:
 		b = ["Hull %s" % UiWords.percent(s["hull"]) if s["hull"] > 0.0 else "Wrecked", "danger" if s["hull"] < 0.25 else "attention"]
-	return [a, b, ["", ""]]
+	# Under the bars: what the shield is doing, or why it does not come back.
+	var shield: Dictionary = s["shield_note"] if s.get("shield_note") != null else {"text": "", "tone": ""}
+	return [a, b, [shield["text"], shield["tone"]]]

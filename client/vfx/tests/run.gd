@@ -291,6 +291,7 @@ func _quality() -> void:
 		var density: float = (v.dust.material_override as ShaderMaterial).get_shader_parameter("density")
 		ok(absf(density - ShipVfxS.billow_density(lerpf(0.10, 0.42, v.dust_amount), q)) < 0.001, "billow thickness follows quality")
 		ok(v.main_light.shadow_enabled == (q == 3), "only ultra casts engine shadows")
+		ok(v.main_light.distance_fade_enabled and v.main_light.distance_fade_shadow < 200.0, "and only near by")
 	all.free()
 	game.free()
 

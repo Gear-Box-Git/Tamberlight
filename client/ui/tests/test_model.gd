@@ -217,8 +217,12 @@ func test_the_course_and_trips_reach_the_map() -> void:
 	same([l.state.route, l.state.wick], ["", {}], "a ship without the drive")
 	var said := []
 	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	l.on_event({"type": "Wick", "ship": 7, "news": "Damped"})
+	l.on_event({"type": "Damping", "on": 7, "far": 9000.0, "grip": 0.5})
+	l.on_event({"type": "Damping", "on": null, "far": 0.0, "grip": 0.0})
+	l.on_event({"type": "Wick", "ship": 7, "news": "Damped"})
 	l.on_event({"type": "EmberRead", "ember": 9, "to": 2})
-	same(said, ["This ember leads to Oru"], "an ember is read")
+	same(said, ["Her Wick is out. She is not going anywhere", "This ember leads to Oru"], "what became of a ship we damped, and an ember read")
 	l.free()
 
 
@@ -271,16 +275,18 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	var held := func(ids: Array) -> void:
 		l.game.now = {"connected": true, "context": "pilot", "jobs": ids.map(func(i: int) -> Dictionary: return {"id": i, "title": "Job %d" % i})}
 		l.pull()
-	held.call([5, 6, 7])
+	held.call([5, 6, 7, 8])
 	l.request({"type": "AbandonJob", "job": 6})
+	l.on_event({"type": "JobLost", "job": 6, "why": "GivenUp"})
 	l.on_event({"type": "JobChanged", "job": 7, "stage": 9, "done": true})
+	l.on_event({"type": "JobLost", "job": 8, "why": "TimeUp"})
 	l.on_event({"type": "Jobs", "offers": [], "active": []})
-	same(said, ["Job finished", "Job over without pay: Job 5"], "only the one nobody ended")
+	same(said, ["Job finished", "Job 8 is over. The time ran out", "Job over without pay: Job 5"], "those that nobody gave up, and why where it is known")
 	l._courses = {1: "set_course", 2: "set_crossing"}
 	l._on_reply(1, "NotAllowed")
 	l._on_reply(2, "NotAllowed")
 	l._on_reply(3, "NotAllowed")
-	same(said.slice(2), [UiWords.COURSE["set_course"]["NotAllowed"], "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
+	same(said.slice(3), [UiWords.COURSE["set_course"]["NotAllowed"], "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
 	said.clear()
 	l._why = {4: UiWords.BACK}
 	l._on_reply(4, "Busy")
@@ -291,6 +297,20 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	same(said, [UiWords.BACK["Busy"], "Stand still for 10 seconds and you will be brought back",
 		"You moved or were disturbed, so you were not brought back", "You are back",
 		"You were too far out, so you were fetched home. It cost 150 credits"], "being brought back")
+	l.free()
+
+
+func test_too_many_job_requests_is_not_someone_else() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	for type in ["AcceptJob", "AbandonJob"]:
+		l._why = {}
+		l.request({"type": type, "offer": 1, "job": 1})
+		same(l._why.values(), [UiWords.JOB_ASKS], type)
+	l._on_reply(l._why.keys()[0], "Busy")
+	same(said, [UiWords.JOB_ASKS["Busy"]], "the limit is named")
+	same([UiWords.crates(1, "patch"), UiWords.crates(2, "patch"), UiWords.crates(2, "box"), UiWords.crates(3)], ["1 patch", "2 patches", "2 boxes", "3 crates"], "more than one")
 	l.free()
 
 

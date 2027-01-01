@@ -4,7 +4,7 @@ extends RefCounted
 
 const REFUSALS := {
 	"TooFar": "You are too far away.",
-	"Busy": "Someone else is using that.",
+	"Busy": "Not right now. Someone else may be using it, or you are in the middle of something.",
 	"NotAllowed": "You are not allowed to do that.",
 	"NotEnoughMoney": "You do not have enough credits.",
 	"NoSpace": "There is no room there.",
@@ -17,6 +17,12 @@ const OUTSIDE := {
 	"none": ["No air outside", "attention"], "bad": ["Outside air is poisonous", "danger"],
 }
 ## Why the Wick drive will not light. See UiState.wick.
+## Why a job ended without being done, as tl_core::msg::JobLoss.
+const JOB_LOST := {
+	"TimeUp": "The time ran out",
+	"Failed": "What it was for is lost",
+	"CargoLost": "Its cargo is lost",
+}
 const WICK := {
 	"fight": "You were in a fight less than 90 seconds ago",
 	"net": "A net is holding the ship",
@@ -29,6 +35,33 @@ const WICK := {
 	"too_heavy": "Heavier than when you plotted, plot it again",
 	"no_glass": "Not enough lampglass",
 	"resting": "The drive is resting",
+	"damped": "Another ship's damper put it out",
+}
+## How each maker's Wick burns, while the pilot tends it. See docs/WICK_DRIVE.md.
+const TEMPER := {
+	"Steady": "A steady flame that wanders a little",
+	"Breathes": "The ring swells and shrinks",
+	"Kicks": "Still, and then it kicks",
+	"Races": "Quick, in a figure of eight",
+	"Turns": "It goes round and round, evenly",
+	"Heavy": "Slow to answer, so lead it",
+	"TwoMinds": "Two drives that take turns",
+}
+## The most glass that tending saves, as in tl_flight::wick::SAVES.
+const TENDED_SAVES := 0.2
+## Degrees off the nose that a damper reaches, as in tl_flight::damper::CONE.
+const DAMPER_CONE := 20.0
+## What became of a ship that our damper had hold of.
+const DAMPED := {
+	"Damped": ["Her Wick is out. She is not going anywhere", "good"],
+	"Short": ["You pulled her out short. Her ember leads to her", "good"],
+	"Crossed": ["She held on and got across", "attention"],
+}
+## Why a damper will not come on.
+const DAMPER := {
+	"NotAllowed": "Only the pilot can use the damper",
+	"Busy": "Push off from the dock, or end the burn you are in, first",
+	"Invalid": "This ship has no damper",
 }
 ## Refusals of a course mean something else than at a counter. How it was asked, then the refusal.
 const COURSE := {
@@ -45,6 +78,9 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+const JOB_ASKS := {"Busy": "Too many job requests at once. Wait a minute and try again."}
+const MOST_JOBS := 3 ## as on the server
+const JOB := {"Busy": "You have three jobs already. Finish one, or give one up, first."}
 const HELMET := {"NotAllowed": "Your helmet stays on where the air is not safe"}
 const BACK := {
 	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
@@ -107,6 +143,26 @@ const LOOKS := {
 
 
 ## News of a lesson: [words, tone].
+## What `tl-client` calls being in another copy of the world.
+const ELSEWHERE := "In another copy of the world"
+
+## Why somebody cannot come to the others yet.
+const WHY_NOT := {
+	"Busy": "has to land first, or finish a trade or work where they are",
+	"Fighting": "has been in a fight",
+	"Wanted": "is wanted by the law there",
+	"Full": "does not fit: the others' copy is full",
+}
+
+
+## `waiting` is [[name, why]], empty once everybody is on the way.
+static func called(waiting: Array) -> Array:
+	if waiting.is_empty():
+		return ["Your party is together in one copy of the world", "good"]
+	var parts := PackedStringArray(waiting.map(func(w: Array) -> String: return "%s %s" % [w[0], WHY_NOT.get(w[1], "cannot come yet")]))
+	return ["Not everyone can come yet. %s" % "; ".join(parts), ""]
+
+
 static func lesson(news: Dictionary) -> Array:
 	match news["type"]:
 		"Began":
@@ -133,7 +189,7 @@ const ASKED := {
 
 
 static func is_refusal(text: String) -> bool:
-	return text in REFUSALS.values()
+	return text in REFUSALS.values() or text in [JOB["Busy"], JOB_ASKS["Busy"]]
 
 
 ## The same words the recorded voices say, copied from data/dialogue/tower.ron, which is outside
@@ -215,6 +271,14 @@ static func glass(kg: float) -> String:
 	return "%s kg" % number(ceilf(kg))
 
 
+## A ship by the name the radar has for it, if it has one.
+static func ship_named(s: UiState, id: int, first := false) -> String:
+	for c: Dictionary in s.combat.get("contacts", []):
+		if c["id"] == id and str(c.get("name", "")) != "":
+			return c["name"]
+	return "A ship" if first else "a ship"
+
+
 static func wick_trouble(w: Dictionary) -> String:
 	var why := str(w.get("trouble", ""))
 	if why == "": return ""
@@ -224,7 +288,8 @@ static func wick_trouble(w: Dictionary) -> String:
 
 ## "1 crate", "3 crates"
 static func crates(n: int, what := "crate") -> String:
-	return "%s %s%s" % [number(n), what, "" if n == 1 else "s"]
+	var more := "es" if what.ends_with("ch") or what.ends_with("x") else "s"
+	return "%s %s%s" % [number(n), what, "" if n == 1 else more]
 
 
 static func ago(minutes_old: float) -> String:

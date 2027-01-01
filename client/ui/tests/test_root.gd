@@ -81,6 +81,13 @@ func test_engines_stop_when_a_burn_ends() -> void:
 		ui.link.game.now = {"connected": true, "context": "pilot", "burn": {}, "ship": {"burn_ended": end[0]}}
 		await frames(3)
 		same(said[-1], end[1], "as the game says")
+	await burn.call({"to": "Corrin Ring", "round": "Oru", "state": "burning", "left_s": 1.0})
+	ui.link.game.now = {"connected": true, "context": "pilot", "burn": {}, "ship": {"burn_ended": "arrived"}}
+	await frames(3)
+	same([ui.controls.throttle, said[-1]], [1.0, "Round Oru. Now on to Corrin Ring"], "half way round the lever stays open for the second burn")
+	ui._next_by = 1
+	await frames(3)
+	same([ui.controls.throttle, said[-1]], [0.0, "No way on from here. Set the course again on the map"], "but not for ever")
 	ui.link.game.now["ship"] = {}
 	await frames(2)
 	ui._set_course("oru")
@@ -112,6 +119,13 @@ func test_engines_stop_after_a_crossing() -> void:
 	ui.link.game.now = {"connected": true, "context": "foot", "burn": {}}
 	await frames(3)
 	same(said[-1], "The wick went out and its glass is lost. It needs a pilot in the seat", "also when the pilot stands up")
+	await wick.call(UiDemo.flame(Vector2.ZERO, "Steady", 0.9))
+	same(said[-1], "A damper is on you. Steer to hold the flame in the ring", "a damper takes hold")
+	await wick.call({"dark_s": 14.0, "short": true})
+	same(said[-1], "Pulled out short of Oru by a damper", "and wins")
+	await wick.call(UiDemo.flame(Vector2.ZERO, "Steady", 0.05))
+	await wick.call({"dark_s": 0.0, "trouble": ""})
+	same(said[-1], "The wick went out and its glass is lost. Another ship's damper put it out", "outright")
 	ui.free()
 
 
@@ -456,6 +470,23 @@ func test_landing_computer_only_with_a_pad() -> void:
 	await frames(2)
 	await at.call({"state": "cleared", "distance": 0.1, "leaving": true})
 	same([ui.controls.autoland, said.size()], [false, 1], "and says nothing when a port has caught the ship")
+	await at.call({"state": "open"})
+	ui.controls.flight_mode = "Travel"
+	ui.controls.panels_open = true
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, said.size(), ui.controls.flight_mode, ui.controls.panels_open], [true, 2, "Air", false], "over a moon it finds open ground, and says so once")
+	ui.controls.lift_engines = true
+	await at.call({"state": "down"})
+	same([ui.controls.autoland, said.size(), ui.controls.lift_engines], [false, 2, false], "at rest once down")
+	await at.call({"state": "open", "base": "Dust & Tea"})
+	ui.controls.autoland = true
+	await frames(2)
+	check("at Dust & Tea" in str(said.back()), "it says which base it goes to: %s" % [said.back()])
+	await at.call({"state": "down"})
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, ui.controls.gear_down], [false, true], "and nothing to land when standing")
 	ui.free()
 
 
@@ -520,6 +551,13 @@ func test_tips_come_once_and_can_be_turned_off() -> void:
 	check(not t.visible and t.showing == "wrist", "waits behind a menu")
 	pass_time.call(15.0)
 	check("wrist" in known.tips_seen, "goes by itself")
+	var on_moon := UiState.new()
+	on_moon.context = "foot"
+	on_moon.making = {"bases": true}
+	on_moon.place = "Oru"
+	check(t._helps("base", on_moon), "on open ground it says how to build")
+	on_moon.place = "Vantry"
+	check(not t._helps("base", on_moon), "not at a port")
 	known.set_value("tips", false)
 	pass_time.call(30.0)
 	same(t.showing, "", "none when turned off")
@@ -571,4 +609,99 @@ func test_a_controller_chooses_and_goes_back() -> void:
 	await frames(2)
 	await press.call(JOY_BUTTON_B)
 	same(ui.controls._crouch, not crouched, "where the next press does")
+	ui.free()
+
+
+## Presses a thing as the player's own device does, and lets go.
+func _hit(down: InputEvent, up: InputEvent) -> void:
+	for e: InputEvent in [down, up]:
+		Input.parse_input_event(e)
+		await frames(3)
+
+
+func test_the_full_map_from_the_key_to_the_map_and_back() -> void:
+	var k := func(code: Key) -> Array: return [key(code), key(code, false)]
+	var b := func(code: JoyButton) -> Array: return [pad_button(code), pad_button(code, false)]
+	var s := func(code: JoyButton) -> Array: # a stick's hat and its first two buttons count as these
+		var both := [pad_button(code), pad_button(code, false)]
+		for e: InputEvent in both: e.remove_meta("pad")
+		return both
+	# What opens the wrist device, turns its page, goes up, chooses and goes back.
+	var ways := {
+		"keys": [k.call(KEY_TAB), k.call(KEY_E), k.call(KEY_UP), k.call(KEY_ENTER), k.call(KEY_ESCAPE)],
+		"pad": [[], b.call(JOY_BUTTON_RIGHT_SHOULDER), b.call(JOY_BUTTON_DPAD_UP), b.call(JOY_BUTTON_A), b.call(JOY_BUTTON_B)],
+		"stick": [[], [], s.call(JOY_BUTTON_DPAD_UP), s.call(JOY_BUTTON_A), s.call(JOY_BUTTON_B)],
+	}
+	for device: String in ways:
+		for context: String in ["foot", "pilot"]:
+			var way: Array = ways[device]
+			var said := "%s, %s" % [device, context]
+			var ui := _ui()
+			ui.link.game.now = {"connected": true, "context": context, "place": "Corrin Ring", "here": "corrin", "route": "oru"}
+			await frames(3)
+			if way[0].is_empty():
+				ui.open("wrist")
+				await frames(3)
+			else:
+				await _hit(way[0][0], way[0][1])
+			same(ui.screen_name, "wrist", said + ": the wrist device")
+			if way[1].is_empty():
+				# A stick has no button for the next page: along the names, and choose.
+				for code: JoyButton in [JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A]:
+					var turn: Array = s.call(code)
+					await _hit(turn[0], turn[1])
+			else:
+				await _hit(way[1][0], way[1][1])
+			same(ui.screen.apps.app, "Map", said + ": its map")
+			await _hit(way[2][0], way[2][1])
+			same(tree.root.gui_get_focus_owner().get("text"), "Full map", said + ": one press up from the page's name")
+			await _hit(way[3][0], way[3][1])
+			same(ui.screen_name, "map", said + ": the full map")
+			await _hit(way[4][0], way[4][1])
+			same([ui.screen_name, ui.screen.apps.app if ui.screen is UiWristFlat else ""], ["wrist", "Map"], said + ": back to the page it came from")
+			await _hit(way[4][0], way[4][1])
+			same([ui.screen_name, ui.controls.blocked], ["", false], said + ": and to the game")
+			ui.free()
+
+
+func test_the_full_map_from_the_slate_on_the_arm() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var slate := UiWristSlate.make(ui.state, ui.link)
+	tree.root.add_child(slate)
+	ui.use_slate(slate)
+	ui.open("wrist", "Map")
+	await frames(3)
+	for b: Button in slate.apps.find_children("*", "Button", true, false):
+		if b.text == "Full map":
+			b.pressed.emit()
+			break
+	await frames(3)
+	same([ui.screen_name, slate.raised()], ["map", false], "the map, with the arm down")
+	await _tap(ui, KEY_ESCAPE)
+	same([ui.screen_name, ui.controls.blocked], ["", false], "then the game")
+	ui.free()
+	slate.free()
+
+
+func test_looking_at_the_settings_does_not_stop_a_game_that_starts() -> void:
+	var ui := _ui()
+	ui.screen.play_here.emit("Sam")
+	for name in ["settings", "credits"]:
+		ui.open(name)
+		await frames(2)
+		ui.close()
+		same([ui.screen_name, ui._joining, ui.link.game.calls], ["title", true, [["play_solo", "Sam"]]], "back from %s" % name)
+		same(ui.screen.status.text, "Starting your system.", "and it still says what goes on")
+	ui.open("settings")
+	ui.join_failed("The world would not open.")
+	ui.close()
+	same(ui.screen.status.text, "The world would not open.", "a failure meanwhile is told on the way back")
+	ui.open("credits")
+	ui.close()
+	same(ui.screen.status.visible, false, "once")
+	ui.open("servers")
+	ui.screen.join.emit("example.org", "Sam")
+	ui.close()
+	same([ui.link.game.calls[-1], ui._joining], [["leave"], false], "leaving the servers does stop it")
 	ui.free()

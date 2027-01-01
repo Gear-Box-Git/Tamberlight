@@ -137,10 +137,11 @@ impl Tales {
         let taken = |l: &Local, key: &str| kept.iter().any(|(k, _, v)| (k == key) != (v["spot"] == json!(l.spot)));
         let mut out: Vec<_> = self.locals.iter().filter_map(|l| {
             let key = format!("{RESIDENT}{}", l.id);
-            let spot = &setting.stands.get(usize::from(l.spot))?.spot;
+            let stand = setting.stands.get(usize::from(l.spot))?;
+            let spot = &stand.spot;
             let (away, p) = near(spot, LOCALS_SEEN).filter(|_| !taken(l, &key))?;
             let (body, wear, dye) = looks(setting, l.id, &l.name);
-            Some((away, p, json!({ "kind": "person", "key": key, "resident": l.id, "spot": l.spot, "name": l.name, "body": body, "wear": wear, "dye": dye, "how": "Stand", "place": place(spot) })))
+            Some((away, p, json!({ "kind": "person", "key": key, "resident": l.id, "spot": l.spot, "name": l.name, "body": body, "wear": wear, "dye": dye, "how": "Stand", "busy": format!("{:?}", stand.busy), "place": place(spot) })))
         }).collect();
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
         out.truncate(MOST_LOCALS);
@@ -237,10 +238,11 @@ impl Tales {
             } else if let Some(who) = beat.filter(|b| !card.asking && b.goal.0 == Verb::Talk).map(|b| b.goal.1.as_str()) {
                 lead = self.standing(who).and_then(over).map(|p| (p, self.name(who)));
             }
-            if let Some(end) = self.clock {
-                let left = (end.0 as f64 * TICK_DT - view.now()).max(0.0).ceil();
-                now = format!("{now}, {left} s left");
-            }
+            let left = self.clock.map(|end| (end.0 as f64 * TICK_DT - view.now()).max(0.0).ceil() as u64);
+            let time = left.map(|s| format!("{}:{:02} left", s / 60, s % 60)).or_else(|| {
+                let job = into["objective"]["time"].as_str().filter(|t| !t.is_empty())?;
+                Some(format!("Job: {job}"))
+            });
             steps.push(json!({ "text": now, "done": false }));
             // A job in hand stays in sight below.
             if let Some(job) = into["objective"]["steps"][0]["text"].as_str() {
@@ -248,7 +250,7 @@ impl Tales {
             }
             let hint = if card.asking { "" } else { stage.way.as_str() };
             into["errand"] = json!({ "aboard": task.is_some_and(|t| t.act == Act::Aboard) });
-            into["objective"] = json!({ "title": story.title, "steps": steps, "hint": hint });
+            into["objective"] = json!({ "title": story.title, "steps": steps, "hint": hint, "time": time });
         }
         let sought = self.seeking.as_ref().and_then(|s| self.words.as_ref()?.0.stories.get(s));
         if let Some(who) = sought.and_then(|s| s.beat(&s.start)).map(|b| b.goal.1.as_str()) {
@@ -342,7 +344,7 @@ impl Tales {
         for (who, spot, how) in self.cast() {
             let looks = &self.words.as_ref().expect("has a cast").1.looks;
             let (Some((away, p)), Some(look)) = (near(spot, PEOPLE_SEEN), looks.get(who)) else { continue };
-            people.push((away, p, json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "place": place(spot) })));
+            people.push((away, p, json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "busy": format!("{:?}", look.busy), "place": place(spot) })));
         }
         people.sort_by(|a, b| a.0.total_cmp(&b.0));
         people.truncate(MOST_PEOPLE);

@@ -79,11 +79,11 @@ func build() -> void:
 	var fit := func() -> void: foot.custom_minimum_size.y = minf(_foot.get_combined_minimum_size().y, right.size.y * 0.5)
 	_foot.minimum_size_changed.connect(fit)
 	right.resized.connect(fit)
-	hint("", "Choose or place", "Enter")
-	hint("", "Turn it", "R")
-	hint("menu", "Back")
+	show_hints([["Enter", "A", "Choose or place"], ["R", "Y", "Turn it"], ["Esc", "B", "Back"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label("Drones build while you are away"))
+	if controls != null:
+		controls.device_changed.connect(_on_device)
 	if link != null:
 		desk = MakeDesk.join(self, ["Base"], _take)
 		desk.answered.connect(func(why: String) -> void:
@@ -93,6 +93,8 @@ func build() -> void:
 					if b.get_meta("key") == "tab:build":
 						b.grab_focus()
 			elif why != "":
+				if why == UiWords.REFUSALS["NotAllowed"] and base.get("owed", false):
+					why = "The rent is owed. Pay it first."
 				_tell(why if why != UiWords.REFUSALS["NoSpace"] else FULL if _last == "TakeDown" else IN_THE_WAY, "attention"))
 		asked.connect(func(r: Dictionary) -> void:
 			_last = r.type
@@ -209,6 +211,11 @@ func _on_plan(cell: Vector2i) -> void:
 	refresh()
 
 
+## The line about placing names a key.
+func _on_device(_d: String) -> void:
+	_judge()
+
+
 ## Says whether the module in hand would stand here.
 func _judge() -> void:
 	if plan.placing == "":
@@ -218,7 +225,7 @@ func _judge() -> void:
 		plan.why = "There is no air here to turn it."
 	if plan.why == "":
 		plan.why = _short(BaseBook.all().modules[plan.placing].levels[0].cost)
-	_tell("It fits here. Press Enter to send the drones." if plan.why == "" else plan.why, "good" if plan.why == "" else "attention")
+	_tell("It fits here. Press %s to send the drones." % {"keys": "Enter", "pad": "A", "stick": "Button 1"}[controls.device if controls else "keys"] if plan.why == "" else plan.why, "good" if plan.why == "" else "attention")
 	plan.queue_redraw()
 
 
@@ -275,6 +282,12 @@ func _bare() -> void:
 
 
 func _running() -> void:
+	_running_parts()
+	if not base.get("may_build", false):
+		_tell("Only builders can build here.", "quiet")
+
+
+func _running_parts() -> void:
 	for n: String in base.get("news", []):
 		var l := UiKit.wrapped(n, "Strong")
 		l.add_theme_color_override("font_color", UiStyle.attention())
@@ -319,6 +332,8 @@ func _running() -> void:
 	pay.disabled = days + 7 > BaseBook.all().base.days_ahead
 	pay.set_meta("key", "rent")
 	_foot.add_child(pay)
+	if pay.disabled:
+		_foot.add_child(UiKit.wrapped("Rent can be paid %d days ahead at most." % BaseBook.all().base.days_ahead, "Quiet"))
 	_links()
 
 
@@ -352,6 +367,8 @@ func _build_page() -> void:
 		picked = ORDER[0]
 	for key in ORDER:
 		var s: Dictionary = BaseBook.all().modules[key]
+		if s.get("later", false):
+			continue # of no use in the game yet
 		var h := UiKit.hbox(12)
 		var words := UiKit.vbox(2)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL

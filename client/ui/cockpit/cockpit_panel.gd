@@ -81,11 +81,12 @@ func _health_colour(v: float) -> Color:
 func _course() -> void:
 	var land := state.landing
 	var burn := state.burn
-	if land.get("state", "none") not in ["none", "landed"]:
+	var open: bool = land.get("state", "") == "open"
+	if land.get("state", "none") not in ["none", "landed", "down"] and not (open and land.get("distance") == null):
 		var pad: Variant = land.get("pad")
-		_head(str(land.get("station", "")) + (", pad %d" % int(pad) if pad != null else ""),
-			{"asked": "Asked", "queued": "Waiting", "cleared": "Cleared"}.get(land["state"], ""),
-			UiStyle.good() if land["state"] == "cleared" else UiStyle.attention())
+		_head(str(land.get("base", "Open ground")) if open else str(land.get("station", "")) + (", pad %d" % int(pad) if pad != null else ""),
+			{"asked": "Asked", "queued": "Waiting", "cleared": "Cleared", "open": "Landing"}.get(land["state"], ""),
+			UiStyle.good() if land["state"] in ["cleared", "open"] else UiStyle.attention())
 		# Looking down the approach: the pad is the ring, you are the mark.
 		var c := Vector2(320, 245)
 		for r in [45.0, 90.0, 135.0]:
@@ -143,7 +144,9 @@ func _crossing(w: Dictionary) -> void:
 	for i in 12:
 		var lit := warmed * 12.0 <= i
 		draw_circle(Vector2(56 + i * 48, 150), 13, UiStyle.TEXT if lit else FAINT, lit, -1.0 if lit else 2.0, true)
-	if w.get("glass") != null and float(w.get("glass_max", 0.0)) > 0.0:
+	if w.get("flame") is Dictionary and UiWords.wick_trouble(w) == "":
+		UiFlameGauge.paint(self, Vector2(320, 318), 118.0, w, UiFlameGauge.pair(w["flame"]["at"]))
+	elif w.get("glass") != null and float(w.get("glass_max", 0.0)) > 0.0:
 		_text("Lampglass", Vector2(24, 250), 28, UiStyle.SECONDARY)
 		_right(UiWords.glass(w["glass"]), Vector2(616, 250), 28)
 		_bar(Vector2(24, 268), 592, float(w["glass"]) / float(w["glass_max"]), UiStyle.best())
@@ -206,10 +209,16 @@ func _systems() -> void:
 		var c := _health_colour(v)
 		_text(str(part.get("name", "")), Vector2(24, y), 28)
 		_bar(Vector2(210, y - 15), 240, v, c)
-		var word: String = str(part.get("note", ""))
-		if word == "":
-			word = "Good" if v > 0.75 else ("Worn" if v > 0.35 else ("Failing" if v > 0.0 else "Off"))
-		_right(word, Vector2(616, y), 28, UiStyle.TITLE if v > 0.75 else c)
+		_right(part_word(part), Vector2(616, y), 28, UiStyle.TITLE if v > 0.75 else c)
+
+
+## What is wrong with a part: what the ship says of it, or else how far gone it is.
+static func part_word(part: Dictionary) -> String:
+	var note := str(part.get("note", ""))
+	if note != "":
+		return note
+	var v := float(part.get("state", 0.0))
+	return "Good" if v > 0.75 else ("Worn" if v > 0.35 else ("Failing" if v > 0.0 else "Off"))
 
 
 ## Where the horizon line sits: x along it, origin at its middle. 7 px a degree.

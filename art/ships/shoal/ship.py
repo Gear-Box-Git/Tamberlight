@@ -97,9 +97,9 @@ def build():
     R.name_on(ship, HULL, *NAME)
     R.door_button(ship, "bay_ramp", (3.1, y(47.2), -7.45), (.3, -1, 0), (3.1, y(47.6), -5.58))
     R.spine(ship, HULL, 12, 117, .3, 2.6, [(ORIGIN+a-3.2, ORIGIN+a+2.2) for a in (23.3, -23.3)])
-    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.10, .37), (.45, .73)], scales=wing, scale_h=.2, rib_r=.32, gill_turn=-34, hull=HULL)
-    R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.12, .88)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.68,
-                 rib_r=.16, flap_turn=20)
+    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.10, .37), (.458, .73)], scales=wing, scale_h=.2, rib_r=.32, gill_turn=-34, hull=HULL, straight=True)
+    R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.242, .87)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.68,
+                 rib_r=.16, flap_turn=20, straight=True, slot=.016)
     outside(ship)
     rest = sum(p.tris() for p in ship.parts if p.where == "outside")-ship.outside.tris()
     if detail() < 2:
@@ -197,7 +197,7 @@ def rooms(ship):
     return ins
 
 
-def crate(ship, x, s, z, color="#6E675A", size=1.2, slot=True):
+def crate(ship, x, s, z, color="#6E675A", size=1.2):
     h, c = size*.96, R.pal(color, .6)
     m = P.box(size, size, h, c, .03, (0, 0, h/2)).join(P.box(size*.95, size*.95, .03, "darkmetal", 0, (0, 0, h+.005)))
     for a in (-1, 1):
@@ -207,8 +207,6 @@ def crate(ship, x, s, z, color="#6E675A", size=1.2, slot=True):
     m.join(R.pull(.26, "darkmetal", .013, .05), f @ T(-.2, 0, 0)).join(R.held(P.box(.22, .16, .04, R.pal("#D9D4C6", .8), 0, (0, 0, -.016))), f @ T(.24, 0, 0))
     ship.inside.join(m.at(x, y(s), z))
     ship.solid((x, y(s), z+size*.48), (size, size, size*.96), kind="furniture")
-    if slot:
-        ship.crate_slot((x, y(s), z), size)
 
 
 def probe(ship, x, s, z):
@@ -244,9 +242,10 @@ def furnish(ship, ins):
     # hold
     for sx in (1, -1):
         for s in np.arange(41.6, 60.5, 1.5):
-            for x in (3.3, 4.7):
+            for x, at in ((3.3, 2.74), (4.7, 3.97)):             # clear of the walls, which come in at both ends
                 if hash_(s*sx, x) > .22:
-                    crate(ship, sx*x, float(s), D0, ("#6E675A", "#7D5A44", "#56605E")[int(hash_(x, s*sx)*3)])
+                    ship.crate_slot((sx*at, y(float(s)), D0))
+                    ship.inside.join(P.crate_place().at(sx*at, y(float(s)), D0))
     R.term_pod(ship, "term_cargo", (2.6, y(61.8), D0+1.2), "cargo", (0, -1, 0), 1.3, "power")
     R.term_pod(ship, "term_ramp", (-2.6, y(61.8), D0+1.2), "bay_ramp", (0, -1, 0), 1.3)
     R.extinguisher(ship, 3.2, y(61.8), D0, (0, -1, 0))
@@ -316,8 +315,8 @@ def furnish(ship, ins):
         R.locker(ship, x, y(37.34), D1, (0, 1, 0), .76, .46, 1.86)
     R.extinguisher(ship, -3.4, y(48.7), D1, (0, -1, 0))
     for s in (51.2, 52.6, 58.4, 59.8):
-        crate(ship, 6.5, s, D1, "#5F7075", 1.0, False)
-        crate(ship, 3.6, s, D1, "#5F7075", 1.0, False)
+        crate(ship, 6.5, s, D1, "#5F7075", 1.0)
+        crate(ship, 3.6, s, D1, "#5F7075", 1.0)
     R.term_pod(ship, "term_samples", (6.9, y(55.5), D1+1.1), "samples", (-1, 0, 0), 1.6, "power")
     R.counter(ship, 7.0, y(55.5), D1, .62, 1.9, kind="lab")
     for k in range(5):

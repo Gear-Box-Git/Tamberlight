@@ -36,13 +36,13 @@ static func fill(s: UiState, scene := "foot") -> void:
 	match scene:
 		"foot":
 			s.take({
-				"objective": {"title": "First delivery", "steps": [{"text": "Load 4 crates of medicine", "done": false}, {"text": "1 of 4 strapped down", "done": false}]},
+				"objective": {"title": "First delivery", "time": "54:10 left", "steps": [{"text": "Load 4 crates of medicine", "done": false}, {"text": "1 of 4 strapped down", "done": false}]},
 				"prompts": [{"action": "use", "text": "Pick up crate"}, {"action": "tool_use", "text": "Tractor beam"}, {"action": "wrist", "text": "Map and jobs"}],
 				"markers": [{"name": "Ari", "distance": 9.0, "bearing": 214.0, "tone": ""}, {"name": "Tern 117", "distance": 22.0, "bearing": 228.0, "tone": "best"}]})
 		"air":
 			s.take({
 				"context": "pilot", "heading": 8.0, "place": "Oru",
-				"objective": {"title": "First delivery", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}], "hint": "Follow the lights down. The belly screen shows the pad."},
+				"objective": {"title": "First delivery", "time": "Late: 30% less pay. Over in 102:05", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}], "hint": "Follow the lights down. The belly screen shows the pad."},
 				"prompts": [{"action": "gear", "text": "Landing gear"}, {"action": "lift_engines", "text": "Lift engines"}, {"action": "autoland", "text": "Land for me"}],
 				"markers": [{"name": "Pad 14", "distance": 6800.0, "bearing": 357.0, "tone": "best"}],
 				"landing": {"station": "Vantry", "pad": 14, "state": "cleared", "distance": 6800.0, "height": 1240.0, "side": -35.0}})
@@ -63,6 +63,20 @@ static func fill(s: UiState, scene := "foot") -> void:
 static func wick(warmed := 0.0, trouble := "") -> Dictionary:
 	return {"glass": 92.0 - 28.0 * warmed, "glass_max": 120.0, "rest_s": 0.0, "dark_s": 0.0, "warm_s": 60.0, "trouble": trouble, "to": "Oru",
 		"distance": 9.2e7, "cost": 28.0, "warmed": warmed, "off_line": 0.2 if warmed > 0.2 else 14.0, "state": "warming" if warmed > 0.0 else "align"}
+
+
+## The same with the flame to tend, `at` right and up in the glass. `grip` under 1 has a damper on the ship.
+static func flame(at := Vector2(0.15, 0.1), temper := "Steady", grip := 1.0) -> Dictionary:
+	return wick(0.45).merged({"temper": temper, "damped": {"way": [0.8, 0.6], "force": 0.7} if grip < 1.0 else null,
+		"damped_by": [{"id": 9, "far": 14200.0}] if grip < 1.0 else [],
+		"flame": {"at": [at.x, at.y], "ring": 0.34 if grip < 1.0 else 0.4, "push": [0.1, 0.2], "next": [0.25, 0.1], "grip": grip,
+			"inside": at.length() <= 0.34, "in_hand": true, "skill": 0.6}}, true)
+
+
+## A damper: another ship lighting a Wick `off` degrees from our nose, or held by it with `grip` left to her.
+static func damper(off := 34.0, grip := -1.0) -> Dictionary:
+	return {"on": grip >= 0.0, "range": 24000.0, "holds": 9 if grip >= 0.0 else null, "far": 14200.0 if grip >= 0.0 else null, "grip": grip if grip >= 0.0 else null,
+		"prey": {"id": 9, "far": 14200.0, "off": off, "warmed": 0.3, "reaches": off < 20.0}}
 
 
 ## In the shape that crates/tl-client/src/deals.rs makes. Prices are the opening ones.

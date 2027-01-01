@@ -70,7 +70,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 			push_error("The server named a place that is not built here: " + kind["name"])
 			return
 		places[id] = place
-		if place == scenery.prison:
+		if place == scenery.prison or place in scenery.rare.values():
 			Game.follow(id, place)
 		_appeared[id] = _now()
 		for point: Dictionary in place.points():
@@ -172,6 +172,7 @@ func _person(id: int) -> void:
 	people[id] = rig
 	var body := body_of(id)
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
+	rig.set_manner(id, Manners.Doing.NOTHING)
 	PersonFace.wear(rig, body, id)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))

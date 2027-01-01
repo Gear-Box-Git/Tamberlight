@@ -16,7 +16,15 @@ func _initialize() -> void:
 			for r: Dictionary in data.get("residents", []):
 				people += 1
 				_round(file, r)
+	var rounds: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Place.ROUNDS))
+	for of: String in rounds:
+		check(FileAccess.file_exists(Place.DIR + of + ".json"), "there is a place %s to walk in" % of)
+		check(Place._read(of).residents.size() > 0, "%s has people" % of)
+		for r: Dictionary in rounds[of]:
+			people += 1
+			_round(of, r)
 	check(people > 0, "found people")
+	_manners()
 	await process_frame
 	_ring()
 	_hall()
@@ -24,6 +32,9 @@ func _initialize() -> void:
 	_shades()
 	_crowd()
 	_glows()
+	_floods()
+	_drifting()
+	_fill()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -130,6 +141,7 @@ func _ring() -> void:
 		check(furniture.size() >= 6 and furniture.all(func(n: Node) -> bool: return h.to_local(n.global_position).x > 14.0), "the flat's furniture has its own layer")
 		check(h._lamps.all(func(l: Array) -> bool: return l[0].global_position.distance_to(ring.global_position) + Place._reach(l[0]) < 200.0), "the hangar's lamps end before the arrivals hall")
 		check(h._lamps.all(func(l: Array) -> bool: return not l[1] or l[0].shadow_caster_mask & Place.SHUT_LAYER == 0), "the hangar's lamps leave the flat's furniture out")
+		check(h._lamps.all(func(l: Array) -> bool: return l[0].light_cull_mask & (ShipModel.INSIDE_LAYER | Place.OWN_HEAD_LAYER) == 0), "somebody aboard a ship does not make the hangar's lamps draw their shadows again")
 		check(h.find_children("*", "MeshInstance3D", true, false).all(func(n: Node) -> bool: return n.layers != Place.SHUT_LAYER), "the flat's walls keep those lamps out")
 		h.show_inside(false)
 		check(h.find_children("*", "GeometryInstance3D", true, false).any(func(n: Node) -> bool: return n.is_visible_in_tree() and n.layers == Place.HULL_LAYER), "its outside stays")
@@ -266,3 +278,80 @@ func _round(file: String, r: Dictionary) -> void:
 	check(step < (r.speed + 0.05) * DT, "%s jumps %.2f m" % [who, step])
 	check(turn < 6.0 * DT, "%s turns %.0f degrees at once" % [who, rad_to_deg(turn)])
 	check(slide < 0.6, "%s slides at %.2f m/s" % [who, slide])
+
+
+## Two who stand face to face talk in turn, and everybody has something to do.
+func _manners() -> void:
+	var at: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY, Vector3.ZERO), Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -1.3)),  # face to face
+		Transform3D(Basis.IDENTITY, Vector3(1.0, 0, 0)), Transform3D(Basis(Vector3.UP, PI), Vector3(1, 0, -4)),  # side by side with them, and too far off
+	]
+	check(Manners.pairs(at) == PackedInt32Array([1, 0, -1, -1]), "only the two face to face talk: %s" % Manners.pairs(at))
+	for busy: int in [Manners.Doing.WAIT, Manners.Doing.READ, Manners.Doing.DRINK]:
+		var spoke := [0, 0]
+		for t in 600:
+			var a := Manners.talk(7, true, busy, t)
+			var b := Manners.talk(7, false, busy, t)
+			var says := [a, b].map(func(d: int) -> bool: return d in [Manners.Doing.SPEAK, Manners.Doing.TOAST])
+			check(not (says[0] and says[1]), "only one speaks at a time")
+			check((busy == Manners.Doing.DRINK) == (a in [Manners.Doing.DRINK, Manners.Doing.TOAST]), "a mug stays in the hand")
+			for k in 2:
+				spoke[k] += int(says[k])
+		check(spoke.min() > 120 and spoke.max() < 480, "both get to speak: %s" % [spoke])
+	for who in 2:  # the two at the ends of a stop: busy in the middle, hands empty before they go
+		var p := Residents.plan({"stops": [[who, 0, 0, 12, 0], [5, 0, 0, 12, 90]], "speed": 1.3})
+		for s: Dictionary in p.steps:
+			if s.kind == "stand":
+				check(Residents.pose(p, s.start + s.seconds - 0.5 - p.phase).doing == Manners.Doing.WAIT, "hands are empty before they set off")
+	check(Residents.pose(Residents.plan({"stops": [[0, 0, 0, 0, 0]], "speed": 1.0}), 3.0).doing == Manners.Doing.READ, "somebody who never walks has work")
+
+
+## At night the two big lamps over a pad give what stands on it a shadow. By day they would only be a cost.
+func _floods() -> void:
+	var p := Place.new()
+	p.place = "vantry"
+	root.add_child(p)
+	var casting := func(level: int, dark: float) -> Array:
+		p.set_quality(level, level, level)
+		p.set_night(dark)
+		p._choose_shadows(Vector3(-10.0, 1.7, 0.0))
+		return p._lamps.filter(func(l: Array) -> bool: return p._is_flood(l[0]) and l[0].shadow_enabled).map(func(l: Array) -> Vector3: return l[0].position)
+	check(p._lamps.filter(func(l: Array) -> bool: return p._is_flood(l[0])).size() == 8, "Vantry has 8 floodlights")
+	for level in 4:
+		check(casting.call(level, 0.0).is_empty(), "no floodlight draws shadows by day at level %d" % level)
+		check(casting.call(level, 1.0).size() == Place.FLOOD_SHADOWS[level], "%d floodlights draw shadows at night at level %d" % [Place.FLOOD_SHADOWS[level], level])
+	check(casting.call(2, 1.0).all(func(at: Vector3) -> bool: return absf(at.z) < 30.0), "they are the lamps of the pad the eye is on")
+	p.free()
+
+
+func _drifting() -> void:
+	var p := Place.new()
+	p.place = "vantry"
+	root.add_child(p)
+	var drawn := func() -> bool: return p._reflections.all(func(r: ReflectionProbe) -> bool: return r.cull_mask != 0)
+	var drift := func(frames: int, eye: Vector3) -> void:
+		for i in frames:
+			p.position.x += 1.0
+			p.run_to(0.0, p.to_global(eye))
+	check(not p._reflections.is_empty(), "Vantry has reflections")
+	drift.call(1, Vector3(0, 900, 3000))
+	check(drawn.call(), "one jump leaves a place's reflections alone")
+	drift.call(20, Vector3(0, 2, 0))
+	check(drawn.call(), "nor does anything change for somebody standing there")
+	drift.call(20, Vector3(0, 900, 3000))
+	check(not drawn.call(), "a place drifting by far off does not draw its reflections again every frame")
+	for i in 20:
+		p.run_to(0.0, p.to_global(Vector3(0, 900, 3000)))
+	check(drawn.call(), "at rest it has them again")
+	p.free()
+
+
+## No room is so dark that its corners are black, and light rooms stay as they were made.
+func _fill() -> void:
+	var grey := Color("#8A9096")
+	var bright := grey.srgb_to_linear().get_luminance()
+	check(Place.fill(grey, 0.2) * bright > 0.15, "a dark room gets some even light")
+	check(Place.fill(grey, 0.2) < Place.fill(grey, 0.4), "darker rooms stay darker")
+	check(is_equal_approx(Place.fill(grey, 2.0), 2.0), "a light room is left alone")
+	var footing: Mesh = Place.meshes("stack_halfway").footing
+	check(range(footing.get_surface_count()).any(func(i: int) -> bool: return footing.surface_get_material(i) == PlaceMaterials.bank(true)), "the earth round a footing is the moon's own ground")

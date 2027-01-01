@@ -31,6 +31,28 @@ static func hud_wick(root: Node) -> UiHud:
 	return h
 
 
+## Tending the flame, which has a ring of its own beside the words.
+static func hud_flame(root: Node) -> UiHud:
+	var h := hud_wick(root)
+	h.state.take({"wick": UiDemo.flame()})
+	return h
+
+
+## The same with a damper on the ship, and losing.
+static func hud_damped(root: Node) -> UiHud:
+	var h := hud_wick(root)
+	h.state.take({"wick": UiDemo.flame(Vector2(-0.5, 0.35), "Breathes", 0.42)})
+	h.state.notice.emit("A damper is on you. Steer to hold the flame in the ring", "danger")
+	return h
+
+
+## The other side of it.
+static func hud_damper(root: Node) -> UiHud:
+	var h := hud_wick(root)
+	h.state.take({"wick": {"glass": 30.0, "trouble": ""}, "damper": UiDemo.damper(4.0, 0.62)})
+	return h
+
+
 static func hud_busy(root: Node) -> UiHud:
 	var h := _make(root, "air", ["Juno", "Wind is picking up. Keep it under the rim."])
 	h.state.said.emit({"who": "Tower", "text": "You are cleared to land on pad 14. Follow the lights.", "channel": "Radio", "kind": "speech"})

@@ -2,8 +2,8 @@
 
 use super::*;
 use data::Ware;
-use fighter::{full, made_card, Stored};
-use tl_core::fight::{BuildFrom, Paint, ShelfRow, StoredCard};
+use fighter::{full, stored_card, Stored};
+use tl_core::fight::{BuildFrom, Paint, ShelfRow};
 use tl_gear::{
     armour::Piece,
     catalogue::Feed,
@@ -12,14 +12,14 @@ use tl_gear::{
 use tl_jobs::locker;
 use tl_ledger::{Holder, SCRAP};
 
-const MOST_DRESSINGS: u32 = 10;
-const MOST_SUPPLIES: u32 = 6;
+pub(super) const MOST_DRESSINGS: u32 = 10;
+pub(super) const MOST_SUPPLIES: u32 = 6;
 /// Nobody can buy ammunition beyond this load, kilograms.
 const MOST_KG: f64 = 40.0;
-const MOST_STORED: usize = 60;
+pub(super) const MOST_STORED: usize = 60;
 
 impl Fight {
-    fn sells(&self, i: usize, point: &str) -> Result<&[Ware], Refusal> {
+    pub(super) fn sells(&self, i: usize, point: &str) -> Result<&[Ware], Refusal> {
         self.data.sells(scene()[i].name, point).ok_or(Refusal::Invalid)
     }
 
@@ -142,7 +142,7 @@ impl Fight {
                 if spec.feed == Feed::Magazine {
                     for _ in 0..count {
                         // The first few go on the chest, the rest in the backpack.
-                        let list = if kit.pouch.belt.len() < 6 { &mut kit.pouch.belt } else { &mut kit.pouch.pack };
+                        let list = if kit.pouch.belt.len() < 6.min(tl_gear::room::loops(&self.cat.armour, &kit.worn)) { &mut kit.pouch.belt } else { &mut kit.pouch.pack };
                         list.push(gun::Magazine { round: r, ..full(spec) });
                     }
                 } else {
@@ -152,6 +152,9 @@ impl Fight {
                     return Err(Refusal::NoSpace);
                 }
             }
+        }
+        if !kit.closes(&self.cat, &self.fighters[&who].kit) {
+            return Err(Refusal::NoSpace);
         }
         self.sell(h, who, tx, &counter(i, point), &[(&row, count)], kit, Vec::new())?;
         self.browse(h, who, target, point)
@@ -385,12 +388,4 @@ pub(super) fn pocket(kit: &mut Kit, id: &str, count: u32) -> Result<(), Refusal>
 
 pub(super) fn put_all_by(kit: &mut Kit, off: Vec<Piece>) -> Result<(), Refusal> {
     off.into_iter().try_for_each(|p| put_by(kit, Stored::Piece(p)))
-}
-
-fn stored_card(s: &Stored) -> StoredCard {
-    match s {
-        Stored::Gun(g) => StoredCard { id: g.spec.clone(), sides: None, parts: g.parts.clone(), seed: g.seed as i64, made: made_card(&g.made) },
-        Stored::Piece(p) => StoredCard { id: p.id(), sides: Some(p.sides.map(|s| s as f32)), parts: Vec::new(), seed: 0, made: made_card(&p.made) },
-        Stored::Part(p) | Stored::Blade(p) => StoredCard { id: p.clone(), sides: None, parts: Vec::new(), seed: 0, made: None },
-    }
 }

@@ -36,6 +36,7 @@ var party: UiPartyList
 var hints: UiHintList
 var chat: UiChatBox
 var tips: UiTips
+var helpless := false ## down or dead: no time to learn the keys for walking
 var net: Label
 
 var _vignette: ColorRect
@@ -80,7 +81,7 @@ func _ready() -> void:
 	speech = UiSpeech.make(state)
 	party = UiPartyList.make()
 	warnings = UiWarnings.make(state)
-	chat = UiChatBox.make(link)
+	chat = UiChatBox.make(link, controls)
 	tips = UiTips.make(controls)
 	net = UiKit.label("", "HudSmall")
 	for w in [speech, party, warnings, chat, tips, net]:
@@ -124,7 +125,7 @@ func refresh(dt: float) -> void:
 	hints.show_state(state)
 	party.show_state(state, not quiet)
 	warnings.show_state(state, quiet)
-	tips.tick(state, not quiet and not chat.visible and not state.retrying, dt)
+	tips.tick(state, not quiet and not helpless and not chat.visible and not state.retrying, dt)
 	speed.put(UiReadout.speed_of(state) if air else [])
 	height.put(UiReadout.height_of(state) if air else [], UiReadout.air_facts(state))
 	var s := UiReadout.speed_of(state) if flying and not air else []
@@ -229,7 +230,7 @@ func _layout(_air: bool) -> void:
 				trip.fit(w - 2.0 * (side + maxf(corner, maxf(speech.size.x, obj_w)) + GAP))
 				ts = trip.get_combined_minimum_size()
 				ts.x = maxf(ts.x, 340.0)
-		if CombatHud.armed(state.combat) and y - ts.y < h / 2.0 + 50.0:
+		if CombatHud.armed(state.combat) and not trip.flame.visible and y - ts.y < h / 2.0 + 50.0:
 			trip.visible = false # large text would put it over the gunsight
 		else:
 			y -= ts.y
@@ -255,6 +256,8 @@ func _layout(_air: bool) -> void:
 			_put(tips, Vector2((w - tip.x) / 2.0, y), tip)
 			y -= GAP
 	var alert_y := 44.0 + 34.0 + UiStyle.px(17) * 1.15
+	if quiet and titled:
+		alert_y = 6.0 # over a menu, above its title and the money beside it
 	var corners := maxf(speech.size.x if not quiet else 0.0, obj_w if objective.visible and not quiet else 0.0)
 	var alert_w := w - 2.0 * (side + corners + GAP)
 	var low := y if (w + alert_w) / 2.0 < right - hint_size.x else minf(y, floor_y - hint_size.y)

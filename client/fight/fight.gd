@@ -7,17 +7,25 @@ extends Node
 ## off, so that it answers the trigger at once; the shot itself is still the server's.
 
 const REACH := 2.2
+## A string of shots ends after this long without one, seconds.
+const STRING := 0.35
+## What is left of the kick of a gun that lies on something, as on the server.
+const RESTED_KICK := 0.6
+## Most degrees that being hit throws the view.
+const FLINCH := 2.2
 ## Longest wait for the server to confirm a shot that was shown early, seconds.
 const OWED_FOR := 0.6
 const LET_GO_HOLD := 1.5
 ## Screens that show a counter or a locker, and are kept up to date from the server.
-const COUNTERS := ["shelf", "suit_locker", "workbench", "range"]
+const COUNTERS := ["shelf", "suit_locker", "workbench"]
 const HELPLESS := ["Down", "Pressing", "Still"]
-const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0}
+const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0, "rested": false}
 
 var _me := -1
 var on := false
 var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "supplies": 0, "weight_kg": 0.0, "limit_kg": 0.0}
+## What is in reach besides, as the server last said: see `PileCard`.
+var near: Array = []
 var hands := NO_HANDS.duplicate()
 var hurt := {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
 var record := {}
@@ -41,6 +49,7 @@ var ui: UiRoot
 var people: FightPeople
 var fx: FightFx
 var hud: FightHud
+var lane: FiringRange
 var _camera: Camera3D
 var _entities: Node3D
 var _spec := {}
@@ -51,8 +60,12 @@ var _burst := 0
 var _owed: Array[float] = []
 var _push := Vector2.ZERO
 var _settle := 0.0
+var _string := 0 ## shots one after another
+var _last_shot := 0.0
 var _pressing := false
 var _shelf := {}
+var _tried_at := {} ## the counter that a gun was taken to the range from
+var _from_bench := false ## and it was on the workbench there
 var _fov := 0.0
 
 
@@ -64,12 +77,15 @@ func _init(root: UiRoot, entities: Node3D, camera: Camera3D) -> void:
 	people = FightPeople.new(entities)
 	fx = FightFx.new(entities, people)
 	hud = FightHud.new(self)
+	lane = FiringRange.new(entities)
+	lane.arrived.connect(_face)
 
 
 func _ready() -> void:
 	add_child(people)
 	add_child(fx)
 	add_child(hud)
+	add_child(lane)
 	Game.event.connect(_on_event)
 	Game.despawned.connect(func(id: int) -> void: people.forget(id))
 	Game.connected.connect(func(you: int) -> void:
@@ -89,12 +105,14 @@ func _forget() -> void:
 	area = {}
 	prison = {}
 	wrongs = []
+	near = []
 	doing = {}
 	wakes_in = -1.0
 	_owed.clear()
 	_pressing = false
 	people.forget_all()
 	fx.clear()
+	lane.leave()
 	_show()
 
 
@@ -202,6 +220,9 @@ func _keys(state: Dictionary, dt: float) -> void:
 		return
 	if Input.is_action_just_pressed("strap") and not gun().is_empty():
 		ask({"type": "Clear"} if hands["jammed"] else {"type": "Reload", "round": round_kind})
+	for i in kit["guns"].size():
+		if [Input.is_action_just_pressed("gun_1"), Input.is_action_just_pressed("gun_2"), Input.is_action_just_pressed("gun_3")][i]:
+			draw(-1 if in_hand() == i else i)
 	if Input.is_action_just_pressed("gun_mode") and spec().get("modes", []).size() > 1:
 		ask({"type": "NextMode"})
 	if Input.is_action_just_pressed("put_down"):
@@ -262,7 +283,7 @@ func _try_shot(trigger: bool, hold: String, dt: float) -> void:
 		return
 	var mode: String = s["modes"][mini(gun()["mode"], s["modes"].size() - 1)]
 	if fresh and mode == "Burst":
-		_burst = 3
+		_burst = s["burst"]
 	var wants := fresh or (trigger and mode in ["Auto", "Hold"]) or _burst > 0
 	if not wants or mode == "Charge" or _since < s["gap"]:
 		return
@@ -270,12 +291,19 @@ func _try_shot(trigger: bool, hold: String, dt: float) -> void:
 	_burst = maxi(0, _burst - 1)
 	_owed.append(now)
 	fx.fire(me(), s)
-	_kick(s["kick"])
+	_kick(s["kick"] * (RESTED_KICK if hands["rested"] else 1.0))
 
 
 func _kick(degrees: float) -> void:
+	var s := spec()
+	var now := Time.get_ticks_msec() / 1000.0
+	_string = _string + 1 if now - _last_shot < STRING else 0
+	_last_shot = now
+	# A long string climbs less and less, and walks from side to side instead.
+	var on := clampf((_string - 4) / 8.0, 0.0, 1.0)
 	var up := deg_to_rad(degrees) * lerpf(0.8, 0.55, aimed)
-	_push += Vector2(randf_range(-0.3, 0.3) * up, up)
+	var side: float = s.get("loose", 0.3) * (sin(_string * 0.8 + 0.5) * (0.35 + 0.65 * on) + randf_range(-0.35, 0.35))
+	_push += Vector2(side * up, up * lerpf(1.0, 0.45, on))
 	people.jolt(me(), degrees)
 
 
@@ -285,8 +313,8 @@ func _recoil(dt: float) -> void:
 		return
 	var go := _push * (1.0 - exp(-dt / 0.03))
 	_push -= go
-	_settle += go.y * 0.55
-	var back := _settle * (1.0 - exp(-dt / 0.22))
+	_settle += go.y * float(spec().get("back", 0.55))
+	var back := _settle * (1.0 - exp(-dt / float(spec().get("settle_s", 0.22))))
 	_settle -= back
 	if absf(_settle) + _push.length() < 0.0001:
 		_settle = 0.0
@@ -330,12 +358,18 @@ func things(feet: Vector3) -> Array:
 			say.call(at, 6.0, "Stop %s" % name, {"type": "Stop", "who": id})
 	for id: int in _entities.packs:
 		say.call(Game.transform_of(id).origin, REACH, "Take what %s left" % _entities.packs[id], {"type": "Search", "who": id})
+	lane.door = {}
 	for id: int in _entities.places:
 		var place: Place = _entities.places[id]
 		for p: Dictionary in place.points():
+			var where: Vector3 = place.global_transform * Vector3(p["at"][0], p["at"][1], p["at"][2])
+			if place.place == FiringRange.PLACE and p["name"].begins_with("term_lane_") and lane.lane in [-1, int(p["name"]) - 1]:
+				if lane.lane < 0 and where.distance_to(feet) < p["radius"]:
+					lane.door = {"target": id, "point": p["name"]}
+				out.append({"at": where, "reach": p["radius"], "text": "Target and guns" if lane.lane >= 0 else FightWords.RANGE["term_lane"], "screen": "range"})
 			var what := _point(place, id, p)
 			if not what.is_empty():
-				say.call(place.global_transform * Vector3(p["at"][0], p["at"][1], p["at"][2]), p["radius"], what[0], what[1])
+				say.call(where, p["radius"], what[0], what[1])
 	var ship := Game.ship_of(mine)
 	if _entities.ships.has(ship):
 		for t: Dictionary in _entities.ships[ship].data.raw.get("terms", []):
@@ -350,6 +384,10 @@ func _point(place: Place, id: int, p: Dictionary) -> Array:
 	var there := {"target": id, "point": name}
 	if FightWords.SHELVES.has(name):
 		return [FightWords.SHELVES[name][0], {"type": "Browse"}.merged(there)]
+	if name == "way_range":
+		return [FightWords.RANGE[name], {"type": "Range", "gun": null}.merged(there)]
+	if name == "way_shop":
+		return [FightWords.RANGE[name], {"type": "LeaveRange"}]
 	if name.begins_with("bed_"):
 		return ["Lie down and mend", {"type": "Rest"}.merged(there)]
 	if place.place == "hale_prison" and not prison.is_empty():
@@ -407,8 +445,12 @@ func _on_event(event: Dictionary) -> void:
 			kit = e
 			if gun().is_empty():
 				_owed.clear()
+			elif lane.lane >= 0:
+				lane.holds(gun()["name"])
 			if ui.screen_name in COUNTERS and not _shelf.is_empty():
 				ask({"type": "Browse"}.merged(_shelf))
+		"Near":
+			near = e["piles"]
 		"Hands":
 			hands = e
 		"Hurt":
@@ -430,6 +472,11 @@ func _on_event(event: Dictionary) -> void:
 			if not ui.screen_name in COUNTERS:
 				var suits: bool = _shelf.get("point") in FightWords.SUITS or e["rows"].any(func(r: Dictionary) -> bool: return r["kind"] == "armour")
 				ui.open("suit_locker" if suits else "shelf")
+				if _from_bench:
+					_from_bench = false
+					ui.open("workbench")
+		"Range":
+			_to_range(-1 if e["lane"] == null else int(e["lane"]))
 		"Record":
 			record = e
 		"Warning":
@@ -456,6 +503,17 @@ func _on_event(event: Dictionary) -> void:
 			fx.struck(e["who"], e["limb"], e["plate"])
 			if e["who"] == mine:
 				hud.stung()
+		"Hit":
+			hud.landed(e["plate"], e["fell"])
+			fx.found(e["plate"], e["fell"])
+		"Stung":
+			if e.get("place") != null:
+				hud.stung_from(e["place"], e["hard"])
+			var throw := deg_to_rad(FLINCH) * float(e["hard"])
+			_push += Vector2(randf_range(-0.6, 0.6), randf_range(0.4, 1.0)) * throw
+			people.jolt(mine, FLINCH * 2.0 * float(e["hard"]))
+		"Shout":
+			ui.state.said.emit({"who": ui.link.names.get(e["who"], ""), "text": FightWords.shout(e["what"], people.is_wanted(e["who"])), "kind": "speech"})
 		"Swung":
 			fx.swung(e["who"])
 			people.jolt(e["who"], 6.0)
@@ -498,6 +556,35 @@ func _shots(e: Dictionary, mine: int) -> void:
 			else:
 				people.jolt(who, burst["kick"])
 		fx.paths(who, s.get("paths", []), people.spec_of(who))
+		if who == mine:
+			lane.shot(s.get("paths", []), people.spec_of(who).get("speed", 0.0))
+
+
+func _face(way: Vector3) -> void:
+	var up := Game.transform_of(me()).basis.y
+	ui.controls.yaw = wrapf(ui.controls.yaw + (-_camera.global_basis.z).slide(up).signed_angle_to(way.slide(up), up), -PI, PI)
+	ui.controls.pitch = 0.0
+
+
+## Off to a lane, or with -1 back again, to the counter they left if there was one.
+func _to_range(which: int) -> void:
+	var was := lane.lane
+	lane.take(which)
+	if which >= 0:
+		if was < 0:
+			_tried_at = _shelf if ui.screen_name == "range" else {}
+			_from_bench = ui.screen_name == "range" and "workbench" in ui._trail
+			ui.state.notice.emit("This gun is only lent, and its rounds never run out", "")
+		RangeScreen.trying = {}
+		ui.close_all()
+		if not gun().is_empty():
+			lane.holds(gun()["name"])
+		return
+	if was >= 0 and not _tried_at.is_empty():
+		_shelf = _tried_at
+		_tried_at = {}
+		await get_tree().create_timer(0.4).timeout # the server has them back at the counter by then
+		ask({"type": "Browse"}.merged(_shelf))
 
 
 func _gun_did(who: int, what: Variant, mine: int) -> void:
@@ -508,15 +595,19 @@ func _gun_did(who: int, what: Variant, mine: int) -> void:
 	if who == mine and name == "Jammed":
 		ui.state.notice.emit("Jammed", "danger")
 	if who == mine and name == "NothingToLoad":
-		ui.state.notice.emit("No more rounds for this gun", "attention")
-	people.gun_event(who, name, int(what["value"]) if what is Dictionary and what.get("value") is int else 0)
+		if loaded() >= int(gun().get("capacity", 1)):
+			ui.state.notice.emit("It is fully loaded", "")
+		else:
+			ui.state.notice.emit("No more rounds for this gun", "attention")
+	people.gun_event(who, name, int(what["value"]) if what is Dictionary and what.get("value") is int else 0,
+		what is Dictionary and what.get("from_pack", false), what is Dictionary and what.get("empty", false))
 	fx.gun_sound(who, name)
 
 
 ## The wrist device reads all of this from the interface's own state.
 func _show() -> void:
 	ui.state.take({"fight": {} if not on else {
-		"kit": kit, "record": record, "wrongs": wrongs, "area": area, "round": round_kind, "throw": throw_kind, "person": _entities.body_of(me()),
+		"kit": kit, "near": near, "name": ui.link.names.get(me(), ""), "down": is_down(), "record": record, "wrongs": wrongs, "area": area, "round": round_kind, "throw": throw_kind, "person": _entities.body_of(me()),
 		"given_up": people.how(me()) == "GivenUp", "bleeding": hurt["bleeding"].count(true), "blood": hurt["blood"], "act": act},
 		"law": FightWords.law(record) if on else ""})
 

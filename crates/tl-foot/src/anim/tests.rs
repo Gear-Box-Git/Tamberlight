@@ -65,6 +65,7 @@ fn standing() -> AnimInput {
         gun: None,
         down: super::Down::Up,
         hurt: super::Hurt::default(),
+        manner: super::Manner::default(),
     }
 }
 
@@ -1095,14 +1096,44 @@ const RIFLE: super::Gun = super::Gun {
     left: Vec3::new(0.0, 0.062, -0.32),
     eye: Vec3::new(0.0, 0.137, 0.15),
     raised: 1.0,
-    aimed: 1.0,
+    aimed: 1.0, loading: None,
 };
 const PISTOL: super::Gun = super::Gun {
     left: Vec3::new(-0.012, -0.014, -0.012),
     eye: Vec3::new(0.0, 0.078, 0.5),
     raised: 1.0,
-    aimed: 1.0,
+    aimed: 1.0, loading: None,
 };
+
+#[test]
+fn sights_meet_the_eyes_of_every_face() {
+    let (_, rig) = &rigs()[0];
+    let eye = Vec3::new(0.0, 0.035, -0.09);
+    let mut a = super::Animator::new(rig.clone());
+    a.set_eye(eye);
+    let input = AnimInput { gun: Some(super::Gun { raised: 1.0, aimed: 1.0, ..PISTOL }), ..walking(1.0, 0.0, Stance::Stand)(0.0) };
+    let still = AnimInput { vel: glam::DVec3::ZERO, ..input };
+    let pose = (0..120).map(|_| a.update(&still, &floor, 1.0 / 60.0)).last().unwrap();
+    let head = pose.rot[Bone::Head as usize];
+    let at = pose.tool.pos + pose.tool.rot * PISTOL.eye;
+    let off = (head.inverse() * (at - pose.pos[Bone::Head as usize]) - eye).truncate().length();
+    assert!(off < 0.006, "sights {off:.3} m off the eye");
+}
+
+#[test]
+fn whoever_loads_a_gun_looks_at_it_and_the_gun_stays_where_it_was() {
+    let (_, rig) = &rigs()[0];
+    let pose = |look: f32| {
+        let hand = super::Grip { pos: Vec3::new(0.0, -0.1, -0.1), fingers: Vec3::NEG_Z, palm: Vec3::X };
+        let loading = super::Loading { turn: Quat::IDENTITY, shift: Vec3::ZERO, hand, away: 1.0, belt: 0.5, grasp: super::Grasp::Wrap, look };
+        let frames = play(rig, 1.5, &floor, |t| AnimInput { gun: Some(super::Gun { aimed: 0.0, loading: Some(loading), ..RIFLE }), ..walking(1.0, 0.0, Stance::Stand)(t) });
+        frames.last().unwrap().pose.clone()
+    };
+    let (up, down) = (pose(0.0), pose(1.0));
+    let way = |p: &super::Posed| (p.rot[Bone::Head as usize] * Vec3::NEG_Z).y;
+    assert!(way(&down) < way(&up) - 0.3, "{} to {}", way(&up), way(&down));
+    assert!(up.tool.pos.distance(down.tool.pos) < 1e-4);
+}
 
 #[test]
 fn guns_stay_in_both_hands_and_the_sights_meet_the_eye() {
@@ -1133,7 +1164,7 @@ fn guns_stay_in_both_hands_and_the_sights_meet_the_eye() {
                             let off = mount.rot.inverse() * (palm - at(gun.left));
                             let gap = off.truncate().length().max(off.z.abs() - 0.05);
                             faults.check(gap < 0.09, || {
-                                format!("{what}: left hand {gap:.2} m off the gun")
+                                format!("{what}: left hand {gap:.4} m off the gun")
                             });
                             if aimed < 1.0 {
                                 continue;
@@ -1733,4 +1764,131 @@ fn a_runners_elbows_go_round_a_wide_pack() {
         });
     }
     faults.done();
+}
+
+fn busy(doing: super::Doing, seed: u32) -> AnimInput {
+    AnimInput {
+        manner: super::Manner { seed, doing, calm: 0.0 },
+        ..standing()
+    }
+}
+
+/// How far a joint gets from where it is on average, metres.
+fn roams(frames: &[Frame], b: Bone) -> f32 {
+    let middle = frames.iter().map(|f| f.at(b)).sum::<Vec3>() / frames.len() as f32;
+    frames.iter().map(|f| f.at(b).distance(middle)).fold(0.0, f32::max)
+}
+
+#[test]
+fn nobody_who_stands_is_frozen_slides_or_puts_a_hand_in_their_body() {
+    let mut faults = Faults::default();
+    for (name, rig) in dressed() {
+        for doing in super::Doing::ALL {
+            for seed in [3, 77] {
+                let what = format!("{name}, {doing:?} {seed}");
+                let frames = play(&rig, 16.0, &floor, |_| busy(doing, seed));
+                sane(&frames, &rig, &what);
+                faults.check(frames[90..].iter().all(|f| f.pose.footfalls.is_empty()), || format!("{what}: steps are heard from somebody who stands"));
+                let pop = worst_pop(&frames[30..]);
+                // A foot that is put down somewhere else is the quickest thing they do.
+                let leg = super::BONES[pop.1].1.starts_with("calf") || super::BONES[pop.1].1.starts_with("ball") || super::BONES[pop.1].1.starts_with("foot");
+                faults.check(pop.0 < if leg { 0.033 } else { 0.02 }, || {
+                    format!("{what}: joint {} jumps {:.3} m in frame {}", super::BONES[pop.1].1, pop.0, pop.2)
+                });
+                for (k, part) in frames.chunks(480).enumerate() {
+                    let far = roams(part, Bone::Head);
+                    faults.check(far > 0.004, || format!("{what}: the head moves {far:.4} m in 8 seconds, part {k}"));
+                }
+                for (n, w) in frames.windows(2).enumerate() {
+                    for foot in 0..2 {
+                        let (a, b) = (w[0].sole(&rig, foot), w[1].sole(&rig, foot));
+                        // Flat on the floor: a foot that steps is off it at one end.
+                        if a.iter().chain(&b).all(|p| p.y < 0.002) {
+                            let slide = (b[0] - a[0]).reject_from(DVec3::Y).length() / DT;
+                            faults.check(slide < 0.05, || format!("{what}: foot {foot} slides at {slide:.2} m/s in frame {n}"));
+                        }
+                    }
+                }
+                for (n, f) in frames.iter().enumerate().skip(60).step_by(6) {
+                    for i in 0..2 {
+                        let gap = hand_points(&rig, f, i).into_iter().map(|p| off_body(&rig, f, p)).fold(f32::MAX, f32::min);
+                        // On the way from one place to another they may brush the cloth.
+                        let moving = [f, &frames[n - 12]].map(|f| f.at([Bone::HandL, Bone::HandR][i]));
+                        let least = if moving[0].distance(moving[1]) > 0.02 { -0.032 } else { -0.015 };
+                        faults.check(gap > least, || format!("{what}, {:?}: hand {i} is {gap:.3} m in the body in frame {n}", arms(doing, seed, n)));
+                    }
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn what_people_do_changes_without_a_jump() {
+    let mut faults = Faults::default();
+    let rig = &rigs()[0].1;
+    for a in super::Doing::ALL {
+        for b in super::Doing::ALL {
+            // And off for a walk in the middle of it.
+            let frames = play(rig, 7.0, &floor, |t| {
+                let doing = if t < 2.3 { a } else { b };
+                let walk = walking(1.2, 0.0, Stance::Stand)((t - 4.5).max(0.0));
+                AnimInput {
+                    vel: if t < 4.5 { DVec3::ZERO } else { walk.vel },
+                    manner: busy(doing, 5).manner,
+                    ..walk
+                }
+            });
+            let pop = worst_pop(&frames[2..260]);
+            faults.check(pop.0 < 0.024, || format!("{a:?} to {b:?}: joint {} jumps {:.3} m in frame {}", super::BONES[pop.1].1, pop.0, pop.2));
+            let pop = worst_pop(&frames[260..]);
+            faults.check(pop.0 < 0.06, || format!("{a:?} to {b:?}, then off: joint {} jumps {:.3} m in frame {}", super::BONES[pop.1].1, pop.0, pop.2));
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn two_people_never_move_together() {
+    let rig = &rigs()[0].1;
+    for doing in super::Doing::ALL {
+        let [a, b] = [1, 2].map(|seed| play(rig, 20.0, &floor, |_| busy(doing, seed)));
+        let apart = a.iter().zip(&b).filter(|(a, b)| a.at(Bone::Head).distance(b.at(Bone::Head)) > 0.005).count();
+        assert!(apart > a.len() / 3, "{doing:?}: the same for {} of {} frames", a.len() - apart, a.len());
+    }
+}
+
+#[test]
+fn the_player_who_looks_through_the_eyes_stands_steady() {
+    let rig = &rigs()[0].1;
+    let frames = play(rig, 30.0, &floor, |_| AnimInput {
+        manner: super::Manner { seed: 9, calm: 1.0, ..Default::default() },
+        ..standing()
+    });
+    let far = roams(&frames[120..], Bone::Head);
+    assert!(far < 0.02, "the eyes wander {far:.3} m");
+}
+
+#[test]
+fn a_runner_is_highest_in_the_air() {
+    let rig = &rigs()[0].1;
+    let frames = play(rig, 5.0, &floor, walking(5.0, 0.0, Stance::Stand));
+    let (mut air, mut ground) = (vec![], vec![]);
+    for f in &frames[120..] {
+        let up = [0, 1].map(|i| f.sole(rig, i).iter().map(|p| p.y).fold(f64::MAX, f64::min) > 0.01);
+        if up == [true; 2] { &mut air } else { &mut ground }.push(f.at(Bone::Pelvis).y);
+    }
+    assert!(air.len() > 10, "never in the air");
+    let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+    let lowest = ground.iter().copied().fold(f32::MAX, f32::min);
+    assert!(mean(&air) > lowest + 0.02 && mean(&air) > mean(&ground), "{:.3} in the air, {lowest:.3} at the lowest, {:.3} on the ground", mean(&air), mean(&ground));
+}
+
+/// What the arms are at, for the messages.
+fn arms(doing: super::Doing, seed: u32, frame: usize) -> String {
+    let m = busy(doing, seed).manner;
+    let mut it = super::manner::Idle::new(&m);
+    (0..frame).for_each(|_| it.step(&m, true, true, 0.0, DT as f32));
+    format!("{:?}", it.arms)
 }

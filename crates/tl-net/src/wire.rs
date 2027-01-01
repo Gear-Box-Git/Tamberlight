@@ -5,7 +5,7 @@ use glam::{DQuat, DVec3};
 use std::f32::consts::TAU;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
-    fight::{BuildFrom, FightAction},
+    fight::{BuildFrom, FightAction, Held},
     deal::DealAsk,
     make::MakeAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
@@ -211,7 +211,7 @@ pub(crate) struct Packed {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 enum What {
-    Thing,
+    Held,
     Person(PackedPerson),
     Ship(PackedShip),
 }
@@ -281,7 +281,7 @@ impl Packed {
                     skin_temp: s.skin_temp.round() as u16,
                     dimmed: unit(s.dimmed),
                 }),
-                _ => What::Thing,
+                _ => What::Held,
             },
         }
     }
@@ -380,6 +380,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
         Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. } | TestAsk::Job { key }) => key.len() <= MAX_POINT,
+        Action::Test(TestAsk::Arm { guns }) => guns.len() <= 3 && guns.iter().all(|g| g.len() <= MAX_POINT),
         Action::Test(TestAsk::Story { story, chapter }) => story.len() <= MAX_LABEL && chapter.len() <= MAX_LABEL,
         Action::Social(ask) => social_ok(ask),
         Action::Story(StoryAsk::Talk { who: key } | StoryAsk::Choose { option: key } | StoryAsk::Follow { story: key }) => key.len() <= MAX_LABEL,
@@ -414,6 +415,13 @@ fn fight_sizes_ok(f: &FightAction) -> bool {
             gun && point.len() <= MAX_POINT && parts.len() <= MAX_PARTS && parts.iter().all(|p| p.len() <= MAX_POINT)
         }
         F::TakeOff { slot } => slot.len() <= MAX_POINT,
+        F::Move { what, count, .. } => {
+            (1..=MAX_COUNT).contains(count)
+                && match what {
+                    Held::Gun { id: key, .. } | Held::Piece { slot: key } | Held::Fitted { part: key, .. } | Held::Gear { id: key, .. } | Held::Loose { ammo: key, .. } | Held::Thrown { id: key } => key.len() <= MAX_POINT,
+                    _ => true,
+                }
+        }
         _ => true,
     }
 }

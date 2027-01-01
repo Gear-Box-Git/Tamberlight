@@ -2,6 +2,8 @@ TAMBERLIGHT, early test build
 
 To start: open Tamberlight.exe (Windows) or Tamberlight.x86_64 (Linux).
 Keep every file in this folder together. There is nothing to install.
+If Tamberlight-Setup put the game here, use its shortcut instead: it also fetches
+what is new. Your saved games and settings are kept somewhere else, and stay.
 
 Windows may say it doesn't know this program, because the build isn't signed.
 Choose "More info", then "Run anyway".
@@ -15,10 +17,12 @@ the hull beside it. The way to the pilot's seat is up the steps and the stairs. 
 
 After that, job boards at Corrin and Vantry offer 13 kinds of work, from hauling and mining
 to racing and repair. "Buy and sell" on the board opens the shop, where you trade goods
-with your own money, and "Player contracts" lets you hire others or work for them. Once
-you have 24,000 credits, "Ships" in the shop at Corrin sells you a second ship. At
-Vantry you can melt ore in the furnace, also from the shop. Older saved games have all of
-this too.
+with your own money, and "Player contracts" lets you work for others, or hire them once
+you have finished your first job. Work that stays at one port comes back to its board half
+an hour after you took it, and you can have three jobs at a time. Once you have 24,000 credits, "Ships" in the shop at Corrin
+sells you a second ship. At Vantry you can melt ore in the furnace, also from the shop. "Your bases" in the
+menu tells you how to claim ground on a moon and build there. Older saved games have all
+of this too.
 
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,
@@ -62,7 +66,9 @@ On foot:
   V, X              outside view, and over the other shoulder
   Middle mouse, wheel  look around, and closer or further off
 
-frame-rate.txt appears in this folder while you play. It lists your graphics
+frame-rate.txt appears in this folder while you play. (Installed with Tamberlight-Setup,
+this folder is %LOCALAPPDATA%\Programs\Tamberlight\game on Windows. Paste that into
+the address line of any folder. On Linux it is ~/.local/share/Tamberlight/game.) It lists your graphics
 card, processor, memory, how fast the game ran, where in the game you were,
 and what it was doing each time it froze. Please send it back.
 It holds nothing else about you or your computer.

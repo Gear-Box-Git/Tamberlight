@@ -208,30 +208,38 @@ func _guns(at: Vector2) -> void:
 		_words(Vector2(at.x, y), "Guns locked near port", UiStyle.SIZE_SMALL, UiStyle.SECONDARY)
 		return
 	for g: Dictionary in mine:
-		var words := str(g["model"])
-		if g["rounds"] != null: words += "  %d" % g["rounds"]
 		var out: bool = g["rounds"] != null and int(g["rounds"]) == 0
-		if out: words = "%s  empty" % g["model"]
-		elif g["hot"]: words += "  too hot"
+		var words := gun_words(g)
 		_words(Vector2(at.x, y), words, UiStyle.SIZE_BODY, UiStyle.danger() if out or g["hot"] else UiStyle.TEXT, 1, true)
 		_bar(Vector2(at.x, y + 14 * k), g["heat"], g["heat"] > 0.75)
 		y += 34 * k
 	if _s["missiles"] > 0:
-		_words(Vector2(at.x, y), "%s  %d" % [_s["missile"], _s["missiles"]], UiStyle.SIZE_BODY, UiStyle.TEXT)
+		_words(Vector2(at.x, y), "%s  %d left" % [_s["missile"], _s["missiles"]], UiStyle.SIZE_BODY, UiStyle.TEXT)
 		y += 24 * k
 	if _s.get("torpedo") != null:
 		var words := "%s  %d ready, %d to load" % [_s["torpedo"], _s["tubes"], _s["spares"]]
 		_words(Vector2(at.x, y), words, UiStyle.SIZE_BODY, UiStyle.TEXT if _s["tubes"] > 0 else UiStyle.SECONDARY)
 
 
+## "Pike Single  212 rounds". A bare number could be anything.
+static func gun_words(g: Dictionary) -> String:
+	if g["rounds"] != null and int(g["rounds"]) == 0:
+		return "%s  empty" % g["model"]
+	var words := str(g["model"])
+	if g["rounds"] != null: words += "  " + UiWords.crates(int(g["rounds"]), "round")
+	return words + "  too hot" if g["hot"] else words
+
+
 func _ship(at: Vector2) -> void:
 	var names := ["Shield front", "Shield back", "Shield left", "Shield right"]
+	var now: Array = _s.get("shield_now", [])
 	var rows: int = _s["shield"].size() + 1
-	var y := _clear(Rect2(at.x - 100 * k, at.y - 10 * k, 100 * k, rows * 30 * k)) + 10 * k
+	var y := _clear(Rect2(at.x - 170 * k, at.y - 10 * k, 170 * k, rows * 30 * k)) + 10 * k
 	for i: int in _s["shield"].size():
 		var v: float = _s["shield"][i]
 		var down := v <= 0.01
-		_words(Vector2(at.x, y), names[i] + (" down" if down else ""), UiStyle.SIZE_SMALL, UiStyle.danger() if down else UiStyle.TEXT, -1)
+		var doing: String = now[i] if i < now.size() else ""
+		_words(Vector2(at.x, y), names[i] + (", " + doing if doing != "" else (" down" if down else "")), UiStyle.SIZE_SMALL, UiStyle.danger() if down else UiStyle.TEXT, -1)
 		_bar(Vector2(at.x - 90, y + 13 * k), v, v < 0.25)
 		y += 30 * k
 	var hull: float = _s["hull"]

@@ -245,6 +245,31 @@ func test_party_chat_needs_a_party_and_far_friends_have_names() -> void:
 	l.free()
 
 
+func test_the_leader_brings_a_party_together_from_two_copies() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.PARTY, "own")
+	check(s.leads(), "ours to lead")
+	check(not "Bring everyone together" in _buttons(s), "nobody is away")
+	var far: Dictionary = s.party()["members"].filter(func(m: Dictionary) -> bool: return m["who"] != s.me()["you"])[0]
+	far["body"] = null
+	s.state.take({"crew": [{"name": far["name"], "where": "", "doing": UiWords.ELSEWHERE, "online": true}]})
+	s.refresh()
+	check(s._place_of(far).to_lower().ends_with("another copy of the world"), "not offline: %s" % s._place_of(far))
+	_go(s, UiPeopleScreen.PARTY, "own")
+	_press(s, "Bring everyone together")
+	same(_asked(s), "Reunite", "asks the server")
+	var told: Array = []
+	s.state.notice.connect(func(words: String, _tone: String) -> void: told.append(words))
+	s.link.on_event({"type": "Called", "waiting": [["Ari", "Fighting"]]})
+	s.link.on_event({"type": "Called", "waiting": []})
+	same(told, ["Not everyone can come yet. Ari has been in a fight", "Your party is together in one copy of the world"], "who, and why")
+	var said: Array = []
+	s.state.said.connect(func(d: Dictionary) -> void: said.append([d["who"], d["channel"], d["text"]]))
+	s.link.on_event({"type": "CrewSaid", "by": "Ari", "text": "Coming"})
+	same(said, [["Ari", "Party", "Coming"]], "party chat crosses over")
+	_shut(s)
+
+
 func test_a_mentor_is_asked_for_found_and_rated() -> void:
 	var s := await _people()
 	_go(s, UiPeopleScreen.LESSONS, "own")
@@ -292,3 +317,37 @@ func test_lesson_news_has_words() -> void:
 		check(rules.contains('"%s"' % look), look)
 		check(EarnedLooks.one([look], look.get_slice("_", 0)) == look, look + " can be worn")
 	same(UiWords.lesson({"type": "Earned", "look": "jacket_instructor"})[0], "You earned something for teaching: Instructor's jacket", "named")
+
+
+func test_the_company_list_is_not_waited_for_for_ever() -> void:
+	var facts := UiDemo.social()
+	facts.erase("roster")
+	var s := await _people(facts)
+	_go(s, UiPeopleScreen.COMPANY, "own")
+	var before: int = s.link.game.asked.count("ShowCompany")
+	s._process(UiDealScreen.WAIT_S + 1.0)
+	same(s.link.game.asked.count("ShowCompany"), before + 1, "asks once more")
+	s._process(UiDealScreen.WAIT_S + 1.0)
+	s._process(UiDealScreen.WAIT_S + 1.0)
+	same(s.link.game.asked.count("ShowCompany"), before + 1, "and no more by itself")
+	check("Ask again" in _buttons(s), "then says so")
+	_press(s, "Ask again")
+	same(s.link.game.asked.count("ShowCompany"), before + 2, "when asked to")
+	_shut(s)
+
+
+func test_buttons_that_are_off_say_why() -> void:
+	var said := func(s: UiPeopleScreen) -> String: return " ".join(s._foot.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	var s := await _people()
+	_go(s, UiPeopleScreen.WAITING)
+	var facts := UiDemo.social()
+	facts["offers"] = [{"id": 90, "name": "Other", "tag": "OTH", "by": 5}]
+	s.state.take({"social": facts})
+	_go(s, UiPeopleScreen.WAITING, "company:90")
+	check("company already" in said.call(s), "why Join is off: %s" % said.call(s))
+	facts = UiDemo.social()
+	facts["company"] = null
+	s.state.take({"money": 1, "social": facts})
+	_go(s, UiPeopleScreen.COMPANY, "new")
+	check("enough credits" in said.call(s), "why Start is off: %s" % said.call(s))
+	_shut(s)

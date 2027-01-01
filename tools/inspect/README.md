@@ -14,7 +14,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 | Subject | Sets (all by default; choose with `sets=a,b`) |
 |---|---|
 | `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
-| `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides. An outpost stands on its real moon by day, on the ground the game works for it |
+| `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides. `doors` every door shut, half and open from both sides, and lifts at the bottom, halfway and up. `use` every screen, bed, seat and ladder as the person using it sees it. `reach` crouched, jumping, nose to the wall, along it, over the shoulder, and from on top of things. An outpost stands on its real moon by day, on the ground the game works for it |
 | `spot:<id>` | A spot on a moon from `data/world/places.json`, in daylight: `eye`, `roof` (12 m up) and `air` (250 m up), 4 ways each. Use `frames=6` to judge the ground close by; fewer leave streaks |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
 | `gun:<name>[+part]` | `still` 4 sides, above, below. `motion` trigger held, shot (early and late), fire lever over, pump, lever or bolt worked by hand, barrels opened, magazine leaving and going in |
@@ -23,7 +23,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 | `person:<body>:<set>+<set>+...` | Mixed armour: helmet, chest, arms, legs, boots and pack from each set in turn. `jacket_instructor` and `jacket_flight_school` are jackets over the suit |
 | `armour:<body>:<maker_weight>` | `still` with the helmet up close. `motion` squat, reach, aim, run, sit, where plates run into each other |
 | `animal:<kind>`, `model:<res path>` | `still`, and `motion` every clip at 30% and 70% |
-| `base:<module>` or `base:living+store` | `levels` each level from four sides and above. `states` half-built, worn, broken, switched off, on a slope up and down. `inside` the room |
+| `base:<module>` or `base:living+store` | `stages` each level it can be built to, from four sides and above. `close` twelve views from where a person stands beside it. `states` half-built, worn, broken, switched off, on a slope up and down. `inside` the room |
 | `cargo:<good>` | `still`: a crate, parcel or sack in its colours, labelled and strapped down |
 | `module:<piece of a base>` | `still`, and `damaged` worn and broken, as the game shows it |
 
@@ -49,9 +49,23 @@ through its walls. The cure is `indoors=True` on the walls (glow) and a closed b
 **Yellow names on a sheet** mean the machine saw something. The `.check.png` beside the picture shows it: magenta is the back
 of a surface, which the player sees through; green is a hole to the outside. Green through a window is fine.
 
+**A whole place in one go:** `quick=1` leaves out the moon's ground and the repeats, and `floors=8` takes fewer spots. `seen=<file>` skips pieces of a kit
+already photographed at another place. `resume=1` keeps the pictures that exist, for when a run is stopped. `sheet.py --lift` brightens dark
+pictures and says how dark they were. One place takes 3 to 8 GB of memory; run Corrin and Vantry alone.
+
 In a place, `warm=90` is how many frames its people get to find their stride before the picture.
 
 Without a graphics card a picture takes several seconds. Try `only=` first, and `size=960x540`.
+
+### Movement: `film.gd` and `people_at.gd`
+A single picture hides stiffness, sliding and jumps. `film.gd` shows one person at a row of moments, left to right, in a few seconds:
+
+```sh
+xvfb-run -a $G --path client --rendering-method gl_compatibility --fixed-fps 60 --audio-driver Dummy -s "$PWD/tools/inspect/film.gd" -- out=/tmp/film acts=walk,run,stand doing=1
+```
+
+`doing=` is what they do while they stand (`Manners.Doing`), `turn=` the side you look from, `seed=` which person. `people_at.gd` shows everybody
+who stands about a place, where they stand and with whom: `place=burrow groups=4`, `busy=Lean`, or `rounds=1` for those who walk. Options are at the top of each file.
 
 ## 2. Measurements: `measure.py`
 ```sh
@@ -87,10 +101,13 @@ python3 tools/inspect/checks.py ship:tern --limit --lower   # after a repair: st
 | `ends` | A pipe or cable whose cut end is in the air, or that runs into a sign. Bare ends of rails, rods, struts and short hoses have their own names, because many of those are meant. Square ducts and boxed beams overhead that stop short of a wall |
 | `signs` | Writing that something covers, seen from up to nine places where a person fits, with the share hidden and what hides it |
 | `room` | A drawer or cupboard that hits something before it is open, or leaves no space to stand. A door, control, seat or bed that a person cannot stand at, sit in or see |
+| `trips` | A lip of 2 to 12 cm across a floor, or a slot 10 to 30 cm wide, anywhere a person can walk |
+| `flicker` | Two different surfaces in exactly one plane, where somebody walking can see them |
+| `gaps` | A slit to the outside in a closed room (`slits.py`) |
 | `moves` | A door, hatch, ramp, stair, leg or drawer that goes more than 4 cm into something else on its way, how deep, where, and how far open it is then |
 
 The person is the game's own body, 0.60 m wide and 1.80 m tall, on a floor. Drawers come out 35 cm.
-The first four checks measure moving parts shut. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm
+All but `moves` measure moving parts shut. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm
 round a hinge, a sliding door inside its own wall end, and anything nobody could see.
 In a place only the parts near its arrival points, doors, controls and residents are looked at. The same fault on every copy of a piece
 is one row, with `times`. It takes a few seconds to a minute for each ship or place, and up to 3 GB of memory for Vantry.
@@ -99,6 +116,7 @@ How far to trust it, from about 100 finds looked at one by one on 31 December 20
 and show from the side); `ends` 3 in 4 for "pipe ends in the air", and only about half of the rail, strut and short hose rows;
 `signs` 9 in 10; `room` 8 in 10 for drawers and cupboards, but "out of sight" and "nowhere to stand" for controls and small cockpits are only hints.
 Look before you fix.
+`trips` lists real drains and channels too. `flicker` and `trips` are new and were looked at only in part.
 `moves` about 8 in 10, from about 60 looked at: the false ones are mostly parts crossing inside a closed hull, and doors that graze a raised floor grate.
 Square ducts about 6 in 10: the false ones are cupboards, benches and door lintels.
 
@@ -106,7 +124,7 @@ Square ducts about 6 in 10: the false ones are cupboards, benches and door linte
 and allows one find more, or 5 in 100, because a harmless edit can split a row in two. It keeps the count from growing. It does not say that the known finds are fine.
 
 What it does not see: drawers and cupboards at a slant or without a handle, letters painted into a texture, moving parts that cross out of sight, and parts moved only by code.
-`python3 -m unittest discover -s tools/inspect` tests all five checks on small made-up shapes in under a second.
+`python3 -m unittest discover -s tools/inspect` tests the checks on small made-up shapes in under a second.
 
 ## 4. The one list of every asset: `assets.py`
 `assets/` holds one small file for each ship, place, piece kit and group, with a row for every room, part, piece, gun, suit part, person and animal.
