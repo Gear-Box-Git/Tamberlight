@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/evensong/evensong_out_lod0.glb,205285,0,5,0,0,yes,/mnt/project-files/checks/ships_rebuilt/evensong.jpg,"orbit, walk round, beneath",,
+outside,ships/evensong/evensong_out_lod0.glb,205285,0,5,0,0,yes,/mnt/project-files/checks/ships_rebuilt/evensong.jpg,"orbit, walk round, beneath | three sides from above and below, a walk round, and underneath (PR 308)",,
 outside from afar 1,ships/evensong/evensong_out_lod1.glb,44284,,,,,no,,,,
 outside from afar 2,ships/evensong/evensong_out_lod2.glb,11024,,,,,no,,,,
-"inside, whole",ships/evensong/evensong_in.glb,262974,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/evensong.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm",,
+"inside, whole",ships/evensong/evensong_in.glb,262974,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/evensong.jpg | /mnt/project-files/checks/ships_rebuilt/walnut_before_above_after_below.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm | every room, four ways, floor and ceiling (PR 308) | doors and moving parts shut, half, open (PR 308) | no power, alarm (PR 308)","no alarm lamps, so an alarm changes nothing",blotchy shine on walnut
 works,ships/evensong/evensong_in.glb,,8,2,0,0,no,,,,
 hold,ships/evensong/evensong_in.glb,,0,0,0,0,no,,,,
 passage,ships/evensong/evensong_in.glb,,0,0,0,0,no,,,,

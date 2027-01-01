@@ -37,7 +37,22 @@ pub struct Air {
     cycles: Vec<Cycle>,
     /// A door that would empty a big room, and how long the second ask counts, seconds.
     warned: Option<(String, f64)>,
+    /// What the ship's own machines make of each room. Empty where nobody works them out: every room
+    /// then fills by itself.
+    worked: Vec<Worked>,
 }
+
+/// A room as the ship's insides have it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Worked {
+    /// Open to the outside through a hole or a vent, so that it never fills.
+    leaks: bool,
+    /// 0 clear, 1 cannot see.
+    smoke: f64,
+}
+
+/// Smoke thicker than this cannot be breathed.
+const CHOKING: f64 = 0.4;
 
 /// A door waiting for the pressure on both sides to match.
 #[derive(Clone, Debug, PartialEq)]
@@ -92,7 +107,7 @@ pub fn can_float(world: &World, ship: &Pose, reach: f64, tick: Tick) -> bool {
 
 impl Air {
     pub fn new(cabin: &Cabin) -> Self {
-        Self { rooms: vec![1.0; cabin.rooms.len()], cycles: Vec::new(), warned: None }
+        Self { rooms: vec![1.0; cabin.rooms.len()], cycles: Vec::new(), warned: None, worked: Vec::new() }
     }
 
     /// The pressure at a spot in the ship's axes. In a doorway it is that of the nearest room.
@@ -100,6 +115,39 @@ impl Air {
         let far = |r: &Room| at.distance_squared(at.clamp(r.min, r.max));
         let near = cabin.rooms.iter().zip(&self.rooms).min_by(|a, b| far(a.0).total_cmp(&far(b.0)));
         near.map_or(1.0, |(_, p)| *p)
+    }
+
+    /// Whether smoke makes the air at a spot unfit to breathe.
+    pub fn choking(&self, cabin: &Cabin, at: DVec3) -> bool {
+        let far = |r: &Room| at.distance_squared(at.clamp(r.min, r.max));
+        let near = cabin.rooms.iter().zip(&self.worked).min_by(|a, b| far(a.0).total_cmp(&far(b.0)));
+        near.is_some_and(|(_, w)| w.smoke > CHOKING)
+    }
+
+    /// What the ship's insides make of a room: holes, vents, fire and the air plant. From the first call
+    /// on, rooms no longer fill by themselves.
+    pub fn work(&mut self, cabin: &Cabin, room: &str, pressure: f64, leaks: bool, smoke: f64) {
+        self.worked.resize(self.rooms.len(), Worked::default());
+        if let Some(i) = place(cabin, room) {
+            self.worked[i] = Worked { leaks, smoke };
+        }
+        self.set(cabin, room, pressure);
+    }
+
+    /// Whether a room loses its air for good, by itself or through a door that stands open.
+    fn leaks(&self, cabin: &Cabin, doors: &CabinDoors, room: usize) -> bool {
+        let (mut seen, mut next) = (vec![false; self.rooms.len()], vec![room]);
+        while let Some(i) = next.pop() {
+            if std::mem::replace(&mut seen[i], true) {
+                continue;
+            }
+            if self.worked.get(i).is_some_and(|w| w.leaks) {
+                return true;
+            }
+            let ways = others(cabin, i, "").filter(|d| doors.open(&d.name) > SEALED);
+            next.extend(ways.flat_map(|d| d.joins.each_ref().map(|r| place(cabin, r))).flatten());
+        }
+        false
     }
 
     /// Every room and its pressure.
@@ -168,6 +216,19 @@ impl Air {
             self.warned = Some((door.name.clone(), AGAIN));
             return Asked::Warned;
         }
+        // A holed room never fills, and somebody has to get in to mend it. The air of this room goes with
+        // them, so it is asked for twice, and the rest of the ship is shut off first.
+        if let (true, Some(a), Some(b)) = (fill && self.leaks(cabin, doors, room), a, b) {
+            if !warned {
+                self.warned = Some((door.name.clone(), AGAIN));
+                return Asked::Warned;
+            }
+            self.cycles.retain(|c| c.room != a && c.room != b);
+            let full = if room == a { b } else { a };
+            others(cabin, full, &door.name).for_each(|d| doors.set(&d.name, false));
+            doors.set(&door.name, true);
+            return Asked::Moves;
+        }
         self.cycles.retain(|c| Some(c.room) != a && Some(c.room) != b);
         others(cabin, room, &door.name).for_each(|d| doors.set(&d.name, false));
         self.cycles.push(Cycle { door: door.name.clone(), room, fill, now: warned });
@@ -222,7 +283,10 @@ impl Air {
             self.cycles.push(c);
         }
 
-        // Rooms nobody is emptying fill again by themselves.
+        // Rooms nobody is emptying fill again by themselves, unless the air plant is there to do it.
+        if !self.worked.is_empty() {
+            return;
+        }
         for (i, p) in self.rooms.iter_mut().enumerate().filter(|(i, _)| !open[*i]) {
             *p = (*p + dt / time(&cabin.rooms[i]) / 4.0).min(1.0);
         }
@@ -363,6 +427,42 @@ mod tests {
             s.run(7.0);
             assert!(s.doors.open("door_cargo") == 1.0 && s.doors.open("door_side") == 1.0);
         }
+    }
+
+    /// A fire room vented to space could never be entered again to mend it: its door waited for ever.
+    #[test]
+    fn a_holed_room_is_entered_by_asking_twice_and_only_one_room_pays() {
+        let mut s = Ship::new(0.0);
+        s.ask("door_airlock");
+        s.run(1.0);
+        assert_eq!(s.ask("door_hold"), Asked::Moves);
+        s.run(1.0);
+        s.air.work(s.cabin, "engineer", 0.0, true, 0.0);
+        assert_eq!(s.ask("door_engineer"), Asked::Warned);
+        assert_eq!(s.ask("door_engineer"), Asked::Moves);
+        // Not `run`, which would say that the engine room has no business being empty.
+        let holed = |s: &mut Ship, leaks| for _ in 0..180 {
+            s.doors.step(s.cabin, DT, |_| false);
+            s.air.step(s.cabin, &mut s.doors, 0.0, DT);
+            s.air.work(s.cabin, "engineer", 0.0, leaks, 0.0);
+        };
+        holed(&mut s, true);
+        assert_eq!((s.doors.open("door_engineer"), s.doors.open("door_hold")), (1.0, 0.0));
+        assert!(s.room("hold") < 0.05 && s.room("dockside") > 0.9, "{} {}", s.room("hold"), s.room("dockside"));
+        // Mended, the way in waits for the pressure again.
+        s.ask("door_engineer");
+        holed(&mut s, false);
+        s.air.work(s.cabin, "hold", 1.0, false, 0.0);
+        assert_eq!(s.ask("door_engineer"), Asked::Waits);
+    }
+
+    #[test]
+    fn smoke_is_not_for_breathing() {
+        let mut s = Ship::new(0.0);
+        let at = DVec3::new(0.0, -0.5, 4.1);
+        assert!(!s.air.choking(s.cabin, at));
+        s.air.work(s.cabin, "engineer", 1.0, false, 0.9);
+        assert!(s.air.choking(s.cabin, at) && !s.air.choking(s.cabin, at - DVec3::Z * 8.0));
     }
 
     #[test]

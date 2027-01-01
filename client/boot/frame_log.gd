@@ -20,8 +20,8 @@ const MADE := [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, Rend
 static var shared: FrameLog
 static var _doing: Array = []  # [what, when it began, microseconds], since the last frame
 
-## Says where the player is, in the last three columns.
-var place := func() -> String: return "loading\t\t"
+## Says where the player is, in the last three columns. A method, never a lambda: one of those counts as valid when its maker has gone.
+var place := Callable()
 var freezes := 0
 var _file: FileAccess
 var _frames: PackedFloat64Array = []
@@ -126,6 +126,8 @@ static func shaders_made() -> PackedInt32Array:
 
 
 func _place() -> String:
+	if place.is_null():
+		return "loading\t\t"
 	return place.call() if place.is_valid() else "between scenes\t\t"
 
 

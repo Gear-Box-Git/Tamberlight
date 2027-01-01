@@ -16,6 +16,9 @@ pub enum TestAsk {
     /// plates, things to throw and dressings. What was carried goes to the locker. Everyone whom the
     /// computer plays on foot starts afresh.
     Arm { guns: Vec<String> },
+    /// Locks you up in the Hale mine for a quarter of an hour, at this mark of the building or, for an
+    /// unknown one, in your cell.
+    Jail { at: String },
     /// New credits.
     Money { amount: i64 },
     /// New crates, strapped down in your ship's hold.
@@ -32,6 +35,9 @@ pub enum TestAsk {
     /// Counts the step in hand of your job as done. Leaving or landing puts you there in your ship.
     /// Loading and handing over cannot be skipped.
     Skip,
+    /// Your first day over again: you stand in the arrivals hall and choose a job. Your ship becomes the
+    /// one that comes with it, so its hold must be empty.
+    Begin,
     /// While on, ships take no damage and burn no fuel.
     Safe { on: bool },
     /// Raiders come to damp your Wick the next time you warm it. Or, with `runaway`, a beaten raider is put
