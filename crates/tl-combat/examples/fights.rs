@@ -42,7 +42,7 @@ fn main() {
             c.control(id(i), who(i), &PilotInput { aim: DVec3::NEG_Z, trigger: shoot as u8, seen: 4, ..Default::default() });
             c.control(id(i), EntityId(20_000 + i as u64), &PilotInput { aim: DVec3::NEG_Z, trigger: shoot as u8, seen: 6, ..Default::default() });
         }
-        let now: Vec<_> = ships.iter().enumerate().map(|(i, s)| ShipNow { id: id(i), model: "tern", name: "x", state: s, docked: false, dark: 0.0, open: Some(&|_, _| true) }).collect();
+        let now: Vec<_> = ships.iter().enumerate().map(|(i, s)| ShipNow { id: id(i), model: "tern", name: "x", state: s, docked: false, dark: 0.0, open: Some(&|_, _| true), air: None }).collect();
         let people: Vec<_> = (0..n).flat_map(|i| [(who(i), "seat_pilot"), (EntityId(20_000 + i as u64), "seat_copilot")].map(|(w, seat)| Aboard { who: w, ship: id(i), at: DVec3::new(0.0, 2.0, -17.0), seat: Some(seat), able: true })).collect();
         let mut next = 1_000_000;
         let t0 = Instant::now();

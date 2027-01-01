@@ -78,7 +78,17 @@ func _ship(called: String) -> void:
 	fight._looks[1] = {"hull": 0.9, "marks": marks.slice(0, 10), "new": true}
 	fight._put_scars()
 	var scars: CombatScars = model.get_node("Scars")
-	fight._looks[1] = {"hull": 0.6, "marks": marks, "new": true}
+	var bare := []
+	var spec := FileAccess.get_file_as_string("res://../data/systems/%s.ron" % called)
+	var find := RegEx.create_from_string("name: \"[^\"]+\", at: \\(([-0-9.]+), ([-0-9.]+), ([-0-9.]+)\\), hp")
+	for hit in find.search_all(spec):
+		var at := Vector3(float(hit.get_string(1)), float(hit.get_string(2)), float(hit.get_string(3)))
+		var axis := (at / half).abs().max_axis_index()
+		var out := Vector3.ZERO
+		out[axis] = signf(at[axis])
+		var wide: float = [half.y, half.x, half.y][axis]
+		bare.append({"at": at, "out": out, "deep": half[axis], "wide": clampf(wide * 1.2, 1.0, 9.0), "long": clampf([half.z, half.z, half.x][axis] * 0.6, 1.5, 12.0)})
+	fight._looks[1] = {"hull": 0.6, "marks": marks, "bare": bare, "new": true}
 	fight._put_scars()
 	await _shoot(called + "_right", box.get_center() + Vector3(0.5, 0.25, -0.32) * size, box.get_center(), 12)
 	for m in scars.marks: m["hot"] = 0.001
@@ -89,6 +99,16 @@ func _ship(called: String) -> void:
 	if called == "tern":
 		fight.sparks.clear()
 		model.set_aboard(true)
+		for r: Dictionary in fight.state["rooms"]: r["fire"] = 0.0
+		fight.state["hull"] = 0.5
+		for r: Dictionary in fight.state["rooms"]: r["smoke"] = 0.0
+		await _shoot(called + "_engine_parts", Vector3(0.0, -0.4, 2.7), Vector3(0.0, -1.1, 5.6), 20)
+		var hole: Dictionary = fight.wounds.hole_of(0, fight.state["rooms"][0])
+		var eye: Vector3 = Vector3(0, -0.5, hole["at"].z + 1.5)
+		await _shoot(called + "_hole", eye, hole["at"], 20)
+		fight.state["rooms"][0]["breach"] = false
+		await _shoot(called + "_sealed", eye, hole["at"], 20)
+		fight.state = _state(0.0)
 		await _shoot(called + "_hold_fire", Vector3(1.4, -0.5, -9.6), Vector3(-0.4, -1.3, -2.0), 90)
 		await _shoot(called + "_galley", Vector3(1.8, 2.0, -3.8), Vector3(-2.0, 1.0, -1.0), 90)
 	model.queue_free()
@@ -101,8 +121,14 @@ func _state(hull: float) -> Dictionary:
 	return {
 		"ship": 1, "status": "Working" if hull > 0.0 else "Disabled", "contacts": [{"id": 1, "status": "Working" if hull > 0.0 else "Disabled"}],
 		"rooms": [
-			{"at": Vector3(0, -0.97, -4.1), "half": Vector3(2.56, 1.07, 6.4), "fire": 0.7, "air": 0.8, "smoke": 0.5, "breach": false},
+			{"at": Vector3(0, -0.97, -4.1), "half": Vector3(2.56, 1.07, 6.4), "fire": 0.7, "air": 0.8, "smoke": 0.5, "breach": true},
+			{"at": Vector3(0, -0.97, 4.1), "half": Vector3(2.56, 1.07, 1.8), "fire": 0.0, "air": 1.0, "smoke": 0.0, "breach": false},
 			{"at": Vector3(0, 1.4, -2.7), "half": Vector3(2.6, 1.15, 1.5), "fire": 0.0, "air": 0.8, "smoke": 0.2, "breach": true}],
+		"parts": [
+			{"name": "Reactor", "at": Vector3(-0.6, -1.05, 4.64), "room": 1, "health": 0.6, "patched": true},
+			{"name": "Cooler", "at": Vector3(1.58, -1.72, 4.62), "room": 1, "health": 0.1, "patched": false},
+			{"name": "Shield", "at": Vector3(1.58, -1.14, 4.62), "room": 1, "health": 0.6, "patched": true},
+			{"name": "Engines", "at": Vector3(0.0, -1.3, 5.54), "room": 1, "health": 0.0, "patched": false}],
 	}
 
 

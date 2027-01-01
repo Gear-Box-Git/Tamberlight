@@ -158,7 +158,7 @@ fn outside_parts(s: &mut Systems, spec: &SystemsSpec, at: DVec3, damage: f64, ev
         s.tiles_lost = (s.tiles_lost + 0.4 * damage / spec.hull).min(1.0);
     }
     let i = (v.x > 0.0) as usize;
-    if v.x.abs() > 0.55 && v.z > 0.0 && s.flap_jam[i].is_none() && rng::chance(&mut s.seed, 2.0 * damage / spec.hull) {
+    if spec.flaps.is_some() && v.x.abs() > 0.55 && v.z > 0.0 && s.flap_jam[i].is_none() && rng::chance(&mut s.seed, 2.0 * damage / spec.hull) {
         s.flap_jam[i] = Some((rng::unit(&mut s.seed) - 0.5) * 0.5);
         events.push(Event::FlapJammed { right: i == 1 });
     }
@@ -172,7 +172,7 @@ fn inside(s: &mut Systems, spec: &SystemsSpec, h: &Hit, dir: DVec3, room: usize,
     }
     // Big blows hole the hull and start fires; a peppering of small ones seldom does.
     if rng::chance(&mut s.seed, damage / 120.0) {
-        s.rooms[room].breach = (s.rooms[room].breach + 0.004).min(0.5);
+        s.rooms[room].breach = (s.rooms[room].breach + 0.002).min(0.5);
         events.push(Event::Holed { room });
     }
     if rng::chance(&mut s.seed, damage / 500.0) {

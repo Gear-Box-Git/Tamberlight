@@ -3,6 +3,7 @@
 (
     name: "Relay",
     half: (8.5, 2.5, 15.0),
+    flaps: Some(((5.25, -0.42, 10.04), (2.77, 0.25, 1.13))), // the right one: middle and half size
     hull: 530.0,
     structure: 420.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -26,14 +27,14 @@
     doors: [(1, 2), (2, 3), (3, 4), (0, 3)],
     passages: [],
     bays: [
-        (part: Reactor, room: 1, at: (1.43, 0.27, 5.32), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
-        (part: Cooler, room: 1, at: (-1.43, 0.27, 5.32), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
-        (part: Shield, room: 1, at: (1.6, -0.56, 3.95), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Reactor, room: 1, at: (1.55, 0.26, 5.3), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Cooler, room: 1, at: (-1.55, 0.26, 5.3), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Shield, room: 1, at: (1.64, -0.57, 3.95), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
         (part: LongDrive, room: 1, at: (0.0, -0.12, 5.77), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
-        (part: AirPlant, room: 1, at: (-1.6, -0.56, 3.95), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
-        (part: Scanner, room: 3, at: (-1.45, -0.62, -3.35), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
-        (part: Engines, room: 1, at: (1.43, 0.27, 6.3), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
-        (part: Tanks, room: 1, at: (-1.43, 0.27, 6.3), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: AirPlant, room: 1, at: (-1.64, -0.57, 3.95), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Scanner, room: 3, at: (-1.45, -0.63, -3.52), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Engines, room: 1, at: (1.55, 0.26, 5.88), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Tanks, room: 1, at: (-1.55, 0.26, 5.88), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -15.0), hp: 60.0, stops: 0.15, mass: 68.0, drag: 5.6),

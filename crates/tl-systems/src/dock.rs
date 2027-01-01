@@ -29,7 +29,7 @@ pub fn quote(s: &Systems, spec: &SystemsSpec) -> Quote {
         price += (p.hp - hp) * 0.5;
         seconds += (p.hp - hp) * 0.02;
     }
-    price += s.rooms.iter().map(|r| r.breach * 5000.0).sum::<f64>();
+    price += s.rooms.iter().map(|r| r.breach * 10000.0).sum::<f64>();
     price += s.flap_jam.iter().flatten().count() as f64 * 150.0 + s.tiles_lost * spec.hull * 0.5;
     let full = Systems::new(spec, 0).stores;
     price += full.fuses.saturating_sub(s.stores.fuses) as f64 * 5.0;
