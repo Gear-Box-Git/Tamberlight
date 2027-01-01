@@ -377,7 +377,7 @@ def toolbox(m, color="#9A3B2C"):
         m.box("steel_satin", (0.02, 0.026, 0.016), (x * 0.72, 0.222, 0), bevel=0.003)
     m.tube("steel_satin", smooth_path([(-0.1, 0.228, 0), (-0.09, 0.252, 0), (0, 0.258, 0), (0.09, 0.252, 0), (0.1, 0.228, 0)], 5), 0.005, 7)
     m.rod("rubber", (-0.055, 0.2565, 0), (0.055, 0.2565, 0), 0.012, seg=12, caps=True)
-    m.text("plastic", "BAY 07", 0.035, (0, 0.06, 0.1055), depth=0.0008, color="#D8D2C4")
+    m.text("plastic", "CORRIN HUB", 0.03, (0, 0.06, 0.1055), depth=0.0008, color="#D8D2C4")
 
 
 @put
