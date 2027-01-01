@@ -102,7 +102,7 @@ func _turrets(m: ShipModel) -> void:
 		var t: String = d.guns[0].name.replace("_", " ")
 		var gun: Node3D = _nodes(m, d.gun)[0]
 		var was := _in_ship(m, gun)
-		for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3(1, 0.4, -0.3), Vector3(-1, 0.1, 0.2), d.up, -d.up, Vector3(0.2, 1, 0) * d.up.y]:
+		for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3(1, 0.4, -0.3), Vector3(-1, 0.1, 0.2), d.up, -d.up, Vector3(0.2, 1, 0) * (signf(d.up.y) if absf(d.up.y) > 0.5 else 1.0)]:
 			m.aim_turret(t, way)
 			_run(m, 6.0)
 			_ok(not m.is_processing(), "%s never settles" % t)
