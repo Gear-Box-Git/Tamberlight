@@ -14,6 +14,7 @@ var ring := CorrinRing.new()
 var vantry := Place.new()
 ## Under Hale, and only built once someone is there to see it.
 var prison: Place
+var _vantry_light: MeshInstance3D
 var _tram := Tram.new()
 var _traffic := Traffic.new()
 var _outposts: Dictionary[String, Place] = {}
@@ -22,6 +23,11 @@ var _outposts: Dictionary[String, Place] = {}
 func _ready() -> void:
 	add_child(ring)
 	vantry.place = "vantry"
+	vantry.finished.connect(func() -> void:
+		_vantry_light = PlaceGlow.from_space(vantry)
+		if _vantry_light:
+			_vantry_light.visible = false
+			add_child(_vantry_light))
 	add_child(vantry)
 	vantry.add_child(_tram)
 	vantry.add_child(_traffic)
@@ -34,7 +40,10 @@ func _ready() -> void:
 
 func run_to(seconds: float, eye: Vector3) -> void:
 	ring.visible = ring.global_position.distance_to(eye) < SIGHT
-	vantry.visible = vantry.global_position.distance_to(eye) < SIGHT
+	vantry.visible = vantry.global_position.distance_to(eye) < PlaceGlow.SPACE
+	if _vantry_light:
+		_vantry_light.visible = not vantry.visible
+		_vantry_light.global_transform = vantry.global_transform
 	if ring.visible:
 		ring.set_time(seconds)
 		ring.look_from(eye)

@@ -1634,6 +1634,7 @@ dependencies = [
  "godot",
  "ron",
  "serde",
+ "serde_json",
  "tl-core",
  "tl-flight",
 ]

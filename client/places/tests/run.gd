@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_numbers()
 	_shades()
 	_crowd()
+	_glows()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -170,6 +171,68 @@ func _shades() -> void:
 		for file in _files("res://assets/%s/" % dir):
 			if file.ends_with(".glb.import"):
 				check(FileAccess.get_file_as_string(file).contains('import_script/path="res://places/shade_import.gd"'), "%s: set import_script/path as the others have it" % file)
+
+
+## Godot leaves small panes out of far buildings, so a city went dark at night. Soft points of light take over before that.
+func _glows() -> void:
+	var lit := 0
+	var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/places/materials.json"))
+	for file in ["canyon", "vantry_kit", "stackhouse_kit", "corrin_rim_parts", "harrow", "ostrell"]:
+		var kit := Place.meshes(file)
+		for name: String in kit:
+			var mesh: ArrayMesh = kit[name]
+			var fades: Array = mesh.get_meta(PlaceGlow.FADES, [])
+			check(fades.is_empty() == not mesh.has_meta(PlaceGlow.KEY), "%s: lamps fade only where points take over" % name)
+			for i in mesh.get_surface_count():
+				var m := mesh.surface_get_material(i) as StandardMaterial3D
+				if m == null:
+					continue
+				check((m.distance_fade_mode != BaseMaterial3D.DISTANCE_FADE_DISABLED) == (i in fades), "%s: %s fades if it should" % [name, m.resource_name])
+				if spec.get(m.resource_name, {}).get("emit", 0.0) >= PlaceGlow.BRIGHT and i not in fades:
+					var most := 0.0
+					for l in PlaceGlow.lights_of(mesh.surface_get_arrays(i)):
+						most = maxf(most, (l.half as Vector3)[(l.half as Vector3).max_axis_index()] * 2.0)
+					check(most > PlaceGlow.LARGEST or most == 0.0, "%s: the small lamps of %s do not go out" % [name, m.resource_name])
+			if fades:
+				lit += 1
+				var area := 0.0
+				for i: int in fades:
+					for l in PlaceGlow.lights_of(mesh.surface_get_arrays(i)):
+						area += l.area
+				var of: Mesh = mesh.get_meta(PlaceGlow.KEY)
+				var more: PackedVector2Array = of.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+				var given := 0.0
+				for i in range(0, more.size(), 4):
+					given += more[i].x if more[i].y != 2.0 else 0.0
+				check(absf(given - area) < 0.01 * area, "%s gives as much light from far off, %.2f of %.2f" % [name, given, area])
+	check(lit >= 20, "many things have lights, %d" % lit)
+	# A pane is about a pixel over the size that is left out when the points are in, whatever the screen.
+	for tall: float in [504.0, 1080.0, 2160.0]:
+		for fov: float in [20.0, 60.0, 90.0]:
+			for off: float in [0.5, 1.0, 2.0, 4.0]:
+				var far := PlaceGlow.handover(tall, fov, off)
+				var pixels := PlaceGlow.LOST / far * tall / (2.0 * tan(deg_to_rad(fov) * 0.5))
+				check(pixels >= maxf(off, 1.0) * 1.2, "%d high, %d degrees, %.1f off: panes are still there, %.1f pixels" % [tall, fov, off, pixels])
+	var town := Place.new()
+	town.place = "vantry"
+	root.add_child(town)
+	var points := town.find_children("*", "GeometryInstance3D", true, false).filter(func(n: GeometryInstance3D) -> bool: return n.material_override == PlaceGlow.material())
+	check(points.size() > 0 and points.size() < 100, "Vantry's points of light take few draws, %d" % points.size())
+	var sum := 0.0
+	for n: GeometryInstance3D in points:
+		var copies := n as MultiMeshInstance3D
+		var mesh: Mesh = copies.multimesh.mesh if copies else (n as MeshInstance3D).mesh
+		sum += mesh.get_meta(PlaceGlow.AIR).area * (copies.multimesh.instance_count if copies else 1) if mesh.has_meta(PlaceGlow.AIR) else 0.0
+	var far_light := PlaceGlow.from_space(town)
+	check(far_light != null and far_light.mesh.get_surface_count() == 1, "from space Vantry is one patch of light")
+	if far_light:
+		var all := 0.0
+		var each: PackedVector2Array = far_light.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+		for i in range(0, each.size(), 4):
+			all += each[i].x
+		check(absf(all - sum) < 0.05 * sum, "with the light of all its windows, %.0f of %.0f" % [all, sum])
+		far_light.free()
+	town.free()
 
 
 func _files(under: String) -> PackedStringArray:

@@ -46,6 +46,11 @@ const WICK_COLD := Color("a8a69e")
 const WICK_LIT := Color("facb95")
 const SETTLE := 10                               # looks round before rooms out of sight go dark
 const PROBES_FROM := 3                           # "lighting" level at which rooms reflect themselves
+const PANELS_FROM := 3                           # and at which their lamps are long panels with soft shadows
+const PANEL_REACH := 3.9                         # lamps that reach less are small ones, and stay points
+const PANEL_SIZE := Vector2(0.2, 0.042)          # for each metre a lamp reaches
+const PANEL_ENERGY := 1.8                        # as bright on the floor as the point it stands in for
+const PANEL_FILL := 0.4                          # what is left of the point, for ceilings and the backs of things
 const QUALITY := "res://ui/settings/quality.gd"
 const LAMP_SHADER := preload("lamp.gdshader")
 const THROAT_SHADER := preload("throat.gdshader")
@@ -167,6 +172,7 @@ var _engine_levels := PackedFloat32Array()
 var _throats: Array[ShaderMaterial] = []
 
 var _lamps: Array[Light3D] = []
+var _panels: Dictionary[int, AreaLight3D] = {}  # by number of the lamp, only on the best level
 var _lamp_levels := PackedFloat32Array()
 var _lamp_faces: Array[ShaderMaterial] = []
 var _lights_on: Dictionary[StringName, bool] = {}
@@ -437,27 +443,64 @@ func set_lights(group: StringName, on: bool) -> void:
 
 ## How many lamps may cast shadows: inside the ones nearest the camera, outside the first in the file. Each is costly.
 func set_lamp_shadows(inside: int, outside: int) -> void:
-	var rooms: Array[Light3D] = []
-	for l in _lamps:
-		if l.light_cull_mask == INSIDE_LAYER:
-			if l.visible:
-				rooms.append(l)
-			else:
-				l.shadow_enabled = false
-		else:
+	var rooms: Array[int] = []
+	for i in _lamps.size():
+		var l := _lamps[i]
+		if l.light_cull_mask != INSIDE_LAYER:
 			l.shadow_enabled = outside > 0
 			outside -= 1
+		elif l.visible:
+			rooms.append(i)
+		else:
+			_cast_shadow(i, false)
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if inside <= 0 or camera == null:
-		for l in rooms:
-			l.shadow_enabled = false
+		for i in rooms:
+			_cast_shadow(i, false)
 		return
 	var eye := to_local(camera.global_position)
-	rooms.sort_custom(func(a: Light3D, b: Light3D) -> bool:
-		return a.position.distance_squared_to(eye) < b.position.distance_squared_to(eye))
+	rooms.sort_custom(func(a: int, b: int) -> bool:
+		return _lamps[a].position.distance_squared_to(eye) < _lamps[b].position.distance_squared_to(eye))
 	# Never off and on again: that makes the shadow be drawn anew, with everything in it.
-	for i in rooms.size():
-		rooms[i].shadow_enabled = i < inside
+	for n in rooms.size():
+		_cast_shadow(rooms[n], n < inside)
+
+
+func _cast_shadow(i: int, on: bool) -> void:
+	_lamps[i].shadow_enabled = on and not _panels.has(i)
+	if _panels.has(i):
+		_panels[i].shadow_enabled = on
+
+
+## On the best level a room's lamps are long panels, as their faces are: soft shadows, and a bar of light in glass and
+## steel. A panel shines only down, so a little of the point is left beside it.
+func _place_panels() -> void:
+	var wanted := _aboard and _lighting >= PANELS_FROM
+	if wanted != _panels.is_empty():
+		return
+	for i: int in _panels:
+		_lamps[i].light_specular = 0.5
+		_panels[i].free()
+	_panels.clear()
+	if wanted:
+		for i in _lamps.size():
+			var l := _lamps[i] as OmniLight3D
+			if l == null or _lamp_room[i] < 0 or data.lamps[i].group != "cabin" or l.omni_range < PANEL_REACH:
+				continue
+			var p := AreaLight3D.new()
+			p.name = "Panel"
+			p.basis = Basis(Vector3.RIGHT, -PI / 2)
+			p.area_size = PANEL_SIZE * l.omni_range
+			p.area_range = l.omni_range * 1.5
+			p.light_volumetric_fog_energy = (1.0 - PANEL_FILL) / PANEL_ENERGY     # as much in the air as the point gave
+			p.light_color = l.light_color
+			p.light_cull_mask = l.light_cull_mask
+			p.shadow_caster_mask = l.shadow_caster_mask
+			l.light_specular = 0.0
+			l.add_child(p)
+			_panels[i] = p
+	for i in _lamps.size():
+		_show_lamp(i)
 
 
 ## Put a person or thing on the rooms' lamps when it comes aboard, and back when it leaves.
@@ -478,8 +521,10 @@ func _show_lamp(i: int) -> void:
 	var energy: float = data.lamps[i].energy * _still_lit(data.lamps[i].pos.z)
 	if room >= 0 and _in_sight.has(0):
 		energy *= _make_up[room]
-	_lamps[i].light_energy = energy
+	_lamps[i].light_energy = energy * (PANEL_FILL if _panels.has(i) else 1.0)
 	_lamps[i].visible = _lamps[i].visible and energy > 0.0
+	if _panels.has(i):                            # its child, so it goes on and off with it
+		_panels[i].light_energy = energy * PANEL_ENERGY
 
 
 ## 1 for lamps at this z that the Wick leaves alone, 0 for those it has put out, and between as they fail.
@@ -740,6 +785,7 @@ func set_aboard(aboard: bool) -> void:
 				RenderingServer.frame_pre_draw.disconnect(_hide_rooms)
 	for g in _panes:
 		g.set_instance_shader_parameter(&"clear", 1.0 if aboard else 0.0)
+	_place_panels()
 	_place_shadows()
 	_place_probes()
 	_look.autostart = _aboard                 # for when it is not in the tree yet

@@ -59,6 +59,10 @@ func _ready() -> void:
 		build()
 
 
+func _process(_delta: float) -> void:
+	PlaceGlow.tune(get_viewport())
+
+
 func build() -> void:
 	if not data.has("name"):
 		data = _read(place)
@@ -135,7 +139,7 @@ func _dress(file: String) -> void:
 				ResourceLoader.load_threaded_request(path)
 				while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 					await get_tree().process_frame
-		out[String(n.name)] = PlaceMaterials.dress(n.mesh)
+		out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
 		await _rest()
 	root.free()
 	_kits[file] = out
@@ -253,7 +257,7 @@ static func meshes(file: String) -> Dictionary:
 		var out := {}
 		var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
 		for n in root.find_children("*", "MeshInstance3D", true, false):
-			out[String(n.name)] = PlaceMaterials.dress(n.mesh)
+			out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
 		root.free()
 		_kits[file] = out
 	return _kits[file]
@@ -269,6 +273,7 @@ func _copies(set: Dictionary) -> void:
 		var inside := _indoors(at)
 		var wide := FAR_CELL if at.length() > FAR_OUT else CELL
 		cells.get_or_add([wide, Vector3i((at / wide).floor()), _layer(at) if inside else 0], []).append(i)
+	var outside: Array[Transform3D] = []
 	for k: Array in cells:
 		var ids: Array = cells[k]
 		var mm := MultiMesh.new()
@@ -284,6 +289,8 @@ func _copies(set: Dictionary) -> void:
 			if mm.use_colors:
 				var c: Array = set.tint[ids[j]]
 				mm.set_instance_color(j, Color(c[0], c[1], c[2]))
+			if k[2] == 0:
+				outside.append(mm.get_instance_transform(j).translated(o))
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
 		n.position = o
@@ -316,8 +323,15 @@ func _copies(set: Dictionary) -> void:
 			n.visibility_range_end = plain.visibility_range_begin
 			_group(set.group).add_child(plain)
 		_shade(n, null if set.piece.ends_with("_near") else meshes(set.kit).get(set.piece + "_far"))  # up close, balconies need their own
+		if k[2]:
+			PlaceGlow.use(n)
 		_group(set.group).add_child(n)
 		await _rest()
+
+	# Two triangles a light are not worth sorting by where they are. Simpler copies for far off have the same lights.
+	var glow: GeometryInstance3D = PlaceGlow.of_copies(mesh, outside) if set.get("near", 0.0) <= 0.0 else null
+	if glow:
+		_group(set.group).add_child(glow)
 
 
 func _shade(n: GeometryInstance3D, plainer: Mesh = null) -> void:
@@ -397,6 +411,8 @@ func _own_models() -> void:
 			n.visibility_range_end = how.far + box.get_longest_axis_size() * 0.5
 			if _is_clutter(box.get_longest_axis_size(), how.far):
 				_clutter.append([n, n.visibility_range_end])
+		if how.get("near", 0.0) <= 0.0:  # simpler copies for far off have the same lights
+			PlaceGlow.use(n)
 		_shade(n)
 		_group(data.groups.get(name, "")).add_child(n)
 		await _rest()
