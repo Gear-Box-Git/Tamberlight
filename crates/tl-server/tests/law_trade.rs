@@ -2,7 +2,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{deal::{DealAsk, DealNews, Shop}, fight::FightAction, msg::*, person::Limb, AccountId, EntityId, Pose, TxId};
+use tl_core::{deal::{ContractForm, DealAsk, DealNews, Shop, WantedCard}, fight::FightAction, msg::*, person::Limb, AccountId, EntityId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{derive_id, Entry, Holder, MemoryStorage, Place};
@@ -108,4 +108,72 @@ fn a_marshal_may_stop_whoever_has_the_goods_of_a_stranger() {
     let his_ship = g.jobs().player(BOB).unwrap().first_ship;
     g.give(tx("carried off"), &Entry::item(from, Holder::new(CAT, Place::Ship(his_ship)), hers));
     stop(&mut g).unwrap();
+}
+
+/// What the contract screen says: whom the law wants, and the contracts to sign.
+fn contracts(g: &mut G, who: AccountId) -> (Vec<WantedCard>, Vec<tl_core::deal::ContractCard>) {
+    g.take_out();
+    g.request(who, TxId(rand::random()), Action::Deal(DealAsk::Contracts)).unwrap();
+    let news = g.take_out().into_iter().find_map(|(a, m)| if let (true, ToClient::Event(GameEvent::Deal(DealNews::Contracts { open, wanted, .. }))) = (a == who, m) { Some((wanted, open)) } else { None });
+    news.unwrap()
+}
+fn bounty(g: &mut G, who: AccountId, name: &str, on: &str) -> Result<(), Refusal> {
+    let form = ContractForm { kind: "contract_bounty".into(), about: on.into(), count: 1, from: String::new(), to: String::new(), crates: vec![], flat: 400, share_bp: 0, least_share: 0, costs: 0, bond: 0, hours: 2 };
+    g.request(who, tx(name), Action::Deal(DealAsk::Post(form)))
+}
+/// Ann has killed someone, and Cat has put 400 credits on her head, which Bob signs for.
+fn hunted() -> (G, EntityId) {
+    let mut g = open(&[Preview::Trade, Preview::Fight]);
+    let ann = join(&mut g, ANN, 5.0);
+    for (who, z) in [(BOB, 6.0), (CAT, 9.0), (AccountId(3000), 11.0)] {
+        join(&mut g, who, z);
+        contracts(&mut g, who);
+    }
+    contracts(&mut g, ANN);
+    assert!(contracts(&mut g, CAT).0.is_empty(), "nobody has done anything yet");
+    g.with_fight(|f, h| f.harm_for_test(h, AccountId(3000), Some(ANN), Limb::Head, 400.0));
+    rest(&mut g, 35);
+    let (wanted, _) = contracts(&mut g, CAT);
+    assert!(wanted.len() == 1 && wanted[0].bounty > 0, "{wanted:?}");
+    assert_eq!(bounty(&mut g, CAT, "on nobody", "0123"), Err(Refusal::Gone));
+    assert_eq!(bounty(&mut g, ANN, "on herself", &wanted[0].key), Err(Refusal::Gone));
+    assert!(contracts(&mut g, ANN).0.is_empty());
+    bounty(&mut g, CAT, "post", &wanted[0].key).unwrap();
+    let (_, open) = contracts(&mut g, BOB);
+    assert_eq!((open.len(), open[0].form.about.as_str()), (1, "Someone"), "her name, not her number");
+    let id = open[0].id;
+    assert_eq!(g.request(ANN, tx("herself"), Action::Deal(DealAsk::Sign { id })), Err(Refusal::Gone));
+    g.request(BOB, tx("sign"), Action::Deal(DealAsk::Sign { id })).unwrap();
+    (g, ann)
+}
+
+#[test]
+fn a_bounty_is_paid_to_whoever_signed_and_brings_them_in() {
+    let (mut g, ann) = hunted();
+    let money = |g: &G, who| g.jobs().ledger().credits(who);
+    let (bob, cat) = (money(&g, BOB), money(&g, CAT));
+    rest(&mut g, 60);
+    assert_eq!(money(&g, BOB), bob, "she is still free");
+    let from_law = contracts(&mut g, CAT).0[0].bounty;
+    g.request(ANN, tx("give up"), Action::Fight(FightAction::GiveUp)).unwrap();
+    g.move_person(BOB, floor(5.8));
+    rest(&mut g, 2);
+    g.request(BOB, tx("arrest"), Action::Fight(FightAction::Arrest { who: ann })).unwrap();
+    rest(&mut g, 35);
+    assert_eq!((money(&g, BOB), money(&g, CAT)), (bob + 400 + from_law, cat));
+    assert_eq!(g.jobs().jobs_of(BOB).count(), 0);
+}
+
+#[test]
+fn a_bounty_goes_back_if_someone_else_brings_them_in() {
+    let (mut g, ann) = hunted();
+    let money = |g: &G, who| g.jobs().ledger().credits(who);
+    let (bob, cat) = (money(&g, BOB), money(&g, CAT));
+    g.request(ANN, tx("give up"), Action::Fight(FightAction::GiveUp)).unwrap();
+    let dan = AccountId(2003);
+    join(&mut g, dan, 5.8);
+    g.request(dan, tx("arrest"), Action::Fight(FightAction::Arrest { who: ann })).unwrap();
+    rest(&mut g, 35);
+    assert_eq!((money(&g, BOB), money(&g, CAT)), (bob, cat + 400));
+    assert_eq!(g.jobs().jobs_of(BOB).count(), 0);
 }
