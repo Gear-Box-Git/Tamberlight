@@ -1123,6 +1123,13 @@ func play_homestead() -> void:
 
 ## What a new player in an ordinary world is told about a first base. 
 func play_ordinary() -> void:
+	# The character creator would come first, but not where nobody sits at the screen.
+	await until(func() -> bool: return ui.screen != null and ui.screen_name == "begin", 10)
+	if say(ui.screen != null and ui.screen_name == "begin", "somebody new chooses a first job"):
+		note("to choose from: %s" % [ui.state.begin.map(func(e: Dictionary) -> String: return "%s, %s" % [e.get("title"), e.get("ship")])])
+		ui.screen._start.pressed.emit()
+		await until(func() -> bool: return ui.screen == null, 10)
+	say(ui.screen == null, "and goes in")
 	await wait(3.0)
 	await press("menu")
 	await wait(0.5)
@@ -1385,6 +1392,11 @@ func _watched(here: Vector3, to: Vector3) -> bool:
 	return false
 
 
+func _warders() -> Array:
+	return boot.entities.people.keys().filter(func(id: int) -> bool: return str(ui.link.names.get(id, "")).begins_with("Warder ")).map(
+		func(id: int) -> String: return "%s %s" % [ui.link.names[id], at(place("hale_prison"), boot.entities.people[id])])
+
+
 ## Walks the mine from spot to spot. False once a warder has brought us back.
 func _sneak(spots: Array) -> bool:
 	for to: Array in spots:
@@ -1393,6 +1405,7 @@ func _sneak(spots: Array) -> bool:
 		var was := Vector3.INF
 		var still := 0
 		var hid := false
+		var waited := 0.0
 		while true:
 			if heard.any(func(t: String) -> bool: return "caught you" in t):
 				key("foot_forward", false)
@@ -1415,6 +1428,10 @@ func _sneak(spots: Array) -> bool:
 			hid = hold
 			await wait(0.05)
 			if hold:
+				# Warders go round. One that stands for minutes is stuck, and so is whoever hides from it.
+				waited += 0.05
+				if waited > 150.0:
+					return say(false, "a warder never moves on, at %s. Hiding at %s. Warders: %s" % [to, here, _warders()])
 				continue
 			left -= 0.05
 			# Round whatever is in the way.

@@ -16,6 +16,8 @@ use tl_core::{
 
 /// Inside this distance the ship slows to a hover and comes down on its lift engines, metres.
 const HOVER_RANGE: f64 = 2500.0;
+/// Fastest over the ground, m/s, that a ship high above its pad drops straight at it.
+const DROP_LEVEL: f64 = 140.0;
 /// Most push of the air, Pa, and most speed, m/s, when dropping on the lift engines.
 const DROP_PUSH: f64 = 30_000.0;
 const DROP_MOST: f64 = 1500.0;
@@ -301,7 +303,7 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
     let vel = state.vel.linear - env.rest;
     let level_vel = vel.reject_from_normalized(b.up);
     // High above the pad, dropping straight is quicker than following the line round.
-    let near = b.range < HOVER_RANGE.max(b.height * 0.2) && level_vel.length() < 140.0;
+    let near = b.range < HOVER_RANGE.max(b.height * 0.2) && level_vel.length() < DROP_LEVEL;
     let share = wing_share(&flow, env, spec, mass);
     let lift = spec.lift.as_ref().map_or(0.0, |l| l.engine.thrust * state.condition.lift);
     if spec.wing.is_some() && lift < mass * env.gravity.length() * 1.1 {
@@ -587,7 +589,8 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let brake = push.x.min(push.z) / state.mass(spec) * 0.35;
     let ease = (2.0 * brake * b.range).sqrt().min(b.range * 0.35).min(if jammed { jammed_speed(env) } else { f64::INFINITY });
     let (least, most) = over_land(state, env, b);
-    let want = b.towards * ease.min(most);
+    // Below what hands it back to `carry`, which would turn it level, brake and hand it over again.
+    let want = b.towards * ease.min(most).min(DROP_LEVEL * 0.85);
 
     let over_pad = b.range < 1.5 && vel.reject_from_normalized(b.up).length() < 0.6;
     let turned = state.pose.forward().dot(pad.heading) > 0.99;
