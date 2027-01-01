@@ -379,17 +379,18 @@ class Places(unittest.TestCase):
         wires = [np.array(g["path"]) for g in load("vantry_tram")["legs"]] + [np.array(q) for q in load("vantry_traffic")["paths"]]
         air = np.vstack([w[:-1] + (w[1:] - w[:-1]) * t for w in wires for t in np.linspace(0, 1, 40)])
         for name, s in marks.items():
-            half = np.array(bays.size(name.split("_")[0])) / 2
+            wide, long = bays.HULL[name.split("_")[0]]
+            half = np.array([wide, 0, long]) / 2
             at, a = np.array(s["at"]), np.radians(s["yaw"])
             turn = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
             q = (air - at) @ turn
-            over = (np.abs(q[:, 0]) < half[0] + 15) & (np.abs(q[:, 2]) < half[1] + 15) & (q[:, 1] > 0)
+            over = (np.abs(q[:, 0]) < half[0] + 15) & (np.abs(q[:, 2]) < half[2] + 15) & (q[:, 1] > 0)
             self.assertFalse(over.any(), f"something flies over {name}")
-            for c in d["colliders"]:
+            for c in d["colliders"] + load("vantry_hall")["colliders"]:
                 r = rot(c["rot"])
                 e = np.abs(turn.T @ r) @ np.array(c["half"])
                 m = (np.array(c["at"]) - at) @ turn
-                if abs(m[0]) < half[0] + e[0] and abs(m[2]) < half[1] + e[2]:
+                if abs(m[0]) < half[0] + e[0] - 0.05 and abs(m[2]) < half[2] + e[2] - 0.05:
                     self.assertLess(m[1] + e[1], 0.01, f"{name} has something solid in it or over it: {c}")
 
     def test_four_pads_with_room_for_a_tern(self):

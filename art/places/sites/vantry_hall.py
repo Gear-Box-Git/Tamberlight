@@ -14,6 +14,7 @@ from ..kits import concourse as cc
 from ..kits import vantry as V
 from ..kits.canyon import KIT as CANYON
 from ..kits.station import KIT as STATION
+from ..vantry import bays
 from ..vantry.port import WALK, hall_way
 
 X0, X1, ZC, HALF = 37.0, 77.0, -55.0, 12.0     # the hall's inside
@@ -339,6 +340,7 @@ def build():
     furnish(p)
     porch(p)
     people(p)
+    bays.signs(p)
     p.volume("interior_hall", "interior", ((X0 + X1) / 2, 5.0, ZC), (X1 - X0, 10.4, 2 * HALF))
     p.probe(((X0 + X1) / 2, 4.9, ZC), (X1 - X0 + 1, 10.4, 2 * HALF + 1), "#B09A80", 0.95)
     p.view("front", (26.0, 1.7, -45.0), (38.0, 4.0, -56.0), 75)
