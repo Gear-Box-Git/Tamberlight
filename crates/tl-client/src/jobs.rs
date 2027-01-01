@@ -168,7 +168,7 @@ impl Jobs {
         match &d.steps.get(usize::from(c.stage))?.goal {
             Goal::Enter(site) => station(site),
             Goal::Land(port) => Some(port),
-            Goal::Load => station(&d.from),
+            Goal::Load | Goal::Do(Verb::Buy, ..) => station(&d.from),
             // Its points lead the way, if it has any.
             Goal::Do(..) if self.content.marks.get(&c.key).is_some_and(|m| m.iter().any(|m| m.step == c.stage)) => None,
             _ => station(&d.to),
@@ -441,6 +441,26 @@ mod tests {
         Jobs::first_fly_to("Vantry", &mut v);
         assert_eq!(v["objective"]["steps"][0]["text"], "Fly to Vantry");
         assert_eq!((&v["jobs"][0]["now"], &v["jobs"][0]["hint"]), (&json!("Fly to Vantry"), &json!("The next step is there: Scan 5 lamp bases.")));
+    }
+
+    /// With tea to buy on the Ring, the marker led from the job board to the pilot's seat, for the port where it is sold.
+    #[test]
+    fn nothing_leads_away_from_the_port_where_a_step_is_done() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let (mut wrong, mut bought) = (vec![], 0);
+        for (key, steps) in jobs.content.jobs.iter().map(|(k, d)| (k.clone(), d.steps.clone())).collect::<Vec<_>>() {
+            jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, &key, 0)], balance: 0 });
+            for (stage, step) in steps.iter().enumerate().filter(|(_, s)| matches!(s.goal, Goal::Load | Goal::Do(..))) { // whoever leaves is led onward
+                jobs.hear(&GameEvent::JobChanged { job: 2, stage: stage as u8, done: false });
+                bought += u32::from(matches!(step.goal, Goal::Do(Verb::Buy, ..)));
+                match (jobs.done_at(), jobs.bound_for()) {
+                    (Some(here), Some(there)) if here != there => wrong.push(format!("{key}, \"{}\": done at {here}, and the marker leads to {there}", step.title)),
+                    _ => {}
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        assert!(bought > 3);
     }
 
     /// Jobs had a deadline that nobody could see.
