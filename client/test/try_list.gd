@@ -151,7 +151,7 @@ const ALL: Array[Dictionary] = [
 		"asks": [["mend"], ["ship", "odd_lot"], ["story", "lights_on", ""]],
 		"then": "Talk to Bek at the bench."},
 	{"title": "How it ends: Lights Still On", "about": "The last choice of the story, or close to it.", "needs": "stories",
-		"asks": [["mend"], ["ship", "keel_up"], ["story", "lights_on", "choose"]],
+		"asks": [["mend"], ["ship", "the_patience"], ["story", "lights_on", "choose"]],
 		"then": "Talk to those on board, then answer."},
 	{"title": "Story: Find the Marrow", "about": "Three clues to a survey ship that is five weeks late.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "marrow", ""]],
