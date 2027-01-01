@@ -73,9 +73,9 @@ def build():
             t, x = g.random(), g.uniform(-0.45, 0.45)
             b = slope[0] * t + slope[1] * (1 - t)
             s = g.uniform(0.15, 0.75)
-            ld.stone(m, q @ np.array([x * 2 * b[0] * tan, b[1] + 0.05, b[0]]), s, g, "concrete", "#8F8C87")
+            ld.stone(m, q @ np.array([x * 2 * b[0] * tan, b[1] - 0.12 * s, b[0]]), s, g, "loose_rock", "#A5A09A")
             if s > 0.3:
-                m.collide((1.6 * s, 1.1 * s, 1.4 * s), q @ np.array([x * 2 * b[0] * tan, b[1] + 0.05, b[0]]), q @ rx(tilt))
+                m.collide((1.6 * s, 1.1 * s, 1.4 * s), q @ np.array([x * 2 * b[0] * tan, b[1] - 0.12 * s, b[0]]), q @ rx(tilt))
     # retaining walls each side of the wedge
     for s in (-1, 1):
         a = ry(s * 360 / N / 2)
@@ -138,7 +138,7 @@ def build():
             p.put("lg_lamp_post", (x, 0, z))
     path_light(p, (0, 0, 41.5), 3.6, 11)
     p.own_mesh("building", m)
-    p.own_mesh("stones", ld.gravel(Mesh(), 90, 150, 15, "#8F8C87", mat="concrete", keep=lambda x, z: abs(x) < 44 and -44 < z < 80 and math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20), solid=False)
+    p.own_mesh("stones", ld.gravel(Mesh(), 90, 150, 15, "#A5A09A", keep=lambda x, z: abs(x) < 44 and -44 < z < 80 and math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20), solid=False)
     ld.stand_in(p, "#A9A59D", 21, mat="concrete")
     p.probe((0, 8, 0), (61, 17, 61), "#B9BCA8", 0.9)
     p.volume("interior_acre", "interior", (0, 8, 0), (60, 16.5, 60))

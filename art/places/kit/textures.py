@@ -123,7 +123,7 @@ def _sets(name, rng):
         return grey(a), 0.25 * fine + 0.15 * big - 0.3 * scuff, 0.80 + 0.2 * big - 0.12 * scuff, np.ones_like(a), 0.2
     if name == "hull":
         return _hull(rng)
-    if name in ("concrete", "damp_concrete", "damp_slab"):
+    if name in ("concrete", "damp_concrete", "damp_slab", "dry_slab"):
         big, mid, fine = n(0.5), n(0.12), n(0.015, 0.3)
         pits = smooth(0.93, 0.98, n(0.012, 0.2))
         a = 0.80 + 0.16 * big + 0.08 * (mid - 0.5) + 0.05 * (fine - 0.5) - 0.18 * pits
@@ -143,6 +143,11 @@ def _sets(name, rng):
             joint = 1 - smooth(0.002, 0.010, e + 0.008 * (fine - 0.5))
             a = a * (0.97 + 0.05 * rng.random(9)[who])
             pool = n(0.35, 1.3, aniso=(0.7, 1.4))
+            if name == "dry_slab":  # dust in the joints and blown over the slabs, a few cracks
+                drift = smooth(0.45, 0.85, pool)
+                crack = (1 - smooth(0.001, 0.0045, np.abs(n(0.45, 1.2) - 0.5))) * smooth(0.6, 0.75, big)
+                a = a * (1 - 0.3 * joint - 0.2 * crack) * (0.9 + 0.12 * drift)
+                return grey(a), (h - 0.6 * joint - 0.4 * crack) * (1 - 0.6 * drift), 0.9 + 0.1 * mid, ao, 0.8
             wet, near = smooth(0.36, 0.60, pool), smooth(0.27, 0.44, pool)  # long pools, soft at the edge
             r = 0.86 + 0.14 * mid
             line = 0.22
@@ -154,6 +159,13 @@ def _sets(name, rng):
         gloss = smooth(0.46, 0.54, wet)  # half-gloss mirrors the sun as a white band, so keep that part thin
         r = r * (1 - gloss) + 0.05 * gloss + 0.3 * joint * (1 - gloss)
         return grey(a), (h - 0.8 * joint) * (1 - near) + 0.12 * near, r, ao, 0.8
+    if name == "snow":  # packed by wind: long low ripples, crust and grains
+        soft, lump, fine = n(0.45, 1.3), n(0.13, 0.9), n(0.012, 0.3)
+        y, x = np.mgrid[0:S, 0:S] / S
+        wave = 0.5 + 0.5 * np.sin(2 * np.pi * (11 * x + 3 * y + 3.0 * n(0.5) + 1.1 * n(0.2)))
+        ripple = wave * smooth(0.35, 0.75, n(0.35))      # in patches
+        a = 0.86 + 0.06 * soft + 0.03 * lump + 0.03 * ripple + 0.05 * (fine - 0.5)
+        return np.stack([a * 0.985, a * 0.995, a], 2), 0.7 * lump + 0.35 * ripple + 0.12 * fine, 0.86 + 0.14 * fine, 0.94 + 0.06 * lump, 0.9
     if name == "terrazzo":
         e, who = cells(rng, 60, 60, 1.0)
         tone = rng.random(3600)[who]
@@ -259,13 +271,13 @@ def _sets(name, rng):
     raise KeyError(name)
 
 
-NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
+NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "dry_slab", "snow", "terrazzo", "wood", "plaster", "brick",
          "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing"]
 
 
-def build(out):
+def build(out, names=NAMES):
     os.makedirs(out, exist_ok=True)
-    for name in NAMES:
+    for name in names:
         a, h, r, ao, k = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
         dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
         dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k * 4

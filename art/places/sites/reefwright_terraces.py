@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import reefwright as rf
@@ -99,7 +100,7 @@ def house(p):
 
 def build():
     p = Place("reefwright_terraces", [rf.KIT, rg.KIT, STATION])
-    rg.slab(p, "ground", 38, 36, tone=(0.66, 0.54, 0.43), seed=15)
+    rg.slab(p, "ground", 38, 36, tone=(0.66, 0.54, 0.43), seed=15, over=drift.SAND, pad_z=56)
     rg.pad(p, (0, 0, 56), 0)
     for k in range(4):
         terrace(p, k)

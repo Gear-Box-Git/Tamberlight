@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 
+from ..kit.drift import ICE
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -16,14 +17,14 @@ from ..kits.station import KIT as STATION
 
 SITE = dict(body=3, lat=-46.592, lon=-56.325, heading=180.0, radius=58.0, type="shelter")
 R, Z = 6.6, 13.0
-SNOW = dict(mat="paint_white", color=0.92)
+SNOW = dict(mat="snow", color="#D8DFE6")
 LOFT = 2.5
 
 
 def build():
     p = Place("keel_up", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     ground = Mesh()
-    pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], **SNOW)
+    pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], over=ICE, lap=0, **SNOW)
     pl.ramp(ground, 0, -44, 180, 8, **SNOW)
     pl.ramp(ground, 9, 4, 90, 4, **SNOW)
     pl.pad(p, ground, "pad_1", 0, -31, 10)

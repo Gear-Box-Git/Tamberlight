@@ -13,6 +13,7 @@ from ..kits.ostrell import KIT as OSTRELL, TALL, armour, bx, mc, plate, teeth
 from ..kits.station import KIT as STATION, stairs
 from ..ostrell.common import DOOR_HOLE, UP, door, drum, ground, inside, octagon, outer_door, pad, rail, ramp, room, shell, sign, slab
 
+SILL = 4.7  # of the firing notches: the plates outside end here
 A, TOP, WALK = 44.0, 4.0, 5.0  # middle of a side from the centre, rampart height, its width
 T = math.tan(math.radians(36))
 GATE = 4.6
@@ -32,9 +33,9 @@ def ramparts(p, g):
         if k == 0:
             slope = 2.6 / 7.2  # how far the face runs in for each metre up
             for a, b in ((None, -GATE), (GATE, None)):
-                armour(m, face(a, b, -4, 5.2, A + 3.3, A), g, **kw)
+                armour(m, face(a, b, -4, SILL, A + 3.3, A + 0.18), g, **kw)
                 armour(m, inner(a if a is not None else -w, b if b is not None else w, 0, TOP), g, tone=(0.4, 0.7), **{**kw, "studs": 0})
-            armour(m, face(-GATE, GATE, 3.5, 5.2, A + 2.6 - 5.5 * slope, A), g, **kw)
+            armour(m, face(-GATE, GATE, 3.5, SILL, A + 2.6 - 5.5 * slope, A + 0.18), g, **kw)
             for s in (-1, 1):  # cheeks and the bridge over the gate
                 c = P(s * (GATE + 0.2), A - 1.6, 1.0)
                 bx(m, "mid", (0.4, 5, 6.86), c, r, bevel=0.05, solid=True)
@@ -45,7 +46,7 @@ def ramparts(p, g):
             bx(m, "belly", (6.4, 1.3, 0.3), P(0, A + 1.2, 3.95) + q @ np.array([0, 0.3, -0.148]), q, bevel=0.03)
             m.text("paint_white", "RIMWATCH", 0.8, P(0, A + 1.2, 3.95), r @ ry(180) @ rx(-19.8), depth=0.03, track=0.12)
         else:
-            armour(m, face(None, None, -4, 5.2, A + 3.3, A), g, **kw)
+            armour(m, face(None, None, -4, SILL, A + 3.3, A + 0.18), g, **kw)
             armour(m, inner(-w, w, 0, TOP), g, tone=(0.4, 0.7), **{**kw, "studs": 0})
         # walk, parapet with firing notches
         for a, b in ((-A * T, -GATE), (-GATE, GATE), (GATE, A * T)):
@@ -53,6 +54,7 @@ def ramparts(p, g):
             o = [P(e(c, d), d, 0)[[0, 2]] for c, d in ((a, A - 0.4), (b, A - 0.4), (b, A - WALK - 0.035), (a, A - WALK - 0.035))]
             m.prism("steel_dark", o, 0.3, (0, TOP - 0.3, 0), color=mc("deck")[1])
         m.collide((2 * (A - 0.4) * T, 0.4, WALK), P(0, A - WALK / 2, TOP - 0.2), r)
+        bx(m, "mid", (2 * A * T, 0.14, 0.62), P(0, A + 0.16, SILL + 0.02), r, bevel=0.03, solid=True)     # coping over the plates, under the notches
         L = 2 * (A - 6.5) * T
         n = 12
         for i in range(n):
@@ -90,9 +92,9 @@ def ramparts(p, g):
         p.put("ob_ex_turret", v + UP * TOP, yaw + (-14, 9, 0, -8, 12)[k], 0.72)
     # yard floor and the road in
     y = [(ry(72 * k + 36) @ np.array([0, 0, -1.0]) * ((A - 2) / math.cos(math.radians(36))))[[0, 2]] for k in range(5)]
-    m.prism("apron", y, 1.5, (0, -1.51, 0))  # a little low, so room floors win
-    slab(m, -GATE, GATE, -A - 16, -A + 6, 0, 4.0, "apron", 0.9)
-    ramp(m, 0, -A - 16, 0, 2 * GATE, mat="apron", color=0.9)
+    m.prism("apron_dry", y, 1.5, (0, -1.51, 0))  # a little low, so room floors win
+    slab(m, -GATE, GATE, -A - 16, -A + 6, 0, 4.0, "apron_dry", 0.9)
+    ramp(m, 0, -A - 16, 0, 2 * GATE, mat="apron_dry", color=0.9)
     p.own_mesh("ramparts", m)
     # gate: one sawtooth slab that slides into the wall
     d = Mesh()

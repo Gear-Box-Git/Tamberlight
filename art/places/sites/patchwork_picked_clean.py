@@ -4,6 +4,7 @@ Frame: origin on the middle of the main aisle. Pad outside the fence at -X, offi
 """
 import numpy as np
 
+from ..kit.drift import SALT as WHITE
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -13,7 +14,7 @@ from ..kits.station import KIT as STATION
 SITE = dict(body=2, lat=34.987, lon=151.874, heading=180.0, radius=58.0, type="scrapyard")
 W, E, N = -14.0, 38.0, 30.0        # fence
 HX, HR, HY = 30.0, 6.3, 0.9        # office hull
-SALT = dict(mat="apron", color=1.0)
+SALT = dict(mat="apron_dry", color=1.0)
 LOOK = 20.0                        # crane platform
 CX, CZ = 8.0, 17.0
 
@@ -21,7 +22,7 @@ CX, CZ = 8.0, 17.0
 def build():
     p = Place("picked_clean", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
-    pl.footing(g, [(-44, 40, -32, 32)], holes=[(HX - 4, HX + 4, -23, -15), (HX - 4, HX + 4, -14, -2)], **SALT)
+    pl.footing(g, [(-44, 40, -32, 32)], holes=[(HX - 4, HX + 4, -23, -15), (HX - 4, HX + 4, -14, -2)], over=WHITE, gaps=[(-44, 0, 4), (-28, 32, 3)], **SALT)
     pl.ramp(g, -44, 0, -90, 8, **SALT)
     pl.ramp(g, -28, 32, 0, 6, **SALT)
     pl.pad(p, g, "pad_1", -30, 0, 11, (28, 26, 28))

@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh
 from ..kit.place import Place
 from ..kits import reefwright as rf
@@ -25,7 +26,7 @@ def valve(U, V):
 
 def build():
     p = Place("reefwright_fan", [rf.KIT, rg.KIT, STATION])
-    rg.slab(p, "ground", 34, 30, tone=(0.70, 0.62, 0.52), seed=21)
+    rg.slab(p, "ground", 34, 30, tone=(0.70, 0.62, 0.52), seed=21, over=drift.SALT, pad_z=52)
     rg.pad(p, (0, 0, 52), 0)
     m = Mesh()
     bands = lambda U, V: (0.74 + 0.22 * np.cos(V / SPAN * RIBS * math.pi)) * (0.86 + 0.14 * np.sin(U * 38))

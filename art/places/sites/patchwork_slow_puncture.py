@@ -4,6 +4,7 @@ Frame: origin on the garage floor. Fuel is out in front at -Z, the pad behind at
 """
 import numpy as np
 
+from ..kit.drift import SAND
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -11,7 +12,7 @@ from ..kits.patchwork import BLUE, CREAM, DOORS, GREEN, GREY, ORANGE, PAINT, han
 from ..kits.station import KIT as STATION
 
 SITE = dict(body=2, lat=18.187, lon=18.841, heading=180.0, radius=42.0, type="garage")
-DIRT = dict(mat="apron", color="#C49A7C")
+DIRT = dict(mat="apron_dry", color="#C49A7C")
 BW, BH = 9.0, 5.4       # drive-through openings
 UP = 1.75               # how high the lift holds the rover
 LIFT = UP + 0.62 - 0.17  # middle of the lift's arms, under its frame
@@ -21,7 +22,7 @@ def build():
     p = Place("slow_puncture", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     d, c = DOORS["dray"][:2], DOORS["calloway"][:2]
     g = Mesh()
-    pl.footing(g, [(-14, 20, -28, 13), (-13, 13, 13, 38)], holes=[(-6, 6, -8, 8), (7, 15, -8, 0), (7, 15, 1, 9)], **DIRT)
+    pl.footing(g, [(-14, 20, -28, 13), (-13, 13, 13, 38)], holes=[(-6, 6, -8, 8), (7, 15, -8, 0), (7, 15, 1, 9)], over=SAND, gaps=[(0, -28, 4.5), (-14, -18, 3.5), (20, -18, 3.5)], **DIRT)
     pl.ramp(g, 0, -28, 180, 9, **DIRT)
     pl.ramp(g, -14, -18, -90, 7, **DIRT)
     pl.ramp(g, 20, -18, 90, 7, **DIRT)

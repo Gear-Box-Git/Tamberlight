@@ -225,9 +225,9 @@ def _rib(m, mat, color):
                 m.collide((np.linalg.norm(b - a), 0.17 * K * R0, 2 * w * abs(b[0])), (a + b) / 2, np.column_stack([x, np.cross(z, x), z]))
     q = ph[1:-1]  # along the vertices of the rib, so that it lies true on it
     for s in (-1, 1):  # light let into a groove on each flank, ending in a bone cup at either foot
-        run = lambda p, k=math.sin(math.pi * 3 / 8): at(np.asarray(p, float), np.full(np.shape(p), s * k))
+        run = lambda p, k=math.sin(math.pi / 4): at(np.asarray(p, float), np.full(np.shape(p), s * k))
         path = run(q)
-        n = np.cross(run(q + 1e-3) - run(q - 1e-3), run(q, 0.93) - run(q, 0.918))
+        n = np.cross(run(q + 1e-3) - run(q - 1e-3), run(q, 0.713) - run(q, 0.701))
         n /= np.linalg.norm(n, axis=1, keepdims=True)
         n *= np.sign((n * (skin_at(0 * q, q, 0.0) - path)).sum(1, keepdims=True))
         r = 0.0030 * K * R0

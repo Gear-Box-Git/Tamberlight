@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import KIT as OSTRELL, TALL, armour, bx, sl
@@ -26,28 +27,45 @@ def mound(m, g):
         d = min(math.hypot(ex, ez), 1.0)
         h = 5.6 * (0.5 + 0.5 * math.cos(math.pi * d)) - 3.0 * d
         return x, h + 0.16 * sum(math.sin(q[0] * x + q[1] * z * 1.3 + b) for q, b in a) * (1 - d * 0.6), z
-    m.sheet("rock", f, 68, 34, color="#D9A27E", both=False)
+    k = Mesh()
+    k.sheet("loose_rock", f, 68, 34, color="#CB9068", both=False)
+    for q in k.parts["loose_rock"]:
+        q[2][:] = q[0][:, [0, 2]] / 4  # seen from above, so nothing is stretched
+    m.merge(k)
     m.collide((36, 2.2, 18), (0, 4.6, 8.2))
-    for s in (-1, 1):
-        m.collide((17, 1, 24), (s * 24, 2.0, 10), np.array(__import__("art.places.kit.mesh", fromlist=["rz"]).rz(-s * 18)))
-    m.collide((40, 1, 15), (0, 2.2, 24), rx(21))
-
+    n = 24, 15       # solid where it is not the clinic's roof: flat pieces about 3 m across that follow the heap
+    at = lambda i, j: np.array(f(i / n[0], j / n[1]))
+    for i in range(n[0]):
+        for j in range(n[1]):
+            k00, k10, k01, k11 = at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)
+            mid = (k00 + k10 + k01 + k11) / 4
+            if max(k00[1], k10[1], k01[1], k11[1]) < -0.4 or abs(mid[0]) < 15.5 and mid[2] < 15:
+                continue
+            x, z = (k10 + k11 - k00 - k01) / 2, (k01 + k11 - k00 - k10) / 2
+            if z[2] < 0:
+                z = -z
+            w, ln = np.linalg.norm(x), np.linalg.norm(z)
+            x = x / w
+            y = np.cross(z, x)
+            y /= np.linalg.norm(y)
+            m.collide((w + 0.1, 0.6, ln / max(abs(np.cross(x, y) @ z) / ln, 0.5) + 0.1), mid - y * 0.27, np.column_stack([x, y, np.cross(x, y)]))
 
 def build():
     p = Place("ostrell_dust_clinic", [OSTRELL, STATION])
     g = np.random.default_rng(503)
     m = Mesh()
     p.spawn("pad", (0, 0, -13), 180)
-    slab(m, -22.5, 22.5, -59, -1, mat="pad_slab", color=1.0)
+    slab(m, -22.5, 22.5, -59, -1, mat="pad_dry", color=1.0)
     slab(m, -20, 20, -1, 18, depth=1.0)
-    ramp(m, -22.5, -40, 90, mat="pad_slab", color=1.0)
+    ramp(m, -22.5, -40, 90, mat="pad_dry", color=1.0)
+    drift.round_yards(m, [(-22.5, 22.5, -59, -1)], 9, [(-22.5, -40, 2.6)], [(-20, 20, -3, 18)], lap=1.6, **drift.SAND)
     pad(p, m, "pad_1", 0, -36, 42, 42, "+")
     mound(m, g)
     # entrance wall, leaning back into the heap, with long wing walls against the wind
     for x0, x1 in ((-17, -3.0), (3.0, 17)):
         armour(m, [(x1, -1, -1.9), (x0, -1, -1.9), (x0, 6.2, -0.7), (x1, 6.2, -0.7)], g, 1.6, (1.8, 4.6), (0.05, 0.2), solid=0.6)
     armour(m, [(3, 4.3, -1.05), (-3, 4.3, -1.05), (-3, 6.2, -0.7), (3, 6.2, -0.7)], g, 1.6, (1.8, 4), (0.05, 0.2), solid=0.6)
-    bx(m, "teal", (34.4, 0.6, 0.9), (0, 6.3, -0.75), bevel=0.05)
+    bx(m, "teal", (34.4, 0.6, 0.9), (0, 6.3, -0.75), bevel=0.05, solid=True)
     for s in (-1, 1):
         r = ry(-s * 28)
         for i in range(4):

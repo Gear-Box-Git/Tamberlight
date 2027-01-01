@@ -1,6 +1,6 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_seed_vault.glb,89963,3,6,0,0,yes,/mnt/project-files/stations/lantern_seed_vault.jpg,"day, night",,
-building,places/lantern_seed_vault.glb,80657,3,6,0,0,yes,/mnt/project-files/stations/lantern_seed_vault.jpg,"day, night",,
+whole place,places/lantern_seed_vault.glb,92623,3,6,0,0,yes,/mnt/project-files/stations/lantern_seed_vault.jpg,"day, night",,
+building,places/lantern_seed_vault.glb,83317,3,6,0,0,yes,/mnt/project-files/stations/lantern_seed_vault.jpg,"day, night",,
 door_shelter,places/lantern_seed_vault.glb,1182,0,0,0,0,no,,,,
 door_storm,places/lantern_seed_vault.glb,1182,0,0,0,0,no,,,,
 door_vault,places/lantern_seed_vault.glb,1182,0,0,0,0,no,,,,

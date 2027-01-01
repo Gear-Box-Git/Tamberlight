@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_spire.glb,159888,0,7,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,"no glow at night, solid to its edge"
+whole place,places/reefwright_spire.glb,161652,0,7,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,"no glow at night, solid to its edge"
 door_main,places/reefwright_spire.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 door_main_in,places/reefwright_spire.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
-ground,places/reefwright_spire.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ground,places/reefwright_spire.glb,3492,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 ground_pad,places/reefwright_spire.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 porch_main,places/reefwright_spire.glb,19868,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 ramp,places/reefwright_spire.glb,59980,0,3,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,

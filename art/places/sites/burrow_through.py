@@ -76,8 +76,8 @@ def build():
                 m.box("steel_dark", (0.5, 0.12, 0.3), (x * 5.96, 3.1, s * (10.4 + 2.8 * i)), bevel=0.01)
         p.light((0, 5.6, s * 15), WARM_LIGHT, 5, 14, far=120)
         p.light((0, 8.0, s * 24), "#FFE0B5", 9, 26, far=300)
-    m.box("concrete", (12.8, 0.3, 42.4), (0, -0.14, 0), bevel=0, color=(0.55, 0.5, 0.45), solid=True)
-    m.box("concrete", (2 * HX, 0.3, 2 * HZ), (0, -0.142, 0), bevel=0, color=(0.55, 0.5, 0.45), solid=True)
+    m.box("concrete", (12.8, 0.3, 42.4), (0, -0.14, 0), bevel=0, color=(0.55, 0.54, 0.52), solid=True)
+    m.box("concrete", (2 * HX, 0.3, 2 * HZ), (0, -0.142, 0), bevel=0, color=(0.55, 0.54, 0.52), solid=True)
     for x in (-3.2, 3.2):
         m.box("yellow", (0.16, 0.012, 42), (x, 0.015, 0), bevel=0)
     # hall: flat walls, a ribbed roof and an overhead crane

@@ -146,7 +146,7 @@ def build():
             p.put("lg_lamp_post", (2.3 * s, 0, z))
     path_light(p, (0, 0, 24.9), 3.4, 10)
     p.own_mesh("building", m)
-    s = ld.gravel(Mesh(), 66, 160, 5, "#A8714F", lambda x, z: abs(x) < 27 and -27 < z < 60 and np.hypot(x, z) > 29 and np.hypot(x, z - PAD_Z) > 20)
+    s = ld.gravel(Mesh(), 66, 160, 5, "#C08E68", lambda x, z: abs(x) < 27 and -27 < z < 60 and np.hypot(x, z) > 29 and np.hypot(x, z - PAD_Z) > 20)
     p.own_mesh("stones", s, solid=False)
     ld.stand_in(p, "#C08A66", 3)
     p.probe((0, 3.4, 0), (25, 7.5, 25), "#B9C0AC", 0.8)

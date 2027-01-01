@@ -12,7 +12,7 @@ from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, shop_sign
 from ..kits.station import KIT as STATION
-from ..stackhouse.ground import ORU, Spot, bedroom, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
+from ..stackhouse.ground import ORU, SALT, Spot, bedroom, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
 
 WHERE = {"body": ORU, "lat": 14.784, "lon": 15.478, "heading": 0, "elevation": -525.6, "radius": 60}
 
@@ -194,7 +194,7 @@ def diner(p):
 
 def build():
     p = Place("stack_halfway", [KIT, STATION])
-    footing(p, ORU, -30, 30, -51, 37, seed=4)
+    footing(p, ORU, -30, 30, -51, 37, seed=4, soil=SALT)
     s = pad(p, 0, -26, "HW 1", fuel=(1, 0.3))
     s.spawn("arrive_n", 0, 22.5, 180)
     court(p)

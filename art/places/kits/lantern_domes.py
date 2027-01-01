@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit.drift import blown
 from ..kit.mesh import I3, SANS, SERIF, Mesh, _font, _layout, align_y, rx, ry, rz, smooth_path
 from ..kit import screens
 from ..kit.place import Kit
@@ -190,10 +191,17 @@ def footing(m, r, n=24, mat="concrete", color=0.9, depth=4.0, solid=True, at=(0,
     return m
 
 
-def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True):
+SNOW = "#D8DFE6"  # as the snow of Sill
+
+
+def drift(m, outline, seed=1):
+    return blown(m, outline, seed, mat="snow", color=SNOW)
+
+
+def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True, slab="pad_dry"):
     """Round landing pad for one Tern. The number reads from `yaw`."""
     at, q = np.asarray(at, float), ry(yaw)
-    disc(m, "pad_slab", r, 24, 0.02, 0.6, 1.0, solid, at)
+    disc(m, slab, r, 24, 0.02, 0.6, 1.0, solid, at)
     ring = lambda mat, a, b, y=0.03, c=0.9: m.lathe(mat, [(b, 0.015), (b, y), (a, y), (a, 0.015)], at, seg=72, color=c)
     ring("yellow", r - 0.9, r - 0.5)
     ring("paint_white", r * 0.48, r * 0.48 + 0.2)
@@ -205,7 +213,7 @@ def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True):
     return m
 
 
-def stone(m, at, r, g, mat="rock", color="#A8714F", squash=0.7):
+def stone(m, at, r, g, mat="loose_rock", color="#C08E68", squash=0.7):
     """A weathered stone: lumps, a flat or two and a darker foot. Bigger ones get more faces."""
     at, ph = np.asarray(at, float), g.random(5) * 6.28
     nu, nv = (11, 6) if r > 0.25 else (8, 4) if r > 0.08 else (5, 3)
@@ -226,7 +234,7 @@ def stone(m, at, r, g, mat="rock", color="#A8714F", squash=0.7):
     return m.merge(q)
 
 
-def gravel(m, r, n, seed, color="#A8714F", keep=lambda x, z: True, size=0.5, at=(0, 0, 0), mat="rock"):
+def gravel(m, r, n, seed, color="#C08E68", keep=lambda x, z: True, size=0.5, at=(0, 0, 0), mat="loose_rock"):
     """Loose stones around a footing."""
     g = np.random.default_rng(seed)
     for _ in range(n):
@@ -648,7 +656,7 @@ def ld_mast(m):
         e /= np.linalg.norm(e)
         m.rod("yellow", f + e * 0.3, f + e * 2.7, 0.03, seg=8, caps=True)
         m.collide((0.07, 2.5, 0.07), f + e * 1.5, align_y(e))
-        m.box("concrete", (0.5, 0.8, 0.5), f - [0, 0.15, 0], bevel=0.03)
+        m.box("concrete", (0.5, 1.8, 0.5), f - [0, 0.65, 0], bevel=0.03)
     m.rod("steel", (-1.4, 12.4, 0), (1.4, 12.4, 0), 0.03, seg=6)
     for i in range(3):
         d = ry(120 * i) @ np.array([0.28, 0, 0])

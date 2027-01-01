@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from . import props
+from ..kit.drift import blown
 from ..kit.mesh import Mesh, align_y, rx, ry, smooth_path
 from ..kit.place import Kit
 from .reefwright import BONE, BONE_DIM, COPPER, INK, SHELL, UP, _mouth, _wave, bedding, blade, leaf, lozenge, oval, puck, rail, surf, thrift, vine
@@ -47,8 +48,9 @@ def solid_rim(m, P, at, deep, high):
         m.collide((deep, high, L + 0.02), (a0 + a1) / 2 - x * deep / 2 - [0, high / 2, 0], np.column_stack([x, [0, 1, 0], np.cross(x, [0, 1, 0])]))
 
 
-def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05, group=""):
-    """Flat grown ground with a soft edge, rx_ by rz_ metres from the middle."""
+def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05, group="", over=None, pad_z=0.0):
+    """Flat grown ground with a soft edge, rx_ by rz_ metres from the middle. `over` is what the wind has laid over that edge, see
+    kit/drift.py, but not where a pad at `pad_z` joins on."""
     a = np.linspace(0, 360, 97)
     t = np.radians(a)
     k = 1 + wobble * _wave(np.minimum(t, 2 * math.pi - t) * 2, seed)
@@ -70,6 +72,8 @@ def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete
         half = [np.abs(out[np.sign(out[:, 0]) == s][np.argsort(np.abs(out[np.sign(out[:, 0]) == s, 2] - z))[:2], 0]).min() for z in (z0, z1) for s in (-1, 1)]
         w = max(1.0, min(half) - 0.3)
         m.collide((2 * w, 4, z1 - z0 + 0.02), at + [0, -2, (z0 + z1) / 2])
+    if over:
+        blown(m, P[:-1:2, [0, 2]], seed, lap=1.6, gaps=[(0, pad_z - 10, 17.5), (0, pad_z + 8, 17.5)], **over)
     p.own_mesh(name, m, group=group)
 
 

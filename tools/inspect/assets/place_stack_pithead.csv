@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_pithead.glb,164665,8,6,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,"day, night, quality 0, void, doors open, low sun, lifts bottom, middle, top","loose stones round the spoil heap are not solid, 19 m2",
+whole place,places/stack_pithead.glb,167745,8,6,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,"day, night, quality 0, void, doors open, low sun, lifts bottom, middle, top","loose stones round the spoil heap are not solid, 19 m2",
 belt_spoil,places/stack_pithead.glb,5616,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,,
 belt_up,places/stack_pithead.glb,10238,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,,
 bunk_sign,places/stack_pithead.glb,328,2,0,0,0,no,,,,
@@ -16,7 +16,7 @@ door_lock_in,places/stack_pithead.glb,3459,0,0,0,0,yes,/mnt/project-files/statio
 door_lock_in_track,places/stack_pithead.glb,180,0,0,0,0,no,,,,
 door_lock_out,places/stack_pithead.glb,3459,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,"day, night, quality 0, void, doors open, low sun, lifts bottom, middle, top",,
 door_lock_out_track,places/stack_pithead.glb,180,0,0,0,0,no,,,,
-footing,places/stack_pithead.glb,3056,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,,
+footing,places/stack_pithead.glb,6136,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,,
 headframe,places/stack_pithead.glb,5220,0,1,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,,
 lamp_rack,places/stack_pithead.glb,28178,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,"27,000 triangles, over 20,000",
 lamps,places/stack_pithead.glb,1538,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,,

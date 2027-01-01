@@ -1167,7 +1167,15 @@ def bw_dresser(m):
         m.box("timber_dark", (0.05, 0.62, 0.028), e(s * 0.285, 0, 0), q, bevel=0.007)
         m.box("timber_dark", (0.52, 0.05, 0.028), e(0, s * 0.285, 0), q, bevel=0.007)
     m.box("timber_dark", (0.54, 0.54, 0.008), e(0, 0, -0.008), q, bevel=0)
-    m.box("steel_clean", (0.524, 0.524, 0.002), e(0, 0, 0.002), q, bevel=0, color=0.85)
+
+    def seen(u, v):        # a dim room painted in the glass: plaster above, boards below, an arch and the glow of a lamp
+        c = np.array([0.30, 0.235, 0.165]) if v > 0.36 else np.array([0.13, 0.095, 0.07]) * (0.7 + v)
+        if v > 0.2 and (u - 0.27) ** 2 / 0.03 + max(v - 0.55, 0) ** 2 / 0.05 < 1:
+            c = np.array([0.075, 0.06, 0.05])
+        c = c + np.array([0.5, 0.36, 0.2]) * math.exp(-((u - 0.74) ** 2 + (v - 0.86) ** 2) / 0.035)
+        edge = min(u, v, 1 - u, 1 - v)
+        return tuple(c * (0.75 + 0.25 * min(edge / 0.06, 1)) + 0.03 * max(0, 1 - abs(u + v - 1.15) / 0.12))
+    m.sheet("mirror", lambda u, v: e(0.262 * (2 * u - 1), 0.262 * (2 * v - 1), 0.003), 26, 26, color=seen, both=False)
     # on the top: a comb and brush, a trinket box, a candle, folded clothes
     y = 0.87
     pp.plant(m, (0.5, y, 0.2), 30, 0.62, 5, 14)

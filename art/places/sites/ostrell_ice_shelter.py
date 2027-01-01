@@ -2,9 +2,12 @@
 
 Put it on Sill at lat 26.957, lon 10.145, y = 0 set 0.6 m above the ice there. Nobody is stationed here. It is orange so that it can be found.
 """
+import math
+
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry
+from ..kit import drift
+from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits.ostrell import KIT as OSTRELL, armour, bx, mc, plate, sl
 from ..kits.station import KIT as STATION
@@ -20,6 +23,7 @@ def build():
     p.spawn("pad", (0, 0, -15), 180)
     slab(m, -22.5, 22.5, -56, -9, mat="steel_dark", color=0.8, depth=2.5)
     ramp(m, -22.5, -30, 90, drop=2.5, run=12, mat="steel_dark")
+    drift.round_yards(m, [(-22.5, 22.5, -56, -9)], 6, [(-22.5, -30, 2.6)], [(-3, 3, -9, 0)], lap=1.6, mat="snow", color="#D2DEE6")
     pad(p, m, "pad_1", 0, -33, 42, 42, "6")
     # one room and an airlock
     room(p, -2, 2, -5.0, -1.0, F, run=True, special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead_door", ("w", 0): "ob_wall_service"})
@@ -66,7 +70,20 @@ def build():
         m.rod("yellow", (s * 1.0, 1.05 + F, -7.1), (s * 1.0, 1.17, -11.45), 0.022, seg=12, caps=True)
         m.collide((0.08, 1.1, np.hypot(L, rise)), mid + [s * 1.0, 0.6, 0], q)
     # snow blown up against the windward side
-    m.sheet("white", lambda u, v: (4.0 + 8 * v, 2.3 * (1 - v) ** 2 * np.sin(np.pi * min(max(u, 0.02), 0.98)) ** 0.6 - 0.5, 14 - 24 * u), 20, 8, color="#D5E2EA", both=True)
+    def heap(u, v):
+        a = math.sin(math.pi * u)
+        h = 2.1 * a ** 0.6 - 0.15 + 0.12 * math.sin(9 * u) * a
+        x0 = w0 - 0.12 - (w0 - w1) / (top - 0.45) * max(h - 0.45, 0)       # its upper edge lies inside the leaning skin
+        x1, z = 5.0 + 6.4 * a ** 0.5 + 0.5 * math.sin(11 * u) * a, 8.5 - 14.4 * u
+        return x0 + (x1 - x0) * v, (h + 0.55) * (1 - v) ** 2 - 0.55 + 0.05 * math.sin(7 * v + 13 * u) * v * (1 - v) * 4, z + (z - 1.3) * 0.25 * v
+    k = Mesh().sheet("snow", heap, 32, 12, color="#D2DEE6", both=False)
+    for q in k.parts["snow"]:
+        q[1][q[1][:, 1] < 0] *= -1
+        q[2][:] = q[0][:, [0, 2]]
+    m.merge(k)
+    for ln, z in ((9.0, 1.3), (12.0, 1.3)):
+        h = 1.55 if ln < 10 else 0.9
+        m.collide((4.6, 0.5, ln), (5.6 + (12 - ln) * 0.05, h / 2 - 0.35, z), rz(-math.degrees(math.atan2(h, 4.4))))
     p.own_mesh("shelter", m)
     p.put("ob_ex_mast", (0, top + 0.22, 5), 0, 0.42)
     top += 0.02

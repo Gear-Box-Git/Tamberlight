@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import reefwright as rf
@@ -27,7 +28,7 @@ def wall(U, V):
 
 def build():
     p = Place("reefwright_spire", [rf.KIT, rg.KIT, STATION])
-    rg.slab(p, "ground", 25, 22, tone=(0.66, 0.58, 0.48), seed=3, group="hull")
+    rg.slab(p, "ground", 25, 22, tone=(0.66, 0.58, 0.48), seed=3, group="hull", over=drift.SAND, pad_z=42)
     rg.pad(p, (0, 0, 42), 0)
     hole, near, far = rg.door_hole(wall, 0, 2.0, 2.4)
     panes = [((TOP + 0.9) / H, (TOP + 2.7) / H, a - 15, a + 15) for a in range(-140, 200, 40)]

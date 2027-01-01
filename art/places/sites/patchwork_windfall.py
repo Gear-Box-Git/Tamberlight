@@ -4,6 +4,7 @@ Frame: origin on the ice under the room, ladder at +Z, cargo basket at -Z.
 """
 import numpy as np
 
+from ..kit.drift import ICE
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -12,13 +13,13 @@ from ..kits.station import KIT as STATION
 
 SITE = dict(body=3, lat=-11.228, lon=-58.888, heading=180.0, radius=47.0, type="weather post")
 Y, A = 9.0, 9.0
-SNOW = dict(mat="paint_white", color=0.9)
+SNOW = dict(mat="snow", color="#D8DFE6")
 
 
 def build():
     p = Place("windfall", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
-    pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], **SNOW)
+    pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], over=ICE, lap=0, **SNOW)
     pl.ramp(g, -9, 0, -90, 4, **SNOW)
     pl.ramp(g, 33, 0, 90, 6, **SNOW)
     pl.pad(p, g, "pad_1", 21, 0, 9.5, (24, 24, 24))

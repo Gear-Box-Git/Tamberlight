@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_pound.glb,35384,2,2,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,"day, night, quality 0, void, doors open, gate half",,
+whole place,places/stack_pound.glb,38716,2,2,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,"day, night, quality 0, void, doors open, gate half",,
 cabin,places/stack_pound.glb,1534,0,0,0,0,no,,,,
 cell_bars,places/stack_pound.glb,4310,0,1,0,0,no,,,,
 cells,places/stack_pound.glb,1374,0,0,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,,,
@@ -11,7 +11,7 @@ door_cells_track,places/stack_pound.glb,180,0,0,0,0,no,,,,
 door_customs,places/stack_pound.glb,540,0,0,0,0,no,,,,
 door_customs_track,places/stack_pound.glb,180,0,0,0,0,no,,,,
 door_gate,places/stack_pound.glb,2408,0,0,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,"day, night, quality 0, void, doors open, gate half",,lamps over the gate
-footing,places/stack_pound.glb,3026,0,0,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,,,
+footing,places/stack_pound.glb,6358,0,0,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,,,
 fort,places/stack_pound.glb,8705,2,0,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,,,
 lookout,places/stack_pound.glb,5548,0,1,0,0,no,,,,
 pad_paint,places/stack_pound.glb,717,0,0,0,0,no,,,,

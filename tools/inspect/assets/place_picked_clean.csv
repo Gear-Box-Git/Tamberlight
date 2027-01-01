@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/picked_clean.glb,35074,24,1,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; void",28 m2 of thin wing edge and heap scraps not solid,hoist to the lookout; heaps and wrecks solid
+whole place,places/picked_clean.glb,38518,24,1,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; void",28 m2 of thin wing edge and heap scraps not solid,hoist to the lookout; heaps and wrecks solid
 cradles,places/picked_clean.glb,568,0,0,0,0,no,,,,
 crane_platform,places/picked_clean.glb,3732,0,1,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,lift up and down,,rails
 door_lift_crane_foot,places/picked_clean.glb,144,0,0,0,0,no,,,,
@@ -11,7 +11,7 @@ edges_13,places/picked_clean.glb,400,0,0,0,0,no,,,,
 flue,places/picked_clean.glb,1240,0,0,0,0,no,,,,
 front_wall,places/picked_clean.glb,1356,0,0,0,0,no,,,,
 gate,places/picked_clean.glb,7035,1,0,0,0,no,,,,
-ground,places/picked_clean.glb,446,0,0,0,0,no,,,,
+ground,places/picked_clean.glb,3890,0,0,0,0,no,,,,
 lamps,places/picked_clean.glb,3588,0,0,0,0,no,,,,
 lift_crane,places/picked_clean.glb,1088,0,0,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,bottom and top,,new hoist
 lift_crane_posts,places/picked_clean.glb,3752,0,0,0,0,no,,,,

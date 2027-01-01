@@ -48,6 +48,10 @@ MATERIALS = {
     "concrete": _m("#8E8A84", 0.85, 0.0, "concrete", 4.0),
     "apron": _m("#6E6A64", 0.8, 0.0, "damp_slab", 14.0, spec=1.0),
     "pad_slab": _m("#6E6A64", 0.75, 0.0, "damp_slab", 24.0, spec=1.0),
+    "apron_dry": _m("#7A756E", 0.9, 0.0, "dry_slab", 14.0),  # the same slabs where it never rains
+    "pad_dry": _m("#7A756E", 0.9, 0.0, "dry_slab", 24.0),
+    "snow": _m("#FFFFFF", 0.9, 0.0, "snow", 5.0),
+    "loose_rock": _m("#FFFFFF", 0.95, 0.0, "rock", 3.0),  # takes the colour of the ground it lies on
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
     "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall
     "strata_near": _m("#C08A62", 0.95, 0.0, "strata", 18.0),  # the same beds for rock at arm's length
@@ -78,6 +82,7 @@ MATERIALS = {
     # for things held in the hand or looked at up close: no texture, coloured with `color=` on each shape
     "enamel": _m("#FFFFFF", 0.28),
     "plastic": _m("#FFFFFF", 0.5),
+    "mirror": _m("#FFFFFF", 0.05),
     "steel_clean": _m("#C9CCCE", 0.3, 1.0),
     "steel_satin": _m("#A3A7A9", 0.45, 0.9),
     "paper": _m("#FFFFFF", 0.92),

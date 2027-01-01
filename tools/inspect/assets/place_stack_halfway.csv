@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_halfway.glb,81730,4,7,1,0,yes,/mnt/project-files/stations/stack_halfway.jpg,"day, night, quality 0, void, doors open, low sun",,
+whole place,places/stack_halfway.glb,85174,4,7,1,0,yes,/mnt/project-files/stations/stack_halfway.jpg,"day, night, quality 0, void, doors open, low sun",,
 bollards,places/stack_halfway.glb,1888,0,0,0,0,no,,,,
 buggy,places/stack_halfway.glb,19630,3,1,0,0,yes,/mnt/project-files/stations/stack_halfway.jpg,,,
 court,places/stack_halfway.glb,17938,0,5,0,0,yes,/mnt/project-files/stations/stack_halfway.jpg,,,
@@ -23,7 +23,7 @@ door_room_6,places/stack_halfway.glb,540,0,0,0,0,no,,,,
 door_room_6_track,places/stack_halfway.glb,180,0,0,0,0,no,,,,
 door_shelter,places/stack_halfway.glb,3459,0,0,0,0,yes,/mnt/project-files/stations/stack_halfway.jpg,"day, night, quality 0, void, doors open, low sun",,
 door_shelter_track,places/stack_halfway.glb,180,0,0,0,0,no,,,,
-footing,places/stack_halfway.glb,3026,0,0,0,0,yes,/mnt/project-files/stations/stack_halfway.jpg,,,
+footing,places/stack_halfway.glb,6470,0,0,0,0,yes,/mnt/project-files/stations/stack_halfway.jpg,,,
 garage,places/stack_halfway.glb,1738,0,0,0,0,yes,/mnt/project-files/stations/stack_halfway.jpg,,,
 pad_paint,places/stack_halfway.glb,639,0,0,0,0,no,,,,
 poles,places/stack_halfway.glb,1488,0,0,0,0,yes,/mnt/project-files/stations/stack_halfway.jpg,,,bulbs now light the ground

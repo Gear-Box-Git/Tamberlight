@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit.drift import round_yards
 from ..kit.mesh import I3, Mesh, _rgb, align_y, rx, ry, rz
 from . import props_patchwork as sv
 from .props_patchwork import pp
@@ -20,8 +21,11 @@ FOOT = 3.0
 
 
 # ---------------------------------------------------------------- ground works
-def footing(m, rects, mat="apron", color=1.0, holes=()):
-    """Made ground: (x0, x1, z0, z1) slabs that may touch but not overlap. `holes` are left out for rooms with floors."""
+def footing(m, rects, mat="apron", color=1.0, holes=(), over=None, gaps=(), lap=1.6):
+    """Made ground: (x0, x1, z0, z1) slabs that may touch but not overlap. `holes` are left out for rooms with floors.
+    `over` is what the wind has laid over its edges, see kit/drift.py; `gaps` are (x, z, radius) where a ramp leaves."""
+    if over:
+        round_yards(m, rects, 5, gaps, lap=lap, **over)
     for hx0, hx1, hz0, hz1 in holes:
         out = []
         for x0, x1, z0, z1 in rects:
@@ -756,10 +760,15 @@ def pl_drift(m):
     def f(u, v):
         t, d = 2 * math.pi * u, v
         r = 1 + 0.12 * math.sin(2 * t + a[0]) + 0.08 * math.sin(3 * t + a[1])
-        return 3.5 * r * d * math.cos(t), 1.2 * (1 - d * d) ** 1.4 - 0.12, 2.0 * r * d * math.sin(t)
+        x, z = 3.5 * r * d * math.cos(t), 2.0 * r * d * math.sin(t)
+        lump = 0.10 * math.sin(1.9 * x + a[2]) * math.sin(2.3 * z + a[3]) + 0.05 * math.sin(4.1 * x - 2.2 * z + a[4])
+        return x + 0.5 * (1 - d) ** 2, 1.12 * (1 - d) ** 1.25 * (1 + 0.25 * math.cos(t + a[5])) + lump * d * (1 - d) * 4 - 0.12, z      # a soft crest and a long foot
 
-    m.sheet("paint_white", lambda u, v: f(-u, v), 44, 12, both=False)
-    m.collide((4.6, 0.7, 2.6), (0, 0.33, 0))
+    q = Mesh().sheet("snow", lambda u, v: f(-u, v), 44, 14, color="#D8DFE6", both=False)
+    for ps in q.parts["snow"]:
+        ps[2][:] = ps[0][:, [0, 2]]
+    m.merge(q)
+    m.collide((2.2, 0.75, 1.3), (0.1, 0.33, 0)).collide((3.8, 0.45, 2.0), (0, 0.16, 0)).collide((5.4, 0.2, 2.9), (0, 0.06, 0))
 
 
 @piece()

@@ -22,7 +22,7 @@ VW, VL, VZ = 10.0, 34.0, -2.0
 SW, SL, SZ = 9.0, 12.0, 21.0
 TOP, TX, TZ0, TZ1 = 7.4, 6.5, -21.0, 25.0         # flat top of the bank
 PAD_Z = 56.0
-SNOW = "#F2F6FA"
+SNOW = ld.SNOW
 
 
 def bank(m):
@@ -39,9 +39,10 @@ def bank(m):
     def quad(x0, x1, z0, z1, nx, nz):
         fn = lambda u, v: (x0 + (x1 - x0) * u, h(x0 + (x1 - x0) * u, z0 + (z1 - z0) * v), z0 + (z1 - z0) * v)
         k = Mesh()
-        k.sheet("paint_white", fn, nx, nz, color=SNOW, both=False)
+        k.sheet("snow", fn, nx, nz, color=SNOW, both=False)
         for ps in k.parts.values():
-            for _, n, *_r in ps:
+            for at, n, uv, *_r in ps:
+                uv[:] = at[:, [0, 2]]
                 n[n[:, 1] < 0] *= -1
         m.merge(k)
 
@@ -82,8 +83,9 @@ def bank(m):
 def build():
     p = Place("lantern_seed_vault", [GARDEN, ld.KIT, STATION])
     m = Mesh()
-    m.box("paint_white", (40, 4, 74), (0, -2, 1), bevel=0, skip="-y", color=SNOW, solid=True)
-    ld.disc(m, "paint_white", 18, 24, -0.012, 4.0, SNOW, True, (0, 0, PAD_Z))
+    m.box("snow", (40, 4, 74), (0, -2, 1), bevel=0, skip="-y", color=SNOW, solid=True)
+    ld.drift(m, [(-20, -36), (20, -36), (20, 38), (-20, 38)], 31)
+    ld.disc(m, "snow", 18, 24, -0.012, 4.0, SNOW, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     bank(m)
     # the vault: concrete barrel, ribbed, very tidy
@@ -207,7 +209,7 @@ def build():
     for x, y in ((20.4, 0.0), (6.1, TOP - 0.03)):       # the foot and the head of the steps
         p.put("lg_lamp_post", (x, y, 12.6))
         p.light((x - 0.3, y + 2.75, 13.4), "#FFC98A", 3.2, 10, far=90)
-    m.box("concrete", (0.7, 0.45, 0.7), (20.4, -0.205, 12.6), bevel=0.03, solid=True)  # the ground falls away here
+    m.box("concrete", (0.7, 1.6, 0.7), (20.4, -0.78, 12.6), bevel=0.03, solid=True)  # the ground falls away here
     p.point("term_beacon", "terminal", b + [1.3, 0, 0], 1.5, label="Beacon")
     for z in range(5):
         for s in (-1, 1):
