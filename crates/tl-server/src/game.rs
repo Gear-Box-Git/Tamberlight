@@ -847,7 +847,7 @@ impl<S: Storage> Game<S> {
     }
     fn with_making<R>(&mut self, f: impl FnOnce(&mut Making, &mut Jobs<S>, &Streets, &World, Tick) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
-        let town = Streets { near, stations: &self.stations, work: &self.work, making: None, fight: self.fight.as_deref() };
+        let town = Streets { near, stations: &self.stations, work: &self.work, making: None, fight: self.fight.as_deref(), combat: self.combat.as_ref() };
         let making = self.making.as_mut()?;
         let r = f(making, &mut self.jobs, &town, &self.world, self.tick);
         let (news, moved) = (making.take_out(), making.take_moved());

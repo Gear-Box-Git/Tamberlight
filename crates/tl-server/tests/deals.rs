@@ -941,12 +941,10 @@ fn a_gunner_is_paid_for_minutes_at_a_turret_in_flight() {
     assert_eq!(served(&g), Some(0));
     let hers = g.ship(ships[0]).unwrap().0;
     g.move_person(BOB, Pose { frame: FrameId::Interior(hers), pos: DVec3::new(0.0, 1.15, -16.5), rot: DQuat::IDENTITY });
-    g.request(BOB, tx("sit"), Action::Interact { target: hers, point: "seat_copilot".into() }).unwrap();
     hold(&mut g, ships, [(0.0, 0.0), (500.0, 0.0)], 62);
     assert_eq!(served(&g), Some(0), "only a passenger");
-    let turret = tl_systems::SystemsSpec::named("tern").unwrap().hardpoints.iter().position(|h| h.mount.is_turret()).unwrap();
-    let man = tl_combat::Ask::Order(tl_systems::Order::Turret(Some(turret)));
-    g.request(BOB, tx("man it"), Action::Combat(tl_combat::encode(&man))).unwrap();
+    // The seat beside hers works the turret.
+    g.request(BOB, tx("sit"), Action::Interact { target: hers, point: "seat_copilot".into() }).unwrap();
     hold(&mut g, ships, [(0.0, 0.0), (500.0, 0.0)], 62);
     assert_eq!(served(&g), Some(1));
     // He gives up early: one minute of three is paid.

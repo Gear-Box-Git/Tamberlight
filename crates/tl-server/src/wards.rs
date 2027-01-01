@@ -31,6 +31,9 @@ impl<S: Storage> Game<S> {
             open.insert(job.id);
             let ward = self.ward(job.client);
             let by = job.crew.iter().map(|c| c.who).find(|w| self.helps(job, *w));
+            let trip = job.def == ESCORT;
+            let arrived = trip && self.has_come_to(job.client, &job.to);
+            let alone = trip && by.is_none() && job.crew.iter().all(|m| self.leaves_alone(m.who, job.client));
             let kept = self.wards.0.entry(job.id).or_default();
             if (kept.1, kept.2) != (ward, by.is_some()) {
                 (kept.1, kept.2) = (ward, by.is_some());
@@ -44,10 +47,10 @@ impl<S: Storage> Game<S> {
             };
             if job.def != GUNNER && self.fight.as_ref().and_then(|f| f.body_of(job.client)).is_some_and(|b| b.is_dead()) {
                 deeds.push((job.leader, job.id, Verb::Lose, what.clone()));
-            } else if job.def == ESCORT {
-                if let Some(who) = by.filter(|_| self.has_come_to(job.client, &job.to)) {
+            } else if trip {
+                if let Some(who) = by.filter(|_| arrived) {
                     deeds.push((who, job.id, Verb::Arrive, what.clone()));
-                } else if by.is_none() && job.crew.iter().all(|m| self.leaves_alone(m.who, job.client)) && a_second() {
+                } else if alone && a_second() {
                     deeds.push((job.leader, job.id, Verb::Stray, what.clone()));
                 }
             } else if let Some(who) = by.filter(|_| a_second()) {
@@ -90,7 +93,7 @@ impl<S: Storage> Game<S> {
         let theirs = ship.owner == client || self.people[&client].foot.frame == FrameId::Interior(id);
         let Some((sys, spec)) = self.combat.as_ref().filter(|_| theirs).and_then(|c| c.systems(id)) else { return false };
         let Some(me) = sys.person(self.people[&who].id) else { return false };
-        me.turret().is_some() || me.working_seat().is_some_and(|s| spec.hardpoints.iter().any(|h| h.mount == tl_systems::Mount::Crewed(s)))
+        me.turret().is_some() || me.working_seat().is_some_and(|s| spec.hardpoints.iter().any(|h| h.mount == tl_systems::spec::Mount::Crewed(s)))
     }
 
     /// Whether it is the escort's own doing that the two are apart. Someone who flies away from their
@@ -98,13 +101,12 @@ impl<S: Storage> Game<S> {
     fn leaves_alone(&self, who: AccountId, ward: AccountId) -> bool {
         let Some((_, theirs)) = self.under_way(ward) else { return false };
         let Some((_, mine)) = self.under_way(who) else { return true };
+        // Away from a port each ship soon moves in a frame of its own.
         let (a, b) = (&theirs.state, &mine.state);
-        if a.pose.frame != b.pose.frame {
-            return false;
-        }
-        let away = (b.pose.pos - a.pose.pos).normalize_or_zero();
+        let Some((b_pose, b_vel)) = self.world.change_frame(&b.pose, &b.vel, a.pose.frame, self.tick) else { return false };
+        let away = (b_pose.pos - a.pose.pos).normalize_or_zero();
         // Neither drifting nor a turn to meet them is leaving.
-        b.vel.linear.dot(away) > (-a.vel.linear.dot(away)).max(5.0)
+        b_vel.linear.dot(away) > (-a.vel.linear.dot(away)).max(5.0)
     }
 
     fn ward(&self, who: AccountId) -> Option<EntityId> {
