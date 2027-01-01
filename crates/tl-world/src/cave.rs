@@ -586,7 +586,7 @@ impl Cave {
         match self.trimmed.get(&at) {
             // Kept at the finest level, so they always meet the ground exactly.
             Some(c) => c.clone(),
-            None => Some(cave_mesh::extract(self, at, id.level.min(LEVELS - 1))?.finish(self)),
+            None => Some(cave_mesh::extract(self, at, id.level.min(LEVELS - 1))?.finish(self, |_| false)),
         }
     }
 

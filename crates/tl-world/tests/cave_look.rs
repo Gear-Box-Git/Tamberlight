@@ -110,3 +110,25 @@ fn water_covers_every_open_place_at_its_level() {
         assert!(bare.is_empty(), "{}: {} places with no water, such as {:.1}", c.name, bare.len(), bare[0]);
     }
 }
+
+#[test]
+fn nothing_of_a_cave_sticks_out_of_the_hillside() {
+    let plain = World::tamber();
+    for c in caves() {
+        for m in &c.mouths {
+            let mut out = Vec::new();
+            for id in c.chunks_near(m.at, 25.0, 0) {
+                let Some(w) = world().caves().unwrap().chunk(id) else { continue };
+                // Walls and the skirts behind them alike.
+                for p in &w.points {
+                    let pos = c.body(p.as_dvec3());
+                    let high = pos.length() - plain.body(c.on).unwrap().radius - plain.surface(c.on, pos).unwrap().0;
+                    if high > 0.02 {
+                        out.push((*p, high));
+                    }
+                }
+            }
+            assert!(out.is_empty(), "{} {}: {} points, such as {:.2?}", c.name, m.name, out.len(), out[0]);
+        }
+    }
+}

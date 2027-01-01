@@ -105,7 +105,8 @@ void fragment() {
 			// Wet and dark, darker up to an old water line.
 			float line = water_level + 0.55 + (wide.r - 0.5) * 0.5;
 			float soaked = smoothstep(line + 0.35, line - 0.05, place.y);
-			paint *= mix(0.62, 0.40, soaked);
+			// Dry at a mouth, where its sand lies against the sand outside.
+			paint *= mix(mix(0.62, 0.40, soaked), 1.0, smoothstep(0.35, 0.9, COLOR.r));
 			paint = mix(paint, pale * 0.7, line_of(clamp((place.y - line) * 0.9 + 0.5, 0.0, 1.0), 0.12) * 0.35);
 			rough = mix(0.55 + 0.25 * near.r, 0.24, soaked);
 			shine = 0.45;

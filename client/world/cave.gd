@@ -7,7 +7,7 @@ extends Node3D
 const LOOKS: Array[Dictionary] = [
 	{"mid": Color("a56a49"), "dark": Color("6e402d"), "pale": Color("c99a70"), "ground": Color("ad805c")},
 	{"mid": Color("7fa9be"), "dark": Color("2f5a73"), "pale": Color("cfdfe6"), "ground": Color("c4d0d8")},
-	{"mid": Color("936349"), "dark": Color("5b3a2c"), "pale": Color("b79679"), "ground": Color("8a6a50")},
+	{"mid": Color("936349"), "dark": Color("5b3a2c"), "pale": Color("b79679"), "ground": Color("ad805c")},
 	{"mid": Color("5d5751"), "dark": Color("35312e"), "pale": Color("847b70"), "ground": Color("7a756e")},
 ]
 const LINE := Color("8f8a7c")
@@ -111,12 +111,13 @@ func _dress(holder_node: Node3D, about: Dictionary) -> void:
 ## The safety line, with small green markers to feel your way out by.
 func _hang(holder_node: Node3D, about: Dictionary) -> void:
 	var points: PackedVector3Array = about.line
+	var day: PackedFloat32Array = about.line_day
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in points.size() - 1:
-		_rod(st, points[i], points[i + 1], 0.006)
+		_rod(st, points[i], points[i + 1], 0.006, day[i], day[i + 1])
 	for i in points.size():
-		_rod(st, points[i], points[i] - about.line_normals[i] * 0.18, 0.012)
+		_rod(st, points[i], points[i] - about.line_normals[i] * 0.18, 0.012, day[i], day[i])
 	var cord := ShaderMaterial.new()
 	cord.shader = line_shader
 	cord.set_shader_parameter("cord", LINE)
@@ -147,7 +148,7 @@ func _hang(holder_node: Node3D, about: Dictionary) -> void:
 	holder_node.add_child(many)
 
 
-func _rod(st: SurfaceTool, a: Vector3, b: Vector3, thick: float) -> void:
+func _rod(st: SurfaceTool, a: Vector3, b: Vector3, thick: float, day_a: float, day_b: float) -> void:
 	var along := (b - a).normalized()
 	var u := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT).normalized()
 	var v := along.cross(u)
@@ -156,4 +157,5 @@ func _rod(st: SurfaceTool, a: Vector3, b: Vector3, thick: float) -> void:
 		var q := u * cos((k + 1) * TAU / 5.0) + v * sin((k + 1) * TAU / 5.0)
 		for corner: Array in [[a, p], [b, q], [a, q], [a, p], [b, p], [b, q]]:
 			st.set_normal(corner[1])
+			st.set_color(Color(day_a if corner[0] == a else day_b, 0.0, 0.0))
 			st.add_vertex(corner[0] + corner[1] * thick)
