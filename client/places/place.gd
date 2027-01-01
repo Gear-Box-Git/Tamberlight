@@ -20,6 +20,10 @@ const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as p
 const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
 const LAMP_SHADOWS: Array[int] = [0, 2, 4, 6]  ## How many of the place's shadow lamps cast one: those nearest the eye.
 const MORE_SHADOWS := 2  ## Extra lamps that cast shadows on Ultra,
+const DRIFTING := 6  ## Frames of moving before a place's reflections wait for it to stop.
+const DRIFT_NEAR := 100.0
+const FLOOD := 25.0  ## An outdoor spotlight that reaches this far, in metres, lights a pad or a yard,
+const FLOOD_SHADOWS: Array[int] = [0, 1, 2, 4]  ## and at night, when the Sun draws none, this many of them may cast shadows.
 const MORE_NEAR := 8.0  ## if the eye is no further than this outside their light: most are in some other room.
 const SHUT_LAYER := 8  ## The same for the furniture of rooms without shadow lamps, such as Flat 07 in its hangar. See _layer.
 const OWN_HEAD_LAYER := 0x80000  ## As in PersonRig.
@@ -45,6 +49,10 @@ var _groups: Dictionary = {}
 var _clutter: Array = []  # [node, its distance at High]
 var _lamps: Array = []  # [lamp, may cast a shadow], strongest first
 var _shadow_level := 2
+var _was_at := Transform3D.IDENTITY
+var _drift := 0  # frames it has been moving, more or less
+var _resting := false  # its probes wait for it to stop
+var _night := 0.0  # 1 when the Sun is down
 var _shadows_from := Vector3.INF  # Where the eye was when the shadow lamps were last chosen.
 var _reflections: Array[ReflectionProbe] = []
 var _inside: Array[Node3D] = []  # everything in its rooms, for show_inside
@@ -159,8 +167,28 @@ func run_to(seconds: float, eye: Vector3) -> void:
 	if residents and residents.visible:
 		residents.run_to(seconds, eye)
 	var here := global_transform.affine_inverse() * eye if is_inside_tree() else eye
+	if is_inside_tree():
+		_rest_reflections(here)
 	if not _shadows_from.is_finite() or here.distance_squared_to(_shadows_from) > 4.0:
 		_choose_shadows(here)
+
+
+## Godot draws a probe's six sides again each time it has moved. A place that drifts past, seen from a ship that is measured
+## from something else, would do that all the time. So its probes keep their own light but draw nothing until it rests, or
+## somebody is near enough to see what they show. One jump, as when everything is moved nearer the middle of the world,
+## does not count.
+func _rest_reflections(eye: Vector3) -> void:
+	_drift = mini(_drift + 1, DRIFTING * 2) if global_transform != _was_at else maxi(_drift - 1, 0)
+	_was_at = global_transform
+	var rest := _resting
+	if _drift >= DRIFTING:
+		rest = not _reflections.any(func(p: ReflectionProbe) -> bool: return eye.distance_to(p.position) < p.size.length() * 0.5 + DRIFT_NEAR)
+	elif _drift == 0:
+		rest = false
+	if rest != _resting:
+		_resting = rest
+		for p in _reflections:
+			p.cull_mask = 0 if rest else 0xFFFFF
 
 
 ## Graphics settings, each 0 Low, 1 Medium, 2 High, 3 Ultra. High is the look the places were made for.
@@ -178,19 +206,47 @@ func set_quality(shadows: int, lighting: int, detail: int) -> void:
 		p.max_distance = [60.0, 200.0, 400.0, 800.0][lighting]
 
 
+## Tells the place how dark it is outside, from 0 by day to 1 at night. Its floodlights' shadows come and go with it.
+func set_night(dark: float) -> void:
+	if is_equal_approx(dark, _night) or not is_built:
+		return
+	var turned := (dark > 0.0) != (_night > 0.0)
+	_night = dark
+	for l: Array in _lamps:
+		if _is_flood(l[0]):
+			l[0].shadow_opacity = dark
+	if turned:
+		_choose_shadows(_shadows_from)
+
+
+func _is_flood(l: Light3D) -> bool:
+	return l is SpotLight3D and l.spot_range >= FLOOD and not _indoors(l.position)
+
+
+## Where a lamp matters most: what a floodlight lights is far from its mast.
+func _shines_on(l: Light3D) -> Vector3:
+	return l.position - l.basis.z * l.spot_range * 0.5 if _is_flood(l) else l.position
+
+
 ## Shadows cost the most of all lamps' work, so only the lamps nearest the eye cast them.
 func _choose_shadows(eye: Vector3) -> void:
 	_shadows_from = eye
 	var left := LAMP_SHADOWS[_shadow_level]
 	var more := MORE_SHADOWS if _shadow_level > 2 else 0
+	var floods := FLOOD_SHADOWS[_shadow_level] if _night > 0.0 else 0
 	var near := _lamps.duplicate()
 	if eye.is_finite():
 		near.sort_custom(func(a: Array, b: Array) -> bool:
-			return eye.distance_squared_to(a[0].position) < eye.distance_squared_to(b[0].position))
+			return eye.distance_squared_to(_shines_on(a[0])) < eye.distance_squared_to(_shines_on(b[0])))
 	for l: Array in near:
 		var on: bool = l[1] and left > 0
 		if on:
 			left -= 1
+		elif not l[1] and _is_flood(l[0]):  # by day its shadows would only be a cost: the Sun outshines them
+			on = floods > 0 and left > 0
+			if on:
+				floods -= 1
+				left -= 1
 		elif not l[1] and more > 0 and (not eye.is_finite() or eye.distance_to(l[0].position) < _reach(l[0]) + MORE_NEAR):
 			on = true
 			more -= 1

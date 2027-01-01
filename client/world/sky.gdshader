@@ -76,33 +76,190 @@ float fbm(vec3 p, float octaves, float w) {
 	return s / all;
 }
 
+// Value noise with its slope: x is the value, yzw the gradient. One read.
+vec4 noised(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = p - i;
+	vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+	float a = hash3(i);
+	float b = hash3(i + vec3(1, 0, 0));
+	float c = hash3(i + vec3(0, 1, 0));
+	float d = hash3(i + vec3(1, 1, 0));
+	float e = hash3(i + vec3(0, 0, 1));
+	float g = hash3(i + vec3(1, 0, 1));
+	float h = hash3(i + vec3(0, 1, 1));
+	float k = hash3(i + vec3(1, 1, 1));
+	float k1 = b - a;
+	float k2 = c - a;
+	float k3 = e - a;
+	float k4 = a - b - c + d;
+	float k5 = a - c - e + h;
+	float k6 = a - b - e + g;
+	float k7 = -a + b + c - d + e - g - h + k;
+	return vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z,
+		du * (vec3(k1, k2, k3) + vec3(k4, k5, k6) * u.yzx + vec3(k6, k4, k5) * u.zxy + k7 * u.yzx * u.zxy));
+}
+
+// Stirs p along the sphere by a curl of noise, which winds eddies without smearing them. `size` is the
+// noise cells per unit of p; eddies finer than the pixel footprint `w` fade out without a read.
+vec3 stir(vec3 p, float size, float amount, float w, out float value) {
+	float keep = clamp(1.6 - 1.4 * w * size, 0.0, 1.0);
+	value = 0.5;
+	if (keep <= 0.0) {
+		return p;
+	}
+	vec3 stretch = vec3(size, size * 1.7, size);
+	vec4 n = noised(p * stretch + size);
+	value = mix(0.5, n.x, keep);
+	return normalize(p + cross(p, n.yzw * stretch) * (amount * keep / (size * size)));
+}
+
+// Her belts and zones from south to north, by the y of the northern edge: how far from the light
+// colour to the dark, a tint, and how roughly the winds shear there.
+const int BANDS = 19;
+const float BAND_TOP[19] = {-0.80, -0.69, -0.64, -0.55, -0.46, -0.425, -0.31, -0.215, -0.095, 0.075, 0.185, 0.235, 0.275, 0.405, 0.47, 0.585, 0.665, 0.775, 1.5};
+const vec4 BAND_LOOK[19] = {
+	vec4(0.50, 0.88, 0.95, 1.01), // dusky south
+	vec4(0.12, 0.96, 0.99, 1.02),
+	vec4(0.70, 0.99, 0.95, 0.90),
+	vec4(0.05, 1.04, 1.03, 0.98),
+	vec4(0.45, 0.86, 0.94, 1.03), // cool belt
+	vec4(0.10, 1.02, 1.02, 1.00),
+	vec4(0.42, 1.05, 0.98, 0.84), // ochre
+	vec4(-0.10, 1.05, 1.05, 1.03),
+	vec4(0.92, 1.01, 0.94, 0.90), // south equatorial belt, rust
+	vec4(-0.12, 1.09, 1.07, 1.00), // equator, cream
+	vec4(0.82, 1.02, 0.94, 0.88), // north equatorial belt
+	vec4(0.35, 1.03, 0.97, 0.90),
+	vec4(0.75, 1.02, 0.92, 0.86),
+	vec4(0.00, 0.98, 1.01, 1.05), // pale grey zone
+	vec4(0.60, 1.05, 0.96, 0.82),
+	vec4(0.10, 1.03, 1.02, 0.97),
+	vec4(0.55, 0.88, 0.93, 1.00),
+	vec4(0.18, 0.95, 0.98, 1.01),
+	vec4(0.55, 0.84, 0.91, 1.01) // dusky north
+};
+const float BAND_SHEAR[19] = {0.5, 0.4, 0.7, 0.3, 0.8, 0.4, 0.6, 0.35, 1.0, 0.45, 1.0, 0.7, 0.9, 0.25, 0.7, 0.35, 0.8, 0.5, 0.6};
+
+// Ovals: y, longitude, half length, half height.
+const vec4 STORMS[5] = {vec4(-0.265, 1.85, 0.135, 0.062), vec4(0.33, 2.7, 0.07, 0.036), vec4(-0.505, 1.25, 0.05, 0.03),
+	vec4(-0.505, 4.4, 0.036, 0.022), vec4(0.52, 5.5, 0.055, 0.026)};
+const vec3 STORM_LOOK[5] = {vec3(0.88, 0.61, 0.47), vec3(1.09, 1.08, 1.04), vec3(1.08, 1.08, 1.06), vec3(1.07, 1.07, 1.06), vec3(0.80, 0.68, 0.58)};
+
 // n: body-frame normal, y along the pole. w: pixel footprint on the unit sphere.
 vec3 ondra_surface(vec3 n, float w, bool cheap) {
-	float lat = n.y;
 	if (cheap) {
-		return mix(ondra_light, ondra_dark, 0.45);
+		return mix(ondra_light, ondra_dark, 0.36);
 	}
 	// Finer swirls on the way down to her.
-	float more = 3.0 * smoothstep(0.0016, 0.0006, w);
-	// Squeezing x and z against y draws the turbulence out along the winds.
-	float swirl = fbm(vec3(n.xz * 3.5, lat * 9.0).xzy, float(cloud_octaves - 1) + more, w * 9.0) - 0.5;
-	vec3 q = vec3(n.x * 5.0, lat * 34.0 + swirl * 9.0, n.z * 5.0);
-	float streak = fbm(q, float(cloud_octaves) + more, w * 34.0) - 0.5;
-	float l = lat + swirl * 0.085 + streak * 0.055;
-	float broad = noise1(l * 7.0 + 3.7) * 0.62 + noise1(l * 17.0 + 11.0) * 0.38;
-	float fine = mix(0.5, noise1(l * 85.0 + streak * 3.0), clamp(1.5 - w * 85.0, 0.0, 1.0));
-	float d = smoothstep(0.22, 0.82, broad + streak * 0.55 + (fine - 0.5) * 0.16);
-	vec3 c = mix(ondra_light, ondra_dark, d * 0.62);
-	// Thin cloud edges drawn out along the winds, sharp on one side as they shear past each other.
-	vec3 e = vec3(n.x * 2.4, lat * 74.0 + swirl * 5.0, n.z * 2.4);
-	float edges = fbm(e, float(cloud_octaves - 1) + more, w * 74.0) + streak * 0.22;
-	float sharp = max(0.02, w * 9.0);
-	float sheets = smoothstep(0.47 - sharp, 0.47 + sharp, edges) * (1.0 - smoothstep(0.47, 0.72, edges));
-	c *= 1.07 - 0.25 * sheets;
+	float near = smoothstep(0.0016, 0.0006, w);
+
+	// How rough the winds are here.
+	float rough = BAND_SHEAR[0];
+	for (int i = 1; i < BANDS; i++) {
+		rough = mix(rough, BAND_SHEAR[i], smoothstep(BAND_TOP[i - 1] - 0.035, BAND_TOP[i - 1] + 0.035, n.y));
+	}
+
+	// Storms turn the air about them, and churn it in their wake.
+	vec3 p = n;
+	float oval = 0.0;
+	float collar = 0.0;
+	vec3 oval_look = vec3(1.0);
+	vec2 oval_at = vec2(0.0);
+	for (int i = 0; i < 5; i++) {
+		vec4 s = STORMS[i];
+		float ring = sqrt(1.0 - s.x * s.x);
+		vec3 c = vec3(cos(s.y) * ring, s.x, sin(s.y) * ring);
+		if (dot(n, c) < 0.75) {
+			continue;
+		}
+		vec3 east = vec3(-c.z, 0.0, c.x) / ring;
+		vec2 at = vec2(dot(n - c, east) / s.z, dot(n - c, cross(east, c)) / s.w);
+		float d2 = dot(at, at);
+		float down = -at.x * sign(s.x + 0.1);
+		float wake = exp(-at.y * at.y * 0.35) * smoothstep(0.7, 1.8, down) * (1.0 - smoothstep(2.0, 7.0, down));
+		rough += 1.5 * wake + 0.5 * exp(-d2 * 0.4);
+		// A turn about the middle, strongest just inside the rim.
+		float turn = 1.3 * exp(-d2 * 1.1) * sign(-s.x);
+		p = p * cos(turn) + cross(c, p) * sin(turn) + c * dot(c, p) * (1.0 - cos(turn));
+		if (d2 < 4.0) {
+			float soft = max(0.13, 2.0 * w / s.w);
+			float inside = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, sqrt(d2));
+			oval = inside;
+			oval_look = STORM_LOOK[i];
+			oval_at = at;
+			collar = exp(-pow((sqrt(d2) - 1.35) / 0.28, 2.0));
+		}
+	}
+
+	// Three sizes of eddy, each carried round by the one before.
+	float big;
+	float mid;
+	float small;
+	float unused;
+	vec3 a = stir(p, 5.5, 0.05 + 0.07 * rough, w, big);
+	vec3 b = stir(a, 15.0, 0.08 + 0.26 * rough, w, mid);
+	vec3 e = stir(b, 41.0, 0.12 + 0.34 * rough, w, small);
+	if (near > 0.0) {
+		e = stir(e, 120.0, 0.45 * near, w, unused);
+	}
+	// Grain, which also frays the edges of the bands.
+	float speck_keep = clamp(1.5 - w * 95.0, 0.0, 1.0);
+	float speck = speck_keep > 0.0 ? (noise3(e * vec3(70.0, 105.0, 70.0)) - 0.5) * speck_keep : 0.0;
+	float l = e.y + (big - 0.5) * 0.014 + speck * 0.006;
+
+	float soft = max(0.0045, w * 1.1);
+	vec4 band = BAND_LOOK[0];
+	for (int i = 1; i < BANDS; i++) {
+		band = mix(band, BAND_LOOK[i], smoothstep(BAND_TOP[i - 1] - soft, BAND_TOP[i - 1] + soft, l));
+	}
+	// Broad patches, so no band is one colour all the way round.
+	float patches = fbm(b * vec3(7.0, 12.0, 7.0), 3.0, w * 12.0) - 0.5;
+	// A few faint lanes within the wide bands.
+	float lanes = noise1(l * 31.0 + 5.3) - 0.5;
+	lanes *= clamp(1.6 - w * 45.0, 0.0, 1.0);
+	vec3 col = mix(ondra_light, ondra_dark, clamp(band.x + patches * 0.55 + lanes * 0.34, -0.2, 1.0)) * band.yzw;
+
+	// Churned cloud: bright heads and dark gaps, most where the winds shear.
+	float churn = (small - 0.5) * 0.9 + (mid - 0.5) * 0.5 + speck * 1.4;
+	col *= 1.0 + churn * (0.10 + 0.17 * rough);
+
+	// Dark blue-grey festoons trail from the equator's edges, leaning with the wind.
+	float h = min(l + 0.095, 0.075 - l);
+	if (h > -0.012 && h < 0.07) {
+		float lean = h * (l > -0.01 ? 4.0 : -3.0) + (mid - 0.5) * 0.2;
+		vec2 xz = vec2(cos(lean) * e.x - sin(lean) * e.z, sin(lean) * e.x + cos(lean) * e.z);
+		float plume = noise3(vec3(xz * 14.0, l > -0.01 ? 3.0 : 9.0));
+		float reach = smoothstep(-0.012, 0.004, h) * (1.0 - smoothstep(0.014, 0.07, h));
+		float there = smoothstep(0.55, 0.72, plume + churn * 0.18) * reach;
+		col = mix(col, ondra_dark * vec3(0.68, 0.77, 0.90), there * (l > -0.01 ? 0.85 : 0.55) * clamp(1.8 - w * 60.0, 0.4, 1.0));
+	}
+
+	if (oval > 0.0 || collar > 0.0) {
+		// A pale hollow round it, which the belt cannot cross.
+		col = mix(col, ondra_light * vec3(1.07, 1.06, 1.04), collar * 0.55);
+		float r = length(oval_at);
+		// Wound lanes inside, paler or darker toward the eye.
+		float wound = noise1(r * 5.0 + churn * 2.5) - 0.5;
+		vec3 inner = ondra_light * oval_look * (1.0 + wound * 0.16 + churn * 0.3 - 0.27 * exp(-pow((r - 0.84) / 0.15, 2.0)));
+		col = mix(col, inner, oval * 0.94);
+	}
+
 	// Up close the wide bands alone look empty.
-	c *= 1.0 + 0.9 * (fbm(q * 9.0 + swirl * 20.0, 5.0, w * 306.0) - 0.5) * smoothstep(0.0012, 0.0002, w);
-	c *= 0.93 + 0.34 * streak + 0.1 * (fine - 0.5);
-	return mix(c, c * vec3(0.86, 0.87, 0.90), smoothstep(0.72, 1.0, abs(lat)));
+	float close = smoothstep(0.0012, 0.0002, w);
+	if (close > 0.0) {
+		col *= 1.0 + 0.32 * close * (fbm(e * vec3(190.0, 260.0, 190.0), 4.0, w * 260.0) - 0.5) * 2.0;
+	}
+
+	// Toward the poles the bands sink under a dim, bluish haze, mottled with small storms.
+	float polar = smoothstep(0.66, 0.95, abs(n.y) + (big - 0.5) * 0.12);
+	if (polar > 0.0) {
+		vec3 haze = mix(ondra_light, ondra_dark, 0.48) * vec3(0.84, 0.90, 0.99);
+		haze *= 1.0 + (mid - 0.5) * 0.34 + (small - 0.5) * 0.24 + patches * 0.35 + lanes * 0.12;
+		col = mix(col, haze, polar * 0.76);
+	}
+	return col;
 }
 
 // Optical depth of the rings at radius r, blurred to a footprint of w.
@@ -251,12 +408,14 @@ void sky() {
 		// To where the ray meets her, which is much nearer than her middle when flying low.
 		float reach = px * max(oc_t - depth_in, 1e-4);
 		vec3 surf = ondra_surface(b, reach / ondra_radius / max(ndv, 0.15), cheap);
-		surf = mix(surf, vec3(0.62, 0.55, 0.47), 0.45 * pow(1.0 - ndv, 4.0));
+		// The limb sinks into her high haze.
+		surf = mix(surf, vec3(0.62, 0.55, 0.47), 0.6 * pow(1.0 - ndv, 3.5));
 		vec3 oc = surf * sun_color * (sun_lit * (0.72 + 0.28 * ndv) + 0.0006);
-		col = mix(col, oc, clamp((ondra_radius - q) / w + 0.5, 0.0, 1.0));
+		float soft = max(w, ondra_radius * 0.004);
+		col = mix(col, oc, clamp((ondra_radius - q) / soft + 0.5, 0.0, 1.0));
 		// Thin haze shell outside the hard edge
 		float shell = max(q - ondra_radius, 0.0) / 0.006;
-		col += step(ondra_radius, q) * exp(-shell) * 0.10 * sun_color * ondra_light * smoothstep(-0.2, 0.3, ndl);
+		col += smoothstep(-0.5, 0.5, (q - ondra_radius) / soft) * exp(-shell) * 0.10 * sun_color * ondra_light * smoothstep(-0.2, 0.3, ndl);
 	}
 	if (ring_front) {
 		col = mix(col, ring_col, ring_a);

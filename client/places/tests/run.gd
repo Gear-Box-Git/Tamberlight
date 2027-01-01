@@ -21,6 +21,8 @@ func _initialize() -> void:
 	_ring()
 	_shades()
 	_glows()
+	_floods()
+	_drifting()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -186,3 +188,43 @@ func _round(file: String, r: Dictionary) -> void:
 	check(step < (r.speed + 0.05) * DT, "%s jumps %.2f m" % [who, step])
 	check(turn < 6.0 * DT, "%s turns %.0f degrees at once" % [who, rad_to_deg(turn)])
 	check(slide < 0.6, "%s slides at %.2f m/s" % [who, slide])
+
+
+## At night the two big lamps over a pad give what stands on it a shadow. By day they would only be a cost.
+func _floods() -> void:
+	var p := Place.new()
+	p.place = "vantry"
+	root.add_child(p)
+	var casting := func(level: int, dark: float) -> Array:
+		p.set_quality(level, level, level)
+		p.set_night(dark)
+		p._choose_shadows(Vector3(-10.0, 1.7, 0.0))
+		return p._lamps.filter(func(l: Array) -> bool: return p._is_flood(l[0]) and l[0].shadow_enabled).map(func(l: Array) -> Vector3: return l[0].position)
+	check(p._lamps.filter(func(l: Array) -> bool: return p._is_flood(l[0])).size() == 8, "Vantry has 8 floodlights")
+	for level in 4:
+		check(casting.call(level, 0.0).is_empty(), "no floodlight draws shadows by day at level %d" % level)
+		check(casting.call(level, 1.0).size() == Place.FLOOD_SHADOWS[level], "%d floodlights draw shadows at night at level %d" % [Place.FLOOD_SHADOWS[level], level])
+	check(casting.call(2, 1.0).all(func(at: Vector3) -> bool: return absf(at.z) < 30.0), "they are the lamps of the pad the eye is on")
+	p.free()
+
+
+func _drifting() -> void:
+	var p := Place.new()
+	p.place = "vantry"
+	root.add_child(p)
+	var drawn := func() -> bool: return p._reflections.all(func(r: ReflectionProbe) -> bool: return r.cull_mask != 0)
+	var drift := func(frames: int, eye: Vector3) -> void:
+		for i in frames:
+			p.position.x += 1.0
+			p.run_to(0.0, p.to_global(eye))
+	check(not p._reflections.is_empty(), "Vantry has reflections")
+	drift.call(1, Vector3(0, 900, 3000))
+	check(drawn.call(), "one jump leaves a place's reflections alone")
+	drift.call(20, Vector3(0, 2, 0))
+	check(drawn.call(), "nor does anything change for somebody standing there")
+	drift.call(20, Vector3(0, 900, 3000))
+	check(not drawn.call(), "a place drifting by far off does not draw its reflections again every frame")
+	for i in 20:
+		p.run_to(0.0, p.to_global(Vector3(0, 900, 3000)))
+	check(drawn.call(), "at rest it has them again")
+	p.free()

@@ -883,6 +883,50 @@ func _out_of_sight(m: ShipModel) -> void:
 		_ok(n.visible, "%s is back for someone outside" % n.name)
 
 
+## A landed ship darkens the ground under her. In flight, with the gear up, there is no patch.
+func _on_the_ground(m: ShipModel) -> void:
+	if not m._movers.has(&"gear"):
+		return
+	var d := m._ground_shade
+	_ok(d != null, "no ground_shade.png or no row in ground_shades.json: run art/ships/ground_shade.py")
+	if d == null:
+		return
+	var box: AABB = m.data.box
+	_ok(d.size.x > box.size.x and d.size.z > box.size.z, "the dark patch is smaller than the ship")
+	m.apply_visible({"gear": 1.0}, 0.0)
+	_ok(d.visible and d.modulate.a > 0.5, "a landed ship leaves the ground under her bright")
+	m.apply_visible({"gear": 0.0}, 0.0)
+	_ok(not d.visible, "the dark patch flies along with the gear up")
+
+
+## Reflections see the rooms with their lamps, from a place where nothing is in the way. Under way they see plain boxes,
+## because Godot takes them again whenever the ship has moved.
+func _mirrors(m: ShipModel) -> void:
+	if _json.rooms.is_empty():
+		return
+	m.set_quality(2, 2, 2)
+	m.set_aboard(true)
+	var all := m._probes + [m._all_rooms]
+	var sees := func(layer: int) -> bool: return all.all(func(p: ReflectionProbe) -> bool: return p.cull_mask == layer)
+	_ok(m._probes.size() == m.data.rooms.size(), "rooms without reflections of their own on High")
+	for i in m._lamps.size():
+		_ok(m._lamp_room[i] < 0 or m._lamps[i].layers & ShipModel.INSIDE_LAYER != 0, "the mirrors leave out lamp %d" % i)
+	_ok(all.all(func(p: ReflectionProbe) -> bool: return AABB(-p.size * 0.5, p.size).has_point(p.origin_offset)), "a reflection taken from outside its room")
+	for i in ShipModel.STILL + 1:
+		m._look_round()
+	_ok(sees.call(ShipModel.INSIDE_LAYER), "a ship at rest has no real reflections")
+	m.position.z -= 1.0
+	m.force_update_transform()
+	_ok(sees.call(ShipModel.STAND_IN_LAYER), "a flying ship draws all her rooms again for the mirrors")
+	for i in ShipModel.STILL + 1:
+		m._look_round()
+	_ok(sees.call(ShipModel.INSIDE_LAYER), "no real reflections after a flight")
+	m.set_aboard(false)
+	_ok(m._all_rooms.cull_mask == ShipModel.STAND_IN_LAYER, "a ship seen from outside draws her rooms for mirrors nobody sees")
+	_ok(m.find_children("StandIn_*", "MeshInstance3D", true, false).all(func(s: MeshInstance3D) -> bool: return s.layers & 0xFFFFF == 0), "a camera can see the plain boxes")
+	m.position.z += 1.0
+
+
 func _quality(m: ShipModel) -> void:
 	root.add_child(m)
 	var camera := Camera3D.new()
@@ -891,6 +935,8 @@ func _quality(m: ShipModel) -> void:
 	_out_of_sight(m)
 	_far_shadows(m)
 	_folded(m)
+	_mirrors(m)
+	_on_the_ground(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:
@@ -920,7 +966,7 @@ func _quality(m: ShipModel) -> void:
 			var probes := 0
 			for n in m.get_children():
 				probes += int(n is ReflectionProbe and not n.is_queued_for_deletion())
-			_ok(probes == (_json.rooms.size() if q == 3 and aboard else 0) + int(not _json.rooms.is_empty()), "%d reflection probes at level %d" % [probes, q])
+			_ok(probes == (_json.rooms.size() if q >= 2 and aboard else 0) + int(not _json.rooms.is_empty()), "%d reflection probes at level %d" % [probes, q])
 		# small fittings reach further at each level, 0 meaning any distance
 		for n: GeometryInstance3D in m.find_children("small_*", "GeometryInstance3D", true, false):
 			var reach := INF if n.visibility_range_end == 0.0 else n.visibility_range_end
@@ -951,7 +997,7 @@ func _own_hull(m: ShipModel) -> void:
 		_ok(g.layers & (ShipModel.OUTSIDE_LAYER | ShipModel.DETAIL_LAYER | ShipModel.SHADE_LAYER) != 0, "%s is not with the rest of the world" % g.name)
 	m.set_aboard(true)
 	for g: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
-		_ok(g.layers & ~skip == 0 or g in m._shades, "%s shows in a camera that leaves out its own ship" % g.name)
+		_ok(g.layers & 0xFFFFF & ~skip == 0 or g in m._shades, "%s shows in a camera that leaves out its own ship" % g.name)
 	_ok(m._near_shades > 0 and m._shades.slice(0, m._near_shades).all(func(s: GeometryInstance3D) -> bool: return s.is_visible_in_tree() and s.layers == ShipModel.SHADE_LAYER), "a hangar's lamps have no plain hull to draw the shadow of while you are aboard")
 	for g: GeometryInstance3D in outside:
 		if not m._levels[0].is_ancestor_of(g):  # the plainer outsides only hold the plain shadows now
