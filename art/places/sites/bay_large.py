@@ -1503,7 +1503,7 @@ def front(p, m, low):
         m.box("steel_dark", (2.4, 0.3, 0.6), (x, h + 0.12, f - 0.28), bevel=0.05)
         m.box("lamp_cool", (2.1, 0.02, 0.4), (x, h - 0.045, f - 0.3), bevel=0)
     m.box("steel_dark", (2 * w, 0.5, 1.0), (0, -0.26, f - 0.5), bevel=0.04)  # lip
-    m.box("hull_orange", (2 * w, 0.5, 0.06), (0, -0.28, f - 1.0), bevel=0.01)
+    m.box("orange", (2 * w, 0.5, 0.06), (0, -0.28, f - 1.0), bevel=0.01)
     for k in range(31):
         m.slab("yellow" if k % 2 else "black", -31 + 2 * k, -29 + 2 * k, -0.01, 0.001, f - 0.8, f - 0.3, bevel=0)
         if k % 3 == 0:

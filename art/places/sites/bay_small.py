@@ -388,11 +388,11 @@ def hull(p):
     fw = f - 0.07
     m.slab("hull_white", -14.69, 14.69, h + e - 0.02, y1 + 0.03, fw, f, bevel=0)
     m.slab("hull_white", -14.69, 14.69, y1 - 0.01, y1 + 0.03, f, f + 0.34, bevel=0)
-    m.slab("hull_orange", -w - e, w + e, h, h + e, f - 0.45, f + 0.1, bevel=0.08)
+    m.slab("orange", -w - e, w + e, h, h + e, f - 0.45, f + 0.1, bevel=0.08)
     for s in (-1, 1):
         m.slab("hull_white", *sorted((s * (w + e - 0.02), s * 14.69)), y0 - 0.03, h + e, fw, f, bevel=0)
         m.slab("hull_white", *sorted((s * 14.64, s * 14.69)), y0 - 0.03, y1 + 0.02, f, f + 0.34, bevel=0)
-        m.slab("hull_orange", *sorted((s * w, s * (w + e))), -0.2, h + e, f - 0.45, f + 0.1, bevel=0.08)
+        m.slab("orange", *sorted((s * w, s * (w + e))), -0.2, h + e, f - 0.45, f + 0.1, bevel=0.08)
         m.slab("steel_dark", *sorted((s * (w + e), s * (w + e + 0.18))), -0.2, h + e, f - 0.25, f, bevel=0.04)
         p.collide((e, h + e, 0.45), (s * (w + e / 2), (h + e) / 2, f - 0.225))
         for k in range(7):
@@ -412,7 +412,7 @@ def hull(p):
         m.box("lamp_cool", (1.1, 0.02, 0.28), (x, h + 0.295, f - 0.6), bevel=0)
     # sill: a dark nose with a bright edge, lit red and green at the ends
     m.slab("steel_dark", -w - e, w + e, -0.75, -0.16, f - 0.42, f + 0.05, bevel=0.06)
-    m.slab("hull_orange", -w - e, w + e, -0.58, -0.34, f - 0.47, f - 0.4, bevel=0.02)
+    m.slab("orange", -w - e, w + e, -0.58, -0.34, f - 0.47, f - 0.4, bevel=0.02)
     for x in range(-9, 10, 3):
         m.box("hull_grey", (0.4, 0.9, 0.34), (x, -1.15, f - 0.15), bevel=0.06)
     for s in (-1, 1):

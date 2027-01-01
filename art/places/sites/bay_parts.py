@@ -160,11 +160,11 @@ def portal(m, b):
     f, j, zb = b.front, b.jamb, -b.z - 0.3
     top = b.h + 1.0
     for s in (-1, 1):
-        m.slab("hull_orange", *sorted((s * b.door_w, s * (j + 0.5))), -1.6, top, f, f + 0.3, bevel=0.04)
+        m.slab("orange", *sorted((s * b.door_w, s * (j + 0.5))), -1.6, top, f, f + 0.3, bevel=0.04)
         m.slab("hull_grey", *sorted((s * j, s * (j + 0.5))), -1.6, top, f + 0.3, zb, bevel=0)
         if j > b.x + 0.1:  # the pocket stands out past the room: close its back
             m.slab("hull_grey", *sorted((s * b.x, s * (j + 0.5))), -1.6, top, zb, zb + 0.3, bevel=0)
-    m.slab("hull_orange", -b.door_w, b.door_w, b.door_h, top, f, f + 0.3, bevel=0.04)
+    m.slab("orange", -b.door_w, b.door_w, b.door_h, top, f, f + 0.3, bevel=0.04)
     m.slab("hull_grey", -j - 0.5, j + 0.5, top - 0.4, top, f + 0.3, zb, bevel=0)
     m.slab("hull_dark", -j, j, -1.6, -0.04, f, zb, bevel=0)
     m.slab("steel", -j, j, -0.04, 0.012, f, -b.z, bevel=0)
