@@ -339,7 +339,7 @@ fn the_wheel_of_corrin_ring_is_solid_to_people_and_ships() {
     };
     let mut met = 0;
     for k in 0..12 {
-        let (s, c) = (f64::from(k) * 0.5236).sin_cos();
+        let (s, c) = (f64::from(k) * std::f64::consts::FRAC_PI_6).sin_cos();
         let rim = DVec3::new(c * 216.0, 0.0, s * 216.0);
         for from in [rim + DVec3::Y * 25.0, rim - DVec3::Y * 25.0, rim * 1.12] {
             let least = std::cell::Cell::new(f64::MAX);

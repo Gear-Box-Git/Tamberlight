@@ -159,7 +159,11 @@ func _take(w: PackedStringArray) -> void:
 		part.position = eye
 	var quiet := 0
 	var rounds := 0
-	while quiet < 4 and rounds < 20000:
+	var waited := Time.get_ticks_msec()
+	while quiet < 4:
+		if Time.get_ticks_msec() - waited > 90000:
+			print("WRONG: the ground of %s was not finished, so its picture shows less than the game" % w[0])
+			break
 		rounds += 1
 		for part: Node3D in [world, caves, belt]:
 			part.set_view(frame, at[0], at[1], at[2], seconds)
