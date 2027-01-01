@@ -5,6 +5,7 @@ use glam::{DQuat, DVec3};
 use std::f32::consts::TAU;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
+    clothes::ClothesAction,
     fight::{BuildFrom, FightAction},
     deal::DealAsk,
     make::MakeAsk,
@@ -385,6 +386,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Story(StoryAsk::Talk { who: key } | StoryAsk::Choose { option: key } | StoryAsk::Follow { story: key }) => key.len() <= MAX_LABEL,
         Action::Story(StoryAsk::Look) => true,
         Action::Make(ask) => make_ok(ask),
+        Action::Clothes(ask) => clothes_ok(ask),
         _ => true,
     }
 }
@@ -399,6 +401,16 @@ fn make_ok(ask: &MakeAsk) -> bool {
         MakeAsk::Claim { name, heading } => name.len() <= MAX_POINT && heading.is_finite(),
         MakeAsk::Rename { name } => name.len() <= MAX_POINT,
         _ => true,
+    }
+}
+
+/// There is at most one thing of each kind, so only the names can be long.
+fn clothes_ok(ask: &ClothesAction) -> bool {
+    let key = |s: &str| s.len() <= MAX_POINT;
+    match ask {
+        ClothesAction::Browse { point, .. } => key(point),
+        ClothesAction::Buy { point, id, .. } => key(point) && key(id),
+        ClothesAction::Wear { outfit } => outfit.worn.values().all(|w| key(&w.id)),
     }
 }
 
@@ -447,6 +459,22 @@ fn social_ok(ask: &SocialAsk) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_of_clothes_are_kept_short() {
+        use tl_core::clothes::{Kind, Outfit, Worn};
+        for (n, fits) in [(MAX_POINT, true), (MAX_POINT + 1, false)] {
+            let long = "x".repeat(n);
+            let worn = [(Kind::Shirt, Worn { id: long.clone(), colour: 255 })].into();
+            for ask in [
+                ClothesAction::Browse { target: EntityId(1), point: long.clone() },
+                ClothesAction::Buy { target: EntityId(1), point: "term_outfitter".into(), id: long.clone() },
+                ClothesAction::Wear { outfit: Outfit { on: true, worn } },
+            ] {
+                assert_eq!(sizes_ok(&Action::Clothes(ask.clone())), fits, "{ask:?}");
+            }
+        }
+    }
 
     #[test]
     fn oversized_fight_requests_are_refused() {

@@ -6,6 +6,7 @@ impl<S: Storage> Game<S> {
     /// Kept at once, and told to everyone who can see them.
     pub(super) fn change_look(&mut self, who: AccountId, tx: TxId, look: Look) -> Result<(), Refusal> {
         self.job_call(who)?;
+        self.settle_clothes(who)?;
         let look = look.cleaned();
         let person = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
         let was = person.look.replace(look);

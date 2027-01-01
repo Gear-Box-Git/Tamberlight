@@ -2,6 +2,7 @@
 //! which changes often: a save must still open after the flight model has moved on.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use tl_core::{
     ship::{FlightMode, PilotInput},
     FrameId, ItemId, Pose, TxId, Velocity,
@@ -82,6 +83,12 @@ pub struct SavedPerson {
     /// How they look, a `tl_core::look::Look`. Kept loose, so that one from another version costs them only their look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<serde_json::Value>,
+    /// The everyday clothes they have bought, by id. What is free for everyone is not listed.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub clothes: BTreeSet<String>,
+    /// Which of them they have on, a `tl_core::clothes::Outfit`. Loose, as the look is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outfit: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

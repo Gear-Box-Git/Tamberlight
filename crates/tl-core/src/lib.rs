@@ -4,6 +4,7 @@
 //! Axes: right-handed, +Y up, -Z forward (same as Godot).
 
 pub mod animal;
+pub mod clothes;
 pub mod fight;
 pub mod deal;
 pub mod frame;

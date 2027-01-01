@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{animal::AnimalNews, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, look::Look, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{animal::AnimalNews, clothes::{ClothesAction, ClothesRow, Outfit}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, look::Look, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 37;
+pub const PROTOCOL: u32 = 38;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -119,6 +119,8 @@ pub enum Action {
     Greet(u32),
     /// How this player looks from now on. Answered with [`GameEvent::Look`].
     Look(Look),
+    /// Everyday clothes: buying and wearing them.
+    Clothes(ClothesAction),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,7 +183,8 @@ pub enum Refusal {
 pub enum EntityKind {
     /// `player` is false for townspeople, guards and others the server plays.
     /// `look` is what a player made in the character creator, if they have been there yet.
-    Person { name: String, player: bool, look: Option<Look> },
+    /// `outfit` is their everyday clothes, if they have ever chosen any.
+    Person { name: String, player: bool, look: Option<Look>, outfit: Option<Outfit> },
     /// Key into `data/ships`.
     Ship { model: String },
     /// Key into `data/goods`.
@@ -295,6 +298,11 @@ pub enum GameEvent {
     Animal(AnimalNews),
     /// Someone in sight, or this player themselves, has changed how they look.
     Look { who: EntityId, look: Look },
+    /// Someone in sight, or this player themselves, has changed their everyday clothes.
+    Clothes { who: EntityId, outfit: Outfit },
+    /// To the owner only: every piece of clothing they own, and what the counter they are at sells. Nothing is
+    /// for sale in the one sent on joining.
+    Wardrobe { owned: Vec<String>, rows: Vec<ClothesRow> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
