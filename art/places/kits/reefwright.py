@@ -405,10 +405,10 @@ def rf_lip(m):
          color=lambda t, p: (0.52 + 0.14 * np.cos(t * 22) + 0.1 * _wave(p * 9, 5))[..., None] * np.array([1.0, 0.96, 0.87]))
     edge = at(np.ones(17), w) + [0, 0.45, 0]
     vine(m, SHELL, edge, 0.5, 10, (0.86, 0.83, 0.75))
-    for a, b in ((0.0, 0.075), (0.075, 0.15)):
-        R, r = R0 * math.exp(B * b), K * R0 * math.exp(B * b)
-        c = (skin_at(-a, 0, 0) + skin_at(-b, 0, 0)) / 2
-        m.collide((2 * FLOOR_W * r + 1.5, 0.4, (R + FLOOR_W * r) * 0.075 + 0.4), (c[0], -0.2, c[2]), ry(-math.degrees((a + b) / 2)))
+    for x0, x1 in zip(w[:-1], w[1:]):  # solid floor in strips as long as the floor is drawn there, so that it ends at the kerb
+        X = np.array([R0 * math.exp(B * 0.1) * (1 + 1.03 * K * FLOOR_W * x) for x in (x0, x1)])
+        far = (X * (0.09 + 0.06 * (1 - np.array([x0, x1]) ** 2))).mean()
+        m.collide((np.ptp(X) + 0.05, 0.4, far + 1.5), (X.mean(), -0.2, far / 2 - 0.75))
     for a, b in zip(edge[:-1:4], edge[4::4]):
         d = b - a
         m.collide((np.linalg.norm(d) + 0.5, 1.1, 0.9), [*((a + b) / 2 * [1, 0, 1] + [0, 0.5, 0])], ry(-math.degrees(math.atan2(d[2], d[0]))))
@@ -433,19 +433,29 @@ def _mouth(w, h, n=33, seed=1):
     return np.column_stack([w / 2 * np.sign(c) * np.abs(c) ** 0.55 * k, h * np.abs(s) ** 0.62 * k])
 
 
-def septum(m, r, w=2.4, h=2.7, t=0.5, seed=1):
-    """Wall across the tube at tube radius r, with a doorway. Middle of the floor at the origin, facing +Z."""
+def rays(r, w, h, seed):
+    """(H, O): points round the doorway of a septum, and where the wall beyond each meets the tube."""
     H = _mouth(w, h, seed=seed)
     a = np.arctan2(H[:, 1], H[:, 0])
     c, s, yc = np.cos(a), np.sin(a), LIFT * r
     out = s * yc + np.sqrt((s * yc) ** 2 + (1.02 * r) ** 2 - yc ** 2)
-    O = np.column_stack([out * c, out * s])
+    return H, np.column_stack([out * c, out * s])
+
+
+def hollow(r, t, side, U, V):
+    """How far along +Z a septum's face stands, U of the way from its doorway to the tube."""
+    return side * t / 2 - 0.09 * r * np.sin(U * math.pi) * np.clip(U * 2, 0, 1) + 0.012 * r * np.sin(V * 0.9) * U * (1 - U)
+
+
+def septum(m, r, w=2.4, h=2.7, t=0.5, seed=1):
+    """Wall across the tube at tube radius r, with a doorway. Middle of the floor at the origin, facing +Z."""
+    yc = LIFT * r
+    H, O = rays(r, w, h, seed)
     for sg in (1, -1):
         def at(U, V):
             k = V.astype(int)
             q = H[k] * (1 - U[..., None]) + O[k] * U[..., None]
-            z = sg * t / 2 - 0.09 * r * np.sin(U * math.pi) * np.clip(U * 2, 0, 1) + 0.012 * r * np.sin(V * 0.9) * U * (1 - U)
-            return np.concatenate([q, z[..., None]], -1)
+            return np.concatenate([q, hollow(r, t, sg, U, V)[..., None]], -1)
 
         def tone(U, V):
             v = 0.62 + 0.30 * (1 - U) ** 2 + 0.05 * _wave(V * 1.3 + U * 8, 4)
@@ -455,11 +465,12 @@ def septum(m, r, w=2.4, h=2.7, t=0.5, seed=1):
     rim[0, 1] = rim[-1, 1] = -0.1
     vine(m, SHELL, rim, t * (0.62 + 0.12 * _wave(np.arange(33) * 0.5, 6)), 22, BONE, exact=True)
     for k in range(2, 32, 4):  # ridges fanning out from the doorway
-        u = np.linspace(0.04, 0.99, 10)
+        u = np.linspace(0.0, 0.99, 11)  # from inside the door's rim, so that no end shows
+        root = np.where(u == 0, 0.45, 1.0)
         z = t / 2 - 0.09 * r * np.sin(u * math.pi) * np.clip(u * 2, 0, 1) + 0.012 * r * math.sin(k * 0.9) * u * (1 - u)
         for sg in (1, -1):
-            q = np.column_stack([np.outer(1 - u, H[k]) + np.outer(u, O[k]), z if sg > 0 else z - t])
-            vine(m, SHELL, q, 0.012 * r * (0.7 + 1.6 * u ** 3), 8, BONE_DIM, exact=True)
+            q = np.column_stack([np.outer(1 - u, H[k]) + np.outer(u, O[k]), (z if sg > 0 else z - t) * root])
+            vine(m, SHELL, q, 0.012 * r * (0.7 + 1.6 * u ** 3) * root, 8, BONE_DIM, exact=True)
     for sg in (1, -1):  # a thread of light let into the door rim, down to the floor on both sides
         k = 1 + 0.40 * t / np.array([w / 2, h])
         line = np.column_stack([H * k, np.full(33, sg * t * 0.52)])
@@ -507,21 +518,44 @@ def leaf(m, w=2.4, h=2.7, seed=1):
     return m
 
 
-def rail(m, w, h, wall=0.36, out=1.0):
-    """What a leaf() hangs from: a copper rail over the doorway and on to +X as far as the leaf travels, held off
-    the wall by grown brackets, with a runner in the floor. `wall` is how far behind it the wall is, a number or wall(x);
-    `out` = -1 puts the wall on the +Z side."""
-    x0, x1, y = -w / 2 - 0.1, 1.5 * w + 0.65, h + 0.44
+def rail(m, w, h, wall=0.36, out=1.0, hang=None):
+    """What a leaf() hangs from: a copper rail under a grown beam, over the doorway and on to +X as far as the leaf's
+    hangers travel, held off the wall by brackets, with a runner in the floor. `wall` is how far behind it the wall is,
+    a number or wall(x); `out` = -1 puts the wall on the +Z side. `hang(x)` is the height of a roof to hang it from where
+    there is no wall behind it, or None where there is."""
+    x0, x1, y = -w / 2 - 0.1, 1.28 * w + 0.72, h + 0.44
     vine(m, "steel_satin", [(x0, y, 0), ((x0 + x1) / 2, y, 0), (x1, y, 0)], 0.024, 12, COPPER)
     n = max(3, round((x1 - x0) / 1.1) + 1)
-    for x in np.linspace(x0 + 0.05, x1 - 0.05, n):
+    X = np.linspace(x0 + 0.05, x1 - 0.05, n)
+    fat = 0.03 + 0.017 * w
+    beam = np.linspace(x0 - 0.04, x1 + 0.04, 3 * n)
+    vine(m, SHELL, np.column_stack([beam, y + 0.02 + 0.012 * np.cos((beam - X[0]) / (X[1] - X[0]) * 2 * math.pi), 0 * beam - out * (0.06 + fat)]),
+         fat + 0.012 * np.cos((beam - X[0]) / (X[1] - X[0]) * 2 * math.pi), 10, BONE, exact=True)
+    for x in beam[[0, -1]]:
+        m.sphere(SHELL, fat * 1.45, (x, y + 0.02, -out * (0.06 + fat)), 12, 8, color=BONE)
+    for x in X:
         d = wall(x) if callable(wall) else wall
-        vine(m, SHELL, [(x, y + 0.065, 0.0), (x, y + 0.085, -out * d * 0.45), (x, y + 0.02, -out * d), (x, y - 0.08, -out * (d + 0.10))], [0.03, 0.04, 0.06, 0.10], 12, BONE)
-        m.rod("steel_satin", (x, y, 0), (x, y + 0.08, 0), 0.02, 12, caps=True, color=COPPER)
+        top = hang(x) if hang else None
+        if top is None:
+            vine(m, SHELL, [(x, y + 0.02, -out * 0.08), (x, y + 0.01, -out * d * 0.6), (x, y - 0.03, -out * d), (x, y - 0.08, -out * (d + 0.10))], [0.05, 0.05, 0.075, 0.12], 12, BONE)
+        else:
+            vine(m, SHELL, [(x, y, -out * 0.095), (x, (y + top) / 2, -out * 0.11), (x, max(top, y + 0.05) + 0.12, -out * 0.13)], [0.05, 0.05, 0.10], 12, BONE)
+        vine(m, SHELL, [(x, y + 0.05, -out * 0.09), (x, y + 0.085, -out * 0.03), (x, y + 0.02, 0)], [0.03, 0.026, 0.03], 9, BONE)
     for x in (x0, x1):
         m.lathe("rubber", [(0, -0.02), (0.05, -0.02), (0.055, 0), (0.05, 0.02), (0, 0.02)], (x, y, 0), rz(90), 18)
     for z in (-0.075, 0.075):
         m.box("steel_satin", (x1 - x0, 0.006, 0.012), ((x0 + x1) / 2, 0.003, z), bevel=0.001, color=COPPER)
+    return m
+
+
+def jamb(m, w, h, seed, z0, z1):
+    """Bone lip and rubber seal round a doorway, from the wall at z0 to a leaf() whose face is at z1, so that nobody sees past the door's edge."""
+    H = _mouth(w + 0.16, h + 0.08, seed=seed)
+    H[0, 1] = H[-1, 1] = 0.0
+    s = 1 if z1 > z0 else -1
+    surf(m, SHELL, lambda U, V: np.concatenate([H[V.astype(int)] * (1 + 0.03 * U[..., None]), (z0 + (z1 - z0) * U - s * 0.045 * U)[..., None]], -1), np.linspace(0, 1, 2), np.arange(33), (0, h / 2, 0), True, color=BONE)
+    surf(m, SHELL, lambda U, V: np.concatenate([H[V.astype(int)] * (1.03 + 0.06 * (1 - U[..., None])), (z0 + (z1 - z0) * U - s * 0.045 * U)[..., None]], -1), np.linspace(0, 1, 2), np.arange(33), (0, h / 2, 0), color=BONE_DIM)
+    vine(m, "rubber", np.column_stack([H * 1.03, np.full(33, z1 - s * 0.045)]), 0.024, 8, exact=True)
     return m
 
 
