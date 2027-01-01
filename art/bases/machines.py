@@ -32,8 +32,8 @@ def cabinet(m, size, at=(0, 0, 0), rot=I3, mat="blue_grey", color=1.15, label=""
         m.box("steel_satin", (0.01, 0.16, 0.045), p(f + 0.022, h * 0.52, z + k / 2 - 0.1), rot, bevel=0.003)
         m.box("steel_dark", (0.028, 0.1, 0.022), p(f + 0.034, h * 0.53, z + k / 2 - 0.1), rot, bevel=0.005)
         if vents:
+            m.box("black", (0.003, 0.18, k * 0.5), p(f + 0.02, 0.324, z), rot, bevel=0)  # one dark opening behind the slats
             for j in range(4):
-                m.box("black", (0.003, 0.012, k * 0.5), p(f + 0.02, 0.25 + 0.045 * j, z), rot, bevel=0)
                 m.box(mat, (0.022, 0.014, k * 0.52), p(f + 0.024, 0.263 + 0.045 * j, z), rot @ rz(-35), bevel=0.003, color=color)
     q = rot @ ry(90)
     if label:

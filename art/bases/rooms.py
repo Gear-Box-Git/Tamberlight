@@ -111,8 +111,8 @@ def lockers(m, n):
         m.box("enamel", (0.545, 1.76, 0.02), (x, 0.995, 0.234), bevel=0.005, color=c)
         for y, h in ((0.62, 0.8), (1.28, 0.36)):  # pressed panels
             m.box("enamel", (0.43, h, 0.006), (x, y, 0.2455), bevel=0.0028, color=c)
+        m.box("black", (0.3, 0.165, 0.003), (x, 1.7, 0.2435), bevel=0)  # one dark opening behind the slats
         for k in range(5):
-            m.box("black", (0.3, 0.007, 0.003), (x, 1.63 + 0.034 * k, 0.2435), bevel=0)
             m.box("enamel", (0.31, 0.013, 0.014), (x, 1.642 + 0.034 * k, 0.248), rx(35), bevel=0.003, color=c)
         for y in (0.3, 1.0, 1.7):
             m.rod("steel_satin", (x - 0.279, y - 0.04, 0.244), (x - 0.279, y + 0.04, 0.244), 0.007, seg=8, caps=True)
@@ -323,7 +323,7 @@ def press(m, n):
         m.beam("steel_dark", (x, 1.37, -0.16), (x, 1.37, 0.0), 0.07, 0.05, bevel=0.004)
     m.box("steel_dark", (0.94, 0.08, 0.66), (0, 0.7, 0.1), bevel=0.006)
     for z in (0.0, 0.1, 0.2, 0.3):  # slots in the bed, and the lower die
-        m.box("black", (0.93, 0.004, 0.018), (0, 0.7405, z), bevel=0)
+        m.box("black", (0.93, 0.012, 0.018), (0, 0.7365, z), bevel=0)
     for s in (-1, 1):
         m.prism("steel_satin", [(s * 0.02, 0), (s * 0.1, 0), (s * 0.1, 0.1), (s * 0.055, 0.1)], 0.8, (-0.4, 0.742, 0.14), np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float))
     m.box("steel", (0.74, 0.004, 0.4), (0, 0.845, 0.14), bevel=0)
@@ -392,8 +392,9 @@ def lathe(m, lit, n):
     m.cyl("enamel", 0.028, 0.03, (-0.95, 1.1, 0.525), rx(90), seg=20, bevel=0.006, color="#A33A26")
     for x in (-0.55, 0.3):  # doors to the works
         m.box("enamel", (0.76, 0.5, 0.012), (x, 0.43, 0.505), bevel=0.004, color=body)
+        m.box("black", (0.3, 0.175, 0.003), (x, 0.38, 0.5115), bevel=0)
         for k in range(6):
-            m.box("black", (0.3, 0.008, 0.003), (x, 0.3 + 0.03 * k, 0.5115), bevel=0)
+            m.box("enamel", (0.31, 0.013, 0.014), (x, 0.309 + 0.03 * k, 0.516), rx(35), bevel=0.003, color=body)
         m.cyl("steel_satin", 0.014, 0.006, (x + 0.33, 0.5, 0.51), rx(90), seg=14)
     m.cyl("steel_dark", 0.012, 0.22, (-1.0, 1.87, -0.3), seg=10)  # the lamp that says it is running
     for k, c in enumerate(("lamp_green", "lamp_amber", "lamp_red")):
