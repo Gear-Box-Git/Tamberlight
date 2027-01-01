@@ -16,6 +16,9 @@ pub enum TestAsk {
     /// plates, things to throw and dressings. What was carried goes to the locker. Everyone whom the
     /// computer plays on foot starts afresh.
     Arm { guns: Vec<String> },
+    /// Locks you up in the Hale mine for a quarter of an hour, at this mark of the building or, for an
+    /// unknown one, in your cell.
+    Jail { at: String },
     /// New credits.
     Money { amount: i64 },
     /// New crates, strapped down in your ship's hold.

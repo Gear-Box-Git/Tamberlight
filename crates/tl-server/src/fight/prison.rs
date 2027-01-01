@@ -17,17 +17,19 @@ const SPELL: i64 = 10_000;
 const DIG_S: f64 = 6.0;
 const MEND_S: f64 = 5.0;
 const COOK_S: f64 = 5.0;
-const CRAWL_S: f64 = 40.0;
+/// Working the loose vent open, and finding that another will not move.
+const CRAWL_S: f64 = 12.0;
+const TUG_S: f64 = 3.0;
 /// Inmates this far from the prison, metres, have been taken out of it.
 const GROUNDS: f64 = 150.0;
 /// Marshals on shift are paid this often.
 const PAY_EVERY: i64 = 5 * MINUTE;
 
-fn jail() -> Option<(usize, &'static tl_sim::Built)> {
+pub(super) fn jail() -> Option<(usize, &'static tl_sim::Built)> {
     scene().iter().enumerate().find(|(_, b)| b.name == PLACE)
 }
 
-fn cell(built: &tl_sim::Built, block: u8) -> Option<Pose> {
+pub(super) fn cell(built: &tl_sim::Built, block: u8) -> Option<Pose> {
     built.place.spawn(&format!("cell_{}", block + 1)).or(built.place.spawns.first()).map(|s| built.out(s.at, s.rot()))
 }
 
@@ -53,16 +55,20 @@ impl Fight {
             let news = f.told.area != Some((area, threat, tax));
             f.told.area = Some((area, threat, tax));
             let was = std::mem::replace(&mut f.told.prison, left);
+            let ore = f.ore;
             if news {
                 self.me(who, FightEvent::Area { name: law::area_name(area).into(), threat, tax_bp: tax });
             }
             // The client counts the seconds; it is told when they jump, and now and then anyway.
             if left != was && (left.is_none() || was.is_none() || tick.0.is_multiple_of(5 * SECOND) || was.zip(left).is_some_and(|(a, b)| a - b > 2)) {
                 let dug = (0..BLOCKS).map(|b| self.law.prison.board(b)).collect();
-                self.me(who, FightEvent::Prison { left, block: self.law.prison.block(who).unwrap_or(0), dug });
+                self.me(who, FightEvent::Prison { left, block: self.law.prison.block(who).unwrap_or(0), dug, ore });
             }
             self.patrol(h, who, area);
             self.fetch_back(h, who);
+            if (tick.0 / SECOND).is_multiple_of(3) && self.law.prison.block(who).is_some() {
+                self.draught(h, who);
+            }
             // Whoever stays in the game need not leave it to get back what they cannot reach.
             if (tick.0 / SECOND).is_multiple_of(60) {
                 self.give_back(h, who);
@@ -138,6 +144,9 @@ impl Fight {
 
     pub(super) fn join_marshals(&mut self, h: &mut Here, who: AccountId) -> Result<(), Refusal> {
         let near = |f: &Fighter| f.mind.as_ref().is_some_and(|m| self.data.kinds[&m.kind].side == Side::Law) && f.body.is_up() && apart(h.around, &f.foot.pose(), &self.fighters[&who].foot.pose()) < 4.0;
+        if self.law.prison.block(who).is_some() {
+            return Err(Refusal::NotAllowed);
+        }
         if !self.fighters.values().any(near) {
             return Err(Refusal::TooFar);
         }
@@ -232,14 +241,32 @@ impl Fight {
     fn lock_up(&mut self, h: &mut Here, who: AccountId, sentence: i64) {
         let Some((_, built)) = jail() else { return };
         let block = self.law.prison.admit(who, sentence, h.now);
+        self.beat.stir(h.now as u64 ^ h.tick().0 ^ who.0 as u64);
         self.law.unsaved = true;
         self.alarm.remove(&who);
         self.answered(who);
         if let Some(f) = self.fighters.get_mut(&who) {
-            // The infirmary sees to them on the way in.
-            f.wake(&self.body, tl_body::Grade::SickBay);
+            // The infirmary sees to them on the way in, and sends nobody to the mine with a sore chest.
+            f.wake(&self.body, tl_body::Grade::Hospital);
         }
         self.moves.extend(cell(built, block).map(|p| (who, p)));
+    }
+
+    /// For test worlds: a sentence to serve, from this mark in the mine on.
+    pub fn jail_at(&mut self, h: &mut Here, who: AccountId, at: &str) -> Result<(), Refusal> {
+        let (_, built) = jail().ok_or(Refusal::NotAllowed)?;
+        self.fighters.get(&who).ok_or(Refusal::Gone)?;
+        self.law.prison.pardon(who);
+        self.lock_up(h, who, 15 * MINUTE);
+        if let Some(s) = built.place.spawn(at) {
+            self.moves.push((who, built.out(s.at, s.rot())));
+        }
+        // The lamps first: they say that this is another sentence, and so that the vent is worth telling again.
+        self.tell_lamps(who);
+        if let Some(point) = self.loose(who) {
+            self.me(who, FightEvent::Draught { point });
+        }
+        Ok(())
     }
 
     /// An inmate who is not at the prison, because the server stopped before it saved where they
@@ -327,7 +354,7 @@ impl Fight {
             Some("ore") => (Work::Digging, DIG_S),
             Some("mend") => (Work::Mending, MEND_S),
             Some("cook") => (Work::Cooking, COOK_S),
-            Some("vent") => (Work::Digging, CRAWL_S),
+            Some("vent") => (Work::Digging, if self.loose(who).as_deref() == Some(point) { CRAWL_S } else { TUG_S }),
             Some("weigh") => {
                 self.law.prison.weigh(who, f.ore).map_err(|_| Refusal::Invalid)?;
                 self.law.unsaved = true;
@@ -345,11 +372,12 @@ impl Fight {
     pub(super) fn labour_done(&mut self, h: &mut Here, who: AccountId, work: Work) {
         let Some((i, built)) = jail() else { return };
         let vent = |p: &&tl_sim::place::Point| p.name.starts_with("vent_");
-        let at_vent = built.place.points.iter().filter(vent).any(|p| self.at_point(h, who, h.buildings[i], &p.name).is_ok());
+        let at_vent = built.place.points.iter().filter(vent).find(|p| self.at_point(h, who, h.buildings[i], &p.name).is_ok());
         self.law.unsaved = true;
-        let law = &mut self.law;
         match work {
-            Work::Digging if at_vent => {
+            Work::Digging if at_vent.is_some_and(|p| self.loose(who).as_ref() != Some(&p.name)) => self.me(who, FightEvent::Fast),
+            Work::Digging if at_vent.is_some() => {
+                let law = &mut self.law;
                 if law.prison.escape(who, &mut law.book, "hale", h.now).is_ok() {
                     // A hauler that asks no questions drops them outside Vantry.
                     let out = scene().iter().find(|b| b.name == "vantry").and_then(|b| Some(b.out(b.place.spawn("npc_port_3")?.at, DQuat::IDENTITY)));
@@ -359,10 +387,11 @@ impl Fight {
             Work::Digging => {
                 if let Some(f) = self.fighters.get_mut(&who) {
                     f.ore += SPELL;
+                    f.told.prison = None;
                 }
             }
-            Work::Mending => drop(law.prison.chore(who, Chore::Repair, h.now)),
-            Work::Cooking => drop(law.prison.chore(who, Chore::Cook, h.now)),
+            Work::Mending => drop(self.law.prison.chore(who, Chore::Repair, h.now)),
+            Work::Cooking => drop(self.law.prison.chore(who, Chore::Cook, h.now)),
             _ => {}
         }
     }
