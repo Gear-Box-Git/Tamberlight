@@ -46,7 +46,9 @@ impl<'a> Walker<'a> {
             // Along the wall for a while, first one way and then the other.
             let aside = if since > 20 { [1.0, -1.0][since / 60 % 2] } else { 0.0 };
             let there = self.me.basis.inverse() * (self.cave.turn() * (way.normalize() + way.normalize().cross(DVec3::Y) * aside));
-            self.step(&FootInput { move_dir: DVec3::NEG_Z, yaw: (-there.x).atan2(-there.z), ..Default::default() });
+            // Held up for ten seconds, people hop. The Long Crack has a bump as steep as anybody can walk.
+            let jump = since > 300 && since % 30 < 10;
+            self.step(&FootInput { move_dir: DVec3::NEG_Z, yaw: (-there.x).atan2(-there.z), jump, ..Default::default() });
             let (gap, _) = self.cave.solid(self.world, self.at() + DVec3::Y * 0.4);
             if gap > 0.0 {
                 return Err(format!("in the rock at {:.1}", self.at()));
@@ -96,6 +98,36 @@ fn nobody_sinks_into_the_floor_of_a_cave() {
             (0..9).for_each(|k| drop(cave, at + DVec3::Y * 0.5 + round(k, 3) * 0.4));
         }
     }
+}
+
+/// In the middle of some passages whoever hopped was thrown up to two metres, through a wall if need be:
+/// the nearest rock was looked for in two directions, and found from behind.
+#[test]
+fn nobody_in_the_open_is_thrown_about_in_a_cave() {
+    let world = World::current();
+    let (mut tried, mut thrown) = (0, vec![]);
+    for cave in world.caves().unwrap().all().iter().filter(|c| c.kind != CaveKind::Flooded && c.name != "Hale Mine") { // full of things to stand in: `scramble.rs` does it
+        for way in cave.way_through() {
+            for k in 0..7 * 7 * 7 {
+                let at = way + DVec3::new(f64::from(k % 7) - 3.0, f64::from(k / 49) * 0.5 - 0.5, f64::from(k / 7 % 7) - 3.0) * 0.8;
+                let up = cave.turn().inverse() * cave.body(at).normalize();
+                if ![0.3, 0.9, 1.5].iter().all(|h| cave.solid(&world, at + up * *h).0 < -0.5) {
+                    continue;
+                }
+                let mut w = Walker::new(&world, cave, at);
+                let from = w.me.pos;
+                w.step(&FootInput::default());
+                tried += 1;
+                let gone = w.me.pos.distance(from);
+                if gone > 0.5 {
+                    thrown.push(format!("{} {at:.1}: {gone:.2} m", cave.name));
+                }
+            }
+        }
+    }
+    println!("{tried} places");
+    assert!(tried > 1000, "only {tried} places");
+    assert!(thrown.is_empty(), "{} of {tried} places throw people about:\n{}", thrown.len(), thrown[..thrown.len().min(12)].join("\n"));
 }
 
 /// Keeping feet out of the floor must not make them catch on it: the tightest cave, from other starts.

@@ -82,6 +82,18 @@ fn every_other_world_refuses_all_of_it() {
     assert!(!game.take_jump());
 }
 
+/// "Contracts" in the test menu gave money, and then refused to post one before a first job was done.
+#[test]
+fn test_money_can_be_spent_on_other_players() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let settled = |g: &World_| g.jobs().player(ANN).unwrap().done.values().any(|n| *n > 0);
+    assert!(!settled(&game), "a new player still has a first job to do");
+    for _ in 0..2 {
+        ask(&mut game, TestAsk::Money { amount: 1_000 }).unwrap();
+        assert!(settled(&game));
+    }
+}
+
 /// All the ways to begin, one after another, without a new world.
 #[test]
 fn a_first_day_can_be_had_again_and_again() {
