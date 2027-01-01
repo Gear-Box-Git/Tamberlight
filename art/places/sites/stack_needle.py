@@ -5,8 +5,10 @@ The way up is inside until the third floor, then through a lock and up the open 
 
 import numpy as np
 
-from ..kit.mesh import Mesh, ry
+from ..kit.mesh import ry, smooth_path, align_y
 from ..kit.place import Place
+from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh, T
 from ..kits.stackhouse import FRAME, KIT, PAINT
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import SILL, boxes, deck, door, entry, finish, flight, footing, lock, pad, rails, room, side
@@ -45,8 +47,8 @@ def core(p):
         m.text("black", str(f + 1), 0.8, (CX + 1.8, y + 1.5, CZ + 1.785), ry(180), depth=0.008)
         if f < FLOORS - 1:
             flight(p, UP, LANE, 90, y)
-    m.box("timber", (11.8, 0.05, 3.8), (CX, -0.015, CZ), bevel=0)
-    m.box("white", (12, 0.3, 4), (CX, 16.05 - 0.2, CZ), bevel=0, color=np.asarray([0.2, 0.05, 0.04]))
+    m.box("timber", (11.96, 0.2, 3.96), (CX, -0.09, CZ), bevel=0)
+    m.box("white", (11.9, 0.28, 3.9), (CX, 16.05 - 0.2, CZ), bevel=0, color=np.asarray([0.2, 0.05, 0.04]))
     m.collide((12, 0.2, 4), (CX, 15.9, CZ))
     for sx in (-1, 1):
         for sz in (-1, 1):
@@ -54,7 +56,7 @@ def core(p):
     p.own_mesh("core", m)
     p.volume("interior_core", "interior", (CX, 8, CZ), (12, 16, 4))
     p.probe((CX, 8, CZ), (11.1, 16, 3.1), "#9A948A", 0.6)
-    p.put("sk_shelf_a", (CX + 4.4, 0, CZ + 1.75), 180).put("pr_locker", (CX + 2.6, 0, CZ + 1.5), 180).put("sk_jobboard", (CX - 0.8, 0.95, CZ + 1.77), 180)
+    p.put("sk_shelf_a", (CX + 4.4, 0, CZ + 1.8), 180).put("pr_locker", (CX + 2.6, 0, CZ + 1.55), 180).put("sk_jobboard", (CX - 0.8, 0.95, CZ + 1.8), 180)
     p.point("term_jobs", "terminal", (CX - 0.8, 0, CZ + 0.8), 1.4, 180, "Repair calls")
 
 
@@ -68,30 +70,54 @@ def arms(p):
     for i in range(5):  # racks of radio sets down one side
         z = CZ + 4 + 1.9 * i
         x = CX - 2.42
-        m.box("steel_dark", (0.42, 2.1, 1.5), (x, 5.05, z), bevel=0.01)
+        m.box("steel_dark", (0.40, 0.08, 1.46), (x, 4.06, z), bevel=0.006)
+        m.box("steel_dark", (0.42, 0.04, 1.5), (x, 6.1, z), bevel=0.006)
+        for e in (-1, 1):
+            m.box("wall_panel_dark", (0.40, 2.0, 0.02), (x, 5.09, z + e * 0.735), bevel=0)
+            m.box("steel_satin", (0.03, 2.04, 0.05), (x - 0.19, 5.09, z + e * 0.71), bevel=0.003)
         for j in range(5):
-            m.box("black", (0.02, 0.32, 1.36), (x - 0.215, 4.3 + 0.39 * j, z), bevel=0)
-            for k in range(6):
-                if (i * 7 + j * 5 + k * 3) % 4:
-                    m.box(["lamp_green", "lamp_amber", "lamp_green", "lamp_red"][(i + j + k) % 4], (0.01, 0.025, 0.025), (x - 0.23, 4.35 + 0.39 * j, z - 0.5 + 0.12 * k), bevel=0)
-            m.cyl("steel_bright", 0.06, 0.03, (x - 0.225, 4.32 + 0.39 * j, z + 0.45), np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]], float), seg=12)
+            k = Mesh()
+            Q.radio_set(k, seed=(3 * i + 5 * j + j * j) % 8 + (i % 2) * 8, w=1.36, h=0.385)
+            m.merge(k, (x - 0.19, 4.115 + 0.395 * j, z), ry(-90))
+        for e in (-0.4, 0, 0.35):  # leads up to the tray
+            m.tube("rubber", [(x + 0.08, 6.1, z + e), (x + 0.08, 6.5, z + e), (x + 0.02, 6.66, z + e * 0.8), (x, 6.70, z + e * 0.5)], 0.014, 8)
         m.collide((0.45, 2.1, 1.5), (x, 5.05, z))
-    m.box("timber_pale", (0.8, 0.05, 6), (CX - 5.4, 4.76, CZ + 8), bevel=0.01)
+    x = CX - 2.42
+    for e in (-0.14, 0.14):
+        m.box("steel_satin", (0.02, 0.06, 9.4), (x + e, 6.72, CZ + 7.7), bevel=0)
+    for i in range(24):
+        m.box("steel_satin", (0.28, 0.015, 0.03), (x, 6.70, CZ + 3.2 + 0.4 * i), bevel=0)
+    for i in range(5):
+        for e in (-0.14, 0.14):
+            m.rod("steel_satin", (x + e, 6.72, CZ + 3.3 + 2.2 * i), (x + e, 7.2, CZ + 3.3 + 2.2 * i), 0.006, seg=6)
+    for e in (-0.06, 0, 0.05):
+        m.tube("rubber", [(x + e, 6.725, CZ + 3.1), (x + e + 0.02, 6.725, CZ + 7), (x + e, 6.725, CZ + 12.3)], 0.016, 8)
+    m.box("timber_pale", (0.8, 0.04, 6), (CX - 5.4, 4.76, CZ + 8), bevel=0.008)
+    m.box("steel_dark", (0.03, 0.07, 5.8), (CX - 5.06, 4.705, CZ + 8), bevel=0)
     m.collide((0.8, 0.8, 6), (CX - 5.4, 4.4, CZ + 8))
     for i in range(3):
-        m.box("steel_dark", (0.05, 0.5, 0.8), (CX - 5.62, 5.05, CZ + 6.2 + 1.8 * i), bevel=0.01)
-        m.box("screen_lit", (0.01, 0.42, 0.72), (CX - 5.59, 5.05, CZ + 6.2 + 1.8 * i), bevel=0, color=0.5)
-        m.box("steel_dark", (0.7, 0.72, 0.05), (CX - 5.4, 4.36, CZ + 5.2 + 2.8 * i), bevel=0)
+        z = CZ + 6.2 + 1.8 * i
+        Q.desk_screen(m, (CX - 5.56, 4.78, z), 90 + (6, 0, -6)[i], ("stack_relay", "stack_relay_b", "stack_relay_c")[i], 0.62)
+        Q.keyboard(m, (CX - 5.24, 4.78, z + 0.02), 90)
+        m.box("steel_dark", (0.66, 0.70, 0.04), (CX - 5.4, 4.385, CZ + 5.2 + 2.8 * i), bevel=0.004)
+        m.box("steel_dark", (0.74, 0.03, 0.08), (CX - 5.4, 4.025, CZ + 5.2 + 2.8 * i), bevel=0.004)
+    # what a watch leaves on a desk: a lamp, a mug, the log, a desk microphone and a headset on its hook
+    T.bench_lamp(m, (CX - 5.6, 4.78, CZ + 10.6), 60)
+    T.mug(m, (CX - 5.2, 4.78, CZ + 6.75), 30, "#8E3B2C")
+    T.clipboard(m, (CX - 5.25, 4.782, CZ + 9.0), 80, "stack_radio")
+    m.lathe("steel_dark", [(0.055, 0), (0.055, 0.018), (0.04, 0.026), (0, 0.026)], (CX - 5.42, 4.78, CZ + 7.05), seg=24)
+    m.tube("steel_satin", smooth_path([(CX - 5.42, 4.80, CZ + 7.05), (CX - 5.42, 4.95, CZ + 7.05), (CX - 5.36, 5.05, CZ + 7.05)], 6), 0.005, 8)
+    m.rod("rubber", (CX - 5.37, 5.035, CZ + 7.05), (CX - 5.33, 5.09, CZ + 7.05), 0.016, seg=16, caps=True)
     p.own_mesh("radio_sets", m)
     s.put("sk_stool", -0.5, 0).put("sk_stool", -0.5, 1.9)
     s.use("term_relay", "terminal", -0.3, 0.6, 1.4, yaw=90, label="Relay desk")
     q = room(p, "cabin", CX + 4, CZ + 8, 4, 12, "green", [("-z", *entry(0)), ("+x", -3, 4.5, 1.0, 2.4, "glass"), ("+z", -1.4, 1.4, 0.8, 2.6, "glass")], y=8, lining="timber_pale")
     door(p, "door_cabin", CX + 4, CZ + 2, 180, 8, style="room", color=PAINT["green"])
-    q.put("sk_bunk", -1.75, 1.0, 90).put("sk_bunk", -1.75, 3.6, 90).put("sk_kitchenette", -1.75, -2.4, 90).put("sk_table", 1.2, 4.6).put("sk_stool", 1.2, 3.8).put("sk_tub", -1.2, 5.3)
+    q.put("sk_bunk", -1.8, 1.0, 90).put("sk_bunk", -1.8, 3.6, 90).put("sk_kitchenette", -1.8, -2.4, 90).put("sk_table", 1.2, 4.6).put("sk_stool", 1.2, 3.8).put("sk_tub", -1.2, 5.3)
     q.use("bed_1", "bed", -0.5, 1.0, 1.3, label="Bunk").use("bed_2", "bed", -0.5, 3.6, 1.3, label="Bunk")
     t = room(p, "store", CX - 10, CZ, 8, 4, "navy", [("+x", *entry(0.85)), ("-z", -3, 1, 1.0, 2.2, "glass")], y=8, floor="wall_panel_dark", lamp="cool")
     door(p, "door_store", CX - 6, CZ + 0.85, 90, 8, style="room", color=PAINT["navy"], slide=1)
-    t.put("pr_workbench", -1.2, -1.4, 0).put("sk_shelf_b", -2.4, 1.75, 180).put("sk_shelf_c", -0.2, 1.75, 180)
+    t.put("pr_workbench", -1.2, -1.4, 0).put("sk_shelf_b", -2.4, 1.8, 180).put("sk_shelf_c", -0.2, 1.8, 180)
     t.use("term_repair", "terminal", -1.2, -0.3, 1.3, label="Workbench").use("term_shop", "terminal", -1.3, 0.8, 1.3, label="Spares")
     lock(p, "lock_top", CX + 8, CZ, 90, "mustard", y=12)
     # closed boxes on the pad side, and one on the way up
@@ -100,6 +126,9 @@ def arms(p):
     for x, y, d in ((CX - 4, 4, 1), (CX + 4, 8, 1), (CX + 3.95, 4, -1), (CX - 4, 8, -1)):  # struts back to the core
         for sx in (-1.8, 1.8):
             m.beam("white", (x + sx, y - 0.25, CZ + d * 11.5), (x + sx, y - 3.9, CZ + d * 2.1), 0.22, color=FRAME)
+            e, f = np.array([x + sx, y - 0.25, CZ + d * 11.5]), np.array([x + sx, y - 3.9, CZ + d * 2.1])
+            if y == 4:  # the low ones come down to where people walk
+                m.collide((0.24, np.linalg.norm(e - f), 0.24), (e + f) / 2, align_y(e - f))
             m.beam("white", (x + sx, y - 0.3, CZ + d * 2), (x + sx, y - 0.3, CZ + d * 14), 0.24, color=FRAME)
     for sz in (-1.8, 1.8):
         m.beam("white", (CX - 13.5, 7.75, CZ + sz), (CX - 6.1, 3.5, CZ + sz), 0.22, color=FRAME)
@@ -138,11 +167,30 @@ def roof(p):
             m.rod("yellow", q @ np.array([0, y + 2 * i, r0]) + [mx, 0, CZ + 0.6], ry(120 * (k + 1)) @ np.array([0, y + 2 * i + 2, r1]) + [mx, 0, CZ + 0.6], 0.025, seg=5)
     for i, h in enumerate((8, 12, 15)):
         a_ = ry(70 * i + 20)
-        m.cyl("white_panel", 0.6, 0.35, a_ @ np.array([0, y + h, 0.75]) + [mx, 0, CZ + 0.6], a_ @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float), seg=20, bevel=0.04)
+        o = np.array([mx, y + h, CZ + 0.6])
+        r_ = a_ @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
+        r0 = 0.7 - 0.0225 * h  # how thick the mast is here
+        m.lathe("white_panel", [(0, 0), (0.3, 0.0), (0.56, 0.08), (0.6, 0.14), (0.6, 0.36), (0.57, 0.38), (0, 0.42)], o + a_ @ np.array([0, 0, 0.62]), r_, seg=36)
+        for e in (-0.35, 0.35):
+            m.rod("steel_satin", o + [0, e, 0], o + a_ @ np.array([0, e * 0.7, 0.64]), 0.03, seg=12)
+        m.beam("steel_satin", o + [0, -0.6, 0], o + [0, 0.6, 0], 0.07)
+        for e in (-0.5, 0.5):
+            for k in range(3):
+                m.rod("steel_satin", o + [0, e, 0], o + ry(120 * k) @ np.array([0, e, r0]), 0.02, seg=8)
+        m.tube("rubber", smooth_path([o + a_ @ np.array([0, 0.1, 0.63]), o + a_ @ np.array([0.08, -0.2, 0.3]), o + [0.03, -0.7, 0], [mx + 0.03, y + 0.1, CZ + 0.6]], 6), 0.018, 8)
+    m.box("steel_satin", (0.07, 2.4, 0.07), (mx, y + 17.6, CZ + 0.6), bevel=0.005)  # post the whips are clamped to
+    for e in (16.5, 18.7):
+        for k in range(3):
+            m.rod("steel_satin", (mx, y + e, CZ + 0.6), ry(120 * k) @ np.array([0, y + e, 0.7 - 0.0225 * e]) + [mx, 0, CZ + 0.6], 0.018, seg=8)
     for s in (-1, 1):
         for h in (17, 18.2):
             m.rod("steel_bright", (mx - s * 1.8, y + h, CZ + 0.6), (mx + s * 0.1, y + h, CZ + 0.6), 0.02)
-    m.sphere("lamp_red", 0.2, (mx, y + 20.4, CZ + 0.6), seg=8, rings=5)
+    m.cyl("steel_dark", 0.32, 0.05, (mx, y + 19.98, CZ + 0.6), seg=24)
+    m.lathe("lamp_red", [(0.12, 0), (0.12, 0.2), (0.08, 0.27), (0, 0.29)], (mx, y + 20.03, CZ + 0.6), seg=22)
+    m.lathe("steel_dark", [(0.85, 0), (0.85, 0.03), (0, 0.03)], (mx, y, CZ + 0.6), seg=32)
+    for i in range(46):  # climbing rungs up one leg
+        h = 0.5 + 0.4 * i
+        m.rod("steel_satin", (mx - 0.14, y + h, CZ + 0.6 + 0.7 - 0.0225 * h), (mx + 0.14, y + h, CZ + 0.6 + 0.7 - 0.0225 * h), 0.012, seg=8, caps=True)
     m.collide((1.3, 3, 1.3), (mx, y + 1.5, CZ + 0.6))
     p.own_mesh("roof", m)
     p.put("sk_dish_4", (CX - 3.6, y, CZ + 0.4), 25)

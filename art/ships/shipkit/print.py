@@ -1,4 +1,5 @@
 """Printed paper for ships: notices, posters, instructions. The sheets come from art/print (see its README)."""
+import math
 import sys
 from pathlib import Path
 
@@ -25,3 +26,16 @@ def spine(name, sheet, w, h):
     u0, v0, u1, v1 = _sheet.load(name)["sheets"][sheet]["uv"]
     return Mesh().add([(-w/2, 0, 0), (w/2, 0, 0), (w/2, 0, h), (-w/2, 0, h)], [(0, 1, 2, 3)], f"print_{name}",
                       [(u0, 1-v1), (u1, 1-v1), (u1, 1-v0), (u0, 1-v0)])
+
+
+def round_label(name, sheet, r, z0, seg=10):
+    """One sheet stuck round an upright bottle of radius r, facing -Y, its foot at z0. Give r a little more than the bottle's own."""
+    u0, v0, u1, v1 = _sheet.load(name)["sheets"][sheet]["uv"]
+    w, h = size(name, sheet)
+    v, uv = [], []
+    for k in range(seg+1):
+        a = w/r*(k/seg-.5)
+        for z, q in ((z0, v1), (z0+h, v0)):
+            v.append((r*math.sin(a), -r*math.cos(a), z))
+            uv.append((u0+(u1-u0)*k/seg, 1-q))
+    return Mesh().add(v, [(2*k, 2*k+2, 2*k+3, 2*k+1) for k in range(seg)], f"print_{name}", uv, smooth=True)

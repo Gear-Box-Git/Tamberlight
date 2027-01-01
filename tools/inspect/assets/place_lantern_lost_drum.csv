@@ -1,6 +1,6 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_lost_drum.glb,33903,8,2,0,0,yes,/mnt/project-files/checks/review/rooms_lantern_1.jpg,"closed rooms from two spots each, two ways",,
-camp,places/lantern_lost_drum.glb,18883,8,2,0,0,no,,,,
-door_camp_inner,places/lantern_lost_drum.glb,276,0,0,0,0,no,,,,
-door_camp_outer,places/lantern_lost_drum.glb,276,0,0,0,0,no,,,,
+whole place,places/lantern_lost_drum.glb,52759,8,2,0,0,yes,/mnt/project-files/stations/lantern_lost_drum.jpg,"day, night; closed rooms from two spots each, two ways",,
+camp,places/lantern_lost_drum.glb,35927,8,2,0,0,no,,,,
+door_camp_inner,places/lantern_lost_drum.glb,1182,0,0,0,0,no,,,,
+door_camp_outer,places/lantern_lost_drum.glb,1182,0,0,0,0,no,,,,
 shell,places/lantern_lost_drum.glb,14468,0,0,0,0,no,,,,

@@ -126,6 +126,7 @@ func _speaker() -> AudioStreamPlayer3D:
 	s.stream = sound
 	s.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 	s.attenuation_filter_db = 0.0
+	s.add_to_group(AudioDirector.PLACED)
 	add_child(s)
 	return s
 

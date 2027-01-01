@@ -1,6 +1,6 @@
 //! The way on foot to what comes next, worked out beside the game so that no picture waits for it.
 
-use crate::{nav, view::View};
+use crate::{facts, nav, view::View};
 use glam::DVec3;
 use serde_json::{json, Value};
 use std::{
@@ -10,7 +10,6 @@ use std::{
 use tl_core::{msg::GameEvent, EntityId, FrameId, Pose};
 use tl_sim::{
     cabin::{cabin, Cabin},
-    pads,
     route::{self, By, Stop, Ways},
     scene, Aboard, Built,
 };
@@ -185,6 +184,12 @@ impl Parked {
         }
     }
 
+    /// Her kind and where she stands.
+    pub fn stands(&self, view: &View) -> Option<(&str, Pose)> {
+        let (id, model, told) = self.0.as_ref()?;
+        Some((model, view.pose(*id).unwrap_or(*told)))
+    }
+
     /// Her number, name and place in words, and how far she is from `me`.
     pub fn show(&self, view: &View, me: EntityId) -> Option<Value> {
         let (id, model, told) = self.0.as_ref()?;
@@ -204,15 +209,7 @@ impl Parked {
 /// Where a ship stands: `Corrin Ring, hangar 1`.
 fn whereabouts(view: &View, pose: Pose) -> String {
     let (name, _) = nav::where_is(view, pose);
-    let Some(at) = view.outside(pose, 0) else { return name };
-    let station = |b: u16| {
-        let near = view.seen_from(at, FrameId::Body(b))?;
-        let away = |p: &Pose| p.pos.distance(near.pos);
-        let (n, _) = pads(b).iter().enumerate().filter(|(_, p)| away(p) < 25.0).min_by(|a, b| away(a.1).total_cmp(&away(b.1)))?;
-        Some(format!("{}, {} {}", view.name(b)?, if b == tl_world::body::CORRIN { "hangar" } else { "pad" }, n + 1))
-    };
-    let here = view.bodies().iter().map(|b| b.id).find_map(station);
-    here.unwrap_or_else(|| if name == "Open space" { name } else { format!("near {name}") })
+    facts::standing(view, pose).unwrap_or_else(|| if name == "Open space" { name } else { format!("near {name}") })
 }
 
 #[cfg(test)]

@@ -145,6 +145,26 @@ impl Stood {
     }
 }
 
+/// The first animal on a line, and how far along.
+pub(super) fn first_beast(around: &Around, all: &[super::Beast], frame: FrameId, from: DVec3, along: DVec3) -> Option<(f64, EntityId)> {
+    let long = along.length().max(1e-9);
+    let met = all.iter().filter_map(|b| {
+        let pose = around.pose_in(&b.pose, frame)?;
+        let size = b.shape.iter().map(|(a, c, r)| a.length().max(c.length()) + r).fold(0.0, f64::max);
+        if (pose.pos - from).length() > size + long {
+            return None;
+        }
+        let inv = pose.rot.inverse();
+        let (from, along) = (inv * (from - pose.pos), inv * along);
+        let first = b.shape.iter().filter_map(|(low, high, r)| {
+            let (s, gap) = rod(from, along, *low, *high);
+            (gap <= r * r).then(|| (s - (r * r - gap).sqrt() / long).max(0.0))
+        });
+        Some((first.min_by(f64::total_cmp)?, b.id))
+    });
+    met.min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 /// Something lying in the world that belongs to nobody alive.
 pub struct Remains {
     pub entity: EntityId,

@@ -11,9 +11,12 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz, smooth_path
+from ..kit.borrow import garment, gear
+from ..kit.mesh import align_y, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kits import stackhouse as S
+from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, FRAME_GREY, KIT, PAINT, rail
 from ..kits.station import KIT as STATION
 
@@ -139,7 +142,11 @@ def tower(p, name, at, lo, hi, seed, frame, walk=()):
     # boxes for tools and air hung on the ends
     for i in range(4):
         s = -1 if i % 2 else 1
-        p.put("sk_air_unit", at + [s * 13.0, (lo + 2 + 3 * i) * L, -6 + 4 * (i % 3)], 90 * s)
+        a = at + [s * 13.0, (lo + 2 + 3 * i) * L, -6 + 4 * (i % 3)]
+        p.put("sk_air_unit", a, 90 * s)
+        for z in (-0.8, 0.8):  # on two brackets
+            out.box("steel_dark", (1.9, 0.08, 0.08), a + [-s * 0.3, -0.04, z], bevel=0)
+            out.beam("steel_dark", a + [-s * 1.1, -1.0, z], a + [s * 0.45, -0.06, z], 0.06)
 
 
 def outside(p):
@@ -238,7 +245,7 @@ def pad(p):
     m.box("white", (6.4, 0.14, 2.4), (-3, 3.1, -9.3), rx(4), bevel=0.02, color=PAINT["mustard"])
     for x in (-5.8, -0.2):
         m.beam("white", (x, 3.7, -8.2), (x, 3.05, -10.3), 0.08, color=FRAME)
-    m.merge(S.shop_sign(Mesh(), "ARRIVALS", 4.4, 0.7, "#A9823C", "black"), (-3, 3.3, -10.45), ry(180))
+    m.merge(S.shop_sign(Mesh(), "ARRIVALS", 4.4, 0.7, "#A9823C", "black"), (-3, 3.12, -10.47), ry(180))
     m.box("lamp_warm", (3, 0.03, 0.12), (-3, 2.98, -9.2), bevel=0)
     # fuel line from the tower
     m.tube("orange", smooth_path([(-11, 0.12, -8.3), (-12, 0.12, -11), (-16, 0.12, -13), (-17.6, 0.12, -17), (-17.6, 0.12, -21)], 6), 0.09, 8)
@@ -303,7 +310,7 @@ def atrium(p):
             w = b - a
             m.box("wall_panel_dark", (w - 0.02, 0.03, 3.98), ((a + b) / 2, y - 0.015, 0), bevel=0.005, color=0.75)
             for x in np.linspace(a + 0.04, b - 0.04, 3):
-                m.box("white", (0.08, 0.26, 4), (x, y - 0.13, 0), bevel=0, color=FRAME)
+                m.box("white", (0.08, 0.24, 4), (x, y - 0.14, 0), bevel=0, color=FRAME)
             m.collide((w, 0.2, 4), ((a + b) / 2, y - 0.1, 0))
         # rails, leaving the lift gate and the stair ends open
         for s in (-2, 2):
@@ -349,38 +356,73 @@ def atrium(p):
     q.box("wall_panel_dark", (2.3, 0.01, 2.3), (0, 0.0, 0), bevel=0)
     for s in (-1, 1):
         q.box("yellow", (0.14, 0.012, 2.6), (s * 1.23, 0.0, 0), bevel=0)
-    q.box("yellow", (0.14, 1.05, 0.14), (1.0, 0.52, 1.05), bevel=0.02)
-    q.box("lamp_green", (0.08, 0.02, 0.08), (1.0, 1.055, 1.05), bevel=0)
+    q.box("steel_dark", (0.2, 0.012, 0.2), (1.0, 0.006, 1.05), bevel=0)
+    q.box("yellow", (0.09, 1.0, 0.09), (1.0, 0.5, 1.05), bevel=0.01)
+    tilt = ry(-90) @ rx(-35)
+    face = lambda a, b, d: np.array([0.99, 1.06, 1.05]) + tilt @ np.array([a, b, d])
+    q.box("steel_dark", (0.2, 0.26, 0.06), face(0, 0, 0), tilt, bevel=0.01)
+    for i, (c_, w_) in enumerate((("green", "UP"), ("black", "DOWN"), ("red", "STOP"))):
+        q.cyl("steel_bright", 0.026, 0.006, face(-0.045, 0.075 - 0.075 * i, 0.03), tilt @ rx(90), seg=20)
+        q.cyl(c_, 0.021, 0.016, face(-0.045, 0.075 - 0.075 * i, 0.03), tilt @ rx(90), seg=20)
+        q.text("paint_white", w_, 0.022, face(0.035, 0.065 - 0.075 * i, 0.03), tilt, 0.0008)
     q.collide((2.6, 0.14, 2.6), (0, -0.07, 0))
     p.moving("lift_stack", "lift", q, (lx, 0.012, lz), (0, (WALK - 1) * L - 0.012, 0), 7.0, radius=2.6, use_at=(lx - 0.6, 0, lz))
     gate = KIT.pieces["sk_gate"]
-    p.moving("door_lift_low", "door", Mesh().merge(gate), (lx - w - 0.06, 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
+    p.moving("door_lift_low", "door", Mesh().merge(gate), (lx - w - 0.125, 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
              use_at=(lx - w - 0.7, 0, lz))
-    p.moving("door_lift_high", "door", Mesh().merge(gate), (-8.94, (WALK - 1) * L + 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
+    p.moving("door_lift_high", "door", Mesh().merge(gate), (-9.13, (WALK - 1) * L + 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
              use_at=(-9.8, (WALK - 1) * L, lz))
     # sill between the top landing and the platform
     m.box("steel_dark", (0.36, 0.08, 2.6), (lx - 1.45, (WALK - 1) * L - 0.05, lz), bevel=0)
     m.collide((0.36, 0.1, 2.6), (lx - 1.45, (WALK - 1) * L - 0.05, lz))
+    for x in (-11.78, 11.78):  # posts that cover the seam where the end walls meet the boxes
+        for z in (-4.03, 4.03):
+            m.box("steel_dark", (0.2, 15.4, 0.2), (x, 7.7, z), bevel=0)
     # level numbers on the blank end wall
     for k, was in enumerate((6, 7, 12, 9)):
-        m.merge(S.level_sign(Mesh(), 9 + k, was), (-11.78, k * L + 1.7, -2.9), ry(90))
-        m.box("white", (0.05, 3.2, 7.9), (-11.82, k * L + 1.72, 0), bevel=0, color="#8B8A84")
+        m.merge(S.level_sign(Mesh(), 9 + k, was), (-11.7, k * L + 1.7, 2.9), ry(90))
+        for a, b, c_, d in ((-3.95, -2.9, 0, 3.6), (-2.9, -1.5, 0, 1.2), (-2.9, -1.5, 2.4, 3.6), (-1.5, 3.95, 0, 3.6)):  # lining, with the end wall's window in it
+            m.slab("white", -11.76, -11.7, k * L + c_, k * L + d, a, b, bevel=0, color="#8B8A84")
+        for a, b, c_, d in ((-2.96, -2.9, 1.14, 2.46), (-1.5, -1.44, 1.14, 2.46), (-2.9, -1.5, 1.14, 1.2), (-2.9, -1.5, 2.4, 2.46), (-2.215, -2.185, 1.2, 2.4)):
+            m.slab("steel_dark", -11.76, -11.67, k * L + c_, k * L + d, a, b, bevel=0)
     # washing, bulbs, cables and a drop of old pipes in the open part of the well
     p.own_mesh("atrium", m)
     c = Mesh()
-    for y, x in ((7.6, -2.4), (11.7, -1.6), (11.5, 6.4), (15.0, -3.2)):
-        p.put("sk_washing", (x, y, 0), 90 if x < 0 else 84, solid=False)
-    for y, z in ((3.45, -1.2), (7.45, 1.6), (11.45, -1.6)):
-        p.put("sk_bulbs_8", (-1.6, y, z), solid=False)
-    for a, b, s in (((-5.8, 7.7, -2), (1.7, 7.6, 2), 0.4), ((-5.8, 11.7, 2), (8.8, 11.6, -2), 0.7), ((-5.8, 15.2, -2), (8.8, 15.3, 2), 0.5)):
-        c.tube("black", catenary(a, b, s, 16), 0.018, 5)
-    for z in (-3.86, 3.86):
-        c.rod("steel", (-11.7, 3.45, z * 0.99), (11.7, 3.45, z * 0.99), 0.05, seg=8)
-        c.rod("red", (-11.7, 3.58, z * 0.985), (11.7, 3.58, z * 0.985), 0.03, seg=6)
-    # hand-painted banner down the well
-    c.sheet("cloth", lambda u, v: (-5.4 + 1.5 * u, 14.6 - 6.2 * v, -1.7 + 0.06 * math.sin(5 * u + 7 * v)), 6, 16, color="#8E3B2C")
-    for i, w_ in enumerate(("ROOMS", "BY THE", "HOUR")):
-        c.text("paint_white", w_, 0.3, (-4.65, 13.3 - 0.6 * i, -1.6), depth=0.004)
+    def eye(at, top):  # an eye bolt that a line is tied to
+        c.rod("steel", at, (at[0], top, at[2]), 0.007, seg=8)
+        c.cyl("steel", 0.022, 0.008, (at[0], top - 0.008, at[2]), seg=12)
+    for i, (y, x) in enumerate(((7.6, -2.4), (11.6, -1.6), (11.6, 6.4), (15.1, -3.0))):
+        p.put("sk_washing" + ("_b" if i % 2 else ""), (x, y, 0), 90, solid=False)
+        for z in (-2, 2):
+            eye((x, y, z), y + 0.16 if y < 15 else 15.36)
+    for y, z in ((3.45, -1.2), (7.45, 1.2), (11.45, -1.2)):  # from the lift cage to the landing the stair comes up to
+        p.put("sk_bulbs_8", (-1.98, y, z), solid=False)
+        eye((2.02, y, z), y + 0.3)
+        c.box("steel_dark", (0.03, 0.05, 0.44), (-5.965, y, z), bevel=0.004)
+    for a, b, s in (((-5.8, 7.72, -2.04), (1.7, 7.72, 2.04), 0.4), ((-5.8, 11.72, 2.04), (8.8, 11.72, -2.04), 0.7), ((-9, 15.37, -2), (9, 15.37, 2), 0.5)):
+        c.tube("rubber", catenary(a, b, s, 24), 0.016, 8)
+        for e in (a, b):
+            c.box("steel_dark", (0.07, 0.05, 0.05), e, bevel=0.005)
+    for z in (-2.35, 2.35):  # water and air under the first walkway, from end wall to end wall
+        for mat, r, dz in (("steel", 0.05, 0), ("red", 0.03, 0.12)):
+            c.rod(mat, (-11.85, 3.66, z + dz), (11.95, 3.66, z + dz), r, seg=16)
+            for x in (-11.69, 11.72):
+                c.rod("steel_dark", (x - 0.012, 3.66, z + dz), (x + 0.012, 3.66, z + dz), r + 0.03, seg=20, caps=True)
+        for i in range(12):
+            x = -11.32 + 2 * i + (0.0 if i % 2 else 0.68 - 0.02)
+            c.box("steel_dark", (0.03, 0.012, 0.25), (x, 3.602, z + 0.05), bevel=0)
+            for dz in (-0.07, 0.17):
+                c.rod("steel_dark", (x, 3.6, z + dz), (x, 3.97, z + dz), 0.006, seg=6)
+    # hand-painted banner down the well, hung from a batten on two ropes, with a bar in its hem
+    c.sheet("cloth", lambda u, v: (-5.4 + 1.5 * u, 14.6 - 6.2 * v, -1.7 + 0.012 * math.sin(5 * u + 7 * v)), 12, 30, color="#8E3B2C")
+    for y in (14.6, 8.4):
+        c.rod("steel_dark", (-5.46, y, -1.7), (-3.84, y, -1.7), 0.022, seg=14, caps=True)
+    c.box("white", (6.0, 0.08, 0.08), (-6, 15.32, -1.7), bevel=0, color=FRAME)
+    for x in (-5.3, -4.0):
+        c.rod("black", (x, 14.6, -1.7), (x, 15.3, -1.7), 0.007, seg=8)
+    for s in (0, 1):
+        for i, w_ in enumerate(("ROOMS", "BY THE", "HOUR")):
+            c.text("paint_white", w_, 0.3, (-4.65, 13.3 - 0.6 * i, -1.7 + (0.016 if s == 0 else -0.016)), ry(180 * s), depth=0.006)
     p.own_mesh("well_dressing", c, solid=False)
 
 
@@ -394,7 +436,7 @@ def box_room(p, level, row, x, color, w=6.0, **k):
 
 
 def sign(u, m, text, **k):
-    u.add(m, S.shop_sign(Mesh(), text, **k), 0, 3.17, 0.06)
+    u.add(m, S.shop_sign(Mesh(), text, **k), 0, 3.17, 0.05)
 
 
 def arrivals(p):
@@ -405,46 +447,73 @@ def arrivals(p):
         m.slab("white_panel", *sorted((-3 + s * 0.92, -3 + s * 2.9)), 0, 3.2, -4.16, -4.02, bevel=0)
         m.box("yellow", (0.1, 2.5, 0.2), (-3 + s * 0.96, 1.25, -4.09), bevel=0)
         p.collide((1.98, 3.2, 0.14), (-3 + s * 1.91, 1.6, -4.09))
-        m.box("steel", (0.12, 2.0, 0.3), (-3 + s * 2.8, 1.2, -7.2), bevel=0.02)
-        for i in range(4):
-            m.box("lamp_amber" if i == 3 else "steel_dark", (0.03, 0.1, 0.2), (-3 + s * 2.72, 0.7 + 0.35 * i, -7.2), bevel=0)
+        p.put("sk_lock_panel", (-3 + s * 2.88, 0, -6.4), -90 * s, solid=False)
     m.box("yellow", (2.0, 0.1, 0.2), (-3, 2.46, -4.09), bevel=0)
     m.slab("white_panel", -4, -2, 2.52, 3.2, -4.16, -4.02, bevel=0)
     m.slab("white", -6, 0, 3.15, 3.75, -4.1, -3.95, bevel=0, color=PAINT["mustard"])
     p.collide((2, 0.7, 0.14), (-3, 2.86, -4.09))
     u.add(m, S.shop_sign(Mesh(), "TO THE PAD", 3.2, 0.5, "#A9823C", "black"), 0, 2.62, 0.02)
     p.own_mesh("box_lock", m)
-    p.moving("door_lock_out", "door", S.lock_leaf(Mesh()), (-3, 0.02, -7.72), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -7.9))
-    p.moving("door_lock_in", "door", S.lock_leaf(Mesh()), (-3, 0.02, -4.26), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -4.1))
+    p.moving("door_lock_out", "door", S.lock_leaf(Mesh()), (-3, 0.02, -7.69), (1.9, 0, 0), 1.6, yaw=180, radius=2.2, use_at=(-3, 0, -7.9))
+    p.moving("door_lock_in", "door", S.lock_leaf(Mesh()), (-3, 0.02, -4.31), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -4.1))
     u.light(energy=2.5, color="#F2EDE4")
 
     # suit room
     u, m = box_room(p, 0, 0, -9, "green", floor="wall_panel_dark", lining="white_panel", back="window")
     sign(u, m, "SUITS & AIR")
-    for i in range(3):  # air bottles in a rack
-        for j in range(4):
-            u.add(m, Mesh().cyl("teal" if j % 2 else "yellow", 0.1, 0.9, bevel=0.05, seg=12), -2.55 + 0.26 * j, 0.1 + 1.0 * (i % 1), -3.4 + 0.27 * i)
     p.own_mesh("box_suits", m)
-    p.collide((1.2, 1.1, 0.9), u.at(-2.2, 0.55, -3.15))
+    q = Mesh()  # air bottles standing in a rack on the back wall, suits on a rail, helmets on the shelf over them
+    for i in range(6):
+        Q.gas_bottle(q, (-2.62 + 0.27 * i, 0.03, -3.58), 0, "#4C5A66" if i % 2 else "#B8923A", 1.0, 0.1, "#D8D2C4")
+    q.box("steel_dark", (1.7, 0.03, 0.34), (-1.945, 0.015, -3.6), bevel=0.003)
+    for y in (0.35, 0.7):
+        for z in (-3.705, -3.455):
+            q.box("steel_satin", (1.68, 0.03, 0.012), (-1.945, y, z), bevel=0.002)
+        for i in range(7):
+            q.box("steel_satin", (0.012, 0.03, 0.25), (-2.755 + 0.27 * i, y, -3.58), bevel=0)
+    for x in (-2.78, -1.11):
+        for z in (-3.7, -3.46):
+            q.box("steel_dark", (0.03, 0.74, 0.03), (x, 0.37, z), bevel=0.002)
+    q.box("timber_pale", (0.42, 0.03, 2.3), (-2.66, 1.86, -1.75), bevel=0.004)
+    for z in (-2.8, -1.75, -0.7):
+        q.box("steel_dark", (0.4, 0.03, 0.02), (-2.67, 1.83, z), bevel=0)
+        q.beam("steel_dark", (-2.86, 1.55, z), (-2.5, 1.82, z), 0.02)
+    q.rod("steel_clean", (-2.55, 1.72, -2.85), (-2.55, 1.72, -0.65), 0.013, seg=14, caps=True)
+    for z in (-2.8, -1.75, -0.7):
+        q.rod("steel_clean", (-2.55, 1.72, z), (-2.55, 1.83, z), 0.006, seg=8)
+    for i in range(5):
+        z = -2.62 + 0.42 * i
+        hanger = Mesh().tube("steel_clean", smooth_path([(0, 0.0, 0), (0.012, 0.022, 0), (0, 0.04, 0), (-0.014, 0.024, 0)], 4), 0.0025, 6)
+        hanger.tube("timber_pale", smooth_path([(0, -0.09, -0.19), (0, -0.045, -0.1), (0, -0.02, 0), (0, -0.045, 0.1), (0, -0.09, 0.19)], 4), 0.011, 8)
+        hanger.rod("steel_clean", (0, -0.03, 0), (0, 0.0, 0), 0.0025, seg=6)
+        q.merge(hanger, (-2.55, 1.695, z), rz(0) @ ry(90))
+        q.merge(garment(dye=("#B5602F", "#C9C2B4", "#4F6A74", "#B5602F", "#C9C2B4")[i], detail=2), (-2.55, 1.645, z), ry(180 if i % 2 else 0))
+    for i, z in enumerate((-2.45, -1.75, -1.05)):
+        h = gear(("armour/ostrell_light_helmet", "armour/dray_light_helmet", "armour/ostrell_light_helmet")[i])
+        lo, hi = h.bounds()
+        q.merge(h, np.array([-2.66, 1.875, z]) - ry(-80) @ np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]), ry(-80))
+    p.own_mesh("suit_store", Mesh().merge(q, u.at(0, 0, 0), u.r), far=25, shadow=False)
+    p.collide((1.75, 1.05, 0.36), u.at(-1.945, 0.52, -3.6))
+    p.collide((0.62, 2.1, 2.3), u.at(-2.56, 1.05, -1.75))
     for z in (-0.95, -2.2):
-        u.put("pr_locker", 2.6, z, -90)
-    u.put("pr_bench", 0.4, -1.9)
+        u.put("pr_locker", 2.63, z, -90)
+    u.put("pr_bench", 0.3, -1.6, 90)
     u.light()
 
     # repair
     for x, c in ((3, "navy"), (9, "brick")):
         u, m = box_room(p, 0, 0, x, c, floor="wall_panel_dark", lining="wall_panel", sides=(x == 3, x == 9))
         if x == 3:
-            u.add(m, S.shop_sign(Mesh(), "REPAIRS WHILE YOU SLEEP", 7.0, 0.55, "#33496A"), 3, 3.17, 0.06)
+            u.add(m, S.shop_sign(Mesh(), "REPAIRS WHILE YOU SLEEP", 7.0, 0.55, "#33496A"), 3, 3.17, 0.05)
         p.own_mesh(f"box_repair_{x}", m)
         u.light(color="#F2EDE4", energy=2.6)
     u = Unit(p, 0, 0, 6)
-    u.put("pr_workbench", -4.3, -3.2)
-    u.put("pr_workbench", -1.6, -3.2)
+    u.put("pr_workbench", -4.3, -3.39)
+    u.put("pr_workbench", -1.6, -3.39)
     u.put("pr_tool_cart_teal", 0.6, -3.3, 8)
     u.put("pr_tool_cart_yellow", 5.3, -1.6, -90)
-    u.put("sk_shelf_a", 2.4, -3.75)
-    u.put("sk_shelf_b", 4.5, -3.75)
+    u.put("sk_shelf_a", 2.4, -3.8)
+    u.put("sk_shelf_b", 4.5, -3.8)
     u.put("pr_drum", -5.4, -2.0)
     u.put("pr_tool_cart_red", -2.9, -1.3, 100)
     u.put("pr_crate_orange", -4.9, -0.9, 8, scale=0.8)
@@ -456,28 +525,31 @@ def arrivals(p):
     for x, c in ((3, "red"), (9, "cream")):
         u, m = box_room(p, 0, 1, x, c, lining="timber_pale", back="wall" if x == 3 else "window", sides=(x == 9, x == 3))
         if x == 3:
-            u.add(m, S.shop_sign(Mesh(), "FRONT DESK  ROOM, STORAGE OR LOST", 9.0, 0.55, "#8E3B30"), -3, 3.17, 0.06)
+            u.add(m, S.shop_sign(Mesh(), "FRONT DESK  ROOM, STORAGE OR LOST", 9.0, 0.55, "#8E3B30"), -3, 3.17, 0.05)
         u.light(energy=2.6)
         p.own_mesh(f"box_desk_{x}", m)
     u = Unit(p, 0, 1, 6)  # local +x runs to world -x
     u.put("sk_counter", 1.2, -1.7)
     u.put("sk_counter", 3.7, -1.7)
-    u.put("sk_boxmap", 2.6, -3.78, y=1.1, solid=False)
-    u.put("pr_locker", 0.2, -3.5)
-    u.put("sk_jobboard", 5.84, -0.0 - 1.6, -90, y=1.0, solid=False)
+    u.put("sk_boxmap", 2.6, -3.8, y=1.1, solid=False)
+    u.put("pr_locker", 0.2, -3.55)
+    u.put("sk_jobboard", 5.88, -1.6, -90, y=1.0, solid=False)
     u.put("pr_bench", -4.0, -3.2)
     u.put("pr_bench", -2.0, -3.2)
     u.put("sk_tub", -5.4, -3.2)
-    u.put("sk_vending", -5.8, -1.2, 90)
+    u.put("sk_vending", -5.88, -1.2, 90)
     k = Mesh()  # key hooks beside the map
     g = np.random.default_rng(6)
-    k.box("timber_dark", (0.9, 1.1, 0.03), (0, 0.55, 0.015), bevel=0.005)
+    k.box("timber_dark", (0.9, 1.1, 0.02), (0, 0.55, 0.01), bevel=0.005)
     for i in range(7):
         for j in range(6):
+            at, n = (-0.36 + 0.12 * i, 0.2 + 0.16 * j, 0.02), str(101 + 7 * j + i + 90 * (j // 2))
+            k.text("paint_white", n, 0.013, (at[0], at[1] + 0.018, 0.02), depth=0.0005)
             if g.random() < 0.7:
-                k.box("steel_bright", (0.02, 0.07, 0.01), (-0.36 + 0.12 * i, 0.12 + 0.16 * j, 0.045), rz(20 * g.random() - 10), bevel=0)
-                k.box("cloth", (0.05, 0.05, 0.008), (-0.36 + 0.12 * i, 0.06 + 0.16 * j, 0.045), bevel=0, color=S.GOODS[g.integers(8)])
-    p.own_mesh("key_hooks", Mesh().merge(k, u.at(5.0, 1.2, -3.78), u.r), solid=False)
+                Q.key(k, at, ("#33604F", "#33496A", "#8E3B2C")[j // 2], n, 10 * g.random() - 5)
+            else:
+                k.tube("steel_clean", [at, np.array(at) + [0, -0.002, 0.016], np.array(at) + [0, 0.008, 0.022]], 0.002, 5)
+    p.own_mesh("key_hooks", Mesh().merge(k, u.at(5.0, 1.2, -3.8), u.r), solid=False, far=20, shadow=False)
     p.point("term_rooms", "terminal", u.at(1.2, 0, -0.7), 1.5, yaw=180, label="Front desk")
     p.point("term_jobs", "terminal", u.at(4.9, 0, -0.55), 1.3, yaw=90, label="Job board")
     u.spawn("npc_fen", 1.4, -2.7, 180)
@@ -486,15 +558,15 @@ def arrivals(p):
     for x, c in ((-9, "green"), (-3, "navy")):
         u, m = box_room(p, 0, 1, x, c, sides=(x == -3, x == -9))
         if x == -3:
-            u.add(m, S.shop_sign(Mesh(), "CHEAPER GOODS", 6.4, 0.55, "#33604F"), 3, 3.17, 0.06)
+            u.add(m, S.shop_sign(Mesh(), "CHEAPER GOODS", 6.4, 0.55, "#33604F"), 3, 3.17, 0.05)
         u.light(energy=2.6)
         p.own_mesh(f"box_shop_{x + 12}", m)
     u = Unit(p, 0, 1, -6)
     for i in range(5):
-        u.put(f"sk_shelf_{'abc'[i % 3]}", -4.6 + 2.05 * i, -3.78)
+        u.put(f"sk_shelf_{'abc'[i % 3]}", -4.6 + 2.05 * i, -3.8)
     for x, n in ((-3.2, "b"), (-1.1, "c")):  # island, two shelves back to back
         u.put(f"sk_shelf_{n}", x, -1.65)
-        u.put("sk_shelf_a", x, -1.67, 180)
+        u.put("sk_shelf_a", x, -1.655, 180)
     u.put("sk_counter", 3.6, -1.6)
     for x, z, c in ((-5.2, -0.6, "orange"), (5.3, -3.2, "green")):
         u.put(f"pr_crate_{c}", x, z, 5, scale=0.62)
@@ -515,7 +587,7 @@ def food(p):
     for x, c in ((-9, "mustard"), (-3, "brown")):
         u, m = box_room(p, 1, 1, x, c, back="window", sides=(x == -3, x == -9))
         if x == -3:
-            u.add(m, S.shop_sign(Mesh(), "HOT BOWL", 4.4, 0.55, "#8E3B30"), 3, 3.17, 0.06)
+            u.add(m, S.shop_sign(Mesh(), "HOT BOWL", 4.4, 0.55, "#8E3B30"), 3, 3.17, 0.05)
         u.light(energy=2.6, color="#FFD8AC")
         p.own_mesh(f"box_food_{x + 12}", m)
     u = Unit(p, 1, 1, -6)
@@ -535,10 +607,29 @@ def food(p):
     sign(u, m, "LAUNDRY", w=3.4, paint="#33496A")
     p.own_mesh("box_laundry", m)
     for i in range(6):
-        u.put("sk_washer", -2.4 + 0.76 * i, -3.78)
-        u.put("sk_washer", -2.4 + 0.76 * i, -3.78, y=0.96)
-    u.put("pr_bench", -0.3, -1.3)
-    u.put("sk_washing", 0.4, -2.2, y=2.9, solid=False)
+        u.put("sk_washer" + ("_b" if i % 2 else ""), -2.5 + 0.63 * i, -3.8)
+        u.put("sk_washer" + ("" if i % 2 else "_b"), -2.5 + 0.63 * i, -3.8, y=0.9)
+    q = Mesh()  # rack that carries the upper row, the water main, and a folding table
+    q.box("steel_dark", (3.86, 0.03, 0.6), (-0.925, 0.88, -3.5), bevel=0.003)
+    for i in range(7):
+        q.box("steel_dark", (0.02, 1.8, 0.03), (-2.815 + 0.63 * i, 0.9, -3.76), bevel=0)
+    for r, y in ((0.025, 1.92), (0.018, 1.99)):
+        q.rod("steel_clean", (-3.0, y, -3.74), (1.02, y, -3.74), r, seg=14)
+        q.tube("steel_clean", [(1.0, y, -3.74), (1.02, y, -3.74), (1.02, y, -3.82)], r, 14)
+    q.box("steel_satin", (0.62, 0.03, 1.5), (2.55, 0.88, -2.9), bevel=0.004)
+    for z in (-3.6, -2.2):
+        for x in (2.28, 2.82):
+            q.box("steel_dark", (0.03, 0.87, 0.03), (x, 0.435, z), bevel=0.002)
+    q.box("steel_satin", (0.56, 0.02, 1.4), (2.55, 0.25, -2.9), bevel=0)
+    for i, z in enumerate((-3.45, -3.05, -2.6)):
+        Q.folded(q, (2.55, 0.895, z), 90, (0.34, 0.1 + 0.05 * i, 0.3), [S.GOODS[i], "#D9D2C0", S.GOODS[i + 3]], 4 + i, i)
+    for i, z in enumerate((-3.3, -2.6)):  # baskets
+        q.lathe("plastic", [(0, 0.012), (0.17, 0.012), (0.18, 0.0), (0.225, 0.3), (0.235, 0.31), (0.225, 0.32), (0.19, 0.02), (0, 0.02)], (2.55, 0.26, z), seg=28, color=S.GOODS[2 + 3 * i])
+        Q.folded(q, (2.55, 0.285, z), 30, (0.26, 0.2, 0.24), [S.GOODS[4 - i], "#C9C0AF"], 5, 7 + i)
+    p.own_mesh("laundry_fit", Mesh().merge(q, u.at(0, 0, 0), u.r), far=30, shadow=False)
+    p.collide((0.66, 1.0, 1.54), u.at(2.55, 0.5, -2.9))
+    u.put("pr_bench", -1.0, -0.9)
+    u.put("sk_washing", 0.0, -2.3, y=3.185, solid=False)
     u.light(color="#F2EDE4", energy=2.4)
 
 
@@ -550,11 +641,11 @@ def rooms(p):
         m.slab("cloth", *sorted((u.at(-0.9, 0, 0)[0], u.at(1.3, 0, 0)[0])), u.y + 0.002, u.y + 0.014, 5.0, 6.8, bevel=0,
                color=["#6E3B2C", "#4F6A74"][i])
         p.own_mesh(f"box_room_{i + 1}", m)
-        u.put("sk_bunk", 1.7, -3.78)
-        u.put("sk_kitchenette", 2.86, -1.35, -90)
+        u.put("sk_bunk", 1.7, -3.8)
+        u.put("sk_kitchenette", 2.88, -1.4, -90)
         u.put("sk_table", -0.9, -3.2)
         u.put("sk_stool", -0.2, -3.0)
-        u.put("pr_locker", -2.6, -2.6, 90)
+        u.put("pr_locker", -2.63, -2.6, 90)
         p.moving(f"door_room_{i + 1}", "door", S.room_leaf(Mesh(), [0.62, 0.4][i]), u.at(-1.6, 0.02, 0.12), u.r @ np.array([1.28, 0, 0]), 0.8,
                  yaw=180, radius=1.8, use_at=u.at(-1.6, 0, 0.2))
         p.point(f"bed_{i + 1}", "bed", u.at(1.7, 0, -2.4), 1.5, yaw=180, label="Sleep")
@@ -564,7 +655,7 @@ def rooms(p):
     sign(u, m, "LEFT BEHIND", w=3.6, paint="#74797C")
     p.own_mesh("box_lost", m)
     for i in range(2):
-        u.put(f"sk_shelf_{'ca'[i]}", -1.7 + 2.05 * i, -3.78)
+        u.put(f"sk_shelf_{'cb'[i]}", -1.7 + 2.05 * i, -3.8)
     u.put("pr_crate_teal", 2.2, -3.0, 12, scale=0.8)
     u.put("pr_crate_orange", 2.1, -1.8, -6, scale=0.8)
     u.put("sk_stool", -2.4, -1.2)
@@ -576,7 +667,7 @@ def storage(p):
     for x, c in ((-9, "grey"), (-3, "green")):
         u, m = box_room(p, 3, 0, x, c, floor="wall_panel_dark", lining="wall_panel", sides=(x == -9, x == -3))
         if x == -9:
-            u.add(m, S.shop_sign(Mesh(), "STORAGE BY THE CRATE", 6.6, 0.55, "#74797C"), 3, 3.17, 0.06)
+            u.add(m, S.shop_sign(Mesh(), "STORAGE BY THE CRATE", 6.6, 0.55, "#74797C"), 3, 3.17, 0.05)
         u.light(color="#F2EDE4", energy=2.4)
         p.own_mesh(f"box_store_{x + 12}", m)
     u = Unit(p, 3, 0, -6)
@@ -597,8 +688,8 @@ def storage(p):
     for q in (0.05, 3.5):
         m.box("steel_dark", (11.8, 0.16, 0.2), (6, y + q, 4.2), bevel=0)
     for i in range(24):
-        m.box("yellow" if i % 2 else "black", (0.5, 0.12, 0.012), (0.3 + 0.5 * i, y + 1.12, 4.09), bevel=0)
-    m.merge(S.shop_sign(Mesh(), "SOLD  MIND THE GAP", 4.6, 0.6, "#8E3B30"), (6, y + 2.3, 4.08), ry(180))
+        m.box("yellow" if i % 2 else "black", (0.5, 0.12, 0.012), (0.3 + 0.5 * i, y + 1.12, 4.104), bevel=0)
+    m.merge(S.shop_sign(Mesh(), "SOLD  MIND THE GAP", 4.6, 0.6, "#8E3B30"), (6, y + 2.3, 4.105), ry(180))
     p.own_mesh("sold_gap", m)
     p.light((6, y + 3.0, 6.0), "#EEF1F5", 1.6, 9, far=80)
     for x in (4.4, 7.6):

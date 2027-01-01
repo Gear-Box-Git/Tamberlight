@@ -156,13 +156,16 @@ fn body_follows_the_view_only_when_the_neck_runs_out() {
 #[test]
 fn stairs_both_ways() {
     for (rise, tread) in [(0.17, 0.28), (0.25, 0.25), (0.35, 0.4)] {
-        for run in [false, true] {
+        for (run, laden) in [(false, false), (true, false), (true, true)] {
             let mut w = TestWorld::flat();
             w.stairs(v(0.0, 0.0, -3.0), 20, rise, tread, 2.0);
             let (len, top) = (20.0 * tread, 20.0 * rise);
             w.block(v(0.0, top * 0.5, -3.0 - len - 5.0), v(1.0, top * 0.5, 5.0));
             let mut sim = Sim::new(w, DVec3::ZERO);
-            let speed = if run { 5.5 } else { 1.5 };
+            if laden {
+                pick_up(&mut sim.s, EntityId(9), 1000.0);
+            }
+            let speed = if run && !laden { 5.5 } else { 1.5 };
             for (z, there) in [(-1.0, -3.0 - len - 1.0), (1.0, -2.0)] {
                 if z > 0.0 {
                     sim.i.yaw = PI; // Turn round, so it is still forwards.
@@ -219,10 +222,13 @@ fn steps_up_to_the_limit_only() {
 #[test]
 fn slopes() {
     for deg in [10.0f64, 25.0, 40.0, 45.0, 50.0, 60.0, 75.0] {
-        for run in [false, true] {
+        for (run, laden) in [(false, false), (true, false), (true, true)] {
             let mut w = TestWorld::flat();
             w.ramp(v(0.0, 0.0, -3.0), deg.to_radians(), 40.0, 10.0);
             let mut sim = Sim::new(w, DVec3::ZERO);
+            if laden {
+                pick_up(&mut sim.s, EntityId(9), 1000.0);
+            }
             sim.press(0.0, -1.0, run).secs(4.0);
             if deg > 45.0 {
                 assert!(sim.s.pos.y < 0.3, "climbed {deg}: {:?}", sim.s);
@@ -836,17 +842,14 @@ fn seats() {
 }
 
 #[test]
-fn a_heavy_crate_slows() {
+fn a_heavy_crate_is_walked_and_not_run_with() {
     let mut sim = Sim::new(ladder_world(), v(0.0, 0.0, 20.0));
     pick_up(&mut sim.s, EntityId(9), 40.0);
     sim.press(0.0, -1.0, true).secs(1.0);
-    assert!((sim.s.vel.length() - 1.125).abs() < 0.01);
-    pick_up(&mut sim.s, EntityId(9), 450.0);
+    assert!((sim.s.vel.length() - 1.5).abs() < 0.01);
+    pick_up(&mut sim.s, EntityId(9), 1000.0);
     sim.secs(1.0);
-    assert!(
-        (sim.s.vel.length() - 0.9).abs() < 0.01,
-        "nothing is slower than this"
-    );
+    assert!((sim.s.vel.length() - 1.5).abs() < 0.01, "however heavy");
     let ladder = sim.w.ladders[0];
     assert!(!grab_ladder(&mut sim.s, ladder));
     assert_eq!(put_down(&mut sim.s), Some(EntityId(9)));

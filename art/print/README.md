@@ -48,11 +48,13 @@ One set for each ship or place, so that changing one never moves another's sheet
 | `workshop` | clipboard forms, a pump drawing, a licence, a photograph | shared benches and shelves (`kits/props.py`) |
 | `forms` | 19 forms for `props.clipboard("name")`, `sick_chart`, book spines `cottage_1` to `cottage_4` | stations of every builder |
 | `windfall` | `geysers`, a wall chart, 1700 x 1100 | Windfall |
+| `fire` | `bottle`, the label round the fire bottle | every ship's wall, and the one people carry |
 
 ## Hang it
 
 - Ships: `shipkit.print.printed("tern", "routes", hold="four")`, facing -Y with the wall at y = 0. `spine()` for books.
 - Places: `mesh.printed("vantry", "v_water", at=(x, y, z), rot=ry(90), hold="tape")`, facing +Z before `rot`.
+- A label bent round a bottle in a ship: `shipkit.print.round_label("fire", "bottle", r, z0)`, facing -Y.
 - A label stuck on a tin or a box, without pins or shadow: `goods.label()` and `goods.label_round()` in `art/places/vantry/goods.py`.
 
 The model only names the materials `print_<set>` and `print_shadow`. `client/print/print_paper.gd` puts one shared

@@ -1,7 +1,10 @@
 class_name UiFlightHints
 extends RefCounted
-## The next key to press while leaving, burning or landing, as prompts, and the dampeners' switch,
-## which also says how it is set.
+## The next key to press while fighting, leaving, burning or landing, as prompts, and the dampeners'
+## switch, which also says how it is set.
+
+## Metres at which a raider is near enough to get ready for.
+const FIGHT_FAR := 6000.0
 
 
 static func dampeners(s: UiState) -> Array:
@@ -28,6 +31,9 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return []
 	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
 		return [_hint("tower", "Call for a tow")]
+	var power := _power(s.combat)
+	if not power.is_empty():
+		return power
 	if s.landing.get("state", "") == "cleared":
 		return _leaving(s, c) if s.landing.get("leaving", false) else _landing(s, c)
 	if s.wick.get("state", "") != "" and not s.wick.get("trouble", "") in ["", "too_fast"]:
@@ -57,6 +63,18 @@ static func _arriving(s: UiState, c: UiControls) -> Array:
 	if s.here in ["oru", "sill"] and c.flight_mode != "Air":
 		out.append(_hint("flight_mode", "Air mode"))
 	return out
+
+
+## A fight is won or lost by where the power goes, and nothing else says so. Afterwards the long drive
+## needs its share back.
+static func _power(s: Dictionary) -> Array:
+	if s.is_empty() or s["held"] or s["status"] != "Working" or not CombatHud.sets_power(s):
+		return []
+	var near: Array = CombatHud.hostile(s).filter(func(c: Dictionary) -> bool: return c["far"] < FIGHT_FAR)
+	near += s["contacts"].filter(func(c: Dictionary) -> bool: return c["id"] == s["target"] and c["status"] == "Working" and c["far"] < FIGHT_FAR)
+	if s.get("preset") == "Fight":
+		return [_hint("fight_power", "Power back to work")] if CombatHud.hostile(s).is_empty() and near.is_empty() else []
+	return [] if near.is_empty() else [_hint("fight_power", "Power to guns and shields")]
 
 
 static func _leaving(s: UiState, c: UiControls) -> Array:

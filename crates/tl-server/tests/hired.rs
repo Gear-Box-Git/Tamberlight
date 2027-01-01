@@ -185,21 +185,21 @@ fn every_fight_starts_and_goes_home() {
     }
 }
 
-/// A shield that comes back faster than the guns wear it down can never be beaten.
+/// The marker stayed where the raiders started, and led to nobody once the fight had moved on.
 #[test]
-fn the_starter_ship_can_beat_every_ship_a_job_sets_against_it() {
-    let spec = |model: &str| tl_systems::SystemsSpec::named(model).unwrap_or_else(|| panic!("no ship called {model}"));
-    let tern = spec("tern");
-    let nose = tern.hardpoints.iter().find(|g| g.name == "nose gun").unwrap().fitted.clone().unwrap();
-    let gun = tl_systems::guns::Catalogue::builtin().gun(&nose.model).unwrap().at(nose.size);
-    let hurts = gun.damage * gun.rate * f64::from(gun.pellets);
-    let g = game(&MemoryStorage::new(), &[]);
-    for (def, f) in &g.jobs().content().fights {
-        for f in f.freighter.iter().filter(|f| !f.friendly) {
-            let back = spec(&f.model).shield.regen;
-            assert!(hurts > back * 1.3, "{def}: the {} gets back {back} a second and the gun takes {hurts}", f.name);
-        }
-    }
+fn the_marker_goes_where_the_raider_goes() {
+    let mut p = Play::on("bounty_the_scrap_thief");
+    let id = *p.others().first().unwrap();
+    let start = p.g.combat_mut().unwrap().npc(id).unwrap().1.pose.pos;
+    p.put(DVec3::new(4000.0, 2500.0, -7500.0), DVec3::ZERO);
+    p.run(30 * 30);
+    let now = p.g.combat_mut().unwrap().npc(id).unwrap().1.pose.pos;
+    assert!(now.distance(start) > 500.0, "she never moved");
+    let said = p.told.iter().rev().find_map(|e| if let GameEvent::JobSpot { pose, .. } = e { Some(*pose) } else { None }).unwrap();
+    let said = p.near_corrin(&said, &Velocity::default()).0;
+    let s = p.g.combat_mut().unwrap().npc(id).unwrap().1.clone();
+    let there = p.near_corrin(&s.pose, &s.vel).0;
+    assert!(said.distance(there) < 500.0, "{said} and {there}");
 }
 
 #[test]

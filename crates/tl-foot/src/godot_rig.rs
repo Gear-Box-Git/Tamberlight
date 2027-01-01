@@ -6,15 +6,15 @@
 
 use crate::{
     anim::{
-        self, AnimInput, Animator, Blink, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, ToolPose,
+        self, AnimInput, Animator, Blink, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, Sleeve, ToolPose,
         BONES,
     },
     Ladder,
 };
-use glam::{DQuat, DVec3, Quat, Vec3};
+use glam::{DQuat, DVec3, Quat, Vec2, Vec3};
 use godot::{
     classes::{
-        geometry_instance_3d::VisibilityRangeFadeMode, mesh::ArrayType, MeshInstance3D,
+        geometry_instance_3d::VisibilityRangeFadeMode, mesh::ArrayType, BoneAttachment3D, MeshInstance3D,
         PackedScene, PhysicsRayQueryParameters3D, ResourceLoader, Skeleton3D,
         VisibleOnScreenNotifier3D,
     },
@@ -125,7 +125,11 @@ pub struct PersonRig {
     down: Down,
     hurt: Hurt,
     /// Where the hand tool and the slate go.
-    mounts: Option<[Gd<Node3D>; 2]>,
+    mounts: Option<[Gd<Node3D>; 3]>,
+    wings: Vector2,
+    /// Something was put on or taken off since the forearm was measured.
+    sleeve_stale: bool,
+    sleeve_version: i64,
     probe: Option<Callable>,
     /// Time not yet animated.
     owed: f32,
@@ -174,6 +178,7 @@ impl PersonRig {
                 }
                 self.error = GString::new();
                 self.refresh_parts();
+                self.sleeve_stale = true;
                 self.pose(0.0);
                 true
             }
@@ -338,6 +343,7 @@ impl PersonRig {
     #[func]
     pub fn set_covered(&mut self, names: PackedStringArray) {
         self.covered = names.as_slice().iter().map(|n| n.to_string()).collect();
+        self.sleeve_stale = true;
         self.refresh_parts();
     }
 
@@ -489,21 +495,40 @@ impl PersonRig {
         self.mounts()[1].clone()
     }
 
-    /// The forearm under each of the slate's two straps, in the slate's space: its middle, then half
-    /// its height and depth with the sleeve, as `Vector2`. Empty without a body.
+    /// Put what holds the slate under this: at the slate's hinge too, but square on the arm.
     #[func]
-    pub fn slate_straps(&self) -> Array<Variant> {
-        let straps = self.body.as_ref().map(|b| b.animator.slate_straps());
-        straps
-            .into_iter()
-            .flatten()
-            .flat_map(|[x, y, z, high, deep]| {
-                [
-                    Vector3::new(x, y, z).to_variant(),
-                    Vector2::new(high, deep).to_variant(),
-                ]
-            })
-            .collect()
+    pub fn cradle_mount(&mut self) -> Gd<Node3D> {
+        self.mounts()[2].clone()
+    }
+
+    /// How far the cradle's far and near wings turn down on to the arm, radians.
+    #[func]
+    pub fn cradle_wings(&self) -> Vector2 {
+        self.wings
+    }
+
+    /// Goes up whenever the clothes on the left forearm have been measured again, so that straps can be made to fit.
+    #[func]
+    pub fn sleeve_version(&self) -> i64 {
+        self.sleeve_version
+    }
+
+    /// The left forearm in all that is worn on it, where the slate's two straps go round: points round the middle of
+    /// each, elbow's first, in the skeleton's space at rest. Empty without a body.
+    #[func]
+    pub fn slate_straps(&self) -> Array<PackedVector3Array> {
+        let Some(body) = &self.body else { return Array::new() };
+        let elbow = body.joints_at(Bone::LowerArmL);
+        let to = body.place.affine_inverse();
+        let straps = body.animator.sleeve().straps();
+        straps.iter().map(|s| s.iter().map(|p| to * g3(*p + elbow)).collect()).collect()
+    }
+
+    /// How much each point of the straps follows the upper arm (x) and the hand (y), as the cloth under it does.
+    #[func]
+    pub fn slate_pulls(&self) -> Array<PackedVector2Array> {
+        let pulls = self.body.as_ref().map(|b| *b.animator.sleeve().pulls());
+        pulls.iter().flatten().map(|s| s.iter().map(|p| Vector2::new(p.x, p.y)).collect()).collect()
     }
 
     /// Moves on by `dt` seconds. Called every frame unless `auto_update` is off.
@@ -533,11 +558,11 @@ impl PersonRig {
 }
 
 impl PersonRig {
-    fn mounts(&mut self) -> [Gd<Node3D>; 2] {
+    fn mounts(&mut self) -> [Gd<Node3D>; 3] {
         if let Some(m) = &self.mounts {
             return m.clone();
         }
-        let made = ["ToolMount", "SlateMount"].map(|name| {
+        let made = ["ToolMount", "SlateMount", "CradleMount"].map(|name| {
             let mut n = Node3D::new_alloc();
             n.set_name(name);
             self.base_mut().add_child(&n);
@@ -579,6 +604,10 @@ impl PersonRig {
         let Some(mut body) = self.body.take() else {
             return;
         };
+        if std::mem::take(&mut self.sleeve_stale) {
+            body.measure_sleeve(&self.covered);
+            self.sleeve_version += 1;
+        }
         let m = self.motion;
         // After a long gap, walk in from a moment ago instead of taking one giant step.
         let run_up = dt.min(0.3);
@@ -622,11 +651,12 @@ impl PersonRig {
             footfalls.extend(posed.footfalls);
             if i == steps as u32 {
                 body.show(&posed.rot, &posed.pos);
+                self.wings = Vector2::new(posed.wings[0], posed.wings[1]);
                 for (n, m) in self
                     .mounts
                     .iter_mut()
                     .flatten()
-                    .zip([posed.tool, posed.slate])
+                    .zip([posed.tool, posed.slate, posed.cradle])
                 {
                     n.set_transform(Transform3D::new(
                         Basis::from_quaternion(gq(m.rot)),
@@ -811,6 +841,60 @@ impl PersonRig {
 }
 
 impl Body {
+    /// A joint at rest, in character space, as the meshes have it.
+    fn joints_at(&self, bone: Bone) -> Vec3 {
+        let j = self.joints.iter().find(|j| j.bone == Some(bone as usize));
+        f3(j.expect("every bone was found when it was loaded").rest.origin)
+    }
+
+    /// Takes the outline of the left forearm from everything on it: the suit, whatever else is sewn to the skeleton,
+    /// and armour that hangs from its bones.
+    fn measure_sleeve(&mut self, covered: &[String]) {
+        let mut points = vec![];
+        let hidden = |name: &str| covered.iter().any(|c| name.starts_with(c.as_str()));
+        for n in self.skeleton.find_children_ex("*").type_("MeshInstance3D").owned(false).done().iter_shared() {
+            let mesh = n.cast::<MeshInstance3D>();
+            let part = self.parts.iter().find(|p| p.mesh == mesh);
+            if part.is_some_and(|p| hidden(&p.name)) || mesh.get_name().to_string().contains("_lod") {
+                continue;
+            }
+            // The slate's straps lie on the sleeve and are no part of it, or they would never get tighter.
+            if mesh.is_in_group("slate_straps") {
+                continue;
+            }
+            // Up to the skeleton, or to the bone it hangs from.
+            let (mut t, mut at, mut held) = (Transform3D::IDENTITY, Some(mesh.clone().upcast::<Node3D>()), None);
+            let mut going = false;
+            while let Some(node) = at.filter(|n| *n != self.skeleton.clone().upcast()) {
+                going |= node.is_queued_for_deletion() || part.is_none() && !node.is_visible();
+                if let Ok(b) = node.clone().try_cast::<BoneAttachment3D>() {
+                    held = Some(b.get_bone_name().to_string());
+                    break;
+                }
+                t = node.get_transform() * t;
+                at = node.get_parent_node_3d();
+            }
+            if going {
+                continue;
+            }
+            match held {
+                Some(bone) if bone == "lowerarm_l" || bone == "hand_l" => {
+                    let pull = Vec2::new(0.0, if bone == "hand_l" { 1.0 } else { 0.0 });
+                    let bone = self.skeleton.find_bone(&bone);
+                    let rest = self.place * self.skeleton.get_bone_global_rest(bone) * t;
+                    sleeve_points(&mesh, rest, &[], pull, &mut points);
+                }
+                Some(_) => {}
+                None => {
+                    let bones = bones_of(&mesh, &self.skeleton);
+                    sleeve_points(&mesh, self.place * t, &bones, Vec2::ZERO, &mut points);
+                }
+            }
+        }
+        let (elbow, wrist) = (self.joints_at(Bone::LowerArmL), self.joints_at(Bone::HandL));
+        self.animator.wear_sleeve(Sleeve::new(elbow, wrist, points.into_iter()));
+    }
+
     /// Turns-from-rest in character space become bone poses, whatever way each bone's axes point at rest.
     fn show(&mut self, rot: &[Quat], pos: &[Vec3]) {
         let mut placed = vec![Transform3D::IDENTITY; self.joints.len()];
@@ -967,6 +1051,64 @@ fn rest_of(joints: &[Joint]) -> Result<Vec<Vec3>, String> {
         .collect()
 }
 
+/// Which of our bones each of a mesh's own belongs to.
+fn bones_of(mesh: &Gd<MeshInstance3D>, skeleton: &Gd<Skeleton3D>) -> Vec<Option<Bone>> {
+    let Some(skin) = mesh.get_skin() else { return vec![] };
+    (0..skin.get_bind_count())
+        .map(|i| {
+            let mut name = skin.get_bind_name(i).to_string();
+            if name.is_empty() {
+                name = skeleton.get_bone_name(skin.get_bind_bone(i)).to_string();
+            }
+            BONES.iter().find(|b| b.1 == name).map(|b| b.0)
+        })
+        .collect()
+}
+
+/// Points along the edges of a mesh's triangles, close together, where the skin mostly follows the left forearm or hand,
+/// each with how much it follows the upper arm and the hand. A mesh without a skin counts whole, and
+/// all of it follows them as `whole` says.
+fn sleeve_points(mesh: &Gd<MeshInstance3D>, place: Transform3D, bones: &[Option<Bone>], whole: Vec2, out: &mut Vec<(Vec3, Vec2)>) {
+    const STEP: f32 = 0.005;
+    let Some(mesh) = mesh.get_mesh() else { return };
+    for surface in 0..mesh.get_surface_count() {
+        let arrays = mesh.surface_get_arrays(surface);
+        let get = |i: ArrayType| arrays.get(i.ord() as usize).unwrap_or_default();
+        let Ok(points) = get(ArrayType::VERTEX).try_to::<PackedVector3Array>() else { continue };
+        let index = get(ArrayType::INDEX).try_to::<PackedInt32Array>().unwrap_or_default();
+        let follow = get(ArrayType::BONES).try_to::<PackedInt32Array>().unwrap_or_default();
+        let weights = get(ArrayType::WEIGHTS).try_to::<PackedFloat32Array>().unwrap_or_default();
+        let each = follow.len() / points.len().max(1);
+        let here: Vec<Option<Vec2>> = (0..points.len())
+            .map(|v| {
+                if each == 0 {
+                    return Some(whole);
+                }
+                let at = v * each..(v + 1) * each;
+                let (b, w) = (&follow.as_slice()[at.clone()], weights.as_slice().get(at).unwrap_or(&[]));
+                let of = |bone: Bone| -> f32 {
+                    let mine = b.iter().zip(w).filter(|(b, _)| bones.get(**b as usize) == Some(&Some(bone)));
+                    mine.map(|(_, w)| w).sum()
+                };
+                let hand = of(Bone::HandL);
+                (of(Bone::LowerArmL) + hand > 0.5).then(|| Vec2::new(of(Bone::UpperArmL), hand))
+            })
+            .collect();
+        let points = points.as_slice();
+        let corners: Vec<i32> = if index.is_empty() { (0..points.len() as i32).collect() } else { index.to_vec() };
+        for t in corners.as_chunks::<3>().0 {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                let (a, b) = (a as usize, b as usize);
+                if let (Some(u), Some(v)) = (here[a], here[b]) {
+                    let (p, q) = (f3(place * points[a]), f3(place * points[b]));
+                    let n = (p.distance(q) / STEP).ceil().max(1.0);
+                    out.extend((0..n as u32).map(|i| i as f32 / n).map(|f| (p.lerp(q, f), u.lerp(v, f))));
+                }
+            }
+        }
+    }
+}
+
 /// How thick this person is in what they wear, from the nearest meshes.
 fn measure(rig: &Rig, parts: &[Part], skeleton: &Gd<Skeleton3D>, root: &Gd<Node3D>) -> Shells {
     let mut worn: [Vec<Vec3>; 4] = Default::default();
@@ -978,18 +1120,10 @@ fn measure(rig: &Rig, parts: &[Part], skeleton: &Gd<Skeleton3D>, root: &Gd<Node3
         {
             continue;
         }
-        let (Some(mesh), Some(skin)) = (p.mesh.get_mesh(), p.mesh.get_skin()) else {
+        let (Some(mesh), Some(_)) = (p.mesh.get_mesh(), p.mesh.get_skin()) else {
             continue;
         };
-        let bones: Vec<Option<Bone>> = (0..skin.get_bind_count())
-            .map(|i| {
-                let mut name = skin.get_bind_name(i).to_string();
-                if name.is_empty() {
-                    name = skeleton.get_bone_name(skin.get_bind_bone(i)).to_string();
-                }
-                BONES.iter().find(|b| b.1 == name).map(|b| b.0)
-            })
-            .collect();
+        let bones = bones_of(&p.mesh, skeleton);
         let place = relative(p.mesh.clone().upcast(), root);
         for surface in 0..mesh.get_surface_count() {
             let arrays = mesh.surface_get_arrays(surface);

@@ -27,13 +27,13 @@ pub mod spots;
 mod suit;
 pub mod wick;
 
-pub use burn::{clear_burn, plot_burn};
+pub use burn::{clear_burn, plot_burn, plot_burn_in};
 pub use docks::{dock_target, mated, ports, ship_docks, Mated, Port, ShipDock};
 pub use frames::{change_ship_frame, frame_for, give_pad};
 pub use hull::{balls, ship_in_way, AllDoors, Standing};
 pub use meet::{keep_apart, stop_at_ships, Other, Whereabouts};
 pub use own::Own;
-pub use person::{bring_in, first_hit, leave_seat, make_room, people_agree, seat_pose, step_person, Aboard, Around};
+pub use person::{bring_in, first_hit, leave_seat, make_room, people_agree, seat_pose, step_in, step_person, Aboard, Around};
 pub use pads::{berths, pad_fits, pad_target, pads};
 pub use scene::{scene, Built};
 pub use suit::{pressure_at, Suit};

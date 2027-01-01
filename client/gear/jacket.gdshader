@@ -53,7 +53,7 @@ void vertex() {
 	// however the wearer bends. Where it is on the screen stays the same.
 	vec4 at = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 real = PROJECTION_MATRIX * at;
-	vec4 near = PROJECTION_MATRIX * vec4(at.xyz * (1.0 - min(0.010 / max(length(at.xyz), 0.02), 0.5)), 1.0);
+	vec4 near = PROJECTION_MATRIX * vec4(at.xyz * (1.0 - min(0.003 / max(length(at.xyz), 0.02), 0.5)), 1.0);
 	POSITION = vec4(real.xy, near.z / near.w * real.w, real.w);
 }
 

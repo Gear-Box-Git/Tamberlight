@@ -183,7 +183,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **GUN-014** **[STEP 1]** One Dray & Sons multi-tool with beam, cutter, drill, med, patch, scan. _Accept:_ Tool exists at step 1 with beam, patch and scan working; other heads open with their jobs. (step 1; G14)
 - [ ] **GUN-015** Craft guns from maker plans; better ore, better barrel; maker's name on it. _Accept:_ Creator name persists through trade. (step 7; G15)
 - [ ] **GUN-016** Dust and ice slow guns; warning sound well before a jam; quick clear. _Accept:_ Warning always precedes first jam. (step 4; G16)
-- [x] **GUN-017** Workbench screen and firing range before purchase. _Accept:_ Part change preview equals actual stats; range test needs no purchase. (step 4; #guns; brief UI) _Evidence:_ `crates/tl-gear/tests/locker.rs`: `the_workbench_preview_is_the_gun_you_get`; `crates/tl-gear/tests/range.rs`: `every_gun_can_be_tried_and_reloaded_for_nothing`; `client/gear/tests/range_test.gd`. Behind the `fight` preview.
+- [x] **GUN-017** Workbench screen and firing range before purchase. _Accept:_ Part change preview equals actual stats; range test needs no purchase. (step 4; #guns; brief UI) _Evidence:_ `crates/tl-gear/tests/locker.rs`: `the_workbench_preview_is_the_gun_you_get`; `crates/tl-gear/tests/range.rs`: `every_gun_can_be_tried_and_reloaded_for_nothing`; `client/gear/tests/range_test.gd`. Any gun, owned or for sale, is built whole, tried, and paid for at once without what the player has: `crates/tl-server/tests/fight.rs`: `a_gun_built_at_the_counter_costs_only_what_the_player_has_not_got`; `client/gear/tests/locker_screen_test.gd`; `client/fight/tests/play.gd`. Behind the `fight` preview.
 
 ## WLD: World
 
@@ -203,7 +203,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **WLD-014** About 60 outposts from ten types. _Accept:_ Mine, farm, clinic, relay, garage, fort, smuggler camp, weather post, shelter, scrapyard. (step 5; P13; brief world)
 - [ ] **WLD-015** Two depots with physical cargo in and out. _Accept:_ Player crates visibly arrive and depart. (step 5; P14)
 - [ ] **WLD-016** Carrier Patience plus about 20 wrecks; player wrecks persist. _Accept:_ Wreck survives server restart. (step 3; P15; brief world)
-- [ ] **WLD-017** Six animals: dune grazer, pack hunter, cave crab, ice eel, gas drifter, Sill giant. _Accept:_ Each passes ANI checks and can be scanned. (step 7; P16; brief world)
+- [x] **WLD-017** Six animals: dune grazer, pack hunter, cave crab, ice eel, gas drifter, Sill giant. _Accept:_ Each passes ANI checks and can be scanned. (step 7; P16; brief world) _Evidence:_ `client/animals/tests/run.gd` and `cargo test -p tl-animals` for the ANI checks; `crates/tl-server/tests/animals.rs` for homes, behaviour and scanning in the running game. Part of the preview `animals`, no voices yet
 - [ ] **WLD-018** **[STEP 1]** Home hangar with flat: bed, wardrobe, gun wall, trophy shelf, freight lift. _Accept:_ Step 1 ships one size at Corrin; four sizes and invites by step 5. (step 1; P17; #places)
 - [ ] **WLD-019** Player bases: claims, 12 modules, power, water, drones build offline, joined plots. _Accept:_ Base wears in storms and survives restarts. (step 7; P18; #places; brief social)
 - [ ] **WLD-020** Belt with thin outer and rich unpatrolled middle; rings as quiet option. _Accept:_ Ore quality and danger rise inward. (step 3; P19)

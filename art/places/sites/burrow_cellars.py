@@ -13,7 +13,7 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
-from ..kits.hangar import pot
+from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
 
 
@@ -24,8 +24,9 @@ VAULT = B.arch(3.0, 4.5, 4)
 V = 15.0        # vaults stand at x = -V, 0 and V
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow_cellars", [STATION, BURROW])
+    p = Place("burrow_cellars", [STATION, BURROW, B.GOODS])
 
     def f(q):
         d = np.full(q.shape[:-1], 1e3)
@@ -34,14 +35,19 @@ def build():
             k = np.linalg.norm(v, axis=-1)
             d = np.minimum(d, (k - 1) * k / np.maximum(np.linalg.norm(v / [10.5, 9.6, 27], axis=-1), 1e-6))
         d = np.minimum(d, ell(q, (0, -4, 27), (38, 11, 34)))
+        d = np.minimum(d, ell(q, (-23, -1.5, 9), (10.5, 10, 10.5)))  # over the family room
         d = d + rough(q, 2.2, 9, 45) + rough(q, 0.6, 2.5, 46)
         return np.maximum(np.maximum(d, -slab(q, (-60, -9, -40), (60, 30, 0.4))), -4 - q[..., 1])
-    rock = Rock(f, (-46, -5, -4), (46, 12, 66))
-    p.own_mesh("mound", rock.mesh(1.2, LAND * 0.95, tile=4.0), solid=False)
-    rock.solids(p, 4, [((-29, -1, -3), (29, 6, 52))])
+    rock = Rock(f, (-46, -5, -4), (46, 13, 66))
+    p.own_mesh("mound", rock.mesh(1.2, LAND * 0.95, tile=4.0, clear=[barrel(0, 2)]), solid=False)
+    rooms = [((-29, -1, -3), (29, 6, 52))]
+    rock.solids(p, 3, rooms)
+    rock.skin(p, 3.4, lambda q: (q[:, 1] > -1.5) & (q[:, 2] > 1.5), [((-3, -1, -2), (3, 3.6, 4))])
     p.spawn("home", (0, 0, 8), 0)
+    underfloor(p, -28, 21, 1, 45)
     pad(p, 0, -26)
     yard(p, -46, 46, -52, 0)
+    ground(p, -46, 46, -52, 64, LAND)
     g = np.random.default_rng(12)
     m = Mesh()
     wall(m, 26, 5.6, [(0, 0)], ry(180), (0, 0, 0))
@@ -50,8 +56,8 @@ def build():
     for s in (-1, 1):  # wing walls of stacked spoil bags
         for i in range(9):
             for j in range(5 - i // 2):
-                m.box("cloth", (1.5, 0.52, 0.8), (s * (13.5 + 1.42 * i + 0.7 * (j % 2)), 0.24 + 0.5 * j, -0.1 + 0.05 * g.normal()), ry(5 * g.normal()), bevel=0.16,
-                      color=np.array([0.62, 0.54, 0.44]) * (0.8 + 0.3 * g.random()))
+                pb.bulk_bag(m, (s * (13.5 + 1.42 * i + 0.7 * (j % 2)), 0.25 + 0.47 * j, -0.1 + 0.05 * g.normal()), 5 * g.normal(), (1.52, 0.54, 0.84),
+                            np.array([0.62, 0.54, 0.44]) * (0.8 + 0.3 * g.random()), 20 * i + j)
         m.collide((13, 2.2, 0.9), (s * 19.2, 1.1, 0))
     # vaults
     for k, x in enumerate((-V, 0, V)):
@@ -64,8 +70,8 @@ def build():
         for z in (12, 20, 28, 36):
             B.hoop(q := Mesh(), VAULT, 0.4, 0.3, 0.05, count=15, seed=k + z)
             m.merge(q, (x, 0, z + (0.2 if z == 12 else -0.2 if z == 36 else 0)))
-        wall(m, 7.4, 5.2, [(0, 0)], ry(0), (x, 0, 12.1))
-        wall(m, 7.4, 5.2, [(0, 0)], ry(180), (x, 0, 35.9))
+        wall(m, 7.4, 5.2, [(0, 0)], ry(0), (x, 0, 12.1), rings=x != 0)
+        wall(m, 7.4, 5.2, [(0, 0)], ry(180), (x, 0, 35.9), rings=x != 0)
     # brown caps on racks, white caps in the dark, and bags hung in rows
     for z in (14.8, 18.8, 22.8, 26.8, 30.8):
         for s in (-1, 1):
@@ -76,34 +82,39 @@ def build():
             z = 14.4 + 2.35 * i
             p.put("bw_grow_log", (s * 1.55, 3.75, z), 70 * i + 30 * s)
     for s in (-1, 1):
-        m.beam("steel_dark", (s * 1.55, 3.78, 12.4), (s * 1.55, 3.78, 35.6), 0.08)
-        m.tube("steel_bright", [(s * 1.55, 3.9, 12.4), (s * 1.55, 3.9, 35.6)], 0.03, 6)
+        # a rail for the logs from end wall to end wall, held to the roof every few metres, and a mist pipe over it
+        m.beam("steel_dark", (s * 1.55, 3.80, 12.0), (s * 1.55, 3.80, 36.0), 0.09, 0.012)
+        m.beam("steel_dark", (s * 1.55, 3.76, 12.0), (s * 1.55, 3.76, 36.0), 0.012, 0.075)
+        m.tube("steel_satin", [(s * 1.55, 3.93, 12.0), (s * 1.55, 3.93, 36.0)], 0.022, 14)
+        for z in np.arange(13.6, 35.6, 3.0):
+            m.rod("steel_dark", (s * 1.55, 3.8, z), (s * 1.55, 4.7, z), 0.012, seg=10)
+            m.box("steel_dark", (0.12, 0.03, 0.07), (s * 1.55, 3.815, z), bevel=0.004)
+            m.box("steel_dark", (0.07, 0.07, 0.025), (s * 1.55, 3.93, z), bevel=0.004)
+        for z in np.arange(14.6, 35.6, 1.5):
+            m.cyl("steel_clean", 0.011, 0.03, (s * 1.55, 3.95, z), seg=12, color="#C9A25A")
     for x, col, lamp in ((-V, "#FFC27A", "lamp_warm"), (0, "#FFD9B0", "lamp_warm"), (V, "#7FB6FF", "lamp_cool")):
         for i, z in enumerate((16, 24, 32)):
-            m.box(lamp, (0.14, 0.05, 5.0), (x, 4.28, z), bevel=0, color=0.4)
+            p.put("bw_grow_light_blue" if lamp == "lamp_cool" else "bw_grow_light", (x, 4.42, z))
             p.light((x, 3.7, z), col, (3.4, 4.2, 1.9)[(-V, 0, V).index(x)], 9, shadow=i == 1 and x == 0, far=45)
         p.probe((x, 2.2, 24), (6.6, 5, 24), "#A08468" if x < V else "#5A6A88", 0.45)
     # yard: water tank, pipe and compost hoppers
-    m.cyl("white_panel", 2.6, 5.0, (-24, 0, -10), seg=28, bevel=0.3)
-    for y in (0.6, 2.5, 4.4):
-        m.cyl("orange_panel", 2.66, 0.3, (-24, y, -10), seg=28)
-    m.collide((4.6, 5, 4.6), (-24, 2.5, -10))
-    m.tube("sign_green", B.smooth_path([(-24, 4.6, -7.5), (-24, 5.2, -6), (-23, 5.4, 1), (-20, 5.6, 8)], 8), 0.22, 12)
-    for i in range(3):
-        c = np.array([24, 0, -8 - 6.5 * i])
-        m.box("timber_dark", (4.6, 1.8, 5.2), c + [0, 0.9, 0], bevel=0.05)
-        m.lathe("clay", [(2.6, 1.6), (1.6, 2.3), (0, 2.6)], c, seg=14, color=(0.32, 0.24, 0.18))
-        m.collide((4.6, 2.2, 5.2), c + [0, 1.1, 0])
+    out = pb.water_tank(m, (-24, 0, -10), 2.6, 5.0, 0)
+    into, _ = rock.hit((-24, 1.9, -4), (0, 0, 1))
+    pb.pipe_line(m, [out, (-24, 0.75, -5.2), (-24, 2.75, -5.2), (-24, 2.75, into[2] + 1.2)], 0.11, "sign_green", ends=False)
+    m.collide((0.4, 3.0, 0.5), (-24, 1.5, -5.4))
+    for z in (-3.4, -1.4):
+        m.box("steel_dark", (0.07, 2.62, 0.07), (-24, 1.31, z), bevel=0.006)
+        m.box("steel_dark", (0.26, 0.03, 0.26), (-24, 0.015, z), bevel=0.004)
+        m.box("steel_dark", (0.3, 0.03, 0.1), (-24, 2.625, z), bevel=0.004)
+        m.collide((0.2, 2.6, 0.2), (-24, 1.3, z))
+    for i, t in enumerate(("STRAW", "TURNED", "READY")):
+        pb.compost_bay(m, (24, 0, -8 - 6.5 * i), -90, 5.2, 4.6, i + 3, t)
     # chimneys, three to a vault, with lit hoods
     for x in (-V, 0, V):
         for z in (17, 26, 35):
             at, _ = rock.hit((x + 1.5, 30, z), (0, -1, 0))
             h = 2.6 + 1.4 * g.random()
-            m.cyl("white_panel" if g.random() < 0.6 else "wall_panel", 0.75, h + 1, at - [0, 1, 0], seg=18)
-            m.cyl("orange_panel", 0.82, 0.35, at + [0, h * 0.55, 0], seg=18)
-            m.cyl("lamp_warm", 0.62, 0.3, at + [0, h, 0], seg=14, color=0.4)
-            m.lathe("steel_dark", [(1.15, h + 0.3), (1.2, h + 0.38), (0, h + 0.95)], at, seg=18)
-            m.collide((1.4, h + 1, 1.4), at + [0, h / 2 - 0.5, 0])
+            pb.chimney(m, at, h, 0.72, "white_panel" if g.random() < 0.6 else "wall_panel")
     p.own_mesh("works", m)
     # passages
     lock(p, "lock", (0, 0, 2))
@@ -121,14 +132,17 @@ def build():
     p.put("bw_tunnel_2", (-V - 4, 0, 8), 90)
     family_room(p, (-V - 8, 0, 8), 90, 0, ("bed_1", "bed_2"))
     # packing table in the first hall, sheds in the far corners
-    p.put("bw_table_4", (-2.6, 0, 5.6), 0, scale=(0.5, 1, 0.8)).put("bw_hooks", (2.4, 0, 4.05), 0, scale=(0.6, 1, 1)).put("bw_lamp", (0, 4.4, 8), scale=1.6)
-    p.put("pr_terminal", (3.2, 0, 10.9), 215).put("bw_shelves", (V, 0, 42.9), 180).put("bw_pump", (-V, 0, 42.3), 180).put("bw_counter", (0, 0, 42.4), 180, scale=(0.8, 1, 1))
-    p.put("bw_cart", (V + 0.1, 0, 5.9), 90).put("bw_shelves", (0.2, 0, 43.9), 180)
+    p.put("bw_table_2", (-2.75, 0, 5.3), 0).put("bw_hooks_2", (2.75, 0, 4.0), 0)
+    room_lamp(p, "bw_node_4", (0, 0, 8))
+    room_lamp(p, "bw_node_3", (0, 0, 40), 90)
+    p.put("bw_terminal", (3.2, 0, 10.9), 215).put("bw_shelves_b", (V, 0, 43.95), 180).put("bw_pump", (-V, 0, 42.98), 180).put("bw_counter_2", (0, 0, 42.3), 180)
+    p.put("bw_cart", (V + 0.1, 0, 5.9), 90).put("bw_shelves", (0, 0, 43.95), 180)
     p.light((0, 3.2, 8), WARM_LIGHT, 3.2, 9, shadow=True, far=50).light((0, 3.2, 40), WARM_LIGHT, 2.6, 8, far=50)
     p.probe((0, 2.2, 8), (30, 5, 8.4), "#A08468", 0.45).probe((0, 2.2, 40), (30, 5, 8.4), "#A08468", 0.45)
-    p.put("bw_fuel_post", (14, 0, -8), -90).put("pr_workbench", (9, 0, -1.1), 180).put("bw_net_stack", (-14, 0, -8), 90).put("ex_bw_mast", (-30, -1, -2))
+    p.put("bw_fuel_post", (14, 0, -8), -90).put("pr_workbench_c", (9, 0, -1.1), 180).put("bw_net_stack", (-14, 0, -8), 90).put("ex_bw_mast", (-30, -1, -2))
     for x, z in ((0, -3), (-15, -40), (15, -40)):
         p.light((x, 6, z), "#FFE0B5", 6, 24, far=300)
+    p.put("bw_wall_lamp", (0, 5.0, 0), 180).put("bw_lamp_post", (-16.6, 0, -40), 90).put("bw_lamp_post", (16.6, 0, -40), -90)
     p.point("term_fuel", "terminal", (13.0, 0, -8), 1.6, label="Fuel").point("term_repair", "terminal", (9, 0, -2.1), 1.6, label="Repair")
     p.point("term_jobs", "terminal", (2.6, 0, 10.2), 1.5, label="Jobs").point("term_shop", "terminal", (0, 0, 41.0), 1.8, label="Farm shop")
     p.volume("interior_home", "interior", (0, 2.4, 24), (56, 5.2, 40))
@@ -142,3 +156,4 @@ def corner(p, x, z, a, b, west=False):
     m, q = Mesh(), Mesh()
     B.room(q, 6, 8, a + b + ("w" if west else ""), 3.7, 0.8, int(abs(x) + z), wall=B.ROCK, floor="concrete", rings=False)
     p.own_mesh(f"corner_{'w' if x < 0 else 'e'}{z}", m.merge(q, (x, 0, z)) or m)
+    p.put("bw_lamp_big", (x + 0.1, roof_over(q, 0.1, 0.1), z + 0.1))

@@ -3,6 +3,7 @@
 pub mod combat;
 pub mod deals;
 pub mod doors;
+pub mod facts;
 mod fight;
 mod game;
 pub mod gear;

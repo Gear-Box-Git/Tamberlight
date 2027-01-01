@@ -77,7 +77,7 @@ func _play(j: Dictionary) -> String:
 	_fights = j["fights"]
 	refused.clear()
 	boot.ui.close_all()
-	for a: Array in TryList.job(j) + [["safe", true]]:
+	for a: Array in TryList.job(j) + [["safe", not OS.has_environment("PLAY_JOBS_HURT")]]:
 		await _ask(a)
 	if not await _until(func() -> bool: return _job().get("title", "") == j["title"], 5.0):
 		fault = "did not start: %s" % [refused]
@@ -114,10 +114,13 @@ func _step(goal: String, step: String) -> void:
 		if now_at != so_far:
 			so_far = now_at
 			# Convoys take their time, and so do heavy crates.
-			end = Time.get_ticks_msec() + PATIENCE * 1000.0 * (5.0 if _fights else 1.0 if Game.local_state()["person"]["carrying"] == null else 2.5)
+			end = Time.get_ticks_msec() + PATIENCE * 1000.0 * (7.0 if _fights else 1.0 if Game.local_state()["person"]["carrying"] == null else 2.5)
 		if OS.has_environment("PLAY_JOBS_TALK") and Time.get_ticks_msec() > said:
 			said = Time.get_ticks_msec() + 5000.0
 			print("        %s: %s" % [_job()["now"], _where()])
+			if _fights:
+				print("        about: %s" % [boot.ui.state.combat.get("contacts", []).map(func(c: Dictionary) -> String: return "%s %d %s %.0f m%s" % [c["name"], c["id"], c["status"], c["far"], ", running" if c.get("running") else ""])])
+				print("        aboard: power for %s, %s" % [boot.ui.state.combat.get("preset"), boot.ui.state.combat.get("parts", []).filter(func(p: Dictionary) -> bool: return p["state"] < 1.0 or p["note"] != "").map(func(p: Dictionary) -> String: return "%s %.2f %s" % [p["name"], p["state"], p["note"]])])
 		if Time.get_ticks_msec() > end:
 			fault = "stuck at \"%s\": %s. Refused: %s" % [_job()["now"], _where(), refused.slice(-3)]
 			return
@@ -694,6 +697,16 @@ func _fly(here: Callable) -> void:
 		await _tap(KEY_X)
 	var end := Time.get_ticks_msec() + 2000
 	while here.call() and Time.get_ticks_msec() < end:
+		var ours: Dictionary = boot.ui.state.combat
+		if _fights and ours.get("status", "Working") != "Working":
+			_trigger(false)
+			_let_go()
+			fault = "lost the fight: %s, hull %.0f%%" % [ours["status"], ours["hull"] * 100.0]
+			return
+		# The key for the power, when the game says so.
+		if UiFlightHints.of(boot.ui.state, boot.ui.controls).any(func(p: Dictionary) -> bool: return p["action"] == "fight_power"):
+			await _tap(KEY_4, 0.4)
+			print("        power is now for %s" % boot.ui.state.combat.get("preset"))
 		var me := Game.local_state()
 		var ship: Transform3D = Game.transform_of(Game.ship_of(me["id"]))
 		var next: Array = me["marks"].filter(func(m: Dictionary) -> bool: return m["next"])
@@ -793,7 +806,7 @@ func _shoot(ship: Transform3D, foe: Dictionary) -> void:
 	_hold(KEY_I, way.y < -0.012)
 	if OS.has_environment("PLAY_JOBS_TALK") and randf() < 0.02:
 		var s: Dictionary = boot.ui.state.combat
-		print("        %s %s at %.0f m, in range %s, way %s, firing %s, target %s, held %s, guns %s" % [foe["name"], foe["status"], foe["far"], foe["in_range"], way, _firing, s["target"] == foe["id"], s["held"], s["guns"].map(func(g: Dictionary) -> Array: return [g["name"], g["rounds"], g["mine"], g["hot"]])])
+		print("        hull %.0f%%, shield %s. %s %s at %.0f m, in range %s, way %s, firing %s, target %s, held %s, guns %s" % [s["hull"] * 100.0, s["shield"], foe["name"], foe["status"], foe["far"], foe["in_range"], way, _firing, s["target"] == foe["id"], s["held"], s["guns"].map(func(g: Dictionary) -> Array: return [g["name"], g["rounds"], g["mine"], g["hot"]])])
 	var closing := _coming(ship, foe["position"])
 	var want := clampf((foe["far"] - 550.0) * 0.12, -30.0, 200.0)
 	_hold(KEY_W, way.z < -0.9 and closing < want - 5.0)

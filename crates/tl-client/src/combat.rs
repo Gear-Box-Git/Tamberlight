@@ -11,7 +11,7 @@ use tl_systems::{
     crew::fix_first,
     guns::{stats, Catalogue, GunStats},
     parts::Consumer,
-    spec::{Hardpoint, Mount},
+    spec::{Hardpoint, Mount, Preset},
     Damage, Job, PartKind, Person, Role, Status, Systems, SystemsSpec,
 };
 
@@ -207,6 +207,13 @@ impl Combat {
         p
     }
 
+    /// Where a ship of this name is now, if one is in sight within a kilometre of `at`. A job says where
+    /// its ship is only once a second.
+    pub fn live(&self, view: &View, name: &str, at: DVec3) -> Option<DVec3> {
+        let all = self.contacts.values().filter(|c| c.name == name).filter_map(|c| Some(view.drawn(c.ship)?.0));
+        all.filter(|p| p.distance(at) < 1_000.0).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
+    }
+
     /// Adds `combat` and what the reports know about the ship to the interface's state.
     pub fn show(&self, view: &View, you: EntityId, into: &mut Value) {
         let Some((r, spec)) = self.aboard(view, you) else { return };
@@ -314,6 +321,7 @@ impl Combat {
             into["context"] = "gunner".into();
         }
         let eye = turret.map(|t| json!({ "at": vec3(spec.hardpoints[t].at), "up": vec3(spec.hardpoints[t].facing), "gun": spec.hardpoints[t].name }));
+        let preset = [Preset::Fight, Preset::Run, Preset::Work, Preset::Hide].iter().find(|p| s.blocks == spec.power.preset(**p)).map(|p| format!("{p:?}"));
         into["combat"] = json!({
             "ship": r.ship.0,
             "role": role.map(|r| format!("{r:?}")),
@@ -338,6 +346,8 @@ impl Combat {
             "hull": s.hull / spec.hull,
             "status": format!("{:?}", s.status(spec)),
             "power": power,
+            "preset": preset,
+            "engineer": s.manned(spec, Role::Engineer),
             "spare": s.limit(spec).saturating_sub(used),
             "parts": parts,
             "rooms": rooms,

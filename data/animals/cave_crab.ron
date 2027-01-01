@@ -11,6 +11,7 @@ Spec(
     pivot: 1.3,
     accel: 6.0,
     notice: 5.0,
+    seen: 120.0,
     acts: { Threat: 2.0, Attack: 0.6, Tuck: 0.5, Untuck: 1.4 },
     mind: Lurker(light_range: 7.0, warn_at: 1.8, reach: 0.95, pinch: 9.0, pinch_at: 0.28, wander: 0.4),
     scan_range: 25.0,

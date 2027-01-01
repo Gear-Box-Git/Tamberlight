@@ -1,7 +1,7 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_picket.glb,25048,0,0,0,0,yes,/mnt/project-files/checks/review/rooms_ostrell_others.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
-door_booth,places/ostrell_picket.glb,316,0,0,0,0,no,,,,
-door_cells,places/ostrell_picket.glb,316,0,0,0,0,no,,,,
-door_dock,places/ostrell_picket.glb,316,0,0,0,0,no,,,,
-door_hall,places/ostrell_picket.glb,316,0,0,0,0,no,,,,
-picket,places/ostrell_picket.glb,23784,0,0,0,0,no,,,,
+whole place,places/ostrell_picket.glb,30290,0,0,0,0,yes,/mnt/project-files/stations/ostrell_picket.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m; closed rooms from two spots each, two ways",open gaps at wall corners,
+door_booth,places/ostrell_picket.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_picket.jpg,"shut, half, open, both sides",,
+door_cells,places/ostrell_picket.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_picket.jpg,"shut, half, open, both sides",,
+door_dock,places/ostrell_picket.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_picket.jpg,"shut, half, open, both sides",,
+door_hall,places/ostrell_picket.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_picket.jpg,"shut, half, open, both sides",,
+picket,places/ostrell_picket.glb,24258,0,0,0,0,yes,/mnt/project-files/stations/ostrell_picket.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",solid sides of the docking collar stand a little inside the round wall,last seam under the docking arm floor shut; light in the collar

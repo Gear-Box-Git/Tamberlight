@@ -1,12 +1,13 @@
 use crate::combat::Combat;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
+use crate::facts;
 use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::nav::{self, Nav};
 use crate::people::{vec, People};
-use crate::pilot::Pilot;
+use crate::pilot::{trips_from, Pilot};
 use crate::social::Friends;
 use crate::tales::Tales;
 use crate::variant::{from_dict, to_dict, to_variant};
@@ -455,11 +456,15 @@ impl Game {
         nav::places(&self.view).as_array().into_iter().flatten().map(to_dict).collect()
     }
 
-    /// Minutes and fuel to each place on the map, for the ship you are flying. Plots every trip, so
-    /// ask now and then, not every frame.
+    /// Minutes and fuel to each place on the map, for the ship you are flying or else the one you left, and the
+    /// weather there. Plots every trip, so ask now and then, not every frame.
     #[func]
     fn trips(&self) -> VarDictionary {
-        to_dict(&self.flying.as_ref().map_or_else(|| json!({}), |p| p.trips(Tick((self.view.now() / TICK_DT) as u64))))
+        let tick = Tick((self.view.now() / TICK_DT) as u64);
+        let parked = || self.mine.stands(&self.view).map(|(model, at)| trips_from(self.view.world(), model, at, tick));
+        let mut trips = self.flying.as_ref().map(|p| p.trips(tick)).or_else(parked).unwrap_or_else(|| json!({}));
+        facts::weather(&self.view, &mut trips);
+        to_dict(&trips)
     }
 
     /// Marks for the party where the player is now. Answers like `request`.
@@ -710,6 +715,7 @@ impl Game {
             "vel": wire::to_script(&me.vel),
             "person": wire::to_script(&me.person),
             "time": self.view.now(),
+            "clock": facts::clock(self.view.now()),
             "ping_ms": self.link.as_ref().map_or(0.0, |l| l.ping()) * 1000.0,
             "pilot": wire::to_script(&self.pilot),
             "own_ship": wire::to_script(&self.own_ship),
@@ -730,6 +736,14 @@ impl Game {
             let tick = Tick((self.view.now() / TICK_DT) as u64);
             v["ship"]["height"] = if over_land.is_null() { over_land } else { p.clearance(tick).map_or(over_land, Value::from) };
             v["burn"] = burn;
+            v["ship"]["parts"] = facts::parts(p.state(), p.spec());
+            if let Some((speed, from)) = self.view.pose(p.ship()).and_then(|at| facts::wind(&self.view, at)) {
+                v["ship"]["wind_speed"] = speed.into();
+                v["ship"]["wind_from"] = from.into();
+            }
+            if let Some(c) = self.ships.model(p.ship()).and_then(tl_sim::cabin::cabin) {
+                v["ship"]["cargo"] = facts::cargo(p.state(), p.spec(), self.crates.aboard(&self.view, p.ship()), c.crates.len());
+            }
             if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
             }
@@ -740,6 +754,12 @@ impl Game {
                         v[how]["to"] = chosen["name"].clone();
                     }
                 }
+            }
+        }
+        // Aboard, whether in a seat or not.
+        if let FrameId::Interior(ship) = me.pose.frame {
+            if let Some(words) = self.view.pose(ship).and_then(|at| facts::standing(&self.view, at)) {
+                v["ship"]["docked"] = words.into();
             }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
@@ -942,7 +962,7 @@ impl Game {
         };
         for (name, pose) in self.jobs.spots() {
             if let Some((at, _)) = self.view.draw_pose(*pose) {
-                markers.push(marker(name.clone(), at));
+                markers.push(marker(name.clone(), self.combat.live(&self.view, name, at).unwrap_or(at)));
             }
         }
         let suspects = self.jobs.suspects();
