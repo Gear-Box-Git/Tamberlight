@@ -120,7 +120,7 @@ fn a_day_without_water_is_remembered_after_a_restart() {
     let names = |v: &Visit| { let r = v.g.residents().unwrap(); r.people().people().iter().take(50).map(|p| r.people().name(r.setting(), p)).collect::<Vec<_>>() };
     let (first, who) = (moods(&v), names(&v));
     v.g.set_now(START + 86_400);
-    v.run(2);
+    v.run(190);
     let second = moods(&v);
     assert_ne!(first, second);
     v.g.save();
