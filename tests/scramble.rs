@@ -537,26 +537,37 @@ fn nobody_gets_stuck_in_or_through_a_building() {
     clean(|n| !n.contains(' '), 60);
 }
 
-/// Six people in a car to the arrivals hall come out of the car at the other end, each where they stood, and go back again.
-/// These lifts have no deck that moves: the server changes their riders over (`tl_sim::ride`).
+/// Six people in a car to the arrivals hall come out of the car at the other end, each where they stood. Back down
+/// each comes out at the hangar their own ship is in. These lifts have no deck that moves: the server changes their
+/// riders over (`tl_sim::ride`).
 #[test]
-fn every_lift_to_the_arrivals_hall_carries_six_there_and_back() {
-    let rides = tl_sim::ride::rides();
-    assert_eq!(rides.len(), 4);
-    for (n, [hangar, hall]) in rides.iter().enumerate() {
-        let mut g = open(false);
-        (0..PLAYERS).for_each(|i| { g.join(account(i), &format!("Bot {i}")).unwrap(); });
-        g.step(|_, _| Control::None);
-        let corner = |end: &tl_sim::ride::End, i: usize| end.floor.pos + end.floor.rot * DVec3::new((i % 3) as f64 * 0.7 - 0.7, 0.0, (i / 3) as f64 * 0.9 - 0.6);
-        (0..PLAYERS).for_each(|i| g.move_person(account(i), Pose { pos: corner(hangar, i), ..hangar.floor }));
-        for (k, (from, to)) in [(hangar, hall), (hall, hangar)].into_iter().enumerate() {
-            let target = g.building_at(from.built).unwrap();
-            g.request(account(k), TxId(77 + k as u128), Action::Interact { target, point: from.run.clone() }).unwrap();
-            (0..14 * SECOND).for_each(|_| g.step(|_, _| Control::None));
-            for i in 0..PLAYERS {
-                let f = match g.own_view(account(i)) { Some((_, Some(Own::Person { state, .. }))) => state, _ => panic!("seated") };
-                assert!(to.holds(&f.pose()) && f.pos.distance(corner(to, i)) < 0.1, "lift {}, trip {k}: rider {i} is at {:?} {:.2}", n + 1, f.frame, f.pos);
-            }
+fn every_lift_to_the_arrivals_hall_carries_six_there_and_each_to_their_own_hangar() {
+    use tl_sim::ride::{cars, Car};
+    let mut g = open(false);
+    (0..PLAYERS).for_each(|i| { g.join(account(i), &format!("Bot {i}")).unwrap(); });
+    g.step(|_, _| Control::None);
+    let of = |halls: bool| cars().iter().filter(move |c| c.station == tl_world::body::CORRIN && c.pad.is_none() == halls);
+    let bays: Vec<&Car> = (0..PLAYERS).map(|i| of(false).find(|c| c.pad == g.bay_of(account(i)).map(|b| b.1)).unwrap()).collect();
+    let corner = |end: &Car, i: usize| end.floor.pos + end.floor.rot * DVec3::new((i % 3) as f64 * 0.7 - 0.7, 0.0, (i / 3) as f64 * 0.9 - 0.6);
+    let mut tx = 77;
+    let mut ride = |g: &mut Game<MemoryStorage>, from: &Car, by: usize| {
+        (0..PLAYERS).for_each(|i| g.move_person(account(i), Pose { pos: corner(from, i), ..from.floor }));
+        tx += 1;
+        let target = g.building_at(from.built).unwrap();
+        g.request(account(by), TxId(tx), Action::Interact { target, point: from.run.clone() }).unwrap();
+        (0..14 * SECOND).for_each(|_| g.step(|_, _| Control::None));
+        (0..PLAYERS).map(|i| match g.own_view(account(i)) { Some((_, Some(Own::Person { state, .. }))) => state, _ => panic!("seated") }).collect::<Vec<_>>()
+    };
+    for from in of(false) {
+        let there = ride(&mut g, from, 0);
+        let to = of(true).find(|c| c.holds(&there[0].pose())).unwrap_or_else(|| panic!("from {:?} to {:?}", from.pad, there[0].pos));
+        for (i, f) in there.iter().enumerate() {
+            assert!(f.pos.distance(corner(to, i)) < 0.1, "from {:?}: rider {i} is at {:?} {:.2}", from.pad, f.frame, f.pos);
+        }
+    }
+    for (n, from) in of(true).enumerate() {
+        for (i, f) in ride(&mut g, from, n).iter().enumerate() {
+            assert!(f.pos.distance(corner(bays[i], i)) < 0.1, "car {}: rider {i} is at {:?} {:.2}", n + 1, f.frame, f.pos);
         }
     }
 }

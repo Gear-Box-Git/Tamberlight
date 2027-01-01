@@ -402,6 +402,12 @@ impl crate::work::Around for Near<'_> {
         let ground = self.world.body(id).filter(|b| b.ground.is_some()).map(|b| b.radius + self.world.height(id, pose.pos.normalize()));
         ground.map_or(f64::INFINITY, |g| pose.pos.length() - g)
     }
+    fn outside(&self, pose: &Pose) -> Pose {
+        match pose.frame {
+            FrameId::Interior(ship) | FrameId::Beside(ship) => self.ships.get(&ship).map_or(*pose, |s| pose.out_of(&s.state.pose)),
+            _ => *pose,
+        }
+    }
     fn apart(&self, a: &Pose, b: &Pose) -> f64 {
         if a.frame == b.frame {
             return a.pos.distance(b.pos);
@@ -1275,6 +1281,7 @@ impl<S: Storage> Game<S> {
     /// Where a new player stands, unless they start at the controls.
     fn first_step(&self, ship: ItemId) -> Option<FootState> {
         match self.start {
+            Start::Seat | Start::Flat if self.ship(ship).is_some_and(|(id, _)| self.ships[&id].in_store()) => self.arrival(self.stations[0].id),
             Start::Seat => None,
             Start::Flat => self.home(ship),
             Start::Vantry(east, south) => {

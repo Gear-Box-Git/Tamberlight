@@ -68,6 +68,16 @@ pub struct Spot {
     #[serde(default)]
     pub drop: Option<Area>,
     pub crates: (f64, f64, f64),
+    /// The same site in other places, such as hangars of other sizes.
+    #[serde(default)]
+    pub also: Vec<Spot>,
+}
+
+impl Spot {
+    /// Every place the site is in.
+    pub fn all(&self) -> impl Iterator<Item = &Spot> {
+        std::iter::once(self).chain(&self.also)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
