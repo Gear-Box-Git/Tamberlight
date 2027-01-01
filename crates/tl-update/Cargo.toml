@@ -1,0 +1,28 @@
+[package]
+name = "tl-update"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "tamberlight-setup"
+path = "src/main.rs"
+
+[dependencies]
+fontdue.workspace = true
+fs4.workspace = true
+md5.workspace = true
+rayon.workspace = true
+ring.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+softbuffer.workspace = true
+ureq.workspace = true
+winit.workspace = true
+zstd.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
+[build-dependencies]
+winresource.workspace = true
