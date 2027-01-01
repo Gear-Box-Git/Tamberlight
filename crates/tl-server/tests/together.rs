@@ -181,6 +181,23 @@ fn nobody_changes_copy_to_get_away() {
 }
 
 #[test]
+fn nobody_changes_copy_to_get_away_from_the_law() {
+    let (_, mut c) = five();
+    party(&mut c, 4);
+    c.game_mut(B).unwrap().with_fight(|f, h| f.charge_for_test(h, tl_law::Crime::Murder, who(4), who(3)));
+    ask(&mut c, 0, SocialAsk::Reunite).unwrap();
+    assert_eq!((c.home(who(4)), c.home(who(0))), (Some(B), Some(B)), "their hunters are here, so the leader comes");
+    // The leader is told once their client has connected again.
+    c.leave(who(0), false);
+    assert_eq!(c.join(who(0), "P0", &Strangers), Ok(B));
+    assert!(news(&mut c).contains(&(who(0), SocialNews::Called { waiting: vec![] })));
+    // Nor by going away and coming back, however long after.
+    c.leave(who(4), true);
+    wait(&mut c, 30 * 400);
+    assert_eq!(c.join(who(4), "P4", &Strangers), Ok(B));
+}
+
+#[test]
 fn a_company_has_one_bank_for_all_copies() {
     let (disks, mut c) = old_hands(&[0, 3]);
     rich(&mut c, 3, 100_000);

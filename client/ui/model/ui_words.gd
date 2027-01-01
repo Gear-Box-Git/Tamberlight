@@ -107,6 +107,26 @@ const LOOKS := {
 
 
 ## News of a lesson: [words, tone].
+## What `tl-client` calls being in another copy of the world.
+const ELSEWHERE := "In another copy of the world"
+
+## Why somebody cannot come to the others yet.
+const WHY_NOT := {
+	"Busy": "has to land first, or finish a trade or work where they are",
+	"Fighting": "has been in a fight",
+	"Wanted": "is wanted by the law there",
+	"Full": "does not fit: the others' copy is full",
+}
+
+
+## `waiting` is [[name, why]], empty once everybody is on the way.
+static func called(waiting: Array) -> Array:
+	if waiting.is_empty():
+		return ["Your party is together in one copy of the world", "good"]
+	var parts := PackedStringArray(waiting.map(func(w: Array) -> String: return "%s %s" % [w[0], WHY_NOT.get(w[1], "cannot come yet")]))
+	return ["Not everyone can come yet. %s" % "; ".join(parts), ""]
+
+
 static func lesson(news: Dictionary) -> Array:
 	match news["type"]:
 		"Began":
