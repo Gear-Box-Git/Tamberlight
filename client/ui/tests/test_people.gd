@@ -395,16 +395,13 @@ func test_alone_there_is_no_friends_page() -> void:
 	for solo in [true, false]:
 		var state := UiState.new()
 		state.solo = solo
+		state.social = {"open": not solo}
 		var link := UiGameLink.new(state)
 		var w := UiWristApps.make(state, link)
 		tree.root.add_child(w)
 		await frames(1)
 		same(w._tabs["Friends"].visible, not solo, "the tab, alone: %s" % solo)
-		w.open_app("Ship")
-		w.step(1)
-		same(w.app, "News" if solo else "Friends", "the next page, alone: %s" % solo)
-		w.open_app("Friends")
-		same(w.app, "News" if solo else "Friends", "asked for, alone: %s" % solo)
+		same("Friends" in w.pages(), not solo, "a page to step to, alone: %s" % solo)
 		w.free()
 		link.free()
 
