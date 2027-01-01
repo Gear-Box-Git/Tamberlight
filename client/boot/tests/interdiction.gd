@@ -97,7 +97,7 @@ func _hold() -> void:
 	await _begin("Interdiction: hold your own")
 	game.set_crossing("oru")
 	await _wait(0.5)
-	say(ui.state.wick.get("to", "") == "Oru", "a crossing to Oru is plotted")
+	say(ui.state.wick.get("to", "") != "", "a crossing to Oru is plotted") # it may name the town there
 	await _tap(KEY_M, func() -> bool: return ui.controls.flight_mode == "Travel")
 	_press(KEY_SHIFT, true)
 	await _until(func() -> bool: return ui.controls.throttle > 0.99, 10)

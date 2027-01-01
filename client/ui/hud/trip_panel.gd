@@ -259,6 +259,8 @@ func fit(width: float) -> void:
 		var tight := width < 230.0 * float(UiSettings.shared().get_value("text_scale"))
 		for i in range(1, _shown[2].size()):
 			_rows.get_node("row%d" % i).visible = not tight
+		# Narrower still and a title takes three lines. The time left stays.
+		_rows.get_node("head/title").visible = width >= 130.0 * float(UiSettings.shared().get_value("text_scale"))
 	for l: Label in _rows.find_children("text", "Label", true, false):
 		UiHudDraw.fold(l, width - 40.0, UiStyle.SIZE_BODY)
 	var title := _rows.get_node_or_null("head/title") as Label
