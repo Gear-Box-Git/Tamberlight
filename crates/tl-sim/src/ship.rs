@@ -1,5 +1,5 @@
 use crate::frames::{change_ship_frame, frame_for_ship};
-use crate::hull::{stop_at_rocks, stop_at_walls, AllDoors};
+use crate::hull::{stop_at_boulders, stop_at_rocks, stop_at_walls, AllDoors};
 use crate::scene::{indoors, inside};
 use glam::DVec3;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
@@ -32,6 +32,7 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     // A crossing ignores the rocks, as a long burn does.
     if !plotted {
         stop_at_rocks(world, ship, from.pos, spec, tick);
+        stop_at_boulders(world, doors, ship, from.pos, spec, land.map(|g| g.height), tick);
     }
     let to = frame_for_ship(world, ship, plotted, tick);
     change_ship_frame(world, ship, to, tick);

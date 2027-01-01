@@ -70,10 +70,13 @@
     shelves: [
         (place: "corrin_hangar", point: "term_guns", sells: [Guns, Parts, Ammo, Blades, Thrown]),
         (place: "corrin_hangar", point: "term_wardrobe", sells: [Armour]),
-        (place: "vantry", point: "term_gunsmith", sells: [Guns, Parts, Ammo, Blades]),
-        (place: "vantry", point: "term_outfitter", sells: [Armour]),
-        (place: "vantry", point: "term_clinic", sells: [Care, Supplies]),
     ],
+    // What a counter of this name sells in every place that has one.
+    counters: {
+        "term_gunsmith": [Guns, Parts, Ammo, Blades],
+        "term_outfitter": [Armour],
+        "term_clinic": [Care, Supplies],
+    },
     dressing_price: 35,
     // Each waking in a clinic or a ship's sick bay uses one. Ships carry only what is brought.
     supply_price: 120,

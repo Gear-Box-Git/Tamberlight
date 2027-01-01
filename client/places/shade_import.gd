@@ -1,6 +1,6 @@
 @tool
 extends EditorScenePostImport
-## Joins shadows (PlaceShades), and makes a ship's materials as they will be worn. Otherwise Godot makes shaders for them
+## Joins shadows (PlaceShades), finds the lights of places (PlaceGlow), and makes a ship's materials as they will be worn. Otherwise Godot makes shaders for them
 ## as they are in the file, only for ShipFiles to change them a moment later, and the game stops for both.
 ## Runs as the model of a place or a ship is imported: see import_script in its .import file. Only the editor has this class, so the
 ## game must never load this file.
@@ -16,6 +16,8 @@ func _post_import(scene: Node) -> Object:
 		var plain := PlaceShades.make(n.mesh, spec) if n.mesh is ArrayMesh else null
 		if plain:
 			n.mesh.set_meta(PlaceShades.KEY, plain)
+		if n.mesh is ArrayMesh and get_source_file().begins_with("res://assets/places/"):
+			PlaceGlow.bake(n.mesh, spec)
 	if get_source_file().begins_with("res://assets/ships/"):
 		for n: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			for i in n.mesh.get_surface_count():

@@ -6,7 +6,7 @@ extends UiTest
 static func fight() -> Dictionary:
 	var raider := {"id": 7, "name": "Loose Tooth", "raider": true, "status": "Working", "far": 900.0, "position": Vector3(40, 10, -900), "lead": Vector3(60, 10, -900), "off": 0.05, "x": 40.0, "y": 900.0, "in_range": true}
 	return {
-		"ship": 1, "role": "Pilot", "turret": null, "eye": null, "held": false, "lock": 0.6, "target": 7,
+		"ship": 1, "role": "Pilot", "turret": null, "eye": null, "held": false, "preset": null, "engineer": false, "lock": 0.6, "target": 7,
 		"contacts": [raider, raider.merged({"id": 8, "name": "Short Shift", "status": "Disabled", "far": 1400.0, "position": Vector3(-300, 60, -1300)}, true)],
 		"incoming": [{"id": 9, "far": 800.0, "model": "Tally", "answer": "Chaff", "position": Vector3(200, 0, -600)}, {"id": 10, "far": 1900.0, "model": "Ember", "answer": "Flare", "position": null}],
 		"guns": [{"name": "nose gun", "model": "Pike Single", "kind": "shell", "rounds": 212, "most": 260, "heat": 0.4, "hot": false, "mine": true, "aim": Vector3.FORWARD, "at": Vector3.ZERO, "range": 2200.0, "crew": true}],
@@ -141,3 +141,25 @@ func test_only_the_engineer_moves_single_blocks() -> void:
 	check(not screen._rows["Guns"].more.disabled and screen._rows["LongDrive"].less.disabled, "the engineer has both")
 	check("1,234" in screen._dock.text and screen._tow.visible, "bill and tow show: %s" % screen._dock.text)
 	screen.free()
+
+
+func test_the_pilot_is_told_to_ready_the_power() -> void:
+	var s := UiState.new()
+	var c := UiControls.new()
+	var told := func(change: Dictionary) -> Array:
+		s.take({"connected": true, "context": "pilot", "combat": fight().merged(change, true)})
+		return UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["text"])
+	var far: Dictionary = fight()["contacts"][0].merged({"far": 9000.0}, true)
+	var beaten: Dictionary = fight()["contacts"][1]
+	var prey: Dictionary = fight()["contacts"][0].merged({"raider": false, "trader": true}, true)
+	same(told.call({}), ["Power to guns and shields"], "a raider is near")
+	same(told.call({"contacts": [far]}), [], "a raider is far off")
+	same(told.call({"contacts": [prey]}), ["Power to guns and shields"], "a freighter she marked herself")
+	same(told.call({"contacts": [prey], "target": null}), [], "a freighter passing by")
+	same(told.call({"preset": "Fight"}), [], "it is set")
+	same(told.call({"preset": "Fight", "contacts": [far], "target": null}), [], "one is still about")
+	same(told.call({"preset": "Fight", "contacts": [beaten]}), ["Power back to work"], "it is over")
+	same(told.call({"preset": "Work", "contacts": [beaten]}), [], "and set back")
+	same(told.call({"engineer": true}), [], "an engineer sees to it")
+	same(told.call({"held": true}), [], "guns are locked near a port")
+	c.free()

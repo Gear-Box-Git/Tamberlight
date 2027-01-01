@@ -9,8 +9,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import I3, Mesh, rx, ry, rz
+from ..kit.mesh import I3, rx, ry, rz
 from ..kits import stackhouse as S
+from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, PAINT, corr_wall, rail
 
 ORU, SILL, HALE = 2, 3, 4
@@ -205,7 +207,7 @@ def room(p, name, x, z, w, d, color, holes=(), y=0.0, floor="timber", lining="wh
     nx, nz = max(1, round(w / 4)), max(1, round(d / 4))
     if roof == "solid":
         m.box("white_panel", (w - 0.1, 0.06, d - 0.1), o + [0, h + 0.03, 0], bevel=0, color=0.9)
-        m.box("white", (w - 0.04, 0.12, d - 0.04), o + [0, H - 0.06, 0], bevel=0, color=np.asarray(S._rgb(c)) * 0.85)
+        m.box("white", (w - 0.04, 0.12, d - 0.04), o + [0, H - 0.05, 0], bevel=0, color=np.asarray(S._rgb(c)) * 0.85)
         for i in range(nx):
             for j in range(nz):
                 q = o + [-w / 2 + w * (i + 0.5) / nx, h, -d / 2 + d * (j + 0.5) / nz]
@@ -240,7 +242,20 @@ def door(p, name, x, z, yaw, y=0.0, slide=1, style="lock", color=1.0):
     and yaw turns +Z to face out. It slides to local +X, or -X if slide is -1."""
     r = ry(yaw)
     leaf, run = (S.lock_leaf(Mesh()), 1.86) if style == "lock" else (S.room_leaf(Mesh(), color), 1.24)
-    at = np.array([x, y + 0.02, z]) + r @ np.array([0, 0, -0.29])
+    at = np.array([x, y + 0.02, z]) + r @ np.array([0, 0, -0.306 if style == "lock" else -0.27])
+    wide, high = (1.86, 2.44) if style == "lock" else (1.24, 2.18)
+    m = Mesh()  # the track it hangs from: a hood over both places the leaf can be, a floor channel, a stop at each end
+    c, L = slide * run / 2, wide + run
+    P = lambda *v: np.array([x, y, z]) + r @ np.array(v, float)
+    m.box("steel_dark", (L + 0.08, 0.15, 0.02), P(c, high + 0.105, -0.375), r, bevel=0.003)
+    m.box("steel_dark", (L + 0.08, 0.02, 0.19), P(c, high + 0.185, -0.29), r, bevel=0.003)
+    for e in (-1, 1):
+        m.box("steel_dark", (0.02, 0.16, 0.18), P(c + e * (L / 2 + 0.03), high + 0.1, -0.29), r, bevel=0.003)
+        m.box("rubber", (0.03, 0.12, 0.1), P(c + e * (L / 2 + 0.018), 0.1, -0.25), r, bevel=0.004)
+        for v in (0.25, 0.75):
+            m.cyl("steel", 0.012, 0.008, P(c + e * L * v / 2, high + 0.1, -0.385), r @ rx(-90), seg=6)
+    m.box("steel_dark", (L, 0.012, 0.012), P(c, 0.012, -0.235), r, bevel=0)
+    p.own_mesh(name + "_track", m, solid=False, far=60, shadow=False)
     p.moving(name, "door", S.fold(leaf, ("cloth",)), at, r @ np.array([slide * run, 0, 0]), 1.4 if style == "lock" else 0.8, yaw=yaw, radius=2.0,
              use_at=(x, y, z))
 
@@ -255,6 +270,7 @@ def lock(p, name, x, z, yaw, color="mustard", y=0.0):
     o, i = s.at(-0.85, 0, 2), s.at(-0.85, 0, -2)
     door(p, f"door_{name}_out", o[0], o[2], yaw, y)
     door(p, f"door_{name}_in", i[0], i[2], yaw + 180, y, slide=-1)
+    s.put("sk_lock_panel", -1.8, 0, 90)
     return s
 
 
@@ -278,7 +294,7 @@ def legs(m, points, y, x_brace=True):
 
 def bedroom(p, s, n, seed=0):
     """Bunk along the back wall, with a table and a lamp. `s` is a Spot whose +z faces the door."""
-    s.put("sk_bunk", 0.6, -1.75)
+    s.put("sk_bunk", 0.6, -1.8)
     s.use(f"bed_{n}", "bed", 0.6, -0.6, 1.4, label="Bed")
 
 
@@ -306,6 +322,7 @@ def finish(p, keep=()):
     for n, m in p.own.items():
         if n not in keep:
             S.fold(m, ("cloth",))
+        Q.trim(m)
     return p
 
 

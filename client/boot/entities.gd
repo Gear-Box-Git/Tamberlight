@@ -68,7 +68,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 			push_error("The server named a place that is not built here: " + kind["name"])
 			return
 		places[id] = place
-		if place in scenery.rare.values():
+		if place == scenery.prison or place in scenery.rare.values():
 			Game.follow(id, place)
 		_appeared[id] = _now()
 		for point: Dictionary in place.points():
@@ -76,6 +76,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		return
 	if kind["type"] == "Missile":
 		return # drawn by CombatRoot
+	if kind["type"] == "Animal":
+		return # drawn by AnimalsRoot
 	if kind["type"] == "Person":
 		if kind["player"]:
 			players[id] = true

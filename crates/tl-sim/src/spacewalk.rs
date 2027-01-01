@@ -173,7 +173,7 @@ impl Cabin {
             // In front of the door: in if it is open, else wait before it.
             let open = doors.open(&self.doors[route.door].name) >= WIDE;
             // Back towards the line first, then along it.
-            let ahead = if !open { along.clamp(0.0, way.long + 0.2) } else if aside < 0.25 { -0.9 } else if aside < 0.6 { along - 1.0 } else { along };
+            let ahead = if !open { along.clamp(0.0, way.long + 0.2) } else if aside < 0.25 { -1.3 } else if aside < 0.6 { along - 1.0 } else { along };
             let goal = way.at + way.out * ahead;
             return Some((goal - s).clamp_length_max(SLOW + 0.4 * (along - 1.5).max(0.0)));
         }
@@ -188,6 +188,15 @@ impl Cabin {
         // Round a corner without stopping at it.
         let slow = if goal == route.porch { 0.0 } else { 2.0 };
         Some((goal - s).normalize_or_zero() * (slow + (2.0 * STOP * left).sqrt()).min(FAST).min(left / tl_core::TICK_DT))
+    }
+
+    /// The shut door that someone flying home at `s` waits before.
+    pub fn waits_at(&self, doors: &CabinDoors, s: DVec3) -> Option<&CabinDoor> {
+        let route = self.home_door(doors, s)?;
+        let off = s - route.way.at;
+        let along = off.dot(route.way.out);
+        let near = along < route.way.long + 1.0 && along > -1.0 && (off - route.way.out * along).length() < 0.8;
+        Some(&self.doors[route.door]).filter(|d| near && doors.heading(&d.name) == 0.0)
     }
 
     /// The best spot to turn at when the hull is in the way.

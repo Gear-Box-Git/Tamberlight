@@ -3,6 +3,7 @@
 //! Each moon is a cube blown up into a ball. Every face splits into four again and again, and a
 //! piece at any depth has the same number of triangles.
 
+use crate::boulder::Boulder;
 use crate::ground::{self, Cover};
 use crate::World;
 use glam::{DVec2, DVec3, Vec3};
@@ -16,7 +17,9 @@ pub const FINEST: u8 = 11;
 pub const ALWAYS_FINE: f64 = 200.0;
 /// The coarsest pieces that carry boulders.
 pub const BOULDERS_FROM: u8 = FINEST - 2;
-/// Nobody bumps into a boulder, so none stands higher than a knee, however wide it is.
+/// The coarsest pieces that carry the big ones, which are solid: see [`crate::boulder`].
+pub const BIG_FROM: u8 = FINEST - 3;
+/// Nobody bumps into a small boulder, so none stands higher than a knee, however wide it is.
 pub const BOULDER_TOP: f32 = 0.6;
 /// How high the drawn stone reaches for a size of 1. The shape is made in `world.gd`.
 pub const STONE_TOP: f32 = 0.98;
@@ -45,6 +48,11 @@ const FACES: [[DVec3; 3]; 6] = [
 pub(crate) fn face_direction(face: u8, u: f64, v: f64) -> DVec3 {
     let [right, up, out] = FACES[face as usize];
     (out + right * (u * FRAC_PI_4).tan() + up * (v * FRAC_PI_4).tan()).normalize()
+}
+
+/// The direction of a place in a piece's grid.
+pub(crate) fn face_direction_of(id: PieceId, i: f64, j: f64) -> DVec3 {
+    id.point(i, j)
 }
 
 pub(crate) fn face_coordinates(dir: DVec3) -> (u8, f64, f64) {
@@ -124,6 +132,8 @@ pub struct Piece {
     /// Wide low stones, the same ones on the pieces from [`BOULDERS_FROM`] on, so that they can be
     /// drawn far off and stay where they are when a piece splits.
     pub boulders: Vec<Prop>,
+    /// The ones too big to walk through, and where each stands on this piece as it is drawn.
+    pub big: Vec<(Boulder, Vec3)>,
 }
 
 /// A loose stone or a tuft of scrub. Scenery only: too small to stop a foot or a wheel.
@@ -193,6 +203,7 @@ impl World {
             solid: CELLS * CELLS * 6,
             props: Vec::new(),
             boulders: Vec::new(),
+            big: Vec::new(),
         };
         for j in 0..ROW {
             for i in 0..ROW {
@@ -227,6 +238,16 @@ impl World {
                 let (a, b) = (edge(k) as u32, edge(k + 1) as u32);
                 let (c, d) = (first + k as u32, first + k as u32 + 1);
                 piece.triangles.extend([a, c, d, a, d, b]);
+            }
+        }
+        if id.depth >= BIG_FROM {
+            let split = 1u32 << (FINEST - id.depth);
+            for n in 0..split * split {
+                let small = PieceId { depth: FINEST, x: id.x * split + n % split, y: id.y * split + n / split, ..id };
+                for big in self.boulders_on(body, small).iter() {
+                    let at = if split == 1 { Some((big.at - origin).as_vec3()) } else { piece.height_at(id.locate(big.at.normalize())) };
+                    piece.big.extend(at.map(|at| (*big, at)));
+                }
             }
         }
         if id.depth >= BOULDERS_FROM {
@@ -353,7 +374,7 @@ impl World {
 }
 
 /// Random numbers from 0 to 1, always the same for one piece.
-fn dice(id: PieceId, salt: u64) -> impl FnMut() -> f32 {
+pub(crate) fn dice(id: PieceId, salt: u64) -> impl FnMut() -> f32 {
     let mut seed = ((id.x as u64) << 32 | (id.y as u64) << 4 | id.face as u64) ^ salt << 48;
     move || {
         // splitmix64

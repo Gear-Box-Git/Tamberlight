@@ -1,6 +1,6 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_long_acre.glb,100381,3,0,0,0,yes,/mnt/project-files/checks/review/rooms_lantern_1.jpg,"closed rooms from two spots each, two ways",,
-building,places/lantern_long_acre.glb,90541,2,0,0,0,no,,,,
-door_bunkroom,places/lantern_long_acre.glb,276,0,0,0,0,no,,,,
-door_yard,places/lantern_long_acre.glb,276,0,0,0,0,no,,,,
-stones,places/lantern_long_acre.glb,3528,1,0,0,0,no,,,,
+whole place,places/lantern_long_acre.glb,92490,3,0,0,0,yes,/mnt/project-files/stations/lantern_long_acre.jpg,"day, night, low quality; closed rooms from two spots each, two ways","1.0M triangles placed, over the 0.7M for an outpost",
+building,places/lantern_long_acre.glb,75386,2,0,0,0,yes,/mnt/project-files/stations/lantern_long_acre.jpg,"day, night, low quality","1.0M triangles placed, over the 0.7M for an outpost",
+door_bunkroom,places/lantern_long_acre.glb,1182,0,0,0,0,no,,,,
+door_yard,places/lantern_long_acre.glb,1182,0,0,0,0,no,,,,
+stones,places/lantern_long_acre.glb,8980,1,0,0,0,no,,,,

@@ -386,3 +386,26 @@ fn a_made_part_blade_and_grenade_are_used_once_and_never_doubled() {
     assert!(stored(&mut g, ANN, shelf).iter().all(|c| !["muzzle_hider", "kettle_knife", "dray_smoke"].contains(&c.id.as_str())));
     check(&g);
 }
+
+#[test]
+fn a_part_they_made_goes_into_a_build_for_nothing_and_only_once() {
+    let disk = made();
+    let (mut g, at) = open(&disk);
+    let build = |from, at_most| FightAction::Build { target: at, point: "term_guns".into(), from, parts: vec!["muzzle_hider".into()], at_most };
+    let new = || BuildFrom::New("ostrell_p9".into());
+    let cat = tl_gear::catalogue::Catalogue::builtin();
+    let (gun, part) = (cat.gun("ostrell_p9").unwrap().price, cat.part("muzzle_hider").unwrap().price);
+    let had = g.jobs().ledger().credits(ANN);
+    assert_eq!(fight(&mut g, BOB, build(new(), gun)), Err(Refusal::PriceMoved), "it is not his");
+    for _ in 0..2 {
+        g.request(ANN, TxId(9), Action::Fight(build(new(), gun))).unwrap();
+    }
+    assert_eq!(g.jobs().ledger().credits(ANN), had - gun);
+    let paid: Vec<_> = events(&mut g, ANN).into_iter().filter_map(|e| if let GameEvent::Paid { amount, .. } = e { Some(amount) } else { None }).collect();
+    assert_eq!(paid, [-gun], "told once, and the part is not counted as money");
+    assert_ne!(g.jobs().ledger().holder(SIGHT), Some(&locker(ANN)), "it is used up");
+    assert_eq!(kit(&g, ANN).guns.last().unwrap().parts, ["muzzle_hider"]);
+    assert_eq!(fight(&mut g, ANN, build(new(), gun)), Err(Refusal::PriceMoved), "there was only one");
+    fight(&mut g, ANN, build(new(), gun + part)).unwrap();
+    check(&g);
+}

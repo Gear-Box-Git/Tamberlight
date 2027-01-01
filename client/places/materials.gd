@@ -95,12 +95,17 @@ static func textures(name: String) -> Array[String]:
 	return out
 
 
-## Swaps the plain colours stored in a model for the full materials, by name.
-static func dress(mesh: Mesh) -> Mesh:
+## Swaps the plain colours stored in a model for the full materials, by name. `glows` if PlaceGlow lights it from far off.
+static func dress(mesh: Mesh, glows := false) -> Mesh:
+	if glows and mesh is ArrayMesh and not mesh.has_meta(PlaceGlow.KEY) and not mesh.has_meta(PlaceGlow.FADES):  # imported before there were any
+		_is_known("")
+		PlaceGlow.bake(mesh, _spec)
+	var fades: Array = mesh.get_meta(PlaceGlow.FADES, []) if glows else []
 	for i in mesh.get_surface_count():
 		var old := mesh.surface_get_material(i)
 		if old and _is_known(old.resource_name):
-			mesh.surface_set_material(i, get_material(old.resource_name))
+			var m := get_material(old.resource_name)
+			mesh.surface_set_material(i, PlaceGlow.fading(m) if i in fades else m)
 	return mesh
 
 

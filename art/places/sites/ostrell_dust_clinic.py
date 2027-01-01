@@ -53,18 +53,18 @@ def build():
         for i in range(4):
             c = np.array([s * 17, 0, -1.6]) + r @ np.array([0, 0, -2.0 - 3.4 * i])
             bx(m, "mid", (0.8, 7.8 - 1.1 * i, 3.4), c + [0, (7.8 - 1.1 * i) / 2 - 3.0, 0], r, bevel=0.1, solid=True)
-    m.text("paint_white", "LEEWARD CLINIC", 0.7, (0, 4.95, -1.5), ry(180) @ rx(-9), depth=0.02, track=0.12)
+    q = ry(180) @ rx(-10.5)  # on the front of the dust lock, where you land
+    bx(m, "teal", (4.9, 0.68, 0.3), np.array([0, 3.36, -8.9]) + q @ np.array([0, 0.14, -0.148]), q, bevel=0.03)
+    m.text("paint_white", "LEEWARD CLINIC", 0.4, (0, 3.36, -8.9), q, depth=0.02, track=0.12)
     # dust lock: blowers strip the sand off before the ward
     room(p, -2, 2, -8.0, 0.0, run=True, special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead_door"})
     outer_door(p, m, "door_dust", "n", 0, -8.0)
     shell(m, g, -2, 2, -8.0, -0.2, holes=[("n", 0, *DOOR_HOLE)], sides="nwe", y1=4.3, base=1.3)
     for z in (-6.2, -4.0, -1.8):
         for s in (-1, 1):
-            bx(m, "teal", (0.16, 1.7, 0.5), (s * 1.86, 1.0, z), bevel=0.03)
-            for y in (0.5, 0.9, 1.3, 1.7):
-                m.box("lamp_cool", (0.02, 0.05, 0.34), (s * 1.77, y, z), bevel=0)
+            p.put("ob_p_blower", (s * 1.96, 0, z), -90 * s)
     for i in range(14):
-        sl(m, "teal", -1.2, 1.2, 0, 0.006, -7.6 + 0.5 * i, -7.4 + 0.5 * i, bevel=0)
+        sl(m, "teal", -1.2, 1.2, 0, 0.01, -7.6 + 0.5 * i, -7.4 + 0.5 * i, bevel=0)
     # triage in the middle, wards to each side, surgery and stores behind
     room(p, -6, 6, 0.6, 8.6, doors=(("n", 1), ("s", 1), ("w", 1), ("e", 1)), special={("n", 0): "ob_wall_service"})
     room(p, -14.6, -6.6, 0.6, 12.6, doors=(("e", 1),), special={("w", 1): "ob_wall_rail"})
@@ -83,7 +83,7 @@ def build():
     p.put("ob_ex_mast", (-13, 5, 13), 0, 0.5)
     p.own_mesh("clinic", m)
     # triage
-    p.put("ob_p_counter", (-3.4, 0, 3.2), 0, 0.75)
+    p.put("ob_p_counter_med", (-3.4, 0, 3.2), 0, 0.75)
     p.point("term_shop", "terminal", (-3.4, 0, 2.0), 1.5, label="Medicine")
     p.put("ob_p_medbed", (3.8, 0, 2.6), 90)
     for x in (2.6, 3.4, 4.2, 5.0):
@@ -95,21 +95,21 @@ def build():
     for i, (x, z, yaw) in enumerate(((-13.1, 2.6, 90), (-13.1, 5.6, 90), (-13.1, 8.6, 90), (-8.2, 10.6, -90)), 2):
         p.put("ob_p_medbed", (x, 0, z), yaw)
         p.point(f"bed_med_{i}", "bed", (x + (1.6 if yaw > 0 else -1.6), 0, z), 1.5, label="Medical bed")
-    p.put("ob_p_lockers", (-8.0, 0, 0.9), tint="#F2F4F0")
+    p.put("ob_p_lockers_med", (-8.0, 0, 0.9))
     p.put("ob_p_heater", (-12.9, 0, 11.9), 150)
     # surgery
     p.put("ob_p_medbed", (10.6, 0, 4.4), 0, 1.1)
-    p.put("ob_p_console", (13.9, 0, 4.4), -90)
+    p.put("ob_p_console_med", (13.9, 0, 4.4), -90)
     p.put("ob_p_chair", (12.7, 0, 5.4), 60)
     for x in (8.0, 10.0, 12.0):
-        p.put("ob_p_lockers", (x, 0, 0.9), tint="#F2F4F0")
+        p.put("ob_p_lockers_med", (x, 0, 0.9))
     p.point("term_surgery", "terminal", (9.3, 0, 4.6), 1.5, label="Surgery")
     # stores, power, staff bunks
-    p.put("ob_p_generator", (4.4, 0, 16.2), 180)
+    p.put("ob_p_generator", (4.4, 0, 16.05), 180)
     for x in (-4.6, -2.4):
-        p.put("ob_p_shelf", (x, 0, 9.2 + TALL + 0.28))
+        p.put("ob_p_shelf_med" if x < -4 else "ob_p_shelf", (x, 0, 9.2 + TALL + 0.28))
     p.put("ob_p_bunk", (-4.6, 0, 17.2 - TALL - 0.5), 180)
-    p.put("ob_p_bunk", (-1.8, 0, 17.2 - TALL - 0.5), 180)
+    p.put("ob_p_bunk_b", (-1.8, 0, 17.2 - TALL - 0.5), 180)
     p.point("bed_1", "bed", (-1.8, 0, 15.0), 1.6, label="Sleep")
     p.spawn("npc_doctor", (9.0, 0, 6.8), 200)
     p.spawn("npc_triage", (-3.4, 0, 4.3), 0)

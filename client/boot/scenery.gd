@@ -9,19 +9,27 @@ const VANTRY := 7
 ## Farther than this nothing of them can be seen, metres.
 const SIGHT := 200_000.0
 ## Small places that are only built once someone is near enough to see them, and stay.
-const RARE := ["hale_prison", "gorge_camp"]
+const RARE := ["gorge_camp"]
 
 var ring := CorrinRing.new()
 var vantry := Place.new()
-var rare: Dictionary[String, Place] = {}
+## Under Hale, and only built once someone is there to see it.
+var prison: Place
+var _vantry_light: MeshInstance3D
 var _tram := Tram.new()
 var _traffic := Traffic.new()
 var _outposts: Dictionary[String, Place] = {}
+var rare: Dictionary[String, Place] = {}
 
 
 func _ready() -> void:
 	add_child(ring)
 	vantry.place = "vantry"
+	vantry.finished.connect(func() -> void:
+		_vantry_light = PlaceGlow.from_space(vantry)
+		if _vantry_light:
+			_vantry_light.visible = false
+			add_child(_vantry_light))
 	add_child(vantry)
 	vantry.add_child(_tram)
 	vantry.add_child(_traffic)
@@ -32,7 +40,10 @@ func _ready() -> void:
 
 func run_to(seconds: float, eye: Vector3) -> void:
 	ring.visible = ring.global_position.distance_to(eye) < SIGHT
-	vantry.visible = vantry.global_position.distance_to(eye) < SIGHT
+	vantry.visible = vantry.global_position.distance_to(eye) < PlaceGlow.SPACE
+	if _vantry_light:
+		_vantry_light.visible = not vantry.visible
+		_vantry_light.global_transform = vantry.global_transform
 	if ring.visible:
 		ring.set_time(seconds)
 		ring.look_from(eye)
@@ -67,6 +78,10 @@ func shut(place: Place) -> void:
 
 ## The place called `file` standing nearest to `at`. Home hangars all share one file.
 func find(file: String, at: Vector3) -> Place:
+	if file == "hale_prison" and prison == null:
+		prison = Place.new()
+		prison.place = file
+		add_child(prison)
 	if file in RARE and not rare.has(file):
 		rare[file] = Place.new()
 		rare[file].place = file
@@ -81,6 +96,8 @@ func find(file: String, at: Vector3) -> Place:
 func _all() -> Array[Place]:
 	var all: Array[Place] = [ring.hub, ring.rim, vantry]
 	all.append_array(ring.hangars)
+	if prison != null:
+		all.append(prison)
 	all.append_array(rare.values())
 	all.append_array(_outposts.values())
 	return all

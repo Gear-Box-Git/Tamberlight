@@ -1,22 +1,24 @@
-// Where animals live. `enabled` is the master switch: leave it false until build step 7.
+// Where animals live. Bodies by name, places as on the map. The server finds the ground itself and
+// keeps them off slopes, buildings and pads, so a place only has to be roughly right.
 WildlifePlan(
-    enabled: false,
-    wake_range: 1500.0,
     sites: [
-        // Oru: dunes and dry seabed, away from Vantry
-        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: 12.0, lon: 24.0), range: 900.0, count: (14, 22), regrow_hours: 2.0),
-        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: -8.0, lon: 41.0), range: 1200.0, count: (18, 30), regrow_hours: 2.0),
-        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: 21.0, lon: -63.0), range: 900.0, count: (9, 16), regrow_hours: 2.0),
-        Site(kind: PackHunter, body: "oru", at: Surface(lat: 12.1, lon: 24.15), range: 1500.0, count: (4, 6), regrow_hours: 4.0),
-        Site(kind: PackHunter, body: "oru", at: Surface(lat: -8.1, lon: 41.2), range: 1500.0, count: (5, 7), regrow_hours: 4.0),
-        Site(kind: CaveCrab, body: "oru", at: Cave(1), range: 40.0, count: (6, 12), regrow_hours: 1.0),
-        Site(kind: CaveCrab, body: "oru", at: Cave(2), range: 60.0, count: (10, 18), regrow_hours: 1.0),
-        // Sill: the sea under the crust, and the one giant
-        Site(kind: IceEel, body: "sill", at: Volume(lat: 34.0, lon: 10.0, height: -60.0), range: 120.0, count: (1, 1), regrow_hours: 6.0),
-        Site(kind: IceEel, body: "sill", at: Volume(lat: 34.3, lon: 10.4, height: -75.0), range: 120.0, count: (1, 1), regrow_hours: 6.0),
-        Site(kind: SillGiant, body: "sill", at: Surface(lat: -20.0, lon: 75.0), range: 4000.0, count: (1, 1), regrow_hours: 1.0),
-        // Ondra: cloud tops
-        Site(kind: GasDrifter, body: "ondra", at: Volume(lat: 3.0, lon: 0.0, height: 0.0), range: 2500.0, count: (5, 11), regrow_hours: 3.0),
-        Site(kind: GasDrifter, body: "ondra", at: Volume(lat: -11.0, lon: 130.0, height: 0.0), range: 2500.0, count: (7, 14), regrow_hours: 3.0),
+        // Oru: open level country away from Vantry
+        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: 28.18, lon: -60.94), range: 900.0, count: (14, 22), regrow_hours: 2.0),
+        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: -11.15, lon: 37.91), range: 900.0, count: (18, 26), regrow_hours: 2.0),
+        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: 24.96, lon: -67.09), range: 900.0, count: (9, 16), regrow_hours: 2.0),
+        Site(kind: PackHunter, body: "oru", at: Surface(lat: 28.30, lon: -60.84), range: 1200.0, count: (4, 6), regrow_hours: 4.0),
+        Site(kind: PackHunter, body: "oru", at: Surface(lat: -11.03, lon: 38.03), range: 1200.0, count: (5, 7), regrow_hours: 4.0),
+        // The two caves on Oru: the dome of Threadneedle, and the dry way into Stillwater
+        Site(kind: CaveCrab, body: "oru", at: Cave(name: "Threadneedle", along: 0.34), range: 14.0, count: (6, 9), regrow_hours: 1.0),
+        Site(kind: CaveCrab, body: "oru", at: Cave(name: "Threadneedle", along: 0.72), range: 14.0, count: (5, 8), regrow_hours: 1.0),
+        Site(kind: CaveCrab, body: "oru", at: Cave(name: "Stillwater", along: 0.17), range: 10.0, count: (3, 4), regrow_hours: 1.0),
+        // The only water anywhere: the pool of Stillwater
+        Site(kind: IceEel, body: "oru", at: Cave(name: "Stillwater", along: 0.41), range: 30.0, count: (1, 1), regrow_hours: 6.0),
+        // Sill: the one giant, walking between two geysers
+        Site(kind: SillGiant, body: "sill", at: Surface(lat: -6.648, lon: 84.977), range: 1500.0, count: (1, 1), regrow_hours: 1.0,
+            stops: [(-6.5987, 84.9315), (-7.0888, 85.3894)]),
+        // Ondra: a little above the clouds
+        Site(kind: GasDrifter, body: "ondra", at: Volume(lat: 3.0, lon: 0.0, height: 1500.0), range: 2500.0, count: (5, 11), regrow_hours: 3.0),
+        Site(kind: GasDrifter, body: "ondra", at: Volume(lat: -11.0, lon: 130.0, height: 1500.0), range: 2500.0, count: (7, 14), regrow_hours: 3.0),
     ],
 )

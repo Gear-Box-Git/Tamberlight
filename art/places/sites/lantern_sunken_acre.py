@@ -10,7 +10,8 @@ import numpy as np
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
-from ..kits.lantern import CROPS, KIT as GARDEN
+from ..kits import props_lantern as L
+from ..kits.lantern import CROPS, KIT as GARDEN, path_light, put_bed, put_lawn, put_plant
 from ..kits.lantern_domes import BRONZE, CREAM, side
 from ..kits.station import KIT as STATION
 
@@ -27,7 +28,7 @@ def build():
     m = Mesh()
     ld.footing(m, 45, color="#D8D4CC")
     ld.disc(m, "flagstone", 13, N, 0.03, 0.05, solid=False)
-    ld.disc(m, "concrete", 18.5, 24, 0.0, 4.0, 0.9, True, (0, 0, PAD_Z))
+    ld.disc(m, "concrete", 18.5, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     ld.ring_wall(m, R, N, WALL, doors=(0,), look="panel")
     ld.dome(m, R + 0.1, 7.0, WALL + 0.2, ribs=20, rings=5, rib=0.1)
@@ -45,14 +46,15 @@ def build():
             # next to the way in the solid box keeps to the narrow width; the thick side wall covers the rest
             m.collide((2 * a if i in (1, N - 1) else w, top, r1 - r0), c, q)
             wf = 2 * r0 * tan
-            m.box("brick", (wf + 0.1, top - low, 0.25), q @ np.array([0, (top + low) / 2, r0 - 0.05]), q, bevel=0)
+            m.box("brick", (wf + 0.1, top - low, 0.25), q @ np.array([0, (top + low) / 2 - 0.012, r0 - 0.05]), q, bevel=0)
+            m.collide((wf + 0.1, top - low, 0.25), q @ np.array([0, (top + low) / 2, r0 - 0.05]), q)
             m.box("timber", (wf + 0.14, 0.09, 0.42), q @ np.array([0, top + 0.03, r0 - 0.02]), q, bevel=0.012)
             m.box("brick", (2 * (r0 + 1) * tan, 0.03, 1.5), q @ np.array([0, top + 0.015, r0 + 1.0]), q, bevel=0, skip="-y")
             if STAIRS.get(i) != k:
                 p.put("lg_rail", q @ np.array([0, top, r0 + 0.18]), 360 * i / N, (wf / 4, 0.9, 1))
             if STAIRS.get(i) != k + 1:       # leave room at the foot of a stair
                 crop = CROPS[(i * 2 + 3 * k) % len(CROPS)]
-                p.put(f"lg_bed_{crop}", q @ np.array([0, top, r1 - 1.55]), 360 * i / N + 180 * (i % 2), (min(1.0, (w - 1.9) / 6.4), 1, 1.15))
+                put_bed(p, crop, q @ np.array([0, top, r1 - 1.55]), 360 * i / N + 180 * (i % 2), (min(1.0, (w - 1.9) / 6.4), 1, 1.15))
         if i in STAIRS:
             k = STAIRS[i]
             r0, top = STEPS[k]
@@ -61,15 +63,19 @@ def build():
         # the spoil bank outside
         slope = np.array([[42.5, -0.3], [30.4, WALL - 0.9]])
         ln, tilt = math.hypot(*(slope[0] - slope[1])), math.degrees(math.atan2(slope[1][1] - slope[0][1], slope[0][0] - slope[1][0]))
-        w = 2 * (31 if i in (1, N - 1) else 42.5) * tan + 0.3
+        w = 2 * (40 if i in (1, N - 1) else 42.5) * tan + 0.3
         at = q @ np.array([0, (slope[0][1] + slope[1][1]) / 2 - 0.6, slope[:, 0].mean() - 0.3])
-        m.box("concrete", (w, 1.2, ln), at, q @ rx(tilt), bevel=0.2, color="#D8D4CC")
+        a, b = slope[1][0] * tan, slope[0][0] * tan + 0.02       # each side a true wedge, so neighbours meet from top to foot
+        r = q @ rx(tilt)
+        m.prism("concrete", [(-a, -ln / 2), (a, -ln / 2), (b, ln / 2), (-b, ln / 2)], 1.2, at - r @ np.array([0, 0.6, 0]), r, color=(np.array([0.847, 0.831, 0.8]) * (0.94 + 0.03 * (i * 7 % 4))), bottom=False)
         m.collide((w, 1.2, ln), at, q @ rx(tilt))
         for _ in range(9):
             t, x = g.random(), g.uniform(-0.45, 0.45)
             b = slope[0] * t + slope[1] * (1 - t)
             s = g.uniform(0.15, 0.75)
-            m.sphere("concrete", s, q @ np.array([x * 2 * b[0] * tan, b[1] + 0.05, b[0]]), seg=7, rings=4, squash=0.7, color="#8F8C87")
+            ld.stone(m, q @ np.array([x * 2 * b[0] * tan, b[1] + 0.05, b[0]]), s, g, "concrete", "#8F8C87")
+            if s > 0.3:
+                m.collide((1.6 * s, 1.1 * s, 1.4 * s), q @ np.array([x * 2 * b[0] * tan, b[1] + 0.05, b[0]]), q @ rx(tilt))
     # retaining walls each side of the wedge
     for s in (-1, 1):
         a = ry(s * 360 / N / 2)
@@ -77,11 +83,11 @@ def build():
             r1 = STEPS[k + 1][0] if k < 2 else R
             b = 1 / math.cos(math.pi / N)
             c = a @ np.array([-s * 0.05, top / 2, (r0 + r1) / 2 * b])
-            m.box("brick", (0.3, top, (r1 - r0) * b + 0.3), c, a, bevel=0)
+            m.box("brick", (0.3, top, (r1 - r0) * b + 0.3), c - [0, 0.02, 0], a, bevel=0)
             m.collide((1.1, top, (r1 - r0) * b + 0.3), a @ np.array([s * 0.35, top / 2, (r0 + r1) / 2 * b]), a)
-            m.box("timber", (0.44, 0.09, (r1 - r0) * b + 0.3), c + [0, top / 2 + 0.03, 0], a, bevel=0.01)
+            m.box("timber", (0.44, 0.09, (r1 - r0) * b + 0.3), c + [0, top / 2 + 0.036, 0], a, bevel=0.01)
             p.put("lg_rail", a @ np.array([s * 0.12, top, (r0 + r1) / 2 * b]), s * 9 + 90, ((r1 - r0) * b / 4, 0.9, 1))
-            m.sphere("lamp_warm", 0.1, a @ np.array([-s * 0.3, min(top - 0.4, 2.3), (r0 + r1) / 2 * b]), seg=8, rings=5)
+            L.wall_lamp(m, a @ np.array([-s * 0.2, min(top - 0.4, 2.3), (r0 + r1) / 2 * b]), s * 360 / N / 2 - 90 * s, scale=1.3)
         # and through the bank
         c = a @ np.array([s * 1.4, 2.6, 36.0])
         m.box("concrete", (2.6, 6.0, 11.4), c, a, bevel=0.03, solid=True)
@@ -89,17 +95,20 @@ def build():
     # airlock porch
     t = ld.tunnel(Mesh(), 5, 6, 1.7, 1.9, look="solid")
     m.merge(t, (0, 0, R + 0.24 + 3))
-    ld.swing(p, "door_outer", (0, 0, R + 6.4), 0, 1.5)
+    ld.swing(p, "door_outer", (0, 0, R + 6.328), 0, 1.5)
     ld.ring_door(p, "door_inner", R - 0.45, N, 0)
-    ld.sign(m, "THE SUNKEN ACRE", 0.4, (0, 3.45, R + 6.42), w=5.0, sub="MIND THE STEPS")
+    L.batten(m, (0, 3.5, R + 3.24), 0, 1.8, 0.12, every=1.4)
+    p.light((0, 2.9, R + 3.24), "#FFE9BE", 2.4, 7, far=60)
+    m.printed("lantern", "g_bees", at=(1.78, 1.6, R + 6.058), rot=ry(180), hold="four")
+    ld.sign(m, "THE SUNKEN ACRE", 0.4, (0, 3.45, R + 6.34), w=5.0, sub="MIND THE STEPS")
     # the bottom: an old tree, a table, water
-    p.put("lg_tree_broad", (-3.6, 0, -4.4), 15, 1.35)
+    put_plant(p, "lg_tree_broad", (-3.6, 0, -4.4), 15, 1.35)
     for x, z in ((-4, -6), (0, -6), (-4, -2), (0, -2), (4, -6)):
-        p.put("lg_lawn", (x, 0.03, z), 90 * (x % 3))
+        put_lawn(p, (x, 0.03, z), 90 * (x % 3))
     p.put("ld_table", (4.6, 0.03, 1.8), 25)
-    m.lathe("rock", [(2.0, 0), (2.2, 0.5), (1.85, 0.55), (1.8, 0.1)], (-6.0, 0, 4.4), seg=24, color="#B5B2AC")
-    m.cyl("glass_dark", 1.86, 0.38, (-6.0, 0, 4.4), seg=24, color="#6FA5A0")
-    m.collide((3.6, 0.55, 3.6), (-6.0, 0.27, 4.4))
+    L.round_pool(m, (-6.0, 0.03, 4.4), 1.8, 0.5, 0.34, 0.38, seed=3, lilies=7)
+    for k in range(4):
+        m.collide((4.3, 0.53, 1.75), (-6.0, 0.265, 4.4), ry(45 * k))
     p.put("lg_bench", (-7.4, 0, 0.6), 60)
     p.point("seat_pool", "seat", (-6.9, 0, 0.9), 1.3, yaw=240.0)
     p.put("lg_potting_bench", (8.4, 0, -4.6), -65)
@@ -109,23 +118,25 @@ def build():
     # lamps hanging on cables from the roof
     for i in range(10):
         q = ry(36 * i + 9)
-        for r, y in ((21.5, 9.2), (10.5, 9.6)):
+        for r, y in ((21.28, 9.2), (7.79, 9.6)):       # straight below two of the roof's rings
             if r < 12 and i % 2:
                 continue
             c = q @ np.array([0, y, r])
-            m.box("lamp_cool", (3.4, 0.06, 0.4), c, q, bevel=0, color="#FFF0D2")
-            m.box("white", (3.6, 0.1, 0.6), c + [0, 0.09, 0], q, bevel=0.02, color=CREAM)
-            for x in (-1.5, 1.5):
-                m.rod("steel", c + q @ np.array([x, 0.1, 0]), c + q @ np.array([x, 13.0 - r * 0.12 - y + 0.8, 0]), 0.015, seg=4, color=BRONZE)
+            L.batten(m, c, 36 * i + 9, 3.6, 0.12, 0.6, 3)
+            for x in (-1.6, 1.6):        # the ring curves away a little, so the wires lean out to it
+                up = WALL + 0.2 + 7.0 * math.sqrt(1 - (r / (R + 0.1)) ** 2)
+                m.rod("steel", c + q @ np.array([x, 0.06, 0]), q @ np.array([x, up, math.sqrt(r * r - x * x)]), 0.009, seg=6, color=BRONZE)
             if r > 12:
-                p.light(c - [0, 0.2, 0], "#FFF0D2", 5.0, 15, spot=75, shadow=i in (3, 7), far=150)
-    p.light((0, 9.0, 0), "#FFF0D2", 5.0, 18, far=150)
-    p.put("ld_tank", (14, 0, 48.5), 20)
+                p.light(c - [0, 0.2, 0], "#FFE9BE", 11.0, 17, spot=78, shadow=i in (3, 7), far=150)
+    p.light((0, 8.6, 0), "#FFE9BE", 12.0, 20, far=150)
+    m.box("concrete", (7, 4, 5), (14, -2.02, 48.5), ry(20), bevel=0, skip="-y", color=0.9, solid=True)
+    p.put("ld_tank", (14, -0.02, 48.5), 20)
     p.put("lg_fuel_post", (-15.8, 0, PAD_Z), 90)
     p.point("term_fuel", "terminal", (-14.7, 0, PAD_Z), 1.8, label="Fuel pump")
     for x in (-3.2, 3.2):
         for z in (39.5, 43.5):
             p.put("lg_lamp_post", (x, 0, z))
+    path_light(p, (0, 0, 41.5), 3.6, 11)
     p.own_mesh("building", m)
     p.own_mesh("stones", ld.gravel(Mesh(), 110, 150, 15, "#8F8C87", mat="concrete", keep=lambda x, z: math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20), solid=False)
     ld.stand_in(p, "#A9A59D", 21, mat="concrete")

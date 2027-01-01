@@ -1,10 +1,11 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/keel_up.glb,14432,13,4,0,0,yes,/mnt/project-files/checks/review/rooms_false_bottom_keel_harrow.jpg,"closed rooms from two spots each, two ways",hung cloths are flat boards,
-door_back,places/keel_up.glb,132,0,0,0,0,no,,,,
-door_porch,places/keel_up.glb,204,0,0,0,0,no,,,,
-door_store,places/keel_up.glb,132,0,0,0,0,no,,,,
-door_warm,places/keel_up.glb,284,0,0,0,0,no,,,,
-fit,places/keel_up.glb,3168,8,2,0,0,no,,,,
+whole place,places/keel_up.glb,67941,13,4,0,0,yes,/mnt/project-files/stations/keel_up.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; closed rooms from two spots each, two ways","crate labels are blank sheets (pr_crate, shared); hung cloths are flat boards",crate steps to the upper beds; lockers on the wall
+door_back,places/keel_up.glb,320,0,0,0,0,yes,/mnt/project-files/stations/keel_up.jpg,0 and 1,,handles no longer poke through the wall
+door_porch,places/keel_up.glb,280,0,0,0,0,yes,/mnt/project-files/stations/keel_up.jpg,0 and 1,,handles no longer poke through the wall
+door_store,places/keel_up.glb,320,0,0,0,0,no,,,,
+door_warm,places/keel_up.glb,1528,0,0,0,0,yes,/mnt/project-files/stations/keel_up.jpg,0 and 1,,handles no longer poke through the wall
+fit,places/keel_up.glb,36879,8,2,0,0,no,,,,
 ground,places/keel_up.glb,328,0,0,0,0,no,,,,
-hull,places/keel_up.glb,10008,5,2,0,0,no,,,,
-inner_walls,places/keel_up.glb,176,0,0,0,0,no,,,,
+hull,places/keel_up.glb,20814,5,2,0,0,no,,,,
+inner_walls,places/keel_up.glb,320,0,0,0,0,no,,,,
+lamps,places/keel_up.glb,7152,0,0,0,0,no,,,,

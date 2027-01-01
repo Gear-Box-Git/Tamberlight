@@ -147,16 +147,19 @@ impl<S: Storage> Game<S> {
         if to == NEXT {
             return self.go_on(who);
         }
-        let spot = find_spot(&self.world, to).ok_or(Refusal::Invalid)?;
+        let (foot, ship) = match to.strip_prefix("animal/") {
+            Some(kind) => self.animals.as_ref().and_then(|a| a.meet(&self.world, self.tick, kind)),
+            None => find_spot(&self.world, to).map(|s| (s.foot, s.ship)),
+        }.ok_or(Refusal::Invalid)?;
         if !by_ship {
-            let foot = spot.foot.ok_or(Refusal::Invalid)?;
+            let foot = foot.ok_or(Refusal::Invalid)?;
             self.stand_up(who);
             let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
             (me.foot, me.fell_from) = (standing(&foot), None);
             return Ok(());
         }
         let id = self.own_ship(who).ok_or(Refusal::Gone)?;
-        self.put_ship(id, spot.ship.ok_or(Refusal::Invalid)?)?;
+        self.put_ship(id, ship.ok_or(Refusal::Invalid)?)?;
         self.at_the_controls(who, id)
     }
 

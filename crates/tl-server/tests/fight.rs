@@ -349,6 +349,76 @@ fn a_shelf_runs_out_stays_empty_after_a_kill_and_fills_again() {
 }
 
 #[test]
+fn a_gun_built_at_the_counter_costs_only_what_the_player_has_not_got() {
+    use tl_ledger::{Entry, Holder, MINT};
+    let disk = MemoryStorage::new();
+    let (mut g, at) = shopper(&disk, 1_000_000, "term_guns");
+    g.give(TxId(1), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 20_000));
+    let kit = |g: &G| g.fighting().unwrap().kit_of(ANN).unwrap().clone();
+    let money = |g: &G| g.jobs().ledger().credits(ANN);
+    let cat = tl_gear::catalogue::Catalogue::builtin();
+    let part = |id: &str| cat.part(id).unwrap().price;
+    let build = |from: BuildFrom, parts: &[&str], at_most| FightAction::Build { target: at, point: "term_guns".into(), from, parts: parts.iter().map(|p| p.to_string()).collect(), at_most };
+    let new = || BuildFrom::New("ostrell_p9".into());
+    let p9 = cat.gun("ostrell_p9").unwrap().price;
+
+    // One of the two parts is in the locker already.
+    ask(&mut g, ANN, FightAction::Buy { target: at, point: "term_guns".into(), id: "sight_ring".into(), count: 1 }).unwrap();
+    let (was, had) = (kit(&g), money(&g));
+    let cost = p9 + part("muzzle_hider");
+    for (wrong, why) in [
+        (build(new(), &["sight_ring", "muzzle_hider"], cost - 1), Refusal::PriceMoved),
+        (build(new(), &["sight_ring", "sight_window"], 90_000), Refusal::NotAllowed),
+        (build(new(), &["sight_ring", "sight_ring"], 90_000), Refusal::NotAllowed),
+        (build(new(), &["nonsense"], 90_000), Refusal::NotAllowed),
+        (build(BuildFrom::New("nonsense".into()), &[], 90_000), Refusal::Gone),
+        (build(BuildFrom::Carried(7), &[], 90_000), Refusal::Gone),
+        (build(BuildFrom::Stored(0), &[], 90_000), Refusal::Gone),
+    ] {
+        assert_eq!(ask(&mut g, ANN, wrong.clone()), Err(why), "{wrong:?}");
+    }
+    assert_eq!((kit(&g), money(&g)), (was, had), "a refusal changes nothing");
+    for _ in 0..2 {
+        g.request(ANN, TxId(5), Action::Fight(build(new(), &["sight_ring", "muzzle_hider"], cost))).unwrap();
+    }
+    assert_eq!(money(&g), had - cost, "paid once, and not for the sight");
+    let k = kit(&g);
+    assert_eq!((k.guns.len(), k.stored.len()), (2, 0));
+    assert_eq!((k.guns[1].spec.as_str(), k.guns[1].parts.clone()), ("ostrell_p9", vec!["sight_ring".to_string(), "muzzle_hider".to_string()]));
+    let left = |g: &mut G, id: &str| shelf(g, at, "term_guns").0.into_iter().find(|r| r.id == id).unwrap().left;
+    assert_eq!(left(&mut g, "muzzle_hider"), Some(7));
+
+    // Changing it: the ring sight comes off and is kept, and putting it back is free.
+    let had = money(&g);
+    ask(&mut g, ANN, build(BuildFrom::Carried(1), &["sight_window", "muzzle_hider"], part("sight_window"))).unwrap();
+    assert_eq!(money(&g), had - part("sight_window"));
+    ask(&mut g, ANN, build(BuildFrom::Carried(1), &["sight_ring"], 0)).unwrap();
+    assert_eq!(money(&g), had - part("sight_window"));
+    assert_eq!(kit(&g).guns[1].parts, ["sight_ring"]);
+    assert_eq!(kit(&g).stored.len(), 2, "the window sight and the muzzle are kept");
+
+    // One in the locker stays there, with parts before and after it on the list.
+    ask(&mut g, ANN, FightAction::Store { gun: 1 }).unwrap();
+    ask(&mut g, ANN, FightAction::Buy { target: at, point: "term_guns".into(), id: "handle_cord".into(), count: 1 }).unwrap();
+    ask(&mut g, ANN, build(BuildFrom::Stored(2), &["sight_window", "muzzle_hider"], 0)).unwrap();
+    let (_, stored) = shelf(&mut g, at, "term_guns");
+    let mut ids: Vec<_> = stored.iter().map(|s| s.id.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["handle_cord", "ostrell_p9", "sight_ring"]);
+    assert_eq!(stored.iter().find(|s| s.id == "ostrell_p9").unwrap().parts, ["sight_window", "muzzle_hider"]);
+
+    // Too dear, and nothing is half bought.
+    let dear = cat.guns.iter().filter(|g| g.ammo.energy() != tl_gear::catalogue::Energy::CuttingHeat).max_by_key(|g| g.price).unwrap();
+    g.give(TxId(2), &Entry::credits(Holder::wallet(ANN), Holder::wallet(MINT), money(&g) - dear.price + 1));
+    let was = (kit(&g), money(&g));
+    assert_eq!(ask(&mut g, ANN, build(BuildFrom::New(dear.id.clone()), &[], 1_000_000)), Err(Refusal::NotEnoughMoney));
+    assert_eq!((kit(&g), money(&g)), was);
+    drop(g);
+    let (g, _) = shopper(&disk, 1_000_000, "term_guns");
+    assert_eq!((kit(&g), money(&g)), was, "the same after a kill");
+}
+
+#[test]
 fn parts_go_on_and_come_off_a_gun_at_the_bench() {
     let disk = MemoryStorage::new();
     let (mut g, at) = shopper(&disk, 1_000_000, "term_guns");

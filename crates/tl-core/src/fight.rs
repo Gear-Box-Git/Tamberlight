@@ -62,6 +62,10 @@ pub enum FightAction {
     /// Take off a worn piece by its place, such as `chest`, with whatever hangs from it. Stored.
     TakeOff { slot: String },
     RemovePart { gun: u8, part: String },
+    /// Put a gun together at a counter with exactly these parts. What the player owns is used first,
+    /// the counter sells the rest, and it is all paid for at once. What comes off is stored. Refused
+    /// when it would cost more than `at_most`, the price the player was shown.
+    Build { target: EntityId, point: String, from: BuildFrom, parts: Vec<String>, at_most: i64 },
     /// Paint what is worn. Each piece uses the colours it has a place for.
     Paint { paint: Paint },
     /// Bring in someone who is wanted and helpless or has given up.
@@ -76,6 +80,17 @@ pub enum FightAction {
     /// In the Hale mine: dig, weigh, mend, cook, or try the way out, at a point there.
     Labour { target: EntityId, point: String },
     Favour { to: EntityId, seconds: u32 },
+}
+
+/// The gun that [`FightAction::Build`] begins with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BuildFrom {
+    /// Carried, by its place in `KitCard::guns`.
+    Carried(u8),
+    /// By its place in `FightEvent::Shelf::stored`. Not for those a player made, which are taken out first.
+    Stored(u16),
+    /// A new one from the counter.
+    New(String),
 }
 
 /// How someone looks to everyone near.
@@ -196,6 +211,8 @@ pub struct StoredCard {
     pub sides: Option<[f32; 4]>,
     /// The parts on a gun.
     pub parts: Vec<String>,
+    /// As for `GunCard::seed`.
+    pub seed: i64,
     pub made: Option<MadeCard>,
 }
 

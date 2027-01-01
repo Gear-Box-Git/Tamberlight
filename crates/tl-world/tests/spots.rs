@@ -214,3 +214,28 @@ fn the_dune_sea_is_one() {
     };
     assert!(turns(0.0).max(turns(90.0)) >= 3, "{} and {} crests", turns(0.0), turns(90.0));
 }
+
+/// Boulders lie all over Oru, but deep sand has none. The sea is kept clear round the spot itself
+/// anyway, so this looks a few hundred metres off.
+#[test]
+fn no_boulder_lies_in_deep_sand() {
+    let world = World::tamber();
+    let oru = Moon { world: &world, b: world.body(body::ORU).unwrap() };
+    let here = spots(&world).into_iter().find(|s| s.name == "Dune sea").unwrap().foot.normalize();
+    let near = |d: DVec3| world.boulders_near(body::ORU, d * (oru.b.radius + oru.height(d)), 120.0);
+    for k in 0..12 {
+        let d = oru.off(here, f64::from(k) * 30.0, 300.0);
+        assert!(near(d).is_empty(), "boulders in the dune sea: {:?}", near(d));
+    }
+    let mut all = 0;
+    for k in 0..3000 {
+        let (y, turn) = (1.0 - (f64::from(k) + 0.5) / 1500.0, f64::from(k) * 2.399963);
+        let d = DVec3::new((1.0 - y * y).sqrt() * turn.cos(), y, (1.0 - y * y).sqrt() * turn.sin());
+        for b in near(d) {
+            all += 1;
+            let dune = land(oru.b.ground.unwrap(), oru.b.radius, b.at.normalize(), 2.4).1.dune;
+            assert!(dune < 0.15, "a boulder in sand of {dune:.2} at {:?}", b.at);
+        }
+    }
+    assert!(all > 300, "only {all} boulders on Oru");
+}
