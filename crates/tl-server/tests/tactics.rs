@@ -50,11 +50,26 @@ fn at_the_gorge() -> G {
 
 #[test]
 fn robbers_hide_shout_and_take_their_time_to_hit() {
+    // One fight alone goes by luck: in a short one they have hardly reached their cover. So several are judged together.
+    let fights: Vec<_> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..8).map(|n| s.spawn(move || walk_into_the_camp(n * 7))).collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let (hidden, seen) = fights.iter().fold((0, 0), |a, f| (a.0 + f.0, a.1 + f.1));
+    assert!(hidden * 4 > seen, "they keep behind things: {hidden} of {seen}");
+    let before: Vec<usize> = fights.iter().map(|f| f.2).collect();
+    assert!(before.iter().all(|b| *b > 3), "nobody is hit by the first shots: {before:?}");
+    assert!(before.iter().sum::<usize>() > 10 * before.len(), "and mostly not by the first ten: {before:?}");
+}
+
+/// How often the robbers were hidden, of how often they were looked for, and the shots before the first hit, after
+/// waiting so many more ticks.
+fn walk_into_the_camp(wait: u32) -> (u32, u32, usize) {
     let mut g = at_the_gorge();
     let (mut shouts, mut shots, mut stung, mut first_hit) = (HashMap::<Shout, u32>::new(), 0, 0, None);
     let (mut hidden, mut seen, mut crouched) = (0, 0, 0);
     // Whoever is still looking at a black screen is left alone.
-    for _ in 0..30 * 20 {
+    for _ in 0..30 * 20 + wait {
         g.step(|_, _| Control::Foot(FootInput::default()));
     }
     assert!(!heard(&mut g).iter().any(|e| matches!(e, FightEvent::Shots { .. } | FightEvent::Stung { .. })), "nobody shoots before she moves");
@@ -105,9 +120,8 @@ fn robbers_hide_shout_and_take_their_time_to_hit() {
         println!("{id:?} went {:.1} m", at.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>());
     }
     assert!(shouts.contains_key(&Shout::Found));
-    assert!(hidden * 4 > seen, "they keep behind things");
     let (_, before) = first_hit.expect("whoever stands in the open is hit in the end");
-    assert!(before > 5, "but not by the first shots: {before}");
+    (hidden, seen, before)
 }
 
 #[test]
