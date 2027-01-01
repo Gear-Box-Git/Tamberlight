@@ -14,10 +14,10 @@ use std::{
     str::FromStr,
 };
 use tl_core::{AccountId, TxId};
-use tl_ledger::{Asset, Batch, Entry, Holder, Outcome, Storage, StorageError, TxRecord};
+use tl_ledger::{digest, Applied, Asset, Batch, DayTotal, DayTotals, Entry, Holder, Outcome, Storage, StorageError, TxRecord};
 
 /// Step `i` takes a file from version `i` to `i + 1`. Only ever add to the end.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("history.sql")];
 const NEWEST: i32 = MIGRATIONS.len() as i32;
 
 pub struct SqliteStore {
@@ -181,15 +181,68 @@ fn entries(conn: &Connection, seq: i64) -> rusqlite::Result<Vec<Entry>> {
     conn.prepare_cached("SELECT owner, place, asset, amount FROM entry WHERE seq = ?1 ORDER BY n")?.query_map([seq], read_entry)?.collect()
 }
 
-impl Storage for SqliteStore {
-    fn commit(&mut self, batch: &Batch) -> Result<Outcome, StorageError> {
-        let result = save(self.conn()?, batch);
+fn start_day(conn: &Connection, day: i64) -> rusqlite::Result<()> {
+    // The first day begins at the first change. One already begun is not written again.
+    let later: bool = conn.prepare_cached("SELECT ?1 > coalesce((SELECT max(day) FROM day), ?1 - 1)")?.query_row([day], |r| r.get(0))?;
+    if later {
+        conn.execute("INSERT INTO day SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM day) THEN coalesce((SELECT max(seq) FROM tx), 0) + 1 ELSE 0 END", [day])?;
+    }
+    Ok(())
+}
+
+fn roll_up(conn: &mut Connection, day: i64, most: usize) -> rusqlite::Result<usize> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let end: Option<i64> = tx.prepare_cached("SELECT min(seq) FROM day WHERE day >= ?1")?.query_row([day], |r| r.get(0))?;
+    let Some(end) = end else { return Ok(0) };
+    let old: Vec<i64> = {
+        let mut q = tx.prepare_cached("SELECT DISTINCT seq FROM entry WHERE seq < ?1 ORDER BY seq LIMIT ?2")?;
+        let rows = q.query_map(params![end, i64::try_from(most).unwrap_or(i64::MAX)], |r| r.get(0))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let mut totals = DayTotals::new();
+    for seq in &old {
+        let of: i64 = tx.prepare_cached("SELECT day FROM day WHERE seq <= ?1 ORDER BY seq DESC, day DESC LIMIT 1")?.query_row([seq], |r| r.get(0))?;
+        let entries = entries(&tx, *seq)?;
+        DayTotal::add(&mut totals, of, &entries);
+        tx.prepare_cached("UPDATE tx SET digest = ?2 WHERE seq = ?1")?.execute(params![seq, id(digest(&entries))])?;
+        tx.prepare_cached("DELETE FROM entry WHERE seq = ?1")?.execute([seq])?;
+    }
+    for ((owner, ..), t) in totals {
+        let was: Option<(i64, i64, i64)> = tx
+            .prepare_cached("SELECT came, went, changes FROM day_total WHERE owner = ?1 AND day = ?2 AND what = ?3")?
+            .query_row(params![id(owner.0), t.day, t.what], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()?;
+        let was = was.unwrap_or_default();
+        tx.prepare_cached("INSERT OR REPLACE INTO day_total (owner, day, what, came, went, changes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?.execute(params![
+            id(owner.0),
+            t.day,
+            t.what,
+            was.0.saturating_add(t.came),
+            was.1.saturating_add(t.went),
+            was.2 + t.changes
+        ])?;
+    }
+    if !old.is_empty() {
+        tx.commit()?;
+    }
+    Ok(old.len())
+}
+
+impl SqliteStore {
+    /// Writes with `f`. After a failed write, memory and disk may disagree on what is saved. Opening the
+    /// file again settles it, so whoever asks `applied` next gets an answer that stays true.
+    fn write<T>(&mut self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> Result<T, StorageError> {
+        let result = f(self.conn()?);
         if result.is_err() {
-            // After a failed write, memory and disk may disagree on what is saved. Opening the file
-            // again settles it, so whoever asks `applied` next gets an answer that stays true.
             self.conn = None;
         }
         result.map_err(|e| error(&self.path, e))
+    }
+}
+
+impl Storage for SqliteStore {
+    fn commit(&mut self, batch: &Batch) -> Result<Outcome, StorageError> {
+        self.write(|c| save(c, batch))
     }
 
     fn balances(&mut self) -> Result<Vec<(Holder, Asset, i64)>, StorageError> {
@@ -204,10 +257,27 @@ impl Storage for SqliteStore {
         self.read(|c| c.prepare_cached("SELECT key, value FROM record WHERE kind = ?1")?.query_map([kind], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
     }
 
-    fn applied(&mut self, tx: TxId) -> Result<Option<Vec<Entry>>, StorageError> {
+    fn applied(&mut self, tx: TxId) -> Result<Option<Applied>, StorageError> {
         self.read(|c| {
-            let seq = c.prepare_cached("SELECT seq FROM tx WHERE id = ?1")?.query_row([id(tx.0)], |r| r.get(0)).optional()?;
-            seq.map(|seq| entries(c, seq)).transpose()
+            let row: Option<(i64, Option<[u8; 16]>)> = c.prepare_cached("SELECT seq, digest FROM tx WHERE id = ?1")?.query_row([id(tx.0)], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+            let known = |(seq, digest): (i64, Option<[u8; 16]>)| digest.map_or_else(|| entries(c, seq).map(Applied::Entries), |d| Ok(Applied::Rolled(u128::from_be_bytes(d))));
+            row.map(known).transpose()
+        })
+    }
+
+    fn start_day(&mut self, day: i64) -> Result<(), StorageError> {
+        self.write(|c| start_day(c, day))
+    }
+
+    fn roll_up(&mut self, day: i64, most: usize) -> Result<usize, StorageError> {
+        self.write(|c| roll_up(c, day, most))
+    }
+
+    fn totals(&mut self, owner: AccountId) -> Result<Vec<DayTotal>, StorageError> {
+        self.read(|c| {
+            c.prepare_cached("SELECT day, what, came, went, changes FROM day_total WHERE owner = ?1 ORDER BY day, what")?
+                .query_map([id(owner.0)], |r| Ok(DayTotal { day: r.get(0)?, what: r.get(1)?, came: r.get(2)?, went: r.get(3)?, changes: r.get(4)? }))?
+                .collect()
         })
     }
 

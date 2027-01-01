@@ -63,25 +63,69 @@ func _moving(id: String) -> void:
 	Engine.time_scale = 20.0
 	_check(farthest > 0.004 or not start.has("bolt") or start.has("barrels"), id + ": nothing went back")
 	_check(gun.unsettled().is_empty(), "%s did not settle: %s" % [id, gun.unsettled()])
-	if start.has("mag"):
-		gun.show_event(&"MagazineOut")
-		await create_timer(0.4).timeout
-		var low := gun.to_local(gun.point("mag").global_position)
-		_check(low.y < (start["mag"] as Vector3).y - 0.08, id + ": magazine must drop out downwards, went to %s" % low)
-		_check(not gun.point("mag").visible, id + ": old magazine still showing")
-		gun.show_event(&"MagazineIn")
-		gun.show_event(&"ReloadDone")
-		await create_timer(0.6).timeout
-		_check(gun.point("mag").visible and gun.unsettled().is_empty(), id + ": new magazine not seated")
-	if start.has("barrels"):
-		var front := gun.to_local(gun.point("muzzle").global_position).y
-		gun.show_event(&"Opened")
-		await create_timer(0.4).timeout
-		_check(gun.to_local(gun.point("muzzle").global_position).y < front - 0.05, id + ": barrels must drop open")
-		gun.show_event(&"Closed")
-		await create_timer(0.4).timeout
-		_check(gun.unsettled().is_empty(), id + ": did not close")
+	for empty: bool in [true, false]:
+		_load(gun, id, empty)
 	gun.free()
+
+
+## A whole load, told as the server tells it. The hand never jumps, the old magazine leaves with it,
+## and everything is back where it belongs at the end, also when it is broken off half way.
+func _load(gun: GunModel, id: String, empty: bool) -> void:
+	var spec: Dictionary = root.get_node("Game").call("gun", id, PackedStringArray())
+	gun.set_feed(spec["feed"], spec["ammo"])
+	var load := gun.loading
+	var left := Node3D.new()
+	root.add_child(left)
+	const DT := 1.0 / 60.0
+	const AT_BELT := Vector3(-0.2, -0.4, 0.0)
+	var steady := gun.point("hand_left").position
+	var events := {"Magazine": [[0.3, &"MagazineOut"], [0.7, &"MagazineIn"]] + ([[0.9, &"Worked"], [1.0, &"ReloadDone"]] if empty else [[0.86, &"ReloadDone"]]),
+		"Break": [[0.25, &"Opened"], [0.75, &"RoundIn"], [1.0, &"Closed"], [1.0, &"ReloadDone"]],
+		"Tube": [[1.0, &"RoundIn"], [2.0, &"RoundIn"], [2.0, &"ReloadDone"]]}
+	for broken_off: bool in [false, true]:
+		var todo: Array = events[spec["feed"]].duplicate()
+		var seconds: float = spec["reload"]
+		load.begin(empty, seconds)
+		var was := steady
+		var fastest := 0.0
+		var carried := false
+		var open := false
+		var frozen := 0.0 # for how long the gun has not moved in the hands
+		var longest := 0.0
+		var way := load.turn
+		var at := 0.0
+		while at < seconds * 2.0 + 0.5:
+			while not todo.is_empty() and at >= todo[0][0] * seconds:
+				gun.show_event(todo.pop_front()[1])
+			if broken_off and at > seconds * 0.5 and load.active:
+				todo.clear()
+				load.stop()
+			load.step(DT, left)
+			at += DT
+			var hand := steady.lerp(load.hand.lerp(AT_BELT, load.belt), load.away)
+			left.position = hand
+			left.basis = GunLoading.hand_basis(load.fingers, load.palm)
+			fastest = maxf(fastest, hand.distance_to(was) / DT)
+			frozen = frozen + DT if load.active and way.angle_to(load.turn) < 0.0003 else 0.0
+			longest = maxf(longest, frozen)
+			_check(way.angle_to(load.turn) / DT < 9.0, "%s: the gun jerks, %.1f radians a second" % [id, way.angle_to(load.turn) / DT])
+			way = load.turn
+			was = hand
+			carried = carried or load._held != null and is_instance_valid(load._held)
+			if gun.point("mag") and carried and load.active and load.belt > 0.9:
+				_check(not gun.point("mag").visible, id + ": old magazine still showing")
+			open = open or gun.point("barrels") != null and gun.point("barrels").rotation.x < -0.4
+		_check(fastest < 9.0, "%s: the hand jumps, %.1f m/s" % [id, fastest])
+		_check(longest < 0.2, "%s: the gun is stiff for %.2f s while it is loaded" % [id, longest])
+		if not broken_off:
+			_check(carried, id + ": nothing in the hand")
+			_check(open or gun.point("barrels") == null, id + ": barrels must drop open")
+		for piece: String in gun._rest:
+			var node := gun.point(piece)
+			_check(node == null or node.transform.is_equal_approx(gun._rest[piece]) or piece in gun._moves, "%s: %s left out of place" % [id, piece])
+		_check(gun.point("mag") == null or gun.point("mag").visible, id + ": no magazine at the end")
+		_check(load.away == 0.0 and load.shift.length() < 0.001, id + ": the gun is not back in the shoulder")
+	left.free()
 
 
 func _fitting(id: String, part: String) -> void:

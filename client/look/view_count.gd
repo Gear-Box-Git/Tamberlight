@@ -36,7 +36,7 @@ static func lamps(view: Viewport) -> Dictionary:
 	for l: Light3D in view.find_children("*", "Light3D", true, false):
 		if l is DirectionalLight3D or not l.is_visible_in_tree() or l.light_energy <= 0.0:
 			continue
-		var reach: float = l.spot_range if l is SpotLight3D else l.omni_range
+		var reach := reach_of(l)
 		var far := l.global_position.distance_to(cam.global_position)
 		if l.distance_fade_enabled and far > l.distance_fade_begin + l.distance_fade_length:
 			continue
@@ -46,3 +46,12 @@ static func lamps(view: Viewport) -> Dictionary:
 		if l.shadow_enabled and not (l.distance_fade_enabled and far > l.distance_fade_shadow + l.distance_fade_length):
 			out["shadow lamps"] += 1
 	return out
+
+
+## How far from its middle a lamp's light goes. A panel's range counts from its edges.
+static func reach_of(l: Light3D) -> float:
+	if l is SpotLight3D:
+		return l.spot_range
+	if l is AreaLight3D:
+		return l.area_range + l.area_size.length() * 0.5
+	return l.omni_range

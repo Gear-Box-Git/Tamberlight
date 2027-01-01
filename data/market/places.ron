@@ -9,7 +9,7 @@
 //
 // Workshop materials (data/craft) are made here at the same yields as at a player's bench.
 (
-    freight: (ships: 160, load_kg: 60000, trip_minutes: 240, cost_per_tonne: 50, cover_percent: 8),
+    freight: (ships: 160, load_kg: 60000, trip_minutes: 240, cost_per_tonne: 25, cover_percent: 8),
     places: [
         (
             key: "vantry", name: "Vantry", till: 400000, till_max: 900000,
@@ -34,6 +34,7 @@
             ],
             makes: [
                 (good: "lampstone", kg_per_day: 1450000),
+                (good: "ondra_gas", kg_per_day: 1200000),
                 (good: "drinking_water", kg_per_day: 2060000),
                 (good: "food", kg_per_day: 396000),
                 (good: "spirits", kg_per_day: 30000),
@@ -130,7 +131,7 @@
             ],
             makes: [
                 (good: "metal_ore", kg_per_day: 2150000),
-                (good: "scrap", kg_per_day: 330000),
+                (good: "scrap", kg_per_day: 370000),
             ],
             uses: [
                 (good: "drinking_water", kg_per_day: 300000),

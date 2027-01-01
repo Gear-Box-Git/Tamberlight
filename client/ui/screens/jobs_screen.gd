@@ -416,7 +416,7 @@ func take() -> void:
 	waiting = chosen
 	_waited = 0.0
 	answer = ""
-	link.request({"type": "AcceptJob", "offer": chosen})
+	link.request({"type": "AcceptJob", "offer": chosen}, UiWords.JOB)
 	_show_foot()
 
 

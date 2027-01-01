@@ -117,6 +117,8 @@ struct Run {
     highest: i64,
     end: i64,
     earned: Vec<i64>,
+    /// Steps each shelf, by place and good, stood empty.
+    bare: BTreeMap<(String, String), i64>,
 }
 
 /// `traders` fly the best trip they can find, each taking 30 minutes, day and night. `raids` is the
@@ -128,7 +130,7 @@ fn simulate(days: i64, traders: usize, raids: u64, tax: i64) -> Run {
     for n in 0..traders {
         fund(&mut b, n as u128, 8_450);
     }
-    let mut run = Run { lowest: 1000, highest: 1000, end: 0, earned: vec![] };
+    let mut run = Run { lowest: 1000, highest: 1000, end: 0, earned: vec![], bare: BTreeMap::new() };
     for step in 0..days * 144 {
         b.apply(&m.step(10));
         for s in m.shipments().to_vec() {
@@ -165,6 +167,11 @@ fn simulate(days: i64, traders: usize, raids: u64, tax: i64) -> Run {
         let ix = m.price_index();
         run.lowest = run.lowest.min(ix);
         run.highest = run.highest.max(ix);
+        for p in &m.spec().places {
+            for s in p.shelves.iter().filter(|s| m.stock(&p.key, &s.good) == Some(0)) {
+                *run.bare.entry((p.key.clone(), s.good.clone())).or_default() += 1;
+            }
+        }
     }
     b.check(&m);
     run.end = m.price_index();
@@ -217,6 +224,16 @@ fn raids_make_shortages_but_not_a_runaway() {
     let raided = simulate(30, 0, 15, 1000);
     assert!(raided.end > calm.end, "raids should cost everyone");
     in_band(&raided);
+}
+
+/// With no raids, no shop stands empty for more than a fifth of the time, whoever else is trading.
+#[test]
+fn quiet_shops_stay_stocked() {
+    for traders in [0, 10] {
+        let bare = simulate(30, traders, 0, 200).bare;
+        let short: Vec<_> = bare.iter().filter(|(_, steps)| **steps > 30 * 144 / 5).collect();
+        assert!(short.is_empty(), "{traders} traders, empty steps of {}: {short:?}", 30 * 144);
+    }
 }
 
 /// More traders share the same gaps, so income per head falls instead of money piling up.

@@ -42,7 +42,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	ui.screen.test_here.emit("Tester", true)
 	await until(func() -> bool: return ui.state.connected and ui.state.testing, 30)
-	var row: Dictionary = TryList.ALL.filter(func(r: Dictionary) -> bool: return r.get("needs", "") == "fight")[0]
+	var row: Dictionary = TryList.ALL.filter(func(r: Dictionary) -> bool: return r.get("needs", "") == "fight")[0] # the gunfight
 	say(TryList.ready(row, game.has_preview), "fighting is on in a test world")
 	for a: Array in row["asks"]:
 		game.request(TryList.ask(a))

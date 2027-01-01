@@ -47,5 +47,10 @@
 {"check": "moves", "what": "gear goes through it", "part": "out:hull/paint", "at": [3.83, -2.11, 9.2], "mover": "out:gear_leg_right", "deep": 0.48, "open": [0.33, 0.67, 0.67], "size": [5.89, 0.31, 29.4]},
 {"check": "moves", "what": "wingtips goes through it", "part": "out:hull/paint", "at": [-8.03, -2.01, 10.88], "mover": "out:panel_tip_left", "deep": 0.35, "open": [0.08, 0.83, 1.0], "size": [5.89, 0.31, 29.4]},
 {"check": "moves", "what": "door_sickbay goes through it", "part": "room_sickbay/palette", "at": [-0.48, 1.6, 0.85], "mover": "door_sickbay", "deep": 0.11, "open": [0.83, 0.83, 0.83], "size": [0.09, 0.68, 0.03]},
-{"check": "moves", "what": "bay_cooler goes through it", "part": "room_engineer/palette", "at": [1.59, -1.96, 5.17], "mover": "unit_cooler", "deep": 0.37, "open": [0.17, 0.67, 1.0], "size": [0.05, 0.06, 2.5]}
+{"check": "moves", "what": "bay_cooler goes through it", "part": "room_engineer/palette", "at": [1.59, -1.96, 5.17], "mover": "unit_cooler", "deep": 0.37, "open": [0.17, 0.67, 1.0], "size": [0.05, 0.06, 2.5]},
+{"check": "trips", "what": "lip across the floor", "part": "room_washroom/palette", "at": [-0.19, 0.34, -0.36], "high": 0.09, "run": 0.3},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "out:door_side_carriage/grate", "other": "room_airlock/palette", "at": [2.15, -2.05, -15.62], "area": 0.07},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_lobby/lining", "other": "room_lobby/palette", "at": [0.15, 1.13, -14.3], "area": 0.028},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "out:hull/tile", "other": "room_sickbay/palette", "at": [-2.51, 1.5, 3.38], "area": 0.019, "times": 5},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/lining", "other": "small_washroom/palette", "at": [-0.5, 1.42, -1.15], "area": 0.017}
 ]
