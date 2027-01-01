@@ -84,7 +84,7 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 
 ## The suit's lamp: comes on by itself as it gets dark round someone on foot. Call after `set_view`.
 func light_way(eyes: Basis, on_foot: bool) -> void:
-	var dark: float = smoothstep(0.1, 0.45, surroundings.get("darkness", 0.0)) if on_foot else 0.0
+	var dark: float = smoothstep(0.25, 0.8, surroundings.get("darkness", 0.0)) if on_foot else 0.0
 	_lamp.visible = dark > 0.0
 	_lamp.light_energy = LAMP * dark
 	_spill.light_energy = LAMP * 0.02 * dark
