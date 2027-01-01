@@ -245,7 +245,8 @@ func _group(group: String) -> Node3D:
 		var n := Node3D.new()
 		n.name = group
 		# Grey boxes, only for judging scale in pictures,.
-		n.visible = group != "standin_ship"
+		# So are the numbers of all but one of the hangars that this is a model of: CorrinRing shows each its own.
+		n.visible = group != "standin_ship" and (not group.begins_with("home_") or group == "home_1")
 		add_child(n)
 		_groups[group] = n
 	return _groups[group]
@@ -453,6 +454,8 @@ func _light(l: Dictionary) -> void:
 		n = SpotLight3D.new()
 		n.spot_range = l.range
 		n.spot_angle = l.spot
+		if l.spot > 60.0:  # a wide lamp's shadows are coarse towards its edge, and fell down walls in steps
+			n.shadow_blur = 2.0
 	n.position = _v(l.at)
 	n.light_color = Color(l.color as String)
 	n.light_energy = l.energy

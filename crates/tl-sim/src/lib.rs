@@ -11,6 +11,7 @@ pub mod base;
 pub mod cabin;
 mod docks;
 mod frames;
+pub mod ride;
 mod hull;
 mod meet;
 mod outposts;
