@@ -30,8 +30,8 @@ Tamberlight server
   --data FOLDER   the game's data folder (default: beside this program)
   --solo          a single-player world: one player, on this computer only. Such a save and an
                   online one can never be opened as the other
-  --test          a world for trying things: one player, on this computer only, who can go anywhere
-                  and have anything. Everything unfinished is on. Its save is never opened otherwise
+  --test          a world for trying things: one player, or as many as --players says, on this
+                  computer only, who can go anywhere and have anything. Everything unfinished is on. Its save is never opened otherwise
   --with-parent   stop when standard input closes, for a game that started this server
 ";
 
@@ -42,7 +42,7 @@ struct Args {
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String> {
     let (mut port, mut bind) = (tl_net::DEFAULT_PORT, IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    let (mut folder, mut data, mut players, mut with_parent) = (PathBuf::from("tamberlight-world"), None, 4, false);
+    let (mut folder, mut data, mut players, mut with_parent) = (PathBuf::from("tamberlight-world"), None, None, false);
     let (mut start, mut previews) = (Start::default(), BTreeSet::new());
     let mut kind = Kind::default();
     let mut shards = 1;
@@ -53,7 +53,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
             "--save" => folder = value()?.into(),
             "--port" => port = number(value()?)?,
             "--bind" => bind = value()?.parse().map_err(|_| "--bind needs an IP address".to_string())?,
-            "--players" => players = usize::from(number(value()?)?).max(1),
+            "--players" => players = Some(usize::from(number(value()?)?).max(1)),
             "--shards" => shards = usize::from(number(value()?)?).max(1),
             "--start" => {
                 start = match value()?.as_str() {
@@ -78,9 +78,14 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
         }
     }
     if kind != Kind::Online {
-        // Whatever else was asked for, nobody else gets in.
-        (bind, players, shards) = (IpAddr::V4(Ipv4Addr::LOCALHOST), 1, 1);
+        // Whatever else was asked for, nobody on another computer gets in.
+        (bind, shards) = (IpAddr::V4(Ipv4Addr::LOCALHOST), 1);
     }
+    let players = match kind {
+        Kind::Online => players.unwrap_or(4),
+        Kind::Test => players.unwrap_or(1),
+        Kind::Solo => 1,
+    };
     let data = data.unwrap_or_else(|| {
         let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("data")));
         beside.filter(|p| p.is_dir()).unwrap_or_else(|| "data".into())
@@ -152,6 +157,18 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn nobody_joins_a_solo_or_test_world_from_another_computer() {
+        let asked = |words: &str| {
+            let h = super::parse(words.split(' ').map(String::from)).unwrap().unwrap().host;
+            (h.bind.ip().is_loopback(), h.players)
+        };
+        assert_eq!(asked("--solo --players 3 --bind 0.0.0.0"), (true, 1));
+        assert_eq!(asked("--test --bind 0.0.0.0"), (true, 1));
+        assert_eq!(asked("--test --players 2 --bind 0.0.0.0"), (true, 2));
+        assert_eq!(asked("--port 1"), (false, 4));
+    }
+
     use super::*;
 
     #[test]
