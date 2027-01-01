@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_floods()
 	_drifting()
 	_fill()
+	_wear()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -321,3 +322,21 @@ func _fill() -> void:
 	check(is_equal_approx(Place.fill(grey, 2.0), 2.0), "a light room is left alone")
 	var footing: Mesh = Place.meshes("stack_halfway").footing
 	check(range(footing.get_surface_count()).any(func(i: int) -> bool: return footing.surface_get_material(i) == PlaceMaterials.bank(true)), "the earth round a footing is the moon's own ground")
+
+
+## Walls and floors show wear on High and Ultra. It lies still in the world, so nothing that moves may have it.
+func _wear() -> void:
+	var p := Place.new()
+	p.place = "corrin_hangar"
+	root.add_child(p)
+	var worn := func(n: MeshInstance3D) -> bool:
+		return range(n.mesh.get_surface_count()).any(func(i: int) -> bool: return n.get_active_material(i) is StandardMaterial3D and n.get_active_material(i).detail_enabled)
+	var own: Array = p.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.mesh and p.data.has("how") and Place.meshes(p.place).has(String(n.name)))
+	p.set_quality(2, 2, 2)
+	check(own.any(func(n: Node) -> bool: return worn.call(n) and not p._is_mover(n.name)), "walls show wear on High")
+	check(own.all(func(n: Node) -> bool: return not p._is_mover(n.name) or not worn.call(n)), "no wear slides over a door")
+	p.set_quality(1, 1, 1)
+	check(not own.any(worn), "no wear on Medium")
+	p.set_quality(2, 2, 2)
+	check(own.any(worn), "wear comes back")
+	p.free()

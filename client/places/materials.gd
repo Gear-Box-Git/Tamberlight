@@ -2,9 +2,13 @@ class_name PlaceMaterials
 ## Full materials for places, looked up by the names used in the models.
 
 const DIR := "res://assets/places/"
+const WEAR_SIZE := 5.3  ## Metres. Not a multiple of any tile's size.
+const WEAR_BACK := 1.045  ## Makes up for what it darkens.
 const ON_SALT: Array[String] = ["stack_halfway"]
 static var _spec: Dictionary = {}
 static var _made: Dictionary = {}
+static var _worn: Dictionary[String, StandardMaterial3D] = {}
+static var _shows_wear := true
 static var _banks: Dictionary[bool, ShaderMaterial] = {}
 
 
@@ -68,6 +72,48 @@ static func get_material(name: String) -> StandardMaterial3D:
 	return m
 
 
+## The same with years of use: broad patches, faint runs and scuffs over every wall and floor, laid on from the sides and
+## above and much wider than any tile. Plain paint is no longer one flat colour, and pictures that repeat no longer look it.
+## It stays where it is in the world, so doors and lifts go without.
+static func worn(name: String) -> StandardMaterial3D:
+	if _worn.has(name):
+		return _worn[name]
+	var m := get_material(name)
+	var s: Dictionary = _spec.get(name, {})
+	if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or s.is_empty() or s.emit > 0.0 or s.has("glow") or s.has("maps"):
+		return m
+	m = m.duplicate()
+	var made := m.albedo_color
+	m.albedo_color = Color(minf(made.r * WEAR_BACK, 1.0), minf(made.g * WEAR_BACK, 1.0), minf(made.b * WEAR_BACK, 1.0), made.a)
+	m.detail_enabled = _shows_wear
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	m.detail_albedo = load(DIR + "tex/wear_a.jpg")
+	m.uv2_triplanar = true
+	m.uv2_world_triplanar = true
+	m.uv2_triplanar_sharpness = 4.0
+	m.uv2_scale = Vector3.ONE / WEAR_SIZE
+	_worn[name] = m
+	return m
+
+
+## It is read three times for each dot of the screen, so only High and Ultra have it.
+static func show_wear(on: bool) -> void:
+	if on != _shows_wear:
+		_shows_wear = on
+		for m: StandardMaterial3D in _worn.values():
+			m.detail_enabled = on
+		PlaceGlow.show_wear(on)
+
+
+## A moving part without the wear, which would slide over it.
+static func bare(n: MeshInstance3D) -> void:
+	for i in n.mesh.get_surface_count():
+		var m := n.mesh.surface_get_material(i)
+		if m is StandardMaterial3D and m.detail_albedo:
+			n.set_surface_override_material(i, get_material(m.resource_name))
+
+
 ## Bars thinner than a pixel break up and crawl as you walk. So a grating closes with distance into a plain sheet as dark as
 ## its bars and holes together.
 static func _closed(bars: StandardMaterial3D) -> StandardMaterial3D:
@@ -111,7 +157,7 @@ static func dress(mesh: Mesh, glows := false) -> Mesh:
 	for i in mesh.get_surface_count():
 		var old := mesh.surface_get_material(i)
 		if old and _is_known(old.resource_name):
-			var m := get_material(old.resource_name)
+			var m := worn(old.resource_name) if glows else get_material(old.resource_name)
 			mesh.surface_set_material(i, PlaceGlow.fading(m) if i in fades else m)
 	return mesh
 

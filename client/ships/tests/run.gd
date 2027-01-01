@@ -883,6 +883,20 @@ func _out_of_sight(m: ShipModel) -> void:
 		_ok(n.visible, "%s is back for someone outside" % n.name)
 
 
+## Plain panels in the rooms show wear, and no glass, lamp, screen or print does.
+func _worn_rooms(m: ShipModel) -> void:
+	if m._rooms == null:
+		return
+	var worn := 0
+	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
+		for i in g.mesh.get_surface_count():
+			var k := g.mesh.surface_get_material(i) as BaseMaterial3D
+			if k and k.detail_albedo:
+				worn += 1
+				_ok(not k.emission_enabled and k.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "%s shows wear" % k.resource_name)
+	_ok(worn > 0, "the rooms are all flat colours")
+
+
 ## A landed ship darkens the ground under her. In flight, with the gear up, there is no patch.
 func _on_the_ground(m: ShipModel) -> void:
 	if not m._movers.has(&"gear"):
@@ -937,6 +951,7 @@ func _quality(m: ShipModel) -> void:
 	_folded(m)
 	_mirrors(m)
 	_on_the_ground(m)
+	_worn_rooms(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:

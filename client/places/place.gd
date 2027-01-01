@@ -203,6 +203,7 @@ func set_quality(shadows: int, lighting: int, detail: int) -> void:
 		residents.most = Residents.MOST[detail]
 		residents.shadows = Residents.SHADOWS[shadows]
 	_shadow_level = shadows
+	PlaceMaterials.show_wear(detail >= 2)
 	_choose_shadows(_shadows_from)
 	for p in _reflections:  # drawn once each, and they also carry a room's own light, so none is ever removed
 		p.enable_shadows = lighting > 2
@@ -463,6 +464,8 @@ func _own_models() -> void:
 		var n := MeshInstance3D.new()
 		n.name = name
 		n.mesh = own[name]
+		if _is_mover(name):
+			PlaceMaterials.bare(n)
 		var how: Dictionary = data.get("how", {}).get(name, {})
 		var box: AABB = n.mesh.get_aabb()
 		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):

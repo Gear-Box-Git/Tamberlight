@@ -262,6 +262,30 @@ NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "terra
          "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing"]
 
 
+def _wear(size=1024):
+    """Broad patches, faint runs and scuffs, which the game lays over every wall and floor (PlaceMaterials.worn)."""
+    rng = np.random.default_rng(8)
+    f = np.fft.fftfreq(size) * size
+    fx, fy = np.meshgrid(f, f)
+
+    def part(lo, hi, steep, ax=1, ay=1):
+        q = np.hypot(fx / ax, fy / ay)
+        a = np.where(q > 0, 1 / np.maximum(q, lo) ** steep, 0) * np.exp(-(q / hi) ** 2)
+        z = np.fft.ifft2(np.fft.fft2(rng.standard_normal((size, size))) * a).real
+        lo, hi = np.percentile(z, (1, 99))
+        return np.clip((z - lo) / (hi - lo), 0, 1)
+
+    big, mid, fine, runs = part(1.5, 40, 1.9), part(6, 160, 1.5), part(60, 500, 0.7), part(1, 200, 1.3, 18, 1)
+    stain = smooth(0.62, 0.9, big * 0.6 + mid * 0.4)
+    scuff = smooth(0.80, 0.95, part(14, 400, 1.0, 1, 7)) * smooth(0.5, 0.75, mid)
+    v = 1 - 0.16 * big - 0.10 * mid - 0.05 * fine - 0.10 * stain - 0.07 * smooth(0.6, 1, runs) * big - 0.09 * scuff
+    v = np.clip(v / np.percentile(v, 97), 0, 1)
+    dirt = stain * 0.5 + 0.3 * big  # a little brown
+    c = np.stack([v, v * (1 - 0.02 * dirt), v * (1 - 0.055 * dirt)], 2)
+    c = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+    return Image.fromarray((c * 255).round().astype("u1"))
+
+
 def _rooms(size=1024):
     """Four lamplit rooms, two by two, as seen through a window: for walls people pass close by. They glow by themselves."""
     from PIL import ImageDraw, ImageFilter
@@ -319,6 +343,7 @@ def _rooms(size=1024):
 def build(out):
     os.makedirs(out, exist_ok=True)
     _rooms().save(f"{out}/rooms_a.jpg", quality=90)
+    _wear().save(f"{out}/wear_a.jpg", quality=92)
     for name in NAMES:
         a, h, r, ao, k = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
         dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
