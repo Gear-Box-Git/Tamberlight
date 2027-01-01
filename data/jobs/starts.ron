@@ -1,0 +1,40 @@
+// What a new player can begin as, in the order they are shown. The first one they see is the one to take if they do
+// not mind. Each has a small ship, which is theirs to keep, and a guided first job that only they are offered.
+// The rest of the work is open to everybody afterwards.
+[
+    (
+        key: "courier", title: "Courier", ship: "wren", job: "first_delivery",
+        about: "You carry small things that people are waiting for. It is the gentlest way to learn to fly, land and get paid.",
+        ship_about: "She looks after a new pilot. Two small crates fit behind the seats, and there is a place for a friend.",
+    ),
+    (
+        key: "miner", title: "Miner", ship: "pick", job: "first_dig",
+        about: "You warm rock until it glows, crack it and sell what falls out. Most of the work is on foot, with a tool in your hands.",
+        ship_about: "An ore sled with one seat. She has no wings and no grace, and she does not mind being scratched.",
+    ),
+    (
+        key: "repairer", title: "Repairer", ship: "stray", job: "first_repair",
+        about: "You find what is leaking or sparking and seal it. Ports always have something broken.",
+        ship_about: "A tug put together from other ships. Strong engines, one bunk and a place for one crate.",
+    ),
+    (
+        key: "surveyor", title: "Surveyor", ship: "fry", job: "first_survey",
+        about: "You go and look at things before anybody else touches them, and sell what your scanner says.",
+        ship_about: "A light scout, all wing. If the engines stop over a moon she will glide for a very long way.",
+    ),
+    (
+        key: "racer", title: "Racer", ship: "arc_44", job: "first_race",
+        about: "You fly through gates. Your first course has no clock, but this is still the hardest flying to begin with.",
+        ship_about: "A needle with one huge engine. She turns fast, lands fast and carries one crate.",
+    ),
+    (
+        key: "pilot", title: "Pilot for hire", ship: "linnet", job: "first_fare",
+        about: "You take people where they need to be. They notice every bump, and they talk about it afterwards.",
+        ship_about: "A quiet tourer with long wings, a light touch and a good seat for a guest.",
+    ),
+    (
+        key: "hunter", title: "Bounty hunter", ship: "stoat", job: "first_bounty",
+        about: "You stop ships that the law is looking for. They shoot back, so choose this only if you want a fight at once.",
+        ship_about: "A small armed ship with one seat. Nothing in her is there for comfort.",
+    ),
+]

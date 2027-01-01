@@ -201,7 +201,8 @@ impl Berth {
         let (pose, ahead, mode) = match *self {
             Self::Pad { station, pad } => {
                 let on = *pads(station).get(usize::from(pad))?;
-                let mut s = ShipState::new(Pose { pos: on.pos + on.up() * spec.standing_height(), ..on }, spec);
+                // The legs a little into the floor, or some ships would hang a hair above it on their thrusters.
+                let mut s = ShipState::new(Pose { pos: on.pos + on.up() * (spec.standing_height() - 0.05), ..on }, spec);
                 settle(world, &mut s, tick);
                 return Some(s);
             }

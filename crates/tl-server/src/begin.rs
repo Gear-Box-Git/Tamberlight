@@ -1,0 +1,64 @@
+//! How a new player begins: standing in Corrin's arrivals hall without a ship. They choose one of the jobs
+//! in `data/jobs/starts.ron`, which brings a small ship of their own and is taken for them at once.
+
+use super::*;
+
+/// Marks for people in the hall. `arrive_1` and so on are tried first, then these.
+const HALL: &str = "corrin_hall";
+/// The first looks down the length of the hall, with the lifts ahead. The other faces a pillar.
+const MARKS: [&str; 2] = ["hall", "arrive"];
+/// Metres between two people who have just arrived.
+const APART: f64 = 1.5;
+
+impl<S: Storage> Game<S> {
+    /// A free spot in the hall. `None` if there is no hall in this world.
+    pub(super) fn arrivals(&self) -> Option<FootState> {
+        let hall = scene().iter().find(|b| b.place.name == HALL)?;
+        let numbered = (1..).map_while(|i| hall.place.spawn(&format!("arrive_{i}")));
+        let marks: Vec<_> = numbered.chain(MARKS.iter().filter_map(|m| hall.place.spawn(m))).map(|p| standing(&hall.out(p.at, p.rot()))).collect();
+        let around = self.around();
+        let free = |f: &FootState| !self.people.values().any(|p| p.foot.frame == f.frame && p.foot.pos.distance(f.pos) < APART);
+        // Everybody stands on the marks: beside them, in rings that grow.
+        let beside = marks.iter().flat_map(|f| {
+            (1..=6).flat_map(move |ring| (0..6 * ring).map(move |i| {
+                let way = DQuat::from_rotation_y(f64::from(i) / f64::from(6 * ring) * std::f64::consts::TAU) * DVec3::X;
+                FootState { pos: f.pos + f.basis * way * (APART * f64::from(ring)) + f.up() * 0.1, ..*f }
+            }))
+        });
+        let found = marks.iter().copied().chain(beside).filter(free).find_map(|mut f| (make_room(&mut f, &around) && free(&f)).then_some(f));
+        found.or_else(|| marks.first().copied())
+    }
+
+    /// What they can choose from, or nothing once they have.
+    pub(super) fn send_starts(&mut self, who: AccountId) {
+        let starts = self.jobs.starts(who).into_iter().map(|s| s.key.clone()).collect();
+        self.send(who, ToClient::Event(GameEvent::Begin { starts }));
+    }
+
+    pub(super) fn begin(&mut self, who: AccountId, ctx: Ctx, start: &str) -> Result<(), Refusal> {
+        let ship = self.jobs.begin(ctx.clone(), who, start).map_err(|e| refusal("beginning", e))?;
+        if self.ship(ship).is_some() {
+            self.change_first_ship(who, start)?;
+        } else {
+            self.ready_first_ship(ship);
+        }
+        // Their first job is theirs already. If that fails they find it on the board.
+        let job = self.jobs.content().starts.iter().find(|s| s.key == start).map(|s| s.job.clone());
+        if let Some(offer) = self.jobs.offers(who).into_iter().find(|o| Some(&o.def) == job.as_ref()) {
+            if let Err(e) = self.take_job(who, ctx, offer.id) {
+                log("taking the first job", format!("{e:?}"));
+            }
+        }
+        self.pass_on_notices();
+        self.send_starts(who);
+        self.send_screen(who);
+        Ok(())
+    }
+
+    /// A new ship stands in a free hangar at Corrin.
+    fn ready_first_ship(&mut self, ship: ItemId) {
+        if let Err(e) = self.add_ship(ship, None) {
+            log("a new player's first ship", e);
+        }
+    }
+}
