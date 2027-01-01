@@ -59,6 +59,10 @@ void fragment() {
 	vec4 grit = around_bumps(place, w, 0.9, grit_up);
 	float grit_fade = 1.0 - smoothstep(6.0, 25.0, far);
 	float floor_part = smoothstep(0.72, 0.93, COLOR.a + (near.r - 0.5) * 0.15);
+	// At a mouth the floor is as smooth and plain as the sand outside, or the two would meet in a line.
+	float sill = floor_part * smoothstep(0.55, 0.95, COLOR.r);
+	near.r = mix(near.r, 0.5, sill);
+	grit.r = mix(grit.r, 0.5, sill);
 	float bump = 1.0;
 	vec3 paint;
 	float rough = 0.9;
@@ -137,6 +141,7 @@ void fragment() {
 	AO = day * day;
 	AO_LIGHT_AFFECT = 0.0;
 
+	bump *= 1.0 - 0.85 * sill;
 	vec3 uphill = near_up * bump * mix(1.0, 0.45, floor_part) * (1.0 - smoothstep(40.0, 120.0, far)) + grit_up * 0.6 * bump * mix(1.0, 0.5, floor_part) * grit_fade;
 	vec3 bent = normalize(n - (uphill - n * dot(uphill, n)));
 	// Bumps finer than a pixel blur the shine. Left sharp, wet walls and ice sparkle as the eye moves.

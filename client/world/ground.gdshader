@@ -208,9 +208,21 @@ void fragment() {
 		layers *= 1.0 + 1.8 * c.r;
 	}
 	vec4 soft = close_up(loose_close, flat_at.xy, small, large);
+	// From above, steep snow and sand would be drawn out into streaks: there they are painted from the side too.
+	vec3 soft_slope = vec3(0.0);
+	float tilted = rock < 0.99 && close_fade > 0.0 ? smoothstep(0.96, 0.80, abs(dot(n, top))) : 0.0;
+	if (tilted > 0.0) {
+		float by_east = smoothstep(0.35, 0.65, abs(dot(n, east)) / (abs(dot(n, east)) + abs(dot(n, north)) + 0.0001));
+		vec4 a = close_up(loose_close, vec2(flat_at.y, place.w), small, large) * by_east * tilted;
+		vec4 b = close_up(loose_close, vec2(flat_at.x, place.w), small, large) * (1.0 - by_east) * tilted;
+		soft_slope = north * a.b + east * b.b + top * (a.a + b.a);
+		soft = soft * (1.0 - tilted) + vec4(a.rg + b.rg, 0.0, 0.0);
+	}
 	if (layered > 0.9) {
 		// Oru's wind ripples come and go, or the whole moon looks like corduroy.
-		soft *= mix(0.3, 1.0, smoothstep(0.38, 0.60, wide.r));
+		float ripples = mix(0.3, 1.0, smoothstep(0.38, 0.60, wide.r));
+		soft *= ripples;
+		soft_slope *= ripples;
 		// Salt has none: it dries into plates a stride across, pushed up where they meet.
 		if (COLOR.g > 0.02) {
 			vec4 plates = (textureGrad(rock_close, flat_at.xy / 9.0, plate_x, plate_y) - vec4(0.5, 0.5, 0.502, 0.502)) * (1.0 - smoothstep(60.0, 260.0, far));
@@ -222,7 +234,9 @@ void fragment() {
 		soft.g *= 0.3; // Or they fleck the edge between snow and rock like confetti.
 	}
 	// Sand that has come out of a cave lies smooth, as it does inside, or the ripples would stop dead at the mouth.
-	soft *= 1.0 - 0.9 * smoothstep(0.86, 1.0, COLOR.a);
+	float smoothed = 1.0 - 0.9 * smoothstep(0.86, 1.0, COLOR.a);
+	soft *= smoothed;
+	soft_slope *= smoothed;
 	// Sand lies in the low places between the stones.
 	rock = clamp(rock + (0.35 - abs(rock - 0.5)) * soft.g * step(0.15, rock) * step(rock, 0.85), 0.0, 1.0);
 
@@ -278,6 +292,6 @@ void fragment() {
 	vec3 face_world = normalize(cross(up, world_n) + vec3(0.0001));
 	vec3 bent = normalize(world_n - side * bump.x - cross(world_n, side) * bump.y + up * (ledge + (big.w - 0.5) * 0.7 * lean * steep) + face_world * steep * (big.z * 0.9 * block_fade + chip.z * 0.5 * chip_fade) * rock);
 	// Twice, because a slope of 1 is half of what the picture holds.
-	bent = normalize(bent - 2.0 * (to_world * mix(east * soft.b + north * soft.a, stone_slope, rock)) + to_world * (east * dome.x + north * dome.y) * 0.8);
+	bent = normalize(bent - 2.0 * (to_world * mix(east * soft.b + north * soft.a + soft_slope, stone_slope, rock)) + to_world * (east * dome.x + north * dome.y) * 0.8);
 	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
 }
