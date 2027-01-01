@@ -116,7 +116,8 @@ static func dress(root: Node, paint: Array[Color] = [], wear := 0.3, dirt := 0.0
 		for i in mesh.mesh.get_surface_count():
 			var mat := mesh.mesh.surface_get_material(i)
 			if mat:
-				mesh.set_surface_override_material(i, surface(mat.resource_name, paint, wear, dirt))
+				var paper := PrintPaper.is_print(mat.resource_name)
+				mesh.set_surface_override_material(i, PrintPaper.material(mat.resource_name) if paper else surface(mat.resource_name, paint, wear, dirt))
 
 
 ## Paint a number from 0 to 999 on this part of a piece that is already dressed, if that part carries one, and what
