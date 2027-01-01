@@ -286,6 +286,9 @@ def main():
             tried([g, "--headless", "--path", str(CLIENT), *slow, "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
             for path in live:
                 script(path, seconds=300)
+            # Every row of the test mode's list, as the finished game does before a release. Once is enough, and Linux has the time.
+            if sys.platform == "linux":
+                tried([g, "--headless", "--path", str(CLIENT), "--", "--try-all"], 480, "TRY ALL OK", fresh_player())
         if a.part != "live":
             # Whoever is free takes the next. The Meridian's one great cabin takes as long as all other ships, so she goes in parts.
             ships = [("ships/tests/run.gd", "meridian", f"sight={how}") for how in ("shut", "open", "mixed", "none")]
