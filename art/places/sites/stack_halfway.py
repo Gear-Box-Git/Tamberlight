@@ -12,6 +12,7 @@ from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, shop_sign
 from ..kits.station import KIT as STATION
+from ..stackhouse import dressing as D
 from ..stackhouse.ground import ORU, SALT, Spot, bedroom, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
 
 WHERE = {"body": ORU, "lat": 14.784, "lon": 15.478, "heading": 0, "elevation": -525.6, "radius": 60}
@@ -138,8 +139,82 @@ def rooms(p):
         bedroom(p, s, n)
         s.put("sk_kitchenette", -1.87, -1.8)
         s.put("sk_table", 1.6, 0.6).put("sk_stool", 0.9, 0.8)
+        lodger(p, s, n, y)
+        m = Mesh()  # a lamp over the door and the room's number, so the walk reads at dusk and in the wing's own shade
+        D.wall(m, x + 2.0 * f, z + 1.7 * f, 90 * f, lambda w: D.lamp(w, 0, 2.62, n), y=y)
+        p.own_mesh(f"lamp_{name}", m, shadow=False, far=90)
+        p.light((x + 2.35 * f, y + 2.5, z + 1.7 * f), "#FFD3A0", 1.1, 3.6, far=45)
     boxes(p, [("rooms_a", "brown", -16, 0, 20, 90), ("mixed_a", "cream", -16, 4, 8, 90), ("rooms_b", "green", 16, 4, 8, -90),
               ("plain", "grey", 20, 4, 8, 90), ("slim", "navy", 20, 4, 20, 90)])
+
+
+def lodger(p, s, n, y):
+    """What the one who lives in room n keeps: coats and boots by the door on one end wall, the rest of a life on the other."""
+    m = Mesh()
+
+    def end(side, draw):  # side 1: the end wall past the table, +x along it is towards the door. -1: the end by the door, +x is to the back
+        at = s.at(2.795 * side, 0, 0)
+        D.wall(m, at[0], at[2], s.yaw - 90 * side, draw, y=y)
+
+    coats = ("#4F6A74", "#5F7F62", "#B5602F", "#6B5A3E", "#33496A", "#8C8377")
+
+    def entry_wall(w):  # the kitchen takes the last 0.6 m of it
+        u = D.hooks(w, -0.1, 1.2, n=3)
+        D.coat(w, u[0], coats[n - 1], seed=n)
+        if n % 2:
+            D.satchel(w, u[2])
+            D.boots(w, u[0] + 0.05)
+        else:
+            D.cap(w, u[1], coats[(n + 2) % 6])
+            D.coat(w, u[2], coats[(n + 3) % 6], long=0.62, seed=n + 7)
+            D.boots(w, u[2])
+        if n in (3, 5):
+            D.clock(w, -1.2, 2.2, hour=7.4 + n)
+
+    def far_wall(w):
+        if n == 1:  # keeps the books for half the road: slips, ledgers and the takings
+            D.pinboard(w, 0.15, 1.45, 0.92, 0.66, ["rent", "night", "key", "moving"])
+            D.shelf(w, 0.15, 2.0, 1.3, [D.books(-0.58, 11, 1), D.tin(0.3, "PINS"), D.mug(0.48)])
+            D.trunk(w, -0.95)
+            D.trunk(w, -0.95, 0.3, "#33496A", (0.5, 0.24, 0.32), z=0.2)
+        elif n == 2:  # grows things in whatever holds soil
+            D.shelf(w, -0.25, 1.25, 1.5, [D.potted(-0.55, 0.85, 4), D.potted(-0.05, 0.65, 9), D.bottles(0.33, 3, "#5F7F62")])
+            D.shelf(w, 0.25, 1.88, 1.2, [D.potted(-0.4, 0.7, 12), D.tin(0.05, "SEEDS", "#5F7F62"), D.potted(0.4, 0.75, 2)])
+            D.jerrycans(w, -0.55, 2)
+        elif n == 3:  # fixes the pumps
+            D.shelf(w, -0.35, 2.02, 1.5, [D.tote(-0.5, "SEALS"), D.tote(0.0, "VALVES", "#B8923A"), D.tin(0.45, "GREASE")])
+            u = D.hooks(w, -0.4, 1.0, y=1.62, n=2)
+            D.coat(w, u[0], "#B5602F", y=1.62, long=0.95, seed=31)
+            D.satchel(w, u[1], "#33302A", y=1.628)
+            D.bag(w, 0.75, "#6B5A3E")
+            D.picture(w, 0.8, 1.5, 0.55, 0.4, 1)
+        elif n == 4:  # only ever passing through, for two years now
+            D.trunk(w, 0.9, size=(0.7, 0.34, 0.4))
+            D.trunk(w, 0.88, 0.34, "#355B4E", (0.56, 0.28, 0.34), z=0.2)
+            D.trunk(w, 0.9, 0.62, "#9A7A40", (0.42, 0.22, 0.28), z=0.17)
+            D.picture(w, -0.75, 1.55, 0.66, 0.46, 0)
+            D.picture(w, 0.1, 1.75, 0.42, 0.34, 2, "steel_dark")
+            D.clock(w, 0.85, 1.9, hour=2.3)
+            D.bag(w, -0.65)
+        elif n == 5:  # flies the salt run
+            D.shelf(w, 0.1, 1.55, 1.6, [D.carton(-0.55, "FILTERS", 3), D.books(-0.28, 4, 2), D.tin(0.25, "TEA", "#4F7566"), D.carton(0.58, "", 4, (0.24, 0.16, 0.18))])
+            D.picture(w, -0.55, 2.1, 0.7, 0.44, 2)
+            D.picture(w, 0.42, 2.08, 0.4, 0.3, 1, "steel_dark")
+            D.bag(w, -0.45, "#33496A", long=0.75)
+            D.trunk(w, 0.65, size=(0.5, 0.26, 0.36))
+        else:  # takes in mending and washing
+            D.shelf(w, 0.0, 1.2, 1.7, [D.pile(-0.6, "#8E3B2C", 4, 1), D.pile(-0.15, "#4F6A74", 5, 2), D.pile(0.32, "#C9A25A", 3, 3), D.bottles(0.62, 2, "#4F6A74", "SOAP")])
+            D.shelf(w, 0.0, 1.75, 1.7, [D.pile(-0.55, "#5F7F62", 3, 4), D.carton(-0.05, "THREAD", 1), D.pile(0.45, "#A98A62", 4, 5)])
+            D.pinboard(w, -0.5, 2.25, 0.6, 0.38, ["window", "cook"])
+            D.trunk(w, -0.4, color="#8E3B2C")
+            D.bag(w, 0.6, "#D9D2C0", long=0.55)
+
+    end(-1, entry_wall)
+    end(1, far_wall)
+    mat = Mesh()
+    D.rug(mat, -0.85, 0.75, -0.65, 0.35, ("#8E3B2C", "#5F7F62", "#33496A", "#9A7A40", "#4F6A74", "#6B4A5A")[n - 1])
+    s.add(m, mat)
+    p.own_mesh(f"room_{n}_things", m, far=45, shadow=False)
 
 
 def garage(p):
@@ -149,12 +224,40 @@ def garage(p):
     s.put("sk_shelf_a", -1.4, -5.8)
     m = Mesh()
     Q.buggy(m, (16.9, 0, 10.6), 4)
-    Q.tyre(m, (18.35, 0.42, 8.75), 25, tilt=rz(14))
-    m.collide((2.1, 1.6, 3.3), (16.9, 0.8, 10.6)).collide((0.4, 0.9, 0.8), (18.35, 0.45, 8.75), ry(25))
+    Q.tyre(m, (18.35, 0.429, 8.75), 25)  # the wheel off the hub, stood on its tread between two chocks
+    for e in (-1, 1):
+        at = np.array([18.35, 0, 8.75]) + ry(25) @ np.array([0, 0.035, e * 0.26])
+        m.box("timber", (0.34, 0.07, 0.14), at, ry(25), bevel=0.012)
+    m.collide((2.1, 1.6, 3.3), (16.9, 0.8, 10.6)).collide((0.3, 0.9, 0.85), (18.35, 0.45, 8.75), ry(25))
     shop_sign(b := Mesh(), "REPAIRS", 4, 0.6, "#36475F")
     m.merge(b, (13.9, 3.1, 8), ry(-90))
     p.own_mesh("buggy", m)
     s.use("term_repair", "terminal", 2.2, -3, 1.6, yaw=-90, label="Repairs")
+    s.put("sk_shelf_b", 0.1, 5.8, 180)
+    m = Mesh()
+
+    def back(w):  # the south wall: +x along it is west
+        D.toolboard(w, -2.05, 1.55, 1.7, 0.95)
+        D.tyres(w, -3.2, 3)
+        D.gas_pair(w, 2.5)
+        D.extinguisher(w, 1.5)
+        D.picture(w, 3.35, 1.7, 0.5, 0.36, 1, "steel_dark")
+
+    def north(w):
+        D.clock(w, 0.25, 2.45, hour=4.6)
+        D.pinboard(w, 2.9, 1.65, 0.75, 0.62, ["fuel", "lift", "haul", "crane"])
+        u = D.hooks(w, -3.0, 1.0, n=3)
+        D.coat(w, u[0], "#B5602F", long=0.9, seed=5)
+        D.coat(w, u[2], "#33496A", long=0.8, seed=6)
+        D.boots(w, u[1])
+
+    def east(w):  # +x along it is south
+        D.hose_reel(w, 4.75)
+
+    D.wall(m, 18, 13.795, 180, back)
+    D.wall(m, 18, 2.205, 0, north)
+    D.wall(m, 21.795, 8, -90, east)
+    p.own_mesh("garage_things", m, far=45, shadow=False)
 
 
 def shelter(p):
@@ -166,6 +269,36 @@ def shelter(p):
     s.put("sk_shelf_b", 0, 5.8, 180).put("sk_shelf_c", 2.2, 5.8, 180).put("pr_drum", -3.2, 5.2).put("pr_drum", -2.5, 5.3).put("pr_bench", -1, 0)
     s.put("pr_terminal", -1, -5.3)
     s.use("bed_7", "bed", 2.3, -2.2, 1.4, label="Cot").use("term_weather", "terminal", -1, -4.3, 1.5, label="Storm radio")
+    s.put("sk_table", -2.5, -3.0).put("sk_stool", -2.5, -2.2).put("sk_stool", -1.7, -3.0)
+    m = Mesh()
+
+    def north(w):  # the radio's wall
+        D.pinboard(w, -2.6, 1.6, 0.95, 0.66, ["night", "med", "moving", "per"])
+        D.clock(w, -1.0, 2.35, hour=11.2)
+        D.first_aid(w, 0.5)
+        D.extinguisher(w, 1.25)
+        D.picture(w, 2.6, 1.65, 0.8, 0.52, 0)
+
+    def west(w):  # +x along it is north
+        D.jerrycans(w, 1.7, 3)
+        D.shelf(w, 3.55, 1.25, 1.7, [D.pile(-0.6, "#8C8377", 5, 1), D.pile(-0.15, "#4F6A74", 5, 2), D.pile(0.3, "#8E3B2C", 5, 3), D.tin(0.68, "SALT")])
+        D.shelf(w, 3.55, 1.85, 1.7, [D.carton(-0.5, "LAMPS", 2), D.carton(-0.1, "RATIONS", 3, (0.36, 0.22, 0.2)), D.bottles(0.25, 5, "#4F7566", "WATER")])
+        D.trunk(w, 3.2, color="#9A7A40")
+        D.trunk(w, 4.0, color="#355B4E", size=(0.7, 0.34, 0.4))
+        u = D.hooks(w, -4.4, 1.5, n=4)
+        D.coat(w, u[0], "#B8923A", long=0.85, seed=11)
+        D.coat(w, u[2], "#7E3A31", long=0.85, seed=12)
+        D.cap(w, u[3])
+        D.boots(w, u[1])
+        D.boots(w, u[3], "#4A3F30")
+
+    def south(w):  # over the water drums
+        D.shelf(w, 2.85, 1.45, 1.3, [D.tote(-0.35, "BLANKETS", "#33496A", (0.5, 0.28, 0.22)), D.pile(0.3, "#5F7F62", 4, 6)])
+
+    D.wall(m, 18, 14.205, 0, north)
+    D.wall(m, 14.205, 20, 90, west)
+    D.wall(m, 18, 25.795, 180, south)
+    p.own_mesh("shelter_things", m, far=45, shadow=False)
     m = Mesh()
     m.text("black", "STORM CELLAR", 0.36, (13.995, 2.75, 20), ry(-90), depth=0.01, track=0.05)
     p.own_mesh("shelter_sign", m)
@@ -180,11 +313,49 @@ def diner(p):
         s.put("sk_table", x, -2.8)
         s.put("sk_stool", x - 0.75, -2.8).put("sk_stool", x + 0.75, -2.8)
     s.use("term_food", "terminal", -4, -0.6, 1.6, yaw=180, label="Kitchen")
+    for x in (3.0, 6.4):  # the window tables at the quiet end
+        s.put("sk_table", x, 2.55).put("sk_stool", x - 0.75, 2.55).put("sk_stool", x + 0.75, 2.55)
+    s.put("pr_bench", 9.4, 2.5, -90).put("sk_tub_b", 9.35, -1.75).put("sk_tub", -9.25, -3.2)
+    m = Mesh()
+
+    def far_end(w):  # +x along it is north
+        D.pinboard(w, 0.9, 1.6, 1.1, 0.72, ["cook", "poker", "window", "sorry", "teach"])
+        D.picture(w, -0.7, 1.7, 0.9, 0.58, 0)
+        D.clock(w, 2.4, 2.4, hour=12.1)
+        u = D.hooks(w, 2.5, 1.0, n=3)
+        D.coat(w, u[0], "#5F7F62", seed=21)
+        D.cap(w, u[2], "#7E3A31")
+
+    def desk_end(w):  # +x along it is south
+        D.picture(w, 2.5, 1.7, 1.2, 0.72, 2)
+        D.clock(w, 1.35, 2.35, hour=12.1)
+        u = D.hooks(w, -2.4, 1.4, n=4)
+        D.coat(w, u[0], "#33496A", seed=22)
+        D.coat(w, u[2], "#B5602F", seed=23)
+        D.satchel(w, u[3])
+
+    def by_door(w):
+        D.pinboard(w, 7.05, 1.6, 0.8, 0.62, ["stacker", "paint", "plumb", "rent"])
+        D.extinguisher(w, 6.2)
+
+    D.wall(m, -13.795, 30, 90, far_end)
+    D.wall(m, 5.795, 30, -90, desk_end)
+    D.wall(m, -4, 26.205, 0, by_door)
+    p.own_mesh("diner_things", m, far=45, shadow=False)
     r = room(p, "desk", 10, 30, 8, 8, "green", [("-x", *entry(0, 1.8, 2.4)), ("-z", *entry(-2, 1.8, 2.4)), ("-z", 0, 3.2, 0.9, 2.4, "glass")])
     door(p, "door_desk", 8, 26, 180, slide=-1)
     r.put("sk_counter", 1.6, 1.2, 180).put("sk_shelf_b", 2.4, 3.8, 180).put("sk_shelf_c", 0.2, 3.8, 180).put("sk_jobboard", 3.8, -1, -90, 1.0)
     r.put("pr_bench", -3.4, 2.4, 90)
     r.use("term_shop", "terminal", 1.6, -0.1, 1.5, yaw=180, label="Front desk and shop").use("term_jobs", "terminal", 2.8, -1.4, 1.6, yaw=-90, label="Work board")
+    m = Mesh()
+
+    def keys(w):  # +x along it is north
+        D.picture(w, -2.4, 1.75, 0.9, 0.6, 1)
+        D.clock(w, 2.3, 2.3, hour=12.1)
+        D.shelf(w, 2.3, 1.5, 1.2, [D.books(-0.5, 7, 3), D.tin(0.1, "KEYS", "#9A7A40"), D.potted(0.4, 0.6, 7)])
+
+    D.wall(m, 6.205, 30, 90, keys)
+    p.own_mesh("desk_things", m, far=45, shadow=False)
     m = Mesh()
     for text, x, w, c in (("DINER", -5, 6, "#8E3B2C"), ("RECEPTION", 10.4, 4, "#355B4E")):
         shop_sign(b := Mesh(), text, w, 0.7, c)
