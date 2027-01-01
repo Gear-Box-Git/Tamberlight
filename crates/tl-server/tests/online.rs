@@ -476,7 +476,7 @@ fn every_world_has_trade_and_nothing_unfinished() {
             }
             assert!(Instant::now() < end, "{how:?}: {told:?}, shops open: {open}");
         }
-        assert_eq!(told.unwrap(), ["trade"], "{how:?}");
+        assert_eq!(told.unwrap(), ["trade", "outposts"], "{how:?}");
         drop(me);
         server.close();
     }

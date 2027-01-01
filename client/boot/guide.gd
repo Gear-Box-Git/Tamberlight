@@ -8,6 +8,7 @@ const DROPS := {
 	"corrin.freight": ["corrin_hangar", "Freight lift", Vector3(25.7, 1.2, 3.25)],
 	"vantry.pad": ["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)],
 	"vantry.clinic": ["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)],
+	"ostrell_picket.dock": ["ostrell_picket", "Customs hall", Vector3(0.0, 1.2, -4.0)],
 }
 ## Where goods for sale can lie at Vantry, as in data/jobs/spots.ron, and how far each reaches from its middle.
 const PADS: Array[String] = ["pad_1", "pad_2", "pad_3"]

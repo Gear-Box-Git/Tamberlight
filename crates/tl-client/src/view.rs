@@ -303,10 +303,10 @@ impl View {
         self.world.nearest_body(self.seen_from(pose, FrameId::System)?.pos, Tick((self.now / TICK_DT) as u64))
     }
 
-    /// `corrin` finds Corrin Ring.
+    /// Where a burn to a place on the map goes: `corrin` finds Corrin Ring. Towns and outposts on a moon are
+    /// not on the map, and some share the first word of a station's name.
     pub fn body_named(&self, place: &str) -> Option<u16> {
-        let named = |n: &str| n.to_lowercase().split(' ').next() == Some(place);
-        self.world.bodies().iter().find(|b| named(&b.name)).map(|b| b.id)
+        self.world.bodies().iter().find(|b| b.kind != Kind::Site && crate::nav::map_id(&b.name) == place).map(|b| b.id)
     }
 
     pub fn body_origin(body: u16) -> Pose {

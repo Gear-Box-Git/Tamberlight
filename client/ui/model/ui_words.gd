@@ -34,7 +34,7 @@ const WICK := {
 const COURSE := {
 	"set_course": {
 		"Busy": "Push off from the dock, or end the burn you are in, first",
-		"NotAllowed": "Not enough fuel to get there. A pump in the hangar or at Vantry fills the tank",
+		"NotAllowed": "Not enough fuel to get there. A pump in the hangar, at Vantry or at most outposts fills the tank",
 		"NoSpace": "Something is in the way, fly clear of it first",
 		"Invalid": "Too close for a long burn, fly there yourself",
 	},
