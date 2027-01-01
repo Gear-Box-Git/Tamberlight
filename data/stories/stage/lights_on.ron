@@ -57,7 +57,7 @@
         ],
     ),
     "safe": (
-        way: "The rooms aboard the Patience are at Keel Up, a wreck on Sill's ice. Land on its pad and go in by the porch.",
+        way: "Keel Up, a wreck on Sill's ice, stands in for the rooms aboard the Patience. Land on its pad and go in by the porch.",
         spot: (near: Place("keel_up"), at: (0.0, 0.0, -7.8), yaw: 180.0),
         heard: 5.0,
         people: [
@@ -83,7 +83,7 @@
         ],
     ),
     "plate": (
-        way: "The Patience hangs off the landing deck of Odd Lot. Her port side is the one with the hole.",
+        way: "Fly back to the Patience, off Odd Lot's deck. Hold your ship still at each plate on her port side while Bek cuts it free.",
         spot: (near: Place("odd_lot"), at: (6.5, 0.0, -17.5), yaw: -48.0),
         radio: true,
         people: [
@@ -117,7 +117,7 @@
             (model: "locker", spot: (near: Place("keel_up"), at: (-4.0, 0.0, -9.1), yaw: 180.0)),
         ],
         tasks: [
-            (text: "Look over the fuse board at the far end", act: Tool(Scan), spot: (near: Place("keel_up"), at: (2.8, 1.2, 9.1)), radius: 3.0, seconds: 3.0,
+            (text: "Scan the fuse board at the far end", act: Tool(Scan), spot: (near: Place("keel_up"), at: (2.8, 1.2, 9.1)), radius: 3.0, seconds: 3.0,
                 found: "Every fuse is this year's. A tin below holds the dead ones, nine years of them, each wrapped in paper with a month written on it."),
             (text: "Feel the kettle in the galley", act: Look, spot: (near: Place("keel_up"), at: (3.9, 0.8, -8.7)), radius: 2.2,
                 found: "Warm, with one cup of water left in it. The tea beside it is in date, and so is the milk powder."),
