@@ -5,6 +5,7 @@
 //!
 //! Every ship that joins is taken out of port, with the raiders given ahead of it (names from
 //! `data/combat/raiders.ron`, one `scrap` if none). New ones come 20 seconds after the last is beaten.
+//! With `--beaten` they lie dead in space beside the first ship, to be clamped on to and boarded.
 //! The save is thrown away.
 
 use glam::{DQuat, DVec3};
@@ -16,10 +17,12 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let port: u16 = args.next().map_or(28400, |a| a.parse().expect("a port"));
     // `--preview NAME` among the kinds turns on something else as well, such as ships to borrow.
+    let mut beaten = false;
     let (mut kinds, mut previews) = (Vec::<String>::new(), vec![Preview::Combat]);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--preview" => previews.push(Preview::from_name(&args.next().expect("a name")).unwrap()),
+            "--beaten" => beaten = true,
             _ => kinds.push(a),
         }
     }
@@ -46,17 +49,21 @@ fn main() {
     let start = Instant::now();
     for tick in 0..u32::MAX {
         for (id, s) in host.game().ships_mut() {
-            if moved.insert(id) {
+            if id.0 < 5_000_000 && moved.insert(id) {
                 (s.pose, s.vel) = (Pose { pos: field.pos + DVec3::X * 120.0 * (moved.len() as f64 - 1.0), ..field }, Velocity::default());
                 quiet = 20 * 30 - 60; // two seconds from now
             }
         }
         let combat = host.game().combat_mut().unwrap();
         quiet = if combat.npcs().next().is_some() { 0 } else { quiet + 1 };
-        if !moved.is_empty() && quiet > 20 * 30 {
+        if !moved.is_empty() && quiet > 20 * 30 && !(beaten && next > 5_000_000) {
             for (i, kind) in kinds.iter().enumerate() {
                 let at = Pose { pos: field.pos + DVec3::new(200.0 * i as f64, 60.0, -1400.0), rot: DQuat::from_rotation_y(std::f64::consts::PI), ..field };
-                combat.raider(&world, kind, &at, Velocity::default(), &mut || { next += 1; EntityId(next) }).unwrap_or_else(|| panic!("no raider called {kind}"));
+                let at = if beaten { Pose { pos: field.pos + DVec3::new(50.0 + 60.0 * i as f64, 8.0, -20.0), rot: DQuat::from_euler(glam::EulerRot::XYZ, 0.3, 2.0, -0.5), ..field } } else { at };
+                let id = combat.raider(&world, kind, &at, Velocity::default(), &mut || { next += 1; EntityId(next) }).unwrap_or_else(|| panic!("no raider called {kind}"));
+                while beaten && combat.systems(id).is_some_and(|(s, spec)| s.status(spec) == tl_systems::Status::Working) {
+                    combat.harm(EntityId(1), id, 5.0);
+                }
             }
         }
         host.tick();

@@ -498,7 +498,7 @@ def build():
     rooms(ship)
     pts = [HULL.point(s, q) for s in HULL.ss for q in HULL.corners()[:-1]]
     ship.shape("hull", pts)
-    for s, n in ((1, "right"), (-1, "left")):
-        ship.shape(f"runner_{n}", [(s*x, y, z) for x in (RX0, RX1) for y in (-4.6, 4.6) for z in (RZ0, RZ1)])
+    for s, n, ya, yb in ((1, "right_rear", -4.6, .25), (1, "right_front", 1.45, 4.6), (-1, "left", -4.6, 4.6)):     # the way to the door is open
+        ship.shape(f"runner_{n}", [(s*x, y, z) for x in (RX0, RX1) for y in (ya, yb) for z in (RZ0, RZ1)])
     ship.shape("engines", [(x, y, z) for x in (-1.28, 1.28) for y in (-6, -4.9) for z in (-.75, .45)])
     return ship
