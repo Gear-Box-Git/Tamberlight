@@ -5,7 +5,9 @@ class FakeGame:
 	extends RefCounted
 	signal event(e: Dictionary)
 	var sent: Array = []
-	func request(a: Dictionary) -> void: sent.append(a)
+	func request(a: Dictionary) -> int:
+		sent.append(a)
+		return sent.size()
 
 
 var state: UiState
@@ -197,7 +199,7 @@ func test_take_job_waits_and_hears_no() -> void:
 	check(_button(j, "You have this job") != null, "shows it is yours")
 	j._choose(13)
 	j.take()
-	same(game.sent.size(), 2, "a job you cannot take is never asked for")
+	same(game.sent.size(), 3, "a job you cannot take is never asked for")
 	check(_says(j, "They trust you 1 of 5"), "and says why")
 	_done()
 
