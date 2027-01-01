@@ -168,7 +168,7 @@ def build():
     m.collide((12, 4, 12), s - [0, 2.5, 0])
     for j, i in enumerate((0, 1.5, 3, 4.5, 6)):
         q = ry(30 * i)
-        p.put("ld_bunk", s + q @ np.array([0, 0, RS - 0.95]), 30 * i + 180)
+        ld.round_bunk(p, m, s + q @ np.array([0, 0, RS - 0.95]), 30 * i + 180)
         p.point(f"bed_{j + 1}", "bed", s + q @ np.array([0, 0, RS - 2.0]), 1.3, label="Sleep")
         p.put("lg_planter", s + ry(30 * i + 22) @ np.array([0, 0, RS - 0.8]), 30 * i + 22) if j < 4 else None
     L.round_rug(m, s, 0, 2.7, "#5F7F86", "#C9D2B8", 64)
