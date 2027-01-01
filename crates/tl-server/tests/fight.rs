@@ -147,6 +147,30 @@ fn shots_go_through_armour_put_someone_down_and_death_loses_nothing() {
 }
 
 #[test]
+fn a_gun_held_through_a_gap_in_the_connection_fires_once() {
+    let mut g = two(&MemoryStorage::default());
+    ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+    rest(&mut g, 60);
+    let rounds = |g: &G| g.fighting().unwrap().kit_of(ANN).unwrap().guns[0].loaded();
+    let full = rounds(&g);
+    let hold = |g: &mut G, trigger: bool, heard: bool, ticks: u32| {
+        for _ in 0..ticks {
+            let c = aim(g, ANN, DVec3::new(0.0, 1.5, -5.0), trigger);
+            g.step(|w, _| if w == ANN && heard { c.clone() } else { Control::None });
+        }
+    };
+    hold(&mut g, false, true, 40);
+    hold(&mut g, true, true, 20);
+    assert_eq!(rounds(&g), full - 1, "one pull");
+    hold(&mut g, true, false, 30);
+    hold(&mut g, true, true, 30);
+    assert_eq!(rounds(&g), full - 1, "the same pull, heard of again");
+    hold(&mut g, false, true, 5);
+    hold(&mut g, true, true, 20);
+    assert_eq!(rounds(&g), full - 2, "a second pull");
+}
+
+#[test]
 fn a_friend_dresses_wounds_and_helps_them_up() {
     let mut g = two(&MemoryStorage::new());
     g.with_fight(|f, h| {

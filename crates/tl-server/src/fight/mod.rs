@@ -408,6 +408,7 @@ impl Fight {
         }
         let able = f.able(now);
         let s = f.body.symptoms(&self.body);
+        f.unheard = input.as_ref().is_none_or(|i| i.trigger && f.unheard);
         if let Some(i) = input {
             if !able {
                 *i = FootInput { yaw: i.yaw, pitch: i.pitch, seen: i.seen, ..FootInput::default() };
@@ -763,7 +764,8 @@ impl Fight {
             f.hold.step(&stats, want, &holder, TICK_DT / s.slow_hands);
             let dead = tick < f.dead_power && matches!(spec.ammo.energy(), Energy::Beam | Energy::Rail);
             let press = std::mem::take(&mut f.press);
-            let input = GunInput { trigger: f.input.trigger && usable && f.hold.can_fire() && !dead, ..press };
+            let input = GunInput { trigger: f.input.trigger && usable && f.hold.can_fire() && !dead, unheard: f.unheard, ..press };
+            f.unheard &= !input.trigger;
             let gravity = f.pull(h.around);
             let g = &mut f.kit.guns[i];
             let dt = if g.reloading() { TICK_DT / s.slow_hands } else { TICK_DT };

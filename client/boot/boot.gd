@@ -259,6 +259,7 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		camera.rig = body
 		ui.controls.floating = me["person"]["stance"] == "Float"
 		camera.third_person = outside
+		camera.down = guns.on and guns.is_down()
 		_reading = move_toward(_reading, float(ui.slate != null and ui.slate.raised()), dt / 0.35)
 		# From behind a gun it is a dark board across a quarter of the picture, so it is only there to be read.
 		var slate: UiWristSlate = entities.slate_of(me["id"])
@@ -298,7 +299,9 @@ func _use_hands(me: Dictionary) -> void:
 		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
-	if guns.on and guns.is_down():
+	ui.hud.helpless = guns.on and guns.is_down()
+	if ui.hud.helpless:
+		ui.state.take({"markers": []}) # one from before would lie over what is said about being down
 		return
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":

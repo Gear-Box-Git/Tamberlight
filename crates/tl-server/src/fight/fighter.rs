@@ -246,6 +246,8 @@ pub struct Fighter {
     pub seated: bool,
     pub online: bool,
     pub input: FootInput,
+    /// No input has come from them for a while, or they hold the trigger since then and the gun is not up again yet.
+    pub unheard: bool,
     pub body: Body,
     pub kit: Kit,
     pub bed: Option<Bed>,
@@ -356,6 +358,7 @@ impl Fighter {
             hurt_by: None,
             died_at: None,
             just_here: false,
+            unheard: false,
             past: VecDeque::new(),
             mind: None,
             blind: Tick(0),
