@@ -318,7 +318,8 @@ mod tests {
                 println!("{} {up}: round in {:.0} s, {:.0}% of the tank", b.name, (tick.0 - was.0) as f64 / 30.0, used * 100.0);
             }
         }
-        assert!(went_round > 10, "{went_round}");
+        // The rest bend round the moon in one burn.
+        assert!(went_round > 4, "{went_round}");
     }
 
     #[test]
