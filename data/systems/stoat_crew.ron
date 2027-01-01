@@ -2,6 +2,7 @@
 (
     name: "Crew Stoat",
     half: (6.0, 2.6, 12.0),
+    flaps: Some(((4.57, -0.19, 8.54), (1.68, 0.23, 1.46))), // the right one: middle and half size
     hull: 1010.0,
     structure: 560.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -28,7 +29,7 @@
         (part: Shield, room: 0, at: (0.98, -0.68, -2.05), size: 2, fitted: (maker: Ostrell, grade: C, size: 2)),
         (part: LongDrive, room: 1, at: (0.0, -0.77, 4.6), size: 2, fitted: (maker: Ostrell, grade: C, size: 2)),
         (part: AirPlant, room: 0, at: (-1.1, -0.71, -1.5), size: 1, fitted: (maker: Ostrell, grade: C, size: 1)),
-        (part: Scanner, room: 2, at: (0.0, -0.29, -9.0), size: 1, fitted: (maker: Ostrell, grade: C, size: 1)),
+        (part: Scanner, room: 2, at: (0.0, -0.29, -9.0), size: 1, fitted: (maker: Ostrell, grade: C, size: 1), reach: 2.6),
         (part: Engines, room: 1, at: (0.0, -0.56, 8.6), size: 2, fitted: (maker: Ostrell, grade: C, size: 2)),
         (part: Tanks, room: 1, at: (0.0, 0.6, 4.6), size: 2, fitted: (maker: Ostrell, grade: C, size: 2)),
     ],

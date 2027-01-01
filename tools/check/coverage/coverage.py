@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 PARTS = ("door", "seat", "ladder", "lift", "bay", "term")
 KINDS = ("ship", "job", *PARTS)
-NOT_THINGS = {"data/ships/drives", "data/jobs/clients.ron", "data/jobs/sites.ron", "data/jobs/spots.ron"}  # facts about ships and jobs
+NOT_THINGS = {"data/ships/drives", "data/jobs/clients.ron", "data/jobs/sites.ron", "data/jobs/spots.ron", "data/jobs/starts.ron"}  # facts about ships and jobs
 RON_SKIP = re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/|#!\[[^\]]*\]', re.S)
 
 

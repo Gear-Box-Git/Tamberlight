@@ -45,7 +45,8 @@ func _ready() -> void:
 	var skin := StandardMaterial3D.new()  # light that goes under a surface needs every shader made another way
 	skin.subsurf_scatter_enabled = true
 	skin.subsurf_scatter_strength = 0.2
-	for m: Material in [plain, clear, skin, PlaceGlow.material(), PlaceGlow.fading(PlaceMaterials.get_material("window_warm"))]:
+	for m: Material in [plain, clear, skin, PlaceGlow.material(), PlaceGlow.fading(PlaceMaterials.get_material("window_warm")),
+			PlaceMaterials.worn("wall_panel"), PlaceMaterials.worn("paint_white")]:
 		var shape := MeshInstance3D.new()
 		shape.mesh = BoxMesh.new()
 		shape.material_override = m
@@ -137,7 +138,14 @@ static func kin_of(m: Material, has: Dictionary) -> Array[Material]:
 	lit.emission_texture = lit.albedo_texture
 	var tinted := lit.duplicate() as BaseMaterial3D  # lights painted on, and other paint cut into the same skin
 	tinted.vertex_color_use_as_albedo = true
-	for other: BaseMaterial3D in [plain, lit, tinted] if plain.normal_enabled and plain.cull_mode == BaseMaterial3D.CULL_DISABLED else [plain]:
+	var others: Array[BaseMaterial3D] = [plain]
+	if plain.normal_enabled and plain.cull_mode == BaseMaterial3D.CULL_DISABLED:
+		others.append_array([lit, tinted])
+	elif plain.detail_albedo:  # worn walls with paint on the mesh as well
+		var painted := plain.duplicate() as BaseMaterial3D
+		painted.vertex_color_use_as_albedo = true
+		others.append(painted)
+	for other in others:
 		var kind := kind_of(other)
 		if not has.has(kind):
 			has[kind] = true

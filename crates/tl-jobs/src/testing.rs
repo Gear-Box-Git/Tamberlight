@@ -94,4 +94,17 @@ impl<S: Storage> Jobs<S> {
         c.items.insert(ship, Some(info));
         self.save(ctx.tx, c)
     }
+
+    /// Somebody's choice of a first job is open again. They keep the ship, as the same item.
+    pub fn choose_again(&mut self, ctx: Ctx, who: AccountId) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut player = self.players.get(&who).cloned().ok_or(Refusal::Gone)?;
+        (player.began, player.choosing) = (String::new(), true);
+        player.done.retain(|def, _| self.content.begun_with(def).is_none());
+        let mut c = Change::with(ctx.records);
+        c.players.insert(who, Some(player));
+        self.save(ctx.tx, c)
+    }
 }

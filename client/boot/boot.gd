@@ -101,6 +101,7 @@ func _ready() -> void:
 	add_child(Levers.new(ui, tools, guns))
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
+	hands.more.append(fight.outside_work)
 	add_child(marks)
 	add_child(trail)
 	animals = AnimalsRoot.new(ui)
@@ -143,6 +144,7 @@ func _ready() -> void:
 		Game.connect_to(join, "Pilot")
 	elif smoke or walkabout or capture != "" or fleet != "":
 		Game.start_seated = not at_home
+		Game.start_at_home = at_home
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()

@@ -164,9 +164,9 @@ def mouth(p):
     p.put("pr_locker", (4.2, 0, ZB - 0.41), 180)
     p.spawn("pad", (0, 0, -13), 180)
     for x in (-6, 6):
-        p.light((x, 7.2, -12), "#FFB070", 5, 16, far=200, shadow=x > 0)
-        p.light((x, 6.8, -26), "#FF7A5A", 4, 15, far=200)
-    p.light((0, 3.6, ZB - 1.4), "#FFC98A", 2.0, 8, far=100)
+        p.light((x, 7.2, -12), "#FFB070", 8.0, 16, far=200, shadow=x > 0)
+        p.light((x, 6.8, -26), "#FF7A5A", 6.4, 15, far=200)
+    p.light((0, 3.6, ZB - 1.4), "#FFC98A", 3.2, 8, far=100)
     p.probe((0, 5, -20), (21, 10, 27), "#6E5A4C", 0.5)
     p.view("mouth", (-7.6, 1.75, -30), (1.5, 3.0, -6), 82)
 
@@ -233,7 +233,7 @@ def back_room(p):
     p.put("pw_console_watch", (-1.6, 0, 15.4), 180)
     p.point("term_watch", "terminal", (-1.6, 0, 14.4), 1.6, label="Watch the mouth")
     p.put("pr_crate_white", (0.9, 0, 15.2))
-    p.light((-1, 3.3, 12), "#FF9A60", 2.2, 9, far=50)
+    p.light((-1, 3.3, 12), "#FF9A60", 3.52, 9, far=50)
     p.probe((0, 2, 12), (12, 4, 8), "#8A705C", 0.55)
     p.view("back_room", (-5.2, 1.7, 8.7), (3.6, 0.6, 14), 86)
 
@@ -274,10 +274,10 @@ def market(p):
     for z, k in ((2, 0.8), (9.6, -1.2), (16.6, 0.3)):
         p.own_mesh(f"lamps_{int(z)}", sv.lamp_string(Mesh(), (-7.93, LOW + 3.75, z - k), (7.93, LOW + 3.75, z + k), 0.45, 0.8, int(z), ((1, 0, 0), (-1, 0, 0))), far=60)
     p.spawn("market", (2.4, LOW, 9), 0)
-    p.light((0, LOW + 3.0, 3.5), "#FFB070", 3.2, 10, shadow=True, far=50)
-    p.light((0, LOW + 3.0, 12), "#FFB070", 3.2, 10, far=50)
-    p.light((-1.4, LOW + 2.4, 17.4), "#FF7A5A", 2.0, 6, far=50)
-    p.light((6, LOW + 2.8, 1), "#9FC0B8", 1.6, 6, far=50)
+    p.light((0, LOW + 3.0, 3.5), "#FFB070", 5.12, 10, shadow=True, far=50)
+    p.light((0, LOW + 3.0, 12), "#FFB070", 5.12, 10, far=50)
+    p.light((-1.4, LOW + 2.4, 17.4), "#FF7A5A", 3.2, 6, far=50)
+    p.light((6, LOW + 2.8, 1), "#9FC0B8", 2.56, 6, far=50)
     p.probe((0, LOW + 2, 8), (16, 4, 24), "#A07A5C", 0.6)
     p.view("market", (5.3, LOW + 1.7, 17.6), (-3.2, LOW + 1.3, 3), 86)
     p.view("bar", (-4.4, LOW + 1.7, 7.6), (-0.6, LOW + 1.5, 19), 80)

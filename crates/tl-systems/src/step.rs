@@ -19,6 +19,8 @@ const SETTLE: f64 = 25.0;
 /// stands on a pad like that for as long as it likes, so it has to stay well clear of `FUSE_TEMP`: each
 /// fuse the cooler loses makes everything hotter still.
 const PANELS_SHUT: f64 = 0.85;
+/// The longest the air plant takes to fill an empty room at ordinary power, seconds.
+const FILLS: f64 = 60.0;
 
 /// What flight and the world say about the ship this tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -177,8 +179,13 @@ fn air(s: &mut Systems, spec: &SystemsSpec, out: &Outside, dt: f64) {
         r.air += (out.air.min(1.0) - r.air) * gone;
         r.smoke *= 1.0 - gone;
         if !r.venting {
-            r.air = (r.air + plant * 1.6 / volume * dt).min(1.0).max(r.air.min(1.0));
             r.smoke = (r.smoke - plant * 0.04 * dt).max(0.0);
+        }
+        // Its valves shut on a holed room, or the whole ship would go out through it. Heat keeps them from
+        // shutting: a burning room is fed until somebody vents it.
+        if !r.venting && (r.breach <= 0.0 || r.fire > 0.0) {
+            // A big hold has a bigger fan: none takes more than a minute or so to fill.
+            r.air = (r.air + plant * (1.6 / volume).max(1.0 / FILLS) * dt).min(1.0).max(r.air.min(1.0));
         }
     }
 }
