@@ -89,16 +89,6 @@
   "radius": 0.0,
   "seconds": 4.419
  },
- "voice/tower_corrin_cleared_0": {
-  "bus": "Speech",
-  "files": [
-   "voice/tower_corrin_cleared_0.ogg"
-  ],
-  "gain": 0.0,
-  "loop": false,
-  "radius": 0.0,
-  "seconds": 3.2
- },
  "voice/tower_corrin_cleared_1": {
   "bus": "Speech",
   "files": [
@@ -448,16 +438,6 @@
   "loop": false,
   "radius": 0.0,
   "seconds": 4.352
- },
- "voice/tower_vantry_cleared_0": {
-  "bus": "Speech",
-  "files": [
-   "voice/tower_vantry_cleared_0.ogg"
-  ],
-  "gain": 0.0,
-  "loop": false,
-  "radius": 0.0,
-  "seconds": 3.35
  },
  "voice/tower_vantry_cleared_1": {
   "bus": "Speech",

@@ -2,13 +2,14 @@ class_name Walkabout
 extends RefCounted
 ## Plays the way from bed to the pilot's seat and back with real key presses, for `--walkabout`.
 ## Wakes in the flat, crosses the hangar, opens the side door from the ground, climbs the steps, sits down,
-## gets up, goes down, and climbs back up. Places are in the ship's own metres, for the Tern on its pad.
+## gets up, goes down, and climbs back up. On the way it takes the lift to the arrivals hall and back. Places are in the ship's own metres, for the Tern on its pad.
 
 const SECONDS := 14.0
 
 var boot: Node
 var me: int
 var ship: int
+var hall: Place  ## Set while places are in the hall's own metres.
 
 
 func run(from: Node) -> bool:
@@ -18,10 +19,26 @@ func run(from: Node) -> bool:
 	ship = boot.entities.ships.keys().reduce(func(a: int, b: int) -> int: return a if _at(a).length() < _at(b).length() else b)
 	if Game.ship_of(me) >= 0 or boot.ui.state.context != "foot":
 		return _no("did not wake up at home")
-	return await _go([26.4, 20.0], [25.0, 14.6], [23.8, 14.6]) and await _use("Open the door") and await _go([20.0, 14.6], [16.0, 12.0], [13.0, -4.0], [9.0, -15.2], [3.9, -15.9]) \
+	return await _go([26.4, 20.0], [25.0, 14.6], [23.8, 14.6]) and await _use("Open the door") and await _go([20.0, 14.6]) and await _ring() and await _go([15.0, 20.0], [16.0, 12.0], [13.0, -4.0], [9.0, -15.2], [3.9, -15.9]) \
 		and await _use("Open the door", 5.0) and await _up() \
 		and await _use("Take the pilot's seat") and _is("pilot") and await _press_use(1.5) and _is("foot") \
 		and await _go([0.0, -15.3], [0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.75, -13.5], [0.6, -13.0], [0.6, -15.0], [6.5, -15.2]) and _aboard(false) and await _up()
+
+
+## Down to the arrivals hall on the turning wheel, over to the Long Table, and back up.
+func _ring() -> bool:
+	if not (await _go([10.0, 26.0], [0.0, 31.5]) and await _use("Open the door", 2.5) and await _go([0.0, 33.6]) and await _use("Go down to the Ring", 15.0)):
+		return false
+	hall = boot.scenery.ring.hall
+	if _at(ship).distance_to(Vector3(12.9, 0, -4.5)) > 1.5:
+		return _no("the lift did not reach the hall")
+	var there: bool = await _go([10.0, -4.5], [3.0, 0.0], [3.0, 12.0], [5.5, 21.0], [8.9, 21.0], [5.5, 21.0], [3.0, 12.0], [3.0, 0.0], [10.0, -4.5], [12.4, -4.5])
+	if not (there and await _use("Go up to the hangar", 15.0)):
+		return false
+	hall = null
+	if (_at(ship) * Vector3(1, 0, 1)).distance_to(Vector3(0, 0, 33.6)) > 2.5:
+		return _no("the lift did not come back")
+	return await _go([0.0, 30.8])
 
 
 ## From the ground beside the side door to the cockpit.
@@ -84,14 +101,15 @@ func _press_use(wait: float) -> bool:
 
 
 func _face(way: Vector3) -> void:
-	var b := Game.transform_of(ship).basis
+	var b := hall.global_basis if hall else Game.transform_of(ship).basis
 	var ahead: Vector3 = (-boot.camera.global_basis.z).slide(b.y)
-	boot.ui.controls.yaw += clampf(ahead.signed_angle_to(b * way, b.y), -0.6, 0.6)
+	var turn := ahead.signed_angle_to(b * way, b.y)
+	boot.ui.controls.yaw += 0.6 if absf(turn) > 3.0 else clampf(turn, -0.6, 0.6)  # straight behind is on neither side
 	boot.ui.controls.pitch = 0.0
 
 
 func _at(of: int) -> Vector3:
-	return Game.transform_of(of).affine_inverse() * Game.transform_of(me).origin
+	return (hall.global_transform if hall else Game.transform_of(of)).affine_inverse() * Game.transform_of(me).origin
 
 
 func _aboard(want: bool) -> bool:
