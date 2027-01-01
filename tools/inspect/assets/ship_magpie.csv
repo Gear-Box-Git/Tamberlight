@@ -2,7 +2,7 @@ asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
 outside,ships/magpie/magpie_out_lod0.glb,51580,6,6,0,0,yes,/mnt/project-files/checks/ships_rebuilt/magpie.jpg,"orbit, walk round, beneath",,
 outside from afar 1,ships/magpie/magpie_out_lod1.glb,16906,,,,,no,,,,
 outside from afar 2,ships/magpie/magpie_out_lod2.glb,4036,,,,,no,,,,
-"inside, whole",ships/magpie/magpie_in.glb,48708,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/magpie.jpg,"every room, four ways, floor and ceiling",,
+"inside, whole",ships/magpie/magpie_in.glb,48708,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/magpie.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm",,
 engine,ships/magpie/magpie_in.glb,,1,4,0,0,no,,,,
 hold,ships/magpie/magpie_in.glb,,6,2,0,1,no,,,,
 shop,ships/magpie/magpie_in.glb,,3,0,0,0,no,,,,
