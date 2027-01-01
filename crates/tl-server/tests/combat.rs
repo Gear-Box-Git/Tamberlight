@@ -415,3 +415,30 @@ fn beginners_are_not_ambushed_until_their_first_job_is_done() {
     let ship = p.ship();
     assert!(!p.game.combat_mut().unwrap().is_spared(ship));
 }
+
+#[test]
+fn a_ship_hurt_before_there_was_combat_is_still_hurt_with_it() {
+    for hull in [0.0, 0.4, 1.0] {
+        let disk = MemoryStorage::new();
+        let mut old = Play::new(open(&disk, false));
+        old.game.join(ANN, "Ann").unwrap();
+        old.fly_to(EMPTY);
+        let item = old.item();
+        old.game.ship_mut(item).unwrap().hull = hull;
+        old.run(30);
+        old.game.save();
+        drop(old);
+        let mut p = Play::new(open(&disk, true));
+        p.game.join(ANN, "Ann").unwrap();
+        p.run(30);
+        let now = p.game.ship(item).unwrap().1.clone();
+        assert!((now.hull - hull).abs() < 0.02, "{} for {hull}", now.hull);
+        assert_eq!(now.faults.engines_dead, hull == 0.0);
+        if hull == 0.0 {
+            // And there is a way home.
+            p.ask(ANN, Action::HailTower { station: tl_world::body::CORRIN }).unwrap();
+            p.run(30);
+            assert!(!p.game.ship(item).unwrap().1.faults.engines_dead);
+        }
+    }
+}

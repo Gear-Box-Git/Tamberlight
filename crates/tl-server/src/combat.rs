@@ -16,8 +16,13 @@ impl<S: Storage> Game<S> {
     pub(super) fn start_combat(&mut self) -> Result<(), String> {
         let saved: HashMap<String, Vec<u8>> = self.jobs.ledger_mut().records(KIND_SYSTEMS).map_err(|e| e.to_string())?.into_iter().collect();
         let mut combat = Combat::new(self.specs.clone(), RaiderData::builtin(), rand::random());
-        for (id, s) in &self.ships {
-            combat.add(*id, &self.ship_name(s), &s.model, saved.get(&key(s.item)).map(Vec::as_slice));
+        let names: Vec<_> = self.ships.values().map(|s| self.ship_name(s)).collect();
+        for ((id, s), name) in self.ships.iter_mut().zip(names) {
+            let inside = saved.get(&key(s.item));
+            if combat.add(*id, &name, &s.model, inside.map(Vec::as_slice)) && inside.is_none() {
+                // Saved before there was ship combat: what she had been through counts as if it had just happened.
+                combat.after_flight(*id, &mut s.state);
+            }
         }
         self.combat = Some(combat);
         self.jobs.offer_fights(true);
