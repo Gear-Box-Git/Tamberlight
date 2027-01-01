@@ -801,6 +801,10 @@ impl<S: Storage> Game<S> {
     pub fn building_named(&self, name: &str) -> Option<EntityId> {
         scene().iter().zip(&self.buildings).find(|(b, _)| b.name == name).map(|(_, id)| *id)
     }
+    /// One of the built places, by its place in `scene()`: Corrin has four hangars of one name.
+    pub fn building_at(&self, built: usize) -> Option<EntityId> {
+        self.buildings.get(built).copied()
+    }
     pub fn mining(&mut self) -> Option<&mut Mining> {
         self.mining.as_mut()
     }
