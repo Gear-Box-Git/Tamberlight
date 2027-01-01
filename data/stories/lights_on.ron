@@ -192,7 +192,7 @@
             ],
             done: [
             ],
-            retry: "They have cut away some plate and gone. The crew decks are untouched, and nobody has taken anything of yours.",
+            retry: "Too slow. They have cut away some plate, but the crew decks are untouched. Get back to her stern and try again.",
             next: Choice("How do you hold the ship?", [
                 (id: "share", text: "Offer them the stern plate, if they leave the crew decks alone.", to: Beat("cabin"), facts: ["shared_plate"], regard: [("magda", 1), ("bek", -1)]),
                 (id: "fight", text: "Tell them to leave, and mean it.", to: Beat("cabin"), facts: ["fought_crew"], regard: [("magda", -2), ("nash", 1)]),
@@ -217,11 +217,12 @@
                     (id: "lo_cabin_03", who: "nash", text: "I'd forgotten how loud it is. Is everyone all right? Are you? I've bandages, all in date."),
                 ]),
                 (lines: [
-                    (id: "lo_cabin_04", who: "bek", text: "Here. Last page. 'Glass for one crossing. It would take us home. It will not take the four haulers. We are staying on the road.'"),
+                    (id: "lo_cabin_07", who: "bek", text: "His cabin. Have a good look round. Leave the log till last, would you? I want to be ready for it."),
                 ]),
             ],
             done: [
                 (lines: [
+                    (id: "lo_cabin_04", who: "bek", text: "Here. Last page. 'Glass for one crossing. It would take us home. It will not take the four haulers. We are staying on the road.'"),
                     (id: "lo_cabin_05", who: "nash", text: "He told us the rack was spent. He let us think he'd miscounted. He didn't want anyone aboard to have to choose."),
                     (id: "lo_cabin_06", who: "bek", text: "So he didn't leave the road. He could have, in a minute flat, and he stayed on it. The inquiry had it backwards."),
                 ]),

@@ -30,10 +30,11 @@ func show_state(s: UiState) -> void:
 	var next_keys := UiFlightHints.of(s, controls) + UiFlightHints.floating(s)
 	var said := next_keys.map(func(p: Dictionary) -> String: return p["action"])
 	var prompts := next_keys + s.prompts.filter(func(p: Dictionary) -> bool: return not p.get("action", "") in said) + UiFlightHints.dampeners(s)
-	var next := [tool, prompts]
+	var unset := _unset(prompts)
+	var next := [tool, prompts, unset]
 	if next == _seen:
 		return
-	_seen = [tool, prompts.duplicate(true)]
+	_seen = [tool, prompts.duplicate(true), unset]
 	UiKit.clear(self)
 	if tool != "":
 		_tool = UiKit.label(tool, "HudSmall")
@@ -42,10 +43,21 @@ func show_state(s: UiState) -> void:
 	for p in prompts:
 		if not UiActions.ALL.has(p.get("action", "")):
 			continue
-		var k := UiKeyHint.make(p["action"], words(p), controls, true)
+		# A key that is needed and not set still shows, with where to set it, said once.
+		var k := UiKeyHint.make(p["action"], words(p) + (" (set it in Settings)" if p["action"] == unset else ""), controls, true)
 		if str(p.get("off", "")) != "":
 			k.modulate.a = 0.6
 		add_child(k)
+
+
+## The first of these with no key on what is held, or "".
+func _unset(prompts: Array) -> String:
+	var device := controls.device if controls else "keys"
+	for p in prompts:
+		var id: String = p.get("action", "")
+		if UiActions.ALL.has(id) and UiBindings.parse(UiBindings.shared().get_binding(id, device)).is_empty():
+			return id
+	return ""
 
 
 ## The first prompts matter most, so the last are cut first.

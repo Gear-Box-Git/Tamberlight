@@ -17,7 +17,7 @@ const PLACES := {
 	"oru": ["Oru", "Deserts and Vantry", Vector2(324, 552), 36.0, Vector2(-39, -33), "l", "A dry moon with one big city, old canyons and a buried first colony."],
 	"vantry": ["Vantry", "City and port", Vector2(343, 574), 0.0, Vector2(14, 14), "r", "The big city on Oru, dug into a canyon wall. Its tower gives you a pad to land on."],
 	"sill": ["Sill", "Ice and geysers", Vector2(913, 282), 28.0, Vector2(54, -11), "r", "An ice moon with blue dusk, deep crevasses and a small camp."],
-	"hale": ["Hale", "Corrin Yards", Vector2(985, 481), 21.0, Vector2(25, 37), "r", "A small grey moon of mines and scrapyards, with the prison below."],
+	"hale": ["Hale", "Mines and a prison", Vector2(985, 481), 21.0, Vector2(25, 37), "r", "A small grey moon of mines and scrapyards, with the prison below."],
 	"corrin": ["Corrin Ring", "Docks and home hangars", Vector2(744, 496), 0.0, Vector2(-2, 43), "c", "The big wheel above Ondra. Most ships pass through here."],
 	"lantern": ["Lantern Gardens", "Gardens in the sky", Vector2(339, 428), 0.0, Vector2(-27, -13), "l", "Three glass drums full of gardens."],
 	"ostrell": ["Ostrell Bastion", "Patrols from here", Vector2(420, 300), 0.0, Vector2(-77, -13), "l", "A low stepped fortress. The patrols start here."],
@@ -44,6 +44,17 @@ static func mark_of(place: Dictionary) -> String:
 static func live(s: UiState, id: String) -> Dictionary:
 	var own: Dictionary = s.places.get(id, {})
 	return own.merged(s.places.get("oru", {})) if id == "vantry" else own
+
+
+## Whether anybody can go there. The chart also names places that are not built yet; the world lists those that are.
+static func is_open(s: UiState, id: String) -> bool:
+	return s.sites.is_empty() or PLACES[id][3] > 0.0 or id == s.here \
+		or s.sites.any(func(p: Dictionary) -> bool: return p["name"] == PLACES[id][0])
+
+
+## The stations in open space with no mark of their own. They are on Ondra's card.
+static func unmarked(s: UiState) -> Array:
+	return s.sites.filter(func(p: Dictionary) -> bool: return id_of(str(p["name"])) == "" and not PLACES.has(p["at"]))
 
 
 static func is_here(s: UiState, id: String) -> bool:
@@ -407,7 +418,7 @@ func _draw_mark(id: String) -> void:
 		var d := PackedVector2Array([c + Vector2(0, -s), c + Vector2(s, 0), c + Vector2(0, s), c + Vector2(-s, 0)])
 		_front.draw_colored_polygon(d, Color("020304"))
 		d.append(d[0])
-		_front.draw_polyline(d, UiStyle.TEXT, 2.0, true)
+		_front.draw_polyline(d, UiStyle.TEXT if is_open(state, id) else UiStyle.LINE, 2.0, true)
 	if str(live.get("weather_tone", "")) != "" and id != "ondra":
 		var ring := PackedVector2Array()
 		for i in 65:
@@ -438,8 +449,13 @@ func line_for(id: String) -> Array:
 		return ["You are here", ""]
 	if id == mark_of(state.job_to):
 		return ["Your job goes here", "good"]
+	if not is_open(state, id):
+		return ["Not open yet", "quiet"]
 	if str(live.get("weather_tone", "")) != "":
 		return [str(live.get("weather", "")), str(live["weather_tone"])]
+	if id == "ondra":
+		var more := unmarked(state).size()
+		return ["Gas giant" + (", with %s near it" % UiWords.crates(more, "small station") if more > 0 else ", fuel in the clouds"), "quiet"]
 	return [PLACES[id][1], "attention" if id == "grindstone" else "quiet"]
 
 
@@ -501,10 +517,11 @@ func _draw_labels() -> void:
 	var big := UiStyle.px(UiStyle.SIZE_ROW)
 	var small := UiStyle.px(UiStyle.SIZE_BODY)
 	for l in labels():
+		var ink := UiStyle.TEXT if is_open(state, l["id"]) else UiStyle.SECONDARY
 		var box: Rect2 = l["box"]
 		var centre := HORIZONTAL_ALIGNMENT_CENTER if l["side"] == "c" else HORIZONTAL_ALIGNMENT_LEFT
 		var y := box.position.y + UiStyle.font(true).get_ascent(big)
-		_text(UiStyle.font(true), Vector2(box.position.x, y), PLACES[l["id"]][0], centre, box.size.x, big, UiStyle.TEXT)
+		_text(UiStyle.font(true), Vector2(box.position.x, y), PLACES[l["id"]][0], centre, box.size.x, big, ink)
 		if not l["second"].is_empty():
 			y = box.position.y + UiStyle.font(true).get_height(big) + UiStyle.font().get_ascent(small)
 			_text(UiStyle.font(), Vector2(box.position.x, y), l["second"][0], centre, box.size.x, small, UiStyle.tone(l["second"][1]))
