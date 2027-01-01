@@ -56,4 +56,6 @@ This builds `build/tamberlight-server-<system>.zip` with the program, its data, 
 
 Players start at the controls of their own Tern in its hangar at Corrin, or in the flat beside it with `--start flat`. They see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. They can walk through the ship, the hangar and the town, use doors, lifts and seats, and carry crates. Whoever leaves comes back where they were, also after a restart.
 
-Not in yet: crates and other people as things you bump into, ladders, zero-g suits, and ships hitting each other.
+They can also climb ladders, and go outside in space through the airlock and back.
+
+Not in yet: crates and other people as things you bump into, and ships hitting each other.
