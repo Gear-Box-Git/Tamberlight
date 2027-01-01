@@ -22,6 +22,7 @@ screens.PAGES.update({
     "stack_relay": ("RELAY 3", [("UP LINK", 0.86), ("DOWN LINK", 0.79), ("QUEUE", "12"), ("!STORM", "CH 9")]),
     "stack_relay_b": ("CHANNELS", [("1  CORRIN", "OPEN"), ("4  GREENS", "OPEN"), ("6  PITHEAD", "BUSY"), ("9  STORM", "CLEAR")]),
     "stack_relay_c": ("DISH", [("BEARING", "041"), ("TILT", "35"), ("LOCK", 0.93)]),
+    "stack_stores": ("STORE", [("DRESSINGS", "40"), ("SPLINTS", "12"), ("SALINE", "18"), ("!BLOOD, O", "3"), ("NEXT LOAD", "DUE")]),
     "stack_scan": ("SCAN", [("CHEST", "OK"), ("RIB 6", "OK"), ("!RIB 7", "CRACK")]),
     "stack_theatre": ("THEATRE", [("PULSE", "71"), ("AIR", 0.97), ("GAS", 0.4), ("LAMP", "ON"), ("NEXT", "14:30")]),
     "stack_drill": ("DRILL 2", [("FEED", 0.55), ("BIT", 0.7), ("DUST PUMP", "ON"), ("!FACE", "STAND CLEAR")]),
