@@ -386,7 +386,7 @@ def chair(mat=LEATHER):
     back = P.rounded(.37, .36, .07, 4 if rich() else 1)
     b = chain(T(0, -.232, .715), rot("x", 101))
     m.join(plump(back, -.02, .030, mat, .028, .008, k=1 if lean() else None), chain(b, rot("x", 180)))
-    m.join(P.slab(P.rounded(.40, .39, .075, 4), -.004, .018, "walnut").moved(b) if rich() else P.sheet(P.rounded(.40, .39, .075, 1), [], .021, "walnut").moved(b))
+    m.join(P.slab(P.rounded(.40, .39, .075, 4), -.004, .018, "walnut").moved(b) if rich() else P.slab(P.rounded(.40, .39, .075, 1), -.002, .021, "walnut").moved(b) if lean() else P.sheet(P.rounded(.40, .39, .075, 1), [], .021, "walnut").moved(b))
     return m
 
 
@@ -551,7 +551,7 @@ def books_row(w, h, seed, gap=0.0):
         if not rich():
             a = x-run*t
             v = [(a, 0, 0), (x, 0, 0), (x, -dp, 0), (a, -dp, 0), (a, 0, k), (x, 0, k), (x, -dp, k), (a, -dp, k)]
-            m.add(v, [(0, 4, 7, 3), (5, 1, 2, 6)], c).add(v[4:], [(3, 2, 1, 0)], pal("#84704A", .7))                  # gilt edges, gone brown
+            m.add(v, [(3, 7, 4, 0), (6, 2, 1, 5)] if lean() else [(0, 4, 7, 3), (5, 1, 2, 6)], c).add(v[4:], [(3, 2, 1, 0)], pal("#84704A", .7))                  # gilt edges, gone brown
 
 
 def globe(r=.11):
@@ -580,7 +580,10 @@ def counter(w, d, z, mat=MARBLE, holes=(), thick=.035):
     ring = [[(x, y, q) for x, y in offset(o, i)] for i, q in ((.006, z-thick), (0, z-e*1.4), (0, z-e*.6), (.006, z))[0 if rich() else 1:]]
     if not rich():
         ring[0] = [(x, y, z-thick) for x, y, _ in ring[0]]
-    m = loft(ring, mat, True, True, False)
+    open_ = lean() and len(holes) > 0
+    m = loft(ring, mat, True, not open_, False)
+    if open_:                                                          # the hole goes right through
+        m.join(P.sheet([(x, y) for x, y, _ in ring[0]], [list(h) for h in holes], z-thick, mat).flipped())
     inner = [tuple(p) for p in offset(o, .006)]
     m.join(P.sheet(inner, [list(h) for h in holes], z, mat))
     for h in holes:
@@ -977,7 +980,7 @@ def rug(w, l, border=.16):
     k = 10 if rich() else 3 if lean() else 5
     r = min(.25, w*.3)
     a = P.rounded(w, l, r, k)
-    b, c = offset(a, border), offset(a, border+.018)
+    b, c = (P.rounded(w-2*e, l-2*e, max(.05, r-e), k) for e in (border, border+.018)) if lean() else (offset(a, border), offset(a, border+.018))
     at = lambda o, z: [(x, y, z) for x, y in o]
     dark = pal("#2C3532", .95)
     m = loft([at(a, 0), at(offset(a, .004), .010), at(offset(a, .02), .013), at(b, .013), at(c, .013)][1 if lean() else 0:], [CORD, CORD, dark, pal("#9C5C38", .8)][1 if lean() else 0:], False, False, False)
