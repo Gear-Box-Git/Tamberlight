@@ -3,7 +3,7 @@ use crate::{
     guns,
     parts::*,
     rng,
-    spec::{Role, SystemsSpec},
+    spec::SystemsSpec,
     state::*,
 };
 
@@ -129,12 +129,12 @@ fn shields(s: &mut Systems, spec: &SystemsSpec, dt: f64) {
         return;
     }
     let effect = s.effect(spec, Consumer::Shield);
-    let n = s.shield.sides.len() as f64;
-    // Feeding one side is steady work: it stops when nobody is at the engineer's station.
-    let fed = s.shield.focus.filter(|_| s.manned(spec, Role::Engineer) || !spec.has_role(Role::Engineer));
-    let top = spec.shield.strength * effect.min(1.0);
+    let shares: Vec<f64> = (0..s.shield.sides.len()).map(|i| s.shield_share(spec, i)).collect();
+    // Less power charges slower, but a whole generator always fills up. Only damage and dead fuses hold
+    // it lower.
+    let top = spec.shield.strength * s.shield_ceiling();
     for (i, (side, down)) in s.shield.sides.iter_mut().zip(&mut s.shield.down).enumerate() {
-        let part = fed.map_or(1.0 / n, |f| if f == i { 1.0 } else { 0.0 });
+        let part = shares[i];
         if effect <= 0.0 {
             *side = (*side - spec.shield.strength * 0.25 * dt).max(0.0);
         } else if *down > 0.0 {
