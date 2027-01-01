@@ -462,9 +462,9 @@ fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
     server.close();
 }
 
-/// Trade, bases and ship combat are finished, so nobody has to ask for them: in new worlds, in ones saved before it, and online as alone.
+/// Trade, fights, the law, bases and the rest of `OPEN` are finished, so nobody has to ask for them: in new worlds, in ones saved before it, and online as alone.
 #[test]
-fn every_world_has_trade_bases_and_ship_combat_and_nothing_unfinished() {
+fn every_world_has_what_is_finished_and_nothing_else() {
     for (how, old) in [(vec![], true), (vec!["--solo"], false), (vec!["--preview", "trade"], false)] {
         let folder = Folder::new();
         let id = Identity::generate().unwrap();
