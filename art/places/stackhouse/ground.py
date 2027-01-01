@@ -151,9 +151,9 @@ def pad(p, x, z, sign, yaw=0, w=30.0, d=46.0, fuel=(1, 0.2)):
 
 
 # ---------------------------------------------------------------- rooms
-def side(m, w, h, holes, color, lining, at, rot, t=0.2, bare=False):
+def side(m, w, h, holes, color, lining, at, rot, t=0.2, bare=False, dado=None):
     """One wall of a box: pressed sheet outside at z=0 facing +Z, flat lining inside at z=-t.
-    holes: (x0, x1, y0, y1, "open" | "glass"), not overlapping in x."""
+    holes: (x0, x1, y0, y1, "open" | "glass"), not overlapping in x. `dado` paints the lining up to a rail at 1 m."""
     at = np.asarray(at, float)
     P = lambda x, y, z: at + rot @ np.array([x, y, z], float)
     corr_wall(m, w, h, [q[:4] for q in holes], at, rot, color, both=False)
@@ -163,6 +163,16 @@ def side(m, w, h, holes, color, lining, at, rot, t=0.2, bare=False):
         if b - a > 0.02 and d - c > 0.02:
             m.box(lining, (b - a, d - c, t - 0.07), P((a + b) / 2, (c + d) / 2, -t / 2 - 0.035), rot, bevel=0, color=color if bare else 1.0)
             m.collide((b - a, d - c, t), P((a + b) / 2, (c + d) / 2, -t / 2), rot)
+            if dado is not None and c < 0.9 and b - a > 0.1:
+                # the two sides of a corner stop at each other's lining, and all of it keeps behind the doors that slide past
+                u, v = a + (0.2 if a == -w / 2 else 0.046), b - (0.2 if b == w / 2 else 0.046)
+                e = min(d, 1.0) - (0.046 if d < 1.05 else 0)
+                strip = lambda y0, y1, deep, mat, k: m.box(mat, (v - u, y1 - y0, deep), P((u + v) / 2, (y0 + y1) / 2, -t - deep / 2), rot, bevel=0, color=k)
+                if v - u > 0.05:
+                    strip(0.1, e, 0.003, "white", dado)
+                    strip(0.01, 0.1, 0.012, "rubber", "#3A3B3C")
+                    if d > 1.05:
+                        strip(1.0, 1.035, 0.012, "steel_dark", 1.0)
 
     for a, b, c, d, kind in sorted(holes):
         slab(x, a, 0, h)
@@ -198,7 +208,8 @@ def room(p, name, x, z, w, d, color, holes=(), y=0.0, floor="timber", lining="wh
         L = w if s[1] == "z" else d
         out = (d if s[1] == "z" else w) / 2
         hs = [(*sorted((flip * q[1], flip * q[2])), q[3], q[4], q[5]) for q in holes if len(q) > 1 and q[0] == s]
-        side(m, L, H, hs, c, lining, o + ry(yaw) @ np.array([0, 0, out]), ry(yaw))
+        side(m, L, H, hs, c, lining, o + ry(yaw) @ np.array([0, 0, out]), ry(yaw),
+             dado=np.asarray(S._rgb(c)) * 0.75 + 0.12 if lining in ("white_panel", "wall_panel_dark") else None)
         n = max(1, round(L / 4)) if L <= 8 else max(1, round(L / 12))
         for i in range(n + 1):  # corner posts and the seams between boxes
             u = min(max(-L / 2 + L * i / n, -L / 2 + 0.09), L / 2 - 0.09)
@@ -242,11 +253,13 @@ def room(p, name, x, z, w, d, color, holes=(), y=0.0, floor="timber", lining="wh
     return s
 
 
-def door(p, name, x, z, yaw, y=0.0, slide=1, style="lock", color=1.0):
+def door(p, name, x, z, yaw, y=0.0, slide=1, style="lock", color=1.0, run=None):
     """Sliding leaf for a hole 1.8 x 2.4 (lock) or 1.2 x 2.15 (room), on the wall's inside. x, z is the middle of the hole on the outer face,
-    and yaw turns +Z to face out. It slides to local +X, or -X if slide is -1."""
+    and yaw turns +Z to face out. It slides to local +X, or -X if slide is -1,
+    by its own width or by `run`, where a wall is in the way."""
     r = ry(yaw)
-    leaf, run = (S.lock_leaf(Mesh()), 1.86) if style == "lock" else (S.room_leaf(Mesh(), color), 1.24)
+    leaf, full = (S.lock_leaf(Mesh()), 1.86) if style == "lock" else (S.room_leaf(Mesh(), color), 1.24)
+    run = run or full
     at = np.array([x, y + 0.02, z]) + r @ np.array([0, 0, -0.306 if style == "lock" else -0.27])
     wide, high = (1.86, 2.44) if style == "lock" else (1.24, 2.18)
     m = Mesh()  # the track it hangs from: a hood over both places the leaf can be, a floor channel, a stop at each end
@@ -273,10 +286,59 @@ def lock(p, name, x, z, yaw, color="mustard", y=0.0):
     room(p, name, x, z, 4, 4, color, [(a, *u, 0, 2.4, "open"), (b, *u, 0, 2.4, "open")], y=y, floor="wall_panel_dark", lamp="cool")
     s = Spot(p, x, z, yaw, y)
     o, i = s.at(-0.85, 0, 2), s.at(-0.85, 0, -2)
-    door(p, f"door_{name}_out", o[0], o[2], yaw, y)
-    door(p, f"door_{name}_in", i[0], i[2], yaw + 180, y, slide=-1)
+    door(p, f"door_{name}_out", o[0], o[2], yaw, y, run=1.7)  # 1.67 m of the doorway comes free, and the leaf stops short of the side wall
+    door(p, f"door_{name}_in", i[0], i[2], yaw + 180, y, slide=-1, run=1.7)
     s.put("sk_lock_panel", -1.8, 0, 90)
+    fit_out(s, name)
     return s
+
+
+def fit_out(s, name):
+    """What an airlock needs for the minute people spend in it: a bench, pegs, spare air, grips, and the rule on the wall."""
+    m = Mesh()
+    for k in range(4):  # slats of a bench on three brackets
+        m.box("timber_pale", (1.7, 0.03, 0.08), (0, 0.46, 0.06 + 0.095 * k), bevel=0.006, color=0.85 + 0.05 * (k % 3))
+    for x in (-0.7, 0, 0.7):
+        m.box("steel_dark", (0.04, 0.3, 0.012), (x, 0.32, 0.016), bevel=0)
+        m.box("steel_dark", (0.04, 0.03, 0.37), (x, 0.43, 0.195), bevel=0)
+        m.beam("steel_dark", (x, 0.2, 0.02), (x, 0.42, 0.33), 0.03, 0.012, bevel=0)
+    m.box("timber_pale", (1.7, 0.12, 0.024), (0, 1.72, 0.012), bevel=0.005)  # pegs, with the hoses that fill a suit
+    for i in range(5):
+        x = -0.72 + 0.36 * i
+        m.tube("steel_satin", [(x, 1.72, 0.02), (x, 1.715, 0.075), (x, 1.73, 0.095), (x, 1.76, 0.1)], 0.008, 8)
+        if i in (1, 3):
+            a = np.linspace(0, 2 * math.pi * 3, 64)
+            r = 0.13 + 0.012 * np.sin(a / 3)
+            m.tube("rubber", np.column_stack([x + r * np.sin(a), 1.735 - 0.145 + 0.155 * np.cos(a), 0.045 + 0.036 * a / a[-1]]), 0.011, 7, color=("#B5602F", "#3E5F78")[i // 2])
+            m.lathe("steel_clean", [(0, 0), (0.016, 0), (0.016, 0.05), (0.01, 0.055), (0.01, 0.075), (0, 0.075)], (x + 0.02, 1.26, 0.075), seg=14)
+            m.tube("rubber", [(x + 0.02, 1.33, 0.075), (x + 0.05, 1.38, 0.075), (x + 0.09, 1.47, 0.07)], 0.011, 7, color=("#B5602F", "#3E5F78")[i // 2])
+    m.box("plastic", (1.05, 0.36, 0.012), (0, 2.2, 0.006), bevel=0.003, color="#E3DCCB")
+    m.box("plastic", (1.05, 0.1, 0.002), (0, 2.33, 0.0125), bevel=0, color="#B5602F")
+    m.text("plastic", "ONE DOOR AT A TIME", 0.06, (0, 2.302, 0.0137), depth=0, color="#F3EAD6")
+    m.text("plastic", "Shut it. Wait for green. Then the other.", 0.042, (0, 2.19, 0.0125), depth=0, color=Q.INK)
+    m.text("plastic", "Hiss is good. Silence is not.", 0.042, (0, 2.09, 0.0125), depth=0, color=Q.INK)
+    for i, c in enumerate(("#33604F", "#C9C5BA")):  # spare air, strapped up
+        x = 1.13 + 0.22 * i
+        m.lathe("enamel", [(0, 0.02), (0.07, 0.02), (0.085, 0.04), (0.085, 0.9), (0.07, 0.98), (0.03, 1.02), (0.022, 1.03), (0.022, 1.07), (0, 1.07)], (x, 0, 0.12), seg=26, color=c, crease=40)
+        m.lathe("steel_clean", [(0.03, 1.06), (0.03, 1.1), (0, 1.1)], (x, 0, 0.12), seg=12)
+        m.lathe("paper", [(0.0856, 0.5), (0.0856, 0.64)], (x, 0, 0.12), seg=26, color="#ECE6D8")
+        m.text("plastic", "AIR", 0.05, (x, 0.545, 0.2062), depth=0, color=Q.INK)
+    for y in (0.3, 0.8):
+        m.box("steel_dark", (0.47, 0.035, 0.006), (1.24, y, 0.209), bevel=0)
+        for x in (1.01, 1.47):
+            m.box("steel_dark", (0.006, 0.035, 0.212), (x, y, 0.106), bevel=0)
+    for z in (-0.62, 0.62):  # grips beside the panel, on the wall across
+        q = ry(180)
+        P = lambda a, y, b: q @ np.array([a, 0, b]) + [0, y, 3.6]
+        m.tube("yellow", [P(z, 0.9, 0), P(z, 0.9, 0.05), P(z, 0.93, 0.07), P(z, 1.47, 0.07), P(z, 1.5, 0.05), P(z, 1.5, 0)], 0.016, 10)
+        for y in (0.9, 1.5):
+            m.cyl("steel_dark", 0.034, 0.008, P(z, y, 0.0), q @ rx(90), seg=16)
+    q = s.r @ ry(-90)
+    place = Mesh()
+    place.merge(m, s.at(1.8, 0, 0), q)
+    for size, at in (((1.7, 0.48, 0.42), (0, 0.24, 0.21)), ((0.5, 1.1, 0.24), (1.24, 0.55, 0.12))):
+        place.collide(size, s.at(1.8, 0, 0) + q @ np.array(at), q)
+    s.p.own_mesh(name + "_fit", place, far=45, indoors=True)
 
 
 def flight(p, x, z, yaw, y=0.0):

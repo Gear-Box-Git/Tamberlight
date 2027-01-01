@@ -494,8 +494,9 @@ def septum(m, r, w=2.4, h=2.7, t=0.5, seed=1):
 
 
 def leaf(m, w=2.4, h=2.7, seed=1):
-    """Door for a septum: a ridged scallop with a copper pull. It hangs from rail() and rolls sideways."""
-    H = _mouth(w + 0.35, h + 0.2, n=65, seed=seed)
+    """Door for a septum: a ridged scallop with a copper pull. It hangs from rail() and rolls sideways. Its copper edge
+    lies well behind the wall all round, so that no strip of it shows beside the doorway."""
+    H = _mouth(w + 0.45, h + 0.25, n=65, seed=seed)
     skin = lambda sg, U, V: np.concatenate([H[np.asarray(V).astype(int)] * 0.985 * np.asarray(U, float)[..., None],
                                             (sg * (0.05 + 0.05 * (1 - U ** 3) + 0.018 * np.clip(U * 1.6 - 0.3, 0, 1) * np.cos(V * math.pi / 4)))[..., None]], -1)
     v = np.arange(65)
@@ -506,15 +507,15 @@ def leaf(m, w=2.4, h=2.7, seed=1):
         q = rx(90 * sg)
         m.lathe("steel_satin", [(0.155, -0.03), (0.155, 0.018), (0.145, 0.026), (0.128, 0.026), (0.12, 0.018), (0.09, 0.004), (0, 0.0)], c, q, 40, COPPER, crease=60)
         vine(m, "steel_satin", [c + [0, -0.125, sg * 0.015], c + [0, -0.09, sg * 0.045], c + [0, 0, sg * 0.055], c + [0, 0.09, sg * 0.045], c + [0, 0.125, sg * 0.015]], 0.014, 12, COPPER)
-        m.box("rubber", (w + 0.28, 0.05, 0.012), (0, 0.027, sg * 0.062), bevel=0.003)
+        m.box("rubber", (w + 0.38, 0.05, 0.012), (0, 0.027, sg * 0.062), bevel=0.003)
     e = np.column_stack([H, np.zeros(65)])
     vine(m, "steel_satin", e, 0.062, 12, COPPER, exact=True)
-    m.box("steel_satin", (w + 0.3, 0.02, 0.11), (0, 0.012, 0), bevel=0.004, color=COPPER)
+    m.box("steel_satin", (w + 0.4, 0.02, 0.11), (0, 0.012, 0), bevel=0.004, color=COPPER)
     for x in (-w * 0.28, w * 0.28):  # hangers up to the rail
         y = float(np.interp(-abs(x), np.sort(H[:33, 0] * -1), H[:33, 1][np.argsort(H[:33, 0] * -1)]))
         vine(m, "steel_satin", [(x, y - 0.08, 0), (x, y + 0.04, 0), (x, h + 0.43, 0)], [0.035, 0.028, 0.024], 12, COPPER)
         m.lathe("steel_dark", [(0, -0.03), (0.06, -0.03), (0.06, -0.012), (0.045, -0.008), (0.045, 0.008), (0.06, 0.012), (0.06, 0.03), (0, 0.03)], (x, h + 0.485, 0), rx(90), 24)
-    m.collide((w + 0.3, h + 0.1, 0.16), (0, h / 2, 0))
+    m.collide((w + 0.4, h + 0.1, 0.16), (0, h / 2, 0))
     return m
 
 

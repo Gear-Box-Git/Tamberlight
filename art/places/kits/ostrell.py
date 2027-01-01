@@ -267,7 +267,7 @@ def ob_wall(m):
 def ob_wall_rail(m):
     lean_wall(m, -2, 2)
     ribs(m, (-1, 1))
-    grab_rail(m, -2, 2)
+    grab_rail(m, -1.3, 1.3)  # short of a corner, where the next wall leans in over it
 
 
 @piece(far=ROOM)

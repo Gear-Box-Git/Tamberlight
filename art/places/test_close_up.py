@@ -11,8 +11,9 @@ import numpy as np
 from . import faults
 from .kit.mesh import Mesh, ry
 from .kit.place import OUT
-from .kits import burrow, ostrell, patchwork, stackhouse, station
+from .kits import burrow, ostrell, patchwork, reefwright, stackhouse, station
 from .ostrell import common
+from .stackhouse import ground
 
 
 def between(mesh, x, y, z0=-0.3, z1=0.3):
@@ -210,6 +211,51 @@ class Lumps(unittest.TestCase):
                     edges[tuple(map(tuple, e))] += 1
             self.assertTrue(all(edges[(b, a)] == 1 for a, b in list(edges)), f"lump {seed} has a hole")
             self.assertGreater(np.einsum("ij,ij->", t[:, 0], np.cross(t[:, 1], t[:, 2])), 0)
+
+
+class Edges(unittest.TestCase):
+    """Things that showed through, past or short of what they belong to."""
+
+    def test_quilts_keep_out_of_the_sides_of_a_bunk(self):
+        drape = []
+        real = burrow.b.quilt
+
+        def quilt(m, *a, **k):
+            q = Mesh()
+            real(q, *a, **k)
+            drape.append(np.concatenate([p[i] for p, _, _, _, i in q.parts["cloth"]]))
+        with mock.patch.object(burrow.b, "quilt", quilt):
+            burrow.bunk(Mesh(), burrow.QUILTS[0], 0)
+        self.assertEqual(len(drape), 2)
+        g = np.linspace(0, 1, 9)
+        w = np.array([(a, b, 1 - a - b) for a in g for b in g if a + b <= 1])
+        for t, y in zip(drape, (0.36, 1.4)):
+            q = np.einsum("kc,tcx->tkx", w, t).reshape(-1, 3)
+            board = (abs(q[:, 2] - 0.96) < 0.016) & (abs(q[:, 1] - y) < 0.085)
+            self.assertEqual(int(board.sum()), 0, f"the quilt at {y} m goes through the board")
+
+    def test_a_rail_on_a_leaning_wall_ends_short_of_the_corner(self):
+        ends = []
+        with mock.patch.object(ostrell, "grab_rail", lambda m, a, b: ends.extend((a, b))):
+            ostrell.ob_wall_rail(Mesh())
+        self.assertLess(max(map(abs, ends)), 2 - ostrell._lean(2.05 + 0.042)[2])
+
+    def test_a_scallop_door_hides_its_copper_edge_behind_the_wall(self):
+        for w, h, n in ((2.2, 2.6, 4), (1.2, 2.2, 3), (3.6, 3.6, 2)):
+            m = reefwright.leaf(Mesh(), w, h, n)
+            copper = np.concatenate([p[i].mean(1) for p, _, _, _, i in m.parts["steel_satin"]])
+            edge = copper[(copper[:, 1] > 0.3) & (copper[:, 1] < 0.5 * h) & (abs(copper[:, 0]) > 0.3)]
+            hole = reefwright._mouth(w, h, seed=n)
+            reach = np.interp(edge[:, 1], *(lambda q: (q[:, 1], abs(q[:, 0])))(hole[np.argsort(hole[:, 1])]))
+            self.assertGreater((abs(edge[:, 0]) - reach).min(), 0.14)
+
+    def test_an_airlock_door_stops_short_of_the_side_wall(self):
+        p = mock.Mock()
+        with mock.patch.object(ground, "room"), mock.patch.object(ground, "fit_out"):
+            ground.lock(p, "lock", 0, 0, 0)
+        for c in p.moving.call_args_list:
+            at, run = c.args[3], c.args[4]
+            self.assertLess(abs(at[0] + run[0]) + 0.93, 1.8)
 
 
 if __name__ == "__main__":

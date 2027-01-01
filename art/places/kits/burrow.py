@@ -1103,7 +1103,10 @@ def bunk(m, cols, seed):
         b.mattress(m, (0, y - 0.021, 0.51), 0, 1.98, 0.84, 0.13)
         top = y + 0.121
         b.bed_pillow(m, (-0.72, top - 0.005, 0.5), 90, seed=seed + int(y))
-        b.quilt(m, 1.5, 1.02, (0.2, top + 0.006, 0.6), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.33, 0.065, 0.12, 0.0))
+        if y < 1:  # hangs well clear of the side of the bunk: a quilt is drawn in flat steps, which cut across a tight bend
+            b.quilt(m, 1.5, 1.06, (0.2, top + 0.006, 0.62), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.36, 0.05, 0.12, 0.0))
+        else:  # tucked in behind the guard rail
+            b.quilt(m, 1.5, 0.8, (0.2, top + 0.006, 0.51), cols=cols, cell=0.2, seed=seed + int(y * 10))
         m.sheet("linen", lambda u, v: (-0.555 + 0.16 * u, top + 0.022 + 0.012 * math.sin(math.pi * u), 0.11 + 0.81 * v), 4, 1, both=False)  # sheet turned down over the quilt
         b.reading_lamp(m, (-0.72, y + 0.66, 0.055), 0)
         m.box("timber", (2.02, 0.5, 0.018), (0, y + 0.55, 0.03), bevel=0, color=0.75)

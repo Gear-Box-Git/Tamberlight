@@ -373,7 +373,9 @@ def quilt(m, w, d, at=(0, 0, 0), rot=I3, cols=("#8A3A2C", "#C9B295", "#4B6076", 
                             U.append(((i + r[0] / k) * w / nx, (j + r[1] / k) * d / nz))
                             C.append(_rgb((a, b)[c]) * shade)
             q.add("cloth", P, NN, U, T, np.array(C))
-    # lining, and the binding round the edge
+    # lining, and the binding round the edge; where it hangs over something both bend as finely as the top does
+    if drape:
+        nx, nz = nx * k, nz * k
     s = [[surf(-w / 2 + w * i / nx, -d / 2 + d * j / nz) for j in range(nz + 1)] for i in range(nx + 1)]
     G, N = np.array([[a[0] for a in r] for r in s]), np.array([[a[1] for a in r] for r in s])
     o = nz + 1
