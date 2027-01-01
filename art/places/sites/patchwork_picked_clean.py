@@ -4,7 +4,7 @@ Frame: origin on the middle of the main aisle. Pad outside the fence at -X, offi
 """
 import numpy as np
 
-from ..kit.drift import SALT as WHITE, lie
+from ..kit.drift import SALT as WHITE, lie, tongues
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -26,6 +26,7 @@ def build():
     pl.ramp(g, -44, 0, -90, 8, **SALT)
     pl.ramp(g, -28, 32, 0, 6, **SALT)
     pl.pad(p, g, "pad_1", -30, 0, 11, (28, 26, 28))
+    tongues(g, (-43, -16, -22, 22), 7, 83, **lie(p, WHITE))
     # weighbridge across the gateway
     g.slab("steel", -13, -5, 0, 0.08, -2.2, 2.2, bevel=0.02, solid=True)
     for z in (-2.1, 2.1):
