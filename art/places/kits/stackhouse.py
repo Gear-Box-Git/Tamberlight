@@ -663,7 +663,7 @@ def sk_pipes_16(m):
         a = np.linspace(0, math.pi / 2, 6)
         low = [(x, e - e * math.sin(t), 0.3 - e + e * math.cos(t)) for t in a]
         path = [(x, 0, -0.4)] + low[::-1] + [(x, 16 - p[1], p[2]) for p in low] + [(x, 16, -0.4)]
-        m.tube(mat, path, r, 14, caps=False)
+        m.tube(mat, path, r, 14)
         for y in (0, 16):
             m.lathe("steel_dark", [(r, 0.03), (r + 0.07, 0.03), (r + 0.07, -0.3)][::-1], (x, y, 0), rx(90), seg=20)
         for i in range(5):

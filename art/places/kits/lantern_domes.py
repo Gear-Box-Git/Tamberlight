@@ -425,7 +425,7 @@ def ld_sick_bed(m):
     L.soft_pillow(m, (0, 0.592, -0.74), 3, 0.6, 0.38, 0.12, "#DDD8CC", 2)
     for z, h in ((-1.03, 1.0), (1.03, 0.72)):       # curved ends with a grip
         for s in (-1, 1):
-            m.tube("steel_satin", smooth_path([(s * 0.44, 0.38, z), (s * 0.44, h - 0.08, z), (s * 0.4, h, z), (s * 0.3, h + 0.01, z), (0, h + 0.01, z)], 3), 0.015, 6, caps=False)
+            m.tube("steel_satin", smooth_path([(s * 0.44, 0.38, z), (s * 0.44, h - 0.08, z), (s * 0.4, h, z), (s * 0.3, h + 0.01, z), (0, h + 0.01, z)], 3), 0.015, 6)
         m.box("timber_pale", (0.865, h - 0.52, 0.018), (0, (h + 0.42) / 2, z), bevel=0.006)
     m.box("plastic", (0.2, 0.27, 0.006), (0.12, 0.6, 1.047), bevel=0.002, color="#7A5C43")       # chart on the foot
     m.printed("forms", "sick_chart", at=(0.12, 0.59, 1.0502), hold="flat", shadow=False)

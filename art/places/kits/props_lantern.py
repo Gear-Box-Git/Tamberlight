@@ -622,7 +622,7 @@ def crop(m, kind, L, W, y, g, fine=None):
         for r, z in enumerate((-0.27, 0.27)):
             for x in X(13):
                 o = np.array([x + 0.12 * r + g.normal(0, 0.015), y, z + g.normal(0, 0.015)])
-                m.lathe("clay", [(0.035, -0.01), (0.02, 0.01), (0, 0.014)], o, seg=5, color="#5A4030")
+                m.lathe("clay", [(0.045, -0.04), (0.02, 0.01), (0, 0.014)], o, seg=5, color="#5A4030")
                 n = 9
                 a, e = np.arange(n) * 2.4 + g.random() * 6, np.linspace(0.4, 1.2, n)
                 d = np.column_stack([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)])
@@ -636,7 +636,7 @@ def crop(m, kind, L, W, y, g, fine=None):
                     b = g.random() * 6.28
                     q = o + np.array([math.cos(b) * 0.2, 0.035, math.sin(b) * 0.2])
                     w = (o + q) / 2 + [0, 0.075, 0]
-                    stalks(fine, [o + [0, 0.02, 0], w], [w, q + [0, 0.012, 0]], 0.0028, "#7A8A44")
+                    stalks(fine, [o + [0, 0.006, 0], w], [w, q + [0, 0.012, 0]], 0.0028, "#7A8A44")
                     if k:
                         m.lathe("skin_fruit", [(0, -0.028), (0.0145, -0.01), (0.0145, 0.009), (0, 0.015)], q, rx(g.normal(0, 12)), seg=4 if FAR else 6, color=("#B5262C", "#A8232A", "#C9604A")[g.integers(3)], crease=85)
                         aa = np.arange(5) * 1.257

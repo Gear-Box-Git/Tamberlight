@@ -815,7 +815,7 @@ def crystal(m, r=0.03, l=0.16, color="#C27A1E", seed=0):
     a = np.radians(np.arange(7) * 60 + 60 * g.random())
     k = np.append(g.uniform(0.75, 1.1, 6), 0)
     k[-1] = k[0]
-    lo = np.column_stack([r * k * np.cos(a), 0 * a - 0.03, r * k * np.sin(a)])
+    lo = np.column_stack([r * k * np.cos(a), 0 * a - 0.09, r * k * np.sin(a)])      # its open foot well down in the rock
     top = np.append(g.uniform(0.62, 0.8, 6), 0)
     top[-1] = top[0]
     hi = lo * [0.86, 0, 0.86] + np.column_stack([0 * a, l * top, 0 * a])
