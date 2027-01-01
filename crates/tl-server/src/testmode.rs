@@ -16,6 +16,8 @@ const GRANT: i64 = 10_000_000;
 const NEXT: &str = "story";
 /// Beside a raider of this kind, a name in `data/combat/raiders.ron`, who is beaten already.
 const BEATEN: &str = "beaten/";
+/// How far ahead a raider who runs is put, metres.
+const AHEAD: f64 = 8_000.0;
 /// Steps in which the sun is looked for, seconds.
 const LOOK: u64 = 15;
 
@@ -111,6 +113,21 @@ impl<S: Storage> Game<S> {
                 done("test skip", self.jobs.skip(ctx, id))
             }
             TestAsk::Hour(hour) => self.wait_until(who, hour),
+            TestAsk::Interdict { runaway } => {
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                let (Some(c), Some(s)) = (&mut self.combat, self.ships.get(&id)) else { return Err(Refusal::Invalid) };
+                if !runaway {
+                    c.expect_raiders(id);
+                    return Ok(());
+                }
+                let at = Pose { pos: s.state.pose.pos + s.state.pose.forward() * AHEAD, ..s.state.pose };
+                let next = &mut self.next_id;
+                c.runaway(&self.world, &at, &mut || {
+                    *next += 1;
+                    EntityId(*next - 1)
+                }).ok_or(Refusal::Invalid)?;
+                Ok(())
+            }
             TestAsk::Safe { on } => {
                 test.safe = on;
                 Ok(())

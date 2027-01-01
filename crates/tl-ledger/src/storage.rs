@@ -1,4 +1,4 @@
-use crate::{Asset, Entry, Holder};
+use crate::{derive_id, Asset, Entry, Holder};
 use std::{
     collections::BTreeMap,
     fmt,
@@ -57,6 +57,81 @@ pub struct TxRecord {
     pub entries: Vec<Entry>,
 }
 
+/// What is known of a change that was saved before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Applied {
+    /// The entries, in their original order.
+    Entries(Vec<Entry>),
+    /// It is old and has given up its entries for daily totals. This is their [`digest`].
+    Rolled(u128),
+}
+
+impl Applied {
+    /// Whether it moved exactly this.
+    pub fn is(&self, entries: &[Entry]) -> bool {
+        match self {
+            Self::Entries(e) => e == entries,
+            Self::Rolled(d) => *d == digest(entries),
+        }
+    }
+    /// Empty for one that has given them up.
+    pub fn entries(&self) -> &[Entry] {
+        match self {
+            Self::Entries(e) => e,
+            Self::Rolled(_) => &[],
+        }
+    }
+}
+
+/// Stands in for entries that are gone. The same on any machine and in any version.
+pub fn digest(entries: &[Entry]) -> u128 {
+    let mut text = String::new();
+    for e in entries {
+        text += &format!("{:032x} {} {} {}\n", e.holder.owner.0, e.holder.place, e.asset, e.amount);
+    }
+    derive_id(&text, &[])
+}
+
+/// What came to and went from one owner in a day. Things moved between their own places do not count.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DayTotal {
+    /// Days since 1970.
+    pub day: i64,
+    /// `credits`, `items` or a bulk good, as [`DayTotal::what`] names it.
+    pub what: String,
+    pub came: i64,
+    pub went: i64,
+    /// How many changes these were.
+    pub changes: i64,
+}
+
+/// Totals being added up, by owner, day and what.
+pub type DayTotals = BTreeMap<(AccountId, i64, String), DayTotal>;
+
+impl DayTotal {
+    /// Items are counted together, since each is an asset of its own.
+    pub fn what(asset: &Asset) -> String {
+        match asset {
+            Asset::Item(_) => "items".into(),
+            other => other.to_string(),
+        }
+    }
+
+    /// Adds one change to the totals of its day.
+    pub fn add(totals: &mut DayTotals, day: i64, entries: &[Entry]) {
+        let mut net: BTreeMap<(AccountId, String), i128> = BTreeMap::new();
+        for e in entries {
+            *net.entry((e.holder.owner, Self::what(&e.asset))).or_default() += i128::from(e.amount);
+        }
+        for ((owner, what), n) in net.into_iter().filter(|(_, n)| *n != 0) {
+            let t = totals.entry((owner, day, what.clone())).or_insert(Self { day, what, came: 0, went: 0, changes: 0 });
+            let n = i64::try_from(n).unwrap_or(if n < 0 { -i64::MAX } else { i64::MAX });
+            *(if n > 0 { &mut t.came } else { &mut t.went }) = if n > 0 { t.came } else { t.went }.saturating_add(n.saturating_abs());
+            t.changes += 1;
+        }
+    }
+}
+
 /// Durable storage, implemented by `tl-store`. The ledger has already checked each batch, and it is
 /// the only writer: an implementation must stop a second process opening the same data.
 ///
@@ -70,10 +145,20 @@ pub trait Storage: Send {
     fn balances(&mut self) -> Result<Vec<(Holder, Asset, i64)>, StorageError>;
     /// Every `(key, value)` of this kind, in any order.
     fn records(&mut self, kind: &str) -> Result<Vec<(String, Vec<u8>)>, StorageError>;
-    /// The entries saved under `tx`, in their original order, or `None` if it was never saved.
-    fn applied(&mut self, tx: TxId) -> Result<Option<Vec<Entry>>, StorageError>;
-    /// The latest changes with an entry for `owner`, newest first.
+    /// What was saved under `tx`, or `None` if it never was. True forever, also of a change that has
+    /// been rolled up.
+    fn applied(&mut self, tx: TxId) -> Result<Option<Applied>, StorageError>;
+    /// The latest changes with an entry for `owner` that still have their entries, newest first.
     fn history(&mut self, owner: AccountId, limit: usize) -> Result<Vec<TxRecord>, StorageError>;
+    /// Changes from now on belong to this day, counted from 1970. Does nothing unless it is later than
+    /// any before. Changes made before the first call belong to the first day.
+    fn start_day(&mut self, day: i64) -> Result<(), StorageError>;
+    /// Turns the entries of at most `most` changes from before `day` into daily totals, oldest first,
+    /// all in one transaction. Says how many; fewer than `most` means that none are left.
+    /// Balances, records and what [`Storage::applied`] says of repeats stay as they are.
+    fn roll_up(&mut self, day: i64, most: usize) -> Result<usize, StorageError>;
+    /// An owner's daily totals, oldest first.
+    fn totals(&mut self, owner: AccountId) -> Result<Vec<DayTotal>, StorageError>;
 }
 
 /// How [`MemoryStorage`] should fail, to test crashes.
@@ -96,6 +181,11 @@ struct Saved {
     fault: Option<(u64, Fault)>,
     commits: u64,
     down: bool,
+    /// The first change of each day, by place in `log`.
+    days: BTreeMap<i64, usize>,
+    /// Digests of changes that gave up their entries.
+    rolled: BTreeMap<TxId, u128>,
+    totals: DayTotals,
 }
 
 /// Keeps everything in memory, for tests and tools. Clones share the same data, so a clone taken
@@ -122,6 +212,10 @@ impl MemoryStorage {
     /// How many batches have been saved.
     pub fn commits(&self) -> u64 {
         self.lock().commits
+    }
+    /// Everything saved besides property, by kind and key.
+    pub fn all_records(&self) -> BTreeMap<(String, String), Vec<u8>> {
+        self.lock().records.clone()
     }
     fn lock(&self) -> std::sync::MutexGuard<'_, Saved> {
         self.0.lock().expect("a test panicked while holding the store")
@@ -181,9 +275,37 @@ impl Storage for MemoryStorage {
         Ok(self.up()?.records.iter().filter(|((k, _), _)| k == kind).map(|((_, key), v)| (key.clone(), v.clone())).collect())
     }
 
-    fn applied(&mut self, tx: TxId) -> Result<Option<Vec<Entry>>, StorageError> {
+    fn applied(&mut self, tx: TxId) -> Result<Option<Applied>, StorageError> {
         let s = self.up()?;
-        Ok(s.by_tx.get(&tx).map(|i| s.log[*i].entries.clone()))
+        let known = |i: &usize| s.rolled.get(&tx).map_or_else(|| Applied::Entries(s.log[*i].entries.clone()), |d| Applied::Rolled(*d));
+        Ok(s.by_tx.get(&tx).map(known))
+    }
+
+    fn start_day(&mut self, day: i64) -> Result<(), StorageError> {
+        let mut s = self.up()?;
+        let at = if s.days.is_empty() { 0 } else { s.log.len() };
+        if s.days.keys().all(|d| *d < day) {
+            s.days.insert(day, at);
+        }
+        Ok(())
+    }
+
+    fn roll_up(&mut self, day: i64, most: usize) -> Result<usize, StorageError> {
+        let mut s = self.up()?;
+        let Some(end) = s.days.range(day..).next().map(|(_, at)| *at) else { return Ok(0) };
+        let old: Vec<usize> = (0..end).filter(|i| !s.log[*i].entries.is_empty()).take(most).collect();
+        for i in &old {
+            let day = *s.days.iter().rfind(|(_, at)| *at <= i).expect("the first day begins at the first change").0;
+            let entries = std::mem::take(&mut s.log[*i].entries);
+            let tx = s.log[*i].tx;
+            s.rolled.insert(tx, digest(&entries));
+            DayTotal::add(&mut s.totals, day, &entries);
+        }
+        Ok(old.len())
+    }
+
+    fn totals(&mut self, owner: AccountId) -> Result<Vec<DayTotal>, StorageError> {
+        Ok(self.up()?.totals.iter().filter(|((o, ..), _)| *o == owner).map(|(_, t)| t.clone()).collect())
     }
 
     fn history(&mut self, owner: AccountId, limit: usize) -> Result<Vec<TxRecord>, StorageError> {

@@ -1,4 +1,5 @@
 use crate::combat::Combat;
+use crate::damping::Damping;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
 use crate::facts;
@@ -81,6 +82,7 @@ pub struct Game {
     way: WayOnFoot,
     mine: Parked,
     combat: Combat,
+    damping: std::cell::RefCell<Damping>,
     buildings: Buildings,
     crates: Crates,
     ships: Ships,
@@ -443,6 +445,12 @@ impl Game {
         self.link.as_mut().and_then(|l| l.request(Action::PlotWick { to })).map_or(-1, i64::from)
     }
 
+    /// Turns the damper of the ship you fly on or off. Answers like `request`.
+    #[func]
+    fn set_damper(&mut self, on: bool) -> i64 {
+        self.link.as_mut().and_then(|l| l.request(Action::Damp { on })).map_or(-1, i64::from)
+    }
+
     /// Marks a place as `set_course` does, without asking for a course. For when it is near, or you are not flying.
     #[func]
     fn head_for(&mut self, place: GString) -> bool {
@@ -750,6 +758,10 @@ impl Game {
             if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
             }
+            if self.switched_on.iter().any(|p| p == "wick") {
+                let model = self.ships.model(p.ship()).unwrap_or_default();
+                self.damping.borrow_mut().show(&self.view, p.ship(), model, &mut v);
+            }
             // A trip ends over a moon, but you are going to the town on it.
             if let Some(chosen) = self.chosen.and_then(|c| nav::place(&self.view, c)) {
                 for how in ["burn", "wick"] {
@@ -769,6 +781,7 @@ impl Game {
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
+        self.damping.borrow().mark(&self.view, &mut v);
         let job = self.jobs.bound_for().and_then(|key| nav::port(&self.view, key));
         nav::mark_the_way(&self.view, seat.unwrap_or(me.id), self.chosen, job, &mut v);
         v["destination"] = self.chosen.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
@@ -829,6 +842,7 @@ impl Game {
         self.way = WayOnFoot::default();
         self.mine = Parked::default();
         self.combat = Combat::default();
+        self.damping = Default::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
         self.ships = Ships::default();
@@ -886,6 +900,7 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
+                self.damping.get_mut().forget(id);
                 self.tales.despawned(id);
                 self.voices.forget(id);
                 self.followers.remove(&id);
@@ -909,7 +924,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::CrewSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
@@ -928,6 +943,7 @@ impl Game {
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
+                self.damping.get_mut().hear(&e, self.view.now());
                 self.mine.hear(&e);
                 if let GameEvent::OwnShip { .. } = e {
                     return;
@@ -1042,6 +1058,7 @@ impl Game {
             self.own_person = s.own_person;
         }
         for e in &s.entities {
+            self.damping.get_mut().see(e);
             if self.view.update(e, s.tick) {
                 let state = to_dict(&script_state(e, &self.view));
                 self.signals().state_changed().emit(e.id.0 as i64, &state);

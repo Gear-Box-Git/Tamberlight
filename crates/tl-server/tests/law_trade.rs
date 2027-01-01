@@ -28,6 +28,7 @@ fn floor(z: f64) -> Pose {
 }
 fn join(g: &mut G, who: AccountId, z: f64) -> EntityId {
     g.join(who, "Someone").unwrap();
+    g.vouch(who);
     g.move_person(who, floor(z));
     rest(g, 5);
     g.take_out();

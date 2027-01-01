@@ -205,7 +205,11 @@ impl Fuzz {
         (0..players).for_each(|i| stock(&disk, who(i)));
         let game = open(&disk, on, clock, testing);
         let mut f = Self { on: on.into(), testing, disk, game, rng: Rng(seed), clock, now: 0, seq: seed << 32, players, online: vec![false; players], held: HashMap::new(), ids: vec![0, 1], named: HashMap::new(), bodies: vec![EntityId(0); players], log: vec![], faults: vec![], gains: BTreeMap::new(), theme: 0, focus: None, clock_stands: false, oks: BTreeMap::new(), whys: BTreeMap::new(), slow: BTreeMap::new() };
-        (0..players).for_each(|i| f.join(i));
+        (0..players).for_each(|i| {
+            f.join(i);
+            // Otherwise everything they try with each other would be refused.
+            f.game.vouch(who(i));
+        });
         f
     }
     fn n(&mut self, n: usize) -> usize {
@@ -1474,6 +1478,7 @@ fn a_swap_moves_each_thing_once() {
         let second = deal(&mut f, 1, DealAsk::Agree { rev: first.unwrap() });
         let again = deal(&mut f, 1, DealAsk::Agree { rev: first.unwrap() });
         println!("trick {trick}: {did:?}, then {second:?}, then {again:?}");
+        assert!(trick != 0 || second.is_ok(), "a plain swap was refused: {second:?}");
         assert!(again.is_err(), "trick {trick} was agreed twice");
         let l = f.game.jobs().ledger();
         let paid = before.1 - l.credits(who(1));

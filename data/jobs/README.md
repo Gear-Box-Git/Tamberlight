@@ -1,7 +1,7 @@
 # Jobs as data
 
 - `board/<key>.ron`: one job in each file. These three are open.
-- `work/<kind>.ron`: every variant of one kind of work, as a map from key to job. All closed (`open` left out) until the server can report the facts they need. Those with `trial: true`, in `two_ports.ron`, are offered in every world, and the fighting ones among them where ship combat is on.
+- `work/<kind>.ron`: every variant of one kind of work, as a map from key to job. All closed (`open` left out) until the server can report the facts they need. Those with `trial: true`, in `two_ports.ron`, are offered in every world, and the fighting ones among them where ship combat is on. A job whose `from` and `to` are at the same port is not offered again to whoever led it until half an hour after they took it (`RESTS` in `crates/tl-jobs/src/jobs.rs`). One thing done, such as a seam cracked, counts for one job only. Nobody leads more than three jobs off the boards at once (`MOST_IN_HAND`).
 - `contracts.ron`: what players can ask each other for.
 - `clients.ron`: who gives out work, who speaks for them, and who their rival is.
 - `marks.ron`: where the gates, scan points and other places of a step are, by the job's key. A step that has them is counted by the server, in order. `crates/tl-jobs/src/marks.rs` explains the fields.

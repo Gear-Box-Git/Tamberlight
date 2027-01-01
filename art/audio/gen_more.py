@@ -272,6 +272,12 @@ def glass_note(T, n, f):
     return unit(y)
 
 
+def strain():
+    # the flame licks the glass outside its ring: a dull double knock inside the housing, with no ring to it
+    xs = [mix((thud(f"st{i}", f, 0.05, 0.8), 0, 1), (thud(f"stb{i}", f * 1.35, 0.035, 0.6), 0.09, 0.5), (metal(f"st{i}", 520, 1900, 4, 0.02, 1.0), 0, 0.08)) for i, f in ((1, 92), (2, 104))]
+    takes("wick/strain", [room(x, 0.3, f"strain{i}", 0.12, 1600) for i, x in enumerate(xs)], "Ship", -8, 0.5, 4)
+
+
 def wick():
     T = 24
     # warming: the ship's hum with a heavy coil under it, moving very slowly
@@ -309,6 +315,7 @@ def wick():
     x = x + 0.5 * hum + 0.35 * vent
     S.put(x, S.latch("arl", 0.8, [(0, 88, 230, .7)], 1300), 0, 0.5)
     takes("wick/arrive", [0.6 * x + 0.4 * S.hull(x, 1300, 0.6, 3)], "Ship", -6, 1.2, 5)
+    strain()
     # an ember left alone: glass giving up its heat, a few small ticks and a breath
     d, r = 2.4, rng("ember")
     ticks = [(metal(f"em{k}", 1700 * r.uniform(0.9, 1.3), 5200, 4, 0.012, 1.2), a, g) for k, (a, g) in enumerate(((0, .8), (0.31, .35), (0.52, .5), (0.98, .22), (1.52, .12)))]

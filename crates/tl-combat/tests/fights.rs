@@ -1201,6 +1201,23 @@ fn nobody_ambushes_a_ship_that_is_spared() {
     }
 }
 
+/// The same while her Wick warms up, which draws raiders to everybody else.
+#[test]
+fn a_warming_wick_draws_nobody_to_a_ship_that_is_spared() {
+    for spared in [true, false] {
+        let mut came = false;
+        for seed in 0..40 {
+            let mut s = Sim::new("tern", seed);
+            s.combat.spare(spared.then_some(TERN));
+            s.step();
+            s.combat.set_warming(&[TERN]);
+            s.secs(70.0);
+            came |= s.combat.npcs().next().is_some();
+        }
+        assert_eq!(came, !spared);
+    }
+}
+
 #[test]
 fn a_beaten_raider_stays_down_long_enough_to_be_boarded() {
     for kind in ["scrap", "digger", "wren", "stoat", "magpie", "drudge"] {

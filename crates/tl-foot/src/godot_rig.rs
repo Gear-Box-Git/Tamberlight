@@ -14,7 +14,7 @@ use crate::{
 use glam::{DQuat, DVec3, Quat, Vec2, Vec3};
 use godot::{
     classes::{
-        geometry_instance_3d::VisibilityRangeFadeMode, mesh::ArrayType, BoneAttachment3D, MeshInstance3D,
+        geometry_instance_3d::{ShadowCastingSetting, VisibilityRangeFadeMode}, mesh::ArrayType, BoneAttachment3D, MeshInstance3D,
         PackedScene, PhysicsRayQueryParameters3D, ResourceLoader, Skeleton3D,
         VisibleOnScreenNotifier3D,
     },
@@ -24,6 +24,8 @@ use tl_core::person::Stance;
 
 /// Detail level 1 and 2 start at these distances, metres.
 const LOD_FROM: [f32; 2] = [8.0, 25.0];
+/// The same for the shadows of people indoors. There is no Sun there, and a lamp's shadow is too soft to tell.
+const SHADOW_LOD_FROM: [f32; 2] = [3.0, 10.0];
 /// Animated less often beyond this.
 const FAR: f32 = 25.0;
 /// Time constant for hiding small jumps: stairs, prediction corrections, getting into a seat.
@@ -64,6 +66,10 @@ struct Part {
     name: String,
     mesh: Gd<MeshInstance3D>,
     suit: bool,
+    /// Detail level, 0 the finest.
+    level: usize,
+    /// Casts a shadow now. None if it never does.
+    casts: Option<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -98,6 +104,10 @@ pub struct PersonRig {
     #[var(get, set = set_light_layer)]
     #[init(val = 1)]
     light_layer: u32,
+    /// Casts shadows. Meshes with the meta `no_shadow` never do.
+    #[var]
+    #[init(val = true)]
+    shadows: bool,
 
     body: Option<Body>,
     error: GString,
@@ -575,6 +585,7 @@ impl PersonRig {
         }
         self.last_pos = Some(self.motion.pos);
         self.place_node();
+        self.pick_shadows();
 
         self.owed += dt;
         if self.owed >= self.interval() {
@@ -607,17 +618,45 @@ impl PersonRig {
         self.base_mut().set_transform(t);
     }
 
+    /// Metres from the camera, 0 without one.
+    fn away(&self) -> f32 {
+        let camera = self.base().get_viewport().and_then(|v| v.get_camera_3d());
+        camera.map_or(0.0, |c| {
+            c.get_global_position()
+                .distance_to(self.base().get_global_position())
+        })
+    }
+
+    /// Only one detail level casts a shadow. Godot draws all of them into a lamp's shadow, however far the
+    /// camera is, and somebody who walks makes every lamp near by draw its shadow again each frame.
+    /// Outdoors it is the level on show, because the Sun's shadow leaves out the others.
+    fn pick_shadows(&mut self) {
+        let away = self.away();
+        let from = if self.light_layer == 1 { LOD_FROM } else { SHADOW_LOD_FROM };
+        let level = from.iter().filter(|from| away > **from).count();
+        let on = self.shadows;
+        let Some(body) = &mut self.body else { return };
+        let most = body.parts.iter().map(|p| p.level).max().unwrap_or(0);
+        for p in &mut body.parts {
+            let casts = on && p.level == level.min(most);
+            if p.casts.is_some_and(|now| now != casts) && !p.mesh.has_meta("no_shadow") {
+                p.casts = Some(casts);
+                p.mesh.set_cast_shadows_setting(if casts {
+                    ShadowCastingSetting::ON
+                } else {
+                    ShadowCastingSetting::OFF
+                });
+            }
+        }
+    }
+
     /// Seconds between poses. Unseen people nearby still step, because their footsteps are heard.
     fn interval(&self) -> f32 {
         if self.first_person || self.always_animate {
             return 0.0;
         }
         let seen = self.seen.as_ref().is_some_and(|s| s.is_on_screen());
-        let camera = self.base().get_viewport().and_then(|v| v.get_camera_3d());
-        let far = camera.map_or(0.0, |c| {
-            c.get_global_position()
-                .distance_to(self.base().get_global_position())
-        });
+        let far = self.away();
         match (seen, far > FAR) {
             (true, false) => 0.0,
             (true, true) => (far / FAR * 0.03).min(0.12),
@@ -998,7 +1037,14 @@ fn read_parts(
                 mesh.set_visibility_range_end_margin(if edge(level) > 0.0 { 0.5 } else { 0.0 });
                 mesh.set_visibility_range_fade_mode(VisibilityRangeFadeMode::DISABLED);
             }
-            parts.push(Part { name, mesh, suit });
+            let casts = mesh.get_cast_shadows_setting() == ShadowCastingSetting::ON;
+            parts.push(Part {
+                name,
+                mesh,
+                suit,
+                level,
+                casts: casts.then_some(true),
+            });
         }
         if donor != *root {
             donor.free();

@@ -414,12 +414,13 @@ impl Combat {
             "runaway": s.runaway,
             "fix": fix.map(|f| job_words(f.job)),
             "doing": me.and_then(|p| p.task()).map(|(j, left)| json!({ "text": job_words(j), "left": left })),
-            "clamp": clamp,
-            // How fast a beaten raider and this ship pass each other, m/s.
-            "clamp_drift": beaten.map(|b| b.1),
-            "clamp_slow": SLOW,
             "docked": r.docked.map(|d| json!({ "price": d.quote.price, "seconds": d.quote.seconds, "left": d.left })),
         });
+        // More than one `json!` can hold.
+        into["combat"]["clamp"] = json!(clamp);
+        // How fast a beaten raider and this ship pass each other, m/s.
+        into["combat"]["clamp_drift"] = json!(beaten.map(|b| b.1));
+        into["combat"]["clamp_slow"] = json!(SLOW);
     }
 
     pub fn advance(&mut self, dt: f64) {
