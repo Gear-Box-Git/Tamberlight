@@ -86,7 +86,7 @@ impl WayOnFoot {
         // The last stop is where to stand, which matters less than what is there.
         let next = left.first().filter(|_| left.len() > 1);
         let door = left.iter().enumerate().take_while(|(i, _)| route::length(feet, &left[..=*i]) < BEFORE).find_map(|(_, s)| s.by);
-        Some(Leg { next: next.map(|s| out(s.at)), by: next.and_then(|_| door), far, trail: trail(feet, left).into_iter().map(out).collect() })
+        Some(Leg { next: next.map(|s| out(s.at)), by: next.and(door), far, trail: trail(feet, left).into_iter().map(out).collect() })
     }
 }
 

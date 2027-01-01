@@ -93,6 +93,8 @@ struct Floor {
 }
 
 type Node = (i32, i32, u8);
+/// From where, and by what.
+type Step = (Node, Option<By>);
 
 impl Ways {
     /// In the axes of `built`. `ships` are in its station's or town's frame.
@@ -281,7 +283,7 @@ impl Ways {
         }
         let itself: Vec<Block> = self.near(to.x, to.z).filter(|b| matches!(b.nearest(to), Nearest::Inside { .. })).cloned().collect();
         let guess = |p: DVec3| p.with_y(0.0).distance(to.with_y(0.0));
-        let mut came: HashMap<Node, (f64, Option<(Node, Option<By>)>)> = HashMap::from([(start, (0.0, None))]);
+        let mut came: HashMap<Node, (f64, Option<Step>)> = HashMap::from([(start, (0.0, None))]);
         let mut open = BinaryHeap::from([Reverse((0u64, start))]);
         let mut done = std::collections::HashSet::new();
         let end = loop {
@@ -352,7 +354,7 @@ impl Ways {
     }
 
     /// Only the corners of a path, and what it goes through.
-    fn pull(&mut self, path: &[(Node, Option<By>)]) -> Vec<Stop> {
+    fn pull(&mut self, path: &[Step]) -> Vec<Stop> {
         let spots: Vec<(DVec3, Option<By>)> = path.iter().map(|(n, by)| (self.at(*n), *by)).collect();
         // Where on the path each doorway is, by the step that comes nearest to it.
         let mut through: Vec<(usize, Stop)> = vec![];
