@@ -205,6 +205,30 @@ fn landing_is_noticed_and_only_the_uncleared_are_fined() {
     assert_eq!(game.jobs().ledger().credits(ANN), before - game.jobs().content().new_player.landing_fine);
 }
 
+/// Each ship gets a place of its own to arrive, the nearest to the middle that nobody else is bound for.
+#[test]
+fn ships_bound_for_the_same_place_are_sent_apart() {
+    let mut game = open(&MemoryStorage::new());
+    let crew: Vec<AccountId> = (0..4).map(|n| AccountId(1000 + n)).collect();
+    let end = |g: &mut Game<MemoryStorage>, who| {
+        ask(g, who, Action::PlotBurn { to: Some(body::VANTRY) }).unwrap();
+        g.ship(ship_of(g, who)).unwrap().1.burn.unwrap().to
+    };
+    for who in &crew {
+        game.join(*who, "Friend").unwrap();
+        launch(&mut game, *who);
+    }
+    let ends: Vec<DVec3> = crew.iter().map(|who| end(&mut game, *who)).collect();
+    for (n, a) in ends.iter().enumerate() {
+        for b in &ends[n + 1..] {
+            let apart = a.distance(*b);
+            assert!((200.0..1_200.0).contains(&apart), "{apart:.0} m apart");
+        }
+    }
+    let again = end(&mut game, crew[1]);
+    assert!(again.distance(ends[1]) < 1.0, "asking twice keeps the place");
+}
+
 #[test]
 fn a_burn_is_plotted_flown_and_can_be_given_up() {
     let mut game = open(&MemoryStorage::new());

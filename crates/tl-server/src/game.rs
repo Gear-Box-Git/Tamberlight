@@ -274,7 +274,12 @@ struct Ship {
     stowed: Option<u16>,
     /// Not in the books: never saved, and nothing to do with jobs.
     lent: bool,
+    /// Its last long burn: where to, which place there it was given, and the tick it has left that by.
+    lane: Option<(u16, u64, u64)>,
 }
+
+/// Seconds after a burn should have ended that nobody else is sent to the same place in the sky.
+const LANE_CLEAR: f64 = 120.0;
 
 impl Ship {
     /// Whether an outer door leads somewhere: the ground, or a station when it is on a port.
@@ -1065,7 +1070,7 @@ impl<S: Storage> Game<S> {
         }
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane: None },
         );
         Ok(())
     }
@@ -1514,11 +1519,18 @@ impl<S: Storage> Game<S> {
         }
         // Oru has one port, so that is where people going there want to be.
         let to = if to == body::ORU { body::VANTRY } else { to };
-        plot_burn_in(&self.world, &mut s.state, &self.specs[&s.model], to, s.item.0 as u64, self.tick).map_err(|e| match e {
+        let now = self.tick.0;
+        let taken: Vec<u64> = self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect();
+        let lane = (0..).find(|n| !taken.contains(n)).unwrap_or(0);
+        let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
+        plot_burn_in(&self.world, &mut s.state, &self.specs[&s.model], to, lane, self.tick).map_err(|e| match e {
             PlotError::TooClose => Refusal::Invalid,
             PlotError::Blocked(_) => Refusal::NoSpace,
             PlotError::NotEnoughFuel => Refusal::NotAllowed,
-        })
+        })?;
+        let takes = s.state.burn.map_or(0.0, |b| b.duration) + LANE_CLEAR;
+        s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
+        Ok(())
     }
 
     fn plot_wick(&mut self, who: AccountId, to: Option<u16>) -> Result<(), Refusal> {
@@ -1818,6 +1830,7 @@ impl<S: Storage> Game<S> {
             was: Was { down: true, ..Was::default() },
             doors: CabinDoors::default(),
             air: airlock::filled(model, &[]),
+            lane: None,
             excused: true,
             lent: true,
             pilot: None,
