@@ -67,6 +67,7 @@ func _run() -> void:
 	legs.me = game.local_state()["id"]
 	legs.ship = game.ship_of(legs.me)
 	game.request({"type": "LeaveSeat"})
+	await _until(func() -> bool: return game.local_state()["context"] == "foot", 10)
 	await _wait(1.5)
 	say(await legs._go([0.0, -15.0]) and await legs._open("door_cockpit") and await legs._go([0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.75, -13.5], [0.6, -13.3]) and await legs._open("door_airlock") and await legs._go([0.6, -15.0], [1.2, -15.6]), "walks into the airlock")
 	var tern: Node3D = boot.entities.ships[legs.ship]
