@@ -114,6 +114,7 @@ def place(name):
         P, _, names, mats, _, _ = measure.load(PLACES / f"{name}.glb")
         group = d.get("groups", {})
         stand_in = np.array([x.startswith("standin") or group.get(x) == "standin_ship" for x in names])
+        stand_in |= np.array([d.get("how", {}).get(x, {}).get("shadow") == "only" for x in names])  # casts a shadow and is never seen
         for q in d["points"]:                                                 # doors and lifts are modelled round their own middle
             if q["moves"]:
                 c, n = np.cos(np.radians(q["yaw"])), np.sin(np.radians(q["yaw"]))
