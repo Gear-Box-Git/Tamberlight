@@ -1163,7 +1163,8 @@ impl Fight {
         let was_bad = bad(f);
         let then = f.body.harm_by(&self.body, limb, amount, burn, cause);
         if bad(f) && !was_bad && !f.is_npc() {
-            f.scar(&mut self.rng);
+            // Chance of its own, so that a scar changes nothing about how the fight goes on.
+            f.scar(&mut StdRng::seed_from_u64(tick.0));
         }
         let id = f.id;
         if let Some(by) = by.filter(|b| *b != on) {

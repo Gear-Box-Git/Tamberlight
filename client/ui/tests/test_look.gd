@@ -282,3 +282,29 @@ func test_nothing_cut_or_covered_at_any_text_size() -> void:
 						check(false, "%s, %s, text %s: %s" % [p, dims, text, why])
 		_shut(s)
 	r.size = Vector2i(UiStyle.REF)
+
+
+func test_the_face_comes_before_the_first_job() -> void:
+	var was := UiRoot.ask_for_look
+	UiRoot.ask_for_look = true
+	for first: String in ["face", "job"]:
+		var ui: UiRoot = load("res://ui/ui_root.tscn").instantiate()
+		tree.root.add_child(ui)
+		var game := FakeGame.new()
+		ui.link.attach(game)
+		game.connected.emit(7)
+		game.now = {"connected": true, "context": "foot", "testing": false}
+		var tell := [func() -> void: game.spawned.emit(7, {"kind": {"type": "Person", "name": "Sam", "player": true, "look": null}}),
+			func() -> void: ui.state.take({"begin": UiDemo.begin()})]
+		if first == "job":
+			tell.reverse()
+		for t: Callable in tell:
+			t.call()
+			await frames(4)
+		same(ui.screen_name, "look", "the face first, when the %s is heard of first" % first)
+		ui.screen.done_button.pressed.emit()
+		game.replied.emit(1, "")
+		await frames(4)
+		same(ui.screen_name, "begin", "then the first job")
+		ui.free()
+	UiRoot.ask_for_look = was
