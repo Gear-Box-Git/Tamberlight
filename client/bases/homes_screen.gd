@@ -132,6 +132,7 @@ func _first() -> void:
 		var words := "" if supply == null or not supply.ready_here() else "In your ship" if have >= t[1] else "%s in your ship" % BaseBook.kilos(have) if have > 0 else "Not in your ship"
 		_detail.add_child(UiKit.fact("%s, %s" % [BaseBook.good(t[0]), BaseBook.kilos(t[1])], words, "good" if words == "In your ship" else ""))
 	_detail.add_child(UiKit.fact("Claiming the ground", "%s credits" % UiWords.number(BaseBook.all().base.claim_fee)))
+	_detail.add_child(UiKit.wrapped("Leave with a full tank. With this load aboard, there and back takes nearly all of it. Later a landing pad at level 2 fills up ships from the store.", "Quiet"))
 	if supply == null or not supply.ready_here():
 		return
 	if supply.busy:
