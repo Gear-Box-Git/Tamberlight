@@ -610,10 +610,11 @@ def clinic(p):
         m.box("steel_dark", (1.9, 0.06, 0.06), (bx, Y + 0.45, z + 0.4), bevel=0)
         for a in (-0.92, 0.92):
             for c in (-0.4, 0.4):
-                m.rod("steel_bright", (bx + a, Y + 0.1, z + c), (bx + a, Y + (1.05 if a < 0 else 0.8), z + c), 0.02)
                 m.lathe("rubber", [(0, -0.014), (0.042, -0.014), (0.048, 0), (0.042, 0.014), (0, 0.014)], (bx + a, Y + 0.048, z + c), rx(90), 14)
                 m.box("steel", (0.03, 0.07, 0.045), (bx + a, Y + 0.09, z + c), bevel=0.004)
-            m.rod("steel_bright", (bx + a, Y + (1.05 if a < 0 else 0.8), z - 0.4), (bx + a, Y + (1.05 if a < 0 else 0.8), z + 0.4), 0.02)
+            top = Y + (1.05 if a < 0 else 0.8)  # one bent bar: up, across and down
+            m.tube("steel_bright", [(bx + a, h, z + c) for h, c in ((Y + 0.1, -0.4), (top - 0.07, -0.4), (top - 0.02, -0.38), (top, -0.33),
+                                                                    (top, 0.33), (top - 0.02, 0.38), (top - 0.07, 0.4), (Y + 0.1, 0.4))], 0.02, 8)
         m.box("cloth", (1.86, 0.16, 0.82), (bx, Y + 0.56, z), bevel=0.05, color="#D8D8D0")
         m.box("cloth", (0.42, 0.12, 0.6), (bx - 0.68, Y + 0.68, z), rz(6), bevel=0.05, color="#E8E6DE")
         fold = lambda u, v, z=z, bx=bx: (bx - 0.25 + 1.2 * u, Y + 0.655 + 0.012 * math.sin(17 * u + 5 * v) - max(0, abs(v - 0.5) - 0.42) * 2.6,
@@ -623,8 +624,7 @@ def clinic(p):
         p.point(f"bed_clinic_{i + 1}", "bed", (bx + 0.3, Y, z + (0.85 if i == 0 else -0.85)), 1.5)
         # curtain on a rail beside each bed
         rz_ = z + (1.0 if i == 0 else -1.0)
-        m.rod("steel_bright", (x0, Y + 2.2, rz_), (x0 + 2.5, Y + 2.2, rz_), 0.012, seg=6)
-        m.rod("steel_bright", (x0 + 2.5, Y + 2.188, rz_), (x0 + 2.5, top, rz_), 0.012, seg=6)  # hung from the ceiling at its free end
+        m.tube("steel_bright", [(x0, Y + 2.2, rz_), (x0 + 2.47, Y + 2.2, rz_), (x0 + 2.5, Y + 2.23, rz_), (x0 + 2.5, top, rz_)], 0.012, 6)  # bent up to the ceiling at its free end
         m.cyl("steel_bright", 0.035, 0.012, (x0 + 2.5, top - 0.012, rz_), seg=12)
         m.lathe("steel_bright", [(0.03, 0), (0.03, 0.012), (0, 0.012)], (x0, Y + 2.2, rz_), rz(-90), 12)
         cur = lambda u, v, r=rz_: (x0 + 0.08 + 0.9 * u, Y + 2.18 - 1.85 * v, r + 0.05 * math.sin(u * 32) * (0.6 + 0.4 * v))
