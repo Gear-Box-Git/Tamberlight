@@ -23,10 +23,12 @@ pub enum Preview {
     Ships,
     /// The written stories. They bring the outposts with them.
     Stories,
+    /// Wild animals, and field notes about them.
+    Animals,
 }
 
 impl Preview {
-    pub const ALL: [Self; 10] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories];
+    pub const ALL: [Self; 11] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -40,6 +42,7 @@ impl Preview {
             Self::Social => "social",
             Self::Ships => "ships",
             Self::Stories => "stories",
+            Self::Animals => "animals",
         }
     }
 
