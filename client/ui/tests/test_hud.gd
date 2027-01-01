@@ -228,6 +228,9 @@ func test_a_wreck_says_so() -> void:
 	same(UiTripPanel.content(s)["title"], "Ship wrecked", "not the landing panel")
 	same(UiFlightHints.of(s, c), [{"action": "tower", "text": "Call for a tow"}], "and what to do")
 	same(UiStatusBlock.ship_notes(s.ship)[1], ["Wrecked", "danger"], "by the hull bar too")
+	same(UiStatusBlock.ship_notes(s.ship)[2], ["", ""], "no shield to speak of")
+	s.ship = {"shield": 0.0, "shield_note": {"text": "Shield not charging: no power is set for it", "tone": "danger"}}
+	same(UiStatusBlock.ship_notes(s.ship)[2], ["Shield not charging: no power is set for it", "danger"], "why the shield stays down")
 	c.free()
 
 

@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use tl_combat::{decode_all, time_to_meet, Contact, Report, Side, Tell};
 use tl_core::{msg::ToClient, ship::PilotInput, EntityId, Pose, Tick, TICK_DT};
-use tl_systems::{
+use tl_systems::{ShieldNow, ShieldOut,
     crew::fix_first,
     guns::{stats, Catalogue, GunStats},
     parts::Consumer,
@@ -341,6 +341,12 @@ impl Combat {
             .collect();
         let shield: Vec<_> = s.shield.sides.iter().map(|x| x / spec.shield.strength.max(1.0)).collect();
 
+        // The same words on every screen: how each side is, and one line for the pilot about the worst of them.
+        let sides: Vec<_> = (0..shield.len()).map(|i| s.shield_now(spec, i)).collect();
+        let worst = sides.iter().copied().max_by_key(|n| matter(*n)).unwrap_or(ShieldNow::Full);
+        let shield_note = shield_words(worst, s, spec).map(|(text, tone)| json!({ "text": text, "tone": tone }));
+        into["ship"]["shield_note"] = json!(shield_note);
+
         into["ship"]["parts"] = parts.iter().map(|p| json!({ "name": p["name"], "state": p["state"], "note": p["note"] })).collect();
         into["ship"]["power"] = json!({ "used": used, "total": s.limit(spec) });
         into["ship"]["hull"] = json!((s.hull / spec.hull).clamp(0.0, 1.0));
@@ -393,6 +399,8 @@ impl Combat {
             "next_turret": me.and_then(|p| next_turret(s, spec, p)),
             "decoys": { "Flare": s.decoys[0], "Chaff": s.decoys[1], "Blinder": s.decoys[2] },
             "shield": shield,
+            "shield_now": sides.iter().map(|n| side_words(*n)).collect::<Vec<_>>(),
+            "shield_note": shield_note,
             "hull": s.hull / spec.hull,
             "status": format!("{:?}", s.status(spec)),
             "power": power,
@@ -457,6 +465,53 @@ fn next_turret(s: &Systems, spec: &SystemsSpec, me: &Person) -> Option<Value> {
 }
 
 const SIDES: [&str; 4] = ["Front", "Back", "Left", "Right"];
+
+/// Which side of the shield to speak of first.
+fn matter(n: ShieldNow) -> u8 {
+    match n {
+        ShieldNow::Full => 0,
+        ShieldNow::Held => 1,
+        ShieldNow::Charging { .. } => 2,
+        ShieldNow::Down { .. } => 3,
+        ShieldNow::Out(_) => 4,
+    }
+}
+
+/// What follows the name of a side.
+fn side_words(n: ShieldNow) -> String {
+    match n {
+        ShieldNow::Full | ShieldNow::Held => String::new(),
+        ShieldNow::Charging { .. } => "charging".into(),
+        ShieldNow::Down { seconds } => format!("back in {:.0} s", seconds.ceil()),
+        ShieldNow::Out(_) => "not charging".into(),
+    }
+}
+
+/// What the shield is doing, or what it wants done, with the tone. Nothing for a whole one.
+fn shield_words(n: ShieldNow, s: &Systems, spec: &SystemsSpec) -> Option<(String, &'static str)> {
+    let p = s.part(PartKind::Shield);
+    let room = room_words(&spec.rooms[spec.bay(PartKind::Shield).room].name);
+    let fuses = || format!("Shield: {} of 8 fuses dead. Swap them in the {room}", 8 - p.good_fuses());
+    Some(match n {
+        ShieldNow::Full => return None,
+        ShieldNow::Charging { seconds } => (format!("Shield charging, full in {:.0} s", seconds.ceil()), ""),
+        ShieldNow::Down { seconds } => (format!("Shield starts to come back in {:.0} s", seconds.ceil()), "attention"),
+        ShieldNow::Held if p.good_fuses() < tl_systems::state::FUSES => (fuses(), "attention"),
+        ShieldNow::Held => ("Shield generator damaged. A dock makes it whole".into(), "attention"),
+        ShieldNow::Out(why) => {
+            let text = match why {
+                ShieldOut::Dark => "Shield out until the dark after the crossing passes".into(),
+                ShieldOut::Broken if p.spent => "Shield generator is finished. Only a dock can mend it".into(),
+                ShieldOut::Broken => format!("Shield generator is broken. Patch it in the {room}"),
+                ShieldOut::NoFuses => format!("Shield fuses are all dead. Swap them in the {room}"),
+                ShieldOut::NoReactor => "Shield not charging: the reactor gives no power".into(),
+                ShieldOut::NoBlocks => "Shield not charging: no power is set for it".into(),
+                ShieldOut::Unfed => "Shield not charging: the engineer feeds another side".into(),
+            };
+            (text, "danger")
+        }
+    })
+}
 
 /// Read by `variant.rs`.
 fn vec3(v: DVec3) -> Value {
@@ -601,6 +656,24 @@ mod tests {
         assert_eq!((&k["contacts"][0]["name"], &k["contacts"][0]["raider"], &k["target"]), (&json!("Loose Tooth"), &json!(true), &json!(3)));
         assert_eq!((&k["guns"][0]["mine"], &k["guns"][1]["mine"]), (&json!(false), &json!(true)));
         assert_eq!(out["ship"]["hull"], json!(1.0));
+    }
+
+    #[test]
+    fn the_cockpit_says_what_the_shield_is_doing() {
+        let note = |f: fn(&mut Systems)| {
+            let (mut c, v) = scene(0, DVec3::NEG_Z * 900.0);
+            f(&mut c.report.as_mut().unwrap().systems);
+            let mut out = json!({ "context": "pilot", "ship": {} });
+            c.show(&v, ME, &mut out);
+            assert_eq!(out["ship"]["shield_note"], out["combat"]["shield_note"]);
+            (out["ship"]["shield_note"]["text"].as_str().unwrap_or("").to_owned(), out["combat"]["shield_now"][0].as_str().unwrap().to_owned())
+        };
+        assert_eq!(note(|_| {}), (String::new(), String::new()));
+        assert_eq!(note(|s| s.shield.sides[0] = 300.0).1, "charging");
+        assert_eq!(note(|s| (s.shield.sides[0], s.shield.down[0]) = (0.0, 6.0)), ("Shield starts to come back in 10 s".into(), "back in 10 s".into()));
+        assert_eq!(note(|s| s.blocks[Consumer::Shield as usize] = 0).0, "Shield not charging: no power is set for it");
+        assert_eq!(note(|s| s.part_mut(PartKind::Shield).fuses = 0).0, "Shield fuses are all dead. Swap them in the engine room");
+        assert_eq!(note(|s| s.part_mut(PartKind::Shield).health = 0.0), ("Shield generator is broken. Patch it in the engine room".into(), "not charging".into()));
     }
 
     #[test]
