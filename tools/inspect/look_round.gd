@@ -10,6 +10,7 @@ extends SceneTree
 ## Beside each picture goes a second one for the machine: holes (green) and the backs of surfaces (magenta).
 ## views.json lists every camera with the share of both, so any picture can be taken again.
 
+const MOONS := {2: 200000.0, 3: 125000.0, 4: 90000.0}     # radius of each moon by body number
 const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)]}
 const EYE := 1.65
 const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far above Vantry, in its light.
@@ -18,6 +19,7 @@ const FOV := 80.0
 var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
 	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1"}
 var world: Node3D
+var caves: Node3D                    ## Beside open ground, so that a cave's mouth is not a hole into nothing.
 var cam := Camera3D.new()
 var _stage: Node3D
 var _views: Array[Dictionary] = []
@@ -46,7 +48,7 @@ func _run() -> void:
 	root.content_scale_size = root.size
 	DirAccess.make_dir_recursive_absolute(arg.out)
 	var kind: String = arg.subject.get_slice(":", 0)
-	var studio: bool = arg.stage == "studio" or arg.stage != "world" and kind not in ["ship", "place"]
+	var studio: bool = arg.stage == "studio" or arg.stage != "world" and kind not in ["ship", "place", "spot"]
 	if not studio:
 		world = load("res://world/world.tscn").instantiate()
 		root.add_child(world)
@@ -76,6 +78,7 @@ func _run() -> void:
 	match kind:
 		"ship": await _plan_ship(name)
 		"place": await _plan_place(name)
+		"spot": _plan_spot(name)
 		"kit": _plan_kit(name)
 		"base": _plan_base(name)
 		"gun", "model", "person", "armour", "animal", "module", "cargo":
@@ -172,7 +175,7 @@ func _shoot(v: Dictionary) -> void:
 	if v.has("show"):
 		for n: Node3D in _stage.get_children():
 			n.visible = n == v.show
-	var up := Vector3.UP if absf((v.to - v.from).normalized().y) < 0.985 else Vector3.FORWARD
+	var up: Vector3 = v.get("up", Vector3.UP if absf((v.to - v.from).normalized().y) < 0.985 else Vector3.FORWARD)
 	cam.look_at_from_position(v.from, v.to, up)
 	cam.fov = v.fov
 	await _settle()
@@ -259,7 +262,11 @@ func _settle() -> void:
 	var quiet := 0
 	while quiet < 2:
 		world.set_view(_frame, at.x, at.y, at.z, float(arg.time))
-		quiet = quiet + 1 if world.surroundings.unfinished == 0 else 0
+		if caves:
+			caves.position = cam.global_position
+			caves.set_view(_frame, at.x, at.y, at.z, float(arg.time))
+			caves.light_way(cam.global_basis, true)
+		quiet = quiet + 1 if world.surroundings.unfinished == 0 and (caves == null or caves.surroundings.unfinished == 0) else 0
 		await process_frame
 	RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), false)
 
@@ -512,18 +519,84 @@ func _group_box(group: String) -> AABB:
 	return out
 
 
+# --- open ground ---------------------------------------------------------------------------------
+
+## A spot of test mode's list on a moon, in daylight: at eye height, from a roof's height, and from a low ship.
+func _plan_spot(id: String) -> void:
+	var known: Array = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/world/places.json")))
+	known = known.filter(func(p: Dictionary) -> bool: return p.id == id and p.body > 0)
+	if known.is_empty():
+		push_error("no spot on a moon called " + id)
+		return
+	var p: Dictionary = known[0]
+	_frame = int(p.body)
+	_at = Vector3(p.foot[0], p.foot[1], p.foot[2])
+	var up := _at.normalized()
+	caves = load("res://world/cave.tscn").instantiate()
+	root.add_child(caves)
+	caves.open(world)
+	var radius: float = MOONS[_frame]
+	print("feet %.2f m above the ground" % (_at.length() - radius - world.get_node("Ground").ground_height(_frame, _at.x, _at.y, _at.z)))
+	_daylight(up)
+	arg.checks = "0"                 # there is only ground, which has its own tests
+	var east := Vector3.UP.cross(up).normalized()
+	for v: Array in [["eye", EYE, -0.05], ["roof", 12.0, -0.25], ["air", 250.0, -0.5]]:
+		for k in 4:
+			var away := east.rotated(up, k * TAU / 4)
+			_view("%s_%s_%d" % [id, v[0], k], up * v[1], up * (v[1] + v[2] * 10.0) + away * 10.0, {"up": up})
+
+
+## How far a point of a place stands above the real ground of the moon the place is on.
+func _above_ground(pose: Transform3D, moon: int, p: Vector3) -> float:
+	var at := pose * p
+	return at.length() - float(MOONS[moon]) - float(world.get_node("Ground").ground_height(moon, at.x, at.y, at.z))
+
+
+## Sets the time to the first with the sun a third of the way up, or the best there is, unless one was asked for.
+func _daylight(up: Vector3) -> void:
+	if arg.time != "0":
+		return
+	var best := -1.0
+	for i in 48:
+		var seconds := i * 300.0
+		var high: float = up.dot(world.get_node("Ground").place_of(0, _frame, 0.0, 0.0, 0.0, seconds).origin.normalized())
+		if high > best:
+			best = high
+			arg.time = str(seconds)
+		if high > 0.5:
+			break
+	print("sun %.0f degrees up at %s s" % [rad_to_deg(asin(best)), arg.time])
+
+
 # --- places --------------------------------------------------------------------------------------
 
 func _plan_place(name: String) -> void:
 	var f: Array = FRAMES.get(name, [5, Vector3(0, 0, -30000)])
 	_frame = f[0]
 	_at = f[1]
+	var on_ground := name == "vantry"             # the game hides the ground a place was built with, as boot/scenery.gd does
+	if world and not FRAMES.has(name):            # where it stands in the game, with the ground worked for it
+		world.get_node("Ground").open_sites()
+		var site: int = world.get_node("Ground").site(name)
+		if site >= 0:
+			_frame = site
+			_at = Vector3.ZERO
+			_daylight(Vector3.UP)
+	var moon := 0
+	var pose := Transform3D.IDENTITY
+	if world and not FRAMES.has(name) and _at == Vector3.ZERO:
+		for m: int in MOONS:
+			var t: Transform3D = world.get_node("Ground").place_of(_frame, m, 0.0, 0.0, 0.0, 0.0)
+			if absf(t.origin.length() - float(MOONS[m])) < 5000.0:
+				moon = m
+				pose = t
+				on_ground = true
 	_place = Place.new()
 	_place.place = name
 	_place.with_collision = true
 	_stage.add_child(_place)
 	_place.show_group("standin_ship", false)
-	if name == "vantry":
+	if on_ground:
 		_place.show_group("standin_terrain", false)
 	if arg.ship != "" and name in ["vantry", "corrin_hangar"]:
 		for sp: Dictionary in _place.data.spawns:
@@ -572,6 +645,14 @@ func _plan_place(name: String) -> void:
 		spots = spots.filter(func(p: Vector3) -> bool:
 			var q := s.to_local(p)
 			return absf(q.x) > 3.5 or absf(q.z) > s.data.length / 2 + 1.0)
+	# A stand-in yard can lie below the real ground, where nobody can be. Rooms dug into the ground stay.
+	var all := spots.size()
+	if moon > 0:
+		var dug: Array = _place.data.probes.filter(func(r: Dictionary) -> bool: return r.interior).map(func(r: Dictionary) -> AABB:
+			return AABB(Place._v(r.at) - Place._v(r.size) * 0.5, Place._v(r.size)))
+		spots = spots.filter(func(p: Vector3) -> bool:
+			return _above_ground(pose, moon, p) > EYE - 0.4 or dug.any(func(b: AABB) -> bool: return b.has_point(p)))
+	print("on moon ", moon, ", under its ground ", all - spots.size())
 	var walk := _joined(spots, starts, step, space)
 	print("floor spots ", spots.size(), ", walkable ", walk.size())
 	if walk.size() < 12:
@@ -584,6 +665,11 @@ func _plan_place(name: String) -> void:
 		var room := AABB(Place._v(r.at) - Place._v(r.size) * 0.5, Place._v(r.size)).grow(-0.3)
 		var here: Array[Vector3] = []
 		here.assign(spots.filter(room.has_point))
+		# The box round a domed room has corners outside the dome: take the spots with a roof over them, if there are any.
+		var roofed := here.filter(func(p: Vector3) -> bool:
+			return not space.intersect_ray(PhysicsRayQueryParameters3D.create(p, Vector3(p.x, box.end.y + 5.0, p.z))).is_empty())
+		if not roofed.is_empty():
+			here.assign(roofed)
 		if here.is_empty():
 			print("no floor found in the room at ", r.at)
 		for p in here:
@@ -830,8 +916,12 @@ var _held := "dray_no20"
 
 
 func _plan_person(what: String, sets: Array, still: bool) -> void:
-	var body := what.get_slice(":", 0)
+	var body := what.get_slice(":", 0).get_slice("@", 0)
+	var who := what.get_slice(":", 0).get_slice("@", 1) if "@" in what else ""          # whose face: a name, or a number for a passer-by
 	var wear := what.get_slice(":", 1) if ":" in what else "work"
+	var jacket := wear if wear.begins_with("jacket_") else ""        # one earned by teaching, over the suit
+	if jacket != "":
+		wear = "suit_dray"
 	var rig: Node3D = load("res://character/person.tscn").instantiate()
 	rig.auto_update = false
 	rig.always_animate = true
@@ -845,11 +935,19 @@ func _plan_person(what: String, sets: Array, still: bool) -> void:
 		return
 	if armoured:
 		rig.set_covered(PackedStringArray(["plates", "pack", "helmet", "visor", "boots"]))      # the suit's own, as the game does
-		SuitLook.dress(rig, wear.get_slice("_", 0))
-		for slot in ArmourModel.SLOTS:
-			ArmourModel.wear(rig.get_skeleton(), ArmourModel.BONES, wear.get_slice("_", 0), wear.get_slice("_", 1), slot, [], 0.2, 0.05, body)
+		var sets_worn := wear.split("+")
+		SuitLook.dress(rig, sets_worn[0].get_slice("_", 0))
+		for i in ArmourModel.SLOTS.size():
+			var piece: String = sets_worn[i % sets_worn.size()]
+			ArmourModel.wear(rig.get_skeleton(), ArmourModel.BONES, piece.get_slice("_", 0), piece.get_slice("_", 1), ArmourModel.SLOTS[i], [], 0.2, 0.05, body)
+	elif jacket != "":
+		EarnedLooks.trim_suit(rig, body, true)
+		rig.set_covered(PackedStringArray(["plates"]))
+		EarnedLooks.wear(rig.get_skeleton(), body, [jacket], "jacket")
+	if who != "":
+		PersonFace.wear(rig, body, int(who) if who.is_valid_int() else who)
 	_person_at(rig, "stand")
-	var name := body + "_" + wear
+	var name := (body if who == "" else body + "_" + who) + "_" + (jacket if jacket != "" else wear)
 	_held = "dray_no20"
 	if what.get_slice_count(":") > 2:
 		_held = what.get_slice(":", 2)

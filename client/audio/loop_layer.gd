@@ -22,6 +22,7 @@ func _init(parent: Node, id: String, placed := false, rise := 0.25, fall := 0.4)
 		p.unit_size = maxf(item["radius"], 1.0)
 		p.max_distance = p.unit_size * 60.0
 		p.attenuation_filter_cutoff_hz = 9000.0
+		p.add_to_group(AudioDirector.PLACED)
 		player = p
 	else:
 		player = AudioStreamPlayer.new()
@@ -33,7 +34,9 @@ func _init(parent: Node, id: String, placed := false, rise := 0.25, fall := 0.4)
 
 func to(target: float, dt: float, pitch := 1.0) -> void:
 	level = move_toward(level, target, dt / (_rise if target > level else _fall))
-	if level <= SILENT:
+	if is_nan(level):
+		level = 0.0 # or it would never be a number again
+	if level <= SILENT or (player is AudioStreamPlayer3D and not player.global_transform.is_finite()):
 		if player.playing:
 			player.stop()
 		return

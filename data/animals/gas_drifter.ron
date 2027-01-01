@@ -11,6 +11,7 @@ Spec(
     pivot: 0.1,
     accel: 0.8,
     notice: 120.0,
+    seen: 4000.0,
     acts: { Vent: 4.0, Call: 3.6, Hurt: 1.2 },
     mind: Floater(spacing: 45.0, band: 60.0, flee_at: 160.0, vent_at: 70.0, drop: 90.0, wander: 1.5),
     scan_range: 900.0,

@@ -40,7 +40,9 @@ pub struct FootState {
     /// Hands on a hull or a rail, in zero-g.
     pub holding: bool,
     pub carrying: Option<EntityId>,
-    /// 1 for an empty-handed person in a skin suit; lower when loaded.
+    /// What they carry is heavy: no running, ladders or pulling up, and slow to float, swim and jump with.
+    pub laden: bool,
+    /// 1 for a healthy person in a skin suit; lower when hurt or in armour. A crate does not change it.
     pub speed_scale: f64,
     /// Speed at which the feet last hit the floor, for landing sounds and injuries. Zero on other ticks.
     pub landed_at: f64,
@@ -91,6 +93,7 @@ impl FootState {
             carrier: None,
             holding: false,
             carrying: None,
+            laden: false,
             speed_scale: 1.0,
             landed_at: 0.0,
         }

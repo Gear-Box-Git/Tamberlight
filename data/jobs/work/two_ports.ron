@@ -569,7 +569,7 @@
     ),
     "escort_the_medicine_ship": (
         title: "The medicine ship",
-        summary: "The Kind Regards has a hold full of medicine and no guns worth the name. Two raiders have been asking when she leaves.",
+        summary: "The Kind Regards has a hold full of medicine and no guns worth the name. Two raiders have been asking when she leaves, so bring a gunner.",
         work: Escort, grade: Skilled, trial: true, ships: ["tern"],
         client: "vantry.clinic", danger: High, from: "corrin.freight", to: "corrin.freight", pay: 3200, after: "escort_slow_and_steady",
         setup: [(tag: "freighter", what: "freighter", at: "corrin.freight"), (tag: "raider", what: "raider_ship", at: "corrin.freight", count: 2)],
@@ -635,7 +635,7 @@
     ),
     "soldier_the_long_watch": (
         title: "The long watch",
-        summary: "Three raiders mean to close the lane for good. The pay is better because the last ship did not come back.",
+        summary: "Three raiders mean to close the lane for good. Bring a gunner. The pay is better because the last ship did not come back.",
         work: HiredSoldier, grade: Skilled, trial: true, ships: ["tern"],
         client: "harbour_board", danger: High, from: "corrin.freight", to: "corrin.freight", pay: 3900, after: "soldier_hold_the_north_lane",
         setup: [(tag: "picket", what: "picket_post", at: "corrin.freight"), (tag: "raider", what: "raider_ship", at: "corrin.freight", count: 3)],

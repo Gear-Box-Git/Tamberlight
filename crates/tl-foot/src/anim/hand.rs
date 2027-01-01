@@ -35,6 +35,22 @@ impl Shape {
             v(0.96, -0.08, 0.28),
         ],
     };
+    /// Held up palm down and forgotten, as over a watch: the first finger nearly straight, the last well under, a little
+    /// air between them.
+    pub const HELD_UP: Self = Self {
+        fingers: [
+            [0.06, 0.34, 0.20],
+            [0.22, 0.50, 0.28],
+            [0.36, 0.64, 0.34],
+            [0.46, 0.72, 0.36],
+        ],
+        close: 0.5,
+        thumb: [
+            v(0.80, 0.50, 0.32),
+            v(0.93, 0.20, 0.30),
+            v(0.95, 0.02, 0.32),
+        ],
+    };
     /// A runner's: closed, but not tight.
     pub const RUNNER: Self = Self {
         fingers: [

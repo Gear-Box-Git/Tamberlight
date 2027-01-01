@@ -36,6 +36,11 @@ static func armed(s: Dictionary) -> bool:
 	return s.get("role") != null and (s["role"] != "Engineer" or s.get("turret") != null) and (not s["held"] or not hostile(s).is_empty())
 
 
+## Whether the power is this pilot's to set with one key. With an engineer at the fuses, it is theirs.
+static func sets_power(s: Dictionary) -> bool:
+	return s.get("role") == "Pilot" and not s.get("engineer", false)
+
+
 static func hostile(s: Dictionary) -> Array:
 	return s["contacts"].filter(func(c: Dictionary) -> bool: return c["raider"] and c["status"] == "Working")
 

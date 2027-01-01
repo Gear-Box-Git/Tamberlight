@@ -12,6 +12,8 @@ signal folded
 
 const SCREEN := Vector2(0.232, 0.145)
 const RIM := 0.007
+const LOW := 0.013 ## from the pin to the lower edge of the case
+const MODEL := preload("res://assets/gear/tool/slate.glb")
 const ANGLE_FOLDED := PI / 2
 const ANGLE_OPEN := -0.21
 const OPEN_S := 0.42
@@ -178,47 +180,21 @@ func send_event(e: InputEvent) -> bool:
 
 
 func _build() -> void:
-	var dark := _metal(Color("2a2d2e"), 0.55, 0.5)
-	var steel := _metal(Color("9a9da0"), 0.35, 0.85)
-	var worn := _metal(Color("6d7072"), 0.5, 0.75)
-	# Fixed to the arm: a base plate, two clamps and the orange clip.
-	_box(self, Vector3(0.150, 0.006, 0.050), Vector3(0, -0.012, 0), dark)
-	for x in [-0.058, 0.058]:
-		_box(self, Vector3(0.030, 0.020, 0.022), Vector3(x, -0.002, 0), worn)
-	var clip := _metal(Color("c8803c"), 0.6, 0.05)
-	_box(self, Vector3(0.011, 0.010, 0.044), Vector3(0.085, -0.008, 0.006), clip)
-	_box(self, Vector3(0.011, 0.007, 0.010), Vector3(0.085, -0.002, 0.024), clip)
-
-	_lid = Node3D.new()
-	add_child(_lid)
-	var bar := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.0065
-	cyl.bottom_radius = 0.0065
-	cyl.height = 0.150
-	cyl.radial_segments = 20
-	cyl.rings = 1
-	bar.mesh = cyl
-	bar.rotation.z = PI / 2
-	bar.material_override = steel
-	_lid.add_child(bar)
-	_box(_lid, Vector3(0.030, 0.017, 0.017), Vector3.ZERO, worn)
-	var low := 0.013 # the slate starts just above the bar
-	var mid := low + RIM + SCREEN.y / 2
-	var w := SCREEN.x + RIM * 2
-	var h := SCREEN.y + RIM * 2
-	_box(_lid, Vector3(w, h, 0.006), Vector3(0, mid, -0.004), dark)
-	_box(_lid, Vector3(0.030, 0.012, 0.007), Vector3(0, 0.009, -0.004), worn)
-	_box(_lid, Vector3(w, RIM, 0.011), Vector3(0, low + RIM / 2, -0.002), worn)
-	_box(_lid, Vector3(w, RIM, 0.011), Vector3(0, low + h - RIM / 2, -0.002), dark)
-	for s in [-1.0, 1.0]:
-		_box(_lid, Vector3(RIM * 0.9, h + 0.008, 0.013), Vector3(s * (w - RIM * 0.4) / 2, mid, -0.002), steel)
-	_box(_lid, Vector3(0.011, 0.004, 0.012), Vector3(0.02, low + h + 0.001, -0.002), steel)
+	# The model is made by art/gear/slate.py. What holds it on the arm is `SlateStraps`.
+	var model := MODEL.instantiate()
+	for part: String in ["yoke", "lid"]:
+		var n: MeshInstance3D = model.find_child(part, true, false)
+		n.owner = null
+		n.reparent(self, false)
+		for i in n.mesh.get_surface_count():
+			n.set_surface_override_material(i, GearLook.surface(n.mesh.surface_get_material(i).resource_name, [], 0.25, 0.05))
+	model.free()
+	_lid = get_node("lid")
 	_glass = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = SCREEN
 	_glass.mesh = q
-	_glass.position = Vector3(0, mid, 0.0)
+	_glass.position = Vector3(0, LOW + RIM + SCREEN.y / 2, 0.0)
 	_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glass.material_override = _screen_material()
 	_lid.add_child(_glass)
@@ -235,21 +211,3 @@ func _screen_material() -> Material:
 	else:
 		m.albedo_color = Color("1c2c2f")
 	return m
-
-
-static func _metal(c: Color, rough: float, metallic: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = rough
-	m.metallic = metallic
-	return m
-
-
-static func _box(parent: Node3D, dims: Vector3, at: Vector3, m: Material) -> void:
-	var i := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = dims
-	i.mesh = b
-	i.position = at
-	i.material_override = m
-	parent.add_child(i)

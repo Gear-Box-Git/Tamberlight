@@ -3,6 +3,7 @@
 //! Units: metres, seconds, kilograms, kelvin, radians. Money is whole credits.
 //! Axes: right-handed, +Y up, -Z forward (same as Godot).
 
+pub mod animal;
 pub mod fight;
 pub mod deal;
 pub mod frame;

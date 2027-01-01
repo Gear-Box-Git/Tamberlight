@@ -6,7 +6,7 @@
 //! both are the same. That makes an airlock out of any room with a door on each side, and it is why
 //! two doors of one never stand open together in vacuum.
 
-use crate::{cabin::{Cabin, CabinDoor, CabinDoors, Room}, scene::nearby};
+use crate::{cabin::{Cabin, CabinDoor, CabinDoors, Room}, ground_under, scene::nearby};
 use glam::DVec3;
 use tl_core::{Pose, Tick, Velocity};
 use tl_world::{Environment, World};
@@ -46,6 +46,8 @@ struct Cycle {
     /// The room being filled or emptied.
     room: usize,
     fill: bool,
+    /// Asked for twice: it does not wait for the pressure, only for the other doors of the room.
+    now: bool,
 }
 
 /// What became of asking for a door.
@@ -57,7 +59,7 @@ pub enum Asked {
     Waits,
     /// It was waiting, and is not any more.
     Stopped,
-    /// It would let the air out of a big room. Ask again soon to do it.
+    /// It would let the air out of a big room, or is dangerous. Ask again soon to do it.
     Warned,
 }
 
@@ -75,6 +77,17 @@ pub fn air_outside(world: &World, pose: &Pose, tick: Tick) -> f64 {
         })
     });
     if indoors { 1.0 } else { air }
+}
+
+/// Below this there is as good as no air outside.
+const SPACE: f64 = 0.1;
+/// A ship's lowest part is this far from the ground at least when people can float beside her, metres.
+const LOW: f64 = 20.0;
+
+/// Whether people can float beside a ship here: in space, and high over a moon with no air to speak of
+/// or above its air, where the jets of the suit carry them. `reach` is how far she reaches from her middle.
+pub fn can_float(world: &World, ship: &Pose, reach: f64, tick: Tick) -> bool {
+    air_outside(world, ship, tick) < SPACE && ground_under(world, ship, tick).is_none_or(|g| g.height > reach + LOW)
 }
 
 impl Air {
@@ -116,10 +129,16 @@ impl Air {
     }
 
     /// Someone uses a door. Other doors it needs shut start to shut. `outside` is from [`air_outside`].
-    pub fn ask(&mut self, cabin: &Cabin, doors: &mut CabinDoors, door: &CabinDoor, outside: f64) -> Asked {
+    /// A door to the outside opens without waiting for the pressure when asked for twice. With `risky` the
+    /// first ask for one only warns.
+    pub fn ask(&mut self, cabin: &Cabin, doors: &mut CabinDoors, door: &CabinDoor, outside: f64, risky: bool) -> Asked {
         if doors.heading(&door.name) > 0.0 {
             doors.set(&door.name, false);
             return Asked::Moves;
+        }
+        if let Some(c) = self.cycles.iter_mut().find(|c| c.door == door.name && door.is_outer()) {
+            c.now = true;
+            return Asked::Waits;
         }
         if self.cycles.iter().any(|c| c.door == door.name) {
             self.cycles.retain(|c| c.door != door.name);
@@ -127,7 +146,13 @@ impl Air {
         }
         let [a, b] = door.joins.each_ref().map(|r| place(cabin, r));
         let warned = self.warned.take().is_some_and(|(d, _)| d == door.name);
-        let level = |r: Option<usize>| r.map_or(outside, |i| self.rooms[i]);
+        if risky && door.is_outer() && !warned {
+            self.warned = Some((door.name.clone(), AGAIN));
+            return Asked::Warned;
+        }
+        // A room with a way out that is opening is as good as outside, whatever air it still has.
+        let ajar = |i: usize| others(cabin, i, "").any(|d| d.is_outer() && doors.heading(&d.name).max(doors.open(&d.name)) > SEALED);
+        let level = |r: Option<usize>| r.map_or(outside, |i| if ajar(i) { outside } else { self.rooms[i] });
         let (room, fill) = match (a, b) {
             _ if (level(a) - level(b)).abs() < NEAR => {
                 // Whoever was letting air in or out here has to ask again.
@@ -145,7 +170,7 @@ impl Air {
         }
         self.cycles.retain(|c| Some(c.room) != a && Some(c.room) != b);
         others(cabin, room, &door.name).for_each(|d| doors.set(&d.name, false));
-        self.cycles.push(Cycle { door: door.name.clone(), room, fill });
+        self.cycles.push(Cycle { door: door.name.clone(), room, fill, now: warned });
         Asked::Waits
     }
 
@@ -180,6 +205,10 @@ impl Air {
             let door = cabin.door(&c.door).expect("asked for by this door");
             let level = door.joins.iter().map(|r| place(cabin, r)).find(|r| *r != Some(c.room)).flatten().map_or(outside, |r| self.rooms[r]);
             let sealed = others(cabin, c.room, "").all(|d| doors.open(&d.name) <= SEALED);
+            if sealed && c.now {
+                doors.set(&c.door, true);
+                continue;
+            }
             if sealed {
                 let by = dt / time(&cabin.rooms[c.room]);
                 let p = &mut self.rooms[c.room];
@@ -243,7 +272,7 @@ mod tests {
             Self { cabin, doors: CabinDoors::default(), air: Air::new(cabin), outside, blocked: false }
         }
         fn ask(&mut self, door: &str) -> Asked {
-            self.air.ask(self.cabin, &mut self.doors, self.cabin.door(door).unwrap(), self.outside)
+            self.air.ask(self.cabin, &mut self.doors, self.cabin.door(door).unwrap(), self.outside, false)
         }
         fn run(&mut self, seconds: f64) {
             for _ in 0..(seconds / DT).round() as usize {
@@ -301,6 +330,26 @@ mod tests {
         s.ask("door_cargo");
         s.run(70.0);
         assert_eq!((s.doors.open("door_cargo"), s.room("hold")), (0.0, 1.0), "it fills again by itself");
+    }
+
+    #[test]
+    fn a_second_ask_opens_the_way_out_as_soon_as_the_room_is_shut_off() {
+        let mut s = Ship::new(0.0);
+        s.ask("door_airlock");
+        s.run(2.0);
+        assert_eq!((s.ask("door_side"), s.ask("door_side")), (Asked::Waits, Asked::Waits));
+        s.run(4.0);
+        assert!(s.doors.open("door_side") > 0.9 && s.doors.open("door_airlock") == 0.0 && s.room("airlock") < SAME && s.room("dockside") == 1.0);
+        // Never from the ship into the empty lock.
+        assert_eq!((s.ask("door_airlock"), s.ask("door_airlock")), (Asked::Waits, Asked::Stopped));
+        s.run(5.0);
+        assert_eq!(s.doors.heading("door_airlock"), 0.0);
+        // A risk is told of first, whatever the room.
+        let mut s = Ship::new(0.0);
+        let mut risk = || s.air.ask(s.cabin, &mut s.doors, s.cabin.door("door_side").unwrap(), 0.0, true);
+        assert_eq!((risk(), risk()), (Asked::Warned, Asked::Waits));
+        s.run(4.0);
+        assert!(s.doors.open("door_side") > 0.9);
     }
 
     #[test]

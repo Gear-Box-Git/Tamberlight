@@ -91,6 +91,11 @@ func _fit() -> void:
 		maker = voice
 
 
+## Whether something of her must be heard aboard. A ship with everything off is rightly silent.
+func is_humming() -> bool:
+	return _layers.values().any(func(l: LoopLayer) -> bool: return l.level > 0.1 and l.player is AudioStreamPlayer and l.player.playing)
+
+
 ## `nozzles` places the sound at the engines of that kind.
 func _layer(id: String, dt: float, level: float, pitch := 1.0, nozzles := &"") -> void:
 	if not _layers.has(id):
