@@ -54,7 +54,7 @@
         ],
     ),
     "treat": (
-        way: "Take the four cutters to Noor's clinic at the Harrow ice rig, up the stairs, in the house on the platform.",
+        way: "The four cutters are in Noor's clinic at the Harrow ice rig, up the stairs, in the house on the platform.",
         spot: (near: Place("harrow_ice_rig"), at: (-14.0, 8.0, -12.9), yaw: 180.0),
         heard: 6.0,
         people: [

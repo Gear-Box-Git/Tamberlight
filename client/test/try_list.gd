@@ -8,10 +8,14 @@ extends RefCounted
 ## says that it is not in this version yet.
 
 const ALL: Array[Dictionary] = [
-	{"title": "First delivery", "about": "The whole guided start, from your flat.", "asks": [["ship", "pad/5/0"], ["foot", "corrin_hangar/flat_1"]],
+	{"title": "Your first day", "about": "The arrivals hall at Corrin, where a new player chooses a job and the small ship that comes with it.", "asks": [["mend"], ["empty"], ["begin"]],
+		"then": "Choose a job, then follow the guide to your ship. Start this again to try another one."},
+	{"title": "First delivery", "about": "The courier's first job, from your flat and in the ship you have.", "asks": [["ship", "pad/5/0"], ["foot", "corrin_hangar/flat_1"]],
 		"then": "Take the job at the board in your hangar, then follow the guide. Begin a new test world to do it a second time."},
 	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
 		"then": "Call the tower, then land on the pad it gives you."},
+	{"title": "Calling your ship", "about": "In a hangar at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hangar/term_ship"]],
+		"then": "Use the ship desk to have her brought here, then watch her back in through the hangar door."},
 	{"title": "Coming down through the air", "about": "Above Oru's air at 900 metres a second.", "asks": [["mend"], ["ship", "flight/entry"]],
 		"then": "Shut the heat panels, keep the belly forward and slow down before the thick air."},
 	{"title": "Flying in a dust storm", "about": "Over the middle of Oru's storm.", "asks": [["mend"], ["ship", "flight/storm"]],
@@ -62,7 +66,7 @@ const ALL: Array[Dictionary] = [
 		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
 		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store. Fly off afterwards: Fly there in the same menu sets a course home, and the landing key takes you down beside it."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
-		"then": "Plot a crossing, line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
+		"then": "On your slate's Map page choose Full map and plot a crossing. Then line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
 	{"title": "Interdiction: hold your own", "about": "The same, with raiders near who will put a damper on you.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"], ["interdict", false]],
 		"then": "Plot a crossing and go. When the damper takes hold, steer to keep the flame in its ring until the minute is up. Or give up the crossing, and turn and fight."},
 	{"title": "Interdiction: stop a raider", "about": "In a Mastiff, eight kilometres behind a raider who is about to cross away.", "needs": "wick", "asks": [["mend"], ["empty"], ["ship", "flight/far"], ["model", "mastiff"], ["interdict", true]],
@@ -91,7 +95,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Walk up to a lane and press F to choose a gun. F there again sends the target out to 100 metres and changes guns. Your shots are counted on the screen beside you."},
 	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
-		"then": "Esc, Friends and party, Mentors, then ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
+		"then": "In the menu choose Friends and party, then Mentors, and ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
 	{"title": "Story: Second Place", "about": "A rival pilot who wants to beat you.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "second_place", ""]],
 		"then": "Vex and Fitz are in front of you at the race office. Talk to Vex, then fly the canyon."},
@@ -133,8 +137,8 @@ const ALL: Array[Dictionary] = [
 
 ## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
 static func context_after(asks: Array) -> String:
-	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "ship", "model"])
-	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail"] else "pilot"
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "begin", "ship", "model"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail", "begin"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.
@@ -169,5 +173,6 @@ static func ask(a: Array) -> Dictionary:
 		"hour": value = {"type": "Hour", "value": a[1]}
 		"job": value = {"type": "Job", "key": a[1]}
 		"skip": value = "Skip"
+		"begin": value = "Begin"
 		"safe": value = {"type": "Safe", "on": a[1]}
 	return {"type": "Test", "value": value}

@@ -19,7 +19,7 @@
             objective: "Meet Sefa Marrow at Oda's Noodles",
             say: [
                 (lines: [
-                    (id: "mw_noodles_01", who: "oda", text: "You're here for the girl. Corner stool. She's ordered nothing for an hour, so I gave her soup."),
+                    (id: "mw_noodles_01", who: "oda", text: "You're here for the girl. End of the counter. She's ordered nothing for an hour, so I gave her soup."),
                     (id: "mw_noodles_02", who: "sefa", text: "You're the one from the board. Good. My mother's ship is five weeks late, and everyone has started saying 'was'."),
                     (id: "mw_noodles_03", who: "sefa", text: "She had three crew and food for eight weeks. She doesn't get lost. She makes the things people get lost without."),
                 ]),
@@ -105,12 +105,12 @@
             say: [
                 (lines: [
                     (id: "mw_hull_01", who: "sefa", text: "The hull's in one piece. That's good. Is that good? Tell me what you see. Exactly what you see."),
-                    (id: "mw_hull_02", who: "sefa", text: "Scorch marks on the engine bell and nowhere else. Somebody wanted her stopped. They didn't want her dead."),
-                    (id: "mw_hull_05", who: "sefa", text: "Her wick's cracked. Grey right through. She was lighting it to get away, and they hit her before it took."),
                 ]),
             ],
             done: [
                 (lines: [
+                    (id: "mw_hull_02", who: "sefa", text: "Scorch marks on the engine bell and nowhere else. Somebody wanted her stopped. They didn't want her dead."),
+                    (id: "mw_hull_05", who: "sefa", text: "Her wick's cracked. Grey right through. She was lighting it to get away, and they hit her before it took."),
                     (id: "mw_hull_03", who: "sefa", text: "Lifeboat gone. Sample rack empty. And a rubbing of old lettering, 'W5', folded in her chart like a bookmark."),
                     (id: "mw_hull_04", who: "sefa", text: "Only First Landing numbers its doors like that. There were five wings. Four are on the tour."),
                 ]),
@@ -133,11 +133,11 @@
             ],
             done: [
                 (lines: [
-                    (id: "mw_desk_03", who: "magda", text: "The client said 'gently'. I remember it because nobody ever says that. It was typed on very good paper."),
+                    (id: "mw_desk_03", who: "magda", text: "The client said 'gently'. Nobody ever says that. It was typed on very good paper. Her lifeboat came by later, leaking fuel, making for Burrow."),
                 ]),
             ],
             next: Choice("How do you get the rest out of Magda?", [
-                (id: "pay", text: "Pay her price for the paper itself.", to: Beat("burrow"), facts: ["has_letter"], regard: [("magda", 1)], money: (from: "player", to: "magda", credits: 1200)),
+                (id: "pay", text: "Pay 1200 credits for the paper itself.", to: Beat("burrow"), facts: ["has_letter"], regard: [("magda", 1)], money: (from: "player", to: "magda", credits: 1200)),
                 (id: "favour", text: "Offer her a favour, to be named later.", to: Beat("burrow"), facts: ["has_letter", "owes_magda"], regard: [("magda", 2), ("ilse", -1)]),
                 (id: "threat", text: "Tell her the marshals would love to know the way in.", to: Beat("burrow"), facts: ["no_letter"], regard: [("magda", -2)]),
             ]),
@@ -153,11 +153,11 @@
                 (lines: [
                     (id: "mw_burrow_01", who: "philippa", text: "Lifeboat? What lifeboat? That's not a lifeboat, that's a shed. Tilda, move the shed!"),
                     (id: "mw_burrow_02", who: "philippa", text: "Oh, sit down. You've got an honest face and she's run out of beans. Pump room. Knock twice."),
-                    (id: "mw_burrow_03", who: "ines", text: "Whoever you are, you walk like somebody carrying a lamp and not a gun. Come round slowly."),
                 ]),
             ],
             done: [
                 (lines: [
+                    (id: "mw_burrow_03", who: "ines", text: "Whoever you are, you walk like somebody carrying a lamp and not a gun. Come round slowly."),
                     (id: "mw_burrow_04", who: "ines", text: "All four of us are alive. If I use a radio, whoever sent that ship knows I'm breathing. How is she? How's Sefa?"),
                     (id: "mw_burrow_05", who: "sefa", text: "Mum? You absolute... Five weeks! I've had your soup bowl on the shelf for five weeks!"),
                     (id: "mw_burrow_06", who: "ines", text: "Sefa Louise Marrow. Shout at me later. There's a door I need you both to open."),
@@ -176,11 +176,11 @@
                 (lines: [
                     (id: "mw_dig_01", who: "ines", text: "Follow the old cable. Three nodes, then the door. The dust in here is older than anyone you've ever met."),
                     (id: "mw_dig_02", who: "ines", text: "The story says the roof came down on wing five. Look up when you get there. Tell me about the roof."),
-                    (id: "mw_dig_03", who: "sefa", text: "The roof's fine. The roof is completely fine."),
                 ]),
             ],
             done: [
                 (lines: [
+                    (id: "mw_dig_03", who: "sefa", text: "The roof's fine. The roof is completely fine."),
                     (id: "mw_dig_04", who: "ines", text: "Now look at the bolts. Which side are they on?"),
                 ]),
             ],
@@ -194,14 +194,11 @@
             minutes: 11,
             goal: (Scan, "wing_five_door", 1),
             objective: "Read what is written on the fifth door",
-            say: [
+            say: [],
+            done: [
                 (lines: [
                     (id: "mw_door_01", who: "sefa", text: "It's an order. It's dated. 'Air for four. God forgive me, I have counted it six times.' It's signed."),
                     (id: "mw_door_02", who: "sefa", text: "Aurel Corrin. There's a statue of him in the arrivals hall. I had my school photograph taken with it."),
-                ]),
-            ],
-            done: [
-                (lines: [
                     (id: "mw_door_03", who: "ines", text: "They scratched their names on the inside. All of them. Would you read them out? Somebody ought to."),
                     (id: "mw_door_04", who: "sefa", text: "The Ring takes its toll on every crate because he saved the colony. All of it. That's what the grant says."),
                 ]),

@@ -3,6 +3,7 @@
 (
     name: "Magpie",
     half: (12.5, 4.5, 17.5),
+    flaps: Some(((7.5, -1.95, 12.67), (4.3, 0.13, 1.08))), // the right one: middle and half size
     hull: 900.0,
     structure: 720.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -28,14 +29,14 @@
     doors: [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
     passages: [(3, 6)],
     bays: [
-        (part: Reactor, room: 0, at: (0.4, -0.5, 11.25), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
-        (part: Cooler, room: 0, at: (-1.5, -0.6, 9.6), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
-        (part: Shield, room: 0, at: (-1.4, -0.6, 11.2), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
-        (part: LongDrive, room: 0, at: (-0.95, -0.6, 12.7), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
-        (part: AirPlant, room: 4, at: (-1.9, -0.6, -8.4), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
-        (part: Scanner, room: 5, at: (1.0, -0.6, -13.2), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
-        (part: Engines, room: 0, at: (1.4, -0.5, 9.7), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
-        (part: Tanks, room: 1, at: (-2.28, -0.29, 7.4), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
+        (part: Reactor, room: 0, at: (0.75, -0.5, 11.4), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
+        (part: Cooler, room: 0, at: (-1.6, -0.6, 9.85), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
+        (part: Shield, room: 0, at: (-1.5, -0.6, 11.85), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
+        (part: LongDrive, room: 0, at: (-0.75, -0.6, 12.75), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
+        (part: AirPlant, room: 4, at: (-0.98, -0.7, -10.18), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
+        (part: Scanner, room: 5, at: (1.2, -0.6, -13.3), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
+        (part: Engines, room: 0, at: (1.45, -0.5, 10.15), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
+        (part: Tanks, room: 1, at: (-1.75, -0.7, 7.58), size: 2, fitted: (maker: Patchwork, grade: C, size: 2)),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -17.5), hp: 100.0, stops: 0.21, mass: 256.0, drag: 11.8),

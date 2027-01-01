@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying", "begin"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -85,6 +85,9 @@ var landing_itself := false
 ## Offers and jobs you hold. See README.md for the fields.
 var offers: Array = []
 var jobs: Array = []
+## What a new player with no ship can start as, until they pick: {"key", "title", "about", "ship", "maker",
+## "length" metres, "places" for crates, "seats", "ship_about", "job", "job_about", "pay"}. Empty means nothing to choose.
+var begin: Array = []
 var money: Variant = null
 var money_log: Array = [] ## [{"text", "amount", "when"}], newest first
 var law := "" ## "clean"
@@ -118,6 +121,8 @@ var social := {}
 ## The stories, as crates/tl-client/src/tales.rs makes it: "open" once the server has them switched on,
 ## then "following", "seeking" and "stories".
 var story := {}
+## Your ships, a tl_core ShipNews "Yours": "port", and "ships" with the fields of `ShipCard`. Empty until asked for.
+var fleet := {}
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -145,6 +150,7 @@ func take(from: Dictionary) -> void:
 		match k:
 			"offers", "jobs": changed.emit("jobs")
 			"money", "money_log": changed.emit("money")
+			"begin": changed.emit("begin")
 			"crew": changed.emit("crew")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")
@@ -155,6 +161,7 @@ func take(from: Dictionary) -> void:
 			"making": changed.emit("making")
 			"social": changed.emit("social")
 			"story": changed.emit("story")
+			"fleet": changed.emit("fleet")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
 

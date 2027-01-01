@@ -122,13 +122,19 @@ fn scooping_counts_kilograms_and_pays() {
     g.tell_jobs(Fact::Left { ship, station: "vantry" });
     let before = g.jobs().ledger().credits(ANN);
     g.take_out();
-    for m in marks(def) {
+    let points = marks(def);
+    for m in &points[..3] {
         for _ in 0..310 {
             fly_to(&mut g, m.pose());
         }
     }
     assert_eq!(counts(&mut g), [200, 400]);
-    assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay);
+    assert_eq!(g.jobs().ledger().credits(ANN), before, "the Ring has to get its air first");
+    sit_down(&mut g, ship);
+    land(&mut g, ship, tl_world::body::CORRIN);
+    wait(&mut g, 6);
+    let fine = g.jobs().content().new_player.landing_fine; // nobody called the tower here
+    assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay - fine);
 }
 
 #[test]
@@ -168,7 +174,14 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         let mut g = open(&MemoryStorage::new(), 1_000);
         g.join(ANN, "Ann").unwrap();
         g.step(|_, _| Control::None);
+        g.move_person(ANN, marks[0].pose()); // a job in a hurry is taken where it starts
         let job = accept(&mut g, def);
+        // A new player's first job begins with the flight there.
+        if g.jobs().content().begun_with(def).is_some() {
+            let ship = g.jobs().player(ANN).unwrap().first_ship;
+            g.tell_jobs(Fact::Sat { who: ANN, ship });
+            g.tell_jobs(Fact::Landed { ship, station: "vantry" });
+        }
         let before = g.jobs().ledger().credits(ANN);
         for (i, m) in marks.iter().enumerate() {
             let there = m.pose();
@@ -411,4 +424,30 @@ fn a_case_is_solved_from_what_was_found_out() {
         assert_eq!(g.jobs().ledger().credits(ANN) - before, all.jobs[def].pay * i64::from(100 - loses) / 100);
     }
     assert!(picked.len() > 2, "the same one every time: {picked:?}");
+}
+
+/// Whoever runs out of time hears so, before the job goes from their list.
+#[test]
+fn a_job_out_of_time_says_why_it_is_over() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk, 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    let job = accept(&mut g, "courier_blood_run");
+    let card = |g: &mut G| {
+        g.take_out();
+        g.request(ANN, TxId(rand::random()), Action::ListJobs).unwrap();
+        g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Event(GameEvent::Jobs { active, .. }) = m { active.into_iter().next() } else { None }).unwrap()
+    };
+    let first = card(&mut g);
+    assert_eq!((first.late_in, first.ends_in), (None, Some(32 * 60)));
+    g.set_now(1_000 + 31 * 60);
+    assert_eq!(card(&mut g).ends_in, Some(60));
+    g.set_now(1_000 + 32 * 60);
+    for _ in 0..300 {
+        g.step(|_, _| Control::None);
+    }
+    let said: Vec<_> = g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(e @ (GameEvent::JobLost { .. } | GameEvent::Jobs { .. })) = m { Some(e) } else { None }).collect();
+    assert_eq!(said[0], GameEvent::JobLost { job, why: tl_core::msg::JobLoss::TimeUp });
+    assert!(matches!(&said[1], GameEvent::Jobs { active, .. } if active.is_empty()));
 }

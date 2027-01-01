@@ -13,7 +13,9 @@ const SCREENS := {
 	"credits": preload("res://ui/screens/credits_screen.gd"),
 	"map": preload("res://ui/screens/map_screen.gd"),
 	"jobs": preload("res://ui/screens/jobs_screen.gd"),
+	"begin": preload("res://ui/screens/begin_screen.gd"),
 	"trade": preload("res://ui/screens/trade_screen.gd"),
+	"ships": preload("res://ui/screens/ships_screen.gd"),
 	"yard": preload("res://ui/screens/yard_screen.gd"),
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
@@ -70,7 +72,11 @@ var _backdrop: ColorRect
 var _trail: Array[String] = [] # screens to return to
 var _player := "Pilot"
 var _joining := false
+var _untold: Array = [] ## how the joining goes, [words, tone], for when a screen that can say it is up again
+var _wrist_page := "" ## the page the flat wrist was on, to come back to
 var _chatting := false
+var _beginning := false # there was a first job to choose, as last heard
+var _begin_waits := false # it could not come up yet, because something else was open
 var _shown_frame := -1 # focus moving by itself as a screen opens makes no sound
 
 
@@ -375,6 +381,8 @@ func open(name: String, page := "") -> void:
 	if name == "controls":
 		open("settings", "keys")
 		return
+	if name == "jobs" and not state.begin.is_empty():
+		name = "begin" # no other work before the first
 	if name == "crew":
 		open("wrist", "Crew")
 		return
@@ -399,13 +407,16 @@ func open(name: String, page := "") -> void:
 func close() -> void:
 	if screen_name == "title":
 		return
-	if _joining:
+	if _joining and screen_name == "servers": # the settings can be looked at while a game starts
 		_give_up()
 	if not _trail.is_empty():
-		_show(_trail.pop_back(), "")
+		var before: String = _trail.pop_back()
+		_show(before, _wrist_page if before == "wrist" else "")
 	elif state.connected:
 		_drop()
 		_settle()
+		if _begin_waits:
+			_offer_begin()
 	else:
 		_show("title", "")
 
@@ -414,6 +425,8 @@ func close_all() -> void:
 	_trail.clear()
 	_drop()
 	_settle()
+	if _begin_waits and state.connected:
+		_offer_begin()
 
 
 ## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
@@ -495,10 +508,14 @@ func _show(name: String, page: String) -> void:
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
 	if name == "settings" and page != "":
 		screen.open_page(page)
+	if not _untold.is_empty():
+		_say(_untold[0], _untold[1])
 	_settle()
 
 
 func _drop() -> void:
+	if screen is UiWristFlat:
+		_wrist_page = screen.apps.app
 	if screen != null:
 		remove_child(screen)
 		screen.queue_free()
@@ -541,11 +558,15 @@ func _on_state(part: String) -> void:
 		"connected":
 			if state.connected:
 				_joining = false
+				_untold = []
 				close_all()
+				_offer_begin()
 				if state.testing:
 					state.notice.emit("Test world. %s opens the test menu" % UiBindings.shared().glyph("test_menu", controls.device), "")
 			else:
 				_trail.clear()
+				state.begin = [] # the next world says for itself
+				_beginning = false
 				var lost := not _joining
 				_show("title", "")
 				if lost:
@@ -557,6 +578,11 @@ func _on_state(part: String) -> void:
 				screen.first_ask()
 		"context":
 			_settle()
+		"begin":
+			if state.begin.is_empty():
+				_beginning = false
+			elif not _beginning and state.connected:
+				_offer_begin()
 		"deals":
 			# Both sides said yes, so the table comes up by itself, and goes when it is over.
 			var trading: bool = not state.deals.get("swap", {}).is_empty()
@@ -568,8 +594,19 @@ func _on_state(part: String) -> void:
 		"terminal":
 			if state.terminal in ["jobs", "map"]:
 				open(state.terminal)
-			elif state.terminal == "" and screen_name in ["jobs", "map"] and _trail.is_empty():
+			elif state.terminal == "" and screen_name in ["jobs", "map", "begin"] and _trail.is_empty():
 				close_all()
+
+
+## A new player's choice comes up by itself, once, as soon as nothing else is open.
+func _offer_begin() -> void:
+	_begin_waits = not state.begin.is_empty()
+	if not _begin_waits:
+		return
+	_beginning = true
+	if screen == null and not _chatting and not (slate != null and slate.raised()):
+		_begin_waits = false
+		open("begin")
 
 
 func _join(address: String, player: String) -> void:
@@ -608,12 +645,15 @@ func join_failed(why: String) -> void:
 
 
 func _say(text: String, tone := "") -> void:
-	if screen != null and screen.has_method("show_status"):
+	var heard := screen != null and screen.has_method("show_status")
+	if heard:
 		screen.show_status(text, tone)
+	_untold = [] if heard and not _joining else [text, tone]
 
 
 func _give_up() -> void:
 	_joining = false
+	_untold = []
 	if link.game != null and link.game.has_method("leave"):
 		link.game.call("leave")
 

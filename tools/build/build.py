@@ -116,7 +116,9 @@ def needs_no_runtime(program: Path):
 def pack_pictures():
     """Godot unpacks the pictures inside ship and cargo models, with import settings that git does not hold. Makes
     sure each is stored compressed on the graphics card (a quarter of the memory or less, and faster to draw),
-    and with the best compression for the ship that players live in. True if Godot must import again."""
+    and with the best compression for the ship that players live in. Pictures of bumps get the kind made for them:
+    the plain kind rounds gentle bumps off in squares, which show as blotches where a lamp shines on polished wood.
+    True if Godot must import again."""
     changed = 0
     for f in CLIENT.glob("assets/*/*/*.jpg.import"):
         old = f.read_text("utf-8")
@@ -125,6 +127,8 @@ def pack_pictures():
         new = old.replace("compress/mode=0", "compress/mode=2")
         if f.parent.name == "tern":  # BC7 takes 50 times as long to make as BC1, so not for every ship
             new = new.replace("compress/high_quality=false", "compress/high_quality=true")
+        elif f.name.endswith("_nrm.jpg.import"):
+            new = new.replace("compress/normal_map=0", "compress/normal_map=1")
         if new != old:
             f.write_text(new, "utf-8")
             changed += 1
@@ -279,6 +283,7 @@ def main():
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/first_day.gd"], 180, "FIRST DAY OK", fresh_player())
             for path in live:
                 script(path, seconds=300)
         if a.part != "live":
@@ -375,4 +380,5 @@ def main():
         subprocess.run([g, "--path", str(CLIENT)], check=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

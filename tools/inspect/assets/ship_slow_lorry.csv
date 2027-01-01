@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/slow_lorry/slow_lorry_out_lod0.glb,103230,7,5,0,0,no,,,,
+outside,ships/slow_lorry/slow_lorry_out_lod0.glb,103230,7,5,0,0,yes,/mnt/project-files/checks/ships_rebuilt/slow_lorry.jpg,"three sides from above and below, a walk round, and underneath (PR 308)",,
 outside from afar 1,ships/slow_lorry/slow_lorry_out_lod1.glb,33530,,,,,no,,,,
 outside from afar 2,ships/slow_lorry/slow_lorry_out_lod2.glb,6854,,,,,no,,,,
-"inside, whole",ships/slow_lorry/slow_lorry_in.glb,267806,0,0,0,0,no,,,,
+"inside, whole",ships/slow_lorry/slow_lorry_in.glb,267806,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/slow_lorry.jpg,"every room, four ways, floor and ceiling (PR 308) | doors and moving parts shut, half, open (PR 308) | no power, alarm (PR 308)","no alarm lamps, so an alarm changes nothing",
 hold,ships/slow_lorry/slow_lorry_in.glb,,2,2,0,0,no,,,,
 suit_room,ships/slow_lorry/slow_lorry_in.glb,,0,1,0,0,no,,,,
 stair,ships/slow_lorry/slow_lorry_in.glb,,1,2,0,0,no,,,,

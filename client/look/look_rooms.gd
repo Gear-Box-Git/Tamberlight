@@ -14,10 +14,16 @@ var place: Place
 
 var _air: Array[Dictionary] = []  # box, thick, tint, room
 var _fog: Array[FogVolume] = []
+var _points := PackedVector3Array()  # where people go
+var _all := AABB()  # round all of those
 
 
 func fit(where: Place) -> void:
 	place = where
+	for p: Dictionary in place.points():
+		var at := Place._v(p.at)
+		_all = _all.expand(at) if not _points.is_empty() else AABB(at, Vector3.ZERO)
+		_points.append(at)
 	for p: Dictionary in place.data.probes:
 		var size := Place._v(p.size)
 		var box := AABB(Place._v(p.at) - size * 0.5, size)
@@ -40,6 +46,17 @@ func fit(where: Place) -> void:
 func show_air(on: bool) -> void:
 	for f in _fog:
 		f.visible = on
+
+
+## Metres to the nearest spot where people go, or INF from further than `far`.
+func near_people(eye: Vector3, far: float) -> float:
+	var at := global_transform.affine_inverse() * eye
+	if _points.is_empty() or not is_visible_in_tree() or not _all.grow(far).has_point(at):
+		return INF
+	var best := INF
+	for p in _points:
+		best = minf(best, at.distance_squared_to(p))
+	return sqrt(best)
 
 
 func look_from(eye: Vector3) -> void:

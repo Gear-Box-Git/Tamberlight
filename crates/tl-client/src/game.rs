@@ -50,9 +50,12 @@ pub struct Game {
     previews: Vec<String>,
     /// Those that are on in the world being played.
     switched_on: Vec<String>,
-    /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
+    /// New players in a world started here begin in the pilot's seat of a Tern. For checks and pictures.
     #[var]
     start_seated: bool,
+    /// The same, but they begin in the flat beside her.
+    #[var]
+    start_at_home: bool,
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
@@ -801,6 +804,12 @@ impl Game {
         self.show_marks(seat.unwrap_or(me.id), &mut v);
         self.damping.borrow().mark(&self.view, &mut v);
         let job = self.jobs.bound_for().and_then(|key| nav::port(&self.view, key));
+        // A step at the other port comes first, wherever the job itself goes.
+        let elsewhere = self.jobs.done_at().and_then(|key| nav::port(&self.view, key)).filter(|b| nav::is_abroad(&self.view, me.id, *b));
+        if let Some(name) = elsewhere.and_then(|b| self.view.name(b)) {
+            Jobs::first_fly_to(name, &mut v);
+        }
+        let job = elsewhere.or(job);
         nav::mark_the_way(&self.view, seat.unwrap_or(me.id), self.chosen, job, &mut v);
         v["destination"] = self.chosen.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
         v["mine"] = self.mine.show(&self.view, me.id).unwrap_or_else(|| json!({}));
@@ -823,7 +832,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, at_home: self.start_at_home, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -1092,7 +1101,9 @@ impl Game {
             self.own_ship = None;
         }
         if let Some(p) = &mut self.flying {
-            p.sees(self.ships.others(p.ship(), &self.view));
+            let others = self.ships.others(p.ship(), &self.view);
+            self.buildings.doors.2.clone_from(&others);
+            p.sees(others);
         }
         if self.flying.as_ref().map(Pilot::ship) != ship {
             if let Some(old) = self.flying.take() {

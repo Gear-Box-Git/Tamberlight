@@ -35,6 +35,9 @@ struct Told {
     fresh: bool,
 }
 
+/// The gates, markers and ships of jobs are all nearer to their port than this, metres.
+const ABROAD: f64 = 60_000.0;
+
 /// Nobody walks further than this from the middle of a town or station, metres.
 const ON_FOOT: f64 = 2_000.0;
 
@@ -232,6 +235,12 @@ pub fn is_far(view: &View, subject: EntityId, body: u16) -> bool {
     away.is_some_and(|d| d > ON_FOOT)
 }
 
+/// Whether a place is further off than anything its jobs do around it, so that the next step is the flight there.
+pub fn is_abroad(view: &View, subject: EntityId, body: u16) -> bool {
+    let away = view.pose(subject).and_then(|p| view.seen_from(p, FrameId::Body(body))).map(|p| p.pos.length());
+    away.is_some_and(|d| d > ABROAD)
+}
+
 /// Every town, outpost and station there is, for the map.
 pub fn places(view: &View) -> Value {
     view.bodies().iter().filter(|b| matches!(b.kind, Kind::Site | Kind::Station) && b.id != body::CORRIN_RIM).filter_map(|b| place(view, b.id)).collect()
@@ -325,11 +334,20 @@ fn surface(kind: Kind, radius: f64) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use glam::DQuat;
     use tl_core::msg::EntityState;
     use tl_core::Velocity;
+
+    /// Whether the outposts are there is one switch for the whole program, and tests run side by side. Hold on to what
+    /// this gives for as long as it matters.
+    pub fn outposts(open: bool) -> std::sync::MutexGuard<'static, ()> {
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let held = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        tl_world::set_outposts(open);
+        held
+    }
 
     fn ship_at(frame: u16, pos: DVec3) -> View {
         let mut v = View::default();
@@ -348,6 +366,7 @@ mod tests {
 
     #[test]
     fn names_the_place_and_marks_the_rest() {
+        let _held = outposts(false);
         let out = shown(&Nav::default(), &ship_at(body::CORRIN, DVec3::Z * 700.0));
         assert_eq!((&out["place"], &out["here"]), (&json!("Corrin Ring"), &json!("corrin")));
         let names: Vec<_> = out["markers"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
@@ -375,7 +394,7 @@ mod tests {
     /// Five stations are nearer to Corrin than Oru is, and a player who had set a course to Oru saw no mark for it.
     #[test]
     fn where_you_are_going_is_marked_however_far() {
-        tl_world::set_outposts(true);
+        let _held = outposts(true);
         let v = ship_at(body::CORRIN, DVec3::Z * 15_000.0);
         let seen = |job: Option<&str>, course: &str| {
             let mut out = shown(&Nav::default(), &v);

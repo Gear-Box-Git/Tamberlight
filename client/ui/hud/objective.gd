@@ -3,13 +3,14 @@ extends VBoxContainer
 ## Your mission, top right: its name, what to do now, and the key that opens the rest.
 
 const FLASH_S := 6.0
-## What stays when room is short: the heading, a gap and the mission's name.
-const FIXED := 3
+## What stays when room is short: the heading, a gap, the mission's name and its clock.
+const FIXED := 4
 
 var controls: UiControls
 var _seen := {"title": null}
 var _flash := 0.0
 var _head: UiMissionHead
+var _time: Label
 
 
 static func make(c: UiControls = null) -> UiObjective:
@@ -21,14 +22,27 @@ static func make(c: UiControls = null) -> UiObjective:
 
 
 func show_state(s: UiState) -> void:
-	visible = s.connected or str(s.objective.get("title", "")) != ""
-	if s.objective == _seen:
+	# Before the first job is chosen, choosing it is the only thing to do.
+	var now: Dictionary = s.objective.duplicate() if s.begin.is_empty() else {"title": "Choose your first job", "hint": "Open the job board to see the choices."}
+	visible = s.connected or str(now.get("title", "")) != ""
+	# The clock runs on without lighting the step up again.
+	var time := str(now["time"]) if now.get("time") else ""
+	now.erase("time")
+	now.get_or_add("title", "")
+	if now == _seen:
+		_tell_time(time)
 		return
 	# A new mission, or the next step of one, lights up for a moment.
-	_flash = FLASH_S if _seen["title"] != null and s.context != "menu" and str(s.objective.get("title", "")) != "" else 0.0
-	_seen = s.objective.duplicate(true)
-	_seen.get_or_add("title", "")
+	_flash = FLASH_S if _seen["title"] != null and s.context != "menu" and str(now["title"]) != "" else 0.0
+	_seen = now.duplicate(true)
 	_build()
+	_tell_time(time)
+
+
+func _tell_time(words: String) -> void:
+	if is_instance_valid(_time):
+		_time.text = words
+		_time.visible = words != ""
 
 
 func _process(dt: float) -> void:
@@ -45,6 +59,8 @@ func fit(height: float) -> void:
 	var steps := get_children().slice(FIXED)
 	var tall := {}
 	var total := _head.get_combined_minimum_size().y + 9.0 + UiHudDraw.wrapped_height(str(_seen["title"]), size.x, UiStyle.SIZE_ROW, true)
+	if _time.visible:
+		total += 3.0 + UiHudDraw.wrapped_height(_time.text, size.x, UiStyle.SIZE_BODY, true)
 	for c in steps:
 		tall[c] = 3.0 + UiHudDraw.wrapped_height(c.get_meta("text"), size.x - 17.0, UiStyle.SIZE_BODY, c.get_meta("now", false))
 		total += tall[c]
@@ -84,6 +100,9 @@ func _build() -> void:
 		return
 	add_child(UiKit.wrapped(title, "HudRow"))
 	get_child(-1).visible = title != ""
+	_time = UiKit.wrapped("", "HudBody")
+	_time.visible = false
+	add_child(_time)
 	var now := true # the first step that is not done
 	for step in _seen.get("steps", []):
 		var row := UiKit.hbox(8)
