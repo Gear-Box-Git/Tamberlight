@@ -12,7 +12,8 @@ const STILL := 0.45
 ## Between two puffs of drill dust. Ships and crates want theirs from the same few.
 const PUFF_MS := 600
 
-var state := {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false}
+var state := {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false, "back_s": 0}
+var _told := 0 # when, in ms
 var _stone := VfxKit.material("seam_rock", {"stone": preload("res://assets/places/tex/rock_a.jpg"), "noise": VfxKit.noise2()})
 var _crystal := StandardMaterial3D.new()
 var _lump: MeshInstance3D
@@ -38,6 +39,7 @@ func show_state(to: Dictionary) -> void:
 	if is_inside_tree():
 		_show_work(to)
 	state = to
+	_told = Time.get_ticks_msec()
 	var heat: float = state["heat"]
 	var gone: bool = state["gone"]
 	_spikes.visible = not gone
@@ -52,6 +54,11 @@ func show_state(to: Dictionary) -> void:
 	_glow.visible = glow > 0.02
 	_glow.light_color = heat_colour(heat)
 	_glow.light_energy = glow
+
+
+## Whole minutes until a worked out seam can be dug again, and never less than one.
+func minutes_left() -> int:
+	return maxi(1, ceili((state.get("back_s", 0) - (Time.get_ticks_msec() - _told) / 1000.0) / 60.0))
 
 
 ## Sparks where the cutter burns, dust from the drill, and a cloud of it when the rock gives way.

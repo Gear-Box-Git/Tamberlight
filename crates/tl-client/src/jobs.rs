@@ -170,8 +170,9 @@ impl Jobs {
             "group": group(d.work),
             "pay": c.pay,
             "danger": format!("{:?}", d.danger),
-            "can_take": true,
-            "why_not": "",
+            // The server's only note on an offer is why it cannot be taken.
+            "can_take": c.notes.is_empty(),
+            "why_not": c.notes.first().map_or("", String::as_str),
             "by_player": false,
             "guide": d.once,
             "off_record": d.illegal,
@@ -202,6 +203,8 @@ impl Jobs {
             "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
             "notes": c.notes,
+            // The person to stay near. Nobody has the id 0.
+            "guard": c.guard.map_or(0, |id| id.0),
         })
     }
 
@@ -313,7 +316,7 @@ mod tests {
     use super::*;
 
     fn card(id: u64, key: &str, stage: u8) -> JobCard {
-        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![], notes: vec![] }
+        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![], notes: vec![], guard: None }
     }
 
     #[test]

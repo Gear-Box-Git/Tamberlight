@@ -34,9 +34,12 @@ impl<S: Storage> Game<S> {
         let items = self.jobs.belongings(&mut parcel, who).map_err(|e| refusal("packing", e))?;
         // Where everything is now goes along, by the same records a restart would use.
         self.save();
+        // What traders have seen of prices is written down only now and then.
+        self.deals.iter_mut().try_for_each(|d| d.pack(&mut self.jobs, who)).map_err(|e| refusal("packing", e))?;
         let people: HashSet<String> = who.iter().flat_map(|a| [person_key(*a), account_key(*a)]).collect();
         let things: HashSet<String> = items.iter().map(|i| key(*i)).collect();
         let jobs: HashSet<String> = parcel.records.iter().filter(|r| r.0 == KIND_JOB).map(|r| r.1.clone()).collect();
+        let going: Vec<u64> = jobs.iter().filter_map(|j| j.parse().ok()).collect();
         let heaps: Vec<String> = who.iter().map(|a| format!("{}|", account_key(*a))).collect();
         let named = |names: &HashSet<String>, k: &str| names.contains(k);
         for (kinds, goes) in [
@@ -58,6 +61,8 @@ impl<S: Storage> Game<S> {
         }
         parcel.records.extend(self.fight.iter().flat_map(|f| who.iter().map(|a| f.papers(*a))));
         self.jobs.depart(&parcel).map_err(|e| refusal("leaving for another server", e))?;
+        self.marks.iter_mut().for_each(|m| going.iter().for_each(|j| m.gone(*j)));
+        self.cases.iter_mut().for_each(|c| going.iter().for_each(|j| c.gone(*j)));
         let gone: Vec<_> = self.ships.iter().filter(|(_, s)| items.contains(&s.item) || s.lent && who.contains(&s.owner)).map(|(id, _)| *id).collect();
         for ship in gone {
             self.end_loan(ship);
@@ -178,7 +183,10 @@ impl<S: Storage> Game<S> {
             taken.extend(under.chain(promised).map(|p| (i, p)));
         }
         let mut waiting = 0;
-        for (_, _, bytes) in parcel.records.iter_mut().filter(|r| r.0 == KIND_SHIP) {
+        // Ships in store stand nowhere, whatever was last saved of them.
+        let stored = tl_ledger::Place::Store(tl_jobs::SHIP_STORE.into());
+        let stored: HashSet<String> = parcel.holdings.iter().filter(|h| h.0.place == stored).filter_map(|h| if let Asset::Item(i) = h.1 { Some(key(i)) } else { None }).collect();
+        for (_, _, bytes) in parcel.records.iter_mut().filter(|r| r.0 == KIND_SHIP && !stored.contains(&r.1)) {
             let Ok(mut saved) = serde_json::from_slice::<SavedShip>(bytes) else { continue };
             let pose = saved.pose();
             let Some((i, pad)) = self.stations.iter().enumerate().find_map(|(i, s)| Some((i, s.pad_under(&self.world, &pose, self.tick)?))) else { continue };

@@ -206,6 +206,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["door"] = place.global_transform * Vector3(leaf[0], leaf[1], leaf[2])
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
+			elif p["name"].begins_with("term_ships"):
+				t["screen"] = "yard"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
@@ -285,6 +287,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Use the lift"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when _trade and p["name"].begins_with("term_ships"):
+			return "Look at ships for sale"
 		"terminal" when _is_pump(p["name"]):
 			return "Fill the ship's tank, up to 200 credits"
 		"terminal" when p["name"] == "term_base":
