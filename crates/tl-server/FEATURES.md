@@ -18,19 +18,19 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 ## Switching it on and off
 
-Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft` (which brings `trade` with it), `bases` (which brings `craft` and `trade`), `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own.
+Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own.
 
-`Preview::OPEN` lists those that are finished: `trade` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. The fighting jobs still wait for `combat`.
+`Preview::OPEN` lists those that are finished: `trade` and `bases` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. The fighting jobs still wait for `combat`.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
-### What bases and crafting still wait for
+### Bases and crafting
 
-The trip there, claiming, building, flying home and waking there all play through (`open_ground.rs` in `tests`, and the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`). Before `craft` and `bases` can be always on:
+Bases are on for everyone, with workshops that make materials. The trip there, claiming, building, flying home and waking there are played by `open_ground.rs` in `tests`, and by the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`. What is left:
 
-- `trade`, where the materials are bought, is on for everyone, so nothing else has to come first.
+- `craft` switches on guns, suits and ship parts of players' own making. They cannot be used without fighting, so it goes on with `fight` and `combat`.
 - Rover bays are marked `later` in `data/bases/modules.ron` and cannot be built until there are rovers.
-- Raiders do not come as people with guns. They take from stores while nobody is there, and a gun post lowers the chance. Nobody can defend a base in person yet.
+- Raiders do not come as people with guns. They take from stores while nobody is there, and a gun post lowers the chance.
 
 Something that must be known before the world is built, such as extra buildings, has to be passed to `Game::open` instead.
 

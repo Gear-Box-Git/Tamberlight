@@ -277,6 +277,11 @@ func _craft_screen() -> void:
 	s._choose("gun.patch_bucket")
 	check("plan" in s.why_not("gun.patch_bucket") and not _press(s, "do"), "no plan and no trust")
 	check(_press(s, "group:Materials"), "materials")
+	s.craft = Demo.craft().merged({"things": false}, true)
+	s.group = CraftScreen.REACH
+	s.refresh()
+	check(s.group == "Materials" and "mill_plate" in s.listed() and not _press(s, "group:Guns"), "where nobody fights there are only materials: %s" % [s.listed()])
+	s.craft = Demo.craft()
 	s._choose("mill_plate")
 	check(_press(s, "do") and asked[0].type == "Refine", "refine a batch")
 	asked.clear()

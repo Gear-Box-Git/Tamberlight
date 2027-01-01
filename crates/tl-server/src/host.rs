@@ -125,10 +125,6 @@ impl Host {
         if options.previews.contains(&Preview::Stories) {
             options.previews.insert(Preview::Outposts);
         }
-        // What they are made of is bought and sold, and earned with more than one delivery.
-        if options.previews.contains(&Preview::Bases) || options.previews.contains(&Preview::Craft) {
-            options.previews.insert(Preview::Trade);
-        }
         tl_world::set_outposts(options.previews.contains(&Preview::Outposts));
         let games = (0..shards).map(|n| open(&options, n, now)).collect::<Result<_, _>>()?;
         let mut games = Cluster::new(games, limits(options.players, shards));

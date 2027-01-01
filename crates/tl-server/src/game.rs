@@ -706,8 +706,13 @@ impl<S: Storage> Game<S> {
             Preview::Outposts => return Err(format!("{} is not in this version yet", preview.name())),
             Preview::Craft | Preview::Bases => {
                 // Bases bring workshops with them, whichever comes first.
-                let bases = preview == Preview::Bases || self.making.as_ref().is_some_and(|m| m.homes().is_some());
-                self.making = Some(Making::open(&mut self.jobs, self.now, self.tick, bases)?);
+                let things = preview == Preview::Craft || self.making.as_ref().is_some_and(|m| m.things);
+                if self.making.is_none() || preview == Preview::Bases {
+                    self.making = Some(Making::open(&mut self.jobs, self.now, self.tick, preview == Preview::Bases)?);
+                }
+                if let Some(m) = &mut self.making {
+                    m.things = things;
+                }
                 // Before ships that stand on their pads can fall.
                 self.stand_bases();
             }

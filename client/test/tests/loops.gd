@@ -1014,7 +1014,7 @@ func play_homestead() -> void:
 	say(ui.state.ship["fuel"] > 0.03, "back at the Ring with %s of the tank left" % ui.state.ship["fuel"])
 
 
-## What a new player in an ordinary world is told about a first base. Run it with `--preview=bases`.
+## What a new player in an ordinary world is told about a first base. 
 func play_ordinary() -> void:
 	await wait(3.0)
 	await press("menu")

@@ -453,9 +453,9 @@ fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
     server.close();
 }
 
-/// Trade is finished, so nobody has to ask for it: in new worlds, in ones saved before it, and online as alone.
+/// Trade and bases are finished, so nobody has to ask for them: in new worlds, in ones saved before it, and online as alone.
 #[test]
-fn every_world_has_trade_and_nothing_unfinished() {
+fn every_world_has_trade_and_bases_and_nothing_unfinished() {
     for (how, old) in [(vec![], true), (vec!["--solo"], false), (vec!["--preview", "trade"], false)] {
         let folder = Folder::new();
         let id = Identity::generate().unwrap();
@@ -476,7 +476,7 @@ fn every_world_has_trade_and_nothing_unfinished() {
             }
             assert!(Instant::now() < end, "{how:?}: {told:?}, shops open: {open}");
         }
-        assert_eq!(told.unwrap(), ["trade"], "{how:?}");
+        assert_eq!(told.unwrap(), ["trade", "bases"], "{how:?}");
         drop(me);
         server.close();
     }

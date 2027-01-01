@@ -265,6 +265,11 @@ impl Homes {
         Ok((body, pose(b).ok_or(Refusal::Invalid)?.pos))
     }
 
+    /// Whether someone owns a base, or is a guest at one.
+    pub(crate) fn belongs(&self, who: AccountId) -> bool {
+        self.bases.bases().any(|(id, _)| self.bases.friend(id, by(who)))
+    }
+
     /// Beds in the bases of someone's own: a number for each that stays the same, where, and the base's name.
     pub(crate) fn beds(&self, who: AccountId) -> Vec<(String, Pose, String)> {
         let r = self.bases.rules();

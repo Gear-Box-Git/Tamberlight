@@ -25,6 +25,7 @@ static func heard(was: Dictionary, news: Dictionary) -> Dictionary:
 		"Open":
 			out["open"] = true
 			out["bases"] = news["bases"]
+			out["things"] = news["things"]
 			if news["bases"]:
 				BaseModel.piece("tent")  # reads them all, while the screen is still dark and nobody sees it wait
 		"Bench": out["bench"] = news
@@ -111,7 +112,7 @@ static func craft(state: UiState) -> Dictionary:
 	var orders: Array = b["orders"].map(func(o: Dictionary) -> Dictionary:
 		return {"id": o["id"], "name": thing(o["what"]), "left": o["left"], "minutes": o["minutes"] + o["waits"], "quality": o["quality"]})
 	return {"bench": b["level"], "place": bench_place(state.making), "money": state.money if state.money != null else 0, "stock": stock(b["goods"]),
-		"known": _pairs(b["known"]), "trust": _pairs(b["trust"]), "orders": orders}
+		"known": _pairs(b["known"]), "trust": _pairs(b["trust"]), "orders": orders, "things": state.making.get("things", true)}
 
 
 static func where(card: Dictionary) -> String:

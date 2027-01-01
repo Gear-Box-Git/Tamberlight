@@ -5,8 +5,8 @@ use std::{collections::HashMap, path::Path};
 use tl_core::{msg::*, ship::PilotInput, AccountId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::{Content, ItemKind};
-use tl_ledger::{Ledger, MemoryStorage, Place};
-use tl_server::game::{Game, Start};
+use tl_ledger::{Asset, Entry, Holder, Ledger, MemoryStorage, Place, MINT};
+use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_sim::Own;
 
 const ANN: AccountId = AccountId(1000);
@@ -150,4 +150,16 @@ fn when_the_hangars_are_full_there_is_room_outside() {
     b.join(ANN, "Ann").unwrap();
     let nearest = others.iter().map(|o| place(&b, *o).pos.distance(place(&b, ANN).pos)).fold(f64::INFINITY, f64::min);
     assert!(nearest > 40.0, "{nearest}");
+}
+
+/// Bases are on in every world, so they must not keep everyone where they are: only those with something there.
+#[test]
+fn only_those_with_something_in_a_workshop_have_to_stay() {
+    let (_, mut a) = server(&[ANN, BOB]);
+    a.turn_on(Preview::Bases).unwrap();
+    wait(&mut a, 30);
+    assert_eq!((a.may_leave(&[ANN]), a.may_leave(&[BOB])), (Ok(()), Ok(())));
+    a.give(TxId(7), &Entry::transfer(Holder::wallet(MINT), Holder::new(ANN, Place::Store("works.corrin".into())), Asset::Bulk("resin".into()), 5));
+    assert_eq!((a.may_leave(&[ANN]), a.may_leave(&[BOB])), (Err(Refusal::NotAllowed), Ok(())));
+    assert!(a.pack(&[BOB], TxId(8), "b").is_ok());
 }

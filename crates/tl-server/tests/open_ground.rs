@@ -264,6 +264,7 @@ fn a_bed_in_a_base_wakes_its_owner() {
     g.join(ANN, "Ann").unwrap();
     fly(&mut g, 60, false);
     let (base, home) = settle(&mut g, DVec3::new(-0.1, 0.96, -0.25));
+    assert_eq!(g.may_leave(&[ANN]), Err(Refusal::NotAllowed), "her land is on this server");
     let store = g.making().unwrap().homes().unwrap().bases().holder(base).unwrap();
     for (n, (good, kg)) in [("hull_plate", 40), ("suit_cloth", 60)].into_iter().enumerate() {
         g.give(TxId(950 + n as u128), &Entry::transfer(Holder::wallet(MINT), store.clone(), Asset::Bulk(good.into()), kg));

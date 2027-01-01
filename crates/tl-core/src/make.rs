@@ -72,8 +72,9 @@ pub enum MakeAsk {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum MakeNews {
-    /// Workshops are switched on here, and perhaps bases. Sent on joining.
-    Open { bases: bool },
+    /// Workshops are switched on here, and perhaps bases. `things`: guns, suits and ship parts can be made too,
+    /// not only materials. Sent on joining.
+    Open { bases: bool, things: bool },
     Bench(BenchView),
     /// An order of yours is ready at this bench.
     Ready { bench: String, what: String },

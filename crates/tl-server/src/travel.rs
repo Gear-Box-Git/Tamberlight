@@ -49,8 +49,12 @@ impl<S: Storage> Game<S> {
     /// only looked at by [`Game::pack`].
     pub fn may_leave(&self, who: &[AccountId]) -> Result<(), Refusal> {
         // Each of the others saves something about a player by itself, which would stay behind.
-        let packed = [Preview::Combat, Preview::Outposts, Preview::Trade].map(Preview::name);
+        let packed = [Preview::Combat, Preview::Outposts, Preview::Trade, Preview::Bases].map(Preview::name);
         if self.previews.iter().any(|p| !packed.contains(&p.as_str())) {
+            return Err(Refusal::NotAllowed);
+        }
+        // Land does not move, and neither does what lies in a workshop.
+        if self.making.as_ref().is_some_and(|m| who.iter().any(|a| m.ties(&self.jobs, *a))) {
             return Err(Refusal::NotAllowed);
         }
         let theirs = |ship: EntityId| self.ships.get(&ship).is_some_and(|s| who.contains(&s.owner));

@@ -57,7 +57,7 @@
         (cost: [("hull_plate", 1600), ("fine_steel", 300)], minutes: 120, hp: 950, uses: 300, store: 45000, racks: 60),
         (cost: [("fine_steel", 1400), ("ceramic", 300)], minutes: 240, hp: 1200, uses: 400, store: 90000, racks: 100),
     ]),
-    (key: "workshop", name: "Workshop", line: "Benches for guns, suits and ship parts, and a bay for more drones", size: (2, 3), height: 5.0, sealed: true, order: 5, most: 1, levels: [
+    (key: "workshop", name: "Workshop", line: "A bench to make things at, and a bay for more drones", size: (2, 3), height: 5.0, sealed: true, order: 5, most: 1, levels: [
         (cost: [("hull_plate", 3000), ("fine_steel", 300), ("copper_wire", 150)], minutes: 120, hp: 650, uses: 5000, racks: 10, bench: 1),
         (cost: [("fine_steel", 1500), ("salvaged_circuits", 120), ("ceramic", 300)], minutes: 300, hp: 850, uses: 8000, racks: 16, bench: 2, drones: 1),
         (cost: [("fine_steel", 2800), ("salvaged_circuits", 300), ("ceramic", 900)], minutes: 720, hp: 1050, uses: 12000, racks: 24, bench: 3, drones: 2),
