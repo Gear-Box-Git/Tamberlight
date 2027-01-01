@@ -78,9 +78,11 @@ func _try(asks: Array) -> String:
 	for a: Array in asks:
 		Game.request(TryList.ask(a))
 	await _wait(1.5)
+	# A skip in time makes every player join again.
+	await _until(func() -> bool: return boot.ui.state.connected and not boot.ui.state.retrying, 20.0)
 	if not refused.is_empty():
 		return "refused, " + ", ".join(refused)
-	var want := "foot" if asks[-1][0] in ["foot", "story"] else "pilot"
+	var want := TryList.context_after(asks)
 	if boot.ui.state.context != want:
 		return "should be %s, is %s" % [want, boot.ui.state.context]
 	return "" if want == "pilot" or await _walks() else "cannot walk any way from here"
