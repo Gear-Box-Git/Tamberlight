@@ -205,6 +205,11 @@ impl Trip {
             let clear = |step: f64| window.clone().rev().find(|k| *k > i + 1 && beside(*k) && self.decks.straight(at, way[*k], step));
             // And having set off for one, on to it, not back to the line.
             goal = clear(0.25).or_else(|| clear(self.decks.step)).unwrap_or((i + 4).min(way.len() - 1)).max(goal);
+            // Caught on a post or a corner, it tries the planned way for half a second, which is clear of
+            // them, then the other again.
+            if stuck / 15 % 2 == 1 {
+                goal = (i + 2).min(way.len() - 1);
+            }
             let to = way[goal];
             if at.with_y(0.0).distance(last.with_y(0.0)) < 0.2 && (at.y - last.y).abs() < 0.6 {
                 return Ok(());
@@ -220,10 +225,12 @@ impl Trip {
                 self.open(d)?;
                 continue;
             }
-            self.step(Control::Foot(self.look((to - at).with_y(0.0).normalize_or_zero())));
+            // Wedged between a step and the top of a door, as in the Relay's, it stoops as anybody would.
+            let crouch = stuck > 45;
+            self.step(Control::Foot(FootInput { crouch, ..self.look((to - at).with_y(0.0).normalize_or_zero()) }));
             stuck = if at.distance(was) < 0.01 { stuck + 1 } else { 0 };
             was = at;
-            if stuck > 45 || self.seconds > late {
+            if stuck > 90 || self.seconds > late {
                 if std::env::var("FLEET").is_ok() {
                     println!("{i} of {:.2?}", &way[i.saturating_sub(12)..(i + 12).min(way.len())]);
                 }
