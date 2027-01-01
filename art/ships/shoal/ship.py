@@ -235,7 +235,7 @@ def probe(ship, x, s, z):
 def furnish(ship, ins):
     pipes = lambda *names: [R.dress(ship, n, .82, False) for n in names]
     R.whorl(ship, ins, "whorl", y(70), (D0, D1, D2), 1.25, 3.7)
-    for s in (63.6, 76.4):
+    for s in (66, 74):                                        # between the ribs
         for sx in (1, -1):
             R.stool(ship, sx*4.4, y(s), D0)
             R.stool(ship, sx*4.4, y(s), D1)
@@ -335,7 +335,7 @@ def furnish(ship, ins):
         was = w
     ship.solid((0, 69.3, D1+3.35), (4.6, .2, 6.0))
     for sx in (1, -1):
-        for s in (105.5, 108, 110.5):
+        for s in (106.6, 109.4):
             R.stool(ship, sx*3.7, y(s), D1)
         R.locker(ship, sx*2.1, y(104.34), D1, (0, 1, 0), .76, .46, 1.86)
     R.extinguisher(ship, 1.6, y(111.7), D1, (0, -1, 0))

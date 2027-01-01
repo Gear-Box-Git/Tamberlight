@@ -141,6 +141,7 @@
   {"name": "light_lobby", "pos": [0.6, -0.17, -5.9], "color": "#FFD9A8", "energy": 0.95, "range": 6, "group": "cabin", "fires": null},
   {"name": "light_stores", "pos": [0.0, -0.17, -9.2], "color": "#FFD9A8", "energy": 0.95, "range": 6, "group": "cabin", "fires": null},
   {"name": "light_bath", "pos": [-1.75, 2.53, 2.7], "color": "#FFD9A8", "energy": 0.6, "range": 4, "group": "cabin", "fires": null},
+  {"name": "light_helm_desk", "pos": [0.0, 1.248, -16.1306], "color": "#FFD9A8", "energy": 1.3, "range": 3, "group": "cabin", "fires": null},
   {"name": "light_suite", "pos": [0.0, 2.53, 4.4], "color": "#FFD9A8", "energy": 1.3, "range": 7, "group": "cabin", "fires": null},
   {"name": "light_dining", "pos": [0.0, 2.53, 0.8], "color": "#FFD9A8", "energy": 1.3, "range": 7, "group": "cabin", "fires": null},
   {"name": "light_dining_2", "pos": [0.0, 2.53, -2.9], "color": "#FFD9A8", "energy": 1.3, "range": 7, "group": "cabin", "fires": null},
