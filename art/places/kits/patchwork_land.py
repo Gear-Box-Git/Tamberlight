@@ -762,7 +762,7 @@ def pl_drift(m):
         r = 1 + 0.12 * math.sin(2 * t + a[0]) + 0.08 * math.sin(3 * t + a[1])
         x, z = 3.5 * r * d * math.cos(t), 2.0 * r * d * math.sin(t)
         lump = 0.10 * math.sin(1.9 * x + a[2]) * math.sin(2.3 * z + a[3]) + 0.05 * math.sin(4.1 * x - 2.2 * z + a[4])
-        return x + 0.5 * (1 - d) ** 2, 1.12 * (1 - d) ** 1.25 * (1 + 0.25 * math.cos(t + a[5])) + lump * d * (1 - d) * 4 - 0.12, z      # a soft crest and a long foot
+        return x + 0.9 * (1 - d * d), 1.0 * (1 - d * d) ** 2 + lump * (1 - d * d) - 0.12, z      # a soft crest and a long foot, steeper on the lee side
 
     q = Mesh().sheet("snow", lambda u, v: f(-u, v), 44, 14, color="#D8DFE6", both=False)
     for ps in q.parts["snow"]:
