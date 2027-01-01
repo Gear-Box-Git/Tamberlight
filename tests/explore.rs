@@ -901,6 +901,33 @@ fn nobody_climbs_out_of_a_shut_tern() {
     assert!(f.gone.is_empty(), "out after {}", f.path(&site, f.gone[0].1));
 }
 
+/// Between the basin and the toilet there was a pocket that people could hop into, and only a well aimed hop
+/// led out again. So whoever stands anywhere on the washroom's floor can leave without one.
+#[test]
+fn nobody_gets_stuck_in_the_terns_washroom() {
+    let c = tl_sim::cabin::cabin("tern").unwrap();
+    let mut site = Alone::cabin(c);
+    let room = c.rooms.iter().find(|r| r.name == "washroom").unwrap();
+    let mut starts: Vec<(usize, FootState)> = vec![];
+    for x in 0..=((room.max.x - room.min.x) / 0.1) as i32 {
+        for z in 1..((room.max.z - room.min.z) / 0.1) as i32 {
+            let s = standing(DVec3::new(room.min.x + f64::from(x) * 0.1, room.min.y + 0.02, room.min.z + f64::from(z) * 0.1));
+            let clear = site.overlap(0, &s) < 0.01;
+            starts.extend(clear.then(|| rest(&site, 0, s)).flatten().filter(|s| (s.pos.y - room.min.y).abs() < 0.1).map(|s| (0, s)));
+        }
+    }
+    assert!(starts.len() > 30, "only {} places to stand", starts.len());
+    // Half a metre past its doors is out.
+    (site.low, site.high) = (room.min + DVec3::new(0.0, 0.0, 0.5), room.max - DVec3::new(0.0, 0.0, 2.5));
+    let f = explore(&site, &starts, &How { outdoors: true, size: 0.1, thorough: false, most: 20_000 }, |_, _| false);
+    let out: Vec<u32> = f.gone.iter().map(|g| g.1).collect();
+    let free = f.back(&out, |m| !matches!(m, Move::Jump | Move::Leap));
+    let floor = |s: &FootState| (s.pos.y - room.min.y).abs() < 0.1;
+    let stuck: Vec<_> = f.states.iter().zip(&free).filter(|(s, free)| floor(s) && !**free).map(|(s, _)| format!("{:.2}", s.pos)).collect();
+    println!("{} places to stand, {} looked at", starts.len(), f.cells.len());
+    assert!(stuck.is_empty(), "no way out of the washroom without a hop from {}", stuck.join(", "));
+}
+
 #[test]
 #[ignore = "a survey of ships that are not in the game yet, by hand"]
 fn survey_ships() {
