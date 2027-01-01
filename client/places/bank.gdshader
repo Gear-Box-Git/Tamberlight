@@ -29,13 +29,13 @@ void fragment() {
 	vec4 r = seen(rock_close, at.xz) * w.y + seen(rock_close, at.zy) * w.x + seen(rock_close, at.xy) * w.z;
 	vec4 wide = texture(noise, at.xz / 37.0);
 	vec4 near = texture(noise, at.xz / 9.0 + 0.3);
-	float bare = smoothstep(0.56, 0.66, wide.r + (near.r - 0.5) * 0.5 + r.g * 0.25 - s.g * 0.15);
+	float bare = smoothstep(0.46, 0.78, wide.r + (near.r - 0.5) * 0.5 + r.g * 0.08 - s.g * 0.05);
 	vec4 g = mix(s, r, bare);
 	vec3 c = mix(mix(sand, sand_red, smoothstep(0.35, 0.65, near.g + wide.g - 0.35)), stones, bare);
-	ALBEDO = c * (1.0 + g.r * 0.9) * (0.82 + 0.36 * wide.r);
+	ALBEDO = c * (1.0 + clamp(g.r, -0.3, 0.08) * 0.5) * (0.82 + 0.36 * wide.r);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.25;
 	vec3 tilt = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	tilt = normalize(tilt - vec3(g.b, 0.0, g.a) * mix(0.9, 1.3, bare));
+	tilt = normalize(tilt - vec3(g.b, 0.0, g.a) * mix(0.45, 1.0, bare));
 	NORMAL = normalize((VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
 }

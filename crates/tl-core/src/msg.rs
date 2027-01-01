@@ -1,6 +1,7 @@
 //! What crosses the network. The client only asks; the server decides.
 
 use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::event::EventNews;
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -299,6 +300,8 @@ pub enum GameEvent {
     Local(LocalNews),
     Back(BackNews),
     Ships(ShipNews),
+    /// Shortages, strikes and the like, which everyone has a part in.
+    World(EventNews),
     /// To the wearer only.
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.

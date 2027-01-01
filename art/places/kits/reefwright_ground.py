@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from . import props
+from ..kit.drift import blown
 from ..kit.mesh import Mesh, align_y, rx, ry, smooth_path
 from ..kit.place import Kit
 from .reefwright import BONE, BONE_DIM, COPPER, INK, SHELL, UP, _mouth, _wave, bedding, blade, leaf, lozenge, oval, puck, rail, surf, thrift, vine
@@ -47,8 +48,9 @@ def solid_rim(m, P, at, deep, high):
         m.collide((deep, high, L + 0.02), (a0 + a1) / 2 - x * deep / 2 - [0, high / 2, 0], np.column_stack([x, [0, 1, 0], np.cross(x, [0, 1, 0])]))
 
 
-def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05, group=""):
-    """Flat grown ground with a soft edge, rx_ by rz_ metres from the middle."""
+def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="grown_floor", seed=1, wobble=0.05, group="", over=None, pad_z=None):
+    """Flat grown ground with a soft edge, rx_ by rz_ metres from the middle. `over` is what the wind has laid over that edge, see
+    kit/drift.py, but not where a pad at `pad_z` joins on. Without one it is laid `at` its own height, and runs in under its neighbour."""
     a = np.linspace(0, 360, 97)
     t = np.radians(a)
     k = 1 + wobble * _wave(np.minimum(t, 2 * math.pi - t) * 2, seed)
@@ -70,6 +72,10 @@ def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete
         half = [np.abs(out[np.sign(out[:, 0]) == s][np.argsort(np.abs(out[np.sign(out[:, 0]) == s, 2] - z))[:2], 0]).min() for z in (z0, z1) for s in (-1, 1)]
         w = max(1.0, min(half) - 0.3)
         m.collide((2 * w, 4, z1 - z0 + 0.02), at + [0, -2, (z0 + z1) / 2])
+    if over:
+        sand = blown(Mesh(), P[:-1:2, [0, 2]], seed, lap=0.5 if pad_z is None else 1.6,
+                     gaps=[] if pad_z is None else [(0, pad_z - 10, 17.5), (0, pad_z + 8, 17.5)], **over)
+        m.merge(sand, (0, at[1], 0))
     p.own_mesh(name, m, group=group)
 
 
@@ -273,7 +279,7 @@ def wing(m, w, h, r0, r1, lock, inner, roof=None):
         if not on:
             continue
         s = 1 if z == r1 else -1
-        cap, far, shape = (lambda x: 99.0), x1, body
+        cap, far, shape = (lambda x: top * max(1 - ((x - w / 2) / (x1 - w / 2)) ** (2 / q), 0) ** (q / 2)), x1, body
         if s < 0 and roof is not None:  # indoors the ear stays under the roof, falling evenly away from the door
             X = np.linspace(-w / 2 - 0.15, x1, 80)
             top_ = np.array([roof(x, z) for x in X]) - 0.05
@@ -296,7 +302,8 @@ def wing(m, w, h, r0, r1, lock, inner, roof=None):
             for f in (1, -1):
                 vine(m, SHELL, [(w / 2 + 0.25 + (x - w / 2 - 0.25) * 0.6, 0.0, z + f * 0.10), (w / 2 + 0.2 + (x - w / 2 - 0.2) * 0.85, min(h * 0.6, cap(x) - 0.4), z + f * 0.115), (x - 0.03, min(top * (1 - 0.10 * k ** 6), cap(x)) - 0.08, z + f * 0.09)], [0.03, 0.035, 0.025], 10, BONE_DIM)
         m.collide((far - w / 2, top, 0.24), ((far + w / 2) / 2, top / 2, z))
-        rail(m_ := Mesh(), w, h, 0.36, s)
+        bare = lambda x: x > far - 0.1 or cap(x) < h + 0.40        # the ear ends short of the rail here: hang it from the roof
+        rail(m_ := Mesh(), w, h, 0.36, s, lambda x: roof(x, z + s * 0.36) if s < 0 and roof is not None and bare(x) else None)
         m.merge(m_, (0, 0, z + s * 0.36))
 
 
@@ -329,7 +336,7 @@ def porch(p, name, a, r0, r1, w=2.0, h=2.4, axis=(0, 0, 0), lock=True, inner=Tru
     n *= np.sign(((np.array([0, h * 0.45]) - H) * n).sum(1))[:, None]
     for q in np.arange(r0 + 0.7, r1 - 0.3, 0.9):
         for mat, d, r, c in (("steel_dark", 0.004, 0.030, 0.5), ("screen_lit", 0.034, 0.016, 1.0)):
-            vine(m, mat, np.column_stack([H + n * d, np.full(33, q)])[1:-1], r, 9, c, exact=True)
+            vine(m, mat, np.column_stack([H + n * d, np.full(33, q)]), r, 9, c, exact=True)
     L = r1 - r0
     m.box("blue_grey", (w + 0.6, 0.1, L + 0.3), mid * [0, 0, 1] + [0, -0.045, 0], bevel=0, color=0.8)
     m.collide((w + 0.6, 0.3, L + 0.3), mid * [0, 0, 1] + [0, -0.15, 0])

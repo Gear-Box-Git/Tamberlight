@@ -94,5 +94,9 @@ name = "fleet"
 path = "../../tests/fleet.rs"
 
 [[test]]
+name = "fortune"
+path = "../../tests/fortune.rs"
+
+[[test]]
 name = "begin"
 path = "../../tests/begin.rs"

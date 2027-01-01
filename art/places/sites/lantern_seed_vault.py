@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
@@ -22,10 +23,10 @@ VW, VL, VZ = 10.0, 34.0, -2.0
 SW, SL, SZ = 9.0, 12.0, 21.0
 TOP, TX, TZ0, TZ1 = 7.4, 6.5, -21.0, 25.0         # flat top of the bank
 PAD_Z = 56.0
-SNOW = "#F2F6FA"
+SNOW = ld.SNOW
 
 
-def bank(m):
+def bank(m, turn):
     """Snow heaped over the vault, 13 m wide at the top and about 38 m at the foot."""
     g = np.random.default_rng(40)
     ph = g.random(8) * 6.28
@@ -39,11 +40,8 @@ def bank(m):
     def quad(x0, x1, z0, z1, nx, nz):
         fn = lambda u, v: (x0 + (x1 - x0) * u, h(x0 + (x1 - x0) * u, z0 + (z1 - z0) * v), z0 + (z1 - z0) * v)
         k = Mesh()
-        k.sheet("paint_white", fn, nx, nz, color=SNOW, both=False)
-        for ps in k.parts.values():
-            for _, n, *_r in ps:
-                n[n[:, 1] < 0] *= -1
-        m.merge(k)
+        k.sheet("blown_snow", fn, nx, nz, color=SNOW, both=False)
+        m.merge(drift.lay(k, turn))
 
     X, Z0 = TX + foot, TZ0 - foot
     quad(-X, X, Z0, TZ1 + 1.2, 46, 66)
@@ -82,10 +80,12 @@ def bank(m):
 def build():
     p = Place("lantern_seed_vault", [GARDEN, ld.KIT, STATION])
     m = Mesh()
-    m.box("paint_white", (40, 4, 74), (0, -2, 1), bevel=0, skip="-y", color=SNOW, solid=True)
-    ld.disc(m, "paint_white", 18, 24, -0.012, 4.0, SNOW, True, (0, 0, PAD_Z))
+    m.box("blown_snow", (40, 4, 74), (0, -2, 1), bevel=0, skip="-y", color=SNOW, solid=True)
+    drift.blown(m, [(-20, -36), (20, -36), (20, 38), (-20, 38)], 31, **drift.lie(p, drift.ICE))
+    ld.drift(m, [(18, PAD_Z)], 32, 0, **drift.lie(p, drift.ICE))
+    ld.disc(m, "blown_snow", 18, 24, -0.012, 4.0, SNOW, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
-    bank(m)
+    bank(m, drift.heading(p))
     # the vault: concrete barrel, ribbed, very tidy
     v = ld.tunnel(Mesh(), VW, VL, 2.2, 3.4, door_a=False, door_b=True, look="solid", bay=4.25)
     v.box("tile_white", (VW, 0.03, VL), (0, 0.015, 0), bevel=0, skip="-y", color="#C4CDD2")
@@ -173,7 +173,7 @@ def build():
     m.merge(q, (0, 0, 30.0))
     ld.swing(p, "door_vault", (0, 0.02, 15.288), 0, 2.0)
     ld.swing(p, "door_shelter", (0, 0.02, 27.088), 0, 1.4)
-    ld.swing(p, "door_storm", (0, 0.02, 33.088), 0, 1.6)
+    ld.swing(p, "door_storm", (0, 0.02, 33.15), 0, 1.6)
     p.light((0, 2.9, 30), "#FFE2B8", 1.6, 6, far=50)
     ld.sign(m, "SEED VAULT", 0.5, (0, 5.7, TZ1 + 1.829), w=5.2, sub="SHELTER INSIDE. NEVER LOCKED.")
     # steps up the bank to the beacon: a glass lantern anyone in a whiteout can walk towards
@@ -207,7 +207,7 @@ def build():
     for x, y in ((20.4, 0.0), (6.1, TOP - 0.03)):       # the foot and the head of the steps
         p.put("lg_lamp_post", (x, y, 12.6))
         p.light((x - 0.3, y + 2.75, 13.4), "#FFC98A", 3.2, 10, far=90)
-    m.box("concrete", (0.7, 0.45, 0.7), (20.4, -0.205, 12.6), bevel=0.03, solid=True)  # the ground falls away here
+    m.box("concrete", (0.7, 1.6, 0.7), (20.4, -0.78, 12.6), bevel=0.03, solid=True)  # the ground falls away here
     p.point("term_beacon", "terminal", b + [1.3, 0, 0], 1.5, label="Beacon")
     for z in range(5):
         for s in (-1, 1):

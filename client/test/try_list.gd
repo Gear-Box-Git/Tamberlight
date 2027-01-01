@@ -20,6 +20,8 @@ const ALL: Array[Dictionary] = [
 		"then": "Shut the heat panels, keep the belly forward and slow down before the thick air."},
 	{"title": "Flying in a dust storm", "about": "Over the middle of Oru's storm.", "asks": [["mend"], ["ship", "flight/storm"]],
 		"then": "Go down into the dust and see how she handles."},
+	{"title": "Ships coming and going", "about": "Parked at Vantry, with the port at work round you.", "needs": "life", "asks": [["mend"], ["ship", "pad/7/0"]],
+		"then": "Look from outside with V. Within a few minutes one comes down on a pad nearby or lifts off. Outside Corrin Ring they wait at moorings in space."},
 	{"title": "A long burn", "about": "Outside Corrin Ring with full tanks.", "asks": [["mend"], ["ship", "flight/near"]],
 		"then": "Open the map, set a course for Oru, open the heat panels and line up."},
 	{"title": "Trading", "about": "At Vantry's port desk with 50,000 credits and six crates of lampglass in the hold.", "needs": "trade",
@@ -28,6 +30,15 @@ const ALL: Array[Dictionary] = [
 	{"title": "Contracts", "about": "At Vantry's job board with money to post one.", "needs": "trade",
 		"asks": [["ship", "pad/7/0"], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
 		"then": "Take work from the board, or post a contract of your own."},
+	{"title": "Helping a town", "about": "Vantry is out of medicine and asks everybody for four tonnes. You have four aboard.", "needs": "life",
+		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "cold_medicine_tonne", 4], ["event", "relief"], ["foot", "vantry/term_port"]],
+		"then": "Listen, then read News on your wrist device. Sell the medicine at the desk and the town thanks you within ten seconds. Or sell nothing and start this again: then it has half a minute left, and ends badly."},
+	{"title": "A market evening", "about": "Vantry has too much of something and wants it carried off.", "needs": "life",
+		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["money", 50000], ["event", "market_evening"], ["foot", "vantry/term_port"]],
+		"then": "News on your wrist device says what to buy and how much. Buy it at the desk. Selling it back takes it off the count again."},
+	{"title": "A strike", "about": "Vantry has put down its tools and wants tea and coffee before it talks.", "needs": "life",
+		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "tea_and_coffee_tonne", 4], ["event", "strike"], ["foot", "vantry/term_port"]],
+		"then": "Sell the tea at the desk, then ask people in the street what they think."},
 	{"title": "Mining", "about": "In the cutting beside Vantry's pad 2.", "needs": "trade", "file": "res://boot/tool_choice.gd",
 		"asks": [["ship", "pad/7/1"], ["foot", "vantry/seam_1"]],
 		"then": "Take out the drill to test a seam, warm it with the cutter until it glows, then crack it with the drill."},
@@ -173,6 +184,7 @@ static func ask(a: Array) -> Dictionary:
 	match a[0]:
 		"foot", "ship": value = {"type": "Go", "to": a[1], "ship": a[0] == "ship"}
 		"model": value = {"type": "Ship", "model": a[1]}
+		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}

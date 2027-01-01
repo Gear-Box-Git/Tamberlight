@@ -1,0 +1,38 @@
+// The work an event puts on the boards while it is on, once for each player. One job is made from a form for
+// each port and each of its goods, called `<kind>_<place>_<good>`, such as `relief_vantry_food`. An event is
+// only ever about a good that has a job here. {place} is where the event is, {other} the other port, {good}
+// the good and {tonnes} how much of it. Explained in crates/tl-jobs/src/rush.rs.
+(
+    ports: [
+        (place: "vantry", name: "Vantry", site: "vantry.pad", client: "vantry.council"),
+        (place: "corrin_ring", name: "Corrin Ring", site: "corrin.freight", client: "harbour_board"),
+    ],
+    // A load costs about this much, and weighs so many tonnes at least and at most.
+    load: (worth: 1500, least: 2, most: 8),
+    forms: {
+        "relief": (
+            way: In, pay: 900,
+            goods: ["drinking_water", "food", "cold_medicine", "tea_and_coffee"],
+            title: "{good} for {place}",
+            summary: "{place} is running out of {good} and has asked everybody for help. Buy {tonnes} tonnes at {other}, bring them over and sell them at the port.",
+        ),
+        "standstill": (
+            way: In, pay: 900,
+            goods: ["core_ice", "hull_plate", "ondra_fuel", "salvaged_circuits", "ondra_gas"],
+            title: "{good} for idle hands at {place}",
+            summary: "People at {place} are standing about for want of {good}. Buy {tonnes} tonnes at {other} and sell them at the port, and they can get on.",
+        ),
+        "market_evening": (
+            way: Out, pay: 700,
+            goods: ["drinking_water", "food", "cold_medicine", "tea_and_coffee", "core_ice", "hull_plate", "ondra_fuel", "salvaged_circuits", "ondra_gas"],
+            title: "{good} from {place}'s market",
+            summary: "{place} has more {good} than it has shelves, and wants it gone. Buy {tonnes} tonnes at the market there and sell them at {other}.",
+        ),
+        "strike": (
+            way: In, pay: 900,
+            goods: ["tea_and_coffee"],
+            title: "{good} for the strike at {place}",
+            summary: "Nobody at {place} is working, and nobody is talking either. Buy {tonnes} tonnes of {good} at {other} and sell them at the port. It is hard to shout over a hot cup.",
+        ),
+    },
+)

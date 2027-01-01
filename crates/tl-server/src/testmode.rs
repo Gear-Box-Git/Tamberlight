@@ -50,6 +50,15 @@ impl<S: Storage> Game<S> {
                 Ok(())
             }
             TestAsk::Ship { model } => self.swap_ship(who, ctx, &model),
+            TestAsk::Event { kind } => {
+                let place = self.streets().port(who).and_then(crate::deals::market_of).unwrap_or("vantry");
+                let (now, mut begun) = (self.now, false);
+                self.with_events(|d, jobs, _, here| {
+                    begun = d.want_event(jobs, &kind, place, here, now)?;
+                    Ok(())
+                });
+                if begun { Ok(()) } else { Err(Refusal::Invalid) }
+            }
             TestAsk::Mend => {
                 if let Some(f) = &mut self.fight {
                     f.clean_slate(who, true, self.now as i64);
