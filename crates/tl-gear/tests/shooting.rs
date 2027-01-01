@@ -1,6 +1,7 @@
 use tl_core::TICK_DT;
 use tl_gear::{
     catalogue::*,
+    feel::Feel,
     gun::*,
     hold::*,
     stats::{fit, kick_now, Stats},
@@ -24,6 +25,7 @@ impl Range {
         let spec = cat.gun(id).unwrap().clone();
         let stats = fit(&cat, &spec, &[], 1).unwrap();
         let mut gun = Gun::new(&spec, 42);
+        gun.mode = 0;
         if spec.feed == Feed::Magazine {
             gun.mag = Some(Self::mag(&spec, spec.capacity));
         } else {
@@ -222,8 +224,36 @@ fn tube_loads_one_at_a_time_and_a_shot_stops_it() {
     r.step(GunInput { reload: Some(Round::Standard), ..IDLE }, CALM);
     r.run(IDLE, 1.4);
     assert_eq!(r.gun.loaded(), 2);
-    assert_eq!(shots(&r.run(PULL, 0.1)), 1);
+    // It was empty, so it is pumped first.
+    let events = r.run(PULL, 0.4);
+    assert!(events.contains(&GunEvent::Worked) && shots(&events) == 0, "{events:?}");
+    assert_eq!(shots(&r.run(PULL, 0.1)), 1, "holding the trigger while it is pumped");
     assert!(!r.gun.reloading());
+    // Now there is one in the chamber.
+    r.step(GunInput { reload: Some(Round::Standard), ..IDLE }, CALM);
+    r.run(IDLE, 0.7);
+    assert_eq!(shots(&r.run(PULL, 0.1)), 1);
+}
+
+#[test]
+fn a_gun_that_was_empty_takes_longer_to_load_and_has_its_bolt_worked() {
+    for spec in Catalogue::builtin().guns.iter().filter(|g| g.feed == Feed::Magazine) {
+        let load = |left: u32| {
+            let mut r = Range::new(&spec.id);
+            r.gun.mag.as_mut().unwrap().count = left;
+            r.pouch.belt.push(Range::mag(spec, spec.capacity));
+            let mut events = r.step(GunInput { reload: Some(Round::Standard), ..IDLE }, CALM);
+            let mut ticks = 0;
+            while r.gun.reloading() {
+                events.extend(r.step(IDLE, CALM));
+                ticks += 1;
+            }
+            assert_eq!(r.gun.loaded(), spec.capacity);
+            (ticks, events.contains(&GunEvent::Worked))
+        };
+        let (empty, some) = (load(0), load(1));
+        assert!(empty.0 > some.0 && empty.1 && !some.1, "{}: {empty:?} {some:?}", spec.id);
+    }
 }
 
 #[test]
@@ -370,10 +400,63 @@ fn rest_and_breath_steady_the_gun_and_breath_costs_air() {
         held += TICK_DT;
         air += AIR_HELD * TICK_DT;
     }
-    assert!((9.5..10.5).contains(&held), "{held}");
+    assert!((4.7..5.3).contains(&held), "{held}");
+    // Out of breath: the sights wander more than before, and holding the key does not bring it back.
+    for _ in 0..30 {
+        h.step(&r.stats, Stance::Aiming, &hold, TICK_DT);
+        assert!(!h.holding && h.sway(&r.stats, &hold) > free * 1.5, "{h:?}");
+    }
+    (0..200).for_each(|_| {
+        h.step(&r.stats, Stance::Aiming, &hold, TICK_DT);
+        assert!(!h.holding);
+    });
+    h.step(&r.stats, Stance::Aiming, &STEADY, TICK_DT);
+    h.step(&r.stats, Stance::Aiming, &hold, TICK_DT);
+    assert!(h.holding, "after a rest and a fresh press");
     assert!(air > calm * held * 2.0);
     let worn = Holder { stamina: 0.0, ..hold };
     let mut h = Hold { stance: Stance::Aiming, raised: 1.0, aimed: 1.0, ..Hold::default() };
     let short = (0..300).take_while(|_| h.step(&r.stats, Stance::Aiming, &worn, TICK_DT) > AIR_CALM * TICK_DT * 1.01).count();
     assert!((28..33).contains(&short), "{short}");
+}
+
+#[test]
+fn every_kind_of_gun_feels_its_own() {
+    use Kind::*;
+    let kinds = [Pistol, ShortGun, Shotgun, Rifle, LongGun, SupportGun, Launcher];
+    for (i, a) in kinds.iter().enumerate() {
+        for b in &kinds[..i] {
+            let (x, y) = (a.feel(), b.feel());
+            let apart = |f: fn(&Feel) -> f64| (f(&x) / f(&y)).ln().abs() > 0.15;
+            let ways = [apart(|f| f.raise_s), apart(|f| f.bloom), apart(|f| f.loose), apart(|f| f.back), apart(|f| f.settle_s), apart(|f| f.lag_s), apart(|f| f.walk)];
+            assert!(ways.iter().filter(|w| **w).count() >= 3, "{a:?} and {b:?} differ in {ways:?}");
+        }
+    }
+    let fresh = Holder { stamina: 1.0, moving: false, rested: false, hands_c: 20.0, wants_breath: false, shake: 0.0 };
+    // Seconds from the side to where it can be fired from the hip.
+    let raised = |id: &str| {
+        let stats = Range::new(id).stats;
+        let mut hold = Hold::default();
+        (1..).find(|_| {
+            hold.step(&stats, Stance::Ready, &fresh, TICK_DT);
+            hold.can_fire()
+        }).unwrap() as f64 * TICK_DT
+    };
+    let (pistol, rifle, support) = (raised("dray_courier"), raised("ostrell_p9"), raised("ostrell_sg8"));
+    assert!(pistol < rifle && rifle < support, "{pistol} {rifle} {support}");
+    assert!(pistol < 0.3 && support < 1.2, "{pistol} {support}");
+}
+
+#[test]
+fn firing_fast_spreads_the_shots_and_a_pause_brings_them_back() {
+    let mut r = Range::new("ostrell_pd3");
+    let cone = |r: &Range| r.gun.cone(&r.stats, 0.0);
+    let first = cone(&r);
+    r.step(GunInput { next_mode: true, ..IDLE }, CALM);
+    r.run(IDLE, 0.5);
+    r.run(PULL, 1.5);
+    let sprayed = cone(&r);
+    assert!(sprayed > first + 0.6, "{first} then {sprayed}");
+    r.run(IDLE, 2.0);
+    assert!(cone(&r) < first + 0.2, "{first} again, not {}", cone(&r));
 }

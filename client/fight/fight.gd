@@ -7,13 +7,19 @@ extends Node
 ## off, so that it answers the trigger at once; the shot itself is still the server's.
 
 const REACH := 2.2
+## A string of shots ends after this long without one, seconds.
+const STRING := 0.35
+## What is left of the kick of a gun that lies on something, as on the server.
+const RESTED_KICK := 0.6
+## Most degrees that being hit throws the view.
+const FLINCH := 2.2
 ## Longest wait for the server to confirm a shot that was shown early, seconds.
 const OWED_FOR := 0.6
 const LET_GO_HOLD := 1.5
 ## Screens that show a counter or a locker, and are kept up to date from the server.
 const COUNTERS := ["shelf", "suit_locker", "workbench", "range"]
 const HELPLESS := ["Down", "Pressing", "Still"]
-const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0}
+const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0, "rested": false}
 
 var _me := -1
 var on := false
@@ -51,6 +57,8 @@ var _burst := 0
 var _owed: Array[float] = []
 var _push := Vector2.ZERO
 var _settle := 0.0
+var _string := 0 ## shots one after another
+var _last_shot := 0.0
 var _pressing := false
 var _shelf := {}
 var _fov := 0.0
@@ -262,7 +270,7 @@ func _try_shot(trigger: bool, hold: String, dt: float) -> void:
 		return
 	var mode: String = s["modes"][mini(gun()["mode"], s["modes"].size() - 1)]
 	if fresh and mode == "Burst":
-		_burst = 3
+		_burst = s["burst"]
 	var wants := fresh or (trigger and mode in ["Auto", "Hold"]) or _burst > 0
 	if not wants or mode == "Charge" or _since < s["gap"]:
 		return
@@ -270,12 +278,19 @@ func _try_shot(trigger: bool, hold: String, dt: float) -> void:
 	_burst = maxi(0, _burst - 1)
 	_owed.append(now)
 	fx.fire(me(), s)
-	_kick(s["kick"])
+	_kick(s["kick"] * (RESTED_KICK if hands["rested"] else 1.0))
 
 
 func _kick(degrees: float) -> void:
+	var s := spec()
+	var now := Time.get_ticks_msec() / 1000.0
+	_string = _string + 1 if now - _last_shot < STRING else 0
+	_last_shot = now
+	# A long string climbs less and less, and walks from side to side instead.
+	var on := clampf((_string - 4) / 8.0, 0.0, 1.0)
 	var up := deg_to_rad(degrees) * lerpf(0.8, 0.55, aimed)
-	_push += Vector2(randf_range(-0.3, 0.3) * up, up)
+	var side: float = s.get("loose", 0.3) * (sin(_string * 0.8 + 0.5) * (0.35 + 0.65 * on) + randf_range(-0.35, 0.35))
+	_push += Vector2(side * up, up * lerpf(1.0, 0.45, on))
 	people.jolt(me(), degrees)
 
 
@@ -285,8 +300,8 @@ func _recoil(dt: float) -> void:
 		return
 	var go := _push * (1.0 - exp(-dt / 0.03))
 	_push -= go
-	_settle += go.y * 0.55
-	var back := _settle * (1.0 - exp(-dt / 0.22))
+	_settle += go.y * float(spec().get("back", 0.55))
+	var back := _settle * (1.0 - exp(-dt / float(spec().get("settle_s", 0.22))))
 	_settle -= back
 	if absf(_settle) + _push.length() < 0.0001:
 		_settle = 0.0
@@ -456,6 +471,17 @@ func _on_event(event: Dictionary) -> void:
 			fx.struck(e["who"], e["limb"], e["plate"])
 			if e["who"] == mine:
 				hud.stung()
+		"Hit":
+			hud.landed(e["plate"], e["fell"])
+			fx.found(e["plate"], e["fell"])
+		"Stung":
+			if e.get("place") != null:
+				hud.stung_from(e["place"], e["hard"])
+			var throw := deg_to_rad(FLINCH) * float(e["hard"])
+			_push += Vector2(randf_range(-0.6, 0.6), randf_range(0.4, 1.0)) * throw
+			people.jolt(mine, FLINCH * 2.0 * float(e["hard"]))
+		"Shout":
+			ui.state.said.emit({"who": ui.link.names.get(e["who"], ""), "text": FightWords.shout(e["what"], people.is_wanted(e["who"])), "kind": "speech"})
 		"Swung":
 			fx.swung(e["who"])
 			people.jolt(e["who"], 6.0)
@@ -508,8 +534,12 @@ func _gun_did(who: int, what: Variant, mine: int) -> void:
 	if who == mine and name == "Jammed":
 		ui.state.notice.emit("Jammed", "danger")
 	if who == mine and name == "NothingToLoad":
-		ui.state.notice.emit("No more rounds for this gun", "attention")
-	people.gun_event(who, name, int(what["value"]) if what is Dictionary and what.get("value") is int else 0)
+		if loaded() >= int(gun().get("capacity", 1)):
+			ui.state.notice.emit("It is fully loaded", "")
+		else:
+			ui.state.notice.emit("No more rounds for this gun", "attention")
+	people.gun_event(who, name, int(what["value"]) if what is Dictionary and what.get("value") is int else 0,
+		what is Dictionary and what.get("from_pack", false), what is Dictionary and what.get("empty", false))
 	fx.gun_sound(who, name)
 
 

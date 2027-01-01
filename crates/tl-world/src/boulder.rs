@@ -25,6 +25,8 @@ const TRIES: f64 = 4.0;
 const APART: f64 = 25.0;
 const FROM_CAVES: f64 = 60.0;
 const FROM_SPOTS: f64 = 60.0;
+/// The robbers' camp in the gorge beside Vantry's street, and the way in: moon and place. `tl-sim` puts it there.
+const CAMP: (i32, DVec3) = (2, DVec3::new(194_660.5, 45_068.2, 84.0));
 /// How far the land round a boulder's foot may lie off a flat patch, as a part of its size.
 const BENDS: f64 = 0.3;
 /// Ground steeper than this would not hold them.
@@ -99,7 +101,7 @@ fn spots() -> &'static [(i32, DVec3)] {
     static ALL: OnceLock<Vec<(i32, DVec3)>> = OnceLock::new();
     ALL.get_or_init(|| {
         let all: Vec<Spot> = serde_json::from_str(include_str!("../../../data/world/places.json")).expect("built-in places are valid");
-        all.into_iter().flat_map(|s| [(s.body, s.foot), (s.body, s.ship)]).collect()
+        all.into_iter().flat_map(|s| [(s.body, s.foot), (s.body, s.ship)]).chain([CAMP]).collect()
     })
 }
 

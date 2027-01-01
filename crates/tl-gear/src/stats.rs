@@ -13,6 +13,10 @@ pub struct Stats {
     pub damage: f64,
     pub kick: f64,
     pub aim_s: f64,
+    /// Seconds to bring it up from the side.
+    pub raise_s: f64,
+    /// Share of walking speed left while aiming.
+    pub walk: f64,
     /// Half angle of the cone when aimed, in degrees.
     pub spread: f64,
     pub noise_m: f64,
@@ -101,6 +105,8 @@ pub fn fit(cat: &Catalogue, gun: &GunSpec, parts: &[String], seed: u64) -> Resul
         damage: gun.damage,
         kick: gun.kick,
         aim_s: gun.aim,
+        raise_s: gun.kind.feel().raise_s,
+        walk: gun.kind.feel().walk,
         spread: gun.spread.0,
         noise_m: gun.noise,
         weight_g: gun.weight_g,
@@ -171,6 +177,8 @@ pub fn fit(cat: &Catalogue, gun: &GunSpec, parts: &[String], seed: u64) -> Resul
     // Lightening parts cannot take a gun below three fifths of its bare weight.
     s.weight_g = s.weight_g.max(gun.weight_g * 0.6);
     s.length_mm = s.length_mm.max(gun.length_mm * 0.6);
+    // What is hung on it has to be lifted too.
+    s.raise_s *= 0.7 + 0.3 * s.weight_g / gun.weight_g;
     Ok(s)
 }
 

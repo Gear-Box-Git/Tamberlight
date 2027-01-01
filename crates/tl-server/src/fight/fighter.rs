@@ -258,6 +258,9 @@ pub struct Fighter {
     pub stats: Option<Stats>,
     pub doing: Option<Doing>,
     pub given_up: bool,
+    /// Just put here by the test menu, perhaps still looking at a black screen: nobody minds them until
+    /// they walk or shoot.
+    pub just_here: bool,
     /// Getting to their feet until then.
     pub up_at: Tick,
     /// Lying in a bed of this grade.
@@ -268,6 +271,8 @@ pub struct Fighter {
     pub home: usize,
     pub outside: Outside,
     pub stamina: f64,
+    /// The gun lies on something while they aim.
+    pub rested: bool,
     pub next_swing: Tick,
     pub next_throw: Tick,
     /// Who last hurt them and when, for whoever answers for a slow death.
@@ -336,10 +341,12 @@ impl Fighter {
             home: 0,
             outside: Outside::Safe,
             stamina: 1.0,
+            rested: false,
             next_swing: Tick(0),
             next_throw: Tick(0),
             hurt_by: None,
             died_at: None,
+            just_here: false,
             past: VecDeque::new(),
             mind: None,
             blind: Tick(0),
@@ -363,13 +370,13 @@ impl Fighter {
         self.mind.is_some()
     }
 
-    /// On their feet and free to use their hands.
     /// Whoever sees them hears of the shots that waited. The shooter knows already.
     pub fn tell_burst(&mut self, who: AccountId) -> Option<Say> {
         let (burst, _) = self.burst.take()?;
         Some(Say::Shots(who, self.id, burst))
     }
 
+    /// On their feet and free to use their hands.
     pub fn able(&self, now: Tick) -> bool {
         self.body.is_up() && self.online && !self.given_up && self.resting.is_none() && now >= self.up_at
     }
@@ -377,6 +384,11 @@ impl Fighter {
     pub fn gun<'a>(&self, cat: &'a Catalogue) -> Option<(&Gun, &'a GunSpec)> {
         let g = self.kit.guns.get(self.in_hand?)?;
         Some((g, cat.gun(&g.spec)?))
+    }
+
+    pub fn holder(&self, shake: f64) -> hold::Holder {
+        let moving = (self.foot.vel - self.foot.floor_vel).length() > 0.4;
+        hold::Holder { stamina: self.stamina, moving, rested: self.rested, hands_c: 15.0, wants_breath: self.input.breath, shake }
     }
 
     pub fn draw(&mut self, cat: &Catalogue, gun: Option<usize>) {
