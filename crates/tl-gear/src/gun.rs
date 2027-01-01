@@ -147,6 +147,9 @@ pub struct GunInput {
     pub reload: Option<Round>,
     pub next_mode: bool,
     pub clear: bool,
+    /// Nothing is heard from whoever holds it. The trigger counts as let go, but when they are heard again
+    /// still holding it, that is not a new pull.
+    pub unheard: bool,
 }
 
 /// Where the gun is being used.
@@ -274,7 +277,7 @@ impl Gun {
     ) -> Vec<GunEvent> {
         let mut out = Vec::new();
         let pressed = input.trigger && !self.busy.held;
-        self.busy.held = input.trigger;
+        self.busy.held = if input.unheard { self.busy.held } else { input.trigger };
 
         self.heat = (self.heat - COOLS_PER_S * dt).max(0.0);
         if self.heat < 0.5 {

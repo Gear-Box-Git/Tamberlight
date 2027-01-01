@@ -57,6 +57,8 @@ pub fn scene() -> &'static [Built] {
         // In the rock of the mine that was cut for it, which has the same axes.
         let (moon, pos, rot) = tl_world::cave::stands("Hale Mine").expect("the mine is in caves.ron");
         all.push(at(file!("hale_prison"), moon, pos, rot));
+        // On the floor of the gorge behind the street, clear of the stones there.
+        all.push(at(file!("firing_range"), body::VANTRY, DVec3::new(85.0, 0.25, -72.0), DQuat::IDENTITY));
         all.push(at(file!("vantry"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY));
         if outposts {
             let world = World::with_sites();

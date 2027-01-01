@@ -462,8 +462,9 @@ func _run() -> void:
 	await _freeze_line()
 	await _speed_test()
 
+	_lying_view()
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 86 else 0)
+	quit(1 if failed > 0 or checks < 89 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.
@@ -583,3 +584,30 @@ class Guns:
 
 	func is_down() -> bool:
 		return false
+
+
+## Someone knocked down sees the room, and not the inside of their own collar.
+func _lying_view() -> void:
+	var rig := PersonRig.new()
+	rig.auto_update = false
+	rig.always_animate = true
+	root.add_child(rig)
+	rig.set_look("res://assets/character/body_m.glb", "", false)
+	rig.set_motion(Vector3(0, 0, -500), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
+	var camera := PersonCamera.new()
+	root.add_child(camera)
+	camera.rig = rig
+	var go := func() -> float:
+		for i in 240:
+			rig.advance(1.0 / 60.0)
+			camera.follow(1.0 / 60.0)
+		return camera.global_position.y - rig.eye_transform().origin.y
+	expect(absf(go.call()) < 0.05, true)
+	camera.down = true
+	rig.set_down(1)
+	expect(go.call() > 0.6, true)
+	camera.down = false
+	rig.set_down(0)
+	expect(absf(go.call()) < 0.05, true)
+	rig.queue_free()
+	camera.queue_free()

@@ -1432,6 +1432,13 @@ impl Animator {
         }
         let mut pos = self.joints(&rot, pelvis);
         let busy = self.busy_hands(plan, mem, &rot, &pos);
+        // Whoever loads a gun looks at it. The gun stays where it is, in front of where they looked before.
+        if let Some(l) = mem.gun.1.and_then(|g| g.loading).filter(|l| l.look > 0.0) {
+            let down = smooth(mem.gun.0) * l.look;
+            rot[Neck as usize] = plan.head * pitch(-0.22 * down) * plan.head.inverse() * rot[Neck as usize];
+            rot[Head as usize] = rot[Head as usize] * yaw(0.10 * down) * pitch(-0.40 * down);
+            pos = self.joints(&rot, pelvis);
+        }
         for i in 0..2 {
             let a = &plan.arms[i];
             let [clavicle, upper, lower, hand] = ARM[i];
@@ -1963,7 +1970,10 @@ impl Animator {
                 fingers: turn * l.hand.fingers,
                 palm: turn * l.hand.palm,
             };
-            steady.towards(on_gun.towards(belt, l.belt), l.away)
+            let mut carried = on_gun.towards(belt, l.belt);
+            // An arm swings out round the elbow, and does not go in a straight line.
+            carried.pos += plan.chest * Vec3::new(-0.06, -0.01, -0.07) * s * (PI * l.belt).sin();
+            steady.towards(carried, l.away)
         });
         [
             left,

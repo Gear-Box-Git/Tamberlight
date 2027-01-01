@@ -99,6 +99,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
         &[("arrive_1", "The gate"), ("post_hall_1", "Hall and weigh gate"), ("ore_1", "Digging face of block A"), ("mend_1", "Pump room"), ("post_lift_1", "The lift"), ("watch_g1", "Great chamber"), ("watch_g2", "Old workings"), ("vent_1", "First air shaft"), ("vent_2", "Second air shaft"), ("vent_3", "Third air shaft")],
     );
     inside(find("gorge_camp"), VANTRY, &[("arrive_1", "The robbers' gorge")]);
+    inside(find("firing_range"), VANTRY, &[("arrive_1", "Firing range")]);
     for (station, name, group) in [(body::CORRIN, "Hangar", RING), (body::VANTRY, "Pad", VANTRY)] {
         for pad in 0..pads(station).len() as u16 {
             all.push(Spot { ship: Some(Berth::Pad { station, pad }), ..spot(format!("pad/{station}/{pad}"), format!("{name} {}", pad + 1), group) });
