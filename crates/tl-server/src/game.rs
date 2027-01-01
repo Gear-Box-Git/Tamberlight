@@ -27,6 +27,9 @@ mod hired;
 /// Bodyguards hired by the minute.
 #[path = "wards.rs"]
 pub(crate) mod wards;
+/// Ships for sale, and the ones their owners put away.
+#[path = "yard.rs"]
+mod yard;
 
 use glam::{DQuat, DVec3};
 use rayon::prelude::*;
@@ -126,6 +129,8 @@ const VANTRY_REACH: f64 = 250.0;
 const TOW_WORD: &str = "/tow";
 /// Each accepted job and paid tow adds to the save for good, so they are limited: this many a minute.
 const JOB_CALLS: usize = 12;
+/// Buying, selling and making things a minute. People at a shop press quickly.
+const DESK_CALLS: usize = 40;
 
 /// Where someone starts the first time they join.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -226,6 +231,7 @@ struct Person {
     /// How far off the last ship shown in full detail is, metres.
     detail: f64,
     job_calls: Vec<Tick>,
+    desk_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
     suit: Suit,
@@ -396,6 +402,7 @@ struct Streets<'a> {
     /// Where made things come from. Not there while the workshop itself is asking.
     making: Option<&'a Making>,
     fight: Option<&'a Fight>,
+    combat: Option<&'a tl_combat::Combat>,
 }
 
 impl Streets<'_> {
@@ -405,6 +412,16 @@ impl Streets<'_> {
 }
 
 impl Town for Streets<'_> {
+    fn tax(&self, who: AccountId) -> i64 {
+        self.fight.and_then(|f| f.area_tax(who)).unwrap_or(crate::deals::CALM_TAX)
+    }
+    fn price_on(&self, who: AccountId) -> Option<i64> {
+        self.fight.and_then(|f| f.price_on(who))
+    }
+    fn has_turret(&self, who: AccountId) -> bool {
+        let turret = |id| self.combat.and_then(|c| c.systems(id)).is_some_and(|(_, spec)| spec.hardpoints.iter().any(|h| h.mount.is_turret()));
+        self.near.ships.iter().any(|(id, s)| s.owner == who && !s.lent && turret(*id))
+    }
     fn port(&self, who: AccountId) -> Option<&'static str> {
         let pose = self.here(who)?.pose();
         let (pose, tick) = match pose.frame {
@@ -526,6 +543,16 @@ impl circle::Town for Near<'_> {
         let (Some(a), Some(b)) = (outside(a), outside(b)) else { return f64::INFINITY };
         crate::work::Around::apart(self, &a, &b)
     }
+}
+
+/// Notes a request that can add to the save, or refuses it if there were `most` in the last minute.
+fn one_more(calls: &mut Vec<Tick>, most: usize, now: Tick) -> Result<(), Refusal> {
+    calls.retain(|t| t.0 + 60 * SECOND > now.0);
+    if calls.len() >= most {
+        return Err(Refusal::Busy);
+    }
+    calls.push(now);
+    Ok(())
 }
 
 fn log(what: &str, e: impl Display) {
@@ -807,9 +834,12 @@ impl<S: Storage> Game<S> {
     pub fn give(&mut self, tx: TxId, entries: &[tl_ledger::Entry]) {
         self.jobs.ledger_mut().apply(tx, entries).expect("balanced entries");
     }
+    fn streets(&self) -> Streets<'_> {
+        Streets { near: self.near(), stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() }
+    }
     fn with_deals<R>(&mut self, f: impl FnOnce(&mut Deals, &mut Jobs<S>, &Streets) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
-        let town = Streets { near, stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref() };
+        let town = Streets { near, stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() };
         let deals = self.deals.as_mut()?;
         let r = f(deals, &mut self.jobs, &town);
         for (to, news) in deals.take_out() {
@@ -834,7 +864,10 @@ impl<S: Storage> Game<S> {
         // A mentor takes nothing from a student, for some days after the lesson too.
         let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         if Deals::saves(&ask) {
-            self.job_call(who)?;
+            self.desk_call(who)?;
+        }
+        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } = ask {
+            return self.at_the_yard(who, ctx, ask);
         }
         let done = self.with_deals(|d, jobs, town| {
             d.hands_off = apart;
@@ -848,7 +881,7 @@ impl<S: Storage> Game<S> {
     }
     fn with_making<R>(&mut self, f: impl FnOnce(&mut Making, &mut Jobs<S>, &Streets, &World, Tick) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
-        let town = Streets { near, stations: &self.stations, work: &self.work, making: None, fight: self.fight.as_deref() };
+        let town = Streets { near, stations: &self.stations, work: &self.work, making: None, fight: self.fight.as_deref(), combat: self.combat.as_ref() };
         let making = self.making.as_mut()?;
         let r = f(making, &mut self.jobs, &town, &self.world, self.tick);
         let (news, moved) = (making.take_out(), making.take_moved());
@@ -888,7 +921,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Busy);
         }
         if Making::saves(&ask) {
-            self.job_call(who)?;
+            self.desk_call(who)?;
         }
         let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         let before = self.jobs.ledger().credits(who);
@@ -1039,7 +1072,7 @@ impl<S: Storage> Game<S> {
     /// Does nothing for things that are not ships, or that are in the world already.
     fn add_ship(&mut self, item: ItemId, saved: Option<&[u8]>) -> Result<(), String> {
         let Some(ItemKind::Ship { model }) = self.jobs.item(item).map(|i| i.kind.clone()) else { return Ok(()) };
-        if self.ships.values().any(|s| s.item == item) {
+        if self.ships.values().any(|s| s.item == item) || self.jobs.in_store(item) {
             return Ok(());
         }
         let Some(owner) = self.jobs.ledger().holder(item).map(|h| h.owner) else { return Ok(()) };
@@ -1139,6 +1172,7 @@ impl<S: Storage> Game<S> {
             Refusal::Invalid
         })?;
         self.bring_back_ships(who);
+        let first = self.ship_out(who).unwrap_or(first);
         let was_here = self.people.get(&who).is_some_and(|p| p.gone.is_none());
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = None;
@@ -1155,7 +1189,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1364,6 +1398,10 @@ impl<S: Storage> Game<S> {
         let result = match action {
             // A mentor does not search the pack of a student who died.
             Action::Fight(tl_core::fight::FightAction::Search { who: pack }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
+            Action::Fight(tl_core::fight::FightAction::Stop { who: on }) => {
+                let hot = self.hot_goods(on);
+                self.fight(|f, h| f.stop_over_goods(h, who, tx, on, hot)).unwrap_or(Err(Refusal::Invalid))
+            }
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
@@ -1413,27 +1451,29 @@ impl<S: Storage> Game<S> {
     }
 
     /// Takes the price of a tow, or what there is of it. Someone with nothing leaves nothing in the save.
-    fn fee(&mut self, who: AccountId, what: &str) {
+    fn fee(&mut self, who: AccountId, price: i64, what: &str) {
         if self.jobs.ledger().credits(who) == 0 {
             return;
         }
-        if let Err(e) = self.jobs.fine(Ctx::new(TxId(rand::random()), self.now), who, TOW_FEE) {
+        if let Err(e) = self.jobs.fine(Ctx::new(TxId(rand::random()), self.now), who, price) {
             log(what, e);
         }
     }
 
     fn job_call(&mut self, who: AccountId) -> Result<(), Refusal> {
-        let tick = self.tick;
-        let calls = &mut self.people.get_mut(&who).ok_or(Refusal::Gone)?.job_calls;
-        calls.retain(|t| t.0 + 60 * SECOND > tick.0);
-        if calls.len() >= JOB_CALLS {
-            return Err(Refusal::Busy);
-        }
-        calls.push(tick);
-        Ok(())
+        let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+        one_more(&mut p.job_calls, JOB_CALLS, self.tick)
+    }
+    fn desk_call(&mut self, who: AccountId) -> Result<(), Refusal> {
+        let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+        one_more(&mut p.desk_calls, DESK_CALLS, self.tick)
     }
 
     fn take_job(&mut self, who: AccountId, ctx: Ctx, offer: u64) -> Result<(), Refusal> {
+        // Refused before a deposit is held for a load that can never go aboard.
+        if self.jobs.offers(who).into_iter().find(|o| o.id == offer).is_some_and(|o| self.too_small(who, &o.def).is_some()) {
+            return Err(Refusal::NoSpace);
+        }
         let (own, others) = self.shares(who, offer);
         done("accept", self.jobs.accept(ctx, who, offer, own, &others))?;
         // Taken while already at the controls: nobody will sit down to say which ship it is for.
@@ -1704,6 +1744,8 @@ impl<S: Storage> Game<S> {
         state.pose.pos -= pose.up() * 0.05;
         state.hull = s.state.hull.max(PATCHED);
         state.fuel = s.state.fuel.max(spec.fuel_capacity * TRIP_FUEL);
+        // The fuel costs what it does at a pump, or running dry would be the cheapest way to fill up.
+        let fee = TOW_FEE + ((state.fuel - s.state.fuel) / spec.fuel_capacity * rescue::TANK).ceil() as i64;
         state.cargo = s.state.cargo;
         let pad = self.stations[station].pad_under(&self.world, &pose, self.tick);
 
@@ -1728,7 +1770,7 @@ impl<S: Storage> Game<S> {
         (s.excused, s.waiting) = (false, None);
         // Moved first and paid for after: a server that dies between the two costs nobody anything.
         self.record_place(id, pad.map(|_| station));
-        self.fee(who, "tow fee");
+        self.fee(who, fee, "tow fee");
         if let Some(pad) = pad {
             self.stations[station].park(item, pad);
             self.main_door(station, pad, false);
@@ -2255,6 +2297,7 @@ impl<S: Storage> Game<S> {
             c.add_notes(&self.jobs, &mut screen);
         }
         self.add_ward_notes(&mut screen);
+        self.add_room_notes(who, &mut screen);
         self.send(who, ToClient::Event(screen));
     }
     /// For tests.
