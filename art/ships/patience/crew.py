@@ -63,8 +63,9 @@ def fit(ship, wreck):
     dk.on_wall("y-", 18, -41.6, -15.2, K.doorbox())
 
     # ---------------------------------------------------------- the stair
-    # up to the tower landing's floor, shaft and all: you see from one into the other, so the game must draw both
-    ship.room("stair", "Stair", (-5, -66, D5), (5, -56, CAP-.25), 5)
+    ship.room("stair", "Stair", (-5, -66, D5), (5, -56, D2+3.1), 5)
+    # you see up the tall shaft to the tower landing: the game cannot find that hole by itself
+    ship.shaft(("stair", "tower_landing"), (1.4, 4.9), (-65.9, -60.1), CAP-.25)
     for z, top in ((D5, D4), (D4, D3), (D3, D2), (D2, D2+3.1)):  # one ring of wall for each deck
         last = z == D2
         dk.room("stair", "Stair", -5, 5, -66, -56, z, top, 5, lamps=(0, 0), pipes=False, posts=2.5, floors=False, record=False,

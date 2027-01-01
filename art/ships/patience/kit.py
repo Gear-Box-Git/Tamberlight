@@ -599,7 +599,7 @@ def carton(w, d, h, mat, k=0, label=None):
             m.join(box(x, 0, h*.495, .03, d+.022, h*1.01, O.BLACK))
     elif kind == 1:                                              # a slatted crate: dark gaps and corner battens
         for z in (.18, .36, .68):
-            m.join(quad(w*.16, -d/2-.003, h*z, w*.56, h*.035, O.BLACK))
+            m.join(box(w*.16, -d/2-.006, h*z, w*.56, .012, h*.035, O.BLACK))
         for x in (-w/2+.022, w/2-.022):
             m.join(box(x, -d/2-.006, h*.42, .044, .016, h*.84, O.DGREY))
     else:                                                        # a case with a hand hold and steel corners
