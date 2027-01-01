@@ -16,6 +16,21 @@ pub struct Place {
     /// their own Z. Files built before these were worked out have none.
     #[serde(default)]
     pub opaque: Vec<Block>,
+    /// For a piece of a turning wheel: how far the axle is over the floor. 0 for everywhere that is level.
+    #[serde(default)]
+    pub round: f64,
+}
+
+impl Place {
+    /// Turns somebody who stands at `at` from the place's own up to theirs: on a wheel, up is towards the axle.
+    pub fn tilt(&self, at: DVec3) -> DQuat {
+        tilt(self.round, at)
+    }
+}
+
+/// [`Place::tilt`], for a place whose axle is `round` over the floor.
+pub fn tilt(round: f64, at: DVec3) -> DQuat {
+    if round > 0.0 { DQuat::from_rotation_x(-f64::atan2(at.z, round - at.y)) } else { DQuat::IDENTITY }
 }
 
 /// A solid box.

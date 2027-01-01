@@ -312,6 +312,11 @@ func _run() -> void:
 	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
+	# Wing lights from the start, landing lights only on the lift engines with the legs out.
+	for step: Array in [[0.0, 0.5, false], [1.0, 0.5, true], [1.0, 0.0, false]]:
+		entities._outside_lights(20, {"gear": step[0], "lift": step[1]})
+		expect(entities.ships[20]._lights_on[&"nav"], true)
+		expect(entities.ships[20]._lights_on.get(&"landing", false), step[2])
 	expect(ShipFiles.is_loaded("fry"), true)
 	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.
 	var seam_work := SeamRock.create(3)

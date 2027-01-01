@@ -123,6 +123,34 @@ fn nobody_wanted_or_flying_is_moved() {
     check(&c, &disks, 5);
 }
 
+/// Found with two copies open: whoever should have moved, and could not, was sent every building twice.
+#[test]
+fn whoever_cannot_be_moved_is_sent_the_world_once() {
+    let disks = [MemoryStorage::new(), MemoryStorage::new()];
+    let mut c = start(&disks);
+    let mut town = Town::default();
+    for n in 0..5 {
+        c.join(who(n), "P", &town).unwrap();
+    }
+    wait(&mut c, 60);
+    // Nobody is moved in mid-flight, and a ship stays in the air while her owner is away.
+    let ship = c.game(B).unwrap().jobs().player(who(4)).unwrap().first_ship;
+    c.game_mut(B).unwrap().ship_mut(ship).unwrap().pose.pos.y += 4_000.0;
+    wait(&mut c, 2);
+    c.save();
+    let mut c = start(&disks);
+    wait(&mut c, 30);
+    town.friends.insert((who(1).0, who(4).0));
+    assert_eq!(c.join(who(1), "P1", &town), Ok(A));
+    c.take_out();
+    assert_eq!(c.join(who(4), "P4", &town), Ok(B), "stays where the ship is");
+    wait(&mut c, 2);
+    let told = c.take_out();
+    let worlds = told.iter().filter(|m| m.0 == who(4) && matches!(m.1, ToClient::Welcome { .. })).count();
+    assert_eq!(worlds, 1);
+    check(&c, &disks, 5);
+}
+
 #[test]
 fn someone_who_comes_back_goes_to_their_friends_with_their_ship() {
     let disks = [MemoryStorage::new(), MemoryStorage::new()];

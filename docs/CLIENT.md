@@ -25,7 +25,8 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed`. With a burn plotted, `burn` also has `fuel_after` (share of a tank left at the end), `enough_to_land` and `round`: the name of the moon or planet that this burn only goes round, when the place asked for lies behind one. The server plots the second burn by itself when the first ends, so the lever stays open. `ship.burn_ended` says how the last one went until the next is plotted: `arrived`, `no_fuel`, `broken`, `air`, `dropped`, `strayed`, or empty |
 | `seek_story(id)` | Leads the way to whoever begins a story. Empty stops it. Works without asking the server |
 | `story_scene(keep) -> Array` | The people and things that the player's story puts near them, for `client/story/story_scene.gd`. Those whose keys are in `keep` stay a while when the story is done with them |
-| `story_poses() -> Array` | Where each of the last `story_scene` is drawn now, in the same order |
+| `story_poses() -> Array` | Where each of the last `story_scene` is drawn now, in the same order. Call it every frame: it is what makes people walk |
+| `story_strolls() -> Array` | In the same order again: null, or for someone who walks about, their building, where in it they are, which way they face, how fast they go and whether they are where they belong. `crates/tl-client/src/strolls.rs` walks them there |
 | `follow(id, node)` | Moves your `Node3D` with that thing every frame |
 | `ship_order(ask) -> int` | Something about the guns or systems of the ship you are in: an `Ask` from `crates/tl-combat`, such as `{"type": "Repair"}`. Answers like `request` |
 | `turrets_of(ship) -> Dictionary` | Gun name to where it points in the ship's axes, for turrets that somebody works |
