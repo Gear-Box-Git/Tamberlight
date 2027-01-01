@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/mastiff/mastiff_out_lod0.glb,46130,9,6,0,0,no,,,,
+outside,ships/mastiff/mastiff_out_lod0.glb,46130,9,6,0,0,yes,/mnt/project-files/checks/ships_rebuilt/mastiff.jpg,"orbit, walk round, beneath",,
 outside from afar 1,ships/mastiff/mastiff_out_lod1.glb,15198,,,,,no,,,,
 outside from afar 2,ships/mastiff/mastiff_out_lod2.glb,4550,,,,,no,,,,
-"inside, whole",ships/mastiff/mastiff_in.glb,51326,2,3,0,0,no,,,,
+"inside, whole",ships/mastiff/mastiff_in.glb,51326,2,3,0,0,yes,/mnt/project-files/checks/ships_rebuilt/mastiff.jpg | /mnt/project-files/checks/ships_rebuilt/mastiff_no_power_and_alarm.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm","with no power the bridge stays as bright as before, and the alarm does not redden it; likely every ship",
 washroom,ships/mastiff/mastiff_in.glb,,2,2,0,0,no,,,,
 missile_room,ships/mastiff/mastiff_in.glb,,0,0,0,0,no,,,,
 ready_room,ships/mastiff/mastiff_in.glb,,3,2,0,2,no,,,,
