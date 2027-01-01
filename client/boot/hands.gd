@@ -213,7 +213,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				continue
 			var words := _door_words(id, d)
 			var act := _interact(id, d["name"])
-			var shut := {"NotAllowed": "Land before you open this door."}
+			var shut := {"NotAllowed": "Not here. Land, leave the air or push off from the station first."}
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
 				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": words, "action": act, "why": shut})
 			# From the foot of the ramp too, unless there is a button near it.
@@ -328,7 +328,13 @@ func _door_words(ship: int, door: Dictionary) -> String:
 		for r: String in door["joins"]:
 			if r != "outside" and _air(ship, r) < _air(ship, room):
 				room = r
-		return "Stop. The door opens when the pressure matches, air now %d%%" % roundi(_air(ship, room) * 100.0)
-	if Time.get_ticks_msec() / 1000.0 - entities.locks.get(key % [ship, "warn"], [0.0, -100.0])[1] < WARN_SECONDS:
+		var air := roundi(_air(ship, room) * 100.0)
+		if "outside" in door["joins"]:
+			return "Open it now. The air is still at %d%% and will rush out" % air
+		return "Stop. The door opens when the pressure matches, air now %d%%" % air
+	var warned: Array = entities.locks.get(key % [ship, "warn"], [0.0, -100.0])
+	if Time.get_ticks_msec() / 1000.0 - warned[1] < WARN_SECONDS:
+		if warned[0] > 1.5: # in a long burn
+			return "Press again to open. Step out and the ship leaves you behind"
 		return "Press again to let all the air out and open the door to space"
 	return ("Shut" if entities.ships[ship].door_open(door["group"]) > 0.5 else "Open") + " the door"

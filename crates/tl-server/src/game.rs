@@ -227,6 +227,8 @@ struct Person {
     astray: Option<Tick>,
     /// Flying home, since when.
     homing: Option<Tick>,
+    /// Flying home and in an open doorway already, since when.
+    at_door: Option<Tick>,
     /// On foot at Vantry, up at the port or not yet landed after leaving it.
     at_vantry: bool,
     /// The head of the tool in their hand, and whether it is working.
@@ -287,11 +289,17 @@ impl Ship {
     fn may_open(&self, door: &str) -> bool {
         self.state.on_ground() || self.port().is_some_and(|m| m.door == door)
     }
+    /// Whether a door to the outside is not quite shut.
+    fn way_open(&self) -> bool {
+        cabin(&self.model).is_some_and(|c| self.doors.not_shut().any(|(n, _)| c.door(n).is_some_and(|d| d.is_outer())))
+    }
     fn port(&self) -> Option<Mated> {
         mated(&self.model, &self.state.pose).filter(|_| self.state.held)
     }
 }
 
+/// A ship on its legs that moves less than this has come to rest, m/s.
+const AT_REST: f64 = 0.3;
 /// Whoever has flown home this long and is still outside is brought in, seconds. A way in may be shut or blocked.
 const HOME_LATEST: u64 = 75;
 
@@ -1146,7 +1154,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -2020,10 +2028,16 @@ impl<S: Storage> Game<S> {
         for (i, target) in targets.into_iter().enumerate() {
             let Some((built, doors)) = self.doors.get(i).filter(|(_, d)| !d.at_rest()) else { continue };
             let people: Vec<DVec3> = self.people.values().filter_map(|p| self.inside(built, &p.pose())).collect();
-            let mut doors = doors.clone();
-            let told = doors.step(&built.place, TICK_DT, |b| self.in_way(built, b, &people));
+            // Whoever rides a lift may lean on its rails. Only someone under it is in its way.
+            let under = |b: &Block| -> Vec<DVec3> {
+                let lift = b.point.as_ref().and_then(|n| built.place.point(n)).filter(|p| p.kind == "lift");
+                let parts: Vec<_> = lift.into_iter().flat_map(|p| doors.parts(&built.place, p)).collect();
+                people.iter().copied().filter(|at| !parts.iter().any(|b| rides(b, *at))).collect()
+            };
+            let mut next = doors.clone();
+            let told = next.step(&built.place, TICK_DT, |b| self.in_way(built, b, &under(b)));
             if let Some((_, d)) = self.doors.get_mut(i) {
-                *d = doors;
+                *d = next;
             }
             self.tell_points(target, told);
         }
@@ -2297,6 +2311,8 @@ impl<S: Storage> Game<S> {
             self.wick_news(id, event);
         }
         self.move_doors();
+        self.leave_behind();
+        self.let_home();
         self.move_ship_doors();
         self.step_backs(&walks);
         self.limit_people(&mut walks);
@@ -2384,6 +2400,7 @@ impl<S: Storage> Game<S> {
     /// Moves every ship for a tick. Gives which touched something and how hard, and what drives did.
     fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Knocks, Vec<(EntityId, wick::Event)>) {
         let tick = self.tick;
+        let left: HashSet<_> = self.people.values().filter_map(|p| if let FrameId::Beside(ship) = p.foot.frame { Some(ship) } else { None }).collect();
         let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
         let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
             while drives.next_if(|d| d.0 < *id).is_some() {}
@@ -2394,15 +2411,20 @@ impl<S: Storage> Game<S> {
             if !flown.contains(&id) {
                 s.levers = coasting(&s.levers);
             }
+            // With nobody at the controls she does not steady herself away from people outside, or on their way.
+            let mut levers = s.levers;
+            if !flown.contains(&id) && (left.contains(&id) || s.way_open()) && world.sample(&s.state.pose, tick).gravity.length() < 0.35 {
+                levers.assists.hold_velocity = false;
+            }
             if let Some(c) = combat {
                 c.before_flight(id, &mut s.state);
             }
             let (vel, hull) = (s.state.vel.linear, s.state.hull);
             let spec = &specs[&s.model];
             let event = match drive {
-                Some(d) => d.step(&mut s.state, &s.levers, spec, world, doors, tick),
+                Some(d) => d.step(&mut s.state, &levers, spec, world, doors, tick),
                 None => {
-                    step_ship(&mut s.state, &s.levers, spec, world, doors, tick);
+                    step_ship(&mut s.state, &levers, spec, world, doors, tick);
                     None
                 }
             };
@@ -2682,6 +2704,7 @@ impl<S: Storage> Game<S> {
         let lifted = !down && s.was.down;
         s.was.down = down;
         let (at, speed) = (s.at, s.state.telemetry.touchdown);
+        let speed_over = s.state.vel.linear;
         let env = self.world.sample(&pose, self.tick);
         let in_air = env.air_density > 0.0;
         let entered = in_air && !s.was.in_air;
@@ -2717,6 +2740,10 @@ impl<S: Storage> Game<S> {
         }
         if touched {
             self.jolt(id, speed);
+        }
+        // Or it slid on to its pad after touching the floor beside it, and has come to rest.
+        let slid = down && !touched && self.ships[&id].at.is_none() && self.tick.0.is_multiple_of(10) && speed_over.distance(env.rest) < AT_REST;
+        if touched || slid {
             let on = |s: &Station| s.pad_under(&self.world, &pose, self.tick);
             if let Some((i, pad)) = self.stations.iter().enumerate().find_map(|(i, s)| Some((i, on(s)?))) {
                 self.touch_down(id, i, pad);
@@ -3049,6 +3076,11 @@ fn person_in_way(b: &Block, feet: DVec3) -> bool {
         Nearest::Outside(p) => p.distance(feet + DVec3::Y * up) < GIRTH,
         Nearest::Inside { .. } => true,
     })
+}
+
+/// Whether someone with their feet here stands on this part of a lift, or has jumped from it.
+fn rides(part: &Block, feet: DVec3) -> bool {
+    part.top(feet.x, feet.z).is_some_and(|top| (top - 0.2..top + 2.0).contains(&feet.y))
 }
 
 fn person_key(who: AccountId) -> String {

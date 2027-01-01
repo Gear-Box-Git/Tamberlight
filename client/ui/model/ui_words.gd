@@ -59,7 +59,7 @@ const BURN_ENDED := {
 const SUIT := {
 	"AirLow": ["Air is running low. Get back aboard", "attention"],
 	"AirGone": ["The air is gone. Get inside now", "danger"],
-	"BroughtBack": ["You passed out and were brought back aboard", "attention"],
+	"BroughtBack": ["You were fetched and brought back aboard", "attention"],
 }
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 
