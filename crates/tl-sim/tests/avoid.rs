@@ -323,3 +323,41 @@ fn a_ship_in_the_way_to_a_docking_port_is_passed() {
         assert!(docked && sky.least > 8.0 && sky.ships[0].0.hull > 0.999, "{n}: docked {docked}, {:.1} m between, {:.0} m off", sky.least, sky.ships[0].0.pose.pos.distance(d.berth()));
     }
 }
+
+/// Ships on the pads beside theirs are not in the way, and those that arrive together do not hold each
+/// other up in the air until the tanks are dry.
+#[test]
+fn a_full_port_costs_no_more_fuel() {
+    let world = open();
+    let count = pads(body::VANTRY).len() as u16;
+    // One alone uses about 0.4 of a tank from up there.
+    let high = DVec3::new(0.0, 90_000.0, 15_000.0);
+    let runs: Vec<(&str, Vec<DVec3>)> = vec![
+        ("all from high up", (0..count.min(4)).map(|i| high + round(i.into(), 4) * 400.0).collect()),
+        ("all from far off", (0..count.min(4)).map(|i| DVec3::new(f64::from(i) * 150.0, 4_000.0, 25_000.0)).collect()),
+        ("one, the rest standing", vec![DVec3::new(0.0, 3_000.0, 9_000.0)]),
+        ("one from straight above, the rest standing", vec![DVec3::new(3.0, 30_000.0, 0.0)]),
+    ];
+    let bad: Vec<String> = std::thread::scope(|all| {
+        let world = &world;
+        let runs: Vec<_> = runs.into_iter().map(|(what, from)| all.spawn(move || {
+            let flying = from.len();
+            let mut ships: Vec<_> = from.iter().enumerate().map(|(i, at)| {
+                let mut c = coming(world, body::VANTRY, i as u16, "tern", *at, DVec3::ZERO);
+                c.0.visible.gear = 0.0;
+                c
+            }).collect();
+            ships.extend((flying as u16..count).map(|i| standing(world, body::VANTRY, i, "tern")));
+            let full = ships[0].0.fuel;
+            let mut sky = Sky::new(ships);
+            let down = sky.until_down(600);
+            let used = sky.ships[..flying].iter().map(|s| 1.0 - s.0.fuel / full).fold(0.0, f64::max);
+            let whole = sky.ships.iter().all(|s| s.0.hull > 0.999);
+            (!down || !whole || sky.least < 8.0 || used > 0.6).then(|| {
+                format!("{what}: down {down} after {} s, whole {whole}, {:.1} m between two, {:.0}% of a tank", sky.tick.0 / 30, sky.least, used * 100.0)
+            })
+        })).collect();
+        runs.into_iter().filter_map(|r| r.join().unwrap()).collect()
+    });
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
