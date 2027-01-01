@@ -45,6 +45,7 @@ var controls: UiControls
 var quit := func() -> void: get_tree().quit()
 var _burn := {} ## the burn as it was a frame ago
 var _gave_up := false ## the pilot took the course away
+var _plot_later := "" ## a place chosen before taking the pilot's seat
 var _autoland := false
 var _warming := false
 var _hull_last := 0.0 ## a frame ago
@@ -184,6 +185,11 @@ func _process(dt: float) -> void:
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
 func _watch_burn() -> void:
 	var b := state.burn
+	if _plot_later != "" and state.context == "pilot" and not state.retrying:
+		var place := _plot_later
+		_plot_later = ""
+		if b.is_empty() and not near(place):
+			_set_course(place)
 	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
 		if _burn.get("state") == "burning":
 			controls.cut_engines()
@@ -192,6 +198,8 @@ func _watch_burn() -> void:
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:
 				state.notice.emit("The burn is over. Engines off", "good")
+		elif state.ship.get("burn_ended", "") == "strayed" and not state.destination.is_empty() and str(state.wick.get("to", "")) == "":
+			link.set_course(str(state.destination["body"]), "set_course") # from here, without bothering the pilot
 		elif not _gave_up:
 			state.notice.emit("The course to %s was dropped. %s" % [_burn.get("to", ""), _why_no_burn()], "attention")
 	_burn = b
@@ -563,12 +571,37 @@ func _leave() -> void:
 	_joining = false
 
 
+func _name_of(place: String) -> String:
+	for s: Dictionary in state.sites:
+		if str(s["body"]) == place: return s["name"]
+	return UiMapView.PLACES[place][0] if UiMapView.PLACES.has(place) else place.capitalize()
+
+
+## At the same moon, where no long burn goes.
+func near(place: String) -> bool:
+	if state.here == "":
+		return false
+	for s: Dictionary in state.sites:
+		if str(s["body"]) == place: return s["at"] == state.here
+	return state.here == "oru" if place == "vantry" else state.here == place
+
+
 ## `how` is the call Game has for it: a burn, or a crossing with the Wick drive.
 func _set_course(place: String, how := "set_course") -> void:
+	var name := _name_of(place)
+	_plot_later = ""
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
+	elif place != "" and state.context != "pilot" and link.head_for(place):
+		_plot_later = place
+		state.notice.emit("%s is marked. The course is set once you are in the pilot's seat" % name, "good")
+	elif place != "" and how == "set_course" and near(place) and link.head_for(place):
+		state.notice.emit("%s is marked. It is near, so fly there yourself" % name, "good")
 	elif link.set_course(place, how):
 		_gave_up = place == "" or how == "set_crossing"
+		var job := UiMapView.job_elsewhere(state, place, int(place) if place.is_valid_int() else -1)
+		if place != "" and job != "":
+			state.notice.emit("You are going to %s. Your job goes to %s" % [name, job], "attention")
 	else:
 		state.notice.emit("The course computer is not ready.", "attention")
 
