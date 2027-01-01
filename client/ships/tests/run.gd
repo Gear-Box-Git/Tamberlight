@@ -891,7 +891,7 @@ func _worn_rooms(m: ShipModel) -> void:
 	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
 		for i in g.mesh.get_surface_count():
 			var k := g.mesh.surface_get_material(i) as BaseMaterial3D
-			if k and k.detail_albedo:
+			if k and k.detail_albedo and k.detail_albedo.resource_path.ends_with("wear_a.jpg"):
 				worn += 1
 				_ok(not k.emission_enabled and k.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "%s shows wear" % k.resource_name)
 	_ok(worn > 0, "the rooms are all flat colours")

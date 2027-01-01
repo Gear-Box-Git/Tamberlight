@@ -4,6 +4,8 @@ extends RefCounted
 ## What differs from ship to ship (glow, heat, lamps, screens) is done in ShipModel.
 
 const GLASS_SHADER := preload("glass.gdshader")
+## Skin, heat tiles and engine throats that reach into some rooms. They change as the ship flies.
+const OUTSIDE_KINDS := ["paint", "throat", "tile", "tilegrey"]
 const ROOM_WEAR_SIZE := 3.7  ## Metres.
 const GLASS := ["glass", "glassclear", "glasscopper"]
 const GRAIN := preload("grain_col.png")
@@ -124,7 +126,7 @@ static func _follow_detail(m: BaseMaterial3D) -> void:
 ## Rooms get the same patches, runs and scuffs as the walls of places, so that plain panels are not one flat colour.
 static func _takes_wear(m: BaseMaterial3D) -> bool:
 	return m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not m.emission_enabled and m.detail_albedo == null \
-		and m.resource_name not in GLASS and not PrintPaper.is_print(m.resource_name) and not m.resource_name.begins_with("screen")
+		and m.resource_name not in GLASS and m.resource_name not in OUTSIDE_KINDS and not PrintPaper.is_print(m.resource_name) and not m.resource_name.begins_with("screen")
 
 
 static func _wear(m: BaseMaterial3D) -> void:
