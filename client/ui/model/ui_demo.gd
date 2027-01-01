@@ -36,13 +36,13 @@ static func fill(s: UiState, scene := "foot") -> void:
 	match scene:
 		"foot":
 			s.take({
-				"objective": {"title": "First delivery", "steps": [{"text": "Load 4 crates of medicine", "done": false}, {"text": "1 of 4 strapped down", "done": false}]},
+				"objective": {"title": "First delivery", "time": "54:10 left", "steps": [{"text": "Load 4 crates of medicine", "done": false}, {"text": "1 of 4 strapped down", "done": false}]},
 				"prompts": [{"action": "use", "text": "Pick up crate"}, {"action": "tool_use", "text": "Tractor beam"}, {"action": "wrist", "text": "Map and jobs"}],
 				"markers": [{"name": "Ari", "distance": 9.0, "bearing": 214.0, "tone": ""}, {"name": "Tern 117", "distance": 22.0, "bearing": 228.0, "tone": "best"}]})
 		"air":
 			s.take({
 				"context": "pilot", "heading": 8.0, "place": "Oru",
-				"objective": {"title": "First delivery", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}], "hint": "Follow the lights down. The belly screen shows the pad."},
+				"objective": {"title": "First delivery", "time": "Late: 30% less pay. Over in 102:05", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}], "hint": "Follow the lights down. The belly screen shows the pad."},
 				"prompts": [{"action": "gear", "text": "Landing gear"}, {"action": "lift_engines", "text": "Lift engines"}, {"action": "autoland", "text": "Land for me"}],
 				"markers": [{"name": "Pad 14", "distance": 6800.0, "bearing": 357.0, "tone": "best"}],
 				"landing": {"station": "Vantry", "pad": 14, "state": "cleared", "distance": 6800.0, "height": 1240.0, "side": -35.0}})

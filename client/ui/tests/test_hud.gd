@@ -451,3 +451,23 @@ func test_the_ladder_stays_round_the_nose() -> void:
 	l.turn = Basis(Vector3.UP, PI)
 	check(not Rect2(Vector2.ZERO, l.size).has_point(l.seen(mid)), "gone looking back")
 	l.free()
+
+
+func test_the_clock_of_a_mission_runs_without_lighting_it_up() -> void:
+	var o := UiObjective.make()
+	tree.root.add_child(o)
+	o.size.x = 300
+	var s := UiState.new()
+	s.connected = true
+	s.context = "foot"
+	s.objective = {"title": "Tea for the Ring", "steps": [{"text": "Load 6 crates", "done": false}], "time": "1:15 left"}
+	o.show_state(s)
+	check(o._time.visible and o._time.text == "1:15 left", "the time left shows")
+	var head := o._head
+	s.objective = s.objective.merged({"time": "1:14 left"}, true)
+	o.show_state(s)
+	same([o._time.text, o._head == head, o._flash], ["1:14 left", true, 0.0], "a second later nothing else is new")
+	s.objective = {"title": "Tea for the Ring", "steps": [{"text": "Leave Vantry", "done": false}]}
+	o.show_state(s)
+	check(not o._time.visible and o._flash > 0.0, "the next step lights up, and a job without a clock shows none")
+	o.free()

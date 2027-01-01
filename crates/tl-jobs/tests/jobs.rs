@@ -249,11 +249,11 @@ fn the_jobs_screen_shows_offers_then_the_job() {
     let (_, mut j) = fresh();
     j.new_player(ANN).unwrap();
     j.offer_all(false);
-    let GameEvent::Jobs { offers, active, balance } = j.screen(ANN) else { panic!() };
+    let GameEvent::Jobs { offers, active, balance } = j.screen(ANN, 0) else { panic!() };
     assert_eq!((offers.len(), active.len(), balance), (1, 0, 1500));
     assert_eq!((offers[0].key.as_str(), offers[0].pay), (FIRST, 2400));
     let job = accept(&mut j, ANN, FIRST);
-    let GameEvent::Jobs { offers, active, .. } = j.screen(ANN) else { panic!() };
+    let GameEvent::Jobs { offers, active, .. } = j.screen(ANN, 0) else { panic!() };
     assert_eq!((offers.len(), active.len()), (0, 1));
     assert_eq!((active[0].id, &active[0].crates), (job.id, &job.crates));
 }

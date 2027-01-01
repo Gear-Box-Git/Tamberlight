@@ -271,16 +271,18 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	var held := func(ids: Array) -> void:
 		l.game.now = {"connected": true, "context": "pilot", "jobs": ids.map(func(i: int) -> Dictionary: return {"id": i, "title": "Job %d" % i})}
 		l.pull()
-	held.call([5, 6, 7])
+	held.call([5, 6, 7, 8])
 	l.request({"type": "AbandonJob", "job": 6})
+	l.on_event({"type": "JobLost", "job": 6, "why": "GivenUp"})
 	l.on_event({"type": "JobChanged", "job": 7, "stage": 9, "done": true})
+	l.on_event({"type": "JobLost", "job": 8, "why": "TimeUp"})
 	l.on_event({"type": "Jobs", "offers": [], "active": []})
-	same(said, ["Job finished", "Job over without pay: Job 5"], "only the one nobody ended")
+	same(said, ["Job finished", "Job 8 is over. The time ran out", "Job over without pay: Job 5"], "those that nobody gave up, and why where it is known")
 	l._courses = {1: "set_course", 2: "set_crossing"}
 	l._on_reply(1, "NotAllowed")
 	l._on_reply(2, "NotAllowed")
 	l._on_reply(3, "NotAllowed")
-	same(said.slice(2), [UiWords.COURSE["set_course"]["NotAllowed"], "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
+	same(said.slice(3), [UiWords.COURSE["set_course"]["NotAllowed"], "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
 	said.clear()
 	l._why = {4: UiWords.BACK}
 	l._on_reply(4, "Busy")

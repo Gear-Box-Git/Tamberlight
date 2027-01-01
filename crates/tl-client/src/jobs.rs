@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::Instant;
 use tl_core::{msg::{GameEvent, JobCard}, Pose};
 use tl_jobs::{marks::{next, Mark}, Content, Goal, JobDef, Verb, Work};
 
@@ -16,6 +17,10 @@ pub struct Jobs {
     active: Vec<JobCard>,
     /// Where the ships of a job are, by its id.
     spots: BTreeMap<u64, (String, Pose)>,
+    /// When the time left on the cards was told.
+    told: Option<Instant>,
+    /// When the clock of a race began, by its job's id.
+    races: BTreeMap<u64, Instant>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +52,7 @@ impl Jobs {
         self.offers.clear();
         self.active.clear();
         self.spots.clear();
+        self.races.clear();
     }
 
     pub fn hear(&mut self, e: &GameEvent) {
@@ -58,6 +64,8 @@ impl Jobs {
             GameEvent::Jobs { offers, active, .. } => {
                 self.offers.clone_from(offers);
                 self.active.clone_from(active);
+                self.told = Some(Instant::now());
+                self.races.retain(|id, _| active.iter().any(|c| c.id == *id));
             }
             GameEvent::JobSpot { job, name, pose } => drop(self.spots.insert(*job, (name.clone(), *pose))),
             GameEvent::JobChanged { job, done: true, .. } => self.active.retain(|c| c.id != *job),
@@ -67,6 +75,11 @@ impl Jobs {
                 }
             }
             GameEvent::JobCount { job, stage, done } => {
+                // The first gate starts the clock.
+                let timed = |c: &&JobCard| c.id == *job && self.content.def(&c.key).is_some_and(|d| d.score.is_some());
+                if *done == 1 && self.active.iter().any(|c| timed(&c)) {
+                    self.races.entry(*job).or_insert_with(Instant::now);
+                }
                 for c in self.active.iter_mut().filter(|c| c.id == *job) {
                     (c.stage, c.done) = (*stage, *done);
                 }
@@ -87,10 +100,12 @@ impl Jobs {
         let known = |c: &JobCard| Some((c.clone(), self.content.def(&c.key)?));
         let offers: Vec<_> = self.offers.iter().filter_map(known).map(|(c, d)| self.offer(&c, d)).collect();
         let jobs: Vec<_> = self.active.iter().filter_map(known).map(|(c, d)| self.job(&c, d)).collect();
+        // Not on the card: it changes every second, and whoever shows cards would draw them anew each time.
+        let time = self.active.iter().find_map(|c| Some(self.time(c, self.content.def(&c.key)?))).unwrap_or_default();
         into["objective"] = jobs.first().map_or_else(|| json!({}), |j| {
             let known = j["notes"].as_array().into_iter().flatten().map(|n| json!({ "text": n, "done": true }));
             let steps: Vec<_> = known.chain([json!({ "text": j["now"], "done": false })]).collect();
-            json!({ "title": j["title"], "steps": steps })
+            json!({ "title": j["title"], "steps": steps, "time": time })
         });
         into["offers"] = offers.into();
         into["jobs"] = jobs.into();
@@ -228,10 +243,20 @@ impl Jobs {
             "site": d.steps.get(stage).map_or("", |s| if let Goal::Enter(site) = &s.goal { site.as_str() } else { "" }),
             "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
+            "deposit": d.deposit,
             "notes": c.notes,
             // The person to stay near. Nobody has the id 0.
             "guard": c.guard.map_or(0, |id| id.0),
         })
+    }
+
+    /// The clock of a job in words, or nothing if it has none.
+    fn time(&self, c: &JobCard, d: &JobDef) -> String {
+        let since = |t: Option<&Instant>| t.map_or(0, |t| t.elapsed().as_secs() as i64);
+        if let (Some(began), Some(score)) = (self.races.get(&c.id), &d.score) {
+            return race_time(since(Some(began)) as u32, score);
+        }
+        time_left(c, d, since(self.told.as_ref()))
     }
 
     fn terms(&self, d: &JobDef) -> Value {
@@ -302,6 +327,30 @@ fn line(d: &JobDef) -> String {
     parts.join(", ")
 }
 
+fn clock(seconds: i64) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// `passed` is how long ago the card was sent, seconds.
+fn time_left(c: &JobCard, d: &JobDef, passed: i64) -> String {
+    match (c.late_in.map(|s| s - passed), c.ends_in.map(|s| s - passed)) {
+        (Some(s), _) if s > 0 => format!("{} left", clock(s)),
+        (Some(_), Some(s)) => format!("Late: {}% less pay. Over in {}", d.late_loses, clock(s.max(0))),
+        (Some(_), None) => format!("Late: {}% less pay", d.late_loses),
+        (None, Some(s)) => format!("{} left, then no pay", clock(s.max(0))),
+        (None, None) => String::new(),
+    }
+}
+
+fn race_time(seconds: u32, score: &tl_jobs::Score) -> String {
+    let now = clock(seconds.into());
+    match score.tiers.iter().find(|t| seconds <= t.0) {
+        Some((limit, 100)) => format!("{now}. Full pay until {}", clock((*limit).into())),
+        Some((limit, percent)) => format!("{now}. {percent}% of the pay until {}", clock((*limit).into())),
+        None => format!("{now}. {}% of the pay", score.otherwise),
+    }
+}
+
 fn words(w: Work) -> &'static str {
     match w {
         Work::Racing => "Racing",
@@ -342,7 +391,7 @@ mod tests {
     use super::*;
 
     fn card(id: u64, key: &str, stage: u8) -> JobCard {
-        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![], notes: vec![], guard: None }
+        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, late_in: None, ends_in: None, crates: vec![], notes: vec![], guard: None }
     }
 
     #[test]
@@ -392,6 +441,21 @@ mod tests {
         Jobs::first_fly_to("Vantry", &mut v);
         assert_eq!(v["objective"]["steps"][0]["text"], "Fly to Vantry");
         assert_eq!((&v["jobs"][0]["now"], &v["jobs"][0]["hint"]), (&json!("Fly to Vantry"), &json!("The next step is there: Scan 5 lamp bases.")));
+    }
+
+    /// Jobs had a deadline that nobody could see.
+    #[test]
+    fn the_time_left_is_shown() {
+        let jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let tea = jobs.content.def("canteen_tea").unwrap();
+        let mut c = card(2, "canteen_tea", 0);
+        assert_eq!(time_left(&c, tea, 5), "");
+        (c.late_in, c.ends_in) = (Some(75), Some(200));
+        assert_eq!([0, 70, 75, 300].map(|s| time_left(&c, tea, s)), ["1:15 left", "0:05 left", "Late: 30% less pay. Over in 2:05", "Late: 30% less pay. Over in 0:00"]);
+        c.late_in = None;
+        assert_eq!(time_left(&c, tea, 20), "3:00 left, then no pay");
+        let race = jobs.content.def("racing_round_the_ring").unwrap().score.as_ref().unwrap();
+        assert_eq!([9, 100, 999].map(|s| race_time(s, race)), ["0:09. Full pay until 1:20", "1:40. 85% of the pay until 1:45", "16:39. 50% of the pay"]);
     }
 
     #[test]

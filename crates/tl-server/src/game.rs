@@ -40,7 +40,7 @@ use std::{
 use tl_core::{
     deal::{DealAsk, DealNews, GearCard},
     make::MakeAsk,
-    msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
+    msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, JobLoss, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
     person::{Outside, PersonVisible, Stance, ToolHead},
     ship::{FlightMode, PilotInput, ShipVisible},
     social::{Doing, SocialAsk},
@@ -2280,7 +2280,14 @@ impl<S: Storage> Game<S> {
                 Notice::JobCount { to, job, stage, done } => (to, GameEvent::JobCount { job, stage, done }),
                 Notice::JobClosed { to, job, stage, how } => {
                     screens.insert(to);
-                    (to, GameEvent::JobChanged { job, stage, done: how == Closed::Paid })
+                    let why = match how {
+                        Closed::Paid => None,
+                        Closed::Abandoned => Some(JobLoss::GivenUp),
+                        Closed::Expired => Some(JobLoss::TimeUp),
+                        Closed::Failed => Some(JobLoss::Failed),
+                        Closed::CargoLost => Some(JobLoss::CargoLost),
+                    };
+                    (to, why.map_or(GameEvent::JobChanged { job, stage, done: true }, |why| GameEvent::JobLost { job, why }))
                 }
                 Notice::Paid { to, amount, balance } => (to, GameEvent::Paid { amount, balance }),
                 Notice::Say { to, line } => (to, GameEvent::Guide { line }),
@@ -2300,7 +2307,7 @@ impl<S: Storage> Game<S> {
 
     /// The job board as this player may see it.
     fn send_screen(&mut self, who: AccountId) {
-        let mut screen = self.jobs.screen(who);
+        let mut screen = self.jobs.screen(who, self.now);
         if let Some(c) = &self.cases {
             c.add_notes(&self.jobs, &mut screen);
         }

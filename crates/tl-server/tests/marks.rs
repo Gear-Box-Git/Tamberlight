@@ -419,3 +419,29 @@ fn a_case_is_solved_from_what_was_found_out() {
     }
     assert!(picked.len() > 2, "the same one every time: {picked:?}");
 }
+
+/// Whoever runs out of time hears so, before the job goes from their list.
+#[test]
+fn a_job_out_of_time_says_why_it_is_over() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk, 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    let job = accept(&mut g, "courier_blood_run");
+    let card = |g: &mut G| {
+        g.take_out();
+        g.request(ANN, TxId(rand::random()), Action::ListJobs).unwrap();
+        g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Event(GameEvent::Jobs { active, .. }) = m { active.into_iter().next() } else { None }).unwrap()
+    };
+    let first = card(&mut g);
+    assert_eq!((first.late_in, first.ends_in), (None, Some(32 * 60)));
+    g.set_now(1_000 + 31 * 60);
+    assert_eq!(card(&mut g).ends_in, Some(60));
+    g.set_now(1_000 + 32 * 60);
+    for _ in 0..300 {
+        g.step(|_, _| Control::None);
+    }
+    let said: Vec<_> = g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(e @ (GameEvent::JobLost { .. } | GameEvent::Jobs { .. })) = m { Some(e) } else { None }).collect();
+    assert_eq!(said[0], GameEvent::JobLost { job, why: tl_core::msg::JobLoss::TimeUp });
+    assert!(matches!(&said[1], GameEvent::Jobs { active, .. } if active.is_empty()));
+}
