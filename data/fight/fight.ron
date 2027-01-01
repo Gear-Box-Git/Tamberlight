@@ -78,6 +78,8 @@
         "term_clinic": [Care, Supplies],
     },
     dressing_price: 35,
+    // A clinic takes away every scar that injuries left on a face, however many.
+    scar_price: 300,
     // Each waking in a clinic or a ship's sick bay uses one. Ships carry only what is brought.
     supply_price: 120,
     ship_stock: 6,

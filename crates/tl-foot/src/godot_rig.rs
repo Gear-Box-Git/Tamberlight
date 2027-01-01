@@ -350,7 +350,7 @@ impl PersonRig {
     }
 
     /// Suit parts to hide under armour, by the start of their names: `plates`, `pack`, `helmet`,
-    /// `visor`, `boots`. They stay hidden until this is called again with others or none.
+    /// `visor`, `boots`. Of the body itself also `suit_skin` and `skin_hands`. They stay hidden until this is called again with others or none.
     #[func]
     pub fn set_covered(&mut self, names: PackedStringArray) {
         self.covered = names.as_slice().iter().map(|n| n.to_string()).collect();
@@ -884,11 +884,15 @@ impl PersonRig {
                 .any(|p| !self.covered.iter().any(|c| p.name.starts_with(c.as_str())))
         };
         let (dressed, gloves) = (worn("suit_pressure") || worn("coverall"), worn("gloves"));
+        // Everyday clothes name what of the body itself they are over.
+        let hides = |name: &str| self.covered.iter().any(|c| c == name);
+        let (unclad, gloved) = (hides("suit_skin"), hides("skin_hands"));
         let in_other_boots = dressed && !worn("boots");
         for p in &mut body.parts {
             let is = |names: &[&str]| names.iter().any(|n| p.name.starts_with(n));
             let covered = !p.suit
-                && (dressed && is(&["suit_skin"]) || gloves && is(&["skin_hands"]))
+                && ((dressed || unclad) && is(&["suit_skin"])
+                    || (gloves || gloved) && is(&["skin_hands"]))
                 || p.suit && self.covered.iter().any(|n| p.name.starts_with(n.as_str()));
             // A pack would go through the back of the seat.
             let stowed = self.motion.stance == Stance::Seated && p.suit && is(&["pack"]);
@@ -914,6 +918,9 @@ impl PersonRig {
                 "goggles",
                 "lamp",
                 "hat",
+                "cap",
+                "beanie",
+                "head_wrap",
             ]);
             p.mesh.set_layer_mask(if head && self.first_person {
                 Self::OWN_HEAD_LAYER

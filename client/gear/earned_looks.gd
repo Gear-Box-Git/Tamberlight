@@ -23,7 +23,7 @@ const JACKETS := {
 const PAINTS := {
 	"paint_training_stripes": {
 		"colours": ["e6e0d2", "d8601f", "26282a"], "stripe": 1,
-		"parts": {"head": 2, "shoulder_l": 1, "shoulder_r": 1, "forearm_l": 1, "forearm_r": 1, "shin_l": 1, "shin_r": 1},
+		"parts": {"head": 2, "shoulder_l": 1, "shoulder_r": 1, "forearm_l": 1, "forearm_r": 1, "shin_l": 1, "shin_r": 1, "knee_l": 1, "knee_r": 1},
 	},
 	"paint_wingman_white": {"colours": ["eeeeea", "b9c0c8", "1f3f7a"], "stripe": 2, "parts": {"head": 2, "forearm_l": 3, "forearm_r": 3}},
 }

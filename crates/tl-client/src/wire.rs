@@ -151,6 +151,30 @@ mod tests {
     }
 
     #[test]
+    fn clothes_look_the_same_to_scripts_going_out_and_coming_in() {
+        use tl_core::clothes::{ClothesAction, ClothesRow, Kind, Outfit, Worn};
+        let outfit = Outfit { on: true, worn: [(Kind::Shirt, Worn { id: "tee".into(), colour: 2 })].into() };
+        let shown = json!({"on": true, "worn": {"shirt": {"id": "tee", "colour": 2}}});
+        let asks = [
+            (ClothesAction::Browse { target: EntityId(7), point: "term_outfitter".into() }, json!({"type": "Browse", "target": 7, "point": "term_outfitter"})),
+            (ClothesAction::Buy { target: EntityId(7), point: "term_outfitter".into(), id: "cap".into() }, json!({"type": "Buy", "target": 7, "point": "term_outfitter", "id": "cap"})),
+            (ClothesAction::Wear { outfit: outfit.clone() }, json!({"type": "Wear", "outfit": shown})),
+        ];
+        for (ask, script) in asks {
+            let script = json!({"type": "Clothes", "value": script});
+            assert_eq!(to_script(&Action::Clothes(ask.clone())), script);
+            assert_eq!(from_script::<Action>(script).unwrap(), Action::Clothes(ask));
+        }
+        let bare = json!({"type": "Clothes", "value": {"type": "Wear", "outfit": {"on": false, "worn": {}}}});
+        assert_eq!(from_script::<Action>(bare).unwrap(), Action::Clothes(ClothesAction::Wear { outfit: Outfit::default() }));
+        assert_eq!(to_script(&GameEvent::Clothes { who: EntityId(9), outfit }), json!({"type": "Clothes", "who": 9, "outfit": shown}));
+        let row = ClothesRow { id: "cap".into(), kind: Kind::Headgear, name: "Cap".into(), line: "Shade.".into(), price: 35 };
+        let wardrobe = GameEvent::Wardrobe { owned: vec!["tee".into()], rows: vec![row] };
+        let rows = json!([{"id": "cap", "kind": "headgear", "name": "Cap", "line": "Shade.", "price": 35}]);
+        assert_eq!(to_script(&wardrobe), json!({"type": "Wardrobe", "owned": ["tee"], "rows": rows}));
+    }
+
+    #[test]
     fn partial_input_keeps_the_rest() {
         let base = PilotInput { gear_down: true, ..Default::default() };
         let got = merged(&base, json!({"throttle": 0.5, "assists": {"autoland": true}})).unwrap();

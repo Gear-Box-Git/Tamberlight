@@ -94,3 +94,65 @@ static func _extreme(root: Node, screen: UiScreen) -> void:
 	preload("res://ui/tests/test_everywhere.gd").extreme(screen.state)
 	screen.state.changed.emit("jobs")
 	screen.state.changed.emit("places")
+
+
+static func _look(root: Node, page: String) -> UiLookScreen:
+	var s: UiLookScreen = _put(root, UiLookScreen.new())
+	s.open_page(page)
+	return s
+
+
+static func look_body(root: Node) -> void:
+	_look(root, "Body")
+
+
+static func look_face(root: Node) -> void:
+	_look(root, "Face")
+
+
+static func look_eyes(root: Node) -> void:
+	_look(root, "Eyes")
+
+
+static func look_hair(root: Node) -> void:
+	_look(root, "Hair")
+
+
+static func look_skin(root: Node) -> void:
+	_look(root, "Skin")
+
+
+static func look_marks(root: Node) -> void:
+	_look(root, "Marks")
+
+
+## An outfitter with something bought and something else tried on.
+static func clothes(root: Node, kind := "outerwear", shop := true) -> UiClothesScreen:
+	var s := UiClothesScreen.new()
+	s.at_shop = shop
+	_put(root, s)
+	s.state.take({"counter": {"target": 1, "point": "term_outfitter"}, "money": 420, "wardrobe": {"owned": ["jumper", "cap"],
+		"rows": PersonClothes.data()["items"].filter(func(i: Dictionary) -> bool: return "corrin_hall" in i["shops"])}})
+	s.open_kind("shirt")
+	s.pick("jumper")
+	s.open_kind("headgear")
+	s.pick("cap")
+	s.open_kind("outerwear")
+	s.pick("bomber")
+	s.dye(3)
+	s.open_kind(kind)
+	return s
+
+
+static func clothes_patch(root: Node) -> void:
+	clothes(root, "patch").pick("patch_ondra")
+
+
+static func clothes_home(root: Node) -> void:
+	clothes(root, "headgear", false)
+
+
+static func look_ask(root: Node) -> void:
+	var s := _look(root, "Face")
+	s.state.look_known = true
+	s.back.call_deferred()

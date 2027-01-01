@@ -128,6 +128,8 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 	if use.has("pump"):
 		return {"screen": use["screen"], "pump": use["pump"]}
 	if use.has("screen"):
+		if use.has("counter"):
+			return {"screen": use["screen"], "counter": use["counter"]}
 		return {"screen": use["screen"], "then": use["action"]} if use.has("action") else {"screen": use["screen"]}
 	return use["action"]
 
@@ -212,6 +214,11 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["door"] = place.global_transform * Vector3(leaf[0], leaf[1], leaf[2])
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
+			elif p["name"] == "term_outfitter":
+				t["screen"] = "outfitter"
+				t["counter"] = {"target": id, "point": p["name"]}
+			elif p["name"] == "term_wardrobe": # with fighting on, `more` offers the suit locker here, and the last of two wins
+				t["screen"] = "clothes"
 			elif p["name"].begins_with("term_ships"):
 				t["screen"] = "yard"
 			elif p["name"] == "term_map":
@@ -321,6 +328,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
 			return "Fill the ship's tank, up to 200 credits"
+		"terminal" when p["name"] == "term_outfitter":
+			return "Look at the clothes"
+		"terminal" when p["name"] == "term_wardrobe":
+			return "Open the wardrobe"
 		"terminal" when p["name"] == "term_base":
 			return "See to the base"
 		"terminal" when p["name"] == "term_bench":
