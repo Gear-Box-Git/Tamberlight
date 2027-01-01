@@ -5,7 +5,7 @@ extends SceneTree
 
 ## What each line of a route can say. Times are in seconds, directions in degrees clockwise from north.
 ## On foot:     foot PLACE | walk S | run S | jump S (walking) | face HEADING [PITCH] | turn DEGREES | outside on|off
-## In a ship:   ship PLACE | model NAME | throttle 0..1 | mode Work|Air | gear on|off
+## In a ship:   ship PLACE | model NAME | throttle 0..1 | mode Work|Air | gear on|off | watch S (how it flies)
 ## Anywhere:    hour Morning|Noon|Evening|Night | wait S | key ACTION S | sky (waits for the sky to light the land)
 ## Pictures:    pic NAME | pano NAME (ahead, right, back, left and down) | near NAME (steps back 5 cm, for flicker)
 ## PLACE is an id of the test menu, or any place at all: see `anywhere` in crates/tl-sim/src/spots.rs.
@@ -68,7 +68,11 @@ func _do(what: String, with: PackedStringArray) -> void:
 	match what:
 		"foot", "ship":
 			await _ask([what, with[0]])
-			await _settle()
+			# A ship in the air flies on at once, and ground ahead of it is always being built.
+			if what == "foot":
+				await _settle()
+			else:
+				await _until(func() -> bool: return not ui.state.retrying and game.local_state().has("ship"), 30)
 		"model": await _ask(["model", with[0]])
 		"hour":
 			var was: float = game.local_state()["time"]
@@ -111,6 +115,7 @@ func _do(what: String, with: PackedStringArray) -> void:
 			await _wait(float(with[1]))
 			_press(with[0], false)
 			await _wait(0.3)
+		"watch": await _watch(float(with[0]))
 		"sky": await _draw(24)
 		"pic": await _picture(with[0])
 		"pano":
@@ -170,6 +175,31 @@ func _picture(name: String) -> void:
 	RenderingServer.render_loop_enabled = false
 	im.save_jpg("%s/%s.jpg" % [arg.out, name], 0.92)
 	_say("pic %s at %s, %s, %s" % [name, _place(), _height(), boot._where().replace("\t", " ")])
+
+
+## Flies on for a while and tells how: a ship should not be hurt, warned about or moved in a jump by flying over open country.
+func _watch(seconds: float) -> void:
+	var said := {}
+	var g := 0.0
+	var last := -5000
+	var steps: Array[String] = []
+	var end := Time.get_ticks_msec() + seconds * 1000.0
+	while Time.get_ticks_msec() < end:
+		var s: Dictionary = game.local_state().get("ship", {})
+		if s.is_empty():
+			return _wrong("no ship")
+		var now := Time.get_ticks_msec()
+		for key: String in ["stalling", "too_hot", "sinking_fast", "too_fast_for_gear", "flap_jammed", "gear_lost", "panels_lost"]:
+			if s[key]:
+				said[key] = true
+		g = maxf(g, s.g)
+		if now - last >= 5000:
+			steps.append("%s at %.0f m/s" % ["%.0f m" % s.height if s.height != null else "in space", s.speed])
+			last = now
+		if s.hull < 1.0:
+			said["hull %.2f" % s.hull] = true
+		await _wait(0.2)
+	_say("  %s; most %.1f g; %s" % [", ".join(steps), g, "no warnings" if said.is_empty() else ", ".join(said.keys())])
 
 
 func _place() -> Array:
