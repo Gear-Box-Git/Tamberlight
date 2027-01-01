@@ -72,6 +72,8 @@ pub struct Spec {
     pub accel: f64,
     /// Notices a quiet, still person at this distance. Movement and noise carry further.
     pub notice: f64,
+    /// Players this near are told of it, metres. It stirs a little before that.
+    pub seen: f64,
     /// Seconds each timed act takes. Must match the clips; a test checks.
     pub acts: BTreeMap<Act, f64>,
     pub mind: Mind,
@@ -110,14 +112,14 @@ pub enum Mind {
     Giant { drink_for: f64, reach: f64, cycle: f64, foot: f64, crush: f64, steps: Vec<Footstep> },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Region {
     /// Latitude and longitude, degrees, on the surface.
     Surface { lat: f64, lon: f64 },
     /// The same with a height in metres; negative is below the surface.
     Volume { lat: f64, lon: f64, height: f64 },
-    /// A named cave placed by the world track.
-    Cave(u32),
+    /// A cave in `data/world/caves.ron`, this share of the main way through it.
+    Cave { name: String, along: f64 },
 }
 
 /// One group's home.
@@ -132,15 +134,14 @@ pub struct Site {
     pub count: (u32, u32),
     /// Hours for one lost animal to be replaced.
     pub regrow_hours: f64,
+    /// Geysers and the like that they visit in turn, as latitude and longitude.
+    #[serde(default)]
+    pub stops: Vec<(f64, f64)>,
 }
 
 /// `data/animals/wildlife.ron`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WildlifePlan {
-    /// The master switch. Off until build step 7.
-    pub enabled: bool,
-    /// Animals act only while someone is this close, metres.
-    pub wake_range: f64,
     pub sites: Vec<Site>,
 }
 
@@ -230,6 +231,11 @@ impl Spec {
                 d(a).total_cmp(&d(b))
             })
             .expect("checked on load")
+    }
+
+    /// Animals act only while someone is this close, metres.
+    pub fn wakes_at(&self) -> f64 {
+        self.seen * 1.3
     }
 
     pub fn walk(&self) -> f64 {

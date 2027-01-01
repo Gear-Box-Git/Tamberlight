@@ -422,15 +422,8 @@ def extinguisher_parts():
     body.join(lathe([(r+.0008, .036), (r+.0008, .046)], BLACK, 28))
     if fine():
         body.join(lathe([(.024, .468), (.024, .480), (.019, .483)], brass, 18, True, True))
-        # printed plate round the front: heading, pictures of what it puts out, steps
-        def plate(z0, z1, a, mid, mat, lift=.0009):
-            return lathe([(r+lift, z0), (r+lift, z1)], mat, max(3, round(a/11)), arc=a).turned("z", -90+mid-a/2)
-        body.join(plate(.10, .235, 112, 0, WHITE)).join(plate(.207, .235, 112, 0, BLACK, .0013))
-        for k in range(3):
-            body.join(plate(.170, .196, 24, -34+34*k, (GREEN, RED, "pal:#50627A:0.60:0.00")[k], .0013))
-        for k in range(4):
-            body.join(plate(.158-.012*k, .162-.012*k, (92, 74, 86, 50)[k], (0, -9, -3, -21)[k], DARK, .0013))
-        body.join(plate(.214, .228, 78, 0, YELLOW, .0017))
+        from .print import round_label                                                 # here, so that prims needs no printed sheets to load
+        body.join(round_label("fire", "bottle", r+.0012, .10))
     body.join(box(.030, .026, .040, brass, .003, (0, 0, .500)))
     body.join(cyl(.0145, .012, DARK, 14, bevel=.002).turned("x", 90).at(0, -.012, .497))   # gauge
     if fine():

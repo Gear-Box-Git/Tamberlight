@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
 jacket_body_f,gear/looks/jacket_body_f.glb,23118,,,,,no,,,,
-jacket_body_f2,gear/looks/jacket_body_f2.glb,22960,,,,,no,,,,
-jacket_body_m,gear/looks/jacket_body_m.glb,22997,,,,,no,,,,
+jacket_body_f2,gear/looks/jacket_body_f2.glb,22960,,,,,yes,/mnt/project-files/checks/review/jackets_pr233.jpg,"stand, run, sit, aim",,
+jacket_body_m,gear/looks/jacket_body_m.glb,22997,,,,,yes,/mnt/project-files/checks/review/armour_mixed_pr233.jpg | /mnt/project-files/checks/review/jackets_pr233.jpg,"stand, run, sit, aim",,
 jacket_body_m2,gear/looks/jacket_body_m2.glb,22972,,,,,no,,,,

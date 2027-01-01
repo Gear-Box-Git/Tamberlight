@@ -43,8 +43,10 @@ const SWIM_LEVEL: f64 = 1.55;
 
 const CLIMB: f64 = 0.9;
 const MANTLE: f64 = 2.0;
-/// Loads that bring `speed_scale` under this rule out running, ladders and pulling up.
-const HANDS_FULL: f64 = 0.875;
+/// Loads over this, in kilograms, rule out running, ladders and pulling up.
+const HEAVY: f64 = 20.0;
+/// What such a load leaves of a jump, of a push in zero-g and of a stroke in water.
+const LADEN: f64 = 0.6;
 const MAX_PITCH: f64 = 1.55;
 
 /// Moves a person by one tick. Call at `TICK_HZ`.
@@ -67,7 +69,7 @@ pub fn step(state: &mut FootState, input: &FootInput, space: &dyn Collision, dt:
 
 /// Takes hold of a ladder. False if hands are full or the person is seated.
 pub fn grab_ladder(state: &mut FootState, ladder: Ladder) -> bool {
-    if state.stance == Stance::Seated || hands_full(state) {
+    if state.stance == Stance::Seated || state.laden {
         return false;
     }
     state.climb = Some(Climb::Ladder(ladder));
@@ -173,33 +175,29 @@ fn stand_at(state: &mut FootState, space: &dyn Collision, pos: DVec3, yaw: f64) 
     false
 }
 
-/// Speed factor for carrying `mass` kilograms. The suit takes much of the weight: even the heaviest crate is
-/// carried at 0.9 m/s, because the walk from a clinic to a ship is 80 m and each case is a walk of its own.
-pub fn load_scale(mass: f64) -> f64 {
-    if mass.is_finite() {
-        (1.0 - mass.max(0.0) / 160.0).max(0.6)
-    } else {
-        0.6
-    }
-}
-
-/// Takes a crate in both hands. Lets go of a ladder if it is heavy.
+/// Takes a crate in both hands. The suit takes the weight, so they walk as fast as ever.
+/// Lets go of a ladder if it is heavy.
 pub fn pick_up(state: &mut FootState, item: EntityId, mass: f64) {
     state.carrying = Some(item);
-    state.speed_scale = load_scale(mass);
-    if hands_full(state) && matches!(state.climb, Some(Climb::Ladder(_))) {
+    state.laden = mass.is_nan() || mass > HEAVY;
+    if state.laden && matches!(state.climb, Some(Climb::Ladder(_))) {
         state.climb = None;
         state.stance = Stance::Fall;
     }
 }
 
 pub fn put_down(state: &mut FootState) -> Option<EntityId> {
-    state.speed_scale = 1.0;
+    state.laden = false;
     state.carrying.take()
 }
 
-fn hands_full(s: &FootState) -> bool {
-    s.carrying.is_some() && s.speed_scale < HANDS_FULL
+/// The share of their push left for anything but walking.
+fn strength(s: &FootState) -> f64 {
+    if s.laden {
+        s.speed_scale * LADEN
+    } else {
+        s.speed_scale
+    }
 }
 
 fn repair(s: &mut FootState) {
@@ -670,7 +668,7 @@ impl Mover<'_> {
         let run = RUN / (unit.z / fore).hypot(unit.x / 0.8).max(1e-3);
         let top = if low || wish.crouch || self.s.up().dot(up) < 0.8 {
             CROUCH
-        } else if wish.run && !hands_full(self.s) {
+        } else if wish.run && !self.s.laden {
             run
         } else {
             WALK
@@ -696,7 +694,7 @@ impl Mover<'_> {
             }
             if grounded || self.s.air_time < LATE_JUMP {
                 let mut own = flat(self.s.vel - self.s.floor_vel, up);
-                let mut lift = JUMP * self.s.speed_scale.min(1.0) * wade;
+                let mut lift = JUMP * strength(self.s).min(1.0) * wade;
                 if let Some(f) = &floor {
                     own = along_slope(own, f.normal, up);
                     let rise = own.dot(up);
@@ -876,7 +874,7 @@ impl Mover<'_> {
         self.uncurl();
 
         let push = (wish.dir + DVec3::Y * wish.lift).clamp_length_max(1.0);
-        let accel = FLOAT_ACCEL * self.s.speed_scale * self.dt;
+        let accel = FLOAT_ACCEL * strength(self.s) * self.dt;
         let push = if push.length() < 0.05 {
             DVec3::ZERO
         } else {
@@ -961,7 +959,7 @@ impl Mover<'_> {
         let push = self.s.view_rot() * DVec3::new(wish.dir.x, 0.0, wish.dir.z)
             + up * (wish.dir.y + wish.lift);
         let push = push.clamp_length_max(1.0);
-        let mut target = push * self.s.speed_scale * if wish.run { 2.2 } else { 1.6 } + flow;
+        let mut target = push * strength(self.s) * if wish.run { 2.2 } else { 1.6 } + flow;
         let level = push.dot(up).abs() < 0.25;
         if level || (depth < SWIM_LEVEL && push.dot(up) > 0.0) {
             let rise = ((depth - SWIM_LEVEL) * 2.0).clamp(-1.0, 0.5);
@@ -1110,7 +1108,7 @@ impl Mover<'_> {
     }
 
     fn start_mantle(&mut self, ahead: DVec3, up: DVec3, reach: f64) -> bool {
-        if hands_full(self.s) || self.s.up().dot(up) < 0.99 {
+        if self.s.laden || self.s.up().dot(up) < 0.99 {
             return false;
         }
         let Some(hit) = self.sweep(self.s.centre(), ahead * 0.6) else {

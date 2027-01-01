@@ -70,18 +70,8 @@ fn run(w: &mut Wildlife, c: &Catalogue, hab: &Moon, seconds: f64, mut around: im
 }
 
 #[test]
-fn switched_off_until_step_7() {
+fn it_fills_every_home_and_there_is_one_giant() {
     let c = cat();
-    assert!(!c.plan.enabled, "wildlife must stay off until build step 7");
-    for body in ["oru", "sill", "ondra"] {
-        assert!(Wildlife::populate(&c, body, &CALM, 1, |_| Some((at(0.0, 0.0), vec![]))).animals.is_empty());
-    }
-}
-
-#[test]
-fn switched_on_it_fills_every_home_and_there_is_one_giant() {
-    let mut c = cat();
-    c.plan.enabled = true;
     let mut seen = std::collections::BTreeMap::new();
     for body in ["oru", "sill", "ondra"] {
         let mut k = 0.0;
@@ -218,7 +208,7 @@ fn a_hungry_pack_brings_down_a_grazer_and_eats() {
             stalked |= w.animals.iter().any(|a| a.act == Act::Stalk);
             hunted |= matches!(w.groups[1].mode, Mode::Hunt(_));
             ate |= w.animals.iter().any(|a| a.act == Act::Feed);
-            vec![person(at(0.0, 900.0))]
+            vec![person(at(0.0, 500.0))]
         });
         assert!(stalked, "seed {seed} never stalked");
         hunts += i32::from(hunted);

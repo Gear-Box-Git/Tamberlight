@@ -1,10 +1,11 @@
 //! The world as Godot sees it. Used by `client/world/world.gd` and nothing else.
 
 use crate::data::Kind;
+use crate::boulder::{self, Boulder, SHAPES};
 use crate::coarser::{coarser, Coarser};
-use crate::terrain::{choose, Piece, PieceId, Prop, FINEST};
+use crate::terrain::{choose, Piece, PieceId, Prop, BIG_FROM, FINEST};
 use crate::{body, Environment, World};
-use glam::{DQuat, DVec3, Vec3};
+use glam::{DMat3, DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
@@ -21,11 +22,17 @@ const UPLOADS: usize = 4;
 const PICKY: f32 = 0.7;
 /// Pieces above this depth cast no shadows. They start about 3 km off, and shadows end at 1.5 km.
 const SHADOWS_FROM: u8 = 7;
+/// How far off the ground may be where it only casts a shadow, metres, for each size of piece above the finest: about a
+/// pixel and a half where such a piece starts, and no more than a dot of the Sun's shadow there. The finest stay as they are.
+const CASTER_OFF: f32 = 0.2;
 /// Stones smaller than this are gone sooner, when they are a few pixels across. Most are.
 const PEBBLE: f32 = 0.18;
 const PEBBLES: &str = "pebbles";
 /// Stones the size of a table, which can be told from the air.
 const BOULDERS: &str = "boulders";
+/// Boulders bigger than a person, drawn this many times further than those.
+const BIG: &str = "big";
+const BIG_REACH: f32 = 2.0;
 /// How far off the larger stones cast shadows, metres from the middle of their piece of ground.
 const STONE_SHADOWS: f32 = 90.0;
 /// Pieces kept after they stop being drawn, so turning round is free.
@@ -121,6 +128,10 @@ struct TamberWorld {
     /// Higher draws finer ground further out.
     #[export]
     detail: f64,
+    /// Each shape of big boulder, and the rough one for far off. Made with the first ground.
+    big_mesh: Vec<Option<Gd<Mesh>>>,
+    /// Where bases stand, as of the last frame.
+    cleared: boulder::Cleared,
     /// How far off loose stones and scrub are drawn, metres.
     stones_reach: f32,
     /// The same for boulders, which only cost a few triangles each.
@@ -156,6 +167,8 @@ impl INode3D for TamberWorld {
             scrub_mesh: None,
             boulder_mesh: None,
             detail: 1.3,
+            big_mesh: Vec::new(),
+            cleared: Vec::new(),
             stones_reach: 350.0,
             boulders_reach: 1_400.0,
             world,
@@ -282,7 +295,7 @@ impl TamberWorld {
         for d in self.pieces.values() {
             for child in d.node.get_children().iter_shared() {
                 if let Ok(mut stones) = child.try_cast::<MultiMeshInstance3D>() {
-                    let end = if stones.is_in_group(BOULDERS) { self.boulders_reach } else { reach(stones.is_in_group(PEBBLES), self.stones_reach) };
+                    let end = if stones.is_in_group(BIG) { self.boulders_reach * BIG_REACH } else if stones.is_in_group(BOULDERS) { self.boulders_reach } else { reach(stones.is_in_group(PEBBLES), self.stones_reach) };
                     stones.set_visibility_range_end(end);
                 }
             }
@@ -386,6 +399,25 @@ impl TamberWorld {
         }
         let place = Transform3D::new(basis(turn), vec(turn * (self.anchor - camera)));
         self.base_mut().set_transform(place);
+
+        if self.big_mesh.is_empty() && self.stone_mesh.is_some() {
+            self.big_mesh = (0..=SHAPES).map(|s| big_mesh(s, if s < SHAPES { 20 } else { 7 }, &self.stone_mesh)).collect();
+        }
+        // Where a base has come or gone, the ground is built again. Coarser ground stands in until then.
+        let cleared = boulder::cleared();
+        if cleared != self.cleared {
+            let changed: Vec<_> = cleared.iter().filter(|c| !self.cleared.contains(c)).chain(self.cleared.iter().filter(|c| !cleared.contains(c))).copied().collect();
+            let radius = self.world.body(on).map_or(0.0, |b| b.radius);
+            let stale: Vec<_> = self.pieces.iter().filter(|(id, d)| {
+                id.depth >= BIG_FROM && changed.iter().any(|(moon, at, reach)| *moon == on && at.distance(d.origin) < reach + id.edge(radius))
+            }).map(|(id, _)| *id).collect();
+            for id in stale {
+                if let Some(d) = self.pieces.remove(&id) {
+                    d.node.free();
+                }
+            }
+            self.cleared = cleared;
+        }
 
         for _ in 0..UPLOADS {
             let Ok((body, id, piece)) = self.done.try_recv() else { break };
@@ -491,12 +523,19 @@ impl TamberWorld {
         if let Some(m) = &self.ground_material {
             node.set_material_override(m);
         }
-        // Shadows come from a copy that may be coarser, since only its height counts there, not its shade.
         // The big pieces are far beyond the reach of any shadow.
         node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
         if piece.id.depth >= SHADOWS_FROM {
             let mut caster = MeshInstance3D::new_alloc();
-            caster.set_mesh(&mesh);
+            // A shadow is blurred enough for coarser ground. Laid as much lower as it is off, it never shades the ground it
+            // stands for.
+            let allowed = CASTER_OFF * f32::from(1_u16 << (FINEST - piece.id.depth));
+            if let Some(from) = coarser.iter().rposition(|(off, _)| piece.id.depth < FINEST && *off <= allowed) {
+                caster.set_mesh(&plain(piece, &coarser[from..]));
+                caster.set_position(vec32(piece.origin.normalize().as_vec3() * -coarser[from].0));
+            } else {
+                caster.set_mesh(&mesh);
+            }
             caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
             caster.set_lod_bias(0.35);
             node.add_child(&caster);
@@ -525,7 +564,33 @@ impl TamberWorld {
                 self.shade(&mut holder, &piece.boulders);
             }
         }
+        self.build_big(piece, &mut node);
         node
+    }
+
+    /// The big boulders. Close by each has its own shape, and further off one rough shape is stretched to fit.
+    fn build_big(&self, piece: &Piece, node: &mut Gd<MeshInstance3D>) {
+        let gone = |b: &Boulder| self.cleared.iter().any(|(on, at, reach)| *on == self.ground && b.gone(*at, *reach));
+        let here: Vec<_> = piece.big.iter().filter(|(b, _)| !gone(b)).collect();
+        if here.is_empty() || self.big_mesh.is_empty() {
+            return;
+        }
+        let near = piece.id.depth == FINEST;
+        for shape in 0..if near { SHAPES } else { 1 } {
+            let of = here.iter().filter(|(b, _)| !near || usize::from(b.shape) == shape);
+            let places: Vec<_> = of.map(|(b, at)| {
+                let wide = if near { DVec3::ONE } else { boulder::stretch(b.shape) };
+                (DMat3::from_quat(b.rot) * DMat3::from_diagonal(wide * b.size), *at)
+            }).collect();
+            let Some(mut holder) = many_at(&self.big_mesh[if near { shape } else { SHAPES }], &places) else { continue };
+            holder.set_visibility_range_end(self.boulders_reach * BIG_REACH);
+            holder.add_to_group(BIG);
+            // Big enough to throw a shadow that counts, and few.
+            if near {
+                holder.set_cast_shadows_setting(ShadowCastingSetting::ON);
+            }
+            node.add_child(&holder);
+        }
     }
 
     /// Without a shadow a stone seems to float. A rough shape is enough for it, and only close by.
@@ -538,23 +603,76 @@ impl TamberWorld {
     }
 }
 
+/// The first of these with only the points it uses, and the rest for further off. For shadows.
+fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
+    let mut to = vec![-1; piece.points.len()];
+    let mut points = PackedVector3Array::new();
+    let mut order = |all: &[u32]| {
+        // Godot wants clockwise.
+        all.chunks(3).flat_map(|t| [t[0], t[2], t[1]]).map(|k| {
+            let k = k as usize;
+            if to[k] < 0 {
+                to[k] = points.len() as i32;
+                points.push(vec32(piece.points[k]));
+            }
+            to[k]
+        }).collect::<PackedInt32Array>()
+    };
+    let first = order(&levels[0].1);
+    let mut rest = VarDictionary::new();
+    for (off, triangles) in &levels[1..] {
+        rest.set(*off * PICKY, &order(triangles));
+    }
+    let mut arrays = godot::builtin::VarArray::new();
+    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    arrays.set(ArrayType::VERTEX.ord() as usize, &points.to_variant());
+    arrays.set(ArrayType::INDEX.ord() as usize, &first.to_variant());
+    let mut mesh = ArrayMesh::new_gd();
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&rest).done();
+    mesh
+}
+
 /// One mesh drawn at many places in one go, without shadows. `None` if there is nothing to draw.
 fn many(mesh: &Option<Gd<Mesh>>, props: &[Prop]) -> Option<Gd<MultiMeshInstance3D>> {
-    let mesh = mesh.as_ref().filter(|_| !props.is_empty())?;
-    let buffer: PackedFloat32Array = props.iter().flat_map(|p| {
+    let places: Vec<_> = props.iter().map(|p| {
         let side = p.up.any_orthonormal_vector();
         let (s, c) = p.turn.sin_cos();
         let x = (side * c + p.up.cross(side) * s) * p.size;
-        let (y, z) = (p.up * p.size, x.cross(p.up));
-        [x.x, y.x, z.x, p.at.x, x.y, y.y, z.y, p.at.y, x.z, y.z, z.z, p.at.z]
+        (DMat3::from_cols(x.as_dvec3(), (p.up * p.size).as_dvec3(), x.cross(p.up).as_dvec3()), p.at)
+    }).collect();
+    many_at(mesh, &places)
+}
+
+fn many_at(mesh: &Option<Gd<Mesh>>, places: &[(DMat3, Vec3)]) -> Option<Gd<MultiMeshInstance3D>> {
+    let mesh = mesh.as_ref().filter(|_| !places.is_empty())?;
+    let buffer: PackedFloat32Array = places.iter().flat_map(|(turn, at)| {
+        let [x, y, z] = [turn.x_axis, turn.y_axis, turn.z_axis].map(|a| a.as_vec3());
+        [x.x, y.x, z.x, at.x, x.y, y.y, z.y, at.y, x.z, y.z, z.z, at.z]
     }).collect();
     let mut all = MultiMesh::new_gd();
     all.set_transform_format(TransformFormat::TRANSFORM_3D);
     all.set_mesh(mesh);
-    all.set_instance_count(props.len() as i32);
+    all.set_instance_count(places.len() as i32);
     all.set_buffer(&buffer);
     let mut holder = MultiMeshInstance3D::new_alloc();
     holder.set_multimesh(&all);
     holder.set_cast_shadows_setting(ShadowCastingSetting::OFF);
     Some(holder)
+}
+
+/// A mesh of a big boulder, with the look of the other stones.
+fn big_mesh(shape: usize, fine: usize, look: &Option<Gd<Mesh>>) -> Option<Gd<Mesh>> {
+    let (points, normals) = boulder::mesh(shape as u8, fine);
+    // Godot wants clockwise.
+    let turned = |all: &[Vec3]| all.chunks(3).flat_map(|t| [vec32(t[0]), vec32(t[2]), vec32(t[1])]).collect::<PackedVector3Array>();
+    let mut arrays = godot::builtin::VarArray::new();
+    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    arrays.set(ArrayType::VERTEX.ord() as usize, &turned(&points).to_variant());
+    arrays.set(ArrayType::NORMAL.ord() as usize, &turned(&normals).to_variant());
+    let mut mesh = ArrayMesh::new_gd();
+    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    if let Some(m) = look.as_ref().and_then(|l| l.surface_get_material(0)) {
+        mesh.surface_set_material(0, &m);
+    }
+    Some(mesh.upcast())
 }

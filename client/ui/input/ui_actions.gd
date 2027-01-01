@@ -79,6 +79,7 @@ const ALL := {
 	"next_target": ["pilot", "Mark the next ship", "key:3", "pad:rb+y", "stick:b1+b12"],
 	"missile": ["pilot", "Launch a missile or torpedo", "key:1", "pad:rb+x", "stick:b1+b8"],
 	"decoy": ["pilot", "Throw a decoy", "key:2", "pad:rb+b", "stick:b12"],
+	"fight_power": ["pilot", "Power for a fight, or for work", "key:4", "pad:rb+left", "stick:b1+b15"],
 
 	"gun_fire": ["gunner", "Fire", "mouse:left", "pad:rt+", "stick:b0"],
 	"gun_stun": ["gunner", "Fire stunners", "mouse:right", "pad:lt+", "stick:b11"],
@@ -118,7 +119,7 @@ const LEFT_HAND := {
 	"push_right": "key:C", "push_up": "key:Space", "push_down": "key:X", "flight_mode": "key:1",
 	"gear": "key:2", "panels": "key:3", "lift_engines": "key:4", "dampeners": "key:5",
 	"autoland": "key:F4", "tower": "key:F5", "leave_seat": "key:CapsLock",
-	"answer": "key:End", "systems": "key:F9", "fire": "key:QuoteLeft", "fire_stun": "key:F6", "next_target": "key:6", "missile": "key:F7", "decoy": "key:F8",
+	"answer": "key:End", "systems": "key:F9", "fire": "key:QuoteLeft", "fire_stun": "key:F6", "next_target": "key:6", "missile": "key:F7", "decoy": "key:F8", "fight_power": "key:Delete",
 	"gun_fire": "key:Space", "gun_stun": "key:X", "gun_target": "key:R", "gun_slow": "key:Shift", "gun_leave": "key:CapsLock", "gun_next": "key:C",
 	"seat_leave": "key:E", "seat_turret": "key:C", "seat_target": "key:R", "seat_decoy": "key:X", "seat_torpedo": "key:Space", "seat_load": "key:Q",
 }
@@ -139,7 +140,7 @@ const RIGHT_HAND := {
 	"push_right": "key:Comma", "push_up": "key:Space", "push_down": "key:M", "flight_mode": "key:7",
 	"gear": "key:8", "panels": "key:9", "lift_engines": "key:0", "dampeners": "key:Minus",
 	"autoland": "key:Equal", "tower": "key:Period", "leave_seat": "key:Slash",
-	"answer": "key:F9", "systems": "key:F12", "fire": "key:BracketRight", "fire_stun": "key:BackSlash", "next_target": "key:6", "missile": "key:F10", "decoy": "key:F11",
+	"answer": "key:F9", "systems": "key:F12", "fire": "key:BracketRight", "fire_stun": "key:BackSlash", "next_target": "key:6", "missile": "key:F10", "decoy": "key:F11", "fight_power": "key:F7",
 	"gun_fire": "key:Space", "gun_stun": "key:M", "gun_target": "key:P", "gun_slow": "key:N", "gun_leave": "key:Slash", "gun_next": "key:K",
 	"seat_leave": "key:O", "seat_turret": "key:K", "seat_target": "key:P", "seat_decoy": "key:M", "seat_torpedo": "key:Space", "seat_load": "key:U",
 }

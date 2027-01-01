@@ -192,3 +192,30 @@ fn boulders_stay_where_they_are_when_ground_splits() {
         println!("moon {moon}: {} boulders on six pieces of 600 m", seen);
     }
 }
+
+#[test]
+fn big_boulders_are_drawn_where_they_are_solid() {
+    use tl_world::{boulder, terrain::BIG_FROM};
+    let w = World::tamber();
+    let far = w.piece(body::ORU, PieceId::under(ground::direction(33.0, 50.0), BIG_FROM)).unwrap();
+    assert!(far.big.len() > 30, "{}", far.big.len());
+    for (b, at) in &far.big {
+        // The coarse ground may be metres off, but it is the same spot.
+        let drawn = far.origin + at.as_dvec3();
+        assert!(drawn.normalize().distance(b.at.normalize()) * 200_000.0 < 0.5);
+        let near = w.piece(body::ORU, PieceId::under(b.at.normalize(), FINEST)).unwrap();
+        let (_, at) = near.big.iter().find(|(n, _)| n == b).expect("on the finest piece too");
+        let (h, _) = w.surface(body::ORU, b.at).unwrap();
+        assert!(((near.origin + at.as_dvec3()).length() - 200_000.0 - h).abs() < 0.05);
+    }
+    // What is drawn is the shape that is solid: no point stands out of it, or is far inside.
+    for shape in 0..boulder::SHAPES as u8 {
+        let (points, normals) = boulder::mesh(shape, 20);
+        let b = boulder::Boulder { at: DVec3::ZERO, rot: glam::DQuat::IDENTITY, size: 1.0, shape };
+        for (p, n) in points.iter().zip(&normals) {
+            let (gap, _) = b.gap(p.as_dvec3());
+            assert!((-0.02..0.001).contains(&gap), "{gap}");
+            assert!(n.is_normalized() && n.dot(*p - glam::Vec3::Y * 0.22) > 0.0, "lit from inside");
+        }
+    }
+}

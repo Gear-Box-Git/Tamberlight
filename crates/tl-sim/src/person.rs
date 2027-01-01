@@ -2,16 +2,16 @@
 //! `tl-foot` moves them.
 
 use crate::{
-    air::Air,
-    cabin::{cabin, Cabin, CabinDoors},
+    air::{can_float, Air},
+    cabin::{cabin, Cabin, CabinDoors, WIDE},
     docks::mated,
     frames::frame_for,
     hull::AllDoors,
     place::{Block, Doors},
-    rough::{cave_at, rocks_at, Space},
+    rough::{boulders_at, cave_at, rocks_at, Space},
     scene::{indoors, nearby, scene, Built},
     spacewalk::{self, ARMS, HOMING},
-    ship::land_under,
+    ship::{ground_under, land_under},
 };
 use glam::{DQuat, DVec3};
 use tl_core::{person::Stance, EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
@@ -68,6 +68,8 @@ const SWING: (f64, f64) = (40.0, 90.0);
 const YANK: f64 = 30.0;
 /// People float where they weigh less than this, m/s².
 const WEIGHTLESS: f64 = 0.35;
+/// Lower than this over the ground the jets let go, metres.
+const HIGH: f64 = 10.0;
 const PLACE: f64 = 3_000.0;
 /// Ships have powered floors.
 const WEIGHT: DVec3 = DVec3::new(0.0, -9.81, 0.0);
@@ -79,6 +81,8 @@ const STEP: f64 = 0.42;
 const OUT: f64 = 0.4;
 /// Walls and doorways are no thicker than this.
 const SILL: f64 = 1.0;
+/// The walls of a cockpit can be this far inside the box of its room, metres.
+const EDGE: f64 = 0.5;
 /// Someone who has jumped, or stands on something, is no higher than this over the deck.
 const DECK: f64 = 2.5;
 
@@ -129,7 +133,7 @@ fn climb_out(s: &mut FootState, space: &Space) {
 pub fn leave_seat(s: &mut FootState, around: &Around, back: Option<DVec3>) -> bool {
     let Some(space) = around.near(s) else { return false };
     // Whether there is a way on does not depend on which doors happen to be shut.
-    let Some(ajar) = around.near_as(s, true) else { return false };
+    let Some(ajar) = around.near_as(s, true, false) else { return false };
     let up = s.up();
     let ship = if let FrameId::Interior(id) = s.frame { around.ship(id).and_then(|a| cabin(a.model)) } else { None };
     // The soles of someone in a high seat are off the floor.
@@ -185,6 +189,28 @@ pub fn bring_in(s: &mut FootState, ship: EntityId, around: &Around) -> bool {
             out
         })
     })
+}
+
+/// Puts someone who floats in the open doorway of a ship on the deck just inside it, or failing that
+/// wherever there is room.
+pub fn step_in(s: &mut FootState, ship: EntityId, around: &Around) -> bool {
+    let Some((a, c)) = around.ships.iter().find(|a| a.id == ship).and_then(|a| Some((a, cabin(a.model)?))) else { return false };
+    let at = s.centre();
+    let open = c.doors.iter().filter(|d| d.is_outer() && a.doors.open(&d.name) >= WIDE);
+    let near = open.filter_map(|d| c.way_out(d)).min_by(|a, b| a.at.distance_squared(at).total_cmp(&b.at.distance_squared(at)));
+    let spot = near.and_then(|w| {
+        let on = w.at - DVec3 { y: 0.0, ..w.out }.normalize_or_zero() * 1.0;
+        Some(DVec3 { y: c.deck_under(on)? + 0.02, ..on })
+    });
+    if let Some(spot) = spot {
+        let mut up = FootState::new(FrameId::Interior(ship), spot, DVec3::Y, 0.0);
+        (up.last_input_yaw, up.last_input_pitch, up.carrying) = (s.last_input_yaw, s.last_input_pitch, s.carrying);
+        if make_room(&mut up, around) {
+            *s = up;
+            return true;
+        }
+    }
+    bring_in(s, ship, around)
 }
 
 /// Moves someone who is inside something solid, or shut in with no room for a step, to the nearest
@@ -345,6 +371,7 @@ impl Around<'_> {
 
     /// Puts someone in the frame they belong in: the ship they are in, else the place or moon.
     fn settle_frame(&self, s: &mut FootState) {
+        let aboard = matches!(s.frame, FrameId::Interior(_));
         if let FrameId::Beside(id) = s.frame {
             let Some(ship) = self.ship(id) else { return };
             let mut out = *s;
@@ -353,7 +380,7 @@ impl Around<'_> {
                 *s = out;
                 return;
             }
-            if s.pos.length() < PART && self.weightless(&out) {
+            if s.pos.length() < PART && (self.weightless(&out) || self.carried(&out, ship)) {
                 return;
             }
             *s = out;
@@ -362,7 +389,7 @@ impl Around<'_> {
             let Some(ship) = self.ship(id) else { return };
             // The step over the sill, not the lamp above it, decides.
             // Builders leave wide walls between rooms, so whoever is still on a deck is still aboard.
-            if cabin(ship.model).is_none_or(|c| inside(c, s.pos + DVec3::Y * 0.1, OUT) || c.deck_under(s.pos).is_some_and(|y| s.pos.y - y < DECK)) {
+            if cabin(ship.model).is_none_or(|c| inside(c, s.pos + DVec3::Y * 0.1, OUT) || c.deck_under(s.pos).is_some_and(|y| s.pos.y - y < DECK) || c.between_rooms(ship.doors, s.pos)) {
                 return;
             }
             leave(s, &before(ship));
@@ -375,7 +402,11 @@ impl Around<'_> {
             let turn = p.rot * was.rot.inverse();
             (s.frame, s.pos, s.vel, s.basis, s.floor_vel) = (to, p.pos, v.linear, p.rot, turn * s.floor_vel);
         }
-        if self.board(s) || !self.weightless(s) {
+        if self.board(s) {
+            return;
+        }
+        let weightless = self.weightless(s);
+        if !weightless && s.grounded && !aboard {
             return;
         }
         // Round a station people are measured from the station, also where its rooms have no weight.
@@ -385,7 +416,7 @@ impl Around<'_> {
             return;
         }
         // Out in space, near a ship: from now on measured from her.
-        let near = self.ships_near(s, JOIN, true).map(|(ship, p, v)| (ship, (p, v), p.pos.distance(s.pos))).filter(|n| n.2 < JOIN);
+        let near = self.ships_near(s, JOIN, true).map(|(ship, p, v)| (ship, (p, v), p.pos.distance(s.pos))).filter(|n| n.2 < JOIN && (weightless || self.carried(s, n.0)));
         if let Some((ship, (p, v), _)) = near.min_by(|a, b| a.2.total_cmp(&b.2)) {
             enter(s, &p, &v, FrameId::Beside(ship.id));
             s.carrier = Some((ship.pose.frame, ship.vel));
@@ -398,6 +429,14 @@ impl Around<'_> {
         let mut env = self.world.calm(&here, self.tick);
         indoors(self.world, &here, &mut env, self.tick);
         env.gravity.length() < WEIGHTLESS
+    }
+
+    /// Whether the suit's jets carry someone here, near a ship that hangs or flies over a moon.
+    fn carried(&self, s: &FootState, ship: &Aboard) -> bool {
+        let high = |g: tl_flight::env::Ground| g.height > HIGH;
+        ship.docked().is_none()
+            && cabin(ship.model).is_some_and(|c| can_float(self.world, &ship.pose, c.reach, self.tick))
+            && ground_under(self.world, &s.pose(), self.tick).is_none_or(high)
     }
 
     /// Puts someone who has come in through a door of a ship in her frame.
@@ -413,10 +452,12 @@ impl Around<'_> {
                 continue;
             }
             // Or on the sill of a doorway.
-            let on_deck = || (!floats || c.past_door(ship.doors, middle)) && inside(c, at + DVec3::Y * 0.1, SILL) && c.deck_under(at + DVec3::Y * 0.1).is_some_and(|y| at.y - y < 0.2);
+            let on_deck = || (!floats || c.past_door(ship.doors, middle)) && inside(c, at + DVec3::Y * 0.1, SILL) && c.deck_under(at + DVec3::Y * 0.1).is_some_and(|y| at.y - y < 0.3);
             // Or between a station's port and a door that is set back from it.
             let on_lip = || ship.docked().is_some_and(|d| c.docks.iter().any(|k| k.door == d && k.on_lip(at)));
-            if inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck() || on_lip() {
+            // Some decks go on past the walls, where someone can stand against the outside of them.
+            let well_in = || inside(c, at + DVec3::Y * 0.1, -EDGE);
+            if well_in() || (floats || c.by_way_in(at)) && (inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck()) || on_lip() {
                 enter(s, &p, &v, FrameId::Interior(ship.id));
                 return true;
             }
@@ -580,11 +621,11 @@ impl Around<'_> {
 
     /// The solid things within reach, and the weight and air here.
     fn near(&self, s: &FootState) -> Option<Space<'_>> {
-        self.near_as(s, false)
+        self.near_as(s, false, false)
     }
 
-    /// The same, with the doors of the ship they are in all open or as they are.
-    fn near_as(&self, s: &FootState, open: bool) -> Option<Space<'_>> {
+    /// The same, with the doors of the ship they are in all open or as they are, and with or without weight.
+    fn near_as(&self, s: &FootState, open: bool, light: bool) -> Option<Space<'_>> {
         let mid = s.pos + s.up() * 0.9;
         // Someone falling fast covers more ground in a tick.
         let reach = REACH + s.vel.length() * TICK_DT;
@@ -595,7 +636,7 @@ impl Around<'_> {
             if let Some(c) = cabin(ship.model) {
                 out.air_density *= ship.air.map_or(1.0, |a| a.pressure(c, s.pos));
                 let all = open.then(|| c.all_open());
-                let close = c.solid_docked(all.as_ref().unwrap_or(ship.doors), ship.docked()).filter(|b| b.at.distance(mid) < reach + b.half.length());
+                let close = c.solid_near(all.as_ref().unwrap_or(ship.doors), ship.docked(), mid, reach);
                 out.solids.extend(close.map(|b| solid(&b, DVec3::ZERO)));
             }
             out.solids.extend(self.crates_near(s.frame, mid, reach));
@@ -609,7 +650,7 @@ impl Around<'_> {
             leave(&mut out, ship);
             let turn = ship.pose.rot.inverse();
             let shift = turn * -ship.pose.pos;
-            let Space { boxes, rough } = self.near(&out)?;
+            let Space { boxes, rough } = self.near_as(&out, false, self.carried(&out, ship))?;
             let mut boxes = boxes.placed(turn, shift);
             let (going, spin) = (turn * ship.vel.linear, ship.vel.angular);
             let still = |vel: DVec3, at: DVec3| vel - going - spin.cross(at);
@@ -627,6 +668,9 @@ impl Around<'_> {
         let here = Pose { frame: s.frame, pos: mid, rot: DQuat::IDENTITY };
         let mut env = self.world.sample(&here, self.tick);
         indoors(self.world, &here, &mut env, self.tick);
+        if light {
+            env.gravity = DVec3::ZERO;
+        }
         let mut out = TestWorld::new(Gravity::Uniform(env.gravity));
         out.air_density = env.air_density;
         for (b, doors) in scene().iter().zip(&self.doors.0).filter(|(b, _)| b.pose.frame == s.frame) {
@@ -653,6 +697,7 @@ impl Around<'_> {
             // Its walls join the ground outside, so the slab below is not needed.
             rough.push(cave);
         } else if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
+            rough.extend(boulders_at(self.world, self.doors, &here, reach, self.tick));
             // The land is flat enough across a stride.
             let up = here.pos.normalize_or(DVec3::Y);
             let up = if env.gravity.length() > 0.1 { -env.gravity.normalize() } else { up };
@@ -662,7 +707,7 @@ impl Around<'_> {
         for (ship, p, v) in ships {
             let Some(c) = cabin(ship.model) else { continue };
             let local = p.rot.inverse() * (mid - p.pos);
-            let close = c.solid_docked(ship.doors, ship.docked()).filter(|b| b.at.distance(local) < reach + b.half.length());
+            let close = c.solid_near(ship.doors, ship.docked(), local, reach);
             out.solids.extend(close.map(|b| Solid { centre: p.pos + p.rot * b.at, half: b.half, rot: p.rot * b.rot, vel: v.linear + (p.rot * v.angular).cross(p.rot * b.at) }));
             // On the ground people walk up ramps between the wings and the hull, where pieces are too rough.
             if env.gravity.length() < WEIGHTLESS && !c.in_doorway(ship.doors, local) {

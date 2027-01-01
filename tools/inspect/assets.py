@@ -12,6 +12,7 @@ Two people only clash if they edit the same ship or place. An asset counts as lo
 import argparse
 import csv
 import json
+import os
 import re
 import struct
 import sys
@@ -58,7 +59,7 @@ def everything():
     seen = set()
 
     def add(group, asset, path, tris="", counts=None):
-        out[group].append(dict(asset=asset, file=str(path.relative_to(ASSETS)), tris=tris, **(counts or dict.fromkeys(CHECKS, ""))))
+        out[group].append(dict(asset=asset, file=os.path.relpath(path, ASSETS), tris=tris, **(counts or dict.fromkeys(CHECKS, ""))))
         seen.add(path)
 
     for folder in sorted((ASSETS / "ships").iterdir()):
@@ -121,6 +122,10 @@ def everything():
             add(group(r), p.stem, p, sum(glb(p).values()))
     for p in sorted((ASSETS / "print").glob("*.png")):
         add("print", p.stem, p)
+    spots = ROOT / "data/world/places.json"
+    for p in json.loads(spots.read_text()):
+        if p["body"] > 0:
+            add("moons", p["id"], spots)
     return out
 
 

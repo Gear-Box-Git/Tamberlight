@@ -45,7 +45,7 @@ func _ready() -> void:
 	var skin := StandardMaterial3D.new()  # light that goes under a surface needs every shader made another way
 	skin.subsurf_scatter_enabled = true
 	skin.subsurf_scatter_strength = 0.2
-	for m: Material in [plain, clear, skin]:
+	for m: Material in [plain, clear, skin, PlaceGlow.material(), PlaceGlow.fading(PlaceMaterials.get_material("window_warm"))]:
 		var shape := MeshInstance3D.new()
 		shape.mesh = BoxMesh.new()
 		shape.material_override = m

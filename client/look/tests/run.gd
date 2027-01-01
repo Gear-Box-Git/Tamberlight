@@ -23,6 +23,7 @@ func ok(cond: bool, what: String) -> void:
 func _run() -> void:
 	_grade()
 	_stones()
+	_ondra()
 	await _in_the_world()
 	print("look: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
@@ -56,6 +57,16 @@ func _stones() -> void:
 		ok(World.BOULDERS_REACH[level] < World.BOULDERS_REACH[level + 1], "boulders go further with each level")
 		ok(World.BOULDERS_REACH[level] > World.STONES_REACH[level], "and further than small stones")
 	world.free()
+
+
+## A count that jumps at some distance draws a line across her, as it once did on Low.
+func _ondra() -> void:
+	var code: String = load("res://world/sky.gdshader").code
+	var jump := RegEx.create_from_string("\\bw\\s*[<>][^;]*\\?")
+	var from := code.find("vec3 ondra_surface(")
+	var part := code.substr(from, code.find("\n}", from) - from)
+	ok(from > 0 and part.contains("smoothstep(0.0016"), "Ondra's finer swirls fade in")
+	ok(jump.search(part) == null, "and nothing about her clouds jumps with distance")
 
 
 func _in_the_world() -> void:
@@ -99,6 +110,18 @@ func _in_the_world() -> void:
 		await _frames(3)
 		ok(not env.volumetric_fog_enabled and not env.fog_enabled, level + ": no air in space")
 		ok(sun.directional_shadow_max_distance == Look.SUN_FAR[Quality.level("shadows")], level + ": the Sun's shadows reach as far as the level says")
+		cam.position = Vector3(0.0, 4.0, 9000.0)
+		var tern := ShipModel.create("tern")
+		tern.position = cam.position + Vector3(0.0, 0.0, -30.0)
+		root.add_child(tern)
+		await _frames(3)
+		ok(absf(look.sun_reach(cam.position) - 54.0) < 0.1, level + ": alone in space the Sun's shadows reach over the ship: %s" % look.sun_reach(cam.position))
+		look._reach_shadows(54.0, 0.001)
+		ok(sun.directional_shadow_max_distance < 60.0 and sun.directional_shadow_split_1 == Look.SHIP_SPLITS[0], level + ": and its steps are even")
+		tern.free()
+		cam.position = Vector3(0.0, 4.0, 5000.0)
+		await _frames(1)
+		ok(sun.directional_shadow_max_distance == Look.SUN_FAR[Quality.level("shadows")], level + ": far again at once without it")
 	for c: float in clear:
 		ok(absf(c - clear[0]) < 0.01, "the air hides as much at every level: %s" % [clear])
 
