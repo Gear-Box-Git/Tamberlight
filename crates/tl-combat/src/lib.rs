@@ -386,6 +386,14 @@ impl Combat {
         self.report(world);
     }
 
+    /// The ships run from here, for others to keep clear of.
+    pub fn about(&self) -> impl Iterator<Item = tl_sim::Other> + '_ {
+        self.ships.values().filter_map(|h| {
+            let s = &h.npc.as_ref()?.state;
+            Some(tl_sim::Other { pose: s.pose, vel: s.vel, spec: tl_sim::cabin::ship_spec(&h.model)? })
+        })
+    }
+
     /// Keeps raiders and freighters out of each other and of the players' ships. Call after [`Combat::step`],
     /// when everything has moved. Gives the players' ships that were hurt, and how hard they were thrown.
     pub fn part_ships(&mut self, world: &World, doors: &AllDoors, players: &mut [(EntityId, &ShipSpec, &mut ShipState)]) -> Vec<(EntityId, f64)> {

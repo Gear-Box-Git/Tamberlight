@@ -52,10 +52,10 @@ use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
     air::Air,
     bring_in,
-    cabin::{cabin, cabin_file, Cabin, CabinDoors},
+    cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn_in, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn_in, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -76,6 +76,9 @@ mod travel;
 /// A way out for people who are stuck.
 #[path = "bring_back.rs"]
 pub mod bring_back;
+/// Having a ship brought to where its owner is.
+#[path = "calls.rs"]
+pub mod calls;
 /// Test worlds. It needs them too.
 #[path = "testmode.rs"]
 pub mod testmode;
@@ -86,6 +89,10 @@ pub const PILOT: &str = "seat_pilot";
 const SECOND: u64 = TICK_HZ as u64;
 /// Ships are saved this often. A crash can put a flying ship back this far, never lose it.
 const SAVE_EVERY: u64 = 10 * SECOND;
+/// Once a second, so many old changes give up their detail. 500 busy players make two or three.
+const TIDY: usize = 50;
+/// Days that the detail of who gave what to whom is kept, unless the server is told otherwise.
+pub const HISTORY_DAYS: u32 = 30;
 /// Someone who drops out keeps their body and place this long.
 const LINGER: u64 = 5 * 60 * SECOND;
 /// On a full server, only this long.
@@ -182,6 +189,8 @@ pub struct Game<S> {
     cases: Option<Cases>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
+    /// How long every change is kept in detail. Older ones become daily totals. `None` is for ever.
+    pub history_days: Option<u32>,
     /// Friends, parties and companies. `None` unless switched on.
     circles: Option<Circles>,
     /// Their limits, for when they are switched on.
@@ -209,6 +218,7 @@ pub struct Game<S> {
     /// `None` in every world but one for tests.
     test: Option<testmode::TestWorld>,
     backs: bring_back::Backs,
+    calls: calls::Calls,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
@@ -313,6 +323,8 @@ impl Ship {
     }
 }
 
+/// A ship on its legs that moves less than this has come to rest, m/s.
+const AT_REST: f64 = 0.3;
 /// Whoever has flown home this long and is still outside is brought in, seconds. A way in may be shut or blocked.
 const HOME_LATEST: u64 = 75;
 
@@ -613,6 +625,7 @@ impl<S: Storage> Game<S> {
             residents: None,
             animals: None,
             loud: HashSet::new(),
+            history_days: Some(HISTORY_DAYS),
             data: None,
             hired: Default::default(),
             wards: Default::default(),
@@ -620,6 +633,7 @@ impl<S: Storage> Game<S> {
             tells: Vec::new(),
             test: None,
             backs: Default::default(),
+            calls: Default::default(),
             fleet: None,
             prizes: Default::default(),
         };
@@ -725,6 +739,7 @@ impl<S: Storage> Game<S> {
         for (who, pose) in moves {
             self.drop_crate(who);
             self.move_person(who, pose);
+            self.say_where_ships_are(who);
         }
         let mut to = self.who_hears(&say).into_iter();
         for s in say {
@@ -1086,13 +1101,18 @@ impl<S: Storage> Game<S> {
             self.stations[i].point_out(pad, &mut state, spec);
             state.held = state.docking.is_some();
         }
-        // Still cleared, and the autopilot still knows where to put it.
+        // Still cleared, and the autopilot still knows where to put it. Doors are shut after a restart.
+        let mut comes_in = None;
         if let Some((station, pad)) = saved.as_ref().and_then(|s| s.pad).filter(|_| parked.is_none()) {
-            if let Some(st) = self.stations.iter_mut().find(|s| s.id == station) {
+            if let Some((i, st)) = self.stations.iter_mut().enumerate().find(|(_, s)| s.id == station) {
                 if st.tower.keep(item, pad, self.now) {
                     st.point_out(pad, &mut state, spec);
+                    comes_in = Some((i, pad));
                 }
             }
+        }
+        if let Some((i, pad)) = comes_in {
+            self.main_door(i, pad, true);
         }
         let was = Was { down: parked.is_some(), ..Was::default() };
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
@@ -1316,10 +1336,12 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    /// They chose to go, so their place is free for a friend after a few seconds.
+    /// They chose to go, so their place is free for a friend after a few seconds. Nobody gets out of a
+    /// fight or away from the law like that: then their body stays as long as if the line had dropped.
     pub fn quit(&mut self, who: AccountId) {
+        let at_peace = self.fight.as_ref().is_none_or(|f| f.at_peace(who, self.now, self.tick));
         if let Some(p) = self.people.get_mut(&who) {
-            p.gone = Some(Tick(self.tick.0 + GOODBYE));
+            p.gone = Some(Tick(self.tick.0 + if at_peace { GOODBYE } else { LINGER }));
         }
         self.tell_who_is_here(who, Coming::Left);
         self.with_circles(|c, _, _| c.left(who));
@@ -1391,6 +1413,7 @@ impl<S: Storage> Game<S> {
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
             Action::BringBack => self.ask_back(who),
+            Action::Ships(ask) => self.ask_ships(who, ask),
             Action::Say { text, .. } if self.fleet.is_some() && text.split_whitespace().next() == Some(fleet::COMMAND) => {
                 let mut words = text.split_whitespace().skip(1);
                 let (model, fly) = (words.next().unwrap_or_default(), words.next() == Some(fleet::FLY));
@@ -2376,6 +2399,7 @@ impl<S: Storage> Game<S> {
                 }
             }
             self.help_arrivals();
+            self.step_calls();
             self.show_pads();
             self.shut_empty_hangars();
             self.tend_embers();
@@ -2422,17 +2446,26 @@ impl<S: Storage> Game<S> {
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
             self.save();
         }
+        if (tick.0 + SECOND / 2).is_multiple_of(SECOND) {
+            // Until a day that never comes, for one that keeps everything.
+            let keep = self.history_days.map_or(i64::MAX / 2, i64::from);
+            if let Err(e) = self.jobs.ledger_mut().tidy((self.now / 86_400) as i64, keep, TIDY) {
+                log("adding up old trades", e);
+            }
+        }
     }
 
     /// Moves every ship for a tick. Gives which touched something and how hard, and what drives did.
     fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Knocks, Vec<(EntityId, wick::Event)>) {
         let tick = self.tick;
         let left: HashSet<_> = self.people.values().filter_map(|p| if let FrameId::Beside(ship) = p.foot.frame { Some(ship) } else { None }).collect();
+        let seen = self.ships_about();
         let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
         let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
             while drives.next_if(|d| d.0 < *id).is_some() {}
             (*id, s, drives.next_if(|d| d.0 == *id).map(|d| d.1))
         }).collect();
+        self.doors.2 = seen;
         let (combat, specs, world, doors) = (&self.combat, &self.specs, &self.world, &self.doors);
         let felt = each_side_by_side(ships, |(id, s, drive)| {
             if !flown.contains(&id) {
@@ -2462,6 +2495,13 @@ impl<S: Storage> Game<S> {
         let knocks = felt.iter().filter_map(|(id, knock, _)| Some((*id, (*knock)?))).collect();
         let news = felt.into_iter().filter_map(|(id, _, event)| Some((id, event?))).collect();
         (knocks, news)
+    }
+
+    /// Every ship as it is before any has moved, for those that fly themselves to keep clear of.
+    fn ships_about(&self) -> Vec<Other> {
+        let burning = |s: &ShipState| s.burn.is_some_and(|b| b.elapsed.is_some());
+        let own = self.ships.values().filter(|s| !burning(&s.state)).filter_map(|s| Some(Other { pose: s.state.pose, vel: s.state.vel, spec: ship_spec(&s.model)? }));
+        own.chain(self.combat.iter().flat_map(|c| c.about())).collect()
     }
 
     /// Keeps ships out of each other. Gives those it hurt, and how hard they were thrown.
@@ -2731,6 +2771,7 @@ impl<S: Storage> Game<S> {
         let lifted = !down && s.was.down;
         s.was.down = down;
         let (at, speed) = (s.at, s.state.telemetry.touchdown);
+        let speed_over = s.state.vel.linear;
         let env = self.world.sample(&pose, self.tick);
         let in_air = env.air_density > 0.0;
         let entered = in_air && !s.was.in_air;
@@ -2766,6 +2807,10 @@ impl<S: Storage> Game<S> {
         }
         if touched {
             self.jolt(id, speed);
+        }
+        // Or it slid on to its pad after touching the floor beside it, and has come to rest.
+        let slid = down && !touched && self.ships[&id].at.is_none() && self.tick.0.is_multiple_of(10) && speed_over.distance(env.rest) < AT_REST;
+        if touched || slid {
             let on = |s: &Station| s.pad_under(&self.world, &pose, self.tick);
             if let Some((i, pad)) = self.stations.iter().enumerate().find_map(|(i, s)| Some((i, on(s)?))) {
                 self.touch_down(id, i, pad);

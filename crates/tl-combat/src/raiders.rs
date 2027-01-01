@@ -9,7 +9,7 @@ use tl_core::{
     ship::{Assists, FlightMode, PilotInput},
     EntityId, FrameId, Pose, Tick, Velocity, TICK_DT, TICK_HZ,
 };
-use tl_flight::{ShipSpec, ShipState};
+use tl_flight::{clear::Around, ShipSpec, ShipState};
 use tl_sim::AllDoors;
 use tl_systems::{bots::Crew, guns, Preset, Role, Status, Systems, SystemsSpec};
 use tl_world::World;
@@ -387,6 +387,7 @@ impl Combat {
             Some((o.track.now()?.seen_from(world, h.npc.as_ref()?.state.pose.frame, self.tick)?, o.spec.half.z))
         };
         let goal = h.target.and_then(seen);
+        let hazards = h.npc.as_ref().map(|n| tl_sim::round_about(world, doors, &n.state, &n.flight, self.tick)).unwrap_or_default();
         let h = self.ships.get_mut(&id).expect("just read");
         let range = reach(h);
         let flown = h.sys.manned(&h.spec, Role::Pilot);
@@ -425,7 +426,7 @@ impl Combat {
                 let nose = if away { want } else { gap + drift * time_to_meet(gap, drift, 1300.0) };
                 // Coming in from far off they hurry.
                 let hurry = if npc.leaving { 4.0 } else if npc.kind.style == Style::Passes { 1.4 } else { 1.0 + (gap.length() / 3_000.0).min(3.0) };
-                PilotInput { panels_open: true, ..steer(s, &npc.flight, nose, want, them.vel.linear, hurry, assists) }
+                PilotInput { panels_open: true, ..steer(s, &npc.flight, nose, want, them.vel.linear, hurry, assists, if away { want * 2_000.0 } else { gap }, &hazards) }
             }
             // Nobody about: away along the nose.
             None if npc.leaving => PilotInput { throttle: 0.6, ..idle },
@@ -617,12 +618,15 @@ impl Combat {
 
 /// Keeps the nose where it is wanted and moves with main engines and thrusters, using only the
 /// controls a player has. `want` is a direction to go, `with` the velocity to go relative to.
-pub(crate) fn steer(s: &ShipState, spec: &ShipSpec, nose: DVec3, want: DVec3, with: DVec3, hurry: f64, assists: Assists) -> PilotInput {
+/// `to` is where it is going, seen from the ship, and `around` what it must not hit on the way.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn steer(s: &ShipState, spec: &ShipSpec, nose: DVec3, want: DVec3, with: DVec3, hurry: f64, assists: Assists, to: DVec3, around: &Around) -> PilotInput {
     let (inv, mass) = (s.pose.rot.inverse(), s.mass(spec));
     let side = spec.thrusters.push / mass;
     // What six seconds of thrusters can build up, so that every ship can change its mind.
     let fast = (side.x * 6.0).clamp(15.0, 190.0) * hurry;
-    let push = inv * (want * fast + with - s.vel.linear) * 2.0;
+    let want = around.keep_clear(want * fast + with, to, s.pose.up(), side.min_element());
+    let push = inv * (want - s.vel.linear) * 2.0;
     let main = spec.main.thrust / mass;
     let ahead = -push.z - side.z;
 

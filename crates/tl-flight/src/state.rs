@@ -108,6 +108,10 @@ pub struct LandingTarget {
     /// Height above the pad that clears everything round it, metres. See `auto::clearance`.
     #[serde(default)]
     pub clearance: f64,
+    /// Metres from the middle of the pad, along `heading`, to the door of the hangar it is in. Such a
+    /// pad can only be reached through that door. 0 for a pad in the open.
+    #[serde(default)]
+    pub door: f64,
 }
 
 /// Numbers worked out by the last `step`, for the HUD, sound and tests.
@@ -230,7 +234,7 @@ impl ShipState {
 impl LandingTarget {
     /// A pad with nothing tall round it.
     pub fn open(pos: DVec3, up: DVec3, heading: DVec3) -> Self {
-        Self { pos, up, heading, clearance: 0.0 }
+        Self { pos, up, heading, clearance: 0.0, door: 0.0 }
     }
 
     /// The attitude of a ship standing on the pad.

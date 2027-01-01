@@ -342,7 +342,16 @@ fn plots_are_refused_when_they_must_be() {
     assert_eq!(plot(DVec3::X * 1000.0, 1e5, &[]), Err(burn::PlotError::TooClose));
     assert_eq!(plot(far, 10.0, &[]), Err(burn::PlotError::NotEnoughFuel));
     let moon = burn::Obstacle { pos: far / 2.0 + DVec3::Y * 1.0e5, radius: 3.0e5 };
-    assert_eq!(plot(far, 1e5, &[moon]), Err(burn::PlotError::Blocked(0)));
+    let round = plot(far, 1e5, &[moon]).unwrap();
+    assert!((0..=1000).all(|i| round.at(round.duration * f64::from(i) / 1000.0).0.distance(moon.pos) > moon.radius));
+    // It still starts and ends where it should, standing still.
+    for (t, at) in [(0.0, DVec3::ZERO), (round.duration, far)] {
+        let (pos, vel) = round.at(t);
+        assert!(pos.distance(at) < 1e-3 && vel.length() < 1e-3);
+    }
+    // There is no way round what the trip ends in.
+    let there = burn::Obstacle { pos: far, radius: 3.0e5 };
+    assert_eq!(plot(far, 1e5, &[there]), Err(burn::PlotError::Blocked(0)));
     for d in [1.0e5, 1.43e7, 4.3e7, 1.0e9, 1.0e12] {
         assert!((120.0..=540.0).contains(&burn::duration(d, 1.0)));
     }

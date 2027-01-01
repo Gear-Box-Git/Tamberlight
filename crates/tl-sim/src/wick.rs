@@ -112,7 +112,7 @@ pub fn step_fitted(ship: &mut ShipState, fitted: &mut Fitted, input: &PilotInput
     let hold = hold(world, ship, fitted, tick);
     let Fitted { drive, wick, .. } = fitted;
     let mut event = None;
-    ship::step_with(ship, spec, world, doors, tick, |ship, env| {
+    ship::step_with(ship, input, spec, world, doors, tick, |ship, env| {
         event = tl_flight::wick::step(wick, ship, input, hold, env, spec, drive, TICK_DT);
         // A plotted crossing means something only in the system's frame, like a burn.
         wick.crossing.is_some()
