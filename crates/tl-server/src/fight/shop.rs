@@ -3,7 +3,7 @@
 use super::*;
 use data::Ware;
 use fighter::{full, made_card, Stored};
-use tl_core::fight::{Paint, ShelfRow, StoredCard};
+use tl_core::fight::{BuildFrom, Paint, ShelfRow, StoredCard};
 use tl_gear::{
     armour::Piece,
     catalogue::Feed,
@@ -153,23 +153,93 @@ impl Fight {
                 }
             }
         }
-        let price = row.price * i64::from(count);
+        self.sell(h, who, tx, &counter(i, point), &[(&row, count)], kit, Vec::new())?;
+        self.browse(h, who, target, point)
+    }
+
+    /// Takes these goods off a shelf and their price from the buyer, in the same save as the kit that has them.
+    /// `entries` is what else moves with it.
+    #[allow(clippy::too_many_arguments)]
+    fn sell(&mut self, h: &mut Here, who: AccountId, tx: TxId, shelf: &str, goods: &[(&ShelfRow, u32)], kit: Kit, mut entries: Vec<Entry>) -> Result<(), Refusal> {
+        let price: i64 = goods.iter().map(|(r, n)| r.price * i64::from(*n)).sum();
         if h.books.credits(who) < price {
             return Err(Refusal::NotEnoughMoney);
         }
         // The shelf is saved with the sale, so a kill between them can lose neither.
         let mut records = Vec::new();
-        let shelf = counter(i, point);
-        let mut stock = self.stock.get(&shelf).cloned().unwrap_or_default();
-        if runs_out(&row.kind) {
-            if !stock.take(id, row.price, count, h.now) {
+        let mut stock = self.stock.get(shelf).cloned().unwrap_or_default();
+        for (r, n) in goods.iter().filter(|(r, _)| runs_out(&r.kind)) {
+            if !stock.take(&r.id, r.price, *n, h.now) {
                 return Err(Refusal::Gone);
             }
-            records.push(RecordChange::put(KIND_STOCK, shelf.clone(), serde_json::to_vec(&stock).expect("plain numbers")));
+            records = vec![RecordChange::put(KIND_STOCK, shelf.to_string(), serde_json::to_vec(&stock).expect("plain numbers"))];
         }
         let till = Holder::wallet(npc_account("corrin.outfitter"));
-        self.change(h, who, tx, kit, Entry::credits(Holder::wallet(who), till, price).to_vec(), records)?;
-        self.stock.insert(shelf, stock);
+        if price > 0 {
+            entries.extend(Entry::credits(Holder::wallet(who), till, price));
+        }
+        self.change(h, who, tx, kit, entries, records)?;
+        self.stock.insert(shelf.into(), stock);
+        Ok(())
+    }
+
+    /// A gun with exactly these parts, for the price of those the player has not got.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn build(&mut self, h: &mut Here, who: AccountId, tx: TxId, target: EntityId, point: &str, from: BuildFrom, parts: Vec<String>, at_most: i64) -> Result<(), Refusal> {
+        let i = self.at_point(h, who, target, point)?;
+        // Asked again after a lost reply. The parts are on the gun by now, so the sums below would differ.
+        if h.books.did(tx) {
+            return self.browse(h, who, target, point);
+        }
+        let rows = self.rows(who, self.sells(i, point)?);
+        let sold = |kind: &str, id: &str| rows.iter().find(|r| r.kind == kind && r.id == id).ok_or(Refusal::Gone);
+        let mut kit = self.fighters[&who].kit.clone();
+        let mut goods = Vec::new();
+        let mut gun = match &from {
+            BuildFrom::Carried(at) => kit.guns.get(usize::from(*at)).cloned().ok_or(Refusal::Gone)?,
+            BuildFrom::Stored(at) => match kit.stored.get(usize::from(*at)) {
+                Some(Stored::Gun(g)) => g.clone(),
+                _ => return Err(Refusal::Gone),
+            },
+            BuildFrom::New(id) => {
+                goods.push((sold("gun", id)?, 1));
+                gun::Gun::new(self.cat.gun(id).ok_or(Refusal::Invalid)?, tx.0 as u64)
+            }
+        };
+        let had = std::mem::replace(&mut gun.parts, parts);
+        gun.stats(&self.cat).map_err(|_| Refusal::NotAllowed)?;
+        let off: Vec<_> = had.iter().filter(|p| !gun.parts.contains(p)).cloned().collect();
+        let mut used = Vec::new();
+        let mut used_up = Vec::new();
+        let made = self.unused(h, who);
+        for p in gun.parts.iter().filter(|p| !had.contains(p)) {
+            match kit.stored.iter().position(|s| matches!(s, Stored::Part(have) if have == p)) {
+                Some(at) => used.push(at),
+                None => match made.iter().find(|(_, c)| c.id == *p) {
+                    Some((item, _)) => used_up.extend(Entry::item(locker(who), Holder::wallet(SCRAP), *item)),
+                    None => goods.push((sold("part", p)?, 1)),
+                },
+            }
+        }
+        if goods.iter().map(|(r, _)| r.price).sum::<i64>() > at_most {
+            return Err(Refusal::PriceMoved);
+        }
+        // The gun goes back in its place before the used parts leave the locker, which moves what is after them.
+        match from {
+            BuildFrom::Carried(at) => kit.guns[usize::from(at)] = gun,
+            BuildFrom::Stored(at) => kit.stored[usize::from(at)] = Stored::Gun(gun),
+            BuildFrom::New(id) => {
+                let spec = self.cat.gun(&id).ok_or(Refusal::Invalid)?;
+                if kit.may_carry(&self.cat, spec) { kit.guns.push(gun) } else { put_by(&mut kit, Stored::Gun(gun))? }
+            }
+        }
+        used.sort_unstable();
+        for at in used.into_iter().rev() {
+            kit.stored.remove(at);
+        }
+        off.into_iter().try_for_each(|p| put_by(&mut kit, Stored::Part(p)))?;
+        self.fighters.get_mut(&who).expect("at a counter").draw(&self.cat, None);
+        self.sell(h, who, tx, &counter(i, point), &goods, kit, used_up)?;
         self.browse(h, who, target, point)
     }
 
@@ -319,8 +389,8 @@ pub(super) fn put_all_by(kit: &mut Kit, off: Vec<Piece>) -> Result<(), Refusal> 
 
 fn stored_card(s: &Stored) -> StoredCard {
     match s {
-        Stored::Gun(g) => StoredCard { id: g.spec.clone(), sides: None, parts: g.parts.clone(), made: made_card(&g.made) },
-        Stored::Piece(p) => StoredCard { id: p.id(), sides: Some(p.sides.map(|s| s as f32)), parts: Vec::new(), made: made_card(&p.made) },
-        Stored::Part(p) | Stored::Blade(p) => StoredCard { id: p.clone(), sides: None, parts: Vec::new(), made: None },
+        Stored::Gun(g) => StoredCard { id: g.spec.clone(), sides: None, parts: g.parts.clone(), seed: g.seed as i64, made: made_card(&g.made) },
+        Stored::Piece(p) => StoredCard { id: p.id(), sides: Some(p.sides.map(|s| s as f32)), parts: Vec::new(), seed: 0, made: made_card(&p.made) },
+        Stored::Part(p) | Stored::Blade(p) => StoredCard { id: p.clone(), sides: None, parts: Vec::new(), seed: 0, made: None },
     }
 }

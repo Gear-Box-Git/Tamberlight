@@ -5,7 +5,7 @@ use glam::{DQuat, DVec3};
 use std::f32::consts::TAU;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
-    fight::FightAction,
+    fight::{BuildFrom, FightAction},
     deal::DealAsk,
     make::MakeAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
@@ -354,6 +354,8 @@ fn unpack_rot(bytes: [u8; 6]) -> DQuat {
 /// Name and text limits, in bytes.
 pub(crate) const MAX_NAME: usize = 32;
 pub(crate) const MAX_POINT: usize = 64;
+/// More than any gun has places for.
+const MAX_PARTS: usize = 16;
 pub(crate) const MAX_SAY: usize = 400;
 /// Most of one thing bought at once.
 pub(crate) const MAX_COUNT: u32 = 1000;
@@ -407,6 +409,10 @@ fn fight_sizes_ok(f: &FightAction) -> bool {
         F::Buy { point, id, count, .. } => point.len() <= MAX_POINT && id.len() <= MAX_POINT && (1..=MAX_COUNT).contains(count),
         F::Throw { kind, dir } => kind.len() <= MAX_POINT && dir.is_finite() && (0.5..2.0).contains(&dir.length()),
         F::FitPart { part, .. } | F::RemovePart { part, .. } => part.len() <= MAX_POINT,
+        F::Build { point, from, parts, .. } => {
+            let gun = !matches!(from, BuildFrom::New(id) if id.len() > MAX_POINT);
+            gun && point.len() <= MAX_POINT && parts.len() <= MAX_PARTS && parts.iter().all(|p| p.len() <= MAX_POINT)
+        }
         F::TakeOff { slot } => slot.len() <= MAX_POINT,
         _ => true,
     }
@@ -450,7 +456,13 @@ mod tests {
         let buy = |count| Action::Fight(FightAction::Buy { target: EntityId(1), point: "term_guns".into(), id: "ostrell_p9".into(), count });
         assert!(sizes_ok(&buy(30)) && !sizes_ok(&buy(0)) && !sizes_ok(&buy(u32::MAX)));
         let long = "x".repeat(MAX_POINT + 1);
-        assert!(!sizes_ok(&Action::Fight(FightAction::FitPart { gun: 0, part: long })));
+        assert!(!sizes_ok(&Action::Fight(FightAction::FitPart { gun: 0, part: long.clone() })));
+        let build = |id: &str, part: &str, n| {
+            let from = BuildFrom::New(id.into());
+            Action::Fight(FightAction::Build { target: EntityId(1), point: "term_guns".into(), from, parts: vec![part.into(); n], at_most: 0 })
+        };
+        assert!(sizes_ok(&build("ostrell_p9", "sight_ring", 9)));
+        assert!(!sizes_ok(&build(&long, "sight_ring", 1)) && !sizes_ok(&build("ostrell_p9", &long, 1)) && !sizes_ok(&build("ostrell_p9", "sight_ring", 1000)));
     }
 
     use tl_core::ItemId;
