@@ -72,6 +72,7 @@ func _run() -> void:
 	var tern: Node3D = boot.entities.ships[legs.ship]
 	say(await legs._use("Open the door", 1.0), "asks for the outer door")
 	await _until(func() -> bool: return tern.group_value("door_side") > 0.9, 15)
+	say(tern.group_value("door_side") > 0.9, "and it opens")
 	var hers: Node3D = boot.entities.ships[prize]
 	var door: Dictionary = hers.data.doors.filter(func(d: Dictionary) -> bool: return "outside" in d["joins"])[0]
 	var side := signf(door["pos"].x)
@@ -114,7 +115,8 @@ func _run() -> void:
 		await _fight_crew()
 	else:
 		await _until(func() -> bool: return not boot.entities.prizes[prize]["locked"], 5)
-	if game.has_preview("fight") and boot.guns.is_down():
+	# Whoever dies wakes at home, where she is out of sight.
+	if game.has_preview("fight") and (boot.guns.is_down() or not boot.entities.prizes.has(prize)):
 		print("     she lost the fight, which can happen: this player stands still and shoots slowly")
 	else:
 		say(not boot.entities.prizes[prize]["locked"], "her crew are out of it")
@@ -136,7 +138,7 @@ func _fight_crew() -> void:
 		if e["type"] == "Fight": seen[e["value"]["type"]] = seen.get(e["value"]["type"], 0) + 1)
 	var end := Time.get_ticks_msec() + 60000
 	var shown := false
-	while Time.get_ticks_msec() < end and boot.entities.prizes[prize]["locked"] and not guns.is_down():
+	while Time.get_ticks_msec() < end and boot.entities.prizes.get(prize, {}).get("locked", false) and not guns.is_down():
 		var foe := -1
 		for id: int in boot.entities.people:
 			if id != legs.me and game.ship_of(id) == prize and guns.people.how(id) == "Up" and (foe < 0 or _far(id) < _far(foe)):
