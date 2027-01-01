@@ -1300,6 +1300,16 @@ def console(ship, name, x, y, z, w=1.0, h=.78, screens=2, d=.45, tilt=60, prefix
     put(ship, m, x, y, z, 0, (w, d, h+.1))
 
 
+def desk_light(ship, name, x, y, z, w, d, h, screens, energy, reach, color="#FFD9A8"):
+    """A lit line in a brass trough at the foot of a console's screens; the same numbers as the console. Without it a helm is black in space."""
+    half = screens*(min(.42, (w-.1)/screens-.03)+.05)/2
+    at = np.array((x, y+d*.18-.055, z+h+.018))
+    m = box(2*half, .022, .010, BRASS, .003, (0, 0, .005)).join(box(2*half, .005, .024, BRASS, .002, (0, .0115, .012)))
+    m.join(rod((-half+.012, -.001, .015), (half-.012, -.001, .015), .005, "lightwarm", 8))
+    ship.inside.join(m.at(*at))
+    ship.lamp(name, tuple(at+(0, -.24, .36)), color, energy, reach)
+
+
 def yoke(ship, x, y, z, name="stick"):
     """Control wheel on a brass column. The column stands on the floor; z is where the wheel pivots."""
     p = ship.part(name, (x, y, z), where="inside")

@@ -315,3 +315,5 @@ def cockpit(ship, skin):
         ins.join(R.pull(p, "y", (-sg, 0, 0), .3))
     roof = HULL.point(11.72, .5, -.09)[2]
     R.lamp(ship, "light_cockpit", (0, y(11.72), roof), .34, 1.2, 4, True)
+    R.glow(ship, "light_dash", (-.40, y(14.44)-.006, .355), (.40, y(14.44)-.006, .355), (0, -.39, .17), 2.4, 2.6)
+    R.rail_glow(ship, HULL, CANOPY, 12.7, 14.1, -.11, .16, 1.8, 3)

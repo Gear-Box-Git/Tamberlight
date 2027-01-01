@@ -105,6 +105,7 @@
   {"name": "light_engine_bay_3", "pos": [0.0, 0.72, 3.4625], "color": "#F4F6FF", "energy": 1.0, "range": 6.0, "group": "cabin", "fires": null},
   {"name": "light_engine_bay_4", "pos": [0.0, 0.72, 1.0875], "color": "#F4F6FF", "energy": 1.0, "range": 6.0, "group": "cabin", "fires": null},
   {"name": "light_cockpit", "pos": [0.0, 0.91, -6.95], "color": "#E6ECFF", "energy": 0.35, "range": 3, "group": "cabin", "fires": null},
+  {"name": "light_dash", "pos": [0.0, 0.62, -7.85], "color": "#E6ECFF", "energy": 0.9, "range": 2.4, "group": "cabin", "fires": null},
   {"name": "light_door_entry_button", "pos": [2.0678, -1.372, -1.64], "color": "#FFE9C4", "energy": 0.5, "range": 2.2, "group": "cabin", "fires": null}
  ],
  "solids": [

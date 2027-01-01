@@ -955,6 +955,7 @@ def bridge_deck(ship):
     ship.inside.join(C.box(2*w+.3, .1, .28, C.BRASS, .02, (0, Y(end), D3-.14)))
     C.put(ship, C.rug(5.0, 8.0, .4), 0, Y(142), D3+.001)
     C.console(ship, "helm", 0, Y(149.7), D3, 3.0, .66, 5, .5, 55)
+    C.desk_light(ship, "light_helm_desk", 0, Y(149.7), D3, 3.0, .5, .66, 5, 3.5, 5)
     for sg, n in ((-1, "left"), (1, "right")):
         C.console(ship, n, sg*3.8, Y(148.6), D3, 1.8, .7, 3, .5, 55)
     for x, s, n, role in ((0, 148.6, "seat_pilot", "pilot"), (-3.8, 147.5, "seat_scanner", "scanner"), (3.8, 147.5, "seat_watch", "crew")):
