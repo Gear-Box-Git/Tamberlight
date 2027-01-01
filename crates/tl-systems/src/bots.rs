@@ -84,6 +84,8 @@ impl Crew {
             // Everybody fights in a sealed helmet, so only the fire itself hurts.
             self.0[b].hp -= sys.hazard(room).fire * 5.0 * dt;
             if self.0[b].hp <= 0.0 {
+                // The job they were on their way to is free for somebody else.
+                self.0[b].walking = None;
                 if let Some(p) = sys.person_mut(id) {
                     p.able = false;
                 }

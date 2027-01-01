@@ -286,6 +286,11 @@ impl Combat {
         self.strike(by, id, &Hit { at, dir: DVec3::NEG_X, damage, kind: Damage::Blast, weak_spots: false });
     }
 
+    /// One hit just there, for tests that aim at a room.
+    pub fn harm_at(&mut self, by: EntityId, id: EntityId, hit: &Hit) {
+        self.strike(by, id, hit);
+    }
+
     pub fn take_out(&mut self) -> Vec<(To, Tell)> {
         std::mem::take(&mut self.out)
     }
