@@ -42,6 +42,9 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return power
 	if s.landing.get("state", "") == "cleared":
 		return _leaving(s, c) if s.landing.get("leaving", false) else _landing(s, c)
+	# The panel says to plot it again; this says where that is done.
+	if s.wick.get("state", "") != "" and s.wick.get("trouble", "") in ["too_heavy", "strayed"]:
+		return [_hint("wrist", "Plot it again on the map")]
 	if s.wick.get("state", "") != "" and not s.wick.get("trouble", "") in ["", "too_fast"]:
 		return [] # first what the trip panel says is wrong
 	if s.burn.get("state", "") != "burning" and s.burn.get("no_room", false):

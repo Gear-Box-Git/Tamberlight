@@ -157,6 +157,10 @@ func test_only_the_engineer_moves_single_blocks() -> void:
 	await frames()
 	check(not screen._rows["Guns"].more.disabled and screen._rows["LongDrive"].less.disabled, "the engineer has both")
 	check("1,234" in screen._dock.text and screen._tow.visible, "bill and tow show: %s" % screen._dock.text)
+	var scroll: ScrollContainer = screen._power.get_parent().get_parent()
+	check(not scroll.is_ancestor_of(screen._dock) and not scroll.is_ancestor_of(screen._tow), "what costs money is not in the list that scrolls")
+	var said: Array = screen.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	check("2 blocks of power not in use" in said and "9 fuses, 12 patches" in said, "spares in words: %s" % [said])
 	screen.free()
 
 
@@ -201,3 +205,22 @@ func test_a_stop_stays_clear_of_the_hud() -> void:
 			for c in [fight.people, fight.fx, fight]: c.free()
 			for c in tree.root.get_children():
 				if not c in before: c.free()
+
+
+## A part's mark does not sit on the word that says its room is on fire.
+func test_marks_keep_off_the_words() -> void:
+	var f := fight()
+	var room: Dictionary = f["rooms"][0]
+	f["parts"] = [{"name": "Reactor", "state": 0.3, "note": "", "at": room["at"] + Vector3(0, room["half"].y - 0.25, 0), "room": 0}]
+	var s := UiState.new()
+	s.take({"connected": true, "context": "pilot", "combat": f})
+	var screen := UiSystemsScreen.new()
+	screen.setup(s, UiGameLink.new(s), null)
+	tree.root.add_child(screen)
+	await frames(4)
+	var cut: UiSystemsScreen.Cutaway = screen._cut
+	check(cut.marks.size() == 1 and cut.said.size() > 0, "there is a mark and a word")
+	for word: Rect2 in cut.said:
+		for m: Vector2 in cut.marks:
+			check(not word.grow(6).has_point(m), "the mark at %s is on the word at %s" % [m, word])
+	screen.free()

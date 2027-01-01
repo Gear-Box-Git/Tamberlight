@@ -18,6 +18,7 @@ var _about: Label
 var _preview: VBoxContainer
 var _note: Label
 var _missing: Label
+var _to_missing: Button ## goes to the first action with nothing set
 var _reset: Button
 var _device_buttons := {}
 var _dirty := false
@@ -65,6 +66,9 @@ func build() -> void:
 	_right.add_child(_note)
 	_missing = UiKit.wrapped("")
 	_right.add_child(_missing)
+	_to_missing = UiKit.button("", func() -> void: rows[UiBindings.shared().unbound(device)[0]].grab_focus())
+	_to_missing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_right.add_child(_to_missing)
 	_preview = UiKit.vbox(10)
 	_right.add_child(_preview)
 
@@ -75,6 +79,8 @@ func build() -> void:
 	if controls != null and controls.device in DEVICE_WORDS:
 		device = controls.device
 	open_page(page_names()[0])
+	if controls != null:
+		controls.device_changed.connect(_on_held)
 
 
 static func page_names() -> Array[String]:
@@ -298,7 +304,18 @@ func _fill_keys() -> void:
 				r.wipe.connect(_wipe.bind(id))
 				_list.add_child(r)
 				rows[id] = r
-	_about.text = "Choose an action, then press what you want for it. Delete clears it."
+	_bind_words()
+
+
+func _on_held(_d: String) -> void:
+	if page == KEYS_PAGE:
+		_bind_words()
+
+
+## How to clear a row depends on what is in hand, how to pair buttons on what is being set.
+func _bind_words() -> void:
+	var held := controls.device if controls != null else "keys"
+	_about.text = "Choose an action, then press what you want for it. %s clears it." % {"keys": "Delete", "pad": "X", "stick": "Button 3"}[held]
 	if device != "keys":
 		_about.text += " To use two buttons together, hold the first and press the second."
 
@@ -333,7 +350,8 @@ func _show_listening() -> void:
 	var r: Row = rows.get(_listening)
 	if r == null: return
 	r.show_value(("%s + ..." % UiBindings.describe(_first)) if _first != "" else "Press now, %d" % ceili(_listen_left))
-	_say("%s: waiting for your %s. Esc cancels, or wait." % [UiActions.words(_listening), DEVICE_WORDS[device].to_lower()])
+	var cancel := "Esc cancels, or wait." if controls == null or controls.device == "keys" else "Wait, and nothing changes."
+	_say("%s: waiting for your %s. %s" % [UiActions.words(_listening), DEVICE_WORDS[device].to_lower(), cancel])
 
 
 func _stop_listening(note: String) -> void:
@@ -426,9 +444,11 @@ func _say(text: String, tone := "") -> void:
 func _show_missing() -> void:
 	var none := UiBindings.shared().unbound(device) if page == KEYS_PAGE else ([] as Array[String])
 	_missing.visible = not none.is_empty()
+	_to_missing.visible = not none.is_empty()
 	if none.is_empty(): return
 	_missing.text = "Nothing set for: %s." % ", ".join(none.map(UiActions.words))
 	_missing.add_theme_color_override("font_color", UiStyle.attention())
+	_to_missing.text = "Go to %s" % UiActions.words(none[0])
 
 
 ## One line of a page: words on the left, value on the right. Takes focus as a whole, so

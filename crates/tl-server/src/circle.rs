@@ -331,6 +331,12 @@ impl Circles {
             _ => None,
         };
         let them = || whom.ok_or(Refusal::Gone);
+        // Whether they can see if this one is online: friends, the party, and a company whose list shows it.
+        let friends: BTreeSet<AccountId> = whom.iter().copied().filter(|a| {
+            let company = self.social.company_of(me).is_some_and(|(_, c)| c.members.contains_key(a));
+            !self.social.has_blocked(*a, me) && (company || self.social.friends(me, *a) || self.social.crew_of(me).contains(a))
+        }).collect();
+        let sees = |a: AccountId| friends.contains(&a);
         // What the rules send no notice of.
         let (waits, shows) = match &ask {
             SocialAsk::AskMentor(_) => (true, vec![me]),
@@ -349,8 +355,8 @@ impl Circles {
 
             SocialAsk::Invite(_) => {
                 let them = them()?;
-                // Nobody away could answer in time.
-                if !town.is_on(them) {
+                // Nobody away could answer in time. Only those who see that anyway are told.
+                if !town.is_on(them) && sees(them) {
                     return Err(Refusal::Gone.into());
                 }
                 s.invite(l, ctx, me, them)
@@ -367,7 +373,15 @@ impl Circles {
             // Others may not know of that ship, and it flies off with the mark.
             SocialAsk::Mark(Some(Marked { at: Pose { frame: FrameId::Interior(_), .. }, .. })) => return Err(Refusal::Invalid.into()),
             SocialAsk::Mark(m) => s.mark(l, ctx, me, m.map(|m| Marker { at: m.at, label: m.label })),
-            SocialAsk::Link(_) => s.offer_link(l, ctx, me, them()?),
+            SocialAsk::Link(w) => {
+                let them = them()?;
+                let hide = !matches!(w, Whom::Near(_)) && !sees(them);
+                match s.offer_link(l, ctx, me, them) {
+                    // That they are in no party, or lead several, is theirs to tell. Our own side of it still counts.
+                    Err(SocialError::Refused(Refusal::Gone | Refusal::Invalid)) if hide && s.party_of(me).is_some_and(|(_, p)| p.leader == me && p.follows.is_none()) => return Ok(()),
+                    done => done,
+                }
+            }
             SocialAsk::AnswerLink(true) => s.accept_link(l, ctx, me),
             SocialAsk::AnswerLink(false) => s.refuse_link(l, ctx, me),
             SocialAsk::Unlink(which) => s.unlink(l, ctx, me, which),
@@ -566,7 +580,7 @@ impl Circles {
                 Notice::PersonChanged { who } => drop(self.dirty.insert(who)),
                 Notice::PartyChanged { party } => {
                     if let Some(p) = self.social.party(party) {
-                        self.dirty.extend(p.invited.keys());
+                        self.dirty.extend(p.invited.keys().filter(|a| !self.social.has_blocked(**a, p.leader)));
                         if let Some(m) = p.members.first() {
                             self.dirty.extend(self.social.crew_of(m.0));
                         }

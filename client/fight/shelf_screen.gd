@@ -13,6 +13,7 @@ var _tabs: HFlowContainer
 var _rows: VBoxContainer
 var _side: VBoxContainer
 var _bench: Button
+var _verb := "" # what Enter does here, for the hint
 
 
 func build() -> void:
@@ -45,8 +46,6 @@ func build() -> void:
 	_bench.set_meta("key", "workbench")
 	right.add_child(_bench)
 	right.add_child(UiKit.scroll(_side))
-	hint("", "Buy or move", "Enter")
-	hint("menu", "Back")
 	state.changed.connect(_on_changed)
 	refresh()
 
@@ -68,14 +67,29 @@ func refresh() -> void:
 			_rows.add_child(_row(r))
 	if rows.is_empty():
 		_rows.add_child(UiKit.wrapped("There is nothing for sale here.", "Quiet"))
+		var gap := Control.new()
+		gap.custom_minimum_size.y = 16
+		_rows.add_child(gap)
 		_rows.add_child(UiKit.button("Back", func() -> void: closed.emit()))
 	_fill_side()
+	_show_verb(not rows.is_empty())
 	if key != "":
 		for b: Button in find_children("*", "Button", true, false):
 			if str(b.get_meta("key", "")) == key and not b.disabled:
 				b.grab_focus()
 				return
 		first_focus.call_deferred()
+
+
+## Enter buys from the list and moves things at the side, so the hint says only what there is to do.
+func _show_verb(buys: bool) -> void:
+	var moves := not _side.find_children("*", "Button", true, false).is_empty()
+	var verb := "Buy or move" if buys and moves else "Buy" if buys else "Move" if moves else "Choose"
+	if verb == _verb:
+		return
+	_verb = verb
+	UiKit.clear(hints)
+	show_hints([["Enter", "A", verb], ["Esc", "B", "Back"]])
 
 
 ## Armour has its own shelf by the part of the body, because there is a lot of it.
@@ -148,13 +162,17 @@ func _fill_side() -> void:
 		return
 	_side.add_child(UiKit.label("On you", "Heading"))
 	_side.add_child(UiKit.fact("Weight", "%.1f of %.0f kg" % [kit["weight_kg"], kit["limit_kg"]], "attention" if kit["weight_kg"] > kit["limit_kg"] else ""))
+	if kit["weight_kg"] > kit["limit_kg"]:
+		_side.add_child(UiKit.wrapped("Over the limit. The more you carry, the slower you run.", "Quiet"))
 	for i in kit["guns"].size():
 		var g: Dictionary = kit["guns"][i]
 		_side.add_child(_mine(g["name"], "%d of %d rounds, %d more. Put away" % [g["loaded"], g["capacity"], g["spare"]], "store:%d" % i,
 			func() -> void: _ask({"type": "Store", "gun": i})))
+	if not kit["worn"].is_empty():
+		_side.add_child(UiKit.label("Wearing", "Heading"))
 	for p: Dictionary in kit["worn"]:
 		var worst: float = p["sides"].min()
-		_side.add_child(UiKit.fact(p["name"], UiWords.percent(worst), "danger" if worst < 0.35 else ""))
+		_side.add_child(UiKit.fact(p["name"], "%s left" % UiWords.percent(worst), "danger" if worst < 0.35 else ""))
 	if kit["blade"] != null:
 		_side.add_child(UiKit.fact("Blade", FightWords.thing(kit["blade"])))
 	for t: Array in kit["thrown"]:
