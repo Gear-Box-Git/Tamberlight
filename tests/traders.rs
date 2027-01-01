@@ -1,6 +1,6 @@
 //! Bots that trade, on the real server's game over a simulated bad line, as in `server.rs`: they buy
-//! freight at Corrin, fly it to Vantry and sell it. Trade is a preview that is off by default, so
-//! these runs switch it on.
+//! freight at Corrin, fly it to Vantry and sell it. A game in a test has only the
+//! features it turns on, so these runs turn on trade.
 
 use std::{collections::HashMap, path::Path};
 use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, Rng, SimLink, Wire}, trader::{self, Trader}};

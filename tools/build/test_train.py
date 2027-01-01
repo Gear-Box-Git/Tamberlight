@@ -101,6 +101,16 @@ class Merging(unittest.TestCase):
         self.assertEqual(open("both").read(), "one\n" + many + "two\n")
         self.assertEqual(train.version_at("HEAD"), 3)
 
+    def test_sweeps_up_after_cancelled_runs(self):
+        for name in ("train/1", "train/2", "other"):
+            self.git("branch", name)
+        self.git("clone", "-q", ".", "copy")
+        os.chdir("copy")
+        train.sweep()
+        train.sweep()
+        os.chdir("..")
+        self.assertEqual(self.git("branch", "--format=%(refname:short)").split(), ["main", "other"])
+
 
 def pull(number, *labels):
     return {"number": number, "labels": [{"name": l} for l in ("land", *labels)]}
@@ -110,7 +120,7 @@ class Blaming(unittest.TestCase):
     def test_only_those_that_can_affect_a_failed_check(self):
         changed = {"1": ["crates/tl-sim/src/a.rs"], "2": ["art/ships/a.py"], "3": ["client/ui/a.gd", "README.md"]}
         self.assertEqual(train.blame(["check / art"], changed), ["2"])
-        self.assertEqual(train.blame(["check / client (windows-latest, ships)"], changed), ["1", "3"])
+        self.assertEqual(train.blame(["check / client (windows-latest, still)"], changed), ["1", "3"])
         self.assertEqual(train.blame(["check / rust (ubuntu-latest, rest)", "check / art"], changed), ["1", "2"])
         self.assertEqual(train.blame(["check / budget"], changed), ["1", "2", "3"])
         self.assertEqual(train.blame(["check / art"], {"3": changed["3"], "4": ["docs/a.md"]}), ["3", "4"])  # nobody, so anybody

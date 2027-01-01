@@ -153,7 +153,12 @@ impl Trip {
 
     fn go(&mut self, what: &str, there: impl Fn(DVec3) -> bool) -> Result<(), String> {
         let from = self.at()?;
-        let Some(legs) = self.decks.way(self.cabin, from, &there) else {
+        let mut legs = self.decks.way(self.cabin, from, &there);
+        if legs.is_none() {
+            let other = Decks::on_grid(self.cabin, -ship_spec(&self.model).unwrap().standing_height(), 0.03);
+            legs = other.way(self.cabin, from, &there);
+        }
+        let Some(legs) = legs else {
             return Err(format!("no way from {from:.1} to {what}{}", self.hint(from, there)));
         };
         for leg in legs {

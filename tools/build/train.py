@@ -25,8 +25,8 @@ MOST = 12
 # What can make ships and people move otherwise. Then the long crowd test runs too, if not done for so many hours.
 MOVES = ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/")
 LONG_REST = 4
-# The train itself, which is no part of the game.
-OWN = ("tools/build/train.py", "tools/build/test_train.py", "tools/build/touches.py")
+# How checks run, which is no part of the game. Such changes are merged by hand with checks of their own.
+OWN = tuple(f"tools/build/{f}.py" for f in ("train", "test_train", "touches", "build", "rust_tests", "art_tests"))
 VERSION = "crates/tl-core/src/msg.rs"
 NUMBER = re.compile(r"pub const PROTOCOL: u32 = (\d+);")
 CLASH = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re.S | re.M)
@@ -164,7 +164,15 @@ def choose(waiting, turn):
     return suspects[: max(1, len(suspects) // 2)]
 
 
+def sweep():
+    """Deletes what cancelled runs left behind. Only one runs at a time, so at the start no branch is in use."""
+    left = git("for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin/train/").stdout.split()
+    if left:
+        git("push", "origin", "--delete", *left, check=False)
+
+
 def join(only):
+    sweep()
     waiting = [p for p in api("pulls?state=open&per_page=100") if any(l["name"] == LABEL for l in p["labels"]) and not p["draft"]]
     waiting = sorted(waiting, key=lambda p: p["number"])
     waiting = [p for p in waiting if p["number"] in only] if only else choose(waiting, int(os.environ.get("GITHUB_RUN_NUMBER", 0)))
@@ -203,7 +211,7 @@ def again():
 
 
 def area(job):
-    """What in AREAS a job of ci.yml depends on, from its name, such as `check / client (windows-latest, ships)`."""
+    """What in AREAS a job of ci.yml depends on, from its name, such as `check / client (windows-latest, still)`."""
     name = job.removeprefix("check / ").partition(" ")[0]
     return AREAS.get(name, ("",))  # one that is not there weighs everything
 

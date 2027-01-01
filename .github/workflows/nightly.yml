@@ -40,3 +40,67 @@ jobs:
           gh release create "$TAG" *.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Tamberlight $TAG, early test build" \
             --notes "Unzip, then open Tamberlight. Read HOW TO PLAY.txt for the controls and what works."
+  # What the installer downloads: see crates/tl-update/README.md. After the release, which stands whatever happens here.
+  # The lists go up last, because a release without them is one that the installer does not see.
+  update:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: "{tamberlight,server,setup}-*"
+      - run: |
+          chmod +x tamberlight-linux/Tamberlight.x86_64 tamberlight-linux/tamberlight-server setup-linux/*
+          for s in linux windows; do unzip -q server-$s/*.zip -d server-$s; done
+          setup-linux/tl-release publish out \
+            game-linux=tamberlight-linux=Tamberlight.x86_64=setup-linux/tamberlight-setup \
+            game-windows=tamberlight-windows=Tamberlight.exe=setup-windows/Tamberlight-Setup.exe \
+            server-linux=server-linux/tamberlight-server=tamberlight-server \
+            server-windows=server-windows/tamberlight-server=tamberlight-server.exe
+          # Packed, because a downloaded program may not run on Linux until somebody allows it.
+          tar czf out/Tamberlight-Setup-linux.tar.gz -C setup-linux tamberlight-setup
+          cp setup-windows/Tamberlight-Setup.exe out/
+          gh release upload "$TAG" out/*.pack
+          gh release upload "$TAG" out/Tamberlight-Setup*
+          gh release upload "$TAG" out/*.json.zst
+      - name: Install both from the release, and compare
+        run: |
+          setup-linux/tamberlight-setup --no-window --no-start --release "$TAG" --folder game
+          setup-linux/tamberlight-setup --server --release "$TAG" --folder server
+          diff -r -x installed.json game/game tamberlight-linux
+          diff -r -x installed.json server/server server-linux/tamberlight-server
+      - if: failure()
+        run: for f in game-linux game-windows server-linux server-windows; do gh release delete-asset "$TAG" "update-$f.json.zst" --yes || true; done
+  # The same on a real Windows, where it then plays.
+  update-windows:
+    needs: update
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - run: |
+          gh release download "$TAG" --pattern Tamberlight-Setup.exe
+          ./Tamberlight-Setup.exe --no-window --no-start --release "$TAG"
+          home="$LOCALAPPDATA/Programs/Tamberlight"
+          ls "$home" "$APPDATA/Microsoft/Windows/Start Menu/Programs/Tamberlight.lnk"
+          "$home/game/Tamberlight.exe" --headless -- --smoke | tee said
+          grep -q "SMOKE OK" said
+          "$home/tamberlight-launcher.exe" --no-window --uninstall
+          test ! -e "$home/game"
+      - if: failure()
+        run: for f in game-windows server-windows; do gh release delete-asset "$TAG" "update-$f.json.zst" --yes || true; done

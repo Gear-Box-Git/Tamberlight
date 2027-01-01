@@ -146,6 +146,27 @@ fn goods_bought_on_the_ring_stand_by_the_lift_and_sell_again() {
 }
 
 #[test]
+fn the_shops_of_the_arrivals_hall_are_corrins_however_the_wheel_stands() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, "Ann", hangar(1));
+    let world = tl_world::World::with_sites();
+    for point in ["term_port_1", "term_jobs_1"] {
+        let spot = tl_sim::spots::find_spot(&world, &format!("corrin_hall/{point}")).unwrap();
+        g.move_person(ANN, spot.foot.unwrap());
+        for _ in 0..4 {
+            assert_eq!(shop(&mut g, ANN).place, "corrin_ring", "at {point}");
+            (0..7 * 30).for_each(|_| g.step(|_, _| tl_core::msg::Control::None));
+        }
+    }
+    // What she buys there comes out by the freight lift of a hangar, not among the seats.
+    ask(&mut g, ANN, "tea", buy("tea_and_coffee", 1, false)).unwrap();
+    let crates: Vec<_> = g.crates().crates().map(|(_, c)| c.pose).collect();
+    assert_eq!(crates.len(), 1);
+    assert_eq!(crates[0].frame, FrameId::Body(body::CORRIN), "{crates:?}");
+    check(&mut g);
+}
+
+#[test]
 fn dock_hands_fill_the_ship_until_it_is_full() {
     let mut g = open(&MemoryStorage::new());
     join(&mut g, ANN, "Ann", hangar(0));
@@ -362,20 +383,23 @@ fn a_bodyguard_whose_client_dies_keeps_the_pay_for_the_time_before() {
 #[test]
 fn a_bodyguard_is_paid_for_the_minutes_spent_close_by() {
     let mut g = open(&MemoryStorage::new());
-    join(&mut g, ANN, "Ann", hangar(0));
+    let ann = join(&mut g, ANN, "Ann", hangar(0));
     join(&mut g, BOB, "Bob", hangar(0));
     let bob = money(&g, BOB);
     for (n, late) in [("first", false), ("second", true)] {
         let id = hire(&mut g, n);
         g.request(BOB, TxId(rand::random()), Action::ListJobs).unwrap();
-        let told = g.take_out().into_iter().any(|(a, m)| a == BOB && matches!(m, ToClient::Event(GameEvent::Jobs { active, .. }) if active.iter().any(|c| c.notes.iter().any(|n| n.starts_with("Ann hired you for 3 minutes")))));
+        let told = g.take_out().into_iter().any(|(a, m)| a == BOB && matches!(m, ToClient::Event(GameEvent::Jobs { active, .. }) if active.iter().any(|c| c.guard == Some(ann) && c.notes.iter().any(|n| n.starts_with("Ann hired you for 3 minutes")))));
         assert!(told, "Bob reads whom to stay near");
         wait(&mut g, 62);
         assert_eq!(served(&g), Some(1));
         // Nobody is guarded from another moon.
+        g.take_out();
         g.move_person(BOB, vantry());
         wait(&mut g, 90);
         assert_eq!(served(&g), Some(1));
+        let told: Vec<_> = g.take_out().into_iter().filter(|(a, m)| *a == BOB && matches!(m, ToClient::Event(GameEvent::Jobs { active, .. }) if active.iter().any(|c| c.notes.iter().any(|n| n.starts_with("You are too far from Ann"))))).collect();
+        assert_eq!(told.len(), 1, "Bob hears once that these minutes do not count");
         g.move_person(BOB, hangar(0));
         if late {
             g.request(BOB, tx("enough"), Action::AbandonJob { job: id }).unwrap();
@@ -385,6 +409,20 @@ fn a_bodyguard_is_paid_for_the_minutes_spent_close_by() {
         assert_eq!(served(&g), None);
     }
     assert_eq!(money(&g, BOB), bob + 300 + 100, "all of the first, and a minute of the second");
+}
+
+#[test]
+fn quick_hands_at_the_shop_are_not_turned_away() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, "Ann", hangar(0));
+    rich(&mut g, ANN);
+    for n in 0..40 {
+        let what = if n % 2 == 0 { buy("tea_and_coffee", 1, false) } else { DealAsk::Sell { items: vec![tl_jobs::bought_id(tx(&format!("quick {}", n - 1)), 0)], at_least: 1 } };
+        ask(&mut g, ANN, &format!("quick {n}"), what).unwrap_or_else(|e| panic!("number {n}: {e:?}"));
+    }
+    assert_eq!(ask(&mut g, ANN, "a script", buy("tea_and_coffee", 1, false)), Err(Refusal::Busy), "but nobody presses this fast for long");
+    wait(&mut g, 61);
+    ask(&mut g, ANN, "later", buy("tea_and_coffee", 1, false)).unwrap();
 }
 
 #[test]
@@ -580,6 +618,7 @@ fn stone_goes_into_the_furnace_and_rods_come_out() {
         ask(&mut g, ANN, "melt", melt(&items)).unwrap();
     }
     assert_eq!(before - money(&g, ANN), row.fee[8], "the fee it showed, once");
+    assert_eq!(g.pack(&[ANN], tx("away"), "b").err(), Some(Refusal::Busy), "her metal is in this furnace, so she stays on this server");
     let w = works(&mut g, ANN);
     assert_eq!((w.crates.len(), w.batches.len()), (0, 1));
     let batch = w.batches[0].clone();
@@ -808,4 +847,129 @@ fn smugglers_who_climb_are_seen() {
     assert!(g.jobs().job(job).is_none());
     let full = g.jobs().content().jobs[def].pay;
     assert!((full * 5 / 10..=full * 6 / 10).contains(&(money(&g, ANN) - before)), "{}", money(&g, ANN) - before);
+}
+
+/// Ann wants an escort to Vantry.
+fn want_escort(g: &mut G, n: &str) -> Result<u64, Refusal> {
+    let nothing = String::new;
+    let form = ContractForm { kind: "contract_escort".into(), about: nothing(), count: 1, from: nothing(), to: "vantry.pad".into(), crates: vec![], flat: 300, share_bp: 0, least_share: 0, costs: 0, bond: 0, hours: 1 };
+    ask(g, ANN, &format!("post {n}"), DealAsk::Post(form))?;
+    Ok(g.jobs().postings().next().unwrap().0)
+}
+/// Both in their own ships, which is how a trip starts.
+fn both_aboard(g: &mut G) -> [ItemId; 2] {
+    for who in [ANN, BOB] {
+        join(g, who, "Someone", hangar(0));
+    }
+    let ships = [ANN, BOB].map(|w| g.jobs().player(w).unwrap().first_ship);
+    for (who, item) in [ANN, BOB].into_iter().zip(ships) {
+        let ship = g.ship(item).unwrap().0;
+        g.move_person(who, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, 0.3, 0.0), rot: DQuat::IDENTITY });
+    }
+    g.step(|_, _| Control::None);
+    ships
+}
+/// Holds the two ships in the sky for a while: where along a line, and how fast.
+fn hold(g: &mut G, ships: [ItemId; 2], at: [(f64, f64); 2], seconds: u32) {
+    for _ in 0..seconds * 30 {
+        for (item, (x, speed)) in ships.into_iter().zip(at) {
+            let s = g.ship_mut(item).unwrap();
+            s.pose = Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(x, 0.0, -5_000.0), ..s.pose };
+            s.vel = tl_core::Velocity { linear: DVec3::X * speed, ..Default::default() };
+        }
+        g.step(|_, _| Control::None);
+    }
+}
+fn lost(g: &G) -> Option<u8> {
+    g.jobs().jobs_of(BOB).next().map(|j| j.lost)
+}
+
+#[test]
+fn an_escort_is_paid_when_the_two_arrive_together() {
+    let mut g = open(&MemoryStorage::new());
+    let ships = both_aboard(&mut g);
+    let (ann, bob) = (money(&g, ANN), money(&g, BOB));
+    let id = want_escort(&mut g, "a trip").unwrap();
+    assert_eq!(money(&g, ANN), ann - 300, "locked");
+    ask(&mut g, BOB, "sign", DealAsk::Sign { id }).unwrap();
+    wait(&mut g, 90);
+    assert_eq!(lost(&g), Some(0), "nobody has left yet");
+    hold(&mut g, ships, [(0.0, 0.0), (1_000.0, 0.0)], 70);
+    assert_eq!(lost(&g), Some(0), "close by");
+    // She lands first, and is there alone.
+    g.move_person(ANN, vantry());
+    hold(&mut g, ships, [(0.0, 0.0), (1_000.0, 0.0)], 70);
+    assert_eq!((lost(&g), money(&g, BOB)), (Some(0), bob), "not until he is there too");
+    g.move_person(BOB, vantry());
+    wait(&mut g, 2);
+    assert_eq!((lost(&g), money(&g, ANN), money(&g, BOB)), (None, ann - 300, bob + 300));
+}
+
+#[test]
+fn an_escort_loses_pay_only_for_time_apart_that_is_their_own_doing() {
+    let mut g = open(&MemoryStorage::new());
+    let ships = both_aboard(&mut g);
+    let (ann, bob) = (money(&g, ANN), money(&g, BOB));
+    let id = want_escort(&mut g, "a trip").unwrap();
+    ask(&mut g, BOB, "sign", DealAsk::Sign { id }).unwrap();
+    hold(&mut g, ships, [(0.0, -300.0), (9_000.0, 100.0)], 65);
+    assert_eq!(lost(&g), Some(0), "she flew away from him");
+    hold(&mut g, ships, [(0.0, 0.0), (9_000.0, -300.0)], 65);
+    assert_eq!(lost(&g), Some(0), "he is on his way back to her");
+    hold(&mut g, ships, [(0.0, 0.0), (9_000.0, 300.0)], 125);
+    assert_eq!(lost(&g), Some(20), "he went after someone else");
+    for who in [ANN, BOB] {
+        g.move_person(who, vantry());
+    }
+    wait(&mut g, 2);
+    assert_eq!((money(&g, ANN), money(&g, BOB)), (ann - 240, bob + 240), "the rest goes back");
+}
+
+#[test]
+fn an_escort_is_hired_before_the_trip_and_not_after() {
+    let mut g = open(&MemoryStorage::new());
+    for who in [ANN, BOB] {
+        join(&mut g, who, "Someone", hangar(0));
+    }
+    let id = want_escort(&mut g, "a trip").unwrap();
+    for who in [ANN, BOB] {
+        g.move_person(who, vantry());
+    }
+    let bob = money(&g, BOB);
+    assert_eq!(ask(&mut g, BOB, "late", DealAsk::Sign { id }), Err(Refusal::TooFar));
+    assert_eq!(money(&g, BOB), bob);
+    ask(&mut g, ANN, "never mind", DealAsk::Unpost { id }).unwrap();
+    assert_eq!(want_escort(&mut g, "to where she is"), Err(Refusal::Invalid));
+}
+
+#[test]
+fn a_gunner_is_paid_for_minutes_at_a_turret_in_flight() {
+    let mut g = open(&MemoryStorage::new());
+    let ships = both_aboard(&mut g);
+    let nothing = String::new;
+    let post = |g: &mut G, n: &str| {
+        let form = ContractForm { kind: "contract_gunner".into(), about: nothing(), count: 3, from: nothing(), to: nothing(), crates: vec![], flat: 300, share_bp: 0, least_share: 0, costs: 0, bond: 0, hours: 1 };
+        ask(g, ANN, n, DealAsk::Post(form))
+    };
+    assert_eq!(post(&mut g, "no guns yet"), Err(Refusal::NotAllowed));
+    g.turn_on(Preview::Combat).unwrap();
+    wait(&mut g, 1);
+    let (ann, bob) = (money(&g, ANN), money(&g, BOB));
+    post(&mut g, "guns").unwrap();
+    let id = g.jobs().postings().next().unwrap().0;
+    ask(&mut g, BOB, "sign", DealAsk::Sign { id }).unwrap();
+    // In his own ship he is no gunner of hers.
+    hold(&mut g, ships, [(0.0, 0.0), (500.0, 0.0)], 62);
+    assert_eq!(served(&g), Some(0));
+    let hers = g.ship(ships[0]).unwrap().0;
+    g.move_person(BOB, Pose { frame: FrameId::Interior(hers), pos: DVec3::new(0.0, 1.15, -16.5), rot: DQuat::IDENTITY });
+    hold(&mut g, ships, [(0.0, 0.0), (500.0, 0.0)], 62);
+    assert_eq!(served(&g), Some(0), "only a passenger");
+    // The seat beside hers works the turret.
+    g.request(BOB, tx("sit"), Action::Interact { target: hers, point: "seat_copilot".into() }).unwrap();
+    hold(&mut g, ships, [(0.0, 0.0), (500.0, 0.0)], 62);
+    assert_eq!(served(&g), Some(1));
+    // He gives up early: one minute of three is paid.
+    g.request(BOB, tx("quit"), Action::AbandonJob { job: id }).unwrap();
+    assert_eq!((money(&g, ANN), money(&g, BOB)), (ann - 100, bob + 100));
 }

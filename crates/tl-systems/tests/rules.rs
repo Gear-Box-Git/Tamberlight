@@ -465,6 +465,9 @@ fn sys_010_no_fuse_blows_on_the_way_down_or_on_the_pad() {
             for (skin_temp, seconds) in [(420.0, 200.0), (limit * 0.85, 80.0), (420.0, 400.0)] {
                 let events = run(&mut s, &spec, &Outside { panels: 0.0, air: 1.0, skin_temp, ..Outside::default() }, seconds);
                 assert!(events.is_empty(), "{name} at {skin_temp} K: {events:?}");
+                // The screens warn from 0.85.
+                let heat = tl_systems::heat_share(&s);
+                assert!(skin_temp > 1000.0 || (0.2..0.82).contains(&heat), "{name} stands at {heat}");
             }
         }
     }
