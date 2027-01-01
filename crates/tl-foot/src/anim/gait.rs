@@ -64,6 +64,8 @@ pub struct Gait {
     pub steep: f32,
     /// How bad each leg is, 0..1.
     pub limp: [f32; 2],
+    /// Where each foot rests: further out, ahead, and turned out, for a body of ordinary size.
+    pub rest: [Vec3; 2],
 }
 
 /// Body measurements the gait needs.
@@ -194,6 +196,7 @@ impl Gait {
             was: input.pos,
             steep: 0.0,
             limp: [0.0; 2],
+            rest: [Vec3::ZERO; 2],
         };
         for i in 0..2 {
             g.feet[i].at = g.home(input, build, 0.0, i);
@@ -210,11 +213,12 @@ impl Gait {
         } else {
             side * (0.03 + 0.1 * crouch)
         };
+        let rest = if self.moving { Vec3::ZERO } else { self.rest[i] * (build.leg / 0.92) };
         let local = DQuat::from_rotation_y(self.hips as f64)
             * DVec3::new(
-                (side * build.track * (1.0 + 0.35 * crouch)) as f64,
+                (side * (build.track * (1.0 + 0.35 * crouch) + rest.x)) as f64,
                 0.0,
-                ahead as f64,
+                (ahead - rest.y) as f64,
             );
         input.pos + input.rot * local
     }
@@ -335,7 +339,8 @@ impl Gait {
         for i in 0..2 {
             let p = (self.phase + 0.5 * i as f32).fract();
             let home = self.home(input, build, crouch, i);
-            let dir = turn(input.rot * DVec3::NEG_Z, up, self.hips);
+            let out = if self.moving { 0.0 } else { self.rest[i].z };
+            let dir = turn(input.rot * DVec3::NEG_Z, up, self.hips - SIDE[i] * out);
             // Which way the drawn foot points, with its toes a little out.
             let toes = turn(dir, up, -SIDE[i] * TOES_OUT);
             // Middle of the coming stance, as seen from the body, is home; so land ahead of it.

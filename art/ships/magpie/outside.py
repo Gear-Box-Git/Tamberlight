@@ -506,7 +506,7 @@ def engines(ship, sh):
         out.join(sh.box(donor, .95, 1.7, .66, (x*1.09, y(s), -2.0), skip="z"))        # stays under the cabin floor
         out.join(sh.box(donor, .5, 1.7, .36, (sg*2.97, y(s), -1.49), skip="z"))
         out.join(P.box(.93, 1.68, .03, DARK, 0, (x*1.09, y(s), WZ-.38)))
-        out.join(W.nozzle(.46, .42, .4, (COPPER, "darkmetal")[i % 2], 40 if fine() else 20).at(x, y(s), -2.7))
+        out.join(W.nozzle(.46, .42, .4, (COPPER, "darkmetal")[i % 2], 38 if fine() else 20).at(x, y(s), -2.7))
         ship.engine(f"engine_lift_{i+1}", (x, y(s), -2.7), (0, 0, -1), .46, "lift")
         if fine():
             out.join(P.lathe([(.44, -.016), (.44, 0), (.28, 0)], STEEL, 40).at(x, y(s), WZ-.395)).join(W.bolts(parts.round_about(.40, 14), .014, .012).turned("x", 180).at(x, y(s), WZ-.3945))
