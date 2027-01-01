@@ -177,6 +177,7 @@ impl<S: Storage> Cluster<S> {
             (Err(Refused::Full), Some(home)) if self.game(home).is_some_and(|g| g.has(who)) => home,
             (Err(_), _) => return Err(Refusal::NoSpace),
         };
+        let mut joined = false;
         let to = match home.filter(|h| *h != want) {
             None => want,
             Some(home) => {
@@ -184,6 +185,7 @@ impl<S: Storage> Cluster<S> {
                 let g = self.games.get_mut(&home).ok_or(Refusal::Gone)?;
                 if !g.has(who) {
                     g.join(who, name)?;
+                    joined = true;
                 }
                 let at = self.carry(&[who], home, want)?;
                 // Their ship cannot come along, and there is no room where it is.
@@ -194,7 +196,11 @@ impl<S: Storage> Cluster<S> {
             }
         };
         self.shards.stay(who, to);
-        self.games.get_mut(&to).ok_or(Refusal::Gone)?.join(who, name)?;
+        let g = self.games.get_mut(&to).ok_or(Refusal::Gone)?;
+        // Someone who could not be moved has been told everything already.
+        if !(joined && home == Some(to) && g.has(who)) {
+            g.join(who, name)?;
+        }
         self.meet_again(to, who);
         if let Some(g) = self.games.get_mut(&to) {
             g.add_out(self.later.remove(&who).map(|m| (who, m)));
