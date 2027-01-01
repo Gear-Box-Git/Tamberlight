@@ -59,7 +59,6 @@ impl<S: Storage> Game<S> {
                 });
                 if begun { Ok(()) } else { Err(Refusal::Invalid) }
             }
-            TestAsk::Hour(hour) => self.wait_until(who, hour),
             TestAsk::Mend => {
                 if let Some(f) = &mut self.fight {
                     f.clean_slate(who, true);
@@ -120,6 +119,7 @@ impl<S: Storage> Game<S> {
                 }
                 done("test skip", self.jobs.skip(ctx, id))
             }
+            TestAsk::Hour(hour) => self.wait_until(who, hour),
             TestAsk::Interdict { runaway } => {
                 let id = self.own_ship(who).ok_or(Refusal::Gone)?;
                 let (Some(c), Some(s)) = (&mut self.combat, self.ships.get(&id)) else { return Err(Refusal::Invalid) };
