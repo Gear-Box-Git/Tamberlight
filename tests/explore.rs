@@ -641,7 +641,8 @@ impl Real {
         if let FrameId::Interior(_) = s.frame {
             return (1, s.pos);
         }
-        let home = scene().iter().find(|b| b.pose.frame == s.frame).map_or(Pose { frame: s.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, |b| b.pose);
+        // The town is what counts on Vantry, not the camp in its gorge.
+        let home = scene().iter().find(|b| b.pose.frame == s.frame && b.name != "gorge_camp").map_or(Pose { frame: s.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, |b| b.pose);
         (0, home.rot.inverse() * (s.pos - home.pos))
     }
     /// Straight at a spot in the axes of `at`. Says whether they got there.
