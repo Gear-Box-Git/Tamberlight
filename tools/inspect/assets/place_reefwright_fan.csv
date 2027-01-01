@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_fan.glb,19530,0,0,0,0,no,,,,
-ground,places/reefwright_fan.glb,1512,0,0,0,0,no,,,,
-ground_pad,places/reefwright_fan.glb,1512,0,0,0,0,no,,,,
-valve,places/reefwright_fan.glb,16506,0,0,0,0,no,,,,
+whole place,places/reefwright_fan.glb,53708,0,0,0,0,yes,/mnt/project-files/stations/reefwright_fan.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,"roof props reach, ground solid to its edge"
+ground,places/reefwright_fan.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_fan.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ground_pad,places/reefwright_fan.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_fan.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+valve,places/reefwright_fan.glb,50252,0,0,0,0,yes,/mnt/project-files/stations/reefwright_fan.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,

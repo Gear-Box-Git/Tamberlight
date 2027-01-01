@@ -3,7 +3,7 @@
 use crate::{
     docks::{slack, Slack},
     place::{Block, Doors, Nearest},
-    rough::rocks_at,
+    rough::{boulders_at, rocks_at, Rough},
     scene::{nearby, scene, Built},
 };
 use glam::{DQuat, DVec3};
@@ -262,8 +262,30 @@ pub(crate) fn stop_at_rocks(world: &World, ship: &mut ShipState, from: DVec3, sp
         return;
     }
     let middle = Pose { pos: ship.pose.pos - went / 2.0, ..ship.pose };
+    stop_at(&rocks_at(world, &middle, size + went.length() / 2.0, tick), ship, from, spec);
+}
+
+/// Ships higher over the land than this and their own size meet no boulder, metres.
+const OVER_BOULDERS: f64 = 12.0;
+
+/// Keeps a ship that has just moved from `from` out of the boulders on a moon.
+pub(crate) fn stop_at_boulders(world: &World, doors: &AllDoors, ship: &mut ShipState, from: DVec3, spec: &ShipSpec, height: Option<f64>, tick: Tick) {
+    let went = ship.pose.pos - from;
+    let reach = (spec.size.length() + went.length()) / 2.0;
+    if height.is_none_or(|h| h > OVER_BOULDERS + reach) {
+        return;
+    }
+    let middle = Pose { pos: ship.pose.pos - went / 2.0, ..ship.pose };
+    stop_at(&boulders_at(world, doors, &middle, reach, tick), ship, from, spec);
+}
+
+fn stop_at(rocks: &[Rough], ship: &mut ShipState, from: DVec3, spec: &ShipSpec) {
+    if rocks.is_empty() {
+        return;
+    }
     let outline = balls(spec);
-    for rock in rocks_at(world, &middle, size + went.length() / 2.0, tick) {
+    for rock in rocks {
+        let went = ship.pose.pos - from;
         // How far the part of her that is deepest in the rock is from getting out.
         let deepest = |pos: DVec3| {
             let gaps = outline.iter().map(|(at, r)| {

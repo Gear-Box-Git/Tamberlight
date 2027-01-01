@@ -20,6 +20,8 @@ const WARM := 0.72
 var head := ""
 ## The `Fight`, or null. Not typed, because the tests load this before there is a Game.
 var guns: Node
+## There are animals in sight, which the scanner reads.
+var wild := false
 ## There is work for a tool here, so tools come before guns.
 var _work_here := false
 
@@ -45,6 +47,8 @@ func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 		out = [_use(DEEDS[head])]
 	elif rock != null and head in HEADS:
 		out = _work(rock.state)
+	elif wild and head == "Scan":
+		out = [_use("Scan an animal")]
 	if rock != null or wanted != "" or head != "":
 		var after := _next(me)
 		out.append({"action": "tool_head", "text": _name(after)})
@@ -106,6 +110,8 @@ func _heads(me: Dictionary) -> Array:
 		if m["next"] and m["tool"] != null:
 			heads.erase(m["tool"])
 			heads.push_front(m["tool"])
+	if wild and "Scan" not in heads:
+		heads.append("Scan")
 	return heads
 
 
@@ -125,9 +131,9 @@ static func _free(me: Dictionary) -> bool:
 	return me.get("context") == "foot" and body is Dictionary and body.get("carrying") == null and body.get("stance") != "Seated"
 
 
-## Seams come with shops and trade, and jobs and stories bring their own work. Both hands must be free.
-static func _can_hold(me: Dictionary) -> bool:
-	return _free(me) and (me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null))
+## Seams come with shops and trade, jobs and stories bring their own work, and animals can be scanned. Both hands must be free.
+func _can_hold(me: Dictionary) -> bool:
+	return _free(me) and (wild or me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null))
 
 
 static func _aimed_at(seams: Array, camera: Transform3D) -> SeamRock:

@@ -1,7 +1,7 @@
 use super::gait::{Build, Gait, TOES_OUT};
 use super::hand::{Hand, Shape};
 use super::ik::{across, aim, ease, ramp, smooth, two_bone};
-use super::{AnimInput, Bone, Down, Grasp, Grip, Ground, Gun, Hurt, Mount, Posed, Rig, ToolPose, BONES};
+use super::{AnimInput, Bone, Down, Grasp, Grip, Ground, Gun, Hurt, Mount, Posed, Rig, Sleeve, ToolPose, BONES};
 use crate::Ladder;
 use glam::{DQuat, DVec3, Mat3, Quat, Vec3};
 use std::f32::consts::{PI, TAU};
@@ -18,6 +18,7 @@ pub struct Animator {
     eye: Vec3,
     /// Half the width of the pack on the back, in metres. 0 without one.
     pack: f32,
+    sleeve: Sleeve,
 }
 
 /// What carries over from frame to frame.
@@ -223,8 +224,6 @@ const CHEEK_ROLL: f32 = 0.36;
 const GRIP_DEPTH: f32 = 0.03;
 /// From the bones of the palm to its skin, or a glove over it.
 const PALM_DEPTH: f32 = 0.031;
-/// Where the slate's straps go round the forearm, as shares of the way to the wrist.
-pub const SLATE_ENDS: [f32; 2] = [0.22, 0.70];
 /// Its hinge above the sleeve, and behind the middle of the arm, metres.
 pub const SLATE_RISE: f32 = 0.017;
 pub const SLATE_BACK: f32 = 0.072;
@@ -391,6 +390,7 @@ impl Animator {
         Self {
             eye: EYE * m.size,
             m,
+            sleeve: Sleeve::usual(&rig, &rig.shells.forearm),
             rig,
             mem: None,
             helmet: false,
@@ -426,17 +426,13 @@ impl Animator {
         }
     }
 
-    /// The left forearm where the slate's two straps go round it, in the slate's space: x, the height
-    /// and depth of the middle, and half the arm's own height and depth there, all with its clothes.
-    pub fn slate_straps(&self) -> [[f32; 5]; 2] {
-        let fore = &self.rig.shells.forearm;
-        let up = -self.m.hand[0].palm;
-        let half = (SLATE_ENDS[1] - SLATE_ENDS[0]) * 0.5 * self.m.fore;
-        [0, 1].map(|i| {
-            let [high, deep] = fore.across(&self.rig, SLATE_ENDS[i], up);
-            let x = half * SIDE[i];
-            [x, -SLATE_RISE - high, SLATE_BACK, high, deep]
-        })
+    /// What is on the left forearm now, for the slate and its straps.
+    pub fn wear_sleeve(&mut self, it: Sleeve) {
+        self.sleeve = it;
+    }
+
+    pub fn sleeve(&self) -> &Sleeve {
+        &self.sleeve
     }
 
     /// On the floor, or on the way there or back.
@@ -1712,6 +1708,11 @@ impl Animator {
                 pos: Vec3::ZERO,
                 rot: Quat::IDENTITY,
             },
+            cradle: Mount {
+                pos: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+            },
+            wings: [0.0; 2],
             footfalls: vec![],
         };
         self.mount(&mut out, 0.0);
@@ -1735,7 +1736,6 @@ impl Animator {
         // On the back of the forearm, which turns with the hand: half as far in the middle, and all
         // the way for a reader, who turns the arm to see it. Its hinge is over the far edge, so that
         // the closed lid lies across the arm.
-        let (r, fore) = (&self.rig, &self.rig.shells.forearm);
         let (elbow, wrist) = (
             out.pos[Bone::LowerArmL as usize],
             out.pos[Bone::HandL as usize],
@@ -1746,14 +1746,14 @@ impl Animator {
         let twist = own.cross(hand).dot(along).atan2(own.dot(hand));
         let turned = twist.clamp(-1.9, 1.9) * (0.5 + 0.5 * read);
         let up = Quat::from_axis_angle(along, turned) * own;
-        let on = |t: f32| fore.surface(r, &out.rot, &out.pos, t, up);
-        let ends = SLATE_ENDS.map(on);
-        let along = (ends[1] - ends[0]).normalize();
-        let up = across(up, along, Vec3::Y);
+        let seat = self.sleeve.seat(elbow, wrist, out.rot[Bone::LowerArmL as usize], up);
+        let (along, up) = (seat.along, seat.up);
         let front = along.cross(up);
-        let pos = ends[0].lerp(ends[1], 0.5) + up * SLATE_RISE - front * SLATE_BACK;
+        let pos = seat.middle + up * SLATE_RISE - front * SLATE_BACK;
         let rot = Quat::from_mat3(&Mat3::from_cols(along, up, front));
-        // Its clip swivels a little, to face the reader.
+        out.cradle = Mount { pos, rot };
+        out.wings = seat.wings;
+        // Its joint swivels a little, to face the reader.
         let head = out.rot[Bone::Head as usize];
         let eye = out.pos[Bone::Head as usize] + head * self.eye;
         let to = rot.inverse() * (eye - (pos + up * 0.08));
@@ -1832,7 +1832,7 @@ impl Animator {
         );
         let mut hands = [
             [
-                (arm, 1.0 - (1.0 - patch) * (1.0 - read), Shape::LOOSE),
+                (arm, 1.0 - (1.0 - patch) * (1.0 - read), Shape::HELD_UP),
                 (low, 0.0, Shape::LOOSE),
                 (low, 0.0, Shape::LOOSE),
                 (low, 0.0, Shape::LOOSE),
@@ -2151,6 +2151,8 @@ impl Memory {
                 rot: Quat::IDENTITY,
             },
             slate: nowhere,
+            cradle: nowhere,
+            wings: [0.0; 2],
             footfalls: vec![],
         };
         Self {

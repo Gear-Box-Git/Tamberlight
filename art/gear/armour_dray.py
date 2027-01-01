@@ -107,8 +107,13 @@ def arms(w):
             if w == "heavy":
                 k.patch(upper, (0.46, 0.80), (38, 142), GREY, 0.008, 0.011, 4.5, across=12, along=8)
         with k.on("forearm", s):
+            # Padding that meets the sleeve all round the guard.
+            k.patch(fore, (0.245, 0.875), (24.5, 131.5), DARK, -0.003, 0.0115, 4.0, dome=0.0015, across=12, along=10, taper=(1.0, 0.86), bevel=0.003, segments=3)
             k.patch(fore, (0.26, 0.86), (28, 128), PALE, 0.006, thick, 4.0, dome=0.003, across=12, along=10, taper=(1.0, 0.86), bevel=0.003, segments=3)
-            k.block(fore, 0.50, 78, 0.009 + thick, (0.040, 0.052, 0.004), GREY, 0.002)
+            if s > 0:
+                # A label that follows the curve. The left guard carries the slate there.
+                k.patch(fore, (0.44, 0.68), (58, 98), GREY, 0.0078 + thick, 0.0028, 6.0, across=10, along=8, bevel=0.0008)
+                k.words(fore, 0.56, 78, 0.0111 + thick, "DS", 0.020, PALE)
             if w != "light":
                 k.patch(fore, (-0.05, 0.16), (110, 230), GREY, 0.010, 0.010, 2.6, dome=0.008, across=12, along=8)
             for t in (0.36, 0.76):

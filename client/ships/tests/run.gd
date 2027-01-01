@@ -891,14 +891,24 @@ func _quality(m: ShipModel) -> void:
 			_draw_ranges(m)
 			m.set_aboard(aboard)
 			var cabin := 0
+			var panels := 0
 			for l: Dictionary in _json.lamps:
 				var n := m.find_child(l.name, false, false) as Light3D
-				if n.light_cull_mask == ShipModel.INSIDE_LAYER and n.shadow_enabled:
+				var panel := n.get_node_or_null(^"Panel") as AreaLight3D
+				_ok(panel == null or (aboard and q == 3), "%s is a panel at level %d" % [l.name, q])
+				if panel:
+					panels += 1
+					_ok(not n.shadow_enabled and n.light_specular == 0.0, "%s is a point and a panel at once" % l.name)
+					_ok(n.light_energy == 0.0 or panel.light_energy > n.light_energy, "%s's panel does not follow its lamp" % l.name)
+				else:
+					_ok(n.light_specular == 0.5, "%s shines in nothing" % l.name)
+				if n.light_cull_mask == ShipModel.INSIDE_LAYER and (n.shadow_enabled or (panel and panel.shadow_enabled)):
 					cabin += 1
 					_ok(n.visible, "a dark lamp casts shadows")
 			_ok(cabin == 0 or (aboard and q >= 2), "%d cabin lamps cast shadows at level %d" % [cabin, q])
 			if q >= 2 and aboard and not _json.rooms.is_empty():
 				_ok(cabin > 0, "no cabin shadows at the top level")
+				_ok(q < 3 or panels > 0, "no long lamps at the top level")
 			var probes := 0
 			for n in m.get_children():
 				probes += int(n is ReflectionProbe and not n.is_queued_for_deletion())

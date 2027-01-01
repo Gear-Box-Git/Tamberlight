@@ -94,6 +94,8 @@ pub struct FightData {
     pub beds: Vec<BedPoint>,
     pub cameras: Vec<CameraSpot>,
     pub shelves: Vec<Shelf>,
+    /// What is sold at a point of this name, wherever there is one.
+    pub counters: BTreeMap<String, Vec<Ware>>,
     pub dressing_price: i64,
     pub ammo_price: f64,
     /// One medical supply, and how many a ship's sick bay holds.
@@ -104,6 +106,12 @@ pub struct FightData {
 impl FightData {
     pub fn standard() -> Self {
         ron::from_str(include_str!("../../../../data/fight/fight.ron")).expect("data/fight/fight.ron")
+    }
+
+    /// What this point of this place sells, if it sells anything.
+    pub fn sells(&self, place: &str, point: &str) -> Option<&[Ware]> {
+        let own = self.shelves.iter().find(|s| s.place == place && s.point == point).map(|s| &s.sells);
+        own.or_else(|| self.counters.get(point)).map(Vec::as_slice)
     }
 
     /// Every name in the file must exist.

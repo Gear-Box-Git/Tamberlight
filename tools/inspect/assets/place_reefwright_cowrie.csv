@@ -1,8 +1,9 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_cowrie.glb,22276,0,0,0,0,yes,/mnt/project-files/checks/review/rooms_reefwright_small.jpg,"closed rooms from two spots each, two ways",crease in the floor,
-door_main,places/reefwright_cowrie.glb,1548,0,0,0,0,no,,,,
-door_main_in,places/reefwright_cowrie.glb,1548,0,0,0,0,no,,,,
-ground,places/reefwright_cowrie.glb,1512,0,0,0,0,no,,,,
-ground_pad,places/reefwright_cowrie.glb,1512,0,0,0,0,no,,,,
-porch_main,places/reefwright_cowrie.glb,2588,0,0,0,0,no,,,,
-shell,places/reefwright_cowrie.glb,13568,0,0,0,0,no,,,,
+whole place,places/reefwright_cowrie.glb,68700,0,0,0,0,yes,/mnt/project-files/stations/reefwright_cowrie.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; closed rooms from two spots each, two ways",crease in the floor,"floor solid to its edge, no glow at night, wall hole closed"
+door_main,places/reefwright_cowrie.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_cowrie.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+door_main_in,places/reefwright_cowrie.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_cowrie.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ground,places/reefwright_cowrie.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_cowrie.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ground_pad,places/reefwright_cowrie.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_cowrie.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+porch_main,places/reefwright_cowrie.glb,21084,0,0,0,0,yes,/mnt/project-files/stations/reefwright_cowrie.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+shell,places/reefwright_cowrie.glb,6792,0,0,0,0,yes,/mnt/project-files/stations/reefwright_cowrie.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+shell_out,places/reefwright_cowrie.glb,22896,0,0,0,0,yes,/mnt/project-files/stations/reefwright_cowrie.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,

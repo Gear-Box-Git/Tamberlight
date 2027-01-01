@@ -58,18 +58,22 @@ float noise3(vec3 p) {
 }
 
 // Rotated octaves hide the value-noise grid; octaves finer than `w` (per unit p) fade to the mean.
-float fbm(vec3 p, int octaves, float w) {
+// A part of an octave counts for that part, so detail can come in without a step.
+float fbm(vec3 p, float octaves, float w) {
 	const mat3 rot = mat3(vec3(0.0, 0.8, 0.6), vec3(-0.8, 0.36, -0.48), vec3(-0.6, -0.48, 0.64));
 	float a = 0.5;
 	float s = 0.0;
-	for (int i = 0; i < octaves; i++) {
+	float all = 0.0;
+	for (float i = 0.0; i < octaves; i += 1.0) {
 		float keep = clamp(1.5 - w, 0.0, 1.0);
-		s += a * (keep > 0.0 ? mix(0.5, noise3(p), keep) : 0.5);
+		float part = a * min(octaves - i, 1.0);
+		all += part;
+		s += part * (keep > 0.0 ? mix(0.5, noise3(p), keep) : 0.5);
 		p = rot * p * 2.03 + 17.3;
 		w *= 2.03;
 		a *= 0.5;
 	}
-	return s / (1.0 - pow(0.5, float(octaves)));
+	return s / all;
 }
 
 // n: body-frame normal, y along the pole. w: pixel footprint on the unit sphere.
@@ -78,19 +82,25 @@ vec3 ondra_surface(vec3 n, float w, bool cheap) {
 	if (cheap) {
 		return mix(ondra_light, ondra_dark, 0.45);
 	}
-	// Finer swirls on the way down to her. They fade in, so nothing pops.
-	int more = w < 0.0012 ? 3 : 0;
+	// Finer swirls on the way down to her.
+	float more = 3.0 * smoothstep(0.0016, 0.0006, w);
 	// Squeezing x and z against y draws the turbulence out along the winds.
-	float swirl = fbm(vec3(n.xz * 3.5, lat * 9.0).xzy, cloud_octaves - 1 + more, w * 9.0) - 0.5;
+	float swirl = fbm(vec3(n.xz * 3.5, lat * 9.0).xzy, float(cloud_octaves - 1) + more, w * 9.0) - 0.5;
 	vec3 q = vec3(n.x * 5.0, lat * 34.0 + swirl * 9.0, n.z * 5.0);
-	float streak = fbm(q, cloud_octaves + more, w * 34.0) - 0.5;
+	float streak = fbm(q, float(cloud_octaves) + more, w * 34.0) - 0.5;
 	float l = lat + swirl * 0.085 + streak * 0.055;
 	float broad = noise1(l * 7.0 + 3.7) * 0.62 + noise1(l * 17.0 + 11.0) * 0.38;
 	float fine = mix(0.5, noise1(l * 85.0 + streak * 3.0), clamp(1.5 - w * 85.0, 0.0, 1.0));
 	float d = smoothstep(0.22, 0.82, broad + streak * 0.55 + (fine - 0.5) * 0.16);
 	vec3 c = mix(ondra_light, ondra_dark, d * 0.62);
+	// Thin cloud edges drawn out along the winds, sharp on one side as they shear past each other.
+	vec3 e = vec3(n.x * 2.4, lat * 74.0 + swirl * 5.0, n.z * 2.4);
+	float edges = fbm(e, float(cloud_octaves - 1) + more, w * 74.0) + streak * 0.22;
+	float sharp = max(0.02, w * 9.0);
+	float sheets = smoothstep(0.47 - sharp, 0.47 + sharp, edges) * (1.0 - smoothstep(0.47, 0.72, edges));
+	c *= 1.07 - 0.25 * sheets;
 	// Up close the wide bands alone look empty.
-	c *= 1.0 + 0.9 * (fbm(q * 9.0 + swirl * 20.0, 5, w * 306.0) - 0.5) * smoothstep(0.0012, 0.0002, w);
+	c *= 1.0 + 0.9 * (fbm(q * 9.0 + swirl * 20.0, 5.0, w * 306.0) - 0.5) * smoothstep(0.0012, 0.0002, w);
 	c *= 0.93 + 0.34 * streak + 0.1 * (fine - 0.5);
 	return mix(c, c * vec3(0.86, 0.87, 0.90), smoothstep(0.72, 1.0, abs(lat)));
 }
@@ -203,7 +213,7 @@ void sky() {
 		}
 		body_a[i] = clamp((R - q) / w + 0.5, 0.0, 1.0) * min(1.0, R / w);
 		vec3 n = normalize(perp - d * sqrt(max(R * R - q * q, 0.0)));
-		float nz = cheap ? 0.5 : 0.65 * fbm(n * 2.6 + float(i) * 9.0, cloud_octaves, w / R * 2.6) + 0.35 * fbm(n * 11.0, 3, w / R * 11.0);
+		float nz = cheap ? 0.5 : 0.65 * fbm(n * 2.6 + float(i) * 9.0, float(cloud_octaves), w / R * 2.6) + 0.35 * fbm(n * 11.0, 3.0, w / R * 11.0);
 		float ndl = dot(n, sun_direction) + (nz - 0.5) * 0.12;
 		body_col[i] = moon_color[i] * (0.45 + 1.1 * nz) * sun_color * smoothstep(-0.02, 1.0, ndl) * 1.02;
 		if (tc > oc_t) {

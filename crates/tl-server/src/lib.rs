@@ -1,6 +1,7 @@
 //! The Tamberlight server. [`game::Game`] is the whole world with no network in it, so tests can
 //! drive it directly. [`host::Host`] puts it online.
 
+pub mod animals;
 pub mod circle;
 pub mod bases;
 pub mod cluster;

@@ -260,9 +260,8 @@ def arms(w):
                 k.band(fore, (t - 0.025, t + 0.025), DARK, 0.003, 0.003, (125, 395))
             if n:
                 slab(k, fore, cut(-0.10, 0.17, 120, 240, 0.26), GREY, 2, 0.013, 0.010, 0.002, ridge=0.012)
-                k.block(fore, 0.50, 80, 0.018 + n * 0.004, (0.040, 0.066, 0.009), DARK, 0.002)
-            if n == 1 and s < 0:
-                k.block(fore, 0.48, 80, 0.031, (0.028, 0.034, 0.001), "screen", 0.0003)
+                if s > 0:  # the left one carries the slate there
+                    k.block(fore, 0.50, 80, 0.018 + n * 0.004, (0.040, 0.066, 0.009), DARK, 0.002)
             if n == 2:
                 slab(k, fore, cut(0.28, 0.76, 58, 108, 0.2), DARK, 1, 0.022, 0.012, 0.002)
     return k.export("armour")

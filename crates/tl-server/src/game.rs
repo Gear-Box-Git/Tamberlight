@@ -1,4 +1,5 @@
 use crate::{
+    animals::{Animals, Scanner, KIND_NOTES},
     cases::Cases,
     fight::{care::air_at, Fight, Here, Say},
     circle::{self, Circles},
@@ -54,7 +55,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn_in, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -63,6 +64,9 @@ use tl_world::{body, Environment, World};
 mod airlock;
 #[path = "rescue.rs"]
 mod rescue;
+/// Animals among the people. The animals themselves are in `animals.rs`.
+#[path = "wild.rs"]
+mod wild;
 #[path = "travel.rs"]
 mod travel;
 /// A way out for people who are stuck.
@@ -179,6 +183,10 @@ pub struct Game<S> {
     /// The written stories. `None` unless switched on.
     tales: Option<Tales>,
     residents: Option<Residents>,
+    /// Wild animals. `None` unless switched on.
+    animals: Option<Animals>,
+    /// Who has been heard since the animals last moved.
+    loud: HashSet<EntityId>,
     /// The repository's `data` folder, for features that read it when they are switched on.
     pub data: Option<std::path::PathBuf>,
     sight: Sight,
@@ -221,6 +229,8 @@ struct Person {
     astray: Option<Tick>,
     /// Flying home, since when.
     homing: Option<Tick>,
+    /// Flying home and in an open doorway already, since when.
+    at_door: Option<Tick>,
     /// On foot at Vantry, up at the port or not yet landed after leaving it.
     at_vantry: bool,
     /// The head of the tool in their hand, and whether it is working.
@@ -274,12 +284,21 @@ struct Ship {
     stowed: Option<u16>,
     /// Not in the books: never saved, and nothing to do with jobs.
     lent: bool,
+    /// Its last long burn: where to, which place there it was given, and the tick it has left that by.
+    lane: Option<(u16, u64, u64)>,
 }
+
+/// Seconds after a burn should have ended that nobody else is sent to the same place in the sky.
+const LANE_CLEAR: f64 = 120.0;
 
 impl Ship {
     /// Whether an outer door leads somewhere: the ground, or a station when it is on a port.
     fn may_open(&self, door: &str) -> bool {
         self.state.on_ground() || self.port().is_some_and(|m| m.door == door)
+    }
+    /// Whether a door to the outside is not quite shut.
+    fn way_open(&self) -> bool {
+        cabin(&self.model).is_some_and(|c| self.doors.not_shut().any(|(n, _)| c.door(n).is_some_and(|d| d.is_outer())))
     }
     fn port(&self) -> Option<Mated> {
         mated(&self.model, &self.state.pose).filter(|_| self.state.held)
@@ -583,6 +602,8 @@ impl<S: Storage> Game<S> {
             combat: None,
             tales: None,
             residents: None,
+            animals: None,
+            loud: HashSet::new(),
             data: None,
             hired: Default::default(),
             wards: Default::default(),
@@ -654,6 +675,11 @@ impl<S: Storage> Game<S> {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
                 self.tales = Some(Tales::open(&mut self.jobs, data, &self.world)?);
                 self.residents = Some(Residents::open(&mut self.jobs, data, self.now)?);
+            }
+            Preview::Animals => {
+                let data = self.data.as_ref().ok_or("the animals are missing")?;
+                let notes = self.jobs.ledger_mut().records(KIND_NOTES).map_err(|e| e.to_string())?;
+                self.animals = Some(Animals::open(data, &self.world, notes)?);
             }
         }
         self.previews.push(preview.name().into());
@@ -1062,6 +1088,7 @@ impl<S: Storage> Game<S> {
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
         let levers = saved.as_ref().and_then(SavedShip::levers).unwrap_or(set);
         let stowed = saved.as_ref().and_then(|s| s.stowed);
+        let lane = saved.as_ref().and_then(|s| s.lane);
         let air = airlock::filled(&model, saved.as_ref().map_or(&[], |s| &s.air));
         let id = self.new_id();
         if let Some(w) = &mut self.wicks {
@@ -1069,7 +1096,7 @@ impl<S: Storage> Game<S> {
         }
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane },
         );
         Ok(())
     }
@@ -1127,7 +1154,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1518,11 +1545,18 @@ impl<S: Storage> Game<S> {
         }
         // Oru has one port, so that is where people going there want to be.
         let to = if to == body::ORU { body::VANTRY } else { to };
-        plot_burn(&self.world, &mut s.state, &self.specs[&s.model], to, self.tick).map_err(|e| match e {
+        let now = self.tick.0;
+        let taken: Vec<u64> = self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect();
+        let lane = (0..).find(|n| !taken.contains(n)).unwrap_or(0);
+        let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
+        plot_burn_in(&self.world, &mut s.state, &self.specs[&s.model], to, lane, self.tick).map_err(|e| match e {
             PlotError::TooClose => Refusal::Invalid,
             PlotError::Blocked(_) => Refusal::NoSpace,
             PlotError::NotEnoughFuel => Refusal::NotAllowed,
-        })
+        })?;
+        let takes = s.state.burn.map_or(0.0, |b| b.duration) + LANE_CLEAR;
+        s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
+        Ok(())
     }
 
     fn plot_wick(&mut self, who: AccountId, to: Option<u16>) -> Result<(), Refusal> {
@@ -1822,6 +1856,7 @@ impl<S: Storage> Game<S> {
             was: Was { down: true, ..Was::default() },
             doors: CabinDoors::default(),
             air: airlock::filled(model, &[]),
+            lane: None,
             excused: true,
             lent: true,
             pilot: None,
@@ -1993,10 +2028,16 @@ impl<S: Storage> Game<S> {
         for (i, target) in targets.into_iter().enumerate() {
             let Some((built, doors)) = self.doors.get(i).filter(|(_, d)| !d.at_rest()) else { continue };
             let people: Vec<DVec3> = self.people.values().filter_map(|p| self.inside(built, &p.pose())).collect();
-            let mut doors = doors.clone();
-            let told = doors.step(&built.place, TICK_DT, |b| self.in_way(built, b, &people));
+            // Whoever rides a lift may lean on its rails. Only someone under it is in its way.
+            let under = |b: &Block| -> Vec<DVec3> {
+                let lift = b.point.as_ref().and_then(|n| built.place.point(n)).filter(|p| p.kind == "lift");
+                let parts: Vec<_> = lift.into_iter().flat_map(|p| doors.parts(&built.place, p)).collect();
+                people.iter().copied().filter(|at| !parts.iter().any(|b| rides(b, *at))).collect()
+            };
+            let mut next = doors.clone();
+            let told = next.step(&built.place, TICK_DT, |b| self.in_way(built, b, &under(b)));
             if let Some((_, d)) = self.doors.get_mut(i) {
-                *d = doors;
+                *d = next;
             }
             self.tell_points(target, told);
         }
@@ -2269,10 +2310,13 @@ impl<S: Storage> Game<S> {
             self.wick_news(id, event);
         }
         self.move_doors();
+        self.leave_behind();
+        self.let_home();
         self.move_ship_doors();
         self.step_backs(&walks);
         self.limit_people(&mut walks);
         self.move_people(&walks);
+        self.show_beasts();
         if self.fight.is_some() {
             let feet: Vec<_> = self.people.iter().map(|(who, p)| (*who, p.foot)).collect();
             self.fight(|f, h| {
@@ -2287,6 +2331,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.use_tools(&walks);
+        self.step_animals();
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
             self.watch_ship(id);
@@ -2356,6 +2401,7 @@ impl<S: Storage> Game<S> {
     /// Moves every ship for a tick. Gives which touched something and how hard, and what drives did.
     fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Knocks, Vec<(EntityId, wick::Event)>) {
         let tick = self.tick;
+        let left: HashSet<_> = self.people.values().filter_map(|p| if let FrameId::Beside(ship) = p.foot.frame { Some(ship) } else { None }).collect();
         let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
         let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
             while drives.next_if(|d| d.0 < *id).is_some() {}
@@ -2366,15 +2412,20 @@ impl<S: Storage> Game<S> {
             if !flown.contains(&id) {
                 s.levers = coasting(&s.levers);
             }
+            // With nobody at the controls she does not steady herself away from people outside, or on their way.
+            let mut levers = s.levers;
+            if !flown.contains(&id) && (left.contains(&id) || s.way_open()) && world.sample(&s.state.pose, tick).gravity.length() < 0.35 {
+                levers.assists.hold_velocity = false;
+            }
             if let Some(c) = combat {
                 c.before_flight(id, &mut s.state);
             }
             let (vel, hull) = (s.state.vel.linear, s.state.hull);
             let spec = &specs[&s.model];
             let event = match drive {
-                Some(d) => d.step(&mut s.state, &s.levers, spec, world, doors, tick),
+                Some(d) => d.step(&mut s.state, &levers, spec, world, doors, tick),
                 None => {
-                    step_ship(&mut s.state, &s.levers, spec, world, doors, tick);
+                    step_ship(&mut s.state, &levers, spec, world, doors, tick);
                     None
                 }
             };
@@ -2417,19 +2468,18 @@ impl<S: Storage> Game<S> {
         knocks
     }
 
-    /// Holds back what injuries and loads do not allow.
+    /// Holds back what injuries and armour do not allow.
     fn limit_people(&mut self, walks: &mut HashMap<AccountId, FootInput>) {
         let Some(fight) = &mut self.fight else { return };
         for (who, p) in &mut self.people {
-            let crate_ = self.work.carried_by(*who).and_then(|id| self.work.get(id));
-            let kg = crate_.and_then(|c| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
-            p.foot.speed_scale = fight.before(*who, &p.foot, p.seat.is_some(), p.gone.is_none(), kg, walks.get_mut(who), self.tick);
+            p.foot.speed_scale = fight.before(*who, &p.foot, p.seat.is_some(), p.gone.is_none(), walks.get_mut(who), self.tick);
         }
     }
 
-    /// Shows the tools in people's hands and works the seams with them. Does nothing until mining or stories are on.
+    /// Shows the tools in people's hands and works the seams with them. Does nothing until mining,
+    /// stories or animals are on.
     fn use_tools(&mut self, walks: &HashMap<AccountId, FootInput>) {
-        if self.mining.is_none() && self.tales.is_none() {
+        if self.mining.is_none() && self.tales.is_none() && self.animals.is_none() {
             return;
         }
         let full: HashSet<AccountId> = self.work.crates().filter_map(|(_, c)| c.held).collect();
@@ -2446,6 +2496,7 @@ impl<S: Storage> Game<S> {
         }
         self.tell_stories(&workers);
         self.live_here();
+        self.scan_animals(&workers);
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
         let Some(mining) = self.mining.as_mut() else { return };
         let news = mining.step(&mut self.jobs, &mut self.work, &near, &workers, self.tick.0, self.now, 1.0 / SECOND as f64);
@@ -2776,6 +2827,7 @@ impl<S: Storage> Game<S> {
         let pad = elsewhere.map(|(_, st)| st).find_map(|st| Some((st.id, st.tower.pad(s.item)?)));
         let mut saved = SavedShip::of(&s.state, &s.levers, pad);
         saved.stowed = s.stowed;
+        saved.lane = s.lane;
         saved.air = airlock::missing(s);
         RecordChange::put(KIND_SHIP, key(s.item), serde_json::to_vec(&saved).expect("finite numbers"))
     }
@@ -2790,6 +2842,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
         records.extend(self.residents.as_mut().and_then(Residents::records));
+        records.extend(self.animals.iter_mut().flat_map(Animals::records));
         let now = self.now;
         records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));
@@ -2839,6 +2892,9 @@ impl<S: Storage> Game<S> {
             let kind = if foot.is_some() { Kind::Person { at_glass: false } } else { Kind::Crate };
             let vel = foot.map_or(Velocity::default(), |f| f.velocity());
             all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|f| f.visible(false)) });
+        }
+        for a in self.animals.iter().flat_map(Animals::shown) {
+            all.add(Kind::Animal { reach: a.reach as u16 }, a.state.clone());
         }
         self.list_combat(&mut all);
         all.finish(&self.world, &self.doors, self.tick);
@@ -2926,6 +2982,9 @@ impl<S: Storage> Game<S> {
             } else if let Some((kind, pose)) = self.fight.as_ref().and_then(|f| f.other(id)) {
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });
                 self.introduce(who, id);
+            } else if let Some((kind, pose, does)) = self.animals.as_ref().and_then(|a| a.intro(id)) {
+                self.send(who, ToClient::Spawn { id, item: None, kind, pose });
+                self.send(who, ToClient::Event(does));
             } else if let Some(glow) = self.wicks.as_ref().and_then(|w| w.ember(id)) {
                 let kind = EntityKind::Ember { life: glow.life as f32 / TICK_HZ as f32, left: glow.left(self.tick) as f32 };
                 let pose = Pose { frame: FrameId::System, pos: glow.ember.at, rot: DQuat::IDENTITY };
@@ -3021,6 +3080,11 @@ fn person_in_way(b: &Block, feet: DVec3) -> bool {
         Nearest::Outside(p) => p.distance(feet + DVec3::Y * up) < GIRTH,
         Nearest::Inside { .. } => true,
     })
+}
+
+/// Whether someone with their feet here stands on this part of a lift, or has jumped from it.
+fn rides(part: &Block, feet: DVec3) -> bool {
+    part.top(feet.x, feet.z).is_some_and(|top| (top - 0.2..top + 2.0).contains(&feet.y))
 }
 
 fn person_key(who: AccountId) -> String {

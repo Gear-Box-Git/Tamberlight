@@ -169,7 +169,7 @@ func _ask(action: Dictionary) -> void:
 	if not state.shelf.has("target"):
 		return
 	var where := {"target": state.shelf["target"], "point": state.shelf["point"]}
-	if action["type"] == "Buy":
+	if action["type"] in ["Buy", "Build"]:
 		action = action.merged(where)
 	link.request({"type": "Fight", "value": action})
 	# The answer to this carries the new lists.
