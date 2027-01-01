@@ -873,12 +873,43 @@ func play_gear() -> void:
 	await buy_one("ammo")
 	ui.close_all()
 	var to: Array = place("vantry").points().filter(func(q: Dictionary) -> bool: return q["name"] == "term_outfitter")[0]["at"]
-	if not await walk_place("vantry", [[to[0], to[2]]]) or not await use("Look at the suits"):
+	if not await walk_place("vantry", [[to[0], to[2]]]) or not await use("Look at the clothes"):
 		return
+	ui.screen.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Suits and armour")[0].pressed.emit()
 	await wait(1.5)
 	await buy_one("armour")
 	ui.close_all()
 	note("kit now %s" % [ui.state.fight.get("kit")])
+
+
+## Tries clothes on at the outfitter, buys them, and walks away in them. The suit comes back with the helmet.
+func play_clothes() -> void:
+	await start("Clothes")
+	game.request({"type": "Helmet", "on": false})
+	if not await use("Look at the clothes"):
+		return
+	await until(func() -> bool: return not ui.state.wardrobe.get("rows", []).is_empty(), 10)
+	var had: int = ui.state.money
+	var screen: UiScreen = ui.screen
+	for piece: Array in [["outerwear", "long_coat", 1], ["headgear", "head_wrap", 0], ["patch", "patch_vantry_tram", 0]]:
+		screen.open_kind(piece[0])
+		screen.pick(piece[1])
+		screen.dye(piece[2])
+	var cost: int = screen.cost()
+	await picture("trying_on")
+	screen.wear_it()
+	await until(func() -> bool: return ui.state.outfit.get("on", false) and ui.state.money == had - cost, 10)
+	say(ui.state.outfit.get("worn", {}).get("outerwear", {}).get("id", "") == "long_coat" and ui.state.money == had - cost, "bought and wearing three pieces for %d: %s" % [had - ui.state.money, ui.state.outfit])
+	ui.close_all()
+	var shown := func() -> bool: return boot.entities.in_clothes(me()) and boot.entities.people[me()].get_skeleton().get_children().any(
+		func(m: Node) -> bool: return m.get_meta(&"clothes", "") == "long_coat" and m.mesh.get_surface_count() > 0)
+	await until(shown, 5)
+	say(shown.call(), "they show")
+	await wait(1.0)
+	await picture("in_clothes")
+	game.request({"type": "Helmet", "on": true})
+	await until(func() -> bool: return not shown.call(), 5)
+	say(not shown.call(), "the suit shows with the helmet on")
 
 
 ## The cheapest of this kind that is on show.

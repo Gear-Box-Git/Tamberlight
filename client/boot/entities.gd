@@ -19,7 +19,7 @@ var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
 ## What players have made of themselves in the character creator: `Look` of tl-core.
 var looks: Dictionary[int, Dictionary] = {}
-## The everyday clothes players chose, as `Outfit` of tl-core. Seen only without helmet and armour: see `in_clothes`.
+## The everyday clothes players chose, as `Outfit` of tl-core. Seen only without helmet and heavier armour: see `in_clothes`.
 var outfits: Dictionary[int, Dictionary] = {}
 var _armoured: Dictionary[int, bool] = {}
 var _clothed: Dictionary[int, bool] = {} ## as their rig is now

@@ -1,4 +1,4 @@
-// Everyday clothes: for the eye only, and seen only without a helmet or armour. The ids are the names of the models.
+// Everyday clothes: for the eye only, and seen only without a helmet, and with no armour heavier than light. The ids are the names of the models.
 // Each shop sells all nine kinds. `shops` of an item names the places that sell it. Once bought, every colour is yours.
 (
     shops: [

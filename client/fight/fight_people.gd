@@ -81,10 +81,15 @@ func wear(id: int, pieces: Array, paint: Array[Color] = [], number := -1) -> voi
 	s.paint = paint
 	s.number = number
 	if _entities.has_method("set_armoured"):
-		_entities.call("set_armoured", id, pieces.any(func(p: Array) -> bool: return p[0].get_slice("_", 2) in ArmourModel.SLOTS))
+		_entities.call("set_armoured", id, over_clothes(pieces))
 	_undress(s)
 	if s.rig != null:
 		_dress(s)
+
+
+## Light plates, which everybody starts with, fit beneath everyday clothes. Anything heavier goes over them and is seen.
+static func over_clothes(pieces: Array) -> bool:
+	return pieces.any(func(p: Array) -> bool: return p[0].get_slice("_", 1) != "light" and p[0].get_slice("_", 2) in ArmourModel.SLOTS)
 
 
 ## Patch, paint and jacket earned by teaching.

@@ -1,5 +1,5 @@
 //! Everyday clothes: what a player has on when the suit is off. Like a look, they change nothing about how
-//! anyone moves, breathes or is hurt. The game shows them only while the helmet is off, no armour is worn and
+//! anyone moves, breathes or is hurt. The game shows them only while the helmet is off, no armour heavier than light is worn and
 //! the player has chosen to go in clothes; the server just keeps and tells them.
 
 use crate::EntityId;

@@ -302,6 +302,8 @@ func _run() -> void:
 	entities._on_event({"type": "Clothes", "who": 99, "outfit": outfit})
 	var shirt := func() -> bool: return entities.people[40].get_skeleton().get_children().any(func(m: Node) -> bool: return m.get_meta(&"clothes", "") == "tee" and m.mesh.get_surface_count() > 0)
 	expect([entities.in_clothes(40), shirt.call(), stripped], [true, true, [40]])
+	# Light plates, which everybody starts in, go beneath.
+	expect([FightPeople.over_clothes([["dray_light_chest", 0], ["dray_light_pressure", 0]]), FightPeople.over_clothes([["dray_light_legs", 0], ["harrow_heavy_chest", 0]])], [false, true])
 	entities.set_armoured(40, true)
 	expect([entities.in_clothes(40), shirt.call(), stripped], [false, false, [40, 40]])
 	entities.set_armoured(40, false)

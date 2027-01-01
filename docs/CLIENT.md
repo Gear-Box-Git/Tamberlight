@@ -89,7 +89,7 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 
 ## Everyday clothes
 
-`data/clothes/clothes.ron` lists what the outfitters sell, `crates/tl-core/src/clothes.rs` has the rules, and the server sends everybody's `Outfit` (`kind.outfit`, and `GameEvent::Clothes` after a change). `in_clothes(id)` of `client/boot/entities.gd` says when they show: helmet off and no armour on. `PersonClothes.wear(rig, body, outfit)` puts them on over the hidden suit. `client/ui/screens/clothes_screen.gd` is the shop (`outfitter`) and the wardrobe at home (`clothes`).
+`data/clothes/clothes.ron` lists what the outfitters sell, `crates/tl-core/src/clothes.rs` has the rules, and the server sends everybody's `Outfit` (`kind.outfit`, and `GameEvent::Clothes` after a change). `in_clothes(id)` of `client/boot/entities.gd` says when they show: helmet off, and no armour heavier than light. `PersonClothes.wear(rig, body, outfit)` puts them on over the hidden suit. `client/ui/screens/clothes_screen.gd` is the shop (`outfitter`) and the wardrobe at home (`clothes`).
 
 `art/character/wear.py` lets each garment hang as cloth on each body and writes `client/assets/character/wear`; `patches.py` stitches the patches. Weave, seams and pockets are drawn by `client/character/cloth.gdshader`, so a new colour needs only a line in `clothes.ron`. A new garment needs a function in `wear.py`, a row in `LOOKS` of `person_clothes.gd` and its entry in `clothes.ron`. To see some side by side: `godot --path client -s res://character/demo/clothes.gd -- wear=tee:2+trousers,jumper+bomber pose=sit out=/tmp/c.png`.
 

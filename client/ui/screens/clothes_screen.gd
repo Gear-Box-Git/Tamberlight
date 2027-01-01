@@ -276,7 +276,7 @@ func _about(all: Array) -> void:
 			_detail.add_child(UiKit.wrapped("Every colour is yours once you buy it.", "Quiet"))
 		for words: String in hidden():
 			_detail.add_child(UiKit.wrapped(words, "Quiet"))
-	_detail.add_child(UiKit.wrapped("Clothes show when your helmet is off and you wear no armour. They protect you from nothing.", "Quiet"))
+	_detail.add_child(UiKit.wrapped("Clothes show while your helmet is off. Light armour fits beneath them, and anything heavier hides them.", "Quiet"))
 
 
 ## Why the piece that was picked cannot be seen just now.
