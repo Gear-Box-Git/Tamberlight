@@ -45,11 +45,12 @@ func _numbers() -> void:
 	link.free()
 	var ring := CorrinRing.new()
 	root.add_child(ring)
+	check(ring.hangars.size() == CorrinRing.BAYS, "all of Corrin's bays stand")
 	for i in ring.hangars.size():
 		var h := ring.hangars[i]
-		var shown := range(1, 5).filter(func(n: int) -> bool: return h._groups["home_%d" % n].visible and h._groups["home_%d" % n].get_child_count() == 2)
+		var shown := range(1, CorrinRing.BAYS + 1).filter(func(n: int) -> bool: return h._groups.has("home_%d" % n) and h._groups["home_%d" % n].visible and h._groups["home_%d" % n].get_child_count() == 2)
 		check(shown == [i + 1], "hangar %d is painted %s" % [i + 1, shown])
-		var origin: Dictionary = ring.hub.data.spawns.filter(func(s: Dictionary) -> bool: return s.name == "hangar_origin_%d" % (i + 1))[0]
+		var origin: Dictionary = ring.hub.data.spawns.filter(func(s: Dictionary) -> bool: return s.name.ends_with("_origin_%d" % (i + 1)))[0]
 		check(h.position.is_equal_approx(Place._v(origin.at)), "and stands where the tower's pad %d is" % (i + 1))
 	ring.free()
 
@@ -111,9 +112,23 @@ func _ring() -> void:
 	var shown := func(eye: Vector3) -> Array:
 		ring.look_from(eye)
 		return ring.hangars.map(func(h: Place) -> bool: return h._inside_shown)
+	# One of each kind of bay, and each ring of them: inside, at the lift, and before the door.
+	for i: int in [4, 7, 8, 15, 16, 23, 24, 25]:
+		var h := ring.hangars[i]
+		var room := CorrinRing.room_of(h)
+		var back := room.end.z - 3.5
+		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(0, 1.7, back), Vector3(room.position.x + 2.0, room.end.y - 5.0, back - 4.0), Vector3(0, 5, room.position.z + 1.0)]:
+			check(shown.call(h.to_global(at)) == range(CorrinRing.BAYS).map(func(k: int) -> bool: return k == i), "from %s in bay %d only that bay is drawn" % [at, i + 1])
+		check(shown.call(h.to_global(Vector3(0, 5, room.position.z - 20.0)))[i], "bay %d can be seen from before its door" % (i + 1))
+		check(not shown.call(h.to_global(Vector3(0, 10, room.end.z + 150.0)))[i], "bay %d is not drawn from behind it" % (i + 1))
+		check(h._lamps.all(func(l: Array) -> bool: return absf(ring.to_local(l[0].global_position).y) - Place._reach(l[0]) > 20.0 or ring.to_local(l[0].global_position).length() + Place._reach(l[0]) < 200.0), "bay %d's lamps end before the arrivals hall" % (i + 1))
+		h.show_inside(false)
+		check(h.find_children("*", "GeometryInstance3D", true, false).any(func(n: Node) -> bool: return n.is_visible_in_tree() and n.layers == Place.HULL_LAYER), "bay %d's outside stays" % (i + 1))
+		check(h.get_children().all(func(n: Node) -> bool: return not n is Light3D or not n.visible or not h._indoors(n.position)), "bay %d's lamps are out" % (i + 1))
+		h.show_inside(true)
 	for i in 4:
 		var h := ring.hangars[i]
-		var only := [0, 1, 2, 3].map(func(k: int) -> bool: return k == i)
+		var only := range(CorrinRing.BAYS).map(func(k: int) -> bool: return k == i)
 		# The floor, the flat, the lift by the gallery, a high corner and the doorway.
 		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(27, 1.7, 20), Vector3(26, 5, 3), Vector3(-21, 17, 32), Vector3(0, 5, -32.9), Vector3(0, 1.7, 34.5)]:
 			check(shown.call(h.to_global(at)) == only, "from %s in hangar %d only that hangar is drawn" % [at, i + 1])

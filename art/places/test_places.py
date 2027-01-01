@@ -14,12 +14,12 @@ from .check import CELL, rot, tern, walk, no_room, way_out
 from .kit.mesh import Mesh
 from .kit.place import OUT, Kit, Place
 
-PLACES = ["corrin_hangar", "corrin_hall", "vantry"] + ["reefwright_" + n for n in (
+PLACES = ["corrin_hangar", "bay_small", "bay_large", "corrin_hall", "vantry"] + ["reefwright_" + n for n in (
     "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
 
-LOOKED_OVER = ["corrin_hangar", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
+LOOKED_OVER = ["corrin_hangar", "bay_small", "bay_large", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
     "canyon_fort", "cold_battery", "dust_clinic", "high_watch", "ice_shelter", "motor_pool", "picket")]  # places gone over up close; add yours when faults.py finds nothing in it
-CLOSED = ["corrin_hangar", "corrin_hall"]  # of those, the ones held to having no open pipes too. The rest still have 2 to 11 each
+CLOSED = ["corrin_hangar", "bay_small", "bay_large", "corrin_hall"]  # of those, the ones held to having no open pipes too. The rest still have 2 to 11 each
 
 
 def read(file):

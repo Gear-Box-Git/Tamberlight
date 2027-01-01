@@ -5,8 +5,8 @@ rises both ways. +X points along the axle: windows at -X, shops, lifts and the g
 weight, so there is no gravity volume here. Where the hall stands on the wheel is in `crates/tl-sim/src/scene.rs`.
 
 Bays are 6 m, 0 to 15 from the -Z end. Shops from the -Z end: the stair to the gallery (0, 1), the outfitter (2), the gunsmith
-(3), the market (4), the freight desk (5), jobs (6), the lifts to the four hangars (7, 8), customs (9), the Long Table (10 to 13)
-and the stair at the other end (14, 15).
+(3), the market (4), the freight desk (5), jobs (6), the lifts to the hangars (7, 8), customs (9), the Long Table (10 to 13)
+and the stair at the other end (14, 15). Upstairs over the Long Table are the lodgings, where players wake.
 """
 import math
 
@@ -18,6 +18,7 @@ from ..kit.place import Place
 from ..kits import concourse as cc
 from ..kits import props as pp
 from ..kits.concourse import BAY, GX, GY, KIT, PX, R, SPRING, SX, WL, WR, XC, bent, curve, stand
+from ..kits.hangar import KIT as HANGAR
 from ..kits.station import KIT as STATION
 from ..kits.station import stairs
 
@@ -127,7 +128,7 @@ def stair(p):
 def ends(p):
     """The bulkheads at both ends: a white wall with a wide pair of doors that lead on round the wheel."""
     outline = [(WL - 0.12, -0.04), (WL - 0.12, SPRING)] + [cc.vault(t, 0.12) for t in np.linspace(0, 1, 49)] + [(WR + 0.12, SPRING), (WR + 0.12, -0.04)]
-    for k, (s, way, name, sub) in enumerate(((-END, 1, "Docks A to F", "Crew and passengers with a pass"), (END, -1, "Ring road", "To the quarters, the clinic and the yard"))):
+    for k, (s, way, name, sub) in enumerate(((-END, 1, "Docks A to F", "Crew and passengers with a pass"), (END, -1, "Ring road", "To the clinic and the yard"))):
         m = Mesh()
         w, h, x0 = 2.4, 3.0, 0.0
         # the wall round the opening
@@ -179,7 +180,7 @@ def mirrored(m, at, rot):
 
 def build():
     from . import corrin_hall_fill as fill
-    p = Place("corrin_hall", [STATION, KIT])
+    p = Place("corrin_hall", [STATION, KIT, HANGAR])
     p.round = R
     shell(p)
     stair(p)
