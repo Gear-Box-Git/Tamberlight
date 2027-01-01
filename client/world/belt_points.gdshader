@@ -9,6 +9,10 @@ uniform float largest = 0.0032; // Radius over distance. Larger rocks are drawn 
 instance uniform float reach = 2000.0;
 
 varying flat vec4 shine;
+// The same light without its phase, the way to the sun from the camera, and how far the point shows as a ball.
+varying flat vec3 bare;
+varying flat vec3 sunward;
+varying flat float ball;
 
 void vertex() {
 	vec3 to = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD;
@@ -21,6 +25,9 @@ void vertex() {
 	float fade = 1.0 - smoothstep(0.7, 1.0, far / reach);
 	// Less than a pixel wide is drawn as a fainter pixel.
 	shine.rgb = color * (0.65 + 0.7 * UV.y) * sun_color * phase * 0.667;
+	bare = color * (0.65 + 0.7 * UV.y) * sun_color;
+	sunward = mat3(VIEW_MATRIX) * sun_direction;
+	ball = smoothstep(2.0, 4.0, size);
 	shine.a = fade * min(1.0, size * size);
 	POINT_SIZE = max(size, 1.0);
 	if (UV.x / far >= largest || fade <= 0.0) {
@@ -33,6 +40,11 @@ void fragment() {
 	if (shine.a <= 0.003) {
 		discard;
 	}
-	ALBEDO = shine.rgb;
-	ALPHA = shine.a;
+	// The largest are several pixels wide, and would show as squares: give them a round edge and a dark side,
+	// so that nothing jumps when a shape takes over.
+	vec2 at = POINT_COORD * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
+	float r = dot(at, at);
+	vec3 n = vec3(at, sqrt(max(1.0 - r, 0.0)));
+	ALBEDO = mix(shine.rgb, bare * max(dot(n, sunward), 0.0), ball);
+	ALPHA = shine.a * mix(1.0, smoothstep(1.15, 0.75, r), ball);
 }
