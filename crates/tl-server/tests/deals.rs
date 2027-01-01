@@ -286,7 +286,8 @@ fn a_hauling_contract_is_posted_signed_and_paid_on_delivery() {
         bond: 0,
         hours: 2,
     };
-    assert_eq!(ask(&mut g, ANN, "guard", DealAsk::Post(form("contract_guard"))), Err(Refusal::Invalid), "nobody could check it yet");
+    assert_eq!(ask(&mut g, ANN, "scout", DealAsk::Post(form("contract_scout"))), Err(Refusal::Invalid), "nobody could check it yet");
+    assert_eq!(ask(&mut g, ANN, "guard", DealAsk::Post(form("contract_guard"))), Err(Refusal::Invalid), "that is about a person, not crates");
     let (ann, bob) = (money(&g, ANN), money(&g, BOB));
     ask(&mut g, ANN, "post", DealAsk::Post(form("contract_haul"))).unwrap();
     assert_eq!(money(&g, ANN), ann - 200, "locked");
@@ -320,6 +321,91 @@ fn a_hauling_contract_is_posted_signed_and_paid_on_delivery() {
     ask(&mut g, ANN, "fetch", DealAsk::Fetch { item }).unwrap();
     assert_eq!(g.crates().crates().count(), 1);
     let _ = a;
+}
+
+/// Ann hires Bob for three minutes, and he signs.
+fn hire(g: &mut G, n: &str) -> u64 {
+    let nothing = String::new;
+    let form = ContractForm { kind: "contract_guard".into(), about: nothing(), count: 3, from: nothing(), to: nothing(), crates: vec![], flat: 300, share_bp: 0, least_share: 0, costs: 0, bond: 0, hours: 1 };
+    ask(g, ANN, &format!("post {n}"), DealAsk::Post(form)).unwrap();
+    let id = g.jobs().postings().next().unwrap().0;
+    ask(g, BOB, &format!("sign {n}"), DealAsk::Sign { id }).unwrap();
+    id
+}
+fn wait(g: &mut G, seconds: u32) {
+    (0..seconds * 30).for_each(|_| g.step(|_, _| Control::None));
+}
+/// Minutes Bob has served, while he is hired.
+fn served(g: &G) -> Option<u32> {
+    g.jobs().jobs_of(BOB).next().map(|j| j.count())
+}
+
+#[test]
+fn in_flight_a_bodyguard_may_be_further_off() {
+    let mut g = open(&MemoryStorage::new());
+    for who in [ANN, BOB] {
+        join(&mut g, who, "Someone", hangar(0));
+    }
+    hire(&mut g, "a trip");
+    let ships = [ANN, BOB].map(|w| g.jobs().player(w).unwrap().first_ship);
+    for (who, item) in [ANN, BOB].into_iter().zip(ships) {
+        let ship = g.ship(item).unwrap().0;
+        g.move_person(who, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, 0.3, 0.0), rot: DQuat::IDENTITY });
+    }
+    for (apart, minutes) in [(1_000.0, 1), (9_000.0, 1), (2_000.0, 2)] {
+        for _ in 0..62 {
+            for (item, x) in ships.into_iter().zip([0.0, apart]) {
+                let s = g.ship_mut(item).unwrap();
+                s.pose = Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(x, 0.0, -5_000.0), ..s.pose };
+                s.vel = Default::default();
+            }
+            wait(&mut g, 1);
+        }
+        assert_eq!(served(&g), Some(minutes), "{apart} metres");
+    }
+}
+
+#[test]
+fn a_bodyguard_whose_client_dies_keeps_the_pay_for_the_time_before() {
+    let mut g = open(&MemoryStorage::new());
+    g.turn_on(Preview::Fight).unwrap();
+    for who in [ANN, BOB] {
+        join(&mut g, who, "Someone", hangar(0));
+    }
+    let bob = money(&g, BOB);
+    hire(&mut g, "in danger");
+    wait(&mut g, 62);
+    g.with_fight(|f, h| f.harm_for_test(h, ANN, None, tl_core::person::Limb::Head, 400.0));
+    wait(&mut g, 2);
+    assert_eq!((served(&g), money(&g, BOB)), (None, bob + 100));
+}
+
+#[test]
+fn a_bodyguard_is_paid_for_the_minutes_spent_close_by() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, "Ann", hangar(0));
+    join(&mut g, BOB, "Bob", hangar(0));
+    let bob = money(&g, BOB);
+    for (n, late) in [("first", false), ("second", true)] {
+        let id = hire(&mut g, n);
+        g.request(BOB, TxId(rand::random()), Action::ListJobs).unwrap();
+        let told = g.take_out().into_iter().any(|(a, m)| a == BOB && matches!(m, ToClient::Event(GameEvent::Jobs { active, .. }) if active.iter().any(|c| c.notes.iter().any(|n| n.starts_with("Ann hired you for 3 minutes")))));
+        assert!(told, "Bob reads whom to stay near");
+        wait(&mut g, 62);
+        assert_eq!(served(&g), Some(1));
+        // Nobody is guarded from another moon.
+        g.move_person(BOB, vantry());
+        wait(&mut g, 90);
+        assert_eq!(served(&g), Some(1));
+        g.move_person(BOB, hangar(0));
+        if late {
+            g.request(BOB, tx("enough"), Action::AbandonJob { job: id }).unwrap();
+        } else {
+            wait(&mut g, 122);
+        }
+        assert_eq!(served(&g), None);
+    }
+    assert_eq!(money(&g, BOB), bob + 300 + 100, "all of the first, and a minute of the second");
 }
 
 #[test]
@@ -545,6 +631,52 @@ fn stone_goes_into_the_furnace_and_rods_come_out() {
     ask(&mut g, ANN, "sell", DealAsk::Sell { items: rods.iter().map(|c| c.item).collect(), at_least: 1 }).unwrap();
     assert!(money(&g, ANN) > before);
     check(&mut g);
+}
+
+#[test]
+fn whoever_looks_after_the_furnace_gets_more_metal() {
+    let start = 1_000_000;
+    let run = |choose: fn(bool) -> bool| {
+        let disk = MemoryStorage::new();
+        let mut g = open_at(&disk, start);
+        join(&mut g, ANN, "Ann", vantry());
+        join(&mut g, BOB, "Bob", vantry());
+        rich(&mut g, ANN);
+        ask(&mut g, ANN, "stone", buy("lampstone", 9, false)).unwrap();
+        let items = works(&mut g, ANN).crates.iter().map(|c| c.item).collect();
+        ask(&mut g, ANN, "melt", DealAsk::Melt { method: "slow_leach".into(), items }).unwrap();
+        let first = works(&mut g, ANN).batches[0].clone();
+        let mut wanted = vec![];
+        for n in 0..4 {
+            // It is remembered over a restart.
+            drop(g);
+            g = open_at(&disk, start + (first.takes * 60 * n / 4) as u64 + 60);
+            join(&mut g, ANN, "Ann", vantry());
+            join(&mut g, BOB, "Bob", vantry());
+            let cold = works(&mut g, ANN).batches[0].wants.expect("it has drifted");
+            wanted.push(cold);
+            let tend = DealAsk::Tend { id: first.id, hotter: choose(cold) };
+            assert_eq!(ask(&mut g, BOB, &format!("not his {n}"), tend.clone()), Err(Refusal::Gone));
+            for _ in 0..2 {
+                ask(&mut g, ANN, &format!("tend {n}"), tend.clone()).unwrap();
+            }
+            assert_eq!(works(&mut g, ANN).batches[0].wants, None, "seen to");
+            assert_eq!(ask(&mut g, ANN, &format!("more {n}"), tend), Err(Refusal::Invalid), "once for each drift");
+        }
+        let last = works(&mut g, ANN).batches[0].clone();
+        g.set_now(start + first.takes as u64 * 60);
+        assert_eq!(works(&mut g, ANN).batches[0].wants, None, "it is done");
+        ask(&mut g, ANN, "pour", DealAsk::Pour { id: first.id, aboard: false }).unwrap();
+        let out = shop(&mut g, ANN).crates.len() as i64 * 40 + works(&mut g, ANN).kept.first().map_or(0, |k| k.1);
+        assert_eq!(out, last.kg, "what it said");
+        check(&mut g);
+        (first, last)
+    };
+    let (first, best) = run(|cold| cold);
+    assert!(first.more_kg > 0);
+    assert_eq!((best.kg, best.more_kg), (first.kg + first.more_kg, 0));
+    let (_, worst) = run(|cold| !cold);
+    assert_eq!((worst.kg, worst.more_kg), (first.kg, 0));
 }
 
 #[test]

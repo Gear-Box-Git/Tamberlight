@@ -14,6 +14,9 @@ const AIM_RETURN := 4.0 ## how fast that stick springs back, per second
 const AROUND_RETURN := 5.0 ## how fast the view settles back after looking around, per second
 const ZOOMS := [0.4, 3.0] ## nearest and furthest outside view, times the usual distance
 const ZOOM_STEP := 1.15
+const TWICE_MS := 350 ## pressing "look around" again within this puts the view straight again
+const NEARLY := 0.05 ## a view let go this close to straight ahead, radians, goes back to it
+const KEEP_S := 1.0 ## a view is saved once it has been still this long
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
 ## "foot", "pilot", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
@@ -52,6 +55,9 @@ var gun_pitch := 0.0
 ## How far the view is turned away from straight ahead while looking around: x to the left, y up.
 var around := Vector2.ZERO
 var zoom := 1.0
+## Which view this is, a key for `UiSettings.views`: a size of ship seen from outside, "foot", or "" for
+## a pilot's own eyes. From outside a ship `around` stays where the player leaves it.
+var view := "": set = _set_view
 ## Set while the player floats without weight, so that they can turn all the way over.
 var floating := false
 
@@ -64,6 +70,10 @@ var _aim := Vector2.ZERO
 var _run := false
 var _crouch := false
 var _parsed := {}
+var _around_ms := -TWICE_MS # when "look around" was last pressed
+var _turned := 0.0 # how far the view was turned since then, radians
+var _straighten := false
+var _unsaved := -1.0 # seconds since the view last changed, or less than 0 when it is saved
 var _lever_waits := false # a stick's lever counts again once it has been pulled back
 
 
@@ -78,6 +88,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	release_all()
+	_save_view()
 
 
 func _notification(what: int) -> void:
@@ -90,8 +101,12 @@ func _input(event: InputEvent) -> void:
 	feed(event)
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	poll()
+	if _unsaved >= 0.0:
+		_unsaved += dt
+		if _unsaved > KEEP_S:
+			_save_view()
 
 
 func feed(event: InputEvent) -> void:
@@ -157,7 +172,8 @@ func release_all() -> void:
 			Input.action_release(id)
 	_live = {}
 	_run = false
-	around = Vector2.ZERO
+	if not stays():
+		around = Vector2.ZERO
 
 
 ## Shuts the engines whatever the lever says.
@@ -248,8 +264,37 @@ func _trigger(guns: String, stunners: String) -> int:
 	return int(strength(guns) > 0.5) | int(strength(stunners) > 0.5) << 1
 
 
+## Whether the view stays where the player turns it.
+func stays() -> bool:
+	return view not in ["", "foot"]
+
+
+func _set_view(to: String) -> void:
+	if to == view:
+		return
+	_save_view()
+	view = to
+	_straighten = false
+	var kept: Array = UiSettings.shared().views.get(to, [0.0, 0.0, 1.0])
+	around = Vector2(wrapf(kept[0], -PI, PI), clampf(kept[1], -LOOK_LIMIT, LOOK_LIMIT)) if stays() else Vector2.ZERO
+	zoom = clampf(kept[2], ZOOMS[0], ZOOMS[1])
+
+
+func _save_view() -> void:
+	if _unsaved >= 0.0 and view != "":
+		var to := Vector2.ZERO if _straighten or not stays() else around
+		UiSettings.shared().keep_view(view, [to.x, to.y, zoom])
+	_unsaved = -1.0
+
+
 func _pressed(id: String) -> void:
 	match id:
+		"look_around":
+			_straighten = stays() and _turned < NEARLY and Time.get_ticks_msec() - _around_ms < TWICE_MS
+			_around_ms = -TWICE_MS if _straighten else Time.get_ticks_msec()
+			_turned = 0.0
+			if _straighten:
+				_unsaved = 0.0
 		"foot_run": _run = not _run
 		"foot_down": _crouch = not _crouch
 		"foot_up": _crouch = false
@@ -264,6 +309,7 @@ func _pressed(id: String) -> void:
 		"zoom_in", "zoom_out":
 			if not blocked:
 				zoom = clampf(zoom * (ZOOM_STEP if id == "zoom_out" else 1.0 / ZOOM_STEP), ZOOMS[0], ZOOMS[1])
+				_unsaved = 0.0
 		"flight_mode":
 			flight_mode = {"Work": "Travel", "Travel": "Air", "Air": "Work"}[flight_mode]
 
@@ -366,9 +412,16 @@ func _look(dt: float, flying := false) -> Vector2:
 	var stick := Vector2(strength("look_right") - strength("look_left"), strength("look_down") - strength("look_up")) * dt * 2.6 * float(opts.get_value("stick_look"))
 	if held or (flying and stick != Vector2.ZERO):
 		var by := stick + (mouse * 0.0025 if held else Vector2.ZERO)
+		_turned += by.length()
+		if by != Vector2.ZERO and (_turned > NEARLY or not _straighten):
+			_straighten = false
+			_unsaved = 0.0
 		around = Vector2(wrapf(around.x - by.x, -PI, PI), clampf(around.y - by.y * (-1.0 if opts.get_value("invert_look") else 1.0), -LOOK_LIMIT, LOOK_LIMIT))
-	else:
+	elif not stays() or around.length() < NEARLY:
 		around *= exp(-AROUND_RETURN * dt)
+	if _straighten:
+		around *= exp(-AROUND_RETURN * dt)
+		_straighten = around.length() > 0.002
 	if held:
 		mouse = Vector2.ZERO
 		stick = Vector2.ZERO

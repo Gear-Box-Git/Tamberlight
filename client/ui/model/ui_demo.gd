@@ -91,8 +91,10 @@ static func deals() -> Dictionary:
 			"gear": [gear.call("702", "armour.dray.medium.chest", 720, "Ari", [])],
 			"orders": [{"id": 6, "good": "tea_and_coffee_tonne", "name": "Tea and coffee, one tonne", "price": 75, "left": 3, "buyer": "Juno", "mine": false, "ends": 0}]},
 		"contracts": {"sites": [{"key": "vantry.pad", "name": "Vantry landing pads"}], "open": [
-			{"id": 9, "title": "Haul crates", "summary": "Carry someone's crates from one place to another.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
-				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 900, "share": 0.0, "bond": 150, "hours": 24, "goods": [{"name": "Cold medicine, one tonne", "count": 4}]}]}}
+			{"id": 9, "kind": "contract_haul", "count": 4, "title": "Haul crates", "summary": "Carry someone's crates from one place to another.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 900, "share": 0.0, "bond": 150, "hours": 24, "goods": [{"name": "Cold medicine, one tonne", "count": 4}]},
+			{"id": 10, "kind": "contract_guard", "count": 30, "title": "Bodyguard", "summary": "Keep someone alive for an agreed time.", "about": "", "poster": "Ari", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 600, "share": 0.0, "bond": 0, "hours": 2, "goods": []}]}}
 
 
 static func works() -> Dictionary:
@@ -107,7 +109,7 @@ static func works() -> Dictionary:
 	ore.merge({"key": "metal_ore:rush", "good": "metal_ore", "from": "Metal ore", "gives": "Hull plate", "crate_kg": 1000, "kept": 0, "fee": [], "kg": [], "minutes": []}, true)
 	return {"place": "Vantry", "crates": stone, "melts": [ore, row.call("slow_leach", "Slow leach", 0.92, 166, 90), row.call("steady_melt", "Steady melt", 0.82, 158, 35),
 			row.call("cold_crush", "Cold crush", 0.7, 147, 60), row.call("rush", "Rush", 0.62, 180, 6)],
-		"batches": [{"id": 31, "method": "Steady melt", "gives": "Lampglass rods", "kg": 88, "left": 12, "takes": 53}, {"id": 32, "method": "Rush", "gives": "Lampglass rods", "kg": 66, "left": 0, "takes": 15}]}
+		"batches": [{"id": 31, "method": "Steady melt", "gives": "Lampglass rods", "kg": 88, "more_kg": 3, "wants": true, "left": 12, "takes": 53}, {"id": 32, "method": "Rush", "gives": "Lampglass rods", "kg": 66, "more_kg": 0, "wants": null, "left": 0, "takes": 15}]}
 
 
 static func swap() -> Dictionary:

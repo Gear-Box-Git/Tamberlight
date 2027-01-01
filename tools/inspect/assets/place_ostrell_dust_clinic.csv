@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_dust_clinic.glb,33091,1,0,0,0,no,,,,
+whole place,places/ostrell_dust_clinic.glb,33091,1,0,0,0,yes,/mnt/project-files/checks/review/rooms_ostrell_others.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
 clinic,places/ostrell_dust_clinic.glb,15311,1,0,0,0,no,,,,
 door_dust,places/ostrell_dust_clinic.glb,316,0,0,0,0,no,,,,
 door_stores,places/ostrell_dust_clinic.glb,316,0,0,0,0,no,,,,

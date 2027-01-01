@@ -50,6 +50,11 @@ func _run() -> void:
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 1, "point": "door_clinic"})
 	expect(hands.press(me, -1, func(_id: String) -> bool: return false), {})
+	# What a story asks for comes first, also half a metre further off and at eye height. Then the door is there again.
+	var notice := {"act": "Look", "position": door + Vector3(0.5, 1.6, 0), "up": Vector3.UP, "radius": 1.3, "text": "Read the notice"}
+	expect(offer(hands, me.merged({"marks": [notice]}), -1, door + Vector3(0, 0, 1), door), ["Read the notice"])
+	expect(hands.press(me, -1, use), {"type": "Story", "value": "Look"})
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
 	vantry.set_point("door_clinic", 1.0, 0.0)
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door + Vector3(0, 0, 9)), [])
@@ -228,6 +233,27 @@ func _run() -> void:
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
 	expect(ShipFiles.is_loaded("fry"), true)
+	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.
+	var seam_work := SeamRock.create(3)
+	root.add_child(seam_work)
+	var cold := {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false}
+	var puffs := func() -> int: return fire.bursts._next[BurstVfx.Kind.DUST]
+	var before: int = puffs.call()
+	seam_work.show_state(cold.merged({"drilled": 0.2}, true))
+	expect(puffs.call() != before and seam_work._sparks == null, true)
+	seam_work.show_state(cold.merged({"heat": 0.3}, true))
+	expect(seam_work._sparks.get_child(0).emitting, true)
+	seam_work._process(1.0)
+	expect(seam_work._sparks.get_child(0).emitting or seam_work._sparks.get_child(1).visible, false)
+	seam_work.show_state(cold.merged({"heat": 0.4}, true))
+	expect(seam_work._sparks.get_child(0).emitting and seam_work._sparks.get_child(1).visible, true)
+	seam_work.show_state(cold.merged({"heat": 0.35}, true))
+	seam_work._process(5.0)
+	expect(seam_work._sparks == null, true)
+	before = puffs.call()
+	seam_work.show_state(cold.merged({"gone": true}, true))
+	expect(puffs.call() != before, true)
+	seam_work.free()
 	# A crate on the ground that goes out of sight is remembered. One in a ship is not.
 	var spot := Place.new()
 	root.add_child(spot)
@@ -330,16 +356,39 @@ func _run() -> void:
 	marks.show_marks([])
 	expect(marks._looks["Person"][1].visible, false)
 
-	# The outside view: behind and above, all the way round, and never through what is in the way.
+	# The outside view: straight behind and above, looking past the ship the way it flies.
 	var out := ShipView.new()
-	var free := func(_way: Vector3, _r: float) -> float: return 1.0
-	var at := out.place(Transform3D(), 40.0, Vector2.ZERO, 1.0, 1.0, free)
-	expect(at.origin.z > 30.0 and at.origin.y > 5.0 and (-at.basis.z).dot(-at.origin.normalized()) > 0.999, true)
-	var left := out.place(Transform3D(), 40.0, Vector2(PI, 0), 1.0, 100.0, free)
-	expect(left.origin.z < -30.0 and is_equal_approx(left.origin.y, at.origin.y), true)
-	expect(out.place(Transform3D(), 40.0, Vector2(0, 9.0), 1.0, 100.0, free).origin.y < -35.0, true)
-	expect(is_equal_approx(out.place(Transform3D(), 40.0, Vector2.ZERO, 0.5, 100.0, free).origin.length(), at.origin.length() / 2.0), true)
-	expect(is_equal_approx(out.place(Transform3D(), 40.0, Vector2.ZERO, 1.0, 0.01, func(_way: Vector3, _r: float) -> float: return 0.25).origin.length(), at.origin.length() / 4.0), true)
+	var box := AABB(Vector3(-12, -4, -20), Vector3(24, 8, 40))
+	var free := func(_from: Vector3, _way: Vector3, _r: float) -> float: return 1.0
+	var at := out.place(Transform3D(), box, Vector2.ZERO, 1.0, 1.0, free)
+	expect(at.origin.z > 30.0 and at.origin.y > 5.0 and is_zero_approx(at.origin.x) and rad_to_deg((-at.basis.z).angle_to(Vector3.FORWARD)) < 10.0, true)
+	# All the way round, and from below.
+	var ahead := out.place(Transform3D(), box, Vector2(PI, 0), 1.0, 100.0, free)
+	expect(ahead.origin.z < -30.0 and is_equal_approx(ahead.origin.y, at.origin.y), true)
+	expect(out.place(Transform3D(), box, Vector2(0, 9.0), 1.0, 100.0, free).origin.y < -35.0, true)
+	expect(out.place(Transform3D(), box, Vector2.ZERO, 0.5, 100.0, free).origin.z < at.origin.z * 0.6, true)
+	# A wall close behind brings it in over the ship's back, never inside it.
+	var tight := out.place(Transform3D(), box, Vector2.ZERO, 1.0, 0.01, func(from: Vector3, _way: Vector3, _r: float) -> float: return 0.0 if from != Vector3.ZERO else 1.0)
+	expect(tight.origin.y > box.end.y and absf(tight.origin.z) < 0.01, true)
+	# It turns with the ship, a little behind it, and catches up.
+	out.forget()
+	out.place(Transform3D(), box, Vector2(0.5, 0), 1.0, 0.016, free)
+	var turned := Transform3D(Basis(Vector3.UP, 0.1))
+	var held_back := out.place(turned, box, Vector2(0.5, 0), 1.0, 0.016, free).basis.get_euler().y
+	expect(held_back > 0.5 and held_back < 0.55, true)
+	for i in 100:
+		held_back = out.place(turned, box, Vector2(0.5, 0), 1.0, 0.016, free).basis.get_euler().y
+	expect(absf(held_back - 0.6) < 0.002, true)
+	expect([10.0, 40.0, 300.0].map(ShipView.size_of), ["small", "medium", "large"])
+	# Every ship is a sensible size, and its nose is in the picture.
+	for name in ShipData.names():
+		var data := ShipData.load_ship(name)
+		if data == null:
+			continue
+		expect(absf(data.box.size.z / data.length - 1.0) < 0.35, true)
+		out.forget()
+		var eye := out.place(Transform3D(), data.box, Vector2.ZERO, 1.0, 1.0, free)
+		expect((eye.affine_inverse() * Vector3(0, data.box.end.y, data.box.position.z)).z < 0.0, true)
 
 	# On foot, one marker leads to the next step of the job.
 	var guide: GDScript = load("res://boot/guide.gd")

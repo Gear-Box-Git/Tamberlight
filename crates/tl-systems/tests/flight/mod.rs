@@ -1,5 +1,5 @@
-//! Flies simulated battles with the real flight model. Used by `tests/battles.rs` and
-//! `examples/tournament.rs`; only tests may use tl-flight here, never the crate itself.
+//! Flies simulated battles with the real flight model. Used by `tests/battles.rs`;
+//! only tests may use tl-flight here, never the crate itself.
 
 use glam::{DVec3, DQuat};
 use std::{collections::HashMap, sync::OnceLock};
@@ -22,31 +22,6 @@ fn specs() -> &'static HashMap<String, ShipSpec> {
             .collect()
     })
 }
-
-/// What each working ship is worth in one-seat Stoats with every seat filled. Our own figures: less
-/// than an Ostrell warship of its size, and more for a bigger ship.
-#[allow(dead_code)]
-pub const FULL_CREW: [(&str, f64); 19] = [
-    ("arc_44", 0.4),
-    ("linnet", 0.45),
-    ("fry", 0.5),
-    ("pick", 0.5),
-    ("stray", 0.5),
-    ("wren", 0.5),
-    ("tern", 0.7),
-    ("conger", 1.1),
-    ("magpie", 1.1),
-    ("evensong", 1.2),
-    ("relay", 1.2),
-    ("drudge", 1.3),
-    ("meridian", 1.6),
-    ("gannet", 2.0),
-    ("commons", 3.0),
-    ("nocturne", 3.0),
-    ("shoal", 3.5),
-    ("slow_lorry", 4.0),
-    ("patience", 15.0),
-];
 
 /// Open space, no weight, no air.
 #[derive(Default)]
@@ -136,18 +111,4 @@ pub fn wins(ship: &SystemsSpec, crew: usize, worth: f64, fights: u64) -> f64 {
         _ => 0.0,
     };
     sum(fights, score) / fights as f64
-}
-
-/// How many one-seaters make an even fight with this ship and crew.
-#[allow(dead_code)]
-pub fn strength(ship: &SystemsSpec, crew: usize, fights: u64) -> f64 {
-    let (mut low, mut high) = (0.05, 1.0);
-    while high < 40.0 && wins(ship, crew, high, fights) > 0.5 {
-        (low, high) = (high, high * 2.0);
-    }
-    for _ in 0..6 {
-        let mid = (low + high) / 2.0;
-        if wins(ship, crew, mid, fights) > 0.5 { low = mid } else { high = mid }
-    }
-    (low + high) / 2.0
 }

@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_drum_two.glb,58474,5,0,0,0,no,,,,
+whole place,places/lantern_drum_two.glb,58474,5,0,0,0,yes,/mnt/project-files/checks/review/rooms_lantern_1.jpg,"closed rooms from two spots each, two ways",,
 dock_roof,places/lantern_drum_two.glb,136,0,0,0,0,no,,,,
 dock_signs,places/lantern_drum_two.glb,21511,5,0,0,0,no,,,,
 door_cottage_1,places/lantern_drum_two.glb,464,0,0,0,0,no,,,,

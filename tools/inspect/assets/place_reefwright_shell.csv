@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_shell.glb,90984,3,20,0,0,no,,,,
+whole place,places/reefwright_shell.glb,90984,3,20,0,0,yes,/mnt/project-files/checks/review/rooms_reefwright_shell.jpg,"most closed rooms from two spots each, two ways",,
 cut_step_21,places/reefwright_shell.glb,8496,2,1,0,0,no,,,,
 cut_step_5,places/reefwright_shell.glb,8632,1,0,0,0,no,,,,
 door_bunks,places/reefwright_shell.glb,1548,0,0,0,0,no,,,,

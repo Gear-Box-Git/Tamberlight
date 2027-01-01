@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_limpet.glb,53640,0,0,0,0,no,,,,
+whole place,places/reefwright_limpet.glb,53640,0,0,0,0,yes,/mnt/project-files/checks/review/rooms_reefwright_small.jpg,"closed rooms from two spots each, two ways",,
 door_staff_in,places/reefwright_limpet.glb,1548,0,0,0,0,no,,,,
 door_ward,places/reefwright_limpet.glb,1548,0,0,0,0,no,,,,
 door_ward_in,places/reefwright_limpet.glb,1548,0,0,0,0,no,,,,
