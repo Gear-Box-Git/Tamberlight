@@ -90,6 +90,9 @@ func _load(gun: GunModel, id: String, empty: bool) -> void:
 		var fastest := 0.0
 		var carried := false
 		var open := false
+		var frozen := 0.0 # for how long the gun has not moved in the hands
+		var longest := 0.0
+		var way := load.turn
 		var at := 0.0
 		while at < seconds * 2.0 + 0.5:
 			while not todo.is_empty() and at >= todo[0][0] * seconds:
@@ -103,12 +106,17 @@ func _load(gun: GunModel, id: String, empty: bool) -> void:
 			left.position = hand
 			left.basis = GunLoading.hand_basis(load.fingers, load.palm)
 			fastest = maxf(fastest, hand.distance_to(was) / DT)
+			frozen = frozen + DT if load.active and way.angle_to(load.turn) < 0.0003 else 0.0
+			longest = maxf(longest, frozen)
+			_check(way.angle_to(load.turn) / DT < 9.0, "%s: the gun jerks, %.1f radians a second" % [id, way.angle_to(load.turn) / DT])
+			way = load.turn
 			was = hand
 			carried = carried or load._held != null and is_instance_valid(load._held)
 			if gun.point("mag") and carried and load.active and load.belt > 0.9:
 				_check(not gun.point("mag").visible, id + ": old magazine still showing")
 			open = open or gun.point("barrels") != null and gun.point("barrels").rotation.x < -0.4
 		_check(fastest < 9.0, "%s: the hand jumps, %.1f m/s" % [id, fastest])
+		_check(longest < 0.2, "%s: the gun is stiff for %.2f s while it is loaded" % [id, longest])
 		if not broken_off:
 			_check(carried, id + ": nothing in the hand")
 			_check(open or gun.point("barrels") == null, id + ": barrels must drop open")

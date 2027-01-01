@@ -18,6 +18,9 @@
     kinds: {
         "guard": (side: Law, names: ["Warden Ossin", "Warden Pell", "Warden Tarrick", "Warden Imre"],
             gun: Some("ostrell_pd3"), armour: Some((Ostrell, Medium)), miss: 1.1, react: 0.45, sees: 70.0, bounty: 0, back: 240),
+        // Sent in when a town is in real trouble.
+        "guard_heavy": (side: Law, names: ["Sergeant Corrow", "Sergeant Vey", "Sergeant Aldous"],
+            gun: Some("ostrell_p9"), armour: Some((Ostrell, Heavy)), miss: 1.0, react: 0.4, sees: 80.0, bounty: 0, back: 240),
         // In the Hale mine. They have their own ways, in warder.rs.
         "warder": (side: Law, names: ["Warder Quill", "Warder Brask", "Warder Ode", "Warder Hesper", "Warder Tunn"],
             gun: None, armour: Some((Ostrell, Light)), miss: 0.0, react: 0.6, sees: 24.0, bounty: 0, back: 180),
@@ -43,6 +46,12 @@
     // `spots` are named in the place.
     groups: [
         (kind: "guard", place: "vantry", spots: ["npc_port_1", "npc_street_1", "npc_street_4"]),
+        // More come as the area's threat rises, and go again as it falls.
+        (kind: "guard", place: "vantry", when: From(Watch), spots: ["npc_port_2", "npc_port_4"]),
+        (kind: "guard_heavy", place: "vantry", when: From(Crackdown), spots: ["npc_port_5"], at: [(66.0, 0.3, 0.6, 90.0)]),
+        (kind: "guard_heavy", place: "vantry", when: From(Lockdown), spots: ["npc_port_6"], at: [(36.5, 0.0, 1.2, 90.0), (80.5, 0.3, -0.4, 90.0)]),
+        // Corrin keeps none in the hangars. They step out of the lift once an outlaw has been about for a while.
+        (kind: "guard", place: "corrin_hangar", when: SentFor, at: [(20.6, 0.0, 1.6, 90.0), (20.6, 0.0, 5.0, 90.0)]),
         (kind: "local", place: "vantry", spots: ["npc_port_3", "npc_street_2", "npc_street_3", "npc_street_5", "npc_street_6"]),
         (kind: "medic", place: "vantry", spots: ["npc_clinic"]),
         // In the gorge north of the street, out of sight of the pads.
