@@ -2831,6 +2831,9 @@ impl<S: Storage> Game<S> {
         ctx.records.push(self.ship_record(s));
         // Together, or a kill after a crossing would put the glass back.
         ctx.records.extend(self.wicks.iter().flat_map(Wicks::records));
+        // Her insides too, or a kill after a tow would bring the wreck back.
+        let inside = self.combat.as_ref().and_then(|c| c.record(id));
+        ctx.records.extend(inside.map(|r| RecordChange::put(crate::save::KIND_SYSTEMS, key(s.item), r)));
         let site = station.map(|i| self.stations[i].site);
         if let Err(e) = self.jobs.move_ship(ctx, s.item, site) {
             log("saving a ship's place", e);
