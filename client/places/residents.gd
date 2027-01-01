@@ -74,16 +74,24 @@ func _move(w: Dictionary, seconds: float) -> void:
 	var p: Dictionary = w.pose
 	var idle := 1.0 - clampf(p.vel.length(), 0.0, 1.0)
 	var t := seconds + float(w.plan.phase)
-	w.rig.set_motion(p.at, Basis(Vector3.UP, p.yaw), p.vel, 0,
+	w.rig.set_motion(p.at, tilt(p.at) * Basis(Vector3.UP, p.yaw), p.vel, 0,
 		(sin(t * 0.31) * 0.5 + sin(t * 0.83) * 0.2) * (0.3 + 0.7 * idle), -0.05 + 0.06 * sin(t * 0.47))
 
 
-## Rounds are on flat floors, so the floor is wherever the person's feet are.
+## On a turning wheel the way up changes as people walk along it. `round` is how far the axle is over the floor.
+func tilt(at: Vector3) -> Basis:
+	var r: float = _rooms.data.get("round", 0.0)
+	return Basis(Vector3.RIGHT, -atan2(at.z, r - at.y)) if r > 0.0 else Basis.IDENTITY
+
+
+## The floor is flat for a step round the person, and wherever their feet are.
 func _floor(from: Vector3, delta: Vector3, w: Dictionary) -> Dictionary:
-	var y: float = w.pose.at.y
-	if delta.y >= 0.0 or from.y < y or from.y + delta.y > y:
+	var up := tilt(w.pose.at).y
+	var over := (from - (w.pose.at as Vector3)).dot(up)
+	var fall := delta.dot(up)
+	if fall >= 0.0 or over < 0.0 or over + fall > 0.0:
 		return {}
-	return {"position": from + delta * ((y - from.y) / delta.y), "normal": Vector3.UP}
+	return {"position": from - delta * (over / fall), "normal": up}
 
 
 static var _paint: Dictionary = {}

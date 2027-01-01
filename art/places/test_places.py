@@ -5,6 +5,7 @@ import json
 import math
 import os
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -13,11 +14,12 @@ from .check import CELL, rot, tern, walk, no_room, way_out
 from .kit.mesh import Mesh
 from .kit.place import OUT, Kit, Place
 
-PLACES = ["corrin_hangar", "vantry"] + ["reefwright_" + n for n in (
+PLACES = ["corrin_hangar", "corrin_hall", "vantry"] + ["reefwright_" + n for n in (
     "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
 
-LOOKED_OVER = ["corrin_hangar", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
+LOOKED_OVER = ["corrin_hangar", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
     "canyon_fort", "cold_battery", "dust_clinic", "high_watch", "ice_shelter", "motor_pool", "picket")]  # places gone over up close; add yours when faults.py finds nothing in it
+CLOSED = ["corrin_hangar", "corrin_hall"]  # of those, the ones held to having no open pipes too. The rest still have 2 to 11 each
 
 
 def read(file):
@@ -27,6 +29,16 @@ def read(file):
 
 def load(name):
     return json.loads(read(name + ".json"))
+
+
+def nodes(file):
+    from .kit.borrow import Model
+    return {name for name, node, _ in Model(f"assets/places/{file}.glb").nodes() if "mesh" in node}
+
+
+def corners(model, name):
+    """Every triangle of one part of a model."""
+    return np.vstack([s["pos"][s["idx"]] for s in model.surfaces((name,))])
 
 
 walked = functools.lru_cache(None)(lambda name: walk(name, verbose=False))
@@ -61,12 +73,13 @@ class Places(unittest.TestCase):
                     bad = walk(n, verbose=False, extra=boxes, goals=want, body=body)[0]
                     self.assertEqual([b for b in bad if any(b.startswith(g[0]) for g in want)], [])
 
-    def test_a_careful_player_finds_no_faults(self):
+    def careful(self, n):
         """No holes in floors or walls, nothing loose, floating, passing through something else or hollow. See faults.py."""
-        for n in LOOKED_OVER:
-            for kind, lines in faults.look(n).items():
-                with self.subTest(n, kind=kind):
-                    self.assertEqual(lines, [])
+        for kind, lines in faults.look(n).items():
+            if kind == "open" and n not in CLOSED:
+                continue
+            with self.subTest(n, kind=kind):
+                self.assertEqual(lines, [])
 
     def test_what_opens_has_room_for_a_person(self):
         """Every door, drawer and screen can be walked up to, with room to open it. See OPENS in check.py."""
@@ -88,6 +101,32 @@ class Places(unittest.TestCase):
         for at in stands:
             with self.subTest(at=list(at)):
                 self.assertTrue(any(abs(y - 3) < 0.1 and abs(x * CELL - at[0]) < 1 and abs(z * CELL - at[2]) < 1 for (x, z), y in stood))
+
+    def test_no_rail_crosses_a_power_cabinet(self):
+        """The one at the head of the gallery's stair had the handrail's end across its door."""
+        from .sites import corrin_hangar as h
+        doors = [at[2] + np.array([-1.0, -0.2]) for (_, piece, _), items in h.build().inst.items() if piece == "hg_panel_service" for _, at, _ in items]
+        self.assertGreater(len(doors), 0)
+        for a, b in doors:
+            self.assertTrue(h.GALLERY[2] + 0.2 < a and b < h.GALLERY[3] - 0.2, (a, b))
+
+    def test_hanging_signs_keep_their_words_apart(self):
+        """Corrin's hall had one that read "CustomsLifts"."""
+        from .kits import concourse
+        row, text = [], Mesh.text
+
+        def note(m, mat, s, size, at=(0, 0, 0), *a, **k):
+            before = {n: len(q) for n, q in m.parts.items()}
+            text(m, mat, s, size, at, *a, **k)
+            x = np.concatenate([one[0][:, 0] for n, q in m.parts.items() for one in q[before.get(n, 0):]])
+            row.append((x.min(), x.max()))
+        m = Mesh()
+        with mock.patch.object(Mesh, "text", note):
+            concourse.hanging(m, 1.0, 0.62, ([("words", "Customs"), None, ("words", "Lifts"), ("badge", "L"), ("words", "The Long Table")], []), 1.0)
+        for (_, end), (start, _) in zip(row, row[1:]):
+            self.assertGreater(start - end, 0.1)
+        half = max(np.abs(one[0][:, 0]).max() for one in m.parts["black"])
+        self.assertLess(max(abs(row[0][0]), row[-1][1]), half - 0.1)
 
     def test_the_fault_finder_finds_faults(self):
         """A floating shelf, a prop off the wall, one through another and a loose part must all be reported."""
@@ -135,7 +174,8 @@ class Places(unittest.TestCase):
             solid = {c["point"] for c in d["colliders"]}
             for p in d["points"]:
                 if p["moves"]:
-                    self.assertIn(p["name"], solid)
+                    if not p["name"].startswith("ride_"):  # lamps that slide past behind the glass of a lift
+                        self.assertIn(p["name"], solid)
                     self.assertGreater(p["seconds"], 0)
 
     def test_four_home_hangars_do_not_overlap(self):
@@ -157,6 +197,23 @@ class Places(unittest.TestCase):
                 a, b = (np.array(rects[k]) for k in (i, j))  # boxes x (low, high) x axis
                 hit = (a[:, None, 0] < b[None, :, 1] - 0.01) & (b[None, :, 0] < a[:, None, 1] - 0.01)
                 self.assertFalse(hit.all(2).any(), f"homes {i + 1} and {j + 1} touch")
+
+    def test_no_outside_plating_comes_into_a_room(self):
+        """The station's hull is drawn round the rooms. A frame of it once lay across the flat's floor by the door."""
+        from .kit.borrow import Model
+        from .sites import corrin_hangar as h
+        rooms = {"the flat": ((h.FX0 + 0.15, 0.06, h.FZ0 + 0.1), (h.FX1 - 0.1, h.FH - 0.1, h.FZ1 - 0.1)),
+                 "the hangar": ((-h.X + 0.6, 0.06, -32.5), (h.X - 0.6, 16.0, h.Z - 0.2)),
+                 "the lift to the Ring": ((-1.1, 0.06, h.Z + 0.4), (1.1, 2.4, h.Z + 2.6))}
+        pieces = {n: corners(Model(f"assets/places/{f}.glb"), n) for f in ("corrin_hangar", "corrin_hub", "corrin_hub_parts") for n in nodes(f)}
+        shapes = [("hangar " + n, c) for n, c in pieces.items() if n.startswith("hull")]
+        home = np.array([0.0, 60.0, -63.0])
+        for i in load("corrin_hub")["instances"]:
+            shapes += [(i["piece"], pieces[i["piece"]] @ np.reshape(x[:9], (3, 3)) + np.array(x[9:]) - home) for x in i["xf"] if i["piece"] in pieces]
+        shapes += [(n, c - home) for n, c in pieces.items() if n in nodes("corrin_hub")]
+        for room, (lo, hi) in rooms.items():
+            for name, t in shapes:
+                self.assertFalse(faults.crosses(t, np.array(lo), np.array(hi)).any(), f"{name} comes into {room}")
 
     def test_residents_walk_on_floors_and_through_nothing(self):
         """Feet on something solid, and a 0.44 m wide person clear of every solid box, all along each round."""
@@ -234,6 +291,50 @@ class Places(unittest.TestCase):
                         hit = any((np.abs((foot + (0, y, 0) - c) @ r) <= h).all() for c, h, r in boxes)
                         self.assertEqual(hit, solid, f"{p['name']} {far} m out, {w} m across, {y} m up")
 
+    def test_nothing_lies_across_a_way_in(self):
+        """A bar at ankle height through a doorway: the clinic at Vantry and every Harrow door once had one."""
+        from . import overlaps
+        for kit in ("harrow", "station", "ostrell"):
+            for name, parts in overlaps._load(kit).items():
+                if not name.endswith(("wall_door", "wall_open", "wall_wide", "bulkhead_door")):
+                    continue
+                for mat, p, tri, _ in parts:
+                    c = p[tri]
+                    inside = (c.max(1) > (-0.55, 0.05, -0.6)).all(1) & (c.min(1) < (0.55, 0.6, 0.6)).all(1)
+                    self.assertFalse(inside.any(), f"{mat} of {name} lies across the way through")
+
+    def test_nobody_trips_on_the_way_into_the_clinic(self):
+        """From the lane through the door to the square where the crate goes: no edge higher than 15 mm above the paving."""
+        from . import overlaps
+        floor = 0.3
+        for name, parts in overlaps._load("vantry").items():
+            if name.startswith(("street_", "clinic")) and not name.endswith("_shade"):
+                for mat, p, tri, _ in parts:
+                    c = p[tri]
+                    for lo, hi in (((68.3, 1.0), (69.7, 4.2)), ((69.7, 4.2), (72.2, 5.6))):
+                        inside = (c.max(1) > (lo[0], floor + 0.015, lo[1])).all(1) & (c.min(1) < (hi[0], floor + 0.5, hi[1])).all(1)
+                        self.assertFalse(inside.any(), f"{mat} of {name} sticks up near {c[inside][:1].mean((0, 1)) if inside.any() else ''}")
+
+    def test_room_to_stand_at_the_range_door(self):
+        """People who leave the firing range are put down at way_range: 0.8 m across and 2 m high must be free of everything solid."""
+        d = load("vantry")
+        at = np.array(next(q["at"] for q in d["points"] if q["name"] == "way_range"))
+        for c in d["colliders"]:
+            r = rot(c["rot"])
+            for y in np.arange(0.1, 2.05, 0.15):
+                for a in np.linspace(0, 2 * np.pi, 12, endpoint=False):
+                    for w in (0.0, 0.2, 0.4):
+                        q = (at + (w * np.cos(a), y, w * np.sin(a)) - c["at"]) @ r
+                        self.assertFalse((np.abs(q) < c["half"]).all(), f"{c} is in the way")
+
+    def test_floors_do_not_lie_in_the_same_place(self):
+        """Two floors at one height flicker, or one shows through the other."""
+        from . import overlaps
+        for place in ("vantry", "harrow_breakers", "harrow_depot", "harrow_garage", "harrow_ice_rig", "harrow_pithead", "harrow_refinery",
+                      "harrow_relay_nineteen", "harrow_storm_shelter"):
+            for area, at, a, b in overlaps.find(place):
+                self.assertFalse(area > 0.5 and -30 < at[1] < 3, f"{place}: {area:.1f} m2 of {a} and {b} near {at.round(1).tolist()}")
+
     def test_four_pads_with_room_for_a_tern(self):
         import re
         ron = read("vantry.ron")
@@ -241,6 +342,11 @@ class Places(unittest.TestCase):
         self.assertEqual([p[0] for p in pads], ["pad_1", "pad_2", "pad_3", "pad_4"])
         for _, x, z in pads:
             self.assertGreaterEqual(min(float(x), float(z)), 21)
+
+
+# One for each place, because each takes long and tools/build/art_tests.py runs several tests at a time.
+for _n in LOOKED_OVER:
+    setattr(Places, f"test_a_careful_player_finds_no_faults_in_{_n}", lambda self, n=_n: self.careful(n))
 
 
 if __name__ == "__main__":

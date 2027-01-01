@@ -15,6 +15,7 @@ const STAR := Vector2(90, 187)
 const PLACES := {
 	"ondra": ["Ondra", "Gas giant, fuel in the clouds", Vector2(572, 432), 74.0, Vector2(-5, -141), "r", "A ringed gas giant. Ships with scoops skim fuel from its clouds."],
 	"oru": ["Oru", "Deserts and Vantry", Vector2(324, 552), 36.0, Vector2(-39, -33), "l", "A dry moon with one big city, old canyons and a buried first colony."],
+	"vantry": ["Vantry", "City and port", Vector2(343, 574), 0.0, Vector2(14, 14), "r", "The big city on Oru, dug into a canyon wall. Its tower gives you a pad to land on."],
 	"sill": ["Sill", "Ice and geysers", Vector2(913, 282), 28.0, Vector2(54, -11), "r", "An ice moon with blue dusk, deep crevasses and a small camp."],
 	"hale": ["Hale", "Corrin Yards", Vector2(985, 481), 21.0, Vector2(25, 37), "r", "A small grey moon of mines and scrapyards, with the prison below."],
 	"corrin": ["Corrin Ring", "Docks and home hangars", Vector2(744, 496), 0.0, Vector2(-2, 43), "c", "The big wheel above Ondra. Most ships pass through here."],
@@ -30,6 +31,35 @@ static func id_of(name: String) -> String:
 	for id: String in PLACES:
 		if PLACES[id][0] == name: return id
 	return ""
+
+
+## The mark for a place as `UiState.destination` has it: its own, or else that of its moon.
+static func mark_of(place: Dictionary) -> String:
+	var own := id_of(str(place.get("name", "")))
+	return own if own != "" else str(place.get("at", ""))
+
+
+## What is known of a place now. A trip to a moon's city is a trip to the moon.
+static func live(s: UiState, id: String) -> Dictionary:
+	var own: Dictionary = s.places.get(id, {})
+	return own.merged(s.places.get("oru", {})) if id == "vantry" else own
+
+
+static func is_here(s: UiState, id: String) -> bool:
+	return (s.landing.get("state", "") == "landed" or s.place == "Vantry") and s.here == "oru" if id == "vantry" else id == s.here
+
+
+## Whether the course set goes there. Oru has one port, so a course to one is a course to the other.
+static func is_course(s: UiState, id: String) -> bool:
+	return s.route != "" and (id == s.route or id in ["oru", "vantry"] and s.route in ["oru", "vantry"])
+
+
+## Where the job goes, when that is somewhere else than the place looked at, or "".
+static func job_elsewhere(s: UiState, id: String, body := -1) -> String:
+	var to := s.job_to
+	if to.is_empty() or (body >= 0 and body == to.get("body")) or (body < 0 and id == mark_of(to)) or (id == "oru" and mark_of(to) == "vantry"):
+		return ""
+	return str(to["name"])
 
 
 const LANES := [["ostrell", "oru", -0.02], ["sill", "hale", 0.05], ["corrin", "hale", -0.05], ["hale", "harrow", -0.02]]
@@ -114,6 +144,8 @@ static func make(s: UiState, small := false) -> UiMapView:
 	v.compact = small
 	if PLACES.has(s.route):
 		v.current = s.route
+	elif PLACES.has(mark_of(s.job_to)) and not is_here(s, mark_of(s.job_to)):
+		v.current = mark_of(s.job_to)
 	elif PLACES.has(s.here):
 		v.current = s.here
 	return v
@@ -233,6 +265,9 @@ func toward(from: String, dir: Vector2) -> String:
 func under(p: Vector2) -> String:
 	var best := ""
 	var near := 30.0
+	# A city on its moon, before the moon round it.
+	if at(PLACES["vantry"][2]).distance_to(p) < 14.0:
+		return "vantry"
 	for id in PLACES:
 		var d: float = at(PLACES[id][2]).distance_to(p) - PLACES[id][3] * factor()
 		if d < near:
@@ -377,6 +412,8 @@ func _draw_mark(id: String) -> void:
 		for i in 65:
 			ring.append(c + Vector2.from_angle(TAU * i / 64.0) * (r + 13.0 * maxf(factor(), 0.6)))
 		dashes(_front, ring, 2, 4, UiStyle.attention(), 1.5)
+	if id == mark_of(state.job_to):
+		UiHudDraw.goal(_front, c, 9.0, UiStyle.good())
 	if id == state.here:
 		_corners(c, maxf(26.0 * factor(), r + 8), UiStyle.TEXT, 2.0)
 	if id == current:
@@ -396,8 +433,10 @@ func _corners(c: Vector2, h: float, col: Color, w: float) -> void:
 ## Second line under a name, and its tone.
 func line_for(id: String) -> Array:
 	var live: Dictionary = state.places.get(id, {})
-	if id == state.here:
+	if is_here(state, id):
 		return ["You are here", ""]
+	if id == mark_of(state.job_to):
+		return ["Your job goes here", "good"]
 	if str(live.get("weather_tone", "")) != "":
 		return [str(live.get("weather", "")), str(live["weather_tone"])]
 	return [PLACES[id][1], "attention" if id == "grindstone" else "quiet"]
@@ -418,6 +457,10 @@ func labels() -> Array:
 	var order := PLACES.keys()
 	order.erase(current)
 	order.push_front(current)
+	var job := mark_of(state.job_to)
+	if job != current and PLACES.has(job):
+		order.erase(job)
+		order.insert(1, job)
 	if state.here != current and PLACES.has(state.here):
 		order.erase(state.here)
 		order.insert(1, state.here)

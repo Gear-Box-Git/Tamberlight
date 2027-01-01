@@ -110,7 +110,10 @@ impl Wicks {
     }
 
     pub fn remove(&mut self, ship: EntityId) {
-        self.aboard.remove(&ship);
+        // Remembered in case it comes out of store again.
+        if let Some(a) = self.aboard.remove(&ship).filter(|a| !a.lent) {
+            self.saved.insert(key(a.item), a.fitted.wick);
+        }
     }
 
     /// Fresh rods and no rest to wait for.

@@ -32,6 +32,13 @@ static func diamond(on: CanvasItem, c: Vector2, r: float, colour: Color, filled 
 	stroke(on, p, colour, 1.5)
 
 
+## Where to go: brighter and larger than the mark of any other place, on any background.
+static func goal(on: CanvasItem, c: Vector2, r: float, colour: Color) -> void:
+	diamond(on, c, r * 1.75, Color(0, 0, 0, 0.45), true)
+	diamond(on, c, r * 1.6, colour)
+	diamond(on, c, r * 0.9, colour, true)
+
+
 ## Height of wrapped text. Asking a hidden label gives a stale answer, so lists that shorten
 ## themselves measure with this.
 ## Lets a label be as wide as its words, or `most`, and then as many lines as that takes.
