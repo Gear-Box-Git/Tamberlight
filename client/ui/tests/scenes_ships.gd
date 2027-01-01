@@ -22,3 +22,30 @@ static func ships_wreck(root: Node) -> void:
 
 static func ships_coming(root: Node) -> void:
 	_open(root, "3")
+
+
+## Ships in the store under two ports, one waiting for a hangar and one already up in one.
+static func _below(root: Node, id: String) -> void:
+	var s := UiShipsScreen.new()
+	Menus._put(root, s)
+	var ship := func(key: String, model: String, at: Dictionary, call: Variant) -> Dictionary:
+		return {"ship": key, "model": model, "at": at, "hull": 1.0, "fuel": 0.8, "crates": 0, "call": call}
+	s.state.take({"money": 1500, "fleet": {"type": "Yours", "port": 5, "told": false, "ships": [
+		ship.call("1", "tern", {"type": "Store", "station": 5}, {"type": "Can", "fee": 0, "seconds": 4, "mend": false, "unload": false}),
+		ship.call("2", "magpie", {"type": "Store", "station": 7}, {"type": "Can", "fee": 120, "seconds": 40, "mend": false, "unload": false}),
+		ship.call("3", "meridian", {"type": "Store", "station": 5}, {"type": "Queued", "place": 3}),
+		ship.call("4", "wren", {"type": "Pad", "station": 5}, {"type": "Not", "value": "Here"})]}})
+	s.chosen = id
+	s.refresh()
+
+
+static func ships_store(root: Node) -> void:
+	_below(root, "1")
+
+
+static func ships_queued(root: Node) -> void:
+	_below(root, "3")
+
+
+static func ships_here(root: Node) -> void:
+	_below(root, "4")

@@ -5,7 +5,7 @@ extends UiDealScreen
 
 const LOOK_S := 4.0 ## how often to ask again while one is on its way
 const WHY_NOT := {
-	"Here": "It stands at this port.",
+	"Here": "It stands at this port. If it is in a hangar, take any lift.",
 	"NoPort": "A ship can be brought to Corrin Ring or Vantry. Go to one of them first.",
 	"TooLarge": "Nothing here is big enough for it.",
 	"Aboard": "Someone is aboard. It can come once they are out.",
