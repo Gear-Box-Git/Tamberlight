@@ -317,6 +317,12 @@ func _run() -> void:
 	var hints := func() -> Array: return tools.prompts(me, [rock], view).map(UiHintList.words)
 	expect(hints.call(), ["Take out the cutter"])
 	expect(tools.input(me, change, trigger), {"tool": "Cutter", "trigger": true})
+	# A seam that is worked out says so, and for how long.
+	var fresh := rock.state
+	rock.show_state(fresh.merged({"gone": true, "back_s": 170}, true))
+	expect(tools.prompts(me, [rock], view)[0]["off"], "nothing left in it for 3 min, try another")
+	rock.show_state(fresh)
+	expect(tools.prompts(me, [rock], view)[0]["off"], "")
 	expect(hints.call(), ["Warm the rock (hold)", "Take out the drill"])
 	tools.input(me, change, nothing)
 	expect(hints.call(), ["Test the rock (hold)", "Put the tool away"])
@@ -327,7 +333,7 @@ func _run() -> void:
 	rock.show_state({"heat": 0.95, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
 	expect(hints.call(), ["Crack the rock: too hot, let it cool", "Put the tool away"])
 	rock.show_state({"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": true})
-	expect(hints.call(), ["Put the tool away"])
+	expect(hints.call(), ["Work the rock: nothing left in it for 1 min, try another", "Put the tool away"])
 	me["person"]["carrying"] = 3
 	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
 	expect(hints.call(), [])
