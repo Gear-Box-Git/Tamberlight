@@ -35,6 +35,7 @@ impl Fight {
     pub(super) fn every_second(&mut self, h: &mut Here) {
         self.lost_with_ships(h.around);
         self.fill_posts(h);
+        self.tend_range(h);
         let tick = h.tick();
         self.alarm.retain(|_, until| *until > tick);
         for who in self.law.prison.release(h.now, |w| self.fighters.contains_key(&w)) {

@@ -28,7 +28,7 @@ const RESIDENT: &str = "resident:";
 const FAR: f64 = 20_000.0;
 const NEAR: f64 = 150.0;
 /// A marker for something nearer than this only gets in the way, metres.
-const HERE: f64 = 5.0;
+const HERE: f64 = 2.0;
 /// Crates left inside a ship this near to where they go still need carrying out, metres.
 const UNLOAD: f64 = 250.0;
 /// Rings round something to do on foot, metres.
@@ -266,13 +266,15 @@ impl Tales {
                 steps.push(json!({ "text": format!("Job: {job}"), "done": false }));
             }
             let hint = if card.asking { "" } else { stage.way.as_str() };
+            into["errand"] = json!({ "aboard": task.is_some_and(|t| t.act == Act::Aboard) });
             into["objective"] = json!({ "title": story.title, "steps": steps, "hint": hint });
         }
         let sought = self.seeking.as_ref().and_then(|s| self.words.as_ref()?.0.stories.get(s));
         if let Some(who) = sought.and_then(|s| s.beat(&s.start)).map(|b| b.goal.1.as_str()) {
             lead = self.standing(who).and_then(over).map(|p| (p, self.name(who))).or(lead);
         }
-        if let Some(m) = lead.and_then(|(p, name)| marker(view, me, p, &name, "best", HERE)) {
+        if let Some(mut m) = lead.and_then(|(p, name)| marker(view, me, p, &name, "best", HERE)) {
+            m["goal"] = true.into();
             match into.get_mut("markers").and_then(Value::as_array_mut) {
                 Some(all) => all.insert(0, m),
                 None => into["markers"] = json!([m]),

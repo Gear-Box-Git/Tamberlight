@@ -300,7 +300,8 @@ fn a_wreck_and_a_tow_bring_everybody_home() {
         assert_eq!(p.game.jobs().ledger().holder(item).unwrap().place, tl_ledger::Place::Site("corrin.hangar".into()));
         for who in [ANN, BOB] {
             let snap = p.game.snapshot(who).unwrap().0;
-            assert!(snap.own_ship.is_some(), "still in their seats");
+            let heat = snap.own_ship.expect("still in their seats").heat;
+            assert!(heat > 0.0 && heat < 0.82, "a ship that is running is warm, and not at its limit: {heat}");
         }
         assert_eq!(p.money(ANN) + p.money(BOB), 2 * before - 400);
         p.ask(ANN, Action::LeaveSeat).unwrap();

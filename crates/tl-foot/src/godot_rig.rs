@@ -456,7 +456,7 @@ impl PersonRig {
     /// `grasp`: 0 holding the gun, 1 round a magazine, 2 pinching a round or a bolt, 3 under a magazine.
     #[func]
     #[allow(clippy::too_many_arguments)]
-    pub fn set_loading(&mut self, turn: Quaternion, shift: Vector3, hand: Vector3, fingers: Vector3, palm: Vector3, away: f32, belt: f32, grasp: i32) {
+    pub fn set_loading(&mut self, turn: Quaternion, shift: Vector3, hand: Vector3, fingers: Vector3, palm: Vector3, away: f32, belt: f32, grasp: i32, look: f32) {
         let Some(gun) = &mut self.gun else { return };
         gun.loading = Some(Loading {
             turn: Quat::from_xyzw(turn.x, turn.y, turn.z, turn.w).normalize(),
@@ -465,6 +465,7 @@ impl PersonRig {
             away: away.clamp(0.0, 1.0),
             belt: belt.clamp(0.0, 1.0),
             grasp: *[Grasp::Hold, Grasp::Wrap, Grasp::Pinch, Grasp::Palm].get(grasp as usize).unwrap_or(&Grasp::Hold),
+            look: look.clamp(0.0, 1.0),
         });
     }
 

@@ -85,7 +85,7 @@ func _move(w: Dictionary) -> void:
 		yaw = clampf(atan2(-eye.x, -eye.z), -1.1, 1.1)
 		pitch = clampf(atan2(eye.y - 1.65, Vector2(eye.x, eye.z).length()), -0.4, 0.4)
 	Manners.set_doing(w.rig, hash(w.spec.stops), p.get("doing", Manners.Doing.WAIT))
-	w.rig.set_motion(p.at, Basis(Vector3.UP, p.yaw), p.vel, 0, yaw, pitch)
+	w.rig.set_motion(p.at, tilt(p.at) * Basis(Vector3.UP, p.yaw), p.vel, 0, yaw, pitch)
 
 
 func _shade(w: Dictionary, on: bool) -> void:
@@ -97,12 +97,20 @@ func _shade(w: Dictionary, on: bool) -> void:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Rounds are on flat floors, so the floor is wherever the person's feet are.
+## On a turning wheel the way up changes as people walk along it. `round` is how far the axle is over the floor.
+func tilt(at: Vector3) -> Basis:
+	var r: float = _rooms.data.get("round", 0.0)
+	return Basis(Vector3.RIGHT, -atan2(at.z, r - at.y)) if r > 0.0 else Basis.IDENTITY
+
+
+## The floor is flat for a step round the person, and wherever their feet are.
 func _floor(from: Vector3, delta: Vector3, w: Dictionary) -> Dictionary:
-	var y: float = w.pose.at.y
-	if delta.y >= 0.0 or from.y < y or from.y + delta.y > y:
+	var up := tilt(w.pose.at).y
+	var over := (from - (w.pose.at as Vector3)).dot(up)
+	var fall := delta.dot(up)
+	if fall >= 0.0 or over < 0.0 or over + fall > 0.0:
 		return {}
-	return {"position": from + delta * ((y - from.y) / delta.y), "normal": Vector3.UP}
+	return {"position": from - delta * (over / fall), "normal": up}
 
 
 static var _paint: Dictionary = {}

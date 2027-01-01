@@ -8,8 +8,8 @@ use tl_gear::{
 };
 
 const CALM: Around = Around { gravity: 1.0, dust: 0.0 };
-const PULL: GunInput = GunInput { trigger: true, reload: None, next_mode: false, clear: false };
-const IDLE: GunInput = GunInput { trigger: false, reload: None, next_mode: false, clear: false };
+const PULL: GunInput = GunInput { trigger: true, reload: None, next_mode: false, clear: false, unheard: false };
+const IDLE: GunInput = GunInput { trigger: false, reload: None, next_mode: false, clear: false, unheard: false };
 
 struct Range {
     cat: Catalogue,
@@ -199,6 +199,7 @@ fn rounds_are_never_made_or_lost() {
                 reload: rare(0).then_some(round),
                 next_mode: rare(1),
                 clear: rare(2) || r.gun.jammed,
+                unheard: false,
             };
             fired += shots(&r.step(input, Around { gravity: 1.0, dust: 1.0 })) as u32;
             if rare(3) {

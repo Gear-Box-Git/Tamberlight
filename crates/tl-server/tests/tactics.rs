@@ -50,11 +50,27 @@ fn at_the_gorge() -> G {
 
 #[test]
 fn robbers_hide_shout_and_take_their_time_to_hit() {
+    // One fight alone goes by luck: in a short one they have hardly reached their cover. So several are judged together.
+    let fights: Vec<_> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..8).map(|n| s.spawn(move || walk_into_the_camp(n * 7))).collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let (hidden, seen) = fights.iter().fold((0, 0), |a, f| (a.0 + f.0, a.1 + f.1));
+    assert!(hidden * 4 > seen, "they keep behind things: {hidden} of {seen}");
+    // How a robber's aim sways goes by their entity id, so now and then one is lucky at once. Mostly they are not.
+    let mut before: Vec<usize> = fights.iter().map(|f| f.2).collect();
+    before.sort();
+    assert!(before[before.len() / 2] > 10, "the first shots mostly miss: {before:?}");
+}
+
+/// How often the robbers were hidden, of how often they were looked for, and the shots before the first hit, after
+/// waiting so many more ticks.
+fn walk_into_the_camp(wait: u32) -> (u32, u32, usize) {
     let mut g = at_the_gorge();
     let (mut shouts, mut shots, mut stung, mut first_hit) = (HashMap::<Shout, u32>::new(), 0, 0, None);
     let (mut hidden, mut seen, mut crouched) = (0, 0, 0);
     // Whoever is still looking at a black screen is left alone.
-    for _ in 0..30 * 20 {
+    for _ in 0..30 * 20 + wait {
         g.step(|_, _| Control::Foot(FootInput::default()));
     }
     assert!(!heard(&mut g).iter().any(|e| matches!(e, FightEvent::Shots { .. } | FightEvent::Stung { .. })), "nobody shoots before she moves");
@@ -105,9 +121,8 @@ fn robbers_hide_shout_and_take_their_time_to_hit() {
         println!("{id:?} went {:.1} m", at.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>());
     }
     assert!(shouts.contains_key(&Shout::Found));
-    assert!(hidden * 4 > seen, "they keep behind things");
     let (_, before) = first_hit.expect("whoever stands in the open is hit in the end");
-    assert!(before > 5, "but not by the first shots: {before}");
+    (hidden, seen, before)
 }
 
 #[test]
@@ -146,10 +161,10 @@ fn board(model: &str, kinds: &[&str], from: DVec3, secs: u64) -> (G, EntityId, b
     g.move_person(ANN, Pose { frame: FrameId::Interior(ship), pos: from, rot: DQuat::IDENTITY });
     g.request(ANN, TxId(rand::random()), Action::Fight(FightAction::Draw { gun: Some(0) })).unwrap();
     let cabin = tl_sim::cabin::cabin(model).unwrap();
-    let mut opened: Vec<String> = Vec::new();
+    let mut asked = 0;
     let (mut shouts, mut shots, mut hits, mut stung) = (HashMap::<Shout, u32>::new(), 0, 0, 0);
     for tick in 0..secs * 30 {
-        let (goal, seen, up) = g.with_fight(|f, h| {
+        let (goal, seen, up, shut) = g.with_fight(|f, h| {
             let me = f.fighter(ANN).unwrap();
             let eye = me.eye();
             let mut foes: Vec<_> = f.crew(ship).filter(|(_, c)| c.body.is_up() && !c.given_up).map(|(_, c)| {
@@ -157,7 +172,10 @@ fn board(model: &str, kinds: &[&str], from: DVec3, secs: u64) -> (G, EntityId, b
                 (chest, h.around.clear(FrameId::Interior(ship), eye, chest))
             }).collect();
             foes.sort_by(|a, b| (!a.1, a.0.distance(eye)).partial_cmp(&(!b.1, b.0.distance(eye))).unwrap());
-            (foes.first().map(|x| x.0 - eye), foes.first().is_some_and(|x| x.1), me.body.is_up())
+            // One of the crew may have been through before her.
+            let doors = h.around.ships.iter().find(|s| s.id == ship).unwrap().doors;
+            let shut: Vec<_> = cabin.doors.iter().filter(|d| doors.open(&d.name) < 0.1).map(|d| d.name.clone()).collect();
+            (foes.first().map(|x| x.0 - eye), foes.first().is_some_and(|x| x.1), me.body.is_up(), shut)
         }).unwrap();
         // Without anyone in sight she goes from door to door, through the ship.
         let goal = goal.map(|goal| {
@@ -166,8 +184,8 @@ fn board(model: &str, kinds: &[&str], from: DVec3, secs: u64) -> (G, EntityId, b
             let ahead = doors.filter(|d| (d.pos.z - at.z) * goal.z > -0.7).min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at)));
             match ahead.filter(|d| !seen && (d.pos.z - at.z).abs() < goal.z.abs()) {
                 Some(d) => {
-                    if d.pos.distance(at) < 1.5 && !opened.contains(&d.name) {
-                        opened.push(d.name.clone());
+                    if d.pos.distance(at) < 1.5 && shut.contains(&d.name) && tick > asked + 30 {
+                        asked = tick;
                         let _ = g.request(ANN, TxId(rand::random()), Action::Interact { target: ship, point: d.name.clone() });
                     }
                     let side = (at.z - d.pos.z).signum();

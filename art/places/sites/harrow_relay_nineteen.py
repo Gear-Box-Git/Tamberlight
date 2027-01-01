@@ -8,7 +8,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, ry, rx
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rail, rooms, scatter
+from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rail, rooms, scatter, step
 from ..kits.station import KIT as STATION
 
 MX, MZ = -5.0, -16.0  # mast
@@ -103,7 +103,7 @@ def hut(p):
     x, z = 12.0, -22.0
     t = rooms(p, ["TTB", "CCC"], x, z, F, {(0, 1, "n"): "hw_wall_open", (2, 1, "n"): ("hw_wall_door", "door_bunk"), (0, 1, "w"): ("hw_wall_door", "door_hut"),
                                           (2, 1, "e"): "hw_wall_window", (2, 0, "e"): "hw_wall_window"}, {"B": "hw_floor_plate", "C": "hw_floor_walk"}, 3.4)
-    t.box("grating", (0.9, 0.25, 1.8), (x - 0.6, 0.125, z + 6), bevel=0.01, solid=True)
+    step(t, 0.9, 1.8, 0.25, (x - 0.6, 0, z + 6))
     t.text("yellow", "19", 1.6, (x + 6, F + 1.4, z + 8.24), depth=0.03, color=YEL)
     g = np.random.default_rng(19)
     for i in range(5):  # signal racks
