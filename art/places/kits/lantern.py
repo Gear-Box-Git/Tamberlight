@@ -11,6 +11,7 @@ import math
 
 import numpy as np
 
+from ..kit.fewer import fewer
 from ..kit import borrow, screens
 from ..kit.mesh import I3, SERIF, Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Kit
@@ -119,18 +120,18 @@ def put_bed(p, crop, at, yaw=0.0, scale=1.0, tint=None, fine=True):
 def hedge(m):
     """Clipped hedge 4 m along X, 1 m high: a dark twiggy middle, short clipped shoots all over, stems going into earth."""
     g = np.random.default_rng(6)
-    c = L._rgb("#1D2B17")
+    c = np.array([0.07, 0.085, 0.07])
     prof = [(-0.2, 0.09), (-0.25, 0.3), (-0.25, 0.75), (-0.2, 0.89), (0.0, 0.92), (0.2, 0.89), (0.25, 0.75), (0.25, 0.3), (0.2, 0.09)]
     bump = lambda x, k: 0.02 * math.sin(7 * x + k) + 0.015 * math.sin(17 * x - 2.3 * k)
-    m.sheet("lantern_leaf", lambda u, v: ((u - 0.5) * 3.9, prof[round(v * 8)][1] + bump(u * 4, v * 8) * 0.5, prof[round(v * 8)][0] * (1 + 2 * bump(u * 4, v * 8 + 1))),
+    m.sheet("foliage", lambda u, v: ((u - 0.5) * 3.9, prof[round(v * 8)][1] + bump(u * 4, v * 8) * 0.5, prof[round(v * 8)][0] * (1 + 2 * bump(u * 4, v * 8 + 1))),
             30, 8, color=lambda u, v: c * (0.75 + 0.5 * abs(math.sin(31 * u + 5 * v))), both=False)
     for s in (-1, 1):
-        m.prism("lantern_leaf", [(z, -y) for z, y in prof], 0.004, (s * 1.945, 0, 0), np.array([[0, 1, 0], [0, 0, -1], [1, 0, 0]], float), color=c)
+        m.prism("foliage", [(z, -y) for z, y in prof], 0.004, (s * 1.945, 0, 0), np.array([[0, 1, 0], [0, 0, -1], [1, 0, 0]], float), color=c)
     for i in range(13):
         x = -1.8 + 0.3 * i
         L.limb(m, [(x, -0.02, g.normal(0, 0.04)), (x + g.normal(0, 0.05), 0.2, g.normal(0, 0.05))], 0.02, 0.014, 5)
     L.soil(m, 4.0, 0.56, 0.015, 6, nx=16, nz=4, amp=0.012, clods=10)
-    n = 1150
+    n = 1900
     f = g.random(n)
     x = g.uniform(-1.97, 1.97, n)
     y = g.uniform(0.08, 0.92, n)
@@ -145,7 +146,7 @@ def hedge(m):
     F = np.column_stack([np.zeros(n), np.full(n, 0.45), np.sign(P[:, 2])])
     F[t] = (0, 1, 0)
     F[e] = np.column_stack([np.sign(x[e]), np.full(e.sum(), 0.45), np.zeros(e.sum())])
-    L.foliage(m, P, D * [1, 1, 0.45] + [0, 0.25, 0], 0.16, g, CANOPY, "oval", 0.76, 0.1, 0.35, g.uniform(0.7, 1.2, n), face=F)
+    L.foliage(m, P, D * [1, 1, 0.45] + [0, 0.25, 0], 0.18, g, CANOPY, "sprig", 0.95, 0.1, 0.35, g.uniform(0.6, 1.2, n), face=F)
     m.collide((4, 1, 0.6), (0, 0.5, 0))
 
 
@@ -967,7 +968,7 @@ def lg_bench(m):
 @piece(far=140)
 def lg_lamp_post(m):
     """Small glass lantern on a post, 2.6 m: a cast foot, a collar, four glazing bars round a frosted lamp."""
-    m.lathe("steel_dark", [(0.11, 0), (0.11, 0.02), (0.075, 0.035), (0.06, 0.12), (0.045, 0.16), (0.045, 0.6), (0.052, 0.61), (0.052, 0.64), (0.034, 0.66), (0.03, 2.1), (0.05, 2.14), (0.05, 2.17), (0.09, 2.2), (0, 2.2)],
+    m.lathe("steel_dark", [(0, 0), (0.11, 0), (0.11, 0.02), (0.075, 0.035), (0.06, 0.12), (0.045, 0.16), (0.045, 0.6), (0.052, 0.61), (0.052, 0.64), (0.034, 0.66), (0.03, 2.1), (0.05, 2.14), (0.05, 2.17), (0.09, 2.2), (0, 2.2)],
             seg=16, crease=40)
     for a in range(4):
         d = ry(90 * a + 45) @ np.array([0.085, 0.02, 0])
@@ -1088,3 +1089,6 @@ def lg_hub_frame(m):
     for i in range(7):
         m.rod("steel", (-21.2 + 7 * i, -3, 0), (-20.8 + 7 * i, -3, 0), 1.7, seg=16, caps=True)
     m.collide((48, 6.4, 5.6), (0, -3, 0))
+
+
+fewer(KIT, 335)

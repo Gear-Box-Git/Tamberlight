@@ -1,0 +1,87 @@
+// Events that grow from how the world is doing. What each word of this file means is in
+// crates/tl-server/src/events.rs, and what each kind is about in README.md.
+//
+// Times count only while somebody is playing. In the lines, {place} and {good} are names, {goal} all that
+// is asked for, {done} what there is of it so far and {left} the rest. A test says how long a line may be.
+(
+    // At once in the whole system, and never two at one place.
+    most: 3,
+    // Quiet at a place after one ends, and until the same kind comes back there.
+    rest_minutes: 90,
+    same_minutes: 360,
+    // People still talk about how it ended for this long.
+    talked_of_minutes: 240,
+    // Who reads things out at each port.
+    voices: {
+        "vantry": "Vantry port",
+        "corrin_ring": "Corrin Ring harbour",
+    },
+    // The first whose cause is there begins, so the rare ones come first.
+    kinds: [
+        (
+            id: "strike", cause: Unhappy(40.0), goal: Bring(share: 0.02, least: 4000, most: 12000), minutes: 90,
+            points: 10, mood: (met: 15, missed: -10), met: [Freighter(0.2)], missed: [Idle(0.25)],
+            title: "The strike at {place}",
+            helps: "Sell {good} at the port. The strikers will talk once the urns are full.",
+            about: "People at {place} have had enough of empty shelves and have put down their tools.",
+            lines: (
+                start: "This is {place}. Nobody is at work today, me included, so I am reading this as a favour. The strike committee would like {goal} of {good} before it talks to anyone.",
+                half: "{place} here. The strike goes on. {done} of {good} so far, {goal} wanted. The speeches are getting longer.",
+                met: "The strike is over. They talked, they drank all the {good}, and they shook hands. Back to work, {place}. Thank you to everyone who brought some.",
+                missed: "The talks at {place} have failed. A lot of work did not get done today, and you will see it on the shelves. We will all be sore about this for a while.",
+            ),
+        ),
+        (
+            id: "pirate_scare", cause: Losses(2), goal: Beat(3), minutes: 60,
+            points: 10, mood: (met: 6, missed: -6), met: [Freighter(0.2)], missed: [Robbed(2)],
+            title: "Raiders on the way to {place}",
+            helps: "Beat raiders, or drive them off. It counts wherever you find them.",
+            about: "Ships bound for {place} have been lost, and the freighter captains want somebody to do something.",
+            lines: (
+                start: "Attention at {place}. We have lost ships on the way in, and the freighters are asking for company. If you have guns, {goal} fewer would make everybody feel better.",
+                half: "{place} to all armed ships. {done} dealt with, {left} to go. The captains are still sitting in the bar, looking brave.",
+                met: "Good news at {place}. The way in is clear and the freighters are moving again. Whoever did that, you do not pay for your drinks tonight. I am told that is a figure of speech.",
+                missed: "{place} here. Two more freighters are overdue and we have stopped setting a place for them. Expect thin shelves.",
+            ),
+        ),
+        (
+            id: "relief", cause: Short, goal: Bring(share: 0.05, least: 4000, most: 24000), minutes: 90,
+            points: 10, mood: (met: 8, missed: -10), met: [Freighter(0.25)], missed: [RunDown(0.5)],
+            title: "{good} for {place}",
+            helps: "Sell {good} at the port. Everybody's loads count together.",
+            about: "{place} is running out of {good}. The shop pays well for it, and the whole town is watching the shelf.",
+            lines: (
+                start: "Attention at {place}. We are nearly out of {good}. If you have a hold and somewhere to fill it, please bring some in. {goal} would see us through.",
+                half: "{place} here, about the {good}. We have {done} and still need {left}. Thank you to those who came. The rest of you know who you are.",
+                met: "That is all the {good} we asked for, and there is word of a freighter with more. {place} thanks you. The queue has been told it can go home.",
+                missed: "There will be no more {good} at {place} today. What was left went in an hour, to whoever had the sharpest elbows. Please be kind to each other.",
+            ),
+        ),
+        (
+            id: "standstill", cause: Short, goal: Bring(share: 0.05, least: 4000, most: 24000), minutes: 120,
+            points: 10, mood: (met: 5, missed: -5), met: [Freighter(0.25)], missed: [Idle(0.15)],
+            title: "No {good} at {place}",
+            helps: "Sell {good} at the port. Everybody's loads count together.",
+            about: "Work at {place} has stopped for want of {good}. Everyone is being paid to sweep a very clean floor.",
+            lines: (
+                start: "Attention at {place}. We have run out of {good} and the day shift has run out of things to sweep. {goal} would get everybody working again.",
+                half: "{place} here. {done} of {good} in, {left} to go. Somebody has started to alphabetise the bolts. Please hurry.",
+                met: "The {good} is in and the machines are running. {place} thanks everyone who carried it. You can feel the floor shaking, and that is how we like it.",
+                missed: "{place} is sending the shift home. With no {good} there was no work, and what we did not make today you will not find in the shop tomorrow.",
+            ),
+        ),
+        (
+            id: "market_evening", cause: TooMuch(1.25), goal: CarryOff(share: 0.05, least: 4000, most: 24000), minutes: 60,
+            points: 10, mood: (met: 6, missed: -3), met: [RunDown(0.15)], missed: [Spoil(0.2)],
+            title: "Market evening at {place}",
+            helps: "Buy {good} at the port and carry it off. Everybody's loads count together.",
+            about: "{place} has far more {good} than it can keep, and it is cheap tonight. There is music, of a kind.",
+            lines: (
+                start: "Good evening, {place}. The warehouse is full of {good} and somebody has hung up lamps, so we are calling it a market. Help us shift {goal} and we can close the doors again.",
+                half: "The market at {place} is still open. {done} of {good} gone, {left} to go. The band knows three songs, and you have now heard all of them.",
+                met: "That is the market over, and the warehouse doors shut. A good evening. Thank you for coming to {place}, and for carrying so much {good} home.",
+                missed: "The market at {place} is closing. We did not sell enough {good}, and some of it will not keep. If you smell something tomorrow, that is what it is.",
+            ),
+        ),
+    ],
+)

@@ -108,8 +108,7 @@ fn ships_get_in_and_land_at_every_station() {
             (0..30 * 300).for_each(|t| step_ship(&mut s, &input, &spec, &world, &AllDoors::default(), Tick(t)));
             return s.is_down().then_some(()).ok_or(format!("not docked: {:?} off", d.off(&s.pose)));
         }
-        // The torn hull at False Bottom is 21 m wide inside: small ships only.
-        let spec = if b.name == "false_bottom" { ShipSpec::from_ron(include_str!("../../../data/ships/wren.ron")).unwrap() } else { ShipSpec::tern() };
+        let spec = ShipSpec::tern();
         let pad = pads(id(b))[0];
         let hover = Pose { pos: pad.pos + pad.up() * (spec.standing_height() + 1.0), ..pad };
         let clear = |way: DVec3| (0..=300).all(|i| {

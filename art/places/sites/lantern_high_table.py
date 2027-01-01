@@ -75,6 +75,12 @@ def build():
     for s in (-1, 1):
         p.put("st_rail_2", (s * 4.9, 0, PZ - 16.55), -15 * s, (2.3, 1, 1))
         m.collide((4.7, 1.1, 0.36), (s * 4.9, 0.55, PZ - 16.55), ry(-15 * s))
+        e = np.array([s * 2.72, 0, PZ - 17.13])       # and from its end back to the porch's corner
+        c = np.array([s * 2.72, 0, R + 0.24 + PORCH - 0.06])
+        for y in (0.55, 1.05):
+            m.rod("yellow", e + [0, y, 0], c + [0, y, 0], 0.022, seg=12)
+        m.rod("yellow", c, c + [0, 1.072, 0], 0.026, seg=12, caps=True)
+        m.collide((0.12, 1.1, e[2] - c[2] + 0.1), (e + c) / 2 + [0, 0.55, 0])
     for s in (-1, 1):       # lamps where the pad meets the porch
         p.put("lg_lamp_post", (3.3 * s, 0, PZ - 15.9))
     path_light(p, (0, 0, PZ - 15.4), 3.6, 12)
@@ -86,7 +92,7 @@ def build():
     m.merge(k, (0, 0, z0 + PORCH / 2))
     ld.sign(m, "THE GREAT DOME", 0.18, (0, 3.24, z0 + 0.215), w=2.2)       # over the end of the dome's rib
     ld.swing(p, "door_outer", (0, 0, z0 + PORCH + 0.088), 0, 1.6)
-    ld.ring_door(p, "door_inner", R - 0.45, N, 0)
+    ld.ring_door(p, "door_inner", R, N, 0, inside=True)
     p.put("lg_gun_locker", (-2.2, 0, z0 + 3.4), 90, (0.8, 1, 0.8))
     p.point("term_gun_locker", "terminal", (-1.2, 0, z0 + 3.4), 1.4, label="Gun locker")
     p.light((0, 3.2, z0 + 4), "#FFE2B8", 2.0, 8, far=80)

@@ -75,6 +75,14 @@ pub enum When {
     Unhappy,
     /// This good is running out where they live.
     Short(String),
+    /// They have this job, by its id in `places.ron`.
+    Job(String),
+    /// They stand here now: a place, or "place/spot".
+    At(String),
+    /// From this hour of the town's clock until that one. May run past midnight.
+    Hours(u32, u32),
+    /// An event of this kind is on where they live, or has just ended there: `convoy`, or `convoy_over`.
+    Event(String),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -183,10 +191,16 @@ impl Setting {
             bad("small talk needs lines for any time".into());
         }
         for talk in &rules.small_talk {
-            if let When::Short(good) = &talk.when {
-                if !rules.needs.iter().any(|n| &n.good == good) {
-                    bad(format!("small talk mentions {good}, which nobody needs"));
-                }
+            let unknown = match &talk.when {
+                When::Short(good) => !rules.needs.iter().any(|n| &n.good == good),
+                When::Job(id) => !self.places.iter().filter_map(|p| p.home.as_ref()).any(|h| h.jobs.iter().any(|j| &j.id == id)),
+                When::At(address) => !self.has_address(address),
+                When::Hours(from, to) => *from > 23 || *to > 23 || from == to,
+                When::Event(kind) => kind.is_empty(),
+                When::Any | When::Content | When::Unhappy => false,
+            };
+            if unknown {
+                bad(format!("small talk is for {:?}, which there is not", talk.when));
             }
             if talk.lines.iter().any(|l| l.who != "resident") {
                 bad("small talk must be spoken by 'resident'".into());

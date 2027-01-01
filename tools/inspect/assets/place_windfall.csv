@@ -1,13 +1,13 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/windfall.glb,22739,10,3,0,0,yes,/mnt/project-files/stations/windfall.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; closed rooms from two spots each, two ways",,way up by lift with gates; chart on the wall is printed
+whole place,places/windfall.glb,27911,10,3,0,0,yes,/mnt/project-files/stations/windfall.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; closed rooms from two spots each, two ways",,way up by lift with gates; chart on the wall is printed
 cabin_door_wall,places/windfall.glb,1048,0,0,0,0,no,,,,
 cabin_fit,places/windfall.glb,564,2,0,0,0,no,,,,
 door_cabin,places/windfall.glb,280,0,0,0,0,no,,,,
-door_lift_basket_foot,places/windfall.glb,144,0,0,0,0,yes,/mnt/project-files/stations/windfall.jpg,"0, 0.5, 1",,new gate
-door_lift_basket_gate,places/windfall.glb,144,0,0,0,0,yes,/mnt/project-files/stations/windfall.jpg,"0, 0.5, 1",,
+door_lift_basket_foot,places/windfall.glb,264,0,0,0,0,yes,/mnt/project-files/stations/windfall.jpg,"0, 0.5, 1",,new gate
+door_lift_basket_gate,places/windfall.glb,264,0,0,0,0,yes,/mnt/project-files/stations/windfall.jpg,"0, 0.5, 1",,
 edges_7,places/windfall.glb,256,0,0,0,0,no,,,,
-ground,places/windfall.glb,328,0,0,0,0,no,,,,
-lamps,places/windfall.glb,3588,0,0,0,0,no,,,,
-lift_basket,places/windfall.glb,1088,0,0,0,0,yes,/mnt/project-files/stations/windfall.jpg,bottom and top,,new hoist
-lift_basket_posts,places/windfall.glb,2172,0,0,0,0,no,,,,
-tower,places/windfall.glb,13127,8,2,0,0,no,,,,
+ground,places/windfall.glb,3100,0,0,0,0,no,,,,
+lamps,places/windfall.glb,3660,0,0,0,0,no,,,,
+lift_basket,places/windfall.glb,1288,0,0,0,0,yes,/mnt/project-files/stations/windfall.jpg,bottom and top,,new hoist
+lift_basket_posts,places/windfall.glb,2228,0,0,0,0,no,,,,
+tower,places/windfall.glb,14959,8,2,0,0,no,,,,
