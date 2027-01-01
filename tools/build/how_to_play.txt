@@ -12,6 +12,7 @@ What works: choose Single player on the title screen and fly the Tern near Corri
 You start in your flat, beside the hangar. The job board there has a first delivery,
 which can be played to the end. The Tern's side door opens from the lit button on
 the hull beside it. The way to the pilot's seat is up the steps and the stairs. A saved game goes on from where you left it.
+Ships can fight. Once you have finished a first job, raiders may attack you.
 
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,

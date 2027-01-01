@@ -18,7 +18,7 @@ use crate::{
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
 };
-/// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
+/// Ship combat, on in every game. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
 /// Ships that jobs bring along. Next to combat, for the same reason.
@@ -637,6 +637,9 @@ impl<S: Storage> Game<S> {
             game.report(Fact::Landed { ship, station: game.stations[i].key });
         }
         game.pass_on_notices();
+        // On in every game. Still listed with the previews, which is how clients hear of it.
+        game.start_combat()?;
+        game.previews.push(Preview::Combat.name().into());
         Ok(game)
     }
 
@@ -647,7 +650,8 @@ impl<S: Storage> Game<S> {
                 let fight = self.here(Vec::new(), Fight::open)?;
                 self.fight = Some(Box::new(fight));
             }
-            Preview::Combat => self.start_combat()?,
+            // `open` has switched it on already: the name is still accepted, and does nothing.
+            Preview::Combat => return Ok(()),
             Preview::Wick => {
                 let mut wicks = Wicks::new(self.jobs.ledger_mut().records(KIND_WICK).map_err(|e| e.to_string())?);
                 self.ships.iter().for_each(|(id, s)| wicks.add(*id, s.item, &s.model));

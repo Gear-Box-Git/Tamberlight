@@ -435,6 +435,9 @@ fn asking_for_tows_over_and_over_does_not_fill_the_save() {
     run(&mut g, 1);
     let s = item(&g, ANN);
     let tow = |g: &mut Play| {
+        // A wreck both outside and in: the systems say what the hull is worth.
+        let id = g.ship(s).unwrap().0;
+        g.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
         g.ship_mut(s).unwrap().hull = 0.0;
         ask(g, ANN, Action::Say { channel: Channel::Nearby, text: "/tow".into() })
     };

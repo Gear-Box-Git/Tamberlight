@@ -2,7 +2,7 @@
 //! computer-run raiders, and repair at a dock. No engine, no network and no money in here.
 //!
 //! The rules of a ship's insides are `tl-systems`; how it flies is `tl-flight`. The server owns one
-//! [`Combat`] when it runs with `--preview combat`, and each tick:
+//! [`Combat`] in every game, and each tick:
 //! 1. gives it people's controls with [`Combat::control`];
 //! 2. calls [`Combat::before_flight`] and [`Combat::after_flight`] round each player ship's own step;
 //! 3. calls [`Combat::step`], which does everything else, computer-run ships included;

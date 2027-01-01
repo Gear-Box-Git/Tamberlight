@@ -934,8 +934,11 @@ fn a_wreck_is_towed_home_with_everything_aboard() {
     // Adrift far from anything, out of fuel. An old save keeps such a ship just as it was.
     let far = Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 0.0, 5e6), rot: DQuat::IDENTITY };
     let wreck = |game: &mut Game<MemoryStorage>, pose: Pose| {
+        // Through the ship's systems: they say what the hull is worth.
+        let id = game.ship(item).unwrap().0;
+        game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
         let s = game.ship_mut(item).unwrap();
-        (s.pose, s.hull, s.fuel) = (pose, 0.0, 0.0);
+        (s.pose, s.fuel) = (pose, 0.0);
         fly(game, 30, PilotInput::default());
         assert!(game.ship(item).unwrap().1.faults.engines_dead);
     };
@@ -1008,7 +1011,11 @@ fn a_stuck_ship_is_towed_when_asked_in_chat_but_a_flying_one_is_not() {
         let _ = game.join(*who, "Someone");
     }
     others.retain(|who| game.has(*who));
-    game.ship_mut(bobs).unwrap().hull = 0.0;
+    // Through the ship's systems: they say what the hull is worth.
+    let id = game.ship(bobs).unwrap().0;
+    game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
+    game.step(|_, _| Control::None);
+    assert_eq!(game.ship(bobs).unwrap().1.hull, 0.0);
     ask(&mut game, BOB, Action::HailTower { station: body::CORRIN }).unwrap();
     let at = game.ship(bobs).unwrap().1.pose.pos;
     let near = others.iter().chain([&ANN]).map(|w| game.ship(ship_of(&game, *w)).unwrap().1.pose.pos.distance(at)).fold(f64::MAX, f64::min);

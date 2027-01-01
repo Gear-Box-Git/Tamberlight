@@ -24,9 +24,10 @@ fn open(disk: &MemoryStorage, outposts: bool) -> Game<MemoryStorage> {
     game
 }
 
-fn told(game: &mut Game<MemoryStorage>) -> bool {
+/// What the client is told is switched on.
+fn told(game: &mut Game<MemoryStorage>) -> Vec<String> {
     match game.take_out().remove(0).1 {
-        ToClient::Welcome { previews, .. } => previews == ["outposts"],
+        ToClient::Welcome { previews, .. } => previews,
         other => panic!("{other:?} came before the welcome"),
     }
 }
@@ -37,7 +38,7 @@ fn a_ship_left_at_an_outpost_is_back_on_a_pad_when_outposts_are_off_again() {
     let mut game = open(&disk, true);
     game.turn_on(Preview::Outposts).unwrap();
     game.join(ANN, "Ann").unwrap();
-    assert!(told(&mut game), "the client was not told of the outposts");
+    assert_eq!(told(&mut game), ["combat", "outposts"], "the client was not told of the outposts");
     let ship = game.jobs().player(ANN).unwrap().first_ship;
     let station = tl_world::World::with_sites().site("burrow_old_four").unwrap().id;
     let state = game.ship_mut(ship).unwrap();
@@ -55,6 +56,6 @@ fn a_ship_left_at_an_outpost_is_back_on_a_pad_when_outposts_are_off_again() {
     assert!(game.turn_on(Preview::Outposts).is_err(), "they have to be there before the game opens");
     assert_eq!(game.ship_mut(ship).unwrap().pose.frame, FrameId::Body(tl_world::body::CORRIN));
     game.join(ANN, "Ann").unwrap();
-    assert!(!told(&mut game));
+    assert_eq!(told(&mut game), ["combat"]);
     game.step(|_, _| Control::Pilot(Default::default()));
 }

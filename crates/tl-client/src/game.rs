@@ -291,7 +291,7 @@ impl Game {
     }
 
     /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
-    /// `station`, `seated` if it starts at the controls, and `fights` if it needs `--preview combat`.
+    /// `station`, `seated` if it starts at the controls, and `fights` if it needs ship combat.
     #[func]
     fn test_jobs(&self) -> VarArray {
         self.jobs.for_tests().iter().map(|j| to_dict(j).to_variant()).collect()

@@ -6,9 +6,9 @@ An original, free PC space game in first and third person, set in one star syste
 
 ## What is in it
 
-**In normal play:** you wake in your flat at Corrin Ring with a free ship, the Tern. Take the first delivery from the job board, load a crate, fly through space, come down through the air of the moon Oru, land at the city of Vantry and get paid. Alone, or with friends on one server.
+**In normal play:** you wake in your flat at Corrin Ring with a free ship, the Tern. Take the first delivery from the job board, load a crate, fly through space, come down through the air of the moon Oru, land at the city of Vantry and get paid. Ships have weapons, shields and systems to mend, and once you have finished a first job raiders may attack. Alone, or with friends on one server.
 
-**In test mode**, on the title screen, every unfinished feature is on: 22 ships, 17 kinds of work, trade, ship and foot combat, the law, outposts, caves and animals, bases, crafting, six stories, friends and companies, and the Wick drive. F2 opens a menu that takes you to the start of each. It never touches your saved games. These stay out of normal play until each is good enough.
+**In test mode**, on the title screen, every unfinished feature is on: 22 ships, 17 kinds of work, trade and the work with guns it brings, foot combat, the law, outposts, caves and animals, bases, crafting, six stories, friends and companies, and the Wick drive. F2 opens a menu that takes you to the start of each. It never touches your saved games. These stay out of normal play until each is good enough.
 
 ## Known faults and limits
 

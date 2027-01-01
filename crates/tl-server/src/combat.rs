@@ -1,5 +1,5 @@
 //! Joins `tl-combat` to the game: whose hands are on what, who sees and hears it, money and saves.
-//! Every function here does nothing while combat is off.
+//! `Game::open` switches it on in every game.
 
 use super::*;
 use crate::save::KIND_SYSTEMS;

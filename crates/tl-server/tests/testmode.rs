@@ -202,9 +202,14 @@ fn a_wrecked_empty_ship_on_its_back_is_made_good() {
     let mut game = open(&MemoryStorage::new(), true);
     go(&mut game, "pad/7/0", true);
     let id = item(&game);
+    // Through the ship's systems: they say what the hull is worth.
+    let ship = game.ship(id).unwrap().0;
+    game.combat_mut().unwrap().systems_mut(ship).unwrap().hull = 0.0;
+    wait(&mut game, 0.1, None);
+    assert_eq!(game.ship(id).unwrap().1.hull, 0.0);
     let s = game.ship_mut(id).unwrap();
     s.pose.rot *= glam::DQuat::from_rotation_z(3.0);
-    (s.hull, s.fuel, s.faults.gear_lost) = (0.0, 0.0, true);
+    (s.fuel, s.faults.gear_lost) = (0.0, true);
     ask(&mut game, TestAsk::Mend).unwrap();
     ask(&mut game, TestAsk::Upright).unwrap();
     wait(&mut game, 5.0, Some(PilotInput { gear_down: true, ..Default::default() }));
@@ -319,8 +324,6 @@ fn systems_and_drives_are_made_good_too() {
 fn a_beaten_raider_lies_ready_to_be_boarded() {
     let mut game = open(&MemoryStorage::new(), true);
     let to = |kind: &str| TestAsk::Go { to: format!("beaten/{kind}"), ship: true };
-    assert_eq!(ask(&mut game, to("wren")), Err(Refusal::NotAllowed), "not without ship combat");
-    game.turn_on(Preview::Combat).unwrap();
     assert_eq!(ask(&mut game, to("nothing")), Err(Refusal::Invalid));
     for kind in ["wren", "scrap", "wren"] {
         ask(&mut game, to(kind)).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
@@ -366,7 +369,12 @@ fn ships_too_big_for_vantrys_pads_are_told_so_and_never_towed_onto_one() {
         let told = game.request(ANN, TxId(1), Action::HailTower { station: body::VANTRY });
         assert_eq!(told, if big { Err(Refusal::NoSpace) } else { Ok(()) }, "{model}");
         let ship = item(&game);
-        game.ship_mut(ship).unwrap().hull = 0.0;
+        // Through the ship's systems: they say what the hull is worth.
+        wait(&mut game, 0.1, None); // a tick, for a ship just made to get her insides
+        let id = game.ship(ship).unwrap().0;
+        game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
+        wait(&mut game, 0.1, None);
+        assert_eq!(game.ship(ship).unwrap().1.hull, 0.0);
         game.request(ANN, TxId(2), Action::HailTower { station: body::VANTRY }).unwrap_or_else(|e| panic!("{model}: {e:?}"));
         assert!(game.ship(ship).unwrap().1.hull > 0.0, "{model} is not towed");
         let at = game.ship(item(&game)).unwrap().1.pose;
@@ -389,7 +397,12 @@ fn large_ships_towed_to_the_ring_keep_clear_of_each_other() {
         test(&mut game, TestAsk::Go { to: "pad/7/1".into(), ship: true });
         test(&mut game, TestAsk::Ship { model: model.into() });
         let ship = game.jobs().player(who).unwrap().first_ship;
-        game.ship_mut(ship).unwrap().hull = 0.0;
+        // Through the ship's systems: they say what the hull is worth.
+        wait(&mut game, 0.1, None); // a tick, for a ship just made to get her insides
+        let id = game.ship(ship).unwrap().0;
+        game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
+        wait(&mut game, 0.1, None);
+        assert_eq!(game.ship(ship).unwrap().1.hull, 0.0);
         game.request(who, TxId(rand::random()), Action::HailTower { station: body::VANTRY }).unwrap();
         towed.push((ship, tl_sim::cabin::ship_spec(model).unwrap().size.max_element() * 0.5));
     }

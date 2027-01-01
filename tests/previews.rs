@@ -1222,8 +1222,15 @@ impl Fuzz {
                 7 if self.chance(0.2) => {
                     let hull = self.pick(&[0.0, 0.3, 1.0]);
                     if let Some(p) = self.game.jobs().player(who(i)).map(|p| p.first_ship) {
-                        if let Some(s) = self.game.ship_mut(p) {
-                            s.hull = hull;
+                        if let Some(id) = self.game.ship(p).map(|s| s.0) {
+                            // Through the ship's systems: they say what the hull is worth.
+                            if let Some(c) = self.game.combat_mut() {
+                                let full = c.systems(id).map(|s| s.1.hull);
+                                if let Some((sys, full)) = c.systems_mut(id).zip(full) {
+                                    sys.hull = full * hull;
+                                }
+                            }
+                            self.game.ship_mut(p).expect("just seen").hull = hull;
                         }
                     }
                 }

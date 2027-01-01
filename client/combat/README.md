@@ -1,6 +1,6 @@
 # Ship combat on screen
 
-Switched off. To try it, start the server with `--preview combat`, or the game with `-- --preview=combat` for worlds it hosts itself.
+On in every game. `--preview combat` is still accepted and changes nothing.
 
 | File | Does |
 |---|---|

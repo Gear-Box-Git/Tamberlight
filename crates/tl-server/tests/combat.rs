@@ -22,11 +22,12 @@ fn specs() -> HashMap<String, ShipSpec> {
     files.map(|p| (p.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&p).unwrap()).unwrap())).collect()
 }
 
-fn open(disk: &MemoryStorage, combat: bool) -> Game<MemoryStorage> {
+/// `asked` as well switches combat on by name, as `--preview combat` does.
+fn open(disk: &MemoryStorage, asked: bool) -> Game<MemoryStorage> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), specs(), 1_000).unwrap();
     game.start = Start::Seat;
-    if combat {
+    if asked {
         game.turn_on(Preview::Combat).unwrap();
     }
     game
@@ -122,17 +123,31 @@ impl Play {
 }
 
 #[test]
-fn switched_off_there_is_no_combat_at_all() {
-    let disk = MemoryStorage::new();
-    let mut p = Play::new(open(&disk, false));
-    p.game.join(ANN, "Ann").unwrap();
-    p.fly_to(EMPTY);
-    p.hands.insert(ANN, PilotInput { aim: DVec3::NEG_Z, trigger: 1, ..Default::default() });
-    p.run(30 * 11);
-    assert_eq!(p.combat(ANN, Ask::Repair), Err(Refusal::Invalid));
-    assert_eq!(p.tells(ANN).count(), 0);
-    let mut books = tl_ledger::Ledger::open(disk).unwrap();
-    assert!(books.records("ship_systems").unwrap().is_empty());
+fn combat_is_on_without_being_asked_for() {
+    for asked in [false, true] {
+        let disk = MemoryStorage::new();
+        let mut p = Play::new(open(&disk, asked));
+        p.game.join(ANN, "Ann").unwrap();
+        p.fly_to(EMPTY);
+        p.hands.insert(ANN, PilotInput { aim: DVec3::NEG_Z, trigger: 1, ..Default::default() });
+        p.run(30 * 11);
+        // Clients hear of it as of a preview, once, whether or not it was asked for by name.
+        let listed: Vec<_> = p
+            .told
+            .iter()
+            .filter_map(|(_, m)| match m {
+                ToClient::Welcome { previews, .. } => Some(previews.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(listed, [["combat"]]);
+        assert_ne!(p.combat(ANN, Ask::Repair), Err(Refusal::Invalid));
+        let ship = p.ship();
+        assert!(p.tells(ANN).any(|t| matches!(t, Tell::Fired(f) if f.ship == ship)), "her guns fire");
+        assert!(p.game.combat_mut().unwrap().systems(ship).is_some());
+        let mut books = tl_ledger::Ledger::open(disk).unwrap();
+        assert!(!books.records("ship_systems").unwrap().is_empty());
+    }
 }
 
 #[test]
@@ -424,10 +439,17 @@ fn a_ship_hurt_before_there_was_combat_is_still_hurt_with_it() {
         old.game.join(ANN, "Ann").unwrap();
         old.fly_to(EMPTY);
         let item = old.item();
-        old.game.ship_mut(item).unwrap().hull = hull;
         old.run(30);
+        old.game.ship_mut(item).unwrap().hull = hull;
         old.game.save();
         drop(old);
+        // A save from before there was ship combat holds nothing of her insides.
+        let mut books = tl_ledger::Ledger::open(disk.clone()).unwrap();
+        let systems = books.records("ship_systems").unwrap();
+        assert!(!systems.is_empty());
+        let records = systems.into_iter().map(|(key, _)| tl_ledger::RecordChange::delete("ship_systems", key)).collect();
+        books.commit(tl_ledger::Batch { tx: TxId(rand::random()), entries: Vec::new(), records }).unwrap();
+        assert!(books.records("ship_systems").unwrap().is_empty());
         let mut p = Play::new(open(&disk, true));
         p.game.join(ANN, "Ann").unwrap();
         p.run(30);
