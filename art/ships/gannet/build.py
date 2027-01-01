@@ -216,7 +216,7 @@ class Decks:
         m = max(1, round((s1-s0)/7))
         for k in range(m):
             self.ship.lamp(f"light_{name}_{k+1}", (sum(xs)/len(xs), self.y(s0+(s1-s0)*(k+.5)/m), z-.75),
-                           "#FFE6C4" if warm else "#FFF4E0", energy*2, 13)  # white rooms: more burns them out
+                           "#FFE6C4" if warm else "#FFF4E0", energy*4, 13)
 
     def beam(self, s, z, mat="lining"):
         """One ceiling beam, its ends out of sight behind the lining."""
