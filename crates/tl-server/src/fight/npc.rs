@@ -415,16 +415,18 @@ impl Fight {
                 }
             }
         }
-        // A way round, while it lasts. Each corner goes once they are there.
-        let mut corners = m.corners.clone().filter(|(f, _, until)| goal.is_some() && m.foe.is_none() && tick < *until && *f == foot.frame);
+        // A way round, while it lasts. Each corner goes once they are there. In a fight they know where to
+        // stand, and only need one to get to where they last saw somebody.
+        let free = m.foe.is_none() || spec.side == Side::Law && foe.is_none() && m.plan.cover.is_none();
+        let mut corners = m.corners.clone().filter(|(f, _, until)| goal.is_some() && free && tick < *until && *f == foot.frame);
         if let Some(c) = &mut corners {
             if c.1.first().is_some_and(|p| p.distance(foot.pos) < 0.8) {
                 c.1.remove(0);
             }
         }
         corners = corners.filter(|c| !c.1.is_empty());
-        let mut search = m.search.clone().filter(|_| corners.is_none() && goal.is_some() && m.foe.is_none());
-        if search.is_none() && corners.is_none() && stuck == 21 && m.foe.is_none() && matches!(m.of, Of::Post(_)) {
+        let mut search = m.search.clone().filter(|_| corners.is_none() && goal.is_some() && free);
+        if search.is_none() && corners.is_none() && stuck == 21 && free && matches!(m.of, Of::Post(_)) {
             let to = goal.and_then(|g| h.around.pose_in(&g, foot.frame)).map(|p| p.pos).filter(|p| p.distance(foot.pos) > 3.0);
             search = to.map(|to| detour::Search::new(foot.frame, foot.pos, to, foot.up()));
         }

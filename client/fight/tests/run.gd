@@ -188,6 +188,10 @@ func _marshals() -> void:
 	check(offers.call().is_empty() or offers.call() == [], "nothing to do to somebody nobody suspects")
 	hear({"type": "Suspect", "who": 999, "why": "Goods"})
 	check(offers.call() == ["Stop"], "a suspect can be stopped: %s" % [offers.call()])
+	# Goods are searched for. Nobody is taken in for them.
+	fight.get("people").set_how(999, "Down")
+	check(offers.call() == ["Treat"], "someone down who has only goods on them is helped: %s" % [offers.call()])
+	hear({"type": "Suspect", "who": 999, "why": "Wanted"})
 	for how: String in ["Down", "GivenUp"]:
 		fight.get("people").set_how(999, how)
 		check(offers.call() == ["Arrest"], "and brought in when %s: %s" % [how, offers.call()])
@@ -215,6 +219,13 @@ func _wanted() -> void:
 	var ui: Node = boot.get("ui")
 	var said := func(words: String) -> bool:
 		return root.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return words in l.text)
+	var clean := {"type": "Record", "wanted": false, "fines": 0, "bounty": 0, "sentence": 0, "rank": null, "on_shift": false, "crimes": []}
+	var hit := clean.merged({"fines": 1200, "crimes": [{"id": 1, "crime": "Assault", "area": "Corrin", "fine": 1200}]}, true)
+	var killed := clean.merged({"wanted": true, "fines": 9000, "bounty": 1500, "crimes": [{"id": 2, "crime": "Murder", "area": "Corrin", "fine": 9000}]}, true)
+	check(FightWords.record_news(clean, hit)[0] == "Reported for assault. You owe 1,200 in fines", "a crime is told at once")
+	check(FightWords.record_news(hit, killed) == ["Reported for murder. You are wanted, 1,500 on your head", "danger"], "and so is being wanted")
+	check(FightWords.record_news(killed, killed)[0] == "" and FightWords.record_news(killed, clean)[0] == "", "but only once")
+	check(FightWords.record_news({}, killed)[0].begins_with("You are wanted"), "and so is a first crime, or someone who comes back")
 	var law := {"type": "Record", "wanted": true, "fines": 2700, "bounty": 1500, "sentence": 1200, "rank": null, "on_shift": false,
 		"crimes": [{"id": 1, "crime": "Smuggling", "area": "Vantry", "fine": 1500}, {"id": 2, "crime": "Assault", "area": "Corrin", "fine": 1200}]}
 	hear(law)

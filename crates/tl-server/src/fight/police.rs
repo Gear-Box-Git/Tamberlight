@@ -32,6 +32,8 @@ const CALL_LASTS: i64 = 5 * MINUTE;
 const CALL_REACH: f64 = 40.0;
 /// Guards who were sent for look this far around their post, metres.
 const SENT_FOR: f64 = 150.0;
+/// Seconds between two calls that tell them where to look.
+const BRIEFED: u64 = 15;
 /// If somebody always has the place in sight, they come anyway after this much longer, seconds, but
 /// never nearer to anyone than this, metres.
 const ANYWAY: i64 = 20;
@@ -107,6 +109,7 @@ impl Fight {
             let _ = self.law.book.level(area, h.now);
         }
         self.find_outlaws(h);
+        self.brief_again(h);
         self.guards_look(h);
         self.see_stops_through(h);
         self.tend_calls(h);
@@ -189,13 +192,22 @@ impl Fight {
 
     /// A guard who was sent for knows whom to look for.
     pub(super) fn briefed(&mut self, h: &Here, guard: AccountId, post: usize) {
-        if self.posts[post].when != When::SentFor {
+        let busy = self.fighters.get(&guard).and_then(|f| f.mind.as_ref()).is_none_or(|m| m.foe.is_some());
+        if self.posts[post].when != When::SentFor || busy {
             return;
         }
         let Some((foe, _)) = self.sent_for(h, &self.posts[post]) else { return };
         let at = self.fighters[&foe].foot.pose();
         if let Some(m) = self.fighters.get_mut(&guard).and_then(|f| f.mind.as_mut()) {
             (m.foe, m.last, m.seen) = (Some(foe), Some(at), h.tick());
+        }
+    }
+
+    /// Guards who were sent for and have lost sight of them hear now and then where they were last seen.
+    fn brief_again(&mut self, h: &Here) {
+        if h.tick().0 / SECOND % BRIEFED == 0 {
+            let all: Vec<_> = self.fighters.iter().filter_map(|(w, f)| if let Of::Post(i) = f.mind.as_ref()?.of { Some((*w, i)) } else { None }).collect();
+            all.into_iter().for_each(|(w, i)| self.briefed(h, w, i));
         }
     }
 

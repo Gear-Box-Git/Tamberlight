@@ -112,6 +112,21 @@ static func area(a: Dictionary) -> String:
 	return "%s. %s" % [a["name"], THREAT.get(a["threat"], "")]
 
 
+## What to say when somebody's record changes: [words, tone], with no words for nothing new. Breaking out,
+## time served and what came of a stop have words of their own.
+static func record_news(was: Dictionary, now: Dictionary) -> Array:
+	if was.is_empty():
+		return ["You are wanted, %s on your head" % UiWords.number(now["bounty"]), "danger"] if now["wanted"] else ["", ""]
+	var known: Array = was["crimes"].map(func(c: Dictionary) -> int: return c["id"])
+	var new: Array = now["crimes"].filter(func(c: Dictionary) -> bool: return not c["id"] in known and not c["crime"] in ["PrisonBreak", "Smuggling", "FleeingAStop"])
+	if new.is_empty():
+		return ["", ""]
+	var what := "Reported for %s. " % crime(new[-1]["crime"]).to_lower()
+	if now["wanted"]:
+		return [what + "You are wanted, %s on your head" % UiWords.number(now["bounty"]), "danger"]
+	return [what + "You owe %s in fines" % UiWords.number(now["fines"]), "attention"]
+
+
 static func law(r: Dictionary) -> String:
 	if r.is_empty():
 		return ""

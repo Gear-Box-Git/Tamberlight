@@ -246,6 +246,25 @@ fn guards_come_for_an_outlaw_at_corrin_after_the_time_the_law_says_and_take_them
 }
 
 #[test]
+fn guards_who_were_sent_for_find_an_outlaw_on_the_far_side_of_the_ship() {
+    let mut p = Play::three();
+    let far = scene()[0].place.spawn("hangar").unwrap();
+    p.g.move_person(ANN, scene()[0].out(far.at, far.rot()));
+    p.charge(ANN, Crime::Murder, "corrin", 1);
+    p.rest(2.0);
+    p.later(300);
+    let whole = |p: &Play| p.g.fighting().unwrap().fighter(ANN).is_some_and(|f| f.body.is_up()) && !p.heard(ANN).any(|e| matches!(e, FightEvent::Stung { .. }));
+    for _ in 0..90 {
+        p.rest(1.0);
+        if !whole(&p) {
+            return;
+        }
+    }
+    let guards: Vec<_> = p.g.fighting().unwrap().people().into_iter().filter(|x| x.2 == "guard").map(|x| scene()[0].pose.rot.inverse() * (x.3.pos - scene()[0].pose.pos)).collect();
+    panic!("nobody came for her: {guards:?}");
+}
+
+#[test]
 fn a_lockdown_calls_up_every_marshal_once() {
     let mut p = Play::three();
     p.marshal(CAT, 0);

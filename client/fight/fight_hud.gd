@@ -164,8 +164,13 @@ func _process(dt: float) -> void:
 	_scope.closeness = 0.0 if down or quiet else fight.scoped
 	if _scope.closeness > 0.0:
 		_scope.off = _wander()
-	_mine.visible = not fight.prison.is_empty() and not quiet
-	if _mine.visible:
+	var wanted: bool = fight.prison.is_empty() and fight.record.get("wanted", false)
+	_mine.visible = (not fight.prison.is_empty() or wanted) and not quiet
+	if _mine.visible and wanted:
+		_mine.text = "Wanted. %s on your head" % UiWords.number(fight.record["bounty"])
+		UiHudDraw.fold(_mine, size.x * 0.36, UiStyle.SIZE_BODY)
+		_middle(_mine, size, size.y - 71 - _mine.get_combined_minimum_size().y)
+	elif _mine.visible:
 		var p := fight.prison
 		_mine.text = "Hale mine, block %s. %s left. Your block has dug %s kg" % [["A", "B", "C", "D"][p["block"]], FightWords.minutes(p["left"]), UiWords.number(p["dug"][p["block"]] / 1000.0)]
 		_mine.text += "\n" + MineWatch.advice(p)

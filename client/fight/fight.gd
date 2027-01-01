@@ -586,6 +586,9 @@ func _on_event(event: Dictionary) -> void:
 		"Range":
 			_to_range(-1 if e["lane"] == null else int(e["lane"]))
 		"Record":
+			var news := FightWords.record_news(record, e)
+			if news[0] != "":
+				ui.state.notice.emit(news[0], news[1])
 			record = e
 			if not e["on_shift"]:
 				# Nothing more is said of these to someone off duty.
