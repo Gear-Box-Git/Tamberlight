@@ -186,8 +186,10 @@ func _grit(way: Vector3) -> CPUParticles3D:
 ## An arc round the middle of the view on the side of whoever is about to find the player. It grows
 ## as they grow sure, and is red once they run after them.
 func draw(on_top: Control, centre: Vector2) -> void:
+	if how <= 0.0 or not _entities.people.has(by):
+		return
 	var camera := get_viewport().get_camera_3d()
-	if how <= 0.0 or camera == null or not _entities.people.has(by):
+	if camera == null:
 		return
 	var way: Vector3 = (_entities.people[by].global_position - camera.global_position) * camera.global_basis.orthonormalized()
 	var angle := atan2(way.x, -way.z) - PI / 2

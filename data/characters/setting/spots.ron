@@ -121,10 +121,10 @@
         (near: Place("harrow_breakers"), at: (-23.4, 0.00, 13.8), yaw: -180.0),
     ],
     "hale_prison/gatehouse": [
-        (near: Place("hale_prison"), at: (2.0, 0.00, 0.0), yaw: 22.0),
-        (near: Place("hale_prison"), at: (1.6, 0.00, -1.0), yaw: -158.0),
-        (near: Place("hale_prison"), at: (6.4, 0.00, 1.0), yaw: 77.0),
-        (near: Place("hale_prison"), at: (-1.2, 0.00, 3.2), yaw: -45.0),
+        (near: Place("hale_prison"), at: (-52.6, 0.00, -0.4), yaw: 90.0),
+        (near: Place("hale_prison"), at: (-52.4, 0.00, -1.9), yaw: 110.0),
+        (near: Place("hale_prison"), at: (-54.6, 0.00, -2.6), yaw: 150.0),
+        (near: Place("hale_prison"), at: (-53.2, 0.00, 2.4), yaw: 20.0),
     ],
     "sill_camp/clinic": [
         (near: Place("harrow_ice_rig"), at: (-14.0, 8.00, -9.3), yaw: 90.0),

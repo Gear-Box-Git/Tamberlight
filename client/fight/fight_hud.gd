@@ -161,7 +161,7 @@ func _show_gun(size: Vector2, on: bool) -> void:
 		return
 	var h := fight.hands
 	_rounds.text = "Jammed" if h["jammed"] else ("Reloading" if h["reloading"] else "%d / %s" % [fight.loaded(), UiWords.number(h["spare"])])
-	var low: bool = fight.loaded() <= maxi(1, int(g["capacity"]) / 5)
+	var low: bool = fight.loaded() <= maxi(1, int(g.get("capacity", 1)) / 5)
 	_rounds.add_theme_color_override("font_color", UiStyle.danger() if h["jammed"] or fight.loaded() == 0 and not h["reloading"] else UiStyle.attention() if low and not h["reloading"] else UiStyle.TITLE)
 	var modes: Array = fight.spec().get("modes", [])
 	var words: String = FightWords.MODES.get(modes[g["mode"]], "") if modes.size() > g["mode"] else ""
