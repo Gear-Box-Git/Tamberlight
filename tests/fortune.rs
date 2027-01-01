@@ -32,6 +32,8 @@ struct Sim {
     bought: Option<(ItemId, &'static str)>,
     /// Comes in on her legs instead of the lift engines.
     slides: bool,
+    /// Brings herself in with \"Land for me\".
+    auto: bool,
 }
 
 fn open(disk: &MemoryStorage) -> Game<MemoryStorage> {
@@ -48,7 +50,7 @@ impl Sim {
     fn new() -> Self {
         let disk = MemoryStorage::new();
         let game = open(&disk);
-        Self { game, world: World::tamber(), now: 0, pilot: Pilot::default(), wire: Wire::new(Quality::GOOD, 1), seq: 0, held: HashMap::new(), news: vec![], refused: vec![], faults: vec![], falling: 0, bought: None, slides: false }
+        Self { game, world: World::tamber(), now: 0, pilot: Pilot::default(), wire: Wire::new(Quality::GOOD, 1), seq: 0, held: HashMap::new(), news: vec![], refused: vec![], faults: vec![], falling: 0, bought: None, slides: false, auto: false }
     }
 
     fn item(&self) -> ItemId {
@@ -390,6 +392,17 @@ impl Sim {
         let pad = self.news.iter().find_map(|e| if let GameEvent::Tower { line: TowerLine::Cleared { pad }, .. } = e { Some(*pad) } else { None }).ok_or_else(|| format!("no pad: {:?}", self.news))?;
         let i = scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar").nth(pad.into()).unwrap().0;
         let start = self.now;
+        while self.auto && !self.ship().is_down() {
+            if self.now > start + 30 * 900 {
+                return Err(format!("still up at {:.0}: {}", self.by_hangar(i).0, self.state()));
+            }
+            self.fly(1.0, PilotInput { mode: FlightMode::Air, assists: Assists { autoland: true, ..Default::default() }, gear_down: true, ..Default::default() });
+        }
+        if self.auto {
+            self.fly(3.0, PilotInput { gear_down: true, ..Default::default() });
+            let (at, hull) = (self.by_hangar(i).0, self.ship().hull);
+            return if at.y < 8.0 && at.length() < 25.0 && hull == 1.0 { Ok(()) } else { Err(format!("landed at {at:.1}, hull {hull:.2}")) };
+        }
         while self.now < start + 30 * 900 {
             let at = self.by_hangar(i).0;
             // Well out in front first, then along the middle, then down on to the floor.
@@ -629,7 +642,7 @@ fn the_landing_computer_brings_a_ship_into_the_hangar() {
 fn every_ship_for_sale_flies_to_vantry_and_home() {
     let all: Vec<_> = tl_market::ships::ships();
     std::thread::scope(|t| {
-        for row in &all {
+        for (row, auto) in all.iter().flat_map(|row| [(row, false), (row, true)]) {
             t.spawn(move || {
                 let mut out = vec![];
                 let model: &'static str = tl_sim::cabin::SHIPS.iter().find(|m| **m == row.model).unwrap();
@@ -642,6 +655,7 @@ fn every_ship_for_sale_flies_to_vantry_and_home() {
                 let new = s.news.iter().rev().find_map(|e| if let GameEvent::Deal(DealNews::Ships { mine, .. }) = e { mine.iter().find(|m| m.in_store).map(|m| m.ship) } else { None }).unwrap();
                 s.listen(Action::Deal(DealAsk::BringShip { ship: new })).unwrap();
                 s.bought = Some((new, model));
+                s.auto = auto;
                 s.wait(2.0);
                 let tank = s.ship_spec().fuel_capacity;
                 out.push(format!("{model}: tank {tank:.0}, has {:.0}", s.ship().fuel));
@@ -657,8 +671,8 @@ fn every_ship_for_sale_flies_to_vantry_and_home() {
                     out.push(format!("home {:.0} s, fuel left {:.0} %, hull {:.2}", s.secs() - l.from, 100.0 * s.ship().fuel / tank, s.ship().hull));
                     Ok(())
                 };
-                if let Err(e) = go() { panic!("{model}: {e}"); }
-                println!("NEW {}", out.join("; "));
+                if let Err(e) = go() { panic!("{model}, landing herself {auto}: {e}"); }
+                println!("NEW landing herself {auto}, {}", out.join("; "));
             });
         }
     });
