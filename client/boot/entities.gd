@@ -176,6 +176,7 @@ func _person(id: int) -> void:
 	people[id] = rig
 	var body := body_of(id)
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
+	rig.set_manner(id, Manners.Doing.NOTHING)
 	PersonFace.wear(rig, body, id)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))

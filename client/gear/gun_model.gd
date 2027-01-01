@@ -13,7 +13,7 @@ const SEGMENT := 0.04
 ## How far a stock can go behind the eye before it is in the shoulder.
 const EYE_TO_SHOULDER := 0.15
 ## How far to the right of the eye a stock is really held, so that it lies along the cheek and ends on the shoulder.
-const BESIDE_CHEEK := 0.034
+const BESIDE_CHEEK := 0.044
 ## The same from a helmet, which the stock goes under.
 const UNDER_HELMET := Vector2(0.13, -0.10)
 ## Pistols have deep frames, so a replacement handle is made deeper to wrap round them.
