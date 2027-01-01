@@ -19,14 +19,14 @@ const MEASURED: [(&str, f64); 18] = [
     ("medical_fall_on_pad_four", 213.0),
     ("repair_four_leaks", 123.0),
     ("repair_sparks_in_the_street", 54.0),
-    ("repair_the_far_pad", 174.0),
+    ("repair_the_far_pad", 129.0),
     ("mining_first_glow", 315.0),
     ("mining_clean_breaks", 122.0),
     ("mining_rock_to_glass", 377.0),
     ("salvage_old_power_carts", 406.0),
     ("surveying_dark_lamps", 66.0),
-    ("fuel_skimming_thin_and_clean", 172.0),
-    ("fuel_skimming_a_breath_for_the_ring", 119.0),
+    ("fuel_skimming_thin_and_clean", 182.0),
+    ("fuel_skimming_a_breath_for_the_ring", 129.0),
 ];
 
 // Minutes a person takes.
@@ -73,6 +73,8 @@ fn deed(verb: Verb, target: &str, n: u32) -> f64 {
         Verb::SlipPast => 0.2 * each,
         // Climbing to the layer and holding still at its markers, by the kilogram.
         Verb::Scoop => 1.0 + 0.005 * each,
+        // Standing in the hangar while it runs across by itself.
+        Verb::Pump => 0.5,
         // Flying up to something, or running to somebody.
         Verb::Reach => 1.5,
         Verb::Find => 1.0,
@@ -167,7 +169,7 @@ fn estimate(c: &Content, key: &str, d: &JobDef) -> Sum {
     }
     if across {
         s.minutes += BOARDING;
-        s.fuel = FUEL_FLIGHT;
+        s.fuel = FUEL_FLIGHT + if scoops { FUEL_SCOOP } else { 0 };
     } else if flies {
         s.minutes += TAKE_OFF;
         s.fuel = if scoops { FUEL_SCOOP } else { FUEL_LOCAL };

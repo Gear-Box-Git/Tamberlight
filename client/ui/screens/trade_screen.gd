@@ -11,6 +11,7 @@ const STALLS := "Sold by players"
 const WANTED := "Wanted by players"
 const KEPT := "Kept for you"
 const HOURS := 24
+const NO_SHOP := "Walk up to a shop in Corrin Ring or Vantry first."
 
 var group := ALL
 var chosen := "" ## key of the row
@@ -18,6 +19,7 @@ var count := 1
 var aboard := true
 var form := "" ## "stall" or "order" while one is being filled in
 var price := 0
+var _did := "" # the kind of the last request, as a refusal means something else for each
 
 
 func first_ask() -> void:
@@ -29,9 +31,19 @@ func shop() -> Dictionary:
 	return state.deals.get("shop", {})
 
 
+func ask(what: Variant) -> void:
+	if not waiting:
+		_did = str(what["type"]) if what is Dictionary else str(what)
+	super(what)
+
+
 func explain(words: String) -> String:
 	if words == UiWords.REFUSALS["TooFar"]:
-		return "Your ship has to stand on a pad here for that." if aboard and form == "" else "Walk up to a shop at Corrin Ring or Vantry first. Those at outposts are not open yet."
+		if _did == "Shift" or (_did == "Buy" and aboard):
+			return "Your ship has to stand on a pad here for that."
+		return NO_SHOP
+	if words == UiWords.REFUSALS["NotEnoughMoney"] and _did == "Sell":
+		return "The shop has run out of money."
 	if words == UiWords.REFUSALS["NoSpace"]:
 		return "There is no room for that many."
 	if words == UiWords.REFUSALS["NotAllowed"] and group == GEAR:
@@ -95,7 +107,7 @@ func owned(good: String) -> Array:
 func fill_lists() -> void:
 	_title.text = "Buy and sell"
 	var s := shop()
-	_sub.text = "%s, %s of each sale goes to the port" % [s["place"], UiWords.percent(s["tax"])] if not s.is_empty() else "Shop"
+	_sub.text = "%s, %s of each sale goes to the port" % [s["place"], UiWords.percent(s["tax"])] if not s.is_empty() else ""
 	for g: String in [ALL, MINE, GEAR, CARGO, STALLS, WANTED, KEPT]:
 		var n := listed(g).size()
 		if n > 0 or not g in [GEAR, CARGO, KEPT]:
@@ -123,7 +135,7 @@ func _nothing() -> String:
 	if waiting:
 		return "Asking the shop."
 	if shop().is_empty():
-		return answer if answer != "" else "Walk up to a shop at Corrin Ring or Vantry first. Those at outposts are not open yet."
+		return answer if answer != "" else NO_SHOP
 	match group:
 		MINE: return "You have no crates here or in your ship. Buy some, and look at what other places pay."
 		STALLS: return "Nobody has put crates up for sale here yet. Choose one of yours under \"%s\" to be the first." % MINE
@@ -184,7 +196,7 @@ func _money_or(v: Variant, otherwise: String) -> String:
 
 
 func _state_of(c: Dictionary) -> String:
-	var words := "Sound" if c["condition"] >= 0.995 else "%s left after knocks" % UiWords.percent(c["condition"])
+	var words := "Good condition" if c["condition"] >= 0.995 else "%s left after knocks" % UiWords.percent(c["condition"])
 	return words + (", in your ship" if c.get("aboard", false) else "")
 
 
@@ -199,8 +211,8 @@ func fill_detail() -> void:
 			_gear_facts(r)
 			_detail.add_child(UiKit.wrapped("Whoever buys it finds it in their own locker, with the maker's name still on it.", "Quiet"))
 			if form == "stall":
-				_price("Your price", r["worth"])
-				foot_button("Put it up for %s" % UiWords.number(price), func() -> void:
+				_price("Your price in credits", r["worth"])
+				foot_button("Put it up for %s" % UiWords.credits(price), func() -> void:
 					form = ""
 					ask({"type": "List", "item": r["item"], "price": price}))
 				foot_button("Never mind", _open_form.bind(""))
@@ -240,7 +252,7 @@ func fill_detail() -> void:
 			if mine.is_empty():
 				_foot.add_child(UiKit.wrapped("You have none of these standing here.", "Quiet"))
 			else:
-				foot_button("Hand one over for %s" % UiWords.number(r["price"]), ask.bind({"type": "Fill", "id": r["id"], "item": mine[0]["item"]}))
+				foot_button("Hand one over for %s" % UiWords.credits(r["price"]), ask.bind({"type": "Fill", "id": r["id"], "item": mine[0]["item"]}))
 
 
 func _good(r: Dictionary) -> void:
@@ -295,7 +307,7 @@ func _buy_buttons(r: Dictionary) -> void:
 		_count(costs.size())
 		var cost: int = costs[count - 1]
 		var short: bool = state.money != null and cost > state.money
-		foot_button("Buy %s for %s" % [UiWords.crates(count), UiWords.number(cost)],
+		foot_button("Buy %s for %s" % [UiWords.crates(count), UiWords.credits(cost)],
 			func() -> void: ask({"type": "Buy", "good": r["good"], "crates": count, "at_most": cost, "aboard": aboard}), short)
 		if short:
 			_foot.add_child(UiKit.wrapped("You do not have enough credits for that many.", "Quiet"))
@@ -313,7 +325,7 @@ func _sell_buttons(r: Dictionary, mine: Array) -> void:
 		_count(totals.size())
 		var total: int = totals[count - 1]
 		var items := mine.slice(0, count).map(func(c: Dictionary) -> String: return c["item"])
-		foot_button("Sell %s for %s" % [UiWords.crates(count), UiWords.number(total)],
+		foot_button("Sell %s for %s" % [UiWords.crates(count), UiWords.credits(total)],
 			func() -> void: ask({"type": "Sell", "items": items, "at_least": total}))
 	_shift_buttons(mine, "Load %s into my ship", "Put %s on the dock")
 	if mine.any(func(c: Dictionary) -> bool: return not c["aboard"]):
@@ -349,8 +361,8 @@ func _stall_form(r: Dictionary, mine: Array) -> void:
 	if here.is_empty():
 		_foot.add_child(UiKit.wrapped("Put the crate on the dock first.", "Quiet"))
 		return
-	_price("Your price", int(here[0]["worth"]) if here[0]["worth"] != null else r["price"])
-	foot_button("Put one up for %s" % UiWords.number(price), func() -> void:
+	_price("Your price in credits", int(here[0]["worth"]) if here[0]["worth"] != null else r["price"])
+	foot_button("Put one up for %s" % UiWords.credits(price), func() -> void:
 		form = ""
 		ask({"type": "List", "item": here[0]["item"], "price": price}))
 	foot_button("Never mind", _open_form.bind(""))
@@ -358,11 +370,13 @@ func _stall_form(r: Dictionary, mine: Array) -> void:
 
 func _order_form(r: Dictionary) -> void:
 	_count(24)
-	_price("Pay for each", r["buy"][0] if not r["buy"].is_empty() else r["price"])
+	_price("Credits for each", r["buy"][0] if not r["buy"].is_empty() else r["price"])
 	_foot.add_child(UiKit.wrapped("The money is set aside now. What nobody fills in %d hours comes back to you." % HOURS, "Quiet"))
 	var total := price * count
-	foot_button("Ask for %s, %s credits in all" % [UiWords.crates(count), UiWords.number(total)], func() -> void:
+	var short: bool = state.money != null and total > state.money
+	foot_button("Ask for %s, %s in all" % [UiWords.crates(count), UiWords.credits(total)], func() -> void:
 		form = ""
-		ask({"type": "Order", "good": r["kind"], "price": price, "crates": count, "hours": HOURS}),
-		state.money != null and total > state.money)
+		ask({"type": "Order", "good": r["kind"], "price": price, "crates": count, "hours": HOURS}), short)
+	if short:
+		_foot.add_child(UiKit.wrapped("You do not have enough credits for that many.", "Quiet"))
 	foot_button("Never mind", _open_form.bind(""))
