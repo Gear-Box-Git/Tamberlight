@@ -68,8 +68,11 @@ def solid(p, b):
     p.collide((2 * b.x + 2 * t, 0.5, 2 * b.z), (0, b.h + 0.25, 0))
     for s in (-1, 1):
         p.collide((t, b.h, 2 * b.z), (s * (b.x + t / 2), b.h / 2, 0))
-        a, c = w, b.x
-        p.collide((c - a, b.h, t), (s * (a + c) / 2, b.h / 2, b.z + t / 2))
+        # thin beside the lift, whose car stands close behind the wall
+        a, c, e, top = w, b.x, concourse.CAR_W / 2 + 0.15, concourse.CAR_H + 0.2
+        p.collide((c - e, b.h, t), (s * (e + c) / 2, b.h / 2, b.z + t / 2))
+        p.collide((e - a, top, 0.34), (s * (a + e) / 2, top / 2, b.z + 0.17))
+        p.collide((e - a, b.h - top, t), (s * (a + e) / 2, (b.h + top) / 2, b.z + t / 2))
         if b.x - b.door_w > 0.05:
             p.collide((b.x - b.door_w, b.h, 0.4), (s * (b.x + b.door_w) / 2, b.h / 2, -b.z - 0.2))
         p.collide((b.jamb - b.door_w, b.h, 0.3), (s * (b.jamb + b.door_w) / 2, b.h / 2, b.front + 0.15))

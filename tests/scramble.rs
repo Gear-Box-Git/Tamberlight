@@ -572,6 +572,36 @@ fn every_lift_to_the_arrivals_hall_carries_six_there_and_each_to_their_own_hanga
     }
 }
 
+/// Two who stand close behind a lift's door do not keep it from leaving. It does not shut on someone in the doorway.
+#[test]
+fn riders_close_behind_the_door_do_not_keep_a_lift_waiting() {
+    let mut g = open(false);
+    (0..2).for_each(|i| { g.join(account(i), &format!("Bot {i}")).unwrap(); });
+    g.step(|_, _| Control::None);
+    let from = tl_sim::ride::cars().iter().find(|c| c.station == tl_world::body::CORRIN && c.pad.is_none()).unwrap();
+    let target = g.building_at(from.built).unwrap();
+    for (n, (z, leaves)) in [(1.265, false), (1.265 - 0.35, true)].into_iter().enumerate() { // the leaves slide 1.265 m from the middle of the car
+        let spot = |x: f64, z: f64| Pose { pos: from.floor.pos + from.floor.rot * DVec3::new(x, 0.0, z), ..from.floor };
+        let (at, beside) = (spot(-0.35, z), spot(0.35, 1.265 - 0.35));
+        let mut ask = |g: &mut Game<MemoryStorage>, k: u128, point: &str| {
+            g.move_person(account(0), from.floor);
+            g.request(account(0), TxId(900 + 10 * n as u128 + k), Action::Interact { target, point: point.into() }).unwrap();
+        };
+        if n == 0 {
+            ask(&mut g, 0, &from.door);
+            (0..3 * SECOND).for_each(|_| g.step(|_, _| Control::None));
+        }
+        ask(&mut g, 1, &from.run);
+        g.move_person(account(0), at);
+        g.move_person(account(1), beside);
+        (0..25 * SECOND).for_each(|_| g.step(|_, _| Control::None));
+        for (who, at) in [(0, at), (1, beside)] {
+            let Some((_, Some(Own::Person { state, .. }))) = g.own_view(account(who)) else { panic!("seated") };
+            assert_eq!(state.pos.distance(at.pos) > 20.0, leaves, "rider {who}, the first {z} m from the middle of the car, is {:.2?} from there", state.pos - at.pos);
+        }
+    }
+}
+
 /// Six riders in different corners go to the far end of every other lift and back, and stay on it.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "takes minutes unoptimised: the nightly release run does it")]
