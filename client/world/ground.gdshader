@@ -165,6 +165,10 @@ void fragment() {
 	layers *= 1.0 - 0.5 * steep * (0.4 + 0.6 * broken) * (1.0 - smoothstep(0.05, 0.6 + far * 0.002, big.y)) * block_fade;
 	layers *= 1.0 - 0.4 * steep * (1.0 - smoothstep(0.03, 0.25 + far * 0.002, chip.y)) * chip_fade;
 
+	// Measured out here, or the wrong size of picture shows along the salt's edge.
+	vec2 plate_x = dFdx(flat_at.xy) / 9.0;
+	vec2 plate_y = dFdy(flat_at.xy) / 9.0;
+
 	// Stone up close: from the side on walls, from above on ledges.
 	vec3 stone_slope = vec3(0.0);
 	float close_fade = 1.0 - smoothstep(200.0, 260.0, far);
@@ -190,6 +194,15 @@ void fragment() {
 		layers *= 1.0 + 1.8 * c.r;
 	}
 	vec4 soft = close_up(loose_close, flat_at.xy, small, large);
+	if (layered > 0.9) {
+		// Oru's wind ripples come and go, or the whole moon looks like corduroy.
+		soft *= mix(0.3, 1.0, smoothstep(0.38, 0.60, wide.r));
+		// Salt has none: it dries into plates a stride across, pushed up where they meet.
+		if (COLOR.g > 0.02) {
+			vec4 plates = (textureGrad(rock_close, flat_at.xy / 9.0, plate_x, plate_y) - vec4(0.5, 0.5, 0.502, 0.502)) * (1.0 - smoothstep(60.0, 260.0, far));
+			soft = mix(soft, vec4(plates.r * 0.45, plates.g, -0.7 * plates.ba), smoothstep(0.2, 0.7, COLOR.g));
+		}
+	}
 	// Sand lies in the low places between the stones.
 	rock = clamp(rock + (0.35 - abs(rock - 0.5)) * soft.g * step(0.15, rock) * step(rock, 0.85), 0.0, 1.0);
 
@@ -225,6 +238,8 @@ void fragment() {
 		vec4 dots = rubble(flat_at.xy, 7.0, off, 3.0, field, pixel);
 		vec4 more = rubble(flat_at.xy + 3.7, 19.0, off, 11.0, field, pixel);
 		dots = more.x + more.y > dots.x + dots.y ? more : dots;
+		// None lies on a cliff, where the dots would be drawn out into long streaks.
+		dots *= smoothstep(0.84, 0.93, flatness);
 		color = mix(color, mix(rock_mid, sand, 0.3), dots.x * 0.7);
 		dome = dots.zw;
 		color *= 1.0 - 0.55 * dots.y * smoothstep(-0.02, 0.10, dot(sun, up));
