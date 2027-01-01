@@ -45,7 +45,16 @@ def plan(wreck):
     holes = DOORS+BELLY+[LOCK]+([BREACH] if wreck else [])
     c = [HULL.cq(k) for k in range(6)]
     qs = [c[0]+(c[1])*f for f in (1/3, 2/3)]+[(c[2]+c[3])/2, c[3]+(c[4]-c[3])/3, c[3]+(c[4]-c[3])*2/3, (c[4]+c[5])/2]
-    return O.Plating(HULL, 0, LENGTH, qs, (7, 15), holes, seed=171, tooth=2.6)
+    return square_ends(O.Plating(HULL, 0, LENGTH, qs, (7, 15), holes, seed=171, tooth=2.6))
+
+
+def square_ends(pl):
+    """A saw joint only where both plates have it. Where an opening cut one of the two, the other ends square, or a notch shows the frame."""
+    key = lambda c, s: (round(s, 5), round(c[2], 5), round(c[3], 5))
+    low = {key(c, c[1]) for c in pl.cells if c[6]}               # toothed upper ends, by where they are
+    high = {key(c, c[0]) for c in pl.cells if c[5]}              # toothed lower ends
+    pl.cells = [(*c[:5], c[5] and key(c, c[0]) in low, c[6] and key(c, c[1]) in high) for c in pl.cells]
+    return pl
 
 
 def sign(ship, y, z, w, h, port, mesh, mat="armourdark"):
