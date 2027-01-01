@@ -3,6 +3,9 @@
 //! The promise: killing the server at any moment loses or duplicates nothing. Every batch is one
 //! SQLite transaction, flushed to disk before [`Storage::commit`] returns. That covers a power cut
 //! too, as far as the disk is honest about having flushed.
+//!
+//! A flush can take seconds on a busy machine. The server therefore keeps this in a `tl_ledger::Behind`, which
+//! writes in a second thread, and tells players that something is done only once it is flushed.
 
 mod file;
 
@@ -24,6 +27,8 @@ pub struct SqliteStore {
     /// `None` after a failed commit, until the next call opens the file again.
     conn: Option<Connection>,
     path: PathBuf,
+    /// For tests: how much longer each commit takes, as on a slow disk.
+    pub slowed: std::time::Duration,
     // Last, so that the file is closed before the lock goes.
     _lock: file::Lock,
 }
@@ -37,7 +42,7 @@ impl SqliteStore {
         if !path.exists() {
             file::create(&path, |c| c.pragma_update(None, "application_id", file::APPLICATION_ID))?;
         }
-        let mut store = Self { conn: None, path, _lock: lock };
+        let mut store = Self { conn: None, path, slowed: std::time::Duration::ZERO, _lock: lock };
         store.conn()?;
         Ok(store)
     }
@@ -242,6 +247,7 @@ impl SqliteStore {
 
 impl Storage for SqliteStore {
     fn commit(&mut self, batch: &Batch) -> Result<Outcome, StorageError> {
+        std::thread::sleep(self.slowed);
         self.write(|c| save(c, batch))
     }
 
@@ -279,6 +285,10 @@ impl Storage for SqliteStore {
                 .query_map([id(owner.0)], |r| Ok(DayTotal { day: r.get(0)?, what: r.get(1)?, came: r.get(2)?, went: r.get(3)?, changes: r.get(4)? }))?
                 .collect()
         })
+    }
+
+    fn each_tx(&mut self, f: &mut dyn FnMut(TxId)) -> Result<(), StorageError> {
+        self.read(|c| c.prepare_cached("SELECT id FROM tx")?.query_map([], |r| r.get(0))?.try_for_each(|r| r.map(|id| f(TxId(u128::from_be_bytes(id))))))
     }
 
     fn history(&mut self, owner: AccountId, limit: usize) -> Result<Vec<TxRecord>, StorageError> {

@@ -101,8 +101,18 @@ fn warders_walk_rounds_that_change() {
 #[test]
 fn a_warder_sees_runs_and_brings_back() {
     let (mut g, _) = locked_up(1_000_000, "cell_1");
-    let (p, way, _) = warders(&g)[0];
-    put(&mut g, (p + way.with_y(0.0).normalize() * 4.0).with_y(-14.95));
+    // Once the warder looks along a tunnel, and not at the rock beside it, where she would fall through the world.
+    let front = (0..600).find_map(|_| {
+        rest(&mut g, 1);
+        let (p, way, _) = warders(&g)[0];
+        let floor = |far: f64| {
+            let at = (p + way.with_y(0.0).normalize() * far).with_y(-14.95);
+            let under = tl_sim::ground_under(&g.world, &built().out(at, DQuat::IDENTITY), g.tick());
+            under.is_some_and(|f| (-0.3..0.6).contains(&f.height)).then_some(at)
+        };
+        floor(1.5).and(floor(3.0)).and(floor(5.0)).and(floor(4.0))
+    });
+    put(&mut g, front.expect("a warder looks along a tunnel"));
     let mut told = Vec::new();
     for _ in 0..30 {
         rest(&mut g, 15);

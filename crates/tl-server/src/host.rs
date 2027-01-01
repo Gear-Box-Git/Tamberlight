@@ -2,10 +2,10 @@ use crate::{
     cluster::{Cluster, Strangers},
     game::{Game, Start},
     preview::Preview,
-    save::{claim, Kind},
+    save::{claim, Kind, KIND_PERSON},
 };
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet, VecDeque},
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -16,7 +16,8 @@ use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_market::MarketSpec;
 use tl_match::{Limits, ShardId};
-use tl_net::{Identity, RefuseReason, Server, ServerEvent, ServerOptions};
+use tl_ledger::{Behind, Storage as _};
+use tl_net::{Identity, RefuseReason, RequestId, Server, ServerEvent, ServerOptions};
 use tl_store::SqliteStore;
 
 pub struct HostOptions {
@@ -36,12 +37,46 @@ pub struct HostOptions {
     pub kind: Kind,
     /// Days that every trade is kept in detail, `None` for ever. See `Game::history_days`.
     pub history_days: Option<u32>,
+    /// For tests: how much longer each save takes, as on a slow disk.
+    pub slow_disk: Duration,
+}
+
+/// What the save of a running server is kept in.
+pub type Disk = Behind<SqliteStore>;
+
+/// Answers that are held back until what they tell of is on the disk. Whoever gets none, because the server
+/// stopped first, asks again and is served once.
+struct Held<I>(VecDeque<(Answer<I>, Vec<u64>)>);
+
+/// Who asked, which question it was, and what came of it.
+type Answer<I> = (AccountId, I, Result<(), Refusal>);
+
+impl<I> Held<I> {
+    /// `before` and `after` are what `Cluster::queued` was around the request. Gives back the answer if it can go at once.
+    fn add(&mut self, answer: Answer<I>, before: &[u64], after: Vec<u64>) -> Option<Answer<I>> {
+        // Something done again changes nothing, but the first time may not be on the disk yet.
+        let again = || answer.2.is_ok() && self.0.iter().any(|h| h.0.0 == answer.0);
+        if before == after && !again() {
+            return Some(answer);
+        }
+        self.0.push_back((answer, after));
+        None
+    }
+    /// The answers whose time has come, in order.
+    fn ready(&mut self, written: &[u64]) -> Vec<Answer<I>> {
+        let mut out = Vec::new();
+        while let Some((answer, _)) = self.0.pop_front_if(|h| h.1.iter().zip(written).all(|(at, w)| w >= at)) {
+            out.push(answer);
+        }
+        out
+    }
 }
 
 /// A game that is online.
 pub struct Host {
-    games: Cluster<SqliteStore>,
+    games: Cluster<Disk>,
     net: Server,
+    held: Held<RequestId>,
     online: HashSet<AccountId>,
     /// Print who comes and goes, for the person at the window.
     pub tell: bool,
@@ -78,11 +113,15 @@ fn save_file(folder: &Path, n: usize) -> PathBuf {
     folder.join(if n == 0 { "world.tlsave".into() } else { format!("world-{}.tlsave", n + 1) })
 }
 
-fn open(options: &HostOptions, n: usize, now: u64) -> Result<Game<SqliteStore>, String> {
+fn open(options: &HostOptions, n: usize, now: u64) -> Result<Game<Disk>, String> {
     let testing = options.kind == Kind::Test;
     // The save is opened first: its lock is what stops a second server on one folder.
     let mut store = SqliteStore::open(save_file(&options.folder, n)).map_err(|e| e.to_string())?;
     claim(&mut store, options.kind)?;
+    store.slowed = options.slow_disk;
+    let mut store = Behind::new(store).map_err(|e| e.to_string())?;
+    // Read at every join. The first must not wait for the disk either.
+    store.records(KIND_PERSON).map_err(|e| e.to_string())?;
     let content = Content::load(&options.data).map_err(|e| e.0)?;
     let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, now)?;
     game.start = options.start;
@@ -136,11 +175,11 @@ impl Host {
         let net = ServerOptions { bind: options.bind, identity, max_connections: options.players * shards * 2 + 16 };
         let net = Server::start(net).map_err(|e| format!("{}: {e}", options.bind))?;
         net.finished(games.tick());
-        Ok(Self { games, net, online: HashSet::new(), tell: false, names: HashMap::new() })
+        Ok(Self { games, net, held: Held(VecDeque::new()), online: HashSet::new(), tell: false, names: HashMap::new() })
     }
 
     /// The only copy of the system, or the first of them.
-    pub fn game(&mut self) -> &mut Game<SqliteStore> {
+    pub fn game(&mut self) -> &mut Game<Disk> {
         self.games.game_mut(ShardId(0)).expect("there is always one")
     }
 
@@ -151,6 +190,7 @@ impl Host {
     /// One tick: what players asked for, then the world, then what they see.
     pub fn tick(&mut self) {
         self.games.set_now(unix_now());
+        self.answer();
         while let Some(event) = self.net.poll() {
             match event {
                 ServerEvent::Join { account, conn, name } => {
@@ -180,9 +220,12 @@ impl Host {
                     self.games.leave(account, on_purpose);
                 }
                 ServerEvent::Request { account, id, tx, action } => {
+                    let before = self.games.queued();
                     let result = self.games.request(account, tx, action);
                     self.deliver();
-                    self.net.reply(account, id, result);
+                    if let Some((account, id, result)) = self.held.add((account, id, result), &before, self.games.queued()) {
+                        self.net.reply(account, id, result);
+                    }
                     // They connect again by themselves, to a world that is new to them.
                     for who in self.games.take_moved() {
                         self.net.refuse(who, RefuseReason::Restarting);
@@ -203,6 +246,7 @@ impl Host {
         let tick = self.games.tick();
         self.net.finished(tick);
         self.deliver();
+        self.answer();
         let (speaking, new) = self.net.speaking();
         if new || tick.0.is_multiple_of(HEARING_EVERY) {
             let mut hearing = HashMap::new();
@@ -230,6 +274,13 @@ impl Host {
         if self.tell {
             // Nobody may be reading it any more, and the world goes on without them.
             let _ = writeln!(std::io::stdout(), "{what}");
+        }
+    }
+
+    /// Tells players that what they asked for is done, once it would survive a power cut.
+    fn answer(&mut self) {
+        for (who, id, result) in self.held.ready(&self.games.written()) {
+            self.net.reply(who, id, result);
         }
     }
 
@@ -270,6 +321,35 @@ impl Host {
 
     pub fn stop(mut self) {
         self.games.save();
+        if let Err(e) = self.games.flush() {
+            eprintln!("the world could not be saved at the end: {e}");
+        }
+        self.answer();
         self.net.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn done_is_only_said_of_what_is_on_the_disk() {
+        let (ann, bob) = (AccountId(1), AccountId(2));
+        let mut held = Held(VecDeque::new());
+        // Looking around costs nothing and waits for nothing.
+        assert!(held.add((bob, 1, Ok(())), &[4, 4], vec![4, 4]).is_some());
+        // Ann buys something, and then it is sent again after she lost the connection.
+        assert!(held.add((ann, 2, Ok(())), &[4, 4], vec![5, 4]).is_none());
+        assert!(held.add((ann, 3, Ok(())), &[5, 4], vec![5, 4]).is_none());
+        // Nobody waits to hear of what did not happen.
+        assert!(held.add((ann, 4, Err(Refusal::Busy)), &[5, 4], vec![5, 4]).is_some());
+        // Bob moves to the other copy of the world, and both disks have to know.
+        assert!(held.add((bob, 5, Ok(())), &[5, 4], vec![6, 5]).is_none());
+        let mut ids = |written: [u64; 2]| held.ready(&written).iter().map(|a| a.1).collect::<Vec<_>>();
+        assert_eq!(ids([4, 4]), [0; 0]);
+        assert_eq!(ids([5, 4]), [2, 3]);
+        assert_eq!(ids([6, 4]), [0; 0]);
+        assert_eq!(ids([6, 5]), [5]);
     }
 }

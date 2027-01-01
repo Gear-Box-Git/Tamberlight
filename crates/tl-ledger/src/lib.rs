@@ -6,12 +6,14 @@
 //!
 //! Money here is in-game credits only. Nothing in this crate touches real payments.
 
+mod behind;
 pub mod conformance;
 mod ledger;
 pub mod parcel;
 mod storage;
 mod types;
 
+pub use behind::Behind;
 pub use ledger::{Audit, Ledger, LedgerError};
 pub use storage::{digest, Applied, Batch, DayTotal, DayTotals, Fault, MemoryStorage, Outcome, RecordChange, Storage, StorageError, TxRecord};
 pub use types::{derive_id, npc_account, Asset, Entry, Holder, ParseError, Place, AWAY, MINT, SCRAP};

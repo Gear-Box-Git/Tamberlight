@@ -97,6 +97,8 @@ pub struct Client {
     stop: watch::Sender<bool>,
     thread: Option<JoinHandle<()>>,
     inputs: VecDeque<InputFrame>,
+    /// When the last of them went out.
+    sent: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -119,6 +121,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// More unanswered requests than this and new ones are refused at once.
 const MAX_PENDING: usize = 64;
+
+/// Without any input for this long, the client shows that it is still there.
+const KNOCK: Duration = Duration::from_millis(100);
 
 /// Shared by both ends. A silent connection counts as lost after six seconds.
 pub(crate) fn transport() -> TransportConfig {
@@ -160,11 +165,12 @@ impl Client {
         let (stop, stopped) = watch::channel(false);
         let worker = Worker { options, config, session: rand::random(), shared: shared.clone(), messages: msg_tx, snapshots: snap_tx, voices: voice_tx, stopped };
         let thread = std::thread::Builder::new().name("tl-net".into()).spawn(move || runtime.block_on(worker.run()))?;
-        Ok(Self { shared, messages, snapshots, voices, stop, thread: Some(thread), inputs: VecDeque::new() })
+        Ok(Self { shared, messages, snapshots, voices, stop, thread: Some(thread), inputs: VecDeque::new(), sent: None })
     }
 
     /// Next thing that happened, or `None` if nothing is waiting. Call until `None`.
     pub fn poll(&mut self) -> Option<ClientEvent> {
+        self.knock();
         self.messages.try_recv().or_else(|_| self.snapshots.try_recv()).ok()
     }
 
@@ -177,8 +183,20 @@ impl Client {
             self.inputs.pop_front();
         }
         self.inputs.push_back(input);
+        self.sent = Some(Instant::now());
         if let Some(link) = &*lock(&self.shared.link) {
             let _ = link.send_datagram(encode(&Vec::from_iter(self.inputs.iter().cloned())).into());
+        }
+    }
+
+    /// While [`crate::InputClock`] waits for a silent server, no inputs go out. A server that was started again
+    /// says that it knows nothing of us only when it hears from us, so something has to.
+    fn knock(&mut self) {
+        if self.sent.is_some_and(|t| t.elapsed() > KNOCK) {
+            self.sent = Some(Instant::now());
+            if let Some(link) = &*lock(&self.shared.link) {
+                let _ = link.send_datagram(encode(&Vec::<InputFrame>::new()).into());
+            }
         }
     }
 

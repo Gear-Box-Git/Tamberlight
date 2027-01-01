@@ -32,7 +32,7 @@ The clients ran on the same four cores as the server, over a connection inside t
 
 With ship combat on and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.4 processors. Combat news comes to about 54 kbit/s and 74 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
 
-Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds.
+Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds. The disk's part of it is done by a second thread (`tl_ledger::Behind`), so a disk that takes seconds holds nobody up: see `tests/cluster.rs` and, with the real program, `tests/online.rs`.
 
 `load long close 22 36000` plays ten hours as fast as it can. On the combat branch, before it was merged, 22 fighting ships held 21.5 MB at the start, 22.1 after an hour and 22.4 at the end. That run has no network, jobs or trading.
 
@@ -127,5 +127,7 @@ Still missing:
 - A player who has a base cannot move at all, so their friends have to come to them.
 
 Single player has one copy and uses none of this.
+
+What two copies do is in two files, so a copy must wait with `Game::flush` for what it builds on to be on the other's disk (`Cluster::hand_over`, paying into a company). On a slow disk that wait is felt by everyone. It only happens when somebody moves or money does.
 
 A feature that saves its own records about a player must add their kind to one of the lists at the top of `travel.rs`, or refuse to leave in `Game::may_leave`. `tests/moving.rs` moves a player with every preview on.

@@ -2,11 +2,14 @@
 import glob
 import json
 import math
+import re
 import unittest
 from collections import defaultdict
 from unittest import mock
 
 import numpy as np
+from scipy.ndimage import label
+from scipy.spatial.transform import Rotation
 
 from . import faults
 from .kit.mesh import Mesh, ry
@@ -266,6 +269,33 @@ class Edges(unittest.TestCase):
         for c in p.moving.call_args_list:
             at, run = c.args[3], c.args[4]
             self.assertLess(abs(at[0] + run[0]) + 0.93, 1.8)
+
+
+class Gaps(unittest.TestCase):
+    def test_nobody_can_drop_in_behind_a_bunk(self):
+        """A bunk set across the corner of a round room leaves a gap that is open at the top and closed all round."""
+        seen = 0
+        for path in glob.glob(f"{OUT}/lantern_*.ron"):
+            with open(path) as f:
+                text = f.read()
+            rows = re.findall(r"\(at: \(([^)]+)\), half: \(([^)]+)\), rot: \(([^)]+)\), point: None", text)
+            if not rows:
+                continue
+            at, half, rot = (np.array([[float(v) for v in r[k].split(",")] for r in rows]) for k in range(3))
+            q = Rotation.from_quat(rot).as_matrix()
+            for i in np.flatnonzero((abs(half - [1.1, 1.2, 0.49]) < 0.002).all(1)):
+                seen += 1
+                u, v = np.meshgrid(np.arange(-2.4, 2.41, 0.1), np.arange(-0.6, 3.01, 0.1), indexing="ij")
+                near = np.full(u.shape, 9.0)
+                for y in (-0.3, 0.3, 0.8):  # how far a body standing there is from anything solid
+                    p = at[i] + np.stack([u, np.full(u.shape, y), -v], -1) @ q[i].T
+                    away = np.maximum(abs(np.einsum("xzbi,bij->xzbj", p[:, :, None] - at, q)) - half, 0)
+                    near = np.minimum(near, np.linalg.norm(away, axis=-1).min(-1))
+                spots, n = label(near > 0.27)
+                edge = set(spots[0]) | set(spots[-1]) | set(spots[:, 0]) | set(spots[:, -1])
+                shut = [k for k in range(1, n + 1) if k not in edge]
+                self.assertEqual(shut, [], f"{path}: a gap behind the bunk at {at[i]}")
+        self.assertGreater(seen, 8)
 
 
 if __name__ == "__main__":
