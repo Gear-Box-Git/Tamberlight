@@ -8,6 +8,9 @@ const STRETCH := 0.06
 ## Cloth over the waist may hang this far from the suit. It once caught on the resting forearm, and stood out as a
 ## spike 0.1 m long when the arm went up.
 const STANDS_OFF := 0.07
+## Joined triangles of the cloth that may lie folded back on each other with an arm up. Under the arms it was once a
+## ragged knot.
+const FOLDED := 110
 
 var _wrong := 0
 
@@ -83,6 +86,7 @@ func _person(body: String) -> void:
 	room.helmet = false
 	step.call()
 	_check(not _shown(rig, "pack"), body + ": and goes with it")
+	_trimmed(rig, body)
 	var off := _stands_off(rig, body)
 	_check(off < STANDS_OFF, "%s: the jacket stands %.3f m off the waist" % [body, off])
 	for m: MeshInstance3D in _sewn(rig):
@@ -90,6 +94,11 @@ func _person(body: String) -> void:
 			GearPoses.strike(rig.get_skeleton(), pose)
 			var worst := _stretch(m, rig.get_skeleton())
 			_check(worst < STRETCH, "%s %s: the cloth opens %.3f m when it should bend (%s)" % [body, m.name, worst, pose])
+			if m.mesh.get_surface_count() > 1 and pose in ["reach", "aim"]:
+				var folds := _folded(m, rig.get_skeleton())
+				if OS.has_environment("SAY"):
+					print(body, " ", pose, " folded ", folds)
+				_check(folds < FOLDED, "%s: %d folds in the cloth (%s)" % [body, folds, pose])
 
 	# Armour on the chest or arms goes over a jacket, and there is one patch, on whatever is outermost.
 	var all := ["patch_first_lesson", "paint_wingman_white", "jacket_instructor"]
@@ -110,6 +119,8 @@ func _person(body: String) -> void:
 	crowd.wear(7, [])
 	crowd.show_looks(7, [])
 	step.call()
+	for part: String in ["suit_pressure", "ring_neck"]:
+		_check(not _whole(rig, part).is_empty() and _whole(rig, part) == _worn(rig, part), "%s: %s is whole again without a jacket" % [body, part])
 	_check(_sewn(rig).is_empty() and _shown(rig, "plates") and _shown(rig, "pack"), body + ": all of it comes off")
 	crowd.free()
 
@@ -147,33 +158,95 @@ func _printed(rig: PersonRig) -> int:
 
 func _shown(rig: PersonRig, part: String) -> bool:
 	return rig.find_children(part + "*", "MeshInstance3D", true, false).any(func(m: MeshInstance3D) -> bool:
-		return m.visible and m.mesh.resource_path.contains("suit_dray"))
+		return m.visible and (m.get_meta(&"whole", m.mesh) as Mesh).resource_path.contains("suit_dray"))
 
 
-## The furthest that two joined points of the cloth move apart in this pose.
-func _stretch(m: MeshInstance3D, skeleton: Skeleton3D) -> float:
+func _worn(rig: PersonRig, part: String) -> PackedInt32Array:
+	return (rig.find_child(part, true, false) as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+
+
+func _whole(rig: PersonRig, part: String) -> PackedInt32Array:
+	var m: MeshInstance3D = rig.find_child(part, true, false)
+	return (m.get_meta(&"whole", m.mesh) as Mesh).surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+
+
+## The suit came through the jacket at armpits and collar, so it is not drawn there. Legs, waist and wrists stay.
+func _trimmed(rig: PersonRig, body: String) -> void:
+	var m: MeshInstance3D = rig.find_child("suit_pressure", true, false)
+	var at: PackedVector3Array = m.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var skeleton := rig.get_skeleton()
+	var spot := func(bone: String) -> Vector3: return skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin
+	var near := func(index: PackedInt32Array, p: Vector3) -> int:
+		var n := 0
+		for i in index:
+			n += int(at[i].distance_to(p) < 0.09)
+		return n
+	for side: String in ["_l", "_r"]:
+		var pit: Vector3 = spot.call("upperarm" + side) - Vector3(0, 0.1, 0)
+		_check(near.call(_whole(rig, "suit_pressure"), pit) > 100 and near.call(_worn(rig, "suit_pressure"), pit) == 0, "%s: no suit under the jacket at the armpit" % body)
+		for bone: String in ["thigh", "calf", "foot"]:
+			var p: Vector3 = spot.call(bone + side)
+			_check(near.call(_whole(rig, "suit_pressure"), p) == near.call(_worn(rig, "suit_pressure"), p), "%s: the suit is whole at the %s" % [body, bone])
+
+
+## How many joined triangles lie folded back on each other in this pose.
+func _folded(m: MeshInstance3D, skeleton: Skeleton3D) -> int:
+	var bones := _bones(m, skeleton)
+	var folds := 0
+	for s in m.mesh.get_surface_count():
+		if s == m.mesh.get_surface_count() - 1:
+			break # the knitted bands are rolled in on purpose
+		var arrays := m.mesh.surface_get_arrays(s)
+		var now := _posed(arrays, bones)
+		var rest: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var beside := {}
+		for t in range(0, index.size(), 3):
+			var n := (now[index[t + 1]] - now[index[t]]).cross(now[index[t + 2]] - now[index[t]]).normalized()
+			for e in 3:
+				var a := rest[index[t + e]].snapped(Vector3.ONE * 0.0001)
+				var b := rest[index[t + (e + 1) % 3]].snapped(Vector3.ONE * 0.0001)
+				if beside.has([b, a]) and n.dot(beside[[b, a]]) < -0.2:
+					folds += 1
+				beside[[a, b]] = n
+	return folds
+
+
+func _bones(m: MeshInstance3D, skeleton: Skeleton3D) -> Array[Transform3D]:
 	var bones: Array[Transform3D] = []
 	for b in m.skin.get_bind_count():
 		var bone := m.skin.get_bind_bone(b)
 		if bone < 0:
 			bone = skeleton.find_bone(m.skin.get_bind_name(b))
 		bones.append(skeleton.get_bone_global_pose(bone) * m.skin.get_bind_pose(b))
+	return bones
+
+
+func _posed(arrays: Array, bones: Array[Transform3D]) -> PackedVector3Array:
+	var rest: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var which: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weight: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var each := which.size() / rest.size()
+	var now := PackedVector3Array()
+	now.resize(rest.size())
+	for v in rest.size():
+		var p := Vector3.ZERO
+		for k in range(v * each, v * each + each):
+			if weight[k] > 0.0:
+				p += bones[which[k]] * rest[v] * weight[k]
+		now[v] = p
+	return now
+
+
+## The furthest that two joined points of the cloth move apart in this pose.
+func _stretch(m: MeshInstance3D, skeleton: Skeleton3D) -> float:
+	var bones := _bones(m, skeleton)
 	var worst := 0.0
 	for s in m.mesh.get_surface_count():
 		var arrays := m.mesh.surface_get_arrays(s)
 		var rest: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var which: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-		var weight: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		var each := which.size() / rest.size()
-		var now := PackedVector3Array()
-		now.resize(rest.size())
-		for v in rest.size():
-			var p := Vector3.ZERO
-			for k in range(v * each, v * each + each):
-				if weight[k] > 0.0:
-					p += bones[which[k]] * rest[v] * weight[k]
-			now[v] = p
+		var now := _posed(arrays, bones)
 		for t in range(0, index.size(), 3):
 			for e in 3:
 				var a := index[t + e]
@@ -188,7 +261,7 @@ func _stands_off(rig: PersonRig, body: String) -> float:
 	var top := skeleton.get_bone_global_rest(skeleton.find_bone("spine_03")).origin.y
 	var suit: MeshInstance3D = rig.find_child("suit_pressure", true, false)
 	var under := {}
-	for p in _trunk(suit, skeleton, 0.2):
+	for p in _trunk(suit, skeleton, 0.2): # with what is not drawn, for its points are still there
 		(under.get_or_add(Vector3i((p / STANDS_OFF).floor()), []) as Array).append(p)
 	var jacket: MeshInstance3D = _sewn(rig).filter(func(m: MeshInstance3D) -> bool: return m.mesh.get_surface_count() > 1)[0]
 	var cloth := _trunk(jacket, skeleton, 0.02)

@@ -619,7 +619,7 @@ impl Fight {
             entries.extend(Entry::item(made::worn_by(who), locker(who), *item));
             records.push(made::record(*item, what));
         }
-        let paid: i64 = entries.iter().filter(|e| e.holder.owner == who).map(|e| e.amount).sum();
+        let paid: i64 = entries.iter().filter(|e| e.holder.owner == who && e.asset == tl_ledger::Asset::Credits).map(|e| e.amount).sum();
         let out = h.books.commit(Batch { tx, entries, records });
         let f = self.fighters.get_mut(&who).expect("just seen");
         match out {

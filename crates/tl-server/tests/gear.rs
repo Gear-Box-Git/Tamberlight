@@ -16,6 +16,8 @@ const GUN: ItemId = ItemId(71);
 const CHEST: ItemId = ItemId(72);
 const PRESSURE: ItemId = ItemId(73);
 const SIGHT: ItemId = ItemId(74);
+const KNIFE: ItemId = ItemId(75);
+const SMOKE: ItemId = ItemId(76);
 type G = Game<MemoryStorage>;
 
 fn content() -> Content {
@@ -26,7 +28,7 @@ fn tx() -> TxId {
     TxId(rand::random())
 }
 
-/// Ann has made a gun, a chest plate, a pressure suit and a sight, and Bob has money.
+/// Ann has made a gun, a chest plate, a pressure suit, a sight, a knife and a smoke grenade, and Bob has money.
 fn made() -> MemoryStorage {
     let disk = MemoryStorage::new();
     let mut j = Jobs::open(Ledger::open(disk.clone()).unwrap(), content()).unwrap();
@@ -36,7 +38,7 @@ fn made() -> MemoryStorage {
         let records = vec![RecordChange::put("making_name", format!("{:032x}", who.0), serde_json::to_vec(name).unwrap())];
         j.ledger_mut().commit(Batch { tx: tx(), entries, records }).unwrap();
     }
-    for (item, design, quality) in [(GUN, "gun.ostrell_p9", 900), (CHEST, "armour.dray.medium.chest", 1000), (PRESSURE, "suit.dray.pressure", 200), (SIGHT, "part.muzzle_hider", 500)] {
+    for (item, design, quality) in [(GUN, "gun.ostrell_p9", 900), (CHEST, "armour.dray.medium.chest", 1000), (PRESSURE, "suit.dray.pressure", 200), (SIGHT, "part.muzzle_hider", 500), (KNIFE, "blade.kettle_knife", 700), (SMOKE, "thrown.dray_smoke", 300)] {
         let made = tl_market::craft::Made { item: design.into(), quality, creator: ANN, ready: 0 };
         let records = vec![RecordChange::put("craft_made", format!("{:032x}", item.0), serde_json::to_vec(&made).unwrap())];
         j.ledger_mut().commit(Batch { tx: tx(), entries: Entry::item(Holder::wallet(MINT), locker(ANN), item).to_vec(), records }).unwrap();
@@ -116,10 +118,9 @@ fn a_made_gun_is_carried_put_away_and_comes_back_as_it_was() {
     let (mut g, at) = open(&disk);
     let have = stored(&mut g, ANN, at);
     let ids: Vec<&str> = have.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids, ["ostrell_p9", "dray_medium_chest", "dray_light_pressure"], "a loose sight is not for the hand");
+    assert_eq!(ids, ["ostrell_p9", "dray_medium_chest", "dray_light_pressure", "muzzle_hider", "kettle_knife", "dray_smoke"]);
     assert_eq!(have[0].made, Some(MadeCard { item: GUN, quality: 900, by: "Ann".into() }));
     assert_eq!(take(&mut g, BOB, GUN), Err(Refusal::Gone), "it is not Bob's");
-    assert_eq!(take(&mut g, ANN, SIGHT), Err(Refusal::Invalid));
     take(&mut g, ANN, GUN).unwrap();
     assert_eq!(take(&mut g, ANN, GUN), Err(Refusal::Gone), "there is only one");
     check(&g);
@@ -208,7 +209,7 @@ fn it_is_sold_with_its_makers_name_and_never_while_it_is_worn() {
     let disk = made();
     let (mut g, _) = open(&disk);
     let (_, gear) = stalls(&mut g, ANN);
-    assert_eq!(gear.len(), 4, "parts sell too");
+    assert_eq!(gear.len(), 6, "parts sell too");
     let card = gear.iter().find(|c| c.item == GUN).unwrap().clone();
     assert_eq!((card.design.as_str(), card.maker.as_str(), card.quality, card.condition), ("gun.ostrell_p9", "Ann", 900, 1000));
     take(&mut g, ANN, GUN).unwrap();
@@ -348,4 +349,63 @@ fn a_kit_that_disagrees_with_the_books_is_put_right_on_joining() {
     let (g, _) = open(&disk);
     check(&g);
     assert_eq!(gun_of(&g, ANN), None, "no second gun");
+}
+
+#[test]
+fn a_made_part_blade_and_grenade_are_used_once_and_never_doubled() {
+    let disk = made();
+    let (mut g, shelf) = open(&disk);
+    // The books balance: each is in the locker until it is used, and then gone from it.
+    let left = |g: &G| g.jobs().ledger().items_at(&locker(ANN).place).filter(|i| g.jobs().ledger().holder(*i) == Some(&locker(ANN))).count();
+    let before = left(&g);
+    let cards = stored(&mut g, ANN, shelf);
+    for id in ["muzzle_hider", "kettle_knife", "dray_smoke"] {
+        assert_eq!(cards.iter().find(|c| c.id == id).unwrap().made.as_ref().unwrap().by, "Ann", "{id} is on the rack");
+    }
+    assert_eq!(fight(&mut g, BOB, FightAction::FitPart { gun: 0, part: "muzzle_hider".into() }), Err(Refusal::Gone), "it is not his");
+    // Straight onto the gun, though the reply is lost and it is asked twice.
+    let once = tx();
+    for _ in 0..2 {
+        let _ = g.request(ANN, once, Action::Fight(FightAction::FitPart { gun: 0, part: "muzzle_hider".into() }));
+    }
+    assert_eq!(kit(&g, ANN).guns[0].parts, ["muzzle_hider"]);
+    assert_eq!(fight(&mut g, ANN, FightAction::FitPart { gun: 0, part: "muzzle_hider".into() }), Err(Refusal::Gone), "there was only one");
+    fight(&mut g, ANN, FightAction::RemovePart { gun: 0, part: "muzzle_hider".into() }).unwrap();
+    fight(&mut g, ANN, FightAction::FitPart { gun: 0, part: "muzzle_hider".into() }).unwrap();
+
+    let had = kit(&g, ANN).thrown.get("dray_smoke").copied().unwrap_or(0);
+    take(&mut g, ANN, KNIFE).unwrap();
+    take(&mut g, ANN, SMOKE).unwrap();
+    assert_eq!((take(&mut g, ANN, KNIFE), take(&mut g, ANN, SMOKE)), (Err(Refusal::Gone), Err(Refusal::Gone)));
+    drop(g);
+    let (mut g, shelf) = open(&disk);
+    let k = kit(&g, ANN);
+    assert_eq!((k.blade.as_deref(), k.thrown["dray_smoke"]), (Some("kettle_knife"), had + 1));
+    assert_eq!(k.guns[0].parts, ["muzzle_hider"]);
+    assert_eq!(left(&g), before - 3);
+    assert!(stored(&mut g, ANN, shelf).iter().all(|c| !["muzzle_hider", "kettle_knife", "dray_smoke"].contains(&c.id.as_str())));
+    check(&g);
+}
+
+#[test]
+fn a_part_they_made_goes_into_a_build_for_nothing_and_only_once() {
+    let disk = made();
+    let (mut g, at) = open(&disk);
+    let build = |from, at_most| FightAction::Build { target: at, point: "term_guns".into(), from, parts: vec!["muzzle_hider".into()], at_most };
+    let new = || BuildFrom::New("ostrell_p9".into());
+    let cat = tl_gear::catalogue::Catalogue::builtin();
+    let (gun, part) = (cat.gun("ostrell_p9").unwrap().price, cat.part("muzzle_hider").unwrap().price);
+    let had = g.jobs().ledger().credits(ANN);
+    assert_eq!(fight(&mut g, BOB, build(new(), gun)), Err(Refusal::PriceMoved), "it is not his");
+    for _ in 0..2 {
+        g.request(ANN, TxId(9), Action::Fight(build(new(), gun))).unwrap();
+    }
+    assert_eq!(g.jobs().ledger().credits(ANN), had - gun);
+    let paid: Vec<_> = events(&mut g, ANN).into_iter().filter_map(|e| if let GameEvent::Paid { amount, .. } = e { Some(amount) } else { None }).collect();
+    assert_eq!(paid, [-gun], "told once, and the part is not counted as money");
+    assert_ne!(g.jobs().ledger().holder(SIGHT), Some(&locker(ANN)), "it is used up");
+    assert_eq!(kit(&g, ANN).guns.last().unwrap().parts, ["muzzle_hider"]);
+    assert_eq!(fight(&mut g, ANN, build(new(), gun)), Err(Refusal::PriceMoved), "there was only one");
+    fight(&mut g, ANN, build(new(), gun + part)).unwrap();
+    check(&g);
 }

@@ -1,13 +1,17 @@
 //! Guns and armour that players made. Each is one thing in the books: at `locker` while it is put away,
 //! at `worn` while someone carries or wears it. [`Fight::change`] moves it in the same save as the kit,
 //! so it can be neither copied nor lost.
+//!
+//! Gun parts, blades and grenades are the same whoever made them, so they have no such marks. They leave
+//! the books when they are first used, and are then like any from a shop.
 
 use super::*;
 use fighter::Stored;
 use tl_craft::Blueprint;
 use tl_gear::{armour::Piece, locker::change_into, made::Made};
 use tl_jobs::locker;
-use tl_ledger::{Holder, Place};
+use tl_core::fight::StoredCard;
+use tl_ledger::{Entry, Holder, Place, SCRAP};
 
 /// How a made thing was when it was put away. Kept with the thing, whoever has it.
 pub const KIND_GEAR: &str = "gear";
@@ -76,6 +80,17 @@ impl Fight {
         h.books.held(&locker(who)).into_iter().filter_map(|i| self.off_bench(h, i)).collect()
     }
 
+    /// Gun parts, blades and grenades that this player made or bought from their maker, and has not used yet.
+    pub(super) fn unused(&self, h: &Here, who: AccountId) -> Vec<(ItemId, StoredCard)> {
+        let of = |item| {
+            let w = h.making?.work_of(item)?;
+            let (Blueprint::GunPart(id) | Blueprint::Blade(id) | Blueprint::Thrown(id)) = &w.design.makes else { return None };
+            let made = Some(Made { item: item.0, quality: w.quality, by: w.by.into() });
+            Some((item, StoredCard { id: id.clone(), sides: None, parts: Vec::new(), seed: 0, made: fighter::made_card(&made) }))
+        };
+        h.books.held(&locker(who)).into_iter().filter_map(of).collect()
+    }
+
     fn off_bench(&self, h: &Here, item: ItemId) -> Option<Stored> {
         let w = h.making?.work_of(item)?;
         let made = Some(Made { item: item.0, quality: w.quality, by: w.by.into() });
@@ -99,6 +114,22 @@ impl Fight {
             return Err(Refusal::Gone);
         }
         let mut kit = self.fighters[&who].kit.clone();
+        let used_up = Entry::item(locker(who), Holder::wallet(SCRAP), item).to_vec();
+        match h.making.and_then(|m| m.work_of(item)).map(|w| &w.design.makes) {
+            Some(Blueprint::GunPart(id)) => {
+                shop::put_by(&mut kit, Stored::Part(id.clone()))?;
+                return self.change(h, who, tx, kit, used_up, Vec::new());
+            }
+            Some(Blueprint::Blade(id)) => {
+                shop::wear_blade(&mut kit, id)?;
+                return self.change(h, who, tx, kit, used_up, Vec::new());
+            }
+            Some(Blueprint::Thrown(id)) => {
+                shop::pocket(&mut kit, id, 1)?;
+                return self.change(h, who, tx, kit, used_up, Vec::new());
+            }
+            _ => {}
+        }
         match self.off_bench(h, item).ok_or(Refusal::Invalid)? {
             Stored::Gun(g) => {
                 let spec = self.cat.gun(&g.spec).ok_or(Refusal::Invalid)?;

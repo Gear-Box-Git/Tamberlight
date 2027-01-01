@@ -32,7 +32,11 @@ pub struct Trip {
 impl Hull {
     /// A computer-run ship that is after players.
     pub(crate) fn raider(&self) -> bool {
-        self.npc.as_ref().is_some_and(|n| n.trip.is_none())
+        self.npc.as_ref().is_some_and(|n| n.trip.is_none() && !n.guard)
+    }
+    /// A computer-run ship that fights raiders.
+    pub(crate) fn guard(&self) -> bool {
+        self.npc.as_ref().is_some_and(|n| n.guard)
     }
 }
 

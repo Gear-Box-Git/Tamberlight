@@ -94,96 +94,6 @@
   "radius": 0.0,
   "seconds": 1.6
  },
- "dray/engine_full": {
-  "bus": "Ship",
-  "files": [
-   "dray/engine_full.ogg"
-  ],
-  "gain": -3,
-  "loop": true,
-  "radius": 0.0,
-  "seconds": 16.0
- },
- "dray/engine_idle": {
-  "bus": "Ship",
-  "files": [
-   "dray/engine_idle.ogg"
-  ],
-  "gain": -6,
-  "loop": true,
-  "radius": 0.0,
-  "seconds": 16.0
- },
- "dray/engine_mid": {
-  "bus": "Ship",
-  "files": [
-   "dray/engine_mid.ogg"
-  ],
-  "gain": -4,
-  "loop": true,
-  "radius": 0.0,
-  "seconds": 16.0
- },
- "dray/engine_out_far": {
-  "bus": "Outside",
-  "files": [
-   "dray/engine_out_far.ogg"
-  ],
-  "gain": -5,
-  "loop": true,
-  "radius": 250,
-  "seconds": 16.0
- },
- "dray/engine_out_near": {
-  "bus": "Outside",
-  "files": [
-   "dray/engine_out_near.ogg"
-  ],
-  "gain": -5,
-  "loop": true,
-  "radius": 30,
-  "seconds": 16.0
- },
- "dray/engine_start": {
-  "bus": "Ship",
-  "files": [
-   "dray/engine_start.ogg"
-  ],
-  "gain": 0.0,
-  "loop": false,
-  "radius": 0.0,
-  "seconds": 6.5
- },
- "dray/engine_stop": {
-  "bus": "Ship",
-  "files": [
-   "dray/engine_stop.ogg"
-  ],
-  "gain": 0.0,
-  "loop": false,
-  "radius": 0.0,
-  "seconds": 8.0
- },
- "dray/lift_loop": {
-  "bus": "Ship",
-  "files": [
-   "dray/lift_loop.ogg"
-  ],
-  "gain": -4,
-  "loop": true,
-  "radius": 0.0,
-  "seconds": 12.0
- },
- "dray/lift_out": {
-  "bus": "Outside",
-  "files": [
-   "dray/lift_out.ogg"
-  ],
-  "gain": -6,
-  "loop": true,
-  "radius": 20,
-  "seconds": 12.0
- },
  "ship/burn_start": {
   "bus": "Ship",
   "files": [
@@ -330,7 +240,7 @@
   "files": [
    "ship/rcs_loop.ogg"
   ],
-  "gain": -3,
+  "gain": -8,
   "loop": true,
   "radius": 0.0,
   "seconds": 8.0
