@@ -148,9 +148,11 @@ func _offer() -> String:
 ## pressed twice.
 func _ask(door: String) -> bool:
 	var model: Node3D = boot.entities.ships[legs.ship]
-	var heard := func() -> bool: return _offer().begins_with("Open it now") or _offer().begins_with("Stop.") or model.group_value(door) > 0.05
+	# The words for the door that was meant: the other one of the airlock is in reach too.
+	var words := "Open it now" if door == "door_side" else "Stop."
+	var heard := func() -> bool: return _offer().begins_with(words) or model.group_value(door) > 0.05
 	for again in 3:
-		if not await legs._use("Open the door", 0.3):
+		if not await legs._use("Open the door", 0.3, door):
 			return false
 		await _until(heard, 4)
 		if heard.call():
