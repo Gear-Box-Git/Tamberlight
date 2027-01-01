@@ -100,7 +100,7 @@ def joint(m, a, b, wide=6.0, tall=6.0, mat="hull_white"):
     a, b = np.asarray(a, float), np.asarray(b, float)
     long = np.linalg.norm(b - a)
     f = (b - a) / long
-    side = np.cross((0, 1, 0), f)
+    side = np.cross((0, 1, 0) if abs(f[1]) < 0.9 else (0, 0, 1), f)
     side = side / np.linalg.norm(side)
     r = np.column_stack([side, np.cross(f, side), f])
     mid = (a + b) / 2
