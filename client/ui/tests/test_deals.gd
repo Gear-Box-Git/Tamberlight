@@ -207,7 +207,7 @@ func test_hire_an_escort_and_a_gunner() -> void:
 	s.group = UiContractScreen.ESCORT
 	s.refresh()
 	check(_button(s, "To: Vantry") != null, "says where to")
-	_set_amount(s, "Pay in all", 700)
+	_set_amount(s, "Credits in all", 700)
 	_button(s, "Post it").pressed.emit()
 	var form: Dictionary = g.asked[-1]
 	same([form["kind"], form["to"], form["count"], form["flat"]], ["contract_escort", "vantry.pad", 1, 700], "a trip")
@@ -237,7 +237,7 @@ func test_post_a_bounty_and_sign_one() -> void:
 	s.state.take({"deals": UiDemo.deals().merged({"n": 13})})
 	s.group = UiContractScreen.BOUNTY
 	s.refresh()
-	_set_amount(s, "Pay", 900)
+	_set_amount(s, "Pay in credits", 900)
 	_button(s, "Post it").pressed.emit()
 	var form: Dictionary = g.asked[-1]
 	same([form["kind"], form["about"], form["flat"]], ["contract_bounty", "00ab", 900], "post")
