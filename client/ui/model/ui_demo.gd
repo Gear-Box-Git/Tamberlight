@@ -65,6 +65,20 @@ static func wick(warmed := 0.0, trouble := "") -> Dictionary:
 		"distance": 9.2e7, "cost": 28.0, "warmed": warmed, "off_line": 0.2 if warmed > 0.2 else 14.0, "state": "warming" if warmed > 0.0 else "align"}
 
 
+## The same with the flame to tend, `at` right and up in the glass. `grip` under 1 has a damper on the ship.
+static func flame(at := Vector2(0.15, 0.1), temper := "Steady", grip := 1.0) -> Dictionary:
+	return wick(0.45).merged({"temper": temper, "damped": {"way": [0.8, 0.6], "force": 0.7} if grip < 1.0 else null,
+		"damped_by": [{"id": 9, "far": 14200.0}] if grip < 1.0 else [],
+		"flame": {"at": [at.x, at.y], "ring": 0.34 if grip < 1.0 else 0.4, "push": [0.1, 0.2], "next": [0.25, 0.1], "grip": grip,
+			"inside": at.length() <= 0.34, "in_hand": true, "skill": 0.6}}, true)
+
+
+## A damper: another ship lighting a Wick `off` degrees from our nose, or held by it with `grip` left to her.
+static func damper(off := 34.0, grip := -1.0) -> Dictionary:
+	return {"on": grip >= 0.0, "range": 24000.0, "holds": 9 if grip >= 0.0 else null, "far": 14200.0 if grip >= 0.0 else null, "grip": grip if grip >= 0.0 else null,
+		"prey": {"id": 9, "far": 14200.0, "off": off, "warmed": 0.3, "reaches": off < 20.0}}
+
+
 ## In the shape that crates/tl-client/src/deals.rs makes. Prices are the opening ones.
 static func deals() -> Dictionary:
 	var shelf := func(good: String, name: String, stock: int, here: int, there: Variant) -> Dictionary:

@@ -41,7 +41,11 @@ const ALL: Array[Dictionary] = [
 		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
 		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
-		"then": "Plot a crossing, keep the nose on it while the drive warms, and go."},
+		"then": "Plot a crossing, line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
+	{"title": "Interdiction: hold your own", "about": "The same, with raiders near who will put a damper on you.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"], ["interdict", false]],
+		"then": "Plot a crossing and go. When the damper takes hold, steer to keep the flame in its ring until the minute is up. Or give up the crossing, and turn and fight."},
+	{"title": "Interdiction: stop a raider", "about": "In a Mastiff, eight kilometres behind a raider who is about to cross away.", "needs": "wick", "asks": [["model", "mastiff"], ["mend"], ["ship", "flight/far"], ["interdict", true]],
+		"then": "Put the nose on the ship whose lights are going out and press 5. Keep it there until the flame is out."},
 	{"title": "Animals: dune grazers", "about": "On Oru's open country, 45 metres from a grazing herd.", "needs": "animals", "asks": [["mend"], ["foot", "animal/dune_grazer"]],
 		"then": "Walk up slowly. Take out the scanner and hold it on one to learn about it. Run or shoot and the whole herd goes."},
 	{"title": "Animals: a hunting pack", "about": "45 metres from a pack, with a herd near by.", "needs": "animals", "asks": [["mend"], ["foot", "animal/pack_hunter"]],
@@ -129,6 +133,7 @@ static func ask(a: Array) -> Dictionary:
 		"money": value = {"type": "Money", "amount": a[1]}
 		"crates": value = {"type": "Crates", "good": a[1], "count": a[2]}
 		"story": value = {"type": "Story", "story": a[1], "chapter": a[2]}
+		"interdict": value = {"type": "Interdict", "runaway": a[1]}
 		"hour": value = {"type": "Hour", "value": a[1]}
 		"job": value = {"type": "Job", "key": a[1]}
 		"skip": value = "Skip"

@@ -35,7 +35,7 @@ fn until_event(w: &mut Wick, s: &mut ShipState, spec: &ShipSpec, drive: &WickSpe
     while t < limit {
         let (input, hold, env) = each(t, s);
         t += TICK_DT;
-        if let Some(e) = wick::step(w, s, &input, hold, &env, spec, drive, TICK_DT) {
+        if let Some(e) = wick::step(w, s, &input, hold, None, &env, spec, drive, TICK_DT) {
             return (Some(e), t);
         }
     }
@@ -68,11 +68,11 @@ fn it_warms_then_is_there() {
     // Dark: no engines, whatever the pilot does.
     let v = s.vel.linear;
     for _ in 0..(DARK_SECONDS / TICK_DT) as u32 - 1 {
-        wick::step(&mut w, &mut s, &PilotInput { throttle: 1.0, ..Default::default() }, None, &Env::default(), &spec, &drive, TICK_DT);
+        wick::step(&mut w, &mut s, &PilotInput { throttle: 1.0, ..Default::default() }, None, None, &Env::default(), &spec, &drive, TICK_DT);
     }
     assert!(w.dark > 0.0 && s.vel.linear == v);
     for _ in 0..60 {
-        wick::step(&mut w, &mut s, &PilotInput { throttle: 1.0, ..Default::default() }, None, &Env::default(), &spec, &drive, TICK_DT);
+        wick::step(&mut w, &mut s, &PilotInput { throttle: 1.0, ..Default::default() }, None, None, &Env::default(), &spec, &drive, TICK_DT);
     }
     assert!(s.vel.linear.distance(v) > 1.0);
 
@@ -87,9 +87,8 @@ fn it_warms_then_is_there() {
 fn anything_wrong_puts_it_out_and_the_glass_is_lost() {
     let (spec, drive) = tern();
     type Break = fn(&mut ShipState, &mut PilotInput, &mut Option<Hold>, &mut Env);
-    let cases: [(&str, Option<Trouble>, Break); 13] = [
+    let cases: [(&str, Option<Trouble>, Break); 12] = [
         ("let go", None, |_, i, _, _| i.throttle = 0.0),
-        ("steered away", None, |_, i, _, _| i.rotate = DVec3::Y),
         ("left travel mode", None, |_, i, _, _| i.mode = FlightMode::Work),
         ("hit", Some(Trouble::Held(Hold::Fight)), |_, _, h, _| *h = fight_hold(Some(0.0))),
         ("net", Some(Trouble::Held(Hold::Net)), |_, _, h, _| *h = Some(Hold::Net)),
@@ -257,7 +256,7 @@ fn a_ship_that_is_not_crossing_flies_as_it_always_did() {
     for i in 0..600 {
         let input = PilotInput { throttle: (i as f64 * 0.01).fract(), rotate: DVec3::new(0.2, -0.1, 0.3), ..Default::default() };
         tl_flight::step(&mut a, &input, &Env::default(), &spec, TICK_DT);
-        assert!(wick::step(&mut w, &mut b, &input, Some(Hold::Fight), &Env::default(), &spec, &drive, TICK_DT).is_none());
+        assert!(wick::step(&mut w, &mut b, &input, Some(Hold::Fight), None, &Env::default(), &spec, &drive, TICK_DT).is_none());
     }
     assert_eq!(a, b);
 }

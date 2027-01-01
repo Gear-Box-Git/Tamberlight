@@ -1,4 +1,5 @@
 use crate::combat::Combat;
+use crate::damping::Damping;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
 use crate::fight::Fight;
@@ -75,6 +76,7 @@ pub struct Game {
     tales_shown: VarDictionary,
     nav: Nav,
     combat: Combat,
+    damping: std::cell::RefCell<Damping>,
     buildings: Buildings,
     crates: Crates,
     ships: Ships,
@@ -435,6 +437,12 @@ impl Game {
         self.link.as_mut().and_then(|l| l.request(Action::PlotWick { to })).map_or(-1, i64::from)
     }
 
+    /// Turns the damper of the ship you fly on or off. Answers like `request`.
+    #[func]
+    fn set_damper(&mut self, on: bool) -> i64 {
+        self.link.as_mut().and_then(|l| l.request(Action::Damp { on })).map_or(-1, i64::from)
+    }
+
     /// Minutes and fuel to each place on the map, for the ship you are flying. Plots every trip, so
     /// ask now and then, not every frame.
     #[func]
@@ -691,11 +699,16 @@ impl Game {
             if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
             }
+            if self.switched_on.iter().any(|p| p == "wick") {
+                let model = self.ships.model(p.ship()).unwrap_or_default();
+                self.damping.borrow_mut().show(&self.view, p.ship(), model, &mut v);
+            }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
+        self.damping.borrow().mark(&self.view, &mut v);
         self.friends.show(&self.view, me.id, &mut v);
         self.tales.show(&self.view, me.id, seat.is_some(), &mut v);
         let mut state = to_dict(&v);
@@ -745,6 +758,7 @@ impl Game {
         self.tales_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.combat = Combat::default();
+        self.damping = Default::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
         self.ships = Ships::default();
@@ -802,6 +816,7 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
+                self.damping.get_mut().forget(id);
                 self.tales.despawned(id);
                 self.voices.forget(id);
                 self.followers.remove(&id);
@@ -844,6 +859,7 @@ impl Game {
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
+                self.damping.get_mut().hear(&e, self.view.now());
                 let speech = match &e {
                     GameEvent::Guide { line } => self.jobs.speech(line),
                     _ => None,
@@ -951,6 +967,7 @@ impl Game {
             self.own_person = s.own_person;
         }
         for e in &s.entities {
+            self.damping.get_mut().see(e);
             if self.view.update(e, s.tick) {
                 let state = to_dict(&script_state(e, &self.view));
                 self.signals().state_changed().emit(e.id.0 as i64, &state);

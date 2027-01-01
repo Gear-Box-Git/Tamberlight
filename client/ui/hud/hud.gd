@@ -229,7 +229,7 @@ func _layout(_air: bool) -> void:
 				trip.fit(w - 2.0 * (side + maxf(corner, speech.size.x) + GAP))
 				ts = trip.get_combined_minimum_size()
 				ts.x = maxf(ts.x, 340.0)
-		if CombatHud.armed(state.combat) and y - ts.y < h / 2.0 + 50.0:
+		if CombatHud.armed(state.combat) and not trip.flame.visible and y - ts.y < h / 2.0 + 50.0:
 			trip.visible = false # large text would put it over the gunsight
 		else:
 			y -= ts.y

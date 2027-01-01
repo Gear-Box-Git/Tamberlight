@@ -112,6 +112,13 @@ func test_engines_stop_after_a_crossing() -> void:
 	ui.link.game.now = {"connected": true, "context": "foot", "burn": {}}
 	await frames(3)
 	same(said[-1], "The wick went out and its glass is lost. It needs a pilot in the seat", "also when the pilot stands up")
+	await wick.call(UiDemo.flame(Vector2.ZERO, "Steady", 0.9))
+	same(said[-1], "A damper is on you. Steer to hold the flame in the ring", "a damper takes hold")
+	await wick.call({"dark_s": 14.0, "short": true})
+	same(said[-1], "Pulled out short of Oru by a damper", "and wins")
+	await wick.call(UiDemo.flame(Vector2.ZERO, "Steady", 0.05))
+	await wick.call({"dark_s": 0.0, "trouble": ""})
+	same(said[-1], "The wick went out and its glass is lost. Another ship's damper put it out", "outright")
 	ui.free()
 
 

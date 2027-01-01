@@ -18,6 +18,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `request(action) -> int` | Asks the server for something. The number comes back in `replied` |
 | `set_course(place) -> int` | Plots a long burn to a place on the map, such as `oru`. Empty clears it. Answers like `request` |
 | `set_crossing(place) -> int` | The same with the Wick drive (`docs/WICK_DRIVE.md`). A ship has one course at a time: a burn replaces a crossing and the other way round |
+| `set_damper(on) -> int` | Turns the damper of the ship you fly on or off (`docs/WICK_DRIVE.md`). Answers like `request`. Refused with `NotAllowed` (not the pilot), `Busy` (docked, held or in a burn) or `Invalid` (no damper, or no Wick in this world) |
 | `mark_here(label) -> int` | Marks where you stand for your party. Answers like `request` |
 | `set_pilot(fields)`, `set_foot(fields)` | What the player is holding down. Send only what changed. The client picks which one to use |
 | `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed`. With a burn plotted, `burn` also has `fuel_after` (share of a tank left at the end) and `enough_to_land`. `ship.burn_ended` says how the last one went until the next is plotted: `arrived`, `no_fuel`, `broken`, `air`, `dropped`, `strayed`, or empty |
@@ -40,12 +41,14 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `connection_lost()` | The connection dropped and is being retried. If it comes back you get `despawned` for everything, then `connected` |
 | `spawned(id, info)`, `despawned(id)` | `info.kind` is `{"type": "Ship", "model": "tern"}` and so on |
 | `state_changed(id, state)` | About 15 times a second: `pose`, `vel`, `speed`, `ship`, `person`, `air_density`, and `height` when there is ground below. |
-| `event(event)` | A `GameEvent`. A `Guide` line arrives as `Speech` with `who`, `text` and `line`, the id of its sound |
+| `event(event)` | A `GameEvent`. A `Guide` line arrives as `Speech` with `who`, `text` and `line`, the id of its sound. `Wick` has `ship` and `news`: `Snuffed`, `Damped`, `Crossed` or `Short`. `Damper` has `by` and `on`, the ship it has hold of, or nothing when it lets go. `Damping` goes to the pilot of a damper twice a second: `on`, `far` in metres and `grip` 0 to 1 |
 | `replied(seq, refusal)` | `refusal` is empty when the server agreed, otherwise a `Refusal` name |
 | `combat(news)` | `Fired`, `Hit`, `Happened`, `Decoy` or `MissileGone`, to draw and hear. `client/combat` does both |
 | `origin_moved()` | All drawn positions shifted together. Restart trails and world-space particles |
 
-`local_state().wick` is there only when your ship carries a Wick drive: `glass` and `glass_max` in kg, `rest_s`, `dark_s`, `warm_s` (its whole warm-up) and `trouble`, one word for why it would not light now, or empty: `fight`, `net`, `tether`, `harbour`, `broken`, `too_deep`, `too_fast`, `strayed`, `too_heavy`, `no_glass`, `resting`. With a crossing plotted it also has `to`, `distance`, `cost` in kg, `warmed` 0 to 1, `off_line` in degrees and `state`: `align`, `ready` or `warming`. For the map, each place in `trips()` then also has `wick`: `cost` and `trouble` (empty, `no_glass`, or `blocked` when a body is in the way, with no cost). A place that cannot be crossed to has none.
+`local_state().wick` is there only when your ship carries a Wick drive: `glass` and `glass_max` in kg, `rest_s`, `dark_s`, `warm_s` (its whole warm-up) and `trouble`, one word for why it would not light now, or empty: `fight`, `net`, `tether`, `harbour`, `broken`, `too_deep`, `too_fast`, `strayed`, `too_heavy`, `no_glass`, `resting`, `damped`. It also has `short` (just out and pulled short: more than 8 seconds of dark left) and `damped`: empty, or `way` (right and up, toward the damper) and `force`. `damped_by` lists the ships that have hold of yours, each `id` and `far` in metres. With a crossing plotted it also has `to`, `distance`, `cost` in kg, `warmed` 0 to 1, `off_line` in degrees and `state`: `align`, `ready` or `warming`, and `temper` (`Steady`, `Breathes`, `Kicks`, `Races`, `Turns`, `Heavy` or `TwoMinds`). Once the flame is lit it has `flame`: `at`, `push` and `next` (right and up in the glass, `next` being the push 0.7 seconds on), `ring` (its size, the glass being 1), `grip` 0 to 1, `inside`, `in_hand` and `skill` 0 to 1. For the map, each place in `trips()` then also has `wick`: `cost` and `trouble` (empty, `no_glass`, or `blocked` when a body is in the way, with no cost). A place that cannot be crossed to has none.
+
+`local_state().damper` is there only when your ship carries a damper and the Wick is on: `on`, `range` in metres, `holds` (a ship, or empty), `far`, `grip`, and `prey` when a ship is lighting a Wick within twice the range, the one nearest your nose: `id`, `far`, `off` in degrees, `warmed` 0 to 1 and `reaches`.
 
 To try an unfinished feature, use test mode (below), or start the game with `-- --preview=NAME`. It is passed on to the server the game runs. `tamberlight-server --help` lists the option.
 
@@ -64,6 +67,8 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 `crates/tl-server/tests/testmode.rs` goes to every place there is. `client/test/tests/live.gd` starts every row in the running game, and saves pictures of them with `-- --pictures=FOLDER`.
 
 `client/test/tests/loops.gd` plays a row to its end with real keys and screens, until the crate is paid for or the tent is built: `XDG_DATA_HOME=$(mktemp -d) godot --headless --path client --max-fps 60 -s res://test/tests/loops.gd -- delivery`. The names are its `play_` functions. They take from one to fifteen minutes, so nothing runs them by itself; play the one you changed.
+
+`client/boot/tests/interdiction.gd` plays both sides of a damper with real keys, from the two "Interdiction" rows, and prints `INTERDICTION OK`: `XDG_DATA_HOME=$(mktemp -d) godot --headless --path client -s res://boot/tests/interdiction.gd`. It takes about four minutes. `-- hold` or `-- stop` runs one half, `--model=conger` flies another ship in the first, and with a screen `--pictures=FOLDER` saves what the player sees.
 
 | Call | What it does |
 |---|---|

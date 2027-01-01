@@ -30,6 +30,9 @@ pub enum TestAsk {
     Skip,
     /// While on, ships take no damage and burn no fuel.
     Safe { on: bool },
+    /// Raiders come to damp your Wick the next time you warm it. Or, with `runaway`, a beaten raider is put
+    /// ahead of you, about to light hers.
+    Interdict { runaway: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

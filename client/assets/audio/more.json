@@ -414,6 +414,17 @@
   "radius": 6,
   "seconds": 1.728
  },
+ "wick/strain": {
+  "bus": "Ship",
+  "files": [
+   "wick/strain.1.ogg",
+   "wick/strain.2.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4,
+  "seconds": 0.374
+ },
  "wick/warm": {
   "bus": "Ship",
   "files": [
