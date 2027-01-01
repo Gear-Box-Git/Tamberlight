@@ -10,9 +10,13 @@ A pull request that does not merge cleanly is left out and told so. The line wit
 the one thing that may clash: it gets the next number.
 """
 import json, os, re, subprocess, sys
+from datetime import datetime, timedelta, timezone
 
 LABEL = "land"
 MOST = 12
+# What can make ships and people move otherwise. Then the long crowd test runs too, if not done for so many hours.
+MOVES = ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/")
+LONG_REST = 4
 VERSION = "crates/tl-core/src/msg.rs"
 NUMBER = re.compile(r"pub const PROTOCOL: u32 = (\d+);")
 CLASH = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re.S | re.M)
@@ -113,6 +117,11 @@ def again(numbers=()):
     api("actions/workflows/train.yml/dispatches", "-f", "ref=main", "-f", f"inputs[only]={' '.join(numbers)}")
 
 
+def lately(workflow):
+    since = (datetime.now(timezone.utc) - timedelta(hours=LONG_REST)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return api(f"actions/workflows/{workflow}/runs?per_page=1&created=>{since}")["total_count"] > 0
+
+
 def with_main(branch):
     """The checked group, joined with main if all that main gained meanwhile is how the checks run. The game is then
     exactly what was checked. Anything else has to go round again."""
@@ -134,10 +143,13 @@ def main():
         join({int(n) for n in rest})
     elif what == "landed":
         # Refused if somebody else has changed main meanwhile. Then the same ones go round once more.
+        gained = git("diff", "--name-only", "origin/main", f"origin/{rest[0]}").stdout.splitlines()
         moved = git("push", "origin", f"{with_main(rest[0])}:refs/heads/main", check=False).returncode == 0
         git("push", "origin", "--delete", rest[0], check=False)
         if moved:
             api("actions/workflows/ci.yml/dispatches", "-f", "ref=main")  # fills the caches
+            if any(f.startswith(MOVES) for f in gained) and not lately("long-tests.yml"):
+                api("actions/workflows/long-tests.yml/dispatches", "-f", "ref=main", "-f", "inputs[only]=crowd")
         again()
     elif what == "failed":
         branch, *numbers = rest
