@@ -34,6 +34,9 @@ static func of(s: UiState, c: UiControls) -> Array:
 	var flame := _flame(s, c)
 	if not flame.is_empty():
 		return flame
+	match s.combat.get("clamp"):
+		"ready": return [_hint("missile", "Clamp on to her")]
+		"held": return [_hint("missile", "Let go of her")]
 	var power := _power(s.combat)
 	if not power.is_empty():
 		return power

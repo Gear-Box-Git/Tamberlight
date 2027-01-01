@@ -44,7 +44,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Plot a crossing, line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
 	{"title": "Interdiction: hold your own", "about": "The same, with raiders near who will put a damper on you.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"], ["interdict", false]],
 		"then": "Plot a crossing and go. When the damper takes hold, steer to keep the flame in its ring until the minute is up. Or give up the crossing, and turn and fight."},
-	{"title": "Interdiction: stop a raider", "about": "In a Mastiff, eight kilometres behind a raider who is about to cross away.", "needs": "wick", "asks": [["model", "mastiff"], ["mend"], ["ship", "flight/far"], ["interdict", true]],
+	{"title": "Interdiction: stop a raider", "about": "In a Mastiff, eight kilometres behind a raider who is about to cross away.", "needs": "wick", "asks": [["mend"], ["empty"], ["ship", "flight/far"], ["model", "mastiff"], ["interdict", true]],
 		"then": "Put the nose on the ship whose lights are going out and press 5. Keep it there until the flame is out."},
 	{"title": "Animals: dune grazers", "about": "On Oru's open country, 45 metres from a grazing herd.", "needs": "animals", "asks": [["mend"], ["foot", "animal/dune_grazer"]],
 		"then": "Walk up slowly. Take out the scanner and hold it on one to learn about it. Run or shoot and the whole herd goes."},
@@ -105,6 +105,12 @@ const ALL: Array[Dictionary] = [
 		"asks": [["mend"], ["ship", "harrow_breakers"], ["story", "slow_lorry", "last"]],
 		"then": "Find Abel, then answer."},
 ]
+
+
+## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
+static func context_after(asks: Array) -> String:
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "ship", "model"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.

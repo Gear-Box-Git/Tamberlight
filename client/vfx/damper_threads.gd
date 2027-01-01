@@ -7,15 +7,20 @@ const SHADER := preload("res://vfx/shaders/damper_thread.gdshader")
 
 var _holds: Dictionary[int, int] = {} ## the ship that damps to the one it holds
 var _threads: Dictionary[int, MeshInstance3D] = {}
+var _game: Node ## the `Game` autoload, which has no name of its own in a test script
 
 
 func _ready() -> void:
-	Game.event.connect(on_event)
-	Game.despawned.connect(func(id: int) -> void:
+	_game = get_node_or_null("/root/Game")
+	if _game == null or not _game.has_signal("event"):
+		set_process(false)
+		return
+	_game.event.connect(on_event)
+	_game.despawned.connect(func(id: int) -> void:
 		for by: int in _holds.keys():
 			if by == id or _holds[by] == id:
 				_drop(by))
-	Game.disconnected.connect(func(_why: String) -> void:
+	_game.disconnected.connect(func(_why: String) -> void:
 		for by: int in _holds.keys():
 			_drop(by))
 
@@ -42,7 +47,7 @@ func on_event(e: Dictionary) -> void:
 
 func _process(_dt: float) -> void:
 	for by: int in _threads:
-		lay(_threads[by], Game.transform_of(by).origin, Game.transform_of(_holds[by]).origin)
+		lay(_threads[by], _game.transform_of(by).origin, _game.transform_of(_holds[by]).origin)
 
 
 ## Stretches one from ship to ship. The shader makes the line; this only says where it runs.

@@ -169,7 +169,8 @@ fn it_is_the_wick_or_the_damper_and_never_both() {
 fn a_hit_knocks_a_damper_out_for_a_while() {
     let (mut game, ann, bob) = two(&[Preview::Wick, Preview::Combat], 9_000.0);
     ask(&mut game, BOB, Action::Damp { on: true }).unwrap();
-    fly(&mut game, 12.0, None);
+    // Well before the lights draw any raiders, who would damp her too.
+    fly(&mut game, 5.0, None);
     let damped = |g: &mut World_| g.wicks_mut().unwrap().get(ann).unwrap().damp.is_some();
     assert!(damped(&mut game));
     game.combat_mut().unwrap().harm(EntityId(999_999), bob, 5.0);
@@ -183,18 +184,17 @@ fn a_hit_knocks_a_damper_out_for_a_while() {
 
 #[test]
 fn stopping_an_honest_traveller_is_a_crime_and_stopping_the_wanted_is_not() {
-    let (mut game, ..) = two(&[Preview::Wick, Preview::Fight], 9_000.0);
-    let crimes = |g: &World_, who| g.fighting().unwrap().record_of(who).crimes.len();
-    ask(&mut game, BOB, Action::Damp { on: true }).unwrap();
-    fly(&mut game, 50.0, None);
-    assert_eq!((crimes(&game, ANN), crimes(&game, BOB) > 0), (0, true));
-    // Now he is the one who wants to get away.
-    assert!(game.fighting().unwrap().record_of(BOB).wanted);
-    put(&mut game, ANN, DVec3::ZERO, DQuat::IDENTITY);
-    let before = crimes(&game, ANN);
-    ask(&mut game, ANN, Action::Damp { on: true }).unwrap();
-    fly(&mut game, 1.0, None);
-    assert_eq!(crimes(&game, ANN), before);
+    for wanted in [false, true] {
+        let (mut game, ann, _) = two(&[Preview::Wick, Preview::Fight], 9_000.0);
+        if wanted {
+            game.with_fight(|f, h| f.charge_for_test(h, tl_law::Crime::Murder, ANN, BOB));
+        }
+        let crimes = |g: &World_, who| g.fighting().unwrap().record_of(who).crimes.len();
+        let before = crimes(&game, ANN);
+        ask(&mut game, BOB, Action::Damp { on: true }).unwrap();
+        assert_eq!(news(&fly(&mut game, 60.0, None), ANN, ann), [WickNews::Damped]);
+        assert_eq!((crimes(&game, ANN), crimes(&game, BOB) > 0), (before, !wanted), "wanted: {wanted}");
+    }
 }
 
 fn alone() -> (World_, EntityId) {
@@ -260,7 +260,7 @@ fn not_every_crossing_draws_raiders() {
 #[test]
 fn a_raider_who_runs_crosses_by_the_same_rules_and_can_be_kept_from_it() {
     for damp in [false, true] {
-        let (mut game, ann) = alone();
+        let (mut game, _) = alone();
         ask(&mut game, ANN, Action::Test(TestAsk::Interdict { runaway: true })).unwrap();
         let her = game.combat_mut().unwrap().npcs().next().unwrap().0;
         if damp {

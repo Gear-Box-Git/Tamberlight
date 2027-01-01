@@ -17,6 +17,7 @@
 Godot is taken from $GODOT, then PATH, then downloaded to build/godot.
 """
 import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, struct, subprocess, sys, tempfile, time, urllib.request, zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -165,7 +166,8 @@ def checked(cmd, seconds, must_say=None, env=None, forgive=None):
     try:
         out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds, env=env, encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired as e:
-        print((e.stdout or b"").decode("utf-8", "replace"), flush=True)
+        said = e.stdout or ""                         # bytes on Linux, text on Windows
+        print(said if isinstance(said, str) else said.decode("utf-8", "replace"), flush=True)
         sys.exit(f"failed: still running after {seconds} seconds")
     print(out.stdout, flush=True)
     # "Unreferenced static string" and leak notes at exit are Godot's own.
@@ -175,6 +177,15 @@ def checked(cmd, seconds, must_say=None, env=None, forgive=None):
         return True
     if out.returncode or bad or (must_say and must_say not in out.stdout):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
+
+
+def ship_shares(most=4):
+    """The names of all ships in up to `most` groups that take about as long as each other to test."""
+    weight = {d.name: sum(f.stat().st_size for f in d.glob("*.glb")) for d in (CLIENT / "assets/ships").iterdir() if d.is_dir()}
+    shares = [[] for _ in range(max(1, min(most, os.cpu_count() or 1, len(weight))))]
+    for name in sorted(weight, key=weight.get, reverse=True):
+        min(shares, key=lambda s: sum(weight[n] for n in s)).append(name)
+    return shares
 
 
 # Any one of these alone lets us ship a crate with its notice kept.
@@ -282,7 +293,12 @@ def main():
         tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/interdiction.gd"], 300, "INTERDICTION OK", fresh_player())
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
         for test in sorted(CLIENT.glob("*/tests/run.gd")):
+            if test.parts[-3] == "ships":
+                continue
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
+        # The ships take longest, so several go at once.
+        with ThreadPoolExecutor() as many:
+            list(many.map(lambda ships: tried([g, "--headless", "--path", str(CLIENT), "-s", "res://ships/tests/run.gd", "--", *ships], 600), ship_shares()))
         if failed:
             sys.exit(f"{len(failed)} of the checks failed:\n" + "\n".join(failed))
     if a.capture:

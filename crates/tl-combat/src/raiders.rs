@@ -54,7 +54,7 @@ pub(crate) struct Kind {
     names: Vec<String>,
     crew: usize,
     hand: f64,
-    bounty: i64,
+    pub(crate) bounty: i64,
     style: Style,
     /// Hull left at which they run.
     nerve: f64,
@@ -157,7 +157,7 @@ pub struct Npc {
     pub state: ShipState,
     pub crew: Crew,
     pub(crate) flight: ShipSpec,
-    kind: Kind,
+    pub(crate) kind: Kind,
     /// The job she is part of.
     pub(crate) tag: Option<u64>,
     /// Where she is bound, for a freighter. Raiders have none.

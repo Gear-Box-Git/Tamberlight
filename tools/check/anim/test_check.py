@@ -356,6 +356,13 @@ class Facing(Case):
         m["side"]["forward"] = [{"front": "engine_main", "back": "nose"}]
         self.caught(m, "ANI-003", "names say otherwise")
 
+    def test_a_door_to_the_cockpit_may_be_behind_a_screen(self):
+        m = door()
+        for part in ("nodes", "boxes"):
+            m[part]["door_cockpit"] = m[part].pop("engine_main")
+        m["side"]["forward"] = [{"front": "nose", "back": "door_cockpit"}]
+        self.passes(m)
+
     def test_no_evidence(self):
         m = door()
         m["nodes"] = {n.replace("nose", "part"): v for n, v in m["nodes"].items()}
