@@ -28,7 +28,7 @@ Unfinished features are off unless the server is started with `--preview NAME`. 
 
 The trip there, claiming, building, flying home and waking there all play through (`open_ground.rs` in `tests`, and the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`). Before `craft` and `bases` can be always on:
 
-- `trade` has to be on first. The materials are bought at a port's market.
+- `trade`, where the materials are bought, is on for everyone, so nothing else has to come first.
 - Rover bays are marked `later` in `data/bases/modules.ron` and cannot be built until there are rovers.
 - Raiders do not come as people with guns. They take from stores while nobody is there, and a gun post lowers the chance. Nobody can defend a base in person yet.
 
