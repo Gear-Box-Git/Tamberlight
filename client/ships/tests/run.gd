@@ -19,7 +19,9 @@ func _initialize() -> void:
 	_ship = "all"
 	_crates()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
-	var only := OS.get_cmdline_user_args()           # after --, to check just these
+	var only := OS.get_cmdline_user_args()           # after --, to check just these. tools/build/build.py runs them in groups
+	for s in only:
+		_ok(s in ships, "there is no ship called %s" % s)
 	var warm := _kinds("tern")
 	for m: Material in warm.values():
 		WarmUp.kin_of(m, warm)
