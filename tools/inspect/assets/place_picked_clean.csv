@@ -1,20 +1,20 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/picked_clean.glb,38518,24,1,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; void; doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; void; closed rooms from two spots each, two ways",28 m2 of thin wing edge and heap scraps not solid; 28 m2 of thin wing edge and heap scraps not solid; open gaps at wall corners,hoist to the lookout; heaps and wrecks solid
+whole place,places/picked_clean.glb,41918,24,1,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; void; doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; void; closed rooms from two spots each, two ways",28 m2 of thin wing edge and heap scraps not solid; 28 m2 of thin wing edge and heap scraps not solid; open gaps at wall corners,hoist to the lookout; heaps and wrecks solid
 cradles,places/picked_clean.glb,568,0,0,0,0,no,,,,
-crane_platform,places/picked_clean.glb,3732,0,1,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,lift up and down,,rails
-door_lift_crane_foot,places/picked_clean.glb,144,0,0,0,0,no,,,,
-door_lift_crane_gate,places/picked_clean.glb,144,0,0,0,0,no,,,,
+crane_platform,places/picked_clean.glb,5188,0,1,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,lift up and down,,rails
+door_lift_crane_foot,places/picked_clean.glb,264,0,0,0,0,no,,,,
+door_lift_crane_gate,places/picked_clean.glb,264,0,0,0,0,no,,,,
 door_office,places/picked_clean.glb,280,0,0,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,"0, 0.5, 1",,
 door_shop,places/picked_clean.glb,524,0,0,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,"0, 0.5, 1",,
 edges_11,places/picked_clean.glb,256,0,0,0,0,no,,,,
 edges_13,places/picked_clean.glb,400,0,0,0,0,no,,,,
-flue,places/picked_clean.glb,1240,0,0,0,0,no,,,,
+flue,places/picked_clean.glb,1320,0,0,0,0,no,,,,
 front_wall,places/picked_clean.glb,1356,0,0,0,0,no,,,,
-gate,places/picked_clean.glb,7035,1,0,0,0,no,,,,
-ground,places/picked_clean.glb,3890,0,0,0,0,no,,,,
-lamps,places/picked_clean.glb,3588,0,0,0,0,no,,,,
-lift_crane,places/picked_clean.glb,1088,0,0,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,bottom and top,,new hoist
-lift_crane_posts,places/picked_clean.glb,3752,0,0,0,0,no,,,,
-office_hull,places/picked_clean.glb,8293,23,0,0,0,no,,,,
+gate,places/picked_clean.glb,7275,1,0,0,0,no,,,,
+ground,places/picked_clean.glb,4874,0,0,0,0,no,,,,
+lamps,places/picked_clean.glb,3660,0,0,0,0,no,,,,
+lift_crane,places/picked_clean.glb,1288,0,0,0,0,yes,/mnt/project-files/stations/picked_clean.jpg,bottom and top,,new hoist
+lift_crane_posts,places/picked_clean.glb,3808,0,0,0,0,no,,,,
+office_hull,places/picked_clean.glb,8365,23,0,0,0,no,,,,
 wall_10,places/picked_clean.glb,1180,0,0,0,0,no,,,,
 wall_12,places/picked_clean.glb,1048,0,0,0,0,no,,,,

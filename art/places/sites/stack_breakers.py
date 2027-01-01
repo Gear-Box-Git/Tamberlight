@@ -229,7 +229,7 @@ def office(p):
     s.use("term_shop", "terminal", -1.2, 0.2, 1.4, label="Scrap and parts").use("term_jobs", "terminal", 2.9, -0.8, 1.4, label="Pick-up list")
     q = room(p, "bunk", 23, 1, 4, 4, "green", [("-x", *entry(0)), ("+z", -1.2, 1.2, 1.0, 2.2, "glass")], y=y, lining="timber_pale")
     door(p, "door_bunk", 21, 1, -90, y, slide=1, style="room", color=PAINT["green"])
-    q.put("sk_bunk", 0.6, -1.8).put("sk_kitchenette", 1.8, 0.9, -90)
+    q.put("sk_bunk", 0.6, -1.8).put("sk_kitchenette", 1.8, 0.78, -90)
     q.use("bed_1", "bed", 0.6, -0.5, 1.3, label="Bunk")
     m = Mesh()
     deck(m, 1.6, 5, -1, 3, y)

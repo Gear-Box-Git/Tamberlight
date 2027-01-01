@@ -1,5 +1,7 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_long_acre.glb,83510,3,0,0,0,yes,/mnt/project-files/stations/lantern_long_acre.jpg,"day, night, low quality; day, night, low quality; closed rooms from two spots each, two ways","1.0M triangles placed, over the 0.7M for an outpost",
-building,places/lantern_long_acre.glb,75386,2,0,0,0,yes,/mnt/project-files/stations/lantern_long_acre.jpg,"day, night, low quality","1.0M triangles placed, over the 0.7M for an outpost",
+whole place,places/lantern_long_acre.glb,91724,3,0,0,0,yes,/mnt/project-files/stations/lantern_long_acre.jpg,"day, night, low quality; day, night, low quality; closed rooms from two spots each, two ways","1.0M triangles placed, over the 0.7M for an outpost",
+building,places/lantern_long_acre.glb,83216,2,0,0,0,yes,/mnt/project-files/stations/lantern_long_acre.jpg,"day, night, low quality","1.0M triangles placed, over the 0.7M for an outpost",
 door_bunkroom,places/lantern_long_acre.glb,1182,0,0,0,0,no,,,,
 door_yard,places/lantern_long_acre.glb,1182,0,0,0,0,no,,,,
+track_door_bunkroom,places/lantern_long_acre.glb,192,0,0,0,0,no,,,,
+track_door_yard,places/lantern_long_acre.glb,192,0,0,0,0,no,,,,

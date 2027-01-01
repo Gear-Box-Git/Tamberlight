@@ -94,7 +94,7 @@ def build():
     p.put("pw_bunk", (0.6, H, 3.5), 180)
     p.point("bed_1", "bed", (0.6, H, 2.6), 1.5, label="Sleep")
     p.put("pw_table", (0.5, H, -0.6), 15, scale=(0.85, 1, 0.85))
-    p.put("pw_galley", (-3.645, H, 1.9), 90, scale=(0.8, 1, 1))
+    p.put("pw_galley", (-3.645, H, 2.4), 90, scale=(0.8, 1, 1))
     p.put("pr_locker", (-1.0, H, 3.7), 180)
     p.put("pl_radio_rack", (3.65, 2 * H, -1.7), -90)
     p.put("pl_radio_rack", (3.65, 2 * H, -3.1), -90, tint="#D8C8B0")
@@ -139,12 +139,12 @@ def build():
 
     p.spawn("pad", (0, 0, 20), 0)
     p.spawn("cabin", (-2, H, -1), 0)
-    for n, (c, e) in enumerate((("#FFB070", 2.4), ("#FFC98A", 2.4), ("#CFE0FF", 2.2))):
+    for n, (c, e) in enumerate((("#FFB070", 2.4), ("#FFC98A", 2.4), ("#CFE0FF", 4.5))):
         p.light((0, H * n + 3.4, 0.4), c, e, 8, shadow=n == 1, far=50)
-        p.probe((0, H * n + 2, 0), (8, 4, 8), ("#A08C74", "#B09A80", "#8890A0")[n], 0.7)
+        p.probe((0, H * n + 2, 0), (8, 4, 8), ("#A08C74", "#B09A80", "#A4ACBC")[n], (0.7, 0.7, 1.5)[n])
         p.volume(f"interior_{n + 1}", "interior", (0, H * n + 2, 0), (8.6, 4.4, 8.6))
     for x, z in ((-3.0, -3.0), (3.0, 2.6)):  # the far corners of the radio room
-        p.light((x, 2 * H + 2.9, z), "#FFD9A8", 0.9, 4.5, far=40)
+        p.light((x, 2 * H + 2.9, z), "#FFD9A8", 2.4, 6, far=40)
     p.light((2, 3.2, 8.2), "#FFC98A", 2.0, 9, far=120)
     p.light((-2.6, 13.8, 9.2), "#FFE2BC", 6, 14, far=200)
     p.view("outside", (-22, 7, 30), (0, 12, 0), 74)

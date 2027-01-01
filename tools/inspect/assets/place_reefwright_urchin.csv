@@ -1,10 +1,10 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_urchin.glb,156662,6,10,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; closed rooms from two spots each, two ways",window hole shows outside its round frame,"inner door back inside its wall, no glow at night"
+whole place,places/reefwright_urchin.glb,162966,6,10,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; closed rooms from two spots each, two ways",window hole shows outside its round frame,"inner door back inside its wall, no glow at night"
 ball,places/reefwright_urchin.glb,20773,1,3,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 ball_out,places/reefwright_urchin.glb,53749,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 door_relay,places/reefwright_urchin.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 door_relay_in,places/reefwright_urchin.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
-ground,places/reefwright_urchin.glb,3744,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
-ground_pad,places/reefwright_urchin.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
-porch_relay,places/reefwright_urchin.glb,18780,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ground,places/reefwright_urchin.glb,4320,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ground_pad,places/reefwright_urchin.glb,3672,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+porch_relay,places/reefwright_urchin.glb,22564,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 ramp,places/reefwright_urchin.glb,43416,5,7,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,

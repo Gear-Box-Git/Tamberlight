@@ -483,7 +483,7 @@ def repair(p):
     p.put("pr_workbench", (-5.4, 0, 27), 90, tint="#D8C8B0")
     p.point("term_repair", "terminal", (-4.4, 0, 24), 1.8, yaw=90, label="Repairs")
     for x, z, c in ((-3.6, 29.6, "yellow"), (1.8, 23.2, "red"), (5.3, 23.6, "teal")):
-        p.put(f"pr_tool_cart_{c}", (x, 0, z), 90 if x > 5 else 20)
+        p.put(f"pr_tool_cart_{c}", (x, 0, z), -90 if x > 5 else 20)  # drawers to the room, not the wall
     p.put("pw_shelf", (5.6, 0, 26.4), -90)
     p.put("pw_shelf_b", (-3.0, 0, 32.6), 180)
     p.put("pr_drum", (-5.4, 0, 32.2), tint=ORANGE)
