@@ -331,13 +331,25 @@ impl Trip {
         tl_sim::ground_under(&self.game.world, &self.pose, self.game.tick()).map_or(f64::INFINITY, |g| g.height) - ship_spec(&self.model).unwrap().standing_height()
     }
 
-    /// Whether the land under the ship's feet is level enough to stand on.
+    /// Whether the land under the ship's feet is level enough to stand on: under 3 degrees from any foot to any other. A
+    /// ship on narrow legs tips over on a side slope that is nothing along her length. Nor may a hump or a boulder
+    /// lie under her belly.
     fn level(&self) -> bool {
         let spec = ship_spec(&self.model).unwrap();
-        let ground = |p: DVec3| self.game.world.surface(tl_world::body::ORU, self.pose.pos + self.pose.rot * p.with_y(0.0)).map_or(0.0, |s| s.0);
-        let high: Vec<f64> = spec.gear.feet.iter().map(|f| ground(*f)).collect();
-        let span = high.iter().copied().fold(f64::MIN, f64::max) - high.iter().copied().fold(f64::MAX, f64::min);
-        span < 0.6 && span < 0.05 * spec.gear.feet.iter().map(|f| f.with_y(0.0).length()).fold(0.0, f64::max)
+        let half = spec.size / 2.0;
+        // Her feet, and the land under the middle, the nose, the tail and the sides of her belly.
+        let belly = [DVec3::ZERO, DVec3::Z * half.x * 0.5, DVec3::NEG_Z * half.x * 0.5, DVec3::X * half.z * 0.5, DVec3::NEG_X * half.z * 0.5];
+        let under = |p: DVec3| self.game.world.surface(tl_world::body::ORU, self.pose.pos + self.pose.rot * p.with_y(0.0)).map_or(0.0, |s| s.0);
+        let all: Vec<_> = spec.gear.feet.iter().map(|f| f.with_y(0.0)).chain(belly).map(|p| (p, under(p))).collect();
+        let feet = &all[..spec.gear.feet.len()];
+        let low = feet.iter().map(|f| f.1).fold(f64::MAX, f64::min);
+        let land = self.pose.pos.normalize() * (self.game.world.body(tl_world::body::ORU).unwrap().radius + low);
+        // And no edge near by, which the wind could carry her over.
+        let round = (0..8).map(|i| DQuat::from_rotation_y(f64::from(i) * std::f64::consts::FRAC_PI_4) * DVec3::X * (half.x + 8.0));
+        all.iter().all(|f| f.1 - low < 0.6)
+            && round.map(under).all(|h| (h - low).abs() < 4.0)
+            && feet.iter().all(|(a, h)| feet.iter().all(|(b, k)| (h - k).abs() <= 0.05 * (*a - *b).length()))
+            && self.game.world.boulders_near(tl_world::body::ORU, land, half.x).is_empty()
     }
 
     fn fly(&mut self) -> Result<String, String> {
@@ -373,43 +385,57 @@ impl Trip {
             }
         }
         // On to level ground, as anyone would look for.
-        let mut looked = 0.0;
-        while !self.level() {
-            // Failing that, back to where it was lent.
-            let home = (self.pose.rot.inverse() * (from - self.pose.pos)).with_y(0.0);
-            if looked > 60.0 && home.length() < 15.0 {
-                break;
+        let (mut looked, mut down, mut again) = (0.0, 0.0, 0);
+        'look: loop {
+            while !self.level() {
+                // Failing that, back to where it was lent.
+                let home = (self.pose.rot.inverse() * (from - self.pose.pos)).with_y(0.0);
+                if looked > 60.0 && home.length() < 15.0 {
+                    break;
+                }
+                let way = if looked > 60.0 { (home / 60.0).clamp_length_max(1.0) } else { DVec3::NEG_Z * 0.3 };
+                // Over rising land, up as well, and no further until she is well above what stands there.
+                let to = self.pose.rot * way.normalize_or_zero();
+                let ahead = [20.0, 40.0, 80.0].iter().filter_map(|m| self.game.world.surface(tl_world::body::ORU, self.pose.pos + to * *m));
+                let here = self.game.world.surface(tl_world::body::ORU, self.pose.pos).map_or(0.0, |s| s.0);
+                let clear = self.height() - ahead.map(|s| s.0 - here).fold(0.0, f64::max);
+                let climb = DVec3::Y * ((70.0 - clear) / 20.0).clamp(0.0, 1.0);
+                self.steer(1.0, PilotInput { translate: if clear < 25.0 { climb } else { way + climb }, ..hover })?;
+                looked += 1.0;
+                if looked > 1800.0 {
+                    return Err(format!("no level ground to land on, {:.0} m from home", home.length()));
+                }
+                if self.level() {
+                    self.steer(6.0, hover)?;
+                }
             }
-            let way = if looked > 60.0 { (home / 60.0).clamp_length_max(1.0) } else { DVec3::NEG_Z * 0.3 };
-            // Over rising land, up as well.
-            let climb = DVec3::Y * ((70.0 - self.height()) / 20.0).clamp(0.0, 1.0);
-            self.steer(1.0, PilotInput { translate: way + climb, ..hover })?;
-            looked += 1.0;
-            if looked > 1800.0 {
-                return Err(format!("no level ground to land on, {:.0} m from home", home.length()));
+            // Down as a careful player would, slower near the ground.
+            while self.flying()?.telemetry.feet_down < 3 {
+                // The wind carries her on the way down, so look once more before the last of it.
+                if again < 3 && self.height() < 20.0 {
+                    again += 1;
+                    if !self.level() {
+                        continue 'look;
+                    }
+                    again = 3;
+                }
+                let sink = if self.height() > 150.0 { 1.0 } else if self.height() > 15.0 { 0.5 } else { 0.15 };
+                // One foot down: let the ship settle on the others.
+                let down_now = if self.flying()?.telemetry.feet_down > 0 { PilotInput { translate: DVec3::NEG_Y * 0.5, ..hover } } else { PilotInput { translate: DVec3::NEG_Y * sink, ..hover } };
+                self.steer(0.25, down_now)?;
+                down += 0.25;
+                if std::env::var("FLEET").is_ok() && (down % 5.0 == 0.0 || self.height() < 14.0) {
+                    let s = self.flying()?;
+                    println!("{} {down} s: {:.1} m up, {:.1} m/s, sink {sink}, reserve {:.0}, fuel {:.0}, gear {:.1}, feet {}", self.model, self.height(), s.vel.linear.dot(s.pose.pos.normalize()), s.reserve, s.fuel, s.visible.gear, s.telemetry.feet_down);
+                }
+                if down > 300.0 {
+                    let s = self.flying()?;
+                    return Err(format!("not down after {down} s, {:.1} m up at {:.2?}, {} feet down, reserve {:.0}, up {:.2?}", self.height(), s.vel.linear, s.telemetry.feet_down, s.reserve, s.pose.rot.inverse() * s.pose.pos.normalize()));
+                }
             }
-            if self.level() {
-                self.steer(6.0, hover)?;
-            }
+            break;
         }
         let far = self.pose.pos.distance(from);
-        // Down as a careful player would, slower near the ground.
-        let mut down = 0.0;
-        while self.flying()?.telemetry.feet_down < 3 {
-            let sink = if self.height() > 150.0 { 1.0 } else if self.height() > 15.0 { 0.5 } else { 0.15 };
-            // One foot down: let the ship settle on the others.
-            let down_now = if self.flying()?.telemetry.feet_down > 0 { PilotInput { translate: DVec3::NEG_Y * 0.5, ..hover } } else { PilotInput { translate: DVec3::NEG_Y * sink, ..hover } };
-            self.steer(0.25, down_now)?;
-            down += 0.25;
-            if std::env::var("FLEET").is_ok() && (down % 5.0 == 0.0 || self.height() < 14.0) {
-                let s = self.flying()?;
-                println!("{} {down} s: {:.1} m up, {:.1} m/s, sink {sink}, reserve {:.0}, fuel {:.0}, gear {:.1}, feet {}", self.model, self.height(), s.vel.linear.dot(s.pose.pos.normalize()), s.reserve, s.fuel, s.visible.gear, s.telemetry.feet_down);
-            }
-            if down > 300.0 {
-                let s = self.flying()?;
-                return Err(format!("not down after {down} s, {:.1} m up at {:.2?}, {} feet down, reserve {:.0}, up {:.2?}", self.height(), s.vel.linear, s.telemetry.feet_down, s.reserve, s.pose.rot.inverse() * s.pose.pos.normalize()));
-            }
-        }
         let s = self.steer(3.0, PilotInput { mode: FlightMode::Air, gear_down: true, ..Default::default() })?;
         // A stone under the belly may scratch it, no more than that.
         if s.hull < 0.99 || !s.on_ground() {
