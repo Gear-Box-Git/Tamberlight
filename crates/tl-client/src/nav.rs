@@ -126,6 +126,9 @@ impl Nav {
         }
         let Some(pad) = t.pad else { return Some(v) };
         v["pad"] = pad.into();
+        if tl_sim::pad_list(t.station).get(usize::from(pad)).is_some_and(|p| p.bay.is_some()) {
+            v["hangar"] = true.into();
+        }
         if usize::from(pad) >= pads(t.station).len() {
             v["dock"] = true.into();
             let there = berths(t.station).get(usize::from(pad))?.frame;
@@ -264,8 +267,10 @@ pub fn mark_the_way(view: &View, subject: EntityId, chosen: Option<u16>, job: Op
     };
     let berth = |id: u16| berths(id).get(pad? as usize).copied();
     // Out of a hangar there is one way, and it is behind a door until the tower opens it.
-    if leaving && station == view.name(body::CORRIN).unwrap_or_default() && pad.is_some_and(|p| (p as usize) < pads(body::CORRIN).len()) {
-        if let Some(p) = berth(body::CORRIN) {
+    let from = view.world().bodies().iter().find(|b| leaving && b.name == station).map(|b| b.id);
+    if let Some((from, pad)) = from.zip(pad) {
+        let front = tl_sim::pad_list(from).get(pad as usize).is_some_and(|p| p.bay.is_some() && !p.is_pit());
+        if let Some(p) = berth(from).filter(|_| front) {
             add("Way out".into(), "good", Pose { pos: p.pos + p.rot * WAY_OUT, ..p }, 40.0);
         }
     }
@@ -276,7 +281,9 @@ pub fn mark_the_way(view: &View, subject: EntityId, chosen: Option<u16>, job: Op
         let tone = if job == Some(*id) { "good" } else { "" };
         if b.name == station && !leaving {
             if let (Some(p), false) = (berth(*id), down) {
-                add(format!("{}, pad {}", b.name, pad.unwrap_or_default() + 1), tone, p, 30.0);
+                let n = pad.unwrap_or_default();
+                let word = if tl_sim::pad_list(*id).get(n as usize).is_some_and(|p| p.bay.is_some()) { "hangar" } else { "pad" };
+                add(format!("{}, {word} {}", b.name, n + 1), tone, p, 30.0);
                 continue;
             }
         }

@@ -43,6 +43,10 @@ impl Pad {
         let local = b.pose.rot.inverse() * (at.pos - b.pose.pos);
         at.frame == b.pose.frame && b.place.volumes("interior").any(|v| v.holds(local))
     }
+    /// Whether its way out is through a roof.
+    pub fn is_pit(&self) -> bool {
+        self.bay.is_some_and(|i| scene()[i].name.starts_with("pit"))
+    }
     /// The number painted on it and said by the tower.
     pub fn number(&self, place: usize) -> u16 {
         self.bay.and_then(|i| scene()[i].bay).unwrap_or(place as u16 + 1)

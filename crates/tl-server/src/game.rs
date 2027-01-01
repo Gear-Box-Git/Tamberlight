@@ -180,6 +180,8 @@ pub enum Start {
     Flat,
     /// At the controls of their ship.
     Seat,
+    /// In the lodgings over Corrin's hall, with the gun wall and the wardrobe at hand.
+    Lodgings,
     /// In Corrin's arrivals hall, without a ship: they choose a first job, and it brings them a small one.
     /// What everybody gets who plays. The others give a Tern at once, for tests and for trying things.
     Hall,
@@ -1441,7 +1443,7 @@ impl<S: Storage> Game<S> {
             Start::Seat | Start::Flat if self.ship(ship).is_some_and(|(id, _)| self.ships[&id].in_store()) => self.arrival(self.stations[0].id),
             Start::Seat => None,
             Start::Flat => self.home(ship),
-            Start::Hall => self.arrivals(),
+            Start::Hall | Start::Lodgings => self.arrivals(),
             Start::Vantry(east, south) => {
                 let town = scene().iter().find(|b| b.place.name == "vantry")?;
                 // From well above, down to the ground.

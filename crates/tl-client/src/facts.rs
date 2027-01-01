@@ -32,7 +32,7 @@ pub fn standing(view: &View, ship: Pose) -> Option<String> {
         let near = view.seen_from(at, FrameId::Body(b))?;
         let away = |p: &Pose| p.pos.distance(near.pos);
         let (n, _) = pads(b).iter().enumerate().filter(|(_, p)| away(p) < ON_PAD).min_by(|a, b| away(a.1).total_cmp(&away(b.1)))?;
-        Some(format!("{}, {} {}", view.name(b)?, if b == body::CORRIN { "hangar" } else { "pad" }, n + 1))
+        Some(format!("{}, {} {}", view.name(b)?, if tl_sim::pad_list(b)[n].bay.is_some() { "hangar" } else { "pad" }, n + 1))
     })
 }
 

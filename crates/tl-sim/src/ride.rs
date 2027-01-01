@@ -29,8 +29,20 @@ pub struct Car {
     half: DVec3,
 }
 
-/// The building people gather in at a port, and the port it belongs to.
-const HALLS: [(&str, u16); 2] = [("corrin_hall", body::CORRIN), ("vantry_hall", body::VANTRY)];
+/// The building people gather in at each port that has one, by place in [`scene`], and the port it is
+/// for, in the order of their ports. An outpost's own building is its hall, if it has lifts for its hangars.
+fn halls() -> &'static [(usize, u16)] {
+    static ALL: [OnceLock<Vec<(usize, u16)>>; 2] = [const { OnceLock::new() }; 2];
+    ALL[usize::from(tl_world::outposts_open())].get_or_init(|| {
+        let mut all: Vec<_> = scene().iter().enumerate().filter(|(_, b)| b.bay.is_none() && b.place.spawn("car_1").is_some()).filter_map(|(i, b)| {
+            // Corrin's is on the wheel, which turns beside the port.
+            let FrameId::Body(id) = b.pose.frame else { return None };
+            Some((i, if id == body::CORRIN_RIM { body::CORRIN } else { id }))
+        }).collect();
+        all.sort_by_key(|h| h.1);
+        all
+    })
+}
 
 impl Car {
     fn new(station: u16, pad: Option<u16>, built: usize, name: &str) -> Option<Self> {
@@ -50,27 +62,25 @@ impl Car {
 
 /// The hall of a port, by place in [`scene`].
 pub fn hall(station: u16) -> Option<usize> {
-    let (name, _) = HALLS.iter().find(|h| h.1 == station)?;
-    scene().iter().position(|b| b.name == *name)
+    halls().iter().find(|h| h.1 == station).map(|h| h.0)
 }
 
 /// The port whose hall or hangar a pose is in, or whose buildings share its frame.
 pub fn port_of(frame: FrameId) -> Option<u16> {
     let FrameId::Body(id) = frame else { return None };
-    let halls = HALLS.iter().filter(|h| scene().iter().any(|b| b.name == h.0 && b.pose.frame == frame));
-    halls.map(|h| h.1).next().or_else(|| (!pad_list(id).is_empty()).then_some(id))
+    halls().iter().find(|h| scene()[h.0].pose.frame == frame).map(|h| h.1).or_else(|| (!pad_list(id).is_empty()).then_some(id))
 }
 
 /// Every car there is: each port's hall cars, then those of its hangars in order.
 pub fn cars() -> &'static [Car] {
     static ALL: [OnceLock<Vec<Car>>; 2] = [const { OnceLock::new() }; 2];
     ALL[usize::from(tl_world::outposts_open())].get_or_init(|| {
-        let port = |&(_, station): &(&str, u16)| {
-            let hall = hall(station).into_iter().flat_map(move |h| (1..).map_while(move |n: u16| Car::new(station, None, h, &n.to_string())));
+        let port = |&(h, station): &(usize, u16)| {
+            let hall = (1..).map_while(move |n: u16| Car::new(station, None, h, &n.to_string()));
             let bays = pad_list(station).iter().zip(0..).filter_map(move |(p, n)| Car::new(station, Some(n), p.bay?, "ring"));
             hall.chain(bays)
         };
-        HALLS.iter().flat_map(port).collect()
+        halls().iter().flat_map(port).collect()
     })
 }
 
