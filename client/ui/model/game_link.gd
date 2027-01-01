@@ -512,6 +512,9 @@ func on_event(e: Variant) -> void:
 		"Lesson":
 			var words := UiWords.lesson(b["value"])
 			state.notice.emit(words[0], words[1])
+		"Loan":
+			var words := UiWords.loan(b["value"])
+			state.notice.emit(words[0], words[1])
 		"CompanyChanged":
 			company_changed.emit()
 		"Suit":

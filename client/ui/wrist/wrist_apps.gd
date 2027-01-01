@@ -89,7 +89,8 @@ func _ready() -> void:
 		row.add_child(b)
 	UiNav.add_to(self)
 	UiSettings.shared().changed.connect(_on_setting)
-	open_app(app if app != "" else "Jobs")
+	_tabs["Friends"].visible = _has("Friends")
+	open_app(app if _has(app) else "Jobs")
 
 
 func _on_setting(key: String) -> void:
@@ -107,8 +108,13 @@ static func _big_theme() -> Theme:
 	return t
 
 
+## Alone there is nobody to be friends with.
+func _has(name: String) -> bool:
+	return name in APPS and not (name == "Friends" and state.solo and not state.social.get("open", false))
+
+
 func open_app(name: String) -> void:
-	if name not in APPS:
+	if not _has(name):
 		return
 	var moved := name != app
 	app = name
@@ -124,7 +130,12 @@ func open_app(name: String) -> void:
 
 
 func step(by: int) -> void:
-	open_app(APPS[posmod(APPS.find(app) + by, APPS.size())])
+	var to := APPS.find(app)
+	while true:
+		to = posmod(to + by, APPS.size())
+		if _has(APPS[to]):
+			break
+	open_app(APPS[to])
 
 
 func _input(e: InputEvent) -> void:
@@ -164,6 +175,9 @@ func _process(dt: float) -> void:
 
 ## Rebuilds when the list itself changed, otherwise only updates the numbers.
 func refresh() -> void:
+	_tabs["Friends"].visible = _has("Friends")
+	if not _has(app):
+		open_app("Jobs")
 	if _shape_now() != _shape:
 		_build()
 	for f: Callable in _live:

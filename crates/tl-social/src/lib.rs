@@ -4,18 +4,20 @@
 //! Everything is saved through the one ledger, in the same transaction as any money or goods that
 //! move, so a crash never leaves half a deal. A repeated request id does nothing.
 //!
-//! The server uses friends, parties, companies and mentors when started with `--preview social`. Wars
-//! are not joined to it yet.
+//! The server uses friends, parties, companies and mentors in every shared world. Wars, and a company's
+//! hangar, paint and station, are not joined to it yet.
 
 mod company;
 mod friend;
 mod mentor;
+mod names;
 mod party;
 mod rules;
 mod war;
 
 pub use company::{company_account, Company, Invitation, Member, Rank};
 pub use mentor::{Lesson, Person};
+pub use names::alike;
 pub use party::{Marker, Party};
 pub use rules::{CompanyRules, FriendRules, MentorRules, PartyRules, Rules, WarRules};
 pub use tl_core::social::{Asking, Right};

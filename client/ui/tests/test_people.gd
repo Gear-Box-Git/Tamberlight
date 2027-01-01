@@ -89,7 +89,7 @@ func test_questions_come_first_and_get_answers() -> void:
 	_press(s, "Join")
 	same(_asked(s), {"type": "AnswerParty", "party": 72, "yes": true}, "joins that party")
 	s.link._on_reply(2, "Gone")
-	same(s.answer, "They cannot be asked now, or that is not on offer any more.", "a refusal shows by the button")
+	same(s.answer, "That party does not ask any more.", "a refusal shows by the button")
 	_shut(s)
 
 
@@ -105,7 +105,7 @@ func test_a_friend_by_name() -> void:
 	_press(s, "Ask them")
 	same(_asked(s), {"type": "Befriend", "value": {"type": "Named", "value": "Juno"}}, "the request")
 	s.link._on_reply(1, "Gone")
-	same(s.answer, "Nobody with that name has played here.", "says what was wrong")
+	check(s.answer.begins_with("Nobody with that name is known here."), "says what was wrong: %s" % s.answer)
 	_shut(s)
 
 
@@ -292,3 +292,98 @@ func test_lesson_news_has_words() -> void:
 		check(rules.contains('"%s"' % look), look)
 		check(EarnedLooks.one([look], look.get_slice("_", 0)) == look, look + " can be worn")
 	same(UiWords.lesson({"type": "Earned", "look": "jacket_instructor"})[0], "You earned something for teaching: Instructor's jacket", "named")
+
+
+func test_a_refusal_shows_even_when_news_came_first() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.NEAR, "near:14")
+	_press(s, "Invite to your party")
+	s.state.take({"social": UiDemo.social().merged({"lends": true}, true)})
+	check(s.waiting, "news is not the answer")
+	s.link._on_reply(1, "NoSpace")
+	same(s.answer, "Your party is full, counting those who have not answered yet.", "says why")
+	# Without a connection nothing is sent, and it says so at once.
+	s.state.retrying = true
+	_press(s, "Invite to your party")
+	same(s.link.game.asked.size(), 1, "not sent")
+	check(not s.waiting and s.answer.begins_with("The connection is lost"), "and not waited for: %s" % s.answer)
+	s.state.retrying = false
+	_shut(s)
+
+
+func test_what_cannot_be_done_says_why() -> void:
+	var facts := UiDemo.social()
+	facts["company"] = null
+	facts.erase("roster")
+	facts["lessons"]["may_teach"] = false
+	var s := await _people(facts)
+	var words := func() -> String: return " ".join(PackedStringArray(s._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)))
+	var start := func() -> Button: return s._foot.get_children().filter(func(c: Node) -> bool: return c is Button)[0]
+	_go(s, UiPeopleScreen.COMPANY, "new")
+	check(start.call().disabled and "ten jobs" in words.call(), "too new: %s" % words.call())
+	facts = facts.duplicate(true)
+	facts["lessons"]["may_teach"] = true
+	s.state.take({"social": facts, "money": 4999})
+	_go(s, UiPeopleScreen.COMPANY, "new")
+	check(start.call().disabled and "enough credits" in words.call(), "too poor: %s" % words.call())
+	s.state.take({"money": 5000})
+	check(not start.call().disabled, "and now it can be done")
+	# Somebody away, and a party that somebody else leads.
+	facts = facts.duplicate(true)
+	for f: Dictionary in facts["friends"]:
+		f["online"] = false
+		f["body"] = null
+	facts["parties"] = []
+	s.state.take({"social": facts})
+	_go(s, UiPeopleScreen.FRIENDS, "who:%d" % facts["friends"][0]["who"])
+	check("They are away" in words.call() and not "Invite to your party" in _buttons(s), "away: %s" % words.call())
+	facts = UiDemo.social()
+	facts["parties"][0]["leader"] = 2
+	s.state.take({"social": facts})
+	_go(s, UiPeopleScreen.NEAR, "near:14")
+	check("Only the leader" in words.call(), "not the leader: %s" % words.call())
+	# A rank that may take money, but none yet.
+	facts = UiDemo.social()
+	facts["roster"]["members"][0]["rank"] = 1
+	facts["roster"]["members"][1]["rank"] = 0
+	facts["roster"]["ranks"][1]["daily"] = 50
+	s.state.take({"social": facts})
+	_go(s, UiPeopleScreen.COMPANY, "own")
+	var out: Array = s._foot.get_children().filter(func(c: Node) -> bool: return c is Button and c.text == "Take 100 out")
+	check(out.size() == 1 and out[0].disabled and "each day" in words.call(), "more than a day's worth: %s" % words.call())
+	_shut(s)
+
+
+func test_no_screen_offers_what_the_server_has_not() -> void:
+	var s := await _people()
+	for g in GROUPS:
+		_go(s, g)
+		for key: String in s._rows.get_children().map(func(c: Node) -> String: return c.get_meta("key", "")):
+			_go(s, g, key)
+			var all := " ".join(PackedStringArray(s._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) + _buttons(s))).to_lower()
+			for word in [" war ", "declare", "company hangar", "company paint", "company station"]:
+				check(not word in all, "%s, %s offers \"%s\"" % [g, key, word])
+	_shut(s)
+
+
+func test_alone_there_is_no_friends_page() -> void:
+	for solo in [true, false]:
+		var state := UiState.new()
+		state.solo = solo
+		var link := UiGameLink.new(state)
+		var w := UiWristApps.make(state, link)
+		tree.root.add_child(w)
+		await frames(1)
+		same(w._tabs["Friends"].visible, not solo, "the tab, alone: %s" % solo)
+		w.open_app("Ship")
+		w.step(1)
+		same(w.app, "News" if solo else "Friends", "the next page, alone: %s" % solo)
+		w.open_app("Friends")
+		same(w.app, "News" if solo else "Friends", "asked for, alone: %s" % solo)
+		w.free()
+		link.free()
+
+
+func test_loans_have_words() -> void:
+	check("Land within 10 minutes" in UiWords.loan({"type": "Over", "owner": "Ann", "minutes": 10})[0], "over")
+	check("Ann's ship" in UiWords.loan({"type": "Towed", "owner": "Ann", "yours": false})[0] and "Your ship" in UiWords.loan({"type": "Towed", "owner": "Ann", "yours": true})[0], "towed")

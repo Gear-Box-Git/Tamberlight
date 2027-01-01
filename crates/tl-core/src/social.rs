@@ -82,9 +82,19 @@ pub enum SocialNews {
     /// Someone asks you something. The question itself is in `Circle`.
     Asked { by: String, what: Asking },
     Lesson(LessonNews),
+    Loan(LoanNews),
     /// The looks that someone in sight has on, or you yourself. Not sent for people who have none on until
     /// they put on their first. Looks change nothing but how somebody looks.
     Wears { who: EntityId, looks: Vec<String> },
+}
+
+/// About a ship that somebody other than its owner flies.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum LoanNews {
+    /// To who flies it: it is not lent to them now. If they have not landed by then it is towed in, and they pay.
+    Over { owner: String, minutes: u32 },
+    /// It was towed in. To its owner, and to who flew it.
+    Towed { owner: String, yours: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
