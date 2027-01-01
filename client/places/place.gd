@@ -466,7 +466,7 @@ func _light(l: Dictionary) -> void:
 		n.shadow_caster_mask &= ~HULL_LAYER  # behind the walls
 	if l.shadow:
 		n.shadow_caster_mask &= ~SHUT_LAYER
-	add_child(n)
+	_group(l.get("group", "")).add_child(n)
 	_lamps.append([n, l.shadow])
 	if l.spot != null:
 		var aim := _v(l.aim).normalized()

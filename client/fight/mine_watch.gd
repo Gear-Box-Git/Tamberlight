@@ -10,15 +10,21 @@ const LAMP := Color("ffe9c4")
 ## Lamps that throw shadows: only of the nearest warders.
 const SHADOWS := 2
 ## A test world says which one is loose. Everywhere else it has to be found.
-const VENTS := {"vent_1": "behind the boarded hatch", "vent_2": "behind the rusted sheet", "vent_3": "behind the torn netting"}
+const VENTS := {"1": "behind the boarded hatch", "2": "behind the rusted sheet", "3": "behind the torn netting"}
+## How many crossings of the old workings have a lamp.
+const LAMPS := 9
 
 var by := -1 ## the warder nearest to finding the player
 var how := 0.0 ## 0 to 1
 var after := false
+var low := false ## the player crouches, set by boot.gd
+var _warned := false ## they know how to hide
 var _fight: Fight
 var _entities: Node3D
 var _lamps := {}
 var _told := "" ## the vent a test world last spoke of
+var _lit := [] ## numbers of the lamps that burn in the old workings, or empty before it is known
+var _shown := {} ## the same as last drawn, for each place that stands
 var _dust: Texture2D
 
 
@@ -33,6 +39,12 @@ func forget() -> void:
 	how = 0.0
 	after = false
 	_told = ""
+	_lit = []
+
+
+## Whoever serves time covers their lamp as they crouch, which is how the warders miss them.
+func hides() -> bool:
+	return low and not _fight.prison.is_empty()
 
 
 func hear(e: Dictionary) -> void:
@@ -42,6 +54,9 @@ func hear(e: Dictionary) -> void:
 				_sound("law/hail", _where(e["by"]))
 			elif e["how"] >= 0.4 and how < 0.4 and not after:
 				_sound("law/notice")
+			if not _warned:
+				_warned = true
+				_fight.ui.state.notice.emit("Someone may have seen you. Crouch to cover your lamp, and keep away from the lamps that burn", "attention")
 			by = e["by"]
 			how = e["how"]
 			after = e["after"]
@@ -50,13 +65,28 @@ func hear(e: Dictionary) -> void:
 			by = -1
 			how = 0.0
 			after = false
+		"Lamps":
+			_lit = e["lit"]
 		"Fast":
 			_fight.ui.state.notice.emit("It will not move. There is no air behind it. Another one may be loose", "attention")
 		"Draught":
-			if _fight.ui.state.testing and _told != e["point"]:
-				_fight.ui.state.notice.emit("Test world: the loose vent this time is %s" % VENTS.get(e["point"], e["point"]), "")
-			_told = e["point"]
+			var which: String = e["point"].get_slice("_", e["point"].count("_"))
+			if _fight.ui.state.testing and _told != which:
+				_fight.ui.state.notice.emit("Test world: the loose vent this time is %s" % VENTS.get(which, which), "")
+			_told = which
 			_blow(e["point"])
+
+
+## Puts out the lamps that are dead this time.
+func _light() -> void:
+	if _lit.is_empty():
+		return
+	for place: Place in _entities.places.values():
+		if place.place != "hale_prison" or not place.is_built or _shown.get(place) == _lit:
+			continue
+		_shown = {place: _lit}
+		for n in range(1, LAMPS + 1):
+			place.show_group("lamp_%d" % n, n in _lit)
 
 
 ## What to do now, for the line at the foot of the view.
@@ -70,6 +100,7 @@ static func advice(p: Dictionary) -> String:
 
 
 func _process(_dt: float) -> void:
+	_light()
 	var near: Array = []
 	for id: int in _entities.people:
 		if str(_fight.ui.link.names.get(id, "")).begins_with("Warder "):
@@ -148,10 +179,15 @@ func _blow(point: String) -> void:
 				continue
 			var at := Vector3(p["at"][0], p["at"][1], p["at"][2])
 			var way := Basis(Vector3.UP, deg_to_rad(p["yaw"])) * Vector3.BACK
-			_sound("weather/gust", place.global_transform * (at + Vector3.UP * 0.8))
+			var hatch: bool = p["moves"]
+			# Through a shut hatch comes only a breath along the floor.
+			_sound("weather/gust", place.global_transform * (at + Vector3.UP * (0.2 if hatch else 0.8)))
 			var grit := _grit(way)
+			if hatch:
+				grit.amount = 12
+				grit.emission_box_extents = Vector3(1.1, 0.03, 0.05)
 			place.add_child(grit)
-			grit.position = at + Vector3.UP * 0.9 - way * 0.3
+			grit.position = at + (Vector3.UP * 0.08 - way * 0.6 if hatch else Vector3.UP * 0.9 - way * 0.3)
 			grit.emitting = true
 			get_tree().create_timer(5.0).timeout.connect(grit.queue_free)
 

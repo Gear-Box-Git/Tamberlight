@@ -220,3 +220,88 @@ fn nobody_needs_a_helmet_anywhere_in_the_mine() {
         assert!(p.limbs.iter().all(|l| *l > 0.999) && p.air > 0.99, "at {to}: {p:?}");
     }
 }
+
+/// Four of the nine lamps burn in the old workings. She is told which, and it is not always the same four.
+#[test]
+fn other_lamps_burn_next_time() {
+    let mut seen = std::collections::HashSet::new();
+    for now in 0..5 {
+        let (mut g, _) = locked_up(1_000_000 + now * 61, "cell_1");
+        jail(&mut g, "cell_1");
+        rest(&mut g, 10);
+        let told = heard(&mut g).into_iter().filter_map(|e| if let FightEvent::Lamps { lit } = e { Some(lit) } else { None }).next_back().expect("she is told");
+        let all = g.fighting().unwrap().mine_lamps();
+        assert_eq!(all.len(), 9);
+        assert_eq!(told, all.iter().filter(|l| l.2).map(|l| l.0).collect::<Vec<_>>());
+        assert_eq!(told.len(), 4);
+        seen.insert(told);
+    }
+    assert!(seen.len() > 2, "{seen:?}");
+}
+
+/// Who crouches in the dark, beside a warder's beam, is missed where the same under a lamp is not.
+#[test]
+fn the_dark_hides_who_crouches_and_a_lamp_does_not() {
+    // Out of so many moments 8.5 m off and well to one side of where a warder looks, with nothing between, she is seen in this many.
+    const MOMENTS: usize = 6;
+    let seen = |bright: bool, low: bool| {
+        let (mut count, mut tried) = (0, 0);
+        for now in 0..40 {
+            let (mut g, _) = locked_up(1_000_000 + now * 61, "cell_1");
+            let lamps = g.fighting().unwrap().mine_lamps();
+            let place = (0..1500).find_map(|_| {
+                rest(&mut g, 1);
+                let all = warders(&g);
+                all.iter().find_map(|(p, way, _)| {
+                    [-46.0_f64, -40.0, 40.0, 46.0].into_iter().find_map(|t| {
+                        let at = *p + DQuat::from_rotation_y(t.to_radians()) * way.with_y(0.0).normalize() * 8.5;
+                        let far = lamps.iter().filter(|l| l.2).map(|l| l.1.distance(at)).fold(f64::MAX, f64::min);
+                        let out = |p: DVec3, up: f64| built().out(p + DVec3::Y * up, DQuat::IDENTITY).pos;
+                        let sees = |up: f64| g.is_clear(FrameId::Body(body::HALE), out(*p, 1.5), out(at, up));
+                        let alone = all.iter().filter(|o| o.0.distance(at) < 20.0).count() == 1;
+                        (if bright { far < 5.0 } else { far > 7.0 } && alone && sees(0.5) && sees(1.2)).then_some(at)
+                    })
+                })
+            });
+            let Some(at) = place else { continue };
+            put(&mut g, at);
+            g.take_out();
+            // Before they have turned much.
+            for _ in 0..12 {
+                let c = FootInput { crouch: low, ..Default::default() };
+                g.step(|_, _| Control::Foot(c));
+            }
+            tried += 1;
+            count += usize::from(heard(&mut g).iter().any(|e| matches!(e, FightEvent::Watched { .. })));
+            if tried == MOMENTS {
+                return count;
+            }
+        }
+        panic!("only {tried} such moments");
+    };
+    let (dark, lit, standing) = (seen(false, true), seen(true, true), seen(false, false));
+    println!("seen in the dark {dark}, under a lamp {lit}, with her own lamp {standing}, of {MOMENTS}");
+    assert!(dark <= 1 && lit >= MOMENTS - 1 && standing >= MOMENTS - 1, "in the dark {dark}, under a lamp {lit}, with her own lamp {standing}");
+}
+
+/// The loose way shows at its hatch too, to whoever comes close. At the others nothing stirs.
+#[test]
+fn air_moves_at_the_right_hatch() {
+    let (mut g, _) = locked_up(1_000_000, "cell_1");
+    let loose = g.fighting().unwrap().way_out(ANN).unwrap();
+    for n in 1..=3 {
+        let hatch = format!("door_hatch_{n}");
+        // A warder may come by and take her away first, so she comes back a few times.
+        let felt = (0..6).any(|_| {
+            put(&mut g, built().place.spawn("cell_1").unwrap().at);
+            rest(&mut g, 90);
+            put(&mut g, built().place.point(&hatch).unwrap().at);
+            g.take_out();
+            for _ in 0..95 {
+                g.step(|_, _| Control::Foot(FootInput { crouch: true, ..Default::default() }));
+            }
+            heard(&mut g).iter().any(|e| matches!(e, FightEvent::Draught { point } if *point == hatch))
+        });
+        assert_eq!(felt, loose == format!("vent_{n}"), "{hatch}, and {loose} is loose");
+    }
+}

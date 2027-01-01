@@ -15,6 +15,18 @@ const LEG: f64 = 16.0;
 const THINK: u64 = 6;
 /// How far they see someone who stands, and someone who crouches.
 const SIGHT: (f64, f64) = (24.0, 15.0);
+/// Of that, for someone who crouches where no lamp on a wall or a brow falls on them.
+const SHADE: f64 = 0.4;
+/// The cosine of half the cone their own lamp lights.
+const BEAM: f64 = 0.87;
+/// A lamp of the old workings, marked with this and a number, lights the ground this far round it, metres.
+const LAMP: &str = "lamp_";
+const GLOW: f64 = 6.0;
+/// So many of them burn.
+const BURN: usize = 4;
+/// Someone this near a hatch feels the air that comes through it, metres, and this near a vent.
+const AT_HATCH: f64 = 5.0;
+const AT_VENT: f64 = 18.0;
 /// The cosine of half their view.
 const VIEW: f64 = 0.5;
 /// How far a runner, a walker and someone at work is heard.
@@ -74,6 +86,11 @@ pub(super) struct Beat {
     marks: Vec<DVec3>,
     joined: Vec<Vec<usize>>,
     warders: BTreeMap<AccountId, Warder>,
+    /// Lamps by number, with where they hang over the floor, and the numbers of those that burn.
+    lamps: Vec<(u8, DVec3)>,
+    lit: Vec<u8>,
+    /// Inmates who know which those are.
+    shown: BTreeMap<AccountId, Vec<u8>>,
     /// What each inmate was last told of who watches them.
     told: BTreeMap<AccountId, (EntityId, u8)>,
     /// What their choices come from. Each new inmate stirs it, so no two sentences are alike.
@@ -111,11 +128,27 @@ impl Beat {
         let high = |p: DVec3| built.out(p + DVec3::Y * 1.0, DQuat::IDENTITY).pos;
         let near = |a: usize, b: usize| a != b && marks[a].distance(marks[b]) < LEG && around.clear(built.pose.frame, high(marks[a]), high(marks[b]));
         let joined = (0..marks.len()).map(|a| (0..marks.len()).filter(|b| near(a, *b)).collect()).collect();
-        Self { marks, joined, ..Self::default() }
+        let lamps = built.place.spawns.iter().filter_map(|s| Some((s.name.strip_prefix(LAMP)?.parse().ok()?, s.at))).collect();
+        Self { marks, joined, lamps, ..Self::default() }
     }
 
+    /// A new inmate: other rounds, and other lamps that burn.
     pub(super) fn stir(&mut self, with: u64) {
         self.dice ^= with.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.lit.clear();
+    }
+
+    fn light(&mut self) {
+        let mut all: Vec<u8> = self.lamps.iter().map(|l| l.0).collect();
+        while self.lit.len() < BURN && !all.is_empty() {
+            let one = self.roll(all.len());
+            self.lit.push(all.swap_remove(one));
+        }
+        self.lit.sort_unstable();
+    }
+
+    fn is_lit(&self, at: DVec3) -> bool {
+        self.lamps.iter().any(|(n, l)| self.lit.contains(n) && l.distance(at) < GLOW)
     }
 
     fn roll(&mut self, sides: usize) -> usize {
@@ -159,6 +192,9 @@ impl Fight {
         if self.beat.marks.is_empty() {
             self.beat = Beat { dice: self.beat.dice, ..Beat::lay(h.around, built) };
         }
+        if self.beat.lit.is_empty() {
+            self.beat.light();
+        }
         let theirs: Vec<_> = self.fighters.iter().filter(|(_, f)| f.mind.as_ref().is_some_and(|m| m.kind == KIND)).map(|(a, f)| (*a, f.id)).collect();
         self.beat.warders.retain(|a, _| theirs.iter().any(|t| t.0 == *a));
         // With no inmate about they stand where they are.
@@ -181,7 +217,13 @@ impl Fight {
     /// Tells each inmate who is nearest to finding them, as it changes.
     fn tell_watched(&mut self, inmates: &[AccountId]) {
         self.beat.told.retain(|a, _| inmates.contains(a));
+        self.beat.shown.retain(|a, _| inmates.contains(a));
         for who in inmates {
+            if self.beat.shown.get(who) != Some(&self.beat.lit) {
+                let lit = self.beat.lit.clone();
+                self.beat.shown.insert(*who, lit.clone());
+                self.me(*who, FightEvent::Lamps { lit });
+            }
             let sure = |w: &Warder| if w.does == Doing::After(*who) { 101.0 } else { w.sure.get(who).map_or(0.0, |s| (s * 10.0).ceil() * 10.0) };
             let most = self.beat.warders.iter().map(|(a, w)| (sure(w), *a)).max_by(|a, b| a.0.total_cmp(&b.0));
             let now = most.filter(|m| m.0 > 0.0).and_then(|(how, a)| Some((self.fighters.get(&a)?.id, how as u8)));
@@ -226,7 +268,9 @@ impl Fight {
             let vel = f.foot.vel - f.foot.floor_vel;
             let speed = vel.length();
             let ahead = facing.dot(to.normalize_or_zero());
-            let reach = if low { SIGHT.1 } else { SIGHT.0 } * if hunts { 1.25 } else { 1.0 };
+            // Their own lamp gives away whoever stands. Whoever crouches covers it, and is hard to see in the dark.
+            let shade = low && ahead < BEAM && !self.beat.is_lit(at);
+            let reach = if low { SIGHT.1 } else { SIGHT.0 } * if hunts { 1.25 } else { 1.0 } * if shade { SHADE } else { 1.0 };
             // Someone right behind them is noticed, unless they creep.
             let noticed = after || (far < reach && ahead > VIEW) || (far < if low { 1.2 } else { 2.5 });
             let sight = noticed && sees(h.around, &me.foot, &f.foot).is_some();
@@ -462,14 +506,25 @@ impl Fight {
         vents.get(mixed as usize % vents.len().max(1)).map(|p| p.name.clone())
     }
 
-    /// Air moves at the one that is loose. Whoever comes near can hear it, and see the dust.
+    /// Air moves at the one that is loose, and a little of it at the hatch that leads there. Whoever comes
+    /// near can hear it, and see the dust.
     pub(super) fn draught(&mut self, h: &Here, who: AccountId) {
-        let Some(point) = self.loose(who) else { return };
+        let Some(vent) = self.loose(who) else { return };
         let Some((_, built)) = jail() else { return };
-        let near = built.place.point(&point).zip(self.fighters.get(&who)).is_some_and(|(p, f)| apart(h.around, &f.foot.pose(), &built.out(p.at, DQuat::IDENTITY)) < 18.0);
-        if near {
-            self.me(who, FightEvent::Draught { point });
+        let hatch = vent.replace("vent_", "door_hatch_");
+        for (point, far) in [(vent, AT_VENT), (hatch, AT_HATCH)] {
+            let near = built.place.point(&point).zip(self.fighters.get(&who)).is_some_and(|(p, f)| apart(h.around, &f.foot.pose(), &built.out(p.at, DQuat::IDENTITY)) < far);
+            if near {
+                self.me(who, FightEvent::Draught { point });
+                return;
+            }
         }
+    }
+
+    /// The lamps of the old workings, and whether each burns.
+    #[doc(hidden)]
+    pub fn mine_lamps(&self) -> Vec<(u8, DVec3, bool)> {
+        self.beat.lamps.iter().map(|(n, at)| (*n, *at, self.beat.lit.contains(n))).collect()
     }
 
     /// Where each warder in the old workings stands and looks, in the building's own frame.

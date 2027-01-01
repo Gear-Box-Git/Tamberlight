@@ -367,6 +367,8 @@ pub enum FightEvent {
     Draught { point: String },
     /// What the player pulled at will not move.
     Fast,
+    /// Which lamps burn in the old workings, by the number of their mark. It changes with every new inmate.
+    Lamps { lit: Vec<u8> },
     // About someone in sight.
     Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
     /// Each piece with how worn it is, in tenths.

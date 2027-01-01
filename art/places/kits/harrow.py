@@ -72,11 +72,11 @@ def gauge(m, at, r=0.09, turn=40):
         m.box("black", (0.006, r * 0.16, 0.002), at + q @ np.array([0, r * 0.72, 0.062]), q, bevel=0)
 
 
-def caged_lamp(m, at, down=True):
+def caged_lamp(m, at, down=True, bulb="lamp_warm"):
     """Warm bulb in a wire cage, hanging from `at`."""
     at, s = np.asarray(at, float), -1 if down else 1
     m.cyl("steel_dark", 0.075, 0.07, at + [0, -0.07 if down else 0, 0], seg=12)
-    m.sphere("lamp_warm", 0.055, at + [0, s * 0.15, 0], seg=10, rings=6, squash=1.4)
+    m.sphere(bulb, 0.055, at + [0, s * 0.15, 0], seg=10, rings=6, squash=1.4)
     for a in range(6):
         q = ry(60 * a)
         m.tube("steel_dark", [at + q @ np.array(v, float) for v in ((0.07, s * 0.06, 0), (0.095, s * 0.16, 0), (0.06, s * 0.25, 0), (0, s * 0.265, 0))],

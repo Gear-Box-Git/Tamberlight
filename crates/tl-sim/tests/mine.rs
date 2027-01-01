@@ -95,3 +95,34 @@ fn everything_in_the_mine_can_be_walked_to_and_nothing_leads_out() {
     assert!(missed.is_empty(), "nobody can walk to {missed:.1?}");
     assert!(been.len() as f64 * CELL * CELL > 4_500.0, "the mine has shrunk");
 }
+
+/// Cords, rods and pipes that go up to the roof end in it, not in the air under it. And nothing of the
+/// vents, which have to be seen and reached, is sunk in the rock.
+#[test]
+fn what_hangs_from_the_roof_reaches_it_and_the_vents_stand_clear() {
+    let world = World::current();
+    let cave = world.caves().unwrap().all().iter().find(|c| c.name == "Hale Mine").unwrap();
+    let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../client/assets/places/hale_prison.json")).unwrap();
+    let doc: serde_json::Value = serde_json::from_str(&file).unwrap();
+    let hung: Vec<[f64; 3]> = serde_json::from_value(doc["hung"].clone()).unwrap();
+    assert!(hung.len() > 100, "only {}", hung.len());
+    let short: Vec<_> = hung.iter().map(|p| DVec3::from(*p)).filter(|p| cave.inside(&world, *p)).map(|p| {
+        (p, (0..200).map(|k| f64::from(k) * 0.05).find(|d| !cave.inside(&world, p + DVec3::Y * *d)))
+    }).collect();
+    assert!(short.is_empty(), "these end in the air, and by how much: {short:.2?}");
+
+    let built = scene().iter().find(|b| b.name == "hale_prison").unwrap();
+    let mut faults = 0;
+    for p in built.place.points.iter().filter(|p| p.name.starts_with("vent_")) {
+        // The frame's four corners, just in front of it. People stand 0.55 m from it.
+        let corner = |x: f64, y: f64, z: f64| p.at + DQuat::from_rotation_y(p.yaw.to_radians()) * DVec3::new(x, y, z - 0.55);
+        let sunk: Vec<_> = [-0.72, 0.72].into_iter().flat_map(|x| [0.22, 0.95, 1.7].map(|y| (x, y))).filter_map(|(x, y)| {
+            let need = (0..40).map(|k| f64::from(k) * 0.05).find(|d| cave.inside(&world, corner(x, y, -0.2 + d)));
+            (need != Some(0.0)).then_some((x, y, need))
+        }).collect();
+        let floor = (-20..40).map(|k| f64::from(k) * 0.05).find(|y| cave.inside(&world, p.at + DVec3::Y * *y));
+        println!("{}: sunk {sunk:.2?}, floor {floor:.2?}", p.name);
+        faults += sunk.len();
+    }
+    assert_eq!(faults, 0, "parts of the vents are in the rock");
+}

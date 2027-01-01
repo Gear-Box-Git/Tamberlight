@@ -469,7 +469,7 @@ func _on_event(event: Dictionary) -> void:
 			prison = {} if e["left"] == null else {"left": float(e["left"]), "block": e["block"], "dug": e["dug"], "ore": float(e["ore"])}
 			if prison.is_empty():
 				watch.forget()
-		"Watched", "Caught", "Draught", "Fast":
+		"Watched", "Caught", "Draught", "Fast", "Lamps":
 			watch.hear(e)
 		"Gun":
 			_gun_did(e["who"], e["what"], mine)

@@ -10,7 +10,7 @@ import re
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz
+from ..kit.mesh import SANS, Mesh, _font, _layout, rx, ry, rz
 from ..kit.place import OUT, Place
 from ..kit.stone import heap
 from ..kits.harrow import KIT, OLD, YEL, caged_lamp, flange, gauge, valve
@@ -60,6 +60,7 @@ def lamp(p, m, at, color=COLD, energy=3.0, reach=9.0, cord=0.0, warm=True, light
     """A caged lamp on a cord from the roof, and its light."""
     at = np.asarray(at, float)
     if cord:
+        p.hung.append(at + [0, cord, 0])
         m.rod("rubber", at, at + [0, cord, 0], 0.012, seg=5, caps=True)
     caged_lamp(m, at)
     if light:
@@ -67,8 +68,9 @@ def lamp(p, m, at, color=COLD, energy=3.0, reach=9.0, cord=0.0, warm=True, light
 
 
 def board(p, m, at, yaw, lines, w, size=0.24, rods=1.2, legs=False, tone="black"):
-    """A sign that says the same on both sides. It hangs from the roof on rods, or stands on two legs."""
+    """A sign that says the same on both sides, in letters small enough for the board. It hangs from the roof on rods, or stands on two legs."""
     at, q = np.asarray(at, float), ry(yaw)
+    size *= min(1, (w - 0.24) / max(_layout(t, SANS, 0.05)[1] * size / _font(SANS)[2] for t, _ in lines))
     b, gap = Mesh(), size * 1.45
     h = gap * len(lines) + 0.18
     b.box(tone, (w, h, 0.05), bevel=0.01)
@@ -80,6 +82,7 @@ def board(p, m, at, yaw, lines, w, size=0.24, rods=1.2, legs=False, tone="black"
             b.box("steel_dark", (0.07, at[1] + h / 2 - legs + 0.05, 0.07), (s * (w / 2 - 0.12), (legs - at[1] + h / 2) / 2 - 0.02, -0.06 if s else 0), bevel=0.006)
         elif rods:
             b.rod("steel_dark", (s * (w / 2 - 0.2), h / 2, 0), (s * (w / 2 - 0.2), h / 2 + rods, 0), 0.016, seg=6, caps=True)
+            p.hung.append(at + q @ np.array([s * (w / 2 - 0.2), h / 2 + rods, 0]))
     for turn in (0, 180):
         for i, (text, mat) in enumerate(lines):
             b.text(mat, text, size, ry(turn) @ np.array([0, h / 2 - 0.09 - gap * (i + 0.5) - size * 0.36, 0.027]), ry(turn), depth=0.004, track=0.05)
@@ -239,18 +242,20 @@ def pump(p, at, yaw):
     m.rod("steel_dark", (0.52, 2.05, -0.2), (0.52, 2.05, 0.02), 0.02, seg=8, caps=True)
     gauge(m, (0.52, 2.05, 0.0), 0.11, -60)
     m.collide((3.0, 1.1, 1.0), (0, 0.55, 0)).collide((0.4, 3, 0.4), (0.52, 1.5, -0.2))
-    b = Mesh().merge(m, at, ry(yaw))
-    return b
+    p.hung.append(np.asarray(at, float) + ry(yaw) @ np.array([0.52, 6.0, -0.2]))
+    return Mesh().merge(m, at, ry(yaw))
 
 
-def pipe_run(m, x0, x1, y, z, r, mat):
+def pipe_run(p, m, x0, x1, y, z, r, mat):
     """A pipe along the street, hung from the roof, that turns up into the rock at both ends."""
     m.tube(mat, [(x0, y + 2.4, z), (x0, y + 0.3, z), (x0 + 0.08, y + 0.08, z), (x0 + 0.3, y, z), (x1 - 0.3, y, z), (x1 - 0.08, y + 0.08, z), (x1, y + 0.3, z), (x1, y + 2.4, z)], r, seg=12)
+    p.hung += [np.array([x0, y + 2.4, z]), np.array([x1, y + 2.4, z])]
     n = max(1, int((x1 - x0) / 3.6))
     for i in range(1, n):
         x = x0 + (x1 - x0) * i / n
         flange(m, (x, y, z), r, 0, "steel_dark")
         m.rod("steel_dark", (x + 0.3, y + r, z), (x + 0.3, y + 2.2, z), 0.012, seg=6, caps=True)
+        p.hung.append(np.array([x + 0.3, y + 2.2, z]))
         m.rod("steel_dark", (x + 0.27, y, z), (x + 0.33, y, z), r + 0.015, seg=12, caps=True)
 
 
@@ -264,8 +269,8 @@ def street(p):
     for x, a in ((-51, 0), (-11, 0), (16.5, 0), (45.2, 0)):
         p.put("hp_ore_cart", (x, 0.05, 1.1), a)
     for a, b in ((-57, -8.6), (16.8, 47)):
-        pipe_run(m, a, b, 2.72, -2.05, 0.08, "red")
-        pipe_run(m, a + 0.4, b - 0.4, 2.98, -2.2, 0.05, "steel")
+        pipe_run(p, m, a, b, 2.72, -2.05, 0.08, "red")
+        pipe_run(p, m, a + 0.4, b - 0.4, 2.98, -2.2, 0.05, "steel")
     # the gate, shut: a concrete bulkhead with a steel leaf
     m.box("concrete", (1.2, 7, 10), (-61.2, 3, 0), bevel=0.03, color=0.75)
     m.box("yellow", (0.16, 3.7, 4.4), (-60.56, 1.8, 0), bevel=0.02, color=OLD)
@@ -277,7 +282,7 @@ def street(p):
     m.box("lamp_red", (0.06, 0.12, 0.5), (-60.44, 3.85, 0), bevel=0.01)
     p.light((-59.8, 3.4, 0), "#FF6A50", 0.9, 4, far=40)
     p.collide((1.6, 7, 10), (-61.1, 3, 0))
-    m.text("paint_white", "OPENS WHEN YOUR TIME IS UP", 0.2, (-60.575, 4.05, 0), ry(90), depth=0.004, track=0.05)
+    m.text("paint_white", "OPENS WHEN YOUR TIME IS UP", 0.19, (-60.4, 2.2, 0), ry(90), depth=0.004, track=0.05)  # lower than the steels in front of it
     for name, x in BLOCKS.items():
         board(p, m, (x, 3.35, -2.35), 0, [(f"BLOCK {name}  CELLS", "yellow")], 2.7, 0.27, rods=1.3)
         board(p, m, (x, 3.35, 2.35), 0, [(f"BLOCK {name}  DIG HERE", "lamp_amber")], 3.0, 0.27, rods=1.3)
@@ -367,6 +372,7 @@ def hall(p):
         m.box("lamp_green", (0.14, 0.14, 0.05), (x + s * 2.3, 1.5, -2.43), bevel=0.01)
     m.box("yellow", (5.2, 0.34, 0.34), (x, 4.2, -2.6), bevel=0.015, color=YEL)
     board(p, m, (x, 3.45, -2.6), 0, [("WEIGH YOUR ORE HERE", "lamp_green"), ("10 KG IS 6 SECONDS OFF YOUR TIME", "paint_white"), ("AND 1 SECOND FOR EVERYONE IN YOUR BLOCK", "paint_white")], 3.9, 0.19, rods=0.2)
+    del p.hung[-2:]  # from the frame, not the rock
     p.light((x, 3.4, -4.0), "#C9F5D4", 2.0, 6, far=45)
     # the plan of the shift, on legs, with its own lamp
     for sx, yaw in ((x - 5.0, 60), (x + 5.0, -60)):
@@ -376,10 +382,10 @@ def hall(p):
     for a in range(0, 360, 90):
         c = (x + 3.8 * math.cos(math.radians(a + 45)), 4.4, 3.8 * math.sin(math.radians(a + 45)))
         lamp(p, m, c, COLD, 3.2, 11, cord=2.6)
-    board(p, m, (x, 3.1, -9.0), 0, [("CANTEEN", "yellow")], 1.9, 0.26, rods=1.2)
-    board(p, m, (x, 3.1, 8.8), 0, [("PUMP ROOM", "yellow")], 2.1, 0.26, rods=1.2)
-    board(p, m, (x - 9.5, 3.3, 0), 90, [("A  B   CELLS AND DIGGING", "paint_white")], 3.6, 0.22, rods=1.0)
-    board(p, m, (x + 9.5, 3.3, 0), 90, [("C   LIFT", "paint_white")], 2.2, 0.24, rods=1.0)
+    board(p, m, (x, 3.1, -9.0), 0, [("CANTEEN", "yellow")], 1.9, 0.26, rods=1.9)
+    board(p, m, (x, 3.1, 8.8), 0, [("PUMP ROOM", "yellow")], 2.1, 0.26, rods=2.2)
+    board(p, m, (x - 9.5, 3.3, 0), 90, [("A  B   CELLS AND DIGGING", "paint_white")], 3.6, 0.22, rods=2.5)
+    board(p, m, (x + 9.5, 3.3, 0), 90, [("C   LIFT", "paint_white")], 2.2, 0.24, rods=2.6)
     # the lamp rack, to be mended
     b = Mesh()
     b.box("steel_dark", (2.0, 1.7, 0.1), (0, 1.15, 0), bevel=0.01)
@@ -407,6 +413,7 @@ def canteen(p):
     m = Mesh()
     x = 4.0
     prop(p, m, (x, 0, -10.6), 90, 2.4, 3.6)
+    p.hung.append(np.array([x - 4.2, 3.93, -26.5]) + ry(40) @ np.array([0, 0, -0.18]))  # the stove's flue
     p.put("hp_stove", (x - 4.2, 0, -26.5), 40).put("hp_counter", (x + 0.6, 0, -29.6), 0)
     p.point("cook_1", "terminal", (x - 3.3, 0, -25.5), 1.6, label="Cook for the block")
     for a, z in ((-2.6, -17.0), (2.6, -17.0), (-2.2, -21.4), (2.6, -21.6)):
@@ -476,7 +483,7 @@ def lift(p):
     gate.collide((2 * w, 1.15, 0.08), (0, 0.6, 0))
     for name, y in (("door_lift_low", LOW), ("door_lift_top", 0.05)):
         p.moving(name, "door", Mesh().merge(gate), (x, y, z + w + 0.12), (2 * w + 0.15, 0, 0), 1.2, radius=1.8, use_at=(x, y, z + w + 0.9))
-    board(p, m, (x, 3.4, z + 2.4), 0, [("LIFT", "yellow"), ("GREAT CHAMBER, 15 METRES DOWN", "paint_white")], 3.4, 0.2, rods=2.2)
+    board(p, m, (x, 3.4, z + 2.4), 0, [("LIFT", "yellow"), ("GREAT CHAMBER, 15 METRES DOWN", "paint_white")], 3.4, 0.2, rods=3.6)
     board(p, m, (61.5, 2.9, 4.6), 40, [("ROAD DOWN", "yellow")], 2.0, 0.24, rods=2.4)
     lamp(p, m, (x - 3.4, 4.0, 2.2), COLD, 3.4, 10, cord=2.6)
     lamp(p, m, (x + 3.2, 4.0, 1.6), COLD, 3.4, 10, cord=2.6)
@@ -528,7 +535,7 @@ def below(p):
         m.merge(b, (x, y, z), ry(aim))
         p.collide((0.6, 2.4, 0.6), (x, y + 1.2, z))
         p.light((x, y + 5.0, z), "#EEF3FF", 5.5, 17, far=80)
-    board(p, m, (0.0, y + 3.2, 48.8), 82, [("OLD WORKINGS", "lamp_red"), ("NO PRISONERS PAST HERE", "paint_white")], 3.6, 0.24, rods=2.4)
+    board(p, m, (0.0, y + 3.2, 48.8), 82, [("OLD WORKINGS", "lamp_red"), ("NO PRISONERS PAST HERE", "paint_white")], 3.6, 0.24, rods=4.8)
     board(p, m, (9.5, y + 3.0, 60.6), 25, [("DIGGING FOR ALL BLOCKS", "lamp_amber")], 3.2, 0.2, legs=y + 0.02)
     for n, (x, z, yaw) in enumerate(((-7.30, 78.03, 150), (-8.35, 74.53, 95), (39.18, 74.06, 210), (39.90, 70.26, -85)), 13):
         face(p, m, n, (x, y, z), yaw)
@@ -557,8 +564,17 @@ def old_workings(p):
     for k in ("q12", "q21", "q23", "q32", "q22"):
         a = np.array(N[k][:3])
         prop(p, m, a + [3.6 if k != "q23" else 4.6, 0, 0], 0, 2.6, 3.8, old=True)
-        if k != "q22":
-            lamp(p, m, a + [0, 2.6, 0], "#FFD9A0", 1.9, 8.0, cord=1.6)
+    # A lamp at each crossing, most of them dead. Which ones burn changes, so the lit glass and the light are a group of their own.
+    for i in range(9):
+        x, _, z = N[f"q{i // 3 + 1}{i % 3 + 1}"][:3]
+        c, glass = np.array([x, y + 2.6, z]), Mesh()
+        p.hung.append(c + [0, 1.6, 0])
+        m.rod("rubber", c, c + [0, 1.6, 0], 0.012, seg=5, caps=True)
+        caged_lamp(m, c, bulb="glass_dark")
+        glass.sphere("lamp_warm", 0.058, c - [0, 0.15, 0], seg=10, rings=6, squash=1.4)
+        p.own_mesh(f"glass_{i + 1}", glass, group=f"lamp_{i + 1}", indoors=True, solid=False)
+        p.light(c - [0, 0.45, 0], "#FFD9A0", 1.9, 8.0, far=46, group=f"lamp_{i + 1}")
+        p.spawn(f"lamp_{i + 1}", (x, y + 0.05, z), 0)
     g = np.random.default_rng(77)
     for x, z in ((-54, 24.9), (-68, 37.0), (-54, 52.9), (-46.1, 31), (-61.9, 45), (-74.0, 45.5), (-75.9, 31), (-60.2, 30.6)):  # cover, on one side of each run
         k = g.integers(3)
@@ -625,7 +641,7 @@ def ways_out(p):
     p.colliders += [(c, h, r, None) for c, h, r in m.col]
     m.col = []
     # at the end of each climb, a ventilation cowl let into the rock. One of the three is loose, and which one changes.
-    for n, (at, back) in enumerate((((-64.6, 4.6, -37.8), (-76, -29)), ((-69.4, -3.8, 89.6), (-82, 84)), ((-26.7, -4.0, 93.9), (-29, 81))), 1):
+    for n, (at, back) in enumerate((((-64.77, 4.9, -37.67), (-76, -29)), ((-69.47, -3.5, 89.57), (-82, 84)), ((-26.72, -3.65, 93.78), (-29, 81))), 1):
         d = np.array([back[0] - at[0], back[1] - at[2]])
         yaw = math.degrees(math.atan2(d[0], d[1]))  # +Z looks back down the climb
         q, c = ry(yaw), np.asarray(at, float)

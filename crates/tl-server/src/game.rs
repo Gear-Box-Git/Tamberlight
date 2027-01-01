@@ -2249,6 +2249,11 @@ impl<S: Storage> Game<S> {
     pub fn fighting(&self) -> Option<&Fight> {
         self.fight.as_deref()
     }
+    /// Whether nothing solid is between two points.
+    #[doc(hidden)]
+    pub fn is_clear(&self, frame: FrameId, from: DVec3, to: DVec3) -> bool {
+        self.around().clear(frame, from, to)
+    }
     /// Where each warder in the old workings of the mine stands and looks, and whether they run after someone.
     #[doc(hidden)]
     pub fn warders(&self) -> Vec<(DVec3, DVec3, bool)> {
