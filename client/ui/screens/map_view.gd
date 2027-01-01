@@ -21,10 +21,10 @@ const PLACES := {
 	"corrin": ["Corrin Ring", "Docks and home hangars", Vector2(744, 496), 0.0, Vector2(-2, 43), "c", "The big wheel above Ondra. Most ships pass through here."],
 	"lantern": ["Lantern Gardens", "Food and clinic", Vector2(339, 428), 0.0, Vector2(-27, -13), "l", "Three glass drums full of gardens, with a quiet clinic."],
 	"ostrell": ["Ostrell Bastion", "Patrols from here", Vector2(420, 300), 0.0, Vector2(-77, -13), "l", "A low stepped fortress. The patrols start here."],
-	"patience": ["Wreck of the Patience", "Open salvage", Vector2(637, 238), 0.0, Vector2(14, -12), "r", "A dead carrier 300 m long, open to anyone with a cutter."],
+	"patience": ["Wreck of the Patience", "Dead ship, hangar open", Vector2(637, 238), 0.0, Vector2(14, -12), "r", "A dead carrier 300 m long, with her lights still on. Ships can land in her starboard hangar."],
 	"reefwright": ["Reefwright shell", "Deep space supplies", Vector2(817, 153), 0.0, Vector2(14, -11), "r", "A grown spiral. Its newest chamber is the harbour."],
 	"harrow": ["Harrow refinery", "Sells fuel, buys ore", Vector2(885, 604), 0.0, Vector2(-45, 24), "r", "Furnace domes on a rock, with a pier for ore ships."],
-	"grindstone": ["The Grindstone", "Asteroid belt, no patrols", Vector2(1108, 653), 0.0, Vector2(-224, 35), "r", "A rich belt that nobody polices. Go with friends."],
+	"grindstone": ["The Grindstone", "Asteroid belt, no patrols", Vector2(1108, 653), 0.0, Vector2(-224, 35), "r", "A rich belt that nobody polices. Go with friends. The course leads to False Bottom, a station among the rocks."],
 }
 ## The id of a place by its name, or "".
 static func id_of(name: String) -> String:
@@ -48,7 +48,7 @@ static func live(s: UiState, id: String) -> Dictionary:
 ## Whether anybody can go there. The chart also names places that are not built yet; the world lists those that are.
 static func is_open(s: UiState, id: String) -> bool:
 	return s.sites.is_empty() or PLACES[id][3] > 0.0 or id == s.here \
-		or s.sites.any(func(p: Dictionary) -> bool: return p["name"] == PLACES[id][0])
+		or s.sites.any(func(p: Dictionary) -> bool: return p["name"] == PLACES[id][0] or p["at"] == id)
 
 
 ## The stations in open space with no mark of their own. They are on Ondra's card.

@@ -345,7 +345,7 @@ impl View {
         if let Ok(id) = place.parse() {
             return self.world.body(id).map(|b| b.id);
         }
-        let named = |b: &&Body| b.name.to_lowercase().split(' ').next() == Some(place);
+        let named = |b: &&Body| crate::nav::map_id(0, &b.name) == place;
         self.world.bodies().iter().filter(named).min_by_key(|b| b.kind == Kind::Site).map(|b| b.id)
     }
 

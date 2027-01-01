@@ -15,7 +15,7 @@ from .mesh import I3, Mesh, half_size, ry
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client/assets/places"))
 POINT_KINDS = {"door", "lift", "seat", "ladder", "terminal", "bay", "bed", "seam"}
-VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear", "car"}
+VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear", "car", "torn"}
 
 
 def quat(r):
@@ -67,6 +67,7 @@ class Place:
         self.lights, self.probes, self.views, self.residents = [], [], [], []
         self.hung = []  # the tops of cords, rods and pipes in a place dug into rock, which a test finds to end in it
         self.round = 0.0  # on a turning wheel: how far under its axle the floor is. The axle runs along X
+        self.ship = None  # {"model", "open"}: drawn by a ship's own model, with these door groups open
 
     # ---- looks -----------------------------------------------------------
     def _find(self, piece):
@@ -108,6 +109,13 @@ class Place:
             self.colliders.append((r @ np.asarray(c) + at, h, r @ q, name))
         self.point(name, kind, at if use_at is None else use_at, radius)
         self.points[-1].update(origin=at, yaw=yaw, travel=travel, turn=rot_deg, seconds=seconds, moves=True)
+        return self
+
+    def hull_door(self, name, size, at, travel, seconds):
+        """A door that the ship this place is made of (`self.ship`) draws: here it is only solid and can be used."""
+        self.point(name, "door", at, 2.0)
+        self.points[-1].update(origin=np.asarray(at, float), travel=travel, seconds=seconds, moves=True)
+        self.collide(size, np.asarray(at, float) + [0, size[1] / 2, 0], point=name)
         return self
 
     def point(self, name, kind, at, radius=1.8, yaw=0.0, label=""):
@@ -189,6 +197,8 @@ class Place:
             doc["residents"] = self.residents
         if self.round:
             doc["round"] = self.round
+        if self.ship:
+            doc["ship"] = self.ship
         with open(f"{out}/{self.name}.json", "w") as f:
             json.dump(doc, f, separators=(",", ":"))
         self._ron(f"{out}/{self.name}.ron")

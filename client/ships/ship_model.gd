@@ -475,7 +475,7 @@ func set_lamp_shadows(inside: int, outside: int) -> void:
 	var hull: Array[int] = []
 	for i in _lamps.size():
 		var l := _lamps[i]
-		if l.light_cull_mask != INSIDE_LAYER:
+		if l.light_cull_mask & INSIDE_LAYER == 0:
 			if data.lamps[i].group == BLINKING:  # each blink would draw its shadow anew
 				_shadow(l, false)
 			else:
@@ -540,6 +540,14 @@ func _place_panels() -> void:
 			_panels[i] = p
 	for i in _lamps.size():
 		_show_lamp(i)
+
+
+## The rooms' lamps light people and ships that are not aboard too: for a wreck, which is a place and not a ship.
+func light_everyone() -> void:
+	for l: Light3D in find_children("*", "Light3D", true, false):
+		if l.light_cull_mask & INSIDE_LAYER != 0:
+			l.light_cull_mask |= OUTSIDE_LAYER | DETAIL_LAYER | OWN_HULL_LAYER
+			l.shadow_caster_mask |= OUTSIDE_LAYER | DETAIL_LAYER
 
 
 ## Put a person or thing on the rooms' lamps when it comes aboard, and back when it leaves.
