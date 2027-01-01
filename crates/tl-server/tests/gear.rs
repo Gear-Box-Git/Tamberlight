@@ -56,6 +56,7 @@ fn open_with(disk: &MemoryStorage, on: &[Preview]) -> (G, EntityId) {
     let mut at = None;
     for (who, name) in [(ANN, "Ann"), (BOB, "Bob")] {
         g.join(who, name).unwrap();
+        g.vouch(who);
         g.move_person(who, scene()[0].out(scene()[0].place.point("term_guns").unwrap().at, DQuat::IDENTITY));
     }
     for _ in 0..4 {

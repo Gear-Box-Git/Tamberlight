@@ -2,22 +2,22 @@
 // A ship that is not listed is too small for one: everything under 28 m.
 // warm: seconds from opening the throttle to the crossing, turning onto the line included. glass: kg of lampglass the rack holds, enough
 // for about three crossings with a full ship. thrift: glass used against an ordinary drive.
-// rest: seconds before it can warm again.
+// rest: seconds before it can warm again. temper: how its flame behaves, which goes by the maker (crates/tl-flight/src/flame.rs).
 {
     // Fitted by the maker.
-    "relay": (fit: Stock, warm: 60.0, glass: 75.0, thrift: 1.1, rest: 36.0),
-    "conger": (fit: Stock, warm: 60.0, glass: 75.0, thrift: 0.8, rest: 48.0),
-    "evensong": (fit: Stock, warm: 60.0, glass: 95.0, thrift: 1.0, rest: 48.0),
-    "meridian": (fit: Stock, warm: 60.0, glass: 750.0, thrift: 1.1, rest: 48.0),
-    "gannet": (fit: Stock, warm: 60.0, glass: 1900.0, thrift: 1.0, rest: 60.0),
-    "shoal": (fit: Stock, warm: 60.0, glass: 1400.0, thrift: 0.8, rest: 60.0),
-    "nocturne": (fit: Stock, warm: 60.0, glass: 3500.0, thrift: 1.0, rest: 72.0),
-    "patience": (fit: Stock, warm: 60.0, glass: 12000.0, thrift: 1.0, rest: 84.0),
+    "relay": (fit: Stock, warm: 60.0, glass: 75.0, thrift: 1.1, rest: 36.0, temper: Races),
+    "conger": (fit: Stock, warm: 60.0, glass: 75.0, thrift: 0.8, rest: 48.0, temper: Breathes),
+    "evensong": (fit: Stock, warm: 60.0, glass: 95.0, thrift: 1.0, rest: 48.0, temper: Turns),
+    "meridian": (fit: Stock, warm: 60.0, glass: 750.0, thrift: 1.1, rest: 48.0, temper: Races),
+    "gannet": (fit: Stock, warm: 60.0, glass: 1900.0, thrift: 1.0, rest: 60.0, temper: Steady),
+    "shoal": (fit: Stock, warm: 60.0, glass: 1400.0, thrift: 0.8, rest: 60.0, temper: Breathes),
+    "nocturne": (fit: Stock, warm: 60.0, glass: 3500.0, thrift: 1.0, rest: 72.0, temper: Turns),
+    "patience": (fit: Stock, warm: 60.0, glass: 12000.0, thrift: 1.0, rest: 84.0, temper: Kicks),
     // Can be fitted at a dock, in the long-drive bay.
-    "tern": (fit: Extra, warm: 60.0, glass: 105.0, thrift: 1.0, rest: 60.0),
-    "mastiff": (fit: Extra, warm: 60.0, glass: 145.0, thrift: 1.0, rest: 60.0),
-    "magpie": (fit: Extra, warm: 60.0, glass: 125.0, thrift: 1.1, rest: 72.0),
-    "drudge": (fit: Extra, warm: 60.0, glass: 220.0, thrift: 1.0, rest: 72.0),
-    "commons": (fit: Extra, warm: 60.0, glass: 4400.0, thrift: 1.1, rest: 84.0),
-    "slow_lorry": (fit: Extra, warm: 60.0, glass: 6000.0, thrift: 1.0, rest: 84.0),
+    "tern": (fit: Extra, warm: 60.0, glass: 105.0, thrift: 1.0, rest: 60.0, temper: Steady),
+    "mastiff": (fit: Extra, warm: 60.0, glass: 145.0, thrift: 1.0, rest: 60.0, temper: Kicks),
+    "magpie": (fit: Extra, warm: 60.0, glass: 125.0, thrift: 1.1, rest: 72.0, temper: TwoMinds),
+    "drudge": (fit: Extra, warm: 60.0, glass: 220.0, thrift: 1.0, rest: 72.0, temper: Heavy),
+    "commons": (fit: Extra, warm: 60.0, glass: 4400.0, thrift: 1.1, rest: 84.0, temper: TwoMinds),
+    "slow_lorry": (fit: Extra, warm: 60.0, glass: 6000.0, thrift: 1.0, rest: 84.0, temper: Heavy),
 }

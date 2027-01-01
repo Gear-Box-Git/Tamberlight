@@ -24,5 +24,6 @@
 {"check": "moves", "what": "door goes through it", "part": "own:shell/white_panel", "at": [15.5, 0.98, -8.06], "mover": "own:door_shop", "deep": 0.93, "open": [1.0, 1.0, 1.0], "size": [0.08, 1.45, 1.25]},
 {"check": "moves", "what": "door goes through it", "part": "own:wall_5/steel_dark", "at": [12.4, 1.18, 0.76], "mover": "own:door_room", "deep": 0.15, "open": [0.17, 0.58, 1.0], "size": [4.0, 4.0, 0.25]},
 {"check": "moves", "what": "door goes through it", "part": "pw_collar#1/yellow", "at": [12.41, 0.01, 0.44], "mover": "own:door_room", "deep": 0.51, "open": [0.42, 0.83, 0.83], "size": [2.6, 0.0, 0.12]},
-{"check": "moves", "what": "door goes through it", "part": "own:wall_4/white_panel", "at": [12.19, 2.2, -0.0], "mover": "own:door_room", "deep": 0.2, "open": [0.92, 1.0, 1.0], "size": [1.99, 1.32, 0.06]}
+{"check": "moves", "what": "door goes through it", "part": "own:wall_4/white_panel", "at": [12.19, 2.2, -0.0], "mover": "own:door_room", "deep": 0.2, "open": [0.92, 1.0, 1.0], "size": [1.99, 1.32, 0.06]},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "pw_dray_wall#4/white_panel", "other": "pw_galley#0/steel_satin", "at": [9.66, 1.08, -0.03], "area": 0.251}
 ]

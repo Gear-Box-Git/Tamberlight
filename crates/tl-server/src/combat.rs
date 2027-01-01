@@ -270,10 +270,16 @@ impl<S: Storage> Game<S> {
 
     fn act_on(&mut self, what: Happened) {
         self.hired_news(&what);
+        if let Happened::Struck { by, victim, .. } = &what {
+            self.in_trouble([*by, *victim]);
+        }
         if let (Happened::Struck { by, victim, .. }, Some(w)) = (&what, &mut self.wicks) {
             // Nobody crosses away from a fight, on either side of it.
             w.hit(*by, self.tick);
             w.hit(*victim, self.tick);
+        }
+        if let Happened::Struck { victim, .. } = &what {
+            self.damper_struck(*victim);
         }
         match what {
             Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
@@ -303,6 +309,8 @@ impl<S: Storage> Game<S> {
             }
             // For the jobs that asked for them, above.
             Happened::Arrived { .. } | Happened::Stopped { .. } | Happened::ConvoyLost { .. } => {}
+            // Her own ship, and the same news as of anyone's. Without the Wick nobody has one.
+            Happened::Wick { ship, what } => self.wick_news(ship, what),
             // These do nothing unless fighting on foot is on as well.
             Happened::Hurt { who, damage, burnt } => {
                 self.fight(|f, h| f.hurt_aboard(h, who, damage, burnt));
@@ -335,7 +343,11 @@ impl<S: Storage> Game<S> {
             return;
         }
         let eyes: Vec<_> = self.people.values().map(|p| (p, self.in_system(&p.pose()))).collect();
+        // A Wick that burns and a damper that draws can be seen by anyone, as far off as any damper reaches.
+        const GLOW: f64 = 30_000.0;
+        let burning: Vec<_> = c.warming_raiders().map(|(id, ..)| id).collect();
         for (id, _, s) in c.npcs() {
+            let glows = burning.contains(&id) || self.dampers.is_drawing(id);
             let there = self.in_system(&s.pose);
             let mut to = Vec::new();
             for (p, here) in &eyes {
@@ -346,7 +358,7 @@ impl<S: Storage> Game<S> {
                     _ => None,
                 };
                 let finder = ship.unwrap_or(p.id);
-                if !to.contains(&finder) && c.spots(ship, id, far) {
+                if !to.contains(&finder) && (c.spots(ship, id, far) || glows && far < GLOW) {
                     to.push(finder);
                 }
             }

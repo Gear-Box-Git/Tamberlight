@@ -293,6 +293,9 @@ pub struct Player {
     /// The day, and how much this player has given to others on it.
     #[serde(default)]
     pub given: (u64, i64),
+    /// When each job that rests that then paid was last taken, Unix seconds. See [`crate::RESTS`].
+    #[serde(default)]
+    pub rests: BTreeMap<String, u64>,
 }
 
 impl Player {

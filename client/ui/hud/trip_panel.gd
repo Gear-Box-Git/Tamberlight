@@ -1,11 +1,13 @@
 class_name UiTripPanel
 extends PanelContainer
-## Bottom centre while flying: the long burn, or the landing you are cleared for.
+## Bottom centre while flying: the long burn, the crossing and its flame, a ship you could damp, or the
+## landing you are cleared for.
 
 const LANDING := {"asked": "Waiting for the tower", "queued": "In the queue", "cleared": "Cleared to land", "landed": "Landed"}
 
 var _shown: Array = []
 var _rows: VBoxContainer
+var flame: UiFlameGauge
 
 
 static func make() -> UiTripPanel:
@@ -13,7 +15,15 @@ static func make() -> UiTripPanel:
 	p.theme_type_variation = "Plate"
 	p._rows = UiKit.vbox(5)
 	p._rows.name = "rows"
-	p.add_child(p._rows)
+	p._rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p._rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	p.flame = UiFlameGauge.new()
+	p.flame.visible = false
+	var across := UiKit.hbox(18)
+	across.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	across.add_child(p.flame)
+	across.add_child(p._rows)
+	p.add_child(across)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
@@ -32,6 +42,8 @@ static func content(s: UiState) -> Dictionary:
 			"rows": [["text", "Engines back in %s" % UiWords.time_left(s.wick["dark_s"]), "attention"]]}
 	if str(s.wick.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
 		return _crossing(s)
+	if s.damper.get("on", false):
+		return _damping(s)
 	var b := s.burn
 	if str(b.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
 		var out := {"title": "Burn to %s" % b["to"], "right": "", "bar": null, "side": null, "rows": []}
@@ -89,7 +101,7 @@ static func content(s: UiState) -> Dictionary:
 			if not facts.is_empty():
 				out["rows"].append(["text", ", ".join(facts), ""])
 		return out
-	return {}
+	return _damping(s)
 
 
 ## There is no way back from a moon without fuel.
@@ -111,15 +123,68 @@ static func _crossing(s: UiState) -> Dictionary:
 	elif str(w.get("trouble", "")) != "":
 		out["rows"].append(["todo", UiWords.wick_trouble(w), "danger" if w.get("state") == "warming" else "attention"])
 	if w.get("off_line") != null:
-		out["rows"].append(["done", "Lined up", ""] if w["off_line"] <= 1.0 else ["todo", "Line up, %.1f° off" % w["off_line"], "attention"])
+		if w["off_line"] > 1.0:
+			out["rows"].append(["todo", "Line up, %.1f° off" % w["off_line"], "attention"])
+		elif not w.get("flame") is Dictionary: # which burns only once the ship is
+			out["rows"].append(["done", "Lined up", ""])
 	if s.ship.get("panels") != null and s.ship["panels"] <= 0.99:
 		out["rows"].append(["todo", "Heat panels opening" if s.ship["panels"] > 0.01 else "Open the heat panels", "attention"])
 	if not w.get("enough_to_land", true):
 		out["rows"].append(_too_little(w))
 	if w.get("state") == "warming":
-		out["rows"].append(["text", "Keep the engine lever open and the stick still", ""])
+		out["rows"].append_array(_flame(w))
 	elif w.get("cost") != null and w.get("glass") != null and w.get("trouble") != "no_glass":
 		out["rows"].append(["done", "Lampglass for the crossing, %s of %s" % [UiWords.glass(w["cost"]), UiWords.glass(w["glass"])], ""])
+	return out
+
+
+## What the pilot does for the flame, and what comes of it.
+static func _flame(w: Dictionary) -> Array:
+	if not w.get("flame") is Dictionary:
+		return [["text", "Keep the engine lever open", ""]]
+	var f: Dictionary = w["flame"]
+	var nature: String = UiWords.TEMPER.get(w.get("temper", ""), "")
+	var out := []
+	if w.get("damped") is Dictionary:
+		if f.get("inside", true):
+			out.append(["text", "Steer to hold it in the ring", ""])
+		else:
+			out.append(["text", "It is slipping, steer it back", "danger"])
+		out.append(["text", "A damper is pulling at the flame", "attention"])
+		out.append(["text", "Hold on the crossing %s" % UiWords.percent(f.get("grip", 1.0)), "danger" if float(f.get("grip", 1.0)) < 0.5 else ""])
+		return out
+	if f.get("in_hand", false):
+		var saves := float(f.get("skill", 0.0)) * UiWords.TENDED_SAVES
+		out.append(["text", nature, ""])
+		out.append(["text", "Tending it saves %s of the glass" % UiWords.percent(saves) if saves >= 0.005 else "Steer to keep it in the ring", "good" if saves >= 0.005 else ""])
+		return out
+	return [["text", "The drive is keeping the flame", ""], ["text", "Steer to tend it and save glass", ""]]
+
+
+## Another ship is lighting a Wick and ours could stop it, or is doing so.
+static func _damping(s: UiState) -> Dictionary:
+	var d := s.damper
+	var on: bool = d.get("on", false)
+	var out := {"title": "", "right": "", "bar": null, "side": null, "rows": []}
+	if on and d.get("holds") != null:
+		out["title"] = "Damping %s" % UiWords.ship_named(s, d["holds"])
+		out["right"] = UiWords.distance(d["far"])
+		out["bar"] = clampf(d.get("grip", 1.0), 0.0, 1.0)
+		out["rows"] = [["text", "Hold she has left on the crossing, %s" % UiWords.percent(d.get("grip", 1.0)), "good" if float(d.get("grip", 1.0)) < 0.5 else ""],
+			["text", "Keep your nose on her", ""]]
+		return out
+	var prey: Dictionary = d["prey"] if d.get("prey") is Dictionary else {}
+	if prey.is_empty():
+		if on:
+			out["title"] = "Damper on"
+			out["rows"] = [["text", "No ship near here is lighting a Wick", "attention"]]
+			return out
+		return {}
+	out["title"] = "%s is lighting a Wick" % UiWords.ship_named(s, prey["id"], true)
+	out["right"] = UiWords.distance(prey["far"])
+	var near: bool = float(prey["far"]) <= float(d["range"])
+	out["rows"].append(["done", "Within reach of your damper", ""] if near else ["todo", "Your damper reaches %s" % UiWords.distance(d["range"]), "attention"])
+	out["rows"].append(["done", "Nose on her", ""] if float(prey["off"]) <= UiWords.DAMPER_CONE else ["todo", "Nose on her, %d° off" % roundi(prey["off"]), "attention"])
 	return out
 
 
@@ -144,6 +209,7 @@ static func side_words(m: float) -> String:
 func show_state(s: UiState) -> void:
 	var c := content(s)
 	visible = not c.is_empty()
+	flame.put(s.wick if str(c.get("title", "")).begins_with("Crossing") else {})
 	if c.is_empty():
 		_shown = []
 		return
@@ -190,6 +256,14 @@ static func _named(n: Node, id: String) -> Node:
 
 ## Rows wider than this take more lines.
 func fit(width: float) -> void:
+	if flame.visible:
+		width -= UiFlameGauge.SIDE + 18.0
+		# Large letters leave room for what matters most only. The ring shows the rest.
+		var tight := width < 230.0 * float(UiSettings.shared().get_value("text_scale"))
+		for i in range(1, _shown[2].size()):
+			_rows.get_node("row%d" % i).visible = not tight
+		# Narrower still and a title takes three lines. The time left stays.
+		_rows.get_node("head/title").visible = width >= 130.0 * float(UiSettings.shared().get_value("text_scale"))
 	for l: Label in _rows.find_children("text", "Label", true, false):
 		UiHudDraw.fold(l, width - 40.0, UiStyle.SIZE_BODY)
 	var title := _rows.get_node_or_null("head/title") as Label

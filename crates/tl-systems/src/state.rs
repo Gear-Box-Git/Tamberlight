@@ -116,6 +116,33 @@ pub struct Shield {
     pub focus: Option<usize>,
 }
 
+/// What one side of the shield is doing, for the cockpit. Seconds are at the power it has now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ShieldNow {
+    Full,
+    Charging { seconds: f64 },
+    /// Shot away. It starts to come back after this long.
+    Down { seconds: f64 },
+    /// As full as it gets until somebody mends the generator or its fuses.
+    Held,
+    /// Not coming back by itself.
+    Out(ShieldOut),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShieldOut {
+    /// Just after a Wick crossing. It passes.
+    Dark,
+    Broken,
+    NoFuses,
+    /// The reactor gives nothing.
+    NoReactor,
+    /// Nobody has given it any blocks.
+    NoBlocks,
+    /// The engineer feeds another side.
+    Unfed,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TubeState {
     pub loaded: bool,
@@ -277,6 +304,45 @@ impl Systems {
         let p = self.power(spec, c);
         let p = if p > 1.0 { 1.0 + (p - 1.0) * 0.6 } else { p };
         if c == Consumer::Guns { p } else { p * self.output(spec, c.part()) }
+    }
+
+    /// How full a shield side gets, 0 to 1.
+    pub fn shield_ceiling(&self) -> f64 {
+        let p = self.part(PartKind::Shield);
+        p.working() * p.fuse_share()
+    }
+
+    /// The share of the recharge that a side gets. Feeding one side is steady work: it stops when nobody
+    /// is at the engineer's station.
+    pub(crate) fn shield_share(&self, spec: &SystemsSpec, side: usize) -> f64 {
+        let fed = self.shield.focus.filter(|_| self.manned(spec, Role::Engineer) || !spec.has_role(Role::Engineer));
+        fed.map_or(1.0 / self.shield.sides.len() as f64, |f| if f == side { 1.0 } else { 0.0 })
+    }
+
+    pub fn shield_now(&self, spec: &SystemsSpec, side: usize) -> ShieldNow {
+        let p = self.part(PartKind::Shield);
+        let effect = self.effect(spec, Consumer::Shield);
+        let (now, top) = (self.shield.sides[side], spec.shield.strength * self.shield_ceiling());
+        if self.dark {
+            ShieldNow::Out(ShieldOut::Dark)
+        } else if p.health <= 0.0 {
+            ShieldNow::Out(ShieldOut::Broken)
+        } else if p.fuses == 0 {
+            ShieldNow::Out(ShieldOut::NoFuses)
+        } else if self.supply(spec) <= 0.0 {
+            ShieldNow::Out(ShieldOut::NoReactor)
+        } else if effect <= 0.0 {
+            ShieldNow::Out(ShieldOut::NoBlocks)
+        } else if self.shield.down[side] > 0.0 {
+            ShieldNow::Down { seconds: self.shield.down[side] / effect }
+        } else if now < top * 0.995 {
+            let speed = spec.shield.regen * self.shield_share(spec, side) * effect;
+            if speed > 0.0 { ShieldNow::Charging { seconds: (top - now) / speed } } else { ShieldNow::Out(ShieldOut::Unfed) }
+        } else if now < spec.shield.strength * 0.995 {
+            ShieldNow::Held
+        } else {
+            ShieldNow::Full
+        }
     }
 
     pub fn status(&self, spec: &SystemsSpec) -> Status {
