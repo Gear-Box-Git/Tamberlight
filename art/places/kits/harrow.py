@@ -447,7 +447,7 @@ leg(KIT.add("hx_leg_5", Mesh()), 4.95)
 
 def stair(m, rise, run):
     """Stair to -Z with closed sides, so nobody can step off it half way."""
-    stairs(m, rise, run, width=1.5, nose=0.006)
+    stairs(m, rise, run, width=1.5, nose=0.009)
     d = np.array([0, rise, -run], float)
     q = rx(math.degrees(math.atan2(rise, run)))
     for s in (-1, 1):
