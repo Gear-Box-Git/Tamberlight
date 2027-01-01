@@ -49,8 +49,9 @@ func _run() -> void:
 	for row: Dictionary in TryList.ALL:
 		if TryList.ready(row, game.has_preview):
 			await _do(row["title"], row["asks"])
-			await _until(func() -> bool: return ui.state.connected and not ui.state.retrying, 20)
+			# A skip in time makes every player join again, and a slow computer needs longer for anything.
 			var want := TryList.context_after(row["asks"])
+			await _until(func() -> bool: return ui.state.connected and not ui.state.retrying and ui.state.context == want, 20)
 			say(ui.state.context == want, "%s: %s, should be %s" % [row["title"], ui.state.context, want])
 	for id: String in ["ostrell_canyon_fort", "reefwright_limpet", "harrow_depot", "burrow"]:
 		await _do("on foot at " + id, [["foot", id]])
