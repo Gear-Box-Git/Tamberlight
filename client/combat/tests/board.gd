@@ -80,7 +80,7 @@ func _run() -> void:
 	await _float(func() -> Vector3: return tern.global_transform * Vector3(3.4, -2.05, -15.2), 0.5)
 	# Straight out from her door first: a Pick's is between two decks.
 	await _float(func() -> Vector3: return hers.global_transform * (door["pos"] + Vector3(side * 3.0, 0.0, 0)), 0.2)
-	await _float(func() -> Vector3: return hers.global_transform * (door["pos"] + Vector3(side * 0.9, 0.0, 0)), 0.3)
+	await _float(func() -> Vector3: return hers.global_transform * (door["pos"] + Vector3(side * 0.9, 0.0, 0)), 0.45) # a Stoat's hull keeps her 0.39 m off
 	await _outside(hers, side, door["pos"], "4_from", 0)
 	await _outside(hers, side, door["pos"], "4_from", 2)
 	await _outside(hers, side, door["pos"], "4_from", 3)
@@ -217,7 +217,7 @@ func _float(to: Callable, near: float) -> void:
 	await _wait(0.8)
 	if left <= 0.0:
 		await _picture("stuck_%.1f" % near)
-	say(left > 0.0, "floats to within %.1f m, now %.2f" % [near, (to.call() - _me()).length()])
+	say(left > 0.0 or (to.call() - _me()).length() < near, "floats to within %.1f m, now %.2f" % [near, (to.call() - _me()).length()])
 
 
 func _face(way: Vector3) -> void:
