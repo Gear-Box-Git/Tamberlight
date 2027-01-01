@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, Paint, PieceCard, RecordCard, Threat, Work},
+    fight::{BagCard, Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, Paint, PieceCard, RecordCard, RoundKind, StoredCard, Threat, Work},
     person::Outside,
     AccountId, EntityId, FrameId, ItemId, Tick,
 };
@@ -16,6 +16,7 @@ use tl_gear::{
     gun::{Gun, GunInput, Magazine, Pouch, Round},
     hold,
     made::Made,
+    room,
     stats::Stats,
 };
 
@@ -49,6 +50,12 @@ pub struct Kit {
     pub stored: Vec<Stored>,
     #[serde(default)]
     pub paint: Paint,
+    /// Spare gear in the backpack. Ammunition, dressings and the like are in the fields above.
+    #[serde(default)]
+    pub bag: Vec<Stored>,
+    /// What comes in numbers, put by in the locker. Its `gear` stays empty: that is `stored`.
+    #[serde(default)]
+    pub kept: Pack,
 }
 
 /// What a body keeps in its backpack until someone takes it.
@@ -58,6 +65,10 @@ pub struct Pack {
     pub pouch: Pouch,
     pub thrown: BTreeMap<String, u32>,
     pub dressings: u32,
+    #[serde(default)]
+    pub supplies: u32,
+    #[serde(default)]
+    pub gear: Vec<Stored>,
 }
 
 /// JSON keys are text, and loose rounds are keyed by two things.
@@ -82,7 +93,7 @@ mod pouch {
 impl Pack {
     pub fn is_empty(&self) -> bool {
         let p = &self.pouch;
-        p.belt.is_empty() && p.pack.is_empty() && p.loose.values().all(|n| *n == 0) && self.thrown.values().all(|n| *n == 0) && self.dressings == 0
+        p.belt.is_empty() && p.pack.is_empty() && p.loose.values().all(|n| *n == 0) && self.thrown.values().all(|n| *n == 0) && self.dressings == 0 && self.supplies == 0 && self.gear.is_empty()
     }
 }
 
@@ -130,10 +141,7 @@ impl Kit {
         for g in &mut self.guns {
             g.condition = (g.condition - 0.1).max(0.0);
         }
-        let belt = std::mem::take(&mut self.pouch.belt);
-        let left = Pack { pouch: std::mem::take(&mut self.pouch), thrown: std::mem::take(&mut self.thrown), dressings: std::mem::take(&mut self.dressings) };
-        self.pouch.belt = belt;
-        left
+        self.open_bag()
     }
 
     pub fn gain(&mut self, pack: Pack) {
@@ -146,16 +154,42 @@ impl Kit {
             *self.thrown.entry(k).or_default() += n;
         }
         self.dressings += pack.dressings;
+        self.supplies += pack.supplies;
+        self.bag.extend(pack.gear);
+    }
+
+    /// Everything out of the backpack and pockets. The belt stays where it is.
+    pub fn open_bag(&mut self) -> Pack {
+        let belt = std::mem::take(&mut self.pouch.belt);
+        let pouch = std::mem::take(&mut self.pouch);
+        self.pouch.belt = belt;
+        Pack { pouch, thrown: std::mem::take(&mut self.thrown), dressings: std::mem::take(&mut self.dressings), supplies: std::mem::take(&mut self.supplies), gear: std::mem::take(&mut self.bag) }
+    }
+
+    /// Litres taken in the backpack and pockets.
+    pub fn litres(&self, cat: &Catalogue) -> f64 {
+        let gear: f64 = self.bag.iter().map(|s| s.litres(cat)).sum();
+        let mags: f64 = self.pouch.pack.iter().map(|m| room::magazine(m.ammo, m.capacity)).sum();
+        let loose: f64 = self.pouch.loose.iter().map(|((a, _), n)| f64::from(*n) * room::round(*a)).sum();
+        let thrown: f64 = self.thrown.iter().map(|(k, n)| cat.thrown.iter().find(|t| t.id == *k).map_or(0.0, |t| room::thrown(t.weight_g)) * f64::from(*n)).sum();
+        gear + mags + loose + thrown + room::DRESSING * f64::from(self.dressings) + room::SUPPLIES * f64::from(self.supplies)
+    }
+
+    /// Whether the backpack closes. One that was too full before, as in an old save, may stay so but not get fuller.
+    pub fn closes(&self, cat: &Catalogue, before: &Kit) -> bool {
+        let (used, room) = (self.litres(cat), room::held_by(&cat.armour, &self.worn));
+        used <= room + 1e-6 || (used <= before.litres(cat) + 1e-6 && room + 1e-6 >= room::held_by(&cat.armour, &before.worn))
     }
 
     /// Everything carried besides armour, kilograms.
     pub fn load_kg(&self, cat: &Catalogue) -> f64 {
         let guns: f64 = self.guns.iter().filter_map(|g| Some(cat.gun(&g.spec)?.weight_g + f64::from(g.loaded()) * cat.gun(&g.spec)?.ammo.round_g())).sum();
         let mags = self.pouch.belt.iter().chain(&self.pouch.pack);
-        let mags: f64 = mags.map(|m| 110.0 + f64::from(m.count) * m.ammo.round_g()).sum();
+        let mags: f64 = mags.map(|m| room::MAGAZINE_G + f64::from(m.count) * m.ammo.round_g()).sum();
         let loose: f64 = self.pouch.loose.iter().map(|((a, _), n)| f64::from(*n) * a.round_g()).sum();
         let thrown: f64 = self.thrown.iter().map(|(k, n)| cat.thrown.iter().find(|t| t.id == *k).map_or(0.0, |t| t.weight_g) * f64::from(*n)).sum();
-        (guns + mags + loose + thrown + 60.0 * f64::from(self.dressings) + 1500.0 * f64::from(self.supplies)) / 1000.0
+        let bag: f64 = self.bag.iter().map(|s| s.grams(cat)).sum();
+        (guns + mags + loose + thrown + bag + room::DRESSING_G * f64::from(self.dressings) + room::SUPPLIES_G * f64::from(self.supplies)) / 1000.0
     }
 
     pub fn card(&self, cat: &Catalogue, in_hand: Option<usize>) -> KitCard {
@@ -189,12 +223,72 @@ impl Kit {
             supplies: self.supplies,
             weight_kg: totals.weight_kg as f32,
             limit_kg: totals.limit_kg as f32,
+            belt: self.pouch.belt.iter().map(|m| magazine_card(cat, m)).collect(),
+            loops: room::loops(&cat.armour, &self.worn) as u32,
+            bag: BagCard {
+                gear: self.bag.iter().map(stored_card).collect(),
+                magazines: self.pouch.pack.iter().map(|m| magazine_card(cat, m)).collect(),
+                loose: loose_cards(&self.pouch),
+                ..BagCard::default()
+            },
+            litres: self.litres(cat) as f32,
+            room: room::held_by(&cat.armour, &self.worn) as f32,
         }
     }
 }
 
 pub fn made_card(m: &Option<Made>) -> Option<MadeCard> {
     m.as_ref().map(|m| MadeCard { item: ItemId(m.item), quality: m.quality, by: m.by.clone() })
+}
+
+pub fn stored_card(s: &Stored) -> StoredCard {
+    let plain = |id: &str| StoredCard { id: id.into(), sides: None, parts: Vec::new(), seed: 0, condition: 1.0, loaded: 0, made: None };
+    match s {
+        Stored::Gun(g) => StoredCard { parts: g.parts.clone(), seed: g.seed as i64, condition: g.condition as f32, loaded: g.loaded(), made: made_card(&g.made), ..plain(&g.spec) },
+        Stored::Piece(p) => StoredCard { sides: Some(p.sides.map(|s| s as f32)), condition: s.condition() as f32, made: made_card(&p.made), ..plain(&p.id()) },
+        Stored::Part(p) | Stored::Blade(p) => plain(p),
+    }
+}
+
+pub fn magazine_card(cat: &Catalogue, m: &Magazine) -> MagazineCard {
+    let fits = cat.guns.iter().find(|g| g.maker == m.maker && g.ammo == m.ammo && g.feed == Feed::Magazine);
+    MagazineCard { gun: fits.map(|g| g.id.clone()).unwrap_or_default(), ammo: format!("{:?}", m.ammo), round: super::round(m.round), count: m.count, capacity: m.capacity }
+}
+
+fn loose_cards(p: &Pouch) -> Vec<(String, RoundKind, u32)> {
+    p.loose.iter().filter(|(_, n)| **n > 0).map(|((a, r), n)| (format!("{a:?}"), super::round(*r), *n)).collect()
+}
+
+impl Pack {
+    pub fn card(&self, cat: &Catalogue) -> BagCard {
+        BagCard {
+            gear: self.gear.iter().map(stored_card).collect(),
+            magazines: self.pouch.belt.iter().chain(&self.pouch.pack).map(|m| magazine_card(cat, m)).collect(),
+            loose: loose_cards(&self.pouch),
+            thrown: self.thrown.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k.clone(), *n)).collect(),
+            dressings: self.dressings,
+            supplies: self.supplies,
+        }
+    }
+}
+
+impl Stored {
+    pub fn litres(&self, cat: &Catalogue) -> f64 {
+        match self {
+            Stored::Gun(g) => cat.gun(&g.spec).map_or(0.0, room::gun),
+            Stored::Piece(p) => room::piece(p),
+            Stored::Part(_) => room::PART,
+            Stored::Blade(_) => room::BLADE,
+        }
+    }
+    pub fn grams(&self, cat: &Catalogue) -> f64 {
+        match self {
+            Stored::Gun(g) => cat.gun(&g.spec).map_or(0.0, |s| s.weight_g + f64::from(g.loaded()) * s.ammo.round_g()),
+            Stored::Piece(p) => cat.armour.numbers(p).map_or(0.0, |n| n.weight_g),
+            Stored::Part(p) => cat.part(p).map_or(room::PART_G, |p| p.weight_g),
+            Stored::Blade(_) => room::BLADE_G,
+        }
+    }
 }
 
 pub fn full(spec: &GunSpec) -> Magazine {

@@ -1367,7 +1367,7 @@ impl<S: Storage> Game<S> {
         }
         let result = match action {
             // A mentor does not search the pack of a student who died.
-            Action::Fight(tl_core::fight::FightAction::Search { who: pack }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
+            Action::Fight(tl_core::fight::FightAction::Search { who: pack } | tl_core::fight::FightAction::Move { from: tl_core::fight::Nook::Pile(pack), .. }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
