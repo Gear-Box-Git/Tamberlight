@@ -2,6 +2,7 @@
 
 use crate::{
     docks::{slack, Slack},
+    meet::Other,
     place::{Block, Doors, Nearest},
     rough::{boulders_at, rocks_at, Rough},
     scene::{nearby, scene, Built},
@@ -12,9 +13,11 @@ use tl_core::{EntityId, FrameId, Pose, Tick, Velocity};
 use tl_flight::{ShipSpec, ShipState};
 use tl_world::World;
 
-/// The doors of every building in [`scene`], in the same order, and then whatever players have built.
+/// Everything that ships meet and that changes: the doors of every building in [`scene`], in the same
+/// order; whatever players have built; and the ships about, as they were at the end of the last tick,
+/// for those that fly themselves to keep clear of.
 #[derive(Clone, Debug)]
-pub struct AllDoors(pub Vec<Doors>, pub Vec<Standing>);
+pub struct AllDoors(pub Vec<Doors>, pub Vec<Standing>, pub Vec<Other>);
 
 /// A base standing in the world.
 #[derive(Clone, Debug)]
@@ -26,7 +29,7 @@ pub struct Standing {
 
 impl Default for AllDoors {
     fn default() -> Self {
-        Self(vec![Doors::default(); scene().len()], Vec::new())
+        Self(vec![Doors::default(); scene().len()], Vec::new(), Vec::new())
     }
 }
 
@@ -168,6 +171,39 @@ fn deepest(built: &Built, doors: &Doors, outline: &Outline, pos: DVec3, rot: DQu
         }
     }
     worst
+}
+
+/// Metres from a ship's outline to the nearest solid box of any building within `far`, floors and all,
+/// or `far` if there is none. Less than 0 inside one.
+pub fn room_round(world: &World, doors: &AllDoors, ship: &Pose, spec: &ShipSpec, far: f64, tick: Tick) -> f64 {
+    let (outline, reach) = (balls(spec), spec.size.length() / 2.0);
+    let close = nearby(world, *ship, far + reach, tick).map(|(i, b)| (b, &doors.0[i]));
+    let mut least = far;
+    for (built, doors) in close.chain(doors.1.iter().map(|s| (&*s.built, &s.doors))) {
+        let Some((here, _)) = world.change_frame(ship, &Velocity::default(), built.pose.frame, tick) else { continue };
+        let inv = built.pose.rot.inverse();
+        let (pos, rot) = (inv * (here.pos - built.pose.pos), inv * here.rot);
+        if pos.length() > built.reach + reach + least {
+            continue;
+        }
+        for (i, block) in built.place.colliders.iter().enumerate() {
+            let (at, size) = built.round[i];
+            if at.distance(pos) > size + reach + least + 20.0 {
+                continue;
+            }
+            let moved = block.point.as_ref().and_then(|n| built.place.point(n)).map(|p| p.moved(block, doors.open(&p.name)));
+            let b = moved.as_ref().unwrap_or(block);
+            for (at, r) in &outline {
+                let ball = pos + rot * *at;
+                let gap = match b.nearest(ball) {
+                    Nearest::Outside(p) => ball.distance(p) - r,
+                    Nearest::Inside { depth, .. } => -depth - r,
+                };
+                least = least.min(gap);
+            }
+        }
+    }
+    least
 }
 
 /// Keeps a ship that has just moved from `from` out of walls and shut doors. A ship that was free

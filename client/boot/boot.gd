@@ -335,6 +335,8 @@ func _use_hands(me: Dictionary) -> void:
 		Game.ship_order(act["order"])
 	elif act.has("screen"):
 		ui.open(act["screen"])
+		if act.has("pump"):
+			ui.screen.pump = act["pump"]
 		if act.has("then"):
 			Game.request(act["then"])
 	elif not act.is_empty():
