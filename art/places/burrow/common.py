@@ -3,7 +3,8 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, align_y, rx, ry
+from ..kit import drift
+from ..kit.mesh import Mesh, _rgb, align_y, rx, ry
 from ..kits import burrow as B
 from ..kits import props_burrow as pb
 
@@ -100,6 +101,22 @@ def foot(d, q, k=2.5, land=-0.2):
     return np.minimum(d, g) - np.maximum(k - np.abs(d - g), 0) ** 2 / (4 * k)
 
 
+def beds(p, seed=90):
+    """Paints a hill of Oru: beds of stone where it is steep, as on the cliffs of client/world/world.gd, and the sand of the land `p` where it can lie."""
+    sand = np.array(drift.lie(p, drift.SAND)["color"]) * drift.MEAN["sand"]
+    mid, dark, pale = (_rgb(c) for c in ("#A86E4D", "#73442F", "#CC9E75"))
+
+    def paint(P, N):
+        h = P[:, 1] + 2.4 * B.fbm(P / [23, 60, 23], 2, seed)
+        bed = np.sin(h * 1.9) + 0.7 * np.sin(h * 3.7 + 1.3)
+        c = mid + (dark - mid) * np.clip(bed - 0.2, 0, 1)[:, None] * 0.7
+        c = c + (pale - c) * np.clip(-bed - 0.5, 0, 1)[:, None] * 0.5
+        lies = np.clip((N[:, 1] - 0.62 + 0.3 * (B.fbm(P / 5.0, 3, seed + 1) - 0.5)) / 0.2, 0, 1)
+        lies = np.maximum(lies, np.clip((1.2 - P[:, 1]) / 1.2, 0, 1))[:, None]      # and it is heaped along the foot
+        return 0.87 * (c + (sand - c) * lies) / 0.603      # the mean of the texture
+    return paint
+
+
 class Rock:
     """Rock where f(points) < 0, inside the box lo..hi."""
 
@@ -108,7 +125,7 @@ class Rock:
 
     def mesh(self, cell=1.5, tint=B.GREY, mat="hill_stone", seed=80, clear=(), bores=(), flat=False, vary=0.7, sunk=None):
         """`clear` lists boxes (lo, hi) of doorways that the cut face of the rock would otherwise hang across.
-        `flat` gives every face its own direction, for broken stone. `vary` is how uneven the colour is. What lies wholly under y = `sunk` is left out.
+        `flat` gives every face its own direction, for broken stone. `vary` is how uneven the colour is, and `tint` may be a function of the points and their normals. What lies wholly under y = `sunk` is left out.
         `mat` is one that wraps, as the faces get no uv. `bores` lists tunnels (yaw, from, to, floor) that run out from the origin towards -Z before `yaw`."""
         P, T = surface_nets(self.f, self.lo, self.hi, cell)
         if sunk is not None:
@@ -130,7 +147,7 @@ class Rock:
         N = np.stack([self.f(P + e[i]) - self.f(P - e[i]) for i in range(3)], 1)
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
         P, N, T = right_way(P, N, T, flat)
-        col = np.clip((1 - 0.08 * vary + vary * (B.fbm(P / 7.0, 3, seed) - 0.5))[:, None] * np.asarray(tint), 0, 1)
+        col = np.clip((1 - 0.08 * vary + vary * (B.fbm(P / 7.0, 3, seed) - 0.5))[:, None] * (tint(P, N) if callable(tint) else np.asarray(tint)), 0, 1)
         use, inv = np.unique(T, return_inverse=True)
         return Mesh().add(mat, P[use], N[use], np.zeros((len(use), 2)), inv.reshape(-1, 3), col[use])
 

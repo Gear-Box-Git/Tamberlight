@@ -92,6 +92,7 @@ def build():
     def f(q):
         d = ell(q, (3, -6, 30), (52, 29, 36)) + rough(q, 10, 19, 65) + rough(q, 2.5, 4.5, 66)
         d = np.minimum(d, ell(q, (-26, -4, 26), (18, 24, 24)) + rough(q, 6, 9, 67))
+        d = foot(d, q)
         for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)):
             d = np.maximum(d, -slab(q, (-90, y - 0.9, -20), (90, 60, z + 0.5)))
             for x in xs:  # passages and rooms
@@ -99,7 +100,7 @@ def build():
                 d = np.maximum(d, -slab(q, (x - 4.9, y - 1.6, z + 4), (x + 4.9, y + 5.6, z + 13.4)))
         return np.maximum(d, -4 - q[..., 1])
     rock = Rock(f, (-58, -5, -2), (62, 28, 72))
-    p.own_mesh("cliff", rock.mesh(1.4, SAND, "hill_rock", clear=[barrel(x, z + 2, y=y, half=2.6) for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)) for x in xs]), solid=False)
+    p.own_mesh("cliff", rock.mesh(1.2, beds(p), "hill_rock", vary=0.25, sunk=-0.7, clear=[barrel(x, z + 2, y=y, half=2.6) for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)) for x in xs]), solid=False)
     rooms = [((-29, -1, -4), (30, 14, 20))]
     rock.solids(p, 4, rooms)
     rock.skin(p, 4.0, lambda q: (q[:, 1] > -1.5) & (np.abs(q[:, 0]) > 27.5) & (q[:, 2] < 30), rooms)
