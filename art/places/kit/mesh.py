@@ -199,9 +199,17 @@ class Mesh:
             pr = [(0, 0)] + pr + [(0, h)]
         return self.lathe(mat, pr, at, rot, seg, color, crease=50 if b else 30)
 
-    def rod(self, mat, a, b, r, seg=8, caps=False, color=1.0):
+    def rod(self, mat, a, b, r, seg=8, caps=None, color=1.0):
+        """Round bar from a to b. Its ends are closed with a flat face, unless `caps` is False: say so where both are buried."""
         a, b = np.asarray(a, float), np.asarray(b, float)
-        return self.cyl(mat, r, float(np.linalg.norm(b - a)), a, align_y(b - a), seg, caps=caps, color=color)
+        L, rot = float(np.linalg.norm(b - a)), align_y(b - a)
+        self.cyl(mat, r, L, a, rot, seg, caps=bool(caps), color=color)
+        if caps is None:
+            t = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+            ring, fan = np.column_stack([r * np.cos(t), 0 * t, r * np.sin(t)]), np.array([(0, i, i + 1) for i in range(1, seg - 1)])
+            for y, up in ((0, -1), (L, 1)):
+                self.add(mat, (ring + (0, y, 0)) @ rot.T + a, np.tile([0.0, up, 0], (seg, 1)) @ rot.T, ring[:, [0, 2]], fan, color)
+        return self
 
     def sphere(self, mat, r, at=(0, 0, 0), seg=16, rings=8, squash=1.0, color=1.0, half=False):
         a = np.linspace(0 if half else -math.pi / 2, math.pi / 2, rings + 1)

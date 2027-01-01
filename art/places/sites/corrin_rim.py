@@ -121,7 +121,7 @@ def lattice(m):
     for i in range(4):
         at, rot = on_rim(SLOT * i - 15, 0)
         for y in (-1.5, 1.5):
-            m.rod("steel", rot @ np.array([MID + 4, y * 2, 0]), rot @ np.array([ri - c, y, 0]), 0.25, seg=6)
+            m.rod("steel", rot @ np.array([MID + 4, y * 2, 0]), rot @ np.array([ri - c, y, 0]), 0.25, seg=6, caps=False)
     return m
 
 
@@ -217,7 +217,7 @@ def spoke(m):
     for s in (-1, 1):
         e = ry(s * 24) @ np.array([MID - 9, 0, 0])
         for y in (-7, 7):
-            m.rod("steel_bright", (13.5, y, s * 3), e, 0.32, seg=6)
+            m.rod("steel_bright", (13.5, y, s * 3), e, 0.32, seg=6, caps=False)
         c = (np.array([13.5, 0, s * 3]) + e) / 2
         m.cyl("steel_dark", 0.9, 5, c - (e / np.linalg.norm(e)) * 2.5, align_y(e), seg=8)
     return m

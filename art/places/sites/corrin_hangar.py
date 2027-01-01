@@ -468,8 +468,8 @@ def gallery(p):
     for i in range(n):
         p.put("st_rail_2", (x0, GY, z0 + (z1 - z0) * (i + 0.5) / n), 90, scale=((z1 - z0) / n / 2, 1, 1))
     p.put("st_rail_2", ((x0 + x1) / 2, GY, z1), scale=((x1 - x0) / 2, 1, 1))
-    p.put("st_rail_2", (20.4, GY, z0), scale=(0.3, 1, 1))
-    p.put("st_rail_2", (22.25, GY, z0), scale=(0.22, 1, 1))
+    for a, b in ((x0, 20.77), (21.93, 22.47)):  # up to the stair's own posts
+        p.put("st_rail_2", ((a + b) / 2, GY, z0), scale=((b - a) / 2, 1, 1))
     p.put("st_stair_4", (21.35, 0, z0 - 4.8), 180)
     p.own_mesh("gallery", m)
     p.put("pr_terminal_lift", (22.2, GY, -1.75), -90)  # clear of the wall column

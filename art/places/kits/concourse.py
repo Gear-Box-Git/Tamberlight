@@ -298,7 +298,7 @@ def pad(w=0.54, d=0.5, h=0.075, color="#2A2B2E"):
         e = (1 - abs(x) ** 8) * (1 - abs(z) ** 8)
         return (w / 2 * x * (1 - 0.03 * z * z), h * max(e, 0) ** 0.5 * (0.93 + 0.07 * math.cos(3 * x) * math.cos(3 * z)), d / 2 * z * (1 - 0.03 * x * x))
     m.sheet("leather", top, 12, 12, both=False, color=color)
-    m.tube("leather", [(-w * 0.485, h * 0.98, 0.03), (0, h * 1.0, 0.03), (w * 0.485, h * 0.98, 0.03)], 0.003, 5, color="#17181A", caps=False)
+    m.tube("leather", [(-w * 0.485, h * 0.98, 0.03), (0, h * 1.0, 0.03), (w * 0.485, h * 0.98, 0.03)], 0.003, 5, color="#17181A")
     return m
 
 
@@ -351,6 +351,7 @@ def small_tree(m, h, spread, seed, colors):
     a, b = g.normal(0, 0.05, 2), g.normal(0, 0.12, 2)
     top = np.array([b[0], fork, b[1]])
     limb(m, [(0, -0.04, 0), (0, 0.08, 0), (a[0], fork * 0.5, a[1]), top], r * 1.9, r, 10)
+    m.cyl("bark", r * 1.9, 0.002, (0, -0.042, 0), seg=10)
     m.sphere("bark", r * 1.02, top, 10, 6)
     for i in range(9):
         t, u = 2.4 * i + g.random(), (i + 0.5) / 9
