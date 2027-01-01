@@ -1174,6 +1174,11 @@ def engine(m, at, yaw=0.0, stand=False):
             q.cyl("steel_satin", 0.011, 0.014, (s * 0.11, y0 + 0.735, z + 0.02), seg=6)
     q.rod("rust", (0.32, y0 + 0.54, -0.44), (0.32, y0 + 0.54, 0.44), 0.045, seg=22, caps=True)
     tubes(q, "rust", [(0.32, y0 + 0.54, -0.3), (0.38, y0 + 0.45, -0.34), (0.39, y0 + 0.25, -0.36)], 0.036, 16)
+    # it ends in the flange that the hauler's own exhaust bolts to: a ring, a dark bore and four bolts
+    q.cyl("steel_dark", 0.062, 0.014, (0.39, y0 + 0.236, -0.36), seg=24, bevel=0.003)
+    q.cyl("black", 0.028, 0.002, (0.39, y0 + 0.2345, -0.36), seg=16)
+    for a in range(4):
+        q.cyl("steel_satin", 0.008, 0.028, (0.39 + 0.049 * math.cos(a * 1.571 + 0.785), y0 + 0.229, -0.36 + 0.049 * math.sin(a * 1.571 + 0.785)), seg=6)
     q.box("steel_satin", (0.09, 0.2, 0.42), (-0.28, y0 + 0.42, -0.02), bevel=0.015)
     q.cyl("orange", 0.055, 0.2, (-0.31, y0 + 0.08, 0.3), seg=24, bevel=0.01)
     # front end: pulleys, belt, fan

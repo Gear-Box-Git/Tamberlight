@@ -1374,6 +1374,7 @@ shelves("bw_shelves_b", "spares")
 shelves("bw_shelves_c", "food", turn=2)
 shelves("bw_shelves_clinic", "clinic")
 shelves("bw_shelves_home", "home")
+shelves("bw_shelves_short", "food", 1.8)               # beside an arch, whose blocks need the room
 shelves("bw_shelves_low", "home", 1.8, 1.36, 3)     # waist high, against a kitchen wall
 shelves("bw_shelves_low_b", "food", 1.8, 1.36, 3, 1)
 

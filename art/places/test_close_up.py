@@ -1,4 +1,7 @@
 """python -m unittest art.places.test_close_up     Faults seen from a hand's breadth, in the pieces many stations share."""
+import glob
+import json
+import math
 import unittest
 from collections import defaultdict
 from unittest import mock
@@ -7,7 +10,9 @@ import numpy as np
 
 from . import faults
 from .kit.mesh import Mesh, ry
+from .kit.place import OUT
 from .kits import burrow, ostrell, patchwork, stackhouse, station
+from .ostrell import common
 
 
 def between(mesh, x, y, z0=-0.3, z1=0.3):
@@ -140,6 +145,39 @@ class CloseUp(unittest.TestCase):
             ways = np.array([d, side, -side, np.cross(d, side), -np.cross(d, side)])
             far, _ = s.shoot([at] * 5, ways, 0.5, lambda k, r: np.ones(len(k), bool))
             self.assertLess(far.min(), 0.5, f"strut ends in the air at {b.round(2)}")
+
+
+class Screens(unittest.TestCase):
+    LATER = {"harrow_relay_nineteen", "harrow_storm_shelter", "vantry"}  # their own makers swap these; the screens are in the station kit
+
+    def test_a_job_board_stands_only_where_there_are_jobs(self):
+        seen = 0
+        for path in glob.glob(f"{OUT}/*.json"):
+            with open(path) as f:
+                doc = json.load(f)
+            if "instances" not in doc or doc["name"] in self.LATER:
+                continue
+            uses = [p for p in doc["points"] if p["kind"] == "terminal"]
+            for at in [x[9:12] for i in doc["instances"] if i["piece"] == "pr_terminal" for x in i["xf"]] if uses else []:
+                seen += 1
+                use = min(uses, key=lambda p: math.dist(p["at"], at))
+                self.assertIn("jobs", use["name"], f"{doc['name']}: a JOB BOARD screen stands at {use['label']!r}")
+        self.assertGreater(seen, 3)
+
+
+class Lumps(unittest.TestCase):
+    def test_broken_lumps_are_closed_and_face_outwards(self):
+        for seed in range(12):
+            m = Mesh()
+            common.chunk(m, "grey", (0.4, 0.3, 0.4), (0, 0, 0), ry(30 * seed), seed)  # too small for steel
+            (parts,) = m.parts.values()
+            t = np.concatenate([p[i] for p, _, _, _, i in parts])
+            edges = defaultdict(int)
+            for a, b, c in np.round(t, 5).tolist():
+                for e in ((a, b), (b, c), (c, a)):
+                    edges[tuple(map(tuple, e))] += 1
+            self.assertTrue(all(edges[(b, a)] == 1 for a, b in list(edges)), f"lump {seed} has a hole")
+            self.assertGreater(np.einsum("ij,ij->", t[:, 0], np.cross(t[:, 1], t[:, 2])), 0)
 
 
 if __name__ == "__main__":

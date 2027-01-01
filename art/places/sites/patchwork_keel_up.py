@@ -13,6 +13,7 @@ from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
 from ..kits.patchwork import BONE, CREAM, DOORS, GREY, ORANGE, PAINT, hand, leaf, paint
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 
 SITE = dict(body=3, lat=-46.592, lon=-56.325, heading=180.0, radius=58.0, type="shelter")
@@ -21,7 +22,7 @@ LOFT = 2.5
 
 
 def build():
-    p = Place("keel_up", [pw.KIT, pw.GOODS, pl.KIT, STATION])
+    p = Place("keel_up", [pw.KIT, pw.GOODS, pl.KIT, STATION, SCREENS])
     snow = {k: lie(p, ICE)[k] for k in ("mat", "color")}
     ground = Mesh()
     pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], over=lie(p, ICE), lap=0, **snow)
@@ -140,7 +141,7 @@ def build():
     p.put("pr_locker", (-3.6, 0, -12.63), 0)
     p.put("pr_locker", (3.4, 0, -12.63), 0, tint=ORANGE)
     p.own_mesh("lamps", sv.lamp_string(sv.lamp_string(Mesh(), (0, 3.75, -9.49), (0, 3.75, 1.02), 0.6, 0.7, 3, ((0, 0, 1), None)), (0, 3.75, 1.38), (0, 3.55, 9.26), 0.45, 0.7, 4, (None, (0, 0, -1))), far=60)
-    p.put("pr_terminal", (2.6, 0, -7.2), -90)
+    p.put("pr_terminal_radio", (2.6, 0, -7.2), -90)
     p.point("term_rescue", "terminal", (1.7, 0, -7.2), 1.6, label="Distress radio")
     for i in range(2):
         p.point(f"seat_{i + 1}", "seat", (1.2 - 2.4 * i, 0, -4.4), 1.3)

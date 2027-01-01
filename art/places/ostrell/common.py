@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry
+from ..kit.mesh import I3, Mesh, rx, ry
 from ..kit.screens import page
 from ..kits.ostrell import H, KIT as OSTRELL, armour, bx, mc, on_quad, portal, sl, DOOR, oct_door, plate
 
@@ -125,6 +125,40 @@ def lift(p, z, CY, name, seconds, low, high):
 def bxbeam(m, a, b, w):
     mat, c = mc("mid")
     m.beam(mat, a, b, w, color=c)
+
+
+def chunk(m, paint, size, at, rot=I3, seed=0, solid=False):
+    """A lump broken out of a wall: uneven sides, chipped edges, and bent bars out of the larger ones. Never a tidy box."""
+    g = np.random.default_rng(9000 + seed)
+    mat, c = mc(paint)
+    n, half = int(g.integers(6, 9)), np.asarray(size, float) / 2
+    turn = (np.arange(n) + 0.55 * g.random(n)) / n * 2 * math.pi
+    wide = 0.82 + 0.34 * g.random(n)
+    at = np.asarray(at, float)
+
+    def ring(y, k, dy):
+        r = np.column_stack([np.cos(turn) * wide * k * half[0] * 1.12, y * half[1] + dy * half[1] * (g.random(n) - 0.5), -np.sin(turn) * wide * k * half[2] * 1.12])
+        return r + [0.14 * half[0] * (g.random() - 0.5), 0, 0.14 * half[2] * (g.random() - 0.5)]
+
+    rings = [ring(-1, 0.86, 0.1), ring(-0.35, 1.0, 0.5), ring(0.7, 0.9, 0.3), ring(1, 0.68, 0.18)]
+    faces = [(rings[k][i], rings[k][(i + 1) % n], rings[k + 1][(i + 1) % n], rings[k + 1][i]) for k in range(3) for i in range(n)]
+    tris = [t for a, b, e, d in faces for t in ((a, b, e), (a, e, d))]
+    for r, turned in ((rings[0], True), (rings[3], False)):
+        mid = r.mean(0)
+        tris += [(mid, r[(i + 1) % n], r[i]) if turned else (mid, r[i], r[(i + 1) % n]) for i in range(n)]
+    for t in tris:
+        p = np.array(t)
+        nn = np.cross(p[1] - p[0], p[2] - p[0])
+        nn /= max(np.linalg.norm(nn), 1e-9)
+        side = np.argsort(np.abs(nn))[:2]
+        m.add(mat, at + p @ rot.T, np.tile(rot @ nn, (3, 1)), p[:, side], [(0, 1, 2)], c * (0.86 + 0.2 * g.random()))
+    if min(half[0], half[2]) > 0.22:
+        for s in (-1, 1):  # the steel it was poured round
+            z = s * 0.35 * half[2]
+            path = [(half[0] * 0.5, 0, z), (half[0] * 1.15, 0.02, z), (half[0] * 1.35 + 0.08, 0.05 + 0.05 * g.random(), z + 0.05 * s), (half[0] * 1.45 + 0.14, 0.14 + 0.06 * g.random(), z + 0.09 * s)]
+            m.tube("rust", [at + rot @ np.array(q) for q in path], 0.011, 7)
+    if solid:
+        m.collide(tuple(np.asarray(size, float) * 0.94), at, rot)
 
 
 # ---------------------------------------------------------------- outposts
