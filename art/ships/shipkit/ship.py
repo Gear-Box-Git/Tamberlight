@@ -34,6 +34,7 @@ class Ship:
         self.outside = self.part("hull", where="outside")
         self.inside = self.part("rooms", where="inside")
         self.atlas = None
+        self.shafts = []
         self.data = {
             "format": 1, "name": name, "maker": maker, "length": length, "ground": ground,
             "flies": list(flies), "motions": [], "docks": [], "engines": [], "gear": [], "rooms": [], "doors": [],
@@ -74,6 +75,12 @@ class Ship:
     def room(self, name, label, lo, hi, deck):
         self.data["rooms"].append({"name": name, "label": label, "min": [min(a, b) for a, b in zip(game(lo), game(hi))],
                                    "max": [max(a, b) for a, b in zip(game(lo), game(hi))], "deck": deck})
+
+    def shaft(self, joins, x, y, z):
+        """A way between two rooms too far apart for _openings to find, such as a stairwell through a thick deck.
+        x, y: from and to. z: a height in the shaft; what is above goes with one room and what is below with the other."""
+        lo, hi = game((x[0], y[1], z)), game((x[1], y[0], z))
+        self.shafts.append({"joins": list(joins), "min": lo, "max": hi})
 
     def door(self, name, pos, size, joins, airtight=False, group=None, seconds=0.8):
         """pos: middle of the opening at floor height. size: width, height. joins: two room names, or 'outside'."""
@@ -282,7 +289,7 @@ class Ship:
             m.v = [whole.v[k] for k in ids]
             m.f = [(tuple(new[k] for k in f[0]), *f[1:]) for f in heaps.get(r, [])]
             made.append(m)
-        self.data["openings"] = self._openings()
+        self.data["openings"] = self._openings()+self.shafts
         return [q for p in parts for q in (made if p is whole else [p])]
 
     def _openings(self, cell=.04):

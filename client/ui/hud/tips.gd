@@ -8,6 +8,8 @@ const SHOW_S := 14.0
 const GAP_S := 7.0
 ## Its moment is short, so it takes the place of another tip, which comes back later.
 const AT_ONCE := "slide"
+## Places whose name is a moon's are open ground: a port goes by its own.
+const MOONS: Array[String] = ["Oru", "Sill", "Hale"]
 
 ## id: [when it helps (contexts), words, the keys that show it was understood]. `_helps` has the rest.
 ## {action} becomes the key for it and {look} whatever turns the view.
@@ -22,6 +24,7 @@ const TIPS := {
 	"engines": [["pilot"], "Main engines: more {throttle_up}, less {throttle_down}, off {throttle_cut}", ["throttle_up"]],
 	"course": [["pilot"], "To go somewhere, open the map in your wrist device ({wrist}), pick a place and choose Set course", []],
 	"dampeners": [["pilot"], "Let go and the ship comes to rest by itself. To drift instead, turn that off: {dampeners}", ["dampeners"]],
+	"base": [["foot"], "You can build a base on open ground. Stand where you want it, open the menu ({menu}) and choose Your bases", []],
 }
 
 var controls: UiControls
@@ -118,6 +121,7 @@ func _helps(id: String, s: UiState) -> bool:
 	var free: bool = not leaving and speed != null and speed > 3.0 and s.ship.get("mode", "") != "Air"
 	var going: bool = s.burn.get("to", "") != "" or s.wick.get("to", "") != ""
 	match id:
+		"base": return s.making.get("bases", false) and s.making.get("mine", []).is_empty() and s.place in MOONS
 		"wrist": return UiSettings.shared().tips_seen.has("walk")
 		"view_foot": return UiSettings.shared().tips_seen.has("wrist")
 		"around_foot", "around_ship": return _looked

@@ -70,6 +70,8 @@ static func make(model: String) -> Node3D:
 			_light(root, Vector3(0, 0.17, 0), 5.0, 0.9)
 		"locker":
 			_show(root, model, _locker)
+		"mug":
+			_show(root, model, _mug, 25.0)
 		"nozzle":
 			_show(root, model, _nozzle)
 		"panel":
@@ -323,6 +325,21 @@ static func _kettle() -> ArrayMesh:
 	for x: float in [-0.082, 0.082]:
 		k.box("steel", Vector3(x, 0.125, 0), Vector3(0.012, 0.03, 0.022), 0.003, Vector3(0, 0, 25 * signf(x)))
 	k.box("brass", Vector3(-0.03, 0.062, -0.1), Vector3(0.036, 0.028, 0.006), 0.003, Vector3(6, 17, 0))
+	return k.mesh(_material)
+
+
+## Held in a fist, so its middle is at the origin. The fingers go round the cup, the handle points ahead.
+static func _mug() -> ArrayMesh:
+	var k := Kit.new(5)
+	k.lathe("enamel", [Vector2(0, -0.05), Vector2(0.03, -0.05), Vector2(0.034, -0.046), Vector2(0.036, 0.046)], 20)
+	k.hoop("steel", Vector3(0, 0.047, 0), 0.0355, 0.0016, 20)
+	k.lathe("cream", [Vector2(0.034, 0.047), Vector2(0.034, 0.02)], 20, Vector3.ZERO, Vector3.ZERO, true)
+	k.lathe("hose", [Vector2(0.0338, 0.026), Vector2(0, 0.026)], 20)
+	var bow := PackedVector3Array()
+	for i in 9:
+		var a := PI * i / 8.0
+		bow.append(Vector3(0, cos(a) * 0.028, -0.034 - sin(a) * 0.024))
+	k.tube("enamel", bow, 0.0042, 6)
 	return k.mesh(_material)
 
 

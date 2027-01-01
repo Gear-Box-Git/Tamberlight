@@ -36,6 +36,7 @@ impl Fight {
         self.lost_with_ships(h.around);
         self.fill_posts(h);
         self.tend_range(h);
+        self.clear_away(h.now);
         let tick = h.tick();
         self.alarm.retain(|_, until| *until > tick);
         for who in self.law.prison.release(h.now, |w| self.fighters.contains_key(&w)) {
@@ -279,7 +280,7 @@ impl Fight {
             return Err(Refusal::Invalid);
         }
         let old = &self.fighters.get(&who).ok_or(Refusal::Gone)?.kit;
-        let mut kit = Kit { stored: old.stored.clone(), paint: old.paint, blade: old.blade.clone(), supplies: old.supplies, dressings: 5, ..Kit::default() };
+        let mut kit = Kit { stored: old.stored.clone(), paint: old.paint, blade: old.blade.clone(), supplies: old.supplies, dressings: 5, kept: old.kept.clone(), ..Kit::default() };
         for g in guns {
             kit.arm(&self.cat, g, 7);
         }
@@ -290,6 +291,7 @@ impl Fight {
         let worn: Vec<_> = kit.worn.pieces.iter().map(|p| p.id()).collect();
         kit.stored.extend(old.guns.iter().filter(|g| g.made.is_none() && !guns.contains(&g.spec)).cloned().map(Stored::Gun));
         kit.stored.extend(old.worn.pieces.iter().filter(|p| p.made.is_none() && !worn.contains(&p.id())).cloned().map(Stored::Piece));
+        kit.stored.extend(old.bag.iter().filter(|s| s.item().is_none()).cloned());
         self.change(h, who, tx, kit, Vec::new(), Vec::new())?;
         self.fighters.get_mut(&who).expect("just seen").draw(&self.cat, None);
         // Those of a post come back by themselves. Whoever holds a ship stays.

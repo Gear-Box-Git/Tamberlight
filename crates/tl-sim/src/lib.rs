@@ -30,9 +30,9 @@ mod suit;
 pub mod wick;
 
 pub use alongside::{alongside, Alongside};
-pub use burn::{clear_burn, plot_burn, plot_burn_in};
+pub use burn::{clear_burn, is_round, plot_burn, plot_burn_in, plot_burn_over, plot_course, Course};
 pub use docks::{dock_target, mated, ports, ship_docks, Mated, Port, ShipDock};
-pub use frames::{change_ship_frame, frame_for, give_pad};
+pub use frames::{change_ship_frame, frame_for, give_pad, pad_frame};
 pub use hull::{balls, ship_in_way, AllDoors, Standing};
 pub use meet::{keep_apart, stop_at_ships, Other, Whereabouts};
 pub use own::Own;
