@@ -6,7 +6,7 @@
 
 use crate::{
     anim::{
-        self, AnimInput, Animator, Blink, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, Sleeve, ToolPose,
+        self, AnimInput, Animator, Blink, Bone, Down, Grasp, Grip, Gun, Hold, Hurt, Loading, Rig, Shells, Sleeve, ToolPose,
         BONES,
     },
     Ladder,
@@ -125,7 +125,7 @@ pub struct PersonRig {
     down: Down,
     hurt: Hurt,
     /// Where the hand tool and the slate go.
-    mounts: Option<[Gd<Node3D>; 3]>,
+    mounts: Option<[Gd<Node3D>; 4]>,
     wings: Vector2,
     /// Something was put on or taken off since the forearm was measured.
     sleeve_stale: bool,
@@ -445,7 +445,34 @@ impl PersonRig {
             eye: f3(eye),
             raised,
             aimed,
+            loading: None,
         });
+    }
+
+    /// The gun of `set_gun` being loaded, called after it each frame while it is. Both hands turn and
+    /// move the gun by `turn` and `shift`. The left hand leaves its place by `away`, 0 to 1, with the
+    /// middle of its palm at `hand` in the gun's space, and goes to the belt instead by `belt`.
+    /// `grasp`: 0 holding the gun, 1 round a magazine, 2 pinching a round or a bolt, 3 under a magazine.
+    #[func]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_loading(&mut self, turn: Quaternion, shift: Vector3, hand: Vector3, fingers: Vector3, palm: Vector3, away: f32, belt: f32, grasp: i32, look: f32) {
+        let Some(gun) = &mut self.gun else { return };
+        gun.loading = Some(Loading {
+            turn: Quat::from_xyzw(turn.x, turn.y, turn.z, turn.w).normalize(),
+            shift: f3(shift),
+            hand: Grip { pos: f3(hand), fingers: f3(fingers).normalize_or(Vec3::NEG_Z), palm: f3(palm).normalize_or(Vec3::X) },
+            away: away.clamp(0.0, 1.0),
+            belt: belt.clamp(0.0, 1.0),
+            grasp: *[Grasp::Hold, Grasp::Wrap, Grasp::Pinch, Grasp::Palm].get(grasp as usize).unwrap_or(&Grasp::Hold),
+            look: look.clamp(0.0, 1.0),
+        });
+    }
+
+    /// Put what the left hand carries under this: -Z along its fingers, -Y out of the palm, from the
+    /// middle of the palm.
+    #[func]
+    pub fn left_mount(&mut self) -> Gd<Node3D> {
+        self.mounts()[3].clone()
     }
 
     #[func]
@@ -558,11 +585,11 @@ impl PersonRig {
 }
 
 impl PersonRig {
-    fn mounts(&mut self) -> [Gd<Node3D>; 3] {
+    fn mounts(&mut self) -> [Gd<Node3D>; 4] {
         if let Some(m) = &self.mounts {
             return m.clone();
         }
-        let made = ["ToolMount", "SlateMount", "CradleMount"].map(|name| {
+        let made = ["ToolMount", "SlateMount", "CradleMount", "LeftMount"].map(|name| {
             let mut n = Node3D::new_alloc();
             n.set_name(name);
             self.base_mut().add_child(&n);
@@ -656,7 +683,7 @@ impl PersonRig {
                     .mounts
                     .iter_mut()
                     .flatten()
-                    .zip([posed.tool, posed.slate, posed.cradle])
+                    .zip([posed.tool, posed.slate, posed.cradle, posed.left])
                 {
                     n.set_transform(Transform3D::new(
                         Basis::from_quaternion(gq(m.rot)),
@@ -766,6 +793,8 @@ impl PersonRig {
             .fold(0.0, f32::min);
         let eye = eye.unwrap_or(Vec3::new(0.0, 0.05, -0.075) * rig.at(Bone::Head).y);
         self.base_mut().add_child(&root);
+        let mut animator = Animator::new(rig.on_soles((-low).min(0.06)));
+        animator.set_eye(eye);
         let blink = Blink::new(root.instance_id().to_i64() as u32);
         Ok(Body {
             root,
@@ -773,7 +802,7 @@ impl PersonRig {
             place,
             order,
             joints,
-            animator: Animator::new(rig.on_soles((-low).min(0.06))),
+            animator,
             lids: parts
                 .iter_mut()
                 .filter_map(|p| {

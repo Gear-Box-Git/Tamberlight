@@ -36,6 +36,7 @@ var party: UiPartyList
 var hints: UiHintList
 var chat: UiChatBox
 var tips: UiTips
+var helpless := false ## down or dead: no time to learn the keys for walking
 var net: Label
 
 var _vignette: ColorRect
@@ -124,7 +125,7 @@ func refresh(dt: float) -> void:
 	hints.show_state(state)
 	party.show_state(state, not quiet)
 	warnings.show_state(state, quiet)
-	tips.tick(state, not quiet and not chat.visible and not state.retrying, dt)
+	tips.tick(state, not quiet and not helpless and not chat.visible and not state.retrying, dt)
 	speed.put(UiReadout.speed_of(state) if air else [])
 	height.put(UiReadout.height_of(state) if air else [], UiReadout.air_facts(state))
 	var s := UiReadout.speed_of(state) if flying and not air else []
