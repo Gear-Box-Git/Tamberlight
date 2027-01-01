@@ -18,7 +18,7 @@ Whoever got the label `land` first goes first. One that others have pushed out b
 A pull request that does not merge cleanly is left out and told so. The line with the network version is
 the one thing that may clash: it gets the next number.
 """
-import json, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
 from touches import AREAS
@@ -296,20 +296,10 @@ def culprits(jobs):
     return [j for j in jobs if j["conclusion"] == "failure"] or [j for j in jobs if j["conclusion"] not in ("success", "skipped", None)]
 
 
-def reason(job):
-    """What a job says in its last line, such as `failed: tl-gear models`."""
-    for wait in (0, 5, 10, 15):  # the log comes some seconds after the job has ended
-        time.sleep(wait)
-        log = subprocess.run(["gh", "api", f"repos/{REPO}/actions/jobs/{job}/logs"], capture_output=True, encoding="utf-8", errors="replace").stdout
-        if found := re.findall(r"^\S+Z (failed: .+)$", log or "", re.M):
-            return found[-1]
-    return ""
-
-
 def failed(numbers):
     run = f"actions/runs/{os.environ['GITHUB_RUN_ID']}"
     jobs = culprits(api(f"{run}/jobs?per_page=100")["jobs"])
-    what = "; ".join(filter(None, (reason(j["id"]) for j in jobs)))
+    what = os.environ.get("FAILED", "")  # which test, from the job itself
     what = f"\n\n```\n{what[:1000]}\n```\n\n" if what else " "
     jobs = [j["name"] for j in jobs]
     changed = {}
