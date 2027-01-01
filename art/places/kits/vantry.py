@@ -545,11 +545,14 @@ def cloth_line(m, a, c, rng, sag=0.35, colors=None, big=False):
 def wall_lamp(m, at, rot=I3):
     """Tin lamp on a curved arm. The light hangs at (0, -0.12, 0.9)."""
     b = Mesh()
-    t = np.linspace(0, 1, 9)
-    b.tube("black", np.column_stack([0 * t, 0.35 * np.sin(math.pi * t * 0.8) - 0.2 * t, 0.9 * t]), 0.016, 6)
-    b.lathe("sign_green", [(0.24, -0.1), (0.2, -0.04), (0.06, 0.03), (0.05, 0.1)], at=(0, 0, 0.9), seg=22)
-    b.lathe("white", [(0.23, -0.1), (0.18, -0.045), (0.02, 0.0)], at=(0, 0, 0.9), seg=22)
-    b.sphere("lamp_warm", 0.07, (0, -0.07, 0.9), seg=12, rings=8)
+    t = np.linspace(0, 1, 15)[:, None]
+    # up and out from the wall plate, then straight down into the middle of the cap
+    ends = np.array([(0, 0, 0.03), (0, 0.3, 0.3), (0, 0.42, 0.9), (0, 0.1, 0.9)])
+    b.tube("black", (1 - t) ** 3 * ends[0] + 3 * t * (1 - t) ** 2 * ends[1] + 3 * t * t * (1 - t) * ends[2] + t ** 3 * ends[3], 0.016, 10)
+    b.lathe("sign_green", [(0.24, -0.1), (0.2, -0.04), (0.06, 0.03), (0.05, 0.1), (0.042, 0.112), (0, 0.118)], at=(0, 0, 0.9), seg=36)
+    # the lining runs downwards, so that it faces the light; dark, because the light is only 15 cm away
+    b.lathe("white", [(0, 0), (0.03, -0.002), (0.18, -0.047), (0.232, -0.1), (0.24, -0.1)], at=(0, 0, 0.9), seg=36, color=0.12)
+    b.sphere("lamp_warm", 0.07, (0, -0.07, 0.9), seg=16, rings=10)
     b.box("black", (0.12, 0.2, 0.04), (0, 0, 0.02), bevel=0.005)
     return m.merge(b, at, rot)
 
