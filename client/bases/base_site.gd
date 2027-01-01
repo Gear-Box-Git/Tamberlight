@@ -6,8 +6,6 @@ extends Node3D
 const SLIDE := 1.3  ## As in base.rs, with the time it takes.
 const SLIDE_S := 0.8
 const ROLL_S := 2.0
-## The console is this far in from the front door.
-const CONSOLE := 1.7
 
 var title := ""
 var model := BaseModel.new()
@@ -33,7 +31,7 @@ func show_modules(modules: Array) -> void:
 		if _rolls(id):
 			at.origin.y -= BaseModel.SHUTTER
 		_points.append({"name": "door_%d" % id, "kind": "door", "at": _a(at.origin), "radius": 2.6 if _rolls(id) else 1.8})
-		_points.append({"name": "term_base", "kind": "terminal", "at": _a(at * Vector3(0, 0, CONSOLE)), "radius": 1.4})
+		_points.append({"name": "term_base", "kind": "terminal", "at": _a(_under(model.panels[id], at.origin.y)), "radius": 1.4})
 	for m: Dictionary in modules:
 		if m["kind"] == "workshop" and m["level"] > 0:
 			for p: Dictionary in BaseModel.load_spec().modules["workshop"].fixed:
@@ -49,6 +47,11 @@ func show_modules(modules: Array) -> void:
 ## Whether a door is a roller shutter.
 func _rolls(id: int) -> bool:
 	return model.leaves[id].mesh == BaseModel.piece("shutter_leaf")
+
+
+## The floor below something on a wall: what can be used is measured from people's feet.
+static func _under(v: Vector3, floor_y: float) -> Vector3:
+	return Vector3(v.x, floor_y, v.z)
 
 
 static func _a(v: Vector3) -> Array:
