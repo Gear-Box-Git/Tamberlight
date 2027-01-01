@@ -364,7 +364,9 @@ func _carry(goal: String, here: Callable) -> void:
 	if boot.hands.use.get("text", "") == "Pick up the crate" and not carrying and _flat(to["position"]).length() < 2.0:
 		await _tap(KEY_F, 0.6)
 		return
-	if carrying and goal != "Load" and _flat(to["position"]).length() < (6.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
+	# The marker can stand at the next corner of the way, so how far is left decides, not how near the marker is.
+	var there: bool = to["distance"] < _flat(to["position"]).length() + 3.0
+	if carrying and there and goal != "Load" and _flat(to["position"]).length() < (6.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
 		await _tap(KEY_G, 0.6)
 		if Game.local_state()["person"]["carrying"] != null: # no room there, so a little to one side
 			boot.ui.controls.yaw += randf_range(-1.5, 1.5)
