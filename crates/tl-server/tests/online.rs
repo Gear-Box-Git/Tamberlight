@@ -124,7 +124,7 @@ impl Player {
     /// Other pilots show only through their windscreens from near by, and the ships drift apart.
     fn sees_what_it_must(&self) {
         let people = self.known.values().filter(|person| **person).count();
-        assert_eq!(self.known.len() - people, 9, "four ships, four hangars and the hub: {:?}", self.known);
+        assert_eq!(self.known.len() - people, 10, "four ships, four hangars, the hub and the arrivals hall: {:?}", self.known);
         assert!((1..=4).contains(&people), "themselves and perhaps the others: {:?}", self.known);
     }
 
@@ -451,6 +451,35 @@ fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
     assert!(later.0 > tick.0 + 1_000, "{tick:?} {later:?}");
     drop(me);
     server.close();
+}
+
+/// Trade is finished, so nobody has to ask for it: in new worlds, in ones saved before it, and online as alone.
+#[test]
+fn every_world_has_trade_and_nothing_unfinished() {
+    for (how, old) in [(vec![], true), (vec!["--solo"], false), (vec!["--preview", "trade"], false)] {
+        let folder = Folder::new();
+        let id = Identity::generate().unwrap();
+        if old {
+            launch(&folder.0, &[&id]);
+        }
+        let server = Program::start_with(&folder.0, 0, &how);
+        let mut me = Client::connect(ConnectOptions::new(server.addr.to_string(), "Sam", id)).unwrap();
+        let end = Instant::now() + Duration::from_secs(20);
+        let (mut told, mut open) = (None, false);
+        while !(told.is_some() && open) {
+            match me.poll() {
+                Some(ClientEvent::Ended(why)) => panic!("{why:?}"),
+                Some(ClientEvent::Message(ToClient::Welcome { previews, .. })) => told = Some(previews),
+                Some(ClientEvent::Message(ToClient::Event(GameEvent::Deal(tl_core::deal::DealNews::Open)))) => open = true,
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+            assert!(Instant::now() < end, "{how:?}: {told:?}, shops open: {open}");
+        }
+        assert_eq!(told.unwrap(), ["trade"], "{how:?}");
+        drop(me);
+        server.close();
+    }
 }
 
 #[test]

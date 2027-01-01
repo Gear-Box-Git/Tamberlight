@@ -32,6 +32,10 @@ const FLOORS := {
 	"corrin_hangar": [
 		[AABB(Vector3(23, -0.5, 13), Vector3(8, 3.6, 15)), "deck"],
 		[AABB(Vector3(-23, 2.7, -34), Vector3(46, 6, 67)), "grate"]],
+	"corrin_hall": [
+		[AABB(Vector3(8.2, -0.5, 12.0), Vector3(7, 2.8, 12)), "wood"],
+		[AABB(Vector3(8.2, 1.0, 24.0), Vector3(7, 2.8, 12)), "wood"],
+		[AABB(Vector3(-10.5, -1.0, -48.5), Vector3(26, 16, 97)), "stone"]],
 	"vantry": [
 		[AABB(Vector3(62.8, 0, 2.3), Vector3(12, 4.5, 7.5)), "tile"],
 		[AABB(Vector3(35.8, -0.3, -2.9), Vector3(65, 5, 5.8)), "stone"],

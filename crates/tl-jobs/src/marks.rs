@@ -60,6 +60,8 @@ pub struct Mark {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Near {
     Corrin,
+    /// Corrin's wheel, with the arrivals hall. It turns, and up is towards the axle, its Y axis.
+    CorrinRing,
     Vantry,
 }
 
@@ -67,13 +69,14 @@ impl Near {
     pub fn body(self) -> u16 {
         match self {
             Near::Corrin => 5,
+            Near::CorrinRing => 6,
             Near::Vantry => 7,
         }
     }
     /// The port's key.
     pub fn station(self) -> &'static str {
         match self {
-            Near::Corrin => "corrin",
+            Near::Corrin | Near::CorrinRing => "corrin",
             Near::Vantry => "vantry",
         }
     }
@@ -87,12 +90,17 @@ impl Mark {
     pub fn aim(&self) -> Pose {
         let mut p = self.pose();
         if self.look == Some(Look::Person) {
-            p.pos.y += CHEST;
+            p.pos += p.rot * DVec3::Y * CHEST;
         }
         p
     }
     pub fn pose(&self) -> Pose {
-        Pose { frame: FrameId::Body(self.near.body()), pos: DVec3::from(self.at), rot: glam::DQuat::IDENTITY }
+        let pos = DVec3::from(self.at);
+        let up = match self.near {
+            Near::CorrinRing => DVec3::new(-pos.x, 0.0, -pos.z).normalize_or(DVec3::Y),
+            Near::Corrin | Near::Vantry => DVec3::Y,
+        };
+        Pose { frame: FrameId::Body(self.near.body()), pos, rot: glam::DQuat::from_rotation_arc(DVec3::Y, up) }
     }
 }
 
@@ -128,4 +136,29 @@ pub(crate) fn check(def: &JobDef, marks: &[Mark]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_person_on_the_wheel_stands_towards_the_axle() {
+        let (floor, at) = (224.0, 0.5_f64);
+        let mark = Mark {
+            step: 0,
+            by: By::Foot,
+            near: Near::CorrinRing,
+            at: (floor * at.cos(), -2.5, -floor * at.sin()),
+            radius: 2.0,
+            seconds: 0.0,
+            counts: 1,
+            look: Some(Look::Person),
+            under: None,
+        };
+        let chest = mark.aim();
+        assert_eq!((chest.frame, mark.near.station()), (FrameId::Body(6), "corrin"));
+        assert!((chest.pos.x.hypot(chest.pos.z) - (floor - CHEST)).abs() < 1e-9 && chest.pos.y == -2.5, "{chest:?}");
+        assert_eq!(Mark { near: Near::Vantry, at: (1.0, 2.0, 3.0), ..mark }.aim().pos, DVec3::new(1.0, 2.0 + CHEST, 3.0));
+    }
 }

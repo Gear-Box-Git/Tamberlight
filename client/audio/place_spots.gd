@@ -8,7 +8,15 @@ class_name PlaceSpots
 const ROOMS := {
 	"corrin_hangar": [
 		{"bed": "flat", "box": AABB(Vector3(22.65, -0.5, 13.0), Vector3(8.25, 3.8, 14.6)), "walls": true, "door": "door_flat", "hall": true},
+		{"bed": "flat", "box": AABB(Vector3(-1.2, -0.2, 32.7), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_ring_a", "hall": true},
 		{"bed": "hangar", "box": AABB(Vector3(-23.25, -1.0, -34.0), Vector3(54.5, 19.0, 67.5)), "hall": true},
+	],
+	"corrin_hall": [
+		{"bed": "flat", "box": AABB(Vector3(11.70, -0.25, -5.70), Vector3(2.4, 3.0, 2.4)), "walls": true, "door": "door_ride_1_a", "hall": true},
+		{"bed": "flat", "box": AABB(Vector3(11.70, -0.29, -2.70), Vector3(2.4, 3.0, 2.4)), "walls": true, "door": "door_ride_2_a", "hall": true},
+		{"bed": "flat", "box": AABB(Vector3(11.70, -0.29, 0.30), Vector3(2.4, 3.0, 2.4)), "walls": true, "door": "door_ride_3_a", "hall": true},
+		{"bed": "flat", "box": AABB(Vector3(11.70, -0.25, 3.30), Vector3(2.4, 3.0, 2.4)), "walls": true, "door": "door_ride_4_a", "hall": true},
+		{"bed": "ring_hall", "box": AABB(Vector3(-10.5, -1.0, -48.5), Vector3(26.0, 16.0, 97.0)), "hall": true, "crowd": true},
 	],
 	"vantry": [
 		{"bed": "clinic", "box": AABB(Vector3(64.6, 0.0, 2.95), Vector3(8.4, 3.4, 6.0)), "walls": true, "door": "door_clinic"},
@@ -33,6 +41,12 @@ const SPOTS := {
 		{"sound": "hangar/crane", "at": Vector3(-22.5, 12.0, 10.0), "wait": Vector2(70, 160), "db": -11.0, "near": 90.0},
 		{"sound": "hangar/pa_chime", "at": Vector3(21.5, 10.5, 0.0), "wait": Vector2(150, 330), "db": -4.0, "near": 90.0},
 		{"sound": "place/terminal", "at": Vector3(23.9, 1.3, 17.2)},
+	],
+	"corrin_hall": [
+		{"sound": "hangar/pa_chime", "at": Vector3(1.2, 9.0, 1.0), "wait": Vector2(110, 260), "db": -5.0, "near": 90.0},
+		{"sound": "place/terminal", "at": Vector3(-3.6, 9.4, -24.0)},
+		{"sound": "place/terminal", "at": Vector3(-3.6, 9.4, 23.0)},
+		{"sound": "place/vent", "at": Vector3(14.0, 2.8, 24.0), "db": -4.0},
 	],
 	"vantry": [
 		# Two pipes that end in the open: over the noodle kitchen, and across the lane.

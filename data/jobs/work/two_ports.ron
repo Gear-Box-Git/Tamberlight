@@ -1,5 +1,5 @@
-// Work between Corrin Ring and Vantry, the two ports that are built. `trial: true` offers it only on a
-// server started with `--preview trade`. Every step here is one the server can see, which
+// Work between Corrin Ring and Vantry, the two ports that are built. `trial: true` offers it
+// wherever trade is on, which is every world the server program opens. Every step here is one the server can see, which
 // crates/tl-server/tests/deals.rs checks.
 {
     // Hauling

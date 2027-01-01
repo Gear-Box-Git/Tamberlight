@@ -19,6 +19,7 @@ mod shots;
 mod stuck;
 mod tactics;
 mod tally;
+mod trade;
 
 use beds::Supplies;
 use cameras::Camera;
@@ -222,6 +223,10 @@ pub struct Fight {
     law: Law,
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
+    /// Whom the scanner of the marshal who asks now has caught with goods that are not theirs to have.
+    scan: Option<EntityId>,
+    /// Players who brought in another alive since this was last read: who, and whom.
+    brought_in: Vec<(AccountId, AccountId)>,
     posts: Vec<npc::Post>,
     rng: StdRng,
     /// Whose shots landed this tick, and on whom.
@@ -330,6 +335,8 @@ impl Fight {
             unsure: Vec::new(),
             law,
             alarm: BTreeMap::new(),
+            scan: None,
+            brought_in: Vec::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
             hits: BTreeMap::new(),
             stung: BTreeMap::new(),
