@@ -35,6 +35,9 @@ def build():
             z = -Z + 0.6 + 7.76 * i
             plate(m, "mid", [(0, 0), (0.8, 0), (0.5, 1.4), (0.5, 4.4), (2.6, W), (0, W)], 0.6, (s * X, 0, z + 0.3 * s), ry(180) if s > 0 else np.eye(3))
             m.collide((0.8, W, 0.6), (s * (X - 0.4), W / 2, z))
+            for h in (4.9, 5.4, 5.9):  # the bracket under the roof, in steps
+                w = 0.5 + 2.1 * (h - 4.4) / (W - 4.4)
+                m.collide((w, 0.5, 0.6), (s * (X - w / 2), h + 0.25, z))
     # ends with two lanes each
     for e in (-1, 1):
         r = ry(180) if e < 0 else np.eye(3)
@@ -46,12 +49,17 @@ def build():
         armour(m, F(edges[0], edges[5], LH, W), g, **kw)
         back = lambda x0, x1, y0, y1: [q - r @ np.array([0, 0, 0.75]) for q in (F(x0, x1, y0, y1)[i] for i in (1, 0, 3, 2))]
         for a, b, y0, y1 in ((edges[0], edges[1], 0, LH), (edges[2], edges[3], 0, LH), (edges[4], edges[5], 0, LH), (edges[0], edges[5], LH, W)):
-            armour(m, back(a, b, y0, y1), g, 2.2, (2.4, 5), (0.02, 0.07), (0.7, 1.0), "sage", 0)
+            armour(m, back(a, b, y0, y1), g, 2.2, (2.4, 5), (0.02, 0.07), (0.7, 1.0), "sage", 0, solid=0.3)
+        bx(m, "mid", (2 * X + 1.7, 0.2, 0.86), r @ np.array([0, W + 0.02, Z + 0.01]), r, bevel=0.03)  # coping over the double wall
+        for s in (-1, 1):  # corner posts
+            m.beam(mc("mid")[0], (s * (X + 1.05), -2, e * (Z + 0.05)), (s * (X + 0.15), W + 0.1, e * (Z + 0.05)), 0.9, 0.9, color=mc("mid")[1])
+            m.collide((1.5, W + 2, 0.9), (s * (X + 0.6), W / 2 - 1, e * (Z + 0.05)))
         for x in ls:
             for s in (-1, 1):
-                bx(m, "yellow", (0.35, LH, 1.0), r @ np.array([x + s * (LW + 0.1), LH / 2, Z + 0.2]), r, bevel=0.04)
+                bx(m, "yellow", (0.35, LH, 1.25), r @ np.array([x + s * (LW + 0.1), LH / 2, Z + 0.1]), r, bevel=0.04, solid=True)
             bx(m, "yellow", (2 * LW + 0.5, 0.35, 1.0), r @ np.array([x, LH + 0.1, Z + 0.2]), r, bevel=0.04)
-        m.text("paint_white", "MOTOR POOL 3", 0.85, r @ np.array([0, LH + 0.45, Z + 0.62]), r, depth=0.03, track=0.1)
+        bx(m, "belly", (10.2, 1.35, 0.3), r @ np.array([0, LH + 0.87, Z + 0.465]), r, bevel=0.03)
+        m.text("paint_white", "MOTOR POOL 3", 0.85, r @ np.array([0, LH + 0.45, Z + 0.614]), r, depth=0.03, track=0.1)
     for e, side in ((-1, "north"), (1, "south")):
         for i, x in enumerate(LANES):
             d = Mesh()
@@ -59,6 +67,7 @@ def build():
                 bx(d, "grey" if j % 2 else "mid", (2 * LW, 0.47, 0.16), (0, 0.25 + 0.5 * j, 0), bevel=0.03)
             for j in range(9):
                 bx(d, "yellow" if j % 2 else "black", (1.0, 0.24, 0.02), (-LW + 0.5 + j, 0.3, e * 0.09), bevel=0)
+            bx(d, "belly", (2 * LW + 0.2, LH - 0.04, 0.06), (0, LH / 2 + 0.01, 0), bevel=0)  # the slats overlap: no daylight between them
             d.collide((2 * LW, LH, 0.2), (0, LH / 2, 0))
             p.moving(f"bay_{side}_{i + 1}", "bay", d, (x, 0, e * (Z - 0.3)), (0, LH - 0.1, 0), 4.0, radius=3.0, use_at=(x + (LW + 1.0) * (1 if i == 0 else -1), 0, e * (Z - 2.2)))
     # sawtooth roof: five steep glazed faces to the north, long armoured backs
@@ -68,8 +77,10 @@ def build():
         a, b, top = W, W + 3.4, 0.9
         for k in range(8):
             x = X - 4 * k
-            m.box("window_warm" if (i * 3 + k) % 4 else "glass_dark", (3.5, 2.4, 0.08), (x - 2, (a + b) / 2, z + top / 2), rx(np.degrees(np.arctan2(top, b - a))), bevel=0)
-            m.beam("steel_dark", (x, a, z), (x, b, z + top), 0.2)
+            m.box("window_warm" if (i * 3 + k) % 4 else "glass_dark", (3.82, 3.2, 0.08), (x - 2, (a + b) / 2, z + top / 2), rx(np.degrees(np.arctan2(top, b - a))), bevel=0)
+            m.beam("steel_dark", (x, a, z), (x, b, z + top), 0.2 if k else 0.6)
+            m.beam("steel_dark", (x - 3.9, (a + b) / 2, z + top / 2), (x - 0.1, (a + b) / 2, z + top / 2), 0.13, bevel=0)
+        m.beam("steel_dark", (-X, a, z), (-X, b, z + top), 0.6)
         for y, zz in ((a, z), (b, z + top)):
             m.beam(mc("mid")[0], (-X - 0.5, y, zz), (X + 0.5, y, zz), 0.4, color=mc("mid")[1])
         armour(m, [(-X - 0.4, a, z + d), (X + 0.4, a, z + d), (X + 0.4, b, z + top), (-X - 0.4, b, z + top)], g, 1.8, (2, 5), (0.04, 0.14), paint="mid", solid=0.3)
@@ -78,8 +89,9 @@ def build():
         for s in (-1, 1):  # gable ends
             tri = [(-s * z, a), (-s * (z + d), a), (-s * (z + top), b)]
             plate(m, "grey", tri, 0.2, (s * (X + 0.2), 0, 0), ry(90 * s))
-        m.box("lamp_cool", (0.3, 0.06, 3.0), (-8, a - 0.16, z + 4.2), bevel=0)
-        m.box("lamp_cool", (0.3, 0.06, 3.0), (4, a - 0.16, z + 4.2), bevel=0)
+        for x in (-8, 4):
+            bx(m, "steel_dark", (0.46, 0.12, 3.16), (x, a - 0.175, z + 4.2), bevel=0.015)
+            m.box("lamp_cool", (0.3, 0.02, 3.0), (x, a - 0.238, z + 4.2), bevel=0)
         for x in LANES:
             p.light((x, W - 0.4, z + 4.2), "#EEF2F4", 5.0, 14, far=140)
         m.beam(mc("mid")[0], (-X, W - 0.35, z + 0.6), (X, W - 0.35, z + 0.6), 0.5, 0.4, color=mc("mid")[1])
@@ -92,35 +104,35 @@ def build():
     # office deck over the parts store, east side
     ox, oz0, oz1, oy = 9.4, -4.0, 8.0, 4.0
     sl(m, "deck", ox, X, oy - 0.25, oy, oz0, oz1, bevel=0, solid=True)
-    for z in (oz0 + 0.2, (oz0 + oz1) / 2, oz1 - 0.2):
+    for z in (oz0 + 0.2, -0.7, 4.7, oz1 - 0.2):
         bx(m, "yellow", (0.3, oy - 0.25, 0.3), (ox + 0.2, (oy - 0.25) / 2, z), solid=True)
     rail(m, (ox + 0.1, oy, oz0 + 0.1), (ox + 0.1, oy, oz1 - 0.1))
     rail(m, (ox + 1.6, oy, oz0 + 0.1), (X, oy, oz0 + 0.1))
     rail(m, (ox + 0.1, oy, oz1 - 0.1), (X, oy, oz1 - 0.1))
     m.merge(stairs(Mesh(), oy, 6.0, 1.3), (ox + 0.85, 0, oz0 - 6.0), ry(180))
     p.own_mesh("garage", m)
-    p.put("ob_p_console", (14.9, oy, 0), -90)
-    p.put("ob_p_chair", (13.6, oy, 0), 90)
-    p.put("ob_p_lockers", (12.6, oy, 7.5), 180)
-    p.put("ob_p_bunk", (14.7, oy, 5.0), -90)
-    p.put("ob_p_jobs", (15.2, oy, -2.9), -90, 0.7)
+    p.put("ob_p_console_hire", (15.35, oy, 0), -90)
+    p.put("ob_p_chair", (14.05, oy, 0), 90)
+    p.put("ob_p_lockers_kit", (12.4, oy, 7.5), 180)
+    p.put("ob_p_bunk", (14.9, oy, 5.5), -90)
+    p.put("ob_p_jobs", (15.3, oy, -2.55), -90, 0.7)
     p.point("bed_1", "bed", (13.2, oy, 5.0), 1.5, label="Sleep")
     p.point("term_jobs", "terminal", (13.8, oy, -2.6), 1.6, label="Jobs")
     p.point("term_office", "terminal", (13.4, oy, 0.6), 1.5, label="Vehicle hire")
     # parts store under the deck
-    p.put("ob_p_counter", (10.6, 0, 2.0), -90, 0.9)
+    p.put("ob_p_counter_parts", (10.6, 0, 2.0), -90, 0.9)
     p.point("term_shop", "terminal", (9.2, 0, 2.0), 1.6, label="Parts")
-    for z in (-2.6, -0.4, 4.4, 6.6):
-        p.put("ob_p_shelf", (14.9, 0, z), -90)
+    for z, k in ((-2.35, "ob_p_shelf_parts"), (0.0, "ob_p_shelf_b"), (2.35, "ob_p_shelf_parts"), (5.4, "ob_p_shelf_parts")):
+        p.put(k, (14.9, 0, z), -90)
     p.spawn("npc_parts", (11.8, 0, 2.0), 90)
     # west wall: benches, wheels, generator
     p.put("ob_p_wheels", (-15.0, 0, -13.6), 90)
     p.put("ob_p_wheels", (-15.0, 0, 13.8), 90)
-    p.put("pr_workbench", (-14.9, 0, -3), 90)
-    p.put("pr_workbench", (-14.9, 0, 0), 90)
+    p.put("pr_workbench_c", (-14.9, 0, -3), 90)
+    p.put("pr_workbench_b", (-14.9, 0, 0), 90)
     p.put("ob_p_generator", (-14.7, 0, 6.2), 90)
     p.put("ob_p_repair", (13.0, 0, 14.6), -90, 0.8)
-    p.put("pr_terminal", (10.4, 0, 12), -90)
+    p.put("ob_p_terminal_repair", (10.4, 0, 12), -90)
     p.point("term_repair", "terminal", (9.4, 0, 12), 1.7, label="Repair")
     # one carrier up on the hoist, one waiting, one stripped outside
     hoist = Mesh()

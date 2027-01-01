@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_high_table.glb,49853,2,0,0,0,yes,/mnt/project-files/checks/review/rooms_lantern_2.jpg,"closed rooms from two spots each, two ways",,
-building,places/lantern_high_table.glb,49301,2,0,0,0,no,,,,
-door_inner,places/lantern_high_table.glb,276,0,0,0,0,no,,,,
-door_outer,places/lantern_high_table.glb,276,0,0,0,0,no,,,,
+whole place,places/lantern_high_table.glb,118501,2,0,0,0,yes,/mnt/project-files/stations/lantern_high_table.jpg,"day, night, doors shut half open; closed rooms from two spots each, two ways",,
+building,places/lantern_high_table.glb,116137,2,0,0,0,yes,/mnt/project-files/stations/lantern_high_table.jpg,"day, night, doors shut half open",,
+door_inner,places/lantern_high_table.glb,1182,0,0,0,0,yes,/mnt/project-files/stations/lantern_high_table.jpg,"day, night, doors shut half open",,
+door_outer,places/lantern_high_table.glb,1182,0,0,0,0,yes,/mnt/project-files/stations/lantern_high_table.jpg,"day, night, doors shut half open",,

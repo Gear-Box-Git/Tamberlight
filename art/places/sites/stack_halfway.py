@@ -2,10 +2,14 @@
 
 Two wings of box rooms and a diner round a shaded court that opens to the pad. The air is thick enough to walk about in.
 """
+import math
+
 import numpy as np
 
-from ..kit.mesh import Mesh, ry
+from ..kit.mesh import ry, rz
 from ..kit.place import Place
+from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, shop_sign
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import ORU, Spot, bedroom, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
@@ -37,27 +41,51 @@ def court(p):
         m.sheet("cloth", sail, 14, 14, color=c, both=False)
         for a in k:
             foot = np.array([a[0], 0, a[2]])
-            m.rod("steel_dark", foot, a, 0.06, seg=8)
+            m.rod("steel_dark", foot, a, 0.06, seg=20, caps=True)
+            m.box("steel_dark", (0.36, 0.03, 0.36), foot + [0, 0.015, 0], bevel=0.005)
+            m.lathe("steel_dark", [(0.1, 0.03), (0.1, 0.12), (0.062, 0.18)], foot, seg=22)
+            m.lathe("steel_satin", [(0.062, -0.09), (0.075, -0.085), (0.075, -0.03), (0.062, -0.025)], a, seg=22)
             m.collide((0.3, 4, 0.3), foot + [0, 2, 0])
     # a pool of salt-crusted sand with a dead rover for a flower bed
-    m.box("cloth", (5, 0.2, 3), (3, 0.1, 13), bevel=0.05, color="#D9D2C0")
-    for i in range(12):
-        t = i * 30
-        m.box("rock", (0.6, 0.45, 0.45), (3 + 2.7 * np.cos(np.radians(t)), 0.2, 13 + 1.7 * np.sin(np.radians(t))), ry(t * 1.7), bevel=0.1)
+    Q.rubble(m, (3, -0.02, 13), (2.75, 1.75), 0.24, 9, "#D9D2C0", 0)
+    g = np.random.default_rng(6)
+    for i in range(26):
+        t = math.radians(i * 360 / 26)
+        k = Mesh()
+        Q.rubble(k, (0, -0.12, 0), (0.42, 0.34), 0.32, 20 + i, "#8E5A44", 5, "rock")
+        m.merge(k, (3 + 2.7 * math.cos(t), 0, 13 + 1.7 * math.sin(t)), ry(360 * g.random()))
     m.collide((5.8, 0.5, 3.8), (3, 0.25, 13))
     p.own_mesh("court", m)
     flight(p, -11.2, 17.95, 180)
-    for x, z in ((3, 13), (1.4, 12.6), (4.6, 13.5)):
-        p.put("sk_tub", (x, 0.15, z), 40 * x)
-    for z in (6, 12, 18):
+    for i, (x, z) in enumerate(((3, 13), (1.4, 12.6), (4.6, 13.5))):
+        p.put("sk_tub_b" if i == 1 else "sk_tub", (x, 0.13, z), 40 * x)
+    m = Mesh()
+    for z in (6, 10.5, 18):  # strings of bulbs, each between two poles of its own
         p.put("sk_bulbs_8", (0, 5.2, z), 8)
-    for x, z in ((-6, 9), (-3, 18), (6.5, 19), (8, 7)):
+        p.light((0, 4.3, z), "#FFD3A0", 3.2, 10, far=70)  # under the bulbs, so people see where they walk
+        for s in (-1, 1):
+            a = np.array([0, 0, z]) + ry(8) @ np.array([s * 4.06, 0, 0])
+            m.rod("steel_dark", a, a + [0, 5.4, 0], 0.045, seg=18, caps=True)
+            m.box("steel_dark", (0.3, 0.025, 0.3), a + [0, 0.012, 0], bevel=0.004)
+            m.lathe("steel_satin", [(0.047, 5.15), (0.06, 5.155), (0.06, 5.235), (0.047, 5.24)], a, seg=18)
+            m.collide((0.14, 5.4, 0.14), a + [0, 2.7, 0])
+    for s in (-1, 1):  # drying line on the terrace
+        a = np.array([4, 4, 29]) + ry(10) @ np.array([s * 2.05, 0, 0])
+        m.rod("steel_dark", a, a + [0, 2.05, 0], 0.035, seg=16, caps=True)
+        m.cyl("concrete", 0.2, 0.12, a, seg=28)
+        m.collide((0.3, 2, 0.3), a + [0, 1, 0])
+    p.own_mesh("poles", m)
+    for x, z in ((-6, 9), (-2, 19.6), (6.5, 19), (8, 7)):
         p.put("sk_table", (x, 0, z), 20 * x)
         for a in (0, 120, 240):
             p.put("sk_stool", np.array([x, 0, z]) + ry(a + 13 * x) @ np.array([0, 0, 0.75]), 0)
     for x, z in ((-13, 30), (-7, 33), (9, 33), (12.8, 30)):
-        p.put("sk_tub", (x, 4, z), 50 * x)
-    p.put("sk_washing", (4, 4, 29), 10)
+        p.put("sk_tub_b" if x < 0 else "sk_tub", (x, 4, z), 50 * x)
+    p.put("sk_washing_b", (4, 5.9, 29), 10)
+    for x, z in ((-9, 28.6), (-2.5, 31)):  # somewhere to sit out of an evening
+        p.put("sk_table", (x, 4, z), 15 * x)
+        for a in (40, 200):
+            p.put("sk_stool", np.array([x, 4, z]) + ry(a) @ np.array([0, 0, 0.75]), 0)
 
 
 def tower(p, x, z):
@@ -73,14 +101,25 @@ def tower(p, x, z):
             color=PAINT["cream"])
     for y in (12.8, 14.6, 16.4):
         m.lathe("steel_dark", [(3.0, y), (3.05, y), (3.05, y + 0.12), (3.0, y + 0.12)], (x, 0, z), seg=36)
-    m.rod("steel_dark", (x, 0, z), (x, 11.8, z), 0.12)
+    m.rod("steel_dark", (x, 0, z), (x, 11.8, z), 0.12, seg=24)
     r = ry(180)
     m.box("white", (13, 2.6, 0.3), (x, 14.6, z - 3.5), bevel=0.03, color=PAINT["red"])
     m.text("lamp_warm", "HALFWAY", 1.35, (x, 14.35, z - 3.66), r, depth=0.05, track=0.08)
     m.text("paint_white", "ROOMS   FOOD   STORM CELLAR", 0.42, (x, 13.6, z - 3.66), r, depth=0.02, track=0.05)
     for s in (-1, 1):
         m.rod("steel_dark", (x + s * 2, 14.6, z - 3.4), (x + s * 1.5, 14.6, z - 2.2), 0.08)
-    m.sphere("lamp_red", 0.16, (x, 18.2, z), seg=8, rings=5)
+    m.lathe("lamp_red", [(0.11, 18.0), (0.11, 18.18), (0.07, 18.24), (0, 18.25)], (x, 0, z), seg=22)
+    for e in (-0.2, 0.2):  # ladder up the riser to a hatch
+        m.rod("steel_satin", (x + e, 0.02, z + 0.3), (x + e, 12.1, z + 0.3), 0.02, seg=10)
+    for i in range(39):
+        m.rod("steel_satin", (x - 0.2, 0.35 + 0.3 * i, z + 0.3), (x + 0.2, 0.35 + 0.3 * i, z + 0.3), 0.013, seg=8)
+        if i % 8 == 3:
+            m.box("steel_dark", (0.44, 0.04, 0.24), (x, 0.35 + 0.3 * i, z + 0.2), bevel=0)
+    m.rod("steel_satin", (x, 1.0, z - 0.18), (x, 1.0, z + 0.05), 0.09, seg=20, caps=True)
+    m.rod("steel_satin", (x, 1.0, z - 0.25), (x, 1.0, z - 0.17), 0.016, seg=12)
+    m.collide((0.4, 3, 0.7), (x, 1.5, z + 0.05))
+    m.lathe("red", [(0.13, -0.012), (0.145, 0), (0.13, 0.012), (0.115, 0), (0.13, -0.012)], (x, 1.0, z - 0.24), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), seg=26, crease=60)
+    m.box("red", (0.26, 0.025, 0.012), (x, 1.0, z - 0.24), bevel=0)
     p.own_mesh("water_tower", m)
 
 
@@ -94,10 +133,10 @@ def rooms(p):
         s = Spot(p, x, z, 90 * f, y)
         name = f"room_{n}"
         room(p, name, x, z, 4, 6, c, [(face, *entry(1.7 * f)), (face, *sorted((-2.4 * f, 0.6 * f)), 0.9, 2.3, "glass"), (back, -1.4, 1.4, 2.0, 2.6, "glass")],
-             y=y, lining=["timber_pale", "plaster", "white_panel"][n % 3])
+             y=y, lining=["timber_pale", "white_panel"][n % 2])
         door(p, f"door_{name}", x + 2 * f, z + 1.7 * f, 90 * f, y, slide=1, style="room", color=PAINT[c])
         bedroom(p, s, n)
-        s.put("sk_kitchenette", -1.9, -1.75)
+        s.put("sk_kitchenette", -1.87, -1.8)
         s.put("sk_table", 1.6, 0.6).put("sk_stool", 0.9, 0.8)
     boxes(p, [("rooms_a", "brown", -16, 0, 20, 90), ("mixed_a", "cream", -16, 4, 8, 90), ("rooms_b", "green", 16, 4, 8, -90),
               ("plain", "grey", 20, 4, 8, 90), ("slim", "navy", 20, 4, 20, 90)])
@@ -106,18 +145,12 @@ def rooms(p):
 def garage(p):
     s = room(p, "garage", 18, 8, 8, 12, "navy", [("-x", -4.6, 4.6, 0, 3.1, "open"), ("+x", -3, 3, 1.4, 2.6, "glass")], floor="concrete", lamp="cool",
              air=False)
-    s.put("pr_workbench", 3.3, -3, -90).put("pr_tool_cart_red", 2.8, 0.4, 70).put("pr_locker", 1.5, -5.4).put("pr_drum", 3.2, 3.4).put("pr_drum", 3.3, 4.1)
-    s.put("sk_shelf_a", -1.4, -5.4)
-    m = Mesh()  # buggy frame on stands
-    for sx in (-0.7, 0.7):
-        m.beam("orange", (17 + sx, 0.8, 9), (17 + sx, 0.8, 12.4), 0.12)
-        for z in (9.3, 12.1):
-            m.rod("rubber", (17 + sx * 1.5 - 0.14, 0.55, z), (17 + sx * 1.5 + 0.14, 0.55, z), 0.5, seg=18, caps=True)
-    m.box("orange", (1.3, 0.5, 1.2), (17, 1.1, 9.4), bevel=0.1)
-    m.tube("steel_dark", [(16.4, 0.9, 10), (16.4, 2.0, 10.4), (16.4, 2.0, 11.6), (16.4, 0.9, 12)], 0.04, 8)
-    m.tube("steel_dark", [(17.6, 0.9, 10), (17.6, 2.0, 10.4), (17.6, 2.0, 11.6), (17.6, 0.9, 12)], 0.04, 8)
-    m.box("leather", (1.0, 0.15, 0.5), (17, 1.0, 11), bevel=0.04)
-    m.collide((2.4, 1.6, 4), (17, 0.8, 10.7))
+    s.put("pr_workbench", 3.4, -3, -90).put("pr_tool_cart_red", 2.8, 0.4, 70).put("pr_locker", 1.5, -5.55).put("pr_drum", 3.2, 3.4).put("pr_drum", 3.3, 4.1)
+    s.put("sk_shelf_a", -1.4, -5.8)
+    m = Mesh()
+    Q.buggy(m, (16.9, 0, 10.6), 4)
+    Q.tyre(m, (18.35, 0.42, 8.75), 25, tilt=rz(14))
+    m.collide((2.1, 1.6, 3.3), (16.9, 0.8, 10.6)).collide((0.4, 0.9, 0.8), (18.35, 0.45, 8.75), ry(25))
     shop_sign(b := Mesh(), "REPAIRS", 4, 0.6, "#36475F")
     m.merge(b, (13.9, 3.1, 8), ry(-90))
     p.own_mesh("buggy", m)
@@ -126,15 +159,15 @@ def garage(p):
 
 def shelter(p):
     """The storm cellar: thick door, cots, water and a radio."""
-    s = room(p, "shelter", 18, 20, 8, 12, "mustard", [("-x", -0.9, 0.9, 0, 2.4, "open")], floor="concrete", lining="plaster")
+    s = room(p, "shelter", 18, 20, 8, 12, "mustard", [("-x", -0.9, 0.9, 0, 2.4, "open")], floor="concrete")
     door(p, "door_shelter", 14, 20, -90, style="lock")
     for i, z in enumerate((-4.4, -2.2, 2.2, 4.4)):
-        s.put("sk_bunk", 3.75, z, -90)
-    s.put("sk_shelf_b", 0, 5.4, 180).put("sk_shelf_c", 2.2, 5.4, 180).put("pr_drum", -3.2, 5.2).put("pr_drum", -2.5, 5.3).put("pr_bench", -1, 0)
+        s.put("sk_bunk", 3.8, z, -90)
+    s.put("sk_shelf_b", 0, 5.8, 180).put("sk_shelf_c", 2.2, 5.8, 180).put("pr_drum", -3.2, 5.2).put("pr_drum", -2.5, 5.3).put("pr_bench", -1, 0)
     s.put("pr_terminal", -1, -5.3)
     s.use("bed_7", "bed", 2.3, -2.2, 1.4, label="Cot").use("term_weather", "terminal", -1, -4.3, 1.5, label="Storm radio")
     m = Mesh()
-    m.text("black", "STORM CELLAR", 0.36, (13.88, 2.75, 20), ry(-90), depth=0.01, track=0.05)
+    m.text("black", "STORM CELLAR", 0.36, (13.995, 2.75, 20), ry(-90), depth=0.01, track=0.05)
     p.own_mesh("shelter_sign", m)
 
 
@@ -142,14 +175,14 @@ def diner(p):
     s = room(p, "diner", -4, 30, 20, 8, "red", [("-z", *entry(5, 1.8, 2.4)), ("-z", -8.5, 3, 0.9, 2.5, "glass"), ("+z", -8, 8, 1.0, 2.5, "glass"),
                                                  ("+x", *entry(0, 1.8, 2.4))], floor="terrazzo", lining="tile_white")
     door(p, "door_diner", 1, 26, 180, slide=1)
-    s.put("sk_noodle_bar", -4, 1.2, 180).put("sk_kitchenette", -7.6, 3.75, 180).put("sk_shelf_a", -4.4, 3.75, 180).put("sk_vending", 8.4, -3.7)
+    s.put("sk_noodle_bar", -4, 1.2, 180).put("sk_kitchenette", -7.6, 3.8, 180).put("sk_shelf_a", -4.4, 3.8, 180).put("sk_vending", 8.4, -3.8)
     for x in (-8, -4.5, -1):
         s.put("sk_table", x, -2.8)
         s.put("sk_stool", x - 0.75, -2.8).put("sk_stool", x + 0.75, -2.8)
     s.use("term_food", "terminal", -4, -0.6, 1.6, yaw=180, label="Kitchen")
     r = room(p, "desk", 10, 30, 8, 8, "green", [("-x", *entry(0, 1.8, 2.4)), ("-z", *entry(-2, 1.8, 2.4)), ("-z", 0, 3.2, 0.9, 2.4, "glass")])
     door(p, "door_desk", 8, 26, 180, slide=-1)
-    r.put("sk_counter", 1.6, 1.2, 180).put("sk_shelf_b", 2.4, 3.75, 180).put("sk_shelf_c", 0.2, 3.75, 180).put("sk_jobboard", 3.75, -1, -90, 1.0)
+    r.put("sk_counter", 1.6, 1.2, 180).put("sk_shelf_b", 2.4, 3.8, 180).put("sk_shelf_c", 0.2, 3.8, 180).put("sk_jobboard", 3.8, -1, -90, 1.0)
     r.put("pr_bench", -3.4, 2.4, 90)
     r.use("term_shop", "terminal", 1.6, -0.1, 1.5, yaw=180, label="Front desk and shop").use("term_jobs", "terminal", 2.8, -1.4, 1.6, yaw=-90, label="Work board")
     m = Mesh()
@@ -170,13 +203,16 @@ def build():
     garage(p)
     shelter(p)
     diner(p)
-    for x, z, c in ((-20, 4, "orange"), (-20, 5.4, "white"), (-20.6, 8, "teal")):
+    for x, z, c in ((-20, 4, "orange"), (-20, 5.75, "white"), (-20.6, 8, "teal")):
         p.put("pr_crate_" + c, (x, 0, z), 11 * z)
     m = Mesh()
     for x in (-13, 13):  # a row of bollards with ropes marks the way in from the pad
         for z in (-2, 0.6):
-            m.cyl("white", 0.12, 1.0, (x, 0, z), seg=12, color=PAINT["red"])
+            m.lathe("white", [(0.12, 0), (0.12, 0.94), (0.105, 0.985), (0.06, 1.0), (0, 1.0)], (x, 0, z), seg=28, color=PAINT["red"])
+            m.lathe("paint_white", [(0.121, 0.72), (0.123, 0.725), (0.123, 0.815), (0.121, 0.82)], (x, 0, z), seg=28)
+            m.lathe("steel_dark", [(0.2, 0), (0.2, 0.02), (0.12, 0.022)], (x, 0, z), seg=28)
             m.collide((0.26, 1, 0.26), (x, 0.5, z))
+        m.tube("cloth", [(x, 0.88 - 0.3 * 4 * t * (1 - t), -1.88 + 2.36 * t) for t in np.linspace(0, 1, 14)], 0.018, 10, color="#C7B7A0")
     p.own_mesh("bollards", m)
     p.view("hero", (-46, 24, -34), (2, 3, 14), 58)
     p.view("court", (-1, 1.7, 0.5), (1, 3.6, 26), 82)

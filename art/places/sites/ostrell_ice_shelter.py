@@ -41,12 +41,13 @@ def build():
             bx(m, "belly", (1.3, 1.6, 1.0), bot - [0, 0.55, 0], bevel=0.08)
         m.box("steel_dark", (0.5, 0.5, 15.4), (s * 3.2, 0.15, 1.3), bevel=0.05)
     bx(m, "mid", (1.3, 0.35, 15.6), (0, top + 0.1, 1.3), bevel=0.05)
+    w0, w1, top = w0 - 0.03, w1 - 0.02, top - 0.02  # end walls a little inside the skin
     tri = [(-w0, 0.45), (-0.98, 0.45), (-0.98, F + 2.55), (0.98, F + 2.55), (0.98, 0.45), (w0, 0.45), (w1, top), (-w1, top)]
     plate(m, "orange_panel", tri, 0.2, (0, 0, z0 + 0.2), ry(180))
     plate(m, "orange_panel", [(-w0, 0.45), (w0, 0.45), (w1, top), (-w1, top)], 0.2, (0, 0, z1 - 0.2))
     m.collide((7.6, 3.2, 0.3), (0, 2.0, z1))
     m.collide((2.6, 2.6, 0.3), (-2.3, 1.7, z0)).collide((2.6, 2.6, 0.3), (2.3, 1.7, z0))
-    for z, r in ((z0 - 0.02, ry(180)), (z1 + 0.02, ry(0))):
+    for z, r in ((z0, ry(180)), (z1, ry(0))):
         m.text("paint_white", "6", 1.3, (0, 4.75, z), r, depth=0.02)
     bx(m, "belly", (4.4, 0.2, 13.6), (0, F - 0.4, 1.3))
     # ramp with a rope rail
@@ -61,26 +62,32 @@ def build():
     for s in (-1, 1):
         for i in range(4):
             z = -7.1 - 1.45 * i
-            m.rod("orange", (s * 1.0, 0, z), (s * 1.0, 1.05 + max(0, F - i * 0.36), z), 0.03, seg=6)
-        m.rod("yellow", (s * 1.0, 1.05 + F, -7.1), (s * 1.0, 1.17, -11.45), 0.022, seg=6)
+            m.rod("orange", (s * 1.0, 0, z), (s * 1.0, 1.05 + max(0, F - i * 0.36), z), 0.03, seg=14, caps=True)
+        m.rod("yellow", (s * 1.0, 1.05 + F, -7.1), (s * 1.0, 1.17, -11.45), 0.022, seg=12, caps=True)
+        m.collide((0.08, 1.1, np.hypot(L, rise)), mid + [s * 1.0, 0.6, 0], q)
     # snow blown up against the windward side
     m.sheet("white", lambda u, v: (4.0 + 8 * v, 2.3 * (1 - v) ** 2 * np.sin(np.pi * min(max(u, 0.02), 0.98)) ** 0.6 - 0.5, 14 - 24 * u), 20, 8, color="#D5E2EA", both=True)
     p.own_mesh("shelter", m)
-    p.put("ob_ex_mast", (0, top + 0.2, 5), 0, 0.42)
+    p.put("ob_ex_mast", (0, top + 0.22, 5), 0, 0.42)
+    top += 0.02
     b = Mesh()
-    b.cyl("steel_dark", 0.35, 0.5, (0, top + 0.25, -4.6), seg=8)
-    b.sphere("lamp_amber", 0.42, (0, top + 1.0, -4.6), seg=12, rings=8)
+    b.lathe("steel_dark", [(0, 0), (0.45, 0), (0.45, 0.04), (0.36, 0.06), (0.35, 0.44), (0.42, 0.46), (0.42, 0.52), (0, 0.52)], (0, top + 0.25, -4.6), seg=32, crease=40)
+    b.lathe("lamp_amber", [(0.36, 0.52), (0.38, 0.75), (0.34, 1.0), (0.2, 1.14), (0, 1.18)], (0, top + 0.25, -4.6), seg=32, crease=70)
+    for i in range(6):  # guard
+        q = ry(60 * i)
+        b.tube("steel_satin", [np.array([0, top + 0.25, -4.6]) + q @ np.array(v) for v in ((0.4, 0.5, 0), (0.43, 0.8, 0), (0.38, 1.08, 0), (0.2, 1.24, 0), (0, 1.27, 0))], 0.012, 8)
     p.own_mesh("beacon", b)
     p.light((0, top + 1.6, -4.6), "#FFA640", 9, 40, far=900)
     for s in (-1, 1):
         p.put("pr_cone", (s * 2.2, 0, -10.8))
     # what a lost pilot needs
     p.put("ob_p_bunk", (1.16, F, 5.9), -90)
-    p.put("ob_p_bunk", (-1.16, F, 5.9), 90)
+    p.put("ob_p_bunk", (-1.16, F, 5.9), 90, tint="#FFF4E0")
     p.put("ob_p_heater", (0, F, 7.25), 180)
     p.put("ob_p_lockers", (-1.7, F, 1.4), 90, (0.9, 1, 0.8))
     p.put("ob_p_jumpseat", (1.6, F, 1.0), -90)
     p.put("ob_p_jumpseat", (1.6, F, 2.0), -90)
+    p.put("ob_p_radio", (1.66, F, 3.1), -90)
     p.put("ob_p_bottle", (1.98, F + 0.3, -3.6), -90)
     p.point("bed_1", "bed", (0, F, 5.4), 1.6, label="Sleep")
     p.point("term_supplies", "terminal", (-0.7, F, 1.4), 1.4, label="Emergency supplies")

@@ -1,9 +1,10 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_spire.glb,54144,0,7,0,0,yes,/mnt/project-files/checks/review/rooms_reefwright_small.jpg,"closed rooms from two spots each, two ways",window hole shows outside its round frame,
-door_main,places/reefwright_spire.glb,1548,0,0,0,0,no,,,,
-door_main_in,places/reefwright_spire.glb,1548,0,0,0,0,no,,,,
-ground,places/reefwright_spire.glb,1512,0,0,0,0,no,,,,
-ground_pad,places/reefwright_spire.glb,1512,0,0,0,0,no,,,,
-porch_main,places/reefwright_spire.glb,2308,0,0,0,0,no,,,,
-ramp,places/reefwright_spire.glb,25422,0,3,0,0,no,,,,
-shell,places/reefwright_spire.glb,20294,0,4,0,0,no,,,,
+whole place,places/reefwright_spire.glb,159888,0,7,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; closed rooms from two spots each, two ways",window hole shows outside its round frame,"no glow at night, solid to its edge"
+door_main,places/reefwright_spire.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+door_main_in,places/reefwright_spire.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ground,places/reefwright_spire.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ground_pad,places/reefwright_spire.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+porch_main,places/reefwright_spire.glb,19868,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+ramp,places/reefwright_spire.glb,59980,0,3,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+shell,places/reefwright_spire.glb,26410,0,4,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
+shell_out,places/reefwright_spire.glb,35702,0,0,0,0,yes,/mnt/project-files/stations/reefwright_spire.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,

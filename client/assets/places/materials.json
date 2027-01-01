@@ -796,5 +796,14 @@
   "tex": null,
   "tile": 2.0,
   "emit": 5.0
+ },
+ "lantern_leaf": {
+  "color": "#FFFFFF",
+  "rough": 0.55,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0,
+  "double": true
  }
 }

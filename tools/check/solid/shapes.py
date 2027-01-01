@@ -32,6 +32,10 @@ class Boxes:
         return np.einsum("nij,nj->ni", np.abs(self.rot), self.half)
 
 
+# Copies of the same thing for far away and for shadows.
+COPY = re.compile(r"_(far\d*|shade)$")
+
+
 class Drawn:
     """Triangles, and for each the number of the thing it belongs to."""
 
@@ -69,8 +73,7 @@ def meshes(model):
     """(node, material, triangles in the node's own axes)"""
     g = model.json
     for i, node in enumerate(g["nodes"]):
-        # Copies of the same thing for far away and for shadows.
-        if re.search(r"_(far\d*|shade)$", node.get("name", "")):
+        if COPY.search(node.get("name", "")):
             continue
         for prim in g["meshes"][node["mesh"]]["primitives"] if "mesh" in node else ():
             if prim.get("mode", 4) != 4:
@@ -95,6 +98,8 @@ def place(name, folder=PLACES):
         return kits[file]
     for s in d["instances"]:
         if s["group"].startswith("standin"):
+            continue
+        if COPY.search(s["piece"]):
             continue
         for stuff, tris in kit(s["kit"])[s["piece"]]:
             for f in np.array(s["xf"], float):
