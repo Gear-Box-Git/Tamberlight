@@ -252,12 +252,24 @@ impl<S: Storage> Ledger<S> {
         self.storage.history(owner, limit).map_err(LedgerError::Storage)
     }
     /// Notes which day it is, and lets old changes give up their entries for daily totals: at most `most`
-    /// of those made before `day` less `keep` days. Says how many. See [`Storage::roll_up`].
+    /// of those made before `day` less `keep` days. Says how many, or how
+    /// many it was last time if the store does this later. See [`Storage::roll_up`].
     pub fn tidy(&mut self, day: i64, keep: i64, most: usize) -> Result<usize, LedgerError> {
-        self.storage.start_day(day).and_then(|()| self.storage.roll_up(day - keep, most)).map_err(LedgerError::Storage)
+        self.storage.tidy(day, day - keep, most).map_err(LedgerError::Storage)
     }
     pub fn totals(&mut self, owner: AccountId) -> Result<Vec<DayTotal>, LedgerError> {
         self.storage.totals(owner).map_err(LedgerError::Storage)
+    }
+    /// How many changes were made and how many of those are on the disk. See [`Storage::queued`].
+    pub fn queued(&self) -> u64 {
+        self.storage.queued()
+    }
+    pub fn written(&self) -> u64 {
+        self.storage.written()
+    }
+    /// Waits for the disk. Needed before another ledger builds on what this one did.
+    pub fn flush(&mut self) -> Result<(), LedgerError> {
+        self.storage.flush().map_err(LedgerError::Storage)
     }
     pub fn needs_reload(&self) -> bool {
         self.stale

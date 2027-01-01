@@ -60,8 +60,8 @@ fn ships_of_every_size_land_in_every_station_hangar_by_themselves() {
                 assert!(fits(*port, *pad as u16, spec));
                 let mut doors = AllDoors::default();
                 doors.0[bay.bay.unwrap()].put(&scene()[bay.bay.unwrap()].place, "door_main_1", true);
-                // In front, and from the far side of the station.
-                for start in [bay.pose.pos + bay.pose.rot * DVec3::new(120.0, 80.0, -700.0), -bay.pose.forward() * 900.0 + DVec3::Y * 40.0] {
+                // In front, from the far side of the station, and from right behind the hangar on its own line.
+                for start in [bay.pose.pos + bay.pose.rot * DVec3::new(120.0, 80.0, -700.0), -bay.pose.forward() * 900.0 + DVec3::Y * 40.0, bay.pose.pos - bay.pose.forward() * 900.0] {
                     let mut s = ShipState::new(Pose { pos: start, rot: DQuat::from_rotation_z(2.0), ..bay.pose }, spec);
                     s.landing = pad_target(world, *port, *pad as u16);
                     let mut fly = PilotInput::default();

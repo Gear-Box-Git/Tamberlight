@@ -94,7 +94,7 @@ func test_every_place_reachable_by_direction() -> void:
 
 
 const VANTRY := {"body": 7, "name": "Vantry", "at": "oru"}
-const SITES := [VANTRY, {"body": 11, "name": "Last Light", "at": "sill"}, {"body": 51, "name": "Picket 9", "at": "picket"}]
+const SITES := [VANTRY, {"body": 11, "name": "Last Light", "at": "sill"}, {"body": 51, "name": "Old Four", "at": "old_four"}]
 
 
 func test_towns_and_outposts_can_be_chosen() -> void:
@@ -112,7 +112,7 @@ func test_towns_and_outposts_can_be_chosen() -> void:
 	check(_says(m, "An outpost on Sill"), "an outpost")
 	m._choose()
 	m.view.select("ondra")
-	check(_says(m, "Picket 9") and not _says(m, "Last Light"), "stations with no mark of their own")
+	check(_says(m, "Old Four") and not _says(m, "Last Light"), "stations with no mark of their own")
 	same(asked, ["vantry", "11"] as Array[String], "asks for them")
 	state.take({"route": "sill", "burn": {"to": "Last Light"}, "destination": SITES[1]})
 	m.view.select("sill")
@@ -123,7 +123,26 @@ func test_towns_and_outposts_can_be_chosen() -> void:
 	_done()
 
 
-## The chart names two places that are not built. Nobody is sent to them.
+## False Bottom is the port of the belt, as Vantry is of Oru, and the wreck is a place of its own.
+func test_a_course_can_be_set_to_the_belt_and_the_wreck() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	var asked: Array[String] = []
+	m.course_chosen.connect(func(to: String) -> void: asked.append(to))
+	var port := {"body": 58, "name": "False Bottom", "at": "grindstone"}
+	state.take({"sites": SITES + [port, {"body": 65, "name": "Wreck of the Patience", "at": "patience"}], "here": "oru", "place": "Oru", "route": "", "burn": {}, "destination": {}, "job_to": {}})
+	for id: String in ["grindstone", "patience"]:
+		m.view.select(id)
+		check(not _button(m, "Set course").disabled and not _says(m, "Nobody can go there yet"), id)
+		check(m.view.line_for(id)[0] != "Not open yet", "on the chart")
+		m._choose()
+	same(asked, ["grindstone", "patience"] as Array[String], "a course to each")
+	state.take({"route": "grindstone", "burn": {"to": "False Bottom"}, "destination": port})
+	m.view.select("grindstone")
+	check(_button(m, "Course is set") != null, "the belt's course is the one to its port")
+	_done()
+
+
+## The world may not have every place that the chart names. Nobody is sent to those.
 func test_places_that_are_not_built_say_so() -> void:
 	var m := _show(UiMapScreen.new()) as UiMapScreen
 	var asked: Array[String] = []

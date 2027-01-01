@@ -156,7 +156,7 @@ fn the_list_has_every_place_once() {
     assert_eq!(ids.len(), all.len());
     assert!(all.iter().all(|s| s.foot.is_some() || s.ship.is_some()));
     let outposts = all.iter().filter(|s| s.group.starts_with("Outposts") || s.group == "Stations in space");
-    assert_eq!(outposts.filter(|s| s.foot.is_some()).count(), 56, "each outpost can be walked round");
+    assert_eq!(outposts.filter(|s| s.foot.is_some()).count(), 58, "each outpost can be walked round");
 }
 
 #[test]
@@ -246,9 +246,14 @@ fn a_wrecked_empty_ship_on_its_back_is_made_good() {
     let mut game = open(&MemoryStorage::new(), true);
     go(&mut game, "pad/7/0", true);
     let id = item(&game);
+    // Through the ship's systems: they say what the hull is worth.
+    let ship = game.ship(id).unwrap().0;
+    game.combat_mut().unwrap().systems_mut(ship).unwrap().hull = 0.0;
+    wait(&mut game, 0.1, None);
+    assert_eq!(game.ship(id).unwrap().1.hull, 0.0);
     let s = game.ship_mut(id).unwrap();
     s.pose.rot *= glam::DQuat::from_rotation_z(3.0);
-    (s.hull, s.fuel, s.faults.gear_lost) = (0.0, 0.0, true);
+    (s.fuel, s.faults.gear_lost) = (0.0, true);
     ask(&mut game, TestAsk::Mend).unwrap();
     ask(&mut game, TestAsk::Upright).unwrap();
     wait(&mut game, 5.0, Some(PilotInput { gear_down: true, ..Default::default() }));
@@ -358,6 +363,32 @@ fn systems_and_drives_are_made_good_too() {
     assert!(game.combat_mut().unwrap().npcs().count() > 0, "raiders come");
 }
 
+/// More than once too, and while the last one is still there.
+#[test]
+fn a_beaten_raider_lies_ready_to_be_boarded() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let to = |kind: &str| TestAsk::Go { to: format!("beaten/{kind}"), ship: true };
+    assert_eq!(ask(&mut game, to("nothing")), Err(Refusal::Invalid));
+    for kind in ["wren", "scrap", "wren"] {
+        ask(&mut game, to(kind)).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
+        wait(&mut game, 3.0, None);
+        let (id, s) = game.ship(item(&game)).unwrap();
+        let at = s.pose;
+        let c = game.combat_mut().unwrap();
+        let near: Vec<_> = c.npcs().filter(|n| n.2.pose.frame == at.frame && n.2.pose.pos.distance(at.pos) < 200.0).map(|n| n.0).collect();
+        assert_eq!(near.len(), 1, "{kind}");
+        let mark = tl_combat::Ask::Target(Some(near[0]));
+        game.request(ANN, TxId(rand::random()), Action::Combat(tl_combat::encode(&mark))).unwrap();
+        game.request(ANN, TxId(rand::random()), Action::Combat(tl_combat::encode(&tl_combat::Ask::Clamp))).unwrap();
+        wait(&mut game, 1.0, None);
+        // Whoever comes next has an id of their own: it was hers once, and the server stopped.
+        ask(&mut game, TestAsk::Crates { good: "tea_and_coffee".into(), count: 1 }).unwrap();
+        wait(&mut game, 0.2, None);
+        ask(&mut game, TestAsk::EmptyHold).unwrap();
+        assert!(game.combat_mut().unwrap().npc(near[0]).is_none() && game.ship_pose(near[0]).is_some(), "{kind} is held by {id:?}");
+    }
+}
+
 #[test]
 fn every_story_can_be_started_at_any_chapter() {
     let mut game = open(&MemoryStorage::new(), true);
@@ -386,7 +417,12 @@ fn ships_too_big_for_vantrys_pads_are_told_so_and_never_towed_onto_one() {
         let told = game.request(ANN, TxId(1), Action::HailTower { station: body::VANTRY });
         assert_eq!(told, if big { Err(Refusal::NoSpace) } else { Ok(()) }, "{model}");
         let ship = item(&game);
-        game.ship_mut(ship).unwrap().hull = 0.0;
+        // Through the ship's systems: they say what the hull is worth.
+        wait(&mut game, 0.1, None); // a tick, for a ship just made to get her insides
+        let id = game.ship(ship).unwrap().0;
+        game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
+        wait(&mut game, 0.1, None);
+        assert_eq!(game.ship(ship).unwrap().1.hull, 0.0);
         game.request(ANN, TxId(2), Action::HailTower { station: body::VANTRY }).unwrap_or_else(|e| panic!("{model}: {e:?}"));
         assert!(game.ship(ship).unwrap().1.hull > 0.0, "{model} is not towed");
         let at = game.ship(item(&game)).unwrap().1.pose;
@@ -409,7 +445,12 @@ fn large_ships_towed_to_the_ring_keep_clear_of_each_other() {
         test(&mut game, TestAsk::Go { to: "pad/7/1".into(), ship: true });
         test(&mut game, TestAsk::Ship { model: model.into() });
         let ship = game.jobs().player(who).unwrap().first_ship;
-        game.ship_mut(ship).unwrap().hull = 0.0;
+        // Through the ship's systems: they say what the hull is worth.
+        wait(&mut game, 0.1, None); // a tick, for a ship just made to get her insides
+        let id = game.ship(ship).unwrap().0;
+        game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 0.0;
+        wait(&mut game, 0.1, None);
+        assert_eq!(game.ship(ship).unwrap().1.hull, 0.0);
         game.request(who, TxId(rand::random()), Action::HailTower { station: body::VANTRY }).unwrap();
         towed.push((ship, tl_sim::cabin::ship_spec(model).unwrap().size.max_element() * 0.5));
     }

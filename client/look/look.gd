@@ -98,6 +98,7 @@ const AIR_COLOR := Color(0.93, 0.95, 0.98)
 const EXPOSURE := 0.6
 const ROOM_EXPOSURE := 0.75
 const PANE := 0.45                                # how much sunlight comes through a window
+const PANE_GLINT := 0.25                         # of its glint, which on steel doors was a white sheet
 const DIM_ROOM := 1.7                            # times that, in the darkest rooms. See LookRooms.dim_here
 ## And outdoors at night, when the Sun is this weak or weaker. Without it nobody can read a sign or see the ground.
 const NIGHT_EXPOSURE := 1.3
@@ -271,12 +272,18 @@ func _process(dt: float) -> void:
 	var sunlight := _full_sun if _sun.visible else 0.0
 	for r in _rooms:
 		r.place.set_night(1.0 - smoothstep(NIGHT_SUN, FLOOD_SUN, sunlight))
-	var open := ROOM_EXPOSURE * lerpf(1.0, DIM_ROOM, dim) if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.05, 0.35, world.surroundings.get("darkness", 0.0))), sky, World.sun_height(world.surroundings) if World.SHADE_LIGHT.has(world.surroundings.get("planet", 0)) else 1.0)
+	var dark: float = world.surroundings.get("darkness", 0.0)
+	var open := room_eyes(dim, dark) if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.05, 0.35, dark)), sky, World.sun_height(world.surroundings) if World.SHADE_LIGHT.has(world.surroundings.get("planet", 0)) else 1.0)
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	var yard := _in_yard(cam.global_position)
 	_env.ambient_light_sky_contribution = sky * (1.0 - MOON_YARD * yard)
 	_env.ambient_light_energy = lerpf(lerpf(SPACE_AMBIENT, YARD_AMBIENT, yard) if sky < 1.0 else 0.0, AIR_AMBIENT, sky)
 	_env.sdfgi_enabled = indoors and Quality.level("lighting") == 3
+
+
+## Eyes open up in a dim room, but not in a dark mine: the suit's lamp is on there, and the walls went white.
+static func room_eyes(dim: float, dark: float) -> float:
+	return ROOM_EXPOSURE * lerpf(1.0, DIM_ROOM, dim * (1.0 - smoothstep(0.05, 0.35, dark)))
 
 
 ## Windows are tinted. At full strength the Sun burnt white walls out to a blank sheet.
@@ -287,6 +294,7 @@ func _tint(indoors: bool, dt: float) -> void:
 	_pane = lerpf(PANE if indoors else 1.0, _pane, exp(-dt * 3.0))
 	_tinted_sun = _full_sun * _pane
 	_sun.light_energy = _tinted_sun
+	_sun.light_specular = lerpf(PANE_GLINT, 1.0, inverse_lerp(PANE, 1.0, _pane))
 
 
 ## 1 among the places where people go at a station, 0 well away from them.

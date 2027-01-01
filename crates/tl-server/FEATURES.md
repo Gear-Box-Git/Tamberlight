@@ -18,9 +18,9 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 ## Switching it on and off
 
-Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own.
+Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own. Ship combat is finished enough to be on in every game: its name, `combat`, is still accepted and still listed to clients.
 
-`Preview::OPEN` lists those that are finished: `trade` and `bases` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. The fighting jobs still wait for `combat`.
+`Preview::OPEN` lists those that are finished: `trade`, `outposts`, `bases` and `life` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
@@ -28,13 +28,13 @@ Unfinished features are off unless the server is started with `--preview NAME`. 
 
 Bases are on for everyone, with workshops that make materials. The trip there, claiming, building, flying home and waking there are played by `open_ground.rs` in `tests`, and by the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`. What is left:
 
-- `craft` switches on guns, suits and ship parts of players' own making. They cannot be used without fighting, so it goes on with `fight` and `combat`.
+- `craft` switches on guns, suits and ship parts of players' own making. They cannot be used without fighting, so it goes on with `fight`.
 - Rover bays are marked `later` in `data/bases/modules.ron` and cannot be built until there are rovers.
 - Raiders do not come as people with guns. They take from stores while nobody is there, and a gun post lowers the chance.
 
 Something that must be known before the world is built, such as extra buildings, has to be passed to `Game::open` instead.
 
-A save must survive being opened with your feature off again. Records of a kind nobody reads are left alone. Items and money you create stay in the ledger, so do not create item kinds that the game cannot load without you.
+A save must survive being opened with your feature off again, and one from before your feature must survive being opened with it. `resettle.rs` does that once as a world opens: ships, people and crates that stand where a building or other ground is now are moved to where they can stand. Records of a kind nobody reads are left alone. Items and money you create stay in the ledger, so do not create item kinds that the game cannot load without you.
 
 When your feature is finished, a pull request adds it to `Preview::OPEN`. The name stays, because tests run without it and the game asks for it. Groups move between copies of the system only if `Game::may_leave` knows that everything your feature saves about a player goes along: see `travel.rs`.
 
@@ -70,7 +70,7 @@ Do not read the clock or use `HashMap` order for anything that players can see. 
 
 ## Saving
 
-There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all.
+There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all. `commit` returns before it is on the disk. The answer to the player's request waits until it is, and after a crash only the latest batches can be missing, so never tell anyone outside the server that something is saved for good.
 
 - **Money and items** are `entries`. Never keep a balance or an owner of your own.
 - **Everything else** is a record: a kind, a key and JSON bytes. Pick your own kind, such as `ship_systems`, and put the constant in `src/save.rs`.

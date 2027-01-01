@@ -4,7 +4,7 @@
 use crate::{after_flight, before_flight, hired::Trip, lanterns::{Drawn, Kit, Lanterns}, man, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Tell, To};
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{
     ship::{Assists, FlightMode, PilotInput},
     EntityId, FrameId, Pose, Tick, Velocity, TICK_DT, TICK_HZ,
@@ -17,6 +17,8 @@ use tl_world::World;
 const SECOND: u64 = TICK_HZ as u64;
 /// Seconds out of action that count as beaten.
 const BEATEN: f64 = 12.0;
+/// Seconds out of action before a beaten raider's crew begin to get her going again.
+pub(crate) const LIE_LOW: f64 = 180.0;
 /// A wreck nobody is near is cleared away after this long, seconds.
 const WRECK: f64 = 600.0;
 /// A lair's raiders start at least this far from every player, metres.
@@ -35,6 +37,12 @@ const BREATH: f64 = 9.0;
 const FORM: (f64, f64) = (-4.0, 3.0);
 /// Where a ship that has not fought yet begins: against raiders who aim worse and wait longer.
 const START: f64 = -2.0;
+/// How much worse raiders aim, and how much longer they wait, for each point below even.
+const EASE: f64 = 0.35;
+/// A ship with less hull than this is a small one, such as a new player is given.
+const SMALL: f64 = 400.0;
+/// How much weaker raiders are against small ships alone, for each point below even, and the weakest they get.
+const WEAKER: (f64, f64) = (0.3, 0.3);
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -199,6 +207,13 @@ impl Npc {
     pub fn running(&self) -> bool {
         self.leaving && !self.beaten
     }
+    /// Aims worse and waits longer against a ship that has lost lately or never fought, and the other
+    /// way round. `form` is as in [`Raiders::form`].
+    pub(crate) fn ease(&mut self, form: f64) {
+        let much = if form < 0.0 { 1.0 - EASE * form } else { 1.0 - 0.1 * form };
+        self.kind.hand *= much;
+        self.kind.rest *= much;
+    }
     /// How well she tends a flame, 0..=1: about as well as she shoots.
     pub(crate) fn tending(&self) -> f64 {
         (0.65 - self.kind.hand * 8.0).clamp(0.1, 1.0)
@@ -223,11 +238,13 @@ pub struct Raiders {
     /// one. Those who keep winning meet harder gangs with steadier hands, and those who keep losing
     /// get an easier time.
     form: BTreeMap<EntityId, f64>,
+    /// Ships nobody ambushes. See [`Combat::spare`].
+    spared: BTreeSet<EntityId>,
 }
 
 impl Raiders {
     pub fn new(data: RaiderData) -> Self {
-        Self { asleep: vec![Tick(0); data.lairs.len()], data, lanterns: Lanterns::default(), loitering: BTreeMap::new(), form: BTreeMap::new() }
+        Self { asleep: vec![Tick(0); data.lairs.len()], data, lanterns: Lanterns::default(), loitering: BTreeMap::new(), form: BTreeMap::new(), spared: BTreeSet::new() }
     }
 }
 
@@ -273,6 +290,16 @@ impl Combat {
                 None => {}
             }
         }
+    }
+
+    /// From now on nobody comes uninvited for these ships, and for no others but these. They still meet
+    /// raiders where those live, on a job, or beside somebody who is not spared.
+    pub fn spare(&mut self, ships: impl IntoIterator<Item = EntityId>) {
+        self.raiders.spared = ships.into_iter().collect();
+    }
+
+    pub fn is_spared(&self, ship: EntityId) -> bool {
+        self.raiders.spared.contains(&ship)
     }
 
     /// Ships that are worth a raider's while.
@@ -573,13 +600,16 @@ impl Combat {
 
     fn plan_ambush(&mut self, world: &World, next_id: &mut impl FnMut() -> EntityId) {
         let Ambush { after, every, from } = self.raiders.data.ambush.clone();
-        let out_there: Vec<_> = self.prey().filter(|(_, h)| !h.sys.people.is_empty()).filter_map(|(id, h)| Some((*id, *h.track.now()?))).collect();
+        let out_there: Vec<_> = self.prey().filter(|(id, h)| !h.sys.people.is_empty() && !self.raiders.spared.contains(id)).filter_map(|(id, h)| Some((*id, *h.track.now()?))).collect();
         self.raiders.loitering.retain(|id, _| out_there.iter().any(|(o, _)| o == id));
         for (id, p) in out_there {
             // Only in open space, and one gang at a time.
             let open = self.in_the_open(world, &p.pose);
             let busy = self.ships.values().any(|h| h.raider() && h.track.now().is_some_and(|n| apart(world, &p.pose, &n.pose, self.tick) < LOST));
             let busy = busy || self.spoken_for(world, &p.pose);
+            if self.raiders.lanterns.is_warming(id) {
+                continue; // `drawn` says how often they come to that
+            }
             let waited = self.raiders.loitering.entry(id).or_default();
             if !open || busy {
                 *waited = 0.0;
@@ -598,8 +628,8 @@ impl Combat {
 
     pub(crate) fn fit_gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
         // Whoever keeps winning gets more of a fight, and whoever keeps losing less of one.
-        let near = |(id, h): &(&EntityId, &Hull)| h.npc.is_none() && self.raiders.form.contains_key(id) && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
-        let form = self.ships.iter().filter(near).map(|(id, _)| self.raiders.form[id]).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).unwrap_or(START);
+        let form = self.form_near(world, at);
+        let worth = self.raider_worth(world, at, form);
         let crowd = (crowd.max(1) as i64 + form.trunc().clamp(-1.0, 2.0) as i64).max(1) as usize;
         let gangs = &self.raiders.data.gangs;
         // The hardest that suits them, or the one below.
@@ -611,9 +641,31 @@ impl Combat {
             let Some(id) = self.raider(world, kind, &pose, vel, next_id) else { continue };
             let npc = self.ships.get_mut(&id).and_then(|h| h.npc.as_mut()).expect("just made");
             npc.slot = n;
-            npc.kind.hand *= 1.0 - 0.1 * form;
-            npc.kind.rest *= 1.0 - 0.1 * form;
+            npc.ease(form);
+            self.ships.get_mut(&id).expect("just made").worth = worth;
         }
+    }
+
+    /// How the best of the players' ships about here has done lately.
+    pub(crate) fn form_near(&self, world: &World, at: &Pose) -> f64 {
+        let near = |(id, f): (&EntityId, &f64)| self.ships.get(id)?.track.now().filter(|p| apart(world, at, &p.pose, self.tick) < LOST).map(|_| *f);
+        self.raiders.form.iter().filter_map(near).reduce(f64::max).unwrap_or(START)
+    }
+
+    /// How much a player's ship needs a hand against raiders, from 0 for one that wins as often as not.
+    /// What raiders who come here are worth, 1 being all they have. However badly they shoot, a beginner in
+    /// a tiny ship would still lose to them.
+    pub(crate) fn raider_worth(&self, world: &World, at: &Pose, form: f64) -> f64 {
+        let near = |h: &&Hull| h.npc.is_none() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
+        let most = self.ships.values().filter(near).map(|h| h.spec.hull).reduce(f64::max);
+        if most.is_none_or(|hull| hull >= SMALL) {
+            return 1.0;
+        }
+        (1.0 + WEAKER.0 * form.min(0.0)).max(WEAKER.1)
+    }
+
+    pub(crate) fn need(&self, id: EntityId) -> f64 {
+        (-self.raiders.form.get(&id).unwrap_or(&START)).max(0.0)
     }
 
     /// Puts one raider in the world. `kind` is a name in `data/combat/raiders.ron`.

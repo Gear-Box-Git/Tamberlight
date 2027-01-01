@@ -130,6 +130,10 @@ impl Scene {
         self.wait(5);
         offer
     }
+    /// Through the ship's systems: they say what the hull is worth.
+    fn wreck(&mut self) {
+        self.g.combat_mut().unwrap().systems_mut(self.ship).unwrap().hull = 0.0;
+    }
     fn state(&self) -> &tl_flight::ShipState {
         self.g.ship(self.item).unwrap().1
     }
@@ -222,7 +226,7 @@ fn states() -> Vec<State> {
         ("at the controls of a wreck", || {
             let mut s = Scene::new();
             s.launch();
-            s.g.ship_mut(s.item).unwrap().hull = 0.0;
+            s.wreck();
             s.wait(5);
             s
         }),
@@ -373,7 +377,7 @@ fn trouble() -> Vec<(&'static str, bool)> {
     let mut s = Scene::new();
     s.launch();
     s.told();
-    s.g.ship_mut(s.item).unwrap().hull = 0.0;
+    s.wreck();
     s.wait(90);
     assert!(s.state().faults.engines_dead);
     out.push((NOT_TOLD[0], s.told().iter().any(event)));

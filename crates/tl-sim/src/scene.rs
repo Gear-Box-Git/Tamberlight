@@ -127,6 +127,9 @@ impl Built {
         let groups = Groups::new(&round);
         Self { name, pose, place, bay: None, top, round, groups, moving, reach, anchor: None }
     }
+    pub fn is_outpost(&self) -> bool {
+        self.anchor.is_some()
+    }
     /// How far from its middle the ground was cleared of boulders to build it.
     pub fn clear_of(&self) -> f64 {
         self.reach - 15.0

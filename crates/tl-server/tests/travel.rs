@@ -155,6 +155,7 @@ fn when_the_hangars_are_full_there_is_room_outside() {
 /// With residents and events on everywhere, nobody could be moved to their friends any more.
 #[test]
 fn nothing_that_every_world_has_keeps_anyone_from_moving() {
+    tl_world::set_outposts(true);
     let (from, mut a) = server(&[ANN, CAT]);
     let (to, mut b) = server(&[BOB]);
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");

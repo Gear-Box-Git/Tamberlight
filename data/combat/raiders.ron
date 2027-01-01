@@ -6,7 +6,7 @@
 (
     kinds: {
         "scrap": (model: "stray", names: ["Loose Tooth", "Second Hand", "Tin Whistle", "Borrowed Time"], crew: 1, hand: 0.026, bounty: 900, style: Circle, nerve: 0.30, rest: 1.3, dodge: 5.0),
-        "digger": (model: "pick", names: ["Short Shift", "Widow's Pick", "Deep Pocket"], crew: 1, hand: 0.025, bounty: 900, style: Close, nerve: 0.30, rest: 1.4, dodge: 5.0),
+        "digger": (model: "pick", names: ["Short Shift", "Widow's Pick", "Deep Pocket"], crew: 1, hand: 0.036, bounty: 900, style: Close, nerve: 0.30, rest: 1.9, dodge: 5.0),
         "wren": (model: "wren", names: ["Plain Dealing", "No Receipt", "Good Neighbour"], crew: 2, hand: 0.020, bounty: 1400, style: Circle, nerve: 0.35, rest: 1.1, dodge: 3.5),
         "stoat": (model: "stoat", names: ["Discharged", "Cold Pension", "Absent Leave"], crew: 1, hand: 0.030, bounty: 2600, style: Passes, nerve: 0.30, rest: 1.1, dodge: 4.0),
         "magpie": (model: "magpie", names: ["Finders", "Shiny Thing", "Everything Must Go"], crew: 3, hand: 0.050, bounty: 3400, style: Stand, nerve: 0.35, rest: 1.1, dodge: 3.5),
@@ -35,11 +35,11 @@
         (name: "Cutter's Shelf", body: 5, at: (0.0, 9000.0, -26000.0), wakes: 14000.0, again: 240.0),
         (name: "The Slack", body: 5, at: (31000.0, -6000.0, 12000.0), wakes: 14000.0, again: 240.0),
     ],
-    // For ships loitering in open space, neither burning nor near a port.
+    // For ships loitering in open space, neither burning nor near a port, nor warming a Wick.
     ambush: (after: 120.0, every: 600.0, from: 7000.0),
     // For ships in open space whose lights are going out because their Wick warms. They hold off and damp
-    // it, and come in only once it is out.
-    drawn: (chance: 0.3, after: 12.0, again: 900.0, from: 11000.0),
+    // it, and come in only once it is out. Stephen, 2 January 2027: one in a hundred.
+    drawn: (chance: 0.01, after: 12.0, again: 900.0, from: 11000.0),
     // What they say on the open radio, one at random, each moment once a fight.
     lines: {
         Found: [

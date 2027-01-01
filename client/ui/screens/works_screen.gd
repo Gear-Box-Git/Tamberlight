@@ -28,7 +28,7 @@ func batches() -> Array:
 
 func explain(words: String) -> String:
 	if words == UiWords.REFUSALS["TooFar"]:
-		return "Your ship has to stand on a pad here for that." if aboard and group == INSIDE else "Walk up to a shop at a port first."
+		return "Your ship has to stand on a pad here for that." if aboard and group == INSIDE else "Walk up to a shop at Corrin Ring or Vantry first. Those at outposts are not open yet."
 	if words == UiWords.REFUSALS["NoSpace"]:
 		return "There is no room for that in your ship."
 	if words == UiWords.REFUSALS["Invalid"] and group == INSIDE:
@@ -101,7 +101,7 @@ func _nothing() -> String:
 	if waiting:
 		return "Asking at the furnace."
 	if works().is_empty():
-		return answer if answer != "" else "Walk up to a shop at a port first."
+		return answer if answer != "" else "Walk up to a shop at Corrin Ring or Vantry first. Those at outposts are not open yet."
 	if group == INSIDE:
 		return "You have nothing in the furnace here."
 	return "There is no furnace at this port."

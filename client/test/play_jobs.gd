@@ -138,6 +138,9 @@ func _cheapest() -> int:
 	return least
 
 
+## Work that ends at neither port, which is all this round flies between.
+const ELSEWHERE := ["courier_post_for_the_picket"]
+
 ## False if there is nothing new at this port.
 func _take_best(played: Array[String]) -> bool:
 	boot.ui.open("jobs")
@@ -147,7 +150,7 @@ func _take_best(played: Array[String]) -> bool:
 	var freight := func(o: Dictionary) -> bool:
 		return known.any(func(j: Dictionary) -> bool: return j["title"] == o["title"] and j["key"].get_slice("_", 0) in ["hauling", "trading"])
 	var fits := func(o: Dictionary) -> bool:
-		return o["can_take"] and (freight.call(o) or o["title"] not in played) and (o["guide"] and ring or known.any(func(j: Dictionary) -> bool: return j["title"] == o["title"] and not j["fights"] and not j["seated"] and (j["station"] == "corrin") == ring))
+		return o["can_take"] and (freight.call(o) or o["title"] not in played) and (o["guide"] and ring or known.any(func(j: Dictionary) -> bool: return j["title"] == o["title"] and not j["fights"] and not j["seated"] and j["key"] not in ELSEWHERE and (j["station"] == "corrin") == ring))
 	var best: Array = boot.ui.state.offers.filter(fits)
 	if best.is_empty():
 		return false
