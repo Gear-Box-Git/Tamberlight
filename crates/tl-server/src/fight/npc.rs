@@ -2,6 +2,7 @@
 //! rules as players, and only know what they could see or hear.
 
 use super::*;
+use data::When;
 use fighter::Doing;
 use rand::RngCore;
 use tactics::{Plan, Way};
@@ -24,6 +25,7 @@ pub struct Post {
     pub key: String,
     pub name: String,
     pub pose: Pose,
+    pub when: When,
     /// When the next one comes, once the last has gone.
     pub back: i64,
 }
@@ -66,11 +68,12 @@ pub fn posts(data: &FightData) -> Vec<Post> {
         let kind = &data.kinds[&g.kind];
         for built in scene().iter().filter(|b| b.name == g.place) {
             let spots = g.spots.iter().filter_map(|s| built.place.spawn(s)).map(|s| built.out(s.at + DVec3::Y * 0.05, s.rot()));
-            for pose in spots {
+            let marks = g.at.iter().map(|(x, y, z, yaw)| built.out(DVec3::new(*x, *y + 0.05, *z), DQuat::from_rotation_y(yaw.to_radians())));
+            for pose in spots.chain(marks) {
                 let n = used.entry(&g.kind).or_default();
                 let name = kind.names[*n % kind.names.len()].clone();
                 *n += 1;
-                out.push(Post { kind: g.kind.clone(), key: format!("{}.{}.{}", g.place, g.kind, *n), name, pose, back: 0 });
+                out.push(Post { kind: g.kind.clone(), key: format!("{}.{}.{}", g.place, g.kind, *n), name, pose, when: g.when, back: 0 });
             }
         }
     }
@@ -85,6 +88,9 @@ impl Fight {
             if self.posts[i].back > h.now || self.fighters.contains_key(&who) {
                 continue;
             }
+            if !self.may_come(h, &self.posts[i]) {
+                continue;
+            }
             let pose = self.posts[i].pose;
             let near = |f: &Fighter| !f.is_npc() && apart(h.around, &f.foot.pose(), &pose) < 60.0;
             if self.posts[i].back > 0 && self.fighters.values().any(near) {
@@ -92,6 +98,7 @@ impl Fight {
             }
             let (kind, name) = (self.posts[i].kind.clone(), self.posts[i].name.clone());
             self.arrive(h, who, &kind, name, pose, Of::Post(i));
+            self.briefed(h, who, i);
         }
     }
 
@@ -134,7 +141,7 @@ impl Fight {
     pub(super) fn leaves(&mut self, h: &Here, who: AccountId) {
         let Some(mind) = self.fighters.remove(&who).and_then(|f| f.mind) else { return };
         if let Of::Post(post) = mind.of {
-            self.posts[post].back = h.now + self.data.kinds[&mind.kind].back;
+            self.posts[post].back = h.now + self.guard_back(&self.posts[post], self.data.kinds[&mind.kind].back);
         }
     }
 

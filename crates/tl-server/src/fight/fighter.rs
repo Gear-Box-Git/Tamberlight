@@ -313,6 +313,8 @@ pub struct Told {
     pub slung: Vec<(String, Vec<String>)>,
     pub wanted: bool,
     pub prison: Option<i64>,
+    /// Which edition of the wanted list.
+    pub list: u64,
 }
 
 impl Fighter {

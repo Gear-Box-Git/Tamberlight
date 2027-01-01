@@ -265,6 +265,11 @@ impl LawBook {
         self.offences(who).filter(|o| o.area == area).map(|o| (o.id, o.crime)).collect()
     }
 
+    /// Everything on record: number, crime, where, and the fine.
+    pub fn all_on(&self, who: AccountId) -> impl Iterator<Item = (u64, Crime, &str, i64)> {
+        self.offences(who).map(|o| (o.id, o.crime, o.area.as_str(), o.fine))
+    }
+
     pub fn owed(&self, who: AccountId) -> i64 {
         self.offences(who).map(|o| o.fine).sum()
     }

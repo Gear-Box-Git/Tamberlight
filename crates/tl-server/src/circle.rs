@@ -6,6 +6,7 @@
 //! friends, the party and the company, never to someone they blocked, and where they are only to the party.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use crate::fight::law::Ties;
 use tl_core::{msg::Refusal, social::*, AccountId, EntityId, FrameId, Pose, TxId};
 use tl_jobs::{CrewMember, JobError, Jobs};
 use tl_ledger::{derive_id, Storage};
@@ -135,6 +136,16 @@ impl Circles {
     }
     pub fn crew(&self, of: AccountId) -> Vec<AccountId> {
         self.social.crew_of(of)
+    }
+    /// What the law makes of these two.
+    pub fn ties(&self, a: AccountId, b: AccountId, now: u64) -> Ties {
+        let s = &self.social;
+        let firm = |who| s.company_of(who).map(|c| c.0);
+        let taught = |x, y| s.lesson_with(x).is_some_and(|l| l.0 == y);
+        Ties {
+            linked: s.friends(a, b) || s.crew_of(a).contains(&b) || (firm(a).is_some() && firm(a) == firm(b)) || taught(a, b) || taught(b, a),
+            at_war: s.may_fight(a, b, now),
+        }
     }
     pub fn may_fly(&self, pilot: AccountId, owner: AccountId, now: u64) -> bool {
         self.social.may_fly(pilot, owner, now)
