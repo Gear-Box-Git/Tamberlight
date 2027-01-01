@@ -78,7 +78,8 @@ impl<S: Storage> Game<S> {
         let (Some(c), Some(w)) = (&mut self.combat, &self.wicks) else { return };
         let warming = |id: &&EntityId| w.get(**id).is_some_and(|f| f.wick.crossing.is_some_and(|c| c.warmed > 0.0));
         let ships: Vec<_> = self.ships.keys().filter(warming).copied().collect();
-        c.set_warming(&ships);
+        // In a test world they come when a row of the menu asks for them, so that each row is what it says.
+        c.set_warming(&ships, self.test.is_none());
     }
 
     /// Once a tick, after everything has moved.
