@@ -851,16 +851,32 @@ def ld_far_dome(m):
     m.collide((16, 18, 16), (0, 3, 0))
 
 
-def swing(p, name, at, yaw, seconds=1.0, way=1, piece_name="ld_leaf"):
-    """Sliding door standing at `at`, facing `yaw`; it slides to its own right (or left with way=-1)."""
+def swing(p, name, at, yaw, seconds=1.0, way=1, piece_name="ld_leaf", off=0.0, turn=0.0):
+    """Sliding door standing at `at`, facing `yaw`; it slides to its own right (or left with way=-1), and `off` metres away from the wall behind it."""
     r = ry(yaw)
-    p.moving(name, "door", Mesh().merge(KIT.pieces[piece_name]), at, r @ np.array([way * (DOOR[0] + 0.1), 0, 0]), seconds, yaw=yaw, radius=2.2)
+    p.moving(name, "door", Mesh().merge(KIT.pieces[piece_name]), at, r @ np.array([way * (DOOR[0] + 0.1), 0, -off]), seconds, yaw=yaw, radius=2.2, rot_deg=turn)
 
 
-def ring_door(p, name, r, n, i, y=0.0, at=(0, 0, 0), t=0.24, seconds=1.0):
-    """Door leaf for side i of a ring_wall, sliding along its outside."""
-    q = side(n, i)
-    swing(p, name, np.add(at, q @ np.array([0, y, r + t + 0.1])), 360.0 * i / n, seconds)
+def _clear(r, n):
+    """How far from the wall behind it, and how many degrees round, a leaf inside a ring has to come as it opens to pass the sill of the next side."""
+    a, e, ends = 2 * math.pi / n, np.linspace(0, 1, 21), np.array([-1, 0, 1]) * (DOOR[0] / 2 + 0.035)
+    best = (9.0, 0.0)
+    for turn in np.linspace(0, math.pi / n, 9):
+        t = turn * e[:, None]
+        x = (DOOR[0] + 0.1) * e[:, None] + ends * np.cos(t) + 0.055 * np.sin(t)
+        z = r - 0.11 - ends * np.sin(t) + 0.055 * np.cos(t)
+        frame = np.where(np.abs(x) < DOOR[0] / 2 + 0.1, r - 0.045, r - 0.01) - z
+        sill = ((r - 0.085) - x * math.sin(a)) / math.cos(a) - z
+        need = -np.minimum(frame, sill)[1:] / e[1:, None]
+        best = min(best, (max(0.0, float(need.max())), math.degrees(turn)))
+    return best
+
+
+def ring_door(p, name, r, n, i, y=0.0, at=(0, 0, 0), t=0.24, seconds=1.0, inside=False):
+    """Door leaf for side i of a ring_wall, sliding along its outside, or its inside. There the next side of the wall leans in,
+    so the leaf comes away from the wall and turns with it as it opens."""
+    off, turn = _clear(r, n) if inside else (0.0, 0.0)
+    swing(p, name, np.add(at, side(n, i) @ np.array([0, y, r - 0.11 if inside else r + t + 0.1])), 360.0 * i / n, seconds, off=off, turn=turn)
 
 
 def stand_in(p, color, seed, r=900.0, mat="rock"):

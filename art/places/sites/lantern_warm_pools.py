@@ -188,7 +188,7 @@ def build():
     k.box("grating", (3.4, 0.022, PORCH - 0.09), (0, 0.004, 0), bevel=0)
     m.merge(k, (0, F, z0 + PORCH / 2))
     ld.swing(p, "door_outer", (0, F, z0 + PORCH + 0.088), 0, 1.4)
-    ld.ring_door(p, "door_inner", RP - 0.45, N, 0, F)
+    ld.ring_door(p, "door_inner", RP, N, 0, F, inside=True)
     zs = z0 + PORCH
     m.box("steel_dark", (6.4, 0.3, 1.5), (0.9, F - 0.15, zs + 0.75), bevel=0, solid=True)
     ld.stair(m, F, 2.7, 2.4, (0, 0, zs + 4.2), 0, mat="grating", under="steel_dark")

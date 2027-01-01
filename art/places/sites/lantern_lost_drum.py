@@ -163,7 +163,7 @@ def build():
     zl = CZ - CR - 0.24
     d.merge(k, (0, 0, zl - 2.0))
     ld.swing(p, "door_camp_outer", (0, 0, zl - 4.088), 180, 1.6)
-    ld.ring_door(p, "door_camp_inner", CR - 0.45, CN, 6, at=(0, 0, CZ))
+    ld.ring_door(p, "door_camp_inner", CR, CN, 6, at=(0, 0, CZ), inside=True)
     at = lambda a, r, y=0.0: np.array([0, y, CZ]) + ry(a) @ np.array([0, 0, r])
     for j, a in enumerate((45, 75, 105)):
         p.put("ld_bunk", at(a, CR - 1.0, 0.05), a + 180, tint="#B0A490")

@@ -85,7 +85,7 @@ def build():
     t.box("terrazzo", (8.0, 0.03, RECEPTION_L), (0, 0.015, 0), bevel=0, skip="-y")
     m.merge(t, (0, 0, z0))
     ld.swing(p, "door_reception", (0, 0, OUT + RECEPTION_L + 0.088), 0, 1.4)
-    ld.ring_door(p, "door_lawn", R - 0.45, N, 0)
+    ld.ring_door(p, "door_lawn", R, N, 0, inside=True)
     e = Mesh()       # desk: boarded front and a high top for visitors, a working top and drawers behind
     e.box("timber_dark", (2.5, 0.08, 0.56), (0, 0.04, -0.02), bevel=0)
     for k in range(13):

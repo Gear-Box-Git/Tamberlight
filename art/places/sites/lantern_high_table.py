@@ -86,7 +86,7 @@ def build():
     m.merge(k, (0, 0, z0 + PORCH / 2))
     ld.sign(m, "THE GREAT DOME", 0.18, (0, 3.24, z0 + 0.215), w=2.2)       # over the end of the dome's rib
     ld.swing(p, "door_outer", (0, 0, z0 + PORCH + 0.088), 0, 1.6)
-    ld.ring_door(p, "door_inner", R - 0.45, N, 0)
+    ld.ring_door(p, "door_inner", R, N, 0, inside=True)
     p.put("lg_gun_locker", (-2.2, 0, z0 + 3.4), 90, (0.8, 1, 0.8))
     p.point("term_gun_locker", "terminal", (-1.2, 0, z0 + 3.4), 1.4, label="Gun locker")
     p.light((0, 3.2, z0 + 4), "#FFE2B8", 2.0, 8, far=80)
@@ -152,7 +152,7 @@ def build():
     k.box("timber_pale", (4.0, 0.022, LINK - 0.09), (0, 0.006, 0), bevel=0.004)
     for z in (-3, 3):
         L.batten(k, (0, 3.02, z), 90, 2.4, 0.46, 0.2, 1)
-    p.light((R + 0.24 + LINK / 2, 2.85, 0), "#FFE2B8", 2.6, 9, far=80)
+    p.light((R + 0.24 + LINK / 2, 2.85, 0), "#FFE2B8", 2.6, 9, shadow=True, far=80)
     m.merge(k, (R + 0.24 + LINK / 2, 0, 0), ry(90))
     s = np.array([SX, 0, 0.0])
     ld.disc(m, "timber_pale", RS + 0.26, NS, 0.0, 0.4, at=s)
