@@ -4,7 +4,7 @@
 use super::*;
 use crate::save::KIND_SYSTEMS;
 use tl_core::deal::{OwnShip, ShipRow};
-use tl_jobs::SHIP_STORE;
+use tl_jobs::{Goal, Verb, SHIP_STORE};
 use tl_ledger::Place;
 use tl_market::ships::{ships, BACK};
 
@@ -12,6 +12,8 @@ use tl_market::ships::{ships, BACK};
 const HERE: usize = 0;
 /// How near a ship has to be to whoever is stopped for a marshal to scan it, metres.
 const SCAN: f64 = 150.0;
+/// A job with no more minutes than this is taken where it starts: flying there first would use them up.
+const HURRY: u32 = 45;
 
 impl<S: Storage> Game<S> {
     /// The ship this player has in the world: the one they brought out, or the one they began with.
@@ -135,20 +137,41 @@ impl<S: Storage> Game<S> {
 
     /// Why the load of this job can never go into the ship this player has out. `None` if it can.
     pub(super) fn too_small(&self, who: AccountId, job: &str) -> Option<String> {
-        let def = self.jobs.content().def(job).filter(|d| d.crates > 0)?;
-        let edge = self.jobs.content().goods.get(&def.good)?.crate_edge_m;
+        let content = self.jobs.content();
+        let def = content.def(job)?;
+        // Goods to buy for it come as crates too, by the tonne where there is freight of them.
+        let (good, wanted) = if def.crates > 0 {
+            (def.good.as_str(), usize::from(def.crates))
+        } else {
+            let bought = def.steps.iter().filter_map(|s| if let Goal::Do(Verb::Buy, good, kg) = &s.goal { Some((content.freight(good), *kg)) } else { None });
+            let loads: Vec<_> = bought.filter_map(|(good, kg)| Some((good, (f64::from(kg) / content.goods.get(good)?.crate_mass_kg).ceil() as usize))).collect();
+            (loads.first()?.0, loads.iter().map(|l| l.1).sum())
+        };
+        let edge = content.goods.get(good)?.crate_edge_m;
         let out = self.ship_out(who)?;
         let ship = self.ships.values().find(|s| s.item == out)?;
         let room = self.holds.get(&ship.model).map_or(0, |h| h.bays.iter().filter(|b| b.size + 1e-6 >= edge).count());
         let crates = |n: usize| if n == 1 { "1 crate".into() } else { format!("{n} crates") };
-        (room < def.crates as usize).then(|| format!("Your {} has places for {} of this size. This job has {}.", self.specs[&ship.model].name, crates(room), def.crates))
+        (room < wanted).then(|| format!("Your {} has places for {} of this size. This job has {}.", self.specs[&ship.model].name, crates(room), wanted))
+    }
+
+    /// Why a job with little time cannot be taken from here: it starts at another port, and the flight there
+    /// would use the time up. `None` if it can.
+    pub(super) fn too_late(&self, who: AccountId, job: &str) -> Option<String> {
+        let content = self.jobs.content();
+        let def = content.def(job)?;
+        let minutes = def.due_minutes.into_iter().chain(def.expires_minutes).min().filter(|m| *m <= HURRY)?;
+        let start = &content.sites.get(&def.from)?.station;
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+        let name = &self.world.body(self.stations.iter().find(|s| s.key == start)?.id)?.name;
+        (near.port(&self.stations, who) != Some(start.as_str())).then(|| format!("It starts at {name} and has only {minutes} minutes. Take it from a job board there."))
     }
 
     /// On the job board, so that nobody loses a deposit finding out.
     pub(super) fn add_room_notes(&self, who: AccountId, screen: &mut GameEvent) {
         let GameEvent::Jobs { offers, .. } = screen else { return };
         for c in offers {
-            c.notes.extend(self.too_small(who, &c.key));
+            c.notes.extend(self.too_late(who, &c.key).or_else(|| self.too_small(who, &c.key)));
         }
     }
 

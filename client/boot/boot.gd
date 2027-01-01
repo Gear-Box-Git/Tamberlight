@@ -206,12 +206,13 @@ class Levers:
 				Game.set_pilot(ui.controls.gunner_input(dt))
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5 and not ui.state.connected:
+func _unhandled_input(event: InputEvent) -> void:
+	if not ui.state.connected and SpeedTest.asked(event, ui.screen_name):
 		_time_views()
 
 
 func _time_views() -> void:
+	SpeedTest.pad = ui.controls.device != "keys"
 	get_tree().change_scene_to_file.call_deferred(SpeedTest.SCENE)
 
 

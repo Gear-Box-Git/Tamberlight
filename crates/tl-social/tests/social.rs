@@ -663,7 +663,8 @@ fn blocked_means_blocked() {
     w.s.block(&mut w.l, at("b", T0), BOB, ANN, true).unwrap();
     w.s.take_notices();
     // Ann is not told, and Bob is not asked. Bob can lift it, so he is told.
-    assert_eq!(refused(w.s.invite(&mut w.l, at("1", T0), ANN, BOB)), Refusal::Gone);
+    w.s.invite(&mut w.l, at("1", T0), ANN, BOB).unwrap();
+    assert_eq!(w.s.invites(BOB, T0).count(), 0);
     assert_eq!(refused(w.s.invite(&mut w.l, at("1b", T0), BOB, ANN)), Refusal::NotAllowed);
     w.s.recruit(&mut w.l, at("2", T0), ANN, BOB).unwrap();
     assert!(!w.s.take_notices().iter().any(|n| matches!(n, Notice::Asked { .. })));
