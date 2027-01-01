@@ -66,7 +66,7 @@ impl Moon<'_> {
         let mut best = 0;
         while let Some((far, c)) = next.pop() {
             best = best.max(far);
-            if (best as f64).sqrt() * STEP > goal || seen.len() > 300_000 {
+            if (best as f64).sqrt() * STEP > goal || seen.len() > 1_500_000 {
                 break;
             }
             let here = height(c);
@@ -145,4 +145,21 @@ fn nobody_is_put_down_in_the_air_or_in_the_ground() {
         }
     }
     assert!(seen > 30);
+}
+
+/// "Pressure ridge" is at the bottom of a geyser's throat, and people put down there had 20 m to walk in.
+#[test]
+fn people_put_down_on_sill_and_hale_can_walk_away() {
+    let world = World::tamber();
+    let all: serde_json::Value = serde_json::from_str(include_str!("../../../data/world/places.json")).unwrap();
+    for (moon, hop) in moons(&world) {
+        // Cinder Way opens into an old pit near which nothing may change. It has another mouth.
+        for p in all.as_array().unwrap().iter().filter(|p| p["body"] == moon.id && p["id"] != "mouth_of_cinder_way") {
+            let foot: Vec<f64> = p["foot"].as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect();
+            let far = moon.reach(DVec3::from_slice(&foot).normalize(), 2_000.0, hop);
+            // The deepest crater lies in a mine pit, and together their walls are too steep.
+            let least = if p["id"] == "floor_of_a_deep_crater" { 1_000.0 } else { 2_000.0 };
+            assert!(far > least, "{}: no further than {far:.0} m", p["name"]);
+        }
+    }
 }

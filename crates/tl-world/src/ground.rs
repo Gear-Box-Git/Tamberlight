@@ -242,14 +242,15 @@ fn landings(kind: GroundKind) -> &'static [DVec3] {
     })[kind as usize]
 }
 
-/// How much of the later shapes may show, for small ones and for those hundreds of metres across.
-/// Both are 0 under everyone's feet and wherever `room`, from [`open`], is.
-fn wild(kind: GroundKind, radius: f64, dir: DVec3, room: f64) -> (f64, f64) {
+/// How much of the later shapes may show: small ones, those hundreds of metres across, and the ways out
+/// of a pit, which start close to the feet of whoever is put down at the bottom of it.
+/// All are 0 under everyone's feet and wherever `room`, from [`open`], is.
+fn wild(kind: GroundKind, radius: f64, dir: DVec3, room: f64) -> (f64, f64, f64) {
     if room == 0.0 {
-        return (0.0, 0.0);
+        return (0.0, 0.0, 0.0);
     }
     let near = landings(kind).iter().map(|s| s.distance_squared(dir)).fold(f64::MAX, f64::min).sqrt() * radius;
-    (room * smoothstep(25.0, 110.0, near), room * smoothstep(300.0, 1_800.0, near))
+    (room * smoothstep(25.0, 110.0, near), room * smoothstep(300.0, 1_800.0, near), room * smoothstep(2.0, 6.0, near))
 }
 
 /// Benches and cliffs: a height looked up in a table of (share of the rise, metres), and whether
@@ -550,7 +551,7 @@ fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let broad = d.fbm(p, 60_000.0, 4, 110);
     let sea = smoothstep(0.02, 0.2, -broad);
     let room = open(GroundKind::Sill, radius, dir);
-    let (near, far) = wild(GroundKind::Sill, radius, dir, room);
+    let (near, far, out_of) = wild(GroundKind::Sill, radius, dir, room);
     // The land runs out under the sea in a bend, not in a fold that shows as a line for miles.
     let bent = 0.5 * (broad - 0.05 + ((broad + 0.05).powi(2) + 0.0004).sqrt());
     let mut h = lerp(lerp(broad.max(-0.05), bent, far) * 1_300.0 + 160.0 * d.fbm(p, 6_000.0, 4, 120), -90.0, sea);
@@ -598,7 +599,7 @@ fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
             // One side of each is broken down to the bottom of its throat, or nobody who fell in could leave.
             let (side, along) = across(out, dir, random);
             let side = (side / wide + 2.0 * (*bend - 0.14 * near) * a).abs();
-            let breach = if along > 0.0 { near * (1.0 - smoothstep(0.03, 0.08 + 0.35 * a, side)) * smoothstep(0.0, 0.03, along / wide) } else { 0.0 };
+            let breach = if along > 0.0 { out_of * (1.0 - smoothstep(0.03, 0.08 + 0.35 * a, side)) * smoothstep(0.0, 0.03, along / wide) } else { 0.0 };
             let way = lerp(tall - 0.5, 0.0, ((a - 0.03) / 0.97).clamp(0.0, 1.0));
             wide * lerp(cone, cone.min(way), breach)
         })
@@ -633,7 +634,7 @@ fn hale(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     // Most of it lies in patches, with calm ground to set down on between them.
     let part = if room > 0.0 { room * smoothstep(0.07, 0.21, noise(p / 5_500.0, 332)) } else { 0.0 };
     let (uneven, lumps) = if room > 0.0 { (d.octave(p, 240.0, 330) + 0.25 * spurs(p, d, 90.0, 334), 0.5 + 0.8 * d.octave(p, 65.0, 331)) } else { (0.0, 0.0) };
-    let (near, far) = wild(GroundKind::Hale, radius, dir, room);
+    let (near, far, out_of) = wild(GroundKind::Hale, radius, dir, room);
     for (k, size) in [26_000.0, 7_000.0, 1_900.0, 420.0, 95.0].into_iter().enumerate() {
         if size * 0.12 > d.spacing {
             let (k, new) = (k as u32, if size > 1_000.0 { far } else { near });
@@ -671,14 +672,13 @@ fn hale(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         let bend = if far > 0.0 { far * (0.1 + 0.1 * noise(p / 1_900.0, 360) + 0.02 * noise(p / 330.0, 361)).max(0.0) } else { 0.0 };
         let road = Cell::new(0.0f64);
         let pit = scattered_about(p, radius, 9_000.0, 300, 0.6, |a, wide, random, out| {
-            // A way down for machines cuts straight through the steps.
-            let (side, along) = across(out, dir, random);
-            if along > 0.0 && a < 1.0 {
-                let side = side + 250.0 * bend;
-                road.set(road.get().max(far * (1.0 - smoothstep(16.0, 46.0, side.abs()))));
-            }
-            // Small pits are shallower, or that way would be too steep to climb.
-            (1.0 - smoothstep(0.35, 1.0, a * (1.0 + bend))) * lerp(1.0, (wide / 2_200.0).min(1.0), far)
+            // A way for machines cuts straight through the steps on both sides, as craters may have spoilt one.
+            let (side, _) = across(out, dir, random);
+            let b = a * (1.0 + bend);
+            let here = if a < 1.0 { out_of * (1.0 - smoothstep(16.0, 46.0, (side + 250.0 * bend).abs())) } else { 0.0 };
+            road.set(road.get().max(here));
+            // As even as it can be. Small pits are shallower, or it would still be too steep to climb.
+            lerp(1.0 - smoothstep(0.35, 1.0, b), 1.0 - ((b - 0.35) / 0.65).clamp(0.0, 1.0), here) * lerp(1.0, (wide / 2_200.0).min(1.0), far)
         }).min(1.0);
         h -= worked * 520.0 * lerp(ledges(pit, 9.0), pit, road.get());
         cut = (worked * (4.0 * pit * (1.0 - pit)).min(1.0)).max(bare);
