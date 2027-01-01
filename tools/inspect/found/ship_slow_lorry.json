@@ -62,5 +62,7 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "out:hull/palette", "at": [13.35, -5.9, -66.15], "thick": 0.04, "long": 16.5, "points": [0.0, -1.0, 0.0], "free": 0.1, "times": 8},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "rooms/palette", "at": [-3.3, -2.4, -71.55], "thick": 0.04, "long": 2.1, "points": [0.0, 1.0, 0.0], "free": 0.5, "times": 3},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "rooms/palette", "at": [0.0, -18.4, -86.0], "thick": 0.04, "long": 0.9, "points": [0.0, -1.0, 0.0], "free": 2.17},
-{"check": "moves", "what": "panels goes through it", "part": "out:hull/palette", "at": [8.63, 6.78, 70.75], "mover": "out:panel_right_2", "deep": 3.58, "open": [0.17, 0.17, 0.17], "size": [26.58, 24.41, 0.5]}
+{"check": "moves", "what": "panels goes through it", "part": "out:hull/palette", "at": [8.63, 6.78, 70.75], "mover": "out:panel_right_2", "deep": 3.58, "open": [0.17, 0.17, 0.17], "size": [26.58, 24.41, 0.5]},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/harrow_grey", "other": "rooms/palette", "at": [-0.2, -14.39, 64.1], "area": 0.064},
+{"check": "trips", "what": "lip across the floor", "part": "rooms/palette", "at": [6.29, -0.48, -79.34], "high": 0.022, "run": 2.4, "times": 5}
 ]

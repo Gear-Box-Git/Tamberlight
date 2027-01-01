@@ -72,6 +72,7 @@ fn every_other_world_refuses_all_of_it() {
         TestAsk::Skip,
         TestAsk::Hour(Hour::Noon),
         TestAsk::Safe { on: true },
+        TestAsk::Interdict { runaway: true },
     ] {
         assert_eq!(ask(&mut game, a.clone()), Err(Refusal::NotAllowed), "{a:?}");
     }

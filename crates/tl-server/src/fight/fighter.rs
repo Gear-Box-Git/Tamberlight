@@ -246,6 +246,8 @@ pub struct Fighter {
     pub seated: bool,
     pub online: bool,
     pub input: FootInput,
+    /// No input has come from them for a while, or they hold the trigger since then and the gun is not up again yet.
+    pub unheard: bool,
     pub body: Body,
     pub kit: Kit,
     pub bed: Option<Bed>,
@@ -258,6 +260,9 @@ pub struct Fighter {
     pub stats: Option<Stats>,
     pub doing: Option<Doing>,
     pub given_up: bool,
+    /// Just put here by the test menu, perhaps still looking at a black screen: nobody minds them until
+    /// they walk or shoot.
+    pub just_here: bool,
     /// Getting to their feet until then.
     pub up_at: Tick,
     /// Lying in a bed of this grade.
@@ -268,6 +273,8 @@ pub struct Fighter {
     pub home: usize,
     pub outside: Outside,
     pub stamina: f64,
+    /// The gun lies on something while they aim.
+    pub rested: bool,
     pub next_swing: Tick,
     pub next_throw: Tick,
     /// Who last hurt them and when, for whoever answers for a slow death.
@@ -292,7 +299,16 @@ pub struct Fighter {
     pub tell_at: Tick,
     /// When others were last told that this one was hit.
     pub struck_at: Tick,
+    /// While at the firing range. `kit` is then only lent.
+    pub loan: Option<Loan>,
     pub told: Told,
+}
+
+/// What someone at the firing range gets back on leaving it.
+pub struct Loan {
+    pub kit: Kit,
+    pub back: tl_core::Pose,
+    pub lane: u8,
 }
 
 /// What others were last told, so that only changes are sent.
@@ -336,10 +352,13 @@ impl Fighter {
             home: 0,
             outside: Outside::Safe,
             stamina: 1.0,
+            rested: false,
             next_swing: Tick(0),
             next_throw: Tick(0),
             hurt_by: None,
             died_at: None,
+            just_here: false,
+            unheard: false,
             past: VecDeque::new(),
             mind: None,
             blind: Tick(0),
@@ -351,25 +370,35 @@ impl Fighter {
             burst: None,
             tell_at: Tick(0),
             struck_at: Tick(0),
+            loan: None,
             told: Told::default(),
         }
     }
 
     pub fn saved(&self) -> SavedFighter {
-        SavedFighter { body: self.body.clone(), kit: self.kit.clone(), bed: self.bed.clone(), air: self.air, torn: self.torn }
+        SavedFighter { body: self.body.clone(), kit: self.own_kit().clone(), bed: self.bed.clone(), air: self.air, torn: self.torn }
+    }
+
+    /// What is really theirs, whatever they have been lent.
+    pub fn own_kit(&self) -> &Kit {
+        self.loan.as_ref().map_or(&self.kit, |l| &l.kit)
+    }
+
+    pub fn own_kit_mut(&mut self) -> &mut Kit {
+        self.loan.as_mut().map_or(&mut self.kit, |l| &mut l.kit)
     }
 
     pub fn is_npc(&self) -> bool {
         self.mind.is_some()
     }
 
-    /// On their feet and free to use their hands.
     /// Whoever sees them hears of the shots that waited. The shooter knows already.
     pub fn tell_burst(&mut self, who: AccountId) -> Option<Say> {
         let (burst, _) = self.burst.take()?;
         Some(Say::Shots(who, self.id, burst))
     }
 
+    /// On their feet and free to use their hands.
     pub fn able(&self, now: Tick) -> bool {
         self.body.is_up() && self.online && !self.given_up && self.resting.is_none() && now >= self.up_at
     }
@@ -377,6 +406,11 @@ impl Fighter {
     pub fn gun<'a>(&self, cat: &'a Catalogue) -> Option<(&Gun, &'a GunSpec)> {
         let g = self.kit.guns.get(self.in_hand?)?;
         Some((g, cat.gun(&g.spec)?))
+    }
+
+    pub fn holder(&self, shake: f64) -> hold::Holder {
+        let moving = (self.foot.vel - self.foot.floor_vel).length() > 0.4;
+        hold::Holder { stamina: self.stamina, moving, rested: self.rested, hands_c: 15.0, wants_breath: self.input.breath, shake }
     }
 
     pub fn draw(&mut self, cat: &Catalogue, gun: Option<usize>) {

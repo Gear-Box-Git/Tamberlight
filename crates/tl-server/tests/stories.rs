@@ -477,9 +477,31 @@ fn friends_carry_together_and_each_has_crates_of_their_own() {
 }
 
 #[test]
-fn nobody_travels_to_another_server_with_half_a_story() {
-    let p = Play::new();
-    assert_eq!(p.g.may_leave(&[ANN]), Err(Refusal::NotAllowed));
+fn a_story_goes_on_in_another_copy_of_the_world() {
+    let mut p = Play::new();
+    let t = at_the_plates(&mut p);
+    // One plate is already there, so that there is something to lose.
+    let id = pick_one_up(&mut p);
+    assert_eq!(p.g.may_leave(&[ANN]), Err(Refusal::Busy), "not with a crate in her hands");
+    p.stand(&t.spot, 0.0, 1.0);
+    let me = p.me();
+    p.g.request(ANN, TxId(rand::random()), Action::Place { pose: Pose { pos: me.pos + me.rot * DVec3::NEG_Z * 0.8, ..me }, strap: false }).unwrap();
+    p.run(60);
+    assert!(story_crates(&p).iter().all(|c| c.0 != id), "it was brought");
+    let (before, lying) = (p.card(), story_crates(&p).len());
+
+    let parcel = p.g.pack(&[ANN], TxId(7), "b").unwrap();
+    assert_eq!(story_crates(&p).len(), 0, "nothing of hers stays behind");
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    g.unpack(&parcel).unwrap();
+    (p.g, p.disk) = (g, disk);
+    // Killed right after, too: it is all on the disk.
+    p.again();
+    assert_eq!(p.card(), before);
+    assert!(story_crates(&p).len() <= lying);
+    p.task(&t);
+    assert!(p.card() != before, "and she gets on with it");
 }
 
 impl Play {

@@ -101,6 +101,22 @@ class Merging(unittest.TestCase):
         self.assertEqual(open("both").read(), "one\n" + many + "two\n")
         self.assertEqual(train.version_at("HEAD"), 3)
 
+    def test_a_run_with_old_workflows_starts_a_new_one(self):
+        """A label runs the workflows of its pull request. One from before a change called build.py with a part that was gone."""
+        rules = dict.fromkeys(train.RULES, "1\n")
+        self.commit(rules)
+        old = self.git("rev-parse", "HEAD").strip()
+        self.commit({"b": "1\n"})
+        for sha, other in ((old, False), ("0" * 39 + "1", True)):
+            with mock.patch.dict(os.environ, GITHUB_WORKFLOW_SHA=sha):
+                self.assertEqual(train.old_rules(), other)
+        self.commit({train.RULES[1]: "2\n"})
+        with mock.patch.dict(os.environ, GITHUB_WORKFLOW_SHA=old), mock.patch.object(train, "api") as api, mock.patch.object(train, "sweep") as sweep:
+            with contextlib.redirect_stdout(io.StringIO()):
+                train.join({8, 7})
+        sweep.assert_not_called()
+        self.assertEqual(api.call_args.args[-1], "inputs[only]=7 8")
+
     def test_sweeps_up_after_cancelled_runs(self):
         for name in ("train/1", "train/2", "other"):
             self.git("branch", name)

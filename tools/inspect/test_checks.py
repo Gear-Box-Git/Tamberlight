@@ -4,6 +4,7 @@ import unittest
 import numpy as np
 
 import checks
+import ground
 import mirrored
 import slits
 import swing
@@ -198,6 +199,48 @@ class Slits(unittest.TestCase):
         found = closed(.1)
         self.assertEqual(len(found), 1)
         self.assertLess(np.hypot(found[0]["at"][0] - 2, found[0]["at"][2] + 2), .3)
+
+
+class Underfoot(unittest.TestCase):
+    """A room ten metres long with something across its floor."""
+    def find(self, *more, mats=None):
+        walls = [box((4, 3, .1), (0, 1.5, -5)), box((4, 3, .1), (0, 1.5, 5)), box((.1, 3, 10), (-2, 1.5, 0)), box((.1, 3, 10), (2, 1.5, 0))]
+        parts = walls + list(more)
+        T = np.concatenate(parts)
+        data = {"spawns": [{"name": "arrive", "at": [0, 0, -3], "yaw": 0}], "points": [], "residents": [], "probes": []}
+        s = Space(T, np.repeat([f"p{i}" for i in range(len(parts))], 12), np.repeat(mats or [f"m{i}" for i in range(len(parts))], 12), data, "place")
+        feet = ground.walk(s, ground.skips(s))
+        return ground.trips(s, feet, ground.skips(s), checks.row), ground.flicker(s, feet, checks.row), feet
+
+    def test_a_flat_floor_has_none(self):
+        trips, flick, feet = self.find(box((4, .1, 10), (0, -.05, 0)))
+        self.assertEqual((trips, flick), ([], []))
+        self.assertGreater(feet[0][:, 1].max() * .1, 4)                    # the walk reached the far end
+
+    def test_tape_just_proud_of_a_box_is_fine(self):
+        floor, tape = box((4, .1, 10), (0, -.05, 0)), lambda up: box((1, .01, 1), (0, up - .005, 0))
+        self.assertFalse(self.find(floor, tape(.0004))[1])
+        self.assertTrue(self.find(floor, tape(0))[1])
+
+    def test_a_lip_and_a_sill(self):
+        floor = box((4, .1, 10), (0, -.05, 0))
+        for more in (box((4, .1, 5), (0, 0, 2.5)), box((4, .1, .3), (0, 0, 0))):
+            trips = self.find(floor, more)[0]
+            self.assertTrue(trips)
+            self.assertAlmostEqual(trips[0]["high"], .05, 2)
+
+    def test_steps_and_the_foot_of_a_locker_are_not_trips(self):
+        floor = box((4, .1, 10), (0, -.05, 0))
+        self.assertEqual(self.find(floor, box((4, .2, 5), (0, .1, 2.5)))[0], [])
+        self.assertEqual(self.find(floor, box((1, .1, .5), (1.4, .05, 0)), box((1, 2, .05), (1.4, 1, .25)), box((.04, 2, .5), (.9, 1, 0)), box((.04, 2, .5), (1.9, 1, 0)))[0], [])
+
+    def test_a_slot(self):
+        trips = self.find(box((4, .1, 4.9), (0, -.05, -2.55)), box((4, .1, 4.9), (0, -.05, 2.55)), box((4, .1, 10), (0, -1, 0)))[0]
+        self.assertTrue(any(t["what"] == "slot in the floor" for t in trips), trips)
+
+    def test_two_floors_in_one_plane(self):
+        flick = self.find(box((4, .1, 10), (0, -.05, 0)), box((2, .2, 2), (0, -.1, 0)))[1]
+        self.assertEqual(len(flick), 1)
 
 
 if __name__ == "__main__":
