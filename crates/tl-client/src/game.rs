@@ -4,6 +4,7 @@ use crate::doors::{Buildings, Crates, Ships};
 use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
+use crate::homes::Homes;
 use crate::nav::{self, Nav};
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
@@ -74,6 +75,7 @@ pub struct Game {
     /// `Tales::shown`, made once for each change.
     tales_shown: VarDictionary,
     nav: Nav,
+    homes: Homes,
     combat: Combat,
     buildings: Buildings,
     crates: Crates,
@@ -330,7 +332,11 @@ impl Game {
             }
         };
         let tower = if let Action::HailTower { station } = action { Some(station) } else { None };
+        let make = if let Action::Make(ask) = &action { Some(ask.clone()) } else { None };
         let seq = self.link.as_mut().and_then(|l| l.request(action));
+        if let Some(ask) = make {
+            self.homes.asked(&ask, seq);
+        }
         if let Some(station) = tower {
             self.nav.asked(station, seq);
         }
@@ -420,6 +426,7 @@ impl Game {
         if to.is_none() && !place.is_empty() {
             return -1;
         }
+        self.homes.forget_course();
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
     }
 
@@ -696,6 +703,9 @@ impl Game {
         if let Some(p) = self.flying.as_ref().filter(|_| v["landing"].get("state").is_none()) {
             v["landing"] = nav::open_ground(&self.view, p.state());
         }
+        if let Some(at) = seat.or(Some(me.id)).and_then(|id| self.view.pose(id)).and_then(|p| self.view.outside(p, 0)) {
+            self.homes.show(&self.view, at, &mut v);
+        }
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
@@ -747,6 +757,7 @@ impl Game {
         self.tales.forget();
         self.tales_shown = VarDictionary::new();
         self.nav = Nav::default();
+        self.homes = Homes::default();
         self.combat = Combat::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
@@ -814,6 +825,7 @@ impl Game {
             ToClient::Reply { seq, result } => {
                 if result.is_err() {
                     self.nav.refused(seq);
+                    self.homes.refused(seq);
                 }
                 let refusal = result.err().map_or(String::new(), |r| format!("{r:?}"));
                 self.signals().replied().emit(i64::from(seq), refusal.as_str());
@@ -847,6 +859,9 @@ impl Game {
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
+                if let GameEvent::Make(news) = &e {
+                    self.homes.hear(news);
+                }
                 let speech = match &e {
                     GameEvent::Guide { line } => self.jobs.speech(line),
                     _ => None,

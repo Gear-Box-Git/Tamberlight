@@ -19,7 +19,7 @@ pub enum GuestRole {
     Builder,
 }
 
-/// Everything but `Mine`, `PayRent` and `Claim` is about the workshop or base where you stand.
+/// Everything but `Mine`, `PayRent`, `Claim` and `Course` is about the workshop or base where you stand.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum MakeAsk {
     /// The bench here. Answered with [`MakeNews::Bench`].
@@ -52,6 +52,8 @@ pub enum MakeAsk {
     /// From anywhere, for anyone's base.
     PayRent { base: u64, days: u32 },
     Rename { name: String },
+    /// From the pilot's seat: the next burn to that moon ends over the base, and "Land for me" goes there.
+    Course { base: u64 },
     /// Gives someone standing near a role here.
     Admit { who: EntityId, role: GuestRole },
     /// `guest` is from [`GuestCard::id`].
@@ -278,6 +280,8 @@ pub enum Happening {
     RaidersHeld,
     Raided { taken: Vec<(String, i64)> },
     RentDue { days: i64 },
+    /// A landing pad filled up a ship, with this many kilograms of Ondra fuel from the store.
+    Refuelled { kg: i64 },
     /// The rent ran out long ago and the plot was cleared.
     Cleared,
 }

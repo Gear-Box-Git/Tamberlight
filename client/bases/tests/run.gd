@@ -326,6 +326,7 @@ func _bare_ground() -> void:
 	s.asked.connect(func(r: Dictionary) -> void: asked.append(r))
 	asked.clear()
 	await _show(s)
+	check("Rover bay" not in _texts(s), "what is of no use yet is not for sale")
 	check("Nothing stands here yet" in _texts(s) and not _press(s, "tent"), "bare ground says what to do, and that the goods are still in the crates")
 	check(_press(s, "Bring") and asked == [{"type": "Bring", "items": ["1", "3"]}], "the drones unload what there is room for, got %s" % [asked])
 	s.base = s.base.merged({"crates": [], "aboard": {"hull_plate": {"kg": 700, "quality": 500}, "suit_cloth": {"kg": 60, "quality": 500}}}, true)
@@ -337,6 +338,7 @@ func _bare_ground() -> void:
 
 ## What the server sends, through to the screens.
 func _live_screens() -> void:
+	check("1.2 t" in Making.happening({"Refuelled": {"kg": 1222}})[0] or "1,222 kg" in Making.happening({"Refuelled": {"kg": 1222}})[0], "a filled tank is told of: %s" % [Making.happening({"Refuelled": {"kg": 1222}})])
 	var card := {"id": 9, "name": "Dust & Tea", "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 5000, "last": [3, "NoFuel"]}
 	var leave := {"build": true, "own": true}
 	var state := UiState.new()
@@ -370,6 +372,15 @@ func _live_screens() -> void:
 	await process_frame
 	await process_frame
 	check("Dust & Tea" in _texts(homes) and "3 days" in _texts(homes), "your bases and their rent")
+	var flies := func() -> bool: return homes._foot.get_children().any(func(n: Node) -> bool: return n is Button and n.text == "Fly there")
+	check(not flies.call(), "on foot nobody is flown anywhere")
+	state.context = "pilot"
+	state.landing = {"state": "down"}
+	homes.refresh()
+	check(not flies.call(), "nor to where the ship stands already")
+	state.landing = {}
+	homes.refresh()
+	check(flies.call(), "from the pilot's seat there is a course to it")
 	homes.queue_free()
 	await process_frame
 

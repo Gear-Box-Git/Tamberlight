@@ -55,7 +55,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, pad_frame, plot_burn_in, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, keep_apart, make_room, mated, pad_frame, plot_burn_over, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -288,6 +288,8 @@ struct Ship {
     lent: bool,
     /// Its last long burn: where to, which place there it was given, and the tick it has left that by.
     lane: Option<(u16, u64, u64)>,
+    /// The base its pilot has asked to be taken to.
+    bound: Option<u64>,
 }
 
 /// Seconds after a burn should have ended that nobody else is sent to the same place in the sky.
@@ -880,6 +882,10 @@ impl<S: Storage> Game<S> {
         if self.making.is_none() {
             return Err(Refusal::Invalid);
         }
+        if let MakeAsk::Course { base } = ask {
+            self.head_for(who, base)?;
+            return self.make(who, ctx, MakeAsk::Mine); // which tells the screen that it is done
+        }
         // Crates are opened and filled only while they agree with the books.
         if self.crates_lost {
             return Err(Refusal::Busy);
@@ -1094,7 +1100,7 @@ impl<S: Storage> Game<S> {
         }
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane, bound: None },
         );
         Ok(())
     }
@@ -1174,8 +1180,9 @@ impl<S: Storage> Game<S> {
             self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
         }
         if let Some(m) = &self.making {
-            let hello = m.hello();
-            self.send(who, ToClient::Event(GameEvent::Make(hello)));
+            for news in m.hello(who, self.tick) {
+                self.send(who, ToClient::Event(GameEvent::Make(news)));
+            }
         }
         self.repeat_clearance(who);
         self.pass_on_notices();
@@ -1526,6 +1533,30 @@ impl<S: Storage> Game<S> {
     }
 
     fn plot(&mut self, who: AccountId, to: Option<u16>) -> Result<(), Refusal> {
+        // Oru has one port, so that is where people going there want to be.
+        self.plot_over(who, to.map(|to| if to == body::ORU { body::VANTRY } else { to }), None)
+    }
+
+    /// Plots a burn that ends over a base, and has "Land for me" go there. Already at its moon, only that.
+    fn head_for(&mut self, who: AccountId, base: u64) -> Result<(), Refusal> {
+        let ship = self.flying(who).ok_or(Refusal::NotAllowed)?;
+        let (moon, at) = self.making.as_ref().and_then(|m| m.homes()).ok_or(Refusal::Invalid)?.way_to(base, who)?;
+        let s = self.ships.get(&ship).ok_or(Refusal::Gone)?;
+        if pad_frame(&self.world, &s.state.pose, self.tick) == Some(FrameId::Body(moon)) {
+            if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
+                return Err(Refusal::Busy);
+            }
+            self.plot_over(who, None, None)?;
+        } else {
+            self.plot_over(who, Some(moon), Some(at))?;
+        }
+        if let Some(s) = self.ships.get_mut(&ship) {
+            s.bound = Some(base);
+        }
+        Ok(())
+    }
+
+    fn plot_over(&mut self, who: AccountId, to: Option<u16>, over: Option<DVec3>) -> Result<(), Refusal> {
         let ship = self.flying(who).ok_or(Refusal::NotAllowed)?;
         let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
         if let Some(w) = &mut self.wicks {
@@ -1533,6 +1564,7 @@ impl<S: Storage> Game<S> {
         }
         let Some(to) = to else {
             clear_burn(&mut s.state);
+            s.bound = None;
             return Ok(());
         };
         if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
@@ -1541,18 +1573,17 @@ impl<S: Storage> Game<S> {
         if s.state.held {
             return Err(Refusal::Busy); // push off first: plotting takes her out of the station's frame
         }
-        // Oru has one port, so that is where people going there want to be.
-        let to = if to == body::ORU { body::VANTRY } else { to };
         let now = self.tick.0;
         let taken: Vec<u64> = self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect();
         let lane = (0..).find(|n| !taken.contains(n)).unwrap_or(0);
         let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
-        plot_burn_in(&self.world, &mut s.state, &self.specs[&s.model], to, lane, self.tick).map_err(|e| match e {
+        plot_burn_over(&self.world, &mut s.state, &self.specs[&s.model], to, over, lane, self.tick).map_err(|e| match e {
             PlotError::TooClose => Refusal::Invalid,
             PlotError::Blocked(_) => Refusal::NoSpace,
             PlotError::NotEnoughFuel => Refusal::NotAllowed,
         })?;
         let takes = s.state.burn.map_or(0.0, |b| b.duration) + LANE_CLEAR;
+        s.bound = None;
         s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
         Ok(())
     }
@@ -1855,6 +1886,7 @@ impl<S: Storage> Game<S> {
             doors: CabinDoors::default(),
             air: airlock::filled(model, &[]),
             lane: None,
+            bound: None,
             excused: true,
             lent: true,
             pilot: None,
@@ -2352,6 +2384,7 @@ impl<S: Storage> Game<S> {
             self.help_arrivals();
             self.show_pads();
             self.find_open_ground();
+            self.fill_on_pads();
             self.shut_empty_hangars();
             self.tend_embers();
             self.end_unused_loans();
@@ -2362,7 +2395,11 @@ impl<S: Storage> Game<S> {
             if let Some(Err(e)) = self.with_deals(|d, jobs, town| d.step(jobs, town)) {
                 log("the market", e);
             }
-            if let Some(Err(e)) = self.with_making(|m, jobs, _, world, tick| m.step(jobs, world, tick)) {
+            let online: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, _)| *a).collect();
+            if let Some(Err(e)) = self.with_making(|m, jobs, town, world, tick| {
+                m.watch_bases(town, &online);
+                m.step(jobs, world, tick)
+            }) {
                 log("workshops and bases", e);
             }
             self.stand_bases();

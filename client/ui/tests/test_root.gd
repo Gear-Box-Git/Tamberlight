@@ -464,6 +464,11 @@ func test_landing_computer_only_with_a_pad() -> void:
 	ui.controls.lift_engines = true
 	await at.call({"state": "down"})
 	same([ui.controls.autoland, said.size(), ui.controls.lift_engines], [false, 2, false], "at rest once down")
+	await at.call({"state": "open", "base": "Dust & Tea"})
+	ui.controls.autoland = true
+	await frames(2)
+	check("at Dust & Tea" in str(said.back()), "it says which base it goes to: %s" % [said.back()])
+	await at.call({"state": "down"})
 	ui.controls.autoland = true
 	await frames(2)
 	same([ui.controls.autoland, ui.controls.gear_down], [false, true], "and nothing to land when standing")

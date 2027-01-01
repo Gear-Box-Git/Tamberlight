@@ -60,6 +60,7 @@ static func happening(what: Variant) -> Array:
 		"StoreFull": return ["The store is full.", "attention"]
 		"OreGone": return ["The ore under the drill has run out.", "attention"]
 		"NoPlate": return ["The drones need hull plate for mending.", "attention"]
+		"Refuelled": return ["The landing pad filled up the ship, with %s of Ondra fuel from the store." % BaseBook.kilos(v[1]["kg"]), "good"]
 		"RaidersHeld": return ["Raiders came and were driven off.", "good"]
 		"Raided": return ["Raiders took %s of goods." % BaseBook.kilos(v[1]["taken"]), "danger"]
 		"RentDue": return ["The rent runs out today." if v[1]["days"] <= 0 else "The rent runs out in %s." % UiWords.crates(v[1]["days"], "day"), "attention"]

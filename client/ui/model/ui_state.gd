@@ -70,6 +70,7 @@ var burn := {}
 var wick := {}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", or with no tower "open": over a moon where the
 ##  landing computer can find level ground, or "down": standing on it, "distance", "height", "side" m off centre,
+##  "base": the name of your own base that it goes to, over open ground only,
 ##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
 ## The landing computer is flying, and brakes later than a pilot should.

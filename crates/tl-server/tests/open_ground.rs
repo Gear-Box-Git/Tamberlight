@@ -2,21 +2,27 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{msg::*, ship::*, AccountId, FrameId, Pose, TxId, Velocity};
+use tl_bases::{Survey, FUEL};
+use tl_core::{make::MakeAsk, msg::*, ship::*, AccountId, FrameId, Pose, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
-use tl_ledger::MemoryStorage;
-use tl_server::game::{Game, Start};
+use tl_ledger::{Asset, Entry, Holder, MemoryStorage, MINT};
+use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_world::{body, Environment};
 
 const ANN: AccountId = AccountId(1000);
 const BOB: AccountId = AccountId(1001);
 
-fn game(who: &[AccountId]) -> Game<MemoryStorage> {
+fn opened(disk: &MemoryStorage, now: u64) -> Game<MemoryStorage> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
-    let mut game = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
+    let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, now).unwrap();
     game.start = Start::Seat;
+    game
+}
+
+fn game(who: &[AccountId]) -> Game<MemoryStorage> {
+    let mut game = opened(&MemoryStorage::new(), 1_000);
     who.iter().for_each(|a| _ = game.join(*a, "Someone").unwrap());
     fly(&mut game, 60, false);
     game
@@ -120,4 +126,148 @@ fn taking_over_forgets_the_ground_and_a_tower_comes_first() {
     assert!(pad.pos.distance(town) < 1_000.0 && pad != open);
     fly(&mut g, 45, false);
     assert!(ship(&g, ANN).landing.is_some(), "a pad from a tower stays");
+}
+
+/// A base of Ann's on level ground of Oru, `way` from the middle of the moon, and where it stands.
+fn settle(g: &mut Game<MemoryStorage>, way: DVec3) -> (u64, DVec3) {
+    g.turn_on(Preview::Bases).unwrap();
+    g.give(TxId(900), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 10_000));
+    lift(g, ANN, body::ORU, way, 3_000.0);
+    until_down(g, ANN);
+    fly(g, 60, false);
+    g.request(ANN, TxId(901), Action::Make(MakeAsk::Claim { name: "Two Lamps".into(), heading: 0.0 })).unwrap();
+    let homes = g.making().unwrap().homes().unwrap().bases();
+    let (id, b) = homes.bases().next().unwrap();
+    (id, Survey::place(&b.spot, b.level, DVec3::ZERO))
+}
+
+/// `far` metres over the ground from a place on Oru.
+fn off(g: &Game<MemoryStorage>, at: DVec3, far: f64) -> DVec3 {
+    let up = at.normalize();
+    DQuat::from_axis_angle(up.any_orthonormal_vector(), far / g.world.body(body::ORU).unwrap().radius) * up
+}
+
+#[test]
+fn land_for_me_goes_home_to_a_base_near_by_or_asked_for() {
+    let mut g = game(&[ANN]);
+    let (base, home) = settle(&mut g, DVec3::new(-0.1, 0.96, -0.25));
+    for (far, high, asked) in [(4_000.0, 2_000.0, false), (30_000.0, 94_000.0, false), (60_000.0, 94_000.0, true), (150_000.0, 94_000.0, true), (80_000.0, 3_000.0, true), (250_000.0, 3_000.0, true)] {
+        let way = off(&g, home, far);
+        lift(&mut g, ANN, body::ORU, way, high);
+        let item = g.jobs().player(ANN).unwrap().first_ship;
+        g.ship_mut(item).unwrap().fuel = 24_000.0;
+        if asked {
+            g.request(ANN, TxId(far as u128 + high as u128), Action::Make(MakeAsk::Course { base })).unwrap();
+        }
+        let t = until_down(&mut g, ANN);
+        fly(&mut g, 60, false);
+        let s = ship(&g, ANN);
+        println!("{far} m off, {high} up: {t} s, {:.0} m from the base, hull {}, fuel used {:.2}", s.pose.pos.distance(home), s.hull, 1.0 - s.fuel / 24_000.0);
+        assert!(s.hull > 0.99 && (75.0..160.0).contains(&s.pose.pos.distance(home)));
+    }
+}
+
+/// The same ship and base after so many minutes with the server off.
+fn later(g: Game<MemoryStorage>, disk: &MemoryStorage, now: &mut u64, minutes: u64) -> Game<MemoryStorage> {
+    drop(g);
+    *now += minutes * 60;
+    let mut g = opened(disk, *now);
+    g.turn_on(Preview::Bases).unwrap();
+    g.join(ANN, "Ann").unwrap();
+    fly(&mut g, 120, false);
+    g
+}
+
+#[test]
+fn a_base_with_a_pad_takes_the_ship_and_fills_it_up() {
+    let (disk, mut now) = (MemoryStorage::new(), 1_000);
+    let mut g = opened(&disk, now);
+    g.join(ANN, "Ann").unwrap();
+    fly(&mut g, 60, false);
+    let (base, home) = settle(&mut g, DVec3::new(-0.1, 0.96, -0.25));
+    let store = g.making().unwrap().homes().unwrap().bases().holder(base).unwrap();
+    for (n, (good, kg)) in [("hull_plate", 11_000), ("copper_wire", 1_000), ("fine_steel", 2_500), ("resin", 500), ("salvaged_circuits", 60), (FUEL, 3_000)].into_iter().enumerate() {
+        g.give(TxId(950 + n as u128), &Entry::transfer(Holder::wallet(MINT), store.clone(), Asset::Bulk(good.into()), kg));
+    }
+    let fuel_left = |g: &Game<MemoryStorage>| g.jobs().ledger().balance(&store, &Asset::Bulk(FUEL.into()));
+    // She stands beside the plot, clear of the building site.
+    let beside = off(&g, home, 90.0);
+    lift(&mut g, ANN, body::ORU, beside, 30.0);
+    until_down(&mut g, ANN);
+    let ask = |g: &mut Game<MemoryStorage>, n: u128, what: MakeAsk| g.request(ANN, TxId(n), Action::Make(what)).unwrap();
+    let place = |module: &str, x, z| MakeAsk::Place { module: module.into(), x, z, turn: 0 };
+    ask(&mut g, 960, place("generator", 0, 0));
+    ask(&mut g, 961, place("store", 0, 4));
+    ask(&mut g, 962, place("landing_pad", 4, 4));
+    assert_eq!(g.request(ANN, TxId(963), Action::Make(place("rover_bay", 0, 10))), Err(Refusal::Gone), "there are no rovers yet");
+    g.save();
+    g = later(g, &disk, &mut now, 400);
+    ask(&mut g, 964, MakeAsk::Upgrade { id: 3 });
+    g.save();
+    g = later(g, &disk, &mut now, 400);
+
+    let item = g.jobs().player(ANN).unwrap().first_ship;
+    for (stock, filled) in [(true, 1.0), (false, 0.0)] {
+        let way = off(&g, home, 3_000.0);
+        lift(&mut g, ANN, body::ORU, way, 2_000.0);
+        g.ship_mut(item).unwrap().fuel = 12_000.0;
+        if !stock {
+            let rest = fuel_left(&g);
+            g.give(TxId(970), &Entry::transfer(store.clone(), Holder::wallet(MINT), Asset::Bulk(FUEL.into()), rest));
+        }
+        let had = fuel_left(&g);
+        until_down(&mut g, ANN);
+        let down = ship(&g, ANN).fuel;
+        fly(&mut g, 90, false);
+        let (s, used) = (ship(&g, ANN), had - fuel_left(&g));
+        println!("{:.1} m from the plot's middle, fuel {down} then {}, {used} kg from the store, hull {}", s.pose.pos.distance(home), s.fuel, s.hull);
+        assert!(s.pose.pos.distance(home) < 15.0 && s.hull > 0.99, "on the pad");
+        if filled > 0.0 {
+            assert!(s.fuel > 23_900.0 && (1_000..1_400).contains(&used));
+        } else {
+            assert!(s.fuel <= down && used == 0);
+        }
+    }
+}
+
+/// Whoever puts up a bed wakes in it when they die near by, and nowhere near it when they die far away.
+#[test]
+fn a_bed_in_a_base_wakes_its_owner() {
+    let (disk, mut now) = (MemoryStorage::new(), 1_000);
+    let mut g = opened(&disk, now);
+    g.join(ANN, "Ann").unwrap();
+    fly(&mut g, 60, false);
+    let (base, home) = settle(&mut g, DVec3::new(-0.1, 0.96, -0.25));
+    let store = g.making().unwrap().homes().unwrap().bases().holder(base).unwrap();
+    for (n, (good, kg)) in [("hull_plate", 40), ("suit_cloth", 60)].into_iter().enumerate() {
+        g.give(TxId(950 + n as u128), &Entry::transfer(Holder::wallet(MINT), store.clone(), Asset::Bulk(good.into()), kg));
+    }
+    g.request(ANN, TxId(960), Action::Make(MakeAsk::Place { module: "tent".into(), x: 2, z: 2, turn: 0 })).unwrap();
+    g.save();
+    drop(g);
+    now += 600;
+    let mut g = opened(&disk, now);
+    g.start = Start::Flat;
+    g.turn_on(Preview::Bases).unwrap();
+    g.turn_on(Preview::Fight).unwrap();
+    g.join(ANN, "Ann").unwrap();
+    fly(&mut g, 30, false);
+    for (far, here) in [(300.0, true), (20_000.0, true), (90_000.0, false)] {
+        let up = off(&g, home, far);
+        let pos = up * (g.world.body(body::ORU).unwrap().radius + g.world.height(body::ORU, up) + 0.1);
+        g.move_person(ANN, Pose { frame: FrameId::Body(body::ORU), pos, rot: DQuat::from_rotation_arc(DVec3::Y, up) });
+        fly(&mut g, 3, false);
+        g.take_out();
+        g.with_fight(|f, h| f.harm_for_test(h, ANN, None, tl_core::person::Limb::Head, 400.0));
+        let woke = (0..30 * 16).find_map(|_| {
+            fly(&mut g, 1, false);
+            g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Woke { place })) = m { Some(place) } else { None })
+        });
+        assert_eq!(woke.as_deref() == Some("Two Lamps"), here, "{far} m away, woke in {woke:?}");
+        if here {
+            fly(&mut g, 60, false);
+            let Some(tl_sim::Own::Person { state, .. }) = g.snapshot(ANN).unwrap().1 else { panic!("on foot") };
+            assert!(state.pos.distance(home) < 60.0, "{} m from the middle of the base", state.pos.distance(home));
+        }
+    }
 }

@@ -105,7 +105,7 @@ static func _open_ground(s: UiState, c: UiControls) -> Array:
 		return [_hint("autoland", "Landing by itself. Take over")]
 	if s.ship.get("climb") != null and s.ship["climb"] > 5.0:
 		return []
-	return [_hint("autoland", "Land on open ground")]
+	return [_hint("autoland", "Land at %s" % s.landing["base"] if s.landing.has("base") else "Land on open ground")]
 
 
 static func _hint(action: String, text: String) -> Dictionary:

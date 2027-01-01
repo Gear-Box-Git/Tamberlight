@@ -746,7 +746,7 @@ func play_base() -> void:
 
 
 ## Claims the ground underfoot, fills the store from the ship standing by and puts up a tent.
-func first_base() -> void:
+func first_base(stay := true) -> void:
 	ui.open("bases")
 	await until(func() -> bool: return ui.state.making.has("mine"), 10)
 	ui.screen._pick_group(HomesScreen.GROUND)
@@ -795,6 +795,9 @@ func first_base() -> void:
 					placed = ui.screen.base["modules"].size() > n
 					note("%s at %d, %d: %s" % [what, x, y, ui.screen._say.text])
 		say(placed, "%s is planned. %s" % [what, ui.screen.plan.why])
+	if not stay:
+		ui.close_all()
+		return
 	var next := 0
 	var end := Time.get_ticks_msec() + 900_000
 	while Time.get_ticks_msec() < end and not ui.state.making["base"]["queue"].is_empty():
@@ -830,6 +833,50 @@ func play_homestead() -> void:
 	await first_base()
 
 
+## Home to a base from another port, and away again on what is left in the tank.
+func play_fly_home() -> void:
+	await start("Building a base")
+	await wait(4.0)
+	await first_base(false)
+	var base: Dictionary = ui.state.making["mine"][0]
+	game.request(TryList.ask(["ship", "flight/near"]))
+	await wait(5.0)
+	ui.open("bases")
+	await wait(1.0)
+	button("Fly there")
+	await until(func() -> bool: return not ui.state.burn.is_empty() and not ui.screen.waiting, 5)
+	say(ui.screen.answer == HomesScreen.COURSE, "the screen says so: %s" % ui.screen.answer)
+	ui.close_all()
+	await fly_the_burn()
+	await wait(3.0)
+	say(ui.state.landing.get("base", "") == base["name"] and ui.state.markers.any(func(m: Dictionary) -> bool: return m["name"] == base["name"]), "the base is marked, and is where it lands: %s" % ui.state.landing)
+	await land_anywhere()
+	await out_by_the_ramp()
+	ui.open("bases")
+	await wait(3.0)
+	say(ui.screen._here(base), "near enough to run the base: %s" % [ui.state.making.get("base", {}).get("card")])
+	ui.close_all()
+	await in_by_the_ramp()
+	await climb_away()
+	await burn_to("corrin")
+	say(ui.state.ship["fuel"] > 0.1, "back at the Ring with %s of the tank left" % ui.state.ship["fuel"])
+
+
+## Off the ground and up until there is room to turn for a burn.
+func climb_away() -> void:
+	ui.controls.flight_mode = "Air"
+	hold.fields = {"lift_engines": true, "translate": Vector3(0, 1, 0)}
+	var next := 0
+	var end := Time.get_ticks_msec() + 300_000
+	while float(ui.state.ship.get("height", 0.0)) < 1500.0 and Time.get_ticks_msec() < end:
+		if Time.get_ticks_msec() > next:
+			next = Time.get_ticks_msec() + 10_000
+			note("%s m up, %s m/s, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("speed"), ui.state.ship.get("fuel")])
+		await wait(0.2)
+	hold.fields = {}
+	say(float(ui.state.ship.get("height", 0.0)) >= 1500.0, "climbed to %s m, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("fuel")])
+
+
 ## The same from the air over Vantry, which is a great deal shorter: down on open ground and out on foot.
 func play_open_ground() -> void:
 	await start("Landing at Vantry")
@@ -853,6 +900,19 @@ func out_by_the_ramp() -> void:
 	await wait(2.0)
 	var stands := at(ship())
 	say(stands.x < -25.0 and stands.y < -2.0 and ui.state.person.get("health", 0.0) >= 1.0, "outside at %s from the ship, %s, tip: %s" % [stands, ui.state.place, ui.hud.tips.showing])
+
+
+## And back from the ground to the seat.
+func in_by_the_ramp() -> void:
+	await walk_ship([[-9.9, -9.0], [-1.4, -9.0]])
+	await ship_door("door_cargo", 7.0)
+	await walk_ship([[0.0, -9.0], [0.6, -9.6], [0.6, -11.7]])
+	await ship_door("door_hold")
+	await walk_ship([[-0.4, -13.45], [-1.7, -13.55], [-1.75, -9.6], [0.0, -9.6], [0.0, -13.6]])
+	await ship_door("door_cockpit")
+	await walk_ship([[0.0, -15.3], [-0.78, -16.6]])
+	await use("Take the pilot's seat")
+	say(ui.state.context == "pilot", "back in the seat")
 
 
 ## Down on open ground, with the one key the prompts name.
@@ -986,6 +1046,10 @@ func burn_to(where: String) -> void:
 	await until(func() -> bool: return not ui.state.burn.is_empty(), 5)
 	if not say(not ui.state.burn.is_empty(), "course set"):
 		return
+	await fly_the_burn()
+
+
+func fly_the_burn() -> void:
 	ui.controls.flight_mode = "Travel"
 	ui.controls.panels_open = true
 	ui.controls.gear_down = false

@@ -37,22 +37,29 @@ pub fn plot_burn(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, 
 /// The same for one ship among many. Friends set off together, and without a `lane` for each, any
 /// number of its own, they would all stop at one point in the sky.
 pub fn plot_burn_in(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, lane: u64, tick: Tick) -> Result<(), PlotError> {
+    plot_burn_over(world, ship, spec, to, None, lane, tick)
+}
+
+/// The same to a moon, ending over a spot of its ground that is given in the moon's own frame.
+pub fn plot_burn_over(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, spot: Option<DVec3>, lane: u64, tick: Tick) -> Result<(), PlotError> {
     let still = Velocity::default();
     let place = world.body(to).filter(|b| b.id != body::TAMBER).ok_or(PlotError::TooClose)?;
     let (here, vel) = world.change_frame(&ship.pose, &ship.vel, FrameId::System, tick).ok_or(PlotError::TooClose)?;
     // What a ship must not burn through.
     let solid = |id: u16| world.body(id).map_or(0.0, |b| b.radius + b.air.map_or(0.0, |a| a.top));
     // A town means the moon it stands on.
-    let spot = world.body_pose(to, tick).pos;
-    let under = world.nearest_body(spot, tick).filter(|m| spot.distance(world.body_pose(*m, tick).pos) < solid(*m));
+    let town = world.body_pose(to, tick).pos;
+    let under = world.nearest_body(town, tick).filter(|m| town.distance(world.body_pose(*m, tick).pos) < solid(*m));
     let moon = under.and_then(|m| world.body(m)).unwrap_or(place);
     let away = here.pos.distance(world.body_pose(moon.id, tick).pos);
     let arrive = Tick(tick.0 + (duration(away, spec.drive.speed) * f64::from(TICK_HZ)) as u64);
     let centre = world.body_pose(moon.id, arrive).pos;
     let back = (here.pos - centre).normalize_or(DVec3::Y);
     let (mut way, mut reach) = (back, solid(moon.id) + ABOVE_AIR);
-    if moon.id != place.id {
-        let over = (world.body_pose(place.id, arrive).pos - centre).normalize_or(back);
+    let spot = spot.map(|p| world.body_pose(moon.id, arrive).rot * p);
+    let town = (moon.id != place.id).then(|| world.body_pose(place.id, arrive).pos - centre);
+    if let Some(over) = spot.or(town) {
+        let over = over.normalize_or(back);
         let angle = back.angle_between(over);
         let held = angle.min(ROUND.to_radians());
         way = DQuat::from_axis_angle(back.cross(over).normalize_or(back.any_orthonormal_vector()), held) * back;
@@ -137,6 +144,24 @@ mod tests {
             burn(&world, &mut s, &mut tick);
             assert_eq!(s.pose.frame, FrameId::Body(body::CORRIN), "hour {hour}");
             assert!((s.pose.pos.length() - OFF_STATION).abs() < 100.0);
+        }
+    }
+
+    #[test]
+    fn a_burn_over_a_spot_of_ground_ends_there_however_far_the_moon_turns() {
+        let world = World::tamber();
+        let radius = world.body(body::ORU).unwrap().radius;
+        for hour in 0..5 {
+            let mut tick = Tick(hour * 9_000 * 30 / 5);
+            let mut s = leaving_corrin(&world);
+            plot_burn_over(&world, &mut s, &ShipSpec::tern(), body::ORU, Some(DVec3::X), 0, tick).unwrap();
+            burn(&world, &mut s, &mut tick);
+            let off = s.pose.pos.angle_between(DVec3::X);
+            let back = s.pose.pos.length();
+            println!("hour {hour}: {:.0} km off", off * radius / 1000.0);
+            assert!(back < radius + 1.0e5);
+            // The far side cannot be reached in one go, so then it only comes nearer.
+            assert!(off < 0.6, "hour {hour}: {off}");
         }
     }
 

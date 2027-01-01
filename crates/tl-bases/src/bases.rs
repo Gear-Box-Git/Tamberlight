@@ -537,6 +537,9 @@ impl Bases {
         if turn > 3 || !self.sane(at) {
             return Err(BaseError::OffPlot);
         }
+        if spec.later {
+            return Err(BaseError::Unknown);
+        }
         if b.modules.values().filter(|m| m.kind == kind).count() >= spec.most {
             return Err(BaseError::TooMany);
         }

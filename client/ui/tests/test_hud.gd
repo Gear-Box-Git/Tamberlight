@@ -332,6 +332,10 @@ func test_flying_shows_the_next_key() -> void:
 	same(next.call(), ["autoland"], "landing on open ground")
 	c.autoland = false
 	same(next.call(), ["autoland"], "over a moon with no pad")
+	same(UiFlightHints.of(s, c)[0]["text"], "Land on open ground", "anywhere")
+	s.landing["base"] = "Dust & Tea"
+	same(UiFlightHints.of(s, c)[0]["text"], "Land at Dust & Tea", "or at a base of your own")
+	s.landing.erase("base")
 	s.ship["climb"] = 40.0
 	same(next.call(), [], "not on the way up")
 	for id in ["lift_engines", "push_up", "push_forward", "gear", "panels", "flight_mode", "throttle_up", "autoland"]:

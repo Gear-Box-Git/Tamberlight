@@ -22,8 +22,9 @@ const KEY_CLOCK: &str = "clock";
 const KEY_SECRET: &str = "secret";
 pub const KIND_NAME: &str = "making_name";
 
-/// Crates this near can be emptied, and a ship this near filled, metres. Dock hands or drones carry them.
-const REACH: f64 = 120.0;
+/// Crates this near can be emptied, and a ship this near filled, metres. Dock hands or drones carry them. From one end of
+/// a base to a ship beside the other.
+const REACH: f64 = 200.0;
 /// Kilograms of material one person can keep at a port's workshop.
 const DRAWER: i64 = 20_000;
 /// Crates in one request.
@@ -202,9 +203,11 @@ impl Making {
     pub fn take_moved(&mut self) -> Vec<Notice> {
         std::mem::take(&mut self.moved)
     }
-    /// The first thing someone hears on joining.
-    pub fn hello(&self) -> MakeNews {
-        MakeNews::Open { bases: self.homes.is_some() }
+    /// The first things someone hears on joining: what is open, and where their bases are.
+    pub fn hello(&self, who: AccountId, tick: Tick) -> Vec<MakeNews> {
+        let mut out = vec![MakeNews::Open { bases: self.homes.is_some() }];
+        out.extend(self.homes.as_ref().map(|h| MakeNews::Bases(h.cards(who, self.clock.now(tick)))));
+        out
     }
 
     fn moment<'a>(&self, world: &'a World, tick: Tick) -> Moment<'a> {
@@ -237,7 +240,7 @@ impl Making {
     /// True for asks that can add to the save, which are limited to so many a minute.
     pub fn saves(ask: &MakeAsk) -> bool {
         use MakeAsk as A;
-        !matches!(ask, A::Bench | A::Mine | A::Base | A::Ground | A::Survey { .. })
+        !matches!(ask, A::Bench | A::Mine | A::Base | A::Ground | A::Survey { .. } | A::Course { .. })
     }
 
     #[allow(clippy::too_many_arguments)]

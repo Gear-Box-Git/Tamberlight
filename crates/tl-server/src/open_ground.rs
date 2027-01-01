@@ -1,8 +1,10 @@
 //! "Land for me" away from any port. A pilot over a moon who has no pad from a tower gets level
-//! ground below the ship, and the autopilot flies there as it would to a pad.
+//! ground below the ship, and the autopilot flies there as it would to a pad. Near a base of their own, or on
+//! the way to one, that is its landing pad, or else level ground beside it.
 
 use super::*;
 use tl_flight::{auto, LandingTarget};
+use tl_sim::base::HOME_REACH;
 
 /// How far to look for level ground, metres, and how much further when there is none.
 const LOOK: [f64; 2] = [3_000.0, 12_000.0];
@@ -15,8 +17,17 @@ const LEVEL: f64 = 1.5;
 const ROUGH: f64 = 4.0;
 /// Kept from ports and outposts, metres. A little more than a base must be, so that one can be built here.
 const PORTS: f64 = 3_300.0;
-/// Kept from the buildings of a base, on top of the length of the ship, metres.
-const BASES: f64 = 60.0;
+/// Kept from the middle of each plot of a base, on top of half the ship, metres: its corners are 57 off.
+const BASES: f64 = 66.0;
+/// How far from a base to look for level ground, metres, before looking as anywhere else. Drones and people
+/// carry from a ship this near.
+const BESIDE_HOME: f64 = 105.0;
+/// No ship longer than this sets down on a base's pad, metres.
+const PAD: f64 = 45.0;
+/// A ship this near the middle of a pad is on it, metres.
+const ON_PAD: f64 = 14.0;
+/// Share of a tank that must be missing before a base fills it up.
+const WORTH: f64 = 0.02;
 /// A glide without engines needs a long run of smooth ground. How far to look for it, metres.
 const GLIDE: f64 = 4_000.0;
 
@@ -37,6 +48,9 @@ impl<S: Storage> Game<S> {
             }
             let found = if wanted { self.open_ground(id) } else { None };
             let Some(s) = self.ships.get_mut(&id) else { continue };
+            if s.state.is_down() {
+                s.bound = None; // arrived
+            }
             match found {
                 Some((pad, frame)) => {
                     give_pad(&self.world, &mut s.state, pad, frame, self.tick);
@@ -61,18 +75,44 @@ impl<S: Storage> Game<S> {
 
         let ports = self.world.bodies().iter().filter_map(|b| self.world.anchor(b.id)).filter(|a| a.frame == frame).map(|a| (a.pos, PORTS));
         let own = long(&self.ships[&id]);
-        let bases = self.doors.1.iter().filter(|b| b.built.pose.frame == frame).map(|b| (b.built.pose.pos, BASES + own));
+        let homes = self.making.as_ref().and_then(|m| m.homes());
+        let bases = homes.iter().flat_map(|h| h.plots(moon)).map(|at| (at, BASES + own * 0.5));
         // Others standing here, and where they are about to.
         let ships = self.ships.iter().filter(|(other, s)| **other != id && s.state.pose.frame == frame).flat_map(|(_, s)| {
             let gap = own + long(s);
             [Some(s.state.pose.pos), s.state.landing.map(|l| l.pos)].into_iter().flatten().map(move |p| (p, gap))
         });
-        let ports: Vec<Kept> = ports.collect();
-        let kept: Vec<Kept> = ports.iter().copied().chain(bases).chain(ships).collect();
+        let (ports, ships): (Vec<Kept>, Vec<Kept>) = (ports.collect(), ships.collect());
+        let kept: Vec<Kept> = ports.iter().copied().chain(bases).chain(ships.iter().copied()).collect();
+        let powered = !s.faults.engines_dead && s.fuel > 0.0;
+        let pilot = self.ships[&id].pilot.filter(|_| powered);
+        let home = pilot.zip(homes).and_then(|(who, h)| {
+            let over = here.pos.normalize();
+            let far = |b: &tl_bases::Base| over.angle_between(b.spot.turn() * DVec3::Y) * radius;
+            let mut all: Vec<_> = h.homes_of(who, moon).map(|(base, b)| (self.ships[&id].bound != Some(base), far(b), b)).filter(|(other, far, _)| !other || *far < HOME_REACH).collect();
+            all.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            all.first().map(|(_, _, b)| (h, *b))
+        });
+        let with_room = |mut pad: LandingTarget| {
+            let bottom = pad.pos.length() - radius;
+            pad.clearance = auto::clearance(&pad, |at| land(at) - bottom);
+            Some((pad, frame))
+        };
+        if let Some((h, b)) = home {
+            let free = |at: DVec3| !ships.iter().any(|(s, _)| s.distance(at) < PAD);
+            if let Some((at, nose, _)) = h.pads(b).into_iter().find(|p| own <= PAD && free(p.0)) {
+                return with_room(LandingTarget::open(at, at.normalize(), nose));
+            }
+            let middle = b.spot.turn() * DVec3::Y * radius;
+            let spot = level_ground(middle, &[BESIDE_HOME + own * 0.5, LOOK[0]], &kept, land);
+            let up = spot.normalize();
+            // Nose away from the buildings, to leave without flying over them.
+            let nose = (spot - middle).reject_from_normalized(up).normalize_or(up.any_orthonormal_vector());
+            return with_room(LandingTarget::open(up * (radius + land(spot)), up, nose));
+        }
 
         // A fast ship needs room to stop, so look ahead of it.
         let level = vel.linear.reject_from_normalized(up);
-        let powered = !s.faults.engines_dead && s.fuel > 0.0;
         let ahead = if powered { level * level.length() / 10.0 } else { level * 20.0 };
         let mut near = (here.pos.normalize() * radius + ahead.clamp_length_max(60_000.0)).normalize() * radius;
         let reach = if powered { LOOK[0] } else { GLIDE };
@@ -84,28 +124,54 @@ impl<S: Storage> Game<S> {
                 near = (port + away * (apart + reach)).normalize() * radius;
             }
         }
-        let mut pad = if powered {
-            let spot = level_ground(near, &kept, land);
+        with_room(if powered {
+            let spot = level_ground(near, &LOOK, &kept, land);
             let up = spot.normalize();
             let nose = here.forward().reject_from_normalized(up).normalize_or(up.any_orthonormal_vector());
             LandingTarget::open(up * (radius + land(spot)), up, nose)
         } else {
             auto::smoothest(near.normalize() * (radius + land(near)), GLIDE, land)
-        };
-        let bottom = pad.pos.length() - radius;
-        pad.clearance = auto::clearance(&pad, |at| land(at) - bottom);
-        Some((pad, frame))
+        })
+    }
+
+    /// Once a second: a ship that stands on a base's pad is filled up from the base's store.
+    pub(super) fn fill_on_pads(&mut self) {
+        let Some(homes) = self.making.as_ref().and_then(|m| m.homes()) else { return };
+        let mut due = vec![];
+        for (id, s) in &self.ships {
+            let empty = 1.0 - s.state.fuel / self.specs[&s.model].fuel_capacity;
+            let (FrameId::Body(moon), Some(who)) = (s.state.pose.frame, s.pilot) else { continue };
+            if s.lent || empty < WORTH || !s.state.on_ground() {
+                continue;
+            }
+            let on = |b: &tl_bases::Base| homes.pads(b).iter().any(|(at, _, fills)| *fills && at.distance(s.state.pose.pos) < ON_PAD);
+            due.extend(homes.homes_of(who, moon).find(|(_, b)| on(b)).map(|(base, _)| (*id, who, base, empty)));
+        }
+        for (id, who, base, empty) in due {
+            let now = self.making.as_ref().map_or(0, |m| m.minute(self.tick));
+            let Some((kg, share)) = self.making.as_ref().and_then(|m| m.pad_fuel(&self.jobs, now, who, base, empty)) else { continue };
+            let Some(s) = self.ships.get_mut(&id) else { continue };
+            let (had, tank) = (s.state.fuel, self.specs[&s.model].fuel_capacity);
+            s.state.fuel = (had + share * tank).min(tank);
+            let record = self.ship_record(&self.ships[&id]);
+            if let Some(Err(e)) = self.with_making(|m, jobs, _, _, _| m.fill_ship(jobs, now, who, base, kg, record)) {
+                if let Some(s) = self.ships.get_mut(&id) {
+                    s.state.fuel = had;
+                }
+                log("filling up at a base", e);
+            }
+        }
     }
 }
 
 /// The nearest level ground to a place on a moon, or the most level there is. `land` is the height of
 /// the ground at a position.
-fn level_ground(near: DVec3, kept: &[Kept], land: impl Fn(DVec3) -> f64) -> DVec3 {
+fn level_ground(near: DVec3, look: &[f64], kept: &[Kept], land: impl Fn(DVec3) -> f64) -> DVec3 {
     let mut best = (f64::INFINITY, near);
-    for reach in LOOK {
+    for reach in look {
         for i in 0..TRIES {
             // An even spread, from the middle outwards.
-            let spot = beside(near, reach * (i as f64 / TRIES as f64).sqrt(), i as f64 * 2.399_963);
+            let spot = beside(near, *reach * (i as f64 / TRIES as f64).sqrt(), i as f64 * 2.399_963);
             let here = land(spot);
             let real = spot.normalize() * (near.length() + here);
             if kept.iter().any(|(at, apart)| at.distance_squared(real) < apart * apart) {
@@ -152,10 +218,10 @@ mod tests {
         let near = DVec3::Y * 200_000.0;
         // A steep hillside to the east of a line 500 m away, and level to the west of it.
         let land = |at: DVec3| (at.x + 500.0).max(0.0) * 0.5;
-        let spot = level_ground(near, &[], land);
+        let spot = level_ground(near, &LOOK, &[], land);
         assert!(spot.x < -500.0 - ROOM * 0.8 && spot.distance(near) < 800.0, "{spot}");
         let kept = [(spot, 400.0)];
-        let other = level_ground(near, &kept, land);
+        let other = level_ground(near, &LOOK, &kept, land);
         assert!(other.x < -500.0 && other.distance(spot) >= 399.0, "{other}");
     }
 
@@ -163,6 +229,6 @@ mod tests {
     fn takes_the_best_there_is_on_broken_ground() {
         let near = DVec3::Y * 200_000.0;
         let land = |at: DVec3| (at.x * 0.01).sin() * 60.0;
-        assert!(level_ground(near, &[], land).is_finite());
+        assert!(level_ground(near, &LOOK, &[], land).is_finite());
     }
 }

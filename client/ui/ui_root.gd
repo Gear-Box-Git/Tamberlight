@@ -238,10 +238,11 @@ func _to_open_ground() -> void:
 	controls.flight_mode = "Air"
 	controls.panels_open = false
 	var fuel: Variant = state.ship.get("fuel")
+	var where: String = "at %s" % state.landing["base"] if state.landing.has("base") else "on open ground"
 	if fuel != null and fuel < LANDING_FUEL and float(state.landing.get("height", state.ship.get("height", 0.0))) > HIGH:
-		state.notice.emit("Landing on open ground. The fuel may not last from this high", "danger")
+		state.notice.emit("Landing %s. The fuel may not last from this high" % where, "danger")
 	else:
-		state.notice.emit("Landing on open ground. For a port, ask its tower (%s)" % UiBindings.shared().glyph("tower", controls.device), "")
+		state.notice.emit("Landing %s. For a port, ask its tower (%s)" % [where, UiBindings.shared().glyph("tower", controls.device)], "")
 
 
 ## The levers are where they were in the air, and would take a ship that was set down off again.
