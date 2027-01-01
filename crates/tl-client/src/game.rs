@@ -801,6 +801,12 @@ impl Game {
         self.show_marks(seat.unwrap_or(me.id), &mut v);
         self.damping.borrow().mark(&self.view, &mut v);
         let job = self.jobs.bound_for().and_then(|key| nav::port(&self.view, key));
+        // A step at the other port comes first, wherever the job itself goes.
+        let elsewhere = self.jobs.done_at().and_then(|key| nav::port(&self.view, key)).filter(|b| nav::is_abroad(&self.view, me.id, *b));
+        if let Some(name) = elsewhere.and_then(|b| self.view.name(b)) {
+            Jobs::first_fly_to(name, &mut v);
+        }
+        let job = elsewhere.or(job);
         nav::mark_the_way(&self.view, seat.unwrap_or(me.id), self.chosen, job, &mut v);
         v["destination"] = self.chosen.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
         v["mine"] = self.mine.show(&self.view, me.id).unwrap_or_else(|| json!({}));

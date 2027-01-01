@@ -73,10 +73,10 @@
     "repair_the_far_pad": [
         (step: 0, by: Tool(Patch), near: Vantry, at: (7.0, 0.3, 161.5), radius: 4.0, seconds: 8.0, look: Steam),
         (step: 0, by: Tool(Patch), near: Vantry, at: (-8.0, 0.3, 130.0), radius: 4.0, seconds: 8.0, look: Steam),
-        (step: 0, by: Tool(Patch), near: Vantry, at: (12.0, 0.3, 66.0), radius: 4.0, seconds: 8.0, look: Steam),
+        (step: 0, by: Tool(Patch), near: Vantry, at: (15.0, 0.3, 128.0), radius: 4.0, seconds: 8.0, look: Steam),
         (step: 1, by: Tool(Scan), near: Vantry, at: (7.0, 0.3, 161.5), radius: 4.0, seconds: 3.0),
         (step: 1, by: Tool(Scan), near: Vantry, at: (-8.0, 0.3, 130.0), radius: 4.0, seconds: 3.0),
-        (step: 1, by: Tool(Scan), near: Vantry, at: (12.0, 0.3, 66.0), radius: 4.0, seconds: 3.0),
+        (step: 1, by: Tool(Scan), near: Vantry, at: (15.0, 0.3, 128.0), radius: 4.0, seconds: 3.0),
     ],
     "surveying_tracks_and_dust": [
         (step: 0, by: Tool(Scan), near: Vantry, at: (27.0, 0.2, 5.0), radius: 4.0, seconds: 3.0),
@@ -98,12 +98,14 @@
         (step: 2, by: Ship, near: Vantry, at: (0.0, 4000.0, -600.0), radius: 150.0, seconds: 10.0, counts: 200),
         (step: 2, by: Ship, near: Vantry, at: (800.0, 4300.0, -1000.0), radius: 150.0, seconds: 10.0, counts: 200),
         (step: 2, by: Ship, near: Vantry, at: (1500.0, 4000.0, -1500.0), radius: 150.0, seconds: 10.0, counts: 200),
+        (step: 5, by: Landed, near: Corrin, at: (0.0, 60.0, 0.0), radius: 1.0, seconds: 5.0, counts: 600),
     ],
     "fuel_skimming_thin_and_clean": [
         (step: 2, by: Ship, near: Vantry, at: (0.0, 8000.0, -900.0), radius: 120.0, seconds: 12.0, counts: 250),
         (step: 2, by: Ship, near: Vantry, at: (-900.0, 8300.0, -1300.0), radius: 120.0, seconds: 12.0, counts: 250),
         (step: 2, by: Ship, near: Vantry, at: (-1800.0, 8600.0, -1000.0), radius: 120.0, seconds: 12.0, counts: 250),
         (step: 2, by: Ship, near: Vantry, at: (-2400.0, 8300.0, -300.0), radius: 120.0, seconds: 12.0, counts: 250),
+        (step: 5, by: Landed, near: Corrin, at: (0.0, 60.0, 0.0), radius: 1.0, seconds: 5.0, counts: 1000),
     ],
     "medical_too_much_sun": [
         (step: 0, by: Tool(Scan), near: Vantry, at: (27.5, 0.0, -8.0), radius: 4.0, seconds: 2.0, look: Person),

@@ -8,7 +8,7 @@
 #![enable(implicit_some)]
 {
     "noodles": (
-        way: "Walk up the street from the port at Vantry. Oda's cart is on the right, and Sefa is sitting just past it.",
+        way: "Walk up the street from the port at Vantry. Oda's cart is on the right, and Sefa is waiting just past it.",
         spot: (near: Place("vantry"), at: (49.4, 0.3, -0.9), yaw: 180.0),
         people: [
             (who: "oda", spot: (near: Place("vantry"), at: (47.0, 0.3, 2.12), yaw: 0.0)),
@@ -60,11 +60,11 @@
         tasks: [
             (text: "Sweep the far echo", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (-1800.0, 350.0, -5600.0)), radius: 150.0,
                 found: "Cold right through. A slab of ice as big as a bus, turning slowly."),
-            (text: "Hold beside the warm echo and scan it", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (1500.0, -250.0, -4200.0)), radius: 60.0, seconds: 8.0,
+            (text: "Hold beside the warm echo while your ship reads it", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (1500.0, -250.0, -4200.0)), radius: 60.0, seconds: 8.0,
                 found: "Log buoy, 05:10, still warm. A woman reads out a heading, then tells somebody to put the kettle on."),
             (text: "Sweep the next echo on her heading", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (2700.0, 260.0, -2700.0)), radius: 150.0,
                 found: "Cold again. A lost cargo net with two drums in it. There is a scrape of fresh paint on one drum."),
-            (text: "Hold beside the second buoy and scan it", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (900.0, 140.0, -1500.0)), radius: 60.0, seconds: 8.0,
+            (text: "Hold beside the second buoy while your ship reads it", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (900.0, 140.0, -1500.0)), radius: 60.0, seconds: 8.0,
                 found: "Log buoy, 06:10. The heading is steady and points at The Lost Drum. There is no buoy for 07:10."),
         ],
     ),
@@ -92,7 +92,7 @@
         ],
     ),
     "desk": (
-        way: "Magda Roake does business behind the junk at False Bottom, a station in Ondra's rings.",
+        way: "Magda Roake does business outside the junk shop at False Bottom, a station in Ondra's rings.",
         spot: (near: Place("false_bottom"), at: (4.2, 0.0, -11.0), yaw: 163.0),
         people: [
             (who: "magda", spot: (near: Place("false_bottom"), at: (3.4, 0.0, -8.4), yaw: -17.0)),

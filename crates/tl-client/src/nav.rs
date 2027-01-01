@@ -35,6 +35,9 @@ struct Told {
     fresh: bool,
 }
 
+/// The gates, markers and ships of jobs are all nearer to their port than this, metres.
+const ABROAD: f64 = 60_000.0;
+
 /// Nobody walks further than this from the middle of a town or station, metres.
 const ON_FOOT: f64 = 2_000.0;
 
@@ -230,6 +233,12 @@ pub fn place(view: &View, body: u16) -> Option<Value> {
 pub fn is_far(view: &View, subject: EntityId, body: u16) -> bool {
     let away = view.pose(subject).and_then(|p| view.seen_from(p, FrameId::Body(body))).map(|p| p.pos.length());
     away.is_some_and(|d| d > ON_FOOT)
+}
+
+/// Whether a place is further off than anything its jobs do around it, so that the next step is the flight there.
+pub fn is_abroad(view: &View, subject: EntityId, body: u16) -> bool {
+    let away = view.pose(subject).and_then(|p| view.seen_from(p, FrameId::Body(body))).map(|p| p.pos.length());
+    away.is_some_and(|d| d > ABROAD)
 }
 
 /// Every town, outpost and station there is, for the map.
