@@ -1350,7 +1350,7 @@ impl Fight {
             }
             let mut me = |e| say.push(Say::Me(*who, GameEvent::Fight(e)));
             if std::mem::take(&mut f.untold) {
-                me(FightEvent::Kit(f.kit.card(cat, f.in_hand)));
+                me(FightEvent::Kit(Box::new(f.kit.card(cat, f.in_hand))));
             }
             let left = if let Life::Down { left } = f.body.life { Some(left as f32) } else { None };
             let s = f.body.symptoms(body);

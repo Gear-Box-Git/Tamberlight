@@ -432,7 +432,7 @@ pub struct RecordCard {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum FightEvent {
     // About the player themselves.
-    Kit(KitCard),
+    Kit(Box<KitCard>),
     Hands(Hands),
     /// Injuries beyond `PersonOwn::limbs`. `left` is how long someone down still has, in seconds.
     Hurt { bleeding: [bool; 6], blood: f32, blur: f32, can_run: bool, left: Option<f32> },

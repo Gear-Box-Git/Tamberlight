@@ -32,7 +32,8 @@ pub(super) struct Shift {
     pub onto: Option<u8>,
 }
 
-/// What is between two places.
+/// What is between two places. Never more than a few at once, so their size does not matter.
+#[allow(clippy::large_enum_variant)]
 enum Load {
     Gear(Stored),
     Magazine(Magazine),
