@@ -761,7 +761,8 @@ func play_combat() -> void:
 	root.add_child(gunner)
 	var end := Time.get_ticks_msec() + 720_000
 	var next := 0
-	while Time.get_ticks_msec() < end and gunner.killed == 0 and ui.state.combat.get("hull", 1.0) > 0.0 and ui.state.combat.get("status") != "Disabled":
+	var fled := func() -> bool: return heard.any(func(t: String) -> bool: return "for seeing her off" in t)
+	while Time.get_ticks_msec() < end and gunner.killed == 0 and not fled.call() and ui.state.combat.get("hull", 1.0) > 0.0 and ui.state.combat.get("status") != "Disabled":
 		if Time.get_ticks_msec() > next:
 			next = Time.get_ticks_msec() + 15_000
 			var s: Dictionary = ui.state.combat
@@ -770,7 +771,7 @@ func play_combat() -> void:
 		await wait(0.2)
 	hold.fields = {}
 	gunner.stop()
-	say(gunner.killed > 0 or ui.state.combat.get("status") != "Working", "the fight has an end: %d beaten, own hull %s" % [gunner.killed, ui.state.combat.get("hull")])
+	say(gunner.killed > 0 or fled.call() or ui.state.combat.get("status") != "Working", "the fight has an end: %d beaten, seen off %s, own hull %s" % [gunner.killed, fled.call(), ui.state.combat.get("hull")])
 	if gunner.killed > 0: # and now for how a lost fight ends
 		await until(func() -> bool: return ui.state.combat.get("status") != "Working", 60)
 	await wait(15.0)
