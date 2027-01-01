@@ -122,16 +122,22 @@ func _run() -> void:
 		if e["name"] == "cargo_ramp":
 			var foot: Vector3 = tern.global_transform * e["pos"]
 			expect(offer(hands, me, -1, foot - Vector3(1, 0, 0), foot), ["Open the door"])
-	# A ship without one opens from the foot of its steps.
+	# The Wren's is beside her steps. A ship without a button opens from the foot of them.
 	var wren := ShipModel.create("wren")
 	wren.position = Vector3(2000, 50, 0)
 	all.add_child(wren)
 	all.ships[4] = wren
 	await process_frame
+	var wren_door: Dictionary = wren.data.door("door_entry")
+	var wren_button: Vector3 = wren.global_transform * Vector3(wren_door["buttons"][0])
+	expect(offer(hands, me, -1, Vector3(wren_button.x + 1.2, wren.position.y + wren.data.ground, wren_button.z), wren_button), ["Open the door"])
+	var had: Array = wren_door["buttons"]
+	wren_door["buttons"] = []
 	var foot: Vector3 = wren.global_transform * wren.data.raw["entries"][0]["pos"]
 	expect(offer(hands, me, -1, foot + Vector3(0.5, 0, 0), foot), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 4, "point": "door_entry"})
 	expect(offer(hands, me, 4, foot + Vector3(0.5, 0, 0), foot), [])
+	wren_door["buttons"] = had
 
 	# In space the door waits for the air, and says so. The hold is only emptied when asked twice.
 	var now := Time.get_ticks_msec() / 1000.0
