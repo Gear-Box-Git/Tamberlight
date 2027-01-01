@@ -105,7 +105,7 @@ def arms(p):
 
     D.wall(m, 17.15, Z - 3.8, 0, store)
     p.own_mesh("store_screen", m, far=45, shadow=False)
-    s.use("term_surgery", "terminal", 0.5, 1.1, 1.4, label="Surgery").use("term_shop", "terminal", 5.15, -2.65, 1.4, label="Medicine store")
+    s.use("term_surgery", "terminal", 0.5, 1.1, 1.4, label="Surgery").use("term_shop", "terminal", 4.9, -2.65, 1.0, label="Medicine store")
     q = room(p, "staff", 0, Z + 10, 8, 8, "navy", [("-z", *entry(0, *WIDE)), ("-x", -2, 2, 1.0, 2.3, "glass"), ("+x", -2, 2, 1.0, 2.3, "glass")], lining="timber_pale")
     door(p, "door_staff", 0, Z + 6, 180)
     q.put("sk_bunk", -2.6, 3.8, 180).put("sk_bunk", 2.6, 3.8, 180).put("sk_kitchenette", 0, 3.8, 180).put("sk_table", 1.8, -0.4).put("sk_stool", 1.1, -0.4)

@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import I3, _rgb, rx, ry, rz
+from ..kit.mesh import _rgb, rx, ry, rz
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import P
@@ -301,4 +301,3 @@ def lamp(w, x, y, number=None):
         w.text("plastic", str(number), 0.09, (x + 0.27, y - 0.045, 0.022), depth=0.003, color="#26282A")
 
 
-__all__ = ["I3", "wall"]
