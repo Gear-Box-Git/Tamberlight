@@ -20,6 +20,12 @@ class Things:
 	var unseen := {}
 
 
+## Stands in for the scene that has the people about.
+class Passing extends Node3D:
+	var all := []
+	func people() -> Array: return all
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -55,7 +61,17 @@ func _run() -> void:
 	expect(offer(hands, me.merged({"marks": [notice]}), -1, door + Vector3(0, 0, 1), door), ["Read the notice"])
 	expect(hands.press(me, -1, use), {"type": "Story", "value": "Look"})
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
+	# Nor does somebody passing by take the door's place, with full hands or not. Once it is open they can be talked to.
+	var passing := Passing.new()
+	hands.scene = passing
+	passing.all = [{"at": door + Vector3(0.2, 0, 0.4), "name": "Petra Kaplan", "resident": 12}]
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
+	var full := me.merged({"person": {"carrying": 3, "stance": "Stand"}}, true)
+	expect(offer(hands, full, -1, door + Vector3(0, 0, 1), door), ["Put down", "Open the door"])
 	vantry.set_point("door_clinic", 1.0, 0.0)
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Talk to Petra Kaplan"])
+	hands.scene = null
+	passing.free()
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door + Vector3(0, 0, 9)), [])
 

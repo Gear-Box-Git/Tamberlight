@@ -492,6 +492,7 @@ func _led(done: Callable, what: String) -> bool:
 	var end := Time.get_ticks_msec() + 150_000
 	var last := Vector3.INF
 	var stood := 0.0
+	var told := 0
 	while not done.call() and Time.get_ticks_msec() < end:
 		var m := _marker()
 		var feet: Vector3 = game.transform_of(me()).origin
@@ -501,6 +502,9 @@ func _led(done: Callable, what: String) -> bool:
 			look_at(m["position"])
 			key("foot_forward", true)
 		await wait(0.05)
+		if Time.get_ticks_msec() > told: # where they have got to, for a walk that does not arrive
+			told = Time.get_ticks_msec() + 10_000
+			note("at %s, marker at %s, %s m off, %s" % [feet, m.get("position"), m.get("distance"), m.get("note", "")])
 		stood = stood + 0.05 if feet.distance_to(last) < 0.03 else 0.0
 		last = feet
 		# Doors that do not open by themselves, lifts, and the crate that lies a little lower than the eye.
@@ -519,6 +523,7 @@ func _led(done: Callable, what: String) -> bool:
 	key("foot_forward", false)
 	if not done.call():
 		note("at %s in the ship, aboard %s" % [at(ship()), game.ship_of(me()) >= 0])
+		await picture("not_there")
 	return say(done.call(), "%s. Marker %s, offered %s" % [what, _marker(), words()])
 
 
