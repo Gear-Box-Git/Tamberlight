@@ -706,7 +706,10 @@ impl<S: Storage> Game<S> {
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
                 self.tales = Some(Tales::open(&mut self.jobs, data, &self.world)?);
-                self.residents = Some(Residents::open(&mut self.jobs, data, self.now)?);
+            }
+            Preview::Life => {
+                let data = self.data.as_ref().ok_or("the residents are missing")?;
+                self.residents = Some(Residents::open(&mut self.jobs, data, self.tick, self.now)?);
             }
             Preview::Animals => {
                 let data = self.data.as_ref().ok_or("the animals are missing")?;
