@@ -73,6 +73,18 @@ const ALL: Array[Dictionary] = [
 		"then": "Shells drop as they fly, so aim above them: the marks under the crosshair show how much. They burst behind cover, so shoot past what the robbers hide behind."},
 	{"title": "Foot combat and the law", "about": "In the street at Vantry, with guards, townsfolk and a clinic.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"]],
 		"then": "T takes out a gun. Shoot at somebody and see who minds. Start this again to be healed, let out and forgiven."},
+	{"title": "Stopped by a guard", "about": "In the street at Vantry. A guard has seen something you should not have.", "needs": "fight",
+		"asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"], ["law", "Stopped"]],
+		"then": "Pay, talk your way out, let them search or run for it: 1 to 4. Talking works about one time in three here, and running makes every guard come after you."},
+	{"title": "Wanted for murder", "about": "In the hangar at Corrin with a price on your head, and guards on their way up.", "needs": "fight",
+		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["money", 50000], ["foot", "corrin_hangar/hangar"], ["law", "Wanted"]],
+		"then": "Two guards step out of the lift within a minute. Fight, hide, give yourself up and go to the mine, or pay the fine on your Law page."},
+	{"title": "On shift as a marshal", "about": "A captain's badge, and a killing reported 60 metres up the street at Vantry.", "needs": "fight",
+		"asks": [["mend"], ["foot", "vantry/npc_street_1"], ["law", "Marshal"]],
+		"then": "Follow the mark to the call. The Law page on your wrist shows your rank and who is wanted. Stopping people takes other players, so that part cannot be tried alone."},
+	{"title": "A town in Lockdown", "about": "Vantry after a day of killings: heavy guards, more patrols and a tax of 10%.", "needs": "fight",
+		"asks": [["mend"], ["money", 50000], ["foot", "vantry/term_port"], ["law", "Lockdown"]],
+		"then": "Walk the port and the street. Look at the prices at the port desk, and at how many guards there are now. Start anything else here and it is calm again."},
 	{"title": "The prison mine", "about": "Your first day of a sentence in the mine under Hale.", "needs": "fight",
 		"asks": [["mend"], ["jail", "cell_1"]],
 		"then": "Dig ore at a seam south of the street, then weigh it in at the gate in the hall. Mending and cooking take time off too. Start anything else in this menu and you are free."},
@@ -189,6 +201,7 @@ static func ask(a: Array) -> Dictionary:
 		"scar": value = "Scar"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
+		"law": value = {"type": "Law", "value": a[1]}
 		"upright": value = "Upright"
 		"empty": value = "EmptyHold"
 		"money": value = {"type": "Money", "amount": a[1]}

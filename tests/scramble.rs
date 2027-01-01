@@ -241,7 +241,8 @@ impl Den {
         let key = format!("{what} at {:.0}", at);
         let p = &self.players[i];
         let tail = p.story[p.story.len().saturating_sub(5)..].join("; ");
-        self.faults.entry(key).or_insert((0, format!("{at:.2} {more} <- {tail}"))).0 += 1;
+        let others: Vec<_> = (0..PLAYERS).filter(|n| *n != i).filter_map(|n| self.foot(n)).filter_map(|o| self.local(o.frame, o.pos)).filter(|o| o.distance(at) < 2.0).map(|o| format!("{o:.2}")).collect();
+        self.faults.entry(key).or_insert((0, format!("{at:.2} {more}, others at {others:?} <- {tail}"))).0 += 1;
     }
     fn ask(&mut self, i: usize, a: Action) -> bool {
         self.seq += 1;
@@ -390,9 +391,10 @@ impl Den {
         if let Some((frame, before)) = was.filter(|_| self.players[i].asked > 3) {
             let gone = before.distance(at);
             let hit = self.walls.between(before + waist, at + waist).map(|b| format!("the box at {:.2}, half {:.2}, from {before:.2}", b.at, b.half));
-            // Whoever is wedged in a narrow gap is set free beside it, up to two metres off, and
+            // Whoever is wedged in a narrow gap is set free beside it, up to a metre off, and
             // whoever falls into Vantry's canyon is brought back up.
-            if here && frame == f.frame && (2.2..40.0).contains(&gone) {
+            // Corrin's hall turns, so whoever rides up to it goes round its hangar all the while.
+            if here && frame == f.frame && (aboard || frame == self.pose.frame) && (1.4..40.0).contains(&(gone - f.vel.length() * TICK_DT)) {
                 self.fault(i, "MOVED", at, &format!("{gone:.1} m in one tick, from {before:.2}"));
             } else if let Some(more) = hit.filter(|_| here && frame == f.frame && gone < 2.2) {
                 self.fault(i, "THROUGH", at, &more);

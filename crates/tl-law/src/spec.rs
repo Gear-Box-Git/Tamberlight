@@ -74,6 +74,9 @@ pub struct BountySpec {
     pub murder: i64,
     pub piracy: i64,
     pub ship_theft: i64,
+    /// For bringing back someone who got out of the mine.
+    #[serde(default)]
+    pub prison_break: i64,
     pub most: i64,
     /// Share paid if the outlaw is brought in dead.
     pub dead_percent: i64,

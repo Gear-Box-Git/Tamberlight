@@ -13,6 +13,7 @@ from ..kits import lantern_domes as ld
 from ..kits import props
 from ..kits import props_lantern as L
 from ..kits.lantern import KIT as GARDEN, path_light, put_bed, put_plant
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 
 # Oru, scrub flat in the valley west of Vantry. Ground varies 1.4 m over 50 m.
@@ -101,7 +102,7 @@ def hall(p, m):
         p.put(f"pr_crate_{c}", (x, 0, z), 3 * math.sin(5 * x))
     p.put("pr_crate_green", (-24.9, 1.25, -2.65), 5)
     p.put("lg_potting_bench", (1.5, 0, 3.3), 180)
-    p.put("pr_terminal", (-6.0, 0, 3.3), 180)
+    p.put("pr_terminal_farm_work", (-6.0, 0, 3.3), 180)
     p.point("term_farm_jobs", "terminal", (-6.0, 0, 2.4), 1.5, label="Farm work")
     p.point("term_farm_sales", "terminal", (-2.0, 0, 1.0), 1.6, label="Farm gate sales")
     for i in range(7):
@@ -115,7 +116,7 @@ def hall(p, m):
 
 
 def build():
-    p = Place("lantern_long_acre", [GARDEN, ld.KIT, STATION])
+    p = Place("lantern_long_acre", [GARDEN, ld.KIT, STATION, SCREENS])
     m = Mesh()
     zc = -HD - 0.5 - TL / 2
     m.box("grown_floor", (60, 4, 62), (0, -2, -20), bevel=0, skip="-y", color=0.85)

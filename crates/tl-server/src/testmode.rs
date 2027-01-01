@@ -45,7 +45,7 @@ impl<S: Storage> Game<S> {
             TestAsk::Go { to, ship } => {
                 self.go(who, &to, ship)?;
                 if let Some(f) = &mut self.fight {
-                    f.clean_slate(who, false);
+                    f.clean_slate(who, false, self.now as i64);
                 }
                 Ok(())
             }
@@ -61,7 +61,7 @@ impl<S: Storage> Game<S> {
             }
             TestAsk::Mend => {
                 if let Some(f) = &mut self.fight {
-                    f.clean_slate(who, true);
+                    f.clean_slate(who, true, self.now as i64);
                 }
                 let id = self.own_ship(who).ok_or(Refusal::Gone)?;
                 let s = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
@@ -85,8 +85,20 @@ impl<S: Storage> Game<S> {
                 self.stand_up(who);
                 self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
             }
+            TestAsk::Law(scene) => {
+                // They may have been moved here in this very tick.
+                let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot;
+                self.fight(|f, h| {
+                    f.moved(who, &foot);
+                    f.law_scene(h, who, scene)
+                }).unwrap_or(Err(Refusal::NotAllowed))
+            }
             TestAsk::Money { amount } if amount > GRANT => Err(Refusal::Invalid),
-            TestAsk::Money { amount } => done("test money", self.jobs.grant(ctx, who, amount)),
+            TestAsk::Money { amount } => {
+                done("test money", self.jobs.grant(ctx, who, amount))?;
+                // To try out contracts and trade with others, without a first job done for it.
+                self.jobs.vouch(who).map_err(|e| refusal("test trade", e))
+            }
             TestAsk::Crates { good, count } => {
                 let s = self.own_ship(who).map(|id| &self.ships[&id]).ok_or(Refusal::Gone)?;
                 let edge = self.jobs.content().goods.get(&good).ok_or(Refusal::Invalid)?.crate_edge_m;

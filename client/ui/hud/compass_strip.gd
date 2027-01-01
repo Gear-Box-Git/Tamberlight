@@ -22,7 +22,7 @@ func show_state(s: UiState, cam: Camera3D = null) -> void:
 	var tilt: Variant = s.ship.get("pitch") if s.context == "pilot" else s.person.get("look_pitch")
 	var pitch := 0.0 if tilt == null else (deg_to_rad(tilt) if s.context == "pilot" else float(tilt)) # looks are in radians, as in tl-core
 	marks = []
-	for m: Dictionary in s.markers:
+	for m: Dictionary in s.markers + s.calls:
 		if m.has("bearing"):
 			marks.append(m)
 		elif m.get("goal", false) and m.get("position") is Vector3 and cam != null and cam.is_inside_tree():
