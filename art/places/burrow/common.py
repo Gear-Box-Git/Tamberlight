@@ -177,7 +177,7 @@ class Rock:
             P, N, R, over = settle(P, w)
             lift, split, on = np.zeros(len(P)), np.zeros(len(P), bool), np.ones(len(P), bool)
             if fine:
-                flat = N[:, 1] > 0.6        # where it can be stood on, in the middle of what it covers; elsewhere no ledge may stick out
+                flat = (N[:, 1] > 0.6) | (P[:, 1] < 2.0)       # where it can be stood on or walked up to, in the middle of what it covers; elsewhere no ledge may stick out
                 lift = np.where(flat, (over.max(0) + over.min(0)) / 2, np.clip(over.max(0), 0, 0.5))
                 split = (over.max(0) - over.min(0) > 0.4) & (w > 1.2)
                 on = ~split & (over.max(0) < 0.9)           # one that hangs out over a sawn edge is left out

@@ -40,8 +40,10 @@
   "unseen": 10.3
  },
  "burrow_through": {
-  "ghost": 14.5,
-  "unseen": 15.6
+  "air": 2.1,
+  "ghost": 80.1,
+  "hole": 8.9,
+  "unseen": 6.3
  },
  "commons": {
   "bare_share": 0.8,
@@ -174,10 +176,10 @@
   "unseen": 3.4
  },
  "lantern_sunken_acre": {
-  "air": 9.7,
-  "ghost": 7.0,
-  "hole": 10.2,
-  "unseen": 5.4
+  "air": 11.0,
+  "ghost": 13.2,
+  "hole": 6.0,
+  "unseen": 7.0
  },
  "lantern_warm_pools": {
   "air": 9.4,
@@ -226,7 +228,8 @@
   "unseen": 0.7
  },
  "ostrell_canyon_fort": {
-  "hole": 1.4,
+  "ghost": 0.3,
+  "hole": 2.9,
   "unseen": 2.6
  },
  "ostrell_cold_battery": {
@@ -319,10 +322,9 @@
   "unseen": 1.5
  },
  "reefwright_terraces": {
-  "air": 36.7,
-  "ghost": 29.2,
-  "hole": 39.1,
-  "unseen": 2.5
+  "ghost": 28.0,
+  "hole": 26.2,
+  "unseen": 3.5
  },
  "reefwright_urchin": {
   "air": 37.7,
@@ -364,10 +366,9 @@
   "unseen": 0.6
  },
  "stack_breakers": {
-  "air": 27.2,
-  "ghost": 56.2,
-  "hole": 24.9,
-  "unseen": 9.5
+  "ghost": 15.4,
+  "hole": 3.4,
+  "unseen": 12.0
  },
  "stack_clinic": {
   "air": 29.4,

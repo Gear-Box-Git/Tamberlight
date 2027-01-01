@@ -53,8 +53,11 @@ def build():
                     if best[0]:
                         p.collide((w, best[1], best[2] - 20.45), (at * x, lo + best[1] / 2, z * (best[2] + 20.25) / 2))
     ways = [((-11, -1, -40), (11, 8, 40)), ((9, -1, -14), (34, 6, 14)), *(((-11.6, -1, z - 7), (11.6, 2, z + 7)) for z in (-33, 33))]
-    rock.skin(p, 2.6, lambda q: q[:, 1] > 1.8, ways, thick=2.6, fine=True)
-    rock.skin(p, 1.5, lambda q: (q[:, 1] > -0.25) & ((q[:, 1] < 2.4) | (np.abs(q[:, 0]) < 16) & (np.abs(q[:, 2]) > 16)), ways, fine=True)      # closer at the foot and round the portals
+    # the rock is drawn in flat pieces 1.5 m across, which cut its corners and fill its hollows: so does this
+    at = [np.zeros(3), *np.eye(3) * 0.75, *np.eye(3) * -0.75]
+    near = Rock(lambda q: np.mean([f(np.asarray(q) + e) for e in at], 0), rock.lo, rock.hi)
+    near.skin(p, 2.6, lambda q: q[:, 1] > 1.8, ways, thick=2.6, fine=True)
+    near.skin(p, 1.5, lambda q: (q[:, 1] > -0.25) & ((q[:, 1] < 2.4) | (np.abs(q[:, 0]) < 16) & (np.abs(q[:, 2]) > 16)), ways, fine=True)      # closer at the foot and round the portals
     p.spawn("road", (0, 0, 4), 0)
     pad(p, 0, -46)
     yard(p, -60, 60, -70, -20)
