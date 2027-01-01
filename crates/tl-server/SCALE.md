@@ -82,7 +82,8 @@ A tick may take 33 ms. Each player is sent about 245 kbit/s of who is where and 
 The 5,000 simulated residents (`residents.rs`) are part of this. Working out where all of them are takes 0.4 ms, once a minute. Players near a town are told who stands there when it changes, and nothing in the snapshots.
 
 - Traffic and the server's own memory hold steady. Memory shown by the program does grow, because the pretend players remember the lists of orders and contracts they are sent.
-- The save grows by about 0.35 MB a minute, some 350 bytes for each transaction. The ledger keeps its history, and two rows for each item that ever was, for good. How long to keep history has not been decided.
+- The save grew by about 0.35 MB a minute, some 350 bytes for each transaction, with 500 players who each do something every three seconds. After 30 days (`--history-days`) a transaction gives up its entries for daily totals of each owner, and about 70 bytes of it stay for good: its id, so that nothing is ever paid twice, and a digest of what it moved. Two rows for each item that ever was stay for good too.
+- `-- 500 4 16` runs the clock through 16 days in four minutes and keeps one of them. Of 14,680 transactions it kept 1,146 entries, where the same run without it had 13,308 entries for 5,727 transactions.
 
 ## Still to be shown on a real server machine
 
@@ -113,10 +114,18 @@ Each server has its own save. `Game::pack` and `Game::unpack` (`travel.rs`) take
 
 `--shards 2` runs two copies behind one address (`host.rs`), each with its own save. Copies made earlier are opened even without the option, because people's ships are in them. Tested with two real players who are moved, with their ships, when they connect. Not measured with full copies.
 
+Friends, parties and companies are one for all copies. The first copy keeps them, with the companies' banks (`HUB`), and the others follow it in memory (`together.rs`, `tl_social::Copied`). Somebody in another copy is online, hears the party's chat and is shown as being in another copy, without a place. Money for a company goes between the saves as a parcel; what a stop leaves in the wrong one is sent on within ten seconds of the next start.
+
+Whoever comes back is put with their group, then friends, company and past contacts, and not with people they blocked. In the menu, a party's leader has "Bring everyone together". Whoever is fetched connects again by themselves. Somebody who was in a fight in the last five minutes, has a record with the law or is in prison stays where they are, and so does anyone who flies, is a guest in a ship, carries a crate, or has a base, a trade or work there to finish. The leader is told who and why.
+
+`tests/together.rs` has all this with no network, with disks that fail at every step of a payment. `online.rs` has a party fetched over a real connection. Neither was measured with full copies.
+
 Still missing:
 
-- The server does not know friends, companies or bounties yet (`cluster::Strangers`), so people go to the busiest copy with room, and nothing holds them where they were. Do not run several copies for real players before both are in.
-- There is no button for a group's leader. `Cluster::reunite` is ready for it, but the client has not been tried with being moved while it is connected.
 - One program can only fill one machine. Copies on several machines would need the client to be sent from one address to another.
+- The game does not mark goods as stolen yet, so `held` can only keep a thief who was fighting or was reported. `tl-match` is ready for it (`Why::StolenCargo`).
+- A player who has a base cannot move at all, so their friends have to come to them.
 
-A feature that saves its own records about a player must add them to `Game::pack`, and then its name to the list in `Game::may_leave`. Until then nobody is moved while it is on. Only `combat` and `outposts` are on that list so far.
+Single player has one copy and uses none of this.
+
+A feature that saves its own records about a player must add their kind to one of the lists at the top of `travel.rs`, or refuse to leave in `Game::may_leave`. `tests/moving.rs` moves a player with every preview on.
