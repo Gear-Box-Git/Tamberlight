@@ -61,6 +61,10 @@ pub fn scene() -> &'static [Built] {
         let (lon, lat) = (2.7222_f64, 0.36_f64);
         let up = DVec3::new(lat.cos() * lon.cos(), lat.sin(), lat.cos() * lon.sin());
         all.push(at(file!("hale_prison"), body::HALE, up * 90_168.62, DQuat::from_rotation_arc(DVec3::Y, up)));
+        // On the floor of the gorge beside the street.
+        all.push(at(file!("gorge_camp"), body::VANTRY, DVec3::new(84.0, -0.5, 124.0), DQuat::IDENTITY));
+        // On the floor of the gorge behind the street, clear of the stones there.
+        all.push(at(file!("firing_range"), body::VANTRY, DVec3::new(85.0, 0.25, -72.0), DQuat::IDENTITY));
         all.push(at(file!("vantry"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY));
         if outposts {
             let world = World::with_sites();

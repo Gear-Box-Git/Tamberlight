@@ -152,6 +152,9 @@ func _shot(name: String) -> void:
 		cam.fov = c[6]
 	await _settle(s)
 	for i in int(arg.frames):
+		for n in stage.get_children():  # as the game does: the lamps near the eye cast shadows, and people are about
+			if n is Place and n.is_built:
+				n.run_to(s.time, cam.global_position)
 		await process_frame
 	await RenderingServer.frame_post_draw
 	var file := "%s/%s%s.png" % [arg.out, name, arg.tag]

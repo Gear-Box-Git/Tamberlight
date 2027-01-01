@@ -7,6 +7,8 @@ extends Node
 const DOWN := {"Up": 0, "Down": 1, "Pressing": 2, "Still": 3, "GivenUp": 0}
 ## Seconds to bring a gun up, for people whose hands we are not told about.
 const RAISE := 0.35
+## Most degrees that a gun trails behind its holder's eyes.
+const TRAILS := 7.0
 const HANDS_UP := [Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(-0.32, 1.78, -0.12)), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0.32, 1.78, -0.12))]
 
 
@@ -37,6 +39,8 @@ class Someone:
 	var aimed := 0.0
 	var scoped := false
 	var jolt := 0.0
+	var looked := Vector3.ZERO ## which way they looked a frame ago
+	var trail := Vector2.ZERO ## degrees that the gun is behind, right and up
 	var sway := 0.0
 	var layer := -1
 	var hands_up := false
@@ -45,6 +49,7 @@ class Someone:
 var _all: Dictionary[int, Someone] = {}
 var _entities: Node3D
 var _mine := {}
+var me := -1 ## this player, or -1
 
 
 func _init(entities: Node3D) -> void:
@@ -154,9 +159,14 @@ func jolt(id: int, degrees: float) -> void:
 	_who(id).jolt += degrees
 
 
-func gun_event(id: int, event: String, value: int) -> void:
+func gun_event(id: int, event: String, value: int, from_pack := false, empty := false) -> void:
+	var s := _who(id)
 	var g := gun_of(id)
-	if g != null:
+	if g == null:
+		return
+	if event == "ReloadStarted":
+		g.loading.begin(empty, s.spec.get("reload", 2.0) * (GunLoading.FROM_PACK if from_pack else 1.0))
+	else:
 		g.show_event(event, value, spec_of(id).get("gap", 0.1))
 
 
@@ -172,7 +182,8 @@ func muzzle(id: int) -> Vector3:
 # Each frame
 
 
-func step(dt: float, me: int, limbs: Array, camera: Camera3D) -> void:
+func step(dt: float, mine_id: int, limbs: Array, camera: Camera3D) -> void:
+	me = mine_id
 	for id: int in _all:
 		var s := _all[id]
 		var rig: PersonRig = _entities.people.get(id)
@@ -188,6 +199,7 @@ func step(dt: float, me: int, limbs: Array, camera: Camera3D) -> void:
 			s.gun = GunModel.new()
 			rig.tool_mount().add_child(s.gun)
 			s.gun.build(s.gun_id, s.parts)
+			s.gun.set_feed(s.spec.get("feed", "Magazine"), s.spec.get("ammo", ""))
 			s.layer = -1
 		var inside := id == me and from_the_eyes(id, camera)
 		_pose(s, dt, id == me, inside)
@@ -234,16 +246,37 @@ func _pose(s: Someone, dt: float, own: bool, inside: bool) -> void:
 	s.gun.visible = s.rig.get_stance() != 3 # climbing: both hands are on the ladder
 	var held: String = _mine.get("hold", "Lowered") if own else s.hold
 	var aim_time: float = maxf(0.12, s.spec.get("aim_s", 0.3))
-	s.raised = move_toward(s.raised, 0.0 if held == "Lowered" else 1.0, dt / RAISE)
-	s.aimed = move_toward(s.aimed, 1.0 if held == "Aiming" else 0.0, dt / aim_time)
-	s.jolt = lerpf(s.jolt, 0.0, 1.0 - exp(-dt / 0.06))
+	s.raised = move_toward(s.raised, 0.0 if held == "Lowered" else 1.0, dt / maxf(0.1, s.spec.get("raise_s", RAISE)))
+	s.aimed = move_toward(s.aimed, 1.0 if held == "Aiming" and not s.gun.loading.active else 0.0, dt / aim_time)
+	s.jolt = lerpf(s.jolt, 0.0, 1.0 - exp(-dt / maxf(0.05, s.spec.get("settle_s", 0.2) * 0.4)))
 	var eye := s.gun.eye_shouldered(not inside, s.rig.has_helmet())
 	# The sights wander about the eye, just as the server says they do, and a shot throws them up.
 	var off: Vector2 = Game.sway(_mine.get("sway", 0.0)) if own else Vector2.ZERO
+	if own:
+		off += _trail(s, dt)
 	var turn := Basis.from_euler(Vector3(deg_to_rad(off.y + s.jolt * 0.35), deg_to_rad(-off.x), 0))
-	s.gun.transform = Transform3D(turn, eye - turn * eye + Vector3(0, 0, minf(s.jolt * 0.008, 0.05)))
-	var left := s.gun.point("hand_left")
-	s.rig.set_gun(s.gun.position + s.gun.basis * s.gun.to_local(left.global_position), eye, smoothstep(0, 1, s.raised), smoothstep(0, 1, s.aimed))
+	s.gun.transform = Transform3D(turn, eye - turn * eye + Vector3(0, 0, minf(s.jolt * s.spec.get("shove", 0.01), 0.07)))
+	var left := s.gun.to_local(s.gun.point("hand_left").global_position)
+	s.rig.set_gun(s.gun.transform * left, eye, smoothstep(0, 1, s.raised), smoothstep(0, 1, s.aimed))
+	var l := s.gun.loading
+	if own:
+		s.gun.hold_open(_mine.get("loaded", 1) == 0 and not l.active)
+	l.own_eyes = inside
+	l.step(dt, s.rig.left_mount())
+	# As the right hand has it, which the sway of the gun has turned a little.
+	s.rig.set_loading(l.turn, l.shift, s.gun.transform * l.hand, turn * l.fingers, turn * l.palm, l.away, l.belt, l.grasp, l.look)
+
+
+## Heavy guns come round after the eyes do.
+func _trail(s: Someone, dt: float) -> Vector2:
+	var t: Transform3D = s.rig.eye_transform()
+	var now := -t.basis.z
+	if s.looked != Vector3.ZERO and s.looked.angle_to(now) < 0.5:
+		var was := s.looked * t.basis.orthonormalized() # as the eyes have it now
+		s.trail += Vector2(rad_to_deg(atan2(was.x, -was.z)), rad_to_deg(asin(clampf(was.y, -1.0, 1.0))))
+	s.looked = now
+	s.trail = (s.trail * exp(-dt / maxf(0.01, s.spec.get("lag_s", 0.04)))).limit_length(TRAILS)
+	return s.trail * lerpf(1.0, 0.25, s.aimed)
 
 
 # On and off

@@ -31,6 +31,9 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return []
 	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
 		return [_hint("tower", "Call for a tow")]
+	var flame := _flame(s, c)
+	if not flame.is_empty():
+		return flame
 	match s.combat.get("clamp"):
 		"ready": return [_hint("missile", "Clamp on to her")]
 		"held": return [_hint("missile", "Let go of her")]
@@ -47,6 +50,21 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return _burn(s, c)
 	if s.burn.is_empty() and arriving(s):
 		return _arriving(s, c)
+	return []
+
+
+## The stick moves the flame now. With a mouse or a stick in hand that is plain; keys want naming. A
+## damper comes before a fight's other keys: it has one minute to be of use.
+static func _flame(s: UiState, c: UiControls) -> Array:
+	if s.damper.get("on", false):
+		return [_hint("damper", "Damper off")]
+	if s.wick.get("flame") is Dictionary and str(s.wick.get("trouble", "")) == "":
+		var f: Dictionary = s.wick["flame"]
+		if c.device != "keys" or (f.get("in_hand", false) and not s.wick.get("damped") is Dictionary):
+			return []
+		return [_hint("pitch_up", "Flame up"), _hint("pitch_down", "Flame down"), _hint("yaw_left", "Flame left"), _hint("yaw_right", "Flame right")]
+	if s.damper.get("prey") is Dictionary and s.damper["prey"].get("reaches", false) and s.wick.get("to", "") == "":
+		return [_hint("damper", "Stop her crossing. The law calls it an attack")]
 	return []
 
 

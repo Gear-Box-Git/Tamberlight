@@ -8,10 +8,10 @@ const OUT := 0.9
 const MOST_OUT := 1.05 # radians
 ## The most it makes way for a helmet: radians, and metres.
 const MOST_ROCK := 0.9
-const MOST_SLIDE := 0.07
-const TRIES := 3
+const MOST_SLIDE := 0.09
+const TRIES := 7
 ## Seconds in which it does most of that, so that it never jumps.
-const EASE := 0.05
+const EASE := 0.035
 ## Metres from the camera within which anyone could see it.
 const NEAR := 25.0
 const CORNERS := 14
@@ -25,6 +25,8 @@ var _corners: PackedVector3Array = []
 var _rooms: Array = []
 var _turn := Vector3.ZERO ## how it makes way now, in the space of the arm's parent bone
 var _slide := Vector3.ZERO
+var _turn_goal := Vector3.ZERO
+var _slide_goal := Vector3.ZERO
 var _new := true
 var _frame := -1
 var _allowed := {} ## by room, how deep each corner is with the arms hanging, which is how they were made to fit
@@ -55,6 +57,8 @@ func step(dt: float) -> void:
 	if _rooms.is_empty() or camera != null and camera.global_position.distance_squared_to(_skeleton.global_position) > NEAR * NEAR:
 		_turn = Vector3.ZERO
 		_slide = Vector3.ZERO
+		_turn_goal = Vector3.ZERO
+		_slide_goal = Vector3.ZERO
 		transform = at
 		return
 	var to := _make_way(at)
@@ -65,8 +69,11 @@ func step(dt: float) -> void:
 	# Seen for the first time, or again after a while, it is there already.
 	var share := 1.0 if _new or dt > 0.25 else 1.0 - exp(-dt / EASE)
 	_new = false
-	_turn = _turn.lerp(turn, share)
-	_slide = _slide.lerp(to.origin - at.origin, share)
+	# Twice over, so that its speed does not jump either.
+	_turn_goal = _turn_goal.lerp(turn, share)
+	_slide_goal = _slide_goal.lerp(to.origin - at.origin, share)
+	_turn = _turn.lerp(_turn_goal, share)
+	_slide = _slide.lerp(_slide_goal, share)
 	transform = Transform3D((Basis(_turn.normalized(), _turn.length()) if _turn.length() > 0.0001 else Basis.IDENTITY) * at.basis, at.origin + _slide)
 
 

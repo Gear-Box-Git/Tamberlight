@@ -19,6 +19,7 @@ const FOR_NOW := {
 
 var tall := 90  ## Lines drawn. Meshes are simplified as for 1080.
 
+var look: Look
 var _over := 0
 var _rows: Array[String] = []
 var _ship_here: ShipModel
@@ -56,12 +57,16 @@ func _run() -> void:
 	RenderingServer.sub_surface_scattering_set_quality(RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_DISABLED)
 	root.msaa_3d = Viewport.MSAA_DISABLED
 	root.use_taa = false
-	var look := Look.new()
+	look = Look.new()
 	look.world = world
 	root.add_child(look)
 	await process_frame
 	for key: String in ["ssao_enabled", "ssr_enabled", "ssil_enabled", "glow_enabled"]:
 		look._env.set(key, false)
+	# Look sets these every frame. On Ultra they take most of the time here, and change no count.
+	RenderingServer.frame_pre_draw.connect(func() -> void:
+		look._env.sdfgi_enabled = false
+		look._env.volumetric_fog_enabled = false)
 	print("%-14s %7s %7s %10s %10s %6s %7s %8s" % ["view", "draws", "shadow", "triangles", "shadow", "lamps", "shadow", "video MB"])
 	root.add_child(_stage)
 	for n: String in SpeedViews.VIEWS:
@@ -103,14 +108,44 @@ func _count(name: String) -> void:
 	for key: String in limits:
 		if got[key] > limits[key]:
 			bad.append("%s %d, budget %d" % [key, got[key], limits[key]])
+	if arg.out != "/tmp/shots":
+		DirAccess.make_dir_recursive_absolute(arg.out)
+		root.get_texture().get_image().save_png("%s/%s%s.png" % [arg.out, name, arg.tag])
+	if await _restless():
+		bad.append("lamps draw their shadows again though nothing moves")
 	_rows.append("%-14s %7d %7d %10d %10d %6d %7d %8d  %s" % [name, got["draws"], got["shadow draws"], got["triangles"], got["shadow triangles"],
 		got["lamps"], got["shadow lamps"], got["video MB"], "OVER: " + "; ".join(bad) if bad else ""])
 	print(_rows[-1])
 	if bad and arg.level == "high":
 		_over += 1
-	if arg.out != "/tmp/shots":
-		DirAccess.make_dir_recursive_absolute(arg.out)
-		root.get_texture().get_image().save_png("%s/%s%s.png" % [arg.out, name, arg.tag])
+
+
+## True if a lamp draws its shadow when nothing in its light has moved. A ship once told its lamps twice a second to
+## start afresh, which nobody saw and everybody paid for.
+func _restless() -> bool:
+	var sun: DirectionalLight3D = world.get_node("Sun")
+	var lit := sun.shadow_enabled
+	var people := root.find_children("Residents", "Node3D", true, false)
+	people.append(_stage._extra)
+	var shown := people.map(func(p: Node3D) -> bool: return p.visible)
+	look.set_process(false)  # it says whether the Sun casts shadows
+	sun.shadow_enabled = false
+	for p: Node3D in people:
+		p.visible = false
+	for i in 6:  # a shadow is drawn twice after a change
+		await process_frame
+	var drawn: Array[int] = []
+	for i in 20:  # longer than half a second
+		await process_frame
+		await RenderingServer.frame_post_draw
+		drawn.append(ViewCount.cheap(root)["shadow draws"])
+	if drawn.max() > 0:
+		print("shadow draws with nobody about, frame by frame: ", drawn)
+	sun.shadow_enabled = lit
+	look.set_process(true)
+	for i in people.size():
+		people[i].visible = shown[i]
+	return drawn.max() > 0
 
 
 ## why=1: what the shadow work goes to.
@@ -135,4 +170,15 @@ func _why(name: String) -> void:
 	var sun: DirectionalLight3D = world.get_node("Sun")
 	sun.shadow_enabled = false
 	await tell.call("no Sun shadows")
+	# One lamp at a time with nobody about. One that still draws is being woken by something else.
+	people.call(false)
+	_stage._extra.visible = false
+	lamp.call(false)
+	for l: Light3D in lamps:
+		l.shadow_enabled = true
+		await tell.call("only %s at %s, reach %.1f m" % [l.get_class(), l.global_position.snapped(Vector3.ONE * 0.1), ViewCount.reach_of(l)])
+		l.shadow_enabled = false
+	lamp.call(true)
+	people.call(true)
+	_stage._extra.visible = true
 	sun.shadow_enabled = true

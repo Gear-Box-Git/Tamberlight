@@ -18,6 +18,7 @@ const SILL := 0.3  ## Ground this much above the floor stops a door from being u
 const ROOM_OUT := 14.0
 const DOOR_OUT := 26.0
 const YARD_OUT := 60.0
+const PARTS: Array[String] = ["_near", "_far"]  ## Small things only seen close by, and a plainer model for further off.
 const SIGHT := 12000.0  ## Metres. A tall mast is about a pixel by then.
 ## Damage: soot shows below the first of these, and smoke below the second, where a module stops working (`broken` in
 ## data/bases/rules.ron). A raid can hurt a whole base, so there is a most of each.
@@ -339,6 +340,9 @@ func _add(name: String, xf: Transform3D, tint: Color, lit: bool) -> void:
 		laid.get_or_add(name, []).append([xf, tint])
 	if lit and piece(name + "_lit"):
 		laid.get_or_add(name + "_lit", []).append([xf, Color.WHITE])
+	for part: String in PARTS if ghost == null else []:
+		if piece(name + part):
+			laid.get_or_add(name + part, []).append([xf, tint])
 
 
 func _draw(name: String, items: Array) -> void:
@@ -351,6 +355,17 @@ func _draw(name: String, items: Array) -> void:
 			add_child(leaf)
 			leaves[_leaf_of[name][i]] = leaf
 		return
+	# How far off something is goes by the middle of its node, so what changes with a few metres is drawn one by one.
+	var far: float = spec.far.get(name, 0.0)
+	var close: bool = spec.near.has(name) or spec.near.has(name + "_far") or (far > 0.0 and far < 12.0)
+	if close and ghost == null:
+		for item: Array in items:
+			_many(name, [item])
+	else:
+		_many(name, items)
+
+
+func _many(name: String, items: Array) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -364,7 +379,8 @@ func _draw(name: String, items: Array) -> void:
 	n.multimesh = mm
 	n.material_override = ghost
 	var far: float = spec.far.get(name, 0.0)  # for things indoors
-	n.visibility_range_end = (far if far > 0.0 else SIGHT) + n.get_aabb().size.length() * 0.5
+	n.visibility_range_end = (far if far > 0.0 else SIGHT) + n.get_aabb().size.length() * (0.5 if items.size() > 1 else 0.0)
+	n.visibility_range_begin = spec.near.get(name, 0.0)
 	if name.ends_with("_lit") or name == "foot" or ghost:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)

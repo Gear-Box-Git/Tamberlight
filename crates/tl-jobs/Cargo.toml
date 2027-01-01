@@ -10,3 +10,6 @@ serde_json.workspace = true
 tl-core.workspace = true
 glam.workspace = true
 tl-ledger.workspace = true
+
+[dev-dependencies]
+tl-market.workspace = true
