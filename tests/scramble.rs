@@ -652,3 +652,99 @@ fn every_lift_carries_its_riders_there_and_back() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Six people in and out of the lifts between their hangars and the arrivals hall, leaning in the
+/// doors, hopping and pressing everything while it goes. Nobody may end up in a wall, under the floor or left
+/// in a shut car.
+#[test]
+fn nobody_comes_to_harm_in_the_lift_to_the_arrivals_hall() {
+    use tl_sim::ride::{cars, Car};
+    drop(open(false));
+    // Those of the hall, then those of the six hangars in use.
+    let here = || cars().iter().filter(|c| c.station == tl_world::body::CORRIN);
+    let halls: Vec<&Car> = here().filter(|c| c.pad.is_none()).collect();
+    let ends: Vec<&Car> = halls.iter().copied().chain(here().filter(|c| c.pad.is_some()).take(PLAYERS)).collect();
+    let walls: Vec<_> = ends.iter().map(|e| Walls::new(scene()[e.built].place.colliders.iter().filter(|c| c.point.is_none()).cloned().collect())).collect();
+    let nearest = |f: &FootState| (0..ends.len()).filter(|e| ends[*e].floor.frame == f.frame).min_by(|a, b| ends[*a].floor.pos.distance(f.pos).total_cmp(&ends[*b].floor.pos.distance(f.pos)));
+    let (next, rides, wrong) = (AtomicUsize::new(0), AtomicUsize::new(0), Mutex::new(vec![]));
+    let seeds = if cfg!(debug_assertions) { 2 } else { 12 };
+    let one = |seed: u64| {
+        let (mut g, mut rng) = (open(false), Rng(seed));
+        (0..PLAYERS).for_each(|i| { g.join(account(i), &format!("Bot {i}")).unwrap(); });
+        g.step(|_, _| Control::None);
+        g.take_out();
+        let ids: Vec<EntityId> = ends.iter().map(|e| g.building_at(e.built).unwrap()).collect();
+        // Every other one begins in the hall, the rest at their own hangar.
+        let from = |i: usize| if i.is_multiple_of(2) { 0 } else { halls.len() + i };
+        let spot = |e: &Car, at: DVec3| Pose { pos: e.floor.pos + e.floor.rot * at, ..e.floor };
+        (0..PLAYERS).for_each(|i| g.move_person(account(i), spot(ends[from(i)], DVec3::new(f64::from(i as u32 % 3) * 0.6 - 0.6, 0.05, 2.2 + f64::from(i as u32 / 2)))));
+        let foot = |g: &Game<MemoryStorage>, i: usize| match g.own_view(account(i)).unwrap().1 {
+            Some(Own::Person { state, .. }) => state,
+            _ => panic!("nobody sits here"),
+        };
+        let (mut goal, mut jump, mut inside, mut trips, mut seq) = ([DVec3::ZERO; PLAYERS], [false; PLAYERS], [0; PLAYERS], 0, 100u128);
+        let mut was: [usize; PLAYERS] = std::array::from_fn(from);
+        for t in 0..SECOND * 400 {
+            let calm = t > SECOND * 360;
+            let mut held = HashMap::new();
+            for i in 0..PLAYERS {
+                let f = foot(&g, i);
+                let Some(e) = nearest(&f) else { wrong.lock().unwrap().push(format!("seed {seed}, {t}: player {i} in {:?} {:.1}", f.frame, f.pos)); return 0 };
+                let b = &scene()[ends[e].built];
+                let at = b.pose.rot.inverse() * (f.pos - b.pose.pos);
+                let car = ends[e].floor.rot.inverse() * (f.pos - ends[e].floor.pos);
+                trips += u32::from(ends[e].floor.frame != ends[was[i]].floor.frame);
+                was[i] = e;
+                let up = b.pose.rot.inverse() * f.up();
+                let hit = walls[e].inside(at + up * 0.9).or_else(|| walls[e].inside(at + up * (f.height - 0.15)));
+                inside[i] = if hit.is_some() { inside[i] + 1 } else { 0 };
+                if inside[i] == 20 || car.y < -1.0 || car.length() > 60.0 {
+                    wrong.lock().unwrap().push(format!("seed {seed}, {t}: player {i} at end {e}, {car:.2} in the car's axes, in {:?}", hit.map(|h| h.at)));
+                    return trips;
+                }
+                if rng.unit() < 0.02 {
+                    // Mostly the car and its doorway, sometimes the floor in front.
+                    goal[i] = DVec3::new(rng.unit() * 2.4 - 1.2, 0.0, if rng.unit() < 0.7 { rng.unit() * 2.6 - 1.3 } else { 1.3 + rng.unit() * 3.0 });
+                    jump[i] = rng.unit() < 0.3;
+                }
+                if rng.unit() < 0.01 && !calm {
+                    seq += 1;
+                    let point = if rng.unit() < 0.6 { ends[e].run.clone() } else { ends[e].door.clone() };
+                    let _ = g.request(account(i), TxId(seq), Action::Interact { target: ids[e], point });
+                }
+                let way = f.basis.inverse() * (ends[e].floor.rot * (goal[i] - car)).with_y(0.0);
+                let way = DQuat::from_rotation_y(-f.look_yaw) * way;
+                let input = FootInput { move_dir: if calm { DVec3::ZERO } else { way.clamp_length_max(1.0) }, run: rng.unit() < 0.2, jump: jump[i] && !calm && t % 30 < 10, yaw: f.last_input_yaw, pitch: f.last_input_pitch, ..Default::default() };
+                held.insert(account(i), Control::Foot(input));
+            }
+            g.step(|who, _| held.get(&who).cloned().unwrap_or(Control::None));
+            g.take_out();
+        }
+        // Everything has come to rest: whoever is in a car can have its door open.
+        for i in 0..PLAYERS {
+            let f = foot(&g, i);
+            let Some(e) = ends.iter().position(|e| e.holds(&f.pose())) else { continue };
+            seq += 1;
+            if let Err(why) = g.request(account(i), TxId(seq), Action::Interact { target: ids[e], point: ends[e].door.clone() }) {
+                wrong.lock().unwrap().push(format!("seed {seed}: player {i} cannot open the door at end {e}: {why:?}"));
+            }
+        }
+        trips
+    };
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let seed = next.fetch_add(1, Ordering::Relaxed) as u64;
+                if seed >= seeds {
+                    break;
+                }
+                rides.fetch_add(one(seed + 1) as usize, Ordering::Relaxed);
+            });
+        }
+    });
+    let wrong = wrong.into_inner().unwrap();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let rides = rides.into_inner();
+    assert!(rides > seeds as usize * 3, "only {rides} rides");
+    println!("{rides} rides");
+}

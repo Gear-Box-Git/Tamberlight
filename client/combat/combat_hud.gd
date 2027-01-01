@@ -69,9 +69,22 @@ func _draw() -> void:
 	if fighting:
 		for c: Dictionary in _s["contacts"]:
 			if c["id"] != _s["target"]: _mark(cam, c)
+	if not fighting and _s["doing"] == null:
+		_repairs(cam, get_node("/root/Game").transform_of(_s["ship"]))
 	if _s["doing"] != null:
 		var d: Dictionary = _s["doing"]
 		_label(mid + Vector2(0, 90), "%s, %d s" % [d["text"], ceili(d["left"])], UiStyle.SIZE_ROW, UiStyle.TEXT, true)
+
+
+## A mark on each part in this room that needs work, and what it needs once it is within reach.
+func _repairs(cam: Camera3D, ship: Transform3D) -> void:
+	for r: Dictionary in _s.get("repairs", []):
+		var there: Vector3 = ship * r["at"]
+		var at := _on_screen(cam, there)
+		if cam.is_position_behind(there) or not Rect2(Vector2.ZERO, size).grow(-30).has_point(at):
+			continue
+		UiHudDraw.diamond(self, at, 8 * k if r["near"] else 6 * k, UiStyle.attention(), true)
+		_label(at + Vector2(0, 22 * k), r["text"], UiStyle.SIZE_SMALL, UiStyle.TEXT if r["near"] else UiStyle.SECONDARY)
 
 
 ## Words in the middle of `at`, or a little to the side of it or below, where they have room.

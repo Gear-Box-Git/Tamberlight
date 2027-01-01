@@ -9,15 +9,13 @@ const CORRIN_RIM := 6
 const VANTRY := 7
 ## Farther than this nothing of them can be seen, metres.
 const SIGHT := 200_000.0
-## Small places that are only built once someone is near enough to see them, and stay.
-const RARE := ["gorge_camp", "firing_range"]
+## Places that are only built once someone is near enough to see them, and stay.
+const RARE := ["hale_prison", "gorge_camp", "firing_range"]
 
 var ring := CorrinRing.new()
 var vantry := Place.new()
 ## Its ship hall and hangar pits.
 var port := VantryPort.new()
-## Under Hale, and only built once someone is there to see it.
-var prison: Place
 var _vantry_light: MeshInstance3D
 var _tram := Tram.new()
 var _traffic := Traffic.new()
@@ -87,10 +85,6 @@ func shut(place: Place) -> void:
 
 ## The place called `file` standing nearest to `at`. Hangars of one kind share a file.
 func find(file: String, at: Vector3) -> Place:
-	if file == "hale_prison" and prison == null:
-		prison = Place.new()
-		prison.place = file
-		add_child(prison)
 	if file in RARE and not rare.has(file):
 		rare[file] = Place.new()
 		rare[file].place = file
@@ -106,8 +100,6 @@ func _all() -> Array[Place]:
 	var all: Array[Place] = [ring.hub, ring.rim, ring.hall, vantry, port.hall]
 	all.append_array(ring.hangars)
 	all.append_array(port.pits)
-	if prison != null:
-		all.append(prison)
 	all.append_array(rare.values())
 	all.append_array(_outposts.values())
 	return all

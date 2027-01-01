@@ -488,6 +488,23 @@
   "tile": 14.0,
   "emit": 0.0
  },
+ "stone": {
+  "color": "#8D8C88",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "broken",
+  "tile": 1.6,
+  "emit": 0.0
+ },
+ "ore": {
+  "color": "#E2E0DA",
+  "rough": 0.8,
+  "metal": 1.0,
+  "tex": "ore",
+  "tile": 1.1,
+  "emit": 0.0,
+  "metal_map": true
+ },
  "tile_white": {
   "color": "#D6D8D4",
   "rough": 0.25,

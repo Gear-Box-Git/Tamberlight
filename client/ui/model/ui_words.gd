@@ -14,8 +14,8 @@ const REFUSALS := {
 	"NoHangar": "No ship of yours is in a hangar here. Call one at a ship desk first.",
 }
 const OUTSIDE := {
-	"safe": ["Outside air is safe", ""], "thin": ["Outside air is thin", "attention"],
-	"none": ["No air outside", "attention"], "bad": ["Outside air is poisonous", "danger"],
+	"safe": ["Air here is safe", ""], "thin": ["Air here is thin", "attention"],
+	"none": ["No air here", "attention"], "bad": ["Air here is not fit to breathe", "danger"],
 }
 ## Why the Wick drive will not light. See UiState.wick.
 ## Why a job ended without being done, as tl_core::msg::JobLoss.

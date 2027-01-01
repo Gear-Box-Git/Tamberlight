@@ -805,8 +805,8 @@ func _look_for(to: Vector3, near: float) -> Array:
 			_within = [inwards, 2.4]
 	var began := Time.get_ticks_msec()
 	while not open.is_empty() and Time.get_ticks_msec() - began < 5000:
-		while not open.has(least):
-			least += 1
+		if not open.has(least): # not by counting up to it, which never ends when the way is to another moon
+			least = open.keys().min()
 		var c: Vector2i = open[least].pop_back()
 		if open[least].is_empty():
 			open.erase(least)
