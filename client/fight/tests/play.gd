@@ -72,6 +72,8 @@ func _run() -> void:
 		eye.look_at_from_position(t * Vector3(1.1, 1.5, -1.9), t * Vector3(0, 1.05, 0), t.basis.y)
 		eye.make_current()
 		await picture("front")
+	if part in ["", "range"]:
+		await _range()
 	if part in ["", "gear"]:
 		await _gear()
 	if part in ["foam", "buy"]:
@@ -91,8 +93,6 @@ func _run() -> void:
 		boot.get("ui").open("wrist", "Law")
 		await wait(0.3)
 		await picture("here_law")
-	if part in ["", "range"]:
-		await _range()
 	if part == "types": # the same
 		await _types()
 	if part == "gorge": # needs a server with --test
@@ -249,11 +249,13 @@ func _build() -> void:
 	await wait(0.3)
 	await picture("build")
 	press_row("range")
-	await wait(0.6)
-	check(ui.screen_name == "range" and RangeScreen.trying["parts"] == ["handle_cord"], "the build goes to the range: %s" % [RangeScreen.trying])
+	var lane: FiringRange = fight.get("lane")
+	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
+	var lent: Dictionary = fight.call("gun")
+	check(lent.get("id") == "dray_steward" and lent.get("parts") == ["handle_cord"], "the build goes to the range: %s" % [lent])
 	await picture("build_range")
-	ui.close()
-	await wait(0.4)
+	fight.call("ask", {"type": "LeaveRange"})
+	await until(func() -> bool: return ui.screen_name == "workbench", 8.0)
 	check(ui.screen_name == "workbench" and ui.screen.parts == ["handle_cord"], "and is still on the bench after it: %s" % ui.screen_name)
 	var had: float = ui.state.money
 	press_row("pay")
@@ -356,41 +358,83 @@ func _robbers() -> void:
 
 ## The firing range at the counter, by the player's own keys: every gun fires, those that can go on firing do, and
 ## every gun is loaded.
+## To the range from the gun locker, each of `--guns=a,b,c` tried there, and back again.
 func _range() -> void:
-	var ids := []
+	var ids := ["ostrell_sp2", "ostrell_p9", "harrow_breaker"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--guns="):
 			ids = Array(a.trim_prefix("--guns=").split(","))
-	if ids.is_empty():
-		ids = ["ostrell_sp2", "ostrell_p9", "harrow_breaker"]
+	var ui: Node = boot.get("ui")
+	var lane: FiringRange = fight.get("lane")
+	var own: Array = fight.get("kit")["guns"].duplicate(true)
+	await go_to("term_guns")
+	await open_counter("term_guns", "shelf")
+	press_row("try:" + ids[0])
+	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
+	check(lane.lane == 0 and ui.screen == null, "trying a gun goes to a lane of the range")
+	await picture("range_arrive", 0.6)
 	for id: String in ids:
-		RangeScreen.trying = {"id": id, "parts": [], "seed": 0}
-		boot.get("ui").open("range")
-		await wait(0.6)
-		var s: RangeScreen = boot.get("ui").screen
-		var modes: String = s._now["mode"]
-		var auto := modes == "Auto"
-		var to := InputEventMouseMotion.new()
-		to.position = root.get_final_transform() * s._box.get_global_rect().get_center()
-		to.global_position = to.position
-		Input.parse_input_event(to)
-		await wait(0.3)
+		if id != ids[0]:
+			await tap(KEY_F)
+			await until(func() -> bool: return ui.screen_name == "range", 3.0)
+			if id == ids[1]:
+				await picture("range_screen")
+			press_row("gun:" + id)
+		await until(func() -> bool: return fight.call("gun").get("id", "") == id and fight.get("hands")["raised"] > 0.95 and lane._speed == 0.0 and ui.screen == null, 6.0)
+		check(fight.call("gun").get("id", "") == id, "%s in hand at the range" % id)
+		check(fight.get("kit")["guns"].size() == 1, "and nothing else")
 		await picture("range_" + id)
-		click(MOUSE_BUTTON_LEFT, true, to.position)
-		await wait(1.0 if auto else 1.4)
+		_aim_at(lane)
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(1.0)
+		_aim_at(lane)
+		await picture("range_" + id + "_aim")
+		var modes: Array = fight.call("spec")["modes"]
+		var auto: bool = modes[mini(fight.call("gun")["mode"], modes.size() - 1)] == "Auto"
+		click(MOUSE_BUTTON_LEFT, true)
+		await until(func() -> bool: return lane.shots > 0, 3.0)
 		await picture("range_" + id + "_firing", 0.0)
-		click(MOUSE_BUTTON_LEFT, false, to.position)
-		await wait(0.3)
-		check(s.shots >= (5 if auto else 1), "%s fires at the range: %d shots, %s" % [id, s.shots, modes])
-		var left: int = s._now["loaded"]
+		await wait(0.8 if auto else 0.1)
+		click(MOUSE_BUTTON_LEFT, false)
+		click(MOUSE_BUTTON_RIGHT, false)
+		await wait(0.5)
+		var got := lane.results()
+		check(got["shots"] >= (4 if auto else 1), "%s fires: %s" % [id, got])
+		check(got["hits"] > 0, "%s leaves holes in the paper" % id)
+		await picture("range_" + id + "_holes", 0.0)
+		var left: int = fight.call("loaded")
+		seen.erase("ReloadDone")
 		await tap(KEY_R)
-		await wait(0.35)
-		check(s._now["reloading"] or s._now["loaded"] > left, "%s: R starts to load it" % id)
-		await picture("range_" + id + "_loading", 0.0)
-		await until(func() -> bool: return not s._now["reloading"], 25.0)
-		check(s._now["loaded"] > left, "%s is loaded: %d after %d" % [id, s._now["loaded"], left])
-		await tap(KEY_ESCAPE)
-		await wait(0.3)
+		await until(func() -> bool: return seen.has("ReloadDone"), 25.0)
+		await wait(0.1)
+		check(fight.call("loaded") > left, "%s loads: %d after %d" % [id, fight.call("loaded"), left])
+	# Out to fifty metres with new paper.
+	await tap(KEY_F)
+	await until(func() -> bool: return ui.screen_name == "range", 3.0)
+	press_row("far:50")
+	await wait(1.5)
+	await picture("range_carrier", 0.0)
+	await until(func() -> bool: return lane._far == 50.0, 12.0)
+	check(lane._far == 50.0 and lane.holes.is_empty(), "the paper runs out to 50 m with no holes")
+	await picture("range_far")
+	await tap(KEY_F)
+	await until(func() -> bool: return ui.screen_name == "range", 3.0)
+	press_row("leave")
+	await until(func() -> bool: return ui.screen_name == "shelf", 8.0)
+	check(lane.lane < 0 and ui.screen_name == "shelf", "leaving goes back to the counter")
+	check(fight.get("kit")["guns"].size() == own.size() and fight.get("kit")["guns"][0]["id"] == own[0]["id"], "with their own guns again")
+	await picture("range_back")
+	await tap(KEY_ESCAPE)
+
+
+## Points the view at the middle of the paper.
+func _aim_at(lane: FiringRange) -> void:
+	var camera: Camera3D = boot.get("camera")
+	var me: Transform3D = game.call("transform_of", game.call("local_state")["id"])
+	var way: Vector3 = camera.global_basis.inverse() * ((lane._place.global_transform * Vector3(FiringRange.LANES[lane.lane], FiringRange.MIDDLE, -lane._far)) - (me.origin + me.basis.y * 1.68))
+	var c: Node = boot.get("ui").controls
+	c.yaw = wrapf(c.yaw - atan2(way.x, -way.z), -PI, PI)
+	c.pitch += atan2(way.y, Vector2(way.x, way.z).length())
 
 
 ## Each of `--guns=a,b,c` in hand, aimed, just fired, and halfway through loading. Two guns at a time.

@@ -87,6 +87,7 @@ func _ready() -> void:
 	hands = Hands.new(entities)
 	guns = Fight.new(ui, entities, camera)
 	add_child(guns)
+	guns.lane.land = world.get_node("Ground")
 	hands.more.append(guns.things)
 	tools.guns = guns
 	add_child(Levers.new(ui, tools, guns))

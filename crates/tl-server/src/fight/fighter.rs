@@ -297,7 +297,16 @@ pub struct Fighter {
     pub tell_at: Tick,
     /// When others were last told that this one was hit.
     pub struck_at: Tick,
+    /// While at the firing range. `kit` is then only lent.
+    pub loan: Option<Loan>,
     pub told: Told,
+}
+
+/// What someone at the firing range gets back on leaving it.
+pub struct Loan {
+    pub kit: Kit,
+    pub back: tl_core::Pose,
+    pub lane: u8,
 }
 
 /// What others were last told, so that only changes are sent.
@@ -358,12 +367,22 @@ impl Fighter {
             burst: None,
             tell_at: Tick(0),
             struck_at: Tick(0),
+            loan: None,
             told: Told::default(),
         }
     }
 
     pub fn saved(&self) -> SavedFighter {
-        SavedFighter { body: self.body.clone(), kit: self.kit.clone(), bed: self.bed.clone(), air: self.air, torn: self.torn }
+        SavedFighter { body: self.body.clone(), kit: self.own_kit().clone(), bed: self.bed.clone(), air: self.air, torn: self.torn }
+    }
+
+    /// What is really theirs, whatever they have been lent.
+    pub fn own_kit(&self) -> &Kit {
+        self.loan.as_ref().map_or(&self.kit, |l| &l.kit)
+    }
+
+    pub fn own_kit_mut(&mut self) -> &mut Kit {
+        self.loan.as_mut().map_or(&mut self.kit, |l| &mut l.kit)
     }
 
     pub fn is_npc(&self) -> bool {

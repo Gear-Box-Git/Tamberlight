@@ -9,7 +9,7 @@ const VANTRY := 7
 ## Farther than this nothing of them can be seen, metres.
 const SIGHT := 200_000.0
 ## Small places that are only built once someone is near enough to see them, and stay.
-const RARE := ["gorge_camp"]
+const RARE := ["gorge_camp", "firing_range"]
 
 var ring := CorrinRing.new()
 var vantry := Place.new()
