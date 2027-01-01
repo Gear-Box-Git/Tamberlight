@@ -13,6 +13,10 @@ const GRAIN_NORMAL := preload("grain_nrm.png")
 const GRAIN_SIZE := 1.2                       # metres one tile covers
 ## The inside is drawn at least this near. By this distance glass has gone solid, so nobody sees through an empty hull.
 const INSIDE_NEAR := 60.0
+## Polished wood, which is smooth.
+const POLISHED := "walnut"
+## Ships kept spotless: a hospital, and the liners. Wear looked like mould on the Gannet's white walls.
+const SPOTLESS := ["gannet", "linnet", "evensong", "nocturne"]
 
 static var _cache: Dictionary[String, ShipFiles] = {}
 static var _coming: Dictionary[String, bool] = {}
@@ -98,7 +102,7 @@ static func _scene(path: String, level: int) -> PackedScene:
 			var m := mi.mesh.surface_get_material(s) as BaseMaterial3D
 			if m:
 				mi.mesh.surface_set_material(s, _shared(m, level))
-				if path.ends_with("_in.glb") and _takes_wear(m):
+				if path.ends_with("_in.glb") and path.get_file().trim_suffix("_in.glb") not in SPOTLESS and _takes_wear(m):
 					_wear(m)
 	probe.free()
 	return scene
@@ -153,6 +157,8 @@ static func _shared(m: BaseMaterial3D, level: int) -> Material:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if level > 0 or m.resource_name == "paint":
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED    # behind a gap or a far open door is dark hull, not sky
+	if m.resource_name == POLISHED:
+		m.normal_enabled = false                      # its relief is finer than the picture can hold, and came out as stains by every lamp
 	if m.resource_name == "paint" and level == 0:
 		_grain(m)
 	if m.resource_name not in GLASS:

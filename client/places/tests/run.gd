@@ -382,9 +382,22 @@ func _lift_cars() -> void:
 
 
 ## No room is so dark that its corners are black, and light rooms stay as they were made.
+## Rooms nobody had marked as rooms were lit by the sky through their walls, or black.
+func _unlit_rooms() -> void:
+	for row: Array in [["burrow_old_four", "bed_1", true], ["hale_prison", "cook_1", true], ["harrow_garage", "bay_1", true],
+			["harrow_pithead", "bed_1", true], ["odd_lot", "seat_lookout", true], ["burrow_old_four", "term_fuel", false],
+			["second_crop", "job_tend_1", false]]:
+		var data := Place._read(row[0])
+		var spot: Dictionary = data.points.filter(func(p: Dictionary) -> bool: return p.name == row[1])[0]
+		var at := Place._v(spot.at) + Vector3.UP * UnlitRooms.EYE
+		var lit: bool = data.probes.any(func(p: Dictionary) -> bool: return p.interior and AABB(Place._v(p.at) - Place._v(p.size) * 0.5, Place._v(p.size)).grow(0.4).has_point(at))
+		check(lit == row[2], "%s of %s %s the even light of a room" % [row[1], row[0], "has no" if row[2] else "has"])
+
+
 func _fill() -> void:
 	_wear()
 	_lift_cars()
+	_unlit_rooms()
 	var grey := Color("#8A9096")
 	var bright := grey.srgb_to_linear().get_luminance()
 	check(Place.fill(grey, 0.2) * bright > 0.15, "a dark room gets some even light")

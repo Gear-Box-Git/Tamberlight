@@ -1115,10 +1115,10 @@ func _build_engines() -> void:
 	_engine_levels.resize(MAX_ENGINES)
 
 
-## Lamps of the cabin are inside even where no room is written down, as in a lift shaft or high under a vaulted roof.
+## Lamps of the cabin and its alarm are inside even where no room is written down, as in a lift shaft or high under a vaulted roof.
 ## Only those over the buttons of outer doors are on the hull.
 func _lamp_is_inside(lamp: Dictionary) -> bool:
-	return data.room_at(lamp.pos, 0.3) != "" or (lamp.group == "cabin" and not String(lamp.name).ends_with("_button"))
+	return data.room_at(lamp.pos, 0.3) != "" or (lamp.group in ["cabin", "alarm"] and not String(lamp.name).ends_with("_button"))
 
 
 func _build_lamps() -> void:

@@ -115,6 +115,7 @@ static func _read(of: String) -> Dictionary:
 		var rounds: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ROUNDS))
 		if rounds.has(of):
 			out.residents = rounds[of]
+	UnlitRooms.add(out)
 	return out
 
 

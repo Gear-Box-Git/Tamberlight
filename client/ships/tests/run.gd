@@ -949,7 +949,7 @@ func _worn_rooms(m: ShipModel) -> void:
 			if k and k.detail_albedo and k.detail_albedo.resource_path.ends_with("wear_a.jpg"):
 				worn += 1
 				_ok(not k.emission_enabled and k.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "%s shows wear" % k.resource_name)
-	_ok(worn > 0, "the rooms are all flat colours")
+	_ok((worn > 0) == (m.data.name not in ShipFiles.SPOTLESS), "the rooms are %s" % ("dirty" if worn else "all flat colours"))
 
 
 ## A landed ship darkens the ground under her. In flight, with the gear up, there is no patch.
