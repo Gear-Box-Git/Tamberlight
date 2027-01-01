@@ -5,12 +5,14 @@
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
 use tl_bots::decks::{heading, Decks, Leg};
+use tl_combat::{encode, Ask};
 use tl_core::{msg::*, ship::{FlightMode, PilotInput}, AccountId, EntityId, FrameId, Pose, TxId, Velocity, TICK_DT};
 use tl_flight::ShipState;
 use tl_foot::{Climb, FootState};
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
 use tl_server::{game::{Game, PILOT}, preview::Preview};
+use tl_systems::{Job, PartKind, Status, Systems};
 use tl_sim::{cabin::{cabin, ship_spec, Cabin, CabinDoor, CabinDoors, SHIPS}, Own};
 
 const ANN: AccountId = AccountId(1000);
@@ -26,6 +28,8 @@ struct Trip {
     pose: Pose,
     levers: PilotInput,
     seconds: f64,
+    /// The one room allowed to burn.
+    only: Option<usize>,
 }
 
 fn open_game(disk: &MemoryStorage, lend: bool) -> Game<MemoryStorage> {
@@ -71,7 +75,7 @@ impl Trip {
         let (ship, pose) = borrow(&mut game, model)?;
         let cabin = cabin(model).unwrap();
         let decks = Decks::new(cabin, -ship_spec(model).unwrap().standing_height());
-        Ok(Self { game, ship, model: model.into(), cabin, decks, doors: CabinDoors::default(), pose, levers: PilotInput::default(), seconds: 0.0 })
+        Ok(Self { game, ship, model: model.into(), cabin, decks, doors: CabinDoors::default(), pose, levers: PilotInput::default(), seconds: 0.0, only: None })
     }
 
     fn step(&mut self, control: Control) {
@@ -149,7 +153,12 @@ impl Trip {
 
     fn go(&mut self, what: &str, there: impl Fn(DVec3) -> bool) -> Result<(), String> {
         let from = self.at()?;
-        let Some(legs) = self.decks.way(self.cabin, from, &there) else {
+        let mut legs = self.decks.way(self.cabin, from, &there);
+        if legs.is_none() {
+            let other = Decks::on_grid(self.cabin, -ship_spec(&self.model).unwrap().standing_height(), 0.03);
+            legs = other.way(self.cabin, from, &there);
+        }
+        let Some(legs) = legs else {
             return Err(format!("no way from {from:.1} to {what}{}", self.hint(from, there)));
         };
         for leg in legs {
@@ -202,7 +211,7 @@ impl Trip {
             }
             let soon = &way[i.saturating_sub(12)..(i + 12).min(way.len())];
             let shut = |d: &&CabinDoor| {
-                let near = at.distance(d.pos) < 1.9 && soon.iter().any(|p| (p.y - d.pos.y).abs() < 0.6 && p.with_y(0.0).distance(d.pos.with_y(0.0)) < 0.7);
+                let near = at.distance(d.pos) < 1.9 && soon.iter().any(|p| (p.y - d.pos.y).abs() < 0.6 && p.with_y(0.0).distance(d.pos.with_y(0.0)) < f64::max(0.7, d.size[0] * 0.5));
                 // Or back at the foot of a ramp that is up, with the way leading on to it.
                 let under = self.cabin.at_foot(d, at) && soon.last().is_some_and(|p| p.y > at.y + 0.4);
                 self.doors.open(&d.name) < 0.9 && (near || under)
@@ -417,6 +426,120 @@ impl Trip {
         }
         if matches!(me.frame, FrameId::Body(_)) && me.grounded { Ok(()) } else { Err(format!("not on the ground: {:?} {:?}", me.frame, me.stance)) }
     }
+}
+
+// Everything that breaks aboard, mended by hand.
+impl Trip {
+    fn systems(&mut self) -> &mut Systems {
+        self.game.combat_mut().unwrap().systems_mut(self.ship).unwrap()
+    }
+
+    /// Presses the button beside whatever wants mending here until nothing does, or `done`.
+    fn mend(&mut self, what: &str, done: impl Fn(&Systems) -> bool) -> Result<(), String> {
+        let late = self.seconds + 120.0;
+        while !done(self.systems()) {
+            let pressed = ask(&mut self.game, Action::Combat(encode(&Ask::FixHere)));
+            if let Err(e) = pressed {
+                let at = self.at()?;
+                let who = self.game.where_is(ANN).unwrap();
+                let (s, spec) = self.game.combat_mut().unwrap().systems(self.ship).unwrap();
+                let parts: Vec<_> = PartKind::ALL.iter().map(|k| (s.part(*k).health, s.part(*k).fuses)).collect();
+                let mine = s.people.first().map(|p| spec.rooms[p.room].name.clone());
+                return Err(format!("{what} refused from {at:.2} {:?} {mine:?}: {e:?}, hull {:.0}, {parts:?}", who.frame, s.hull));
+            }
+            self.wait(0.5);
+            if let Some(only) = self.only {
+                self.systems().rooms.iter_mut().enumerate().filter(|(i, _)| *i != only).for_each(|(_, r)| r.fire = 0.0);
+            }
+            if self.seconds > late {
+                let s = self.systems();
+                let now = format!("hull {:.0}, {:?}, {:?}", s.hull, s.stores, s.rooms.iter().map(|r| (r.fire * 100.0) as i32).collect::<Vec<_>>());
+                return Err(format!("{what} not mended after two minutes at {:.2}: {now}", self.at()?));
+            }
+        }
+        Ok(())
+    }
+
+    fn mend_all(&mut self) -> Vec<String> {
+        let spec = self.game.combat_mut().unwrap().systems(self.ship).unwrap().1.clone();
+        // Well inside a room, as the ship's own plan has it.
+        let within = |i: usize, p: DVec3| {
+            let r = &spec.rooms[i];
+            let off = (p + DVec3::Y * 0.9 - r.at).abs() - r.half;
+            off.x < -0.3 && off.z < -0.3 && off.y < -0.25
+        };
+        let mut faults = vec![];
+        for kind in PartKind::ALL {
+            let bay = spec.bay(kind);
+            {
+                let s = self.systems();
+                *s = Systems::new(&spec, 1);
+                s.part_mut(kind).health = 0.0;
+                s.part_mut(kind).fuses = 0;
+            }
+            self.wait(0.2);
+            let disabled = self.game.combat_mut().unwrap().systems(self.ship).map(|(s, spec)| s.status(spec));
+            let vital = matches!(kind, PartKind::Reactor | PartKind::Engines);
+            if disabled != Some(if vital { Status::Disabled } else { Status::Working }) {
+                faults.push(format!("{kind:?} broken and the ship is {disabled:?}"));
+            }
+            let here = |p: DVec3| within(bay.room, p) && Job::PatchPart(kind).in_reach(&spec, p, false, -0.3);
+            let tried = self.go(&format!("the {kind:?}"), here).and_then(|()| self.mend(&format!("{kind:?}"), |s| s.part(kind).patched && (s.part(kind).fuses == 0xFF || s.stores.fuses == 0)));
+            if let Err(e) = tried {
+                faults.push(e);
+                continue;
+            }
+            if vital && self.game.combat_mut().unwrap().systems(self.ship).map(|(s, spec)| s.status(spec)) != Some(Status::Working) {
+                faults.push(format!("she does not fly with the {kind:?} mended"));
+            }
+        }
+        // A fire and a hole in every room that can be walked to, and a hull that gave way.
+        for (i, r) in spec.rooms.iter().enumerate() {
+            let there = |p: DVec3| within(i, p);
+            let whole = |s: &Systems| s.rooms[i].fire < 0.01 && s.rooms[i].breach == 0.0 && s.hull > 0.0;
+            // One room at a time: with the doors open fire gets about.
+            self.only = Some(i);
+            *self.systems() = Systems::new(&spec, 1);
+            if let Err(e) = self.go(&format!("the {}", r.name), there) {
+                faults.push(e);
+                continue;
+            }
+            let s = self.systems();
+            (s.rooms[i].fire, s.rooms[i].breach, s.hull) = (0.3, 0.004, 0.0);
+            self.wait(0.2);
+            let tried = self.mend(&r.name, whole);
+            faults.extend(tried.err());
+        }
+        faults
+    }
+}
+
+/// Somebody walks to each of the eight parts of every ship, and to every room, and mends what is broken
+/// there with the one button a player has. Set `FLEET` to some names to try only those.
+#[test]
+fn sys_001_everything_aboard_every_ship_is_mended_by_hand() {
+    let only = std::env::var("FLEET").unwrap_or_default();
+    let ships: Vec<_> = SHIPS.iter().filter(|m| only.is_empty() || only.split_whitespace().any(|o| o == **m)).collect();
+    let all: Vec<_> = std::thread::scope(|s| {
+        let runs: Vec<_> = ships.iter().map(|m| (m, s.spawn(move || {
+            let mut t = match Trip::start(m) {
+                Ok(t) => t,
+                Err(e) => return vec![e],
+            };
+            t.game.turn_on(Preview::Combat).unwrap();
+            if let Err(e) = t.board() {
+                return vec![format!("boarding: {e}")];
+            }
+            t.mend_all()
+        }))).collect();
+        runs.into_iter().map(|(m, r)| (m, r.join().unwrap_or_else(|_| vec!["panicked".into()]))).collect()
+    });
+    let mut bad = 0;
+    for (model, faults) in all {
+        faults.iter().for_each(|f| println!("{model}: {f}"));
+        bad += faults.len();
+    }
+    assert_eq!(bad, 0, "faults are listed above");
 }
 
 fn whole_trip(model: &str) -> (String, Vec<String>) {

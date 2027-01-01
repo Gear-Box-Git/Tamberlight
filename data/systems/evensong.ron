@@ -3,6 +3,7 @@
 (
     name: "Evensong",
     half: (15.5, 4.0, 21.5),
+    flaps: Some(((9.66, -0.57, 13.77), (4.54, 0.73, 3.3))), // the right one: middle and half size
     hull: 510.0,
     structure: 410.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -17,21 +18,21 @@
     ),
     shield: (sides: 2, strength: 220.0, regen: 18.7),
     rooms: [
-        (name: "works", at: (0.0, -1.03, 7.12), half: (2.3, 1.07, 1.62)), // 0
-        (name: "hold", at: (0.0, -1.03, 3.05), half: (2.57, 1.07, 2.45)), // 1
+        (name: "works", at: (0.0, -1.03, 7.12), half: (3.02, 1.07, 1.62)), // 0
+        (name: "hold", at: (0.0, -1.03, 3.05), half: (3.16, 1.07, 2.45)), // 1
         (name: "passage", at: (0.0, -1.03, -1.4), half: (0.65, 1.07, 2.0)), // 2
-        (name: "cabin_right", at: (1.68, -1.03, -1.4), half: (0.93, 1.07, 1.95)), // 3
-        (name: "cabin_left", at: (-1.68, -1.03, -1.4), half: (0.93, 1.07, 1.95)), // 4
-        (name: "lobby", at: (0.0, -1.03, -5.7), half: (2.74, 1.07, 2.3)), // 5
-        (name: "stores", at: (0.0, -1.03, -9.2), half: (2.59, 1.07, 1.2)), // 6
-        (name: "suite", at: (0.0, 1.5, 4.2), half: (2.95, 1.25, 2.7)), // 7
-        (name: "dining", at: (0.0, 1.5, -1.04), half: (3.14, 1.25, 2.54)), // 8
-        (name: "gallery", at: (0.0, 1.5, -6.22), half: (3.06, 1.25, 2.63)), // 9
-        (name: "saloon", at: (0.0, 1.5, -11.47), half: (2.66, 1.25, 2.62)), // 10
-        (name: "helm", at: (0.0, 1.5, -15.8), half: (2.03, 1.25, 1.7)), // 11
+        (name: "cabin_right", at: (1.82, -1.03, -1.4), half: (1.07, 1.07, 1.95)), // 3
+        (name: "cabin_left", at: (-1.82, -1.03, -1.4), half: (1.07, 1.07, 1.95)), // 4
+        (name: "lobby", at: (0.0, -1.02, -5.7), half: (3.15, 1.08, 2.3)), // 5
+        (name: "stores", at: (0.0, -1.03, -9.2), half: (3.1, 1.07, 1.2)), // 6
+        (name: "suite", at: (0.0, 1.5, 4.2), half: (3.15, 1.25, 2.7)), // 7
+        (name: "dining", at: (0.0, 1.5, -1.04), half: (3.16, 1.25, 2.54)), // 8
+        (name: "gallery", at: (0.0, 1.5, -6.22), half: (3.15, 1.25, 2.63)), // 9
+        (name: "saloon", at: (0.0, 1.5, -11.47), half: (2.71, 1.25, 2.62)), // 10
+        (name: "helm", at: (0.0, 1.5, -15.8), half: (2.71, 1.25, 1.7)), // 11
     ],
     doors: [(0, 1), (1, 2), (2, 3), (2, 4), (2, 5), (5, 6), (7, 8), (8, 9)],
-    passages: [(9, 10), (10, 11), (0, 7)],
+    passages: [(9, 10), (10, 11), (5, 8)],
     bays: [
         (part: Reactor, room: 0, at: (1.54, -1.1, 7.95), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
         (part: Cooler, room: 0, at: (1.72, -1.1, 6.15), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),

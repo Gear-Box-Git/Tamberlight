@@ -562,9 +562,9 @@ func _health() -> void:
 	left.add_child(_heading("Health"))
 	left.add_child(_bar_fact("Health", get_person, "health"))
 	left.add_child(_bar_fact("Suit air", get_person, "air"))
-	left.add_child(_fact("Outside", func() -> Variant:
+	left.add_child(_fact("Air around you", func() -> Variant:
 		var w: Variant = UiWords.OUTSIDE.get(state.person.get("outside", ""))
-		return "" if w == null else [str(w[0]).trim_prefix("Outside air is ").capitalize(), w[1]]))
+		return "" if w == null else [str(w[0]).trim_prefix("Air here is ").capitalize(), w[1]]))
 	left.add_child(_fact("Temperature", func() -> String: return "%d°C" % roundi(float(state.person["temperature"]) - 273.15) if state.person.get("temperature") != null else ""))
 	left.add_child(_fact("Helmet", func() -> String: return "" if state.person.get("helmet") == null else ("On" if state.person["helmet"] else "Off")))
 	if state.person.get("suit_leak", false):
