@@ -493,7 +493,7 @@ def clinic(p):
     t = Mesh().text("paint_white", "CLINIC", 0.4, (0, -0.2, 0.05), depth=0.03, track=0.12)
     b.merge(t)
     for x in (-1.3, 1.3):
-        b.tube("black", [(x, 0.36, 0), (x, 0.62, 0.15), (x, 0.66, 0.42), (x, 0.56, 0.55)], 0.014, 5)
+        b.tube("steel_dark", [(x, 0.36, 0), (x, 0.62, 0.15), (x, 0.66, 0.42), (x, 0.56, 0.55)], 0.014, 5)
         b.box("steel_dark", (0.5, 0.07, 0.12), (x, 0.53, 0.55), rx(25))
         b.box("lamp_cool", (0.44, 0.015, 0.08), (x, 0.49, 0.54), rx(25), bevel=0)
     m.merge(b, (dx, Y + 2.85, zf - 0.08), N)
