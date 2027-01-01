@@ -1,5 +1,5 @@
 //! Shops, stalls, standing orders, player contracts and face-to-face trade in the running game.
-//! Switched on with `--preview trade`; without it this does not exist.
+//! On in every world the server program opens: see `Preview::OPEN`.
 //!
 //! The rules are elsewhere: prices in `tl-market`, ownership and escrow in `tl-jobs`. This decides who
 //! is close enough to what, and keeps the market's own numbers in step with the ledger by saving them
@@ -204,6 +204,10 @@ impl Deals {
             jobs.ledger_mut().commit(Batch { tx: TxId(rand::random()), entries, records })?;
             (self.market, self.waited) = (next, 0);
         }
+        self.write_down(jobs)
+    }
+    /// Saves what traders have seen since the last time.
+    fn write_down<S: Storage>(&mut self, jobs: &mut Jobs<S>) -> Result<(), JobError> {
         if !self.dirty.is_empty() {
             let put = |who: &AccountId| RecordChange::put(KIND_TRADER, key(*who), serde_json::to_vec(&self.traders[who]).expect("plain numbers"));
             let records = self.dirty.iter().map(put).collect();
@@ -211,6 +215,29 @@ impl Deals {
             self.dirty.clear();
         }
         Ok(())
+    }
+
+    /// Before these people go to another server: the keys of what is saved about them here. Refused with
+    /// `Busy` while a furnace here holds something of theirs.
+    pub fn pack<S: Storage>(&mut self, jobs: &mut Jobs<S>, who: &[AccountId]) -> Result<Vec<String>, JobError> {
+        self.ready(jobs)?;
+        if who.iter().any(|a| self.works.busy(*a)) {
+            return Err(Refusal::Busy.into());
+        }
+        self.write_down(jobs)?;
+        Ok(who.iter().map(|a| key(*a)).collect())
+    }
+    /// They have gone to another server.
+    pub fn gone(&mut self, who: AccountId) {
+        self.left(who);
+        self.traders.remove(&who);
+        self.dirty.remove(&who);
+    }
+    /// Someone came from another server, with what they had seen of prices.
+    pub fn take_in(&mut self, who: &str, saved: &[u8]) {
+        if let (Ok(who), Ok(t)) = (u128::from_str_radix(who, 16), serde_json::from_slice(saved)) {
+            self.traders.insert(AccountId(who), t);
+        }
     }
 
     /// Someone's body has gone from the world.

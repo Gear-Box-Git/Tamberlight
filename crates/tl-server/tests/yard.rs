@@ -14,13 +14,16 @@ const BOB: AccountId = AccountId(1001);
 type G = Game<MemoryStorage>;
 
 fn open(disk: &MemoryStorage) -> G {
+    open_with(disk, &[Preview::Trade, Preview::Combat, Preview::Wick])
+}
+fn open_with(disk: &MemoryStorage, on: &[Preview]) -> G {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let files = std::fs::read_dir(data.join("ships")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron"));
     let specs: HashMap<_, _> = files.map(|p| (p.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&p).unwrap()).unwrap())).collect();
     let mut g = Game::open(disk.clone(), Content::load(&data).unwrap(), specs, 1_000).unwrap();
     g.start = Start::Flat;
     g.market = Some(tl_market::MarketSpec::standard());
-    [Preview::Trade, Preview::Combat, Preview::Wick].into_iter().for_each(|p| g.turn_on(p).unwrap());
+    on.iter().for_each(|p| g.turn_on(*p).unwrap());
     g
 }
 fn join(g: &mut G, who: AccountId, rich: bool) {
@@ -234,4 +237,61 @@ fn running_dry_is_no_cheap_way_to_fill_up() {
     g.ship_mut(tern).unwrap().fuel = 0.0;
     assert_eq!(tow(&mut g), 150 + 180, "and nine tenths of a tank at the price of the pump");
     assert!(g.ship(tern).unwrap().1.fuel > 0.0);
+}
+
+/// To be with friends on another copy of the system. Everything a trader has goes along.
+#[test]
+fn a_trader_moves_to_another_server_with_ships_in_store_prices_seen_and_a_case_half_solved() {
+    let on = [Preview::Trade, Preview::Combat];
+    let (from, to) = (MemoryStorage::new(), MemoryStorage::new());
+    let mut a = open_with(&from, &on);
+    join(&mut a, ANN, true);
+    drop(a);
+    // The case is only for those who have done the job before it.
+    let mut books = tl_ledger::Ledger::open(from.clone()).unwrap();
+    let (row, bytes) = books.records("player").unwrap().into_iter().next().unwrap();
+    let mut player: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    player["done"]["surveying_dark_lamps"] = 1.into();
+    let records = vec![tl_ledger::RecordChange::put("player", row, serde_json::to_vec(&player).unwrap())];
+    books.commit(tl_ledger::Batch { tx: tx("practice"), entries: vec![], records }).unwrap();
+    let (mut a, mut b) = (open_with(&from, &on), open_with(&to, &on));
+    join(&mut a, ANN, false);
+    join(&mut b, BOB, false);
+    aside(&mut a, ANN);
+    // The Tern goes into store, so what was saved of it still names the pad that the Wren stands on.
+    a.save();
+    ask(&mut a, ANN, "wren", buy("wren")).unwrap();
+    let (tern, wren) = (first(&a, ANN), ship_id(tx("wren")));
+    ask(&mut a, ANN, "out", DealAsk::BringShip { ship: wren }).unwrap();
+    ask(&mut a, ANN, "look", DealAsk::Shop).unwrap();
+    let offer = a.jobs().offers(ANN).into_iter().find(|o| o.def == "investigation_the_missing_lamps").unwrap().id;
+    a.request(ANN, tx("case"), Action::AcceptJob { offer }).unwrap();
+    wait(&mut a, 60);
+    let kinds = ["trader", "job_case"];
+    let rows = |disk: &MemoryStorage| {
+        let mut l = tl_ledger::Ledger::open(disk.clone()).unwrap();
+        kinds.map(|k| l.records(k).unwrap().into_iter().filter(|(k, _)| *k != format!("{:032x}", BOB.0)).collect::<Vec<_>>())
+    };
+    let money_before = money(&a, ANN);
+
+    let parcel = a.pack(&[ANN], tx("move"), "b").unwrap();
+    let sent = kinds.map(|k| parcel.records.iter().filter(|r| r.0 == k).map(|r| (r.1.clone(), r.2.clone())).collect::<Vec<_>>());
+    assert!(sent.iter().all(|s| s.len() == 1), "{sent:?}");
+    wait(&mut a, 60);
+    assert!(rows(&from).iter().all(Vec::is_empty), "nothing of hers is written here again");
+    b.unpack(&parcel).unwrap();
+    b.unpack(&parcel).unwrap();
+    a.delivered(parcel.id).unwrap();
+    assert_eq!(rows(&to), sent);
+
+    b.join(ANN, "Ann").unwrap();
+    wait(&mut b, 60);
+    assert_eq!(rows(&to)[1], sent[1], "whoever did it there did it here");
+    assert_eq!(money(&b, ANN), money_before);
+    assert!(b.ship(tern).is_none() && b.ship(wren).is_some());
+    aside(&mut b, ANN);
+    assert_eq!(mine(&mut b, ANN).len(), 2);
+    for disk in [&from, &to] {
+        tl_ledger::Ledger::open(disk.clone()).unwrap().audit().unwrap();
+    }
 }

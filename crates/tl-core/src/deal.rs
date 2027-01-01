@@ -1,5 +1,5 @@
 //! Shops, furnaces, stalls, standing orders, player contracts and face-to-face trade, as they cross
-//! the network. All of it is behind the server's `--preview trade`: with that off, every ask is
+//! the network. The server program has it on in every world. In a `Game` without it, every ask is
 //! refused as `Invalid` and no news is ever sent.
 //!
 //! Goods, places, sites and contract kinds are keys into `data/`, so the words stay with the client.

@@ -597,6 +597,7 @@ fn stone_goes_into_the_furnace_and_rods_come_out() {
         ask(&mut g, ANN, "melt", melt(&items)).unwrap();
     }
     assert_eq!(before - money(&g, ANN), row.fee[8], "the fee it showed, once");
+    assert_eq!(g.pack(&[ANN], tx("away"), "b").err(), Some(Refusal::Busy), "her metal is in this furnace, so she stays on this server");
     let w = works(&mut g, ANN);
     assert_eq!((w.crates.len(), w.batches.len()), (0, 1));
     let batch = w.batches[0].clone();
