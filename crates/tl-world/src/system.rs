@@ -23,7 +23,7 @@ pub mod body {
     pub const VANTRY: u16 = 7;
 }
 
-/// Whether the outposts are in the world this program plays in. Off until step 5.
+/// Whether the outposts are in the world this program plays in. The server program puts them there; a test has to ask.
 static OUTPOSTS: AtomicBool = AtomicBool::new(false);
 
 /// Puts the outposts in the world, or takes them out. A server does this once, before its game
@@ -120,7 +120,7 @@ impl World {
     }
 
     /// The shipped system plus every outpost in `data/world/sites.ron`, each a frame of its own,
-    /// with the ground made level under it. Opt-in until step 5.
+    /// with the ground made level under it. Tests that do not ask for them do without.
     pub fn with_sites() -> Self {
         let mut data = read(include_str!("../../../data/world/system.ron")).expect("built-in world data is valid");
         data.bodies.extend(read(include_str!("../../../data/world/sites.ron")).expect("built-in site data is valid").bodies);

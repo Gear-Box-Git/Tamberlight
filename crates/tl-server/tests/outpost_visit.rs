@@ -1,0 +1,178 @@
+//! A player with only what is on in every world visits outposts: what they can use there works, and a ship
+//! that cannot leave is fetched. A file of its own, because outposts are there for the whole program.
+
+use glam::{DQuat, DVec3};
+use std::{collections::HashMap, path::Path};
+use tl_core::{msg::*, AccountId, EntityId, FrameId, Pose, TxId, Velocity};
+use tl_flight::ShipSpec;
+use tl_jobs::{Content, Ctx, Jobs};
+use tl_ledger::{Ledger, MemoryStorage};
+use tl_market::MarketSpec;
+use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_sim::{pads, scene, Built};
+use tl_world::body;
+
+type G = Game<MemoryStorage>;
+const ANN: AccountId = AccountId(7_000);
+
+fn open(disk: &MemoryStorage) -> G {
+    tl_world::set_outposts(true);
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
+    let content = || Content::load(&data).unwrap();
+    let mut j = Jobs::open(Ledger::open(disk.clone()).unwrap(), content()).unwrap();
+    j.new_player(ANN).unwrap();
+    let ship = j.player(ANN).unwrap().first_ship;
+    j.grant(Ctx::new(TxId(1), 1), ANN, 5_000).unwrap();
+    j.stock(Ctx::new(TxId(2), 1), ANN, "mail_sack", 1, ship, 8).unwrap();
+    drop(j);
+    let mut g = Game::open(disk.clone(), content(), ships, 1_000).unwrap();
+    g.start = Start::Flat;
+    g.market = Some(MarketSpec::standard());
+    for p in Preview::OPEN {
+        g.turn_on(p).unwrap();
+    }
+    g.join(ANN, "Ann").unwrap();
+    g
+}
+fn run(g: &mut G, seconds: u32) {
+    (0..seconds * 30).for_each(|_| g.step(|_, _| Control::None));
+}
+fn ask(g: &mut G, action: Action) -> Result<(), Refusal> {
+    g.request(ANN, TxId(rand::random()), action)
+}
+fn id(b: &Built) -> u16 {
+    if let FrameId::Body(id) = b.pose.frame { id } else { panic!() }
+}
+/// Their ship on a pad there, at rest. The torn hull at False Bottom is too narrow for a Tern.
+fn land(g: &mut G, b: &Built) -> bool {
+    if b.name == "false_bottom" {
+        return false;
+    }
+    let Some(pad) = pads(id(b)).first().copied() else { return false };
+    let item = g.jobs().player(ANN).unwrap().first_ship;
+    let at = Pose { pos: pad.pos + pad.up() * (ShipSpec::tern().standing_height() - 0.05), ..pad };
+    let frame = tl_sim::frame_for(&g.world, &at, false, g.tick());
+    let at = g.world.change_frame(&at, &Velocity::default(), frame, g.tick()).unwrap().0;
+    let s = g.ship_mut(item).unwrap();
+    (s.pose, s.vel, s.visible.gear) = (at, Velocity::default(), 1.0);
+    true
+}
+fn say(text: &str) -> Action {
+    Action::Say { channel: Channel::Nearby, text: text.into() }
+}
+
+#[test]
+fn every_pump_and_job_board_at_an_outpost_works() {
+    let mut g = open(&MemoryStorage::new());
+    let item = g.jobs().player(ANN).unwrap().first_ship;
+    let mut places = HashMap::<String, EntityId>::new();
+    let (mut pumps, mut boards, mut bad) = (0, 0, vec![]);
+    for b in scene().iter().filter(|b| b.is_outpost()) {
+        let there = land(&mut g, b);
+        for p in b.place.points.iter().filter(|p| p.kind == "terminal") {
+            let pump = p.name.starts_with("term_fuel") || p.name == "term_ship";
+            if !pump && !p.name.starts_with("term_jobs") {
+                continue;
+            }
+            g.move_person(ANN, b.out(p.at, DQuat::IDENTITY));
+            g.ship_mut(item).unwrap().fuel = 300.0;
+            g.ship_mut(item).unwrap().hull = 1.0;
+            run(&mut g, 1);
+            let told = g.take_out();
+            for (_, m) in &told {
+                if let ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } = m {
+                    places.insert(name.clone(), *id);
+                }
+            }
+            if pump && there {
+                pumps += 1;
+                let asked = ask(&mut g, Action::Interact { target: places[b.name], point: p.name.clone() });
+                let fuel = g.ship(item).unwrap().1.fuel;
+                if asked.is_err() || fuel < ShipSpec::tern().fuel_capacity * 0.85 {
+                    bad.push(format!("{} in {}: {asked:?}, {fuel:.0} kg", p.name, b.name));
+                }
+            } else if !pump {
+                boards += 1;
+                ask(&mut g, Action::ListJobs).unwrap();
+                let offers = g.take_out().into_iter().any(|(_, m)| matches!(m, ToClient::Event(GameEvent::Jobs { offers, .. }) if !offers.is_empty()));
+                if !offers {
+                    bad.push(format!("nothing on {} in {}", p.name, b.name));
+                }
+            }
+        }
+    }
+    assert!(pumps > 40 && boards > 35, "{pumps} pumps, {boards} boards");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Only ports had a tow for a ship that lies there with some fuel left.
+#[test]
+fn a_ship_stuck_at_any_outpost_is_towed_with_what_is_in_it() {
+    let mut g = open(&MemoryStorage::new());
+    let item = g.jobs().player(ANN).unwrap().first_ship;
+    run(&mut g, 2);
+    for b in scene().iter().filter(|b| b.is_outpost()) {
+        if !land(&mut g, b) {
+            continue;
+        }
+        run(&mut g, 61); // so many tows a minute
+        g.ship_mut(item).unwrap().fuel = 100.0;
+        let had = g.jobs().ledger().credits(ANN);
+        ask(&mut g, say("/tow")).unwrap_or_else(|e| panic!("{}: {e:?}", b.name));
+        run(&mut g, 1);
+        let s = g.ship(item).unwrap().1;
+        assert!([body::CORRIN, body::ORU].map(FrameId::Body).contains(&s.pose.frame) || g.world.site("ostrell_picket").is_some_and(|p| s.pose.frame == FrameId::Body(p.id)), "{}: {:?}", b.name, s.pose.frame);
+        assert!(s.fuel > ShipSpec::tern().fuel_capacity * 0.8, "{}: {}", b.name, s.fuel);
+        assert!(g.jobs().ledger().credits(ANN) < had, "{}: for nothing", b.name);
+        assert_eq!(g.jobs().ledger().items_at(&tl_ledger::Place::Ship(item)).count(), 1);
+        let entry = tl_ledger::Entry::credits(tl_ledger::Holder::wallet(tl_ledger::MINT), tl_ledger::Holder::wallet(ANN), 500);
+        g.give(TxId(rand::random()), &entry);
+    }
+    // Not from open country, or it would be a free way home.
+    let s = g.ship_mut(item).unwrap();
+    s.pose = Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 0.0, 5_900.0), rot: DQuat::IDENTITY };
+    assert_eq!(ask(&mut g, say("/tow")), Err(Refusal::NotAllowed));
+}
+
+/// The ground round an outpost is its moon's, and a crate could not be put down on it.
+#[test]
+fn a_crate_can_be_put_down_on_the_ground_round_an_outpost() {
+    let mut g = open(&MemoryStorage::new());
+    let item = g.jobs().player(ANN).unwrap().first_ship;
+    let (ship, _) = g.ship(item).unwrap();
+    let (sack, at) = g.crates().crates().map(|(id, c)| (id, c.pose)).next().unwrap();
+    g.move_person(ANN, Pose { frame: FrameId::Interior(ship), pos: at.pos + DVec3::new(0.0, 0.05, 1.1), rot: DQuat::IDENTITY });
+    ask(&mut g, Action::PickUp { item: sack }).unwrap();
+    for name in ["ostrell_canyon_fort", "stack_halfway", "burrow_ledges", "harrow_depot", "stack_greens"] {
+        let b = scene().iter().find(|b| b.name == name).unwrap();
+        // Well past its last wall.
+        let high = b.out(DVec3::new(180.0, 60.0, 30.0), DQuat::IDENTITY);
+        let over = tl_sim::ground_under(&g.world, &high, g.tick()).unwrap().height;
+        let feet = Pose { pos: high.pos - DVec3::Y * (over - 0.05), ..high };
+        g.move_person(ANN, feet);
+        run(&mut g, 2);
+        let feet = g.where_is(ANN).unwrap();
+        assert_eq!(feet.frame, b.pose.frame);
+        let ahead = Pose { pos: feet.pos + feet.rot * DVec3::new(0.0, 0.3, -0.9), ..feet };
+        ask(&mut g, Action::Place { pose: ahead, strap: false }).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let lies = g.crates().get(sack).unwrap().pose;
+        let over = tl_sim::ground_under(&g.world, &lies, g.tick()).unwrap().height;
+        assert!(over.abs() < 0.6, "{name}: {over} over the ground");
+        ask(&mut g, Action::PickUp { item: sack }).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
+}
+
+/// A Tern that fills her tank at home gets to any outpost and back without a pump on the way.
+#[test]
+fn a_full_tank_is_enough_to_come_home_from_any_outpost() {
+    let g = open(&MemoryStorage::new());
+    let spec = ShipSpec::tern();
+    let drive = spec.drive;
+    let at = |frame| g.world.change_frame(&Pose { frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, &Velocity::default(), FrameId::System, g.tick()).unwrap().0.pos;
+    let home = at(FrameId::Body(body::CORRIN));
+    for b in scene().iter().filter(|b| b.is_outpost()) {
+        let way = tl_flight::burn::duration(at(b.pose.frame).distance(home), drive.speed);
+        assert!(2.0 * way * drive.fuel_rate < spec.fuel_capacity * 0.5, "{}: {way:.0} s each way", b.name);
+    }
+}

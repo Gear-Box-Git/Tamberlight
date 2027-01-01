@@ -1,6 +1,6 @@
 # Ship combat on screen
 
-Switched off. To try it, start the server with `--preview combat`, or the game with `-- --preview=combat` for worlds it hosts itself.
+On in every game. `--preview combat` is still accepted and changes nothing.
 
 | File | Does |
 |---|---|
@@ -27,15 +27,16 @@ Every job is done beside the thing that needs it, and walking away stops it. `re
 
 ## Boarding
 
-A raider who is dead in space can be marked and clamped on to with the missile button, from 70 m. She is drawn in until her door faces yours, across from your airlock if you have one, and rides along as a weight on your ship. Somebody goes out in a suit, floats over (3 to 13 m), and stays by her door for 15 seconds to cut it. It never shuts again. Whoever sits at her controls takes her. At a port the harbour buys her, and everybody aboard either ship gets an equal share; or she can be mended and flown, though she is not yours to keep: she is not saved. The rules are in `crates/tl-server/src/boarding.rs`.
+A raider who is dead in space can be marked and clamped on to with the missile button, from 70 m, if they pass each other at less than 25 m/s. Her mark says how fast that is now. Her crew lie low for three minutes before they try to get her going. She is drawn in until her door faces yours, across from your airlock if you have one, and rides along as a weight on your ship. Somebody goes out in a suit, floats over (3 to 13 m), and stays by her door for 15 seconds to cut it. It never shuts again. Whoever sits at her controls takes her. At a port the harbour buys her, and everybody aboard either ship gets an equal share; or she can be mended and flown, though she is not yours to keep: she is not saved. The rules are in `crates/tl-server/src/boarding.rs`.
 
-Her crew give up to the first who gets in, until people can fight inside ships.
+With `--preview fight` on as well, her crew stand in her rooms with guns, and she cannot be taken until the last of them is dead, out cold or has given up. Those who sail alone are no soldiers (`raider_hand` in `data/fight/fight.ron`). Without it they give up to the first who gets in.
 
 ## Trying a fight
 
 ```
 cargo run -p tl-server --example skirmish            # or: -- 28400 wren scrap
 cargo run -p tl-server --example skirmish -- 28400 magpie --beaten   # dead in space beside you, to board
+cargo run -p tl-server --example skirmish -- 28400 magpie --beaten --preview fight   # with her crew armed
 godot --path client -- --join=127.0.0.1:28400
 ```
 

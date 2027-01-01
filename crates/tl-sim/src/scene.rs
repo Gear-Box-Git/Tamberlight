@@ -88,6 +88,9 @@ impl Built {
         let moving = place.points.iter().enumerate().filter(|(_, p)| p.moves()).flat_map(own).collect();
         Self { name, pose, place, round, moving, reach, anchor: None }
     }
+    pub fn is_outpost(&self) -> bool {
+        self.anchor.is_some()
+    }
     /// How far from its middle the ground was cleared of boulders to build it.
     pub fn clear_of(&self) -> f64 {
         self.reach - 15.0

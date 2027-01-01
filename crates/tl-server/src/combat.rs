@@ -1,5 +1,5 @@
 //! Joins `tl-combat` to the game: whose hands are on what, who sees and hears it, money and saves.
-//! Every function here does nothing while combat is off.
+//! `Game::open` switches it on in every game.
 
 use super::*;
 use crate::save::KIND_SYSTEMS;
@@ -16,8 +16,13 @@ impl<S: Storage> Game<S> {
     pub(super) fn start_combat(&mut self) -> Result<(), String> {
         let saved: HashMap<String, Vec<u8>> = self.jobs.ledger_mut().records(KIND_SYSTEMS).map_err(|e| e.to_string())?.into_iter().collect();
         let mut combat = Combat::new(self.specs.clone(), RaiderData::builtin(), rand::random());
-        for (id, s) in &self.ships {
-            combat.add(*id, &self.ship_name(s), &s.model, saved.get(&key(s.item)).map(Vec::as_slice));
+        let names: Vec<_> = self.ships.values().map(|s| self.ship_name(s)).collect();
+        for ((id, s), name) in self.ships.iter_mut().zip(names) {
+            let inside = saved.get(&key(s.item));
+            if combat.add(*id, &name, &s.model, inside.map(Vec::as_slice)) && inside.is_none() {
+                // Saved before there was ship combat: what she had been through counts as if it had just happened.
+                combat.after_flight(*id, &mut s.state);
+            }
         }
         self.combat = Some(combat);
         self.jobs.offer_fights(true);
@@ -188,6 +193,15 @@ impl<S: Storage> Game<S> {
     }
 
     // Time
+
+    /// Once a second: nobody is ambushed before they have finished a first job, unless they are in the
+    /// test world, where people go to be.
+    pub(super) fn spare_beginners(&mut self) {
+        let Some(combat) = &mut self.combat else { return };
+        let old = |who: &AccountId| self.test.is_some() || self.jobs.player(*who).is_some_and(|p| !p.done.is_empty());
+        let met: HashSet<EntityId> = self.people.iter().filter(|(who, _)| old(who)).filter_map(|(_, p)| if let FrameId::Interior(ship) = p.foot.frame { Some(ship) } else { None }).collect();
+        combat.spare(self.ships.keys().copied().filter(|id| !met.contains(id)));
+    }
 
     pub(super) fn step_combat(&mut self) {
         let Some(mut combat) = self.combat.take() else { return };

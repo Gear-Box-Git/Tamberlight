@@ -27,7 +27,11 @@ fn open(previews: &[Preview]) -> World_ {
     }
     let mut game = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
     game.start = Start::Seat;
-    game.allow_tests();
+    // Warming lights draw raiders in a test world. Elsewhere they leave these two alone, who have not
+    // finished a job yet.
+    if previews.contains(&Preview::Combat) {
+        game.allow_tests();
+    }
     for p in previews {
         game.turn_on(*p).unwrap();
     }

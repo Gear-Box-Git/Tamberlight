@@ -304,7 +304,7 @@ impl Game {
     }
 
     /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
-    /// `station`, `seated` if it starts at the controls, and `fights` if it needs `--preview combat`.
+    /// `station`, `seated` if it starts at the controls, and `fights` if it needs ship combat.
     #[func]
     fn test_jobs(&self) -> VarArray {
         self.jobs.for_tests().iter().map(|j| to_dict(j).to_variant()).collect()
@@ -780,7 +780,7 @@ impl Game {
             // A trip ends over a moon, but you are going to the town on it.
             if let Some(chosen) = self.chosen.and_then(|c| nav::place(&self.view, c)) {
                 for how in ["burn", "wick"] {
-                    if v[how]["to"].as_str().is_some_and(|to| nav::map_id(0, to) == chosen["at"]) {
+                    if v[how]["to"].as_str().is_some_and(|to| nav::map_id(to) == chosen["at"]) {
                         v[how]["to"] = chosen["name"].clone();
                     }
                 }

@@ -14,8 +14,9 @@ What works: choose Single player on the title screen. You start in the arrivals 
 Corrin Ring, where you choose your first job. It brings a small ship of your own, which
 waits in a hangar: take the lift and follow the marker. The guide leads you through the
 job until you are paid. A saved game goes on from where you left it.
+Ships can fight. Once you have finished a first job, raiders may attack you.
 
-After that, job boards at Corrin and Vantry offer 13 kinds of work, from hauling and mining
+After that, job boards at Corrin and Vantry offer 17 kinds of work, from hauling and mining
 to racing and repair. "Buy and sell" on the board opens the shop, where you trade goods
 with your own money, and "Player contracts" lets you work for others, or hire them once
 you have finished your first job. Work that stays at one port comes back to its board half
@@ -23,6 +24,12 @@ an hour after you took it, and you can have three jobs at a time. Once you have 
 sells you another ship. At Vantry you can melt ore in the furnace, also from the shop. "Your bases" in the
 menu tells you how to claim ground on a moon and build there. Older saved games have all
 of this too.
+
+There are 56 outposts beyond the two ports, on three moons and in space. Pick one as your
+course and land on its pad. Most have a job board and a fuel pump. If your
+ship is stuck at one, say /tow in the chat, or press T if she is wrecked, and she is brought
+back to a port for a price. After the first delivery the job board at Corrin has a letter
+run to one of them, Picket 9. Outposts have no people or shops yet.
 
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,

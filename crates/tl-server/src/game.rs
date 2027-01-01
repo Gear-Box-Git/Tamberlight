@@ -18,7 +18,7 @@ use crate::{
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
 };
-/// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
+/// Ship combat, on in every game. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
 /// Ships that jobs bring along. Next to combat, for the same reason.
@@ -93,6 +93,9 @@ mod travel;
 /// A way out for people who are stuck.
 #[path = "bring_back.rs"]
 pub mod bring_back;
+/// Saves from before the land or the buildings changed.
+#[path = "resettle.rs"]
+mod resettle;
 /// Having a ship brought to where its owner is.
 #[path = "calls.rs"]
 pub mod calls;
@@ -246,6 +249,8 @@ pub struct Game<S> {
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
     prizes: boarding::Prizes,
+    /// Whether everything saved has been looked over, by `resettle`.
+    settled: bool,
     /// Who was last aboard a ship, or owned one, when it took or gave a hit.
     trouble: BTreeMap<AccountId, Tick>,
     /// Who is in the other copies of this world, when there are any.
@@ -418,8 +423,17 @@ impl crate::work::Around for Near<'_> {
         let (_, doors) = self.doors.buildings().find(|(b, _)| b.name == place && b.pose == *origin)?;
         Some(doors.open(point))
     }
+    fn is_there(&self, frame: FrameId) -> bool {
+        !matches!(frame, FrameId::Body(id) if self.world.body(id).is_none())
+    }
     fn over_ground(&self, pose: &Pose) -> f64 {
-        let FrameId::Body(id) = pose.frame else { return f64::INFINITY };
+        let FrameId::Body(mut id) = pose.frame else { return f64::INFINITY };
+        let mut pose = *pose;
+        // An outpost has no ground of its own: that is its moon's.
+        if let Some(FrameId::Body(moon)) = self.world.anchor(id).map(|a| a.frame) {
+            let Some((there, _)) = self.world.change_frame(&pose, &Velocity::default(), FrameId::Body(moon), self.tick) else { return f64::INFINITY };
+            (id, pose) = (moon, there);
+        }
         let ground = self.world.body(id).filter(|b| b.ground.is_some()).map(|b| b.radius + self.world.height(id, pose.pos.normalize()));
         ground.map_or(f64::INFINITY, |g| pose.pos.length() - g)
     }
@@ -707,11 +721,14 @@ impl<S: Storage> Game<S> {
             calls: Default::default(),
             fleet: None,
             prizes: Default::default(),
+            settled: false,
             trouble: BTreeMap::new(),
             abroad: BTreeMap::new(),
             follows: false,
             menders: Default::default(),
         };
+        let ports: Vec<_> = game.stations.iter().map(|s| s.key).collect();
+        game.jobs.open_ports(&ports);
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
         items.sort_unstable(); // so that ids and berths do not change from run to run
@@ -731,6 +748,9 @@ impl<S: Storage> Game<S> {
             game.report(Fact::Landed { ship, station: game.stations[i].key });
         }
         game.pass_on_notices();
+        // On in every game. Still listed with the previews, which is how clients hear of it.
+        game.start_combat()?;
+        game.previews.push(Preview::Combat.name().into());
         Ok(game)
     }
 
@@ -741,7 +761,8 @@ impl<S: Storage> Game<S> {
                 let fight = self.here(Vec::new(), Fight::open)?;
                 self.fight = Some(Box::new(fight));
             }
-            Preview::Combat => self.start_combat()?,
+            // `open` has switched it on already: the name is still accepted, and does nothing.
+            Preview::Combat => return Ok(()),
             Preview::Wick => {
                 let mut wicks = Wicks::new(self.jobs.ledger_mut().records(KIND_WICK).map_err(|e| e.to_string())?);
                 self.ships.iter().for_each(|(id, s)| wicks.add(*id, s.item, &s.model));
@@ -1264,6 +1285,7 @@ impl<S: Storage> Game<S> {
 
     /// A player connected, or came back. Sends them everything from `Welcome` on.
     pub fn join(&mut self, who: AccountId, name: &str) -> Result<EntityId, Refusal> {
+        self.resettle();
         let known = if self.start == Start::Hall { self.jobs.newcomer(who) } else { self.jobs.new_player(who) };
         let first = known.map_err(|e| refusal("new player", e))?;
         self.add_ship(first, None).map_err(|e| {
@@ -1392,7 +1414,10 @@ impl<S: Storage> Game<S> {
         }
         let seat = ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name });
         let mut foot = standing(&pose);
-        // The place may have been rebuilt since, with a wall where they stood.
+        // The place may have been rebuilt since, with a wall where they stood, or the land moved.
+        if seat.is_none() {
+            self.back_to_the_land(&mut foot);
+        }
         (seat.is_some() || make_room(&mut foot, &self.around())).then_some((foot, seat))
     }
 
@@ -1885,11 +1910,14 @@ impl<S: Storage> Game<S> {
         far.min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    /// Whether a ship may be towed: it is wrecked, has no fuel, or stands still by a port, where it
-    /// could be stuck.
+    /// Whether a ship may be towed: it is wrecked, has no fuel, or stands still by a port or an outpost,
+    /// where it could be stuck.
     fn needs_tow(&self, id: EntityId) -> bool {
         let s = &self.ships[&id].state;
         if s.hull <= 0.0 || s.fuel <= 0.0 {
+            return true;
+        }
+        if self.by_an_outpost(s) {
             return true;
         }
         let Some((i, far)) = self.nearest_port(&s.pose) else { return false };
@@ -2534,6 +2562,7 @@ impl<S: Storage> Game<S> {
 
     /// Moves the world on by one tick. `input` gives each connected player's controls.
     pub fn step(&mut self, mut input: impl FnMut(AccountId, Tick) -> Control) {
+        self.resettle();
         self.tick.0 += 1;
         let tick = self.tick;
         let expired: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_some_and(|until| until < tick)).map(|(a, _)| *a).collect();
@@ -2634,6 +2663,7 @@ impl<S: Storage> Game<S> {
             self.tell_own_ships();
         }
         if tick.0.is_multiple_of(SECOND) {
+            self.spare_beginners();
             self.step_hired();
             self.step_wards();
             for i in 0..self.stations.len() {
@@ -3138,6 +3168,9 @@ impl<S: Storage> Game<S> {
         ctx.records.push(self.ship_record(s));
         // Together, or a kill after a crossing would put the glass back.
         ctx.records.extend(self.wicks.iter().flat_map(Wicks::records));
+        // Her insides too, or a kill after a tow would bring the wreck back.
+        let inside = self.combat.as_ref().and_then(|c| c.record(id));
+        ctx.records.extend(inside.map(|r| RecordChange::put(crate::save::KIND_SYSTEMS, key(s.item), r)));
         let site = station.map(|i| self.stations[i].site);
         if let Err(e) = self.jobs.move_ship(ctx, s.item, site) {
             log("saving a ship's place", e);

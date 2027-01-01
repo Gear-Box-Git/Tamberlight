@@ -6,7 +6,8 @@
 pub enum Preview {
     /// Shops, refining, orders and contracts.
     Trade,
-    /// Ship systems, weapons and computer-run ships.
+    /// Ship systems, weapons and computer-run ships. On in every game: the name is kept so that
+    /// `--preview combat` is still accepted and clients can ask for it.
     Combat,
     /// Guns on foot, injuries and the law.
     Fight,
@@ -20,7 +21,7 @@ pub enum Preview {
     Bases,
     /// Friends, parties and companies.
     Social,
-    /// Any ship on loan, by saying `/ship NAME`.
+    /// Any ship on loan, by saying `/ship NAME`. A tool for tests that stays one: in play, ships are bought.
     Ships,
     /// The written stories. They bring the outposts with them.
     Stories,
@@ -32,7 +33,7 @@ impl Preview {
     pub const ALL: [Self; 11] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals];
 
     /// On in every world. They keep their names, so that tests can run without them and the game can ask.
-    pub const OPEN: [Self; 2] = [Self::Trade, Self::Bases];
+    pub const OPEN: [Self; 3] = [Self::Trade, Self::Outposts, Self::Bases];
 
     pub fn name(self) -> &'static str {
         match self {

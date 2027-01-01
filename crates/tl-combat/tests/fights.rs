@@ -443,63 +443,114 @@ fn blowing_up_is_told_once_and_the_insurer_makes_her_whole() {
     assert_eq!(s.sys().people.len(), 1);
 }
 
+const CAT: EntityId = EntityId(12);
+
+/// A ship with one to three people against these raiders: whether she won, after how many seconds, and
+/// the hull left. `clumsy` and `fresh` are as in [`balance`].
+fn pilot_against(ship: &str, gang: &[&str], crew: usize, seed: u64, clumsy: f64, fresh: bool) -> (bool, i32, f64) {
+    let mut s = Sim::new(ship, seed);
+    s.people.push((BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot")));
+    s.people.push((CAT, DVec3::new(0.0, -2.0, 4.0), None));
+    s.people.truncate(crew);
+    s.step(); // so that the raiders know whom they come for
+    for (n, kind) in gang.iter().enumerate() {
+        let off = DVec3::new(200.0 * n as f64, 100.0, -5000.0);
+        if fresh { s.gang(n as u64, &[*kind], off); } else { s.raider(kind, off); }
+    }
+    s.step();
+    s.combat.ask(TERN, ANN, Ask::Order(Order::Preset(Preset::Fight))).unwrap();
+    for i in 0..30 * 300 {
+        if i % 30 == 0 {
+            let mark = s.combat.npcs().map(|n| n.0).filter(|id| s.combat.systems(*id).is_some_and(|(s, spec)| s.status(spec) == Status::Working)).min_by_key(|id| s.gap(*id).unwrap().0.length() as u64);
+            let _ = s.combat.ask(TERN, ANN, Ask::Target(mark));
+        }
+        let left = s.combat.npcs().filter(|n| s.combat.systems(n.0).is_some_and(|(s, spec)| s.status(spec) == Status::Working)).map(|n| n.0).min_by_key(|id| s.gap(*id).unwrap().0.length() as u64);
+        let Some(id) = left else { return (true, i / 30, s.sys().hull) };
+        let (mine, spec) = s.combat.systems(TERN).unwrap();
+        if mine.status(spec) != Status::Working {
+            return (false, i / 30, 0.0);
+        }
+        let (gap, drift) = s.gap(id).unwrap();
+        let t = i as f64 / 30.0;
+        let wide = DVec3::new((t * 1.1 + seed as f64).sin(), (t * 1.7).sin(), 0.0) * clumsy;
+        let nose = ((s.ship.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0)).normalize() + wide).normalize();
+        let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, nose).to_axis_angle();
+        let quick = if clumsy > 0.0 { 1.5 } else { 3.0 };
+        s.levers.rotate = (axis * angle * quick / s.spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
+        let side = if i / 90 % 2 == 0 { 1.0 } else { -1.0 };
+        s.levers.translate = DVec3::new(side, if i / 60 % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
+        if clumsy > 0.0 {
+            s.levers.translate = DVec3::ZERO;
+        }
+        let hands = PilotInput { aim: nose, trigger: 1, ..s.levers };
+        s.combat.control(TERN, ANN, &hands);
+        s.combat.control(TERN, BOB, &hands);
+        if crew == 3 && i % 30 == 0 {
+            let _ = s.combat.ask(TERN, CAT, Ask::FixHere);
+        }
+        s.step();
+    }
+    (false, 300, s.sys().hull)
+}
+
+/// Somebody who has never fought wins alone in a Tern, aiming almost three degrees wide and never dodging.
+/// Before raiders went easier on them and the guns helped more, they lost to all three.
+#[test]
+fn a_beginner_wins_their_first_fights_alone() {
+    for gang in [&["scrap"], &["digger"], &["wren"]] {
+        let won = (0..6).filter(|seed| pilot_against("tern", gang, 1, *seed, 0.05, true).0).count();
+        assert!(won >= 5, "{gang:?}: won {won} of 6");
+    }
+    let small = (0..6).filter(|seed| pilot_against("pick", &["digger"], 1, *seed, 0.05, true).0).count();
+    assert!(small >= 4, "in a Pick: won {small} of 6");
+}
+
+/// The guns help a beginner more against raiders, never against another player.
+#[test]
+fn a_beginner_gets_no_extra_help_against_players() {
+    let hits = |raider: bool| {
+        let mut s = Sim::new("tern", 3);
+        let off = DVec3::NEG_Z * 500.0;
+        let id = if raider {
+            s.raider("scrap", off)
+        } else {
+            let mut state = s.ship.clone();
+            state.pose.pos += off;
+            s.others.push((EntityId(2), state));
+            EntityId(2)
+        };
+        s.step();
+        s.combat.ask(TERN, ANN, Ask::Target(Some(id))).unwrap();
+        for _ in 0..30 * 20 {
+            let to = if raider { s.gap(id).map(|g| g.0 + g.1 * g.0.length() / 1100.0) } else { Some(s.others[0].1.pose.pos - s.ship.pose.pos) };
+            let Some(to) = to else { break };
+            let aim = (s.ship.pose.rot.inverse() * to).normalize() + DVec3::Y * 0.045;
+            s.combat.control(TERN, ANN, &PilotInput { aim, trigger: 1, ..Default::default() });
+            s.step();
+        }
+        s.told.iter().filter(|(_, t)| matches!(t, Tell::Hit { ship, .. } if *ship == id)).count()
+    };
+    let (raider, player) = (hits(true), hits(false));
+    assert!(raider >= 3 && player == 0, "{raider} {player}");
+}
+
 /// How crews do against each gang. For setting the numbers in raiders.ron:
 /// cargo test --release -p tl-combat --test fights -- --ignored --nocapture balance
-/// `CLUMSY=0.05` is a beginner: aims that wide, turns half as well, and flies straight.
+/// `CLUMSY=0.05` is a beginner: aims that wide, turns half as well, and flies straight. `FRESH=1` is a
+/// ship that has never fought, for whom raiders go easy. `SHIP=pick` flies something else than a Tern.
 #[test]
 #[ignore = "prints a table"]
 fn balance() {
-    const CAT: EntityId = EntityId(12);
     let clumsy: f64 = std::env::var("CLUMSY").map_or(0.0, |c| c.parse().unwrap());
+    let fresh = std::env::var("FRESH").is_ok();
+    let ship = &*std::env::var("SHIP").unwrap_or("tern".into());
     let gangs: [&[&str]; 10] = [&["scrap"], &["digger"], &["wren"], &["stoat"], &["stoat", "scrap"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
     for gang in gangs {
-        for crew in 1..=3 {
+        for crew in 1..=if ship == "tern" { 3 } else { 1 } {
             let runs: Vec<_> = std::thread::scope(|scope| {
                 let jobs: Vec<_> = (0..6)
                     .map(|seed| {
-                        scope.spawn(move || {
-                            let mut s = Sim::new("tern", seed);
-                            s.people.push((BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot")));
-                            s.people.push((CAT, DVec3::new(0.0, -2.0, 4.0), None));
-                            s.people.truncate(crew);
-                            for (n, kind) in gang.iter().enumerate() {
-                                s.raider(kind, DVec3::new(200.0 * n as f64, 100.0, -5000.0));
-                            }
-                            s.step();
-                            s.combat.ask(TERN, ANN, Ask::Order(Order::Preset(Preset::Fight))).unwrap();
-                            for i in 0..30 * 300 {
-                                if i % 30 == 0 {
-                                    let mark = s.combat.npcs().map(|n| n.0).filter(|id| s.combat.systems(*id).is_some_and(|(s, spec)| s.status(spec) == Status::Working)).min_by_key(|id| s.gap(*id).unwrap().0.length() as u64);
-                                    let _ = s.combat.ask(TERN, ANN, Ask::Target(mark));
-                                }
-                                let left = s.combat.npcs().filter(|n| s.combat.systems(n.0).is_some_and(|(s, spec)| s.status(spec) == Status::Working)).map(|n| n.0).min_by_key(|id| s.gap(*id).unwrap().0.length() as u64);
-                                let Some(id) = left else { return (true, i / 30, s.sys().hull) };
-                                let (mine, spec) = s.combat.systems(TERN).unwrap();
-                                if mine.status(spec) != Status::Working {
-                                    return (false, i / 30, 0.0);
-                                }
-                                let (gap, drift) = s.gap(id).unwrap();
-                                let t = i as f64 / 30.0;
-                                let wide = DVec3::new((t * 1.1 + seed as f64).sin(), (t * 1.7).sin(), 0.0) * clumsy;
-                                let nose = ((s.ship.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0)).normalize() + wide).normalize();
-                                let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, nose).to_axis_angle();
-                                let quick = if clumsy > 0.0 { 1.5 } else { 3.0 };
-                                s.levers.rotate = (axis * angle * quick / s.spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
-                                let side = if i / 90 % 2 == 0 { 1.0 } else { -1.0 };
-                                s.levers.translate = DVec3::new(side, if i / 60 % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
-                                if clumsy > 0.0 {
-                                    s.levers.translate = DVec3::ZERO;
-                                }
-                                let hands = PilotInput { aim: nose, trigger: 1, ..s.levers };
-                                s.combat.control(TERN, ANN, &hands);
-                                s.combat.control(TERN, BOB, &hands);
-                                if crew == 3 && i % 30 == 0 {
-                                    let _ = s.combat.ask(TERN, CAT, Ask::FixHere);
-                                }
-                                s.step();
-                            }
-                            (false, 300, s.sys().hull)
-                        })
+                        scope.spawn(move || pilot_against(ship, gang, crew, seed, clumsy, fresh))
                     })
                     .collect();
                 jobs.into_iter().map(|j| j.join().unwrap()).collect()
@@ -510,6 +561,47 @@ fn balance() {
             println!("{:28} crew {crew}: won {}/6 in {:3} s with hull {:4.0}, else down in {:3} s", gang.join("+"), won.len(), secs(&won), won.iter().map(|r| r.2).sum::<f64>() / won.len().max(1) as f64, secs(&lost));
         }
     }
+}
+
+/// Each ship a new player can begin with, flown badly, against those who come for somebody new and alone.
+/// Only the Tern was ever tried, and the Wren lost to both every time.
+#[test]
+fn a_clumsy_beginner_holds_their_own_in_every_first_ship() {
+    let ships = ["tern", "wren", "pick", "stray", "fry", "arc_44", "linnet", "stoat"];
+    let all: Vec<_> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = ships.into_iter().flat_map(|m| ["scrap", "digger"].map(|k| (m, k))).map(|(m, k)| (m, k, scope.spawn(move || (0..6).map(|seed| pilot_against(m, &[k], 1, seed, 0.05, true)).collect::<Vec<_>>()))).collect();
+        jobs.into_iter().map(|(m, k, j)| (m, k, j.join().unwrap())).collect()
+    });
+    for (ship, kind, runs) in all {
+        let (won, beaten) = (runs.iter().filter(|r| r.0).count(), runs.iter().filter(|r| !r.0 && r.2 <= 0.0).count());
+        println!("{ship} against {kind}: won {won}, beaten {beaten} of 6");
+        assert!(won >= 3 && beaten <= 1, "{ship} against {kind}: won {won}, beaten {beaten} of 6");
+    }
+}
+
+/// Weaker raiders are for beginners in small ships, not for good.
+#[test]
+fn raiders_are_weaker_only_for_beginners_in_small_ships() {
+    // How many hits it takes to stop the next one, after some wins.
+    let hits = |ship: &str, wins: u64| {
+        let mut s = Sim::new(ship, 5);
+        s.step();
+        let mut n = 0;
+        for tag in 0..=wins {
+            let id = s.gang(50 + tag, &["scrap"], DVec3::new(0.0, 100.0, -900.0))[0].0;
+            n = 0_u32;
+            while s.combat.systems(id).is_some_and(|(sys, spec)| sys.status(spec) == Status::Working) {
+                s.combat.harm(TERN, id, 1.0);
+                n += 1;
+            }
+            s.secs(20.0);
+        }
+        n
+    };
+    let full = hits("tern", 0);
+    assert!(hits("wren", 0) * 2 < full, "{} of {full}", hits("wren", 0));
+    assert!(hits("wren", 2) > hits("wren", 0));
+    assert!(hits("wren", 4).abs_diff(hits("tern", 4)) <= 2, "{} of {}", hits("wren", 4), hits("tern", 4));
 }
 
 /// Every ship with everybody in their seats, and a drifting wreck put in front of each gun in turn.
@@ -1158,6 +1250,66 @@ fn job_balance() {
             let why: Vec<_> = runs.iter().filter(|r| !r.won).map(|r| format!("{} {:.0}s", r.why, r.secs)).collect();
             println!("{def:46} {}: won {:2}/12 in {:3.0} s, hull left {:3.0}% {}", if gunner { "gunner" } else { "alone " }, won.len(), won.iter().map(|r| r.secs).sum::<f64>() / n, won.iter().map(|r| r.hull).sum::<f64>() / n * 100.0, why.join(", "));
         }
+    }
+}
+
+#[test]
+fn nobody_ambushes_a_ship_that_is_spared() {
+    for spared in [true, false] {
+        let mut s = Sim::new("tern", 5);
+        s.combat.spare(spared.then_some(TERN));
+        s.step();
+        let mut came = false;
+        for _ in 0..3600 {
+            s.secs(1.0);
+            came |= s.combat.npcs().next().is_some();
+            if came {
+                break;
+            }
+        }
+        assert_eq!(came, !spared);
+    }
+}
+
+/// The same while her Wick warms up, which draws raiders to everybody else.
+#[test]
+fn a_warming_wick_draws_nobody_to_a_ship_that_is_spared() {
+    for spared in [true, false] {
+        let mut came = false;
+        for seed in 0..40 {
+            let mut s = Sim::new("tern", seed);
+            s.combat.spare(spared.then_some(TERN));
+            s.step();
+            s.combat.set_warming(&[TERN]);
+            s.secs(70.0);
+            came |= s.combat.npcs().next().is_some();
+        }
+        assert_eq!(came, !spared);
+    }
+}
+
+#[test]
+fn a_beaten_raider_stays_down_long_enough_to_be_boarded() {
+    for kind in ["scrap", "digger", "wren", "stoat", "magpie", "drudge"] {
+        let mut least = f64::INFINITY;
+        for seed in 0..6 {
+            let mut s = Sim::new("tern", seed);
+            let id = s.raider(kind, DVec3::new(0.0, 60.0, -300.0));
+            s.step();
+            while s.combat.systems(id).is_some_and(|(sys, spec)| sys.status(spec) == Status::Working) {
+                s.combat.harm(TERN, id, 20.0);
+            }
+            let mut down = 0.0;
+            while down < 600.0 && s.combat.may_board(id).is_ok() {
+                s.secs(1.0);
+                down += 1.0;
+            }
+            if s.combat.systems(id).is_some_and(|(sys, spec)| sys.status(spec) == Status::Working) {
+                least = least.min(down); // she did not blow up
+            }
+        }
+        println!("{kind}: up again after {least} s at the soonest");
+        assert!(least > 150.0, "{kind}: {least}");
     }
 }
 

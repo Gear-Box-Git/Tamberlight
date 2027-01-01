@@ -227,6 +227,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["action"] = _interact(id, p["name"])
 				if p["name"] == "door_dock":
 					t["why"] = {"NotAllowed": "No ship is docked at this door."}
+				elif _is_pump(p["name"]):
+					t["why"] = {"TooFar": "Your ship has to stand near the pump."}
 			out.append(t)
 	for id: int in entities.ships:
 		var model: ShipModel = entities.ships[id]

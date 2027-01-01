@@ -374,6 +374,23 @@ pub(crate) fn deep_in(built: &Built, doors: &Doors, ship: &Pose, spec: &ShipSpec
     deepest(built, doors, &Outline::of(spec), inv * (ship.pos - built.pose.pos), inv * ship.rot, None).map_or(0.0, |t| t.depth)
 }
 
+/// A ship this deep in a wall was not flown there, metres.
+const CAUGHT: f64 = 0.15;
+/// Nearer than this to the middle of a pad, a ship indoors is where ships belong, metres.
+const ON_PAD: f64 = 25.0;
+
+/// The body of the outpost a ship is in the walls or shut up in the rooms of. That can only happen when
+/// the outpost was not there as she came to rest.
+pub fn caught_in(world: &World, doors: &AllDoors, ship: &Pose, spec: &ShipSpec, tick: Tick) -> Option<u16> {
+    nearby(world, *ship, spec.size.max_element(), tick).filter(|(_, b)| b.is_outpost()).find_map(|(i, built)| {
+        let FrameId::Body(id) = built.pose.frame else { return None };
+        let (here, _) = world.change_frame(ship, &Velocity::default(), built.pose.frame, tick)?;
+        let deep = deepest(built, &doors.0[i], &Outline::of(spec), here.pos, here.rot, slack(i, here.pos, here.rot, spec).as_ref()).is_some_and(|t| t.depth > CAUGHT);
+        let shut_up = || built.place.volumes("interior").any(|v| v.holds(here.pos)) && !crate::pads(id).iter().any(|p| p.pos.distance(here.pos) < ON_PAD);
+        (deep || shut_up()).then_some(id)
+    })
+}
+
 /// Whether a ship is where a box of this building is about to be.
 pub fn ship_in_way(world: &World, built: &Built, block: &Block, ship: &Pose, spec: &ShipSpec, tick: Tick) -> bool {
     if matches!(ship.frame, FrameId::Interior(_) | FrameId::Beside(_)) {

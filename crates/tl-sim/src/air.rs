@@ -40,6 +40,8 @@ pub struct Air {
     /// What the ship's own machines make of each room. Empty where nobody works them out: every room
     /// then fills by itself.
     worked: Vec<Worked>,
+    /// Rooms losing their air through a lock or an outer door, as of the last step.
+    emptied: Vec<bool>,
 }
 
 /// A room as the ship's insides have it.
@@ -107,7 +109,7 @@ pub fn can_float(world: &World, ship: &Pose, reach: f64, tick: Tick) -> bool {
 
 impl Air {
     pub fn new(cabin: &Cabin) -> Self {
-        Self { rooms: vec![1.0; cabin.rooms.len()], cycles: Vec::new(), warned: None, worked: Vec::new() }
+        Self { rooms: vec![1.0; cabin.rooms.len()], cycles: Vec::new(), warned: None, worked: Vec::new(), emptied: Vec::new() }
     }
 
     /// The pressure at a spot in the ship's axes. In a doorway it is that of the nearest room.
@@ -130,6 +132,10 @@ impl Air {
         self.worked.resize(self.rooms.len(), Worked::default());
         if let Some(i) = place(cabin, room) {
             self.worked[i] = Worked { leaks, smoke };
+            // The air plant leaves a room alone while its air is let out, or the two would fight over it.
+            if self.emptied.get(i) == Some(&true) {
+                return self.set(cabin, room, pressure.min(self.rooms[i]));
+            }
         }
         self.set(cabin, room, pressure);
     }
@@ -282,6 +288,7 @@ impl Air {
             open[c.room] = true;
             self.cycles.push(c);
         }
+        self.emptied = open.iter().enumerate().map(|(i, o)| *o && !self.cycles.iter().any(|c| c.room == i && c.fill)).collect();
 
         // Rooms nobody is emptying fill again by themselves, unless the air plant is there to do it.
         if !self.worked.is_empty() {
@@ -454,6 +461,34 @@ mod tests {
         holed(&mut s, false);
         s.air.work(s.cabin, "hold", 1.0, false, 0.0);
         assert_eq!(s.ask("door_engineer"), Asked::Waits);
+    }
+
+    /// With the ship's insides working, her air plant filled the lock as fast as it was pumped out.
+    #[test]
+    fn the_air_plant_does_not_fill_a_lock_that_is_being_emptied() {
+        let mut s = Ship::new(0.0);
+        assert_eq!(s.ask("door_side"), Asked::Waits);
+        let mut took = None;
+        for tick in 0..300 {
+            s.doors.step(s.cabin, DT, |_| false);
+            s.air.step(s.cabin, &mut s.doors, 0.0, DT);
+            let full = (s.room("airlock") + 0.3 * DT).min(1.0);
+            s.air.work(s.cabin, "airlock", full, false, 0.0);
+            if took.is_none() && s.doors.open("door_side") > 0.0 {
+                took = Some(f64::from(tick) * DT);
+            }
+        }
+        assert!(took.is_some_and(|t| t < 6.0), "{took:?}");
+        assert!(s.room("airlock") < 0.02, "{}", s.room("airlock"));
+        // Shut again, it fills.
+        s.ask("door_side");
+        for _ in 0..200 {
+            s.doors.step(s.cabin, DT, |_| false);
+            s.air.step(s.cabin, &mut s.doors, 0.0, DT);
+            let full = (s.room("airlock") + 0.3 * DT).min(1.0);
+            s.air.work(s.cabin, "airlock", full, false, 0.0);
+        }
+        assert!(s.room("airlock") > 0.95, "{}", s.room("airlock"));
     }
 
     #[test]

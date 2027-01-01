@@ -60,6 +60,14 @@ impl Default for View {
 }
 
 impl View {
+    /// How fast one moves as seen from the other, m/s. Nothing if they are measured from different things.
+    pub fn drift(&self, from: EntityId, of: EntityId) -> DVec3 {
+        match (self.latest(from), self.latest(of)) {
+            (Some(a), Some(b)) if a.pose.frame == b.pose.frame => b.vel.linear - a.vel.linear,
+            _ => DVec3::ZERO,
+        }
+    }
+
     pub fn spawn(&mut self, state: EntityState, tick: Tick) {
         self.entities.insert(state.id, VecDeque::from([(secs(tick), state)]));
     }
