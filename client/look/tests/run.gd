@@ -209,6 +209,22 @@ func _in_the_world() -> void:
 	ok(env.ssao_intensity * env.ssao_light_affect < 1.0, "corners under cupboards are shaded, not black")
 	ok(Quality.SHADOW_FILTER[0] == RenderingServer.SHADOW_QUALITY_HARD, "no dotted shadows on Low")
 	ok(LookRooms.dimness(Color("#5A4A48"), 0.5) > 0.9 and LookRooms.dimness(Color("#8E7C6A"), 0.65) < 0.1, "eyes open up in the darkest rooms alone")
+	ok(Look.room_eyes(1.0, 0.0) > Look.ROOM_EXPOSURE * 1.5 and Look.room_eyes(1.0, 0.9) == Look.ROOM_EXPOSURE, "but not in a mine, where the suit's lamp is on")
+	ok(CaveView.turned_down(CaveView.LAMP_NEAR, CaveView.LAMP_NEAR) == 1.0 and CaveView.turned_down(0.7, CaveView.LAMP_NEAR) < 0.15 and CaveView.turned_down(0.0, CaveView.LAMP_NEAR) > 0.0, "the suit's lamp turns down for rock close by, and never goes out")
+	# At a loaded cave, the rock ahead is found the way the lamp points: straight down is the floor.
+	var cave: CaveView = load("res://world/cave.tscn").instantiate()
+	root.add_child(cave)
+	cave.open(world)
+	while cave.place(3, Vector3.ZERO).is_empty():
+		cave.set_view(2, 0.0, 0.0, 0.0, 0.0)
+		await process_frame
+	var stand: Array = cave.place(3, Vector3(-65.0, 1.9, -20.0))
+	cave.set_view(int(stand[3]), stand[0], stand[1], stand[2], 0.0)
+	var down := -cave.holder(3).global_basis.y
+	var drop: float = cave.get_node("Walls").ahead(3, down, 7.0)
+	ok(drop > 0.5 and drop < 4.0, "the cave's floor is %.1f m under the eyes" % drop)
+	ok(cave.get_node("Walls").ahead(3, down, 0.3) == 0.3, "and nothing is nearer than it is")
+	cave.free()
 	ok(Look.open_eyes(2.0, 1.0) == Look.EXPOSURE, "a moon's day is as it was")
 	ok(Look.open_eyes(0.0, 1.0) > Look.EXPOSURE * 1.8, "eyes open up at night on a moon")
 	ok(Look.open_eyes(0.0, 0.0) == Look.EXPOSURE, "but not in a shadow in space")

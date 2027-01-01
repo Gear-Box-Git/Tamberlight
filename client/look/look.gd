@@ -271,12 +271,18 @@ func _process(dt: float) -> void:
 	var sunlight := _full_sun if _sun.visible else 0.0
 	for r in _rooms:
 		r.place.set_night(1.0 - smoothstep(NIGHT_SUN, FLOOD_SUN, sunlight))
-	var open := ROOM_EXPOSURE * lerpf(1.0, DIM_ROOM, dim) if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.05, 0.35, world.surroundings.get("darkness", 0.0))), sky, World.sun_height(world.surroundings) if World.SHADE_LIGHT.has(world.surroundings.get("planet", 0)) else 1.0)
+	var dark: float = world.surroundings.get("darkness", 0.0)
+	var open := room_eyes(dim, dark) if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.05, 0.35, dark)), sky, World.sun_height(world.surroundings) if World.SHADE_LIGHT.has(world.surroundings.get("planet", 0)) else 1.0)
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	var yard := _in_yard(cam.global_position)
 	_env.ambient_light_sky_contribution = sky * (1.0 - MOON_YARD * yard)
 	_env.ambient_light_energy = lerpf(lerpf(SPACE_AMBIENT, YARD_AMBIENT, yard) if sky < 1.0 else 0.0, AIR_AMBIENT, sky)
 	_env.sdfgi_enabled = indoors and Quality.level("lighting") == 3
+
+
+## Eyes open up in a dim room, but not in a dark mine: the suit's lamp is on there, and the walls went white.
+static func room_eyes(dim: float, dark: float) -> float:
+	return ROOM_EXPOSURE * lerpf(1.0, DIM_ROOM, dim * (1.0 - smoothstep(0.05, 0.35, dark)))
 
 
 ## Windows are tinted. At full strength the Sun burnt white walls out to a blank sheet.

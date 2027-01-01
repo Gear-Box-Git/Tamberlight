@@ -16,6 +16,9 @@ const LAMP := 80.0
 ## In a mine, which is narrow and has lamps of its own.
 const MINE_LAMP := 22.0
 const MINE := 4
+## The lamp turns down for rock nearer than this many metres, which it would burn out to a white sheet.
+const LAMP_NEAR := 7.0
+const MINE_LAMP_NEAR := 3.5
 ## What a covered lamp still lets out.
 const COVERED := 0.05
 const MARKER := Color("4fd08a")
@@ -33,6 +36,7 @@ var _haze: ShaderMaterial
 var _lamp := SpotLight3D.new()
 var _spill := OmniLight3D.new()
 var _open := 1.0 ## how much of the lamp is not covered
+var _near := 1.0 ## how far the lamp is turned down for rock close by
 
 @onready var _walls: Node3D = $Walls
 
@@ -98,11 +102,19 @@ func light_way(eyes: Basis, on_foot: bool, covered := false) -> void:
 	_open = move_toward(_open, COVERED if covered else 1.0, get_process_delta_time() * 4.0)
 	dark *= _open
 	_lamp.visible = dark > 0.0
-	var bright := MINE_LAMP if mine else LAMP
+	if dark > 0.0:
+		var most := MINE_LAMP_NEAR if mine else LAMP_NEAR
+		_near = lerpf(turned_down(_walls.ahead(surroundings.get("cave", -1), -eyes.z, most), most), _near, exp(-get_process_delta_time() * 8.0))
+	var bright := (MINE_LAMP if mine else LAMP) * _near
 	_lamp.light_energy = bright * dark
 	_spill.light_energy = bright * 0.02 * dark
 	# At the temple, so that things throw a little shadow.
 	_lamp.global_transform = Transform3D(eyes, global_position + eyes * Vector3(0.14, 0.05, 0.0))
+
+
+## How much of its light the lamp gives with rock `ahead` metres off. Close by is still a little brighter.
+static func turned_down(ahead: float, most: float) -> float:
+	return maxf(ahead / most, 0.05)
 
 
 ## A point in a cave's own frame as [x, y, z, moon].
