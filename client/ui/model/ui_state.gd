@@ -73,6 +73,7 @@ var burn := {}
 var wick := {}
 ## Only for a ship that carries a damper: {"on", "range" m, "holds": ship or null, "far" m, "grip" 0..1, "prey": the ship lighting
 ## a Wick that is nearest our nose, {"id", "far" m, "off" degrees, "warmed" 0..1, "reaches"}}
+var damper := {}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", or with no tower "open": over a moon where the
 ##  landing computer can find level ground, or "down": standing on it, "distance", "height", "side" m off centre,
 ##  "base": the name of your own base that it goes to, over open ground only,
