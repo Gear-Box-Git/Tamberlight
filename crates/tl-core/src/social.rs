@@ -41,6 +41,9 @@ pub enum SocialAsk {
     /// Asks the leader of another party to follow yours.
     Link(Whom),
     AnswerLink(bool),
+    /// As leader: brings everyone in the party and those linked with it into one copy of the world, where
+    /// they can come. Answered with `SocialNews::Called`.
+    Reunite,
     /// Your own party goes its own way, or sends away one that follows it.
     Unlink(Option<u64>),
 
@@ -83,6 +86,10 @@ pub enum SocialNews {
     Asked { by: String, what: Asking },
     Lesson(LessonNews),
     Loan(LoanNews),
+    /// Somebody of the party in another copy of the world says something.
+    CrewSaid { by: String, text: String },
+    /// To the leader who called everyone together: who cannot come yet, by name, and why.
+    Called { waiting: Vec<(String, WhyNot)> },
     /// The looks that someone in sight has on, or you yourself. Not sent for people who have none on until
     /// they put on their first. Looks change nothing but how somebody looks.
     Wears { who: EntityId, looks: Vec<String> },
@@ -95,6 +102,17 @@ pub enum LoanNews {
     Over { owner: String, minutes: u32 },
     /// It was towed in. To its owner, and to who flew it.
     Towed { owner: String, yours: bool },
+}
+
+/// Why someone cannot come to the others in another copy of the world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WhyNot {
+    /// Flying, a guest in someone's ship, carrying something, or with a trade or work here to finish.
+    Busy,
+    Fighting,
+    /// The law has something to settle with them.
+    Wanted,
+    Full,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -243,6 +261,8 @@ pub enum Doing {
     OnFoot,
     Aboard,
     Flying,
+    /// In another copy of the world. The party's leader can bring everyone together.
+    Elsewhere,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

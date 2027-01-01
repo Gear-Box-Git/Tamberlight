@@ -58,7 +58,7 @@
  "place:stack_pound": {"loose": 6, "ends": 4, "signs": 0, "room": 0, "moves": 0, "files": "0563271f59e4"},
  "place:stackhouse": {"loose": 16, "ends": 19, "signs": 4, "room": 1, "moves": 2, "files": "554beaa7d168"},
  "place:tall_story": {"loose": 15, "ends": 3, "signs": 0, "room": 0, "moves": 0, "files": "5039f879b1d3"},
- "place:vantry": {"loose": 43, "ends": 30, "signs": 7, "room": 0, "moves": 0, "files": "c5462cd69ff8"},
+ "place:vantry": {"loose": 8, "ends": 12, "signs": 17, "room": 0, "moves": 0, "files": "c9d8e5845d30"},
  "place:windfall": {"loose": 19, "ends": 4, "signs": 0, "room": 0, "moves": 0, "files": "df57c45e7cb8"},
  "ship:arc_44": {"loose": 23, "ends": 3, "signs": 0, "room": 0, "moves": 3, "files": "d69898f22c54"},
  "ship:commons": {"loose": 44, "ends": 98, "signs": 0, "room": 0, "moves": 12, "files": "ef4dd91131e4"},

@@ -53,18 +53,25 @@ MATERIALS = {
     "strata_near": _m("#C08A62", 0.95, 0.0, "strata", 18.0),  # the same beds for rock at arm's length
     "dust": _m("#A8714F", 0.95, 0.0, "concrete", 5.0),  # trodden or weathered rock seen from above
     "terrazzo": _m("#C9C3BB", 0.3, 0.0, "terrazzo", 2.0),
+    "terrazzo_hall": _m("#B9B3AB", 0.36, 0.0, "terrazzo", 2.0),
     "timber": _m("#7A5C43", 0.6, 0.0, "wood", 1.5),
     "timber_dark": _m("#4A3526", 0.7, 0.0, "wood", 1.5),
     "timber_pale": _m("#A88A66", 0.6, 0.0, "wood", 1.5),
+    "plaster_white": _m("#E6E4DE", 0.86),   # walls and vaults of Corrin's public rooms
+    "bronze": _m("#FFFFFF", 0.42, 0.9),              # statues; the colour is in the mesh
+    "sign_ink": _m("#F1EEE6", 0.4, emit=0.9),       # letters of lit signs: white, amber and green
+    "sign_amber": _m("#F0B23A", 0.4, emit=0.9),
+    "sign_go": _m("#6FD39A", 0.4, emit=0.9),
     "plaster": _m("#CDBfA6".upper(), 0.9, 0.0, "plaster", 4.0),
     "plaster_ochre": _m("#A67F62", 0.9, 0.0, "plaster", 4.0),
     "plaster_red": _m("#8E5E4A", 0.9, 0.0, "plaster", 4.0),
     "brick": _m("#8D6853", 0.9, 0.0, "brick", 1.6),
     "brick_dark": _m("#664A3D", 0.9, 0.0, "brick", 1.6),
-    "flagstone": _m("#5C5148", 0.6, 0.0, "flagstone", 4.0),
-    "flagstone_wet": _m("#5C5148", 0.34, 0.0, "flagstone", 4.0, spec=1.0),
+    "flagstone": _m("#7F7163", 0.9, 0.0, "flagstone", 4.0),
+    "flagstone_wet": _m("#857566", 0.85, 0.0, "flagstone", 4.0),
     "rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0),
     "tile_white": _m("#D6D8D4", 0.25, 0.0, "tile", 1.2),
+    "tile_street": _m("#D6D8D4", 0.6, 0.0, "tile", 1.2, spec=0.3),  # the same out of doors: dust has dulled it, so lamps close by do not glare in it
     # soft
     "cloth": _m("#FFFFFF", 0.95, 0.0, "cloth", 0.6, double=True),
     "leather": _m("#6B452F", 0.5, 0.0, "hide", 0.5),
@@ -82,6 +89,8 @@ MATERIALS = {
     "steel_satin": _m("#A3A7A9", 0.45, 0.9),
     "paper": _m("#FFFFFF", 0.92),
     "leaf": _m("#5B7F45", 0.5, double=True),
+    "glass_hall": _m("#1A2223", 0.06, 0.0, alpha=0.07, spec=0.35),  # in bright white rooms, where pale glass turns to milk
+    "bark": _m("#5B4A3B", 0.9, 0.0, "wood", 1.5, bump=1.0),
     "glass_clear": _m("#DCE8E5", 0.05, 0.0, alpha=0.2),
     # screens: a dim page, and what is written on it. See kit/screens.py
     "screen_page": _m("#0C2226", 0.2, emit=0.7),
@@ -97,6 +106,7 @@ MATERIALS = {
     "lamp_cool": _m("#F2F5FF", 0.5, emit=7.0),
     "lamp_warm": _m("#FFC98A", 0.5, emit=6.0),
     "window_warm": _m("#FFCE93", 0.4, emit=1.4),
+    "window_room": _m("#FFFFFF", 0.12, emit=0.75, glow="rooms"),  # kits/canyon.py cuts one of the four rooms out of the picture
     "window_dusk": _m("#FFCE93", 0.4, emit=0.1),  # give it a dark vertex colour: a dark pane by day, a lit one by night
     "pane_amber": _m("#C9792E", 0.4, emit=0.8),
     "glow_dull": _m("#B02A16", 0.7, emit=0.9),   # radiator walls

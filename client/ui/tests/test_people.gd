@@ -245,6 +245,31 @@ func test_party_chat_needs_a_party_and_far_friends_have_names() -> void:
 	l.free()
 
 
+func test_the_leader_brings_a_party_together_from_two_copies() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.PARTY, "own")
+	check(s.leads(), "ours to lead")
+	check(not "Bring everyone together" in _buttons(s), "nobody is away")
+	var far: Dictionary = s.party()["members"].filter(func(m: Dictionary) -> bool: return m["who"] != s.me()["you"])[0]
+	far["body"] = null
+	s.state.take({"crew": [{"name": far["name"], "where": "", "doing": UiWords.ELSEWHERE, "online": true}]})
+	s.refresh()
+	check(s._place_of(far).to_lower().ends_with("another copy of the world"), "not offline: %s" % s._place_of(far))
+	_go(s, UiPeopleScreen.PARTY, "own")
+	_press(s, "Bring everyone together")
+	same(_asked(s), "Reunite", "asks the server")
+	var told: Array = []
+	s.state.notice.connect(func(words: String, _tone: String) -> void: told.append(words))
+	s.link.on_event({"type": "Called", "waiting": [["Ari", "Fighting"]]})
+	s.link.on_event({"type": "Called", "waiting": []})
+	same(told, ["Not everyone can come yet. Ari has been in a fight", "Your party is together in one copy of the world"], "who, and why")
+	var said: Array = []
+	s.state.said.connect(func(d: Dictionary) -> void: said.append([d["who"], d["channel"], d["text"]]))
+	s.link.on_event({"type": "CrewSaid", "by": "Ari", "text": "Coming"})
+	same(said, [["Ari", "Party", "Coming"]], "party chat crosses over")
+	_shut(s)
+
+
 func test_a_mentor_is_asked_for_found_and_rated() -> void:
 	var s := await _people()
 	_go(s, UiPeopleScreen.LESSONS, "own")

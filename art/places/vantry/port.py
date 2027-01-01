@@ -26,14 +26,14 @@ def deck(p):
     ring("paint_white", 23.6, 24.0)
     for i in range(12):
         ring("yellow", 12.0, 12.35, i * 30 + 3, i * 30 + 21)
-    m.box("yellow", (30, 0.006, 0.3), (-2, 0.012, 0), bevel=0)
+    m.box("yellow", (30, 0.006, 0.3), (-2, 0.017, 0), bevel=0)
     for s in (-1, 1):
         m.box("yellow", (5, 0.006, 0.3), (-16.6, 0.012, s * 1.65), ry(-s * 42), bevel=0)
         m.box("yellow", (0.3, 0.006, 8), (13, 0.012, s * 4), bevel=0)
         m.box("yellow", (0.2, 0.006, APRON_Z * 2 - 1 if s > 0 else 1), (APRON_X - 1.6 if s > 0 else 30.6, 0.012, 0), bevel=0)
     flat = rx(-90) @ rz(-90)
-    m.text("paint_white", "1", 5.0, (8.5, 0.008, 0), ry(-90) @ rx(-90), depth=0.006)
-    m.text("paint_white", "VANTRY", 1.5, (20.5, 0.008, 0), ry(-90) @ rx(-90), depth=0.006)
+    m.text("paint_white", "1", 5.0, (8.5, 0.02, 0), ry(-90) @ rx(-90), depth=0.006)
+    m.text("paint_white", "VANTRY", 1.5, (20.5, 0.02, 0), ry(-90) @ rx(-90), depth=0.006)
     for z in range(-20, 21, 5):  # walkers' crossing dashes to the street
         m.box("paint_white", (0.5, 0.006, 2.2), (33.5, 0.012, z), bevel=0) if abs(z) > 3 else None
     # underside: ring beam, joists and struts back to the cliff
@@ -100,7 +100,7 @@ def dress(p):
     p.put("pr_terminal", (31.5, 0, 9.0), yaw=-90)
     p.point("term_port", "terminal", (30.7, 0, 9.0), 1.6, label="Port office")
     hose = Mesh()
-    hose.tube("plastic_orange", smooth_path([(12.7, 0.6, -21.6), (11.8, 0.06, -20.6), (10.5, 0.05, -18.5), (12.2, 0.05, -16.4), (10.6, 0.05, -14.2)]), 0.05)
+    hose.tube("plastic_orange", smooth_path([(13.62, 0.05, -21.49), (12.9, 0.05, -21.1), (11.8, 0.05, -20.4), (10.5, 0.05, -18.5), (12.2, 0.05, -16.4), (10.6, 0.05, -14.2)]), 0.05)
     hose.tube("rubber", smooth_path([(0.6, 1.5, -25.8), (0.5, 0.5, -25.0), (1.6, 0.07, -24.2), (4.0, 0.07, -24.6), (6.2, 0.07, -23.2), (7.6, 0.07, -23.8)]), 0.07)
     # ground gear for the ship on pad 1, on its boarding side. Solid things stay 18 m from the middle line
     # or more: a Tern reaches 11.5 m to each side, so a rough landing still misses them.
@@ -108,13 +108,15 @@ def dress(p):
     p.put("pt_power_cart", (0.5, 0, -18.8), yaw=-12)
     for c, x, y, w in (("green", 5.6, 0, 8), ("orange", 7.2, 0, -14), ("white", 6.0, 1.25, 20)):
         p.put(f"pr_crate_{c}", (x, y, -18.9), yaw=w)
-    hose.tube("plastic_orange", smooth_path([(-1.4, 0.75, -18.4), (-2.4, 0.06, -17.6), (-4.4, 0.05, -16.2), (-5.0, 0.05, -13.6), (-3.2, 0.05, -11.2),
+    hose.tube("plastic_orange", smooth_path([(-0.01, 0.05, -18.16), (-1.0, 0.05, -17.7), (-2.6, 0.05, -17.3), (-4.4, 0.05, -16.2), (-5.0, 0.05, -13.6), (-3.2, 0.05, -11.2),
                                              (-3.6, 0.05, -7.4), (-4.4, 0.05, -4.6)]), 0.05)
     hose.tube("rubber", smooth_path([(12.0, 1.2, -19.0), (10.8, 0.3, -18.2), (10.0, 0.07, -16.8), (11.4, 0.07, -13.6), (9.6, 0.07, -10.4), (10.2, 0.07, -5.0)]), 0.07)
     for x, z in ((-1.8, -15.6), (-8.5, -15.8), (2.6, -17.0), (11.8, -16.2)):
         p.put("pr_cone", (x, 0, z), yaw=x * 47, solid=False)
     for x, z in ((9.5, -23.5), (16.2, -20.6), (-6.4, -24.6), (3.2, -22.6), (18, 18.5)):
         p.put("pr_cone", (x, 0, z), yaw=x * 31)
+    for x, z, dx, dz in ((13.62, -21.49, -0.14, 0.08), (-0.01, -18.16, -0.14, 0.07), (10.6, -14.2, -0.1, 0.12), (-4.4, -4.6, -0.05, 0.15)):  # joined to the cable that each power cart carries, and the plug for the ship
+        hose.rod("rubber", (x - dx, 0.065, z - dz), (x + dx, 0.065, z + dz), 0.064, 12, True)
     p.own_mesh("pad_hoses", hose)
     for c, x, y, z, w in (("green", -13.5, 0, -23.4, 10), ("orange", -11.6, 0, -24.6, -14), ("white", -13.4, 1.25, -23.4, 16),
                           ("teal", 31.5, 0, 21.4, 6), ("orange", 33.2, 0, 22.2, -8), ("green", 33.2, 0, -21.6, 3), ("white", 33.2, 1.25, -21.6, 9), ("orange", 31.7, 0, -22.0, -6)):
@@ -157,7 +159,7 @@ def service_steps(p, z, wide):
     stretch of rail they replace; short rails close the rest of it."""
     x, rise, run, w = WALK[1], 2.78, 3.9, 1.3
     m = Mesh()
-    m.merge(stairs(Mesh(), rise, run, w), (x + run, -rise, z), ry(90))
+    m.merge(stairs(Mesh(), rise, run, w, nose=0.006), (x + run, -rise, z), ry(90))
     m.box("concrete", (2.0, 1.0, 2.2), (x + run + 0.95, -rise - 0.5, z), solid=True)
     m.box("steel_dark", (0.12, 0.06, w + 0.1), (x, -0.03, z), bevel=0)
     for s in (-1, 1):
@@ -181,7 +183,7 @@ def side_pads(p):
         m.prism("pad_slab", [(SIDE_R * math.cos(t), SIDE_R * math.sin(t)) for t in a], 1.0, c - (0, 1, 0))
         m.lathe("steel_dark", [(SIDE_R - 0.6, -1.9), (SIDE_R + 0.15, -1.9), (SIDE_R + 0.15, -0.05)], c, seg=80)
         m.lathe("paint_white", [(22.4, 0.012), (22.0, 0.012)], c, seg=80)
-        m.box("yellow", (28, 0.006, 0.3), c + (-2, 0.012, 0), bevel=0)
+        m.box("yellow", (28, 0.006, 0.3), c + (-2, 0.017, 0), bevel=0)
         for q in (-1, 1):
             m.box("yellow", (5, 0.006, 0.3), c + (-14.6, 0.012, q * 1.65), ry(-q * 42), bevel=0)
         m.text("paint_white", str(num), 5.0, c + (8.5, 0.008, 0), ry(-90) @ rx(-90), depth=0.006)
@@ -194,7 +196,10 @@ def side_pads(p):
         reach = math.sqrt(SIDE_R ** 2 - (WALK[1] - SIDE_X) ** 2) - 0.4
         z0, z1 = APRON_Z if num < 4 else SIDE_Z + reach, cz - reach
         zm, L = s * (z0 + z1) / 2, z1 - z0
-        m.box("grating", (ww, 0.04, L), (wx, -0.02, zm), bevel=0)
+        # the grating stops at the round edge of each deck, so the two never lie in the same place
+        rim = [(x, math.sqrt(SIDE_R ** 2 - (x - SIDE_X) ** 2)) for x in np.linspace(*WALK, 13)]
+        near = [(x, s * (z0 if num < 4 else SIDE_Z + h)) for x, h in rim]
+        m.prism("grating", near + [(x, s * (cz - h)) for x, h in rim[::-1]], 0.04, (0, -0.04, 0))
         for x in WALK:
             m.box("steel_dark", (0.25, 0.6, L), (x, -0.32, zm), bevel=0)
         for i in range(round(L / 4) + 1):

@@ -124,7 +124,7 @@ impl Player {
     /// Other pilots show only through their windscreens from near by, and the ships drift apart.
     fn sees_what_it_must(&self) {
         let people = self.known.values().filter(|person| **person).count();
-        assert_eq!(self.known.len() - people, 9, "four ships, four hangars and the hub: {:?}", self.known);
+        assert_eq!(self.known.len() - people, 10, "four ships, four hangars, the hub and the arrivals hall: {:?}", self.known);
         assert!((1..=4).contains(&people), "themselves and perhaps the others: {:?}", self.known);
     }
 
@@ -647,6 +647,70 @@ fn two_copies_of_the_system_share_one_address() {
     drop(players);
     server.close();
     assert_eq!(who.map(|w| homes(&folder.0, w)), [["world-2.tlsave"], ["world.tlsave"]]);
+}
+
+/// The whole way a real player goes: two in two copies become a party, the leader presses the button,
+/// and whoever was fetched is back in by themselves, in sight of the other, with their ship.
+#[test]
+fn a_leader_fetches_a_player_who_is_connected() {
+    use tl_core::social::*;
+    struct One {
+        client: Client,
+        circle: Option<Circle>,
+        joins: u32,
+        people: std::collections::HashSet<EntityId>,
+        called: Option<Vec<(String, WhyNot)>>,
+    }
+    fn wait(all: &mut [One], what: &str, done: impl Fn(&[One]) -> bool) {
+        let start = Instant::now();
+        while !done(all) {
+            assert!(start.elapsed() < Duration::from_secs(20), "never happened: {what}");
+            for p in all.iter_mut() {
+                while let Some(e) = p.client.poll() {
+                    match e {
+                        ClientEvent::Connected { .. } => {
+                            p.joins += 1;
+                            p.people.clear();
+                        }
+                        ClientEvent::Ended(r) => panic!("ended: {r:?}"),
+                        ClientEvent::Message(ToClient::Spawn { id, kind: EntityKind::Person { .. }, .. }) => _ = p.people.insert(id),
+                        ClientEvent::Message(ToClient::Event(GameEvent::Social(SocialNews::Circle(c)))) => p.circle = Some(*c),
+                        ClientEvent::Message(ToClient::Event(GameEvent::Social(SocialNews::Called { waiting }))) => p.called = Some(waiting),
+                        ClientEvent::Message(ToClient::Reply { result: Err(why), .. }) => panic!("refused: {why:?}"),
+                        _ => {}
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(4));
+        }
+    }
+    let folder = Folder::new();
+    let server = Program::start_with(&folder.0, 0, &["--players", "2", "--shards", "2", "--preview", "social"]);
+    let ids: Vec<Identity> = (0..3).map(|_| Identity::generate().unwrap()).collect();
+    let mut all = vec![];
+    for (id, name) in ids.iter().zip(["Ann", "Cy", "Bob"]) {
+        let client = Client::connect(ConnectOptions::new(server.addr.to_string(), name, id.clone())).unwrap();
+        all.push(One { client, circle: None, joins: 0, people: Default::default(), called: None });
+        wait(&mut all, "joining", |all| all.last().unwrap().circle.is_some() && !all.last().unwrap().people.is_empty());
+    }
+    // Ann and Cy fill the first copy, so Bob is in the other. Then Cy goes home.
+    all.remove(1);
+    all[0].client.request(Action::Social(SocialAsk::Invite(Whom::Named("Bob".into()))));
+    wait(&mut all, "the invitation", |all| !all[1].circle.as_ref().unwrap().invites.is_empty());
+    let party = all[1].circle.as_ref().unwrap().invites[0].id;
+    all[1].client.request(Action::Social(SocialAsk::AnswerParty { party, yes: true }));
+    wait(&mut all, "the party", |all| all[0].circle.as_ref().unwrap().parties.first().is_some_and(|p| p.members.len() == 2));
+    let bodies = |one: &One| one.circle.as_ref().unwrap().parties.first().map_or(0, |p| p.members.iter().filter(|m| m.body.is_some()).count());
+    assert_eq!(bodies(&all[0]), 1, "Bob is in another copy");
+
+    all[0].client.request(Action::Social(SocialAsk::Reunite));
+    wait(&mut all, "coming together", |all| all.iter().all(|p| bodies(p) == 2) && all.iter().any(|p| p.called.is_some()));
+    assert_eq!(all[0].called, Some(vec![]), "nobody is left waiting");
+    assert_eq!(all.iter().map(|p| p.joins).sum::<u32>(), 3, "only one of them had to move, once");
+    drop(all);
+    server.close();
+    let at = [&ids[0], &ids[2]].map(|i| homes(&folder.0, i.account()));
+    assert!(at[0].len() == 1 && at[0] == at[1], "{at:?}");
 }
 
 #[test]

@@ -23,10 +23,10 @@ Run the tests of what you changed. The long ones run when it lands. Do not run `
 1. Merge the newest `main` into your branch, run `cargo metadata > /dev/null`, and commit `Cargo.lock` if it changed.
 2. Open a pull request to `main`, then give it the label `land`:
    `gh api repos/gear-box-git/tamberlight/issues/NUMBER/labels -f "labels[]=land"`
-3. `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main`. If yours fails or clashes, it takes the label off and says why. Mend it and add the label again.
+3. `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main`. If yours fails or clashes, it takes the label off and says why. The label `suspect N` only means that one of N failed and it is finding out which. Mend it and add the label again.
 
 - The label `check` runs the long checks on one pull request alone.
-- A change to `.github/workflows` is merged by hand once its checks are green, never by label.
+- A change to `.github/workflows` is merged by hand once its checks are green, never by label. One that only touches `.md` files may be merged by hand too, after the quick checks: it does not disturb a group that is being checked.
 - Never push unfinished work to a branch whose pull request has the label `land`: it would go into the game. Keep it on another branch.
 - If yours builds on another pull request, wait until that one is on `main`.
 - When `crates/tl-core/src/msg.rs` changes, raise `PROTOCOL` by one. If two do, the train gives the second the next number.
@@ -34,6 +34,20 @@ Run the tests of what you changed. The long ones run when it lands. Do not run `
 ## Releases
 
 When every check on `main` is green, Windows included, start `nightly.yml` on `main` with the input `tag` set to `test-N`. About 40 minutes later the release page has games and servers for Windows and Linux. Then write what is new, what to try first and the known faults into the release, and keep the README and `tools/build/how_to_play.txt` true.
+
+## Which model does what
+
+Stephen asked on 1 January 2027 for a mix of models by how much thinking a job needs: fewer tokens, and no slower. Set the model on every subagent you start.
+
+| Model | Jobs |
+|---|---|
+| Haiku | Walking areas, taking and sorting pictures, checklists, replays, running tests, reading logs, searches |
+| Sonnet | Routine fixes, writing tests, cleaning up models, merges without hard conflicts, a second look at what Haiku found |
+| Opus | Design, tricky code, netcode, saves and money, and the final check before landing |
+
+- If a job fails once, give it to the next model up instead of trying again.
+- Keep as much running side by side as before.
+- Do a job of a few steps yourself: starting a subagent costs more than it saves.
 
 ## Rules
 

@@ -80,12 +80,6 @@ impl Social {
     pub fn person(&self, who: AccountId) -> Option<&Person> {
         self.people.get(&who)
     }
-    /// Whether nothing here ties this person to anybody, so that they can go to another server and leave
-    /// only their name behind.
-    pub fn untied(&self, who: AccountId) -> bool {
-        let plain = |p: &Person| Person { name: String::new(), seen: 0, ..p.clone() } == Person::default();
-        self.people.get(&who).is_none_or(plain) && self.party_of(who).is_none() && self.company_of(who).is_none() && !self.pupils.contains_key(&who)
-    }
     pub(crate) fn person_in<'c>(&self, c: &'c mut Change, who: AccountId) -> &'c mut Person {
         c.people.entry(who).or_default().get_or_insert_with(|| self.people.get(&who).cloned().unwrap_or_default())
     }

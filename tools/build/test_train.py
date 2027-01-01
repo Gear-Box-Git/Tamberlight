@@ -1,0 +1,172 @@
+"""python3 -m unittest discover -s tools/build"""
+import contextlib, io, os, re, subprocess, tempfile, unittest
+from pathlib import Path
+from unittest import mock
+
+import touches, train
+
+CODE = "pub const PROTOCOL: u32 = {};\nfn a() {{}}\n"
+
+
+class Merging(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder.name)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@example.com")
+        self.commit({train.VERSION: CODE.format(1), "a": "1\n"})
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+    def commit(self, files):
+        for name, text in files.items():
+            if os.path.dirname(name):
+                os.makedirs(os.path.dirname(name), exist_ok=True)
+            with open(name, "w") as f:
+                f.write(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "x")
+
+    def branch(self, name, files):
+        self.git("checkout", "-q", "-b", name, "main")
+        self.commit(files)
+        self.git("checkout", "-q", "--detach", "main")
+
+    def merge(self, name):
+        with contextlib.redirect_stdout(io.StringIO()) as self.said:
+            return train.merge(7, name, name)
+
+    def test_merges_and_counts_versions(self):
+        self.branch("one", {train.VERSION: CODE.format(2), "b": "1\n"})
+        self.branch("two", {train.VERSION: CODE.format(2), "c": "1\n"})
+        self.assertIsNone(self.merge("one"))
+        self.assertIsNone(self.merge("two"))
+        self.assertEqual(train.version_at("HEAD"), 3)
+
+    def test_says_which_files_clash(self):
+        self.branch("one", {"a": "2\n"})
+        self.branch("two", {"a": "3\n"})
+        self.assertIsNone(self.merge("one"))
+        self.assertEqual(self.merge("two"), ["a"])
+        self.assertIn("CONFLICT", self.said.getvalue())
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def failing(self, times):
+        real, left = train.git, [times]
+
+        def git(*args, check=True):
+            if args[0] == "merge" and args[1] == "--no-ff" and left[0]:
+                left[0] -= 1
+                return subprocess.CompletedProcess(args, 128, "", "fatal: could not fetch")
+            return real(*args, check=check)
+        return mock.patch.object(train, "git", git)
+
+    def test_tries_again_when_git_itself_fails(self):
+        self.branch("one", {"b": "1\n"})
+        with self.failing(1):
+            self.assertIsNone(self.merge("one"))
+        self.assertIn("could not fetch", self.said.getvalue())
+
+    def test_git_failing_is_no_clash(self):
+        self.branch("one", {"b": "1\n"})
+        with self.failing(2), self.assertRaises(train.Broken):
+            self.merge("one")
+
+    def test_a_partial_clone_needs_nothing_more_once_it_has_fetched(self):
+        """Git 2.56 asks GitHub for what the merge before has just made, gets nothing at all, and the merge fails."""
+        many = "".join(f"line {i}\n" for i in range(40))
+        self.commit({"both": many, "moved": many.upper(), "alone": "1\n"})
+        self.branch("one", {"both": "one\n" + many, train.VERSION: CODE.format(2)})
+        self.branch("two", {"both": many + "two\n", "alone": "2\n", "new": "1\n", train.VERSION: CODE.format(2)})
+        self.git("checkout", "-q", "two")
+        self.git("mv", "moved", "elsewhere")
+        self.git("commit", "-qm", "x")
+        self.git("checkout", "-q", "main")
+        self.git("config", "uploadpack.allowFilter", "true")
+        self.git("config", "uploadpack.allowAnySHA1InWant", "true")
+        self.git("clone", "-q", "--filter=blob:none", f"file://{os.getcwd()}", "copy")
+        os.chdir("copy")
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@example.com")
+        # Git fetches nothing from a folder by itself unless told that it may.
+        with mock.patch.dict(os.environ, GIT_ALLOW_PROTOCOL="file"):
+            self.assertIsNone(self.merge("origin/one"))
+            train.bring("origin/two")
+            with mock.patch.dict(os.environ, GIT_NO_LAZY_FETCH="1"):
+                self.assertIsNone(self.merge("origin/two"))
+        self.assertEqual(open("both").read(), "one\n" + many + "two\n")
+        self.assertEqual(train.version_at("HEAD"), 3)
+
+    def test_sweeps_up_after_cancelled_runs(self):
+        for name in ("train/1", "train/2", "other"):
+            self.git("branch", name)
+        self.git("clone", "-q", ".", "copy")
+        os.chdir("copy")
+        train.sweep()
+        train.sweep()
+        os.chdir("..")
+        self.assertEqual(self.git("branch", "--format=%(refname:short)").split(), ["main", "other"])
+
+
+def pull(number, *labels):
+    return {"number": number, "labels": [{"name": l} for l in ("land", *labels)]}
+
+
+class Blaming(unittest.TestCase):
+    def test_only_those_that_can_affect_a_failed_check(self):
+        changed = {"1": ["crates/tl-sim/src/a.rs"], "2": ["art/ships/a.py"], "3": ["client/ui/a.gd", "README.md"]}
+        self.assertEqual(train.blame(["check / art"], changed), ["2"])
+        self.assertEqual(train.blame(["check / client (windows-latest, ships)"], changed), ["1", "3"])
+        self.assertEqual(train.blame(["check / rust (ubuntu-latest, rest)", "check / art"], changed), ["1", "2"])
+        self.assertEqual(train.blame(["check / budget"], changed), ["1", "2", "3"])
+        self.assertEqual(train.blame(["check / art"], {"3": changed["3"], "4": ["docs/a.md"]}), ["3", "4"])  # nobody, so anybody
+
+    def test_the_faulty_one_ends_up_alone(self):
+        """Whoever is at fault and in whatever order the turns come, all the others land and only that one comes back."""
+        for faulty in range(1, 8):
+            for turn in (0, 1):
+                waiting, back, rounds = {n: pull(n) for n in range(1, 8)}, [], 0
+                while waiting:
+                    rounds += 1
+                    self.assertLess(rounds, 12)
+                    group = [p["number"] for p in train.choose(list(waiting.values()), turn + rounds)]
+                    self.assertTrue(group)
+                    if faulty not in group:
+                        for n in group:
+                            del waiting[n]
+                    elif len(group) == 1:
+                        back.append(waiting.pop(faulty)["number"])
+                    else:
+                        for n in group:
+                            waiting[n] = pull(n, f"suspect {len(group)}")
+                self.assertEqual(back, [faulty])
+
+    def test_new_ones_do_not_wait_for_suspects(self):
+        waiting = [pull(1, "suspect 2"), pull(2, "suspect 2"), pull(3)]
+        self.assertEqual([p["number"] for p in train.choose(waiting, 2)], [3])
+        self.assertEqual([p["number"] for p in train.choose(waiting, 3)], [1])
+
+
+class Areas(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[2]
+
+    def test_every_long_job_has_an_area(self):
+        jobs = re.findall(r"^  (\w+):\n    needs: changes", (self.ROOT / ".github/workflows/ci.yml").read_text("utf-8"), re.M)
+        self.assertGreaterEqual(len(jobs), 3)
+        self.assertLessEqual(set(jobs), set(touches.AREAS))
+
+    def test_rust_checks_run_for_everything_that_rust_reads(self):
+        found = set()
+        for folder in ("crates", "tests"):
+            for f in (self.ROOT / folder).rglob("*.rs"):
+                found.update(re.findall(r'"(?:/?(?:\.\./)+)?((?:client|data|docs|tools|art)/[\w./-]*)', f.read_text("utf-8")))
+        self.assertGreater(len(found), 5)
+        self.assertEqual([p for p in sorted(found) if not (p + "/").startswith(touches.AREAS["rust"])], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

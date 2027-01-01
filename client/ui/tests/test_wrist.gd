@@ -37,6 +37,25 @@ func _show(n: Node) -> Node:
 	return n
 
 
+func test_with_no_job_the_slate_says_what_next_and_where_your_ship_is() -> void:
+	var a: UiWristApps = _show(UiWristApps.new())
+	state.take({"jobs": [], "ship": {}, "context": "foot", "mine": {"id": 8, "model": "tern", "name": "Tern", "where": "Corrin Ring, hangar 1", "distance": 40.0},
+		"markers": [{"name": "Job board", "distance": 34.0, "idle": true, "goal": true}]})
+	a.open_app("Jobs")
+	await frames(2)
+	for words in ["You have no job yet", "Nearest job board", "34 m", "Your ship, Tern", "Corrin Ring, hangar 1"]:
+		check(_says(a, words), "the Jobs page says %s" % words)
+	a.open_app("Ship")
+	await frames(2)
+	for words in ["Tern", "Corrin Ring, hangar 1", "40 m"]:
+		check(_says(a, words), "the Ship page says %s" % words)
+	state.take({"markers": []})
+	a.open_app("Jobs")
+	await frames(2)
+	check(_button(a, "Open the map") != null, "far from any board, the map")
+	_done()
+
+
 func _done() -> void:
 	for n in made:
 		n.free()
@@ -70,6 +89,50 @@ func test_every_place_reachable_by_direction() -> void:
 		i += 1
 	same(seen.size(), UiMapView.PLACES.size(), "reachable from Corrin Ring: %s" % [seen])
 	v.free()
+
+
+const VANTRY := {"body": 7, "name": "Vantry", "at": "oru"}
+const SITES := [VANTRY, {"body": 11, "name": "Last Light", "at": "sill"}, {"body": 51, "name": "Picket 9", "at": "picket"}]
+
+
+func test_towns_and_outposts_can_be_chosen() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	state.take({"sites": SITES, "here": "oru", "place": "Oru", "route": "", "burn": {}, "destination": {}, "job_to": VANTRY})
+	var asked: Array[String] = []
+	m.course_chosen.connect(func(to: String) -> void: asked.append(to))
+	m.view.select("vantry")
+	check(_says(m, "Your job goes here") and not _button(m, "Set course").disabled, "the city, from above its moon")
+	m._choose()
+	m.view.select("sill")
+	check(_says(m, "Your job goes to Vantry, not here"), "says when it is the wrong way")
+	for b in m.find_children("*", "UiFillButton", true, false):
+		if str(b.get_meta("key")) == "town:11": b.pressed.emit()
+	check(_says(m, "An outpost on Sill"), "an outpost")
+	m._choose()
+	m.view.select("ondra")
+	check(_says(m, "Picket 9") and not _says(m, "Last Light"), "stations with no mark of their own")
+	same(asked, ["vantry", "11"] as Array[String], "asks for them")
+	state.take({"route": "sill", "burn": {"to": "Last Light"}, "destination": SITES[1]})
+	m.view.select("sill")
+	check(not _button(m, "Set course").disabled, "a course to an outpost is not one to its moon")
+	state.take({"here": "corrin", "route": "vantry", "burn": {"to": "Vantry"}, "destination": VANTRY})
+	m.view.select("oru")
+	check(_button(m, "Course is set") != null, "Oru has one port")
+	_done()
+
+
+func test_the_course_for_the_job_from_the_jobs_page() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	state.take({"job_to": VANTRY, "destination": {}})
+	a.open_app("Jobs")
+	var asked: Array[String] = []
+	a.course_chosen.connect(func(to: String) -> void: asked.append(to))
+	_button(a, "Set course for Vantry").pressed.emit()
+	same(asked, ["7"] as Array[String], "one press")
+	state.take({"destination": VANTRY})
+	a.refresh()
+	same(_button(a, "Set course for Vantry"), null, "already going there")
+	_done()
 
 
 func test_the_map_on_the_wrist_asks_for_the_trips() -> void:
@@ -111,8 +174,7 @@ func test_map_course_and_unknown_facts() -> void:
 	m.view.accepted.emit("corrin")
 	same(set_to, ["sill"], "a course to where you are is refused")
 	m.view.select("patience")
-	for f in m.facts("patience"):
-		same(f[1], UiMapScreen.UNKNOWN, "%s is not made up" % f[0])
+	same(m.facts("patience"), [], "nothing is made up, and no row says that it is not known")
 	state.ship["fuel"] = 0.05
 	same(m.facts("sill")[1][2], "danger", "short of fuel is marked")
 	check("you have 5%" in m.facts("sill")[1][1], "and said in words")
@@ -129,8 +191,8 @@ func test_map_crossing() -> void:
 	state.take({"route": "", "wick": {"glass": 10.0, "warm_s": 60.0}, "places": {
 		"hale": {"trip_min": 3.0, "wick": {"cost": 28.0, "trouble": "no_glass"}}, "oru": {"wick": {"cost": 9.0, "trouble": ""}}, "sill": {"wick": {"trouble": "blocked"}}}})
 	check(m._cross.disabled, "not without the glass")
-	same(m.facts("hale")[3], ["Lampglass needed", "28 kg, you have 10 kg", "danger"], "which is said")
-	same(m.facts("sill")[2][1], "Something is in the way", "blocked")
+	same(m.facts("hale")[2], ["Lampglass needed", "28 kg, you have 10 kg", "danger"], "which is said")
+	same(m.facts("sill")[0][1], "Something is in the way", "blocked")
 	m.view.select("oru")
 	m._cross.pressed.emit()
 	state.take({"route": "oru", "wick": {"to": "Oru", "state": "align"}})
@@ -270,6 +332,51 @@ func test_wrist_with_nothing_known() -> void:
 	_done()
 
 
+## "Ship: None", "Hull: Not known" and a page that only says it is not switched on told nobody anything.
+func test_no_page_says_that_it_does_not_know() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	a.state = UiState.new()
+	a.state.take({"connected": true, "context": "foot", "place": "Corrin Ring", "here": "corrin", "ship": {"name": "Tern", "docked": "Corrin Ring, hangar 1", "mode": "Work"},
+		"player_name": "Sam", "playing": [{"name": "Sam", "hangar": 0}, {"name": "Ari", "hangar": 2}]})
+	same(a.pages(), ["Jobs", "Map", "Money", "Crew", "Health", "Ship"] as Array[String], "only pages with something on them")
+	for name in a.pages():
+		a.open_app(name)
+		a.refresh()
+		for l: Label in a._page.find_children("*", "Label", true, false):
+			check(not l.is_visible_in_tree() or not l.text in ["None", "Not known", "0 online"], "%s says %s" % [name, l.text])
+	check(_says(a, "Corrin Ring, hangar 1") and _says(a, "from the pilot's seat"), "aboard a parked ship: where she is, and where the rest shows")
+	check(not a._tabs["News"].visible and a._tabs["Ship"].visible, "no way to an empty page")
+	a.open_app("Crew")
+	check(_says(a, "Ari") and _says(a, "Hangar 3 at Corrin Ring"), "who else is playing")
+	a.state.take({"fight": {"kit": {}}, "social": {"open": true}})
+	check("Friends" in a.pages() and "Law" in a.pages() and "Gear" in a.pages(), "once they are on, they are there")
+	_done()
+
+
+func test_the_city_has_weather_of_its_own() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	state.take({"here": "corrin", "places": {"oru": {"trip_min": 3.0, "fuel": 0.2, "weather": "2 dust storms"}, "vantry": {"weather": "Clear", "weather_tone": ""}}})
+	same(m.facts("vantry"), [["Trip from here", UiWords.minutes(3.0), ""], ["Fuel needed", "20%", ""], ["Weather", "Clear", ""]], "the trip is the moon's")
+	same(m.facts("oru")[2][1], "2 dust storms", "the moon's own")
+	_done()
+
+
+func test_the_money_page_says_what_for() -> void:
+	_show(UiWristApps.new())
+	state.take({"money_log": [], "context": "foot", "place": "Vantry", "here": "oru"})
+	var paid := func(amount: int) -> String:
+		game.event.emit({"type": "Paid", "amount": amount, "balance": 100})
+		return state.money_log[0]["text"]
+	same(paid.call(-10), "Cost", "no idea")
+	link.request({"type": "Interact", "target": 3, "point": "term_fuel_1"})
+	same(paid.call(-310), "Fuel, Vantry", "what was asked for")
+	game.event.emit({"type": "JobChanged", "job": state.jobs[0]["id"], "stage": 9, "done": true})
+	same(paid.call(1400), str(state.jobs[0]["title"]), "the job")
+	state.take({"context": "pilot"})
+	same(paid.call(-UiGameLink.LANDING_FINE), "Fine for landing without asking", "the tower")
+	_done()
+
+
 func test_wrist_keys() -> void:
 	var a := _show(UiWristApps.new()) as UiWristApps
 	await frames()
@@ -277,7 +384,7 @@ func test_wrist_keys() -> void:
 	same(a.app, "Map", "E goes on")
 	tree.root.push_input(key(KEY_Q))
 	tree.root.push_input(key(KEY_Q))
-	same(a.app, "Gear", "Q goes back and round")
+	same(a.app, "Law", "Q goes back and round, past the pages that are not switched on")
 	tree.root.push_input(key(KEY_4))
 	same(a.app, "Crew", "numbers jump")
 	var b := pad_button(JOY_BUTTON_RIGHT_SHOULDER)
@@ -311,7 +418,7 @@ func test_wrist_numbers_follow_the_game() -> void:
 	check(_says(a, "small boots") and _says(a, "It was not Orla Fenn"), "what was found out")
 	state.take({"jobs": []})
 	a.refresh()
-	check(_says(a, "You have no jobs"), "jobs")
+	check(_says(a, "You have no job yet"), "jobs")
 	_done()
 
 

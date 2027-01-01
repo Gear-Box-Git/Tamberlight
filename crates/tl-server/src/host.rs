@@ -34,6 +34,8 @@ pub struct HostOptions {
     pub previews: BTreeSet<Preview>,
     /// Online, single player or for tests. No save is ever opened as another kind.
     pub kind: Kind,
+    /// Days that every trade is kept in detail, `None` for ever. See `Game::history_days`.
+    pub history_days: Option<u32>,
 }
 
 /// A game that is online.
@@ -84,6 +86,7 @@ fn open(options: &HostOptions, n: usize, now: u64) -> Result<Game<SqliteStore>, 
     let content = Content::load(&options.data).map_err(|e| e.0)?;
     let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, now)?;
     game.start = options.start;
+    game.history_days = options.history_days;
     let path = options.data.join("market/places.ron");
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     game.market = Some(MarketSpec::from_ron(&text)?);
@@ -180,6 +183,10 @@ impl Host {
                     let result = self.games.request(account, tx, action);
                     self.deliver();
                     self.net.reply(account, id, result);
+                    // They connect again by themselves, to a world that is new to them.
+                    for who in self.games.take_moved() {
+                        self.net.refuse(who, RefuseReason::Restarting);
+                    }
                     // Only test worlds do this, and they have one copy.
                     if self.game().take_jump() {
                         for who in &self.online {

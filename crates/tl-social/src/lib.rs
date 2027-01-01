@@ -104,6 +104,24 @@ pub enum Notice {
     Reloaded,
 }
 
+/// What has changed, for a server that only reads about the people of another one.
+#[derive(Clone, Default)]
+pub struct Copied {
+    /// This is everything there is, not only what changed.
+    all: bool,
+    parties: BTreeMap<u64, Option<Party>>,
+    companies: BTreeMap<u64, Option<Company>>,
+    wars: BTreeMap<u64, Option<War>>,
+    people: BTreeMap<AccountId, Option<Person>>,
+}
+
+impl Copied {
+    /// Whose own record changed.
+    pub fn people(&self) -> impl Iterator<Item = AccountId> + '_ {
+        self.people.keys().copied()
+    }
+}
+
 /// Everything one call changes. Memory is touched only after it is saved. `None` deletes.
 #[derive(Default)]
 struct Change {
@@ -130,11 +148,53 @@ pub struct Social {
     notices: Vec<Notice>,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
+    /// What changed since [`Social::take_copied`], if anyone wants to know.
+    copied: Option<Copied>,
 }
 
 impl Social {
+    /// From now on, notes what changes, beginning with everything there is.
+    pub fn copy_out(&mut self) {
+        self.copied = Some(self.everything());
+    }
+    fn everything(&self) -> Copied {
+        fn all<K: Ord + Clone, V: Clone>(table: &BTreeMap<K, V>) -> BTreeMap<K, Option<V>> {
+            table.iter().map(|(k, v)| (k.clone(), Some(v.clone()))).collect()
+        }
+        Copied { all: true, parties: all(&self.parties), companies: all(&self.companies), wars: all(&self.wars), people: all(&self.people) }
+    }
+    pub fn company_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.companies.keys().copied()
+    }
+    /// What changed since the last time.
+    pub fn take_copied(&mut self) -> Option<Copied> {
+        let c = self.copied.as_mut()?;
+        let any = c.all || !(c.parties.is_empty() && c.companies.is_empty() && c.wars.is_empty() && c.people.is_empty());
+        any.then(|| std::mem::take(c))
+    }
+    /// Follows another server's. Nothing is saved here: the other one does that.
+    pub fn follow(&mut self, c: &Copied) {
+        if c.all {
+            self.parties.clear();
+            self.companies.clear();
+            self.wars.clear();
+            self.people.clear();
+        }
+        update(&mut self.parties, c.parties.clone());
+        update(&mut self.companies, c.companies.clone());
+        update(&mut self.wars, c.wars.clone());
+        update(&mut self.people, c.people.clone());
+        if c.all || !c.parties.is_empty() {
+            self.sort_people();
+        }
+        if c.all {
+            self.sort_mentors();
+        } else {
+            self.note_mentors(&c.people().collect::<Vec<_>>());
+        }
+    }
     pub fn open<S: Storage>(ledger: &mut Ledger<S>, rules: Rules) -> Result<Self, SocialError> {
-        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), in_party: BTreeMap::new(), pupils: BTreeMap::new(), waiting: BTreeSet::new(), taught_now: BTreeSet::new(), notices: Vec::new(), loaded: None };
+        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), in_party: BTreeMap::new(), pupils: BTreeMap::new(), waiting: BTreeSet::new(), taught_now: BTreeSet::new(), notices: Vec::new(), loaded: None, copied: None };
         s.ready(ledger)?;
         s.notices.clear();
         Ok(s)
@@ -166,6 +226,9 @@ impl Social {
             self.sort_people();
             self.sort_mentors();
             self.loaded = Some(ledger.reloads());
+            if self.copied.is_some() {
+                self.copied = Some(self.everything());
+            }
             self.notices.push(Notice::Reloaded);
         }
         Ok(())
@@ -190,6 +253,12 @@ impl Social {
             Err(LedgerError::NotHeld { asset: Asset::Credits, .. }) => return Err(Refusal::NotEnoughMoney.into()),
             Err(LedgerError::NotHeld { .. }) => return Err(Refusal::Gone.into()),
             Err(e) => return Err(e.into()),
+        }
+        if let Some(copied) = &mut self.copied {
+            copied.parties.extend(c.parties.clone());
+            copied.companies.extend(c.companies.clone());
+            copied.wars.extend(c.wars.clone());
+            copied.people.extend(c.people.clone());
         }
         if !c.parties.is_empty() {
             update(&mut self.parties, c.parties);
