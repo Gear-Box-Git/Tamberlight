@@ -112,6 +112,8 @@ def build():
     ld.swing(p, "door_outer", (0, 0.065, R + 6.328), 0, 1.5)
     ld.ring_door(p, "door_inner", R, N, 0, 0.065, inside=True)
     L.batten(m, (0, 3.5, R + 3.24), 0, 1.8, 0.12, every=1.4)
+    for s in (-1, 1):       # pressed plants from the terraces, under the sill
+        L.specimens(m, (s * 2.499, 1.32, R + 3.0), -90 * s, 7, 1, 50 if s < 0 else 60)
     p.light((0, 2.9, R + 3.24), "#FFE9BE", 2.4, 7, far=60)
     m.printed("lantern", "g_bees", at=(1.78, 1.6, R + 6.058), rot=ry(180), hold="four")
     ld.sign(m, "THE SUNKEN ACRE", 0.4, (0, 3.45, R + 6.34), w=5.0, sub="MIND THE STEPS")

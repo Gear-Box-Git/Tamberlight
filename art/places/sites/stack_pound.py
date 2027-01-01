@@ -11,6 +11,7 @@ from ..kit.place import Place
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, fold, shop_sign
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import ORU, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
 
@@ -167,7 +168,7 @@ def rooms(p):
     s = room(p, "cabin", 17, 4, 6, 4, "cream", [("-x", *entry(-1.0)), ("-z", -2.6, 2.6, 0.9, 2.7, "glass"), ("+z", -2.6, 2.6, 0.9, 2.7, "glass"),
                                                  ("+x", -1.6, 1.6, 0.9, 2.7, "glass")], y=12)
     door(p, "door_cabin", 14, 3, -90, 12, slide=1, style="room", color=PAINT["cream"])
-    s.put("pr_terminal", 1.9, 0.6, -90).put("sk_stool", 1.0, 0.6)
+    s.put("pr_terminal_watch_log", 1.9, 0.6, -90).put("sk_stool", 1.0, 0.6)
     s.use("term_watch", "terminal", 1.0, -0.4, 1.4, yaw=-90, label="Watch log")
 
 
@@ -219,7 +220,7 @@ def yard(p):
     shop_sign(b := Mesh(), "CLAIMS AND SALES", 4.4, 0.6, "#36475F")
     m.merge(b, (-1.7, 2.7, 32.5), ry(180))
     p.own_mesh("yard", m)
-    p.put("sk_counter", (-2.6, 0, 35.4), 180).put("sk_shelf_c", (0.2, 0, 36.7), 180).put("pr_terminal", (4.6, 0, 13.4), -60)
+    p.put("sk_counter", (-2.6, 0, 35.4), 180).put("sk_shelf_c", (0.2, 0, 36.7), 180).put("pr_terminal_scale", (4.6, 0, 13.4), -60)
     p.point("term_shop", "terminal", (-2.6, 0, 34.1), 1.5, 180, "Seized goods")
     p.point("term_scale", "terminal", (3.9, 0, 12.9), 1.5, -60, "Pallet scale")
     p.light((-1.7, 2.9, 34.6), "#EEF1F5", 2.5, 8, far=50)
@@ -230,7 +231,7 @@ def yard(p):
 
 
 def build():
-    p = Place("stack_pound", [KIT, STATION])
+    p = Place("stack_pound", [KIT, STATION, SCREENS])
     footing(p, ORU, -25, 25, -47, 45, seed=7)
     s = pad(p, 0, -23, "BOND", fuel=(-1, 0.2))
     s.spawn("arrive_n", 1, 22.6, 180)

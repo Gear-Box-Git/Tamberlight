@@ -50,6 +50,10 @@ const ALL := {
 	"helmet": ["foot", "Helmet on or off", "key:K", "pad:lb+down", "stick:b1+b13"],
 	"grab": ["foot", "Hold on while floating", "key:Alt", "pad:lb+lt+", "stick:b11"],
 	"suit_home": ["foot", "Hold to fly back to the ship", "key:O", "pad:lb+rt+", "stick:b1+h0d"],
+	"stop_pay": ["foot", "Stopped by the law: pay", "key:1", "pad:rb+a", "stick:b1+h0u"],
+	"stop_talk": ["foot", "Stopped: talk, or give yourself up", "key:2", "pad:rb+b", "stick:b1+h0r"],
+	"stop_hide": ["foot", "Stopped: say nothing", "key:3", "pad:rb+x", "stick:b1+h0l"],
+	"stop_run": ["foot", "Stopped: run", "key:4", "pad:rb+y", "stick:b1+h0d"],
 
 	"kit": ["foot", "Your gear and backpack", "key:I", "pad:lb+back", "stick:b1+b15"],
 	"gun_1": ["foot", "First gun, in hand or away", "key:1", "pad:rb+x", "stick:b1+h0l"],
@@ -119,6 +123,7 @@ const LEFT_HAND := {
 	"tool_head": "key:1", "lamp": "key:2", "foot_roll_left": "key:3", "foot_roll_right": "key:4",
 	"gun_mode": "key:B", "strike": "key:V", "mend": "key:Z",
 	"helmet": "key:CapsLock", "grab": "key:Alt", "suit_home": "key:F4",
+	"stop_pay": "key:F5", "stop_talk": "key:F6", "stop_hide": "key:F7", "stop_run": "key:F8",
 	"kit": "key:QuoteLeft", "gun_1": "key:F5", "gun_2": "key:F6", "gun_3": "key:F7",
 	"pitch_up": "key:S", "pitch_down": "key:W", "yaw_left": "key:A", "yaw_right": "key:D",
 	"roll_left": "key:Q", "roll_right": "key:E", "throttle_up": "key:Shift", "throttle_down": "key:Ctrl",
@@ -142,6 +147,7 @@ const RIGHT_HAND := {
 	"gun_mode": "key:8", "strike": "key:H", "mend": "key:Comma",
 	"helmet": "key:7", "grab": "key:Slash", "suit_home": "key:Period",
 	"kit": "key:BackSlash", "gun_1": "key:F7", "gun_2": "key:F10", "gun_3": "key:F11",
+	"stop_pay": "key:Equal", "stop_talk": "key:F7", "stop_hide": "key:F10", "stop_run": "key:F11",
 	"pitch_up": "key:K", "pitch_down": "key:I", "yaw_left": "key:J", "yaw_right": "key:L",
 	"roll_left": "key:U", "roll_right": "key:O", "throttle_up": "key:P", "throttle_down": "key:Semicolon",
 	"throttle_cut": "key:Apostrophe", "boost": "key:BracketLeft", "push_forward": "key:Y", "push_back": "key:H", "push_left": "key:N",
@@ -173,6 +179,10 @@ static func default_for(id: String, device: String, layout := "standard") -> Str
 
 ## True when both actions can be live at the same moment.
 static func share_context(a: String, b: String) -> bool:
+	# No gun changes hands while the law waits for an answer, and nobody is stopped who floats.
+	var never := ["gun_1", "gun_2", "gun_3", "suit_home"]
+	if a.begins_with("stop_") and b in never or b.begins_with("stop_") and a in never:
+		return false
 	var ca: String = ALL[a][0]
 	var cb: String = ALL[b][0]
 	return ca == cb or ca == "any" or cb == "any"
