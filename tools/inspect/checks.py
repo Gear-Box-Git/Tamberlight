@@ -893,6 +893,13 @@ def parts(s, bodies=None):
             out.append(row("parts", f"{x['group']} comes loose", s, x["by"], x["at"], gap=round(x["gap"], 2), open=x["worst"]))
         else:
             out.append(row("parts", f"hole to the sky behind {x['group']}", s, x["by"], x["at"], area=round(x["size"], 3), open=x["worst"]))
+    for x in holes.jets(s, bodies):
+        out.append(row("parts", f"flame of {x['engine']} strikes the ship", s, x["by"], x["at"], share=round(x["share"], 2), far=round(x["far"], 2), open=x["how"]))
+    for x in holes.sunk(s):
+        out.append(row("parts", f"{x['engine']} is sunk in the hull", s, x["by"], x["at"], share=round(x["share"], 2)))
+    for x in holes.pokes(s, bodies):
+        what = "sticks out through its shut door" if x["kind"] == "shut" else "cuts through its own door"
+        out.append(row("parts", f"{x['part'][4:]} {what}", s, x["by"], x["at"], deep=round(x["deep"], 3), open=x["open"]))
     return out
 
 
@@ -913,7 +920,7 @@ def run(what, only=CHECKS, inside=None):
 
 def every():
     return [f"ship:{p.name}" for p in sorted(space.SHIPS.iterdir()) if (p / f"{p.name}.json").exists() and (p / f"{p.name}_out_lod0.glb").exists()] + \
-        [f"place:{p.stem}" for p in sorted(space.PLACES.glob("*.json")) if "ship" not in (d := json.loads(p.read_text())) and "instances" in d]  # a wreck is checked as the ship it is
+        [f"place:{p.stem}" for p in sorted(space.PLACES.glob("*.json")) if "instances" in json.loads(p.read_text())]
 
 
 def digest(what):

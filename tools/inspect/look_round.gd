@@ -4,7 +4,7 @@ extends SceneTree
 ## subject: ship:<name>, place:<name>, kit:<file in assets/places>, gun:<name>[+part...], model:<res path>,
 ##   person:<body>[:<clothes>], armour:<body>:<maker_weight>, animal:<kind>, module:<piece of a base>,
 ##   base:<kind of module, or a few joined with +>
-## sets, for a ship: orbit, walk, near, under, moves, motion, rooms, states, far. For a place: floors, things, doors, use, reach.
+## sets, for a ship: orbit, walk, near, under, moves, motion, rooms, states, flames, far. For a place: floors, things, doors, use, reach.
 ##   For the rest: still, motion, damaged (people and base modules). levels works on all of them, when asked for.
 ## cam=x,y,z,tx,ty,tz,fov takes a picture of your own instead; give more with ; between, each as name@pose@numbers. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
 ## Beside each picture goes a second one for the machine: holes (green) and the backs of surfaces (magenta).
@@ -32,6 +32,7 @@ var _turn := Basis.IDENTITY          ## How the stage is turned on the moon, for
 var _plain := Environment.new()
 var _back: ShaderMaterial
 var _ship: ShipModel
+var _fx: ShipVfx                     ## Flames and the glow of entry, made when a view first wants them.
 var _place: Place
 var _apron: Node3D
 
@@ -361,6 +362,7 @@ func _pose_ship(v: Dictionary) -> void:
 	_ship.apply_visible(state, 0.0)
 	for p: String in str(v.get("pose", "")).split(",", false):       # last, or idle lift engines shut their covers again
 		_ship.set_group(p.get_slice(":", 0), p.get_slice(":", 1).to_float())
+	_flames(v.get("fx", {}))
 	for g: StringName in [&"nav", &"landing"]:
 		_ship.set_lights(g, v.has("lights"))
 	_ship.set_lights(&"alarm", v.has("alarm"))
@@ -372,6 +374,49 @@ func _pose_ship(v: Dictionary) -> void:
 	if room != "":
 		_ship.see_rooms_from(v.from)
 	v.inside = room != ""
+
+
+## Flames, thrusters and the glow of entry, as a ship in flight has them.
+func _flames(state: Dictionary) -> void:
+	if _fx == null:
+		if state.is_empty():
+			return
+		_fx = ShipVfx.new()
+		_ship.add_child(_fx)
+		_fx.setup(_ship)
+	for i in 60:                     # they grow over a second or so
+		_fx.update(state, 0.1)
+
+
+## Every engine and thruster burning, seen from beside it and from behind: the flame has to start in the nozzle and miss the hull.
+func _flame_views(mid: Vector3, size: float) -> void:
+	_flames({"throttle": 0.0})
+	var near: Array[Dictionary] = []
+	for e in _fx.engines:
+		var same := near.filter(func(n: Dictionary) -> bool:
+			return n.kind == e.kind and n.dir.dot(e.dir) > 0.9 and n.pos.distance_to(e.pos) < maxf(2.0, e.radius * (8.0 if e.kind == 0 else 3.0)))
+		if same.is_empty():
+			near.append({"kind": e.kind, "dir": e.dir, "pos": e.pos, "radius": e.radius, "box": AABB(e.pos, Vector3.ZERO)})
+		else:
+			same[0].box = same[0].box.expand(e.pos)
+	for i in near.size():
+		var n := near[i]
+		var c: Vector3 = n.box.get_center()
+		var dir: Vector3 = n.dir
+		var far: float = maxf(n.box.size.length() * 1.1 + n.radius * 9.0, 2.5)
+		var out: Vector3 = (c - mid).slide(dir)
+		out = out.normalized() if out.length() > 0.3 else (Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT)
+		var beside: Vector3 = (out + dir.cross(out) * 0.6 + dir * 0.5).normalized()
+		var behind: Vector3 = (out * 0.5 + dir * 1.2).normalized()
+		var burn := {"mode": 0, "throttle": 1.0} if n.kind == 0 else ({"lift": 1.0} if n.kind == 1 else {"rcs_translate": -dir})
+		var aim: Vector3 = c + dir * n.radius * 1.5
+		var what: String = ["main", "lift", "jet"][n.kind]
+		for way: Array in [["a", beside], ["b", behind]]:
+			_view("flame_%s_%02d%s" % [what, i, way[0]], aim + way[1] * far, aim, {"stage": "space", "state": burn, "fx": burn})
+	for c: Array in [["thrust", {"throttle": 1.0}], ["travel", {"throttle": 1.0, "mode": 1}], ["air", {"throttle": 1.0, "air_density": 1.0, "lift": 1.0}], ["lift", {"lift": 1.0}],
+			["entry", {"skin_temp": 1700.0, "air_density": 0.01, "speed": 2500.0, "velocity": Vector3(0, -600, -2400)}], ["entry_mild", {"skin_temp": 1000.0, "air_density": 0.02, "speed": 1500.0, "velocity": Vector3(0, -300, -1500)}]]:
+		for way: Array in [["front", Vector3(1, 0.3, -1)], ["rear", Vector3(-1, 0.25, 1.2)], ["below", Vector3(0.6, -0.9, 0.5)]]:
+			_view("flying_%s_%s" % [c[0], way[0]], mid + (way[1] as Vector3).normalized() * size * 0.85, mid, {"stage": "space", "state": c[1], "fx": c[1]})
 
 
 func _plan_ship(name: String) -> void:
@@ -395,7 +440,7 @@ func _plan_ship(name: String) -> void:
 	_solid_ship = solid
 	for i in 3:
 		await physics_frame
-	var sets := _sets(["orbit", "walk", "near", "under", "moves", "motion", "rooms", "states", "far"])
+	var sets := _sets(["orbit", "walk", "near", "under", "moves", "motion", "rooms", "states", "flames", "far"])
 	if arg.sets == "levels":
 		sets = ["orbit", "rooms"]
 	if "orbit" in sets:
@@ -511,6 +556,8 @@ func _plan_ship(name: String) -> void:
 				for r in d.rooms:
 					var p: Vector3 = Vector3(lerpf(r.min.x, r.max.x, 0.3), minf(r.min.y + EYE, r.max.y - 0.15), r.max.z - 0.4)
 					_view("state_%s_%s" % [c[0], r.name], p, Vector3((r.min.x + r.max.x) / 2, r.min.y + 1.0, r.min.z), c[1])
+	if "flames" in sets:
+		_flame_views(mid, box.size.length())
 	if "far" in sets:        # each detail level just before and just after it changes, seen through a long lens
 		var size := d.length / 40.0
 		for m2: float in [60.0, 110.0, 135.0, 560.0, 680.0]:

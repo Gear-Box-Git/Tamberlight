@@ -13,7 +13,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 
 | Subject | Sets (all by default; choose with `sets=a,b`) |
 |---|---|
-| `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
+| `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `flames` every engine, lift engine and thruster burning, from beside and behind, and the glow of entry. `far` each detail level either side of its change |
 | `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides. `doors` every door shut, half and open from both sides, and lifts at the bottom, halfway and up. `use` every screen, bed, seat and ladder as the person using it sees it. `reach` crouched, jumping, nose to the wall, along it, over the shoulder, and from on top of things. An outpost stands on its real moon by day, on the ground the game works for it `yard` an outpost from outside: 12 ways in at eye height, 12 along the edge where its slab meets the land, and 4 from the air. An outpost stands on its real moon by day, on the ground the game works for it |
 | `spot:<id>` | A spot on a moon from `data/world/places.json`, in daylight: `eye`, `roof` (12 m up) and `air` (250 m up), 4 ways each. Use `frames=6` to judge the ground close by; fewer leave streaks |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
@@ -113,7 +113,7 @@ python3 tools/inspect/checks.py ship:tern --limit --lower   # after a repair: st
 | `flicker` | Two different surfaces in exactly one plane, where somebody walking can see them |
 | `gaps` | A slit to the outside in a closed room (`slits.py`) |
 | `moves` | A door, hatch, ramp, stair, leg or drawer that goes more than 4 cm into something else on its way, how deep, where, and how far open it is then |
-| `parts` | On a ship's outside (`holes.py`): a slit 2.5 cm or wider round a part that is shut, a part that comes more than 6 cm loose from everything on its way, and a hole one sees the sky through |
+| `parts` | On a ship's outside (`holes.py`): a slit 2.5 cm or wider round a part that is shut, a part that comes more than 6 cm loose from everything on its way, a hole one sees the sky through, a thruster sunk in the hull, and an engine or thruster whose flame strikes the ship |
 
 The person is the game's own body, 0.60 m wide and 1.80 m tall, on a floor. Drawers come out 35 cm.
 All but `moves` and `parts` measure moving parts shut. `parts` poses them 5 times. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm

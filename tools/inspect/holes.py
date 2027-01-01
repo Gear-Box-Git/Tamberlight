@@ -4,6 +4,8 @@ Each group is put in five poses, just as the game puts it (swing.py). In each on
 outside, from many sides. Where a look goes through the back of a surface, which the game does not draw, and on out to the sky, there is a hole.
 A part that stood against its neighbours when shut and has nothing within OFF of it on the way is loose in the air.
 """
+import re
+
 import numpy as np
 
 import swing
@@ -13,6 +15,13 @@ SIDES = 26
 STEP = .05
 OFF = .06
 LEAST = .0025         # m2 of hole, seen straight on, worth telling
+JET = 12              # how far a flame is followed, in widths of its nozzle
+RAYS = 40
+LID = re.compile("door|cover|hatch|panel|lid")
+CUTS = 12            # edges of a part that have to go through its own door on the way
+SKIN = ("paint", "tile", "tilegrey", "bone")
+FULL = .2             # share of a thruster's cup that the hull fills
+STRUCK = .25          # share of a flame that has to meet something
 
 
 def bunches(s, team):
@@ -217,4 +226,125 @@ def seams(s, bodies):
                         best = row
             if best:
                 out.append(best)
+    return out
+
+
+def jets(s, bodies):
+    """Engines and thrusters whose flame strikes the ship: what it meets within JET widths, with everything on the ship shut and then open."""
+    groups = {}
+    for b in bodies:
+        if b.name.startswith("out:"):
+            groups.setdefault(b.group, []).append(b)
+    teams = {g: swing.Team(s, t) for g, t in groups.items()}
+    moved = np.zeros(s.count, bool)
+    for T in teams.values():
+        moved |= T.moved
+    still, out = Still(s, moved), []
+    k = np.arange(RAYS) + .5
+    spread = np.c_[np.sqrt(k / RAYS) * np.cos(np.pi * (1 + 5 ** .5) * k), np.sqrt(k / RAYS) * np.sin(np.pi * (1 + 5 ** .5) * k)] * .8
+    for e in s.data.get("engines", []):
+        way, r = np.array(e["fires"], float), e["radius"]
+        way /= np.linalg.norm(way)
+        side = np.cross(way, (1, 0, 0) if abs(way[0]) < .8 else (0, 1, 0))
+        side /= np.linalg.norm(side)
+        o = np.array(e["pos"]) + (spread[:, :1] * side + spread[:, 1:] * np.cross(way, side)) * r + way * r * .1
+        d, far = np.tile(way, (RAYS, 1)), np.full(RAYS, max(r * JET, 1.0))
+        cup = max(r * 1.2, .15) if e["kind"] == "small" else 0.0        # the cups of a thruster stand in front of its mark
+        h, t = still.cast(o + way * cup, d, far - cup)
+        t = t + cup
+        found = [(h >= 0, t, np.where(h >= 0, s.piece[np.maximum(h, 0)], -1), "")]
+        for g, T in teams.items():
+            for v in (0, .5, 1):
+                if g in (e.get("bay"), e["kind"]) and v < 1:        # its own covers are open before it burns
+                    continue
+                hit, near, who = np.zeros(RAYS, bool), far.copy(), np.full(RAYS, -1)
+                for b in T.team:
+                    a, t2, _, w = T.cast(b, v, o, d, near)
+                    n = (a >= 0) & (t2 < near)
+                    hit, near, who = hit | n, np.where(n, t2, near), np.where(n, w, who)
+                found.append((hit, near, who, f"{g} {v}"))
+        hit, t, who, how = max(found, key=lambda f: f[0].mean())
+        if hit.mean() >= STRUCK:
+            n = np.flatnonzero(hit)[np.argmin(t[hit])]
+            out.append({"engine": e["name"], "kind": e["kind"], "share": float(hit.mean()), "far": float(t[n]), "by": int(who[n]), "how": how, "at": (o + d * t[:, None])[n]})
+    return out
+
+
+def sunk(s):
+    """Thrusters set too deep: the hull's own skin fills their cups, so that only a rim sticks out. The worst cup of each thruster."""
+    out, done, k = [], set(), np.arange(24) + .5
+    a, mid = np.pi * (1 + 5 ** .5) * k, (s.lo + s.hi) / 2
+    disc = np.c_[np.sqrt(k / 24) * np.cos(a), np.sqrt(k / 24) * np.sin(a)] * .7
+    skin = np.isin(s.mats, SKIN)
+    for e in s.data.get("engines", []):
+        if e["kind"] != "small":
+            continue
+        way, r, worst = np.array(e["fires"], float), e["radius"], None
+        way /= np.linalg.norm(way)
+        u = np.cross(way, (1, 0, 0) if abs(way[0]) < .8 else (0, 1, 0))
+        u /= np.linalg.norm(u)
+        v = np.cross(way, u)
+        for i in np.flatnonzero(np.linalg.norm(mid - e["pos"], axis=1) < max(6 * r, .3)):
+            if i in done or s.names[i] != "out:hull" or s.mat[i] in SKIN:
+                continue
+            q = s.points(i)
+            x, y, z = q @ u, q @ v, q @ way
+            wide, high = np.ptp(x), np.ptp(y)
+            if min(wide, high) < r * .6 or max(wide, high) > r * 5 or max(wide, high) > 1.15 * min(wide, high):
+                continue
+            R, cx, cy = (wide + high) / 4, (x.max() + x.min()) / 2, (y.max() + y.min()) / 2
+            if (np.hypot(x - cx, y - cy) > .8 * R).mean() < .15:         # not a ring
+                continue
+            done.add(i)
+            o = np.outer(cx + disc[:, 0] * R, u) + np.outer(cy + disc[:, 1] * R, v) + way * (z.max() + .02)
+            h, t = s.cast(o, -way, np.ptp(z) + .02)
+            share = float(((h >= 0) & skin[np.maximum(h, 0)]).mean())
+            if share >= FULL and (worst is None or share > worst["share"]):
+                worst = {"engine": e["name"], "share": share, "by": int(i), "at": mid[i]}
+        if worst:
+            out.append(worst)
+    return out
+
+
+def pokes(s, bodies):
+    """Wheels and legs that stick out through their own doors when shut, or cut through them on the way. `deep` is how far they stand out."""
+    groups, out = {}, []
+    for b in bodies:
+        if b.name.startswith("out:"):
+            groups.setdefault(b.group, []).append(b)
+    for g, team in groups.items():
+        lids, rest = [b for b in team if LID.search(b.name)], [b for b in team if not LID.search(b.name) and "flap" not in b.name]
+        if not lids or not rest:
+            continue
+        T = swing.Team(s, team)
+        for l in lids:
+            tri = np.concatenate([np.arange(s.at[i], s.at[i + 1]) for i in l.own])
+            R, p = l.pose(0)
+            face = s.n[tri[np.argmax(s.area[tri])]] @ R.T
+            mid = (np.concatenate([s.points(i) for i in l.own]) @ R.T + p).mean(0)
+            if (mid - (0, (s.lo[:, 1].min() + s.hi[:, 1].max()) / 2, mid[2])) @ face < 0:
+                face = -face
+            for r in rest:
+                R, p = r.pose(0)
+                q = np.concatenate([s.points(i) for i in r.own]) @ R.T + p
+                far = np.full(len(q), .3)
+                back, t, _, _ = T.cast(l, 0, q, np.tile(-face, (len(q), 1)), far)
+                front = T.cast(l, 0, q, np.tile(face, (len(q), 1)), far)[0]
+                deep = np.where((back >= 0) & (front < 0), t, 0)
+                i = int(np.argmax(deep))
+                if deep[i] > .01:
+                    out.append({"kind": "shut", "part": r.name, "lid": l.name, "deep": float(deep[i]), "at": q[i], "by": int(l.own[0]), "open": 0})
+                    continue
+                worst = (CUTS - 1, 0, None)
+                for v in (.1, .25, .4, .5, .6, .75, .9, 1):
+                    R, p = r.pose(v)
+                    a, c = (e @ R.T + p for e in T.edges[r.name])
+                    L = np.linalg.norm(c - a, axis=1)
+                    a, d, L = a[L > .02], (c - a)[L > .02] / L[L > .02, None], L[L > .02]
+                    h, t, _, _ = T.cast(l, v, a, d, L)
+                    n = np.flatnonzero(h >= 0)
+                    if len(n) > worst[0]:
+                        worst = (len(n), v, (a + d * t[:, None])[n].mean(0))
+                if worst[2] is not None:
+                    out.append({"kind": "way", "part": r.name, "lid": l.name, "deep": 0.0, "at": worst[2], "by": int(l.own[0]), "open": worst[1]})
     return out

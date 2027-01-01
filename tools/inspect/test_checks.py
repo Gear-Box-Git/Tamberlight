@@ -131,6 +131,30 @@ class Parts(unittest.TestCase):
     def test_loose(self):
         self.assertEqual(self.ship(.99, lambda v: (np.eye(3), np.array([0, .5, 0]) * v)), ["lid comes loose"])
 
+    def thruster(self, deep, wall):
+        """A cup 0.2 m wide and 0.1 m tall on a flat hull, `deep` m down into it, with a wall `wall` m in front."""
+        a = np.linspace(0, 2 * np.pi, 13)
+        ring = np.c_[np.cos(a), np.sin(a)] * .1
+        low, high = np.c_[ring, np.zeros(13)], np.c_[ring, np.full(13, .1)]
+        cup = np.array([t for i in range(12) for t in ((low[i], low[i + 1], high[i + 1]), (low[i], high[i + 1], high[i]), (low[i], low[i + 1], (0, 0, 0)))]) - (0, 0, deep)
+        hull = np.concatenate([box((2, 2, .5), (0, 0, -.2501 if deep == 0 else -.25)), box((1, 1, .1), (0, 0, wall + .05))])
+        s = Space(np.concatenate([cup, hull]), np.array(["out:hull"] * (len(cup) + len(hull))), np.array(["darkmetal"] * len(cup) + ["paint"] * len(hull)),
+                  {"engines": [{"name": "jet", "kind": "small", "pos": [0, 0, .02], "fires": [0, 0, 1], "radius": .05}]}, "ship")
+        return [x["what"] for x in checks.parts(s, [])]
+
+    def test_thrusters(self):
+        self.assertEqual(self.thruster(0, 3), [])
+        self.assertEqual(self.thruster(.06, 3), ["jet is sunk in the hull"])
+        self.assertEqual(self.thruster(0, .5), ["flame of jet strikes the ship"])
+
+    def test_wheel_through_door(self):
+        for high, found in ((-.4, ["wheel sticks out through its shut door"]), (.02, [])):
+            s = Space(np.concatenate([box((1, .02, 1), (0, -.5, 0)), box((.4, .4, .4), (0, high, 0)), box((3, .1, 3), (0, 1, 0))]),
+                      np.repeat(["out:door", "out:wheel", "out:hull"], 12), np.repeat(["paint"], 36), {}, "ship")
+            still = lambda v: (np.eye(3), np.zeros(3))
+            b = [swing.Body("out:door", "gear", np.flatnonzero(s.names == "out:door"), still), swing.Body("out:wheel", "gear", np.flatnonzero(s.names == "out:wheel"), still)]
+            self.assertEqual([x["what"] for x in checks.parts(s, b) if "door" in x["what"]], found)
+
 
 class Place(unittest.TestCase):
     def test_measure(self):
