@@ -153,6 +153,8 @@ func _dress(file: String) -> void:
 		out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
 		if n.name == &"footing":
 			PlaceMaterials.earth(n.mesh, file)
+		elif n.name == &"lg_lawn":
+			PlaceMaterials.turf(n.mesh)
 		await _rest()
 	root.free()
 	_kits[file] = out
@@ -323,6 +325,8 @@ static func meshes(file: String) -> Dictionary:
 			out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
 			if n.name == &"footing":
 				PlaceMaterials.earth(n.mesh, file)
+			elif n.name == &"lg_lawn":
+				PlaceMaterials.turf(n.mesh)
 		root.free()
 		_kits[file] = out
 	return _kits[file]

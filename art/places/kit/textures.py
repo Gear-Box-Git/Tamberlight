@@ -286,6 +286,39 @@ def _wear(size=1024):
     return Image.fromarray((c * 255).round().astype("u1"))
 
 
+def _turf(size=1024, blades=15000):
+    """A metre of mown grass from above, for the sod under the blades of a lawn: the picture and its bumps. Grey-green, since
+    each sod has colours of its own (PlaceMaterials.turf)."""
+    from PIL import ImageDraw
+    rng = np.random.default_rng(20)
+    a, h = Image.new("RGB", (size, size), (40, 38, 26)), Image.new("F", (size, size), 0.0)
+    da, dh = ImageDraw.Draw(a), ImageDraw.Draw(h)
+    for i in range(blades):
+        up = i / blades                                      # the last drawn lie on top
+        x, y = rng.random(2) * size
+        turn, long, wide = rng.random() * 6.283, rng.uniform(22, 52), rng.uniform(1.6, 3.2)
+        dx, dy = np.cos(turn), np.sin(turn)
+        bend = rng.normal(0, 0.18) * long
+        mid = (x + dx * long * 0.55 - dy * bend, y + dy * long * 0.55 + dx * bend)
+        tip = (x + dx * long, y + dy * long)
+        shape = [(x - dy * wide, y + dx * wide), (mid[0] - dy * wide * 0.8, mid[1] + dx * wide * 0.8), tip,
+                 (mid[0] + dy * wide * 0.8, mid[1] - dx * wide * 0.8), (x + dy * wide, y - dx * wide)]
+        b = (0.34 + 0.66 * up) * rng.uniform(0.72, 1.0)
+        dry = rng.random() < 0.05
+        col = tuple(int(255 * b * k) for k in ((1.0, 0.93, 0.62) if dry else (0.90 + rng.normal(0, 0.05), 0.97, 0.80)))
+        for ox in (-size, 0, size):
+            for oy in (-size, 0, size):
+                if -60 < x + ox < size + 60 and -60 < y + oy < size + 60:
+                    at = [(px + ox, py + oy) for px, py in shape]
+                    da.polygon(at, fill=col)
+                    dh.polygon(at, fill=float(0.25 + 0.75 * up + rng.uniform(-0.08, 0.08)))
+    z = np.asarray(h)
+    z = sum(np.roll(z, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1)) / 9
+    n = np.stack([(np.roll(z, 1, 1) - np.roll(z, -1, 1)) * 2.2, (np.roll(z, -1, 0) - np.roll(z, 1, 0)) * 2.2, np.ones_like(z)], 2)
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return a, Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype("u1"))
+
+
 def _rooms(size=1024):
     """Four lamplit rooms, two by two, as seen through a window: for walls people pass close by. They glow by themselves."""
     from PIL import ImageDraw, ImageFilter
@@ -344,6 +377,9 @@ def build(out):
     os.makedirs(out, exist_ok=True)
     _rooms().save(f"{out}/rooms_a.jpg", quality=90)
     _wear().save(f"{out}/wear_a.jpg", quality=92)
+    turf, bumps = _turf()
+    turf.save(f"{out}/turf_a.jpg", quality=90)
+    bumps.save(f"{out}/turf_n.jpg", quality=92, subsampling=0)
     for name in NAMES:
         a, h, r, ao, k = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
         dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4

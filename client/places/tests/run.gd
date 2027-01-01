@@ -345,6 +345,9 @@ func _wear() -> void:
 
 ## The car of Ostrell's tall lift was black between its floors.
 func _lift_cars() -> void:
+	var sod: Mesh = Place.meshes("lantern")["lg_lawn"]
+	var grass := range(sod.get_surface_count()).map(func(i: int) -> String: return sod.surface_get_material(i).resource_name)
+	check("turf" in grass, "a lawn has grass under its blades: %s" % [grass])
 	var p := Place.new()
 	p.place = "ostrell_bastion"
 	root.add_child(p)

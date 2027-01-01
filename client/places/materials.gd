@@ -3,6 +3,7 @@ class_name PlaceMaterials
 
 const DIR := "res://assets/places/"
 const WEAR_SIZE := 5.3  ## Metres. Not a multiple of any tile's size.
+const TURF_BACK := Color(2.3, 1.95, 2.45)  ## What the picture of grass takes from the sod's own colour, and a little less green.
 const WEAR_BACK := 1.045  ## Makes up for what it darkens.
 const ON_SALT: Array[String] = ["stack_halfway"]
 static var _spec: Dictionary = {}
@@ -164,6 +165,24 @@ static func dress(mesh: Mesh, glows := false) -> Mesh:
 
 ## The earth banked up round a footing looked like planks with the bedded rock of cliffs on it. It gets the moon's own ground.
 ## `place` is for its colour: some stand on a salt flat.
+## The sod of a lawn, which was one smooth green sheet under its blades.
+static func turf(mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		var old := mesh.surface_get_material(i) as StandardMaterial3D
+		if old and old.resource_name == "lantern_leaf":
+			var m: StandardMaterial3D = old.duplicate()
+			m.resource_name = "turf"
+			m.cull_mode = BaseMaterial3D.CULL_BACK
+			m.albedo_color = TURF_BACK
+			m.albedo_texture = load(DIR + "tex/turf_a.jpg")
+			m.normal_enabled = true
+			m.normal_texture = load(DIR + "tex/turf_n.jpg")
+			m.roughness = 1.0
+			m.metallic_specular = 0.15
+			m.uv1_triplanar = true  # a metre each, so four fit a piece of lawn and pieces meet
+			mesh.surface_set_material(i, m)
+
+
 static func earth(mesh: Mesh, place: String) -> void:
 	for i in mesh.get_surface_count():
 		var old := mesh.surface_get_material(i)
