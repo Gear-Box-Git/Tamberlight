@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, catenary, rx, ry
+from ..kit.mesh import Mesh, align_y, catenary, rx, ry
 from ..kit.place import Place
 from ..kits.harrow import KIT, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, scatter, valve
 from ..vantry import goods as VG
@@ -70,12 +70,22 @@ def vault(p):
     VG.place(m, "med_box", (-0.62, F + 1.02, -3.5), 12)
     VG.place(m, "bandages", (-0.25, F + 1.02, -3.48), -10)
     # visitors scratch their names by the door
-    for i, (s, z, y) in enumerate((("DAY 3", 3.2, 2.0), ("STILL BLOWING", 3.1, 1.72), ("WE LEFT TEA", 3.15, 1.44))):
-        m.text("paint_white", s, 0.13, (5.84, F + y, z), ry(-90), depth=0.002)
+    for i, (s, z, y) in enumerate((("DAY 3", 1.97, 2.0), ("STILL BLOWING", 1.87, 1.72), ("WE LEFT TEA", 1.92, 1.44))):
+        m.text("paint_white", s, 0.13, (5.825, F + y, z), ry(-90), depth=0.002)
     # name over the door
     m.box("black", (0.06, 0.7, 3.9), (10.46, F + 3.62, 0), bevel=0.01)
     m.text("yellow", "STORM SHELTER", 0.4, (10.5, F + 3.45, 0), ry(90), depth=0.02, color=YEL, track=0.1)
     m.box("lamp_amber", (0.12, 0.3, 0.3), (10.4, F + 3.2, 2.2), bevel=0)
+    # the stove's flue goes out through the vault: a collar on the slope inside and out, and a rain hood
+    fz = 3.18
+    up = np.array([0, math.sqrt(ROOF_R ** 2 - fz ** 2), fz]) / ROOF_R
+    for r in (ROOF_R - 0.13, ROOF_R + 0.03):
+        q = up * r + [-1.2, F, 0]
+        m.cyl("steel_dark", 0.27, 0.05, q + [0, (fz - q[2]) * -up[2] / up[1], fz - q[2]] - up * 0.02, align_y(up), seg=24)
+    m.cyl("steel_dark", 0.125, 0.1, (-1.2, F + 3.9, fz), seg=16)
+    for a in range(3):
+        m.rod("steel_dark", np.array([-1.2, F + 3.95, fz]) + ry(120 * a) @ np.array([0.11, 0, 0]), np.array([-1.2, F + 4.2, fz]) + ry(120 * a) @ np.array([0.16, 0, 0]), 0.01)
+    m.lathe("steel_dark", [(0, 0), (0.24, 0), (0.24, 0.02), (0, 0.14)], (-1.2, F + 4.18, fz), seg=20)
     p.own_mesh("shelter", m)
     p.light((11.4, F + 3.4, 0), "#FFB060", 5.0, 10, far=250)
 

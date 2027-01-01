@@ -8,7 +8,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, ry, rx, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rail, rooms, scatter, step
+from ..kits.harrow import KIT, OLD, YEL, arrive, beacon, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, scrap_heap, step
 from ..kits.station import KIT as STATION
 
 Y = 3.0  # deck of the hull
@@ -127,7 +127,7 @@ def crane(p):
     for s in (-1, 1):
         m.rod("steel_dark", e + [0, 13.6, 0], e + [s * 1.5, 11.2, 0], 0.04, seg=5)
     m.box("wall_panel_dark", (3.8, 0.12, 2.6), e + [0, 11.0, 0], ry(20) @ rx(8), bevel=0, color=0.8)
-    m.sphere("lamp_red", 0.25, top + [0, 0.3, 0], seg=8, rings=4)
+    beacon(m, top + [0, 0.5, 0], 0.25)
     m.collide((2.8, 14, 2.8), (0, 7, 0))
     p.own_mesh("crane", Mesh().merge(m, (cx, 0, cz)))
 
@@ -137,7 +137,7 @@ def yard(p):
     t = rooms(p, ["WWW", "WWW", "CCB"], -48, -34, F, {(1, 2, "n"): "hw_wall_open", (1, 2, "e"): ("hw_wall_door", "door_bunk"), (0, 2, "s"): ("hw_wall_door", "door_shed"),
               (2, 0, "e"): "hw_wall_window", (2, 1, "e"): "hw_wall_window", (2, 2, "e"): "hw_wall_window", (0, 0, "w"): "hw_wall_window"},
               {"B": "hw_floor_plate", "C": "hw_floor_walk"}, 4.2)
-    t.text("yellow", "BREAKERS", 0.42, (-42.2, F + 3.2, -21.8), depth=0.02, color=YEL, track=0.2)
+    name_board(t, "BREAKERS", 0.42, (-42.2, F + 3.3, -22))
     step(t, 1.8, 0.9, 0.25, (-46, 0, -21.4))
     p.own_mesh("shed_trim", t)
     p.put("pr_workbench", (-45.2, F, -33.3)).put("pr_workbench", (-40.0, F, -33.3))
@@ -160,14 +160,10 @@ def yard(p):
     for k in range(8):
         a = ry(-36 * k - 18)
         m.collide((0.5, 2.8, 3.6), a @ np.array([5.4, 1.4, 0]) + [40, 0, -26], a)
-    for cx, cz, r in ((20, -28, 5), (-14, -33, 4.5), (52, 6, 4)):
-        for _ in range(110):
-            q = r * g.random() ** 0.6
-            a = 6.283 * g.random()
-            s = np.array([0.3 + 2.0 * g.random() ** 2, 0.08 + 0.3 * g.random() ** 2, 0.3 + 1.0 * g.random()])
-            m.box(("rust", "steel_dark", "wall_panel_dark", "yellow", "rust", "orange_panel")[g.integers(6)], s, (cx + q * math.cos(a), (r - q) * 0.55 * g.random() + 0.15, cz + q * math.sin(a)),
-                  ry(360 * g.random()) @ rx(70 * (g.random() - 0.5)), bevel=0, color=0.5 + 0.3 * g.random())
-        m.collide((r * 1.3, r * 0.45, r * 1.3), (cx, r * 0.2, cz))
+    for i, (cx, cz, r, n) in enumerate(((20, -28, 5, 62), (-14, -33, 4.5, 52), (52, 6, 4, 42))):
+        heap = Mesh()
+        scrap_heap(heap, r, n, 41 + i)
+        m.merge(heap, (cx, 0, cz))
     for a, b in (((-6, 33, -17), (-44, 5, -30)), ((-6, 33, -17), (36, 13, 14))):
         m.tube("rubber", catenary(a, b, 3, 12), 0.05, seg=5)
     p.own_mesh("scrap", m)
