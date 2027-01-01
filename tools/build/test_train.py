@@ -120,7 +120,7 @@ class Blaming(unittest.TestCase):
     def test_only_those_that_can_affect_a_failed_check(self):
         changed = {"1": ["crates/tl-sim/src/a.rs"], "2": ["art/ships/a.py"], "3": ["client/ui/a.gd", "README.md"]}
         self.assertEqual(train.blame(["check / art"], changed), ["2"])
-        self.assertEqual(train.blame(["check / client (windows-latest, ships)"], changed), ["1", "3"])
+        self.assertEqual(train.blame(["check / client (windows-latest, still)"], changed), ["1", "3"])
         self.assertEqual(train.blame(["check / rust (ubuntu-latest, rest)", "check / art"], changed), ["1", "2"])
         self.assertEqual(train.blame(["check / budget"], changed), ["1", "2", "3"])
         self.assertEqual(train.blame(["check / art"], {"3": changed["3"], "4": ["docs/a.md"]}), ["3", "4"])  # nobody, so anybody
