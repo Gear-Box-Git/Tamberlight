@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 34;
+pub const PROTOCOL: u32 = 35;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -282,6 +282,9 @@ pub enum GameEvent {
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.
     Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
+    /// Where your nearest own ship stands, however far, for the marker back to it. Every two seconds while you
+    /// are on foot.
+    OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
 }
 
