@@ -9,6 +9,8 @@ import os
 
 import mapbox_earcut
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
 
@@ -60,6 +62,36 @@ def half_size(size, at):
     if min(size) <= 0:
         raise ValueError(f"solid box at {tuple(at)} has size {tuple(size)}: every side must be above zero")
     return np.asarray(size, float) / 2
+
+
+def open_rings(t, skip=None):
+    """The round open ends, 6 to 120 mm in radius, of what the triangles t (N, 3, 3) draw: (points round it, middle, the way out).
+    `skip` marks triangles that are not to count."""
+    skip = np.zeros(len(t), bool) if skip is None else skip
+    _, at = np.unique(np.round(t.reshape(-1, 3) * 2000).astype(int), axis=0, return_inverse=True)
+    tri = at.reshape(-1, 3)
+    e = np.sort(np.vstack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+    owner, across = np.tile(np.arange(len(tri)), 3), np.concatenate([tri[:, 2], tri[:, 0], tri[:, 1]])
+    where = np.zeros((at.max() + 1, 3))
+    where[at.ravel()] = t.reshape(-1, 3)
+    _, first, many = np.unique(e, axis=0, return_index=True, return_counts=True)
+    first = first[many == 1]
+    first = first[~skip[owner[first]] & (e[first, 0] != e[first, 1])]
+    if not len(first):
+        return
+    a, b = e[first].T
+    _, ring = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(where),) * 2), directed=False)
+    order = np.argsort(ring[a], kind="stable")
+    for k in np.split(order, np.flatnonzero(np.diff(ring[a][order])) + 1):
+        p = where[np.unique(e[first[k]])]
+        c = p.mean(0)
+        r = np.linalg.norm(p - c, axis=1)
+        if not (5 <= len(k) == len(p) <= 40) or not 0.006 < r.max() < 0.12 or r.max() > 1.6 * r.min():
+            continue
+        way = np.linalg.svd(p - c)[2][2]
+        back = (where[across[first[k]]] - c).mean(0) @ way
+        if abs(back) >= 0.01:  # less is a flat ring, such as one painted on a sign
+            yield p, c, -np.sign(back) * way
 
 
 def text_width(s, size, font=SANS, track=0.0):

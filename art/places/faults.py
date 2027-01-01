@@ -24,7 +24,7 @@ from scipy.spatial import cKDTree
 
 from .check import CELL, OPENS, walk
 from .kit.materials import MATERIALS
-from .kit.mesh import Mesh, ry
+from .kit.mesh import Mesh, open_rings, ry
 
 EPS = 0.004        # metres: parts this close count as touching
 PROPS = ("pr_", "fl_", "hg_worklight", "hg_hose_reel", "hg_engine", "hg_stand")
@@ -362,32 +362,10 @@ def hollow(place):
 
 def open_ends(s, clear=0.12):
     """Rings of edges with nothing beyond them: the ends of pipes made without caps. Fine inside a post, not in the air."""
-    _, at = np.unique(np.round(s.t.reshape(-1, 3) * 2000).astype(int), axis=0, return_inverse=True)
-    tri = at.reshape(-1, 3)
-    e = np.sort(np.vstack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
-    owner, across = np.tile(np.arange(len(tri)), 3), np.concatenate([tri[:, 2], tri[:, 0], tri[:, 1]])
-    where = np.zeros((at.max() + 1, 3))
-    where[at.ravel()] = s.t.reshape(-1, 3)
-    _, first, many = np.unique(e, axis=0, return_index=True, return_counts=True)
-    first = first[many == 1]
-    first = first[~s.double[owner[first]] & (e[first, 0] != e[first, 1])]
-    a, b = e[first].T
-    n = len(where)
-    _, ring = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(n, n)), directed=False)
-    order = np.argsort(ring[a], kind="stable")
     ends, out = [], []
-    for k in np.split(order, np.flatnonzero(np.diff(ring[a][order])) + 1):
-        p = where[np.unique(e[first[k]])]
-        c = p.mean(0)
-        r = np.linalg.norm(p - c, axis=1)
-        if not (5 <= len(k) == len(p) <= 40) or not 0.006 < r.max() < 0.12 or r.max() > 1.6 * r.min():
-            continue
-        way = np.linalg.svd(p - c)[2][2]
-        back = (where[across[first[k]]] - c).mean(0) @ way
-        if abs(back) < 0.01:  # a flat ring, such as one painted on a sign
-            continue
+    for _, c, way in open_rings(s.t, s.double):
         ends.append(c)
-        out.append(-np.sign(back) * way)
+        out.append(way)
     if not ends:
         return np.zeros((0, 3))
     ends, out = np.array(ends), np.array(out)

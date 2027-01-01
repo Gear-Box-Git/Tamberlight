@@ -15,7 +15,7 @@ from PIL import Image
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from .mesh import Mesh, _rgb
+from .mesh import Mesh, _rgb, open_rings
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client"))
 _KIND = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
@@ -156,6 +156,12 @@ def ship(name, length):
         if name not in ("tern", "wren"):
             del plain["paint"]  # but patchwork and bone plates show
         m.add("enamel", (s["pos"] - mid) * k, s["nrm"], s["uv"], s["idx"], plain.get(s["material"]["name"], s["color"]))
+    for p, c, way in list(open_rings(np.concatenate([q[i] for q, _, _, _, i in m.parts["enamel"]]))):  # seen from far off a pipe needs no end, but here it does
+        side = p[0] - c
+        side = side - (side @ way) * way
+        up = np.cross(way, side)
+        p = p[np.argsort(np.arctan2((p - c) @ up, (p - c) @ side))]
+        m.add("enamel", p, np.tile(way, (len(p), 1)), np.zeros((len(p), 2)), np.array([(0, i, i + 1) for i in range(1, len(p) - 1)]), 0.1)
     return m
 
 
