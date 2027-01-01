@@ -287,7 +287,46 @@ fn broken_ice(p: DVec3, d: Detail, room: f64, push: f64, line: f64) -> (f64, f64
     (part * h, part * a_edge.max(b_edge).max(0.7 * ridge).max(crack))
 }
 
+/// Dry salt pans round Vantry, one within reach of a ship that loses its engines on most ways there:
+/// kilometres east and north of the town. Everywhere else here breaks a ship's legs at gliding speed.
+const PANS: [(f64, f64); 5] = [(-27.0, 16.0), (22.0, 47.0), (-47.0, -38.0), (14.0, -21.0), (19.0, 14.0)];
+/// Flat to the first distance from its middle, and gone at the second. Metres.
+const PAN: (f64, f64) = (1_800.0, 3_000.0);
+
+/// Oru's land with the pans laid into it, each at the middling height of what was there.
 fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
+    static ALL: OnceLock<Vec<(DVec3, f64)>> = OnceLock::new();
+    let (h, cover) = oru_before_pans(radius, dir, d);
+    // Most places are nowhere near, and need not know where the pans are.
+    if dir.dot(direction(vantry::LAT, vantry::LON)) < (70_000.0 / radius).cos() {
+        return (h, cover);
+    }
+    let all = ALL.get_or_init(|| {
+        let up = direction(vantry::LAT, vantry::LON);
+        let (east, north) = compass(up);
+        PANS.iter().map(|(e, n)| {
+            let at = (up * radius + (east * *e + north * *n) * 1_000.0).normalize();
+            let (a, b) = compass(at);
+            let round = (0..60).map(|i| {
+                let (s, c) = (f64::from(i) * 2.4).sin_cos();
+                let far = PAN.1 * (f64::from(i) / 60.0).sqrt();
+                oru_before_pans(radius, (at * radius + (a * s + b * c) * far).normalize(), Detail { spacing: 100.0 }).0
+            });
+            (at, round.sum::<f64>() / 60.0)
+        }).collect()
+    });
+    let Some((at, level)) = all.iter().find(|p| p.0.distance(dir) * radius < PAN.1) else { return (h, cover) };
+    let p = dir * radius;
+    // A ragged shore, as water leaves it.
+    let shore = 420.0 * noise(p / 900.0, 130) + 120.0 * noise(p / 210.0, 131);
+    let away = at.distance(dir) * radius + shore;
+    let bed = 1.0 - smoothstep(PAN.0, PAN.1 - 540.0, away);
+    let salt = smoothstep(0.75, 1.0, bed);
+    let crust = 0.08 * d.octave(p, 28.0, 63);
+    (lerp(h, level + crust, bed), Cover { sand: cover.sand * (1.0 - salt), rock: cover.rock * (1.0 - bed), salt: cover.salt.max(salt), scrub: cover.scrub * (1.0 - bed), ..cover })
+}
+
+fn oru_before_pans(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let p = dir * radius;
     let broad = d.fbm(p, 90_000.0, 3, 10);
     let region = noise(p / 70_000.0, 20);
@@ -572,6 +611,35 @@ mod canyon_tests {
             // Rubble lies at its foot, and both ends join the wall without a step.
             assert!(depth(190.0) < -3.0, "at {z}: {:.0} m", depth(190.0));
             assert!(depth(151.0).abs() < 3.0 && depth(779.0).abs() < 3.0, "at {z}: {:.1} and {:.1} m", depth(151.0), depth(779.0));
+        }
+    }
+}
+
+#[cfg(test)]
+mod pan_tests {
+    use super::*;
+
+    #[test]
+    fn pans_are_flat_and_keep_away_from_where_people_are() {
+        const R: f64 = 200_000.0;
+        let up = direction(vantry::LAT, vantry::LON);
+        let (east, north) = compass(up);
+        for (e, n) in PANS {
+            let at = (up * R + (east * e + north * n) * 1_000.0).normalize();
+            let nearest = settled(GroundKind::Oru).iter().map(|s| s.distance(at) * R).fold(f64::MAX, f64::min);
+            let (a, b) = compass(at);
+            let spots: Vec<DVec3> = (0..400).map(|i| {
+                let ((s, c), far) = ((f64::from(i) * 2.4).sin_cos(), 1_200.0 * (f64::from(i) / 400.0).sqrt());
+                (at * R + (a * s + b * c) * far).normalize()
+            }).collect();
+            let before = spots.iter().map(|p| oru_before_pans(R, *p, Detail { spacing: 0.1 }).0);
+            let (low, high) = before.fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(y), h.max(y)));
+            println!("pan {e} {n}: nearest place {nearest:.0} m, the land there rose {:.0} m", high - low);
+            assert!(nearest > PAN.1 + 1_000.0, "pan {e} {n} is {nearest:.0} m from a place");
+            let heights: Vec<f64> = spots.iter().map(|p| height(GroundKind::Oru, R, *p)).collect();
+            let (low, high) = heights.iter().fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(*y), h.max(*y)));
+            assert!(high - low < 0.5, "pan {e} {n} rises {:.1} m", high - low);
+            assert!(spots.iter().all(|p| land(GroundKind::Oru, R, *p, 2.4).1.salt > 0.95));
         }
     }
 }

@@ -67,7 +67,7 @@ func _ready() -> void:
 	markers = UiMarkers.make()
 	ladder = UiLadder.make()
 	compass = UiCompassStrip.make()
-	objective = UiObjective.make()
+	objective = UiObjective.make(controls)
 	status = UiStatusBlock.make()
 	speed = UiReadout.make(HORIZONTAL_ALIGNMENT_LEFT)
 	height = UiReadout.make(HORIZONTAL_ALIGNMENT_RIGHT, 2)
@@ -118,7 +118,7 @@ func refresh(dt: float) -> void:
 	var air: bool = flying and state.ship.get("mode", "") == "Air"
 	var cam := camera if is_instance_valid(camera) else get_viewport().get_camera_3d()
 	var fov := vertical_fov(cam)
-	compass.show_state(state)
+	compass.show_state(state, cam)
 	objective.show_state(state)
 	status.show_state(state)
 	trip.show_state(state)
@@ -226,11 +226,11 @@ func _layout(_air: bool) -> void:
 		if ts.x > room:
 			# Too wide to sit between the corners, so stand on top of them.
 			y = minf(y, minf(status_top, floor_y - hint_size.y) - GAP)
-			if y - ts.y < speech.position.y + speech.get_combined_minimum_size().y + GAP:
-				trip.fit(w - 2.0 * (side + maxf(corner, speech.size.x) + GAP))
+			if y - ts.y < maxf(speech.position.y + speech.get_combined_minimum_size().y, obj_end) + GAP:
+				trip.fit(w - 2.0 * (side + maxf(corner, maxf(speech.size.x, obj_w)) + GAP))
 				ts = trip.get_combined_minimum_size()
 				ts.x = maxf(ts.x, 340.0)
-		if CombatHud.armed(state.combat) and y - ts.y < h / 2.0 + 50.0:
+		if CombatHud.armed(state.combat) and not trip.flame.visible and y - ts.y < h / 2.0 + 50.0:
 			trip.visible = false # large text would put it over the gunsight
 		else:
 			y -= ts.y

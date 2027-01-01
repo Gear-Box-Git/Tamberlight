@@ -56,5 +56,11 @@
 {"check": "moves", "what": "gear goes through it", "part": "out:hull/throat", "at": [6.58, -3.22, -10.45], "mover": "out:gear_front_right", "deep": 0.37, "open": [0.08, 0.17, 0.17], "size": [1.96, 0.02, 1.76]},
 {"check": "moves", "what": "door_bridge goes through it", "part": "rooms/grate", "at": [-0.05, 0.1, -5.29], "mover": "door_bridge", "deep": 0.46, "open": [0.08, 0.42, 0.83], "size": [0.8, 0.02, 7.5]},
 {"check": "moves", "what": "door_cockpit goes through it", "part": "rooms/grate", "at": [-0.05, 0.11, -10.55], "mover": "door_cockpit", "deep": 0.41, "open": [0.17, 0.42, 0.75], "size": [0.7, 0.02, 5.25]},
-{"check": "moves", "what": "door_engine_bay goes through it", "part": "rooms/grate", "at": [-0.07, 0.12, 2.19], "mover": "door_engine_bay", "deep": 0.46, "open": [0.08, 0.42, 0.83], "size": [0.8, 0.02, 7.5]}
+{"check": "moves", "what": "door_engine_bay goes through it", "part": "rooms/grate", "at": [-0.07, 0.12, 2.19], "mover": "door_engine_bay", "deep": 0.46, "open": [0.08, 0.42, 0.83], "size": [0.8, 0.02, 7.5]},
+{"check": "trips", "what": "lip across the floor", "part": "room_engine_bay/grate", "at": [-0.46, 0.12, 3.11], "high": 0.021, "run": 1.5, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_bridge/palette", "other": "room_bridge/panelgrey", "at": [-3.1, 1.21, -5.35], "area": 0.905},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/palette", "other": "rooms/panelgrey", "at": [1.99, 1.57, 2.03], "area": 0.257},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_ready_room/palette", "other": "rooms/panelgrey", "at": [1.99, 1.57, 1.17], "area": 0.139},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_missile_room/grate", "other": "room_missile_room/palette", "at": [1.82, -1.21, -3.38], "area": 0.011},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_engine_bay/grate", "other": "room_engine_bay/palette", "at": [-2.37, -1.21, 6.0], "area": 0.011}
 ]

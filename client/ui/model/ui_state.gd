@@ -64,10 +64,16 @@ var radar: Array = []
 var radar_range := 2000.0
 ## {"to", "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn}
 var burn := {}
-## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "trouble": a key
+## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "short": just out and pulled short, "trouble": a key
 ## of UiWords.WICK or ""}, and with a crossing plotted {"to", "state": "align|ready|warming", "warmed" 0..1, "off_line": degrees,
 ## "distance", "cost": kg, "fuel_after" 0..1 of ordinary fuel on arrival, "enough_to_land": bool}
+## While it warms and the ship is lined up, also {"temper": a key of UiWords.TEMPER, "flame": {"at", "push", "next": [right, up],
+## "ring": its size, "grip" 0..1, "inside", "in_hand", "skill" 0..1}, "damped": {"way": [right, up], "force"} or null,
+## "damped_by": [{"id", "far"}]}
 var wick := {}
+## Only for a ship that carries a damper: {"on", "range" m, "holds": ship or null, "far" m, "grip" 0..1, "prey": the ship lighting
+## a Wick that is nearest our nose, {"id", "far" m, "off" degrees, "warmed" 0..1, "reaches"}}
+var damper := {}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
 ##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
@@ -87,6 +93,16 @@ var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader
 var places := {}
 var route := "" ## place id we have a course to
 var here := "" ## place id
+## The place chosen on the map, marked until you land there, and where the job in hand goes next:
+## {"body", "name", "at": place id of its moon, or its own}. Empty when there is none.
+var destination := {}
+var job_to := {}
+## Your nearest own ship while you are on foot: {"id", "model", "name", "where": "Corrin Ring, hangar 1",
+## "distance", "position"}. Empty until the server has told of one.
+var mine := {}
+## What a row of the test menu asks of you, the mission until a job or story begins: {"title", "text", "since": ms}
+var task := {}
+var sites: Array = [] ## every town, outpost and station, as `destination`
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
 var deals := {}
@@ -128,7 +144,7 @@ func take(from: Dictionary) -> void:
 			"crew": changed.emit("crew")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")
-			"places", "route", "here", "raiders": changed.emit("places")
+			"places", "route", "here", "raiders", "destination", "job_to", "sites": changed.emit("places")
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")
 			"deals": changed.emit("deals")

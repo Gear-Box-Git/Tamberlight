@@ -14,6 +14,7 @@ const SCREENS := {
 	"map": preload("res://ui/screens/map_screen.gd"),
 	"jobs": preload("res://ui/screens/jobs_screen.gd"),
 	"trade": preload("res://ui/screens/trade_screen.gd"),
+	"yard": preload("res://ui/screens/yard_screen.gd"),
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),
@@ -44,8 +45,12 @@ var controls: UiControls
 var quit := func() -> void: get_tree().quit()
 var _burn := {} ## the burn as it was a frame ago
 var _gave_up := false ## the pilot took the course away
+var _plot_later := "" ## a place chosen before taking the pilot's seat
 var _autoland := false
 var _warming := false
+var _damped := false
+var _grip := 1.0 ## on the crossing, when it was last seen warming
+var _crossing_to := ""
 var _hull_last := 0.0 ## a frame ago
 var _stuck_at := Vector3.INF ## where the pushing began; for a ship only x, its distance from the pad
 var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
@@ -140,6 +145,7 @@ func _process(dt: float) -> void:
 	_watch_burn()
 	_watch_autoland()
 	_watch_wick()
+	_watch_damper()
 	_watch_hull()
 	_watch_stuck(dt)
 	state.dampeners = controls.dampeners
@@ -183,6 +189,11 @@ func _process(dt: float) -> void:
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
 func _watch_burn() -> void:
 	var b := state.burn
+	if _plot_later != "" and state.context == "pilot" and not state.retrying:
+		var place := _plot_later
+		_plot_later = ""
+		if b.is_empty() and not near(place):
+			_set_course(place)
 	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
 		if _burn.get("state") == "burning":
 			controls.cut_engines()
@@ -191,6 +202,8 @@ func _watch_burn() -> void:
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:
 				state.notice.emit("The burn is over. Engines off", "good")
+		elif state.ship.get("burn_ended", "") == "strayed" and not state.destination.is_empty() and str(state.wick.get("to", "")) == "":
+			link.set_course(str(state.destination["body"]), "set_course") # from here, without bothering the pilot
 		elif not _gave_up:
 			state.notice.emit("The course to %s was dropped. %s" % [_burn.get("to", ""), _why_no_burn()], "attention")
 	_burn = b
@@ -237,14 +250,30 @@ func _watch_wick() -> void:
 	var warming: bool = w.get("state", "") == "warming"
 	if _warming and not warming and not w.is_empty() and w.get("to", "") == "" and state.context == "pilot" and not state.retrying:
 		controls.cut_engines()
-		if float(w.get("dark_s", 0.0)) > 0.0:
+		if w.get("short", false):
+			state.notice.emit("Pulled out short of %s by a damper" % _crossing_to, "danger")
+		elif float(w.get("dark_s", 0.0)) > 0.0:
 			state.notice.emit("You are across", "good")
 		else:
-			var why := UiWords.wick_trouble(w)
+			var why: String = UiWords.WICK["damped"] if _damped and _grip < 0.1 else UiWords.wick_trouble(w)
 			state.notice.emit("The wick went out and its glass is lost" + (". " + why if why != "" else ""), "danger")
 	elif _warming and not warming and state.context == "foot" and not state.retrying:
 		state.notice.emit("The wick went out and its glass is lost. It needs a pilot in the seat", "danger")
+	var damped: bool = warming and w.get("damped") is Dictionary
+	if damped and not _damped:
+		state.notice.emit("A damper is on you. Steer to hold the flame in the ring", "danger")
+	_damped = damped
 	_warming = warming
+	if warming:
+		_crossing_to = str(w.get("to", ""))
+		_grip = float(w["flame"].get("grip", 1.0)) if w.get("flame") is Dictionary else 1.0
+
+
+## The damper of the ship we fly. The server has the last word on whether it may.
+func _watch_damper() -> void:
+	if state.damper.is_empty() or state.context != "pilot" or controls.blocked or not Input.is_action_just_pressed("damper"):
+		return
+	link.set_damper(not state.damper.get("on", false))
 
 
 ## A knock shows at once, not only once the hull is nearly gone.
@@ -562,12 +591,37 @@ func _leave() -> void:
 	_joining = false
 
 
+func _name_of(place: String) -> String:
+	for s: Dictionary in state.sites:
+		if str(s["body"]) == place: return s["name"]
+	return UiMapView.PLACES[place][0] if UiMapView.PLACES.has(place) else place.capitalize()
+
+
+## At the same moon, where no long burn goes.
+func near(place: String) -> bool:
+	if state.here == "":
+		return false
+	for s: Dictionary in state.sites:
+		if str(s["body"]) == place: return s["at"] == state.here
+	return state.here == "oru" if place == "vantry" else state.here == place
+
+
 ## `how` is the call Game has for it: a burn, or a crossing with the Wick drive.
 func _set_course(place: String, how := "set_course") -> void:
+	var name := _name_of(place)
+	_plot_later = ""
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
+	elif place != "" and state.context != "pilot" and link.head_for(place):
+		_plot_later = place
+		state.notice.emit("%s is marked. The course is set once you are in the pilot's seat" % name, "good")
+	elif place != "" and how == "set_course" and near(place) and link.head_for(place):
+		state.notice.emit("%s is marked. It is near, so fly there yourself" % name, "good")
 	elif link.set_course(place, how):
 		_gave_up = place == "" or how == "set_crossing"
+		var job := UiMapView.job_elsewhere(state, place, int(place) if place.is_valid_int() else -1)
+		if place != "" and job != "":
+			state.notice.emit("You are going to %s. Your job goes to %s" % [name, job], "attention")
 	else:
 		state.notice.emit("The course computer is not ready.", "attention")
 

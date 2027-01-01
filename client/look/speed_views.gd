@@ -10,6 +10,9 @@ const VIEWS := {
 	# The whole of Corrin Ring, with the Tern parked in the first hangar, as a player starts.
 	"hangar": {"set": "ring", "cam": Vector3(-20.4, 1.9, 27.3), "to": Vector3(1.5, 5.6, -6.0), "fov": 72.0},
 	"hangar_wall": {"set": "ring", "cam": Vector3(12.0, 1.62, 29.6), "to": Vector3(10.2, 0.95, 31.6), "fov": 75.0},
+	# The arrivals hall on the wheel, in the hall's own metres: with the 20 nearest of its own people, and with 80 players besides.
+	"hall": {"set": "ring", "in": "hall", "cam": Vector3(-1.0, 5.75, 39.0), "to": Vector3(0.5, 2.4, -10.0), "fov": 72.0},
+	"hall_full": {"set": "ring", "in": "hall", "cam": Vector3(-1.0, 5.75, 39.0), "to": Vector3(0.5, 2.4, -10.0), "fov": 72.0, "people": 80},
 	"cockpit": {"set": "ring", "seat": "pilot"},
 	"hold": {"set": "ring", "room": "hold"},
 	"galley": {"set": "ring", "room": "galley"},
@@ -33,6 +36,7 @@ var _beside := Vector3.INF  # where the player's own body would be
 var _places: Array[Place] = []
 var _extra := Node3D.new()
 var _walkers: Array[Node3D] = []
+var _crowd := CrowdShadows.new()
 var _flames: Array[ShipVfx] = []
 
 
@@ -80,6 +84,8 @@ func show_view(name: String, cam: Camera3D) -> void:
 	else:
 		cam.fov = view.fov
 		cam.look_at_from_position(view.cam, view.to)
+		if view.has("in"):
+			cam.global_transform = _hall().global_transform * cam.global_transform
 	for i: int in view.get("ships", 0):
 		var away := 45.0 + 18.0 * i
 		var side := (float(i * 7 % 21) / 20.0 - 0.5) * 0.9
@@ -92,6 +98,10 @@ func show_view(name: String, cam: Camera3D) -> void:
 		_extra.add_child(rig)
 		var body: String = BODIES[i % 4]
 		rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/%s%s.glb" % ["suit_dray_" if i % 3 == 0 else "work_", body], false)
+		if view.has("room"):
+			rig.light_layer = ShipModel.INSIDE_LAYER  # as the game does, so that they do not wake the lamps outside
+		elif indoors:
+			rig.light_layer = Place.INDOOR_LAYER
 		_walkers.append(rig)
 
 
@@ -103,6 +113,8 @@ func run(seconds: float, dt: float, eye: Vector3) -> void:
 	for p in _places:
 		p.run_to(seconds, eye)
 	_walk(seconds)
+	for i in _walkers.size():  # in play this takes a few frames
+		_crowd.run(_walkers, eye, Quality.level("shadows"))
 	_frame += 1
 	for i in _flames.size():
 		var every := VfxRoot.frames_between(_flames[i].global_position.distance_to(eye))
@@ -110,7 +122,20 @@ func run(seconds: float, dt: float, eye: Vector3) -> void:
 			_flames[i].update({"mode": 1, "throttle": 1.0, "air_density": 0.0, "height": 1e6}, dt * every)
 
 
+func _hall() -> Place:
+	return _places.filter(func(p: Place) -> bool: return p.place == "corrin_hall")[0]
+
+
 func _walk(seconds: float) -> void:
+	if view.has("in") and _walkers:
+		var hall := _hall()
+		for i in _walkers.size():
+			var way := 1.0 if i % 2 == 0 else -1.0
+			var a := (fposmod(i * 7.3 + way * seconds * 1.4, 84.0) - 42.0) / 224.0
+			var at := Vector3((i * 5 % 13 - 6) * 0.75, 224.0 - 224.0 * cos(a), 224.0 * sin(a))
+			var stand := hall.global_transform * Transform3D(hall.residents.tilt(at) * Basis(Vector3.UP, 0.0 if way < 0.0 else PI), at)
+			_walkers[i].set_motion(stand.origin, stand.basis, stand.basis.z * -1.4, 0, 0.0, 0.0)
+		return
 	if _beside.is_finite() and _walkers:
 		_walkers[0].set_motion(_beside + Vector3(sin(seconds * 2.0) * 0.5, 0, 0), Basis(), Vector3(cos(seconds * 2.0), 0, 0), 0, 0.0, 0.0)
 		return

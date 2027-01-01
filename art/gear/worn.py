@@ -381,6 +381,11 @@ class Worn(Kit):
         self._skin(Seat(), 0.0, 1.0, mat, pleats * 4, 40, lambda t, a: 0.0035 * abs(math.sin(math.pi * pleats * t)) ** 0.7, close=False)
         self.sweep([tuple(edge(i * 7.5, 0.006, 0.004)) for i in range(48)], 0.0062, clamp, sides=8, closed=True, n=0)
 
+    def gasket(self, high, r, middle=-0.002, seg=48):
+        """Black rubber that fills a collar just below its lip, for the helmet to sit on. A turned shape closes its own
+        ends, so without this the collar has a steel lid, which lies flat under the sun and glares white."""
+        self.lathe([(high - 0.010, r), (high - 0.004, r - 0.003), (high - 0.004, 0)], "rubber", (0, middle, 0), (90, 0, 0), seg)
+
     def bolt(self, skin, t, a, off, r=0.006, mat="steel", hexed=True, tall=0.7):
         """Bolt or rivet standing on a skin."""
         z = skin.normal(t, a)

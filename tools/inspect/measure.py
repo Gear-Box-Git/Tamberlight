@@ -213,8 +213,8 @@ def crosses(A, B):
     return False
 
 
-def flicker(P, names, mats, piece, area):
-    """Overlapping triangles in one plane, facing one way, from different pieces."""
+def flicker(P, names, mats, piece, area, apart=1.0):
+    """Overlapping triangles in one plane, facing one way, from different pieces. Pairs further apart than `apart` metres are left out."""
     n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
     n /= np.linalg.norm(n, axis=1)[:, None]
     d = (P[:, 0] * n).sum(1)
@@ -240,6 +240,8 @@ def flicker(P, names, mats, piece, area):
                 for j in o:
                     a, b = (i, j) if area[ids[i]] <= area[ids[j]] else (j, i)
                     if (min(ids[a], ids[b]), max(ids[a], ids[b])) in bins:
+                        continue
+                    if abs((P[ids[a]].mean(0) - P[ids[b], 0]) @ n[ids[b]]) > apart:
                         continue
                     w = np.array([[1/3, 1/3, 1/3], [.6, .2, .2], [.2, .6, .2], [.2, .2, .6], [.1, .45, .45], [.45, .1, .45], [.45, .45, .1]])
                     q, t = w @ flat[a], flat[b]

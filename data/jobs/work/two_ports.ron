@@ -1,5 +1,5 @@
-// Work between Corrin Ring and Vantry, the two ports that are built. `trial: true` offers it only on a
-// server started with `--preview trade`. Every step here is one the server can see, which
+// Work between Corrin Ring and Vantry, the two ports that are built. `trial: true` offers it
+// wherever trade is on, which is every world the server program opens. Every step here is one the server can see, which
 // crates/tl-server/tests/deals.rs checks.
 {
     // Hauling
@@ -10,7 +10,7 @@
         work: Hauling, grade: Beginner, trial: true, ships: ["tern"],
         client: "corrin.canteen", danger: Low,
         good: "food_tonne", crates: 6, from: "vantry.pad", to: "corrin.freight",
-        pay: 2100, damage_loses: 60, after: "first_delivery",
+        pay: 2500, damage_loses: 60, after: "first_delivery",
         steps: [
             (goal: Load, title: "Have 6 tonnes loaded", hint: "Open the shop from the job board, choose Job cargo and have it loaded."),
             (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
@@ -43,7 +43,7 @@
         work: Hauling, grade: Skilled, trial: true, ships: ["tern"],
         client: "ice_bar", danger: Low,
         good: "core_ice", crates: 8, from: "corrin.freight", to: "vantry.pad",
-        pay: 4300, deposit: 300, due_minutes: 40, late_loses: 60, damage_loses: 80, after: "first_delivery",
+        pay: 6000, deposit: 300, due_minutes: 40, late_loses: 60, damage_loses: 80, after: "first_delivery",
         steps: [
             (goal: Load, title: "Carry 8 blocks aboard", hint: "They wait by the freight lift. Put the first ones at the front of the hold."),
             (goal: Do(Stow, "core_ice", 8), title: "Strap down every block", hint: "Choose Strap it down when you set a block on the deck."),
@@ -63,7 +63,7 @@
         work: Courier, grade: Beginner, trial: true, ships: ["tern"],
         client: "hiring_hall", danger: None,
         good: "mail_sack", crates: 1, from: "corrin.hangar", to: "vantry.clinic",
-        pay: 900, due_minutes: 60, late_loses: 30, damage_loses: 30, after: "first_delivery",
+        pay: 2500, due_minutes: 60, late_loses: 30, damage_loses: 30, after: "first_delivery",
         steps: [
             (goal: Load, title: "Take the mail aboard", hint: "The sack is in your hangar."),
             (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
@@ -95,7 +95,7 @@
         work: Courier, grade: Beginner, trial: true, ships: ["tern"],
         client: "vantry.clinic", danger: Low,
         good: "sample_cores", crates: 2, from: "vantry.clinic", to: "corrin.freight",
-        pay: 1900, due_minutes: 60, late_loses: 20, damage_loses: 100, after: "first_delivery",
+        pay: 2500, due_minutes: 60, late_loses: 20, damage_loses: 100, after: "first_delivery",
         steps: [
             (goal: Load, title: "Carry both cases to your ship", hint: "They stand in the clinic, at the end of the street."),
             (goal: Do(Stow, "sample_cores", 2), title: "Strap both cases down", hint: "Choose Strap it down when you set a case on the deck."),
@@ -112,7 +112,7 @@
         title: "Tea for the tea house",
         summary: "Tea is cheap on the Ring and dear in Vantry. Buy ten tonnes up here and sell them down there.",
         work: Trading, grade: Beginner, trial: true, ships: ["tern"],
-        client: "tea_house", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 900,
+        client: "tea_house", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 2200,
         steps: [
             (goal: Do(Buy, "tea_and_coffee", 10000), title: "Buy 10 tonnes of tea and coffee", hint: "Open the shop from the job board and have it put in your ship."),
             (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
@@ -125,7 +125,7 @@
         title: "Water for the Ring",
         summary: "Vantry has wells and the Ring has none. Buy twelve tonnes of water and sell them up there.",
         work: Trading, grade: Beginner, trial: true, ships: ["tern"],
-        client: "harbour_board", danger: Low, from: "vantry.pad", to: "corrin.freight", pay: 1100,
+        client: "harbour_board", danger: Low, from: "vantry.pad", to: "corrin.freight", pay: 1900,
         steps: [
             (goal: Do(Buy, "drinking_water", 12000), title: "Buy 12 tonnes of water", hint: "Open the shop at the port and have it put in your ship."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "The ship is heavy now. Give the engines time to lift her."),
@@ -138,7 +138,7 @@
         title: "Two kinds of cold",
         summary: "The clinic wants medicine and ice from the same ship. Buy both on the Ring and sell both in Vantry before the ice melts.",
         work: Trading, grade: Skilled, trial: true, ships: ["tern"],
-        client: "vantry.clinic", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 3000,
+        client: "vantry.clinic", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 4300,
         due_minutes: 45, late_loses: 50, after: "first_delivery",
         steps: [
             (goal: Do(Buy, "cold_medicine", 2000), title: "Buy 2 tonnes of cold medicine", hint: "It costs a lot. Check what you can afford before you sign."),
@@ -155,7 +155,7 @@
         title: "Three from the cutting",
         summary: "The rock beside Vantry's landing pads is full of lampstone. Learn to warm it and crack it, then sell what you dig.",
         work: Mining, grade: Beginner, trial: true,
-        client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 600,
+        client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 1450,
         steps: [
             (goal: Do(Sample, "lampstone", 1), title: "Test a seam", hint: "The cutting is east of the landing pads. Take out the drill and hold it on a seam."),
             (goal: Do(Crack, "lampstone", 3), title: "Crack 3 seams", hint: "Warm each one with the cutter until it glows, then use the drill before it cools."),
@@ -177,7 +177,7 @@
         title: "From rock to glass",
         summary: "Lampglass starts as lampstone. Dig four crates of it yourself and put them through the furnace at the port.",
         work: Mining, grade: Skilled, trial: true,
-        client: "reefwright", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 1300, after: "mining_first_glow",
+        client: "reefwright", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 3050, after: "mining_first_glow",
         steps: [
             (goal: Do(Crack, "lampstone", 4), title: "Crack 4 seams", hint: "Test each one, warm it until it glows, then crack it before it cools."),
             (goal: Do(Refine, "lampstone", 600), title: "Melt 4 crates of lampstone", hint: "Set them down on a landing pad or load your ship. Open the shop and choose Furnace. You pay for the melt."),
@@ -277,7 +277,7 @@
         title: "Sparks in the street",
         summary: "Three cables are sparking on the street to the clinic, right where people sit. Find out how bad it is and seal them.",
         work: Repair, grade: Beginner, trial: true,
-        client: "vantry.council", danger: Medium, from: "vantry.pad", to: "vantry.pad", pay: 800,
+        client: "vantry.council", danger: Medium, from: "vantry.pad", to: "vantry.pad", pay: 600,
         setup: [(tag: "bare_cable", what: "cable_sparking", at: "vantry.pad", count: 3)],
         steps: [
             (goal: Do(Scan, "bare_cable", 3), title: "Scan 3 bare cables", hint: "Take out the scanner and hold it on each cable. Do not touch them yet."),
@@ -358,7 +358,7 @@
         title: "Too much sun",
         summary: "Four port workers have been out on the hot concrete since dawn and one has started singing. Check them all and cool them down.",
         work: MedicalRescue, grade: Beginner, trial: true,
-        client: "vantry.clinic", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 750,
+        client: "vantry.clinic", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 1000,
         setup: [(tag: "hot_worker", what: "person_with_heatstroke", at: "vantry.pad", count: 4)],
         steps: [
             (goal: Do(Scan, "hot_worker", 4), title: "Check 4 workers", hint: "Hold the scanner on each of them. They will all say they are fine."),
@@ -369,7 +369,7 @@
         title: "A fall on pad four",
         summary: "Someone has come off a ladder at the far pad. Get there on foot, stop the bleeding and help them back to the clinic.",
         work: MedicalRescue, grade: Skilled, trial: true,
-        client: "vantry.clinic", danger: Medium, from: "vantry.pad", to: "vantry.clinic", pay: 1400, after: "medical_too_much_sun",
+        client: "vantry.clinic", danger: Medium, from: "vantry.pad", to: "vantry.clinic", pay: 2500, after: "medical_too_much_sun",
         due_minutes: 8, late_loses: 40,
         setup: [(tag: "fallen_worker", what: "person_bleeding_leg", at: "vantry.pad")],
         steps: [
@@ -385,7 +385,7 @@
         title: "The late shift",
         summary: "Three dock hands missed the last boat back to Corrin Ring. They are tired, polite and very ready to go home.",
         work: Passengers, grade: Beginner, trial: true, ships: ["tern"],
-        client: "hiring_hall", danger: Low, from: "vantry.pad", to: "corrin.freight", pay: 1300, after: "first_delivery",
+        client: "hiring_hall", danger: Low, from: "vantry.pad", to: "corrin.freight", pay: 2500, after: "first_delivery",
         setup: [(tag: "dock_hand", what: "person_waiting", at: "vantry.pad", count: 3)],
         steps: [
             (goal: Do(Board, "dock_hand", 3), title: "Call 3 dock hands aboard", hint: "Land at Vantry first. Then walk up to each of them by the port office."),
@@ -399,7 +399,7 @@
         title: "First time down",
         summary: "Two people born on Corrin Ring have never stood on a planet. Fly them to Vantry and show them the street.",
         work: Passengers, grade: Skilled, trial: true, ships: ["tern"],
-        client: "tea_house", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 1900, after: "passengers_the_late_shift",
+        client: "tea_house", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 4400, after: "passengers_the_late_shift",
         setup: [(tag: "ring_born", what: "person_waiting", at: "corrin.freight", count: 2)],
         steps: [
             (goal: Do(Board, "ring_born", 2), title: "Wait while 2 people come aboard", hint: "Keep the ship on its pad at Corrin. They are bringing far too much luggage."),
@@ -457,7 +457,7 @@
         summary: "Two old power carts by the pads will never start again, but the circuits inside are fine. A shop on the Ring wants them.",
         work: Salvage, grade: Beginner, trial: true, ships: ["tern"],
         client: "harbour_board", danger: Low, good: "salvaged_circuits", crates: 2, crates_at_step: 2,
-        from: "vantry.pad", to: "corrin.freight", pay: 1700, damage_loses: 50, after: "repair_four_leaks",
+        from: "vantry.pad", to: "corrin.freight", pay: 2500, damage_loses: 50, after: "repair_four_leaks",
         setup: [(tag: "cart", what: "dead_power_cart", at: "vantry.pad", count: 2), (tag: "panel", what: "cart_panel", at: "vantry.pad", count: 4)],
         steps: [
             (goal: Do(Isolate, "cart", 2), title: "Make 2 carts safe", hint: "Hold the sealer on each cart until the last charge is gone."),
@@ -474,7 +474,7 @@
         summary: "The fuel wagons on pads two and three leak and have to go. Cut them up and take four tonnes of good steel to the Ring.",
         work: Salvage, grade: Skilled, trial: true, ships: ["tern"],
         client: "harbour_board", danger: Medium, good: "scrap_tonne", crates: 4, crates_at_step: 2,
-        from: "vantry.pad", to: "corrin.freight", pay: 2700, damage_loses: 50, after: "salvage_old_power_carts",
+        from: "vantry.pad", to: "corrin.freight", pay: 6000, damage_loses: 50, after: "salvage_old_power_carts",
         setup: [(tag: "wagon", what: "worn_fuel_wagon", at: "vantry.pad", count: 2), (tag: "seam", what: "wagon_seam", at: "vantry.pad", count: 6)],
         steps: [
             (goal: Do(Scan, "wagon", 2), title: "Check 2 wagons for fuel", hint: "Never cut a tank before you have scanned it. One wagon is on pad two and the other is on pad three."),
@@ -494,7 +494,7 @@
         summary: "Two crates of spirits need to reach Vantry without a stamp. The watchtower cannot see into the canyon, so come in that way.",
         work: Smuggling, grade: Skilled, trial: true, illegal: true, ships: ["tern"],
         client: "ice_bar", danger: Medium, good: "spirits", crates: 2, from: "corrin.freight", to: "vantry.pad",
-        pay: 2900, damage_loses: 60, after: "racing_down_the_canyon",
+        pay: 4900, damage_loses: 60, after: "racing_down_the_canyon",
         setup: [(tag: "watchtower", what: "watchtower_lookout", at: "vantry.pad")],
         mishaps: [(when: Seen, what: "watchtower", loses: 20, warning: "Each time you climb above the town on the way in, a bribe costs you a fifth of the pay.")],
         steps: [
@@ -513,7 +513,7 @@
         summary: "Three boxes with no label must leave Vantry unseen. Nobody will tell you what is in them, and you did not ask.",
         work: Smuggling, grade: Expert, trial: true, illegal: true, ships: ["tern"],
         client: "ice_bar", danger: High, good: "unlabelled_box", crates: 3, from: "vantry.pad", to: "corrin.freight",
-        pay: 3600, damage_loses: 60, after: "smuggling_spirits_up_the_canyon",
+        pay: 5250, damage_loses: 60, after: "smuggling_spirits_up_the_canyon",
         setup: [(tag: "watchtower", what: "watchtower_lookout", at: "vantry.pad")],
         mishaps: [(when: Seen, what: "watchtower", loses: 25, warning: "Each time you climb above the town before the last gate, it costs you a quarter of the pay.")],
         steps: [
@@ -604,7 +604,7 @@
         title: "The fuel run",
         summary: "The Full Measure hauls fuel for a company that charges widows double. Five tonnes of it would be very welcome in Vantry.",
         work: Piracy, grade: Skilled, trial: true, ships: ["tern"], illegal: true, good: "ondra_fuel_tonne", crates: 5, crates_at_step: 5,
-        client: "ice_bar", danger: High, from: "corrin.freight", to: "vantry.pad", pay: 4400, after: "piracy_three_tonnes_of_lunch",
+        client: "ice_bar", danger: High, from: "corrin.freight", to: "vantry.pad", pay: 6000, after: "piracy_three_tonnes_of_lunch",
         setup: [(tag: "freighter", what: "freighter", at: "corrin.freight")],
         mishaps: [(when: Lose, what: "freighter", ends: true, warning: "If the freighter is lost, the job is over and you are not paid.")],
         steps: [

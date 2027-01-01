@@ -44,5 +44,7 @@
 {"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#8/orange_panel", "at": [20.14, 6.03, 0.87], "mover": "own:door_room_9", "deep": 0.41, "open": [0.33, 0.33, 0.83], "size": [0.52, 0.22, 0.38]},
 {"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#9/wall_panel", "at": [-19.98, 6.03, 3.15], "mover": "own:door_room_10", "deep": 0.38, "open": [0.58, 0.83, 1.0], "size": [0.7, 0.67, 0.59]},
 {"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#12/black", "at": [-1.89, 0.31, -22.6], "mover": "own:door_lock_in_out", "deep": 0.65, "open": [0.92, 1.0, 1.0], "size": [0.39, 0.66, 0.62], "times": 3},
-{"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#13/wall_panel", "at": [-1.78, 1.98, -19.43], "mover": "own:door_lock_in_in", "deep": 0.38, "open": [0.58, 0.83, 1.0], "size": [0.54, 0.67, 0.67]}
+{"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#13/wall_panel", "at": [-1.78, 1.98, -19.43], "mover": "own:door_lock_in_in", "deep": 0.38, "open": [0.58, 0.83, 1.0], "size": [0.54, 0.67, 0.67]},
+{"check": "trips", "what": "lip across the floor", "part": "bw_tunnel_2#9/timber_dark", "at": [-21.12, 4.03, 1.41], "high": 0.027, "run": 0.7, "times": 82},
+{"check": "gaps", "what": "slit to the outside", "part": "room at 4.04 to 6.82 high", "at": [-21.45, 5.87, -16.92], "wide": 0.132, "times": 14}
 ]

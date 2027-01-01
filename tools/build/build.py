@@ -4,11 +4,13 @@
   build.py              debug build, then let Godot import new files
   build.py --run        the same, then start the game
   build.py --smoke      the same, then start without a screen, fly on a real server, run every
-                        client/*/tests/run.gd, and fail on any error
+                        client/*/tests/run.gd, and fail on any error. --part live does only what plays on a server,
+                        and --part still only the rest, several at a time
   build.py --capture P  the same, then save one picture to P (needs xvfb-run and a Vulkan driver)
   build.py --views      the same, then count what each fixed view draws, and fail if one is over its budget
                         (client/look/lab/view_costs.gd; needs xvfb-run, a Vulkan driver and 10 GB of memory)
-  build.py --export     release build and a playable folder in build/<system>. On Linux this also packs
+  build.py --export     release build and a playable folder in build/<system>, and the installer in
+                        build/setup-<system>. On Linux this also packs
                         the game's files for Windows, in build/windows.pck, because compiling the
                         shaders ahead of time needs a Vulkan driver (and xvfb-run)
   build.py --export --pack build/windows.pck
@@ -74,8 +76,13 @@ def templates():
     return dest
 
 
-def library(release):
-    cmd = ["cargo", "build", "-p", "tl-client", "-p", "tl-server"] + (["--release"] if release else [])
+def program(name):
+    """One of our own that `library` has built for release."""
+    return Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "release" / (name + (".exe" if WINDOWS else ""))
+
+
+def library(release, more=()):
+    cmd = ["cargo", "build", "-p", "tl-client", "-p", "tl-server", *more] + (["--release"] if release else [])
     subprocess.run(cmd, cwd=ROOT, check=True)
     names = ["tl_client.dll", "tamberlight-server.exe"] if WINDOWS else ["libtl_client.so", "tamberlight-server"]
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
@@ -92,44 +99,18 @@ def export(g, *how):
     checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--rendering-driver", "vulkan", "--audio-driver", "Dummy", *how], 1500, "baking_shaders")
 
 
-def store_once(pck):
-    """Every ship model brings its own copies of the same pictures. Keeps one of each in the game's package, and points
-    the others to it, which the format allows. Reads the newest format only, so a new Godot may need changes here."""
-    small = pck.with_suffix(".small")
-    with pck.open("rb") as old, small.open("wb") as new:
-        head = bytearray(old.read(112))
-        magic, version, flags = head[:4], *struct.unpack_from("<I", head, 4), *struct.unpack_from("<I", head, 20)
-        base, listed = struct.unpack_from("<QQ", head, 24)
-        if magic != b"GDPC" or version != 4 or flags != 2 or base != 112:
-            sys.exit(f"{pck.name} is not in the format that store_once knows")
-        old.seek(listed)
-        names, rows = [], []
-        for _ in range(*struct.unpack("<I", old.read(4))):
-            names.append(old.read(*struct.unpack("<I", old.read(4))))
-            rows.append(struct.unpack("<QQ16sI", old.read(36)))
-        if any(row[3] for row in rows):
-            sys.exit(f"{pck.name} holds encrypted or removed files, which store_once does not know")
-        new.write(head)
-        kept, places = {}, []
-        for start, size, md5, _ in rows:
-            old.seek(base + start)
-            if (md5, size) not in kept:
-                new.write(bytes(-new.tell() % 32))
-                kept[md5, size] = new.tell() - base
-                data = old.read(size)
-                if hashlib.md5(data).digest() != md5:
-                    sys.exit(f"{pck.name} has a damaged file")
-                new.write(data)
-            places.append(kept[md5, size])
-        new.write(bytes(-new.tell() % 32))
-        struct.pack_into("<Q", head, 32, new.tell())
-        new.write(struct.pack("<I", len(rows)))
-        for name, (_, size, md5, flag), at in zip(names, rows, places):
-            new.write(struct.pack("<I", len(name)) + name + struct.pack("<QQ16sI", at, size, md5, flag))
-        new.seek(0)
-        new.write(head)
-    print(f"{pck.name}: {pck.stat().st_size / 1e6:.0f} MB, now {small.stat().st_size / 1e6:.0f} MB")
-    small.replace(pck)
+def ready_shaders(pck):
+    """How many shaders in the package are made already. The name of each is in the list at the end."""
+    with pck.open("rb") as f:
+        f.seek(32)
+        f.seek(*struct.unpack("<Q", f.read(8)))
+        return f.read().count(b".vulkan.cache")
+
+
+def needs_no_runtime(program: Path):
+    """A new Windows lacks Microsoft's C library, unless a game or program has brought it."""
+    if b"vcruntime140" in program.read_bytes().lower():
+        sys.exit(f"{program.name} needs VCRUNTIME140.dll, which a new PC does not have. See .cargo/config.toml.")
 
 
 def pack_pictures():
@@ -179,13 +160,10 @@ def checked(cmd, seconds, must_say=None, env=None, forgive=None):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
 
 
-def ship_shares(most=4):
-    """The names of all ships in up to `most` groups that take about as long as each other to test."""
+def ships_by_size():
+    """The names of all ships, the one that takes longest to test first."""
     weight = {d.name: sum(f.stat().st_size for f in d.glob("*.glb")) for d in (CLIENT / "assets/ships").iterdir() if d.is_dir()}
-    shares = [[] for _ in range(max(1, min(most, os.cpu_count() or 1, len(weight))))]
-    for name in sorted(weight, key=weight.get, reverse=True):
-        min(shares, key=lambda s: sum(weight[n] for n in s)).append(name)
-    return shares
+    return sorted(weight, key=weight.get, reverse=True)
 
 
 # Any one of these alone lets us ship a crate with its notice kept.
@@ -258,8 +236,9 @@ def main():
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--capture", metavar="PNG")
     p.add_argument("--pack", metavar="PCK")
+    p.add_argument("--part", choices=("live", "still"))
     a = p.parse_args()
-    library(a.release or a.export)
+    library(a.release or a.export, ["-p", "tl-update"] if a.export else [])
     g = godot()
     # Godot crashes if it first meets the Rust library half way through an import, so list it beforehand.
     listed = CLIENT / ".godot/extension_list.cfg"
@@ -284,20 +263,30 @@ def main():
                 failed.append(f"{' '.join(cmd[4:])}: {e}")
                 print(failed[-1], flush=True)
 
-        tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
+        def script(path, *rest, seconds=900):
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + path, *(("--", *rest) if rest else ())], seconds)
+
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
-        for test in sorted(CLIENT.glob("*/tests/run.gd")):
-            if test.parts[-3] == "ships":
-                continue
-            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
-        # The ships take longest, so several go at once.
-        with ThreadPoolExecutor() as many:
-            list(many.map(lambda ships: tried([g, "--headless", "--path", str(CLIENT), "-s", "res://ships/tests/run.gd", "--", *ships], 600), ship_shares()))
+        still = {t.relative_to(CLIENT).as_posix(): t for t in sorted(CLIENT.glob("*/tests/run.gd")) if t.parts[-3] != "ships"}
+        live = [path for path, t in still.items() if "tamberlight-server" in t.read_text("utf-8")]
+        if a.part != "still":
+            # These play on a real server, in real time. Anything beside them makes it stall for a second and more,
+            # and then a player misses what is only on offer for a moment.
+            tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/interdiction.gd"], 300, "INTERDICTION OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
+            for path in live:
+                script(path, seconds=300)
+        if a.part != "live":
+            # Whoever is free takes the next. The Meridian's one great cabin takes as long as all other ships, so she goes in parts.
+            ships = [("ships/tests/run.gd", "meridian", f"sight={how}") for how in ("shut", "open", "mixed", "none")]
+            todo = ships + [("ships/tests/run.gd", ship) for ship in ships_by_size() if ship != "meridian"] + [(path,) for path in still if path not in live]
+            with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
+                list(many.map(lambda what: script(*what), todo))
         if failed:
             sys.exit(f"{len(failed)} of the checks failed:\n" + "\n".join(failed))
     if a.capture:
@@ -342,16 +331,32 @@ def main():
             lib = "tl_client.dll" if WINDOWS else "libtl_client.so"
             shutil.copy2(CLIENT / "bin" / lib, out / lib)
         else:
-            export(g, "--export-release", system, str(out / exe))
-            export(g, "--export-pack", "windows", str(ROOT / "build/windows.pck"))
-            store_once(out / "Tamberlight.pck")
-            store_once(ROOT / "build/windows.pck")
+            # Godot remembers what it has exported, and then leaves the shaders of all that out of the next pack.
+            # Players would wait for them to be made, and see the game stop, the first time they start it.
+            for how in (["--export-release", system, str(out / exe)], ["--export-pack", "windows", str(ROOT / "build/windows.pck")]):
+                shutil.rmtree(CLIENT / ".godot/exported", ignore_errors=True)
+                export(g, *how)
+            packs = [out / "Tamberlight.pck", ROOT / "build/windows.pck"]
+            shaders = [ready_shaders(p) for p in packs]
+            print("shaders made already:", shaders)
+            if min(shaders) < 100 or len(set(shaders)) > 1:
+                sys.exit("a package lacks shaders, so the game would stop to make them while people play")
+            # Smaller, and the same in the next release where nothing changed.
+            subprocess.run([program("tl-release"), "tidy", *packs], check=True)
         if not (out / exe).exists():
             sys.exit("export made no program")
         server = "tamberlight-server" + (".exe" if WINDOWS else "")
         shutil.copy2(CLIENT / "bin" / server, out / server)
-        if not WINDOWS:
-            for made in (out / server, *out.glob("*.so")):
+        setup = ROOT / "build" / f"setup-{system}" / ("Tamberlight-Setup.exe" if WINDOWS else "tamberlight-setup")
+        setup.parent.mkdir(exist_ok=True)
+        shutil.copy2(program("tamberlight-setup"), setup)
+        if WINDOWS:
+            for made in (setup, out / server, out / "tl_client.dll"):
+                needs_no_runtime(made)
+        else:
+            subprocess.run(["strip", setup], check=True)
+            shutil.copy2(program("tl-release"), setup.parent)
+            for made in (setup, setup.parent / "tl-release", out / server, *out.glob("*.so")):
                 needs_common_linux(made)
         shutil.copytree(ROOT / "data", out / "data")
         shutil.copy2(ROOT / "tools/build/how_to_play.txt", out / "HOW TO PLAY.txt")

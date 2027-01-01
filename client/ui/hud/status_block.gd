@@ -95,7 +95,7 @@ static func person_notes(p: Dictionary) -> Array:
 static func ship_notes(s: Dictionary) -> Array:
 	var worst := {}
 	for p in s.get("parts", []):
-		if float(p.get("state", 1.0)) < 0.6 and float(p["state"]) < float(worst.get("state", 1.0)):
+		if not p.get("plain", false) and float(p.get("state", 1.0)) < 0.6 and float(p["state"]) < float(worst.get("state", 1.0)):
 			worst = p
 	var a := ["", ""]
 	if not worst.is_empty():
@@ -103,4 +103,6 @@ static func ship_notes(s: Dictionary) -> Array:
 	var b := ["", ""]
 	if s.get("hull") != null and s["hull"] < 0.5:
 		b = ["Hull %s" % UiWords.percent(s["hull"]) if s["hull"] > 0.0 else "Wrecked", "danger" if s["hull"] < 0.25 else "attention"]
-	return [a, b, ["", ""]]
+	# Under the bars: what the shield is doing, or why it does not come back.
+	var shield: Dictionary = s["shield_note"] if s.get("shield_note") != null else {"text": "", "tone": ""}
+	return [a, b, [shield["text"], shield["tone"]]]

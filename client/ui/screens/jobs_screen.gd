@@ -182,6 +182,9 @@ func shown() -> Array:
 func listed() -> Array:
 	var out := shown().filter(func(o: Dictionary) -> bool: return group == "" or o.get("group", "") == group)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		# A new player's guided first job leads, however much others pay.
+		if a.get("guide", false) != b.get("guide", false):
+			return a.get("guide", false)
 		var x: Variant = _sort_value(a)
 		var y: Variant = _sort_value(b)
 		if x == y:
@@ -413,7 +416,7 @@ func take() -> void:
 	waiting = chosen
 	_waited = 0.0
 	answer = ""
-	link.request({"type": "AcceptJob", "offer": chosen})
+	link.request({"type": "AcceptJob", "offer": chosen}, UiWords.JOB)
 	_show_foot()
 
 

@@ -1,11 +1,11 @@
 //! Shops, stalls, standing orders, player contracts and face-to-face trade in the running game.
-//! Switched on with `--preview trade`; without it this does not exist.
+//! On in every world the server program opens: see `Preview::OPEN`.
 //!
 //! The rules are elsewhere: prices in `tl-market`, ownership and escrow in `tl-jobs`. This decides who
 //! is close enough to what, and keeps the market's own numbers in step with the ledger by saving them
 //! in the same transaction as the money.
 
-use crate::{game::wards::GUARD, works::Works};
+use crate::{game::wards::{BOUNTY, ESCORT, GUARD, GUNNER}, works::Works};
 use std::collections::{BTreeMap, BTreeSet};
 use tl_core::{
     deal::*,
@@ -22,7 +22,7 @@ const KEY_MARKET: &str = "state";
 
 /// The market moves on this often, in minutes. One market minute is one real one.
 const MARKET_STEP: i64 = 10;
-/// Trade tax while an area is calm, in hundredths of a percent. The law sets it once it is switched on.
+/// Trade tax while an area is calm, in hundredths of a percent, and wherever the law is not switched on.
 pub(crate) const CALM_TAX: i64 = 200;
 /// People this near can trade face to face, metres.
 const TALK: f64 = 4.0;
@@ -33,7 +33,7 @@ const LAID_OUT: f64 = 12.0;
 /// Prices from other places sent to one player.
 const MOST_SEEN: usize = 120;
 /// Contracts whose every step the server can check today.
-const CHECKED: [&str; 2] = ["contract_haul", GUARD];
+const CHECKED: [&str; 5] = ["contract_haul", GUARD, GUNNER, ESCORT, BOUNTY];
 
 /// A port with a shop.
 pub(crate) struct Port {
@@ -63,6 +63,18 @@ pub trait Town {
     fn apart(&self, a: AccountId, b: AccountId) -> f64;
     /// Metres from a person to a crate, infinite if it is behind a counter.
     fn crate_away(&self, who: AccountId, item: ItemId) -> f64;
+    /// The trade tax where this person is, in hundredths of a percent.
+    fn tax(&self, _who: AccountId) -> i64 {
+        CALM_TAX
+    }
+    /// What the law pays for this person, if it wants them.
+    fn price_on(&self, _who: AccountId) -> Option<i64> {
+        None
+    }
+    /// Whether a ship of theirs is out here with a turret somebody can man.
+    fn has_turret(&self, _who: AccountId) -> bool {
+        false
+    }
     /// Something a player made, as a buyer sees it. `None` for crates, ships and what shops sell.
     fn gear(&self, _item: ItemId) -> Option<GearCard> {
         None
@@ -114,6 +126,10 @@ fn market_record(m: &Market) -> RecordChange {
 }
 fn key(who: AccountId) -> String {
     format!("{:032x}", who.0)
+}
+/// What players call someone in a bounty. Their account's own number stays here.
+fn wanted_key(who: AccountId) -> String {
+    format!("{:016x}", derive_id("wanted", &[who.0]) as u64)
 }
 fn port_named(station: &str) -> Option<&'static Port> {
     PORTS.iter().find(|p| p.station == station)
@@ -188,6 +204,10 @@ impl Deals {
             jobs.ledger_mut().commit(Batch { tx: TxId(rand::random()), entries, records })?;
             (self.market, self.waited) = (next, 0);
         }
+        self.write_down(jobs)
+    }
+    /// Saves what traders have seen since the last time.
+    fn write_down<S: Storage>(&mut self, jobs: &mut Jobs<S>) -> Result<(), JobError> {
         if !self.dirty.is_empty() {
             let put = |who: &AccountId| RecordChange::put(KIND_TRADER, key(*who), serde_json::to_vec(&self.traders[who]).expect("plain numbers"));
             let records = self.dirty.iter().map(put).collect();
@@ -197,15 +217,41 @@ impl Deals {
         Ok(())
     }
 
+    /// Before these people go to another server: writes down what they know here. Refused with
+    /// `Busy` while a furnace here holds something of theirs.
+    pub fn pack<S: Storage>(&mut self, jobs: &mut Jobs<S>, who: &[AccountId]) -> Result<(), JobError> {
+        self.ready(jobs)?;
+        if who.iter().any(|a| self.works.melting(*a)) {
+            return Err(Refusal::Busy.into());
+        }
+        self.write_down(jobs)
+    }
+
     /// Someone's body has gone from the world.
     pub fn left(&mut self, who: AccountId) {
         self.end_swap(who, false);
         self.asked.retain(|(a, b)| *a != who && *b != who);
     }
 
+    /// Whether something of theirs is in a furnace here.
+    pub fn is_melting(&self, who: AccountId) -> bool {
+        self.works.melting(who)
+    }
+    /// They have left for another server, with their price book.
+    pub fn moved_away(&mut self, who: AccountId) {
+        self.left(who);
+        self.traders.remove(&who);
+        self.dirty.remove(&who);
+    }
+    pub fn moved_in(&mut self, who: AccountId, trader: &[u8]) {
+        if let Ok(t) = serde_json::from_slice(trader) {
+            self.traders.insert(who, t);
+        }
+    }
+
     /// True for asks that can add to the save, which are limited to so many a minute.
     pub fn saves(ask: &DealAsk) -> bool {
-        !matches!(ask, DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
+        !matches!(ask, DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Ships | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
     }
 
     pub fn ask<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, ask: DealAsk) -> Result<(), JobError> {
@@ -265,6 +311,8 @@ impl Deals {
         let listed = |jobs: &Jobs<S>, id| jobs.listings().find(|(i, _)| *i == id).map(|(_, l)| l.site.clone());
         match ask {
             DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts => {}
+            // The world has a part in these: see `yard`.
+            DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } => return Err(Refusal::Invalid.into()),
             DealAsk::Melt { method, items } => {
                 let port = here(town, who)?;
                 let mine = self.all_sellable(jobs, town, port, who);
@@ -313,7 +361,19 @@ impl Deals {
             }
             DealAsk::Post(form) => self.post(jobs, town, ctx, who, form)?,
             DealAsk::Unpost { id } => drop(jobs.unpost(ctx, who, id)?),
-            DealAsk::Sign { id } => drop(jobs.sign(ctx, who, id, 1, &[])?),
+            DealAsk::Sign { id } => {
+                // Otherwise an escort could sign once the trip is over, and be paid for nothing.
+                let left = |p: &tl_jobs::Posting| p.wanted.kind == ESCORT && station_of(jobs, &p.wanted.from) != town.port(p.poster);
+                if jobs.postings().any(|(i, p)| i == id && left(p)) {
+                    return Err(Refusal::TooFar.into());
+                }
+                let named = jobs.postings().find(|(i, p)| *i == id && p.wanted.kind == BOUNTY).map(|(_, p)| &p.wanted.terms.about);
+                // Nobody signs for themselves, or for someone the law no longer wants.
+                if named.is_some_and(|about| !self.wanted(town, who).iter().any(|w| w.key == *about)) {
+                    return Err(Refusal::Gone.into());
+                }
+                jobs.sign(ctx, who, id, 1, &[])?;
+            }
             DealAsk::Pay { to, amount } => {
                 let to = near(town, who, to)?;
                 jobs.send_money(ctx, who, to, amount)?;
@@ -396,9 +456,10 @@ impl Deals {
         }
         let mut trial = self.market.clone();
         let mut total = 0;
+        let tax = town.tax(who);
         for item in &left {
             let c = self.sellable(jobs, town, port, who, *item).ok_or(Refusal::Gone)?;
-            total += sell_one(&mut trial, port, who, &c).map_err(why)?.0;
+            total += sell_one(&mut trial, port, tax, who, &c).map_err(why)?.0;
         }
         if left.len() == items.len() && total < at_least {
             return Err(Refusal::PriceMoved.into());
@@ -406,7 +467,7 @@ impl Deals {
         for item in left {
             let c = self.sellable(jobs, town, port, who, item).ok_or(Refusal::Gone)?;
             let mut next = self.market.clone();
-            let (net, entries) = sell_one(&mut next, port, who, &c).map_err(why)?;
+            let (net, entries) = sell_one(&mut next, port, tax, who, &c).map_err(why)?;
             let mut one = Ctx::new(sale_of(item), ctx.now);
             one.records.push(market_record(&next));
             if jobs.sell_to_market(one, who, item, entries, net)? == Outcome::Applied {
@@ -491,6 +552,7 @@ impl Deals {
 
     fn show_shop<S: Storage>(&mut self, jobs: &Jobs<S>, town: &impl Town, who: AccountId) -> Result<(), JobError> {
         let port = here(town, who)?;
+        let tax = town.tax(who);
         let m = &self.market;
         let spec = m.spec().places.iter().find(|p| p.key == port.market).ok_or(Refusal::Invalid)?;
         let mine = self.all_sellable(jobs, town, port, who);
@@ -501,7 +563,7 @@ impl Deals {
             let mut trial = m.clone();
             let mut total = 0;
             let bring = mine.iter().filter(|c| c.traded == s.good).take(MOST_SWAPPED).map_while(|c| {
-                total += sell_one(&mut trial, port, who, c).ok()?.0;
+                total += sell_one(&mut trial, port, tax, who, c).ok()?.0;
                 Some(total)
             });
             Some(ShelfRow {
@@ -513,10 +575,10 @@ impl Deals {
                 room_kg: s.room,
                 price: m.price(port.market, &s.good)?,
                 buy: (1..=MOST_SWAPPED).map_while(cost).collect(),
-                sell: m.quote_sell(port.market, &s.good, kg, Condition::Clean, CALM_TAX).ok().map(|q| q.net),
+                sell: m.quote_sell(port.market, &s.good, kg, Condition::Clean, tax).ok().map(|q| q.net),
             })
         });
-        let crates = mine.iter().map(|c| OwnCrate { item: c.item, worth: sell_one(&mut m.clone(), port, who, c).ok().map(|s| s.0), good: c.good.clone(), condition: c.condition, aboard: c.aboard }).collect();
+        let crates = mine.iter().map(|c| OwnCrate { item: c.item, worth: sell_one(&mut m.clone(), port, tax, who, c).ok().map(|s| s.0), good: c.good.clone(), condition: c.condition, aboard: c.aboard }).collect();
         let on: BTreeSet<u64> = jobs.jobs_of(who).map(|j| j.id).collect();
         let hauled = |i: &ItemId| {
             let at_port = match jobs.ledger().holder(*i).map(|h| &h.place) {
@@ -546,7 +608,7 @@ impl Deals {
         }
         seen.sort_by_key(|s| s.age);
         seen.truncate(MOST_SEEN);
-        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: CALM_TAX, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
+        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
         self.out.push((who, DealNews::Shop(shop)));
         Ok(())
     }
@@ -592,10 +654,28 @@ impl Deals {
             let Some(Place::Site(at)) = jobs.ledger().holder(*first).map(|h| &h.place) else { return Err(Refusal::TooFar.into()) };
             f.from.clone_from(at);
         }
-        if f.kind == GUARD {
+        if [GUARD, GUNNER, BOUNTY].contains(&f.kind.as_str()) {
             // It is about a person, not a place. It is posted where they are.
             f.from = here(town, who)?.freight.into();
             f.to.clone_from(&f.from);
+        }
+        if f.kind == ESCORT {
+            // The trip starts where they are.
+            let port = here(town, who)?;
+            f.from = port.freight.into();
+            f.count = 1;
+            if port.has(&f.to) {
+                return Err(Refusal::Invalid.into());
+            }
+        }
+        if f.kind == BOUNTY {
+            f.count = 1;
+            if !self.wanted(town, who).iter().any(|w| w.key == f.about) {
+                return Err(Refusal::Gone.into());
+            }
+        }
+        if f.kind == GUNNER && !town.has_turret(who) {
+            return Err(Refusal::NotAllowed.into());
         }
         let built = |s: &str| jobs.content().spots.contains_key(s);
         if !CHECKED.contains(&f.kind.as_str()) || !built(&f.from) || !built(&f.to) {
@@ -606,10 +686,23 @@ impl Deals {
         jobs.post(ctx, who, wanted).map(drop)
     }
 
+    /// Everybody the law wants but this player, whose name we know.
+    fn wanted(&self, town: &impl Town, but: AccountId) -> Vec<WantedCard> {
+        let all = self.traders.iter().filter(|(who, t)| **who != but && !t.name.is_empty());
+        all.filter_map(|(who, t)| Some(WantedCard { key: wanted_key(*who), name: t.name.clone(), bounty: town.price_on(*who)? })).collect()
+    }
+    /// Who a bounty is about, by what [`wanted_key`] gave.
+    pub(crate) fn named(&self, key: &str) -> Option<(AccountId, &str)> {
+        self.traders.iter().find(|(who, _)| wanted_key(**who) == key).map(|(who, t)| (*who, t.name.as_str()))
+    }
+
     fn show_contracts<S: Storage>(&mut self, jobs: &Jobs<S>, town: &impl Town, who: AccountId) -> Result<(), JobError> {
         let here = town.port(who);
         let open = jobs.postings().map(|(id, p)| {
-            let w = p.wanted.clone();
+            let mut w = p.wanted.clone();
+            if w.kind == BOUNTY {
+                w.terms.about = self.named(&w.terms.about).map_or_else(String::new, |n| n.1.into());
+            }
             ContractCard {
                 id,
                 poster: self.name(p.poster),
@@ -633,7 +726,7 @@ impl Deals {
             }
         });
         let sites = PORTS.iter().filter(|p| Some(p.station) != here).map(|p| p.freight.to_owned());
-        let news = DealNews::Contracts { open: open.collect(), sites: sites.collect() };
+        let news = DealNews::Contracts { open: open.collect(), sites: sites.collect(), wanted: self.wanted(town, who) };
         self.out.push((who, news));
         Ok(())
     }
@@ -740,8 +833,8 @@ pub(crate) struct Goods {
 }
 
 /// What the seller gets and everything that moves, after tax.
-fn sell_one(market: &mut Market, port: &Port, who: AccountId, c: &Goods) -> Result<(i64, Vec<Entry>), MarketError> {
-    let r = market.sell(who, world(), port.market, &c.traded, c.kg, Condition::Clean, CALM_TAX, 0)?;
+fn sell_one(market: &mut Market, port: &Port, tax: i64, who: AccountId, c: &Goods) -> Result<(i64, Vec<Entry>), MarketError> {
+    let r = market.sell(who, world(), port.market, &c.traded, c.kg, Condition::Clean, tax, 0)?;
     Ok((r.quote.net, r.entries))
 }
 

@@ -1,4 +1,5 @@
 {
+ "bases/bases.glb": {"most": 2, "what": "leaves in the crop beds"},
  "gear/armour/dray_heavy_chest.glb": {"most": 1, "what": "ribs and slats on the armour and guns"},
  "gear/armour/dray_light_chest.glb": {"most": 1, "what": "ribs and slats on the armour and guns"},
  "gear/armour/dray_medium_chest.glb": {"most": 1, "what": "ribs and slats on the armour and guns"},
@@ -14,6 +15,8 @@
  "gear/guns/ostrell_p9.glb": {"most": 1, "what": "ribs and slats on the armour and guns"},
  "gear/guns/ostrell_pd3.glb": {"most": 3, "what": "ribs and slats on the armour and guns"},
  "gear/guns/ostrell_sg8.glb": {"most": 4, "what": "ribs and slats on the armour and guns"},
+ "places/concourse.glb": {"most": 15, "what": "real letters l and i on the arrivals board, and vents and slats on the ship models for sale (12)"},
+ "places/corrin_hall.glb": {"most": 16, "what": "ribs on the guns on sale (9), and real letters l and i on the menu, the plan and the signs (7)"},
  "places/burrow_goods.glb": {"most": 170, "what": "rug stripes and fringes, fork tines, bands on book spines, grilles at the back of machines"},
  "places/burrow_ledges.glb": {"most": 1, "what": "hazard stripes on the edge of the lift"},
  "places/hangar.glb": {"most": 1, "what": "slots in the kitchen spatula"},

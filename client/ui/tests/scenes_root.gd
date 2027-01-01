@@ -10,7 +10,7 @@ static func _state(scene: String) -> UiState:
 ## The course screen through a crossing: lining up, warming, held up and dark.
 static func cockpit_wick(root: Window) -> void:
 	var at := Vector2(20, 20)
-	for w: Dictionary in [UiDemo.wick(), UiDemo.wick(0.45), UiDemo.wick(0.2, "strayed"), {"dark_s": 6.0}]:
+	for w: Dictionary in [UiDemo.wick(), UiDemo.wick(0.45), UiDemo.flame(), UiDemo.flame(Vector2(-0.5, 0.35), "Kicks", 0.4)]:
 		var s := UiState.new()
 		UiDemo.fill(s, "space")
 		s.take({"burn": {}, "wick": w})

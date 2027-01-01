@@ -2,8 +2,10 @@ class_name PlaceMaterials
 ## Full materials for places, looked up by the names used in the models.
 
 const DIR := "res://assets/places/"
+const ON_SALT: Array[String] = ["stack_halfway"]
 static var _spec: Dictionary = {}
 static var _made: Dictionary = {}
+static var _banks: Dictionary[bool, ShaderMaterial] = {}
 
 
 static func get_material(name: String) -> StandardMaterial3D:
@@ -49,6 +51,10 @@ static func get_material(name: String) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = m.albedo_color
 		m.emission_energy_multiplier = s.emit
+	if s.has("glow"):  # a picture that gives the light itself, such as a room behind a window
+		m.albedo_color = Color(0.03, 0.03, 0.035)
+		m.emission = Color.BLACK
+		m.emission_texture = load(DIR + "tex/" + (s.glow as String) + "_a.jpg")
 	if s.has("alpha"):
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color.a = s.alpha
@@ -84,7 +90,11 @@ static func textures(name: String) -> Array[String]:
 		if name != PrintPaper.SHADOW and not PrintPaper._made.has(name):
 			out.append(PrintPaper.DIR + name.trim_prefix("print_") + ".png")
 		return out
-	if not _is_known(name) or _made.has(name) or _spec[name].tex == null:
+	if not _is_known(name) or _made.has(name):
+		return out
+	if _spec[name].has("glow"):
+		out.append(DIR + "tex/" + (_spec[name].glow as String) + "_a.jpg")
+	if _spec[name].tex == null:
 		return out
 	var base: String = DIR + "tex/" + _spec[name].tex
 	for end: String in ["_a.png" if _spec[name].get("cut", false) else "_a.jpg", "_n.jpg", "_r.jpg"]:
@@ -104,6 +114,30 @@ static func dress(mesh: Mesh, glows := false) -> Mesh:
 			var m := get_material(old.resource_name)
 			mesh.surface_set_material(i, PlaceGlow.fading(m) if i in fades else m)
 	return mesh
+
+
+## The earth banked up round a footing looked like planks with the bedded rock of cliffs on it. It gets the moon's own ground.
+## `place` is for its colour: some stand on a salt flat.
+static func earth(mesh: Mesh, place: String) -> void:
+	for i in mesh.get_surface_count():
+		var old := mesh.surface_get_material(i)
+		if old and old.resource_name == "rock":
+			mesh.surface_set_material(i, bank(place in ON_SALT))
+
+
+static func bank(salt: bool) -> ShaderMaterial:
+	if not _banks.has(salt):
+		var m := ShaderMaterial.new()
+		m.resource_name = "bank"
+		m.shader = load("res://places/bank.gdshader")
+		for n: String in ["noise", "sand", "rock"]:
+			m.set_shader_parameter(n if n == "noise" else n + "_close", load("res://world/ground_%s.png" % n))
+		if salt:
+			m.set_shader_parameter("sand", Color(0.86, 0.82, 0.75))
+			m.set_shader_parameter("sand_red", Color(0.80, 0.73, 0.64))
+			m.set_shader_parameter("stones", Color(0.70, 0.60, 0.50))
+		_banks[salt] = m
+	return _banks[salt]
 
 
 static func _is_known(name: String) -> bool:
