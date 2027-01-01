@@ -571,6 +571,13 @@ func on_event(e: Variant) -> void:
 		"Back":
 			var news := UiWords.back(variant(b["value"]))
 			state.notice.emit(news[0], news[1])
+		"Ships":
+			var v := variant(b["value"])
+			if v[0] == "Yours":
+				state.take({"fleet": v[1]})
+			var news := UiShipsScreen.news(v)
+			if not news.is_empty():
+				state.notice.emit(news[0], news[1])
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null

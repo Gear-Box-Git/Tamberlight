@@ -117,6 +117,55 @@ class Merging(unittest.TestCase):
         sweep.assert_not_called()
         self.assertEqual(api.call_args.args[-1], "inputs[only]=7 8")
 
+    def joined(self, *labels, pushed=0, hours=0):
+        """Which pull requests a group takes, out of branches pr1, pr2 and so on with these labels. The last was labelled first."""
+        given = (train.datetime.now(train.timezone.utc) - train.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for n in range(1, len(labels) + 1):
+            self.git("update-ref", f"refs/pull/{n}/head", f"pr{n}")
+        self.git("clone", "-q", ".", "copy")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir("copy")
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@example.com")
+        self.asked = []
+
+        def api(path, *args):
+            self.asked.append((path, *args))
+            n = int(re.search(r"/(\d+)|$", path)[1] or 0)
+            if path.startswith("pulls?"):
+                return [{"number": i, "title": "x", "draft": False, "labels": [{"name": l} for l in ls]} for i, ls in enumerate(labels, 1)]
+            if "/events" in path:
+                return [{"event": "labeled", "label": {"name": "land"}, "created_at": f"2027-01-01T0{9 - n}:00:00Z"}, {"event": "labeled", "label": {"name": "first"}, "created_at": given}]
+            return [{"body": train.CLASHES}] * pushed if "/comments?" in path else []
+        with mock.patch.object(train, "old_rules", return_value=False), mock.patch.object(train, "api", api), mock.patch.object(train, "unlabel") as self.unlabel, mock.patch.object(train, "say") as said, contextlib.redirect_stdout(io.StringIO()):
+            train.join(())
+        return said.call_args.kwargs["numbers"]
+
+    def three(self):
+        self.branch("pr1", {"a": "one\n", train.VERSION: CODE.format(2)})
+        self.branch("pr2", {"b": "two\n", train.VERSION: CODE.format(2)})
+        self.branch("pr3", {"a": "three\n", train.VERSION: CODE.format(2)})
+
+    def test_whoever_waits_longest_goes_first(self):
+        self.three()
+        self.assertEqual(self.joined(["land"], ["land"], ["land"]), "3 2")
+
+    def test_nobody_pushes_out_the_one_that_is_first(self):
+        """One pull request was pushed out four times in an evening, each time by work landing beside it."""
+        self.three()
+        self.assertEqual(self.joined(["land"], ["land"], ["first"]), "2")  # not ready yet, but 1 would clash with it
+        self.assertFalse([a for a in self.asked if a[0] == "issues/1/comments"])  # and 1 just waits
+
+    def test_first_is_not_for_ever(self):
+        self.three()
+        self.assertEqual(self.joined(["land"], ["land"], ["first"], hours=3), "2 1")
+        self.unlabel.assert_called_with(3, "first")
+
+    def test_who_is_pushed_out_again_and_again_gets_to_be_first(self):
+        self.three()
+        self.joined(["land"], ["land"], ["land"], pushed=3)
+        self.assertIn(("issues/1/labels", "-f", "labels[]=first"), self.asked)
+
     def test_sweeps_up_after_cancelled_runs(self):
         for name in ("train/1", "train/2", "other"):
             self.git("branch", name)

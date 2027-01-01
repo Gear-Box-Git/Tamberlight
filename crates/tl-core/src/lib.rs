@@ -6,6 +6,7 @@
 pub mod animal;
 pub mod clothes;
 pub mod fight;
+pub mod calls;
 pub mod deal;
 pub mod frame;
 pub mod id;

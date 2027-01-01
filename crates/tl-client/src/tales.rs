@@ -403,7 +403,7 @@ mod tests {
     const ME: EntityId = EntityId(1);
 
     fn tales() -> Tales {
-        tl_world::set_outposts(true);
+        let _held = crate::nav::tests::outposts(true);
         Tales::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap()
     }
     fn journal(beat: &str, step: u32, asking: bool) -> StoryNews {

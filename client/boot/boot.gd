@@ -339,6 +339,8 @@ func _use_hands(me: Dictionary) -> void:
 	elif act.has("screen"):
 		ui.state.take({"counter": act.get("counter", {})})
 		ui.open(act["screen"])
+		if act.has("pump"):
+			ui.screen.pump = act["pump"]
 		if act.has("then"):
 			Game.request(act["then"])
 	elif not act.is_empty():

@@ -448,7 +448,7 @@ def rocks(x0, x1, y0, y1, z, seed, high=.55):
             x, y = rng.uniform(x0+r, x1-r), rng.uniform(y0+r, y1-r)
             if len(spots) < (12 if big else 140) and all(math.hypot(x-a, y-b) > (r+c)*.62 for a, b, c in spots):
                 spots.append((x, y, r))
-                m.join(H.rock(r, seed*1000+len(spots), ORE[int(rng.integers(4))], big).turned("z", float(rng.uniform(0, 360))).at(x, y, top(x, y)+r*.04))
+                m.join(H.rock(r, seed*1000+len(spots), ORE[int(rng.integers(4))], big+1).turned("z", float(rng.uniform(0, 360))).at(x, y, top(x, y)+r*.04))
     return m
 
 

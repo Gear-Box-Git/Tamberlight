@@ -125,6 +125,8 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {}
 	if use.has("order"):
 		return {"order": use["order"]}
+	if use.has("pump"):
+		return {"screen": use["screen"], "pump": use["pump"]}
 	if use.has("screen"):
 		if use.has("counter"):
 			return {"screen": use["screen"], "counter": use["counter"]}
@@ -221,6 +223,9 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["screen"] = "map"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
+			elif p["name"] == "term_ship":
+				t["screen"] = "ships"
+				t["pump"] = _interact(id, p["name"])
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
 				t["screen"] = "trade"
 			else:
@@ -300,6 +305,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return p["label"] if p["name"].begins_with("ride_") else "Use the lift"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when p["name"] == "term_ship":
+			return "See to your ships"
 		"terminal" when _trade and p["name"].begins_with("term_ships"):
 			return "Look at ships for sale"
 		"terminal" when p["name"] == "term_map":

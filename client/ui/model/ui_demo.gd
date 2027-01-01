@@ -126,6 +126,20 @@ static func ships() -> Dictionary:
 			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"ship": "302", "in_store": true, "back": 27600})]}
 
 
+## A tl_core ShipNews "Yours" at Corrin, with one ship for each thing that can be said of one.
+static func fleet() -> Dictionary:
+	var ship := func(id: String, model: String, at: Dictionary, crates: int, call: Variant) -> Dictionary:
+		return {"ship": id, "model": model, "at": at, "hull": 0.94, "fuel": 0.62, "crates": crates, "call": call}
+	return {"type": "Yours", "port": 5, "told": false, "ships": [
+		ship.call("1", "tern", {"type": "Pad", "station": 7}, 2, {"type": "Can", "fee": 720, "seconds": 40, "mend": false, "unload": false}),
+		ship.call("2", "wren", {"type": "Near", "body": 2}, 0, {"type": "Can", "fee": 600, "seconds": 60, "mend": true, "unload": false}),
+		ship.call("3", "stoat_crew", {"type": "Space", "body": 5}, 0, {"type": "Waiting", "seconds": 21}),
+		ship.call("4", "magpie", {"type": "Space", "body": 5}, 0, "Landing"),
+		ship.call("5", "arc_44", {"type": "Pad", "station": 5}, 0, {"type": "Not", "value": "Here"}),
+		ship.call("6", "drudge", {"type": "Pad", "station": 7}, 9, {"type": "Can", "fee": 80, "seconds": 40, "mend": false, "unload": true}),
+	]}
+
+
 static func works() -> Dictionary:
 	var row := func(method: String, name: String, recovery: float, per_tonne: int, base: int) -> Dictionary:
 		return {"key": "lampstone:" + method, "method": method, "name": name, "good": "lampstone", "from": "Lampstone", "gives": "Lampglass rods",

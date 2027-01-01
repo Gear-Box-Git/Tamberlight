@@ -551,6 +551,19 @@ func _lamps(m: ShipModel) -> void:
 		m.set_lights(&"alarm", true)
 		_ok(n.visible, "alarm strips stay dark in an alarm")
 		m.set_lights(&"alarm", false)
+	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if mat and mat.resource_name in ShipFiles.BELLY:
+				_ok(mat.normal_scale < 0.2, "the belly's relief is strong enough to shine in stripes")
+	# a ship without power is red inside, not black
+	m.set_lights(&"alarm", true)
+	for r in m.data.rooms:
+		_ok(m._lamps.any(func(l: Light3D) -> bool:
+			return l.visible and l.light_color.r > 2.0 * l.light_color.g and AABB(r.min, r.max - r.min).grow(0.3).has_point(l.position)), "no red lamp in the %s" % r.name)
+	for f in m._lamp_faces:
+		_ok(f.get_shader_parameter(&"dead") == 1.0, "a lamp far from any light stays lit in a dead ship")
+	m.set_lights(&"alarm", false)
 	for l: Dictionary in _json.lamps:
 		var n := m.find_child(l.name, false, false) as Light3D
 		if _ok(n != null, "%s has no lamp" % l.name):
@@ -595,6 +608,15 @@ func _sight(m: ShipModel) -> void:
 	m.see_rooms_from(Vector3(0, 500, 0))
 	for l: Dictionary in _json.lamps:
 		_ok((m.find_child(l.name, false, false) as Light3D).visible == (m._lights_on[StringName(l.group)]), "%s is wrong seen from outside" % l.name)
+
+
+## A line can slip between two long triangles that share an edge, so lines a hair to either side of it must show the room too.
+func _surely(room: int, patch_room: Array, whole: TriangleMesh, faces: PackedVector3Array, ends: Array, thin: Array, at: Vector3, way: Vector3) -> bool:
+	var again := 0
+	for j in 8:
+		var near := _first(whole, faces, ends, thin, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.006, way)
+		again += int(near.patch >= 0 and patch_room[near.patch] == room)
+	return again >= 5
 
 
 ## Rooms out of sight are not drawn. Looks round from a grid of standing and crouching points, doors shut, open and mixed,
@@ -707,11 +729,7 @@ func _hidden_rooms(m: ShipModel) -> void:
 						continue
 					seen.get_or_add(patch_room[met.patch], []).append([way, met.at])
 					if drawn[patch_room[met.patch]] == 0:
-						var again := 0                  # a line can slip between two long triangles that share an edge, a hair to either side of it
-						for j in 8:
-							var near := _first(whole, faces, ends, thin, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.006, way)
-							again += int(near.patch >= 0 and patch_room[near.patch] >= 0 and drawn[patch_room[near.patch]] == 0)
-						if again >= 5:
+						if _surely(patch_room[met.patch], patch_room, whole, faces, ends, thin, at, way):
 							bad.append([m.data.rooms[patch_room[met.patch]].name, met.at])
 				if backs > 24:                          # inside a cupboard or behind the lining, where nobody's eyes are
 					continue
@@ -734,7 +752,8 @@ func _hidden_rooms(m: ShipModel) -> void:
 							continue                      # only rooms left out of this view can be missing from it
 						for s: Array in seen[room]:
 							var ahead: Vector3 = s[0] * eye.basis
-							_ok(not (ahead.z < 0.0 and absf(ahead.y / ahead.z) < TALL and absf(ahead.x / ahead.z) < TALL * 16 / 9), "with doors %s, from %s in the %s the %s is missing at the edge of the view, at %s" % [doors, at, r.name, m.data.rooms[room].name, s[1]])
+							if ahead.z < 0.0 and absf(ahead.y / ahead.z) < TALL and absf(ahead.x / ahead.z) < TALL * 16 / 9:
+								_ok(not _surely(room, patch_room, whole, faces, ends, thin, at, s[0]), "with doors %s, from %s in the %s the %s is missing at the edge of the view, at %s" % [doors, at, r.name, m.data.rooms[room].name, s[1]])
 					here = _drawn_in(m, room_of, m._drawn, _edges(eye))
 					if here.x > view[doors].x:
 						view_at[doors] = "%s %s" % [r.name, at.snappedf(0.1)]

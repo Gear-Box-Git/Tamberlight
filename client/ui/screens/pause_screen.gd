@@ -25,6 +25,8 @@ func build() -> void:
 	v.add_child(UiKit.button("Back to game", close, "WordButton"))
 	if state.testing:
 		v.add_child(UiKit.button("Test menu", func() -> void: go.emit("test"), "WordButton"))
+	if state.connected:
+		v.add_child(UiKit.button("Your ships", func() -> void: go.emit("ships"), "WordButton"))
 	if state.making.get("bases", false):
 		v.add_child(UiKit.button("Your bases", func() -> void: go.emit("bases"), "WordButton"))
 	if state.story.get("open", false):
