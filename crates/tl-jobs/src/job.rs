@@ -296,6 +296,9 @@ pub struct Player {
     /// Work of events taken, by its key, with the event it was last taken for.
     #[serde(default)]
     pub rushed: BTreeMap<String, u64>,
+    /// When each job that rests that then paid was last taken, Unix seconds. See [`crate::RESTS`].
+    #[serde(default)]
+    pub rests: BTreeMap<String, u64>,
 }
 
 impl Player {

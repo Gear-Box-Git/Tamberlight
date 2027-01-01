@@ -296,10 +296,12 @@ class Wing:
 
 
 def build_wing(ship, w, top, under, *, name, t_flaps, c_gill=(.44, .68), c_hinge=.82, scales=(), scale_h=.03, rib_r=.05,
-               flap="flap", gills=True, copper=True, only=None, flap_turn=28, gill_turn=-42, lag=.4, hull=None):
+               flap="flap", gills=True, copper=True, only=None, flap_turn=28, gill_turn=-42, lag=.4, hull=None, straight=False, slot=.006):
     """A pair of wings: ceramic front, heat gills that lift, copper skin, ribs and flaps.
-    top and under are the painted regions, (c, t) in 0..1."""
+    top and under are the painted regions, (c, t) in 0..1. straight: no bow in the flaps' hinge lines. slot: the gap before a flap, in c."""
     lod = detail()
+    if straight:
+        w = _Straight(w, t_flaps, c_gill[1], c_hinge)
     dt = (.018 if spare() else .012, .05 if spare() else .03, .08)[lod]
     lead = [np.r_[0, .0015, .005, .012, .025, .05], np.r_[0, .01, .05], np.r_[0, .05]][lod]
     cs = [np.r_[.05, .09, .15, .24, .34, c_gill[0]], np.r_[.05, .12, .25, c_gill[0]], np.r_[.05, .15, c_gill[0]]][lod]
@@ -323,7 +325,7 @@ def build_wing(ship, w, top, under, *, name, t_flaps, c_gill=(.44, .68), c_hinge
         # tip and root are closed by their own thinness; the open slot at the hinge is not
         for k, (t0, t1) in enumerate(t_flaps):
             _flap(ship, w, side, f"{flap}_{word}"+(f"_{k+1}" if len(t_flaps) > 1 else ""), f"{flap}_{word}",
-                  t0, t1, c_hinge, dt, skin, top, under, rib_r, flap_turn)
+                  t0, t1, c_hinge, dt, skin, top, under, rib_r, flap_turn, slot)
         edge = [0]+[e for f in t_flaps for e in f]+[1]
         for a, b in zip(edge[::2], edge[1::2]):                 # fixed trailing edge between flaps
             if b-a > 1e-6:
@@ -348,6 +350,33 @@ def build_wing(ship, w, top, under, *, name, t_flaps, c_gill=(.44, .68), c_hinge
                 if a is None:
                     continue
                 _gill(ship, w, side, f"panel_{word}_{k+1}", a, b, c_gill, top, scale_h, gill_turn, k/len(r)*lag, 1-lag+k/len(r)*lag)
+
+
+class _Straight:
+    """A wing whose lines of equal c, behind the gills, are bent so that c_hinge runs straight along every flap. A bowed hinge would swing out through the wing."""
+    def __init__(self, w, flaps, c_gill, c_hinge):
+        self.w, self.cg, self.ch, self.at = w, c_gill, c_hinge, []
+        mid = lambda c, t: (np.asarray(w.point(c, t, 0, 1))+w.point(c, t, 0, -1))/2
+        for t0, t1 in flaps:
+            a, b = mid(c_hinge, t0), mid(c_hinge, t1)
+            u, ts, cs = (b-a)/np.linalg.norm(b-a), np.linspace(t0, t1, 120), np.linspace(c_gill+.01, .99, 60)
+            off = lambda p: (p[1]-a[1])*u[0]-(p[0]-a[0])*u[1] if abs(u[0]) > .3 else p[1]-a[1]-(p[2]-a[2])*u[1]/u[2]
+            self.at.append((ts, [float(np.interp(0, [-off(mid(c, t)) for c in cs], cs)) for t in ts]))
+
+    def __getattr__(self, k):
+        return getattr(self.w, k)
+
+    def c(self, c, t):
+        for ts, cs in self.at:
+            if c > self.cg and ts[0] < t < ts[-1]:
+                return float(np.interp(c, (self.cg, self.ch, 1, 2), (self.cg, np.interp(t, ts, cs), 1, 2)))
+        return c
+
+    def point(self, c, t, *a, **k):
+        return self.w.point(self.c(c, t), t, *a, **k)
+
+    def surf(self, up=1, side=1):
+        return lambda c, t, out=0.0: self.point(c, t, out, up, side)
 
 
 def _gill_hinge(w, side, c, t0, t1):
@@ -387,12 +416,12 @@ def _hinge(w, side, c, t0, t1, up=0):
     return tuple((a+b)/2), tuple((b-a)*side)
 
 
-def _flap(ship, w, side, name, group, t0, t1, c0, dt, skin, top, under, rib_r, turn):
+def _flap(ship, w, side, name, group, t0, t1, c0, dt, skin, top, under, rib_r, turn, slot=.006):
     pv, ax = _hinge(w, side, c0, t0, t1)
     f = ship.part(name, pv)
     g = Mesh()
     e = (t1-t0)*.012
-    t2, c2 = w.ts(t0+e, t1-e, dt), np.linspace(c0+.006, 1, (4, 3, 2)[detail()])
+    t2, c2 = w.ts(t0+e, t1-e, dt), np.linspace(c0+slot, 1, (4, 3, 2)[detail()])
     up, dn = w.surf(1, side), w.surf(-1, side)
     g.join(sheet(up, c2, t2, skin, top.uv if skin == "paint" else None))
     g.join(sheet(dn, c2, t2, "paint", under.uv))
@@ -404,7 +433,7 @@ def _flap(ship, w, side, name, group, t0, t1, c0, dt, skin, top, under, rib_r, t
             g.join(strip([up(c, t) for c in c2], [dn(c, t) for c in c2], "bone", w.point(c2[1], (t0+t1)/2, 0, 1, side), True, closed=False))
         for r in w.ribs[1:-1]:
             if t0 < r < t1:
-                g.join(_rib(w, r, side, c0+.01, 1.03, rib_r*.8))
+                g.join(_rib(w, r, side, c0+slot+.004, 1.03, rib_r*.8))
         # the closed edge left on the wing
         ship.outside.join(strip([up(c0, t) for t in t2], [dn(c0, t) for t in t2], "bone", w.point(.4, (t0+t1)/2, 0, 1, side), True, closed=False))
     f.join(g.at(*[-q for q in pv]))

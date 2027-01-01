@@ -21,5 +21,9 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "own:tower/steel_dark", "at": [-4.86, 3.0, 4.86], "thick": 0.1, "long": 9.81, "points": [-0.93, -0.35, 0.06], "free": 3.0, "times": 10},
 {"check": "ends", "what": "pipe ends in the air", "part": "pl_stove#0/rust", "at": [2.9, 10.24, 2.9], "thick": 0.248, "long": 2.07, "points": [-0.0, 1.0, 0.0], "free": 2.76},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_basket_gate/orange", "at": [-1.1, 10.05, -8.9], "thick": 0.06, "long": 2.2, "points": [-1.0, -0.0, -0.0], "free": 3.0, "times": 6},
-{"check": "ends", "what": "pipe ends in the air", "part": "own:tower/yellow", "at": [0.25, 10.0, 9.12], "thick": 0.05, "long": 10.0, "points": [0.0, 1.0, 0.0], "free": 3.0, "times": 2}
+{"check": "ends", "what": "pipe ends in the air", "part": "own:tower/yellow", "at": [0.25, 10.0, 9.12], "thick": 0.05, "long": 10.0, "points": [0.0, 1.0, 0.0], "free": 3.0, "times": 2},
+{"check": "trips", "what": "lip across the floor", "part": "pl_balloon#0/steel_dark", "at": [-6.16, 0.05, -10.99], "high": 0.05, "run": 0.3, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:cabin_door_wall/white_panel", "other": "own:tower/rust", "at": [4.0, 9.84, 1.04], "area": 0.702},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "pw_dray_wall#5/white_panel", "other": "pw_galley#0/steel_satin", "at": [1.34, 10.06, 3.97], "area": 0.125, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:tower/steel_dark", "other": "own:tower/window_warm", "at": [4.33, 11.92, 4.63], "area": 0.014}
 ]

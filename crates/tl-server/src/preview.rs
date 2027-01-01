@@ -14,9 +14,9 @@ pub enum Preview {
     Outposts,
     /// The faster-than-light drive.
     Wick,
-    /// Workshops at ports, and what is made in them.
+    /// Guns, suits and ship parts of players' own making, in workshops.
     Craft,
-    /// Bases of players' own, and workshops with them.
+    /// Bases of players' own, and workshops for the materials they need.
     Bases,
     /// Friends, parties and companies.
     Social,
@@ -34,7 +34,7 @@ impl Preview {
     pub const ALL: [Self; 12] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals, Self::Life];
 
     /// On in every world. They keep their names, so that tests can run without them and the game can ask.
-    pub const OPEN: [Self; 2] = [Self::Trade, Self::Life];
+    pub const OPEN: [Self; 3] = [Self::Trade, Self::Bases, Self::Life];
 
     pub fn name(self) -> &'static str {
         match self {

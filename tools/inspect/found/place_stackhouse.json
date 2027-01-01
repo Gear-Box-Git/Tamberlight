@@ -40,5 +40,11 @@
 {"check": "signs", "what": "something covers it", "part": "own:box_shop_9/white", "at": [-6.0, 3.45, 3.88], "size": [2.39, 0.27], "hidden": 0.5, "faces": [-0.0, -0.0, -1.0], "by": "own:well_dressing/steel", "by_at": [0.0, 3.45, 3.82], "views": 7},
 {"check": "room", "what": "drawer: cannot open", "part": "own:box_room_2/white", "at": [11.62, 9.78, 3.93], "size": [0.7, 0.36], "faces": [0.0, 0.0, -1.0], "opens": 0.05, "by": "sk_end_8_glass#2/white"},
 {"check": "moves", "what": "door goes through it", "part": "own:atrium/white", "at": [-8.92, 12.07, 1.99], "mover": "own:door_lift_high", "deep": 0.6, "open": [0.75, 1.0, 1.0], "size": [10.75, 0.1, 0.01]},
-{"check": "moves", "what": "door goes through it", "part": "own:box_lock/white", "at": [-1.98, 2.46, -7.72], "mover": "own:door_lock_out", "deep": 0.86, "open": [0.08, 0.5, 0.92], "size": [2.04, 0.12, 0.36]}
+{"check": "moves", "what": "door goes through it", "part": "own:box_lock/white", "at": [-1.98, 2.46, -7.72], "mover": "own:door_lock_out", "deep": 0.86, "open": [0.08, 0.5, 0.92], "size": [2.04, 0.12, 0.36]},
+{"check": "trips", "what": "lip across the floor", "part": "own:box_lock/white", "at": [-3.04, -0.0, -7.81], "high": 0.04, "run": 1.8},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:box_room_2/glass", "other": "own:box_room_2/white", "at": [10.94, 10.4, 7.91], "area": 1.492, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:box_shop_3/timber", "other": "own:box_shop_3/white", "at": [-12.0, 2.13, 4.12], "area": 0.624, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:box_food_3/timber", "other": "own:box_food_3/white", "at": [-12.0, 6.13, 4.12], "area": 0.624, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "sk_stair_4#2/grating", "other": "sk_stair_4#2/white", "at": [8.47, 8.6, -0.25], "area": 0.621, "times": 3},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:atrium/white", "other": "sk_end_8#16/glass_dark", "at": [-11.76, 1.6, -2.19], "area": 0.037, "times": 2}
 ]

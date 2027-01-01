@@ -3,18 +3,24 @@
 //! [`Game::unpack`] move them.
 //!
 //! All shards keep the same time, so that one network clock serves them all.
+//!
+//! Friends, parties and companies are the same in all of them. The first shard keeps these and the
+//! companies' banks; the others follow it (`together.rs`). Money that somebody in another shard pays or is
+//! paid goes there and back by parcel, so that a crash never loses or doubles any.
 
-use crate::game::Game;
+use crate::{circle::Abroad, game::Game};
 use rand::random;
 use std::collections::BTreeMap;
 use tl_core::{
-    msg::{Action, Control, Refusal, ToClient},
+    msg::{Action, Control, GameEvent, Refusal, ToClient},
+    social::{SocialAsk, SocialNews, WhyNot},
     AccountId, Tick, TxId,
 };
 use tl_ledger::{parcel::Parcel, Storage};
+use tl_social::{company_account, Social};
 use tl_match::{Call, Limits, Refused, ShardId, Shards, Standing, Tie, Ties, Why};
 
-/// Nobody knows anybody yet, and nothing keeps anyone where they are.
+/// Nobody knows anybody, and nothing keeps anyone where they are, but for what the shards themselves say.
 pub struct Strangers;
 impl Ties for Strangers {
     fn tie(&self, _: AccountId, _: AccountId) -> Option<Tie> {
@@ -30,7 +36,8 @@ impl People for Strangers {
     }
 }
 
-/// What the rest of the game knows about people, apart from whether they can move just now.
+/// What is known about people from elsewhere, besides the friends and companies, fights and bounties that
+/// the shards know of.
 pub trait People: Ties {
     /// See [`Standing::held`].
     fn held(&self, who: AccountId, now: u64) -> Option<Why>;
@@ -40,25 +47,37 @@ struct Asked<'a, S, P> {
     games: &'a BTreeMap<ShardId, Game<S>>,
     people: &'a P,
 }
+impl<S: Storage, P: People> Asked<'_, S, P> {
+    fn friends(&self) -> Option<&Social> {
+        self.games.get(&HUB)?.friends()
+    }
+}
 impl<S: Storage, P: People> Ties for Asked<'_, S, P> {
     fn tie(&self, a: AccountId, b: AccountId) -> Option<Tie> {
-        self.people.tie(a, b)
+        let ours = self.friends().and_then(|s| s.tie(a, b));
+        self.people.tie(a, b).into_iter().chain(ours).min()
     }
     fn blocked(&self, a: AccountId, b: AccountId) -> bool {
-        self.people.blocked(a, b)
+        self.people.blocked(a, b) || self.friends().is_some_and(|s| s.blocked(a, b))
     }
     fn same_company(&self, a: AccountId, b: AccountId) -> bool {
-        self.people.same_company(a, b)
+        self.people.same_company(a, b) || self.friends().is_some_and(|s| s.same_company(a, b))
     }
 }
 impl<S: Storage, P: People> Standing for Asked<'_, S, P> {
     fn held(&self, who: AccountId, now: u64) -> Option<Why> {
-        self.people.held(who, now)
+        let home = || self.games.values().find(|g| g.jobs().player(who).is_some());
+        self.people.held(who, now).or_else(|| home()?.held(who))
     }
     fn settled(&self, who: AccountId) -> bool {
         self.games.values().find(|g| g.has(who)).is_some_and(|g| g.may_leave(&[who]).is_ok())
     }
 }
+
+/// The shard that keeps friends and companies. Every server has had one of this number.
+const HUB: ShardId = ShardId(0);
+/// Ticks between two looks for money that is in the wrong shard.
+const SWEEP: u64 = 300;
 
 pub struct Cluster<S> {
     games: BTreeMap<ShardId, Game<S>>,
@@ -66,18 +85,29 @@ pub struct Cluster<S> {
     limits: Limits,
     now: u64,
     tidied: u64,
+    /// Whoever was brought to another shard while they play. Their client has to start afresh.
+    moved: Vec<AccountId>,
+    /// What to tell them once it has.
+    later: BTreeMap<AccountId, ToClient>,
 }
 
 impl<S: Storage> Cluster<S> {
     /// Finishes every move that was under way when the program stopped.
     pub fn new(games: Vec<Game<S>>, limits: Limits) -> Self {
-        let mut c = Self { games: (0..).map(ShardId).zip(games).collect(), shards: Shards::new(limits), limits, now: 0, tidied: 0 };
+        let mut c = Self { games: (0..).map(ShardId).zip(games).collect(), shards: Shards::new(limits), limits, now: 0, tidied: 0, moved: Vec::new(), later: BTreeMap::new() };
         let latest = c.games.values().map(Game::tick).max().unwrap_or_default();
         for (id, g) in &mut c.games {
             g.catch_up(latest);
             c.shards.open(*id);
         }
+        if c.games.len() > 1 {
+            for (id, g) in &mut c.games {
+                if *id == HUB { g.keep_friends() } else { g.follow_friends() }
+            }
+            c.pass_on_friends();
+        }
         c.finish_moves();
+        c.sweep();
         c
     }
 
@@ -170,18 +200,155 @@ impl<S: Storage> Cluster<S> {
         if came != Some(to) {
             self.games.get_mut(&to).ok_or(Refusal::Gone)?.join(who, name)?;
         }
+        self.meet_again(to, who);
+        if let Some(g) = self.games.get_mut(&to) {
+            g.add_out(self.later.remove(&who).map(|m| (who, m)));
+        }
         Ok(to)
     }
 
+    /// Someone has just joined this shard: the one that keeps their friends has to know.
+    fn meet_again(&mut self, at: ShardId, who: AccountId) {
+        if self.games.len() > 1 {
+            self.look_abroad();
+            if let Some(hub) = self.games.get_mut(&HUB).filter(|_| at != HUB) {
+                hub.joined_abroad(who);
+            }
+            self.pass_on_friends();
+        }
+    }
+
     pub fn leave(&mut self, who: AccountId, on_purpose: bool) {
-        if let Some(g) = self.games.values_mut().find(|g| g.has(who)) {
+        if let Some((id, g)) = self.games.iter_mut().find(|(_, g)| g.has(who)) {
             if on_purpose { g.quit(who) } else { g.leave(who) }
+            if *id != HUB {
+                self.games.get_mut(&HUB).into_iter().for_each(|hub| hub.left_abroad(who));
+            }
         }
         if on_purpose { self.shards.quit(who) } else { self.shards.left(who, self.now) }
     }
 
     pub fn request(&mut self, who: AccountId, tx: TxId, action: Action) -> Result<(), Refusal> {
-        self.games.values_mut().find(|g| g.has(who)).ok_or(Refusal::Gone)?.request(who, tx, action)
+        let at = self.games.iter().find(|(_, g)| g.has(who)).map(|(id, _)| *id).ok_or(Refusal::Gone)?;
+        let result = match action {
+            Action::Social(SocialAsk::Reunite) if self.games.len() > 1 => self.call_together(who),
+            Action::Social(ask) if at != HUB => self.ask_hub(who, at, tx, ask),
+            other => self.games.get_mut(&at).ok_or(Refusal::Gone)?.request(who, tx, other),
+        };
+        // Before anything else happens, so that nobody can act on what is no longer so.
+        self.pass_on_friends();
+        result
+    }
+
+    /// Somebody in another shard asks the one that keeps friends and companies.
+    fn ask_hub(&mut self, who: AccountId, at: ShardId, tx: TxId, ask: SocialAsk) -> Result<(), Refusal> {
+        let here = self.games.get_mut(&at).ok_or(Refusal::Gone)?;
+        let ask = here.ask_for_abroad(who, ask)?;
+        if let SocialAsk::PayIn(amount) = ask {
+            let paid = here.pay_in(who, tx, amount);
+            self.sweep();
+            return paid;
+        }
+        let pays = matches!(ask, SocialAsk::Found { .. } | SocialAsk::PayOut { .. } | SocialAsk::Disband);
+        let before = here.credits(who);
+        if matches!(ask, SocialAsk::Found { .. }) {
+            self.bring_fee(who, at)?;
+        }
+        let done = self.games.get_mut(&HUB).ok_or(Refusal::Gone)?.asked_from_abroad(who, tx, ask);
+        if pays {
+            self.sweep_quietly(Some(who));
+            self.games.get_mut(&at).into_iter().for_each(|g| g.tell_paid(who, before));
+        }
+        done
+    }
+
+    /// Starting a company is paid for where its bank will be. What is not spent there is sent back.
+    fn bring_fee(&mut self, who: AccountId, from: ShardId) -> Result<(), Refusal> {
+        let hub = self.games.get(&HUB).ok_or(Refusal::Gone)?;
+        let fee = hub.friends().ok_or(Refusal::Invalid)?.rules().company.founding_fee;
+        let more = fee - hub.credits(who);
+        let here = self.games.get_mut(&from).ok_or(Refusal::Gone)?;
+        if more > 0 && here.credits(who) >= more {
+            let parcel = here.send_money(who, more, TxId(random()), &HUB.0.to_string())?;
+            self.hand_over(&parcel, from).filter(|at| *at == HUB).ok_or(Refusal::Busy)?;
+        }
+        Ok(())
+    }
+
+    /// Sends money on to the shard it belongs in: companies' to the first, everyone else's to where the
+    /// rest of their property is. A stop half way leaves it in one of the two, and the next look finds it.
+    fn sweep(&mut self) {
+        self.sweep_quietly(None);
+    }
+    /// The same. `quiet` is told by the caller.
+    fn sweep_quietly(&mut self, quiet: Option<AccountId>) {
+        if self.games.len() < 2 {
+            return;
+        }
+        let Some(social) = self.games.get(&HUB).and_then(Game::friends) else { return };
+        let mut trips: Vec<(ShardId, ShardId, AccountId)> = Vec::new();
+        for company in social.company_ids().map(company_account) {
+            trips.extend(self.games.iter().filter(|(id, g)| **id != HUB && g.credits(company) > 0).map(|(id, _)| (*id, HUB, company)));
+        }
+        let hub = &self.games[&HUB];
+        for who in social.people().filter(|a| hub.credits(*a) > 0) {
+            trips.extend(self.home(who).filter(|h| *h != HUB).map(|h| (HUB, h, who)));
+        }
+        for (from, to, whose) in trips {
+            let before = self.game(to).map_or(0, |g| g.credits(whose));
+            let Some(g) = self.games.get_mut(&from) else { continue };
+            let amount = g.credits(whose);
+            if let Ok(parcel) = g.send_money(whose, amount, TxId(random()), &to.0.to_string()) {
+                self.hand_over(&parcel, from);
+            }
+            if quiet != Some(whose) {
+                self.games.get_mut(&to).into_iter().for_each(|g| g.tell_paid(whose, before));
+            }
+        }
+    }
+
+    /// The first shard's changes to friends and companies go to all.
+    fn pass_on_friends(&mut self) {
+        if self.games.len() > 1 {
+            if let Some(news) = self.games.get_mut(&HUB).and_then(Game::news_of_friends) {
+                self.games.iter_mut().filter(|(id, _)| **id != HUB).for_each(|(_, g)| g.hear_of_friends(&news));
+            }
+        }
+    }
+
+    /// Tells every shard who is in the others.
+    fn look_abroad(&mut self) {
+        let all: Vec<(ShardId, Vec<(AccountId, Abroad)>)> = self.games.iter().map(|(id, g)| (*id, g.for_abroad(id.0).collect())).collect();
+        for (id, g) in &mut self.games {
+            g.set_abroad(all.iter().filter(|a| a.0 != *id).flat_map(|a| a.1.iter().cloned()).collect());
+        }
+    }
+
+    /// A party's leader brings everyone together.
+    fn call_together(&mut self, leader: AccountId) -> Result<(), Refusal> {
+        let group = self.games.get(&HUB).and_then(Game::circles).ok_or(Refusal::Invalid)?.called(leader)?;
+        let calls = self.reunite(leader, &group, &Strangers);
+        let why = |w: Refused| match w {
+            Refused::Held { why: Why::Fighting, .. } => WhyNot::Fighting,
+            Refused::Held { .. } => WhyNot::Wanted,
+            Refused::Full | Refused::NoSuchShard => WhyNot::Full,
+            Refused::Unsettled { .. } | Refused::Blocked => WhyNot::Busy,
+        };
+        let name = |who: AccountId| group.iter().find(|g| g.0 == who).map_or_else(String::new, |g| g.1.clone());
+        let waiting = calls.iter().filter_map(|(who, c)| if let Call::Wait(w) = c { Some((name(*who), why(*w))) } else { None }).collect();
+        let news = ToClient::Event(GameEvent::Social(SocialNews::Called { waiting }));
+        if self.moved.contains(&leader) {
+            self.later.insert(leader, news);
+        } else if let Some(g) = self.games.values_mut().find(|g| g.has(leader)) {
+            g.add_out([(leader, news)]);
+        }
+        Ok(())
+    }
+
+    /// Players who were brought to another shard since the last time. They have been sent everything
+    /// afresh, but pictures of the old one may still be on their way.
+    pub fn take_moved(&mut self) -> Vec<AccountId> {
+        std::mem::take(&mut self.moved)
     }
 
     /// The leader's one button: brings a group together, where they all fit. Everybody moved is
@@ -207,7 +374,9 @@ impl<S: Storage> Cluster<S> {
                         self.shards.stay(who, *at);
                         let name = group.iter().find(|g| g.0 == who).map_or("", |g| &g.1);
                         // Also if they were sent back, since their body there is a new one.
-                        if g.join(who, name).is_ok() && *at == to {
+                        let joined = g.join(who, name).is_ok();
+                        self.moved.push(who);
+                        if joined && *at == to {
                             continue;
                         }
                     }
@@ -216,6 +385,9 @@ impl<S: Storage> Cluster<S> {
                     }
                 }
             }
+        }
+        if !self.moved.is_empty() {
+            self.look_abroad();
         }
         calls
     }
@@ -235,11 +407,19 @@ impl<S: Storage> Cluster<S> {
         });
         if self.tick().0.is_multiple_of(30) {
             self.finish_moves();
+            if self.games.len() > 1 {
+                self.look_abroad();
+            }
+        }
+        self.pass_on_friends();
+        if self.tick().0.is_multiple_of(SWEEP) {
+            self.sweep();
         }
     }
 
     pub fn take_out(&mut self) -> Vec<(AccountId, ToClient)> {
-        self.games.values_mut().flat_map(Game::take_out).collect()
+        // The first has news for people in the others, who are welcomed by their own before that.
+        self.games.values_mut().rev().flat_map(Game::take_out).collect()
     }
     pub fn save(&mut self) {
         self.games.values_mut().for_each(Game::save);

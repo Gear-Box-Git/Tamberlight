@@ -152,5 +152,10 @@
 {"check": "moves", "what": "door_stores goes through it", "part": "rooms/wood", "at": [-4.05, 2.14, -26.4], "mover": "door_stores", "deep": 0.89, "open": [0.75, 0.75, 1.0], "size": [0.24, 1.32, 1.92]},
 {"check": "moves", "what": "door_suits goes through it", "part": "rooms/palette", "at": [-4.11, 1.05, 24.35], "mover": "door_suits", "deep": 0.95, "open": [0.75, 0.75, 1.0], "size": [0.24, 1.32, 1.92]},
 {"check": "moves", "what": "door_wash goes through it", "part": "rooms/wood", "at": [4.11, 1.83, 28.25], "mover": "door_wash", "deep": 0.95, "open": [1.0, 1.0, 1.0], "size": [0.24, 1.32, 1.92]},
-{"check": "moves", "what": "door_workshop goes through it", "part": "rooms/wood", "at": [4.12, 1.75, -45.0], "mover": "door_workshop", "deep": 1.14, "open": [0.42, 0.83, 1.0], "size": [0.24, 1.32, 1.92]}
+{"check": "moves", "what": "door_workshop goes through it", "part": "rooms/wood", "at": [4.12, 1.75, -45.0], "mover": "door_workshop", "deep": 1.14, "open": [0.42, 0.83, 1.0], "size": [0.24, 1.32, 1.92]},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/grate", "other": "rooms/palette", "at": [-0.02, -0.0, -11.12], "area": 3.107},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/palette", "other": "rooms/wood", "at": [-0.25, -0.0, -49.06], "area": 3.069, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "out:door_ramp/grate", "other": "out:door_ramp/palette", "at": [3.45, -7.88, -66.29], "area": 2.588, "times": 2},
+{"check": "trips", "what": "lip across the floor", "part": "rooms/palette", "at": [-8.11, 0.02, 9.56], "high": 0.022, "run": 2.2, "times": 12},
+{"check": "trips", "what": "slot in the floor", "part": "rooms/palette", "at": [-9.64, 0.3, -47.29], "wide": 0.2, "run": 0.7}
 ]

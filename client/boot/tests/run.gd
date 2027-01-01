@@ -220,7 +220,7 @@ func _run() -> void:
 	me["landing"] = {"state": "cleared"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
-	# A tent of someone's: its door outside, and the console inside.
+	# A tent of someone's: its door outside, and the panel beside it inside.
 	var base := BaseSite.create("Home", func(_x: float, _z: float) -> float: return 1.0)
 	base.position = Vector3(-900, 0, 0)
 	all.add_child(base)
@@ -233,7 +233,19 @@ func _run() -> void:
 	base.set_point("door_4", 1.0, 0.0)
 	expect(offer(hands, me, -1, flap + Vector3(0, 0, -1), flap), ["Shut the door"])
 	expect(absf(base.model.leaves[4].position.x - 1.2) < 0.2 or absf(base.model.leaves[4].position.x - 3.8) < 0.2, true)
-	expect(offer(hands, me, -1, flap + Vector3(0, 0, 2.6), flap + Vector3(0, 0, 1.7)), ["See to the base"])
+	# In every room with a way in, the panel works for whoever stands at it, and the door for whoever stands at that.
+	for kind: String in BaseModel.load_spec().modules:
+		base.set_point("door_4", 0.0, 0.0)
+		base.show_modules([{"id": 4, "kind": kind, "x": 8, "z": 8, "turn": 1, "level": 1, "running": true, "health": 10}])
+		if base.model.leaves.is_empty():
+			continue
+		var leaf: Transform3D = base.global_transform * base.model.leaves[4].transform
+		leaf.origin.y = base.global_position.y
+		var panel: Vector3 = base.global_transform * base.model.panels[4]
+		panel.y = leaf.origin.y
+		expect([kind, offer(hands, me, -1, panel + leaf.basis.z * 0.7, panel)], [kind, ["See to the base"]])
+		expect(hands.use["screen"], "base")
+		expect([kind, offer(hands, me, -1, leaf * Vector3(0, 0, 1.3), leaf.origin)], [kind, ["Open the door"]])
 
 	# The server says when a crate is strapped down and let go.
 	var entities: Node3D = load("res://boot/entities.gd").new()

@@ -8,8 +8,11 @@ version = "0.0.1"
 
 [workspace.dependencies]
 ctrlc = { version = "3", features = ["termination"] }
+fontdue = "0.9"
+fs4 = "1"
 glam = { version = "0.30", features = ["serde"] }
 godot = "0.5.6"
+md5 = "0.8"
 opusic-c = "1.6"
 postcard = { version = "1", features = ["alloc", "use-std"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
@@ -23,6 +26,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 tl-animals = { path = "crates/tl-animals" }
 tl-bases = { path = "crates/tl-bases" }
 tl-combat = { path = "crates/tl-combat" }
@@ -45,6 +49,11 @@ tl-store = { path = "crates/tl-store" }
 tl-systems = { path = "crates/tl-systems" }
 tl-world = { path = "crates/tl-world" }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+winresource = { version = "0.1", default-features = false }
+zstd = "0.13"
 
 # Months of simulated trade run in its tests.
 [profile.dev.package.tl-market]

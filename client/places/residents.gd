@@ -13,7 +13,7 @@ const NOTICES := 3.5  ## They look at you this near.
 const NEAR := 90.0  ## People further than this are taken away again.
 ## By quality level: people indoors further than this cast no shadow. Someone who moves in a lamp's light makes it draw
 ## the shadows of its whole room again, every frame.
-const SHADOWS: Array[float] = [0.0, 8.0, 12.0, INF]
+const SHADOWS: Array[float] = [0.0, 8.0, 12.0, 25.0]
 const MOST: Array[int] = [8, 14, 20, 32]  ## How many of the nearest are drawn, by quality level.
 
 var most := MOST[2]
@@ -48,10 +48,9 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		elif not wanted and w.rig:
 			w.rig.queue_free()
 			w.rig = null
-			w.erase("shade")
 		if w.rig:
 			_move(w)
-			_shade(w, w.away < shadows or not _rooms._indoors(w.pose.at))
+			w.rig.shadows = w.away < shadows or not _rooms._indoors(w.pose.at)
 
 
 func count() -> int:
@@ -80,21 +79,13 @@ func _move(w: Dictionary) -> void:
 	var p: Dictionary = w.pose
 	var yaw := 0.0
 	var pitch := -0.04
-	var eye: Vector3 = Basis(Vector3.UP, p.yaw).inverse() * (w.eye - p.at)
+	var stands := tilt(p.at) * Basis(Vector3.UP, p.yaw)
+	var eye: Vector3 = stands.inverse() * (w.eye - p.at)
 	if eye.length() < NOTICES and eye.z < 0.0:
 		yaw = clampf(atan2(-eye.x, -eye.z), -1.1, 1.1)
 		pitch = clampf(atan2(eye.y - 1.65, Vector2(eye.x, eye.z).length()), -0.4, 0.4)
 	Manners.set_doing(w.rig, hash(w.spec.stops), p.get("doing", Manners.Doing.WAIT))
-	w.rig.set_motion(p.at, tilt(p.at) * Basis(Vector3.UP, p.yaw), p.vel, 0, yaw, pitch)
-
-
-func _shade(w: Dictionary, on: bool) -> void:
-	if w.get("shade") == on:
-		return
-	w.shade = on
-	for m: MeshInstance3D in w.rig.find_children("*", "MeshInstance3D", true, false):
-		if not m.has_meta("no_shadow"):
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	w.rig.set_motion(p.at, stands, p.vel, 0, yaw, pitch)
 
 
 ## On a turning wheel the way up changes as people walk along it. `round` is how far the axle is over the floor.

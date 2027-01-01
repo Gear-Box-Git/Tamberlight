@@ -25,6 +25,11 @@ fn in_reach_of_pad(world: &World, pose: &Pose, moon: FrameId, tick: Tick) -> boo
     here.pos.length() < b.radius + air.top + reach
 }
 
+/// The moon a ship is near enough to that it could be given somewhere to land there.
+pub fn pad_frame(world: &World, pose: &Pose, tick: Tick) -> Option<FrameId> {
+    world.bodies().iter().filter(|b| b.ground.is_some()).map(|b| FrameId::Body(b.id)).find(|f| in_reach_of_pad(world, pose, *f, tick))
+}
+
 /// Gives a ship the pad it was cleared for, a target in `frame`. From high above a moon that also
 /// puts the ship in the moon's frame. False when it is still too far away, or on a long burn.
 pub fn give_pad(world: &World, ship: &mut ShipState, pad: LandingTarget, frame: FrameId, tick: Tick) -> bool {

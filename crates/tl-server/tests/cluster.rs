@@ -12,7 +12,6 @@ use tl_match::{Call, Limits, ShardId, Tie, Ties, Why};
 use tl_server::{
     cluster::{Cluster, People},
     game::{Game, Start},
-    preview::Preview,
 };
 
 const A: ShardId = ShardId(0);
@@ -134,16 +133,12 @@ fn whoever_cannot_be_moved_is_sent_the_world_once() {
         c.join(who(n), "P", &town).unwrap();
     }
     wait(&mut c, 60);
+    // Nobody is moved in mid-flight, and a ship stays in the air while her owner is away.
+    let ship = c.game(B).unwrap().jobs().player(who(4)).unwrap().first_ship;
+    c.game_mut(B).unwrap().ship_mut(ship).unwrap().pose.pos.y += 4_000.0;
+    wait(&mut c, 2);
     c.save();
     let mut c = start(&disks);
-    // The animals keep notes about a player that no parcel takes along.
-    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-    for id in [A, B] {
-        let g = c.game_mut(id).unwrap();
-        g.data = Some(data.clone());
-        g.market = Some(tl_market::MarketSpec::standard());
-        g.turn_on(Preview::Animals).unwrap();
-    }
     wait(&mut c, 30);
     town.friends.insert((who(1).0, who(4).0));
     assert_eq!(c.join(who(1), "P1", &town), Ok(A));

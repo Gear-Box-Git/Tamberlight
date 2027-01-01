@@ -61,6 +61,7 @@ fn play(trade: Trade, players: usize, cut_every_s: f64, kill_every_s: u64, seed:
     let open = |clock: u64| -> G {
         let mut g = Game::open(disk.clone(), content(), HashMap::from([("tern".to_string(), ShipSpec::tern())]), clock).unwrap();
         g.turn_on(Preview::Bases).unwrap();
+        g.turn_on(Preview::Craft).unwrap();
         g
     };
     let at: Vec<Pose> = match trade {

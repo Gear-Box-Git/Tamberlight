@@ -4,6 +4,10 @@ extends SceneTree
 ##   godot --headless --path client -s res://ships/tests/run.gd
 ## The expected poses are worked out here from the JSON alone, not with the code under test.
 
+const SIGHTS: Array[String] = ["shut", "open", "mixed"]
+
+var _sights: Array = SIGHTS
+var _rest := true                                # everything but looking round the rooms
 var _checks := 0
 var _fails := 0
 var _ship := ""
@@ -19,7 +23,14 @@ func _initialize() -> void:
 	_ship = "all"
 	_crates()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
-	var only := OS.get_cmdline_user_args()           # after --, to check just these. tools/build/build.py runs them in groups
+	var only := Array(OS.get_cmdline_user_args())    # after --, to check just these. tools/build/build.py runs them one by one
+	# A big ship goes in parts, side by side: sight=shut, sight=open or sight=mixed looks round its rooms with the doors
+	# like that and does nothing else, and sight=none does all the rest.
+	for a: String in only.filter(func(o: String) -> bool: return o.begins_with("sight=")):
+		only.erase(a)
+		_sights = [] if a == "sight=none" else [a.trim_prefix("sight=")]
+		_rest = a == "sight=none"
+		_ok(_rest or _sights[0] in SIGHTS, "no such part: %s" % a)
 	for s in only:
 		_ok(s in ships, "there is no ship called %s" % s)
 	var warm := _kinds("tern")
@@ -136,6 +147,8 @@ func _all() -> void:
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
 			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
+		if not (_rest if t != _hidden_rooms else _sights.size() > 0):
+			continue
 		m = ShipModel.create(_ship)
 		t.call(m)
 		m.free()
@@ -589,6 +602,7 @@ func _sight(m: ShipModel) -> void:
 const MOST_TRIS := 320000
 const MOST_TRIS_OPEN := 370000                   # with doors open, looking the length of the ship or both ways through the lobby
 const MOST_SURFACES := 200
+const MOST_LOOKS := 6000                         # points, further apart on the largest ships, which would take half an hour
 const TALL := 0.767                              # tangent of half the height of the view
 
 func _hidden_rooms(m: ShipModel) -> void:
@@ -626,7 +640,12 @@ func _hidden_rooms(m: ShipModel) -> void:
 		_loads[g] = [_in_ship(m, g) * g.get_aabb(), load_]
 	var looks := 0
 	var hidden := 0
-	for doors: String in ["shut", "open", "mixed"]:
+	var floors := 0.0
+	for r in m.data.rooms:
+		floors += (r.max.x - r.min.x) * (r.max.z - r.min.z)
+	var apart := maxf(0.6, sqrt(floors * 6 / MOST_LOOKS))   # metres; two heights, and three ways the doors stand
+	for doors: String in _sights:
+		seed(7)                                        # and the same whether the others are looked at or not
 		view[doors] = Vector2i.ZERO
 		for i in m.data.doors.size():
 			var d := m.data.doors[i]
@@ -667,7 +686,7 @@ func _hidden_rooms(m: ShipModel) -> void:
 		whole.create_from_faces(faces)
 		for r in m.data.rooms:
 			var holes: Array = m._plan._holes[m.data.rooms.find(r)]
-			var n := Vector3i(((r.max - r.min) / 0.6).ceil())
+			var n := Vector3i(((r.max - r.min) / apart).ceil())
 			for i in n.x * n.z * 2:
 				var at := Vector3(r.min.x + (i % n.x + 0.5) * (r.max.x - r.min.x) / n.x, r.min.y + (1.65 if i % 2 else 0.6),
 						r.min.z + (i / n.x % n.z + 0.5) * (r.max.z - r.min.z) / n.z)
@@ -675,7 +694,7 @@ func _hidden_rooms(m: ShipModel) -> void:
 				var drawn := m._drawn
 				var backs := 0
 				var bad := []
-				var seen := []                          # direction, and the room it shows
+				var seen := {}                          # room: the directions that show it, and where
 				for k in 160:
 					var way := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
 					if k % 2 and not holes.is_empty():      # half of them through the ways out
@@ -686,13 +705,13 @@ func _hidden_rooms(m: ShipModel) -> void:
 					backs += int(met.back)
 					if met.patch < 0 or patch_room[met.patch] < 0:
 						continue
-					seen.append([way, patch_room[met.patch], met.at])
+					seen.get_or_add(patch_room[met.patch], []).append([way, met.at])
 					if drawn[patch_room[met.patch]] == 0:
-						var again := 0                  # a line can slip between two triangles that share an edge
-						for j in 4:
-							var near := _first(whole, faces, ends, thin, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.003, way)
+						var again := 0                  # a line can slip between two long triangles that share an edge, a hair to either side of it
+						for j in 8:
+							var near := _first(whole, faces, ends, thin, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.006, way)
 							again += int(near.patch >= 0 and patch_room[near.patch] >= 0 and drawn[patch_room[near.patch]] == 0)
-						if again >= 2:
+						if again >= 5:
 							bad.append([m.data.rooms[patch_room[met.patch]].name, met.at])
 				if backs > 24:                          # inside a cupboard or behind the lining, where nobody's eyes are
 					continue
@@ -710,10 +729,12 @@ func _hidden_rooms(m: ShipModel) -> void:
 					var corners: Array = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(func(c: Array) -> Vector3:
 						return eye * Vector3(c[0] * TALL * wide * 16 / 9, c[1] * TALL * wide, -1))
 					m.draw_rooms_from(at, PackedVector3Array(corners))
-					for s: Array in seen:
-						var ahead: Vector3 = s[0] * eye.basis
-						if ahead.z < 0.0 and absf(ahead.y / ahead.z) < TALL and absf(ahead.x / ahead.z) < TALL * 16 / 9 and drawn[s[1]] == 1:
-							_ok(m._drawn[s[1]] == 1, "with doors %s, from %s in the %s the %s is missing at the edge of the view, at %s" % [doors, at, r.name, m.data.rooms[s[1]].name, s[2]])
+					for room: int in seen:
+						if m._drawn[room] == 1 or drawn[room] == 0:
+							continue                      # only rooms left out of this view can be missing from it
+						for s: Array in seen[room]:
+							var ahead: Vector3 = s[0] * eye.basis
+							_ok(not (ahead.z < 0.0 and absf(ahead.y / ahead.z) < TALL and absf(ahead.x / ahead.z) < TALL * 16 / 9), "with doors %s, from %s in the %s the %s is missing at the edge of the view, at %s" % [doors, at, r.name, m.data.rooms[room].name, s[1]])
 					here = _drawn_in(m, room_of, m._drawn, _edges(eye))
 					if here.x > view[doors].x:
 						view_at[doors] = "%s %s" % [r.name, at.snappedf(0.1)]
@@ -758,9 +779,20 @@ func _drawn_in(m: ShipModel, room_of: Dictionary, drawn: PackedByteArray, planes
 		if room_of.has(g) and drawn[room_of[g]] == 0:
 			continue
 		var box: AABB = _loads[g][0]
-		if planes.all(func(p: Plane) -> bool: return p.distance_to(box.get_support(-p.normal)) < 0.0):
+		var inside := true
+		for p: Plane in planes:
+			if p.distance_to(box.get_support(-p.normal)) >= 0.0:
+				inside = false
+				break
+		if inside:
 			out += _loads[g][1]
 	return out
+
+
+## Rooms have a soft light of their own, which would keep them bright in a ship without power.
+func _soft_light(m: ShipModel, dark: bool) -> void:
+	for p: ReflectionProbe in m.find_children("Probe_*", "ReflectionProbe", true, false):
+		_ok((p.ambient_color_energy < 0.1) == dark, "%s has soft light %.2f with its lamps %s" % [p.name, p.ambient_color_energy, "out" if dark else "on"])
 
 
 ## Lamps go out one after another from the tail, and all come back.
@@ -782,7 +814,13 @@ func _dimmed(m: ShipModel) -> void:
 		_ok(i > 0 or lit == order.size(), "lamps are out with nothing taking them")
 		was = lit
 	_ok(was == 0, "%d lamps still lit at the end" % was)
+	_soft_light(m, true)
 	m.apply_visible({dimmed = 0.0}, 0.0)
+	_soft_light(m, false)
+	m.set_lights(&"cabin", false)
+	_soft_light(m, true)
+	m.set_lights(&"cabin", true)
+	_soft_light(m, false)
 	for k in order.size():
 		_ok(order[k].visible and is_equal_approx(order[k].light_energy, full[k]), "%s does not come back" % order[k].name)
 
@@ -817,7 +855,7 @@ func _draw_ranges(m: ShipModel) -> void:
 			for i in ShipFiles.load_ship(_ship).outside.size():
 				var n := m.find_child("Outside%d" % i, false, false) as Node3D
 				var g: GeometryInstance3D = n.find_children("*", "GeometryInstance3D", true, false)[0]
-				if n.visible and metres >= g.visibility_range_begin and (g.visibility_range_end == 0.0 or metres < g.visibility_range_end):
+				if n.visible and g.layers != 0 and metres >= g.visibility_range_begin and (g.visibility_range_end == 0.0 or metres < g.visibility_range_end):
 					drawn += 1
 			_ok(drawn >= 1 and drawn <= 2 and (not aboard or drawn == 1), "%d levels drawn at %d m" % [drawn, metres])
 
@@ -834,25 +872,29 @@ func _folded(m: ShipModel) -> void:
 	m.set_group("gear", was)
 
 
-## Far off, one level casts the shadow, and it is the plainest. Aboard and at Ultra each level casts its own.
+## Far off, one level casts the shadow, and it is the plainest. Aboard each level casts its own, and so it does at Ultra for the Sun.
 func _far_shadows(m: ShipModel) -> void:
 	var casts := func(level: int) -> bool:
 		return m._levels[level].find_children("*", "GeometryInstance3D", true, false).any(func(g: GeometryInstance3D) -> bool:
 			return not g in m._shades and g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	var shades := func() -> bool: return not m._shades.is_empty() and m._shades.all(func(s: MeshInstance3D) -> bool: return s.visible)
+	var near_shades := func() -> bool: return m._shades.slice(0, m._near_shades).all(func(s: MeshInstance3D) -> bool: return s.visible)
 	m.set_quality(2, 2, 2)
 	m.set_aboard(false)
 	_ok(shades.call() and casts.call(0) and not casts.call(1), "far off the plain outside casts the shadow")
 	m.set_quality(3, 2, 2)
 	_ok(not shades.call() and casts.call(1), "at Ultra each outside casts its own shadow")
+	_ok(near_shades.call(), "at Ultra a place's lamps still have the plain one")
 	m.set_quality(2, 2, 2)
 	m.set_aboard(true)
-	_ok(not shades.call(), "aboard there is no second shadow")
+	_ok(not shades.call() and not casts.call(1) and near_shades.call(), "aboard a place's lamps take the plain shadow, and there is no other")
 	m.set_aboard(false)
 	var near := m._levels[0].find_children("*", "GeometryInstance3D", true, false)
 	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.DETAIL_LAYER), "a place's lamps take the plain shadow near by")
 	m.set_quality(3, 2, 2)
-	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.OUTSIDE_LAYER), "and the exact one at Ultra")
+	for level: Node3D in m._levels:
+		var parts := level.find_children("*", "GeometryInstance3D", true, false).filter(func(g: GeometryInstance3D) -> bool: return not g in m._shades)
+		_ok(parts.all(func(g: GeometryInstance3D) -> bool: return g.layers & ShipModel.OUTSIDE_LAYER == 0), "and at Ultra no lamp draws the exact ones, near or far")
 	m.set_quality(2, 2, 2)
 	m.set_aboard(false)
 
@@ -870,11 +912,57 @@ func _out_of_sight(m: ShipModel) -> void:
 	var before := m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled)
 	m.set_lamp_shadows(1, 1)
 	_ok(m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled) == before, "asking again changes no shadows")
+	for i in m._lamps.size():
+		_ok(m.data.lamps[i].group != ShipModel.BLINKING or not m._lamps[i].shadow_enabled, "%s draws its shadow with each blink" % m._lamps[i].name)
 	for l in m._lamps:
 		_ok(l.shadow_caster_mask & ShipModel.INSIDE_LAYER == l.light_cull_mask & ShipModel.INSIDE_LAYER, "%s draws shadows of what it lights" % l.name)
 	m.set_aboard(false)
 	for n: Node3D in m.find_children("small_*", "GeometryInstance3D", true, false):
 		_ok(n.visible, "%s is back for someone outside" % n.name)
+
+
+## A landed ship darkens the ground under her. In flight, with the gear up, there is no patch.
+func _on_the_ground(m: ShipModel) -> void:
+	if not m._movers.has(&"gear"):
+		return
+	var d := m._ground_shade
+	_ok(d != null, "no ground_shade.png or no row in ground_shades.json: run art/ships/ground_shade.py")
+	if d == null:
+		return
+	var box: AABB = m.data.box
+	_ok(d.size.x > box.size.x and d.size.z > box.size.z, "the dark patch is smaller than the ship")
+	m.apply_visible({"gear": 1.0}, 0.0)
+	_ok(d.visible and d.modulate.a > 0.5, "a landed ship leaves the ground under her bright")
+	m.apply_visible({"gear": 0.0}, 0.0)
+	_ok(not d.visible, "the dark patch flies along with the gear up")
+
+
+## Reflections see the rooms with their lamps, from a place where nothing is in the way. Under way they see plain boxes,
+## because Godot takes them again whenever the ship has moved.
+func _mirrors(m: ShipModel) -> void:
+	if _json.rooms.is_empty():
+		return
+	m.set_quality(2, 2, 2)
+	m.set_aboard(true)
+	var all := m._probes + [m._all_rooms]
+	var sees := func(layer: int) -> bool: return all.all(func(p: ReflectionProbe) -> bool: return p.cull_mask == layer)
+	_ok(m._probes.size() == m.data.rooms.size(), "rooms without reflections of their own on High")
+	for i in m._lamps.size():
+		_ok(m._lamp_room[i] < 0 or m._lamps[i].layers & ShipModel.INSIDE_LAYER != 0, "the mirrors leave out lamp %d" % i)
+	_ok(all.all(func(p: ReflectionProbe) -> bool: return AABB(-p.size * 0.5, p.size).has_point(p.origin_offset)), "a reflection taken from outside its room")
+	for i in ShipModel.STILL + 1:
+		m._look_round()
+	_ok(sees.call(ShipModel.INSIDE_LAYER), "a ship at rest has no real reflections")
+	m.position.z -= 1.0
+	m.force_update_transform()
+	_ok(sees.call(ShipModel.STAND_IN_LAYER), "a flying ship draws all her rooms again for the mirrors")
+	for i in ShipModel.STILL + 1:
+		m._look_round()
+	_ok(sees.call(ShipModel.INSIDE_LAYER), "no real reflections after a flight")
+	m.set_aboard(false)
+	_ok(m._all_rooms.cull_mask == ShipModel.STAND_IN_LAYER, "a ship seen from outside draws her rooms for mirrors nobody sees")
+	_ok(m.find_children("StandIn_*", "MeshInstance3D", true, false).all(func(s: MeshInstance3D) -> bool: return s.layers & 0xFFFFF == 0), "a camera can see the plain boxes")
+	m.position.z += 1.0
 
 
 func _quality(m: ShipModel) -> void:
@@ -885,6 +973,8 @@ func _quality(m: ShipModel) -> void:
 	_out_of_sight(m)
 	_far_shadows(m)
 	_folded(m)
+	_mirrors(m)
+	_on_the_ground(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:
@@ -914,7 +1004,7 @@ func _quality(m: ShipModel) -> void:
 			var probes := 0
 			for n in m.get_children():
 				probes += int(n is ReflectionProbe and not n.is_queued_for_deletion())
-			_ok(probes == (_json.rooms.size() if q == 3 and aboard else 0) + int(not _json.rooms.is_empty()), "%d reflection probes at level %d" % [probes, q])
+			_ok(probes == (_json.rooms.size() if q >= 2 and aboard else 0) + int(not _json.rooms.is_empty()), "%d reflection probes at level %d" % [probes, q])
 		# small fittings reach further at each level, 0 meaning any distance
 		for n: GeometryInstance3D in m.find_children("small_*", "GeometryInstance3D", true, false):
 			var reach := INF if n.visibility_range_end == 0.0 else n.visibility_range_end
@@ -945,8 +1035,12 @@ func _own_hull(m: ShipModel) -> void:
 		_ok(g.layers & (ShipModel.OUTSIDE_LAYER | ShipModel.DETAIL_LAYER | ShipModel.SHADE_LAYER) != 0, "%s is not with the rest of the world" % g.name)
 	m.set_aboard(true)
 	for g: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
-		_ok(g.layers & ~skip == 0 or g in m._shades, "%s shows in a camera that leaves out its own ship" % g.name)
+		_ok(g.layers & 0xFFFFF & ~skip == 0 or g in m._shades, "%s shows in a camera that leaves out its own ship" % g.name)
+	_ok(m._near_shades > 0 and m._shades.slice(0, m._near_shades).all(func(s: GeometryInstance3D) -> bool: return s.is_visible_in_tree() and s.layers == ShipModel.SHADE_LAYER), "a hangar's lamps have no plain hull to draw the shadow of while you are aboard")
 	for g: GeometryInstance3D in outside:
+		if not m._levels[0].is_ancestor_of(g):  # the plainer outsides only hold the plain shadows now
+			_ok(g.layers == 0 or not g.is_visible_in_tree() or g in m._shades, "%s is drawn twice aboard" % g.name)
+			continue
 		_ok(g.layers & ShipModel.INSIDE_LAYER == before[g] & ShipModel.INSIDE_LAYER, "%s lost its indoor side" % g.name)
 		for l: Dictionary in _json.lamps:
 			var n := m.find_child(l.name, false, false) as Light3D

@@ -81,6 +81,13 @@ func test_engines_stop_when_a_burn_ends() -> void:
 		ui.link.game.now = {"connected": true, "context": "pilot", "burn": {}, "ship": {"burn_ended": end[0]}}
 		await frames(3)
 		same(said[-1], end[1], "as the game says")
+	await burn.call({"to": "Corrin Ring", "round": "Oru", "state": "burning", "left_s": 1.0})
+	ui.link.game.now = {"connected": true, "context": "pilot", "burn": {}, "ship": {"burn_ended": "arrived"}}
+	await frames(3)
+	same([ui.controls.throttle, said[-1]], [1.0, "Round Oru. Now on to Corrin Ring"], "half way round the lever stays open for the second burn")
+	ui._next_by = 1
+	await frames(3)
+	same([ui.controls.throttle, said[-1]], [0.0, "No way on from here. Set the course again on the map"], "but not for ever")
 	ui.link.game.now["ship"] = {}
 	await frames(2)
 	ui._set_course("oru")
@@ -112,6 +119,13 @@ func test_engines_stop_after_a_crossing() -> void:
 	ui.link.game.now = {"connected": true, "context": "foot", "burn": {}}
 	await frames(3)
 	same(said[-1], "The wick went out and its glass is lost. It needs a pilot in the seat", "also when the pilot stands up")
+	await wick.call(UiDemo.flame(Vector2.ZERO, "Steady", 0.9))
+	same(said[-1], "A damper is on you. Steer to hold the flame in the ring", "a damper takes hold")
+	await wick.call({"dark_s": 14.0, "short": true})
+	same(said[-1], "Pulled out short of Oru by a damper", "and wins")
+	await wick.call(UiDemo.flame(Vector2.ZERO, "Steady", 0.05))
+	await wick.call({"dark_s": 0.0, "trouble": ""})
+	same(said[-1], "The wick went out and its glass is lost. Another ship's damper put it out", "outright")
 	ui.free()
 
 
@@ -456,6 +470,23 @@ func test_landing_computer_only_with_a_pad() -> void:
 	await frames(2)
 	await at.call({"state": "cleared", "distance": 0.1, "leaving": true})
 	same([ui.controls.autoland, said.size()], [false, 1], "and says nothing when a port has caught the ship")
+	await at.call({"state": "open"})
+	ui.controls.flight_mode = "Travel"
+	ui.controls.panels_open = true
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, said.size(), ui.controls.flight_mode, ui.controls.panels_open], [true, 2, "Air", false], "over a moon it finds open ground, and says so once")
+	ui.controls.lift_engines = true
+	await at.call({"state": "down"})
+	same([ui.controls.autoland, said.size(), ui.controls.lift_engines], [false, 2, false], "at rest once down")
+	await at.call({"state": "open", "base": "Dust & Tea"})
+	ui.controls.autoland = true
+	await frames(2)
+	check("at Dust & Tea" in str(said.back()), "it says which base it goes to: %s" % [said.back()])
+	await at.call({"state": "down"})
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, ui.controls.gear_down], [false, true], "and nothing to land when standing")
 	ui.free()
 
 
@@ -520,6 +551,13 @@ func test_tips_come_once_and_can_be_turned_off() -> void:
 	check(not t.visible and t.showing == "wrist", "waits behind a menu")
 	pass_time.call(15.0)
 	check("wrist" in known.tips_seen, "goes by itself")
+	var on_moon := UiState.new()
+	on_moon.context = "foot"
+	on_moon.making = {"bases": true}
+	on_moon.place = "Oru"
+	check(t._helps("base", on_moon), "on open ground it says how to build")
+	on_moon.place = "Vantry"
+	check(not t._helps("base", on_moon), "not at a port")
 	known.set_value("tips", false)
 	pass_time.call(30.0)
 	same(t.showing, "", "none when turned off")

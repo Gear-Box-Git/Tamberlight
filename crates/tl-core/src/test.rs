@@ -38,6 +38,9 @@ pub enum TestAsk {
     /// at Vantry. What causes it is made to be so, as far as the shop goes. Asked for again while it is on,
     /// it has half a minute left.
     Event { kind: String },
+    /// Raiders come to damp your Wick the next time you warm it. Or, with `runaway`, a beaten raider is put
+    /// ahead of you, about to light hers.
+    Interdict { runaway: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

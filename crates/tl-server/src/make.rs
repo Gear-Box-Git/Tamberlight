@@ -22,8 +22,9 @@ const KEY_CLOCK: &str = "clock";
 const KEY_SECRET: &str = "secret";
 pub const KIND_NAME: &str = "making_name";
 
-/// Crates this near can be emptied, and a ship this near filled, metres. Dock hands or drones carry them.
-const REACH: f64 = 120.0;
+/// Crates this near can be emptied, and a ship this near filled, metres. Dock hands or drones carry them. From one end of
+/// a base to a ship beside the other.
+const REACH: f64 = 200.0;
 /// Kilograms of material one person can keep at a port's workshop.
 const DRAWER: i64 = 20_000;
 /// Crates in one request.
@@ -116,6 +117,9 @@ pub(crate) struct WorkOf<'a> {
 pub struct Making {
     pub(crate) crafts: Crafts,
     pub(crate) homes: Option<Homes>,
+    /// Guns, suits and ship parts can be made, and not only materials. They are of no use in a world without
+    /// fighting, so this comes with `Preview::Craft`.
+    pub(crate) things: bool,
     clock: Clock,
     /// Mentors and students of whoever asks now. They keep out of each other's stores.
     pub(crate) hands_off: BTreeSet<AccountId>,
@@ -180,7 +184,7 @@ impl Making {
         let crafts = Crafts::open(l, Rules::standard()).map_err(|e| text(&e))?;
         let homes = if bases { Some(Homes::open(l, secret.into())?) } else { None };
         let told = clock.now(tick);
-        Ok(Self { crafts, homes, clock, hands_off: BTreeSet::new(), students: BTreeSet::new(), names, new_names: BTreeSet::new(), told, out: vec![], moved: vec![] })
+        Ok(Self { crafts, homes, things: false, clock, hands_off: BTreeSet::new(), students: BTreeSet::new(), names, new_names: BTreeSet::new(), told, out: vec![], moved: vec![] })
     }
 
     pub fn crafts(&self) -> &Crafts {
@@ -202,13 +206,33 @@ impl Making {
     pub fn take_moved(&mut self) -> Vec<Notice> {
         std::mem::take(&mut self.moved)
     }
-    /// The first thing someone hears on joining.
-    pub fn hello(&self) -> MakeNews {
-        MakeNews::Open { bases: self.homes.is_some() }
+    /// The first things someone hears on joining: what is open, and where their bases are.
+    pub fn hello(&self, who: AccountId, tick: Tick) -> Vec<MakeNews> {
+        let mut out = vec![MakeNews::Open { bases: self.homes.is_some(), things: self.things }];
+        out.extend(self.homes.as_ref().map(|h| MakeNews::Bases(h.cards(who, self.clock.now(tick)))));
+        out
     }
 
     fn moment<'a>(&self, world: &'a World, tick: Tick) -> Moment<'a> {
         Moment { world, now: self.clock.now(tick), ahead: self.clock.ahead }
+    }
+
+    /// Whether something keeps them on this server: a base, or work on a bench.
+    pub fn keeps(&self, who: AccountId) -> bool {
+        let base = |h: &Homes| h.bases().bases().any(|(_, b)| b.owner == tl_bases::Owner::Person(who));
+        self.crafts.orders_of(who).next().is_some() || self.homes.as_ref().is_some_and(base)
+    }
+    pub fn moved_away<S: Storage>(&mut self, l: &mut tl_ledger::Ledger<S>, who: AccountId) -> Result<(), Fault> {
+        self.names.remove(&who);
+        self.new_names.remove(&who);
+        self.crafts.read_again(l)
+    }
+    /// What they know, and how good their things are, came with them.
+    pub fn moved_in<S: Storage>(&mut self, l: &mut tl_ledger::Ledger<S>, who: AccountId, name: Option<&[u8]>) -> Result<(), Fault> {
+        if let Some(name) = name.and_then(|n| serde_json::from_slice(n).ok()) {
+            self.names.insert(who, name);
+        }
+        self.crafts.read_again(l)
     }
 
     /// What goes with the game's regular save. A crash loses at most a few seconds of it.
@@ -237,7 +261,7 @@ impl Making {
     /// True for asks that can add to the save, which are limited to so many a minute.
     pub fn saves(ask: &MakeAsk) -> bool {
         use MakeAsk as A;
-        !matches!(ask, A::Bench | A::Mine | A::Base | A::Ground | A::Survey { .. })
+        !matches!(ask, A::Bench | A::Mine | A::Base | A::Ground | A::Survey { .. } | A::Course { .. })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -247,6 +271,9 @@ impl Making {
         self.meet(land, who);
         let at = self.moment(world, tick);
         use MakeAsk as A;
+        if !self.things && matches!(ask, A::Make { .. } | A::BuyPlan { .. } | A::TakeApart { .. }) {
+            return Err(Refusal::Invalid.into());
+        }
         // At a base the bench is part of it.
         let on_bench = matches!(ask, A::Bench | A::Make { .. } | A::Refine { .. } | A::Collect { .. } | A::Stop { .. } | A::BuyPlan { .. } | A::TakeApart { .. } | A::Reclaim);
         let on_store = matches!(ask, A::Bring { .. } | A::Pack { .. });

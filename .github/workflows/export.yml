@@ -36,6 +36,14 @@ jobs:
           name: tamberlight-${{ inputs.system }}
           path: build/${{ inputs.system }}
           retention-days: 14
+      # The installer. Its tests use a server on the same computer, so this shows that it reaches GitHub from here too.
+      - run: build/setup-${{ inputs.system }}/${{ inputs.system == 'windows' && 'Tamberlight-Setup.exe' || 'tamberlight-setup' }} --look
+        shell: bash
+      - uses: actions/upload-artifact@v6
+        with:
+          name: setup-${{ inputs.system }}
+          path: build/setup-${{ inputs.system }}
+          retention-days: 14
       # The server by itself, for people who host their own. Also unzips it and starts it twice.
       - run: python crates/tl-server/package.py
       - uses: actions/upload-artifact@v6

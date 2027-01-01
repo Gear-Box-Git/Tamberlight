@@ -33,6 +33,7 @@ const SCREENS := {
 	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
 	"workbench": preload("res://gear/locker/workbench.gd"),
 	"range": preload("res://gear/locker/range_screen.gd"),
+	"kit": preload("res://gear/kit/kit_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -44,10 +45,17 @@ var sound: UiSound
 var controls: UiControls
 var quit := func() -> void: get_tree().quit()
 var _burn := {} ## the burn as it was a frame ago
+var _next_by := 0 ## When to stop waiting for the second burn of a course that goes round a moon.
 var _gave_up := false ## the pilot took the course away
 var _plot_later := "" ## a place chosen before taking the pilot's seat
 var _autoland := false
+## Share of a tank a landing from space may take, with a little to spare, and metres that count as high.
+const LANDING_FUEL := 0.4
+const HIGH := 30_000.0
 var _warming := false
+var _damped := false
+var _grip := 1.0 ## on the crossing, when it was last seen warming
+var _crossing_to := ""
 var _hull_last := 0.0 ## a frame ago
 var _stuck_at := Vector3.INF ## where the pushing began; for a ship only x, its distance from the pad
 var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
@@ -142,6 +150,7 @@ func _process(dt: float) -> void:
 	_watch_burn()
 	_watch_autoland()
 	_watch_wick()
+	_watch_damper()
 	_watch_hull()
 	_watch_stuck(dt)
 	state.dampeners = controls.dampeners
@@ -178,6 +187,8 @@ func _process(dt: float) -> void:
 			open("test")
 		elif Input.is_action_just_pressed("helmet") and state.context == "foot" and not "helmet" in UiActions.NOT_YET:
 			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)}, UiWords.HELMET)
+		elif Input.is_action_just_pressed("kit") and not state.fight.is_empty() and not state.fight.get("down", false):
+			open("kit")
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 
@@ -185,15 +196,25 @@ func _process(dt: float) -> void:
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
 func _watch_burn() -> void:
 	var b := state.burn
+	if not b.is_empty():
+		_next_by = 0
+	elif _next_by > 0 and Time.get_ticks_msec() > _next_by:
+		_next_by = 0
+		controls.cut_engines()
+		state.notice.emit("No way on from here. Set the course again on the map", "attention")
 	if _plot_later != "" and state.context == "pilot" and not state.retrying:
 		var place := _plot_later
 		_plot_later = ""
 		if b.is_empty() and not near(place):
 			_set_course(place)
 	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
-		if _burn.get("state") == "burning":
+		var how: String = state.ship.get("burn_ended", "")
+		if _burn.get("state") == "burning" and how == "arrived" and _burn.get("round") != null:
+			# The second burn is plotted by itself, and the lever stays open for it.
+			_next_by = Time.get_ticks_msec() + 3000
+			state.notice.emit("Round %s. Now on to %s" % [_burn["round"], _burn.get("to", "")], "good")
+		elif _burn.get("state") == "burning":
 			controls.cut_engines()
-			var how: String = state.ship.get("burn_ended", "")
 			if how != "arrived" and (how != "" or float(_burn.get("left_s", 0.0)) > 2.0):
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:
@@ -219,18 +240,36 @@ func _why_no_burn() -> String:
 	return "Set it again on the map"
 
 
-## The landing computer needs a pad from the tower. Left on, it would take the next one by surprise.
+## The landing computer needs a pad from the tower, or a moon with open ground below. Left on, it would
+## take the next one by surprise.
 func _watch_autoland() -> void:
-	var may: bool = state.context == "pilot" and state.landing.get("state", "") == "cleared" and not state.landing.get("leaving", false)
+	var landing: String = state.landing.get("state", "")
+	var may: bool = state.context == "pilot" and landing in ["cleared", "open"] and not state.landing.get("leaving", false)
+	if controls.autoland and may and not _autoland and landing == "open":
+		_to_open_ground()
 	if controls.autoland and not may:
 		controls.autoland = false
-		if state.landing.get("state", "") == "landed":
+		if landing in ["landed", "down"]:
 			_at_rest()
 		if not _autoland and state.context == "pilot":
 			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
-		elif state.context == "pilot" and state.landing.get("state", "") != "landed" and not state.landing.get("leaving", false):
+		elif state.context == "pilot" and not landing in ["landed", "down"] and not state.landing.get("leaving", false):
 			state.notice.emit("The landing computer is off, you have no pad now", "attention")
 	_autoland = controls.autoland
+	state.landing_itself = _autoland
+
+
+## It works in air mode with the panels shut, and a beginner should not have to know. Says where it is
+## going, because whoever wanted a port has to ask the tower.
+func _to_open_ground() -> void:
+	controls.flight_mode = "Air"
+	controls.panels_open = false
+	var fuel: Variant = state.ship.get("fuel")
+	var where: String = "at %s" % state.landing["base"] if state.landing.has("base") else "on open ground"
+	if fuel != null and fuel < LANDING_FUEL and float(state.landing.get("height", state.ship.get("height", 0.0))) > HIGH:
+		state.notice.emit("Landing %s. The fuel may not last from this high" % where, "danger")
+	else:
+		state.notice.emit("Landing %s. For a port, ask its tower (%s)" % [where, UiBindings.shared().glyph("tower", controls.device)], "")
 
 
 ## The levers are where they were in the air, and would take a ship that was set down off again.
@@ -246,14 +285,30 @@ func _watch_wick() -> void:
 	var warming: bool = w.get("state", "") == "warming"
 	if _warming and not warming and not w.is_empty() and w.get("to", "") == "" and state.context == "pilot" and not state.retrying:
 		controls.cut_engines()
-		if float(w.get("dark_s", 0.0)) > 0.0:
+		if w.get("short", false):
+			state.notice.emit("Pulled out short of %s by a damper" % _crossing_to, "danger")
+		elif float(w.get("dark_s", 0.0)) > 0.0:
 			state.notice.emit("You are across", "good")
 		else:
-			var why := UiWords.wick_trouble(w)
+			var why: String = UiWords.WICK["damped"] if _damped and _grip < 0.1 else UiWords.wick_trouble(w)
 			state.notice.emit("The wick went out and its glass is lost" + (". " + why if why != "" else ""), "danger")
 	elif _warming and not warming and state.context == "foot" and not state.retrying:
 		state.notice.emit("The wick went out and its glass is lost. It needs a pilot in the seat", "danger")
+	var damped: bool = warming and w.get("damped") is Dictionary
+	if damped and not _damped:
+		state.notice.emit("A damper is on you. Steer to hold the flame in the ring", "danger")
+	_damped = damped
 	_warming = warming
+	if warming:
+		_crossing_to = str(w.get("to", ""))
+		_grip = float(w["flame"].get("grip", 1.0)) if w.get("flame") is Dictionary else 1.0
+
+
+## The damper of the ship we fly. The server has the last word on whether it may.
+func _watch_damper() -> void:
+	if state.damper.is_empty() or state.context != "pilot" or controls.blocked or not Input.is_action_just_pressed("damper"):
+		return
+	link.set_damper(not state.damper.get("on", false))
 
 
 ## A knock shows at once, not only once the hull is nearly gone.

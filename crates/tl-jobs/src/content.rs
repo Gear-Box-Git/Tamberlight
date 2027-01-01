@@ -513,6 +513,11 @@ fn yes() -> bool {
 }
 
 impl Content {
+    /// Whether a job begins and ends at the same port.
+    pub fn at_one_port(&self, d: &JobDef) -> bool {
+        let port = |site: &str| self.sites.get(site).map(|s| &s.station);
+        port(&d.from) == port(&d.to)
+    }
     /// What shops call the good in a crate.
     pub fn traded<'a>(&'a self, good: &'a str) -> &'a str {
         self.goods.get(good).and_then(|g| g.of.as_deref()).unwrap_or(good)
