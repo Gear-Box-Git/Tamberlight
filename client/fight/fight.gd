@@ -69,7 +69,7 @@ var _fov := 0.0
 
 func _init(root: UiRoot, entities: Node3D, camera: Camera3D) -> void:
 	ui = root
-	if ui.has_signal("suits_asked"):
+	if ui != null: # there is none in some tests
 		ui.suits_asked.connect(func(there: Dictionary) -> void:
 			var browse := {"type": "Fight", "value": {"type": "Browse"}.merged(there)}
 			sent(browse)
