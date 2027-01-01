@@ -4,11 +4,17 @@ extends RefCounted
 
 ## Where crates are handed over: the middle of each `drop` in data/jobs/spots.ron, or a clear part of its area.
 const DROPS := {
-	"corrin.hangar": ["corrin_hangar", "Hangar floor", Vector3(18.4, 1.2, 3.2)],
-	"corrin.freight": ["corrin_hangar", "Freight lift", Vector3(25.7, 1.2, 3.25)],
-	"vantry.pad": ["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)],
-	"vantry.clinic": ["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)],
+	"corrin.hangar": [["corrin_hangar", "Hangar floor", Vector3(18.4, 1.2, 3.2)], ["bay_small", "Hangar floor", Vector3(-9.0, 1.2, 13.8)],
+		["bay_large", "Hangar floor", Vector3(-20.0, 1.2, 108.5)]],
+	"corrin.freight": [["corrin_hangar", "Freight lift", Vector3(25.7, 1.2, 3.25)], ["bay_small", "Freight floor", Vector3(-9.0, 1.2, 13.8)],
+		["bay_large", "Freight floor", Vector3(-20.0, 1.2, 108.5)]],
+	"vantry.pad": [["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)], ["pit_small", "Hangar floor", Vector3(-8.0, 1.2, 14.0)],
+		["pit_medium", "Hangar floor", Vector3(-12.0, 1.2, 30.0)]],
+	"vantry.clinic": [["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)]],
 }
+## Where riders stand in the lift of a hangar, and in the first of a hall. Nothing else joins the two.
+const CAR := "car_ring"
+const HALL_CAR := "car_1"
 ## Where goods for sale can lie at Vantry, as in data/jobs/spots.ron, and how far each reaches from its middle.
 const PADS: Array[String] = ["pad_1", "pad_2", "pad_3"]
 const PAD := 21.0
@@ -47,6 +53,8 @@ static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, ca
 	var to := _door(entities, feet, me) if state.person.get("stance", "") == "Float" else _next(state, entities, feet, ship, carrying, leads, me)
 	if ship < 0 and not to.is_empty() and state.person.get("stance", "") != "Float":
 		to = _let_in(entities, feet, to, carrying)
+	if not to.is_empty() and state.person.get("stance", "") != "Float":
+		to = _by_lift(entities, feet, to)
 	if not to.is_empty():
 		to["distance"] = feet.distance_to(to["position"])
 		to["goal"] = true
@@ -61,6 +69,30 @@ static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, ca
 	elif not mine.is_empty() and mine["id"] != ship and mine["distance"] > LEFT and not to.get("mine", false):
 		out.append({"name": "Your ship", "position": mine["position"], "distance": mine["distance"], "tone": "quiet"})
 	return out
+
+
+## What is in another hangar, or in the hall above, is reached by lift, so the lift comes first.
+static func _by_lift(entities: Node, feet: Vector3, to: Dictionary) -> Dictionary:
+	var here := _hangar(entities, feet)
+	var there := _hangar(entities, to["position"])
+	if here == there:
+		return to
+	var best := {}
+	for place: Place in entities.places.values():
+		if here != null and place != here:
+			continue
+		for p: Dictionary in place.data.get("spawns", []):
+			if p["name"] == CAR and place == here or here == null and p["name"].begins_with("car_") and p["name"] != CAR:
+				best = _nearer(best, "Lift", place.global_transform * (Vector3(p["at"][0], p["at"][1], p["at"][2]) + CHEST), feet)
+	return to.merged(best, true).merged({"note": ""}, true) if not best.is_empty() else to
+
+
+## The closed hangar somebody or something is in, if it is one that only a lift goes to.
+static func _hangar(entities: Node, at: Vector3) -> Place:
+	for place: Place in entities.places.values():
+		if place.is_indoors(at) and place.data.get("spawns", []).any(func(p: Dictionary) -> bool: return p["name"] == CAR):
+			return place
+	return null
 
 
 static func _stored(mine: Dictionary) -> bool:
@@ -99,6 +131,9 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 		"Load":
 			return _hold(entities, feet, ship, me) if carrying else _crate(entities, feet, job, false)
 		"Enter":
+			# A hangar is yours while your ship stands in it.
+			if not me.get("mine", {}).is_empty():
+				return _aboard(entities, feet, ship, me)
 			return _drop(entities, feet, {"to": job.get("site", "")})
 		"Sit", "Clearance", "Leave", "Burn", "Air", "Land":
 			return _aboard(entities, feet, ship, me)
@@ -236,10 +271,13 @@ static func _seat(entities: Node, ship: int) -> Dictionary:
 
 static func _drop(entities: Node, feet: Vector3, job: Dictionary) -> Dictionary:
 	var best := {}
-	var to: Array = DROPS.get(job.get("to", ""), [])
-	for place: Place in entities.places.values():
-		if not to.is_empty() and place.place == to[0]:
-			best = _nearer(best, to[1], place.global_transform * to[2], feet)
+	var here := _hangar(entities, feet)
+	for to: Array in DROPS.get(job.get("to", ""), []):
+		for place: Place in entities.places.values():
+			if place.place == to[0]:
+				if place == here: # the one you are in, and not one through the wall
+					return {"name": to[1], "position": place.global_transform * to[2]}
+				best = _nearer(best, to[1], place.global_transform * to[2], feet)
 	return best
 
 

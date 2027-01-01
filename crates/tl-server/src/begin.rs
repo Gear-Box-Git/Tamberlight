@@ -65,10 +65,10 @@ impl<S: Storage> Game<S> {
         Ok(())
     }
 
-    /// A new ship stands in a free hangar at Corrin.
+    /// A new ship waits in the store under Corrin. Her owner calls her up at a ship desk, which costs nothing.
     fn ready_first_ship(&mut self, ship: ItemId) {
-        if let Err(e) = self.add_ship(ship, None) {
-            log("a new player's first ship", e);
+        if !self.store_ship(ship, body::CORRIN) {
+            log("a new player's first ship", "it did not go into the store");
         }
     }
 }

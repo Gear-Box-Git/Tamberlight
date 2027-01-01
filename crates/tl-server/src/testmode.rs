@@ -364,7 +364,8 @@ impl<S: Storage> Game<S> {
         let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
         (me.foot, me.fell_from) = (foot, None);
         let id = self.own_ship(who).ok_or(Refusal::Gone)?;
-        self.put_ship(id, Berth::Pad { station: body::CORRIN, pad: 0 })
+        let item = self.ships[&id].item;
+        if self.store_ship(item, body::CORRIN) { Ok(()) } else { Err(Refusal::Busy) }
     }
 
     /// Time only ever goes on, so this skips to the next time the sun stands right.

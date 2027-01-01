@@ -1,6 +1,6 @@
 extends SceneTree
 ## A new player's first minutes in the running game, with real keys: awake in the arrivals hall, choosing
-## to be a courier, down the lift to the hangar, and into the pilot's seat of a ship of their own.
+## to be a courier, calling their ship at a desk, by lift to her hangar, and into the pilot's seat of a ship of their own.
 ## Prints FIRST DAY OK. build.py --smoke runs it.
 ##
 ##   XDG_DATA_HOME=$(mktemp -d) godot --headless --path client -s res://boot/tests/first_day.gd
@@ -50,8 +50,24 @@ func _run() -> void:
 	say(ui.state.begin.is_empty() and ui.screen_name == "", "chosen with Enter, and the screen shuts")
 	say(ui.state.objective.get("title", "") != "", "the first job is under way: %s" % [ui.state.objective.get("title", "none")])
 	await _picture("2_hall")
-	# The lift by the turning wheel goes to the hangar that new ships are put in.
-	say(await legs._go([3.0, 0.0], [10.0, -4.5]) and await legs._use("Open the door", 2.5) and await legs._go([12.4, -4.5]) and await legs._use("Go up to the hangar", 15.0), "takes the lift")
+	say(_marked() == "Ship desk", "the marker leads to a ship desk: %s" % _marked())
+	# Along the gallery from where they woke, down the stair and up the hall to a ship desk.
+	say(await legs._go([10.3, legs._at(0).z + 1.0], [9.85, 34.0], [9.85, 38.0], [9.85, 42.0], [9.85, 47.3], [5.5, 47.0], [5.0, 30.0], [5.0, 13.0]), "finds the way down to the hall")
+	say(await legs._go([5.3, 10.0], [3.75, 10.0]) and await legs._use("Ship desk", 2.0), "opens a ship desk")
+	await _picture("3_desk")
+	var button := _button("Call it up")
+	say(button != null, "her ship waits below, to be called for nothing")
+	if button == null:
+		await _end()
+		return
+	button.pressed.emit()
+	await _until(func() -> bool: return ui.state.fleet.get("ships", []).any(func(f: Dictionary) -> bool: return f.get("at") is Dictionary and "Pad" in f["at"]), 20)
+	await _wait(2.0)
+	ui.close_all()
+	await _wait(0.5)
+	say(_marked() == "Lift", "then to the lift: %s" % _marked())
+	# Straight from the desk to the lift there is a pillar.
+	say(await legs._go([6.0, 10.0], [6.0, 4.0], [10.0, 4.5]) and await legs._use("Open the door", 2.5) and await legs._go([12.3, 4.5]) and await legs._use("Go to your hangar", 15.0), "takes the lift")
 	legs.hall = null
 	await _wait(1.0)
 	var near := func(id: int) -> float: return game.transform_of(id).origin.distance_to(game.transform_of(legs.me).origin)
@@ -61,14 +77,20 @@ func _run() -> void:
 		await _end()
 		return
 	legs.ship = ships[0]
-	await _picture("3_hangar")
-	say(await legs._go([0.0, 30.8], [15.0, 20.0], [16.0, 12.0], [13.0, -4.0], [7.0, -1.9], [3.9, -1.9]) and await legs._use("Open the door", 4.5), "walks round to her door")
-	await _picture("4_door")
+	await _picture("4_hangar")
+	say(_marked() in ["Your ship", "Pilot's seat"], "and in the hangar to her: %s" % _marked())
+	say(await legs._go([0.0, 15.0], [7.0, 12.0], [10.5, 5.0], [10.0, -1.9], [3.9, -1.9]) and await legs._use("Open the door", 4.5), "walks round to her door")
+	await _picture("5_door")
 	say(await legs._go([3.9, -1.4], [0.0, -1.4]) and legs._aboard(true), "climbs in")
 	say(await legs._go([0.0, -2.7]) and await _look_at("seat_pilot") and await legs._use("Take the pilot's seat") and legs._is("pilot"), "sits down at the controls")
 	await _wait(1.0)
-	await _picture("5_seat")
+	await _picture("6_seat")
 	await _end()
+
+
+## What the first marker on the screen points at.
+func _marked() -> String:
+	return ui.state.markers[0]["name"] if not ui.state.markers.is_empty() else "nothing"
 
 
 func _end() -> void:
@@ -93,6 +115,13 @@ func _look_at(seat: String) -> bool:
 		ui.controls.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 		await _wait(0.1)
 	return true
+
+
+func _button(words: String) -> Button:
+	for b: Button in ui.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and words in b.text:
+			return b
+	return null
 
 
 func _press(code: Key) -> void:

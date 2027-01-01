@@ -122,6 +122,34 @@ func _run() -> void:
 	var up: Vector3 = bay.to_global(Place._v(bay.points().filter(func(q: Dictionary) -> bool: return q["name"] == "ride_ring")[0]["at"]))
 	expect(offer(hands, me, -1, up + Vector3(0, 0, -0.6), up), ["Go up to the hall"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 30, "point": "ride_ring"})
+	# The marker for your ship leads to the lift, in the hall and in any other hangar, and to her in her own.
+	# The way to a job board leads out of every hangar by its own lift.
+	var ways: GDScript = load("res://boot/guide.gd")
+	var on_foot := UiState.new()
+	on_foot.context = "foot"
+	var hers := 31
+	for size: String in ["corrin_hangar", "bay_small", "bay_medium", "bay_large", "pit_small", "pit_medium", "pit_large"]:
+		if not FileAccess.file_exists("res://assets/places/%s.json" % size):
+			continue
+		var home := Place.new()
+		home.place = size
+		home.position = Vector3(0, 0, -20000 - hers * 400)
+		all.add_child(home)
+		all.places[hers] = home
+		for i in 600:
+			if home.is_built and bay.is_built: break
+			await process_frame
+		var hall_at: Vector3 = all.places[20 if hers % 2 else 21].to_global(Vector3(5, 1, 5))
+		var at_home := home.to_global(Vector3(0, 2, 0))
+		var mine := {"mine": {"id": 77, "position": at_home, "distance": 200.0}}
+		var first := func(from: Vector3, goal: String) -> String:
+			on_foot.jobs = [{"goal": goal}] if goal != "" else []
+			return ways.markers(on_foot, all, from, -1, false, [], mine)[0]["name"]
+		expect([size, first.call(hall_at, "Enter"), first.call(bay.to_global(Vector3(3, 1, 3)), "Sit"), first.call(home.to_global(Vector3(3, 1, 3)), "Sit"), first.call(home.to_global(Vector3(3, 1, 3)), "")],
+			[size, "Lift", "Lift", "Your ship", "Job board" if size == "corrin_hangar" else "Lift"])
+		all.places.erase(hers)
+		home.queue_free()
+		hers += 1
 
 	# The pilot's seat, only from inside the ship.
 	var seat: Vector3 = tern.global_transform * tern.data.seat("pilot")["pos"]
