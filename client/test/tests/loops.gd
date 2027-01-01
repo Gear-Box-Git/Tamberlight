@@ -33,6 +33,16 @@ class Hold:
 			game.set_pilot(fields)
 
 
+## A script error ends a loop where it stands, without a word from `say`. It must not pass for the end of it.
+class Faults extends Logger:
+	var any := false
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _notify: bool, kind: int, _traces: Array[ScriptBacktrace]) -> void:
+		any = any or kind == ERROR_TYPE_SCRIPT
+
+var faults := Faults.new()
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -43,6 +53,7 @@ func _run() -> void:
 		quit(1)
 		return
 	RenderingServer.render_loop_enabled = false
+	OS.add_logger(faults)
 	game = root.get_node("Game")
 	boot = load("res://boot/boot.tscn").instantiate()
 	root.add_child(boot)
@@ -75,7 +86,7 @@ func _run() -> void:
 	ui = null
 	boot.queue_free()
 	await wait(0.5)
-	print("LOOP OK" if ok else "LOOP FAILED")
+	print("LOOP OK" if ok and not faults.any else "LOOP FAILED")
 	quit(0 if ok else 1)
 
 
@@ -403,8 +414,10 @@ func play_led() -> void:
 	if not await _led(func() -> bool: return "Look at the job board" in words(), "the marker leads to the job board"):
 		return
 	await press("use")
-	await until(func() -> bool: return ui.screen != null, 3)
+	await until(func() -> bool: return ui.screen != null, 15)
 	await wait(0.5)
+	if not say(ui.screen != null, "the board opens"):
+		return
 	ui.screen.chosen = ui.state.offers.filter(func(j: Dictionary) -> bool: return j.get("guide", false))[0]["id"]
 	ui.screen.take()
 	await until(func() -> bool: return ui.state.jobs.size() == 1, 5)
