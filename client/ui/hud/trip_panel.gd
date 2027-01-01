@@ -35,6 +35,9 @@ static func content(s: UiState) -> Dictionary:
 	var b := s.burn
 	if str(b.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
 		var out := {"title": "Burn to %s" % b["to"], "right": "", "bar": null, "side": null, "rows": []}
+		var job := str(s.job_to.get("name", ""))
+		if job != "" and job != str(b["to"]) and not (job == "Vantry" and b["to"] == "Oru"):
+			out["rows"].append(["todo", "Your job goes to %s" % job, "attention"])
 		if b.get("state") == "burning":
 			if b.get("left_s") != null:
 				out["right"] = "%s left" % UiWords.time_left(b["left_s"])
@@ -55,7 +58,7 @@ static func content(s: UiState) -> Dictionary:
 			var short: bool = s.ship.get("fuel") != null and s.ship["fuel"] < b["fuel"]
 			out["rows"].append(["todo", "Not enough fuel, needs %s" % UiWords.percent(b["fuel"]), "danger"] if short else ["done", "Fuel for the trip, %s" % UiWords.percent(b["fuel"]), ""])
 		if b.get("state") == "ready":
-			out["rows"] = [["done", "Ready to burn", "good"]]
+			out["rows"] = out["rows"].filter(func(r: Array) -> bool: return r[1].begins_with("Your job")) + [["done", "Ready to burn", "good"]]
 		if not b.get("enough_to_land", true): # said even when ready: there is no way back
 			out["rows"].append(_too_little(b))
 		return out
