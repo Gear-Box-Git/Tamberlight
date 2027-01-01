@@ -627,7 +627,8 @@ def leg(ship, name, pivot, foot, r=.2, w=.14, strut=.05, stow=(0, -1, 0), wheels
 
 
 def lift_engine(ship, hull, i, x, y, z, r, uv, pad=1.25, sink=.05, length=None):
-    """Lift rocket behind a flush cover in the belly. Mouth at (x, y, z)."""
+    """Lift rocket behind a flush cover in the belly. z: where the flight model puts it. The belly slopes here and the rooms
+    start right behind it, so the bell lies square to the skin and its jet is bent half way to straight down. Returns the hole."""
     s = y+hull.o
     a = hull.q_at(s, hull.params(s)[1]+.001)
     qs = np.linspace(0, .25, 400)
@@ -636,12 +637,34 @@ def lift_engine(ship, hull, i, x, y, z, r, uv, pad=1.25, sink=.05, length=None):
     q0, q1 = max(a, q-dq), q+dq
     if x < 0:
         q0, q1 = 1-q1, 1-q0
-    hole = (s-r*pad, s+r*pad, q0, q1)
-    p = np.array(hull.point(s, (q0+q1)/2))                          # square to the skin, its lip just behind the cover
+    p = np.array(hull.point(s, (q0+q1)/2))                          # its lip just behind the cover
     n = np.array(hull.point(s, (q0+q1)/2, 1.0))-p
-    ship.outside.join(nozzle(r, length or r*1.5, 32).moved(P.between(p-n*(sink+.02), p-n)))
-    ship.engine(f"engine_lift_{i}", (x, y, z), (0, 0, -1), r, "lift")
-    return hole
+    mouth = p-n*(sink+.02)
+    ship.outside.join(nozzle(r, length or r*1.5, 32).moved(P.between(mouth, p-n)))
+    way = n/np.linalg.norm(n)+(0, 0, -1)
+    ship.engine(f"engine_lift_{i}", tuple(mouth), tuple(way/np.linalg.norm(way)), r, "lift")
+    return s-r*pad, s+r*pad, q0, q1
+
+
+def box_in(ship, hull, hole, depth, mat="walnut"):
+    """Keeps the rooms out of a shallow bay in the belly: takes away what reaches into it, and shows its back as a low box indoors."""
+    s0, s1, q0, q1 = hole
+    sm, qm = (s0+s1)/2, (q0+q1)/2
+    mid, e = np.array(hull.point(sm, qm)), .006
+    n = np.array(hull.point(sm, qm, 1.0))-mid
+    n /= np.linalg.norm(n)
+    flat = np.array(hull.point(sm, q1))-hull.point(sm, q0)
+    flat /= np.linalg.norm(flat)
+    inner = [np.array(hull.point(s, q, -depth)) for s in (s0, sm, s1) for q in (q0, qm, q1)]
+    planes = [((0, 1, 0), s0-hull.o-e), ((0, -1, 0), -(s1-hull.o)-e), (tuple(n), min(float(n@c) for c in inner)-e),
+              (tuple(flat), float(flat@hull.point(sm, q0))-e), (tuple(-flat), -float(flat@hull.point(sm, q1))-e)]
+    m = ship.inside
+    for old in {f[1] for f in m.f}:
+        parts.cut(m, "gone", *planes, only=old)
+    m.f = [f for f in m.f if f[1] != "gone"]
+    k = 4
+    back = hull.skin(list(np.linspace(s0-e, s1+e, k)), list(np.linspace(q0, q1, k)), mat, None, (), -depth-e).flipped()
+    m.join(back).join(hull.jamb(s0-e, s1+e, q0, q1, depth+e, mat).flipped())
 
 
 def nozzle(r, length, n=48, throat=.32):

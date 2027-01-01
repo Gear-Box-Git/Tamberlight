@@ -67,9 +67,10 @@ def outside(ship, uv, regs):
         holes.append(h)
         C.leg(ship, f"gear_{n}", (sg*.52, -3.3, -.74), (sg*1.176, -3.3, GROUND), .2, .14, .045, (-.13*sg, -1, .28))
     # four lift rockets under flush covers
-    for i, (x, y) in enumerate(((1.008, 2.7), (-1.008, 2.7), (1.008, -2.7), (-1.008, -2.7))):
+    for i, (x, y) in enumerate(((1.008, 2.7), (-1.008, 2.7), (.925, -2.7), (-.925, -2.7))):              # the aft pair a little further in than in the data, clear of the wing roots
         h = C.lift_engine(ship, HULL, i+1, x, y, -.99, .15, uv, 1.2, length=.13)
-        C.belly_hole(ship, HULL, f"hatch_lift_{i+1}", *h, uv, "lift", .16, 105, 0, 1, outer=False, belly=BELLY)
+        C.belly_hole(ship, HULL, f"hatch_lift_{i+1}", *h, uv, "lift", .16, 150, 0, 1, outer=False, belly=BELLY)
+        ship.lift_bays.append(h)
         holes.append(h)
     C.main_engine(ship, 1, 0, Y(0), .26, .46, .95)
     step = (.24, .6, 1.5)[detail()]
@@ -159,8 +160,11 @@ def build():
     ship = Ship("linnet", "Calloway & Finch", LENGTH, GROUND, flies=("wings", "vtol"))
     ship.atlas, hull, regs = paint()
     ship.stair = C.airstair(ship, HULL, "door_entry", *DOOR, FLOOR, 1.18, "cabin", hull.uv, inset=.11, belly=BELLY, belt=BELT, line=.014)
+    ship.lift_bays = []
     outside(ship, hull.uv, regs)
     inside(ship)
+    for h in ship.lift_bays if fine() else ():
+        C.box_in(ship, HULL, h, .16)
     x, _, z = HULL.point(9.62, Q(9.62, -.42))
     F.door_button(ship, "door_entry", (x+.12, Y(9.62), -.50), (1, 0, 0), C.IVORY, .10)
     return C.finish(ship)

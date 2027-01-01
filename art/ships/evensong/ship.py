@@ -70,7 +70,8 @@ def outside(ship, uv, regs):
         C.leg(ship, f"gear_{n}", (sg*1.75, -9.46, -1.75), (sg*2.73, -9.46, GROUND), .42, .24, .1, (-.19*sg, -1, .23), wheels=2)
     for i, (x, y) in enumerate(((2.34, 7.74), (-2.34, 7.74), (2.34, -7.74), (-2.34, -7.74))):
         h = C.lift_engine(ship, HULL, i+1, x, y, -2.4, .36, uv, 1.2, length=.13)
-        C.belly_hole(ship, HULL, f"hatch_lift_{i+1}", *h, uv, "lift", .18, 105, 0, 1, outer=False, belly=BELLY)
+        C.belly_hole(ship, HULL, f"hatch_lift_{i+1}", *h, uv, "lift", .18, 150, 0, 1, outer=False, belly=BELLY)
+        ship.lift_bays.append(h)
         holes.append(h)
     C.main_engine(ship, 1, 0, Y(0), .7, 1.12, 2.4)
     step = (.55, 1.4, 3.4)[detail()]
@@ -281,11 +282,14 @@ def build():
     ship = Ship("evensong", "Calloway & Finch", LENGTH, GROUND, flies=("wings", "vtol"))
     ship.atlas, hull, regs = paint()
     ship.stair = C.airstair(ship, HULL, "door_entry", *DOOR, LOW, -.08, "lobby", hull.uv, 2, slope=37, inset=.14, seconds=5, belly=BELLY)
+    ship.lift_bays = []
     outside(ship, hull.uv, regs)
     C.set_soft(1)
     lower(ship)
     C.set_soft(2)
     upper(ship)
+    for h in ship.lift_bays if fine() else ():
+        C.box_in(ship, HULL, h, .18)
     x, _, z = HULL.point(26.15, HULL.q_at(26.15, -2.3))
     F.door_button(ship, "door_entry", (x-.10, Y(26.15), GROUND+1.62), (1, 0, 0), C.IVORY, .04)
     if fine():                                                       # the box hangs under the turn of the hull on two brass stays
