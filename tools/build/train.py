@@ -23,8 +23,8 @@ CLASH = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 
 
-def git(*args, check=True):
-    return subprocess.run(["git", *args], check=check, capture_output=True, encoding="utf-8", errors="replace")
+def git(*args, check=True, say=None):
+    return subprocess.run(["git", *args], check=check, input=say, capture_output=True, encoding="utf-8", errors="replace")
 
 
 def api(path, *args):
@@ -52,10 +52,45 @@ def version_at(commit):
     return int(found[1]) if found else 0
 
 
+class Broken(Exception):
+    """Git could not do its work, which says nothing about the pull request."""
+
+
+def bring(head):
+    """This clone lacks most files until something needs them. Git fetches what a merge needs by itself, but asks for the
+    files of the merge before too, which only exist here, and then gets nothing: "not our ref". So fetch them first:
+    what both sides changed, and what came or went, where git looks for renames."""
+    wanted = set()
+    for base in git("merge-base", "--all", "HEAD", head).stdout.split():
+        sides = []
+        for side in ("HEAD", head):
+            lines = git("diff", "--raw", "--no-renames", "--no-abbrev", base, side).stdout.splitlines()
+            sides.append({path: what.split() for what, _, path in (l.partition("\t") for l in lines)})
+        for side in sides:
+            for path, (_, _, old, new, how) in side.items():
+                if how != "M" or all(path in s for s in sides):
+                    wanted |= {old, new}
+    # Nothing but zeros stands for no file.
+    asked = "".join(f"{blob}\n" for blob in sorted(wanted) if blob.strip("0"))
+    here = subprocess.run(["git", "cat-file", "--batch-check"], input=asked, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"}, capture_output=True, encoding="utf-8").stdout
+    missing = "".join(l.split()[0] + "\n" for l in here.splitlines() if l.endswith(" missing"))
+    if missing:
+        git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", check=False, say=missing)
+
+
 def merge(number, head, title):
-    """Whether it merged. Nothing is left behind if not."""
+    """None if it merged, or the files that clash. Nothing is left behind then. Broken if git failed with no clash at all."""
     old, ours, theirs = (version_at(at) for at in (git("merge-base", "HEAD", head).stdout.strip(), "HEAD", head))
-    if git("merge", "--no-ff", "--no-edit", "-m", f"Merge #{number}: {title}", head, check=False).returncode == 0:
+    for _ in range(2):  # fetching can fail for a moment
+        bring(head)
+        done = git("merge", "--no-ff", "--no-edit", "-m", f"Merge #{number}: {title}", head, check=False)
+        clashes = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split("\n")[:-1]
+        if done.returncode == 0 or clashes:
+            break
+        print(f"#{number}: git failed without a clash:\n{done.stdout}{done.stderr}", flush=True)
+        git("merge", "--abort", check=False)
+        git("reset", "--hard", check=False)
+    if done.returncode == 0:
         # Two that chose the same number do not clash, but they are two versions.
         if ours == theirs != old:
             with open(VERSION, encoding="utf-8") as f:
@@ -63,8 +98,10 @@ def merge(number, head, title):
             with open(VERSION, "w", encoding="utf-8", newline="\n") as f:
                 f.write(NUMBER.sub(f"pub const PROTOCOL: u32 = {ours + 1};", text))
             git("commit", "--amend", "--no-edit", VERSION)
-        return True
-    if git("diff", "--name-only", "--diff-filter=U").stdout.split() == [VERSION]:
+        return None
+    if not clashes:
+        raise Broken
+    if clashes == [VERSION]:
         with open(VERSION, encoding="utf-8") as f:
             text = one_version(f.read())
         if text:
@@ -72,9 +109,10 @@ def merge(number, head, title):
                 f.write(text)
             git("add", VERSION)
             git("commit", "--no-edit")
-            return True
+            return None
+    print(f"#{number} clashes:\n{done.stdout}{done.stderr}", flush=True)
     git("merge", "--abort", check=False)
-    return False
+    return clashes
 
 
 def say(**outputs):
@@ -102,11 +140,17 @@ def join(only):
         # GitHub does not let a workflow change workflows.
         if git("diff", "--name-only", f"origin/main...refs/pull/{n}", "--", ".github/workflows").stdout.strip():
             give_back(n, "This changes the checks themselves, so somebody has to merge it by hand.")
-        elif merge(n, f"refs/pull/{n}", p["title"]):
-            taken.append(n)
         else:
-            files = " ".join(p["title"] for p in waiting if p["number"] in taken)
-            give_back(n, "This does not merge cleanly with `main`" + (f" and the changes landing beside it ({files})." if files else "."))
+            try:
+                clashes = merge(n, f"refs/pull/{n}", p["title"])
+            except Broken:
+                continue  # it keeps its label and comes along next time
+            if clashes is None:
+                taken.append(n)
+                continue
+            beside = ", ".join(f"#{t}" for t in taken)
+            shown = ", ".join(f"`{f}`" for f in clashes[:10]) + (f" and {len(clashes) - 10} more" if len(clashes) > 10 else "")
+            give_back(n, "This does not merge cleanly with `main`" + (f" and the changes landing beside it ({beside})" if beside else "") + f". Clashing: {shown}.")
     branch = f"train/{os.environ.get('GITHUB_RUN_ID', 'here')}"
     if taken:
         git("push", "origin", f"HEAD:refs/heads/{branch}")
