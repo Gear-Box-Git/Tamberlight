@@ -54,10 +54,10 @@ void vertex() {
 	float night = (1.0 - smoothstep(-0.12, 0.08, dot(normalize(out_from_planet), atmo_sun_direction))) * ground;
 	light = CUSTOM1.rgb * on * seen * through * mix(1.0, clamp(pow(dist / 2500.0, 0.8), 1.0, 25.0), night);
 	// The air glows only where there is some, and only round something far enough off to be seen as a whole.
-	light *= mix(1.0, mix(clamp(atmo_dust_sigma().g / 0.06, 0.0, 1.0) * smoothstep(4.0, 12.0, dist / large), 1.0, space), air);
-	// spread over a box, or over a soft patch of air
 	// From space the patches of air stand for all of it: single windows are too faint to add up.
 	float space = smoothstep(15000.0, 40000.0, dist) * ground;
+	light *= mix(1.0, mix(clamp(atmo_dust_sigma().g / 0.06, 0.0, 1.0) * smoothstep(4.0, 12.0, dist / large), 1.0, space), air);
+	// spread over a box, or over a soft patch of air
 	light *= air > 0.5 ? mix(haze * ground, 1.0, space) * mix(1.0, pow(max(dist / 20000.0, 1.0), 1.3), night) : 1.0 - space * crowded;
 	light /= air > 0.5 ? 6.2832 * blur.x * blur.y : max(4.0 * h.x * h.y, 1e-6);
 	half_size = h;
