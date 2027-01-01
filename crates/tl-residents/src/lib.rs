@@ -14,6 +14,7 @@ pub mod residents;
 pub mod setting;
 pub mod stage;
 pub mod story;
+pub mod ways;
 
 pub use cast::{Character, Deed, Line};
 pub use memory::Memories;

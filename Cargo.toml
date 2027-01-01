@@ -77,6 +77,10 @@ opt-level = 2
 [profile.dev.package."*"]
 opt-level = 2
 
+# Works out ways on foot through whole buildings.
+[profile.dev.package.tl-residents]
+opt-level = 2
+
 # Builds the ground while you play, far too slow without this.
 [profile.dev.package.tl-world]
 opt-level = 2

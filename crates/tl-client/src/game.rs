@@ -586,8 +586,21 @@ impl Game {
     }
 
     #[func]
-    fn story_poses(&self) -> Array<Transform3D> {
+    fn story_poses(&mut self) -> Array<Transform3D> {
+        self.tales.walk(&self.view, self.you);
         self.tales.poses(&self.view).into_iter().map(transform).collect()
+    }
+
+    /// For each of the last `story_scene`, in the same order: null, or for someone who walks about
+    /// [their building, where in it, facing, velocity, whether they stand where they belong].
+    #[func]
+    fn story_strolls(&self) -> VarArray {
+        let v3 = |v: DVec3| Vector3::new(v.x as f32, v.y as f32, v.z as f32);
+        let one = |s: Option<((DVec3, DQuat), crate::strolls::Shown, bool)>| match s {
+            Some((base, s, there)) => varray![transform(base), v3(s.at), s.yaw, v3(s.vel), there].to_variant(),
+            None => Variant::nil(),
+        };
+        self.tales.strolls(&self.view).into_iter().map(one).collect()
     }
 
     /// Marks the way to whoever begins this story. Empty for none.

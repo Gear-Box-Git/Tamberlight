@@ -5,7 +5,7 @@
 use crate::{mix, residents::Resident, stage::{Act, Busy, Near, Spot}, Population, Setting, Stages};
 use glam::DVec3;
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// A place for one resident to stand.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,6 +30,12 @@ struct Line {
 
 /// One person seen stands for this many who are there.
 const EACH: usize = 6;
+/// One spot in this many stays free, so that there is somewhere to walk to.
+const FREE: usize = 5;
+/// The chance, each minute of the town's, that somebody goes to see to something elsewhere in the building,
+/// and that they then go back: one in so many.
+const ERRAND: u64 = 20;
+const BACK: u64 = 10;
 
 /// `spots.ron`, in the order that both server and client number them.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -77,27 +83,41 @@ impl Crowd {
         self.iter().find(|(_, r)| *r == resident).map(|(s, _)| s)
     }
 
-    /// Lets those go who have left, and fills their places. Whoever is still there stays where they are.
-    /// `spots` are those of this building, which is number `which` of `of` built alike.
-    pub fn refresh(&mut self, setting: &Setting, awake: &Awake, spots: &[u16], which: u32, of: u32) {
+    /// Lets those go who have left the building, and fills their places. Whoever is due at another address
+    /// here walks over to it, and now and then somebody has an errand and changes places. `spots` are those of
+    /// this building, which is number `which` of `of` built alike.
+    pub fn refresh(&mut self, setting: &Setting, awake: &Awake, spots: &[u16], which: u32, of: u32, minute: u64) {
+        let address = |s: u16| setting.stands[usize::from(s)].address.as_str();
         let mut wanted: BTreeMap<&str, Vec<u16>> = BTreeMap::new();
         for s in spots {
-            wanted.entry(&setting.stands[usize::from(*s)].address).or_default().push(*s);
+            wanted.entry(address(*s)).or_default().push(*s);
         }
-        for (address, spots) in wanted {
-            let mine = |r: &u32| r % of == which;
-            let there: BTreeSet<u32> = awake.0.get(address).into_iter().flatten().copied().filter(mine).collect();
-            for s in &spots {
-                if self.0.get(s).is_some_and(|r| !there.contains(r)) {
-                    self.0.remove(s);
-                }
+        let mine = |r: &u32| r % of == which;
+        let due: BTreeMap<u32, &str> = wanted.keys().flat_map(|a| awake.0.get(*a).into_iter().flatten().copied().filter(mine).map(move |r| (r, *a))).collect();
+        self.0.retain(|_, r| due.contains_key(r));
+        let count = |crowd: &Self, a: &str| crowd.0.keys().filter(|s| address(**s) == a).count();
+        // Their time at one address is over and they are due at the next.
+        for (spot, who) in self.0.clone() {
+            let (to, roll) = (due[&who], mix(u64::from(who) ^ mix(minute)));
+            let away = address(spot) != to;
+            let goes = roll.is_multiple_of(if away { BACK } else { ERRAND });
+            if !goes {
+                continue;
             }
-            let seen: Vec<u32> = spots.iter().filter_map(|s| self.0.get(s).copied()).collect();
-            let most = there.len().div_ceil(EACH).min(spots.len());
-            let mut next: Vec<u32> = there.into_iter().filter(|r| !seen.contains(r)).collect();
+            // Half of the errands are where they work, and half anywhere.
+            let free: Vec<u16> = spots.iter().copied().filter(|s| !self.0.contains_key(s) && ((!away && roll >> 8 & 1 == 0) || address(*s) == to)).collect();
+            if let Some(next) = free.get((roll >> 16) as usize % free.len().max(1)) {
+                self.0.remove(&spot);
+                self.0.insert(*next, who);
+            }
+        }
+        for (a, all) in wanted {
+            let here = due.iter().filter(|(_, to)| **to == a).map(|(r, _)| *r);
+            let most = here.clone().count().div_ceil(EACH).min((all.len() - all.len() / FREE).max(1));
+            let mut next: Vec<u32> = here.filter(|r| self.spot_of(*r).is_none()).collect();
             next.sort_by_key(|r| mix(u64::from(*r)));
-            let free: Vec<u16> = spots.iter().copied().filter(|s| !self.0.contains_key(s)).collect();
-            let coming = most.saturating_sub(seen.len());
+            let free: Vec<u16> = all.into_iter().filter(|s| !self.0.contains_key(s)).collect();
+            let coming = most.saturating_sub(count(self, a));
             self.0.extend(free.into_iter().zip(next).take(coming));
         }
     }

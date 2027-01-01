@@ -2,7 +2,9 @@
 // client/assets/character, `dye` colours their clothes), and where they are when no story needs them.
 // `corrin_hangar` stands in for the inside of Corrin Ring until that is built.
 // `busy` is what they do with themselves while nobody talks to them (see stage.rs); without it they just wait.
-// Someone without a home is only met in a story.
+// Someone without a home is only met in a story. `evening` is where they are once their shift is over
+// (`shift` in data/characters, by the towns' clock): in the same building, within a walk. The example `evenings` of
+// tl-residents finds free places.
 #![enable(implicit_some)]
 {
     // Corrin Ring
@@ -20,15 +22,15 @@
     "samir": (body: "m", wear: "work", dye: "#5E8F74", busy: Drink, home: (near: Place("vantry"), at: (68.2, 0.3, 7.6), yaw: 180.0)),
     "pilar": (body: "f", wear: "work", dye: "#DCE6E2"),
     "oda": (body: "f2", wear: "work", dye: "#A83232", home: (near: Place("vantry"), at: (47.0, 0.3, 2.12), yaw: 0.0)),
-    "sefa": (body: "f", wear: "work", dye: "#4E6A86", busy: Read, home: (near: Place("vantry"), at: (49.2, 0.3, 1.2), yaw: 0.0)),
+    "sefa": (body: "f", wear: "work", dye: "#4E6A86", busy: Read, home: (near: Place("vantry"), at: (49.2, 0.3, 1.2), yaw: 0.0), evening: (near: Place("vantry"), at: (47.25, 0.3, 0.25), yaw: 0.0)),
     "ines": (body: "f2", wear: "work", dye: "#5A6672"),
-    "maeve": (body: "f2", wear: "work", dye: "#4A4F43", busy: Read, home: (near: Place("vantry"), at: (78.5, 0.3, 1.0), yaw: 0.0)),
+    "maeve": (body: "f2", wear: "work", dye: "#4A4F43", busy: Read, home: (near: Place("vantry"), at: (78.5, 0.3, 1.0), yaw: 0.0), evening: (near: Place("vantry"), at: (58.0, 0.3, 0.75), yaw: -72.0)),
     "bram": (body: "m2", wear: "dray", dye: "#3E5C86", busy: Drink, home: (near: Place("vantry"), at: (40.5, 0.3, 1.2), yaw: 90.0)),
     "sabine": (body: "f2", wear: "work", dye: "#2F6B4F", home: (near: Place("vantry"), at: (60.0, 0.3, -1.2), yaw: 180.0)),
     "solveig": (body: "f", wear: "work", dye: "#CFE0EA", busy: Read, home: (near: Place("vantry"), at: (82.5, 0.3, -1.2), yaw: 180.0)),
-    "anselm": (body: "m2", wear: "work", dye: "#7A5636", home: (near: Place("vantry"), at: (65.0, 0.3, 1.0), yaw: 0.0)),
-    "winifred": (body: "f2", wear: "work", dye: "#3F6B45", busy: Read, home: (near: Place("vantry"), at: (71.5, 0.3, -1.2), yaw: 180.0)),
-    "lio": (body: "m", wear: "work", dye: "#2E7A4E", busy: Drink, home: (near: Place("vantry"), at: (86.5, 0.3, 1.0), yaw: 90.0)),
+    "anselm": (body: "m2", wear: "work", dye: "#7A5636", home: (near: Place("vantry"), at: (65.0, 0.3, 1.0), yaw: 0.0), evening: (near: Place("vantry"), at: (59.5, 0.3, 0.25), yaw: 108.0)),
+    "winifred": (body: "f2", wear: "work", dye: "#3F6B45", busy: Read, home: (near: Place("vantry"), at: (71.5, 0.3, -1.2), yaw: 180.0), evening: (near: Place("vantry"), at: (45.5, 0.3, -0.75), yaw: 82.0)),
+    "lio": (body: "m", wear: "work", dye: "#2E7A4E", busy: Drink, home: (near: Place("vantry"), at: (86.5, 0.3, 1.0), yaw: 90.0), evening: (near: Place("vantry"), at: (43.75, 0.3, -1.0), yaw: -98.0)),
     // The race office is where Vex waits for somebody to beat.
     "vex": (body: "m", wear: "work", dye: "#8A6A45", home: (near: Place("vantry"), at: (24.2, 0.0, -14.6), yaw: 60.0)),
     // Everybody else

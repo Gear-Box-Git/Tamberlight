@@ -223,7 +223,7 @@ impl Hall {
             self.crowd = Crowd::default();
         }
         let before = self.crowd.clone();
-        self.crowd.refresh(setting, awake, &self.spots, self.which, self.of);
+        self.crowd.refresh(setting, awake, &self.spots, self.which, self.of, minute);
         self.seen.extend(self.crowd.iter().map(|(s, r)| (r, s)));
         if self.minute.is_none() || before != self.crowd {
             *versions += 1;

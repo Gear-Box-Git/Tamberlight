@@ -167,7 +167,11 @@ impl Tales {
     /// Somebody's place in front of this player, if they are there at all.
     fn beside(&self, world: &World, tick: Tick, v: &Visitor, whom: &str) -> bool {
         let there = self.cast(v.who).into_iter().find(|(w, _)| *w == whom);
-        v.aboard.is_none() && there.is_some_and(|(_, spot)| away(world, tick, &v.feet, spot) < TALK)
+        // They may be on their way from work to where they spend the evening, so both will do. The player is
+        // shown where they are.
+        let usual = self.stages.looks.get(whom).filter(|l| there.is_some_and(|(_, spot)| l.home.as_ref() == Some(spot)));
+        let spots = there.map(|(_, spot)| spot).into_iter().chain(usual.and_then(|l| l.evening.as_ref()));
+        v.aboard.is_none() && spots.into_iter().any(|spot| away(world, tick, &v.feet, spot) < TALK)
     }
 
     /// Also after a short loss of the connection, so a race goes on.
