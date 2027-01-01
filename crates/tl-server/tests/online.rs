@@ -124,7 +124,7 @@ impl Player {
     /// Other pilots show only through their windscreens from near by, and the ships drift apart.
     fn sees_what_it_must(&self) {
         let people = self.known.values().filter(|person| **person).count();
-        assert_eq!(self.known.len() - people, 10, "four ships, four hangars, the hub and the arrivals hall: {:?}", self.known);
+        assert_eq!(self.known.len() - people, 11, "four ships, four hangars, and the hub, the wheel and the arrivals hall: {:?}", self.known);
         assert!((1..=4).contains(&people), "themselves and perhaps the others: {:?}", self.known);
     }
 

@@ -198,7 +198,7 @@ pub fn ways_in() -> Vec<Pose> {
 }
 
 fn for_people(spawn: &str) -> bool {
-    !["ship_", "pad_", "crate", "npc_", "queue", "hangar_origin"].iter().any(|p| spawn.starts_with(p))
+    !["ship_", "pad_", "crate", "npc_", "queue", "hangar_origin", "rim_floor"].iter().any(|p| spawn.starts_with(p))
 }
 
 /// Standing at a builder's mark, or in front of something to use and facing it.
