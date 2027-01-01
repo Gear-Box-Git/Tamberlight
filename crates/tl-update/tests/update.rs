@@ -485,16 +485,16 @@ fn only_one_at_a_time_and_never_under_a_running_game() {
     drop(held);
     #[cfg(target_os = "linux")]
     {
-        // A real program, so that it can run.
+        // A real program, so that it can run. Not one of the small tools: on newer systems those are all one
+        // program, which does not work under another name.
         let game = s.folder.0.join("game-9");
         fs::create_dir(&game).unwrap();
-        fs::copy("/bin/sleep", game.join("Game.exe")).unwrap();
+        fs::copy("/bin/bash", game.join("Game.exe")).unwrap();
         fs::write(game.join("version.txt"), "9").unwrap();
         s.server.release("test-9", true, &game, None);
         s.go().unwrap();
-        // On newer systems one program is all the small tools, and goes by the name it is called with.
-        use std::os::unix::process::CommandExt;
-        let mut running = std::process::Command::new(s.home.program().unwrap()).arg0("sleep").arg("60").spawn().unwrap();
+        let waits = ["-c", "read -r line"];
+        let mut running = std::process::Command::new(s.home.program().unwrap()).args(waits).stdin(std::process::Stdio::piped()).spawn().unwrap();
         let two = s.release(10);
         assert!(running.try_wait().unwrap().is_none(), "the stand-in for the game did not run");
         assert_eq!(s.go().unwrap_err(), Error::Busy);
