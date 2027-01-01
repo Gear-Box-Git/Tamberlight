@@ -10,7 +10,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, bake, rail, rooms
+from ..kits.harrow import KIT, OLD, YEL, beacon, bake, name_board, rail, rooms
 from ..kits.station import KIT as STATION
 
 F, G = 1.2, 5.2
@@ -56,7 +56,7 @@ def house(p):
     for x in (-22.6, -17.4):
         trim.box("steel_dark", (0.12, 1.6, 0.12), (x, G + 1.0, 10.0), bevel=0)
     trim.text("yellow", "HARROW", 0.8, (-20, G + 0.95, 10.165), depth=0.03, color=YEL, track=0.35)
-    trim.text("yellow", "REFINERY", 0.4, (-14, F + 3.05, 6.2), depth=0.02, color=YEL, track=0.25)
+    name_board(trim, "REFINERY", 0.4, (-14, F + 3.24, 6), track=0.25)
     p.own_mesh("house_trim", trim)
 
 
@@ -172,7 +172,7 @@ def pier(p):
     for s in (-1, 1):
         head.box("yellow", (1.0, 0.8, 0.8), (end + 0.7, G - 0.6, s * 1.5), color=YEL)
         head.box("rubber", (0.3, 1.4, 0.9), (end + 1.3, G - 0.6, s * 1.5), bevel=0.1)
-        head.sphere("lamp_red", 0.16, (end, G + 1.3, s * 2), seg=8, rings=4)
+        beacon(head, (end, G + 1.34, s * 2), 0.13)
     # hoist: guide mast, winch and wheel
     top = G + 4.2
     for x in (hoist - 1.6, hoist + 1.6):
@@ -224,7 +224,7 @@ def pier(p):
 
 
 def works(p):
-    """The big shapes behind: scaffold blocks, chimneys, heat wall, tanks. Nobody walks here."""
+    """The big shapes behind: scaffold blocks, chimneys, heat wall, tanks. Few walk here."""
     k = ("tank", "pipes", "cabin", "drums")
     rows = [(-18.2, [(-40, 5), (-32, 4), (-24, 3), (-16, 3)]), (-26.4, [(-40, 7), (-32, 7), (-24, 5), (-16, 6), (-8, 6), (0, 3), (8, 3), (16, 2)])]
     block = []
@@ -257,6 +257,16 @@ def works(p):
         m.tube("rubber", catenary(a, b, 3.0, 14), 0.05, seg=5)
     p.own_mesh("flue_main", m)
     p.put("hx_conveyor", (-40, 0, 3.6))
+    lamps = Mesh()  # work lamps for whoever walks round the back
+    for x, z, way in ((11, -18.2, 1), (27.5, -18.2, 1), (39, -18.2, 1), (-22, -14.1, 1), (56.5, -6.5, -1)):
+        if z != -18.2:  # the others hang from the posts of the flue
+            lamps.beam("yellow", (x, 0, z), (x, 5.9, z), 0.16, color=YEL)
+            lamps.collide((0.2, 5.9, 0.2), (x, 2.95, z))
+        lamps.beam("steel_dark", (x, 5.7, z), (x, 6.0, z + way * 1.1), 0.08)
+        lamps.box("steel_dark", (0.9, 0.12, 0.4), (x, 6.0, z + way * 1.2), bevel=0.02)
+        lamps.box("lamp_warm", (0.8, 0.02, 0.32), (x, 5.93, z + way * 1.2), bevel=0)
+        p.light((x, 5.7, z + way * 1.2), WARM, 9.0, 17, far=140)
+    p.own_mesh("back_lamps", lamps)
     p.light((28, 14, -26), "#FF3A1C", 4.0, 30, far=600)
     for x, y, z in ((-30, 16, -13), (-18, 13, -13), (-40, 28, -13)):
         p.light((x, y, z), WARM, 4.0, 14, far=400)

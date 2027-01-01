@@ -30,6 +30,17 @@ pub struct KindSpec {
     pub back: i64,
 }
 
+/// When someone stands there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum When {
+    #[default]
+    Always,
+    /// While the area's threat is at this level or above.
+    From(tl_law::Level),
+    /// Once an outlaw has been about for as long as help takes to arrive.
+    SentFor,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
@@ -37,6 +48,11 @@ pub struct Group {
     pub place: String,
     #[serde(default)]
     pub spots: Vec<String>,
+    /// More places to stand, in the place's own axes: x, y, z and degrees to turn.
+    #[serde(default)]
+    pub at: Vec<(f64, f64, f64, f64)>,
+    #[serde(default)]
+    pub when: When,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -97,6 +113,8 @@ pub struct FightData {
     /// What is sold at a point of this name, wherever there is one.
     pub counters: BTreeMap<String, Vec<Ware>>,
     pub dressing_price: i64,
+    /// Taking away every scar that injuries left.
+    pub scar_price: i64,
     pub ammo_price: f64,
     /// One medical supply, and how many a ship's sick bay holds.
     pub supply_price: i64,

@@ -5,14 +5,18 @@ extends RefCounted
 ## To add one, add a row: "title", "about" (what it is), "asks" (what the server does, in order; see
 ## `TestAsk` in crates/tl-core/src/test.rs) and "then" (what to do once there). `needs` is a
 ## `--preview` name, and `file` a script that comes with the feature. Until both are there, the row
-## says that it is not in this version yet.
+## says that it is not in this version yet. A row with crates asks for a ship that holds them, because a first ship may not.
 
 const ALL: Array[Dictionary] = [
 	{"title": "Your first day", "about": "The arrivals hall at Corrin, where a new player chooses a job and the small ship that comes with it.", "asks": [["mend"], ["empty"], ["begin"]],
 		"then": "Choose a job, then follow the guide to your ship. Start this again to try another one."},
 	{"title": "First delivery", "about": "The courier's first job, from your flat and in the ship you have.", "asks": [["ship", "pad/5/0"], ["foot", "corrin_hangar/flat_1"]],
 		"then": "Take the job at the board in your hangar, then follow the guide. Begin a new test world to do it a second time."},
-	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
+	{"title": "Clothes", "about": "At the outfitter in Vantry with 50,000 credits.", "asks": [["mend"], ["money", 50000], ["foot", "vantry/term_outfitter"]],
+		"then": "Take your helmet off, then look at the clothes on the counter. Try things on, pick colours, buy and wear. Your clothes in the menu changes them anywhere. Corrin Ring's outfitter sells other things."},
+	{"title": "Scars and the clinic", "about": "At the clinic in Vantry with two scars and 50,000 credits.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["scar"], ["scar"], ["foot", "vantry/term_clinic"]],
+		"then": "Take your helmet off and look at your face from outside. Buy the scar treatment at the counter, and the scars are gone. In play, a bad head wound leaves one."},
+	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["model", "tern"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
 		"then": "Call the tower, then land on the pad it gives you."},
 	{"title": "Calling your ship", "about": "In a hangar at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hangar/term_ship"]],
 		"then": "Use the ship desk to have her brought here, then watch her back in through the hangar door."},
@@ -25,19 +29,19 @@ const ALL: Array[Dictionary] = [
 	{"title": "A long burn", "about": "Outside Corrin Ring with full tanks.", "asks": [["mend"], ["ship", "flight/near"]],
 		"then": "Open the map, set a course for Oru, open the heat panels and line up."},
 	{"title": "Trading", "about": "At Vantry's port desk with 50,000 credits and six crates of lampglass in the hold.", "needs": "trade",
-		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "lampglass", 6], ["money", 50000], ["foot", "vantry/term_port"]],
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "lampglass", 6], ["money", 50000], ["foot", "vantry/term_port"]],
 		"then": "Use the desk to sell the crates, buy something else, refine or order."},
 	{"title": "Contracts", "about": "At Vantry's job board with money to post one.", "needs": "trade",
 		"asks": [["ship", "pad/7/0"], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
 		"then": "Take work from the board, or post a contract of your own."},
 	{"title": "Helping a town", "about": "Vantry is out of medicine and asks everybody for four tonnes. You have four aboard.", "needs": "life",
-		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "cold_medicine_tonne", 4], ["event", "relief"], ["foot", "vantry/term_port"]],
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "cold_medicine_tonne", 4], ["event", "relief"], ["foot", "vantry/term_port"]],
 		"then": "Listen, then read News on your wrist device. Sell the medicine at the desk and the town thanks you within ten seconds. Or sell nothing and start this again: then it has half a minute left, and ends badly."},
 	{"title": "A market evening", "about": "Vantry has too much of something and wants it carried off.", "needs": "life",
 		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["money", 50000], ["event", "market_evening"], ["foot", "vantry/term_port"]],
 		"then": "News on your wrist device says what to buy and how much. Buy it at the desk. Selling it back takes it off the count again."},
 	{"title": "A strike", "about": "Vantry has put down its tools and wants tea and coffee before it talks.", "needs": "life",
-		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "tea_and_coffee_tonne", 4], ["event", "strike"], ["foot", "vantry/term_port"]],
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "tea_and_coffee_tonne", 4], ["event", "strike"], ["foot", "vantry/term_port"]],
 		"then": "Sell the tea at the desk, then ask people in the street what they think."},
 	{"title": "Mining", "about": "In the cutting beside Vantry's pad 2.", "needs": "trade", "file": "res://boot/tool_choice.gd",
 		"asks": [["ship", "pad/7/1"], ["foot", "vantry/seam_1"]],
@@ -45,6 +49,12 @@ const ALL: Array[Dictionary] = [
 	{"title": "Outposts", "about": "The gate of Rimwatch, a fort in Oru's canyon.", "needs": "outposts",
 		"asks": [["ship", "ostrell_canyon_fort"], ["foot", "ostrell_canyon_fort"]],
 		"then": "Walk round it. The other outposts are listed by moon in this menu."},
+	{"title": "First Landing", "about": "The ruins of the first people's camp on Oru, beside your ship.", "needs": "outposts",
+		"asks": [["ship", "first_landing"], ["foot", "first_landing"]],
+		"then": "Walk from the pad into each wing of the old lander."},
+	{"title": "The wreck of the Patience", "about": "In the open hangar of the dead carrier, with your ship on its deck.", "needs": "outposts",
+		"asks": [["ship", "the_patience"], ["foot", "the_patience"]],
+		"then": "Climb the ladders up to the bridge, then fly out through the hangar door."},
 	{"title": "Ship combat", "about": "Ten kilometres from a raiders' lair, whole and loaded.", "needs": "combat", "asks": [["mend"], ["ship", "flight/raiders"]],
 		"then": "Fly at Cutter's Shelf, straight ahead. They show themselves within a few seconds."},
 	{"title": "A gunfight on foot", "about": "In armour at the mouth of the gorge beside Vantry, with a rifle, a pistol and grenades. Four robbers camp behind the scrap ahead.", "needs": "fight",
@@ -61,6 +71,18 @@ const ALL: Array[Dictionary] = [
 		"then": "Shells drop as they fly, so aim above them: the marks under the crosshair show how much. They burst behind cover, so shoot past what the robbers hide behind."},
 	{"title": "Foot combat and the law", "about": "In the street at Vantry, with guards, townsfolk and a clinic.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"]],
 		"then": "T takes out a gun. Shoot at somebody and see who minds. Start this again to be healed, let out and forgiven."},
+	{"title": "Stopped by a guard", "about": "In the street at Vantry. A guard has seen something you should not have.", "needs": "fight",
+		"asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"], ["law", "Stopped"]],
+		"then": "Pay, talk your way out, let them search or run for it: 1 to 4. Talking works about one time in three here, and running makes every guard come after you."},
+	{"title": "Wanted for murder", "about": "In the hangar at Corrin with a price on your head, and guards on their way up.", "needs": "fight",
+		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["money", 50000], ["foot", "corrin_hangar/hangar"], ["law", "Wanted"]],
+		"then": "Two guards step out of the lift within a minute. Fight, hide, give yourself up and go to the mine, or pay the fine on your Law page."},
+	{"title": "On shift as a marshal", "about": "A captain's badge, and a killing reported 60 metres up the street at Vantry.", "needs": "fight",
+		"asks": [["mend"], ["foot", "vantry/npc_street_1"], ["law", "Marshal"]],
+		"then": "Follow the mark to the call. The Law page on your wrist shows your rank and who is wanted. Stopping people takes other players, so that part cannot be tried alone."},
+	{"title": "A town in Lockdown", "about": "Vantry after a day of killings: heavy guards, more patrols and a tax of 10%.", "needs": "fight",
+		"asks": [["mend"], ["money", 50000], ["foot", "vantry/term_port"], ["law", "Lockdown"]],
+		"then": "Walk the port and the street. Look at the prices at the port desk, and at how many guards there are now. Start anything else here and it is calm again."},
 	{"title": "The prison mine", "about": "Your first day of a sentence in the mine under Hale.", "needs": "fight",
 		"asks": [["mend"], ["jail", "cell_1"]],
 		"then": "Dig ore at a seam south of the street, then weigh it in at the gate in the hall. Mending and cooking take time off too. Start anything else in this menu and you are free."},
@@ -71,10 +93,10 @@ const ALL: Array[Dictionary] = [
 		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["foot", "corrin_hangar/term_guns"]],
 		"then": "Press I. Drag things between yourself, your backpack, the locker and the ground, or press one to choose. 1 and 2 take out your guns. Walk away from the locker and press I again: only what is near you shows."},
 	{"title": "Crafting", "about": "At Vantry's port with money and crates.", "needs": "craft",
-		"asks": [["empty"], ["ship", "pad/7/0"], ["crates", "ondra_gas", 3], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
+		"asks": [["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "ondra_gas", 3], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
 		"then": "Open the workshop from the job board, empty the crates into it and cook resin."},
 	{"title": "Building a base", "about": "On Oru's salt flat, with your ship beside you and money to claim land.", "needs": "bases",
-		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
+		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["model", "tern"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
 		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store. Fly off afterwards: Fly there in the same menu sets a course home, and the landing key takes you down beside it."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
 		"then": "On your slate's Map page choose Full map and plot a crossing. Then line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
@@ -174,8 +196,10 @@ static func ask(a: Array) -> Dictionary:
 		"model": value = {"type": "Ship", "model": a[1]}
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
+		"scar": value = "Scar"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
+		"law": value = {"type": "Law", "value": a[1]}
 		"upright": value = "Upright"
 		"empty": value = "EmptyHold"
 		"money": value = {"type": "Money", "amount": a[1]}

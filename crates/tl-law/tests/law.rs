@@ -461,7 +461,7 @@ fn escaping_makes_you_wanted_and_cannot_be_bought_off() {
     assert!(b.is_outlaw(p(1)));
     assert_eq!(b.pay(p(1)), Err(LawError::NotWanted));
     let a = b.arrest(p(2), p(1), true, Relation::Strangers, "hale", 6 * MINUTE).unwrap();
-    assert_eq!((a.sentence, a.reward), (25 * MINUTE, 0));
+    assert_eq!((a.sentence, a.reward), (25 * MINUTE, 600), "the prison pays to have them back");
     // Walking out after your time is up is no crime.
     pr.admit(p(3), 5 * MINUTE, 0);
     pr.escape(p(3), &mut b, "hale", 5 * MINUTE).unwrap();

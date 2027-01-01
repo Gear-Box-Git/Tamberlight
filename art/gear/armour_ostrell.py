@@ -289,8 +289,12 @@ def legs(w):
             # Plate above the knee.
             if n:
                 slab(k, thigh, cut(0.68, 0.88, -46, 46, 0.2), GREY, 3, 0.009, thick, 0.002)
-        with k.on("shin", s):
+        with k.on("knee", s):
             slab(k, shin, [(-0.115, -34, 34), (-0.06, -52, 52), (0.055, -52, 52), (0.115, -30, 30)], GREY, 2 if n < 2 else 3, 0.014, thick + 0.003, 0.002, ridge=0.008)
+            if n == 2:
+                for a in (72, -72):  # knee wings
+                    slab(k, shin, [(-0.075, *sorted((a - 14, a + 14))), (0.03, *sorted((a - 18, a + 18))), (0.085, *sorted((a - 8, a + 8)))], GREY, 1, 0.012, 0.014, 0.002)
+        with k.on("shin", s):
             k.band(shin, (0.02, 0.055), DARK, 0.003, 0.003, (50, 310))
             low = (0.50, 0.70, 0.735)[n]
             wide = (34, 50, 62)[n]
@@ -302,8 +306,6 @@ def legs(w):
                     hexbolt(k, shin, 0.235, wide * a, 0.0085 + thick)
             if n == 2:
                 slab(k, shin, cut(0.18, 0.62, 132, 228, 0.18), GREY, 2, 0.008, thick, 0.002)
-                for a in (72, -72):  # knee wings
-                    slab(k, shin, [(-0.075, *sorted((a - 14, a + 14))), (0.03, *sorted((a - 18, a + 18))), (0.085, *sorted((a - 8, a + 8)))], GREY, 1, 0.012, 0.014, 0.002)
     return k.export("armour")
 
 
@@ -579,9 +581,10 @@ def bulwark_legs():
             # Strut from the hip motor to the knee motor.
             beam(k, (s * 0.244, 0, 0.880), (s * kx, 0.008, 0.545), 0.032, 0.058)
             ram(k, (s * 0.244, 0.050, 0.860), (s * kx, 0.056, 0.560), 0.012)
+        with k.on("knee", s):
+            slab(k, shin, [(-0.150, -30, 36), (-0.07, -48, 58), (0.07, -48, 58), (0.13, -30, 36)], GREY, 3, 0.022, 0.028, 0.004, ridge=0.008)
         with k.on("shin", s):
             motor(k, (s * kx, knee.y, knee.z), 0.056, 0.046, s)
-            slab(k, shin, [(-0.150, -30, 36), (-0.07, -48, 58), (0.07, -48, 58), (0.13, -30, 36)], GREY, 3, 0.022, 0.028, 0.004, ridge=0.008)
             slab(k, shin, [(0.17, -46, 56), (0.24, -56, 70), (0.66, -56, 70), (0.76, -40, 50)], GREY, 3, 0.014, 0.030, 0.004, ridge=0.006)
             slab(k, shin, cut(0.18, 0.74, 130, 230, 0.16), GREY, 2, 0.012, 0.026, 0.003)
             k.band(shin, (0.18, 0.74), RUBBER, 0.004, 0.006, steps=24)

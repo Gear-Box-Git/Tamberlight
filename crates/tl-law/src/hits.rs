@@ -29,6 +29,8 @@ pub struct Standing {
     pub at_war: bool,
     /// Duel, race or training both agreed to.
     pub agreed: bool,
+    /// A marshal on shift against someone with a sentence to serve. They may be brought down, not killed.
+    pub on_duty: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,7 +58,7 @@ pub struct HitLog {
 
 impl HitLog {
     pub fn hit(&mut self, by: AccountId, on: AccountId, damage: Damage, standing: Standing, now: Time) -> Verdict {
-        if by == on || standing.victim_is_outlaw || standing.at_war || standing.agreed {
+        if by == on || standing.victim_is_outlaw || standing.at_war || standing.agreed || (standing.on_duty && damage != Damage::Kill) {
             return Verdict::Allowed;
         }
         // Shooting back at someone charged with attacking you is self-defence.

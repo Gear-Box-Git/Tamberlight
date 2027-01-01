@@ -3,12 +3,18 @@
 class_name GearStage
 extends SubViewportContainer
 
+## Each: which way it is turned, how bright, its colour, and whether it throws shadows.
+const LAMPS := [[Vector3(-38, 35, 0), 1.7, "fff1de", true], [Vector3(-15, -120, 0), 0.8, "cfe2ff", false], [Vector3(-20, 170, 0), 0.6, "ffffff", false]]
 ## Suit parts the armour takes the place of.
 const UNDER := ["plates", "pack", "helmet", "visor"]
 
+## What the player made of themselves in the character creator, so that they see their own face here.
+static var own_look := {}
 var view: SubViewport
 var turntable: Node3D
 var camera: Camera3D
+var _lamps: Array[DirectionalLight3D] = []
+var _looks := {} ## the one shown now
 var _yaw := 0.0
 var push := 0.0 ## how far a right stick is pushed
 var _shown := []
@@ -52,13 +58,14 @@ func _init() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = sky
 	view.add_child(world)
-	for lamp: Array in [[Vector3(-38, 35, 0), 1.7, "fff1de", true], [Vector3(-15, -120, 0), 0.8, "cfe2ff", false], [Vector3(-20, 170, 0), 0.6, "ffffff", false]]:
+	for lamp: Array in LAMPS:
 		var l := DirectionalLight3D.new()
 		l.rotation_degrees = lamp[0]
 		l.light_energy = lamp[1]
 		l.light_color = Color(lamp[2] as String)
 		l.shadow_enabled = lamp[3]
 		view.add_child(l)
+		_lamps.append(l)
 	turntable = Node3D.new()
 	view.add_child(turntable)
 	camera = Camera3D.new()
@@ -68,12 +75,16 @@ func _init() -> void:
 
 ## `worn` lists `{id, sides}`, as the server does. Only the pieces that changed are taken off and put on.
 func show_person(body: String, worn: Array, paint: Array[Color] = [], number := -1) -> void:
-	if _person == null or _shown != ["person", body]:
+	if _person == null or _shown != ["person", body] or _looks != own_look:
 		_empty()
 		_shown = ["person", body]
 		_person = (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate()
 		turntable.add_child(_person)
 		_add_body(body)
+		_looks = own_look.duplicate(true)
+		if own_look.get("body") == body:
+			PersonLook.wear(_under, own_look)
+			PersonFigure.wear(_skeleton(), own_look.get("figure", {}))
 		_yaw = deg_to_rad(155)
 		camera.fov = 26
 		camera.position = Vector3(0, 0.95, 4.7)
@@ -90,7 +101,9 @@ func show_person(body: String, worn: Array, paint: Array[Color] = [], number := 
 	SuitLook.dress(_under, now["skin"][0] if now.has("skin") else "dray")
 	_see(_person, ["suit_pressure", "gloves", "ring_neck"], now.has("pressure"))
 	_see(_under, ["suit_skin", "skin_hands"], not now.has("pressure"))
-	_see(_under, ["hair"], not now.has("helmet"))
+	for m: MeshInstance3D in _under.get_children():
+		if String(m.name).begins_with("hair") or m.get_meta(&"kind", "") == "hair":
+			m.visible = not now.has("helmet")
 	_see(_person, UNDER, false)
 	# The pressure suit has no feet of its own.
 	_see(_person, ["boots"], now.has("pressure") and not now.has("boots"))

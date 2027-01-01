@@ -53,6 +53,9 @@ const WICK_COLD := Color("a8a69e")
 const WICK_LIT := Color("facb95")
 const SETTLE := 10                               # looks round before rooms out of sight go dark
 const STAND_IN_LAYER := 1 << 20                  # plain boxes only the reflections see. No camera looks at it
+const FILL_LAYER := 1 << 21                      # lights only the reflections see
+const REAL_ROOMS := INSIDE_LAYER | FILL_LAYER    # what a probe looks at once the ship rests
+const FILL := 1.4                                # a probe's picture has no soft light of its own, so mirrors came out far darker than the room
 const SHADE_MOST := 0.95                         # how dark the ground gets under the middle of a hull
 const SHADE_DEPTH := 3.0                         # metres below the wheels where the patch ends, give or take
 const SHADE_OVER := 0.25                         # and how far above them it starts
@@ -472,7 +475,7 @@ func set_lamp_shadows(inside: int, outside: int) -> void:
 	var hull: Array[int] = []
 	for i in _lamps.size():
 		var l := _lamps[i]
-		if l.light_cull_mask != INSIDE_LAYER:
+		if l.light_cull_mask & INSIDE_LAYER == 0:
 			if data.lamps[i].group == BLINKING:  # each blink would draw its shadow anew
 				_shadow(l, false)
 			else:
@@ -539,6 +542,14 @@ func _place_panels() -> void:
 		_show_lamp(i)
 
 
+## The rooms' lamps light people and ships that are not aboard too: for a wreck, which is a place and not a ship.
+func light_everyone() -> void:
+	for l: Light3D in find_children("*", "Light3D", true, false):
+		if l.light_cull_mask & INSIDE_LAYER != 0:
+			l.light_cull_mask |= OUTSIDE_LAYER | DETAIL_LAYER | OWN_HULL_LAYER
+			l.shadow_caster_mask |= OUTSIDE_LAYER | DETAIL_LAYER
+
+
 ## Put a person or thing on the rooms' lamps when it comes aboard, and back when it leaves.
 static func light_inside(node: Node, aboard: bool) -> void:
 	var all := node.find_children("*", "GeometryInstance3D", true, false)
@@ -587,6 +598,8 @@ func _soften() -> void:
 	for p in all:
 		var left := lerpf(DARK_SOFT, 1.0, _still_lit(p.position.z) if on else 0.0)
 		p.ambient_color_energy = p.get_meta(&"soft") * left
+		if p.has_node(^"Fill"):
+			(p.get_node(^"Fill") as Light3D).light_energy = p.ambient_color_energy * FILL
 
 
 ## The rod of a Wick drive: 0 plain grey glass, 1 as bright as it gets. Ships without one ignore it.
@@ -628,8 +641,8 @@ func _look_round() -> void:
 	if _aboard:
 		_light_reflections()
 		_still = mini(_still + 1, STILL)
-		if _still == STILL and _all_rooms and _all_rooms.cull_mask != INSIDE_LAYER:
-			_reflect(INSIDE_LAYER)
+		if _still == STILL and _all_rooms and _all_rooms.cull_mask != REAL_ROOMS:
+			_reflect(REAL_ROOMS)
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera and _aboard:
 		_looks += 1
@@ -821,6 +834,8 @@ func _place_probes() -> void:
 			if data.room_at(data.seat("pilot").get("pos", Vector3.INF)) == r.name:
 				_probes[-1].ambient_color_energy = COCKPIT_SOFT * _softer()
 			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
+			if RenderingServer.get_current_rendering_method() == "forward_plus":      # the others light a thing with eight lamps at most
+				_probes[-1].add_child(_fill(r.max - r.min))
 		for p in _probes:
 			p.set_meta(&"soft", p.ambient_color_energy)
 		_soften()
@@ -859,11 +874,24 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 	p.ambient_color = Color(1.0, 0.96, 0.9)
 	p.ambient_color_energy = ROOM_SOFT * _softer()
 	p.set_meta(&"soft", p.ambient_color_energy)
-	p.cull_mask = INSIDE_LAYER if _still >= STILL else STAND_IN_LAYER
+	p.cull_mask = REAL_ROOMS if _still >= STILL else STAND_IN_LAYER
 	p.reflection_mask = INSIDE_LAYER
 	p.max_distance = 20.0
 	add_child(p)
 	return p
+
+
+## The soft light of a room for its own reflection, from the middle and through everything.
+func _fill(room: Vector3) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.name = "Fill"
+	l.layers = FILL_LAYER
+	l.light_cull_mask = INSIDE_LAYER
+	l.light_color = Color(1.0, 0.96, 0.9)
+	l.light_specular = 0.0
+	l.omni_range = room.length() * 0.5 + 1.0
+	l.omni_attenuation = 0.0                      # as bright at the walls as in the middle
+	return l
 
 
 ## The camera is aboard: keep the rooms and the most detailed outside on, whatever the distance.

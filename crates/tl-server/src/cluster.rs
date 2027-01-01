@@ -243,6 +243,10 @@ impl<S: Storage> Cluster<S> {
 
     /// Somebody in another shard asks the one that keeps friends and companies.
     fn ask_hub(&mut self, who: AccountId, at: ShardId, tx: TxId, ask: SocialAsk) -> Result<(), Refusal> {
+        if matches!(ask, SocialAsk::PayIn(_)) {
+            // The company may be so new that only memory knows it. After a crash nobody could get at its money.
+            self.games.get_mut(&HUB).ok_or(Refusal::Gone)?.flush().map_err(|_| Refusal::Busy)?;
+        }
         let here = self.games.get_mut(&at).ok_or(Refusal::Gone)?;
         let ask = here.ask_for_abroad(who, ask)?;
         if let SocialAsk::PayIn(amount) = ask {
@@ -425,6 +429,20 @@ impl<S: Storage> Cluster<S> {
     pub fn save(&mut self) {
         self.games.values_mut().for_each(Game::save);
     }
+    /// For each shard, how many changes it has made. Compare with [`Cluster::written`] later.
+    pub fn queued(&self) -> Vec<u64> {
+        self.games.values().map(|g| g.jobs().ledger().queued()).collect()
+    }
+    /// How many of them would survive a power cut, always the first ones.
+    pub fn written(&self) -> Vec<u64> {
+        self.games.values().map(|g| g.jobs().ledger().written()).collect()
+    }
+    /// Waits until all of them would. Fails if a disk does.
+    pub fn flush(&mut self) -> Result<(), String> {
+        // Each has its own file, so one that fails does not stop the others.
+        let all: Vec<_> = self.games.values_mut().map(Game::flush).collect();
+        all.into_iter().collect()
+    }
 
     /// Moves people and says where they ended up: `from` if they could not go, or were turned away.
     fn carry(&mut self, who: &[AccountId], from: ShardId, to: ShardId) -> Result<ShardId, Refusal> {
@@ -438,11 +456,17 @@ impl<S: Storage> Cluster<S> {
     }
 
     /// `None` if it is not known yet, because a disk failed.
+    ///
+    /// Each step waits for the one before to be on the disk. They are in different files, so after a crash
+    /// a later one could otherwise be there without the earlier: then the property would be in both, or in neither.
     fn hand_over(&mut self, parcel: &Parcel, from: ShardId) -> Option<ShardId> {
+        let on_disk = |g: &mut Game<S>| g.flush().inspect_err(|e| eprintln!("a move that has to wait: {e}")).ok();
+        on_disk(self.games.get_mut(&from)?)?;
         let to = parcel.to.parse().ok().map(ShardId).filter(|to| self.games.contains_key(to));
         if let Some(to) = to {
             let there = self.games.get_mut(&to)?;
             if there.unpack(parcel).is_ok() {
+                on_disk(there)?;
                 if let Err(e) = self.games.get_mut(&from)?.delivered(parcel.id) {
                     eprintln!("a move that is done: {e}");
                 }
@@ -450,6 +474,7 @@ impl<S: Storage> Cluster<S> {
             }
             // Only once it is sure never to arrive may it go back.
             there.turn_away(parcel).ok()?;
+            on_disk(there)?;
         }
         self.games.get_mut(&from)?.take_back(parcel).ok()?;
         Some(from)

@@ -216,6 +216,46 @@ class Blaming(unittest.TestCase):
         self.assertEqual([p["number"] for p in train.choose(waiting, 3)], [1])
 
 
+    JOBS = [{"id": 1, "name": "join", "conclusion": "success"}, {"id": 2, "name": "check / art", "conclusion": None},
+            {"id": 3, "name": "check / rust (ubuntu-latest, rest)", "conclusion": "failure"},
+            {"id": 4, "name": "check / rust (ubuntu-latest, bots)", "conclusion": "cancelled"},
+            {"id": 5, "name": "check / stop-rust", "conclusion": None}]
+
+    def test_what_ended_because_another_failed_is_no_fault(self):
+        self.assertEqual([j["id"] for j in train.culprits(self.JOBS)], [3])
+        late = [{**j, "conclusion": "cancelled"} if j["id"] == 2 else {**j, "conclusion": "success"} for j in self.JOBS]
+        self.assertEqual([j["id"] for j in train.culprits(late)], [2])  # it ran out of time
+
+    def test_a_group_ends_at_the_first_failure_and_says_what_failed(self):
+        """Three groups in a row waited up to 20 minutes for a fault that one test had shown long before."""
+        asked = []
+        files = {"7": "crates/a.rs", "8": "crates/b.rs", "9": "art/a.py"}
+
+        def api(path, *args):
+            asked.append((path, *args))
+            return {"jobs": self.JOBS} if "jobs?" in path else []
+
+        def git(*args, **_):
+            n = args[-1].rpartition("/")[2]
+            return subprocess.CompletedProcess(args, 0, files.get(n, "") if args[0] == "diff" else "", "")
+
+        # What the failed check says must be what ci.yml hands on.
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, GITHUB_OUTPUT=f"{d}/out"):
+            self.assertEqual(touches.tell("tl-jobs pay"), "failed: tl-jobs pay")
+            said = Path(d, "out").read_text().removeprefix("failed=").strip()
+        with mock.patch.object(train, "api", api), mock.patch.object(train, "git", git), \
+                mock.patch.dict(os.environ, GITHUB_RUN_ID="5", FAILED=said), mock.patch("sys.argv", ["train.py", "stop", "train/5", "7", "8", "9"]), contextlib.redirect_stdout(io.StringIO()):
+            train.main()
+        self.assertIn(("issues/7/labels", "-f", "labels[]=suspect 2"), asked)
+        self.assertIn(("issues/8/labels", "-f", "labels[]=suspect 2"), asked)
+        self.assertFalse([a for a in asked if a[0].startswith("issues/9/")])
+        self.assertIn("\ntl-jobs pay\n", next(a for a in asked if a[0] == "issues/7/comments")[2])
+        self.assertEqual([a[0] for a in asked[-2:]], ["actions/workflows/train.yml/dispatches", "actions/runs/5/cancel"])
+        ci = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
+        for what in ("rust_tests.py", "build.py ${{", "art_tests.py"):
+            self.assertRegex(ci, rf"- id: tests\n(        if: .*\n)?        run: python tools/build/{re.escape(what)}")
+
+
 class Areas(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[2]
 

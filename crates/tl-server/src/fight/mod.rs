@@ -8,11 +8,13 @@ mod beds;
 mod cameras;
 pub mod care;
 mod data;
+mod detour;
 pub mod fighter;
-mod law;
+pub(crate) mod law;
 mod made;
 pub mod moving;
 mod npc;
+mod police;
 mod prison;
 mod range;
 mod shop;
@@ -134,6 +136,8 @@ pub struct Here<'a, 'w> {
     pub hull: &'a dyn Fn(EntityId) -> Option<ItemId>,
     /// Unix seconds.
     pub now: i64,
+    /// What two players are to each other.
+    pub ties: &'a dyn Fn(AccountId, AccountId) -> law::Ties,
     /// Workshops, where they are switched on.
     pub making: Option<&'a crate::make::Making>,
 }
@@ -227,8 +231,9 @@ pub struct Fight {
     beat: warder::Beat,
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
-    /// Whom the scanner of the marshal who asks now has caught with goods that are not theirs to have.
-    scan: Option<EntityId>,
+    police: police::Police,
+    /// What the scanner of the marshal who asks now has found on whoever they stop.
+    hot: Option<tl_law::stop::Load>,
     /// Players who brought in another alive since this was last read: who, and whom.
     brought_in: Vec<(AccountId, AccountId)>,
     posts: Vec<npc::Post>,
@@ -340,7 +345,8 @@ impl Fight {
             law,
             beat: warder::Beat::default(),
             alarm: BTreeMap::new(),
-            scan: None,
+            police: police::Police::default(),
+            hot: None,
             brought_in: Vec::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
             hits: BTreeMap::new(),
@@ -511,7 +517,7 @@ impl Fight {
 
     /// People and packs that only this module knows: what they are, where, and how they move.
     pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<&FootState>)> {
-        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false }, f.foot.pose(), Some(&f.foot)));
+        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false, look: None, outfit: None }, f.foot.pose(), Some(&f.foot)));
         people.chain(self.remains.iter().map(|r| (r.entity, EntityKind::Pack { name: r.name.clone() }, r.pose, None)))
             .chain(self.stuck.iter().map(|s| (s.id, s.kind(), s.pose, None)))
     }
@@ -524,9 +530,9 @@ impl Fight {
     pub fn intro(&self, id: EntityId) -> Vec<GameEvent> {
         let Some((who, f)) = self.fighters.iter().find(|(_, f)| f.id == id) else { return Vec::new() };
         // What everyone was told last is quicker to copy than to work out, and is true unless news waits.
-        let ((pieces, paint), guns) = if f.untold { (f.wearing(), f.slung()) } else { (f.told.wearing.clone(), f.told.slung.clone()) };
+        let ((pieces, paint, scars), guns) = if f.untold { (f.wearing(), f.slung()) } else { (f.told.wearing.clone(), f.told.slung.clone()) };
         let mut out = vec![
-            FightEvent::Wearing { who: id, pieces, paint },
+            FightEvent::Wearing { who: id, pieces, paint, scars },
             FightEvent::Slung { who: id, guns },
             FightEvent::Fettle { who: id, how: f.fettle() },
         ];
@@ -664,8 +670,19 @@ impl Fight {
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
             A::JoinMarshals => self.join_marshals(h, who),
-            A::Shift { on } => self.law.office.set_shift(who, on, &mut self.law.book, h.now).map_err(|_| Refusal::NotAllowed).map(|()| self.law.unsaved = true),
-            A::Stop { who: on } => self.stop(h, who, on),
+            A::Shift { on } => {
+                self.law.unsaved = true;
+                self.law.office.set_shift(who, on, &mut self.law.book, h.now).map_err(|_| Refusal::NotAllowed)?;
+                if on {
+                    self.open_calls(h, who);
+                }
+                Ok(())
+            }
+            A::Stop { who: on } => {
+                let hot = self.hot;
+                self.stop(h, who, on, hot)
+            }
+            A::Answer { how } => self.answer(h, who, tx, how),
             A::Labour { target, point } => self.labour(h, who, target, &point),
             A::Favour { to, seconds } => {
                 let to = self.who(to)?;
@@ -1159,7 +1176,13 @@ impl Fight {
         }
         let tick = h.tick();
         let Some(f) = self.fighters.get_mut(&on).filter(|f| !f.body.is_dead()) else { return };
+        let bad = |f: &Fighter| limb == Limb::Head && f.body.harm(limb) >= self.body.steps.1;
+        let was_bad = bad(f);
         let then = f.body.harm_by(&self.body, limb, amount, burn, cause);
+        if bad(f) && !was_bad && !f.is_npc() {
+            // Chance of its own, so that a scar changes nothing about how the fight goes on.
+            f.scar(&mut StdRng::seed_from_u64(tick.0));
+        }
         let id = f.id;
         if let Some(by) = by.filter(|b| *b != on) {
             f.hurt_by = Some((by, tick));
@@ -1208,6 +1231,12 @@ impl Fight {
         }
     }
 
+    /// For test worlds: a scar without the wound.
+    pub fn scar(&mut self, who: AccountId) -> Result<(), Refusal> {
+        self.fighters.get_mut(&who).ok_or(Refusal::Gone)?.scar(&mut self.rng);
+        Ok(())
+    }
+
     fn falls(&mut self, who: AccountId) {
         let Some(f) = self.fighters.get_mut(&who) else { return };
         f.draw(&self.cat, None);
@@ -1232,7 +1261,7 @@ impl Fight {
             return;
         }
         let outlaw = self.side(on) == Some(Side::Outlaw);
-        let Self { fighters, law, .. } = self;
+        let Self { fighters, law, alarm, .. } = self;
         let Some(b) = fighters.get(&on) else { return };
         // Whoever left the game before their victim bled to death still answers for it.
         let a = fighters.get(&by).unwrap_or(b);
@@ -1253,17 +1282,31 @@ impl Fight {
             };
             fighters.iter().any(saw).then_some((Witness::Person, false)).into_iter().collect()
         };
-        let (warn, crime) = law.harmed(by, on, died, lasting, outlaw, area, witnesses, h.now);
-        self.accuse(h, by, on, warn, crime);
+        let ties = if b.is_npc() { law::Ties::default() } else { (h.ties)(by, on) };
+        let on_duty = law.office.on_shift(by) && (law.book.sentence(on) > 0 || alarm.contains_key(&on));
+        let harm = law::Harm { by, on, died, lasting, outlaw, on_duty, ties };
+        let (warn, crime) = law.harmed(&harm, area, witnesses, h.now);
+        self.accuse(h, &harm, area, warn, crime);
     }
 
     /// Tells both sides what the law made of it, and the guards.
-    fn accuse(&mut self, h: &Here, by: AccountId, on: AccountId, warn: bool, crime: Option<(u64, tl_law::Crime)>) {
+    fn accuse(&mut self, h: &Here, harm: &law::Harm, area: &'static str, warn: bool, crime: Option<(u64, tl_law::Crime)>) {
+        let (by, on) = (harm.by, harm.on);
         if warn {
             self.me(by, FightEvent::Warning);
         }
         if let Some((id, crime)) = crime {
-            self.alarm.insert(by, Tick(h.tick().0 + ALARM));
+            if let Some(f) = self.fighters.get(&by) {
+                self.law.names.insert(by, f.name.clone());
+            }
+            // What friends do to each other brings no guards, and no marshals.
+            if !harm.ties.linked {
+                self.alarm.insert(by, Tick(h.tick().0 + ALARM));
+                self.raise(h, crime, by, on, area);
+                if self.law.office.on_shift(by) {
+                    self.law.office.strike(by, &mut self.law.book, h.now);
+                }
+            }
             if crime == tl_law::Crime::Assault {
                 let name = self.fighters.get(&by).map_or("Someone who has left".into(), |f| f.name.clone());
                 self.me(on, FightEvent::Wronged { by: name, crime: id });
@@ -1282,8 +1325,10 @@ impl Fight {
     /// is whether it cost them their crossing.
     pub fn ship_stopped(&mut self, h: &mut Here, by: AccountId, on: AccountId, place: FrameId, hull: bool) {
         let area = law::area(place);
-        let (warn, crime) = self.law.harmed(by, on, false, hull, false, area, || vec![(Witness::Person, false)], h.now);
-        self.accuse(h, by, on, warn, crime);
+        let on_duty = self.law.office.on_shift(by) && self.law.book.sentence(on) > 0;
+        let harm = law::Harm { by, on, died: false, lasting: hull, outlaw: false, on_duty, ties: (h.ties)(by, on) };
+        let (warn, crime) = self.law.harmed(&harm, area, || vec![(Witness::Person, false)], h.now);
+        self.accuse(h, &harm, area, warn, crime);
     }
 
     /// Fire, blast or a hard knock hurt someone inside their ship, by nobody's hand that can be named.
@@ -1346,13 +1391,13 @@ impl Fight {
                 let wearing = f.wearing();
                 let was = &f.told.wearing;
                 // In a fight plates wear with every hit. That can wait a little, other clothes cannot.
-                let dressed = wearing.1 != was.1 || !wearing.0.iter().map(|p| &p.0).eq(was.0.iter().map(|p| &p.0));
+                let dressed = (wearing.1, wearing.2) != (was.1, was.2) || !wearing.0.iter().map(|p| &p.0).eq(was.0.iter().map(|p| &p.0));
                 if wearing == *was {
                     f.worn_waits = None;
                 } else if dressed || f.worn_waits.is_some_and(|t| tick >= t) {
                     f.worn_waits = None;
                     f.told.wearing.clone_from(&wearing);
-                    seen(FightEvent::Wearing { who: id, pieces: wearing.0, paint: wearing.1 });
+                    seen(FightEvent::Wearing { who: id, pieces: wearing.0, paint: wearing.1, scars: wearing.2 });
                 } else if f.worn_waits.is_none() {
                     f.worn_waits = Some(Tick(tick.0 + WORN));
                 }
@@ -1414,7 +1459,13 @@ impl Fight {
     }
 
     pub fn charge_for_test(&mut self, h: &Here, crime: tl_law::Crime, by: AccountId, on: AccountId) {
-        self.law.report(crime, by, Some(on), "vantry", vec![(Witness::Person, false)], h.now);
+        self.law.report(crime, by, Some(on), "vantry", false, vec![(Witness::Person, false)], h.now);
+    }
+
+    /// The police's book, the marshals' office and the prison.
+    #[doc(hidden)]
+    pub fn law_for_test(&mut self) -> (&mut tl_law::LawBook, &mut tl_law::marshal::MarshalOffice, &mut tl_law::prison::Prison) {
+        (&mut self.law.book, &mut self.law.office, &mut self.law.prison)
     }
 
     /// Seconds they still have to serve.

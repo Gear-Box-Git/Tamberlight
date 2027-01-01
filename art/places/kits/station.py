@@ -549,10 +549,10 @@ def pr_cone(m):
 def crate(m, s, color):
     """The game's own cargo crate at side `s`, so that the ones standing about match the ones people carry."""
     k = s / 0.6
-    q = cargo_crate("white" if color == "teal" else color)
+    q = cargo_crate("white" if color == "teal" else color, docket=("green", "orange", "white", "teal").index(color) + 1)
     m.merge(q, scale=(k, k, k), tint=1.0)
     if color == "teal":
-        for mat, ps in m.parts.items():  # the pale shell painted teal, dark parts kept
+        for mat, ps in [("plastic", m.parts["plastic"])]:  # the pale shell painted teal, dark parts kept
             m.parts[mat] = [(p, n, uv, np.where(c.min(1, keepdims=True) > 0.25, _rgb("#2F5A5C") * c / 0.62, c), i) for p, n, uv, c, i in ps]
     m.collide((s, s, s), (0, s / 2, 0))
 

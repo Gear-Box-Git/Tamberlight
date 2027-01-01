@@ -1,6 +1,8 @@
 ## Development only: a picture of the gear screen with made-up belongings.
-## xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://gear/dev/kit_shot.gd -- out.png full|empty|pile|over [text_scale] [key of the thing in focus] [pad]
+## xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://gear/dev/kit_shot.gd -- out.png full|empty|pile|over|clothes [text_scale] [key of the thing in focus] [pad]
 extends SceneTree
+
+const OUTFIT := {"on": true, "worn": {"shirt": {"id": "jumper", "colour": 1}, "legwear": {"id": "cargo_trousers", "colour": 0}, "footwear": {"id": "work_boots", "colour": 0}}}
 
 
 static func magazine(gun: String, ammo: String, count: int, of: int, round := "Standard") -> Dictionary:
@@ -34,6 +36,9 @@ static func belongings(how: String) -> Dictionary:
 		"paint": {"colours": [null, null, null], "number": null}, "blade": "ostrell_knife", "thrown": [["ostrell_frag", 2], ["dray_smoke", 3]], "dressings": 6, "supplies": 1,
 		"weight_kg": 33.4, "limit_kg": 45.0, "belt": [magazine("ostrell_p9", "Mm68", 30, 30), magazine("ostrell_p9", "Mm68", 30, 30), magazine("ostrell_p9", "Mm68", 7, 30), magazine("ostrell_sp2", "Mm9", 15, 15)],
 		"loops": 12, "bag": bag, "litres": 38.3, "room": 52.0}
+	if how == "clothes": # only what fits beneath everyday clothes
+		kit["worn"] = ["dray_light_skin", "dray_light_pressure", "dray_light_chest", "dray_light_legs", "dray_light_boots", "dray_light_helmet"].map(
+			func(id: String) -> Dictionary: return {"id": id, "name": GearBook.piece(id, null)["name"], "sides": [1.0, 1.0, 1.0, 1.0], "made": null})
 	if how == "over":
 		kit["weight_kg"] = 61.2
 		kit["litres"] = 58.0
@@ -76,6 +81,9 @@ func _run() -> void:
 	if a.size() > 4:
 		c.device = a[4]
 	state.take({"fight": belongings(a[1])})
+	if a[1] == "clothes":
+		GearStage.own_look = PersonLook.plain("body_m")
+		state.take({"outfit": OUTFIT})
 	s.setup(state, UiGameLink.new(), c)
 	root.add_child(s)
 	for i in 5:

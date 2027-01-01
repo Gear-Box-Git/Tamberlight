@@ -15,6 +15,7 @@ on:
     inputs:
       ref: { type: string, required: true }
       base: { type: string, required: true }
+      numbers: { type: string, required: true }
 permissions:
   contents: read
 concurrency:
@@ -26,6 +27,8 @@ env:
   # Nobody runs a debugger here, and without its data the caches are less than half the size.
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
+  # One failure sends a whole group round again, so it ends there. Whoever checks a change alone wants to see them all.
+  STOP_EARLY: ${{ inputs.base }}
 # A pull request by itself gets only the quick `budget` job: train.yml runs all the rest on everything that is about
 # to land, once, before main moves. Label it `check` to have the long jobs run on it alone, those that the change can
 # affect. Changes to the workflows always get them, as they are merged by hand.
@@ -71,11 +74,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
-      fail-fast: false
+      fail-fast: ${{ inputs.base != '' }}
       matrix:
         os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.ref) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
-        part: [bots, rest]
-        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"bots"}]' || '[]') }}
+        part: [bots, server, rest]
+        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"bots"},{"os":"ubuntu-latest","part":"server"}]' || '[]') }}
+    outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
       # Without the big files that no Rust test reads.
       - uses: actions/checkout@v7
@@ -98,8 +102,9 @@ jobs:
           key: rust2-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: rust2-${{ matrix.os }}-
       # On Linux after landing, only a new Cargo.lock needs a build, for its cache.
-      - if: '!(inputs.landed && runner.os == ''Linux'') || steps.cache.outputs.cache-hit != ''true'''
-        run: python tools/build/rust_tests.py ${{ matrix.part == 'bots' && '--only tl-bots' || '--except tl-bots' }}
+      - id: tests
+        if: '!(inputs.landed && runner.os == ''Linux'') || steps.cache.outputs.cache-hit != ''true'''
+        run: python tools/build/rust_tests.py ${{ matrix.part == 'rest' && '--except tl-bots tl-server' || format('--only tl-{0}', matrix.part) }}
       - if: matrix.part == 'rest' && !(inputs.landed && runner.os == 'Linux')
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Our own crates are built again every time, so only what they need is worth keeping.
@@ -119,11 +124,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      fail-fast: ${{ inputs.base != '' }}
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
         part: [live, still]
         exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"still"}]' || '[]') }}
+    outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ inputs.ref }}" }
@@ -157,8 +163,21 @@ jobs:
           restore-keys: |
             imported3-${{ matrix.os }}-
             imported2-${{ matrix.os }}-
+      # What Godot needs to export the game, for the last of the checks on a server.
+      - id: templates
+        if: runner.os == 'Linux' && matrix.part == 'live'
+        uses: actions/cache/restore@v5
+        with:
+          path: &templates ~/.local/share/godot/export_templates
+          key: templates-${{ hashFiles('tools/build/godot.sha512') }}
       # On Linux after landing it only builds and imports, for the caches.
-      - run: python tools/build/build.py ${{ !(inputs.landed && runner.os == 'Linux') && format('--smoke --part {0}', matrix.part) || '' }}
+      - id: tests
+        run: python tools/build/build.py ${{ !(inputs.landed && runner.os == 'Linux') && format('--smoke --part {0}', matrix.part) || '--templates' }}
+      - if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && matrix.part == 'live' && !inputs.ref && steps.templates.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: *templates
+          key: ${{ steps.templates.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
       - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
@@ -197,6 +216,7 @@ jobs:
     if: needs.changes.outputs.art && !inputs.landed
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs: { failed: "${{ steps.tests.outputs.failed }}" }
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ inputs.ref }}" }
@@ -206,4 +226,54 @@ jobs:
           cache: pip
           cache-dependency-path: art/*/requirements.txt
       - run: pip install -r art/places/requirements.txt -r art/ships/requirements.txt
-      - run: python tools/build/art_tests.py
+      - id: tests
+        run: python tools/build/art_tests.py
+  # A group with a fault in it does not wait for the other checks: the next one starts at once. None of these
+  # takes a machine unless something has failed.
+  stop-rust:
+    needs: rust
+    if: failure() && inputs.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: &may
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    steps: &stop
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            tools/build
+            crates/tl-core/src
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.ref }}
+          NUMBERS: ${{ inputs.numbers }}
+          # Of several that failed at once, one.
+          FAILED: ${{ join(needs.*.outputs.failed, '; ') }}
+        run: python3 tools/build/train.py stop "$BRANCH" $NUMBERS
+  stop-client:
+    needs: client
+    if: failure() && inputs.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: *may
+    steps: *stop
+  stop-art:
+    needs: art
+    if: failure() && inputs.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: *may
+    steps: *stop
+  stop-budget:
+    needs: budget
+    if: failure() && inputs.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: *may
+    steps: *stop

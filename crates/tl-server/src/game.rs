@@ -30,6 +30,9 @@ mod hired;
 /// Bodyguards hired by the minute.
 #[path = "wards.rs"]
 pub(crate) mod wards;
+/// Goods that the law takes from people.
+#[path = "goods.rs"]
+mod goods;
 /// Ships for sale, and the ones their owners put away.
 #[path = "begin.rs"]
 mod begin;
@@ -43,7 +46,9 @@ use std::{
     fmt::Display,
 };
 use tl_core::{
+    clothes::ClothesAction,
     deal::{DealAsk, DealNews, GearCard},
+    look::Look,
     make::MakeAsk,
     msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, JobLoss, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
     person::{Outside, PersonVisible, Stance, ToolHead},
@@ -63,7 +68,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -91,6 +96,12 @@ mod together;
 use together::Wide;
 #[path = "travel.rs"]
 mod travel;
+/// What players look like.
+#[path = "looks.rs"]
+mod looks;
+/// Everyday clothes, and the counters that sell them.
+#[path = "clothes.rs"]
+pub mod clothes;
 /// A way out for people who are stuck.
 #[path = "bring_back.rs"]
 pub mod bring_back;
@@ -277,6 +288,9 @@ struct Person {
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
     suit: Suit,
+    /// None until they have been to the character creator.
+    look: Option<Look>,
+    clothes: clothes::Wardrobe,
     /// Asking to be flown home with no ship in reach: since when.
     astray: Option<Tick>,
     /// Flying home, since when.
@@ -823,7 +837,8 @@ impl<S: Storage> Game<S> {
     fn here<R>(&mut self, foam: Vec<(FrameId, Block)>, f: impl FnOnce(&mut Here) -> R) -> R {
         let around = around(&self.world, &self.doors, &self.ships, self.traffic.as_ref(), &self.work, foam, self.tick);
         let hull = |id| self.ships.get(&id).map(|s| s.item);
-        f(&mut Here { around: &around, hull: &hull, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64, making: self.making.as_ref() })
+        let ties = |a, b| self.circles.as_ref().map_or_else(Default::default, |c| c.ties(a, b, self.now));
+        f(&mut Here { around: &around, hull: &hull, ties: &ties, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64, making: self.making.as_ref() })
     }
     /// Does something in the fight, if there is one, then passes on what came of it.
     fn fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
@@ -1334,6 +1349,7 @@ impl<S: Storage> Game<S> {
             p.known.clear();
             p.name = name.into();
         } else {
+            let clothes = self.saved_clothes(who)?;
             let id = self.new_id();
             let (foot, seat) = match self.remembered(who) {
                 Some(found) => found,
@@ -1344,7 +1360,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), desk_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), look: self.saved_look(who), clothes, astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1366,6 +1382,7 @@ impl<S: Storage> Game<S> {
         if self.deals.is_some() {
             self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
         }
+        self.send_wardrobe(who, None);
         if let Some(m) = &self.making {
             for news in m.hello(who, self.tick) {
                 self.send(who, ToClient::Event(GameEvent::Make(news)));
@@ -1463,8 +1480,9 @@ impl<S: Storage> Game<S> {
         row.and_then(|(_, row)| serde_json::from_slice::<SavedPerson>(&row).ok()).and_then(|s| s.suit).unwrap_or_default()
     }
 
+    /// None while it is not known whether the clothes they last paid for were saved: this would write over them.
     fn person_record(&self, who: AccountId) -> Option<RecordChange> {
-        let p = self.people.get(&who)?;
+        let p = self.people.get(&who).filter(|p| p.clothes.is_sure())?;
         let aboard = if let FrameId::Interior(ship) = p.foot.frame { self.ships.get(&ship).map(|s| s.item) } else { None };
         // Out on a spacewalk: next time they are back in the ship they left.
         let walked = match p.foot.frame {
@@ -1472,7 +1490,7 @@ impl<S: Storage> Game<S> {
             _ => p.fell_from.filter(|_| p.foot.stance == Stance::Float).map(|f| f.0),
         };
         let from = walked.and_then(|ship| self.ships.get(&ship)).map(|s| s.item);
-        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit) };
+        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()), clothes: p.clothes.bought.clone(), outfit: p.clothes.outfit.as_ref().and_then(|o| serde_json::to_value(o).ok()) };
         Some(RecordChange::put(KIND_PERSON, person_key(who), serde_json::to_vec(&saved).expect("finite numbers")))
     }
 
@@ -1564,7 +1582,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Gone);
         }
         let ctx = Ctx::new(tx, self.now);
-        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. });
+        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. } | Action::Clothes(ClothesAction::Browse { .. } | ClothesAction::Buy { .. }));
         if hands && self.fight.as_ref().is_some_and(|f| !f.may_act(who, self.tick)) {
             return Err(Refusal::NotAllowed);
         }
@@ -1572,7 +1590,7 @@ impl<S: Storage> Game<S> {
             // A mentor does not search the pack of a student who died.
             Action::Fight(tl_core::fight::FightAction::Search { who: pack } | tl_core::fight::FightAction::Move { from: tl_core::fight::Nook::Pile(pack), .. }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
             Action::Fight(tl_core::fight::FightAction::Stop { who: on }) => {
-                let hot = self.hot_goods(on);
+                let hot = self.people.iter().find(|(_, p)| p.id == on).map(|(w, _)| self.hot_goods(*w, false)).unwrap_or_default();
                 self.fight(|f, h| f.stop_over_goods(h, who, tx, on, hot)).unwrap_or(Err(Refusal::Invalid))
             }
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
@@ -1601,6 +1619,8 @@ impl<S: Storage> Game<S> {
                 self.job_call(who).and_then(|()| self.lend(who, model, fly))
             }
             Action::Test(ask) => self.test_ask(who, ctx, ask),
+            Action::Look(look) => self.change_look(who, tx, look),
+            Action::Clothes(ask) => self.clothes_ask(who, tx, ask),
             Action::Make(ask) => self.make(who, ctx, ask),
             Action::Social(ask) => self.social(who, tx, ask),
             Action::Story(ask) => self.story(who, ctx, ask),
@@ -2598,6 +2618,7 @@ impl<S: Storage> Game<S> {
         let tick = self.tick;
         let expired: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_some_and(|until| until < tick)).map(|(a, _)| *a).collect();
         for who in expired {
+            let _ = self.settle_clothes(who);
             let fighting = self.fight.iter().flat_map(|f| f.records());
             let records = self.person_record(who).into_iter().chain(fighting).collect();
             if let Err(e) = self.jobs.ledger_mut().commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records }) {
@@ -2636,6 +2657,7 @@ impl<S: Storage> Game<S> {
             }
         }
         let (mut knocks, news) = self.fly_ships(&flown);
+        part_burns(self.ships.values_mut().map(|s| &mut s.state));
         knocks.extend(self.part_ships());
         knocks.extend(self.step_traffic());
         self.hold_prizes();
@@ -2666,6 +2688,9 @@ impl<S: Storage> Game<S> {
                 feet.iter().for_each(|(who, foot)| f.moved(*who, foot));
                 f.after(h);
             });
+            if tick.0.is_multiple_of(SECOND) {
+                self.show_goods();
+            }
             let carriers: Vec<_> = self.work.crates().filter_map(|(_, c)| c.held).collect();
             for who in carriers {
                 if self.fight.as_ref().is_some_and(|f| !f.at_controls(who)) {
@@ -3224,6 +3249,7 @@ impl<S: Storage> Game<S> {
 
     /// Saves the time and every ship. Called every few seconds and before stopping.
     pub fn save(&mut self) {
+        self.settle_all_clothes();
         let mut records: Vec<_> = self.ships.values().filter(|s| !s.lent).map(|s| self.ship_record(s)).collect();
         records.extend(self.people.keys().filter_map(|who| self.person_record(*who)));
         records.extend(self.with_crates(|w, _, near, _| w.records(near)));
@@ -3358,7 +3384,7 @@ impl<S: Storage> Game<S> {
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });
             } else if let Some((them, p)) = self.people.iter().find(|(_, p)| p.id == id) {
                 let looks = self.circles.as_ref().and_then(|c| c.intro(*them, id));
-                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true }, pose: p.pose() };
+                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true, look: p.look, outfit: p.clothes.outfit.clone() }, pose: p.pose() };
                 let seat = p.seat.clone();
                 self.send(who, spawn);
                 if let Some(s) = seat {

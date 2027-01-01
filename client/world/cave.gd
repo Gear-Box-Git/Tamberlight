@@ -7,7 +7,7 @@ extends Node3D
 const LOOKS: Array[Dictionary] = [
 	{"mid": Color("a56a49"), "dark": Color("6e402d"), "pale": Color("c99a70"), "ground": Color("ad805c")},
 	{"mid": Color("7fa9be"), "dark": Color("2f5a73"), "pale": Color("cfdfe6"), "ground": Color("c4d0d8")},
-	{"mid": Color("936349"), "dark": Color("5b3a2c"), "pale": Color("b79679"), "ground": Color("8a6a50")},
+	{"mid": Color("936349"), "dark": Color("5b3a2c"), "pale": Color("b79679"), "ground": Color("ad805c")},
 	{"mid": Color("5d5751"), "dark": Color("35312e"), "pale": Color("847b70"), "ground": Color("7a756e")},
 	{"mid": Color("8b8a86"), "dark": Color("5f5e5c"), "pale": Color("b5b3ac"), "ground": Color("8f8d88")},
 ]
@@ -16,6 +16,9 @@ const LAMP := 80.0
 ## In a mine, which is narrow and has lamps of its own.
 const MINE_LAMP := 22.0
 const MINE := 4
+## The lamp turns down for rock nearer than this many metres, which it would burn out to a white sheet.
+const LAMP_NEAR := 7.0
+const MINE_LAMP_NEAR := 3.5
 ## What a covered lamp still lets out.
 const COVERED := 0.05
 const MARKER := Color("4fd08a")
@@ -33,6 +36,7 @@ var _haze: ShaderMaterial
 var _lamp := SpotLight3D.new()
 var _spill := OmniLight3D.new()
 var _open := 1.0 ## how much of the lamp is not covered
+var _near := 1.0 ## how far the lamp is turned down for rock close by
 
 @onready var _walls: Node3D = $Walls
 
@@ -49,7 +53,9 @@ func _ready() -> void:
 	_lamp.spot_angle = 48.0
 	_lamp.spot_angle_attenuation = 2.6
 	_lamp.light_size = 0.03
-	_lamp.shadow_bias = 0.04
+	_lamp.shadow_bias = 0.08
+	# The lamp sits beside the eye, so every low step of a floor would be drawn round in black.
+	_lamp.shadow_normal_bias = 3.0
 	_lamp.light_color = Color(1.0, 0.95, 0.87)
 	_lamp.shadow_enabled = true
 	_lamp.visible = false
@@ -98,11 +104,19 @@ func light_way(eyes: Basis, on_foot: bool, covered := false) -> void:
 	_open = move_toward(_open, COVERED if covered else 1.0, get_process_delta_time() * 4.0)
 	dark *= _open
 	_lamp.visible = dark > 0.0
-	var bright := MINE_LAMP if mine else LAMP
+	if dark > 0.0:
+		var most := MINE_LAMP_NEAR if mine else LAMP_NEAR
+		_near = lerpf(turned_down(_walls.ahead(surroundings.get("cave", -1), -eyes.z, most), most), _near, exp(-get_process_delta_time() * 8.0))
+	var bright := (MINE_LAMP if mine else LAMP) * _near
 	_lamp.light_energy = bright * dark
 	_spill.light_energy = bright * 0.02 * dark
 	# At the temple, so that things throw a little shadow.
 	_lamp.global_transform = Transform3D(eyes, global_position + eyes * Vector3(0.14, 0.05, 0.0))
+
+
+## How much of its light the lamp gives with rock `ahead` metres off. Close by is still a little brighter.
+static func turned_down(ahead: float, most: float) -> float:
+	return maxf(ahead / most, 0.05)
 
 
 ## A point in a cave's own frame as [x, y, z, moon].
@@ -131,12 +145,13 @@ func _hang(holder_node: Node3D, about: Dictionary) -> void:
 	var points: PackedVector3Array = about.line
 	if points.is_empty():
 		return
+	var day: PackedFloat32Array = about.line_day
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in points.size() - 1:
-		_rod(st, points[i], points[i + 1], 0.006)
+		_rod(st, points[i], points[i + 1], 0.006, day[i], day[i + 1])
 	for i in points.size():
-		_rod(st, points[i], points[i] - about.line_normals[i] * 0.1, 0.012)
+		_rod(st, points[i], points[i] - about.line_normals[i] * 0.18, 0.012, day[i], day[i])
 	var cord := ShaderMaterial.new()
 	cord.shader = line_shader
 	cord.set_shader_parameter("cord", LINE)
@@ -167,7 +182,7 @@ func _hang(holder_node: Node3D, about: Dictionary) -> void:
 	holder_node.add_child(many)
 
 
-func _rod(st: SurfaceTool, a: Vector3, b: Vector3, thick: float) -> void:
+func _rod(st: SurfaceTool, a: Vector3, b: Vector3, thick: float, day_a: float, day_b: float) -> void:
 	var along := (b - a).normalized()
 	var u := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT).normalized()
 	var v := along.cross(u)
@@ -176,4 +191,5 @@ func _rod(st: SurfaceTool, a: Vector3, b: Vector3, thick: float) -> void:
 		var q := u * cos((k + 1) * TAU / 5.0) + v * sin((k + 1) * TAU / 5.0)
 		for corner: Array in [[a, p], [b, q], [a, q], [a, p], [b, p], [b, q]]:
 			st.set_normal(corner[1])
+			st.set_color(Color(day_a if corner[0] == a else day_b, 0.0, 0.0))
 			st.add_vertex(corner[0] + corner[1] * thick)

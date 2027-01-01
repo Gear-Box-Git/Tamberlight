@@ -44,6 +44,47 @@ def legs(m, at, r, k):
         m.collide((0.4, F, 0.4), a * [1, 0, 1] + [0, F / 2, 0])
 
 
+def spring_cone(m, x, z, h):
+    """A spring that built itself a chimney and ran dry: lumpy steps of crust, a torn lip round an open throat, and stains where it ran over."""
+    runs = [(k * 2.4 + x, 0.16 + 0.05 * (k % 3), 0.45 + 0.18 * (k % 4)) for k in range(7)]  # where it ran down, how wide, how far
+
+    def out(a, t):  # t: 0 at the foot, 1 at the lip
+        r = h * (0.84 - 0.93 * t + 0.37 * t * t)
+        r *= 1 + 0.09 * math.sin(2 * a + x) * (1 - 0.5 * t) + 0.06 * math.sin(5 * a + 4 * t + z) + 0.025 * math.sin(11 * a - 9 * t)
+        r += 0.018 * h * (1 - t) * (1 + math.sin(t * 34 + 1.3 * math.sin(3 * a + z)))  # one crust over another
+        return r
+
+    def lip(a):
+        return h * (1 + 0.03 * math.sin(2 * a + z) + 0.014 * math.sin(5 * a + x) - 0.07 * max(0.0, math.cos(a - x)) ** 6)
+
+    def skin(u, v):
+        a = 2 * math.pi * (u % 1)
+        if v <= 0.8:
+            t = v / 0.8
+            r, y = out(a, t), -0.1 + (lip(a) + 0.1) * t
+        else:  # over the lip and down the throat
+            t = (v - 0.8) / 0.2
+            r, y = out(a, 1) * (1 - 0.3 * min(1, 3 * t)) * (1 - 0.35 * t), lip(a) + 0.03 * h * math.sin(math.pi * min(1, 3 * t)) - 0.55 * h * max(0.0, t - 0.2)
+        return x + r * math.cos(a), y, z - r * math.sin(a)
+
+    def paint(u, v):
+        a, t = 2 * math.pi * (u % 1), min(1, v / 0.8)
+        c = L._rgb("#EEF1EE") * (0.86 + 0.1 * math.sin(t * 34 + 1.3 * math.sin(3 * a + z)))
+        for at, wide, far in runs:
+            d = abs((a - at + math.pi) % (2 * math.pi) - math.pi)
+            k = max(0.0, 1 - d / wide) * max(0.0, min(1.0, (t - 1 + far) / 0.25)) * 0.8
+            c = c * (1 - k) + L._rgb("#C79A5B" if wide < 0.2 else "#8FB3A2") * k
+        return c * (1 if v <= 0.8 else max(0.05, 1 - 5.5 * (v - 0.8)))
+
+    q = Mesh().sheet("ceramic_bone", skin, 72, 40, color=paint, both=False)
+    for ps in q.parts["ceramic_bone"]:  # face out of the cone, and into the throat
+        skirt = np.arange(len(ps[1])) % 41 < 24
+        if np.einsum("ij,ij->i", ps[1], ps[0] - [x, 0, z])[skirt].mean() < 0:
+            ps[1][:] *= -1
+    m.merge(q)
+    m.cyl("black", h * 0.16, 0.01, (x, h * 0.55, z), seg=20)
+
+
 def build():
     p = Place("lantern_warm_pools", [GARDEN, ld.KIT, STATION])
     m = Mesh()
@@ -165,7 +206,7 @@ def build():
     b = np.array([-SX, F, 0])
     for k, i in enumerate((7.5, 10.5)):
         q = ry(30 * i)
-        p.put("ld_bunk", b + q @ np.array([0, 0, RS - 0.95]), 30 * i + 180)
+        ld.round_bunk(p, m, b + q @ np.array([0, 0, RS - 0.95]), 30 * i + 180)
         p.point(f"bed_{k + 1}", "bed", b + q @ np.array([0, 0, RS - 2.0]), 1.3, label="Sleep")
     ld.stove(p, m, b + [1.2, 0, 3.0], 200, 6.95)
     c = b + [0.2, 0, -2.7]
@@ -209,7 +250,7 @@ def build():
         m.lathe("glass_clear", [(r * 1.0, 0.25), (0, 0.25)], (x, 0, z), seg=56, color="#CDEFEA")
         m.collide((1.5 * r, 0.36, 1.5 * r), (x, 0.18, z))
     for x, z, h in ((19.5, -9.5, 3.2), (-19, -8, 2.4), (3, -20, 2.8)):
-        m.lathe("ceramic_bone", [(h * 0.8, -0.1), (h * 0.55, h * 0.3), (h * 0.3, h * 0.75), (h * 0.22, h), (h * 0.12, h * 0.9), (0, h * 0.4)], (x, 0, z), seg=36, color="#EEF3F5", crease=70)
+        spring_cone(m, x, z, h)
         m.collide((h * 0.5, h, h * 0.5), (x, h / 2, z)).collide((h * 0.72, h * 0.6, h * 0.72), (x, h * 0.3, z))
         for a in (0, 45):
             m.collide((h * 0.95, h * 0.35, h * 0.95), (x, h * 0.17, z), ry(a))

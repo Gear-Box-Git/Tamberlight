@@ -54,6 +54,8 @@ var me := -1 ## this player, or -1
 
 func _init(entities: Node3D) -> void:
 	_entities = entities
+	if entities.has_signal("changing"):
+		entities.connect("changing", _strip)
 
 
 # What the server says
@@ -78,9 +80,16 @@ func wear(id: int, pieces: Array, paint: Array[Color] = [], number := -1) -> voi
 	s.pieces = pieces
 	s.paint = paint
 	s.number = number
+	if _entities.has_method("set_armoured"):
+		_entities.call("set_armoured", id, PersonClothes.covered_by(pieces.map(func(p: Array) -> String: return p[0])))
 	_undress(s)
 	if s.rig != null:
 		_dress(s)
+
+
+func scar(id: int, scars: Array) -> void:
+	if _entities.has_method("set_scars"):
+		_entities.call("set_scars", id, scars)
 
 
 ## Patch, paint and jacket earned by teaching.
@@ -292,6 +301,14 @@ func _dress(s: Someone) -> void:
 	var skeleton := s.rig.get_skeleton()
 	if skeleton == null:
 		return
+	# Someone in everyday clothes shows them and nothing else. Entities puts them on.
+	if _entities.has_method("in_clothes") and _entities.call("in_clothes", _all.find_key(s)):
+		s.jacket = false
+		s.packless = false
+		s.rig.set_pack_width(0.0)
+		s.layer = -1
+		_hang_guns(s)
+		return
 	# The shared suit's own plates and pack never show on someone dressed from a locker. Its boots and helmet do
 	# until they have others, because the pressure suit has no feet and nobody goes out without a helmet.
 	var slots := s.pieces.map(func(p: Array) -> String: return p[0].get_slice("_", 2))
@@ -370,6 +387,13 @@ func _drop_gun(s: Someone) -> void:
 	s.gun = null
 	s.raised = 0.0
 	s.aimed = 0.0
+
+
+## Everything comes off before the bones it hangs on are swapped. The next step puts it on again.
+func _strip(id: int) -> void:
+	if _all.has(id):
+		_bare(_all[id])
+		_all[id].rig = null
 
 
 func _bare(s: Someone) -> void:

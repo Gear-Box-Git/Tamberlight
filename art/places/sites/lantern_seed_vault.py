@@ -132,6 +132,9 @@ def build():
     m.collide((1.2, 2.6, 1.2), (0, 1.3, e))
     p.light((0, 1.9, e + 0.75), "#FFD9A0", 2.2, 5.5, far=60)
     ld.sign(m, "ONE OF EVERYTHING", 0.3, (0, 3.9, VZ - VL / 2 + 0.209), w=4.6)
+    for s in (-1, 1):  # what came up: pressed plants on the wall, and a seat to look at the tray from
+        L.specimens(m, (s * 2.9, 2.0, VZ - VL / 2 + 0.201), 0, 4, 2, 0 if s < 0 else 8)
+        p.put("lg_bench", (s * 4.1, 0.03, e + 0.9), -90 * s)
     p.point("term_first_tray", "terminal", (0, 0, e + 2.0), 1.6, label="The first tray")
     # the shelter: warm, wooden, always unlocked
     t = ld.tunnel(Mesh(), SW, SL, 2.0, 2.8, look="solid", bay=3.0)
@@ -178,6 +181,17 @@ def build():
     ld.sign(m, "SEED VAULT", 0.5, (0, 5.7, TZ1 + 1.829), w=5.2, sub="SHELTER INSIDE. NEVER LOCKED.")
     # steps up the bank to the beacon: a glass lantern anyone in a whiteout can walk towards
     ld.stair(m, TOP, 13.0, 1.6, (10.4 + 9.2, 0, 14), 90, under="concrete", mat="grating")
+    for s in (-1, 1):  # a rail up both sides, for a climb in a whiteout
+        z, a, b = 14 + s * 0.74, (19.4, 0.16), (6.75, TOP)
+        n = 9
+        for i in range(n):
+            t = i / (n - 1)
+            x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+            m.rod("steel_dark", (x, y - 0.1, z), (x, y + 0.97, z), 0.02, seg=10)
+        m.beam("timber", (a[0] + 0.12, a[1] + 0.93, z), (b[0] - 0.1, b[1] + 1.055, z), 0.09, 0.055, bevel=0.012)
+        m.beam("steel_bright", (a[0], a[1] + 0.5, z), (b[0], b[1] + 0.5, z), 0.012, 0.012, bevel=0)
+        up = math.degrees(math.atan2(b[1] - a[1], a[0] - b[0]))
+        m.collide((math.hypot(a[0] - b[0], b[1] - a[1]), 0.95, 0.06), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.52, z), rz(-up))
     for x in (-4, 0, 4):
         p.put("lg_rail", (x, TOP - 0.018, TZ1 + 0.6))
     b = np.array([0.0, TOP, 8.0])

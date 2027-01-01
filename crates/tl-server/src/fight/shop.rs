@@ -3,7 +3,7 @@
 use super::*;
 use data::Ware;
 use fighter::{full, stored_card, Stored};
-use tl_core::fight::{BuildFrom, Paint, ShelfRow};
+use tl_core::fight::{BuildFrom, Paint, Scars, ShelfRow};
 use tl_gear::{
     armour::Piece,
     catalogue::Feed,
@@ -12,6 +12,8 @@ use tl_gear::{
 use tl_jobs::locker;
 use tl_ledger::{Holder, SCRAP};
 
+/// The clinic's work on a face, among its goods.
+const SCARS: &str = "scars";
 pub(super) const MOST_DRESSINGS: u32 = 10;
 pub(super) const MOST_SUPPLIES: u32 = 6;
 /// Nobody can buy ammunition beyond this load, kilograms.
@@ -49,7 +51,12 @@ impl Fight {
                 Ware::Parts => out.extend(self.cat.parts.iter().map(|p| row(p.id.clone(), &p.name, "part", p.price, p.line.clone()))),
                 Ware::Blades => out.extend(self.cat.blades.iter().map(|b| row(b.id.clone(), &b.name, "blade", b.price, b.maker.name().into()))),
                 Ware::Thrown => out.extend(self.cat.thrown.iter().map(|t| row(t.id.clone(), &t.name, "thrown", t.price, t.maker.name().into()))),
-                Ware::Care => out.push(row("dressing".into(), "Dressing", "care", self.data.dressing_price, "Closes one wound".into())),
+                Ware::Care => {
+                    out.push(row("dressing".into(), "Dressing", "care", self.data.dressing_price, "Closes one wound".into()));
+                    if self.fighters[&who].own_kit().scars != Scars::default() {
+                        out.push(row(SCARS.into(), "Scar treatment", "care", self.data.scar_price, "Removes every scar your injuries left. Scars you chose for yourself stay".into()));
+                    }
+                }
                 Ware::Supplies => out.push(row("supplies".into(), "Medical supplies", "care", self.data.supply_price, "Lets one person wake in a ship's sick bay · 1.5 kg".into())),
                 Ware::Ammo => {
                     let mut seen = Vec::new();
@@ -100,9 +107,13 @@ impl Fight {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn buy(&mut self, h: &mut Here, who: AccountId, tx: TxId, target: EntityId, point: &str, id: &str, count: u32) -> Result<(), Refusal> {
         let i = self.at_point(h, who, target, point)?;
+        // Asked again after a lost reply. A scar that is gone is no longer on the list.
+        if h.books.did(tx) {
+            return self.browse(h, who, target, point);
+        }
         // The price is always the server's, and so is the list.
         let row = self.rows(who, self.sells(i, point)?).into_iter().find(|r| r.id == id).ok_or(Refusal::Invalid)?;
-        let count = if matches!(row.kind.as_str(), "ammo" | "thrown" | "care") { count } else { 1 };
+        let count = if matches!(row.kind.as_str(), "ammo" | "thrown" | "care") && id != SCARS { count } else { 1 };
         if !(1..=20).contains(&count) {
             return Err(Refusal::Invalid);
         }
@@ -124,6 +135,7 @@ impl Fight {
             }
             "blade" => wear_blade(&mut kit, id)?,
             "thrown" => pocket(&mut kit, id, count)?,
+            "care" if id == SCARS => kit.scars = Scars::default(),
             "care" => {
                 let (have, most) = if id == "supplies" { (&mut kit.supplies, MOST_SUPPLIES) } else { (&mut kit.dressings, MOST_DRESSINGS) };
                 *have += count;

@@ -286,11 +286,14 @@ func _lift() -> void:
 
 
 func _talk_to(people: Array) -> bool:
-	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return boot.camera.global_position.distance_to(a["at"]) < boot.camera.global_position.distance_to(b["at"]))
+	# Others stand about too. The marker has the name of the one to talk to, and goes out within arm's reach.
+	var led: Array = game.local_state().get("markers", []).filter(func(m: Dictionary) -> bool: return m.get("goal", false)).map(func(m: Dictionary) -> String: return m["name"])
+	var far := func(p: Dictionary) -> float: return boot.camera.global_position.distance_to(p["at"]) + (0.0 if p["name"] in led else 100.0)
+	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return far.call(a) < far.call(b))
 	for i in 25:
 		look_at(people[0]["at"] + boot.camera.global_basis.y * 1.5)
 		await wait(0.05)
-		if boot.hands.use.get("text", "").begins_with("Talk to "):
+		if boot.hands.use.get("text", "") == "Talk to " + str(people[0]["name"]):
 			break
 	if not boot.hands.use.get("text", "").begins_with("Talk to "):
 		return false
@@ -877,12 +880,67 @@ func play_gear() -> void:
 	await buy_one("ammo")
 	ui.close_all()
 	var to: Array = place("vantry").points().filter(func(q: Dictionary) -> bool: return q["name"] == "term_outfitter")[0]["at"]
-	if not await walk_place("vantry", [[to[0], to[2]]]) or not await use("Look at the suits"):
+	if not await walk_place("vantry", [[to[0], to[2]]]) or not await use("Look at the clothes"):
 		return
+	ui.screen.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Suits and armour")[0].pressed.emit()
 	await wait(1.5)
 	await buy_one("armour")
 	ui.close_all()
 	note("kit now %s" % [ui.state.fight.get("kit")])
+
+
+## Tries clothes on at the outfitter, buys them, and walks away in them. The suit comes back with the helmet.
+func play_clothes() -> void:
+	await start("Clothes")
+	game.request({"type": "Helmet", "on": false})
+	if not await use("Look at the clothes"):
+		return
+	await until(func() -> bool: return not ui.state.wardrobe.get("rows", []).is_empty(), 10)
+	var had: int = ui.state.money
+	var screen: UiScreen = ui.screen
+	for piece: Array in [["outerwear", "long_coat", 1], ["headgear", "head_wrap", 0], ["patch", "patch_vantry_tram", 0]]:
+		screen.open_kind(piece[0])
+		screen.pick(piece[1])
+		screen.dye(piece[2])
+	var cost: int = screen.cost()
+	await picture("trying_on")
+	screen.wear_it()
+	await until(func() -> bool: return ui.state.outfit.get("on", false) and ui.state.money == had - cost, 10)
+	say(ui.state.outfit.get("worn", {}).get("outerwear", {}).get("id", "") == "long_coat" and ui.state.money == had - cost, "bought and wearing three pieces for %d: %s" % [had - ui.state.money, ui.state.outfit])
+	ui.close_all()
+	var shown := func() -> bool: return boot.entities.in_clothes(me()) and boot.entities.people[me()].get_skeleton().get_children().any(
+		func(m: Node) -> bool: return m.get_meta(&"clothes", "") == "long_coat" and m.mesh.get_surface_count() > 0)
+	await until(shown, 5)
+	say(shown.call(), "they show")
+	await wait(1.0)
+	await picture("in_clothes")
+	game.request({"type": "Helmet", "on": true})
+	await until(func() -> bool: return not shown.call(), 5)
+	say(not shown.call(), "the suit shows with the helmet on")
+
+
+## Two scars from injuries are seen on the face, and the clinic takes them away for a price.
+func play_scars() -> void:
+	await start("Scars and the clinic")
+	game.request({"type": "Look", "value": PersonLook.plain("body_m")}) # the creator was left out
+	game.request({"type": "Helmet", "on": false})
+	var seen := func() -> Vector3:
+		var skins: Array = boot.entities.people[me()].get_skeleton().find_children("skin_head", "MeshInstance3D", true, false)
+		return skins[0].get_active_material(0).get_shader_parameter("scars_much") if not skins.is_empty() and skins[0].get_active_material(0) is ShaderMaterial else Vector3.ZERO
+	var many := func() -> int: return boot.entities.scars.get(me(), [0, 0, 0]).filter(func(s: float) -> bool: return s > 0).size()
+	await until(func() -> bool: return many.call() == 2 and seen.call() != Vector3.ZERO, 5)
+	say(many.call() == 2 and seen.call() != Vector3.ZERO, "%d scars, on the face: %s" % [many.call(), seen.call()])
+	if not await use("Buy medical supplies"):
+		return
+	await until(func() -> bool: return ui.state.shelf.get("rows", []).any(func(r: Dictionary) -> bool: return r["id"] == "scars"), 10)
+	await picture("clinic")
+	var had: int = ui.state.money
+	ui.screen._ask({"type": "Buy", "id": "scars", "count": 1})
+	await until(func() -> bool: return many.call() == 0 and ui.state.money < had, 5)
+	say(many.call() == 0 and seen.call() == Vector3.ZERO and ui.state.money == had - 300, "the clinic removed them for %d" % [had - ui.state.money])
+	await wait(0.5)
+	say(not ui.state.shelf["rows"].any(func(r: Dictionary) -> bool: return r["id"] == "scars"), "and sells it no more")
+	ui.close_all()
 
 
 ## The cheapest of this kind that is on show.
@@ -1228,6 +1286,7 @@ func play_wick() -> void:
 			last = ui.state.wick["state"]
 			note("wick: %s" % ui.state.wick)
 		await wait(0.2)
+	await until(func() -> bool: return "You are across" in heard, 5) # the words come just after
 	say(last == "warming" and "You are across" in heard, "across, from %s to %s: %s" % [from, ui.state.here, ui.state.wick])
 
 

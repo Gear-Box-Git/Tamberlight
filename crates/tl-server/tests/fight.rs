@@ -838,7 +838,8 @@ fn guards_shoot_a_wanted_killer_who_comes_to_town_and_lock_them_up() {
     wanted(&mut g);
     rest(&mut g, 40);
     let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;
-    g.move_person(ANN, Pose { pos: guard.pos + DVec3::new(-6.0, 0.3, 0.0), ..guard });
+    // Near enough to be noticed from behind, or it takes until they next turn round.
+    g.move_person(ANN, Pose { pos: guard.pos + DVec3::new(-3.5, 0.3, 0.0), ..guard });
     for _ in 0..30 * 60 {
         rest(&mut g, 1);
         if foot(&g, ANN).frame == FrameId::Body(body::HALE) {
@@ -846,6 +847,27 @@ fn guards_shoot_a_wanted_killer_who_comes_to_town_and_lock_them_up() {
         }
     }
     panic!("after a minute: {:?} at {}", body(&g, ANN).life, foot(&g, ANN).pos);
+}
+
+/// Guards only looked where they last walked, so a killer could stand behind one for most of a minute.
+#[test]
+fn nobody_wanted_stands_near_a_guard_for_long_without_being_seen() {
+    // Round the first guard of the hangar, but not over the edge of the floor, at +X.
+    for side in [DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z] {
+        let mut g = two(&MemoryStorage::new());
+        wanted(&mut g);
+        rest(&mut g, 40);
+        let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;
+        let at = Pose { pos: guard.pos + side * 6.0 + DVec3::Y * 0.3, ..guard };
+        g.move_person(ANN, at);
+        let seen = (0..30 * 20).find(|_| {
+            rest(&mut g, 1);
+            foot(&g, ANN).frame == FrameId::Body(body::HALE) || body(&g, ANN).blood < 1.0 || !body(&g, ANN).is_up()
+        });
+        println!("{side}: {seen:?} ticks");
+        assert!((foot(&g, ANN).pos.y - guard.pos.y).abs() < 1.0 || seen.is_some(), "{side}: fell off");
+        assert!(seen.is_some(), "{side}: still not seen after 20 seconds");
+    }
 }
 
 #[test]
@@ -990,4 +1012,65 @@ fn quitting_is_no_way_out_of_a_fight() {
     assert!(g.has(ANN), "the law wants her");
     rest(&mut g, 30 * 60 * 5);
     assert!(!g.has(ANN), "but not for ever");
+}
+
+fn scars(g: &G, who: AccountId) -> Scars {
+    g.fighting().unwrap().kit_of(who).unwrap().scars
+}
+
+#[test]
+fn a_bad_head_wound_leaves_a_scar_until_a_clinic_removes_it() {
+    let disk = MemoryStorage::new();
+    let mut g = two(&disk);
+    let look = tl_core::look::Look { shape: tl_core::look::Shape { nose: 40, ..Default::default() }, ..Default::default() };
+    g.request(BOB, TxId(1), Action::Look(look)).unwrap();
+    let hurt = |g: &mut G, limb, much| g.with_fight(|f, h| f.harm_for_test(h, BOB, None, limb, much));
+    hurt(&mut g, Limb::Chest, 50.0);
+    hurt(&mut g, Limb::Head, 30.0);
+    assert_eq!(scars(&g, BOB), [0; 3], "a graze heals");
+    g.take_out();
+    hurt(&mut g, Limb::Head, 20.0);
+    hurt(&mut g, Limb::Head, 5.0);
+    let now = scars(&g, BOB);
+    assert!(now.iter().filter(|s| **s >= 70).count() == 1 && now.iter().filter(|s| **s == 0).count() == 2, "one wound, one scar: {now:?}");
+    rest(&mut g, 2);
+    let bob = id(&g, BOB);
+    let told = |g: &mut G, to| heard(g, to).into_iter().find_map(|e| if let FightEvent::Wearing { who, scars, .. } = e { (who == bob).then_some(scars) } else { None });
+    assert_eq!(told(&mut g, ANN), Some(now), "who stands near sees it");
+
+    // Dying and a kill of the server leave it where it was, and the chosen face is still the same.
+    hurt(&mut g, Limb::Chest, 400.0);
+    rest(&mut g, 30 * 60);
+    assert_eq!(scars(&g, BOB), now);
+    drop(g);
+    let mut g = open(&disk);
+    g.join(BOB, "Bob").unwrap();
+    rest(&mut g, 2);
+    assert_eq!(scars(&g, BOB), now);
+    let bob = id(&g, BOB);
+    let face = g.take_out().into_iter().find_map(|(_, m)| match m {
+        ToClient::Spawn { id, kind: EntityKind::Person { look, .. }, .. } if id == bob => look,
+        _ => None,
+    });
+    assert_eq!(face, Some(look), "the face that was made, without the scar written into it");
+
+    // The clinic.
+    let vantry = scene().iter().find(|b| b.name == "vantry").unwrap();
+    g.move_person(BOB, vantry.out(vantry.place.point("term_clinic").unwrap().at, DQuat::IDENTITY));
+    rest(&mut g, 5);
+    let target = g.take_out().into_iter().find_map(|(_, m)| match m {
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "vantry" => Some(id),
+        _ => None,
+    }).unwrap();
+    let have = g.jobs().ledger().credits(BOB);
+    let buy = |count| Action::Fight(FightAction::Buy { target, point: "term_clinic".into(), id: "scars".into(), count });
+    for _ in 0..2 {
+        g.request(BOB, TxId(50), buy(5)).unwrap();
+    }
+    assert_eq!((scars(&g, BOB), g.jobs().ledger().credits(BOB)), ([0; 3], have - 300), "paid once, however it is asked");
+    assert_eq!(g.request(BOB, TxId(51), buy(1)), Err(Refusal::Invalid), "nothing left to remove");
+    drop(g);
+    let mut g = open(&disk);
+    g.join(BOB, "Bob").unwrap();
+    assert_eq!(scars(&g, BOB), [0; 3]);
 }

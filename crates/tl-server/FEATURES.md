@@ -70,7 +70,7 @@ Do not read the clock or use `HashMap` order for anything that players can see. 
 
 ## Saving
 
-There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all.
+There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all. `commit` returns before it is on the disk. The answer to the player's request waits until it is, and after a crash only the latest batches can be missing, so never tell anyone outside the server that something is saved for good.
 
 - **Money and items** are `entries`. Never keep a balance or an owner of your own.
 - **Everything else** is a record: a kind, a key and JSON bytes. Pick your own kind, such as `ship_systems`, and put the constant in `src/save.rs`.
@@ -113,6 +113,17 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 `traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
 
+## The law on foot
+
+Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world. `src/fight/law.rs` keeps the book and says which area a place is in, `police.rs` does what happens between a crime and an arrest, and `prison.rs` what comes after. `src/goods.rs` says what somebody carries that is not theirs to have.
+
+- **Your feature sees a crime:** call `Law::report` with who saw it, then `Fight::raise`, so that marshals hear of it. Without a witness nothing happens.
+- **Guards:** a group in `data/fight/fight.ron` can have `when: From(Watch)`, and stands there only at that level or a higher one, or `when: SentFor`, and comes once an outlaw has been about for the level's `arrive` seconds. They come and go where no player is looking.
+- **Stops:** a guard stops someone over goods in their hands, a marshal over goods in their ship too, over a report, or for being wanted. The player has 20 seconds. Whoever has been searched is left alone for ten minutes.
+- **Ties:** `Here::ties` says whether two people are friends, in one party or company, or at war. Harm between friends costs a fine and brings nobody. Harm in a war both signed for is no crime.
+
+Known limits: the law works on foot only. There are no patrol ships yet, and nobody but marshals looks into a ship. What a marshal finds in a ship that is a stranger's stays there.
+
 ## Friends, parties and companies
 
 `src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
@@ -125,6 +136,10 @@ Mentors come with it (`Circles::teach`). A lesson begins when someone who offers
 - Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company.
 
 Known limits: a borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
+
+## Everyday clothes
+
+`src/clothes.rs`, always on. `data/clothes/clothes.ron` lists every piece and the two counters that sell them, the `term_outfitter` of Corrin's hall and of Vantry, where armour is sold too once `fight` is on. What a player bought and has on is in their `SavedPerson`, and the price leaves in the same save. The server never decides whether clothes show: the client does, from the helmet, the armour and `Outfit::on`.
 
 ## Voice
 

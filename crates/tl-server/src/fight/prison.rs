@@ -3,7 +3,6 @@
 use super::*;
 use tl_core::fight::Work;
 use tl_law::{
-    marshal::Cause as StopCause,
     prison::{Chore, BLOCKS, MOST_CARRIED_KG},
     MINUTE,
 };
@@ -36,6 +35,7 @@ impl Fight {
     pub(super) fn every_second(&mut self, h: &mut Here) {
         self.lost_with_ships(h.around);
         self.fill_posts(h);
+        self.stand_down(h);
         self.tend_range(h);
         self.clear_away(h.now);
         let tick = h.tick();
@@ -73,6 +73,7 @@ impl Fight {
                 self.give_back(h, who);
             }
         }
+        self.police(h);
         if h.now % 60 == 0 {
             self.law.tidy(h.now);
         }
@@ -113,7 +114,7 @@ impl Fight {
     }
 
     /// Does something to the law's book and saves it with the money it moves, or not at all.
-    fn settle<T>(&mut self, h: &mut Here, who: AccountId, tx: TxId, f: impl FnOnce(&mut Law, i64) -> Option<(Vec<Entry>, T)>) -> Result<T, Refusal> {
+    pub(super) fn settle<T>(&mut self, h: &mut Here, who: AccountId, tx: TxId, f: impl FnOnce(&mut Law, i64) -> Option<(Vec<Entry>, T)>) -> Result<T, Refusal> {
         let (book, office, paid) = (self.law.book.clone(), self.law.office.clone(), self.law.paid.clone());
         let done = f(&mut self.law, h.now).ok_or(Refusal::NotAllowed);
         let result = done.and_then(|(entries, out)| {
@@ -154,29 +155,6 @@ impl Fight {
         Ok(())
     }
 
-    pub(super) fn stop(&mut self, h: &mut Here, who: AccountId, on: EntityId) -> Result<(), Refusal> {
-        let hot = self.scan == Some(on);
-        let on = self.who(on)?;
-        let (me, them) = (&self.fighters[&who], &self.fighters[&on]);
-        if on == who || them.is_npc() || apart(h.around, &me.foot.pose(), &them.foot.pose()) > 15.0 {
-            return Err(Refusal::TooFar);
-        }
-        let area = law::area(h.around.outside_frame(&outside(h.around, &them.foot.pose())));
-        let cause = if self.law.book.is_outlaw(on) {
-            Some(StopCause::Wanted)
-        } else if self.alarm.contains_key(&on) {
-            Some(StopCause::FitsReport)
-        } else {
-            hot.then_some(StopCause::ScanHit)
-        };
-        self.law.unsaved = true;
-        let by = me.id;
-        self.law.office.stop(who, on, cause, area, &mut self.law.book, h.now).map_err(|_| Refusal::NotAllowed)?;
-        self.law.acts.entry(who).or_default().push(h.now);
-        self.me(on, FightEvent::Stopped { by });
-        Ok(())
-    }
-
     pub(super) fn arrest(&mut self, h: &mut Here, who: AccountId, tx: TxId, on: EntityId) -> Result<(), Refusal> {
         let on = self.in_reach(h, who, on)?;
         let f = &self.fighters[&on];
@@ -211,12 +189,18 @@ impl Fight {
         if jail().is_none() && alive {
             return Err(Refusal::NotAllowed);
         }
+        // Whoever has a sentence and no bounty, such as a smuggler, is a marshal's to take in.
+        let minor = alive && !self.law.book.is_outlaw(on);
+        let ties = (h.ties)(who, on).relation();
         let made = self.settle(h, who, tx, |law, now| {
             let Law { book, office, .. } = law;
+            if minor {
+                return office.detain(who, on, area, book, now).ok().map(|s| (Vec::new(), s));
+            }
             let made = if office.on_shift(who) {
-                office.arrest(who, on, alive, tl_law::Relation::Strangers, area, book, now)
+                office.arrest(who, on, alive, ties, area, book, now)
             } else {
-                book.arrest(who, on, alive, tl_law::Relation::Strangers, area, now)
+                book.arrest(who, on, alive, ties, area, now)
             };
             made.ok().map(|a| (a.entries, a.sentence))
         })?;
@@ -232,7 +216,7 @@ impl Fight {
         if jail().is_none() {
             return;
         }
-        if let Ok(sentence) = self.law.book.detain(on, "vantry", h.now) {
+        if let Ok(sentence) = self.law.book.detain(on, self.area_of(h, on), h.now) {
             self.lock_up(h, on, sentence);
         }
     }
@@ -285,13 +269,16 @@ impl Fight {
 
     /// For test worlds: heals someone, frees them and forgets their crimes. Without `anyway`, only for
     /// those who are down or in prison, who could not get on with anything else.
-    pub fn clean_slate(&mut self, who: AccountId, anyway: bool) {
+    pub fn clean_slate(&mut self, who: AccountId, anyway: bool, now: i64) {
         let Some(f) = self.fighters.get_mut(&who) else { return };
         f.just_here = true;
         if !anyway && f.body.is_up() && self.law.prison.block(who).is_none() {
             return;
         }
         f.wake(&self.body, tl_body::Grade::Hospital);
+        if anyway {
+            law::AREAS.iter().for_each(|a| self.law.book.set_points(a.0, 0, now));
+        }
         self.law.prison.pardon(who);
         self.law.book.wipe(who);
         self.law.unsaved = true;
@@ -306,7 +293,7 @@ impl Fight {
             return Err(Refusal::Invalid);
         }
         let old = &self.fighters.get(&who).ok_or(Refusal::Gone)?.kit;
-        let mut kit = Kit { stored: old.stored.clone(), paint: old.paint, blade: old.blade.clone(), supplies: old.supplies, dressings: 5, kept: old.kept.clone(), ..Kit::default() };
+        let mut kit = Kit { stored: old.stored.clone(), paint: old.paint, blade: old.blade.clone(), supplies: old.supplies, dressings: 5, kept: old.kept.clone(), scars: old.scars, ..Kit::default() };
         kit.arm_for_trying(&self.cat, guns);
         // What a player made goes to the locker in the books. The rest is put away here, but not what the
         // last time gave them, or the locker would fill up.
@@ -331,6 +318,7 @@ impl Fight {
         if let Some((b, s)) = flat.and_then(|b| Some((b, b.place.spawn("flat_2")?))) {
             self.moves.push((who, b.out(s.at, s.rot())));
         }
+        self.me(who, FightEvent::Freed { place: "your flat at Corrin".into() });
     }
 
     // Work
