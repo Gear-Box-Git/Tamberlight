@@ -619,3 +619,87 @@ fn skipping_an_extra_does_not_hide_the_crates() {
     }
     assert_eq!(j.job(job.id).unwrap().crates.len(), 4);
 }
+
+/// The best short job could be done over and over, for more than a thousand credits a minute.
+#[test]
+fn work_at_one_port_rests_after_it_paid() {
+    let local = "repair_sparks_in_the_street";
+    let (disk, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    for first in ["first_delivery", "repair_four_leaks"] {
+        play(&mut j, ANN, first).unwrap();
+    }
+    j.offer_trials(true);
+    j.offer_all(false);
+    let offered = |j: &Jobs<MemoryStorage>, def: &str| j.offers(ANN).iter().any(|o| o.def == def);
+    // Given up before anything was earned: no wait.
+    let job = accept(&mut j, ANN, local);
+    j.abandon(ctx("changed my mind"), ANN, job.id).unwrap();
+    assert!(offered(&j, local));
+    play(&mut j, ANN, local).unwrap();
+    assert!(!offered(&j, local), "taken at 1,000");
+    j.update(1_000 + RESTS - 1).unwrap();
+    assert!(!offered(&j, local));
+    drop(j);
+    let mut j = open(&disk).unwrap();
+    j.offer_trials(true);
+    j.offer_all(false);
+    j.update(1_000 + RESTS - 1).unwrap();
+    assert!(!offered(&j, local), "a restart does not shorten it");
+    j.update(1_000 + RESTS).unwrap();
+    assert!(offered(&j, local));
+
+    // Between ports nobody waits: the flight takes its time.
+    let c = j.content();
+    let far = c.jobs.iter().find(|(k, d)| d.trial && !d.once && !c.at_one_port(d) && offered(&j, k)).unwrap().0.clone();
+    j.offer_all(true);
+    play(&mut j, ANN, &far).unwrap();
+    j.offer_all(false);
+    assert!(offered(&j, &far), "{far}");
+}
+
+#[test]
+fn one_deed_counts_for_one_job() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    for first in ["first_delivery", "mining_first_glow"] {
+        play(&mut j, ANN, first).unwrap();
+    }
+    let digs: Vec<Job> = ["mining_clean_breaks", "mining_rock_to_glass"].map(|d| accept(&mut j, ANN, d)).to_vec();
+    let stages = |j: &Jobs<MemoryStorage>| digs.iter().map(|d| j.job(d.id).map(|x| (x.stage, x.count()))).collect::<Vec<_>>();
+    j.did(ctx("test"), ANN, None, Verb::Sample, "lampstone", 6).unwrap();
+    let before = stages(&j);
+    j.did(ctx("crack"), ANN, None, Verb::Crack, "lampstone", 1).unwrap();
+    let moved = stages(&j).iter().zip(&before).filter(|(a, b)| a != b).count();
+    assert_eq!(moved, 1);
+}
+
+/// Two friends who each lead a copy would be paid twice for one pass.
+#[test]
+fn nobody_is_on_two_copies_of_a_job() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    j.new_player(BOB).unwrap();
+    let def = "repair_sparks_in_the_street";
+    let with = |who| [CrewMember { who, weight: 1 }];
+    let (a, b) = (offer(&j, ANN, def), offer(&j, BOB, def));
+    j.accept(ctx("ann"), ANN, a, 1, &with(BOB)).unwrap();
+    assert!(matches!(j.accept(ctx("bob"), BOB, b, 1, &with(ANN)), Err(JobError::Refused(Refusal::Gone))));
+    // Who already leads one is left out of the other.
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    j.new_player(BOB).unwrap();
+    let (a, b) = (offer(&j, ANN, def), offer(&j, BOB, def));
+    j.accept(ctx("ann"), ANN, a, 1, &[]).unwrap();
+    j.accept(ctx("bob"), BOB, b, 1, &with(ANN)).unwrap();
+    assert!(!j.job(b).unwrap().has(ANN));
+}
+
+#[test]
+fn players_saved_before_work_rested_still_open() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    let mut old = serde_json::to_value(j.player(ANN).unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("rests").unwrap();
+    assert!(serde_json::from_value::<Player>(old).unwrap().rests.is_empty());
+}
