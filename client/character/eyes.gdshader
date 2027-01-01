@@ -4,6 +4,9 @@ shader_type spatial;
 
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float iris = 0.191; // its radius in the picture
+uniform vec3 iris_colour : source_color = vec3(0.5); // with recolour at 1, for a player's own choice: see PersonLook
+uniform float recolour = 0.0;
+uniform float iris_light = 0.11; // how bright the picture's own iris is
 uniform float depth = 0.0021; // metres from the cornea to the iris, at the middle
 
 varying vec3 dish; // the iris's own normal
@@ -28,6 +31,8 @@ void fragment() {
 		mid = normalize(NORMAL - 0.55 * (normalize(t) * off.x + normalize(b) * off.y) / iris * (1.0 - smoothstep(0.9, 1.1, r)));
 	}
 	ALBEDO = texture(picture, uv).rgb;
+	float within = 1.0 - smoothstep(0.88, 1.06, length(uv - 0.5) / iris);
+	ALBEDO = mix(ALBEDO, iris_colour * dot(ALBEDO, vec3(0.3, 0.6, 0.1)) / iris_light, within * recolour);
 	LIGHT_VERTEX = VERTEX;
 	ROUGHNESS = 0.08;
 	SPECULAR = 0.12; // the sky only: lids and brows hide most of it, and light() adds the lamps

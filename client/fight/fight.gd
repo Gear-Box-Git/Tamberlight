@@ -74,6 +74,7 @@ var _string := 0 ## shots one after another
 var _last_shot := 0.0
 var _pressing := false
 var _shelf := {}
+var _scars: Variant = null
 var _tried_at := {} ## the counter that a gun was taken to the range from
 var _from_bench := false ## and it was on the workbench there
 var _fov := 0.0
@@ -82,6 +83,11 @@ var _let_go_first := false ## the trigger was pressed while stopped, and does no
 
 func _init(root: UiRoot, entities: Node3D, camera: Camera3D) -> void:
 	ui = root
+	if ui != null: # there is none in some tests
+		ui.suits_asked.connect(func(there: Dictionary) -> void:
+			var browse := {"type": "Fight", "value": {"type": "Browse"}.merged(there)}
+			sent(browse)
+			ui.link.request(browse))
 	_entities = entities
 	_camera = camera
 	process_priority = -50 # after Game has moved everyone, before the rigs are posed
@@ -495,7 +501,7 @@ func things(feet: Vector3) -> Array:
 func _point(place: Place, id: int, p: Dictionary) -> Array:
 	var name: String = p["name"]
 	var there := {"target": id, "point": name}
-	if FightWords.SHELVES.has(name):
+	if FightWords.SHELVES.has(name) and name != "term_outfitter": # that one opens with the clothes, which lead to the suits
 		return [FightWords.SHELVES[name][0], {"type": "Browse"}.merged(there)]
 	if name == "way_range":
 		return [FightWords.RANGE[name], {"type": "Range", "gun": null}.merged(there)]
@@ -684,6 +690,7 @@ func _on_event(event: Dictionary) -> void:
 			people.hold(e["who"], e["gun"], e["hold"])
 		"Wearing":
 			people.wear(e["who"], e["pieces"], GearLook.paint_from(e["paint"]), GearLook.number_from(e["paint"]))
+			_scarred(e["who"], e["scars"], e["who"] == mine)
 		"Slung":
 			people.sling(e["who"], e["guns"])
 		"Fettle":
@@ -744,6 +751,19 @@ func _to_range(which: int) -> void:
 		_tried_at = {}
 		await get_tree().create_timer(0.4).timeout # the server has them back at the counter by then
 		ask({"type": "Browse"}.merged(_shelf))
+
+
+## `_scars` is null until the server has told of the player's own, which is no news.
+func _scarred(who: int, now: Array, me: bool) -> void:
+	people.scar(who, now)
+	if not me:
+		return
+	if _scars != null:
+		if now.count(0) < _scars.count(0):
+			ui.state.notice.emit("That wound leaves a scar. A clinic can remove it", "attention")
+		elif now.count(0) > _scars.count(0):
+			ui.state.notice.emit("Your scars are gone", "good")
+	_scars = now
 
 
 func _gun_did(who: int, what: Variant, mine: int) -> void:

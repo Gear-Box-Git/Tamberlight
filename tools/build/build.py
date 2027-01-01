@@ -6,6 +6,7 @@
   build.py --smoke      the same, then start without a screen, fly on a real server, run every
                         client/*/tests/run.gd, and fail on any error. --part live does only what plays on a server,
                         and --part still only the rest, several at a time
+  build.py --templates  the same, and fetch what Godot needs to export the game
   build.py --capture P  the same, then save one picture to P (needs xvfb-run and a Vulkan driver)
   build.py --views      the same, then count what each fixed view draws, and fail if one is over its budget
                         (client/look/lab/view_costs.gd; needs xvfb-run, a Vulkan driver and 10 GB of memory)
@@ -73,6 +74,7 @@ def templates():
     with zipfile.ZipFile(tpz) as z:
         for w in wanted:
             (dest / w).write_bytes(z.read("templates/" + w))
+    tpz.unlink()  # over a gigabyte, and all that is needed from it is out
     return dest
 
 
@@ -233,10 +235,26 @@ def import_script_changed():
     return lambda: last.write_text(now)
 
 
+def exported_for_trying(g):
+    """The game as Godot exports it, without the shaders, which take long and need a graphics driver. Its release build is stricter than the tools."""
+    templates()
+    out = ROOT / "build/tried"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    exe = out / "Tamberlight.x86_64"
+    exported = CLIENT / ".godot/exported"
+    shutil.rmtree(exported, ignore_errors=True)
+    checked([g, "--headless", "--path", str(CLIENT), "--export-release", "linux", str(exe)], 600)
+    shutil.rmtree(exported, ignore_errors=True)  # or the next real export would leave shaders out
+    shutil.copy2(CLIENT / "bin/tamberlight-server", out)
+    shutil.copytree(ROOT / "data", out / "data")
+    return str(exe)
+
+
 def main():
     sys.stdout.reconfigure(errors="replace")  # a Windows build machine cannot print every character Godot does
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for flag in ("run", "smoke", "views", "export", "release"):
+    for flag in ("run", "smoke", "views", "export", "release", "templates"):
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--capture", metavar="PNG")
     p.add_argument("--pack", metavar="PCK")
@@ -244,6 +262,8 @@ def main():
     a = p.parse_args()
     library(a.release or a.export, ["-p", "tl-update"] if a.export else [])
     g = godot()
+    if a.templates:
+        templates()
     # Godot crashes if it first meets the Rust library half way through an import, so list it beforehand.
     listed = CLIENT / ".godot/extension_list.cfg"
     if not listed.exists():
@@ -264,8 +284,11 @@ def main():
             try:
                 checked(cmd, *rest)
             except SystemExit as e:
-                failed.append(f"{' '.join(cmd[4:])}: {e}")
+                failed.append(f"{' '.join(cmd[4:] if cmd[0] == g else cmd[1:])}: {e}")
                 print(failed[-1], flush=True)
+                if os.environ.get("STOP_EARLY"):  # the merge train needs only the first, and waits for no other
+                    print("failed: " + failed[-1], flush=True)
+                    os._exit(1)
 
         def script(path, *rest, seconds=900):
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + path, *(("--", *rest) if rest else ())], seconds)
@@ -282,18 +305,29 @@ def main():
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/interdiction.gd"], 300, "INTERDICTION OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
-            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
+            # On Linux as on a slow computer, where the key once went to the wrong door. That failed on Windows now and then.
+            slow = ["--max-fps", "8"] if sys.platform == "linux" else []
+            tried([g, "--headless", "--path", str(CLIENT), *slow, "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/first_day.gd"], 180, "FIRST DAY OK", fresh_player())
             for path in live:
                 script(path, seconds=300)
+            # Every row of the test mode's list, in the game as players get it. Once is enough, and Linux has the time.
+            # A script that calls what only Godot's tools forgive stopped a release, with every other check green.
+            if sys.platform == "linux":
+                try:
+                    exe = exported_for_trying(g)
+                except SystemExit as e:
+                    sys.exit(f"failed: the export: {e}")
+                tried([exe, "--headless", "--", "--try-all"], 480, "TRY ALL OK", fresh_player())
         if a.part != "live":
             # Whoever is free takes the next. The Meridian's one great cabin takes as long as all other ships, so she goes in parts.
             ships = [("ships/tests/run.gd", "meridian", f"sight={how}") for how in ("shut", "open", "mixed", "none")]
-            todo = ships + [("ships/tests/run.gd", ship) for ship in ships_by_size() if ship != "meridian"] + [(path,) for path in still if path not in live]
+            # The short ones come first, because most faults show there.
+            todo = [(path,) for path in still if path not in live] + ships + [("ships/tests/run.gd", ship) for ship in ships_by_size() if ship != "meridian"]
             with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
                 list(many.map(lambda what: script(*what), todo))
         if failed:
-            sys.exit(f"{len(failed)} of the checks failed:\n" + "\n".join(failed))
+            sys.exit("failed: " + ", ".join(failed))
     if a.capture:
         out = Path(a.capture).resolve()
         checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED", fresh_player())

@@ -3,7 +3,7 @@ import math
 import numpy as np
 from shipkit import Mesh, T, chain, detail, fine, prims as P, rot
 from shipkit.fittings import flange, pad
-from shipkit.mats import STEEL, pal
+from shipkit.mats import MIRROR, STEEL, pal
 from shipkit.print import printed
 from .looks import *
 from .looks import front
@@ -258,7 +258,7 @@ def washroom():
 
 def mirror(w=.40, h=.52):
     """Bright steel mirror in a frame with a lamp bar over it. Faces +Z."""
-    m = P.box(w+.04, h+.04, .018, DGREY, .006, (0, 0, .009)).join(P.box(w, h, .002, pal("#AEB9BE", .10, .25), 0, (0, 0, .020)))
+    m = P.box(w+.04, h+.04, .018, DGREY, .006, (0, 0, .009)).join(P.box(w, h, .002, MIRROR, 0, (0, 0, .020)))
     m.join(P.box(w*.8, .035, .05, BLACK, .008, (0, h/2+.05, .025))).join(P.box(w*.74, .024, .006, "light", .002, (0, h/2+.05, .052)))
     return m.join(bolts([(x*(w/2+.010), y*(h/2+.010), .018) for x in (-1, 1) for y in (-1, 1)], .006, .004, washer=False))
 

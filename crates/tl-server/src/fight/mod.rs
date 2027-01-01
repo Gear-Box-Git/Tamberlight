@@ -517,7 +517,7 @@ impl Fight {
 
     /// People and packs that only this module knows: what they are, where, and how they move.
     pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<&FootState>)> {
-        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false }, f.foot.pose(), Some(&f.foot)));
+        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false, look: None, outfit: None }, f.foot.pose(), Some(&f.foot)));
         people.chain(self.remains.iter().map(|r| (r.entity, EntityKind::Pack { name: r.name.clone() }, r.pose, None)))
             .chain(self.stuck.iter().map(|s| (s.id, s.kind(), s.pose, None)))
     }
@@ -530,9 +530,9 @@ impl Fight {
     pub fn intro(&self, id: EntityId) -> Vec<GameEvent> {
         let Some((who, f)) = self.fighters.iter().find(|(_, f)| f.id == id) else { return Vec::new() };
         // What everyone was told last is quicker to copy than to work out, and is true unless news waits.
-        let ((pieces, paint), guns) = if f.untold { (f.wearing(), f.slung()) } else { (f.told.wearing.clone(), f.told.slung.clone()) };
+        let ((pieces, paint, scars), guns) = if f.untold { (f.wearing(), f.slung()) } else { (f.told.wearing.clone(), f.told.slung.clone()) };
         let mut out = vec![
-            FightEvent::Wearing { who: id, pieces, paint },
+            FightEvent::Wearing { who: id, pieces, paint, scars },
             FightEvent::Slung { who: id, guns },
             FightEvent::Fettle { who: id, how: f.fettle() },
         ];
@@ -1176,7 +1176,13 @@ impl Fight {
         }
         let tick = h.tick();
         let Some(f) = self.fighters.get_mut(&on).filter(|f| !f.body.is_dead()) else { return };
+        let bad = |f: &Fighter| limb == Limb::Head && f.body.harm(limb) >= self.body.steps.1;
+        let was_bad = bad(f);
         let then = f.body.harm_by(&self.body, limb, amount, burn, cause);
+        if bad(f) && !was_bad && !f.is_npc() {
+            // Chance of its own, so that a scar changes nothing about how the fight goes on.
+            f.scar(&mut StdRng::seed_from_u64(tick.0));
+        }
         let id = f.id;
         if let Some(by) = by.filter(|b| *b != on) {
             f.hurt_by = Some((by, tick));
@@ -1223,6 +1229,12 @@ impl Fight {
             Hurt::Died => self.dies(h, on),
             _ => {}
         }
+    }
+
+    /// For test worlds: a scar without the wound.
+    pub fn scar(&mut self, who: AccountId) -> Result<(), Refusal> {
+        self.fighters.get_mut(&who).ok_or(Refusal::Gone)?.scar(&mut self.rng);
+        Ok(())
     }
 
     fn falls(&mut self, who: AccountId) {
@@ -1379,13 +1391,13 @@ impl Fight {
                 let wearing = f.wearing();
                 let was = &f.told.wearing;
                 // In a fight plates wear with every hit. That can wait a little, other clothes cannot.
-                let dressed = wearing.1 != was.1 || !wearing.0.iter().map(|p| &p.0).eq(was.0.iter().map(|p| &p.0));
+                let dressed = (wearing.1, wearing.2) != (was.1, was.2) || !wearing.0.iter().map(|p| &p.0).eq(was.0.iter().map(|p| &p.0));
                 if wearing == *was {
                     f.worn_waits = None;
                 } else if dressed || f.worn_waits.is_some_and(|t| tick >= t) {
                     f.worn_waits = None;
                     f.told.wearing.clone_from(&wearing);
-                    seen(FightEvent::Wearing { who: id, pieces: wearing.0, paint: wearing.1 });
+                    seen(FightEvent::Wearing { who: id, pieces: wearing.0, paint: wearing.1, scars: wearing.2 });
                 } else if f.worn_waits.is_none() {
                     f.worn_waits = Some(Tick(tick.0 + WORN));
                 }

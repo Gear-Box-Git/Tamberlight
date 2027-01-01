@@ -159,7 +159,7 @@ fn every_armour_piece_has_a_model_on_the_right_part_of_the_body() {
                 PieceSlot::Helmet => &["head"],
                 PieceSlot::Chest => &["chest", "hips"],
                 PieceSlot::Arms => &["forearm_r", "forearm_l"],
-                PieceSlot::Legs => &["thigh_r", "thigh_l", "shin_r", "shin_l"],
+                PieceSlot::Legs => &["thigh_r", "thigh_l", "knee_r", "knee_l"],
                 PieceSlot::Boots => &["foot_r", "foot_l", "hand_r", "hand_l"],
                 _ => &["chest"],
             };

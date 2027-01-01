@@ -811,9 +811,9 @@ def cockpit(ship, skin):
     if fine():
         for port in (False, True):
             for t0, t1, z in ((63.6, 64.68, UP), (64.95, 66.02, FLIGHT), (66.18, 67.5, FLIGHT)):
-                ins.join(R.on_wall(R.bent_plate(t1-t0-.06, .72), HULL, (t0+t1)/2, z+.44, port, .15, .004)).join(R.on_wall(R.quilt(t1-t0-.06, .95), HULL, (t0+t1)/2, z+1.34, port, .17, .004))
+                ins.join(R.on_wall(R.bent_plate(t1-t0-.06, .72), HULL, (t0+t1)/2, z+.44, port, .15, .004, True)).join(R.on_wall(R.quilt(t1-t0-.06, .95), HULL, (t0+t1)/2, z+1.34, port, .15, .004, True))
             for t0, t1 in ((67.75, 69.1), (69.2, 70.5)):
-                ins.join(R.on_wall(R.bent_plate(t1-t0-.06, .52), HULL, (t0+t1)/2, FLIGHT+.34, port, .15, .004))
+                ins.join(R.on_wall(R.bent_plate(t1-t0-.06, .52), HULL, (t0+t1)/2, FLIGHT+.34, port, .15, .004, True))
 
     # one pilot, dead centre and well forward
     ys, up = y(68.9), .74
