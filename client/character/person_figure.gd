@@ -33,7 +33,7 @@ static func wear(bones: Skeleton3D, figure: Dictionary) -> void:
 			return
 		was = {"skins": {}}
 		bones.set_meta(&"figure", was)
-		bones.child_entered_tree.connect(func(n: Node) -> void: _fit_later.call_deferred(n))
+		bones.child_entered_tree.connect(func(n: Node) -> void: _fit_later.call_deferred(n.get_instance_id()))
 	was.sliders = now
 	was.wide = {}
 	for b in bones.get_bone_count():
@@ -77,8 +77,10 @@ static func widened(bones: Skeleton3D, bone: String) -> Basis:
 	return bones.get_meta(&"figure", {}).get("wide", {}).get(bone, Transform3D.IDENTITY).basis
 
 
-static func _fit_later(n: Node) -> void:
-	if is_instance_valid(n) and n.is_inside_tree():
+## By its number, because it may be gone by then.
+static func _fit_later(id: int) -> void:
+	var n := instance_from_id(id) as Node
+	if n != null and n.is_inside_tree():
 		fit(n)
 
 
