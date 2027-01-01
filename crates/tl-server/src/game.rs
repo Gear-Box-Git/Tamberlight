@@ -70,6 +70,8 @@ use tl_sim::{
 use tl_world::{body, Environment, World};
 
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
+#[path = "patrols.rs"]
+mod patrols;
 #[path = "boarding.rs"]
 mod boarding;
 #[path = "airlock.rs"]
@@ -258,6 +260,9 @@ pub struct Game<S> {
     /// Another copy keeps the friends and companies, and this one only follows.
     follows: bool,
     menders: hull_work::Menders,
+    patrols: patrols::Patrols,
+    /// Who put each player's ship out of action last.
+    downed: BTreeMap<EntityId, EntityId>,
 }
 
 struct Person {
@@ -726,6 +731,8 @@ impl<S: Storage> Game<S> {
             abroad: BTreeMap::new(),
             follows: false,
             menders: Default::default(),
+            patrols: Default::default(),
+            downed: Default::default(),
         };
         let ports: Vec<_> = game.stations.iter().map(|s| s.key).collect();
         game.jobs.open_ports(&ports);
@@ -2666,6 +2673,7 @@ impl<S: Storage> Game<S> {
             self.spare_beginners();
             self.step_hired();
             self.step_wards();
+            self.step_patrols();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     if let Some((ship, _)) = self.ship(item) {
