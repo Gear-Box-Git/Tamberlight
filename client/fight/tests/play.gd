@@ -796,14 +796,24 @@ func go_to(point: String) -> void:
 				at = here
 	var end := Time.get_ticks_msec() + 25000
 	var walking := false
+	var trail := PackedVector3Array()
 	while Time.get_ticks_msec() < end:
 		var t: Transform3D = game.call("transform_of", me)
 		var way: Vector3 = (at - t.origin).slide(t.basis.y)
 		if way.length() < 0.9:
 			break
-		var corner: Dictionary = game.call("way_to", at) # round whatever stands between
-		if corner.has("position"):
-			way = (corner["position"] - t.origin).slide(t.basis.y)
+		var found: Dictionary = game.call("way_to", at) # round whatever stands between
+		if found.has("trail"):
+			trail = found["trail"]
+		var flat := func(p: Vector3) -> float: return (p - t.origin).slide(t.basis.y).length()
+		var near := 0
+		for i in trail.size():
+			if flat.call(trail[i]) < flat.call(trail[near]):
+				near = i
+		for i in range(near, trail.size()):
+			if flat.call(trail[i]) > 0.8:
+				way = (trail[i] - t.origin).slide(t.basis.y)
+				break
 		var ahead: Vector3 = -boot.get("camera").global_basis.z.slide(t.basis.y).normalized()
 		var turn := ahead.signed_angle_to(way.normalized(), t.basis.y)
 		var c: Node = boot.get("ui").controls
