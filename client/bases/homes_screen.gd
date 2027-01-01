@@ -40,6 +40,24 @@ func build() -> void:
 			refresh())
 
 
+## Drawn again every few seconds, which must not move the typing place in the name.
+func refresh() -> void:
+	var old := name_edit if is_instance_valid(name_edit) and name_edit.is_inside_tree() else null
+	var caret := old.caret_column if old else 0
+	var from := old.get_selection_from_column() if old and old.has_selection() else -1
+	var to := old.get_selection_to_column() if from >= 0 else -1
+	var typing := old != null and old.is_editing()
+	super()
+	if old == null or name_edit == old or not name_edit.is_inside_tree() or name_edit.get_meta("for") != old.get_meta("for"):
+		return
+	if typing:
+		name_edit.grab_focus()
+		name_edit.edit()
+	if from >= 0:
+		name_edit.select(from, to)
+	name_edit.caret_column = caret
+
+
 func first_ask() -> void:
 	desk.look()
 	supply.look()
@@ -62,6 +80,8 @@ func ask(what: Variant) -> void:
 func explain(words: String) -> String:
 	if words == UiWords.REFUSALS["TooFar"]:
 		return "Stand on the ground of a moon for this." if group == GROUND else "You have to be at that base for this."
+	if words == UiWords.REFUSALS["NotAllowed"] and _asked == "Extend" and state.making.get("base", {}).get("card", {}).get("rent_minutes", 1) <= 0:
+		return "The rent is owed. Pay it first."
 	return words
 
 
@@ -77,12 +97,14 @@ func _here(card: Dictionary) -> bool:
 func fill_lists() -> void:
 	_title.text = "Bases"
 	_sub.text = "Ground of your own, on a moon"
-	group_row(MINE, mine().size(), group == MINE, _pick_group.bind(MINE))
+	group_row(MINE, mine().size() if state.making.has("mine") else -1, group == MINE, _pick_group.bind(MINE))
 	group_row(GROUND, -1, group == GROUND, _pick_group.bind(GROUND))
 	if group == GROUND:
 		_rows.add_child(UiKit.wrapped("A base stands on a plot of 80 by 80 metres with you in the middle. Its front faces the way you look. Drones build it while you are away. Rent is %s credits a day for each plot." % UiWords.number(BaseBook.all().base.rent)))
 		return
-	if mine().is_empty():
+	if not state.making.has("mine"):
+		_rows.add_child(UiKit.wrapped("Asking...", "Quiet"))
+	elif mine().is_empty():
 		_rows.add_child(UiKit.wrapped("You have none yet. Load your ship at a port, fly to a moon, get out where the ground is fairly flat, and look at the ground here.", "Quiet"))
 	var keys := mine().map(func(c: Dictionary) -> String: return str(c["id"]))
 	if chosen not in keys:
@@ -114,7 +136,7 @@ func fill_detail() -> void:
 	for c: Dictionary in mine():
 		if str(c["id"]) == chosen:
 			_base(c)
-	if mine().is_empty():
+	if state.making.has("mine") and mine().is_empty():
 		_first()
 
 
@@ -126,7 +148,7 @@ func _first() -> void:
 		for c: Dictionary in supply.plan(takes).bring_kg:
 			ship[c["good"]] = ship.get(c["good"], 0.0) + c["kg"]
 	_detail.add_child(UiKit.label("What to bring first", "Heading"))
-	_detail.add_child(UiKit.wrapped("For %s. The drones build them in under two hours, and you need not wait." % " and ".join([", ".join(START.slice(0, -1).map(_a)), _a(START[-1])])))
+	_detail.add_child(UiKit.wrapped("For %s. The drones build them in under two hours, and you need not wait. To claim the ground, stand on it and choose The ground here." % " and ".join([", ".join(START.slice(0, -1).map(_a)), _a(START[-1])])))
 	for t: Array in takes:
 		var have: float = ship.get(t[0], 0.0)
 		var words := "" if supply == null or not supply.ready_here() else "In your ship" if have >= t[1] else "%s in your ship" % BaseBook.kilos(have) if have > 0 else "Not in your ship"
@@ -163,9 +185,19 @@ static func first_takes() -> Array:
 	return kg.keys().map(func(g: String) -> Array: return [g, kg[g]])
 
 
+## What a week costs, which is only known at the base as it goes by the number of plots, and why no more can be paid.
+func _rent(c: Dictionary) -> void:
+	if _here(c):
+		_detail.add_child(UiKit.fact("Rent for 7 days", UiWords.credits(7 * int(BaseBook.all().base.rent) * state.making["base"]["plots"].size())))
+	var most: int = BaseBook.all().base.days_ahead
+	if floori(c["rent_minutes"] / 1440.0) + 7 > most:
+		_detail.add_child(UiKit.wrapped("Rent can be paid %d days ahead at most." % most, "Quiet"))
+
+
 func _base(c: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped(c["name"], "Heading"))
 	_detail.add_child(UiKit.wrapped(Making.where(c)))
+	_rent(c)
 	var days := floori(c["rent_minutes"] / 1440.0)
 	_detail.add_child(UiKit.fact("Rent is paid for", UiWords.crates(maxi(0, days), "day"), "attention" if days < 4 else ""))
 	foot_button("Pay 7 more days", ask.bind({"type": "PayRent", "base": c["id"], "days": 7}), days + 7 > BaseBook.all().base.days_ahead)
@@ -178,13 +210,13 @@ func _base(c: Dictionary) -> void:
 	if not b["may"]["own"]:
 		return
 	_name(c["name"])
-	foot_button("Give it this name", func() -> void: ask({"type": "Rename", "name": name_edit.text.strip_edges()}))
+	foot_button("Rename", func() -> void: ask({"type": "Rename", "name": name_edit.text.strip_edges()}))
 	var plots: Array = b["plots"]
-	for way: Array in [["front", 0, -1], ["back", 0, 1], ["right", 1, 0], ["left", -1, 0]]:
+	for way: Array in [["in front", 0, -1], ["behind", 0, 1], ["on the right", 1, 0], ["on the left", -1, 0]]:
 		# Beside the first plot is enough for most; the server says whether it is too steep.
 		if not plots.any(func(p: Array) -> bool: return p[0] == way[1] and p[1] == way[2]):
-			foot_button("Join on the plot at its %s" % way[0], ask.bind({"type": "Extend", "x": way[1], "z": way[2]}))
-	foot_button("Really give it up? What is in it goes to a port" if sure else "Give this base up", func() -> void:
+			foot_button("Add the plot %s" % way[0], ask.bind({"type": "Extend", "x": way[1], "z": way[2]}))
+	foot_button("Really give it up? What is in it goes to a port" if sure else "Give up this base", func() -> void:
 		if sure:
 			ask("Abandon")
 		sure = not sure

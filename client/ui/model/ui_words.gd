@@ -4,7 +4,7 @@ extends RefCounted
 
 const REFUSALS := {
 	"TooFar": "You are too far away.",
-	"Busy": "Someone else is using that.",
+	"Busy": "Not right now. Someone else may be using it, or you are in the middle of something.",
 	"NotAllowed": "You are not allowed to do that.",
 	"NotEnoughMoney": "You do not have enough credits.",
 	"NoSpace": "There is no room there.",
@@ -17,6 +17,12 @@ const OUTSIDE := {
 	"none": ["No air outside", "attention"], "bad": ["Outside air is poisonous", "danger"],
 }
 ## Why the Wick drive will not light. See UiState.wick.
+## Why a job ended without being done, as tl_core::msg::JobLoss.
+const JOB_LOST := {
+	"TimeUp": "The time ran out",
+	"Failed": "What it was for is lost",
+	"CargoLost": "Its cargo is lost",
+}
 const WICK := {
 	"fight": "You were in a fight less than 90 seconds ago",
 	"net": "A net is holding the ship",
@@ -72,6 +78,8 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+const JOB_ASKS := {"Busy": "Too many job requests at once. Wait a minute and try again."}
+const MOST_JOBS := 3 ## as on the server
 const JOB := {"Busy": "You have three jobs already. Finish one, or give one up, first."}
 const HELMET := {"NotAllowed": "Your helmet stays on where the air is not safe"}
 const BACK := {
@@ -181,7 +189,7 @@ const ASKED := {
 
 
 static func is_refusal(text: String) -> bool:
-	return text in REFUSALS.values()
+	return text in REFUSALS.values() or text in [JOB["Busy"], JOB_ASKS["Busy"]]
 
 
 ## The same words the recorded voices say, copied from data/dialogue/tower.ron, which is outside
@@ -280,7 +288,8 @@ static func wick_trouble(w: Dictionary) -> String:
 
 ## "1 crate", "3 crates"
 static func crates(n: int, what := "crate") -> String:
-	return "%s %s%s" % [number(n), what, "" if n == 1 else "s"]
+	var more := "es" if what.ends_with("ch") or what.ends_with("x") else "s"
+	return "%s %s%s" % [number(n), what, "" if n == 1 else more]
 
 
 static func ago(minutes_old: float) -> String:

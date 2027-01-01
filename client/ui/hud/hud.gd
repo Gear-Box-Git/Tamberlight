@@ -81,7 +81,7 @@ func _ready() -> void:
 	speech = UiSpeech.make(state)
 	party = UiPartyList.make()
 	warnings = UiWarnings.make(state)
-	chat = UiChatBox.make(link)
+	chat = UiChatBox.make(link, controls)
 	tips = UiTips.make(controls)
 	net = UiKit.label("", "HudSmall")
 	for w in [speech, party, warnings, chat, tips, net]:
@@ -256,6 +256,8 @@ func _layout(_air: bool) -> void:
 			_put(tips, Vector2((w - tip.x) / 2.0, y), tip)
 			y -= GAP
 	var alert_y := 44.0 + 34.0 + UiStyle.px(17) * 1.15
+	if quiet and titled:
+		alert_y = 6.0 # over a menu, above its title and the money beside it
 	var corners := maxf(speech.size.x if not quiet else 0.0, obj_w if objective.visible and not quiet else 0.0)
 	var alert_w := w - 2.0 * (side + corners + GAP)
 	var low := y if (w + alert_w) / 2.0 < right - hint_size.x else minf(y, floor_y - hint_size.y)

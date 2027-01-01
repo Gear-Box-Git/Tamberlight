@@ -82,7 +82,7 @@
             say: [
                 (lines: [
                     (id: "ch_storm_post_01", who: "edda", text: "Every still night since they opened the new cut, my snow gauge comes in grey. I had been blaming the gauge."),
-                    (id: "ch_storm_post_02", who: "edda", text: "Turn the lamp off a moment. There. Do you see it? It's glowing. Pretty, isn't it? I've been drinking it in my tea."),
+                    (id: "ch_storm_post_02", who: "edda", text: "Turn the lamp off and look at my jar of melted snow. It glows. Pretty, isn't it? I've been drinking it in my tea."),
                 ]),
             ],
             done: [
@@ -101,7 +101,7 @@
             objective: "Take four ice cores along the face of the new cut",
             say: [
                 (lines: [
-                    (id: "ch_cores_01", who: "noor", text: "Four cores, one every hundred metres. Mask on, and don't take it off to be polite."),
+                    (id: "ch_cores_01", who: "noor", text: "Four cores, spread right along the face. Mask on, and don't take it off to be polite."),
                     (id: "ch_cores_02", who: "halvard", text: "That's the face that pays us. Before it, we were eleven people and a stove. I thought you should know that. Going in."),
                     (id: "ch_cores_04", who: "halvard", text: "Lampglass people came to look, back when we opened it. Seam's too thin to dig, they said. Lovely ice, they said. Nobody said dust."),
                 ]),
@@ -165,7 +165,7 @@
             objective: "Keep nine patients alive until morning",
             say: [
                 (lines: [
-                    (id: "ch_night_01", who: "noor", text: "Six beds went down at once. We'll use the floor. You take that side. If the number goes red, shout. If I don't answer, shout louder."),
+                    (id: "ch_night_01", who: "noor", text: "Five more went down at once. That's nine. We'll use the floor. You take that side. If the number goes red, shout. If I don't answer, shout louder."),
                     (id: "ch_night_02", who: "kit", text: "I can do something. Let me do something. I'll hold the bag. I can hold a bag all night. I've got really strong hands."),
                     (id: "ch_night_03", who: "solveig", text: "This is the Ice Bar in Vantry. I know it's a medical channel. I know. Is Anders Marsh there? He's my brother. He's got my ears."),
                 ]),
@@ -206,7 +206,7 @@
             title: "Nineteen days",
             place: "vantry/council_hall",
             minutes: 14,
-            goal: (Deliver, "core_ice", 12),
+            goal: (Deliver, "core_ice", 6),
             objective: "Carry clean ice to Vantry before the taps slow",
             say: [
                 (lines: [
@@ -224,7 +224,7 @@
             ],
             done: [
                 (lines: [
-                    (id: "ch_vantry_run_05", who: "maeve", text: "Twelve loads. That buys me six days and a bit of dignity. Stay for the meeting. I may need somebody to look at."),
+                    (id: "ch_vantry_run_05", who: "maeve", text: "Six crates. That buys me six days and a bit of dignity. Stay for the meeting. I may need somebody to look at."),
                 ]),
             ],
             retry: "Some of the load melted on the way in. What's left counts. Bring the rest.",
