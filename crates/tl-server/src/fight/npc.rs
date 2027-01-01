@@ -15,7 +15,7 @@ const TURN: f64 = 5.0;
 /// Lost from sight this long, someone is given up on.
 const FORGET: u64 = 12 * SECOND;
 /// Aim settles over about this long.
-const SETTLE: f64 = 2.2;
+const SETTLE: f64 = 3.2;
 const SPARE_MAGS: u32 = 3;
 
 /// A place one of them holds, whoever fills it now.
