@@ -80,8 +80,8 @@ mod rides;
 #[path = "wild.rs"]
 mod wild;
 /// Civil ships among the players. The ships themselves are in `traffic.rs`.
-#[path = "calls.rs"]
-mod calls;
+#[path = "traffic_calls.rs"]
+mod traffic_calls;
 #[path = "together.rs"]
 mod together;
 use together::Wide;
@@ -424,7 +424,7 @@ impl crate::work::Around for Near<'_> {
 }
 
 fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityId, Ship>, traffic: Option<&'a Traffic>, work: &Work, foam: Vec<(FrameId, Block)>, tick: Tick) -> Around<'a> {
-    let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors, air: Some(&s.air) }).chain(calls::aboard(traffic)).collect();
+    let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors, air: Some(&s.air) }).chain(traffic_calls::aboard(traffic)).collect();
     Around { world, doors, ships, crates: work.solid().chain(foam).collect(), tick }
 }
 
