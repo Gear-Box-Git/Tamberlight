@@ -22,9 +22,10 @@ pub mod spec;
 pub mod state;
 mod step;
 
+pub use state::{ShieldNow, ShieldOut};
 pub use crew::{order, Job, No, Order, Person};
 pub use damage::{hit, Damage, Hit, HitResult};
 pub use parts::{Consumer, Grade, Maker, Part, PartKind};
 pub use spec::{Preset, Role, SystemsSpec};
-pub use state::{Condition, Event, ShieldNow, ShieldOut, Status, Systems};
+pub use state::{Condition, Event, Status, Systems};
 pub use step::{step, Outside};

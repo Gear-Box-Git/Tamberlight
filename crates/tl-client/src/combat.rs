@@ -340,15 +340,16 @@ impl Combat {
             .collect();
         let shield: Vec<_> = s.shield.sides.iter().map(|x| x / spec.shield.strength.max(1.0)).collect();
 
-        into["ship"]["parts"] = parts.iter().map(|p| json!({ "name": p["name"], "state": p["state"], "note": p["note"] })).collect();
-        into["ship"]["power"] = json!({ "used": used, "total": s.limit(spec) });
-        into["ship"]["hull"] = json!((s.hull / spec.hull).clamp(0.0, 1.0));
-        into["ship"]["shield"] = json!(shield.iter().sum::<f64>() / shield.len().max(1) as f64);
         // The same words on every screen: how each side is, and one line for the pilot about the worst of them.
         let sides: Vec<_> = (0..shield.len()).map(|i| s.shield_now(spec, i)).collect();
         let worst = sides.iter().copied().max_by_key(|n| matter(*n)).unwrap_or(ShieldNow::Full);
         let shield_note = shield_words(worst, s, spec).map(|(text, tone)| json!({ "text": text, "tone": tone }));
         into["ship"]["shield_note"] = json!(shield_note);
+
+        into["ship"]["parts"] = parts.iter().map(|p| json!({ "name": p["name"], "state": p["state"], "note": p["note"] })).collect();
+        into["ship"]["power"] = json!({ "used": used, "total": s.limit(spec) });
+        into["ship"]["hull"] = json!((s.hull / spec.hull).clamp(0.0, 1.0));
+        into["ship"]["shield"] = json!(shield.iter().sum::<f64>() / shield.len().max(1) as f64);
         into["radar"] = contacts
             .iter()
             .map(|c| json!({ "name": c["name"], "tone": if c["raider"] == true { "danger" } else { "" }, "x": c["x"], "y": c["y"] }))
