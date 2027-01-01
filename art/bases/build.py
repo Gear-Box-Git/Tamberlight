@@ -15,6 +15,7 @@ import numpy as np
 from art.places.kit.materials import MATERIALS, _m
 from art.places.kit.mesh import I3, Mesh, rx, ry, rz, smooth_path
 from art.places.kit.place import Kit, _r, quat
+from art.places.kit.materials import linear, spec
 from art.places.kit.screens import page
 
 MATERIALS["film"] = _m("#D9E3DA", 0.2, 0.0, alpha=0.2, double=True)  # greenhouse sheet
@@ -1315,6 +1316,44 @@ def layout():
         out[key] = {**rules[key], "fixed": fixed, "slots": m.get("slots", []), "moving": m.get("moving", []),
                     "legs": m["legs"], "lean": m["lean"], "top": m["top"], "ramp": m.get("ramp")}
     return out
+
+
+# Every material in a piece is a draw of its own, and one more for each shadow. Paints differ only in colour, which the corners
+# of a shape can carry, so a piece needs one of each family. Bolts and labels too small to matter join the paint.
+FAMILY = {"white_panel": "wall_panel wall_panel_dark yellow red blue_grey black orange_panel orange teal green steel_dark ceramic_bone tile_white rust",
+          "plastic": "rubber paper paint_white enamel skin_fruit satin",
+          "steel_satin": "steel steel_clean steel_bright",
+          "timber_pale": "timber", "cloth": "linen"}
+INTO = {old: new for new, olds in FAMILY.items() for old in olds.split()}
+SMALL = 0.04  # of a piece's surface
+
+
+def _paint(name):
+    return np.array(linear(spec(name)["color"]))
+
+
+def _area(parts):
+    return sum(np.linalg.norm(np.cross(p[i[:, 1]] - p[i[:, 0]], p[i[:, 2]] - p[i[:, 0]]), axis=1).sum() for p, _, _, _, i in parts)
+
+
+def fewer(m):
+    """The same piece with fewer materials. Call once, when nothing more will be added to it."""
+    total = _area([p for ps in m.parts.values() for p in ps])
+    size = {}
+    for old, ps in m.parts.items():
+        size[INTO.get(old, old)] = size.get(INTO.get(old, old), 0) + _area(ps)
+    parts = {}
+    for old, ps in m.parts.items():
+        new = INTO.get(old, old)
+        if new in ("steel_satin", "plastic") and "white_panel" in size and size[new] < SMALL * total:
+            new = "white_panel"
+        scale = _paint(old) / _paint(new) if new != old else 1.0
+        parts.setdefault(new, []).extend((p, n, uv, np.clip(np.clip(c, 0, 1) * scale, 0, 1), i) for p, n, uv, c, i in ps)
+    m.parts = parts
+
+
+for _piece in KIT.pieces.values():
+    fewer(_piece)
 
 
 def main():
