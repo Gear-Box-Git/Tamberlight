@@ -35,10 +35,13 @@ struct Play {
 impl Play {
     /// Ann at the controls and Bob in the hold, in empty space.
     fn new() -> Self {
+        Self::with(&[Preview::Combat])
+    }
+    fn with(previews: &[Preview]) -> Self {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let mut game = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), specs(), 1_000).unwrap();
         game.start = Start::Seat;
-        game.turn_on(Preview::Combat).unwrap();
+        previews.iter().for_each(|p| game.turn_on(*p).unwrap());
         game.join(ANN, "Ann").unwrap();
         game.join(BOB, "Bob").unwrap();
         let mut p = Self { game, hands: PilotInput::default(), goal: None, told: Vec::new() };
@@ -247,7 +250,7 @@ fn clamps_only_take_a_beaten_raider_who_is_near_and_slow() {
     let mut n = 800_000;
     let c = p.game.combat_mut().unwrap();
     let whole = c.raider(&World::tamber(), "scrap", &Pose { pos: me.pos + off(), ..me }, Velocity::default(), &mut || { n += 1; EntityId(n) }).unwrap();
-    p.run(3);
+    p.run(10);
     assert_eq!(p.combat(ANN, Ask::Clamp), Err(Refusal::Gone), "nothing marked");
     p.combat(ANN, Ask::Target(Some(whole))).unwrap();
     assert_eq!(p.combat(ANN, Ask::Clamp), Err(Refusal::NotAllowed), "still fighting");
@@ -382,4 +385,57 @@ fn a_prize_can_be_mended_and_flown_away() {
     p.press(BOB, id, PILOT).unwrap();
     p.run(2);
     p.combat(BOB, Ask::LetGo).unwrap();
+}
+
+/// With fighting on foot, her crew stand in her rooms with guns until the last of them is out of it.
+#[test]
+fn her_crew_fight_for_her_until_the_last_is_down() {
+    for (kind, crew) in [("scrap", 1), ("digger", 1), ("wren", 2), ("magpie", 3), ("drudge", 4)] {
+        let mut p = Play::with(&[Preview::Combat, Preview::Fight]);
+        let id = p.beaten(kind, off());
+        p.clamp(id);
+        let model = p.game.combat_mut().unwrap().introduce(id).map(|t| match t { Tell::Contact(c) => c.model, _ => panic!() }).unwrap();
+        let there = p.game.fighting().unwrap().crew(id).count();
+        assert!((1..=crew).contains(&there), "{kind}: {there} of {crew}");
+        // Let go and caught again, she has the same people in her.
+        p.combat(ANN, Ask::LetGo).unwrap();
+        p.run(10);
+        p.clamp(id);
+        assert_eq!(p.game.fighting().unwrap().crew(id).count(), there, "{kind}");
+
+        // Nobody gives up because somebody walked in.
+        let seat = cabin(&model).unwrap().seat(PILOT).unwrap().pos;
+        p.put(BOB, FrameId::Interior(id), seat);
+        p.run(31);
+        p.put(BOB, FrameId::Interior(id), seat);
+        assert_eq!(p.press(BOB, id, PILOT), Err(Refusal::NotAllowed), "{kind}: they hold her");
+
+        // One after the other falls, and only the last counts.
+        for left in (0..there).rev() {
+            let body = p.game.fighting().unwrap().crew(id).find(|(_, f)| f.body.is_up() && !f.given_up).map(|(_, f)| f.id);
+            let Some(body) = body else { break }; // one of them gave up by himself
+            while p.game.fighting().unwrap().crew(id).any(|(_, f)| f.id == body && f.body.is_up()) {
+                p.game.with_fight(|f, h| f.hurt_aboard(h, body, 200.0, false));
+            }
+            p.run(1);
+            let locked = p.tells(ANN).iter().rev().find_map(|t| match t { Tell::Prize { ship, locked, .. } if *ship == id => Some(*locked), _ => None });
+            let fights = p.game.fighting().unwrap().crew(id).any(|(_, f)| f.body.is_up() && !f.given_up);
+            assert_eq!(locked, Some(fights), "{kind}: {left} left");
+        }
+        // Somebody well takes her: Bob may have been shot.
+        p.put(ANN, FrameId::Interior(id), seat);
+        let _ = p.ask(ANN, Action::LeaveSeat);
+        p.put(ANN, FrameId::Interior(id), seat);
+        p.press(ANN, id, PILOT).unwrap();
+        p.run(5);
+        assert!(p.tells(ANN).iter().any(|t| matches!(t, Tell::Prize { taken: true, locked: false, .. })), "{kind}");
+
+        // They go when she does.
+        let c = p.game.combat_mut().unwrap();
+        for _ in 0..400 {
+            c.harm(EntityId(1), id, 400.0);
+        }
+        p.run(60);
+        assert_eq!(p.game.fighting().unwrap().crew(id).count(), 0, "{kind}");
+    }
 }
