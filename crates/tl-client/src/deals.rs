@@ -144,7 +144,7 @@ impl Deals {
                 })
             })
             .collect();
-        let batches: Vec<_> = w.batches.iter().map(|b| json!({ "id": b.id, "method": method(&b.method), "gives": self.good(&b.gives), "kg": b.kg, "left": b.left, "takes": b.takes })).collect();
+        let batches: Vec<_> = w.batches.iter().map(|b| json!({ "id": b.id, "method": method(&b.method), "gives": self.good(&b.gives), "kg": b.kg, "more_kg": b.more_kg, "wants": b.wants, "left": b.left, "takes": b.takes })).collect();
         json!({ "place": self.place(&w.place), "melts": melts, "crates": self.crates(&w.crates), "batches": batches })
     }
 
@@ -172,6 +172,8 @@ impl Deals {
             "share": f64::from(c.form.share_bp) / 10_000.0,
             "bond": c.form.bond,
             "hours": c.form.hours,
+            "kind": c.form.kind,
+            "count": c.form.count,
             "goods": goods.into_iter().map(|(name, n)| json!({ "name": name, "count": n })).collect::<Vec<_>>(),
         })
     }
@@ -223,7 +225,7 @@ mod tests {
     fn a_furnace_reads_well() {
         let mut d = deals();
         let row = MeltRow { method: "slow_leach".into(), good: "lampstone".into(), gives: "lampglass".into(), per_tonne: 166, fee: vec![26], kg: vec![11], minutes: vec![93] };
-        let batch = BatchCard { id: 9, method: "rush".into(), gives: "lampglass".into(), kg: 80, left: 3, takes: 7 };
+        let batch = BatchCard { id: 9, method: "rush".into(), gives: "lampglass".into(), kg: 80, more_kg: 2, wants: Some(true), left: 3, takes: 7 };
         d.hear(&DealNews::Works(Works { place: "vantry".into(), melts: vec![row], crates: vec![], batches: vec![batch], kept: vec![("lampglass".into(), 30)] }));
         let w = &d.shown()["works"];
         let m = &w["melts"][0];

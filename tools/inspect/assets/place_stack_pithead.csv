@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_pithead.glb,42171,8,6,0,0,no,,,,
+whole place,places/stack_pithead.glb,42171,8,6,0,0,yes,/mnt/project-files/checks/review/rooms_stack_pithead_pound_breakers.jpg,"closed rooms from two spots each, two ways",,
 belt_spoil,places/stack_pithead.glb,1824,0,0,0,0,no,,,,
 belt_up,places/stack_pithead.glb,3148,0,0,0,0,no,,,,
 bunk_sign,places/stack_pithead.glb,823,2,0,0,0,no,,,,

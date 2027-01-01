@@ -1100,3 +1100,33 @@ fn a_lift_takes_people_from_the_hangar_to_the_hall_and_back() {
     wait(&mut game, 14 * 30);
     assert!(me(&game).pos.distance(inside(&ends[0], 0.4, -0.5).pos) < 0.05);
 }
+
+#[test]
+fn everyone_hears_who_came_and_who_went() {
+    let mut game = open(&MemoryStorage::new());
+    let news = |game: &mut Game<MemoryStorage>| -> Vec<_> {
+        let to = |(a, m)| if let ToClient::Event(GameEvent::Here { name, change, players, .. }) = m { Some((a, name, change, players)) } else { None };
+        game.take_out().into_iter().filter_map(to).collect()
+    };
+    let (sam, ari) = (AccountId(501), AccountId(502));
+    game.join(sam, "Sam").unwrap();
+    news(&mut game);
+    game.join(ari, "Ari").unwrap();
+    let mut told = news(&mut game);
+    told.sort_by_key(|t| t.0);
+    assert_eq!(told.iter().map(|t| (t.0, t.1.as_str(), t.2)).collect::<Vec<_>>(), [(sam, "Ari", Coming::Joined), (ari, "Ari", Coming::Joined)]);
+    let mut hangars: Vec<_> = told[0].3.iter().map(|p| p.hangar.unwrap()).collect();
+    hangars.dedup();
+    assert_eq!(hangars.len(), 2, "each beside their own hangar");
+    // Taking over a connection is not coming again.
+    game.join(ari, "Ari").unwrap();
+    let told = news(&mut game);
+    assert_eq!((told.len(), told[0].0, told[0].2, told[0].3.len()), (1, ari, Coming::Again, 2));
+    game.leave(ari);
+    let told = news(&mut game);
+    assert_eq!((told.len(), told[0].0, told[0].2, told[0].3.len()), (1, sam, Coming::Lost, 1));
+    game.join(ari, "Ari").unwrap();
+    news(&mut game);
+    game.quit(ari);
+    assert_eq!(news(&mut game)[0].2, Coming::Left);
+}

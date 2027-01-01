@@ -36,6 +36,7 @@ var _aboard := -1
 var _crowd := CrowdShadows.new()
 var _aboard_model := 0 ## its model, which can change under the same number
 var _behind := ShipView.new()
+var _box := AABB(Vector3(-12, -4, -20), Vector3(24, 8, 40)) ## round the ship being flown
 var _reading := 0.0
 var _screens: UiCockpitScreens
 
@@ -230,11 +231,15 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	_go_aboard(-1 if (seated and outside) or gunning else ship)
 	if not gunning:
 		camera.fov = FOV
+	if seated and outside and entities.ships.has(ship):
+		_box = entities.ships[ship].data.box
+		ui.controls.view = ShipView.size_of(entities.ships[ship].data.length)
+	else:
+		ui.controls.view = "foot" if me["context"] == "foot" else ""
 	if seated and entities.people.has(me["id"]):
 		entities.people[me["id"]].auto_update = true  # moved on here only while it carries the camera
 	if seated and outside:
-		var length: float = entities.ships[ship].data.length if entities.ships.has(ship) else 40.0
-		camera.global_transform = _behind.place(subject, length, ui.controls.around, ui.controls.zoom, dt, Game.clear_outside.bind(ship))
+		camera.global_transform = _behind.place(subject, _box, ui.controls.around, ui.controls.zoom, dt, Game.clear_outside.bind(ship))
 		camera.snap()
 	elif gunning:
 		entities.nodes[me["id"]].visible = false
@@ -256,6 +261,7 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		camera.around = ui.controls.around + READING * smoothstep(0.0, 1.0, _reading)
 		camera.zoom = ui.controls.zoom
 		camera.follow(dt)
+	ui.hud.ladder.turn = camera.global_basis.inverse() * subject.basis if seated else Basis.IDENTITY
 
 
 ## A ship draws its rooms, lights them and runs its screens only for a camera that is inside.
@@ -389,7 +395,10 @@ func _smoke_sit() -> bool:
 	_press(KEY_F, true)
 	await get_tree().create_timer(0.2).timeout
 	_press(KEY_F, false)
-	await get_tree().create_timer(1.0).timeout
+	for i in 50: # sitting down takes longer on a busy computer
+		if ui.state.context == "pilot":
+			break
+		await get_tree().create_timer(0.1).timeout
 	print("back in the seat: %s, offered %s" % [ui.state.context, hands.use.get("text", "nothing")])
 	return ui.state.context == "pilot"
 

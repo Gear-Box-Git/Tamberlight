@@ -72,6 +72,19 @@ func test_every_place_reachable_by_direction() -> void:
 	v.free()
 
 
+func test_the_map_on_the_wrist_asks_for_the_trips() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	var trips := GDScript.new()
+	trips.source_code = "extends RefCounted\nfunc trips() -> Dictionary: return {\"oru\": {\"trip_min\": 3.0, \"fuel\": 0.2}}"
+	trips.reload()
+	link.game = trips.new()
+	state.take({"places": {}, "route": "oru", "here": "corrin"})
+	a.open_app("Map")
+	a.refresh()
+	check(not _says(a, "Trip not known") and _says(a, "20% fuel"), "says how long and how much")
+	_done()
+
+
 func test_map_labels_never_overlap() -> void:
 	for scale in [0.8, 1.0, 1.5, 2.0]:
 		UiSettings.shared().set_value("text_scale", scale)
@@ -220,6 +233,26 @@ func test_every_wrist_app() -> void:
 			check(a.get_combined_minimum_size().x <= UiWristApps.SIZE.x, "%s fits at %s: %s" % [name, scale, a.get_combined_minimum_size()])
 			for c in a._page.get_children():
 				check(c.get_combined_minimum_size().x <= a._page.size.x + 1, "%s page fits at %s" % [name, scale])
+		_done()
+
+
+func test_the_money_page_leads_to_the_shops() -> void:
+	for scale in [1.0, 2.0]:
+		UiSettings.shared().set_value("text_scale", scale)
+		var a := _show(UiWristApps.new()) as UiWristApps
+		var went: Array[String] = []
+		a.go.connect(func(to: String) -> void: went.append(to))
+		a.open_app("Money")
+		var ways := func() -> Array: return a._page.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.get_meta("key", "") in ["contract", "trade"])
+		same(ways.call().size(), 0, "nothing while trade is off")
+		state.take({"deals": {"open": true}})
+		a.refresh()
+		await frames()
+		for b: Button in ways.call():
+			b.pressed.emit()
+		same(went, ["contract", "trade"], "both ways")
+		check(a.get_combined_minimum_size().x <= UiWristApps.SIZE.x, "fits at %s" % scale)
+		state.take({"deals": {}})
 		_done()
 
 

@@ -95,6 +95,8 @@ pub struct Rules {
     pub leave_chance: f64,
     pub small_talk: Vec<SmallTalk>,
     pub first_names: Vec<String>,
+    /// Those of them that belong to women, so that bodies suit names.
+    pub women: Vec<String>,
     pub last_names: Vec<String>,
 }
 
@@ -102,6 +104,8 @@ pub struct Rules {
 pub struct Setting {
     pub places: Vec<Place>,
     pub rules: Rules,
+    /// Where residents can stand, from `spots.ron`. Both ends call each by its position here.
+    pub stands: Vec<crate::crowd::Stand>,
 }
 
 impl Setting {
@@ -163,7 +167,15 @@ impl Setting {
         if total != RESIDENTS {
             bad(format!("{total} residents, expected {RESIDENTS}"));
         }
+        for s in &self.stands {
+            if !self.has_spot(&s.address) {
+                bad(format!("spots.ron: there is no {}", s.address));
+            }
+        }
         let rules = &self.rules;
+        if let Some(w) = rules.women.iter().find(|w| !rules.first_names.contains(w)) {
+            bad(format!("{w} is not a first name"));
+        }
         if rules.needs.is_empty() || rules.first_names.is_empty() || rules.last_names.is_empty() {
             bad("needs and names must not be empty".into());
         }

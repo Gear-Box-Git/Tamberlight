@@ -150,10 +150,12 @@ func _run() -> void:
 		v.update({"throttle": 1.0}, 0.016)
 		ok(v.throttle > 0.0 and v.throttle < 0.3, tag + ": sudden throttle is smoothed")
 		spin(v, {"panels": 1.0})
+		ok(v.is_idle(), tag + ": open panels stay dark while the engines rest")
+		spin(v, {"panels": 1.0, "mode": 1})
 		ok(v.panel_heat > 0.95, tag + ": panels heat")
-		if named:
-			ok(v.panels[0].material_overlay != null and v.panels[5].material_overlay == null, "at most four panel overlays")
-		spin(v, {}, 20.0)
+		for p: MeshInstance3D in v.panels:
+			ok(p.material_overlay != null, tag + ": every heat panel glows")
+		spin(v, {}, 40.0) # panels cool slowly
 		ok(v.is_idle(), tag + ": idle at the end")
 		if named:
 			ok(v.panels[0].material_overlay == null, "overlay removed when cold")
@@ -322,6 +324,8 @@ func _real_ship() -> void:
 	spin(v, {"lift": 1.0, "air_density": 1.0})
 	lit = v.engines.filter(func(e: Dictionary) -> bool: return e.power > 0.0)
 	ok(lit.size() == 4 and lit.all(func(e: Dictionary) -> bool: return e.dir.y < -0.999), "four lift engines burn downwards")
+	ok(v.panels.size() >= 6 and v.panels.all(func(p: MeshInstance3D) -> bool: return String(p.name).begins_with("panel_heat")),
+			"hatches, wingtips and covers do not glow with the heat panels")
 	tern.free()
 
 
@@ -359,6 +363,9 @@ func _every_ship() -> void:
 		model.apply_visible({"lift": 1.0, "gear": 1.0}, 0.0)
 		var v := fitted(model) as ShipVfx
 		ok(v.engines.size() == model.data.engines.size() and not v.used_fallback, ship_name + " has a flame for each engine")
+		ok(v.panels.is_empty() == model.data.motions_of("panels").is_empty(), ship_name + ": its heat panels glow")
+		ok(v._panel_mats.all(func(p: ShaderMaterial) -> bool: return (p.get_shader_parameter("inner") as Vector3).is_normalized()),
+				ship_name + ": on their inner side")
 		var parts := skin(model)
 		for e: Dictionary in v.engines:
 			var r: float = e.radius
@@ -691,7 +698,7 @@ func _first_use() -> void:
 	await process_frame
 	await process_frame
 	var v: ShipVfx = shown[0]._ship
-	for n: Node3D in [v.plumes, v.shimmer, v.entry_skin, v.entry_plasma, v.sparks, v.streaks, v.dust, v.dust_sheet, v.main_light, v.lift_light, v._own_panels]:
+	for n: Node3D in [v.plumes, v.shimmer, v.entry_skin, v.entry_plasma, v.sparks, v.streaks, v.dust, v.dust_sheet, v.main_light, v.lift_light]:
 		ok(n.visible, "all of it")
 	for i in VfxFirstUse.FRAMES + 2:
 		await process_frame

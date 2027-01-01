@@ -14,6 +14,8 @@ pub struct Animator {
     m: Measures,
     mem: Option<Memory>,
     helmet: bool,
+    /// Half the width of the pack on the back, in metres. 0 without one.
+    pack: f32,
 }
 
 /// What carries over from frame to frame.
@@ -388,7 +390,13 @@ impl Animator {
             rig,
             mem: None,
             helmet: false,
+            pack: 0.0,
         }
+    }
+
+    /// Elbows go round a wide pack in a run. `half`: half its width, in metres.
+    pub fn set_pack(&mut self, half: f32) {
+        self.pack = half.max(0.0);
     }
 
     /// A helmet keeps the cheek off a stock, so the head stays upright beside it.
@@ -750,12 +758,19 @@ impl Animator {
             let s = SIDE[i];
             // Each arm swings with the opposite leg.
             let swing = s * follow * (0.42 + 0.33 * run) * if g.back { 0.5 } else { 1.0 };
+            // With a wide pack on, elbows swing less far back, and a little further out, to pass beside it.
+            let shoulder = self.rig.at(ARM[i][1]);
+            let elbow = shoulder.x.abs() + 0.36 * shoulder.distance(self.rig.at(ARM[i][2]));
+            let short = run * ramp(0.0, 0.05, self.pack + 0.05 - elbow);
+            let out = 0.13 + 0.14 * run + 0.10 * crouch + 0.14 * aside;
+            let out = out + 0.2 * short * ramp(0.05, -0.30, swing);
+            let swing = swing - 0.7 * short * swing.min(0.0);
             hang(
                 chest,
                 s,
                 // Crouching, the hands are up in front, over the knees and not beside them.
                 swing * (1.0 - 0.5 * crouch) + 0.02 - 0.1 * run + 0.42 * crouch,
-                0.13 + 0.14 * run + 0.10 * crouch + 0.14 * aside,
+                out,
                 0.22 + 1.2 * run + 0.125 * (swing + swing.hypot(0.25)) + 1.15 * crouch,
                 0.25 + 0.2 * run,
                 Shape::LOOSE.lerp(Shape::RUNNER, run),
