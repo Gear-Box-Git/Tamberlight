@@ -68,7 +68,7 @@ def lamp(p, m, at, color=COLD, energy=3.0, reach=9.0, cord=0.0, warm=True, light
 
 
 def board(p, m, at, yaw, lines, w, size=0.24, rods=1.2, legs=False, tone="black"):
-    """A sign that says the same on both sides, in letters small enough for the board. It hangs from the roof on rods, or stands on two legs."""
+    """A sign that says the same on both sides, in letters small enough for the board. It hangs from the roof on rods, or stands on two legs. Gives its height."""
     at, q = np.asarray(at, float), ry(yaw)
     size *= min(1, (w - 0.24) / max(_layout(t, SANS, 0.05)[1] * size / _font(SANS)[2] for t, _ in lines))
     b, gap = Mesh(), size * 1.45
@@ -87,6 +87,7 @@ def board(p, m, at, yaw, lines, w, size=0.24, rods=1.2, legs=False, tone="black"
         for i, (text, mat) in enumerate(lines):
             b.text(mat, text, size, ry(turn) @ np.array([0, h / 2 - 0.09 - gap * (i + 0.5) - size * 0.36, 0.027]), ry(turn), depth=0.004, track=0.05)
     m.merge(b, at, q)
+    return h
 
 
 def bar(m, mat, a, b, w, h, **k):
@@ -330,7 +331,7 @@ def tally(m, at, yaw, n, seed, size=0.13):
     for k in range(n):
         five, one = divmod(k, 5)
         c = at + q @ np.array([-0.42 + 0.2 * (five % 5) + (0.03 * one if one < 4 else 0.045), 0.18 - 0.18 * (five // 5), 0.0])
-        m.box("paint_white", (0.009, size * g.uniform(0.85, 1.1), 0.003), c, q @ rz(-62 if one == 4 else 5 * g.normal()), bevel=0, color=0.75)
+        m.box("paint_white", (0.009, size * g.uniform(0.85, 1.1), 0.008), c, q @ rz(-62 if one == 4 else 5 * g.normal()), bevel=0, color=0.75)
 
 
 def digs(p):
@@ -376,8 +377,10 @@ def hall(p):
     p.light((x, 3.4, -4.0), "#C9F5D4", 2.0, 6, far=45)
     # the plan of the shift, on legs, with its own lamp
     for sx, yaw in ((x - 5.0, 60), (x + 5.0, -60)):
-        board(p, m, (sx, 1.75, 2.9), yaw, [("YOUR SHIFT", "yellow"), ("1  DIG AT YOUR BLOCK'S FACE", "paint_white"), ("2  BRING IT TO THE WEIGH GATE", "paint_white"), ("3  MEND OR COOK FOR A BREAK", "paint_white"), ("YOU GO HOME WHEN YOUR TIME IS UP", "paint_white")], 2.8, 0.16, legs=0.02)
-        p.collide((2.8, 2.3, 0.14), (sx, 1.15, 2.9), ry(yaw))
+        h = board(p, m, (sx, 1.75, 2.9), yaw, [("YOUR SHIFT", "yellow"), ("1  DIG AT YOUR BLOCK'S FACE", "paint_white"), ("2  BRING IT TO THE WEIGH GATE", "paint_white"), ("3  MEND OR COOK FOR A BREAK", "paint_white"), ("YOU GO HOME WHEN YOUR TIME IS UP", "paint_white")], 2.8, 0.16, legs=0.02)
+        p.collide((2.8, h, 0.14), (sx, 1.75, 2.9), ry(yaw))
+        for k in (-1.28, 1.28):
+            p.collide((0.1, 1.3, 0.14), np.array([sx, 0.65, 2.9]) + ry(yaw) @ np.array([k, 0, -0.06]), ry(yaw))
         p.light((sx, 3.0, 2.3), WORK, 1.4, 4.5, far=40)
     for a in range(0, 360, 90):
         c = (x + 3.8 * math.cos(math.radians(a + 45)), 4.4, 3.8 * math.sin(math.radians(a + 45)))
@@ -641,7 +644,7 @@ def ways_out(p):
     p.colliders += [(c, h, r, None) for c, h, r in m.col]
     m.col = []
     # at the end of each climb, a ventilation cowl let into the rock. One of the three is loose, and which one changes.
-    for n, (at, back) in enumerate((((-64.77, 4.9, -37.67), (-76, -29)), ((-69.47, -3.5, 89.57), (-82, 84)), ((-26.72, -3.65, 93.78), (-29, 81))), 1):
+    for n, (at, back) in enumerate((((-64.77, 4.9, -37.67), (-76, -29)), ((-69.47, -3.5, 89.57), (-82, 84)), ((-26.75, -3.65, 93.62), (-29, 81))), 1):
         d = np.array([back[0] - at[0], back[1] - at[2]])
         yaw = math.degrees(math.atan2(d[0], d[1]))  # +Z looks back down the climb
         q, c = ry(yaw), np.asarray(at, float)

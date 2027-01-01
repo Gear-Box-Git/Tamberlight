@@ -54,7 +54,7 @@ func hear(e: Dictionary) -> void:
 				_sound("law/hail", _where(e["by"]))
 			elif e["how"] >= 0.4 and how < 0.4 and not after:
 				_sound("law/notice")
-			if not _warned:
+			if not _warned and not low:
 				_warned = true
 				_fight.ui.state.notice.emit("Someone may have seen you. Crouch to cover your lamp, and keep away from the lamps that burn", "attention")
 			by = e["by"]

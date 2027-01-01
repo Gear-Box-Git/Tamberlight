@@ -465,7 +465,10 @@ func _on_event(event: Dictionary) -> void:
 				ui.state.notice.emit(FightWords.area(e), "attention" if e["threat"] in ["Crackdown", "Lockdown"] else "")
 		"Prison":
 			if e["left"] == null and not prison.is_empty():
-				ui.state.notice.emit("You are free to go", "good")
+				# Whoever broke out is wanted, which is told at about the same time.
+				get_tree().create_timer(0.5).timeout.connect(func() -> void:
+					var out: bool = record.get("wanted", false)
+					ui.state.notice.emit("You are out. They are looking for you" if out else "You are free to go", "attention" if out else "good"))
 			prison = {} if e["left"] == null else {"left": float(e["left"]), "block": e["block"], "dug": e["dug"], "ore": float(e["ore"])}
 			if prison.is_empty():
 				watch.forget()

@@ -116,7 +116,7 @@ fn what_hangs_from_the_roof_reaches_it_and_the_vents_stand_clear() {
     for p in built.place.points.iter().filter(|p| p.name.starts_with("vent_")) {
         // The frame's four corners, just in front of it. People stand 0.55 m from it.
         let corner = |x: f64, y: f64, z: f64| p.at + DQuat::from_rotation_y(p.yaw.to_radians()) * DVec3::new(x, y, z - 0.55);
-        let sunk: Vec<_> = [-0.72, 0.72].into_iter().flat_map(|x| [0.22, 0.95, 1.7].map(|y| (x, y))).filter_map(|(x, y)| {
+        let sunk: Vec<_> = [-0.72, -0.35, 0.0, 0.35, 0.72].into_iter().flat_map(|x| [0.22, 0.95, 1.45, 1.7].map(|y| (x, y))).filter_map(|(x, y)| {
             let need = (0..40).map(|k| f64::from(k) * 0.05).find(|d| cave.inside(&world, corner(x, y, -0.2 + d)));
             (need != Some(0.0)).then_some((x, y, need))
         }).collect();

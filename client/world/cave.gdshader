@@ -79,7 +79,7 @@ void fragment() {
 		paint = mix(paint, ground * (0.78 + 0.4 * near.r) * (1.0 + (grit.r - 0.5) * 0.35 * grit_fade), floor_part);
 		rough = 0.94;
 		shine = 0.2;
-		bump = mix(1.2, 0.5, floor_part);
+		bump = mix(0.7, 0.4, floor_part); // walls are an arm's length from a lamp on the brow
 	} else {
 		// Bands of sandstone, sagging a little from place to place.
 		float h = place.y + (wide.r - 0.5) * 1.6 + (near.r - 0.5) * 0.12;
