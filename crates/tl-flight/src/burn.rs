@@ -22,6 +22,8 @@ pub const LINE_UP: f64 = 0.035;
 pub const STRAY: f64 = 30_000.0;
 /// How far a route may swing out to go round something, as shares of its length.
 const BENDS: [f64; 9] = [3.0e-5, 1.0e-4, 3.0e-4, 1.0e-3, 3.0e-3, 0.01, 0.03, 0.1, 0.25];
+/// A burn that ends with less than this left has arrived, seconds.
+pub const SHORT: f64 = 4.0;
 /// Seconds the turn-over takes in the middle of the trip.
 const FLIP_SECONDS: f64 = 12.0;
 
@@ -294,8 +296,8 @@ pub fn ended(before: &ShipState, after: &ShipState) -> Option<BurnEnd> {
     let broken = after.faults.engines_dead || after.faults.panels_lost || !after.condition.drive_ready;
     let left = burn.elapsed.map(|t| burn.duration - t);
     Some(match left {
-        // The last tick may be a little late when the server's news came in between.
-        Some(left) if left < 0.5 => BurnEnd::Arrived,
+        // It may stop a little short of a ship that stands there, see `tl_sim`.
+        Some(left) if left < SHORT => BurnEnd::Arrived,
         _ if after.fuel <= 0.0 => BurnEnd::NoFuel,
         _ if broken => BurnEnd::Broken,
         Some(_) if after.pose.frame != FrameId::System => BurnEnd::Air,
