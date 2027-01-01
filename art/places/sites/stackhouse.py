@@ -18,6 +18,7 @@ from ..kits import stackhouse as S
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, FRAME_GREY, KIT, PAINT, rail
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 from ..stackhouse import dressing as D
 
@@ -761,7 +762,7 @@ def storage(p):
 
     D.wall(q, -0.12, -5.0, -90, tally, y=y)
     p.own_mesh("store_fit", q, far=45, shadow=False)
-    u.put("pr_terminal", 3.2, -1.2, 0)
+    u.put("pr_terminal_storage", 3.2, -1.2, 0)
     p.point("term_storage", "terminal", u.at(3.2, 0, -0.4), 1.5, label="Storage")
     # the gap: a clear wall, tape, and a notice
     m = Mesh()
@@ -823,7 +824,7 @@ def closed(p):
 
 
 def build():
-    p = Place("stackhouse", [STATION, KIT])
+    p = Place("stackhouse", [STATION, KIT, SCREENS])
     p.spawn("arrivals", (-3, 0, -12), 180)
     outside(p)
     pad(p)

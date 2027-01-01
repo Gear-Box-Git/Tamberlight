@@ -242,7 +242,7 @@ def arms(w):
                             round=0.35, wavy=0.005)
         with k.on("upper_arm", s):
             if w != "light":
-                k.scales(upper, 0.30, 0.52 if w == "medium" else 0.86, 1 if w == "medium" else 3, a=(-20, 200) if w == "medium" else (-60, 240), off=0.002, flare=0.009 - 0.001 * (g == 2), thick=0.0045, seed=7 + s)
+                k.scales(upper, 0.30, 0.52 if w == "medium" else 0.86, 1 if w == "medium" else 3, a=(-20, 200) if w == "medium" else (-46, 226), off=0.002, flare=0.009 - 0.0025 * (g == 2), thick=0.0045, seed=7 + s)
                 if w == "medium":
                     k.line(upper, [(0.58, -60), (0.60, 60), (0.57, 180), (0.58, 300)], 0.0036, SINEW, 0.004, 8)
         with k.on("forearm", s):
@@ -250,7 +250,7 @@ def arms(w):
                 for i in range(2):
                     k.scale(fore, 0.56 + i * 0.13, 0.72 + i * 0.13, (-40, 220), off=0.002, flare=0.006, thick=0.0045, seed=i + s, wavy=0.005)
             else:
-                t0 = 0.24 if w == "medium" else 0.06
+                t0 = 0.24 if w == "medium" else 0.09
                 k.scales(fore, t0, 0.855, 4 if w == "medium" else 6, off=0.002, flare=(0, 0.009, 0.011)[g], thick=0.0045, seed=s * 3, wavy=0.005, steps=30)
             if w == "heavy":  # elbow point
                 k.scale(fore, -0.10, 0.16, (118, 242), off=0.007, flare=0.006, thick=0.006, seed=4, sag=0.012, round=0.6)

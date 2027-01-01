@@ -62,6 +62,11 @@ static func colour(id: String, index: int) -> Color:
 	return Color(all[clampi(index, 0, all.size() - 1)][1] as String) if not all.is_empty() else Color.GRAY
 
 
+## Whether these pieces of armour go over everyday clothes and are seen. Light plates, which everybody starts with, fit beneath them.
+static func covered_by(pieces: Array) -> bool:
+	return pieces.any(func(id: String) -> bool: return id.get_slice("_", 1) != "light" and id.get_slice("_", 2) in ArmourModel.SLOTS)
+
+
 ## Puts the outfit on a PersonRig, or takes clothes off when `outfit` is null or not on. The suit stays loaded beneath,
 ## hidden, so changing takes no time.
 static func wear(rig: PersonRig, body: String, outfit: Variant, long_hair := false) -> void:

@@ -105,6 +105,8 @@ void fragment() {
 		depth += crowd(o + d * t) * smoothstep(0.1, 4.0, t);
 	}
 	depth *= each * thickness;
+	// From outside, the ring is thousands of km deep, and would be one flat grey bar with hard edges.
+	depth *= mix(1.0, 0.3, smoothstep(0.5, 4.0, from));
 	// Glints: a few rocks in every patch of sky are large enough to stand out.
 	vec3 cell = look * 900.0;
 	float px = length(fwidth(cell));

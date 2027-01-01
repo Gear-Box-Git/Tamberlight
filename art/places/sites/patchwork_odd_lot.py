@@ -18,6 +18,7 @@ from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl
 from ..kits import props_patchwork as sv
 from ..kits.patchwork import CREAM, DOORS, KIT, ORANGE, PAINT, hand, leaf, paint, room, sign
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION, stairs
 
 AX, AY, AR = 0.0, 3.0, 9.0            # middle hull
@@ -578,7 +579,7 @@ def right(p):
     leaf(p, "door_strongroom_back", "patch", (x0, 0, 19), 90, 1.8, up=True)
     p.put("pw_reactor", (28.4, 0, -0.6))
     p.put("pw_fuel_pump", (30.9, 0, 4.6), -90)
-    p.put("pr_terminal", (25.2, 0, -3.3), 0)
+    p.put("pr_terminal_station_power", (25.2, 0, -3.3), 0)
     p.point("term_power", "terminal", (25.2, 0, -2.4), 1.6, label="Station power")
     m = Mesh()
     for i, c in enumerate(("red", "yellow", "steel")):
@@ -607,7 +608,7 @@ def right(p):
 
 
 def build():
-    p = Place("odd_lot", [KIT, pw.GOODS, STATION])
+    p = Place("odd_lot", [KIT, pw.GOODS, STATION, SCREENS])
     p.spawn("deck", (0, 0, -18), 180)
     p.spawn("hall", (0, 0, -5), 180)
     for f in (hulls, bulkhead, wheel, clutter, deck, lock, hall, lookout, hold, repair, left, right):

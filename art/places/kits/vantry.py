@@ -125,7 +125,9 @@ def ac_box(m, at=(0, 0, 0), rot=I3):
     for i in range(5):
         b.box("wall_panel_dark", (0.42, 0.012, 0.01), (-0.12, -0.16 + 0.08 * i, 0.385), bevel=0)
     for s in (-0.3, 0.3):
-        b.beam("black", (s, -0.3, 0), (s, -0.3, 0.34), 0.03)
+        b.beam("black", (s, -0.3, 0), (s, -0.3, 0.4), 0.035)  # bracket: an arm it stands on, a leg on the wall and a stay between
+        b.beam("black", (s, -0.28, 0.018), (s, -0.66, 0.018), 0.035)
+        b.beam("black", (s, -0.62, 0.02), (s, -0.31, 0.36), 0.025)
     b.tube("black", [(0.3, -0.2, 0.05), (0.34, -0.5, 0.04), (0.34, -1.2, 0.04)], 0.018, 5)
     return m.merge(b, at, rot)
 
@@ -161,8 +163,9 @@ def plant(m, at, s, rng, pot="clay"):
 
 
 def house(m, nx=3, nz=2, floors=4, mat="plaster", seed=0, color=1.0, detail=1, y0=0.0, found=4.0, sides="fblr", lit=0.14,
-          paint="green", roof=True, kinds=None, at=(0, 0, 0), rot=I3):
-    """Whole house: front at z=0, nx bays wide, nz bays deep. detail 0 or 1 for far, 2 for the street."""
+          paint="green", roof=True, kinds=None, at=(0, 0, 0), rot=I3, box_at=None):
+    """Whole house: front at z=0, nx bays wide, nz bays deep. detail 0 or 1 for far, 2 for the street.
+    `box_at(where, facing)` says if there is room for a cooling box there, both as the street measures them."""
     g = np.random.default_rng(seed)
     b = Mesh()
     w, d, h = nx * W, nz * W, floors * H
@@ -183,7 +186,9 @@ def house(m, nx=3, nz=2, floors=4, mat="plaster", seed=0, color=1.0, detail=1, y
                 p = np.asarray(base) + ry(r) @ np.array([-n * W / 2 + W * (i + 0.5), 0, 0]) + [0, y0 + j * H, 0]
                 bay(b, mat, k, p, ry(r), c * (0.95 + 0.08 * g.random()), paint=paint, uv0=(i * W + r, j * H), detail=detail)
                 if detail == 2 and g.random() < 0.16:
-                    ac_box(b, p + ry(r) @ np.array([1.05, 0.75, 0]), ry(r))
+                    q = p + ry(r) @ np.array([1.05, 0.75, 0])
+                    if box_at is None or box_at(np.asarray(at) + rot @ q, rot @ ry(r)[:, 2]):
+                        ac_box(b, q, ry(r))
                 if detail == 2 and k in ("window", "lit") and g.random() < 0.3:
                     pots(b, p + ry(r) @ np.array([0, 0.95, 0.09]), ry(r), g, 2)
         if detail == 2:

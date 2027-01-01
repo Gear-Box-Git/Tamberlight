@@ -32,7 +32,8 @@ def blown(m, outline, seed=1, wide=(3.4, 5.6), drop=1.1, mat="snow", color=1.0, 
     over = lap * np.clip(0.4 + 0.3 * wave(17, ph[4]) + 0.25 * wave(8, ph[5]) + 0.2 * wave(5, ph[6]), 0, 1)
     to, fro = np.roll(rim, -1, 0) - rim, rim - np.roll(rim, 1, 0)
     corner = (to * fro).sum(1) < 0.7 * np.hypot(*to.T) * np.hypot(*fro.T)
-    over = np.where(corner, 1.5 * np.maximum(np.roll(over, 1), np.roll(over, -1)) + 0.3, over)     # further, as it goes across the corner
+    near = np.array([min((np.hypot(*(c - r)) for c in rim[corner]), default=99.0) for r in rim])
+    over = np.where(corner, np.minimum(1.5 * np.maximum(np.roll(over, 1), np.roll(over, -1)) + 0.3, 0.55), np.minimum(over, 0.33 * near))      # little at a corner, or the two sides would cross there and fold
     out = np.roll(rim, -1, 0) - np.roll(rim, 1, 0)
     out = np.column_stack([out[:, 1], -out[:, 0]]) / np.linalg.norm(out, axis=1)[:, None]
     out *= np.sign((out * (rim - mid)).sum(1))[:, None]
