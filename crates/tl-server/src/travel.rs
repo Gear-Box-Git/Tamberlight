@@ -132,6 +132,11 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// Waits until everything done here would survive a power cut. Another server must not act on it before.
+    pub fn flush(&mut self) -> Result<(), String> {
+        self.jobs.ledger_mut().flush().map_err(|e| e.to_string())
+    }
+
     /// For servers that run side by side. Call before anyone joins.
     pub fn catch_up(&mut self, to: Tick) {
         self.tick = self.tick.max(to);
