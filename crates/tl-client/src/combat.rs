@@ -355,7 +355,7 @@ impl Combat {
         // What the pilot's clamps would do now.
         let holding = self.prizes.iter().any(|(id, by)| *by == Some(r.ship) || *id == r.ship && by.is_some());
         let near = |id: EntityId| {
-            let c = self.contacts.get(&id).filter(|c| matches!(c.side, Side::Raider | Side::Prize) && c.status == Status::Disabled)?;
+            self.contacts.get(&id).filter(|c| matches!(c.side, Side::Raider | Side::Prize) && c.status == Status::Disabled)?;
             let far = self.lead(view, r.ship, id, speed)?.1;
             let drift = view.drift(r.ship, id).length();
             let long = |s: &SystemsSpec| s.half.length();
