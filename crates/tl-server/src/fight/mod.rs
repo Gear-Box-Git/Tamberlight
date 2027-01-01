@@ -8,11 +8,13 @@ mod beds;
 mod cameras;
 pub mod care;
 mod data;
+mod detour;
 pub mod fighter;
-mod law;
+pub(crate) mod law;
 mod made;
 pub mod moving;
 mod npc;
+mod police;
 mod prison;
 mod range;
 mod shop;
@@ -134,6 +136,8 @@ pub struct Here<'a, 'w> {
     pub hull: &'a dyn Fn(EntityId) -> Option<ItemId>,
     /// Unix seconds.
     pub now: i64,
+    /// What two players are to each other.
+    pub ties: &'a dyn Fn(AccountId, AccountId) -> law::Ties,
     /// Workshops, where they are switched on.
     pub making: Option<&'a crate::make::Making>,
 }
@@ -227,8 +231,9 @@ pub struct Fight {
     beat: warder::Beat,
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
-    /// Whom the scanner of the marshal who asks now has caught with goods that are not theirs to have.
-    scan: Option<EntityId>,
+    police: police::Police,
+    /// What the scanner of the marshal who asks now has found on whoever they stop.
+    hot: Option<tl_law::stop::Load>,
     /// Players who brought in another alive since this was last read: who, and whom.
     brought_in: Vec<(AccountId, AccountId)>,
     posts: Vec<npc::Post>,
@@ -340,7 +345,8 @@ impl Fight {
             law,
             beat: warder::Beat::default(),
             alarm: BTreeMap::new(),
-            scan: None,
+            police: police::Police::default(),
+            hot: None,
             brought_in: Vec::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
             hits: BTreeMap::new(),
@@ -664,8 +670,19 @@ impl Fight {
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
             A::JoinMarshals => self.join_marshals(h, who),
-            A::Shift { on } => self.law.office.set_shift(who, on, &mut self.law.book, h.now).map_err(|_| Refusal::NotAllowed).map(|()| self.law.unsaved = true),
-            A::Stop { who: on } => self.stop(h, who, on),
+            A::Shift { on } => {
+                self.law.unsaved = true;
+                self.law.office.set_shift(who, on, &mut self.law.book, h.now).map_err(|_| Refusal::NotAllowed)?;
+                if on {
+                    self.open_calls(h, who);
+                }
+                Ok(())
+            }
+            A::Stop { who: on } => {
+                let hot = self.hot;
+                self.stop(h, who, on, hot)
+            }
+            A::Answer { how } => self.answer(h, who, tx, how),
             A::Labour { target, point } => self.labour(h, who, target, &point),
             A::Favour { to, seconds } => {
                 let to = self.who(to)?;
@@ -1244,7 +1261,7 @@ impl Fight {
             return;
         }
         let outlaw = self.side(on) == Some(Side::Outlaw);
-        let Self { fighters, law, .. } = self;
+        let Self { fighters, law, alarm, .. } = self;
         let Some(b) = fighters.get(&on) else { return };
         // Whoever left the game before their victim bled to death still answers for it.
         let a = fighters.get(&by).unwrap_or(b);
@@ -1265,17 +1282,31 @@ impl Fight {
             };
             fighters.iter().any(saw).then_some((Witness::Person, false)).into_iter().collect()
         };
-        let (warn, crime) = law.harmed(by, on, died, lasting, outlaw, area, witnesses, h.now);
-        self.accuse(h, by, on, warn, crime);
+        let ties = if b.is_npc() { law::Ties::default() } else { (h.ties)(by, on) };
+        let on_duty = law.office.on_shift(by) && (law.book.sentence(on) > 0 || alarm.contains_key(&on));
+        let harm = law::Harm { by, on, died, lasting, outlaw, on_duty, ties };
+        let (warn, crime) = law.harmed(&harm, area, witnesses, h.now);
+        self.accuse(h, &harm, area, warn, crime);
     }
 
     /// Tells both sides what the law made of it, and the guards.
-    fn accuse(&mut self, h: &Here, by: AccountId, on: AccountId, warn: bool, crime: Option<(u64, tl_law::Crime)>) {
+    fn accuse(&mut self, h: &Here, harm: &law::Harm, area: &'static str, warn: bool, crime: Option<(u64, tl_law::Crime)>) {
+        let (by, on) = (harm.by, harm.on);
         if warn {
             self.me(by, FightEvent::Warning);
         }
         if let Some((id, crime)) = crime {
-            self.alarm.insert(by, Tick(h.tick().0 + ALARM));
+            if let Some(f) = self.fighters.get(&by) {
+                self.law.names.insert(by, f.name.clone());
+            }
+            // What friends do to each other brings no guards, and no marshals.
+            if !harm.ties.linked {
+                self.alarm.insert(by, Tick(h.tick().0 + ALARM));
+                self.raise(h, crime, by, on, area);
+                if self.law.office.on_shift(by) {
+                    self.law.office.strike(by, &mut self.law.book, h.now);
+                }
+            }
             if crime == tl_law::Crime::Assault {
                 let name = self.fighters.get(&by).map_or("Someone who has left".into(), |f| f.name.clone());
                 self.me(on, FightEvent::Wronged { by: name, crime: id });
@@ -1294,8 +1325,10 @@ impl Fight {
     /// is whether it cost them their crossing.
     pub fn ship_stopped(&mut self, h: &mut Here, by: AccountId, on: AccountId, place: FrameId, hull: bool) {
         let area = law::area(place);
-        let (warn, crime) = self.law.harmed(by, on, false, hull, false, area, || vec![(Witness::Person, false)], h.now);
-        self.accuse(h, by, on, warn, crime);
+        let on_duty = self.law.office.on_shift(by) && self.law.book.sentence(on) > 0;
+        let harm = law::Harm { by, on, died: false, lasting: hull, outlaw: false, on_duty, ties: (h.ties)(by, on) };
+        let (warn, crime) = self.law.harmed(&harm, area, || vec![(Witness::Person, false)], h.now);
+        self.accuse(h, &harm, area, warn, crime);
     }
 
     /// Fire, blast or a hard knock hurt someone inside their ship, by nobody's hand that can be named.
@@ -1426,7 +1459,13 @@ impl Fight {
     }
 
     pub fn charge_for_test(&mut self, h: &Here, crime: tl_law::Crime, by: AccountId, on: AccountId) {
-        self.law.report(crime, by, Some(on), "vantry", vec![(Witness::Person, false)], h.now);
+        self.law.report(crime, by, Some(on), "vantry", false, vec![(Witness::Person, false)], h.now);
+    }
+
+    /// The police's book, the marshals' office and the prison.
+    #[doc(hidden)]
+    pub fn law_for_test(&mut self) -> (&mut tl_law::LawBook, &mut tl_law::marshal::MarshalOffice, &mut tl_law::prison::Prison) {
+        (&mut self.law.book, &mut self.law.office, &mut self.law.prison)
     }
 
     /// Seconds they still have to serve.

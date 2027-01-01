@@ -116,6 +116,17 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 `tl_sim::tram` runs Vantry's cable cars. Where each is depends on the world's clock alone, so nothing is sent or saved: server and players work it out from `client/assets/places/vantry_tram.json`, which `art/places/vantry/canyon.py` lays. Whoever is in a car is carried with it first and then walks about in it. The gates of a platform are solid until a car stands behind them with its doors open. After moving the line, run `cargo test -p tl-sim --test tram` (`TRAM_BOTS=1000` for the long one), which fails if a car or its riders meet a wall. Known limit: a shot at someone in a moving car from outside it is judged where the shooter's game had heard of them, not where it drew them, which is up to a metre or two ahead.
 
+## The law on foot
+
+Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world. `src/fight/law.rs` keeps the book and says which area a place is in, `police.rs` does what happens between a crime and an arrest, and `prison.rs` what comes after. `src/goods.rs` says what somebody carries that is not theirs to have.
+
+- **Your feature sees a crime:** call `Law::report` with who saw it, then `Fight::raise`, so that marshals hear of it. Without a witness nothing happens.
+- **Guards:** a group in `data/fight/fight.ron` can have `when: From(Watch)`, and stands there only at that level or a higher one, or `when: SentFor`, and comes once an outlaw has been about for the level's `arrive` seconds. They come and go where no player is looking.
+- **Stops:** a guard stops someone over goods in their hands, a marshal over goods in their ship too, over a report, or for being wanted. The player has 20 seconds. Whoever has been searched is left alone for ten minutes.
+- **Ties:** `Here::ties` says whether two people are friends, in one party or company, or at war. Harm between friends costs a fine and brings nobody. Harm in a war both signed for is no crime.
+
+Known limits: the law works on foot only. There are no patrol ships yet, and nobody but marshals looks into a ship. What a marshal finds in a ship that is a stranger's stays there.
+
 ## Friends, parties and companies
 
 `src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.

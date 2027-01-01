@@ -6,6 +6,7 @@
   train.py landed BRANCH           the checks passed: main moves to that branch
   train.py failed BRANCH NUMBER... the checks failed or ran out of time: give back the only one whose fault it can be,
                                    or mark those it can be
+  train.py stop BRANCH NUMBER...   the same while other checks still run, which then end
 
 Whose fault it can be follows from what each changes and which checks failed (AREAS in touches.py). Several get the
 label `suspect N`, with N for how many they were. The others go round again without them, and the suspects by halves,
@@ -17,7 +18,7 @@ Whoever got the label `land` first goes first. One that others have pushed out b
 A pull request that does not merge cleanly is left out and told so. The line with the network version is
 the one thing that may clash: it gets the next number.
 """
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
 from touches import AREAS
@@ -151,8 +152,10 @@ def unlabel(number, *names):
 
 
 def clear(number):
-    """Takes off whatever says that it is a suspect."""
-    unlabel(number, *(l["name"] for l in api(f"issues/{number}/labels") if SUSPECT.fullmatch(l["name"])))
+    """Takes off whatever says that it is a suspect, and returns that."""
+    was = [l["name"] for l in api(f"issues/{number}/labels") if SUSPECT.fullmatch(l["name"])]
+    unlabel(number, *was)
+    return was
 
 
 def give_back(number, why):
@@ -287,10 +290,28 @@ def blame(jobs, changed):
     return could or list(changed)
 
 
+def culprits(jobs):
+    """The jobs that failed. One that ran out of time counts as cancelled, but so do those that ended because another failed."""
+    jobs = [j for j in jobs if j["name"].startswith("check / ") and not j["name"].startswith("check / stop")]
+    return [j for j in jobs if j["conclusion"] == "failure"] or [j for j in jobs if j["conclusion"] not in ("success", "skipped", None)]
+
+
+def reason(job):
+    """What a job says in its last line, such as `failed: tl-gear models`."""
+    for wait in (0, 5, 10, 15):  # the log comes some seconds after the job has ended
+        time.sleep(wait)
+        log = subprocess.run(["gh", "api", f"repos/{REPO}/actions/jobs/{job}/logs"], capture_output=True, encoding="utf-8", errors="replace").stdout
+        if found := re.findall(r"^\S+Z (failed: .+)$", log or "", re.M):
+            return found[-1]
+    return ""
+
+
 def failed(numbers):
     run = f"actions/runs/{os.environ['GITHUB_RUN_ID']}"
-    # A job that runs out of time counts as cancelled.
-    jobs = [j["name"] for j in api(f"{run}/jobs?per_page=100")["jobs"] if j["name"].startswith("check / ") and j["conclusion"] not in ("success", "skipped")]
+    jobs = culprits(api(f"{run}/jobs?per_page=100")["jobs"])
+    what = "; ".join(filter(None, (reason(j["id"]) for j in jobs)))
+    what = f"\n\n```\n{what[:1000]}\n```\n\n" if what else " "
+    jobs = [j["name"] for j in jobs]
     changed = {}
     for n in numbers:
         git("fetch", "origin", f"+refs/pull/{n}/head:refs/pull/{n}")
@@ -299,10 +320,11 @@ def failed(numbers):
     print(f"{', '.join(jobs)} failed. It can be {' '.join(suspects)} of {' '.join(numbers)}.")
     if len(suspects) == 1:
         beside = f" beside {', '.join(f'#{n}' for n in numbers if n not in suspects)}, which can't affect them," if len(numbers) > 1 else ""
-        give_back(suspects[0], f"Its checks{beside} failed or ran out of time: {', '.join(jobs)}. See https://github.com/{REPO}/{run}.")
+        give_back(suspects[0], f"Its checks{beside} failed or ran out of time: {', '.join(jobs)}.{what}See https://github.com/{REPO}/{run}.")
     else:
         for n in suspects:
-            clear(n)
+            if not clear(n):  # once is enough
+                api(f"issues/{n}/comments", "-f", f"body=The group of {', '.join(f'#{m}' for m in numbers)} failed: {', '.join(jobs)}.{what}This can be the fault of {', '.join(f'#{m}' for m in suspects)}. They go round again in halves until it is found. If it is yours, take the label `{LABEL}` off and mend it. See https://github.com/{REPO}/{run}.")
             api(f"issues/{n}/labels", "-f", f"labels[]=suspect {len(suspects)}")
 
 
@@ -340,11 +362,13 @@ def main():
             if any(f.startswith(MOVES) for f in gained) and not lately("long-tests.yml"):
                 api("actions/workflows/long-tests.yml/dispatches", "-f", "ref=main", "-f", "inputs[only]=crowd")
         again()
-    elif what == "failed":
+    elif what in ("failed", "stop"):
         branch, *numbers = rest
         git("push", "origin", "--delete", branch, check=False)
         failed(numbers)
         again()
+        if what == "stop":
+            api(f"actions/runs/{os.environ['GITHUB_RUN_ID']}/cancel", "-X", "POST")
 
 
 if __name__ == "__main__":

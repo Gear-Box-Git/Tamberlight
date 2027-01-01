@@ -19,7 +19,7 @@ import numpy as np
 
 from ..kit.borrow import crate as cargo_crate
 from ..kit.fewer import fewer
-from ..kit.mesh import I3, SERIF, Mesh, _rgb, align_y, catenary, rx, ry, rz, smooth_path
+from ..kit.mesh import I3, SERIF, Mesh, _rgb, align_y, catenary, rx, ry, rz, smooth_path, text_width
 from ..kit.place import Kit
 from ..kit.screens import page
 from . import props as pp
@@ -920,9 +920,9 @@ def cooker(m, bays, flue_y, seed=0):
         L = np.linalg.norm(e)
         m.box("wall_panel_dark", (L, 0.012, D), (s * (X + 0.42) / 2, (c + t) / 2 - 0.004, D / 2), rz(math.degrees(math.atan2(-(t - c), X - 0.42)) * s), bevel=0)
     m.box("wall_panel_dark", (0.86, 0.014, D), (0, t, D / 2), bevel=0)
-    m.box("orange_panel", (W + 0.26, 0.09, 0.025), (0, a + 0.045, D + 0.008), bevel=0.006)
+    m.box("orange_panel", (W + 0.26, 0.09, 0.025), (0, a + 0.042, D + 0.008), bevel=0.006)
     for s in (-1, 1):
-        m.box("orange_panel", (0.025, 0.09, D), (s * (X + 0.006), a + 0.045, D / 2), bevel=0.006)
+        m.box("orange_panel", (0.025, 0.09, D), (s * (X + 0.006), a + 0.042, D / 2), bevel=0.006)
     m.box("steel_dark", (W + 0.16, 0.01, D - 0.03), (0, c - 0.03, D / 2), bevel=0)
     for i in range(bays):  # grease filters
         x = -W / 2 + 0.5 + i
@@ -1103,7 +1103,10 @@ def bunk(m, cols, seed):
         b.mattress(m, (0, y - 0.021, 0.51), 0, 1.98, 0.84, 0.13)
         top = y + 0.121
         b.bed_pillow(m, (-0.72, top - 0.005, 0.5), 90, seed=seed + int(y))
-        b.quilt(m, 1.5, 1.02, (0.2, top + 0.006, 0.6), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.33, 0.065, 0.12, 0.0))
+        if y < 1:  # hangs well clear of the side of the bunk: a quilt is drawn in flat steps, which cut across a tight bend
+            b.quilt(m, 1.5, 1.06, (0.2, top + 0.006, 0.62), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.36, 0.05, 0.12, 0.0))
+        else:  # tucked in behind the guard rail
+            b.quilt(m, 1.5, 0.8, (0.2, top + 0.006, 0.51), cols=cols, cell=0.2, seed=seed + int(y * 10))
         m.sheet("linen", lambda u, v: (-0.555 + 0.16 * u, top + 0.022 + 0.012 * math.sin(math.pi * u), 0.11 + 0.81 * v), 4, 1, both=False)  # sheet turned down over the quilt
         b.reading_lamp(m, (-0.72, y + 0.66, 0.055), 0)
         m.box("timber", (2.02, 0.5, 0.018), (0, y + 0.55, 0.03), bevel=0, color=0.75)
@@ -1374,6 +1377,7 @@ shelves("bw_shelves_b", "spares")
 shelves("bw_shelves_c", "food", turn=2)
 shelves("bw_shelves_clinic", "clinic")
 shelves("bw_shelves_home", "home")
+shelves("bw_shelves_short", "food", 1.8)               # beside an arch, whose blocks need the room
 shelves("bw_shelves_low", "home", 1.8, 1.36, 3)     # waist high, against a kitchen wall
 shelves("bw_shelves_low_b", "food", 1.8, 1.36, 3, 1)
 
@@ -1771,7 +1775,7 @@ def bw_net_stack(m):
         for i in range(n):
             for z in range(2):
                 c = ("green", "orange", "white")[(i + 2 * j + z + rng.integers(2)) % 3]
-                m.merge(cargo_crate(c, 1), (-1.19 * (n - 1) / 2 + 1.19 * i, 1.152 * j, -0.595 + 1.19 * z), ry(90 * rng.integers(4) + 2.5 * rng.normal()), k)
+                m.merge(cargo_crate(c, 1, i + 3 * j + 2 * z), (-1.19 * (n - 1) / 2 + 1.19 * i, 1.152 * j, -0.595 + 1.19 * z), ry(90 * rng.integers(4) + 2.5 * rng.normal()), k)
     f = [(1.92, 0.03), (1.83, 1.2), (1.8, 2.28), (1.55, 2.62), (1.24, 3.49), (-1.24, 3.49), (-1.55, 2.62), (-1.8, 2.28), (-1.83, 1.2), (-1.92, 0.03)]
     F = np.array(f)
     run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(F, axis=0), axis=1))])
@@ -2191,7 +2195,7 @@ for _n in ("jobs", "pad", "clinic"):
 def sign(text, w=None, size=0.17, mat="timber_pale", ink="black"):
     """Painted board, centred on the origin, facing +Z."""
     m = Mesh()
-    w = w or 0.62 * size * len(text) + 0.35
+    w = max(w or 0, text_width(text, size, SERIF, 0.05) + 0.2)
     m.box(mat, (w, size * 2.1, 0.035), (0, 0, 0.018), bevel=0.01)
     for x in (-w / 2 + 0.06, w / 2 - 0.06):
         m.cyl("steel_clean", 0.014, 0.006, (x, 0, 0.034), rx(90), seg=16, bevel=0.002)

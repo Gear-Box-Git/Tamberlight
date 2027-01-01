@@ -9,6 +9,7 @@ from ..kit.place import Place
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import KIT, PAINT, shop_sign
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import SILL, door, entry, finish, footing, lock, pad, room
 
@@ -87,7 +88,7 @@ def tubes(p):
         if i == 0:
             s.put("pr_drum", 3.3, -9.2).put("pr_tool_cart_yellow", -3.2, -9.3)
     p.point("term_farm", "terminal", (-6, 0, 21.8), 2.0, 180, "Vine feed")
-    p.put("pr_terminal", (-6, 0, 22.8), 180)
+    p.put("pr_terminal_feed", (-6, 0, 22.8), 180)
     p.point("term_fish", "terminal", (18, 0, 14), 2.0, 0, "Fish tanks")
 
 
@@ -200,7 +201,7 @@ def outside(p):
 
 
 def build():
-    p = Place("stack_greens", [KIT, STATION])
+    p = Place("stack_greens", [KIT, STATION, SCREENS])
     footing(p, SILL, -37, 37, -52, 28, seed=23)
     s = pad(p, 0, -28, "GREENS", fuel=(1, 0.35))
     s.spawn("arrive_n", -5.15, 22.0, 180)

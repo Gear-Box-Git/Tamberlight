@@ -5,6 +5,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, rx, ry
 from ..kits import burrow as B
+from ..kits import props_burrow as pb
 
 WARM_LIGHT = "#FFC98A"
 FLAT = rx(-90)
@@ -246,8 +247,68 @@ def roof_over(m, x, z):
     return float(min(best))
 
 
-def family_room(p, at, yaw, i, beds):
-    """Two bunk beds, a dresser and a rug in a 6 m room whose arch faces +Z before `yaw`."""
+SAGE, OCHRE, BLUE, ROSE = "#6F8F80", "#B08A4E", "#5C7484", "#9A6450"
+
+
+class Walls:
+    """Things fixed to the walls of one room. `side` is w, e, n (by the arch) or s (the far wall), and `a` runs along it:
+    along z for w and e, along x for n and s. The mesh is in the place's own axes, and `turn` is how the room stands in them."""
+    FACE = {"w": 90, "e": -90, "n": 0, "s": 180}
+
+    def __init__(self, p, m, o, half, turn=0):
+        self.p, self.m, self.o, self.half, self.turn = p, m, np.asarray(o, float), half, turn
+        self.face = {k: v + turn for k, v in self.FACE.items()}
+
+    def at(self, side, a, y=0.0, off=0.0):
+        d = self.half - off
+        return self.o + ry(self.turn) @ np.array({"w": (-d, y, a), "e": (d, y, a), "n": (a, y, -d), "s": (a, y, d)}[side], float)
+
+    def put(self, name, side, a, off=0.05, **k):
+        self.p.put(name, self.at(side, a, 0, off), self.face[side], **k)
+
+    def fix(self, draw, side, a, y, *args, off=0.0, **k):
+        draw(self.m, self.at(side, a, y, off), self.face[side], *args, **k)
+
+    def boards(self, sides, color, arch=2.3, high=1.06):
+        """Painted boards to waist height under a timber rail. They stop short of the arch."""
+        h = self.half
+        for side in sides:
+            for a, b in ((-h + 0.03, -arch), (arch, h - 0.03)) if side == "n" else ((-h + 0.03, h - 0.03),):
+                n = round((b - a) / 0.2)
+                w = (b - a) / n
+                self.m.box("timber_dark", (b - a, high - 0.02, 0.016), self.at(side, (a + b) / 2, high / 2, 0.006), ry(self.face[side]), bevel=0, color=0.6)  # dark joints
+                for i in range(n):
+                    c = np.asarray(B._rgb(color)) * (0.92 + 0.12 * ((i * 7 + len(side)) % 5) / 4)
+                    self.m.box("white", (w - 0.008, high - 0.1, 0.018), self.at(side, a + w * (i + 0.5), 0.1 + (high - 0.1) / 2, 0.011), ry(self.face[side]), bevel=0.003, color=c, skip="-z-y+y")
+                for y, t, d, k in ((0.055, 0.11, 0.026, "timber_dark"), (high + 0.02, 0.05, 0.036, "timber"), (high - 0.05, 0.1, 0.008, "timber_dark")):
+                    self.m.box(k, (b - a, t, d), self.at(side, (a + b) / 2, y, d / 2), ry(self.face[side]), bevel=0.004)
+
+    def grab_rail(self, side, a, b, y=0.86):
+        """A rail to walk along with a bad leg, on brackets, its ends turned back to the wall."""
+        r = lambda s, d: self.at(side, s, y, d)
+        self.m.tube("timber_pale", [r(a, 0.02), r(a, 0.065), r(a + 0.02, 0.085), r(b - 0.02, 0.085), r(b, 0.065), r(b, 0.02)], 0.019, 12)
+        for s in np.linspace(a, b, max(3, round((b - a) / 0.9) + 1))[1:-1]:
+            self.m.tube("steel_satin", [r(s, 0.02), r(s, 0.085)], 0.009, 8)
+
+    def quilt(self, side, a, y, w, h, i):
+        """A quilt hung to be looked at, from a pole on two pegs."""
+        r = lambda s, d, e=0.0: self.at(side, s, y + h / 2 + 0.03 + e, d)
+        self.m.rod("timber_dark", r(a - w / 2 - 0.09, 0.05), r(a + w / 2 + 0.09, 0.05), 0.014, seg=14, caps=True)
+        for s in (a - w / 2 - 0.04, a + w / 2 + 0.04):
+            self.m.rod("timber", r(s, 0.0, -0.016), r(s, 0.075, -0.016), 0.01, seg=10, caps=True)
+        B.quilt(self.m, w, h, self.at(side, a, y, 0.04), ry(self.face[side]) @ rx(90), B.QUILTS[i % len(B.QUILTS)], seed=i)
+
+    def board(self, side, a, sheets, y=1.72):
+        n = len(sheets)
+        self.fix(pb.notice_board, side, a, y, sheets, cols=max(3, math.ceil(n / 2)) if n > 3 else n, w=0.16 + 0.31 * (max(3, math.ceil(n / 2)) if n > 3 else n), h=0.84 if n > 3 else 0.5, off=0.0)
+
+    def sheet(self, side, a, kind, name, y=1.62):
+        self.m.printed(kind, name, at=self.at(side, a, y, 0.002), rot=ry(self.face[side]), hold="two")
+
+
+def family_room(p, at, yaw, i, beds, bare=False):
+    """Two bunk beds, a dresser and a rug in a 6 m room whose arch faces +Z before `yaw`. Each `i` has its own colours and
+    things on the walls; a `bare` one is left for its place to fill."""
     q, at = ry(yaw), np.array(at, float)
     put = lambda n, x, z, a=0, y=0.0, **k: p.put(n, q @ np.array([x, y, z]) + at, yaw + a, **k)
     p.put("bw_room_6", at, yaw)
@@ -261,6 +322,23 @@ def family_room(p, at, yaw, i, beds):
     p.probe(at + [0, 1.9, 0], (6.6, 4, 6.6), "#A08468", 0.45)
     for n, x in zip(beds, (-1.5, 1.3)):
         p.point(n, "bed", q @ np.array([x, 0, -1.5]) + at, 1.3, label="Sleep")
+    if bare:
+        return
+    m = Mesh()
+    r = Walls(p, m, at, 3.0, yaw + 180)
+    r.boards("wen", (OCHRE, SAGE, ROSE, BLUE, "#A58A6A", "#7C8C5C")[i % 6], 1.9, 0.98)
+    r.quilt("w", 1.2, 1.9, 1.4, 1.2, i + 1)
+    r.put("bw_hooks_2", "e", 0.7, 0.04)
+    r.fix(pb.clock, "n", 2.45, 2.1, hour=(5 * i + 7) % 12, minute=(17 * i) % 60)
+    kind = ("b_map", "b_cards", "b_find", "b_wed", "b_school", "b_quilt", "b_year", "b_soup", "b_listen", "b_birth")
+    r.sheet("n", -2.5, "burrow", kind[i % 10])
+    if i % 3 == 0:
+        r.board("e", -1.6, [kind[(i + k) % 10] for k in (3, 5, 8)])
+    elif i % 3 == 1:
+        r.fix(pb.reading_shelf, "e", -1.6, 1.5, i)
+    else:
+        r.quilt("e", -1.7, 1.9, 1.1, 0.9, i + 2)
+    p.own_mesh("_".join(("walls", beds[0])), m, far=45, indoors=True)
 
 
 def lock(p, name, at, yaw=0, out="white_panel", inside="orange_panel"):

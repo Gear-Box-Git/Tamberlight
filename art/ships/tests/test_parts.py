@@ -143,6 +143,23 @@ class Mirrors(unittest.TestCase):
         for made in (fitout.mirror(), furniture.mirror()):
             self.assertIn(MIRROR, str(vars(made)))
 
+    def test_a_mirror_stands_up_straight_on_a_leaning_wall(self):
+        """Laid flat on the hull it showed the floor."""
+        import math
+        import numpy as np
+        from shipkit import chain, prims as P, rot
+        from arc_44 import fitout
+        for lean in (0, 11, 33):
+            wall = chain(fitout.panel_frame((-5.5, 2, 1), (1, 0, 0)), rot("x", lean))
+            self.assertLessEqual(wall[2, 2], 1e-9)                   # it leans in
+            m = P.upright(P.box(.4, .5, .01, "glass", 0, (0, 0, .005)), wall, .43, .53, .30, "wood")
+            on = lambda mat: np.array([m.v[q] for f in m.f if f[1] == mat for q in f[0]])
+            self.assertLess(np.ptp(on("glass")[:, 0]), .011)
+            self.assertAlmostEqual(np.ptp(on("glass")[:, 2]), .5)
+            out = (on("wood")-wall[:3, 3]) @ wall[:3, 2]                # how far each corner stands out of the wall
+            self.assertLess(out.min(), .001)                            # the wedge reaches it
+            self.assertGreater(((on("glass")-wall[:3, 3]) @ wall[:3, 2]).min(), -.001)
+
 
 if __name__ == "__main__":
     unittest.main()

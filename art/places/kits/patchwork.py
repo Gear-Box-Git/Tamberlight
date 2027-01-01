@@ -847,7 +847,7 @@ def door_leaf(donor):
         m.box(PAINT, (w * 0.8, 0.7, 0.09), (0, 0.5, z), bevel=0.03, color=paint("#1F4A38"))
         for a, b, c, d in ((-0.29, 0.29, 1.33, 1.38), (-0.29, 0.29, 1.86, 1.91), (-0.29, -0.24, 1.38, 1.86), (0.24, 0.29, 1.38, 1.86)):
             m.slab("steel_satin", a, b, c, d, z - 0.0425, z + 0.0425, bevel=0.008)
-        m.box("glass", (0.5, 0.5, 0.01), (0, 1.62, z), bevel=0)
+        m.box("glass", (0.508, 0.508, 0.01), (0, 1.62, z), bevel=0)
         for f in (-1, 1):
             m.box("steel_dark", (0.09, 0.32, 0.004), (0.5, 1.11, z + 0.036 * f), bevel=0)
             sv.grip(m, (0.5, 0.98, z + 0.034 * f), (0.5, 1.24, z + 0.034 * f), (0, 0, 0.026 * f), r=0.009)
@@ -875,7 +875,7 @@ def door_leaf(donor):
         for f in (-1, 1):
             q = ry(0 if f > 0 else 180)
             for y in (0.35, 2.05):  # straps that hold the two halves together
-                m.box("steel_satin", (0.5, 0.06, 0.008), (0, y, z + 0.056 * f), bevel=0.002)
+                m.box("steel_satin", (0.5, 0.06, 0.008), (0, y, z + 0.058 * f), bevel=0.002)
                 for x in (-0.2, -0.1, 0.1, 0.2):
                     sv.bolt(m, (x, y, z + 0.058 * f), q @ rx(90), 0.0084)
             m.lathe("steel_dark", [(0.2, 0), (0.195, 0.004), (0, 0.004)], (0.5, 1.15, z + 0.044 * f), q @ rx(90), seg=28)  # dished plate

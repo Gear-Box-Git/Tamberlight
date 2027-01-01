@@ -15,6 +15,7 @@ mod frames;
 pub mod ride;
 mod hull;
 mod meet;
+mod near;
 mod outposts;
 mod own;
 mod pads;

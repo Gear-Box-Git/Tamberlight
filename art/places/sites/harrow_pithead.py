@@ -9,7 +9,7 @@ import numpy as np
 from ..kit.mesh import Mesh, align_y, ry
 from ..kit.stone import heap
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, bake, caged_lamp, ground, landing, lattice, mast_light, rail, rooms, scatter, step as door_step
+from ..kits.harrow import KIT, OLD, YEL, beacon, arrive, bake, caged_lamp, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, step as door_step
 from ..kits.station import KIT as STATION
 
 U = -24.0  # floor of the workings
@@ -19,7 +19,7 @@ HOLE = (-1.8, 4.2, -1.8, 1.8)  # cage on the west, ladder on the east
 
 def headframe(p):
     m = Mesh()
-    lattice(m, 7.6, 0, 22, "yellow", YEL, 7, 0.34, 0.16, 4.2)
+    lattice(m, 7.6, 0, 22, "yellow", YEL, 7, 0.34, 0.16, 4.2, way=True)
     for x in (-3.4, 3.4):  # raking back legs take the pull of the ropes
         m.beam("yellow", (x * 1.3, 0, -17), (x * 0.6, 21.6, -1.8), 0.42, color=YEL)
         m.box("concrete", (1.8, 1.0, 1.8), (x * 1.3, 0.3, -17), bevel=0.08)
@@ -41,7 +41,7 @@ def headframe(p):
         m.rod("steel_bright", (x, 25.6, -1.4), (x, 5.8, -25.0), 0.03, seg=5)
         for s in (-0.5, 0.5):
             m.beam("steel_dark", (x + s, 22.2, 0), (x + s * 0.5, 24.4, 0), 0.2)
-    m.sphere("lamp_red", 0.25, (0, 26.8, 0), seg=8, rings=4)
+    beacon(m, (0, 26.8, 0), 0.25)
     for x in (-3.6, 3.6):
         for z in (-3.6, 3.6):
             p.collide((0.5, 6, 0.5), (x, 3, z))
@@ -54,7 +54,10 @@ def headframe(p):
         m.box("steel_dark", (x1 - x0, -U - 4.59, 0.2), (1.2, (U + 4.61) / 2, z), bevel=0, solid=True)
     for y in range(-19, 0, 3):
         m.box("yellow", (x1 - x0, 0.2, 0.1), (1.2, y, z0 + 0.03), bevel=0, color=OLD)
-        m.box("lamp_warm", (0.5, 0.12, 0.06), (0, y + 1.4, z0 + 0.04), bevel=0)
+        m.box("steel_dark", (0.6, 0.2, 0.06), (0, y + 1.4, z0 + 0.03), bevel=0.01)
+        m.box("lamp_warm", (0.5, 0.12, 0.03), (0, y + 1.4, z0 + 0.07), bevel=0)
+    for y in (-2.6, -7.1, -11.6, -16.1):  # so that the ride is not through the dark
+        p.light((0.6, y, z0 + 0.5), WARM, 2.2, 7, shadow=False, far=40)
     for x in (-1.68, 1.68):
         m.box("steel", (0.1, 4 - U, 0.12), (x, (4 + U) / 2, 0), bevel=0)
     for s in (-0.25, 0.25):  # ladder
@@ -182,7 +185,7 @@ def surface(p):
     F = 0.5
     t = rooms(p, ["BBMM", "CCCC"], -34, 2, F, {(0, 1, "n"): ("hw_wall_door", "door_bunks"), (2, 1, "n"): "hw_wall_open", (3, 1, "e"): ("hw_wall_door", "door_hut"),
               (3, 0, "e"): "hw_wall_window", (1, 0, "n"): "hw_wall_window"}, {"B": "hw_floor_plate", "M": "hw_floor_plate", "C": "hw_floor_walk"}, 3.6)
-    t.text("yellow", "PIT 4", 0.5, (-17.8, F + 3.2, 7.7), ry(90), depth=0.02, color=YEL, track=0.2)
+    name_board(t, "PIT 4", 0.5, (-18, F + 3.3, 7.7), ry(90))
     p.own_mesh("hut_trim", t)
     for z in (7.6, 8.4):
         p.collide((0.5, 0.25, 1.6), (-17.6, 0.125, 8))
@@ -201,8 +204,29 @@ def surface(p):
     for x in (-2.7, 0, 2.7):
         m.rod("yellow", (x - 0.1, 2.6, -26), (x + 0.1, 2.6, -26), 2.1, seg=24, caps=True, color=YEL)
     for x in (-3.4, 3.4):
-        m.box("concrete", (0.8, 2.6, 2.2), (x, 1.3, -26), bevel=0.05)
-    m.box("blue_grey", (2.0, 1.8, 1.8), (5.4, 0.9, -26), bevel=0.08)
+        m.box("concrete", (0.9, 1.9, 2.2), (x, 0.95, -26), bevel=0.05)
+        m.box("steel_dark", (0.8, 0.1, 2.0), (x, 1.95, -26), bevel=0.02)
+        m.box("blue_grey", (0.6, 0.6, 1.3), (x, 2.3, -26), bevel=0.04)  # bearing: block, cap and four bolts
+        m.rod("blue_grey", (x - 0.28, 2.6, -26), (x + 0.28, 2.6, -26), 0.56, seg=24, caps=True)
+        m.rod("steel_bright", (x - 0.36, 2.6, -26), (x + 0.36, 2.6, -26), 0.2, seg=16, caps=True)
+        for s in (-1, 1):
+            for e in (-0.18, 0.18):
+                m.cyl("steel_bright", 0.05, 0.12, (x + e, 2.58, -26 + s * 0.6), seg=6)
+    # gear case, and the motor on its bed
+    m.box("steel_dark", (0.5, 3.0, 1.7), (4.25, 1.7, -26), bevel=0.06)
+    for y in (0.25, 2.0, 3.1):
+        m.box("blue_grey", (0.58, 0.1, 1.8), (4.25, y, -26), bevel=0.02)
+    m.box("concrete", (2.3, 0.4, 1.7), (5.55, 0.2, -26), bevel=0.04)
+    for z in (-0.45, 0.45):
+        m.box("steel_dark", (1.5, 0.3, 0.2), (5.45, 0.5, -26 + z), bevel=0.02)
+    m.rod("blue_grey", (4.5, 1.3, -26), (6.3, 1.3, -26), 0.68, seg=28, caps=True)
+    for i in range(11):  # cooling ribs
+        m.rod("blue_grey", (4.85 + 0.11 * i, 1.3, -26), (4.89 + 0.11 * i, 1.3, -26), 0.76, seg=28, caps=True)
+    m.rod("steel_dark", (6.25, 1.3, -26), (6.45, 1.3, -26), 0.72, seg=28, caps=True)
+    for i in range(5):
+        m.box("black", (0.01, 0.05, 1.0 - 0.2 * abs(i - 2)), (6.455, 0.98 + 0.16 * i, -26), bevel=0)
+    m.box("steel_dark", (0.6, 0.34, 0.5), (5.4, 2.14, -26), bevel=0.03)
+    m.tube("rubber", [(5.4, 2.2, -26.2), (5.4, 2.2, -26.9), (5.4, 1.9, -27.1), (5.4, 0.05, -27.1), (5.4, 0.05, -29.9)], 0.05, seg=8)
     for x in (-7, 7):
         for z in (-30, -22):
             m.box("yellow", (0.3, 6.4, 0.3), (x, 3.2, z), color=YEL, solid=True)

@@ -18,11 +18,11 @@ impl Fight {
         std::mem::take(&mut self.brought_in)
     }
 
-    /// A marshal's stop. `hot` when their scanner finds goods that are not theirs to have.
-    pub fn stop_over_goods(&mut self, h: &mut Here, who: AccountId, tx: TxId, on: EntityId, hot: bool) -> Result<(), Refusal> {
-        self.scan = hot.then_some(on);
+    /// A marshal's stop, and what their scanner finds of goods that are not theirs to have.
+    pub fn stop_over_goods(&mut self, h: &mut Here, who: AccountId, tx: TxId, on: EntityId, hot: tl_law::stop::Load) -> Result<(), Refusal> {
+        self.hot = (hot.kg > 0).then_some(hot);
         let done = self.ask(h, who, tx, tl_core::fight::FightAction::Stop { who: on });
-        self.scan = None;
+        self.hot = None;
         done
     }
 }

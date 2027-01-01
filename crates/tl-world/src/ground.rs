@@ -5,6 +5,7 @@
 use crate::data::GroundKind;
 use crate::noise::{hash, lerp, noise, smoothstep};
 use glam::DVec3;
+use std::cell::{Cell, LazyCell};
 use std::sync::OnceLock;
 
 /// Degrees to a unit direction. +Y is north, longitude grows eastward from +X.
@@ -236,6 +237,36 @@ fn open(kind: GroundKind, radius: f64, dir: DVec3) -> f64 {
     smoothstep(CALM.0, CALM.1, near.sqrt() * radius)
 }
 
+/// Where people and ships are put down in the open, from `data/world/places.json`: both moons of ice
+/// and ash have shapes that came after that list, and must not move the ground from under their feet.
+fn landings(kind: GroundKind) -> &'static [DVec3] {
+    #[derive(serde::Deserialize)]
+    struct Spot {
+        body: i32,
+        foot: [f64; 3],
+        ship: [f64; 3],
+    }
+    static ALL: OnceLock<[Vec<DVec3>; 3]> = OnceLock::new();
+    &ALL.get_or_init(|| {
+        let spots: Vec<Spot> = serde_json::from_str(include_str!("../../../data/world/places.json")).expect("built-in places are valid");
+        [crate::body::ORU, crate::body::SILL, crate::body::HALE].map(|moon| {
+            let here = spots.iter().filter(|s| s.body == i32::from(moon));
+            here.flat_map(|s| [s.foot, s.ship]).map(|p| DVec3::from(p).normalize()).collect()
+        })
+    })[kind as usize]
+}
+
+/// How much of the later shapes may show: small ones, those hundreds of metres across, and the ways out
+/// of a pit, which start close to the feet of whoever is put down at the bottom of it.
+/// All are 0 under everyone's feet and wherever `room`, from [`open`], is.
+fn wild(kind: GroundKind, radius: f64, dir: DVec3, room: f64) -> (f64, f64, f64) {
+    if room == 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let near = landings(kind).iter().map(|s| s.distance_squared(dir)).fold(f64::MAX, f64::min).sqrt() * radius;
+    (room * smoothstep(25.0, 110.0, near), room * smoothstep(300.0, 1_800.0, near), room * smoothstep(2.0, 6.0, near))
+}
+
 /// Benches and cliffs: a height looked up in a table of (share of the rise, metres), and whether
 /// the place is on one of the steep parts.
 fn benches(table: &[(f64, f64)], t: f64) -> (f64, f64) {
@@ -280,7 +311,7 @@ fn benchland(p: DVec3, d: Detail, room: f64) -> (f64, f64, f64) {
 
 /// Ice broken into tilted slabs with a sharp step at the upper edge, pushed into ridges and split by
 /// narrow cracks where the two noises are 0. Gives the height to add and how much of it is bare broken ice.
-fn broken_ice(p: DVec3, d: Detail, room: f64, push: f64, line: f64) -> (f64, f64) {
+fn broken_ice(p: DVec3, d: Detail, room: f64, near: f64, push: f64, line: f64) -> (f64, f64) {
     let part = room * smoothstep(0.08, 0.22, noise(p / 6_000.0, 150));
     if part == 0.0 {
         return (0.0, 0.0);
@@ -295,7 +326,8 @@ fn broken_ice(p: DVec3, d: Detail, room: f64, push: f64, line: f64) -> (f64, f64
     let (a, a_edge) = slab(3.2 * broad + 0.2 * rough);
     let (b, b_edge) = slab(2.0 * d.octave(p, 420.0, 152) - 0.2 * rough);
     let ridge = (1.0 - 4.0 * push.abs()).max(0.0).powi(2);
-    let crack = 1.0 - smoothstep(0.012, 0.03, (line + 0.05 * rough).abs());
+    // They close up now and then, so that there is a way out.
+    let crack = (1.0 - smoothstep(0.012, 0.03, (line + 0.05 * rough).abs())) * lerp(1.0, 1.0 - smoothstep(-0.15, 0.15, noise(p / 240.0, 167)), near);
     let tall = 0.6 + 1.3 * (broad + 0.2).clamp(0.0, 0.8);
     let h = tall * (11.0 * a + 7.0 * b) + ridge * (14.0 + 16.0 * b) - 12.0 * crack;
     (part * h, part * a_edge.max(b_edge).max(0.7 * ridge).max(crack))
@@ -478,6 +510,11 @@ fn oru_before_pans(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
 /// Round features scattered over a ball, `size` metres apart. Calls `shape` with the distance from
 /// the middle over its radius, that radius, and a random number, and adds up the answers.
 pub(crate) fn scattered(p: DVec3, body_radius: f64, size: f64, seed: u32, share: f64, shape: impl Fn(f64, f64, f64) -> f64) -> f64 {
+    scattered_about(p, body_radius, size, seed, share, |away, wide, random, _| shape(away, wide, random))
+}
+
+/// The same for features with a front and a back: `shape` also gets the way from the middle, in metres.
+fn scattered_about(p: DVec3, body_radius: f64, size: f64, seed: u32, share: f64, shape: impl Fn(f64, f64, f64, DVec3) -> f64) -> f64 {
     let cell = (p / size).floor();
     let mut sum = 0.0;
     for k in 0..27 {
@@ -492,17 +529,53 @@ pub(crate) fn scattered(p: DVec3, body_radius: f64, size: f64, seed: u32, share:
             continue;
         }
         let wide = size * lerp(0.12, 0.42, r(4) * r(4));
-        let away = (middle.normalize() * body_radius - p).length() / wide;
+        let out = p - middle.normalize() * body_radius;
+        let away = out.length() / wide;
         if away < 2.0 {
-            sum += shape(away, wide, r(5));
+            sum += shape(away, wide, r(5), out);
         }
     }
     sum
 }
 
+/// How far to one side of a line through the middle of a feature a place is, and how far along it, in
+/// metres. `random` turns the line. `dir` is straight up.
+fn across(out: DVec3, dir: DVec3, random: f64) -> (f64, f64) {
+    let (east, north) = compass(dir);
+    let (s, c) = (random * std::f64::consts::TAU).sin_cos();
+    (out.dot(north * c - east * s), out.dot(east * c + north * s))
+}
+
 pub(crate) fn crater(away: f64, wide: f64) -> f64 {
     let bowl = if away < 1.0 { 0.24 * (away * away - 1.0) + 0.05 } else { 0.05 * (1.0 - smoothstep(1.0, 1.9, away)) };
     bowl.max(-0.16) * wide
+}
+
+/// A crater of its own age, from 0, a shallow dish with a round rim, to 1, as it was when it was made.
+fn worn(away: f64, wide: f64, age: f64) -> f64 {
+    let rim = 0.05 * lerp(0.35, 1.0, age);
+    let soft = if away < 1.0 { rim - lerp(0.08, 0.21, age) * (1.0 - smoothstep(0.15, 1.0, away)) } else { rim * (1.0 - smoothstep(1.0, 1.9, away)) };
+    let fresh = smoothstep(0.55, 0.9, age);
+    lerp(soft * wide, crater(away, wide), fresh)
+}
+
+/// The walls of larger craters: a few broad terraces near the top that run out along the wall where
+/// `gate` is 0, and a few lumps of what was thrown out. Added to [`worn`]; `bend`, `uneven` and `lumps`
+/// are noise.
+fn terraces(away: f64, wide: f64, gate: f64, bend: f64, uneven: f64, lumps: f64) -> f64 {
+    let size = smoothstep(90.0, 160.0, wide);
+    if away >= 1.0 {
+        // A large crater throws so far that its lumps would cover the country.
+        let thrown = smoothstep(1.0, 1.12, away) * (1.0 - smoothstep(1.35, 1.9, away)) * (1.0 - smoothstep(900.0, 3_000.0, wide));
+        return size * thrown * (0.05 * wide).min(13.0) * smoothstep(0.55, 0.95, lumps - 0.3 * (1.0 - gate));
+    }
+    let deep = 0.21 * wide;
+    let steps = (2.0 + deep / 90.0).min(7.0).floor();
+    let t = (crater(away, wide) / deep + 0.16 / 0.21).clamp(0.0, 1.0);
+    let s = (t * steps + 0.8 * bend + 0.35 * uneven).max(0.0);
+    let f = s - s.floor();
+    let shelf = if f < 0.6 { 0.25 * f / 0.6 } else { 0.25 + 0.75 * (f - 0.6) / 0.4 };
+    size * gate * smoothstep(0.25, 0.5, t) * (1.0 - smoothstep(0.9, 1.0, away)) * (shelf - f) * deep / steps
 }
 
 /// What time has done to a larger crater: its wall has slid down in terraces and lumps of what was
@@ -523,42 +596,111 @@ fn slumps(away: f64, wide: f64, uneven: f64, lumps: f64) -> f64 {
     size * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.9, 1.0, away)) * (shelf - f) * deep / steps
 }
 
+/// Ice broken into plates, some of them lifted, with gaps to walk through between all of them. `size`
+/// is about how far apart they are. Metres.
+fn plates(p: DVec3, d: Detail, size: f64, seed: u32) -> f64 {
+    let keep = smoothstep(1.5, 3.0, 1.5 * size / d.spacing);
+    if keep == 0.0 {
+        return 0.0;
+    }
+    let q = p / size;
+    let cell = q.floor();
+    let (mut first, mut second, mut mine) = ((f64::MAX, DVec3::ZERO), (f64::MAX, DVec3::ZERO), cell);
+    for k in 0..27 {
+        let c = cell + DVec3::new((k % 3) as f64 - 1.0, (k / 3 % 3) as f64 - 1.0, (k / 9) as f64 - 1.0);
+        let r = |n: u32| hash(c.x as i64, c.y as i64, c.z as i64, seed + n) as f64 / u32::MAX as f64;
+        let middle = c + DVec3::new(r(0), r(1), r(2));
+        let far = middle.distance_squared(q);
+        if far < first.0 {
+            (second, first, mine) = (first, (far, middle), c);
+        } else if far < second.0 {
+            second = (far, middle);
+        }
+    }
+    let r = |n: u32| hash(mine.x as i64, mine.y as i64, mine.z as i64, seed + n) as f64 / u32::MAX as f64;
+    // Metres to the nearest edge of this plate.
+    let edge = (second.0 - first.0) / (2.0 * first.1.distance(second.1)) * size;
+    let lift = ((r(3) - 0.45) / 0.55).max(0.0) * 5.5;
+    let lean = (DVec3::new(r(4), r(5), r(6)) - 0.5) * lerp(0.12, 0.5, lift / 5.5);
+    keep * smoothstep(0.5, 4.5, edge) * (lift + lean.dot(q - first.1) * size).max(0.0)
+}
+
 /// Ice: plains, crevasses, a frozen sea and geyser cones. `salt` means bare clear ice.
 fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let p = dir * radius;
     let broad = d.fbm(p, 60_000.0, 4, 110);
     let sea = smoothstep(0.02, 0.2, -broad);
-    let mut h = lerp(broad.max(-0.05) * 1_300.0 + 160.0 * d.fbm(p, 6_000.0, 4, 120), -90.0, sea);
+    let room = open(GroundKind::Sill, radius, dir);
+    let (near, far, out_of) = wild(GroundKind::Sill, radius, dir, room);
+    // The land runs out under the sea in a bend, not in a fold that shows as a line for miles.
+    let bent = 0.5 * (broad - 0.05 + ((broad + 0.05).powi(2) + 0.0004).sqrt());
+    let mut h = lerp(lerp(broad.max(-0.05), bent, far) * 1_300.0 + 160.0 * d.fbm(p, 6_000.0, 4, 120), -90.0, sea);
 
     // Slabs pushed up along pressure ridges.
     let push = d.octave(p, 2_600.0, 130);
     let ridge = 1.0 - (push * 3.2).abs().min(1.0);
-    h += 34.0 * ridge.powi(6) * sea;
+    let (mut swell, mut crest) = (34.0 * ridge.powi(6), ridge.powi(6));
+    if near > 0.0 && sea > 0.0 {
+        // A ragged line of blocks that comes and goes, on a low swell, not one smooth fold.
+        let rough = spurs(p, d, 80.0, 165);
+        let sharp = (1.0 - 11.0 * (push + 0.03 * rough).abs()).max(0.0) * smoothstep(-0.2, 0.2, noise(p / 1_300.0, 168));
+        swell = lerp(swell, 6.0 * (1.0 - (push * 3.2).powi(2)).max(0.0).powi(3) + 17.0 * sharp * (0.75 + 0.35 * rough), near);
+        crest = lerp(crest, sharp, near);
+    }
+    h += swell * sea;
     // Crevasses: long, narrow, in bundles.
     let field = smoothstep(0.05, 0.3, noise(p / 24_000.0, 131)) * (1.0 - sea);
     let stretch = DVec3::new(1.0, 0.28, 0.7);
     let line = d.octave(p * stretch, 700.0, 132) + 0.06 * d.octave(p, 90.0, 133);
-    let split = field * (1.0 - smoothstep(0.012, 0.05, line.abs()));
+    let mut split = field * (1.0 - smoothstep(0.012, 0.05, line.abs()));
+    if near > 0.0 && field > 0.0 {
+        // The same courses, but bent as a whole: small noise added to `line` cut them into pits without a way out.
+        let bent = p + DVec3::new(20.0, 13.0, -17.0) * d.octave(p, 130.0, 159);
+        let line = d.octave(bent * stretch, 700.0, 132).abs();
+        if line < 0.2 {
+            // Wider and narrower, and every few hundred metres drifted snow fills one up: the way out on foot.
+            let wide = 1.0 + 0.6 * noise(p / 450.0, 161);
+            let drift = smoothstep(-0.25, 0.22, noise(p / 700.0, 160));
+            let torn = line * (1.0 + 0.4 * d.octave(p, 90.0, 133) + 0.25 * d.octave(p, 34.0, 162));
+            split = lerp(split, field * (1.0 - drift) * (1.0 - smoothstep(0.012 * wide, 0.05 * wide, torn)), near);
+        } else {
+            split = lerp(split, 0.0, near);
+        }
+    }
     h -= 85.0 * split;
     // Geyser cones, each with a throat.
     let vents = smoothstep(0.18, 0.34, noise(p / 30_000.0, 134)) * (1.0 - sea);
     let cones = if vents > 0.0 && d.spacing < 200.0 {
-        vents * scattered(p, radius, 900.0, 140, 0.5, |a, wide, _| {
-            wide * (0.32 * (1.0 - smoothstep(0.0, 1.0, a)) - 0.5 * (1.0 - smoothstep(0.03, 0.12, a)))
+        let bend = LazyCell::new(|| if near > 0.0 { near * (0.14 + 0.14 * noise(p / 110.0, 163) + 0.05 * noise(p / 31.0, 164)) } else { 0.0 });
+        vents * scattered_about(p, radius, 900.0, 140, 0.5, |a, wide, random, out| {
+            let a = a * (1.0 + *bend);
+            let tall = lerp(0.32, lerp(0.22, 0.34, random), near);
+            let cone = tall * (1.0 - smoothstep(0.0, 1.0, a)) - 0.5 * (1.0 - smoothstep(0.03, 0.12, a));
+            // One side of each is broken down to the bottom of its throat, or nobody who fell in could leave.
+            let (side, along) = across(out, dir, random);
+            let side = (side / wide + 2.0 * (*bend - 0.14 * near) * a).abs();
+            let breach = if along > 0.0 { out_of * (1.0 - smoothstep(0.03, 0.08 + 0.35 * a, side)) * smoothstep(0.0, 0.03, along / wide) } else { 0.0 };
+            let way = lerp(tall - 0.5, 0.0, ((a - 0.03) / 0.97).clamp(0.0, 1.0));
+            wide * lerp(cone, cone.min(way), breach)
         })
     } else {
         0.0
     };
     h += cones;
-    let room = open(GroundKind::Sill, radius, dir) * (1.0 - vents) * (1.0 - split);
-    let (broken, bare) = if room > 0.0 { broken_ice(p, d, room, push, line) } else { (0.0, 0.0) };
+    let room = room * (1.0 - vents) * (1.0 - split);
+    let (broken, bare) = if room > 0.0 { broken_ice(p, d, room, near, push, line) } else { (0.0, 0.0) };
     h += broken;
     // Broken blocks and wind-cut snow.
     let blocks = smoothstep(0.1, 0.4, noise(p / 5_000.0, 135));
-    h += blocks * 7.0 * ledges((0.5 + d.octave(p, 46.0, 136)).clamp(0.0, 1.0), 3.0) * lerp(1.0, 0.4, sea);
+    if blocks > 0.0 {
+        let steps = if near < 1.0 { 7.0 * ledges((0.5 + d.octave(p, 46.0, 136)).clamp(0.0, 1.0), 3.0) } else { 0.0 };
+        // None down in a crevasse, where they would bar the way along it.
+        let clear = 1.0 - (3.0 * split).min(1.0);
+        h += blocks * lerp(steps, if near > 0.0 { 2.0 + clear * plates(p, d, 27.0, 170) } else { 0.0 }, near) * lerp(1.0, 0.4, sea);
+    }
     h += 1.6 * d.octave(p, 70.0, 137) + 0.5 * d.octave(p * DVec3::new(1.0, 1.0, 3.0), 22.0, 138) + 0.15 * d.octave(p, 7.0, 139);
 
-    let rock = (split.max(blocks * 0.5).max(0.8 * bare) + 0.6 * ridge.powi(6) * sea).min(1.0);
+    let rock = (split.max(blocks * 0.5).max(0.8 * bare) + 0.6 * crest * sea).min(1.0);
     let salt = sea * smoothstep(-0.1, 0.25, noise(p / 3_000.0, 141)) * (1.0 - rock);
     let tone = (0.5 + 0.5 * noise(p / 18_000.0, 142) + 0.3 * d.octave(p, 2_000.0, 143)).clamp(0.0, 1.0);
     (h, Cover { sand: 1.0 - rock, rock, salt, scrub: 0.0, dune: 0.0, tone })
@@ -572,11 +714,27 @@ fn hale(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     // Most of it lies in patches, with calm ground to set down on between them.
     let part = if room > 0.0 { room * smoothstep(0.07, 0.21, noise(p / 5_500.0, 332)) } else { 0.0 };
     let (uneven, lumps) = if room > 0.0 { (d.octave(p, 240.0, 330) + 0.25 * spurs(p, d, 90.0, 334), 0.5 + 0.8 * d.octave(p, 65.0, 331)) } else { (0.0, 0.0) };
+    let (near, far, out_of) = wild(GroundKind::Hale, radius, dir, room);
     for (k, size) in [26_000.0, 7_000.0, 1_900.0, 420.0, 95.0].into_iter().enumerate() {
         if size * 0.12 > d.spacing {
-            h += scattered(p, radius, size, 230 + 10 * k as u32, 0.75, |a, wide, _| {
+            let (k, new) = (k as u32, if size > 1_000.0 { far } else { near });
+            // No two outlines alike, and none of them drawn with a compass. Never below 1, or the far edge would be cut off.
+            // Worked out only where there is a crater.
+            let bend = LazyCell::new(|| noise(p / (0.3 * size), 340 + k));
+            let fray = LazyCell::new(|| noise(p / (0.08 * size), 345 + k));
+            let gate = LazyCell::new(|| smoothstep(-0.15, 0.25, noise(p / (0.17 * size), 350 + k)));
+            h += scattered(p, radius, size, 230 + 10 * k, 0.75, |a, wide, random| {
+                let b = if new > 0.0 { a * (1.0 + new * (0.15 + 0.12 * *bend + 0.03 * *fray).max(0.0)) } else { a };
+                // The largest keep their depth: a change of hundreds of metres would show as a slope round every landing.
+                let age = if size > 5_000.0 { 1.0 } else { random };
+                let bowl = if new > 0.0 { lerp(crater(a, wide), worn(b, wide, age), new) } else { crater(a, wide) };
                 let aged = room > 0.0 && wide > 90.0 && a < 1.9;
-                crater(a, wide) + if aged { lerp(part, room, smoothstep(250.0, 600.0, wide)) * slumps(a, wide, uneven, lumps * part) } else { 0.0 }
+                if !aged {
+                    return bowl;
+                }
+                let old = if new < 1.0 { slumps(a, wide, uneven, lumps * part) } else { 0.0 };
+                let later = if new > 0.0 { lerp(0.4, 1.0, age) * terraces(b, wide, *gate, *bend, uneven, lumps * part) } else { 0.0 };
+                bowl + lerp(part, room, smoothstep(250.0, 600.0, wide)) * lerp(old, later, new)
             });
         }
     }
@@ -591,11 +749,26 @@ fn hale(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let worked = smoothstep(0.0, 0.2, noise(p / 33_000.0, 290));
     let mut cut = bare;
     if worked > 0.0 {
-        let pit = scattered(p, radius, 9_000.0, 300, 0.6, |a, _, _| 1.0 - smoothstep(0.35, 1.0, a)).min(1.0);
-        h -= worked * 520.0 * ledges(pit, 9.0);
+        let bend = if far > 0.0 { far * (0.1 + 0.1 * noise(p / 1_900.0, 360) + 0.02 * noise(p / 330.0, 361)).max(0.0) } else { 0.0 };
+        let road = Cell::new(0.0f64);
+        let pit = scattered_about(p, radius, 9_000.0, 300, 0.6, |a, wide, random, out| {
+            // A way for machines cuts straight through the steps on both sides, as craters may have spoilt one.
+            let (side, _) = across(out, dir, random);
+            let b = a * (1.0 + bend);
+            let here = if a < 1.0 { out_of * (1.0 - smoothstep(16.0, 46.0, (side + 250.0 * bend).abs())) } else { 0.0 };
+            road.set(road.get().max(here));
+            // As even as it can be. Small pits are shallower, or it would still be too steep to climb.
+            lerp(1.0 - smoothstep(0.35, 1.0, b), 1.0 - ((b - 0.35) / 0.65).clamp(0.0, 1.0), here) * lerp(1.0, (wide / 2_200.0).min(1.0), far)
+        }).min(1.0);
+        h -= worked * 520.0 * lerp(ledges(pit, 9.0), pit, road.get());
         cut = (worked * (4.0 * pit * (1.0 - pit)).min(1.0)).max(bare);
         if d.spacing < 200.0 {
-            let heaps = scattered(p, radius, 1_300.0, 310, 0.5, |a, wide, _| 0.3 * wide * (1.0 - a).max(0.0));
+            let bend = LazyCell::new(|| if near > 0.0 { near * (0.18 + 0.18 * noise(p / 120.0, 362) + 0.05 * noise(p / 37.0, 363)) } else { 0.0 });
+            let heaps = scattered(p, radius, 1_300.0, 310, 0.5, |a, wide, _| {
+                // Rounded at the top by those who tipped it there.
+                let b = a * (1.0 + *bend);
+                0.3 * wide * (1.0 - lerp(b, (b * b + 0.006).sqrt(), near)).max(0.0)
+            });
             h += worked * (1.0 - pit) * heaps.min(95.0);
         }
     }
