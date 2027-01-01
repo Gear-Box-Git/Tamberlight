@@ -164,14 +164,16 @@ func show_effects() -> void:
 	all.queue_free()
 
 
-## A person, near enough for each of their levels of detail.
-func show_person(body: String, wear: String) -> void:
+## A person, near enough for each of their levels of detail. `own_face`: as a player makes one, with a skin that takes any colour.
+func show_person(body: String, wear: String, own_face := false) -> void:
 	if not ClassDB.class_exists("PersonRig"):  # no Rust library, as in some tests
 		return
 	for far: float in [3.0, 15.0, 30.0]:
 		var rig: Node3D = ClassDB.instantiate("PersonRig")
 		_later(rig)  # first, because it asks where it stands
 		if rig.set_look(body, wear, true):
+			if own_face:
+				load("res://character/person_look.gd").wear(rig, load("res://character/person_look.gd").plain())
 			rig.set_motion(Vector3(0, -1, 4.0 - far), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
 		else:
 			_things.erase(rig)

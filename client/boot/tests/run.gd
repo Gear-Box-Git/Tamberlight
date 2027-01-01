@@ -254,6 +254,32 @@ func _run() -> void:
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
 	expect(ShipFiles.is_loaded("fry"), true)
+	# A player looks as they chose, and changes at once when they choose again. Somebody without a look has a face of their own.
+	var look := PersonLook.plain("body_f")
+	entities.me = 40
+	entities._on_spawned(40, {"kind": {"type": "Person", "name": "Ada", "player": true, "look": look}})
+	entities._on_spawned(41, {"kind": {"type": "Person", "name": "Bo", "player": false, "look": null}})
+	expect([entities.body_of(40), entities.body_of(41)], ["body_f", "body_f"])
+	expect(GearStage.own_look, look)
+	var bones: Skeleton3D = entities.people[40].get_skeleton()
+	var stripped := []
+	entities.changing.connect(func(id: int) -> void: stripped.append(id))
+	var older := look.duplicate(true)
+	older.shape.old = 80
+	entities._on_event({"type": "Look", "who": 40, "look": older})
+	var skin: MeshInstance3D = bones.find_children("skin_head", "MeshInstance3D", true, false)[0]
+	expect(is_equal_approx(skin.get_blend_shape_value(skin.find_blend_shape_by_name("old")), 0.8), true)
+	expect(entities.people[40].get_skeleton() == bones and stripped.is_empty(), true)
+	entities._on_event({"type": "Look", "who": 40, "look": PersonLook.plain("body_m2")})
+	entities._on_event({"type": "Look", "who": 41, "look": look})
+	entities._on_event({"type": "Look", "who": 99, "look": look}) # out of sight
+	expect(stripped, [40, 41])
+	expect(entities.people[40].get_skeleton() != bones and entities.body_of(40) == "body_m2", true)
+	entities._remove(40)
+	entities._remove(41)
+	expect(entities.looks.has(40), false)
+	GearStage.own_look = {}
+
 	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.
 	var seam_work := SeamRock.create(3)
 	root.add_child(seam_work)

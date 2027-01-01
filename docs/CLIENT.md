@@ -75,6 +75,12 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 
 "Bring me back" in the menu, or `/back` or `/stuck` in chat, is the way out for someone on foot who fell off or got shut in: `Action::BringBack`, answered with `GameEvent::Back`. The rules and their limits are in `crates/tl-server/src/bring_back.rs`. It puts people on the marks (`spawns`) that a building's file has for people, so a new building needs at least one with room to walk; `crates/tl-server/tests/bring_back.rs` tries every one of them, and every place of the test menu.
 
+## Players' own looks
+
+`Look` in `crates/tl-core/src/look.rs` is all that a player can choose in the character creator. The server cleans it, saves it with the person and sends it to whoever sees them (`kind.look`, and `GameEvent::Look` after a change). `PersonLook.wear(rig, look)` puts it on a person after `PersonRig.set_look()`, and can be called again for every change. Everybody without one, townspeople included, has a face from `PersonFace`.
+
+`art/character/looks.py` makes what it mixes, in `client/assets/character/looks`. A new head, slider, hairstyle or beard goes there, at the end of its enum in `look.rs`, in the lists of `person_look.gd`, and with words in `look_screen.gd`. To see them side by side: `godot --path client -s res://character/demo/looks.gd -- sheet=hair out=/tmp/hair.jpg`.
+
 ## Shape of the dictionaries
 
 They mirror the Rust types in `crates/tl-core`, so that is where to look up fields.

@@ -47,6 +47,7 @@ func _ready() -> void:
 				_jobs.append(_keep.bind("res://assets/character/%s%s.glb" % [stem, level]))
 	for wear: String in ["suit_dray_", "work_"]:
 		_jobs.append(func() -> void: _warm.show_person("res://assets/character/body_m.glb", "res://assets/character/%sbody_m.glb" % wear))
+	_jobs.append(func() -> void: _warm.show_person("res://assets/character/body_m.glb", "res://assets/character/work_body_m.glb", true))
 	_jobs.append(_warm.show_effects)
 	_jobs.append(_keep.bind("res://boot/boot.tscn"))
 	_jobs.append(_sky)

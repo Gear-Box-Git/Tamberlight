@@ -261,7 +261,7 @@ func _process(dt: float) -> void:
 ## [height looked at, metres that must show upwards, metres that must show across]
 func _frame() -> void:
 	var aspect := size.x / maxf(size.y, 1.0)
-	var face := [_eye - 0.075, 0.54, 0.36]
+	var face := [_eye - 0.045, 0.43, 0.30]
 	var whole := [(_eye + 0.13) / 2.0, _eye + 0.36, 0.80]
 	var t := smoothstep(0.0, 1.0, _near)
 	var aim := lerpf(whole[0], face[0], t)
