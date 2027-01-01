@@ -90,6 +90,8 @@ static func gear(apps: UiWristApps) -> void:
 	var act: Callable = f["act"]
 	var kit: Dictionary = f["kit"]
 	var left := UiKit.vbox(8)
+	if apps.state.context == "foot" and not f.get("down", false):
+		left.add_child(apps._small("Everything you carry", func() -> void: apps.go.emit("kit"), "kit"))
 	left.add_child(apps._heading("Guns"))
 	if kit["guns"].is_empty():
 		left.add_child(UiKit.wrapped("You carry no gun. There is a gun locker in your flat."))

@@ -98,6 +98,10 @@ func _stops(asked: Asked) -> void:
 	check(panel.is_visible_in_tree() and not hud.get("_gun").get("size") == Vector2.ZERO, "being stopped opens a panel")
 	check(hud.get("_stop_why").text == FightWords.WHY["Goods"] and "stopped you" in hud.get("_stop_by").text, "which says who and why")
 	check(rows().size() == 4 and "1 Pay the 1,500 fine and lose the goods" in rows(), "with the ways to answer and their keys: %s" % [rows()])
+	asked.all.clear()
+	fight.get("stopped")["sent"] = 0.6 # as it is when the panel opens
+	await tap(KEY_1)
+	check(asked.all.is_empty(), "whoever was just drawing a gun has not paid: %s" % [asked.all])
 	for want: Array in [[KEY_1, "Pay"], [KEY_2, "Talk"], [KEY_3, "Hide"], [KEY_4, "Run"]]:
 		var got := await press(want[0], asked)
 		check(got == answered(want[1]), "%s is asked with its key: %s" % [want[1], got])
@@ -142,7 +146,7 @@ func _stops(asked: Asked) -> void:
 	click(MOUSE_BUTTON_LEFT, false)
 	await wait(0.2)
 	await tap(KEY_1)
-	check(asked.all.is_empty(), "and the keys answer nobody: %s" % [asked.all])
+	check(not asked.all.any(func(a: Dictionary) -> bool: return a["value"]["type"] == "Answer") and asked.all.size() == 1, "and the key is the gun's again: %s" % [asked.all])
 
 	await stop("Wanted", 10200)
 	boot.get("ui").state.take({"money": 50000})

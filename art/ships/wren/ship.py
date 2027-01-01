@@ -552,19 +552,9 @@ def inside(ship):
     ins.join(D.against(HULL, 6.65, F0, 1, D.suit_locker(.54, .44, 1.88, D.wall_gap(HULL, 6.65, F0, .156)(.9)-.005), .156))                 # suit locker by the door
     solid(1.12, 6.65, F0+.95, .52, .54, 1.9)
     ship.term("term_suits", (.88, y(6.62), F0+1.1), "suit", (-1, 0, 0))
-    for k, c in enumerate(("#2F5A47", "#B5602F")):                # two crate places, strapped to port
-        s = 7.28+k*.66
-        ins.join(P.crate(c, .62, .58).at(-.98, y(s), F0))
-        if k == 0:
-            ins.join(P.crate("#A39A84", .62, .58).at(-.98, y(s), F0+.6))
-        h = 1.205-.6*k
-        ship.solid((-.98, y(s), F0+.6-.3*k), (.64, .64, 1.2-.6*k), kind="furniture")
+    for s in (7.28, 7.94):                                       # two crate places to port
+        ins.join(P.crate_place(.62).at(-.98, y(s), F0))
         ship.crate_slot((-.98, y(s), F0), .62)
-        for e in (-.13, .13):
-            ins.join(D.strap([(-1.302, y(s)+e, F0+.01), (-1.302, y(s)+e, F0+h), (-.658, y(s)+e, F0+h), (-.652, y(s)+e, F0+.01)]))
-            ins.join(P.box(.030, .062, .10, STEEL, .005, (-.640, y(s)+e, F0+h*.55))).join(P.box(.022, .05, .07, RED, .004, (-.622, y(s)+e, F0+h*.55+.02)))
-            for x in (-1.302, -.652):
-                ins.join(P.lathe([(.042, 0), (.042, .006), (.026, .008), (.026, .003), (0, .003)], STEEL, 20).at(x, y(s)+e, F0+.001)).join(P.box(.02, .05, .02, STEEL, .003, (x, y(s)+e, F0+.012)))
     ins.join(D.extinguisher().turned("z", 180).at(.80, y(8.25), F0+.42))
     D.strap_rail(ship, HULL, 6.36, 7.05, F0+1.02, .20, sides=(-1,))
     D.ceiling_lights(ship, "cabin", .38, y(4.0), y(8.25), CEIL, 2.2, .9, .7)

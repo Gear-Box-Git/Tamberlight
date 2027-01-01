@@ -864,7 +864,7 @@ def pump(r=.14, ln=.5, mat=PIPEBLUE):
         t = 2*math.pi*i/n
         w = r*(.20+.20*i/n)
         rows.append([(c+w*math.cos(u), (r*.62+w*(1+math.sin(u)))*math.cos(t), z+(r*.62+w*(1+math.sin(u)))*math.sin(t)) for u in np.linspace(0, 2*math.pi, ring, endpoint=False)])
-    m.join(Mesh().add([p for q in rows for p in q], [(i*ring+k, (i+1)*ring+k, (i+1)*ring+(k+1) % ring, i*ring+(k+1) % ring) for i in range(n) for k in range(ring)], CAST, smooth=True))
+    m.join(Mesh().add([p for q in rows for p in q], [(i*ring+(k+1) % ring, (i+1)*ring+(k+1) % ring, (i+1)*ring+k, i*ring+k) for i in range(n) for k in range(ring)], CAST, smooth=True))
     m.join(P.rod((c-r*.24, 0, z), (c+r*.24, 0, z), r*.72, CAST, 8))
     m.join(P.rod((c+r*.2, 0, z), (c+r*.72, 0, z), r*.36, CAST, 8)).join(ring_end(r*.36, True), P.between((c+r*.72, 0, z), (c, 0, z)))
     y = r*1.02

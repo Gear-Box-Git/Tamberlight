@@ -64,7 +64,7 @@ var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]
 var radar: Array = []
 var radar_range := 2000.0
-## {"to", "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn}
+## {"to", "round": name of what this burn only goes round, or null, "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn}
 var burn := {}
 ## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "short": just out and pulled short, "trouble": a key
 ## of UiWords.WICK or ""}, and with a crossing plotted {"to", "state": "align|ready|warming", "warmed" 0..1, "off_line": degrees,
@@ -76,9 +76,13 @@ var wick := {}
 ## Only for a ship that carries a damper: {"on", "range" m, "holds": ship or null, "far" m, "grip" 0..1, "prey": the ship lighting
 ## a Wick that is nearest our nose, {"id", "far" m, "off" degrees, "warmed" 0..1, "reaches"}}
 var damper := {}
-## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
+## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", or with no tower "open": over a moon where the
+##  landing computer can find level ground, or "down": standing on it, "distance", "height", "side" m off centre,
+##  "base": the name of your own base that it goes to, over open ground only,
 ##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
+## The landing computer is flying, and brakes later than a pilot should.
+var landing_itself := false
 
 ## Offers and jobs you hold. See README.md for the fields.
 var offers: Array = []

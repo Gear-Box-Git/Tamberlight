@@ -352,6 +352,8 @@ func _build_page() -> void:
 		picked = ORDER[0]
 	for key in ORDER:
 		var s: Dictionary = BaseBook.all().modules[key]
+		if s.get("later", false):
+			continue # of no use in the game yet
 		var h := UiKit.hbox(12)
 		var words := UiKit.vbox(2)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
