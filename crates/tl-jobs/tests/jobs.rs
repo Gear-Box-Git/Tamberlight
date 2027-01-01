@@ -703,3 +703,23 @@ fn players_saved_before_work_rested_still_open() {
     old.as_object_mut().unwrap().remove("rests").unwrap();
     assert!(serde_json::from_value::<Player>(old).unwrap().rests.is_empty());
 }
+
+/// One flight with every delivery aboard paid about three times what honest work does.
+#[test]
+fn nobody_leads_more_than_a_few_jobs_at_once() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    play(&mut j, ANN, "first_delivery").unwrap();
+    j.offer_trials(true);
+    j.offer_all(false);
+    let mut held = Vec::new();
+    while held.len() < MOST_IN_HAND {
+        let o = j.offers(ANN).into_iter().find(|o| j.content().jobs[&o.def].deposit == 0).unwrap();
+        held.push(accept(&mut j, ANN, &o.def));
+    }
+    let next = j.offers(ANN).into_iter().find(|o| j.content().jobs[&o.def].deposit == 0).expect("still shown");
+    let asked = j.accept(ctx("one too many"), ANN, next.id, 1, &[]);
+    assert!(matches!(asked, Err(JobError::Refused(Refusal::Busy))), "{asked:?}");
+    j.abandon(ctx("make room"), ANN, held[0].id).unwrap();
+    j.accept(ctx("room again"), ANN, next.id, 1, &[]).unwrap();
+}

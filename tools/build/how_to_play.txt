@@ -17,7 +17,7 @@ After that, job boards at Corrin and Vantry offer 13 kinds of work, from hauling
 to racing and repair. "Buy and sell" on the board opens the shop, where you trade goods
 with your own money, and "Player contracts" lets you work for others, or hire them once
 you have finished your first job. Work that stays at one port comes back to its board half
-an hour after you took it. Once you have 24,000 credits, "Ships" in the shop at Corrin
+an hour after you took it, and you can have three jobs at a time. Once you have 24,000 credits, "Ships" in the shop at Corrin
 sells you a second ship. At Vantry you can melt ore in the furnace, also from the shop. Older saved games have all of
 this too.
 

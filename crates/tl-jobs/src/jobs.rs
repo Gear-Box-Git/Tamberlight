@@ -19,6 +19,9 @@ pub const MAX_CREW: usize = 12;
 /// took it, seconds. Otherwise the best short job could be done over and over. Between ports, the
 /// flight back sets the pace.
 pub const RESTS: u64 = 30 * 60;
+/// Jobs off the boards one player can lead at once. Without a limit a single flight could carry every
+/// delivery there is, for several times what honest work pays. Contracts between players do not count.
+pub const MOST_IN_HAND: usize = 3;
 
 /// What every request carries.
 ///
@@ -502,6 +505,9 @@ impl<S: Storage> Jobs<S> {
         let Some(Offer { id, def: key }) = self.offers(leader).into_iter().find(|o| o.id == offer) else {
             return Err(Refusal::Gone.into());
         };
+        if !self.offer_all && self.jobs.values().filter(|j| j.leader == leader && j.contract.is_none()).count() >= MOST_IN_HAND {
+            return Err(Refusal::Busy.into());
+        }
         self.take(ctx, leader, id, key, leader_weight, party)
     }
 
