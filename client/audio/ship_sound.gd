@@ -8,7 +8,7 @@ const WICK_STOPS := {"ship/cooler": 0.2, "ship/cabin_air": 0.5, "ship/reactor": 
 
 ## Length in metres of the ship the sounds were recorded for.
 const SIZE := 40.0
-## The folder of each maker's engine sounds. Pitch goes with size, so a maker is known by rhythm and roughness.
+## The folder of each maker's engine sounds. Pitch goes with size, so a maker is known by its chord and how it swells.
 const MAKERS := {"Dray & Sons": "dray", "Harrow": "harrow", "Ostrell Heavy": "ostrell", "Reefwright": "reef",
 	"Calloway & Finch": "finch", "Halloran Volt": "volt", "Patchwork Union": "patch"}
 ## Engines more broken than this miss now and then.
@@ -109,10 +109,12 @@ func _aboard(dt: float, ship: Dictionary, on: float) -> void:
 	var whole := deep
 	deep *= 1.0 - 0.05 * hurt - 0.14 * _sag
 	var push := lerpf(0.55, 1.0, throttle) * _nearness() * (1.0 - 0.8 * _sag)
-	_layer(maker + "/engine_idle", dt, mix.x * push, deep * (0.95 + throttle * 0.2))
-	_layer(maker + "/engine_mid", dt, mix.y * push, deep * (0.9 + throttle * 0.2))
-	_layer(maker + "/engine_full", dt, mix.z * push, deep * (0.85 + throttle * 0.15))
-	_layer(maker + "/lift_loop", dt, sqrt(lift) * 0.85 * on * (1.0 - 0.8 * _sag), deep * (0.9 + lift * 0.15))
+	# All of them hum one note, so they turn as one. Two pitches at once would waver.
+	var note := deep * _turn()
+	_layer(maker + "/engine_idle", dt, mix.x * push, note)
+	_layer(maker + "/engine_mid", dt, mix.y * push, note)
+	_layer(maker + "/engine_full", dt, mix.z * push, note)
+	_layer(maker + "/lift_loop", dt, sqrt(lift) * 0.85 * on * (1.0 - 0.8 * _sag), note)
 	_layer("engine/grind", dt, on * hurt * maxf(throttle, lift) * 0.8, 0.8 + 0.4 * maxf(throttle, lift) - 0.2 * _sag)
 	deep = whole
 	_layer("ship/reactor", dt, 0.35 * on * _runs(ship, "ship/reactor"), lerpf(1.0, deep, 0.5))
@@ -133,6 +135,11 @@ func _aboard(dt: float, ship: Dictionary, on: float) -> void:
 	_layer("ship/gear_loop", dt, on * (0.7 if _moving["gear"] > 0.0 else 0.0))
 	_layer("ship/panels_loop", dt, on * (0.6 if _moving["panels"] > 0.0 else 0.0))
 	_layer("ship/flap_loop", dt, on * (0.35 if _moving["flaps"] > 0.0 else 0.0))
+
+
+## How fast the engines turn: a little higher the harder they work.
+func _turn() -> float:
+	return 0.92 + 0.16 * maxf(throttle, lift)
 
 
 ## Damaged engines miss, more often the worse they are. Gives how bad it is, 0 to 1.
@@ -171,9 +178,9 @@ func _shake(ship: Dictionary) -> float:
 
 
 func _outside(dt: float, gain: float) -> void:
-	_layer(maker + "/engine_out_near", dt, gain * loud * sqrt(throttle), deep * (0.85 + throttle * 0.2), &"main")
-	_layer(maker + "/engine_out_far", dt, gain * loud * sqrt(throttle), deep * (0.85 + throttle * 0.2), &"main")
-	_layer(maker + "/lift_out", dt, gain * loud * sqrt(lift), deep * (0.9 + lift * 0.15), &"lift")
+	_layer(maker + "/engine_out_near", dt, gain * loud * sqrt(throttle), deep * _turn(), &"main")
+	_layer(maker + "/engine_out_far", dt, gain * loud * sqrt(throttle), deep * _turn(), &"main")
+	_layer(maker + "/lift_out", dt, gain * loud * sqrt(lift), deep * _turn(), &"lift")
 
 
 func _model() -> ShipModel:

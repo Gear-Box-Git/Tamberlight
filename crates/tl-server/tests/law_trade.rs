@@ -86,7 +86,7 @@ fn without_the_law_the_tax_is_the_calm_one() {
 
 #[test]
 fn a_marshal_may_stop_whoever_has_the_goods_of_a_stranger() {
-    let mut g = open(&[Preview::Trade, Preview::Fight, Preview::Social]);
+    let mut g = open(&[Preview::Trade, Preview::Fight]);
     join(&mut g, ANN, 8.0);
     rest(&mut g, 40);
     let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;

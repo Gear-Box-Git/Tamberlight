@@ -347,7 +347,7 @@ def goggles(sc, hull, names, detail):
                 g["normal"] *= -1
                 g["tris"] = g["tris"][:, ::-1]
     solid.append(rod(put(np.array([[-0.008, 0, 0.006], [0, 0, 0.0075], [0.008, 0, 0.006]])), 0.006, 0.010, names, 8))
-    return solid, glass, [strap(hull, names, 46, 14, 0.024, 40 if detail == 1 else 16)]
+    return solid, glass, [strap(hull, names, 46, 34 if sc.style in ("ponytail", "bun") else 14, 0.024, 40 if detail == 1 else 16)]
 
 
 def lamp(sc, hull, names, detail):
@@ -359,14 +359,14 @@ def lamp(sc, hull, names, detail):
     rows = [ring(0.031, 0.018, -0.010), ring(0.031, 0.018, 0.012), ring(0.029, 0.016, 0.015), ring(0.022, 0.0125, 0.015), ring(0.021, 0.0115, 0.0125)]
     face = np.stack([c * 0.021, d * 0.0115, 0.0125 + 0 * t], 1)
     n = unit((put(np.array([[0, 0, 1.0]])) - put(np.array([[0, 0, 0.0]])))[0])
-    return [sheet(np.stack(rows), names)], [disc(put(face), n, names)], [strap(hull, names, 42, 16, 0.026, 40 if detail == 1 else 16)]
+    return [sheet(np.stack(rows), names)], [disc(put(face), n, names)], [strap(hull, names, 42, 34 if sc.style in ("ponytail", "bun") else 16, 0.026, 40 if detail == 1 else 16)]
 
 
 def edge_line(front, side, back):
     return lambda az: np.interp(np.abs(az), [0, 45, 95, 140, 180], [front, (front * 2 + side) / 3, side, (side + back) / 2, back])
 
 
-def hats(sc, hull, names, detail):
+def hats(sc, hull, hair, names, detail):
     behind = 26 if sc.style in ("ponytail", "bun") else 2          # above whatever the hair is tied into
     turns, rows = (48, 14) if detail == 1 else (18, 6)
     az = np.linspace(-180, 180, turns + 1)
@@ -379,7 +379,7 @@ def hats(sc, hull, names, detail):
     out["hat_knit"] = np.stack(fold + crown)
     # A straw hat and a hard hat: round shells that keep their own shape and stand on the hair.
     for name, brim in (("hat_straw", 0.075), ("hat_hard", 0.016)):
-        level, lean = (31.0, 4) if name == "hat_straw" else (16.0, 8)
+        level, lean = (31.0, 4) if name == "hat_straw" else (11.0, 9)
         ring = hull.at(az, np.maximum(level + lean * np.cos(np.radians(az)), behind + 2 if behind > 20 else 0), 0.004)
         mid = (ring.min(0) + ring.max(0)) / 2
         rx, rz = np.ptp(ring[:, 0]) / 2, np.ptp(ring[:, 2]) / 2
@@ -399,11 +399,20 @@ def hats(sc, hull, names, detail):
                    round_(wide(brim), -0.010 + wave), round_(wide(brim * 0.5), -0.0012 + 0.5 * wave), round_(1.06, 0.0035), round_(1.045, 0.010)]
             pos += [round_(r, y * (high + 0.016)) for r, y in ((1.03, 0.45), (0.99, 0.74), (0.92, 0.90), (0.78, 0.98), (0.5, 1.0), (0.2, 0.985), (0.0, 0.98))]
         else:
-            peak = 1 + (0.016 + 0.034 * smooth(np.cos(a), 0.45, 1.0)) / rx
+            peak = 1 + (0.010 + 0.026 * smooth(np.cos(a), 0.45, 1.0)) / rx
             pos = [round_(1.03, 0.004), round_(peak, -0.004), round_(peak + 0.02, -0.0025), round_(peak, 0.000), round_(1.10, 0.0065)]
             ribs = 1 + 0.02 * np.exp(-(np.sin(a) / 0.16) ** 2)
-            pos += [round_(np.sqrt(max(1 - t ** 2.4, 0)) * 1.10 * (ribs if 0.3 < t < 0.97 else 1), 0.0065 + t * (high + 0.022)) for t in np.linspace(0.12, 1, rows)]
-        out[name] = np.stack(pos)
+            pos += [round_(np.sqrt(max(1 - t ** 2.7, 0)) * 1.10 * (ribs if 0.3 < t < 0.97 else 1), 0.0065 + t * (high + 0.034)) for t in np.linspace(0.12, 1, rows)]
+        pos = np.stack(pos)
+        # The brim bends up over a bun or the root of a ponytail.
+        n = 6 if name == "hat_straw" else 4
+        near = cKDTree(hair[:, [0, 2]])
+        for row in range(n):
+            up = np.array([max([hair[i, 1] for i in q], default=-9) for q in near.query_ball_point(pos[row][:, [0, 2]], 0.012)])
+            need = np.where(np.abs(az) > 90, (up + 0.005 - pos[row][:, 1]).clip(0, 0.05), 0)
+            need = ndi.gaussian_filter1d(ndi.maximum_filter1d(need[:-1], 5, mode="wrap"), 1.6 * turns / 48, mode="wrap")
+            pos[row][:, 1] += np.append(need, need[0])
+        out[name] = pos
     lo, hi = out["hat_straw"][7], out["hat_straw"][8]
     band = lo + (hi - lo) * np.linspace(0.0, 0.62, 3)[:, None, None]
     d = unit((band - band.mean(1, keepdims=True)) * [1, 0, 1])
@@ -442,6 +451,7 @@ def build(name):
     sc, hair, _, _ = body.grow(name, s, head)
     # Hats go over the hair, not over a bun.
     close = hair[""]["pos"]
+    whole = np.concatenate([m["pos"] for n, m in hair.items() if n in ("", " tail")])
     hull, names = Hull(sc, close[sc.tree.query(close)[0] < 0.016]), s.names
     eye = np.mean([c for c, _ in eyes], 0)
     jaw = Jaw(s, sc, head, eye)
@@ -470,14 +480,27 @@ def build(name):
                 return                                         # too small to see from there
             g.mesh(nm, [{**(join(m) if isinstance(m, list) else m), "material": mat} for m, mat in prims if m])
 
-        if p["gender"] == "male":
-            size = max(int(img.shape[1] * k), 64)
-            more = {}
-            if k > 0.3:
-                more["normalTexture"] = dict(index=g.texture(jpg(normal_map(ndi.gaussian_filter(high, 0.8), 2.6), size, 84), "image/jpeg"))
-            t = g.texture(png(img, size, 128), "image/png")
-            hairs = g.material("hair", alphaMode="MASK", alphaCutoff=0.4, doubleSided=True, **more, pbrMetallicRoughness=dict(
-                baseColorTexture=dict(index=t), metallicFactor=0.0, roughnessFactor=0.7, baseColorFactor=[*(float(x) for x in tone ** 2.2), 1.0]))
+        size = max(int(img.shape[1] * k), 64)
+        more = {}
+        if k > 0.3:
+            more["normalTexture"] = dict(index=g.texture(jpg(normal_map(ndi.gaussian_filter(high, 0.8), 2.6), size, 84), "image/jpeg"))
+        t = g.texture(png(img, size, 128), "image/png")
+        hairs = g.material("hair", alphaMode="MASK", alphaCutoff=0.4, doubleSided=True, **more, pbrMetallicRoughness=dict(
+            baseColorTexture=dict(index=t), metallicFactor=0.0, roughnessFactor=0.7, baseColorFactor=[*(float(x) for x in tone ** 2.2), 1.0]))
+        if p["gender"] == "female":
+            skull = Hull(sc, s.verts[:13380][np.linalg.norm(s.verts[:13380] - sc.c, axis=1) < 0.135])
+            low = jaw.mouth[1] - 0.020
+            for nm, side in (("hair_bob", 0), ("hair_half", 1)):
+                sc.rng = np.random.default_rng(9)
+                n = (1000, 260, 90)[level]
+                under = [groom.cap(sc, names, 0.0022)] if not side else []
+                mesh(nm, (under + [groom.bob(sc, names, skull.reach, low, n, (9, 6, 4)[level], (1, 2.0, 3.2)[level], side)], hairs))
+            crop = groom.Scalp(head, sc.ear, eye, "short", seed=5)
+            under = groom.cap(crop, names, 0.0004)              # so the dark skin beneath does not show through light hair
+            under["color"][:, :3] = 0.55
+            mesh("hair_short", ([groom.short_hair(crop, names), under] if level == 0 else
+                                [groom.short_hair(crop, names, 420, 3, 2.1), groom.cap(crop, names, 0.002)] if level == 1 else [groom.cap(crop, names, 0.006)], hairs))
+        else:
             for kind, counts in (("full", (1500, 330)), ("short", (1400, 300)), ("moustache", (300, 80))):
                 nm = kind if kind == "moustache" else "beard_" + kind
                 under = jaw.shade_under(head, kind)
@@ -498,7 +521,7 @@ def build(name):
         mesh("goggles_up", (solid, rubber), (glass, plain("dark_glass", (0.010, 0.022, 0.016), 0.06)), (belt, band))
         solid, glass, belt = lamp(sc, hull, names, detail)
         mesh("lamp_up", (solid, rubber), (glass, plain("lamp", (0.9, 0.88, 0.8), 0.2, emissiveFactor=[1.0, 0.95, 0.8])), (belt, band))
-        shapes, ribbon = hats(sc, hull, names, detail)
+        shapes, ribbon = hats(sc, hull, whole, names, detail)
         mesh("hat_knit", (shapes["hat_knit"], woven("knit", knit(), (0.60, 0.58, 0.55), 0.45, [4, 2], 3.0)))
         mesh("hat_straw", (shapes["hat_straw"], woven("straw", straw(), (0.80, 0.66, 0.40), 0.55, [6, 6], 2.0)), (ribbon, plain("ribbon", (0.09, 0.035, 0.025), 0.9)))
         mesh("hat_hard", (shapes["hat_hard"], plain("shell", (0.60, 0.33, 0.025), 0.42, doubleSided=True)))

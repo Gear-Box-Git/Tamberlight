@@ -206,15 +206,27 @@ def main():
             if not pack_pictures() and not stale:
                 break
     if a.smoke:
-        checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
-        checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
-        checked([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
-        checked([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
-        checked([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
-        checked([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
+        # All of them, so that one fault does not hide the next until the next try.
+        failed = []
+
+        def tried(cmd, *rest):
+            try:
+                checked(cmd, *rest)
+            except SystemExit as e:
+                failed.append(f"{' '.join(cmd[4:])}: {e}")
+                print(failed[-1], flush=True)
+
+        tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
+        tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
+        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
+        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
+        tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
+        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
         for test in sorted(CLIENT.glob("*/tests/run.gd")):
-            checked([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
+        if failed:
+            sys.exit(f"{len(failed)} of the checks failed:\n" + "\n".join(failed))
     if a.capture:
         out = Path(a.capture).resolve()
         checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED", fresh_player())

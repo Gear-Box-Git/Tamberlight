@@ -198,6 +198,7 @@ fn a_job_too_big_for_the_ship_says_so_and_takes_no_deposit() {
     let mut g = open(&MemoryStorage::new());
     join(&mut g, ANN, true);
     aside(&mut g, ANN);
+    g.offer_all_work(true);
     let board = |g: &mut G| {
         g.take_out();
         g.request(ANN, TxId(rand::random()), Action::ListJobs).unwrap();

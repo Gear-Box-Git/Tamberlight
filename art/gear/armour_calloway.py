@@ -186,7 +186,8 @@ def arms(w):
                 panel(k, cap, (0.33, 0.49), (-59, 59), 0.011, 0.009, shape=8, dome=0.002, across=14, along=5)
                 panel(k, cap, (-0.10, 0.37), (-64, 64), 0.018, 0.010, shape=4.5, dome=0.006, across=16, along=14, taper=(0.66, 1.0))
                 k.line(cap, [(0.285, a) for a in range(-54, 55, 9)], 0.0014, COPPER, 0.0300, 6, n=0)
-                panel(k, upper, (0.60, 0.86), (40, 140), 0.004, 0.008, across=12, along=7)
+                with k.on("upper_arm", s):
+                    panel(k, upper, (0.60, 0.86), (40, 140), 0.004, 0.008, across=12, along=7)
         with k.on("forearm", s):
             t0, wide = pick(w, 0.42, 0.26, 0.20), pick(w, 32, 40, 58)
             top = panel(k, fore, (t0, 0.83), (78 - wide, 78 + wide), 0.004, pick(w, 0.006, 0.008, 0.011), across=12, along=12, taper=(1.0, 0.88))
