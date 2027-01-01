@@ -9,7 +9,7 @@ import numpy as np
 from ..kit.mesh import Mesh, align_y, ry
 from ..kit.stone import heap
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, bake, caged_lamp, ground, landing, lattice, mast_light, rail, rooms, scatter
+from ..kits.harrow import KIT, OLD, YEL, arrive, bake, caged_lamp, ground, landing, lattice, mast_light, rail, rooms, scatter, step as door_step
 from ..kits.station import KIT as STATION
 
 U = -24.0  # floor of the workings
@@ -49,9 +49,9 @@ def headframe(p):
     # shaft lining and guides
     x0, x1, z0, z1 = HOLE
     for x in (x0 - 0.1, 1.85, x1 + 0.1):
-        m.box("steel_dark", (0.2, -U - 4.6, z1 - z0 + 0.2), (x, (U + 4.6) / 2, 0), bevel=0, solid=True)
+        m.box("steel_dark", (0.2, -U - 4.59, z1 - z0 + 0.2), (x, (U + 4.61) / 2, 0), bevel=0, solid=True)
     for z in (z0 - 0.1, z1 + 0.1):
-        m.box("steel_dark", (x1 - x0, -U - 4.6, 0.2), (1.2, (U + 4.6) / 2, z), bevel=0, solid=True)
+        m.box("steel_dark", (x1 - x0, -U - 4.59, 0.2), (1.2, (U + 4.61) / 2, z), bevel=0, solid=True)
     for y in range(-19, 0, 3):
         m.box("yellow", (x1 - x0, 0.2, 0.1), (1.2, y, z0 + 0.03), bevel=0, color=OLD)
         m.box("lamp_warm", (0.5, 0.12, 0.06), (0, y + 1.4, z0 + 0.04), bevel=0)
@@ -187,7 +187,7 @@ def surface(p):
     for z in (7.6, 8.4):
         p.collide((0.5, 0.25, 1.6), (-17.6, 0.125, 8))
     step = Mesh()
-    step.box("grating", (0.9, 0.25, 1.8), (-17.4, 0.125, 8), bevel=0.01, solid=True)
+    door_step(step, 0.9, 1.8, 0.25, (-17.4, 0, 8))
     p.own_mesh("hut_step", step)
     p.put("hp_bunk", (-32.5, F, 2.75)).put("hp_bunk", (-28.4, F, 2.75))
     for n, x in enumerate((-32.5, -28.4)):

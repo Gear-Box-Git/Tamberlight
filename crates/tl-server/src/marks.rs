@@ -52,6 +52,17 @@ impl Marks {
         Ok(Self { clocks, ..Self::default() })
     }
 
+    /// A job that came from another server, with its clock as saved there.
+    pub fn take_in(&mut self, job: u64, saved: &[u8]) {
+        self.clocks.extend(serde_json::from_slice(saved).ok().map(|began| (job, began)));
+    }
+    /// A job that went to another server.
+    pub fn gone(&mut self, job: u64) {
+        self.clocks.remove(&job);
+        self.spent.remove(&job);
+        self.high.remove(&job);
+    }
+
     /// Every tick. `into` gives a pose in another frame. Returns the crews who have just lost pay.
     pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, visitors: &HashMap<AccountId, Visitor>, into: impl Fn(&Pose, FrameId) -> Option<Pose>, now: u64, dt: f64) -> Vec<AccountId> {
         let mut on = HashSet::new();

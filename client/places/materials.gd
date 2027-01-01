@@ -52,6 +52,10 @@ static func get_material(name: String) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = m.albedo_color
 		m.emission_energy_multiplier = s.emit
+	if s.has("glow"):  # a picture that gives the light itself, such as a room behind a window
+		m.albedo_color = Color(0.03, 0.03, 0.035)
+		m.emission = Color.BLACK
+		m.emission_texture = load(DIR + "tex/" + (s.glow as String) + "_a.jpg")
 	if s.has("alpha"):
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color.a = s.alpha
@@ -87,7 +91,11 @@ static func textures(name: String) -> Array[String]:
 		if name != PrintPaper.SHADOW and not PrintPaper._made.has(name):
 			out.append(PrintPaper.DIR + name.trim_prefix("print_") + ".png")
 		return out
-	if not _is_known(name) or _made.has(name) or _spec[name].tex == null:
+	if not _is_known(name) or _made.has(name):
+		return out
+	if _spec[name].has("glow"):
+		out.append(DIR + "tex/" + (_spec[name].glow as String) + "_a.jpg")
+	if _spec[name].tex == null:
 		return out
 	var base: String = DIR + "tex/" + _spec[name].tex
 	for end: String in ["_a.png" if _spec[name].get("cut", false) else "_a.jpg", "_n.jpg", "_r.jpg"]:

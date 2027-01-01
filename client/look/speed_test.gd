@@ -66,6 +66,12 @@ func _ready() -> void:
 	_run()
 
 
+## For the log, which outlives this scene. Not a lambda: one of those can count as valid when its scene is gone, as soon
+## as something else lies where that was in memory.
+func _where() -> String:
+	return "speed test\t%s\t" % _now
+
+
 ## Timed after everything else in the frame, so the difference is what the game's own code took.
 class Last:
 	extends Node

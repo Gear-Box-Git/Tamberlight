@@ -38,7 +38,7 @@ func explain(words: String) -> String:
 		return "You are new here, so you cannot sell things for far less than they are worth."
 	if words == UiWords.REFUSALS["PriceMoved"]:
 		link.request({"type": "Deal", "value": "Shop"})
-	return words
+	return super(words)
 
 
 func back() -> bool:
@@ -105,6 +105,8 @@ func fill_lists() -> void:
 	_side.add_child(gap)
 	if s.get("furnace", false):
 		group_row("Furnace", -1, false, func() -> void: go.emit("works"))
+	if s.get("ships", false):
+		group_row("Ships", -1, false, func() -> void: go.emit("yard"))
 	group_row("Player contracts", -1, false, func() -> void: go.emit("contract"))
 	group_row("Job board", -1, false, func() -> void: go.emit("jobs"))
 

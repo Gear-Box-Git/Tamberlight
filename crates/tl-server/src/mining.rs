@@ -84,6 +84,7 @@ impl Mining {
             drilled: ((s.now.drilled * 10.0).round() / 10.0) as f32,
             ready: if s.now.drilled > 0.0 { self.rules.is_ready(s.now.heat) } else { self.rules.stays_ready(s.now.heat) },
             gone: s.back > now,
+            back_s: s.back.saturating_sub(now).min(u16::MAX.into()) as u16,
         }
     }
 
@@ -160,7 +161,8 @@ impl Mining {
             let state = self.state(&self.spots[i], now);
             let s = &mut self.spots[i];
             let due = event.is_some() || tick >= s.told_at + TELL_EVERY;
-            if due && s.told != state {
+            // Whoever was told how long it takes can count for themselves.
+            if due && s.told != (SeamState { back_s: s.told.back_s, ..state.clone() }) {
                 (s.told, s.told_at) = (state.clone(), tick);
                 out.push((s.place, GameEvent::Seam { target: s.place, point: s.point.clone(), state }));
             }

@@ -184,16 +184,15 @@ def _sets(name, rng):
         c = np.stack([a, a * 0.96, a * 0.93], 2)
         mortar = np.array([0.95, 1.0, 1.0]) * (0.68 + 0.15 * mid[..., None])
         return c * edge[..., None] + mortar * (1 - edge[..., None]), edge * (0.8 + 0.3 * t) + 0.3 * fine, 0.9 + 0.1 * fine, 0.6 + 0.4 * edge, 2.2
-    if name == "flagstone":
-        edge, who = rows(rng, 5, 8, 0.0065, 0.45, 0.6)
-        t, tilt = rng.random(40)[who], rng.random(40)[who]
-        mid, fine = n(0.15), n(0.02, 0.4)
-        wet = smooth(0.28, 0.46, n(0.35, 0.9))
-        pool = smooth(0.62, 0.74, n(0.3, 0.9))  # standing water hides the stones
-        wet = np.maximum(wet, pool)
-        a = (0.66 + 0.34 * t) * (0.82 + 0.3 * mid) * (0.35 + 0.65 * edge) * (1 - 0.45 * wet)
-        r = (0.75 + 0.25 * fine) * (1 - wet) + (0.15 + 0.14 * mid) * wet  # times 0.34 in flagstone_wet
-        return np.stack([a, a * 0.97, a * 0.95], 2), (edge * (0.9 + 0.35 * tilt) + (0.35 * mid + 0.12 * fine) * (1 - wet)) * (1 - pool), r, 0.45 + 0.55 * edge, 2.4
+    if name == "flagstone":  # worn paving, 0.8 x 0.5 m a stone, sand in the joints and a little damp where feet do not dry it
+        edge, who = rows(rng, 5, 8, 0.007, 0.45, 0.6)
+        t, tilt, warm = rng.random(40)[who], rng.random(40)[who], rng.random(40)[who]
+        big, mid, fine = n(0.5, 0.9), n(0.12), n(0.015, 0.4)
+        damp = smooth(0.35, 0.95, big)
+        a = (0.74 + 0.26 * t) * (0.84 + 0.2 * mid + 0.12 * (fine - 0.5)) * (1 - 0.16 * damp)
+        c = np.stack([a, a * (0.95 + 0.03 * warm), a * (0.88 + 0.08 * warm)], 2)
+        sand = np.array([0.72, 0.62, 0.5]) * (0.7 + 0.3 * mid[..., None])
+        return c * edge[..., None] + sand * (1 - edge[..., None]), edge * (0.8 + 0.12 * tilt) + 0.16 * mid + 0.05 * fine, 0.95 - 0.22 * damp * edge, 0.6 + 0.4 * edge, 1.5
     if name == "rock":
         layer = n(0.35, 0.7, aniso=(0.25, 1.6))
         band = 0.5 + 0.5 * np.sin(2 * np.pi * (np.mgrid[0:S, 0:S][0] / S * 6 + 1.4 * n(0.6)))
@@ -282,8 +281,64 @@ NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "terra
          "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing", "broken", "ore"]
 
 
+def _rooms(size=1024):
+    """Four lamplit rooms, two by two, as seen through a window: for walls people pass close by. They glow by themselves."""
+    from PIL import ImageDraw, ImageFilter
+    half, out = size // 2, Image.new("RGB", (size, size))
+    rng = np.random.default_rng(5)
+    for k, (wall, cloth, lamp) in enumerate((((214, 164, 104), (150, 60, 44), 0.35), ((190, 170, 130), (72, 104, 98), 0.62), ((206, 146, 92), (196, 170, 120), 0.5), ((176, 156, 120), (92, 76, 110), 0.3))):
+        im = Image.new("RGB", (half, half), tuple(int(c * 0.62) for c in wall))
+        d, q = ImageDraw.Draw(im), lambda *v: [(x * half, y * half) for x, y in v]
+        shade = lambda c, f: tuple(int(x * f) for x in c)
+        d.polygon(q((0, 0), (1, 0), (0.8, 0.2), (0.2, 0.2)), shade(wall, 0.8))   # ceiling
+        d.polygon(q((0, 1), (1, 1), (0.8, 0.8), (0.2, 0.8)), (74, 48, 32))      # floor
+        d.polygon(q((0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8)), wall)
+        d.rectangle([0.2 * half, 0.77 * half, 0.8 * half, 0.8 * half], (96, 66, 44))
+        dark = (58, 40, 30)
+        if k % 2 == 0:  # a dresser with plates and a door
+            d.rectangle([0.27 * half, 0.5 * half, 0.5 * half, 0.8 * half], dark)
+            for y in (0.36, 0.44):
+                d.rectangle([0.27 * half, y * half, 0.5 * half, (y + 0.012) * half], dark)
+                for i in range(5):
+                    x = 0.285 + 0.043 * i
+                    d.ellipse([x * half, (y - 0.036) * half, (x + 0.034) * half, y * half], shade((226, 214, 190), 0.75 + 0.25 * rng.random()))
+            d.rectangle([0.6 * half, 0.36 * half, 0.74 * half, 0.8 * half], (104, 74, 50))
+        else:  # a picture, shelves of books and the back of a chair
+            d.rectangle([0.3 * half, 0.32 * half, 0.45 * half, 0.45 * half], dark)
+            d.rectangle([0.315 * half, 0.335 * half, 0.435 * half, 0.435 * half], (128, 146, 140))
+            for y in (0.42, 0.55, 0.68):
+                d.rectangle([0.54 * half, y * half, 0.76 * half, (y + 0.012) * half], dark)
+                x = 0.545
+                while x < 0.74:
+                    b, h = 0.012 + 0.012 * rng.random(), 0.06 + 0.035 * rng.random()
+                    d.rectangle([x * half, (y - h) * half, (x + b) * half, y * half], [(140, 58, 44), (62, 92, 84), (188, 152, 84), (74, 66, 92)][rng.integers(4)])
+                    x += b + 0.003
+        d.polygon(q((0.08, 0.86), (0.62, 0.86), (0.7, 0.93), (0.0, 0.93)), (122, 84, 54))  # table by the window
+        d.rectangle([0, 0.93 * half, 0.7 * half, half], (70, 46, 30))
+        lx, ly = lamp * half, 0.3 * half
+        d.line([lx, 0, lx, ly], (30, 24, 20), 3)
+        a = np.asarray(im.filter(ImageFilter.GaussianBlur(1.2)), float)
+        y, x = np.mgrid[0:half, 0:half]
+        r = np.hypot(x - lx, y - ly * 1.15) / half
+        a = a * (0.34 + 1.1 * np.exp(-(r / 0.36) ** 2))[..., None] + np.array([255, 214, 150]) * np.exp(-(r / 0.055) ** 2)[..., None]
+        im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+        d = ImageDraw.Draw(im)
+        d.polygon([(lx - 26, ly + 6), (lx + 26, ly + 6), (lx + 9, ly - 16), (lx - 9, ly - 16)], (60, 44, 34))
+        for side in (0, 1):  # curtains drawn back, folds lit from behind
+            for i in range(7):
+                x0, x1 = 0.03 * i, 0.03 * (i + 1)
+                c = shade(cloth, 0.55 + 0.4 * (i % 2))
+                e = 0.55 + 0.05 * i
+                v = [(x0, 0), (x1, 0), (x1 * e, 1), (x0 * e, 1)]
+                d.polygon(q(*[(1 - x, y) if side else (x, y) for x, y in v]), c)
+        out.paste(im, (half * (k % 2), half * (k // 2)))
+    return out
+
+
 def build(out, names=NAMES):
     os.makedirs(out, exist_ok=True)
+    if names is NAMES:
+        _rooms().save(f"{out}/rooms_a.jpg", quality=90)
     for name in names:
         a, h, r, ao, k, *metal = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
         dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
