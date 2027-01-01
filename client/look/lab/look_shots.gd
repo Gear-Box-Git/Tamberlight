@@ -132,6 +132,13 @@ func _shot(name: String) -> void:
 		var p := Place.new()
 		p.place = s.place
 		stage.add_child(p)
+		if cam_far(s) > PlaceGlow.SPACE:  # as the game does
+			if not p.is_built:
+				await p.finished
+			var light := PlaceGlow.from_space(p)
+			if light:
+				stage.add_child(light)
+			p.visible = false
 		p.show_group("standin_ship", false)
 		p.show_group("standin_terrain", false)
 	if s.has("ship"):
@@ -155,6 +162,11 @@ func _shot(name: String) -> void:
 		_cost.place = func() -> String: return name
 		await _cost.run()
 	stage.free()
+
+
+func cam_far(s: Dictionary) -> float:
+	var c: PackedFloat64Array = arg.cam.split_floats(",")
+	return Vector3(c[0], c[1], c[2]).length() if arg.cam != "" else (s.get("cam", Vector3.ZERO) as Vector3).length()
 
 
 func _ship(stage: Node3D, s: Dictionary) -> void:

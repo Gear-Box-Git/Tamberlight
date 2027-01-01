@@ -15,6 +15,7 @@ mod hold;
 mod ik;
 pub mod rig;
 pub mod shell;
+pub mod sleeve;
 #[cfg(test)]
 mod tests;
 
@@ -23,6 +24,7 @@ pub use blink::Blink;
 pub use hold::Hold;
 pub use rig::{Bone, Rig, BONES};
 pub use shell::{Part, Shells};
+pub use sleeve::Sleeve;
 
 use crate::Ladder;
 use glam::{DQuat, DVec3, Quat, Vec3};
@@ -176,6 +178,10 @@ pub struct Posed {
     pub left: Mount,
     /// Hinge of the slate, on the forearm.
     pub slate: Mount,
+    /// The same place, square on the arm: what the slate's joint is fixed to. Only the slate turns to its reader.
+    pub cradle: Mount,
+    /// How far the cradle's two wings turn down on to the arm, the far one first.
+    pub wings: [f32; 2],
     /// Things that happened this frame, for sounds and dust.
     pub footfalls: Vec<Footfall>,
 }

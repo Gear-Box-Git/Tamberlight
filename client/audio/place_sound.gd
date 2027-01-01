@@ -130,6 +130,8 @@ func _ship_open(ship: int) -> bool:
 ## standing in a doorway does not switch back and forth.
 func _find(at: Vector3, stay := false) -> Dictionary:
 	for p: Place in director.stage.places.values():
+		if p.slowly and not p.data.has("name"):
+			continue # an outpost still on its way from the disk has no rooms or machines yet
 		var here := p.to_local(at)
 		for r: Dictionary in PlaceSpots.rooms(p):
 			var box: AABB = r.box

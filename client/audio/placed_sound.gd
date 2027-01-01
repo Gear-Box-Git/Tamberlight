@@ -37,6 +37,7 @@ func _ready() -> void:
 	_player.max_distance = _player.unit_size * 40.0
 	_player.attenuation_filter_cutoff_hz = 9000.0
 	_player.bus = _item["bus"]
+	_player.add_to_group(AudioDirector.PLACED)
 	add_child(_player)
 
 

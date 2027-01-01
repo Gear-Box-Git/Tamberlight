@@ -170,12 +170,20 @@ func _gear() -> void:
 	press_row("slot:handle")
 	await wait(0.3)
 	press_row("fit:handle_cord")
+	await wait(0.3)
+	check(fight.get("kit")["guns"][0]["parts"].is_empty(), "nothing is changed before it is agreed to")
+	press_row("pay")
 	await wait(0.6)
 	check(fight.get("kit")["guns"][0]["parts"] == ["handle_cord"], "a part goes on at the bench: %s" % [fight.get("kit")["guns"][0]["parts"]])
 	await picture("bench")
+	press_row("slot:handle")
+	await wait(0.3)
 	press_row("off")
+	await wait(0.3)
+	press_row("pay")
 	await wait(0.6)
 	check(fight.get("kit")["guns"][0]["parts"].is_empty(), "and comes off")
+	await _build()
 	boot.get("ui").close_all()
 
 	# The wardrobe: a piece bought goes straight on, the old one is kept, and it all comes off again.
@@ -225,6 +233,40 @@ func _gear() -> void:
 	await wait(0.5)
 	await picture("law")
 	boot.get("ui").close_all()
+
+
+## A gun from the counter, put together, tried at the range, and paid for without the part they have.
+func _build() -> void:
+	var ui: Node = boot.get("ui")
+	ui.close()
+	await wait(0.3)
+	check(ui.screen_name == "shelf", "back from the bench is the counter: %s" % ui.screen_name)
+	press_row("customise:dray_steward")
+	await wait(0.4)
+	press_row("slot:handle")
+	await wait(0.3)
+	press_row("fit:handle_cord")
+	await wait(0.3)
+	await picture("build")
+	press_row("range")
+	await wait(0.6)
+	check(ui.screen_name == "range" and RangeScreen.trying["parts"] == ["handle_cord"], "the build goes to the range: %s" % [RangeScreen.trying])
+	await picture("build_range")
+	ui.close()
+	await wait(0.4)
+	check(ui.screen_name == "workbench" and ui.screen.parts == ["handle_cord"], "and is still on the bench after it: %s" % ui.screen_name)
+	var had: float = ui.state.money
+	press_row("pay")
+	await wait(0.8)
+	var guns: Array = fight.get("kit")["guns"]
+	check(guns.size() == 2 and guns[-1]["id"] == "dray_steward" and guns[-1]["parts"] == ["handle_cord"], "it is bought as it was built: %s" % [guns[-1]])
+	check(had - float(ui.state.money) == 980.0, "for the price of the gun alone: %s to %s" % [had, ui.state.money])
+	await picture("built")
+	# The rest of this expects only the pistol.
+	ui.close()
+	await wait(0.3)
+	press_row("store:1")
+	await wait(0.6)
 
 
 func has_foam() -> bool:

@@ -76,6 +76,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		return
 	if kind["type"] == "Missile":
 		return # drawn by CombatRoot
+	if kind["type"] == "Animal":
+		return # drawn by AnimalsRoot
 	if kind["type"] == "Person":
 		if kind["player"]:
 			players[id] = true

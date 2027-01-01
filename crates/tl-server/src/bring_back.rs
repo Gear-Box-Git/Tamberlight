@@ -102,7 +102,7 @@ impl<S: Storage> Game<S> {
         let me = self.people.get_mut(&who)?;
         // The view goes on turning from where the player's own controls are.
         (foot.last_input_yaw, foot.last_input_pitch) = (me.foot.last_input_yaw, me.foot.last_input_pitch);
-        (foot.carrying, foot.speed_scale) = if far { (None, 1.0) } else { (me.foot.carrying, me.foot.speed_scale) };
+        (foot.carrying, foot.laden, foot.speed_scale) = if far { (None, false, 1.0) } else { (me.foot.carrying, me.foot.laden, me.foot.speed_scale) };
         (me.foot, me.fell_from) = (foot, None);
         self.backs.again.insert(who, Tick(self.tick.0 + AGAIN * SECOND));
         Some(BackNews::Done { fee })

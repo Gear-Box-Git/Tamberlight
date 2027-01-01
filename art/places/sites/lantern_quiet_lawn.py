@@ -7,7 +7,9 @@ import numpy as np
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
-from ..kits.lantern import KIT as GARDEN
+from ..kits import props
+from ..kits import props_lantern as L
+from ..kits.lantern import KIT as GARDEN, path_light, put_bed, put_lawn, put_plant
 from ..kits.lantern_domes import CREAM, side
 from ..kits.station import KIT as STATION
 
@@ -25,80 +27,115 @@ def build():
     m = Mesh()
     ld.footing(m, 27.5)
     ld.pad(m, 17, "1", (0, 0.0, PAD_Z), 180, solid=False)
-    ld.disc(m, "concrete", 18, 24, 0.0, 4.0, 0.9, True, (0, 0, PAD_Z))
+    ld.disc(m, "concrete", 18, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
     ld.ring_wall(m, R, N, H, doors=(0, 6, *WARDS))
     ld.dome(m, R + 0.1, 7.5, H + 0.2)
     ld.disc(m, "terrazzo", R, N, 0.03, 0.05, solid=False)
-    for k in range(8):       # light brackets round the lawn
-        d = ry(45 * k + 22.5)
-        m.box("lamp_cool", (1.6, 0.05, 0.16), d @ np.array([0, 3.0, R - 0.5]), d, bevel=0, color="#FFF0D2")
+    for k in range(6):       # lamps on brackets over the windows round the lawn
+        a = 60 * k + 30
+        d = ry(a)
+        L.batten(m, d @ np.array([0, 2.86, R - 0.42]), a, 1.8, 0.31, every=1.4)
+        for x in (-0.7, 0.7):
+            m.box("steel_dark", (0.03, 0.03, 0.52), d @ np.array([x, 3.178, R - 0.2]), d, bevel=0.004)
     # wards: white tunnels with a glass strip along the crown
     for i in WARDS:
         q, a = side(N, i), 360 * i / N
         c = q @ np.array([0, 0, OUT + WARD_L / 2])
         t = ld.tunnel(Mesh(), 7, WARD_L, 1.7, 2.2, door_a=True, door_b=False, look="white")
-        t.box("tile_white", (6.9, 0.03, WARD_L), (0, 0.015, 0), bevel=0, skip="-y", color="#D8E2D2")
-        t.box("green", (6.95, 0.8, 0.02), (0, 0.5, WARD_L / 2 - 0.2), bevel=0, color="#D5E5D0")
+        t.box("tile_white", (7.0, 0.03, WARD_L), (0, 0.015, 0), bevel=0, skip="-y", color="#D8E2D2")
+        t.box("green", (6.95, 0.8, 0.02), (0, 0.5, WARD_L / 2 - 0.188), bevel=0, color="#D5E5D0")
         m.merge(t, c, q)
     names = {2: "HEARTS & LUNGS", 4: "BONES", 8: "SLEEP", 10: "SURGERY"}
     bed = 0
     for i in WARDS:
         q, a = side(N, i), 360 * i / N
         at = lambda x, y, z: q @ np.array([x, y, OUT + z])
-        ld.sign(m, names[i], 0.2, q @ np.array([0, 2.92, R - 0.1]), q @ ry(180), w=2.8)
+        ld.sign(m, names[i], 0.2, q @ np.array([0, 2.92, R - 0.029]), q @ ry(180), w=2.8)
         p.light(at(0, 3.2, 3.5), "#FFF3E0", 1.8, 7, far=50)
         p.light(at(0, 3.2, 8.5), "#FFF3E0", 1.5, 7, far=50)
         if i == 10:          # operating room
-            p.put("ld_sick_bed", at(0, 0.03, 6.5), a)
+            p.put("ld_sick_bed", at(0, 0.027, 6.5), a)
             bed += 1
             p.point(f"bed_ward_{bed}", "bed", at(-1.1, 0, 6.5), 1.5, label="Treatment")
-            for s in (-1, 1):
-                m.rod("steel_bright", at(s * 1.2, 3.4, 6.2), at(s * 0.45, 2.35, 6.4), 0.03, seg=6)
-                m.cyl("lamp_cool", 0.32, 0.06, at(s * 0.45, 2.27, 6.4), seg=20, color=0.8)
-            m.box("white", (2.6, 0.9, 0.55), at(-2.1, 0.48, 9.9), q, bevel=0.02, solid=True)
-            m.box("screen_lit", (0.9, 0.55, 0.04), at(-2.1, 1.5, 10.5), q, bevel=0, color=0.55)
+            m.box("enamel", (0.7, 0.05, 0.4), at(0, 3.815, 5.5), q, bevel=0.01, color="#D8DCD6")
+            L.surgeon_lamp(m, at(0, 3.79, 5.5), a - 90, 1.62)
+            back = lambda x, y, z: at(x, y, z + 0.13)      # against the end wall
+            L.cupboards(m, back(-1.9, 0.03, 10.4), a + 180, 2.7, n=5, drawers=(1, 3))
+            m.collide((2.7, 0.93, 0.58), back(-1.9, 0.48, 10.4), q)
+            L.shelter_screen(m, back(-1.5, 0.93, 10.42), a + 180, "lantern_theatre", (0.62, 0.4))
+            L.keys(m, back(-1.5, 0.93, 10.22), a + 180)
+            m.box("steel_satin", (0.5, 0.012, 0.3), back(-2.4, 0.937, 10.36), q, bevel=0.003)     # instruments on a tray, under a cloth's edge
+            for k in range(6):
+                m.rod("steel_clean", back(-2.58 + 0.055 * k, 0.948, 10.27), back(-2.58 + 0.055 * k, 0.948, 10.41 - 0.01 * (k % 3)), 0.0035, seg=6, caps=True)
+            L.goods_jar(m, back(-3.0, 0.93, 10.45), a + 180, "#D8D2C4", "SWABS", 0.17, 0.05, "#A3A7A9")
+            L.goods_jar(m, back(-0.75, 0.93, 10.45), a + 180, "#C9DAD8", "SALINE", 0.2, 0.05, "#A3A7A9")
             p.point("term_treatment", "terminal", at(-2.0, 0, 8.9), 1.5, label="Treatment")
-            p.put("pr_locker", at(2.0, 0, 10.2), a + 180, tint="#E6EEE4")
+            p.put("pr_locker", at(2.0, 0, 10.565), a + 180, tint="#E6EEE4")
             continue
         for s in (-1, 1):
             for k in range(3):
                 bed += 1
-                p.put("ld_sick_bed", at(s * 2.35, 0.03, 2.2 + 3.1 * k), a - 90 * s)
+                p.put("ld_sick_bed", at(s * 2.35, 0.027, 2.2 + 3.1 * k), a - 90 * s)
                 p.point(f"bed_ward_{bed}", "bed", at(s * 0.7, 0, 2.2 + 3.1 * k), 1.4, label="Rest")
     # reception, an airlock between pad and lawn
     z0 = OUT + RECEPTION_L / 2
     t = ld.tunnel(Mesh(), 8, RECEPTION_L, 1.7, 2.6, look="white")
-    t.box("terrazzo", (7.9, 0.03, RECEPTION_L), (0, 0.015, 0), bevel=0, skip="-y")
+    t.box("terrazzo", (8.0, 0.03, RECEPTION_L), (0, 0.015, 0), bevel=0, skip="-y")
     m.merge(t, (0, 0, z0))
-    ld.swing(p, "door_reception", (0, 0, OUT + RECEPTION_L + 0.12), 0, 1.4)
+    ld.swing(p, "door_reception", (0, 0, OUT + RECEPTION_L + 0.088), 0, 1.4)
     ld.ring_door(p, "door_lawn", R - 0.45, N, 0)
-    m.box("timber", (2.6, 1.05, 0.7), (-2.3, 0.53, z0 + 0.6), ry(90), bevel=0.03, solid=True)
-    m.box("terrazzo", (2.7, 0.05, 0.8), (-2.3, 1.08, z0 + 0.6), ry(90), bevel=0.01)
-    m.box("screen_lit", (0.5, 0.34, 0.03), (-2.4, 1.32, z0), ry(90), bevel=0, color=0.55)
+    e = Mesh()       # desk: boarded front and a high top for visitors, a working top and drawers behind
+    e.box("timber_dark", (2.5, 0.08, 0.56), (0, 0.04, -0.02), bevel=0)
+    for k in range(13):
+        L.plank(e, "timber", (0.198, 0.96, 0.03), (-1.2 + 0.2 * k, 0.57, 0.3), color=0.85 + 0.15 * ((k * 5) % 7) / 6)
+    for x in (-1.285, 1.285):
+        L.plank(e, "timber", (0.678, 0.955, 0.03), (x, 0.57, -0.022), ry(90))
+    e.box("terrazzo", (2.7, 0.045, 0.36), (0, 1.0725, 0.22), bevel=0.01)
+    e.box("timber_pale", (2.54, 0.035, 0.6), (0, 0.76, -0.02), bevel=0.006)
+    for x in (-0.95, 0.95):
+        L.cupboards(e, (x, 0.06, -0.06), 180, 0.62, 0.5, 0.68, 1, "timber_pale", 1.0, "timber_pale", (0,), 0.02)
+    L.shelter_screen(e, (0.35, 0.778, 0.0), 180, "lantern_desk", (0.46, 0.28))
+    L.keys(e, (0.35, 0.778, -0.2), 180)
+    props.mug(e, (-0.05, 0.778, -0.12), 40, "#7E9A62")
+    props.clipboard(e, (-0.75, 0.778, -0.1), 170, "lan_visits")
+    L.clay_pot(e, (-1.05, 1.095, 0.24), 0, 0.07, 0.12, "flower", 1)
+    e.lathe("steel_satin", [(0, 0), (0.04, 0.0), (0.042, 0.008), (0.034, 0.035), (0.012, 0.045), (0.005, 0.05), (0.005, 0.058), (0, 0.06)], (0.95, 1.095, 0.24), seg=20, crease=50)
+    e.collide((2.7, 1.1, 0.72), (0, 0.55, 0))
+    m.merge(e, (-2.3, 0.02, z0 + 0.6), ry(90))
+    L.stool(m, (-3.1, 0.03, z0 + 0.3), 0, 0.5)
     p.point("term_reception", "terminal", (-1.2, 0, z0 + 0.6), 1.5, label="Reception")
     for z in (z0 - 2.4, z0 + 0.2):
         p.put("lg_bench", (3.3, 0, z), -90)
     p.put("lg_planter", (3.4, 0, z0 + 2.4), 90)
     p.light((0, 3.4, z0), "#FFF3E0", 2.4, 9, far=60)
-    ld.sign(m, "THE QUIET LAWN", 0.42, (0, 3.5, OUT + RECEPTION_L + 0.16), w=5.6, sub="CLINIC. ALL WELCOME. NO GUNS.")
+    ld.sign(m, "THE LAWN", 0.2, (0, 3.24, OUT + 0.215), w=1.7)       # over the end of the dome's rib
+    ld.sign(m, "THE QUIET LAWN", 0.42, (0, 3.5, OUT + RECEPTION_L + 0.1), w=5.6, sub="CLINIC. ALL WELCOME. NO GUNS.")
     # the lawn
     for x in (-6, -2, 2, 6):
         for z in (-6, -2, 2, 6):
             if abs(x) + abs(z) < 11:
-                p.put("lg_lawn", (x, 0.02, z), 90 * ((x + z) % 4))
-    p.put("lg_tree_broad", (-1.2, 0, -1.0), 30, 1.05)
-    p.put("lg_tree_apple", (5.2, 0, -4.6), 0, 0.85)
+                put_lawn(p, (x, 0.02, z), 90 * ((x + z) % 4))
+    put_plant(p, "lg_tree_broad", (-1.2, 0, -1.0), 30, 1.05)
+    put_plant(p, "lg_tree_apple", (5.2, 0, -4.6), 0, 0.85)
     for k, (x, z, yaw) in enumerate(((3.6, 2.4, 235), (-4.6, 3.2, 130), (0.6, -5.6, 5))):
         p.put("lg_bench", (x, 0, z), yaw)
         f = ry(yaw) @ np.array([0, 0, 0.6])
         p.point(f"seat_lawn_{k + 1}", "seat", (x + f[0], 0, z + f[2]), 1.2, yaw=yaw + 180.0)
     p.put("ld_hammock", (-6.2, 0, -2.6), 60)
-    p.light((0, 7.5, 0), "#FFF0D2", 5.0, 16, shadow=True, far=120)
+    p.light((0, 7.5, 0), "#FFEBC4", 10.0, 18, shadow=True, far=120)
+    for x, z in ((8, 5.5), (-8, 5.5), (8, -5.5), (-8, -5.5)):       # from the battens round the wall, in under the trees
+        p.light((x, 2.7, z), "#FFEBC4", 2.6, 10, far=70)
     # herb beds behind, reached by the back door
     ld.ring_door(p, "door_herbs", R, N, 6, seconds=1.4)
+    m.box("steel_dark", (2.9, 0.04, 0.4), (0, -0.005, -OUT - 0.14), bevel=0.004)        # door sill
     for k in range(3):
         for s in (-1, 1):
-            p.put("lg_hedge", (s * 3.4, 0, -14.6 - 3.1 * k), 0, (0.9, 0.9, 1))
+            put_plant(p, "lg_hedge", (s * 3.4, 0, -14.6 - 3.1 * k), 0, (0.9, 0.9, 1))
+    for s in (-1, 1):
+        p.put("lg_lamp_post", (1.6 * s, 0, -19.65))
+    path_light(p, (0, 0, -19.65), 3.0, 11)
+    for k in range(2):
+        put_bed(p, ("lettuce", "bean")[k], (0, 0, -17.0 - 5.3 * k), 90, 0.75)
     p.put("ld_tank", (-13, 0, -20.5), 35)
     p.put("ld_tank", (-17.5, 0, -16.5), 55)
     p.put("ld_turbine", (13.5, 0, -20.5), 20)
@@ -107,6 +144,7 @@ def build():
     for s in (-1, 1):
         for z in (23.4, 26.4):
             p.put("lg_lamp_post", (2.3 * s, 0, z))
+    path_light(p, (0, 0, 24.9), 3.4, 10)
     p.own_mesh("building", m)
     s = ld.gravel(Mesh(), 90, 160, 5, "#A8714F", lambda x, z: np.hypot(x, z) > 29 and np.hypot(x, z - PAD_Z) > 20)
     p.own_mesh("stones", s, solid=False)

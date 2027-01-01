@@ -39,7 +39,9 @@ func build() -> void:
 	var right := UiKit.vbox(12)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(right)
-	_bench = UiKit.button("Work on your guns", func() -> void: go.emit("workbench"))
+	_bench = UiKit.button("Build or change a gun", func() -> void:
+		WorkbenchScreen.start_with({})
+		go.emit("workbench"))
 	_bench.set_meta("key", "workbench")
 	right.add_child(_bench)
 	right.add_child(UiKit.scroll(_side))
@@ -123,6 +125,11 @@ func _row(r: Dictionary) -> Control:
 	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var both := UiKit.hbox(8)
 	both.add_child(buy)
+	var fit := UiKit.button("Customise", func() -> void:
+		WorkbenchScreen.start_with({"type": "New", "value": r["id"]})
+		go.emit("workbench"), "RowButton")
+	fit.set_meta("key", "customise:" + r["id"])
+	both.add_child(fit)
 	var test := UiKit.button("Try it", func() -> void:
 		RangeScreen.trying = {"id": r["id"], "parts": [], "seed": 0}
 		go.emit("range"), "RowButton")
@@ -135,7 +142,8 @@ func _fill_side() -> void:
 	UiKit.clear(_side)
 	var kit: Dictionary = state.fight.get("kit", {})
 	# Medicine counters have no bench.
-	_bench.visible = not kit.is_empty() and kit["guns"].size() > 0 and state.shelf.get("point") != "term_clinic"
+	var sells_guns: bool = state.shelf.get("rows", []).any(func(r: Dictionary) -> bool: return r["kind"] == "gun")
+	_bench.visible = not kit.is_empty() and (kit["guns"].size() > 0 or sells_guns) and state.shelf.get("point") != "term_clinic"
 	if kit.is_empty():
 		return
 	_side.add_child(UiKit.label("On you", "Heading"))

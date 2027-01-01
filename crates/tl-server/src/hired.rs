@@ -25,8 +25,6 @@ pub(super) struct Hired {
 
 #[derive(Default)]
 struct State {
-    /// The first raider's name, for the marker.
-    name: String,
     /// Not before this tick.
     again: u64,
     /// When the ships go home.
@@ -113,8 +111,7 @@ impl<S: Storage> Game<S> {
             };
             if let Some(g) = &fight.gang {
                 let kinds: Vec<&str> = g.kinds.iter().map(String::as_str).collect();
-                let raiders = combat.gang(&self.world, job.id, &kinds, &fight.pose(g.at), g.spread, &mut next_id);
-                state.name = raiders.into_iter().next().map(|r| r.1).unwrap_or_default();
+                combat.gang(&self.world, job.id, &kinds, &fight.pose(g.at), g.spread, &mut next_id);
             }
             if let Some(f) = &fight.freighter {
                 combat.convoy(&self.world, job.id, &f.model, &f.name, &fight.pose(f.from), &fight.pose(f.to), f.speed, f.friendly, &mut next_id);
@@ -123,8 +120,7 @@ impl<S: Storage> Game<S> {
         // To the freighter if there is one: whoever is after her comes to her.
         let spot = match (&fight.freighter, &fight.gang) {
             (Some(f), _) => combat.convoy_pose(job.id).map(|(_, p, _)| (f.name.clone(), p)),
-            (None, Some(g)) => combat.running(job.id).then(|| (state.name.clone(), fight.pose(g.at))),
-            _ => None,
+            (None, _) => combat.gang_pose(job.id),
         };
         if let Some((name, pose)) = spot {
             for c in &job.crew {

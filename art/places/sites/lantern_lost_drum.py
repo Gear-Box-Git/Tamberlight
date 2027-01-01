@@ -11,7 +11,8 @@ import numpy as np
 from ..kit.mesh import SERIF, Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
-from ..kits.lantern import AXIS, BAY, CREAM, EDGE, GLASS, KIT as GARDEN, PW, R, SOLID, pt
+from ..kits import props_lantern as L
+from ..kits.lantern import AXIS, BAY, CREAM, EDGE, GLASS, KIT as GARDEN, PW, R, SOLID, pt, put_bed
 from ..kits.station import KIT as STATION
 
 # System frame, metres. The spot in the belt is the world track's to settle.
@@ -67,14 +68,14 @@ def build():
         for j in range(4):
             x, z = -14 + 4 * i * 0.775, -37 + 10 * j
             d.box("wall_panel_dark", (3.0, 0.04, 9.9), (x, 0.0, z), bevel=0.006, color=g.uniform(0.4, 0.75))
-    d.box("clay", (w, 0.05, 40), (0, 0.0, 23.5), bevel=0, skip="-y", color="#4F4A42")
+    d.box("clay", (w - 0.04, 0.05, 39.98), (0, 0.0, 23.5), bevel=0, skip="-y", color="#4F4A42")
     d.box("flagstone", (3.4, 0.03, 16), (0, 0.03, 11), bevel=0, skip="-y", color=0.8)
     for z in range(-42, 44, 6):
         d.box("steel", (w - 1.2, 0.6, 0.2), (0, -0.6, z), bevel=0, color=0.6)
     for i in range(26):      # ragged lip of the deck
         x = -15 + 30 * i / 25
-        L = g.uniform(0.4, 3.4)
-        d.box("steel_dark", (g.uniform(0.5, 1.5), 0.08, L), (x, -0.1 - 0.1 * L, Z0 + 2 - L / 2), rx(g.uniform(4, 20)) @ rz(g.uniform(-8, 8)), bevel=0)
+        ln = g.uniform(0.4, 3.4)
+        d.box("steel_dark", (g.uniform(0.5, 1.5), 0.08, ln), (x, -0.1 - 0.1 * ln, Z0 + 2.12 - ln / 2), rx(g.uniform(4, 20)) @ rz(g.uniform(-8, 8)), bevel=0)
     p.collide((2 * EDGE + 0.4, 0.4, Z1 - Z0 - 2), (0, -0.2, 1))
     line = lambda x0, x1, a, b: d.slab("yellow", x0, x1, 0.02, 0.026, a, b, bevel=0, color=0.7)
     for s in (-1, 1):
@@ -97,15 +98,28 @@ def build():
                     (7.3, 1.25, "white"), (12.6, 1.25, "orange"), (9.9, 1.25, "green")):
         p.put(f"pr_crate_{c}", (x, y, 2.0 + 0.3 * math.sin(x * 3)), 9 * math.sin(x * 5), tint="#B5AEA4")
     for s in (-1, 1):
-        d.box("plate_rust", (3.6, 2.8, 0.14), (s * 4.2, 1.4, 2.2), rz(2.5 * s), bevel=0.02, solid=True)
+        d.box("plate_rust", (3.6, 2.8, 0.06), (s * 4.2, 1.4, 2.2), rz(2.5 * s), bevel=0.01).collide((3.6, 2.8, 0.3), (s * 4.2, 1.4, 2.26), rz(2.5 * s))
+        for e in (-1.6, -0.55, 0.55, 1.6):       # hull plate: ribs with rivets behind, two props to the deck
+            c = np.array([s * 4.2, 1.4, 2.2]) + rz(2.5 * s) @ np.array([e, 0, 0.07])
+            d.box("steel_dark", (0.09, 2.7, 0.09), c, rz(2.5 * s), bevel=0.008)
+            for y in range(7):
+                d.sphere("steel_dark", 0.018, np.array([s * 4.2, 1.4, 2.168]) + rz(2.5 * s) @ np.array([e, -1.26 + 0.42 * y, 0]), seg=8, rings=4, squash=0.6)
+        for e in (-1.6, 0.55):
+            c = np.array([s * 4.2, 1.4, 2.2]) + rz(2.5 * s) @ np.array([e, 0.7, 0.1])
+            d.beam("steel_dark", c, c * [1, 0, 1] + [0, 0.03, 1.1], 0.07)
+            d.box("steel_dark", (0.24, 0.03, 0.3), c * [1, 0, 1] + [0, 0.035, 1.1], bevel=0.004)
+            p.collide((0.1, 1.5, 0.9), c * [1, 0, 1] + [0, 0.75, 0.55])
         d.box("steel_dark", (0.2, 4.4, 0.2), (s * 2.3, 2.2, 2.2), bevel=0.02, solid=True)
     d.box("steel_dark", (5.0, 0.24, 0.24), (0, 4.4, 2.2), bevel=0.02)
     d.box("plate_rust", (3.8, 0.9, 0.08), (0, 3.85, 2.05), rz(-1.5), bevel=0.02)
-    d.text("paint_white", "NOT DEAD, RESTING", 0.3, (0, 3.72, 2.0), ry(180) @ rz(1.5), track=0.05)
+    d.text("paint_white", "NOT DEAD, RESTING", 0.3, (0, 3.72, 2.0085), ry(180) @ rz(1.5), track=0.05)
     d.box("yellow", (3.4, 1.5, 0.05), (9.6, 4.4, 2.6), ry(180) @ rz(7), bevel=0.02, color=0.8)
-    d.text("black", "BLIGHT", 0.55, (9.6, 4.4, 2.56), ry(180) @ rz(7), depth=0.006)
-    d.text("black", "DO NOT OPEN. YEAR 205", 0.2, (9.65, 4.0, 2.56), ry(180) @ rz(7), depth=0.006)
-    d.rod("steel", (8.4, 0, 2.7), (8.4, 5, 2.7), 0.05, seg=6)
+    d.text("black", "BLIGHT", 0.55, (9.6, 4.4, 2.573), ry(180) @ rz(7), depth=0.006)
+    d.text("black", "DO NOT OPEN. YEAR 205", 0.2, (9.65, 4.0, 2.573), ry(180) @ rz(7), depth=0.006)
+    for x in (8.4, 10.8):
+        d.rod("steel", (x, 0.005, 2.665), (x, 5.05, 2.665), 0.045, seg=14, caps=True)
+        d.box("steel_dark", (0.2, 0.05, 0.2), (x, 0.03, 2.665), bevel=0.003)
+        p.collide((0.09, 5, 0.09), (x, 2.5, 2.665))
     # the dead garden
     for k, z in enumerate((5.6, 8.6, 11.6, 14.6)):
         for s in (-1, 1):
@@ -115,14 +129,20 @@ def build():
     for x, z, y in ((-11.6, 7, 0), (11.8, 10, 80), (-11.2, 15.5, 200), (6.4, 11.8, 130)):
         p.put("ld_dead_tree", (x, 0, z), y, 1.2)
     # one living thing: a tomato plant somebody waters, by the camp door
-    p.put("lg_bed_tomato", (6.0, 0, 18.3), 0, (0.5, 0.8, 0.9))
+    put_bed(p, "tomato", (6.0, 0, 18.3), 0, (0.5, 0.8, 0.9))
     p.light((6.0, 2.8, 18.3), "#FFF0D2", 3.0, 6, far=80)
-    d.box("lamp_cool", (1.6, 0.05, 0.2), (6.0, 2.6, 18.3), bevel=0, color="#FFF0D2")
-    for x in (5.0, 7.0):
-        d.rod("steel", (x, 0, 18.3), (x, 2.65, 18.3), 0.03, seg=6)
+    L.batten(d, (6.0, 2.56, 18.3), 0, 1.7, 0.16)
+    d.rod("steel", (4.1, 2.72, 18.3), (7.9, 2.72, 18.3), 0.025, seg=10, caps=True)
+    for x in (4.15, 7.85):
+        d.rod("steel", (x, 0, 18.3), (x, 2.74, 18.3), 0.03, seg=12, caps=True)
+        d.box("steel_dark", (0.2, 0.02, 0.2), (x, 0.03, 18.3), bevel=0.003)
+        p.collide((0.1, 2.7, 0.1), (x, 1.35, 18.3))
     for x, z in ((-3.2, 9.9), (3.2, 13.0)):     # work lamps along the path
-        d.rod("steel", (x, 0, z), (x, 3.1, z), 0.05, seg=8)
-        d.box("lamp_warm", (0.5, 0.22, 0.22), (x, 3.1, z), bevel=0.02)
+        d.rod("steel", (x, 0, z), (x, 3.01, z), 0.04, seg=14, caps=True)
+        d.box("steel_dark", (0.36, 0.03, 0.24), (x, 3.02, z), bevel=0.005)
+        d.box("steel_dark", (0.26, 0.02, 0.26), (x, 0.035, z), bevel=0.003)
+        for e in (-1, 1):
+            L.floodlight(d, (x + e * 0.02, 3.2, z + e * 0.1), 0 if e > 0 else 180, 0.44, 0.24, tilt=rx(24))
         p.collide((0.3, 3, 0.3), (x, 1.5, z))
         p.light((x, 3.3, z), "#FFC98A", 5.0, 12, far=120)
     # camp dome: walls of plate, half its panes replaced
@@ -138,11 +158,11 @@ def build():
                 d.box(("plate_rust", "wall_panel_dark", "orange_panel", "green")[g.integers(4)], ((a0 + a1) * math.tan(math.radians(14)), math.hypot(a1 - a0, b1 - b0), 0.05),
                       np.array([0, (b0 + b1) / 2, CZ]) + q @ np.array([0, 0, (a0 + a1) / 2]), q @ rx(-tilt), bevel=0, color=0.8)
     ld.disc(d, "timber", CR, CN, 0.05, 0.05, 0.75, False, (0, 0, CZ))
-    k = ld.tunnel(Mesh(), 3.6, 4.0, 1.7, 1.4, look="solid")
+    k = ld.tunnel(Mesh(), 3.6, 4.0, 1.76, 1.4, look="solid")
     k.box("grating", (3.4, 0.02, 3.8), (0, 0.04, 0), bevel=0)
     zl = CZ - CR - 0.24
     d.merge(k, (0, 0, zl - 2.0))
-    ld.swing(p, "door_camp_outer", (0, 0, zl - 4.12), 180, 1.6)
+    ld.swing(p, "door_camp_outer", (0, 0, zl - 4.088), 180, 1.6)
     ld.ring_door(p, "door_camp_inner", CR - 0.45, CN, 6, at=(0, 0, CZ))
     at = lambda a, r, y=0.0: np.array([0, y, CZ]) + ry(a) @ np.array([0, 0, r])
     for j, a in enumerate((45, 75, 105)):
@@ -150,25 +170,32 @@ def build():
         p.point(f"bed_{j + 1}", "bed", at(a, CR - 2.1), 1.3, label="Sleep")
     p.put("ld_table", at(0, 0.6, 0.05), 20, tint="#C0B4A0")
     p.put("ld_still", at(-60, CR - 1.6, 0.05), 100)
-    p.put("ld_stove", at(-105, CR - 1.3, 0.05), 80)
+    ld.stove(p, d, at(-105, CR - 1.3, 0.05), 80, 6.0)
     p.put("pr_workbench", at(-20, CR - 1.0, 0.05), 160)
     p.point("term_fence", "terminal", at(-20, CR - 2.2), 1.6, label="Buys anything")
     p.put("pr_terminal", at(14, CR - 0.9, 0.05), 194)
     p.point("term_quiet_jobs", "terminal", at(14, CR - 1.9), 1.4, label="Quiet work")
     for a, c in ((150, "orange"), (138, "teal"), (-140, "white")):
         p.put(f"pr_crate_{c}", at(a, CR - 1.4, 0.05), a, 0.8)
-    cat = [at(30 + 60 * i, CR - 0.8, 3.1 + 0.2 * (i % 2)) for i in range(7)]
+    cat = [at(30 + 60 * i, CR - 0.05, 2.94) for i in range(7)]
+    for q in cat[:-1]:
+        d.box("steel_dark", (0.05, 0.05, 0.12), q, bevel=0.004)
     from ..kit.mesh import catenary
     for a, b in zip(cat, cat[1:]):
-        c = catenary(a, b, 0.7, 10)
-        d.tube("black", c, 0.012, seg=4, caps=False)
+        c = catenary(a, b, 0.3, 14)
+        d.tube("black", c, 0.008, seg=6, caps=False)
         for q in c[1:-1:2]:
-            d.sphere("lamp_warm", 0.05, q - [0, 0.06, 0], seg=7, rings=4)
+            d.cyl("black", 0.016, 0.035, q - [0, 0.04, 0], seg=10)
+            d.sphere("lamp_warm", 0.032, q - [0, 0.065, 0], seg=12, rings=8, color=0.6)
     p.light((0, 3.6, CZ + 1), "#FFB870", 4.5, 12, shadow=True, far=90)
     # deck lamps and a fuel bladder
     for x, z in ((-12.8, -4), (12.8, -20), (-12.8, -34)):
-        d.rod("steel", (x, 0, z), (x, 5.5, z), 0.07, seg=8)
-        d.box("lamp_warm", (0.7, 0.3, 0.12), (x - 0.1 * np.sign(x), 5.5, z), ry(90), bevel=0.02)
+        d.rod("steel", (x, 0, z), (x, 5.33, z), 0.06, seg=16, caps=True)
+        d.box("steel_dark", (0.36, 0.05, 0.5), (x, 5.345, z), bevel=0.006)
+        d.box("steel_dark", (0.4, 0.03, 0.4), (x, 0.035, z), bevel=0.004)
+        for e in range(4):
+            d.cyl("steel_satin", 0.018, 0.02, np.array([x, 0.05, z]) + ry(90 * e + 45) @ np.array([0.21, 0, 0]), seg=6)
+        L.floodlight(d, (x, 5.56, z), -90 * np.sign(x), 0.7, 0.34, tilt=rx(30))
         p.collide((0.3, 5.5, 0.3), (x, 2.75, z))
         p.light((x * 0.96, 5.4, z), "#FFC98A", 16.0, 26, spot=65, aim=(-np.sign(x), -0.8, 0), shadow=z == -20, far=300)
     p.put("ld_tank", (-13.0, 0, -12), 90, tint="#A89C8A")

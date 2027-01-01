@@ -16,7 +16,7 @@ def facing(d):
 
 
 def surface_nets(f, lo, hi, h):
-    """Mesh of f = 0 on a grid of size h: (points, triangles)."""
+    """Mesh of f = 0 on a grid of size h: (points, triangles). Triangles wind so that they face where f > 0."""
     n = np.ceil((np.asarray(hi) - lo) / h).astype(int) + 1
     ax = [lo[i] + h * np.arange(n[i]) for i in range(3)]
     v = np.stack([f(np.stack(np.meshgrid([x], ax[1], ax[2], indexing="ij"), 3))[0] for x in ax[0]])
@@ -55,8 +55,22 @@ def surface_nets(f, lo, hi, h):
             c[:, w] -= dw
             q.append(ids[tuple(c.T)])
         q = np.stack(q, 1)
+        back = ~neg[tuple(s0)][tuple((e - o).T)]
+        q[back] = q[back][:, ::-1]
         T += [q[:, [0, 1, 2]], q[:, [0, 2, 3]]]
     return P, np.vstack(T)
+
+
+def right_way(P, N, T, flat=False):
+    """Gives corners of their own to triangles that the smooth normals would turn inside out (or to all, if `flat`)."""
+    g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    ln = np.linalg.norm(g, axis=1)
+    T, g = T[ln > 1e-9], g[ln > 1e-9] / ln[ln > 1e-9, None]
+    bad = np.ones(len(T), bool) if flat else (N[T].sum(1) * g).sum(1) < 0.15
+    n = len(P)
+    T, own = T.copy(), T[bad]
+    T[bad] = n + np.arange(3 * len(own)).reshape(-1, 3)
+    return np.vstack([P, P[own].reshape(-1, 3)]), np.vstack([N, np.repeat(g[bad], 3, axis=0)]), T
 
 
 # ---------------------------------------------------------------- rock made from distance fields
@@ -84,11 +98,27 @@ class Rock:
     def __init__(self, f, lo, hi):
         self.f, self.lo, self.hi = f, np.asarray(lo, float), np.asarray(hi, float)
 
-    def mesh(self, cell=1.5, tint=B.GREY, mat=B.STONE, tile=5.0, seed=80):
+    def mesh(self, cell=1.5, tint=B.GREY, mat=B.STONE, tile=5.0, seed=80, clear=(), bores=(), flat=False):
+        """`clear` lists boxes (lo, hi) of doorways that the cut face of the rock would otherwise hang across.
+        `flat` gives every face its own direction, for broken stone. `bores` lists tunnels (yaw, from, to, floor) that run out from the origin towards -Z before `yaw`."""
         P, T = surface_nets(self.f, self.lo, self.hi, cell)
+        for lo, hi in clear:
+            T = T[~np.all((P[T].max(1) > np.asarray(lo, float)) & (P[T].min(1) < np.asarray(hi, float)), axis=1)]
+        for yaw, r0, r1, y in bores:  # round holes for tunnels: points inside move out to the edge, so the hole is clean
+            q = P @ ry(yaw)
+            x, h = q[:, 0], (q[:, 1] - y - 1.5) * 1.2
+            k = np.maximum(np.abs(x), np.abs(h)) / 1.95
+            on = (k < 1) & (-q[:, 2] > r0) & (-q[:, 2] < r1)
+            T = T[~on[T].all(1)]
+            q[on, 0], q[on, 1] = x[on] / np.maximum(k[on], 0.05), h[on] / np.maximum(k[on], 0.05) / 1.2 + y + 1.5
+            w = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6.0
+            c = np.einsum("kv,tvi->tki", w, q[T])  # a face may cross the tunnel with all its corners outside
+            T = T[~((np.abs(c[..., 0]) < 1.74) & (c[..., 1] > y + 0.03) & (c[..., 1] < y + 2.9) & (-c[..., 2] > r0) & (-c[..., 2] < r1)).any(1)]
+            P = q @ ry(yaw).T
         e = np.eye(3) * cell * 0.6
         N = np.stack([self.f(P + e[i]) - self.f(P - e[i]) for i in range(3)], 1)
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        P, N, T = right_way(P, N, T, flat)
         col = np.clip((0.55 + 0.7 * B.fbm(P / 7.0, 3, seed))[:, None] * tint * 1.05, 0, 1)
         m = Mesh()
         side = np.argmax(np.abs(N[T].sum(1)), 1)
@@ -119,6 +149,26 @@ class Rock:
             q0, q1 = self.lo + cell * np.array([i, j, k]), self.lo + cell * np.array([i1, j1, k1])
             p.collide(q1 - q0, (q0 + q1) / 2)
 
+    def skin(self, p, cell=4.0, near=None, keep_out=(), sink=0.1):
+        """Tilted slabs that follow the surface closely, so that nobody sinks into a slope. `near(points)` picks where they are
+        wanted; `keep_out` lists boxes (lo, hi) that people walk in. `solids` fills the inside for ships."""
+        P, _ = surface_nets(self.f, self.lo, self.hi, cell)
+        grad = lambda P, e: np.stack([self.f(P + d) - self.f(P - d) for d in np.eye(3) * e], 1) / (2 * e)
+        for _ in range(3):
+            g = grad(P, 0.3)
+            P = P - g * (self.f(P) / np.maximum((g * g).sum(1), 0.25))[:, None]
+        N = grad(P, cell * 0.45)
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        t, w = cell * 0.4, cell * 1.2
+        on = np.ones(len(P), bool) if near is None else near(P)
+        C = P - N * (t / 2 + sink)
+        half = np.abs(N) * t / 2 + np.sqrt(np.maximum(1 - N * N, 0)) * w * 0.62
+        for a, b in keep_out:
+            on &= ~np.all((C + half > np.asarray(a, float)) & (C - half < np.asarray(b, float)), axis=1)
+        for c, n in zip(C[on], N[on]):
+            p.collide((w, t, w), c, align_y(n))
+        return int(on.sum())
+
     def hit(self, at, d):
         """First point of the surface from `at` along `d`, and the way it faces."""
         at, d = np.asarray(at, float), np.asarray(d, float) / np.linalg.norm(d)
@@ -144,6 +194,26 @@ def doorway(p, name, at, yaw=0, mat="orange_panel", label=""):
     p.moving(name, "door", B.door_leaf(mat, label), at, ry(yaw) @ np.array([-1.32, 0, 0]), 0.9, yaw=yaw, radius=1.8)
 
 
+def room_lamp(p, room, at, yaw=0.0, x=0.0, z=0.0, piece="bw_lamp_big", **k):
+    """Hang a lamp from the rock over a point of a room piece. `at` and `yaw` are the room's own."""
+    p.put(piece, np.asarray(at, float) + ry(yaw) @ np.array([x, B.roof(room, x, z), z]), yaw, **k)
+
+
+def roof_over(m, x, z):
+    """Height of the lowest vault over (x, z) in a mesh, for hanging things from rock that a site made itself."""
+    best = []
+    for q, n, uv, c, i in m.parts[B.STONE]:
+        t = q[i]
+        a, b, c = t[:, 0], t[:, 1], t[:, 2]
+        d = (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (b[:, 2] - a[:, 2])
+        d = np.where(np.abs(d) < 1e-9, np.nan, d)
+        u = ((x - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (z - a[:, 2])) / d
+        v = ((b[:, 0] - a[:, 0]) * (z - a[:, 2]) - (x - a[:, 0]) * (b[:, 2] - a[:, 2])) / d
+        y = a[:, 1] + u * (b[:, 1] - a[:, 1]) + v * (c[:, 1] - a[:, 1])
+        best += list(y[(u >= 0) & (v >= 0) & (u + v <= 1) & (y > 1.9)])
+    return float(min(best))
+
+
 def family_room(p, at, yaw, i, beds):
     """Two bunk beds, a dresser and a rug in a 6 m room whose arch faces +Z before `yaw`."""
     q, at = ry(yaw), np.array(at, float)
@@ -154,7 +224,7 @@ def family_room(p, at, yaw, i, beds):
     put("bw_dresser", 2.92, 0.6, -90)
     put("bw_rug", -0.2, 0.2, 90 if i % 2 else 0)
     put("bw_chair", -2.2, 1.7, 130)
-    put("bw_lamp", 0, 0, y=3.7)
+    room_lamp(p, "bw_room_6", at, yaw)
     p.light(q @ np.array([0, 2.7, 0.2]) + at, "#FFC080", 2.2, 7, far=40)
     p.probe(at + [0, 1.9, 0], (6.6, 4, 6.6), "#A08468", 0.45)
     for n, x in zip(beds, (-1.5, 1.3)):
@@ -202,8 +272,8 @@ def pad(p, x, z, y=0.0, number="1", nx=4, nz=11, r=11.0):
     for sx in (-1, 1):
         for j in range(3):
             c = (x + sx * (4 * nx - 0.5), y, z + (j - 1) * (2 * nz - 0.6))
-            m.cyl("steel_dark", 0.12, 0.35, c, seg=8)
-            m.sphere("lamp_green" if sx > 0 else "lamp_red", 0.13, np.array(c) + [0, 0.42, 0], seg=10, rings=6)
+            m.cyl("steel_dark", 0.12, 0.35, c, seg=20, bevel=0.02)
+            m.sphere("lamp_green" if sx > 0 else "lamp_red", 0.13, np.array(c) + [0, 0.42, 0], seg=18, rings=10, color=0.6)
     p.own_mesh(f"pad_marks_{number}", m)
     p.volume(f"pad_{number}", "pad", (x, y + 5, z), (8 * nx, 10, 4 * nz))
     p.spawn(f"ship_pad_{number}", (x, y, z), 0)
@@ -220,6 +290,12 @@ def rails(p, a, b, y=0.0):
         p.put("st_rail_2", (c[0], y, c[1]), yaw, scale=(L / n / 2, 1, 1))
 
 
+def barrel(x, z, along="z", y=0.0, half=2.0):
+    """Box for `Rock.mesh(clear=...)`: the airlock or tunnel centred on (x, z)."""
+    a, b = (1.7, half) if along == "z" else (half, 1.7)
+    return (x - a, y - 0.4, z - b), (x + a, y + 2.9, z + b)
+
+
 def wall(m, w, h, holes, rot, at, mat=B.STONE, color=B.WARM, t=0.4, rings=True):
     """Flat wall, face at local z=0 looking to +Z, from x=-w/2 to w/2 and y=0 to h, with tunnel arches at (x, y)."""
     q = Mesh()
@@ -230,7 +306,7 @@ def wall(m, w, h, holes, rot, at, mat=B.STONE, color=B.WARM, t=0.4, rings=True):
     B.upright(q, mat, out, t, (0, 0, -t), holes=[B.ARCH + [x, y] for x, y in holes if y > 0], color=color)
     for i, (x, y) in enumerate(holes if rings else ()):
         g = Mesh()
-        B.hoop(g, B.ARCH, 0.5, 0.34, 0.06, seed=3 + i)
+        B.hoop(g, B.ARCH, 0.5, 0.34, 0.068, seed=3 + i)
         q.merge(g, (x, y, -0.05))
     B.wall_boxes(q, -w / 2, w / 2, 0, h, [(x + B.ARCH_HOLE[0], x + B.ARCH_HOLE[1], y, y + B.ARCH_HOLE[3]) for x, y in holes], -t, 0)
     m.merge(q, at, rot)
@@ -244,7 +320,7 @@ def stairwell(p, name, at, yaw=0, storeys=3):
     s = Mesh()
     top = 4.0 * storeys
     wall(s, W, H, [(0, 0)] + ([(0, top)] if storeys % 2 == 0 else []), ry(180), (0, 0, D / 2), rings=False)
-    wall(s, W, H, [(0, top)] if storeys % 2 else [], ry(0), (0, 0, -D / 2), rings=False)
+    wall(s, W, H, [(0, top)] if storeys % 2 else [], ry(0), (0, 0, -D / 2))
     for x, a in ((-W / 2, 90), (W / 2, -90)):
         wall(s, D, H, [], ry(a), (x, 0, 0))
     s.box(B.STONE, (W, 0.4, D), (0, H + 0.2, 0), bevel=0, color=B.WARM, solid=True)
@@ -259,7 +335,7 @@ def stairwell(p, name, at, yaw=0, storeys=3):
         s.collide((W, 0.2, 1.38), (0, 4 * i + 3.9, e * 3.23))
         for x, w in ((0, 0.06), (-1.75, 0.3), (1.75, 0.3)):  # handrail, and the slot between the stair and each wall
             s.collide((w, 0.8, 6.4), (x, 4 * i + 2.75, 0), rx(-a * e))
-        s.box("lamp_warm", (0.06, 0.12, 0.6), (-W / 2 + 0.06, 4 * i + 2.6, 0), bevel=0.01)
+        p.put("bw_bulk_lamp", at + q @ np.array([-W / 2 + 0.02, 4 * i + 2.6, 0]), yaw + 90)
         p.light(at + q @ np.array([0, 4 * i + 2.9, 0]), WARM_LIGHT, 2.0, 7, far=40)
     e = -1 if storeys % 2 else 1
     g = at + q @ np.array([0.88 * e, top, 2.52 * e])  # rail at the top, over the flight below
@@ -280,6 +356,17 @@ def signs(p, items, name="signs"):
 def yard(p, x0, x1, z0, z1):
     """Slab collider just under the levelled land, so that a walk check has ground to stand on."""
     p.collide((x1 - x0, 0.4, z1 - z0), ((x0 + x1) / 2, -0.42, (z0 + z1) / 2))
+
+
+def ground(p, x0, x1, z0, z1, color):
+    """Plain levelled land, for pictures and checks only: the world hides this group and draws its own."""
+    m = Mesh().box("concrete", (x1 - x0, 0.06, z1 - z0), ((x0 + x1) / 2, -0.035, (z0 + z1) / 2), bevel=0, color=np.asarray(color) * 0.8)
+    p.own_mesh("ground", m, group="standin_terrain", solid=False)
+
+
+def underfloor(p, x0, x1, z0, z1, y=-0.45):
+    """Dark ground under a run of rooms, so that no hairline between two floors shows the sky below."""
+    p.own_mesh("underfloor", Mesh().box("black", (x1 - x0, 0.05, z1 - z0), ((x0 + x1) / 2, y, (z0 + z1) / 2), bevel=0, skip="-x+x-z+z"), solid=False, shadow=False)
 
 
 def big_arch(m, w, h, pr, z=0.0, turn=0.0, mat=B.STONE, color=B.WARM, t=0.4, at=(0, 0, 0)):

@@ -1,0 +1,16 @@
+{
+ "size": [1024, 512],
+ "sheets": {
+  "bottle": {"mm": [138, 135], "uv": [0.007812, 0.015625, 0.493164, 0.964844], "paper": "#EEEADE", "text": "FIRE 1 Pin 2 Aim 3 Sweep FOAM, 6 KG Shout first. Still burning? Get out, shut the door, let the air out."}
+ },
+ "patches": {
+  "back": [0.519532, 0.03125],
+  "tape": [0.519532, 0.09375],
+  "steel": [0.519532, 0.15625],
+  "pin_red": [0.519532, 0.21875],
+  "pin_blue": [0.519532, 0.28125],
+  "pin_yellow": [0.519532, 0.34375],
+  "pin_green": [0.519532, 0.40625],
+  "pin_white": [0.519532, 0.46875]
+ }
+}

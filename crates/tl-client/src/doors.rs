@@ -25,6 +25,18 @@ pub struct Buildings {
 
 impl Buildings {
     pub fn hear(&mut self, m: &ToClient, world: &World) {
+        self.take(m, world);
+        // Bases come and go with these alone.
+        if matches!(m, ToClient::Spawn { kind: EntityKind::Base { .. }, .. } | ToClient::Despawn { .. } | ToClient::Event(GameEvent::BaseChanged { .. })) {
+            let bases = self.doors.1.iter().filter_map(|b| match b.built.pose.frame {
+                FrameId::Body(moon) => Some((moon, b.built.pose.pos, b.built.clear_of())),
+                _ => None,
+            });
+            tl_world::boulder::set_cleared(bases.collect());
+        }
+    }
+
+    fn take(&mut self, m: &ToClient, world: &World) {
         match m {
             ToClient::Spawn { id, kind: EntityKind::Base { modules, .. }, pose, .. } => {
                 self.doors.1.retain(|b| b.id != *id);

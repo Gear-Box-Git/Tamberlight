@@ -172,7 +172,7 @@ pub fn form_mesh(n: u8, across: usize) -> Piece {
 }
 
 fn empty(id: PieceId, origin: DVec3) -> Piece {
-    Piece { id, origin, points: Vec::new(), normals: Vec::new(), cover: Vec::new(), texture: Vec::new(), triangles: Vec::new(), solid: 0, props: Vec::new(), boulders: Vec::new() }
+    Piece { id, origin, points: Vec::new(), normals: Vec::new(), cover: Vec::new(), texture: Vec::new(), triangles: Vec::new(), solid: 0, props: Vec::new(), boulders: Vec::new(), big: Vec::new() }
 }
 
 fn cover(s: &Skin) -> [f32; 5] {

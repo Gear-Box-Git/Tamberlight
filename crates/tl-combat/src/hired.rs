@@ -81,6 +81,14 @@ impl Combat {
         Some((id, p.pose, p.vel))
     }
 
+    /// A raider with this tag to go after, and where she is now: one who still fights before one who
+    /// runs, and either before one who is out of action.
+    pub fn gang_pose(&self, tag: u64) -> Option<(String, Pose)> {
+        let ours = self.ships.iter().filter_map(|(id, h)| Some((id, h, h.npc.as_ref().filter(|n| n.tag == Some(tag) && !n.beaten)?)));
+        let (_, h, _) = ours.filter(|(_, h, _)| h.raider()).min_by_key(|(id, h, n)| (h.status() != Status::Working, n.running(), id.0))?;
+        Some((h.name.clone(), h.track.now()?.pose))
+    }
+
     /// Whether anything with this tag is still about, wrecks aside.
     pub fn running(&self, tag: u64) -> bool {
         self.ships.values().any(|h| h.npc.as_ref().is_some_and(|n| n.tag == Some(tag) && !n.beaten))

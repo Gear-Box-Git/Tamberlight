@@ -281,11 +281,11 @@ fn whoever_holds_on_goes_along_until_she_lets_go() {
 }
 
 #[test]
-fn whoever_flies_home_to_a_shut_door_is_let_in_in_the_end() {
+fn a_shut_door_opens_for_whoever_flies_home_to_it() {
     let (mut game, ship) = outside(&MemoryStorage::new());
     let home = FootInput { home: true, ..Default::default() };
-    walk(&mut game, 30 * 60, home);
-    assert_eq!(person(&game, ANN).frame, FrameId::Beside(ship), "she waits at the door first");
+    suit_news(&mut game);
     walk(&mut game, 30 * 20, home);
     assert_eq!(person(&game, ANN).frame, FrameId::Interior(ship));
+    assert_eq!(suit_news(&mut game), [], "in by the door, not fetched");
 }
