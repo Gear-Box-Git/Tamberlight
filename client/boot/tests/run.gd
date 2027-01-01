@@ -599,7 +599,9 @@ func _freeze_line() -> void:
 	await process_frame
 	expect(log.freezes > before, true)
 	var text := FileAccess.get_file_as_string("user://" + FrameLog.FILE)
-	var found := Array(text.split("\n")).filter(func(l: String) -> bool: return l.begins_with("freeze") and l.contains("a slow test 8"))
+	# A busy machine sleeps longer than it is asked to.
+	var found := Array(text.split("\n")).filter(func(l: String) -> bool:
+		return l.begins_with("freeze") and l.contains("a slow test ") and l.get_slice("a slow test ", 1).to_float() >= 79.0)
 	expect(found.size(), 1)
 	expect(FrameLog.begin(self) == log, true)
 

@@ -206,10 +206,11 @@ fn a_burn_lights_without_a_jump_and_checks_its_real_path() {
     }
     assert!(s.burn.unwrap().elapsed.is_some());
 
-    // Both ends moving sideways bends the path away from the straight line, into this moon.
+    // Both ends moving sideways bends the path away from the straight line, into this moon. The plot has to see that.
     let bend = Burn::plot(DVec3::ZERO, v, DVec3::NEG_Z * 2.0e7, -v, &spec, 1e5, &[]).unwrap().at(60.0).0;
     let moon = burn::Obstacle { pos: bend, radius: 3.0e5 };
-    assert!(Burn::plot(DVec3::ZERO, v, DVec3::NEG_Z * 2.0e7, -v, &spec, 1e5, &[moon]).is_err());
+    let round = Burn::plot(DVec3::ZERO, v, DVec3::NEG_Z * 2.0e7, -v, &spec, 1e5, &[moon]).unwrap();
+    assert!((0..=2000).all(|i| round.at(round.duration * f64::from(i) / 2000.0).0.distance(moon.pos) > moon.radius), "goes round it");
 
     let mut s = ShipState::new(Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, &spec);
     s.burn = Some(Burn::plot(DVec3::ZERO, DVec3::ZERO, DVec3::NEG_Z * 2.0e7, DVec3::ZERO, &spec, s.fuel, &[]).unwrap());
