@@ -128,6 +128,7 @@ func _ready() -> void:
 	_sun = world.get_node("Sun")
 	var glow: DirectionalLight3D = world.get_node("OndraLight")
 	glow.light_cull_mask &= ~ROOMS
+	glow.light_specular = 0.0  # she fills half the sky, and reflections show her there. A point's glare burnt door sills white
 	glow.light_volumetric_fog_energy = 0.0  # it has no shadow, so it would light the air indoors
 	for key: String in ALWAYS:
 		_env.set(key, ALWAYS[key])

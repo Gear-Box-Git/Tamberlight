@@ -131,6 +131,7 @@ func _in_the_world() -> void:
 
 	for key: String in Look.ALWAYS.keys() + Look.LIGHTING.keys():
 		ok(key in env, "Environment has " + key)
+	ok(world.get_node("OndraLight").light_specular == 0.0, "Ondra's glow does not glare like a lamp")
 	ok(world.get_node("OndraLight").light_cull_mask & Look.ROOMS == 0, "Ondra's glow, which has no shadow, stays out of rooms")
 
 	# A lit screen is about 1.3 bright. The first look put a white cloud over it.
