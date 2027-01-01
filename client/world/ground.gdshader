@@ -1,5 +1,5 @@
 shader_type spatial;
-// Bare ground from the terrain pieces. COLOR: rock, salt, scrub, tone. CUSTOM0: position that repeats
+// Bare ground from the terrain pieces. COLOR: rock or dune, salt, scrub, tone. CUSTOM0: position that repeats
 // every 4096 m, then height above datum. Texture sizes are powers of two so they never seam.
 // Pictures seen close up come from make_ground.py.
 render_mode diffuse_burley, specular_schlick_ggx;
@@ -130,14 +130,17 @@ void fragment() {
 
 	vec3 world_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float flatness = dot(world_n, up);
-	float rock = clamp(max(COLOR.r * smoothstep(0.985, 0.90, flatness), smoothstep(0.90, 0.72, flatness)), 0.0, 1.0);
-	rock = smoothstep(0.25, 0.75, rock + (wide.r - 0.5) * 0.7 + (near.r - 0.5) * 0.4 * near_fade);
+	// 0 is a dune, 0.1 ordinary ground, 1 bare rock.
+	float dune = clamp(1.0 - COLOR.r * 10.0, 0.0, 1.0);
+	float bare = clamp((COLOR.r - 0.1) / 0.9, 0.0, 1.0);
+	float rock = clamp(max(bare * smoothstep(0.985, 0.90, flatness), smoothstep(0.90, 0.72, flatness)), 0.0, 1.0);
+	rock = smoothstep(0.25, 0.75, rock + (wide.r - 0.5) * 0.7 + (near.r - 0.5) * 0.4 * near_fade) * (1.0 - dune);
 
 	// Even gentle slopes cut through the beds, and the hard ones stand out as broken bands along the hill.
 	float bands_fade = 1.0 - smoothstep(3000.0, 9000.0, far);
 	float bed_at = place.w + (huge.r - 0.5) * 30.0 + (wide.r - 0.5) * 7.0 + (near.r - 0.5) * 0.8 * near_fade;
 	float hard = texture(noise, vec2(0.37, bed_at / 190.0)).r;
-	float slope = layered * smoothstep(0.9997, 0.992, flatness) * (1.0 - COLOR.g);
+	float slope = layered * smoothstep(0.9997, 0.992, flatness) * (1.0 - COLOR.g) * (1.0 - dune);
 	float band = slope * smoothstep(0.55, 0.66, hard + (wide.r - 0.3) * 0.25) * bands_fade;
 	// Under each band lies what has come off it.
 	float below = slope * smoothstep(0.50, 0.60, texture(noise, vec2(0.37, (bed_at + 5.0) / 190.0)).r) * bands_fade * (1.0 - band);
@@ -151,12 +154,15 @@ void fragment() {
 	vec4 beds = texture(noise, vec2(huge.r * 0.06 + 0.27, h / 21.0));
 	float beds_fade = 1.0 - smoothstep(900.0, 4000.0, far);
 	vec3 layers = mix(rock_mid, rock_dark, smoothstep(0.48, 0.72, thick.r));
-	layers = mix(layers, rock_pale, smoothstep(0.56, 0.74, thin.r) * 0.6);
+	// Where the ground lies almost level, one bed is the whole floor: its edges would draw rings like a map's.
+	float steep = smoothstep(0.985, 0.88, flatness);
+	layers = mix(layers, rock_pale, smoothstep(0.56, 0.74, thin.r) * 0.6 * mix(0.1, 1.0, steep));
 	// Dark undercuts between beds.
 	// On gentle slopes a hand's height of rock covers many metres, so the lines there are dusty and faint.
-	float steep = mix(0.6, 1.0, smoothstep(0.985, 0.88, flatness));
-	layers *= 1.0 - 0.45 * steep * smoothstep(0.42, 0.24, beds.r) * beds_fade;
-	layers = mix(layers, sand, 0.5 * (1.0 - steep));
+	layers *= 1.0 - 0.45 * mix(0.1, 1.0, steep) * smoothstep(0.42, 0.24, beds.r) * beds_fade;
+	float lying = 1.0 - steep;
+	steep = mix(0.15, 1.0, steep);
+	layers = mix(layers, sand, 0.2 * lying);
 	// Elsewhere it is mottled, with a few faint beds.
 	vec3 mottled = mix(rock_mid, mix(rock_dark, rock_pale, smoothstep(0.3, 0.7, wide.r + 0.6 * (huge.r - 0.5))), 0.45);
 	layers = mix(mottled, layers, banding);
@@ -168,8 +174,8 @@ void fragment() {
 	float along = (faces_east ? flat_at.y : flat_at.x) + (huge.r - 0.5) * 8.0 + (near.r - 0.5) * 1.6 * near_fade + (wide.r - 0.5) * 6.0;
 	// Where a wall turns from facing one way to the other the blocks change all at once, so there are none just there.
 	float turn = smoothstep(0.03, 0.2, abs(abs(dot(n, east)) - abs(dot(n, north)))) * banding;
-	float block_fade = (1.0 - smoothstep(900.0, 3000.0, far)) * turn;
-	float chip_fade = (1.0 - smoothstep(200.0, 700.0, far)) * turn;
+	float block_fade = steep * (1.0 - smoothstep(900.0, 3000.0, far)) * turn;
+	float chip_fade = steep * (1.0 - smoothstep(200.0, 700.0, far)) * turn;
 	// Only ever by the cloudy part of the noise (x): the other (y) is a tangle of lines, and ties cracks in knots.
 	float ragged = h + (near.r - 0.5) * 0.3 * near_fade;
 	vec4 big = blocks(ragged, along, 9.0);
@@ -275,7 +281,7 @@ void fragment() {
 	if (rubble_shown && far > 90.0 && pixel < 4.0) {
 		vec2 off = vec2(dot(sun, to_world * east), dot(sun, to_world * north));
 		off = -off / max(length(off), 0.001) * smoothstep(0.0, 0.3, length(off));
-		float field = clamp(0.25 + 0.9 * (wide.r - 0.35) + 0.6 * below + 0.4 * COLOR.r, 0.05, 0.8) * (1.0 - 0.95 * COLOR.g) * smoothstep(90.0, 220.0, far);
+		float field = clamp(0.25 + 0.9 * (wide.r - 0.35) + 0.6 * below + 0.4 * bare, 0.05, 0.8) * (1.0 - 0.95 * COLOR.g) * (1.0 - dune) * smoothstep(90.0, 220.0, far);
 		vec4 dots = rubble(flat_at.xy, 7.0, off, 3.0, field, pixel);
 		vec4 more = rubble(flat_at.xy + 3.7, 19.0, off, 11.0, field, pixel);
 		dots = more.x + more.y > dots.x + dots.y ? more : dots;

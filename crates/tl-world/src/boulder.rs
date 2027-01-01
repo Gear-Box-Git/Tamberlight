@@ -29,6 +29,8 @@ const FROM_SPOTS: f64 = 60.0;
 const CAMP: (i32, DVec3) = (2, DVec3::new(194_660.5, 45_068.2, 84.0));
 /// How far the land round a boulder's foot may lie off a flat patch, as a part of its size.
 const BENDS: f64 = 0.3;
+/// Sand deeper in dunes than this, 0 to 1, has buried them.
+const SINKS: f64 = 0.05;
 /// Ground steeper than this would not hold them.
 const STEEPEST: f64 = 0.88;
 /// Pieces of ground whose boulders are kept, for each thread.
@@ -235,7 +237,7 @@ impl World {
             let Some((height, up)) = self.whole_surface(b.id, level) else { continue };
             let Some((_, cover)) = self.land(b, dir, edge / CELLS as f64) else { continue };
             let size = SIZES.0 + (SIZES.1 - SIZES.0) * size.powi(2);
-            if pick > field + 0.5 * cover.rock || cover.salt > 0.5 || up.dot(dir) < STEEPEST {
+            if pick > field + 0.5 * cover.rock || cover.salt > 0.5 || cover.dune > SINKS || up.dot(dir) < STEEPEST {
                 continue;
             }
             let at = dir * (b.radius + height);

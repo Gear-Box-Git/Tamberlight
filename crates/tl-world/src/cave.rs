@@ -19,6 +19,8 @@ pub enum CaveKind {
     Ice,
     Flooded,
     Lava,
+    /// Cut by people: square tunnels with level floors, in the moon's own rock. May be sealed, with no mouth.
+    Mine,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -50,6 +52,48 @@ pub struct CaveData {
     pub mouths: Vec<String>,
     pub lampstones: Vec<(Triple, f64, f64)>,
 }
+
+/// How high the floor of a stretch lies here. A road keeps its slope for a while beyond its ends.
+fn level(w: &[Stop; 2], p: DVec3) -> f64 {
+    let (a, along) = (w[0].at, w[1].at - w[0].at);
+    let flat = DVec2::new(along.x, along.z);
+    a.y + along.y * (DVec2::new(p.x - a.x, p.z - a.z).dot(flat) / flat.length_squared()).clamp(-1.2, 2.2)
+}
+
+/// The floors of the stretches close to a place in a mine, and how much each counts there. Where they meet
+/// they run into each other, with no step to stop a cart or a person.
+#[derive(Default)]
+struct Levels {
+    all: [(f64, f64); 24],
+    n: usize,
+}
+
+impl Levels {
+    fn near(part: &Part, p: DVec3) -> Self {
+        let mut out = Self::default();
+        for w in part.iter().flatten() {
+            let (a, along) = (w[0].at, w[1].at - w[0].at);
+            let (from, flat) = (DVec2::new(p.x - a.x, p.z - a.z), DVec2::new(along.x, along.z));
+            let t = (from.dot(flat) / flat.length_squared()).clamp(0.0, 1.0);
+            let counts = 1.0 - (from - flat * t).length() / (lerp(w[0].half, w[1].half, t) + 3.0);
+            if counts > 0.0 && out.n < out.all.len() {
+                out.all[out.n] = (level(w, p), counts.powi(6));
+                out.n += 1;
+            }
+        }
+        out
+    }
+
+    /// For a stretch whose own floor is at `own`. Those of another storey do not matter.
+    fn at(&self, own: f64) -> f64 {
+        let (sum, all) = self.all[..self.n].iter().fold((0.0, 0.0), |(s, a), (y, w)| {
+            let w = w * smoothstep(4.0, 2.0, (y - own).abs());
+            (s + w * y, a + w)
+        });
+        if all > 1e-9 { sum / all } else { own }
+    }
+}
+
 
 /// A point on the middle of a tunnel floor.
 #[derive(Clone, Copy, Debug)]
@@ -211,6 +255,23 @@ pub(crate) fn settled() -> Vec<(u16, f64, f64)> {
     file.caves.iter().map(|c| (c.body, c.lat, c.lon)).collect()
 }
 
+/// Where the origin of a cave lies on its moon, and how its level frame is turned, for a building that
+/// stands in it. The same as `Cave::body` gives, without building the caves.
+pub fn stands(name: &str) -> Option<(u16, DVec3, DQuat)> {
+    let file = read(include_str!("../../../data/world/caves.ron")).expect("built-in cave data is valid");
+    let d = file.caves.into_iter().find(|c| c.name == name)?;
+    let radius = crate::World::tamber().body(d.body)?.radius;
+    let (up, turn) = frame(&d);
+    Some((d.body, up * (radius + d.elevation), turn))
+}
+
+/// Straight up at a cave's origin, and the turn of its frame.
+fn frame(d: &CaveData) -> (DVec3, DQuat) {
+    let up = ground::direction(d.lat, d.lon);
+    let (east, north) = ground::compass(up);
+    (up, DQuat::from_mat3(&DMat3::from_cols(east, up, -north)) * DQuat::from_rotation_y(-d.heading.to_radians()))
+}
+
 impl Caves {
     pub(crate) fn built_in(world: &World) -> Self {
         Self::from_ron(world, include_str!("../../../data/world/caves.ron")).expect("built-in cave data is valid")
@@ -272,9 +333,7 @@ impl Caves {
 impl Cave {
     fn build(world: &World, id: u16, d: &CaveData) -> Result<Cave, String> {
         let radius = world.body(d.body).filter(|b| b.ground.is_some()).ok_or("no ground there")?.radius;
-        let up = ground::direction(d.lat, d.lon);
-        let (east, north) = ground::compass(up);
-        let turn = DQuat::from_mat3(&DMat3::from_cols(east, up, -north)) * DQuat::from_rotation_y(-d.heading.to_radians());
+        let (up, turn) = frame(d);
         let node = |name: &str| d.nodes.iter().position(|n| n.0 == name).ok_or(format!("no node {name}"));
         let tunnels: Vec<Vec<usize>> = d.tunnels.iter().map(|t| t.iter().map(|n| node(n)).collect()).collect::<Result<_, _>>()?;
         let mouths: Vec<usize> = d.mouths.iter().map(|n| node(n)).collect::<Result<_, _>>()?;
@@ -323,7 +382,9 @@ impl Cave {
             let across = DVec3::new(tilt * 0.8, 1.0, 0.5 - tilt).normalize();
             cave.lampstones.push(Lampstone { at, out: cave.normal(at), reach: *reach, across });
         }
-        cave.line = cave.hang_line();
+        if d.kind != CaveKind::Mine {
+            cave.line = cave.hang_line();
+        }
         cave_mesh::join(world, &mut cave)?;
         Ok(cave)
     }
@@ -402,19 +463,30 @@ impl Cave {
                 0.13 * n(s(0.22), 5),
                 0.9 * drips(p, 1.9, 0.6, self.seed + 9),
             ),
+            CaveKind::Mine => {
+                // Blasted: flat breaks of a metre or two with smaller ones on them. The floor was levelled for the rails.
+                let fold = |v: f64| (v * 2.0).abs().min(1.0);
+                (
+                    DVec2::ZERO,
+                    0.5 * fold(n(s(0.33), 2)) - 0.12 + 0.18 * fold(n(s(0.95), 3)),
+                    0.012 * n(s(0.8), 5),
+                    0.0,
+                )
+            }
         };
         // Quieter near a mouth, so that it opens as one clean hole.
         let calm = self.mouths.iter().map(|m| smoothstep(5.0, 14.0, m.at.distance(p))).fold(1.0, f64::min);
         let (wall, floor, hang) = (wall * lerp(0.35, 1.0, calm), floor * lerp(0.3, 1.0, calm), hang * calm);
         let q = DVec3::new(p.x + lean.x, p.y, p.z + lean.y);
+        let levels = if self.kind == CaveKind::Mine { Levels::near(part, q) } else { Levels::default() };
         part.iter().fold(FAR, |all, t| {
-            let one = t.iter().fold(FAR, |d, w| d.min(self.section(w, q, wall, floor, hang, d)));
+            let one = t.iter().fold(FAR, |d, w| d.min(self.section(w, q, &levels, (wall, floor, hang), d)));
             smooth_min(all, one, 0.5)
         })
     }
 
     /// The field of one stretch of tunnel. Gives up early when it cannot beat `best`.
-    fn section(&self, w: &[Stop; 2], p: DVec3, wall: f64, floor: f64, hang: f64, best: f64) -> f64 {
+    fn section(&self, w: &[Stop; 2], p: DVec3, levels: &Levels, (wall, floor, hang): (f64, f64, f64), best: f64) -> f64 {
         let (a, b) = (&w[0], &w[1]);
         let along = DVec2::new(b.at.x - a.at.x, b.at.z - a.at.z);
         let from = DVec2::new(p.x - a.at.x, p.z - a.at.z);
@@ -424,16 +496,19 @@ impl Cave {
         if r - half - 2.0 > best {
             return FAR;
         }
-        let y = p.y - lerp(a.at.y, b.at.y, t);
+        let y = p.y - if self.kind == CaveKind::Mine { levels.at(level(w, p)) } else { lerp(a.at.y, b.at.y, t) };
         let shape = match self.kind {
             CaveKind::Sandstone => ellipse(r, y - 0.42 * height, half, 0.58 * height),
             CaveKind::Flooded => ellipse(r, y - 0.36 * height, half, 0.64 * height),
             CaveKind::Ice => smooth_max(r - half * (1.0 - 0.8 * (y / height).clamp(0.0, 1.0)), y - height, 0.4),
             // A flattened arch over a channel, with a bench left on each side.
             CaveKind::Lava => smooth_max(ellipse(r, y, half, height), smooth_min(r - 0.68 * half, 0.1 * height - y, 0.4), 0.3),
+            // Upright walls under a low arch.
+            CaveKind::Mine => smooth_max(r - half, y - height * (1.0 - 0.2 * (r / half).min(1.2).powi(2)), 1.0),
         };
         let roof = hang * smoothstep(0.55, 0.85, y / height);
-        smooth_max(shape + wall + roof, floor - y, 0.5)
+        // The foot of a cut wall is close to square, so that things can stand against it.
+        smooth_max(shape + wall + roof, floor - y, if self.kind == CaveKind::Mine { 0.2 } else { 0.5 })
     }
 
     /// Unit direction into the open at a wall.

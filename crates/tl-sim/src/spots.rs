@@ -64,6 +64,7 @@ const TERN: f64 = 10.0;
 
 const RING: &str = "Corrin Ring";
 const VANTRY: &str = "Vantry";
+const MINE: &str = "Hale mine";
 const FLYING: &str = "In flight";
 
 fn spot(id: impl Into<String>, name: impl Into<String>, group: &'static str) -> Spot {
@@ -96,6 +97,11 @@ pub fn spots(world: &World) -> Vec<Spot> {
         find("vantry"),
         VANTRY,
         &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("npc_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
+    );
+    inside(
+        find("hale_prison"),
+        MINE,
+        &[("arrive_1", "The gate"), ("post_hall_1", "Hall and weigh gate"), ("ore_1", "Digging face of block A"), ("mend_1", "Pump room"), ("post_lift_1", "The lift"), ("watch_g1", "Great chamber"), ("watch_g2", "Old workings"), ("vent_1", "First air shaft"), ("vent_2", "Second air shaft"), ("vent_3", "Third air shaft")],
     );
     inside(find("gorge_camp"), VANTRY, &[("arrive_1", "The robbers' gorge")]);
     inside(find("firing_range"), VANTRY, &[("arrive_1", "Firing range")]);
@@ -200,7 +206,7 @@ pub fn ways_in() -> Vec<Pose> {
 }
 
 fn for_people(spawn: &str) -> bool {
-    !["ship_", "pad_", "crate", "npc_", "queue", "hangar_origin", "rim_floor"].iter().any(|p| spawn.starts_with(p))
+    !["ship_", "pad_", "crate", "npc_", "watch_", "post_", "queue", "hangar_origin", "rim_floor"].iter().any(|p| spawn.starts_with(p))
 }
 
 /// Standing at a builder's mark, or in front of something to use and facing it.
