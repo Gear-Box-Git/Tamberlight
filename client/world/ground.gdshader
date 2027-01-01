@@ -45,10 +45,12 @@ vec4 around(vec3 p, vec3 w, float size) {
 
 // A picture of the ground: brightness, height, and slope along its x and y. Up close at its own size of
 // 2 m, and four times that further off and across, so that the repeat does not show.
-vec4 close_up(sampler2D picture, vec2 at, float small, float large) {
+// `other` is how far the large picture gives way to one of another size, or a wall shows its marks as a grid.
+vec4 close_up(sampler2D picture, vec2 at, float small, float large, float other) {
 	vec4 a = texture(picture, at / 2.0) - vec4(0.5, 0.5, 0.502, 0.502);
-	vec4 b = texture(picture, at.yx / 8.0 + 0.37).rgab - vec4(0.5, 0.5, 0.502, 0.502);
-	return a * small + b * large;
+	vec4 b = texture(picture, at.yx / 7.3 + 0.37).rgab - vec4(0.5, 0.5, 0.502, 0.502);
+	vec4 c = texture(picture, at.yx / 11.9 + 0.71).rgab - vec4(0.5, 0.5, 0.502, 0.502);
+	return a * small + mix(b, c, other) * large;
 }
 
 float dice(vec3 p) {
@@ -111,7 +113,10 @@ void fragment() {
 	vec4 wide = mix(around(place.xyz, w, 256.0), level, smoothstep(2500.0, 12000.0, far));
 	vec4 near = around(place.xyz, w, 16.0);
 	float small = 1.0 - 0.9 * smoothstep(10.0, 45.0, far);
-	float large = mix(0.3, 1.0, smoothstep(8.0, 30.0, far)) * (1.0 - smoothstep(60.0, 260.0, far));
+	// The same pictures at four times the size, for further off. Close by, their cracks would lie over the small ones as blurred
+	// pale lines. Stronger in some places than in others, or a wall would show them as a grid.
+	float large = smoothstep(7.0, 30.0, far) * (1.0 - smoothstep(60.0, 260.0, far)) * mix(0.25, 1.35, smoothstep(0.34, 0.64, near.r));
+	float other = smoothstep(0.40, 0.60, texture(noise, place.xz / 41.0 + place.y / 29.0).r);
 
 	// Level directions, the same all over a hillside.
 	vec3 top = normalize(body_up);
@@ -191,30 +196,30 @@ void fragment() {
 		side_w /= side_w.x + side_w.y + side_w.z;
 		vec4 c = vec4(0.0);
 		if (side_w.x > 0.02) {
-			vec4 t = close_up(rock_close, vec2(flat_at.y, place.w), small, large) * side_w.x;
+			vec4 t = close_up(rock_close, vec2(flat_at.y, place.w), small, large, other) * side_w.x;
 			c += t;
 			stone_slope += north * t.b + top * t.a;
 		}
 		if (side_w.y > 0.02) {
-			vec4 t = close_up(rock_close, vec2(flat_at.x, place.w), small, large) * side_w.y;
+			vec4 t = close_up(rock_close, vec2(flat_at.x, place.w), small, large, other) * side_w.y;
 			c += t;
 			stone_slope += east * t.b + top * t.a;
 		}
 		if (side_w.z > 0.02) {
-			vec4 t = close_up(rock_close, flat_at.xy, small, large) * side_w.z;
+			vec4 t = close_up(rock_close, flat_at.xy, small, large, other) * side_w.z;
 			c += t;
 			stone_slope += east * t.b + north * t.a;
 		}
 		layers *= 1.0 + 1.8 * c.r;
 	}
-	vec4 soft = close_up(loose_close, flat_at.xy, small, large);
+	vec4 soft = close_up(loose_close, flat_at.xy, small, large, other);
 	// From above, steep snow and sand would be drawn out into streaks: there they are painted from the side too.
 	vec3 soft_slope = vec3(0.0);
 	float tilted = rock < 0.99 && close_fade > 0.0 ? smoothstep(0.96, 0.80, abs(dot(n, top))) : 0.0;
 	if (tilted > 0.0) {
 		float by_east = smoothstep(0.35, 0.65, abs(dot(n, east)) / (abs(dot(n, east)) + abs(dot(n, north)) + 0.0001));
-		vec4 a = close_up(loose_close, vec2(flat_at.y, place.w), small, large) * by_east * tilted;
-		vec4 b = close_up(loose_close, vec2(flat_at.x, place.w), small, large) * (1.0 - by_east) * tilted;
+		vec4 a = close_up(loose_close, vec2(flat_at.y, place.w), small, large, other) * by_east * tilted;
+		vec4 b = close_up(loose_close, vec2(flat_at.x, place.w), small, large, other) * (1.0 - by_east) * tilted;
 		soft_slope = north * a.b + east * b.b + top * (a.a + b.a);
 		soft = soft * (1.0 - tilted) + vec4(a.rg + b.rg, 0.0, 0.0);
 	}
