@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{ship::PilotInput, EntityId, FrameId, Tick, TICK_DT, TICK_HZ};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::AllDoors;
-use tl_systems::{bots::Crew, guns, spec::Mount, Damage, Event, Hit, Outside, Status, Systems, SystemsSpec};
+use tl_systems::{bots::Crew, guns, spec::Mount, Damage, Event, Hit, HullJob, Outside, Status, Systems, SystemsSpec};
 use tl_world::World;
 
 /// Two ships further apart than this cannot meet within a tick, metres.
@@ -197,12 +197,13 @@ impl Hull {
             down: false,
             worth: 1.0,
             marks: Vec::new(),
-            shown: Look { hull: 100, marks: Vec::new(), bare: 0 },
+            shown: Look { hull: 100, marks: Vec::new(), bare: 0, mend: 0 },
         }
     }
     fn look(&self) -> Look {
         let bare = self.sys.plates.iter().take(64).enumerate().filter(|(_, hp)| **hp <= 0.0).fold(0, |all, (i, _)| all | 1 << i);
-        Look { hull: (self.sys.hull / self.spec.hull * 100.0).clamp(0.0, 100.0).ceil() as u8, marks: self.marks.clone(), bare }
+        let mend = HullJob::ALL.iter().enumerate().filter(|(_, o)| o.needed(&self.sys)).fold(0, |all, (i, _)| all | 1 << i);
+        Look { hull: (self.sys.hull / self.spec.hull * 100.0).clamp(0.0, 100.0).ceil() as u8, marks: self.marks.clone(), bare, mend }
     }
     /// Leaves a mark where something got through, or makes one that is there already bigger.
     fn scorch(&mut self, at: DVec3, damage: f64) {
@@ -555,7 +556,7 @@ impl Combat {
         if self.tick.0.is_multiple_of(SECOND) {
             for (id, h) in &mut self.ships {
                 let now = h.look();
-                if now.marks != h.shown.marks || now.bare != h.shown.bare || now.hull.abs_diff(h.shown.hull) >= 4 || (now.hull == 100) != (h.shown.hull == 100) {
+                if now.marks != h.shown.marks || now.bare != h.shown.bare || now.mend != h.shown.mend || now.hull.abs_diff(h.shown.hull) >= 4 || (now.hull == 100) != (h.shown.hull == 100) {
                     h.shown = now.clone();
                     self.out.push((To::Seers(*id), Tell::Look { ship: *id, look: now }));
                 }

@@ -2,6 +2,7 @@
 (
     name: "Crew Stoat",
     half: (6.0, 2.6, 12.0),
+    flaps: Some(((4.57, -0.19, 8.54), (1.68, 0.23, 1.46))), // the right one: middle and half size
     hull: 1010.0,
     structure: 560.0,
     // Columns: guns, shield, engines, long drive, air, cooling.

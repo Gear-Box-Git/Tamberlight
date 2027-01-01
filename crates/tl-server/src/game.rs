@@ -64,6 +64,8 @@ use tl_world::{body, Environment, World};
 mod boarding;
 #[path = "airlock.rs"]
 mod airlock;
+#[path = "hull_work.rs"]
+mod hull_work;
 #[path = "rescue.rs"]
 mod rescue;
 /// Animals among the people. The animals themselves are in `animals.rs`.
@@ -209,6 +211,7 @@ pub struct Game<S> {
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
     prizes: boarding::Prizes,
+    menders: hull_work::Menders,
 }
 
 struct Person {
@@ -617,6 +620,7 @@ impl<S: Storage> Game<S> {
             backs: Default::default(),
             fleet: None,
             prizes: Default::default(),
+            menders: Default::default(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -1397,7 +1401,10 @@ impl<S: Storage> Game<S> {
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
             Action::Interact { target, point } if point.starts_with("ladder_") => self.take_ladder(who, target, &point),
             Action::Interact { target, point } if self.ships.contains_key(&target) => {
-                self.use_ship_door(who, target, &point)
+                match tl_systems::HullJob::named(&point) {
+                    Some(what) => self.mend_outside(who, target, what),
+                    None => self.use_ship_door(who, target, &point),
+                }
             }
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
@@ -2345,6 +2352,7 @@ impl<S: Storage> Game<S> {
             self.watch_ship(id);
         }
         self.step_combat();
+        self.step_menders();
         self.let_out();
         if tick.0.is_multiple_of(5) {
             self.clear_landings();

@@ -70,6 +70,7 @@ func _process(dt: float) -> void:
 	state = ui.state.combat if ui.state.connected else {}
 	_origin = Game.true_place(Vector3.ZERO)
 	clamps.step(dt) # also for people outside, who have no reports
+	_put_scars()
 	if state.is_empty():
 		return
 	for id: int in entities.ships.keys() + missiles.keys():
@@ -81,7 +82,6 @@ func _process(dt: float) -> void:
 		_trail(id, dt)
 	_turn_turrets()
 	_show_up()
-	_put_scars()
 	_wrecks(dt)
 	_rooms(dt)
 	_alarm(dt)
@@ -379,6 +379,28 @@ func _buttons() -> void:
 		Game.ship_order({"type": "Order", "value": {"type": "Preset", "value": "Work" if state.get("preset") == "Fight" else "Fight"}})
 	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})
+
+
+## Jammed flaps and lost heat tiles within reach of somebody outside, for the prompts.
+func outside_work(feet: Vector3) -> Array:
+	var out := []
+	for id: int in _looks:
+		if not entities.ships.has(id) or _looks[id].get("mend", []).is_empty() or entities.ships[id].is_aboard():
+			continue
+		var ship: Transform3D = entities.ships[id].global_transform
+		var up := ship.basis.y.normalized()
+		var at := ship.affine_inverse() * (feet + up * 0.9) # the middle of the body, as the server has it
+		for m: Dictionary in _looks[id]["mend"]:
+			var near := at.clamp(m["at"] - m["half"], m["at"] + m["half"])
+			if at.distance_to(near) > m["reach"]:
+				continue
+			var words: String = m["text"]
+			var done: float = entities.locks.get("%d/%s" % [id, m["point"]], [0.0, 0.0])[0]
+			if done > 0.0: words = "Stay by it, %d%% done" % roundi(done * 100.0)
+			var there := ship * near
+			out.append({"at": there - up * (there - feet).dot(up), "reach": m["reach"] + 0.5, "text": words,
+				"action": {"type": "Interact", "target": id, "point": m["point"]}, "why": {"NoSpace": "There are no patches left aboard.", "Gone": "That is done already."}})
+	return out
 
 
 ## Whether the marked ship is one to shoot at.

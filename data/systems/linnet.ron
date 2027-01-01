@@ -3,6 +3,7 @@
 (
     name: "Linnet",
     half: (7.5, 1.65, 7.5),
+    flaps: Some(((4.47, -0.4, 4.69), (2.17, 0.24, 0.81))), // the right one: middle and half size
     hull: 240.0,
     structure: 190.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -24,14 +25,14 @@
     doors: [(0, 1)],
     passages: [(1, 2)],
     bays: [
-        (part: Reactor, room: 0, at: (0.66, 0.22, 2.4), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
-        (part: Cooler, room: 0, at: (-0.66, 0.22, 2.4), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
-        (part: Shield, room: 0, at: (0.57, 0.22, 2.98), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
-        (part: LongDrive, room: 0, at: (-0.57, 0.22, 2.98), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
+        (part: Reactor, room: 0, at: (0.66, 0.22, 2.35), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
+        (part: Cooler, room: 0, at: (-0.66, 0.22, 2.35), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
+        (part: Shield, room: 0, at: (0.59, 0.22, 2.9), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
+        (part: LongDrive, room: 0, at: (-0.59, 0.22, 2.9), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
         (part: AirPlant, room: 1, at: (-0.71, 0.22, -2.08), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
         (part: Scanner, room: 2, at: (0.59, 0.22, -2.98), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
-        (part: Engines, room: 0, at: (0.45, 0.22, 3.54), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
-        (part: Tanks, room: 0, at: (-0.45, 0.22, 3.54), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
+        (part: Engines, room: 0, at: (0.57, 0.22, 3.54), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
+        (part: Tanks, room: 0, at: (-0.57, 0.22, 3.54), size: 1, fitted: (maker: Calloway, grade: C, size: 1)),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -7.5), hp: 30.0, stops: 0.19, mass: 24.0, drag: 1.9),

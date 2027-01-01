@@ -211,6 +211,26 @@ func test_holes_and_patches_stay_where_they_were() -> void:
 	ship.free()
 
 
+## What somebody under the wing of a hurt ship is offered.
+func test_a_jammed_flap_is_offered_outside() -> void:
+	var all: Node3D = load("res://boot/entities.gd").new()
+	tree.root.add_child(all)
+	all.set_process(false)
+	var tern := ShipModel.create("tern")
+	all.add_child(tern)
+	all.ships[4] = tern
+	var root := CombatRoot.new(null, all)
+	root._looks[4] = {"marks": [], "mend": [{"point": "mend_flap_right", "at": Vector3(7.75, -2.28, 13.91), "half": Vector3(2.73, 0.25, 0.99), "reach": 1.9, "text": "Free the jammed flap"}]}
+	same(root.outside_work(Vector3(-7.7, -4, 14)), [], "the other wing")
+	var got := root.outside_work(Vector3(7.7, -4, 14))
+	check(got.size() == 1 and got[0]["text"] == "Free the jammed flap" and got[0]["at"].distance_to(Vector3(7.7, -4, 14)) < 0.1, "%s" % [got])
+	same(got[0]["action"], {"type": "Interact", "target": 4, "point": "mend_flap_right"}, "what it asks")
+	all.locks["4/mend_flap_right"] = [0.5, 0.0]
+	check("50%" in root.outside_work(Vector3(7.7, -4, 14))[0]["text"], "how far it is")
+	root.free()
+	all.free()
+
+
 func test_parts_that_need_work_are_marked() -> void:
 	var world := Node3D.new()
 	tree.root.size = Vector2i(UiStyle.REF)

@@ -95,6 +95,8 @@ pub struct Look {
     pub marks: Vec<Mark>,
     /// Armour plates that are gone, a bit for each in the order of her layout.
     pub bare: u64,
+    /// Work for somebody outside: a bit for each of `tl_systems::HullJob::ALL`.
+    pub mend: u8,
 }
 
 /// A scorched place on the outside.

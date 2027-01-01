@@ -2,6 +2,7 @@
 (
     name: "Stoat",
     half: (4.5, 1.8, 8.5),
+    flaps: Some(((3.24, -0.13, 6.05), (1.19, 0.17, 1.03))), // the right one: middle and half size
     hull: 700.0,
     structure: 320.0,
     // Columns: guns, shield, engines, long drive, air, cooling.

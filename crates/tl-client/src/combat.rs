@@ -12,7 +12,7 @@ use tl_systems::{ShieldNow, ShieldOut,
     guns::{stats, Catalogue, GunStats},
     parts::Consumer,
     spec::{Hardpoint, Mount, Plate, Preset},
-    Damage, Job, PartKind, Person, Role, Status, Systems, SystemsSpec,
+    Damage, HullJob, Job, PartKind, Person, Role, Status, Systems, SystemsSpec,
 };
 
 /// Most ticks the server will wind back for a shot. The same as in `tl-net`.
@@ -180,7 +180,12 @@ impl Combat {
         };
         let marks: Vec<_> = l.marks.iter().map(mark).collect();
         let bare = spec.plates.iter().enumerate().filter(|(i, _)| l.bare >> i & 1 == 1).map(|(_, p)| bare_place(p, spec));
-        Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks, "bare": bare.collect::<Vec<_>>() }))
+        let mend = HullJob::ALL.into_iter().enumerate().filter(|(i, _)| l.mend >> i & 1 == 1).filter_map(|(_, o)| {
+            let (at, half, reach) = o.place(spec)?;
+            let text = if o == HullJob::LayTiles { "Lay new heat tiles" } else { "Free the jammed flap" };
+            Some(json!({ "point": o.name(), "at": vec3(at), "half": vec3(half), "reach": reach, "text": text }))
+        });
+        Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks, "bare": bare.collect::<Vec<_>>(), "mend": mend.collect::<Vec<_>>() }))
     }
 
     fn spec(&self, ship: EntityId) -> Option<&SystemsSpec> {
@@ -685,10 +690,13 @@ mod tests {
     fn sys_009_a_lost_plate_is_shown_where_it_was() {
         let (mut c, _) = scene(0, DVec3::NEG_Z * 900.0);
         let spec = SystemsSpec::named("stray").unwrap();
-        let look = Look { hull: 80, marks: vec![], bare: 0b101 };
+        let look = Look { hull: 80, marks: vec![], bare: 0b101, mend: 0b110 };
         let news = c.hear(&ToClient::Combat(encode(&Tell::Look { ship: RAIDER, look })));
         let bare = news[0]["bare"].as_array().unwrap();
         assert_eq!(bare.len(), 2);
+        // The Stray has no flaps, so only her tiles can want work.
+        let mend = news[0]["mend"].as_array().unwrap();
+        assert_eq!(mend.iter().map(|m| m["point"].as_str().unwrap()).collect::<Vec<_>>(), ["mend_tiles"]);
         assert_eq!((&bare[0]["at"], &bare[1]["at"]), (&vec3(spec.plates[0].at), &vec3(spec.plates[2].at)));
         for model in ["fry", "tern", "commons", "patience"] {
             let spec = SystemsSpec::named(model).unwrap();
