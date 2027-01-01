@@ -10,7 +10,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from shipkit import mesh, Mesh, T, chain, detail, fine, fittings as F, parts as K, rooms, rot
-from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
+from shipkit.mats import BLACK, COPPER, DARK, MIRROR, STEEL, pal
 from shipkit.ship import Part
 from .volt import BRONZE, COMP, EDGE, INK, LINE, LINEP, ORANGE, PALE, RED, REDP, TITAN, P, bolts, collar, grip, mix, pipe, sides, sliced, spare
 
@@ -1631,7 +1631,7 @@ def toilet(mat=pal("#D8D5CE", .3), lid=HARD):
 
 def mirror(w=.40, h=.55):
     """Polished metal mirror in a frame with a lamp over it, in the wall frame, middle on the origin."""
-    m = P.slab(P.rounded(w, h, .04, 6), 0, .008, pal("#B4BCC0", .12, .5)).join(P.ring(P.rounded(w+.03, h+.03, .055, 6), P.rounded(w-.006, h-.006, .037, 6), 0, .014, TITAN))
+    m = P.slab(P.rounded(w, h, .04, 6), 0, .008, MIRROR).join(P.ring(P.rounded(w+.03, h+.03, .055, 6), P.rounded(w-.006, h-.006, .037, 6), 0, .014, TITAN))
     m.join(P.box(w*.8, .035, .05, TITAN, .006, (0, h/2+.030, .025))).join(P.box(w*.75, .010, .030, "light", .003, (0, h/2+.011, .033)))
     return m
 

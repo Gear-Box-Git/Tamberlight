@@ -3,7 +3,7 @@ import math
 import numpy as np
 from shipkit import Mesh, T, chain, fine, fittings as F, rot
 from shipkit.print import printed, _sheet
-from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREY, RED, STEEL, YELLOW, pal
+from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREY, MIRROR, RED, STEEL, YELLOW, pal
 from stray import patchwork as W
 from stray.patchwork import P
 from .plan import *
@@ -418,7 +418,7 @@ def basins(w, n):
     for s in (-1, 1):
         m.join(P.box(.02, .50, .22, "bare", 0, (s*(w/2+.005), -.25, .81)))
         m.join(P.slab([(0, .42), (0, .72), (-.40, .71)], -.02, .02, STEEL).moved(np.array([[0, 0, 1, s*(w/2-.4)], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
-    m.join(P.box(w+.06, .02, .74, OAK, .006, (0, -.010, 1.62))).join(P.box(w-.04, .006, .64, "bare", 0, (0, -.023, 1.62)))
+    m.join(P.box(w+.06, .02, .74, OAK, .006, (0, -.010, 1.62))).join(P.box(w-.04, .006, .64, MIRROR, 0, (0, -.023, 1.62)))
     m.join(P.box(w, .11, .02, OAK, .004, (0, -.065, 1.19)))
     for k in range(n):
         x = -w/2+w*(k+.5)/n
