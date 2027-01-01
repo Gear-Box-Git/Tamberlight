@@ -77,7 +77,8 @@ A third argument to the capture sets text size, such as `2.0`.
 
 - No on-screen keyboard, so typing a name or address needs a keyboard.
 - Voice shows who is talking; carrying the sound itself is not built.
-- The wrist device has no News page to show: there is no news yet. Friends, Law and Gear are left out of its tabs while the server has them switched off.
+- News on the wrist device lists the events that are on (`UiState.news`, from `crates/tl-client/src/events.rs`). Their announcements are only written, not spoken.
+- Friends, Law and Gear are left out of the wrist device's tabs while the server has them switched off.
 - The map has no zoom to a landing pad, and the job board cannot post or share jobs.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
 
