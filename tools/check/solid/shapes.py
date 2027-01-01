@@ -121,6 +121,11 @@ def place(name, folder=PLACES):
             turn, at = about_y(p["yaw"] + p["turn"] * o), np.array(p["origin"]) + np.array(p["travel"]) * o
         for stuff, tris in parts:
             out.add(f"{n}/{stuff}", tris @ turn.T + at)
+    if "ship" in d:                      # a wreck, drawn by the ship's own model
+        model = d["ship"]["model"]
+        for stem in ("in", "out_lod0"):
+            for n, stuff, tris in ship_model(ship_file(model), SHIPS / model / f"{model}_{stem}.glb", lambda g: float(g in d["ship"]["open"] or is_open.get(g, 0.0))):
+                out.add(f"{n}/{stuff}", tris)
     rows = []
     for i, c in enumerate(d["colliders"]):
         at, rot = np.array(c["at"], float), quat(c["rot"])

@@ -580,6 +580,9 @@ impl Combat {
             let open = self.in_the_open(world, &p.pose);
             let busy = self.ships.values().any(|h| h.raider() && h.track.now().is_some_and(|n| apart(world, &p.pose, &n.pose, self.tick) < LOST));
             let busy = busy || self.spoken_for(world, &p.pose);
+            if self.raiders.lanterns.is_warming(id) {
+                continue; // `drawn` says how often they come to that
+            }
             let waited = self.raiders.loitering.entry(id).or_default();
             if !open || busy {
                 *waited = 0.0;
