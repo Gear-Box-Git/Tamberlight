@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying", "look"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 

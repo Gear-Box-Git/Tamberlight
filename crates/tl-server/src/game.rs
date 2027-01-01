@@ -1303,11 +1303,11 @@ impl<S: Storage> Game<S> {
         self.send(who, ToClient::Welcome { you, tick: self.tick, previews: self.previews.clone() });
         self.sight = self.list();
         self.look_around(who);
-        self.send_wardrobe(who, None);
         self.send_screen(who);
         if self.deals.is_some() {
             self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
         }
+        self.send_wardrobe(who, None);
         if let Some(m) = &self.making {
             for news in m.hello(who, self.tick) {
                 self.send(who, ToClient::Event(GameEvent::Make(news)));
@@ -1539,12 +1539,12 @@ impl<S: Storage> Game<S> {
                 self.job_call(who).and_then(|()| self.lend(who, model, fly))
             }
             Action::Test(ask) => self.test_ask(who, ctx, ask),
+            Action::Look(look) => self.change_look(who, tx, look),
+            Action::Clothes(ask) => self.clothes_ask(who, tx, ask),
             Action::Make(ask) => self.make(who, ctx, ask),
             Action::Social(ask) => self.social(who, tx, ask),
             Action::Story(ask) => self.story(who, ctx, ask),
             Action::Greet(whom) => self.greet(who, whom),
-            Action::Look(look) => self.change_look(who, tx, look),
-            Action::Clothes(ask) => self.clothes_ask(who, tx, ask),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),

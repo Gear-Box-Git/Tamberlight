@@ -116,6 +116,10 @@ pub enum Action {
     Test(TestAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
     Combat(Vec<u8>),
+    /// How this player looks from now on. Answered with [`GameEvent::Look`].
+    Look(Look),
+    /// Everyday clothes: buying and wearing them.
+    Clothes(ClothesAction),
     /// Workshops and bases.
     Make(MakeAsk),
     /// Friends, parties and companies.
@@ -123,10 +127,6 @@ pub enum Action {
     Story(StoryAsk),
     /// Stop one of the residents near you for a word, by their number in [`LocalNews::Here`].
     Greet(u32),
-    /// How this player looks from now on. Answered with [`GameEvent::Look`].
-    Look(Look),
-    /// Everyday clothes: buying and wearing them.
-    Clothes(ClothesAction),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -297,6 +297,13 @@ pub enum GameEvent {
     Make(MakeNews),
     /// A base looks different now. Doors that are still there stay as they were.
     BaseChanged { id: EntityId, modules: Vec<ModuleLook> },
+    /// Someone in sight, or this player themselves, has changed how they look.
+    Look { who: EntityId, look: Look },
+    /// Someone in sight, or this player themselves, has changed their everyday clothes.
+    Clothes { who: EntityId, outfit: Outfit },
+    /// To the owner only: every piece of clothing they own, and what the counter they are at sells. Nothing is
+    /// for sale in the one sent on joining.
+    Wardrobe { owned: Vec<String>, rows: Vec<ClothesRow> },
     /// A seam of ore in the wall of a built place: `point` is its name there.
     Seam { target: EntityId, point: String, state: SeamState },
     Social(SocialNews),
@@ -312,13 +319,6 @@ pub enum GameEvent {
     /// are on foot.
     OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
-    /// Someone in sight, or this player themselves, has changed how they look.
-    Look { who: EntityId, look: Look },
-    /// Someone in sight, or this player themselves, has changed their everyday clothes.
-    Clothes { who: EntityId, outfit: Outfit },
-    /// To the owner only: every piece of clothing they own, and what the counter they are at sells. Nothing is
-    /// for sale in the one sent on joining.
-    Wardrobe { owned: Vec<String>, rows: Vec<ClothesRow> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
