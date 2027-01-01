@@ -13,7 +13,10 @@ from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
 from ..kits.patchwork import BONE, CREAM, DOORS, GREY, ORANGE, PAINT, hand, leaf, paint
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
+from ..kits import props_burrow as pb
+from ..stackhouse import dressing as D
 
 SITE = dict(body=3, lat=-46.592, lon=-56.325, heading=180.0, radius=58.0, type="shelter")
 R, Z = 6.6, 13.0
@@ -21,7 +24,7 @@ LOFT = 2.5
 
 
 def build():
-    p = Place("keel_up", [pw.KIT, pw.GOODS, pl.KIT, STATION])
+    p = Place("keel_up", [pw.KIT, pw.GOODS, pl.KIT, STATION, SCREENS])
     snow = {k: lie(p, ICE)[k] for k in ("mat", "color")}
     ground = Mesh()
     pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], over=lie(p, ICE), lap=0, **snow)
@@ -140,7 +143,8 @@ def build():
     p.put("pr_locker", (-3.6, 0, -12.63), 0)
     p.put("pr_locker", (3.4, 0, -12.63), 0, tint=ORANGE)
     p.own_mesh("lamps", sv.lamp_string(sv.lamp_string(Mesh(), (0, 3.75, -9.49), (0, 3.75, 1.02), 0.6, 0.7, 3, ((0, 0, 1), None)), (0, 3.75, 1.38), (0, 3.55, 9.26), 0.45, 0.7, 4, (None, (0, 0, -1))), far=60)
-    p.put("pr_terminal", (2.6, 0, -7.2), -90)
+    porch(p)
+    p.put("pr_terminal_radio", (2.6, 0, -7.2), -90)
     p.point("term_rescue", "terminal", (1.7, 0, -7.2), 1.6, label="Distress radio")
     for i in range(2):
         p.point(f"seat_{i + 1}", "seat", (1.2 - 2.4 * i, 0, -4.4), 1.3)
@@ -171,3 +175,40 @@ def build():
     p.view("hall", (1.3, 1.7, -8.6), (-0.5, 2.5, 4), 86)
     p.view("loft", (-3.6, LOFT + 1.7, 6.6), (1.5, 2.6, -4), 84)
     return p
+
+
+def porch(p):
+    """What comes off before the warm door opens: coats, boots, shovels, and a lamp to take out with you."""
+    m = Mesh()
+
+    def pegs(things, width=1.9):
+        def draw(w):
+            for x, t in zip(D.hooks(w, 0, width, n=len(things)), things):
+                if t:
+                    t[0](w, x, *t[1:])
+        return draw
+
+    def bench(w):
+        for k in range(3):
+            w.box("timber", (1.9, 0.035, 0.1), (0, 0.44, 0.09 + 0.115 * k), bevel=0.006, color=0.85 + 0.08 * k)
+        for x in (-0.8, 0, 0.8):
+            w.box("timber", (0.05, 0.42, 0.3), (x, 0.21, 0.2), bevel=0.005, color=0.75)
+        for x, c in ((-0.55, "#3A2E26"), (-0.2, "#5B4A33"), (0.35, "#2F3A3C"), (0.6, "#6B3A2A")):
+            D.boots(w, x, c, 0.2)
+    face = -9.702
+    D.wall(m, -2.3, face, 180, pegs([(D.coat, "#B5602F"), (D.coat, "#4C5A70", 1.72, 0.84, 2), (D.cap, "#6B3A2A"), (D.coat, "#6F7F5C", 1.72, 0.66, 3)]))
+    D.wall(m, -2.3, face, 180, bench, solid=(1.9, 0.46, 0.38))
+    D.wall(m, 2.3, face, 180, pegs([(D.satchel,), None, (D.coat, "#8E3B2C", 1.72, 0.9, 2), (D.cap, "#33496A")]))
+    for x, c in ((1.75, "#2F3A3C"), (2.15, "#5B4A33")):
+        D.wall(m, x, face, 180, lambda w, c=c: D.boots(w, 0, c))
+    for x, a in ((3.0, 4), (3.3, -5)):  # snow shovels stood on their blades against the wall
+        s = Mesh()
+        pb.shovel(s, (0, 0, 0))
+        m.merge(s, (x, 0.765, face - 0.16), rz(a) @ rx(-7) @ np.column_stack([(0, -1, 0), (1, 0, 0), (0, 0, 1)]) @ rx(-90))
+    hand(m, "STAMP YOUR FEET", 0.17, (0, 2.5, face - 0.001), ry(180), color=ORANGE, seed=8)
+    for i in range(9):  # duckboards from door to door
+        m.box("timber_pale", (1.3, 0.022, 0.16), (0, 0.045, -12.0 + 0.25 * i), bevel=0.004, color=0.7 + 0.08 * (i % 3))
+    for x in (-0.5, 0.5):
+        m.box("timber", (0.06, 0.024, 2.2), (x, 0.023, -11.0), bevel=0, color=0.6)
+    pb.lantern(m, (-2.95, 0.457, face - 0.22), 30, "#8E2F22")
+    p.own_mesh("porch", m, far=45, indoors=True)

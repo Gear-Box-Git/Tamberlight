@@ -77,6 +77,8 @@ pub enum FightAction {
     Shift { on: bool },
     /// Stop someone as a marshal. The server looks for the cause itself.
     Stop { who: EntityId },
+    /// What to do about being stopped.
+    Answer { how: StopAnswer },
     /// In the Hale mine: dig, weigh, mend, cook, or try the way out, at a point there.
     Labour { target: EntityId, point: String },
     Favour { to: EntityId, seconds: u32 },
@@ -103,6 +105,43 @@ pub struct Lent {
     pub seed: i64,
     /// As in `MadeCard::quality`; 500 is what shops sell.
     pub quality: i64,
+}
+
+/// What someone does who has been stopped. Walking away is the same as `Run`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StopAnswer {
+    /// Pay the fine now and lose the goods.
+    Pay,
+    /// Show papers and keep calm.
+    Talk,
+    /// Say nothing and hope that the search finds nothing.
+    Hide,
+    Run,
+}
+
+/// Why the law looks at someone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StopWhy {
+    /// Wanted for a serious crime.
+    Wanted,
+    /// Has a sentence to serve or was reported a moment ago.
+    Report,
+    /// The scanner shows goods that are not theirs to have.
+    Goods,
+    Checkpoint,
+}
+
+/// How a stop ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StopEnd {
+    Waved,
+    /// Paid on the spot, goods gone, nothing on record.
+    Fined,
+    /// Goods gone, and smuggling on record.
+    Caught,
+    Ran,
+    /// Whoever stopped them has gone.
+    Off,
 }
 
 /// Where something is kept.
@@ -154,6 +193,10 @@ pub enum BuildFrom {
     /// A new one from the counter.
     New(String),
 }
+
+/// What injuries left on a face, each from 0 to 100: through the brow, across the cheek, on the lip. They are
+/// kept apart from the scars somebody chose in the creator, so that a clinic can take only these away.
+pub type Scars = [u8; 3];
 
 /// How someone looks to everyone near.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -418,6 +461,20 @@ pub struct CrimeCard {
     pub id: u64,
     /// As in `tl-law`, such as `Murder`.
     pub crime: String,
+    /// Where it was reported, and the fine for it.
+    pub area: String,
+    pub fine: i64,
+}
+
+/// Someone on the wanted list who is in the world now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WantedRow {
+    pub name: String,
+    pub bounty: i64,
+    /// Their latest crime, where it was reported and how long ago.
+    pub crime: String,
+    pub area: String,
+    pub minutes: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -453,8 +510,21 @@ pub enum FightEvent {
     Record(RecordCard),
     /// A shot that did no lasting harm hit someone it should not have.
     Warning,
-    /// A marshal has stopped the player.
-    Stopped { by: EntityId },
+    /// A guard or marshal has stopped the player, who has this long to answer. `fine` is what paying
+    /// on the spot costs.
+    Stopped { by: EntityId, why: StopWhy, seconds: f32, fine: i64 },
+    StopOver { how: StopEnd },
+    /// For a marshal on shift: why this person near them may be stopped, or `None` once they may not.
+    Suspect { who: EntityId, why: Option<StopWhy> },
+    /// For marshals on shift: a crime was reported here a moment ago.
+    Call { id: u64, crime: String, by: String, area: String, at: Pose, seconds: f32 },
+    /// The marshal got to where a call came from.
+    Answered { id: u64 },
+    /// For everyone with a badge: this area is in Lockdown, and shifts there pay double.
+    CalledUp { area: String },
+    WantedList(Vec<WantedRow>),
+    /// Time served, and brought to this place.
+    Freed { place: String },
     /// This crime against the player can be forgiven.
     Wronged { by: String, crime: u64 },
     /// The law where the player is now. `None` where there is none.
@@ -477,7 +547,7 @@ pub enum FightEvent {
     // About someone in sight.
     Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
     /// Each piece with how worn it is, in tenths.
-    Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint },
+    Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint, scars: Scars },
     /// Guns they carry and do not hold, with their parts.
     Slung { who: EntityId, guns: Vec<(String, Vec<String>)> },
     Fettle { who: EntityId, how: Fettle },

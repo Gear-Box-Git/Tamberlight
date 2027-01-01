@@ -82,6 +82,18 @@ fn every_other_world_refuses_all_of_it() {
     assert!(!game.take_jump());
 }
 
+/// "Contracts" in the test menu gave money, and then refused to post one before a first job was done.
+#[test]
+fn test_money_can_be_spent_on_other_players() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let settled = |g: &World_| g.jobs().player(ANN).unwrap().done.values().any(|n| *n > 0);
+    assert!(!settled(&game), "a new player still has a first job to do");
+    for _ in 0..2 {
+        ask(&mut game, TestAsk::Money { amount: 1_000 }).unwrap();
+        assert!(settled(&game));
+    }
+}
+
 /// All the ways to begin, one after another, without a new world.
 #[test]
 fn a_first_day_can_be_had_again_and_again() {
@@ -219,11 +231,11 @@ fn going_by_ship_takes_the_pilots_seat_and_going_on_foot_leaves_it() {
     game.request(ANN, TxId(1), Action::HailTower { station: body::VANTRY }).unwrap();
     assert!(told(&mut game).iter().any(|m| matches!(m, ToClient::Event(GameEvent::Tower { line: TowerLine::Cleared { pad: 1 }, .. }))));
 
-    go(&mut game, "vantry/npc_clinic", false);
+    go(&mut game, "vantry/term_clinic", false);
     assert!(told(&mut game).iter().any(|m| matches!(m, ToClient::Event(GameEvent::LeftSeat { .. }))));
     assert_eq!(me(&game).pose.frame, FrameId::Body(body::VANTRY));
     assert_eq!(ask(&mut game, TestAsk::Go { to: "nowhere".into(), ship: true }), Err(Refusal::Invalid));
-    assert_eq!(ask(&mut game, TestAsk::Go { to: "vantry/npc_clinic".into(), ship: true }), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut game, TestAsk::Go { to: "vantry/term_clinic".into(), ship: true }), Err(Refusal::Invalid));
 }
 
 #[test]
@@ -407,5 +419,23 @@ fn large_ships_towed_to_the_ring_keep_clear_of_each_other() {
         for (b, other) in &towed[..i] {
             assert!(now.pose.pos.distance(game.ship(*b).unwrap().1.pose.pos) >= long + other - 1.0);
         }
+    }
+}
+
+/// Testers look at places that are on no list: any spot on a moon, in a cave, or in the storm.
+#[test]
+fn any_spot_on_a_moon_can_be_typed_in() {
+    let mut game = open(&MemoryStorage::new(), true);
+    for (to, moon) in [("at/2/10/20", body::ORU), ("at/3/-40.5/170/0/90", body::SILL), ("at/4/89/-10", body::HALE), ("storm", body::ORU)] {
+        go(&mut game, to, false);
+        wait(&mut game, 1.0, None);
+        let at = me(&game).pose;
+        assert_eq!(at.frame, FrameId::Body(moon), "{to}");
+        let world = World::current();
+        let over = at.pos.length() - world.body(moon).unwrap().radius - world.surface(moon, at.pos.normalize()).unwrap().0;
+        assert!((-0.3..0.5).contains(&over), "{to}: {over} m over the ground");
+    }
+    for to in ["at", "at/2", "at/2/nan/0", "at/2/inf/0", "at/2.5/0/0", "at/-1/0/0", "at/999/0/0", "cave/999/0/0/0", "cave/0/1", "storm/1", "at/2/x/0"] {
+        assert!(ask(&mut game, TestAsk::Go { to: to.into(), ship: false }).is_err(), "{to}");
     }
 }

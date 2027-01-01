@@ -117,5 +117,49 @@ class Parts(unittest.TestCase):
                 self.assertAlmostEqual(m.v[k][0]/2, u[0])
 
 
+class LeaningWalls(unittest.TestCase):
+    def test_panels_lie_on_a_wall_that_copies_the_hull(self):
+        """The Meridian's bridge: panels set in from the side only sank into the wall where it leans over them."""
+        from arc_44 import fitout as R
+        from meridian.ship import HULL
+        for z in (.1, .9):
+            for x, y, h in R.on_wall(P.box(1.0, .9, .01, "x", 0, (0, 0, .005)), HULL, 65.5, z, False, .15, .004, True).v:
+                wall = [HULL.point(y+HULL.o, q, -.14) for q in np.linspace(0, 1, 721)]
+                wide = np.interp(h, *zip(*sorted((p[2], p[0]) for p in wall if p[0] > 1)))
+                self.assertLess(x, wide-.002, f"at {h:.2f} m")
+
+
+class Mirrors(unittest.TestCase):
+    def test_a_mirror_is_all_metal(self):
+        """With a quarter of metal it was grey paint, and showed nothing of the room."""
+        from arc_44 import fitout
+        from linnet import furnish
+        from shipkit.mats import MIRROR
+        from stoat import furniture
+        for mat in (MIRROR, furnish.MIRROR):
+            rough, metal = mat.split(":")[2:]
+            self.assertEqual(float(metal), 1)
+            self.assertLess(float(rough), .1)
+        for made in (fitout.mirror(), furniture.mirror()):
+            self.assertIn(MIRROR, str(vars(made)))
+
+    def test_a_mirror_stands_up_straight_on_a_leaning_wall(self):
+        """Laid flat on the hull it showed the floor."""
+        import math
+        import numpy as np
+        from shipkit import chain, prims as P, rot
+        from arc_44 import fitout
+        for lean in (0, 11, 33):
+            wall = chain(fitout.panel_frame((-5.5, 2, 1), (1, 0, 0)), rot("x", lean))
+            self.assertLessEqual(wall[2, 2], 1e-9)                   # it leans in
+            m = P.upright(P.box(.4, .5, .01, "glass", 0, (0, 0, .005)), wall, .43, .53, .30, "wood")
+            on = lambda mat: np.array([m.v[q] for f in m.f if f[1] == mat for q in f[0]])
+            self.assertLess(np.ptp(on("glass")[:, 0]), .011)
+            self.assertAlmostEqual(np.ptp(on("glass")[:, 2]), .5)
+            out = (on("wood")-wall[:3, 3]) @ wall[:3, 2]                # how far each corner stands out of the wall
+            self.assertLess(out.min(), .001)                            # the wedge reaches it
+            self.assertGreater(((on("glass")-wall[:3, 3]) @ wall[:3, 2]).min(), -.001)
+
+
 if __name__ == "__main__":
     unittest.main()

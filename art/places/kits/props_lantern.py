@@ -1243,3 +1243,54 @@ def round_pool(m, at, r, rim=0.45, width=0.3, water=0.33, mat="concrete", color=
         for ps in m.parts[LEAF][-1:]:
             ps[1][ps[1][:, 1] < 0] *= -1
     return m
+
+
+def specimen(m, at, yaw, k):
+    """A pressed plant in a timber frame, 0.42 x 0.56 m, with its seed label under it. Centred, back to the wall. `k` picks the plant."""
+    g = np.random.default_rng(600 + k)
+    q = Mesh()
+    q.box("paper", (0.38, 0.52, 0.008), (0, 0, 0.004), bevel=0, color="#E6DFCB")
+    for s in (-1, 1):
+        q.box("timber", (0.42, 0.024, 0.026), (0, s * 0.268, 0.013), bevel=0.004)
+        q.box("timber", (0.024, 0.512, 0.026), (s * 0.198, 0, 0.013), bevel=0.004)
+    green = _rgb(("#5E7A3A", "#7A8A46", "#4F6B44", "#8A8248", "#6A7F58")[k % 5])
+    z0, bend, top = 0.0086, 0.05 * (g.random() - 0.5), 0.2
+    stem = lambda t: np.array([bend * math.sin(2.6 * t), -0.16 + (top + 0.16) * t, z0])
+    q.tube(LEAF, [stem(t) for t in np.linspace(0, 1, 9)], 0.0022, 5, color=green * 0.7)
+
+    def leaf(p, way, l, w, tone, z):
+        u = np.array([math.cos(way), math.sin(way)])
+        v = np.array([-u[1], u[0]])
+        o = [p[:2] + u * l * t + v * w * y for t, y in ((0, 0), (0.18, 0.62), (0.42, 1.0), (0.7, 0.72), (1, 0), (0.7, -0.72), (0.42, -1.0), (0.18, -0.62))]
+        mid = p[:2] + u * l * 0.45
+        pts = [(*mid, z + 0.0012)] + [(*a, z) for a in o]
+        q.add(LEAF, pts, [(0, 0, 1)] * 9, [(0, 0)] * 9, [(0, 1 + i, 1 + (i + 1) % 8) for i in range(8)], tone)
+        q.beam(LEAF, (*p[:2], z + 0.0014), (*(p[:2] + u * l * 0.92), z + 0.0014), 0.0016, 0.0006, bevel=0, color=tone * 0.7)
+
+    shape, n = k % 4, 5 + k % 3
+    for i in range(n):
+        t = 0.16 + 0.74 * i / (n - 1)
+        for s in (-1, 1):
+            p = stem(t + (0.04 if s > 0 and shape % 2 else 0))
+            rise = (0.5, 0.95, 0.25, 0.7)[shape] + 0.25 * (g.random() - 0.5)
+            l = (0.11, 0.13, 0.085, 0.1)[shape] * (1.15 - 0.6 * t)
+            leaf(p, rise if s > 0 else math.pi - rise, l, l * (0.24, 0.1, 0.36, 0.17)[shape], green * (0.85 + 0.35 * g.random()), z0 + 0.0006 * (i % 3) + 0.0003 * (s > 0))
+    tip = stem(1.0)
+    if k % 3 == 0:      # a flower, pressed flat
+        for i in range(7):
+            leaf(tip, i * 0.8976, 0.036, 0.011, _rgb(("#C8A23A", "#A9503A", "#8A6AA0")[k % 9 // 3]) * (0.9 + 0.2 * g.random()), z0 + 0.003 + 0.0002 * i)
+        q.cyl(LEAF, 0.009, 0.002, tip + [0, 0, 0.005], rx(90), seg=12, color="#6A4A24")
+    elif k % 3 == 1:    # an ear of grain
+        for i in range(9):
+            leaf(tip + [0, 0.012 * i - 0.02, 0], 1.571 + (0.5 if i % 2 else -0.5), 0.022, 0.005, _rgb("#B8964E"), z0 + 0.003 + 0.0002 * i)
+    else:
+        leaf(tip, 1.571, 0.06, 0.014, green, z0 + 0.003)
+    q.printed("lantern", f"seed_{1 + (k * 7) % 60:02d}", at=(0, -0.215, 0.0084), hold="flat")
+    m.merge(q, at, ry(yaw))
+
+
+def specimens(m, at, yaw, cols, rows, first=0):
+    """Pressed plants hung in rows. `at` is the middle of the lot, on the wall."""
+    for i in range(cols):
+        for j in range(rows):
+            specimen(m, np.asarray(at, float) + ry(yaw) @ np.array([0.5 * (i - (cols - 1) / 2), 0.64 * ((rows - 1) / 2 - j), 0]), yaw, first + i * rows + j)

@@ -83,7 +83,7 @@ def build():
     p.put("bw_cart", (12.6, 0, 6), 90).put("bw_rocks", (3.0, 0, 8.9), 30)
     # the one living room: stove, table, stores and a claims desk
     p.put("bw_range_3", (-3.97, 0, 6), 90)
-    p.put("bw_shelves", (-2.75, 0, 9.95), 180).put("bw_table_2", (-2.0, 0, 3.55), 0)
+    p.put("bw_shelves_short", (-2.95, 0, 9.95), 180).put("bw_table_2", (-2.0, 0, 3.55), 0)
     p.put("bw_chair", (-1.6, 0, 4.4), 180).put("bw_chair", (-2.3, 0, 2.6), 0).put("bw_terminal", (3.1, 0, 2.8), -45)
     p.put("bw_hooks_2", (2.8, 0, 10.0), 180).put("bw_cart", (-12, 0, -6.5), 90)
     room_lamp(p, "bw_node_rock_3", (0, 0, 6))

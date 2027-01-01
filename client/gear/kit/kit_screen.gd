@@ -28,6 +28,7 @@ var _name: Label
 var _about: Label
 var _ways: HFlowContainer
 var _boxes := {} ## nook as text: KitBox
+var _in_clothes: Variant = null ## the outfit the person in the picture has on
 var _shown := 0 ## what the lists were made from
 var _wait := 0.0
 var _amount := "all"
@@ -119,6 +120,8 @@ func _process(dt: float) -> void:
 			first_ask()
 	if get_viewport().gui_is_dragging():
 		_pull(dt)
+	elif _clothes() != _in_clothes: # a helmet went on or off, or other clothes
+		refresh()
 	if controls == null:
 		return
 	for id: String in _was:
@@ -187,11 +190,19 @@ func _notification(what: int) -> void:
 		refresh.call_deferred()
 
 
+## The everyday clothes that others see you in now, or null when it is the suit or armour. The same rule as `Entities.in_clothes`.
+func _clothes() -> Variant:
+	if not state.outfit.get("on", false) or state.person.get("helmet", false):
+		return null
+	var pieces: Array = _kit().get("worn", []).map(func(p: Dictionary) -> String: return p["id"])
+	return null if PersonClothes.covered_by(pieces) else state.outfit
+
+
 ## Makes the lists again if anything in them is different.
 func refresh() -> void:
 	if _right == null or not is_inside_tree():
 		return
-	var now := hash([_kit(), _near(), state.fight.get("person"), UiSettings.shared().get_value("text_scale")])
+	var now := hash([_kit(), _near(), state.fight.get("person"), _clothes(), GearStage.own_look, UiSettings.shared().get_value("text_scale")])
 	if now == _shown:
 		return
 	_shown = now
@@ -205,6 +216,8 @@ func refresh() -> void:
 	var person: String = state.fight.get("person", "body_m")
 	var paint: Dictionary = _kit().get("paint", {"colours": [null, null, null], "number": null})
 	stage.show_person(person if person != "" else "body_m", _kit().get("worn", []), GearLook.paint_from(paint), GearLook.number_from(paint))
+	_in_clothes = _clothes()
+	stage.show_outfit(person if person != "" else "body_m", _in_clothes)
 	stage.show_guns(_slung())
 	var tile := _find(_at)
 	if tile == null or tile.thing.is_empty() or tile.get_meta("key") != _at:

@@ -10,7 +10,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, bake, rail, rooms
+from ..kits.harrow import KIT, OLD, YEL, beacon, bake, name_board, rail, rooms
 from ..kits.station import KIT as STATION
 
 F, G = 1.2, 5.2
@@ -56,7 +56,7 @@ def house(p):
     for x in (-22.6, -17.4):
         trim.box("steel_dark", (0.12, 1.6, 0.12), (x, G + 1.0, 10.0), bevel=0)
     trim.text("yellow", "HARROW", 0.8, (-20, G + 0.95, 10.165), depth=0.03, color=YEL, track=0.35)
-    trim.text("yellow", "REFINERY", 0.4, (-14, F + 3.05, 6.2), depth=0.02, color=YEL, track=0.25)
+    name_board(trim, "REFINERY", 0.4, (-14, F + 3.24, 6), track=0.25)
     p.own_mesh("house_trim", trim)
 
 
@@ -172,7 +172,7 @@ def pier(p):
     for s in (-1, 1):
         head.box("yellow", (1.0, 0.8, 0.8), (end + 0.7, G - 0.6, s * 1.5), color=YEL)
         head.box("rubber", (0.3, 1.4, 0.9), (end + 1.3, G - 0.6, s * 1.5), bevel=0.1)
-        head.sphere("lamp_red", 0.16, (end, G + 1.3, s * 2), seg=8, rings=4)
+        beacon(head, (end, G + 1.34, s * 2), 0.13)
     # hoist: guide mast, winch and wheel
     top = G + 4.2
     for x in (hoist - 1.6, hoist + 1.6):

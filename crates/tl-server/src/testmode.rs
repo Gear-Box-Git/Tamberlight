@@ -6,7 +6,7 @@
 use super::*;
 use tl_core::test::{Hour, TestAsk};
 use tl_jobs::Goal;
-use tl_sim::spots::{find_spot, upright, Berth};
+use tl_sim::spots::{anywhere, find_spot, upright, Berth};
 
 /// The name that `Welcome` lists among the unfinished features, so that the client shows its menu.
 pub const NAME: &str = "test";
@@ -45,7 +45,7 @@ impl<S: Storage> Game<S> {
             TestAsk::Go { to, ship } => {
                 self.go(who, &to, ship)?;
                 if let Some(f) = &mut self.fight {
-                    f.clean_slate(who, false);
+                    f.clean_slate(who, false, self.now as i64);
                 }
                 Ok(())
             }
@@ -61,7 +61,7 @@ impl<S: Storage> Game<S> {
             }
             TestAsk::Mend => {
                 if let Some(f) = &mut self.fight {
-                    f.clean_slate(who, true);
+                    f.clean_slate(who, true, self.now as i64);
                 }
                 let id = self.own_ship(who).ok_or(Refusal::Gone)?;
                 let s = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
@@ -79,13 +79,26 @@ impl<S: Storage> Game<S> {
                 upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
                 Ok(())
             }
+            TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),
             TestAsk::Arm { guns } => self.fight(|f, h| f.outfit(h, who, ctx.tx, &guns)).unwrap_or(Err(Refusal::NotAllowed)),
             TestAsk::Jail { at } => {
                 self.stand_up(who);
                 self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
             }
+            TestAsk::Law(scene) => {
+                // They may have been moved here in this very tick.
+                let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot;
+                self.fight(|f, h| {
+                    f.moved(who, &foot);
+                    f.law_scene(h, who, scene)
+                }).unwrap_or(Err(Refusal::NotAllowed))
+            }
             TestAsk::Money { amount } if amount > GRANT => Err(Refusal::Invalid),
-            TestAsk::Money { amount } => done("test money", self.jobs.grant(ctx, who, amount)),
+            TestAsk::Money { amount } => {
+                done("test money", self.jobs.grant(ctx, who, amount))?;
+                // To try out contracts and trade with others, without a first job done for it.
+                self.jobs.vouch(who).map_err(|e| refusal("test trade", e))
+            }
             TestAsk::Crates { good, count } => {
                 let s = self.own_ship(who).map(|id| &self.ships[&id]).ok_or(Refusal::Gone)?;
                 let edge = self.jobs.content().goods.get(&good).ok_or(Refusal::Invalid)?.crate_edge_m;
@@ -190,7 +203,7 @@ impl<S: Storage> Game<S> {
         }
         let (foot, ship) = match to.strip_prefix("animal/") {
             Some(kind) => self.animals.as_ref().and_then(|a| a.meet(&self.world, self.tick, kind)),
-            None => find_spot(&self.world, to).map(|s| (s.foot, s.ship)),
+            None => find_spot(&self.world, to).or_else(|| anywhere(&self.world, self.tick, to)).map(|s| (s.foot, s.ship)),
         }.ok_or(Refusal::Invalid)?;
         if !by_ship {
             let foot = foot.ok_or(Refusal::Invalid)?;

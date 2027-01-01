@@ -3,7 +3,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, rz
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, caged_lamp, ground, landing, mast_light, rail, rooms, scatter, valve
+from ..kits.harrow import KIT, OLD, YEL, arrive, caged_lamp, ground, landing, mast_light, name_board, rail, rooms, scatter, valve
 from ..kits.station import KIT as STATION, truss
 
 F, W, D, H = 1.2, 64.0, 32.0, 10.0  # dock height, hall width (x), depth (z), eaves
@@ -34,7 +34,8 @@ def hall(p):
                 m.slab("wall_panel_dark", c - w / 2, c + w / 2, F + h, F + H, z - 0.14, z + 0.14, bevel=0, color=0.7, solid=True)
                 for s in (-1, 1):
                     m.box("yellow", (0.24, h, 0.5), (c + s * (w / 2 + 0.1), F + h / 2, z), color=YEL)
-                m.box("yellow", (w + 0.44, 0.24, 0.5), (c, F + h + 0.11, z), color=YEL)
+                for s in (-1, 1):  # with a slot between for the door to rise through
+                    m.box("yellow", (w + 0.44, 0.24, 0.16), (c, F + h + 0.11, z + s * 0.17), color=YEL)
             at = c + w / 2
     side(-W / 2, W / 2, Z1, [(x, 5.0, 4.6) for x in DOCKS])
     side(-W / 2, W / 2, Z0)
@@ -91,6 +92,7 @@ def hall(p):
     p.own_mesh("hall", m)
     for i, x in enumerate(DOCKS):
         d = Mesh()
+        d.box("steel_dark", (4.98, 4.5, 0.03), (0, 2.3, 0), bevel=0)  # no light between the planks
         for k in range(9):
             d.box("yellow" if k % 2 else "steel_dark", (5.0, 0.5, 0.1), (0, 0.26 + 0.51 * k, 0), bevel=0.02, color=OLD if k % 2 else 0.8)
         d.collide((5.0, 4.6, 0.12), (0, 2.3, 0))
@@ -107,7 +109,7 @@ def inside(p):
             p.put(f"pr_crate_{('orange', 'white', 'green', 'teal')[g.integers(4)]}", (x + 1.35 * (k % 3 % 2), F + 1.25 * (k // 3), 1.0 + 1.35 * (k % 3 // 2)), g.random() * 5 - 2.5, tint=0.8)
     p.put("hp_scale", (-2, F, 3.5))
     p.point("term_scale", "terminal", (-2, F, 4.6), 1.8, label="Public scale")
-    for x in (-16, 0, 16):
+    for x in (-26, -9, 8, 26):  # the end ones reach the gable walls
         for z in (-15.3, -9.9, 2):
             p.light((x, F + 7.4, z), "#FFE2B8", 6.0, 15, shadow=False, far=120)
     lamps = Mesh()
@@ -130,7 +132,7 @@ def office(p):
     t = rooms(p, ["BMM", "CCC", "SSC"], -44, -14, F, {(0, 1, "n"): ("hw_wall_door", "door_bunks"), (1, 1, "n"): "hw_wall_open", (2, 1, "e"): "hw_wall_open",
               (0, 1, "s"): ("hw_wall_door", "door_office"), (2, 2, "s"): ("hw_wall_door", "door_front"), (0, 0, "w"): "hw_wall_window", (1, 0, "n"): "hw_wall_window",
               (0, 2, "w"): "hw_wall_window", (1, 2, "s"): "hw_wall_window"}, {"B": "hw_floor_plate", "M": "hw_floor_plate", "C": "hw_floor_walk"}, 3.8)
-    t.text("yellow", "DEPOT 2", 0.42, (-34, F + 3.1, -1.8), depth=0.02, color=YEL, track=0.2)
+    name_board(t, "DEPOT 2", 0.42, (-34, F + 3.24, -2))
     p.own_mesh("office_trim", t)
     p.put("hw_stair_1", (-34, 0, 0.0))
     p.put("hp_bunk", (-42.0, F, -13.3))

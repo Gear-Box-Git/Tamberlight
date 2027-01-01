@@ -87,6 +87,10 @@ func _ready() -> void:
 			join = arg.trim_prefix("--join=")
 		elif arg.begins_with("--preview="):  # an unfinished feature, for worlds started here
 			Game.preview(arg.trim_prefix("--preview="))
+	# Nobody is there to choose a face in a run that plays or pictures the game by itself.
+	if smoke or walkabout or try_all or play_jobs or capture != "" or fleet != "" \
+			or Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--speed-test")):
+		UiRoot.ask_for_look = false
 	add_child(caves)
 	caves.open(world)
 	_lay_belt()
@@ -319,7 +323,9 @@ func _use_hands(me: Dictionary) -> void:
 	ui.hud.helpless = guns.on and guns.is_down()
 	if ui.hud.helpless:
 		_lead_nowhere(feet) # a marker from before would lie over what is said about being down
+		ui.state.take({"calls": []})
 		return
+	ui.state.take({"calls": guns.calls_marked(feet, camera.global_basis, Game.thrown() if not guns.calls.is_empty() else [])})
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
 		# "markers" has the way of a story too, "leads" only that of a job.
@@ -330,12 +336,15 @@ func _use_hands(me: Dictionary) -> void:
 			_lead(me, ship, feet)
 	else:
 		trail.show_way([], feet, Vector3.UP)
-	var act := hands.press(me, ship, Input.is_action_just_pressed)
+	# The controller's answers to a stop are held with the button that straps a crate.
+	var act := hands.press(me, ship, func(action: String) -> bool:
+		return Input.is_action_just_pressed(action) and not (guns.is_stopped() and action in ["strap", "put_down"]))
 	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
 		ui.state.notice.emit("Wait until the connection is back.", "attention")
 	elif act.has("order"):
 		Game.ship_order(act["order"])
 	elif act.has("screen"):
+		ui.state.take({"counter": act.get("counter", {})})
 		ui.open(act["screen"])
 		if act.has("pump"):
 			ui.screen.pump = act["pump"]
