@@ -27,30 +27,51 @@ def rot(q):
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
-def columns(boxes):
-    """cell -> list of (low, high) solid spans, from vertical rays through each box."""
-    out = collections.defaultdict(list)
-    for at, half, r in boxes:
-        # Thin rails could fall between two rays, so level half sizes are at least half a cell.
-        half = np.where(np.abs(r[1]) < 0.7, np.maximum(half, CELL / 2 + 0.005), half)
-        ext = np.abs(r) @ half
-        i = np.arange(np.ceil((at[0] - ext[0]) / CELL), np.floor((at[0] + ext[0]) / CELL) + 1).astype(int)
-        k = np.arange(np.ceil((at[2] - ext[2]) / CELL), np.floor((at[2] + ext[2]) / CELL) + 1).astype(int)
-        if not len(i) or not len(k):
-            continue
-        I, K = (g.ravel() for g in np.meshgrid(i, k, indexing="ij"))
-        o = np.column_stack([I * CELL - at[0], np.zeros(len(I)), K * CELL - at[2]]) @ r
-        d = r[1]
-        lo, hi = np.full(len(I), -1e9), np.full(len(I), 1e9)
-        for a in range(3):
-            if abs(d[a]) < 1e-9:
-                hi[np.abs(o[:, a]) > half[a] + 1e-9] = -2e9
-            else:
-                t = np.sort(np.stack([(-half[a] - o[:, a]) / d[a], (half[a] - o[:, a]) / d[a]]), 0)
-                lo, hi = np.maximum(lo, t[0]), np.minimum(hi, t[1])
-        for n in np.nonzero(hi > lo + 1e-6)[0]:
-            out[(int(I[n]), int(K[n]))].append((lo[n] + at[1], hi[n] + at[1]))
-    return out
+TILE = 32  # cells
+
+
+class Columns:
+    """cell -> list of (low, high) solid spans, from vertical rays through each box. Worked out a tile at a time when
+    somebody first comes near: most of a canyon is rock that nobody ever stands on."""
+
+    def __init__(self, boxes):
+        self.near, self.cells, self.done = collections.defaultdict(list), collections.defaultdict(list), set()
+        for at, half, r in boxes:
+            # Thin rails could fall between two rays, so level half sizes are at least half a cell.
+            half = np.where(np.abs(r[1]) < 0.7, np.maximum(half, CELL / 2 + 0.005), half)
+            ext = np.abs(r) @ half
+            i0, k0 = (int(np.ceil((at[a] - ext[a]) / CELL)) for a in (0, 2))
+            i1, k1 = (int(np.floor((at[a] + ext[a]) / CELL)) for a in (0, 2))
+            for i in range(i0 // TILE, i1 // TILE + 1):
+                for k in range(k0 // TILE, k1 // TILE + 1):
+                    self.near[i, k].append((at, half, r, i0, i1, k0, k1))
+
+    def get(self, cell, none=()):
+        tile = (cell[0] // TILE, cell[1] // TILE)
+        if tile not in self.done:
+            self.done.add(tile)
+            self._fill(tile)
+        return self.cells.get(cell, none)
+
+    def _fill(self, tile):
+        for at, half, r, i0, i1, k0, k1 in self.near.pop(tile, ()):
+            i = np.arange(max(i0, tile[0] * TILE), min(i1, tile[0] * TILE + TILE - 1) + 1)
+            k = np.arange(max(k0, tile[1] * TILE), min(k1, tile[1] * TILE + TILE - 1) + 1)
+            if not len(i) or not len(k):
+                continue
+            I, K = (g.ravel() for g in np.meshgrid(i, k, indexing="ij"))
+            o = np.column_stack([I * CELL - at[0], np.zeros(len(I)), K * CELL - at[2]]) @ r
+            d = r[1]
+            lo, hi = np.full(len(I), -1e9), np.full(len(I), 1e9)
+            for a in range(3):
+                if abs(d[a]) < 1e-9:
+                    hi[np.abs(o[:, a]) > half[a] + 1e-9] = -2e9
+                else:
+                    t = np.sort(np.stack([(-half[a] - o[:, a]) / d[a], (half[a] - o[:, a]) / d[a]]), 0)
+                    lo, hi = np.maximum(lo, t[0]), np.minimum(hi, t[1])
+            on = hi > lo + 1e-6
+            for cell, low, high in zip(zip(I[on].tolist(), K[on].tolist()), (lo[on] + at[1]).tolist(), (hi[on] + at[1]).tolist()):
+                self.cells[cell].append((low, high))
 
 
 def way_out(place, start, low, high):
@@ -132,7 +153,7 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
         boxes.append((at, half, r))
         if p and p["kind"] == "lift" and half[1] < 0.3:  # platform at the far end too
             boxes.append((at + p["travel"], half, r))
-    col = columns(boxes)
+    col = Columns(boxes)
 
     def clear(c, y):
         for i in range(-body, body + 1):
