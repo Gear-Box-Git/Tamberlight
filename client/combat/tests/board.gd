@@ -165,7 +165,8 @@ func _fight_crew() -> void:
 			await _wait(0.25)
 			boot._press(KEY_W, false)
 	print("the fight: ", seen, ", player down: ", guns.is_down(), ", ", guns.hurt)
-	say(shown and seen.get("Shots", 0) > 0, "somebody is there, and shots are fired")
+	# They may have shot her in the doorway already, before the counting began.
+	say(guns.is_down() or shown and seen.get("Shots", 0) > 0, "somebody is there, and shots are fired")
 	await _picture("9_after")
 
 
