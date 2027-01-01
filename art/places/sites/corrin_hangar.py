@@ -380,7 +380,7 @@ def hull(p, g):
         m.box("lamp_cool", (1.1, 0.02, 0.3), (x, h - 0.22, -35.9), bevel=0)
     # sill pad
     m.box("steel_dark", (36, 0.5, 6.4), (0, -0.27, -38.4), bevel=0.04)
-    m.box("apron", (29.4, 0.04, 6.0), (0, -0.01, -38.4), bevel=0)
+    m.box("concrete", (29.4, 0.04, 6.0), (0, -0.01, -38.4), bevel=0, color=0.75)  # dry: nothing stays wet out here
     m.box("hull_orange", (36.2, 0.3, 0.12), (0, -0.27, -41.62), bevel=0.02)
     for x in range(-14, 15, 2):
         m.slab("yellow" if (x // 2) % 2 else "black", x - 1, x + 1, 0.011, 0.018, -41.4, -40.9, bevel=0)
@@ -466,6 +466,11 @@ def gallery(p):
     for z in (-8.7, -5.7, -2.7, 0.2, 6.3):  # braces to the wall, clear of the lift's opening
         m.beam("steel_dark", (x0 + 0.4, GY - 0.25, z), (x1, GY - 1.5, z), 0.1)
         m.box("steel_dark", (0.03, 0.4, 0.24), (x1 - 0.015, GY - 1.45, z), bevel=0.004)
+    for i in range(5):  # its underside, which you walk under to the freight lift: pale plates, and a lamp in each
+        a, b = (z0 + 0.3 + (z1 - z0 - 0.6) * k / 5 + s for k, s in ((i, 0.09), (i + 1, -0.09)))
+        m.slab("wall_panel", x0 + 0.14, x1 - 0.03, GY - 0.15, GY - 0.12, a, b, bevel=0.006)
+        m.box("steel_dark", (0.26, 0.05, 1.3), ((x0 + x1) / 2, GY - 0.175, (a + b) / 2), bevel=0.008)
+        m.box("lamp_cool", (0.18, 0.02, 1.2), ((x0 + x1) / 2, GY - 0.205, (a + b) / 2), bevel=0, color=0.45)
     m.slab("steel_dark", x0 + 0.02, x0 + 0.12, GY - 0.36, GY - 0.12, z0, z1, bevel=0)  # carries the free edge past the lift
     n = 8
     for i in range(n):
@@ -530,7 +535,7 @@ def lift(p):
     q = Mesh()
     w, d = LX1 - LX0 - 0.06, LZ1 - LZ0 - 0.55  # inside the shaft: the wall between the floors is in the way of anything wider
     q.box("steel_dark", (w, 0.16, d), (0, -0.085, 0), bevel=0)
-    q.box("wall_panel_dark", (w - 0.5, 0.01, d - 0.5), (0, 0.0, 0), bevel=0)
+    q.box("wall_panel_dark", (w - 0.02, 0.01, d - 0.46), (0, 0.0, 0), bevel=0)  # right up to the sill, or its edge reads as a gap
     for i in range(15):  # chequer plate: raised bars, turned about
         for j in range(12):
             x, z = -w / 2 + 0.45 + (w - 0.9) * i / 14, -d / 2 + 0.45 + (d - 0.9) * j / 11
@@ -927,7 +932,7 @@ def standin(p):
 
 def lights(p):
     for x in (-10, 10):
-        p.light((x, 11.6, -36.6), "#E9EEF5", 5.0, 16, spot=60, aim=(0, -1, -0.15), far=300)
+        p.light((x, 11.6, -37.2), "#E9EEF5", 3.5, 16, spot=42, aim=(0, -1, -0.45), far=300)  # on the apron, not on the foot of the glass
     for x in (-13, 0, 13):  # any of these may cast shadows; the game lets the nearest few
         for z in (-26, -13, 0, 13, 26):
             p.light((x, 15.2, z), "#EEF1F5", 16.5, 27, spot=74, shadow=True, far=160)

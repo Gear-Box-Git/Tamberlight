@@ -40,12 +40,30 @@ def mast(m):
     sec(9.5, 119, 131, 8, dark=True)
     sec(9.5, FOOT, -142, 9, 0.5)  # between the two large bays
     sec(12, -141, -117, 10, 0.7)
-    # the drum the small bays back on to: eight flat sides, so that each bay's back wall meets one
+    # the drum the small bays back on to: eight flat sides, so that each bay's back wall meets one. Frames stand on its corners and run
+    # in to the mast over both faces; between them, heat panels outside and windows and plant inside. Nothing stands over 1 m off a face
     for y0, y1, a in ((-50, -35, 0), (-68, -53, 22.5)):
         r = 36.4 / np.cos(np.pi / 8)
-        t = Mesh()
-        t.lathe("hull_white", [(10, y0), (r, y0), (r, y1), (10, y1)], seg=8)
-        m.merge(t, (0, 0, 0), ry(a + 22.5))
+        t, turn = Mesh(), np.radians(22.5 + 45 * np.arange(8))
+        t.prism("hull_white", np.column_stack([r * np.sin(turn), r * np.cos(turn)]), y1 - y0, (0, y0, 0))
+        for k in range(8):
+            side, corner = ry(45 * k), ry(45 * k + 22.5)
+            hw.frame(t, corner @ np.array([0, y0, r - 0.05]), corner @ np.array([0, y1, r - 0.05]), corner @ np.array([0, 0, 1.0]))
+            t.box("hull_dark", (28.6, 0.75, 0.06), side @ np.array([0, y1 - 0.8, 36.42]), side, bevel=0)  # all of a side that shows over a bay's roof
+            for i in range(7):
+                t.box("window_warm" if (3 * i + k) % 5 else "glass_dark", (1.7, 0.4, 0.02), side @ np.array([-12 + 4 * i, y1 - 0.8, 36.455]), side, bevel=0)
+            for y, up in ((y1, 1), (y0, -1)):
+                face, n = side @ rx(-90 * up), k + (up < 0) * 3
+                hw.frame(t, corner @ np.array([0, y, 14]), corner @ np.array([0, y, r - 0.4]), (0, up, 0))
+                hw.frame(t, side @ np.array([-10.0, y, 25]), side @ np.array([10.0, y, 25]), (0, up, 0))
+                t.box("hull_grey", (30.1, 0.7, 0.7), side @ np.array([0, y, 36.35]), side, bevel=0.14)
+                t.box("hull_orange", (27.0, 0.02, 0.24), side @ np.array([0, y + 0.01 * up, 35.3]), side, bevel=0)
+                for s, kind in ((-1, ("radiator", "radiator", "pipes", "radiator")[n % 4]), (1, ("radiator", "plate", "radiator", "vents")[n % 4])):
+                    hw.fit(t, kind, side @ np.array([5.5 * s, y, 30.2]), face, 10.4, 8.4, n)
+                hw.fit(t, ("windows2", "bottles", "windows", "cabinets")[n % 4], side @ np.array([0, y, 18.7]), face, 9.0, 6.0, n)
+                if n % 2:
+                    hw.fit(t, "pipes", side @ np.array([0, y, 22.9]), face, 13.0, 2.4, n)
+        m.merge(t, (0, 0, 0), ry(a))
         for k in range(4):
             m.collide((30.2, y1 - y0, 72.8), (0, (y0 + y1) / 2, 0), ry(a + 45 * k))
     # collars between the steps

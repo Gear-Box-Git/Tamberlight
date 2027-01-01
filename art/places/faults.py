@@ -152,9 +152,14 @@ def eyes(stood, n=50, seed=3):
     return pick + np.column_stack([0 * pick[:, 0], np.tile([1.62, 0.9, 1.62, 2.0], n)[:len(pick)], 0 * pick[:, 0]])
 
 
-def cracks(s, at, rays=60000, far=130.0):
+def across(at):
+    """How far sight has to reach to cross the largest room, going by where people stand in it."""
+    return max(130.0, 1.5 * float(np.linalg.norm(np.ptp(at, axis=0))))
+
+
+def cracks(s, at, rays=60000):
     """Lines of sight that leave the room without going through glass. A surface seen from behind isn't drawn, so it hides nothing."""
-    d = _sphere(rays)
+    d, far = _sphere(rays), across(at)
     out = []
     for i, e in enumerate(at):
         turn = d @ ry(137.5 * i).T  # so that no two eyes look along the same lines
@@ -166,9 +171,9 @@ def cracks(s, at, rays=60000, far=130.0):
     return _spots(np.concatenate(out), 0.6) if out else []
 
 
-def leaks(s, at, rays=60000, far=90.0):
+def leaks(s, at, rays=60000):
     """Light comes in from outside and is stopped only by surfaces that face it. Glass lets it in, and that is meant."""
-    d = _sphere(rays)
+    d, far = _sphere(rays), across(at)
     out = []
     for i, e in enumerate(at):
         turn = d @ ry(97.3 * i).T

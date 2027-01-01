@@ -52,12 +52,12 @@ def along(m, mat, size, at, **k):
     return m
 
 
-def bent(name, far=0.0, **how):
+def bent(name, far=0.0, kit=None, **how):
     """Decorator: a kit piece drawn flat and rolled round the wheel."""
     def deco(fn):
         m = Mesh()
         fn(m)
-        KIT.add(name, curve(m), far, **how)
+        (kit or KIT).add(name, curve(m), far, **how)
         return fn
     return deco
 
