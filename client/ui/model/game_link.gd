@@ -481,6 +481,11 @@ func on_event(e: Variant) -> void:
 			state.said.emit({"who": names.get(b["who"], _mate(b["who"])), "text": str(b["text"]), "channel": b["channel"], "kind": "chat"})
 		"Speech": # a guide or character line, already looked up
 			state.said.emit({"who": str(b.get("who", "")), "text": str(b.get("text", "")), "channel": "Radio", "kind": "speech"})
+		"EventsBegun":
+			for title: String in b["titles"]:
+				state.notice.emit("%s. Read about it under News on your wrist device" % title, "")
+		"Counted":
+			state.notice.emit("%s: %s" % [b["title"], b["so_far"]], "good")
 		"Jobs":
 			_miss_jobs(b.get("active", []))
 			if b.has("balance"):

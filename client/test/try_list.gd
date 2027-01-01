@@ -24,6 +24,15 @@ const ALL: Array[Dictionary] = [
 	{"title": "Contracts", "about": "At Vantry's job board with money to post one.", "needs": "trade",
 		"asks": [["ship", "pad/7/0"], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
 		"then": "Take work from the board, or post a contract of your own."},
+	{"title": "Helping a town", "about": "Vantry is out of medicine and asks everybody for four tonnes. You have four aboard.", "needs": "life",
+		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "cold_medicine_tonne", 4], ["event", "relief"], ["foot", "vantry/term_port"]],
+		"then": "Listen, then read News on your wrist device. Sell the medicine at the desk and the town thanks you within ten seconds. Or sell nothing and start this again: then it has half a minute left, and ends badly."},
+	{"title": "A market evening", "about": "Vantry has too much of something and wants it carried off.", "needs": "life",
+		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["money", 50000], ["event", "market_evening"], ["foot", "vantry/term_port"]],
+		"then": "News on your wrist device says what to buy and how much. Buy it at the desk. Selling it back takes it off the count again."},
+	{"title": "A strike", "about": "Vantry has put down its tools and wants tea and coffee before it talks.", "needs": "life",
+		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "tea_and_coffee_tonne", 4], ["event", "strike"], ["foot", "vantry/term_port"]],
+		"then": "Sell the tea at the desk, then ask people in the street what they think."},
 	{"title": "Mining", "about": "In the cutting beside Vantry's pad 2.", "needs": "trade", "file": "res://boot/tool_choice.gd",
 		"asks": [["ship", "pad/7/1"], ["foot", "vantry/seam_1"]],
 		"then": "Take out the drill to test a seam, warm it with the cutter until it glows, then crack it with the drill."},
@@ -151,5 +160,6 @@ static func ask(a: Array) -> Dictionary:
 		"hour": value = {"type": "Hour", "value": a[1]}
 		"job": value = {"type": "Job", "key": a[1]}
 		"skip": value = "Skip"
+		"event": value = {"type": "Event", "kind": a[1]}
 		"safe": value = {"type": "Safe", "on": a[1]}
 	return {"type": "Test", "value": value}
