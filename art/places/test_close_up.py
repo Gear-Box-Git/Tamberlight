@@ -88,6 +88,26 @@ class CloseUp(unittest.TestCase):
             far, _ = s.shoot(o, [[0, 0, 1]] * 3, 3.0, lambda k, r: np.ones(len(k), bool))
             self.assertGreater(far.min(), 2.3, q["name"])
 
+    def test_every_seat_has_something_to_sit_on(self):
+        """The relay desk at The Tall Story could be sat at, and had no stool."""
+        from .sites.patchwork_tall_story import build
+        p = build()
+        seats = [np.array(q["at"], float) for q in p.points if q["kind"] == "seat"]
+        s = faults.scene(p)
+        self.assertTrue(seats)
+        for at in seats:
+            far, _ = s.shoot([at + [0, 1.0, 0]], [[0, -1, 0]], 1.5, lambda k, r: np.ones(len(k), bool))
+            self.assertTrue(0.35 < 1.0 - far[0] < 0.75, at)
+
+    def test_hand_rails_under_a_ceiling_end_in_it(self):
+        from .kits.ostrell import H
+        piece = ostrell.KIT.pieces["ob_ceiling_run"]
+        rails = [q[0] for parts in piece.parts.values() for q in parts if np.ptp(q[0][:, 2]) > 3.5 and q[0][:, 1].min() < H - 0.4]
+        self.assertEqual(len(rails), 2)
+        for r in rails:
+            for end in (r[:, 2].min(), r[:, 2].max()):
+                self.assertGreater(r[np.abs(r[:, 2] - end) < 0.03, 1].max(), H - 0.001)
+
     def test_the_struts_at_needle_reach_what_they_hold(self):
         """Two of them stopped in the air, three metres short of the tower."""
         from .sites.stack_needle import build

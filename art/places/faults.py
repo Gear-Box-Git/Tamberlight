@@ -13,6 +13,7 @@
   hidden    screens whose writing cannot be read from in front of them
 """
 import importlib
+import importlib.util
 import sys
 
 import numpy as np
@@ -95,7 +96,9 @@ class Shapes:
 def scene(place, hull=False):
     """Everything drawn, with doors shut and lifts down. `hull` adds the outside skin and the ground outside."""
     s = Shapes()
-    for lo, hi in getattr(importlib.import_module(f"art.places.sites.{place.name}"), "WAYS_OUT", ()):  # ways out that are meant count as glass
+    at = "art.places.sites."
+    site = place.name if importlib.util.find_spec(at + place.name) else "patchwork_" + place.name
+    for lo, hi in getattr(importlib.import_module(at + site), "WAYS_OUT", ()):  # ways out that are meant count as glass
         q = Mesh().slab("glass", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], bevel=0)
         s.add(q)
     keep = ("", "hull", "standin_terrain") if hull else ("",)

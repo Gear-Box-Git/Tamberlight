@@ -82,6 +82,7 @@ def build():
         for z0, z1, w in ((4.6, 5.6, 3.8), (5.6, 6.2, 2.7), (6.2, 6.7, 1.1)):  # out to the rim of the hull
             f.collide((2 * w, 0.3, z1 - z0), q @ np.array([0, top - 0.15, (z0 + z1) / 2]), q)
         pl.rail(f, q @ np.array([-4.5, top, 4.5]), q @ np.array([4.5, top, 4.5]))
+    sv.stool(f, (0.6, 2 * H, -2.3), 20, ORANGE)  # at the relay desk
     p.own_mesh("floors", f)
     leaf(p, "door_foot", "patch", (2, 0, 4), 180, 1.8)
 
@@ -142,6 +143,8 @@ def build():
         p.light((0, H * n + 3.4, 0.4), c, e, 8, shadow=n == 1, far=50)
         p.probe((0, H * n + 2, 0), (8, 4, 8), ("#A08C74", "#B09A80", "#8890A0")[n], 0.7)
         p.volume(f"interior_{n + 1}", "interior", (0, H * n + 2, 0), (8.6, 4.4, 8.6))
+    for x, z in ((-3.0, -3.0), (3.0, 2.6)):  # the far corners of the radio room
+        p.light((x, 2 * H + 2.9, z), "#FFD9A8", 0.9, 4.5, far=40)
     p.light((2, 3.2, 8.2), "#FFC98A", 2.0, 9, far=120)
     p.light((-2.6, 13.8, 9.2), "#FFE2BC", 6, 14, far=200)
     p.view("outside", (-22, 7, 30), (0, 12, 0), 74)

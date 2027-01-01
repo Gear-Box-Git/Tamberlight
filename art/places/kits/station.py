@@ -172,6 +172,8 @@ def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True, n
                       (x, rise / 2 + 0.55, -run / 2), rx(math.degrees(math.atan2(rise, run))))
             for up in (0.55, 1.0):
                 m.rod(mat, (x, up, 0), (x, rise + up, -run), 0.024)
+                for y, z in ((up, 0), (rise + up, -run)):  # a round end, as the rail leaves its post at a slant
+                    m.sphere(mat, 0.0243, (x, y, z), seg=10, rings=6)
             for t in (0, 0.5, 1):  # a post at each end that the rails run into, as high as the rails round a deck
                 y, high = rise * t, 1.0 if t == 0.5 else 1.08
                 m.rod(mat, (x, y - (0.04 if t == 1 else 0), -run * t), (x, y + high, -run * t), NEWEL)

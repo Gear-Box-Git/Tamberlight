@@ -166,7 +166,7 @@ def dome(m, r, z, sign, seed, seg=24, at=(0, 0), depth=0.6):
         a = math.radians(a)
         return np.array([at[0] + k * r * math.cos(t) * math.cos(a), at[1] + k * r * math.cos(t) * math.sin(a), z + sign * k * r * depth * math.sin(t)])
 
-    m.lathe("steel_dark", [(r * 0.985 * math.cos(t), r * depth * 0.985 * math.sin(t)) for t in np.linspace(0, 1.3, 7)], (*at, z), rx(90 * sign), seg=seg)
+    m.lathe("steel_dark", [(r * 0.995 * math.cos(t), r * depth * 0.995 * math.sin(t)) for t in (*lat, 1.3)], (*at, z), rx(90 * sign), seg=seg)  # a hand behind the plates, bend for bend
     for j in range(4):
         for i in range(seg):
             e, f = 0.4 / math.cos(lat[j] * 0.8), 0.012

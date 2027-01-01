@@ -506,8 +506,12 @@ def ob_ceiling_run(m):
             for x in (0.335, 1.03):
                 m.rod("steel_satin", (s * x, H - 0.05, z), (s * x, H - 0.225, z), 0.007, seg=8, caps=True)
         for s in (-1, 1):
-            m.rod("yellow", (s * 1.12, H - 0.42, z - 1), (s * 1.12, H - 0.42, z + 1), 0.022, seg=14)
             m.rod("steel_dark", (s * 1.12, H, z), (s * 1.12, H - 0.42, z), 0.012, seg=10)
+    for s in (-1, 1):  # hand rails, turned up into the ceiling at both ends
+        x = s * 1.12
+        bend = [(H - 0.32 - 0.1 * math.sin(a), 1.95 - 0.1 * (1 - math.cos(a))) for a in np.linspace(0, math.pi / 2, 6)]
+        half = [(x, y, z) for y, z in [(H, 1.95), *bend]]
+        m.tube("yellow", [(x, y, -z) for x, y, z in half] + half[::-1], 0.022, 12)
     square_lamp(m, 0, 0)
 
 
