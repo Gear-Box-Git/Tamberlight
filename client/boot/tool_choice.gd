@@ -46,7 +46,7 @@ func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 	if wanted != "" and head == wanted:
 		out = [_use(DEEDS[head])]
 	elif rock != null and head in HEADS:
-		out = _work(rock.state)
+		out = _work(rock)
 	elif wild and head == "Scan":
 		out = [_use("Scan an animal")]
 	if rock != null or wanted != "" or head != "":
@@ -55,7 +55,10 @@ func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 	return out
 
 
-func _work(state: Dictionary) -> Array:
+func _work(rock: SeamRock) -> Array:
+	var state := rock.state
+	if state["gone"]:
+		return [_use("Work the rock", "nothing left in it for %d min, try another" % rock.minutes_left())]
 	var hot: bool = state["heat"] >= HOT and not state["ready"]
 	if head == "Cutter":
 		if hot or (state["ready"] and state["heat"] >= WARM):
@@ -136,14 +139,19 @@ func _can_hold(me: Dictionary) -> bool:
 	return _free(me) and (wild or me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null))
 
 
+## The seam in front of the camera, worked out or not.
 static func _aimed_at(seams: Array, camera: Transform3D) -> SeamRock:
-	var best := ACROSS
+	var best := 2.0 * ACROSS
 	var out: SeamRock = null
 	for s: SeamRock in seams:
 		var to := s.global_position - camera.origin
 		var along := to.dot(-camera.basis.z)
 		var miss := (to + camera.basis.z * along).length()
-		if not s.state["gone"] and along > 0.0 and to.length() < REACH and miss < best:
+		if along <= 0.0 or to.length() >= REACH or miss >= ACROSS:
+			continue
+		# One that still has something in it comes first.
+		miss += ACROSS if s.state["gone"] else 0.0
+		if miss < best:
 			best = miss
 			out = s
 	return out
