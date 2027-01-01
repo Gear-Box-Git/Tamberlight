@@ -1502,6 +1502,9 @@ impl Animator {
         }
         let mut pos = self.joints(&rot, pelvis);
         let busy = self.busy_hands(plan, mem, &rot, &pos);
+        let t = mem.tools;
+        let calm = mem.gun.0 <= 0.0 && t.out.max(t.aim).max(t.patch) <= 0.0 && mem.grip.iter().all(|g| g.0 <= 0.0);
+        let idles = calm && mem.idle.arms.iter().any(|a| a.0 != Arms::Hang && a.1 > 0.0);
         // Whoever loads a gun looks at it. The gun stays where it is, in front of where they looked before.
         if let Some(l) = mem.gun.1.and_then(|g| g.loading).filter(|l| l.look > 0.0) {
             let down = smooth(mem.gun.0) * l.look;
@@ -1509,9 +1512,6 @@ impl Animator {
             rot[Head as usize] = rot[Head as usize] * yaw(0.10 * down) * pitch(-0.40 * down);
             pos = self.joints(&rot, pelvis);
         }
-        let t = mem.tools;
-        let calm = mem.gun.0 <= 0.0 && t.out.max(t.aim).max(t.patch) <= 0.0 && mem.grip.iter().all(|g| g.0 <= 0.0);
-        let idles = calm && mem.idle.arms.iter().any(|a| a.0 != Arms::Hang && a.1 > 0.0);
         for i in 0..2 {
             let a = &plan.arms[i];
             let [clavicle, upper, lower, hand] = ARM[i];

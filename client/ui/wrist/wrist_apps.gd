@@ -131,7 +131,7 @@ func step(by: int) -> void:
 
 ## The pages that have something behind them here. One that only says it is not switched on is no use to anyone.
 func pages() -> Array[String]:
-	var off := {"Friends": not state.social.get("open", false), "News": true, "Law": state.fight.is_empty() and state.law == "", "Gear": state.fight.is_empty()}
+	var off := {"Friends": not state.social.get("open", false), "News": not state.news.get("open", false), "Law": state.fight.is_empty() and state.law == "", "Gear": state.fight.is_empty()}
 	return APPS.filter(func(a: String) -> bool: return not off.get(a, false))
 
 
