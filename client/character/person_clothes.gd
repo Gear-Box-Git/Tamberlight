@@ -32,10 +32,10 @@ const LOOKS := {
 	"beanie": [8, "canvas", 20.0, 0.04, 0.3, 0.95, 0.25],
 	"head_wrap": [9, "canvas", 26.0, 0.18, 0.35, 0.92, 0.1],
 }
-const EYEWEAR := ["frame", "lens", "rubber", "dark_glass", "strap"]
+const EYEWEAR := ["round_glasses", "tinted_glasses", "dust_goggles"]
 const METAL := ["web_belt/catch"]
 ## What is coloured by a tint over its own pictures: the colour those pictures have.
-const TINTED := {"work_boots": "6b5646", "leather_belt": "5a4330"}
+const TINTED := {"work_boots": "443e37", "leather_belt": "66584a"}
 const PATCHED: Array[String] = ["bomber", "long_coat", "work_shirt", "jumper", "tee"] ## the outermost of these carries the patch
 ## What everybody has, and has on when nothing else of that kind is.
 const LEAST := {"shirt": "tee", "legwear": "trousers", "footwear": "work_boots"}
@@ -109,6 +109,8 @@ static func _add(rig: PersonRig, bones: Node3D, body: String, id: String, model:
 	var file := MODEL % [id, body]
 	var parts := PackedStringArray([model])
 	match id:
+		"cap", "beanie", "head_wrap":
+			file = MODEL % [model, body]
 		"arms":
 			parts = ["skin_arms"]
 		"round_glasses", "tinted_glasses", "dust_goggles":
@@ -138,7 +140,7 @@ static func _add(rig: PersonRig, bones: Node3D, body: String, id: String, model:
 			var part := m.mesh.surface_get_material(i).resource_name
 			if patch != "":
 				m.set_surface_override_material(i, _sewn(patch, under))
-			elif part in EYEWEAR:
+			elif id in EYEWEAR:
 				m.set_surface_override_material(i, _eyewear(id, part, dye, m.mesh.surface_get_material(i)))
 			elif TINTED.has(id):
 				m.set_surface_override_material(i, _tinted(id, dye))

@@ -294,9 +294,31 @@ func _run() -> void:
 	entities._on_event({"type": "Look", "who": 99, "look": look}) # out of sight
 	expect(stripped, [40, 41])
 	expect(entities.people[40].get_skeleton() != bones and entities.body_of(40) == "body_m2", true)
+	# Everyday clothes show without helmet and armour only. What hangs on the suit comes off when that changes.
+	stripped.clear()
+	entities._helmets[40] = false
+	var outfit := {"on": true, "worn": {"shirt": {"id": "tee", "colour": 1}, "headgear": {"id": "cap", "colour": 0}}}
+	entities._on_event({"type": "Clothes", "who": 40, "outfit": outfit})
+	entities._on_event({"type": "Clothes", "who": 99, "outfit": outfit})
+	var shirt := func() -> bool: return entities.people[40].get_skeleton().get_children().any(func(m: Node) -> bool: return m.get_meta(&"clothes", "") == "tee" and m.mesh.get_surface_count() > 0)
+	expect([entities.in_clothes(40), shirt.call(), stripped], [true, true, [40]])
+	entities.set_armoured(40, true)
+	expect([entities.in_clothes(40), shirt.call(), stripped], [false, false, [40, 40]])
+	entities.set_armoured(40, false)
+	expect(shirt.call(), true)
+	entities._dress(40, {"helmet_on": true, "tool": null, "tool_on": false, "carrying": null})
+	expect([entities.in_clothes(40), shirt.call()], [false, false])
+	entities._dress(40, {"helmet_on": false, "tool": null, "tool_on": false, "carrying": null})
+	entities._on_event({"type": "Look", "who": 40, "look": look}) # another body
+	expect([shirt.call(), stripped.size()], [true, 6])
+	entities._on_event({"type": "Clothes", "who": 40, "outfit": {"on": false, "worn": outfit["worn"]}})
+	expect(shirt.call(), false)
+	entities._on_spawned(42, {"kind": {"type": "Person", "name": "Cy", "player": true, "look": look, "outfit": outfit}})
+	expect(entities.in_clothes(42), true)
+	entities._remove(42)
 	entities._remove(40)
 	entities._remove(41)
-	expect(entities.looks.has(40), false)
+	expect(entities.looks.has(40) or entities.outfits.has(40), false)
 	GearStage.own_look = {}
 
 	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.

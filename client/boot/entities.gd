@@ -172,7 +172,7 @@ func _look_like(id: int) -> void:
 			GearStage.own_look = looks[id]
 	else:
 		PersonFace.wear(rig, body, id)
-	_clothed.erase(id)
+	_clothed[id] = in_clothes(id) # nothing hangs on a new skeleton yet
 	_clothe(id)
 
 

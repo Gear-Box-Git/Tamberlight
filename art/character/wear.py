@@ -72,7 +72,15 @@ class Who:
 
     def cuff(self, at, much=.25):
         """A cut across the arms, `at` counted as in limb()."""
-        return lambda P, W: np.where(self.arms(W) > .5, (at - self.limb(P, "arm")) * much, 1.)
+        def along(P):
+            if at > 1:
+                return self.limb(P, "arm")
+            # By the upper bone alone: in the crook of the elbow the lower one starts early.
+            out = np.full(len(P), -1.)
+            for n, sx in (("l", -1), ("r", 1)):
+                out = np.where(P[:, 0] * sx > .12 * self.k, seg_t(P, self.J["upperarm_" + n], self.J["lowerarm_" + n]), out)
+            return out
+        return lambda P, W: np.where(self.arms(W) > .5, (at - along(P)) * much, 1.)
 
     def line(self, low):
         """A neck line `low` metres under the one that the head's skin is made for, level round the neck."""

@@ -164,8 +164,8 @@ func show_effects() -> void:
 	all.queue_free()
 
 
-## A person, near enough for each of their levels of detail. `own_face`: as a player makes one, with a skin that takes any colour.
-func show_person(body: String, wear: String, own_face := false) -> void:
+## A person, near enough for each of their levels of detail. `own_face`: as a player makes one, with a skin that takes any colour. `clothed`: in everyday clothes.
+func show_person(body: String, wear: String, own_face := false, clothed := false) -> void:
 	if not ClassDB.class_exists("PersonRig"):  # no Rust library, as in some tests
 		return
 	for far: float in [3.0, 15.0, 30.0]:
@@ -174,6 +174,9 @@ func show_person(body: String, wear: String, own_face := false) -> void:
 		if rig.set_look(body, wear, true):
 			if own_face:
 				load("res://character/person_look.gd").wear(rig, load("res://character/person_look.gd").plain())
+			if clothed: # cloth, bare arms, leather, glass and a patch
+				load("res://character/person_clothes.gd").wear(rig, "body_m", {"on": true, "worn": {"shirt": {"id": "tee", "colour": 0},
+					"belt": {"id": "leather_belt", "colour": 0}, "eyewear": {"id": "tinted_glasses", "colour": 0}, "patch": {"id": "patch_ondra", "colour": 0}}})
 			rig.set_motion(Vector3(0, -1, 4.0 - far), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
 		else:
 			_things.erase(rig)

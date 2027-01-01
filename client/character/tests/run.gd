@@ -16,6 +16,7 @@ func _initialize() -> void:
 		_same_again(body)
 		_changes(body)
 		_on_a_copy(body)
+		_clothes(body)
 	_chance()
 	print("character: %d checks, %d failed" % [_checks, _wrong])
 	quit(1 if _wrong or _checks < 500 else 0)
@@ -180,6 +181,51 @@ func _changes(body: String) -> void:
 
 
 ## The suit locker shows the same person without a PersonRig.
+## Everything the outfitters sell has a model on this body, and shows in the colour it was bought in.
+func _clothes(body: String) -> void:
+	var rig := _rig(body)
+	PersonLook.wear(rig, PersonLook.plain(body))
+	var kinds := {}
+	for long: bool in [false, true]:
+		for i: Dictionary in PersonClothes.data()["items"]:
+			kinds[i["kind"]] = true
+			var outfit := {"on": true, "worn": {i["kind"]: {"id": i["id"], "colour": 1}}}
+			PersonClothes.wear(rig, body, outfit, long)
+			var on: Array[MeshInstance3D] = _clothed(rig).filter(func(m: MeshInstance3D) -> bool: return _about(m, i))
+			check(not on.is_empty(), "%s wears %s" % [body, i["id"]])
+			for m in on:
+				for s in m.mesh.get_surface_count():
+					check(m.get_surface_override_material(s) != null, "%s: %s has its colour" % [body, i["id"]])
+			if i["kind"] in ["headgear", "eyewear"]:
+				PersonClothes.wear(rig, body, {"on": true, "worn": {}}, long)
+				check(_clothed(rig).filter(func(m: MeshInstance3D) -> bool: return _about(m, i)).is_empty(), "%s takes %s off" % [body, i["id"]])
+	check(kinds.size() == 9, "all nine kinds")
+	# All of it at once, in every pairing of shirt and coat, with one patch on the outermost.
+	for shirt: String in ["tee", "work_shirt", "jumper"]:
+		for over: String in ["", "gilet", "bomber", "long_coat"]:
+			var worn := {"shirt": {"id": shirt, "colour": 0}, "patch": {"id": "patch_ondra", "colour": 0}}
+			if over != "":
+				worn["outerwear"] = {"id": over, "colour": 0}
+			PersonClothes.wear(rig, body, {"on": true, "worn": worn})
+			var patch: Array = _clothed(rig).filter(func(m: MeshInstance3D) -> bool: return m.get_meta(&"clothes").ends_with("_patch") and not "_lod" in m.name)
+			check(patch.size() == 1 and patch[0].get_meta(&"clothes") == ("%s_patch" % (shirt if over in ["", "gilet"] else over)), "%s: one patch on %s and %s" % [body, shirt, over])
+	PersonClothes.wear(rig, body, null)
+	check(_clothed(rig).is_empty() and _named(rig, "suit_pressure").visible, body + " is back in the suit")
+	rig.free()
+
+
+func _clothed(rig: PersonRig) -> Array[MeshInstance3D]:
+	return _meshes(rig).filter(func(m: MeshInstance3D) -> bool: return m.has_meta(&"clothes") and m.mesh.get_surface_count() > 0)
+
+
+func _about(m: MeshInstance3D, i: Dictionary) -> bool:
+	var what: String = m.get_meta(&"clothes")
+	match i["kind"]:
+		"patch": return what.ends_with("_patch")
+		"eyewear": return what in ["glasses", "goggles_up"]
+	return what in [i["id"], i["id"] + "_over"]
+
+
 func _on_a_copy(body: String) -> void:
 	var look := PersonLook.plain(body)
 	look.hair = "bob"
