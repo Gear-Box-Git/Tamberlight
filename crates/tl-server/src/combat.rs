@@ -270,6 +270,9 @@ impl<S: Storage> Game<S> {
 
     fn act_on(&mut self, what: Happened) {
         self.hired_news(&what);
+        if let Happened::Struck { by, victim, .. } = &what {
+            self.in_trouble([*by, *victim]);
+        }
         if let (Happened::Struck { by, victim, .. }, Some(w)) = (&what, &mut self.wicks) {
             // Nobody crosses away from a fight, on either side of it.
             w.hit(*by, self.tick);

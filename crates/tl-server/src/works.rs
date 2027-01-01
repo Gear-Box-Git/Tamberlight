@@ -99,7 +99,7 @@ impl Works {
     }
 
     /// Whether something of theirs is in a furnace here.
-    pub fn busy(&self, who: AccountId) -> bool {
+    pub fn melting(&self, who: AccountId) -> bool {
         self.melts.values().any(|m| m.batch.owner == who)
     }
 
