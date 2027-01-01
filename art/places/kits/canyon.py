@@ -530,7 +530,7 @@ def wheels(m, xs, z, r, w=0.22):
             pr += [(r * 0.985, w * 0.36), (r * 0.9, w / 2), (r * 0.6, w / 2)]
             m.lathe("rubber", pr, c, t, 20, crease=50)
             m.lathe("steel", [(r * 0.62, w * 0.5), (r * 0.58, w * 0.42), (r * 0.5, w * 0.2), (r * 0.2, w * 0.3), (r * 0.18, w * 0.5), (0, w * 0.52)], c, t, 16)
-            m.lathe("steel_dark", [(0, -w * 0.4), (r * 0.6, -w * 0.4)], c, t, 12)
+            m.lathe("steel_dark", [(0, -w * 0.4), (r * 0.6, -w * 0.4), (r * 0.7, -w * 0.5), (r * 0.7, -w * 0.515)], c, t, 12)
             for k in range(6):
                 a = k * math.pi / 3
                 m.rod("steel_bright", c + t @ np.array([r * 0.36 * math.cos(a), w * 0.2, r * 0.36 * math.sin(a)]), c + t @ np.array([r * 0.36 * math.cos(a), w * 0.36, r * 0.36 * math.sin(a)]), 0.05 * r, 6, True)
@@ -731,12 +731,12 @@ def pt_fuel_dolly(m):
         m.cyl("steel_bright", 0.02, 0.03, (-1.8 + 0.27 * math.cos(a), 3.28, 0.27 * math.sin(a)), seg=6)
     m.tube("steel", [(-0.6, 3.15, 0), (-0.6, 3.4, 0), (-0.55, 3.47, 0), (-0.48, 3.42, 0)], 0.03, 8)
     for z in (-0.2, 0.2):
-        m.rod("steel", (-3.42, 0.95, z), (-3.2, 2.95, z), 0.02, 7)
+        m.tube("steel", [(-3.42, 0.95, z), (-3.2, 2.9, z), (-3.16, 2.95, z), (-2.95, 2.96, z)], 0.02, 7)
     for i in range(7):
         q = i / 6.5
         m.rod("steel", (-3.42 + 0.22 * q, 1.0 + 1.95 * q, -0.2), (-3.42 + 0.22 * q, 1.0 + 1.95 * q, 0.2), 0.014, 6)
     # pump cabinet
-    m.box("green", (1.7, 1.86, 1.8), (2.4, 1.92, 0), bevel=0.05)
+    m.box("green", (1.7, 1.9, 1.8), (2.4, 1.9, 0), bevel=0.05)
     for s in (-1, 1):
         f = I3 if s > 0 else ry(180)
         o = np.array([2.4, 0, 0])
@@ -773,6 +773,7 @@ def pt_fuel_dolly(m):
     m.box("lamp_amber", (0.12, 0.1, 0.12), (2.4, 2.92, 0), bevel=0.02)
     for z in (-0.7, 0.7):
         m.box("lamp_red", (0.02, 0.07, 0.16), (-3.505, 0.9, z), bevel=0)
+    m.box("steel_dark", (0.1, 0.36, 1.2), (3.46, 0.72, 0), bevel=0.01)
     tow_bar(m, 3.5, 0.5)
     m.collide((7, 3.2, 2.2), (0, 1.6, 0))
 
@@ -847,7 +848,7 @@ def stall(m, kind, seed):
     dye, sells = STALLS[kind]
     for x in (-1.5, 1.5):
         for z in (-1.0, 1.0):
-            m.rod("steel_dark", (x, 0, z), (x, 2.3, z), 0.025)
+            m.rod("steel_dark", (x, 0, z), (x, 2.55, z), 0.025)  # up to the hoops that carry the cloth
             m.cyl("steel_dark", 0.06, 0.012, (x, 0, z), seg=10)
         m.rod("steel_dark", (x, 2.28, -1.0), (x, 2.28, 1.0), 0.018, 6)
     roof = lambda u, v: (-1.75 + 3.5 * u, 2.25 + 0.75 * math.sin(math.pi * (0.08 + 0.84 * u)) + 0.02 * math.sin(40 * u), -1.25 + 2.5 * v)
@@ -900,22 +901,26 @@ def stall(m, kind, seed):
         m.merge(b, (x, 1.03, 0.4), t)
         m.box("timber_dark", (0.5, 0.1, 0.05), (x, 1.02, 0.18), bevel=0)
     # empties under the back of the stall, a hanging scale and a shaded lamp
-    for x, y, a in ((0.85, 0, 8), (0.8, 0.27, -6), (0.1, 0, 3)):
+    for x, y, a in ((0.85, 0, 8), (0.8, 0.258, -6), (0.1, 0, 3)):
         b = Mesh()
         for s in (-1, 1):
             for k in range(2):
                 VG.plank(b, "timber_pale", (0.6, 0.1, 0.014), (0, 0.07 + 0.13 * k, s * 0.2), seed=k)
                 VG.plank(b, "timber_pale", (0.014, 0.1, 0.4), (s * 0.3, 0.07 + 0.13 * k, 0), seed=k + 1)
         b.box("timber_dark", (0.58, 0.012, 0.38), (0, 0.02, 0), bevel=0)
+        for s in (-1, 1):
+            for z in (-1, 1):
+                b.box("timber_dark", (0.03, 0.26, 0.03), (s * 0.28, 0.13, z * 0.18), bevel=0)
         m.merge(b, (x, y, -0.65), ry(a))
-    m.rod("steel", (-1.0, 2.15, 0.1), (-1.0, 2.75, 0.0), 0.005, 4)
+    m.rod("steel", (-1.0, 2.12, 0.1), (-1.0, 2.78, 0.0), 0.006, 5)
     m.cyl(G, 0.1, 0.05, (-1.0, 2.05, 0.075), rx(90), 18, color="#3F6B58")
     VG.dial(m, 0.082, (-1.0, 2.05, 0.125), needle=25)
     for a in range(3):
-        m.rod("steel", (-1.0, 1.95, 0.1), (-1.0 + 0.13 * math.cos(2.1 * a), 1.62, 0.1 + 0.13 * math.sin(2.1 * a)), 0.0025, 4)
+        m.rod("steel", (-1.0, 1.97, 0.1), (-1.0 + 0.13 * math.cos(2.1 * a), 1.62, 0.1 + 0.13 * math.sin(2.1 * a)), 0.0025, 4)
     m.lathe("steel_bright", [(0, 0), (0.07, 0.004), (0.14, 0.04), (0.135, 0.04), (0.07, 0.01), (0, 0.006)], (-1.0, 1.58, 0.1), seg=16)
     m.rod("steel_dark", (0.2, 2.94, 0), (0.2, 2.42, 0), 0.008, seg=5)
-    m.lathe("steel_dark", [(0.16, 2.3), (0.11, 2.38), (0.03, 2.43), (0.02, 2.47)], (0.2, 0, 0), seg=14)
+    m.lathe("steel_dark", [(0.16, 2.3), (0.11, 2.38), (0.03, 2.43), (0.02, 2.47), (0, 2.475)], (0.2, 0, 0), seg=20)
+    m.cyl("steel_dark", 0.02, 0.1, (0.2, 2.35, 0), seg=10)
     m.sphere("lamp_warm", 0.05, (0.2, 2.32, 0), seg=10, rings=6)
     m.collide((2.8, 1.0, 0.95), (0, 0.5, 0.4))
 

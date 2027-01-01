@@ -65,6 +65,7 @@ MATERIALS = {
     "flagstone_wet": _m("#857566", 0.85, 0.0, "flagstone", 4.0),
     "rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0),
     "tile_white": _m("#D6D8D4", 0.25, 0.0, "tile", 1.2),
+    "tile_street": _m("#D6D8D4", 0.6, 0.0, "tile", 1.2, spec=0.3),  # the same out of doors: dust has dulled it, so lamps close by do not glare in it
     # soft
     "cloth": _m("#FFFFFF", 0.95, 0.0, "cloth", 0.6, double=True),
     "leather": _m("#6B452F", 0.5, 0.0, "hide", 0.5),

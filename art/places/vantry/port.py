@@ -100,7 +100,7 @@ def dress(p):
     p.put("pr_terminal", (31.5, 0, 9.0), yaw=-90)
     p.point("term_port", "terminal", (30.7, 0, 9.0), 1.6, label="Port office")
     hose = Mesh()
-    hose.tube("plastic_orange", smooth_path([(12.7, 0.6, -21.6), (11.8, 0.06, -20.6), (10.5, 0.05, -18.5), (12.2, 0.05, -16.4), (10.6, 0.05, -14.2)]), 0.05)
+    hose.tube("plastic_orange", smooth_path([(13.62, 0.05, -21.49), (12.9, 0.05, -21.1), (11.8, 0.05, -20.4), (10.5, 0.05, -18.5), (12.2, 0.05, -16.4), (10.6, 0.05, -14.2)]), 0.05)
     hose.tube("rubber", smooth_path([(0.6, 1.5, -25.8), (0.5, 0.5, -25.0), (1.6, 0.07, -24.2), (4.0, 0.07, -24.6), (6.2, 0.07, -23.2), (7.6, 0.07, -23.8)]), 0.07)
     # ground gear for the ship on pad 1, on its boarding side. Solid things stay 18 m from the middle line
     # or more: a Tern reaches 11.5 m to each side, so a rough landing still misses them.
@@ -108,13 +108,15 @@ def dress(p):
     p.put("pt_power_cart", (0.5, 0, -18.8), yaw=-12)
     for c, x, y, w in (("green", 5.6, 0, 8), ("orange", 7.2, 0, -14), ("white", 6.0, 1.25, 20)):
         p.put(f"pr_crate_{c}", (x, y, -18.9), yaw=w)
-    hose.tube("plastic_orange", smooth_path([(-1.4, 0.75, -18.4), (-2.4, 0.06, -17.6), (-4.4, 0.05, -16.2), (-5.0, 0.05, -13.6), (-3.2, 0.05, -11.2),
+    hose.tube("plastic_orange", smooth_path([(-0.01, 0.05, -18.16), (-1.0, 0.05, -17.7), (-2.6, 0.05, -17.3), (-4.4, 0.05, -16.2), (-5.0, 0.05, -13.6), (-3.2, 0.05, -11.2),
                                              (-3.6, 0.05, -7.4), (-4.4, 0.05, -4.6)]), 0.05)
     hose.tube("rubber", smooth_path([(12.0, 1.2, -19.0), (10.8, 0.3, -18.2), (10.0, 0.07, -16.8), (11.4, 0.07, -13.6), (9.6, 0.07, -10.4), (10.2, 0.07, -5.0)]), 0.07)
     for x, z in ((-1.8, -15.6), (-8.5, -15.8), (2.6, -17.0), (11.8, -16.2)):
         p.put("pr_cone", (x, 0, z), yaw=x * 47, solid=False)
     for x, z in ((9.5, -23.5), (16.2, -20.6), (-6.4, -24.6), (3.2, -22.6), (18, 18.5)):
         p.put("pr_cone", (x, 0, z), yaw=x * 31)
+    for x, z, dx, dz in ((13.62, -21.49, -0.14, 0.08), (-0.01, -18.16, -0.14, 0.07), (10.6, -14.2, -0.1, 0.12), (-4.4, -4.6, -0.05, 0.15)):  # joined to the cable that each power cart carries, and the plug for the ship
+        hose.rod("rubber", (x - dx, 0.065, z - dz), (x + dx, 0.065, z + dz), 0.064, 12, True)
     p.own_mesh("pad_hoses", hose)
     for c, x, y, z, w in (("green", -13.5, 0, -23.4, 10), ("orange", -11.6, 0, -24.6, -14), ("white", -13.4, 1.25, -23.4, 16),
                           ("teal", 31.5, 0, 21.4, 6), ("orange", 33.2, 0, 22.2, -8), ("green", 33.2, 0, -21.6, 3), ("white", 33.2, 1.25, -21.6, 9), ("orange", 31.7, 0, -22.0, -6)):

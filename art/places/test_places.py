@@ -246,6 +246,30 @@ class Places(unittest.TestCase):
                     inside = (c.max(1) > (-0.55, 0.05, -0.6)).all(1) & (c.min(1) < (0.55, 0.6, 0.6)).all(1)
                     self.assertFalse(inside.any(), f"{mat} of {name} lies across the way through")
 
+    def test_nobody_trips_on_the_way_into_the_clinic(self):
+        """From the lane through the door to the square where the crate goes: no edge higher than 15 mm above the paving."""
+        from . import overlaps
+        floor = 0.3
+        for name, parts in overlaps._load("vantry").items():
+            if name.startswith(("street_", "clinic")) and not name.endswith("_shade"):
+                for mat, p, tri, _ in parts:
+                    c = p[tri]
+                    for lo, hi in (((68.3, 1.0), (69.7, 4.2)), ((69.7, 4.2), (72.2, 5.6))):
+                        inside = (c.max(1) > (lo[0], floor + 0.015, lo[1])).all(1) & (c.min(1) < (hi[0], floor + 0.5, hi[1])).all(1)
+                        self.assertFalse(inside.any(), f"{mat} of {name} sticks up near {c[inside][:1].mean((0, 1)) if inside.any() else ''}")
+
+    def test_room_to_stand_at_the_range_door(self):
+        """People who leave the firing range are put down at way_range: 0.8 m across and 2 m high must be free of everything solid."""
+        d = load("vantry")
+        at = np.array(next(q["at"] for q in d["points"] if q["name"] == "way_range"))
+        for c in d["colliders"]:
+            r = rot(c["rot"])
+            for y in np.arange(0.1, 2.05, 0.15):
+                for a in np.linspace(0, 2 * np.pi, 12, endpoint=False):
+                    for w in (0.0, 0.2, 0.4):
+                        q = (at + (w * np.cos(a), y, w * np.sin(a)) - c["at"]) @ r
+                        self.assertFalse((np.abs(q) < c["half"]).all(), f"{c} is in the way")
+
     def test_floors_do_not_lie_in_the_same_place(self):
         """Two floors at one height flicker, or one shows through the other."""
         from . import overlaps

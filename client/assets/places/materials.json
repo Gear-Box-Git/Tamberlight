@@ -448,6 +448,15 @@
   "tile": 1.2,
   "emit": 0.0
  },
+ "tile_street": {
+  "color": "#D6D8D4",
+  "rough": 0.6,
+  "metal": 0.0,
+  "tex": "tile",
+  "tile": 1.2,
+  "emit": 0.0,
+  "spec": 0.3
+ },
  "cloth": {
   "color": "#FFFFFF",
   "rough": 0.95,

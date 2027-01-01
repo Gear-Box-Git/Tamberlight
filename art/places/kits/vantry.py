@@ -269,7 +269,7 @@ def jar(m, at, s=1.0, color=1.0):
     """Big clay jar with a round belly and a rolled rim."""
     belly = smooth_path([(0.2, 0, 0), (0.33, 0.16, 0), (0.38, 0.38, 0), (0.31, 0.6, 0), (0.17, 0.72, 0)], 3)[:, :2]
     rim = [(0.18, 0.75), (0.215, 0.77), (0.215, 0.8), (0.19, 0.815), (0.15, 0.8), (0.12, 0.7), (0, 0.69)]
-    m.lathe("clay", np.vstack([[(0, 0)], belly, rim]) * s, at, seg=24, color=color, crease=60)
+    m.lathe("clay", np.vstack([[(0, 0)], belly, rim]) * s, at, seg=36, color=color, crease=60)
 
 
 def awning(m, w, depth, at, rot=I3, c1="#A8392B", c2="#DDD2BE", drop=0.55, n=None, rng=None):
