@@ -653,7 +653,7 @@ func _outpost_words() -> void:
 		place.free()
 	var all := said.keys()
 	all.sort()
-	expect(all, ["Fill the ship's tank, up to 200 credits", "Look at the job board"])
+	expect(all, ["Fill the ship's tank, up to 200 credits", "Look at the job board", "Look at the map", "See to your ships"])
 
 
 func _scenes(list: String) -> Array:
