@@ -37,30 +37,6 @@ impl<S: Storage> Game<S> {
             && !self.people.iter().any(|(a, p)| *a != who && aboard(p) && self.may_fly(*a, s.owner))
     }
 
-    /// Whether nobody would miss this ship from its pad: its owner has gone and nobody is aboard.
-    fn left_behind(&self, id: EntityId, s: &Ship) -> bool {
-        !self.people.contains_key(&s.owner) && s.was.down && !self.people.values().any(|p| p.foot.frame == FrameId::Interior(id))
-    }
-
-    /// Frees a pad by moving one ship whose owner has gone to a berth outside. It comes back when
-    /// its owner does. Whether one was found.
-    pub(super) fn make_way(&mut self, station: usize) -> bool {
-        let st = &self.stations[station];
-        let mut found = self.ships.iter().filter(|(id, s)| st.pad_under(&self.world, &s.state.pose, self.tick).is_some() && self.left_behind(**id, s));
-        let Some((id, item, model)) = found.next().map(|(id, s)| (*id, s.item, &s.model)) else { return false };
-        let pose = self.berth_outside(&self.specs[model]);
-        for st in &mut self.stations {
-            st.tower.left(item);
-        }
-        let Some(s) = self.ships.get_mut(&id) else { return false };
-        put(s, pose);
-        (s.at, s.stowed) = (None, Some(self.stations[station].id));
-        s.was.down = false;
-        s.doors = CabinDoors::default();
-        self.record_place(id, None);
-        true
-    }
-
     /// The first berth outside with nothing near it.
     pub(super) fn berth_outside(&self, spec: &ShipSpec) -> Pose {
         let half = |s: &ShipSpec| s.size.max_element() * 0.5;
@@ -71,37 +47,9 @@ impl<S: Storage> Game<S> {
         (0..=last).map(|n| self.outside(n)).find(free).unwrap_or_else(|| self.outside(last))
     }
 
-    /// Puts the ships of someone who comes back on pads again, where they were or else at home.
-    pub(super) fn bring_back_ships(&mut self, who: AccountId) {
-        let mine: Vec<_> = self.ships.iter().filter(|(_, s)| s.owner == who).filter_map(|(id, s)| Some((*id, s.item, s.model.clone(), s.stowed?))).collect();
-        for (id, item, model, station) in mine {
-            let there = self.stations.iter().position(|s| s.id == station).unwrap_or(0);
-            let spot = [there, 0].into_iter().find_map(|i| {
-                let spot = self.stand_on(i, item, &self.specs[&model]);
-                let spot = spot.or_else(|| (self.stations[i].takes(&self.specs[&model]) && self.make_way(i)).then(|| self.stand_on(i, item, &self.specs[&model])).flatten());
-                Some((i, spot?))
-            });
-            let Some((i, pose)) = spot else { continue }; // full of people who are here: still outside
-            let pad = self.stations[i].pad_under(&self.world, &pose, self.tick);
-            let Some(s) = self.ships.get_mut(&id) else { continue };
-            put(s, pose);
-            (s.at, s.stowed) = (Some(i), None);
-            s.was.down = true;
-            if let Some(pad) = pad {
-                self.stations[i].park(item, pad);
-            }
-            self.record_place(id, Some(i));
-        }
-    }
-
-    /// Once a second: a pad for whoever waits, and a place to land for whoever was cleared too far
-    /// away to use it.
+    /// Once a second: a place to land for whoever was cleared too far away to use it.
     pub(super) fn help_arrivals(&mut self) {
         for i in 0..self.stations.len() {
-            let waits = self.ships.values().any(|s| s.queued == Some(i));
-            if waits {
-                self.make_way(i); // the tower tells the first in the queue when it next looks
-            }
             let frame = self.stations[i].target_frame();
             for s in self.ships.values_mut() {
                 if s.state.landing.is_none() && s.at != Some(i) && s.state.pose.frame == frame && s.state.burn.is_none_or(|b| b.elapsed.is_none()) {
@@ -164,13 +112,4 @@ impl<S: Storage> Game<S> {
 /// Whether a terminal is a fuel pump. The hangar's own desk for the ship is one too.
 pub(super) fn is_pump(name: &str) -> bool {
     name.starts_with("term_fuel") || name == "term_ship"
-}
-
-/// Sets a ship down somewhere as it is, at rest.
-fn put(s: &mut Ship, pose: Pose) {
-    s.state.pose = pose;
-    s.state.vel = Velocity::default();
-    (s.state.landing, s.waiting) = (None, None);
-    clear_burn(&mut s.state);
-    s.levers = PilotInput { mode: s.state.visible.mode, gear_down: true, ..PilotInput::default() };
 }

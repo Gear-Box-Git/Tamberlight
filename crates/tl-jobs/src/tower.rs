@@ -18,12 +18,14 @@ pub struct Need {
     pub size: u8,
     /// Only a hangar will do: the ship comes out of the store, which nobody may see.
     pub shut: bool,
+    /// Only a pad under the open sky will do.
+    pub open: bool,
 }
 
 impl Need {
     /// Never a hangar two sizes too large: there are few of those.
     fn met_by(self, room: Room) -> bool {
-        self.size <= room.size && (room.shut || !self.shut) && (!room.shut || room.size - self.size <= 1)
+        self.size <= room.size && (room.shut || !self.shut) && !(room.shut && self.open) && (!room.shut || room.size - self.size <= 1)
     }
 }
 
@@ -105,21 +107,13 @@ impl Tower {
         line
     }
 
-    /// Whether a ship that asks now would have to wait.
-    pub fn full_for(&self, need: Need) -> bool {
-        self.pick(need, &self.queue).is_none()
-    }
-    /// Whether anyone is waiting.
-    pub fn waits(&self) -> bool {
-        !self.queue.is_empty()
-    }
     /// What the ships that wait are in need of.
     pub fn wanted(&self) -> impl Iterator<Item = Need> + '_ {
         self.queue.iter().map(|q| q.1)
     }
-    /// What kind of pad one is.
-    pub fn room(&self, pad: u16) -> Option<Room> {
-        self.pads.get(usize::from(pad)).map(|p| p.room)
+    /// Whether a pad is of the kind that is needed.
+    pub fn does(&self, pad: u16, need: Need) -> bool {
+        self.pads.get(usize::from(pad)).is_some_and(|p| need.met_by(p.room))
     }
 
     /// The free pad that fits best. A larger one than needed only if nobody before it waits for that size.
@@ -173,7 +167,7 @@ impl Tower {
         let Some(p) = self.pads.get_mut(usize::from(pad)).filter(|p| p.kept.is_none() && p.on.is_empty()) else { return false };
         p.kept = Some((ship, now + HOLD_SECONDS));
         // It was given this pad, so a pad of this size is sure to do.
-        self.needs.insert(ship, Need { size: p.room.size, shut: false });
+        self.needs.insert(ship, Need { size: p.room.size, ..Need::default() });
         self.told.insert(ship, TowerLine::Cleared { pad });
         true
     }

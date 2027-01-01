@@ -106,7 +106,7 @@ pub struct SavedShip {
     /// The pad it was cleared for: station and number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pad: Option<(u16, u16)>,
-    /// Moved off a pad of this station while its owner was away.
+    /// In the store of this station.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stowed: Option<u16>,
     /// The place in the sky its long burn ends at: for where, which one, and the tick it is free again.

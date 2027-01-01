@@ -89,8 +89,6 @@ pub fn pads(station: u16) -> Vec<Pose> {
 const LEAF: f64 = 0.3;
 /// A door whose leaves lie higher than this is a roof that slides open, metres.
 const ROOF: f64 = 5.0;
-/// From one open pad at Vantry to the next. A longer ship stands on two, or against the buildings.
-const VANTRY_PAD: f64 = 64.0;
 
 /// Whether any pad of a station is big enough for a ship.
 pub fn pad_fits(station: u16, spec: &ShipSpec) -> bool {
@@ -99,10 +97,7 @@ pub fn pad_fits(station: u16, spec: &ShipSpec) -> bool {
 
 /// Whether one pad is.
 pub fn fits(station: u16, pad: u16, spec: &ShipSpec) -> bool {
-    pad_list(station).get(usize::from(pad)).is_some_and(|p| match p.bay {
-        None if station == body::VANTRY => spec.size.x.max(spec.size.z) <= VANTRY_PAD,
-        _ => Size::of(spec) <= p.size,
-    })
+    pad_list(station).get(usize::from(pad)).is_some_and(|p| Size::of(spec) <= p.size)
 }
 
 /// Everywhere a tower can send a ship: the pads, then the docking ports, which face out.

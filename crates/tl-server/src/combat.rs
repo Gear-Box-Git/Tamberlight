@@ -183,6 +183,7 @@ impl<S: Storage> Game<S> {
         let opens: Vec<_> = self
             .ships
             .values()
+            .filter(|s| !s.in_store())
             .map(|s| {
                 move |a: &str, b: &str| {
                     let joins = |d: &&tl_sim::cabin::CabinDoor| d.joins.iter().any(|r| r == a) && d.joins.iter().any(|r| r == b);
@@ -191,10 +192,11 @@ impl<S: Storage> Game<S> {
                 }
             })
             .collect();
-        let names: Vec<_> = self.ships.iter().map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
+        let names: Vec<_> = self.ships.iter().filter(|(_, s)| !s.in_store()).map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
         let ships: Vec<_> = self
             .ships
             .iter()
+            .filter(|(_, s)| !s.in_store())
             .zip(&opens)
             .zip(&names)
             .map(|(((id, s), open), name)| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open) })

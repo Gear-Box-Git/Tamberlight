@@ -221,7 +221,7 @@ impl<S: Storage> Game<S> {
         let v = state.visible;
         ship.levers = PilotInput { mode: v.mode, gear_down: v.gear > 0.5, throttle: v.throttle.into(), ..PilotInput::default() };
         ship.state = ShipState { fuel: ship.state.fuel, hull: ship.state.hull, faults: ship.state.faults, condition: ship.state.condition, cargo: ship.state.cargo, ..state };
-        ship.excused = false;
+        (ship.excused, ship.stowed) = (false, None);
         if let Some(w) = &mut self.wicks {
             w.clear(id);
         }
@@ -245,14 +245,14 @@ impl<S: Storage> Game<S> {
     /// The berth asked for, or the next pad there that no other ship stands on.
     fn free_berth(&self, id: EntityId, berth: Berth) -> Option<Berth> {
         let Berth::Pad { station, pad } = berth else { return Some(berth) };
-        let pads = tl_sim::pads(station);
+        let (pads, spec) = (tl_sim::pads(station), &self.specs[&self.ships.get(&id)?.model]);
         let taken = |p: &Pose| {
             self.ships.iter().filter(|(other, _)| **other != id).any(|(_, s)| {
                 self.world.change_frame(&s.state.pose, &Velocity::default(), p.frame, self.tick).is_some_and(|(at, _)| at.pos.distance(p.pos) < 25.0)
             })
         };
         let n = pads.len();
-        (0..n).map(|i| (usize::from(pad) + i) % n).find(|i| !taken(&pads[*i])).map(|i| Berth::Pad { station, pad: i as u16 })
+        (0..n).map(|i| (usize::from(pad) + i) % n).find(|i| tl_sim::fits(station, *i as u16, spec) && !taken(&pads[*i])).map(|i| Berth::Pad { station, pad: i as u16 })
     }
 
     fn stand_up(&mut self, who: AccountId) {
@@ -267,6 +267,9 @@ impl<S: Storage> Game<S> {
     fn at_the_controls(&mut self, who: AccountId, ship: EntityId) -> Result<(), Refusal> {
         if self.flying(who) == Some(ship) {
             return Ok(());
+        }
+        if self.ships.get(&ship).is_some_and(Ship::in_store) {
+            self.put_ship(ship, Berth::Pad { station: body::CORRIN, pad: 0 }).or_else(|_| self.put_ship(ship, Berth::NearRing(3_000.0)))?;
         }
         // Hands are needed for flying, so whatever they carry stays where they were.
         let ctx = Ctx::new(TxId(rand::random()), self.now);
@@ -290,7 +293,7 @@ impl<S: Storage> Game<S> {
             self.stand_up(who);
             let mut ship = self.ships.remove(&old).expect("just seen");
             // Legs differ in length, so one that stands somewhere has to stand there again.
-            let lift = if ship.state.on_ground() { spec.standing_height() - self.specs[&ship.model].standing_height() } else { 0.0 };
+            let lift = if ship.in_store() { 0.0 } else if ship.state.on_ground() { spec.standing_height() - self.specs[&ship.model].standing_height() } else { 0.0 };
             let was = ship.state.clone();
             let pose = Pose { pos: was.pose.pos + was.pose.up() * lift, ..was.pose };
             ship.state = ShipState { vel: was.vel, visible: was.visible, on_wings: was.on_wings, mode_wanted: was.mode_wanted, ..ShipState::new(pose, &spec) };
