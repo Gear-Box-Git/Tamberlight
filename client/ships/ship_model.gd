@@ -14,7 +14,8 @@ const OUTSIDE_LAYER := 1
 ## SHADE_LAYER, the next level again, which nothing else sees: four hangar lamps draw it each time somebody walks by.
 const DETAIL_LAYER := 1 << 12
 const SHADE_LAYER := 1 << 13
-## The outside of the ship you are aboard, so a belly camera can leave it out and still show other ships.
+## The outside of the ship you are aboard, so a belly camera can leave it out and still show other ships. A place's
+## lamps take SHADE_LAYER for it too.
 const OWN_HULL_LAYER := 1 << 11
 ## A 40 m ship changes detail at these distances. Longer ships change farther off.
 const LEVEL_ENDS := [120.0, 600.0]
@@ -27,7 +28,7 @@ const HEAT_FULL := 1500.0
 const HEATED := ["tile", "tilegrey"]
 const BLINKING := &"nav"
 const ROOM_SOFT := 0.4                          # soft light of a room, which its probe gives
-const DARK_SOFT := 0.1                          # how much of that, and of its reflections, is left once its lamps are out
+const DARK_SOFT := 0.1                          # how much of that, is left once its lamps are out. _light_reflections sees to the reflections
 const COCKPIT_SOFT := 0.5                        # soft light of a cockpit, which has few lamps so that one can see out
 ## Red lamps and strips. Off until set_lights(&"alarm", true).
 const ALARM := &"alarm"
@@ -47,7 +48,13 @@ const WICK_ROD := &"wick_rod"
 const WICK_COLD := Color("a8a69e")
 const WICK_LIT := Color("facb95")
 const SETTLE := 10                               # looks round before rooms out of sight go dark
-const PROBES_FROM := 3                           # "lighting" level at which rooms reflect themselves
+const STAND_IN_LAYER := 1 << 20                  # plain boxes only the reflections see. No camera looks at it
+const SHADE_MOST := 0.95                         # how dark the ground gets under the middle of a hull
+const SHADE_DEPTH := 3.0                         # metres below the wheels where the patch ends, give or take
+const SHADE_OVER := 0.25                         # and how far above them it starts
+const STAND_IN := preload("res://ships/stand_in.gdshader")
+const STILL := 10                                # looks round without moving, a tenth of a second each, before the rooms reflect themselves
+const PROBES_FROM := 2                           # "lighting" level at which rooms reflect themselves
 const PANELS_FROM := 3                           # and at which their lamps are long panels with soft shadows
 const PANEL_REACH := 3.9                         # lamps that reach less are small ones, and stay points
 const PANEL_SIZE := Vector2(0.2, 0.042)          # for each metre a lamp reaches
@@ -131,6 +138,14 @@ var _shadows := 2
 var _lighting := 2
 var _probes: Array[ReflectionProbe] = []
 var _all_rooms: ReflectionProbe
+var _ground_shade: Decal
+static var _no_sky: ImageTexture           # as occlusion, roughness and metal: none of the light of the sky, and too rough for a lamp to glare
+static var _shade_rows := {}              # [middle x, middle z, width, length] by ship
+var _stand_in: ShaderMaterial
+var _lamp_groups: Dictionary[StringName, bool] = {}  # those with lamps in the rooms
+var _was_at := Transform3D.IDENTITY
+var _still := 0                          # looks round since the ship last moved
+var _dark := false                       # the rooms' lamps were out when their reflections were caught
 var _look: Timer
 var _looks := 0
 var _plan: ShipRooms
@@ -362,6 +377,8 @@ func _show(m: Mover) -> void:
 		_pose(_parts[i])
 	if m.changed.is_valid():
 		m.changed.call(m.value)
+	elif _ground_shade and m == _movers.get(&"gear"):
+		_darken_ground(m.value)
 
 
 func _pose(p: Part) -> void:
@@ -445,18 +462,24 @@ func set_lights(group: StringName, on: bool) -> void:
 		_soften()
 
 
-## How many lamps may cast shadows: inside the ones nearest the camera, outside the first in the file. Each is costly.
+## How many lamps may cast shadows: inside the ones nearest the camera, outside those that reach farthest, such as landing lights. Each is costly.
 func set_lamp_shadows(inside: int, outside: int) -> void:
 	var rooms: Array[int] = []
+	var hull: Array[int] = []
 	for i in _lamps.size():
 		var l := _lamps[i]
 		if l.light_cull_mask != INSIDE_LAYER:
-			l.shadow_enabled = outside > 0
-			outside -= 1
+			if data.lamps[i].group == BLINKING:  # each blink would draw its shadow anew
+				_shadow(l, false)
+			else:
+				hull.append(i)
 		elif l.visible:
 			rooms.append(i)
 		else:
 			_cast_shadow(i, false)
+	hull.sort_custom(func(a: int, b: int) -> bool: return data.lamps[a].range > data.lamps[b].range)
+	for n in hull.size():
+		_shadow(_lamps[hull[n]], n < outside)
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if inside <= 0 or camera == null:
 		for i in rooms:
@@ -465,15 +488,20 @@ func set_lamp_shadows(inside: int, outside: int) -> void:
 	var eye := to_local(camera.global_position)
 	rooms.sort_custom(func(a: int, b: int) -> bool:
 		return _lamps[a].position.distance_squared_to(eye) < _lamps[b].position.distance_squared_to(eye))
-	# Never off and on again: that makes the shadow be drawn anew, with everything in it.
 	for n in rooms.size():
 		_cast_shadow(rooms[n], n < inside)
 
 
 func _cast_shadow(i: int, on: bool) -> void:
-	_lamps[i].shadow_enabled = on and not _panels.has(i)
+	_shadow(_lamps[i], on and not _panels.has(i))
 	if _panels.has(i):
-		_panels[i].shadow_enabled = on
+		_shadow(_panels[i], on)
+
+
+## Saying the same again makes Godot draw the shadow anew, with everything in it.
+static func _shadow(l: Light3D, on: bool) -> void:
+	if l.shadow_enabled != on:
+		l.shadow_enabled = on
 
 
 ## On the best level a room's lamps are long panels, as their faces are: soft shadows, and a bar of light in glass and
@@ -546,7 +574,7 @@ func _set_dimmed(v: float) -> void:
 	_soften()
 
 
-## The soft light of each room goes down with its lamps.
+## The soft light of each room goes down with its lamps. Its reflections are caught again: see _light_reflections.
 func _soften() -> void:
 	var on: bool = _lights_on.get(&"cabin", true)
 	var all: Array[ReflectionProbe] = _probes.duplicate()
@@ -555,7 +583,6 @@ func _soften() -> void:
 	for p in all:
 		var left := lerpf(DARK_SOFT, 1.0, _still_lit(p.position.z) if on else 0.0)
 		p.ambient_color_energy = p.get_meta(&"soft") * left
-		p.intensity = p.get_meta(&"shine") * left
 
 
 ## The rod of a Wick drive: 0 plain grey glass, 1 as bright as it gets. Ships without one ignore it.
@@ -566,7 +593,39 @@ func set_wick(level: float) -> void:
 
 
 ## Several times a second while aboard.
+## Godot draws a probe's six sides again each time the probe has moved, which aboard a flying ship was every eighth frame,
+## with everything in every room. So a ship under way has plain boxes for her mirrors, and her real rooms once she rests.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and _aboard and global_transform != _was_at:
+		_was_at = global_transform
+		if _still >= STILL:
+			_reflect(STAND_IN_LAYER)
+		_still = 0
+
+
+func _reflect(layer: int) -> void:
+	for p in _probes + [_all_rooms]:
+		if p:
+			p.cull_mask = layer
+
+
+## Lets the reflections follow the lamps. Real rooms are caught again, by way of the stand-ins.
+func _light_reflections() -> void:
+	var dark := not _lights_on.keys().any(func(g: StringName) -> bool: return g != ALARM and _lights_on[g] and _lamp_groups.has(g)) or _dimmed > 0.9
+	if dark == _dark or _stand_in == null:
+		return
+	_dark = dark
+	_stand_in.set_shader_parameter(&"lit", 0.03 if dark else 1.0)
+	_reflect(STAND_IN_LAYER)
+	_still = mini(_still, STILL - 2)
+
+
 func _look_round() -> void:
+	if _aboard:
+		_light_reflections()
+		_still = mini(_still + 1, STILL)
+		if _still == STILL and _all_rooms and _all_rooms.cull_mask != INSIDE_LAYER:
+			_reflect(INSIDE_LAYER)
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera and _aboard:
 		_looks += 1
@@ -720,17 +779,29 @@ func _place_shadows() -> void:
 
 
 ## The soft light of the rooms. Without it the sky's light, which is brown beside Ondra, shines through the walls.
-## One probe round all the rooms gives it at every level. Better levels add one for each room, for reflections.
+## One probe round all the rooms gives it at every level, and something for mirrors to show. Better levels add one for each
+## room, whose reflections are right.
 ## Each is drawn once, so moving things are not in it.
 func _place_probes() -> void:
 	if _all_rooms == null and not data.rooms.is_empty():
+		set_notify_transform(true)
+		_stand_in = ShaderMaterial.new()
+		_stand_in.shader = STAND_IN
+		for r in data.rooms:
+			var plain := MeshInstance3D.new()
+			plain.name = "StandIn_" + String(r.name)
+			plain.mesh = BoxMesh.new()
+			plain.mesh.material = _stand_in
+			plain.position = (r.min + r.max) * 0.5
+			plain.scale = r.max - r.min
+			plain.layers = STAND_IN_LAYER
+			plain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(plain)
 		var all := AABB()
 		for r in data.rooms:
 			var box := AABB(r.min, r.max - r.min)
 			all = all.merge(box) if all.has_volume() else box
 		_all_rooms = _probe("Probe_all", all)
-		_all_rooms.intensity = 0.02
-		_all_rooms.set_meta(&"shine", 0.02)
 		_soften()
 	var wanted := _aboard and _lighting >= PROBES_FROM
 	if wanted == not _probes.is_empty():
@@ -751,11 +822,26 @@ func _place_probes() -> void:
 		_draw_rooms(PackedByteArray())
 
 
+## Where a probe looks from: under the lamp nearest the middle. The middle itself is often inside a cupboard or a floor,
+## and then every mirror in the room is black.
+func _clear_spot(box: AABB) -> Vector3:
+	var middle := box.get_center()
+	var best := middle
+	var far := INF
+	for l in data.lamps:
+		var at: Vector3 = l.pos - Vector3(0.0, 0.35, 0.0)
+		if l.group != &"alarm" and box.has_point(at) and at.distance_to(middle) < far:
+			best = at
+			far = at.distance_to(middle)
+	return best
+
+
 func _probe(called: String, box: AABB) -> ReflectionProbe:
 	var p := ReflectionProbe.new()
 	p.name = called
 	p.position = box.get_center()
 	p.size = box.size + Vector3.ONE * 1.2      # walls and ceilings stand outside the box you can walk in
+	p.origin_offset = _clear_spot(box) - p.position
 	p.blend_distance = 0.1
 	p.interior = true
 	p.box_projection = true
@@ -763,8 +849,7 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 	p.ambient_color = Color(1.0, 0.96, 0.9)
 	p.ambient_color_energy = ROOM_SOFT
 	p.set_meta(&"soft", ROOM_SOFT)
-	p.set_meta(&"shine", p.intensity)
-	p.cull_mask = INSIDE_LAYER
+	p.cull_mask = INSIDE_LAYER if _still >= STILL else STAND_IN_LAYER
 	p.reflection_mask = INSIDE_LAYER
 	p.max_distance = 20.0
 	add_child(p)
@@ -775,19 +860,21 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 func set_aboard(aboard: bool) -> void:
 	_aboard = aboard
 	var size := maxf(data.length / 40.0, 0.01)
+	var exact := _shadows == 3 and _levels.size() > 2
 	for i in _levels.size():
 		var from: float = 0.0 if i == 0 else LEVEL_ENDS[i - 1] * size
 		var last := i == _levels.size() - 1 or i >= LEVEL_ENDS.size()
 		if i == 1:
 			from *= NEAR_MODEL[_detail]
 		var to: float = 0.0 if last else LEVEL_ENDS[i] * size * LEVEL_OVERLAP * (NEAR_MODEL[_detail] if i == 0 else 1.0)
-		_levels[i].visible = i == 0 or not aboard
+		_levels[i].visible = i == 0 or not aboard or i == 1 and _levels.size() > 2  # for its plain shadow
 		_range(_levels[i], 0.0 if aboard else from, 0.0 if aboard else to)
 		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
 			if g in _shades:
 				continue
-			var others := g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER)       # doors are on the rooms' layer too
-			g.layers = others | (OWN_HULL_LAYER if aboard else DETAIL_LAYER if i == 0 and _levels.size() > 1 and _shadows < 3 else OUTSIDE_LAYER)
+			if not g.has_meta(&"others"):
+				g.set_meta(&"others", g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER))       # doors are on the rooms' layer too
+			g.layers = 0 if aboard and i > 0 else int(g.get_meta(&"others")) | (OWN_HULL_LAYER if aboard else DETAIL_LAYER if exact or i == 0 and _levels.size() > 1 else OUTSIDE_LAYER)
 	_plain_shadows(size)
 	if _rooms:
 		_range(_rooms, 0.0, 0.0 if aboard else ShipFiles.INSIDE_NEAR + data.length * 0.5)
@@ -814,6 +901,8 @@ func set_aboard(aboard: bool) -> void:
 	_place_probes()
 	_look.autostart = _aboard                 # for when it is not in the tree yet
 	if not _aboard:
+		_still = 0                            # seen from outside, plain boxes will do
+		_reflect(STAND_IN_LAYER)
 		_look.stop()
 		var all := _in_sight.duplicate()
 		all.fill(1)
@@ -824,25 +913,25 @@ func set_aboard(aboard: bool) -> void:
 
 
 ## Shadows cost more than the ships that cast them. Near by, a place's lamps get theirs from the second level. Past
-## the first level's reach, every light gets them from the last and plainest. Ultra keeps the exact ones.
+## the first level's reach, every light gets them from the last and plainest. On Ultra the Sun keeps the exact ones.
 func _plain_shadows(size: float) -> void:
 	if _levels.size() < 3:
 		return
-	var plain := _shadows < 3 and not _aboard
-	if plain and _shades.is_empty():
+	var exact := _shadows == 3
+	if _shades.is_empty():
 		_add_shades(_levels[1], SHADE_LAYER)
 		_near_shades = _shades.size()
 		_add_shades(_levels[-1], OUTSIDE_LAYER)
 	for i in range(1, _levels.size() - 1):
 		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
 			if not g in _shades:
-				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plain else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _aboard or not exact else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var near: float = LEVEL_ENDS[0] * size * NEAR_MODEL[_detail]
 	for i in _shades.size():
 		var s := _shades[i]
-		s.visible = plain
+		s.visible = i < _near_shades or not exact and not _aboard
 		s.visibility_range_begin = 0.0 if i < _near_shades else near
-		s.visibility_range_end = near if i < _near_shades else LEVEL_ENDS[_levels.size() - 2] * size
+		s.visibility_range_end = (0.0 if exact or _aboard else near) if i < _near_shades else LEVEL_ENDS[_levels.size() - 2] * size
 
 
 func _add_shades(level: Node3D, layer: int) -> void:
@@ -1045,6 +1134,9 @@ func _build_lamps() -> void:
 		l.transform = _facing(d.pos, d.fires if d.fires is Vector3 else Vector3.FORWARD)
 		l.light_color = Color.html(d.color)
 		l.light_energy = d.energy
+		if inside:
+			l.layers |= INSIDE_LAYER                # or the reflections, which see only that layer, would leave the lamp out
+			_lamp_groups[StringName(d.group)] = true
 		l.light_cull_mask = INSIDE_LAYER if inside else ~(INSIDE_LAYER | SHADE_LAYER) & 0xFFFFF
 		l.shadow_caster_mask = l.light_cull_mask    # what a lamp does not light needs no shadow from it
 		l.distance_fade_enabled = true
@@ -1066,6 +1158,7 @@ func _build_lamps() -> void:
 			var part := _rooms.find_child(SMALL + String(data.rooms[i].name), true, false) as GeometryInstance3D
 			if part:
 				_small_parts.get_or_add(i, []).append(part)
+	_build_ground_shade()
 	_look = Timer.new()                       # follows the camera from room to room
 	_look.wait_time = 0.1
 	_look.timeout.connect(_look_round)
@@ -1077,6 +1170,47 @@ func _build_lamps() -> void:
 		add_child(_blink)
 	for g in _lights_on:
 		_light(g, _lights_on[g])
+
+
+## The sky does not reach under a hull, and no light in Godot knows that outdoors, so a landed ship seemed to hover.
+## art/ships/ground_shade.py works out the patch. It grows with the gear and is gone a few metres up.
+func _build_ground_shade() -> void:
+	var file := "%s/%s/ground_shade.png" % [ShipData.FOLDER, data.name]
+	var where: Array = _shade_places().get(data.name, [])
+	if where.is_empty() or not _movers.has(&"gear") or not ResourceLoader.exists(file):
+		return
+	_ground_shade = Decal.new()
+	_ground_shade.name = "GroundShade"
+	_ground_shade.texture_albedo = load(file)
+	# It is the sky that is hidden, and its shine on wet ground. Lamps under the hull still light it.
+	_ground_shade.albedo_mix = 0.35
+	if _no_sky == null:
+		var dot := Image.create_empty(4, 4, false, Image.FORMAT_RGB8)
+		dot.fill(Color(0.0, 0.85, 0.0))
+		_no_sky = ImageTexture.create_from_image(dot)
+	_ground_shade.texture_orm = _no_sky
+	_ground_shade.size = Vector3(where[2], SHADE_DEPTH * 2.0, where[3])
+	_ground_shade.position = Vector3(where[0], data.ground + SHADE_OVER - SHADE_DEPTH, where[1])
+	_ground_shade.upper_fade = 0.0001             # full at the wheels, less and less for ground further down
+	_ground_shade.lower_fade = 1.0
+	_ground_shade.cull_mask = ~(INSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER) & 0xFFFFF
+	_ground_shade.distance_fade_enabled = true
+	_ground_shade.distance_fade_begin = 150.0 + data.length * 4.0
+	_ground_shade.distance_fade_length = 50.0
+	add_child(_ground_shade)
+	_darken_ground(_movers[&"gear"].value)
+
+
+func _darken_ground(gear: float) -> void:
+	if _ground_shade:
+		_ground_shade.visible = gear > 0.01
+		_ground_shade.modulate.a = gear * SHADE_MOST
+
+
+static func _shade_places() -> Dictionary:
+	if _shade_rows.is_empty():
+		_shade_rows = JSON.parse_string(FileAccess.get_file_as_string(ShipData.FOLDER + "/ground_shades.json"))
+	return _shade_rows
 
 
 ## Materials that differ from ship to ship go on this ship's own nodes.
