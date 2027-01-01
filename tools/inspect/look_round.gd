@@ -574,6 +574,7 @@ func _plan_place(name: String) -> void:
 	var f: Array = FRAMES.get(name, [5, Vector3(0, 0, -30000)])
 	_frame = f[0]
 	_at = f[1]
+	var on_ground := name == "vantry"             # the game hides the ground a place was built with, as boot/scenery.gd does
 	if world and not FRAMES.has(name):            # where it stands in the game, with the ground worked for it
 		world.get_node("Ground").open_sites()
 		var site: int = world.get_node("Ground").site(name)
@@ -581,12 +582,21 @@ func _plan_place(name: String) -> void:
 			_frame = site
 			_at = Vector3.ZERO
 			_daylight(Vector3.UP)
+	var moon := 0
+	var pose := Transform3D.IDENTITY
+	if world and not FRAMES.has(name) and _at == Vector3.ZERO:
+		for m: int in MOONS:
+			var t: Transform3D = world.get_node("Ground").place_of(_frame, m, 0.0, 0.0, 0.0, 0.0)
+			if absf(t.origin.length() - float(MOONS[m])) < 5000.0:
+				moon = m
+				pose = t
+				on_ground = true
 	_place = Place.new()
 	_place.place = name
 	_place.with_collision = true
 	_stage.add_child(_place)
 	_place.show_group("standin_ship", false)
-	if name == "vantry":
+	if on_ground:
 		_place.show_group("standin_terrain", false)
 	if arg.ship != "" and name in ["vantry", "corrin_hangar"]:
 		for sp: Dictionary in _place.data.spawns:
@@ -636,14 +646,6 @@ func _plan_place(name: String) -> void:
 			var q := s.to_local(p)
 			return absf(q.x) > 3.5 or absf(q.z) > s.data.length / 2 + 1.0)
 	# A stand-in yard can lie below the real ground, where nobody can be. Rooms dug into the ground stay.
-	var moon := 0
-	var pose := Transform3D.IDENTITY
-	if world and not FRAMES.has(name) and _at == Vector3.ZERO:
-		for m: int in MOONS:
-			var t: Transform3D = world.get_node("Ground").place_of(_frame, m, 0.0, 0.0, 0.0, 0.0)
-			if absf(t.origin.length() - float(MOONS[m])) < 5000.0:
-				moon = m
-				pose = t
 	var all := spots.size()
 	if moon > 0:
 		var dug: Array = _place.data.probes.filter(func(r: Dictionary) -> bool: return r.interior).map(func(r: Dictionary) -> AABB:
