@@ -1,0 +1,41 @@
+# Checks that run on main after landing, or by the clock, fail where nobody looks. This keeps one open issue for each
+# job that fails on main, and closes it when that job passes again.
+name: tell
+on:
+  workflow_run:
+    workflows: [ci, long tests, nightly]
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: read
+  issues: write
+concurrency: tell
+jobs:
+  tell:
+    if: github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NAME: ${{ github.event.workflow_run.name }}
+      RUN: ${{ github.event.workflow_run.id }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - run: |
+          gh label create failing --color B60205 --description "A check on main fails" 2>/dev/null || true
+          gh issue list --label failing --state open --limit 100 --json number,title --jq '.[] | "\(.number)\t\(.title)"' > open
+          gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | "\(.conclusion)\t\(.html_url)\t\(.name)"' > jobs
+          while IFS=$'\t' read -r result url job; do
+            title="Fails on main: $NAME, $job"
+            number=$(awk -F '\t' -v t="$title" '$2 == t { print $1; exit }' open)
+            case "$result" in
+              success) [ -z "$number" ] || gh issue close "$number" --comment "Passes again on $COMMIT: $url" ;;
+              failure | timed_out)
+                if [ -n "$number" ]; then
+                  gh issue comment "$number" --body "Still on $COMMIT: $url"
+                else
+                  gh issue create --title "$title" --label failing --body "On $COMMIT: $url"
+                fi ;;
+            esac
+          done < jobs

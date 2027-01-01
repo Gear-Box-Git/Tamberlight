@@ -61,8 +61,11 @@ When a view gets lighter, lower its limit.
 ## Shadows
 
 Each material of a thing costs a draw in each shadow pass. So places and ships get a second mesh as they are imported,
-with everything solid joined, which alone casts the shadow (`client/places/shades.gd`). It has the same shape, so the
-picture is the same at every setting. A new `.glb` in `assets/places` or `assets/ships` needs `import_script/path` set
+with everything solid joined, which alone casts the shadow (`client/places/shades.gd`). Its shape is
+off by 1.5 cm at most, which is about one dot of a shadow. The ground's shadows come from coarser pieces too, except right
+around you (`CASTER_OFF` in `crates/tl-world/src/gd.rs`). Pictures with and without this, by day and at dusk, differ no
+more than two pictures of the same version. The Tern's hold went from 3.01 to 2.16 million triangles, a landing pad at
+Vantry from 4.92 to 4.23 before the city got lighter too. `build.py` imports the models again when the script changes; Godot alone does not. A new `.glb` in `assets/places` or `assets/ships` needs `import_script/path` set
 as in the others, which a test checks.
 
 ## Before and after
@@ -91,3 +94,13 @@ The cockpit and the hold were counted with whoever happened to walk near by, not
 A lamp's `shadow_caster_mask` leaves out only things that are on no other layer. The station's wheel was on two, so every hangar lamp drew all of it.
 
 Each picture in a place or ship is stored on the card at a quarter of its former size or less, and has smaller copies for distance, which the places' pictures had not.
+
+## The download
+
+Zipped, pictures are about 370 MB and models 550 MB. `store_once` in `tools/build/build.py` keeps one copy of each file in
+the game's package, because every ship model brings its own copies of the same tiling pictures. Measured on the package
+the game's fifth batch, built on GitHub with and without this: Windows 1,076 to 974 MB zipped, Linux 1,101 to 998 MB. It
+stops the build if Godot changes the format of its packages.
+
+Storing models without Godot's own compression would take about 65 MB more off the download (estimated from 24 of 392),
+but the installed game would grow by about 700 MB, so it is not done.
