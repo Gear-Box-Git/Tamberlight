@@ -116,7 +116,7 @@ void fragment() {
 	// The same pictures at four times the size, for further off. Close by, their cracks would lie over the small ones as blurred
 	// pale lines. Stronger in some places than in others, or a wall would show them as a grid.
 	float large = smoothstep(7.0, 30.0, far) * (1.0 - smoothstep(60.0, 260.0, far)) * mix(0.25, 1.35, smoothstep(0.34, 0.64, near.r));
-	float other = smoothstep(0.40, 0.60, texture(noise, place.xz / 41.0 + place.y / 29.0).r);
+	float other = smoothstep(0.40, 0.60, texture(noise, (place.xz + place.y) / 32.0).r);
 
 	// Level directions, the same all over a hillside.
 	vec3 top = normalize(body_up);
@@ -125,7 +125,17 @@ void fragment() {
 	bool polar = abs(top.y) + (wide.r - 0.5) * 0.01 > 0.90;
 	vec3 east = normalize((polar ? vec3(0.0, top.z, -top.y) : vec3(top.z, 0.0, -top.x)) + vec3(0.00001));
 	vec3 north = cross(top, east);
-	vec3 flat_at = vec3(dot(place.xyz, east), dot(place.xyz, north), dot(place.xyz, top));
+	// The position jumps back every 4096 m. Seen along the axes no picture shows that, but along east and north all of them
+	// break there, which drew a dead straight line over the land for miles. So it jumps along a ragged line of our own
+	// instead, the same for every piece of ground, and what the pictures show fades out before it.
+	vec3 from_jump = place.xyz - (wide.r - 0.5) * 120.0 - (near.r - 0.5) * 5.0;
+	vec3 to_jump = abs(fract(from_jump / 4096.0 + 0.5) - 0.5) * 4096.0;
+	float grain = max(length(dFdx(place.xyz)), length(dFdy(place.xyz)));
+	float unbroken = smoothstep(0.0, 1.0, min(to_jump.x, min(to_jump.y, to_jump.z)) / max(1.5, 3.0 * grain) - 0.3);
+	small *= unbroken;
+	large *= unbroken;
+	vec3 whole_at = place.xyz - 4096.0 * floor(from_jump / 4096.0);
+	vec3 flat_at = vec3(dot(whole_at, east), dot(whole_at, north), dot(whole_at, top));
 	float near_fade = 1.0 - smoothstep(150.0, 700.0, far);
 
 	vec3 world_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -173,7 +183,7 @@ void fragment() {
 	bool faces_east = abs(dot(n, east)) > abs(dot(n, north));
 	float along = (faces_east ? flat_at.y : flat_at.x) + (huge.r - 0.5) * 8.0 + (near.r - 0.5) * 1.6 * near_fade + (wide.r - 0.5) * 6.0;
 	// Where a wall turns from facing one way to the other the blocks change all at once, so there are none just there.
-	float turn = smoothstep(0.03, 0.2, abs(abs(dot(n, east)) - abs(dot(n, north)))) * banding;
+	float turn = smoothstep(0.03, 0.2, abs(abs(dot(n, east)) - abs(dot(n, north)))) * banding * unbroken;
 	float block_fade = steep * (1.0 - smoothstep(900.0, 3000.0, far)) * turn;
 	float chip_fade = steep * (1.0 - smoothstep(200.0, 700.0, far)) * turn;
 	// Only ever by the cloudy part of the noise (x): the other (y) is a tangle of lines, and ties cracks in knots.
@@ -236,7 +246,7 @@ void fragment() {
 		soft_slope *= ripples;
 		// Salt has none: it dries into plates a stride across, pushed up where they meet.
 		if (COLOR.g > 0.02) {
-			vec4 plates = (textureGrad(rock_close, flat_at.xy / 9.0, plate_x, plate_y) - vec4(0.5, 0.5, 0.502, 0.502)) * (1.0 - smoothstep(60.0, 260.0, far));
+			vec4 plates = (textureGrad(rock_close, flat_at.xy / 9.0, plate_x, plate_y) - vec4(0.5, 0.5, 0.502, 0.502)) * unbroken * (1.0 - smoothstep(60.0, 260.0, far));
 			soft = mix(soft, vec4(plates.r * 0.45, plates.g, -0.7 * plates.ba), smoothstep(0.2, 0.7, COLOR.g));
 		}
 	} else {
