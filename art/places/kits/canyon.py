@@ -560,8 +560,8 @@ def cy_tram_stair(m):
     half, far, turn, beside = 3.0, -14.0, -15.8, 3.05
     tram_rail(m, (-8.8, -2.1), (-8.8, -0.85))
     tram_rail(m, (-8.8, 0.85), (-8.8, 2.1))
-    m.merge(stairs(Mesh(), half, 5.0, 1.6, nose=0.006), (far, -half, 0), ry(-90))
-    m.merge(stairs(Mesh(), half, 5.0, 1.6, nose=0.006), (far + 5.0, -2 * half, beside), ry(90))
+    m.merge(stairs(Mesh(), half, 5.0, 1.6, nose=0.009), (far, -half, 0), ry(-90))
+    m.merge(stairs(Mesh(), half, 5.0, 1.6, nose=0.009), (far + 5.0, -2 * half, beside), ry(90))
     m.box("grating", (far - turn, 0.04, beside + 1.72), ((far + turn) / 2, -half - 0.02, beside / 2), bevel=0)
     m.collide((far - turn, 0.2, beside + 1.72), ((far + turn) / 2, -half - 0.1, beside / 2))
     for z in (-0.8, beside / 2, beside + 0.8):

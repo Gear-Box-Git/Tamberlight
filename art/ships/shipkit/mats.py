@@ -253,4 +253,5 @@ def pal(color, rough=.6, metal=0):
 YELLOW, RED, ORANGE = pal("#B8923A", .5), pal("#9A2F22", .5), pal("#C2622D", .55)
 GREEN, WHITE, GREY = pal("#1F4A38", .5), pal("#E4DDD2", .5), pal("#8F8E88", .55)
 BLACK, STEEL, BRASS = pal("#1B1A19", .6), pal("#A3A19C", .35, .9), pal("#B08A4A", .35, .9)
+MIRROR = pal("#AEB6B8", .06, 1)                                # all metal: with less, it is grey paint and shows no room
 COPPER, DARK = pal("#9C5C38", .4, .8), pal("#3B3A38", .6, .2)

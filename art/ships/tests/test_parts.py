@@ -117,5 +117,32 @@ class Parts(unittest.TestCase):
                 self.assertAlmostEqual(m.v[k][0]/2, u[0])
 
 
+class LeaningWalls(unittest.TestCase):
+    def test_panels_lie_on_a_wall_that_copies_the_hull(self):
+        """The Meridian's bridge: panels set in from the side only sank into the wall where it leans over them."""
+        from arc_44 import fitout as R
+        from meridian.ship import HULL
+        for z in (.1, .9):
+            for x, y, h in R.on_wall(P.box(1.0, .9, .01, "x", 0, (0, 0, .005)), HULL, 65.5, z, False, .15, .004, True).v:
+                wall = [HULL.point(y+HULL.o, q, -.14) for q in np.linspace(0, 1, 721)]
+                wide = np.interp(h, *zip(*sorted((p[2], p[0]) for p in wall if p[0] > 1)))
+                self.assertLess(x, wide-.002, f"at {h:.2f} m")
+
+
+class Mirrors(unittest.TestCase):
+    def test_a_mirror_is_all_metal(self):
+        """With a quarter of metal it was grey paint, and showed nothing of the room."""
+        from arc_44 import fitout
+        from linnet import furnish
+        from shipkit.mats import MIRROR
+        from stoat import furniture
+        for mat in (MIRROR, furnish.MIRROR):
+            rough, metal = mat.split(":")[2:]
+            self.assertEqual(float(metal), 1)
+            self.assertLess(float(rough), .1)
+        for made in (fitout.mirror(), furniture.mirror()):
+            self.assertIn(MIRROR, str(vars(made)))
+
+
 if __name__ == "__main__":
     unittest.main()
