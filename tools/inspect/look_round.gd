@@ -772,6 +772,8 @@ func _plan_place(name: String) -> void:
 		for i in range(0, walk.size(), 2):
 			few.append(walk[i])
 		walk = few
+	if "yard" in sets and moon > 0:
+		_yard_views(pose, moon)
 	if "things" in sets:     # each kind of piece, from where a player would stand to look at it
 		for set: Dictionary in _place.data.instances:
 			var mesh: Mesh = Place.meshes(set.kit)[set.piece]
@@ -780,6 +782,42 @@ func _plan_place(name: String) -> void:
 		for n in _place.find_children("*", "MeshInstance3D", true, false):
 			if n.mesh and n.owner == null and not _ship_part(n):
 				_thing(walk, "thing_own_%s" % n.name, [_place.global_transform.affine_inverse() * n.global_transform * n.get_aabb()])
+
+
+## An outpost from the land round it: from 12 sides at eye height, close along the edge of its yard, and from four sides in the air.
+func _yard_views(pose: Transform3D, moon: int) -> void:
+	var corners: Array[Vector2] = []
+	for c: Dictionary in _place.data.colliders:
+		var h: Vector3 = Place._v(c.half)
+		var turn := Basis(Quaternion(c.rot[0], c.rot[1], c.rot[2], c.rot[3]))
+		for k in 8:
+			var q := Place._v(c.at) + turn * (h * Vector3(1 if k & 1 else -1, 1 if k & 2 else -1, 1 if k & 4 else -1))
+			if _above_ground(pose, moon, q) > -0.3:     # what is buried does not count
+				corners.append(Vector2(q.x, q.z))
+	if corners.is_empty():
+		return
+	var all := Rect2(corners[0], Vector2.ZERO)
+	for c in corners:
+		all = all.expand(c)
+	var mid := all.get_center()
+	var edge := Geometry2D.convex_hull(PackedVector2Array(corners))
+	var stand := func(p: Vector2, eye: float) -> Vector3:
+		var q := Vector3(p.x, 0.0, p.y)
+		for i in 3:
+			q.y -= _above_ground(pose, moon, q) - eye
+		return q
+	for k in 12:
+		var way := Vector2.from_angle(TAU * k / 12)
+		var far := 4.0
+		for i in edge.size() - 1:
+			var hit: Variant = Geometry2D.segment_intersects_segment(mid, mid + way * 1000.0, edge[i], edge[i + 1])
+			if hit != null:
+				far = maxf(far, mid.distance_to(hit))
+		_view("yard_round_%02d" % k, stand.call(mid + way * (far + 9.0), EYE), stand.call(mid + way * (far - 4.0), 1.5))
+		_view("yard_edge_%02d" % k, stand.call(mid + way * (far + 3.5), EYE), stand.call(mid + way * (far - 1.0) + way.orthogonal() * 5.0, 0.2))
+	for k in 4:
+		var way := Vector2.from_angle(TAU * (k + 0.5) / 4)
+		_view("yard_air_%d" % k, stand.call(mid + way * (all.size.length() * 0.42 + 5.0), all.size.length() * 0.3 + 5.0), stand.call(mid, 0.0))
 
 
 func _reach_views(name: String, p: Vector3, floor_y: float, space: PhysicsDirectSpaceState3D, far: float) -> void:

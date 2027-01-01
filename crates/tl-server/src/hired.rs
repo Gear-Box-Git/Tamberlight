@@ -175,6 +175,10 @@ impl<S: Storage> Game<S> {
         };
         let Some(job) = tag.and_then(|t| self.jobs.job(t)).cloned() else { return };
         let Some(fight) = self.fight_of(&job).cloned() else { return };
+        if let Happened::ConvoyLost { .. } = what {
+            let to = self.jobs.content().sites.get(&job.to).map(|s| s.station.clone());
+            self.ship_lost(to.as_deref());
+        }
         let theirs = job.crew.iter().any(|c| self.people.get(&c.who).is_some_and(|p| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))));
         let def = self.jobs.content().jobs[&job.def].clone();
         let gang = |verbs: &[Verb]| fight.gang.as_ref().and_then(|g| Some((asks(&def, &g.target, verbs)?, g.target.clone())));

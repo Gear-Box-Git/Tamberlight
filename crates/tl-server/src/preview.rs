@@ -27,13 +27,15 @@ pub enum Preview {
     Stories,
     /// Wild animals, and field notes about them.
     Animals,
+    /// The simulated residents.
+    Life,
 }
 
 impl Preview {
-    pub const ALL: [Self; 11] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals];
+    pub const ALL: [Self; 12] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals, Self::Life];
 
     /// On in every world. They keep their names, so that tests can run without them and the game can ask.
-    pub const OPEN: [Self; 3] = [Self::Trade, Self::Outposts, Self::Bases];
+    pub const OPEN: [Self; 4] = [Self::Trade, Self::Outposts, Self::Bases, Self::Life];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -48,6 +50,7 @@ impl Preview {
             Self::Ships => "ships",
             Self::Stories => "stories",
             Self::Animals => "animals",
+            Self::Life => "life",
         }
     }
 

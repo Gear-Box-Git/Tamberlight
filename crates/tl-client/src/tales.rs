@@ -2,6 +2,7 @@
 //! The server decides everything; the words and places come from `data/stories`.
 
 use crate::social::marker;
+use crate::strolls::{Due, Shown, Strolls};
 use crate::view::View;
 use glam::{DQuat, DVec3};
 use serde_json::{json, Value};
@@ -36,6 +37,10 @@ const STAND: f64 = 0.8;
 /// Offered this much nearer than the server asks for, so that it always agrees, metres.
 const SURE: f64 = 0.15;
 
+/// Someone who walks about: where their building is drawn, where they are in it, and whether they stand
+/// where they belong.
+pub type Stroll = ((DVec3, DQuat), Shown, bool);
+
 #[derive(Default)]
 pub struct Tales {
     words: Option<(Library, Stages)>,
@@ -50,6 +55,13 @@ pub struct Tales {
     yours: Vec<EntityId>,
     /// The residents who are about near the player.
     locals: Vec<Local>,
+    /// The player has only just come among them, so they are where they are.
+    fresh: bool,
+    strolls: Strolls,
+    /// What scripts were told of each of those who walk about.
+    faces: HashMap<String, Value>,
+    /// Of the towns' clock.
+    hour: u32,
     /// Each thing of the last `gather`: its key, where it is, and what scripts were told.
     scene: Vec<(String, Pose, Value)>,
 }
@@ -58,12 +70,14 @@ impl Tales {
     pub fn load(data: &Path) -> Result<Self, String> {
         let library = Library::load(data).map_err(|e| e.to_string())?;
         let stages = Stages::load(data, &library).map_err(|e| e.to_string())?;
-        Ok(Self { words: Some((library, stages)), ..Self::default() })
+        let strolls = Strolls::start(&library.setting.stands, &stages);
+        Ok(Self { words: Some((library, stages)), strolls, hour: 12, ..Self::default() })
     }
 
     /// Everything the last server said.
     pub fn forget(&mut self) {
-        *self = Self { words: self.words.take(), ..Self::default() };
+        self.strolls.forget();
+        *self = Self { words: self.words.take(), strolls: std::mem::take(&mut self.strolls), hour: 12, ..Self::default() };
     }
 
     pub fn spawned(&mut self, id: EntityId, kind: &EntityKind) {
@@ -119,6 +133,7 @@ impl Tales {
     pub fn hear_local(&mut self, news: LocalNews) -> Option<Value> {
         match news {
             LocalNews::Here { people } => {
+                self.fresh |= !people.iter().any(|p| self.locals.iter().any(|l| l.id == p.id));
                 self.locals = people;
                 None
             }
@@ -129,23 +144,18 @@ impl Tales {
         }
     }
 
-    /// Residents to draw, nearest first. One who is `kept` in sight after leaving keeps their spot until the
-    /// player looks away, so nobody new comes to it, and they turn up nowhere else.
-    fn residents(&self, near: impl Fn(&Spot, f64) -> Option<(f64, Pose)>, kept: &[(String, Pose, Value)]) -> Vec<(f64, Pose, Value)> {
+    /// Where each of the residents about here should be, and what scripts need to know of them.
+    fn residents(&self, at: impl Fn(&Spot) -> Option<Pose>) -> Vec<(Due, Value)> {
         let Some((library, _)) = &self.words else { return Vec::new() };
         let setting = &library.setting;
-        let taken = |l: &Local, key: &str| kept.iter().any(|(k, _, v)| (k == key) != (v["spot"] == json!(l.spot)));
-        let mut out: Vec<_> = self.locals.iter().filter_map(|l| {
+        let all = self.locals.iter().filter_map(|l| {
             let key = format!("{RESIDENT}{}", l.id);
             let stand = setting.stands.get(usize::from(l.spot))?;
-            let spot = &stand.spot;
-            let (away, p) = near(spot, LOCALS_SEEN).filter(|_| !taken(l, &key))?;
             let (body, wear, dye) = looks(setting, l.id, &l.name);
-            Some((away, p, json!({ "kind": "person", "key": key, "resident": l.id, "spot": l.spot, "name": l.name, "body": body, "wear": wear, "dye": dye, "how": "Stand", "busy": format!("{:?}", stand.busy), "place": place(spot) })))
-        }).collect();
-        out.sort_by(|a, b| a.0.total_cmp(&b.0));
-        out.truncate(MOST_LOCALS);
-        out
+            let v = json!({ "kind": "person", "key": key, "resident": l.id, "spot": l.spot, "name": l.name, "body": body, "wear": wear, "dye": dye, "how": "Stand", "busy": format!("{:?}", stand.busy), "place": place(&stand.spot) });
+            Some((Due { key, spot: stand.spot.clone(), at: at(&stand.spot)?, passing: true }, v))
+        });
+        all.collect()
     }
 
     fn lines(&self, lines: &[Said]) -> Vec<Value> {
@@ -169,8 +179,20 @@ impl Tales {
     }
 
     fn cast(&self) -> Vec<(&str, &Spot, How)> {
-        let Some((_, stages)) = self.words.as_ref().filter(|_| self.open) else { return Vec::new() };
-        stages.cast(self.now().map(|(_, card, stage)| (stage, card.step)))
+        let Some((library, stages)) = self.words.as_ref().filter(|_| self.open) else { return Vec::new() };
+        let mut cast = stages.cast(self.now().map(|(_, card, stage)| (stage, card.step)));
+        for (who, spot, _) in &mut cast {
+            if self.is_usual(who, spot) {
+                *spot = stages.usual(library, who, self.hour).unwrap_or(spot);
+            }
+        }
+        cast
+    }
+
+    /// Whether that is where they are when no story needs them.
+    fn is_usual(&self, who: &str, spot: &Spot) -> bool {
+        let looks = self.words.as_ref().and_then(|(_, stages)| stages.looks.get(who));
+        looks.is_some_and(|l| l.home.as_ref() == Some(spot) || l.evening.as_ref() == Some(spot))
     }
 
     fn standing(&self, whom: &str) -> Option<&Spot> {
@@ -340,16 +362,40 @@ impl Tales {
             let away = view.seen_from(from, p.frame)?.pos.distance(p.pos);
             (away < seen).then_some((away, p))
         };
-        let mut people = Vec::new();
+        let (mut people, mut walkers, mut placed) = (Vec::new(), Vec::new(), Vec::new());
         for (who, spot, how) in self.cast() {
             let looks = &self.words.as_ref().expect("has a cast").1.looks;
             let (Some((away, p)), Some(look)) = (near(spot, PEOPLE_SEEN), looks.get(who)) else { continue };
-            people.push((away, p, json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "busy": format!("{:?}", look.busy), "place": place(spot) })));
+            let v = json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "busy": format!("{:?}", look.busy), "place": place(spot) });
+            if how == How::Stand && self.is_usual(who, spot) {
+                walkers.push((Due { key: who.into(), spot: spot.clone(), at: p, passing: false }, v));
+            } else {
+                placed.push(who.to_string());
+                people.push((away, p, v));
+            }
         }
+        walkers.extend(self.residents(|s| s.pose(view.world(), &from, tick)));
+        placed.iter().for_each(|who| self.strolls.leave_be(who));
+        let (due, faces): (Vec<_>, Vec<_>) = walkers.into_iter().unzip();
+        self.faces.extend(due.iter().map(|d| d.key.clone()).zip(faces));
+        let fresh = std::mem::take(&mut self.fresh);
+        let about = self.strolls.sync(view, &from, &due, keep, fresh);
+        let mut many = Vec::new();
+        for key in &about {
+            let (Some(s), Some(mut v)) = (self.strolls.shown(key), self.faces.get(key).cloned()) else { continue };
+            let p = s.pose();
+            let Some(away) = view.seen_from(from, p.frame).map(|f| f.pos.distance(p.pos)) else { continue };
+            if due.iter().all(|d| d.key != *key) {
+                v["gone"] = true.into();
+            }
+            if !key.starts_with(RESIDENT) { people.push((away, p, v)) } else if away < LOCALS_SEEN { many.push((away, p, v)) }
+        }
+        self.faces.retain(|k, _| about.contains(k) || due.iter().any(|d| d.key == *k));
         people.sort_by(|a, b| a.0.total_cmp(&b.0));
         people.truncate(MOST_PEOPLE);
-        let kept: Vec<_> = before.iter().filter(|(k, ..)| k.starts_with(RESIDENT) && keep.contains(k)).cloned().collect();
-        people.extend(self.residents(near, &kept));
+        many.sort_by(|a, b| a.0.total_cmp(&b.0));
+        many.truncate(MOST_LOCALS);
+        people.extend(many);
         let on = self.now();
         let props = on.iter().flat_map(|(_, card, stage)| stage.props.iter().filter(|p| (p.from..=p.until).contains(&card.step)));
         for prop in props {
@@ -366,7 +412,7 @@ impl Tales {
         }
         self.scene = people.into_iter().map(|(_, p, v)| (v["key"].as_str().unwrap_or_default().to_string(), p, v)).collect();
         for (key, p, mut v) in before {
-            if keep.contains(&key) && self.scene.iter().all(|(k, ..)| *k != key) {
+            if keep.contains(&key) && !about.contains(&key) && self.scene.iter().all(|(k, ..)| *k != key) {
                 v["gone"] = true.into();
                 self.scene.push((key, p, v));
             }
@@ -374,8 +420,30 @@ impl Tales {
         self.scene.iter().map(|s| s.2.clone()).collect()
     }
 
+    /// Everyone walks on to where they are due. Call it every frame.
+    pub fn walk(&mut self, view: &View, me: Option<EntityId>) {
+        self.hour = tl_residents::clock::hour(Tick((view.now() / TICK_DT) as u64));
+        let me = me.and_then(|me| view.outside(view.pose(me)?, 0));
+        self.strolls.step(view, me.as_ref(), view.now());
+        for (key, p, _) in &mut self.scene {
+            if let Some(s) = self.strolls.shown(key) {
+                *p = s.pose();
+            }
+        }
+    }
+
     pub fn poses(&self, view: &View) -> Vec<(DVec3, DQuat)> {
         self.scene.iter().map(|(_, p, _)| view.draw_pose(*p).unwrap_or((DVec3::ZERO, DQuat::IDENTITY))).collect()
+    }
+
+    /// For each of the last `gather` who walks about: where their building is drawn, where in it they are, and
+    /// whether they stand where they can be talked to.
+    pub fn strolls(&self, view: &View) -> Vec<Option<Stroll>> {
+        let one = |key: &String| {
+            let s = self.strolls.shown(key)?;
+            Some((view.draw_pose(s.base)?, s, self.strolls.is_there(key)))
+        };
+        self.scene.iter().map(|(key, ..)| one(key)).collect()
     }
 }
 
@@ -496,25 +564,62 @@ mod tests {
         assert!(t.gather(&v, ME, &[]).is_empty());
     }
 
+    /// What the game does between two pictures, for so many seconds. Nobody may jump.
+    fn live(t: &mut Tales, v: &mut View, seconds: f64, keep: &[&str]) -> Vec<Value> {
+        let keep: Vec<String> = keep.iter().map(ToString::to_string).collect();
+        let mut all = t.gather(v, ME, &keep);
+        for i in 0..(seconds * 30.0) as u64 {
+            let was: HashMap<String, DVec3> = t.scene.iter().map(|(k, p, _)| (k.clone(), p.pos)).collect();
+            v.advance(1.0 / 30.0);
+            t.walk(v, Some(ME));
+            for (k, p, _) in &t.scene {
+                assert!(was.get(k).is_none_or(|w| w.distance(p.pos) < 0.06), "{k} jumped");
+            }
+            if i % 12 == 0 {
+                all = t.gather(v, ME, &keep);
+                // The ways are worked out beside the game.
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        all
+    }
+
     #[test]
-    fn residents_stand_near_and_one_who_leaves_stays_while_watched() {
+    fn residents_walk_to_where_they_are_due_and_out_while_watched() {
         let mut t = tales();
         let stands = t.words.as_ref().unwrap().0.setting.stands.clone();
         let bar: Vec<u16> = (0u16..).zip(&stands).filter(|(_, s)| s.address == "vantry/ice_bar").map(|(i, _)| i).collect();
+        let tea = (0u16..).zip(&stands).find(|(_, s)| s.address == "vantry/tea_house").unwrap().0;
         let local = |id: u32, spot: u16| Local { id, name: format!("Ida {id}"), spot };
         let mut v = View::default();
         let there = at(&v, &stands[usize::from(bar[0])].spot);
         put(&mut v, ME.0, there);
         t.hear_local(LocalNews::Here { people: vec![local(7, bar[0]), local(8, bar[1])] });
-        let shown = |all: &[Value]| all.iter().filter(|x| x["resident"].is_u64()).map(|x| (x["resident"].as_u64().unwrap(), x["spot"].as_u64().unwrap() as u16, x["gone"] == json!(true))).collect::<Vec<_>>();
-        assert_eq!(shown(&t.gather(&v, ME, &[])), [(7, bar[0], false), (8, bar[1], false)]);
-        // 7 leaves and 9 comes to the same spot, but not before the player looks away.
-        t.hear_local(LocalNews::Here { people: vec![local(9, bar[0]), local(8, bar[1])] });
-        let keep = ["resident:7".to_string(), "resident:8".to_string()];
-        for _ in 0..2 {
-            assert_eq!(shown(&t.gather(&v, ME, &keep)), [(8, bar[1], false), (7, bar[0], true)]);
+        let gone = |all: &[Value]| all.iter().filter(|x| x["resident"].is_u64()).map(|x| (x["resident"].as_u64().unwrap(), x["gone"] == json!(true))).collect::<std::collections::BTreeMap<_, _>>();
+        let both = ["resident:7", "resident:8"];
+        assert_eq!(gone(&live(&mut t, &mut v, 1.0, &both)), [(7, false), (8, false)].into());
+        // 8 is due at the tea house, and 7 nowhere.
+        t.hear_local(LocalNews::Here { people: vec![local(8, tea)] });
+        // The first way in a building takes its time.
+        for _ in 0..200 {
+            live(&mut t, &mut v, 0.1, &both);
+            if t.strolls.shown("resident:8").unwrap().vel.length() > 0.1 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        assert_eq!(shown(&t.gather(&v, ME, &[])), [(9, bar[0], false), (8, bar[1], false)]);
+        assert!(!t.strolls.is_there("resident:8"), "nobody can be talked to on their way");
+        let all = live(&mut t, &mut v, 60.0, &both);
+        assert!(t.strolls.is_there("resident:8"), "{:?}", t.strolls.shown("resident:8"));
+        assert_eq!(t.strolls.shown("resident:8").unwrap().at, DVec3::from(stands[usize::from(tea)].spot.at));
+        assert_eq!(gone(&all).get(&7), Some(&true), "still watched");
+        assert!(t.strolls.shown("resident:7").unwrap().at.distance(stands[usize::from(bar[0])].spot.at.into()) > 3.0, "walked out");
+        live(&mut t, &mut v, 0.1, &[]);
+        assert!(t.strolls.shown("resident:7").is_none(), "gone once nobody looks");
+        // Going to another building, everyone is just there.
+        t.hear_local(LocalNews::Here { people: vec![local(9, bar[0]), local(10, bar[1])] });
+        assert!(t.gather(&v, ME, &["resident:8".into()]).iter().any(|x| x["resident"] == 9));
+        assert!(t.strolls.is_there("resident:9") && t.strolls.is_there("resident:10"));
         let says = t.hear_local(LocalNews::Says { name: "Ida 9".into(), line: Said { id: "res_any_01".into(), who: "resident".into(), text: "Morning.".into() } }).unwrap();
         assert_eq!((&says["type"], &says["lines"][0]["who"]), (&json!("StoryTalk"), &json!("Ida 9")));
     }

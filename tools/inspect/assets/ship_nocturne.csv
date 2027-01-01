@@ -2,7 +2,7 @@ asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
 outside,ships/nocturne/nocturne_out_lod0.glb,161090,13,4,0,0,yes,/mnt/project-files/checks/ships_rebuilt/nocturne.jpg,"three sides from above and below, a walk round, and underneath (PR 308)",,
 outside from afar 1,ships/nocturne/nocturne_out_lod1.glb,47630,,,,,no,,,,
 outside from afar 2,ships/nocturne/nocturne_out_lod2.glb,9398,,,,,no,,,,
-"inside, whole",ships/nocturne/nocturne_in.glb,268538,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/nocturne.jpg | /mnt/project-files/checks/ships_rebuilt/walnut_before_above_after_below.jpg,"every room, four ways, floor and ceiling (PR 308) | doors and moving parts shut, half, open (PR 308) | no power, alarm (PR 308)","no alarm lamps, so an alarm changes nothing",blotchy shine on walnut
+"inside, whole",ships/nocturne/nocturne_in.glb,268538,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/nocturne.jpg | /mnt/project-files/checks/ships_rebuilt/walnut_before_above_after_below.jpg,"every room, four ways, floor and ceiling (PR 308) | doors and moving parts shut, half, open (PR 308) | no power, alarm (PR 308)",,"blotchy shine on walnut | no alarm lamps, so an alarm changes nothing"
 works,ships/nocturne/nocturne_in.glb,,10,2,0,0,no,,,,
 hold,ships/nocturne/nocturne_in.glb,,0,0,0,0,no,,,,
 arrivals,ships/nocturne/nocturne_in.glb,,0,0,0,0,no,,,,

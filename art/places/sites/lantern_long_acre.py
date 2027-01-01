@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
@@ -117,12 +118,15 @@ def build():
     p = Place("lantern_long_acre", [GARDEN, ld.KIT, STATION])
     m = Mesh()
     zc = -HD - 0.5 - TL / 2
-    m.box("concrete", (60, 4, 62), (0, -2, -20), bevel=0, skip="-y", color=0.85)
+    m.box("grown_floor", (60, 4, 62), (0, -2, -20), bevel=0, skip="-y", color=0.85)
     p.collide((60, 4, 62), (0, -2, -20))
-    ld.disc(m, "concrete", 18, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
+    ld.disc(m, "grown_floor", 18, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
-    m.box("concrete", (60, 4, 10), (0, -2, 14), bevel=0, skip="-y", color=0.85)
+    m.box("grown_floor", (60, 4, 10), (0, -2, 14), bevel=0, skip="-y", color=0.85)
     p.collide((60, 4, 10), (0, -2, 14))
+    sand = drift.lie(p, drift.SAND)
+    drift.round_yards(m, [(-30, 30, -51, 19)], 34, gaps=[(0, PAD_Z, 18.3)], lap=0.8, **sand)
+    ld.drift(m, [(18, PAD_Z)], 35, clear=[(0, -11, 30)], **sand)
     hall(p, m)
     for i, x in enumerate(TX):
         ld.tunnel(t := Mesh(), TW, TL, 1.5, 3.0, door_a=False, look="glass", bay=3.0)
@@ -164,7 +168,6 @@ def build():
     for x in (-10, 8, 18):
         path_light(p, (x, 0, 8.2))
     p.own_mesh("building", m)
-    p.own_mesh("stones", ld.gravel(Mesh(), 110, 170, 8, "#A8714F", lambda x, z: abs(x) > 32 or z > 54 or z < -53), solid=False)
     ld.stand_in(p, "#B98A64", 9)
     p.volume("interior_hall", "interior", (0, 2.6, 0), (2 * HW, 5.4, 2 * HD))
     p.probe((0, 2.4, 0), (2 * HW, 5.2, 2 * HD), "#B8B4A6", 0.7)

@@ -209,7 +209,7 @@ def tunnel(m, length=4.0, seed=0, lined=False, pr=None):
         ground(m, 2 * ARCH_W + 0.5, L, seed=seed, at=(0, -0.006, 0))  # a hair under any room floor it runs into
         for i in range(round(L / 0.5)):  # duckboards
             z = -L / 2 + 0.25 + 0.5 * i
-            m.box("timber_dark", (1.15, 0.03, 0.42), (0, 0.012, z), ry(1.5 * math.sin(i * 5 + seed)), bevel=0, skip="-y",
+            m.box("timber_dark", (1.15, 0.03, 0.42), (0, -0.003, z), ry(1.5 * math.sin(i * 5 + seed)), bevel=0, skip="-y",
                   color=0.7 + 0.3 * noise3((i, seed, 3)))
     line_boxes(m, pr, L)
     return m
@@ -245,21 +245,22 @@ def bw_bulkhead(m):
     door = [(w, 0.0), (w, h - 0.4), (w - 0.12, h - 0.12), (w - 0.4, h), (0.4 - w, h), (0.12 - w, h - 0.12), (-w, h - 0.4), (-w, 0.0)]
     out = ARCH + outward(ARCH) * 0.12
     ring = np.vstack([out, door[::-1]])  # one outline: over the arch, back over the door
-    for z in (-0.2, 0.12):
+    for z in (-0.21, 0.13):
         upright(m, "wall_panel", ring, 0.08, (0, 0, z))
     hoop(m, ARCH, 0.62, 0.3, 0.08, seed=3)
     q = np.array(door)
     for a, b in zip(q[:-1], q[1:]):
         d, c = b - a, (a + b) / 2
-        m.box("orange_panel", (np.linalg.norm(d) + 0.05, 0.1, 0.5), (*(c + np.array([d[1], -d[0]]) / np.linalg.norm(d) * 0.045), 0),
-              rz(math.degrees(math.atan2(d[1], d[0]))), bevel=0.02)
-    m.slab("steel", -w, w, -0.02, 0.012, -0.25, 0.25, bevel=0)
+        for z, deep in ((0, 0.5),) if min(a[0], b[0]) > w - 0.01 else ((-0.195, 0.12), (0.195, 0.12)):  # open in the middle where the leaf slides in
+            m.box("orange_panel", (np.linalg.norm(d) + 0.05, 0.1, deep), (*(c + np.array([d[1], -d[0]]) / np.linalg.norm(d) * 0.045), z),
+                  rz(math.degrees(math.atan2(d[1], d[0]))), bevel=0.02)
+    m.slab("steel", -w, w, -0.02, 0.016, -0.25, 0.25, bevel=0)  # a hair over the duckboards
     for s in (-1, 1):
         c = np.array([0.98, 1.2, s * 0.2])
         q = I3 if s > 0 else ry(180)
         at = lambda x, y, z: c + q @ np.array([x, y, z])
         m.box("steel_dark", (0.15, 0.24, 0.05), at(0, 0, 0.022), bevel=0.008)
-        m.box("steel_satin", (0.12, 0.2, 0.004), at(0, 0, 0.048), bevel=0.001)
+        m.box("steel_satin", (0.12, 0.2, 0.004), at(0, 0, 0.0505), bevel=0.001)
         for y, col, t in ((0.045, "#4F8A62", "OPEN"), (-0.035, "#9A2F1C", "SHUT")):
             m.lathe("steel_clean", [(0.027, 0), (0.027, 0.005), (0.021, 0.007)], at(0, y, 0.05), q @ rx(90), seg=24)
             m.cyl("plastic", 0.02, 0.013, at(0, y, 0.05), q @ rx(90), seg=24, bevel=0.003, color=col)
@@ -274,12 +275,12 @@ def bw_bulkhead(m):
 def door_leaf(mat="orange_panel", name=""):
     """Leaf for bw_bulkhead. Slides 1.32 m sideways between its two plates."""
     m = Mesh()
-    m.slab(mat, -0.68, 0.68, 0.015, 2.18, -0.05, 0.05, bevel=0.03)
+    m.holed(mat, -0.68, 0.68, 0.015, 2.18, -0.05, 0.05, (-0.2, 0.2, 1.76, 2.0))
+    m.box("glass", (0.42, 0.26, 0.012), (0, 1.88, 0), bevel=0)
     for s in (-1, 1):
         for y in (0.42, 1.28):
             m.box(mat, (0.98, 0.62, 0.02), (0, y, s * 0.055), bevel=0.008, color=0.8)
-        m.box("steel_dark", (0.48, 0.32, 0.02), (0, 1.88, s * 0.055), bevel=0.008)
-        m.box("glass_dark", (0.40, 0.24, 0.006), (0, 1.88, s * 0.064), bevel=0)
+        m.holed("steel_dark", -0.24, 0.24, 1.72, 2.04, *sorted((s * 0.045, s * 0.065)), (-0.198, 0.198, 1.762, 1.998))
         for x in (-0.22, 0.22):
             for y in (1.74, 1.88, 2.02):
                 m.cyl("steel_satin", 0.008, 0.004, (x, y, s * 0.065), rx(90 * s), seg=10)
@@ -1102,7 +1103,7 @@ def bunk(m, cols, seed):
         b.mattress(m, (0, y - 0.021, 0.51), 0, 1.98, 0.84, 0.13)
         top = y + 0.121
         b.bed_pillow(m, (-0.72, top - 0.005, 0.5), 90, seed=seed + int(y))
-        b.quilt(m, 1.5, 1.02, (0.2, top + 0.006, 0.6), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.33, 0.035, 0.12, 0.0))
+        b.quilt(m, 1.5, 1.02, (0.2, top + 0.006, 0.6), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.33, 0.065, 0.12, 0.0))
         m.sheet("linen", lambda u, v: (-0.555 + 0.16 * u, top + 0.022 + 0.012 * math.sin(math.pi * u), 0.11 + 0.81 * v), 4, 1, both=False)  # sheet turned down over the quilt
         b.reading_lamp(m, (-0.72, y + 0.66, 0.055), 0)
         m.box("timber", (2.02, 0.5, 0.018), (0, y + 0.55, 0.03), bevel=0, color=0.75)
@@ -1167,7 +1168,15 @@ def bw_dresser(m):
         m.box("timber_dark", (0.05, 0.62, 0.028), e(s * 0.285, 0, 0), q, bevel=0.007)
         m.box("timber_dark", (0.52, 0.05, 0.028), e(0, s * 0.285, 0), q, bevel=0.007)
     m.box("timber_dark", (0.54, 0.54, 0.008), e(0, 0, -0.008), q, bevel=0)
-    m.box("steel_clean", (0.524, 0.524, 0.002), e(0, 0, 0.002), q, bevel=0, color=0.85)
+
+    def seen(u, v):        # a dim room painted in the glass: plaster above, boards below, an arch and the glow of a lamp
+        c = np.array([0.30, 0.235, 0.165]) if v > 0.36 else np.array([0.13, 0.095, 0.07]) * (0.7 + v)
+        if v > 0.2 and (u - 0.27) ** 2 / 0.03 + max(v - 0.55, 0) ** 2 / 0.05 < 1:
+            c = np.array([0.075, 0.06, 0.05])
+        c = c + np.array([0.5, 0.36, 0.2]) * math.exp(-((u - 0.74) ** 2 + (v - 0.86) ** 2) / 0.035)
+        edge = min(u, v, 1 - u, 1 - v)
+        return tuple(c * (0.75 + 0.25 * min(edge / 0.06, 1)) + 0.03 * max(0, 1 - abs(u + v - 1.15) / 0.12))
+    m.sheet("mirror", lambda u, v: e(0.262 * (2 * u - 1), 0.262 * (2 * v - 1), 0.003), 26, 26, color=seen, both=False)
     # on the top: a comb and brush, a trinket box, a candle, folded clothes
     y = 0.87
     pp.plant(m, (0.5, y, 0.2), 30, 0.62, 5, 14)
@@ -1694,7 +1703,7 @@ def bw_fuel_post(m):
     m.text("black", "FUEL", 0.14, (-0.1, 1.78, 0.2615), depth=0.004)
     f = 0.232
     for y0, y1 in ((0.2, 0.92),):  # service door with hinges and a latch
-        m.box("black", (0.62, y1 - y0 + 0.02, 0.003), (-0.24, (y0 + y1) / 2, f - 0.001), bevel=0)
+        m.box("black", (0.62, y1 - y0 + 0.02, 0.008), (-0.24, (y0 + y1) / 2, f - 0.001), bevel=0)
         m.box("orange_panel", (0.6, y1 - y0, 0.018), (-0.24, (y0 + y1) / 2, f + 0.006), bevel=0.005, color=0.9)
         for y in (0.32, 0.8):
             m.rod("steel_satin", (-0.545, y - 0.04, f + 0.012), (-0.545, y + 0.04, f + 0.012), 0.009, seg=10, caps=True)
@@ -1921,7 +1930,7 @@ def bw_crawler(m):
     for s in (-1, 1):
         for i in range(2):
             z = 1.2 + 0.8 * i
-            m.box("black", (0.006, 0.7, 0.76), (s * 0.95, 1.45, z), bevel=0)
+            m.box("black", (0.006, 0.7, 0.76), (s * 0.952, 1.45, z), bevel=0)
             m.box("orange_panel", (0.02, 0.68, 0.74), (s * 0.957, 1.45, z), bevel=0.006, color=0.92)
             for k in range(7):
                 m.box("black", (0.003, 0.014, 0.5), (s * 0.968, 1.5 + 0.036 * k, z), bevel=0)
@@ -2155,7 +2164,7 @@ def bw_theatre(m):
 def screen_post(m, show):
     """Standing screen in the family's own dress: a turned timber post on a cast foot, and a boxed screen with a shelf."""
     m.lathe("steel_dark", [(0, 0), (0.22, 0), (0.225, 0.012), (0.19, 0.03), (0.08, 0.05), (0.06, 0.09), (0, 0.09)], (0, 0, -0.05), seg=36, crease=45)
-    m.lathe("timber_dark", [(0.05, 0.08), (0.05, 0.12), (0.036, 0.15), (0.04, 0.5), (0.046, 0.9), (0.052, 0.93), (0.04, 0.96), (0.04, 1.16)], (0, 0, -0.05), seg=24, crease=60)
+    m.lathe("timber_dark", [(0, 0.08), (0.05, 0.08), (0.05, 0.12), (0.036, 0.15), (0.04, 0.5), (0.046, 0.9), (0.052, 0.93), (0.04, 0.96), (0.04, 1.16)], (0, 0, -0.05), seg=24, crease=60)
     r = rx(-20)
     c = np.array([0, 1.26, 0.0])
     at = lambda x, y, z: c + r @ np.array([x, y, z])

@@ -281,6 +281,7 @@ func _step(goal: String, step: String) -> void:
 	var here := func() -> bool: return _job().get("stage", "") == step and fault == ""
 	var said := 0.0
 	var so_far := ""
+	var latest := Time.get_ticks_msec() + 1800000 # picked up and put down for ever is not getting on
 	while here.call():
 		# A crate picked up or put down counts as getting on, since loading is one step however many there are.
 		var now_at := "%s %s" % [_job()["now"], Game.local_state()["person"]["carrying"]]
@@ -294,7 +295,7 @@ func _step(goal: String, step: String) -> void:
 			if _fights:
 				print("        about: %s" % [boot.ui.state.combat.get("contacts", []).map(func(c: Dictionary) -> String: return "%s %d %s %.0f m%s" % [c["name"], c["id"], c["status"], c["far"], ", running" if c.get("running") else ""])])
 				print("        aboard: power for %s, %s" % [boot.ui.state.combat.get("preset"), boot.ui.state.combat.get("parts", []).filter(func(p: Dictionary) -> bool: return p["state"] < 1.0 or p["note"] != "").map(func(p: Dictionary) -> String: return "%s %.2f %s" % [p["name"], p["state"], p["note"]])])
-		if Time.get_ticks_msec() > end:
+		if Time.get_ticks_msec() > mini(int(end), latest):
 			fault = "stuck at \"%s\": %s. Refused: %s" % [_job()["now"], _where(), refused.slice(-3)]
 			return
 		var by_hand := not str(_job()["good"]).ends_with("_tonne")
@@ -395,7 +396,7 @@ func _carry(goal: String, here: Callable) -> void:
 		return
 	# The marker can stand at the next corner of the way, so how far is left decides, not how near the marker is.
 	var there: bool = to["distance"] < _flat(to["position"]).length() + 3.0
-	if carrying and there and goal != "Load" and _flat(to["position"]).length() < (6.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
+	if carrying and there and goal != "Load" and _flat(to["position"]).length() < (0.8 if to["name"] != "Landing pad" else 3.0 if goal == "Shop" else 6.0): # a pad has room, and crates in the middle. Goods for the shop must not lie over its edge
 		await _tap(KEY_G, 0.6)
 		if Game.local_state()["person"]["carrying"] != null: # no room there, so a little to one side
 			boot.ui.controls.yaw += randf_range(-1.5, 1.5)

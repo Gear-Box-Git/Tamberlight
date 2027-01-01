@@ -55,6 +55,12 @@ class Tests(unittest.TestCase):
         del room.hard["east"]
         self.assertIn(("hole", "floor"), room.look())
 
+    def test_sand_that_runs_on_under_the_land_is_no_hole(self):
+        for y, found in ((-0.5, False), (0.0, True)):
+            room = Room(drawn={"yard/blown_sand": ((4.5, y - 0.05, 0), (1.3, 0.05, 2.9))}, without=("east",))
+            del room.hard["east"]
+            self.assertEqual(("hole", "yard/blown_sand") in room.look(), found, y)
+
     def test_a_floor_nobody_sees(self):
         self.assertEqual(Room(without=("floor",)).look(), {("air", "floor")})
 

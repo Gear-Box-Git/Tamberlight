@@ -7,8 +7,10 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
+from ..kits.burrow import fbm
 from ..kits import lantern_domes as ld
 from ..kits import props_lantern as L
 from ..kits.lantern import CROPS, KIT as GARDEN, path_light, put_bed, put_lawn, put_plant
@@ -23,12 +25,25 @@ STAIRS = {3: 0, 17: 0, 6: 1, 14: 1, 9: 2, 11: 2}     # side: terrace it climbs t
 PAD_Z = 63.0
 
 
+def bank(u, v):
+    """The drawn face of the spoil: loose ground tipped from the top, which runs out over the edge of the slab at its foot."""
+    a, r = math.radians(360 / N * (N - 0.5 - u * (N - 1))), 30.3 + 15.4 * v
+    at = np.array([math.sin(a), 0, math.cos(a)])
+    line = WALL - 0.9 - (r - 30.4) * (WALL - 0.6) / 12.1
+    on = min(max(line, 0), 1) * min((1 - v) * 4, 1)
+    line += on * 0.5 * (fbm(at * r / 5, 3, 7) - 0.5)
+    flat = 0.06 - 0.5 * max(r - 45.3, 0)
+    return at * r * 1.004 + [0, max(line, flat) + max(0.6 - abs(line - flat), 0) ** 2 / 2.4, 0]
+
+
 def build():
     p = Place("lantern_sunken_acre", [GARDEN, ld.KIT, STATION])
     m = Mesh()
     ld.footing(m, 45, color="#D8D4CC")
+    dust = drift.lie(p, drift.DUST)
+    ld.drift(m, [(45, 0), (18.5, PAD_Z)], 36, 1.6, **dust)
     ld.disc(m, "flagstone", 13, N, 0.03, 0.05, solid=False)
-    ld.disc(m, "concrete", 18.5, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
+    ld.disc(m, "grown_floor", 18.5, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     ld.ring_wall(m, R, N, WALL, doors=(0,), look="panel")
     ld.dome(m, R + 0.1, 7.0, WALL + 0.2, ribs=20, rings=5, rib=0.1)
@@ -65,17 +80,16 @@ def build():
         ln, tilt = math.hypot(*(slope[0] - slope[1])), math.degrees(math.atan2(slope[1][1] - slope[0][1], slope[0][0] - slope[1][0]))
         w = 2 * (40 if i in (1, N - 1) else 42.5) * tan + 0.3
         at = q @ np.array([0, (slope[0][1] + slope[1][1]) / 2 - 0.6, slope[:, 0].mean() - 0.3])
-        a, b = slope[1][0] * tan, slope[0][0] * tan + 0.02       # each side a true wedge, so neighbours meet from top to foot
-        r = q @ rx(tilt)
-        m.prism("concrete", [(-a, -ln / 2), (a, -ln / 2), (b, ln / 2), (-b, ln / 2)], 1.2, at - r @ np.array([0, 0.6, 0]), r, color=(np.array([0.847, 0.831, 0.8]) * (0.94 + 0.03 * (i * 7 % 4))), bottom=False)
         m.collide((w, 1.2, ln), at, q @ rx(tilt))
+        m.collide((w, 1.2, 4.0), q @ np.array([0, -0.28, 42.1]), q @ rx(17))       # where the foot runs out
         for _ in range(9):
             t, x = g.random(), g.uniform(-0.45, 0.45)
             b = slope[0] * t + slope[1] * (1 - t)
             s = g.uniform(0.15, 0.75)
-            ld.stone(m, q @ np.array([x * 2 * b[0] * tan, b[1] + 0.05, b[0]]), s, g, "concrete", "#8F8C87")
+            ld.stone(m, q @ np.array([x * 2 * b[0] * tan, b[1] - 0.12 * s, b[0]]), s, g, "loose_rock", "#A5A09A")
             if s > 0.3:
-                m.collide((1.6 * s, 1.1 * s, 1.4 * s), q @ np.array([x * 2 * b[0] * tan, b[1] + 0.05, b[0]]), q @ rx(tilt))
+                m.collide((1.6 * s, 1.1 * s, 1.4 * s), q @ np.array([x * 2 * b[0] * tan, b[1] - 0.12 * s, b[0]]), q @ rx(tilt))
+    m.sheet("hill_dust", bank, 200, 34, color=dust["color"], both=False)
     # retaining walls each side of the wedge
     for s in (-1, 1):
         a = ry(s * 360 / N / 2)
@@ -95,8 +109,8 @@ def build():
     # airlock porch
     t = ld.tunnel(Mesh(), 5, 6, 1.7, 1.9, look="solid")
     m.merge(t, (0, 0, R + 0.24 + 3))
-    ld.swing(p, "door_outer", (0, 0, R + 6.328), 0, 1.5)
-    ld.ring_door(p, "door_inner", R - 0.45, N, 0)
+    ld.swing(p, "door_outer", (0, 0.065, R + 6.328), 0, 1.5)
+    ld.ring_door(p, "door_inner", R, N, 0, 0.065, inside=True)
     L.batten(m, (0, 3.5, R + 3.24), 0, 1.8, 0.12, every=1.4)
     p.light((0, 2.9, R + 3.24), "#FFE9BE", 2.4, 7, far=60)
     m.printed("lantern", "g_bees", at=(1.78, 1.6, R + 6.058), rot=ry(180), hold="four")
@@ -138,7 +152,7 @@ def build():
             p.put("lg_lamp_post", (x, 0, z))
     path_light(p, (0, 0, 41.5), 3.6, 11)
     p.own_mesh("building", m)
-    p.own_mesh("stones", ld.gravel(Mesh(), 110, 150, 15, "#8F8C87", mat="concrete", keep=lambda x, z: math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20), solid=False)
+    p.own_mesh("stones", ld.gravel(Mesh(), 90, 150, 15, "#A5A09A", keep=lambda x, z: abs(x) < 44 and -44 < z < 80 and math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20, y=-0.03), solid=False)
     ld.stand_in(p, "#A9A59D", 21, mat="concrete")
     p.probe((0, 8, 0), (61, 17, 61), "#B9BCA8", 0.9)
     p.volume("interior_acre", "interior", (0, 8, 0), (60, 16.5, 60))

@@ -335,9 +335,17 @@ impl Trip {
     fn level(&self) -> bool {
         let spec = ship_spec(&self.model).unwrap();
         let ground = |p: DVec3| self.game.world.surface(tl_world::body::ORU, self.pose.pos + self.pose.rot * p.with_y(0.0)).map_or(0.0, |s| s.0);
-        let feet: Vec<(DVec3, f64)> = spec.gear.feet.iter().map(|f| (f.with_y(0.0), ground(*f))).collect();
-        // Foot against foot, so that a narrow ship is not set down across a slope.
-        feet.iter().all(|a| feet.iter().all(|b| (a.1 - b.1).abs() < 0.6_f64.min(0.08 * a.0.distance(b.0) + 0.02)))
+        let feet: Vec<(DVec3, f64)> = spec.gear.feet.iter().map(|f| (*f, ground(*f))).collect();
+        // A ship drifts a little on her way down, so no edge or rock within a few metres of her feet either.
+        let round = |f: &DVec3| (0..8).map(|k| f64::from(k) * std::f64::consts::FRAC_PI_4).map(|a| ground(*f + DVec3::new(a.cos(), 0.0, a.sin()) * 4.0)).collect::<Vec<_>>();
+        if feet.iter().any(|(f, high)| round(f).iter().any(|h| (h - high).abs() > 1.0)) {
+            return false;
+        }
+        // Between any two feet, not only over the whole length: a narrow ship tips over on a side slope that a long one
+        // would not notice.
+        feet.iter().enumerate().all(|(i, (a, high))| {
+            feet[i + 1..].iter().all(|(b, other)| (high - other).abs() < (0.06 * (*a - *b).with_y(0.0).length()).min(0.6))
+        })
     }
 
     fn fly(&mut self) -> Result<String, String> {
