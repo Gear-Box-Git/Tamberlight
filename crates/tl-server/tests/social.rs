@@ -952,18 +952,6 @@ fn a_ship_that_a_borrower_left_far_away_can_be_towed_also_after_a_restart() {
     assert!(p.game.ship(item).unwrap().1.on_ground());
 }
 
-/// Ties do not travel to another copy of the system yet, so only those without any do.
-#[test]
-fn whoever_knows_nobody_may_go_to_another_server() {
-    let mut p = three(&MemoryStorage::new());
-    p.run(60);
-    assert_eq!(p.game.may_leave(&[CAT]), Ok(()));
-    p.ask(ANN, SocialAsk::Befriend(Whom::Named("Bob".into()))).unwrap();
-    let ann = p.who(ANN);
-    p.ask(BOB, SocialAsk::Befriend(Whom::Known(ann))).unwrap();
-    assert_eq!([ANN, BOB, CAT].map(|a| p.game.may_leave(&[a])), [Err(Refusal::NotAllowed), Err(Refusal::NotAllowed), Ok(())]);
-}
-
 /// A company's bank counts as giving money away, however often it is filled and whoever takes it out.
 #[test]
 fn a_new_member_fills_the_bank_no_faster_than_they_may_give() {

@@ -181,7 +181,8 @@ fn a_borrowed_ship_is_put_away_when_its_borrower_moves() {
     wait(&mut a, 60);
     told_of(&mut a, &mut wrens, ANN, "wren");
     assert!(a.ship_pose(wrens[0]).is_some());
-    assert_eq!(a.may_leave(&[ANN]), Err(Refusal::Busy), "she is still in it");
+    a.move_person(ANN, Pose { frame: FrameId::Interior(wrens[0]), pos: DVec3::new(0.0, -0.9, 0.5), rot: DQuat::IDENTITY });
+    assert_eq!(a.may_leave(&[ANN]), Err(Refusal::Busy), "she is in it");
     a.move_person(ANN, Pose { frame: FrameId::Interior(terns[0]), pos: DVec3::new(0.0, -0.9, 0.5), rot: DQuat::IDENTITY });
     wait(&mut a, 30);
     let parcel = a.pack(&[ANN], tx(), "b").unwrap();
