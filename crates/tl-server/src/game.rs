@@ -394,6 +394,19 @@ fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityI
 /// Ships that hit something, and how fast, m/s.
 type Knocks = Vec<(EntityId, f64)>;
 
+impl Near<'_> {
+    /// The port this person is at, on foot or aboard a ship standing there.
+    fn port(&self, stations: &[Station], who: AccountId) -> Option<&'static str> {
+        let pose = self.people.get(&who).filter(|p| p.gone.is_none())?.pose();
+        let pose = match pose.frame {
+            FrameId::Interior(ship) => pose.out_of(&self.ships.get(&ship).filter(|s| s.state.is_down())?.state.pose),
+            _ => pose,
+        };
+        let near = |s: &&Station| s.nearest(self.world, &pose, self.tick).is_some_and(|n| n.1 < PORT);
+        stations.iter().find(near).map(|s| s.key)
+    }
+}
+
 /// The game as trade needs to see it.
 struct Streets<'a> {
     near: Near<'a>,
@@ -423,16 +436,7 @@ impl Town for Streets<'_> {
         self.near.ships.iter().any(|(id, s)| s.owner == who && !s.lent && turret(*id))
     }
     fn port(&self, who: AccountId) -> Option<&'static str> {
-        let pose = self.here(who)?.pose();
-        let (pose, tick) = match pose.frame {
-            FrameId::Interior(ship) => {
-                let s = self.near.ships.get(&ship).filter(|s| s.state.is_down())?;
-                (pose.out_of(&s.state.pose), self.near.tick)
-            }
-            _ => (pose, self.near.tick),
-        };
-        let near = |s: &&Station| s.nearest(self.near.world, &pose, tick).is_some_and(|n| n.1 < PORT);
-        self.stations.iter().find(near).map(|s| s.key)
+        self.near.port(self.stations, who)
     }
     fn docked(&self, ship: ItemId) -> Option<(&'static str, Vec<f64>)> {
         let s = self.near.ships.values().find(|s| s.item == ship).filter(|s| s.state.is_down())?;
@@ -1471,8 +1475,12 @@ impl<S: Storage> Game<S> {
 
     fn take_job(&mut self, who: AccountId, ctx: Ctx, offer: u64) -> Result<(), Refusal> {
         // Refused before a deposit is held for a load that can never go aboard.
-        if self.jobs.offers(who).into_iter().find(|o| o.id == offer).is_some_and(|o| self.too_small(who, &o.def).is_some()) {
+        let wanted = self.jobs.offers(who).into_iter().find(|o| o.id == offer).map(|o| o.def);
+        if wanted.as_ref().is_some_and(|d| self.too_small(who, d).is_some()) {
             return Err(Refusal::NoSpace);
+        }
+        if wanted.is_some_and(|d| self.too_late(who, &d).is_some()) {
+            return Err(Refusal::TooFar);
         }
         let (own, others) = self.shares(who, offer);
         done("accept", self.jobs.accept(ctx, who, offer, own, &others))?;

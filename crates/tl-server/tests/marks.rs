@@ -122,13 +122,19 @@ fn scooping_counts_kilograms_and_pays() {
     g.tell_jobs(Fact::Left { ship, station: "vantry" });
     let before = g.jobs().ledger().credits(ANN);
     g.take_out();
-    for m in marks(def) {
+    let points = marks(def);
+    for m in &points[..3] {
         for _ in 0..310 {
             fly_to(&mut g, m.pose());
         }
     }
     assert_eq!(counts(&mut g), [200, 400]);
-    assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay);
+    assert_eq!(g.jobs().ledger().credits(ANN), before, "the Ring has to get its air first");
+    sit_down(&mut g, ship);
+    land(&mut g, ship, tl_world::body::CORRIN);
+    wait(&mut g, 6);
+    let fine = g.jobs().content().new_player.landing_fine; // nobody called the tower here
+    assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay - fine);
 }
 
 #[test]
@@ -168,6 +174,7 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         let mut g = open(&MemoryStorage::new(), 1_000);
         g.join(ANN, "Ann").unwrap();
         g.step(|_, _| Control::None);
+        g.move_person(ANN, marks[0].pose()); // a job in a hurry is taken where it starts
         let job = accept(&mut g, def);
         let before = g.jobs().ledger().credits(ANN);
         for (i, m) in marks.iter().enumerate() {

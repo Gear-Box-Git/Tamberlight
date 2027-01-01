@@ -115,6 +115,32 @@ impl Jobs {
         self.active.iter().find_map(case)
     }
 
+    /// The port where the step in hand has to be done, if it can only be done there.
+    pub fn done_at(&self) -> Option<&str> {
+        let c = self.active.first()?;
+        let d = self.content.def(&c.key)?;
+        let station = |site: &str| self.content.sites.get(site).map(|s| s.station.as_str());
+        match &d.steps.get(usize::from(c.stage))?.goal {
+            Goal::Clearance(port) | Goal::Leave(port) => Some(port),
+            Goal::Load => station(&d.from),
+            Goal::Do(Verb::Buy, ..) => station(&d.from),
+            Goal::Do(..) if self.spots.contains_key(&c.id) => None,
+            Goal::Do(..) => self.content.marks.get(&c.key)?.iter().find(|m| m.step == c.stage).map(|m| m.near.station()),
+            _ => None,
+        }
+    }
+
+    /// The job in hand starts or goes on at another port: says to fly there, and what to do then.
+    pub fn first_fly_to(name: &str, v: &mut Value) {
+        let now = v["jobs"][0]["now"].as_str().unwrap_or_default().to_owned();
+        let fly = format!("Fly to {name}");
+        v["jobs"][0]["hint"] = format!("The next step is there: {now}.").into();
+        v["jobs"][0]["now"] = fly.as_str().into();
+        if let Some(step) = v["objective"]["steps"].as_array_mut().and_then(|s| s.last_mut()) {
+            step["text"] = fly.into();
+        }
+    }
+
     /// The key of the port that the first job in hand goes to next.
     pub fn bound_for(&self) -> Option<&str> {
         let c = self.active.first()?;
@@ -301,13 +327,13 @@ fn words(w: Work) -> &'static str {
 /// The job board's headings.
 fn group(w: Work) -> &'static str {
     match w {
-        Work::Racing => "Race",
+        Work::Racing | Work::FuelSkimming => "Fly and land",
         Work::Hauling | Work::Courier | Work::Trading | Work::Smuggling => "Carry things",
-        Work::FuelSkimming | Work::Mining | Work::Salvage | Work::Repair => "Cut and fix",
-        Work::Escort | Work::Piracy => "Ship guns",
+        Work::Mining | Work::Salvage | Work::Repair => "Cut and fix",
+        // All of these on offer are fought from a ship.
+        Work::Escort | Work::Piracy | Work::BountyHunting | Work::HiredSoldier => "Ship guns",
         Work::Surveying | Work::Investigation => "Scan and hide",
         Work::Passengers | Work::MedicalRescue => "Look after people",
-        Work::BountyHunting | Work::HiredSoldier => "Fight on foot",
     }
 }
 
@@ -347,6 +373,25 @@ mod tests {
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);
         assert_eq!((&v["jobs"], &v["objective"]), (&json!([]), &json!({})));
+    }
+
+    /// Boards offer the work of both ports, so a job can be taken 100 million metres from its first step.
+    #[test]
+    fn a_job_taken_at_the_other_port_says_to_fly_there_first() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        for key in jobs.content.jobs.iter().filter(|(k, d)| d.trial && !jobs.content.fights.contains_key(*k)).map(|(k, _)| k.clone()).collect::<Vec<_>>() {
+            jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, &key, 0)], balance: 0 });
+            let from = &jobs.content.sites[&jobs.content.def(&key).unwrap().from].station;
+            let mined = key.starts_with("mining");
+            assert_eq!(jobs.done_at(), (!mined).then_some(from.as_str()), "{key}");
+            assert_eq!(mined.then(|| jobs.bound_for().unwrap()), mined.then_some("vantry"), "{key}");
+        }
+        jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, "surveying_dark_lamps", 0)], balance: 0 });
+        let mut v = json!({});
+        jobs.show(&mut v);
+        Jobs::first_fly_to("Vantry", &mut v);
+        assert_eq!(v["objective"]["steps"][0]["text"], "Fly to Vantry");
+        assert_eq!((&v["jobs"][0]["now"], &v["jobs"][0]["hint"]), (&json!("Fly to Vantry"), &json!("The next step is there: Scan 5 lamp bases.")));
     }
 
     #[test]

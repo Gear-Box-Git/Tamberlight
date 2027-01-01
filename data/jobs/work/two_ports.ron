@@ -157,7 +157,7 @@
         work: Mining, grade: Beginner, trial: true,
         client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 600,
         steps: [
-            (goal: Do(Sample, "lampstone", 1), title: "Test a seam", hint: "The cutting is east of the landing pads. Take out the drill and hold it on a seam."),
+            (goal: Do(Sample, "lampstone", 1), title: "Test a seam", hint: "The cutting is west of the landing pads. Take out the drill and hold it on a seam."),
             (goal: Do(Crack, "lampstone", 3), title: "Crack 3 seams", hint: "Warm each one with the cutter until it glows, then use the drill before it cools."),
             (goal: Do(Sell, "lampstone", 450), title: "Sell 3 crates of lampstone", hint: "Set them down on a landing pad or load your ship. Open the shop and choose What you have."),
         ],
@@ -214,7 +214,7 @@
     ),
     "racing_down_the_canyon": (
         title: "Down the canyon",
-        summary: "Eight gates between the canyon walls north of Vantry. Fitz Halloran holds the watch and has seen every mistake there is.",
+        summary: "Eight gates between the canyon walls south of Vantry. Fitz Halloran holds the watch and has seen every mistake there is.",
         work: Racing, grade: Skilled, trial: true, ships: ["tern"],
         client: "race_office", danger: High, from: "vantry.pad", to: "vantry.pad", pay: 2400, after: "racing_round_the_ring",
         score: (what: "Race time, seconds", lower_is_better: true, tiers: [(60, 100), (90, 85), (140, 70)], otherwise: 50),
@@ -235,7 +235,7 @@
         client: "survey_office", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 500,
         setup: [(tag: "rock_face", what: "survey_marker", at: "vantry.pad", count: 5)],
         steps: [
-            (goal: Do(Scan, "rock_face", 5), title: "Scan 5 places in the cutting", hint: "It is east of the landing pads. Take out the scanner and hold it on each marker."),
+            (goal: Do(Scan, "rock_face", 5), title: "Scan 5 places in the cutting", hint: "It is west of the landing pads. Take out the scanner and hold it on each marker."),
         ],
     ),
     "surveying_tired_concrete": (
@@ -329,26 +329,32 @@
 
     "fuel_skimming_a_breath_for_the_ring": (
         title: "A breath for the Ring",
-        summary: "Everybody on Corrin Ring breathes air that somebody fetched. Fill the tanks above Vantry, where the dust does not reach.",
+        summary: "Everybody on Corrin Ring breathes air that somebody fetched. Fill your tanks above Vantry, where the dust does not reach, and bring them home.",
         work: FuelSkimming, grade: Beginner, trial: true, ships: ["tern"],
-        client: "harbour_board", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 1000, after: "first_delivery",
+        client: "harbour_board", danger: Low, from: "vantry.pad", to: "corrin.freight", pay: 1700, after: "first_delivery",
         setup: [(tag: "clean_air", what: "air_layer", at: "vantry.pad")],
         steps: [
             (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "Climb straight up. The markers are above the canyon."),
             (goal: Do(Scoop, "clean_air", 600), title: "Scoop 600 kg of air", hint: "Stop at each marker and hold still for ten seconds while the tanks fill."),
+            (goal: Burn, title: "Start the long burn", hint: "Climb out of the air, line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Do(Pump, "clean_air", 600), title: "Pump the air across", hint: "Stay on the pad for a few seconds. The dock hands connect the hose."),
         ],
     ),
     "fuel_skimming_thin_and_clean": (
         title: "Thin and clean",
         summary: "The clinic on the Ring wants air from as high as a Tern can stand still. There is little lift up there, so mind the engines.",
         work: FuelSkimming, grade: Skilled, trial: true, ships: ["tern"],
-        client: "harbour_board", danger: Medium, from: "vantry.pad", to: "vantry.pad", pay: 2200, after: "fuel_skimming_a_breath_for_the_ring",
+        client: "harbour_board", danger: Medium, from: "vantry.pad", to: "corrin.freight", pay: 2900, after: "fuel_skimming_a_breath_for_the_ring",
         setup: [(tag: "clean_air", what: "air_layer", at: "vantry.pad")],
         steps: [
             (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "Climb straight up. The markers are above the canyon."),
             (goal: Do(Scoop, "clean_air", 1000), title: "Scoop 1,000 kg of air", hint: "Hold still for twelve seconds at each marker. Come in slowly, because stopping takes longer up here."),
+            (goal: Burn, title: "Start the long burn", hint: "Climb out of the air, line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Do(Pump, "clean_air", 1000), title: "Pump the air across", hint: "Stay on the pad for a few seconds. The dock hands connect the hose."),
         ],
     ),
 
@@ -444,7 +450,7 @@
         ],
         mishaps: [(when: Accuse, what: "innocent", loses: 40, warning: "Naming the wrong person costs you two fifths of the pay each time.")],
         steps: [
-            (goal: Do(Scan, "clue", 4), title: "Scan 4 clues", hint: "Start by the fence at the cutting, east of the pads, and work back to pad one."),
+            (goal: Do(Scan, "clue", 4), title: "Scan 4 clues", hint: "Start by the fence at the cutting, west of the pads, and work back to pad one."),
             (goal: Do(Compare, "statement", 5), title: "Question 5 people", hint: "Scan each of the five. Listen for the cough and the whistling."),
             (goal: Do(Accuse, "culprit", 1), title: "Name who did it", hint: "Check all four clues first. Then hold the scanner on that person for five seconds."),
         ],

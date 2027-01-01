@@ -4,7 +4,7 @@
 #![enable(implicit_some)]
 {
     "grid": (
-        way: "The race office is at the north corner of pad 1 at Vantry. Look for a red team jacket.",
+        way: "The race office is at the south-west corner of pad 1 at Vantry. Look for a red team jacket.",
         spot: (near: Place("vantry"), at: (21.6, 0.0, -10.6), yaw: -40.0),
         people: [
             (who: "fitz", spot: (near: Place("vantry"), at: (26.0, 0.0, -13.0), yaw: 90.0)),
@@ -12,7 +12,7 @@
         ],
     ),
     "canyon": (
-        way: "Take off from Vantry and go down into the canyon. The first gate is north of the pads.",
+        way: "Take off from Vantry and drop into the canyon. The first gate is south of the pads, out over the drop.",
         spot: (near: Place("vantry"), at: (21.6, 0.0, -10.6), yaw: 90.0),
         radio: true,
         people: [
@@ -41,7 +41,7 @@
         people: [(who: "fitz", spot: (near: Place("vantry"), at: (26.0, 0.0, -13.0), yaw: 90.0))],
     ),
     "parcel": (
-        way: "Ruben hands out the work beside the hangar door at Corrin Ring. Benno's table is at the back.",
+        way: "Rosa's dock at Corrin Ring charges for tuning. Ruben has paying work first, beside the hangar door.",
         spot: (near: Place("corrin_hangar"), at: (18.0, 0.0, -11.0), yaw: -40.0),
         people: [
             (who: "ruben", spot: (near: Place("corrin_hangar"), at: (20.6, 0.0, -14.0), yaw: 90.0)),
@@ -65,7 +65,7 @@
             (text: "Seal the nozzle on Rosa's bench", act: Tool(Patch), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 4.0),
             (text: "Scan it for cracks", act: Tool(Scan), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 3.0),
             (text: "Set the balance at the ship's panel", act: Look, spot: (near: Place("corrin_hangar"), at: (-14.3, 1.1, -4.8)), radius: 2.2,
-                found: "Rosa's bench holds a second bell nozzle, cracked halfway round. The tag on it says TOLLIVER, NOT COLLECTED."),
+                found: "A docket is pinned over the bench: TOLLIVER, bell nozzle, cracked halfway round. Across it, in big letters, somebody has written IT IS FINE."),
         ],
     ),
     "warn": (
@@ -94,12 +94,21 @@
         clock: 180,
     ),
     "which": (
-        way: "Three gates to go. Vex is falling away below you.",
+        way: "Two gates to go. Vex is falling away below you.",
         spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
         radio: true,
         props: [(model: "ship:stray", spot: (near: Body("Corrin Ring"), at: (-1250.0, -260.0, 250.0), yaw: 70.0), tilt: (35.0, 60.0))],
         tasks: [
-            (text: "Reach gate 10, where the course and Vex's smoke part", act: Fly, spot: (near: Body("Corrin Ring"), at: (-1100.0, -40.0, 100.0)), radius: 90.0),
+            (text: "Reach gate 10, where Vex's ship is falling away", act: Fly, spot: (near: Body("Corrin Ring"), at: (-1100.0, -40.0, 100.0)), radius: 90.0),
+        ],
+    ),
+    "finish": (
+        way: "Two gates are left, round the outside of Corrin Ring. Then go straight to Hale.",
+        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        radio: true,
+        tasks: [
+            (text: "Gate 11", act: Fly, spot: (near: Body("Corrin Ring"), at: (-950.0, 20.0, -550.0)), radius: 70.0),
+            (text: "Finish at gate 12", act: Fly, spot: (near: Body("Corrin Ring"), at: (-550.0, 160.0, -950.0)), radius: 70.0),
         ],
     ),
     "rescue": (
@@ -121,7 +130,7 @@
         ],
     ),
     "clinic": (
-        way: "Vex is in the Port Clinic, on the south side of the street at Vantry.",
+        way: "Vex is in the Port Clinic, on the north side of the street at Vantry.",
         spot: (near: Place("vantry"), at: (69.0, 0.3, 4.4), yaw: 200.0),
         people: [
             (who: "samir", spot: (near: Place("vantry"), at: (68.2, 0.3, 7.6), yaw: 100.0)),
@@ -144,7 +153,7 @@
         clock: 300,
     ),
     "spanner": (
-        way: "Rosa has Vex's ship in pieces at her bench in the hangar at Corrin Ring.",
+        way: "Rosa has Vex's nozzle on her bench in the hangar at Corrin Ring, and Vex is there too.",
         spot: (near: Place("corrin_hangar"), at: (-16.8, 0.0, -8.6), yaw: 60.0),
         people: [
             (who: "rosa", spot: (near: Place("corrin_hangar"), at: (-17.0, 0.0, -6.5), yaw: -120.0)),

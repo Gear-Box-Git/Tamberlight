@@ -195,7 +195,7 @@
         ],
     ),
     "patience": (
-        way: "The Patience drifts near Odd Lot. The four tanks wait on Odd Lot's deck. Her fuel dock, where they go, is Keel Up on Sill.",
+        way: "The four tanks are on Odd Lot's deck, near the Patience. Load them and fly them to her fuel dock, which is Keel Up on Sill.",
         spot: (near: Place("odd_lot"), at: (0.0, 0.0, -17.0), yaw: 0.0),
         heard: 6000.0,
         people: [
