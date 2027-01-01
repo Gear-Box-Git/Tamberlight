@@ -298,6 +298,8 @@ func _build() -> void:
 	press_row("range")
 	var lane: FiringRange = fight.get("lane")
 	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
+	# The lane is told of before the gun, and the range is there at once the second time.
+	await until(func() -> bool: return not fight.call("gun").is_empty(), 3.0)
 	var lent: Dictionary = fight.call("gun")
 	check(lent.get("id") == "dray_steward" and lent.get("parts") == ["handle_cord"], "the build goes to the range: %s" % [lent])
 	await picture("build_range")
