@@ -8,7 +8,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, ry, rx
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, beacon, arrive, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, step
+from ..kits.harrow import KIT, OLD, YEL, arrive, battery, beacon, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, step
 from ..kits.station import KIT as STATION
 
 MX, MZ = -5.0, -16.0  # mast
@@ -137,9 +137,12 @@ def around(p):
         for x in (-42, -32, -22):
             m.beam("steel_dark", (x, 0, -26 + 11 * i), (x, 2.2, -26 + 11 * i), 0.2)
     for i in range(3):  # battery boxes
-        m.box("yellow", (1.8, 1.5, 1.0), (14 + 2.4 * i, 0.75, -27), bevel=0.05, color=YEL, solid=True)
-        m.box("steel_dark", (1.5, 0.8, 0.04), (14 + 2.4 * i, 0.8, -26.48), bevel=0.01)
-    m.tube("black", [(-18, 0.05, -20), (-12, 0.05, -24), (4, 0.05, -26.5), (13, 0.05, -27)], 0.06, seg=6)
+        box = Mesh()
+        battery(box)
+        m.merge(box, (14 + 2.4 * i, 0, -27))
+        if i:
+            m.tube("rubber", [(11.6 + 2.4 * i + 0.92, 0.3, -27), (12.8 + 2.4 * i, 0.12, -27), (14 + 2.4 * i - 0.92, 0.3, -27)], 0.03, seg=7)
+    m.tube("black", [(-18, 0.05, -20), (-12, 0.05, -24), (4, 0.05, -26.5), (12.6, 0.05, -27), (12.9, 0.3, -27), (13.1, 0.3, -27)], 0.06, seg=6)
     # the ridge: slabs of rock between the pad and the west side, tall enough to hide a ship behind
     g = np.random.default_rng(5)
     for i in range(16):

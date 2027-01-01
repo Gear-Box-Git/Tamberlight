@@ -14,7 +14,6 @@
 {"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "hp_desk#0/red", "at": [-0.76, 12.5, -15.43], "thick": 0.032, "long": 0.53, "points": [-0.0, -0.99, 0.16], "free": 0.51, "times": 2},
 {"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "hw_wall_pipes#0/blue_grey", "at": [18.73, 2.78, -17.45], "thick": 0.032, "long": 0.41, "points": [0.16, -0.99, -0.0], "free": 2.31, "times": 2},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "hp_bunk#0/yellow", "at": [22.78, 2.42, -20.69], "thick": 0.034, "long": 1.9, "points": [-0.0, 1.0, -0.0], "free": 2.18, "times": 2},
-{"check": "ends", "what": "hose or pipe on the floor has a bare end", "part": "own:ridge/black", "at": [13.0, 0.05, -27.0], "thick": 0.12, "long": 31.83, "points": [1.0, -0.0, -0.06], "free": 0.1},
 {"check": "ends", "what": "pipe ends in the air", "part": "hw_wall_gear#1/gold_foil", "at": [20.0, 2.53, -14.27], "thick": 0.028, "long": 2.41, "points": [1.0, 0.0, 0.0], "free": 0.24, "times": 2},
 {"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "hw_wall_pipes#0/red", "at": [17.16, 1.48, -17.37], "thick": 0.032, "long": 0.64, "points": [0.16, -0.99, -0.0], "free": 0.99, "times": 2},
 {"check": "ends", "what": "pipe ends in the air", "part": "hw_wall_gear#1/gold_foil", "at": [20.0, 2.6, -14.27], "thick": 0.028, "long": 2.34, "points": [1.0, 0.0, 0.0], "free": 1.78, "times": 2},

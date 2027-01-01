@@ -391,6 +391,17 @@ class Places(unittest.TestCase):
         inside = (np.abs(q[:, 0]) < 1.6) & (q[:, 1] > 0.1) & (q[:, 1] < 2.3) & (q[:, 2] > 2.2) & (q[:, 2] < 6)
         self.assertFalse(inside.any(), q[inside][:3])
 
+    def test_scrap_heaps_lie_on_the_ground_and_stop_people(self):
+        """They were a hundred plain boxes, some in the air. A heap is low enough to have been tipped, and solid where it is high."""
+        from .kits.harrow import scrap_heap
+        m = Mesh()
+        scrap_heap(m, 4.5, 52, 42)
+        q = np.vstack([v[0] for vs in m.parts.values() for v in vs])
+        self.assertLess(abs(q[:, 1].min()), 0.2)
+        self.assertLess(q[:, 1].max(), 4)
+        self.assertGreater(len(m.col), 8)
+        self.assertGreater(len(m.parts), 5)
+
     def test_garage_doors_rise_into_their_housing(self):
         d = load("harrow_garage")
         boxes = [c for c in d["colliders"] if not c["point"] and c["at"][1] - c["half"][1] > 4.9 and c["half"][0] > 7]

@@ -13,7 +13,6 @@
 {"check": "loose", "what": "touches nothing", "part": "hp_bunk#1/yellow", "at": [-4.8, 1.09, -2.49], "size": [0.39, 1.9, 0.03], "gap": 0.02, "nearest": "own:shelter/concrete", "pieces": 8, "times": 3},
 {"check": "loose", "what": "touches nothing", "part": "own:shelter/gold_foil", "at": [2.2, 0.81, 2.44], "size": [0.04, 0.11, 0.13], "gap": 0.144, "nearest": "own:shelter/blue_grey", "pieces": 2},
 {"check": "loose", "what": "touches nothing", "part": "own:shelter/red", "at": [2.2, 0.88, 2.42], "size": [0.1, 0.01, 0.02], "gap": 0.19, "nearest": "own:shelter/blue_grey", "pieces": 1},
-{"check": "ends", "what": "pipe ends in the air", "part": "hp_stove#0/steel_dark", "at": [-1.2, 4.05, 3.18], "thick": 0.24, "long": 2.94, "points": [0.0, 1.0, 0.0], "free": 3.0},
 {"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "own:shelter/red", "at": [0.64, 3.12, -2.76], "thick": 0.032, "long": 0.44, "points": [0.16, -0.99, -0.0], "free": 3.0, "times": 2},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "hp_bunk#1/yellow", "at": [-5.1, 1.87, -2.56], "thick": 0.036, "long": 1.1, "points": [1.0, 0.0, 0.0], "free": 0.51, "times": 3},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "hp_bunk#0/yellow", "at": [-7.22, 2.04, -2.49], "thick": 0.034, "long": 1.9, "points": [-0.0, 1.0, 0.0], "free": 1.81, "times": 6},

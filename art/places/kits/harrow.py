@@ -1152,6 +1152,125 @@ def hx_plates(m):
     m.collide((3.4, 0.95, 2.2), (0, 0.475, 0))
 
 
+def _hull_piece(g):
+    """Curved skin cut from a hull: strips burned off at different lengths, on ribs and a stringer."""
+    m, n, R, w = Mesh(), 3 + g.integers(4), 2.5 + 2 * g.random(), 0.42
+    mat, c = ("rust", "wall_panel_dark", "yellow", "orange_panel", "white_panel", "rust")[g.integers(6)], 0.5 + 0.3 * g.random()
+    L = 1.4 + 1.4 * g.random()
+    at = lambda i, r: (np.array([0, r * math.cos((i - (n - 1) / 2) * w / R) - R, r * math.sin((i - (n - 1) / 2) * w / R)]), rx(math.degrees((i - (n - 1) / 2) * w / R)))
+    for i in range(n):
+        q, rot = at(i, R)
+        a, b = L * (0.72 + 0.28 * g.random()), L * (0.72 + 0.28 * g.random())
+        m.box(mat, (a + b, 0.035, w - 0.012), q + [(a - b) / 2, 0, 0], rot, bevel=0.006, color=c)
+        for e in (-0.6, 0.6):
+            k, rot = at(i, R - 0.09)
+            m.box("steel_dark", (0.05, 0.15, w + 0.02), k + [e * L, 0, 0], rot, bevel=0)
+            m.box("steel_dark", (0.16, 0.02, w + 0.02), at(i, R - 0.165)[0] + [e * L, 0, 0], rot, bevel=0)
+    q, rot = at(n // 2, R - 0.06)
+    m.box("steel_dark", (L * 1.5, 0.09, 0.05), q, rot, bevel=0)
+    return m
+
+
+def _girder(g):
+    m, L, h = Mesh(), 1.6 + 2.2 * g.random(), 0.18 + 0.12 * g.random()
+    c = "rust" if g.random() < 0.6 else "yellow"
+    for s in (-1, 1):
+        m.box(c, (L, 0.025, h * 0.8), (0, s * h / 2, 0), bevel=0.004, color=0.7)
+    m.box(c, (L * 0.99, h, 0.02), (0, 0, 0), bevel=0, color=0.7)
+    for x in np.arange(-L / 2 + 0.3, L / 2 - 0.1, 0.6):
+        m.box(c, (0.02, h, h * 0.7), (x, 0, 0), bevel=0, color=0.6)
+    return m
+
+
+def _pipe(g):
+    m, L, r = Mesh(), 1.2 + 2.0 * g.random(), 0.07 + 0.13 * g.random()
+    c = ("rust", "steel", "blue_grey", "red")[g.integers(4)]
+    m.lathe(c, [(r * 0.86, L / 2), (r * 0.86, -L / 2), (r, -L / 2), (r, L / 2), (r * 0.86, L / 2)], (0, 0, 0), rz(90), seg=16, color=0.8)
+    for x in (-L / 2 + 0.03, L * (g.random() - 0.3) / 2):
+        m.lathe("steel_dark", [(r, -0.025), (r * 1.45, -0.025), (r * 1.45, 0.025), (r, 0.025)], (x, 0, 0), rz(90), seg=16)
+    return m
+
+
+def _rib(g):
+    """Part of a ring frame, with the lightening holes' rims."""
+    m, R, n = Mesh(), 1.6 + 1.2 * g.random(), 5 + g.integers(4)
+    p = lambda i: np.array([R * math.cos(0.22 * i), 0, R * math.sin(0.22 * i)]) - [R * math.cos(0.11 * n), 0, R * math.sin(0.11 * n)]
+    for i in range(n):
+        m.beam("rust", p(i), p(i + 1), 0.05, 0.26, color=0.7)
+        mid = (p(i) + p(i + 1)) / 2
+        m.cyl("black", 0.07, 0.07, mid - [0, 0.035, 0], seg=12).cyl("steel_dark", 0.085, 0.06, mid - [0, 0.03, 0], seg=12)
+    return m
+
+
+def _case(g):
+    """Machine casing with a grille, feet and a torn-off lead."""
+    m, s = Mesh(), np.array([0.6 + 0.5 * g.random(), 0.45 + 0.3 * g.random(), 0.45 + 0.3 * g.random()])
+    m.box(("orange_panel", "blue_grey", "wall_panel_dark", "yellow")[g.integers(4)], s, bevel=0.03, color=0.75)
+    m.box("steel_dark", s * [1.03, 0.08, 1.03], (0, s[1] * 0.3, 0), bevel=0.01)
+    for i in range(5):
+        m.box("black", (s[0] * 0.6, 0.02, 0.01), (0, -s[1] * 0.3 + 0.05 * i, s[2] / 2 + 0.002), bevel=0)
+    for x in (-1, 1):
+        m.box("steel_dark", (0.08, 0.06, s[2] * 1.1), (x * s[0] * 0.36, -s[1] / 2 - 0.02, 0), bevel=0)
+    m.tube("rubber", smooth_path([(0, s[1] * 0.1, -s[2] / 2 + 0.03), (0.05, s[1] * 0.1, -s[2] / 2 - 0.2), (0.2, -s[1] * 0.3, -s[2] / 2 - 0.35), (0.5, -s[1] * 0.45, -s[2] / 2 - 0.3)]), 0.02, seg=6)
+    return m
+
+
+def scrap_heap(m, r, n, seed):
+    """Parts of broken ships dropped one on another: each comes down until it rests on what lies below it."""
+    g, step_ = np.random.default_rng(seed), 0.12
+    k = int((r + 3) / step_)
+    H = np.zeros((2 * k + 1, 2 * k + 1))
+    for i in range(n):
+        make = (_hull_piece, _girder, _pipe, _rib, _case)[g.choice(5, p=(0.42, 0.2, 0.16, 0.12, 0.1))]
+        part = make(g)
+        tri = np.vstack([q[0].reshape(-1, 3)[np.asarray(q[4]).reshape(-1, 3)] for v in part.parts.values() for q in v])
+        w = g.dirichlet((1, 1, 1), 24)
+        pts = np.vstack([tri.reshape(-1, 3), np.einsum("kj,tjc->tkc", w, tri).reshape(-1, 3)])
+        rot = ry(360 * g.random()) @ rx(26 * (g.random() - 0.5)) @ rz(26 * (g.random() - 0.5)) @ (rx(180) if make is _hull_piece and g.random() < 0.3 else I3)
+        pts, best = pts @ rot.T, None
+        for _ in range(7):  # the lowest of a few places, nearer the middle for later ones
+            q, a = (r - 0.9) * (1 - 0.35 * i / n) * g.random() ** 0.5, 6.283 * g.random()
+            x, z = q * math.cos(a), q * math.sin(a)
+            ix, iz = np.rint((pts[:, 0] + x) / step_).astype(int) + k, np.rint((pts[:, 2] + z) / step_).astype(int) + k
+            gap = np.sort(H[ix, iz] - pts[:, 1])
+            y = max(gap[-max(1, len(gap) // 7)], -pts[:, 1].min() - 0.12)  # bends, and bites into what it lies on and into the ground
+            if best is None or y < best[0]:
+                best = (y, x, z, ix, iz)
+        y, x, z, ix, iz = best
+        m.merge(part, (x, y, z), rot, col=False)
+        np.maximum.at(H, (ix, iz), pts[:, 1] + y)
+    c = int(1.2 / step_)
+    for a in range(0, 2 * k, c):  # solid where it is seen to be
+        for b in range(0, 2 * k, c):
+            h = np.percentile(H[a:a + c, b:b + c], 60)
+            if h > 0.35:
+                m.collide((1.2, h, 1.2), ((a + c / 2 - k) * step_, h / 2, (b + c / 2 - k) * step_))
+
+
+def battery(m):
+    """Battery box for the yard, 1.8 m along X and 1.5 m tall, finished on every side."""
+    for x in (-0.65, 0.65):
+        m.box("steel_dark", (0.16, 0.12, 1.06), (x, 0.06, 0), bevel=0.01)
+    m.box("yellow", (1.76, 1.24, 0.94), (0, 0.74, 0), bevel=0.03, color=YEL)
+    m.box("steel_dark", (1.86, 0.1, 1.06), (0, 1.41, 0), bevel=0.03)
+    for a in (0, 180):
+        f = Mesh()
+        for x in (-0.44, 0.44):  # a pair of doors with hinges and a latch
+            f.box("yellow", (0.84, 1.08, 0.03), (x, 0.74, 0.48), bevel=0.01, color=YEL)
+            for y in (0.36, 1.12):
+                f.cyl("steel_dark", 0.018, 0.12, (x * 1.93, y - 0.06, 0.5), seg=8)
+            for i in range(5):
+                f.box("black", (0.5, 0.02, 0.008), (x, 0.34 + 0.05 * i, 0.497), bevel=0)
+            bolts(f, [(x + sx * 0.38, 0.74 + sy * 0.49, 0.495) for sx in (-1, 1) for sy in (-1, 1)], 2, 0.012)
+        f.box("steel_dark", (0.05, 0.2, 0.03), (0.07, 0.8, 0.505), bevel=0.006)
+        f.text("black", "48 V", 0.13, (-0.44, 0.9, 0.496), depth=0.002)
+        m.merge(f, (0, 0, 0), ry(a))
+    for s in (-1, 1):
+        m.tube("steel_bright", [(s * 0.88, 1.05, -0.15), (s * 0.94, 1.05, -0.15), (s * 0.94, 1.05, 0.15), (s * 0.88, 1.05, 0.15)], 0.014, seg=8)
+        m.cyl("rubber", 0.05, 0.05, (s * 0.88, 0.3, 0), rz(-90 * s), 12)
+    m.collide((1.8, 1.46, 1.0), (0, 0.73, 0))
+
+
 @piece()
 def hx_rack(m):
     """Warehouse rack 8 m long, 1.5 m deep and 6 m high, loaded with crates and bars."""
