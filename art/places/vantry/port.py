@@ -26,14 +26,14 @@ def deck(p):
     ring("paint_white", 23.6, 24.0)
     for i in range(12):
         ring("yellow", 12.0, 12.35, i * 30 + 3, i * 30 + 21)
-    m.box("yellow", (30, 0.006, 0.3), (-2, 0.012, 0), bevel=0)
+    m.box("yellow", (30, 0.006, 0.3), (-2, 0.017, 0), bevel=0)
     for s in (-1, 1):
         m.box("yellow", (5, 0.006, 0.3), (-16.6, 0.012, s * 1.65), ry(-s * 42), bevel=0)
         m.box("yellow", (0.3, 0.006, 8), (13, 0.012, s * 4), bevel=0)
         m.box("yellow", (0.2, 0.006, APRON_Z * 2 - 1 if s > 0 else 1), (APRON_X - 1.6 if s > 0 else 30.6, 0.012, 0), bevel=0)
     flat = rx(-90) @ rz(-90)
-    m.text("paint_white", "1", 5.0, (8.5, 0.008, 0), ry(-90) @ rx(-90), depth=0.006)
-    m.text("paint_white", "VANTRY", 1.5, (20.5, 0.008, 0), ry(-90) @ rx(-90), depth=0.006)
+    m.text("paint_white", "1", 5.0, (8.5, 0.02, 0), ry(-90) @ rx(-90), depth=0.006)
+    m.text("paint_white", "VANTRY", 1.5, (20.5, 0.02, 0), ry(-90) @ rx(-90), depth=0.006)
     for z in range(-20, 21, 5):  # walkers' crossing dashes to the street
         m.box("paint_white", (0.5, 0.006, 2.2), (33.5, 0.012, z), bevel=0) if abs(z) > 3 else None
     # underside: ring beam, joists and struts back to the cliff
@@ -157,7 +157,7 @@ def service_steps(p, z, wide):
     stretch of rail they replace; short rails close the rest of it."""
     x, rise, run, w = WALK[1], 2.78, 3.9, 1.3
     m = Mesh()
-    m.merge(stairs(Mesh(), rise, run, w), (x + run, -rise, z), ry(90))
+    m.merge(stairs(Mesh(), rise, run, w, nose=0.006), (x + run, -rise, z), ry(90))
     m.box("concrete", (2.0, 1.0, 2.2), (x + run + 0.95, -rise - 0.5, z), solid=True)
     m.box("steel_dark", (0.12, 0.06, w + 0.1), (x, -0.03, z), bevel=0)
     for s in (-1, 1):
@@ -181,7 +181,7 @@ def side_pads(p):
         m.prism("pad_slab", [(SIDE_R * math.cos(t), SIDE_R * math.sin(t)) for t in a], 1.0, c - (0, 1, 0))
         m.lathe("steel_dark", [(SIDE_R - 0.6, -1.9), (SIDE_R + 0.15, -1.9), (SIDE_R + 0.15, -0.05)], c, seg=80)
         m.lathe("paint_white", [(22.4, 0.012), (22.0, 0.012)], c, seg=80)
-        m.box("yellow", (28, 0.006, 0.3), c + (-2, 0.012, 0), bevel=0)
+        m.box("yellow", (28, 0.006, 0.3), c + (-2, 0.017, 0), bevel=0)
         for q in (-1, 1):
             m.box("yellow", (5, 0.006, 0.3), c + (-14.6, 0.012, q * 1.65), ry(-q * 42), bevel=0)
         m.text("paint_white", str(num), 5.0, c + (8.5, 0.008, 0), ry(-90) @ rx(-90), depth=0.006)
@@ -194,7 +194,10 @@ def side_pads(p):
         reach = math.sqrt(SIDE_R ** 2 - (WALK[1] - SIDE_X) ** 2) - 0.4
         z0, z1 = APRON_Z if num < 4 else SIDE_Z + reach, cz - reach
         zm, L = s * (z0 + z1) / 2, z1 - z0
-        m.box("grating", (ww, 0.04, L), (wx, -0.02, zm), bevel=0)
+        # the grating stops at the round edge of each deck, so the two never lie in the same place
+        rim = [(x, math.sqrt(SIDE_R ** 2 - (x - SIDE_X) ** 2)) for x in np.linspace(*WALK, 13)]
+        near = [(x, s * (z0 if num < 4 else SIDE_Z + h)) for x, h in rim]
+        m.prism("grating", near + [(x, s * (cz - h)) for x, h in rim[::-1]], 0.04, (0, -0.04, 0))
         for x in WALK:
             m.box("steel_dark", (0.25, 0.6, L), (x, -0.32, zm), bevel=0)
         for i in range(round(L / 4) + 1):

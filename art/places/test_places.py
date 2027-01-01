@@ -234,6 +234,26 @@ class Places(unittest.TestCase):
                         hit = any((np.abs((foot + (0, y, 0) - c) @ r) <= h).all() for c, h, r in boxes)
                         self.assertEqual(hit, solid, f"{p['name']} {far} m out, {w} m across, {y} m up")
 
+    def test_nothing_lies_across_a_way_in(self):
+        """A bar at ankle height through a doorway: the clinic at Vantry and every Harrow door once had one."""
+        from . import overlaps
+        for kit in ("harrow", "station", "ostrell"):
+            for name, parts in overlaps._load(kit).items():
+                if not name.endswith(("wall_door", "wall_open", "wall_wide", "bulkhead_door")):
+                    continue
+                for mat, p, tri, _ in parts:
+                    c = p[tri]
+                    inside = (c.max(1) > (-0.55, 0.05, -0.6)).all(1) & (c.min(1) < (0.55, 0.6, 0.6)).all(1)
+                    self.assertFalse(inside.any(), f"{mat} of {name} lies across the way through")
+
+    def test_floors_do_not_lie_in_the_same_place(self):
+        """Two floors at one height flicker, or one shows through the other."""
+        from . import overlaps
+        for place in ("vantry", "harrow_breakers", "harrow_depot", "harrow_garage", "harrow_ice_rig", "harrow_pithead", "harrow_refinery",
+                      "harrow_relay_nineteen", "harrow_storm_shelter"):
+            for area, at, a, b in overlaps.find(place):
+                self.assertFalse(area > 0.5 and -30 < at[1] < 3, f"{place}: {area:.1f} m2 of {a} and {b} near {at.round(1).tolist()}")
+
     def test_four_pads_with_room_for_a_tern(self):
         import re
         ron = read("vantry.ron")

@@ -45,23 +45,19 @@ def grime(p):
 
 def ground(p):
     m = Mesh()
-    m.slab("flagstone_wet", 35.0, 38.0, -4.0, 0.0, -2.9, 2.9, bevel=0)
+    m.slab("flagstone_wet", 36.0, 38.0, -4.0, 0.0, -2.9, 2.9, bevel=0)
     m.slab("flagstone_wet", 38.0, 38.45, -4.0, 0.15, -2.9, 2.9, bevel=0.02)
     m.slab("flagstone_wet", 38.45, 88.05, -4.0, Y, -2.95, 2.95, bevel=0.02)
     m.collide((3.2, 4, 6), (36.5, -2, 0)).collide((0.6, 4, 6), (38.2, -1.85, 0)).collide((49.7, 4, 6), (63.2, Y - 2, 0))
     g = np.random.default_rng(2)
-    # loose lifted stones and a shallow gutter each side break the flat floor
+    # a kerb of loose, lifted stones each side breaks the flat floor
     for z in (-2.12, 2.12):
         x = 38.6
         while x < 87.5:
             w = 0.5 + 0.5 * g.random()
-            m.box("flagstone_wet", (w - 0.03, 0.12, 0.36), (x + w / 2, Y + 0.012 * g.random(), z), rz(0.8 * (g.random() - 0.5)), bevel=0.015,
-                  color=0.7 + 0.5 * g.random())
+            m.box("concrete", (w - 0.03, 0.12, 0.36), (x + w / 2, Y - 0.045 + 0.012 * g.random(), z), rz(0.8 * (g.random() - 0.5)), bevel=0.015,
+                  color=(0.62 + 0.3 * g.random()) * np.array([1.0, 0.86, 0.72]))
             x += w
-    for _ in range(120):
-        x, z = 39 + 48 * g.random(), 3.4 * (g.random() - 0.5)
-        m.box("flagstone_wet", (0.55 + 0.4 * g.random(), 0.06, 0.4 + 0.25 * g.random()), (x, Y - 0.016, z), rx(1.2 * (g.random() - 0.5)) @ rz(1.4 * (g.random() - 0.5)),
-              bevel=0.012, color=0.6 + 0.6 * g.random())
     # steps up to the landing at the cliff
     n = 15
     for i in range(n):
@@ -177,7 +173,9 @@ def shops(p, blocks):
     shut("s", 55.5, 4.5, 34, paint="red")
     shop("s", 60.0, 4.5, "SPICE & SALT", 5, counter="timber", board="sign_green", stripes=OCHRE, stock="spice")
     shop("s", 64.5, 4.5, "KETTLE & PIKE", 6, counter="timber_dark", board="timber_dark", stripes=GREEN, stock="guns")
-    shop("s", 69.0, 5.0, "HARL BREAD", 7, counter="timber", board="red", stripes=GREEN, stock="bread")
+    at, r = side("s", 69.7)
+    V.way_door(front[1], 1.4, "RANGE", "KETTLE & PIKE", at, r, GH, "plaster", (0.86, 0.94, 0.95))
+    shop("s", 70.4, 3.6, "HARL BREAD", 7, counter="timber", board="red", stripes=GREEN, stock="bread")
     shut("s", 74.0, 4.0, 36, paint="timber_dark")
     shut("s", 78.0, 4.5, 37, paint="green")
     shop("s", 82.5, 4.5, "POTS & PANS", 9, counter="blue_grey", board="blue_grey", stripes=RED, stock="pans")
@@ -205,6 +203,10 @@ def shops(p, blocks):
         p.light(q + [0, 0.1, 0], "#FFC07A", 2.2, 4.6, far=45, shadow=False)
 
 
+# wall lamps along the street: side, x, height
+LAMPS = (("n", 39.2, 4.4), ("s", 46.5, 4.4), ("n", 53.2, 4.35), ("s", 57.6, 4.6), ("n", 61.5, 4.4), ("n", 72.8, 4.5), ("s", 77.0, 4.4), ("s", 81.6, 4.4), ("n", 86.0, 4.6))
+
+
 def signs(p):
     m = Mesh()
 
@@ -212,8 +214,10 @@ def signs(p):
         off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
         at, r = side(s, x, off, y)
         V.hang_sign(m, text, w, h, at, r, mat, ink, **k)
-        for f in (-1, 1):
-            p.light(np.asarray(at) + r @ np.array([0.48 * f, 0.02, 0.22 + w / 2]), "#FFC98A", 0.9, 2.2, far=45)
+        # one lamp, on the face that the street lamps light least: two each were more than one view may hold
+        spot = lambda f: np.asarray(at) + r @ np.array([0.48 * f, 0.02, 0.22 + w / 2])
+        street = lambda f: sum(max(0, (lx - x) * (r @ [f, 0, 0])[0]) / (1 + math.hypot(lx - x, ly - y) ** 3) for _, lx, ly in LAMPS)
+        p.light(spot(min((-1, 1), key=street)), "#FFC98A", 1.1, 2.6, far=45)
 
     hang("s", 45.8, 4.95, "ROOMS", 1.15, 1.35, "blue_grey", "#C9BC9F")
     hang("s", 50.6, 4.7, "TEA", 0.85, 0.75, "sign_green")
@@ -271,11 +275,11 @@ def overhead(p):
     V.cloth_line(m, (84.0, 7.4, -2.3), (85.0, 7.4, 2.3), g, 0.3)
     p.own_mesh("street_overhead", m, far=600)
     lm = Mesh()
-    for s, x, y in (("n", 53.2, 4.35), ("s", 56.0, 4.6), ("n", 72.8, 4.5), ("s", 77.0, 4.4), ("n", 86.0, 4.6)):
+    for s, x, y in LAMPS:
         off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
         at, r = side(s, x, off, y)
         V.wall_lamp(lm, at, r)
-        p.light(at + r @ np.array([0, -0.25, 0.9]), "#FFC688", 3.0, 7.5, far=70)
+        p.light(at + r @ np.array([0, -0.25, 0.9]), "#FFC688", 4.2, 9.0, far=70)
     p.own_mesh("street_lamps", lm, far=300, shadow=False)
 
 
@@ -353,6 +357,7 @@ def props(p):
     b.collide((2.0, 2.4, 0.2), (0, 1.2, 0))
     m.merge(b, (50.85, Y, 2.12), N)
     p.point("term_gunsmith", "terminal", (66.75, Y, -1.35), 1.8, yaw=0.0, label="Gunsmith")
+    p.point("way_range", "terminal", (69.7, Y, -1.45), 1.8, yaw=180.0, label="Firing range")  # the door in way_door()
     p.point("term_outfitter", "terminal", (86.25, Y, 1.35), 1.8, yaw=180.0, label="Suits and armour")
     p.point("term_jobs_vantry", "terminal", (50.85, Y, 1.2), 1.5, yaw=180.0, label="Job board")
     m.box("lamp_warm", (1.2, 0.03, 0.05), (50.85, Y + 2.42, 1.95), bevel=0)
@@ -476,7 +481,9 @@ def clinic(p):
             m.box("paint_white", (b - a, 0.06, 0.12), ((a + b) / 2, Y + y, zf + 0.14), bevel=0)
         m.box("concrete", (b - a + 0.2, 0.08, 0.2), ((a + b) / 2, Y + 0.97, zf - 0.06))
         m.box("paint_white", (b - a - 0.1, 0.5, 0.008), ((a + b) / 2, Y + 1.32, zf + 0.165), bevel=0)  # frosted lower pane
-    m.slab("sign_green", 63.0, 75.0, Y + 0.0, Y + 0.32, zf - 0.03, zf, bevel=0)
+    for a, b in ((63.0, dx - 0.8), (dx + 0.8, 75.0)):
+        m.slab("sign_green", a, b, Y + 0.0, Y + 0.32, zf - 0.03, zf, bevel=0)
+    m.slab("concrete", dx - 0.8, dx + 0.8, Y - 0.1, Y + 0.012, zf - 0.04, zf + 0.32, bevel=0.005, color=0.8)  # worn sill where the paving meets the tiles
     # sign board with lamps over the door
     b = Mesh()
     b.box("sign_green", (4.2, 0.72, 0.1), bevel=0.02)
@@ -489,7 +496,7 @@ def clinic(p):
     m.merge(b, (dx, Y + 2.85, zf - 0.08), N)
     p.light((dx, Y + 3.0, zf - 1.0), "#EAF4FF", 3.5, 6.5, far=70)
     # room
-    m.slab("tile_white", x0, x1, Y - 0.3, Y, zf, z1, bevel=0, color=(0.72, 0.76, 0.74))
+    m.slab("tile_white", x0, x1, Y - 0.3, Y, 2.96, z1, bevel=0, color=(0.72, 0.76, 0.74))
     m.collide((x1 - x0, 0.6, z1 - zf), ((x0 + x1) / 2, Y - 0.3, (zf + z1) / 2))
     tile(x0 - 0.2, x0, Y, top, z0, z1)
     tile(x1, x1 + 0.2, Y, top, z0, z1)
