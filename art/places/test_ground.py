@@ -1,0 +1,103 @@
+"""python -m unittest art.places.test_ground     How yards, hills and loose stones meet the open ground."""
+import json
+import re
+import unittest
+
+import numpy as np
+
+from .burrow.common import Rock, ell, foot
+from .kit import drift
+from .kit.materials import MATERIALS
+from .kit.mesh import Mesh
+from .kits import lantern_domes as ld
+from .kits import patchwork_land, reefwright_ground  # noqa: F401  they must import without a place
+
+LAND = 0.2      # how far the open ground lies under a yard, metres
+
+
+def triangles(m, mat):
+    return np.vstack([p[i] for p, _, _, _, i in m.parts[mat]])
+
+
+class Ground(unittest.TestCase):
+    def test_a_drift_runs_out_level_where_it_meets_the_land(self):
+        """Drifts used to dive into the ground at an angle, which drew a hard line round every yard."""
+        m = drift.blown(Mesh(), [(-20, -20), (20, -20), (20, 20), (-20, 20)], 3, land=LAND, lap=0.5, **drift.SAND)
+        t = triangles(m, "blown_sand")
+        n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        n /= np.linalg.norm(n, axis=1)[:, None]
+        y = t[..., 1]
+        meets = (y.max(1) > -LAND + 0.001) & (y.min(1) < -LAND - 0.001)
+        self.assertGreater(meets.sum(), 50)
+        self.assertGreater(np.median(np.abs(n[meets, 1])), np.cos(np.radians(8)))
+        self.assertGreater(np.abs(n[meets, 1]).min(), np.cos(np.radians(22)))
+        self.assertLess(y.max(), 0.12)
+
+    def test_a_drift_leaves_no_gap_beside_the_slab(self):
+        edge = np.linspace(-19, 19, 80)
+        t = triangles(drift.blown(Mesh(), [(-20, -20), (20, -20), (20, 20), (-20, 20)], 3, land=LAND, lap=0.5, **drift.SAND), "blown_sand")
+        for x in edge:      # straight down just outside the slab there is sand, above the open ground
+            p = np.array([x, -20.1])
+            a, b, c = t[:, 0][:, [0, 2]], t[:, 1][:, [0, 2]], t[:, 2][:, [0, 2]]
+            cross = lambda u, v: u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+            s = np.stack([cross(b - a, p - a), cross(c - b, p - b), cross(a - c, p - c)])
+            on = (s >= 0).all(0) | (s <= 0).all(0)
+            self.assertTrue(on.any() and t[on][..., 1].max() > -LAND, f"bare at {x:.1f}")
+
+    def test_a_drift_is_solid_where_it_is_drawn(self):
+        """Boxes of one mean width stood 15 cm over the sand at the corners of a yard and let feet sink in where it ran wide."""
+        m = drift.blown(Mesh(), [(-20, -20), (20, -20), (20, 20), (-20, 20)], 3, land=LAND, lap=0.5, **drift.SAND)
+        t = triangles(m, "blown_sand")
+        n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        w = np.random.default_rng(1).dirichlet((1, 1, 1), len(t))
+        p = (t * w[..., None]).sum(1)[np.abs(n[:, 1]) > 0]
+        p = p[(p[:, 1] > -LAND + 0.03) & (np.abs(p[:, [0, 2]]).max(1) > 20.1)]
+        top = np.full(len(p), -9.0)
+        for y in np.arange(-0.4, 0.15, 0.01):
+            for c, h, r in m.col:
+                on = (np.abs((np.column_stack([p[:, 0], np.full(len(p), y), p[:, 2]]) - c) @ r) <= h).all(1)
+                top[on] = np.maximum(top[on], y)
+        off = top - p[:, 1]
+        self.assertGreater(len(p), 500)
+        self.assertLess(np.quantile(np.abs(off), 0.95), 0.07)
+        self.assertLess(off.max(), 0.1)
+
+    def test_every_outpost_knows_its_ground(self):
+        """`site_ground` must be run again when an outpost is added or moved, or its sand is the wrong red."""
+        with open("data/world/sites.ron") as f:
+            sites = set(re.findall(r'scene: "(\w+)"[^\n]*\n\s*place: Ground\(', f.read()))
+        with open("art/places/kit/land.json") as f:
+            land = json.load(f)
+        self.assertEqual(sites - set(land), set())
+        for name, k in land.items():
+            self.assertTrue(0 <= k["tone"] <= 1 and 0 <= k["salt"] <= 1, name)
+
+    def test_loose_stones_rest_on_the_ground(self):
+        """At the Quiet Lawn they hung 20 cm over the sand, as it lies lower than the yard."""
+        g = ld.gravel(Mesh(), 30, 40, 5)
+        for p, *_ in g.parts["loose_rock"]:
+            self.assertLess(p[:, 1].min(), -LAND + 0.005)
+            self.assertGreater(p[:, 1].max(), -LAND)
+
+    def test_a_hill_heaps_out_at_its_foot(self):
+        def f(q):
+            return foot(ell(q, (0, -3, 0), (12, 11, 12)), q)
+        m = Rock(f, (-22, -5, -22), (22, 10, 22)).mesh(1.0, mat="hill_dust", sunk=-0.7)
+        t = triangles(m, "hill_dust")
+        n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        n /= np.linalg.norm(n, axis=1)[:, None]
+        y = t[..., 1]
+        meets = (y.max(1) > -LAND) & (y.min(1) < -LAND)
+        self.assertGreater(np.median(n[meets, 1]), np.cos(np.radians(25)))      # the bare hill stands at about 70 degrees here
+        self.assertGreater(y.max(1).min(), -0.7)
+        far = np.hypot(t[..., 0], t[..., 2]).min(1) > 18
+        self.assertLess(y[far].max(initial=-1), -LAND)      # and it does not lie over the open ground
+
+    def test_hills_wrap_their_texture(self):
+        """Each face took the nearest of three sides, and where the side changed the pattern was torn."""
+        for name, k in MATERIALS.items():
+            self.assertEqual(name.startswith("hill_"), k.get("wrap", False), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

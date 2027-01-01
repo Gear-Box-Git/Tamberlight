@@ -123,7 +123,7 @@ def _sets(name, rng):
         return grey(a), 0.25 * fine + 0.15 * big - 0.3 * scuff, 0.80 + 0.2 * big - 0.12 * scuff, np.ones_like(a), 0.2
     if name == "hull":
         return _hull(rng)
-    if name in ("concrete", "damp_concrete", "damp_slab"):
+    if name in ("concrete", "damp_concrete", "damp_slab", "dry_slab"):
         big, mid, fine = n(0.5), n(0.12), n(0.015, 0.3)
         pits = smooth(0.93, 0.98, n(0.012, 0.2))
         a = 0.80 + 0.16 * big + 0.08 * (mid - 0.5) + 0.05 * (fine - 0.5) - 0.18 * pits
@@ -143,6 +143,11 @@ def _sets(name, rng):
             joint = 1 - smooth(0.002, 0.010, e + 0.008 * (fine - 0.5))
             a = a * (0.97 + 0.05 * rng.random(9)[who])
             pool = n(0.35, 1.3, aniso=(0.7, 1.4))
+            if name == "dry_slab":  # dust in the joints and blown over the slabs, a few cracks
+                drift = smooth(0.45, 0.85, pool)
+                crack = (1 - smooth(0.001, 0.0045, np.abs(n(0.45, 1.2) - 0.5))) * smooth(0.6, 0.75, big)
+                a = a * (1 - 0.3 * joint - 0.2 * crack) * (0.9 + 0.12 * drift)
+                return grey(a), (h - 0.6 * joint - 0.4 * crack) * (1 - 0.6 * drift), 0.9 + 0.1 * mid, ao, 0.8
             wet, near = smooth(0.36, 0.60, pool), smooth(0.27, 0.44, pool)  # long pools, soft at the edge
             r = 0.86 + 0.14 * mid
             line = 0.22
@@ -154,6 +159,13 @@ def _sets(name, rng):
         gloss = smooth(0.46, 0.54, wet)  # half-gloss mirrors the sun as a white band, so keep that part thin
         r = r * (1 - gloss) + 0.05 * gloss + 0.3 * joint * (1 - gloss)
         return grey(a), (h - 0.8 * joint) * (1 - near) + 0.12 * near, r, ao, 0.8
+    if name == "snow":  # packed by wind: long low ripples, crust and grains
+        soft, lump, fine = n(0.45, 1.3), n(0.13, 0.9), n(0.012, 0.3)
+        y, x = np.mgrid[0:S, 0:S] / S
+        wave = 0.5 + 0.5 * np.sin(2 * np.pi * (11 * x + 3 * y + 3.0 * n(0.5) + 1.1 * n(0.2)))
+        ripple = wave * smooth(0.35, 0.75, n(0.35))      # in patches
+        a = 0.86 + 0.06 * soft + 0.03 * lump + 0.03 * ripple + 0.05 * (fine - 0.5)
+        return np.stack([a * 0.985, a * 0.995, a], 2), 0.7 * lump + 0.35 * ripple + 0.12 * fine, 0.86 + 0.14 * fine, 0.94 + 0.06 * lump, 0.9
     if name == "terrazzo":
         e, who = cells(rng, 60, 60, 1.0)
         tone = rng.random(3600)[who]
@@ -203,6 +215,16 @@ def _sets(name, rng):
         h = 0.9 * layer + 0.5 * big + 0.25 * fine + 0.25 * band
         a = 0.62 + 0.24 * layer + 0.1 * band + 0.1 * (fine - 0.5)
         return np.stack([a, a * (0.93 + 0.04 * band), a * (0.88 + 0.07 * band)], 2), h, 0.95 + 0 * a, 0.65 + 0.35 * smooth(0.2, 0.6, layer), 2.0
+    if name == "stone":  # the grey rock of an asteroid, 12 m a tile: broken faces, cracks, small pits and grit, with no beds
+        big, mid, grit, fine = n(0.4), n(0.1, 0.8), n(0.03, 0.5), n(0.012, 0.4)
+        ridge = lambda scale, r: np.abs(2 * n(scale, r) - 1)  # creased where the noise turns over: sharp valleys between round lumps
+        lump, chip = ridge(0.3, 1.0), ridge(0.09, 0.8)
+        crack = (1 - smooth(0.0, 0.035, ridge(0.5, 1.1))) * smooth(0.5, 0.75, n(0.3))
+        h = 0.9 * lump + 0.5 * chip + 0.3 * mid + 0.16 * grit + 0.05 * fine - 0.35 * crack
+        a = 0.62 + 0.2 * smooth(0, 0.5, lump) + 0.1 * smooth(0, 0.4, chip) + 0.2 * (big - 0.5) + 0.14 * (fine - 0.5) - 0.2 * crack
+        pits, _ = cells(rng, 30, 30, 1.0)
+        pit = smooth(0.62, 0.9, pits) * smooth(0.55, 0.8, n(0.2))
+        return grey(a - 0.16 * pit), h - 0.16 * pit, 0.92 + 0.08 * mid, 1 - 0.35 * pit, 1.5
     if name in ("broken", "ore"):  # a fresh break in stone: grain, small chips, a few dark specks. "ore" has metal in it as well
         big, mid, fine = n(0.35), n(0.1), n(0.012, 0.4)
         e, who = cells(rng, 9, 9, 1.0)
@@ -311,8 +333,18 @@ def _sets(name, rng):
     raise KeyError(name)
 
 
-NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
-         "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing", "broken", "ore", "window"]
+def blown(name):
+    """Sand, snow or dust blown over a yard: the picture the open ground is painted with up close (client/world/ground.gdshader), at the same
+    sizes, 4 m a tile, so that a drift and the land it lies on are one. Its rows run south, where those of the ground run north."""
+    p = np.asarray(Image.open(f"client/world/ground_{name[6:]}.png"), float)[::-1] / 255 - [0.5, 0.5, 0.502, 0.502]
+    half = p.reshape(S // 2, S // (S // 2), S // 2, 2, 4).mean((1, 3)) if len(p) == S else None
+    a = np.tile(half, (2, 2, 1))
+    b = np.roll(p, (S // 3, S // 5), (0, 1))
+    q = a + 0.6 * b
+    tone = np.clip(0.66 * (1 + 1.8 * q[..., 0]), 0, 1)
+    tone = np.where(tone < 0.0031308, 12.92 * tone, 1.055 * tone ** (1 / 2.4) - 0.055)
+    n = np.stack([-2 * q[..., 2], -2 * q[..., 3], np.ones((S, S))], 2)
+    return np.repeat(tone[..., None], 3, 2), n, 0.95 + 0 * tone, 0.9 + 0.1 * np.clip(0.5 + q[..., 1], 0, 1)
 
 
 def _rooms(size=1024):
@@ -369,15 +401,23 @@ def _rooms(size=1024):
     return out
 
 
+NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "dry_slab", "snow", "terrazzo", "wood", "plaster", "brick",
+         "flagstone", "rock", "stone", "strata", "tile", "cloth", "hide", "grating", "crazing", "blown_sand", "blown_snow", "blown_dust",
+         "broken", "ore", "window"]
+
+
 def build(out, names=NAMES):
     os.makedirs(out, exist_ok=True)
     if names is NAMES:
         _rooms().save(f"{out}/rooms_a.jpg", quality=90)
     for name in names:
-        a, h, r, ao, k, *metal = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
-        dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
-        dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k * 4
-        nrm = np.stack([dx, dy, np.ones_like(h)], 2)
+        if name.startswith("blown_"):
+            (a, nrm, r, ao), metal = blown(name), []
+        else:
+            a, h, r, ao, k, *metal = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
+            dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
+            dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k * 4
+            nrm = np.stack([dx, dy, np.ones_like(h)], 2)
         nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
         im = lambda v: Image.fromarray((np.clip(v, 0, 1) * 255 + 0.5).astype(np.uint8))
         if name == "grating":  # holes live in alpha

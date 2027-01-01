@@ -9,6 +9,7 @@ import math
 import numpy as np
 
 from ..burrow.common import *  # noqa: F403
+from ..kit import drift
 from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import burrow as B
@@ -37,12 +38,15 @@ def build():
         d = np.minimum(d, ell(q, (0, -4, 27), (38, 11, 34)))
         d = np.minimum(d, ell(q, (-23, -1.5, 9), (10.5, 10, 10.5)))  # over the family room
         d = d + rough(q, 2.2, 9, 45) + rough(q, 0.6, 2.5, 46)
+        d = foot(d, q)
         return np.maximum(np.maximum(d, -slab(q, (-60, -9, -40), (60, 30, 0.4))), -4 - q[..., 1])
     rock = Rock(f, (-46, -5, -4), (46, 13, 66))
-    p.own_mesh("mound", rock.mesh(1.2, LAND * 0.95, tile=4.0, clear=[barrel(0, 2)]), solid=False)
+    p.own_mesh("mound", rock.mesh(1.2, drift.lie(p, drift.DUST)["color"], mat="hill_dust", vary=0.3, sunk=-0.7, clear=[barrel(0, 2)]), solid=False)
     rooms = [((-29, -1, -3), (29, 6, 52))]
     rock.solids(p, 3, rooms)
-    rock.skin(p, 3.4, lambda q: (q[:, 1] > -1.5) & (q[:, 2] > 1.5), [((-3, -1, -2), (3, 3.6, 4))])
+    ways = [((-3, -1, -2), (3, 3.6, 4)), ((-60, -2, -9), (60, 12, 0.3))]
+    rock.skin(p, 3.4, lambda q: (q[:, 1] > -0.25) & (q[:, 2] > 3.5), ways)
+    rock.skin(p, 1.2, lambda q: (q[:, 1] > -0.25) & (q[:, 2] > 0.6) & (q[:, 2] < 5), ways)      # closer behind the front wall
     p.spawn("home", (0, 0, 8), 0)
     underfloor(p, -28, 21, 1, 45)
     pad(p, 0, -26)

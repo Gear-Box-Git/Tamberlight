@@ -9,7 +9,7 @@ import pkgutil
 import sys
 
 from . import kits, sites
-from .kit import textures
+from .kit import leaves, textures
 from .kit.materials import MATERIALS
 from .kit.place import OUT
 
@@ -17,6 +17,7 @@ from .kit.place import OUT
 def main(names):
     if names == ["textures"]:
         textures.build(OUT + "/tex")
+        leaves.build(OUT + "/tex")
         return
     with open(OUT + "/materials.json", "w") as f:
         json.dump(MATERIALS, f, indent=1)
