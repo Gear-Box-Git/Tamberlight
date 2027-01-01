@@ -2,7 +2,7 @@ extends Node3D
 ## Starts the game: puts up the interface, passes the controls on, and follows the player with
 ## the camera. Also runs the automatic checks.
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
-##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts or ships
+##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as combat or ships
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --try-all        start every row of the test menu in a new test world, then quit
 ##   -- --play-money         play jobs from the board until there is money for a first ship, and buy it
@@ -394,7 +394,7 @@ func _smoke() -> void:
 	# The server says on joining whether there are outposts, and the drawn ground has to agree.
 	var outposts: bool = world.get_node("Ground").site("burrow_old_four") >= 0
 	print("outposts: %s" % outposts)
-	good = good and outposts == ("--preview=outposts" in OS.get_cmdline_user_args())
+	good = good and outposts and Game.has_preview("outposts")
 	await _finish("SMOKE", good)
 
 

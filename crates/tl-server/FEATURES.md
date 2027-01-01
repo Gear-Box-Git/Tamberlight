@@ -20,7 +20,7 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own. Ship combat is finished enough to be on in every game: its name, `combat`, is still accepted and still listed to clients.
 
-`Preview::OPEN` lists those that are finished: `trade` and `bases` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on.
+`Preview::OPEN` lists those that are finished: `trade`, `outposts` and `bases` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
@@ -34,7 +34,7 @@ Bases are on for everyone, with workshops that make materials. The trip there, c
 
 Something that must be known before the world is built, such as extra buildings, has to be passed to `Game::open` instead.
 
-A save must survive being opened with your feature off again. Records of a kind nobody reads are left alone. Items and money you create stay in the ledger, so do not create item kinds that the game cannot load without you.
+A save must survive being opened with your feature off again, and one from before your feature must survive being opened with it. `resettle.rs` does that once as a world opens: ships, people and crates that stand where a building or other ground is now are moved to where they can stand. Records of a kind nobody reads are left alone. Items and money you create stay in the ledger, so do not create item kinds that the game cannot load without you.
 
 When your feature is finished, a pull request adds it to `Preview::OPEN`. The name stays, because tests run without it and the game asks for it. Groups move between copies of the system only if `Game::may_leave` knows that everything your feature saves about a player goes along: see `travel.rs`.
 

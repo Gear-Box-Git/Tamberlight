@@ -21,6 +21,8 @@ const WAY_OUT: DVec3 = DVec3::new(0.0, 6.0, -150.0);
 const APPROACH: f64 = 20_000.0;
 /// Cleared this near the pad, a ship is standing on it and wants to leave.
 const ON_PAD: f64 = 25.0;
+/// Places marked besides those you are going to.
+const MOST: usize = 4;
 /// Once this far away again after landing, the landing is over.
 const GONE: f64 = 300.0;
 
@@ -90,7 +92,7 @@ impl Nav {
 
     fn landing(&self, view: &View, at: Pose, here: &str, model: &str) -> Option<Value> {
         // A clearance ends when you leave: the next tower must be asked afresh.
-        let mut t = self.told.get().filter(|t| t.state != "cleared" || here == map_id(t.station, view.name(t.station).unwrap_or("")))?;
+        let mut t = self.told.get().filter(|t| t.state != "cleared" || here == on_map(view, t.station))?;
         // Along the pad's own axes: x to its right, y above it.
         let from = |p: u16| {
             let there = *berths(t.station).get(usize::from(p))?;
@@ -164,7 +166,7 @@ pub fn open_ground(view: &View, ship: &ShipState) -> Value {
 
 /// The body whose tower answers here, or -1.
 fn tower_at(view: &View, here: &str) -> i64 {
-    let named = |id: &u16| view.name(*id).is_some_and(|n| map_id(*id, n) == here);
+    let named = |id: &u16| view.name(*id).is_some() && on_map(view, *id) == here;
     let docks = ports().iter().filter_map(|p| if let FrameId::Body(b) = p.pose.frame { Some(b) } else { None });
     [body::CORRIN, body::VANTRY].into_iter().chain(docks).find(named).map_or(-1, i64::from)
 }
@@ -189,13 +191,17 @@ pub fn where_is(view: &View, at: Pose) -> (String, String) {
         _ => view.pulled_by(at),
     };
     let Some(name) = id.and_then(|b| view.name(b)) else { return ("Open space".into(), String::new()) };
-    (name.into(), map_id(id.unwrap_or_default(), name))
+    (name.into(), on_map(view, id.unwrap_or_default()))
 }
 
-/// A place's id on the map, where a town is part of its moon.
-pub fn map_id(body: u16, name: &str) -> String {
-    let key = if body == body::VANTRY { "Oru" } else { name };
-    key.to_lowercase().split(' ').next().unwrap_or_default().into()
+/// A body's id on the map, where a town or an outpost on a moon is part of that moon.
+fn on_map(view: &View, body: u16) -> String {
+    map_id(view.name(moon(view, body).unwrap_or(body)).unwrap_or_default())
+}
+
+/// The id on the map of a place with this name.
+pub fn map_id(name: &str) -> String {
+    name.to_lowercase().split(' ').next().unwrap_or_default().into()
 }
 
 /// The body of a port, a moon or an outpost, by its key in `data/jobs`.
@@ -222,8 +228,8 @@ pub fn meant(body: u16) -> u16 {
 /// A place to go to, as the interface has it: `at` is its moon's id on the map, or its own.
 pub fn place(view: &View, body: u16) -> Option<Value> {
     let name = view.name(body)?;
-    let on = moon(view, body).and_then(|m| Some(map_id(m, view.name(m)?)));
-    Some(json!({ "body": body, "name": name, "at": on.unwrap_or_else(|| map_id(body, name)) }))
+    let on = moon(view, body).and_then(|m| Some(map_id(view.name(m)?)));
+    Some(json!({ "body": body, "name": name, "at": on.unwrap_or_else(|| map_id(name)) }))
 }
 
 /// Whether someone at `subject` would have to fly to a place.
@@ -274,7 +280,7 @@ pub fn mark_the_way(view: &View, subject: EntityId, chosen: Option<u16>, job: Op
         add(b.name.clone(), tone, View::body_origin(*id), if b.kind == Kind::Site { IN_TOWN } else { HERE });
     }
     // From another world a town and its moon are one point in the sky, so one name is enough.
-    let hosts: Vec<_> = wanted.iter().filter_map(|id| moon(view, *id)).filter_map(|m| view.name(m)).filter(|n| map_id(0, n) != here).collect();
+    let hosts: Vec<_> = wanted.iter().filter_map(|id| moon(view, *id)).filter_map(|m| view.name(m)).filter(|n| map_id(n) != here).collect();
     let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) else { return };
     let named = |m: &Value| wanted.iter().any(|id| view.name(*id) == m["name"].as_str()) || hosts.iter().any(|n| m["name"] == *n);
     all.retain(|m| !named(m));
@@ -294,13 +300,13 @@ fn marker(view: &View, at: Pose, to: Pose, near: f64) -> Option<(f64, Value)> {
     Some((away, json!({ "distance": away, "position": { "Vector3": [mark.x, mark.y, mark.z] } })))
 }
 
-/// Ports and moons, nearest first. A port shows only once you are at its moon.
+/// Ports, outposts and moons, nearest first. Those on a moon show only once you are at it, and it does not.
 fn markers(view: &View, at: Pose) -> Value {
     let (_, here) = where_is(view, at);
     let wanted = |b: &&Body| match b.kind {
-        Kind::Moon => b.id != body::ORU || here != "oru",
+        Kind::Moon => on_map(view, b.id) != here,
         Kind::Station => b.id != body::CORRIN_RIM,
-        Kind::Site => here == "oru",
+        Kind::Site => on_map(view, b.id) == here,
         Kind::Star | Kind::Giant => false,
     };
     let one = |b: &Body| {
@@ -308,11 +314,22 @@ fn markers(view: &View, at: Pose) -> Value {
         it["name"] = b.name.as_str().into();
         it["tone"] = "".into();
         it["distance"] = (it["distance"].as_f64()? - surface(b.kind, b.radius)).max(0.0).into();
-        Some((away, it))
+        Some((b.kind, (away, it)))
     };
     let mut found: Vec<_> = view.bodies().iter().filter(wanted).filter_map(one).collect();
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
-    found.into_iter().take(4).map(|f| f.1).collect()
+    found.sort_by(|a, b| a.1.0.total_cmp(&b.1.0));
+    // In space there is always a world among them, however many small stations are nearer.
+    let world = found.iter().position(|f| f.0 == Kind::Moon).filter(|n| !is_moon(view, &here) && *n >= MOST);
+    if let Some(n) = world {
+        let moon = found.remove(n);
+        found.insert(MOST - 1, moon);
+    }
+    found.into_iter().take(MOST).map(|f| f.1.1).collect()
+}
+
+/// Whether an id on the map is a moon's.
+fn is_moon(view: &View, id: &str) -> bool {
+    view.bodies().iter().any(|b| b.kind == Kind::Moon && map_id(&b.name) == id)
 }
 
 /// Distance to a moon means to its ground.
@@ -393,6 +410,38 @@ mod tests {
         assert_eq!(seen(Some("vantry"), "hale"), ["Vantry", "Hale"]);
         for (key, name) in [("corrin", "Corrin Ring"), ("ostrell_picket", "Picket 9"), ("ostrell_bastion", "Ostrell Bastion"), ("hale", "Hale")] {
             assert_eq!(seen(Some(key), ""), [name]);
+        }
+    }
+
+    /// The garages and farms on Oru share their builders' names with stations in space. Standing at one, the map
+    /// said that you were at the station, and a course to the station led to the garage.
+    #[test]
+    fn outposts_on_a_moon_are_part_of_it_on_the_map() {
+        tl_world::set_outposts(true);
+        let v = ship_at(body::CORRIN, DVec3::Z * 15_000.0);
+        for (id, name) in [("reefwright", "Reefwright shell"), ("harrow", "Harrow refinery"), ("stackhouse", "Stackhouse"), ("ostrell", "Ostrell Bastion"), ("lantern", "Lantern Gardens"), ("picket", "Picket 9"), ("oru", "Oru"), ("corrin", "Corrin Ring")] {
+            assert_eq!(v.name(v.body_named(id).unwrap()), Some(name));
+        }
+        for b in v.bodies().iter().filter(|b| b.kind == Kind::Site) {
+            let at = ship_at(b.id, DVec3::Y * 2.0);
+            let moon = v.name(moon(&v, b.id).unwrap()).unwrap().to_lowercase();
+            assert_eq!(where_is(&at, at.pose(EntityId(1)).unwrap()), (b.name.clone(), moon));
+        }
+    }
+
+    /// Over Hale and Sill no outpost was marked, only other worlds.
+    #[test]
+    fn the_nearest_outposts_of_the_moon_you_are_at_are_marked() {
+        tl_world::set_outposts(true);
+        for (moon, near) in [(body::ORU, "Rimwatch"), (body::SILL, "Last Light"), (body::HALE, "Motor Pool 3")] {
+            let w = tl_world::World::with_sites();
+            let site = w.bodies().iter().find(|b| b.name == near).unwrap();
+            let at = w.anchor(site.id).unwrap().pos;
+            let out = shown(&Nav::default(), &ship_at(moon, at + at.normalize() * 8_000.0));
+            let all = out["markers"].as_array().unwrap();
+            assert_eq!((&all[0]["name"], all.len()), (&json!(near), 4), "{all:?}");
+            let site = |m: &Value| w.bodies().iter().any(|b| b.kind == Kind::Site && m["name"] == b.name.as_str());
+            assert!(all.iter().all(site), "{all:?}");
         }
     }
 

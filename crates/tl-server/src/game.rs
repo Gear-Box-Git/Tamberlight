@@ -86,6 +86,9 @@ mod travel;
 /// A way out for people who are stuck.
 #[path = "bring_back.rs"]
 pub mod bring_back;
+/// Saves from before the land or the buildings changed.
+#[path = "resettle.rs"]
+mod resettle;
 /// Test worlds. It needs them too.
 #[path = "testmode.rs"]
 pub mod testmode;
@@ -232,6 +235,8 @@ pub struct Game<S> {
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
     prizes: boarding::Prizes,
+    /// Whether everything saved has been looked over, by `resettle`.
+    settled: bool,
     /// Who was last aboard a ship, or owned one, when it took or gave a hit.
     trouble: BTreeMap<AccountId, Tick>,
     /// Who is in the other copies of this world, when there are any.
@@ -403,8 +408,17 @@ impl crate::work::Around for Near<'_> {
         let (_, doors) = self.doors.buildings().find(|(b, _)| b.name == place && b.pose == *origin)?;
         Some(doors.open(point))
     }
+    fn is_there(&self, frame: FrameId) -> bool {
+        !matches!(frame, FrameId::Body(id) if self.world.body(id).is_none())
+    }
     fn over_ground(&self, pose: &Pose) -> f64 {
-        let FrameId::Body(id) = pose.frame else { return f64::INFINITY };
+        let FrameId::Body(mut id) = pose.frame else { return f64::INFINITY };
+        let mut pose = *pose;
+        // An outpost has no ground of its own: that is its moon's.
+        if let Some(FrameId::Body(moon)) = self.world.anchor(id).map(|a| a.frame) {
+            let Some((there, _)) = self.world.change_frame(&pose, &Velocity::default(), FrameId::Body(moon), self.tick) else { return f64::INFINITY };
+            (id, pose) = (moon, there);
+        }
         let ground = self.world.body(id).filter(|b| b.ground.is_some()).map(|b| b.radius + self.world.height(id, pose.pos.normalize()));
         ground.map_or(f64::INFINITY, |g| pose.pos.length() - g)
     }
@@ -687,10 +701,13 @@ impl<S: Storage> Game<S> {
             backs: Default::default(),
             fleet: None,
             prizes: Default::default(),
+            settled: false,
             trouble: BTreeMap::new(),
             abroad: BTreeMap::new(),
             follows: false,
         };
+        let ports: Vec<_> = game.stations.iter().map(|s| s.key).collect();
+        game.jobs.open_ports(&ports);
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
         items.sort_unstable(); // so that ids and berths do not change from run to run
@@ -1240,6 +1257,7 @@ impl<S: Storage> Game<S> {
 
     /// A player connected, or came back. Sends them everything from `Welcome` on.
     pub fn join(&mut self, who: AccountId, name: &str) -> Result<EntityId, Refusal> {
+        self.resettle();
         let first = self.jobs.new_player(who).map_err(|e| refusal("new player", e))?;
         self.add_ship(first, None).map_err(|e| {
             log("new player's ship", e);
@@ -1365,7 +1383,10 @@ impl<S: Storage> Game<S> {
         }
         let seat = ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name });
         let mut foot = standing(&pose);
-        // The place may have been rebuilt since, with a wall where they stood.
+        // The place may have been rebuilt since, with a wall where they stood, or the land moved.
+        if seat.is_none() {
+            self.back_to_the_land(&mut foot);
+        }
         (seat.is_some() || make_room(&mut foot, &self.around())).then_some((foot, seat))
     }
 
@@ -1849,11 +1870,14 @@ impl<S: Storage> Game<S> {
         far.min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    /// Whether a ship may be towed: it is wrecked, has no fuel, or stands still by a port, where it
-    /// could be stuck.
+    /// Whether a ship may be towed: it is wrecked, has no fuel, or stands still by a port or an outpost,
+    /// where it could be stuck.
     fn needs_tow(&self, id: EntityId) -> bool {
         let s = &self.ships[&id].state;
         if s.hull <= 0.0 || s.fuel <= 0.0 {
+            return true;
+        }
+        if self.by_an_outpost(s) {
             return true;
         }
         let Some((i, far)) = self.nearest_port(&s.pose) else { return false };
@@ -2481,6 +2505,7 @@ impl<S: Storage> Game<S> {
 
     /// Moves the world on by one tick. `input` gives each connected player's controls.
     pub fn step(&mut self, mut input: impl FnMut(AccountId, Tick) -> Control) {
+        self.resettle();
         self.tick.0 += 1;
         let tick = self.tick;
         let expired: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_some_and(|until| until < tick)).map(|(a, _)| *a).collect();

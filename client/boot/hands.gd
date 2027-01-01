@@ -37,6 +37,9 @@ const LONGEST := 44
 const PUT_DOWN := 0.9
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
 const CORRIN := 5
+## The places with a shop that is open: those round `PORTS` in crates/tl-server/src/deals.rs. The counters at
+## outposts have nothing to sell yet.
+const SHOPS: Array[String] = ["corrin_hangar", "corrin_hub", "vantry"]
 
 var entities: Node3D
 ## The people of the stories. Null where there are none.
@@ -216,6 +219,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["action"] = _interact(id, p["name"])
 				if p["name"] == "door_dock":
 					t["why"] = {"NotAllowed": "No ship is docked at this door."}
+				elif _is_pump(p["name"]):
+					t["why"] = {"TooFar": "Your ship has to stand near the pump."}
 			out.append(t)
 	for id: int in entities.ships:
 		var model: ShipModel = entities.ships[id]
@@ -295,7 +300,7 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "See to the base"
 		"terminal" when p["name"] == "term_bench":
 			return "Use the workbench"
-		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
+		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")) and place.get("place") in SHOPS:
 			return "Buy and sell"
 	return ""
 

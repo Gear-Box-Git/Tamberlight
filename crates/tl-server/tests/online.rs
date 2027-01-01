@@ -476,7 +476,7 @@ fn every_world_has_trade_bases_and_ship_combat_and_nothing_unfinished() {
             }
             assert!(Instant::now() < end, "{how:?}: {told:?}, shops open: {open}");
         }
-        assert_eq!(told.unwrap(), ["combat", "trade", "bases"], "{how:?}");
+        assert_eq!(told.unwrap(), ["combat", "trade", "outposts", "bases"], "{how:?}");
         drop(me);
         server.close();
     }

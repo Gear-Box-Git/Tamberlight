@@ -210,3 +210,56 @@ fn doors_open_only_on_to_a_docked_ship_and_shut_when_she_goes() {
 fn port_id() -> u16 {
     port().1
 }
+
+/// The work that sends someone out to an outpost, taken, carried over on foot and paid.
+#[test]
+fn the_post_for_the_picket_is_delivered_and_paid() {
+    tl_world::set_outposts(true);
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
+    let mut content = Content::load(&data).unwrap();
+    let def = content.jobs.get_mut("courier_post_for_the_picket").unwrap();
+    assert_eq!(def.after.take().as_deref(), Some("first_delivery"), "the sack would be somebody's first");
+    let pay = def.pay;
+    let mut game = Game::open(MemoryStorage::new(), content, ships, 1_000).unwrap();
+    game.start = Start::Flat;
+    game.market = Some(tl_market::MarketSpec::standard());
+    Preview::OPEN.into_iter().for_each(|p| game.turn_on(p).unwrap());
+    game.join(ANN, "Ann").unwrap();
+    let hangar = scene().iter().find(|b| b.name == "corrin_hangar").unwrap();
+    game.move_person(ANN, hangar.out(DVec3::new(17.4, 0.0, 3.2), DQuat::IDENTITY));
+    fly(&mut game, 2, PilotInput::default());
+
+    let offer = game.jobs().offers(ANN).into_iter().find(|o| o.def == "courier_post_for_the_picket").expect("nobody offers it").id;
+    ask(&mut game, ANN, Action::AcceptJob { offer }).unwrap();
+    let sack = |g: &World| g.crates().crates().next().map(|(id, c)| (id, c.pose)).unwrap();
+    let (id, at) = sack(&game);
+    let by = |at: Pose| Pose { pos: at.pos + at.rot * DVec3::new(0.0, 0.05, 1.1), ..at };
+    game.move_person(ANN, by(at));
+    ask(&mut game, ANN, Action::PickUp { item: id }).unwrap();
+    let item = game.jobs().player(ANN).unwrap().first_ship;
+    let hold = Pose { frame: FrameId::Interior(game.ship(item).unwrap().0), pos: DVec3::new(0.0, -2.05, -2.0), rot: DQuat::IDENTITY };
+    game.move_person(ANN, hold);
+    ask(&mut game, ANN, Action::Place { pose: Pose { pos: DVec3::new(1.5, -2.0, -1.8), ..hold }, strap: true }).unwrap();
+
+    let ship = game.ship(item).unwrap().0;
+    use_at(&mut game, ANN, FrameId::Interior(ship), PILOT_SIDE, ship, "seat_pilot").unwrap();
+
+    // The flight over is tried elsewhere.
+    game.tell_jobs(tl_jobs::Fact::Left { ship: item, station: "corrin" });
+    game.tell_jobs(tl_jobs::Fact::Burning { ship: item });
+    dock(&mut game, ANN, "Ann");
+    assert_eq!(game.jobs().job(offer).unwrap().stage, 4, "only the last step is left");
+
+    let (id, at) = sack(&game);
+    game.move_person(ANN, Pose { pos: DVec3::new(0.0, -2.05, -1.8), ..at });
+    ask(&mut game, ANN, Action::PickUp { item: id }).unwrap();
+    let hall = scene().iter().find(|b| b.name == "ostrell_picket").unwrap();
+    let there = hall.out(DVec3::new(0.0, 0.05, -3.0), DQuat::IDENTITY);
+    game.move_person(ANN, there);
+    let before = game.jobs().ledger().credits(ANN);
+    ask(&mut game, ANN, Action::Place { pose: hall.out(DVec3::new(0.0, 0.1, -4.0), DQuat::IDENTITY), strap: false }).unwrap();
+    fly(&mut game, 30, PilotInput::default());
+    assert!(game.jobs().job(offer).is_none(), "not done: {:?}", game.jobs().job(offer));
+    assert_eq!(game.jobs().ledger().credits(ANN) - before, pay);
+}

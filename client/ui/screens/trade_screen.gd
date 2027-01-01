@@ -31,7 +31,7 @@ func shop() -> Dictionary:
 
 func explain(words: String) -> String:
 	if words == UiWords.REFUSALS["TooFar"]:
-		return "Your ship has to stand on a pad here for that." if aboard and form == "" else "Walk up to a shop at a port first."
+		return "Your ship has to stand on a pad here for that." if aboard and form == "" else "Walk up to a shop at Corrin Ring or Vantry first. Those at outposts are not open yet."
 	if words == UiWords.REFUSALS["NoSpace"]:
 		return "There is no room for that many."
 	if words == UiWords.REFUSALS["NotAllowed"] and group == GEAR:
@@ -123,7 +123,7 @@ func _nothing() -> String:
 	if waiting:
 		return "Asking the shop."
 	if shop().is_empty():
-		return answer if answer != "" else "Walk up to a shop at a port first."
+		return answer if answer != "" else "Walk up to a shop at Corrin Ring or Vantry first. Those at outposts are not open yet."
 	match group:
 		MINE: return "You have no crates here or in your ship. Buy some, and look at what other places pay."
 		STALLS: return "Nobody has put crates up for sale here yet. Choose one of yours under \"%s\" to be the first." % MINE

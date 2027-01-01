@@ -183,6 +183,8 @@ pub struct Jobs<S> {
     offer_all: bool,
     offer_trials: bool,
     offer_fights: bool,
+    /// Ports that are not in this world.
+    shut: Vec<String>,
     /// The last day clients were topped up.
     topped_up: u64,
     /// Unix seconds, as last heard.
@@ -207,6 +209,7 @@ impl<S: Storage> Jobs<S> {
             offer_all: false,
             offer_trials: false,
             offer_fights: false,
+            shut: Vec::new(),
             topped_up: 0,
             clock: 0,
         };
@@ -302,6 +305,11 @@ impl<S: Storage> Jobs<S> {
         self.offer_fights = yes;
     }
 
+    /// Offers no work that begins or ends at a port that is not one of these, except when all work is asked for.
+    pub fn open_ports(&mut self, open: &[&str]) {
+        self.shut = self.content.sites.values().map(|s| s.station.clone()).filter(|s| !open.contains(&s.as_str())).collect();
+    }
+
     // Reading
 
     pub fn content(&self) -> &Content {
@@ -365,7 +373,8 @@ impl<S: Storage> Jobs<S> {
                 let rests = !self.offer_all && p.rests.get(*key).is_some_and(|taken| self.clock.saturating_sub(*taken) < RESTS);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
                 let ready = self.offer_all || ((d.open || d.trial && self.offer_trials && (self.offer_fights || !self.content.fights.contains_key(*key))) && p.trust(&d.client) >= d.trust);
-                ready && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
+                let there = self.offer_all || [&d.from, &d.to].into_iter().all(|site| self.content.sites.get(site).is_none_or(|s| !self.shut.contains(&s.station)));
+                ready && there && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
             .collect()

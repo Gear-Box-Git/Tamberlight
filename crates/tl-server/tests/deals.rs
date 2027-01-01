@@ -551,7 +551,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
         }
     }
     let offered = |g: &G| g.jobs().offers(ANN).into_iter().filter(|o| content.jobs[&o.def].trial).count();
-    assert_eq!(offered(&g), trials.iter().filter(|(_, d)| d.after.is_none()).count());
+    assert_eq!(offered(&g), trials.iter().filter(|(_, d)| d.after.is_none() && d.to != "ostrell_picket.dock").count());
     // Work with guns among it: ship combat is on in every game.
     assert!(g.jobs().offers(ANN).iter().any(|o| content.fights.contains_key(&o.def)));
     let mut off = shut(&MemoryStorage::new());

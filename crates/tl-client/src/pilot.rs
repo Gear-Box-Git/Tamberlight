@@ -35,7 +35,7 @@ fn trips(world: &World, ship: &ShipState, spec: &ShipSpec, tick: Tick, crossing:
             t.insert("wick".into(), w);
         }
         // Corrin's rim comes after the ring itself and shares its name.
-        out.entry(map_id(b.id, &b.name)).or_insert(trip);
+        out.entry(map_id(&b.name)).or_insert(trip);
     }
     Value::Object(out)
 }

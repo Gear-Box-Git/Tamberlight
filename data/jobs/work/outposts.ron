@@ -1,0 +1,19 @@
+// Work at outposts. `trial: true` offers it wherever trade is on and the outpost is in the world. So far
+// only Picket 9 has a tower, which is what tells the server that a ship has landed.
+{
+    "courier_post_for_the_picket": (
+        title: "Post for Picket 9",
+        summary: "Nobody lives near the customs post but the people who run it. Bring them one sack of letters from home.",
+        work: Courier, grade: Skilled, trial: true, ships: ["tern"],
+        client: "hiring_hall", danger: Low,
+        good: "mail_sack", crates: 1, from: "corrin.hangar", to: "ostrell_picket.dock",
+        pay: 2200, damage_loses: 30, after: "first_delivery",
+        steps: [
+            (goal: Load, title: "Take the mail aboard", hint: "The sack is in your hangar. Fill the tank too, because the picket has no pump."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
+            (goal: Burn, title: "Start the long burn", hint: "Choose Picket 9 on the map, line up with the marker, open the heat panels, then go."),
+            (goal: Land("ostrell_picket"), title: "Dock at Picket 9", hint: "Call the tower. The autopilot brings your side door to the docking arm."),
+            (goal: Deliver, title: "Leave it in the hall", hint: "Go through the docking arm and set the sack down in the customs hall."),
+        ],
+    ),
+}
