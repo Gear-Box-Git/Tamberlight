@@ -586,7 +586,7 @@ impl Cave {
         match self.trimmed.get(&at) {
             // Kept at the finest level, so they always meet the ground exactly.
             Some(c) => c.clone(),
-            None => Some(cave_mesh::extract(self, at, id.level.min(LEVELS - 1))?.finish(self)),
+            None => Some(cave_mesh::extract(self, at, id.level.min(LEVELS - 1))?.finish(self, |_| false)),
         }
     }
 
@@ -692,6 +692,17 @@ impl Cave {
         found
     }
 
+    /// The field as the finest mesh shows it: even between points a voxel apart.
+    fn drawn(&self, p: DVec3) -> f64 {
+        let q = p / self.voxel;
+        let f = q - q.floor();
+        (0..8).map(|k| {
+            let at = DVec3::new((k & 1) as f64, (k >> 1 & 1) as f64, (k >> 2) as f64);
+            let share = DVec3::ONE - (at - f).abs();
+            share.x * share.y * share.z * self.field((q.floor() + at) * self.voxel)
+        }).sum()
+    }
+
     /// Fixes the safety line at hand height along one wall of the main tunnel.
     fn hang_line(&self) -> Vec<Anchor> {
         let path: Vec<Stop> = self.tunnels[0].iter().filter(|s| s.depth > 1.5).copied().collect();
@@ -702,9 +713,15 @@ impl Cave {
             let side = DVec3::Y.cross(b.at - a.at).with_y(0.0).normalize();
             let at = self.wall(middle + DVec3::Y * 1.15, side, 14.0)?;
             let out = self.normal(at);
-            Some(Anchor { at: at + out * 0.06, out, marker: false })
+            let proud = (0..20).map(|k| 0.06 + k as f64 * 0.01).find(|d| self.drawn(at + out * *d) < -0.05).unwrap_or(0.06);
+            Some(Anchor { at: at + out * proud, out, marker: false })
         };
-        let clear = |a: &Anchor, b: &Anchor| (1..12).all(|k| self.field(a.at.lerp(b.at, k as f64 / 12.0)) < -0.015);
+        // Drawn walls are flat between points a voxel apart, and can stand out of the true ones.
+        let between = |a: DVec3, b: DVec3| {
+            let n = (a.distance(b) / 0.08).ceil().max(12.0) as usize;
+            (1..n).map(move |k| a.lerp(b, k as f64 / n as f64))
+        };
+        let clear = |a: &Anchor, b: &Anchor| between(a.at, b.at).all(|p| self.field(p) < -0.015 && self.drawn(p) < -0.015);
         // Leads the line round a corner by fixing it to the corner.
         let round = |line: &mut Vec<Anchor>, to: Anchor, t: f64| {
             let i = (t as usize).min(path.len() - 2);
@@ -712,10 +729,15 @@ impl Cave {
             let mut todo = vec![(to, 0)];
             while let Some((to, tries)) = todo.pop() {
                 let from = line[line.len() - 1];
-                if tries < 6 && !clear(&from, &to) {
-                    let half = from.at.lerp(to.at, 0.5);
+                if tries < 8 && !clear(&from, &to) {
+                    // Where the straight line goes deepest into the rock is the corner it has to go round.
+                    let rock = |p: &DVec3| self.field(*p).max(self.drawn(*p));
+                    let half = between(from.at, to.at).max_by(|a, b| rock(a).total_cmp(&rock(b))).unwrap_or(to.at);
                     let open = DVec3::new(middle.x, half.y, middle.z);
-                    let at = (0..60).map(|k| half.lerp(open, k as f64 / 60.0)).find(|p| self.field(*p) < -0.1).unwrap_or(open);
+                    // Straight out of the rock if that is near, or else towards the middle of the way.
+                    let out = self.normal(half);
+                    let near = (0..40).map(|k| half + out * (k as f64 * 0.015));
+                    let at = near.chain((0..200).map(|k| half.lerp(open, k as f64 / 200.0))).find(|p| self.field(*p) < -0.09 && self.drawn(*p) < -0.09).unwrap_or(open);
                     todo.extend([(to, tries + 1), (Anchor { at, out: self.normal(at), marker: false }, tries + 1)]);
                 } else {
                     line.push(to);
@@ -742,6 +764,11 @@ impl Cave {
             let (to, anchor) = options.swap_remove(pick);
             round(&mut line, anchor, t);
             t = to;
+        }
+        // No knots of hooks where fewer will do.
+        let mut i = 1;
+        while i + 1 < line.len() {
+            if line[i].at.distance(line[i - 1].at) < 0.3 && clear(&line[i - 1], &line[i + 1]) { line.remove(i); } else { i += 1; }
         }
         let mut since = FAR;
         for i in 0..line.len() {
