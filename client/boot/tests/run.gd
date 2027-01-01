@@ -584,7 +584,12 @@ func _speed_test() -> void:
 	expect(lines[3].begins_with("ships_22"), true)
 	expect(test._stage.find_children("*", "ShipModel", true, false).size() + test._stage._flames.size(), 22 + 21)
 	await process_frame
+	var log := FrameLog.begin(self)
+	expect(log._place().begins_with("speed test"), true)
+	# The log outlives the scene, and a lambda can count as valid when its scene is gone. A method never does.
+	expect(log.place.is_custom(), false)
 	test.free()
+	expect(log._place().begins_with("between scenes"), true)
 
 
 func _outposts() -> void:
