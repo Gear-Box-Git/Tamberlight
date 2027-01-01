@@ -84,6 +84,12 @@ def meshes(model):
             yield i, stuff, pos[order].reshape(-1, 3, 3)
 
 
+def land(name):
+    """How far the open ground lies under the yard of an outpost, metres. 0.2 unless the world's data says otherwise."""
+    row = re.search(r'scene: "%s"[^\n]*under: ([\d.]+)' % re.escape(name), (ROOT / "data/world/sites.ron").read_text())
+    return float(row[1]) if row else 0.2
+
+
 def place(name, folder=PLACES):
     """(drawn, solid boxes, spots people start or stand at, doors drawn but not solid)"""
     d = json.loads((folder / f"{name}.json").read_text())

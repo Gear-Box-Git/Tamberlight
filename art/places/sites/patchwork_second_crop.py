@@ -5,6 +5,7 @@ Frame: origin under the tower. Path to the gate and pad at -Z, house at +X, cold
 import numpy as np
 
 from ..kit import borrow
+from ..kit.drift import SAND, lie
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -12,7 +13,7 @@ from ..kits.patchwork import BONE, CREAM, DOORS, GREEN, ORANGE, PAINT, SAGE, han
 from ..kits.station import KIT as STATION
 
 SITE = dict(body=2, lat=-1.783, lon=60.123, heading=180.0, radius=62.0, type="farm")
-DIRT = dict(mat="apron", color="#B98E6C")
+DIRT = dict(mat="apron_dry", color="#B98E6C")
 HOUSES = ((0, "greens"), (45, "red"), (-45, "corn"), (135, "gold"), (-135, "peppers"))
 HX0, HX1 = 10.0, 22.0
 
@@ -21,7 +22,7 @@ def build():
     p = Place("second_crop", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
     holes = [(HX0, HX1, -4, 4), (HX1 + 1, HX1 + 9, -4, 4), (-HX1, -HX0, -4, 4)]
-    pl.footing(g, [(-28, 34, -23, 29), (-13, 13, -48, -23)], holes=holes, **DIRT)
+    pl.footing(g, [(-28, 34, -23, 29), (-13, 13, -48, -23)], holes=holes, over=lie(p, SAND), **DIRT)
     pl.ramp(g, 0, -48, 180, 8, **DIRT)
     pl.ramp(g, -28, -10, -90, 5, **DIRT)
     pl.pad(p, g, "pad_1", 0, -36, 10)

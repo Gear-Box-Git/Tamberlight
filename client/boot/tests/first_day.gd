@@ -50,6 +50,7 @@ func _run() -> void:
 	say(ui.state.begin.is_empty() and ui.screen_name == "", "chosen with Enter, and the screen shuts")
 	say(ui.state.objective.get("title", "") != "", "the first job is under way: %s" % [ui.state.objective.get("title", "none")])
 	await _picture("2_hall")
+	await _until(func() -> bool: return _marked() == "Ship desk", 5)
 	say(_marked() == "Ship desk", "the marker leads to a ship desk: %s" % _marked())
 	# Along the gallery from where they woke, down the stair and up the hall to a ship desk.
 	say(await legs._go([10.3, legs._at(0).z + 1.0], [9.85, 34.0], [9.85, 38.0], [9.85, 42.0], [9.85, 47.3], [5.5, 47.0], [5.0, 30.0], [5.0, 13.0]), "finds the way down to the hall")

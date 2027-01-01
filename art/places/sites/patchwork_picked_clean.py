@@ -4,6 +4,7 @@ Frame: origin on the middle of the main aisle. Pad outside the fence at -X, offi
 """
 import numpy as np
 
+from ..kit.drift import SALT as WHITE, lie
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -13,7 +14,7 @@ from ..kits.station import KIT as STATION
 SITE = dict(body=2, lat=34.987, lon=151.874, heading=180.0, radius=58.0, type="scrapyard")
 W, E, N = -14.0, 38.0, 30.0        # fence
 HX, HR, HY = 30.0, 6.3, 0.9        # office hull
-SALT = dict(mat="apron", color=1.0)
+SALT = dict(mat="apron_dry", color=1.0)
 LOOK = 20.0                        # crane platform
 CX, CZ = 8.0, 17.0
 
@@ -21,7 +22,7 @@ CX, CZ = 8.0, 17.0
 def build():
     p = Place("picked_clean", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
-    pl.footing(g, [(-44, 40, -32, 32)], holes=[(HX - 4, HX + 4, -23, -15), (HX - 4, HX + 4, -14, -2)], **SALT)
+    pl.footing(g, [(-44, 40, -32, 32)], holes=[(HX - 4, HX + 4, -23, -15), (HX - 4, HX + 4, -14, -2)], over=lie(p, WHITE), **SALT)
     pl.ramp(g, -44, 0, -90, 8, **SALT)
     pl.ramp(g, -28, 32, 0, 6, **SALT)
     pl.pad(p, g, "pad_1", -30, 0, 11, (28, 26, 28))
@@ -112,7 +113,8 @@ def build():
         m.beam("yellow", (CX - 0.33, y, CZ - 3.5), (CX + 0.6, y, CZ - 1.7), 0.04)
     for y in range(5, 20, 5):  # the hoist's near post, held to the mast
         m.beam("steel_dark", (CX + 3.1, y, CZ - 1.4), (CX + 0.8, y, CZ - 0.8), 0.08)
-        m.beam("steel_dark", (CX + 3.1, y, CZ - 3.6), (CX + 0.8, y, CZ - 0.8), 0.08)
+        for a, b in (((3.1, -3.74), (1.72, -3.74)), ((1.72, -3.78), (0.8, -0.8))):  # round the basket, not through it
+            m.beam("steel_dark", (CX + a[0], y, CZ + a[1]), (CX + b[0], y, CZ + b[1]), 0.08)
     p.own_mesh("crane_platform", m)
     pl.hoist(p, "lift_crane", (CX + 3.1, 0, CZ - 2.5), LOOK, -90, 14.0)
     pl.climb(p, "ladder_crane", (CX, 0, CZ - 4.7), LOOK)

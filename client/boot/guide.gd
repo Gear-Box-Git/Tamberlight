@@ -134,7 +134,9 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 			# A hangar is yours while your ship stands in it.
 			if not me.get("mine", {}).is_empty():
 				return _aboard(entities, feet, ship, me)
-			return _drop(entities, feet, {"to": job.get("site", "")})
+			# A moment before we are told where she is, the desk is still the way to her.
+			var desk := _desk(entities, feet)
+			return desk if not desk.is_empty() else _drop(entities, feet, {"to": job.get("site", "")})
 		"Sit", "Clearance", "Leave", "Burn", "Air", "Land":
 			return _aboard(entities, feet, ship, me)
 		"Deliver":

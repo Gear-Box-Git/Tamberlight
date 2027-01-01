@@ -28,6 +28,8 @@ func _initialize() -> void:
 	await process_frame
 	_ring()
 	_hall()
+	_hills()
+	await _left_half_built()
 	_numbers()
 	_vantry()
 	_shades()
@@ -38,6 +40,32 @@ func _initialize() -> void:
 	_fill()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Whoever flies off while a place is being built takes it away, and no part of it may stay behind.
+func _left_half_built() -> void:
+	var before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var left := 0.0
+	var wait := 0
+	var through := false
+	while not through and wait < 400:  # a few frames later each time, until both of its models are ready
+		Place._kits.erase("burrow_kit")
+		Place._kits.erase("burrow_hollow")
+		var p := Place.new()
+		p.place = "burrow_hollow"
+		p.slowly = true
+		p.patience = -1
+		root.add_child(p)
+		while p._slice == 0:
+			await process_frame
+		for i in wait:
+			await process_frame
+		through = Place._kits.has("burrow_kit") and Place._kits.has("burrow_hollow")
+		p.free()
+		left = maxf(left, Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - before)
+		wait += 7
+	check(through and wait > 2, "left it as late as %d frames in" % wait)
+	check(left <= 0.0, "a place left half built leaves nothing behind, not %d parts" % left)
 
 
 ## The tower's voice, its words and the panels call each pad what is painted on it, counted from 1.
@@ -230,6 +258,13 @@ func _shades() -> void:
 		for file in _files("res://assets/%s/" % dir):
 			if file.ends_with(".glb.import"):
 				check(FileAccess.get_file_as_string(file).contains('import_script/path="res://places/shade_import.gd"'), "%s: set import_script/path as the others have it" % file)
+
+
+## A hill has no uv of its own: laid on flat, its texture would be one smear, or torn where the side changes.
+func _hills() -> void:
+	var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/places/materials.json"))
+	for name: String in spec:
+		check(PlaceMaterials.get_material(name).uv1_triplanar == spec[name].get("wrap", false), "%s wraps if it should" % name)
 
 
 ## Godot leaves small panes out of far buildings, so a city went dark at night. Soft points of light take over before that.
@@ -451,4 +486,5 @@ func _fill() -> void:
 	check(Place.fill(grey, 0.2) < Place.fill(grey, 0.4), "darker rooms stay darker")
 	check(is_equal_approx(Place.fill(grey, 2.0), 2.0), "a light room is left alone")
 	var footing: Mesh = Place.meshes("stack_halfway").footing
-	check(range(footing.get_surface_count()).any(func(i: int) -> bool: return footing.surface_get_material(i) == PlaceMaterials.bank(true)), "the earth round a footing is the moon's own ground")
+	var earth := range(footing.get_surface_count()).map(func(i: int) -> String: return footing.surface_get_material(i).resource_name)
+	check("rock" not in earth and ("bank" in earth or earth.any(func(n: String) -> bool: return n.begins_with("blown_"))), "the earth round a footing is the moon's own ground, not %s" % [earth])

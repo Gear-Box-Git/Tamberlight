@@ -47,6 +47,7 @@ static func get_material(name: String) -> StandardMaterial3D:
 			m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 		m.uv1_scale = Vector3.ONE / float(s.tile)
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.uv1_triplanar = s.get("wrap", false)  # hills: laid on from three sides and blended, so that a round face has no seams
 	if s.has("spec"):  # wet floors mirror more than dry ones
 		m.metallic_specular = s.spec
 	if s.has("maps"):  # relief and shine from a person's clothes; the colour is in the mesh
@@ -69,7 +70,8 @@ static func get_material(name: String) -> StandardMaterial3D:
 	if s.get("cut", false):
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.next_pass = _closed(m)
+		if not s.get("open", false):  # leaves stay leaves at any distance
+			m.next_pass = _closed(m)
 	if s.get("double", false):
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_made[name] = m
@@ -189,7 +191,7 @@ static func turf(mesh: Mesh) -> void:
 static func earth(mesh: Mesh, place: String) -> void:
 	for i in mesh.get_surface_count():
 		var old := mesh.surface_get_material(i)
-		if old and old.resource_name == "rock":
+		if old and (old.resource_name == "rock" or place in ON_SALT and old.resource_name == "snow"):
 			mesh.surface_set_material(i, bank(place in ON_SALT))
 
 
