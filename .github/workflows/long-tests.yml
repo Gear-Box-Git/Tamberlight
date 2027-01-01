@@ -3,12 +3,17 @@ name: long tests
 on:
   schedule:
     - cron: "47 16 * * *"
+  # By hand, and by train.yml for `crowd` when something that moves ships or people has landed.
   workflow_dispatch:
+    inputs:
+      only:
+        description: The one job to run. Leave empty for all.
 permissions:
   contents: read
 jobs:
   # 100 players on a bad line, and the game killed in 24 rhythms.
   crowd:
+    if: '!inputs.only || inputs.only == ''crowd'''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -16,6 +21,7 @@ jobs:
       - run: cargo test --locked --release -p tl-bots
   # The real server program over a bad line, killed every 97 seconds. In real time.
   online:
+    if: '!inputs.only || inputs.only == ''online'''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -24,6 +30,7 @@ jobs:
       - run: cargo test --locked --release -p tl-bots --test online -- --ignored --nocapture
   # Counts what the game draws in fixed views, so that nothing gets heavier unnoticed. See docs/PERFORMANCE.md.
   views:
+    if: '!inputs.only || inputs.only == ''views'''
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

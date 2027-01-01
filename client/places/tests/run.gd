@@ -149,6 +149,12 @@ func _shades() -> void:
 			continue
 		made += 1
 		check(plain.get_surface_count() <= 2 and plain.get_surface_count() < mesh.get_surface_count(), "%s has a plainer shadow" % name)
+		for side in plain.get_surface_count():
+			var points: PackedVector3Array = plain.surface_get_arrays(side)[Mesh.ARRAY_VERTEX]
+			var once := {}
+			for at in points:
+				once[at] = true
+			check(once.size() > points.size() * 0.9, "%s's shadow has each point once" % name)
 		check(mesh.get_aabb().grow(0.01).encloses(plain.get_aabb()), "%s has a shadow of its own shape" % name)
 		var n := MeshInstance3D.new()
 		n.mesh = mesh
