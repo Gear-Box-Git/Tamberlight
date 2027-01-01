@@ -34,11 +34,30 @@ func _initialize() -> void:
 	_shades()
 	_crowd()
 	_glows()
+	_tram()
 	_floods()
 	_drifting()
 	_fill()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Every car, door and gate that the rules move is there to be drawn, and no car moves with its doors open.
+func _tram() -> void:
+	var town := Place.new()
+	town.place = "vantry"
+	root.add_child(town)
+	var tram := Tram.new()
+	town.add_child(tram)
+	var nodes := tram.find_children("*", "MeshInstance3D", true, false)
+	check(nodes.size() == 6 * 3 + 4 * 2 and nodes.all(func(n: MeshInstance3D) -> bool: return n.mesh != null), "every car, door, number and gate is drawn: %d" % nodes.size())
+	for t in 1020:
+		var cars := TramLine.cars(t * 0.5)
+		var doors := TramLine.doors(t * 0.5)
+		var next := TramLine.cars(t * 0.5 + 0.1)
+		for i in cars.size():
+			check(doors[i] == 0.0 or cars[i].origin.distance_to(next[i].origin) < 0.001, "car %d moves with open doors at %.1f" % [i + 1, t * 0.5])
+	town.queue_free()
 
 
 ## Whoever flies off while a place is being built takes it away, and no part of it may stay behind.

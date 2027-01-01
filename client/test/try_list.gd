@@ -39,6 +39,8 @@ const ALL: Array[Dictionary] = [
 	{"title": "A strike", "about": "Vantry has put down its tools and wants tea and coffee before it talks.", "needs": "life",
 		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "tea_and_coffee_tonne", 4], ["event", "strike"], ["foot", "vantry/term_port"]],
 		"then": "Sell the tea at the desk, then ask people in the street what they think."},
+	{"title": "The tram", "about": "On the tram's platform above Vantry's port.", "asks": [["foot", "vantry/tram_1"]],
+		"then": "Wait for a car, walk in when the gate and the doors open, and get off at Old Town, East Wall or The Towers."},
 	{"title": "Mining", "about": "In the cutting beside Vantry's pad 2.", "needs": "trade", "file": "res://boot/tool_choice.gd",
 		"asks": [["ship", "pad/7/1"], ["foot", "vantry/seam_1"]],
 		"then": "Take out the drill to test a seam, warm it with the cutter until it glows, then crack it with the drill."},

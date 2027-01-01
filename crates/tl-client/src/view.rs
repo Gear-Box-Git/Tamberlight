@@ -6,7 +6,9 @@ use tl_core::msg::EntityState;
 use tl_core::person::Stance;
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_net::ViewClock;
+use tl_sim::tram::line;
 use tl_world::{
+    body::VANTRY,
     data::{Body, Kind},
     Environment, World,
 };
@@ -47,6 +49,7 @@ pub struct View {
     clock: ViewClock,
     /// The moment being drawn, in server seconds.
     now: f64,
+    trams: Option<f64>,
     newest: Tick,
     origin: (FrameId, DVec3),
     /// How far off a long guess turned out to be, and when that was found.
@@ -55,7 +58,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
+        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, trams: None, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
     }
 }
 
@@ -189,7 +192,40 @@ impl View {
         ((buf[n - 1].0 - buf[n - 2].0) * WAITS).clamp(MAX_GUESS, LONGEST)
     }
 
+    /// When the trams are drawn: as far on as the player's own steps, so that they stand still in a car.
+    pub fn tram_time(&self) -> f64 {
+        self.trams.unwrap_or(self.now)
+    }
+    pub fn set_tram_time(&mut self, seconds: f64) {
+        self.trams = Some(seconds);
+    }
+
     fn smoothed(&self, id: EntityId) -> Option<Pose> {
+        self.in_a_tram(id).or_else(|| self.slid(id))
+    }
+
+    /// Someone in a tram goes with it as it is drawn, and is eased only in how they walk about in it.
+    fn in_a_tram(&self, id: EntityId) -> Option<Pose> {
+        let buf = self.entities.get(&id)?;
+        if buf.back()?.1.person.is_none() || buf.back()?.1.pose.frame != FrameId::Body(VANTRY) {
+            return None;
+        }
+        let i = buf.iter().position(|(t, _)| *t > self.now).unwrap_or(buf.len() - 1);
+        let (t1, b) = &buf[i];
+        let (t0, a) = &buf[i.saturating_sub(1)];
+        let (n, now) = line().riding(b.pose.pos, *t1)?;
+        let (m, then) = line().riding(a.pose.pos, *t0)?;
+        if n != m || a.pose.frame != b.pose.frame {
+            return None;
+        }
+        let k = if t1 > t0 { ((self.now - t0) / (t1 - t0)).clamp(0.0, 1.0) } else { 1.0 };
+        let pos = then.local(a.pose.pos).lerp(now.local(b.pose.pos), k);
+        let rot = (then.rot.inverse() * a.pose.rot).slerp(now.rot.inverse() * b.pose.rot, k);
+        let car = line().car_at(n, self.tram_time());
+        Some(Pose { pos: car.pos + car.rot * pos, rot: (car.rot * rot).normalize(), ..b.pose })
+    }
+
+    fn slid(&self, id: EntityId) -> Option<Pose> {
         let buf = self.entities.get(&id)?;
         let now = self.now;
         let after = buf.iter().position(|(t, _)| *t > now);
@@ -357,6 +393,32 @@ fn secs(t: Tick) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    /// Someone walks up and down a moving car and hears of someone else in it, a little late.
+    #[test]
+    fn whoever_rides_along_is_drawn_in_the_car_as_it_is_drawn() {
+        let mut v = View::default();
+        let id = EntityId(9);
+        let walk = |t: f64| (-1.0 + (t - 50.0) * 0.5, 0.3);
+        let at = |tick: u64| {
+            let (x, z) = walk(tick as f64 * TICK_DT);
+            let car = line().car(0, Tick(tick));
+            let pose = Pose { frame: FrameId::Body(VANTRY), pos: car.floor(x, z), rot: car.rot };
+            EntityState { id, pose, vel: Default::default(), ship: None, person: Some(Default::default()) }
+        };
+        v.spawn(at(1500), Tick(1500));
+        for tick in (1502..1560).step_by(2) {
+            v.update(&at(tick), Tick(tick));
+        }
+        for step in 0..100 {
+            v.now = (1502.0 + step as f64 * 0.5) * TICK_DT;
+            v.set_tram_time(v.now + 0.2);
+            let (car, (x, z)) = (line().car_at(0, v.now + 0.2), walk(v.now));
+            let drawn = v.pose(id).unwrap();
+            assert!(drawn.pos.distance(car.floor(x, z)) < 0.01, "{:?} in the car at step {step}", car.local(drawn.pos));
+            assert!(drawn.rot.angle_between(car.rot) < 0.001);
+        }
+    }
+
     #[test]
     fn a_ship_that_crosses_is_at_one_end_or_the_other() {
         let mut v = View::default();

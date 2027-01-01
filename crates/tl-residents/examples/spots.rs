@@ -25,7 +25,7 @@ const ZONES: &[Zone] = &[
     ("vantry/tea_house", "vantry", (59.5, 0.3, 0.0), 5.0, 5),
     ("vantry/dray_works", "vantry", (72.0, 0.3, 0.0), 4.0, 3),
     ("vantry/ice_bar", "vantry", (82.5, 0.3, 0.0), 3.5, 5),
-    ("vantry/tram", "vantry", (88.0, 0.3, 0.0), 4.0, 4),
+    ("vantry/tram", "vantry", (31.0, 6.0, 78.0), 7.0, 5),
     ("corrin_yards/harrow_yard", "harrow_breakers", (-30.0, 0.5, -10.0), 25.0, 9),
     ("corrin_yards/committee_room", "harrow_breakers", (-22.0, 0.0, 11.0), 6.0, 5),
     ("hale_prison/gatehouse", "hale_prison", (-53.0, 0.0, 0.0), 12.0, 4),
