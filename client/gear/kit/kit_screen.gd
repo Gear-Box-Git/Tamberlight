@@ -111,7 +111,7 @@ func first_ask() -> void:
 
 func _process(dt: float) -> void:
 	if state.connected and not state.retrying:
-		if state.context != "foot" or state.fight.is_empty() or state.fight.get("down", false):
+		if state.context != "foot" or state.fight.get("down", false):
 			close()
 			return
 		_wait -= dt
@@ -148,6 +148,7 @@ func _pull(dt: float) -> void:
 func _key(id: String) -> void:
 	if id == "kit":
 		close()
+		return
 	if chosen.is_empty() or controls.device == "stick":
 		return
 	var all := KitThings.ways(chosen, _here(), _many()).filter(func(w: Dictionary) -> bool: return w["why"] == "" and (id == "use" or w["to"] == "Ground"))
@@ -206,8 +207,8 @@ func refresh() -> void:
 	stage.show_person(person if person != "" else "body_m", _kit().get("worn", []), GearLook.paint_from(paint), GearLook.number_from(paint))
 	stage.show_guns(_slung())
 	var tile := _find(_at)
-	if tile == null or tile.thing.is_empty():
-		in_ways = false
+	if tile == null or tile.thing.is_empty() or tile.get_meta("key") != _at:
+		in_ways = false # a hurried second press must not fall on another thing
 	if tile != null:
 		_choose(tile)
 	elif not chosen.is_empty():
@@ -221,6 +222,8 @@ func refresh() -> void:
 
 
 func first_focus() -> void:
+	if not is_inside_tree():
+		return
 	var t := _find(_at)
 	if t == null:
 		var all := _tiles()

@@ -233,6 +233,12 @@ func _follow() -> void:
 	_state.take({"fight": f})
 	await _wait()
 	_check(root.gui_get_focus_owner() is KitTile, "focus stays on a thing: %s" % root.gui_get_focus_owner())
+	await _choose("bag:gear:1:sight_scope12")
+	f = f.duplicate(true)
+	f["kit"]["bag"]["gear"].remove_at(1)
+	_state.take({"fight": f})
+	await _wait()
+	_check(root.gui_get_focus_owner() is KitTile, "when the chosen thing is gone, focus is not on what to do with another")
 	await _show("over")
 	_check(KitThings.can_repack(Shot.belongings("full")["kit"]) == KitThings.can_repack({"belt": [Shot.magazine("a", "Mm9", 7, 30), Shot.magazine("a", "Mm9", 11, 30)]}), "two part empty magazines can be made one")
 	_check(not KitThings.can_repack({"belt": [Shot.magazine("a", "Mm9", 30, 30), Shot.magazine("a", "Mm9", 11, 30), Shot.magazine("b", "Mm9", 11, 30)]}), "but not with a full one, or another gun's")
@@ -255,8 +261,11 @@ func _keys() -> void:
 	_check(_asked.size() == 1 and _asked[0]["to"] == "Worn", "a double press takes it up: %s" % [_asked])
 	var shut := [false]
 	_s.closed.connect(func() -> void: shut[0] = true)
+	_asked.clear()
+	_s._find("bag:dressing").grab_focus()
 	_s._key("kit")
 	_check(shut[0], "the key that opens it shuts it")
+	_check(_asked.is_empty(), "and does nothing to what was in focus: %s" % [_asked])
 
 
 ## Whatever anybody can carry has words, a size and a model to take a picture of.

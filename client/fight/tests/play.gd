@@ -74,10 +74,10 @@ func _run() -> void:
 		await picture("front")
 	if part in ["", "range"]:
 		await _range()
-	if part in ["", "gear"]:
-		await _gear()
 	if part in ["", "kit"]:
 		await _kit()
+	if part in ["", "gear"]:
+		await _gear()
 	if part in ["foam", "buy"]:
 		await _foam()
 	if part == "cameras":
@@ -278,6 +278,8 @@ func _kit() -> void:
 	await picture("kit_after", 1.0)
 	await tap(KEY_I)
 	check(ui.screen == null, "and I shuts it again: %s" % ui.screen_name)
+	await wait(0.5)
+	check(boot.get("entities").packs.is_empty() and fight.get("kit")["dressings"] > 0, "leaving nothing on the ground")
 
 
 ## A gun from the counter, put together, tried at the range, and paid for without the part they have.
