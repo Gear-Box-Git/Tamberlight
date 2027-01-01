@@ -7,6 +7,7 @@ mod beds;
 mod cameras;
 pub mod care;
 mod data;
+mod detour;
 pub mod fighter;
 pub(crate) mod law;
 mod made;
@@ -1432,6 +1433,12 @@ impl Fight {
 
     pub fn charge_for_test(&mut self, h: &Here, crime: tl_law::Crime, by: AccountId, on: AccountId) {
         self.law.report(crime, by, Some(on), "vantry", false, vec![(Witness::Person, false)], h.now);
+    }
+
+    /// The police's book, the marshals' office and the prison.
+    #[doc(hidden)]
+    pub fn law_for_test(&mut self) -> (&mut tl_law::LawBook, &mut tl_law::marshal::MarshalOffice, &mut tl_law::prison::Prison) {
+        (&mut self.law.book, &mut self.law.office, &mut self.law.prison)
     }
 
     /// Seconds they still have to serve.

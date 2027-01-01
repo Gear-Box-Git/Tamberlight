@@ -43,6 +43,7 @@ const WHY := {
 const ANSWERS := {
 	"Pay": "Pay the %s fine and lose the goods",
 	"PayOwed": "Pay the %s you owe",
+	"Show": "Show them you carry nothing",
 	"Talk": "Talk your way out",
 	"Hide": "Say nothing, let them search",
 	"GiveUp": "Give yourself up",

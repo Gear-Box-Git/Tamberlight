@@ -25,6 +25,8 @@ pub struct Post {
     pub key: String,
     pub name: String,
     pub pose: Pose,
+    /// Where the building or town stands that the post is in.
+    pub place: Pose,
     pub when: When,
     /// When the next one comes, once the last has gone.
     pub back: i64,
@@ -59,6 +61,9 @@ pub struct Mind {
     next: Tick,
     side: f64,
     stuck: u32,
+    /// Corners to walk by first, in this frame, and until when.
+    corners: Option<(FrameId, Vec<DVec3>, Tick)>,
+    search: Option<detour::Search>,
 }
 
 pub fn posts(data: &FightData) -> Vec<Post> {
@@ -73,7 +78,7 @@ pub fn posts(data: &FightData) -> Vec<Post> {
                 let n = used.entry(&g.kind).or_default();
                 let name = kind.names[*n % kind.names.len()].clone();
                 *n += 1;
-                out.push(Post { kind: g.kind.clone(), key: format!("{}.{}.{}", g.place, g.kind, *n), name, pose, when: g.when, back: 0 });
+                out.push(Post { kind: g.kind.clone(), key: format!("{}.{}.{}", g.place, g.kind, *n), name, pose, place: built.pose, when: g.when, back: 0 });
             }
         }
     }
@@ -133,6 +138,8 @@ impl Fight {
                 next: tick,
                 side: 1.0,
                 stuck: 0,
+                corners: None,
+                search: None,
             }));
             self.fighters.insert(who, f);
     }
@@ -408,6 +415,27 @@ impl Fight {
                 }
             }
         }
+        // A way round, while it lasts. Each corner goes once they are there.
+        let mut corners = m.corners.clone().filter(|(f, _, until)| goal.is_some() && m.foe.is_none() && tick < *until && *f == foot.frame);
+        if let Some(c) = &mut corners {
+            if c.1.first().is_some_and(|p| p.distance(foot.pos) < 0.8) {
+                c.1.remove(0);
+            }
+        }
+        corners = corners.filter(|c| !c.1.is_empty());
+        let mut search = m.search.clone().filter(|_| corners.is_none() && goal.is_some() && m.foe.is_none());
+        if search.is_none() && corners.is_none() && stuck == 21 && m.foe.is_none() && matches!(m.of, Of::Post(_)) {
+            let to = goal.and_then(|g| h.around.pose_in(&g, foot.frame)).map(|p| p.pos).filter(|p| p.distance(foot.pos) > 3.0);
+            search = to.map(|to| detour::Search::new(foot.frame, foot.pos, to, foot.up()));
+        }
+        if let Some(way) = search.as_mut().and_then(|s| s.go_on(h.around)) {
+            search = None;
+            if !way.is_empty() {
+                corners = Some((foot.frame, way, Tick(tick.0 + 60 * SECOND)));
+                stuck = 0;
+            }
+        }
+        goal = corners.as_ref().map(|c| Pose { frame: c.0, pos: c.1[0], rot: foot.basis }).or(goal);
         if let Some(to) = goal.and_then(|g| h.around.pose_in(&g, foot.frame)) {
             let way = (to.pos - foot.pos).reject_from_normalized(foot.up());
             let near = if m.foe.is_none() { 0.5 } else if m.plan.way == Way::Open { 1.0 } else { 0.3 };
@@ -422,7 +450,8 @@ impl Fight {
                 input.move_dir = view.inverse() * way;
                 input.move_dir.y = 0.0;
                 if m.foe.is_none() {
-                    input.move_dir *= 0.55; // a stroll
+                    // A stroll about their post, and brisker to somebody who waits for them.
+                    input.move_dir *= if m.goal.is_some_and(|g| apart(h.around, &g, &m.home) > 4.0) { 0.9 } else { 0.55 };
                 }
                 look = look.or(Some(way));
             }
@@ -446,7 +475,8 @@ impl Fight {
         }
         f.press.clear = f.kit.guns.first().is_some_and(|g| g.jammed);
         f.input = input;
-        f.mind.as_mut().expect("just seen").stuck = stuck;
+        let m = f.mind.as_mut().expect("just seen");
+        (m.stuck, m.corners, m.search) = (stuck, corners, search);
         self.opens.extend(open);
     }
 }

@@ -175,8 +175,8 @@ func answers() -> Array:
 		out[-1]["how"] = "Pay"
 		add.call("GiveUp", "stop_talk")
 	else:
-		# A checkpoint that finds nothing takes no money, so only goods already seen need it.
-		add.call("Pay", "stop_pay", "not enough money" if short and stopped["why"] == "Goods" else "")
+		add.call("Pay" if fine > 0 else "Show", "stop_pay", "not enough money" if short else "")
+		out[-1]["how"] = "Pay"
 		add.call("Talk", "stop_talk")
 		add.call("Hide", "stop_hide")
 	add.call("Run", "stop_run")
@@ -456,7 +456,8 @@ func things(feet: Vector3) -> Array:
 		var name: String = ui.link.names.get(id, "them")
 		var sought: bool = people.is_wanted(id) or suspects.has(id)
 		if them in HELPLESS or them == "GivenUp":
-			if sought:
+			# Goods are searched for, not arrested for.
+			if people.is_wanted(id) or suspects.get(id, "") in ["Wanted", "Report"]:
 				say.call(at, REACH, "Bring in %s" % name, {"type": "Arrest", "who": id})
 			elif them != "GivenUp":
 				say.call(at, REACH, "Help %s" % name, {"type": "Treat", "who": id})

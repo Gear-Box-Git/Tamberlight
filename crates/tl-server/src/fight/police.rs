@@ -102,6 +102,10 @@ fn care(level: Level) -> i64 {
 impl Fight {
     /// Once a second, after players were told of their area.
     pub(super) fn police(&mut self, h: &mut Here) {
+        // Calm returns to places where nobody is, too.
+        for (area, ..) in law::AREAS {
+            let _ = self.law.book.level(area, h.now);
+        }
         self.find_outlaws(h);
         self.guards_look(h);
         self.see_stops_through(h);
@@ -139,10 +143,16 @@ impl Fight {
     }
 
     /// The outlaw that guards of this post would be sent for, and for how long they could have come.
-    fn sent_for(&self, h: &Here, pose: &Pose) -> Option<(AccountId, i64)> {
+    fn sent_for(&self, h: &Here, post: &npc::Post) -> Option<(AccountId, i64)> {
+        let pose = &post.pose;
         let area = law::area(pose.frame);
         let arrive = self.law.book.known(area).arrive;
-        let here = |w: &AccountId| self.fighters.get(w).is_some_and(|f| apart(h.around, &f.foot.pose(), pose) < SENT_FOR);
+        // Of the four hangars, those come who are in the same one or the nearest.
+        let nearest = |at: &Pose| {
+            let far = |p: &npc::Post| apart(h.around, at, &p.place);
+            self.posts.iter().filter(|p| p.when == When::SentFor).all(|p| far(p) > far(post) - 1.0)
+        };
+        let here = |w: &AccountId| self.fighters.get(w).map(|f| f.foot.pose()).is_some_and(|at| apart(h.around, &at, pose) < SENT_FOR && nearest(&at));
         let late = |(w, (a, since)): (&AccountId, &(&str, i64))| (*a == area && here(w)).then_some((*w, h.now - since - arrive));
         self.police.at_large.iter().filter_map(late).filter(|l| l.1 >= 0).max_by_key(|l| l.1)
     }
@@ -152,7 +162,7 @@ impl Fight {
         match post.when {
             When::Always => true,
             When::From(level) => self.law.book.known(law::area(post.pose.frame)).level >= level,
-            When::SentFor => self.sent_for(h, &post.pose).is_some(),
+            When::SentFor => self.sent_for(h, post).is_some(),
         }
     }
 
@@ -174,7 +184,7 @@ impl Fight {
             return false;
         }
         let clear = |metres: f64| self.fighters.values().filter(|f| !f.is_npc()).all(|f| apart(h.around, &f.foot.pose(), &post.pose) > metres);
-        self.unseen(h, &post.pose) || (self.sent_for(h, &post.pose).is_some_and(|s| s.1 > ANYWAY) && clear(NOT_ON_TOP))
+        self.unseen(h, &post.pose) || (self.sent_for(h, post).is_some_and(|s| s.1 > ANYWAY) && clear(NOT_ON_TOP))
     }
 
     /// A guard who was sent for knows whom to look for.
@@ -182,7 +192,7 @@ impl Fight {
         if self.posts[post].when != When::SentFor {
             return;
         }
-        let Some((foe, _)) = self.sent_for(h, &self.posts[post].pose) else { return };
+        let Some((foe, _)) = self.sent_for(h, &self.posts[post]) else { return };
         let at = self.fighters[&foe].foot.pose();
         if let Some(m) = self.fighters.get_mut(&guard).and_then(|f| f.mind.as_mut()) {
             (m.foe, m.last, m.seen) = (Some(foe), Some(at), h.tick());
@@ -259,7 +269,8 @@ impl Fight {
         if on == who || them.is_npc() || apart(h.around, &me.foot.pose(), &them.foot.pose()) > STOP_REACH {
             return Err(Refusal::TooFar);
         }
-        if self.police.stopped.contains_key(&on) {
+        // Whoever flies answers to the patrols outside, and has no hand free for this.
+        if them.seated || self.police.stopped.contains_key(&on) {
             return Err(Refusal::Busy);
         }
         let area = self.area_of(h, on);
@@ -285,6 +296,8 @@ impl Fight {
     fn halt(&mut self, h: &Here, by: AccountId, on: AccountId, why: StopWhy, load: Load) {
         let fine = match why {
             StopWhy::Wanted | StopWhy::Report => self.law.book.owed(on),
+            // A search that finds nothing costs nothing.
+            _ if load.kg <= 0 => 0,
             StopWhy::Goods | StopWhy::Checkpoint => self.law.book.spec().crime(Crime::Smuggling).fine,
         };
         let (id, at) = (self.fighters[&by].id, self.fighters[&on].foot.pose());
@@ -467,7 +480,7 @@ impl Fight {
         self.police.suspects.retain(|m, _| duty.contains(m));
         for m in duty {
             let me = &self.fighters[&m];
-            let near = self.fighters.iter().filter(|(w, f)| **w != m && !f.is_npc() && f.online && apart(h.around, &me.foot.pose(), &f.foot.pose()) < STOP_REACH && in_view(h.around, &me.foot, &f.foot));
+            let near = self.fighters.iter().filter(|(w, f)| **w != m && !f.is_npc() && f.online && !f.seated && apart(h.around, &me.foot.pose(), &f.foot.pose()) < STOP_REACH && in_view(h.around, &me.foot, &f.foot));
             let now: BTreeMap<_, _> = near.filter_map(|(w, f)| Some((f.id, self.why(m, *w, self.area_of(h, *w))?))).collect();
             let was = self.police.suspects.insert(m, now.clone()).unwrap_or_default();
             for (id, why) in now.iter().filter(|(id, why)| was.get(id) != Some(why)) {
