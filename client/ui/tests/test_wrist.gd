@@ -191,7 +191,7 @@ func test_take_job_waits_and_hears_no() -> void:
 	check(_says(j, UiWords.REFUSALS["NoSpace"]), "refusal in words")
 	j.take()
 	same(game.sent.size(), 2, "can ask again")
-	game.event.emit({"type": "Reply", "seq": 2, "result": {"Err": "Busy"}})
+	link._on_reply(2, "Busy")
 	check(_says(j, UiWords.JOB["Busy"]), "says that three jobs are the most")
 	j.take()
 	state.take({"jobs": [{"id": 90, "offer": 11, "title": "Cold cargo to Vantry"}]})
