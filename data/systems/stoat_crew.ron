@@ -2,7 +2,7 @@
 (
     name: "Crew Stoat",
     half: (6.0, 2.6, 12.0),
-    hull: 830.0,
+    hull: 800.0,
     structure: 560.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
@@ -14,7 +14,7 @@
         work: (3, 4, 4, 2, 1, 4),
         hide: (0, 0, 3, 0, 1, 3),
     ),
-    shield: (sides: 2, strength: 800.0, regen: 240.0),
+    shield: (sides: 2, strength: 770.0, regen: 220.0),
     rooms: [
         (name: "crew_room", at: (0.0, -0.18, -3.0), half: (1.28, 1.1, 2.9)),
         (name: "engine_bay", at: (0.0, -0.18, 4.65), half: (2.05, 1.1, 4.75)),

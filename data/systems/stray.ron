@@ -3,8 +3,8 @@
 (
     name: "Stray",
     half: (3.0, 2.0, 5.0),
-    hull: 570.0,
-    structure: 460.0,
+    hull: 350.0,
+    structure: 280.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 12,
@@ -15,7 +15,7 @@
         work: (1, 2, 3, 2, 1, 3),
         hide: (0, 0, 2, 0, 1, 2),
     ),
-    shield: (sides: 2, strength: 260.0, regen: 22.1),
+    shield: (sides: 2, strength: 160.0, regen: 13.6),
     rooms: [
         (name: "cabin", at: (0.0, 0.09, -1.52), half: (1.16, 1.09, 2.23)), // 0
         (name: "bunk", at: (0.0, 0.09, 2.12), half: (1.27, 1.09, 1.42)), // 1
@@ -33,21 +33,21 @@
         (part: Tanks, room: 1, at: (0.93, -0.3, 2.55), size: 1, fitted: (maker: Patchwork, grade: C, size: 1)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -5.0), hp: 70.0, stops: 0.21, mass: 43.0, drag: 1.5),
-        (name: "tail", at: (0.0, 0.0, 5.0), hp: 70.0, stops: 0.21, mass: 43.0, drag: 1.5),
-        (name: "left 1", at: (-3.0, 0.0, -2.5), hp: 70.0, stops: 0.21, mass: 43.0, drag: 1.5),
-        (name: "right 1", at: (3.0, 0.0, -2.5), hp: 70.0, stops: 0.21, mass: 43.0, drag: 1.5),
-        (name: "left 2", at: (-3.0, 0.0, 2.5), hp: 70.0, stops: 0.21, mass: 43.0, drag: 1.5),
-        (name: "right 2", at: (3.0, 0.0, 2.5), hp: 70.0, stops: 0.21, mass: 43.0, drag: 1.5),
-        (name: "back 1", at: (0.0, 2.0, 0.0), hp: 70.0, stops: 0.21, mass: 43.0, drag: 1.5),
-        (name: "belly 1", at: (0.0, -2.0, 0.0), hp: 70.0, stops: 0.21, mass: 43.0, drag: 1.5),
+        (name: "nose", at: (0.0, 0.0, -5.0), hp: 40.0, stops: 0.21, mass: 43.0, drag: 1.5),
+        (name: "tail", at: (0.0, 0.0, 5.0), hp: 40.0, stops: 0.21, mass: 43.0, drag: 1.5),
+        (name: "left 1", at: (-3.0, 0.0, -2.5), hp: 40.0, stops: 0.21, mass: 43.0, drag: 1.5),
+        (name: "right 1", at: (3.0, 0.0, -2.5), hp: 40.0, stops: 0.21, mass: 43.0, drag: 1.5),
+        (name: "left 2", at: (-3.0, 0.0, 2.5), hp: 40.0, stops: 0.21, mass: 43.0, drag: 1.5),
+        (name: "right 2", at: (3.0, 0.0, 2.5), hp: 40.0, stops: 0.21, mass: 43.0, drag: 1.5),
+        (name: "back 1", at: (0.0, 2.0, 0.0), hp: 40.0, stops: 0.21, mass: 43.0, drag: 1.5),
+        (name: "belly 1", at: (0.0, -2.0, 0.0), hp: 40.0, stops: 0.21, mass: 43.0, drag: 1.5),
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 0),
         (name: "seat_tow", role: Engineer, room: 0),
     ],
     hardpoints: [
-        (name: "nose gun", mount: Fixed, size: 1, at: (0.0, -0.7, -4.5), facing: (0.0, 0.0, -1.0), arc: 0.03, fitted: Some((model: "Pike Single", size: 1))),
+        (name: "nose gun", mount: Swivel, size: 2, at: (0.0, -0.7, -4.5), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
     ],
     racks: [],
     tubes: [],
