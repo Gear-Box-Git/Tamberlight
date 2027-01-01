@@ -11,6 +11,7 @@ from ..kit.place import Place
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, fold, shop_sign
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 from ..kits.station import truss
 from ..stackhouse.ground import HALE, around, boxes, deck, door, entry, finish, flight, footing, legs, lock, pad, rails, room
@@ -173,7 +174,7 @@ def shaft(p):
         cheek(m, x + s * 1.11, DOWN, z - 1.42, 0.52)
     p.own_mesh("shaft", m)
     gate(p, "door_lift_pit", x, DOWN, z - 1.52, -1.75)
-    p.put("pr_terminal", (17.0, DOWN, 5.6), 0)
+    p.put("pr_terminal_drill", (17.0, DOWN, 5.6), 0)
     p.point("term_face", "terminal", (17.0, DOWN, 6.6), 1.5, 0, "Drill controls")
     p.put("pr_crate_orange", (5.6, DOWN, 5.2), 0).put("pr_crate_teal", (5.6, DOWN + 1.25, 5.2), 6)
     c = Mesh()
@@ -430,7 +431,7 @@ def tower(p):
     m.collide((0.06, 1.35, 0.28), (lx + 0.97, 12.68, lz - 1.25))
     p.own_mesh("lift_mast", m)
     gate(p, "door_lift_belts", lx, 12, lz - 1.48, 1.75)
-    p.put("pr_terminal", (x0 + 1.2, 12, z0 + 1), 0)
+    p.put("pr_terminal_belts", (x0 + 1.2, 12, z0 + 1), 0)
     p.point("term_belts", "terminal", (x0 + 1.2, 12, z0 + 1.9), 1.5, 0, "Belt controls")
 
 
@@ -502,7 +503,7 @@ def winder(p):
 
 
 def build():
-    p = Place("stack_pithead", [KIT, STATION])
+    p = Place("stack_pithead", [KIT, STATION, SCREENS])
     footing(p, HALE, -42, 40, -25, 25, seed=9, hole=(SHAFT[0] - 1.3, SHAFT[0] + 1.3, SHAFT[1] - 1.3, SHAFT[1] + 1.3))
     s = pad(p, -25, 0, "PIT", fuel=(1, 0.36))
     s.spawn("arrive_n", 18, -8, 90)

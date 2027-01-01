@@ -838,7 +838,8 @@ fn guards_shoot_a_wanted_killer_who_comes_to_town_and_lock_them_up() {
     wanted(&mut g);
     rest(&mut g, 40);
     let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;
-    g.move_person(ANN, Pose { pos: guard.pos + DVec3::new(-6.0, 0.3, 0.0), ..guard });
+    // Near enough to be noticed from behind, or it takes until they next turn round.
+    g.move_person(ANN, Pose { pos: guard.pos + DVec3::new(-3.5, 0.3, 0.0), ..guard });
     for _ in 0..30 * 60 {
         rest(&mut g, 1);
         if foot(&g, ANN).frame == FrameId::Body(body::HALE) {
@@ -846,6 +847,27 @@ fn guards_shoot_a_wanted_killer_who_comes_to_town_and_lock_them_up() {
         }
     }
     panic!("after a minute: {:?} at {}", body(&g, ANN).life, foot(&g, ANN).pos);
+}
+
+/// Guards only looked where they last walked, so a killer could stand behind one for most of a minute.
+#[test]
+fn nobody_wanted_stands_near_a_guard_for_long_without_being_seen() {
+    // Round the first guard of the hangar, but not over the edge of the floor, at +X.
+    for side in [DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z] {
+        let mut g = two(&MemoryStorage::new());
+        wanted(&mut g);
+        rest(&mut g, 40);
+        let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;
+        let at = Pose { pos: guard.pos + side * 6.0 + DVec3::Y * 0.3, ..guard };
+        g.move_person(ANN, at);
+        let seen = (0..30 * 20).find(|_| {
+            rest(&mut g, 1);
+            foot(&g, ANN).frame == FrameId::Body(body::HALE) || body(&g, ANN).blood < 1.0 || !body(&g, ANN).is_up()
+        });
+        println!("{side}: {seen:?} ticks");
+        assert!((foot(&g, ANN).pos.y - guard.pos.y).abs() < 1.0 || seen.is_some(), "{side}: fell off");
+        assert!(seen.is_some(), "{side}: still not seen after 20 seconds");
+    }
 }
 
 #[test]

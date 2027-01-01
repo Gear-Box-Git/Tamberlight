@@ -451,3 +451,17 @@ def extinguisher_parts():
         hose.join(box(.020, .024, .012, DARK, .002, (.077, -.006, .190)))                        # clip on the bottle
     hose.join(lathe([(.0085, 0), (.013, -.008), (.013, -.030), (.0105, -.036), (.017, -.115), (.0185, -.118), (.016, -.115), (.009, -.05)][::-1], BLACK, 14, True).at(.0905, -.010, .218))
     return dict(body=body, lever=lever, pin=pin, hose=hose)
+
+
+def upright(m, wall, w, h, top, mat):
+    """Stands a mirror m (w wide, h high, on z = 0) up straight on a wall that leans in, on a wedge from behind. top: how far
+    above its middle its highest part reaches. Laid flat on such a wall a mirror shows the floor and people's knees."""
+    wall = np.asarray(wall, float)
+    n, up = wall[:3, 2], np.array([0, 0, 1.0])
+    z = np.array([n[0], n[1], 0])/math.hypot(n[0], n[1])
+    lean = max(0.0, -n[2])/math.hypot(n[0], n[1])                  # metres the wall comes in for each metre up
+    f = np.eye(4)
+    f[:3, 0], f[:3, 1], f[:3, 2], f[:3, 3] = np.cross(up, z), up, z, wall[:3, 3]+z*lean*top
+    o = [(0, top), (-.012, top), (-(top+h/2)*lean-.012, -h/2), (0, -h/2)]
+    side = np.array([[0, 0, -1, w/2], [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1.0]])
+    return Mesh().join(m).join(slab(o, 0, w, mat), side).moved(f)

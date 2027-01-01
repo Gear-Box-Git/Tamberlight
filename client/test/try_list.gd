@@ -20,6 +20,14 @@ const ALL: Array[Dictionary] = [
 		"then": "Call the tower, then land on the pad it gives you."},
 	{"title": "Calling your ship", "about": "In a hangar at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hangar/term_ship"]],
 		"then": "Use the ship desk to have her brought here, then watch her back in through the hangar door."},
+	{"title": "Calling a ship in Corrin's hall", "about": "In the arrivals hall at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hall/hall"]],
+		"then": "Use a ship desk and call her. When you are told her hangar number, take any lift."},
+	{"title": "Calling a ship in Vantry's hall", "about": "At the port at Vantry, with your ship left at Corrin.", "asks": [["mend"], ["ship", "pad/5/0"], ["foot", "vantry/arrive_1"]],
+		"then": "Walk to the ship hall, north of the street, and use a ship desk. When you are told her hangar number, take any lift."},
+	{"title": "Corrin's hangars", "about": "In the arrivals hall, with your ship in Hangar 7.", "asks": [["mend"], ["ship", "pad/5/6"], ["foot", "corrin_hall/hall"]],
+		"then": "Take any lift to your hangar, look at the number painted there, fly out, and come back in to land."},
+	{"title": "Vantry's hangar pits", "about": "At the port at Vantry, with your ship in Hangar 5, a pit with a roof that slides open.", "asks": [["mend"], ["ship", "pad/7/4"], ["foot", "vantry/arrive_1"]],
+		"then": "Walk to the ship hall, take any lift to your hangar, then sit down in her and call the tower to open the roof."},
 	{"title": "Coming down through the air", "about": "Above Oru's air at 900 metres a second.", "asks": [["mend"], ["ship", "flight/entry"]],
 		"then": "Shut the heat panels, keep the belly forward and slow down before the thick air."},
 	{"title": "Flying in a dust storm", "about": "Over the middle of Oru's storm.", "asks": [["mend"], ["ship", "flight/storm"]],
@@ -51,6 +59,9 @@ const ALL: Array[Dictionary] = [
 		"then": "Walk round it. The other outposts are listed by moon in this menu."},
 	{"title": "Ship combat", "about": "Ten kilometres from a raiders' lair, whole and loaded.", "needs": "combat", "asks": [["mend"], ["ship", "flight/raiders"]],
 		"then": "Fly at Cutter's Shelf, straight ahead. They show themselves within a few seconds."},
+	{"title": "Board a beaten raider", "about": "In open space with a raider lying dead beside you, her crew aboard and armed. You have a rifle, a pistol and grenades.", "needs": "combat",
+		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["ship", "beaten/wren"]],
+		"then": "3 marks her and 1 clamps on. Leave by the airlock, float across and cut her door with F. T draws the rifle. When the last of her crew is out of it, sit at her controls. Let go of her and land her at a port to sell her. She lies still for three minutes unless you clamp on."},
 	{"title": "A gunfight on foot", "about": "In armour at the mouth of the gorge beside Vantry, with a rifle, a pistol and grenades. Four robbers camp behind the scrap ahead.", "needs": "fight",
 		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["foot", "gorge_camp/arrive_1"]],
 		"then": "T takes out the rifle and the right mouse button aims. Go from one thing to hide behind to the next. Crouch behind something low and stand up to shoot over it. R loads, G throws, J dresses a wound. Start this again and all of them are back."},
@@ -65,6 +76,18 @@ const ALL: Array[Dictionary] = [
 		"then": "Shells drop as they fly, so aim above them: the marks under the crosshair show how much. They burst behind cover, so shoot past what the robbers hide behind."},
 	{"title": "Foot combat and the law", "about": "In the street at Vantry, with guards, townsfolk and a clinic.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"]],
 		"then": "T takes out a gun. Shoot at somebody and see who minds. Start this again to be healed, let out and forgiven."},
+	{"title": "Stopped by a guard", "about": "In the street at Vantry. A guard has seen something you should not have.", "needs": "fight",
+		"asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"], ["law", "Stopped"]],
+		"then": "Pay, talk your way out, let them search or run for it: 1 to 4. Talking works about one time in three here, and running makes every guard come after you."},
+	{"title": "Wanted for murder", "about": "In the hangar at Corrin with a price on your head, and guards on their way up.", "needs": "fight",
+		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["money", 50000], ["foot", "corrin_hangar/hangar"], ["law", "Wanted"]],
+		"then": "Two guards step out of the lift within a minute. Fight, hide, give yourself up and go to the mine, or pay the fine on your Law page."},
+	{"title": "On shift as a marshal", "about": "A captain's badge, and a killing reported 60 metres up the street at Vantry.", "needs": "fight",
+		"asks": [["mend"], ["foot", "vantry/npc_street_1"], ["law", "Marshal"]],
+		"then": "Follow the mark to the call. The Law page on your wrist shows your rank and who is wanted. Stopping people takes other players, so that part cannot be tried alone."},
+	{"title": "A town in Lockdown", "about": "Vantry after a day of killings: heavy guards, more patrols and a tax of 10%.", "needs": "fight",
+		"asks": [["mend"], ["money", 50000], ["foot", "vantry/term_port"], ["law", "Lockdown"]],
+		"then": "Walk the port and the street. Look at the prices at the port desk, and at how many guards there are now. Start anything else here and it is calm again."},
 	{"title": "The prison mine", "about": "Your first day of a sentence in the mine under Hale.", "needs": "fight",
 		"asks": [["mend"], ["jail", "cell_1"]],
 		"then": "Dig ore at a seam south of the street, then weigh it in at the gate in the hall. Mending and cooking take time off too. Start anything else in this menu and you are free."},
@@ -181,6 +204,7 @@ static func ask(a: Array) -> Dictionary:
 		"scar": value = "Scar"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}
+		"law": value = {"type": "Law", "value": a[1]}
 		"upright": value = "Upright"
 		"empty": value = "EmptyHold"
 		"money": value = {"type": "Money", "amount": a[1]}

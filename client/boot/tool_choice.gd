@@ -28,11 +28,12 @@ var _work_here := false
 
 ## `tool` and `trigger` of `FootInput`. Call once a frame.
 func input(me: Dictionary, pressed := Input.is_action_just_pressed, held := Input.is_action_pressed) -> Dictionary:
-	if pressed.call("tool_head") and _free(me) and not (guns != null and guns.is_down()):
+	if pressed.call("tool_head") and _free(me) and not (guns != null and (guns.is_down() or guns.is_stopped())):
 		_take_out(_next(me))
 	if not _can_hold(me) or _gun() >= 0:
 		return {"tool": null, "trigger": false}
-	return {"tool": head if head != "" else null, "trigger": head != "" and held.call("tool_use")}
+	var stopped: bool = guns != null and guns.is_stopped()
+	return {"tool": head if head != "" else null, "trigger": head != "" and not stopped and held.call("tool_use")}
 
 
 func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:

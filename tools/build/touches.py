@@ -36,6 +36,7 @@ AREAS = {
     "windows": ("client/boot/", "client/project.godot", "client/export_presets.cfg", "client/tamberlight.gdextension", *BUILDS),
     "art": ("art/", "tools/check/print/", "tools/build/art_tests.py", "client/assets/", "client/gear/", "data/", ".github/"),
 }
+AREAS["rust"] += ("client/world/stone.gdshader",)  # a test holds the drawn stones to the solid ones
 
 
 def main():

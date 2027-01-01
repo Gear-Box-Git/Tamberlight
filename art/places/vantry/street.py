@@ -80,15 +80,32 @@ def ground(p):
     p.own_mesh("street_ground", m, shadow=False)
 
 
+def _walls():
+    """The outside of each front house and its parapet, as lowest and highest corner."""
+    out = []
+    for s, x0, nb, fl, _, _, off, _ in HOUSES:
+        at, r = side(s, x0 + nb * 1.5, off)
+        c = np.array([at + r @ np.array([x, y, z]) for x in (-nb * 1.5, nb * 1.5) for y in (-5.0, GH + fl * V.H + 0.85) for z in (0.0, -9.0)])
+        out.append((c.min(0), c.max(0)))
+    return out
+
+
+def _free(walls, at, facing):
+    """Whether a cooling box hung at `at` stays clear of every house, the next one's side wall and parapet included."""
+    along = np.cross([0, 1, 0], facing)
+    pts = [at + along * a + facing * o + [0, y, 0] for a in (-0.45, 0, 0.45) for o in (0.05, 0.2, 0.9) for y in (-0.66, 0, 0.3)]
+    return not any((q > lo + 1e-6).all() and (q < hi - 1e-6).all() for q in pts for lo, hi in walls)
+
+
 def houses(p):
     """Upper floors and the plain sides, by side and half of the street; shops() adds the ground floors and puts them out."""
-    blocks = {}
+    blocks, walls = {}, _walls()
     for s, x0, nb, fl, mat, col, off, seed in HOUSES:
         w = nb * 3.0
         at, r = side(s, x0 + w / 2, off)
         m = Mesh()
         V.house(m, nb, 3, fl, mat, seed, col, detail=2, y0=GH, found=0, sides="flr", paint=["green", "red", "teal", "timber_dark"][seed % 4],
-                lit=0.12, at=at, rot=r)
+                lit=0.12, at=at, rot=r, box_at=lambda q, n: _free(walls, q, n))
         g = np.random.default_rng(seed)
         # outer ends of the ground floor, seen from the pad
         if x0 == 36.0:
@@ -121,7 +138,8 @@ def back_rows(p):
             while x < 92:
                 nb = 2 + int(g.integers(2))
                 V.house(a if x < 64 else b, nb, 3, lo + int(g.integers(4)), V.WALLS[g.integers(5)], int(g.integers(1e6)), 0.85 + 0.25 * g.random(),
-                        detail=2 if x == 37.0 else 1, found=5, at=(x + nb * 1.5, 0, s * z0), rot=S if s < 0 else N)
+                        detail=2 if x == 37.0 else 1, found=5, at=(x + nb * 1.5, 0, s * z0), rot=S if s < 0 else N,
+                        box_at=lambda q, n: n[0] < 0.5)  # the next house stands against that side
                 x += nb * 3 + (0 if g.random() < 0.6 else 1.5)
     # up the cliff: the real ground rises from (94, -3) to (109, 62), so each row stands just in front of it
     c = Mesh()

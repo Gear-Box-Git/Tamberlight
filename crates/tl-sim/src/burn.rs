@@ -179,8 +179,12 @@ pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16
             let end = Pose { frame: FrameId::System, pos: world.body_pose(around.id, then).pos + aside, rot: DQuat::IDENTITY };
             let Some((at, _)) = world.change_frame(&end, &still, FrameId::Body(around.id), then) else { continue };
             let Some((_, end_vel)) = world.change_frame(&at, &still, FrameId::System, then) else { continue };
-            let first = match Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &in_the_way(world, here.pos, None, tick)) {
-                Ok(b) => b,
+            let obstacles = in_the_way(world, here.pos, None, tick);
+            let first = match Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &obstacles) {
+                Ok(mut b) => {
+                    bend_clear(world, &mut b, &obstacles, tick);
+                    b
+                }
                 Err(e) => {
                     short |= e == PlotError::NotEnoughFuel;
                     continue;

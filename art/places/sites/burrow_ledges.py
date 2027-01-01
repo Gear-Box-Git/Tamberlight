@@ -23,6 +23,68 @@ SAND = np.array([1.0, 0.94, 0.88])
 LOW, MID, TOP = (-18, 0, 18), (-9, 9), (-18, 0, 18)     # x of the doors on each storey
 
 
+def furnish(p, m, o, t):
+    """What makes each room somebody's: boards on the walls, things to look at and a place to sit."""
+    small = t in ("STAFF", "GUESTS")
+    r = Walls(p, m, o, 3.0 if small else 4.0)
+    plant = lambda x, z, i: (pb.planter(m, r.o + [x, 0, z], 50 * i, 0.27, 0.42, 0.7, i, 24, ("#A65E3C", "#C9B295", "#4B6076")[i % 3]), p.collide((0.55, 0.9, 0.55), r.o + [x, 0.45, z]))
+    if "WARD" in t:
+        quiet = t == "QUIET WARD"
+        r.boards("wens", BLUE if quiet else SAGE)
+        r.grab_rail("e", -3.3, 1.5)
+        r.grab_rail("w", -0.4, 1.5)
+        r.quilt("e", -1.4, 1.98, 1.9, 1.3, 2 if quiet else 0)
+        r.board("w", 0.5, ("b_listen", "b_quilt", "b_cards") if quiet else ("b_birth", "b_soup", "b_year"))
+        r.fix(pb.clock, "n", 3.1, 2.3, hour=3 if quiet else 10)
+        for x in (-2.7, 0, 2.7):
+            r.fix(pb.wall_strip, "s", x, 2.25, 0.7)
+        for x in (-3.65, 1.62):
+            pb.stool_table(m, r.o + [x + 0.02, 0, 3.55], 0, 0.24, 0.52)
+            pb.jug(m, r.o + [x + 0.06, 0.52, 3.6], 30, "#C9C2B4")
+        p.put("bw_rug", r.o + [0, 0, -1.3], 0)
+        plant(3.4, -3.4, 3 if quiet else 1)
+    elif t == "COME IN":
+        r.boards("wens", SAGE)
+        r.board("w", -0.7, ("b_birth", "b_lamp", "b_soup", "b_school", "b_listen", "b_wed", "b_find", "b_cards"), 1.86)
+        r.put("bw_hooks_2", "e", 0.5, 0.04)
+        r.quilt("e", 2.75, 1.98, 1.5, 1.3, 1)
+        r.fix(pb.clock, "n", -3.1, 2.3, hour=9, minute=40)
+        p.put("bw_rug", r.o + [0, 0, -1.6], 0)
+        plant(-3.4, -3.4, 2)
+        plant(3.45, 3.4, 4)
+    elif t == "SURGERY":
+        r.boards("wens", "#8FA6A0")
+        r.put("bw_sink", "w", 1.7)
+        r.fix(pb.clock, "n", 3.1, 2.3, hour=7, minute=25)
+        r.sheet("w", -0.4, "vantry", "v_clinic")
+        r.fix(pb.wall_strip, "w", 1.7, 2.3, 1.4)
+        r.put("bw_shelves_low", "e", -2.0)
+        r.fix(pb.folded, "e", -2.0, 1.4, 0.4, 0.3, 4, ("#DCE4DE", "#8FB0A4", "#DCE4DE", "#8FB0A4"), off=0.25)
+    elif t == "MEDICINES":
+        r.boards("wens", SAGE)
+        r.put("bw_bench_2", "e", -1.3, 0.24)
+        r.board("e", -1.3, ("b_listen", "b_lamp", "b_find"))
+        r.put("bw_dresser", "e", 1.6)
+        r.fix(pb.clock, "n", 3.1, 2.3, hour=11)
+        r.quilt("w", -2.6, 1.98, 1.5, 1.3, 3)
+        p.put("bw_rug", r.o + [0, 0, -1.8], 0)
+        plant(-3.4, -3.4, 5)
+    elif small:
+        r.boards("wen", OCHRE if t == "GUESTS" else ROSE, 1.9, 0.98)
+        r.quilt("w", 0.95, 1.9, 1.4, 1.2, 1 if t == "GUESTS" else 3)
+        r.put("bw_hooks_2", "e", 0.6, 0.04)
+        r.fix(pb.clock, "n", 2.45, 2.1, hour=6)
+        r.sheet("n", -2.5, "burrow", "b_map" if t == "GUESTS" else "b_cards")
+    else:
+        r.boards("wen", OCHRE)
+        r.put("bw_hooks_2", "w", 0.2, 0.04)
+        r.quilt("e", 0.3, 1.98, 2.2, 1.3, 2)
+        r.put("bw_shelves_home", "e", -2.3)
+        r.board("w", -2.5, ("b_soup", "b_wed", "b_year", "b_cards", "b_miner", "b_ore"), 1.8)
+        r.fix(pb.clock, "n", 3.1, 2.3, hour=4)
+        plant(-3.4, 2.3, 6)
+
+
 @pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow_ledges", [STATION, BURROW, B.GOODS])
@@ -137,7 +199,7 @@ def build():
     p.own_mesh("lift_frame", s)
     # rooms: a short passage, then a room cut into the rock
     names = {(0, -18): "WARD", (0, 0): "COME IN", (0, 18): "SURGERY", (4, -9): "MEDICINES", (4, 9): "QUIET WARD", (8, -18): "STAFF", (8, 0): "TEA ROOM", (8, 18): "GUESTS"}
-    k = 0
+    k, inside = 0, Mesh()
     for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)):
         for x in xs:
             k += 1
@@ -145,10 +207,12 @@ def build():
             p.put("bw_tunnel_4" + "abc"[k % 3], (x, y, z + 2.4))
             doorway(p, f"door_{k}", (x, y, z + 1.0), 0, ("sign_green", "white_panel", "orange_panel", "blue_grey")[k % 4], t)
             if t in ("STAFF", "GUESTS"):
-                family_room(p, (x, y, z + 7.4), 180, k, (f"bed_{k}a", f"bed_{k}b"))
+                family_room(p, (x, y, z + 7.4), 180, k, (f"bed_{k}a", f"bed_{k}b"), bare=True)
+                furnish(p, inside, (x, y, z + 7.4), t)
                 continue
             o = np.array([x, y, z + 8.4])
             p.put("bw_room_8", o, 180)
+            furnish(p, inside, o, t)
             p.light(o + [0, 3.0, 0], "#FFE9CF" if y == 0 else WARM_LIGHT, 3.6, 9, shadow=t in ("COME IN", "WARD"), far=45)
             p.probe(o + [0, 2.2, 0], (8.4, 5, 8.4), "#B8A890", 0.5)
             put = lambda n, dx, dz, a=0, dy=0.0, **kw: p.put(n, o + [dx, dy, dz], a, **kw)
@@ -190,6 +254,8 @@ def build():
                 room_lamp(p, "bw_room_8", o, 180, 0, 0.4)
             if t == "SURGERY":
                 p.point("term_surgery", "terminal", o + [0, 0, -1.2], 1.4, label="Surgery")
+    pb.grain(inside)
+    p.own_mesh("inside", inside, far=45)
     for y, z in ((0, -1.6), (4, 2.2), (8, 6.2)):
         for x in ((-22, -15.7, 5, 21) if y == 0 else (-22, -9, 5, 21)):
             p.put("bw_wall_lamp", (x, y + 3.3, z + {0: 1.6, 4: 1.8, 8: 1.8}[y]), 180)

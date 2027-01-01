@@ -10,8 +10,6 @@ use tl_market::ships::{ships, BACK};
 
 /// The port of the seller, by its place in `stations`.
 const HERE: usize = 0;
-/// How near a ship has to be to whoever is stopped for a marshal to scan it, metres.
-const SCAN: f64 = 150.0;
 /// A job with no more minutes than this is taken where it starts: flying there first would use them up.
 const HURRY: u32 = 45;
 
@@ -56,10 +54,10 @@ impl<S: Storage> Game<S> {
         Ok(())
     }
 
-    /// What the seller has here: nothing that fits no pad of this port, and no warships where nobody fights.
+    /// What the seller has here: nothing that fits no pad of this port.
     fn for_sale(&self) -> impl Iterator<Item = tl_market::ships::ForSale> + '_ {
         let fits = |r: &tl_market::ships::ForSale| self.specs.get(&r.model).is_some_and(|s| self.stations[HERE].takes(s));
-        ships().into_iter().filter(move |r| fits(r) && (self.combat.is_some() || !r.fights))
+        ships().into_iter().filter(move |r| fits(r))
     }
 
     fn back(&self, who: AccountId, ship: ItemId, model: &str) -> Option<i64> {
@@ -74,21 +72,25 @@ impl<S: Storage> Game<S> {
         // One in the world at a time. The one that is out has to be here, empty.
         let old = self.ships.iter().find(|(_, s)| s.owner == who && !s.lent).map(|(id, s)| (*id, s.item));
         let mut pad = None;
+        let here = self.stations[HERE].id;
         if let Some((id, _)) = old {
             let s = &self.ships[&id];
             pad = self.stations[HERE].pad_under(&self.world, &s.state.pose, self.tick).filter(|_| s.at == Some(HERE) && s.was.down);
-            if pad.is_none() {
+            if pad.is_none() && s.stowed != Some(here) {
                 return Err(Refusal::NotAllowed);
             }
             if self.people.values().any(|p| p.foot.frame == FrameId::Interior(id)) {
                 return Err(Refusal::Busy);
             }
         }
-        let spot = pad.map(|p| self.stations[HERE].pads[usize::from(p)]).or_else(|| self.stand_on(HERE, item, &spec)).ok_or(Refusal::NoSpace)?;
-        let under = |p: &Person| p.foot.frame == spot.frame && {
+        // Where the old one stands, if she fits there, or any other hangar. With none free she waits below,
+        // to be called at a ship desk.
+        let pad = pad.filter(|p| tl_sim::fits(here, *p, &spec));
+        let spot = pad.map(|p| self.stations[HERE].pads[usize::from(p)]).or_else(|| self.stand_on(HERE, item, &spec));
+        let under = |p: &Person| spot.is_some_and(|spot| p.foot.frame == spot.frame && {
             let at = spot.rot.inverse() * (p.foot.pos - spot.pos);
             at.x.abs() < spec.size.z / 2.0 && at.z.abs() < spec.size.x / 2.0 && (-1.0..spec.size.y + 1.0).contains(&at.y)
-        };
+        });
         if !self.stations[HERE].takes(&spec) || self.people.values().any(under) {
             return Err(Refusal::NoSpace);
         }
@@ -113,7 +115,9 @@ impl<S: Storage> Game<S> {
             log("bringing out a ship", e);
         }
         self.as_it_was(item, &spec);
-        self.with_crates(|w, _, near, _| w.make_way(near, spot.frame, spot.up(), &spec.gear.feet.iter().map(|f| spot.pos + spot.rot * *f).collect::<Vec<_>>()));
+        if let Some(spot) = spot {
+            self.with_crates(|w, _, near, _| w.make_way(near, spot.frame, spot.up(), &spec.gear.feet.iter().map(|f| spot.pos + spot.rot * *f).collect::<Vec<_>>()));
+        }
         Ok(())
     }
 
@@ -179,22 +183,5 @@ impl<S: Storage> Game<S> {
         for c in offers {
             c.notes.extend(self.too_late(who, &c.key).or_else(|| self.too_small(who, &c.key)));
         }
-    }
-
-    /// Whether someone carries goods that are not theirs to have, or has them in a ship of theirs that is
-    /// here: the load of a job outside the law, or a crate of somebody who is neither a friend nor in their crew.
-    pub(super) fn hot_goods(&self, on: EntityId) -> bool {
-        let Some((&who, person)) = self.people.iter().find(|(_, p)| p.id == on) else { return false };
-        let at = person.pose();
-        let friends = |owner| self.circles.as_ref().is_some_and(|c| c.social().friends(who, owner) || c.crew(who).contains(&owner));
-        let near = |id: &EntityId, s: &Ship| at.frame == FrameId::Interior(*id) || (at.frame == s.state.pose.frame && at.pos.distance(s.state.pose.pos) < SCAN);
-        let ships = self.ships.iter().filter(|(id, s)| (s.owner == who || s.pilot == Some(who)) && near(id, s)).map(|(_, s)| Place::Ship(s.item));
-        ships.chain([Place::Hands(who)]).any(|place| {
-            self.jobs.ledger().items_at(&place).any(|item| match self.jobs.item(item).map(|i| &i.kind) {
-                Some(tl_jobs::ItemKind::Crate { job: Some(job), .. }) => self.jobs.job(*job).and_then(|j| self.jobs.content().def(&j.def)).is_some_and(|d| d.illegal),
-                Some(tl_jobs::ItemKind::Crate { .. }) => self.jobs.ledger().holder(item).is_some_and(|h| h.owner != who && !friends(h.owner)),
-                _ => false,
-            })
-        })
     }
 }

@@ -95,6 +95,62 @@ func _run() -> void:
 	expect(offer(hands, me, -1, Vector3(1.5, 0, 3000 - 42.0), Vector3(3.4, 0, 3000 - 37.8)), ["Open the gate"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 5, "point": "bay_gate"})
 
+	# A ship desk in each hall opens the ships screen, with no tank to fill beside it. A lift says where it goes.
+	var number := 20
+	for hall: Array in [["corrin_hall", "term_call_1", "ride_1"], ["vantry_hall", "term_call_3", "ride_6"]]:
+		var h := Place.new()
+		h.place = hall[0]
+		h.position = Vector3(0, 0, -3000 - number * 500)
+		all.add_child(h)
+		all.places[number] = h
+		await process_frame
+		var spot := func(name: String) -> Vector3:
+			var p: Dictionary = h.points().filter(func(q: Dictionary) -> bool: return q["name"] == name)[0]
+			return h.to_global(Place._v(p["at"]))
+		var desk: Vector3 = spot.call(hall[1])
+		expect(offer(hands, me, -1, desk + Vector3(0, 0, 0.8), desk), ["Ship desk"])
+		expect(hands.press(me, -1, use), {"screen": "ships"})
+		var button: Vector3 = spot.call(hall[2])
+		expect(offer(hands, me, -1, button + Vector3(-0.6, 0, 0), button), ["Go to your hangar"])
+		number += 1
+	var bay := Place.new()
+	bay.place = "pit_small"
+	bay.position = Vector3(0, 0, -20000)
+	all.add_child(bay)
+	all.places[30] = bay
+	await process_frame
+	var up: Vector3 = bay.to_global(Place._v(bay.points().filter(func(q: Dictionary) -> bool: return q["name"] == "ride_ring")[0]["at"]))
+	expect(offer(hands, me, -1, up + Vector3(0, 0, -0.6), up), ["Go up to the hall"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 30, "point": "ride_ring"})
+	# The marker for your ship leads to the lift, in the hall and in any other hangar, and to her in her own.
+	# The way to a job board leads out of every hangar by its own lift.
+	var ways: GDScript = load("res://boot/guide.gd")
+	var on_foot := UiState.new()
+	on_foot.context = "foot"
+	var hers := 31
+	for size: String in ["corrin_hangar", "bay_small", "bay_medium", "bay_large", "pit_small", "pit_medium", "pit_large"]:
+		if not FileAccess.file_exists("res://assets/places/%s.json" % size):
+			continue
+		var home := Place.new()
+		home.place = size
+		home.position = Vector3(0, 0, -20000 - hers * 400)
+		all.add_child(home)
+		all.places[hers] = home
+		for i in 600:
+			if home.is_built and bay.is_built: break
+			await process_frame
+		var hall_at: Vector3 = all.places[20 if hers % 2 else 21].to_global(Vector3(5, 1, 5))
+		var at_home := home.to_global(Vector3(0, 2, 0))
+		var mine := {"mine": {"id": 77, "position": at_home, "distance": 200.0}}
+		var first := func(from: Vector3, goal: String) -> String:
+			on_foot.jobs = [{"goal": goal}] if goal != "" else []
+			return ways.markers(on_foot, all, from, -1, false, [], mine)[0]["name"]
+		expect([size, first.call(hall_at, "Enter"), first.call(bay.to_global(Vector3(3, 1, 3)), "Sit"), first.call(home.to_global(Vector3(3, 1, 3)), "Sit"), first.call(home.to_global(Vector3(3, 1, 3)), "")],
+			[size, "Lift", "Lift", "Your ship", "Job board" if size == "corrin_hangar" else "Lift"])
+		all.places.erase(hers)
+		home.queue_free()
+		hers += 1
+
 	# The pilot's seat, only from inside the ship.
 	var seat: Vector3 = tern.global_transform * tern.data.seat("pilot")["pos"]
 	expect(offer(hands, me, 2, seat + Vector3(0, 0, 1), seat), ["Take the pilot's seat"])
@@ -303,6 +359,7 @@ func _run() -> void:
 	entities._bring(22, fry)
 	entities._on_state(20, {"person": null, "ship": {"gear": 0.0, "dimmed": 0.0}})
 	entities._on_state(20, {"person": null, "ship": {"gear": 1.0, "dimmed": 0.7}})
+	entities.prizes[20] = {"locked": true}  # as the clamps note it, while she is still being loaded
 	entities._remove(21)
 	expect(entities.ships.size(), 0)
 	for i in 2000:
@@ -312,6 +369,7 @@ func _run() -> void:
 	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
+	expect(entities.prizes, {20: {"locked": true}})
 	# Wing lights from the start, landing lights only on the lift engines with the legs out.
 	for step: Array in [[0.0, 0.5, false], [1.0, 0.5, true], [1.0, 0.0, false]]:
 		entities._outside_lights(20, {"gear": step[0], "lift": step[1]})
@@ -366,8 +424,7 @@ func _run() -> void:
 	var shirt := func() -> bool: return entities.people[40].get_skeleton().get_children().any(func(m: Node) -> bool: return m.get_meta(&"clothes", "") == "tee" and m.mesh.get_surface_count() > 0)
 	expect([entities.in_clothes(40), shirt.call(), stripped], [true, true, [40]])
 	# Light plates, which everybody starts in, go beneath.
-	var fighters: GDScript = load("res://fight/fight_people.gd") # by name it would be read before Godot knows `Game`
-	expect([fighters.over_clothes([["dray_light_chest", 0], ["dray_light_pressure", 0]]), fighters.over_clothes([["dray_light_legs", 0], ["harrow_heavy_chest", 0]])], [false, true])
+	expect([PersonClothes.covered_by(["dray_light_chest", "dray_light_pressure"]), PersonClothes.covered_by(["dray_light_legs", "harrow_heavy_chest"])], [false, true])
 	entities.set_armoured(40, true)
 	expect([entities.in_clothes(40), shirt.call(), stripped], [false, false, [40, 40]])
 	entities.set_armoured(40, false)
@@ -597,6 +654,23 @@ func _run() -> void:
 	# Your own ship, and not one that is nearer. She has a marker of her own when she is not where you are going.
 	var mine := {"mine": {"id": 2, "position": all.ships[2].global_position, "distance": 90.0}}
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Job board", "Your ship"])
+	# In the store of a port she is nowhere to walk to, and the way is to a ship desk, if there is one.
+	mine["mine"]["distance"] = 1.0e11
+	var names := func() -> Array: return guide.markers(st, all, Vector3.ZERO, -1, false, [], mine).map(func(m: Dictionary) -> String: return m["name"])
+	expect(names.call(), ["Job board", "Ship desk"])
+	st.jobs = [{"goal": "Land"}]
+	expect(names.call(), ["Ship desk"])
+	# From the lodgings in the hall at Corrin, the board on that floor, and not the one straight below.
+	st.jobs = []
+	var hall: Place = all.places[20]
+	var board: Dictionary = guide.markers(st, all, hall.to_global(Vector3(10.9, 5.0, 18.6)), -1, false, [], mine)[0]
+	expect([board["name"], hall.to_local(board["position"]).y > 5.0], ["Job board", true])
+	st.jobs = [{"goal": "Land"}]
+	var with_desks: Array = [20, 21].map(func(k: int) -> Node: return all.places[k])
+	[20, 21].map(func(k: int) -> bool: return all.places.erase(k))
+	expect(names.call(), [])
+	[20, 21].map(func(k: int) -> void: all.places[k] = with_desks[k - 20])
+	mine["mine"]["distance"] = 90.0
 	# Told to put the crate down here, they get paid: it lands on the square.
 	st.jobs = [{"goal": "Deliver", "good": "cold_medicine", "to": "vantry.clinic"}]
 	var told := []

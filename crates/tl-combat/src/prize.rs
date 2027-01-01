@@ -35,6 +35,8 @@ impl Combat {
         let npc = h.npc.take().ok_or(Refusal::Invalid)?;
         let crew = h.sys.people.iter().filter(|p| p.able).count();
         (h.prize, h.target, h.down) = (true, None, true);
+        // From here she is a player's ship, where no computer-run person has a seat.
+        h.sys.people.clear();
         // Whoever stopped her is paid now if nobody has been yet.
         if !npc.beaten {
             self.happened.push(Happened::Beaten { ship: id, model: h.model.clone(), bounty: npc.kind.bounty, by: culprits(h), tag: npc.tag });

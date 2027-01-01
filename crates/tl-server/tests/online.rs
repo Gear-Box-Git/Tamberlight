@@ -128,7 +128,7 @@ impl Player {
     fn sees_what_it_must(&self) {
         let people = self.known.values().filter(|person| **person).count();
         let theirs = self.known.keys().filter(|id| !self.civil.contains(id)).count();
-        assert_eq!(theirs - people, 10, "four ships, four hangars, the hub and the arrivals hall: {:?}", self.known);
+        assert_eq!(theirs - people, 33, "four ships, 26 hangars, the hub, the wheel and the arrivals hall: {:?}", self.known);
         assert!((1..=4).contains(&people), "themselves and perhaps the others: {:?}", self.known);
     }
 
@@ -330,10 +330,11 @@ fn killing_the_server_loses_nothing() {
         let Some(since) = back.map(|b| t - b) else { return false };
         if kills < 5 && since > 2.0 {
             kills += 1;
+            let killed = Instant::now();
             server.take().unwrap().kill();
             server = Some(Program::start(&folder.0, addr.port()));
-            // Starting it held this loop up, so the next step counts from there.
-            (up, back) = (t + 2.0, None);
+            // Starting it held this loop up, longer on a busy machine, so the next step counts from there.
+            (up, back) = (t + killed.elapsed().as_secs_f64(), None);
             return false;
         }
         // Quiet at the end, so that the last balance told is the last there is.
@@ -486,7 +487,9 @@ fn every_world_has_what_is_finished_and_nothing_else() {
             }
             assert!(Instant::now() < end, "{how:?}: {told:?}, shops open: {open}");
         }
-        assert_eq!(told.unwrap(), Preview::open_in(kind).map(Preview::name).collect::<Vec<_>>(), "{how:?}");
+        // Ship combat has no switch any more, and comes first.
+        let open: Vec<_> = ["combat"].into_iter().chain(Preview::open_in(kind).map(Preview::name)).collect();
+        assert_eq!(told.unwrap(), open, "{how:?}");
         drop(me);
         server.close();
     }

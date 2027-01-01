@@ -14,8 +14,9 @@ What works: choose Single player on the title screen. You start in the arrivals 
 Corrin Ring, where you choose your first job. It brings a small ship of your own, which
 waits in a hangar: take the lift and follow the marker. The guide leads you through the
 job until you are paid. A saved game goes on from where you left it.
+Ships can fight. Once you have finished a first job, raiders may attack you.
 
-After that, job boards at Corrin and Vantry offer 13 kinds of work, from hauling and mining
+After that, job boards at Corrin and Vantry offer 17 kinds of work, from hauling and mining
 to racing and repair. "Buy and sell" on the board opens the shop, where you trade goods
 with your own money, and "Player contracts" lets you work for others, or hire them once
 you have finished your first job. Work that stays at one port comes back to its board half

@@ -2,9 +2,10 @@ class_name Walkabout
 extends RefCounted
 ## Plays the way from bed to the pilot's seat and back with real key presses, for `--walkabout`.
 ## Wakes in the flat, crosses the hangar, opens the side door from the ground, climbs the steps, sits down,
-## gets up, goes down, and climbs back up. On the way it takes the lift to the arrivals hall and back. Places are in the ship's own metres, for the Tern on its pad.
+## gets up, goes out, and climbs back aboard. On the way it takes the lift to the arrivals hall and back. Places are in the ship's own metres, for the Tern on its pad.
 
-const SECONDS := 14.0
+## For one stretch. A server that writes to a busy disk can stand still for six seconds of it.
+const SECONDS := 30.0
 
 var boot: Node
 var me: int
@@ -25,15 +26,15 @@ func run(from: Node) -> bool:
 		and await _go([0.0, -15.3], [0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.75, -13.5], [0.6, -13.0], [0.6, -15.0], [6.5, -15.2]) and _aboard(false) and await _up()
 
 
-## Down to the arrivals hall on the turning wheel, over to the Long Table, and back up.
+## To the arrivals hall on the turning wheel, over to the Long Table, and back.
 func _ring() -> bool:
-	if not (await _go([10.0, 26.0], [0.0, 31.5]) and await _use("Open the door", 2.5) and await _go([0.0, 33.6]) and await _use("Go down to the Ring", 15.0)):
+	if not (await _go([10.0, 26.0], [0.0, 31.5]) and await _use("Open the door", 2.5) and await _go([0.0, 33.6]) and await _use("Go up to the hall", 15.0)):
 		return false
 	hall = boot.scenery.ring.hall
 	if _at(ship).distance_to(Vector3(12.9, 0, -4.5)) > 1.5:
 		return _no("the lift did not reach the hall")
-	var there: bool = await _go([10.0, -4.5], [3.0, 0.0], [3.0, 12.0], [5.5, 21.0], [8.9, 21.0], [5.5, 21.0], [3.0, 12.0], [3.0, 0.0], [10.0, -4.5], [12.4, -4.5])
-	if not (there and await _use("Go up to the hangar", 15.0)):
+	var there: bool = await _go([10.0, -4.5], [4.5, 0.0], [4.5, 12.0], [5.5, 21.0], [8.9, 21.0], [5.5, 21.0], [4.5, 12.0], [4.5, 0.0], [10.0, -4.5], [12.4, -4.5])
+	if not (there and await _use("Go to your hangar", 15.0)):
 		return false
 	hall = null
 	if (_at(ship) * Vector3(1, 0, 1)).distance_to(Vector3(0, 0, 33.6)) > 2.5:
@@ -84,7 +85,7 @@ func _go(...spots: Array) -> bool:
 ## Looks around for something that offers this, then presses the key for it. `door` is the one meant, where two are in reach.
 func _use(words: String, wait := 1.5, door := "") -> bool:
 	var offered := func() -> bool: return boot.hands.use.get("text", "") == words and (door == "" or door in str(boot.hands.use.get("action", "")))
-	for turn in 48:
+	for turn in 96:
 		if offered.call():
 			# On a slow computer that can still be from where they looked before, and the key would be for nothing or for another door.
 			await _wait(0.15)
@@ -94,8 +95,8 @@ func _use(words: String, wait := 1.5, door := "") -> bool:
 			if offered.call():
 				return await _press_use(wait)
 		boot.ui.controls.yaw += TAU / 16
-		boot.ui.controls.pitch = [0.0, -0.5, 0.5][turn / 16]
-		await _wait(0.08)
+		boot.ui.controls.pitch = [0.0, -0.5, 0.5][turn / 16 % 3]
+		await _wait(0.08 if turn < 48 else 0.3)  # a slow computer may not have looked yet when the head went on
 	return _no("was never offered: " + words)
 
 

@@ -9,7 +9,7 @@ import os
 from ..kit.place import Place
 from ..kits.station import KIT as STATION
 
-PARTS = ["port", "street", "cutting", "canyon"]
+PARTS = ["port", "street", "cutting", "bays", "canyon"]
 
 
 def build():

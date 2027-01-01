@@ -6,7 +6,7 @@
 use super::*;
 use tl_core::test::{Hour, TestAsk};
 use tl_jobs::Goal;
-use tl_sim::spots::{find_spot, upright, Berth};
+use tl_sim::spots::{anywhere, find_spot, upright, Berth};
 
 /// The name that `Welcome` lists among the unfinished features, so that the client shows its menu.
 pub const NAME: &str = "test";
@@ -14,6 +14,8 @@ pub const NAME: &str = "test";
 const GRANT: i64 = 10_000_000;
 /// The place that stands for wherever the player's story goes on.
 const NEXT: &str = "story";
+/// Beside a raider of this kind, a name in `data/combat/raiders.ron`, who is beaten already.
+const BEATEN: &str = "beaten/";
 /// How far ahead a raider who runs is put, metres.
 const AHEAD: f64 = 8_000.0;
 /// Steps in which the sun is looked for, seconds.
@@ -45,7 +47,7 @@ impl<S: Storage> Game<S> {
             TestAsk::Go { to, ship } => {
                 self.go(who, &to, ship)?;
                 if let Some(f) = &mut self.fight {
-                    f.clean_slate(who, false);
+                    f.clean_slate(who, false, self.now as i64);
                 }
                 Ok(())
             }
@@ -61,7 +63,7 @@ impl<S: Storage> Game<S> {
             }
             TestAsk::Mend => {
                 if let Some(f) = &mut self.fight {
-                    f.clean_slate(who, true);
+                    f.clean_slate(who, true, self.now as i64);
                 }
                 let id = self.own_ship(who).ok_or(Refusal::Gone)?;
                 let s = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
@@ -85,8 +87,20 @@ impl<S: Storage> Game<S> {
                 self.stand_up(who);
                 self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
             }
+            TestAsk::Law(scene) => {
+                // They may have been moved here in this very tick.
+                let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot;
+                self.fight(|f, h| {
+                    f.moved(who, &foot);
+                    f.law_scene(h, who, scene)
+                }).unwrap_or(Err(Refusal::NotAllowed))
+            }
             TestAsk::Money { amount } if amount > GRANT => Err(Refusal::Invalid),
-            TestAsk::Money { amount } => done("test money", self.jobs.grant(ctx, who, amount)),
+            TestAsk::Money { amount } => {
+                done("test money", self.jobs.grant(ctx, who, amount))?;
+                // To try out contracts and trade with others, without a first job done for it.
+                self.jobs.vouch(who).map_err(|e| refusal("test trade", e))
+            }
             TestAsk::Crates { good, count } => {
                 let s = self.own_ship(who).map(|id| &self.ships[&id]).ok_or(Refusal::Gone)?;
                 let edge = self.jobs.content().goods.get(&good).ok_or(Refusal::Invalid)?.crate_edge_m;
@@ -189,9 +203,12 @@ impl<S: Storage> Game<S> {
         if to == NEXT {
             return self.go_on(who);
         }
+        if let Some(kind) = to.strip_prefix(BEATEN) {
+            return self.go_to_beaten(who, kind);
+        }
         let (foot, ship) = match to.strip_prefix("animal/") {
             Some(kind) => self.animals.as_ref().and_then(|a| a.meet(&self.world, self.tick, kind)),
-            None => find_spot(&self.world, to).map(|s| (s.foot, s.ship)),
+            None => find_spot(&self.world, to).or_else(|| anywhere(&self.world, self.tick, to)).map(|s| (s.foot, s.ship)),
         }.ok_or(Refusal::Invalid)?;
         if !by_ship {
             let foot = foot.ok_or(Refusal::Invalid)?;
@@ -203,6 +220,32 @@ impl<S: Storage> Game<S> {
         let id = self.own_ship(who).ok_or(Refusal::Gone)?;
         self.put_ship(id, ship.ok_or(Refusal::Invalid)?)?;
         self.at_the_controls(who, id)
+    }
+
+    /// To open space off Corrin, with a raider shot to a standstill within reach of the clamps.
+    fn go_to_beaten(&mut self, who: AccountId, kind: &str) -> Result<(), Refusal> {
+        let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+        let c = self.combat.as_ref().ok_or(Refusal::NotAllowed)?;
+        // Away from whoever is still there from last time.
+        let others: Vec<DVec3> = self.ships.iter().filter(|(s, _)| **s != id).map(|(_, s)| &s.state.pose).chain(c.npcs().map(|n| &n.2.pose)).map(|p| self.in_system(p)).collect();
+        let here = |n: u32| Pose { frame: FrameId::Body(tl_world::body::CORRIN), pos: DVec3::new(f64::from(n) * 5_000.0, 30_000.0, -60_000.0), rot: DQuat::IDENTITY };
+        let at = (0..50).map(here).find(|p| others.iter().all(|o| o.distance(self.in_system(p)) > 4_000.0)).ok_or(Refusal::NoSpace)?;
+        self.put_ship(id, Berth::There(at))?;
+        self.at_the_controls(who, id)?;
+        let hers = Pose { pos: at.pos + DVec3::new(50.0, 8.0, -20.0), rot: DQuat::from_euler(glam::EulerRot::XYZ, 0.3, 2.0, -0.5), ..at };
+        let (c, next) = (self.combat.as_mut().expect("just seen"), &mut self.next_id);
+        let mut new_id = || {
+            *next += 1;
+            EntityId(*next - 1)
+        };
+        let her = c.raider(&self.world, kind, &hers, Velocity::default(), &mut new_id).ok_or(Refusal::Invalid)?;
+        for _ in 0..2_000 {
+            if c.systems(her).is_none_or(|(s, spec)| s.status(spec) != tl_systems::Status::Working) {
+                break;
+            }
+            c.harm(id, her, 5.0);
+        }
+        Ok(())
     }
 
     /// To wherever the story in hand goes on.
@@ -268,7 +311,7 @@ impl<S: Storage> Game<S> {
         let v = state.visible;
         ship.levers = PilotInput { mode: v.mode, gear_down: v.gear > 0.5, throttle: v.throttle.into(), ..PilotInput::default() };
         ship.state = ShipState { fuel: ship.state.fuel, hull: ship.state.hull, faults: ship.state.faults, condition: ship.state.condition, cargo: ship.state.cargo, ..state };
-        ship.excused = false;
+        (ship.excused, ship.stowed) = (false, None);
         if let Some(w) = &mut self.wicks {
             w.clear(id);
         }
@@ -292,14 +335,14 @@ impl<S: Storage> Game<S> {
     /// The berth asked for, or the next pad there that no other ship stands on.
     fn free_berth(&self, id: EntityId, berth: Berth) -> Option<Berth> {
         let Berth::Pad { station, pad } = berth else { return Some(berth) };
-        let pads = tl_sim::pads(station);
+        let (pads, spec) = (tl_sim::pads(station), &self.specs[&self.ships.get(&id)?.model]);
         let taken = |p: &Pose| {
             self.ships.iter().filter(|(other, _)| **other != id).any(|(_, s)| {
                 self.world.change_frame(&s.state.pose, &Velocity::default(), p.frame, self.tick).is_some_and(|(at, _)| at.pos.distance(p.pos) < 25.0)
             })
         };
         let n = pads.len();
-        (0..n).map(|i| (usize::from(pad) + i) % n).find(|i| !taken(&pads[*i])).map(|i| Berth::Pad { station, pad: i as u16 })
+        (0..n).map(|i| (usize::from(pad) + i) % n).find(|i| tl_sim::fits(station, *i as u16, spec) && !taken(&pads[*i])).map(|i| Berth::Pad { station, pad: i as u16 })
     }
 
     fn stand_up(&mut self, who: AccountId) {
@@ -314,6 +357,9 @@ impl<S: Storage> Game<S> {
     fn at_the_controls(&mut self, who: AccountId, ship: EntityId) -> Result<(), Refusal> {
         if self.flying(who) == Some(ship) {
             return Ok(());
+        }
+        if self.ships.get(&ship).is_some_and(Ship::in_store) {
+            self.put_ship(ship, Berth::Pad { station: body::CORRIN, pad: 0 }).or_else(|_| self.put_ship(ship, Berth::NearRing(3_000.0)))?;
         }
         // Hands are needed for flying, so whatever they carry stays where they were.
         let ctx = Ctx::new(TxId(rand::random()), self.now);
@@ -337,7 +383,7 @@ impl<S: Storage> Game<S> {
             self.stand_up(who);
             let mut ship = self.ships.remove(&old).expect("just seen");
             // Legs differ in length, so one that stands somewhere has to stand there again.
-            let lift = if ship.state.on_ground() { spec.standing_height() - self.specs[&ship.model].standing_height() } else { 0.0 };
+            let lift = if ship.in_store() { 0.0 } else if ship.state.on_ground() { spec.standing_height() - self.specs[&ship.model].standing_height() } else { 0.0 };
             let was = ship.state.clone();
             let pose = Pose { pos: was.pose.pos + was.pose.up() * lift, ..was.pose };
             ship.state = ShipState { vel: was.vel, visible: was.visible, on_wings: was.on_wings, mode_wanted: was.mode_wanted, ..ShipState::new(pose, &spec) };
@@ -371,7 +417,8 @@ impl<S: Storage> Game<S> {
         let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
         (me.foot, me.fell_from) = (foot, None);
         let id = self.own_ship(who).ok_or(Refusal::Gone)?;
-        self.put_ship(id, Berth::Pad { station: body::CORRIN, pad: 0 })
+        let item = self.ships[&id].item;
+        if self.store_ship(item, body::CORRIN) { Ok(()) } else { Err(Refusal::Busy) }
     }
 
     /// Time only ever goes on, so this skips to the next time the sun stands right.

@@ -80,12 +80,8 @@ impl<S: Storage> Game<S> {
             if let Some(pose) = self.pad_at(outpost, id, &spec) {
                 state.pose = pose;
             } else {
-                // As for one that made way for another: its owner finds it on a pad at home.
-                let pose = self.berth_outside(&spec);
-                let Some(s) = self.ships.get_mut(&id) else { return };
-                rescue::put(s, pose);
-                (s.at, s.stowed) = (None, Some(self.stations[0].id));
-                self.record_place(id, None);
+                // Its owner finds it in the store at home.
+                self.put_away(id, 0);
                 return;
             }
         } else if !moved {

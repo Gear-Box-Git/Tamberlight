@@ -138,32 +138,6 @@ fn a_ship_like_the_first_one_is_sold_back_but_the_first_never() {
 }
 
 #[test]
-fn warships_are_sold_only_where_there_is_ship_combat() {
-    let sold = |g: &mut G| {
-        g.take_out();
-        g.request(ANN, TxId(rand::random()), Action::Deal(DealAsk::Ships)).unwrap();
-        let news = g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, .. })) = m { Some(for_sale) } else { None });
-        news.unwrap().into_iter().map(|r| r.model).collect::<Vec<_>>()
-    };
-    let disk = MemoryStorage::new();
-    let mut g = open(&disk);
-    join(&mut g, ANN, true);
-    aside(&mut g, ANN);
-    assert_eq!(sold(&mut g).len(), ships().len());
-    ask(&mut g, ANN, "stoat", buy("stoat")).unwrap();
-    g.save();
-    drop(g);
-    let mut g = open_with(&disk, &[Preview::Trade]);
-    join(&mut g, ANN, false);
-    aside(&mut g, ANN);
-    let peaceful = sold(&mut g);
-    assert!(["stoat", "stoat_crew", "mastiff"].iter().all(|m| !peaceful.contains(&m.to_string())) && peaceful.len() == ships().len() - 3, "{peaceful:?}");
-    assert_eq!(ask(&mut g, ANN, "mastiff", buy("mastiff")), Err(Refusal::Invalid));
-    // Whoever has one already can still fly or sell it.
-    assert!(mine(&mut g, ANN).iter().any(|s| s.model == "stoat" && s.back == Some(38_400)));
-}
-
-#[test]
 fn a_ship_from_store_is_as_it_was_and_a_restart_changes_nothing() {
     let disk = MemoryStorage::new();
     let mut g = open(&disk);

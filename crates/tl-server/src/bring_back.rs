@@ -144,6 +144,6 @@ impl<S: Storage> Game<S> {
             return Some(To::Place(foot));
         }
         let own = self.ship_out(who).and_then(|ship| self.home(ship));
-        own.or_else(|| Some(standing(&tl_sim::spots::find_spot(&self.world, "corrin_hangar/flat_1")?.foot?))).map(To::Home)
+        own.or_else(|| self.arrival(body::CORRIN)).map(To::Home)
     }
 }

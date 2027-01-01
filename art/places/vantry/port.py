@@ -151,6 +151,15 @@ def way_in():
     return tuple(APRON_Z + (e - APRON_Z) * i / q for i in (7, 8))
 
 
+def hall_way():
+    """The same stretch of pad 3's walkway, as (z, z) from south to north: the way to the ship hall (sites/vantry_hall.py)."""
+    return (-(APRON_Z + (_walk_end() - APRON_Z) * 9 / 11), -(APRON_Z + (_walk_end() - APRON_Z) * 7 / 11))
+
+
+def _walk_end():
+    return SIDE_Z - (math.sqrt((SIDE_R - 0.35) ** 2 - (WALK[1] - SIDE_X) ** 2) - 0.6)
+
+
 STEPS = 2  # which stretch of the walkways to pads 2 and 3 has steps to the ground
 
 
@@ -159,7 +168,7 @@ def service_steps(p, z, wide):
     stretch of rail they replace; short rails close the rest of it."""
     x, rise, run, w = WALK[1], 2.78, 3.9, 1.3
     m = Mesh()
-    m.merge(stairs(Mesh(), rise, run, w, nose=0.006), (x + run, -rise, z), ry(90))
+    m.merge(stairs(Mesh(), rise, run, w, nose=0.009), (x + run, -rise, z), ry(90))
     m.box("concrete", (2.0, 1.0, 2.2), (x + run + 0.95, -rise - 0.5, z), solid=True)
     m.box("steel_dark", (0.12, 0.06, w + 0.1), (x, -0.03, z), bevel=0)
     for s in (-1, 1):
@@ -227,6 +236,9 @@ def side_pads(p):
             q = round((e - b) / 3.87)
             for i in range(q):
                 if num == 2 and x == WALK[1] and i == 7:  # way_in()
+                    assert q == 11
+                    continue
+                if num == 3 and x == WALK[1] and i in (7, 8):  # hall_way()
                     assert q == 11
                     continue
                 if num < 4 and x == WALK[1] and i == STEPS:

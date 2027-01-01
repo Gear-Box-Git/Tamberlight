@@ -13,11 +13,12 @@ from . import faults
 from .check import CELL, rot, tern, walk, no_room, way_out
 from .kit.mesh import Mesh
 from .kit.place import OUT, Kit, Place
+from .vantry import bays
 
-PLACES = ["corrin_hangar", "corrin_hall", "vantry"] + ["reefwright_" + n for n in (
+PLACES = ["corrin_hangar", "bay_small", "bay_large", "corrin_hall", "vantry", "vantry_hall", "pit_small", "pit_medium"] + ["reefwright_" + n for n in (
     "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
 
-LOOKED_OVER = ["corrin_hangar", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
+LOOKED_OVER = ["corrin_hangar", "bay_small", "bay_large", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through", "pit_small", "pit_medium"] + ["ostrell_" + n for n in (
     "canyon_fort", "cold_battery", "dust_clinic", "high_watch", "ice_shelter", "motor_pool", "picket")]  # places gone over up close; add yours when faults.py finds nothing in it
 
 
@@ -175,25 +176,60 @@ class Places(unittest.TestCase):
                         self.assertIn(p["name"], solid)
                     self.assertGreater(p["seconds"], 0)
 
-    def test_four_home_hangars_do_not_overlap(self):
-        """Every hangar box, turned to each of the four homes, stays clear of the other three."""
-        homes = [s for s in load("corrin_hub")["spawns"] if s["name"].startswith("hangar_origin_")]
-        self.assertEqual(len(homes), 4)
+    def bays(self):
+        """Every bay of Corrin: (name, number, turn, where its floor's middle stands, half width of what may leave, its height, where the lane starts)."""
+        from .kit.mesh import ry
+        from .sites import bay_large, bay_small
+        sizes = {"hangar": ("corrin_hangar", 20.0, 12.0, 36.7), "small": ("bay_small", 8.5, 6.0, -bay_small.B.front + 1), "large": ("bay_large", 29.0, 43.0, -bay_large.B.front + 1)}
+        out = []
+        for s in load("corrin_hub")["spawns"]:
+            kind, _, n = s["name"].partition("_origin_")
+            if n:
+                out.append((int(n), ry(s["yaw"]), np.array(s["at"]), *sizes[kind]))
+        return sorted(out, key=lambda b: b[0])
+
+    def test_bays_are_numbered_without_gaps_and_do_not_overlap(self):
+        """Every solid box of every bay, where it stands, is clear of all the other bays."""
         from .check import rot
+        bays = self.bays()
+        self.assertEqual([b[0] for b in bays], list(range(1, 27)))
         rects = []
-        for h in homes:
-            c, s = math.cos(math.radians(h["yaw"])), math.sin(math.radians(h["yaw"]))
-            r = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
-            out = []
-            for b in load("corrin_hangar")["colliders"]:
-                at, e = r @ b["at"] + h["at"], np.abs(r @ rot(b["rot"])) @ b["half"]
-                out.append((at - e, at + e))
-            rects.append(out)
-        for i in range(4):
-            for j in range(i):
-                a, b = (np.array(rects[k]) for k in (i, j))  # boxes x (low, high) x axis
-                hit = (a[:, None, 0] < b[None, :, 1] - 0.01) & (b[None, :, 0] < a[:, None, 1] - 0.01)
-                self.assertFalse(hit.all(2).any(), f"homes {i + 1} and {j + 1} touch")
+        for n, r, home, name, *_ in bays:
+            solid = load(name)["colliders"]
+            at = np.array([b["at"] for b in solid])
+            half = np.array([rot(b["rot"]).__abs__() @ b["half"] for b in solid])
+            lo, hi = (at - half).min(0), (at + half).max(0)
+            rects.append((r, home + r @ ((lo + hi) / 2), (hi - lo) / 2))
+        for i, (ra, a, ha) in enumerate(rects):
+            for j, (rb, b, hb) in enumerate(rects[:i]):
+                apart = any(abs((b - a) @ ax) > np.abs(ra.T @ ax) @ ha + np.abs(rb.T @ ax) @ hb for ax in (*ra.T, *rb.T))
+                self.assertTrue(apart, f"bays {bays[i][0]} and {bays[j][0]} touch")
+
+    def test_every_way_out_is_clear_for_400_metres(self):
+        """A ship of the largest size a bay takes flies straight out with 15 m to spare from the station, the wheel at any turn, and every other bay and its way out."""
+        from .kit.borrow import Model
+        bays = self.bays()
+        pieces = {n: corners(Model(f"assets/places/{f}.glb"), n) for f in ("corrin_hub", "corrin_hub_parts") for n in nodes(f)}
+        hub = load("corrin_hub")
+        shapes = [(n, c) for n, c in pieces.items() if n in nodes("corrin_hub")]
+        for i in hub["instances"]:
+            shapes += [(i["piece"], pieces[i["piece"]] @ np.reshape(x[:9], (3, 3)) + np.array(x[9:])) for x in i["xf"] if i["piece"] in pieces]
+        outside = {f: np.concatenate([corners(Model(f"assets/places/{f}.glb"), n) for n in nodes(f) if n == "hull"]) for f in ("corrin_hangar", "bay_small", "bay_large")}
+        rim = np.concatenate([corners(Model("assets/places/corrin_rim.glb"), n) for n in nodes("corrin_rim")] + [np.array([s["at"]] * 3)[None] for s in load("corrin_rim")["colliders"]])
+        wheel = rim[..., 1].min(), rim[..., 1].max()  # all of its spokes and tube, whichever way it is turned
+        lanes = []
+        for n, r, home, name, wide, high, front in bays:
+            lo, hi = np.array([-wide - 15, -15, -front - 400]), np.array([wide + 15, high + 15, -front])
+            for what, c in shapes + [(f"bay {b[0]}", outside[b[3]] @ b[1].T + b[2]) for b in bays if b[0] != n]:
+                t = (c - home) @ r
+                if (t.reshape(-1, 3).max(0) > lo).all() and (t.reshape(-1, 3).min(0) < hi).all():
+                    self.assertFalse(faults.crosses(t, lo, hi).any(), f"{what} is in the way out of bay {n}")
+            self.assertTrue(home[1] + hi[1] < wheel[0] or home[1] + lo[1] > wheel[1], f"the wheel is in the way out of bay {n}")
+            lanes.append((r, home + r @ np.array([0, high / 2, -front - 200]), np.array([wide, high / 2, 200])))
+        for i, (ra, a, ha) in enumerate(lanes):
+            for j, (rb, b, hb) in enumerate(lanes[:i]):
+                apart = any(abs((b - a) @ ax) > np.abs(ra.T @ ax) @ ha + np.abs(rb.T @ ax) @ hb for ax in (*ra.T, *rb.T))
+                self.assertTrue(apart, f"the ways out of bays {bays[i][0]} and {bays[j][0]} cross")
 
     def test_no_outside_plating_comes_into_a_room(self):
         """The station's hull is drawn round the rooms. A frame of it once lay across the flat's floor by the door."""
@@ -332,6 +368,27 @@ class Places(unittest.TestCase):
             for area, at, a, b in overlaps.find(place):
                 self.assertFalse(area > 0.5 and -30 < at[1] < 3, f"{place}: {area:.1f} m2 of {a} and {b} near {at.round(1).tolist()}")
 
+    def test_vantrys_hangars_have_open_sky_and_stand_clear(self):
+        """Ships go straight up out of them for 300 m: no bridge, house, wire or flying traffic over any, and nothing in its walls."""
+        d = load("vantry")
+        marks = {s["name"]: s for s in d["spawns"] if s["name"].startswith("pit")}
+        self.assertEqual(sorted(int(n.rsplit("_", 1)[1]) for n in marks), list(range(5, 23)))
+        wires = [np.array(g["path"]) for g in load("vantry_tram")["legs"]] + [np.array(q) for q in load("vantry_traffic")["paths"]]
+        air = np.vstack([w[:-1] + (w[1:] - w[:-1]) * t for w in wires for t in np.linspace(0, 1, 40)])
+        for name, s in marks.items():
+            wide, long = bays.HULL[name.split("_")[0]]
+            half = np.array([wide, 0, long]) / 2
+            at, a = np.array(s["at"]), np.radians(s["yaw"])
+            turn = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+            q = (air - at) @ turn
+            over = (np.abs(q[:, 0]) < half[0] + 15) & (np.abs(q[:, 2]) < half[2] + 15) & (q[:, 1] > 0)
+            self.assertFalse(over.any(), f"something flies over {name}")
+            for c in d["colliders"] + load("vantry_hall")["colliders"]:
+                r = rot(c["rot"])
+                e = np.abs(turn.T @ r) @ np.array(c["half"])
+                m = (np.array(c["at"]) - at) @ turn
+                if abs(m[0]) < half[0] + e[0] - 0.05 and abs(m[2]) < half[2] + e[2] - 0.05:
+                    self.assertLess(m[1] + e[1], 0.01, f"{name} has something solid in it or over it: {c}")
     def test_harrow_doorways_trip_nobody(self):
         """The plate across a doorway is at most 15 mm above the floors beside it."""
         from .kits.harrow import KIT
@@ -340,6 +397,65 @@ class Places(unittest.TestCase):
         for piece, half in (("hw_wall_door", 0.71), ("hw_wall_open", 1.51)):
             self.assertLessEqual(top(piece, "steel_dark", half) - floor, 0.015, piece)
 
+    def test_harrow_warning_lamps_are_round_and_stand_on_something(self):
+        """They were eight-sided balls hanging in the air above their posts."""
+        from .kits.harrow import beacon
+        m = Mesh()
+        beacon(m, (0, 0, 0), 1.0)
+        lens = m.parts["lamp_red"][0][0]
+        rim = lens[np.abs(np.hypot(lens[:, 0], lens[:, 2]) - 1) < 0.01]
+        self.assertGreaterEqual(len(np.unique(np.degrees(np.arctan2(rim[:, 2], rim[:, 0])).round() % 360)), 16)
+        foot = np.vstack([q[0] for q in m.parts["steel_dark"]])
+        self.assertLess(foot[:, 1].min(), lens[:, 1].min() - 1)
+        for site in ("breakers", "ice_rig", "pithead", "refinery", "relay_nineteen"):
+            with open(os.path.join(os.path.dirname(__file__), "sites", f"harrow_{site}.py")) as f:
+                self.assertNotIn('sphere("lamp_red"', f.read(), site)
+
+    def test_every_wall_of_harrows_warehouse_has_a_lamp_near(self):
+        lights = np.array([q["at"] for q in load("harrow_depot")["lights"] if q["range"] >= 14 and -22 < q["at"][2] < 10])
+        for x in (-31.5, 31.5):
+            for z in (-20.5, -6, 8):
+                self.assertLess(np.linalg.norm(lights - [x, 2.7, z], axis=1).min(), 11, (x, z))
+
+    def test_harrow_names_stand_clear_of_the_walls_ribs(self):
+        """Names on a ribbed wall lay behind its ribs, which cut letters in two."""
+        from .kits.harrow import KIT, name_board
+        m = Mesh()
+        name_board(m, "DEPOT 2", 0.4, (0, 0, 0))
+        front = max(q[0][:, 2].max() for piece in ("hw_wall", "hw_wall_door", "hw_wall_window") for q in KIT.pieces[piece].parts["yellow"])
+        self.assertGreater(min(q[0][:, 2].min() for q in m.parts["yellow"]), front)
+
+    def test_harrow_ceiling_braces_spring_from_walls(self):
+        """They hung in mid-air wherever a room was wider than one cell, and in front of the garage's doors."""
+        for site in ("breakers", "depot", "garage", "ice_rig", "pithead", "refinery", "relay_nineteen"):
+            near = {"hw_wall": set(), "hw_ceiling_braces": set()}
+            for i in load("harrow_" + site)["instances"]:
+                for k in near:
+                    if i["piece"].startswith(k):
+                        near[k] |= {(round(x[9], 1), round(x[10] - 4 * (k != "hw_wall"), 1), round(x[11], 1)) for x in i["xf"]}
+            self.assertTrue(near["hw_ceiling_braces"], site)
+            self.assertLessEqual(near["hw_ceiling_braces"], near["hw_wall"], site)
+
+    def test_the_way_into_the_mine_cage_is_clear(self):
+        """A brace of the headframe crossed it from the floor to above head height."""
+        from .kit.borrow import Model
+        tri = corners(Model("assets/places/harrow_pithead.glb"), "headframe").reshape(-1, 3, 3)
+        w = np.random.default_rng(1).dirichlet((1, 1, 1), 60)
+        q = np.einsum("kj,tjc->tkc", w, tri[(tri[:, :, 2].max(1) > 2.2) & (tri[:, :, 2].min(1) < 6)]).reshape(-1, 3)
+        inside = (np.abs(q[:, 0]) < 1.6) & (q[:, 1] > 0.1) & (q[:, 1] < 2.3) & (q[:, 2] > 2.2) & (q[:, 2] < 6)
+        self.assertFalse(inside.any(), q[inside][:3])
+
+    def test_scrap_heaps_lie_on_the_ground_and_stop_people(self):
+        """They were a hundred plain boxes, some in the air. A heap is low enough to have been tipped, and solid where it is high."""
+        from .kits.harrow import scrap_heap
+        m = Mesh()
+        scrap_heap(m, 4.5, 52, 42)
+        q = np.vstack([v[0] for vs in m.parts.values() for v in vs])
+        self.assertLess(abs(q[:, 1].min()), 0.2)
+        self.assertLess(q[:, 1].max(), 4)
+        self.assertGreater(len(m.col), 8)
+        self.assertGreater(len(m.parts), 5)
+
     def test_garage_doors_rise_into_their_housing(self):
         d = load("harrow_garage")
         boxes = [c for c in d["colliders"] if not c["point"] and c["at"][1] - c["half"][1] > 4.9 and c["half"][0] > 7]
@@ -347,6 +463,37 @@ class Places(unittest.TestCase):
         for q in (q for q in d["points"] if q["kind"] == "bay"):
             leaf = next(c for c in d["colliders"] if c["point"] == q["name"])
             self.assertLess(leaf["at"][1] + leaf["half"][1] + q["travel"][1], housing + 0.05, q["name"])
+
+    def test_windows_people_can_walk_up_to_are_not_flat_black(self):
+        """Dark windows were a nearly black square of plaster. Only the blocks seen from hundreds of metres off may have those."""
+        from .kits.canyon import house
+        m = Mesh()
+        house(m, np.random.default_rng(4), (0, 0, 0), 9, 9, 5)
+        self.assertIn("window_dark", m.parts)
+        black = [v for v in m.parts["plaster"] if len(v[0]) == 4 and np.ptp(v[0][:, 1]) > 1.2 and v[0][:, 1].max() < 15 and np.max(v[3]) < 0.04]
+        self.assertEqual(len(black), 0)
+
+    def test_houses_beside_the_pads_are_as_solid_as_they_look(self):
+        """One box stood for a whole row: people flew into the towers above it, and the gaps were shut."""
+        from .kits import canyon
+        for name in ("b", "c", "short"):
+            m = canyon.KIT.pieces[f"cy_block_{name}_near"]
+            walls = np.vstack([v[0] for k in ("plaster", "brick") for v in m.parts[k]])
+            lo, hi = (np.array([f([c[0][1] + s * c[1][1] for c in m.col]) for f, s in ((min, -1), (max, 1))]))
+            self.assertLess(walls[:, 1].max() - hi, 3.2, name)  # a hut for the stairs may stand on top
+            self.assertGreater(len(m.col), 12)
+
+    def test_cooling_boxes_hang_clear_of_the_next_house(self):
+        from .kits import vantry as V
+        from .vantry import street
+        hung = []
+        real = V.ac_box
+        with mock.patch.object(V, "ac_box", lambda m, at, r: (hung.append(1), real(m, at, r))[1]):
+            street.houses(mock.MagicMock())
+        self.assertGreater(len(hung), 10)  # some are left
+        walls = street._walls()
+        self.assertFalse(street._free(walls, np.array([51.0, 4.45, -5.0]), np.array([1.0, 0, 0])))  # in the next house
+        self.assertTrue(street._free(walls, np.array([47.5, 4.45, -2.6]), np.array([0, 0, 1.0])))  # over the street
 
     def test_four_pads_with_room_for_a_tern(self):
         import re

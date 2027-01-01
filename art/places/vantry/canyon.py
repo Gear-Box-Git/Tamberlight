@@ -8,6 +8,7 @@ import numpy as np
 from ..kit.mesh import I3, Mesh, align_y, catenary, ry, smooth_path
 from ..kit.place import OUT
 from ..kits.canyon import KIT, craft, tram_car
+from .bays import taken
 
 PROFILE = np.array([(0, -262), (80, -258), (140, -205), (150, -160), (195, -154), (207, -92), (250, -86), (262, -3), (330, 0),
                     (345, 62), (385, 68), (400, 130), (430, 135), (450, 172), (600, 185), (1500, 235)], float)
@@ -246,20 +247,23 @@ def city(p):
                 gap = 1.0 if near < 220 else 1.0 + 40 * max(0, g.random() - 0.45)
                 name, half = (low if d1 - d0 < 35 else deep)[g.integers(2 if d1 - d0 < 35 else 5)], 45
                 if side > 0 and t == 2:
-                    if -200 < z < 0:  # stop short of the street, then start again beyond it
-                        for zz, nm in ((-140, "cy_block_c"), (-73, "cy_block_short"), (112, "cy_block_short"), (160, "cy_block_b")):
-                            if zz == -140 or zz > -80:
-                                _block(p, nm + "_near", side, zz, d0 + 9, y)
+                    if -200 < z < 0:  # stop short of the ship hall, then start again beyond the street
+                        for zz, nm in ((-118, "cy_block_short"), (112, "cy_block_short"), (160, "cy_block_b")):
+                            _block(p, nm + "_near", side, zz, d0 + 9, y)
                         z = 190 + 20
                         continue
                 if in_gully(side, z + half, half):
                     if d1 - d0 >= 35 and not in_gully(side, z + 18, 18):  # room for a short one before the gully
-                        _block(p, "cy_block_short", side, z + 18, d0 + (9 if t == 2 else 2.5), y, 0.95 + 0.25 * g.random())
+                        tall = 0.95 + 0.25 * g.random()
+                        if not (t == 2 and taken(side, z + 18, 18)):
+                            _block(p, "cy_block_short", side, z + 18, d0 + (9 if t == 2 else 2.5), y, tall)
                         z += 26
                     z += 10
                     continue
                 if g.random() < (0.97 if near < 300 or abs(z) < 350 or in_gully(side, z + half, 200) else 0.85):
-                    _block(p, name, side, z + half, d0 + (9 if t == 2 else 2.5), y, 0.92 + 0.2 * g.random())
+                    tall = 0.92 + 0.2 * g.random()
+                    if not (t == 2 and taken(side, z + half, half)):
+                        _block(p, name, side, z + half, d0 + (9 if t == 2 else 2.5), y, tall)
                 z += 2 * half + gap
         for t, (d0, d1, h) in enumerate(FACES):
             rows_ = [(float(z), 1.0) for z in np.arange(-1430, 1431, 130) + (0 if t % 2 else 65)]
@@ -285,7 +289,7 @@ def city(p):
             z = -1000 + 150 * i + 20 * g.random()
             t = int(g.integers(0, 4))
             d1, y1 = TERRACES[t][1], ground(TERRACES[t][1])
-            if side > 0 and t == 2 and abs(z) < 70 or in_gully(side, z, 8):
+            if side > 0 and t == 2 and abs(z) < 70 or in_gully(side, z, 8) or t == 2 and taken(side, z, 8):
                 continue
             p.put("cy_cliff_stair", (float(centre(z)) + side * (d1 - 5), y1, z), yaw=facing(side, z), solid=False)
     for side, z, t in PADS:
@@ -310,7 +314,9 @@ def perches(p, side):
             if clear and not in_gully(side, z, 18):
                 f = 0.2 + (0.6 if t == 1 else 0.5) * g.random()
                 y = float(ground(d0)) + h * f
-                p.put("cy_perch_" + "abc"[g.integers(3)], (float(centre(z)) + side * (d0 + (d1 - d0) * f - 15), y, z), yaw=facing(side, z))
+                name = "cy_perch_" + "abc"[g.integers(3)]
+                if not (t == 2 and taken(side, z, 14)):
+                    p.put(name, (float(centre(z)) + side * (d0 + (d1 - d0) * f - 15), y, z), yaw=facing(side, z))
             z += (12 + 45 * g.random() ** 2 if t == 1 else (26 if near < 200 or g.random() < 0.35 else 60) + 50 * g.random())  # 83 m of bare rock needs most
 
 
@@ -329,6 +335,8 @@ def climb(p, side):
                             continue
                         y = float(ground(d0)) + h * f
                         name = "cy_perch_" + ("de"[g.integers(2)] if r < rows - 1 and g.random() < 0.5 else "abc"[g.integers(3)])
+                        if t == 2 and taken(side, z, 14):
+                            continue
                         p.put(name, (float(centre(z)) + side * (d0 + (d1 - d0) * f - 15), y, z), yaw=facing(side, z))
 
 
