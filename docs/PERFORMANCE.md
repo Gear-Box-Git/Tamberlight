@@ -86,6 +86,19 @@ Distance does not help: a lamp draws every detail level of a thing, near or far,
 
 lists what each lamp draws. `view_costs.gd` fails if any lamp draws its shadow while nothing moves.
 
+## When a reflection is taken again
+
+Godot draws all six sides of a reflection probe again whenever the probe has moved, one probe every few frames, and counts none of it
+in the draw calls it reports. A ship takes her probes with her, so aboard a moving ship every eighth frame drew every room again, at
+every level. Now:
+
+- Under way, and seen from outside, the probes see one plain box for each room (`STAND_IN_LAYER`, which no camera looks at). The real
+  rooms are caught once she has rested for a second.
+- The probes of a place that drifts past far off draw nothing until it rests (`Place._rest_reflections`).
+- A probe only sees lamps that are on its `cull_mask`, by their `layers`, not their `light_cull_mask`. Leave that out and every mirror is black.
+
+`client/look/lab/probe_costs.gd` shows how long frames take at rest and under way, which is the only way to see this.
+
 ## Lights far off
 
 Godot leaves panes smaller than about a pixel out of far buildings, so Vantry went dark at night a few hundred metres off.

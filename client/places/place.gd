@@ -20,6 +20,7 @@ const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as p
 const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
 const LAMP_SHADOWS: Array[int] = [0, 2, 4, 6]  ## How many of the place's shadow lamps cast one: those nearest the eye.
 const MORE_SHADOWS := 2  ## Extra lamps that cast shadows on Ultra,
+const FILL := 0.13
 const DRIFTING := 6  ## Frames of moving before a place's reflections wait for it to stop.
 const DRIFT_NEAR := 100.0
 const FLOOD := 25.0  ## An outdoor spotlight that reaches this far, in metres, lights a pad or a yard,
@@ -150,6 +151,8 @@ func _dress(file: String) -> void:
 				while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 					await get_tree().process_frame
 		out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
+		if n.name == &"footing":
+			PlaceMaterials.earth(n.mesh, file)
 		await _rest()
 	root.free()
 	_kits[file] = out
@@ -317,6 +320,8 @@ static func meshes(file: String) -> Dictionary:
 		var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
 		for n in root.find_children("*", "MeshInstance3D", true, false):
 			out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
+			if n.name == &"footing":
+				PlaceMaterials.earth(n.mesh, file)
 		root.free()
 		_kits[file] = out
 	return _kits[file]
@@ -540,6 +545,15 @@ func _light(l: Dictionary) -> void:
 		n.basis = Basis.looking_at(aim, Vector3.RIGHT if absf(aim.y) > 0.9 else Vector3.UP)
 
 
+## The even light of a room, as if from every wall. Some rooms were made with so little that whatever no lamp reaches was
+## black, so the darkest get the most added, and a well-lit one nothing. They keep their order.
+static func fill(color: Color, energy: float) -> float:
+	var bright := color.srgb_to_linear().get_luminance()
+	if bright <= 0.0:
+		return energy
+	return maxf(energy, (bright * energy * 0.5 + FILL) / bright)
+
+
 func _probe(p: Dictionary) -> void:
 	var n := ReflectionProbe.new()
 	n.position = _v(p.at)
@@ -553,7 +567,7 @@ func _probe(p: Dictionary) -> void:
 	n.max_distance = 400.0
 	n.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	n.ambient_color = Color(p.ambient as String)
-	n.ambient_color_energy = p.energy
+	n.ambient_color_energy = fill(Color(p.ambient as String), p.energy) if p.interior else float(p.energy)
 	n.set_meta("y", n.position.y)
 	add_child(n)
 	_reflections.append(n)

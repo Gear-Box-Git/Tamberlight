@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_glows()
 	_floods()
 	_drifting()
+	_fill()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -309,3 +310,14 @@ func _drifting() -> void:
 		p.run_to(0.0, p.to_global(Vector3(0, 900, 3000)))
 	check(drawn.call(), "at rest it has them again")
 	p.free()
+
+
+## No room is so dark that its corners are black, and light rooms stay as they were made.
+func _fill() -> void:
+	var grey := Color("#8A9096")
+	var bright := grey.srgb_to_linear().get_luminance()
+	check(Place.fill(grey, 0.2) * bright > 0.15, "a dark room gets some even light")
+	check(Place.fill(grey, 0.2) < Place.fill(grey, 0.4), "darker rooms stay darker")
+	check(is_equal_approx(Place.fill(grey, 2.0), 2.0), "a light room is left alone")
+	var footing: Mesh = Place.meshes("stack_halfway").footing
+	check(range(footing.get_surface_count()).any(func(i: int) -> bool: return footing.surface_get_material(i) == PlaceMaterials.bank(true)), "the earth round a footing is the moon's own ground")
