@@ -175,6 +175,25 @@ func test_the_map_on_the_wrist_asks_for_the_trips() -> void:
 	_done()
 
 
+func test_news_on_the_wrist() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	a.open_app("News")
+	check(_says(a, "not switched on"), "says so where there is none")
+	state.take({"news": {"open": true, "events": []}})
+	a.refresh()
+	check(_says(a, "Nothing out of the ordinary"), "a quiet day")
+	state.take({"news": UiDemo.news(), "time": 600.0})
+	a.refresh()
+	for words in ["Cold medicine for Vantry", "2.5 of 4 tonnes", "40 min left", "ended well", "ended badly"]:
+		check(_says(a, words), words)
+	var told := []
+	state.notice.connect(func(text: String, _tone: String) -> void: told.append(text))
+	link.on_event({"type": "Counted", "title": "Food for Vantry", "so_far": "3 of 4 tonnes"})
+	link.on_event({"type": "EventsBegun", "titles": ["Food for Vantry"]})
+	same(told.size(), 2, "both are told")
+	_done()
+
+
 func test_map_labels_never_overlap() -> void:
 	for scale in [0.8, 1.0, 1.5, 2.0]:
 		UiSettings.shared().set_value("text_scale", scale)
@@ -383,7 +402,8 @@ func test_no_page_says_that_it_does_not_know() -> void:
 	a.open_app("Crew")
 	check(_says(a, "Ari") and _says(a, "Hangar 3 at Corrin Ring"), "who else is playing")
 	a.state.take({"fight": {"kit": {}}, "social": {"open": true}})
-	check("Friends" in a.pages() and "Law" in a.pages() and "Gear" in a.pages(), "once they are on, they are there")
+	a.state.take({"news": {"open": true, "events": []}})
+	check("Friends" in a.pages() and "Law" in a.pages() and "Gear" in a.pages() and "News" in a.pages(), "once they are on, they are there")
 	_done()
 
 

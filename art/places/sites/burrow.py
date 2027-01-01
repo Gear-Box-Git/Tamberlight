@@ -106,13 +106,8 @@ def rock_mesh(shafts):
     P, N, T = right_way(P, N, T)
     k = 0.55 + 0.7 * B.fbm(P / 9.0, 3, 80)
     col = np.clip(k[:, None] * B.GREY * 1.05, 0, 1)
-    m = Mesh()
-    side = np.argmax(np.abs(N[T].sum(1)), 1)  # texture from the nearest of three sides
-    for s, uv in ((0, [2, 1]), (1, [0, 2]), (2, [0, 1])):
-        t = T[side == s]
-        use, inv = np.unique(t, return_inverse=True)
-        m.add(B.STONE, P[use], N[use], P[use][:, uv] / 5, inv.reshape(-1, 3), col[use])
-    return m
+    use, inv = np.unique(T, return_inverse=True)
+    return Mesh().add("hill_stone", P[use], N[use], np.zeros((len(use), 2)), inv.reshape(-1, 3), col[use])
 
 
 def rock_solids(p, shafts, h=8.0):
@@ -434,7 +429,7 @@ def tunnels(p):
         for z0, z1 in ((40.6, 45.2), (54.8, 61.2), (70.8, 80.6)):
             e = 0.16
             bend = lambda z, k: [(x - 0.75, y, z), (x - e, y, z)] + [(x - e + e * math.sin(a), y, z + k * e * (1 - math.cos(a))) for a in np.linspace(0.2, math.pi / 2, 7)]
-            m.tube(mat, bend(z0, 1) + bend(z1, -1)[::-1], r, 18, caps=False)
+            m.tube(mat, bend(z0, 1) + bend(z1, -1)[::-1], r, 18)
             for z in (z0, z1):  # a collar of mortar where it goes into the rock
                 m.rod("concrete", (x - e - 0.4, y, z), (x - e + 0.01, y, z), r + 0.028, seg=22, caps=True)
             for z in np.arange(z0 + 0.7, z1 - 0.3, 1.8):  # saddle clamps on brackets

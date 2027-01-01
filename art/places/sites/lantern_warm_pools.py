@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
@@ -46,8 +47,9 @@ def legs(m, at, r, k):
 def build():
     p = Place("lantern_warm_pools", [GARDEN, ld.KIT, STATION])
     m = Mesh()
-    ld.footing(m, 25, mat="paint_white", color="#F2F6FA")
-    ld.disc(m, "paint_white", 18, 24, -0.012, 4.0, "#F2F6FA", True, (0, 0, PAD_Z))
+    ld.footing(m, 25, mat="blown_snow", color=ld.SNOW)
+    ld.drift(m, [(25, 0), (18, PAD_Z)], 32, 0, **drift.lie(p, drift.ICE))
+    ld.disc(m, "blown_snow", 18, 24, -0.012, 4.0, ld.SNOW, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     # pool dome
     POOL = 3.3
@@ -185,8 +187,8 @@ def build():
     k.box("steel_dark", (3.9, 0.3, PORCH - 0.05), (0, -0.152, 0), bevel=0).collide((3.9, 0.3, PORCH), (0, -0.15, 0))
     k.box("grating", (3.4, 0.022, PORCH - 0.09), (0, 0.004, 0), bevel=0)
     m.merge(k, (0, F, z0 + PORCH / 2))
-    ld.swing(p, "door_outer", (0, F, z0 + PORCH + 0.088), 0, 1.4)
-    ld.ring_door(p, "door_inner", RP - 0.45, N, 0, F)
+    ld.swing(p, "door_outer", (0, F, z0 + PORCH + 0.13), 0, 1.4)
+    ld.ring_door(p, "door_inner", RP, N, 0, F, inside=True)
     zs = z0 + PORCH
     m.box("steel_dark", (6.4, 0.3, 1.5), (0.9, F - 0.15, zs + 0.75), bevel=0, solid=True)
     ld.stair(m, F, 2.7, 2.4, (0, 0, zs + 4.2), 0, mat="grating", under="steel_dark")

@@ -4,6 +4,7 @@ Origin on the lawn, ground at y=0. Reception and the pad are towards +Z. Four wa
 """
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
@@ -26,8 +27,9 @@ def build():
     p = Place("lantern_quiet_lawn", [GARDEN, ld.KIT, STATION])
     m = Mesh()
     ld.footing(m, 27.5)
+    ld.drift(m, [(27.5, 0), (18, PAD_Z)], 33, **drift.lie(p, drift.SAND))
     ld.pad(m, 17, "1", (0, 0.0, PAD_Z), 180, solid=False)
-    ld.disc(m, "concrete", 18, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
+    ld.disc(m, "grown_floor", 18, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
     ld.ring_wall(m, R, N, H, doors=(0, 6, *WARDS))
     ld.dome(m, R + 0.1, 7.5, H + 0.2)
     ld.disc(m, "terrazzo", R, N, 0.03, 0.05, solid=False)
@@ -83,7 +85,7 @@ def build():
     t.box("terrazzo", (8.0, 0.03, RECEPTION_L), (0, 0.015, 0), bevel=0, skip="-y")
     m.merge(t, (0, 0, z0))
     ld.swing(p, "door_reception", (0, 0, OUT + RECEPTION_L + 0.088), 0, 1.4)
-    ld.ring_door(p, "door_lawn", R - 0.45, N, 0)
+    ld.ring_door(p, "door_lawn", R, N, 0, inside=True)
     e = Mesh()       # desk: boarded front and a high top for visitors, a working top and drawers behind
     e.box("timber_dark", (2.5, 0.08, 0.56), (0, 0.04, -0.02), bevel=0)
     for k in range(13):
@@ -146,7 +148,7 @@ def build():
             p.put("lg_lamp_post", (2.3 * s, 0, z))
     path_light(p, (0, 0, 24.9), 3.4, 10)
     p.own_mesh("building", m)
-    s = ld.gravel(Mesh(), 90, 160, 5, "#A8714F", lambda x, z: np.hypot(x, z) > 29 and np.hypot(x, z - PAD_Z) > 20)
+    s = ld.gravel(Mesh(), 66, 160, 5, "#C08E68", lambda x, z: abs(x) < 27 and -27 < z < 60 and np.hypot(x, z) > 29 and np.hypot(x, z - PAD_Z) > 20)
     p.own_mesh("stones", s, solid=False)
     ld.stand_in(p, "#C08A66", 3)
     p.probe((0, 3.4, 0), (25, 7.5, 25), "#B9C0AC", 0.8)
