@@ -191,8 +191,16 @@ def shell(m, g, x0, x1, z0, z1, y0=0.0, y1=4.4, holes=(), base=1.2, top=0.5, sid
         q = lambda a, b, lo, hi: side_quad(sd, x0, x1, z0, z1, y0, y1, base, top, a, b, lo / (y1 - y0), hi / (y1 - y0))
         cuts = sorted((along(sd, at, x0, x1, z0, z1), hw, lo, hi) for s, at, hw, lo, hi in holes if s == sd)
         left = None
-        for c, hw, lo, hi in cuts:
+
+        def lined(a, b, lo, hi):
+            """The plates have no backs, and through a window beside them somebody sees that: this is the back."""
+            pt = q(a, b, lo, hi)
+            m.sheet("steel_dark", lambda u, v: (pt[1] * (1 - u) + pt[0] * u) * (1 - v) + (pt[2] * (1 - u) + pt[3] * u) * v - OUT[sd][0] * 0.015, 1, 1, both=False, color=0.7)
+        for i, (c, hw, lo, hi) in enumerate(cuts):
             armour(m, q(left, c - hw, 0, y1 - y0), g, solid=solid, **k)
+            if lo > 0.05:
+                lined(left, c - hw, lo, hi)
+                lined(c + hw, cuts[i + 1][0] - cuts[i + 1][1] if i + 1 < len(cuts) else None, lo, hi)
             if lo > 0.05:
                 armour(m, q(c - hw, c + hw, 0, lo), g, solid=solid, **k)
             armour(m, q(c - hw, c + hw, hi, y1 - y0), g, solid=solid, **k)

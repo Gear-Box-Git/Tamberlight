@@ -507,6 +507,9 @@ def ob_ceiling_run(m):
                 m.rod("steel_satin", (s * x, H - 0.05, z), (s * x, H - 0.225, z), 0.007, seg=8, caps=True)
         for s in (-1, 1):
             m.rod("steel_dark", (s * 1.12, H, z), (s * 1.12, H - 0.42, z), 0.012, seg=10)
+    for z in (-1.985, 1.985):  # the plates they go through, into the wall or the next length
+        for s in (-1, 1):
+            bx(m, "mid", (0.78, 0.2, 0.026), (s * 0.69, H - 0.135, z), bevel=0.004)
     for s in (-1, 1):  # hand rails, turned up into the ceiling at both ends
         x = s * 1.12
         bend = [(H - 0.32 - 0.1 * math.sin(a), 1.95 - 0.1 * (1 - math.cos(a))) for a in np.linspace(0, math.pi / 2, 6)]

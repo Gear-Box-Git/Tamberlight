@@ -249,6 +249,16 @@ class Edges(unittest.TestCase):
             reach = np.interp(edge[:, 1], *(lambda q: (q[:, 1], abs(q[:, 0])))(hole[np.argsort(hole[:, 1])]))
             self.assertGreater((abs(edge[:, 0]) - reach).min(), 0.14)
 
+    def test_outer_walls_have_a_back_beside_a_window(self):
+        for at, sides in ((0, 2), (None, 0)):  # a window, and a doorway that nobody sees past
+            m, back = Mesh(), []
+            with mock.patch.object(Mesh, "sheet", lambda self, mat, fn, *a, **k: back.append(fn)), mock.patch.object(common, "armour"), mock.patch.object(common, "bxrim"):
+                common.shell(m, None, -6, 6, -10, 2, holes=[("n", 0, 4.0, 1.3, 3.1) if at is not None else ("n", 0, *common.DOOR_HOLE)], sides="n")
+            self.assertEqual(len(back), sides)
+            for fn in back:
+                n = np.cross(np.subtract(fn(1, 0), fn(0, 0)), np.subtract(fn(0, 1), fn(0, 0)))
+                self.assertGreater(n[2], 0)  # the room is on the +Z side of its north wall
+
     def test_an_airlock_door_stops_short_of_the_side_wall(self):
         p = mock.Mock()
         with mock.patch.object(ground, "room"), mock.patch.object(ground, "fit_out"):
