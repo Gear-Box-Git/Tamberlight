@@ -64,6 +64,7 @@ impl Fight {
                 told["value"]["place"] = place(view, *at);
                 self.tossed.insert(*id, Tossed { kind: kind.clone(), frame: at.frame, was: at.pos, fly });
             }
+            FightEvent::Stung { from, .. } => told["value"]["place"] = place(view, *from),
             FightEvent::Went { id, at, .. } => {
                 self.tossed.remove(id);
                 told["value"]["place"] = place(view, *at);
@@ -94,17 +95,21 @@ impl Fight {
     pub fn gun(&self, id: &str, parts: &[String]) -> VarDictionary {
         let Some(g) = self.cat.gun(id) else { return VarDictionary::new() };
         let Ok(s) = fit(&self.cat, g, parts, 0) else { return VarDictionary::new() };
+        let feel = g.kind.feel();
         let modes: Vec<_> = g.modes.iter().map(|m| mode(*m)).collect();
         to_dict(&json!({
             "name": g.name, "maker": g.maker.name(), "kind": format!("{:?}", g.kind), "gap": 60.0 / g.rpm.max(1.0),
             "modes": modes, "kick": s.kick, "aim_s": s.aim_s, "zoom": s.zoom, "flash": s.flash, "energy": format!("{:?}", g.ammo.energy()), "noise": s.noise_m, "speed": g.speed,
+            "raise_s": s.raise_s, "loose": feel.loose, "back": feel.back, "settle_s": feel.settle_s, "shove": feel.shove, "lag_s": feel.lag_s,
+            "burst": g.modes.iter().find_map(|m| if let FireMode::Burst(n) = m { Some(*n) } else { None }).unwrap_or(0),
+            "feed": format!("{:?}", g.feed), "ammo": format!("{:?}", g.ammo), "reload": s.reload, "pellets": g.pellets,
             "slots": g.slots.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(),
         }))
     }
 }
 
 /// Words for the lever on the side of a gun.
-fn mode(m: FireMode) -> &'static str {
+pub fn mode(m: FireMode) -> &'static str {
     match m {
         FireMode::Single => "Single",
         FireMode::Burst(_) => "Burst",

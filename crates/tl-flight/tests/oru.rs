@@ -160,3 +160,32 @@ fn from_where_the_wick_lets_go_to_the_pad() {
         assert!(f.seconds < limit && miss < 4.0 && f.ship.hull > 0.999);
     }
 }
+
+/// A Tern that came to a stop above its pad with a twentieth of a tank used to leave it for a glide.
+#[test]
+fn the_last_of_the_tank_goes_into_landing_when_over_the_pad() {
+    let (world, spec) = (World::tamber(), ShipSpec::tern());
+    let pad = vantry(&world);
+    for (up, fuel) in [(1_400.0, 1_200.0), (1_000.0, 1_200.0), (94_000.0, 6_000.0)] {
+        let mut s = start(&pad, &spec, 0.6, 5.0, up - 190.0, 0.0);
+        s.fuel = fuel;
+        let f = fly(&world, s, &spec, 0, 1500.0);
+        let miss = f.ship.pose.pos.distance(pad.pos);
+        println!("from {up} m with {fuel} kg: {:.0} s, miss {miss:.1}, fuel {:.0}, hull {:.2}", f.seconds, f.ship.fuel, f.ship.hull);
+        assert!(miss < 4.0 && f.ship.hull > 0.999);
+    }
+}
+
+/// Issue #113: three quarters of a tank went between the end of a burn and the pad.
+#[test]
+fn landing_from_above_the_pad_leaves_most_of_the_tank() {
+    let (world, spec) = (World::tamber(), ShipSpec::tern());
+    let pad = vantry(&world);
+    let used = |up: f64| {
+        let f = fly(&world, start(&pad, &spec, 0.6, 0.0, up - 190.0, 0.0), &spec, 0, 1500.0);
+        (spec.fuel_capacity - f.ship.fuel) / spec.fuel_capacity
+    };
+    let (all, last) = (used(92_000.0), used(1_400.0));
+    println!("from space {all:.3} of a tank, from 1400 m {last:.3}");
+    assert!(all < 0.27 && last < 0.07);
+}

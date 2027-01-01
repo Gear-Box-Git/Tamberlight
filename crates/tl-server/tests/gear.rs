@@ -410,3 +410,81 @@ fn a_part_they_made_goes_into_a_build_for_nothing_and_only_once() {
     fight(&mut g, ANN, build(new(), gun + part)).unwrap();
     check(&g);
 }
+
+fn range(g: &mut G, who: AccountId, target: EntityId, gun: Option<&str>) -> Result<(), Refusal> {
+    let gun = gun.map(|id| Lent { id: id.into(), parts: Vec::new(), seed: 7, quality: 500 });
+    fight(g, who, FightAction::Range { target, point: "term_guns".into(), gun })
+}
+/// Where they are once what was asked has been done.
+fn stood(g: &mut G, who: AccountId) -> tl_core::Pose {
+    g.step(|_, _| Control::None);
+    g.fighting().unwrap().fighter(who).unwrap().foot.pose()
+}
+fn lane(events: &[GameEvent]) -> Option<Option<u8>> {
+    events.iter().rev().find_map(|e| if let GameEvent::Fight(FightEvent::Range { lane }) = e { Some(*lane) } else { None })
+}
+
+#[test]
+fn a_gun_tried_at_the_range_is_only_lent_and_hurts_nobody() {
+    let (mut g, at) = open(&made());
+    take(&mut g, ANN, GUN).unwrap();
+    let before = stood(&mut g, ANN);
+    let own = g.fighting().unwrap().fighter(ANN).unwrap().saved().kit;
+    assert!(!own.guns.is_empty());
+    g.take_out();
+    assert_eq!(fight(&mut g, ANN, FightAction::LeaveRange), Err(Refusal::TooFar));
+    assert_eq!(range(&mut g, ANN, at, Some("no_such_gun")), Err(Refusal::Invalid));
+    range(&mut g, ANN, at, Some("kettle_lever")).unwrap();
+    assert_eq!(lane(&events(&mut g, ANN)), Some(Some(0)));
+    range(&mut g, BOB, at, None).unwrap();
+    assert_eq!(lane(&events(&mut g, BOB)), Some(Some(1)));
+
+    let b = scene().iter().find(|b| b.name == "firing_range").unwrap();
+    let stand = b.out(b.place.spawn("lane_1").unwrap().at, DQuat::IDENTITY);
+    assert!(stood(&mut g, ANN).pos.distance(stand.pos) < 0.1);
+    assert_eq!(kit(&g, ANN).guns.len(), 1);
+    assert!(kit(&g, ANN).guns[0].loaded() > 0);
+    assert_eq!(g.fighting().unwrap().fighter(ANN).unwrap().saved().kit, own, "what is theirs is kept aside");
+    // Nothing of theirs can be changed by way of the lent one.
+    assert_eq!(fight(&mut g, ANN, FightAction::Store { gun: 0 }), Err(Refusal::NotAllowed));
+    g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), tl_core::person::Limb::Chest, 60.0));
+    assert!(!g.fighting().unwrap().body_of(BOB).unwrap().bleeding().contains(&true));
+
+    // Another gun in the same lane, then their own guns, as copies.
+    range(&mut g, ANN, at, Some("ostrell_p9")).unwrap();
+    assert_eq!(lane(&events(&mut g, ANN)), Some(Some(0)));
+    range(&mut g, ANN, at, None).unwrap();
+    assert_eq!(kit(&g, ANN).guns.len(), own.guns.len());
+
+    fight(&mut g, ANN, FightAction::LeaveRange).unwrap();
+    assert_eq!(lane(&events(&mut g, ANN)), Some(None));
+    assert_eq!(*kit(&g, ANN), own);
+    assert!(stood(&mut g, ANN).pos.distance(before.pos) < 0.1);
+}
+
+#[test]
+fn whoever_is_at_the_range_when_the_server_stops_can_still_walk_out() {
+    let (mut g, _) = open(&made());
+    let b = scene().iter().find(|b| b.name == "firing_range").unwrap();
+    // At a lane with no gun of the house: they may ask for one there.
+    g.move_person(ANN, b.out(b.place.point("term_lane_2").unwrap().at, DQuat::IDENTITY));
+    g.step(|_, _| Control::None);
+    let target = g.building_named("firing_range").unwrap();
+    fight(&mut g, ANN, FightAction::Range { target, point: "term_lane_2".into(), gun: None }).unwrap();
+    assert!(g.fighting().unwrap().fighter(ANN).unwrap().loan.is_some());
+    fight(&mut g, ANN, FightAction::LeaveRange).unwrap();
+    assert!(stood(&mut g, ANN).pos.distance(b.pose.pos) > 30.0, "out in the street");
+
+    g.move_person(ANN, b.out(b.place.point("way_shop").unwrap().at, DQuat::IDENTITY));
+    g.step(|_, _| Control::None);
+    fight(&mut g, ANN, FightAction::LeaveRange).unwrap();
+    let town = scene().iter().find(|b| b.name == "vantry").unwrap();
+    let door = town.out(town.place.point("way_range").unwrap().at, DQuat::IDENTITY);
+    assert!(stood(&mut g, ANN).pos.distance(door.pos) < 0.1, "outside the gunsmith's door to the range");
+
+    // And from there back in, by that same door.
+    let target = g.building_named("vantry").unwrap();
+    fight(&mut g, ANN, FightAction::Range { target, point: "way_range".into(), gun: None }).unwrap();
+    let lane = b.out(b.place.spawn("lane_1").unwrap().at, DQuat::IDENTITY);
+    assert!(stood(&mut g, ANN).pos.distance(lane.pos) < 0.1);
+}

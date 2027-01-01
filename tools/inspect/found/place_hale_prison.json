@@ -1,0 +1,4 @@
+[
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hp_scale#0/paint_white", "other": "hp_scale#0/yellow", "at": [5.0, 2.01, -3.2], "area": 0.014},
+{"check": "trips", "what": "lip across the floor", "part": "own:track/timber_dark", "at": [-12.81, 0.05, 1.61], "high": 0.05, "run": 0.3, "times": 48}
+]

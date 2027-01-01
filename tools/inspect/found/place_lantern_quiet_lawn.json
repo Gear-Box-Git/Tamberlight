@@ -18,5 +18,9 @@
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "ld_hammock#0/timber", "at": [-7.01, 1.7, -1.2], "thick": 0.1, "long": 1.73, "points": [-0.04, 1.0, 0.06], "free": 3.0, "times": 2},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel_bright", "at": [-15.37, 3.4, 10.26], "thick": 0.06, "long": 1.38, "points": [0.42, 0.8, 0.42], "free": 0.35, "times": 2},
 {"check": "moves", "what": "door goes through it", "part": "own:building/steel", "at": [3.72, 2.09, 11.89], "mover": "own:door_lawn", "deep": 0.51, "open": [1.0, 1.0, 1.0], "size": [5.6, 0.05, 3.28]},
-{"check": "moves", "what": "door goes through it", "part": "own:building/white", "at": [-3.29, 2.6, -12.29], "mover": "own:door_herbs", "deep": 0.13, "open": [0.92, 1.0, 1.0], "size": [0.25, 3.2, 0.39]}
+{"check": "moves", "what": "door goes through it", "part": "own:building/white", "at": [-3.29, 2.6, -12.29], "mover": "own:door_herbs", "deep": 0.13, "open": [0.92, 1.0, 1.0], "size": [0.25, 3.2, 0.39]},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/tile_white", "at": [-10.59, 0.03, -6.14], "high": 0.03, "run": 1.8, "times": 3},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/terrazzo", "at": [-10.32, 0.03, -6.14], "high": 0.03, "run": 1.8, "times": 6},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/pad_slab", "at": [15.48, 0.02, 36.06], "high": 0.032, "run": 5.0, "times": 2},
+{"check": "gaps", "what": "slit to the outside", "part": "room at 1.23 to 1.72 high", "at": [18.81, 1.5, 7.18], "wide": 0.095, "times": 8}
 ]

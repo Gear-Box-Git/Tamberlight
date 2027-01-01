@@ -9,7 +9,7 @@ use std::{
     },
 };
 use tl_server::{
-    game::Start,
+    game::{Start, HISTORY_DAYS},
     host::{Host, HostOptions},
     preview::Preview,
     save::Kind,
@@ -24,6 +24,8 @@ Tamberlight server
   --players N     most players at once (default 4)
   --shards N      copies of the star system to run, each for that many players (default 1).
                   Copies made earlier are always run, because people's ships are in them
+  --history-days N  days that every trade is kept in detail (default 30). Older ones become daily
+                  totals for each player, which keeps the save small. 0 keeps everything
   --start WHERE   where new players begin: flat (default), seat, the pilot's, or vantry:EAST,SOUTH,
                   metres from the middle of that town, to try things there
   --preview NAME  switch on an unfinished feature; may be given more than once
@@ -46,6 +48,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
     let (mut start, mut previews) = (Start::default(), BTreeSet::new());
     let mut kind = Kind::default();
     let mut shards = 1;
+    let mut history_days = Some(HISTORY_DAYS);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(format!("{flag} needs a value"));
         let number = |v: String| v.parse::<u16>().map_err(|_| format!("{v} is not a number from 0 to 65535"));
@@ -55,6 +58,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
             "--bind" => bind = value()?.parse().map_err(|_| "--bind needs an IP address".to_string())?,
             "--players" => players = Some(usize::from(number(value()?)?).max(1)),
             "--shards" => shards = usize::from(number(value()?)?).max(1),
+            "--history-days" => history_days = Some(u32::from(number(value()?)?)).filter(|n| *n > 0),
             "--start" => {
                 start = match value()?.as_str() {
                     "flat" => Start::Flat,
@@ -90,7 +94,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
         let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("data")));
         beside.filter(|p| p.is_dir()).unwrap_or_else(|| "data".into())
     });
-    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, shards, start, previews, kind }, with_parent }))
+    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, shards, start, previews, kind, history_days }, with_parent }))
 }
 
 /// The address this computer has on its network. Nothing is sent to find it.
