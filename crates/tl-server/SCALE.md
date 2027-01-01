@@ -123,6 +123,7 @@ Whoever comes back is put with their group, then friends, company and past conta
 Still missing:
 
 - One program can only fill one machine. Copies on several machines would need the client to be sent from one address to another.
+- The game does not mark goods as stolen yet, so `held` can only keep a thief who was fighting or was reported. `tl-match` is ready for it (`Why::StolenCargo`).
 - A player who has a base cannot move at all, so their friends have to come to them.
 
 Single player has one copy and uses none of this.
