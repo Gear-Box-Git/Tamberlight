@@ -357,9 +357,16 @@ impl Around<'_> {
     }
 
     /// How much of its usual air a spot in a ship has, 0 to 1.
-    pub(crate) fn cabin_air(&self, ship: EntityId, at: DVec3) -> f64 {
+    pub fn cabin_air(&self, ship: EntityId, at: DVec3) -> f64 {
         let ship = self.ship(ship).and_then(|s| s.air.zip(cabin(s.model)));
         ship.map_or(1.0, |(air, c)| air.pressure(c, at))
+    }
+
+    /// Whether somebody stands in smoke too thick to breathe.
+    pub fn in_smoke(&self, s: &FootState) -> bool {
+        let FrameId::Interior(id) = s.frame else { return false };
+        let ship = self.ship(id).and_then(|s| s.air.zip(cabin(s.model)));
+        ship.is_some_and(|(air, c)| air.choking(c, s.pos + s.up()))
     }
 
     /// Where a ship is and how it moves, in another frame.

@@ -11,6 +11,9 @@ pub struct SystemsSpec {
     pub name: String,
     /// Half length, height and width.
     pub half: DVec3,
+    /// Middle and half size of the box round the right-hand flap. None without flaps.
+    #[serde(default)]
+    pub flaps: Option<(DVec3, DVec3)>,
     /// Damage the hull takes before the ship is dead in space.
     pub hull: f64,
     /// Further damage the dead ship takes before it blows up.
@@ -103,6 +106,13 @@ pub struct Bay {
     /// Nothing bigger fits.
     pub size: u8,
     pub fitted: Part,
+    /// How far from it somebody may stand to work on it, metres along the deck.
+    #[serde(default = "arm")]
+    pub reach: f64,
+}
+
+fn arm() -> f64 {
+    1.6
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

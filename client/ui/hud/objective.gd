@@ -22,9 +22,10 @@ static func make(c: UiControls = null) -> UiObjective:
 
 
 func show_state(s: UiState) -> void:
-	visible = s.connected or str(s.objective.get("title", "")) != ""
+	# Before the first job is chosen, choosing it is the only thing to do.
+	var now: Dictionary = s.objective.duplicate() if s.begin.is_empty() else {"title": "Choose your first job", "hint": "Open the job board to see the choices."}
+	visible = s.connected or str(now.get("title", "")) != ""
 	# The clock runs on without lighting the step up again.
-	var now := s.objective.duplicate()
 	var time := str(now["time"]) if now.get("time") else ""
 	now.erase("time")
 	now.get_or_add("title", "")
@@ -32,7 +33,7 @@ func show_state(s: UiState) -> void:
 		_tell_time(time)
 		return
 	# A new mission, or the next step of one, lights up for a moment.
-	_flash = FLASH_S if _seen["title"] != null and s.context != "menu" and str(s.objective.get("title", "")) != "" else 0.0
+	_flash = FLASH_S if _seen["title"] != null and s.context != "menu" and str(now["title"]) != "" else 0.0
 	_seen = now.duplicate(true)
 	_build()
 	_tell_time(time)

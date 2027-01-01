@@ -381,8 +381,58 @@ func _drifting() -> void:
 	p.free()
 
 
+## Walls and floors show wear on High and Ultra. It lies still in the world, so nothing that moves may have it.
+func _wear() -> void:
+	var p := Place.new()
+	p.place = "corrin_hangar"
+	root.add_child(p)
+	var worn := func(n: MeshInstance3D) -> bool:
+		return range(n.mesh.get_surface_count()).any(func(i: int) -> bool: return n.get_active_material(i) is StandardMaterial3D and n.get_active_material(i).detail_enabled)
+	var own: Array = p.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.mesh and p.data.has("how") and Place.meshes(p.place).has(String(n.name)))
+	p.set_quality(2, 2, 2)
+	check(own.any(func(n: Node) -> bool: return worn.call(n) and not p._is_mover(n.name)), "walls show wear on High")
+	check(own.all(func(n: Node) -> bool: return not p._is_mover(n.name) or not worn.call(n)), "no wear slides over a door")
+	p.set_quality(1, 1, 1)
+	check(not own.any(worn), "no wear on Medium")
+	p.set_quality(2, 2, 2)
+	check(own.any(worn), "wear comes back")
+	p.free()
+
+
+## The car of Ostrell's tall lift was black between its floors.
+func _lift_cars() -> void:
+	var sod: Mesh = Place.meshes("lantern")["lg_lawn"]
+	var grass := range(sod.get_surface_count()).map(func(i: int) -> String: return sod.surface_get_material(i).resource_name)
+	check("turf" in grass, "a lawn has grass under its blades: %s" % [grass])
+	var p := Place.new()
+	p.place = "ostrell_bastion"
+	root.add_child(p)
+	var lamp: OmniLight3D = p.get_node_or_null("lift_command/CarLamp")
+	check(lamp != null, "a lift car has a lamp")
+	var low := lamp.global_position.y
+	p.set_point("lift_command", 0.5, 0.0)
+	check(lamp.global_position.y > low + 20.0, "which rides with it: from %.1f to %.1f m" % [low, lamp.global_position.y])
+	check(p.get_node_or_null("door_lift_low/CarLamp") == null, "and its doors have none")
+	p.free()
+
+
 ## No room is so dark that its corners are black, and light rooms stay as they were made.
+## Rooms nobody had marked as rooms were lit by the sky through their walls, or black.
+func _unlit_rooms() -> void:
+	for row: Array in [["burrow_old_four", "bed_1", true], ["hale_prison", "cook_1", true], ["harrow_garage", "bay_1", true],
+			["harrow_pithead", "bed_1", true], ["odd_lot", "seat_lookout", true], ["burrow_old_four", "term_fuel", false],
+			["second_crop", "job_tend_1", false]]:
+		var data := Place._read(row[0])
+		var spot: Dictionary = data.points.filter(func(p: Dictionary) -> bool: return p.name == row[1])[0]
+		var at := Place._v(spot.at) + Vector3.UP * UnlitRooms.EYE
+		var lit: bool = data.probes.any(func(p: Dictionary) -> bool: return p.interior and AABB(Place._v(p.at) - Place._v(p.size) * 0.5, Place._v(p.size)).grow(0.4).has_point(at))
+		check(lit == row[2], "%s of %s %s the even light of a room" % [row[1], row[0], "has no" if row[2] else "has"])
+
+
 func _fill() -> void:
+	_wear()
+	_lift_cars()
+	_unlit_rooms()
 	var grey := Color("#8A9096")
 	var bright := grey.srgb_to_linear().get_luminance()
 	check(Place.fill(grey, 0.2) * bright > 0.15, "a dark room gets some even light")

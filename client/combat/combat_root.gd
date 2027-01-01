@@ -13,6 +13,9 @@ var entities: Node3D
 var sparks := CombatSparks.new()
 var fires := CombatFires.new()
 var clamps := CombatClamps.new()
+var wounds := CombatWounds.new()
+## When work on the hull within reach was last seen to go on, in `Time.get_ticks_msec`. CabinSound asks.
+var worked_outside := -1000000
 ## Missile id to the time since its last puff of trail.
 var missiles: Dictionary[int, float] = {}
 ## The combat part of what the game says about us. Empty while there is none.
@@ -36,6 +39,7 @@ func _init(root: UiRoot, all: Node3D) -> void:
 	add_child(sparks)
 	add_child(fires)
 	add_child(clamps)
+	add_child(wounds)
 	clamps.root = self
 	_edge.shader = preload("res://combat/shaders/edge.gdshader")
 
@@ -68,6 +72,7 @@ func _process(dt: float) -> void:
 	state = ui.state.combat if ui.state.connected else {}
 	_origin = Game.true_place(Vector3.ZERO)
 	clamps.step(dt) # also for people outside, who have no reports
+	_put_scars()
 	if state.is_empty():
 		return
 	for id: int in entities.ships.keys() + missiles.keys():
@@ -79,7 +84,6 @@ func _process(dt: float) -> void:
 		_trail(id, dt)
 	_turn_turrets()
 	_show_up()
-	_put_scars()
 	_wrecks(dt)
 	_rooms(dt)
 	_alarm(dt)
@@ -261,7 +265,7 @@ func _put_scars() -> void:
 		var scars: CombatScars = model.get_node_or_null("Scars")
 		var first := scars == null
 		if first:
-			if _looks[id]["marks"].is_empty():
+			if _looks[id]["marks"].is_empty() and _looks[id].get("bare", []).is_empty():
 				continue
 			scars = CombatScars.new()
 			scars.name = "Scars"
@@ -310,28 +314,41 @@ func _rooms(dt: float) -> void:
 	var model: ShipModel = entities.ships.get(state["ship"])
 	if model == null or not model.is_aboard():
 		fires.put_out()
+		wounds.show_state({}, null, [])
 		return
+	wounds.show_state(state, model, _looks.get(state["ship"], {}).get("marks", []))
 	fires.show_rooms(state["rooms"], model.global_transform)
 	var drift: Vector3 = _vel.get(state["ship"], Vector3.ZERO)
 	var up := model.global_basis.y
-	for r: Dictionary in state["rooms"]:
+	for i in state["rooms"].size():
+		var r: Dictionary = state["rooms"][i]
 		var half: Vector3 = r["half"]
 		var some := func(low: float, high: float) -> Vector3: return model.global_transform * (r["at"] + half * Vector3(randf_range(-0.8, 0.8), randf_range(low, high), randf_range(-0.8, 0.8)))
 		var fire: float = r["fire"]
 		if fire > 0.02:
-			for i in _count(fire * 8.0 * dt):
+			for n in _count(fire * 8.0 * dt):
 				sparks.burst(some.call(-0.9, -0.3), drift + up * 1.2, 1, 1.6, 1.0, CombatSparks.YELLOW, up)
 		var smoke: float = r["smoke"]
 		if smoke > 0.03:
-			for i in _count(smoke * 20.0 * dt):
+			for n in _count(smoke * 20.0 * dt):
 				sparks.smoke(some.call(-0.1, 0.6), drift + up * 0.05, randf_range(2.5, 4.5), 0.45, Color(0.2, 0.19, 0.18, 0.35 + 0.5 * smoke))
 		if r["breach"] and r["air"] > 0.05:
 			# Whatever air is left goes out through the hole, and takes the smoke with it.
-			var hole: Vector3 = model.global_transform * (r["at"] + Vector3(half.x * (1 if r["at"].x >= 0 else -1), half.y * 0.2, 0))
-			for i in _count(14.0 * dt):
+			var hole: Vector3 = model.global_transform * wounds.hole_of(i, r)["at"]
+			for n in _count(14.0 * dt):
 				var from: Vector3 = some.call(-0.6, 0.8)
 				var way := (hole - from) * 2.2
 				sparks.dash(from, drift + way, 0.42, 0.4, 0.012, Color(1.2, 1.4, 1.6))
+
+	for at: Vector3 in wounds.sparking():
+		if randf() < 1.3 * dt:
+			sparks.flash(at, drift, 0.06, 0.5, CombatSparks.WHITE)
+			sparks.burst(at, drift, 7, 2.2, 0.7, CombatSparks.YELLOW)
+			var director := AudioDirector.current
+			if director and director.ships.has(state["ship"]):
+				var loud := AudioMix.air_gain(AudioMix.SEA_AIR * director.ships[state["ship"]].room_air)
+				if loud > 0.01:
+					director.play_at("combat/fuse", at, AudioMix.to_db(loud) - 16.0, 0.15)
 
 
 ## So many this frame, where `n` is seldom a whole number.
@@ -361,12 +378,37 @@ func _buttons() -> void:
 		Game.ship_order({"type": "Torpedo"})
 	if Input.is_action_just_pressed("seat_load") and state.get("load") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Start", "value": {"type": "LoadTube", "value": state["load"]}}})
+	elif Input.is_action_just_pressed("seat_load") and state["role"] == "Engineer" and state.get("fix") != null and state["doing"] == null:
+		Game.ship_order({"type": "FixHere"})
 	if Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
 		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
 	if Input.is_action_just_pressed("fight_power") and CombatHud.sets_power(state):
 		Game.ship_order({"type": "Order", "value": {"type": "Preset", "value": "Work" if state.get("preset") == "Fight" else "Fight"}})
 	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})
+
+
+## Jammed flaps and lost heat tiles within reach of somebody outside, for the prompts.
+func outside_work(feet: Vector3) -> Array:
+	var out := []
+	for id: int in _looks:
+		if not entities.ships.has(id) or _looks[id].get("mend", []).is_empty() or entities.ships[id].is_aboard():
+			continue
+		var ship: Transform3D = entities.ships[id].global_transform
+		var up := ship.basis.y.normalized()
+		var at := ship.affine_inverse() * (feet + up * 0.9) # the middle of the body, as the server has it
+		for m: Dictionary in _looks[id]["mend"]:
+			var near := at.clamp(m["at"] - m["half"], m["at"] + m["half"])
+			if at.distance_to(near) > m["reach"]:
+				continue
+			var words: String = m["text"]
+			var done: float = entities.locks.get("%d/%s" % [id, m["point"]], [0.0, 0.0])[0]
+			if done > 0.0: worked_outside = Time.get_ticks_msec()
+			if done > 0.0: words = "Stay by it, %d%% done" % roundi(done * 100.0)
+			var there := ship * near
+			out.append({"at": there - up * (there - feet).dot(up), "reach": m["reach"] + 0.5, "text": words,
+				"action": {"type": "Interact", "target": id, "point": m["point"]}, "why": {"NoSpace": "There are no patches left aboard.", "Gone": "That is done already."}})
+	return out
 
 
 ## Whether the marked ship is one to shoot at.
