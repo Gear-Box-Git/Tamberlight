@@ -203,6 +203,10 @@ def shops(p, blocks):
         p.light(q + [0, 0.1, 0], "#FFC07A", 2.2, 4.6, far=45, shadow=False)
 
 
+# wall lamps along the street: side, x, height
+LAMPS = (("n", 39.2, 4.4), ("s", 46.5, 4.4), ("n", 53.2, 4.35), ("s", 57.6, 4.6), ("n", 61.5, 4.4), ("n", 72.8, 4.5), ("s", 77.0, 4.4), ("s", 81.6, 4.4), ("n", 86.0, 4.6))
+
+
 def signs(p):
     m = Mesh()
 
@@ -210,8 +214,10 @@ def signs(p):
         off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
         at, r = side(s, x, off, y)
         V.hang_sign(m, text, w, h, at, r, mat, ink, **k)
-        for f in (-1, 1):
-            p.light(np.asarray(at) + r @ np.array([0.48 * f, 0.02, 0.22 + w / 2]), "#FFC98A", 0.9, 2.2, far=45)
+        # one lamp, on the face that the street lamps light least: two each were more than one view may hold
+        spot = lambda f: np.asarray(at) + r @ np.array([0.48 * f, 0.02, 0.22 + w / 2])
+        street = lambda f: sum(max(0, (lx - x) * (r @ [f, 0, 0])[0]) / (1 + math.hypot(lx - x, ly - y) ** 3) for _, lx, ly in LAMPS)
+        p.light(spot(min((-1, 1), key=street)), "#FFC98A", 1.1, 2.6, far=45)
 
     hang("s", 45.8, 4.95, "ROOMS", 1.15, 1.35, "blue_grey", "#C9BC9F")
     hang("s", 50.6, 4.7, "TEA", 0.85, 0.75, "sign_green")
@@ -269,7 +275,7 @@ def overhead(p):
     V.cloth_line(m, (84.0, 7.4, -2.3), (85.0, 7.4, 2.3), g, 0.3)
     p.own_mesh("street_overhead", m, far=600)
     lm = Mesh()
-    for s, x, y in (("n", 39.2, 4.4), ("s", 46.5, 4.4), ("n", 53.2, 4.35), ("s", 57.6, 4.6), ("n", 61.5, 4.4), ("n", 72.8, 4.5), ("s", 77.0, 4.4), ("s", 81.6, 4.4), ("n", 86.0, 4.6)):
+    for s, x, y in LAMPS:
         off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
         at, r = side(s, x, off, y)
         V.wall_lamp(lm, at, r)
