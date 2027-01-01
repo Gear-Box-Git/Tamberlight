@@ -226,6 +226,30 @@ func test_hire_an_escort_and_a_gunner() -> void:
 	_shut(s)
 
 
+func test_post_a_bounty_and_sign_one() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	s._pick("13")
+	s._fill_right()
+	same(s.explain(UiWords.REFUSALS["Gone"]), "The law does not want them any more.", "too late")
+	_button(s, "Sign").pressed.emit()
+	same(g.asked[-1], {"type": "Sign", "id": 13}, "sign")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 13})})
+	s.group = UiContractScreen.BOUNTY
+	s.refresh()
+	_set_amount(s, "Pay", 900)
+	_button(s, "Post it").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["kind"], form["about"], form["flat"]], ["contract_bounty", "00ab", 900], "post")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "a bounty")
+	s.state.take({"deals": {"open": true, "contracts": {"open": [], "sites": [], "wanted": []}}})
+	s.refresh()
+	check(s._foot.get_child_count() == 0, "nobody is wanted, so there is nothing to post")
+	_shut(s)
+
+
 func test_swap() -> void:
 	var s := UiSwapScreen.new()
 	var g: FakeGame = await _deal(s, {"open": true, "swap": UiDemo.swap()})

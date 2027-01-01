@@ -392,6 +392,9 @@ impl Town for Streets<'_> {
     fn tax(&self, who: AccountId) -> i64 {
         self.fight.and_then(|f| f.area_tax(who)).unwrap_or(crate::deals::CALM_TAX)
     }
+    fn price_on(&self, who: AccountId) -> Option<i64> {
+        self.fight.and_then(|f| f.price_on(who))
+    }
     fn has_turret(&self, who: AccountId) -> bool {
         let turret = |id| self.combat.and_then(|c| c.systems(id)).is_some_and(|(_, spec)| spec.hardpoints.iter().any(|h| h.mount.is_turret()));
         self.near.ships.iter().any(|(id, s)| s.owner == who && !s.lent && turret(*id))

@@ -48,10 +48,10 @@ impl Deals {
                 let orders: Vec<_> = orders.iter().map(|o| json!({ "id": o.id, "good": o.good, "name": self.good(&o.good), "price": o.price, "left": o.left, "buyer": o.buyer, "mine": o.mine, "ends": o.ends })).collect();
                 self.shown["stalls"] = json!({ "place": self.place(place), "listings": listings, "orders": orders, "stored": self.crates(stored), "gear": gear.iter().map(made).collect::<Vec<_>>() });
             }
-            DealNews::Contracts { open, sites } => {
+            DealNews::Contracts { open, sites, wanted } => {
                 let open: Vec<_> = open.iter().map(|c| self.contract(c)).collect();
                 let sites: Vec<_> = sites.iter().map(|s| json!({ "key": s, "name": self.site(s) })).collect();
-                self.shown["contracts"] = json!({ "open": open, "sites": sites });
+                self.shown["contracts"] = json!({ "open": open, "sites": sites, "wanted": wanted });
             }
             DealNews::Works(w) => self.shown["works"] = self.works(w),
             DealNews::Ships { for_sale, mine } => {
@@ -284,7 +284,7 @@ mod tests {
         let mut d = deals();
         let form = ContractForm { kind: "contract_haul".into(), about: "Mind the wind".into(), count: 0, from: "corrin.freight".into(), to: "vantry.pad".into(), crates: vec![BIG, BIG], flat: 900, share_bp: 0, least_share: 0, costs: 0, bond: 100, hours: 24 };
         let goods = vec!["food_tonne".to_owned(); 2];
-        d.hear(&DealNews::Contracts { open: vec![ContractCard { id: 4, poster: "Bob".into(), mine: false, ends: 9, form, goods }], sites: vec!["vantry.pad".into()] });
+        d.hear(&DealNews::Contracts { open: vec![ContractCard { id: 4, poster: "Bob".into(), mine: false, ends: 9, form, goods }], sites: vec!["vantry.pad".into()], wanted: vec![] });
         let c = &d.shown()["contracts"]["open"][0];
         assert_eq!((&c["title"], &c["goods"][0]["count"]), (&json!("Haul crates"), &json!(2)));
         for words in [&c["from"], &c["to"], &d.shown()["contracts"]["sites"][0]["name"]] {

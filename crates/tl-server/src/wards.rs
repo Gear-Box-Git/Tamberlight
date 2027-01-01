@@ -9,6 +9,7 @@ use tl_jobs::{Goal, Job, Verb};
 pub(crate) const GUARD: &str = "contract_guard";
 pub(crate) const GUNNER: &str = "contract_gunner";
 pub(crate) const ESCORT: &str = "contract_escort";
+pub(crate) const BOUNTY: &str = "contract_bounty";
 /// Close enough on foot, and when either is in a ship under way, metres.
 const NEAR: (f64, f64) = (60.0, 3_000.0);
 
@@ -23,7 +24,7 @@ impl<S: Storage> Game<S> {
         if self.deals.is_none() {
             return;
         }
-        let mut deeds = Vec::new();
+        let mut deeds = self.bounties();
         let (mut open, mut told) = (HashSet::new(), Vec::new());
         for job in self.jobs.with_contracts().filter(|j| [GUARD, GUNNER, ESCORT].contains(&j.def.as_str())) {
             let step = self.jobs.content().def(&job.def).and_then(|d| d.steps.get(usize::from(job.stage)));
@@ -64,6 +65,21 @@ impl<S: Storage> Game<S> {
                 log("work for another player", e);
             }
         }
+    }
+
+    /// What has become of everyone with a price on their head: brought in by whoever signed for them, or
+    /// not wanted any more.
+    fn bounties(&mut self) -> Vec<(AccountId, u64, Verb, String)> {
+        let brought_in = self.fight.as_mut().map(|f| f.take_brought_in()).unwrap_or_default();
+        let Some(deals) = &self.deals else { return Vec::new() };
+        let over = |job: &Job| {
+            let (on, _) = deals.named(&job.contract.as_ref()?.about)?;
+            let by = brought_in.iter().find(|(by, who)| *who == on && job.crew.iter().any(|m| m.who == *by));
+            let free = self.fight.as_ref().is_some_and(|f| !f.is_wanted(on));
+            let (who, verb) = by.map(|b| (b.0, Verb::Arrest)).or(free.then_some((job.leader, Verb::Lose)))?;
+            Some((who, job.id, verb, "target".to_owned()))
+        };
+        self.jobs.with_contracts().filter(|j| j.def == BOUNTY).filter_map(over).collect()
     }
 
     /// Whether this one of the crew is where they are paid to be.
@@ -130,6 +146,11 @@ impl<S: Storage> Game<S> {
     /// Who hired them and for what, on the jobs screen.
     pub(super) fn add_ward_notes(&self, screen: &mut GameEvent) {
         let GameEvent::Jobs { active, .. } = screen else { return };
+        for c in active.iter_mut().filter(|c| c.key == BOUNTY) {
+            let (Some(deals), Some(job)) = (&self.deals, self.jobs.job(c.id)) else { continue };
+            let name = job.contract.as_ref().and_then(|t| deals.named(&t.about)).map_or("", |n| n.1);
+            c.notes.push(format!("{name} is wanted. {} pays you when you bring them in alive.", deals.name(job.client)));
+        }
         for c in active.iter_mut().filter(|c| [GUARD, GUNNER, ESCORT].contains(&c.key.as_str())) {
             let Some(job) = self.jobs.job(c.id) else { continue };
             let name = self.deals.as_ref().map(|d| d.name(job.client)).unwrap_or_default();

@@ -72,8 +72,8 @@ pub enum DealNews {
     Open,
     Shop(Shop),
     Stalls { place: String, listings: Vec<ListingCard>, orders: Vec<OrderCard>, stored: Vec<OwnCrate>, gear: Vec<GearCard> },
-    /// `sites` are where crates can be sent from this port.
-    Contracts { open: Vec<ContractCard>, sites: Vec<String> },
+    /// `sites` are where crates can be sent from this port, and `wanted` whom a bounty can name.
+    Contracts { open: Vec<ContractCard>, sites: Vec<String>, wanted: Vec<WantedCard> },
     /// Someone near would like to trade.
     SwapAsked { by: EntityId },
     Swap(SwapView),
@@ -263,6 +263,16 @@ pub struct ContractForm {
     /// Held from whoever signs, for cargo that is lost.
     pub bond: i64,
     pub hours: u32,
+}
+
+/// Someone the law wants, whom a contract can name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WantedCard {
+    /// Goes into [`ContractForm::about`].
+    pub key: String,
+    pub name: String,
+    /// What the law pays by itself.
+    pub bounty: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
