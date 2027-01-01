@@ -1,0 +1,206 @@
+//! Serving time in the Hale mine, and getting out of it, in the real game with the network left out.
+
+use glam::{DQuat, DVec3};
+use std::{collections::HashMap, path::Path};
+use tl_core::{fight::*, msg::*, test::TestAsk, AccountId, EntityId, FrameId, TxId};
+use tl_flight::ShipSpec;
+use tl_foot::{FootInput, FootState};
+use tl_jobs::Content;
+use tl_ledger::MemoryStorage;
+use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_sim::{scene, Built, Own};
+use tl_world::body;
+
+const ANN: AccountId = AccountId(2000);
+type G = Game<MemoryStorage>;
+
+fn built() -> &'static Built {
+    scene().iter().find(|b| b.name == "hale_prison").unwrap()
+}
+fn foot(g: &G, who: AccountId) -> FootState {
+    match g.snapshot(who).unwrap().1 {
+        Some(Own::Person { state, .. }) => *state,
+        other => panic!("{other:?}"),
+    }
+}
+/// Where she is, in the mine's own axes.
+fn at(g: &G) -> DVec3 {
+    built().pose.rot.inverse() * (foot(g, ANN).pos - built().pose.pos)
+}
+fn rest(g: &mut G, ticks: u32) {
+    for _ in 0..ticks {
+        g.step(|_, _| Control::None);
+    }
+}
+fn put(g: &mut G, to: DVec3) {
+    g.move_person(ANN, built().out(to, DQuat::IDENTITY));
+}
+fn heard(g: &mut G) -> Vec<FightEvent> {
+    let mine = g.take_out().into_iter().filter(|(a, _)| *a == ANN);
+    mine.filter_map(|(_, m)| if let ToClient::Event(GameEvent::Fight(e)) = m { Some(e) } else { None }).collect()
+}
+fn jail(g: &mut G, at: &str) {
+    g.request(ANN, TxId(rand::random()), Action::Test(TestAsk::Jail { at: at.into() })).unwrap();
+}
+/// Locked up at this mark. `now` decides which vent is loose and, with the tick, how the warders walk.
+fn locked_up(now: u64, mark: &str) -> (G, EntityId) {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
+    let mut g = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, now).unwrap();
+    g.start = Start::Flat;
+    g.allow_tests();
+    g.turn_on(Preview::Fight).unwrap();
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 5);
+    jail(&mut g, mark);
+    rest(&mut g, 35);
+    let mine = g.take_out().into_iter().find_map(|(_, m)| match m {
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "hale_prison" => Some(id),
+        _ => None,
+    });
+    (g, mine.expect("she sees the mine"))
+}
+fn labour(g: &mut G, target: EntityId, point: &str) -> Result<(), Refusal> {
+    put(g, built().place.point(point).unwrap().at);
+    rest(g, 2);
+    g.request(ANN, TxId(rand::random()), Action::Fight(FightAction::Labour { target, point: point.into() }))
+}
+fn warders(g: &G) -> Vec<(DVec3, DVec3, bool)> {
+    g.warders()
+}
+
+/// Three walk the old workings, go from mark to mark, stay on the floor, and never the same way twice.
+#[test]
+fn warders_walk_rounds_that_change() {
+    let walk = |now: u64| {
+        let (mut g, _) = locked_up(now, "cell_1");
+        let mut went = vec![DVec3::splat(f64::MAX); 3];
+        let mut far = [0.0; 3];
+        let mut log = Vec::new();
+        for _ in 0..45 {
+            rest(&mut g, 30);
+            let all = warders(&g);
+            assert_eq!(all.len(), 3);
+            log.push(all.iter().map(|a| (a.0.x as i32, a.0.z as i32)).collect::<Vec<_>>());
+            for (i, (p, _, after)) in all.into_iter().enumerate() {
+                assert!((-15.6..-14.2).contains(&p.y) && !after, "{p}");
+                if went[i].x < 1e9 {
+                    far[i] += went[i].distance(p);
+                }
+                went[i] = p;
+            }
+        }
+        assert!(far.iter().all(|f| *f > 14.0), "someone hardly moved: {far:?} {log:?}");
+        went
+    };
+    let (a, b) = (walk(1_000_000), walk(1_000_777));
+    assert!(a.iter().zip(&b).any(|(a, b)| a.distance(*b) > 3.0), "both times they ended up at {a:?}");
+}
+
+/// Standing in front of a warder ends in the cell, with a minute more to serve; the player is warned first.
+#[test]
+fn a_warder_sees_runs_and_brings_back() {
+    let (mut g, _) = locked_up(1_000_000, "cell_1");
+    let (p, way, _) = warders(&g)[0];
+    put(&mut g, (p + way.with_y(0.0).normalize() * 4.0).with_y(-14.95));
+    let mut told = Vec::new();
+    for _ in 0..30 {
+        rest(&mut g, 15);
+        told.extend(heard(&mut g));
+        if told.iter().any(|e| matches!(e, FightEvent::Caught { .. })) {
+            break;
+        }
+    }
+    let first = told.iter().position(|e| matches!(e, FightEvent::Watched { how, after: false, .. } if *how < 1.0));
+    let after = told.iter().position(|e| matches!(e, FightEvent::Watched { after: true, .. }));
+    let caught = told.iter().position(|e| matches!(e, FightEvent::Caught { more: 60 }));
+    assert!(first.is_some() && first < after && after < caught, "{told:?}");
+    rest(&mut g, 40);
+    assert!(at(&g).y.abs() < 0.3, "she is in her cell: {}", at(&g));
+    told.extend(heard(&mut g));
+    let left = told.into_iter().filter_map(|e| if let FightEvent::Prison { left, .. } = e { left } else { None }).next_back();
+    assert!(left.is_some_and(|l| l > 900), "{left:?}");
+    assert!(warders(&g).iter().all(|w| !w.2));
+}
+
+/// Nobody minds an inmate at the lift, in the great chamber or anywhere up in the street.
+#[test]
+fn warders_leave_those_who_work_alone() {
+    let (mut g, _) = locked_up(1_000_000, "cell_1");
+    for p in ["below", "watch_g1", "post_hall_1", "post_lift_1"] {
+        put(&mut g, built().place.spawn(p).unwrap().at + DVec3::X * 1.5);
+        rest(&mut g, 240);
+        let told = heard(&mut g);
+        assert!(!told.iter().any(|e| matches!(e, FightEvent::Watched { .. } | FightEvent::Caught { .. })), "at {p}: {told:?}");
+    }
+}
+
+/// Running behind a warder's back is heard and makes them call out. Creeping there is not.
+#[test]
+fn running_is_heard_and_creeping_is_not() {
+    let marks: Vec<DVec3> = built().place.spawns.iter().filter(|s| s.name.starts_with("watch_q")).map(|s| s.at).collect();
+    for run in [true, false] {
+        let (mut g, _) = locked_up(1_000_000, "cell_1");
+        // Once one of them is on the way from a mark with the others far off, she is put there.
+        let mark = (0..6000).find_map(|_| {
+            rest(&mut g, 1);
+            let all = warders(&g);
+            (0..3).find_map(|i| {
+            let (p, way, _) = all[i];
+            let behind = |m: &&DVec3| (6.0..10.0).contains(&m.distance(p)) && (p - **m).normalize().dot(way) > 0.9;
+            marks.iter().find(behind).filter(|m| (0..3).all(|o| o == i || all[o].0.distance(**m) > 16.0))
+            })
+        }).expect("a warder who walks away from a mark");
+        put(&mut g, *mark);
+        g.take_out();
+        let mut who = false;
+        for i in 0..75u32 {
+            let c = FootInput { move_dir: if i / 15 % 2 == 0 { DVec3::X } else { DVec3::NEG_X }, run, crouch: !run, ..Default::default() };
+            g.step(|_, _| Control::Foot(c));
+            who |= heard(&mut g).iter().any(|e| matches!(e, FightEvent::Shout { what: Shout::Who | Shout::Halt, .. }));
+        }
+        assert_eq!(who, run, "running {run}");
+    }
+}
+
+/// One vent of the three is loose. Each of them gets its turn, and the other two only cost time.
+#[test]
+fn one_vent_is_loose_and_it_is_another_one_next_time() {
+    let mut been = HashMap::<String, u32>::new();
+    for now in 0..40 {
+        let (g, _) = locked_up(1_000_000 + now * 61, "cell_1");
+        *been.entry(g.fighting().unwrap().way_out(ANN).unwrap()).or_default() += 1;
+        if been.len() == 3 {
+            break;
+        }
+    }
+    assert_eq!(been.len(), 3, "{been:?}");
+
+    let (mut g, mine) = locked_up(1_000_000, "cell_1");
+    let loose = g.fighting().unwrap().way_out(ANN).unwrap();
+    for point in ["vent_1", "vent_2", "vent_3"].into_iter().filter(|p| **p != *loose) {
+        labour(&mut g, mine, point).unwrap();
+        rest(&mut g, 30 * 4);
+        assert!(heard(&mut g).iter().any(|e| matches!(e, FightEvent::Fast)), "{point} should not move");
+        assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::HALE));
+    }
+    labour(&mut g, mine, &loose).unwrap();
+    rest(&mut g, 30 * 4);
+    assert!(heard(&mut g).iter().any(|e| matches!(e, FightEvent::Draught { point } if *point == loose)), "air moves at the loose one");
+    rest(&mut g, 30 * 9);
+    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::VANTRY));
+    assert!(g.fighting().unwrap().is_wanted(ANN));
+}
+
+/// What an inmate carries is told, so the game can say what to do next.
+#[test]
+fn digging_says_what_is_carried() {
+    let (mut g, mine) = locked_up(1_000_000, "cell_1");
+    labour(&mut g, mine, "ore_2").unwrap();
+    rest(&mut g, 30 * 8);
+    assert!(heard(&mut g).iter().any(|e| matches!(e, FightEvent::Prison { ore: 10_000, .. })));
+    labour(&mut g, mine, "weigh_1").unwrap();
+    rest(&mut g, 30 * 2);
+    let e = heard(&mut g);
+    assert!(e.iter().any(|e| matches!(e, FightEvent::Prison { ore: 0, dug, .. } if dug.iter().sum::<i64>() == 10_000)), "{e:?}");
+}

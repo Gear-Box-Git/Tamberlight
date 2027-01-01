@@ -18,6 +18,14 @@
     kinds: {
         "guard": (side: Law, names: ["Warden Ossin", "Warden Pell", "Warden Tarrick", "Warden Imre"],
             gun: Some("ostrell_pd3"), armour: Some((Ostrell, Medium)), miss: 1.1, react: 0.45, sees: 70.0, bounty: 0, back: 240),
+        // In the Hale mine. They have their own ways, in warder.rs.
+        "warder": (side: Law, names: ["Warder Quill", "Warder Brask", "Warder Ode", "Warder Hesper", "Warder Tunn"],
+            gun: None, armour: Some((Ostrell, Light)), miss: 0.0, react: 0.6, sees: 24.0, bounty: 0, back: 180),
+        // Those who only stand about where inmates may be.
+        "turnkey": (side: Law, names: ["Warder Sall", "Warder Pryce"],
+            gun: None, armour: Some((Ostrell, Light)), miss: 0.0, react: 0.6, sees: 24.0, bounty: 0, back: 180),
+        "inmate": (side: Folk, names: ["Lanky Sorrel", "Pockets", "Dame Ferrow", "Nib", "Uncle Rusk", "Hatch"],
+            gun: None, armour: None, miss: 0.0, react: 0.6, sees: 20.0, bounty: 0, back: 120),
         "local": (side: Folk, names: ["Marit", "Old Dunsel", "Jessamy", "Corvin", "Tace", "Wenna", "Hob"],
             gun: None, armour: None, miss: 0.0, react: 0.6, sees: 40.0, bounty: 0, back: 300),
         "medic": (side: Folk, names: ["Doctor Ilse"],
@@ -40,6 +48,9 @@
         // In the gorge north of the street, out of sight of the pads.
         (kind: "robber", place: "gorge_camp", spots: ["npc_camp_1", "npc_camp_2", "npc_camp_3"]),
         (kind: "robber_rifle", place: "gorge_camp", spots: ["npc_camp_4"]),
+        (kind: "warder", place: "hale_prison", spots: ["watch_q12", "watch_q31", "watch_q23"]),
+        (kind: "turnkey", place: "hale_prison", spots: ["post_hall_1", "post_lift_1"]),
+        (kind: "inmate", place: "hale_prison", spots: ["npc_dig_1", "npc_dig_2", "npc_dig_3", "npc_canteen", "npc_cell", "npc_below"]),
     ],
     beds: [
         (place: "corrin_hangar", point: "bed_1", name: "your flat at Corrin", grade: Cot),

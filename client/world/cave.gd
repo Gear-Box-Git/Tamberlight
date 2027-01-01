@@ -9,6 +9,7 @@ const LOOKS: Array[Dictionary] = [
 	{"mid": Color("7fa9be"), "dark": Color("2f5a73"), "pale": Color("cfdfe6"), "ground": Color("c4d0d8")},
 	{"mid": Color("936349"), "dark": Color("5b3a2c"), "pale": Color("b79679"), "ground": Color("8a6a50")},
 	{"mid": Color("5d5751"), "dark": Color("35312e"), "pale": Color("847b70"), "ground": Color("7a756e")},
+	{"mid": Color("8b8a86"), "dark": Color("5f5e5c"), "pale": Color("b5b3ac"), "ground": Color("8f8d88")},
 ]
 const LINE := Color("8f8a7c")
 const LAMP := 80.0
@@ -111,6 +112,8 @@ func _dress(holder_node: Node3D, about: Dictionary) -> void:
 ## The safety line, with small green markers to feel your way out by.
 func _hang(holder_node: Node3D, about: Dictionary) -> void:
 	var points: PackedVector3Array = about.line
+	if points.is_empty():
+		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in points.size() - 1:

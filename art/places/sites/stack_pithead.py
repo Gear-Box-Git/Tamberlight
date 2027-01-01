@@ -7,6 +7,7 @@ import math
 import numpy as np
 
 from ..kit.mesh import Mesh, ry, rz
+from ..kit.stone import heap as tipped
 from ..kit.place import Place
 from ..kits.stackhouse import FRAME, KIT, PAINT, fold, shop_sign
 from ..kits.station import KIT as STATION
@@ -331,7 +332,7 @@ def build():
     for x in (13.2, 15.4, 17.6):
         m.box("rust", (1.8, 0.8, 1.1), (x, 0.8, 5), bevel=0.05)
         m.collide((1.9, 1.3, 1.2), (x, 0.65, 5))
-        m.sphere("rock", 0.6, (x, 1.1, 5), seg=10, rings=6, squash=0.5, color="#8E8E96")
+        tipped(m, (x, 1.0, 5), 0.75, 0.42, 45, 0.3, int(x * 10), ore=0.4, inside=(0.86, 0.5), solid=False)
         for sx in (-0.55, 0.55):
             for sz in (-0.4, 0.4):
                 m.cyl("steel_dark", 0.2, 0.08, (x + sx, 0.33, 5 + sz - 0.04), np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]]), seg=12)
