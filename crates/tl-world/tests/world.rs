@@ -203,6 +203,19 @@ fn the_basin_storm_moves_and_vantry_starts_clear() {
 }
 
 #[test]
+fn a_storm_is_drawn_from_outside_where_it_blows() {
+    let w = World::tamber();
+    for tick in [Tick(0), Tick(30 * 7_200)] {
+        let far = ground::direction(0.0, 0.0) * 200_300.0;
+        assert_eq!(w.weather(body::ORU, far, tick).dust, 0.0);
+        let storm = w.nearest_storm(body::ORU, far, tick).expect("Oru has a storm");
+        assert!(w.weather(body::ORU, storm.centre * 1.002, tick).dust > 0.9, "its middle is in the dust");
+        assert!(storm.radius > 1_000.0 && storm.top > 1_000.0 && storm.dust > 0.5);
+    }
+    assert_eq!(w.nearest_storm(body::CORRIN, DVec3::X, Tick(0)), None);
+}
+
+#[test]
 fn answers_repeat_exactly_and_odd_questions_are_safe() {
     let (a, b) = (World::tamber(), World::tamber());
     let p = at(ORU, ground::direction(22.1, 0.05) * 200_300.0);

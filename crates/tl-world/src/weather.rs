@@ -16,12 +16,30 @@ pub struct Weather {
     pub storm: f64,
 }
 
+/// A storm as it is drawn from outside.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NearStorm {
+    /// Its middle on the ground, in the body's own frame.
+    pub centre: DVec3,
+    pub radius: f64,
+    pub top: f64,
+    pub dust: f64,
+}
+
 impl World {
     /// `pos` is in the body's own frame.
     pub fn weather(&self, body: u16, pos: DVec3, tick: Tick) -> Weather {
         let Some(b) = self.body(body) else { return Weather::default() };
         let (storm, dust, _) = storm_at(self, b, pos, tick.0 as f64 * TICK_DT);
         Weather { dust, storm }
+    }
+
+    /// The storm whose edge is nearest to a place in the body's own frame, if it has any.
+    pub fn nearest_storm(&self, body: u16, pos: DVec3, tick: Tick) -> Option<NearStorm> {
+        let b = self.body(body)?;
+        let all = self.storms().iter().filter(|s| s.body == body);
+        let near = all.map(|s| NearStorm { centre: centre(b, s, tick.0 as f64 * TICK_DT) * b.radius, radius: s.radius, top: s.top, dust: s.dust });
+        near.min_by(|a, b| ((a.centre - pos).length() - a.radius).total_cmp(&((b.centre - pos).length() - b.radius)))
     }
 
     /// Centre direction, in the body's frame, and radius of each storm on a body.

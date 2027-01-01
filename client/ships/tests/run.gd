@@ -811,7 +811,7 @@ func _drawn_in(m: ShipModel, room_of: Dictionary, drawn: PackedByteArray, planes
 ## Rooms have a soft light of their own, which would keep them bright in a ship without power.
 func _soft_light(m: ShipModel, dark: bool) -> void:
 	for p: ReflectionProbe in m.find_children("Probe_*", "ReflectionProbe", true, false):
-		_ok((p.ambient_color_energy < 0.1) == dark, "%s has soft light %.2f with its lamps %s" % [p.name, p.ambient_color_energy, "out" if dark else "on"])
+		_ok((p.ambient_color_energy < 0.25 * float(p.get_meta(&"soft"))) == dark, "%s has soft light %.2f with its lamps %s" % [p.name, p.ambient_color_energy, "out" if dark else "on"])
 
 
 ## Lamps go out one after another from the tail, and all come back.
@@ -940,6 +940,37 @@ func _out_of_sight(m: ShipModel) -> void:
 		_ok(n.visible, "%s is back for someone outside" % n.name)
 
 
+## The Meridian's bridge and the Patience's lift shaft were dark: their lamps were taken for lamps on the hull.
+func _lamps_light_rooms(m: ShipModel) -> void:
+	for i in m.data.lamps.size():
+		var d := m.data.lamps[i]
+		if d.group == "cabin" and not String(d.name).ends_with("_button"):
+			_ok(m._lamps[i].light_cull_mask == ShipModel.INSIDE_LAYER, "%s does not light the rooms" % d.name)
+		if d.name == "light_cockpit" and m._lamp_room[i] >= 0:
+			_ok(String(m.data.rooms[m._lamp_room[i]].name) == "cockpit", "light_cockpit belongs to another room")
+		elif d.name == "light_cockpit":
+			_ok(false, "light_cockpit belongs to no room")
+
+
+## Plain panels in the rooms show wear, and no glass, lamp, screen or print does.
+func _worn_rooms(m: ShipModel) -> void:
+	# The cockpits of the black ships were black.
+	for dark: String in ShipModel.SOFTER:
+		_ok(DirAccess.dir_exists_absolute("res://assets/ships/" + dark), "there is no ship called " + dark)
+	if m._all_rooms:
+		_ok(m._all_rooms.ambient_color_energy >= ShipModel.ROOM_SOFT * ShipModel.SOFTER.get(m.data.name, 1.0) - 0.001, "the rooms are darker than they should be")
+	if m._rooms == null:
+		return
+	var worn := 0
+	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
+		for i in g.mesh.get_surface_count():
+			var k := g.mesh.surface_get_material(i) as BaseMaterial3D
+			if k and k.detail_albedo and k.detail_albedo.resource_path.ends_with("wear_a.jpg"):
+				worn += 1
+				_ok(not k.emission_enabled and k.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "%s shows wear" % k.resource_name)
+	_ok((worn > 0) == (m.data.name not in ShipFiles.SPOTLESS), "the rooms are %s" % ("dirty" if worn else "all flat colours"))
+
+
 ## A landed ship darkens the ground under her. In flight, with the gear up, there is no patch.
 func _on_the_ground(m: ShipModel) -> void:
 	if not m._movers.has(&"gear"):
@@ -994,6 +1025,8 @@ func _quality(m: ShipModel) -> void:
 	_folded(m)
 	_mirrors(m)
 	_on_the_ground(m)
+	_worn_rooms(m)
+	_lamps_light_rooms(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:
