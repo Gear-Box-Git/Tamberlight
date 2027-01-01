@@ -493,6 +493,10 @@ func _light(reach: float) -> OmniLight3D:
 	l.shadow_enabled = false
 	l.light_cull_mask = LIT
 	l.light_specular = 0.3
+	l.distance_fade_enabled = true  # only for its shadow, which a ship on the move draws anew every frame
+	l.distance_fade_begin = 5000.0
+	l.distance_fade_shadow = 120.0
+	l.distance_fade_length = 40.0
 	return l
 
 
@@ -535,8 +539,9 @@ func _apply_quality() -> void:
 			p[0].amount = p[1][quality]
 	_param(plumes, "steps", PLUME_STEPS[quality])
 	_param(entry_plasma, "steps", PLASMA_STEPS[quality])
-	main_light.shadow_enabled = quality == 3
-	lift_light.shadow_enabled = quality == 3
+	for l: Light3D in [main_light, lift_light]:
+		if l.shadow_enabled != (quality == 3):  # saying the same again makes Godot draw the shadow anew
+			l.shadow_enabled = quality == 3
 
 
 func _param(node: GeometryInstance3D, key: String, value: Variant) -> void:

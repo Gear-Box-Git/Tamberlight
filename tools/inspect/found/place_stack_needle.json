@@ -9,5 +9,8 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "sk_stair_4#2/white", "at": [-2.25, 13.0, 10.27], "thick": 0.048, "long": 6.65, "points": [-0.8, 0.61, 0.0], "free": 3.0, "times": 15},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:core/white", "at": [1.25, 12.0, 11.96], "thick": 0.052, "long": 1.1, "points": [-0.0, -1.0, -0.0], "free": 2.87, "times": 7},
 {"check": "ends", "what": "post stops short", "part": "sk_box_rooms_a#0/white", "at": [5.2, 3.99, -1.89], "thick": 0.056, "long": 3.32, "points": [-0.0, -1.0, -0.0], "free": 0.05, "times": 4},
-{"check": "ends", "what": "pipe ends in the air", "part": "own:roof/white", "at": [4.85, 13.1, 9.0], "thick": 0.048, "long": 5.15, "points": [-1.0, -0.0, -0.0], "free": 3.0}
+{"check": "ends", "what": "pipe ends in the air", "part": "own:roof/white", "at": [4.85, 13.1, 9.0], "thick": 0.048, "long": 5.15, "points": [-1.0, -0.0, -0.0], "free": 3.0},
+{"check": "trips", "what": "lip across the floor", "part": "own:roof/white", "at": [3.84, 16.13, 12.91], "high": 0.03, "run": 0.7, "times": 4},
+{"check": "trips", "what": "slot in the floor", "part": "own:store/white", "at": [-5.99, 8.01, 12.81], "wide": 0.1, "run": 1.1},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "sk_stair_4#1/grating", "other": "sk_stair_4#1/white", "at": [2.47, 4.6, 10.8], "area": 0.621, "times": 4}
 ]

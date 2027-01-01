@@ -22,6 +22,8 @@ use crate::{
 #[path = "combat.rs"]
 mod combat;
 /// Ships that jobs bring along. Next to combat, for the same reason.
+#[path = "dampers.rs"]
+mod dampers;
 #[path = "hired.rs"]
 mod hired;
 /// Bodyguards hired by the minute.
@@ -74,6 +76,9 @@ mod rides;
 /// Animals among the people. The animals themselves are in `animals.rs`.
 #[path = "wild.rs"]
 mod wild;
+#[path = "together.rs"]
+mod together;
+use together::Wide;
 #[path = "travel.rs"]
 mod travel;
 /// A way out for people who are stuck.
@@ -89,6 +94,10 @@ pub const PILOT: &str = "seat_pilot";
 const SECOND: u64 = TICK_HZ as u64;
 /// Ships are saved this often. A crash can put a flying ship back this far, never lose it.
 const SAVE_EVERY: u64 = 10 * SECOND;
+/// Once a second, so many old changes give up their detail. 500 busy players make two or three.
+const TIDY: usize = 50;
+/// Days that the detail of who gave what to whom is kept, unless the server is told otherwise.
+pub const HISTORY_DAYS: u32 = 30;
 /// Someone who drops out keeps their body and place this long.
 const LINGER: u64 = 5 * 60 * SECOND;
 /// On a full server, only this long.
@@ -187,6 +196,8 @@ pub struct Game<S> {
     cases: Option<Cases>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
+    /// How long every change is kept in detail. Older ones become daily totals. `None` is for ever.
+    pub history_days: Option<u32>,
     /// Friends, parties and companies. `None` unless switched on.
     circles: Option<Circles>,
     /// Their limits, for when they are switched on.
@@ -203,6 +214,7 @@ pub struct Game<S> {
     sight: Sight,
     /// Wick drives. `None` until switched on.
     wicks: Option<Wicks>,
+    dampers: dampers::Dampers,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
     hired: hired::Hired,
@@ -218,6 +230,12 @@ pub struct Game<S> {
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
     prizes: boarding::Prizes,
+    /// Who was last aboard a ship, or owned one, when it took or gave a hit.
+    trouble: BTreeMap<AccountId, Tick>,
+    /// Who is in the other copies of this world, when there are any.
+    abroad: BTreeMap<AccountId, circle::Abroad>,
+    /// Another copy keeps the friends and companies, and this one only follows.
+    follows: bool,
 }
 
 struct Person {
@@ -319,6 +337,8 @@ impl Ship {
     }
 }
 
+/// A ship on its legs that moves less than this has come to rest, m/s.
+const AT_REST: f64 = 0.3;
 /// Whoever has flown home this long and is still outside is brought in, seconds. A way in may be shut or blocked.
 const HOME_LATEST: u64 = 75;
 
@@ -514,6 +534,15 @@ impl Land for Streets<'_> {
 }
 
 impl circle::Town for Near<'_> {
+    fn is_on(&self, who: AccountId) -> bool {
+        self.body(who).is_some()
+    }
+    fn worlds_apart(&self, _: AccountId, _: AccountId) -> bool {
+        false
+    }
+    fn abroad(&self, _: AccountId) -> Option<&circle::Abroad> {
+        None
+    }
     fn body(&self, who: AccountId) -> Option<EntityId> {
         self.people.get(&who).filter(|p| p.gone.is_none()).map(|p| p.id)
     }
@@ -634,12 +663,14 @@ impl<S: Storage> Game<S> {
             social: None,
             sight: Sight::default(),
             wicks: None,
+            dampers: Default::default(),
             out: Vec::new(),
             combat: None,
             tales: None,
             residents: None,
             animals: None,
             loud: HashSet::new(),
+            history_days: Some(HISTORY_DAYS),
             data: None,
             hired: Default::default(),
             wards: Default::default(),
@@ -649,6 +680,9 @@ impl<S: Storage> Game<S> {
             backs: Default::default(),
             fleet: None,
             prizes: Default::default(),
+            trouble: BTreeMap::new(),
+            abroad: BTreeMap::new(),
+            follows: false,
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -847,6 +881,10 @@ impl<S: Storage> Game<S> {
     pub fn give(&mut self, tx: TxId, entries: &[tl_ledger::Entry]) {
         self.jobs.ledger_mut().apply(tx, entries).expect("balanced entries");
     }
+    /// See [`Jobs::vouch`].
+    pub fn vouch(&mut self, who: AccountId) {
+        self.jobs.vouch(who).expect("someone who has joined");
+    }
     fn streets(&self) -> Streets<'_> {
         Streets { near: self.near(), stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() }
     }
@@ -952,13 +990,13 @@ impl<S: Storage> Game<S> {
         done.map_err(|e| refusal("make", e))
     }
 
-    fn with_circles<R>(&mut self, f: impl FnOnce(&mut Circles, &mut Jobs<S>, &Near) -> R) -> Option<R> {
+    fn with_circles<R>(&mut self, f: impl FnOnce(&mut Circles, &mut Jobs<S>, &Wide) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
-        let circles = self.circles.as_mut()?;
-        let r = f(circles, &mut self.jobs, &near);
+        let circles = self.circles.as_mut().filter(|_| !self.follows)?;
+        let r = f(circles, &mut self.jobs, &Wide { near, abroad: &self.abroad });
         let seen = circles.take_seen();
         for (to, news) in circles.take_out() {
-            self.send(to, ToClient::Event(GameEvent::Social(news)));
+            self.send_anywhere(to, GameEvent::Social(news));
         }
         for (about, news) in seen {
             self.send_seen(about, GameEvent::Social(news));
@@ -973,6 +1011,9 @@ impl<S: Storage> Game<S> {
         if Circles::saves(&ask) {
             self.job_call(who)?;
         }
+        self.social_ask(who, tx, ask)
+    }
+    fn social_ask(&mut self, who: AccountId, tx: TxId, ask: SocialAsk) -> Result<(), Refusal> {
         let ctx = tl_social::Ctx::new(tx, self.now);
         let pays = matches!(ask, SocialAsk::Found { .. } | SocialAsk::PayOut { .. } | SocialAsk::Disband);
         let had: Vec<_> = self.people.keys().filter(|_| pays).map(|a| (*a, self.jobs.ledger().credits(*a))).collect();
@@ -1354,10 +1395,12 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    /// They chose to go, so their place is free for a friend after a few seconds.
+    /// They chose to go, so their place is free for a friend after a few seconds. Nobody gets out of a
+    /// fight or away from the law like that: then their body stays as long as if the line had dropped.
     pub fn quit(&mut self, who: AccountId) {
+        let at_peace = self.fight.as_ref().is_none_or(|f| f.at_peace(who, self.now, self.tick));
         if let Some(p) = self.people.get_mut(&who) {
-            p.gone = Some(Tick(self.tick.0 + GOODBYE));
+            p.gone = Some(Tick(self.tick.0 + if at_peace { GOODBYE } else { LINGER }));
         }
         self.tell_who_is_here(who, Coming::Left);
         self.with_circles(|c, _, _| c.left(who));
@@ -1372,6 +1415,15 @@ impl<S: Storage> Game<S> {
     fn send(&mut self, to: AccountId, msg: ToClient) {
         if self.people.get(&to).is_some_and(|p| p.gone.is_none()) {
             self.out.push((to, msg));
+        }
+    }
+
+    /// Also to someone in another copy of this world.
+    fn send_anywhere(&mut self, to: AccountId, event: GameEvent) {
+        if self.abroad.contains_key(&to) {
+            self.out.push((to, ToClient::Event(event)));
+        } else {
+            self.send(to, ToClient::Event(event));
         }
     }
 
@@ -1418,6 +1470,7 @@ impl<S: Storage> Game<S> {
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
+            Action::Damp { on } => self.set_damper(who, on),
             Action::Interact { target, point } if point.starts_with("seat_") => self.take_seat(who, target, &point),
             Action::LeaveSeat => self.leave_seat(who),
             Action::Helmet { on } => {
@@ -1635,16 +1688,31 @@ impl<S: Storage> Game<S> {
             wick::PlotError::NotEnoughGlass => Refusal::NotAllowed,
         })?;
         s.state.landing = None; // it is off somewhere else
+        self.damper_off(ship);
         Ok(())
     }
 
     /// Tells those who can see the ship, and leaves the ember of one that has gone.
     fn wick_news(&mut self, ship: EntityId, what: wick::Event) {
-        let news = if matches!(what, wick::Event::Crossed(_)) { WickNews::Crossed } else { WickNews::Snuffed };
+        let (news, ember) = match what {
+            wick::Event::Crossed(e) => (WickNews::Crossed, Some(e)),
+            wick::Event::Short(e) => (WickNews::Short, Some(e)),
+            wick::Event::Snuffed(Some(wick::Trouble::Damped)) => (WickNews::Damped, None),
+            wick::Event::Snuffed(_) => (WickNews::Snuffed, None),
+        };
         self.send_seen(ship, GameEvent::Wick { ship, news });
-        let wick::Event::Crossed(ember) = what else { return };
+        if matches!(news, WickNews::Short | WickNews::Damped) {
+            self.blame_dampers(ship);
+        }
+        let Some(ember) = ember else { return };
         let (id, tick) = (self.new_id(), self.tick);
-        let Some(s) = self.ships.get_mut(&ship) else { return };
+        let Some(s) = self.ships.get_mut(&ship) else {
+            // A raider's. They are wanted, every one, so theirs burns as long as it does for the wanted.
+            if let Some(w) = &mut self.wicks {
+                w.leave_ember(id, ember, AccountId(0), true, tick);
+            }
+            return;
+        };
         s.state.landing = None; // the pad is a long way behind
         if let Some(w) = &mut self.wicks {
             // Nobody is wanted until the law is switched on.
@@ -1879,7 +1947,11 @@ impl<S: Storage> Game<S> {
             Channel::Party if self.circles.is_some() => self.crew(who),
             Channel::Party => return Err(Refusal::Invalid),
         };
-        for a in to.into_iter().filter(|a| !self.blocked(who, *a)).collect::<Vec<_>>() {
+        let to: Vec<_> = to.into_iter().filter(|a| !self.blocked(who, *a)).collect();
+        if channel == Channel::Party {
+            self.say_abroad(who, &to, text);
+        }
+        for a in to {
             self.send(a, ToClient::Event(GameEvent::Said { who: id, channel, text: text.into() }));
         }
         Ok(())
@@ -2429,7 +2501,9 @@ impl<S: Storage> Game<S> {
         for id in ids {
             self.watch_ship(id);
         }
+        self.show_lights();
         self.step_combat();
+        self.step_dampers();
         self.let_out();
         if tick.0.is_multiple_of(5) {
             self.clear_landings();
@@ -2493,6 +2567,13 @@ impl<S: Storage> Game<S> {
         self.pass_on_notices();
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
             self.save();
+        }
+        if (tick.0 + SECOND / 2).is_multiple_of(SECOND) {
+            // Until a day that never comes, for one that keeps everything.
+            let keep = self.history_days.map_or(i64::MAX / 2, i64::from);
+            if let Err(e) = self.jobs.ledger_mut().tidy((self.now / 86_400) as i64, keep, TIDY) {
+                log("adding up old trades", e);
+            }
         }
     }
 
@@ -2803,6 +2884,7 @@ impl<S: Storage> Game<S> {
         let lifted = !down && s.was.down;
         s.was.down = down;
         let (at, speed) = (s.at, s.state.telemetry.touchdown);
+        let speed_over = s.state.vel.linear;
         let env = self.world.sample(&pose, self.tick);
         let in_air = env.air_density > 0.0;
         let entered = in_air && !s.was.in_air;
@@ -2838,6 +2920,10 @@ impl<S: Storage> Game<S> {
         }
         if touched {
             self.jolt(id, speed);
+        }
+        // Or it slid on to its pad after touching the floor beside it, and has come to rest.
+        let slid = down && !touched && self.ships[&id].at.is_none() && self.tick.0.is_multiple_of(10) && speed_over.distance(env.rest) < AT_REST;
+        if touched || slid {
             let on = |s: &Station| s.pad_under(&self.world, &pose, self.tick);
             if let Some((i, pad)) = self.stations.iter().enumerate().find_map(|(i, s)| Some((i, on(s)?))) {
                 self.touch_down(id, i, pad);

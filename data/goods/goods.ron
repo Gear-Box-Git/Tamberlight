@@ -20,7 +20,7 @@
         name: "Tea and coffee",
         crate_mass_kg: 30.0,
         crate_edge_m: 0.6,
-        value: 30,
+        value: 3,
         safe_knock: 5.0,
         ruin_knock: 20.0,
     ),

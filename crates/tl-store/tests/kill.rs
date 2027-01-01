@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tl_core::{AccountId, TxId};
-use tl_ledger::{Asset, Batch, Entry, Holder, Outcome, RecordChange, Storage, TxRecord, MINT};
+use tl_ledger::{Asset, Batch, DayTotal, DayTotals, Entry, Holder, Outcome, RecordChange, Storage, TxRecord, MINT};
 use tl_store::SqliteStore;
 
 const SAVE: &str = "TL_STORE_KILL_TEST_SAVE";
@@ -35,6 +35,11 @@ fn change(n: u64) -> Batch {
     Batch { tx: TxId(u128::from(n) << 64 | 9), entries, records }
 }
 
+/// The day it is made on.
+fn day(n: u64) -> i64 {
+    (n as i64 - 1) / 10
+}
+
 fn latest(s: &mut SqliteStore) -> u64 {
     let records = s.records("stream").unwrap();
     records.iter().find(|(k, _)| k == "latest").map_or(0, |(_, v)| std::str::from_utf8(v).unwrap().parse().unwrap())
@@ -48,7 +53,10 @@ fn child() {
     let mut out = std::io::stdout().lock();
     writeln!(out, "\nopen").unwrap();
     for n in latest(&mut s) + 1.. {
+        s.start_day(day(n)).unwrap();
         assert_eq!(s.commit(&change(n)).unwrap(), Outcome::Applied);
+        // Three days are kept, and the rest goes a few at a time.
+        s.roll_up(day(n) - 3, 4).unwrap();
         writeln!(out, "saved {n}").unwrap();
     }
 }
@@ -103,10 +111,18 @@ impl Replay {
     }
 
     fn check(&self, s: &mut SqliteStore) {
-        // Every change draws on the mint, so its history is the whole log.
+        // Every change draws on the mint, so its history is the whole log, but for what was rolled up.
         let mut log = s.history(MINT, usize::MAX).unwrap();
         log.reverse();
-        assert!(log == self.log, "the saved log differs: {} changes, expected {}", log.len(), self.log.len());
+        let (old, new) = self.log.split_at(self.log.len() - log.len());
+        assert!(log == new, "the saved log differs in its last {} changes of {}", log.len(), self.log.len());
+        assert!((30..=60).contains(&log.len()) || old.is_empty(), "{} changes are left", log.len());
+        let mut totals = DayTotals::new();
+        (1..).zip(old).for_each(|(n, t)| DayTotal::add(&mut totals, day(n), &t.entries));
+        for owner in (100..107).map(AccountId).chain([MINT]) {
+            let expected: Vec<_> = totals.iter().filter(|((o, ..), _)| *o == owner).map(|(_, t)| t.clone()).collect();
+            assert_eq!(s.totals(owner).unwrap(), expected, "a change was rolled up twice or not at all");
+        }
         let balances: BTreeMap<_, _> = s.balances().unwrap().into_iter().map(|(h, a, n)| ((h, a), n)).collect();
         let expected: BTreeMap<_, _> = self.balances.clone().into_iter().filter(|(_, n)| *n != 0).collect();
         assert_eq!(balances, expected);
@@ -140,7 +156,8 @@ fn killed_while_saving() {
         assert!(last == told || last == told + 1, "round {round}: told {told}, found {last}");
         replay.up_to(last);
         replay.check(&mut s);
-        for n in last.saturating_sub(5).max(1)..=last {
+        // Old and new.
+        for n in (1..=last.min(5)).chain(last.saturating_sub(5).max(1)..=last) {
             assert_eq!(s.commit(&change(n)).unwrap(), Outcome::AlreadyApplied);
         }
         replay.check(&mut s);

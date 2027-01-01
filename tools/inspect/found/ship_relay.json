@@ -40,5 +40,9 @@
 {"check": "moves", "what": "gear goes through it", "part": "rooms/composite", "at": [0.02, -0.96, -8.9], "mover": "out:gear_nose", "deep": 0.44, "open": [0.0, 0.5, 0.67], "size": [2.53, 1.32, 0.0]},
 {"check": "moves", "what": "gear goes through it", "part": "out:hull/darkmetal", "at": [-1.53, -0.96, 6.12], "mover": "out:gear_left", "deep": 0.49, "open": [0.0, 0.33, 0.67], "size": [0.75, 1.16, 2.76]},
 {"check": "moves", "what": "gear goes through it", "part": "out:lift_cover_aft_left/paint", "at": [-1.76, -1.54, 5.14], "mover": "out:gear_left", "deep": 0.32, "open": [0.42, 0.5, 0.67], "size": [0.7, 0.06, 0.78]},
-{"check": "moves", "what": "gear goes through it", "part": "out:lift_cover_aft_right/paint", "at": [1.59, -1.54, 5.13], "mover": "out:gear_right", "deep": 0.32, "open": [0.5, 0.5, 0.67], "size": [0.7, 0.06, 0.78]}
+{"check": "moves", "what": "gear goes through it", "part": "out:lift_cover_aft_right/paint", "at": [1.59, -1.54, 5.13], "mover": "out:gear_right", "deep": 0.32, "open": [0.5, 0.5, 0.67], "size": [0.7, 0.06, 0.78]},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/composite", "other": "rooms/palette", "at": [-0.77, -0.43, -2.4], "area": 0.511},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "out:door_entry/grate", "other": "out:door_entry/palette", "at": [1.59, 0.59, -2.61], "area": 0.106},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "out:door_step_entry/grate", "other": "out:door_step_entry/palette", "at": [1.59, 0.32, -2.6], "area": 0.048},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_cabin/composite", "other": "room_cabin/palette", "at": [1.88, -0.0, -4.01], "area": 0.031}
 ]
