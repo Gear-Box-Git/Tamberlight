@@ -121,9 +121,10 @@ fn view(stage: &Stage, step: Step, done: u64, total: u64, speed: Option<f64>, fo
         }
         Stage::Starting | Stage::Played => v.head = "Starting".into(),
         Stage::Failed { why, can_play } => {
-            v.head = "That did not work".into();
+            let stopped = *why == tl_update::Error::Stopped.to_string();
+            v.head = if stopped { "Not finished" } else { "That did not work" }.into();
             v.text = why.clone();
-            v.warn = true;
+            v.warn = !stopped;
             v.buttons = vec![("Try again", Do::Again)];
             if *can_play {
                 v.buttons.push(("Play", Do::Play));
@@ -398,6 +399,7 @@ pub fn pictures(out: &Path) -> ExitCode {
         ("updating", up(true), Step::Downloading, 812_000_000),
         ("checking", up(true), Step::Checking, 200_000_000),
         ("ready", Stage::Ready { version: "test-7".into() }, Step::Swapping, 0),
+        ("stopped", Stage::Failed { why: tl_update::Error::Stopped.to_string(), can_play: false }, Step::Looking, 0),
         ("no-room", Stage::Failed { why, can_play: false }, Step::Looking, 0),
         ("crashed", Stage::Failed { why: crash.into(), can_play: true }, Step::Looking, 0),
         ("remove", Stage::AskRemove, Step::Looking, 0),

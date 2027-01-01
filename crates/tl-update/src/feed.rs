@@ -200,6 +200,8 @@ fn safe_path(path: &str) -> bool {
     };
     path.len() <= 200
         && !path.eq_ignore_ascii_case(NOTE)
+        // What `install` calls a file that is not finished.
+        && !path.to_ascii_lowercase().ends_with(".part")
         && path.split('/').all(|part| {
             !part.is_empty()
                 && !part.starts_with('.')
@@ -241,7 +243,7 @@ mod tests {
     fn paths_cannot_leave_the_folder() {
         let bad = [
             "../x", "a/../../x", "/etc/x", "C:/x", "C:x", "a\\..\\x", "a//x", "", "a/", ".", "x.", "x ", "NUL", "a/con.txt", "com1", "LPT1 .x",
-            "x:stream", "installed.json", "Installed.JSON", ".hidden", "a/\u{7}", "x?",
+            "x:stream", "installed.json", "Installed.JSON", "a/Game.pck.part", ".hidden", "a/\u{7}", "x?",
         ];
         for path in bad {
             let got = with(|f| {
