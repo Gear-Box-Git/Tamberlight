@@ -181,19 +181,22 @@ static func first_takes() -> Array:
 	return kg.keys().map(func(g: String) -> Array: return [g, kg[g]])
 
 
+## What a week costs, which is only known at the base as it goes by the number of plots, and why no more can be paid.
+func _rent(c: Dictionary) -> void:
+	if _here(c):
+		_detail.add_child(UiKit.fact("Rent for 7 days", UiWords.credits(7 * int(BaseBook.all().base.rent) * state.making["base"]["plots"].size())))
+	var most: int = BaseBook.all().base.days_ahead
+	if floori(c["rent_minutes"] / 1440.0) + 7 > most:
+		_detail.add_child(UiKit.wrapped("Rent can be paid %d days ahead at most." % most, "Quiet"))
+
+
 func _base(c: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped(c["name"], "Heading"))
 	_detail.add_child(UiKit.wrapped(Making.where(c)))
+	_rent(c)
 	var days := floori(c["rent_minutes"] / 1440.0)
 	_detail.add_child(UiKit.fact("Rent is paid for", UiWords.crates(maxi(0, days), "day"), "attention" if days < 4 else ""))
-	# The price goes by the number of plots, which is only known of the base stood at.
-	var pay := "Pay 7 more days"
-	if _here(c):
-		pay += ", %s credits" % UiWords.number(7 * int(BaseBook.all().base.rent) * state.making["base"]["plots"].size())
-	var full: bool = days + 7 > BaseBook.all().base.days_ahead
-	foot_button(pay, ask.bind({"type": "PayRent", "base": c["id"], "days": 7}), full)
-	if full:
-		_foot.add_child(UiKit.wrapped("Rent can be paid %d days ahead at most." % BaseBook.all().base.days_ahead, "Quiet"))
+	foot_button("Pay 7 more days", ask.bind({"type": "PayRent", "base": c["id"], "days": 7}), days + 7 > BaseBook.all().base.days_ahead)
 	if not _here(c):
 		return
 	foot_button("Plan and power", func() -> void: go.emit("base"))

@@ -438,7 +438,7 @@ func _plain_words() -> void:
 	var homes := HomesScreen.new()
 	await _open(homes, state, false)
 	var said := _texts(homes)
-	check("Rent can be paid 60 days ahead at most." in said and "Pay 7 more days, 840 credits" in said, "why rent cannot be paid, and what it costs: " + said)
+	check("Rent can be paid 60 days ahead at most." in said and "Rent for 7 days" in said and "840 credits" in said, "why rent cannot be paid, and what it costs: " + said)
 	check("Rename" in said and "Give up this base" in said and "Add the plot on the left" in said, "buttons that read apart: " + said)
 	await _close(homes)
 	var ground := HomesScreen.new()
