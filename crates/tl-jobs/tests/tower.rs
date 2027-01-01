@@ -30,6 +30,19 @@ fn clears_queues_and_moves_the_queue_up() {
 }
 
 #[test]
+fn says_which_pads_are_free_and_how_many_wait() {
+    let mut t = Tower::new(2);
+    assert_eq!((t.pads(), t.is_free(0), t.is_free(1), t.is_free(2)), (2, true, true, false));
+    t.hail(A, 0);
+    t.parked(B, 1);
+    assert_eq!((t.is_free(0), t.is_free(1), t.waiting()), (false, false, 0));
+    t.hail(C, 0);
+    assert_eq!(t.waiting(), 1);
+    t.left(B);
+    assert!(t.is_free(1));
+}
+
+#[test]
 fn everyone_moved_by_someone_else_is_told() {
     let mut t = Tower::new(1);
     t.hail(A, 0);

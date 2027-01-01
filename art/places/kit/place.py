@@ -214,7 +214,7 @@ class Place:
         for c, h, r, p in opaque.find(self):
             pt = f'Some("{p}")' if p else "None"
             L.append(f"        (at: {v(c)}, half: {v(h)}, rot: {v(quat(r), 6)}, point: {pt}),")
-        L += ["    ],", ")"]
+        L += ["    ],"] + ([f"    round: {float(self.round)},"] if self.round else []) + [")"]
         with open(path, "w") as f:
             f.write("\n".join(L) + "\n")
 

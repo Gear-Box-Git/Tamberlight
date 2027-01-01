@@ -9,6 +9,7 @@ import unittest
 import numpy as np
 
 from . import check
+from .kit.borrow import Model
 from .kit.place import OUT
 from .stackhouse.ground import AIR, HALE, ORU, SILL
 
@@ -34,7 +35,23 @@ def where(site):
     return importlib.import_module(f".sites.stack_{site}", __package__).WHERE
 
 
+def part(site, node):
+    """Every triangle of one part of a site's model."""
+    return np.vstack([s["pos"][s["idx"]] for s in Model(f"assets/places/stack_{site}.glb").surfaces((node,))])
+
+
 class StackSites(unittest.TestCase):
+    def test_the_clinic_medicine_store_has_its_screen_in_front_of_it(self):
+        at = next(p["at"] for p in load("clinic")["points"] if p["name"] == "term_shop")
+        seen = part("clinic", "store_screen").reshape(-1, 3) - (np.array(at) + [0, 1.4, 0])
+        self.assertTrue(((np.abs(seen[:, 0]) < 0.6) & (seen[:, 2] < -0.6) & (seen[:, 2] > -1.5) & (np.abs(seen[:, 1]) < 0.3)).any())
+
+    def test_the_spare_wheel_in_halfways_garage_rests_on_the_floor(self):
+        v = part("halfway", "buggy").reshape(-1, 3)
+        wheel = v[(np.abs(v[:, 0] - 18.35) < 0.15) & (np.abs(v[:, 2] - 8.75) < 0.15)]
+        self.assertGreater(wheel[:, 1].max(), 0.8)  # stood on its tread
+        self.assertLess(wheel[:, 1].min(), 0.02)
+
     def test_everything_reached_and_no_open_drops(self):
         for site in SITES:
             with self.subTest(site):
