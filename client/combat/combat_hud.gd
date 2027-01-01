@@ -194,7 +194,14 @@ func _pointer(cam: Camera3D, there: Vector3, words: String, colour: Color) -> vo
 	var n := Vector2(-way.y, way.x)
 	UiHudDraw.stroke(self, PackedVector2Array([at - way * 9 + n * 8, at, at - way * 9 - n * 8]), colour, 2.5)
 	if words != "":
-		_label(at - way * 26, words, UiStyle.SIZE_SMALL, colour, true)
+		_label(beside_pointer(at, way, UiStyle.font(true).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(UiStyle.SIZE_SMALL)), size.x), words, UiStyle.SIZE_SMALL, colour, true)
+
+
+## The middle of the words for a pointer: under it, or over one that points down, and never across it.
+static func beside_pointer(at: Vector2, way: Vector2, words: Vector2, wide: float) -> Vector2:
+	var off := 14.0 + words.y / 2.0
+	var x := clampf(at.x, words.x / 2.0 + 8.0, maxf(wide - words.x / 2.0 - 8.0, words.x / 2.0 + 8.0))
+	return Vector2(x, at.y + (-off if way.y > 0.3 else off))
 
 
 func _missile(cam: Camera3D, m: Dictionary) -> void:
