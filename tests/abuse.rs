@@ -298,8 +298,9 @@ impl Yard {
         }
         wrong.into_iter().for_each(|w| self.fault(w));
     }
+    /// The one on the same level, as they stand over each other.
     fn hangar(&self, p: &Pose) -> Option<(usize, DVec3)> {
-        scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar" && b.pose.frame == p.frame).map(|(i, b)| (i, b.pose.rot.inverse() * (p.pos - b.pose.pos))).min_by(|a, b| a.1.length().total_cmp(&b.1.length())).filter(|h| h.1.length() < 60.0)
+        scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar" && b.pose.frame == p.frame).map(|(i, b)| (i, b.pose.rot.inverse() * (p.pos - b.pose.pos))).min_by(|a, b| { let off = |at: DVec3| at.length() + 10.0 * at.y.abs(); off(a.1).total_cmp(&off(b.1)) }).filter(|h| h.1.length() < 60.0)
     }
     fn place_of(&self, p: &Pose) -> String {
         match self.hangar(p) {

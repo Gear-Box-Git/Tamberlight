@@ -54,7 +54,7 @@
         (step: 2, by: Ship, near: Corrin, at: (500.0, 60.0, 0.0), radius: 70.0, seconds: 8.0),
         (step: 2, by: Ship, near: Corrin, at: (0.0, 560.0, 0.0), radius: 70.0, seconds: 8.0),
         (step: 2, by: Ship, near: Corrin, at: (-500.0, 60.0, 0.0), radius: 70.0, seconds: 8.0),
-        (step: 2, by: Ship, near: Corrin, at: (0.0, -440.0, 0.0), radius: 70.0, seconds: 8.0),
+        (step: 2, by: Ship, near: Corrin, at: (0.0, -560.0, 0.0), radius: 70.0, seconds: 8.0),
     ],
     "repair_four_leaks": [
         (step: 0, by: Tool(Patch), near: Vantry, at: (2.4, 0.3, -24.0), radius: 4.0, seconds: 5.0, look: Steam),

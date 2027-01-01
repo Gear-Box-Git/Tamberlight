@@ -45,7 +45,15 @@ def mast(m):
     for y0, y1, a in ((-50, -35, 0), (-68, -53, 22.5)):
         r = 36.4 / np.cos(np.pi / 8)
         t, turn = Mesh(), np.radians(22.5 + 45 * np.arange(8))
-        t.prism("hull_white", np.column_stack([r * np.sin(turn), r * np.cos(turn)]), y1 - y0, (0, y0, 0))
+        ring = np.column_stack([r * np.sin(turn), r * np.cos(turn)])
+        # a bay's lift stands out of the back of it, so each side has a recess for one
+        lift0, lift1, deep = y0 + 1.7, y0 + 4.8, 35.6
+        cut = []
+        for k in range(8):
+            out, along = (np.array([np.sin(x), np.cos(x)]) for x in np.radians((45 * k, 45 * k + 90)))
+            cut += [out * d + along * w for d, w in ((36.4, -1.45), (deep, -1.45), (deep, 1.45), (36.4, 1.45))] + [ring[k]]
+        for a0, a1, plan in ((y0, lift0, ring), (lift0, lift1, np.array(cut)), (lift1, y1, ring)):
+            t.prism("hull_white", plan, a1 - a0, (0, a0, 0))
         for k in range(8):
             side, corner = ry(45 * k), ry(45 * k + 22.5)
             hw.frame(t, corner @ np.array([0, y0, r - 0.05]), corner @ np.array([0, y1, r - 0.05]), corner @ np.array([0, 0, 1.0]))
@@ -65,7 +73,8 @@ def mast(m):
                     hw.fit(t, "pipes", side @ np.array([0, y, 22.9]), face, 13.0, 2.4, n)
         m.merge(t, (0, 0, 0), ry(a))
         for k in range(4):
-            m.collide((30.2, y1 - y0, 72.8), (0, (y0 + y1) / 2, 0), ry(a + 45 * k))
+            for a0, a1, far in ((y0, lift0, 36.4), (lift0, lift1, deep), (lift1, y1, 36.4)):
+                m.collide((30.2, a1 - a0, far * 2), (0, (a0 + a1) / 2, 0), ry(a + 45 * k))
     # collars between the steps
     for y, r in ((-51.5, 13.4), (-29.5, 15), (27.5, 16), (50.5, 15.2), (84.5, 15.2), (118.5, 13)):
         m.lathe("hull_dark", [(r - 4, -0.9), (r - 0.2, -0.9), (r, -0.7), (r, 0.7), (r - 0.2, 0.9), (r - 4, 0.9)], (0, y, 0), seg=64)

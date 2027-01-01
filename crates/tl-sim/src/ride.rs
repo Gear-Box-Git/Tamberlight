@@ -91,6 +91,24 @@ mod tests {
     use crate::{pads::Size, spots::spots};
     use tl_world::World;
 
+    /// The core of Corrin once reached through the back of sixteen cars, and pushed the riders forward.
+    #[test]
+    fn no_other_building_reaches_into_a_car() {
+        let steps = |far: f64| (-4..=4).map(move |i| f64::from(i) / 4.0 * far);
+        for c in cars() {
+            for b in scene().iter().enumerate().filter(|(i, b)| *i != c.built && b.pose.frame == c.floor.frame).map(|b| b.1) {
+                for (x, z) in steps(c.half.x - 0.05).flat_map(|x| steps(c.half.z - 0.05).map(move |z| (x, z))) {
+                    for y in [0.1, 1.0, 1.9] {
+                        let p = c.floor.pos + c.floor.rot * DVec3::new(x, y, z);
+                        let at = b.pose.rot.inverse() * (p - b.pose.pos);
+                        let hit = b.place.colliders.iter().find(|k| matches!(k.nearest(at), crate::place::Nearest::Inside { .. }));
+                        assert!(hit.is_none(), "{} reaches into the car of {:?} at port {}: {hit:?}", b.name, c.pad, c.station);
+                    }
+                }
+            }
+        }
+    }
+
     /// The client paints hangar n with an n, and the tower and the ship desks say "hangar n".
     #[test]
     fn every_hangar_has_its_own_number_and_a_lift() {

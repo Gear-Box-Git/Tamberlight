@@ -288,7 +288,9 @@ impl Pilot {
     fn ship_beside_flat(&self) -> Option<EntityId> {
         let me = self.seen.get(&self.me?).filter(|_| self.tick.0 > 0)?.0;
         let far = |id: &EntityId| self.seen.get(id).filter(|s| s.0.frame == me.frame).map_or(f64::INFINITY, |s| s.0.pos.distance(me.pos));
-        self.ships.iter().copied().filter(|id| far(id) < 45.0).min_by(|a, b| far(a).total_cmp(&far(b)))
+        // Hangars stand over each other, and the one below can be nearer than one's own.
+        let level = |id: &EntityId| self.seen.get(id).is_some_and(|s| (s.0.pos.y - me.pos.y).abs() < 12.0);
+        self.ships.iter().copied().filter(|id| far(id) < 45.0 && level(id)).min_by(|a, b| far(a).total_cmp(&far(b)))
     }
 
     /// None while something needed is not known yet.

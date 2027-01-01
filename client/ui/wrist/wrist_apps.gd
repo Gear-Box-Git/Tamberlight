@@ -640,6 +640,7 @@ func _ship() -> void:
 	if parts.is_empty(): # she answers to whoever sits at her levers
 		if state.ship.get("fuel") == null:
 			left.add_child(UiKit.wrapped("Her fuel, hull and parts show from the pilot's seat.", "Quiet"))
+		left.add_child(all)
 		_page.add_child(UiKit.scroll(left))
 		return
 	var right := UiKit.vbox(6)
