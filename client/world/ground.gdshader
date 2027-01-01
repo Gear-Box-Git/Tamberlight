@@ -221,6 +221,8 @@ void fragment() {
 		soft.r = max(soft.r, mix(-0.03, -0.08, smoothstep(0.50, 0.66, wide.r)));
 		soft.g *= 0.3; // Or they fleck the edge between snow and rock like confetti.
 	}
+	// Sand that has come out of a cave lies smooth, as it does inside, or the ripples would stop dead at the mouth.
+	soft *= 1.0 - 0.9 * smoothstep(0.86, 1.0, COLOR.a);
 	// Sand lies in the low places between the stones.
 	rock = clamp(rock + (0.35 - abs(rock - 0.5)) * soft.g * step(0.15, rock) * step(rock, 0.85), 0.0, 1.0);
 

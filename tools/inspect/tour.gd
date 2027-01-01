@@ -6,6 +6,7 @@ extends SceneTree
 ## What each line of a route can say. Times are in seconds, directions in degrees clockwise from north.
 ## On foot:     foot PLACE | walk S | run S | jump S (walking) | face HEADING [PITCH] | turn DEGREES | outside on|off
 ## In a ship:   ship PLACE | model NAME | throttle 0..1 | mode Work|Air | gear on|off | watch S (how it flies)
+##              nose DEGREES S (holds the nose that far above the horizon, wings level, and tells how it flies)
 ## Anywhere:    hour Morning|Noon|Evening|Night | wait S | key ACTION S | sky (waits for the sky to light the land)
 ## Pictures:    pic NAME | pano NAME (ahead, right, back, left and down) | near NAME (steps back 5 cm, for flicker)
 ## PLACE is an id of the test menu, or any place at all: see `anywhere` in crates/tl-sim/src/spots.rs.
@@ -16,6 +17,7 @@ var boot: Node
 var ui: Node
 var refused: Array[String] = []
 var faults := 0
+var _nose := ""
 var log: FileAccess
 
 
@@ -116,6 +118,7 @@ func _do(what: String, with: PackedStringArray) -> void:
 			_press(with[0], false)
 			await _wait(0.3)
 		"watch": await _watch(float(with[0]))
+		"nose": await _watch(float(with[1]), float(with[0]))
 		"sky": await _draw(24)
 		"pic": await _picture(with[0])
 		"pano":
@@ -178,7 +181,8 @@ func _picture(name: String) -> void:
 
 
 ## Flies on for a while and tells how: a ship should not be hurt, warned about or moved in a jump by flying over open country.
-func _watch(seconds: float) -> void:
+## With `nose` it is flown by key, as by a player, towards that many degrees above the horizon.
+func _watch(seconds: float, nose := INF) -> void:
 	var said := {}
 	var g := 0.0
 	var last := -5000
@@ -194,12 +198,29 @@ func _watch(seconds: float) -> void:
 				said[key] = true
 		g = maxf(g, s.g)
 		if now - last >= 5000:
-			steps.append("%s at %.0f m/s" % ["%.0f m" % s.height if s.height != null else "in space", s.speed])
+			steps.append("%s at %.0f m/s" % ["%.0f m" % s.height if s.height != null else "in space", s.speed] + ("" if nose == INF else ", " + _nose))
 			last = now
 		if s.hull < 1.0:
 			said["hull %.2f" % s.hull] = true
-		await _wait(0.2)
+		if nose != INF:
+			_steer(deg_to_rad(nose))
+		await _wait(0.1)
+	for key: String in ["pitch_up", "pitch_down", "roll_left", "roll_right"]:
+		_press(key, false)
 	_say("  %s; most %.1f g; %s" % [", ".join(steps), g, "no warnings" if said.is_empty() else ", ".join(said.keys())])
+
+
+func _steer(nose: float) -> void:
+	var p := _place()
+	var up := Vector3(p[1], p[2], p[3]).normalized()
+	var axes: Basis = boot.camera.global_basis
+	var off := nose - asin(clampf((-axes.z).dot(up), -1, 1))
+	var lean := axes.x.dot(up)
+	_press("pitch_up", off > 0.05)
+	_press("pitch_down", off < -0.05)
+	_press("roll_left", lean < -0.06)
+	_press("roll_right", lean > 0.06)
+	_nose = "nose %.0f°" % rad_to_deg(nose - off)
 
 
 func _place() -> Array:

@@ -10,7 +10,7 @@ use glam::{DQuat, DVec3};
 use std::sync::Arc;
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity};
 use tl_flight::{ShipSpec, ShipState};
-use tl_world::World;
+use tl_world::{body, World};
 
 /// The doors of every building in [`scene`], in the same order, and then whatever players have built.
 #[derive(Clone, Debug)]
@@ -122,7 +122,7 @@ struct Touch {
     depth: f64,
 }
 
-/// The deepest a ball goes into one box, leaving out floors.
+/// The deepest a ball goes into one box.
 fn touch(b: &Block, ball: DVec3, radius: f64) -> Option<Touch> {
     let t = match b.nearest(ball) {
         Nearest::Outside(p) => {
@@ -132,11 +132,17 @@ fn touch(b: &Block, ball: DVec3, radius: f64) -> Option<Touch> {
         }
         Nearest::Inside { normal, depth } => Touch { normal, depth: depth + radius },
     };
-    (t.depth > 0.0 && t.normal.y < FLOOR).then_some(t)
+    (t.depth > 0.0).then_some(t)
+}
+
+/// Corrin Ring's wheel and what stands on it, which turn past ships.
+fn wheel(built: &Built) -> bool {
+    built.pose.frame == FrameId::Body(body::CORRIN_RIM)
 }
 
 /// The deepest the outline goes into a building, with `pose` in the building's own axes.
 fn deepest(built: &Built, doors: &Doors, outline: &Outline, pos: DVec3, rot: DQuat, slack: Option<&Slack>) -> Option<Touch> {
+    let turns = wheel(built);
     let reach = outline.balls.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max);
     let mut worst: Option<Touch> = None;
     for (i, block) in built.place.colliders.iter().enumerate() {
@@ -162,7 +168,9 @@ fn deepest(built: &Built, doors: &Doors, outline: &Outline, pos: DVec3, rot: DQu
             let under = |t: &Touch| t.normal.y < -FLOOR && pos.y > b.at.y;
             // The edge of a slab or a slot in the floor she lies on is floor, not wall. Her weight sinks her into it a little.
             let floor = |t: &Touch| t.normal.y > 0.0 && t.depth < *r && (rot.inverse() * (ball + t.normal * (t.depth - r) - pos)).y < 0.2 - outline.belly;
-            if let Some(t) = touch(b, ball, *r).filter(|t| !under(t) && !floor(t)).filter(|t| worst.as_ref().is_none_or(|w| t.depth > w.depth)) {
+            // No ship stands on what turns, so there all of it is wall.
+            let wall = |t: &Touch| turns || t.normal.y < FLOOR && !under(t) && !floor(t);
+            if let Some(t) = touch(b, ball, *r).filter(wall).filter(|t| worst.as_ref().is_none_or(|w| t.depth > w.depth)) {
                 worst = Some(t);
             }
         }
@@ -190,8 +198,17 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
         let turn = ship.pose.rot * rot.inverse();
         let outline = Outline::of(spec);
         let slack = i.and_then(|i| slack(i, pos, rot, spec));
-        let went = turn.inverse() * (ship.pose.pos - from.pos);
-        let old_rot = turn.inverse() * from.rot;
+        let (mut went, mut old_rot, mut wall) = (turn.inverse() * (ship.pose.pos - from.pos), turn.inverse() * from.rot, DVec3::ZERO);
+        // Only the wheel moves while the frame of the ship stands still.
+        let turns = wheel(built);
+        if turns {
+            let before = Tick(tick.0.saturating_sub(1));
+            let Some((was, _)) = world.change_frame(&from, &Velocity::default(), built.pose.frame, before) else { continue };
+            (went, old_rot) = (pos - inv * (was.pos - built.pose.pos), inv * was.rot);
+            // How fast the part of it beside the ship goes by.
+            let Some((_, vel)) = world.change_frame(&here, &Velocity::default(), ship.pose.frame, tick) else { continue };
+            wall = vel.linear;
+        }
         let steps = (went.length() / STRIDE).ceil().clamp(1.0, 200.0);
         let hit = (1..=steps as u32).find_map(|i| {
             let at = pos - went * (1.0 - f64::from(i) / steps);
@@ -224,7 +241,7 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
         let (mut at, rot) = settled.unwrap_or(if free(old, old_rot) { (old, old_rot) } else { (start + first.normal * first.depth, rot) });
         ship.pose.rot = (turn * rot).normalize();
         // Pushing slowly against an edge, such as the beam over a hangar door, slides round it.
-        if let Some(way) = hits.first().map(|n| -*n).filter(|_| ship.vel.linear.length() < CREEP) {
+        if let Some(way) = hits.first().map(|n| -*n).filter(|_| !turns && ship.vel.linear.length() < CREEP) {
             let up = DVec3::Y;
             let side = way.cross(up).normalize_or_zero();
             let clear = |by: f64| [up, -up, side, -side].into_iter().find(|d| free(at + *d * by + way * 0.5, rot));
@@ -235,10 +252,10 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
         let mut hardest = 0.0f64;
         for normal in hits {
             let normal = turn * normal;
-            let into = -ship.vel.linear.dot(normal);
+            let into = (wall - ship.vel.linear).dot(normal);
             if into > 0.0 {
                 ship.vel.linear += normal * into * 1.1;
-                ship.vel.linear *= 0.98;
+                ship.vel.linear = wall + (ship.vel.linear - wall) * 0.98;
                 ship.vel.angular *= 0.8;
                 hardest = hardest.max(into);
             }
@@ -346,5 +363,5 @@ pub fn ship_in_way(world: &World, built: &Built, block: &Block, ship: &Pose, spe
     let Some((here, _)) = world.change_frame(ship, &Velocity::default(), built.pose.frame, tick) else { return false };
     let inv = built.pose.rot.inverse();
     let (pos, rot) = (inv * (here.pos - built.pose.pos), inv * here.rot);
-    balls(spec).iter().any(|(at, r)| touch(block, pos + rot * *at, *r).is_some())
+    balls(spec).iter().any(|(at, r)| touch(block, pos + rot * *at, *r).is_some_and(|t| t.normal.y < FLOOR))
 }

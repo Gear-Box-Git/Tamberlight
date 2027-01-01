@@ -9,6 +9,9 @@ use crate::World;
 use glam::{DVec2, DVec3, Vec3};
 use std::f64::consts::FRAC_PI_4;
 
+/// Tones above this are for the sand that has come out of a cave. To the eye it is pale enough already.
+const MOST_TONE: f64 = 0.85;
+
 /// Squares along one edge of a piece.
 pub const CELLS: usize = 64;
 /// At Oru the finest pieces are about 154 m across, with a point every 2.4 m.
@@ -212,7 +215,7 @@ impl World {
                 let normal = (at(2, 1) - at(0, 1)).cross(at(1, 2) - at(1, 0)).normalize();
                 piece.points.push((*p - origin).as_vec3());
                 piece.normals.push(normal.as_vec3());
-                piece.cover.push([c.rock as f32, c.salt as f32, c.scrub as f32, c.tone as f32, *h as f32]);
+                piece.cover.push([c.rock as f32, c.salt as f32, c.scrub as f32, c.tone.min(MOST_TONE) as f32, *h as f32]);
                 piece.texture.push((base + (*p - origin)).as_vec3());
             }
         }
