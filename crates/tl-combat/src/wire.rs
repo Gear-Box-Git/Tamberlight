@@ -73,6 +73,10 @@ pub enum Side {
     Trader,
     /// Was a raider, and has boarders alongside or aboard.
     Prize,
+    /// The police. Whoever they fire on is told that they are raiders, for that is how they fight.
+    Patrol,
+    /// A player's ship with an outlaw aboard. Anyone may fire on her, and clamp on to take them in.
+    Wanted,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

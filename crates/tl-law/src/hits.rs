@@ -17,6 +17,8 @@ pub const MEMORY: Time = 10 * 60;
 pub enum Damage {
     Shield,
     Hull,
+    /// A ship was left dead in space, or blown up. Hull damage usually came before it.
+    Ship,
     /// The pilot or crew died of it.
     Kill,
 }
@@ -48,6 +50,9 @@ struct Fight {
     warned: Vec<Time>,
     /// When the attacker was last charged over this victim.
     charged: Option<Time>,
+    /// When the attacker last stopped this victim's ship.
+    #[serde(default)]
+    stopped: Option<Time>,
 }
 
 /// Recent fire between pairs of people. Safe to lose on a restart.
@@ -73,6 +78,11 @@ impl HitLog {
             f.charged = Some(now);
             return Verdict::Crime(Crime::Murder);
         }
+        if damage == Damage::Ship {
+            let known = f.stopped.is_some_and(|t| now - t < MEMORY);
+            (f.charged, f.stopped) = (Some(now), Some(now));
+            return if known { Verdict::Continuing } else { Verdict::Crime(Crime::Piracy) };
+        }
         let first = f.hits.is_empty();
         f.hits.push(now);
         let steady = f.hits.len() as u32 > STRAY_HITS || (first && f.warned.len() as u32 >= WARNINGS);
@@ -85,6 +95,11 @@ impl HitLog {
             f.warned.push(now);
         }
         Verdict::Warning
+    }
+
+    /// Whether the attacker was charged over this victim within [`MEMORY`].
+    pub fn charged(&self, by: AccountId, on: AccountId, now: Time) -> bool {
+        self.fights.get(&by).and_then(|f| f.get(&on)).and_then(|f| f.charged).is_some_and(|t| now - t < MEMORY)
     }
 
     /// Forget old fights. Call now and then.

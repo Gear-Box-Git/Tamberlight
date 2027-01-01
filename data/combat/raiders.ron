@@ -12,6 +12,11 @@
         "magpie": (model: "magpie", names: ["Finders", "Shiny Thing", "Everything Must Go"], crew: 3, hand: 0.050, bounty: 3400, style: Stand, nerve: 0.35, rest: 1.1, dodge: 3.5),
         "drudge": (model: "drudge", names: ["Overtime", "Hard Bargain"], crew: 4, hand: 0.042, bounty: 4200, style: Close, nerve: 0.20, rest: 1.1, dodge: 4.0),
     },
+    // The police's ships. Which of them come for somebody is in crates/tl-server/src/patrols.rs.
+    patrols: {
+        "picket": (model: "stoat", names: ["Fair Warning", "Due Notice", "Plain Sight", "Good Order", "Second Reading", "Steady Hand"], crew: 1, hand: 0.022, bounty: 0, style: Circle, nerve: 0.0, rest: 1.1, dodge: 4.0),
+        "gunship": (model: "mastiff", names: ["Without Prejudice", "Final Demand", "Long Arm", "Called to Order"], crew: 4, hand: 0.026, bounty: 0, style: Stand, nerve: 0.0, rest: 1.0, dodge: 5.0),
+    },
     // By how much of a match for them the players are: people crewing ships nearby.
     gangs: [
         (from: 1, kinds: ["scrap"]),

@@ -197,7 +197,7 @@ impl Combat {
         let Ok(shot) = try_fire(&mut h.sys, &h.spec, id, p.who, p.hardpoint, self.tick) else { return };
         let point = &h.spec.hardpoints[p.hardpoint];
         let gun = guns::stats(point).expect("it fired");
-        h.quiet = 0.0;
+        (h.quiet, h.fired) = (0.0, 0.0);
         // A pilot's own ship is drawn as it is now. Everybody else sees even their own ship late.
         let pilot = p.who.is_some_and(|w| h.sys.person(w).and_then(|m| m.working_seat()).is_some_and(|s| h.spec.seats[s].role == Role::Pilot));
         let own = if pilot { 0 } else { p.lag };
@@ -346,6 +346,9 @@ impl Combat {
         if let Some(npc) = &mut h.npc {
             npc.crew.hurt(&events);
             npc.provoked_by(by);
+            if let Some(b) = &mut npc.beat {
+                b.hit_by(by, self.tick);
+            }
         }
         self.happened.push(Happened::Struck { by, victim: id, shield: done.shield, hull: done.plate + done.hull });
         crate::tell_events(id, h, events, &mut self.out, &mut self.happened);
@@ -362,7 +365,8 @@ impl Combat {
             let h = self.ships.get_mut(&id).expect("listed");
             build(&mut h.lock, rate);
             build(&mut h.tube_lock, tube_rate);
-            let auto = h.npc.is_some();
+            let target = h.target;
+            let auto = h.npc.as_ref().is_some_and(|n| n.beat.as_ref().is_none_or(|b| target.is_some_and(|t| b.may_fire(t))));
             let go = std::mem::take(&mut h.launch) || auto;
             let go_tube = std::mem::take(&mut h.launch_tube) || auto;
             if let Some(r) = rack.filter(|_| go && h.lock >= 1.0) {
@@ -387,7 +391,7 @@ impl Combat {
     fn let_go(&mut self, id: EntityId, model: &str, at: DVec3, new: EntityId) {
         let h = self.ships.get_mut(&id).expect("listed");
         let Some(ship) = h.track.now().copied() else { return };
-        h.quiet = 0.0;
+        (h.quiet, h.fired) = (0.0, 0.0);
         let m = missiles_model(model);
         let base = ship.vel.linear;
         let vel = base + ship.pose.forward() * m.speed * 0.3;

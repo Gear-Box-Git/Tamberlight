@@ -193,7 +193,7 @@ impl<S: Storage> Game<S> {
             let near = self.world.bodies().iter().filter(|b| b.kind == tl_world::data::Kind::Station || b.gravity.is_some());
             let near = near.map(|b| (self.world.body_pose(b.id, self.tick).pos.distance(here) - b.radius, b.id)).filter(|(far, _)| *far < WATCHED);
             let area = near.min_by(|a, b| a.0.total_cmp(&b.0)).map_or(at.frame, |(_, id)| FrameId::Body(id));
-            self.fight(|f, h| f.ship_stopped(h, who, owner, area, lost));
+            self.fight(|f, h| f.ship_stopped(h, who, owner, &at, area, lost));
         }
     }
 
