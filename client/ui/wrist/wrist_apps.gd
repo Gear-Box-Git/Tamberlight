@@ -549,8 +549,14 @@ static func _draw_figure(c: Control, limbs: Dictionary) -> void:
 
 
 func _ship() -> void:
+	var all := UiKit.button("Your ships", func() -> void: go.emit("ships"))
+	all.set_meta("key", "ships")
 	if state.ship.is_empty():
-		_plain("Ship", "You have no ship nearby.")
+		var v := UiKit.vbox(12)
+		v.add_child(_heading("Ship"))
+		v.add_child(UiKit.wrapped("You have no ship nearby. You can see where yours are, and have one flown to the port you are at."))
+		v.add_child(all)
+		_page.add_child(v)
 		return
 	var get_ship := func() -> Dictionary: return state.ship
 	var left := UiKit.vbox(8)
@@ -574,4 +580,5 @@ func _ship() -> void:
 		var v := float(p.get("state", 1.0))
 		var note := str(p.get("note", ""))
 		right.add_child(UiKit.fact(str(p.get("name", "")), (note + ", " if note != "" else "") + UiWords.percent(v), "danger" if v < 0.3 else ("attention" if v < 0.7 else "")))
+	right.add_child(all)
 	_two(left, right, 1.1)

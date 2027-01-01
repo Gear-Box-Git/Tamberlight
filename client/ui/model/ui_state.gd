@@ -98,6 +98,8 @@ var social := {}
 ## The stories, as crates/tl-client/src/tales.rs makes it: "open" once the server has them switched on,
 ## then "following", "seeking" and "stories".
 var story := {}
+## Your ships, a tl_core ShipNews "Yours": "port", and "ships" with the fields of `ShipCard`. Empty until asked for.
+var fleet := {}
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -135,6 +137,7 @@ func take(from: Dictionary) -> void:
 			"making": changed.emit("making")
 			"social": changed.emit("social")
 			"story": changed.emit("story")
+			"fleet": changed.emit("fleet")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
 

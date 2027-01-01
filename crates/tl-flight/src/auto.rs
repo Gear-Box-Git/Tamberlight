@@ -47,6 +47,14 @@ const CIRCLE_EXIT: f64 = 1300.0;
 /// No station is this far across, and no moon this small, metres.
 const STATION: f64 = 10_000.0;
 
+/// Going in through a hangar's door: nearer than this it looks for the door, metres; how high its feet
+/// are held over the floor, metres; how far off the middle it may be, metres; and how fast it goes on
+/// the way there and through the doorway, m/s.
+const DOOR_RANGE: f64 = 3_000.0;
+const DOOR_FEET: f64 = 0.8;
+const DOOR_OFF: f64 = 0.8;
+const DOOR_SPEEDS: (f64, f64) = (40.0, 6.0);
+
 /// Share of a full tank that "Land for me" may need from above a moon's air down to a pad, for any
 /// ship. For warnings before a trip.
 pub const LANDING_FUEL: f64 = 0.35;
@@ -315,7 +323,9 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
     // On the wings only the air brakes slow a ship, and a light one in thin air would fly past its pad.
     let grip = flow.q * spec.hull.drag_brake / mass;
     let too_thin = flow.speed * flow.speed - LEVEL_OUT * LEVEL_OUT > 2.0 * grip * b.range;
-    if near || spec.wing.is_none() && b.range < HOVER_RANGE * 2.0 {
+    if pad.door > 0.0 && b.range.max(b.height) < DOOR_RANGE {
+        back_in(state, env, spec, &pad, &mut out);
+    } else if near || spec.wing.is_none() && b.range < HOVER_RANGE * 2.0 {
         settle(state, env, spec, &pad, &b, &mut out);
     } else if share > 1.4 && b.height > 60.0 && !jammed && !(b.range < CLOSE && flow.speed < CLOSE_SPEED && too_thin) {
         cruise(state, env, spec, &pad, &b, &flow, &mut out);
@@ -600,6 +610,58 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     out.translate = out.translate.clamp(DVec3::NEG_ONE, DVec3::ONE);
     let face = if off.length() < 60.0 { pad.heading } else { b.towards };
     out.rotate.y = yaw_to(state, spec, b.up, face);
+}
+
+/// Into a hangar, tail first, so that the nose looks out when it is down. It stops in front of the door,
+/// lines up, and only then goes in.
+fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, out: &mut PilotInput) {
+    out.lift_engines = true;
+    out.gear_down = true;
+    // Small climbs here, for which the stick has to mean what it means to a pilot who hovers.
+    out.assists.autoland = false;
+    let (up, ahead) = (pad.up, pad.heading);
+    let off = state.pose.pos - pad.pos;
+    let (height, far) = (off.dot(up) - spec.standing_height(), off.dot(ahead));
+    let side = off.reject_from_normalized(up).reject_from_normalized(ahead);
+    let vel = state.vel.linear - env.rest;
+    let half = spec.size.x.max(spec.size.z) * 0.5;
+    let gate = pad.door + half + 20.0;
+
+    let square = state.pose.forward().dot(ahead) > 0.998 && state.pose.up().dot(up) > 0.998;
+    let lined_up = square && side.length() < DOOR_OFF && (height - DOOR_FEET).abs() < 0.5 && state.visible.gear >= 1.0;
+    // Once its tail is in the doorway there is no turning back for a small push off the line.
+    let inside = far < pad.door + half && side.length() < 3.0;
+    let over_pad = far.abs() < 0.6 && side.length() < 0.6 && vel.reject_from_normalized(up).length() < 0.4;
+    let beside = far < gate - 10.0;
+    let (to, most) = if inside || lined_up && far < gate + 5.0 {
+        (-ahead * far - side, DOOR_SPEEDS.1)
+    } else if beside {
+        (ahead * (gate + 20.0 - far), DOOR_SPEEDS.1 * 2.0) // beside or behind the hangar: out in front first
+    } else {
+        (ahead * (gate - far) - side, DOOR_SPEEDS.0)
+    };
+    let push = thrust(state, spec) / state.mass(spec) * 0.35;
+    let want = to.normalize_or_zero() * (2.0 * push.x.min(push.z) * to.length()).sqrt().min(to.length() * 0.35).min(most);
+    let climb = if over_pad {
+        -0.7
+    } else if state.on_ground() {
+        2.0 // the floor's weight took hold in the doorway, before the lift engines were up
+    } else if beside && !inside && !lined_up {
+        0.0 // there may be another hangar below
+    } else {
+        ((DOOR_FEET - height) * 0.4).clamp(-HOVER_CLIMB, HOVER_CLIMB)
+    };
+    let inv = state.pose.rot.inverse();
+    out.translate = inv * want / HOVER_SPEED;
+    out.translate.y = climb / climb_range(&out.assists, env);
+    out.translate = out.translate.clamp(DVec3::NEG_ONE, DVec3::ONE);
+    // Nose first on the way there, then turned round.
+    let face = if to.length() > 150.0 { to.normalize_or(ahead) } else { ahead };
+    // Out here there is no weight to level itself by.
+    let tilt = DVec3::Y.cross(inv * up);
+    let lean = tilt.normalize_or_zero() * tilt.length().atan2(state.pose.up().dot(up)) / spec.limits.turn_rate;
+    out.rotate = lean.clamp(DVec3::splat(-0.6), DVec3::splat(0.6));
+    out.rotate.y = yaw_to(state, spec, up, face);
 }
 
 /// Engines out, on the wings: hold a good gliding speed, lose spare height in circles, flare, roll.
