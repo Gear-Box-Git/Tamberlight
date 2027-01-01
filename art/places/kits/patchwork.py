@@ -761,6 +761,8 @@ def donor_ceiling(m, donor):
     if donor == "harrow":
         for x in (-1.4, 1.1, 1.4):
             m.rod("rust" if x > 0 else "steel", (x, -0.2, -2), (x, -0.2, 2), 0.09, seg=20)
+            for e in (-1, 1):  # bolted flanges: where two lengths meet they join them, at the last one they close it
+                m.lathe("steel_dark", [(0, 0.022), (0.135, 0.022), (0.135, 0), (0.09, 0)], (x, -0.2, 1.977 * e), rx(90 * e), seg=20)
         for z in (-1.5, 0.5):  # straps they hang from
             for x in (-1.4, 1.1, 1.4):
                 m.lathe("steel_dark", [(0.091, -0.02), (0.1, -0.02), (0.1, 0.02), (0.091, 0.02)], (x, -0.2, z), rx(90), seg=20)
@@ -839,10 +841,13 @@ def door_leaf(donor):
         for i in range(5):
             m.box(PAINT, (w * 0.96, 0.62, 0.05), (0, 0.32 + 0.48 * i, z), rx(-5), bevel=0.02, color=paint(BONE, 0.85 + 0.03 * i))
     elif donor == "dray":
-        m.box(PAINT, (w + 0.04, h + 0.02, 0.07), (0, h / 2, z), bevel=0.02, color=paint("#E4DDD2"))
+        e, g0, g1 = w / 2 + 0.02, 1.37, 1.87  # a leaf with a hole for its window
+        for a, b, c, d in ((-e, e, -0.01, g0), (-e, e, g1, h + 0.01), (-e, -0.25, g0, g1), (0.25, e, g0, g1)):
+            m.slab(PAINT, a, b, c, d, z - 0.035, z + 0.035, bevel=0.004, color=paint("#E4DDD2"))
         m.box(PAINT, (w * 0.8, 0.7, 0.09), (0, 0.5, z), bevel=0.03, color=paint("#1F4A38"))
-        m.box("steel_satin", (0.58, 0.58, 0.085), (0, 1.62, z), bevel=0.03)
-        m.box("glass_dark", (0.5, 0.5, 0.093), (0, 1.62, z), bevel=0.03)
+        for a, b, c, d in ((-0.29, 0.29, 1.33, 1.38), (-0.29, 0.29, 1.86, 1.91), (-0.29, -0.24, 1.38, 1.86), (0.24, 0.29, 1.38, 1.86)):
+            m.slab("steel_satin", a, b, c, d, z - 0.0425, z + 0.0425, bevel=0.008)
+        m.box("glass", (0.5, 0.5, 0.01), (0, 1.62, z), bevel=0)
         for f in (-1, 1):
             m.box("steel_dark", (0.09, 0.32, 0.004), (0.5, 1.11, z + 0.036 * f), bevel=0)
             sv.grip(m, (0.5, 0.98, z + 0.034 * f), (0.5, 1.24, z + 0.034 * f), (0, 0, 0.026 * f), r=0.009)
@@ -923,7 +928,7 @@ def tunnel(m, seed, window=True):
             m.slab("glass", s * 1.3 - 0.01, s * 1.3 + 0.01, 1.0, 1.9, -1, 1, bevel=0)
             for z in (-1, 0, 1):
                 m.slab("steel_dark", s * 1.3 - 0.07, s * 1.3 + 0.07, 0.99, 1.91, z - 0.03, z + 0.03, bevel=0)
-        m.rod("yellow", (s * 1.12, 0.95, -2), (s * 1.12, 0.95, 2), 0.02, seg=12)
+        m.tube("yellow", sv.smooth_path([(s * 1.21, 0.95, -1.9), (s * 1.12, 0.95, -1.9), (s * 1.12, 0.95, 1.9), (s * 1.21, 0.95, 1.9)], 4), 0.02, seg=12)  # both ends turn into the wall
         for z in (-1.5, 1.5):
             m.box("steel_dark", (0.005, 0.09, 0.06), (s * 1.198, 0.93, z), bevel=0)
             m.beam("steel_dark", (s * 1.2, 0.92, z), (s * 1.12, 0.945, z), 0.018)
@@ -1018,8 +1023,10 @@ def leaf(p, name, donor, at, yaw, seconds, up=False, swing=False):
     w, h = DOORS[donor][:2]
     m, r = door_leaf(donor), ry(yaw)
     at = np.asarray(at, float)
-    if donor == "calloway":  # hung on its left edge
-        p.moving(name, "door", m, at + r @ np.array([-w / 2, 0, 0]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=90.0)
+    if donor == "calloway":  # hung on its left edge; opens into its own room, for the passage behind is shorter than the leaf
+        n = sv.Lean()
+        n.merge(m, (0, 0, 0.134))  # the line through its hinges is the one it turns on
+        p.moving(name, "door", n, at + r @ np.array([-w / 2, 0, -0.134]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=-90.0)
     elif swing:
         n = sv.Lean()
         n.merge(m, (w / 2, 0, 0.125))  # inner face on the hinge line

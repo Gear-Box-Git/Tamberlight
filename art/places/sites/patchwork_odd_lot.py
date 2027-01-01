@@ -393,7 +393,12 @@ def lookout(p):
     p.put("pw_seat", (2.6, MY, -11.4))
     p.put("pr_locker", (5.73, MY, -9), -90, tint=ORANGE)
     p.put("pw_shelf_c", (-5.6, MY, -10.5), 90)
-    p.light((0, MY + 2.8, -9.5), "#FFC98A", 1.3, 7, far=70)
+    for x in (-3.0, 3.0):  # two bulkhead lamps over the seats and the desk
+        g = Mesh()
+        g.box("steel_dark", (0.5, 0.05, 0.22), (x, 7.965, -10.6), bevel=0.01)
+        g.box("lamp_warm", (0.44, 0.03, 0.16), (x, 7.93, -10.6), bevel=0.01, color=0.7)
+        p.own_mesh("lookout_lamp_%d" % (x > 0), g, far=60)
+        p.light((x, MY + 3.2, -10.6), "#FFD2A0", 3.2, 8, shadow=x > 0, far=70)
     p.view("lookout", (-2.6, MY + 1.75, -8.0), (1.2, MY + 0.9, -14), 82)
 
 
