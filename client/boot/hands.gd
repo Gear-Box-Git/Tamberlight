@@ -252,16 +252,16 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				if fight["role"] != "Engineer": # using it again would let go of it
 					panel["action"] = _interact(id, t["name"])
 				out.append(panel)
+		for s: Dictionary in model.data.seats:
+			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
+			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"]),
+				"why": {"NotAllowed": "Her crew still hold her." if entities.prizes.get(id, {}).get("locked", false) else "This is somebody else's ship."}})
 		for r: Dictionary in fight.get("repairs", []):
 			if r["near"] and fight.get("doing") == null:
 				# Level with the feet: how high a part hangs does not make it further than a door.
 				var at: Vector3 = model.global_transform * r["at"]
 				var up := model.global_basis.y.normalized()
 				out.append({"at": at - up * (at - feet).dot(up), "reach": r["reach"] + 0.5, "text": r["text"], "order": r["order"]})
-		for s: Dictionary in model.data.seats:
-			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
-			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"]),
-				"why": {"NotAllowed": "Her crew still hold her." if entities.prizes.get(id, {}).get("locked", false) else "This is somebody else's ship."}})
 	if hands_free:
 		for offer: Callable in more:
 			out.append_array(offer.call(feet))
