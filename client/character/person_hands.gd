@@ -15,6 +15,8 @@ var tool: HandTool
 var slate: UiWristSlate
 ## Keep the tool up without the trigger, for a player who is aiming.
 var aiming := false
+## Somebody who works on their slate all day: `set_manner` moves the arms, not the slate being open.
+var works := false
 
 var _head := &""
 var _on := false
@@ -72,7 +74,7 @@ func step(dt: float) -> void:
 	if reading and pose == Pose.AIM and not _on:
 		pose = Pose.LOW
 	rig.set_tool(pose)
-	rig.set_reading(reading)
+	rig.set_reading(reading and not works)
 	if tool != null:
 		tool.set_trigger(_on)
 		tool.visible = _head != &"" and rig.get_stance() != 3 # climbing: both hands are on the ladder

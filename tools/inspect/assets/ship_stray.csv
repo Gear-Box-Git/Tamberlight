@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/stray/stray_out_lod0.glb,177066,4,5,0,0,no,,,,
+outside,ships/stray/stray_out_lod0.glb,177066,4,5,0,0,yes,/mnt/project-files/checks/ships_rebuilt/stray.jpg,"orbit, walk round, beneath",,
 outside from afar 1,ships/stray/stray_out_lod1.glb,16600,,,,,no,,,,
 outside from afar 2,ships/stray/stray_out_lod2.glb,3580,,,,,no,,,,
-"inside, whole",ships/stray/stray_in.glb,120619,0,0,0,0,no,,,,
+"inside, whole",ships/stray/stray_in.glb,120619,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/stray.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm",,
 cabin,ships/stray/stray_in.glb,,9,3,0,0,no,,,,
 bunk,ships/stray/stray_in.glb,,0,4,0,0,no,,,,
 moves: crane,ships/stray/stray.json,,,,,,no,,,,

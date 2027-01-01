@@ -8,8 +8,9 @@ const WEAR := {"work": "work_", "dray": "suit_dray_"}
 const LOOK_AGAIN := 0.4 ## seconds
 ## Someone the story has done with stays while you see them this near.
 const STAYS := 40.0
-## They turn their heads to you this near.
-const NOTICES := 5.0
+## They look at you this near, and stop what they are doing to hear you this near. Two who talk look up later.
+const NOTICES := 4.0
+const HEARS := 2.4
 ## `Stance` of tl-core.
 const STAND := 0
 const SEATED := 6
@@ -19,6 +20,7 @@ var _game: Node
 var _shown: Dictionary[String, Node3D] = {}
 var _items: Array = []
 var _due := 0.0
+var _with: PackedInt32Array ## For each of _items, the one they talk to, or -1.
 
 
 func _init(scenery: Scenery) -> void:
@@ -48,6 +50,8 @@ func run_to(seconds: float, camera: Camera3D, dt: float) -> void:
 		_due = LOOK_AGAIN
 		_gather(camera)
 	var poses: Array = _game.story_poses()
+	if _with.size() != _items.size():
+		_pair(poses)
 	for n in mini(poses.size(), _items.size()):
 		var node: Node3D = _shown.get(_items[n]["key"])
 		if node == null:
@@ -55,7 +59,7 @@ func run_to(seconds: float, camera: Camera3D, dt: float) -> void:
 		var at: Transform3D = poses[n]
 		if _items[n]["kind"] == "person":
 			node.global_transform = at
-			_move(node.get_child(0), _items[n], seconds, node.to_local(camera.global_position))
+			_move(node.get_child(0), n, poses, seconds, node.to_local(camera.global_position))
 		else:
 			node.global_transform = at.scaled_local(Vector3.ONE * float(_items[n]["size"]))
 
@@ -68,6 +72,7 @@ func _gather(camera: Camera3D) -> void:
 			if at.distance_to(camera.global_position) < STAYS and camera.is_position_in_frustum(at):
 				keep.append(i["key"])
 	_items = _game.story_scene(keep)
+	_with.clear()
 	var wanted := {}
 	var made := false
 	for i: Dictionary in _items:
@@ -122,6 +127,8 @@ func _person(i: Dictionary, layer: int) -> Node3D:
 	if not rig.set_look(BODIES + body + ".glb", BODIES + WEAR[i["wear"]] + body + ".glb", false):
 		push_warning("story: " + rig.get_error())
 	rig.set_light_layer(layer)
+	if i["how"] == "Stand":
+		Manners.equip(rig, Manners.BUSY[i["busy"]])
 	Residents.dress(rig, i["dye"])
 	PersonFace.wear(rig, body, i["key"])
 	rig.set_down(1 if i["how"] == "Lie" else 0)
@@ -137,16 +144,43 @@ func _layer(place: String, n: int) -> int:
 	return Place.INDOOR_LAYER if room != null and room._indoors(room.to_local(poses[n].origin)) else 1
 
 
-func _move(rig: PersonRig, i: Dictionary, seconds: float, eye: Vector3) -> void:
-	var t := seconds + float(hash(i["key"]) % 60)
-	var yaw := sin(t * 0.31) * 0.4 + sin(t * 0.83) * 0.15
-	var pitch := -0.05 + 0.06 * sin(t * 0.47)
-	if eye.length() < NOTICES and eye.z < 1.0 and i["how"] != "Lie":
-		yaw = clampf(atan2(-eye.x, -eye.z), -1.2, 1.2)
-		pitch = clampf(atan2(eye.y - (1.2 if i["how"] == "Sit" else 1.65), Vector2(eye.x, eye.z).length()), -0.5, 0.5)
-	# People fall backwards, but the head belongs towards -Z, and the middle of them on the spot.
+func _pair(poses: Array) -> void:
+	_with.resize(_items.size())
+	_with.fill(-1)
+	var who := PackedInt32Array()
+	var at: Array[Transform3D] = []
+	for n in mini(poses.size(), _items.size()):
+		if _items[n]["kind"] == "person" and _items[n]["how"] == "Stand":
+			who.append(n)
+			at.append(poses[n])
+	var pairs := Manners.pairs(at)
+	for k in who.size():
+		if pairs[k] >= 0:
+			_with[who[k]] = who[pairs[k]]
+
+
+func _move(rig: PersonRig, n: int, poses: Array, seconds: float, eye: Vector3) -> void:
+	var i: Dictionary = _items[n]
+	var me := hash(i["key"])
 	var lies: bool = i["how"] == "Lie"
-	rig.set_motion(Vector3(0, 0, 0.3) if lies else Vector3.ZERO, Basis(Vector3.UP, PI) if lies else Basis.IDENTITY, Vector3.ZERO, SEATED if i["how"] == "Sit" else STAND, yaw, pitch)
+	var sits: bool = i["how"] == "Sit"
+	var doing: int = Manners.Doing.NOTHING if lies else Manners.Doing.WAIT if sits else Manners.BUSY[i["busy"]]
+	var yaw := 0.0
+	var pitch := -0.03
+	var with := _with[n]
+	if with >= 0:
+		var other := hash(_items[with]["key"])
+		doing = Manners.talk(mini(me, other), me < other, doing, seconds)
+		if doing != Manners.BUSY[i["busy"]] or doing == Manners.Doing.DRINK:
+			yaw = Manners.bearing(poses[n], poses[with].origin)
+	if not lies and eye.z < 0.3 and eye.length() < (HEARS if with >= 0 else NOTICES):
+		yaw = clampf(atan2(-eye.x, -eye.z), -1.2, 1.2)
+		pitch = clampf(atan2(eye.y - (1.2 if sits else 1.65), Vector2(eye.x, eye.z).length()), -0.5, 0.5)
+		if eye.length() < HEARS and doing not in [Manners.Doing.LEAN, Manners.Doing.DRINK, Manners.Doing.WAIT]:
+			doing = Manners.Doing.DRINK if doing == Manners.Doing.TOAST else Manners.Doing.LISTEN
+	Manners.set_doing(rig, me, doing)
+	# People fall backwards, but the head belongs towards -Z, and the middle of them on the spot.
+	rig.set_motion(Vector3(0, 0, 0.3) if lies else Vector3.ZERO, Basis(Vector3.UP, PI) if lies else Basis.IDENTITY, Vector3.ZERO, SEATED if sits else STAND, yaw, pitch)
 
 
 ## Every spot is on a floor.
