@@ -34,6 +34,8 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 
 `tests/scramble.rs` lets six players at once sprint, jump, leap, crouch and climb at random through every ship, parked and in flight, and every building, while doors, ramps and lifts move round them. Nobody may pass through a wall or a shut hull, be caught in something solid, fall for long or get stuck, and every lift must carry its riders there and back. `SCRAMBLE=tern SECS=300 SEED=2 cargo test --release -p tl-bots --test scramble survey -- --ignored --nocapture` looks longer at one place; with `SHIFT=0.5` the walls are moved, to see that the checks notice.
 
+`tests/fortune.rs` plays a new account from nothing to its first ship: jobs, pay, the ship seller, and the new ship home again. It also flies every ship for sale from Corrin to Vantry and back, by hand and with "Land for me", and counts a ship that slides on to its pad as landed.
+
 `tests/abuse.rs` lets two to four players loose at random on the same doors, lifts, ramps, seats, crates and tows, with requests sent twice, lines that drop, a server that is killed and a disk that fails. After each act the books must balance, every crate must be in one place, and in the end everyone must be able to walk off. `SEEDS=100..900 cargo test --release -p tl-bots --test abuse riot` runs others.
 
 `tests/nonsense.rs` starts the real server program, on this computer only, and talks to it as a broken or rude client would: numbers that are no numbers, half messages, floods, silent crowds, odd names. An honest player must not notice, and the save must be right afterwards. It also checks that a server that cannot start says why. The longer half is ignored, for the nightly run.
