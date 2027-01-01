@@ -551,6 +551,11 @@ func _lamps(m: ShipModel) -> void:
 		m.set_lights(&"alarm", true)
 		_ok(n.visible, "alarm strips stay dark in an alarm")
 		m.set_lights(&"alarm", false)
+	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if mat and mat.resource_name in ShipFiles.BELLY:
+				_ok(mat.normal_scale < 0.2, "the belly's relief is strong enough to shine in stripes")
 	# a ship without power is red inside, not black
 	m.set_lights(&"alarm", true)
 	for r in m.data.rooms:
