@@ -16,8 +16,8 @@ fn flights() -> std::collections::HashMap<String, ShipSpec> {
 fn trip(model: &str, frame: FrameId, from: DVec3, to: DVec3, other: Option<DVec3>) -> (Option<u64>, f64) {
     let world = World::tamber();
     let at = |pos| Pose { frame, pos, rot: DQuat::IDENTITY };
-    let mut doors = AllDoors::default();
-    doors.2 = other.iter().map(|o| Other { pose: at(*o), vel: Velocity::default(), spec: ship_spec("mastiff").unwrap() }).collect();
+    let ships = other.iter().map(|o| Other { pose: at(*o), vel: Velocity::default(), spec: ship_spec("mastiff").unwrap() }).collect();
+    let doors = AllDoors { 2: ships, ..Default::default() };
     let mut c = Combat::new(flights(), RaiderData::builtin(), 3);
     let mut next = 0;
     let mut id = || { next += 1; EntityId(next) };
