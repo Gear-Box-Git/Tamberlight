@@ -492,8 +492,11 @@ fn only_one_at_a_time_and_never_under_a_running_game() {
         fs::write(game.join("version.txt"), "9").unwrap();
         s.server.release("test-9", true, &game, None);
         s.go().unwrap();
-        let mut running = std::process::Command::new(s.home.program().unwrap()).arg("60").spawn().unwrap();
+        // On newer systems one program is all the small tools, and goes by the name it is called with.
+        use std::os::unix::process::CommandExt;
+        let mut running = std::process::Command::new(s.home.program().unwrap()).arg0("sleep").arg("60").spawn().unwrap();
         let two = s.release(10);
+        assert!(running.try_wait().unwrap().is_none(), "the stand-in for the game did not run");
         assert_eq!(s.go().unwrap_err(), Error::Busy);
         running.kill().unwrap();
         running.wait().unwrap();
