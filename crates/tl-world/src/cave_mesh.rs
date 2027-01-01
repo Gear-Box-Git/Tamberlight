@@ -472,6 +472,10 @@ impl Patch {
             for (c, bare) in cover.iter_mut().zip([0.0, 0.0, 0.0, 1.0]) {
                 *c += (bare - *c) * spilled;
             }
+            // It lies as level as the floor does. Steep ground is painted as rock.
+            let up = (piece.origin + piece.points[*k as usize].as_dvec3()).normalize().as_vec3();
+            let normal = &mut piece.normals[*k as usize];
+            *normal = normal.lerp(up, *spilled).normalize();
         }
         // Drawn and hit triangles keep their order; the patch goes in just before the skirts.
         let old = std::mem::take(&mut piece.triangles);

@@ -41,7 +41,9 @@ func _ready() -> void:
 	_lamp.spot_angle = 48.0
 	_lamp.spot_angle_attenuation = 2.6
 	_lamp.light_size = 0.03
-	_lamp.shadow_bias = 0.04
+	_lamp.shadow_bias = 0.08
+	# The lamp sits beside the eye, so every low step of a floor would be drawn round in black.
+	_lamp.shadow_normal_bias = 3.0
 	_lamp.light_color = Color(1.0, 0.95, 0.87)
 	_lamp.shadow_enabled = true
 	_lamp.visible = false

@@ -83,7 +83,7 @@ void fragment() {
 		vec4 flow = texture(noise, vec2(wide.r * 0.08 + 0.3, place.y / 3.1));
 		paint = mix(mid, dark, smoothstep(0.35, 0.65, flow.r * 0.6 + wide.r * 0.4));
 		paint = mix(paint, pale, smoothstep(0.62, 0.8, near.r) * 0.35);
-		paint *= 0.85 + 0.3 * mix(0.5, grit.r, grit_fade);
+		paint *= 1.1 + 0.4 * mix(0.5, grit.r, grit_fade);
 		paint = mix(paint, ground * (0.7 + 0.5 * near.r), floor_part * 0.85);
 		rough = mix(0.62, 0.95, floor_part);
 		bump = 1.2;
@@ -108,7 +108,7 @@ void fragment() {
 			// Dry at a mouth, where its sand lies against the sand outside.
 			paint *= mix(mix(0.62, 0.40, soaked), 1.0, smoothstep(0.35, 0.9, COLOR.r));
 			paint = mix(paint, pale * 0.7, line_of(clamp((place.y - line) * 0.9 + 0.5, 0.0, 1.0), 0.12) * 0.35);
-			rough = mix(0.55 + 0.25 * near.r, 0.24, soaked);
+			rough = mix(0.55 + 0.25 * near.r, 0.33, soaked);
 			shine = 0.45;
 		}
 	}
@@ -127,7 +127,7 @@ void fragment() {
 	float above = eye.y - water_level;
 	float below = place.y - water_level;
 	float wet = above > 0.0 && below > 0.0 ? 0.0 : (above < 0.0 && below < 0.0 ? 1.0 : max(-above, -below) / (abs(above) + abs(below)));
-	vec3 left = exp(-vec3(0.34, 0.13, 0.11) * 1.7 * wet * far);
+	vec3 left = exp(-vec3(0.34, 0.13, 0.11) * 1.1 * wet * far);
 	ALBEDO = paint * left;
 	EMISSION *= left;
 	ROUGHNESS = mix(rough, 0.9, step(below, 0.0));
@@ -139,6 +139,11 @@ void fragment() {
 
 	vec3 uphill = near_up * bump * mix(1.0, 0.45, floor_part) * (1.0 - smoothstep(40.0, 120.0, far)) + grit_up * 0.6 * bump * mix(1.0, 0.5, floor_part) * grit_fade;
 	vec3 bent = normalize(n - (uphill - n * dot(uphill, n)));
+	// Bumps finer than a pixel blur the shine. Left sharp, wet walls and ice sparkle as the eye moves.
+	vec3 across_x = dFdx(bent);
+	vec3 across_y = dFdy(bent);
+	float blur = min(0.5 * (dot(across_x, across_x) + dot(across_y, across_y)), 0.2);
+	ROUGHNESS = pow(min(pow(ROUGHNESS, 4.0) + blur, 1.0), 0.25);
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(bent, 0.0)).xyz);
 }
 
@@ -149,7 +154,7 @@ void light() {
 	// A lamp held near a wall would burn it out to white, so strong light is squeezed, as eyes do.
 	vec3 lit = LIGHT_COLOR * reach;
 	if (!LIGHT_IS_DIRECTIONAL) {
-		lit *= 1.25 / (1.0 + max(lit.r, max(lit.g, lit.b)) / 70.0);
+		lit *= 1.45 / (1.0 + max(lit.r, max(lit.g, lit.b)) / 20.0);
 	}
 	// Ice passes some light round corners and back out bluer.
 	float soft = clamp((toward + 0.45) / 1.45, 0.0, 1.0);
@@ -163,6 +168,6 @@ void light() {
 		float f0 = 0.16 * mirror * mirror;
 		float f = f0 + (1.0 - f0) * pow(1.0 - max(dot(LIGHT, h), 0.0), 5.0);
 		float v = 0.25 / max(mix(1.0, max(dot(NORMAL, VIEW), 0.0), 0.5) * mix(1.0, toward, 0.5), 0.05);
-		SPECULAR_LIGHT += min(a * a / (PI * d * d) * f * v * toward, 8.0) * lit;
+		SPECULAR_LIGHT += min(a * a / (PI * d * d) * f * v * toward, 3.0) * lit;
 	}
 }

@@ -1,7 +1,7 @@
 shader_type spatial;
 // Belt rock, for copies of the shared forms and for the pieces of large rocks alike.
 // COLOR: dust, fresh rock, tone, ore. INSTANCE_CUSTOM on copies: angle, turn rate, radius, ore.
-// No sky light: in the belt a shadow is black but for a trace, and the sky's own light assumes ground below.
+// No sky light: in the belt a shadow is nearly black, and the sky's own light assumes ground below.
 render_mode ambient_light_disabled;
 
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -77,15 +77,23 @@ void fragment() {
 	c = mix(c, ore, vein_here * 0.4);
 	c *= 0.8 + 0.4 * mid.r;
 	c *= 1.0 + (grit.r - 0.5) * 0.6;
+	// For small rocks and boots on large ones.
+	vec3 fine_up = vec3(0.0);
+	float close = 1.0 - smoothstep(12.0, 40.0, far);
+	if (close > 0.0) {
+		vec4 fine = around_bumps(place, w, 0.8, fine_up);
+		c *= 1.0 + ((fine.r - 0.5) * 0.7 - 0.25 * smoothstep(0.25, 0.05, fine.g)) * close;
+	}
 	ALBEDO = c;
-	EMISSION = c * 0.0025;
 
 	vec3 n = normalize(NORMAL);
 	smooth_normal = n;
-	vec3 uphill = wide_up * 0.35 * (1.0 - fade.x) + mid_up * 0.5 * (1.0 - fade.y) + grit_up * 0.5 * (1.0 - fade.z);
+	vec3 uphill = wide_up * 0.35 * (1.0 - fade.x) + mid_up * 0.5 * (1.0 - fade.y) + grit_up * 0.5 * (1.0 - fade.z) + fine_up * 0.45 * close;
 	// A copy is a form of radius 1, made larger.
 	uphill = to_view * uphill / length(to_view[1]) * (1.0 - 0.5 * COLOR.r);
 	NORMAL = normalize(n - (uphill - n * dot(uphill, n)));
+	// A trace of light from Ondra and her rings, so that a rock's dark side is not a hole with no stars in it.
+	EMISSION = c * vec3(1.0, 0.93, 0.85) * 0.022 * (0.25 + 0.75 * max(dot(NORMAL, VIEW), 0.0));
 }
 
 void light() {
