@@ -169,6 +169,15 @@ class Screens(unittest.TestCase):
         self.assertGreater(seen, 3)
 
 
+class Boards(unittest.TestCase):
+    def test_a_painted_board_is_wider_than_its_words(self):
+        for text in ("THE FACE", "KITCHEN", "GUESTS", "FAMILY ROOMS", "MIND YOUR HEAD", "PUMP ROOM. OUT OF USE"):
+            for size in (0.1, 0.17):
+                m = burrow.sign(text, size=size)
+                reach = lambda mat: max(np.abs(p[0][:, 0]).max() for p in m.parts[mat])
+                self.assertGreater(reach("timber_pale"), reach("black") + 0.05, text)
+
+
 class VaultSteps(unittest.TestCase):
     def test_the_rails_run_from_the_foot_to_the_head_of_the_steps(self):
         """The Seed Vault's climb had no rail for its lowest steps. Look across the steps at hand height, from every half metre of them."""

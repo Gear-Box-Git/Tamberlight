@@ -234,9 +234,16 @@ def shaft(p):
             m.merge(g, (x, 0, z))
         m.box("lamp_warm", (0.9, 0.1, 0.12), (x, 3.98, BACK - 0.75), bevel=0.02)
     # hoops of orange pipe and lattice ribs over the back wall
-    for rr, k in ((25.6, 0.3), (17.5, 0.42)):
-        t = np.linspace(math.radians(-28), math.radians(208), 60) if rr > 20 else np.linspace(math.radians(-12), math.radians(192), 50)
-        m.tube("orange_panel", np.column_stack([np.cos(t) * rr, np.sin(t) * rr + AXIS, 0 * t + BACK - 0.8]), k, 10)
+    for rr, k, low in ((25.6, 0.3, 20), (17.5, 0.42, 12)):
+        t = np.radians(np.linspace(-low, 180 + low, 60))
+        ring = np.column_stack([np.cos(t) * rr, np.sin(t) * rr + AXIS, 0 * t + BACK - 0.8])
+        ends = []
+        for s in (-1, 1):       # both ends turn into the rock, through a plate
+            i, way = (0, -1) if s < 0 else (-1, 1)
+            d = np.array([-math.sin(t[i]), math.cos(t[i]), 0]) * way
+            ends.append([ring[i] + 0.75 * (d * math.sin(a) + np.array([0, 0, 1 - math.cos(a)])) for a in np.linspace(0.2, math.pi / 2, 7)] + [ring[i] + 0.75 * d + [0, 0, 1.0]])
+            m.cyl("steel_dark", k + 0.16, 0.06, ring[i] + 0.75 * d + [0, 0, 0.78], rx(90), seg=24)
+        m.tube("orange_panel", np.vstack([ends[0][::-1], ring, ends[1]]), k, 10)
     for i in range(12):
         t = math.radians(-20 + 220 * i / 11)
         d = np.array([math.cos(t), math.sin(t)])
@@ -245,23 +252,36 @@ def shaft(p):
         for k in range(5):
             u, v = 17.5 + 1.7 * k, 17.5 + 1.7 * (k + 1)
             m.beam("steel_dark", (*(d * u + [0, AXIS]), BACK - 0.25), (*(d * v + [0, AXIS]), BACK - 1.25), 0.12)
-    # stores netted to the wall, high up where the plates do not reach
+    # stores on ledges high up the wall, where the plates do not reach, with a net across them that is pinned to the rock all round
     g = np.random.default_rng(3)
-    mats = ("orange_panel", "green", "wall_panel", "white_panel", "timber_pale", "wall_panel_dark")
-    for i in range(46):
-        t, d = g.uniform(0, 2 * math.pi), 14 * math.sqrt(g.random())
-        x, y = d * math.cos(t), AXIS + 6 + 0.75 * d * math.sin(t)
-        if y < 9.5:
-            continue
-        s = 1.3 + 1.7 * g.random(3)
-        m.box(mats[g.integers(6)], s, (x, y, BACK - s[2] / 2 + 0.01 + 0.012 * i), rz(g.uniform(-14, 14)), bevel=0.05, color=0.7 + 0.3 * g.random())
-    for i in range(15):
-        x = -14 + 2 * i
-        h = 11 * math.sqrt(max(0.05, 1 - (x / 15) ** 2))
-        m.beam("yellow", (x, max(9.4, AXIS + 6 - h), BACK - 3.1), (x, AXIS + 6 + h, BACK - 3.1), 0.05)
-        y = 9.4 + 1.5 * i
-        w0 = 14 * math.sqrt(max(0.05, 1 - ((y - AXIS - 6) / 12) ** 2))
-        m.beam("yellow", (-w0, y, BACK - 3.05), (w0, y, BACK - 3.05), 0.05)
+    wide = lambda y: 14 * math.sqrt(max(0.0, 1 - ((y - AXIS - 6) / 12) ** 2))
+    for j in range(7):
+        y = 9.6 + 2.75 * j
+        w = min(wide(y), wide(y + 2)) - 0.5
+        m.box("steel_dark", (2 * w, 0.1, 2.3), (0, y - 0.05, BACK - 1.15), bevel=0)
+        m.box("yellow", (2 * w, 0.16, 0.06), (0, y - 0.03, BACK - 2.32), bevel=0)
+        for x in np.linspace(-w + 0.4, w - 0.4, max(3, round(w / 1.6))):         # a strut under it every few metres
+            m.beam("steel_dark", (x, y - 0.1, BACK - 2.1), (x, y - 1.3, BACK + 0.05), 0.12)
+        x = -w + 0.3 + g.random()
+        while x < w - 1.7:
+            k = (1.15, 1.45, 1.6)[g.integers(3)]
+            for up in range(2 if k < 1.2 and g.random() < 0.55 else 1):
+                m.merge(B.cargo_crate(("green", "orange", "white")[g.integers(3)], 1), (x + k / 2, y + 1.002 * k * up, BACK - 0.25 - k / 2 - 0.3 * g.random()), ry(90 * g.integers(4) + 2.5 * g.normal()), k / 0.6)
+            x += k + (0.06 if g.random() < 0.65 else 1.0 + 1.6 * g.random())
+    N = BACK - 2.75
+    for x in np.arange(-13, 13.1, 1.0):
+        h = 12 * math.sqrt(1 - (x / 14) ** 2)
+        y0, y1 = max(8.9, AXIS + 6 - h), AXIS + 6 + h
+        m.beam("yellow", (x, y0, N), (x, y1, N), 0.045, bevel=0)
+        for y, e in ((y0, -0.5), (y1, 0.5)):
+            m.beam("yellow", (x, y, N), (x, y + e, BACK + 0.05), 0.045, bevel=0)
+            m.box("steel_satin", (0.22, 0.22, 0.04), (x, y + e, BACK - 0.02), bevel=0)
+    for y in np.arange(9.4, 31.5, 1.0):
+        w = wide(y)
+        m.beam("yellow", (-w, y, N - 0.03), (w, y, N - 0.03), 0.045, bevel=0)
+        for e in (-1, 1):
+            m.beam("yellow", (e * w, y, N), (e * (w + 0.5), y, BACK + 0.05), 0.045, bevel=0)
+            m.box("steel_satin", (0.22, 0.22, 0.04), (e * (w + 0.5), y, BACK - 0.02), bevel=0)
     # lettering
     m.text("white", "SHAFT ONE", 1.0, (11.5, 6.0, BACK - 0.01), ry(180), 0.03, B.SERIF, track=0.08)
     m.text("white", "FREIGHT", 0.42, (-20, 4.85, BACK - 0.01), ry(180), 0.02, B.SERIF, track=0.08)
@@ -408,20 +428,20 @@ def tunnels(p):
 
     def board(text, at, yaw, size=0.17, mat="timber_pale", ink="black"):
         m.merge(B.sign(text, size=size, mat=mat, ink=ink), at, ry(yaw))
-    board("KITCHEN", (-16.1, 3.35, 50), -90)
-    board("STORES", (-23.9, 3.35, 50), 90)
-    board("SHAFT ONE", (-20, 3.35, 46.1), 0)
-    board("THE FACE", (-20, 3.35, 69.9), 180)
-    board("KITCHEN", (16.1, 3.35, 50), 90)
-    board("GUESTS", (20, 3.35, 46.1), 0)
-    board("KITCHEN", (16.1, 3.35, 66), 90)
-    board("FAMILY ROOMS", (7.93, 3.4, 50), -90)
-    board("FAMILY ROOMS", (7.93, 3.4, 66), -90)
-    board("STORES", (-7.93, 3.4, 50), 90)
-    board("THE FACE", (-7.93, 3.4, 66), 90)
+    board("KITCHEN", (-16.1, 3.5, 50), -90)
+    board("STORES", (-23.9, 3.5, 50), 90)
+    board("SHAFT ONE", (-20, 3.5, 46.1), 0)
+    board("THE FACE", (-20, 3.5, 69.9), 180)
+    board("KITCHEN", (16.1, 3.5, 50), 90)
+    board("GUESTS", (20, 3.5, 46.1), 0)
+    board("KITCHEN", (16.1, 3.5, 66), 90)
+    board("FAMILY ROOMS", (7.78, 3.55, 50), -90)
+    board("FAMILY ROOMS", (7.78, 3.55, 66), -90)
+    board("STORES", (-7.78, 3.55, 50), 90)
+    board("THE FACE", (-7.78, 3.55, 66), 90)
     board("SHAFT ONE", (0, 3.42, 40.35), 0)
     board("TOWER", (0, 7.35, 40.35), 0)
-    board("PUMP ROOM. OUT OF USE", (-23.9, 3.35, 66), 90, 0.12, "red", "paint_white")
+    board("PUMP ROOM. OUT OF USE", (-23.9, 3.5, 66), 90, 0.12, "red", "paint_white")
     board("MIND YOUR HEAD", (-20, 2.62, 54.35), 180, 0.1, "yellow")
     board("MIND YOUR HEAD", (-20, 2.62, 70.35), 180, 0.1, "yellow")
     # an air main and a water pipe along the freight side, high on the wall. Each end turns into the rock through a collar

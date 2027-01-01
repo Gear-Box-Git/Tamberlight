@@ -19,7 +19,7 @@ import numpy as np
 
 from ..kit.borrow import crate as cargo_crate
 from ..kit.fewer import fewer
-from ..kit.mesh import I3, SERIF, Mesh, _rgb, align_y, catenary, rx, ry, rz, smooth_path
+from ..kit.mesh import I3, SERIF, Mesh, _rgb, align_y, catenary, rx, ry, rz, smooth_path, text_width
 from ..kit.place import Kit
 from ..kit.screens import page
 from . import props as pp
@@ -2192,7 +2192,7 @@ for _n in ("jobs", "pad", "clinic"):
 def sign(text, w=None, size=0.17, mat="timber_pale", ink="black"):
     """Painted board, centred on the origin, facing +Z."""
     m = Mesh()
-    w = w or 0.62 * size * len(text) + 0.35
+    w = max(w or 0, text_width(text, size, SERIF, 0.05) + 0.2)
     m.box(mat, (w, size * 2.1, 0.035), (0, 0, 0.018), bevel=0.01)
     for x in (-w / 2 + 0.06, w / 2 - 0.06):
         m.cyl("steel_clean", 0.014, 0.006, (x, 0, 0.034), rx(90), seg=16, bevel=0.002)
