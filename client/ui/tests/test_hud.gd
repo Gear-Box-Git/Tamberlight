@@ -422,3 +422,15 @@ func test_a_burn_that_leaves_too_little_fuel_warns() -> void:
 	s.wick.merge({"fuel_after": 0.1, "enough_to_land": false})
 	rows = UiTripPanel.content(s)["rows"]
 	same([rows.size(), rows.any(func(r: Array) -> bool: return r[1].begins_with("Only 10% left on arrival"))], [before + 1, true], "a crossing too")
+
+
+func test_the_ladder_stays_round_the_nose() -> void:
+	var l := UiLadder.make()
+	l.size = Vector2(1600, 900)
+	var mid := Vector2(800, 450)
+	check(l.seen(Vector2(900, 300)).is_equal_approx(Vector2(900, 300)), "nothing moves looking ahead")
+	l.turn = Basis(Vector3.UP, 0.2).inverse() # the view turned to the left
+	check(l.seen(mid).x > 900.0 and absf(l.seen(mid).y - 450.0) < 0.1, "the nose is to the right: %s" % l.seen(mid))
+	l.turn = Basis(Vector3.UP, PI)
+	check(not Rect2(Vector2.ZERO, l.size).has_point(l.seen(mid)), "gone looking back")
+	l.free()

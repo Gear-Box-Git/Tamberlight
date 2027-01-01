@@ -20,7 +20,7 @@ const TIPS := {
 	"around_foot": [["foot"], "The outside view turns with {look}. {zoom_in} comes closer, {zoom_out} goes further, {shoulder} changes shoulder", ["zoom_in", "zoom_out", "shoulder"]],
 	"slide": [["pilot"], "{push_up} rises. Slide the ship with {slide}, turn it with {look_ship}", ["push_forward", "push_back", "push_left", "push_right"]],
 	"view_ship": [["pilot"], "See your ship from outside, and back again: {view}", ["view"]],
-	"around_ship": [["pilot"], "Hold {look_around} and move {look} to look round your ship. {zoom_in} comes closer, {zoom_out} goes further", ["look_around", "zoom_in", "zoom_out"]],
+	"around_ship": [["pilot"], "Hold {look_around} and move {look} to turn the outside view. It stays where you leave it. {look_around} twice goes back behind the ship. {zoom_in} comes closer, {zoom_out} goes further", ["look_around", "zoom_in", "zoom_out"]],
 	"engines": [["pilot"], "Main engines: more {throttle_up}, less {throttle_down}, off {throttle_cut}", ["throttle_up"]],
 	"course": [["pilot"], "To go somewhere, open the map in your wrist device ({wrist}), pick a place and choose Set course", []],
 	"dampeners": [["pilot"], "Let go and the ship comes to rest by itself. To drift instead, turn that off: {dampeners}", ["dampeners"]],

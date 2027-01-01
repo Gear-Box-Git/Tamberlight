@@ -6,6 +6,7 @@ extends UiDealScreen
 const OPEN := "Open to anyone"
 const YOURS := "Posted by you"
 const SEND := "Have crates carried"
+const GUARD := "Hire a bodyguard"
 
 var group := OPEN
 var chosen := ""
@@ -14,6 +15,7 @@ var to := 0
 var pay := 0
 var bond := 0
 var hours := 24
+var minutes := 30
 
 
 func first_ask() -> void:
@@ -43,6 +45,8 @@ func piles() -> Array:
 func listed(name: String) -> Array:
 	if name == SEND:
 		return piles()
+	if name == GUARD:
+		return [[GUARD, {}]]
 	return contracts().get("open", []).filter(func(c: Dictionary) -> bool: return c["mine"] == (name == YOURS)) \
 		.map(func(c: Dictionary) -> Array: return [str(c["id"]), c])
 
@@ -57,8 +61,8 @@ func _pick(key: String) -> void:
 func fill_lists() -> void:
 	_title.text = "Player contracts"
 	_sub.text = "Paid from money that is already set aside"
-	for g: String in [OPEN, YOURS, SEND]:
-		group_row(g, listed(g).size(), g == group, func() -> void:
+	for g: String in [OPEN, YOURS, SEND, GUARD]:
+		group_row(g, -1 if g == GUARD else listed(g).size(), g == group, func() -> void:
 			group = g
 			_pick("")
 			answer = ""
@@ -81,9 +85,17 @@ func fill_lists() -> void:
 	for r: Array in rows:
 		if group == SEND:
 			list_row(r[0], r[1][0]["name"], "%s standing here" % UiWords.crates(r[1].size()), [], r[0] == chosen, _pick.bind(r[0]))
+		elif group == GUARD:
+			list_row(GUARD, "Someone to look after you", "Paid for each minute they are close to you", [], true, _pick.bind(GUARD))
 		else:
 			var c: Dictionary = r[1]
-			list_row(r[0], c["title"], "%s, %s to %s" % [_goods(c), c["from"], c["to"]], [["pay", UiWords.number(c["pay"])]], r[0] == chosen, _pick.bind(r[0]))
+			var line := "%s, from %s" % [UiWords.crates(c["count"], "minute"), c["from"]] if _guards(c) else "%s, %s to %s" % [_goods(c), c["from"], c["to"]]
+			list_row(r[0], c["title"], line, [["pay", UiWords.number(c["pay"])]], r[0] == chosen, _pick.bind(r[0]))
+
+
+## Work that is about a person and paid by the minute.
+func _guards(c: Dictionary) -> bool:
+	return c["kind"] == "contract_guard"
 
 
 func _goods(c: Dictionary) -> String:
@@ -98,12 +110,18 @@ func fill_detail() -> void:
 	if group == SEND:
 		_send(found[0][1])
 		return
+	if group == GUARD:
+		_hire()
+		return
 	var c: Dictionary = found[0][1]
 	_detail.add_child(UiKit.wrapped(c["title"], "Heading"))
 	_detail.add_child(UiKit.wrapped(c["about"] if c["about"] != "" else c["summary"]))
-	_detail.add_child(UiJobsScreen.UiRouteLine.make([{"name": c["from"]}, {"name": c["to"]}]))
+	if _guards(c):
+		_detail.add_child(UiKit.wrapped("Minutes count within 60 metres on foot, or 3 kilometres in flight. The minutes you serve are paid, however it ends.", "Quiet"))
+	else:
+		_detail.add_child(UiJobsScreen.UiRouteLine.make([{"name": c["from"]}, {"name": c["to"]}]))
 	_detail.add_child(UiKit.line())
-	for f: Array in [["Posted by", "You" if c["mine"] else c["poster"]], ["Cargo", _goods(c)], ["Pays", "%s credits" % UiWords.number(c["pay"])]]:
+	for f: Array in [["Posted by", "You" if c["mine"] else c["poster"]], ["Minutes", str(c["count"])] if _guards(c) else ["Cargo", _goods(c)], ["Pays", "%s credits" % UiWords.number(c["pay"])]]:
 		_detail.add_child(UiKit.fact(f[0], f[1]))
 	if c["bond"] > 0:
 		_detail.add_child(UiKit.fact("Held until done", "%s credits" % UiWords.number(c["bond"])))
@@ -135,6 +153,21 @@ func _send(pile: Array) -> void:
 	foot_button("Post it, and set %s credits aside" % UiWords.number(pay), func() -> void:
 		ask({"type": "Post", "kind": "contract_haul", "about": "", "count": count, "from": "", "to": sites[to]["key"], "crates": items,
 			"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": bond, "hours": hours}),
+		state.money != null and pay > state.money)
+
+
+func _hire() -> void:
+	_detail.add_child(UiKit.wrapped("Hire a bodyguard", "Heading"))
+	_detail.add_child(UiKit.wrapped("Someone signs and stays close to you, on foot or in their own ship. Each minute they are near is paid. If they leave or you die, you get the rest back."))
+	if pay <= 0:
+		pay = 300
+	hours = clampi(hours, ceili(minutes / 60.0), 72)
+	_amount("Minutes", 5, 240, minutes, false, func(n: int) -> void: minutes = n)
+	_amount("Pay in all", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
+	_amount("Hours to finish", ceili(minutes / 60.0), 72, hours, false, func(n: int) -> void: hours = n)
+	foot_button("Post it, and set %s credits aside" % UiWords.number(pay), func() -> void:
+		ask({"type": "Post", "kind": "contract_guard", "about": "", "count": minutes, "from": "", "to": "", "crates": [],
+			"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": 0, "hours": hours}),
 		state.money != null and pay > state.money)
 
 
