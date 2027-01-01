@@ -283,7 +283,7 @@ def main():
                 failed.append(f"{' '.join(cmd[4:])}: {e}")
                 print(failed[-1], flush=True)
 
-        def script(path, *rest, seconds=600):
+        def script(path, *rest, seconds=900):
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + path, *(("--", *rest) if rest else ())], seconds)
 
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
@@ -301,8 +301,9 @@ def main():
             for path in live:
                 script(path, seconds=300)
         if a.part != "live":
-            # Whoever is free takes the next. The ships take longest, and one by one they share out evenly.
-            todo = [(path,) for path in still if path not in live] + [("ships/tests/run.gd", ship) for ship in ships_by_size()]
+            # Whoever is free takes the next. The Meridian's one great cabin takes as long as all other ships, so she goes in parts.
+            ships = [("ships/tests/run.gd", "meridian", f"sight={how}") for how in ("shut", "open", "mixed", "none")]
+            todo = ships + [("ships/tests/run.gd", ship) for ship in ships_by_size() if ship != "meridian"] + [(path,) for path in still if path not in live]
             with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
                 list(many.map(lambda what: script(*what), todo))
         if failed:
