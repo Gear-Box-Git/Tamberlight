@@ -23,5 +23,8 @@
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_lock_out/steel_bright", "at": [-7.48, 0.9, 4.36], "thick": 0.028, "long": 0.4, "points": [-0.0, -1.0, -0.0], "free": 0.89, "times": 4},
 {"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#0/wall_panel", "at": [-9.67, 2.17, 4.42], "mover": "own:door_lock_out", "deep": 0.57, "open": [0.58, 1.0, 1.0], "size": [0.54, 0.67, 0.67]},
 {"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#1/black", "at": [-9.88, 0.21, 7.6], "mover": "own:door_lock_in", "deep": 0.65, "open": [0.92, 1.0, 1.0], "size": [0.39, 0.66, 0.62]},
-{"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#2/black", "at": [-3.05, 0.31, 13.89], "mover": "own:door_vault", "deep": 0.65, "open": [0.75, 1.0, 1.0], "size": [0.62, 0.66, 0.39]}
+{"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#2/black", "at": [-3.05, 0.31, 13.89], "mover": "own:door_vault", "deep": 0.65, "open": [0.75, 1.0, 1.0], "size": [0.62, 0.66, 0.39]},
+{"check": "trips", "what": "lip across the floor", "part": "bw_tunnel_2#0/timber_dark", "at": [-2.04, 0.03, 12.01], "high": 0.027, "run": 1.1, "times": 9},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "bw_deck#16/steel_satin", "other": "own:pad_marks_1/yellow", "at": [2.13, 0.0, -13.07], "area": 0.021},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:camp/steel_dark", "other": "own:camp/timber_pale", "at": [8.22, 0.0, -16.14], "area": 0.014}
 ]

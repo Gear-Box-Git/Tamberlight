@@ -36,7 +36,7 @@ func _ready() -> void:
 	_world = load("res://world/world.tscn").instantiate()
 	add_child(_world)
 	add_child(_stage)
-	FrameLog.begin(get_tree()).place = func() -> String: return "speed test\t%s\t" % _now
+	FrameLog.begin(get_tree()).place = _where
 	_cam.near = 0.05
 	_cam.far = 1_000_000.0
 	_cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -64,6 +64,12 @@ func _ready() -> void:
 	over.add_child(_words)
 	add_child(over)
 	_run()
+
+
+## For the log, which outlives this scene. Not a lambda: one of those can count as valid when its scene is gone, as soon
+## as something else lies where that was in memory.
+func _where() -> String:
+	return "speed test\t%s\t" % _now
 
 
 ## Timed after everything else in the frame, so the difference is what the game's own code took.

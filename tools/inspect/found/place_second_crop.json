@@ -17,5 +17,7 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "own:glasshouse_1/teal", "at": [0.0, 2.8, 10.2], "thick": 0.08, "long": 15.6, "points": [-0.0, -0.0, -1.0], "free": 0.12, "times": 2},
 {"check": "room", "what": "door door_glass_4: no space for a person on one side", "part": "", "at": [7.09, -0.01, -7.09]},
 {"check": "moves", "what": "door goes through it", "part": "pl_glass_4#0/white_panel", "at": [2.94, -0.01, 10.01], "mover": "own:door_glass_1", "deep": 0.66, "open": [1.0, 1.0, 1.0], "size": [0.12, 0.7, 4.0]},
-{"check": "moves", "what": "door goes through it", "part": "pl_glass_4#4/white_panel", "at": [9.24, 0.64, 4.92], "mover": "own:door_glass_2", "deep": 0.66, "open": [1.0, 1.0, 1.0], "size": [2.9, 0.7, 2.9], "times": 4}
+{"check": "moves", "what": "door goes through it", "part": "pl_glass_4#4/white_panel", "at": [9.24, 0.64, 4.92], "mover": "own:door_glass_2", "deep": 0.66, "open": [1.0, 1.0, 1.0], "size": [2.9, 0.7, 2.9], "times": 4},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:door_house/rust", "other": "own:door_house/steel_satin", "at": [9.77, 2.04, 1.92], "area": 0.032},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:door_glass_2/rust", "other": "own:door_glass_2/steel_satin", "at": [7.19, 0.34, 7.08], "area": 0.032, "times": 5}
 ]
