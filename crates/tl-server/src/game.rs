@@ -55,13 +55,15 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn_in, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, keep_apart, make_room, mated, pad_frame, plot_burn_in, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
 #[path = "airlock.rs"]
 mod airlock;
+#[path = "open_ground.rs"]
+mod open_ground;
 #[path = "rescue.rs"]
 mod rescue;
 /// Animals among the people. The animals themselves are in `animals.rs`.
@@ -2349,6 +2351,7 @@ impl<S: Storage> Game<S> {
             }
             self.help_arrivals();
             self.show_pads();
+            self.find_open_ground();
             self.shut_empty_hangars();
             self.tend_embers();
             self.end_unused_loans();

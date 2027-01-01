@@ -60,6 +60,9 @@ static func content(s: UiState) -> Dictionary:
 			out["rows"].append(_too_little(b))
 		return out
 	var l := s.landing
+	if l.get("state", "") == "open" and l.get("distance") != null:
+		return {"title": "Open ground", "right": UiWords.distance(l["distance"]), "bar": null, "side": null,
+			"rows": [["text", "Landing by itself", "good"], ["text", "%s m above the ground there" % UiWords.number(l["height"]), ""]]}
 	if LANDING.has(l.get("state", "")):
 		var name := str(l.get("station", ""))
 		if l.get("pad") != null:

@@ -455,6 +455,18 @@ func test_landing_computer_only_with_a_pad() -> void:
 	await frames(2)
 	await at.call({"state": "cleared", "distance": 0.1, "leaving": true})
 	same([ui.controls.autoland, said.size()], [false, 1], "and says nothing when a port has caught the ship")
+	await at.call({"state": "open"})
+	ui.controls.flight_mode = "Travel"
+	ui.controls.panels_open = true
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, said.size(), ui.controls.flight_mode, ui.controls.panels_open], [true, 2, "Air", false], "over a moon it finds open ground, and says so once")
+	ui.controls.lift_engines = true
+	await at.call({"state": "down"})
+	same([ui.controls.autoland, said.size(), ui.controls.lift_engines], [false, 2, false], "at rest once down")
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, ui.controls.gear_down], [false, true], "and nothing to land when standing")
 	ui.free()
 
 
@@ -519,6 +531,13 @@ func test_tips_come_once_and_can_be_turned_off() -> void:
 	check(not t.visible and t.showing == "wrist", "waits behind a menu")
 	pass_time.call(15.0)
 	check("wrist" in known.tips_seen, "goes by itself")
+	var on_moon := UiState.new()
+	on_moon.context = "foot"
+	on_moon.making = {"bases": true}
+	on_moon.place = "Oru"
+	check(t._helps("base", on_moon), "on open ground it says how to build")
+	on_moon.place = "Vantry"
+	check(not t._helps("base", on_moon), "not at a port")
 	known.set_value("tips", false)
 	pass_time.call(30.0)
 	same(t.showing, "", "none when turned off")

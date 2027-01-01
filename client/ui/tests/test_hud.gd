@@ -156,6 +156,9 @@ func test_warnings_in_words() -> void:
 	s.landing = {"state": "cleared"}
 	got = UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
 	same(got, ["Pull up", "Gear is up"], "near the ground")
+	s.landing_itself = true
+	check(not "Pull up" in UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"]), "the landing computer brakes late, and knows it")
+	s.landing_itself = false
 	s.context = "foot"
 	s.person = {"outside": "none", "helmet": false, "air": 0.05}
 	same(UiWarnings.of(s).size(), 2, "helmet and air")
@@ -325,6 +328,12 @@ func test_flying_shows_the_next_key() -> void:
 	same(next.call(), ["autoland", "panels", "gear"], "and says so while it does")
 	s.ship["gear_lost"] = true
 	same(next.call(), ["autoland", "panels"], "no asking for legs that are gone")
+	s.landing = {"state": "open"}
+	same(next.call(), ["autoland"], "landing on open ground")
+	c.autoland = false
+	same(next.call(), ["autoland"], "over a moon with no pad")
+	s.ship["climb"] = 40.0
+	same(next.call(), [], "not on the way up")
 	for id in ["lift_engines", "push_up", "push_forward", "gear", "panels", "flight_mode", "throttle_up", "autoland"]:
 		check(UiActions.ALL.has(id), "%s is a real action" % id)
 	c.free()

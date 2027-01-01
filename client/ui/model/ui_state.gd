@@ -68,9 +68,12 @@ var burn := {}
 ## of UiWords.WICK or ""}, and with a crossing plotted {"to", "state": "align|ready|warming", "warmed" 0..1, "off_line": degrees,
 ## "distance", "cost": kg, "fuel_after" 0..1 of ordinary fuel on arrival, "enough_to_land": bool}
 var wick := {}
-## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
+## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", or with no tower "open": over a moon where the
+##  landing computer can find level ground, or "down": standing on it, "distance", "height", "side" m off centre,
 ##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
+## The landing computer is flying, and brakes later than a pilot should.
+var landing_itself := false
 
 ## Offers and jobs you hold. See README.md for the fields.
 var offers: Array = []

@@ -45,6 +45,9 @@ var quit := func() -> void: get_tree().quit()
 var _burn := {} ## the burn as it was a frame ago
 var _gave_up := false ## the pilot took the course away
 var _autoland := false
+## Share of a tank a landing from space may take, with a little to spare, and metres that count as high.
+const LANDING_FUEL := 0.4
+const HIGH := 30_000.0
 var _warming := false
 var _hull_last := 0.0 ## a frame ago
 var _stuck_at := Vector3.INF ## where the pushing began; for a ship only x, its distance from the pad
@@ -210,18 +213,35 @@ func _why_no_burn() -> String:
 	return "Set it again on the map"
 
 
-## The landing computer needs a pad from the tower. Left on, it would take the next one by surprise.
+## The landing computer needs a pad from the tower, or a moon with open ground below. Left on, it would
+## take the next one by surprise.
 func _watch_autoland() -> void:
-	var may: bool = state.context == "pilot" and state.landing.get("state", "") == "cleared" and not state.landing.get("leaving", false)
+	var landing: String = state.landing.get("state", "")
+	var may: bool = state.context == "pilot" and landing in ["cleared", "open"] and not state.landing.get("leaving", false)
+	if controls.autoland and may and not _autoland and landing == "open":
+		_to_open_ground()
 	if controls.autoland and not may:
 		controls.autoland = false
-		if state.landing.get("state", "") == "landed":
+		if landing in ["landed", "down"]:
 			_at_rest()
 		if not _autoland and state.context == "pilot":
 			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
-		elif state.context == "pilot" and state.landing.get("state", "") != "landed" and not state.landing.get("leaving", false):
+		elif state.context == "pilot" and not landing in ["landed", "down"] and not state.landing.get("leaving", false):
 			state.notice.emit("The landing computer is off, you have no pad now", "attention")
 	_autoland = controls.autoland
+	state.landing_itself = _autoland
+
+
+## It works in air mode with the panels shut, and a beginner should not have to know. Says where it is
+## going, because whoever wanted a port has to ask the tower.
+func _to_open_ground() -> void:
+	controls.flight_mode = "Air"
+	controls.panels_open = false
+	var fuel: Variant = state.ship.get("fuel")
+	if fuel != null and fuel < LANDING_FUEL and float(state.landing.get("height", state.ship.get("height", 0.0))) > HIGH:
+		state.notice.emit("Landing on open ground. The fuel may not last from this high", "danger")
+	else:
+		state.notice.emit("Landing on open ground. For a port, ask its tower (%s)" % UiBindings.shared().glyph("tower", controls.device), "")
 
 
 ## The levers are where they were in the air, and would take a ship that was set down off again.

@@ -36,8 +36,10 @@ static func of(s: UiState) -> Array:
 			elif v["hull"] < 0.5: mild.append("Hull badly damaged, %s" % UiWords.percent(v["hull"]))
 		var height: Variant = v.get("height")
 		var climb := float(v.get("climb", 0.0)) if v.get("climb") != null else 0.0
-		if air and height != null and climb < -8.0 and float(height) / -climb < 6.0:
+		var soon := 2.0 if s.landing_itself else 6.0
+		if air and height != null and climb < -8.0 and float(height) / -climb < soon:
 			bad.append("Pull up")
+		elif s.landing_itself: pass
 		elif v.get("sinking_fast", false) and not s.landing.get("leaving", false): # a door frame counts as ground too
 			bad.append("Coming down too fast")
 		if v.get("too_fast_for_gear", false): bad.append("Too fast for the landing gear")

@@ -693,6 +693,9 @@ impl Game {
             }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
+        if let Some(p) = self.flying.as_ref().filter(|_| v["landing"].get("state").is_none()) {
+            v["landing"] = nav::open_ground(&self.view, p.state());
+        }
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
