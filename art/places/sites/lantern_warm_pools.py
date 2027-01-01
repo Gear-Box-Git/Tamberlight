@@ -206,7 +206,7 @@ def build():
     b = np.array([-SX, F, 0])
     for k, i in enumerate((7.5, 10.5)):
         q = ry(30 * i)
-        p.put("ld_bunk", b + q @ np.array([0, 0, RS - 0.95]), 30 * i + 180)
+        ld.round_bunk(p, m, b + q @ np.array([0, 0, RS - 0.95]), 30 * i + 180)
         p.point(f"bed_{k + 1}", "bed", b + q @ np.array([0, 0, RS - 2.0]), 1.3, label="Sleep")
     ld.stove(p, m, b + [1.2, 0, 3.0], 200, 6.95)
     c = b + [0.2, 0, -2.7]
