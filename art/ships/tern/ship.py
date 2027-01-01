@@ -4,7 +4,7 @@ from . import cockpit, dims, inside, outside
 
 
 def build():
-    set_round(.45)                                            # or she runs out of triangles outside
+    set_round(.35)                                            # or she runs out of triangles outside
     ship = Ship("tern", "Dray & Sons", dims.LENGTH, dims.GROUND, flies=("wings", "vtol"))
     outside.add(ship)
     inside.add(ship)

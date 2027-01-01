@@ -16,7 +16,7 @@ WELL, INNER = pal("#4D4B47", .7), pal("#B9B4A6", .5)
 def grip(length, mat, stand):
     """Grab handle for the outside, where there are dozens: no bolted feet, which would use up her triangles."""
     h = length/2
-    return P.tube([(-h, 0, 0), (-h, 0, stand), (h, 0, stand), (h, 0, 0)], .014, mat, 8, .03)
+    return P.tube([(-h, 0, 0), (-h, 0, stand), (h, 0, stand), (h, 0, 0)], .014, mat, 7, .03)
 
 
 def on_hull(s, q, out=0.0):
@@ -590,7 +590,7 @@ def cab(ship, art):
     ship.lamp("light_beacon", (0, Y(31.9), ROOF_Z+.5), "#FFA23A", .8, 9, "nav")
     if fine():
         out.join(P.ring(P.rounded(.9, .9, .15), P.rounded(.78, .78, .12), 0, .04, TRIM).at(.95, Y(33.0), ROOF_Z+.15))
-        out.join(P.handle(.3, YELLOW).at(.95, Y(33.0), ROOF_Z+.15))
+        out.join(grip(.3, YELLOW, .05).at(.95, Y(33.0), ROOF_Z+.15))
         for x in (-1.1, -.95, -.8):
             out.join(P.rod((x, Y(32.6), ROOF_Z+.12), (x, Y(32.45), ROOF_Z+.62), .012, DARK, 6))
         for i in (4, 5, 3):
@@ -736,7 +736,7 @@ def doors(ship, art):
     d = ship.part("door_side", tuple(hinge))
     d.join(HULL.patch(*SIDE_DOOR, "paint", uv, thick=.07, step=.12, edge=K.HOSE), T(*-hinge))
     if fine():
-        d.join(P.handle(.22, YELLOW), T(*-hinge) @ on_hull(31.85, Q(32, -.95)) @ rot("z", 90))
+        d.join(grip(.22, YELLOW, .05), T(*-hinge) @ on_hull(31.85, Q(32, -.95)) @ rot("z", 90))
         d.join(P.window(.26, .26, STEEL, "glass", .03, .05, .035), T(*-hinge) @ on_hull(32.2, Q(32.2, -.45), .01))
     ship.moves(d, "door_side", turn=125, axis="z", start=0, end=.42)
     ship.moves(d, "dock_side", turn=-95, axis="z", start=.62, end=1)     # inwards there, once the stair is out of its way

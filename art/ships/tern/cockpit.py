@@ -188,7 +188,8 @@ def headliner(ship):
     for s in (31.70, 32.35, 33.0, 33.6):
         m.join(P.box(.21, .022, .035, FRAME, .003, (.888, Y(s), 3.294)))
     # air pipe on the port side with two swivel nozzles
-    m.join(P.tube([(-.98, Y(BACK), 3.285), (-.98, Y(34.05), 3.285), (-.80, Y(34.35), 3.30), (-.6, Y(34.5), 3.32)], .032, pal("#A8A69B", .5), 12, .1))
+    m.join(P.tube([(-.98, Y(BACK), 3.285), (-.98, Y(34.04), 3.285), (-.98, Y(34.04), CEIL+.02)], .032, pal("#A8A69B", .5), 12, .05))
+    m.join(P.cyl(.052, .010, FRAME, 16, bevel=.003).at(-.98, Y(34.04), CEIL-.010))               # where it goes up through the ceiling
     for s in (32.05, 32.7, 33.35):
         m.join(P.lathe([(.034, -.012), (.039, -.01), (.039, .01), (.034, .012)], DARK, 12).turned("x", 90).at(-.98, Y(s), 3.285))
     for x, s in ((-.98, 33.9), (.98, 33.9)):

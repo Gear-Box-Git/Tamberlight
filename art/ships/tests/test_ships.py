@@ -21,6 +21,8 @@ FAULTY_DOORS = set()
 DARK_MAKERS = {"Halloran Volt", "Calloway & Finch", "Ostrell Heavy"}
 # Crates are still drawn where real cargo goes. Take a ship off when they are gone.
 FULL_HOLDS = set()
+# Rooms that are torn open on purpose.
+TORN = {"patience_wreck": {"hangar"}}
 
 
 class EveryShip(unittest.TestCase):
@@ -40,7 +42,7 @@ class EveryShip(unittest.TestCase):
                 if name != "tern" and not any(s["kind"] == "hull" for s in json.load(j)["solids"]):
                     return                              # not given its solid shapes yet
             self.assertEqual(solids.bare(f), [], "run python art/ships/solids.py for this ship")
-            self.assertEqual(solids.leaks(f), [], "someone can climb out of these rooms with every door shut")
+            self.assertEqual({r for r, _ in solids.leaks(f)}, TORN.get(name, set()), "someone can climb out of these rooms with every door shut")
         self.each(look)
 
     def test_outer_doors_shut_flush_and_open_to_level_steps(self):
