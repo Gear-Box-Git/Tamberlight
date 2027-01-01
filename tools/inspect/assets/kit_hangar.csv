@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
 fl_bed,places/hangar.glb,41427,2,1,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
-fl_fridge,places/hangar.glb,1148,0,0,0,0,no,,,,
+fl_fridge,places/hangar.glb,1148,0,0,0,0,yes,/mnt/project-files/checks/props/last_shared_props.jpg,"still, 6 sides",,
 fl_gunwall,places/hangar.glb,35078,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
-fl_heater,places/hangar.glb,1952,0,0,0,0,no,,,,
+fl_heater,places/hangar.glb,1952,0,0,0,0,yes,/mnt/project-files/checks/props/last_shared_props.jpg,"still, 6 sides",,
 fl_kitchen,places/hangar.glb,35353,0,1,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 fl_seat,places/hangar.glb,28004,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 fl_stool,places/hangar.glb,1620,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
