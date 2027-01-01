@@ -155,7 +155,7 @@ mod tests {
     use super::*;
 
     fn seconds(s: &mut Suit, n: f64, pressure: f64) -> Vec<SuitNews> {
-        (0..(n / TICK_DT).round() as u32).filter_map(|_| s.step(pressure, false)).collect()
+        (0..(n / TICK_DT).round() as u32).filter_map(|_| s.step(pressure, false, false)).collect()
     }
 
     #[test]
@@ -180,5 +180,16 @@ mod tests {
         assert!(s.wear(true));
         seconds(&mut s, 60.0, ROOM);
         assert!(s.helmet && s.wear(false) && !s.helmet, "on by hand stays on until taken off by hand");
+    }
+
+    #[test]
+    fn smoke_shuts_the_helmet_and_uses_the_suits_air() {
+        let mut s = Suit::default();
+        for _ in 0..30 * 60 {
+            s.step(ROOM, true, false);
+        }
+        assert!(s.helmet && !s.wear(false) && s.air < 0.95 && s.own().outside == Outside::Bad);
+        seconds(&mut s, 30.0, ROOM);
+        assert!(!s.helmet && s.air == 1.0);
     }
 }

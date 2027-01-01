@@ -422,7 +422,7 @@ pub fn fix_first(s: &Systems, spec: &SystemsSpec, from: usize) -> Vec<Fix> {
     }
     for (i, r) in s.rooms.iter().enumerate() {
         add(Job::Extinguish, i, 50.0 + 40.0 * r.fire);
-        add(Job::SealBreach, i, 20.0 + 15.0 * (1.0 - r.air));
+        add(Job::SealBreach, i, 20.0 + 7.0 * (1.0 - r.air));
     }
     add(Job::RaiseShields, spec.bay(PartKind::Shield).room, 60.0);
     for (t, tube) in spec.tubes.iter().enumerate() {

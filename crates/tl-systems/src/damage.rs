@@ -172,7 +172,7 @@ fn inside(s: &mut Systems, spec: &SystemsSpec, h: &Hit, dir: DVec3, room: usize,
     }
     // Big blows hole the hull and start fires; a peppering of small ones seldom does.
     if rng::chance(&mut s.seed, damage / 120.0) {
-        s.rooms[room].breach = (s.rooms[room].breach + 0.004).min(0.5);
+        s.rooms[room].breach = (s.rooms[room].breach + 0.002).min(0.5);
         events.push(Event::Holed { room });
     }
     if rng::chance(&mut s.seed, damage / 500.0) {

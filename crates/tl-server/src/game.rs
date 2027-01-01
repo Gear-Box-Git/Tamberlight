@@ -2667,16 +2667,16 @@ impl<S: Storage> Game<S> {
             let lost = homing && around.home_away(&foot).is_none();
             let look = (self.tick.0 + p.id.0).is_multiple_of(10);
             let outside = if look { air_at(&around, &foot) } else { p.outside };
-            (**who, foot, outside, pressure_at(&around, &foot), input.run, homing, lost)
+            (**who, foot, outside, (pressure_at(&around, &foot), around.in_smoke(&foot)), input.run, homing, lost)
         });
         let mut told = Vec::new();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();
-        for (who, foot, outside, pressure, puffing, homing, lost) in moved {
+        for (who, foot, outside, (pressure, foul), puffing, homing, lost) in moved {
             let held = self.work.carried_by(who).and_then(|id| Some((id, self.work.get(id)?)));
             let mass = held.and_then(|(_, c)| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
             let held = held.map(|(id, _)| id);
             let Some(p) = self.people.get_mut(&who) else { continue };
-            told.extend(p.suit.step(pressure, puffing).map(|news| (who, news)));
+            told.extend(p.suit.step(pressure, foul, puffing).map(|news| (who, news)));
             p.homing = homing.then(|| p.homing.unwrap_or(self.tick));
             p.astray = lost.then(|| p.astray.unwrap_or(self.tick));
             match (p.foot.frame, foot.frame) {

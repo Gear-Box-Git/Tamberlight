@@ -426,6 +426,17 @@ impl Systems {
         ((hottest - AMBIENT) / (crate::step::PART_TEMP - AMBIENT)).clamp(0.0, 1.0)
     }
 
+    /// The air a room has by now, with what came and went through the ship's outer doors. Smoke leaves with it.
+    pub fn take_air(&mut self, room: usize, air: f64) {
+        if let Some(r) = self.rooms.get_mut(room).filter(|_| air.is_finite()) {
+            let air = air.clamp(0.0, 1.0);
+            if air < r.air {
+                r.smoke *= air / r.air;
+            }
+            r.air = air;
+        }
+    }
+
     /// By place in `SystemsSpec::ways`: doors first, then passages, which never shut.
     pub fn way_open(&self, way: usize) -> bool {
         self.doors.get(way).copied().unwrap_or(true)

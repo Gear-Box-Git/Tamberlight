@@ -191,13 +191,22 @@ impl<S: Storage> Game<S> {
                 }
             })
             .collect();
+        let airs: Vec<_> = self
+            .ships
+            .values()
+            .map(|s| {
+                let rooms: HashMap<&str, f64> = cabin(&s.model).map(|c| s.air.rooms(c).collect()).unwrap_or_default();
+                (move |room: &str| rooms.get(room).copied().unwrap_or(1.0), self.air_beyond(s))
+            })
+            .collect();
         let names: Vec<_> = self.ships.iter().map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
         let ships: Vec<_> = self
             .ships
             .iter()
             .zip(&opens)
             .zip(&names)
-            .map(|(((id, s), open), name)| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open) })
+            .zip(&airs)
+            .map(|((((id, s), open), name), (room, beyond))| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open), air: Some(tl_combat::AirNow { room, beyond: *beyond }) })
             .collect();
         let aboard = |p: &'_ Person| match p.foot.frame {
             FrameId::Interior(ship) => Some((ship, p.foot.pos)),
@@ -219,6 +228,7 @@ impl<S: Storage> Game<S> {
         let (told, happened) = (combat.take_out(), combat.take_happened());
         let mut solid: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
         let knocks = combat.part_ships(&self.world, &self.doors, &mut solid);
+        self.breathe_out(&combat);
         self.combat = Some(combat);
         for (id, speed) in knocks {
             self.jolt(id, speed);
@@ -226,6 +236,25 @@ impl<S: Storage> Game<S> {
         self.tells.extend(told);
         for h in happened {
             self.act_on(h);
+        }
+    }
+
+    /// Holes, vents, fire and the air plant change the air that people aboard breathe.
+    fn breathe_out(&mut self, combat: &Combat) {
+        let ids: Vec<_> = self.ships.keys().copied().collect();
+        for id in ids {
+            let s = &self.ships[&id];
+            let Some(cabin) = cabin(&s.model) else { continue };
+            let changed = |(r, (_, was)): (tl_combat::RoomAir, (&str, f64))| (r.air - was).abs() > 1.0e-9;
+            let moved = combat.airs(id).zip(s.air.rooms(cabin)).any(changed);
+            let was = if moved { self.ship_doors(id) } else { BTreeMap::new() };
+            let air = &mut self.ships.get_mut(&id).expect("just seen").air;
+            for r in combat.airs(id) {
+                air.work(cabin, r.room, r.air, r.leaks, r.smoke);
+            }
+            if moved {
+                self.tell_ship_doors(id, was);
+            }
         }
     }
 

@@ -49,6 +49,25 @@ const BREATHABLE: f64 = 1.2;
 /// Whether the way between two rooms, by name, stands open.
 pub type IsOpen<'a> = &'a dyn Fn(&str, &str) -> bool;
 
+/// The air aboard, which people breathe, as the server's doors left it.
+#[derive(Clone, Copy)]
+pub struct AirNow<'a> {
+    /// In a room, by name, 0 to 1.
+    pub room: &'a dyn Fn(&str) -> f64,
+    /// Outside the hull, the same way. Hangars in space have some.
+    pub beyond: f64,
+}
+
+/// What the insides have made of a room's air.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoomAir<'a> {
+    pub room: &'a str,
+    pub air: f64,
+    pub smoke: f64,
+    /// Open to the outside by a hole or a vent.
+    pub leaks: bool,
+}
+
 /// A player's ship, as the server has it this tick.
 pub struct ShipNow<'a> {
     pub id: EntityId,
@@ -61,6 +80,8 @@ pub struct ShipNow<'a> {
     pub dark: f64,
     /// Which pairs of rooms have an open door between them. `None` if the server does not know.
     pub open: Option<IsOpen<'a>>,
+    /// `None` if the server does not keep any: the insides then work it out alone.
+    pub air: Option<AirNow<'a>>,
 }
 
 /// Somebody inside a player's ship.
@@ -130,6 +151,8 @@ struct Hull {
     /// Damage taken from each ship, for the bounty.
     hurt_by: BTreeMap<EntityId, f64>,
     docked: bool,
+    /// Air outside the hull, where the server says.
+    beyond: Option<f64>,
     /// Seconds of dock work left, once paid for.
     mending: Option<f64>,
     npc: Option<Box<raiders::Npc>>,
@@ -163,6 +186,7 @@ impl Hull {
             quiet: FRESH,
             hurt_by: BTreeMap::new(),
             docked: false,
+            beyond: None,
             mending: None,
             npc: None,
             prize: false,
@@ -276,6 +300,12 @@ impl Combat {
         self.ships.get_mut(&id).map(|h| &mut h.sys)
     }
 
+    /// The air in each room after [`Combat::step`], for the server to pass on to whoever breathes it.
+    pub fn airs(&self, id: EntityId) -> impl Iterator<Item = RoomAir<'_>> {
+        let h = self.ships.get(&id);
+        h.into_iter().flat_map(|h| h.spec.rooms.iter().zip(&h.sys.rooms)).map(|(r, now)| RoomAir { room: &r.name, air: now.air, smoke: now.smoke, leaks: now.breach > 0.0 || now.venting })
+    }
+
     /// The ship this one has marked.
     pub fn target_of(&self, id: EntityId) -> Option<EntityId> {
         self.ships.get(&id)?.target
@@ -370,6 +400,12 @@ impl Combat {
             if let Some(open) = s.open {
                 crew::set_doors(h, open);
             }
+            h.beyond = s.air.map(|a| a.beyond);
+            if let Some(a) = s.air {
+                for (i, r) in h.spec.rooms.iter().enumerate() {
+                    h.sys.take_air(i, (a.room)(&r.name));
+                }
+            }
         }
         for id in renamed {
             self.out.extend(self.introduce(id).map(|t| (To::Seers(id), t)));
@@ -437,7 +473,7 @@ impl Combat {
             let out = Outside {
                 panels: h.track.panels,
                 throttle: h.track.throttle,
-                air: (air / BREATHABLE).min(1.0),
+                air: h.beyond.unwrap_or((air / BREATHABLE).min(1.0)),
                 skin_temp: h.track.skin_temp,
                 dark: h.track.dark,
             };
