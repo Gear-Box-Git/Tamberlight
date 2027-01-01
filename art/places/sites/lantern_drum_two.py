@@ -129,7 +129,7 @@ def pad(p):
     for i in range(4):
         line(-1.6 + 0.4 * i, 1.6 - 0.4 * i, -90 + 0.4 * i, -89.75 + 0.4 * i)
     m.slab("yellow", -19.75, 19.75, 0, 0.12, -104.1, -103.9, bevel=0)
-    m.text("paint_white", "2", 4.5, (0, 0.004, -66), ry(180) @ np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), depth=0.004)
+    m.text("paint_white", "1", 4.5, (0, 0.004, -66), ry(180) @ np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), depth=0.004)
     for i in range(12):
         for s in (-1, 1):
             m.box("lamp_green" if i > 8 else "lamp_cool", (0.16, 0.08, 0.16), (s * 19.5, 0.038, -103 + 4 * i), bevel=0.02, color=0.7)
