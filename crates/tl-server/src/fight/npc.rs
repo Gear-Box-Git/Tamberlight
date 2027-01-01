@@ -460,6 +460,17 @@ impl Fight {
         } else {
             stuck = 0;
         }
+        if look.is_none() && m.foe.is_none() && spec.side == Side::Law && !busy {
+            // Whoever they have stopped has their eye. Otherwise they look ahead and over each shoulder in
+            // turn, so that nobody stands behind a guard for long without being seen.
+            let held = self.stopped_by(who).and_then(|on| self.fighters.get(&on));
+            let to = held.and_then(|f| h.around.pose_in(&f.foot.pose(), foot.frame)).map(|p| (p.pos - foot.pos).reject_from_normalized(foot.up()));
+            look = to.or_else(|| {
+                let turn = [0.0, 2.0, 0.0, -2.0][((tick.0 + me.id.0 * 37) / (3 * SECOND) % 4) as usize];
+                let home = h.around.pose_in(&m.home, foot.frame)?;
+                Some((home.rot * DQuat::from_rotation_y(turn) * DVec3::NEG_Z).reject_from_normalized(foot.up()))
+            });
+        }
         if let Some(dir) = look {
             face(&mut input, foot, dir);
         }

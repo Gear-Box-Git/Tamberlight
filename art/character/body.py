@@ -881,9 +881,10 @@ def nose_and_mouth(s, head, eye):
     return p[np.argmin(p[:, 2] + 9 * (np.abs(p[:, 0]) > 0.01) + 9 * (p[:, 1] < mouth[1] + 0.012) + 9 * (p[:, 1] > eye[1]))], mouth
 
 
-def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
-    """Bake colour, normal and roughness for the kept skin only."""
-    p = PEOPLE[name]
+def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow, who=None, layers=None):
+    """Bake colour, normal and roughness for the kept skin only. `who` changes things about the person. With `layers`, a
+    dictionary, what a player can choose (beard shadow, brows, make-up) is put in there as masks and not painted on."""
+    p = {**PEOPLE[name], **(who or {})}
     seed = sum(map(ord, name))
     rng = np.random.default_rng(seed)
     # `aged` mixes in the matching old skin.
@@ -993,6 +994,9 @@ def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
             fd, fi = cKDTree(f_at).query(at, distance_upper_bound=0.004, workers=-1)
             spot = field(np.where(np.isfinite(fd), np.exp(-(fd / size[np.minimum(fi, len(size) - 1)]) ** 2), 0))
             col *= 1 - spot[..., None] * np.array([0.10, 0.17, 0.20]) * p.get("freckles", 0.5)
+            if layers is not None:
+                lid, line = np.zeros((h, w), np.float32), np.zeros((h, w), np.float32)
+                layers.update(freckles=spot, lips=lips, blush=cheek.clip(0, 1), shadow=lid, liner=line, pos=pos, hit=hit, nose=nose, mouth=mouth, zone=zone)
             m_at = spread(14, 0)
             mole = field(np.exp(-(away(m_at) / 0.0008) ** 4))
             col *= 1 - mole[..., None] * np.array([0.38, 0.5, 0.55])
@@ -1017,13 +1021,21 @@ def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
                 # The dark root line of the upper lashes.
                 liner = np.exp(-(d / 0.0009) ** 2) * smooth(pos[..., 1], c[1] - 0.001, c[1] + 0.003)
                 col = col * (1 - 0.55 * liner[..., None]) + hair_rgb * 0.3 * 0.55 * liner[..., None]
+                if layers is not None:
+                    lid[:] = np.maximum(lid, near(c + [0, r[1] * 0.50, -r[2] * 0.8], [0.019, 0.0072, 0.02]) * smooth(pos[..., 1], c[1] - 0.001, c[1] + 0.003))
+                    line[:] = np.maximum(line, np.exp(-(d / 0.0021) ** 2) * (0.35 + 0.65 * smooth(pos[..., 1], c[1] - 0.001, c[1] + 0.003)))
 
             def hairs(roots, way, size, wide, n=7):
                 """Cover of short hairs painted from `roots`."""
                 q = roots[:, None] + unit(way)[:, None] * (np.linspace(0, 1, n)[None] * size)[..., None]
                 return field(np.exp(-(away(q.reshape(-1, 3), 1, 0.002) / wide) ** 2))
 
-            if p["stubble"]:
+            if layers is not None:
+                thickly = lambda q: beard_area(q, nose, mouth, eye)
+                roots = spread(60000, 0.00025, lambda q: thickly(q) + 1e-4)
+                down = np.array([0, -1, -0.15]) + rng.normal(0, 0.3, (len(roots), 3))
+                layers["stubble"] = thickly(pos) * (1 - lips) * (0.28 + 0.72 * hairs(roots, down, rng.uniform(0.0003, 0.0008, (len(roots), 1)), 0.000095))
+            elif p["stubble"]:
                 beard = lambda q: beard_area(q, nose, mouth, eye)
                 jaw = beard(pos) * (1 - lips)
                 roots = spread(60000, 0.00025, lambda q: beard(q) + 1e-4)
@@ -1043,13 +1055,21 @@ def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
             # Soft roots under the brows.
             q = brow[0][brow[1] > 0.3]
             ba = ndi.gaussian_filter(field(np.exp(-(away(q, 1, 0.006) / 0.0011) ** 2)), 4)[..., None] * 0.42 * p.get("brow_paint", 1.0)
+            if layers is not None:
+                layers["brows"] = ba[..., 0]
+                ba = ba * 0
             col = col * (1 - ba) + hair_rgb * 0.75 * ba
             # Under the hair: skin first shows between the roots, then not at all.
-            depth = sc.depth(pos)
-            on = 1 - smooth(ears, 0.2, 0.6)
-            thick = smooth(depth + 0.0016 * noise3(seed + 13, pos, 0.004), -0.001, 0.010) * on
-            root = ndi.gaussian_filter(field(np.exp(-(away(sc.paint(), 1, 0.002) / 0.00016) ** 2)), 0.6) * on
-            a = (0.62 * thick + 0.55 * root * smooth(depth, -0.004, 0.002)).clip(0, 0.92)[..., None]
+            def under(sc):
+                on = 1 - smooth(ears, 0.2, 0.6)
+                depth = sc.depth(pos)
+                thick = smooth(depth + 0.0016 * noise3(seed + 13, pos, 0.004), -0.001, 0.010) * on
+                root = ndi.gaussian_filter(field(np.exp(-(away(sc.paint(), 1, 0.002) / 0.00016) ** 2)), 0.6) * on
+                return depth, root, (0.62 * thick + 0.55 * root * smooth(depth, -0.004, 0.002)).clip(0, 0.92)[..., None]
+            if layers is not None:
+                layers["under"] = {k: under(c)[2][..., 0] for k, c in layers.pop("crops", {}).items()} or layers.get("under")
+            depth, root, a = under(sc)
+            a = a * (layers is None)
             ground = np.array([0.30, 0.29, 0.28]) * (0.45 + 0.55 * p["grey"]) if p["grey"] > 0.5 else hair_rgb * 0.62
             if p["hair"] in ("ponytail", "bun"):       # these are dyed any colour, so the edge is shaded skin
                 edge = (1 - smooth(depth, 0.006, 0.020))[..., None]

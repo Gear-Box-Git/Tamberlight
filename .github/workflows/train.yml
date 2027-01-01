@@ -50,7 +50,13 @@ jobs:
     needs: join
     if: needs.join.outputs.branch
     uses: ./.github/workflows/ci.yml
-    with: { ref: "${{ needs.join.outputs.branch }}", base: "${{ needs.join.outputs.base }}" }
+    # For those jobs in it that end a group early. All others only read.
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    with: { ref: "${{ needs.join.outputs.branch }}", base: "${{ needs.join.outputs.base }}", numbers: "${{ needs.join.outputs.numbers }}" }
   land:
     needs: [join, check]
     # A check that runs out of time makes the result `cancelled`, but that is a failure too. Only a cancelled run stops here.
