@@ -209,11 +209,12 @@ func _process(dt: float) -> void:
 
 ## Somebody new chooses how they look before anything else. Not in a test world, which is for looking for faults.
 ## Asked here and not when the facts arrive, because they arrive one at a time.
+## The choice of a first job waits beneath it.
 func _ask_first_look() -> void:
 	if not state.connected:
 		_look_asked = false
 	elif ask_for_look and not _look_asked and state.look_known and state.look.is_empty() and not state.testing \
-			and screen == null and not _chatting and not (slate != null and slate.raised()):
+			and (screen == null or screen_name == "begin") and not _chatting and not (slate != null and slate.raised()):
 		_look_asked = true
 		open("look")
 
