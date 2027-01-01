@@ -46,6 +46,13 @@ impl<S: Storage> Game<S> {
         self.put_away(id, i)
     }
 
+    /// A ship that is about to be set down somewhere by hand, as tests do, is not in the store any more.
+    pub fn take_out_of_store(&mut self, item: ItemId) {
+        if let Some(s) = self.ships.values_mut().find(|s| s.item == item) {
+            s.stowed = None;
+        }
+    }
+
     /// The port and pad of the hangar someone's ship stands in: of the one they called last, if they have
     /// several out. The lifts take them there.
     pub fn bay_of(&self, who: AccountId) -> Option<(u16, u16)> {
