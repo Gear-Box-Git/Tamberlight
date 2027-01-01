@@ -6,7 +6,7 @@ from unittest import mock
 import numpy as np
 
 from . import faults
-from .kit.mesh import Mesh
+from .kit.mesh import Mesh, ry
 from .kits import burrow, ostrell, patchwork, stackhouse, station
 
 
@@ -68,6 +68,16 @@ class CloseUp(unittest.TestCase):
                                  ("stackhouse room", room, 0, 1.7)):
             self.assertEqual(between(leaf, x + 0.011, y + 0.007), {"glass"}, name)
             self.assertNotEqual(between(leaf, x + 0.011, 0.91), set(), name)
+
+    def test_a_containers_doors_meet(self):
+        """Between the two leaves one could see right through the box and out at the other side."""
+        for kind in ("plain", "slim", "rooms", "mixed"):
+            m = Mesh()
+            stackhouse.box12(m, kind)
+            turned = Mesh().merge(m, rot=ry(90))   # its length along Z
+            for x in np.arange(-1.5, 1.51, 0.02):
+                self.assertTrue(between(turned, x + 0.003, 1.63, -6.2, -5.4), (kind, x))
+                self.assertTrue(between(turned, x + 0.003, 1.63, 5.4, 6.2), (kind, x))
 
     def test_shared_pieces_do_not_flicker(self):
         m = Mesh().box("steel", (1, 1, 1)).box("rust", (0.5, 1, 0.5))

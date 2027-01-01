@@ -193,6 +193,7 @@ def box12(m, kind="plain", seed=1):
     corr(m, 2 * X - 0.34, h, (0, lo, -Z + 0.03), ry(180))
     corr(m, 2 * Z - 0.34, h, (-X + 0.03, lo, 0), ry(-90))
     # the door end: two leaves, four bars, handles
+    m.box("rubber", (0.05, h, 0.14), (X - 0.055, lo + h / 2, 0), bevel=0)  # the seal where the leaves meet
     for s in (-1, 1):
         corr(m, Z - 0.2, h, (X - 0.05, lo, s * (Z / 2 - 0.06)), ry(90), pitch=0.8, depth=0.03, color=0.94)
         for q in (0.35, 1.25):

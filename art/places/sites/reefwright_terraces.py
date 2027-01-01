@@ -45,8 +45,11 @@ def terrace(p, k):
             inn = out + (inn - out) * 0.80                    # leaves a path beside the next wall
             w = lambda U, V: inn[V.astype(int)] * (1 - U[..., None]) + out[V.astype(int)] * U[..., None] + [0, 0.10, 0]
             rf.surf(m, "glass_dark", w, np.linspace(0, 1, 3), np.arange(len(out)), at - [0, 60, 0], color=(0.9, 1.0, 1.0))
-            loop = np.vstack([out, inn[::-1], out[:1]]) + [0, 0.12, 0]
-            rf.vine(m, rf.SHELL, loop, 0.17, 14, rf.BONE)
+            up = np.array([0, 0.12, 0])
+            for side in (out, inn, np.linspace(out[0], inn[0], 6), np.linspace(out[-1], inn[-1], 6)):  # a length for each side: one that goes round folds into itself at the corners
+                rf.vine(m, rf.SHELL, side + up, 0.17, 14, rf.BONE)
+            for c in (out[0], out[-1], inn[0], inn[-1]):
+                m.sphere(rf.SHELL, 0.178, c + up, seg=18, rings=12, color=rf.BONE)
             last = None
             for i in range(2, len(out) - 2):  # rafts of crops, end to end down the pool
                 c = (out[i] + inn[i]) / 2
