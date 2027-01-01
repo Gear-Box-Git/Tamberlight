@@ -4,6 +4,7 @@ extends SceneTree
 ##     godot --path client -s res://character/demo/clothes.gd -- out=/tmp/c.png wear=tee:2+trousers:0,tee+long_coat [body=body_m,body_f] [yaw=0,180] [pose=sit] [near=0.4] [cell=420]
 ##     [scars=80,90,70] [skin=60] [figure=build:100+belly:50,build:-100] [armour=harrow_heavy] [suit=1]
 ##
+## armour: one set, or "mix3" for pieces of any maker and weight by chance 3. Several give one row each.
 ## figure: one row for each instead of one for each body.
 ##
 ## pose: stand, walk, run, sit, crouch. near: 1 is head and shoulders, 0 the whole person. fov and up aim the camera.
@@ -31,6 +32,10 @@ func _initialize() -> void:
 	if figures.size() > 1:
 		bodies.resize(figures.size())
 		bodies.fill(bodies[0])
+	var armours := (said.armour as String).split(",")
+	if armours.size() > 1:
+		bodies.resize(armours.size())
+		bodies.fill(bodies[0])
 	var held: Array[Node3D] = []
 	var sheet := Image.create(cell.x * yaws.size() * wears.size(), cell.y * bodies.size(), false, Image.FORMAT_RGB8)
 	for b in bodies.size():
@@ -52,8 +57,15 @@ func _initialize() -> void:
 				h.free()
 			held.clear()
 			if said.armour != "":
+				var set_name := armours[b % armours.size()]
+				var chance := RandomNumberGenerator.new()
+				chance.seed = int(set_name)
 				for slot: String in ArmourModel.SLOTS:
-					held += ArmourModel.wear((stage.rig as PersonRig).get_skeleton(), ArmourModel.BONES, said.armour.get_slice("_", 0), said.armour.get_slice("_", 1), slot, [], 0.2, 0.05, look.body)
+					var of := set_name
+					if set_name.begins_with("mix"):
+						of = "%s_%s" % [["harrow", "ostrell", "reefwright", "calloway", "dray"][chance.randi() % 5], ["light", "medium", "heavy"][chance.randi() % 3]]
+						print("%s %s: %s" % [set_name, slot, of])
+					held += ArmourModel.wear((stage.rig as PersonRig).get_skeleton(), ArmourModel.BONES, of.get_slice("_", 0), of.get_slice("_", 1), slot, [], 0.2, 0.05, look.body)
 			outfit.on = said.suit == ""
 			PersonClothes.wear(stage.rig as PersonRig, look.body, outfit, look.hair in ["tail", "bun", "bob", "half"])
 			PersonLook.wear(stage.rig, look)
