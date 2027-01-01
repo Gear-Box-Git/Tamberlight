@@ -790,7 +790,11 @@ impl<S: Storage> Game<S> {
         let mut fight = self.fight.take()?;
         let result = self.here(fight.solid().collect(), |h| f(&mut fight, h));
         let (say, moves) = fight.take_out();
+        let opens = fight.take_opens();
         self.fight = Some(fight);
+        for (ship, door) in opens {
+            self.crew_opens(ship, &door);
+        }
         for (who, pose) in moves {
             self.drop_crate(who);
             self.move_person(who, pose);

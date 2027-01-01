@@ -7,16 +7,24 @@ const COLOURS := {"Bullet": Color("ffd9a0"), "Blast": Color("ffb060"), "Beam": C
 ## Which sound a kind of gun has.
 const VOICES := {"Pistol": "pistol", "ShortGun": "short", "Shotgun": "shotgun", "Rifle": "rifle", "LongGun": "long", "SupportGun": "support", "Launcher": "launcher", "Blade": "torch"}
 const MOMENTS := {"Empty": "gun/empty", "TooHot": "gun/hot", "LeverMoving": "gun/lever", "Jammed": "gun/jam", "Cleared": "gun/bolt",
-	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "ReloadDone": "gun/bolt"}
+	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "Worked": "gun/bolt"}
 const HOLES := 48
 const HOLES_SEEN := 40.0 ## metres
 const STREAK := 9.0
+const CASES := 60
+## Radius and length of a spent case, metres, and its colour, by the kind of gun. The others throw none.
+const CASE := {"Pistol": [0.0052, 0.019], "ShortGun": [0.0052, 0.021], "Shotgun": [0.0098, 0.062], "Rifle": [0.0055, 0.043], "LongGun": [0.0075, 0.066], "SupportGun": [0.006, 0.05]}
+## Seconds after the shot that a gun worked by hand lets go of its case.
+const BY_HAND_S := 0.28
 const FLARE_FOR := 20.0
 ## A shot is heard whole up to the first of these distances, and from the second only as a far one, metres.
 const FAR := Vector2(30.0, 110.0)
 ## A thrown thing that changes its speed by this much at once has bounced, m/s.
 const BOUNCED := 1.8
 const BOUNCE_APART := 0.14 ## seconds
+## A bullet that goes by this near is heard to, metres, and no more often than this, seconds.
+const GOES_BY := 2.5
+const PASS_APART := 0.07
 
 var _entities: Node3D
 var _people: FightPeople
@@ -33,6 +41,9 @@ var _glows: Dictionary[Color, StandardMaterial3D] = {}
 var _hole: Texture2D
 var _aboard: FootVfx # dust in a ship's rooms
 var _origin: Array = []
+var _passed := 0.0
+var _cases: Array = [] # {"node", "on", "vel", "spin", "up", "floor", "knocks"}, as `on` has them, and only the node once it lies still
+var _case_meshes: Dictionary[String, Mesh] = {}
 
 
 func _init(entities: Node3D, people: FightPeople) -> void:
@@ -64,6 +75,9 @@ func clear() -> void:
 	for h: Variant in _holes:
 		_drop(h)
 	_holes.clear()
+	for c: Dictionary in _cases:
+		_drop(c["node"])
+	_cases.clear()
 	_origin = []
 
 
@@ -87,6 +101,9 @@ func _moved() -> void:
 		if t["on"] == self:
 			t["from"] += by
 			t["to"] += by
+	for c: Dictionary in _cases:
+		if is_instance_valid(c["node"]) and c["on"] == self:
+			c["floor"] += by.dot(c["up"])
 	_speeds.clear()
 
 
@@ -96,7 +113,9 @@ func _on(ship: int) -> Node3D:
 
 
 func _process(dt: float) -> void:
+	_passed += dt
 	_fly(dt)
+	_drop_cases(dt)
 	_toss(dt)
 	for i in range(_brief.size() - 1, -1, -1):
 		var b: Array = _brief[i]
@@ -142,10 +161,92 @@ func fire(who: int, spec: Dictionary) -> void:
 	var gun := _people.gun_of(who)
 	if gun != null:
 		gun.show_event(&"Shot", 0, spec["gap"])
+		if energy == "Bullet" and spec["feed"] != "Break":
+			_throw_case(who, gun, spec)
 	if spec["flash"] > 0.05:
 		_flash(_on(Game.ship_of(who)), at, COLOURS[energy], 2.2 * spec["flash"], 0.05)
 		if gun != null and gun.is_visible_in_tree():
 			_fire(gun.point("muzzle"), COLOURS[energy], spec["flash"])
+			_puff(Game.ship_of(who), at - gun.global_basis.z * 0.12, Color(0.62, 0.61, 0.60), 0.12 + 0.18 * minf(1.0, spec["flash"]), -gun.global_basis.z)
+
+
+## The case of a round just fired leaves to the right and a little back, and comes to rest at the shooter's feet.
+func _throw_case(who: int, gun: GunModel, spec: Dictionary) -> void:
+	if not CASE.has(spec["kind"]) or not gun.is_visible_in_tree():
+		return
+	if GunModel.BY_HAND.has(gun.id):
+		await get_tree().create_timer(BY_HAND_S).timeout
+		if not is_instance_valid(gun):
+			return
+	var on := _on(Game.ship_of(who))
+	var stands := Game.transform_of(who)
+	var node := MeshInstance3D.new()
+	node.mesh = _case_mesh(spec["kind"])
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = 15.0
+	on.add_child(node)
+	var port := gun.point("bolt")
+	var b := gun.global_basis.orthonormalized()
+	node.global_transform = Transform3D(b, (port.global_position if port != null else gun.global_position - b.z * 0.05) + b.x * 0.025 + b.y * 0.015)
+	var vel := b.x * randf_range(2.0, 2.8) + b.y * randf_range(0.7, 1.3) + b.z * randf_range(0.1, 0.7)
+	var inward := on.global_basis.inverse()
+	var up := (inward * stands.basis.y).normalized()
+	_cases.append({"node": node, "on": on, "vel": inward * vel, "spin": Vector3(randf_range(-25, 25), randf_range(-14, 14), randf_range(-25, 25)), "up": up,
+		"floor": on.to_local(stands.origin).dot(up) + CASE[spec["kind"]][0], "knocks": 0})
+	if _cases.size() > CASES:
+		_drop(_cases.pop_front()["node"])
+
+
+func _drop_cases(dt: float) -> void:
+	for i in range(_cases.size() - 1, -1, -1):
+		var c: Dictionary = _cases[i]
+		if not is_instance_valid(c["node"]):
+			_cases.remove_at(i)
+			continue
+		if c["knocks"] > 3:
+			continue
+		var node: MeshInstance3D = c["node"]
+		var up: Vector3 = c["up"]
+		c["vel"] -= up * 9.8 * dt
+		node.position += c["vel"] * dt
+		node.basis = Basis.from_euler(c["spin"] * dt) * node.basis
+		var low: float = node.position.dot(up) - c["floor"]
+		if low > 0.0:
+			continue
+		node.position -= up * low
+		if c["knocks"] == 0:
+			_sound("gun/case", node.global_position)
+		c["knocks"] += 1
+		var down: Vector3 = up * c["vel"].dot(up)
+		c["vel"] = (c["vel"] - down) * 0.55 - down * 0.32
+		c["spin"] *= 0.6
+		if c["knocks"] > 3: # it lies on its side
+			var along := node.basis.z.slide(up)
+			along = along.normalized() if along.length() > 0.01 else up.cross(Vector3.RIGHT).normalized()
+			node.basis = Basis(up.cross(along), up, along)
+
+
+## A brass tube along z, red with a brass head for a shotgun.
+func _case_mesh(kind: String) -> Mesh:
+	if not _case_meshes.has(kind):
+		var size_of: Array = CASE[kind]
+		var s := SurfaceTool.new()
+		s.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var tube := CylinderMesh.new()
+		tube.top_radius = size_of[0] * (0.8 if kind in ["Rifle", "LongGun", "SupportGun"] else 1.0)
+		tube.bottom_radius = size_of[0]
+		tube.height = size_of[1]
+		tube.radial_segments = 10
+		tube.rings = 1
+		s.append_from(tube, 0, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3.ZERO))
+		var mesh := s.commit()
+		var look := StandardMaterial3D.new()
+		look.albedo_color = Color("8f2a1e") if kind == "Shotgun" else Color("b98a3e")
+		look.metallic = 0.1 if kind == "Shotgun" else 0.9
+		look.roughness = 0.45 if kind == "Shotgun" else 0.3
+		mesh.surface_set_material(0, look)
+		_case_meshes[kind] = mesh
+	return _case_meshes[kind]
 
 
 ## Where each of its shots went. `paths` comes from the game: {"from", "to", "normal" if it hit}.
@@ -164,11 +265,30 @@ func paths(who: int, all: Array, spec: Dictionary) -> void:
 			if normal != Vector3.ZERO:
 				_impact(on.to_global(to), on.global_basis * normal, energy, ship, i == 0)
 		var speed: float = spec.get("speed", 0.0)
+		_goes_by(who, on.to_global(from), p["to"], energy)
 		if speed <= 0.0:
 			_beam(on, from, to, COLOURS[energy])
 			land.call()
 		else:
 			_tracers.append({"node": _streak(on, COLOURS[energy]), "on": on, "from": from, "to": to, "at": 0.0, "speed": speed, "then": land})
+
+
+## The snap of a shot that just misses the player.
+func _goes_by(who: int, from: Vector3, to: Vector3, energy: String) -> void:
+	var ears := get_viewport().get_camera_3d()
+	if ears == null or who == _people.me or energy == "Blast" or _passed < PASS_APART:
+		return
+	var at := Geometry3D.get_closest_point_to_segment(ears.global_position, from, to)
+	if at.distance_to(ears.global_position) < GOES_BY and at.distance_to(from) > 4.0 and at.distance_to(to) > 0.3:
+		_passed = 0.0
+		_sound("gun/pass", at)
+
+
+## The player's own shot found someone: heard at the ear, however far away they are.
+func found(plate: bool, fell: bool) -> void:
+	_sound("hit/mark_plate" if plate else "hit/mark", _people.muzzle(_people.me), 0.0, _people.me)
+	if fell:
+		_sound("hit/mark_fell", _people.muzzle(_people.me), 0.0, _people.me)
 
 
 func gun_sound(who: int, event: String) -> void:
