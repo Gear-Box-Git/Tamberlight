@@ -8,7 +8,7 @@ from .mesh import I3
 
 # title, then rows: (label, value) text, (label, 0..1) bar, "text" alone. A leading "!" marks a row in amber.
 PAGES = {
-    "ship": ("BAY 07  TERN 117", [("HULL", 0.96), ("FUEL", 0.72), ("AIR", 0.88), ("CARGO", "0 / 12"), ("CREW DOOR", "OPEN"), ("!GEAR PINS", "FITTED")]),
+    "ship": ("SHIP  TERN 117", [("HULL", 0.96), ("FUEL", 0.72), ("AIR", 0.88), ("CARGO", "0 / 12"), ("CREW DOOR", "OPEN"), ("!GEAR PINS", "FITTED")]),
     "door": ("MAIN DOOR", [("LEAVES", "1-5"), ("AIR CURTAIN", "ON"), ("BAY", "HELD 1.0"), ("!SWEEP", "KEEP CLEAR")]),
     "jobs": ("JOB BOARD", [("MEDICINE", "VANTRY"), ("TEA, 4 CRATES", "CORRIN"), ("AIR FILTERS", "VANTRY"), ("SPARES", "HARROW"), ("!NEW TODAY", "4")]),
     "harrow": ("HARROW TODAY", [("WELDERS", "6"), ("CUTTERS", "4"), ("DRILLERS", "9"), ("HAULERS", "3"), ("COOK", "STILL 1"), ("!REPORT AT", "0600")]),

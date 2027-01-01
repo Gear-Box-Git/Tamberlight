@@ -23,7 +23,7 @@ Run the tests of what you changed. The long ones run when it lands. Do not run `
 1. Merge the newest `main` into your branch, run `cargo metadata > /dev/null`, and commit `Cargo.lock` if it changed.
 2. Open a pull request to `main`, then give it the label `land`:
    `gh api repos/gear-box-git/tamberlight/issues/NUMBER/labels -f "labels[]=land"`
-3. `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main`. If yours fails or clashes, it takes the label off and says why. Mend it and add the label again.
+3. `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main`. If yours fails or clashes, it takes the label off and says why. The label `suspect N` only means that one of N failed and it is finding out which. Mend it and add the label again.
 
 - The label `check` runs the long checks on one pull request alone.
 - A change to `.github/workflows` is merged by hand once its checks are green, never by label. One that only touches `.md` files may be merged by hand too, after the quick checks: it does not disturb a group that is being checked.
@@ -33,7 +33,7 @@ Run the tests of what you changed. The long ones run when it lands. Do not run `
 
 ## Releases
 
-When every check on `main` is green, Windows included, start `nightly.yml` on `main` with the input `tag` set to `test-N`. About 40 minutes later the release page has games and servers for Windows and Linux. Then write what is new, what to try first and the known faults into the release, and keep the README and `tools/build/how_to_play.txt` true.
+When every check on `main` is green, Windows included, start `nightly.yml` on `main` with the input `tag` set to `test-N`. About 40 minutes later the release page has games and servers for Windows and Linux. Some minutes after that it also has what the installer fetches; if the jobs `update` or `update-windows` fail, the release stands, but launchers do not see it (`crates/tl-update/README.md`). Then write what is new, what to try first and the known faults into the release, and keep the README and `tools/build/how_to_play.txt` true.
 
 ## Which model does what
 

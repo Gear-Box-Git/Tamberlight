@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::save::KIND_SYSTEMS;
-use crate::work::KIND_CRATE;
+use crate::{cases::KIND_CASE, deals::KIND_TRADER, marks::KIND_CLOCK, work::KIND_CRATE};
+use tl_jobs::KIND_JOB;
 use tl_ledger::{parcel::{self, Parcel}, Asset};
 
 impl<S: Storage> Game<S> {
@@ -18,13 +19,21 @@ impl<S: Storage> Game<S> {
         self.save();
         let mut keys: HashSet<String> = items.iter().map(|i| key(*i)).collect();
         keys.extend(who.iter().map(|a| person_key(*a)));
-        for kind in [KIND_SHIP, KIND_PERSON, KIND_CRATE, KIND_SYSTEMS] {
+        if let Some(deals) = &mut self.deals {
+            keys.extend(deals.pack(&mut self.jobs, who).map_err(|e| refusal("packing", e))?);
+        }
+        let going: Vec<u64> = parcel.records.iter().filter(|r| r.0 == KIND_JOB).filter_map(|r| r.1.parse().ok()).collect();
+        keys.extend(going.iter().map(u64::to_string));
+        for kind in [KIND_SHIP, KIND_PERSON, KIND_CRATE, KIND_SYSTEMS, KIND_TRADER, KIND_CLOCK, KIND_CASE] {
             let rows = self.jobs.ledger_mut().records(kind).map_err(|e| refusal("packing", e.into()))?;
             let mut rows: Vec<_> = rows.into_iter().filter(|(k, _)| keys.contains(k)).collect();
             rows.sort();
             parcel.records.extend(rows.into_iter().map(|(k, v)| (kind.to_owned(), k, v)));
         }
         self.jobs.depart(&parcel).map_err(|e| refusal("leaving for another server", e))?;
+        self.deals.iter_mut().for_each(|d| who.iter().for_each(|a| d.gone(*a)));
+        self.marks.iter_mut().for_each(|m| going.iter().for_each(|j| m.gone(*j)));
+        self.cases.iter_mut().for_each(|c| going.iter().for_each(|j| c.gone(*j)));
         self.people.retain(|a, _| !who.contains(a));
         self.out.retain(|(a, _)| !who.contains(a));
         let gone: Vec<_> = self.ships.iter().filter(|(_, s)| items.contains(&s.item)).map(|(id, s)| (*id, s.item)).collect();
@@ -40,7 +49,7 @@ impl<S: Storage> Game<S> {
     /// only looked at by [`Game::pack`].
     pub fn may_leave(&self, who: &[AccountId]) -> Result<(), Refusal> {
         // Each of the others saves something about a player by itself, which would stay behind.
-        let packed = [Preview::Combat, Preview::Outposts].map(Preview::name);
+        let packed = [Preview::Combat, Preview::Outposts, Preview::Trade].map(Preview::name);
         if self.previews.iter().any(|p| !packed.contains(&p.as_str())) {
             return Err(Refusal::NotAllowed);
         }
@@ -112,7 +121,10 @@ impl<S: Storage> Game<S> {
             taken.extend(under.chain(promised).map(|p| (i, p)));
         }
         let mut waiting = 0;
-        for (_, _, bytes) in parcel.records.iter_mut().filter(|r| r.0 == KIND_SHIP) {
+        // Ships in store stand nowhere, whatever was last saved of them.
+        let stored = tl_ledger::Place::Store(tl_jobs::SHIP_STORE.into());
+        let stored: HashSet<String> = parcel.holdings.iter().filter(|h| h.0.place == stored).filter_map(|h| if let Asset::Item(i) = h.1 { Some(key(i)) } else { None }).collect();
+        for (_, _, bytes) in parcel.records.iter_mut().filter(|r| r.0 == KIND_SHIP && !stored.contains(&r.1)) {
             let Ok(mut saved) = serde_json::from_slice::<SavedShip>(bytes) else { continue };
             let pose = saved.pose();
             let Some((i, pad)) = self.stations.iter().enumerate().find_map(|(i, s)| Some((i, s.pad_under(&self.world, &pose, self.tick)?))) else { continue };
@@ -149,6 +161,14 @@ impl<S: Storage> Game<S> {
             }
         }
         self.take_in_damage(parcel);
+        for (kind, k, bytes) in &parcel.records {
+            match (kind.as_str(), k.parse()) {
+                (KIND_TRADER, _) => self.deals.iter_mut().for_each(|d| d.take_in(k, bytes)),
+                (KIND_CLOCK, Ok(job)) => self.marks.iter_mut().for_each(|m| m.take_in(job, bytes)),
+                (KIND_CASE, Ok(job)) => self.cases.iter_mut().for_each(|c| c.take_in(job, bytes)),
+                _ => {}
+            }
+        }
         self.with_crates(|w, jobs, near, next_id| w.take_in(jobs, near, next_id, &items)).map_err(|e| refusal("crates from another server", e))
     }
 }

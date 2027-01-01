@@ -43,7 +43,7 @@ static func of(s: UiState) -> Array:
 		if v.get("too_fast_for_gear", false): bad.append("Too fast for the landing gear")
 		if v.get("heat") != null:
 			if v["heat"] > 0.9: bad.append("Overheating. Cut engine power")
-			elif v["heat"] > 0.75: mild.append("Running hot, %s" % UiWords.percent(v["heat"]))
+			elif v["heat"] > 0.85: mild.append("Running hot, %s" % UiWords.percent(v["heat"]))
 		if v.get("too_hot", false): bad.append("Hull too hot. Slow down or climb")
 		elif v.get("skin_temp") != null and v["skin_temp"] > 900.0:
 			mild.append("Hull skin %s°C" % UiWords.number(v["skin_temp"] - 273.15))
