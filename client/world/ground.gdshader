@@ -9,6 +9,7 @@ uniform sampler2D loose_close : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_close : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 planet_center = vec3(0.0, -200000.0, 0.0); // From the camera, metres.
 uniform float layered = 1.0; // How plainly beds of rock show on gentle slopes.
+uniform float banding = 1.0; // How much cliffs look like beds and blocks of sandstone. Ice and ash have neither.
 uniform bool rubble_shown = true;
 uniform vec3 sun = vec3(0.0, 1.0, 0.0); // The way to the star.
 uniform vec3 sand : source_color = vec3(0.68, 0.50, 0.36);
@@ -132,7 +133,7 @@ void fragment() {
 	float bed_at = place.w + (huge.r - 0.5) * 30.0 + (wide.r - 0.5) * 7.0 + (near.r - 0.5) * 0.8 * near_fade;
 	float hard = texture(noise, vec2(0.37, bed_at / 190.0)).r;
 	float slope = layered * smoothstep(0.9997, 0.992, flatness) * (1.0 - COLOR.g);
-	float band = slope * smoothstep(0.55, 0.66, hard + (wide.g - 0.35) * 0.25) * bands_fade;
+	float band = slope * smoothstep(0.55, 0.66, hard + (wide.r - 0.3) * 0.25) * bands_fade;
 	// Under each band lies what has come off it.
 	float below = slope * smoothstep(0.50, 0.60, texture(noise, vec2(0.37, (bed_at + 5.0) / 190.0)).r) * bands_fade * (1.0 - band);
 	// By the cloudy part of the noise. The other part is lines, and they would show as loops of sand on the rock.
@@ -151,19 +152,25 @@ void fragment() {
 	float steep = mix(0.6, 1.0, smoothstep(0.985, 0.88, flatness));
 	layers *= 1.0 - 0.45 * steep * smoothstep(0.42, 0.24, beds.r) * beds_fade;
 	layers = mix(layers, sand, 0.5 * (1.0 - steep));
-	layers *= mix(1.0, 0.68 + 0.5 * near.g, 0.6 * near_fade);
+	// Elsewhere it is mottled, with a few faint beds.
+	vec3 mottled = mix(rock_mid, mix(rock_dark, rock_pale, smoothstep(0.3, 0.7, wide.r + 0.6 * (huge.r - 0.5))), 0.45);
+	layers = mix(mottled, layers, banding);
+	layers *= mix(1.0, 0.75 + 0.5 * near.r, 0.6 * near_fade);
 	layers *= 0.82 + 0.36 * wide.r;
 
 	// Big blocks and the smaller ones they are made of.
 	bool faces_east = abs(dot(n, east)) > abs(dot(n, north));
 	float along = (faces_east ? flat_at.y : flat_at.x) + (huge.r - 0.5) * 8.0 + (near.r - 0.5) * 1.6 * near_fade + (wide.r - 0.5) * 6.0;
-	float block_fade = 1.0 - smoothstep(900.0, 3000.0, far);
-	float chip_fade = 1.0 - smoothstep(200.0, 700.0, far);
-	float ragged = h + (near.g - 0.35) * 0.5 * near_fade;
+	// Where a wall turns from facing one way to the other the blocks change all at once, so there are none just there.
+	float turn = smoothstep(0.03, 0.2, abs(abs(dot(n, east)) - abs(dot(n, north)))) * banding;
+	float block_fade = (1.0 - smoothstep(900.0, 3000.0, far)) * turn;
+	float chip_fade = (1.0 - smoothstep(200.0, 700.0, far)) * turn;
+	// Only ever by the cloudy part of the noise (x): the other (y) is a tangle of lines, and ties cracks in knots.
+	float ragged = h + (near.r - 0.5) * 0.3 * near_fade;
 	vec4 big = blocks(ragged, along, 9.0);
 	vec4 chip = blocks(ragged + 3.0, along + big.x * 5.0, 2.1);
 	// Worn smooth in places.
-	float broken = smoothstep(0.35, 0.6, wide.g + (huge.g - 0.35) * 0.5);
+	float broken = smoothstep(0.32, 0.55, wide.r + (huge.r - 0.5) * 0.5);
 	chip_fade *= broken;
 	layers *= 1.0 + ((big.x - 0.5) * 0.28 * block_fade + (chip.x - 0.5) * 0.22 * chip_fade);
 	layers *= 1.0 - 0.5 * steep * (0.4 + 0.6 * broken) * (1.0 - smoothstep(0.05, 0.6 + far * 0.002, big.y)) * block_fade;
@@ -209,6 +216,10 @@ void fragment() {
 			vec4 plates = (textureGrad(rock_close, flat_at.xy / 9.0, plate_x, plate_y) - vec4(0.5, 0.5, 0.502, 0.502)) * (1.0 - smoothstep(60.0, 260.0, far));
 			soft = mix(soft, vec4(plates.r * 0.45, plates.g, -0.7 * plates.ba), smoothstep(0.2, 0.7, COLOR.g));
 		}
+	} else {
+		// Bare patches in snow and ash gather in some places. Everywhere, they would repeat like a leopard's spots.
+		soft.r = max(soft.r, mix(-0.03, -0.08, smoothstep(0.50, 0.66, wide.r)));
+		soft.g *= 0.3; // Or they fleck the edge between snow and rock like confetti.
 	}
 	// Sand lies in the low places between the stones.
 	rock = clamp(rock + (0.35 - abs(rock - 0.5)) * soft.g * step(0.15, rock) * step(rock, 0.85), 0.0, 1.0);
@@ -259,7 +270,7 @@ void fragment() {
 
 	// Bumps too small for the mesh: tilt the normal by the noise slope.
 	vec2 bump = (near.ba - 0.502) * near_fade * soften * mix(0.5, 1.5, rock) + (wide.ba - 0.502) * mix(0.15, 0.9, rock);
-	float ledge = steep * max(-0.95, (thin.a - 0.502) * 1.8 * (1.0 - smoothstep(2000.0, 9000.0, far)) + (beds.a - 0.502) * 3.0 * beds_fade) * rock;
+	float ledge = steep * max(-0.95, (thin.a - 0.502) * 1.8 * (1.0 - smoothstep(2000.0, 9000.0, far)) + (beds.a - 0.502) * 3.0 * beds_fade) * rock * banding;
 	vec3 side = normalize(cross(world_n, vec3(0.31, 0.2, 0.93)));
 	float lean = rock * block_fade;
 	vec3 face_world = normalize(cross(up, world_n) + vec3(0.0001));

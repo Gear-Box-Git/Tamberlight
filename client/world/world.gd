@@ -10,13 +10,13 @@ const MOON_COLORS := {2: Vector3(0.36, 0.20, 0.12), 3: Vector3(0.42, 0.45, 0.48)
 
 ## Ground and haze colours for each moon. Ground colours are paint; haze is linear.
 const LOOKS := {
-	2: {"layered": 1.0, "sand": Color("ad805c"), "sand_red": Color("996749"), "rock_mid": Color("a86e4d"), "rock_dark": Color("73442f"),
+	2: {"layered": 1.0, "banding": 1.0, "sand": Color("ad805c"), "sand_red": Color("996749"), "rock_mid": Color("a86e4d"), "rock_dark": Color("73442f"),
 		"rock_pale": Color("cc9e75"), "salt": Color("d2c7b3"), "stone": Color("8f6049"), "stone_dust": Color("a37251"),
 		"haze": Vector3(0.98, 0.85, 0.735), "rim": Vector3(0.95, 0.80, 0.63), "plain": Vector3(0.39, 0.165, 0.078)},
-	3: {"layered": 0.7, "sand": Color("c9d0d6"), "sand_red": Color("b4bec8"), "rock_mid": Color("9fb2c1"), "rock_dark": Color("6d8698"),
+	3: {"layered": 0.4, "banding": 0.25, "sand": Color("c9d0d6"), "sand_red": Color("b4bec8"), "rock_mid": Color("9fb2c1"), "rock_dark": Color("6d8698"),
 		"rock_pale": Color("d3dbe0"), "salt": Color("7f98a8"), "stone": Color("b3bec7"),
 		"haze": Vector3(0.80, 0.88, 0.98), "rim": Vector3(0.70, 0.82, 0.98), "plain": Vector3(0.55, 0.60, 0.65)},
-	4: {"layered": 0.45, "sand": Color("85827d"), "sand_red": Color("736f69"), "rock_mid": Color("6d6963"), "rock_dark": Color("4b4845"),
+	4: {"layered": 0.12, "banding": 0.2, "sand": Color("85827d"), "sand_red": Color("736f69"), "rock_mid": Color("6d6963"), "rock_dark": Color("4b4845"),
 		"rock_pale": Color("99948c"), "salt": Color("a5a29b"), "stone": Color("77736d"),
 		"haze": Vector3(0.95, 0.90, 0.82), "rim": Vector3(0.95, 0.88, 0.76), "plain": Vector3(0.21, 0.20, 0.19)},
 }
@@ -132,7 +132,7 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 func _dress(planet: int) -> void:
 	_dressed = planet
 	var look: Dictionary = LOOKS[planet]
-	for key: String in ["layered", "sand", "sand_red", "rock_mid", "rock_dark", "rock_pale", "salt"]:
+	for key: String in ["layered", "banding", "sand", "sand_red", "rock_mid", "rock_dark", "rock_pale", "salt"]:
 		_soil.set_shader_parameter(key, look[key])
 	_soil.set_shader_parameter("loose_close", CLOSE_UP[planet])
 	_stone_skin.set_shader_parameter("stone", look.stone)

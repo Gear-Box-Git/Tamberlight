@@ -1,5 +1,6 @@
 //! Natural places worth a visit, for the test mode, each with a safe spot on foot and with a ship.
-//! `SPOTS=/path/places.json cargo test -p tl-world --test spots` writes the list.
+//! `SPOTS=/path/places.json cargo test -p tl-world --test spots` writes the list. Take single lines from it, not all of
+//! it: the ground near each listed spot is kept plain, so a new list changes the land the old one was chosen for.
 
 use glam::DVec3;
 use tl_world::belt::Belt;
@@ -111,9 +112,16 @@ fn spots(world: &World) -> Vec<Spot> {
     all.push(oru.spot("Oru", "Far side", direction(-10.0, vantry::LON + 180.0), None));
 
     all.push(sill.spot("Sill", "Frozen sea", sill.best(|d| cover(&sill, d).salt - relief(&sill, d, 200.0) * 0.05), None));
-    let ridge = sill.best(|d| { let c = cover(&sill, d); if c.salt < 0.02 || c.rock > 0.1 { -1.0 } else { sill.view(d, 90.0, false).1 } });
+    // A ridge has open ground on its other side, and does not stand round people like the wall of a pit.
+    let rises = |m: &Moon, d: DVec3, far: f64| (0..12).filter(|k| m.height(m.off(d, f64::from(*k) * 30.0, far)) - m.height(d) > 12.0).count();
+    let ridge = sill.best(|d| { let c = cover(&sill, d); if c.salt < 0.02 || c.rock > 0.1 || rises(&sill, d, 90.0) > 4 || rises(&sill, d, 400.0) > 3 { -1.0 } else { sill.view(d, 90.0, false).1.min(40.0) } });
     all.push(sill.spot("Sill", "Pressure ridge", ridge, Some(sill.view(ridge, 90.0, false).0)));
-    all.push(sill.spot("Sill", "Edge of a crevasse", sill.best(|d| if sill.level(d) < 0.98 { -1.0 } else { sill.view(d, 30.0, true).1 }), None));
+    all.push(sill.spot("Sill", "Edge of a crevasse", sill.best(|d| {
+        // The far side of a crevasse is near, and as high as this one.
+        let (way, deep) = sill.view(d, 15.0, true);
+        let across = (sill.height(sill.off(d, way, 60.0)) - sill.height(d)).abs();
+        if sill.level(d) < 0.98 || rises(&sill, d, 90.0) > 2 { -1.0 } else { deep.min(40.0) - across }
+    }), None));
     all.push(sill.spot("Sill", "Broken ice blocks", sill.best(|d| { let c = cover(&sill, d); if c.rock < 0.45 || c.rock > 0.51 { -1.0 } else { 10.0 - relief(&sill, d, 300.0) * 0.05 } }), None));
     all.push(sill.spot("Sill", "Southern ice plain", direction(-80.0, 60.0), None));
 

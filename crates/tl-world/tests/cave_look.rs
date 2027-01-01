@@ -82,9 +82,9 @@ fn no_loose_bits_of_wall_hang_in_the_air() {
             }
         }
         let mut parts: HashMap<usize, (usize, Vec3)> = HashMap::new();
-        for k in 0..up.len() {
+        for (k, p) in at.iter().enumerate() {
             let t = top(&mut up, k);
-            parts.entry(t).or_insert((0, at[k])).0 += 1;
+            parts.entry(t).or_insert((0, *p)).0 += 1;
         }
         let mut parts: Vec<_> = parts.into_values().collect();
         parts.sort_by_key(|p| std::cmp::Reverse(p.0));
