@@ -11,8 +11,8 @@ const SLOTS: Array[String] = ["helmet", "chest", "arms", "legs", "boots", "pack"
 ## The game's own skeleton (art/character), for `wear`.
 const BONES := {
 	"hips": "pelvis", "spine": "spine_01", "chest": "spine_03", "hose": "spine_03", "head": "head",
-	"shoulder_r": "upperarm_r", "upper_arm_r": "upperarm_r", "forearm_r": "lowerarm_r", "hand_r": "hand_r", "thigh_r": "thigh_r", "shin_r": "calf_r", "foot_r": "foot_r",
-	"shoulder_l": "upperarm_l", "upper_arm_l": "upperarm_l", "forearm_l": "lowerarm_l", "hand_l": "hand_l", "thigh_l": "thigh_l", "shin_l": "calf_l", "foot_l": "foot_l",
+	"shoulder_r": "upperarm_r", "upper_arm_r": "upperarm_r", "forearm_r": "lowerarm_r", "hand_r": "hand_r", "thigh_r": "thigh_r", "knee_r": "calf_r", "shin_r": "calf_r", "foot_r": "foot_r",
+	"shoulder_l": "upperarm_l", "upper_arm_l": "upperarm_l", "forearm_l": "lowerarm_l", "hand_l": "hand_l", "thigh_l": "thigh_l", "knee_l": "calf_l", "shin_l": "calf_l", "foot_l": "foot_l",
 }
 ## Parts of the shared suit that a piece takes the place of. For PersonRig.set_covered.
 const COVERS := {"helmet": ["helmet", "visor"], "boots": ["boots"]}
@@ -49,6 +49,15 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 			cap.set_up(skeleton, bone, node, place(skeleton, bones, "upper_arm" + part.right(2)).basis, BodyFit.PEOPLE[body]["upper_arm"][0] if body else 1.0)
 			out.append(hold)
 			continue
+		if part.begins_with("knee"):
+			hold.bone_name = skeleton.get_bone_name(skeleton.get_bone_parent(bone))
+			var cap := KneeCap.new()
+			hold.add_child(cap)
+			node.owner = null
+			node.reparent(cap, false)
+			cap.set_up(skeleton, bone, node, place(skeleton, bones, "shin" + part.right(2), slot, body))
+			out.append(hold)
+			continue
 		hold.bone_name = bones[part]
 		node.owner = null
 		node.reparent(hold, false)
@@ -65,6 +74,8 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 		if seal:
 			out.append(seal)
 	piece.free()
+	for h in out:
+		PersonFigure.fit(h)
 	return out
 
 
