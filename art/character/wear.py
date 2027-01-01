@@ -365,7 +365,13 @@ def trousers(w, beneath, cargo=False):
     keep = dict(waist=lambda P, W: np.where(w.arms(W) > .3, -1., w.waist + .019 * k - P[:, 1]), hem=lambda P, W: P[:, 1] - (ankle - .030 * k))
     pin = lambda P, W, c: np.maximum(smooth(P[:, 1], w.waist - .03, w.waist - .005), .04)
     grow = lambda P, W, c: np.maximum.reduce([.08 + 0 * P[:, 1], .8 * bump(leg(P), 1.0, .10), .8 * smooth(leg(P), 1.5, 1.85), .35 * bump(leg(P), .10, .10)])
-    return Cloth(w, "cargo_trousers" if cargo else "trousers", "legs", off, keep, pin, grow, beneath, gap=.006, stiff=1.6, puff=.08, shape=down), dict(waist=1., hem=1.)
+    g = Cloth(w, "cargo_trousers" if cargo else "trousers", "legs", off, keep, pin, grow, beneath, gap=.006, stiff=1.6, puff=.08, shape=down)
+    # The front of the hem rests on the foot and rises with it, or the boot would come through.
+    for s, sx in (("l", -1), ("r", 1)):
+        on = .9 * smooth(ankle + .085 * k - g.P[:, 1], 0, .075) * smooth(J["foot_" + s][2] + .015 - g.P[:, 2], 0, .03) * (g.P[:, 0] * sx > 0)
+        g.W = g.W * (1 - on)[:, None]
+        g.W[:, S.JI["foot_" + s]] += on
+    return g, dict(waist=1., hem=1.)
 
 
 def over_hips(w, low):
@@ -676,7 +682,7 @@ def shoes(w, detail):
 def boots_below(w, lod):
     """The coverall's boots as far as trousers leave them seen: their straps would come through the cloth higher up."""
     d = read_all(f"{OUT}/../work_{w.name}{f'_lod{lod}' if lod else ''}.glb", "boots")
-    t, v = S.compact(d["tris"][d["pos"][d["tris"]][..., 1].min(1) < .118 * w.k])
+    t, v = S.compact(d["tris"][d["pos"][d["tris"]][..., 1].min(1) < .100 * w.k])
     return {"work_boots": {"boots": {k: (t if k == "tris" else x[v]) for k, x in d.items()}}}
 
 

@@ -132,7 +132,9 @@ float stitch(float d, float along, float px) {
 }
 
 void fragment() {
-	if (hid > 0.98) {
+	// A shirt ends just inside the trousers, and trousers under a long coat begin at the hip, or they come through where the body folds.
+	bool inside = part == 0 && cut < 2 && UV.y < 0.013 || part == 2 && under > 1.5 && UV.y < 0.15;
+	if (hid > 0.98 || inside) {
 		discard;
 	}
 	vec2 p = UV;

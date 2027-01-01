@@ -100,9 +100,16 @@ static func wear(rig: PersonRig, body: String, outfit: Variant, long_hair := fal
 		var model := id
 		if kind == "headgear" and long_hair:
 			model += "_over"
-		_add(rig, bones, body, id, model, colour(id, worn[kind].colour), 0 if kind != "shirt" or over == "" else 1 if over == "gilet" else 2)
+		_add(rig, bones, body, id, model, colour(id, worn[kind].colour), _beneath(kind, over))
 	PersonLook.set_over(rig, worn.has("headgear"), worn.get("eyewear", {}).get("id", "") in ["round_glasses", "tinted_glasses"])
 	rig.set_covered(hides)
+
+
+## What closes over it: nothing, a gilet, or something with sleeves. For trousers only a long coat counts.
+static func _beneath(kind: String, over: String) -> int:
+	if kind == "legwear":
+		return 2 if over == "long_coat" else 0
+	return 0 if kind != "shirt" or over == "" else 1 if over == "gilet" else 2
 
 
 static func _add(rig: PersonRig, bones: Node3D, body: String, id: String, model: String, dye: Color, under: int, patch := "") -> void:
