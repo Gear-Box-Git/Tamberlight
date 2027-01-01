@@ -50,9 +50,12 @@ pub struct Game {
     previews: Vec<String>,
     /// Those that are on in the world being played.
     switched_on: Vec<String>,
-    /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
+    /// New players in a world started here begin in the pilot's seat of a Tern. For checks and pictures.
     #[var]
     start_seated: bool,
+    /// The same, but they begin in the flat beside her.
+    #[var]
+    start_at_home: bool,
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
@@ -829,7 +832,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, at_home: self.start_at_home, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {

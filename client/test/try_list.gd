@@ -8,7 +8,9 @@ extends RefCounted
 ## says that it is not in this version yet.
 
 const ALL: Array[Dictionary] = [
-	{"title": "First delivery", "about": "The whole guided start, from your flat.", "asks": [["ship", "pad/5/0"], ["foot", "corrin_hangar/flat_1"]],
+	{"title": "Your first day", "about": "The arrivals hall at Corrin, where a new player chooses a job and the small ship that comes with it.", "asks": [["mend"], ["empty"], ["begin"]],
+		"then": "Choose a job, then follow the guide to your ship. Start this again to try another one."},
+	{"title": "First delivery", "about": "The courier's first job, from your flat and in the ship you have.", "asks": [["ship", "pad/5/0"], ["foot", "corrin_hangar/flat_1"]],
 		"then": "Take the job at the board in your hangar, then follow the guide. Begin a new test world to do it a second time."},
 	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
 		"then": "Call the tower, then land on the pad it gives you."},
@@ -137,8 +139,8 @@ const ALL: Array[Dictionary] = [
 
 ## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
 static func context_after(asks: Array) -> String:
-	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "ship", "model"])
-	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story"] else "pilot"
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "begin", "ship", "model"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "begin"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.
@@ -172,5 +174,6 @@ static func ask(a: Array) -> Dictionary:
 		"hour": value = {"type": "Hour", "value": a[1]}
 		"job": value = {"type": "Job", "key": a[1]}
 		"skip": value = "Skip"
+		"begin": value = "Begin"
 		"safe": value = {"type": "Safe", "on": a[1]}
 	return {"type": "Test", "value": value}

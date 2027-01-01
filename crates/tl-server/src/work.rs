@@ -93,7 +93,14 @@ pub struct Room {
 
 impl Hold {
     pub fn from_json(text: &str) -> Result<Self, String> {
-        serde_json::from_str(text).map_err(|e| e.to_string())
+        let mut hold: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        // Some ships have crates drawn in the places for crates. They would be in the way of every real one.
+        let Self { bays, solids, .. } = &mut hold;
+        solids.retain(|s| {
+            let block = Block { at: s.pos, half: s.half, rot: s.quat.normalize(), point: None };
+            bays.iter().all(|b| gap(&block, b.pos + DVec3::Y * (b.size / 2.0)) > 0.0)
+        });
+        Ok(hold)
     }
     fn room(&self, pos: DVec3) -> Option<&Room> {
         self.rooms.iter().find(|r| pos.cmpge(r.min - DVec3::Y * 0.3).all() && pos.cmple(r.max).all())
@@ -865,4 +872,27 @@ fn restore(s: &Saved, around: &impl Around) -> Option<Pose> {
         (None, f) => f,
     };
     sound.then(|| Pose { frame, pos: s.pose.pos, rot: s.pose.rot.normalize() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ten ships once had crates drawn, and solid, where the real ones go, and nobody could reach those places.
+    #[test]
+    fn nothing_solid_stands_where_a_crate_goes() {
+        let ships = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../client/assets/ships");
+        let mut bays = 0;
+        for model in std::fs::read_dir(ships).unwrap().map(|d| d.unwrap()) {
+            let name = model.file_name().into_string().unwrap();
+            let Ok(text) = std::fs::read_to_string(model.path().join(format!("{name}.json"))) else { continue };
+            let Ok(hold) = Hold::from_json(&text) else { continue };
+            for b in &hold.bays {
+                bays += 1;
+                let middle = b.pos + DVec3::Y * (b.size / 2.0);
+                assert!(hold.blocks().all(|w| gap(&w, middle) > 0.0), "{name}: {b:?}");
+            }
+        }
+        assert!(bays > 300, "only {bays} places looked at");
+    }
 }

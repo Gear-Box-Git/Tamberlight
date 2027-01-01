@@ -30,6 +30,8 @@ mod hired;
 #[path = "wards.rs"]
 pub(crate) mod wards;
 /// Ships for sale, and the ones their owners put away.
+#[path = "begin.rs"]
+mod begin;
 #[path = "yard.rs"]
 mod yard;
 
@@ -164,6 +166,9 @@ pub enum Start {
     Flat,
     /// At the controls of their ship.
     Seat,
+    /// In Corrin's arrivals hall, without a ship: they choose a first job, and it brings them a small one.
+    /// What everybody gets who plays. The others give a Tern at once, for tests and for trying things.
+    Hall,
     /// On the land this many metres east and south of the middle of Vantry, for trying things out there.
     /// Their ship stays at Corrin.
     Vantry(i32, i32),
@@ -1280,7 +1285,8 @@ impl<S: Storage> Game<S> {
 
     /// A player connected, or came back. Sends them everything from `Welcome` on.
     pub fn join(&mut self, who: AccountId, name: &str) -> Result<EntityId, Refusal> {
-        let first = self.jobs.new_player(who).map_err(|e| refusal("new player", e))?;
+        let known = if self.start == Start::Hall { self.jobs.newcomer(who) } else { self.jobs.new_player(who) };
+        let first = known.map_err(|e| refusal("new player", e))?;
         self.add_ship(first, None).map_err(|e| {
             log("new player's ship", e);
             Refusal::Invalid
@@ -1322,6 +1328,7 @@ impl<S: Storage> Game<S> {
         self.send(who, ToClient::Welcome { you, tick: self.tick, previews: self.previews.clone() });
         self.sight = self.list();
         self.look_around(who);
+        self.send_starts(who);
         self.send_screen(who);
         if self.deals.is_some() {
             self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
@@ -1354,6 +1361,7 @@ impl<S: Storage> Game<S> {
             Start::Seat | Start::Flat if self.ship(ship).is_some_and(|(id, _)| self.ships[&id].in_store()) => self.arrival(self.stations[0].id),
             Start::Seat => None,
             Start::Flat => self.home(ship),
+            Start::Hall => self.arrivals(),
             Start::Vantry(east, south) => {
                 let town = scene().iter().find(|b| b.place.name == "vantry")?;
                 // From well above, down to the ground.
@@ -1561,6 +1569,7 @@ impl<S: Storage> Game<S> {
             Action::Social(ask) => self.social(who, tx, ask),
             Action::Story(ask) => self.story(who, ctx, ask),
             Action::Greet(whom) => self.greet(who, whom),
+            Action::Begin { start } => self.begin(who, ctx, &start),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
