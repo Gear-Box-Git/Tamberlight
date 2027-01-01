@@ -113,19 +113,6 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 `traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
 
-## Friends, parties and companies
-
-`src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
-
-Mentors come with it (`Circles::teach`). A lesson begins when someone who offers to teach, and has finished ten jobs, sits down in the ship of a player who asked for a mentor, with that player aboard. It ends when they are more than 300 m apart, or one is away, for two minutes. While it lasts and for `hands_off_days` after it, `Social::hands_off` and `may_take` say who may take nothing from whom. Trade (`Deals::fair`), bases (`Making::hands_off`), shared pay, companies, lent ships, fuel, repairs and the packs of the dead all ask, and no lesson begins while the two are paid for work together (`Jobs::owe_each_other`). Only new players can ask for a mentor. Anything new that passes money, goods or ships between players has to ask too. Earned looks are kept and listed, but cannot be worn yet.
-
-- `Game::blocked(a, b)`: ask before one player's words, voice, request or trade reaches another. When the other did the blocking, answer as if they were not there.
-- `Game::crew(who)`: everyone in their party and those linked with it.
-- Other players are named by `Who`, never by account.
-- Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company.
-
-Known limits: a borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
-
 ## The law on foot
 
 Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world. `src/fight/law.rs` keeps the book and says which area a place is in, `police.rs` does what happens between a crime and an arrest, and `prison.rs` what comes after. `src/goods.rs` says what somebody carries that is not theirs to have.
@@ -147,6 +134,19 @@ Part of `fight` too. `src/patrols.rs` sends the patrols and hears what ship comb
 - **Outlaws are fair game.** Every ship with one aboard is `Side::Wanted` to all who see her. Mark her, stop her and clamp on to bring them in alive for the whole bounty. Blowing her up pays two fifths, and they stay wanted.
 
 Known limits: there is no warship at Lockdown, and patrols come only for the wanted. They do not fly rounds, scan holds or stop anybody over goods.
+
+## Friends, parties and companies
+
+`src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
+
+Mentors come with it (`Circles::teach`). A lesson begins when someone who offers to teach, and has finished ten jobs, sits down in the ship of a player who asked for a mentor, with that player aboard. It ends when they are more than 300 m apart, or one is away, for two minutes. While it lasts and for `hands_off_days` after it, `Social::hands_off` and `may_take` say who may take nothing from whom. Trade (`Deals::fair`), bases (`Making::hands_off`), shared pay, companies, lent ships, fuel, repairs and the packs of the dead all ask, and no lesson begins while the two are paid for work together (`Jobs::owe_each_other`). Only new players can ask for a mentor. Anything new that passes money, goods or ships between players has to ask too. Earned looks are kept and listed, but cannot be worn yet.
+
+- `Game::blocked(a, b)`: ask before one player's words, voice, request or trade reaches another. When the other did the blocking, answer as if they were not there.
+- `Game::crew(who)`: everyone in their party and those linked with it.
+- Other players are named by `Who`, never by account.
+- Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company.
+
+Known limits: a borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
 
 ## Voice
 
