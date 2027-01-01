@@ -128,6 +128,7 @@ impl Combat {
         npc.weave += TICK_DT;
         let assists = Assists { hold_velocity: false, landing: false, limit_g: true, ..Assists::default() };
         let mut input = PilotInput { panels_open: true, assists, ..PilotInput::default() };
+        let around = tl_sim::round_about(world, doors, s, &npc.flight, tick);
         let end = Place { pose: trip.to, vel: Velocity::default() }.seen_from(world, s.pose.frame, tick);
         if let (Some(end), true) = (end, flown) {
             let gap = end.pose.pos - s.pose.pos;
@@ -135,7 +136,7 @@ impl Combat {
             let pace = if trip.arrived { 0.0 } else { trip.speed.min(gap.length() * 0.05) };
             let ahead = gap.normalize_or(DVec3::NEG_Z);
             let nose = if gap.length() > THERE { ahead } else { s.pose.forward() };
-            input = PilotInput { panels_open: true, ..steer(s, &npc.flight, nose, DVec3::ZERO, end.vel.linear + ahead * pace, 1.0, assists) };
+            input = PilotInput { panels_open: true, ..steer(s, &npc.flight, nose, DVec3::ZERO, end.vel.linear + ahead * pace, 1.0, assists, gap, &around) };
             if gap.length() < THERE && !trip.arrived {
                 trip.arrived = true;
                 self.happened.push(Happened::Arrived { ship: id, tag: npc.tag });

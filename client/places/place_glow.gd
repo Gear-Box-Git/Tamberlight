@@ -43,6 +43,12 @@ static func fading(of: StandardMaterial3D) -> StandardMaterial3D:
 	return _fading[name]
 
 
+static func show_wear(on: bool) -> void:
+	for m: StandardMaterial3D in _fading.values():
+		if m.detail_albedo:
+			m.detail_enabled = on
+
+
 ## Sets where lights hand over, from what the camera sees. Call it every frame: it hardly ever has anything to do.
 static func tune(view: Viewport) -> void:
 	var camera := view.get_camera_3d() if view else null

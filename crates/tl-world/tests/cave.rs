@@ -112,13 +112,18 @@ fn a_person_can_get_from_every_mouth_to_every_other() {
     std::thread::scope(|s| {
         for c in caves() {
             s.spawn(move || {
+                // The prison mine is shut off. Its own test walks it, with what stands in it.
+                if c.kind == CaveKind::Mine {
+                    assert!(c.mouths.is_empty());
+                    return;
+                }
                 assert!(c.mouths.len() >= 2, "{}", c.name);
                 assert!(walker(c, true, true).reaches().iter().all(|r| *r), "{} is blocked", c.name);
             });
         }
     });
     let kinds: HashSet<CaveKind> = caves().iter().map(|c| c.kind).collect();
-    assert_eq!(kinds.len(), 4);
+    assert_eq!(kinds.len(), 5);
 }
 
 #[test]
@@ -289,7 +294,7 @@ fn mouths_join_the_ground_with_no_gap_and_nothing_in_the_way() {
 #[test]
 fn patched_ground_is_what_surface_reports() {
     let (open, plain) = worlds();
-    for c in caves() {
+    for c in caves().iter().filter(|c| !c.mouths.is_empty()) {
         let m = &c.mouths[0];
         let hole = PieceId::under(c.body(m.at).normalize(), FINEST);
         let (new, old) = (open.piece(c.on, hole).unwrap(), plain.piece(c.on, hole).unwrap());
@@ -366,7 +371,7 @@ fn two_worlds_build_the_same_caves() {
     let other = World::tamber();
     let there = other.open_caves();
     for c in caves() {
-        for id in c.chunks_near(c.mouths[0].at, 15.0, 0).step_by(3) {
+        for id in c.chunks_near(c.mouths.first().map_or(DVec3::ZERO, |m| m.at), 15.0, 0).step_by(3) {
             let (a, b) = (worlds().0.caves().unwrap().chunk(id), there.chunk(id));
             assert_eq!(a.map(|m| (m.points, m.triangles)), b.map(|m| (m.points, m.triangles)));
         }

@@ -173,6 +173,10 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	all.locks = {"2/warn_door_side": [1.0, now]}
 	expect(offer(hands, me, -1, ground, button), ["Press again to let all the air out and open the door to space"])
+	for d: Dictionary in tern.data.doors:
+		if not "outside" in d["joins"]:
+			all.locks = {"2/warn_%s" % d["name"]: [1.0, now]}
+			expect("the air in here" in hands._door_words(2, d), true)
 	all.locks = {"2/warn_door_side": [2.0, now]}
 	expect(offer(hands, me, -1, ground, button), ["Press again to open. Step out and the ship leaves you behind"])
 	all.locks = {}
@@ -599,7 +603,9 @@ func _freeze_line() -> void:
 	await process_frame
 	expect(log.freezes > before, true)
 	var text := FileAccess.get_file_as_string("user://" + FrameLog.FILE)
-	var found := Array(text.split("\n")).filter(func(l: String) -> bool: return l.begins_with("freeze") and l.get_slice("a slow test ", 1).to_int() >= 80) # longer on a busy computer
+	# A busy machine sleeps longer than it is asked to.
+	var found := Array(text.split("\n")).filter(func(l: String) -> bool:
+		return l.begins_with("freeze") and l.contains("a slow test ") and l.get_slice("a slow test ", 1).to_float() >= 79.0)
 	expect(found.size(), 1)
 	expect(FrameLog.begin(self) == log, true)
 

@@ -212,7 +212,7 @@ impl World {
                 let normal = (at(2, 1) - at(0, 1)).cross(at(1, 2) - at(1, 0)).normalize();
                 piece.points.push((*p - origin).as_vec3());
                 piece.normals.push(normal.as_vec3());
-                piece.cover.push([c.rock as f32, c.salt as f32, c.scrub as f32, c.tone as f32, *h as f32]);
+                piece.cover.push([c.rock_or_dune(), c.salt as f32, c.scrub as f32, c.tone as f32, *h as f32]);
                 piece.texture.push((base + (*p - origin)).as_vec3());
             }
         }
@@ -295,7 +295,7 @@ impl World {
                     (dir * (b.radius + h), cover)
                 };
                 let (at, cover) = ground(0.0, 0.0);
-                if pick as f64 > wanted(cover.rock, cover.salt) {
+                if pick as f64 > wanted(cover.rock, cover.salt.max(cover.dune)) {
                     continue;
                 }
                 let lean = (ground(1.0, 0.0).0 - at).cross(ground(0.0, 1.0).0 - at).normalize().as_vec3();
@@ -394,7 +394,10 @@ fn scatter(piece: &mut Piece) {
         let (x, y, pick, size, turn) = (random() * CELLS as f32, random() * CELLS as f32, random(), random(), random());
         let (i, j) = ((x as usize).min(CELLS - 1), (y as usize).min(CELLS - 1));
         let k = j * ROW + i;
-        let [rock, salt, scrub, ..] = piece.cover[k];
+        let [shown, salt, scrub, ..] = piece.cover[k];
+        let rock = Cover::rock_of(shown);
+        // Stones sink in dunes.
+        let salt = salt.max(1.0 - shown * 10.0);
         let steep = 1.0 - piece.normals[k].dot(up);
         let is_scrub = pick < 0.45;
         let wanted = if is_scrub { scrub * 0.9 } else { (0.4 + rock * 0.5) * (1.0 - salt) };

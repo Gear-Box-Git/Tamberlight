@@ -83,6 +83,18 @@ impl Prison {
         block
     }
 
+    /// More to serve, for breaking the rules inside.
+    pub fn add(&mut self, who: AccountId, seconds: Time, now: Time) {
+        if let Some(i) = self.inmates.get_mut(&who) {
+            i.sentence += seconds.min(LONGEST_MINUTES * MINUTE - i.left(now)).max(0);
+        }
+    }
+
+    /// When this sentence began.
+    pub fn since(&self, who: AccountId) -> Option<Time> {
+        self.inmates.get(&who).map(|i| i.entered)
+    }
+
     /// Seconds still to serve, or `None` for a free person.
     pub fn left(&self, who: AccountId, now: Time) -> Option<Time> {
         self.inmates.get(&who).map(|i| i.left(now))
