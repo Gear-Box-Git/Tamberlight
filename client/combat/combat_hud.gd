@@ -135,7 +135,7 @@ func _mark(cam: Camera3D, c: Dictionary) -> void:
 	var gone: bool = c["status"] != "Working"
 	var colour := UiStyle.SECONDARY if gone else (UiStyle.danger() if c["raider"] else UiStyle.good())
 	var words := "%s  %s" % [c["name"], UiWords.distance(c["far"])]
-	if c["status"] == "Disabled": words += "  dead in space"
+	if c["status"] == "Disabled": words += "  dead in space" + (". Come nearer to clamp on" if chosen and _s.get("clamp") == "far" and c["far"] < 2000.0 else "")
 	elif c.get("running", false): words += "  running"
 	var at := _on_screen(cam, there)
 	if cam.is_position_behind(there) or not Rect2(Vector2.ZERO, size).grow(-30).has_point(at):
