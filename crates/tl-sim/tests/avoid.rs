@@ -3,7 +3,7 @@
 use glam::{DQuat, DVec3};
 use tl_core::{ship::{FlightMode, PilotInput}, FrameId, Pose, Tick};
 use tl_flight::{ShipSpec, ShipState};
-use tl_sim::{balls, cabin::ship_spec, dock_target, pad_fits, pad_target, pads, ports, room_round, scene, step_ship, AllDoors, Other};
+use tl_sim::{balls, cabin::ship_spec, dock_target, fits, pad_fits, pad_target, pads, ports, room_round, scene, step_ship, AllDoors, Other};
 use tl_world::{body, data::Kind, World};
 
 /// Landings on the moons.
@@ -48,7 +48,8 @@ fn nothing_at_corrin_is_touched_on_the_way_in() {
             for n in (part..48).step_by(4) {
                 let spec = ship_spec(["tern", "wren", "magpie", "evensong"][n / 4 % 4]).unwrap();
                 assert!(pad_fits(body::CORRIN, spec));
-                let hangar = n % 4;
+                let all: Vec<_> = (0..pads(body::CORRIN).len()).filter(|p| fits(body::CORRIN, *p as u16, spec)).collect();
+                let hangar = all[n % all.len()];
                 let home = pads(body::CORRIN)[hangar];
                 let mut doors = AllDoors::default();
                 doors.0[hangar].put(&scene()[hangar].place, "door_main_1", true);
@@ -64,7 +65,8 @@ fn nothing_at_corrin_is_touched_on_the_way_in() {
                     step_ship(&mut s, &autopilot(), spec, world, &doors, Tick(t));
                     // The doorway itself is narrow.
                     let off = home.rot.inverse() * (s.pose.pos - home.pos);
-                    if off.z < -(75.0 + spec.size.x / 2.0) || off.x.abs() > 8.0 || off.z > 0.0 {
+                    let door = s.landing.unwrap().door + 40.0;
+                    if off.z < -(door + spec.size.x / 2.0) || off.x.abs() > 8.0 || off.z > 0.0 {
                         if t % 5 == 0 {
                             least = least.min(room_round(world, &doors, &s.pose, spec, 50.0, Tick(t)));
                         }

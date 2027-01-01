@@ -1,7 +1,7 @@
 //! Every place that someone in a test world can jump to. The client lists them, the server takes
 //! people there. Outposts are among them once they are open.
 
-use crate::{frame_for, ground_under, pads, ports, scene, step_ship, AllDoors, Built};
+use crate::{frame_for, ground_under, pad_list, pads, ports, scene, step_ship, AllDoors, Built};
 use glam::{DQuat, DVec3};
 use tl_core::{ship::{Assists, FlightMode, PilotInput}, FrameId, Pose, Tick, Velocity, TICK_HZ};
 use tl_flight::{state::level, ShipSpec, ShipState};
@@ -97,8 +97,9 @@ pub fn spots(world: &World) -> Vec<Spot> {
         VANTRY,
         &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("npc_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
     );
-    for (station, name, group) in [(body::CORRIN, "Hangar", RING), (body::VANTRY, "Pad", VANTRY)] {
-        for pad in 0..pads(station).len() as u16 {
+    for (station, group) in [(body::CORRIN, RING), (body::VANTRY, VANTRY)] {
+        for (pad, p) in pad_list(station).iter().enumerate() {
+            let (name, pad) = (if p.bay.is_some() { "Hangar" } else { "Pad" }, pad as u16);
             all.push(Spot { ship: Some(Berth::Pad { station, pad }), ..spot(format!("pad/{station}/{pad}"), format!("{name} {}", pad + 1), group) });
         }
     }

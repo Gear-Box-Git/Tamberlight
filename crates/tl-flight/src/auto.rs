@@ -699,8 +699,8 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     out.translate = inv * safe / HOVER_SPEED;
     out.translate.y = safe.dot(up) / climb_range(&out.assists, env);
     out.translate = out.translate.clamp(DVec3::NEG_ONE, DVec3::ONE);
-    // Nose first on the way there, then turned round.
-    let face = if to.length() > 150.0 { to.normalize_or(ahead) } else { ahead };
+    // Nose first on the way there, then turned round. A large hangar is deeper than that, and it backs in.
+    let face = if to.length() > 150.0 && !inside && !(via.is_none() && lined_up && far < gate + 5.0) { to.normalize_or(ahead) } else { ahead };
     // Out here there is no weight to level itself by.
     let tilt = DVec3::Y.cross(inv * up);
     let lean = tilt.normalize_or_zero() * tilt.length().atan2(state.pose.up().dot(up)) / spec.limits.turn_rate;

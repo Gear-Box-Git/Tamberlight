@@ -4,12 +4,13 @@
 use crate::{
     hull::{balls, AllDoors},
     meet::Other,
+    pads::{pad_list, Pad},
     place::{Doors, Nearest},
     rough::rocks_at,
     scene::{nearby, Built},
 };
 use glam::{DQuat, DVec3};
-use tl_core::{FrameId, Tick, Velocity};
+use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::{
     auto::door_gate,
     clear::{around, Ahead, Around, Near, Via, LOOKS, MOST},
@@ -31,8 +32,6 @@ const SHAPES: f64 = 3.0;
 const STILL: f64 = 0.5;
 /// A ship this high over its moon's mean ground has no hill ahead of it, metres.
 const OVER_HILLS: f64 = 12_000.0;
-/// A ship this near to a hangar's pad is in the hangar, metres.
-const IN_HANGAR: f64 = 45.0;
 /// Seconds of flight ahead to look at the land, and the least and most metres.
 const LOOK: f64 = 20.0;
 const LOOK_FAR: (f64, f64) = (600.0, 6_000.0);
@@ -47,8 +46,9 @@ pub(crate) fn look(world: &World, doors: &AllDoors, ship: &ShipState, spec: &Shi
     let pad = ship.landing.filter(|p| p.door > 0.0 && ship.docking.is_none());
     let mut near: Vec<(f64, Near)> = ships(world, &doors.2, ship, spec, rest, tick);
     all.via = pad.and_then(|p| {
-        let taken = near.iter().any(|(_, n)| (ship.pose.pos + n.at).distance(p.pos) < IN_HANGAR);
-        via(doors, ship, spec, &p, taken)
+        let bay = bay_of(&p, ship.pose.frame)?;
+        let taken = near.iter().any(|(_, n)| bay.has_in_it(&Pose { pos: ship.pose.pos + n.at, ..ship.pose }));
+        via(doors, ship, spec, &p, bay, taken)
     });
     near.extend(rocks(world, ship, spec, tick));
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -228,8 +228,14 @@ fn land(world: &World, doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, tick
     Some(Ahead { step, tops })
 }
 
+/// The pad an autopilot has been shown, if it is in a hangar. Only stations in space have any it must go round.
+fn bay_of(to: &LandingTarget, frame: FrameId) -> Option<&'static Pad> {
+    let FrameId::Body(id) = frame else { return None };
+    pad_list(id).iter().filter(|p| p.bay.is_some()).min_by(|a, b| a.pose.pos.distance(to.pos).total_cmp(&b.pose.pos.distance(to.pos)))
+}
+
 /// A corner to go round, if the front of the hangar cannot be reached straight from here.
-fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget, taken: bool) -> Option<Via> {
+fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget, bay: &Pad, taken: bool) -> Option<Via> {
     let pos = ship.pose.pos;
     let gate = door_gate(pad, spec);
     let off = pos - gate;
@@ -242,8 +248,8 @@ fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget,
     }
     if aside < 12.0 + out.max(0.0) * 0.15 && out > -half {
         // In front of it. Nobody flies into a door that is still shut, or a hangar with a ship in it.
-        let home = doors.buildings().filter(here).min_by(|a, b| a.0.pose.pos.distance(pad.pos).total_cmp(&b.0.pose.pos.distance(pad.pos)))?;
-        let shut = home.0.place.point("door_main_1").is_some_and(|p| home.1.open(&p.name) < 0.99);
+        let (home, leaves) = doors.buildings().nth(bay.bay?)?;
+        let shut = home.place.point("door_main_1").is_some_and(|p| leaves.open(&p.name) < 0.99);
         return (shut || taken).then_some(Via { to: gate, most: f64::INFINITY });
     }
     let own = spec.size.length() / 2.0;

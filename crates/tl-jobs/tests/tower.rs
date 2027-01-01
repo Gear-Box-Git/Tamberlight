@@ -111,3 +111,40 @@ fn each_tower_has_its_own_words() {
         assert!(!l.text.contains('{'), "{}", l.id);
     }
 }
+
+#[test]
+fn each_ship_gets_the_smallest_hangar_it_fits() {
+    let room = |size, shut| Room { size, shut };
+    let need = |size| Need { size, shut: true };
+    let (d, e, f) = (ItemId(4), ItemId(5), ItemId(6));
+    // An open pad, two small hangars, a medium one and a large one.
+    let mut t = Tower::with(vec![room(1, false), room(0, true), room(0, true), room(1, true), room(2, true)]);
+    assert_eq!(t.hail_for(A, need(0), 0), Cleared { pad: 1 });
+    assert_eq!(t.hail_for(B, need(0), 0), Cleared { pad: 2 });
+    // The small ones are taken: one size up, but not two, and not the open pad.
+    assert_eq!(t.hail_for(C, need(0), 0), Cleared { pad: 3 });
+    assert_eq!(t.hail_for(d, need(0), 0), Queue { place: 1 });
+    // Someone who waits for a medium one takes the large one, since nobody waits for that.
+    assert_eq!(t.hail_for(e, need(1), 0), Cleared { pad: 4 });
+    assert_eq!(t.hail_for(f, need(2), 0), Queue { place: 1 }, "the small ship waits for something else");
+    // A ship that only wants to land may have the open pad.
+    assert_eq!(t.hail(ItemId(7), 0), Cleared { pad: 0 });
+    // A large hangar goes to the large ship though a small one asked first.
+    t.left(e);
+    assert_eq!(t.update(1), [(f, Cleared { pad: 4 })]);
+    t.left(B);
+    assert_eq!(t.update(1), [(d, Cleared { pad: 2 })]);
+}
+
+/// A medium ship does not take the last large hangar from a large one that waits.
+#[test]
+fn nobody_is_pushed_out_of_the_queue_by_smaller_ships() {
+    let need = |size| Need { size, shut: true };
+    let mut t = Tower::with(vec![Room { size: 1, shut: true }, Room { size: 2, shut: true }]);
+    assert_eq!(t.hail_for(A, need(1), 0), Cleared { pad: 0 });
+    assert_eq!(t.hail_for(B, need(2), 0), Cleared { pad: 1 });
+    assert_eq!(t.hail_for(ItemId(4), need(1), 0), Queue { place: 1 });
+    assert_eq!(t.hail_for(C, need(2), 0), Queue { place: 2 }, "both could use the large one");
+    t.left(B);
+    assert_eq!(t.update(1), [(C, Cleared { pad: 1 })]);
+}

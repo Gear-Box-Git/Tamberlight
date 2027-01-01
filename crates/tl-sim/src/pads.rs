@@ -1,38 +1,108 @@
 use crate::docks::ports;
 use crate::scene::scene;
 use glam::DQuat;
+use std::{collections::HashMap, sync::OnceLock};
 use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::{auto, LandingTarget, ShipSpec};
 use tl_world::{body, Environment, World};
 
-/// Where ships stand, on the floor and facing out, in the station's own frame: the home hangars
-/// at Corrin, the pads at Vantry, and the pads of outposts.
-pub fn pads(station: u16) -> Vec<Pose> {
-    let here = scene().iter().filter(|b| b.pose.frame == FrameId::Body(station));
-    if station > body::VANTRY {
-        return here.flat_map(|b| b.place.volumes("pad").map(|v| b.berth(v))).collect();
-    }
-    let spots = here.flat_map(|b| {
-        let pads = b.place.spawns.iter().filter(|s| s.name.starts_with("pad_") || s.name == "ship_tern");
-        pads.map(|s| b.out(s.at, s.rot()))
-    });
-    spots.collect()
+/// How big a ship a pad is for. Every ship fits a pad of its own size and all larger ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Size {
+    Small,
+    Medium,
+    Large,
+    /// Too big for any hangar. Some open pads and docking ports take these.
+    Huge,
 }
 
-/// From the hangar door's switch to its outermost leaf, metres.
-const DOOR_DEEP: f64 = 5.0;
-/// The longest and widest ship that goes into a home hangar, metres.
-const HANGAR: (f64, f64) = (55.0, 40.0);
-/// From one pad at Vantry to the next. A longer ship stands on two, or against the buildings.
+impl Size {
+    /// The longest, widest and highest ship for each, metres. docs/HANGARS.md.
+    const MOST: [(Size, [f64; 3]); 3] = [(Size::Small, [24.0, 17.0, 6.0]), (Size::Medium, [55.0, 40.0, 12.0]), (Size::Large, [210.0, 58.0, 43.0])];
+
+    pub fn of(spec: &ShipSpec) -> Self {
+        let fits = |most: &[f64; 3]| spec.size.x <= most[0] && spec.size.z <= most[1] && spec.size.y <= most[2];
+        Self::MOST.iter().find(|(_, most)| fits(most)).map_or(Size::Huge, |s| s.0)
+    }
+}
+
+/// Somewhere a ship can stand.
+#[derive(Clone, Debug)]
+pub struct Pad {
+    /// On the floor, facing out, in the station's own frame.
+    pub pose: Pose,
+    pub size: Size,
+    /// The hangar it is in, by place in [`scene`]. None for one under the open sky.
+    pub bay: Option<usize>,
+}
+
+impl Pad {
+    /// Whether a ship or person at a pose in the station's frame is in this pad's hangar.
+    pub fn has_in_it(&self, at: &Pose) -> bool {
+        let Some(b) = self.bay.map(|i| &scene()[i]) else { return false };
+        let local = b.pose.rot.inverse() * (at.pos - b.pose.pos);
+        at.frame == b.pose.frame && b.place.volumes("interior").any(|v| v.holds(local))
+    }
+    /// The number painted on it and said by the tower.
+    pub fn number(&self, place: usize) -> u16 {
+        self.bay.and_then(|i| scene()[i].bay).unwrap_or(place as u16 + 1)
+    }
+}
+
+/// Every pad of a station, by its number less one: open pads first, then hangars. At outposts the
+/// pads their builders marked.
+pub fn pad_list(station: u16) -> &'static [Pad] {
+    type All = HashMap<u16, Vec<Pad>>;
+    static ALL: [OnceLock<All>; 2] = [const { OnceLock::new() }; 2];
+    let all = ALL[usize::from(tl_world::outposts_open())].get_or_init(|| {
+        let mut all = All::new();
+        // Hangars stand before their port in the scene, so they are put aside until it has been.
+        let (bays, rest): (Vec<_>, Vec<_>) = scene().iter().enumerate().partition(|(_, b)| b.bay.is_some());
+        for (i, b) in rest.into_iter().chain(bays) {
+            let FrameId::Body(id) = b.pose.frame else { continue };
+            let list = all.entry(id).or_default();
+            let marked = || b.place.spawns.iter().filter(|s| s.name.starts_with("pad_") || s.name == "ship_tern").map(|s| b.out(s.at, s.rot()));
+            if b.bay.is_some() {
+                let size = match b.name {
+                    "bay_small" | "pit_small" => Size::Small,
+                    "bay_large" => Size::Large,
+                    _ => Size::Medium,
+                };
+                list.extend(marked().take(1).map(|pose| Pad { pose, size, bay: Some(i) }));
+            } else if id > body::VANTRY {
+                list.extend(b.place.volumes("pad").map(|v| Pad { pose: b.berth(v), size: Size::Huge, bay: None }));
+            } else {
+                list.extend(marked().map(|pose| Pad { pose, size: Size::Medium, bay: None }));
+            }
+        }
+        all
+    });
+    all.get(&station).map_or(&[], Vec::as_slice)
+}
+
+/// Where ships stand, as [`pad_list`] has them.
+pub fn pads(station: u16) -> Vec<Pose> {
+    pad_list(station).iter().map(|p| p.pose).collect()
+}
+
+/// Half the thickness of a hangar door's leaf and some room, metres.
+const LEAF: f64 = 0.3;
+/// A door whose leaves lie higher than this is a roof that slides open, metres.
+const ROOF: f64 = 5.0;
+/// From one open pad at Vantry to the next. A longer ship stands on two, or against the buildings.
 const VANTRY_PAD: f64 = 64.0;
 
-/// Whether the pads of a station are big enough for a ship.
+/// Whether any pad of a station is big enough for a ship.
 pub fn pad_fits(station: u16, spec: &ShipSpec) -> bool {
-    match station {
-        body::CORRIN => spec.size.x <= HANGAR.0 && spec.size.z <= HANGAR.1,
-        body::VANTRY => spec.size.x.max(spec.size.z) <= VANTRY_PAD,
-        _ => true,
-    }
+    (0..pad_list(station).len()).any(|p| fits(station, p as u16, spec))
+}
+
+/// Whether one pad is.
+pub fn fits(station: u16, pad: u16, spec: &ShipSpec) -> bool {
+    pad_list(station).get(usize::from(pad)).is_some_and(|p| match p.bay {
+        None if station == body::VANTRY => spec.size.x.max(spec.size.z) <= VANTRY_PAD,
+        _ => Size::of(spec) <= p.size,
+    })
 }
 
 /// Everywhere a tower can send a ship: the pads, then the docking ports, which face out.
@@ -44,12 +114,13 @@ pub fn berths(station: u16) -> Vec<Pose> {
 
 /// A pad as the autopilot wants it, in the frame ships there use. Slow: work it out once.
 pub fn pad_target(world: &World, station: u16, pad: u16) -> Option<LandingTarget> {
-    let there = *pads(station).get(usize::from(pad))?;
+    let pad = pad_list(station).get(usize::from(pad))?;
+    let there = pad.pose;
     // Stations stand still in their own frame. Towns are flown to in their moon's.
     let host = world.anchor(station).map(|a| a.frame);
     let Some(FrameId::Body(moon)) = host else {
         let mut target = LandingTarget::open(there.pos, there.up(), there.forward());
-        target.door = way_out(&there);
+        target.door = way_out(pad);
         return Some(target);
     };
     // It turns with its moon, so any tick gives the same answer.
@@ -68,9 +139,11 @@ pub fn pad_target(world: &World, station: u16, pad: u16) -> Option<LandingTarget
 }
 
 /// How far in front of a pad the door of its hangar is, metres. 0 without one.
-fn way_out(pad: &Pose) -> f64 {
-    let here = scene().iter().filter(|b| b.pose.frame == pad.frame);
-    let Some(house) = here.min_by(|a, b| a.pose.pos.distance(pad.pos).total_cmp(&b.pose.pos.distance(pad.pos))) else { return 0.0 };
-    let door = house.place.point("door_main_1").map(|p| house.out(p.at, DQuat::IDENTITY).pos - pad.pos);
-    door.map_or(0.0, |d| d.dot(pad.forward()) + DOOR_DEEP)
+fn way_out(pad: &Pad) -> f64 {
+    let Some(house) = pad.bay.map(|i| &scene()[i]) else { return 0.0 };
+    let Some(door) = house.place.point("door_main_1") else { return 0.0 };
+    // Its leaves stand one behind the other. Its switch may be anywhere.
+    let out = |l: &crate::place::Point| (house.out(l.origin, DQuat::IDENTITY).pos - pad.pose.pos).dot(pad.pose.forward());
+    let roof = door.origin.y > ROOF;
+    if roof { 0.0 } else { house.place.leaves(door).map(out).fold(0.0, f64::max) + LEAF }
 }
