@@ -9,6 +9,7 @@ uniform sampler2D loose_close : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_close : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 planet_center = vec3(0.0, -200000.0, 0.0); // From the camera, metres.
 uniform float layered = 1.0; // How plainly beds of rock show on gentle slopes.
+uniform float banding = 1.0; // How much cliffs look like beds and blocks of sandstone. Ice and ash have neither.
 uniform bool rubble_shown = true;
 uniform vec3 sun = vec3(0.0, 1.0, 0.0); // The way to the star.
 uniform vec3 sand : source_color = vec3(0.68, 0.50, 0.36);
@@ -44,10 +45,12 @@ vec4 around(vec3 p, vec3 w, float size) {
 
 // A picture of the ground: brightness, height, and slope along its x and y. Up close at its own size of
 // 2 m, and four times that further off and across, so that the repeat does not show.
-vec4 close_up(sampler2D picture, vec2 at, float small, float large) {
+// `other` is how far the large picture gives way to one of another size, or a wall shows its marks as a grid.
+vec4 close_up(sampler2D picture, vec2 at, float small, float large, float other) {
 	vec4 a = texture(picture, at / 2.0) - vec4(0.5, 0.5, 0.502, 0.502);
-	vec4 b = texture(picture, at.yx / 8.0 + 0.37).rgab - vec4(0.5, 0.5, 0.502, 0.502);
-	return a * small + b * large;
+	vec4 b = texture(picture, at.yx / 7.3 + 0.37).rgab - vec4(0.5, 0.5, 0.502, 0.502);
+	vec4 c = texture(picture, at.yx / 11.9 + 0.71).rgab - vec4(0.5, 0.5, 0.502, 0.502);
+	return a * small + mix(b, c, other) * large;
 }
 
 float dice(vec3 p) {
@@ -92,7 +95,7 @@ vec4 rubble(vec2 at, float wide, vec2 away_from_sun, float seed, float share, fl
 	float is_there = step(dice(vec3(cell, seed + 3.0)), share);
 	float r = mix(0.07, 0.22, size * size);
 	vec2 d = fract(q) - middle;
-	float soft = 0.04 + pixel / wide;
+	float soft = 0.015 + pixel / wide;
 	float dot_at = 1.0 - smoothstep(r - soft, r + soft, length(d * vec2(1.0, 1.0 + 0.5 * size)));
 	float shade_at = 1.0 - smoothstep(r - soft, r + soft, length(d - away_from_sun * r * 0.9));
 	return vec4(dot_at, shade_at * (1.0 - dot_at), d / r * dot_at) * is_there * (1.0 - smoothstep(0.12, 0.45, pixel / wide));
@@ -110,11 +113,17 @@ void fragment() {
 	vec4 wide = mix(around(place.xyz, w, 256.0), level, smoothstep(2500.0, 12000.0, far));
 	vec4 near = around(place.xyz, w, 16.0);
 	float small = 1.0 - 0.9 * smoothstep(10.0, 45.0, far);
-	float large = mix(0.3, 1.0, smoothstep(8.0, 30.0, far)) * (1.0 - smoothstep(60.0, 260.0, far));
+	// The same pictures at four times the size, for further off. Close by, their cracks would lie over the small ones as blurred
+	// pale lines. Stronger in some places than in others, or a wall would show them as a grid.
+	float large = smoothstep(7.0, 30.0, far) * (1.0 - smoothstep(60.0, 260.0, far)) * mix(0.25, 1.35, smoothstep(0.34, 0.64, near.r));
+	float other = smoothstep(0.40, 0.60, texture(noise, place.xz / 41.0 + place.y / 29.0).r);
 
 	// Level directions, the same all over a hillside.
 	vec3 top = normalize(body_up);
-	vec3 east = normalize(vec3(top.z, 0.0, -top.x) + vec3(0.00001));
+	// East turns right round at a pole, which would draw the pictures out into rays there. Towards the poles another axis
+	// takes its place, and the two meet along ragged patches.
+	bool polar = abs(top.y) + (wide.r - 0.5) * 0.01 > 0.90;
+	vec3 east = normalize((polar ? vec3(0.0, top.z, -top.y) : vec3(top.z, 0.0, -top.x)) + vec3(0.00001));
 	vec3 north = cross(top, east);
 	vec3 flat_at = vec3(dot(place.xyz, east), dot(place.xyz, north), dot(place.xyz, top));
 	float near_fade = 1.0 - smoothstep(150.0, 700.0, far);
@@ -132,10 +141,11 @@ void fragment() {
 	float bed_at = place.w + (huge.r - 0.5) * 30.0 + (wide.r - 0.5) * 7.0 + (near.r - 0.5) * 0.8 * near_fade;
 	float hard = texture(noise, vec2(0.37, bed_at / 190.0)).r;
 	float slope = layered * smoothstep(0.9997, 0.992, flatness) * (1.0 - COLOR.g) * (1.0 - dune);
-	float band = slope * smoothstep(0.55, 0.66, hard + (wide.g - 0.35) * 0.25) * bands_fade;
+	float band = slope * smoothstep(0.55, 0.66, hard + (wide.r - 0.3) * 0.25) * bands_fade;
 	// Under each band lies what has come off it.
 	float below = slope * smoothstep(0.50, 0.60, texture(noise, vec2(0.37, (bed_at + 5.0) / 190.0)).r) * bands_fade * (1.0 - band);
-	rock = max(rock, band * smoothstep(0.30, 0.55, near.g * near_fade + wide.r * (1.0 - 0.5 * near_fade)) * 0.9);
+	// By the cloudy part of the noise. The other part is lines, and they would show as loops of sand on the rock.
+	rock = max(rock, band * smoothstep(0.20, 0.45, (near.r - 0.25) * near_fade + wide.r * (1.0 - 0.5 * near_fade)) * 0.9);
 
 	// Layers follow height, sagging a little over hundreds of metres but straight along any one wall.
 	float h = place.w + (huge.r - 0.5) * 6.0 + (wide.r - 0.5) * 0.35 + (near.r - 0.5) * 0.12 * near_fade;
@@ -153,23 +163,36 @@ void fragment() {
 	float lying = 1.0 - steep;
 	steep = mix(0.15, 1.0, steep);
 	layers = mix(layers, sand, 0.2 * lying);
-	layers *= mix(1.0, 0.68 + 0.5 * near.g, 0.6 * near_fade);
+	// Elsewhere it is mottled, with a few faint beds.
+	vec3 mottled = mix(rock_mid, mix(rock_dark, rock_pale, smoothstep(0.3, 0.7, wide.r + 0.6 * (huge.r - 0.5))), 0.45);
+	layers = mix(mottled, layers, banding);
+	layers *= mix(1.0, 0.75 + 0.5 * near.r, 0.6 * near_fade);
 	layers *= 0.82 + 0.36 * wide.r;
 
 	// Big blocks and the smaller ones they are made of.
 	bool faces_east = abs(dot(n, east)) > abs(dot(n, north));
 	float along = (faces_east ? flat_at.y : flat_at.x) + (huge.r - 0.5) * 8.0 + (near.r - 0.5) * 1.6 * near_fade + (wide.r - 0.5) * 6.0;
-	float block_fade = steep * (1.0 - smoothstep(900.0, 3000.0, far));
-	float chip_fade = steep * (1.0 - smoothstep(200.0, 700.0, far));
-	float ragged = h + (near.g - 0.35) * 0.5 * near_fade;
+	// Where a wall turns from facing one way to the other the blocks change all at once, so there are none just there.
+	float turn = smoothstep(0.03, 0.2, abs(abs(dot(n, east)) - abs(dot(n, north)))) * banding;
+	float block_fade = steep * (1.0 - smoothstep(900.0, 3000.0, far)) * turn;
+	float chip_fade = steep * (1.0 - smoothstep(200.0, 700.0, far)) * turn;
+	// Only ever by the cloudy part of the noise (x): the other (y) is a tangle of lines, and ties cracks in knots.
+	float ragged = h + (near.r - 0.5) * 0.3 * near_fade;
 	vec4 big = blocks(ragged, along, 9.0);
 	vec4 chip = blocks(ragged + 3.0, along + big.x * 5.0, 2.1);
 	// Worn smooth in places.
-	float broken = smoothstep(0.35, 0.6, wide.g + (huge.g - 0.35) * 0.5);
+	float broken = smoothstep(0.32, 0.55, wide.r + (huge.r - 0.5) * 0.5);
 	chip_fade *= broken;
 	layers *= 1.0 + ((big.x - 0.5) * 0.28 * block_fade + (chip.x - 0.5) * 0.22 * chip_fade);
 	layers *= 1.0 - 0.5 * steep * (0.4 + 0.6 * broken) * (1.0 - smoothstep(0.05, 0.6 + far * 0.002, big.y)) * block_fade;
 	layers *= 1.0 - 0.4 * steep * (1.0 - smoothstep(0.03, 0.25 + far * 0.002, chip.y)) * chip_fade;
+
+	// A slope that holds loose stuff hides half of the beds under it. Bare, they would stripe it like a zebra.
+	layers = mix(layers, mix(rock_mid, sand, 0.35) * (0.8 + 0.4 * wide.r), 0.6 * layered * smoothstep(0.50, 0.78, flatness) * smoothstep(0.995, 0.97, flatness));
+
+	// Measured out here, or the wrong size of picture shows along the salt's edge.
+	vec2 plate_x = dFdx(flat_at.xy) / 9.0;
+	vec2 plate_y = dFdy(flat_at.xy) / 9.0;
 
 	// Stone up close: from the side on walls, from above on ledges.
 	vec3 stone_slope = vec3(0.0);
@@ -179,23 +202,52 @@ void fragment() {
 		side_w /= side_w.x + side_w.y + side_w.z;
 		vec4 c = vec4(0.0);
 		if (side_w.x > 0.02) {
-			vec4 t = close_up(rock_close, vec2(flat_at.y, place.w), small, large) * side_w.x;
+			vec4 t = close_up(rock_close, vec2(flat_at.y, place.w), small, large, other) * side_w.x;
 			c += t;
 			stone_slope += north * t.b + top * t.a;
 		}
 		if (side_w.y > 0.02) {
-			vec4 t = close_up(rock_close, vec2(flat_at.x, place.w), small, large) * side_w.y;
+			vec4 t = close_up(rock_close, vec2(flat_at.x, place.w), small, large, other) * side_w.y;
 			c += t;
 			stone_slope += east * t.b + top * t.a;
 		}
 		if (side_w.z > 0.02) {
-			vec4 t = close_up(rock_close, flat_at.xy, small, large) * side_w.z;
+			vec4 t = close_up(rock_close, flat_at.xy, small, large, other) * side_w.z;
 			c += t;
 			stone_slope += east * t.b + north * t.a;
 		}
 		layers *= 1.0 + 1.8 * c.r;
 	}
-	vec4 soft = close_up(loose_close, flat_at.xy, small, large);
+	vec4 soft = close_up(loose_close, flat_at.xy, small, large, other);
+	// From above, steep snow and sand would be drawn out into streaks: there they are painted from the side too.
+	vec3 soft_slope = vec3(0.0);
+	float tilted = rock < 0.99 && close_fade > 0.0 ? smoothstep(0.96, 0.80, abs(dot(n, top))) : 0.0;
+	if (tilted > 0.0) {
+		float by_east = smoothstep(0.35, 0.65, abs(dot(n, east)) / (abs(dot(n, east)) + abs(dot(n, north)) + 0.0001));
+		vec4 a = close_up(loose_close, vec2(flat_at.y, place.w), small, large, other) * by_east * tilted;
+		vec4 b = close_up(loose_close, vec2(flat_at.x, place.w), small, large, other) * (1.0 - by_east) * tilted;
+		soft_slope = north * a.b + east * b.b + top * (a.a + b.a);
+		soft = soft * (1.0 - tilted) + vec4(a.rg + b.rg, 0.0, 0.0);
+	}
+	if (layered > 0.9) {
+		// Oru's wind ripples come and go, or the whole moon looks like corduroy.
+		float ripples = mix(0.3, 1.0, smoothstep(0.38, 0.60, wide.r));
+		soft *= ripples;
+		soft_slope *= ripples;
+		// Salt has none: it dries into plates a stride across, pushed up where they meet.
+		if (COLOR.g > 0.02) {
+			vec4 plates = (textureGrad(rock_close, flat_at.xy / 9.0, plate_x, plate_y) - vec4(0.5, 0.5, 0.502, 0.502)) * (1.0 - smoothstep(60.0, 260.0, far));
+			soft = mix(soft, vec4(plates.r * 0.45, plates.g, -0.7 * plates.ba), smoothstep(0.2, 0.7, COLOR.g));
+		}
+	} else {
+		// Bare patches in snow and ash gather in some places. Everywhere, they would repeat like a leopard's spots.
+		soft.r = max(soft.r, mix(-0.03, -0.08, smoothstep(0.50, 0.66, wide.r)));
+		soft.g *= 0.3; // Or they fleck the edge between snow and rock like confetti.
+	}
+	// Sand that has come out of a cave lies smooth, as it does inside, or the ripples would stop dead at the mouth.
+	float smoothed = 1.0 - 0.9 * smoothstep(0.86, 1.0, COLOR.a);
+	soft *= smoothed;
+	soft_slope *= smoothed;
 	// Sand lies in the low places between the stones.
 	rock = clamp(rock + (0.35 - abs(rock - 0.5)) * soft.g * step(0.15, rock) * step(rock, 0.85), 0.0, 1.0);
 
@@ -218,6 +270,8 @@ void fragment() {
 	if (COLOR.g > 0.05) {
 		float seams = smoothstep(0.20, 0.03, wide.g) * (1.0 - smoothstep(1500.0, 6000.0, far));
 		seams = max(seams, 0.7 * smoothstep(0.16, 0.02, finer) * (1.0 - smoothstep(400.0, 1500.0, far)));
+		// Close by, bits of that net would lie about like worms, and the plates are enough.
+		seams *= smoothstep(80.0, 250.0, far);
 		loose = mix(loose, sand * 0.8, 0.5 * seams * COLOR.g);
 	}
 
@@ -231,6 +285,8 @@ void fragment() {
 		vec4 dots = rubble(flat_at.xy, 7.0, off, 3.0, field, pixel);
 		vec4 more = rubble(flat_at.xy + 3.7, 19.0, off, 11.0, field, pixel);
 		dots = more.x + more.y > dots.x + dots.y ? more : dots;
+		// None lies on a cliff, where the dots would be drawn out into long streaks.
+		dots *= smoothstep(0.84, 0.93, flatness);
 		color = mix(color, mix(rock_mid, sand, 0.3), dots.x * 0.7);
 		dome = dots.zw;
 		color *= 1.0 - 0.55 * dots.y * smoothstep(-0.02, 0.10, dot(sun, up));
@@ -241,12 +297,12 @@ void fragment() {
 
 	// Bumps too small for the mesh: tilt the normal by the noise slope.
 	vec2 bump = (near.ba - 0.502) * near_fade * soften * mix(0.5, 1.5, rock) + (wide.ba - 0.502) * mix(0.15, 0.9, rock);
-	float ledge = steep * max(-0.95, (thin.a - 0.502) * 1.8 * (1.0 - smoothstep(2000.0, 9000.0, far)) + (beds.a - 0.502) * 3.0 * beds_fade) * rock;
+	float ledge = steep * max(-0.95, (thin.a - 0.502) * 1.8 * (1.0 - smoothstep(2000.0, 9000.0, far)) + (beds.a - 0.502) * 3.0 * beds_fade) * rock * banding;
 	vec3 side = normalize(cross(world_n, vec3(0.31, 0.2, 0.93)));
 	float lean = rock * block_fade;
 	vec3 face_world = normalize(cross(up, world_n) + vec3(0.0001));
 	vec3 bent = normalize(world_n - side * bump.x - cross(world_n, side) * bump.y + up * (ledge + (big.w - 0.5) * 0.7 * lean * steep) + face_world * steep * (big.z * 0.9 * block_fade + chip.z * 0.5 * chip_fade) * rock);
 	// Twice, because a slope of 1 is half of what the picture holds.
-	bent = normalize(bent - 2.0 * (to_world * mix(east * soft.b + north * soft.a, stone_slope, rock)) + to_world * (east * dome.x + north * dome.y) * 0.8);
+	bent = normalize(bent - 2.0 * (to_world * mix(east * soft.b + north * soft.a + soft_slope, stone_slope, rock)) + to_world * (east * dome.x + north * dome.y) * 0.8);
 	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
 }

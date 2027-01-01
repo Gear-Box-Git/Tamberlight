@@ -26,6 +26,15 @@ void fragment() {
 		}
 		float gap = seen(uv, INV_PROJECTION_MATRIX) - at.z;
 		if (gap > 0.0 && gap < step_size * 2.5 + 0.1) {
+			// Close in on the place, or the mirror picture comes apart into the steps.
+			vec3 back = ray * step_size;
+			for (int k = 0; k < 5; k++) {
+				back *= 0.5;
+				at += gap > 0.0 ? -back : back;
+				c = PROJECTION_MATRIX * vec4(at, 1.0);
+				uv = c.xy / c.w * 0.5 + 0.5;
+				gap = seen(uv, INV_PROJECTION_MATRIX) - at.z;
+			}
 			vec2 edge = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(1.0), vec2(0.92), uv);
 			mirrored = textureLod(screen, uv, 0.0).rgb * edge.x * edge.y;
 			break;
