@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
@@ -25,7 +26,7 @@ PAD_Z = 56.0
 SNOW = ld.SNOW
 
 
-def bank(m):
+def bank(m, turn):
     """Snow heaped over the vault, 13 m wide at the top and about 38 m at the foot."""
     g = np.random.default_rng(40)
     ph = g.random(8) * 6.28
@@ -39,12 +40,8 @@ def bank(m):
     def quad(x0, x1, z0, z1, nx, nz):
         fn = lambda u, v: (x0 + (x1 - x0) * u, h(x0 + (x1 - x0) * u, z0 + (z1 - z0) * v), z0 + (z1 - z0) * v)
         k = Mesh()
-        k.sheet("snow", fn, nx, nz, color=SNOW, both=False)
-        for ps in k.parts.values():
-            for at, n, uv, *_r in ps:
-                uv[:] = at[:, [0, 2]]
-                n[n[:, 1] < 0] *= -1
-        m.merge(k)
+        k.sheet("blown_snow", fn, nx, nz, color=SNOW, both=False)
+        m.merge(drift.lay(k, turn))
 
     X, Z0 = TX + foot, TZ0 - foot
     quad(-X, X, Z0, TZ1 + 1.2, 46, 66)
@@ -83,11 +80,11 @@ def bank(m):
 def build():
     p = Place("lantern_seed_vault", [GARDEN, ld.KIT, STATION])
     m = Mesh()
-    m.box("snow", (40, 4, 74), (0, -2, 1), bevel=0, skip="-y", color=SNOW, solid=True)
-    ld.drift(m, [(-20, -36), (20, -36), (20, 38), (-20, 38)], 31)
-    ld.disc(m, "snow", 18, 24, -0.012, 4.0, SNOW, True, (0, 0, PAD_Z))
+    m.box("blown_snow", (40, 4, 74), (0, -2, 1), bevel=0, skip="-y", color=SNOW, solid=True)
+    ld.drift(m, [(-20, -36), (20, -36), (20, 38), (-20, 38)], 31, drift.heading(p))
+    ld.disc(m, "blown_snow", 18, 24, -0.012, 4.0, SNOW, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
-    bank(m)
+    bank(m, drift.heading(p))
     # the vault: concrete barrel, ribbed, very tidy
     v = ld.tunnel(Mesh(), VW, VL, 2.2, 3.4, door_a=False, door_b=True, look="solid", bay=4.25)
     v.box("tile_white", (VW, 0.03, VL), (0, 0.015, 0), bevel=0, skip="-y", color="#C4CDD2")

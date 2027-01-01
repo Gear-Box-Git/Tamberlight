@@ -271,17 +271,34 @@ def _sets(name, rng):
     raise KeyError(name)
 
 
+def blown(name):
+    """Sand, snow or dust blown over a yard: the picture the open ground is painted with up close (client/world/ground.gdshader), at the same
+    sizes, 4 m a tile, so that a drift and the land it lies on are one. Its rows run south, where those of the ground run north."""
+    p = np.asarray(Image.open(f"client/world/ground_{name[6:]}.png"), float)[::-1] / 255 - [0.5, 0.5, 0.502, 0.502]
+    half = p.reshape(S // 2, S // (S // 2), S // 2, 2, 4).mean((1, 3)) if len(p) == S else None
+    a = np.tile(half, (2, 2, 1))
+    b = np.roll(p, (S // 3, S // 5), (0, 1))
+    q = a + 0.6 * b
+    tone = np.clip(0.66 * (1 + 1.8 * q[..., 0]), 0, 1)
+    tone = np.where(tone < 0.0031308, 12.92 * tone, 1.055 * tone ** (1 / 2.4) - 0.055)
+    n = np.stack([-2 * q[..., 2], -2 * q[..., 3], np.ones((S, S))], 2)
+    return np.repeat(tone[..., None], 3, 2), n, 0.95 + 0 * tone, 0.9 + 0.1 * np.clip(0.5 + q[..., 1], 0, 1)
+
+
 NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "dry_slab", "snow", "terrazzo", "wood", "plaster", "brick",
-         "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing"]
+         "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing", "blown_sand", "blown_snow", "blown_dust"]
 
 
 def build(out, names=NAMES):
     os.makedirs(out, exist_ok=True)
     for name in names:
-        a, h, r, ao, k = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
-        dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
-        dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k * 4
-        nrm = np.stack([dx, dy, np.ones_like(h)], 2)
+        if name.startswith("blown_"):
+            a, nrm, r, ao = blown(name)
+        else:
+            a, h, r, ao, k = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
+            dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
+            dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k * 4
+            nrm = np.stack([dx, dy, np.ones_like(h)], 2)
         nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
         im = lambda v: Image.fromarray((np.clip(v, 0, 1) * 255 + 0.5).astype(np.uint8))
         if name == "grating":  # holes live in alpha

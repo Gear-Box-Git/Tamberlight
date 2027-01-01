@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from ..kit.drift import blown
+from ..kit.drift import ICE, blown
 from ..kit.mesh import I3, SANS, SERIF, Mesh, _font, _layout, align_y, rx, ry, rz, smooth_path
 from ..kit import screens
 from ..kit.place import Kit
@@ -191,11 +191,11 @@ def footing(m, r, n=24, mat="concrete", color=0.9, depth=4.0, solid=True, at=(0,
     return m
 
 
-SNOW = "#D8DFE6"  # as the snow of Sill
+SNOW = ICE["color"]  # as the snow of Sill
 
 
-def drift(m, outline, seed=1):
-    return blown(m, outline, seed, mat="snow", color=SNOW)
+def drift(m, outline, seed=1, turn=0.0):
+    return blown(m, outline, seed, turn=turn, **ICE)
 
 
 def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True, slab="pad_dry"):

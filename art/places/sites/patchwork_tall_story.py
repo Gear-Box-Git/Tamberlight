@@ -4,7 +4,7 @@ Frame: origin on the ground floor in the middle, door at +Z towards the pad.
 """
 import numpy as np
 
-from ..kit.drift import DUST
+from ..kit.drift import DUST, lie
 from ..kit.mesh import Mesh, align_y, rx, ry
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -21,7 +21,7 @@ DIRT = dict(mat="apron_dry", color=0.8)
 def build():
     p = Place("tall_story", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
-    pl.footing(g, [(-10, 10, -10, 11), (-13, 13, 11, 37)], holes=[(-4, 4, -4, 4)], over=DUST, gaps=[(0, 37, 3), (-10, 0, 2)], **DIRT)
+    pl.footing(g, [(-10, 10, -10, 11), (-13, 13, 11, 37)], holes=[(-4, 4, -4, 4)], over=lie(p, DUST), gaps=[(0, 37, 3), (-10, 0, 2)], **DIRT)
     pl.ramp(g, 0, 37, 0, 6, **DIRT)
     pl.ramp(g, -10, 0, -90, 4, **DIRT)
     pl.pad(p, g, "pad_1", 0, 24, 10)

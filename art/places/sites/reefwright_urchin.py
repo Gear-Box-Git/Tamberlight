@@ -23,7 +23,7 @@ def ball(U, V):
 
 def build():
     p = Place("reefwright_urchin", [rf.KIT, rg.KIT, STATION])
-    rg.slab(p, "ground", 26, 24, tone=(0.50, 0.50, 0.50), seed=12, over=drift.DUST, pad_z=44)
+    rg.slab(p, "ground", 26, 24, tone=(0.50, 0.50, 0.50), seed=12, over=drift.lie(p, drift.DUST), pad_z=44)
     rg.pad(p, (0, 0, 44), 0)
     axis = (0, FLOOR, 0)
     hole, near, far = rg.door_hole(ball, DOOR, 2.0, 2.4, axis)

@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
@@ -46,10 +47,10 @@ def legs(m, at, r, k):
 def build():
     p = Place("lantern_warm_pools", [GARDEN, ld.KIT, STATION])
     m = Mesh()
-    ld.footing(m, 25, mat="snow", color=ld.SNOW)
+    ld.footing(m, 25, mat="blown_snow", color=ld.SNOW)
     for z, r in ((0, 25), (PAD_Z, 18)):
-        ld.drift(m, [(r * math.sin(a), z + r * math.cos(a)) for a in np.radians(np.arange(24) * 15 + 7.5)], 32 + r)
-    ld.disc(m, "snow", 18, 24, -0.012, 4.0, ld.SNOW, True, (0, 0, PAD_Z))
+        ld.drift(m, [(r * math.sin(a), z + r * math.cos(a)) for a in np.radians(np.arange(24) * 15 + 7.5)], 32 + r, drift.heading(p))
+    ld.disc(m, "blown_snow", 18, 24, -0.012, 4.0, ld.SNOW, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     # pool dome
     POOL = 3.3

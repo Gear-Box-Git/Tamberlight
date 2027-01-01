@@ -336,6 +336,33 @@
   "tile": 5.0,
   "emit": 0.0
  },
+ "blown_sand": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "blown_sand",
+  "tile": 4.0,
+  "emit": 0.0,
+  "spec": 0.2
+ },
+ "blown_snow": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "blown_snow",
+  "tile": 4.0,
+  "emit": 0.0,
+  "spec": 0.2
+ },
+ "blown_dust": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "blown_dust",
+  "tile": 4.0,
+  "emit": 0.0,
+  "spec": 0.2
+ },
  "loose_rock": {
   "color": "#FFFFFF",
   "rough": 0.95,

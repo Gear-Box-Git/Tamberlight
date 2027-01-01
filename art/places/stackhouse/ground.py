@@ -76,7 +76,7 @@ def footing(p, body, x0, x1, z0, z1, seed=1, bank=8.0, hole=None, soil=None):
     for a, b, c, e in around(x0, x1, z0, z1, hole):
         m.box(top, (b - a, 0.3, e - c), ((a + b) / 2, -0.15, (c + e) / 2), bevel=0, skip="-y", color=0.9 if AIR[body] else 0.62)
         p.collide((b - a, DEEP, e - c), ((a + b) / 2, -DEEP / 2, (c + e) / 2))
-    drift.round_yards(m, [(x0, x1, z0, z1)], seed, lap=1.6, **(dict(mat=soil, color=tint) if tint == SALT[1] else OVER[body]))
+    drift.round_yards(m, [(x0, x1, z0, z1)], seed, lap=1.6, **drift.lie(p, drift.SALT if tint == SALT[1] else OVER[body]))
     # bank: a skirt with rounded corners and a little roughness, never higher than the slab
     n = 14
     ring = []

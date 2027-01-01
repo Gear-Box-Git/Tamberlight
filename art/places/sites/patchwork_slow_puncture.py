@@ -4,7 +4,7 @@ Frame: origin on the garage floor. Fuel is out in front at -Z, the pad behind at
 """
 import numpy as np
 
-from ..kit.drift import SAND
+from ..kit.drift import SAND, lie
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -22,7 +22,7 @@ def build():
     p = Place("slow_puncture", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     d, c = DOORS["dray"][:2], DOORS["calloway"][:2]
     g = Mesh()
-    pl.footing(g, [(-14, 20, -28, 13), (-13, 13, 13, 38)], holes=[(-6, 6, -8, 8), (7, 15, -8, 0), (7, 15, 1, 9)], over=SAND, gaps=[(0, -28, 4.5), (-14, -18, 3.5), (20, -18, 3.5)], **DIRT)
+    pl.footing(g, [(-14, 20, -28, 13), (-13, 13, 13, 38)], holes=[(-6, 6, -8, 8), (7, 15, -8, 0), (7, 15, 1, 9)], over=lie(p, SAND), gaps=[(0, -28, 4.5), (-14, -18, 3.5), (20, -18, 3.5)], **DIRT)
     pl.ramp(g, 0, -28, 180, 9, **DIRT)
     pl.ramp(g, -14, -18, -90, 7, **DIRT)
     pl.ramp(g, 20, -18, 90, 7, **DIRT)

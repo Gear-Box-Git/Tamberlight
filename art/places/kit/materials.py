@@ -51,6 +51,9 @@ MATERIALS = {
     "apron_dry": _m("#7A756E", 0.9, 0.0, "dry_slab", 14.0),  # the same slabs where it never rains
     "pad_dry": _m("#7A756E", 0.9, 0.0, "dry_slab", 24.0),
     "snow": _m("#FFFFFF", 0.9, 0.0, "snow", 5.0),
+    "blown_sand": _m("#FFFFFF", 0.95, 0.0, "blown_sand", 4.0, spec=0.2),  # drifts, painted like the open ground: see kit/drift.py
+    "blown_snow": _m("#FFFFFF", 0.95, 0.0, "blown_snow", 4.0, spec=0.2),
+    "blown_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2),
     "loose_rock": _m("#FFFFFF", 0.95, 0.0, "rock", 3.0),  # takes the colour of the ground it lies on
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
     "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall

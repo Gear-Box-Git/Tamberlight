@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from ..kit.drift import round_yards
+from ..kit.drift import ICE, lay, round_yards
 from ..kit.mesh import I3, Mesh, _rgb, align_y, rx, ry, rz
 from . import props_patchwork as sv
 from .props_patchwork import pp
@@ -764,10 +764,8 @@ def pl_drift(m):
         lump = 0.10 * math.sin(1.9 * x + a[2]) * math.sin(2.3 * z + a[3]) + 0.05 * math.sin(4.1 * x - 2.2 * z + a[4])
         return x + 0.9 * (1 - d * d), 1.0 * (1 - d * d) ** 2 + lump * (1 - d * d) - 0.12, z      # a soft crest and a long foot, steeper on the lee side
 
-    q = Mesh().sheet("snow", lambda u, v: f(-u, v), 44, 14, color="#D8DFE6", both=False)
-    for ps in q.parts["snow"]:
-        ps[2][:] = ps[0][:, [0, 2]]
-    m.merge(q)
+    q = Mesh().sheet(ICE["mat"], lambda u, v: f(-u, v), 44, 14, color=ICE["color"], both=False)
+    m.merge(lay(q))
     m.collide((2.2, 0.75, 1.3), (0.1, 0.33, 0)).collide((3.8, 0.45, 2.0), (0, 0.16, 0)).collide((5.4, 0.2, 2.9), (0, 0.06, 0))
 
 
