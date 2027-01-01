@@ -6,7 +6,7 @@
 use super::*;
 use tl_core::test::{Hour, TestAsk};
 use tl_jobs::Goal;
-use tl_sim::spots::{find_spot, upright, Berth};
+use tl_sim::spots::{anywhere, find_spot, upright, Berth};
 
 /// The name that `Welcome` lists among the unfinished features, so that the client shows its menu.
 pub const NAME: &str = "test";
@@ -144,7 +144,7 @@ impl<S: Storage> Game<S> {
         }
         let (foot, ship) = match to.strip_prefix("animal/") {
             Some(kind) => self.animals.as_ref().and_then(|a| a.meet(&self.world, self.tick, kind)),
-            None => find_spot(&self.world, to).map(|s| (s.foot, s.ship)),
+            None => find_spot(&self.world, to).or_else(|| anywhere(&self.world, self.tick, to)).map(|s| (s.foot, s.ship)),
         }.ok_or(Refusal::Invalid)?;
         if !by_ship {
             let foot = foot.ok_or(Refusal::Invalid)?;
