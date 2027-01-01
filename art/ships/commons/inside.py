@@ -499,7 +499,7 @@ def register():
 def hold(ship, sh, f):
     ins, z = ship.inside, HOLD_Z
     for k in range(8):
-        y = 21.5+k*6.2
+        y = 21.5+k*6.2 if k != 2 else 38.2                     # clear of whoever climbs the stair
         frame(ship, -8, 8, y, z, HOLD_TOP, YELLOW if k % 3 else pal(W.RUST), .16)
         if k % 2 == 0:
             for sg in (-1, 1):
@@ -565,6 +565,7 @@ def well(ship):
     ins = ship.inside
     x0, x1, y0, y1 = WELL
     z0, z1 = HOLD_TOP, 0.0
+    ship.shaft(("hold", "street"), (x0, x1), (y0, y1), (z0+z1)/2)
     ins.add([(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], [(0, 1, 2, 3)], "ribbed")
     ins.add([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], [(3, 2, 1, 0)], "ribbed")
     ins.add([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], [(3, 2, 1, 0)], "ribbed")

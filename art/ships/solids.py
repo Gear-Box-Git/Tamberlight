@@ -287,8 +287,8 @@ def doorways(d):
             g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/STEP))+1) for a in h]), -1).reshape(-1, 3)
             g = g@check.rotmat(s["quat"]).T+np.array(s["pos"])
             out.append((g, g.min(0), g.max(0)))
-        elif s["kind"] == "ramp" and s["when"] != "shut" and (s["door"] or abs(check.rotmat(s["quat"])[1, 1]) < .995):
-            # and where people walk on a stair, or a ramp let down through the belly, whose opening is longer than the door
+        elif s["kind"] == "ramp" and s["when"] != "shut" and (s["door"] or abs(check.rotmat(s["quat"])[1, 1]) < .995 or min(s["half"][0], s["half"][2]) < .25):
+            # and where people walk on a stair, sloped or step by step, or a ramp let down through the belly, whose opening is longer than the door
             h = np.array(s["half"], float)
             x, z = (e-min(.2, e*.3) for e in (h[0], h[2]))
             g = np.meshgrid(*[np.linspace(a, b, int(np.ceil((b-a)/STEP))+1) for a, b in ((-x, x), (h[1]+.05, h[1]+1.85), (-z, z))])
@@ -602,6 +602,37 @@ def leaks(folder, ball=.25, cell=.1):
         mid = at[np.argmin(((lo+cell*at-(a+b)/2)**2).sum(1))]      # a room's box reaches past its walls, its middle does not
         if lab[tuple(mid)] == out:
             bad.append((r["name"], np.round(lo+cell*mid, 1).tolist()))
+    return bad
+
+
+def over_stairs(folder):
+    """What a person on a stair or ramp would walk through or hit their head on: [(part, lowest corner, highest corner)]."""
+    folder = os.path.abspath(folder)
+    d = json.load(open(os.path.join(folder, os.path.basename(folder)+".json")))
+    walks = []
+    for s in d["solids"]:
+        R, h = check.rotmat(s["quat"]), np.array(s["half"])
+        if s["kind"] != "ramp" or s["when"] == "shut" or abs(R[1, 1]) > .995 and min(h[0], h[2]) > .25:
+            continue
+        lo = np.array([-h[0]+min(.45, h[0]*.3), h[1]+.25, -h[2]+min(.45, h[2]*.3)])
+        hi = np.array([-lo[0], h[1]+min(1.6, 1.9*abs(R[1, 1])), -lo[2]])          # 1.9 m straight up from a slope
+        mid, half = np.array(s["pos"])+R@((lo+hi)/2), abs(R)@((hi-lo)/2)
+        walks.append((np.array(s["pos"]), R, lo, hi, (mid-half, mid+half)))
+    if not walks:
+        return []
+    pose = {"gear": 1, **{x["group"]: 1 for x in d["doors"]}}
+    parts = [x for stem in ("in", "out_lod1") for x in posed(folder, stem, pose, [w[4] for w in walks]).items()]
+    bad = []
+    for at, R, lo, hi, _ in walks:
+        for n, p in parts:
+            q = (p-at)@R
+            near = np.all((q.min(1) < hi) & (q.max(1) > lo), 1)
+            if near.any():
+                q = samples(p[near], .04)
+                w = (q-at)@R
+                q = q[np.all((w > lo) & (w < hi), 1)]
+                if len(q) > 3:
+                    bad.append((n, q.min(0).round(2).tolist(), q.max(0).round(2).tolist()))
     return bad
 
 

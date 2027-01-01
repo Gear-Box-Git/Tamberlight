@@ -47,6 +47,9 @@ class EveryShip(unittest.TestCase):
             self.assertEqual(bool(bad), name in FAULTY_DOORS, bad)
         self.each(look)
 
+    def test_nothing_hangs_over_a_stair(self):
+        self.each(lambda f, name: self.assertEqual(solids.over_stairs(f), []))
+
     def test_cargo_places_are_empty(self):
         def look(f, name):
             with open(os.path.join(f, name+".json")) as j:
