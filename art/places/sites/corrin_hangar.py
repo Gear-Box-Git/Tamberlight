@@ -30,11 +30,11 @@ GALLERY = 20.1, 22.5, -9.0, 6.6                            # its deck: x from an
 WAYS_OUT = [((-DOOR_W - 0.8, -0.05, -34.9), (DOOR_W + 0.8, DOOR_H + 0.8, -32.9))]  # the main door's glass leaves pass one another: you may see out past them
 
 
-NUMBERS = 4  # home hangars there are: one model, stood up four times
+NUMBERS = 8  # medium hangars there are: one model, stood up eight times
 
 
 def numbered(p, mat, words, size, at, rot=np.eye(3), depth=0.0, **k):
-    """Lettering with the number of the pad in it, {}, as the tower says it. All four are made; the game shows the hangar's own."""
+    """Lettering with the number of the pad in it, {}, as the tower says it. All are made; the game shows the hangar's own."""
     out = abs(at[0]) > 23.5 or at[2] < -34 or at[1] > 17.5
     lots = p.__dict__.setdefault("numbers", {})
     for n in range(1, NUMBERS + 1):
