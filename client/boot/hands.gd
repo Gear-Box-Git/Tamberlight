@@ -5,6 +5,10 @@ extends RefCounted
 
 ## A thing a little to the side is still what you mean; one behind you is not.
 const FACING := 0.35
+## What a story asks to be looked at comes before a board, a person or a door right beside it, which are
+## there again once it is done, metres.
+const STORY_FIRST := 3.0
+const EYES := 1.6
 const CRATE_REACH := 2.2
 ## As long as the server waits for the second ask.
 const WARN_SECONDS := 6.0
@@ -142,6 +146,8 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 	var best := INF
 	for t: Dictionary in _things(ship, feet, hands_free):
 		var to: Vector3 = t["at"] - feet
+		if t.has("first"): # from any part of the body, as the server does
+			to -= t["up"] * clampf(to.dot(t["up"]), 0.0, EYES)
 		var away := to.length()
 		if away > t["reach"]:
 			continue
@@ -150,9 +156,10 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 		var flat := to.slide(up)
 		var ahead := (-camera.basis.z).slide(up)
 		var facing := 1.0 if flat.length() < 0.4 or ahead.length() < 0.1 else flat.normalized().dot(ahead.normalized())
-		if facing < FACING or away - facing > best:
+		var score: float = away - facing - t.get("first", 0.0)
+		if facing < FACING or score > best:
 			continue
-		best = away - facing
+		best = score
 		use = t
 	return [] if use.is_empty() else [{"action": "use", "text": use["text"]}]
 
@@ -194,6 +201,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
+				if p["name"] == "door_dock":
+					t["why"] = {"NotAllowed": "No ship is docked at this door."}
 			out.append(t)
 	for id: int in entities.ships:
 		var model: ShipModel = entities.ships[id]
@@ -239,10 +248,10 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for m: Dictionary in _marks:
 			if m.get("act", "") == "Look":
 				var words: String = m["text"]
-				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look")})
+				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look"), "first": STORY_FIRST, "up": m["up"]})
 		if scene != null:
 			for p: Dictionary in scene.people():
-				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": _story({"type": "Talk", "who": p["who"]})})
+				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me and entities.players.has(id):
@@ -322,4 +331,4 @@ func _door_words(ship: int, door: Dictionary) -> String:
 		return "Stop. The door opens when the pressure matches, air now %d%%" % roundi(_air(ship, room) * 100.0)
 	if Time.get_ticks_msec() / 1000.0 - entities.locks.get(key % [ship, "warn"], [0.0, -100.0])[1] < WARN_SECONDS:
 		return "Press again to let all the air out and open the door to space"
-	return ("Shut" if entities.ships[ship].group_value(door["group"]) > 0.5 else "Open") + " the door"
+	return ("Shut" if entities.ships[ship].door_open(door["group"]) > 0.5 else "Open") + " the door"

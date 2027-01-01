@@ -10,6 +10,8 @@ use tl_market::ships::{ships, BACK};
 
 /// The port of the seller, by its place in `stations`.
 const HERE: usize = 0;
+/// How near a ship has to be to whoever is stopped for a marshal to scan it, metres.
+const SCAN: f64 = 150.0;
 
 impl<S: Storage> Game<S> {
     /// The ship this player has in the world: the one they brought out, or the one they began with.
@@ -129,5 +131,41 @@ impl<S: Storage> Game<S> {
             self.combat = Some(c);
         }
         debug_assert!(!self.jobs.ledger().holder(item).is_some_and(|h| h.place == Place::Store(SHIP_STORE.into())));
+    }
+
+    /// Why the load of this job can never go into the ship this player has out. `None` if it can.
+    pub(super) fn too_small(&self, who: AccountId, job: &str) -> Option<String> {
+        let def = self.jobs.content().def(job).filter(|d| d.crates > 0)?;
+        let edge = self.jobs.content().goods.get(&def.good)?.crate_edge_m;
+        let out = self.ship_out(who)?;
+        let ship = self.ships.values().find(|s| s.item == out)?;
+        let room = self.holds.get(&ship.model).map_or(0, |h| h.bays.iter().filter(|b| b.size + 1e-6 >= edge).count());
+        let crates = |n: usize| if n == 1 { "1 crate".into() } else { format!("{n} crates") };
+        (room < def.crates as usize).then(|| format!("Your {} has places for {} of this size. This job has {}.", self.specs[&ship.model].name, crates(room), def.crates))
+    }
+
+    /// On the job board, so that nobody loses a deposit finding out.
+    pub(super) fn add_room_notes(&self, who: AccountId, screen: &mut GameEvent) {
+        let GameEvent::Jobs { offers, .. } = screen else { return };
+        for c in offers {
+            c.notes.extend(self.too_small(who, &c.key));
+        }
+    }
+
+    /// Whether someone carries goods that are not theirs to have, or has them in a ship of theirs that is
+    /// here: the load of a job outside the law, or a crate of somebody who is neither a friend nor in their crew.
+    pub(super) fn hot_goods(&self, on: EntityId) -> bool {
+        let Some((&who, person)) = self.people.iter().find(|(_, p)| p.id == on) else { return false };
+        let at = person.pose();
+        let friends = |owner| self.circles.as_ref().is_some_and(|c| c.social().friends(who, owner) || c.crew(who).contains(&owner));
+        let near = |id: &EntityId, s: &Ship| at.frame == FrameId::Interior(*id) || (at.frame == s.state.pose.frame && at.pos.distance(s.state.pose.pos) < SCAN);
+        let ships = self.ships.iter().filter(|(id, s)| (s.owner == who || s.pilot == Some(who)) && near(id, s)).map(|(_, s)| Place::Ship(s.item));
+        ships.chain([Place::Hands(who)]).any(|place| {
+            self.jobs.ledger().items_at(&place).any(|item| match self.jobs.item(item).map(|i| &i.kind) {
+                Some(tl_jobs::ItemKind::Crate { job: Some(job), .. }) => self.jobs.job(*job).and_then(|j| self.jobs.content().def(&j.def)).is_some_and(|d| d.illegal),
+                Some(tl_jobs::ItemKind::Crate { .. }) => self.jobs.ledger().holder(item).is_some_and(|h| h.owner != who && !friends(h.owner)),
+                _ => false,
+            })
+        })
     }
 }

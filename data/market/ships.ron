@@ -7,5 +7,5 @@
     (model: "fry", price: 58000, about: "A scout with a seat for whoever watches the scanner."),
     (model: "arc_44", price: 75000, about: "A racer. All engine, and room for one crate."),
     (model: "conger", price: 98000, about: "A blockade runner with nine crates, a crew of three and a hull that sheds heat well."),
-    (model: "relay", price: 120000, about: "The fastest way to move eight crates, and a home for one while you do it."),
+    (model: "relay", price: 120000, about: "Very fast, with places for eight small crates. Freight in tonne crates does not fit her."),
 ]

@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_greens.glb,43180,6,3,0,0,no,,,,
+whole place,places/stack_greens.glb,43180,6,3,0,0,yes,/mnt/project-files/checks/review/rooms_stack_greens.jpg,"closed rooms from two spots each, two ways",fish are flat strips,
 belt,places/stack_greens.glb,6512,0,0,0,0,no,,,,
 dark,places/stack_greens.glb,1346,0,0,0,0,no,,,,
 door_dark,places/stack_greens.glb,276,0,0,0,0,no,,,,

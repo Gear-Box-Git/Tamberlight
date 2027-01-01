@@ -426,3 +426,34 @@ fn the_first_crate_comes_to_the_hangar_its_owner_lands_in() {
     run(&mut g, 2);
     assert_eq!(crate_(&g), now, "and it stays there");
 }
+
+#[test]
+fn asking_for_tows_over_and_over_does_not_fill_the_save() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    run(&mut g, 1);
+    let s = item(&g, ANN);
+    let tow = |g: &mut Play| {
+        g.ship_mut(s).unwrap().hull = 0.0;
+        ask(g, ANN, Action::Say { channel: Channel::Nearby, text: "/tow".into() })
+    };
+    let written = |g: &mut Play| {
+        let before = g.jobs().ledger().credits(ANN);
+        let n = (0..40).filter(|_| tow(g).is_ok()).count();
+        (n, before - g.jobs().ledger().credits(ANN))
+    };
+    let (towed, paid) = written(&mut g);
+    assert!((3..20).contains(&towed) && paid > 0, "{towed} tows for {paid}");
+    assert_eq!(tow(&mut g), Err(Refusal::Busy));
+
+    // With nothing left it is free, still limited, and nothing is written.
+    let all = g.jobs().ledger().credits(ANN);
+    g.give(TxId(77), &tl_ledger::Entry::credits(tl_ledger::Holder::wallet(ANN), tl_ledger::Holder::wallet(tl_ledger::MINT), all));
+    run(&mut g, 61);
+    let history = || tl_ledger::Ledger::open(disk.clone()).unwrap().history(ANN, 1_000).unwrap().len();
+    let was = history();
+    let (towed, paid) = written(&mut g);
+    assert!(towed >= 3 && paid == 0, "{towed} tows for {paid}");
+    assert_eq!(history(), was);
+}

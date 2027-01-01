@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 29;
+pub const PROTOCOL: u32 = 32;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -115,6 +115,8 @@ pub enum Action {
     /// Friends, parties and companies.
     Social(SocialAsk),
     Story(StoryAsk),
+    /// Stop one of the residents near you for a word, by their number in [`LocalNews::Here`].
+    Greet(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -273,9 +275,12 @@ pub enum GameEvent {
     Seam { target: EntityId, point: String, state: SeamState },
     Social(SocialNews),
     Story(StoryNews),
+    Local(LocalNews),
     Back(BackNews),
     /// To the wearer only.
     Suit(SuitNews),
+    /// Someone came or went. For everyone on a small server, the one who came too.
+    Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,6 +291,24 @@ pub enum SuitNews {
     AirGone,
     /// They blacked out or were left behind, and someone brought them in.
     BroughtBack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Coming {
+    Joined,
+    /// On a new connection before the old one was missed. Only they are told.
+    Again,
+    Left,
+    /// Their connection dropped. They may be back.
+    Lost,
+}
+
+/// Someone who is playing now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Present {
+    pub name: String,
+    /// Where a ship of theirs stands at Corrin Ring, counted from 0. Their flat is beside it.
+    pub hangar: Option<u16>,
 }
 
 /// About being brought back, for whoever asked.

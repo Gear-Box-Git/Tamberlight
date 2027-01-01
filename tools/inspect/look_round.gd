@@ -16,7 +16,7 @@ const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far
 const FOV := 80.0
 
 var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
-	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90"}
+	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1"}
 var world: Node3D
 var cam := Camera3D.new()
 var _stage: Node3D
@@ -96,6 +96,8 @@ func _run() -> void:
 		_views = _views.filter(func(v: Dictionary) -> bool: return some.search(v.name) != null)
 	print("views ", _views.size())
 	_save_views()                    # so a run that is cut short still has its list
+	if arg.lamps == "0":
+		_views = _views.filter(func(v: Dictionary) -> bool: return v.get("inside", true))
 	if arg.list == "":
 		for v in _views:
 			await _shoot(v)
@@ -181,6 +183,10 @@ func _shoot(v: Dictionary) -> void:
 			await process_frame
 		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), false)
 	for i in int(arg.frames) + (4 if v.has("level") else 0):
+		if arg.lamps == "0":         # what is still bright in a closed room is light that comes through its walls
+			for l in root.find_children("*", "Light3D", true, false):
+				if not l is DirectionalLight3D:
+					l.visible = false
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [arg.out, v.name], 0.92)
@@ -570,9 +576,24 @@ func _plan_place(name: String) -> void:
 	print("floor spots ", spots.size(), ", walkable ", walk.size())
 	if walk.size() < 12:
 		walk = spots
+	# Rooms behind an airlock or a shut door, which that walk never reaches. Two places in each room are always looked at.
+	var rooms: Array[Vector3] = []
+	for r: Dictionary in _place.data.probes:
+		if not r.interior:
+			continue
+		var room := AABB(Place._v(r.at) - Place._v(r.size) * 0.5, Place._v(r.size)).grow(-0.3)
+		var here: Array[Vector3] = []
+		here.assign(spots.filter(room.has_point))
+		if here.is_empty():
+			print("no floor found in the room at ", r.at)
+		for p in here:
+			if p not in walk:
+				walk.append(p)
+		rooms.append_array(_spread(here, 2))
+	print("in rooms ", rooms.size(), ", walkable with rooms ", walk.size())
 	var sets := _sets(["floors", "things"])
 	if "floors" in sets:
-		var chosen := _spread(walk, 40 if arg.step == "" else 90)
+		var chosen := rooms + _spread(walk, 40 if arg.step == "" else 90)
 		for i in chosen.size():
 			var p := chosen[i]
 			var best := 0.0     # look first the way that sees farthest
@@ -803,7 +824,7 @@ const ACTS := {
 	"gun_low": [1.4, 0, 0.0, 0.0, 2.0], "gun_aim": [0.0, 0, 0.3, 0.1, 1.5]}
 
 
-## Dressed and moved by the same rig as in the game. clothes: work (as people wear), suit_dray, or none.
+## Dressed and moved by the same rig as in the game. clothes: work (as people wear), suit_dray, a set of armour such as harrow_heavy, or none.
 ## Then, if you like, which gun to aim: person:body_m:work:kettle_lever
 var _held := "dray_no20"
 
@@ -819,8 +840,14 @@ func _plan_person(what: String, sets: Array, still: bool) -> void:
 	for extra in ["Camera", "Hands"]:
 		rig.get_node(extra).process_mode = Node.PROCESS_MODE_DISABLED
 	var file := "res://assets/character/%s.glb"
-	if not rig.set_look(file % body, file % (wear + "_" + body) if wear != "none" else "", false):
+	var armoured := "_" in wear and wear != "suit_dray"          # harrow_heavy and so on: a whole set over the suit
+	if not rig.set_look(file % body, file % (("suit_dray" if armoured else wear) + "_" + body) if wear != "none" else "", armoured):
 		return
+	if armoured:
+		rig.set_covered(PackedStringArray(["plates", "pack", "helmet", "visor", "boots"]))      # the suit's own, as the game does
+		SuitLook.dress(rig, wear.get_slice("_", 0))
+		for slot in ArmourModel.SLOTS:
+			ArmourModel.wear(rig.get_skeleton(), ArmourModel.BONES, wear.get_slice("_", 0), wear.get_slice("_", 1), slot, [], 0.2, 0.05, body)
 	_person_at(rig, "stand")
 	var name := body + "_" + wear
 	_held = "dray_no20"
@@ -873,7 +900,7 @@ func _person_at(rig: Node3D, act: String, held := _held) -> void:
 		rig.tool_mount().add_child(gun)
 		gun.build(held)
 		var up := 1.0 if act == "gun_aim" else 0.0
-		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye(), up, up)
+		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye_shouldered(true, rig.has_helmet()), up, up)
 	var frames := roundi(a[4] * 60)
 	var y := 1.0 if a[1] in [2, 4, 5] else 0.0
 	for i in 30:                     # forget what it did before

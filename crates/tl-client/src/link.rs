@@ -75,8 +75,9 @@ fn with_port(address: &str) -> String {
 fn words(reason: EndReason) -> String {
     match reason {
         EndReason::Left => String::new(),
-        EndReason::Unreachable => "The server did not answer.".into(),
+        EndReason::Unreachable => format!("The server did not answer. Check the address, and that the server is running. Its firewall and router must let UDP port {DEFAULT_PORT} through, or the port it uses instead."),
         EndReason::WrongServer => "This address now belongs to a different server than last time. It may be an impostor.".into(),
+        EndReason::Refused(RefuseReason::WrongVersion) => "That server runs a different version of Tamberlight. You both need the same download.".into(),
         EndReason::Refused(RefuseReason::Full) => "The server is full.".into(),
         EndReason::Refused(RefuseReason::BadName) => "The server did not accept that name.".into(),
         EndReason::Refused(RefuseReason::SignedInElsewhere) => "You joined from another place.".into(),

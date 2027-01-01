@@ -1,11 +1,11 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-fl_bed,places/hangar.glb,39151,2,1,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
+fl_bed,places/hangar.glb,41471,2,1,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 fl_gunwall,places/hangar.glb,35078,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 fl_kitchen,places/hangar.glb,34885,0,1,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 fl_seat,places/hangar.glb,27900,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 fl_stool,places/hangar.glb,1584,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 fl_table,places/hangar.glb,4422,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
-fl_trophies,places/hangar.glb,13193,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
+fl_trophies,places/hangar.glb,13401,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 fl_wardrobe,places/hangar.glb,26679,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 hg_column,places/hangar.glb,891,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,
 hg_crane,places/hangar.glb,5364,0,0,0,0,yes,/mnt/project-files/checks/review/hangar_pieces.jpg,front and above,,

@@ -237,6 +237,14 @@ impl PersonRig {
                 || self.body.as_ref().is_some_and(of_suit))
     }
 
+    /// Tells the arms how wide the pack is that hangs on the back, in metres from side to side; 0 for none.
+    #[func]
+    pub fn set_pack_width(&mut self, width: f32) {
+        if let Some(b) = &mut self.body {
+            b.animator.set_pack(width * 0.5);
+        }
+    }
+
     #[func]
     pub fn set_helmet(&mut self, on: bool) {
         self.helmet = on;
@@ -762,6 +770,7 @@ impl PersonRig {
                 .any(|p| !self.covered.iter().any(|c| p.name.starts_with(c.as_str())))
         };
         let (dressed, gloves) = (worn("suit_pressure") || worn("coverall"), worn("gloves"));
+        let in_other_boots = dressed && !worn("boots");
         for p in &mut body.parts {
             let is = |names: &[&str]| names.iter().any(|n| p.name.starts_with(n));
             let covered = !p.suit
@@ -772,7 +781,10 @@ impl PersonRig {
             // Long hair is tucked away inside a helmet, and hats come off.
             let tucked = in_helmet && (is(&["hair_tail", "hat"]) || p.name.ends_with("_up"));
             let off = !self.helmet && is(&["helmet", "visor"]);
-            p.mesh.set_visible(!covered && !stowed && !tucked && !off);
+            // The trouser legs inside the suit's own boots, for boots that end lower. In its own they would poke out.
+            let booted = p.suit && is(&["ankles"]) && !in_other_boots;
+            p.mesh
+                .set_visible(!covered && !stowed && !tucked && !off && !booted);
             let head = is(&[
                 "skin_head",
                 "eyes",

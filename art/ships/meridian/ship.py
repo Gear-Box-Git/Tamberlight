@@ -550,7 +550,11 @@ def upper(ship, skin):
     ins.join(rooms.floor(HULL, HALL, CREW, UPC, .11, "lining", False))
     hw = windows(ship, skin, HALL, CREW)
     ins.join(rooms.lining(HULL, HALL, CREW, UP, UPC, .14, "composite", holes=hw))
-    V.side_solids(ship, HULL, HALL, CREW, UP, UPC, .14, 2.5)
+    # The hull leans in, so one box as high as the hall would stand a metre inside its lower half.
+    for k, (low, high) in enumerate(((5.42, 4.95), (5.38, 4.89), (5.32, 4.82))):
+        for sg in (1, -1):
+            ship.solid((sg*low, y(HALL+1.25+2.5*k), UP+.45), (.3, 2.5, .9))
+            ship.solid((sg*high, y(HALL+1.25+2.5*k), (UP+.9+UPC)/2), (.3, 2.5, UPC-UP-.9))
     V.coves(ship, HULL, HALL, CREW, UP, UPC)
     ship.room("hall", "Stair hall", (-5.2, y(HALL), UP), (5.2, y(CREW), UPC), 1)
     for k, s in enumerate((52, 56)):

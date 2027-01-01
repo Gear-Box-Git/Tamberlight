@@ -95,7 +95,7 @@ func _run() -> void:
 	ui.open("servers")
 	_try(ADDRESS)
 	await _until(func() -> bool: return not ui.screen.busy, 20)
-	_say(ui.screen.status.text == "The server did not answer.", "told: " + ui.screen.status.text)
+	_say(ui.screen.status.text.begins_with("The server did not answer."), "told: " + ui.screen.status.text)
 
 	print("-- a different server at the same address")
 	server = _serve("b", 4)

@@ -11,9 +11,8 @@ extends Node3D
 ##
 ## Engines come from the ship's EnginePoint marks. A bare model is read by name instead: engine_* (exhaust along the node's +Z), engine_lift* (along its -Y), rcs_* (along
 ## its +Z, or outward from the hull if the node is not turned). A mesh node is read by its bounds, so
-## its origin can be anywhere. Draw calls: 8 plus one a panel, 12 at most.
+## its origin can be anywhere. Draw calls: 8, plus the open heat panels drawn once more while hot.
 
-const MAX_PANELS := 4
 const TERN_AABB := AABB(Vector3(-11.5, -3.0, -20), Vector3(23, 8.2, 40))
 const TERN_MAIN: Array[Vector3] = [Vector3(-1.05, 1.0, 20), Vector3(1.05, 1.0, 20), Vector3(-1.05, -1.0, 20), Vector3(1.05, -1.0, 20)]
 const TERN_LIFT: Array[Vector3] = [Vector3(-3.6, -2.6, -9), Vector3(3.6, -2.6, -9), Vector3(-4.2, -2.6, 9), Vector3(4.2, -2.6, 9)]
@@ -103,9 +102,6 @@ var _dust_left := 0.0
 var _spark_left := 0.0
 var _colour := Color(0.659, 0.443, 0.310)
 var _panel_mats: Array[ShaderMaterial] = []
-var _panel_clones: Array[BaseMaterial3D] = []
-var _panel_overlaid: Array[MeshInstance3D] = []
-var _own_panels: MeshInstance3D
 
 
 func setup(model: Node3D) -> void:
@@ -114,6 +110,9 @@ func setup(model: Node3D) -> void:
 	_from_points(model)
 	_marked = not engines.is_empty()
 	_find(model, Transform3D.IDENTITY)
+	if model is ShipModel:
+		panels.clear() # hatches and wingtips are called panels too, so go by what unfolds with the heat panels
+		_heat_panels(model)
 	hull_aabb = _bounds(model, Transform3D.IDENTITY, AABB(), true)
 	if hull_aabb.size.length() < 1.0:
 		hull_aabb = TERN_AABB
@@ -172,8 +171,7 @@ func let_go() -> void:
 	_spark_left = 0.0
 	engines.clear()
 	_shut.clear()
-	_panel_overlaid.clear()
-	_panel_clones.clear()
+	panels.clear()
 	_model = null
 	update({}, 0.0)
 
@@ -214,7 +212,9 @@ func update(state: Dictionary, delta: float) -> void:
 	air = VfxKit.approach(air, 1.0 - exp(-rho / 0.2), 0.5, settle)
 	_travel = VfxKit.approach(_travel, 1.0 if str(mode) in ["1", "Travel"] else 0.0, 0.8, delta)
 	_temp = VfxKit.approach(_temp, float(state.get("skin_temp", 280.0)), 0.6, settle)
-	panel_heat = VfxKit.approach(panel_heat, clampf(float(state.get("panels", 0.0)), 0, 1), 1.6, delta)
+	# Panels only shed heat that the engines make, most of it in a long burn. They take longer to cool than to heat up.
+	var hot := clampf(float(state.get("panels", 0.0)), 0, 1) * maxf(_travel, throttle * 0.6)
+	panel_heat = VfxKit.approach(panel_heat, hot, 1.6 if hot > panel_heat else 5.0, delta)
 	_colour = _colour.lerp(state.get("ground_colour", Color(0.659, 0.443, 0.310)), 1.0 - exp(-settle / 0.5))
 	if vel.length_squared() > 1.0:
 		var to := vel.normalized()
@@ -281,6 +281,13 @@ func _collect_panels(node: Node) -> void:
 		panels.append(node)
 	for c in node.get_children():
 		_collect_panels(c)
+
+
+func _heat_panels(node: Node) -> void:
+	for m: Dictionary in (_model as ShipModel).data.motions_of("panels"):
+		for c in node.find_children(m.part, "MeshInstance3D", true, false):
+			if c.mesh and not panels.has(c):
+				panels.append(c)
 
 
 func _engine_from(node: Node3D, x: Transform3D, want: Vector3, kind: int) -> void:
@@ -367,7 +374,7 @@ func _default_thrusters() -> void:
 
 func _clear() -> void:
 	_shown_heat = -1.0
-	for m in _panel_overlaid:
+	for m in panels:
 		if is_instance_valid(m):
 			m.material_overlay = null
 	for c in get_children():
@@ -376,9 +383,6 @@ func _clear() -> void:
 	engines.clear()
 	panels.clear()
 	_panel_mats.clear()
-	_panel_clones.clear()
-	_panel_overlaid.clear()
-	_own_panels = null
 	_ready_done = false
 	# A ship may be fitted again with its engines running, and its new dust and sparks have yet to start.
 	_dust_left = 0.0
@@ -498,40 +502,30 @@ func _hull_axes() -> Vector3:
 
 
 func _build_panels(n3: Texture3D) -> void:
-	if panels.is_empty() and used_fallback:
-		# Tern wing tops, as light only.
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for s: float in [-1.0, 1.0]:
-			var q := PlaneMesh.new()
-			q.size = Vector2(3.0, 7.0)
-			st.append_from(q, 0, Transform3D(Basis.IDENTITY, Vector3(s * 5.4, -0.95, 10.0)))
-		_own_panels = VfxKit.volume(st.commit(), _panel_material(AABB(Vector3(-6.9, -1, 6.5), Vector3(13.8, 0, 7)), n3))
-		_own_panels.visible = false
-		add_child(_own_panels)
-		return
-	for i in panels.size():
-		var m := panels[i]
-		if i < MAX_PANELS and m.mesh.get_surface_count() == 1:
-			_panel_material(m.mesh.get_aabb(), n3)
-			_panel_overlaid.append(m)
-			continue
-		# Past the draw call budget, glow through a private copy of the panel's own material.
-		for s in m.mesh.get_surface_count():
-			var src := m.get_active_material(s) as BaseMaterial3D
-			if src:
-				var copy := src.duplicate() as BaseMaterial3D
-				copy.emission_enabled = true
-				copy.emission = Color.BLACK
-				m.set_surface_override_material(s, copy)
-				_panel_clones.append(copy)
+	var made := {} # the same panel at each distance shares one
+	for m in panels:
+		if not made.has(m.name):
+			made[m.name] = _panel_material(m, n3)
+		_panel_mats.append(made[m.name])
 
 
-func _panel_material(box: AABB, n3: Texture3D) -> ShaderMaterial:
-	var across := Vector3.RIGHT if box.size.x >= box.size.z and box.size.x >= box.size.y else (Vector3.BACK if box.size.z >= box.size.y else Vector3.UP)
-	var m := VfxKit.material("panel_glow", {"noise3": n3, "across": across, "low": box.position, "size": box.size})
-	_panel_mats.append(m)
-	return m
+## Glow for the side of a panel that lies inwards when it is shut, which is where its fins are.
+func _panel_material(panel: MeshInstance3D, n3: Texture3D) -> ShaderMaterial:
+	var box := panel.mesh.get_aabb()
+	var inner := Vector3.ZERO
+	if _model is ShipModel:
+		for m: Dictionary in _model.data.motions_of("panels"):
+			if m.part == panel.name and m.kind == "turn":
+				# It sets off outwards, square to itself.
+				inner = -(m.axis * signf(m.amount)).cross(box.get_center()).normalized()
+	var away := inner.abs()
+	var flat := box.size * (Vector3.ONE - away)
+	var across := Vector3.RIGHT if flat.x >= flat.z and flat.x >= flat.y else (Vector3.BACK if flat.z >= flat.y else Vector3.UP)
+	var ends: Array[float] = []
+	for k in 8:
+		ends.append(box.get_endpoint(k).dot(inner))
+	return VfxKit.material("panel_glow", {"noise3": n3, "across": across, "low": box.position, "size": box.size,
+			"inner": inner, "deep": Vector2(ends.min(), ends.max())})
 
 
 func _apply_quality() -> void:
@@ -772,15 +766,10 @@ func _update_panels() -> void:
 		return
 	_shown_heat = panel_heat
 	var on := panel_heat > 0.002
-	for m in _panel_mats:
-		m.set_shader_parameter("heat", panel_heat)
-	for i in _panel_overlaid.size():
-		if is_instance_valid(_panel_overlaid[i]):
-			_panel_overlaid[i].material_overlay = _panel_mats[i] if on else null
-	for c in _panel_clones:
-		c.emission = Color(0.9, 0.16, 0.025) * (panel_heat * panel_heat)
-	if _own_panels:
-		_own_panels.visible = on
+	for i in panels.size():
+		_panel_mats[i].set_shader_parameter("heat", panel_heat)
+		if is_instance_valid(panels[i]):
+			panels[i].material_overlay = _panel_mats[i] if on else null
 
 
 ## Stops a particle system, then hides it once the last particle is gone. Returns seconds left.
