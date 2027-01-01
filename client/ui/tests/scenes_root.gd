@@ -177,7 +177,7 @@ static func root_fight(root: Window) -> void:
 	cam.make_current()
 	var fight := Fight.new(ui, Node3D.new(), cam)
 	fight.on = true
-	fight.kit["guns"] = [{"id": "ostrell_p9", "name": "Ostrell P9", "parts": [], "mode": 0}]
+	fight.kit["guns"] = [{"id": "ostrell_p9", "name": "Ostrell P9", "parts": [], "mode": 0, "capacity": 30}]
 	fight.kit["in_hand"] = 0
 	fight.hands.merge({"loaded": 12, "spare": 48, "raised": 1.0, "cone": 1.0}, true)
 	fight.prison = {"left": 1500.0, "block": 1, "dug": [1000.0, 1234000.0, 0.0, 0.0]}
