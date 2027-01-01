@@ -15,20 +15,20 @@
     steps: [
         (
             goal: Enter("corrin.hangar"),
-            title: "Go out to your hangar",
-            hint: "The front door of your flat opens straight into it.",
+            title: "Go to your hangar",
+            hint: "Take a lift up from Corrin's arrivals hall. Your ship is waiting at the top.",
             say: "fd_hangar",
         ),
         (
             goal: Load,
             title: "Load the medicine",
-            hint: "The crate is by the freight lift. Carry it up the ramp and strap it to a rail in the hold.",
+            hint: "The crate is by the freight lift. Carry it aboard and strap it down.",
             say: "fd_load",
         ),
         (
             goal: Sit,
             title: "Take the pilot's seat",
-            hint: "Climb to the upper deck and go forward to the cockpit.",
+            hint: "Go forward to the cockpit.",
             say: "fd_sit",
         ),
         (

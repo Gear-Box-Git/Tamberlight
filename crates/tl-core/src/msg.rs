@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 42;
+pub const PROTOCOL: u32 = 44;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,6 +120,8 @@ pub enum Action {
     Story(StoryAsk),
     /// Stop one of the residents near you for a word, by their number in [`LocalNews::Here`].
     Greet(u32),
+    /// A new player's choice of first job, by its key in `data/jobs/starts.ron`. It brings their first ship.
+    Begin { start: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -302,6 +304,8 @@ pub enum GameEvent {
     /// are on foot.
     OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
+    /// What a new player can begin as, by key. Empty once they have chosen.
+    Begin { starts: Vec<String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
