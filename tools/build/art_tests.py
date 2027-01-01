@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # Where they are, and the folder that their imports start from.
-FOLDERS = (("art/places", "."), ("art/print", "."), ("art/ships/tests", "art/ships/tests"))
+FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/print", "."))  # the longest first
 
 
 def tests(suite):
@@ -46,7 +46,9 @@ def main():
     p.add_argument("--at-once", type=int, default=os.cpu_count() or 1)
     a = p.parse_args()
     os.chdir(ROOT)
+    path = list(sys.path)
     found = shares()
+    sys.path[:] = path  # bpy adds folders in which the processes below would find another, broken bpy
     todo = [("", ".", "bars"), *found]
     ran, failed = 0, []
     # A process of its own for each, because some tests leave settings or much memory behind.
