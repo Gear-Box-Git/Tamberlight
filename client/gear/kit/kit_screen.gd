@@ -215,8 +215,6 @@ func refresh() -> void:
 		_choose(null)
 	if in_ways:
 		_first_way()
-	elif had and tile != null:
-		tile.grab_focus.call_deferred()
 	elif had:
 		first_focus.call_deferred()
 
@@ -422,10 +420,17 @@ static func weight(kg: float) -> String:
 	return "%.1f kg" % kg if kg >= 0.95 else "%.0f g" % (kg * 1000.0)
 
 
+## The list may have been made again since this was asked for, and the button be gone.
+func _focus(id: int) -> void:
+	var b := instance_from_id(id) as Control
+	if b != null and b.is_inside_tree():
+		b.grab_focus()
+
+
 func _first_way(key := "") -> void:
 	for b: Button in _ways.get_children():
 		if not b.disabled and (key == "" or b.get_meta("key") == key):
-			b.grab_focus.call_deferred()
+			_focus.call_deferred(b.get_instance_id())
 			return
 
 

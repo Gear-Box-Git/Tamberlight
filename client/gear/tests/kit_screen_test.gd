@@ -233,6 +233,12 @@ func _follow() -> void:
 	_state.take({"fight": f})
 	await _wait()
 	_check(root.gui_get_focus_owner() is KitTile, "focus stays on a thing: %s" % root.gui_get_focus_owner())
+	_s._find("bag:gear:1:sight_scope12").grab_focus()
+	for i in 2:
+		_s._shown = 0
+		_s.refresh()
+	await _wait()
+	_check(root.gui_get_focus_owner() is KitTile, "told twice in one frame, focus stays on a thing")
 	await _choose("bag:gear:1:sight_scope12")
 	f = f.duplicate(true)
 	f["kit"]["bag"]["gear"].remove_at(1)
