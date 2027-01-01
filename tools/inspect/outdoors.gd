@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the country, the caves, the belt and space from any place, at any hour and in any weather. See README.md.
-##   godot --path client -s "$PWD/tools/inspect/outdoors.gd" -- views=FILE out=FOLDER [level=medium] [size=960x540] [frames=4] [only=TEXT]
+##   godot --path client -s "$PWD/tools/inspect/outdoors.gd" -- views=FILE out=FOLDER [level=medium] [size=960x540] [frames=4] [only=TEXT] [sharp=1]
 ## It draws the same world as the game with none of the game round it, so it starts quickly and needs little memory.
 ##
 ## Each line of FILE is one picture: a name, a kind, its numbers, and words. Angles are degrees, lengths metres.
@@ -16,7 +16,7 @@ extends SceneTree
 const RADIUS := {2: 200000.0, 3: 125000.0, 4: 90000.0}
 const DAY := 9000
 
-var arg := {"views": "", "out": "/tmp/outdoors", "level": "medium", "size": "960x540", "frames": "4", "only": ""}
+var arg := {"views": "", "out": "/tmp/outdoors", "level": "medium", "size": "960x540", "frames": "4", "only": "", "sharp": "0"}
 var world: Node3D
 var caves: Node3D
 var belt: Node3D
@@ -56,6 +56,9 @@ func _run() -> void:
 	UiSettings.shared().set_value("graphics", arg.level)
 	Quality.shared().apply_to(root)
 	root.use_taa = false
+	# Without a graphics card, a cliff takes half a minute a frame with it. Ask for sharp=1 to judge far ground at a low angle.
+	if arg.sharp == "0":
+		root.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
 	var look: Node = load("res://look/look.gd").new()
 	look.world = world
 	root.add_child(look)
@@ -180,12 +183,14 @@ func _take(w: PackedStringArray) -> void:
 				await process_frame
 	var drawn := int(arg.frames) + (20 if words.has("lit") else 0)
 	RenderingServer.render_loop_enabled = true
+	var start := Time.get_ticks_msec()
 	for i in drawn:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [arg.out, w[0]], 0.92)
 	RenderingServer.render_loop_enabled = false
 	var s: Dictionary = world.surroundings
-	print("%s: time %.0f, altitude %.0f, dust %.2f, unfinished after %d rounds, cave %s, %.1f s" % [w[0], seconds, s.get("altitude", 0.0), s.get("dust", 0.0), rounds, caves.surroundings.get("cave", "no"), (Time.get_ticks_msec() - began) / 1000.0])
+	print("%s: time %.0f, altitude %.0f, dust %.2f, unfinished after %d rounds, cave %s, %.1f s, %.1f s a frame, %d draws, %d triangles" % [w[0], seconds, s.get("altitude", 0.0), s.get("dust", 0.0), rounds, caves.surroundings.get("cave", "no"), (Time.get_ticks_msec() - began) / 1000.0, (Time.get_ticks_msec() - start) / 1000.0 / drawn,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 
 
 func _dir(lat: float, lon: float) -> Vector3:
