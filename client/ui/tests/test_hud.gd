@@ -26,7 +26,7 @@ func test_nothing_overlaps_at_any_text_size_or_shape() -> void:
 	for dims: Vector2 in [Vector2(1440, 810), Vector2(1890, 810), Vector2(1440, 1080)]:
 		for text: float in [0.8, 1.0, 2.0]:
 			UiSettings.shared().set_value("text_scale", text)
-			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick", "hud_tip", "hud_tip_ship"]:
+			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick", "hud_flame", "hud_damped", "hud_damper", "hud_tip", "hud_tip_ship"]:
 				var made := _hud(scene, dims)
 				await frames(4)
 				var h: UiHud = made[1]
@@ -208,6 +208,56 @@ func test_a_crossing_says_what_to_do() -> void:
 	c.free()
 	s.wick = {"dark_s": 7.2, "glass": 64.0}
 	same(rows.call(), ["Engines back in 8 s"], "dark after it")
+
+
+func test_the_flame_says_how_it_goes() -> void:
+	var s := UiState.new()
+	UiDemo.fill(s, "space")
+	s.burn = {}
+	var texts := func() -> Array: return UiTripPanel.content(s)["rows"].map(func(r: Array) -> String: return r[1])
+	for temper: String in UiWords.TEMPER:
+		s.wick = UiDemo.flame(Vector2(0.1, 0.0), temper)
+		check(UiWords.TEMPER[temper] in texts.call(), "%s says how it burns" % temper)
+	check("Tending it saves 12% of the glass" in texts.call(), "and what it is worth: %s" % [texts.call()])
+	s.wick["flame"]["in_hand"] = false
+	check("Steer to tend it and save glass" in texts.call(), "left alone")
+	s.wick = UiDemo.flame(Vector2(0.1, 0.0), "Kicks", 0.8)
+	check("Steer to hold it in the ring" in texts.call(), "damped")
+	s.wick = UiDemo.flame(Vector2(0.7, 0.0), "Kicks", 0.3)
+	same(texts.call(), ["It is slipping, steer it back", "A damper is pulling at the flame", "Hold on the crossing 30%"], "and losing")
+	var c := UiControls.new()
+	c.device = "keys"
+	same(UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["action"]), ["pitch_up", "pitch_down", "yaw_left", "yaw_right"], "the keys for it")
+	c.device = "pad"
+	c.flight_mode = "Travel"
+	c.throttle = 1.0
+	same(UiFlightHints.of(s, c), [], "a stick needs no telling")
+	c.free()
+
+
+func test_a_damper_says_how_to_use_it() -> void:
+	var s := UiState.new()
+	UiDemo.fill(s, "space")
+	s.burn = {}
+	s.combat = {}
+	s.damper = UiDemo.damper(34.0)
+	var c := UiControls.new()
+	var rows := func() -> Array: return UiTripPanel.content(s)["rows"].map(func(r: Array) -> Array: return r.slice(0, 2))
+	same(UiTripPanel.content(s)["title"], "A ship is lighting a Wick", "somebody near")
+	same(rows.call(), [["done", "Within reach of your damper"], ["todo", "Nose on her, 34° off"]], "what is left to do")
+	same(UiFlightHints.of(s, c), [], "no key until it would work")
+	s.damper = UiDemo.damper(4.0)
+	same(UiFlightHints.of(s, c)[0]["action"], "damper", "then the key")
+	s.damper["prey"]["far"] = 31000.0
+	same(rows.call()[0], ["todo", "Your damper reaches 24 km"], "too far")
+	s.damper = UiDemo.damper(4.0, 0.4)
+	same([UiTripPanel.content(s)["title"], UiTripPanel.content(s)["bar"]], ["Damping a ship", 0.4], "holding her")
+	s.damper["holds"] = null
+	s.damper["prey"] = null
+	same(UiTripPanel.content(s)["title"], "Damper on", "and holding nobody")
+	s.damper = {"on": false, "range": 24000.0}
+	same(UiTripPanel.content(s), {}, "nothing to say")
+	c.free()
 
 
 func test_a_wreck_says_so() -> void:
