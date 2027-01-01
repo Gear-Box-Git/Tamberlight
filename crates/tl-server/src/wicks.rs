@@ -43,7 +43,7 @@ impl Glow {
     }
 }
 
-struct Aboard {
+pub struct Aboard {
     item: ItemId,
     /// On loan, so never saved.
     lent: bool,
@@ -51,6 +51,15 @@ struct Aboard {
     hit: Option<Tick>,
     /// A net or a tether, for as long as whoever set it says so.
     caught: Option<Hold>,
+}
+
+impl Aboard {
+    /// Flies the ship this drive is in for one tick, in place of `step_ship`.
+    pub fn step(&mut self, state: &mut ShipState, levers: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, now: Tick) -> Option<Event> {
+        let since = self.hit.map(|t| now.0.saturating_sub(t.0) as f64 / SECOND as f64);
+        self.fitted.hold = fight_hold(since).or(self.caught);
+        wick::step_fitted(state, &mut self.fitted, levers, spec, world, doors, now)
+    }
 }
 
 #[derive(Default)]
@@ -164,14 +173,9 @@ impl Wicks {
         Some(wick::plot_crossing(world, state, spec, f, to, scatter, now))
     }
 
-    /// Moves a ship for one tick in place of `tl_sim::step_ship`. `None` if it has no drive, and
-    /// then nothing has moved.
-    #[allow(clippy::too_many_arguments)]
-    pub fn step(&mut self, ship: EntityId, state: &mut ShipState, levers: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, now: Tick) -> Option<Option<Event>> {
-        let a = self.aboard.get_mut(&ship)?;
-        let since = a.hit.map(|t| now.0.saturating_sub(t.0) as f64 / SECOND as f64);
-        a.fitted.hold = fight_hold(since).or(a.caught);
-        Some(wick::step_fitted(state, &mut a.fitted, levers, spec, world, doors, now))
+    /// Every drive there is, in order of the ships' ids.
+    pub fn drives(&mut self) -> impl Iterator<Item = (EntityId, &mut Aboard)> {
+        self.aboard.iter_mut().map(|(id, a)| (*id, a))
     }
 
     pub fn leave_ember(&mut self, id: EntityId, ember: Ember, who: AccountId, wanted: bool, now: Tick) {

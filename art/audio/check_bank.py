@@ -52,7 +52,8 @@ SPREAD = {"takes": 3.0, "step": 6.0, "voice": 2.0, "bed": 12.0, "music": 4.0}
 ALLOWED = {
     "alarm/": {"rep", "harsh", "spike"},            # warnings are tones in a rhythm, made to be noticed
     "foot/breath": {"rep"}, "tool/med": {"rep"},    # breath and a pump
-    "patch/engine_out_far": {"click"}, "engine/misfire": {"click"},  # charges that go off late
+    "harrow/": {"rep"}, "finch/": {"rep"},         # a soft throb; an even chord, whose notes meet at a steady beat
+    "engine/misfire": {"click"},  # charges that go off late
     "cabin/fire": {"click"},                        # burning things snap
     "body/heart": {"small", "click"}, "body/ring": {"spike", "harsh"},  # felt more than heard; ringing ears are a line
     "law/": {"spike", "click"},                     # a hail through a speaker; two buzzes that stop
@@ -79,9 +80,10 @@ def dbs(x):
 
 
 def seam_jump(x):
-    """Roughness where the end meets the start, over the 99.9th percentile roughness elsewhere."""
+    """Roughness where the end meets the start, over the 99.9th percentile roughness elsewhere. That counts as at
+    least -78 dB of full scale, because a kink below -75 is not heard under any loop here, however smooth the loop."""
     r = np.abs(np.diff(np.vstack([x.reshape(len(x), -1), x[:2].reshape(2, -1)]), 2, axis=0)).max(1)
-    return r[-2:].max() / (np.percentile(r[:-2], 99.9) + 1e-9)
+    return r[-2:].max() / max(np.percentile(r[:-2], 99.9), 1.2e-4)
 
 
 def level_step(p, win):

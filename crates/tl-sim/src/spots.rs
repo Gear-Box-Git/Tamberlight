@@ -55,6 +55,8 @@ pub enum Berth {
     Belt { at: DVec3, look: DVec3 },
     /// Over the middle of Oru's dust storm, metres up. It moves.
     Storm(f64),
+    /// Lying still just there, outside any ship.
+    There(Pose),
 }
 
 /// Half a pad's longer side has to be more than this for a Tern, metres.
@@ -224,6 +226,7 @@ impl Berth {
                 settle(world, &mut s, tick);
                 return Some(s);
             }
+            Self::There(pose) => (pose, 0.0, FlightMode::Work),
             Self::Raiders => (Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 9_000.0, -16_000.0), rot: DQuat::IDENTITY }, 0.0, FlightMode::Work),
             Self::Between(share) => {
                 let (from, to) = (world.body_pose(body::CORRIN, tick).pos, world.body_pose(body::ORU, tick).pos);

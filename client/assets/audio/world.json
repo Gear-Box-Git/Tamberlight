@@ -100,7 +100,7 @@
   "gain": -2,
   "loop": false,
   "radius": 3,
-  "seconds": 0.646
+  "seconds": 0.65
  },
  "crate/set": {
   "bus": "World",
@@ -132,7 +132,7 @@
   "gain": -2,
   "loop": false,
   "radius": 3,
-  "seconds": 0.776
+  "seconds": 0.73
  },
  "door/airlock": {
   "bus": "World",
@@ -259,7 +259,7 @@
   "gain": -4,
   "loop": false,
   "radius": 2,
-  "seconds": 0.448
+  "seconds": 0.336
  },
  "foot/ladder": {
   "bus": "Foot",
@@ -273,7 +273,7 @@
   "gain": -3,
   "loop": false,
   "radius": 3,
-  "seconds": 0.502
+  "seconds": 0.305
  },
  "foot/mag": {
   "bus": "Foot",
@@ -508,7 +508,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 4.0,
-  "seconds": 0.531
+  "seconds": 0.398
  },
  "step/grate_run": {
   "bus": "Foot",
@@ -523,7 +523,7 @@
   "gain": -2,
   "loop": false,
   "radius": 3.0,
-  "seconds": 0.382
+  "seconds": 0.293
  },
  "step/grate_walk": {
   "bus": "Foot",
@@ -538,7 +538,7 @@
   "gain": -5,
   "loop": false,
   "radius": 2.0,
-  "seconds": 0.645
+  "seconds": 0.37
  },
  "step/stone_land": {
   "bus": "Foot",

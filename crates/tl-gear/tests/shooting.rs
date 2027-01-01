@@ -224,8 +224,36 @@ fn tube_loads_one_at_a_time_and_a_shot_stops_it() {
     r.step(GunInput { reload: Some(Round::Standard), ..IDLE }, CALM);
     r.run(IDLE, 1.4);
     assert_eq!(r.gun.loaded(), 2);
-    assert_eq!(shots(&r.run(PULL, 0.1)), 1);
+    // It was empty, so it is pumped first.
+    let events = r.run(PULL, 0.4);
+    assert!(events.contains(&GunEvent::Worked) && shots(&events) == 0, "{events:?}");
+    assert_eq!(shots(&r.run(PULL, 0.1)), 1, "holding the trigger while it is pumped");
     assert!(!r.gun.reloading());
+    // Now there is one in the chamber.
+    r.step(GunInput { reload: Some(Round::Standard), ..IDLE }, CALM);
+    r.run(IDLE, 0.7);
+    assert_eq!(shots(&r.run(PULL, 0.1)), 1);
+}
+
+#[test]
+fn a_gun_that_was_empty_takes_longer_to_load_and_has_its_bolt_worked() {
+    for spec in Catalogue::builtin().guns.iter().filter(|g| g.feed == Feed::Magazine) {
+        let load = |left: u32| {
+            let mut r = Range::new(&spec.id);
+            r.gun.mag.as_mut().unwrap().count = left;
+            r.pouch.belt.push(Range::mag(spec, spec.capacity));
+            let mut events = r.step(GunInput { reload: Some(Round::Standard), ..IDLE }, CALM);
+            let mut ticks = 0;
+            while r.gun.reloading() {
+                events.extend(r.step(IDLE, CALM));
+                ticks += 1;
+            }
+            assert_eq!(r.gun.loaded(), spec.capacity);
+            (ticks, events.contains(&GunEvent::Worked))
+        };
+        let (empty, some) = (load(0), load(1));
+        assert!(empty.0 > some.0 && empty.1 && !some.1, "{}: {empty:?} {some:?}", spec.id);
+    }
 }
 
 #[test]

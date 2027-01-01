@@ -223,6 +223,7 @@ impl Jobs {
 fn so_far(title: &str, goal: &Goal, done: u32) -> String {
     match goal {
         Goal::Do(Verb::Buy | Verb::Sell | Verb::Refine, ..) if done > 0 => format!("{title}: {done} kg done"),
+        Goal::Do(Verb::Guard, ..) if done > 0 => format!("{title}: {done} min done"),
         Goal::Do(..) if done > 0 => format!("{title}: {done} done"),
         _ => title.to_owned(),
     }

@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/burrow_ledges.glb,106832,1,1,0,0,no,,,,
+whole place,places/burrow_ledges.glb,106832,1,1,0,0,yes,/mnt/project-files/checks/review/rooms_burrow_ledges.jpg,"closed rooms from two spots each, two ways",cliff rock comes through room corners,
 cliff,places/burrow_ledges.glb,22588,0,0,0,0,no,,,,
 door_1,places/burrow_ledges.glb,2542,0,1,0,0,no,,,,
 door_2,places/burrow_ledges.glb,3360,0,0,0,0,no,,,,

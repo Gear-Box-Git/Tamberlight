@@ -377,6 +377,7 @@ def build():
     p.volume("interior_house", "interior", (-22, F + 2, 0), (28, 4, 20))
     # Powered plates under the whole yard: nothing this small holds feet down by itself.
     p.volume("gravity_yard", "gravity", (11, 7, 10), (146, 16, 108), (0, -9.81, 0))
+    p.volume("gravity_pier", "gravity", (99, 8.2, 0), (30, 7, 6), (0, -9.81, 0))
     p.volume("works_nofly", "nofly", (0, 20, -16), (96, 50, 50))
     p.volume("drop_pier", "job", (56, G + 1, -0.4), (2.6, 2, 2.6))
     p.volume("drop_furnace_floor", "job", (19, F + 1, 5.5), (4.2, 2, 4.2))
