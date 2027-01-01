@@ -273,6 +273,40 @@ fn a_party_talks_marks_and_knows_where_everyone_is() {
     assert_eq!(p.circles[&ANN].played_with[0].who, bob);
 }
 
+/// A changed client could ask for every name there is.
+#[test]
+fn asking_by_name_does_not_tell_who_is_online_or_in_a_party() {
+    let mut p = three(&MemoryStorage::new());
+    let named = |n: &str| Whom::Named(n.into());
+    p.party(ANN, BOB, "Bob");
+    // To Cat, Ann is a stranger who leads a party.
+    let tries = |p: &mut Play| {
+        let invited = p.ask(CAT, SocialAsk::Invite(named("Ann")));
+        p.run(30);
+        let card = p.circles[&CAT].parties.clone();
+        let links = ["Ann", "Bob"].map(|n| p.ask(CAT, SocialAsk::Link(named(n))));
+        p.run(30);
+        (invited, links, card, p.circles[&CAT].parties.clone())
+    };
+    let here = tries(&mut p);
+    assert_eq!((here.0, here.1), (Ok(()), [Ok(()); 2]));
+    assert_eq!(p.circles[&ANN].invites.len(), 1, "she is asked when she is there");
+    p.ask(ANN, SocialAsk::LeaveParty).unwrap();
+    p.game.quit(ANN);
+    p.game.quit(BOB);
+    p.run(30);
+    assert_eq!(tries(&mut p), here, "nothing differs now that both are away");
+    assert_eq!(p.ask(CAT, SocialAsk::Invite(named("Nobody"))), Err(Refusal::Gone));
+    // Friends see each other's state anyway, so they get a plain answer.
+    p.body(ANN, "Ann");
+    p.ask(CAT, SocialAsk::Befriend(named("Ann"))).unwrap();
+    p.run(30);
+    let cat = p.circles[&ANN].asking[0].who;
+    p.ask(ANN, SocialAsk::Befriend(Whom::Known(cat))).unwrap();
+    p.game.quit(ANN);
+    assert_eq!(p.ask(CAT, SocialAsk::Invite(named("Ann"))), Err(Refusal::Gone));
+}
+
 #[test]
 fn someone_blocked_is_not_heard() {
     let mut p = three(&MemoryStorage::new());
@@ -296,7 +330,7 @@ fn someone_blocked_is_not_heard() {
     };
     p.log.clear();
     let here = tries(&mut p);
-    assert_eq!(here, [Err(Refusal::Gone), Ok(()), Ok(())]);
+    assert_eq!(here, [Ok(()); 3]);
     p.run(60);
     assert!(!p.heard(ANN, |e| matches!(e, GameEvent::Social(_))) && p.circles[&ANN].asking.is_empty());
     p.game.quit(ANN);
@@ -386,11 +420,9 @@ fn asking_again_and_again_pops_up_once_and_lapses() {
 fn a_request_that_worked_still_works_when_sent_again() {
     let mut p = three(&MemoryStorage::new());
     p.party(ANN, BOB, "Bob");
-    let ask = SocialAsk::Invite(Whom::Named("Cat".into()));
-    p.ask_as(ANN, 9, ask.clone()).unwrap();
-    p.game.quit(CAT);
-    p.ask_as(ANN, 9, ask.clone()).unwrap();
-    assert_eq!(p.ask(ANN, ask), Err(Refusal::Gone));
+    p.ask_as(BOB, 9, SocialAsk::LeaveParty).unwrap();
+    p.ask_as(BOB, 9, SocialAsk::LeaveParty).unwrap();
+    assert_eq!(p.ask(BOB, SocialAsk::LeaveParty), Err(Refusal::Gone));
 }
 
 #[test]

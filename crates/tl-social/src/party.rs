@@ -43,7 +43,7 @@ impl Social {
     }
     /// Parties that wait for this person's answer.
     pub fn invites(&self, who: AccountId, now: u64) -> impl Iterator<Item = (u64, &Party)> + '_ {
-        self.parties.iter().filter(move |(_, p)| p.invited.get(&who).is_some_and(|until| *until > now)).map(|(id, p)| (*id, p))
+        self.parties.iter().filter(move |(_, p)| p.invited.get(&who).is_some_and(|until| *until > now) && !self.has_blocked(who, p.leader)).map(|(id, p)| (*id, p))
     }
     pub fn parties(&self) -> impl Iterator<Item = (u64, &Party)> + '_ {
         self.parties.iter().map(|(id, p)| (*id, p))
@@ -70,7 +70,8 @@ impl Social {
         (own, others.collect())
     }
 
-    /// Asks someone to join. Starts a party if there is none yet.
+    /// Asks someone to join. Starts a party if there is none yet. Someone who has blocked `by` never
+    /// hears of it, and `by` sees only that there is no answer.
     pub fn invite<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, by: AccountId, who: AccountId) -> Result<Outcome, SocialError> {
         self.act(l, ctx.tx, |s, _, c| {
             let (id, mut p) = match s.party_of(by) {
@@ -80,7 +81,9 @@ impl Social {
             if p.leader != by {
                 return Err(Refusal::NotAllowed);
             }
-            s.unblocked(by, who)?;
+            if s.has_blocked(by, who) {
+                return Err(Refusal::NotAllowed);
+            }
             if by == who || p.has(who) {
                 return Err(Refusal::Invalid);
             }
@@ -88,10 +91,10 @@ impl Social {
             if p.members.len() + p.invited.len() >= s.rules.party.most && !p.invited.contains_key(&who) {
                 return Err(Refusal::NoSpace);
             }
-            let again = p.invited.insert(who, ctx.now + s.rules.party.invite_seconds).is_some();
+            let quiet = p.invited.insert(who, ctx.now + s.rules.party.invite_seconds).is_some() || s.has_blocked(who, by);
             c.parties.insert(id, Some(p));
             // Asking again only gives them longer to answer.
-            c.notices.push(if again { Notice::PartyChanged { party: id } } else { Notice::Asked { to: who, by, what: Asking::Party } });
+            c.notices.push(if quiet { Notice::PartyChanged { party: id } } else { Notice::Asked { to: who, by, what: Asking::Party } });
             Ok(())
         })
     }
