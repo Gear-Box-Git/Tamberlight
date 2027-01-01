@@ -16,6 +16,8 @@ const ALL: Array[Dictionary] = [
 		"then": "Shut the heat panels, keep the belly forward and slow down before the thick air."},
 	{"title": "Flying in a dust storm", "about": "Over the middle of Oru's storm.", "asks": [["mend"], ["ship", "flight/storm"]],
 		"then": "Go down into the dust and see how she handles."},
+	{"title": "Ships coming and going", "about": "Parked at Vantry, with the port at work round you.", "needs": "life", "asks": [["mend"], ["ship", "pad/7/0"]],
+		"then": "Look from outside with V. Within a few minutes one comes down on a pad nearby or lifts off. Outside Corrin Ring they wait at moorings in space."},
 	{"title": "A long burn", "about": "Outside Corrin Ring with full tanks.", "asks": [["mend"], ["ship", "flight/near"]],
 		"then": "Open the map, set a course for Oru, open the heat panels and line up."},
 	{"title": "Trading", "about": "At Vantry's port desk with 50,000 credits and six crates of lampglass in the hold.", "needs": "trade",
