@@ -34,6 +34,10 @@ def fit(ship, wreck):
     door("door_magazine_stair", 5, -57.1, D5, "x", 1.1, 2.1, ("stair", "magazine"), slide=-1)
     door("door_engine_deck", 0, -66, D5, "y", 1.6, 2.3, ("stair", "engine_control"), True, slide=-1)
     door("way_engine_deck", 0, -72.12, D5, "y", 3.0, 2.6, ("engine_control", "engine_deck"), leaf=False, thick=.121)
+    for y in (-72.3075, -71.9325):                               # the way's frame stops 5 cm short of each wall: close that, or you see along between them
+        for s in (-1, 1):
+            ins.join(P.box(.09, .065, 2.69, O.RIB, 0, (s*1.545, y, D5+1.345)))
+        ins.join(P.box(3.0, .063, .088, O.RIB, 0, (0, y, D5+2.6445)))
     door("door_port_passage", -34.5, -6, D5, "y", 1.2, 2.1, ("hangar", "port_passage"), True)
     door("door_port_lock_inner", -34.5, 18, D5, "y", 1.2, 2.1, ("port_passage", "port_lock"), True)
     for z, port, star in ((D4, "ready_room", "flight_control"), (D3, "galley", "stores"), (D2, "bunks", "sick_bay")):
@@ -59,7 +63,8 @@ def fit(ship, wreck):
     dk.on_wall("y-", 18, -41.6, -15.2, K.doorbox())
 
     # ---------------------------------------------------------- the stair
-    ship.room("stair", "Stair", (-5, -66, D5), (5, -56, D2+3.1), 5)
+    # up to the tower landing's floor, shaft and all: you see from one into the other, so the game must draw both
+    ship.room("stair", "Stair", (-5, -66, D5), (5, -56, CAP-.25), 5)
     for z, top in ((D5, D4), (D4, D3), (D3, D2), (D2, D2+3.1)):  # one ring of wall for each deck
         last = z == D2
         dk.room("stair", "Stair", -5, 5, -66, -56, z, top, 5, lamps=(0, 0), pipes=False, posts=2.5, floors=False, record=False,
@@ -145,8 +150,10 @@ def fit(ship, wreck):
 
 
 def plain(ship, most=10.0):
-    """Where a room has only a few square metres of a metal or cloth, plain colour does: every material in a room is one more thing to draw."""
-    to = {"bare": pal("#8A8884", .38, .95), "darkmetal": pal("#33322F", .5, .8), "canvas": pal("#A39A84", .92)}
+    """Where a room has only a few square metres of a metal or cloth, plain colour does: every material in a room is one more thing to draw.
+    The hangar is seen with the most behind it, so there bare pipes and bench tops go plain however much of them it has."""
+    to = {"bare": pal("#8A8884", .38, .95), "darkmetal": pal("#33322F", .5, .8), "canvas": pal("#A39A84", .92), "wood": pal("#8A6B48", .7)}
+    always = {("bare", "hangar"), ("wood", "hangar")}
     m, v = ship.inside, np.array(ship.inside.v)
     rooms = [(np.array(r["min"]), np.array(r["max"])) for r in ship.data["rooms"]]
     found = {}
@@ -159,8 +166,9 @@ def plain(ship, most=10.0):
             q = found.setdefault(k, [0.0, []])
             q[0] += a
             q[1].append(i)
-    for (name, _), (area, faces) in found.items():
-        if area < most:
+    for (name, j), (area, faces) in found.items():
+        room = ship.data["rooms"][j]["name"]
+        if (name, room) in always or area < most and name != "wood":
             for i in faces:
                 m.f[i] = (m.f[i][0], to[name], *m.f[i][2:])
 
