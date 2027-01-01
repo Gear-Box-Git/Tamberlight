@@ -98,8 +98,7 @@ impl Around<'_> {
                 continue;
             }
             let out = |s: Struck| Struck { normal: b.pose.rot * s.normal, ..s };
-            let still = b.place.colliders.iter().zip(&b.round).filter(|(c, (at, r))| c.point.is_none() && at.distance(centre) < reach + r);
-            still.filter_map(|(c, _)| through(c, local, way)).map(out).for_each(&mut meet);
+            b.still_along(local, way).filter_map(|c| through(c, local, way)).map(out).for_each(&mut meet);
             let Some(doors) = self.doors.0.get(i) else { continue };
             b.leaves(doors).filter_map(|(c, _)| through(&c, local, way)).map(out).for_each(&mut meet);
         }
