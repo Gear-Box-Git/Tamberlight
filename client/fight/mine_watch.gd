@@ -56,7 +56,7 @@ func hear(e: Dictionary) -> void:
 				_sound("law/notice")
 			if not _warned and not low:
 				_warned = true
-				_fight.ui.state.notice.emit("Someone may have seen you. Crouch to cover your lamp, and keep away from the lamps that burn", "attention")
+				_fight.ui.state.notice.emit("Someone may have seen you. Crouch to cover your lamp, keep away from the lamps that burn, and keep still in the dark", "attention")
 			by = e["by"]
 			how = e["how"]
 			after = e["after"]

@@ -77,7 +77,7 @@ fn warders_walk_rounds_that_change() {
         let mut went = vec![DVec3::splat(f64::MAX); 3];
         let mut far = [0.0; 3];
         let mut log = Vec::new();
-        for _ in 0..45 {
+        for _ in 0..90 {
             rest(&mut g, 30);
             let all = warders(&g);
             assert_eq!(all.len(), 3);
@@ -249,10 +249,13 @@ fn the_dark_hides_who_crouches_and_a_lamp_does_not() {
         for now in 0..40 {
             let (mut g, _) = locked_up(1_000_000 + now * 61, "cell_1");
             let lamps = g.fighting().unwrap().mine_lamps();
+            let mut was = warders(&g);
             let place = (0..1500).find_map(|_| {
                 rest(&mut g, 1);
                 let all = warders(&g);
-                all.iter().find_map(|(p, way, _)| {
+                let before = std::mem::replace(&mut was, all.clone());
+                // One who walks looks ahead. One who stands turns, and may look away.
+                all.iter().zip(before).filter(|(w, b)| w.0.distance(b.0) > 0.02).find_map(|((p, way, _), _)| {
                     [-46.0_f64, -40.0, 40.0, 46.0].into_iter().find_map(|t| {
                         let at = *p + DQuat::from_rotation_y(t.to_radians()) * way.with_y(0.0).normalize() * 8.5;
                         let far = lamps.iter().filter(|l| l.2).map(|l| l.1.distance(at)).fold(f64::MAX, f64::min);
@@ -321,4 +324,69 @@ fn a_new_sentence_tells_of_its_lamps_before_its_vent() {
         let vent = told.iter().position(|e| matches!(e, FightEvent::Draught { .. }));
         assert!(lamps.is_some() && lamps < vent, "{told:?}");
     }
+}
+
+/// Somebody who creeps to the hatch that leads out, waits for a clear lane and keeps still at the wall while a
+/// warder goes by, is caught at times and gets through at others. Once nobody did, however careful.
+#[test]
+fn the_way_out_is_a_risk_and_not_a_wall() {
+    const RUNS: u64 = 12;
+    let through = |now: u64| {
+        let (mut g, _) = locked_up(1_000_000 + now * 61, "below");
+        let mut way = vec![[-20., 50.], [-27., 49.6], [-34., 44.], [-47., 38.]];
+        way.extend_from_slice(match g.fighting().unwrap().way_out(ANN).unwrap().as_str() {
+            "vent_1" => &[[-48.4, 31.], [-47., 24.], [-54., 22.7], [-61., 24.], [-71., 24.], [-76.8, 22.]],
+            "vent_2" => &[[-61., 38.], [-60., 45.], [-61., 52.], [-66., 53.6], [-70., 53.4], [-75., 52.6], [-77., 54.6]],
+            _ => &[[-61., 38.], [-60., 45.], [-61., 52.], [-60.4, 54.4]][..],
+        });
+        put(&mut g, DVec3::new(-20., -14.9, 50.));
+        g.take_out();
+        let mut next = 0;
+        let (mut hold, mut back, mut hug) = (false, false, None::<DVec3>);
+        for t in 0..30 * 180 {
+            let here = at(&g).with_y(0.);
+            let spot = |n: usize| DVec3::new(way[n][0], 0., way[n][1]);
+            if t % 10 == 0 {
+                let out = |p: DVec3, up: f64| built().out(p.with_y(-14.9 + up), DQuat::IDENTITY).pos;
+                let known: Vec<_> = warders(&g).into_iter().map(|w| (w.0.with_y(0.), w.1.with_y(0.).normalize_or_zero(), w.2)).filter(|w| {
+                    w.0.distance(here) < 14. || w.0.distance(here) < 28. && g.is_clear(FrameId::Body(body::HALE), out(w.0, 1.6), out(here, 1.))
+                }).collect();
+                let comes = known.iter().filter(|w| w.0.distance(here) < 14. && (w.1.dot((here - w.0).normalize_or_zero()) > 0.6 || w.0.distance(here) < 4.)).map(|w| w.0).next();
+                let ahead = known.iter().any(|w| w.0.distance(spot(next)) < 7. || w.0.distance((spot(next) + here) / 2.) < 7.);
+                back = comes.is_some_and(|w| next > 0 && w.distance(here) > 7. && spot(next - 1).distance(w) > here.distance(w) + 1.);
+                if back && here.distance(spot(next - 1)) < 1. && next > 1 { next -= 1; }
+                let side = comes.map(|w| DQuat::from_rotation_y(1.57) * (here - w).normalize_or(DVec3::X));
+                if side.is_none() || back { hug = None; } else if hug.is_none() { hug = side; }
+                hold = ahead || comes.is_some();
+            }
+            if hold {
+                let to = if back { spot(next.max(1) - 1) - here } else { hug.unwrap_or_default() * 2. };
+                // Pushing at the wall with nothing gained is standing still.
+                let still = to.length() < 0.5 || (hug.is_some() && !back && t % 60 > 25);
+                g.step(|_, _| Control::Foot(FootInput { move_dir: if still { DVec3::ZERO } else { to.normalize() }, crouch: true, ..Default::default() }));
+                if heard(&mut g).iter().any(|e| matches!(e, FightEvent::Caught { .. })) {
+                    return false;
+                }
+                continue;
+            }
+            let to = DVec3::new(way[next][0], 0., way[next][1]) - at(&g).with_y(0.);
+            if to.length() < 0.7 {
+                next += 1;
+                if next == way.len() {
+                    return true;
+                }
+                continue;
+            }
+            g.step(|_, _| Control::Foot(FootInput { move_dir: to.normalize(), crouch: true, ..Default::default() }));
+            if heard(&mut g).iter().any(|e| matches!(e, FightEvent::Caught { .. })) {
+                return false;
+            }
+        }
+        false
+    };
+    let out = std::thread::scope(|s| {
+        let all: Vec<_> = (0..4).map(|k| s.spawn(move || (k..RUNS).step_by(4).filter(|n| through(*n)).count())).collect();
+        all.into_iter().map(|t| t.join().unwrap()).sum::<usize>()
+    });
+    assert!((2..=10).contains(&out), "{out} of {RUNS} got through");
 }

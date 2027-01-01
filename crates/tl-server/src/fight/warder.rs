@@ -8,22 +8,26 @@ use tl_sim::Built;
 
 pub(super) const KIND: &str = "warder";
 /// Where they may walk: marks in the building that start with this.
-const MARK: &str = "watch_";
+const MARK: &str = "watch_q";
 /// Marks no further apart than this, metres, with nothing between, are joined.
 const LEG: f64 = 16.0;
 /// Each looks round this often, in ticks.
 const THINK: u64 = 6;
 /// How far they see someone who stands, and someone who crouches.
-const SIGHT: (f64, f64) = (24.0, 15.0);
+const SIGHT: (f64, f64) = (24.0, 9.0);
 /// Of that, for someone who crouches where no lamp on a wall or a brow falls on them.
 const SHADE: f64 = 0.4;
+/// And of that, for someone who also keeps still, a lamp on a brow or not: whoever does so at the wall
+/// of a dark lane is walked past.
+const STILL: f64 = 0.3;
 /// The cosine of half the cone their own lamp lights.
 const BEAM: f64 = 0.87;
 /// A lamp of the old workings, marked with this and a number, lights the ground this far round it, metres.
 const LAMP: &str = "lamp_";
 const GLOW: f64 = 6.0;
-/// So many of them burn.
+/// So many of them burn, and never the one where the only way in comes out: nobody could get past it unseen.
 const BURN: usize = 4;
+const DEAD: u8 = 4;
 /// Someone this near a hatch feels the air that comes through it, metres, and this near a vent.
 const AT_HATCH: f64 = 5.0;
 const AT_VENT: f64 = 18.0;
@@ -34,10 +38,12 @@ const LOUD: [f64; 3] = [15.0, 5.5, 11.0];
 /// They reach this far, metres.
 const GRAB: f64 = 1.5;
 /// Ticks before they give up on someone who got out of sight, and before they stop looking about.
-const LOSE: u64 = 7 * SECOND;
+const LOSE: u64 = 5 * SECOND;
 const SEARCH: u64 = 5 * SECOND;
-/// A little quicker than an inmate with nothing on their back.
-const FAST: f64 = 1.04;
+/// A little slower than an inmate with nothing on their back, so whoever gets round a corner can lose them.
+const FAST: f64 = 0.97;
+/// They stand at a crossing for this many seconds, and up to so many more.
+const STAND: (u64, usize) = (10, 14);
 /// Seconds more for being caught where nobody may be.
 const MORE: i64 = 60;
 
@@ -139,7 +145,7 @@ impl Beat {
     }
 
     fn light(&mut self) {
-        let mut all: Vec<u8> = self.lamps.iter().map(|l| l.0).collect();
+        let mut all: Vec<u8> = self.lamps.iter().map(|l| l.0).filter(|n| *n != DEAD).collect();
         while self.lit.len() < BURN && !all.is_empty() {
             let one = self.roll(all.len());
             self.lit.push(all.swap_remove(one));
@@ -274,14 +280,15 @@ impl Fight {
             let speed = vel.length();
             let ahead = facing.dot(to.normalize_or_zero());
             // Their own lamp gives away whoever stands. Whoever crouches covers it, and is hard to see in the dark.
-            let shade = low && ahead < BEAM && !self.beat.is_lit(at);
-            let reach = if low { SIGHT.1 } else { SIGHT.0 } * if hunts { 1.25 } else { 1.0 } * if shade { SHADE } else { 1.0 };
+            let dark = low && !self.beat.is_lit(at);
+            let shade = dark && ahead < BEAM;
+            let reach = if low { SIGHT.1 } else { SIGHT.0 } * if hunts { 1.25 } else { 1.0 } * if shade { SHADE } else { 1.0 } * if dark && speed < 0.3 && !hunts { STILL } else { 1.0 };
             // Someone right behind them is noticed, unless they creep.
             let noticed = after || (far < reach && ahead > VIEW) || (far < if low { 1.2 } else { 2.5 });
             let sight = noticed && sees(h.around, &me.foot, &f.foot).is_some();
             let sure = w.sure.entry(*on).or_default();
             if sight {
-                let fast = (0.35 + 7.0 / far.max(2.0)) * if low { 0.5 } else { 1.0 } * if speed > 3.0 { 1.5 } else { 1.0 } * if hunts { 2.0 } else { 1.0 };
+                let fast = (0.35 + 7.0 / far.max(2.0)) * if low { 0.2 } else { 1.0 } * if speed > 3.0 { 1.5 } else { 1.0 } * if hunts { 2.0 } else { 1.0 };
                 *sure = (*sure + fast * step).min(1.0);
                 if after {
                     (w.seen, w.last, w.heading) = (tick, at, built.pose.rot.inverse() * vel);
@@ -305,7 +312,7 @@ impl Fight {
             let noise = if f.doing.is_some() { LOUD[2] } else if speed > 3.0 { LOUD[0] } else if speed > 0.5 && !low { LOUD[1] } else { 0.0 };
             // Rock between them takes half of it.
             let noise = if sight || far > noise || h.around.clear(me.foot.frame, me.eye(), f.eye()) { noise } else { noise * 0.6 };
-            if far < noise || (sight && sure > 0.4) {
+            if far < noise || (sight && sure > 0.6) {
                 let worth = if sight { 0.0 } else { far };
                 if heard.is_none_or(|(b, _)| worth < b) {
                     heard = Some((worth, at));
@@ -337,7 +344,7 @@ impl Fight {
                         Doing::Wonder(_, until) => w.does = Doing::Wonder(at, until),
                         Doing::Look(_) => w.does = Doing::Look(at),
                         _ => {
-                            w.does = Doing::Wonder(at, Tick(tick.0 + SECOND));
+                            w.does = Doing::Wonder(at, Tick(tick.0 + 2 * SECOND));
                             say = Some(Shout::Who);
                         }
                     }
@@ -393,7 +400,7 @@ impl Fight {
             Doing::Round => {
                 let to = self.beat.marks[w.to];
                 if flat(to).length() < 0.6 {
-                    let long = 1 + self.beat.roll(4) as u64;
+                    let long = STAND.0 + self.beat.roll(STAND.1) as u64;
                     w.does = Doing::Stand(Tick(tick.0 + long * SECOND));
                     w.face = flat(to).normalize_or(w.face);
                 } else {
