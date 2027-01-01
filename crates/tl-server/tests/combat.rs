@@ -418,7 +418,7 @@ fn sys_013_holes_vents_ramps_and_smoke_are_in_the_air_people_breathe() {
 
     // A hole takes the air, the smoke and the fire, and the shut door keeps the hold.
     set(&mut p, "engineer", |r| (r.fire, r.breach) = (0.4, 0.05));
-    p.run(30 * 12);
+    p.run(30 * 20);
     let (air, fire, smoke) = room(&mut p, "engineer");
     assert!(air < 0.1 && fire == 0.0 && smoke < 0.1, "{air} {fire} {smoke}");
     assert_eq!(suit(&p).outside, tl_core::person::Outside::None);

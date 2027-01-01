@@ -175,8 +175,9 @@ fn air(s: &mut Systems, spec: &SystemsSpec, out: &Outside, dt: f64) {
         if !r.venting {
             r.smoke = (r.smoke - plant * 0.04 * dt).max(0.0);
         }
-        // Its valves shut on a holed room, or the whole ship would go out through it.
-        if !r.venting && r.breach <= 0.0 {
+        // Its valves shut on a holed room, or the whole ship would go out through it. Heat keeps them from
+        // shutting: a burning room is fed until somebody vents it.
+        if !r.venting && (r.breach <= 0.0 || r.fire > 0.0) {
             // A big hold has a bigger fan: none takes more than a minute or so to fill.
             r.air = (r.air + plant * (1.6 / volume).max(1.0 / FILLS) * dt).min(1.0).max(r.air.min(1.0));
         }

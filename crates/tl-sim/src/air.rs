@@ -435,13 +435,13 @@ mod tests {
         let mut s = Ship::new(0.0);
         s.ask("door_airlock");
         s.run(1.0);
-        s.air.work(s.cabin, "engineer", 0.0, true, 0.0);
         assert_eq!(s.ask("door_hold"), Asked::Moves);
         s.run(1.0);
+        s.air.work(s.cabin, "engineer", 0.0, true, 0.0);
         assert_eq!(s.ask("door_engineer"), Asked::Warned);
         assert_eq!(s.ask("door_engineer"), Asked::Moves);
         // Not `run`, which would say that the engine room has no business being empty.
-        let holed = |s: &mut Ship, leaks| for _ in 0..90 {
+        let holed = |s: &mut Ship, leaks| for _ in 0..180 {
             s.doors.step(s.cabin, DT, |_| false);
             s.air.step(s.cabin, &mut s.doors, 0.0, DT);
             s.air.work(s.cabin, "engineer", 0.0, leaks, 0.0);
