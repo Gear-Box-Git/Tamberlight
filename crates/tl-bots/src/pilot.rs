@@ -50,6 +50,8 @@ pub struct Pilot {
     pub stage: Stage,
     /// Leaves the crate alone and stays in its seat, for bots with other business.
     pub only_fly: bool,
+    /// Flies whatever other work is in hand, without waiting for the first delivery.
+    pub other_work: bool,
     pub balance: Option<i64>,
     /// Stage of the first delivery, as last told.
     pub job_stage: Option<u8>,
@@ -92,6 +94,7 @@ impl Default for Pilot {
         Self {
             stage: Stage::Joining,
             only_fly: false,
+            other_work: false,
             balance: None,
             job_stage: None,
             refusals: vec![],
@@ -142,6 +145,7 @@ impl Pilot {
             *self = Self {
                 stage: if matches!(old.stage, Stage::Paid | Stage::Landed) { old.stage } else { Stage::Joining },
                 only_fly: old.only_fly,
+                other_work: old.other_work,
                 refusals: old.refusals,
                 faults: old.faults,
                 balance: old.balance,
@@ -312,7 +316,7 @@ impl Pilot {
             self.stage = Stage::TakingJob;
             let offer = self.offers.iter().find(|o| o.key == JOB).map(|o| o.id);
             // Somebody who began with other work is never offered this one. They can still fly.
-            if offer.is_some() || !self.only_fly || !seated {
+            if !self.other_work || !seated {
                 return Some((still, offer.map(|offer| ("accepting the job", Action::AcceptJob { offer }))));
             }
             let (input, ask) = self.fly(pose);

@@ -57,6 +57,7 @@ fn fly(start: &str) {
     g.request(ANN, TxId(4), Action::Interact { target: id, point: "seat_pilot".into() }).unwrap();
 
     let mut bot = Pilot::only_flying();
+    bot.other_work = true;
     let (mut wire, mut seq) = (Wire::new(Quality::GOOD, 7), 0);
     let mut held = Control::None;
     let mut now = 0;

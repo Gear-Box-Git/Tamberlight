@@ -550,7 +550,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
         }
     }
     let offered = |g: &G| g.jobs().offers(ANN).into_iter().filter(|o| content.jobs[&o.def].trial).count();
-    assert_eq!(offered(&g), trials.iter().filter(|(k, d)| d.after.is_none() && !content.fights.contains_key(*k)).count());
+    assert_eq!(offered(&g), trials.iter().filter(|(k, d)| d.after.is_none() && content.begun_with(k).is_none() && !content.fights.contains_key(*k)).count());
     let mut off = shut(&MemoryStorage::new());
     join(&mut off, ANN, "Ann", hangar(0));
     assert_eq!(offered(&off), 0);
