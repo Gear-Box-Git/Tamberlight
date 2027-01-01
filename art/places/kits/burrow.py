@@ -920,9 +920,9 @@ def cooker(m, bays, flue_y, seed=0):
         L = np.linalg.norm(e)
         m.box("wall_panel_dark", (L, 0.012, D), (s * (X + 0.42) / 2, (c + t) / 2 - 0.004, D / 2), rz(math.degrees(math.atan2(-(t - c), X - 0.42)) * s), bevel=0)
     m.box("wall_panel_dark", (0.86, 0.014, D), (0, t, D / 2), bevel=0)
-    m.box("orange_panel", (W + 0.26, 0.09, 0.025), (0, a + 0.045, D + 0.008), bevel=0.006)
+    m.box("orange_panel", (W + 0.26, 0.09, 0.025), (0, a + 0.042, D + 0.008), bevel=0.006)
     for s in (-1, 1):
-        m.box("orange_panel", (0.025, 0.09, D), (s * (X + 0.006), a + 0.045, D / 2), bevel=0.006)
+        m.box("orange_panel", (0.025, 0.09, D), (s * (X + 0.006), a + 0.042, D / 2), bevel=0.006)
     m.box("steel_dark", (W + 0.16, 0.01, D - 0.03), (0, c - 0.03, D / 2), bevel=0)
     for i in range(bays):  # grease filters
         x = -W / 2 + 0.5 + i

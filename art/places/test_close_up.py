@@ -91,6 +91,10 @@ class CloseUp(unittest.TestCase):
                             ("mess table", ostrell.KIT.pieces["ob_p_table"]), ("scanner", ostrell.KIT.pieces["ob_p_scan_gate"])):
             self.assertEqual(sharing(piece), {}, name)
 
+    def test_patchwork_door_leaves_do_not_flicker(self):
+        for donor in patchwork.DOORS:
+            self.assertEqual(sharing(patchwork.door_leaf(donor), 0.018), {}, donor)  # smaller ones are backs of plates, hidden
+
     def test_no_post_stands_before_a_door_on_the_ledges(self):
         from .sites.burrow_ledges import build
         p = build()
