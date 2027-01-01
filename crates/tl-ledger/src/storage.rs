@@ -137,7 +137,8 @@ impl DayTotal {
 ///
 /// Test an implementation with [`crate::conformance::check`].
 pub trait Storage: Send {
-    /// Saves the batch in one transaction and returns once it would survive a power cut.
+    /// Saves the batch in one transaction and returns once it would survive a power cut, except in a
+    /// store that says otherwise through [`Storage::written`].
     /// Adds the entries to the balances. Only the sum for each holder and asset is sure to fit in
     /// 64 bits: adding entries one at a time may overflow on the way. If `tx` was saved before, changes nothing at all.
     fn commit(&mut self, batch: &Batch) -> Result<Outcome, StorageError>;
@@ -159,6 +160,25 @@ pub trait Storage: Send {
     fn roll_up(&mut self, day: i64, most: usize) -> Result<usize, StorageError>;
     /// An owner's daily totals, oldest first.
     fn totals(&mut self, owner: AccountId) -> Result<Vec<DayTotal>, StorageError>;
+    /// Calls `f` with the id of every change ever saved.
+    fn each_tx(&mut self, f: &mut dyn FnMut(TxId)) -> Result<(), StorageError>;
+    /// [`Storage::start_day`] and then [`Storage::roll_up`], for housekeeping that nobody waits for.
+    fn tidy(&mut self, day: i64, before: i64, most: usize) -> Result<usize, StorageError> {
+        self.start_day(day)?;
+        self.roll_up(before, most)
+    }
+    /// How many changes this store has taken since it was opened, and how many of them, in the same order, would
+    /// survive a power cut. Both stay at nothing for one where a commit returns only when it would.
+    fn queued(&self) -> u64 {
+        0
+    }
+    fn written(&self) -> u64 {
+        0
+    }
+    /// Waits until everything taken so far would survive a power cut. Fails at once if the disk does.
+    fn flush(&mut self) -> Result<(), StorageError> {
+        Ok(())
+    }
 }
 
 /// How [`MemoryStorage`] should fail, to test crashes.
@@ -181,6 +201,7 @@ struct Saved {
     fault: Option<(u64, Fault)>,
     commits: u64,
     down: bool,
+    wait: std::time::Duration,
     /// The first change of each day, by place in `log`.
     days: BTreeMap<i64, usize>,
     /// Digests of changes that gave up their entries.
@@ -209,6 +230,10 @@ impl MemoryStorage {
         s.fault = None;
         s.down = false;
     }
+    /// Makes every commit take this long, as a slow disk does.
+    pub fn slow(&self, each: std::time::Duration) {
+        self.lock().wait = each;
+    }
     /// How many batches have been saved.
     pub fn commits(&self) -> u64 {
         self.lock().commits
@@ -228,6 +253,8 @@ impl MemoryStorage {
 
 impl Storage for MemoryStorage {
     fn commit(&mut self, batch: &Batch) -> Result<Outcome, StorageError> {
+        let wait = self.lock().wait;
+        std::thread::sleep(wait);
         let mut s = self.up()?;
         if s.by_tx.contains_key(&batch.tx) {
             return Ok(Outcome::AlreadyApplied);
@@ -306,6 +333,11 @@ impl Storage for MemoryStorage {
 
     fn totals(&mut self, owner: AccountId) -> Result<Vec<DayTotal>, StorageError> {
         Ok(self.up()?.totals.iter().filter(|((o, ..), _)| *o == owner).map(|(_, t)| t.clone()).collect())
+    }
+
+    fn each_tx(&mut self, f: &mut dyn FnMut(TxId)) -> Result<(), StorageError> {
+        self.up()?.by_tx.keys().copied().for_each(f);
+        Ok(())
     }
 
     fn history(&mut self, owner: AccountId, limit: usize) -> Result<Vec<TxRecord>, StorageError> {

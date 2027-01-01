@@ -3,6 +3,7 @@ use std::{
     net::{IpAddr, Ipv4Addr},
     path::PathBuf,
     process::ExitCode,
+    time::Duration,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -36,6 +37,7 @@ Tamberlight server
                   online one can never be opened as the other
   --test          a world for trying things: one player, or as many as --players says, on this
                   computer only, who can go anywhere and have anything. Everything unfinished is on. Its save is never opened otherwise
+  --slow-disk MS  for tests: every save takes this much longer
   --with-parent   stop when standard input closes, for a game that started this server
 ";
 
@@ -50,6 +52,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
     let (mut start, mut previews) = (Start::Hall, BTreeSet::new());
     let mut kind = Kind::default();
     let mut shards = 1;
+    let mut slow_disk = Duration::ZERO;
     let mut history_days = Some(HISTORY_DAYS);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(format!("{flag} needs a value"));
@@ -61,6 +64,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
             "--players" => players = Some(usize::from(number(value()?)?).max(1)),
             "--shards" => shards = usize::from(number(value()?)?).max(1),
             "--history-days" => history_days = Some(u32::from(number(value()?)?)).filter(|n| *n > 0),
+            "--slow-disk" => slow_disk = Duration::from_millis(number(value()?)?.into()),
             "--start" => {
                 start = match value()?.as_str() {
                     "hall" => Start::Hall,
@@ -97,7 +101,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
         let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("data")));
         beside.filter(|p| p.is_dir()).unwrap_or_else(|| "data".into())
     });
-    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, shards, start, previews, kind, history_days }, with_parent }))
+    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, shards, start, previews, kind, history_days, slow_disk }, with_parent }))
 }
 
 /// The address this computer has on its network. Nothing is sent to find it.
