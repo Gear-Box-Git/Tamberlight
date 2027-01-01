@@ -92,7 +92,7 @@ vec4 rubble(vec2 at, float wide, vec2 away_from_sun, float seed, float share, fl
 	float is_there = step(dice(vec3(cell, seed + 3.0)), share);
 	float r = mix(0.07, 0.22, size * size);
 	vec2 d = fract(q) - middle;
-	float soft = 0.04 + pixel / wide;
+	float soft = 0.015 + pixel / wide;
 	float dot_at = 1.0 - smoothstep(r - soft, r + soft, length(d * vec2(1.0, 1.0 + 0.5 * size)));
 	float shade_at = 1.0 - smoothstep(r - soft, r + soft, length(d - away_from_sun * r * 0.9));
 	return vec4(dot_at, shade_at * (1.0 - dot_at), d / r * dot_at) * is_there * (1.0 - smoothstep(0.12, 0.45, pixel / wide));
@@ -114,7 +114,10 @@ void fragment() {
 
 	// Level directions, the same all over a hillside.
 	vec3 top = normalize(body_up);
-	vec3 east = normalize(vec3(top.z, 0.0, -top.x) + vec3(0.00001));
+	// East turns right round at a pole, which would draw the pictures out into rays there. Towards the poles another axis
+	// takes its place, and the two meet along ragged patches.
+	bool polar = abs(top.y) + (wide.r - 0.5) * 0.01 > 0.90;
+	vec3 east = normalize((polar ? vec3(0.0, top.z, -top.y) : vec3(top.z, 0.0, -top.x)) + vec3(0.00001));
 	vec3 north = cross(top, east);
 	vec3 flat_at = vec3(dot(place.xyz, east), dot(place.xyz, north), dot(place.xyz, top));
 	float near_fade = 1.0 - smoothstep(150.0, 700.0, far);
@@ -132,7 +135,8 @@ void fragment() {
 	float band = slope * smoothstep(0.55, 0.66, hard + (wide.g - 0.35) * 0.25) * bands_fade;
 	// Under each band lies what has come off it.
 	float below = slope * smoothstep(0.50, 0.60, texture(noise, vec2(0.37, (bed_at + 5.0) / 190.0)).r) * bands_fade * (1.0 - band);
-	rock = max(rock, band * smoothstep(0.30, 0.55, near.g * near_fade + wide.r * (1.0 - 0.5 * near_fade)) * 0.9);
+	// By the cloudy part of the noise. The other part is lines, and they would show as loops of sand on the rock.
+	rock = max(rock, band * smoothstep(0.20, 0.45, (near.r - 0.25) * near_fade + wide.r * (1.0 - 0.5 * near_fade)) * 0.9);
 
 	// Layers follow height, sagging a little over hundreds of metres but straight along any one wall.
 	float h = place.w + (huge.r - 0.5) * 6.0 + (wide.r - 0.5) * 0.35 + (near.r - 0.5) * 0.12 * near_fade;
@@ -164,6 +168,9 @@ void fragment() {
 	layers *= 1.0 + ((big.x - 0.5) * 0.28 * block_fade + (chip.x - 0.5) * 0.22 * chip_fade);
 	layers *= 1.0 - 0.5 * steep * (0.4 + 0.6 * broken) * (1.0 - smoothstep(0.05, 0.6 + far * 0.002, big.y)) * block_fade;
 	layers *= 1.0 - 0.4 * steep * (1.0 - smoothstep(0.03, 0.25 + far * 0.002, chip.y)) * chip_fade;
+
+	// A slope that holds loose stuff hides half of the beds under it. Bare, they would stripe it like a zebra.
+	layers = mix(layers, mix(rock_mid, sand, 0.35) * (0.8 + 0.4 * wide.r), 0.6 * layered * smoothstep(0.50, 0.78, flatness) * smoothstep(0.995, 0.97, flatness));
 
 	// Measured out here, or the wrong size of picture shows along the salt's edge.
 	vec2 plate_x = dFdx(flat_at.xy) / 9.0;
@@ -225,6 +232,8 @@ void fragment() {
 	if (COLOR.g > 0.05) {
 		float seams = smoothstep(0.20, 0.03, wide.g) * (1.0 - smoothstep(1500.0, 6000.0, far));
 		seams = max(seams, 0.7 * smoothstep(0.16, 0.02, finer) * (1.0 - smoothstep(400.0, 1500.0, far)));
+		// Close by, bits of that net would lie about like worms, and the plates are enough.
+		seams *= smoothstep(80.0, 250.0, far);
 		loose = mix(loose, sand * 0.8, 0.5 * seams * COLOR.g);
 	}
 

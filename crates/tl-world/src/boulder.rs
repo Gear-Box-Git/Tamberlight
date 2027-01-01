@@ -59,12 +59,13 @@ fn cuts(shape: u8) -> &'static [(DVec3, f64)] {
             // A bed it broke away along on top, and sides that lean this way and that. They are few and at very
             // different distances: many alike would only make a ball.
             let mut all = vec![(DVec3::new(r(-0.3, 0.3), 1.0, r(-0.3, 0.3)).normalize(), r(0.66, 0.84))];
-            all.extend((0..6).map(|i| (round((f64::from(i) + r(0.0, 0.7)) * TAU / 6.0, r(-0.1, 0.4)), r(0.66, 1.0))));
+            all.extend((0..6).map(|i| (round((f64::from(i) + r(0.0, 0.7)) * TAU / 6.0, r(0.02, 0.4)), r(0.66, 1.0))));
             let from = r(0.0, TAU);
             all.extend((0..4).map(|i| (round(from + (f64::from(i) + r(0.0, 0.6)) * TAU / 4.0, r(0.6, 1.3)), r(0.76, 0.98))));
             all.push((DVec3::NEG_Y, 0.75 / wide.y));
             all.extend((0..WORN).map(|i| {
-                let y = 0.9 - 1.3 * i as f64 / WORN as f64;
+                // Few of them under the middle, or the block would stand on a point.
+                let y = 0.9 - 1.1 * i as f64 / WORN as f64;
                 (round(i as f64 * 2.399_963, y / (1.0 - y * y).sqrt()), r(0.97, 1.05))
             }));
             all.into_iter().map(|(way, far)| {
@@ -85,7 +86,7 @@ pub fn stretch(shape: u8) -> DVec3 {
         0 => DVec3::new(1.15, 0.72, 1.0),
         1 => DVec3::new(0.85, 1.05, 0.9),
         2 => DVec3::new(1.35, 0.8, 0.8),
-        3 => DVec3::new(1.2, 0.55, 1.15),
+        3 => DVec3::new(1.1, 0.55, 1.05),
         4 => DVec3::new(0.95, 0.9, 1.05),
         _ => DVec3::ONE,
     }

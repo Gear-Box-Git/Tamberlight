@@ -66,7 +66,7 @@ void fragment() {
 	vec4 z = texture(rock_close, p.xy) - level;
 	vec3 slope = w.x * vec3(0.0, x.a, x.b) + w.y * vec3(y.b, 0.0, y.a) + w.z * vec3(z.b, z.a, 0.0);
 	float bright = x.r * w.x + y.r * w.y + z.r * w.z;
-	float foot = min(0.16, 0.3 * size);
+	float foot = min(0.16 + 0.06 * size, 0.3 * size);
 	float lying = clamp(smoothstep(0.55, 0.95, n.y + 1.2 * bright) * 0.4 + smoothstep(foot, -0.2 * foot, high + bright * foot), 0.0, 1.0);
 	ALBEDO = mix(stone * (0.7 + 0.6 * tone) * (1.0 + 1.9 * bright), dust, lying);
 	// Far stones cast no shadow, so the dark along their foot stands in for it.
