@@ -112,6 +112,7 @@ const FLOOD_SUN := 0.3
 const AIR_AMBIENT := 1.0
 const SPACE_AMBIENT := 0.3
 ## The same on the decks and in the yards of a station, whose lamps light each other's corners.
+const MOON_YARD := 0.35                           # how much of the soft light in the yards of a moon is the work lamps' and not the sky's
 const YARD_AMBIENT := 0.4
 const YARD_NEAR := 12.0  ## metres from where people go: all of it up to here,
 const YARD_FAR := 60.0  ## and none from here, so that ships in flight keep their dark sides.
@@ -267,8 +268,9 @@ func _process(dt: float) -> void:
 		r.place.set_night(1.0 - smoothstep(NIGHT_SUN, FLOOD_SUN, sunlight))
 	var open := ROOM_EXPOSURE * lerpf(1.0, DIM_ROOM, dim) if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.05, 0.35, world.surroundings.get("darkness", 0.0))), sky, World.sun_height(world.surroundings) if World.SHADE_LIGHT.has(world.surroundings.get("planet", 0)) else 1.0)
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
-	_env.ambient_light_sky_contribution = sky
-	_env.ambient_light_energy = lerpf(lerpf(SPACE_AMBIENT, YARD_AMBIENT, _in_yard(cam.global_position)) if sky < 1.0 else 0.0, AIR_AMBIENT, sky)
+	var yard := _in_yard(cam.global_position)
+	_env.ambient_light_sky_contribution = sky * (1.0 - MOON_YARD * yard)
+	_env.ambient_light_energy = lerpf(lerpf(SPACE_AMBIENT, YARD_AMBIENT, yard) if sky < 1.0 else 0.0, AIR_AMBIENT, sky)
 	_env.sdfgi_enabled = indoors and Quality.level("lighting") == 3
 
 
