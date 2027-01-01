@@ -1,24 +1,4 @@
 [
-{"check": "loose", "what": "touches nothing", "part": "own:works/paint_white", "at": [21.82, 1.25, 3.78], "size": [0.09, 0.1, 0.0], "gap": 0.023, "nearest": "own:works/paint_white", "pieces": 1, "times": 9},
-{"check": "loose", "what": "touches nothing", "part": "own:cells/steel_dark", "at": [-14.0, 3.96, -8.2], "size": [0.2, 0.27, 0.2], "gap": 0.734, "nearest": "own:rock/rock", "pieces": 8, "times": 3},
-{"check": "loose", "what": "touches nothing", "part": "own:works/red", "at": [12.0, 1.0, 2.52], "size": [0.43, 0.43, 0.23], "gap": 0.078, "nearest": "own:works/blue_grey", "pieces": 7},
-{"check": "loose", "what": "touches nothing", "part": "own:works/paint_white", "at": [21.98, 1.25, 3.78], "size": [0.02, 0.1, 0.0], "gap": 0.017, "nearest": "own:works/paint_white", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "own:works/paint_white", "at": [2.69, 3.25, 1.4], "size": [0.0, 0.2, 0.12], "gap": 0.009, "nearest": "own:works/black", "pieces": 1, "times": 15},
-{"check": "loose", "what": "touches nothing", "part": "hp_table#0/black", "at": [-21.42, 0.95, 6.65], "size": [0.16, 0.12, 0.11], "gap": 0.012, "nearest": "hp_table#0/skin_fruit", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "own:works/black", "at": [22.0, 0.6, 3.85], "size": [1.1, 0.9, 0.1], "gap": 0.025, "nearest": "own:works/grating", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "hp_stove#0/black", "at": [-25.74, 1.24, 8.64], "size": [0.2, 0.14, 0.12], "gap": 0.013, "nearest": "hp_stove#0/skin_fruit", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "own:rock/gold_foil", "at": [33.35, 1.33, -3.29], "size": [0.13, 0.15, 0.47], "gap": 0.014, "nearest": "own:rock/rock", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "own:works/grating", "at": [22.25, 0.55, 3.75], "size": [1.1, 0.9, 0.05], "gap": 0.025, "nearest": "own:works/black", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "own:rock/gold_foil", "at": [33.17, 1.77, 3.41], "size": [0.03, 0.15, 0.24], "gap": 0.06, "nearest": "own:rock/rock", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "hp_counter#0/skin_fruit", "at": [-19.62, 1.23, 8.95], "size": [0.06, 0.07, 0.02], "gap": 0.009, "nearest": "hp_counter#0/skin_fruit", "pieces": 1},
-{"check": "ends", "what": "duct or boxed beam ends in the air", "part": "hx_tunnel_set#0/yellow", "at": [-29.0, 4.03, -4.0], "thick": 0.31, "long": 8.0, "points": [-0.0, -0.0, -1.0], "free": 0.19, "times": 7},
-{"check": "ends", "what": "duct or boxed beam ends in the air", "part": "own:cells/yellow", "at": [-10.8, 3.5, -4.5], "thick": 0.22, "long": 6.4, "points": [1.0, 0.0, 0.0], "free": 0.31, "times": 6},
-{"check": "ends", "what": "pipe runs into a sign", "part": "own:mess/steel_dark", "at": [-18.6, 3.3, 4.1], "thick": 0.06, "long": 1.6, "points": [-0.0, -1.0, -0.0], "times": 2},
-{"check": "ends", "what": "rail or rod has a bare cut end", "part": "hp_bunk#6/yellow", "at": [-11.29, 1.92, -10.78], "thick": 0.034, "long": 1.9, "points": [0.0, 1.0, 0.0], "free": 2.56, "times": 24},
-{"check": "ends", "what": "pipe ends in the air", "part": "hp_stove#0/steel_dark", "at": [-25.6, 3.93, 8.98], "thick": 0.24, "long": 2.94, "points": [0.0, 1.0, 0.0], "free": 0.87},
-{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "own:works/red", "at": [12.2, 1.0, 2.6], "thick": 0.032, "long": 0.61, "points": [0.16, -0.99, -0.0], "free": 1.01, "times": 2},
-{"check": "ends", "what": "rail or rod has a bare cut end", "part": "hp_bunk#11/yellow", "at": [-1.36, 1.75, -7.7], "thick": 0.036, "long": 1.1, "points": [-0.0, 0.0, -1.0], "free": 0.51, "times": 12},
-{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:mess/steel_dark", "at": [-18.6, 4.9, 4.1], "thick": 0.06, "long": 1.6, "points": [0.0, 1.0, 0.0], "free": 3.0, "times": 2},
-{"check": "trips", "what": "lip across the floor", "part": "own:track/timber_dark", "at": [-12.81, 0.05, 1.61], "high": 0.05, "run": 0.3, "times": 48},
-{"check": "flicker", "what": "two surfaces in one plane", "part": "hp_scale#0/paint_white", "other": "hp_scale#0/yellow", "at": [5.0, 2.01, -3.2], "area": 0.014}
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hp_scale#0/paint_white", "other": "hp_scale#0/yellow", "at": [5.0, 2.01, -3.2], "area": 0.014},
+{"check": "trips", "what": "lip across the floor", "part": "own:track/timber_dark", "at": [-12.81, 0.05, 1.61], "high": 0.05, "run": 0.3, "times": 48}
 ]

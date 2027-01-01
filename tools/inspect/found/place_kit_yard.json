@@ -1,6 +1,6 @@
 [
-{"check": "loose", "what": "touches nothing", "part": "pr_workbench_b#0/timber_pale", "at": [4.4, 0.6, 0.0], "size": [2.4, 1.2, 0.81], "gap": 0.92, "nearest": "pr_workbench_c#0/steel_dark", "pieces": 121},
-{"check": "loose", "what": "touches nothing", "part": "pr_workbench_c#0/timber_pale", "at": [7.6, 0.77, -0.0], "size": [2.4, 1.53, 0.81], "gap": 0.905, "nearest": "pr_tool_cart_teal#0/steel_clean", "pieces": 186},
-{"check": "loose", "what": "touches nothing", "part": "pr_workbench#0/timber_pale", "at": [1.2, 0.77, 0.0], "size": [2.4, 1.53, 0.81], "gap": 1.341, "nearest": "pr_workbench_b#0/plastic", "pieces": 394},
+{"check": "loose", "what": "touches nothing", "part": "pr_workbench_b#0/timber_pale", "at": [4.4, 0.6, 0.0], "size": [2.4, 1.2, 0.81], "gap": 0.92, "nearest": "pr_workbench_c#0/steel_dark", "pieces": 117},
+{"check": "loose", "what": "touches nothing", "part": "pr_workbench_c#0/timber_pale", "at": [7.6, 0.77, -0.0], "size": [2.4, 1.53, 0.81], "gap": 0.905, "nearest": "pr_tool_cart_teal#0/steel_clean", "pieces": 182},
+{"check": "loose", "what": "touches nothing", "part": "pr_workbench#0/timber_pale", "at": [1.2, 0.77, 0.0], "size": [2.4, 1.53, 0.81], "gap": 1.341, "nearest": "pr_workbench_b#0/plastic", "pieces": 390},
 {"check": "loose", "what": "touches nothing", "part": "pr_tool_cart_teal#0/teal", "at": [10.14, 0.51, 0.02], "size": [1.08, 1.02, 0.61], "gap": 0.802, "nearest": "pr_workbench_c#0/timber_pale", "pieces": 93}
 ]

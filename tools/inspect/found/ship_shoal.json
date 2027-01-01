@@ -26,8 +26,6 @@
 {"check": "moves", "what": "panels goes through it", "part": "out:hull/paint", "at": [14.58, 4.27, 1.32], "mover": "out:panel_right_1", "deep": 3.46, "open": [0.08, 0.08, 1.0], "size": [2.14, 1.76, 6.97]},
 {"check": "moves", "what": "panels goes through it", "part": "out:panel_left_2/paint", "at": [-21.02, 10.62, 18.39], "mover": "out:panel_left_1", "deep": 0.72, "open": [0.42, 0.58, 0.58], "size": [3.58, 1.12, 19.27]},
 {"check": "moves", "what": "panels goes through it", "part": "out:panel_right_2/paint", "at": [19.58, 6.28, 9.89], "mover": "out:panel_right_1", "deep": 0.72, "open": [0.42, 0.58, 0.58], "size": [3.58, 1.12, 19.27]},
-{"check": "moves", "what": "rudder_left goes through it", "part": "out:hull/bone", "at": [-12.84, 9.45, 55.36], "mover": "out:rudder_left", "deep": 1.19, "open": [-1.0, 1.0, 1.0], "size": [6.69, 8.33, 19.0]},
-{"check": "moves", "what": "rudder_right goes through it", "part": "out:hull/bone", "at": [12.06, 8.33, 54.02], "mover": "out:rudder_right", "deep": 1.53, "open": [-1.0, 1.0, 1.0], "size": [6.69, 8.33, 19.0]},
 {"check": "moves", "what": "door_aft goes through it", "part": "rooms/grown", "at": [1.18, 0.26, 2.05], "mover": "door_aft_a", "deep": 0.08, "open": [0.5, 0.92, 1.0], "size": [15.8, 3.3, 26.04]},
 {"check": "moves", "what": "door_engines goes through it", "part": "rooms/grown", "at": [0.82, 2.34, 27.96], "mover": "door_engines_a", "deep": 0.06, "open": [0.83, 0.92, 0.92], "size": [15.8, 3.3, 26.04]},
 {"check": "moves", "what": "door_fore goes through it", "part": "rooms/grown", "at": [-0.81, 2.38, -14.04], "mover": "door_fore_b", "deep": 0.07, "open": [0.83, 0.92, 0.92], "size": [15.8, 3.3, 26.04]},
