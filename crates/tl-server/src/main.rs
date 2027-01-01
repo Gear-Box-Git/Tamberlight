@@ -26,8 +26,10 @@ Tamberlight server
                   Copies made earlier are always run, because people's ships are in them
   --history-days N  days that every trade is kept in detail (default 30). Older ones become daily
                   totals for each player, which keeps the save small. 0 keeps everything
-  --start WHERE   where new players begin: flat (default), seat, the pilot's, or vantry:EAST,SOUTH,
-                  metres from the middle of that town, to try things there
+  --start WHERE   where new players begin: hall (default), Corrin's arrivals hall, where they choose a
+                  first job and get the small ship that goes with it. To try things out they can
+                  have a Tern at once: flat, seat, the pilot's, or vantry:EAST,SOUTH, metres from the
+                  middle of that town
   --preview NAME  switch on an unfinished feature; may be given more than once
   --data FOLDER   the game's data folder (default: beside this program)
   --solo          a single-player world: one player, on this computer only. Such a save and an
@@ -45,7 +47,7 @@ struct Args {
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String> {
     let (mut port, mut bind) = (tl_net::DEFAULT_PORT, IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let (mut folder, mut data, mut players, mut with_parent) = (PathBuf::from("tamberlight-world"), None, None, false);
-    let (mut start, mut previews) = (Start::default(), BTreeSet::new());
+    let (mut start, mut previews) = (Start::Hall, BTreeSet::new());
     let mut kind = Kind::default();
     let mut shards = 1;
     let mut history_days = Some(HISTORY_DAYS);
@@ -61,12 +63,13 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
             "--history-days" => history_days = Some(u32::from(number(value()?)?)).filter(|n| *n > 0),
             "--start" => {
                 start = match value()?.as_str() {
+                    "hall" => Start::Hall,
                     "flat" => Start::Flat,
                     "seat" => Start::Seat,
                     other => {
                         let at = other.strip_prefix("vantry:").and_then(|at| at.split_once(','));
                         let at = at.and_then(|(x, z)| Some(Start::Vantry(x.parse().ok()?, z.parse().ok()?)));
-                        at.ok_or(format!("--start is flat, seat or vantry:EAST,SOUTH, not {other}"))?
+                        at.ok_or(format!("--start is hall, flat, seat or vantry:EAST,SOUTH, not {other}"))?
                     }
                 }
             }

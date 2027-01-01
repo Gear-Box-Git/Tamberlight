@@ -50,6 +50,8 @@ pub struct Pilot {
     pub stage: Stage,
     /// Leaves the crate alone and stays in its seat, for bots with other business.
     pub only_fly: bool,
+    /// Flies whatever other work is in hand, without waiting for the first delivery.
+    pub other_work: bool,
     pub balance: Option<i64>,
     /// Stage of the first delivery, as last told.
     pub job_stage: Option<u8>,
@@ -78,6 +80,8 @@ pub struct Pilot {
     tick: Tick,
     /// Has had the job screen since it last joined.
     knows_jobs: bool,
+    /// Steps in which a ship that is landing has not moved.
+    at_rest: u32,
     offers: Vec<JobCard>,
     job: Option<u64>,
     /// Station whose tower has cleared us, since we last joined.
@@ -92,6 +96,7 @@ impl Default for Pilot {
         Self {
             stage: Stage::Joining,
             only_fly: false,
+            other_work: false,
             balance: None,
             job_stage: None,
             refusals: vec![],
@@ -114,6 +119,7 @@ impl Default for Pilot {
             plotted: false,
             tick: Tick(0),
             knows_jobs: false,
+            at_rest: 0,
             offers: vec![],
             job: None,
             cleared: None,
@@ -142,6 +148,7 @@ impl Pilot {
             *self = Self {
                 stage: if matches!(old.stage, Stage::Paid | Stage::Landed) { old.stage } else { Stage::Joining },
                 only_fly: old.only_fly,
+                other_work: old.other_work,
                 refusals: old.refusals,
                 faults: old.faults,
                 balance: old.balance,
@@ -287,6 +294,9 @@ impl Pilot {
     /// Someone new wakes beside their own ship. The neighbours' are further off.
     fn ship_beside_flat(&self) -> Option<EntityId> {
         let me = self.seen.get(&self.me?).filter(|_| self.tick.0 > 0)?.0;
+        if let FrameId::Interior(ship) = me.frame {
+            return Some(ship);
+        }
         let far = |id: &EntityId| self.seen.get(id).filter(|s| s.0.frame == me.frame).map_or(f64::INFINITY, |s| s.0.pos.distance(me.pos));
         self.ships.iter().copied().filter(|id| far(id) < 45.0).min_by(|a, b| far(a).total_cmp(&far(b)))
     }
@@ -302,13 +312,23 @@ impl Pilot {
         let looks = self.looks?;
         let seated = looks.stance == Stance::Seated;
         let still = if seated { Control::Pilot(PilotInput { gear_down: true, ..Default::default() }) } else { Control::Foot(self.walker.stand()) };
+        // A server killed just as she touched down never says that she has.
+        self.at_rest = if self.only_fly && self.stage == Stage::Landing && speed.length() < 0.01 { self.at_rest + 1 } else { 0 };
+        if self.at_rest > 10 * TICK_HZ {
+            self.stage = Stage::Landed;
+        }
         if matches!(self.stage, Stage::Paid | Stage::Landed) {
             return Some((still, None));
         }
         if self.job.is_none() {
             self.stage = Stage::TakingJob;
             let offer = self.offers.iter().find(|o| o.key == JOB).map(|o| o.id);
-            return Some((still, offer.map(|offer| ("accepting the job", Action::AcceptJob { offer }))));
+            // Somebody who began with other work is never offered this one. They can still fly.
+            if !self.other_work || !seated {
+                return Some((still, offer.map(|offer| ("accepting the job", Action::AcceptJob { offer }))));
+            }
+            let (input, ask) = self.fly(pose);
+            return Some((Control::Pilot(input), ask));
         }
         let step = self.job_stage?;
         if (self.only_fly || step > LOAD && step < DELIVER) && seated {

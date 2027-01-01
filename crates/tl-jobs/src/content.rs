@@ -30,6 +30,8 @@ pub struct Content {
     /// Ids of the people in `data/characters`, who may be named as targets.
     pub people: BTreeSet<String>,
     pub new_player: NewPlayer,
+    /// What a new player can begin as, in the order they are shown.
+    pub starts: Vec<BeginAs>,
     /// Spoken lines by id, which also serve as subtitles.
     pub lines: BTreeMap<String, Line>,
 }
@@ -110,6 +112,20 @@ pub struct NewPlayer {
     pub landing_fine: i64,
     /// Who fines are paid to.
     pub port: String,
+}
+
+/// One entry of `data/jobs/starts.ron`: a small ship, and the guided job that teaches its trade.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BeginAs {
+    pub key: String,
+    pub title: String,
+    pub about: String,
+    /// Key into `data/ships`.
+    pub ship: String,
+    pub ship_about: String,
+    /// Key of the first job. Only whoever began this way is offered it.
+    pub job: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -551,6 +567,7 @@ impl Content {
             spots: read(&jobs_dir.join("spots.ron"))?,
             clients: read(&jobs_dir.join("clients.ron"))?,
             new_player: read(&jobs_dir.join("new_player.ron"))?,
+            starts: read(&jobs_dir.join("starts.ron"))?,
             lines: read_lines(&data.join("dialogue"))?,
             contracts: read(&jobs_dir.join("contracts.ron"))?,
             marks: read(&jobs_dir.join("marks.ron"))?,
@@ -592,6 +609,12 @@ impl Content {
         let n = &self.new_player;
         if !self.sites.contains_key(&n.site) || !self.clients.contains_key(&n.port) || n.credits < 0 || n.landing_fine < 0 {
             return Err("new_player: unknown site or port, or a negative amount".into());
+        }
+        for (i, s) in self.starts.iter().enumerate() {
+            let job = self.jobs.get(&s.job).filter(|d| d.once && d.paid_by_mint && d.after.is_none() && d.trust == 0 && d.deposit == 0);
+            if job.is_none() || self.starts[..i].iter().any(|o| o.key == s.key || o.job == s.job) {
+                return Err(format!("starts.ron: {}: needs a job of its own that is open to all, done once and paid with new money", s.key));
+            }
         }
         for (key, c) in &self.clients {
             if c.rival.as_ref().is_some_and(|r| r == key || !self.clients.contains_key(r)) {
@@ -639,6 +662,11 @@ impl Content {
             }
         }
         Ok(())
+    }
+
+    /// How someone began whose first job this is.
+    pub fn begun_with(&self, job: &str) -> Option<&BeginAs> {
+        self.starts.iter().find(|s| s.job == job)
     }
 
     /// The job or contract a signed job came from.
