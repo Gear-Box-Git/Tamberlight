@@ -146,7 +146,7 @@ fn board(model: &str, kinds: &[&str], from: DVec3, secs: u64) -> (G, EntityId, b
     g.move_person(ANN, Pose { frame: FrameId::Interior(ship), pos: from, rot: DQuat::IDENTITY });
     g.request(ANN, TxId(rand::random()), Action::Fight(FightAction::Draw { gun: Some(0) })).unwrap();
     let cabin = tl_sim::cabin::cabin(model).unwrap();
-    let mut opened: Vec<String> = Vec::new();
+    let mut pressed = HashMap::<String, u64>::new();
     let (mut shouts, mut shots, mut hits, mut stung) = (HashMap::<Shout, u32>::new(), 0, 0, 0);
     for tick in 0..secs * 30 {
         let (goal, seen, up) = g.with_fight(|f, h| {
@@ -166,8 +166,9 @@ fn board(model: &str, kinds: &[&str], from: DVec3, secs: u64) -> (G, EntityId, b
             let ahead = doors.filter(|d| (d.pos.z - at.z) * goal.z > -0.7).min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at)));
             match ahead.filter(|d| !seen && (d.pos.z - at.z).abs() < goal.z.abs()) {
                 Some(d) => {
-                    if d.pos.distance(at) < 1.5 && !opened.contains(&d.name) {
-                        opened.push(d.name.clone());
+                    // Once more if it is still in the way: one of the crew may have opened it a moment before.
+                    if d.pos.distance(at) < 1.5 && pressed.get(&d.name).is_none_or(|t| tick - t > 3 * 30) {
+                        pressed.insert(d.name.clone(), tick);
                         let _ = g.request(ANN, TxId(rand::random()), Action::Interact { target: ship, point: d.name.clone() });
                     }
                     let side = (at.z - d.pos.z).signum();
