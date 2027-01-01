@@ -80,7 +80,7 @@ func _ready() -> void:
 	speech = UiSpeech.make(state)
 	party = UiPartyList.make()
 	warnings = UiWarnings.make(state)
-	chat = UiChatBox.make(link)
+	chat = UiChatBox.make(link, controls)
 	tips = UiTips.make(controls)
 	net = UiKit.label("", "HudSmall")
 	for w in [speech, party, warnings, chat, tips, net]:

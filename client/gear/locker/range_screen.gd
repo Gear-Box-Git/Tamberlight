@@ -79,7 +79,7 @@ func build() -> void:
 	if about.get("modes", 1) > 1:
 		hint("gun_mode", "Single or automatic")
 	hint("foot_run", "Hold your breath")
-	hint("menu", "Back")
+	show_hints([["Esc", "B", "Back"]])
 	if about.is_empty() or not gun.load(trying["id"], PackedStringArray(trying.get("parts", [])), int(trying.get("seed", 0)), int(trying.get("quality", 500))):
 		_facts.add_child(UiKit.wrapped("Pick a gun at the counter first.", "Quiet"))
 		set_process(false)

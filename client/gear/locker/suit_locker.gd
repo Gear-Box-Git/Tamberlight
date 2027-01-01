@@ -20,6 +20,7 @@ var _stored: Array = [] ## {index, id, sides}
 var _for_sale: Array = [] ## {id, name, price}
 var _carried := 0.0
 var _paints: VBoxContainer
+var _number: LineEdit
 
 
 func arrange(v: VBoxContainer) -> void:
@@ -35,6 +36,8 @@ func arrange(v: VBoxContainer) -> void:
 	var right := UiKit.vbox(12)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(right)
+	if controls != null:
+		controls.device_changed.connect(_on_device)
 	right.add_child(UiKit.label("All together", "Heading"))
 	var all := UiKit.vbox(12)
 	all.add_child(lines)
@@ -46,6 +49,18 @@ func arrange(v: VBoxContainer) -> void:
 	clear.add_child(all)
 	right.add_child(UiKit.scroll(clear))
 	_fill_paints()
+
+
+## There is no keyboard on the screen, so a controller cannot type the number.
+func _number_words() -> String:
+	if controls != null and controls.device != "keys":
+		return "None. Up to 3 figures, typed on a keyboard"
+	return "None. Type up to 3 figures, then Enter"
+
+
+func _on_device(_d: String) -> void:
+	if is_instance_valid(_number):
+		_number.placeholder_text = _number_words()
 
 
 func fill_slots() -> void:
@@ -106,7 +121,8 @@ func _fill_paints() -> void:
 	_paints.add_child(UiKit.label("Number"))
 	var edit := LineEdit.new()
 	edit.max_length = 3
-	edit.placeholder_text = "None. Type up to 3 figures, then Enter"
+	_number = edit
+	edit.placeholder_text = _number_words()
 	edit.text = "" if paint["number"] == null else str(paint["number"])
 	edit.set_meta("key", "number")
 	var with := func() -> Dictionary: return {"colours": paint["colours"], "number": int(edit.text) if edit.text != "" else null}

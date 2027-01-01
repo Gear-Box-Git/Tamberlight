@@ -45,8 +45,7 @@ func build() -> void:
 	_bench.set_meta("key", "workbench")
 	right.add_child(_bench)
 	right.add_child(UiKit.scroll(_side))
-	hint("", "Buy or move", "Enter")
-	hint("menu", "Back")
+	show_hints([["Enter", "A", "Buy or move"], ["Esc", "B", "Back"]])
 	state.changed.connect(_on_changed)
 	refresh()
 

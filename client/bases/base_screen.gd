@@ -79,11 +79,11 @@ func build() -> void:
 	var fit := func() -> void: foot.custom_minimum_size.y = minf(_foot.get_combined_minimum_size().y, right.size.y * 0.5)
 	_foot.minimum_size_changed.connect(fit)
 	right.resized.connect(fit)
-	hint("", "Choose or place", "Enter")
-	hint("", "Turn it", "R")
-	hint("menu", "Back")
+	show_hints([["Enter", "A", "Choose or place"], ["R", "Y", "Turn it"], ["Esc", "B", "Back"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label("Drones build while you are away"))
+	if controls != null:
+		controls.device_changed.connect(_on_device)
 	if link != null:
 		desk = MakeDesk.join(self, ["Base"], _take)
 		desk.answered.connect(func(why: String) -> void:
@@ -209,6 +209,11 @@ func _on_plan(cell: Vector2i) -> void:
 	refresh()
 
 
+## The line about placing names a key.
+func _on_device(_d: String) -> void:
+	_judge()
+
+
 ## Says whether the module in hand would stand here.
 func _judge() -> void:
 	if plan.placing == "":
@@ -218,7 +223,7 @@ func _judge() -> void:
 		plan.why = "There is no air here to turn it."
 	if plan.why == "":
 		plan.why = _short(BaseBook.all().modules[plan.placing].levels[0].cost)
-	_tell("It fits here. Press Enter to send the drones." if plan.why == "" else plan.why, "good" if plan.why == "" else "attention")
+	_tell("It fits here. Press %s to send the drones." % {"keys": "Enter", "pad": "A", "stick": "Button 1"}[controls.device if controls else "keys"] if plan.why == "" else plan.why, "good" if plan.why == "" else "attention")
 	plan.queue_redraw()
 
 

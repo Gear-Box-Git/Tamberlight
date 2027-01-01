@@ -75,6 +75,8 @@ func build() -> void:
 	if controls != null and controls.device in DEVICE_WORDS:
 		device = controls.device
 	open_page(page_names()[0])
+	if controls != null:
+		controls.device_changed.connect(_on_held)
 
 
 static func page_names() -> Array[String]:
@@ -298,7 +300,18 @@ func _fill_keys() -> void:
 				r.wipe.connect(_wipe.bind(id))
 				_list.add_child(r)
 				rows[id] = r
-	_about.text = "Choose an action, then press what you want for it. Delete clears it."
+	_bind_words()
+
+
+func _on_held(_d: String) -> void:
+	if page == KEYS_PAGE:
+		_bind_words()
+
+
+## How to clear a row depends on what is in hand, how to pair buttons on what is being set.
+func _bind_words() -> void:
+	var held := controls.device if controls != null else "keys"
+	_about.text = "Choose an action, then press what you want for it. %s clears it." % {"keys": "Delete", "pad": "X", "stick": "Button 3"}[held]
 	if device != "keys":
 		_about.text += " To use two buttons together, hold the first and press the second."
 
@@ -333,7 +346,8 @@ func _show_listening() -> void:
 	var r: Row = rows.get(_listening)
 	if r == null: return
 	r.show_value(("%s + ..." % UiBindings.describe(_first)) if _first != "" else "Press now, %d" % ceili(_listen_left))
-	_say("%s: waiting for your %s. Esc cancels, or wait." % [UiActions.words(_listening), DEVICE_WORDS[device].to_lower()])
+	var cancel := "Esc cancels, or wait." if controls == null or controls.device == "keys" else "Wait, and nothing changes."
+	_say("%s: waiting for your %s. %s" % [UiActions.words(_listening), DEVICE_WORDS[device].to_lower(), cancel])
 
 
 func _stop_listening(note: String) -> void:

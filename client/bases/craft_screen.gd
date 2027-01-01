@@ -81,8 +81,7 @@ func build() -> void:
 	_get.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_get)
 	right.add_child(_queue)
-	hint("", "Choose", "Enter")
-	hint("menu", "Back")
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label(NEEDS_LINE))
 	if link != null:

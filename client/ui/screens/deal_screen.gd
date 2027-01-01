@@ -85,11 +85,7 @@ func build() -> void:
 		_detail.minimum_size_changed.connect(_fit)
 		_foot.minimum_size_changed.connect(_fit)
 
-	hint("", "Choose", "Enter")
-	hint("menu", "Back")
-	if controls != null:
-		controls.device_changed.connect(_on_device)
-		_on_device(controls.device)
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	if not state.changed.is_connected(_on_changed):
 		state.changed.connect(_on_changed)
 		state.notice.connect(_on_notice)
@@ -101,11 +97,6 @@ func build() -> void:
 
 func _large() -> bool:
 	return float(UiSettings.shared().get_value("text_scale")) >= 1.35
-
-
-func _exit_tree() -> void:
-	if controls != null and controls.device_changed.is_connected(_on_device):
-		controls.device_changed.disconnect(_on_device)
 
 
 ## Draws everything again from `state`, keeping the focus where it was.
@@ -206,12 +197,6 @@ func _process(dt: float) -> void:
 			waiting = false
 			answer = "No answer yet. You can try again."
 			refresh()
-
-
-func _on_device(d: String) -> void:
-	var h := hints.get_child(0) as UiKeyHint
-	h.fixed = "Enter" if d == "keys" else ("A" if d == "pad" else "Button 1")
-	h.refresh()
 
 
 func _on_setting(key: String) -> void:

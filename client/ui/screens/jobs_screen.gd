@@ -87,23 +87,14 @@ func build() -> void:
 	_foot = UiKit.vbox(8)
 	right.add_child(_foot)
 
-	hint("", "Choose", "Enter")
-	hint("menu", "Back")
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label("New jobs arrive as places run short"))
-	if controls != null:
-		controls.device_changed.connect(_on_device)
-		_on_device(controls.device)
 	if not state.changed.is_connected(_on_changed):
 		state.changed.connect(_on_changed)
 		state.notice.connect(_on_notice)
 		UiSettings.shared().changed.connect(_on_setting)
 	refresh()
-
-
-func _exit_tree() -> void:
-	if controls != null and controls.device_changed.is_connected(_on_device):
-		controls.device_changed.disconnect(_on_device)
 
 
 func first_focus() -> void:
@@ -114,12 +105,6 @@ func first_focus() -> void:
 			r.grab_focus()
 			return
 	super()
-
-
-func _on_device(d: String) -> void:
-	var h := hints.get_child(0) as UiKeyHint
-	h.fixed = "Enter" if d == "keys" else ("A" if d == "pad" else "Button 1")
-	h.refresh()
 
 
 func _on_setting(key: String) -> void:

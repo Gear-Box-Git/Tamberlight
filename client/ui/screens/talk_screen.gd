@@ -37,17 +37,13 @@ func build() -> void:
 	_panel.add_child(_scroll)
 	_words.minimum_size_changed.connect(_fit)
 	resized.connect(_fit)
-	hint("", "Choose", "Enter")
-	hint("menu", "Leave")
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Leave"]])
 	# Lines on their way would run over the question.
 	lines.append_array(link.take_lines())
 	state.changed.connect(func(part: String) -> void:
 		if part == "story":
 			_redraw())
 	link.answered.connect(_on_answer)
-	if controls != null:
-		controls.device_changed.connect(_on_device)
-		_on_device(controls.device)
 	_redraw()
 
 
@@ -177,12 +173,6 @@ func _process(dt: float) -> void:
 				_redraw()
 	elif not _last() and Input.is_action_just_pressed("use") and Engine.get_process_frames() > _opened + 2:
 		_next()
-
-
-func _on_device(d: String) -> void:
-	var h := hints.get_child(0) as UiKeyHint
-	h.fixed = "Enter" if d == "keys" else ("A" if d == "pad" else "Button 1")
-	h.refresh()
 
 
 ## Number keys pick an answer.

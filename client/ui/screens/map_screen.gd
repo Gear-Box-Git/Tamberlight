@@ -69,10 +69,10 @@ func build() -> void:
 	_facts = UiKit.vbox(0)
 	_card.add_child(_facts)
 
-	hint("", "Set course", "Enter")
-	_hint_jobs = UiKeyHint.make("", "Show jobs", null, false, "J")
-	_hint_crew = UiKeyHint.make("", "Show crew", null, false, "C")
-	_hint_cross = UiKeyHint.make("", "Cross with the Wick", null, false, "X")
+	show_hints([["Enter", "A", "Set course"]])
+	_hint_jobs = UiKeyHint.menu("J", "X", "Show jobs", controls)
+	_hint_crew = UiKeyHint.menu("C", "Y", "Show crew", controls)
+	_hint_cross = UiKeyHint.menu("X", "RB", "Cross with the Wick", controls)
 	hints.add_child(_hint_cross)
 	hints.add_child(_hint_jobs)
 	hints.add_child(_hint_crew)
@@ -107,14 +107,7 @@ func _process(_dt: float) -> void:
 
 
 func _on_device(d: String) -> void:
-	(hints.get_child(0) as UiKeyHint).fixed = "Enter" if d == "keys" else ("A" if d == "pad" else "Button 1")
-	(hints.get_child(0) as UiKeyHint).refresh()
-	_hint_jobs.fixed = "J" if d == "keys" else "X"
-	_hint_crew.fixed = "C" if d == "keys" else "Y"
-	_hint_cross.fixed = "X" if d == "keys" else "RB"
-	for h: UiKeyHint in [_hint_jobs, _hint_crew, _hint_cross]:
-		h.visible = d != "stick" and (h != _hint_cross or _can_cross())
-		h.refresh()
+	_hint_cross.visible = d != "stick" and _can_cross()
 
 
 func _on_changed(part: String) -> void:
