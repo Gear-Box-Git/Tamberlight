@@ -792,7 +792,7 @@ def galley(w=2.0, tall=True):
 
 def bar(w=2.2):
     """Counter for drinks. Guests on +Y: moulded panels, a foot rail, a brass-edged marble top. Behind: shelves of glasses."""
-    m = box(w, .03, .98, "walnut", .004, (0, .215, .53)).join(box(w-.02, .40, .03, "walnut", 0, (0, 0, .10))).join(box(w-.02, .36, .03, "walnut", .004, (0, .01, .55)))
+    m = box(w-(0 if lean() else .008), .03, .98, "walnut", .004, (0, .215, .53)).join(box(w-.02, .40, .03, "walnut", 0, (0, 0, .10))).join(box(w-.02, .36, .03, "walnut", .004, (0, .01, .55)))
     for s in (-1, 1):
         m.join(box(.035, .46, 1.0, "walnut", .006, (s*(w/2-.0175), 0, .53)))
     m.join(box(w-.07, .36, .085, DARK, 0, (0, .01, .0425)))
@@ -897,7 +897,15 @@ def drape(w, l, top, drop, mat, crown=.03, waves=.007, foot=True):
     if not rich() and not foot:
         return m
     roll = [(u, q) for u, q in ((x, z) for x, _, z in g[:n])]         # turned-down head end, thick as a quilt
-    m.join(tube([(x*1.004, -l/2, z-.008) for x, z in roll], .017, mat, 8))
+    m.join(cloth_roll([(x*1.004, -l/2, z-.008) for x, z in roll], .017, mat))
+    return m
+
+
+def cloth_roll(pts, r, mat):
+    """Rolled edge of bedding, its ends rounded off."""
+    m = tube(pts, r, mat, 8)
+    for a, b in ((pts[0], pts[1]), (pts[-1], pts[-2])) if not lean() else ():
+        m.join(lathe([(r, -.002), (r*.92, r*.35), (r*.6, r*.75), (0, r*.9)], mat, 8).moved(P.between(a, 2*np.array(a)-b)))
     return m
 
 
@@ -934,7 +942,7 @@ def bed(w=1.4, l=2.0, quilt=VELVET):
     m.join(soft(w-.012, l-.02, .24, LINEN, (0, .005, .33), .06, .010, .07, pal("#CFC4AC", .9)))
     q = l*.66
     m.join(drape(w-.010, q, .462, .15, quilt, .028).at(0, l/2-q/2-.01, 0))
-    m.join(tube([(x, l/2-q-.02-.055, .462+.024*(1-(2*x/w)**2)) for x in np.linspace(-w/2+.02, w/2-.02, 9)], .020, LINEN, 8))     # sheet turned back over it
+    m.join(cloth_roll([(x, l/2-q-.02-.055, .462+.024*(1-(2*x/w)**2)) for x in np.linspace(-w/2+.02, w/2-.02, 9)], .020, LINEN))     # sheet turned back over it
     band = drape(w+.004, .34, .478, .17, COPPER_CLOTH, .030, .004, False)
     m.join(band.at(0, l/2-.46, 0))
     n = 1 if w < 1.3 else 2

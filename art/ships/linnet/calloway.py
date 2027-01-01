@@ -114,12 +114,12 @@ def _half_outline(w, h, r, k, sides):
     return make
 
 
-def window(ship, hull, hole, uv, r=.3, margin=.07, inset=.12, inner=CREAM, glass="glasscopper", frame="paint", bead=True):
-    """A rounded window in a rectangular hole of the skin. Everything follows the hull's curve."""
+def window(ship, hull, hole, uv, r=.3, margin=.07, inset=.12, inner=CREAM, glass="glasscopper", frame="paint", bead=True, lap=False):
+    """A rounded window in a rectangular hole of the skin. Everything follows the hull's curve. lap: the bead's ends run into each other."""
     s0, s1, q0, q1 = hole
     sc, qc, per = (s0+s1)/2, (q0+q1)/2, hull.perimeter((s0+s1)/2)
     w, h = s1-s0, (q1-q0)*per
-    k = ((8 if w > .6 else 5) if furnish.SOFT > 1 else 6, 2, 2)[detail()]
+    k = ((8 if w > .6 else 6) if furnish.SOFT > 1 else 6, 2, 2)[detail()]                # even, or the corners of the hole stay open
     shape = _half_outline(w, h, r, k, (max(2, round(h/(.3 if furnish.SOFT > 1 else .8))), 2, 2)[detail()])
     ri, ro = shape(margin)
     n = len(ri)
@@ -150,7 +150,7 @@ def window(ship, hull, hole, uv, r=.3, margin=.07, inset=.12, inner=CREAM, glass
     if fine() and bead:
         c = [pt(p, .004) for p in I]
         c = [p for k, p in enumerate(c) if np.linalg.norm(np.subtract(p, c[k-1])) > 1e-4]
-        out.join(P.tube(c+[c[0]], .013, BRASS, 8 if furnish.SOFT else 5))
+        out.join(P.tube(c+c[:2 if lap else 1], .013, BRASS, 8 if furnish.SOFT else 5))
     if fine() and inner:                                          # wall up to the hole, then a moulded walnut frame round it
         lap, up = (.06, .006) if furnish.SOFT else (.12, .015)
         ship.inside.join(band(I, -inset, [(x*(1+lap/w), y*(1+lap/h)) for x, y in O], -inset+up, inner))      # laps behind the wall round it
@@ -166,7 +166,9 @@ def window(ship, hull, hole, uv, r=.3, margin=.07, inset=.12, inner=CREAM, glass
 class Nose:
     """Glass from s0 to the tip, between a level belt at height z and a rounded ivory roof cap that ends at s1."""
 
-    def __init__(self, hull, s0, s1, z, qtop):
+    def __init__(self, hull, s0, s1, z, qtop, tidy=False):
+        """tidy: a hoop where the glass begins takes the ends of the long bars, and a sleeve covers each joint on the ridge."""
+        self.tidy = tidy
         self.h, self.s0, self.s1, self.z, self.qt = hull, s0, s1, z, qtop
 
     def belt(self, s):
@@ -198,10 +200,19 @@ class Nose:
             mine = sorted((max(a, ss[0]), b, q0, q1) for a, b, q0, q1 in mine)       # holes one after another along the ship, touching the keel or not
             keep = [s for s in ss if all(min(abs(s-a), abs(s-b)) > .06 for a, b, *_ in mine)]
             stops = [ss[0]]+[e for a, b, *_ in mine for e in (a, b)]+[ss[-1]]
-            for a, b in zip(stops[::2], stops[1::2]):
+            if self.tidy:                                         # the same rows from end to end, so the skin meets corner to corner beside the holes
+                lv = [0]+sorted({round(float(q), 7) for c in mine for q in c[2:] if q > 1e-6})
+                for k, (a, b) in enumerate(zip(stops, stops[1:])):
+                    way = [a]+[s for s in keep if a < s < b]+[b]
+                    for lo, hi in zip(lv, lv[1:]+[None]) if b-a > 1e-6 else ():
+                        if k % 2 and hi and mine[k//2][2]-1e-6 < lo and hi < mine[k//2][3]+1e-6:
+                            continue
+                        n = max(2, math.ceil(nq*((hi or self.belt(ss[0]))-lo)/self.belt(ss[0])))
+                        out.join(strip(h, way, lambda s: lo, lambda s: hi or self.belt(s), n, "paint", uv, 0, port))
+            for a, b in zip(stops[::2], stops[1::2]) if not self.tidy else ():
                 if b-a > 1e-6:
                     out.join(strip(h, [a]+[s for s in keep if a < s < b]+[b], lambda s: 0, self.belt, nq, "paint", uv, 0, port))
-            for a, b, q0, q1 in mine:
+            for a, b, q0, q1 in mine if not self.tidy else ():
                 mid = [a]+[s for s in keep if a < s < b]+[b]
                 out.join(strip(h, mid, lambda s: q1, self.belt, nq, "paint", uv, 0, port))
                 if q0 > 1e-6:
@@ -231,7 +242,7 @@ class Nose:
             n = len(qs)
             ship.inside.add(rows[0]+rows[1], [(i, i+1, n+i+1, n+i) for i in range(n-1)], "walnut", smooth=True)
             if floor is not None:                                 # the deck runs on to the tip under the glass
-                fl = [s for s in ss if s < h.s1-.02]
+                fl = [s for s in ss if s < h.s1-.02 and (not self.tidy or h.half_width(s, floor) > .05)]        # no further than there is ship round it
                 w = [max(.01, h.half_width(s, floor)-.02) if h.half_width(s, floor) else .01 for s in fl]
                 n = len(fl)
                 y = [s-h.o for s in fl]
@@ -242,8 +253,11 @@ class Nose:
         tr = float(h.half_width(e, tip[2]) or .1)
         d = r*2.4                                               # stands clear of the bars that end behind it
         out.join(P.lathe([(tr*1.3, -.05 if h.s1 > 30 else -.012), (tr*1.3, d*.2), (tr*.95, d*.6), (tr*.4, d*.95), (0, d)], BRASS, (28, 16, 8)[detail()]).turned("x", -90).at(*tip))
+        back = .05 if h.s1 < 30 else .1
+        while self.tidy and back < .5 and min(h.half_width(h.s1-back, tip[2]), tip[2]-h.point(h.s1-back, 0)[2]) < tr*2.6+.02:
+            back += .01                                         # as far forward as it goes without coming out through the skin
         if fine():
-            ship.inside.join(P.lathe([(tr*2.6, .0), (tr*2.4, .012), (tr*.8, .022), (0, .024)], BRASS, 24).turned("x", 90).at(tip[0], tip[1]-(.05 if h.s1 < 30 else .1), tip[2]))
+            ship.inside.join(P.lathe([(tr*2.6, .0), (tr*2.4, .012), (tr*.8, .022), (0, .024)], BRASS, 24).turned("x", 90).at(tip[0], tip[1]-back, tip[2]))
         if detail() < 2:
             n = 10 if fine() else 4
             q = (lambda v, p: 1-v if p else v)
@@ -265,7 +279,22 @@ class Nose:
                 for i in range(1, rails+1):
                     f = i/(rails+1)
                     way = [(s, self.belt(s)+(.5-self.belt(s))*f) for s in ss if s < lo-.02]
-                    out.join(P.tube([h.point(s, q(v, port), 0) for s, v in way if v < self.top(s)]+[tuple(end)], r*.9, BRASS, n))
+                    way = [(s, v) for s, v in way if v < self.top(s)]
+                    if self.tidy and way[0][0] > self.s0+1e-6:            # start it under the edge of the roof
+                        a, b = self.s0, way[0][0]
+                        for _ in range(30):
+                            mid = (a+b)/2
+                            a, b = (a, mid) if self.belt(mid)+(.5-self.belt(mid))*f < self.top(mid) else (mid, b)
+                        way.insert(0, (b, self.top(b))) if way[0][0]-b > .01 else None
+                    out.join(P.tube([h.point(s, q(v, port), 0) for s, v in way]+[tuple(end)], r*.9, BRASS, n))
+                if self.tidy:
+                    a, b = self.belt(self.s0), self.top(self.s0)
+                    out.join(P.tube([h.point(self.s0, q(v, port), .01) for v in np.linspace(a, b, 26 if fine() else 5)], r*2, BRASS, n))
+                    for v in (a, b) if fine() else ():
+                        out.join(P.lathe([(0, -r*2.6), (r*1.84, -r*1.84), (r*2.6, 0), (r*1.84, r*1.84), (0, r*2.6)], BRASS, 16).at(*h.point(self.s0, q(v, port), .01)))
+            for s in bars if self.tidy and fine() else ():
+                if self.belt(s) < .49 and self.top(s) > .4999:
+                    out.join(P.lathe([(r*.9, -r*2), (r*1.35, -r*1.8), (r*1.35, r*1.8), (r*.9, r*2)], BRASS, 16).turned("y", 90).at(*h.point(s, .5)))
 
 
 # ---------------------------------------------------------------- sails: wings and tails
@@ -509,13 +538,62 @@ def lettering(ship, hull, text, high, s, z, mat=INK, gap=" ", sides=(False, True
         ship.outside.join(parts.on_skin(g, hull, s, hull.q_at(s, z, port), port, out))
 
 
+def root_fillet(ship, hull, sail, hole, uv, sides=(1, -1)):
+    """Skin over the corner of a belly hole that would show above the wing. sail: the starboard wing. hole: its starboard hole."""
+    s0, s1, _, q1 = hole
+    low = np.array([sail.pt(0, c, -1)[0] for c in np.linspace(1, 0, 60)])
+    lo = lambda s: hull.q_at(s, float(np.interp(s-hull.o, low[:, 1], low[:, 2])))
+    hi = q1+.01/hull.perimeter(s0)
+    ss = [s for s in np.linspace(s0-.01, s1, 80) if lo(s) < hi]
+    for sg in sides if len(ss) > 1 and detail() < 2 else ():
+        ship.outside.join(strip(hull, ss, lo, lambda s: hi, 3, "paint", uv, .003, sg < 0))
+
+
+def clear(mesh, x0, x1, y0, y1, z):
+    """Take away whatever part of a mesh lies inside x0..x1, y0..y1 and below z."""
+    v = np.array(mesh.v)
+    lo, hi = np.array((x0, y0, -99)), np.array((x1, y1, z))
+    near = [bool((v[list(f[0])].max(0) > lo).all() and (v[list(f[0])].min(0) < hi).all()) for f in mesh.f]
+    far = [f for f, n in zip(mesh.f, near) if not n]
+    mesh.f = [f for f, n in zip(mesh.f, near) if n]
+    for mat in {f[1] for f in mesh.f}:
+        parts.cut(mesh, "gone", ((1, 0, 0), x0), ((-1, 0, 0), -x1), ((0, 1, 0), y0), ((0, -1, 0), -y1), ((0, 0, -1), -z), only=mat)
+    mesh.f = far+[f for f in mesh.f if f[1] != "gone" and len(set(f[0])) == len(f[0]) > 2]
+
+
+def wall_end(ship, x, y, z0, z1, wx, wy):
+    """Post on the bare end of a thin wall."""
+    ship.inside.join(box(wx, wy, z1-z0-.002, "walnut", .004, (x, y, (z0+z1)/2)))
+
+
+def hood_strip(ship, x, y, z, mat=IVORY):
+    """Joins the little hood to the top of a door button at (x, y, z) that looks to starboard."""
+    if fine():
+        ship.outside.join(box(.05, .22, .016, mat, .003, (x, y, z+.212)))
+
+
 # ---------------------------------------------------------------- holes in the belly: legs and lift engines
-def belly_hole(ship, hull, name, s0, s1, q0, q1, uv, group, depth=.4, turn=95, start=0., end=.35, outer=True, cap=True, thick=.035, belly=None):
-    """Bay with one skin-shaped door hinged along its outer edge (or the inner one). belly: height of the tile line."""
+def belly_hole(ship, hull, name, s0, s1, q0, q1, uv, group, depth=.4, turn=95, start=0., end=.35, outer=True, cap=True, thick=.035, belly=None, upright=False):
+    """Bay with one skin-shaped door hinged along its outer edge (or the inner one). belly: height of the tile line.
+    upright: the bay's outer wall stands straight up, for wheels too wide for walls that close in."""
     out = ship.outside
     mid = q0 < 1e-9 or q1 > 1-1e-9                                    # half of a bay under the keel line; `clamshell` lines the whole of it
-    if not mid:
-        out.join(hull.jamb(s0, s1, q0, q1, depth, DARK))
+    if upright:
+        cap = False
+        near, far = (q0, q1) if q0+q1 < 1 else (q1, q0)
+        ss, n = np.linspace(s0, s1, (9, 5, 3)[detail()]), (6, 3, 2)[detail()]
+        def top(s, t):
+            a, b = hull.point(s, near, -depth), hull.point(s, far)
+            return (a[0]+(b[0]-a[0])*t, a[1], a[2])
+        ring = [(s, 0) for s in ss]+[(s1, t) for t in np.linspace(0, 1, n+1)[1:]]+[(s, 1) for s in ss[-2::-1]]+[(s0, t) for t in np.linspace(1, 0, n+1)[1:-1]]
+        k, c = len(ring), len(ss)
+        v = [hull.point(s, near+(far-near)*t) for s, t in ring]+[top(s, t) for s, t in ring]
+        f = [(i, (i+1) % k, k+(i+1) % k, k+i) for i in range(k)]
+        m = Mesh().add(v, f if q0+q1 < 1 else [q[::-1] for q in f], DARK)
+        f = [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(c-1)]
+        out.join(m.add([top(s, t) for s in ss for t in (0, 1)], [q[::-1] for q in f] if q0+q1 < 1 else f, DARK))
+    elif not mid:
+        out.join(hull.jamb(s0, s1, q0, q1, depth, DARK, .12 if furnish.SOFT > 1 else .5))
     n = 2 if detail() else 4
     if cap and not mid:
         out.join(hull.skin(list(np.linspace(s0, s1, n+1)), list(np.linspace(q0, q1, 4)), DARK, None, (), -depth))
@@ -737,7 +815,7 @@ def airstair(ship, hull, name, s0, s1, z0, z1, room, uv, sections=1, width_in=.1
     Returns the hole to cut in the skin."""
     q0, q1 = hull.q_at((s0+s1)/2, z0), hull.q_at((s0+s1)/2, z1)
     hole = (s0, s1, q0, q1)
-    ship.outside.join(hull.jamb(*hole, inset, BRASS))
+    ship.outside.join(hull.jamb(*hole, inset, BRASS, .1))
     hinge, tip = np.array(hull.point((s0+s1)/2, q0)), np.array(hull.point((s0+s1)/2, q1))
     drop = hinge[2]-ship.data["ground"]
     leaf = np.linalg.norm(tip-hinge)
@@ -1144,6 +1222,9 @@ def blind(ship, hull, win, inset, drop=.30, side=1, mat=VELVET):
     for s, e in ((s0-.02, -1), (s1+.02, 1)):                         # turned ends on the roller
         a, b = np.array(at(s, z1, .045)), np.array(at(s+e*.05, z1, .045))
         ship.inside.join(lathe([(.020, -.004), (.026, 0), (.026, .008), (.012, .014), (.015, .026), (0, .034)], BRASS, 12).moved(P.between(a, b)))
+    for s, e in ((s0+.01, -1), (s1-.01, 1)):                          # and on the bar at its foot
+        a, b = np.array(at(s, z1-drop-.015, .055)), np.array(at(s+e*.05, z1-drop-.015, .055))
+        ship.inside.join(lathe([(.010, -.006), (.0125, -.004), (.0125, .005), (.007, .012), (0, .014)], BRASS, 10).moved(P.between(a, b)))
     for s in (s0-.01, s1+.01):
         ship.inside.join(rod(at(s, z1, 0), at(s, z1, .045), .010, BRASS, 8))
     k = 9
