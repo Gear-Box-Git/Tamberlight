@@ -11,7 +11,7 @@ import math
 import numpy as np
 
 from ..kit.borrow import Model, ship
-from ..kit.mesh import I3, SERIF, Mesh, rx, ry, rz, smooth_path
+from ..kit.mesh import I3, SERIF, Mesh, rx, ry, rz, smooth_path, text_width
 from ..kit.place import Kit
 from . import props as pp
 from ..kit.mesh import _rgb
@@ -571,12 +571,26 @@ def arrow(m, mat, size, at, rot, turn):
 
 
 def hanging(m, w, h, faces, cord):
-    """Black sign w by h hung by two rods `cord` long from y = 0. faces: what each side says, +Z first, as a list of (x, kind, value)."""
+    """Black sign h high and at least w wide, hung by two rods `cord` long from y = 0. faces: what each side says, +Z first,
+    as a list of (kind, value), with None between things that do not belong together. Each is as wide as its words need."""
     y = -cord - h / 2
+    wide = {"arrow": lambda v: h * 0.52, "badge": lambda v: h * 0.72}
+    rows = []
+    for face in faces:
+        x, row = 0.0, []
+        for k, one in enumerate(face):
+            if one is None:
+                x += h * 0.55
+                continue
+            size = wide.get(one[0], lambda v: text_width(v, h * 0.36))(one[1])
+            row.append((x + (size / 2 if one[0] in wide else 0), *one))
+            x += size + (h * 0.22 if k + 1 < len(face) else 0)
+        rows.append([(at - x / 2, *one) for at, *one in row])
+        w = max(w, x + h * 0.8)
     m.box("black", (w, h, 0.14), (0, y, 0), bevel=0.012)
     for s in (-1, 1):
         m.rod("steel_dark", (s * w * 0.42, 0, 0), (s * w * 0.42, -cord, 0), 0.01, seg=6)
-    for q, face in zip((I3, ry(180)), faces):
+    for q, face in zip((I3, ry(180)), rows):
         for x, kind, v in face:
             at = np.array([0, y, 0]) + q @ np.array([x, 0, 0.0725])
             if kind == "arrow":
@@ -585,7 +599,7 @@ def hanging(m, w, h, faces, cord):
                 m.box("sign_amber", (h * 0.72, h * 0.72, 0.004), at, q, bevel=0)
                 m.text("black", v, h * 0.44, at + [0, -h * 0.22, 0] + q @ np.array([0, 0, 0.0028]), q, 0.0)
             else:
-                m.text("sign_amber" if kind == "amber" else "sign_ink", v, h * 0.36, at - [0, h * 0.18, 0], q, 0.0, align="l" if kind == "left" else "c")
+                m.text("sign_amber" if kind == "amber" else "sign_ink", v, h * 0.36, at - [0, h * 0.18, 0], q, 0.0, align="l")
     return m
 
 
@@ -617,8 +631,9 @@ def cc_arrivals(m):
 
 # ---------------------------------------------------------------- the ship seller
 # What stands on the shelves, row by row from below: name, its model, its real length in metres and the model's
-FLEET = [[("Wren", "wren", 14, 0.65), ("Tern", "tern", 40, 1.15), ("Magpie", "magpie", 35, 1.0)],
-         [("Pick", "pick", 12, 0.6), ("Conger", "conger", 30, 0.95), ("Linnet", "linnet", 15, 0.65)]]
+# The ships that are for sale: six on the shelves, and the Relay on the plinth. (name, model, metres long, length of the model)
+FLEET = [[("Stray", "stray", 10, 0.55), ("Conger", "conger", 30, 1.0), ("Wren", "wren", 14, 0.65)],
+         [("Linnet", "linnet", 15, 0.7), ("Arc 44", "arc_44", 19, 0.8), ("Fry", "fry", 17, 0.75)]]
 
 
 def cc_fleet(m):
@@ -637,15 +652,15 @@ KIT.add("cc_fleet", cc_fleet(Mesh()), far=30, shadow=False)
 
 @piece(far=45)
 def cc_ship_plinth(m):
-    """A Tern, 1.5 m long, under a glass case on a plinth."""
+    """A Relay, 1.5 m long, under a glass case on a plinth."""
     m.box("white_panel", (1.9, 0.72, 1.15), (0, 0.4, 0), bevel=0.012)
     m.box("steel_dark", (1.8, 0.05, 1.05), (0, 0.025, 0), bevel=0)
     m.box("timber_pale", (1.94, 0.04, 1.19), (0, 0.78, 0), bevel=0.008)
     m.cyl("steel_clean", 0.012, 0.16, (0, 0.8, 0), seg=10)
-    m.merge(ship("tern", 1.5), (0, 0.94, 0), ry(90))
+    m.merge(ship("relay", 1.5), (0, 0.94, 0), ry(90))
     m.box("glass_hall", (1.8, 0.62, 1.05), (0, 1.11, 0), bevel=0, skip="-y")
-    m.text("black", "Tern", 0.12, (-0.86, 0.56, 0.5765), depth=0.0, align="l")
-    m.text("steel_dark", "Forty metres. Room for a crew and what they carry.", 0.045, (-0.86, 0.47, 0.5765), depth=0.0, align="l")
+    m.text("black", "Relay", 0.12, (-0.86, 0.56, 0.5765), depth=0.0, align="l")
+    m.text("steel_dark", "Thirty metres. Built to get there first.", 0.045, (-0.86, 0.47, 0.5765), depth=0.0, align="l")
     m.collide((1.94, 1.42, 1.19), (0, 0.71, 0))
 
 

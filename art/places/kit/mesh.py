@@ -62,6 +62,11 @@ def half_size(size, at):
     return np.asarray(size, float) / 2
 
 
+def text_width(s, size, font=SANS, track=0.0):
+    """How wide Mesh.text() writes `s`, in metres."""
+    return _layout(s, font, track)[1] * size / _font(font)[2]
+
+
 class Mesh:
     def __init__(self):
         self.parts = {}  # material -> list of (pos, nrm, uv, col, idx)

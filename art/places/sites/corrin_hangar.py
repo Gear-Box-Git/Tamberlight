@@ -26,6 +26,7 @@ DOOR_W, DOOR_H = 16.5, 12.0  # a Tern is 23 wide and, gear down, 9.6 tall
 FX0, FX1, FZ0, FZ1, FH = 22.95, 30.6, 13.3, 27.3, 2.95   # the flat
 LX0, LX1, LZ0, LZ1 = 22.95, 28.9, 0.3, 6.2               # lift shaft
 GY = 4.0                                                  # gallery height
+GALLERY = 20.1, 22.5, -9.0, 6.6                            # its deck: x from and to, z from and to
 WAYS_OUT = [((-DOOR_W - 0.8, -0.05, -34.9), (DOOR_W + 0.8, DOOR_H + 0.8, -32.9))]  # the main door's glass leaves pass one another: you may see out past them
 
 
@@ -95,6 +96,8 @@ def shell(p, g):
         n = "hg_panel_vent" if u < 0.16 and j == 2 else "hg_panel_service" if u < 0.2 and j == 1 else "hg_panel"
         if j == 0:
             n = "hg_panel_low"
+        if n == "hg_panel_service" and not (c[0] == X and GALLERY[2] + 0.3 < c[2] - 1.05 and c[2] - 0.15 < GALLERY[3] - 0.3):
+            n = "hg_panel_vent"  # a cabinet is only where someone on the gallery can open it, clear of the rails
         if j == 3 and high:
             n = "hg_window" if (i % 6) not in (0, 5) else "hg_window_dark"
         t = 0.62 if g.random() < 0.14 else 0.86 + 0.14 * g.random()
@@ -452,7 +455,7 @@ def hull(p, g):
 def gallery(p):
     """Gallery at 4 m along the +X wall: from the lift to a stair near the middle."""
     m = Mesh()
-    x0, x1, z0, z1 = 20.1, 22.5, -9.0, 6.6
+    x0, x1, z0, z1 = GALLERY
     m.slab("steel_dark", x0, x1, GY - 0.12, GY - 0.03, z0, z1, bevel=0)
     m.slab("grating", x0, x1, GY - 0.02, GY, z0, z1, bevel=0)
     m.slab("yellow", x0 - 0.06, x0, GY - 0.3, GY + 0.1, z0, z1, bevel=0.01)

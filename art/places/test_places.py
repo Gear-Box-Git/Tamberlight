@@ -5,6 +5,7 @@ import json
 import math
 import os
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -101,6 +102,32 @@ class Places(unittest.TestCase):
         for at in stands:
             with self.subTest(at=list(at)):
                 self.assertTrue(any(abs(y - 3) < 0.1 and abs(x * CELL - at[0]) < 1 and abs(z * CELL - at[2]) < 1 for (x, z), y in stood))
+
+    def test_no_rail_crosses_a_power_cabinet(self):
+        """The one at the head of the gallery's stair had the handrail's end across its door."""
+        from .sites import corrin_hangar as h
+        doors = [at[2] + np.array([-1.0, -0.2]) for (_, piece, _), items in h.build().inst.items() if piece == "hg_panel_service" for _, at, _ in items]
+        self.assertGreater(len(doors), 0)
+        for a, b in doors:
+            self.assertTrue(h.GALLERY[2] + 0.2 < a and b < h.GALLERY[3] - 0.2, (a, b))
+
+    def test_hanging_signs_keep_their_words_apart(self):
+        """Corrin's hall had one that read "CustomsLifts"."""
+        from .kits import concourse
+        row, text = [], Mesh.text
+
+        def note(m, mat, s, size, at=(0, 0, 0), *a, **k):
+            before = {n: len(q) for n, q in m.parts.items()}
+            text(m, mat, s, size, at, *a, **k)
+            x = np.concatenate([one[0][:, 0] for n, q in m.parts.items() for one in q[before.get(n, 0):]])
+            row.append((x.min(), x.max()))
+        m = Mesh()
+        with mock.patch.object(Mesh, "text", note):
+            concourse.hanging(m, 1.0, 0.62, ([("words", "Customs"), None, ("words", "Lifts"), ("badge", "L"), ("words", "The Long Table")], []), 1.0)
+        for (_, end), (start, _) in zip(row, row[1:]):
+            self.assertGreater(start - end, 0.1)
+        half = max(np.abs(one[0][:, 0]).max() for one in m.parts["black"])
+        self.assertLess(max(abs(row[0][0]), row[-1][1]), half - 0.1)
 
     def test_the_fault_finder_finds_faults(self):
         """A floating shelf, a prop off the wall, one through another and a loose part must all be reported."""

@@ -447,12 +447,13 @@ def long_table(p):
 def signs(p):
     """Black signs over the way through. Names of places are straight on; the lifts and the table are at the side of the shops."""
     top = 9.4
-    from_plus = [(-2.55, "arrow", 0), (-2.2, "left", "Docks A to F"), (0.02, "badge", "C"), (0.42, "left", "Customs"), (1.42, "left", "Lifts"), (2.5, "arrow", -90)]
-    from_minus = [(-2.5, "arrow", 90), (-2.15, "left", "Lifts"), (-0.9, "badge", "L"), (-0.5, "left", "The Long Table"), (2.0, "arrow", 0)]
+    docks, customs, lifts = [("arrow", 0), ("words", "Docks A to F"), None], [("badge", "C"), ("words", "Customs")], ("words", "Lifts")
+    from_plus = [*docks, *customs, None, lifts, ("arrow", -90)]
+    from_minus = [("arrow", 90), lifts, None, ("badge", "L"), ("words", "The Long Table"), None, ("arrow", 0)]
     for k, s in enumerate((20.0, -16.0)):
         m = Mesh()
-        a = from_plus if k == 0 else [(-1.9, "arrow", 0), (-1.5, "left", "Docks A to F"), (0.75, "badge", "C"), (1.15, "left", "Customs")]
-        b = [(-1.9, "arrow", 0), (-1.5, "left", "Ring road"), (0.45, "amber", "Way out")] if k == 0 else from_minus
+        a = from_plus if k == 0 else [*docks, *customs]
+        b = [("arrow", 0), ("words", "Ring road"), None, ("amber", "Way out")] if k == 0 else from_minus
         cc.hanging(m, 5.6, 0.62, (a, b), 4.7)
         q = Mesh()
         add(q, m, s, 1.2, top - 0.02)

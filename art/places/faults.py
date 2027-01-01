@@ -22,7 +22,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from .check import CELL, walk
+from .check import CELL, OPENS, walk
 from .kit.materials import MATERIALS
 from .kit.mesh import Mesh, ry
 
@@ -421,7 +421,7 @@ def hidden(place, s, eye=0.9, enough=0.97):
     out = []
     for (_, piece, group), items in place.inst.items():
         words = [q for mat, q in place._find(piece)[1].parts.items() if mat in ("screen_ink", "screen_mark")]
-        if group or not words or not piece.startswith(PROPS):
+        if group or not words or not (piece.startswith(PROPS) or piece in OPENS):
             continue
         t = np.concatenate([p[i] for q in words for p, _, _, _, i in q])
         n = np.concatenate([nn[i].mean(1) for q in words for _, nn, _, _, i in q])
