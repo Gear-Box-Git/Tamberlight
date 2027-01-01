@@ -90,6 +90,8 @@ pub struct Loading {
     /// 1 with that hand at the belt, for the next rounds.
     pub belt: f32,
     pub grasp: Grasp,
+    /// How much they look down at what their hands do. 0 when drawn from their own eyes, which stay free.
+    pub look: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

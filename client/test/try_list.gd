@@ -73,6 +73,9 @@ const ALL: Array[Dictionary] = [
 	{"title": "Guns and armour", "about": "At the gunsmith in Vantry with 50,000 credits.", "needs": "fight",
 		"asks": [["mend"], ["money", 50000], ["foot", "vantry/term_gunsmith"]],
 		"then": "Every gun can be tried on the range from the counter before you buy it. Then see to the suits next door. What you cannot carry is kept in the gun locker of your hangar."},
+	{"title": "The firing range", "about": "Four lanes by the gunsmith in Vantry, with every gun to try for nothing.", "needs": "fight",
+		"asks": [["mend"], ["foot", "firing_range/arrive_1"]],
+		"then": "Walk up to a lane and press F to choose a gun. F there again sends the target out to 100 metres and changes guns. Your shots are counted on the screen beside you."},
 	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
 		"then": "Esc, Friends and party, Mentors, then ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
@@ -113,6 +116,12 @@ const ALL: Array[Dictionary] = [
 		"asks": [["mend"], ["ship", "harrow_breakers"], ["story", "slow_lorry", "last"]],
 		"then": "Find Abel, then answer."},
 ]
+
+
+## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
+static func context_after(asks: Array) -> String:
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "ship", "model"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.

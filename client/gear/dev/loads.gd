@@ -2,7 +2,7 @@
 ## godot --path client -s res://gear/dev/loads.gd -- OUT_DIR [--full] [--times=8] gun gun ...
 extends SceneTree
 
-const CELL := Vector2i(420, 300)
+const CELL := Vector2i(480, 340)
 const HZ := 60.0
 
 
@@ -62,7 +62,7 @@ func _gun(id: String, spec: Dictionary, out: String, camera: Camera3D, times: in
 			rig.set_gun(gun.to_local(left.global_position), eye, 1.0, 0.0)
 			var l := gun.loading
 			l.step(1.0 / HZ, rig.left_mount())
-			rig.set_loading(l.turn, l.shift, l.hand, l.fingers, l.palm, l.away, l.belt, l.grasp)
+			rig.set_loading(l.turn, l.shift, l.hand, l.fingers, l.palm, l.away, l.belt, l.grasp, l.look)
 			rig.advance(1.0 / HZ)
 		for i in 60:
 			tick.call()

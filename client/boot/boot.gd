@@ -87,6 +87,7 @@ func _ready() -> void:
 	hands = Hands.new(entities)
 	guns = Fight.new(ui, entities, camera)
 	add_child(guns)
+	guns.lane.land = world.get_node("Ground")
 	hands.more.append(guns.things)
 	tools.guns = guns
 	add_child(Levers.new(ui, tools, guns))
@@ -258,6 +259,7 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		camera.rig = body
 		ui.controls.floating = me["person"]["stance"] == "Float"
 		camera.third_person = outside
+		camera.down = guns.on and guns.is_down()
 		_reading = move_toward(_reading, float(ui.slate != null and ui.slate.raised()), dt / 0.35)
 		# From behind a gun it is a dark board across a quarter of the picture, so it is only there to be read.
 		var slate: UiWristSlate = entities.slate_of(me["id"])
@@ -297,12 +299,16 @@ func _use_hands(me: Dictionary) -> void:
 		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
-	if guns.on and guns.is_down():
+	ui.hud.helpless = guns.on and guns.is_down()
+	if ui.hud.helpless:
+		ui.state.take({"markers": []}) # one from before would lie over what is said about being down
 		return
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
 		# "markers" has the way of a story too, "leads" only that of a job.
-		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])))})
+		# Nobody at a lane of the range is on their way anywhere, and a marker there lies over the target or its screen.
+		var ways: Array = [] if guns.lane.lane >= 0 else Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])))
+		ui.state.take({"markers": ways})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
 		ui.state.notice.emit("Wait until the connection is back.", "attention")

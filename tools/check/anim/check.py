@@ -187,7 +187,9 @@ class Checker:
             if not isinstance(p, dict) or set(p) != {"front", "back"} or not {p["front"], p["back"]} <= self.index.keys():
                 self.fault("SIDECAR", None, None, f"'forward' needs a front and a back node from the model, not {json.dumps(p)}")
                 continue
-            if sidecar.BACK & set(words(p["front"])) or sidecar.FRONT & set(words(p["back"])):
+            # A door is named after the room it leads to, so its name says nothing about where it is.
+            front_says, back_says = (set() if "door" in words(p[end]) else set(words(p[end])) for end in ("front", "back"))
+            if sidecar.BACK & front_says or sidecar.FRONT & back_says:
                 self.fault("ANI-003", None, None, f"'{p['front']}' is given as front and '{p['back']}' as back, "
                            "but their names say otherwise")
             a, b = self.index[p["front"]], self.index[p["back"]]

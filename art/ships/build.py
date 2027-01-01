@@ -22,6 +22,7 @@ def main():
     a.add_argument("--lods", default="0,1,2")
     a.add_argument("--out", default=None)
     a.add_argument("--no-check", action="store_true")
+    a.add_argument("--no-solids", action="store_true", help="leave out the shapes made from the model, which take minutes on a big ship")
     o = a.parse_args()
     if o.quick:
         os.environ["SHIPKIT_QUICK"] = "1"
@@ -32,7 +33,7 @@ def main():
         t = time.time()
         set_lod(lod)
         print(f"lod {lod}:", mod.build().export(out), f"{time.time()-t:.0f}s", flush=True)
-    if o.lods == "0,1,2":
+    if o.lods == "0,1,2" and not o.no_solids:
         import solids
         print("solids:", solids.fill(out), flush=True)
     if not o.no_check:

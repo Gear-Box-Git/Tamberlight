@@ -18,6 +18,7 @@ class Things:
 	var players := {}
 	var locks := {}
 	var unseen := {}
+	var prizes := {}
 
 
 func _initialize() -> void:
@@ -101,6 +102,18 @@ func _run() -> void:
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
 	expect(offer(hands, me, 2, ground, button), [])
 
+	# A pirate's door that is locked, half cut, and cut through.
+	all.prizes[2] = {"locked": true}
+	expect(offer(hands, me, -1, ground, button), ["Locked. Cut through the door"])
+	all.locks["2/cut_door_side"] = [0.4, Time.get_ticks_msec() / 1000.0]
+	expect(offer(hands, me, -1, ground, button), ["Cutting. Stay by the door, 40%"])
+	all.locks["2/cut_door_side"] = [0.4, -10.0]
+	expect(offer(hands, me, -1, ground, button), ["Go on cutting, 40% through"])
+	all.locks["2/cut_door_side"] = [1.0, -10.0]
+	expect(offer(hands, me, -1, ground, button), [])
+	all.locks.erase("2/cut_door_side")
+	all.prizes.erase(2)
+
 	# The cargo door from its own button under the wing, and from the foot of its ramp, which is too far from the button.
 	var cargo: Vector3 = tern.global_transform * Vector3(tern.data.door("door_cargo")["buttons"][0])
 	expect(offer(hands, me, -1, cargo - Vector3(1.4, 0, 0), cargo), ["Open the door"])
@@ -109,16 +122,22 @@ func _run() -> void:
 		if e["name"] == "cargo_ramp":
 			var foot: Vector3 = tern.global_transform * e["pos"]
 			expect(offer(hands, me, -1, foot - Vector3(1, 0, 0), foot), ["Open the door"])
-	# A ship without one opens from the foot of its steps.
+	# The Wren's is beside her steps. A ship without a button opens from the foot of them.
 	var wren := ShipModel.create("wren")
 	wren.position = Vector3(2000, 50, 0)
 	all.add_child(wren)
 	all.ships[4] = wren
 	await process_frame
+	var wren_door: Dictionary = wren.data.door("door_entry")
+	var wren_button: Vector3 = wren.global_transform * Vector3(wren_door["buttons"][0])
+	expect(offer(hands, me, -1, Vector3(wren_button.x + 1.2, wren.position.y + wren.data.ground, wren_button.z), wren_button), ["Open the door"])
+	var had: Array = wren_door["buttons"]
+	wren_door["buttons"] = []
 	var foot: Vector3 = wren.global_transform * wren.data.raw["entries"][0]["pos"]
 	expect(offer(hands, me, -1, foot + Vector3(0.5, 0, 0), foot), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 4, "point": "door_entry"})
 	expect(offer(hands, me, 4, foot + Vector3(0.5, 0, 0), foot), [])
+	wren_door["buttons"] = had
 
 	# In space the door waits for the air, and says so. The hold is only emptied when asked twice.
 	var now := Time.get_ticks_msec() / 1000.0
@@ -443,8 +462,9 @@ func _run() -> void:
 	await _freeze_line()
 	await _speed_test()
 
+	_lying_view()
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 86 else 0)
+	quit(1 if failed > 0 or checks < 89 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.
@@ -564,3 +584,30 @@ class Guns:
 
 	func is_down() -> bool:
 		return false
+
+
+## Someone knocked down sees the room, and not the inside of their own collar.
+func _lying_view() -> void:
+	var rig := PersonRig.new()
+	rig.auto_update = false
+	rig.always_animate = true
+	root.add_child(rig)
+	rig.set_look("res://assets/character/body_m.glb", "", false)
+	rig.set_motion(Vector3(0, 0, -500), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
+	var camera := PersonCamera.new()
+	root.add_child(camera)
+	camera.rig = rig
+	var go := func() -> float:
+		for i in 240:
+			rig.advance(1.0 / 60.0)
+			camera.follow(1.0 / 60.0)
+		return camera.global_position.y - rig.eye_transform().origin.y
+	expect(absf(go.call()) < 0.05, true)
+	camera.down = true
+	rig.set_down(1)
+	expect(go.call() > 0.6, true)
+	camera.down = false
+	rig.set_down(0)
+	expect(absf(go.call()) < 0.05, true)
+	rig.queue_free()
+	camera.queue_free()
