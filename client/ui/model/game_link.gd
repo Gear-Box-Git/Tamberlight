@@ -22,7 +22,7 @@ const NOT_A_MOON := 50000.0
 const SITES := [7]
 
 ## The numbers of data/world/system.ron.
-const BODIES := {1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
+const BODIES := {0: "a place in open space", 1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
 
 ## Steps done on foot, and the speed of a ship that is not going anywhere.
 const ON_FOOT := ["Load", "Deliver", "Shop", "Seam", "Enter"]
@@ -53,6 +53,7 @@ var _knocked := {} ## crates damaged in the last second: id to what is left
 var _knocked_for := 0.0
 var _lines: Array = [] # what people in a story still have to say, one after another
 var _line_left := 0.0 # seconds until the next of them
+var _held := -1 ## the ship our damper had hold of last
 var _courses := {} ## courses asked for and not answered yet: request number to how
 var _spent_on := ["", 0] ## what we asked for last that costs money, and when, in ms
 var _job_done := ["", 0] ## the job that ended last, and when
@@ -246,6 +247,8 @@ func translate(d: Dictionary) -> Dictionary:
 			out["route"] = str(d["destination"].get("at", ""))
 	if not d.get("wick") is Dictionary:
 		out["wick"] = {} # this ship has no such drive
+	if not d.get("damper") is Dictionary:
+		out["damper"] = {}
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
 	if not d.has("context") and not d.has("pose"):
 		out["context"] = "menu" # connected, but our body has not arrived yet
@@ -407,6 +410,14 @@ func set_course(place: String, how: String) -> bool:
 	if seq is int and seq >= 0:
 		_courses[seq] = how
 	return true
+
+
+## Turns the damper of the ship we fly on or off. A refusal comes back as a notice.
+func set_damper(on: bool) -> void:
+	if game != null and game.has_method("set_damper"):
+		var seq := int(game.call("set_damper", on))
+		if seq >= 0:
+			_why[seq] = UiWords.DAMPER
 
 
 ## Marks a place without a course to it, for when none can be plotted yet.
@@ -582,6 +593,13 @@ func on_event(e: Variant) -> void:
 			var news: Array = UiWords.SUIT.get(variant(b.get("news", b.get("value")))[0], [])
 			if not news.is_empty():
 				state.notice.emit(news[0], news[1])
+		"Wick":
+			if int(b["ship"]) == _held and UiWords.DAMPED.has(b["news"]):
+				state.notice.emit(UiWords.DAMPED[b["news"]][0], UiWords.DAMPED[b["news"]][1])
+				_held = -1
+		"Damping":
+			if b["on"] != null:
+				_held = int(b["on"]) # kept when our nose slips off her: her news is ours still
 		"EmberRead":
 			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":

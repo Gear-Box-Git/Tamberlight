@@ -17,5 +17,9 @@
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_rail#0/orange", "at": [5.47, 1.97, 1.6], "thick": 0.044, "long": 4.0, "points": [-0.0, -0.0, 1.0], "free": 3.0, "times": 2},
 {"check": "ends", "what": "pipe ends in the air", "part": "ob_wall_service#0/orange", "at": [-5.8, 0.47, -2.4], "thick": 0.07, "long": 4.0, "points": [0.0, 0.0, 1.0], "free": 3.0},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_service#0/steel_dark", "at": [-5.8, 0.58, -2.4], "thick": 0.05, "long": 4.0, "points": [0.0, -0.0, 1.0], "free": 3.0},
-{"check": "ends", "what": "pipe ends in the air", "part": "ob_wall_service#0/steel", "at": [-5.8, 0.32, -2.4], "thick": 0.1, "long": 4.0, "points": [0.0, -0.0, 1.0], "free": 3.0}
+{"check": "ends", "what": "pipe ends in the air", "part": "ob_wall_service#0/steel", "at": [-5.8, 0.32, -2.4], "thick": 0.1, "long": 4.0, "points": [0.0, -0.0, 1.0], "free": 3.0},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "ob_wall#2/white_panel", "other": "own:tower/wall_panel", "at": [-1.9, 2.6, 1.11], "area": 0.124, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "ob_wall_door#1/steel_satin", "other": "own:tower/wall_panel_dark", "at": [-6.29, 35.99, -0.63], "area": 0.063, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:shaft/orange", "other": "own:shaft/wall_panel_dark", "at": [0.71, 0.66, 2.21], "area": 0.049},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "ob_wall_service#0/steel_satin", "other": "ob_wall_service#0/white_panel", "at": [-6.0, 0.33, -6.26], "area": 0.015}
 ]

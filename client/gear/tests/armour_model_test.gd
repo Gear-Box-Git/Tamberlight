@@ -29,6 +29,7 @@ func _initialize() -> void:
 		_neck(body)
 		_ankles(body)
 	await _hoses()
+	_collars()
 	print("armour: %d pieces, %d wrong" % [count, _wrong])
 	quit(1 if _wrong or count != 96 else 0)
 
@@ -115,6 +116,31 @@ func _bend(person: Skeleton3D, bones: Dictionary) -> void:
 	await process_frame
 	var after := person.get_bone_global_pose(shin).affine_inverse() * plate.global_transform.origin
 	_check(before.distance_to(after) < 0.001 and was.distance_to(_box(plate).get_center()) > 0.05, "the shin plate did not follow the knee")
+
+
+## Inside a collar, under the helmet, lies nothing that is bare metal: flat metal there glares white in the sun.
+func _collars() -> void:
+	for maker: String in ["harrow", "ostrell", "dray"]:
+		for weight: String in ["light", "medium", "heavy"]:
+			var name := "%s_%s_helmet" % [maker, weight]
+			var whole := (load("res://assets/gear/armour/%s.glb" % name) as PackedScene).instantiate() as Node3D
+			root.add_child(whole)
+			var top := -INF
+			var what := ""
+			for mesh: MeshInstance3D in whole.find_children("*", "MeshInstance3D", true, false):
+				if not ("chest" in mesh.name or "chest" in mesh.get_parent().name):
+					continue
+				for s in mesh.mesh.get_surface_count():
+					var faces := mesh.mesh.surface_get_arrays(s)
+					var at: PackedVector3Array = faces[Mesh.ARRAY_VERTEX]
+					var order: PackedInt32Array = faces[Mesh.ARRAY_INDEX]
+					for i in range(0, order.size(), 3):
+						var hit: Variant = Geometry3D.ray_intersects_triangle(mesh.global_transform.affine_inverse() * Vector3(0.05, 3, 0.02), Vector3.DOWN, at[order[i]], at[order[i + 1]], at[order[i + 2]])
+						if hit != null and (hit as Vector3).y > top:
+							top = (hit as Vector3).y
+							what = mesh.mesh.surface_get_material(s).resource_name
+			_check(what == "rubber", "%s: the collar is filled with '%s', not rubber" % [name, what])
+			whole.free()
 
 
 ## Harrow's hoses keep still at rest, swing when the wearer jumps, settle again, and make way for a raised arm.

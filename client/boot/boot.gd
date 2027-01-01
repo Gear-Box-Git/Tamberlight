@@ -95,6 +95,7 @@ func _ready() -> void:
 	hands = Hands.new(entities)
 	guns = Fight.new(ui, entities, camera)
 	add_child(guns)
+	guns.lane.land = world.get_node("Ground")
 	hands.more.append(guns.things)
 	tools.guns = guns
 	add_child(Levers.new(ui, tools, guns))
@@ -271,7 +272,12 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		camera.rig = body
 		ui.controls.floating = me["person"]["stance"] == "Float"
 		camera.third_person = outside
+		camera.down = guns.on and guns.is_down()
 		_reading = move_toward(_reading, float(ui.slate != null and ui.slate.raised()), dt / 0.35)
+		# From behind a gun it is a dark board across a quarter of the picture, so it is only there to be read.
+		var slate: UiWristSlate = entities.slate_of(me["id"])
+		if slate != null:
+			slate.visible = outside or _reading > 0.0 or not (guns.on and guns.in_hand() >= 0)
 		camera.around = ui.controls.around + READING * smoothstep(0.0, 1.0, _reading)
 		camera.zoom = ui.controls.zoom
 		camera.follow(dt)
@@ -306,12 +312,18 @@ func _use_hands(me: Dictionary) -> void:
 		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
-	if guns.on and guns.is_down():
+	ui.hud.helpless = guns.on and guns.is_down()
+	if ui.hud.helpless:
+		_lead_nowhere(feet) # a marker from before would lie over what is said about being down
 		return
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
 		# "markers" has the way of a story too, "leads" only that of a job.
-		_lead(me, ship, feet)
+		# Nobody at a lane of the range is on their way anywhere, and a marker there lies over the target or its screen.
+		if guns.lane.lane >= 0:
+			_lead_nowhere(feet)
+		else:
+			_lead(me, ship, feet)
 	else:
 		trail.show_way([], feet, Vector3.UP)
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
@@ -326,6 +338,11 @@ func _use_hands(me: Dictionary) -> void:
 	elif not act.is_empty():
 		guns.sent(act)
 		ui.link.request(act, hands.use.get("why", {}) if act == hands.use.get("action") else {})
+
+
+func _lead_nowhere(feet: Vector3) -> void:
+	ui.state.take({"markers": []})
+	trail.show_way([], feet, Vector3.UP)
 
 
 ## Marks where to go next, by the way that leads there: round corners, through doors and up ramps.
