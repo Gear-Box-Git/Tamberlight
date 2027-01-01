@@ -399,7 +399,8 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
     let push = thrust(state, spec) / mass;
     let level_nose = nose.reject_from_normalized(b.up).normalize_or(b.towards);
     let asked = level_nose * want + b.up * climb;
-    let safe = env.around.keep_clear(asked, pad.pos - state.pose.pos, b.up, push.x.min(push.z) * 0.5);
+    // The same hard braking as along the line, if the thrusters are up to it.
+    let safe = env.around.keep_clear(asked, pad.pos - state.pose.pos, b.up, push.z.min(4.5));
     let (want, climb) = (safe.dot(level_nose), safe.dot(b.up).max(least.min(60.0)));
     if safe != asked {
         let right = level_nose.cross(b.up);
@@ -602,7 +603,7 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let gap = gate - height;
     // Only ships that can brake on their nose thrusters and pull up smartly.
     let nimble = push.z / state.mass(spec) - env.gravity.length() > 2.5 && spec.limits.turn_rate.x > 0.4;
-    let clear = !env.around.below(off, b.up);
+    let clear = !env.around.below(off - b.up * (height - DIVE_ABOVE * 0.25), vel);
     if clear && spec.wing.is_some() && nimble && !jammed && b.range < -gap * 0.3 && (-gap > DIVE_ABOVE || -gap > DIVE_ABOVE * 0.4 && -vel.dot(b.up) > LEVEL_OUT * 1.1) {
         dive(state, env, spec, pad, b, -gap, want, out);
         return;

@@ -60,10 +60,16 @@ const ROOM_WAITING: f64 = 30.0;
 const SLIP: f64 = 12.0;
 const BACK: f64 = 4.0;
 
+/// Nearer than this, metres, nobody drops fast towards another.
+const SHORT_DROP: f64 = 2_000.0;
+
 /// Seconds ahead in which a ship on its wings minds another.
 const SOON: f64 = 25.0;
 /// Room to leave between two that cannot stop, metres.
 const PASS: f64 = 120.0;
+/// Two whose speeds differ by less than this, m/s, fly together, and keep this far apart, metres.
+const TOGETHER: f64 = 40.0;
+const APART: f64 = 80.0;
 /// Climb, m/s, that the land ahead may ask for before the ship slows down for it instead.
 const EASY_CLIMB: f64 = 35.0;
 
@@ -71,6 +77,25 @@ impl Near {
     /// Whether the place the ship is going, seen from the ship, is taken by this.
     fn on(&self, to: DVec3) -> bool {
         self.at.distance(to) < self.size.max(25.0)
+    }
+
+    /// Whether a ship that goes this fast, no further aside than over `to`, passes it with room to
+    /// spare. What stands beside the pad is no reason to stop over it.
+    fn missed_by(&self, speed: DVec3, to: DVec3, up: DVec3) -> bool {
+        // One that moves may still turn.
+        let reach = self.size + if self.still { ROOM_STILL * 0.5 } else { ROOM + self.at.length() * 0.01 };
+        let near = |from: DVec3, speed: DVec3, most: f64| {
+            let when = (self.at - from).dot(speed) / speed.length_squared().max(1e-9);
+            self.at.distance(from + speed * when.clamp(0.0, most))
+        };
+        if !self.still {
+            return near(DVec3::ZERO, speed - self.vel, f64::INFINITY) > reach;
+        }
+        let speed = speed - self.vel;
+        let (aside, flat) = (to.reject_from_normalized(up), speed.reject_from_normalized(up));
+        let over = if flat.dot(aside) > 0.0 { aside.length_squared() / flat.dot(aside) } else { f64::INFINITY };
+        let first = near(DVec3::ZERO, speed, over);
+        first > reach && (over.is_infinite() || near(speed * over, speed - flat, f64::INFINITY) > reach)
     }
 }
 
@@ -83,6 +108,9 @@ impl Around {
         for _ in 0..3 {
             for n in self.near.iter().flatten() {
                 let taken = n.on(to);
+                if !taken && n.missed_by(out, to, up) {
+                    continue;
+                }
                 let spare = n.gap - if taken { ROOM_WAITING } else if n.still { ROOM_STILL } else { ROOM };
                 // Half of the brakes: the other one may be speeding up.
                 let most = if spare > 0.0 { (brake * spare).sqrt().min(spare * 0.35) } else { (spare * 0.35).max(-BACK) };
@@ -105,17 +133,36 @@ impl Around {
         out
     }
 
-    /// Whether anything is under the ship for a fast drop on to `to` to hit.
-    pub fn below(&self, to: DVec3, up: DVec3) -> bool {
-        self.near.iter().flatten().any(|n| n.at.dot(up) < 0.0 && n.at.reject_from_normalized(up).distance(to.reject_from_normalized(up)) < n.size + 100.0)
+    /// Whether anything is under the ship for a fast drop to hit: straight to `to`, which is where the
+    /// drop ends, well above those that stand on the ground. One far below has time to land first.
+    pub fn below(&self, to: DVec3, vel: DVec3) -> bool {
+        self.near.iter().flatten().any(|n| {
+            let part = (n.at.dot(to) / to.length_squared().max(1.0)).clamp(0.0, 1.0);
+            let far = n.at.length();
+            let closing = (vel - n.vel).dot(n.at) / far.max(1.0);
+            far < SHORT_DROP + closing.max(0.0) * 10.0 && n.at.distance(to * part) < n.size + ROOM_WAITING
+        })
     }
 
     /// For a ship on its wings, which cannot stop: how much steeper to climb, as an angle, and how far
     /// to bank, positive left, to pass what it is about to meet.
     pub fn dodge(&self, vel: DVec3, up: DVec3) -> (f64, f64) {
         let mut out = (0.0, 0.0);
+        let right = vel.cross(up).normalize_or_zero();
         for n in self.near.iter().flatten() {
             let speed = n.vel - vel;
+            if speed.length() < TOGETHER {
+                // Two that fly the same way drift together too slowly to see it coming: keep a distance.
+                let much = (1.0 - n.gap / APART).clamp(0.0, 1.0);
+                let (beside, over) = (n.at.dot(right), -n.at.dot(up));
+                if beside.abs() > over.abs().max(10.0) {
+                    out.1 += much * 0.5 * beside.signum();
+                } else {
+                    // The one behind goes over.
+                    out.0 += much * if over > 1.0 || over > -1.0 && n.at.dot(vel) > 0.0 { 0.25 } else { -0.12 };
+                }
+                continue;
+            }
             let when = -n.at.dot(speed) / speed.length_squared().max(1.0);
             if !(0.0..SOON).contains(&when) {
                 continue;
