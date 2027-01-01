@@ -200,8 +200,8 @@ def head_weight(names, shape):
     return w
 
 
-def short_hair(sc, names, count=1900, k=4, wide=1.0):
-    """A plain working haircut: short back and sides, longer and swept across on top."""
+def short_hair(sc, names, count=1900, k=4, wide=1.0, trim=1.0):
+    """A plain working haircut: short back and sides, longer and swept across on top. `trim`: how much of it is left."""
     rng = sc.rng
     az, el = sc.angles(sc.at)
     top_all = smooth(el, 18, 46)
@@ -213,7 +213,7 @@ def short_hair(sc, names, count=1900, k=4, wide=1.0):
     low = smooth(-el, 5, 35)
     size *= 1 - 0.40 * low
     size *= (0.45 + 0.55 * smooth(d, 0.0, 0.016)) * (1 - top) + top * (0.72 + 0.28 * smooth(d, 0.0, 0.02))
-    size *= rng.uniform(0.78, 1.18, len(i))
+    size *= rng.uniform(0.78, 1.18, len(i)) * trim
     lift = np.radians(6 + 25 * top + rng.normal(0, 4, len(i)))
     temple = smooth(-np.abs(az - 52), -28, -10) * smooth(-el, -40, -22)
     lift *= 1 - 0.6 * temple
@@ -226,7 +226,7 @@ def short_hair(sc, names, count=1900, k=4, wide=1.0):
     h0 = np.zeros(len(i))
     path, nor = [p - n * 0.0008], [n]
     way = unit(flow * np.cos(lift)[:, None] + n * np.sin(lift)[:, None])
-    layer = rng.uniform(0.0008, 0.0022 + 0.007 * top)
+    layer = rng.uniform(0.0008, 0.0022 + 0.007 * top * trim)
     step = size / (k - 1)
     q = path[0]
     for _ in range(k - 1):
@@ -244,7 +244,7 @@ def short_hair(sc, names, count=1900, k=4, wide=1.0):
     roll = rng.normal(0, 0.28, len(i))[:, None, None]
     across = unit(across * np.cos(roll) + nor * np.sin(roll))
     lit = unit(nor * 0.8 + unit(np.cross(across, along)) * 0.35)
-    width = (0.0065 + 0.0045 * top) * wide * rng.uniform(0.8, 1.2, len(i))
+    width = (0.0065 + 0.0045 * top) * wide * (0.45 + 0.55 * trim) * rng.uniform(0.8, 1.2, len(i))
     width = width[:, None] * np.linspace(1.0, 0.8, k)[None]
     edge = d < 0.004 + 0.005 * (1 - top)
     tiles = np.where(edge[:, None], pick(rng, SPARSE, len(i)), pick(rng, SHORT, len(i)))

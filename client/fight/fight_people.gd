@@ -49,6 +49,8 @@ var _mine := {}
 
 func _init(entities: Node3D) -> void:
 	_entities = entities
+	if entities.has_signal("changing"):
+		entities.connect("changing", _strip)
 
 
 # What the server says
@@ -337,6 +339,13 @@ func _drop_gun(s: Someone) -> void:
 	s.gun = null
 	s.raised = 0.0
 	s.aimed = 0.0
+
+
+## Everything comes off before the bones it hangs on are swapped. The next step puts it on again.
+func _strip(id: int) -> void:
+	if _all.has(id):
+		_bare(_all[id])
+		_all[id].rig = null
 
 
 func _bare(s: Someone) -> void:

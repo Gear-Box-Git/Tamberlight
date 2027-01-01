@@ -500,7 +500,7 @@ func _dragged(handle: String, moved: Vector2) -> void:
 	var h: Array = LookStage.HANDLES[handle]
 	var next: Dictionary = look["shape"].duplicate()
 	next[h[0]] = clampi(roundi(_grab[h[0]] + moved.x * 600.0), -100, 100)
-	next[h[1]] = clampi(roundi(_grab[h[1]] + moved.y * 600.0), -100, 100)
+	next[h[1]] = clampi(roundi(_grab[h[1]] + moved.y * (-600.0 if h[1] in LookStage.DOWNWARD else 600.0)), -100, 100)
 	if next == look["shape"]:
 		return
 	_remember("handle", true)

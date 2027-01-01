@@ -9,11 +9,16 @@ const SETTLE_SECONDS := 1.0
 const IN_HANDS := Vector3(0, 0.9, -0.55)
 const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 
+## Someone's body is about to be swapped for another. Whatever hangs on its bones has to come off first.
+signal changing(id: int)
+
 @export var scenery: Scenery
 
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
+## What players have made of themselves in the character creator: `Look` of tl-core.
+var looks: Dictionary[int, Dictionary] = {}
 var players: Dictionary[int, bool] = {} # those of them who are not townspeople or guards
 ## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
 var own_slate := Callable()
@@ -83,6 +88,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	if kind["type"] == "Person":
 		if kind["player"]:
 			players[id] = true
+		if kind.get("look") is Dictionary:
+			looks[id] = kind["look"]
 		_person(id)
 		return
 	if kind["type"] == "Ember":
@@ -144,8 +151,36 @@ func _ship(id: int, model: String) -> Node3D:
 	return ship
 
 
-static func body_of(id: int) -> String:
-	return BODIES[id % BODIES.size()]
+func body_of(id: int) -> String:
+	return looks[id]["body"] if looks.has(id) else BODIES[id % BODIES.size()]
+
+
+## The body in a suit, with the face its player gave it, or else one of its own.
+func _look_like(id: int) -> void:
+	var rig := people[id]
+	var body := body_of(id)
+	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, _helmets.get(id, false))
+	if looks.has(id):
+		PersonLook.wear(rig, looks[id])
+		if id == me:
+			GearStage.own_look = looks[id]
+	else:
+		PersonFace.wear(rig, body, id)
+
+
+## Somebody changed how they look. A new body, or the first look of their own, needs all of it loaded again.
+func _change_look(id: int, look: Dictionary) -> void:
+	var was: Variant = looks.get(id)
+	looks[id] = look
+	if not people.has(id):
+		return
+	if was != null and was["body"] == look["body"]:
+		PersonLook.wear(people[id], look)
+		if id == me:
+			GearStage.own_look = look
+	else:
+		changing.emit(id)
+		_look_like(id)
 
 
 func _base(id: int, kind: Dictionary) -> void:
@@ -170,9 +205,7 @@ func _person(id: int) -> void:
 	add_child(floor_node)
 	nodes[id] = floor_node
 	people[id] = rig
-	var body := body_of(id)
-	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
-	PersonFace.wear(rig, body, id)
+	_look_like(id)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
 	var hands := PersonHands.new()
@@ -267,6 +300,7 @@ func _remove(id: int) -> void:
 	_appeared.erase(id)
 	_lit.erase(id)
 	_helmets.erase(id)
+	looks.erase(id)
 	_dimmed.erase(id)
 	_coming.erase(id)
 	if nodes.has(id):
@@ -276,6 +310,8 @@ func _remove(id: int) -> void:
 
 func _on_event(event: Dictionary) -> void:
 	match event["type"]:
+		"Look" when event["who"] is int and event["look"] is Dictionary:
+			_change_look(event["who"], event["look"])
 		"PointChanged" when _coming.has(event["target"]):
 			_coming[event["target"]].append(_on_event.bind(event))
 		"PointChanged" when places.has(event["target"]):

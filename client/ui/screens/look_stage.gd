@@ -21,6 +21,7 @@ const HANDLES := {
 	"Jaw corner": ["jaw", "face_long", Vector3(0.054, -0.082, 0.040)],
 	"Chin": ["chin_wide", "chin", Vector3(0, -0.100, -0.014)],
 }
+const DOWNWARD: Array[String] = ["chin", "face_long"] ## more of these goes down, so dragging down adds to them
 const MIRRORED: Array[String] = ["Cheekbone", "Jaw corner"]
 const FOV := 28.0
 const REACH := 13.0 ## how near the mouse must be to a handle, on the reference screen
@@ -103,7 +104,7 @@ func _light() -> void:
 	world.environment = sky
 	view.add_child(world)
 	# A lamp shines along its own -Z, so one turned half round lights the face.
-	for lamp: Array in [[Vector3(-26, 220, 0), 0.95, "ffecd6", true], [Vector3(-8, 125, 0), 0.35, "c8daf5", false], [Vector3(-22, 28, 0), 0.9, "eef2ff", false]]:
+	for lamp: Array in [[Vector3(-26, 220, 0), 0.95, "ffecd6", true], [Vector3(-8, 125, 0), 0.35, "c8daf5", false], [Vector3(-22, 28, 0), 0.9, "eef2ff", true]]:
 		var l := DirectionalLight3D.new()
 		l.rotation_degrees = lamp[0]
 		l.light_energy = lamp[1]
