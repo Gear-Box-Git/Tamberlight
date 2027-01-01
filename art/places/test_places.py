@@ -410,6 +410,37 @@ class Places(unittest.TestCase):
             leaf = next(c for c in d["colliders"] if c["point"] == q["name"])
             self.assertLess(leaf["at"][1] + leaf["half"][1] + q["travel"][1], housing + 0.05, q["name"])
 
+    def test_windows_people_can_walk_up_to_are_not_flat_black(self):
+        """Dark windows were a nearly black square of plaster. Only the blocks seen from hundreds of metres off may have those."""
+        from .kits.canyon import house
+        m = Mesh()
+        house(m, np.random.default_rng(4), (0, 0, 0), 9, 9, 5)
+        self.assertIn("window_dark", m.parts)
+        black = [v for v in m.parts["plaster"] if len(v[0]) == 4 and np.ptp(v[0][:, 1]) > 1.2 and v[0][:, 1].max() < 15 and np.max(v[3]) < 0.04]
+        self.assertEqual(len(black), 0)
+
+    def test_houses_beside_the_pads_are_as_solid_as_they_look(self):
+        """One box stood for a whole row: people flew into the towers above it, and the gaps were shut."""
+        from .kits import canyon
+        for name in ("b", "c", "short"):
+            m = canyon.KIT.pieces[f"cy_block_{name}_near"]
+            walls = np.vstack([v[0] for k in ("plaster", "brick") for v in m.parts[k]])
+            lo, hi = (np.array([f([c[0][1] + s * c[1][1] for c in m.col]) for f, s in ((min, -1), (max, 1))]))
+            self.assertLess(walls[:, 1].max() - hi, 3.2, name)  # a hut for the stairs may stand on top
+            self.assertGreater(len(m.col), 12)
+
+    def test_cooling_boxes_hang_clear_of_the_next_house(self):
+        from .kits import vantry as V
+        from .vantry import street
+        hung = []
+        real = V.ac_box
+        with mock.patch.object(V, "ac_box", lambda m, at, r: (hung.append(1), real(m, at, r))[1]):
+            street.houses(mock.MagicMock())
+        self.assertGreater(len(hung), 10)  # some are left
+        walls = street._walls()
+        self.assertFalse(street._free(walls, np.array([51.0, 4.45, -5.0]), np.array([1.0, 0, 0])))  # in the next house
+        self.assertTrue(street._free(walls, np.array([47.5, 4.45, -2.6]), np.array([0, 0, 1.0])))  # over the street
+
     def test_four_pads_with_room_for_a_tern(self):
         import re
         ron = read("vantry.ron")

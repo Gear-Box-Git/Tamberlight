@@ -109,6 +109,7 @@ MATERIALS = {
     "lamp_warm": _m("#FFC98A", 0.5, emit=6.0),
     "window_warm": _m("#FFCE93", 0.4, emit=1.4),
     "window_room": _m("#FFFFFF", 0.12, emit=0.75, glow="rooms"),  # kits/canyon.py cuts one of the four rooms out of the picture
+    "window_dark": _m("#FFFFFF", 1.0, 0.0, "window", 1.0, spec=0.6),  # a window by day, one of four in the picture; the vertex colour paints its frame
     "window_dusk": _m("#FFCE93", 0.4, emit=0.1),  # give it a dark vertex colour: a dark pane by day, a lit one by night
     "pane_amber": _m("#C9792E", 0.4, emit=0.8),
     "glow_dull": _m("#B02A16", 0.7, emit=0.9),   # radiator walls

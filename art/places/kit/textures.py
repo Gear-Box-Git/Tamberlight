@@ -168,14 +168,17 @@ def _sets(name, rng):
         fine = n(0.05, 0.4, aniso=(0.05, 2.0))
         a = (0.80 + 0.09 * ring + 0.09 * fine) * (0.86 + 0.16 * off) * (0.72 + 0.28 * edge)
         return np.stack([a, a * 0.97, a * 0.93], 2), 0.05 * ring + 0.12 * fine + 0.35 * edge, 0.82 + 0.18 * fine, 0.75 + 0.25 * edge, 1.0
-    if name == "plaster":
-        big, mid, fine = n(0.6), n(0.15), n(0.02, 0.4)
-        run = n(0.3, 0.9, aniso=(7, 0.5))
-        bare = 0.6 * smooth(0.93, 0.98, n(0.25, 0.8))
-        a = 0.80 + 0.16 * big - 0.14 * smooth(0.55, 1, run) + 0.06 * (mid - 0.5)
-        c = np.stack([a, a * (0.985 - 0.02 * run), a * (0.96 - 0.05 * run)], 2)
-        c = c * (1 - bare[..., None]) + np.array([0.62, 0.47, 0.38]) * bare[..., None] * (0.8 + 0.3 * mid[..., None])
-        return c, 0.5 * mid + 0.25 * fine - 0.7 * bare, 0.92 + 0.08 * mid, 1 - 0.15 * bare, 0.8
+    if name == "plaster":  # trowelled by hand: soft patches, hairline cracks, small chips. No long streaks: they read as timber
+        big, mid, fine = n(0.6), n(0.15), n(0.012, 0.4)
+        trowel = n(0.22, 0.7, aniso=(0.7, 1.3))
+        e, _ = cells(rng, 5, 5, 1.0)
+        hair = (1 - smooth(0.0, 0.016, e + 0.012 * fine)) * smooth(0.55, 0.8, n(0.45, 0.8))
+        dirt = smooth(0.5, 1.0, n(0.5, 0.9, aniso=(1.6, 0.8)))
+        chip = smooth(0.985, 0.995, n(0.05, 0.9)) * smooth(0.5, 0.75, n(0.4))
+        a = 0.83 + 0.10 * big + 0.07 * (trowel - 0.5) + 0.05 * (mid - 0.5) + 0.05 * (fine - 0.5) - 0.07 * dirt - 0.16 * hair
+        c = np.stack([a, a * (0.985 - 0.012 * dirt), a * (0.96 - 0.03 * dirt)], 2)
+        c = c * (1 - 0.5 * chip[..., None]) + np.array([0.66, 0.56, 0.48]) * 0.5 * chip[..., None]
+        return c, 0.45 * trowel + 0.25 * mid + 0.3 * fine - 0.35 * hair - 0.4 * chip, 0.92 + 0.08 * mid, 1 - 0.15 * np.maximum(chip, hair), 0.8
     if name == "brick":
         edge, who = rows(rng, 8, 20, 0.0055)
         t = rng.random(160)[who]
@@ -219,32 +222,38 @@ def _sets(name, rng):
         c = c * 0.62 * (1 - stain[..., None] * np.array([0.05, 0.28, 0.5]))
         c = c * (1 - metal[..., None]) + np.array([0.80, 0.60, 0.32]) * (0.75 + 0.3 * fine[..., None]) * metal[..., None]
         return c, h + 0.08 * metal, 0.95 - 0.5 * metal, 0.8 + 0.2 * smooth(0.0, 0.1, e), 1.7, metal
-    if name == "strata":  # canyon wall, 60 m a tile: level beds of uneven thickness, cut into blocks, coloured like client/world/ground.gdshader
+    if name == "strata":  # canyon wall, 60 m a tile: level beds of uneven thickness, cut into blocks, coloured like client/world/ground.gdshader.
+        # Grit, pits and cracks cross the beds: with long smooth lines alone it reads as planks
         y, x = np.mgrid[0:S, 0:S] / S
         big, mid, fine = n(0.5), n(0.12), n(0.02, 0.4)
-        at = (y + 0.006 * (big - 0.5) + 0.003 * (mid - 0.5)) % 1
+        kink = n(0.05, 0.5)
+        at = (y + 0.014 * (big - 0.5) + 0.006 * (mid - 0.5) + 0.0025 * (kink - 0.5)) % 1
         thick = rng.choice([1.0, 1.4, 2.2, 3.5, 5.0], 22, p=[0.3, 0.25, 0.2, 0.15, 0.1])
         top = np.r_[0, np.cumsum(thick) / thick.sum()]
         bed = np.clip(np.searchsorted(top, at, "right") - 1, 0, 21)
         level = np.minimum(at - top[bed], top[bed + 1] - at)
         count = np.maximum(3, np.round(1 / (thick / thick.sum() * (1.5 + 3.5 * rng.random(22))))).astype(int)  # blocks along each bed
-        u = (x + 0.012 * (mid - 0.5)) * count[bed] + rng.random(22)[bed]
+        lean = rng.random(22)[bed] - 0.5  # cracks lean one way in one bed and another in the next
+        u = (x + 0.012 * (mid - 0.5) + 0.007 * (kink - 0.5) + 0.9 * lean * (at - top[bed])) * count[bed] + rng.random(22)[bed]
         jog = 0.6 * rng.random((22, count.max() + 1))
         k = np.floor(u).astype(int) % count[bed]
         a0, a1 = jog[bed, k], 1 + jog[bed, (k + 1) % count[bed]]
         before = u % 1 < a0
         who = np.where(before, (k - 1) % count[bed], k)
         side = np.where(before, a0 - u % 1, np.minimum(u % 1 - a0, a1 - u % 1)) / count[bed]
-        whole = (rng.random(22) < 0.35)[bed]  # some beds are not cracked at all
-        crack = np.maximum(1 - smooth(0.0008, 0.0035, level), (1 - smooth(0.0006, 0.0028, side)) * ~whole * smooth(0.3, 0.6, big))
+        rough = (0.35 + 0.65 * rng.random(22))[bed]  # some beds are coarser than others
+        seam = (1 - smooth(0.0006, 0.0028, level + 0.0012 * (kink - 0.5))) * (0.25 + 0.75 * smooth(0.3, 0.62, n(0.12, 0.7)))  # worn shut here and there
+        e, _ = cells(rng, 26, 40, 1.0)
+        small = (1 - smooth(0.0, 0.05, e + 0.06 * kink)) * smooth(0.45, 0.7, n(0.16, 0.7)) * rough
+        crack = np.maximum(np.maximum(seam, (1 - smooth(0.0005, 0.0024, side)) * smooth(0.35, 0.65, n(0.1, 0.7))), 0.55 * small)
+        grit, pit = n(0.006, 0.3), smooth(0.84, 0.95, n(0.014, 0.5)) * rough
         dark, pale, block = rng.random(22)[bed], rng.random(22)[bed], rng.random((22, count.max()))[bed, who]
-        fold = smooth(0.35, 0.85, n(0.25, 0.8, aniso=(0.12, 3.0)))  # thin lines inside a bed
         c = np.array([0.83, 0.70, 0.66]) * np.ones((S, S, 1))
         c += (np.array([0.60, 0.47, 0.44]) - c) * (0.75 * (dark < 0.3))[..., None]
         c += (np.array([1.0, 0.99, 0.98]) - c) * (0.42 * (pale < 0.28))[..., None]
-        a = (0.90 + 0.14 * block + 0.10 * (mid - 0.5) + 0.12 * (fine - 0.5) - 0.12 * fold) * (1 - 0.42 * crack)
-        out = rng.random(22)[bed] * 0.7 + 0.4 * block
-        return c * a[..., None], (0.8 * out + 0.25 * mid + 0.15 * fine) * (1 - crack), 0.95 + 0 * a, 1 - 0.45 * crack, 1.6
+        a = (0.95 + 0.04 * block + 0.10 * (mid - 0.5) + 0.10 * (fine - 0.5) + 0.20 * rough * (grit - 0.5) - 0.20 * pit) * (1 - 0.34 * crack)
+        out = rng.random(22)[bed] * 0.7 + 0.2 * block + 0.5 * n(0.08, 0.7)
+        return c * a[..., None], (0.8 * out + 0.25 * mid + 0.18 * fine + 0.14 * rough * grit - 0.15 * pit) * (1 - crack), 0.95 + 0 * a, 1 - 0.45 * crack, 1.6
     if name == "crazing":
         big, fine = n(0.5), n(0.03, 0.5)
         e1, who = cells(rng, 12, 12, 1.0)
@@ -274,11 +283,36 @@ def _sets(name, rng):
         y, x = np.mgrid[0:S, 0:S] / S
         bar = np.maximum((x * 32 % 1) < 0.22, (y * 8 % 1) < 0.10).astype(float)
         return grey(0.85 + 0.1 * n(0.2)), bar * 0.6, 0.9 + 0 * bar, bar, 0.6
+    if name == "window":  # four windows by day, two by two: frame, bars, dark glass with the sky in it, curtains or a blind behind
+        h = S // 2
+        C, H, R = np.zeros((S, S, 3)), np.zeros((S, S)), np.zeros((S, S))
+        big, fine = n(0.4), n(0.02, 0.5)
+        y, x = (np.mgrid[0:h, 0:h] + 0.5) / h
+        for q in range(4):
+            at = np.s_[h * (q // 2):h * (q // 2) + h, h * (q % 2):h * (q % 2) + h]
+            f, g = fine[at], big[at]
+            sky = smooth(0.25, 0.0, np.abs(x + 0.55 * y - 0.45 - 0.35 * (q % 3))) * 0.05 + 0.035 * (1 - y)
+            glass = np.stack([0.030 + sky, 0.036 + sky * 1.1, 0.042 + sky * 1.25], 2)
+            if q in (0, 3):  # curtains drawn back to the sides
+                e = 0.19 + 0.10 * y ** 2 + 0.003 * np.sin(23 * y)
+                fold = 0.6 + 0.4 * np.sin(np.minimum(x, 1 - x) * 150)
+                cloth = np.array([(0.34, 0.29, 0.22), (0.20, 0.27, 0.27)][q // 3]) * (0.45 + 0.35 * fold)[..., None]
+                glass = np.where((np.minimum(x, 1 - x) < e)[..., None], cloth, glass)
+            if q == 2:  # a blind let down part of the way
+                slat = 0.7 + 0.3 * np.sin(y * 260)
+                glass = np.where((y < 0.46)[..., None], np.array([0.36, 0.33, 0.27]) * slat[..., None], glass)
+            edge = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y) * 1.4)
+            wood = (edge < 0.085) | (np.abs(x - 0.5) < 0.026) | ((np.abs(y - 0.36) < 0.02) if q != 1 else (np.abs((y * 3) % 1 - 0.5) > 0.47) & (y > 0.2) & (y < 0.8))
+            shade = smooth(0.085, 0.15, edge) * 0.6 + 0.4  # the frame throws its shadow on the glass
+            paint = (0.72 + 0.14 * g + 0.16 * (f - 0.5)) * (1 - 0.35 * (np.abs(edge - 0.078) < 0.007))
+            C[at] = np.where(wood[..., None], paint[..., None], glass * shade[..., None])
+            H[at], R[at] = np.where(wood, 0.8 + 0.1 * f, 0.1), np.where(wood, 0.8, 0.14)
+        return C, H, R, 0.6 + 0.4 * (H > 0.5), 1.2
     raise KeyError(name)
 
 
 NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
-         "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing", "broken", "ore"]
+         "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing", "broken", "ore", "window"]
 
 
 def _rooms(size=1024):

@@ -775,6 +775,15 @@
   "emit": 0.75,
   "glow": "rooms"
  },
+ "window_dark": {
+  "color": "#FFFFFF",
+  "rough": 1.0,
+  "metal": 0.0,
+  "tex": "window",
+  "tile": 1.0,
+  "emit": 0.0,
+  "spec": 0.6
+ },
  "window_dusk": {
   "color": "#FFCE93",
   "rough": 0.4,
