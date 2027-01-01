@@ -76,6 +76,13 @@ const SUN_FAR := [300.0, 900.0, 1500.0, 3000.0]
 const ROOM_SUN_FAR := 60.0
 const SUN_SPLITS := [[0.06, 0.2, 0.45], [0.04, 0.16, 0.4], [0.03, 0.12, 0.35], [0.02, 0.08, 0.3]]
 
+## In open space there is nothing for a shadow to fall on but the ships about, so the map covers only them, in much
+## finer cells. Otherwise its steps show as teeth where the light runs out along a round hull.
+const SHIP_SPLITS := [0.25, 0.5, 0.75]
+const SHIP_FAR := 40.0
+## Above this height, metres, a moon's ground is out of reach of any shadow.
+const HIGH_UP := 20000.0
+
 ## How wide the Sun looks, in degrees. Above 0 its shadows soften with distance, which needs many more samples.
 const SUN_WIDTH := [0.0, 0.0, 0.0, 0.5]
 
@@ -107,6 +114,9 @@ var _env: Environment
 var _sun: DirectionalLight3D
 var _lens: LookLens
 var _rooms: Array[LookRooms] = []
+var _ships: Array[ShipModel] = []
+var _belt: BeltView
+var _sun_far := 0.0
 var _air := false
 
 
@@ -146,9 +156,7 @@ func apply() -> void:
 	RenderingServer.gi_set_use_half_resolution(true)
 
 	var shade := Quality.level("shadows")
-	_sun.directional_shadow_split_1 = SUN_SPLITS[shade][0]
-	_sun.directional_shadow_split_2 = SUN_SPLITS[shade][1]
-	_sun.directional_shadow_split_3 = SUN_SPLITS[shade][2]
+	_sun_far = 0.0
 	_sun.light_angular_distance = SUN_WIDTH[shade]
 	_sun.directional_shadow_blend_splits = shade >= 2
 	_sun.shadow_contact_shadows_allow = shade >= 2
@@ -177,6 +185,11 @@ func _search(node: Node) -> void:
 func _found(node: Node) -> void:
 	if node is Place and not node.has_node("LookRooms"):
 		_fit.call_deferred(node)
+	elif node is ShipModel and node not in _ships:
+		_ships.append(node)
+		node.tree_exiting.connect(func() -> void: _ships.erase(node), CONNECT_ONE_SHOT)
+	elif node is BeltView:
+		_belt = node
 
 
 func _fit(node: Place) -> void:
@@ -218,7 +231,10 @@ func _process(dt: float) -> void:
 		_env.fog_density = 1.0 - exp(-thick * far)
 		_env.fog_light_color = tint
 		_env.fog_sky_affect = 0.0
-	_sun.directional_shadow_max_distance = ROOM_SUN_FAR if indoors else SUN_FAR[Quality.level("shadows")]
+	if indoors:
+		_reach_shadows(ROOM_SUN_FAR, 0.0)
+	else:
+		_reach_shadows(sun_reach(cam.global_position), exp(-dt * 2.0))
 	# Under a place's roof the hull keeps the Sun off a ship's rooms, so they need not be drawn into its shadows.
 	# Nor, from out in space, do a station's walls let it reach the things in its rooms.
 	var hidden := 0
@@ -236,6 +252,34 @@ func _process(dt: float) -> void:
 	_env.ambient_light_sky_contribution = sky
 	_env.ambient_light_energy = lerpf(SPACE_AMBIENT, AIR_AMBIENT, sky)
 	_env.sdfgi_enabled = indoors and Quality.level("lighting") == 3
+
+
+## How far from the camera the Sun's shadows are needed: over the ships about when that is all there is, else as far as
+## the level says.
+func sun_reach(eye: Vector3) -> float:
+	var most: float = SUN_FAR[Quality.level("shadows")]
+	var by_a_place := func(r: LookRooms) -> bool: return r.place.global_position.distance_to(eye) < most + 1000.0
+	var rocks: bool = is_instance_valid(_belt) and _belt.surroundings.get("richness", 0.0) > 0.0
+	if rocks or (world.surroundings as Dictionary).get("altitude", INF) < HIGH_UP or _rooms.any(by_a_place):
+		return most
+	var far := 0.0
+	for ship: ShipModel in _ships:
+		var edge := ship.global_position.distance_to(eye) + ship.data.length * 0.6
+		if edge < most and ship.is_visible_in_tree():
+			far = maxf(far, edge)
+	return maxf(far, SHIP_FAR) if far > 0.0 else most
+
+
+## Longer at once, or something would stand there without its shadow. Shorter bit by bit, so that nobody sees it.
+func _reach_shadows(far: float, keep: float) -> void:
+	_sun_far = far if far > _sun_far or _sun_far - far < 1.0 else lerpf(far, _sun_far, keep)
+	_sun.directional_shadow_max_distance = _sun_far
+	# Keep is 0 in a room, which has the level's own steps.
+	var even := 0.0 if keep == 0.0 else 1.0 - smoothstep(100.0, 280.0, _sun_far)
+	var wide: Array = SUN_SPLITS[Quality.level("shadows")]
+	_sun.directional_shadow_split_1 = lerpf(wide[0], SHIP_SPLITS[0], even)
+	_sun.directional_shadow_split_2 = lerpf(wide[1], SHIP_SPLITS[1], even)
+	_sun.directional_shadow_split_3 = lerpf(wide[2], SHIP_SPLITS[2], even)
 
 
 ## 1 down in a moon's air, 0 above it, and in between on the way up, so nothing jumps.

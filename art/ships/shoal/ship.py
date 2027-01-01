@@ -32,6 +32,10 @@ BROW = (121.5, 134.2, .375, .625)
 RAMP = (45.0, 54.5, 4.0)                                       # s from, s to, width
 
 
+# Where the bridge's wall stands: metres from the middle of the ship, and out from the keel.
+BRIDGE_RING = [(48.0, 8.73), (58.21, 8.73), (59.0, 8.42), (59.79, 8.04), (60.57, 7.65), (61.36, 7.24), (62.14, 6.83), (62.93, 6.41), (63.71, 5.98), (64.5, 5.53), (65.29, 5.08), (66.07, 4.57), (66.86, 3.99), (67.64, 3.25), (68.43, 2.14)]
+
+
 def scales():
     return (R.rows(136, 7, .19, .81, 24, 15, 31), R.rows(.03, .388, .06, .97, 6, 26, 32))
 
@@ -106,6 +110,16 @@ def build():
         guns.turret(ship, f"turret_{k+1}", (0, at), "Quill", 6, "Reefwright", side, scale=1.2)
     for k, (side, *at) in enumerate(((50, 24.5, -4), (310, -24.5, -4))):      # on the slopes above the wings
         guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Reefwright", side, scale=1.3)
+    # Its walls lean out, and people sit well past the narrowest part.
+    bridge = next(r for r in ship.data["rooms"] if r["name"] == "bridge")
+    bridge["min"][0], bridge["max"][0] = -8.6, 8.6
+    # Its deck ends at the round of the nose, not in the corners outside the glass. Its lengths overlap a little.
+    deck = next(d for d in ship.data["solids"] if d["kind"] == "floor" and d["pos"][2] == -59 and d["half"][0] > 8)
+    at = ship.data["solids"].index(deck)
+    wide = [deck["half"][0]]+[w+.1 for _, w in BRIDGE_RING[:-1]]
+    ends = [a for a, _ in BRIDGE_RING]+[69.4]
+    ship.data["solids"][at:at+1] = [{**deck, "pos": [0.0, deck["pos"][1], round(-(a+b)/2, 4)], "half": [w, deck["half"][1], round((b-a)/2+.01, 4)]}
+                                    for a, b, w in zip(ends, ends[1:], wide)]
     return ship
 
 
@@ -315,9 +329,8 @@ def furnish(ship, ins):
         R.stool(ship, 4.8, y(s), D1)
     # muster hall and bridge
     # Her nose is round and glass from the knee up: a wall as high as the room, to the edge of the deck.
-    ring = [(48.0, 8.73), (58.21, 8.73), (59.0, 8.42), (59.79, 8.04), (60.57, 7.65), (61.36, 7.24), (62.14, 6.83), (62.93, 6.41), (63.71, 5.98), (64.5, 5.53), (65.29, 5.08), (66.07, 4.57), (66.86, 3.99), (67.64, 3.25), (68.43, 2.14)]
     was = 8.93
-    for (a, w), (b, _) in zip(ring, ring[1:]+[(69.2, 0)]):
+    for (a, w), (b, _) in zip(BRIDGE_RING, BRIDGE_RING[1:]+[(69.2, 0)]):
         for sx in (1, -1):
             ship.solid((sx*(w+was+.1)/2, (a+b)/2, D1+3.35), (was+.1-w, b-a, 6.0))
         was = w

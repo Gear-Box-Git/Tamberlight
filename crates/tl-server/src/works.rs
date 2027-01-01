@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use tl_core::{
     deal::{BatchCard, DealNews, MeltRow, OwnCrate, Works as WorksNews},
     msg::Refusal,
-    AccountId, ItemId,
+    AccountId, ItemId, TxId,
 };
 use tl_jobs::{Ctx, JobError, Jobs, Verb, MOST_SWAPPED};
 use tl_ledger::{Asset, Batch as Save, Entry, Holder, Place, RecordChange, Storage};
@@ -19,6 +19,8 @@ use tl_market::{
 pub const KIND_MELT: &str = "melt";
 /// Batches one player can have at one port.
 const MOST_BATCHES: usize = 4;
+/// How often a batch drifts while it melts. Each time put right adds an equal part of what tending can.
+const DRIFTS: i64 = 4;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Melt {
@@ -28,6 +30,30 @@ struct Melt {
     batch: Batch,
     /// Minutes in all.
     takes: i64,
+    /// The drifts somebody has seen to, a bit each, and how many of them the right way.
+    #[serde(default)]
+    seen: u8,
+    #[serde(default)]
+    right: u8,
+}
+
+impl Melt {
+    fn drift(&self, now: u64) -> i64 {
+        (minute(now) - (self.batch.ready - self.takes)).max(0) * DRIFTS / self.takes.max(1)
+    }
+    /// Kilograms that seeing to every drift still to come would add.
+    fn may_gain(&self, now: u64) -> i64 {
+        let still = (self.drift(now)..DRIFTS).filter(|n| self.seen & 1 << n == 0).count() as i64;
+        let mut best = self.batch.clone();
+        best.tending = best.tending.max(score(i64::from(self.right) + still));
+        best.now_kg() - self.batch.now_kg()
+    }
+    /// Which drift it is in now and whether that is a cold one, until somebody has seen to it.
+    fn wants(&self, id: u64, now: u64) -> Option<(u8, bool)> {
+        let n = self.drift(now);
+        let cold = part("works.drift", TxId(id.into()), n as u128).0 & 1 == 0;
+        (n < DRIFTS && self.seen & 1 << n == 0).then_some((n as u8, cold))
+    }
 }
 
 pub(crate) struct Works {
@@ -40,6 +66,9 @@ pub(crate) struct Works {
 /// Furnaces keep calendar time, so they go on while the server is down.
 fn minute(now: u64) -> i64 {
     (now / 60) as i64
+}
+fn score(right: i64) -> i64 {
+    right * tl_market::refine::MAX_TENDING / DRIFTS
 }
 fn key(id: u64) -> String {
     format!("{id:016x}")
@@ -92,7 +121,7 @@ impl Works {
         }
         let kg = ore.iter().map(|c| c.kg).sum();
         let (batch, entries) = self.start(method, kind, who, kg, ctx.now)?;
-        let melt = Melt { port: port.station.into(), method: method.key.clone(), takes: batch.ready - minute(ctx.now), batch };
+        let melt = Melt { port: port.station.into(), method: method.key.clone(), takes: batch.ready - minute(ctx.now), batch, seen: 0, right: 0 };
         let id = part("works.batch", ctx.tx, 0).0 as u64 >> 1; // scripts have no unsigned numbers
         let (tx, now, good) = (ctx.tx, ctx.now, good.clone());
         let mut one = Ctx::new(tx, now);
@@ -102,6 +131,21 @@ impl Works {
         self.melts.insert(id, melt);
         // Like a sale, this stands but is not counted if the server stops right here.
         jobs.did(Ctx::new(part("works.did", tx, 0), now), who, None, Verb::Refine, &good, kg.clamp(0, 1_000_000) as u32)?;
+        Ok(())
+    }
+
+    /// Someone at the furnace feeds the fire or lets air in. The wrong one does nothing for the metal.
+    pub fn tend<S: Storage>(&mut self, jobs: &mut Jobs<S>, port: &Port, mut ctx: Ctx, who: AccountId, id: u64, hotter: bool) -> Result<(), JobError> {
+        let mut melt = self.melts.get(&id).filter(|m| m.batch.owner == who && m.port == port.station).cloned().ok_or(Refusal::Gone)?;
+        let (n, cold) = melt.wants(id, ctx.now).ok_or(Refusal::Invalid)?;
+        melt.seen |= 1 << n;
+        if hotter == cold {
+            melt.right += 1;
+            melt.batch.tend(score(melt.right.into()), minute(ctx.now));
+        }
+        ctx.records.push(RecordChange::put(KIND_MELT, key(id), serde_json::to_vec(&melt).expect("plain numbers")));
+        jobs.ledger_mut().commit(Save { tx: ctx.tx, entries: vec![], records: ctx.records })?;
+        self.melts.insert(id, melt);
         Ok(())
     }
 
@@ -159,7 +203,9 @@ impl Works {
             id: *id,
             method: m.method.clone(),
             gives: m.batch.gives.clone(),
-            kg: m.batch.kg,
+            kg: m.batch.now_kg(),
+            more_kg: m.may_gain(now),
+            wants: m.wants(*id, now).map(|w| w.1),
             left: (m.batch.ready - minute(now)).max(0),
             takes: m.takes,
         });
