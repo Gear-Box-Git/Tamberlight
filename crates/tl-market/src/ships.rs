@@ -12,6 +12,9 @@ pub struct ForSale {
     pub model: String,
     pub price: i64,
     pub about: String,
+    /// Sold only where there is ship combat.
+    #[serde(default)]
+    pub fights: bool,
 }
 
 pub fn ships() -> Vec<ForSale> {
