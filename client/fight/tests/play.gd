@@ -372,6 +372,8 @@ func _range() -> void:
 	press_row("try:" + ids[0])
 	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
 	check(lane.lane == 0 and ui.screen == null, "trying a gun goes to a lane of the range")
+	await wait(0.2)
+	check(ui.state.markers.is_empty(), "no marker lies over the target or the lane's screen: %s" % [ui.state.markers])
 	await picture("range_arrive", 0.6)
 	for id: String in ids:
 		if id != ids[0]:

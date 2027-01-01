@@ -8,7 +8,7 @@ KIT = Kit("gun_range")
 @KIT.piece("fr_foam", 70)
 def fr_foam(m):
     """A metre of wedges that swallow sound, standing on y = 0 and facing +Z."""
-    m.box("rubber", (0.99, 0.99, 0.03), (0, 0.5, 0.015), bevel=0, color=1.2, skip="b")
+    m.box("rubber", (1.0, 1.0, 0.02), (0, 0.5, 0.02), bevel=0, color=1.2, skip="b")
     for i in range(5):
         y = 0.1 + i * 0.2
         m.sheet("rubber", lambda u, v, y=y: (-0.485 + 0.97 * u, y - 0.095 + 0.19 * v, 0.03 + 0.085 * (1 - abs(2 * v - 1))), 1, 2, color=2.6, both=False)

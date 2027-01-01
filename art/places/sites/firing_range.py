@@ -50,6 +50,8 @@ def shell(p):
             m.text("paint_white", str(d), 0.4, (s * (WIDE - 0.152), 2.3, z), ry(-90 * s), depth=0.004)
     for s in (-1, 1):
         m.box("cloth", (0.06, 0.28, 103.0), (s * (WIDE - 0.03), HIGH - 0.13, 1.0 - 51.5), bevel=0, color=0.3)
+        # Felt behind the foam, or the pale wall shines through the joins.
+        m.box("cloth", (0.012, 3.1, 24.0), (s * (WIDE - 0.006), 1.55, 1.0 - 12.0), bevel=0, color=0.12)
     # Rails, with a wheel at each end.
     for x in LANES:
         m.beam("steel", (x, RAIL, -0.6), (x, RAIL, -100.6), 0.05, 0.035)
