@@ -22,5 +22,8 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "own:court/white", "at": [10.0, 7.5, 20.0], "thick": 0.12, "long": 7.5, "points": [-0.0, 1.0, -0.0], "free": 3.0},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:court/white", "at": [-8.0, 7.3, 23.0], "thick": 0.12, "long": 7.3, "points": [0.0, 1.0, 0.0], "free": 3.0},
 {"check": "signs", "what": "something covers it", "part": "own:shelter_sign/white", "at": [13.87, 2.93, 20.02], "size": [2.76, 0.36], "hidden": 0.14, "faces": [-1.0, -0.0, -0.0], "by": "own:court/white", "by_at": [12.12, 1.85, 20.0], "views": 9},
-{"check": "room", "what": "drawer: something small stands in the way", "part": "sk_bunk#9/timber_pale", "at": [20.79, 0.21, 25.06], "size": [0.62, 0.3], "faces": [-1.0, 0.0, 0.0], "opens": 0.08, "by": "sk_shelf_c#0/white"}
+{"check": "room", "what": "drawer: something small stands in the way", "part": "sk_bunk#9/timber_pale", "at": [20.79, 0.21, 25.06], "size": [0.62, 0.3], "faces": [-1.0, 0.0, 0.0], "opens": 0.08, "by": "sk_shelf_c#0/white"},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "sk_stair_4#0/grating", "other": "sk_stair_4#0/white", "at": [-11.45, 0.6, 18.48], "area": 0.621},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:garage/concrete", "other": "pr_workbench#0/rubber", "at": [21.07, 0.01, 6.07], "area": 0.011},
+{"check": "gaps", "what": "slit to the outside", "part": "room at 3.33 to 3.44 high", "at": [-14.08, 3.38, 22.11], "wide": 0.128, "times": 4}
 ]

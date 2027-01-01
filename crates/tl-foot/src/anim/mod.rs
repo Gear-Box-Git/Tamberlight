@@ -75,6 +75,35 @@ pub struct Gun {
     pub raised: f32,
     /// 1 with the eye behind the sights.
     pub aimed: f32,
+    pub loading: Option<Loading>,
+}
+
+/// A gun being loaded. Points and directions are in the gun's own space, which `turn` has turned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loading {
+    /// How both hands turn and move the gun, to show where the rounds go in.
+    pub turn: Quat,
+    pub shift: Vec3,
+    /// Where the left hand is instead of holding the gun, and how much, 0..1.
+    pub hand: Grip,
+    pub away: f32,
+    /// 1 with that hand at the belt, for the next rounds.
+    pub belt: f32,
+    pub grasp: Grasp,
+    /// How much they look down at what their hands do. 0 when drawn from their own eyes, which stay free.
+    pub look: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Grasp {
+    #[default]
+    Hold,
+    /// Round a magazine.
+    Wrap,
+    /// A round, or the handle of a bolt, between thumb and fingers.
+    Pinch,
+    /// Under the foot of a magazine.
+    Palm,
 }
 
 /// On the ground or not. The animator times the fall and the getting up, which are separate moves.
@@ -127,6 +156,13 @@ pub struct Grip {
     pub palm: Vec3,
 }
 
+impl Grip {
+    fn towards(self, to: Self, w: f32) -> Self {
+        let turn = |a: Vec3, b: Vec3| a.lerp(b, w).normalize_or(b);
+        Self { pos: self.pos.lerp(to.pos, w), fingers: turn(self.fingers, to.fingers), palm: turn(self.palm, to.palm) }
+    }
+}
+
 /// Finds the floor under a foot: given a point and a downward reach, both in the space of
 /// `AnimInput::pos`, returns the point and normal.
 pub type Ground<'a> = &'a dyn Fn(DVec3, DVec3) -> Option<(DVec3, DVec3)>;
@@ -140,6 +176,8 @@ pub struct Posed {
     pub pos: Vec<Vec3>,
     /// Middle of the hand tool's grip.
     pub tool: Mount,
+    /// The left hand: -Z along its fingers, -Y out of its palm.
+    pub left: Mount,
     /// Hinge of the slate, on the forearm.
     pub slate: Mount,
     /// The same place, square on the arm: what the slate's joint is fixed to. Only the slate turns to its reader.

@@ -19,5 +19,6 @@
 {"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "rf_medbed#2/ceramic_bone", "at": [9.19, 0.4, -4.74], "thick": 0.1, "long": 0.86, "points": [0.04, -1.0, -0.02], "free": 0.4, "times": 12},
 {"check": "ends", "what": "post stops short", "part": "rf_gourd#0/rubber", "at": [16.69, 0.04, -1.16], "thick": 0.119, "long": 3.69, "points": [0.17, -0.99, 0.03], "free": 0.04},
 {"check": "ends", "what": "post stops short", "part": "rf_gourd#1/rubber", "at": [17.08, 0.04, -5.27], "thick": 0.105, "long": 3.26, "points": [0.17, -0.99, -0.01], "free": 0.04},
-{"check": "ends", "what": "pipe ends in the air", "part": "rf_scale_stack#0/steel_bright", "at": [-17.19, 0.3, -2.57], "thick": 0.09, "long": 1.73, "points": [0.47, 0.88, 0.08], "free": 3.0, "times": 4}
+{"check": "ends", "what": "pipe ends in the air", "part": "rf_scale_stack#0/steel_bright", "at": [-17.19, 0.3, -2.57], "thick": 0.09, "long": 1.73, "points": [0.47, 0.88, 0.08], "free": 3.0, "times": 4},
+{"check": "trips", "what": "lip across the floor", "part": "rf_pad_ring#0/steel_bright", "at": [-4.99, -0.01, 26.61], "high": 0.032, "run": 0.7, "times": 9}
 ]

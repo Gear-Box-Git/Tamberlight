@@ -606,6 +606,11 @@ struct Real {
 
 const ME: AccountId = AccountId(1000);
 
+/// The building whose axes count in a frame. The town comes after everything else that stands near it.
+fn home(frame: FrameId) -> Option<&'static tl_sim::Built> {
+    scene().iter().rfind(|b| b.pose.frame == frame)
+}
+
 impl Real {
     fn new(start: Start) -> Self {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
@@ -641,7 +646,7 @@ impl Real {
         if let FrameId::Interior(_) = s.frame {
             return (1, s.pos);
         }
-        let home = scene().iter().find(|b| b.pose.frame == s.frame).map_or(Pose { frame: s.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, |b| b.pose);
+        let home = home(s.frame).map_or(Pose { frame: s.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, |b| b.pose);
         (0, home.rot.inverse() * (s.pos - home.pos))
     }
     /// Straight at a spot in the axes of `at`. Says whether they got there.
@@ -653,7 +658,7 @@ impl Real {
             if way.length() < 0.15 && s.grounded {
                 return true;
             }
-            let turn = if part == 1 { DQuat::IDENTITY } else { scene().iter().find(|b| b.pose.frame == s.frame).map_or(DQuat::IDENTITY, |b| b.pose.rot) };
+            let turn = if part == 1 { DQuat::IDENTITY } else { home(s.frame).map_or(DQuat::IDENTITY, |b| b.pose.rot) };
             let way = s.basis.inverse() * (turn * way);
             self.yaw = s.last_input_yaw + (-way.x).atan2(-way.z) - s.look_yaw;
             let input = FootInput { move_dir: DVec3::NEG_Z, yaw: self.yaw, run: how == Move::Leap, crouch: how == Move::Crouch, jump: matches!(how, Move::Jump | Move::Leap) && t % 20 > 9, ..Default::default() };

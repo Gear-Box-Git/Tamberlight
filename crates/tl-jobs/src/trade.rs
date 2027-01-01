@@ -9,6 +9,9 @@ use tl_ledger::{derive_id, Asset, Entry, Holder, LedgerError::NotHeld, Outcome, 
 /// New accounts can give away this much a day, counting goods at their usual value. It slows down
 /// cheats and money sellers.
 pub const NEW_ACCOUNT_DAILY: i64 = 1_000;
+/// An account that has finished no job yet can hand nothing to others, not even at a fair price, or the
+/// money everyone starts with could be fetched again and again with new names.
+///
 /// An account stops being new after this many finished jobs.
 pub const SETTLED_AFTER_JOBS: u32 = 10;
 pub const MOST_SWAPPED: usize = 24;
@@ -143,6 +146,15 @@ impl<S: Storage> Jobs<S> {
         }
     }
 
+    /// Lets someone trade with others as if their first job were done, for tests.
+    pub fn vouch(&mut self, who: AccountId) -> Result<(), JobError> {
+        let mut c = Change::default();
+        let p = self.player_in(&mut c, who).ok_or(Refusal::NotAllowed)?;
+        p.done.entry("vouched".into()).or_insert(1);
+        self.save(TxId(derive_id("vouch", &[who.0])), c)?;
+        Ok(())
+    }
+
     /// New accounts can only give a little away each day.
     pub fn is_new(&self, who: AccountId) -> bool {
         self.players.get(&who).is_none_or(|p| p.done.values().sum::<u32>() < SETTLED_AFTER_JOBS)
@@ -155,9 +167,13 @@ impl<S: Storage> Jobs<S> {
         }
     }
 
-    /// Checks `gift`, what someone gives beyond what they get, against the limit for new accounts.
-    pub(crate) fn allow(&self, c: &mut Change, who: AccountId, gift: i64, now: u64) -> Result<(), JobError> {
+    /// Checks `gift`, what someone gives beyond what they get, against the limit for new accounts. `pays` is
+    /// all the money that leaves them, whatever they get for it.
+    pub(crate) fn allow(&self, c: &mut Change, who: AccountId, gift: i64, pays: i64, now: u64) -> Result<(), JobError> {
         let p = self.player_in(c, who).ok_or(Refusal::NotAllowed)?;
+        if (gift > 0 || pays > 0) && p.done.values().all(|n| *n == 0) {
+            return Err(Refusal::NotAllowed.into());
+        }
         if gift <= 0 || !self.is_new(who) {
             return Ok(());
         }
@@ -226,7 +242,7 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::Invalid.into());
         }
         let mut c = Change::with(ctx.records);
-        self.allow(&mut c, from, amount, ctx.now)?;
+        self.allow(&mut c, from, amount, amount, ctx.now)?;
         c.pay(from, to, amount);
         self.save_sale(ctx.tx, c)
     }
@@ -255,7 +271,7 @@ impl<S: Storage> Jobs<S> {
         let got = |s: &Side| worth(s) - s.items.iter().filter(|i| is_ship(i)).map(|i| self.worth(*i)).sum::<i64>();
         let linked = |i: &&ItemId| self.items.get(i).is_some_and(|i| i.share.is_some());
         for (giver, taker) in [(a, b), (b, a)] {
-            self.allow(&mut c, giver.who, worth(giver).saturating_sub(got(taker)), ctx.now)?;
+            self.allow(&mut c, giver.who, worth(giver).saturating_sub(got(taker)), giver.credits, ctx.now)?;
             c.pay(giver.who, taker.who, giver.credits);
             let mut hands = self.ledger.items_at(&Place::Hands(taker.who)).filter(|i| !taker.items.contains(i)).count();
             // What came in for the goods that owe a share, once everything else is taken at its usual value.
@@ -537,7 +553,7 @@ impl<S: Storage> Jobs<S> {
         }
         self.crate_job(item)?;
         let mut c = Change::with(ctx.records);
-        self.allow(&mut c, seller, self.worth(item) - price, ctx.now)?;
+        self.allow(&mut c, seller, self.worth(item) - price, 0, ctx.now)?;
         c.entries.extend(Entry::item(at, Holder::new(seller, Place::Store(site.clone())), item));
         c.items.insert(item, self.items.get(&item).map(|i| ItemInfo { listed: true, ..i.clone() }));
         c.notices.push(Notice::CrateGone { item });
@@ -560,7 +576,7 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::Invalid.into());
         }
         let mut c = Change::with(ctx.records);
-        self.allow(&mut c, seller, worth - price, ctx.now)?;
+        self.allow(&mut c, seller, worth - price, 0, ctx.now)?;
         c.entries.extend(Entry::item(at, Holder::new(seller, Place::Store(site.into())), item));
         c.items.insert(item, Some(ItemInfo { listed: true, ..info }));
         c.listings.insert(deal_id(ctx.tx), Some(Listing { seller, item, site: site.into(), price, placed: ctx.now }));
@@ -587,7 +603,7 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::Invalid.into());
         }
         let mut c = Change::with(ctx.records);
-        self.allow(&mut c, buyer, l.price - self.worth(l.item), ctx.now)?;
+        self.allow(&mut c, buyer, l.price - self.worth(l.item), l.price, ctx.now)?;
         c.pay(buyer, l.seller, l.price);
         let store = Holder::new(l.seller, Place::Store(l.site.clone()));
         let to = self.off_stall(&l, buyer);
@@ -648,7 +664,7 @@ impl<S: Storage> Jobs<S> {
         let locked = price.checked_mul(i64::from(crates)).ok_or(Refusal::Invalid)?;
         let id = deal_id(ctx.tx);
         let mut c = Change::with(ctx.records);
-        self.allow(&mut c, buyer, (price - value).saturating_mul(i64::from(crates)), ctx.now)?;
+        self.allow(&mut c, buyer, (price - value).saturating_mul(i64::from(crates)), locked, ctx.now)?;
         c.entries.extend(Entry::credits(Holder::wallet(buyer), Holder::new(buyer, Place::Escrow(id)), locked));
         c.paid.push((buyer, -locked));
         c.orders.insert(id, Some(Order { buyer, good, site, price, left: crates, placed: ctx.now, ends: ctx.now + u64::from(hours) * 3600 }));
@@ -670,7 +686,7 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::TooFar.into());
         }
         let mut c = Change::with(ctx.records);
-        self.allow(&mut c, seller, self.worth(item) - o.price, ctx.now)?;
+        self.allow(&mut c, seller, self.worth(item) - o.price, 0, ctx.now)?;
         c.entries.extend(Entry::credits(Holder::new(o.buyer, Place::Escrow(id)), Holder::wallet(seller), o.price));
         c.paid.push((seller, o.price));
         self.sell(item, at, Holder::new(o.buyer, Place::Store(o.site.clone())), o.price, &mut c);

@@ -15,5 +15,6 @@
 {"check": "ends", "what": "post stops short", "part": "rf_gourd#0/rubber", "at": [-7.61, 0.04, 13.74], "thick": 0.112, "long": 3.48, "points": [0.12, -0.99, -0.12], "free": 0.04},
 {"check": "ends", "what": "pipe ends in the air", "part": "rg_lamp#0/ceramic_bone", "at": [2.9, -0.2, 11.64], "thick": 0.34, "long": 5.48, "points": [0.01, -1.0, -0.05], "free": 3.0},
 {"check": "ends", "what": "pipe ends in the air", "part": "rf_bunk#0/ceramic_bone", "at": [-5.7, 0.37, 2.82], "thick": 0.12, "long": 3.0, "points": [-0.37, -0.92, 0.15], "free": 0.4, "times": 2},
-{"check": "ends", "what": "pipe ends in the air", "part": "own:shell/ceramic_bone", "at": [4.77, 19.8, 1.28], "thick": 0.32, "long": 3.67, "points": [-0.01, -1.0, -0.03], "free": 1.0, "times": 2}
+{"check": "ends", "what": "pipe ends in the air", "part": "own:shell/ceramic_bone", "at": [4.77, 19.8, 1.28], "thick": 0.32, "long": 3.67, "points": [-0.01, -1.0, -0.03], "free": 1.0, "times": 2},
+{"check": "gaps", "what": "slit to the outside", "part": "room at 1.52 to 1.52 high", "at": [0.34, 1.52, -6.47], "wide": 0.109, "times": 4}
 ]

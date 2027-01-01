@@ -24,5 +24,7 @@
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_west/steel_bright", "at": [-9.91, 1.07, -0.5], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.94, "times": 4},
 {"check": "signs", "what": "something covers it", "part": "own:shelter/paint_white", "at": [5.84, 1.63, 3.15], "size": [0.81, 0.13], "hidden": 0.58, "faces": [-1.0, -0.0, -0.0], "by": "own:shelter/blue_grey", "by_at": [3.45, 1.27, 3.1], "views": 1},
 {"check": "signs", "what": "something covers it", "part": "own:shelter/paint_white", "at": [5.84, 1.9, 3.1], "size": [0.95, 0.12], "hidden": 0.3, "faces": [-1.0, -0.0, -0.0], "by": "own:shelter/yellow", "by_at": [5.83, 1.59, 3.4], "views": 1},
-{"check": "signs", "what": "something covers it", "part": "own:shelter/paint_white", "at": [5.84, 2.18, 3.2], "size": [0.35, 0.13], "hidden": 0.13, "faces": [-1.0, -0.0, -0.0], "by": "own:shelter/yellow", "by_at": [5.83, 1.59, 3.4], "views": 1}
+{"check": "signs", "what": "something covers it", "part": "own:shelter/paint_white", "at": [5.84, 2.18, 3.2], "size": [0.35, 0.13], "hidden": 0.13, "faces": [-1.0, -0.0, -0.0], "by": "own:shelter/yellow", "by_at": [5.83, 1.59, 3.4], "views": 1},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_door#2/concrete", "other": "hw_wall_door#2/steel_dark", "at": [9.88, 1.46, 0.7], "area": 0.388, "times": 3},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_door#2/steel_dark", "other": "hw_wall_door#2/yellow", "at": [10.18, 0.25, 0.7], "area": 0.075, "times": 3}
 ]
