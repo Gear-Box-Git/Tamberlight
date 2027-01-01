@@ -4,7 +4,8 @@
   build.py              debug build, then let Godot import new files
   build.py --run        the same, then start the game
   build.py --smoke      the same, then start without a screen, fly on a real server, run every
-                        client/*/tests/run.gd, and fail on any error
+                        client/*/tests/run.gd, and fail on any error. --part ships checks only the ships,
+                        which take as long as the rest, and --part play all but them
   build.py --capture P  the same, then save one picture to P (needs xvfb-run and a Vulkan driver)
   build.py --views      the same, then count what each fixed view draws, and fail if one is over its budget
                         (client/look/lab/view_costs.gd; needs xvfb-run, a Vulkan driver and 10 GB of memory)
@@ -179,13 +180,10 @@ def checked(cmd, seconds, must_say=None, env=None, forgive=None):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
 
 
-def ship_shares(most=4):
-    """The names of all ships in up to `most` groups that take about as long as each other to test."""
+def ships_by_size():
+    """The names of all ships, the one that takes longest to test first."""
     weight = {d.name: sum(f.stat().st_size for f in d.glob("*.glb")) for d in (CLIENT / "assets/ships").iterdir() if d.is_dir()}
-    shares = [[] for _ in range(max(1, min(most, os.cpu_count() or 1, len(weight))))]
-    for name in sorted(weight, key=weight.get, reverse=True):
-        min(shares, key=lambda s: sum(weight[n] for n in s)).append(name)
-    return shares
+    return sorted(weight, key=weight.get, reverse=True)
 
 
 # Any one of these alone lets us ship a crate with its notice kept.
@@ -258,6 +256,7 @@ def main():
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--capture", metavar="PNG")
     p.add_argument("--pack", metavar="PCK")
+    p.add_argument("--part", choices=("play", "ships"))
     a = p.parse_args()
     library(a.release or a.export)
     g = godot()
@@ -284,20 +283,28 @@ def main():
                 failed.append(f"{' '.join(cmd[4:])}: {e}")
                 print(failed[-1], flush=True)
 
-        tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
-        tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
-        # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
-        for test in sorted(CLIENT.glob("*/tests/run.gd")):
-            if test.parts[-3] == "ships":
-                continue
-            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
-        # The ships take longest, so several go at once.
-        with ThreadPoolExecutor() as many:
-            list(many.map(lambda ships: tried([g, "--headless", "--path", str(CLIENT), "-s", "res://ships/tests/run.gd", "--", *ships], 600), ship_shares()))
+        def live():
+            """These play on a real server, in real time, so never more than one of them at once."""
+            tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
+
+        def still():
+            # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
+            for test in sorted(CLIENT.glob("*/tests/run.gd")):
+                if test.parts[-3] != "ships":
+                    tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
+
+        if a.part != "ships":
+            with ThreadPoolExecutor(2) as both:
+                list(both.map(lambda lane: lane(), (live, still)))
+        # The ships take longest, so several go at once: whoever is free takes the next. Shares dealt out beforehand
+        # were uneven, and the longest ran into the limit on a slow machine.
+        with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
+            list(many.map(lambda ship: tried([g, "--headless", "--path", str(CLIENT), "-s", "res://ships/tests/run.gd", "--", ship], 600), ships_by_size() if a.part != "play" else ()))
         if failed:
             sys.exit(f"{len(failed)} of the checks failed:\n" + "\n".join(failed))
     if a.capture:

@@ -153,13 +153,13 @@ NEWEL = 0.03  # radius of a stair's end posts; deck rails that end in one are cl
 ON_EDGE = np.array([[0, -1, 0], [0, 0, 1], [-1, 0, 0]], float)  # an outline of (along the run, height), standing on edge
 
 
-def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True):
-    """Metal stair climbing towards -Z from the origin to (0, rise, -run)."""
+def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True, nose=0.0):
+    """Metal stair climbing towards -Z from the origin to (0, rise, -run). `nose` lifts the edge of each step a hair above its tread."""
     n = math.ceil(rise / 0.2)
     for i in range(n):
         y, z = rise * (i + 1) / n, -run * (i + 0.5) / n
         m.box(tread, (width + 0.012, 0.02, run / n + 0.05), (0, y - 0.01, z), bevel=0)
-        m.box("steel_dark", (width + 0.012, 0.04, 0.02), (0, y - 0.02, z + run / n / 2), bevel=0)
+        m.box("steel_dark", (width + 0.012, 0.04, 0.02), (0, y - 0.02 + nose, z + run / n / 2), bevel=0)
         m.collide((width, 0.2, run / n + 0.02), (0, y - 0.1, z))
     for s in (-1, 1):
         x = s * (width / 2 + 0.03)
