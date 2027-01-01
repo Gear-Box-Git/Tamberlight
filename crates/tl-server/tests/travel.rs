@@ -169,7 +169,8 @@ fn nothing_that_every_world_has_keeps_anyone_from_moving() {
     b.unpack(&parcel).unwrap();
     a.delivered(parcel.id).unwrap();
     b.join(ANN, "Ann").unwrap();
-    [&mut a, &mut b].map(|g| wait(g, 400));
+    wait(&mut a, 400);
+    wait(&mut b, 400);
     assert!(a.ship(hers).is_none() && b.ship(hers).is_some());
     assert!(a.jobs().player(ANN).is_none() && a.jobs().player(CAT).is_some());
     assert_eq!(audit(&from) + audit(&to), before);
