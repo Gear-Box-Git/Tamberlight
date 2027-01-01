@@ -60,6 +60,8 @@ use tl_sim::{
 use tl_world::{body, Environment, World};
 
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
+#[path = "boarding.rs"]
+mod boarding;
 #[path = "airlock.rs"]
 mod airlock;
 #[path = "rescue.rs"]
@@ -209,6 +211,8 @@ pub struct Game<S> {
     backs: bring_back::Backs,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
+    /// Raiders that players have clamped on to.
+    prizes: boarding::Prizes,
 }
 
 struct Person {
@@ -617,6 +621,7 @@ impl<S: Storage> Game<S> {
             test: None,
             backs: Default::default(),
             fleet: None,
+            prizes: Default::default(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -1470,7 +1475,7 @@ impl<S: Storage> Game<S> {
         let Some(s) = self.ships.get(&ship) else { return Err(Refusal::Gone) };
         let item = s.item;
         let pose = cabin(&s.model).and_then(|c| seat_pose(c, name, ship)).ok_or(Refusal::Invalid)?;
-        if name == PILOT && !self.may_fly(who, s.owner) && !self.must_fly(who, ship) {
+        if !self.prize_seat(ship)? && name == PILOT && !self.may_fly(who, s.owner) && !self.must_fly(who, ship) {
             return Err(Refusal::NotAllowed);
         }
         if self.people.iter().any(|(a, p)| *a != who && p.seat.as_ref() == Some(&seat)) {
@@ -1490,6 +1495,7 @@ impl<S: Storage> Game<S> {
         if name == PILOT {
             self.ships.get_mut(&ship).expect("found above").pilot = Some(who);
             self.report(Fact::Sat { who, ship: item });
+            self.take_prize(who, ship);
         }
         Ok(())
     }
@@ -1908,6 +1914,11 @@ impl<S: Storage> Game<S> {
         if [FrameId::Interior(id), FrameId::Beside(id)].contains(&pose.frame) {
             return Some(pose.pos);
         }
+        // Somebody floating between two ships may be measured from the other one.
+        let pose = &match pose.frame {
+            FrameId::Beside(other) => pose.out_of(&self.ships.get(&other)?.state.pose),
+            _ => *pose,
+        };
         let to = ship.state.pose;
         let (p, _) = self.world.change_frame(pose, &Velocity::default(), to.frame, self.tick)?;
         Some(to.rot.inverse() * (p.pos - to.pos))
@@ -2176,7 +2187,7 @@ impl<S: Storage> Game<S> {
             Fact::Entered { .. } => None,
             Fact::Sat { ship, .. } | Fact::Cleared { ship, .. } | Fact::Left { ship, .. } | Fact::Burning { ship } | Fact::InAir { ship, .. } | Fact::Landed { ship, .. } => Some(ship),
         };
-        if self.fleet.is_some() && self.ships.values().any(|s| s.lent && Some(s.item) == ship) {
+        if (self.fleet.is_some() || !self.prizes.is_empty()) && self.ships.values().any(|s| s.lent && Some(s.item) == ship) {
             return;
         }
         if let Err(e) = self.jobs.report(fact) {
@@ -2304,6 +2315,7 @@ impl<S: Storage> Game<S> {
         }
         let (mut knocks, news) = self.fly_ships(&flown);
         knocks.extend(self.part_ships());
+        self.hold_prizes();
         if let Some(c) = &mut self.combat {
             for (id, s) in &mut self.ships {
                 c.after_flight(*id, &mut s.state);
@@ -2364,6 +2376,7 @@ impl<S: Storage> Game<S> {
             self.shut_empty_hangars();
             self.tend_embers();
             self.end_unused_loans();
+            self.tend_prizes();
             self.bring_in_the_lost();
             if let Err(e) = self.jobs.update(self.now) {
                 log("jobs", e);
@@ -2385,6 +2398,7 @@ impl<S: Storage> Game<S> {
             self.find_crates();
             self.feel_knocks();
             self.weigh_cargo();
+            self.weigh_prizes();
             let online: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, _)| *a).collect();
             if let Err(e) = self.with_crates(|w, jobs, near, _| w.watch(jobs, near, online)) {
                 log("reaching a place", e);

@@ -5,6 +5,7 @@
 //! or the network.
 
 pub mod air;
+mod alongside;
 mod burn;
 pub mod base;
 pub mod cabin;
@@ -27,6 +28,7 @@ pub mod spots;
 mod suit;
 pub mod wick;
 
+pub use alongside::{alongside, Alongside};
 pub use burn::{clear_burn, plot_burn, plot_burn_in};
 pub use docks::{dock_target, mated, ports, ship_docks, Mated, Port, ShipDock};
 pub use frames::{change_ship_frame, frame_for, give_pad};
