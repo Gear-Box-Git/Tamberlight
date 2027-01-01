@@ -165,7 +165,9 @@ func _take_best(played: Array[String]) -> bool:
 
 
 func _buy_first() -> void:
-	boot.ui.open("yard")
+	await _to_seller()
+	if fault != "":
+		return
 	var s: UiScreen = boot.ui.screen
 	var mine := func() -> Array: return s.ships().get("mine", [])
 	await _wait(0.5) # the screen asks once it is open
@@ -200,6 +202,30 @@ func _buy_first() -> void:
 		fault = "could not sit in the new ship: %s" % [refused]
 	elif boot.entities.ships.values().filter(func(m: ShipModel) -> bool: return m.data.raw.get("name", "") != "Tern").is_empty():
 		fault = "still in the old ship"
+
+
+## On foot from the job boards at Corrin to the ship seller's counter, and a press of the use key there.
+func _to_seller() -> void:
+	boot.ui.close_all()
+	await _ask(["foot", "corrin_hall/term_jobs_1"])
+	await _wait(2.0)
+	var hall: Array = boot.entities.places.values().filter(func(p: Node3D) -> bool: return p.points().any(func(q: Dictionary) -> bool: return q["name"] == "term_ships"))
+	if hall.is_empty():
+		fault = "no counter of a ship seller near: %s" % _where()
+		return
+	var desk: Dictionary = hall[0].points().filter(func(q: Dictionary) -> bool: return q["name"] == "term_ships")[0]
+	var at := Vector3(desk["at"][0], desk["at"][1], desk["at"][2])
+	_path = []
+	if not await _to(hall[0], at, desk["radius"] * 0.8):
+		return
+	_look_at(hall[0].global_transform * at)
+	await _wait(0.3)
+	var offer: String = boot.hands.use.get("text", "")
+	await _tap(KEY_F)
+	if not await _until(func() -> bool: return boot.ui.screen_name == "yard", 3.0):
+		fault = "the counter did not open. It offered \"%s\": %s" % [offer, _where()]
+	else:
+		print("MONEY walked to the counter and pressed \"%s\"" % offer)
 
 
 func _press_foot(s: UiScreen, words: String) -> void:
@@ -367,7 +393,9 @@ func _carry(goal: String, here: Callable) -> void:
 	if boot.hands.use.get("text", "") == "Pick up the crate" and not carrying and _flat(to["position"]).length() < 2.0:
 		await _tap(KEY_F, 0.6)
 		return
-	if carrying and goal != "Load" and _flat(to["position"]).length() < (6.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
+	# The marker can stand at the next corner of the way, so how far is left decides, not how near the marker is.
+	var there: bool = to["distance"] < _flat(to["position"]).length() + 3.0
+	if carrying and there and goal != "Load" and _flat(to["position"]).length() < (6.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
 		await _tap(KEY_G, 0.6)
 		if Game.local_state()["person"]["carrying"] != null: # no room there, so a little to one side
 			boot.ui.controls.yaw += randf_range(-1.5, 1.5)

@@ -189,6 +189,26 @@ impl Belt {
         out.max(0.0).hypot((p.y.abs() - self.data.half_thickness).max(0.0))
     }
 
+    /// Whether a straight line goes through the part of space that rocks are in.
+    pub fn meets(&self, from: DVec3, to: DVec3) -> bool {
+        let [a, b] = [from, to].map(|p| self.turn.inverse() * (p - self.centre));
+        let (half, rise) = (self.data.half_thickness, b.y - a.y);
+        // The part of the line that is as low as the belt.
+        let at = |y: f64| if rise.abs() > 1e-6 { (y - a.y) / rise } else if a.y.abs() < half { f64::INFINITY * y.signum() } else { f64::NAN };
+        let (p, q) = (at(-half), at(half));
+        let (enter, leave) = (p.min(q).max(0.0), p.max(q).min(1.0));
+        if p.is_nan() || enter > leave {
+            return false;
+        }
+        // Nearest to the middle and farthest from it: if it crosses the band, one look is inside or
+        // they are on both sides.
+        let flat = |t: f64| { let v = a.lerp(b, t); DVec3::new(v.x, 0.0, v.z) };
+        let (c, d) = (flat(enter), flat(leave));
+        let way = d - c;
+        let near = (c + way * (-c.dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0)).length();
+        near < self.data.radius + self.data.half_width && c.length().max(d.length()) > self.data.radius - self.data.half_width
+    }
+
     pub fn zone(&self, pos: DVec3) -> Zone {
         let d = &self.data;
         let p = self.turn.inverse() * (pos - self.centre);

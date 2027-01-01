@@ -350,7 +350,7 @@ func test_what_cannot_be_done_says_why() -> void:
 	facts["lessons"]["may_teach"] = true
 	s.state.take({"social": facts, "money": 4999})
 	_go(s, UiPeopleScreen.COMPANY, "new")
-	check(start.call().disabled and "enough credits" in words.call(), "too poor: %s" % words.call())
+	check(start.call().disabled and "enough credits" in s._foot.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text).reduce(func(a: String, b: String) -> String: return a + " " + b, ""), "too poor")
 	s.state.take({"money": 5000})
 	check(not start.call().disabled, "and now it can be done")
 	# Somebody away, and a party that somebody else leads.
@@ -374,7 +374,7 @@ func test_what_cannot_be_done_says_why() -> void:
 	facts["roster"]["ranks"][1]["daily"] = 50
 	s.state.take({"social": facts})
 	_go(s, UiPeopleScreen.COMPANY, "own")
-	var out: Array = s._foot.get_children().filter(func(c: Node) -> bool: return c is Button and c.text == "Take 100 out")
+	var out: Array = s._foot.get_children().filter(func(c: Node) -> bool: return c is Button and c.text == "Take 100 credits out")
 	check(out.size() == 1 and out[0].disabled and "each day" in words.call(), "more than a day's worth: %s" % words.call())
 	_shut(s)
 
@@ -409,3 +409,37 @@ func test_alone_there_is_no_friends_page() -> void:
 func test_loans_have_words() -> void:
 	check("Land within 10 minutes" in UiWords.loan({"type": "Over", "owner": "Ann", "minutes": 10})[0], "over")
 	check("Ann's ship" in UiWords.loan({"type": "Towed", "owner": "Ann", "yours": false})[0] and "Your ship" in UiWords.loan({"type": "Towed", "owner": "Ann", "yours": true})[0], "towed")
+
+
+func test_the_company_list_is_not_waited_for_for_ever() -> void:
+	var facts := UiDemo.social()
+	facts.erase("roster")
+	var s := await _people(facts)
+	_go(s, UiPeopleScreen.COMPANY, "own")
+	var before: int = s.link.game.asked.count("ShowCompany")
+	s._process(UiDealScreen.WAIT_S + 1.0)
+	same(s.link.game.asked.count("ShowCompany"), before + 1, "asks once more")
+	s._process(UiDealScreen.WAIT_S + 1.0)
+	s._process(UiDealScreen.WAIT_S + 1.0)
+	same(s.link.game.asked.count("ShowCompany"), before + 1, "and no more by itself")
+	check("Ask again" in _buttons(s), "then says so")
+	_press(s, "Ask again")
+	same(s.link.game.asked.count("ShowCompany"), before + 2, "when asked to")
+	_shut(s)
+
+
+func test_buttons_that_are_off_say_why() -> void:
+	var said := func(s: UiPeopleScreen) -> String: return " ".join(s._foot.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	var s := await _people()
+	_go(s, UiPeopleScreen.WAITING)
+	var facts := UiDemo.social()
+	facts["offers"] = [{"id": 90, "name": "Other", "tag": "OTH", "by": 5}]
+	s.state.take({"social": facts})
+	_go(s, UiPeopleScreen.WAITING, "company:90")
+	check("company already" in said.call(s), "why Join is off: %s" % said.call(s))
+	facts = UiDemo.social()
+	facts["company"] = null
+	s.state.take({"money": 1, "social": facts})
+	_go(s, UiPeopleScreen.COMPANY, "new")
+	check("enough credits" in said.call(s), "why Start is off: %s" % said.call(s))
+	_shut(s)

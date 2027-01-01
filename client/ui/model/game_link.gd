@@ -437,6 +437,8 @@ func request(action: Dictionary, why := {}) -> void:
 		var seq: Variant = game.call("request", action)
 		if why.is_empty() and action.get("type") == "HailTower":
 			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "corrin")]}
+		elif why.is_empty() and action.get("type") in ["AcceptJob", "AbandonJob"]:
+			why = UiWords.JOB_ASKS
 		if not why.is_empty():
 			_why[seq] = why
 	else:
@@ -559,6 +561,13 @@ func on_event(e: Variant) -> void:
 		"Back":
 			var news := UiWords.back(variant(b["value"]))
 			state.notice.emit(news[0], news[1])
+		"Ships":
+			var v := variant(b["value"])
+			if v[0] == "Yours":
+				state.take({"fleet": v[1]})
+			var news := UiShipsScreen.news(v)
+			if not news.is_empty():
+				state.notice.emit(news[0], news[1])
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null
@@ -625,6 +634,12 @@ func on_event(e: Variant) -> void:
 			# A job just taken comes with nothing but its number, and a finished one opens others.
 			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):
 				request({"type": "ListJobs"})
+		"JobLost":
+			if b["why"] != "GivenUp" and not _ended_jobs.has(b["job"]):
+				for j: Dictionary in state.jobs:
+					if int(j["id"]) == int(b["job"]):
+						state.notice.emit("%s is over. %s" % [j.get("title", ""), UiWords.JOB_LOST.get(b["why"], "")], "danger")
+			_ended_jobs[b["job"]] = true
 		"CrateDamaged":
 			if _knocked.is_empty():
 				_knocked_for = 0.0

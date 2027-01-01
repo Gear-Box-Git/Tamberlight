@@ -88,6 +88,8 @@ static func content(s: UiState) -> Dictionary:
 		var dock: bool = l.get("dock", false)
 		if dock:
 			name = str(l.get("station", ""))
+		if name == "":
+			name = "Landing" # an empty heading leaves a blank band
 		var word: String = LANDING[l["state"]]
 		if dock:
 			word = {"cleared": "Cleared to dock", "landed": "Docked"}.get(l["state"], word)

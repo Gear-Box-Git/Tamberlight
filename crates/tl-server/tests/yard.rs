@@ -20,7 +20,10 @@ fn open_with(disk: &MemoryStorage, on: &[Preview]) -> G {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let files = std::fs::read_dir(data.join("ships")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron"));
     let specs: HashMap<_, _> = files.map(|p| (p.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&p).unwrap()).unwrap())).collect();
-    let mut g = Game::open(disk.clone(), Content::load(&data).unwrap(), specs, 1_000).unwrap();
+    let mut content = Content::load(&data).unwrap();
+    // Work that waits for other work first is offered as well.
+    content.jobs.values_mut().filter(|d| d.trial).for_each(|d| d.after = None);
+    let mut g = Game::open(disk.clone(), content, specs, 1_000).unwrap();
     g.start = Start::Flat;
     g.market = Some(tl_market::MarketSpec::standard());
     on.iter().for_each(|p| g.turn_on(*p).unwrap());
@@ -275,12 +278,13 @@ fn a_job_too_big_for_the_ship_says_so_and_takes_no_deposit() {
         let news = g.take_out().into_iter().find_map(|(a, m)| if let (true, ToClient::Event(GameEvent::Jobs { offers, .. })) = (a == ANN, m) { Some(offers) } else { None });
         news.unwrap()
     };
-    assert!(board(&mut g).iter().all(|o| o.notes.is_empty()), "the first ship can do them all");
+    let late = |o: &JobCard| o.notes.first().is_some_and(|n| n.starts_with("It starts at "));
+    assert!(board(&mut g).iter().all(|o| o.notes.is_empty() || late(o)), "the first ship can do them all");
     ask(&mut g, ANN, "stray", buy("stray")).unwrap();
     ask(&mut g, ANN, "out", DealAsk::BringShip { ship: ship_id(tx("stray")) }).unwrap();
     let offers = board(&mut g);
     assert!(offers.iter().any(|o| o.notes.is_empty()), "some need no hold");
-    let big: Vec<_> = offers.iter().filter(|o| !o.notes.is_empty()).collect();
+    let big: Vec<_> = offers.iter().filter(|o| !o.notes.is_empty() && !late(o)).collect();
     assert!(!big.is_empty());
     let before = money(&g, ANN);
     for o in big.into_iter().take(5) {
@@ -288,6 +292,39 @@ fn a_job_too_big_for_the_ship_says_so_and_takes_no_deposit() {
         assert_eq!(g.request(ANN, TxId(rand::random()), Action::AcceptJob { offer: o.id }), Err(Refusal::NoSpace), "{}", o.key);
     }
     assert_eq!(money(&g, ANN), before);
+    // Goods to buy for a job have to fit as well.
+    let tea = offers.iter().find(|o| o.key == "trading_tea_for_the_tea_house").unwrap();
+    assert!(tea.notes[0].ends_with("This job has 10."), "{:?}", tea.notes);
+}
+
+/// Someone bleeding at Vantry cannot wait for a flight from Corrin, and no pay is worth starting late.
+#[test]
+fn a_job_in_a_hurry_is_taken_where_it_starts() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    g.offer_all_work(true);
+    let content = g.jobs().content().clone();
+    let (mut here, mut there) = (0, 0);
+    for o in g.jobs().offers(ANN) {
+        let d = content.def(&o.def).unwrap();
+        let Some(minutes) = d.due_minutes.into_iter().chain(d.expires_minutes).min().filter(|m| *m <= 45 && d.trial) else { continue };
+        let note = {
+            g.take_out();
+            g.request(ANN, TxId(rand::random()), Action::ListJobs).unwrap();
+            let cards = g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Event(GameEvent::Jobs { offers, .. }) = m { Some(offers) } else { None }).unwrap();
+            cards.into_iter().find(|c| c.id == o.id).unwrap().notes
+        };
+        if content.sites[&d.from].station == "corrin" {
+            here += 1;
+            assert!(note.is_empty(), "{}: {note:?}", o.def);
+        } else {
+            there += 1;
+            assert_eq!(note, [format!("It starts at Vantry and has only {minutes} minutes. Take it from a job board there.")]);
+            assert_eq!(g.request(ANN, TxId(rand::random()), Action::AcceptJob { offer: o.id }), Err(Refusal::TooFar), "{}", o.def);
+        }
+    }
+    assert!(here > 0 && there > 0, "{here} {there}");
 }
 
 #[test]

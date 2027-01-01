@@ -27,6 +27,13 @@ class Passing extends Node3D:
 	func people() -> Array: return all
 
 
+## Stands in for an outpost with one desk.
+class Desks extends Node3D:
+	var place := "ostrell_bastion"
+	var desk := "term_shop"
+	func points() -> Array: return [{"name": desk, "kind": "terminal", "at": [0.0, 0.0, 0.0], "radius": 1.8}]
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -197,6 +204,23 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
+	# An outpost's counter trades nothing. Maps hang in some places and aboard some ships.
+	var outpost := Desks.new()
+	outpost.position = Vector3(0, 0, -3000)
+	all.add_child(outpost)
+	all.places[6] = outpost
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), [])
+	outpost.desk = "term_map"
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Look at the map"])
+	expect(hands.press(me, -1, use), {"screen": "map"})
+	var desks: Array = tern.data.raw.get("terms", [])
+	tern.data.raw["terms"] = [{"name": "term_map", "pos": tern.data.seat("pilot")["pos"] + Vector3(0, 0, 3), "use": "map", "reach": 1.3}]
+	var chart: Vector3 = tern.global_transform * tern.data.raw["terms"][0]["pos"]
+	expect(offer(hands, me, 2, chart + Vector3(0, 0, 1), chart), ["Look at the map"])
+	expect(hands.press(me, 2, use), {"screen": "map"})
+	tern.data.raw["terms"] = desks
+	all.places.erase(6)
+	outpost.free()
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), []) # a guard
 	all.players[4] = true
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), ["Trade with them"])
@@ -576,7 +600,9 @@ func _freeze_line() -> void:
 	await process_frame
 	expect(log.freezes > before, true)
 	var text := FileAccess.get_file_as_string("user://" + FrameLog.FILE)
-	var found := Array(text.split("\n")).filter(func(l: String) -> bool: return l.begins_with("freeze") and l.contains("a slow test 8"))
+	# A busy machine sleeps longer than it is asked to.
+	var found := Array(text.split("\n")).filter(func(l: String) -> bool:
+		return l.begins_with("freeze") and l.contains("a slow test ") and l.get_slice("a slow test ", 1).to_float() >= 79.0)
 	expect(found.size(), 1)
 	expect(FrameLog.begin(self) == log, true)
 

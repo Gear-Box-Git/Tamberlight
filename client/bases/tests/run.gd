@@ -51,6 +51,9 @@ func _run() -> void:
 	await _supply()
 	await _bare_ground()
 	await _live_screens()
+	await _plain_words()
+	await _typing_a_name()
+	await _room_for_the_facts()
 	for e in errors.seen:
 		check(false, e)
 	print("bases: %d checks, %d failed" % [checks, failed])
@@ -318,7 +321,7 @@ func _craft_screen() -> void:
 		s.refresh()
 		check(not s.listed().is_empty(), g + " is not empty")
 	s.craft = {}
-	check("no power" in _texts(s), "with nothing known it still opens")
+	check("Asking..." in _texts(s) and "no power" not in _texts(s) and "0 credits" not in _texts(s) and s.listed().is_empty(), "with nothing known it says it is asking, and no facts")
 	s.queue_free()
 	await process_frame
 
@@ -414,6 +417,129 @@ func _live_screens() -> void:
 	check(flies.call(), "from the pilot's seat there is a course to it")
 	homes.queue_free()
 	await process_frame
+
+
+func _made(mine: Array, modules := []) -> Dictionary:
+	var card := {"id": 9, "name": "Dust & Tea", "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 100000, "last": null}
+	return {"open": true, "bases": true, "mine": mine,
+		"base": {"card": card, "may": {"build": false, "own": true}, "plots": [[0, 0]], "modules": modules,
+			"queue": [], "power": [0, 0, 0, 0, 0], "air": true, "goods": [], "room": 500, "yard": [], "yard_room": 100, "racks": 4, "things": [], "crates": [], "guests": [], "ore_left": 0, "log": []},
+		"bench": {"bench": "base.9", "level": 1, "goods": [], "crates": [], "things": [], "orders": [], "known": [], "trust": []}}
+
+
+func _open(s: UiScreen, state: UiState, linked := true) -> void:
+	s.setup(state, UiGameLink.new(state) if linked else null, null)
+	root.add_child(s)
+	await process_frame
+	await process_frame
+
+
+func _close(s: UiScreen) -> void:
+	s.queue_free()
+	await process_frame
+
+
+## What the screens say when a thing cannot be done, or is not yet known.
+func _plain_words() -> void:
+	var state := UiState.new()
+	var craft := CraftScreen.new()
+	await _open(craft, state)
+	craft.first_ask()
+	state.notice.emit(UiWords.REFUSALS["TooFar"], "attention")
+	check("Stand at a workbench" in _texts(craft), "away from a bench it says so: " + _texts(craft))
+	state.making = _made([])
+	state.take({"making": state.making})
+	craft.craft = Making.craft(state)
+	check("Stand at a workbench" not in _texts(craft), "and stops once it has heard")
+	craft.craft = Demo.craft().merged({"trust": {}, "known": {}}, true)
+	craft.group = "Guns"
+	craft.refresh()
+	check("Plan: needs trust 1 with " in _texts(craft) and "Plan at trust" not in _texts(craft), "says what trust, and with whom")
+	check("rack" not in str(CraftScreen.USES) and "suit locker" not in str(CraftScreen.USES), "the places are those in the world")
+	await _close(craft)
+
+	var stores := StoresScreen.new()
+	stores.at_base = true
+	await _open(stores, UiState.new())
+	check("Asking..." in _texts(stores) and "Workshop\n" not in _texts(stores) and "Nothing is kept" not in _texts(stores), "unheard of, the stores say nothing of themselves: " + _texts(stores))
+	await _close(stores)
+	UiSettings.shared().set_value("text_scale", 2.0)
+	state = UiState.new()
+	state.making = _made([])
+	stores = StoresScreen.new()
+	stores.at_base = true
+	await _open(stores, state)
+	stores._pick_group(StoresScreen.RACKS)
+	check(stores._detail.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "The racks are empty."), "with large text the empty words are on the right")
+	await _close(stores)
+	UiSettings.shared().reset()
+
+	var card := {"id": 9, "name": "Dust & Tea", "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 100000, "last": null}
+	state = UiState.new()
+	state.making = _made([card])
+	var homes := HomesScreen.new()
+	await _open(homes, state, false)
+	var said := _texts(homes)
+	check("Rent can be paid 60 days ahead at most." in said and "Rent for 7 days" in said and "840 credits" in said, "why rent cannot be paid, and what it costs: " + said)
+	check("Rename" in said and "Give up this base" in said and "Add the plot on the left" in said, "buttons that read apart: " + said)
+	await _close(homes)
+	var ground := HomesScreen.new()
+	state.making["mine"] = []
+	await _open(ground, state, false)
+	check("choose The ground here" in _texts(ground), "how to claim")
+	await _close(ground)
+
+	var base := BaseScreen.new()
+	base.base = Demo.base().merged({"may_build": false, "rent_days": 60}, true)
+	await _show(base)
+	check("Only builders can build here." in _texts(base), "why Build is off")
+	check("Rent can be paid 60 days ahead at most." in _texts(base), "why rent is off")
+	await _close(base)
+	state.making["base"]["card"]["rent_minutes"] = -10
+	check(Making.base(state).owed, "rent owed is known")
+	base = BaseScreen.new()
+	base.base = Making.base(state)
+	await _open(base, state)
+	base._last = "Place"
+	base.desk.answered.emit(UiWords.REFUSALS["NotAllowed"])
+	check("The rent is owed. Pay it first." in _texts(base), "a refusal says the rent is owed")
+	await _close(base)
+
+
+## The screen is drawn again every few seconds, also while a name is being typed.
+func _typing_a_name() -> void:
+	var state := UiState.new()
+	state.making = _made([{"id": 9, "name": "Dust & Tea", "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 5000, "last": null}])
+	var s := HomesScreen.new()
+	await _open(s, state, false)
+	var e := s.name_edit
+	e.grab_focus()
+	e.edit()
+	e.text = "New name"
+	e.select(4, 8)
+	e.caret_column = 3
+	s.refresh()
+	await process_frame
+	e = s.name_edit
+	check(e.text == "New name" and e.caret_column == 3, "the typing place stays, got %d" % e.caret_column)
+	check(e.get_selected_text() == "name", "so does what is selected: '%s'" % e.get_selected_text())
+	check(e.has_focus() and e.is_editing(), "and it is still being typed in")
+	await _close(s)
+
+
+## With large text the orders on the bench leave what a thing takes room to be read.
+func _room_for_the_facts() -> void:
+	UiSettings.shared().set_value("text_scale", 2.0)
+	var s := CraftScreen.new()
+	s.craft = Demo.craft()
+	await _show(s)
+	await process_frame
+	var facts := (s._detail.get_parent() as Control)
+	var side := facts.get_parent() as Control
+	check(facts.size.y > side.size.y * 0.45, "the facts have %d of %d" % [facts.size.y, side.size.y])
+	check(s._do.get_global_rect().end.y <= side.get_global_rect().end.y + 1, "the button is in view")
+	await _close(s)
+	UiSettings.shared().reset()
 
 
 func _pictures(to: String) -> void:

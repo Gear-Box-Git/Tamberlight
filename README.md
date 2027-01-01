@@ -22,6 +22,7 @@ Windows will say that it protected your PC, because the programs are not signed.
 - It has hardly been tried on real computers. Frame rates are aimed at a GTX 1070 with High graphics, but only one short log from such a card exists, from the first test build.
 - Several ships still look rough close up. Rebuilt ones are on their way.
 - Landing at Vantry on autopilot uses a lot of fuel ([113](https://github.com/Gear-Box-Git/Tamberlight/issues/113)), and gliding down with dead engines near Vantry often damages the ship ([26](https://github.com/Gear-Box-Git/Tamberlight/issues/26)).
+- Typing needs a keyboard: with a controller there are no letters on the screen. J, C and X on the map, Q and E on the slate and R in base building cannot be changed in Settings.
 - 500 players have been tried only with automatic ones, on one machine. See [the numbers](crates/tl-server/SCALE.md).
 - Everything else known is in the [open issues](https://github.com/Gear-Box-Git/Tamberlight/issues).
 

@@ -139,3 +139,74 @@ func test_talk_keeps_out_of_the_middle() -> void:
 		check(s._panel.get_global_rect().position.y > s.size.y * (0.4 if scale < 1.35 else 0.2), "low on the screen at %s: %s" % [scale, s._panel.get_global_rect()])
 		check(s.get_global_rect().encloses(s._panel.get_global_rect()), "and on it")
 		await _shut(s)
+
+
+func test_no_answer_is_said_and_not_taken_for_yes() -> void:
+	var s := UiTalkScreen.new()
+	await _open(s)
+	var closed := [false]
+	s.closed.connect(func() -> void: closed[0] = true)
+	s.choices()[0].pressed.emit()
+	s._process(9.0)
+	check(not closed[0], "it stays open")
+	check(_says(s, "No answer yet. You can try again."), "and says so")
+	same(s.choices().size(), 2, "to try again")
+	await _shut(s)
+
+
+func test_a_price_you_cannot_meet_is_said_under_its_answer() -> void:
+	var s := UiTalkScreen.new()
+	await _open(s)
+	s.state.take({"money": 100})
+	await frames(1)
+	var pay: Button = s.choices()[1]
+	check(pay.disabled and not s.choices()[0].disabled, "only the one that costs")
+	var next := s._words.get_child(pay.get_index() + 1) as Label
+	check(next != null and "enough credits" in next.text, "with the reason under it")
+	s._input(key(KEY_2))
+	check(s.link.game.asked.is_empty(), "its number does nothing")
+	s.state.take({"money": 5000})
+	await frames(1)
+	check(not s.choices()[1].disabled and not _says(s, "enough credits"), "gone once you can")
+	# A refusal from the server stands by the answer it was about.
+	s.choices()[1].pressed.emit()
+	s.link.answered.emit("NotEnoughMoney")
+	await frames(1)
+	check((s._words.get_child(s.choices()[1].get_index() + 1) as Label).text.contains("enough credits"), "beside the one chosen")
+	await _shut(s)
+
+
+func test_a_talk_with_nothing_in_it_says_so() -> void:
+	var s := UiTalkScreen.new()
+	await _open(s, {})
+	check(_says(s, "nothing to talk about"), "not a blank box")
+	await _shut(s)
+
+
+func test_large_text_keeps_the_speaker_and_the_story_button_in_view() -> void:
+	UiSettings.shared().set_value("text_scale", 2.0)
+	var story := UiDemo.stories()
+	var t := UiTalkScreen.new()
+	await _open(t, story)
+	var long := "Four tenths behind him, and a much bigger mouth. ".repeat(30)
+	t.hear({"type": "StoryTalk", "who": "Vex", "lines": [{"who": "Vex", "text": long}], "offer": null})
+	await frames(4)
+	check(t._name.is_visible_in_tree() and t._panel.get_global_rect().encloses(t._name.get_global_rect()) and not t._scroll.is_ancestor_of(t._name), "the name stays")
+	await _shut(t)
+	var s := UiStoriesScreen.new()
+	story["stories"][0]["summary"] = long
+	await _open(s, story)
+	s._pick_group("on")
+	await frames(4)
+	var foot: Array = s._foot.get_children().filter(func(c: Node) -> bool: return c is Button)
+	check(not foot.is_empty() and s.get_global_rect().encloses(foot[0].get_global_rect()), "the button is on the screen")
+	var p: Node = foot[0].get_parent()
+	while p != s:
+		if p is ScrollContainer:
+			check(p.get_global_rect().grow(1).encloses(foot[0].get_global_rect()), "and is not scrolled out of sight")
+		p = p.get_parent()
+	await _shut(s)
+
+
+func _says(under: Node, words: String) -> bool:
+	return under.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return words in l.text)

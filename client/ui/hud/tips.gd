@@ -107,11 +107,12 @@ func words(id: String) -> String:
 		keys[a] = UiBindings.shared().glyph(a, controls.device)
 	var hands: String = UiSettings.shared().get_value("layout")
 	var arrows := "%s %s %s %s" % [keys["look_up"], keys["look_left"], keys["look_down"], keys["look_right"]]
-	keys["look"] = {"pad": "the right stick", "stick": "the hat switch"}.get(controls.device, "the mouse" if hands == "standard" else arrows)
+	keys["look"] = four(["look_up", "look_left", "look_down", "look_right"], controls.device) if controls.device != "keys" \
+		else "the mouse" if hands == "standard" else arrows
 	keys["walk"] = four(["foot_forward", "foot_left", "foot_back", "foot_right"], controls.device)
 	keys["slide"] = four(["push_forward", "push_left", "push_back", "push_right"], controls.device)
-	keys["look_ship"] = {"pad": "the left stick", "stick": "the stick"}.get(controls.device,
-		"the mouse" if hands == "standard" else "%s %s %s %s" % [keys["pitch_down"], keys["yaw_left"], keys["pitch_up"], keys["yaw_right"]])
+	keys["look_ship"] = four(["pitch_down", "yaw_left", "pitch_up", "yaw_right"], controls.device) if controls.device != "keys" \
+		else "the mouse" if hands == "standard" else "%s %s %s %s" % [keys["pitch_down"], keys["yaw_left"], keys["pitch_up"], keys["yaw_right"]]
 	return TIPS[id][1].format(keys)
 
 
