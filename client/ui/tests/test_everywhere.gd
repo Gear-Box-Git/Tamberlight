@@ -281,11 +281,11 @@ func test_wrist_everywhere() -> void:
 
 func test_deals_everywhere() -> void:
 	_setup()
-	for made: GDScript in [UiTradeScreen, UiContractScreen, UiWorksScreen, UiSwapScreen]:
+	for made: GDScript in [UiTradeScreen, UiContractScreen, UiWorksScreen, UiYardScreen, UiSwapScreen]:
 		await _sweep(made.get_global_name(), made.new, func(s: UiDealScreen, f: String) -> Array:
 			if f != "no facts":
 				s.link.names[4] = "Ari" if f == "normal" else LONG
-				s.state.take({"deals": UiDemo.deals().merged({"works": UiDemo.works(), "swap": UiDemo.swap()})})
+				s.state.take({"deals": UiDemo.deals().merged({"works": UiDemo.works(), "ships": UiDemo.ships(), "swap": UiDemo.swap()})})
 			return [["", s.first_focus]])
 
 
