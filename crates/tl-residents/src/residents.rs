@@ -197,6 +197,19 @@ impl Population {
         (work / posts).min(1.0)
     }
 
+    /// The average mood at a place, 0 to 100. `None` where nobody lives.
+    pub fn mood(&self, setting: &Setting, place: &str) -> Option<f64> {
+        let (sum, n) = self.people.iter().filter(|r| r.place(setting).id == place).fold((0u32, 0u32), |(s, n), r| (s + u32::from(r.mood), n + 1));
+        (n > 0).then(|| f64::from(sum) / f64::from(n))
+    }
+
+    /// Something happened that everyone at a place is glad or sorry about.
+    pub fn cheer(&mut self, setting: &Setting, place: &str, by: i32) {
+        for r in self.people.iter_mut().filter(|r| r.place(setting).id == place) {
+            r.mood = (i32::from(r.mood) + by).clamp(0, 100) as u8;
+        }
+    }
+
     /// One day passes. Calling it twice for the same day would age people twice, so the caller
     /// saves the day it last ran along with the result.
     pub fn day(&mut self, setting: &Setting, day: u32, supply: &Supply) -> Vec<Move> {
@@ -256,28 +269,46 @@ impl Population {
         moves
     }
 
-    /// Something to say if a player stops them. Shortages come up first.
-    pub fn small_talk<'a>(&self, setting: &'a Setting, resident: &Resident, minute: u64, supply: &Supply) -> &'a Line {
+    /// Something to say if a player stops them. What their town goes short of or through comes up first.
+    pub fn small_talk<'a>(&self, setting: &'a Setting, resident: &Resident, now: &Talk) -> &'a Line {
         let place = &resident.place(setting).id;
+        let hour = (now.minute / 60 % 24) as u32;
         let applies = |when: &When| match when {
             When::Any => false,
             When::Content => resident.mood >= CONTENT_FROM,
             When::Unhappy => resident.mood < UNHAPPY_BELOW,
-            When::Short(good) => supply.met(place, good) < VERY_SHORT,
+            When::Short(good) => now.supply.met(place, good) < VERY_SHORT,
+            When::Job(id) => resident.job(setting).id == *id,
+            When::At(at) => now.at == at || now.at.strip_prefix(at.as_str()).is_some_and(|rest| rest.starts_with('/')),
+            When::Hours(from, to) => (hour + 24 - from) % 24 < (to + 24 - from) % 24,
+            When::Event(kind) => now.events.iter().any(|(there, k)| there == place && k == kind),
         };
-        let talk = &setting.rules.small_talk;
-        let short = |t: &&crate::setting::SmallTalk| matches!(t.when, When::Short(_)) && applies(&t.when);
-        let roll = mix(u64::from(resident.id) ^ mix(minute / 60));
-        let mut lines: Vec<&Line> = talk.iter().filter(short).flat_map(|t| &t.lines).collect();
-        if lines.is_empty() {
-            lines = talk.iter().filter(|t| applies(&t.when)).flat_map(|t| &t.lines).collect();
-        }
+        let pressing = |when: &When| matches!(when, When::Short(_) | When::Event(_));
+        let roll = mix(u64::from(resident.id) ^ mix(now.minute / 60));
+        let lines = |wanted: &dyn Fn(&When) -> bool| -> Vec<&'a Line> { setting.rules.small_talk.iter().filter(|t| wanted(&t.when)).flat_map(|t| &t.lines).collect() };
         // Even now and then, people talk about nothing much.
-        if lines.is_empty() || roll.is_multiple_of(4) {
-            lines = talk.iter().filter(|t| t.when == When::Any).flat_map(|t| &t.lines).collect();
-        }
-        lines[(roll >> 8) as usize % lines.len()]
+        let tries: [&dyn Fn(&When) -> bool; 2] = [&|w| pressing(w) && applies(w), &|w| !pressing(w) && applies(w)];
+        let first = match roll % 8 {
+            0 => 2,
+            1 | 2 => 1,
+            _ => 0,
+        };
+        let found = tries.iter().skip(first).map(|t| lines(*t)).find(|l| !l.is_empty());
+        let found = found.unwrap_or_else(|| lines(&|w| *w == When::Any));
+        found[(roll >> 8) as usize % found.len()]
     }
+}
+
+/// What there is to talk about.
+#[derive(Clone, Copy, Debug)]
+pub struct Talk<'a> {
+    /// Of the town's clock.
+    pub minute: u64,
+    /// "place/spot" where they stand.
+    pub at: &'a str,
+    pub supply: &'a Supply,
+    /// Events, by the place they are at and their kind.
+    pub events: &'a [(String, String)],
 }
 
 impl Resident {

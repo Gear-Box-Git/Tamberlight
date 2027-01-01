@@ -55,34 +55,33 @@ fn those_who_stay_keep_their_place_and_nobody_is_seen_twice() {
     let people = Population::new(setting, 7);
     let spots: Vec<u16> = (0u16..).zip(&setting.stands).filter(|(_, s)| s.address.starts_with("corrin_ring/")).map(|(i, _)| i).collect();
     let mut hangars = [Crowd::default(), Crowd::default(), Crowd::default(), Crowd::default()];
-    let (mut kept, mut changed, mut most) = (0, 0, 0);
+    let (mut kept, mut walked, mut left, mut most) = (0, 0, 0, 0);
     for minute in 0..tl_residents::residents::DAY {
         let awake = Awake::at(&people, setting, minute);
+        let here: BTreeSet<u32> = people.awake(setting, minute).filter(|(_, at)| at.starts_with("corrin_ring/")).map(|(r, _)| r.id).collect();
         let mut seen = BTreeSet::new();
         for (which, crowd) in (0..).zip(&mut hangars) {
             let before = crowd.clone();
-            crowd.refresh(setting, &awake, &spots, which, 4);
+            crowd.refresh(setting, &awake, &spots, which, 4, minute);
             for (spot, who) in crowd.iter() {
                 assert!(seen.insert(who), "{who} is in two places");
-                let address = &setting.stands[usize::from(spot)].address;
-                assert!(people.awake(setting, minute).any(|(r, at)| r.id == who && at == *address));
+                let _ = spot;
+                assert!(here.contains(&who), "{who} is not at Corrin");
             }
             for (spot, who) in before.iter() {
                 match crowd.spot_of(who) {
                     Some(s) if s == spot => kept += 1,
-                    now => {
-                        // Off to somewhere else, such as from work to a drink.
-                        let address = &setting.stands[usize::from(spot)].address;
-                        assert!(now.is_none_or(|s| setting.stands[usize::from(s)].address != *address), "{who} jumped");
-                        changed += 1;
-                    }
+                    Some(_) => walked += 1,
+                    None => left += 1,
                 }
             }
         }
         most = most.max(seen.len());
     }
     assert!(most > 40, "only {most} seen");
-    assert!(changed > 0 && kept > changed * 50, "{kept} kept, {changed} changed");
+    // Somebody is always on their way, and most stand long enough to be talked to.
+    assert!(walked > left && left > 0, "{walked} walked, {left} left");
+    assert!((15..40).contains(&(kept / (walked + left))), "{kept} kept, {walked} walked, {left} left");
 }
 
 #[test]
@@ -142,4 +141,27 @@ fn walls_are_there_to_lean_on_and_rounds_are_clear() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The arrivals hall is a piece of a turning wheel. People stood aslant to its floor, and on its tables.
+#[test]
+fn on_a_wheel_everyone_stands_on_the_floor_and_straight_towards_the_axle() {
+    let world = tl_world::World::current();
+    let hall = tl_sim::scene().iter().find(|b| b.name == "corrin_hall").unwrap();
+    let round = hall.place.round;
+    assert!(round > 100.0);
+    let library = library();
+    let stages = Stages::load(&data(), &library).unwrap();
+    let named = stages.looks.values().filter_map(|l| l.home.as_ref());
+    let mut seen = 0;
+    for s in library.setting.stands.iter().map(|s| &s.spot).chain(named).filter(|s| matches!(&s.near, Near::Place(p) if p == "corrin_hall")) {
+        let at = DVec3::from(s.at);
+        let axle = DVec3::new(at.x, round, 0.0);
+        assert!((axle.distance(at) - round).abs() < 0.1, "{s:?} is {:.2} m over the floor", round - axle.distance(at));
+        let pose = s.pose(&world, &hall.pose, Tick(0)).unwrap();
+        let up: DVec3 = hall.pose.rot.inverse() * pose.up();
+        assert!(up.dot((axle - at).normalize()) > 0.9999, "{s:?} leans");
+        seen += 1;
+    }
+    assert!(seen > 35, "{seen}");
 }

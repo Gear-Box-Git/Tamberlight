@@ -7,12 +7,14 @@
 //! *asked for* here ([`story::Notice::Pay`]); the ledger moves it.
 
 pub mod cast;
+pub mod clock;
 pub mod crowd;
 pub mod memory;
 pub mod residents;
 pub mod setting;
 pub mod stage;
 pub mod story;
+pub mod ways;
 
 pub use cast::{Character, Deed, Line};
 pub use memory::Memories;

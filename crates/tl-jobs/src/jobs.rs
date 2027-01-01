@@ -183,6 +183,8 @@ pub struct Jobs<S> {
     offer_all: bool,
     offer_trials: bool,
     offer_fights: bool,
+    /// Keys into [`Content::rush`] that are on offer now, each with the event it is for.
+    rush: BTreeMap<String, u64>,
     /// The last day clients were topped up.
     topped_up: u64,
     /// Unix seconds, as last heard.
@@ -207,6 +209,7 @@ impl<S: Storage> Jobs<S> {
             offer_all: false,
             offer_trials: false,
             offer_fights: false,
+            rush: BTreeMap::new(),
             topped_up: 0,
             clock: 0,
         };
@@ -302,6 +305,12 @@ impl<S: Storage> Jobs<S> {
         self.offer_fights = yes;
     }
 
+    /// The work of the events that are on now: its key, and a number for the event. Each player can take it
+    /// once for each event.
+    pub fn set_rush(&mut self, now: BTreeMap<String, u64>) {
+        self.rush = now;
+    }
+
     // Reading
 
     pub fn content(&self) -> &Content {
@@ -372,7 +381,13 @@ impl<S: Storage> Jobs<S> {
                 let ready = self.offer_all || (self.is_open(key, d) && p.trust(&d.client) >= d.trust && self.content.begun_with(key).is_none_or(theirs));
                 ready && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(done_or_like_it)
             })
-            .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
+            .map(|(key, _)| key)
+            .chain(self.rush.iter().filter(|(key, event)| {
+                let d = self.content.rush.get(*key);
+                let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
+                d.is_some_and(|d| self.ledger.credits(npc_account(&d.client)) >= d.pay) && !busy && p.rushed.get(*key) != Some(event)
+            }).map(|(key, _)| key))
+            .map(|key| Offer { id: self.offer_id(key, who, p), def: key.clone() })
             .collect()
     }
 
@@ -384,7 +399,7 @@ impl<S: Storage> Jobs<S> {
     /// The whole jobs screen for this player, ready to send.
     pub fn screen(&self, who: AccountId, now: u64) -> GameEvent {
         let left = |at: Option<u64>| at.map(|at| at as i64 - now as i64);
-        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, late_in: None, ends_in: None, crates: Vec::new(), notes: Vec::new(), guard: None, key: o.def });
+        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.def(&o.def).map_or(0, |d| d.pay), late_in: None, ends_in: None, crates: Vec::new(), notes: Vec::new(), guard: None, key: o.def });
         let lost = |j: &Job| (j.lost > 0).then(|| format!("You have lost {} percent of the pay so far.", j.lost));
         let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, late_in: left(j.due).filter(|_| j.late_loses > 0), ends_in: left(j.expires), crates: j.waiting().collect(), notes: lost(j).into_iter().collect(), guard: None });
         GameEvent::Jobs { offers: offers.collect(), active: active.collect(), balance: self.ledger.credits(who) }
@@ -417,7 +432,7 @@ impl<S: Storage> Jobs<S> {
         if let Some(model) = ship {
             self.give_first(&mut c, who, first_ship, model);
         }
-        let player = Player { first_ship, taken: BTreeMap::new(), done: BTreeMap::new(), trust: BTreeMap::new(), given: (0, 0), rests: BTreeMap::new(), began: String::new(), choosing: ship.is_none() };
+        let player = Player { first_ship, taken: BTreeMap::new(), done: BTreeMap::new(), trust: BTreeMap::new(), given: (0, 0), rushed: BTreeMap::new(), rests: BTreeMap::new(), began: String::new(), choosing: ship.is_none() };
         c.players.insert(who, Some(player));
         self.save(TxId(derive_id("new_player", &[who.0])), c)?;
         Ok(first_ship)
@@ -534,6 +549,22 @@ impl<S: Storage> Jobs<S> {
         self.save(ctx.tx, c)
     }
 
+    /// Something that many had a hand in has ended: `entries` is what moved, and `thanks` who is thought better
+    /// of, by which client and by how much.
+    pub fn outcome(&mut self, ctx: Ctx, entries: Vec<Entry>, thanks: &[(AccountId, String, i32)]) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut c = Change::with(ctx.records);
+        c.entries = entries;
+        for (who, client, points) in thanks {
+            if let Some(p) = self.player_in(&mut c, *who) {
+                p.trust.entry(client.clone()).or_default().add(*points, Why::GoodWork, ctx.now);
+            }
+        }
+        self.save(ctx.tx, c)
+    }
+
     pub(crate) fn ship(&self, id: ItemId) -> Result<(), JobError> {
         match self.items.get(&id).map(|i| &i.kind) {
             Some(ItemKind::Ship { .. }) => Ok(()),
@@ -576,7 +607,7 @@ impl<S: Storage> Jobs<S> {
         // Whoever is on a copy of their own earns there, and what they do counts once.
         let party: Vec<_> = party.iter().filter(|m| !self.jobs.values().any(|j| j.def == key && j.has(m.who))).copied().collect();
         let crew = self.crew(leader, leader_weight, &party)?;
-        let d = self.content.jobs[&key].clone();
+        let d = self.content.def(&key).ok_or(Refusal::Gone)?.clone();
         if d.paid_by_mint && !party.is_empty() {
             // Otherwise throwaway accounts could pass their one-off pay to a main account.
             return Err(Refusal::NotAllowed.into());
@@ -589,6 +620,7 @@ impl<S: Storage> Jobs<S> {
         let mut c = Change::with(ctx.records);
         if let Some(p) = self.player_in(&mut c, leader) {
             *p.taken.entry(key.clone()).or_default() += 1;
+            p.rushed.extend(self.rush.get(&key).map(|event| (key.clone(), *event)));
         }
         c.entries.extend(Entry::credits(Holder::wallet(payer), Holder::new(client, Place::Escrow(id)), d.pay));
         self.hold_deposit(leader, id, d.deposit, &mut c);
@@ -844,7 +876,7 @@ impl<S: Storage> Jobs<S> {
     /// The client's trust in everyone who worked on the job changes, and so does its rival's. For a job
     /// that came to nothing only the leader is blamed: the others never signed it and cannot give it up.
     fn remember(&self, job: &Job, how: Closed, now: u64, c: &mut Change) {
-        let Some(d) = self.content.jobs.get(&job.def) else { return };
+        let Some(d) = self.content.def(&job.def) else { return };
         let (points, why) = match how {
             Closed::Paid if job.due.is_some_and(|due| now > due) => (2, Why::Late),
             Closed::Paid if job.lost > 0 || job.settled.values().flatten().any(|v| *v < 900) => (4, Why::Broken),

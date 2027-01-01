@@ -4,7 +4,7 @@ use std::{collections::BTreeSet, path::Path, sync::LazyLock};
 use tl_residents::{
     cast::Deed,
     memory::OPINION_LIMIT,
-    residents::{Doing, Supply, Where, DAY},
+    residents::{Doing, Supply, Talk, Where, DAY},
     story::{ChoiceError, Next, Notice, StoryRun, Verb},
     Library, Memories, Population, Story,
 };
@@ -219,7 +219,7 @@ fn a_long_shortage_empties_a_place_and_nobody_is_lost() {
         assert_eq!(town.day(setting, day, &supply), [], "people put up with it for a while");
     }
     let r = *town.people().iter().find(|r| r.place(setting).id == "sill_camp").unwrap();
-    let said: BTreeSet<_> = (0..20).map(|h| &town.small_talk(setting, &r, h * 60, &supply).id).collect();
+    let said: BTreeSet<_> = (0..20).map(|h| &town.small_talk(setting, &r, &Talk { minute: h * 60, at: "sill_camp/strip", supply: &supply, events: &[] }).id).collect();
     assert!(said.iter().any(|id| id.starts_with("res_food")));
     let moved: usize = (11..30).map(|day| town.day(setting, day, &supply).len()).sum();
     assert!(moved > start as usize / 2);
