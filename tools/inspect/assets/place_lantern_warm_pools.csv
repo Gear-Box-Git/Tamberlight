@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_warm_pools.glb,105524,4,0,0,0,yes,/mnt/project-files/stations/lantern_warm_pools.jpg,night,,
+whole place,places/lantern_warm_pools.glb,105524,4,0,0,0,yes,/mnt/project-files/stations/lantern_warm_pools.jpg,"night; night; closed rooms from two spots each, two ways",,
 building,places/lantern_warm_pools.glb,97400,4,0,0,0,yes,/mnt/project-files/stations/lantern_warm_pools.jpg,night,,
 door_inner,places/lantern_warm_pools.glb,1182,0,0,0,0,no,,,,
 door_outer,places/lantern_warm_pools.glb,1182,0,0,0,0,no,,,,

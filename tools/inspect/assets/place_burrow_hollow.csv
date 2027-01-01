@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/burrow_hollow.glb,110981,0,5,0,2,yes,/mnt/project-files/stations/burrow_hollow.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part",two sight lines in 3 million slip past the outer lock to the sky,
+whole place,places/burrow_hollow.glb,110981,0,5,0,2,yes,/mnt/project-files/stations/burrow_hollow.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part; most closed rooms from two spots each, two ways",two sight lines in 3 million slip past the outer lock to the sky,
 door_lock_in_in,places/burrow_hollow.glb,1372,0,1,0,0,no,,,,
 door_lock_in_out,places/burrow_hollow.glb,1372,0,1,0,0,no,,,,
 door_lock_out_in,places/burrow_hollow.glb,1372,0,1,0,0,no,,,,

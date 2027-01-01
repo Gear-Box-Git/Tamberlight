@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/burrow.glb,254964,24,14,1,0,yes,/mnt/project-files/stations/burrow.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part",rock outside has solid steps up to 1 m off its drawn face,
+whole place,places/burrow.glb,254964,24,14,1,0,yes,/mnt/project-files/stations/burrow.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part; closed rooms from two spots each, two ways",rock outside has solid steps up to 1 m off its drawn face,
 deck_marks,places/burrow.glb,10607,0,0,0,0,no,,,,
 door_family_1,places/burrow.glb,2066,0,0,0,0,no,,,,
 door_family_2,places/burrow.glb,2530,0,0,0,0,no,,,,

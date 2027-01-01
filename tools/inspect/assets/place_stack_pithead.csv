@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_pithead.glb,167745,8,6,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,"day, night, quality 0, void, doors open, low sun, lifts bottom, middle, top","loose stones round the spoil heap are not solid, 19 m2",
+whole place,places/stack_pithead.glb,167745,8,6,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,"day, night, quality 0, void, doors open, low sun, lifts bottom, middle, top; day, night, quality 0, void, doors open, low sun, lifts bottom, middle, top; closed rooms from two spots each, two ways","loose stones round the spoil heap are not solid, 19 m2",
 belt_spoil,places/stack_pithead.glb,5616,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,,
 belt_up,places/stack_pithead.glb,10238,0,0,0,0,yes,/mnt/project-files/stations/stack_pithead.jpg,,,
 bunk_sign,places/stack_pithead.glb,328,2,0,0,0,no,,,,

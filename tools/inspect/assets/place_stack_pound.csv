@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_pound.glb,38716,2,2,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,"day, night, quality 0, void, doors open, gate half",,
+whole place,places/stack_pound.glb,38716,2,2,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,"day, night, quality 0, void, doors open, gate half; day, night, quality 0, void, doors open, gate half; closed rooms from two spots each, two ways",,
 cabin,places/stack_pound.glb,1534,0,0,0,0,no,,,,
 cell_bars,places/stack_pound.glb,4310,0,1,0,0,no,,,,
 cells,places/stack_pound.glb,1374,0,0,0,0,yes,/mnt/project-files/stations/stack_pound.jpg,,,

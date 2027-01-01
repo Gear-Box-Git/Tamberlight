@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_bastion.glb,111628,5,1,0,0,yes,/mnt/project-files/stations/ostrell_bastion.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m","fault finder stops at 90 m, so it reports false leaks in the hangar",memorial carries the Patience names; floors and ceilings lighter; skirting in command
+whole place,places/ostrell_bastion.glb,111628,5,1,0,0,yes,/mnt/project-files/stations/ostrell_bastion.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m; low sun, night, quality 0 and 3, 150 m, 600 m; closed rooms from two spots each, two ways","fault finder stops at 90 m, so it reports false leaks in the hangar; fault finder stops at 90 m, so it reports false leaks in the hangar; open gaps at wall corners",memorial carries the Patience names; floors and ceilings lighter; skirting in command
 bay_main_low,places/ostrell_bastion.glb,1592,0,0,0,0,yes,/mnt/project-files/stations/ostrell_bastion.jpg,"half, open",,
 bay_main_top,places/ostrell_bastion.glb,1592,0,0,0,0,yes,/mnt/project-files/stations/ostrell_bastion.jpg,"half, open",,
 command_room,places/ostrell_bastion.glb,1052,0,0,0,0,yes,/mnt/project-files/stations/ostrell_bastion.jpg,"low sun, night, quality 0 and 3",,

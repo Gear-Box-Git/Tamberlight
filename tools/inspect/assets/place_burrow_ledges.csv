@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/burrow_ledges.glb,103955,1,1,0,0,yes,/mnt/project-files/stations/burrow_ledges.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part",upper gallery open at the lift when the lift is down,
+whole place,places/burrow_ledges.glb,103955,1,1,0,0,yes,/mnt/project-files/stations/burrow_ledges.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part; closed rooms from two spots each, two ways",upper gallery open at the lift when the lift is down; cliff rock comes through room corners,
 cliff,places/burrow_ledges.glb,22579,0,0,0,0,yes,/mnt/project-files/stations/burrow_ledges.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part",,
 door_1,places/burrow_ledges.glb,2080,0,1,0,0,no,,,,
 door_2,places/burrow_ledges.glb,2370,0,0,0,0,no,,,,

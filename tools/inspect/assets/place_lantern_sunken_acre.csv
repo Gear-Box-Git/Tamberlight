@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_sunken_acre.glb,64105,1,0,0,0,yes,/mnt/project-files/stations/lantern_sunken_acre.jpg,night,,
+whole place,places/lantern_sunken_acre.glb,64105,1,0,0,0,yes,/mnt/project-files/stations/lantern_sunken_acre.jpg,"night; night; closed rooms from two spots each, two ways","rocks hang past the edge of the ground, if no real ground is there",
 building,places/lantern_sunken_acre.glb,55461,1,0,0,0,yes,/mnt/project-files/stations/lantern_sunken_acre.jpg,night,,
 door_inner,places/lantern_sunken_acre.glb,1182,0,0,0,0,no,,,,
 door_outer,places/lantern_sunken_acre.glb,1182,0,0,0,0,no,,,,

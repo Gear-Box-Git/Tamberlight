@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/odd_lot.glb,137840,46,5,4,0,yes,/mnt/project-files/stations/odd_lot.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m","drawers of the tool cart at (5.6, 0, 23.6) have no room to open",hold has a way out; hall signs clear of beams
+whole place,places/odd_lot.glb,137840,46,5,4,0,yes,/mnt/project-files/stations/odd_lot.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; most closed rooms from two spots each, two ways","drawers of the tool cart at (5.6, 0, 23.6) have no room to open; open gaps at wall corners",hold has a way out; hall signs clear of beams
 board_back,places/odd_lot.glb,2176,1,0,0,0,no,,,,
 bulkhead,places/odd_lot.glb,20832,0,0,0,0,no,,,,
 cables,places/odd_lot.glb,1200,0,1,0,0,no,,,,
