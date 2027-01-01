@@ -160,8 +160,20 @@ jobs:
           restore-keys: |
             imported3-${{ matrix.os }}-
             imported2-${{ matrix.os }}-
+      # What Godot needs to export the game, for the last of the checks on a server.
+      - id: templates
+        if: runner.os == 'Linux' && matrix.part == 'live'
+        uses: actions/cache/restore@v5
+        with:
+          path: &templates ~/.local/share/godot/export_templates
+          key: templates-${{ hashFiles('tools/build/godot.sha512') }}
       # On Linux after landing it only builds and imports, for the caches.
-      - run: python tools/build/build.py ${{ !(inputs.landed && runner.os == 'Linux') && format('--smoke --part {0}', matrix.part) || '' }}
+      - run: python tools/build/build.py ${{ !(inputs.landed && runner.os == 'Linux') && format('--smoke --part {0}', matrix.part) || '--templates' }}
+      - if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && matrix.part == 'live' && !inputs.ref && steps.templates.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: *templates
+          key: ${{ steps.templates.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
       - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
