@@ -16,7 +16,15 @@ func _initialize() -> void:
 			for r: Dictionary in data.get("residents", []):
 				people += 1
 				_round(file, r)
+	var rounds: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Place.ROUNDS))
+	for of: String in rounds:
+		check(FileAccess.file_exists(Place.DIR + of + ".json"), "there is a place %s to walk in" % of)
+		check(Place._read(of).residents.size() > 0, "%s has people" % of)
+		for r: Dictionary in rounds[of]:
+			people += 1
+			_round(of, r)
 	check(people > 0, "found people")
+	_manners()
 	await process_frame
 	_ring()
 	_hall()
@@ -27,8 +35,6 @@ func _initialize() -> void:
 	_floods()
 	_drifting()
 	_fill()
-	_wear()
-	_lift_cars()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -274,6 +280,32 @@ func _round(file: String, r: Dictionary) -> void:
 	check(slide < 0.6, "%s slides at %.2f m/s" % [who, slide])
 
 
+## Two who stand face to face talk in turn, and everybody has something to do.
+func _manners() -> void:
+	var at: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY, Vector3.ZERO), Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -1.3)),  # face to face
+		Transform3D(Basis.IDENTITY, Vector3(1.0, 0, 0)), Transform3D(Basis(Vector3.UP, PI), Vector3(1, 0, -4)),  # side by side with them, and too far off
+	]
+	check(Manners.pairs(at) == PackedInt32Array([1, 0, -1, -1]), "only the two face to face talk: %s" % Manners.pairs(at))
+	for busy: int in [Manners.Doing.WAIT, Manners.Doing.READ, Manners.Doing.DRINK]:
+		var spoke := [0, 0]
+		for t in 600:
+			var a := Manners.talk(7, true, busy, t)
+			var b := Manners.talk(7, false, busy, t)
+			var says := [a, b].map(func(d: int) -> bool: return d in [Manners.Doing.SPEAK, Manners.Doing.TOAST])
+			check(not (says[0] and says[1]), "only one speaks at a time")
+			check((busy == Manners.Doing.DRINK) == (a in [Manners.Doing.DRINK, Manners.Doing.TOAST]), "a mug stays in the hand")
+			for k in 2:
+				spoke[k] += int(says[k])
+		check(spoke.min() > 120 and spoke.max() < 480, "both get to speak: %s" % [spoke])
+	for who in 2:  # the two at the ends of a stop: busy in the middle, hands empty before they go
+		var p := Residents.plan({"stops": [[who, 0, 0, 12, 0], [5, 0, 0, 12, 90]], "speed": 1.3})
+		for s: Dictionary in p.steps:
+			if s.kind == "stand":
+				check(Residents.pose(p, s.start + s.seconds - 0.5 - p.phase).doing == Manners.Doing.WAIT, "hands are empty before they set off")
+	check(Residents.pose(Residents.plan({"stops": [[0, 0, 0, 0, 0]], "speed": 1.0}), 3.0).doing == Manners.Doing.READ, "somebody who never walks has work")
+
+
 ## At night the two big lamps over a pad give what stands on it a shadow. By day they would only be a cost.
 func _floods() -> void:
 	var p := Place.new()
@@ -314,17 +346,6 @@ func _drifting() -> void:
 	p.free()
 
 
-## No room is so dark that its corners are black, and light rooms stay as they were made.
-func _fill() -> void:
-	var grey := Color("#8A9096")
-	var bright := grey.srgb_to_linear().get_luminance()
-	check(Place.fill(grey, 0.2) * bright > 0.15, "a dark room gets some even light")
-	check(Place.fill(grey, 0.2) < Place.fill(grey, 0.4), "darker rooms stay darker")
-	check(is_equal_approx(Place.fill(grey, 2.0), 2.0), "a light room is left alone")
-	var footing: Mesh = Place.meshes("stack_halfway").footing
-	check(range(footing.get_surface_count()).any(func(i: int) -> bool: return footing.surface_get_material(i) == PlaceMaterials.bank(true)), "the earth round a footing is the moon's own ground")
-
-
 ## Walls and floors show wear on High and Ultra. It lies still in the world, so nothing that moves may have it.
 func _wear() -> void:
 	var p := Place.new()
@@ -358,3 +379,16 @@ func _lift_cars() -> void:
 	check(lamp.global_position.y > low + 20.0, "which rides with it: from %.1f to %.1f m" % [low, lamp.global_position.y])
 	check(p.get_node_or_null("door_lift_low/CarLamp") == null, "and its doors have none")
 	p.free()
+
+
+## No room is so dark that its corners are black, and light rooms stay as they were made.
+func _fill() -> void:
+	_wear()
+	_lift_cars()
+	var grey := Color("#8A9096")
+	var bright := grey.srgb_to_linear().get_luminance()
+	check(Place.fill(grey, 0.2) * bright > 0.15, "a dark room gets some even light")
+	check(Place.fill(grey, 0.2) < Place.fill(grey, 0.4), "darker rooms stay darker")
+	check(is_equal_approx(Place.fill(grey, 2.0), 2.0), "a light room is left alone")
+	var footing: Mesh = Place.meshes("stack_halfway").footing
+	check(range(footing.get_surface_count()).any(func(i: int) -> bool: return footing.surface_get_material(i) == PlaceMaterials.bank(true)), "the earth round a footing is the moon's own ground")

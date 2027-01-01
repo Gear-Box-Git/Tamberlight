@@ -13,6 +13,7 @@ mod gait;
 mod hand;
 mod hold;
 mod ik;
+mod manner;
 pub mod rig;
 pub mod shell;
 pub mod sleeve;
@@ -22,6 +23,7 @@ mod tests;
 pub use animator::Animator;
 pub use blink::Blink;
 pub use hold::Hold;
+pub use manner::{Doing, Manner, WALL};
 pub use rig::{Bone, Rig, BONES};
 pub use shell::{Part, Shells};
 pub use sleeve::Sleeve;
@@ -61,6 +63,7 @@ pub struct AnimInput {
     pub gun: Option<Gun>,
     pub down: Down,
     pub hurt: Hurt,
+    pub manner: Manner,
 }
 
 /// A gun as the hands and the eye need it. Points are in the gun's own space: the right hand's grip

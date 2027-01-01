@@ -20,4 +20,4 @@ pub mod view;
 pub use base::{Base, Build, Cell, Job, Link, Module, News, Owner, Role, Tally, Trouble, STEP};
 pub use bases::{raiders, BaseError, Bases, By, Ctx, Fault, Need, LOST};
 pub use ground::{Sky, Spot, Survey, Under, Weather};
-pub use rules::Rules;
+pub use rules::{Rules, FUEL};

@@ -154,11 +154,13 @@ def hold(ship):
     H.box_room(ship, "hold", "Small hold", (-x, y0, z), (x, y1, top), 0, walls=H.WALL, floor="deck",
                floor_holes=[hole], ceil_holes=[st])
     flight(ship, (3.65, 78.7, z), 4.0, 4.9, 1.1, (0, 1))
+    c = [(st[0], st[1]), (st[2], st[1]), (st[2], st[3]), (st[0], st[3])]
+    for a, b in zip(c, c[1:]+c[:1]):                             # edge of the stair's hole, from this ceiling to the deck above
+        ship.inside.add([(*a, top), (*b, top), (*b, DECKS[0]), (*a, DECKS[0])], [(3, 2, 1, 0)], H.YELLOW)
     frames(ship, -x, x, (78.2, 84.2, 90.2), z, top, .28)
-    for i, (cx, cy) in enumerate([(a, b) for a in (-6.2, -4.85) for b in np.arange(80.6, 90, 1.45)]+[(6.2, b) for b in np.arange(80.6, 90, 1.45)]):
+    for cx, cy in [(a, b) for a in (-6.2, -4.85) for b in np.arange(80.6, 90, 1.45)]+[(6.2, b) for b in np.arange(80.6, 90, 1.45)]:
         ship.crate_slot((cx, cy, z))
-        if i % 4 != 3:
-            put(ship, H.crate(("#5D6146", "#9A5A2C", "#B4AE9D")[i % 3]), cx, cy, z, (1.2, 1.2, 1.15))
+        ship.inside.join(P.crate_place(mat=H.YELLOW).at(cx, cy, z))
     ins = ship.inside
     for s in (-1, 1):                                            # warning strips round the ramp
         ins.join(P.box(.14, r["long"]+.28, .012, H.YELLOW, 0, (s*(r["half"]+.12), r["y"]+r["long"]/2, z+.006)))
@@ -272,7 +274,7 @@ def workshop(ship):
                 rack.join(P.box(.05, .05, 2.1, H.YELLOW, 0, (a, b, 1.05)))
         for k, (a, q, m) in enumerate(((-1.2, .12, H.toolbox(H.OLIVE)), (-.55, .12, H.jar(.12, .3, H.PIPERED)), (-.25, .12, H.jar(.12, .3, H.PIPEBLUE)), (.5, .12, H.drill_head(.16, .3, 2, 7).at(0, 0, .175)), (1.15, .12, H.toolbox(RED)),
                                        (-1.3, .72, H.bottle(.09, .4, H.PIPEBLUE)), (-1.05, .72, H.bottle(.09, .4, H.LAG)), (-.8, .72, H.bottle(.09, .4, H.PIPERED)), (.4, .72, H.jar(.09, .22, H.CREAM)), (.65, .72, H.jar(.09, .22, H.CREAM)), (1.2, .72, H.toolbox(H.YELLOW)),
-                                       (-1.1, 1.32, H.hose_coil(.18, H.HOSE, 2).turned("x", 0).at(0, -.20, .02)), (.55, 1.32, H.pump(.09, .34).at(0, 0, 0)), (1.2, 1.32, H.jar(.11, .28, RED)))):
+                                       (-1.1, 1.32, H.hose_coil(.18, H.HOSE, 2).turned("x", 0).at(0, -.20, .02)), (.55, 1.32, H.pump(.09, .34)), (1.2, 1.32, H.jar(.11, .28, RED)))):
             rack.join(m.at(a, -.27, q+.016))
         stand(ship, rack, "-y", y1, .35, z)
         hang(ship, H.gauges(3, .1), "+y", FORE, 1.6, z+1.6)
@@ -498,7 +500,7 @@ def captain(ship):
 def lamp():
     """Desk lamp on a jointed arm."""
     m = P.lathe([(.075, 0), (.08, .012), (.05, .026), (0, .028)], H.OLIVE, 14).join(P.rod((0, 0, .02), (-.10, 0, .24), .007, STEEL, 8)).join(P.rod((-.10, 0, .24), (.08, 0, .40), .007, STEEL, 8)).join(P.rod((-.10, -.014, .24), (-.10, .014, .24), .014, BLACK, 8))
-    s = P.lathe([(.018, .07), (.03, .06), (.075, 0), (.071, 0), (.026, .055), (0, .058)], H.OLIVE, 14).join(P.lathe([(0, .012), (.022, .025), (.016, .055)], "lightwarm", 8))
+    s = P.lathe([(.018, .07), (.03, .06), (.075, 0), (.071, 0), (.026, .055), (0, .058)], H.OLIVE, 14).join(P.lathe([(0, .012), (.022, .025), (.016, .055)], "lightwarm", 8).flipped()).flipped()
     return m.join(s, T(.11, 0, .345) @ rot("y", -25))
 
 
@@ -643,7 +645,7 @@ def desk(ship, x, y, z, w):
     """Work desk along X on two chests of drawers, with a dark cloth top; sat at from -Y."""
     m = P.box(w+.04, .74, .045, H.CAST, .010, (0, 0, .7575)).join(P.box(w-.1, .03, .5, H.GREYWALL, 0, (0, .33, .48)))
     for s in (-1, 1):
-        m.join(P.box(.52, .66, .66, H.GREYWALL, .008, (s*(w/2-.27), 0, .405))).join(P.box(.46, .60, .12, SOOT, 0, (s*(w/2-.27), 0, .06)))
+        m.join(P.box(.52, .66, .66, H.GREYWALL, .008, (s*(w/2-.27), 0, .405))).join(P.box(.46, .60, .12, SOOT, 0, (s*(w/2-.27), 0, .057)))
         for k in range(3) if fine() else ():
             m.join(H.drawer(.48, .19, H.OLIVE).at(s*(w/2-.27), -.33, .19+.205*k))
     put(ship, m, x, y, z, (w, .7, .78))

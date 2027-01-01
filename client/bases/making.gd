@@ -25,6 +25,7 @@ static func heard(was: Dictionary, news: Dictionary) -> Dictionary:
 		"Open":
 			out["open"] = true
 			out["bases"] = news["bases"]
+			out["things"] = news["things"]
 			if news["bases"]:
 				BaseModel.piece("tent")  # reads them all, while the screen is still dark and nobody sees it wait
 		"Bench": out["bench"] = news
@@ -60,6 +61,7 @@ static func happening(what: Variant) -> Array:
 		"StoreFull": return ["The store is full.", "attention"]
 		"OreGone": return ["The ore under the drill has run out.", "attention"]
 		"NoPlate": return ["The drones need hull plate for mending.", "attention"]
+		"Refuelled": return ["The landing pad filled up the ship, with %s of Ondra fuel from the store." % BaseBook.kilos(v[1]["kg"]), "good"]
 		"RaidersHeld": return ["Raiders came and were driven off.", "good"]
 		"Raided": return ["Raiders took %s of goods." % BaseBook.kilos(v[1]["taken"]), "danger"]
 		"RentDue": return ["The rent runs out today." if v[1]["days"] <= 0 else "The rent runs out in %s." % UiWords.crates(v[1]["days"], "day"), "attention"]
@@ -110,7 +112,7 @@ static func craft(state: UiState) -> Dictionary:
 	var orders: Array = b["orders"].map(func(o: Dictionary) -> Dictionary:
 		return {"id": o["id"], "name": thing(o["what"]), "left": o["left"], "minutes": o["minutes"] + o["waits"], "quality": o["quality"]})
 	return {"bench": b["level"], "place": bench_place(state.making), "money": state.money if state.money != null else 0, "stock": stock(b["goods"]),
-		"known": _pairs(b["known"]), "trust": _pairs(b["trust"]), "orders": orders}
+		"known": _pairs(b["known"]), "trust": _pairs(b["trust"]), "orders": orders, "things": state.making.get("things", true)}
 
 
 static func where(card: Dictionary) -> String:

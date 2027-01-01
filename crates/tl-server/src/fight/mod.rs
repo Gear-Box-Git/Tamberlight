@@ -3,6 +3,7 @@
 //! ask, and hands back what to tell them and where to put them.
 
 pub mod aboard;
+mod bag;
 mod beds;
 mod cameras;
 pub mod care;
@@ -195,6 +196,8 @@ struct SavedRemains {
     name: String,
     pose: Pose,
     since: i64,
+    #[serde(default)]
+    nth: u64,
     pack: Pack,
 }
 
@@ -350,7 +353,7 @@ impl Fight {
             if let FrameId::Interior(ship) = &mut s.pose.frame {
                 *ship = EntityId(0);
             }
-            fight.remains.push(Remains { entity: h.new_id(), owner: s.owner, name: s.name, pose: s.pose, since: s.since, pack: s.pack });
+            fight.remains.push(Remains { entity: h.new_id(), owner: s.owner, name: s.name, pose: s.pose, since: s.since, nth: s.nth, npc: false, pack: s.pack });
         }
         fight.moved_in(h)?;
         Ok(fight)
@@ -400,7 +403,7 @@ impl Fight {
         let late = |r: &Remains| r.owner == who && (matches!(r.pose.frame, FrameId::Interior(s) if !h.around.ships.iter().any(|x| x.id == s)) || h.now - r.since > self.data.pack_waits);
         let back: Vec<_> = self.remains.iter().filter(|r| late(r)).map(|r| r.entity).collect();
         for id in back {
-            if let Err(e) = self.take_pack(h, TxId(rand::random()), id, who) {
+            if let Err(e) = self.take_pack(h, TxId(rand::random()), id, who, false) {
                 log("giving a pack back", format!("{e:?}"));
             }
         }
@@ -637,7 +640,8 @@ impl Fight {
                 if apart(h.around, &r.pose, &self.fighters[&who].foot.pose()) > REACH {
                     return Err(Refusal::TooFar);
                 }
-                self.take_pack(h, tx, on, who)
+                self.take_pack(h, tx, on, who, true)?;
+                self.near(h, who)
             }
             A::Rest { target, point } => self.rest(h, who, target, &point),
             A::Browse { target, point } => self.browse(h, who, target, &point),
@@ -649,6 +653,9 @@ impl Fight {
             A::TakeOff { slot } => self.take_off(h, who, tx, &slot),
             A::RemovePart { gun, part } => self.remove_part(h, who, tx, gun.into(), &part),
             A::Build { target, point, from, parts, at_most } => self.build(h, who, tx, target, &point, from, parts, at_most),
+            A::Rummage => self.near(h, who),
+            A::Move { what, from, to, count, onto } => self.shift(h, who, tx, bag::Shift { what, from, to, count, onto }),
+            A::Repack => self.repack(h, who, tx),
             A::Paint { paint } => self.paint(h, who, tx, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
@@ -668,8 +675,26 @@ impl Fight {
     /// Saves a change to one person along with the money it moves, then makes it. `NotEnoughMoney`
     /// and a failed save change nothing, and the same `tx` twice changes nothing the second time.
     fn change(&mut self, h: &mut Here, who: AccountId, tx: TxId, kit: Kit, entries: Vec<Entry>, mut records: Vec<RecordChange>) -> Result<(), Refusal> {
+        let Some(f) = self.fighters.get(&who) else { return Err(Refusal::Gone) };
+        // What a player made is one thing in the books, and goes along in the same save.
+        let (on, off) = (made::left(&kit, &f.kit), made::left(&f.kit, &kit));
+        let mut entries = entries;
+        for item in on.keys() {
+            entries.extend(Entry::item(locker(who), made::worn_by(who), *item));
+        }
+        for (item, what) in &off {
+            entries.extend(Entry::item(made::worn_by(who), locker(who), *item));
+            records.push(made::record(*item, what));
+        }
+        self.save_kit(h, who, tx, kit, entries, records, off, Vec::new())
+    }
+
+    /// The same once it is known what moves in the books: `off` is what goes to the locker there, and
+    /// `piles` is how things on the ground are afterwards.
+    #[allow(clippy::too_many_arguments)]
+    fn save_kit(&mut self, h: &mut Here, who: AccountId, tx: TxId, kit: Kit, entries: Vec<Entry>, mut records: Vec<RecordChange>, off: BTreeMap<ItemId, Stored>, piles: Vec<Remains>) -> Result<(), Refusal> {
         self.settle_up(h);
-        if self.unsure.iter().any(|u| u.who == who) {
+        if self.unsure.iter().any(|u| u.who == who || u.piles.iter().any(|a| piles.iter().any(|b| a.entity == b.entity))) {
             return Err(Refusal::Busy);
         }
         // Asked again after a lost reply. What it would move now may not be what it moved then.
@@ -679,16 +704,7 @@ impl Fight {
         let f = self.fighters.get_mut(&who).ok_or(Refusal::Gone)?;
         let was = std::mem::replace(&mut f.kit, kit);
         records.push(fighter_record(who, f));
-        // What a player made is one thing in the books, and goes along in the same save.
-        let (on, off) = (made::left(&f.kit, &was), made::left(&was, &f.kit));
-        let mut entries = entries;
-        for item in on.keys() {
-            entries.extend(Entry::item(locker(who), made::worn_by(who), *item));
-        }
-        for (item, what) in &off {
-            entries.extend(Entry::item(made::worn_by(who), locker(who), *item));
-            records.push(made::record(*item, what));
-        }
+        records.extend(piles.iter().filter(|r| !r.npc).map(|r| if r.pack.is_empty() { RecordChange::delete(KIND_REMAINS, remains_key(r)) } else { remains_record(r) }));
         let paid: i64 = entries.iter().filter(|e| e.holder.owner == who && e.asset == tl_ledger::Asset::Credits).map(|e| e.amount).sum();
         let out = h.books.commit(Batch { tx, entries, records });
         let f = self.fighters.get_mut(&who).expect("just seen");
@@ -696,6 +712,7 @@ impl Fight {
             Ok(Outcome::Applied) => {
                 f.untold = true;
                 self.used.extend(off);
+                self.lay(piles);
                 if paid != 0 {
                     self.say.push(Say::Me(who, GameEvent::Paid { amount: paid, balance: h.books.credits(who) }));
                 }
@@ -709,7 +726,7 @@ impl Fight {
                 // It may have been saved all the same, which only the books can say.
                 let kit = std::mem::replace(&mut f.kit, was);
                 log("saving", e);
-                self.unsure.push(made::Unsure { who, tx, kit, off });
+                self.unsure.push(made::Unsure { who, tx, kit, off, piles });
                 self.settle_up(h);
                 Err(Refusal::Busy)
             }
@@ -719,17 +736,6 @@ impl Fight {
     /// Whose pack this is.
     pub(crate) fn pack_of(&self, id: EntityId) -> Option<AccountId> {
         self.remains.iter().find(|r| r.entity == id).map(|r| r.owner)
-    }
-
-    fn take_pack(&mut self, h: &mut Here, tx: TxId, id: EntityId, who: AccountId) -> Result<(), Refusal> {
-        let i = self.remains.iter().position(|r| r.entity == id).ok_or(Refusal::Gone)?;
-        let r = &self.remains[i];
-        let mut kit = self.fighters.get(&who).ok_or(Refusal::Gone)?.kit.clone();
-        kit.gain(r.pack.clone());
-        let gone = RecordChange::delete(KIND_REMAINS, remains_key(r));
-        self.change(h, who, tx, kit, Vec::new(), vec![gone])?;
-        self.remains.remove(i);
-        Ok(())
     }
 
     // Guns
@@ -1360,7 +1366,7 @@ impl Fight {
             }
             let mut me = |e| say.push(Say::Me(*who, GameEvent::Fight(e)));
             if std::mem::take(&mut f.untold) {
-                me(FightEvent::Kit(f.kit.card(cat, f.in_hand)));
+                me(FightEvent::Kit(Box::new(f.kit.card(cat, f.in_hand))));
             }
             let left = if let Life::Down { left } = f.body.life { Some(left as f32) } else { None };
             let s = f.body.symptoms(body);
@@ -1412,6 +1418,10 @@ impl Fight {
         self.law.prison.left(who, now)
     }
 
+    pub fn kit_for_test(&mut self, who: AccountId) -> &mut Kit {
+        &mut self.fighters.get_mut(&who).expect("joined").kit
+    }
+    #[doc(hidden)]
     pub fn give_supplies_for_test(&mut self, who: AccountId, n: u32) {
         self.fighters.get_mut(&who).expect("joined").kit.supplies += n;
     }
@@ -1452,8 +1462,9 @@ impl Fight {
             all.0 += pouch(&f.kit.pouch) + f.kit.guns.iter().map(|g| g.loaded()).sum::<u32>();
             all.1 += f.kit.thrown.values().sum::<u32>();
             all.2 += f.kit.dressings;
+            all.0 += f.kit.bag.iter().map(|s| if let Stored::Gun(g) = s { g.loaded() } else { 0 }).sum::<u32>();
         }
-        for r in &self.remains {
+        for r in self.remains.iter().filter(|r| !r.npc) {
             all.0 += pouch(&r.pack.pouch);
             all.1 += r.pack.thrown.values().sum::<u32>();
             all.2 += r.pack.dressings;
@@ -1496,10 +1507,11 @@ fn fighter_record(who: AccountId, f: &Fighter) -> RecordChange {
 }
 
 fn remains_key(r: &Remains) -> String {
-    format!("{}-{}", key(r.owner), r.since)
+    let n = if r.nth == 0 { String::new() } else { format!("-{:x}", r.nth) };
+    format!("{}-{}{n}", key(r.owner), r.since)
 }
 
 fn remains_record(r: &Remains) -> RecordChange {
-    let saved = SavedRemains { owner: r.owner, name: r.name.clone(), pose: r.pose, since: r.since, pack: r.pack.clone() };
+    let saved = SavedRemains { owner: r.owner, name: r.name.clone(), pose: r.pose, since: r.since, nth: r.nth, pack: r.pack.clone() };
     RecordChange::put(KIND_REMAINS, remains_key(r), serde_json::to_vec(&saved).expect("finite numbers"))
 }

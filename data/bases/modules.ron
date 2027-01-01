@@ -2,6 +2,7 @@
 //
 // size      cells of 5 m: across, deep. height in metres.
 // sealed    holds air. Sealed modules that touch are joined by a doorway.
+// later     true while it has no use in the game yet: it cannot be built
 // order     who gets power first when there is not enough: 1 before 9.
 // most      in one base.
 // Each level replaces the one before it. Its cost is on top of what is already there.
@@ -56,12 +57,12 @@
         (cost: [("hull_plate", 1600), ("fine_steel", 300)], minutes: 120, hp: 950, uses: 300, store: 45000, racks: 60),
         (cost: [("fine_steel", 1400), ("ceramic", 300)], minutes: 240, hp: 1200, uses: 400, store: 90000, racks: 100),
     ]),
-    (key: "workshop", name: "Workshop", line: "Benches for guns, suits and ship parts, and a bay for more drones", size: (2, 3), height: 5.0, sealed: true, order: 5, most: 1, levels: [
+    (key: "workshop", name: "Workshop", line: "A bench to make things at, and a bay for more drones", size: (2, 3), height: 5.0, sealed: true, order: 5, most: 1, levels: [
         (cost: [("hull_plate", 3000), ("fine_steel", 300), ("copper_wire", 150)], minutes: 120, hp: 650, uses: 5000, racks: 10, bench: 1),
         (cost: [("fine_steel", 1500), ("salvaged_circuits", 120), ("ceramic", 300)], minutes: 300, hp: 850, uses: 8000, racks: 16, bench: 2, drones: 1),
         (cost: [("fine_steel", 2800), ("salvaged_circuits", 300), ("ceramic", 900)], minutes: 720, hp: 1050, uses: 12000, racks: 24, bench: 3, drones: 2),
     ]),
-    (key: "rover_bay", name: "Rover bay", line: "A garage with a ramp, a hoist and a charger", size: (2, 3), height: 5.0, sealed: true, order: 8, most: 3, levels: [
+    (key: "rover_bay", name: "Rover bay", line: "A garage with a ramp, a hoist and a charger", size: (2, 3), height: 5.0, sealed: true, later: true, order: 8, most: 3, levels: [
         (cost: [("hull_plate", 2800), ("copper_wire", 80)], minutes: 90, hp: 600, uses: 1000, store: 2000, vehicles: 1),
         (cost: [("fine_steel", 900), ("salvaged_circuits", 30)], minutes: 180, hp: 760, uses: 1500, store: 4000, vehicles: 2),
     ]),
@@ -71,12 +72,12 @@
     ]),
 
     // Defence
-    (key: "watch_mast", name: "Watch mast", line: "Sees raiders coming, and lets them know it", size: (1, 1), height: 12.0, sealed: false, order: 2, most: 4, levels: [
+    (key: "watch_mast", name: "Watch mast", line: "Lets raiders know that they have been seen", size: (1, 1), height: 12.0, sealed: false, order: 2, most: 4, levels: [
         (cost: [("hull_plate", 500), ("salvaged_circuits", 40)], minutes: 40, hp: 200, uses: 800, guard: 8, sees: 3000),
         (cost: [("fine_steel", 250), ("salvaged_circuits", 80)], minutes: 80, hp: 260, uses: 1400, guard: 14, sees: 6000),
         (cost: [("fine_steel", 400), ("salvaged_circuits", 160)], minutes: 160, hp: 320, uses: 2200, guard: 20, sees: 10000),
     ]),
-    (key: "gun_post", name: "Gun post", line: "Fires on outlaws and on whoever fires first", size: (1, 1), height: 4.5, sealed: false, order: 2, most: 8, levels: [
+    (key: "gun_post", name: "Gun post", line: "Keeps raiders off for as long as it has power", size: (1, 1), height: 4.5, sealed: false, order: 2, most: 8, levels: [
         (cost: [("hull_plate", 900), ("fine_steel", 300), ("salvaged_circuits", 20)], minutes: 60, hp: 480, uses: 1500, guard: 18, gun: Some((damage: 14, per_minute: 120, reach: 1200))),
         (cost: [("fine_steel", 800), ("salvaged_circuits", 40)], minutes: 120, hp: 640, uses: 2500, guard: 30, gun: Some((damage: 20, per_minute: 150, reach: 1600))),
         (cost: [("fine_steel", 1400), ("ceramic", 400), ("salvaged_circuits", 80)], minutes: 240, hp: 820, uses: 4000, guard: 44, gun: Some((damage: 28, per_minute: 180, reach: 2000))),

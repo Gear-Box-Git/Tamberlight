@@ -144,7 +144,6 @@ def furnish(ship):
     R.wall_fit(ship, R.pod("power"), (.55, y(2.9), F+1.2), (0, -1, 0))
     R.screen(ship, "screen_power", (.0, y(2.52), F+1.25), .6, .42, turn=180)
     R.dress(ship, "works", .82, False)
-    ins.join(P.crate("#6E675A", .62, .6).at(.75, y(3.1), F))
+    ins.join(P.crate_place(.62).at(.75, y(3.1), F))
     ship.crate_slot((.75, y(3.1), F), .62)
-    ship.solid((.75, y(3.1), F+.3), (.62, .62, .6), kind="furniture")
     R.extinguisher(ship, -.95, y(12.3), F, (0, -1, 0))
