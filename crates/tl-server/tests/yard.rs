@@ -219,3 +219,19 @@ fn a_job_too_big_for_the_ship_says_so_and_takes_no_deposit() {
     }
     assert_eq!(money(&g, ANN), before);
 }
+
+#[test]
+fn running_dry_is_no_cheap_way_to_fill_up() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    let tern = first(&g, ANN);
+    let tow = |g: &mut G| {
+        let before = money(g, ANN);
+        g.request(ANN, TxId(rand::random()), Action::Say { channel: Channel::Nearby, text: "/tow".into() }).unwrap();
+        before - money(g, ANN)
+    };
+    assert_eq!(tow(&mut g), 150, "her tank is full");
+    g.ship_mut(tern).unwrap().fuel = 0.0;
+    assert_eq!(tow(&mut g), 150 + 180, "and nine tenths of a tank at the price of the pump");
+    assert!(g.ship(tern).unwrap().1.fuel > 0.0);
+}
