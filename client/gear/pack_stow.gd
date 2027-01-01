@@ -90,8 +90,7 @@ func step(delta: float) -> void:
 		_to = Transform3D(Basis(), hips + Vector3(-middle.x, MIDDLE - HIPS - middle.y, maxf(room, 0.0) - _box.position.z))
 	if before == 0.0 or not seated:
 		var back := own * _skeleton.get_bone_global_pose(_skeleton.find_bone(ArmourModel.BONES["chest"])) * _worn
-		# A living back is never quite still, so by the end of the way the pack has caught up with it.
-		_from = back if before == 0.0 else _from.interpolate_with(back, minf(1.0, maxf(delta * 8.0, delta / (_way * SECONDS + delta))))
+		_from = back if before == 0.0 else _from.interpolate_with(back, minf(1.0, delta * 8.0))
 	# Up, over the seat, and down.
 	_pack.transform = _from.interpolate_with(_to, smoothstep(0.1, 0.6, _way))
 	var high := lerpf(_from.origin.y, _to.origin.y, smoothstep(0.6, 1.0, _way))
