@@ -368,7 +368,8 @@ func test_no_page_says_that_it_does_not_know() -> void:
 	a.open_app("Crew")
 	check(_says(a, "Ari") and _says(a, "Hangar 3 at Corrin Ring"), "who else is playing")
 	a.state.take({"fight": {"kit": {}}, "social": {"open": true}})
-	check("Friends" in a.pages() and "Law" in a.pages() and "Gear" in a.pages(), "once they are on, they are there")
+	a.state.take({"news": {"open": true, "events": []}})
+	check("Friends" in a.pages() and "Law" in a.pages() and "Gear" in a.pages() and "News" in a.pages(), "once they are on, they are there")
 	_done()
 
 

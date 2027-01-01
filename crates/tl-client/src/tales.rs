@@ -37,6 +37,10 @@ const STAND: f64 = 0.8;
 /// Offered this much nearer than the server asks for, so that it always agrees, metres.
 const SURE: f64 = 0.15;
 
+/// Someone who walks about: where their building is drawn, where they are in it, and whether they stand
+/// where they belong.
+pub type Stroll = ((DVec3, DQuat), Shown, bool);
+
 #[derive(Default)]
 pub struct Tales {
     words: Option<(Library, Stages)>,
@@ -433,7 +437,7 @@ impl Tales {
 
     /// For each of the last `gather` who walks about: where their building is drawn, where in it they are, and
     /// whether they stand where they can be talked to.
-    pub fn strolls(&self, view: &View) -> Vec<Option<((DVec3, DQuat), Shown, bool)>> {
+    pub fn strolls(&self, view: &View) -> Vec<Option<Stroll>> {
         let one = |key: &String| {
             let s = self.strolls.shown(key)?;
             Some((view.draw_pose(s.base)?, s, self.strolls.is_there(key)))

@@ -621,7 +621,7 @@ impl Game {
     #[func]
     fn story_strolls(&self) -> VarArray {
         let v3 = |v: DVec3| Vector3::new(v.x as f32, v.y as f32, v.z as f32);
-        let one = |s: Option<((DVec3, DQuat), crate::strolls::Shown, bool)>| match s {
+        let one = |s: Option<crate::tales::Stroll>| match s {
             Some((base, s, there)) => varray![transform(base), v3(s.at), s.yaw, v3(s.vel), there].to_variant(),
             None => Variant::nil(),
         };

@@ -124,8 +124,8 @@ impl Ways {
                     }
                     let Some(y) = solid.walkable(f64::from(x) * CELL, f64::from(z) * CELL, y) else { continue };
                     let next = key(x, z, y);
-                    if !ways.part.contains_key(&next) {
-                        ways.part.insert(next, n);
+                    if let std::collections::hash_map::Entry::Vacant(free) = ways.part.entry(next) {
+                        free.insert(n);
                         todo.push((next, y));
                     }
                 }

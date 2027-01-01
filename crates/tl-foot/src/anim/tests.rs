@@ -1000,7 +1000,7 @@ fn a_hitch_round_a_corner_or_to_a_stop_leaves_no_foot_behind() {
             let out = |old: f64, new: f64, told: f32| {
                 let mut worst = 0.0f32;
                 for (a, input) in &strides {
-                    let (mut a, mut input) = (a.clone(), input.clone());
+                    let (mut a, mut input) = (a.clone(), *input);
                     input.pos += input.vel * old + after * new;
                     input.vel = after;
                     let pose = a.update(&input, &floor, told);

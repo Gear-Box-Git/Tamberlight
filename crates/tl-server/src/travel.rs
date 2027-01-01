@@ -34,6 +34,7 @@ impl<S: Storage> Game<S> {
         self.deals.iter_mut().for_each(|d| who.iter().for_each(|a| d.gone(*a)));
         self.marks.iter_mut().for_each(|m| going.iter().for_each(|j| m.gone(*j)));
         self.cases.iter_mut().for_each(|c| going.iter().for_each(|j| c.gone(*j)));
+        self.residents.iter_mut().for_each(|r| who.iter().for_each(|a| r.left(*a)));
         self.people.retain(|a, _| !who.contains(a));
         self.out.retain(|(a, _)| !who.contains(a));
         let gone: Vec<_> = self.ships.iter().filter(|(_, s)| items.contains(&s.item)).map(|(id, s)| (*id, s.item)).collect();
@@ -48,8 +49,9 @@ impl<S: Storage> Game<S> {
     /// Whether these people are standing somewhere they can be moved from. Deals they have open are
     /// only looked at by [`Game::pack`].
     pub fn may_leave(&self, who: &[AccountId]) -> Result<(), Refusal> {
-        // Each of the others saves something about a player by itself, which would stay behind.
-        let packed = [Preview::Combat, Preview::Outposts, Preview::Trade].map(Preview::name);
+        // Each of the others saves something about a player by itself, which would stay behind. An event keeps
+        // who helped with it, but that belongs to the event: whoever is gone when it ends gets no thanks.
+        let packed = [Preview::Combat, Preview::Outposts, Preview::Trade, Preview::Life].map(Preview::name);
         if self.previews.iter().any(|p| !packed.contains(&p.as_str())) {
             return Err(Refusal::NotAllowed);
         }

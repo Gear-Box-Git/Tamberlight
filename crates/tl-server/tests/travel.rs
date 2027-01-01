@@ -6,7 +6,7 @@ use tl_core::{msg::*, ship::PilotInput, AccountId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::{Content, ItemKind};
 use tl_ledger::{Ledger, MemoryStorage, Place};
-use tl_server::game::{Game, Start};
+use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_sim::Own;
 
 const ANN: AccountId = AccountId(1000);
@@ -150,4 +150,27 @@ fn when_the_hangars_are_full_there_is_room_outside() {
     b.join(ANN, "Ann").unwrap();
     let nearest = others.iter().map(|o| place(&b, *o).pos.distance(place(&b, ANN).pos)).fold(f64::INFINITY, f64::min);
     assert!(nearest > 40.0, "{nearest}");
+}
+
+/// With residents and events on everywhere, nobody could be moved to their friends any more.
+#[test]
+fn nothing_that_every_world_has_keeps_anyone_from_moving() {
+    let (from, mut a) = server(&[ANN, CAT]);
+    let (to, mut b) = server(&[BOB]);
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    for g in [&mut a, &mut b] {
+        g.data = Some(data.clone());
+        g.market = Some(tl_market::MarketSpec::standard());
+        Preview::OPEN.into_iter().for_each(|p| g.turn_on(p).unwrap());
+        wait(g, 400);
+    }
+    let (hers, before) = (ship(&a, ANN), audit(&from) + audit(&to));
+    let parcel = a.pack(&[ANN], TxId(31), "b").unwrap();
+    b.unpack(&parcel).unwrap();
+    a.delivered(parcel.id).unwrap();
+    b.join(ANN, "Ann").unwrap();
+    [&mut a, &mut b].map(|g| wait(g, 400));
+    assert!(a.ship(hers).is_none() && b.ship(hers).is_some());
+    assert!(a.jobs().player(ANN).is_none() && a.jobs().player(CAT).is_some());
+    assert_eq!(audit(&from) + audit(&to), before);
 }
