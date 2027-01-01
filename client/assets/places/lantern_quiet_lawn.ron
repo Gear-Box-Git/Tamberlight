@@ -379,7 +379,7 @@
         (name: "bed_ward_19", kind: "bed", at: (-16.7793, 0.0, 8.4174), radius: 1.5, yaw: 0.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
         (name: "term_treatment", kind: "terminal", at: (-19.3078, 0.0, 8.8379), radius: 1.5, yaw: 0.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
         (name: "door_reception", kind: "door", at: (0.0, 0.0, 21.328), radius: 2.2, yaw: 0.0, origin: (0.0, 0.0, 21.328), travel: (2.5, 0.0, 0.0), turn: 0.0, seconds: 1.4),
-        (name: "door_lawn", kind: "door", at: (0.0, 0.0, 11.89), radius: 2.2, yaw: 0.0, origin: (0.0, 0.0, 11.89), travel: (2.5, 0.0, 0.0), turn: 0.0, seconds: 1.0),
+        (name: "door_lawn", kind: "door", at: (0.0, 0.0, 11.89), radius: 2.2, yaw: 0.0, origin: (0.0, 0.0, 11.89), travel: (2.5, 0.0, -0.1795), turn: 7.499999999999999, seconds: 1.0),
         (name: "term_reception", kind: "terminal", at: (-1.2, 0.0, 17.34), radius: 1.5, yaw: 0.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
         (name: "seat_lawn_1", kind: "seat", at: (3.1085, 0.0, 2.0559), radius: 1.2, yaw: 415.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
         (name: "seat_lawn_2", kind: "seat", at: (-4.1404, 0.0, 2.8143), radius: 1.2, yaw: 310.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),

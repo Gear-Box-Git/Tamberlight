@@ -173,7 +173,7 @@ def build():
     m.merge(q, (0, 0, 30.0))
     ld.swing(p, "door_vault", (0, 0.02, 15.288), 0, 2.0)
     ld.swing(p, "door_shelter", (0, 0.02, 27.088), 0, 1.4)
-    ld.swing(p, "door_storm", (0, 0.02, 33.088), 0, 1.6)
+    ld.swing(p, "door_storm", (0, 0.02, 33.15), 0, 1.6)
     p.light((0, 2.9, 30), "#FFE2B8", 1.6, 6, far=50)
     ld.sign(m, "SEED VAULT", 0.5, (0, 5.7, TZ1 + 1.829), w=5.2, sub="SHELTER INSIDE. NEVER LOCKED.")
     # steps up the bank to the beacon: a glass lantern anyone in a whiteout can walk towards

@@ -109,8 +109,8 @@ def build():
     # airlock porch
     t = ld.tunnel(Mesh(), 5, 6, 1.7, 1.9, look="solid")
     m.merge(t, (0, 0, R + 0.24 + 3))
-    ld.swing(p, "door_outer", (0, 0, R + 6.328), 0, 1.5)
-    ld.ring_door(p, "door_inner", R, N, 0, inside=True)
+    ld.swing(p, "door_outer", (0, 0.065, R + 6.328), 0, 1.5)
+    ld.ring_door(p, "door_inner", R, N, 0, 0.065, inside=True)
     L.batten(m, (0, 3.5, R + 3.24), 0, 1.8, 0.12, every=1.4)
     p.light((0, 2.9, R + 3.24), "#FFE9BE", 2.4, 7, far=60)
     m.printed("lantern", "g_bees", at=(1.78, 1.6, R + 6.058), rot=ry(180), hold="four")

@@ -354,7 +354,7 @@
     ],
     points: [
         (name: "door_outer", kind: "door", at: (0.0, 0.0, 28.228), radius: 2.2, yaw: 0.0, origin: (0.0, 0.0, 28.228), travel: (2.5, 0.0, 0.0), turn: 0.0, seconds: 1.6),
-        (name: "door_inner", kind: "door", at: (0.0, 0.0, 19.79), radius: 2.2, yaw: 0.0, origin: (0.0, 0.0, 19.79), travel: (2.5, 0.0, 0.0), turn: 0.0, seconds: 1.0),
+        (name: "door_inner", kind: "door", at: (0.0, 0.0, 19.79), radius: 2.2, yaw: 0.0, origin: (0.0, 0.0, 19.79), travel: (2.5, 0.0, -0.1108), turn: 5.625, seconds: 1.0),
         (name: "term_gun_locker", kind: "terminal", at: (-1.2, 0.0, 23.54), radius: 1.4, yaw: 0.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
         (name: "seat_table_1", kind: "seat", at: (7.8808, 0.0, -4.55), radius: 1.3, yaw: 120.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
         (name: "seat_table_2", kind: "seat", at: (0.0, 0.0, -9.1), radius: 1.3, yaw: 180.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
