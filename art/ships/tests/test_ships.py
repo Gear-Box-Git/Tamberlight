@@ -17,6 +17,8 @@ SHIPS = os.path.join(HERE, "..", "..", "..", "client", "assets", "ships")
 
 # Doors with a fault that is still to be mended. Take a ship off when it is.
 FAULTY_DOORS = set()
+# Their ships are lined in black, walnut or dark grey.
+DARK_MAKERS = {"Halloran Volt", "Calloway & Finch", "Ostrell Heavy"}
 # Crates are still drawn where real cargo goes. Take a ship off when they are gone.
 FULL_HOLDS = {"patience", "patience_wreck"}
 
@@ -45,6 +47,23 @@ class EveryShip(unittest.TestCase):
         def look(f, name):
             bad = doors.faults(f)
             self.assertEqual(bool(bad), name in FAULTY_DOORS, bad)
+        self.each(look)
+
+    def test_dark_cockpits_have_a_lamp_at_the_controls(self):
+        """Black or walnut linings swallow the light of a lamp behind the seat, and then the helm is black in space."""
+        def look(f, name):
+            with open(os.path.join(f, name+".json")) as j:
+                d = json.load(j)
+            pilot = next((s for s in d["seats"] if s["role"] == "pilot"), None)
+            if pilot is None or d["maker"] not in DARK_MAKERS:
+                return
+            at = np.array(pilot["eye"])-(0, .3, .7)
+            light = 0
+            for x in d["lamps"]:
+                away = max(.1, float(np.linalg.norm(np.array(x["pos"])-at)))
+                if x["group"] in ("cabin", "cockpit") and x["pos"][2] < pilot["eye"][2]+.9:
+                    light += x["energy"]*max(0, 1-away/x["range"])/away
+            self.assertGreater(light, 1.1)
         self.each(look)
 
     def test_nothing_hangs_over_a_stair(self):

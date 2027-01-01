@@ -38,15 +38,30 @@ impl Play {
     /// Ann at the controls with Bob at the turret, outside Corrin with the job in hand.
     fn on(def: &str) -> Self {
         let mut g = game(&MemoryStorage::new(), &[Preview::Trade, Preview::Combat]);
-        g.join(ANN, "Ann").unwrap();
-        g.join(BOB, "Bob").unwrap();
+        // A new player's first job is done alone, in the ship it comes with.
+        let alone = g.jobs().content().begun_with(def).map(|s| s.key.clone());
+        if let Some(start) = &alone {
+            g.start = Start::Hall;
+            g.join(ANN, "Ann").unwrap();
+            g.request(ANN, TxId(1), Action::Begin { start: start.clone() }).unwrap();
+        } else {
+            g.join(ANN, "Ann").unwrap();
+            g.join(BOB, "Bob").unwrap();
+        }
         let mut p = Self { g, hands: HashMap::new(), told: Vec::new(), job: 0, def: def.into() };
         let ship = p.ship();
-        let at = DVec3::new(0.0, 1.15, -16.5);
-        p.g.move_person(BOB, Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::IDENTITY });
-        p.g.request(BOB, TxId(1), Action::Interact { target: ship, point: "seat_copilot".into() }).unwrap();
-        p.job = p.g.jobs().offers(ANN).into_iter().find(|o| o.def == def).unwrap().id;
-        p.g.request(ANN, TxId(2), Action::AcceptJob { offer: p.job }).unwrap();
+        if alone.is_some() {
+            let seat = tl_sim::cabin::cabin("stoat").unwrap().seat("seat_pilot").unwrap().pos;
+            p.g.move_person(ANN, Pose { frame: FrameId::Interior(ship), pos: seat, rot: DQuat::IDENTITY });
+            p.g.request(ANN, TxId(2), Action::Interact { target: ship, point: "seat_pilot".into() }).unwrap();
+            p.job = p.g.jobs().jobs_of(ANN).next().unwrap().id;
+        } else {
+            let at = DVec3::new(0.0, 1.15, -16.5);
+            p.g.move_person(BOB, Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::IDENTITY });
+            p.g.request(BOB, TxId(1), Action::Interact { target: ship, point: "seat_copilot".into() }).unwrap();
+            p.job = p.g.jobs().offers(ANN).into_iter().find(|o| o.def == def).unwrap().id;
+            p.g.request(ANN, TxId(2), Action::AcceptJob { offer: p.job }).unwrap();
+        }
         p.put(DVec3::new(0.0, 0.0, -3_000.0), DVec3::ZERO);
         let item = p.item();
         for f in [Fact::Cleared { ship: item, station: "corrin" }, Fact::Left { ship: item, station: "corrin" }] {
@@ -204,8 +219,18 @@ fn the_marker_goes_where_the_raider_goes() {
 
 #[test]
 fn a_bounty_is_paid_for_beating_the_raider() {
-    let mut p = Play::on("bounty_the_scrap_thief");
-    assert_eq!(p.stage(), Some(2));
+    beat("bounty_the_scrap_thief", 2);
+}
+
+/// Alone in a Stoat, as somebody does on their first day.
+#[test]
+fn a_new_hunter_can_win_their_first_fight() {
+    beat("first_bounty", 4);
+}
+
+fn beat(def: &str, stage: u8) {
+    let mut p = Play::on(def);
+    assert_eq!(p.stage(), Some(stage));
     let before = p.g.jobs().ledger().credits(ANN);
     p.shoot(|p| p.others().first().copied());
     assert!(p.stage().is_none() && p.paid());

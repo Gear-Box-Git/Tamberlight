@@ -226,7 +226,7 @@ func translate(d: Dictionary) -> Dictionary:
 	if out.get("objective") is Dictionary and not out["objective"].is_empty() and state.context == "pilot" and d.get("jobs") is Array and not d["jobs"].is_empty() \
 			and d["jobs"][0].get("goal", "") in ON_FOOT and not d.get("job_far", false) and float(state.ship.get("speed", 1.0)) < STANDING:
 		out["objective"] = out["objective"].merged({"hint": LEAVE_SEAT}, true)
-	# With nothing on, say what the test menu asked, or where work is. A new player's board is by the door.
+	# With nothing on, say what the test menu asked, or where work is. Boards are in Corrin's hall and by the flat's door.
 	var idle: bool = d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty()
 	if not idle: # the one you had goes a moment after the task begins
 		if Time.get_ticks_msec() - int(state.task.get("since", 0)) > TASK_BEGINS:
@@ -235,7 +235,7 @@ func translate(d: Dictionary) -> Dictionary:
 		out["objective"] = {"title": state.task["title"], "steps": [{"text": state.task["text"], "done": false}]}
 	elif d.get("here", "corrin") == "corrin" and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
 		out["objective"] = {"title": "Find work", "steps": [{"text": "Take a job from the job board", "done": false}],
-			"hint": "It is on the wall by the door of your flat."}
+			"hint": "There is one in Corrin's arrivals hall, and one by the door of your flat."}
 	elif d.get("context") == "foot" and state.markers.any(func(m: Dictionary) -> bool: return m.get("idle", false)):
 		out["objective"] = {"title": "", "steps": [{"text": "Find work at the job board", "done": false}]}
 	if d.get("landing") is Dictionary:
@@ -561,6 +561,13 @@ func on_event(e: Variant) -> void:
 		"Back":
 			var news := UiWords.back(variant(b["value"]))
 			state.notice.emit(news[0], news[1])
+		"Ships":
+			var v := variant(b["value"])
+			if v[0] == "Yours":
+				state.take({"fleet": v[1]})
+			var news := UiShipsScreen.news(v)
+			if not news.is_empty():
+				state.notice.emit(news[0], news[1])
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null

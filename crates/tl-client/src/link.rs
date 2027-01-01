@@ -127,8 +127,10 @@ pub struct HostedOptions {
     pub open: bool,
     /// Names of unfinished features to switch on.
     pub previews: Vec<String>,
-    /// New players start in the pilot's seat instead of at home.
+    /// New players start in the pilot's seat.
     pub seated: bool,
+    /// They wake in the flat beside a Tern of their own, as in the test world, with no job to choose.
+    pub at_home: bool,
 }
 
 /// A server program run by this game, for playing alone or letting friends join.
@@ -151,7 +153,7 @@ impl Hosted {
         let open = options.open && !options.solo && !options.test;
         let (port, bind) = if open { (DEFAULT_PORT, "0.0.0.0") } else { (0, "127.0.0.1") };
         command.args(["--port", &port.to_string(), "--bind", bind, "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
-        command.args(["--start", if options.seated { "seat" } else { "flat" }]);
+        command.args(["--start", if options.seated { "seat" } else if options.at_home || options.test { "flat" } else { "hall" }]);
         if options.solo {
             command.arg("--solo");
         }
