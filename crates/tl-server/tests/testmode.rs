@@ -314,6 +314,30 @@ fn systems_and_drives_are_made_good_too() {
     assert!(game.combat_mut().unwrap().npcs().count() > 0, "raiders come");
 }
 
+/// More than once too, and while the last one is still there.
+#[test]
+fn a_beaten_raider_lies_ready_to_be_boarded() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let to = |kind: &str| TestAsk::Go { to: format!("beaten/{kind}"), ship: true };
+    assert_eq!(ask(&mut game, to("wren")), Err(Refusal::NotAllowed), "not without ship combat");
+    game.turn_on(Preview::Combat).unwrap();
+    assert_eq!(ask(&mut game, to("nothing")), Err(Refusal::Invalid));
+    for kind in ["wren", "scrap", "wren"] {
+        ask(&mut game, to(kind)).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
+        wait(&mut game, 3.0, None);
+        let (id, s) = game.ship(item(&game)).unwrap();
+        let at = s.pose;
+        let c = game.combat_mut().unwrap();
+        let near: Vec<_> = c.npcs().filter(|n| n.2.pose.frame == at.frame && n.2.pose.pos.distance(at.pos) < 200.0).map(|n| n.0).collect();
+        assert_eq!(near.len(), 1, "{kind}");
+        let ask = tl_combat::Ask::Target(Some(near[0]));
+        game.request(ANN, TxId(rand::random()), Action::Combat(tl_combat::encode(&ask))).unwrap();
+        game.request(ANN, TxId(rand::random()), Action::Combat(tl_combat::encode(&tl_combat::Ask::Clamp))).unwrap();
+        wait(&mut game, 1.0, None);
+        assert!(game.combat_mut().unwrap().npc(near[0]).is_none() && game.ship_pose(near[0]).is_some(), "{kind} is held by {id:?}");
+    }
+}
+
 #[test]
 fn every_story_can_be_started_at_any_chapter() {
     let mut game = open(&MemoryStorage::new(), true);
