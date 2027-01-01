@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying", "look"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -99,6 +99,10 @@ var social := {}
 ## then "following", "seeking" and "stories".
 var story := {}
 var raiders: Array = [] ## [[from id, to id]]
+## How your own person looks, as `Look` of tl-core, or {} while they have chosen none. It means nothing until
+## `look_known`, which is set once the server has said who you are.
+var look := {}
+var look_known := false
 
 
 ## The story being followed, or {}.
@@ -137,6 +141,7 @@ func take(from: Dictionary) -> void:
 			"story": changed.emit("story")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
+			"look", "look_known": changed.emit("look")
 
 
 ## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.

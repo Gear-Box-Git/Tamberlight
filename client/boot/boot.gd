@@ -79,6 +79,10 @@ func _ready() -> void:
 			join = arg.trim_prefix("--join=")
 		elif arg.begins_with("--preview="):  # an unfinished feature, for worlds started here
 			Game.preview(arg.trim_prefix("--preview="))
+	# Nobody is there to choose a face in a run that plays or pictures the game by itself.
+	if smoke or walkabout or try_all or play_jobs or capture != "" or fleet != "" \
+			or Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--speed-test")):
+		UiRoot.ask_for_look = false
 	add_child(caves)
 	caves.open(world)
 	_lay_belt()

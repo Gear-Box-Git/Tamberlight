@@ -59,6 +59,10 @@ xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810
 
 A third argument to the capture sets text size, such as `2.0`.
 
+## How you look
+
+`UiLookScreen` (screen `look`) is the character creator, and `LookStage` the lit person in it. `UiState.look` holds your own `Look`, `{}` while you have none, once `look_known`. The screen opens by itself for a player who has none, outside the test world, and `UiRoot.look_done` says when that first choice is made. `UiRoot.ask_for_look` is off under a script and in Boot's captures and automatic runs. Done sends the `Look` action and waits for `UiGameLink.replied`.
+
 ## Ship combat
 
 `client/combat` has the marks and sights (`combat_hud.gd`) and the ship systems screen (`systems_screen.gd`), fed by `UiState.combat`, which is empty until the server is started with `--preview combat`. See `client/combat/README.md`.

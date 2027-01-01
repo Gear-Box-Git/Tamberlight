@@ -94,3 +94,39 @@ static func _extreme(root: Node, screen: UiScreen) -> void:
 	preload("res://ui/tests/test_everywhere.gd").extreme(screen.state)
 	screen.state.changed.emit("jobs")
 	screen.state.changed.emit("places")
+
+
+static func _look(root: Node, page: String) -> UiLookScreen:
+	var s: UiLookScreen = _put(root, UiLookScreen.new())
+	s.open_page(page)
+	return s
+
+
+static func look_body(root: Node) -> void:
+	_look(root, "Body")
+
+
+static func look_face(root: Node) -> void:
+	_look(root, "Face")
+
+
+static func look_eyes(root: Node) -> void:
+	_look(root, "Eyes")
+
+
+static func look_hair(root: Node) -> void:
+	_look(root, "Hair")
+
+
+static func look_skin(root: Node) -> void:
+	_look(root, "Skin")
+
+
+static func look_marks(root: Node) -> void:
+	_look(root, "Marks")
+
+
+static func look_ask(root: Node) -> void:
+	var s := _look(root, "Face")
+	s.state.look_known = true
+	s.back.call_deferred()

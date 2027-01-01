@@ -31,6 +31,8 @@ func build() -> void:
 		v.add_child(UiKit.button("Stories", func() -> void: go.emit("stories"), "WordButton"))
 	if state.social.get("open", false):
 		v.add_child(UiKit.button("Friends and party", func() -> void: go.emit("people"), "WordButton"))
+	if state.context == "foot" and state.connected:
+		v.add_child(UiKit.button("Your look", func() -> void: go.emit("look"), "WordButton"))
 	if state.context == "foot":
 		v.add_child(UiKit.button("Bring me back", _ask_back, "WordButton"))
 	v.add_child(UiKit.button("Settings", func() -> void: go.emit("settings"), "WordButton"))

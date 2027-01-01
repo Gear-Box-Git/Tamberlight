@@ -4,9 +4,15 @@ extends CanvasLayer
 ## It finds the Game autoload by itself and decides which screen is up.
 
 signal screen_changed(name: String) ## "" when only the HUD shows
+signal look_done ## the character creator closed after a player's first look was chosen
+
+## Whether the character creator opens by itself for a player who has no look. Boot turns it off for captures and
+## automatic runs, and it is off from the start under a script, such as the tests.
+static var ask_for_look := not ("-s" in OS.get_cmdline_args() or "--script" in OS.get_cmdline_args())
 
 const SCREENS := {
 	"title": preload("res://ui/screens/title_screen.gd"),
+	"look": preload("res://ui/screens/look_screen.gd"),
 	"servers": preload("res://ui/screens/servers_screen.gd"),
 	"pause": preload("res://ui/screens/pause_screen.gd"),
 	"settings": preload("res://ui/screens/settings_screen.gd"),
@@ -62,6 +68,7 @@ var _player := "Pilot"
 var _joining := false
 var _chatting := false
 var _shown_frame := -1 # focus moving by itself as a screen opens makes no sound
+var _look_asked := false ## once for each time we join
 
 
 func _ready() -> void:
@@ -142,6 +149,7 @@ func _process(dt: float) -> void:
 	_watch_wick()
 	_watch_hull()
 	_watch_stuck(dt)
+	_ask_first_look()
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
@@ -178,6 +186,17 @@ func _process(dt: float) -> void:
 			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)}, UiWords.HELMET)
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
+
+
+## Somebody new chooses how they look before anything else. Not in a test world, which is for looking for faults.
+## Asked here and not when the facts arrive, because they arrive one at a time.
+func _ask_first_look() -> void:
+	if not state.connected:
+		_look_asked = false
+	elif ask_for_look and not _look_asked and state.look_known and state.look.is_empty() and not state.testing \
+			and screen == null and not _chatting and not (slate != null and slate.raised()):
+		_look_asked = true
+		open("look")
 
 
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
@@ -419,6 +438,11 @@ func _show(name: String, page: String) -> void:
 		"pause":
 			screen.leave_game.connect(_leave)
 			screen.bring_back.connect(func() -> void: link.request({"type": "BringBack"}, UiWords.BACK))
+		"look":
+			var creator: UiLookScreen = screen
+			creator.closed.connect(func() -> void:
+				if creator.first and creator.chosen:
+					look_done.emit())
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 			if screen.has_signal("crossing_chosen"):
