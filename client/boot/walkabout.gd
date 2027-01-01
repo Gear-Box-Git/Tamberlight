@@ -53,7 +53,7 @@ func _open(door: String) -> bool:
 	for again in 3:
 		if boot.entities.ships[ship].door_open(door) > 0.5:
 			return true
-		if not await _use("Open the door"):
+		if not await _use("Open the door", 1.5, door):
 			return false
 		for i in 30:
 			if boot.entities.ships[ship].door_open(door) > 0.5:
@@ -81,11 +81,18 @@ func _go(...spots: Array) -> bool:
 	return true
 
 
-## Looks around for something that offers this, then presses the key for it.
-func _use(words: String, wait := 1.5) -> bool:
+## Looks around for something that offers this, then presses the key for it. `door` is the one meant, where two are in reach.
+func _use(words: String, wait := 1.5, door := "") -> bool:
+	var offered := func() -> bool: return boot.hands.use.get("text", "") == words and (door == "" or door in str(boot.hands.use.get("action", "")))
 	for turn in 48:
-		if boot.hands.use.get("text", "") == words:
-			return await _press_use(wait)
+		if offered.call():
+			# On a slow computer that can still be from where they looked before, and the key would be for nothing or for another door.
+			await _wait(0.15)
+			if not offered.call():
+				boot.ui.controls.yaw -= TAU / 16
+				await _wait(0.3)
+			if offered.call():
+				return await _press_use(wait)
 		boot.ui.controls.yaw += TAU / 16
 		boot.ui.controls.pitch = [0.0, -0.5, 0.5][turn / 16]
 		await _wait(0.08)
