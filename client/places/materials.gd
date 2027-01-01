@@ -42,6 +42,9 @@ static func get_material(name: String) -> StandardMaterial3D:
 		m.ao_enabled = true
 		m.ao_texture = orm
 		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		if s.get("metal_map", false):  # stone with metal only here and there
+			m.metallic_texture = orm
+			m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 		m.uv1_scale = Vector3.ONE / float(s.tile)
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if s.has("spec"):  # wet floors mirror more than dry ones

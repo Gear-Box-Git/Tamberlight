@@ -334,6 +334,13 @@ impl TamberWorld {
         Transform3D::new(basis(turn * it.rot), vec(turn * (it.pos - own.pos) - DVec3::new(x, y, z)))
     }
 
+    /// How a cave called `name` lies on its moon, as the building in it does: [moon, where]. Empty if there is none.
+    #[func]
+    fn cave_stands(&self, name: GString) -> VarArray {
+        let Some((moon, pos, rot)) = crate::cave::stands(&name.to_string()) else { return VarArray::new() };
+        varray![i64::from(moon), Transform3D::new(basis(rot), vec(pos))]
+    }
+
     /// Moves a camera between frames: returns x, y, z there as full-precision numbers.
     #[func]
     fn convert(&self, from: i64, x: f64, y: f64, z: f64, to: i64, seconds: f64) -> Array<f64> {
