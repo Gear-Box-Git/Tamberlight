@@ -9,7 +9,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
-from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
+from ..kits import patchwork as pw, patchwork_land as pl, props_burrow as pb, props_patchwork as sv
 from ..kits.patchwork import DOORS, GREEN, GREY, ORANGE, PAINT, hand, leaf, paint, room, stairs_for
 from ..kits.station import KIT as STATION
 
@@ -268,6 +268,7 @@ def market(p):
     p.put("pl_stove", (-6.8, LOW, 17.6), 130, scale=0.8)
     p.put("pl_mattress", (-7.2, LOW, 14.6), 90)
     p.point("bed_2", "bed", (-6.0, LOW, 14.6), 1.5, label="Sleep")
+    nook(p)
     p.put("pr_crate_orange", (3.4, LOW, 18.9))
     p.put("pr_crate_teal", (4.9, LOW, 18.9), 5)
     p.own_mesh("flue", sv.flue(Mesh(), (-6.8, 0, 17.6), LOW + 1.58, LOW + 4.0, 0.153))
@@ -281,6 +282,22 @@ def market(p):
     p.probe((0, LOW + 2, 8), (16, 4, 24), "#A07A5C", 0.6)
     p.view("market", (5.3, LOW + 1.7, 17.6), (-3.2, LOW + 1.3, 3), 86)
     p.view("bar", (-4.4, LOW + 1.7, 7.6), (-0.6, LOW + 1.5, 19), 80)
+
+
+def nook(p):
+    """The corner somebody lives in: a curtain to draw across it, a box for a table, a lantern, and what they look at before they sleep."""
+    m = Mesh()
+    sv.curtain(m, (-7.9, LOW + 2.5, 13.3), (-6.2, LOW + 2.5, 13.3), 2.3, "#5C4A6A", 21, up=1.45)
+    sv.crate_box(m, (-7.55, LOW, 16.0), 90, (0.5, 0.42, 0.4), seed=22)
+    m.box("timber", (0.44, 0.02, 0.54), (-7.55, LOW + 0.43, 16.0), bevel=0.004)
+    pb.lantern(m, (-7.5, LOW + 0.44, 16.0), 20)
+    m.collide((0.44, 0.45, 0.54), (-7.55, LOW + 0.225, 16.0))
+    m.box("cloth", (1.1, 0.01, 1.7), (-6.1, LOW + 0.008, 14.6), bevel=0, color="#6E4A32")
+    m.box("cloth", (0.9, 0.012, 1.5), (-6.1, LOW + 0.0085, 14.6), bevel=0, color="#A88A5A")
+    for i, (z, y, n) in enumerate(((14.0, 1.5, "w_pilot"), (14.36, 1.42, "w_music"), (14.74, 1.52, "w_kid"), (15.2, 1.44, "w_cut"))):
+        m.printed("patchwork", n, at=(-7.996, LOW + y, z), rot=ry(90) @ rz((2, -4, 3, -1)[i]), hold=("tape", "one", "two", "tape")[i], pins=i)
+    p.own_mesh("nook", m, far=50)
+    p.light((-7.3, LOW + 0.9, 16.0), "#FFB468", 1.1, 4, far=40)
 
 
 def crawl(p):
