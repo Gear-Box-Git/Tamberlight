@@ -16,8 +16,9 @@ const PAIN: Dictionary[String, String] = {
 	"cave_crab": "crab_hurt", "dune_grazer": "grazer_hurt", "gas_drifter": "drifter_hurt", "ice_eel": "eel_hurt", "pack_hunter": "hunter_hurt"}
 ## One animal cries out no more often than this, however fast it is shot, seconds.
 const CRY := 0.45
-## A herd that is startled does not snort with one voice.
+## Animals of a kind do not all speak at one moment, and a herd that keeps an eye on you snorts only now and then, seconds.
 const HERD := 0.12
+const SNORT := 7.0
 
 ## An AnimalsRoot. Not named as one: it needs the Game autoload, without which no sound test would load.
 var _wild: Node3D
@@ -63,7 +64,8 @@ func _did(kind: String, what: String, at: Vector3) -> void:
 		return
 	if kind == "pack_hunter" and what == "voice" and _act_at(kind, at) == "Threat":
 		id = "hunter_growl"
-	if _now - _last.get(id, -HERD) < HERD:
+	var gap := SNORT if id == "grazer_snort" else HERD
+	if _now - _last.get(id, -gap) < gap:
 		return
 	_last[id] = _now
 	director.play_at("animal/" + id, at, 0.0, 0.07)

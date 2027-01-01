@@ -43,7 +43,16 @@ func _run() -> void:
 			heard.erase("animal/" + AnimalSound.PAIN.get(kind, "") if act == "Dead" and HEARD[kind][act] != AnimalSound.PAIN[kind] else "")
 			ok(heard == ["animal/" + HEARD[kind][act]], "%s, %s: heard %s" % [kind, act, heard])
 			main.animals._remove(id)
+			part.hear(10.0, {})
 			await process_frame
+	hush()
+	part.hear(10.0, {})
+	part._did("dune_grazer", "look", Vector3.ZERO)
+	ok(not playing().is_empty(), "a wary herd snorts")
+	hush()
+	part.hear(3.0, {})
+	part._did("dune_grazer", "look", Vector3.ZERO)
+	ok(playing().is_empty(), "and not again at once")
 	# One that lay dead before you came is quiet, and pain comes no faster than a cry can.
 	main.animals._on_spawned(1, {"kind": {"type": "Animal", "kind": "pack_hunter"}})
 	hush()
