@@ -76,6 +76,14 @@ def build():
         c = MID + q @ np.array([33.2, RIM + 2.5, 0])
         if not (-23 < c[0] < -17.8 and c[2] < 46):
             m.collide((0.6, 5, w / 3 + 0.1), c, q)
+    for i in range(n):  # and a rail to see, wherever the rock beside the walk is low
+        q = ry(360 / n * i)
+        c = MID + q @ np.array([32.62, RIM, 0])
+        if not (-24 < c[0] < -17 and c[2] < 47) and min(f(c + [0, h, 0]) for h in (0.6, 1.1)) > 0.1:
+            p.put("st_rail_2", c, 360 / n * i + 90, scale=(w / 2, 1, 1), solid=False)
+            m.collide((0.1, 1.1, w), c + [0, 0.55, 0], q)
+    for z in (15.5, 18.6):  # the open side of the trench
+        p.put("st_rail_2", (-17.25, RIM, z), 90, scale=(1.55, 1, 1), solid=False)
     # the dish: gores of pale panels
     g = 40
     for i in range(g):

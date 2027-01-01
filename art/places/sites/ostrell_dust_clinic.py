@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import KIT as OSTRELL, TALL, armour, bx, sl
@@ -14,7 +15,7 @@ from ..kits.station import KIT as STATION
 from ..ostrell.common import DOOR_HOLE, door, drum, ground, inside, outer_door, pad, ramp, room, shell, sign, slab
 
 
-def mound(m, g):
+def mound(m, g, sand):
     """Smooth heap over the rooms, cut off flat at the front by the entrance wall."""
     a = [(g.random(2) * 0.3 + 0.08, g.random() * 6.3) for _ in range(5)]
 
@@ -26,11 +27,31 @@ def mound(m, g):
         d = min(math.hypot(ex, ez), 1.0)
         h = 5.6 * (0.5 + 0.5 * math.cos(math.pi * d)) - 3.0 * d
         return x, h + 0.16 * sum(math.sin(q[0] * x + q[1] * z * 1.3 + b) for q, b in a) * (1 - d * 0.6), z
-    m.sheet("rock", f, 68, 34, color="#D9A27E", both=False)
-    m.collide((36, 2.2, 18), (0, 4.6, 8.2))
-    for s in (-1, 1):
-        m.collide((17, 1, 24), (s * 24, 2.0, 10), np.array(__import__("art.places.kit.mesh", fromlist=["rz"]).rz(-s * 18)))
-    m.collide((40, 1, 15), (0, 2.2, 24), rx(21))
+    k = Mesh()
+    k.sheet(sand["mat"], f, 68, 34, color=sand["color"], both=False)
+    m.merge(drift.lay(k, sand["turn"]))
+    m.collide((31.4, 1.0, 13.3), (0, 4.0, 5.85))      # fills the heap over the rooms, for ships
+    # solid: flat pieces that follow the heap, in rows square to the walls so that none hangs out over the front
+    front = lambda x: -1.4 - min(max(abs(x) - 17, 0) * 1.88, 12)
+    at = lambda x, z: np.array(f((x + 34) / 68, (z - 32) / (front(x) - 32)))
+    side = [*np.arange(15, 24, 0.5), 24, 26, 28, 30, 32, 34]
+    xs = [*(-x for x in side[::-1]), *range(-13, 14, 2), *side]
+    for x0, x1 in zip(xs, xs[1:]):
+        zs = np.linspace(max(front(x0), front(x1)), 32, 23)
+        for z0, z1 in zip(zs, zs[1:]):
+            c = np.array([at(x, z) for x in (x0, x1) for z in (z0, z1)])
+            if c[:, 1].max() < -0.4:
+                continue
+            x, z = (c[2] + c[3] - c[0] - c[1]) / 2, (c[1] + c[3] - c[0] - c[2]) / 2
+            w, ln = np.linalg.norm(x), np.linalg.norm(z)
+            x, y = x / w, np.cross(z, x)
+            y /= np.linalg.norm(y)
+            mid = c.mean(0)
+            t = 1.2 if mid[1] > 5 else 0.8       # down to the filling, where that is
+            low = c[:, 1].min() - t * y[1]
+            if -0.6 < low < 0.4:                 # at the foot of the heap: well into the ground, which lies at -0.2
+                t += (low + 0.7) / y[1]
+            m.collide((w + 0.06, t, ln + 0.06), mid - y * (t / 2 + 0.03), np.column_stack([x, y, np.cross(x, y)]))
 
 
 def build():
@@ -38,23 +59,25 @@ def build():
     g = np.random.default_rng(503)
     m = Mesh()
     p.spawn("pad", (0, 0, -13), 180)
-    slab(m, -22.5, 22.5, -59, -1, mat="pad_slab", color=1.0)
+    slab(m, -22.5, 22.5, -59, -1, mat="pad_dry", color=1.0)
     slab(m, -20, 20, -1, 18, depth=1.0)
-    ramp(m, -22.5, -40, 90, mat="pad_slab", color=1.0)
+    ramp(m, -22.5, -40, 90, mat="pad_dry", color=1.0)
+    drift.round_yards(m, [(-22.5, 22.5, -59, -1)], 9, clear=[(-20, 20, -3, 18)], lap=1.6, **drift.lie(p, drift.SAND))
     pad(p, m, "pad_1", 0, -36, 42, 42, "+")
-    mound(m, g)
+    mound(m, g, drift.lie(p, drift.SAND))
     # entrance wall, leaning back into the heap, with long wing walls against the wind
     for x0, x1 in ((-17, -3.0), (3.0, 17)):
         armour(m, [(x1, -1, -1.9), (x0, -1, -1.9), (x0, 6.2, -0.7), (x1, 6.2, -0.7)], g, 1.6, (1.8, 4.6), (0.05, 0.2), solid=0.6)
     armour(m, [(3, 4.3, -1.05), (-3, 4.3, -1.05), (-3, 6.2, -0.7), (3, 6.2, -0.7)], g, 1.6, (1.8, 4), (0.05, 0.2), solid=0.6)
-    bx(m, "teal", (34.4, 0.6, 0.9), (0, 6.3, -0.75), bevel=0.05)
+    bx(m, "teal", (34.4, 0.6, 0.9), (0, 6.3, -0.75), bevel=0.05, solid=True)
     for s in (-1, 1):
         r = ry(-s * 28)
         for i in range(4):
             c = np.array([s * 17, 0, -1.6]) + r @ np.array([0, 0, -2.0 - 3.4 * i])
-            bx(m, "mid", (0.8, 7.8 - 1.1 * i, 3.4), c + [0, (7.8 - 1.1 * i) / 2 - 3.0, 0], r, bevel=0.1, solid=True)
+            bx(m, "mid", (0.8, 7.8 - 1.1 * i, 3.4), c + [0, (7.8 - 1.1 * i) / 2 - 3.0, 0], r, bevel=0.05, solid=True)
     q = ry(180) @ rx(-10.5)  # on the front of the dust lock, where you land
     bx(m, "teal", (4.9, 0.68, 0.3), np.array([0, 3.36, -8.9]) + q @ np.array([0, 0.14, -0.148]), q, bevel=0.03)
+    bx(m, "teal", (4.7, 0.5, 0.04), np.array([0, 3.36, -8.9]) + q @ np.array([0, 0.15, -0.032]), q, bevel=0)  # inside it, behind the letters
     m.text("paint_white", "LEEWARD CLINIC", 0.4, (0, 3.36, -8.9), q, depth=0.02, track=0.12)
     # dust lock: blowers strip the sand off before the ward
     room(p, -2, 2, -8.0, 0.0, run=True, special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead_door"})

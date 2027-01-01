@@ -7,6 +7,7 @@ import unittest
 import numpy as np
 
 from . import check
+from .kit.borrow import Model
 from .kit.place import OUT
 
 NAME = "stackhouse"
@@ -26,6 +27,15 @@ class Stackhouse(unittest.TestCase):
         bad, drops = walk()
         self.assertEqual(bad, [])
         self.assertEqual(drops, [])
+
+    def test_the_threshold_under_the_outer_door_is_flush(self):
+        """The pad and the lock's floor stop short of each other there; a plate level with both closes it."""
+        m = Model(f"assets/places/{NAME}.glb")
+        t = np.vstack([s["pos"][s["idx"]] for s in m.surfaces(("box_lock",))])
+        flat = t[(np.abs(t[:, :, 1]) < 0.002).all(1)]
+        lo, hi = flat.min(1), flat.max(1)
+        for x in (-3.8, -3.0, -2.2):
+            self.assertTrue(((lo[:, 0] <= x) & (hi[:, 0] >= x) & (lo[:, 2] <= -7.9) & (hi[:, 2] >= -7.9)).any(), x)
 
     def test_shut_lock_keeps_the_pad_out(self):
         """With every door left shut, nothing inside can be reached from the pad."""
