@@ -1,3 +1,4 @@
+use crate::clear::Around;
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +30,9 @@ pub struct Env {
     /// the ship by itself, nor light a burn.
     #[serde(default)]
     pub crowded: bool,
+    /// What a ship that flies itself has to keep clear of.
+    #[serde(default)]
+    pub around: Around,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

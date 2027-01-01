@@ -40,7 +40,7 @@ func fill_lists() -> void:
 		var on: bool = c["item"] in given
 		var h := UiKit.vbox(0)
 		h.add_child(UiKit.wrapped(c["name"], "Strong" if on else "Body"))
-		h.add_child(UiKit.label("On the table" if on else "Put on the table", "Quiet"))
+		h.add_child(UiKit.label("Take back" if on else "Put on the table", "Quiet"))
 		var b := UiFillButton.make(h, _toggle.bind(c["item"]), "crate:" + str(c["item"]))
 		b.toggle_mode = true
 		b.button_pressed = on
@@ -58,7 +58,7 @@ func _table(words: String, side: Dictionary) -> void:
 	if side["credits"] > 0:
 		_rows.add_child(UiKit.fact("Money", "%s credits" % UiWords.number(side["credits"])))
 	for c: Dictionary in side["crates"]:
-		_rows.add_child(UiKit.fact(c["name"], "Sound" if c["condition"] >= 0.995 else "%s left" % UiWords.percent(c["condition"]), "" if c["condition"] >= 0.995 else "attention"))
+		_rows.add_child(UiKit.fact(c["name"], "Good condition" if c["condition"] >= 0.995 else "%s left" % UiWords.percent(c["condition"]), "" if c["condition"] >= 0.995 else "attention"))
 	if side["credits"] == 0 and side["crates"].is_empty():
 		_rows.add_child(UiKit.wrapped("Nothing yet.", "Quiet"))
 	var gap := Control.new()
@@ -73,7 +73,7 @@ func fill_detail() -> void:
 		return
 	_detail.add_child(UiKit.wrapped("Check both sides, then agree. Walking away ends it, and everyone keeps what they had."))
 	var most := int(state.money) if state.money != null else 0
-	var a := UiAmount.make("Money you add", 0, most, credits, true)
+	var a := UiAmount.make("Credits you add", 0, most, credits, true)
 	a.changed.connect(func(n: int) -> void:
 		credits = n
 		_unsent = SETTLE_S)

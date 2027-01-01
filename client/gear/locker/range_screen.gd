@@ -71,7 +71,7 @@ func build() -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.size_flags_stretch_ratio = 1.6
 	columns.add_child(list)
-	hint("menu", "Back")
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 
 
 ## One line and a way back.
@@ -82,7 +82,7 @@ func _only(words: String) -> void:
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(back)
 	body.add_child(v)
-	hint("menu", "Back")
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 
 
 func _gun(words: String, key: String, gun: Dictionary) -> Button:

@@ -20,6 +20,8 @@ pub const MIN_DISTANCE: f64 = 100_000.0;
 pub const LINE_UP: f64 = 0.035;
 /// A ship that wanders this far from where it plotted, before the drive lights, must plot again.
 pub const STRAY: f64 = 30_000.0;
+/// How far a route may swing out to go round something, as shares of its length.
+const BENDS: [f64; 9] = [3.0e-5, 1.0e-4, 3.0e-4, 1.0e-3, 3.0e-3, 0.01, 0.03, 0.1, 0.25];
 /// Seconds the turn-over takes in the middle of the trip.
 const FLIP_SECONDS: f64 = 12.0;
 
@@ -37,6 +39,9 @@ pub struct Burn {
     pub elapsed: Option<f64>,
     /// Attitude when the drive lit.
     pub start: DQuat,
+    /// How far the route swings out in the middle, to go round what is in the way.
+    #[serde(default)]
+    pub bend: DVec3,
 }
 
 /// A body the route must not pass through.
@@ -78,17 +83,52 @@ impl Burn {
         if distance < MIN_DISTANCE {
             return Err(PlotError::TooClose);
         }
-        let burn =
-            Burn { from, from_vel, to, to_vel, duration: duration(distance, spec.drive.speed), elapsed: None, start: DQuat::IDENTITY };
+        let mut burn =
+            Burn { from, from_vel, to, to_vel, duration: duration(distance, spec.drive.speed), elapsed: None, start: DQuat::IDENTITY, bend: DVec3::ZERO };
         if burn.fuel(spec) > fuel {
             return Err(PlotError::NotEnoughFuel);
         }
-        for (i, o) in obstacles.iter().enumerate() {
-            if burn.passes_through(o) {
-                return Err(PlotError::Blocked(i));
+        burn.go_round(|a, b| obstacles.iter().position(|o| line_meets(a, b, o))).map_err(PlotError::Blocked)?;
+        Ok(burn)
+    }
+
+    /// Bends the route as little as it takes for no piece of it to meet anything. `meets` says what a
+    /// straight piece runs into. If there is no way round, the route stays as it was and the first thing
+    /// in its way comes back.
+    pub fn go_round(&mut self, meets: impl Fn(DVec3, DVec3) -> Option<usize>) -> Result<(), usize> {
+        // The path bends when either end is moving, so follow it in short straight pieces.
+        const PIECES: usize = 48;
+        let first = |burn: &Burn| {
+            let point = |i: usize| burn.at(burn.duration * i as f64 / PIECES as f64).0;
+            (0..PIECES).find_map(|i| meets(point(i), point(i + 1)))
+        };
+        let was = self.bend;
+        self.bend = DVec3::ZERO;
+        let Some(blocked) = first(self) else { return Ok(()) };
+        let (x, y) = self.direction().any_orthonormal_pair();
+        for size in BENDS {
+            for turn in 0..8 {
+                let (s, c) = (f64::from(turn) * std::f64::consts::FRAC_PI_4).sin_cos();
+                self.bend = (x * c + y * s) * size * self.from.distance(self.to);
+                if first(self).is_none() {
+                    return Ok(());
+                }
             }
         }
-        Ok(burn)
+        self.bend = was;
+        Err(blocked)
+    }
+
+    /// Which way the route leads at a moment.
+    fn tangent(&self, t: f64) -> DVec3 {
+        let x = (t / self.duration).clamp(0.0, 1.0);
+        // Both parts have a factor x²(1-x)², which is 0 at the ends.
+        ((self.to - self.from) * 30.0 + self.bend * 192.0 * (1.0 - 2.0 * x)).normalize_or(self.direction())
+    }
+
+    /// A place to point the nose at before setting off.
+    pub fn first_mark(&self) -> DVec3 {
+        self.from + self.tangent(0.0) * self.from.distance(self.to)
     }
 
     pub fn fuel(&self, spec: &ShipSpec) -> f64 {
@@ -112,7 +152,10 @@ impl Burn {
         let db = x2 * (-12.0 + 28.0 * x - 15.0 * x2);
         let (v0, v1) = (self.from_vel * self.duration, self.to_vel * self.duration);
         let step = self.to - self.from;
-        (self.from + step * s + v0 * a + v1 * b, (step * ds + v0 * da + v1 * db) / self.duration)
+        // A bump with no speed or push at either end, 1 in the middle.
+        let (y, c) = (1.0 - x, self.bend * 64.0);
+        let (bump, dbump) = (x3 * y * y * y, 3.0 * x2 * y * y * (1.0 - 2.0 * x));
+        (self.from + step * s + v0 * a + v1 * b + c * bump, (step * ds + v0 * da + v1 * db + c * dbump) / self.duration)
     }
 
     /// Ordinary speed under the shell: what the ship is left with if the drive stops now.
@@ -122,17 +165,10 @@ impl Burn {
 
     /// Nose first, then tail first after the middle.
     pub fn attitude(&self, t: f64) -> DQuat {
-        let along = level(self.direction(), self.start * DVec3::Y);
+        let along = level(self.tangent(t), self.start * DVec3::Y);
         let begun = self.start.slerp(along, smooth(t / 5.0));
         let flip = smooth((t - self.duration / 2.0) / FLIP_SECONDS + 0.5);
         begun * DQuat::from_rotation_x(std::f64::consts::PI * flip)
-    }
-
-    fn passes_through(&self, o: &Obstacle) -> bool {
-        // The path bends when either end is moving, so follow it in short straight pieces.
-        const PIECES: usize = 48;
-        let point = |i: usize| self.at(self.duration * i as f64 / PIECES as f64).0;
-        (0..PIECES).any(|i| line_meets(point(i), point(i + 1), o))
     }
 }
 
@@ -153,7 +189,7 @@ pub(crate) fn turn_to_line(input: &mut PilotInput, off: DVec3, spec: &ShipSpec) 
 }
 
 /// Whether the straight line between two points passes within `radius` of `o`.
-pub(crate) fn line_meets(a: DVec3, b: DVec3, o: &Obstacle) -> bool {
+pub fn line_meets(a: DVec3, b: DVec3, o: &Obstacle) -> bool {
     let line = b - a;
     let x = ((o.pos - a).dot(line) / line.length_squared().max(1e-9)).clamp(0.0, 1.0);
     (a + line * x).distance(o.pos) < o.radius
@@ -182,7 +218,7 @@ pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec
             state.burn = None;
             return false;
         }
-        let off = off_line(state, burn.to);
+        let off = off_line(state, burn.first_mark());
         if ready && !env.crowded && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
             burn.from = state.pose.pos;
             burn.from_vel = state.vel.linear;

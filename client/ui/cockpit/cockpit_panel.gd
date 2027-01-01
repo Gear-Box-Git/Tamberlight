@@ -209,10 +209,16 @@ func _systems() -> void:
 		var c := _health_colour(v)
 		_text(str(part.get("name", "")), Vector2(24, y), 28)
 		_bar(Vector2(210, y - 15), 240, v, c)
-		var word: String = str(part.get("note", ""))
-		if word == "":
-			word = "Good" if v > 0.75 else ("Worn" if v > 0.35 else ("Failing" if v > 0.0 else "Off"))
-		_right(word, Vector2(616, y), 28, UiStyle.TITLE if v > 0.75 else c)
+		_right(part_word(part), Vector2(616, y), 28, UiStyle.TITLE if v > 0.75 else c)
+
+
+## What is wrong with a part: what the ship says of it, or else how far gone it is.
+static func part_word(part: Dictionary) -> String:
+	var note := str(part.get("note", ""))
+	if note != "":
+		return note
+	var v := float(part.get("state", 0.0))
+	return "Good" if v > 0.75 else ("Worn" if v > 0.35 else ("Failing" if v > 0.0 else "Off"))
 
 
 ## Where the horizon line sits: x along it, origin at its middle. 7 px a degree.
