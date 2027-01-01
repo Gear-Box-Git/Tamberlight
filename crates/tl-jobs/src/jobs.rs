@@ -295,7 +295,7 @@ impl<S: Storage> Jobs<S> {
         self.offer_fights = yes;
     }
 
-    /// Offers no work that begins or ends at a port that is not one of these.
+    /// Offers no work that begins or ends at a port that is not one of these, except when all work is asked for.
     pub fn open_ports(&mut self, open: &[&str]) {
         self.shut = self.content.sites.values().map(|s| s.station.clone()).filter(|s| !open.contains(&s.as_str())).collect();
     }
@@ -361,7 +361,7 @@ impl<S: Storage> Jobs<S> {
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
                 let ready = self.offer_all || ((d.open || d.trial && self.offer_trials && (self.offer_fights || !self.content.fights.contains_key(*key))) && p.trust(&d.client) >= d.trust);
-                let there = [&d.from, &d.to].into_iter().all(|site| self.content.sites.get(site).is_none_or(|s| !self.shut.contains(&s.station)));
+                let there = self.offer_all || [&d.from, &d.to].into_iter().all(|site| self.content.sites.get(site).is_none_or(|s| !self.shut.contains(&s.station)));
                 ready && there && !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
