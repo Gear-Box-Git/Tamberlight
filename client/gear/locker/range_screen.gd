@@ -10,9 +10,6 @@ const LOOK_TO := Vector2(24.0, 16.0) ## the walls of the range, degrees
 ## Where a left hand goes for the next rounds, out of sight.
 const BELT := Vector3(-0.2, -0.6, -0.25)
 const HIP := Vector3(0.13, -0.15, -0.30)           # the gun's eye point from the player's eye, held ready
-const VOICES := {"pistol": "pistol", "shortgun": "short", "shotgun": "shotgun", "rifle": "rifle", "longgun": "long", "supportgun": "support", "launcher": "launcher", "blade": "torch"}
-const MOMENTS := {"Empty": "gun/empty", "TooHot": "gun/hot", "LeverMoving": "gun/lever", "Jammed": "gun/jam", "Cleared": "gun/bolt",
-	"MagazineOut": "gun/mag_out", "MagazineIn": "gun/mag_in", "Opened": "gun/open", "RoundIn": "gun/round_in", "Closed": "gun/close", "Worked": "gun/bolt"}
 
 ## What to try, set by whoever opens the screen: {id, parts, seed}.
 static var trying := {}
@@ -261,9 +258,12 @@ func step(input: Dictionary, dt: float) -> void:
 			shots += 1
 			_push += e[1] * lerpf(0.8, 0.55, _now["aimed"])
 			_land()
-			_sound("gun/" + {"beam": "beam", "rail": "rail"}.get(about["energy"], VOICES.get(about["kind"], "rifle")))
-		elif MOMENTS.has(e[0]):
-			_sound(MOMENTS[e[0]])
+			_sound(GunVoice.shot(about))
+			var worked := GunVoice.worked(about)
+			if worked != "":
+				get_tree().create_timer(about["gap"] * GunVoice.WORKED_AT).timeout.connect(_sound.bind(worked))
+		elif GunVoice.moment(e[0], about) != "":
+			_sound(GunVoice.moment(e[0], about))
 		elif e[0] == "NothingToLoad":
 			state.notice.emit("It is fully loaded", "")
 		elif e[0] == "ReloadStarted":

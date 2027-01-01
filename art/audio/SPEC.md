@@ -42,13 +42,14 @@ No intelligible speech in crowd beds.
 
 ## Bank `fight` (gen_fight.py)
 
-Guns are dry and heavy, with the room or the open left to the reverb. No science-fiction zaps: beams crackle and rails crack.
+No science-fiction zaps: beams crackle and rails crack. Guns with powder in them are recordings, in the bank `guns` below.
 
 | id | what | bus |
 |---|---|---|
-| `gun/pistol`, `short`, `shotgun`, `rifle`, `long`, `support`, `launcher`, `rail`, `beam`, `torch` | one shot of each kind, 3 or 4 takes | World |
-| `gun/far` | a shot from a long way off, rolling | World |
-| `gun/mag_out`, `mag_in`, `round_in`, `bolt`, `open`, `close`, `lever`, `empty`, `jam`, `hot` | working the gun | World |
+| `gun/rail`, `beam`, `torch` | one shot of each kind, 3 or 4 takes | World |
+| `gun/case` | a spent case hopping on a hard floor | World |
+| `range/carrier` | loop: the motor that pulls a target along its rail at the firing range | World |
+| `gun/lever`, `hot` | the fire selector; a gun too hot to fire | World |
 | `hit/wall`, `hit/plate`, `hit/body` | a shot landing | World |
 | `blast/frag`, `flash`, `smoke`, `pulse` | thrown things going off | World |
 | `melee/swing`, `throw`, `flare` | a blade or arm through the air; a flare lit | World |
@@ -119,6 +120,20 @@ Inside the ship the player is in.
 | `lock/pump` | loop, placed at the door: air pumped into or out of an airlock | World |
 | `lock/rush`, `lock/felt.1-2` | a room's air gone at once through an open door; a door felt through the boots with no air | Ship, Foot |
 | `place/terminal`, `place/vent` | loops, placed: a screen's fan and hum; an air vent | World |
+
+## Bank `guns` (gen_guns.py)
+
+Real guns, fired and worked by hand. The pieces and where they came from are in `source/guns`; all are CC0. Only CC0 recordings may be added, because this repository is public and passes them on. `client/audio/gun_voice.gd` says which gun has which.
+
+| id | what | bus |
+|---|---|---|
+| `gun/pistol`, `revolver`, `short`, `rifle`, `lever_rifle`, `support`, `long`, `shotgun`, `launcher` | one shot of each kind, 3 or 4 takes of one gun | World |
+| `gun/far` | a shot from a long way off, rolling | World |
+| `gun/pistol_out`, `pistol_in`, `slide` | loading a pistol | World |
+| `gun/mag_out`, `mag_in`, `bolt` | loading anything else with a magazine | World |
+| `gun/open`, `close`, `shell_in`, `round_in` | a gun that breaks open; a shell or a small round pushed in | World |
+| `gun/pump`, `work_lever`, `turnbolt` | working the gun between shots | World |
+| `gun/empty`, `jam` | a dry trigger; a round that will not go home | World |
 
 ## Bank `combat` (gen_combat.py)
 
