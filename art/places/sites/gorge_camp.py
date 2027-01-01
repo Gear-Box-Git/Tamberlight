@@ -27,7 +27,7 @@ PEOPLE = [(-1.2, 1.6, 10), (2.6, 5.0, -30), (-3.4, -1.6, 0), (5.2, 9.8, 0)]
 
 
 def build():
-    p = Place("gorge_camp", [STATION, pw.KIT, pl.KIT])
+    p = Place("gorge_camp", [STATION, pw.KIT, pw.GOODS, pl.KIT])
     for piece, x, z, yaw in THINGS:
         p.put(piece, (x, x * RISE - 0.03, z), yaw)
     m = Mesh()
