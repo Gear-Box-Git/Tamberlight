@@ -124,6 +124,9 @@ impl Built {
     /// True on a lift or in its shaft, where nothing can be left.
     fn on_lift(&self, pose: &Pose) -> bool {
         let Some(p) = self.local(pose) else { return false };
+        if self.place.volumes("car").any(|v| v.holds(p.pos + DVec3::Y * 0.1)) {
+            return true;
+        }
         self.place.points.iter().filter(|q| q.kind == "lift" && q.moves()).any(|lift| {
             self.place.colliders.iter().filter(|c| c.point.as_ref() == Some(&lift.name)).any(|c| {
                 let (low, high) = (c.at.min(c.at + lift.travel) - c.half, c.at.max(c.at + lift.travel) + c.half);

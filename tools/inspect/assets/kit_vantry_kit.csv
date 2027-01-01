@@ -71,4 +71,4 @@ va_plant,places/vantry_kit.glb,144,0,0,0,0,yes,/mnt/project-files/checks/review/
 va_shop_a,places/vantry_kit.glb,23144,0,0,0,0,yes,/mnt/project-files/checks/review/vantry_pieces.jpg,front and above,,
 va_shop_b,places/vantry_kit.glb,24814,0,0,0,0,yes,/mnt/project-files/checks/review/vantry_pieces.jpg,front and above,,
 va_shop_c,places/vantry_kit.glb,33457,0,0,0,0,yes,/mnt/project-files/checks/review/vantry_pieces.jpg,front and above,,
-va_wall_lamp,places/vantry_kit.glb,576,0,0,0,0,no,,,,
+va_wall_lamp,places/vantry_kit.glb,576,0,0,0,0,yes,/mnt/project-files/vantry/wall-lamp.jpg,"below and side at night, above",,"closed cap, arm into its middle, rounder, lining seen from below"

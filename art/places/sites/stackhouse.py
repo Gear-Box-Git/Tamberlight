@@ -236,7 +236,7 @@ def pad(p):
             m.box("yellow", (1.05, 0.006, 0.32), (11 * math.sin(a), 0.004, -36 + 11 * math.cos(a)), ry(math.degrees(a)), bevel=0)
     for z in np.arange(-56, -14, 3.0):
         m.box("paint_white", (0.22, 0.006, 1.8), (0, 0.004, z), bevel=0)
-    m.text("paint_white", "9", 5.0, (13.5, 0.002, -52), rx(-90) @ rz(180), depth=0.004)
+    m.text("paint_white", "1", 5.0, (13.5, 0.002, -52), rx(-90) @ rz(180), depth=0.004)
     for x in (-4.4, -1.6):
         m.box("yellow", (0.12, 0.006, 5.8), (x, 0.004, -11.2), bevel=0)
     for i in range(7):

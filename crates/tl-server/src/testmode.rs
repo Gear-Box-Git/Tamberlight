@@ -135,8 +135,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn own_ship(&self, who: AccountId) -> Option<EntityId> {
-        let first = self.jobs.player(who)?.first_ship;
-        self.ship(first).map(|(id, _)| id)
+        self.ship(self.ship_out(who)?).map(|(id, _)| id)
     }
 
     fn go(&mut self, who: AccountId, to: &str, by_ship: bool) -> Result<(), Refusal> {

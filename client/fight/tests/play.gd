@@ -2,7 +2,7 @@ extends SceneTree
 ## Plays through a fight on a real server with a real client, by pressing the player's own keys.
 ##   tamberlight-server --port 28999 --save FOLDER --start flat --preview fight
 ##   godot --path client -s res://fight/tests/play.gd -- --join=127.0.0.1:28999 [--shots=FOLDER]
-## --part=robbers needs a server with --start vantry:84,100, --part=gorge one with --test, and --part=town one with --start vantry:36,1.
+## --part=robbers needs a server with --start vantry:84,100, --part=gorge one with --test, and --part=town one with --start vantry:36,1, and --part=door one with --start vantry:69,8 (which is up on a roof).
 ## With --shots it also saves a picture of each step, which needs a screen. Quits with 1 if a step fails.
 
 var game: Node
@@ -99,6 +99,8 @@ func _run() -> void:
 		await _gorge()
 	if part == "town":
 		await _town()
+	if part == "door": # needs a server with --start vantry:69,8 (which is up on a roof)
+		await _door()
 	await _more()
 	print("seen: ", seen)
 	print("PLAYED" if failed == 0 else "FAILED %d" % failed)
@@ -251,6 +253,8 @@ func _build() -> void:
 	press_row("range")
 	var lane: FiringRange = fight.get("lane")
 	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
+	# The lane is told of before the gun, and the range is there at once the second time.
+	await until(func() -> bool: return not fight.call("gun").is_empty(), 3.0)
 	var lent: Dictionary = fight.call("gun")
 	check(lent.get("id") == "dray_steward" and lent.get("parts") == ["handle_cord"], "the build goes to the range: %s" % [lent])
 	await picture("build_range")
@@ -454,6 +458,22 @@ func _range() -> void:
 	check(fight.get("kit")["guns"].size() == own.size() and fight.get("kit")["guns"][0]["id"] == own[0]["id"], "with their own guns again")
 	await picture("range_back")
 	await tap(KEY_ESCAPE)
+
+
+## Through the door in the street to the range, and out by the same door.
+func _door() -> void:
+	var lane: FiringRange = fight.get("lane")
+	await go_to("way_range")
+	await picture("door")
+	await tap(KEY_F)
+	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
+	check(lane.lane >= 0, "the door leads to a lane")
+	await picture("door_in", 0.8)
+	fight.call("ask", {"type": "LeaveRange"})
+	await until(func() -> bool: return lane.lane < 0, 8.0)
+	await wait(1.5)
+	check(lane.lane < 0, "and out again")
+	await picture("door_out")
 
 
 ## Points the view at the middle of the paper.

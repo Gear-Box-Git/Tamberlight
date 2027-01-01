@@ -14,7 +14,7 @@ import numpy as np
 from scipy import signal
 from tl_audio import OUT, ROOT, SR, Bank, band, noise, soft
 
-PADS, QUEUE = range(0, 21), range(1, 13)
+PADS, QUEUE = range(1, 21), range(1, 13)  # spoken as painted, from 1. The game counts pads from 0 and adds one
 # (voice blend, speed). Hollis: unhurried, every word separate. Yusuf: chatty and quick.
 # Rosa: low, dry and brisk.
 CAST = {"hollis": ({"bm_george": 0.65, "bm_lewis": 0.35}, 0.9), "yusuf": ({"am_puck": 0.6, "am_michael": 0.4}, 1.08),

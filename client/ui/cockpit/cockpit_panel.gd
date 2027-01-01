@@ -162,7 +162,7 @@ func _load() -> void:
 	var cargo: Dictionary = state.ship.get("cargo", {})
 	if cargo.is_empty():
 		_head("Load")
-		_mid("Not known", Vector2(320, 250), 32, UiStyle.SECONDARY)
+		_mid("Standby", Vector2(320, 250), 32, UiStyle.SECONDARY)
 		return
 	var n := int(cargo.get("crates", 0))
 	var room := int(cargo.get("room", 0))
@@ -191,10 +191,12 @@ func _load() -> void:
 
 func _systems() -> void:
 	var p: Dictionary = state.ship.get("power", {})
-	_head("Systems", "Power %d of %d" % [int(p["used"]), int(p["total"])] if p.has("used") and p.has("total") else "")
+	var hull: Variant = _num("hull")
+	_head("Systems", "Power %d of %d" % [int(p["used"]), int(p["total"])] if p.has("used") and p.has("total") else ("Hull %s" % UiWords.percent(hull) if hull != null else ""),
+		UiStyle.SECONDARY if hull == null or hull > 0.75 else _health_colour(hull))
 	var parts: Array = state.ship.get("parts", [])
 	if parts.is_empty():
-		_mid("Not known", Vector2(320, 250), 32, UiStyle.SECONDARY)
+		_mid("Standby", Vector2(320, 250), 32, UiStyle.SECONDARY)
 		return
 	var step := minf(50.0, 400.0 / parts.size())
 	for i in parts.size():
