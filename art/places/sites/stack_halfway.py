@@ -108,7 +108,7 @@ def tower(p, x, z):
     m.text("paint_white", "ROOMS   FOOD   STORM CELLAR", 0.42, (x, 13.6, z - 3.66), r, depth=0.02, track=0.05)
     for s in (-1, 1):
         m.rod("steel_dark", (x + s * 2, 14.6, z - 3.4), (x + s * 1.5, 14.6, z - 2.2), 0.08)
-    m.lathe("lamp_red", [(0.11, 18.0), (0.11, 18.18), (0.07, 18.24), (0, 18.25)], (x, 0, z), seg=22)
+    m.lathe("lamp_red", [(0, 18.0), (0.11, 18.0), (0.11, 18.18), (0.07, 18.24), (0, 18.25)], (x, 0, z), seg=22)
     for e in (-0.2, 0.2):  # ladder up the riser to a hatch
         m.rod("steel_satin", (x + e, 0.02, z + 0.3), (x + e, 12.1, z + 0.3), 0.02, seg=10)
     for i in range(39):

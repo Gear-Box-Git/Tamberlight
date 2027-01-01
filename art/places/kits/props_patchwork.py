@@ -175,8 +175,8 @@ def bolt(m, at, rot=I3, r=0.012, mat="steel_satin"):
     """Hex head and washer, standing along +Y before `rot`."""
     at = np.asarray(at, float)
     if r > 0.0085:
-        m.lathe(mat, [(r * 1.6, 0), (r * 1.6, r * 0.35), (r * 0.8, r * 0.35)], at, rot, seg=8)
-    m.lathe(mat, [(r, 0), (r, r * 1.3), (0, r * 1.3)], at, rot, seg=6)
+        m.lathe(mat, [(0, 0), (r * 1.6, 0), (r * 1.6, r * 0.35), (r * 0.8, r * 0.35)], at, rot, seg=8)
+    m.lathe(mat, [(0, 0), (r, 0), (r, r * 1.3), (0, r * 1.3)], at, rot, seg=6)
 
 
 def bolts(m, pts, rot=I3, r=0.012, mat="steel_satin"):
@@ -189,7 +189,7 @@ def weld(m, a, b, r=0.008, mat="steel_dark"):
     a, b = np.asarray(a, float), np.asarray(b, float)
     n = max(3, min(int(np.linalg.norm(b - a) / 0.02), 40))
     k = np.random.default_rng(int(abs(a.sum() * 97 + b.sum() * 31) * 10) % 9999).normal(0, r * 0.25, (n + 1, 3))
-    m.tube(mat, a + (b - a) * np.linspace(0, 1, n + 1)[:, None] + k, r, 5, caps=False)
+    m.tube(mat, a + (b - a) * np.linspace(0, 1, n + 1)[:, None] + k, r, 5)
 
 
 def collar(m, at, rot=I3, r=0.05, mat="steel_dark"):
@@ -204,7 +204,7 @@ def collar(m, at, rot=I3, r=0.05, mat="steel_dark"):
 def grip(m, a, b, out, mat="steel_clean", r=0.008):
     """D handle between two points on a surface, standing `out` (a vector) from it."""
     a, b, out = (np.asarray(v, float) for v in (a, b, out))
-    m.tube(mat, [a, a + out * 0.8, a + out + (b - a) * 0.1, b + out - (b - a) * 0.1, b + out * 0.8, b], r, 6, caps=False)
+    m.tube(mat, [a, a + out * 0.8, a + out + (b - a) * 0.1, b + out - (b - a) * 0.1, b + out * 0.8, b], r, 6)
 
 
 def handwheel(m, at, rot=I3, r=0.07, color=RED):
@@ -461,7 +461,7 @@ def stick(m):
     for i in range(5):
         m.lathe("rubber", [(0.05 - 0.007 * i, 0.07 + 0.012 * i), (0.055 - 0.007 * i, 0.076 + 0.012 * i), (0.048 - 0.007 * i, 0.082 + 0.012 * i)], seg=18)
     m.rod("steel_satin", (0, 0.07, 0), (0, 0.19, 0), 0.011, seg=8)
-    m.lathe("plastic", [(0.017, 0.185), (0.021, 0.2), (0.019, 0.23), (0.022, 0.26), (0.021, 0.3), (0.024, 0.315), (0.02, 0.33), (0, 0.333)], (0, -0.005, 0), rx(-6), seg=16, color=INK, crease=70)
+    m.lathe("plastic", [(0, 0.185), (0.017, 0.185), (0.021, 0.2), (0.019, 0.23), (0.022, 0.26), (0.021, 0.3), (0.024, 0.315), (0.02, 0.33), (0, 0.333)], (0, -0.005, 0), rx(-6), seg=16, color=INK, crease=70)
     m.box("plastic", (0.01, 0.026, 0.014), (0, 0.275, 0.004), rx(-6), bevel=0.003, color=RED)
     m.cyl("plastic", 0.007, 0.006, (0.008, 0.325, -0.04), seg=10, color=OCHRE)
     m.box("paper", (0.07, 0.02, 0.0008), (0, 0.03, 0.1004), bevel=0, color="#E6DFCE")
@@ -477,7 +477,7 @@ def lamp_unit(m, r=0.1, color=OCHRE):
         m.rod("steel_clean", (s * (r - 0.004), r + 0.04, 0), (s * (r + 0.022), r + 0.04, 0), 0.008, seg=6, caps=True)
     q, c = rx(78), np.array([0, r + 0.04, -0.02])
     m.lathe("enamel", [(0, -0.085), (r * 0.5, -0.08), (r * 0.86, -0.03), (r, 0.03), (r, 0.06), (r * 0.93, 0.06)], c, q, seg=30, color=color, crease=60)
-    m.lathe("steel_clean", [(r * 0.93, 0.056), (r * 0.6, 0.0), (0.02, -0.03), (0, -0.03)][::-1], c, q, seg=28, crease=70)
+    m.lathe("steel_clean", [(r * 0.93, 0.06), (r * 0.6, 0.0), (0.02, -0.03), (0, -0.03)][::-1], c, q, seg=30, crease=70)
     m.sphere("glass_dark", 0.018, c + q @ np.array([0, -0.01, 0]), seg=14, rings=8)
     for k in (-0.5, 0, 0.5):
         m.rod("steel_satin", c + q @ np.array([r * k, 0.064, -r * math.sqrt(1 - k * k)]), c + q @ np.array([r * k, 0.064, r * math.sqrt(1 - k * k)]), 0.003, seg=5)
@@ -792,7 +792,7 @@ def lamp_string(m, a, b, sag=0.35, every=0.62, seed=0, hooks=(None, None)):
     a, b = np.asarray(a, float), np.asarray(b, float)
     L = float(np.linalg.norm(b - a))
     c = catenary(a, b, sag, max(12, int(L * 3)))
-    m.tube("rubber", c, 0.008, 6, caps=False)
+    m.tube("rubber", c, 0.008, 6)
     n = max(3, int(L / every))
     g = np.random.default_rng(seed)
     for i in range(1, n):

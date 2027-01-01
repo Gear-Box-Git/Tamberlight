@@ -610,7 +610,7 @@ def heap(m, seed, r=2.2, h=1.7, n=46, core=1.0):
             m.box(PAINT, z0, at + q[:, 1] * 0.06, q, bevel=0.012, color=pick(g, int(g.integers(6))))
             m.box("black", (z0[0] * 0.7, z0[1] * 0.5, 0.01), at + q[:, 1] * 0.06 + q[:, 2] * z0[2] / 2, q, bevel=0)
         elif u == 8:  # small bell nozzle
-            m.lathe("rust", [(0.24, 0), (0.2, 0.12), (0.12, 0.27), (0.07, 0.34), (0.1, 0.4)], at, q, seg=12, crease=70)
+            m.lathe("rust", [(0, 0), (0.24, 0), (0.2, 0.12), (0.12, 0.27), (0.07, 0.34), (0.1, 0.4), (0.05, 0.3), (0, 0.3)], at, q, seg=12, crease=70)
             m.lathe("black", [(0.23, 0), (0.19, 0.12), (0.11, 0.27), (0, 0.3)][::-1], at, q, seg=12, crease=70)
         else:  # tank end
             m.lathe(PAINT, [(0.3, 0), (0.3, 0.16), (0.24, 0.25), (0.12, 0.3), (0, 0.31)], at - q[:, 1] * 0.06, q, seg=16, color=pick(g, int(g.integers(6))), crease=60)
@@ -1322,7 +1322,7 @@ def pw_reactor(m):
     for i in range(9):
         t0 = 2 * math.pi * i / 9
         pts = [((0.555 * math.cos(s)) * math.cos(t0 + 0.35 * math.sin(2 * s + i)), 1.45 + 0.727 * math.sin(s), (0.555 * math.cos(s)) * math.sin(t0 + 0.35 * math.sin(2 * s + i))) for s in np.linspace(-1.2, 1.2, 14)]
-        m.tube("plastic", pts, 0.012, 6, color="#5A2E14", caps=False)
+        m.tube("plastic", pts, 0.012, 6, color="#5A2E14")
     for s in (-0.75, -0.2, 0.42, 0.85):
         m.lathe("plastic", [(0.552 * math.cos(s) - 0.002, 1.45 + 0.722 * math.sin(s) - 0.012), (0.562 * math.cos(s), 1.45 + 0.725 * math.sin(s)), (0.552 * math.cos(s) - 0.002, 1.45 + 0.722 * math.sin(s) + 0.012)], seg=40, color="#6A3A18", crease=80)
     m.lathe("lamp_amber", [(0.36, 0.0), (0.38, 0.012), (0.36, 0.024)], (0, 0.75, 0), seg=36, color=0.3)
@@ -1339,7 +1339,7 @@ def pw_reactor(m):
     for y, r in ((0.9, 1.1), (1.6, 1.05)):
         m.tube("steel_satin", np.column_stack([r * np.cos(t), 0 * t + y, r * np.sin(t)]), 0.018, 8, caps=False)
     m.lathe(PAINT, [(0.0, 2.5), (0.3, 2.48), (0.36, 2.56), (0.36, 2.8), (0.3, 2.86), (0.12, 2.88), (0, 2.88)], seg=32, color=paint("#9C5C38"), crease=50)
-    m.lathe("steel_dark", [(0.12, 2.1), (0.34, 2.08), (0.3, 2.28), (0.12, 2.52)], seg=32)
+    m.lathe("steel_dark", [(0.12, 2.1), (0.34, 2.08), (0.3, 2.28), (0.12, 2.52), (0, 2.52)], seg=32)
     for a in range(8):
         sv.bolt(m, (0.365 * math.cos(a * 0.785), 2.68, 0.365 * math.sin(a * 0.785)), ry(-45 * a) @ rz(-90), 0.014)
     # panel

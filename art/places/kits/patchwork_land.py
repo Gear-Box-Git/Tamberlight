@@ -142,7 +142,7 @@ def barrel(m, r, z0, z1, mat, color=1.0, rib="yellow", every=2.0, seg=32, solid=
     n = round((z1 - z0) / every)
     for i in range(n + 1):
         z = z0 + (z1 - z0) * i / n
-        m.tube(rib, [((r - 0.04) * math.cos(t), (r - 0.04) * math.sin(t), z) for t in np.linspace(0, math.pi, max(seg, 24) + 1)], 0.07, seg=10, caps=False)
+        m.tube(rib, [((r - 0.04) * math.cos(t), (r - 0.04) * math.sin(t), z) for t in np.linspace(0, math.pi, max(seg, 24) + 1)], 0.07, seg=10)
     if solid:
         for k in range(8):
             q = rz(22.5 * k + 11.25)
@@ -378,7 +378,7 @@ def rover(m, jack=True):
             tyre(m, (s * 0.84, 0.55, z), hub, 0.55, 0.36, 22, 12, inside=False)
             c = np.array([s * 0.84, 0.55, z])
             m.lathe("steel", [(0.05, 0.30), (0.1, 0.3), (0.13, 0.22), (0.24, 0.2), (0.29, 0.27), (0.31, 0.33), (0.31, 0.03), (0.28, 0.1), (0.05, 0.12)], c, hub, seg=20)
-            m.lathe("steel_dark", [(0.07, 0.28), (0.07, 0.315), (0.06, 0.325), (0, 0.325)], c, hub, seg=14)
+            m.lathe("steel_dark", [(0, 0.28), (0.07, 0.28), (0.07, 0.315), (0.06, 0.325), (0, 0.325)], c, hub, seg=14)
             for a in range(6):
                 sv.bolt(m, c + hub @ (ry(60 * a) @ np.array([0.15, 0.215, 0])), hub, 0.014)
     if jack:  # bottle jack on a plank under the bare corner
@@ -777,7 +777,7 @@ def pl_balloon(m):
     m.lathe(PAINT, [(0, 14.2), (0.35, 14.3), (1.2, 15.2), (1.75, 16.4), (1.8, 17.2), (1.4, 18.3), (0.7, 18.9), (0, 19.0)], seg=36, crease=60, color=paint(ORANGE, 0.95))
     for i in range(8):
         q = ry(45 * i)
-        m.tube(PAINT, [q @ np.array([r, y, 0]) for r, y in ((0.36, 14.3), (1.22, 15.2), (1.78, 16.4), (1.83, 17.2), (1.42, 18.3), (0.7, 18.92))], 0.03, seg=8, color=paint(CREAM), caps=False)
+        m.tube(PAINT, [q @ np.array([r, y, 0]) for r, y in ((0.36, 14.3), (1.22, 15.2), (1.78, 16.4), (1.83, 17.2), (1.42, 18.3), (0.7, 18.92))], 0.03, seg=8, color=paint(CREAM))
     m.rod("black", (0, 0.55, 0), (0, 14.25, 0), 0.012, seg=6)
     m.box("plastic", (0.44, 0.34, 0.44), (0, 12.8, 0), bevel=0.02, color=CREAM)
     m.box("glass_dark", (0.2, 0.14, 0.01), (0, 12.82, 0.2225), bevel=0)
@@ -1118,5 +1118,5 @@ def board(m, words, at, yaw=0.0, size=0.5, back=GREEN, ink=CREAM, tilt=0.0, seed
             c = np.asarray(at, float) + q @ np.array([x, y, 0])
             sv.bolt(m, c + q @ np.array([0, 0, 0.03]), q @ rx(90), 0.012 + size * 0.008)
             if gap:
-                m.rod("steel_dark", c, c - q @ np.array([0, 0, 0.03 + gap + 0.01]), 0.016 + size * 0.01, seg=10, caps=False)
+                m.rod("steel_dark", c, c - q @ np.array([0, 0, 0.03 + gap + 0.01]), 0.016 + size * 0.01, seg=10)
     return m

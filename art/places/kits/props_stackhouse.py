@@ -64,9 +64,6 @@ class Mesh(mesh.Mesh):
             profile = plain(np.asarray(profile, float), min(0.0025, 0.025 * r))
         return super().lathe(mat, profile, at, rot, sides(r, seg) if seg > 4 else seg, *a, **k)
 
-    def rod(self, mat, a, b, r, seg=8, caps=None, color=1.0):
-        return super().rod(mat, a, b, r, sides(r, seg) if seg > 4 else seg, caps, color)     # as many sides for its lids as for itself
-
     def sphere(self, mat, r, at=(0, 0, 0), seg=16, rings=8, *a, **k):
         seg = min(seg, 8 if r < 0.03 else 10 if r < 0.08 else 99)
         return super().sphere(mat, r, at, seg, min(rings, max(3, seg // 2)), *a, **k)
@@ -214,8 +211,8 @@ def stockpot(m, r=0.22, h=0.3, lid=True, broth="#7A4A22"):
         for z in (-0.05, 0.05):
             m.box("steel_satin", (0.006, 0.04, 0.03), (s * r * 0.985, h * 0.72, z), ry(-s * math.degrees(z / r)), bevel=0.002)
     if lid:
-        m.lathe("steel_clean", [(r + 0.004, h + 0.004), (r + 0.007, h + 0.008), (r + 0.002, h + 0.012), (r * 0.7, h + 0.022), (r * 0.3, h + 0.03), (0, h + 0.032)], seg=22, crease=60)
-        m.lathe("plastic", [(0.008, h + 0.03), (0.008, h + 0.042), (0.021, h + 0.047), (0.022, h + 0.058), (0.012, h + 0.064), (0, h + 0.065)], seg=16, color=INK, crease=60)
+        m.lathe("steel_clean", [(0, h + 0.004), (r + 0.004, h + 0.004), (r + 0.007, h + 0.008), (r + 0.002, h + 0.012), (r * 0.7, h + 0.022), (r * 0.3, h + 0.03), (0, h + 0.032)], seg=22, crease=60)
+        m.lathe("plastic", [(0, h + 0.03), (0.008, h + 0.03), (0.008, h + 0.042), (0.021, h + 0.047), (0.022, h + 0.058), (0.012, h + 0.064), (0, h + 0.065)], seg=16, color=INK, crease=60)
     else:
         m.lathe("enamel", [(r - 0.004, h - 0.07), (r * 0.6, h - 0.068), (0, h - 0.07)], seg=30, color=broth)
         g = np.random.default_rng(int(r * 1000))

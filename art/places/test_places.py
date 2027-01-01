@@ -19,7 +19,6 @@ PLACES = ["corrin_hangar", "corrin_hall", "vantry"] + ["reefwright_" + n for n i
 
 LOOKED_OVER = ["corrin_hangar", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
     "canyon_fort", "cold_battery", "dust_clinic", "high_watch", "ice_shelter", "motor_pool", "picket")]  # places gone over up close; add yours when faults.py finds nothing in it
-CLOSED = ["corrin_hangar", "corrin_hall"]  # of those, the ones held to having no open pipes too. The rest still have 2 to 11 each
 
 
 def read(file):
@@ -73,14 +72,11 @@ class Places(unittest.TestCase):
                     bad = walk(n, verbose=False, extra=boxes, goals=want, body=body)[0]
                     self.assertEqual([b for b in bad if any(b.startswith(g[0]) for g in want)], [])
 
-    def test_a_careful_player_finds_no_faults(self):
+    def careful(self, n):
         """No holes in floors or walls, nothing loose, floating, passing through something else or hollow. See faults.py."""
-        for n in LOOKED_OVER:
-            for kind, lines in faults.look(n).items():
-                if kind == "open" and n not in CLOSED:
-                    continue
-                with self.subTest(n, kind=kind):
-                    self.assertEqual(lines, [])
+        for kind, lines in faults.look(n).items():
+            with self.subTest(n, kind=kind):
+                self.assertEqual(lines, [])
 
     def test_what_opens_has_room_for_a_person(self):
         """Every door, drawer and screen can be walked up to, with room to open it. See OPENS in check.py."""
@@ -299,6 +295,11 @@ class Places(unittest.TestCase):
         self.assertEqual([p[0] for p in pads], ["pad_1", "pad_2", "pad_3", "pad_4"])
         for _, x, z in pads:
             self.assertGreaterEqual(min(float(x), float(z)), 21)
+
+
+# One for each place, because each takes long and tools/build/art_tests.py runs several tests at a time.
+for _n in LOOKED_OVER:
+    setattr(Places, f"test_a_careful_player_finds_no_faults_in_{_n}", lambda self, n=_n: self.careful(n))
 
 
 if __name__ == "__main__":

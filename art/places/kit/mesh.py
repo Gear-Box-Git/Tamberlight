@@ -242,6 +242,7 @@ class Mesh:
         L, rot = float(np.linalg.norm(b - a)), align_y(b - a)
         self.cyl(mat, r, L, a, rot, seg, caps=bool(caps), color=color)
         if caps is None:
+            seg = len(self.parts[mat][-1][0]) // 2 - 1        # some kits draw it with fewer sides than asked for
             t = np.linspace(0, 2 * np.pi, seg, endpoint=False)
             ring, fan = np.column_stack([r * np.cos(t), 0 * t, r * np.sin(t)]), np.array([(0, i, i + 1) for i in range(1, seg - 1)])
             for y, up in ((0, -1), (L, 1)):
