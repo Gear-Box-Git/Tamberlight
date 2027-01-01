@@ -34,6 +34,7 @@ const SCREENS := {
 	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
 	"workbench": preload("res://gear/locker/workbench.gd"),
 	"range": preload("res://gear/locker/range_screen.gd"),
+	"kit": preload("res://gear/kit/kit_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -187,6 +188,8 @@ func _process(dt: float) -> void:
 			open("test")
 		elif Input.is_action_just_pressed("helmet") and state.context == "foot" and not "helmet" in UiActions.NOT_YET:
 			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)}, UiWords.HELMET)
+		elif Input.is_action_just_pressed("kit") and not state.fight.is_empty() and not state.fight.get("down", false):
+			open("kit")
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 

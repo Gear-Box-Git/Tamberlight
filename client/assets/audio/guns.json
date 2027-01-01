@@ -1,0 +1,305 @@
+{
+ "gun/bolt": {
+  "bus": "World",
+  "files": [
+   "gun/bolt.1.ogg",
+   "gun/bolt.2.ogg"
+  ],
+  "gain": -8.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.546
+ },
+ "gun/close": {
+  "bus": "World",
+  "files": [
+   "gun/close.1.ogg",
+   "gun/close.2.ogg"
+  ],
+  "gain": 1.1,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.403
+ },
+ "gun/empty": {
+  "bus": "World",
+  "files": [
+   "gun/empty.1.ogg",
+   "gun/empty.2.ogg",
+   "gun/empty.3.ogg"
+  ],
+  "gain": -2.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.197
+ },
+ "gun/far": {
+  "bus": "World",
+  "files": [
+   "gun/far.1.ogg",
+   "gun/far.2.ogg",
+   "gun/far.3.ogg",
+   "gun/far.4.ogg"
+  ],
+  "gain": -9.5,
+  "loop": false,
+  "radius": 30,
+  "seconds": 3.2
+ },
+ "gun/jam": {
+  "bus": "World",
+  "files": [
+   "gun/jam.1.ogg",
+   "gun/jam.2.ogg"
+  ],
+  "gain": -3.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.317
+ },
+ "gun/launcher": {
+  "bus": "World",
+  "files": [
+   "gun/launcher.1.ogg",
+   "gun/launcher.2.ogg",
+   "gun/launcher.3.ogg"
+  ],
+  "gain": -4.0,
+  "loop": false,
+  "radius": 6,
+  "seconds": 1.1
+ },
+ "gun/lever_rifle": {
+  "bus": "World",
+  "files": [
+   "gun/lever_rifle.1.ogg",
+   "gun/lever_rifle.2.ogg",
+   "gun/lever_rifle.3.ogg",
+   "gun/lever_rifle.4.ogg"
+  ],
+  "gain": -3.3,
+  "loop": false,
+  "radius": 7,
+  "seconds": 1.4
+ },
+ "gun/long": {
+  "bus": "World",
+  "files": [
+   "gun/long.1.ogg",
+   "gun/long.2.ogg",
+   "gun/long.3.ogg",
+   "gun/long.4.ogg"
+  ],
+  "gain": -3.3,
+  "loop": false,
+  "radius": 7,
+  "seconds": 2.1
+ },
+ "gun/mag_in": {
+  "bus": "World",
+  "files": [
+   "gun/mag_in.1.ogg",
+   "gun/mag_in.2.ogg"
+  ],
+  "gain": -6.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.417
+ },
+ "gun/mag_out": {
+  "bus": "World",
+  "files": [
+   "gun/mag_out.1.ogg",
+   "gun/mag_out.2.ogg"
+  ],
+  "gain": -5.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.337
+ },
+ "gun/open": {
+  "bus": "World",
+  "files": [
+   "gun/open.1.ogg",
+   "gun/open.2.ogg"
+  ],
+  "gain": -0.8999999999999999,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.597
+ },
+ "gun/pistol": {
+  "bus": "World",
+  "files": [
+   "gun/pistol.1.ogg",
+   "gun/pistol.2.ogg",
+   "gun/pistol.3.ogg",
+   "gun/pistol.4.ogg"
+  ],
+  "gain": -3.3,
+  "loop": false,
+  "radius": 7,
+  "seconds": 0.9
+ },
+ "gun/pistol_in": {
+  "bus": "World",
+  "files": [
+   "gun/pistol_in.1.ogg",
+   "gun/pistol_in.2.ogg",
+   "gun/pistol_in.3.ogg"
+  ],
+  "gain": -1.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.442
+ },
+ "gun/pistol_out": {
+  "bus": "World",
+  "files": [
+   "gun/pistol_out.1.ogg",
+   "gun/pistol_out.2.ogg",
+   "gun/pistol_out.3.ogg"
+  ],
+  "gain": -3.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.747
+ },
+ "gun/pump": {
+  "bus": "World",
+  "files": [
+   "gun/pump.1.ogg",
+   "gun/pump.2.ogg",
+   "gun/pump.3.ogg",
+   "gun/pump.4.ogg"
+  ],
+  "gain": -7.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.647
+ },
+ "gun/revolver": {
+  "bus": "World",
+  "files": [
+   "gun/revolver.1.ogg",
+   "gun/revolver.2.ogg",
+   "gun/revolver.3.ogg",
+   "gun/revolver.4.ogg"
+  ],
+  "gain": -3.3,
+  "loop": false,
+  "radius": 7,
+  "seconds": 1.1
+ },
+ "gun/rifle": {
+  "bus": "World",
+  "files": [
+   "gun/rifle.1.ogg",
+   "gun/rifle.2.ogg",
+   "gun/rifle.3.ogg",
+   "gun/rifle.4.ogg"
+  ],
+  "gain": -3.3,
+  "loop": false,
+  "radius": 7,
+  "seconds": 1.0
+ },
+ "gun/round_in": {
+  "bus": "World",
+  "files": [
+   "gun/round_in.1.ogg",
+   "gun/round_in.2.ogg",
+   "gun/round_in.3.ogg"
+  ],
+  "gain": -1.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.637
+ },
+ "gun/shell_in": {
+  "bus": "World",
+  "files": [
+   "gun/shell_in.1.ogg",
+   "gun/shell_in.2.ogg"
+  ],
+  "gain": -1.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.848
+ },
+ "gun/short": {
+  "bus": "World",
+  "files": [
+   "gun/short.1.ogg",
+   "gun/short.2.ogg",
+   "gun/short.3.ogg",
+   "gun/short.4.ogg"
+  ],
+  "gain": -3.3,
+  "loop": false,
+  "radius": 7,
+  "seconds": 0.75
+ },
+ "gun/shotgun": {
+  "bus": "World",
+  "files": [
+   "gun/shotgun.1.ogg",
+   "gun/shotgun.2.ogg",
+   "gun/shotgun.3.ogg",
+   "gun/shotgun.4.ogg"
+  ],
+  "gain": -3.3,
+  "loop": false,
+  "radius": 7,
+  "seconds": 1.6
+ },
+ "gun/slide": {
+  "bus": "World",
+  "files": [
+   "gun/slide.1.ogg",
+   "gun/slide.2.ogg",
+   "gun/slide.3.ogg"
+  ],
+  "gain": -2.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.451
+ },
+ "gun/support": {
+  "bus": "World",
+  "files": [
+   "gun/support.1.ogg",
+   "gun/support.2.ogg",
+   "gun/support.3.ogg",
+   "gun/support.4.ogg"
+  ],
+  "gain": -3.3,
+  "loop": false,
+  "radius": 7,
+  "seconds": 1.0
+ },
+ "gun/turnbolt": {
+  "bus": "World",
+  "files": [
+   "gun/turnbolt.1.ogg",
+   "gun/turnbolt.2.ogg",
+   "gun/turnbolt.3.ogg"
+  ],
+  "gain": -8.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 1.5
+ },
+ "gun/work_lever": {
+  "bus": "World",
+  "files": [
+   "gun/work_lever.1.ogg",
+   "gun/work_lever.2.ogg",
+   "gun/work_lever.3.ogg"
+  ],
+  "gain": -3.9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.697
+ }
+}

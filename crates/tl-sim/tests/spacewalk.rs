@@ -205,7 +205,11 @@ fn every_ship_lets_people_out_and_home() {
             if from == DVec3::ZERO {
                 continue;
             }
-            let from = if i < 27 { from.normalize() * (reach.length() + 20.0) } else { from * (reach + 1.5) };
+            let mut from = if i < 27 { from.normalize() * (reach.length() + 20.0) } else { from * (reach + 1.5) };
+            // Not in the lattice of a crane, where nobody fits in or out.
+            while c.solid_near(&CabinDoors::default(), None, from, 0.7).any(|b| ((b.rot.inverse() * (from - b.at)).abs() - b.half).max(DVec3::ZERO).length() < 0.7) {
+                from += from.normalize() * 0.5;
+            }
             let mut s = Space::new(from, Velocity::default());
             s.model = model;
             for d in c.doors.iter().filter(|d| d.is_outer()) {

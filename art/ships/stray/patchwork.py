@@ -479,7 +479,7 @@ class Sheets:
         n, m = len(outline), Mesh()
         for k in range(n):
             (ax, az), (bx, bz) = outline[k], outline[(k+1) % n]
-            m.join(self.quad(name, (ax, y1, az), (ax, y0, az), (bx, y0, bz), (bx, y1, bz)))
+            m.join(self.quad(name, (ax, y0, az), (ax, y1, az), (bx, y1, bz), (bx, y0, bz)))
         if ends:
             r, c = self.base, "paint:"+DONORS[self.kind[name][0]][0][0]
             x0, z0 = min(a for a, _ in outline), min(b for _, b in outline)
@@ -728,7 +728,7 @@ def nozzle(r, length, throat=.35, mat="darkmetal", n=36, cap=True):
             z, w = length*t, length*.022
             m.join(P.lathe([(at(z-w)-.003, z-w), (at(z)+w*.9, z), (at(z+w)-.003, z+w)], STEEL, n))
         for a in range(4):
-            m.join(P.tube([(at(length*t)+.022, 0, length*t) for t in (.08, .5, .97)], .012, COPPER, 7).turned("z", 90*a+20))
+            m.join(P.tube([(at(length*t)+.022, 0, length*t) for t in (.08, .28, .52, .76, .97)], .012, COPPER, 5).turned("z", 90*a+20))
     return m
 
 
@@ -1714,7 +1714,7 @@ def seat(frame=STEEL, cushion="canvas", trim="leather", arms=False):
     for s in (-1, 1):
         m.join(P.box(.10, .47, .13, trim, .035).turned("y", s*-12).at(s*.215, .03, .485)).join(P.box(.09, .12, .70, trim, .035).turned("z", s*18).at(s*.205, .01, .37), b)
         m.join(P.box(.045, .016, .58, "canvas", 0, (s*.085, .050, .40)), b).join(P.box(.055, .010, .035, STEEL, 0, (s*.085, .060, .46)), b).join(P.rod((s*.075, -.055, .70), (s*.075, -.03, .87), .009, STEEL, 6), b)
-        m.join(P.box(.05, .56, .024, "darkmetal", 0, (s*.17, 0, .012)))
+        m.join(P.box(.05, .56, .024, "darkmetal", 0, (s*.17, 0, .012))).join(P.rod((s*.17, -.19, .405), (s*.17, -.33, .60), .016, frame, 8))
         if arms:
             m.join(P.tube([(s*.25, -.16, .41), (s*.315, -.16, .46), (s*.315, -.14, .655)], .013, frame, 10, .04)).join(P.box(.065, .33, .045, trim, .018, (s*.315, 0, .675)))
         m.join(P.rod((s*.17, .17, .02), (s*.17, -.15, .39), .015, "darkmetal", 8)).join(P.rod((s*.145, -.17, .02), (s*.145, .15, .39), .015, "darkmetal", 8))
@@ -2094,11 +2094,12 @@ def galley(w=1.8, front=pal(TEAL, .6), upper=True):
     if not fine():
         return m
     x, y = sx, -.30                                           # basin seen from above
+    m.f = [f for f in m.f if f[1] != front or min(m.v[j][2] for j in f[0]) < .8399]   # the cupboard's own top would fill the sink
     o, i_ = P.rounded(sw+.03, sd+.03, .05), P.rounded(sw-.02, sd-.02, .045)
     m.join(P.ring(o, i_, 0, .004, STEEL).at(x, y, .8775))
     nn = len(i_)
     lo = P.rounded(sw-.07, sd-.07, .04)
-    m.add([(x+a, y+b, .8795) for a, b in i_]+[(x+a, y+b, .74) for a, b in lo], [((k+1) % nn, k, nn+k, nn+(k+1) % nn) for k in range(nn)]+[tuple(range(nn, 2*nn))], STEEL, smooth=True)
+    m.add([(x+a, y+b, .8795) for a, b in i_]+[(x+a, y+b, .74) for a, b in lo], [(k, (k+1) % nn, nn+(k+1) % nn, nn+k) for k in range(nn)]+[tuple(range(nn, 2*nn))], STEEL, smooth=True)
     m.join(P.lathe([(.028, .741), (.022, .744), (0, .742)], DARK, 14).at(x, y, 0))
     m.join(P.cyl(.022, .02, STEEL, 14).at(x, -.075, .877)).join(P.tube([(x, -.075, .88), (x, -.075, 1.10), (x, -.24, 1.10), (x, -.24, 1.05)], .010, STEEL, 10, .05))
     for s, c in ((-1, RED), (1, pal(BLUE))):
