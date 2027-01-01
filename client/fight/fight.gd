@@ -29,6 +29,7 @@ var hurt := {"bleeding": [false, false, false, false, false, false], "blood": 1.
 var record := {}
 var area := {}
 ## {"left": seconds, "block", "dug": []} in the Hale mine.
+var watch: MineWatch
 var prison := {}
 var wrongs: Array = []
 ## {"work", "seconds", "gone"} while something takes time.
@@ -72,12 +73,14 @@ func _init(root: UiRoot, entities: Node3D, camera: Camera3D) -> void:
 	people = FightPeople.new(entities)
 	fx = FightFx.new(entities, people)
 	hud = FightHud.new(self)
+	watch = MineWatch.new(self, entities)
 
 
 func _ready() -> void:
 	add_child(people)
 	add_child(fx)
 	add_child(hud)
+	add_child(watch)
 	Game.event.connect(_on_event)
 	Game.despawned.connect(func(id: int) -> void: people.forget(id))
 	Game.connected.connect(func(you: int) -> void:
@@ -96,6 +99,7 @@ func _forget() -> void:
 	record = {}
 	area = {}
 	prison = {}
+	watch.forget()
 	wrongs = []
 	doing = {}
 	wakes_in = -1.0
@@ -462,7 +466,11 @@ func _on_event(event: Dictionary) -> void:
 		"Prison":
 			if e["left"] == null and not prison.is_empty():
 				ui.state.notice.emit("You are free to go", "good")
-			prison = {} if e["left"] == null else {"left": float(e["left"]), "block": e["block"], "dug": e["dug"]}
+			prison = {} if e["left"] == null else {"left": float(e["left"]), "block": e["block"], "dug": e["dug"], "ore": float(e["ore"])}
+			if prison.is_empty():
+				watch.forget()
+		"Watched", "Caught", "Draught", "Fast":
+			watch.hear(e)
 		"Gun":
 			_gun_did(e["who"], e["what"], mine)
 		"Shots":

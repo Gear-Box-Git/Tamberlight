@@ -4,7 +4,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform int kind = 0; // Sandstone, ice, flooded, lava.
+uniform int kind = 0; // Sandstone, ice, flooded, lava, mine.
 uniform vec3 mid : source_color;
 uniform vec3 dark : source_color;
 uniform vec3 pale : source_color;
@@ -70,6 +70,16 @@ void fragment() {
 		paint = mix(paint, ground * (0.7 + 0.5 * near.r), floor_part * 0.85);
 		rough = mix(0.62, 0.95, floor_part);
 		bump = 1.2;
+	} else if (kind == 4) {
+		// Hale's own pale grey stone, freshly broken: dark stains, thin pale beds, and trodden dust underfoot.
+		vec4 beds = texture(noise, vec2(wide.r * 0.05 + 0.4, (place.y + near.r * 0.3) / 7.0));
+		paint = mix(mid, dark, smoothstep(0.3, 0.8, wide.r * 0.6 + near.g * 0.4) * 0.6);
+		paint = mix(paint, pale, smoothstep(0.45, 0.8, beds.r) * 0.5 + smoothstep(0.4, 0.95, near.r) * 0.25);
+		paint *= 0.8 + 0.4 * mix(0.5, grit.r, grit_fade);
+		paint = mix(paint, ground * (0.78 + 0.4 * near.r) * (1.0 + (grit.r - 0.5) * 0.35 * grit_fade), floor_part);
+		rough = 0.94;
+		shine = 0.2;
+		bump = mix(1.2, 0.5, floor_part);
 	} else {
 		// Bands of sandstone, sagging a little from place to place.
 		float h = place.y + (wide.r - 0.5) * 1.6 + (near.r - 0.5) * 0.12;
@@ -95,13 +105,26 @@ void fragment() {
 
 	// Lampstone: an amber band with ragged edges, brightest in the middle.
 	float across = abs(COLOR.b - 0.5) * 2.0 + (near.r - 0.5) * 0.12 + (grit.r - 0.5) * 0.08;
-	float width = 0.15 * smoothstep(0.05, 0.7, COLOR.g);
+	float width = (kind == 4 ? 0.3 : 0.15) * smoothstep(0.05, 0.7, COLOR.g);
 	float seam = smoothstep(width, width * 0.55, across) * smoothstep(0.02, 0.15, COLOR.g);
 	float heart = seam * smoothstep(0.35, 0.65, grit.r * 0.6 + near.g * 0.4);
-	paint = mix(paint, mix(vec3(0.30, 0.12, 0.025), vec3(0.75, 0.36, 0.07), heart), seam);
-	rough = mix(rough, 0.28, seam);
-	glow = mix(glow, 0.0, seam);
-	EMISSION = vec3(1.0, 0.42, 0.07) * (0.012 * seam + 0.05 * heart);
+	EMISSION = vec3(0.0);
+	if (kind == 4) {
+		// Ore: rust-stained stone with veins and flecks of dull metal in it.
+		float stain = smoothstep(width * 3.0 + 0.02, width, across) * smoothstep(0.02, 0.2, COLOR.g);
+		float vein = max(line_of(near.g, 0.06), line_of(grit.g, 0.07) * grit_fade) * stain;
+		float metal = clamp(max(vein, heart), 0.0, 1.0);
+		paint = mix(paint, paint * vec3(0.78, 0.6, 0.45), stain * 0.8);
+		paint = mix(paint, vec3(0.62, 0.45, 0.22), metal);
+		METALLIC = metal * 0.85;
+		rough = mix(rough, 0.38, metal);
+		shine = mix(shine, 0.5, metal);
+	} else {
+		paint = mix(paint, mix(vec3(0.30, 0.12, 0.025), vec3(0.75, 0.36, 0.07), heart), seam);
+		rough = mix(rough, 0.28, seam);
+		glow = mix(glow, 0.0, seam);
+		EMISSION = vec3(1.0, 0.42, 0.07) * (0.012 * seam + 0.05 * heart);
+	}
 
 	// Light is lost on the way through water, both to the wall and back.
 	float above = eye.y - water_level;

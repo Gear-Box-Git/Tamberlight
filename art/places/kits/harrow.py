@@ -1081,7 +1081,7 @@ def hp_fuel_pump(m):
 def hp_ore_cart(m):
     """Mine cart on rail wheels, 1.95 m along X, heaped with ore."""
     b = Mesh()
-    tub(b, (0, 0, 0), "lamp_amber")
+    tub(b, (0, 0, 0), "ore")
     m.merge(b, (0, 0.045, 0), scale=1.3, col=False)
     m.collide((2.0, 1.4, 1.15), (0, 0.7, 0))
 

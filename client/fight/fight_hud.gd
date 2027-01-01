@@ -142,6 +142,7 @@ func _process(dt: float) -> void:
 	if _mine.visible:
 		var p := fight.prison
 		_mine.text = "Hale mine, block %s. %s left. Your block has dug %s kg" % [["A", "B", "C", "D"][p["block"]], FightWords.minutes(p["left"]), UiWords.number(p["dug"][p["block"]] / 1000.0)]
+		_mine.text += "\n" + MineWatch.advice(p)
 		UiHudDraw.fold(_mine, size.x * 0.36, UiStyle.SIZE_BODY) # between the corners of the HUD
 		_middle(_mine, size, size.y - 71 - _mine.get_combined_minimum_size().y) # below the rounds, clear of the notices above
 	_show_gun(size, not down and not quiet)
@@ -223,6 +224,8 @@ func _wander() -> Vector2:
 func _draw_cross() -> void:
 	var centre := _cross.size / 2.0
 	_draw_from(centre)
+	if fight.watch != null:
+		fight.watch.draw(_cross, centre)
 	if fight.gun().is_empty():
 		return
 	var h := fight.hands
