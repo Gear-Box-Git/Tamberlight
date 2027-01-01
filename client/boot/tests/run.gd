@@ -511,6 +511,23 @@ func _run() -> void:
 	# Your own ship, and not one that is nearer. She has a marker of her own when she is not where you are going.
 	var mine := {"mine": {"id": 2, "position": all.ships[2].global_position, "distance": 90.0}}
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Job board", "Your ship"])
+	# In the store of a port she is nowhere to walk to, and the way is to a ship desk, if there is one.
+	mine["mine"]["distance"] = 1.0e11
+	var names := func() -> Array: return guide.markers(st, all, Vector3.ZERO, -1, false, [], mine).map(func(m: Dictionary) -> String: return m["name"])
+	expect(names.call(), ["Job board", "Ship desk"])
+	st.jobs = [{"goal": "Land"}]
+	expect(names.call(), ["Ship desk"])
+	# From the lodgings in the hall at Corrin, the board on that floor, and not the one straight below.
+	st.jobs = []
+	var hall: Place = all.places[20]
+	var board: Dictionary = guide.markers(st, all, hall.to_global(Vector3(10.9, 5.0, 18.6)), -1, false, [], mine)[0]
+	expect([board["name"], hall.to_local(board["position"]).y > 5.0], ["Job board", true])
+	st.jobs = [{"goal": "Land"}]
+	var desks: Array = [20, 21].map(func(k: int) -> Node: return all.places[k])
+	[20, 21].map(func(k: int) -> bool: return all.places.erase(k))
+	expect(names.call(), [])
+	[20, 21].map(func(k: int) -> void: all.places[k] = desks[k - 20])
+	mine["mine"]["distance"] = 90.0
 	# Told to put the crate down here, they get paid: it lands on the square.
 	st.jobs = [{"goal": "Deliver", "good": "cold_medicine", "to": "vantry.clinic"}]
 	var told := []
