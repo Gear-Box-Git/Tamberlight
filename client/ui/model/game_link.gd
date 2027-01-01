@@ -519,6 +519,11 @@ func on_event(e: Variant) -> void:
 		"Lesson":
 			var words := UiWords.lesson(b["value"])
 			state.notice.emit(words[0], words[1])
+		"CrewSaid": # from another copy of the world, so there is no body to know them by
+			state.said.emit({"who": str(b["by"]), "text": str(b["text"]), "channel": "Party", "kind": "chat"})
+		"Called":
+			var words := UiWords.called(b["waiting"])
+			state.notice.emit(words[0], words[1])
 		"CompanyChanged":
 			company_changed.emit()
 		"Suit":

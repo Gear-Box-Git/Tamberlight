@@ -182,6 +182,10 @@ impl Host {
                     let result = self.games.request(account, tx, action);
                     self.deliver();
                     self.net.reply(account, id, result);
+                    // They connect again by themselves, to a world that is new to them.
+                    for who in self.games.take_moved() {
+                        self.net.refuse(who, RefuseReason::Restarting);
+                    }
                     // Only test worlds do this, and they have one copy.
                     if self.game().take_jump() {
                         for who in &self.online {

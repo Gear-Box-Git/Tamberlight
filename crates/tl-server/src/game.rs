@@ -71,6 +71,9 @@ mod rides;
 /// Animals among the people. The animals themselves are in `animals.rs`.
 #[path = "wild.rs"]
 mod wild;
+#[path = "together.rs"]
+mod together;
+use together::Wide;
 #[path = "travel.rs"]
 mod travel;
 /// A way out for people who are stuck.
@@ -223,6 +226,12 @@ pub struct Game<S> {
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
     prizes: boarding::Prizes,
+    /// Who was last aboard a ship, or owned one, when it took or gave a hit.
+    trouble: BTreeMap<AccountId, Tick>,
+    /// Who is in the other copies of this world, when there are any.
+    abroad: BTreeMap<AccountId, circle::Abroad>,
+    /// Another copy keeps the friends and companies, and this one only follows.
+    follows: bool,
 }
 
 struct Person {
@@ -509,6 +518,15 @@ impl Land for Streets<'_> {
 }
 
 impl circle::Town for Near<'_> {
+    fn is_on(&self, who: AccountId) -> bool {
+        self.body(who).is_some()
+    }
+    fn worlds_apart(&self, _: AccountId, _: AccountId) -> bool {
+        false
+    }
+    fn abroad(&self, _: AccountId) -> Option<&circle::Abroad> {
+        None
+    }
     fn body(&self, who: AccountId) -> Option<EntityId> {
         self.people.get(&who).filter(|p| p.gone.is_none()).map(|p| p.id)
     }
@@ -636,6 +654,9 @@ impl<S: Storage> Game<S> {
             calls: Default::default(),
             fleet: None,
             prizes: Default::default(),
+            trouble: BTreeMap::new(),
+            abroad: BTreeMap::new(),
+            follows: false,
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -930,13 +951,13 @@ impl<S: Storage> Game<S> {
         done.map_err(|e| refusal("make", e))
     }
 
-    fn with_circles<R>(&mut self, f: impl FnOnce(&mut Circles, &mut Jobs<S>, &Near) -> R) -> Option<R> {
+    fn with_circles<R>(&mut self, f: impl FnOnce(&mut Circles, &mut Jobs<S>, &Wide) -> R) -> Option<R> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
-        let circles = self.circles.as_mut()?;
-        let r = f(circles, &mut self.jobs, &near);
+        let circles = self.circles.as_mut().filter(|_| !self.follows)?;
+        let r = f(circles, &mut self.jobs, &Wide { near, abroad: &self.abroad });
         let seen = circles.take_seen();
         for (to, news) in circles.take_out() {
-            self.send(to, ToClient::Event(GameEvent::Social(news)));
+            self.send_anywhere(to, GameEvent::Social(news));
         }
         for (about, news) in seen {
             self.send_seen(about, GameEvent::Social(news));
@@ -951,6 +972,9 @@ impl<S: Storage> Game<S> {
         if Circles::saves(&ask) {
             self.job_call(who)?;
         }
+        self.social_ask(who, tx, ask)
+    }
+    fn social_ask(&mut self, who: AccountId, tx: TxId, ask: SocialAsk) -> Result<(), Refusal> {
         let ctx = tl_social::Ctx::new(tx, self.now);
         let pays = matches!(ask, SocialAsk::Found { .. } | SocialAsk::PayOut { .. } | SocialAsk::Disband);
         let had: Vec<_> = self.people.keys().filter(|_| pays).map(|a| (*a, self.jobs.ledger().credits(*a))).collect();
@@ -1356,6 +1380,15 @@ impl<S: Storage> Game<S> {
     fn send(&mut self, to: AccountId, msg: ToClient) {
         if self.people.get(&to).is_some_and(|p| p.gone.is_none()) {
             self.out.push((to, msg));
+        }
+    }
+
+    /// Also to someone in another copy of this world.
+    fn send_anywhere(&mut self, to: AccountId, event: GameEvent) {
+        if self.abroad.contains_key(&to) {
+            self.out.push((to, ToClient::Event(event)));
+        } else {
+            self.send(to, ToClient::Event(event));
         }
     }
 
@@ -1834,7 +1867,11 @@ impl<S: Storage> Game<S> {
             Channel::Party if self.circles.is_some() => self.crew(who),
             Channel::Party => return Err(Refusal::Invalid),
         };
-        for a in to.into_iter().filter(|a| !self.blocked(who, *a)).collect::<Vec<_>>() {
+        let to: Vec<_> = to.into_iter().filter(|a| !self.blocked(who, *a)).collect();
+        if channel == Channel::Party {
+            self.say_abroad(who, &to, text);
+        }
+        for a in to {
             self.send(a, ToClient::Event(GameEvent::Said { who: id, channel, text: text.into() }));
         }
         Ok(())

@@ -98,6 +98,10 @@ impl Works {
         Ok(())
     }
 
+    pub fn melting(&self, who: AccountId) -> bool {
+        self.melts.values().any(|m| m.batch.owner == who)
+    }
+
     pub fn furnace(&self, port: &Port) -> bool {
         self.kinds_at(port).next().is_some()
     }
