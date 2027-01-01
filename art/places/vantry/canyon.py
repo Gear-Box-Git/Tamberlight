@@ -140,9 +140,10 @@ def bridges(p):
 # ---------------------------------------------------------------- tram
 # The line is written to vantry_tram.json. client/places/tram.gd draws the cars from it and crates/tl-sim/src/tram.rs
 # makes them solid, all by the sum in car_at. `samples` in the file holds all three to the same answer.
+UNDER_TRAM = {(1, 198): "cy_block_low_a", (-1, 422): "cy_block_low_b", (-1, 513): "cy_block_low_a"}  # low houses where the cars pass over a terrace
 STOPS = [("Port", (31, 6, 78)), ("Old Town", None), ("East Wall", None), ("The Towers", None)]
 # Masts hold the cable clear of the canyon wall: after which stop, how far along to the next, how high, and how deep the foot.
-MASTS = [(0, 0.15, 39.0, 14.0), (0, 0.84, 92.0, 62.0)]
+MASTS = [(0, 0.15, 42.0, 14.0), (0, 0.84, 95.0, 62.0)]
 LEVEL = 12.0  # past the platform's end the cable may climb
 CLIMB = [6.5, 0, 5.0, 0]  # by this much at each stop, before it bends
 STRAIGHT = 20.0  # the cable keeps along a platform this far from its middle, and bends after that
@@ -152,7 +153,7 @@ TURNS = [0.22, 0.78]  # the part of the wait at an end in which a car goes round
 
 
 def tram(p):
-    at = [np.array(STOPS[0][1], float), spot(1, 262, 352) + (0, 26, 0), spot(-1, 440, 352) + (0, 26, 0), spot(-1, 830, 278) + (0, 34, 0)]
+    at = [np.array(STOPS[0][1], float), spot(1, 262, 352) + (0, 26, 0), spot(-1, 440, 352) + (0, 30, 0), spot(-1, 830, 278) + (0, 34, 0)]
     flat = [(b - a) * (1, 0, 1) for a, b in zip(at, at[1:])]
     flat = [d / np.linalg.norm(d) for d in flat]
     stops, legs, wires = [], [], Mesh()
@@ -291,8 +292,8 @@ def city(p):
                 name, half = (low if d1 - d0 < 35 else deep)[g.integers(2 if d1 - d0 < 35 else 5)], 45
                 if side > 0 and t == 2:
                     if -200 < z < 0:  # stop short of the ship hall, then start again beyond the street
-                        for zz, nm in ((-118, "cy_block_short"), (112, "cy_block_short"), (160, "cy_block_b")):
-                            _block(p, nm + "_near", side, zz, d0 + 9, y)
+                        for zz, nm, tall in ((-118, "cy_block_short", 1), (112, "cy_block_under", 1), (160, "cy_block_b", 0.9)):  # the tram passes over the last two
+                            _block(p, nm + "_near", side, zz, d0 + 9, y, tall)
                         z = 190 + 20
                         continue
                 if in_gully(side, z + half, half):
@@ -306,7 +307,8 @@ def city(p):
                 if g.random() < (0.97 if near < 300 or abs(z) < 350 or in_gully(side, z + half, 200) else 0.85):
                     tall = 0.92 + 0.2 * g.random()
                     if not (t == 2 and taken(side, z + half, half)):
-                        _block(p, name, side, z + half, d0 + (9 if t == 2 else 2.5), y, tall)
+                        under = UNDER_TRAM.get((side, round(z + half))) if t == 3 else None
+                        _block(p, under or name, side, z + half, d0 + (9 if t == 2 else 2.5), y, min(tall, 0.95) if under else tall)
                 z += 2 * half + gap
         for t, (d0, d1, h) in enumerate(FACES):
             rows_ = [(float(z), 1.0) for z in np.arange(-1430, 1431, 130) + (0 if t % 2 else 65)]
@@ -358,7 +360,7 @@ def perches(p, side):
                 f = 0.2 + (0.6 if t == 1 else 0.5) * g.random()
                 y = float(ground(d0)) + h * f
                 name = "cy_perch_" + "abc"[g.integers(3)]
-                if not (t == 2 and taken(side, z, 14)):
+                if not (t == 2 and taken(side, z, 14)) and (side, round(z)) != (-1, 598):  # the tram passes there
                     p.put(name, (float(centre(z)) + side * (d0 + (d1 - d0) * f - 15), y, z), yaw=facing(side, z))
             z += (12 + 45 * g.random() ** 2 if t == 1 else (26 if near < 200 or g.random() < 0.35 else 60) + 50 * g.random())  # 83 m of bare rock needs most
 

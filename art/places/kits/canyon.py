@@ -219,7 +219,8 @@ for _f in (False, True):
         block(KIT.add(f"cy_block_low_{'ab'[_i]}{'_far' * _f}", Mesh()), 200 + _i, rows=((-6, 2, 4), (-18, 3, 6)), far=_f)
 SHORT = dict(length=36, rows=((-7, 3, 5), (-19, 4, 8), (-32, 6, 10)))
 block(KIT.add("cy_block_short", Mesh()), 301, **SHORT)
-for _n, _s, _k in (("b", 101, {}), ("c", 102, {}), ("short", 301, SHORT)):  # the ones beside the side pads
+UNDER = dict(length=36, rows=((-7, 2, 3), (-19, 3, 4), (-32, 3, 5)))  # low enough for the tram to pass over
+for _n, _s, _k in (("b", 101, {}), ("c", 102, {}), ("short", 301, SHORT), ("under", 301, UNDER)):  # the ones beside the side pads
     block(KIT.add(f"cy_block_{_n}_near", Mesh()), _s, near=True, **_k)
     block(KIT.add(f"cy_block_{_n}_near_far", Mesh()), _s, far=True, **_k)
     block(KIT.add(f"cy_block_{_n}_near_shade", Mesh()), _s, far=True, near=True, **_k)
