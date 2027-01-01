@@ -13,13 +13,15 @@ const REACH := "Within reach"
 const GROUPS: Array[String] = [REACH, "Guns", "Gun parts", "Blades", "Grenades", "Tools", "Suits", "Armour", "Ship parts", "Materials"]
 ## Where a finished thing goes to be used, by its group.
 const USES := {
-	"Guns": "It goes on your gun rack.", "Gun parts": "Fit it to a gun at any gun rack.", "Blades": "Take it from any gun rack.", "Grenades": "Take it from any gun rack.",
-	"Suits": "Put it on at any suit locker.", "Armour": "Put it on at any suit locker.", "Tools": "Sell it to other players, or take it apart.", "Ship parts": "Sell it to other players, or take it apart.",
+	"Guns": "It goes in your gun locker.", "Gun parts": "Fit it to a gun at a gun locker or a gunsmith.", "Blades": "Take it from your gun locker.", "Grenades": "Take it from your gun locker.",
+	"Suits": "Put it on at your wardrobe.", "Armour": "Put it on at your wardrobe.", "Tools": "Sell it to other players, or take it apart.", "Ship parts": "Sell it to other players, or take it apart.",
 }
 const NEEDS_LINE := "Better material makes a better thing. It never adds damage."
 
 var craft: Dictionary = {}:
 	set(v):
+		if craft.is_empty() and not v.is_empty():
+			answer = "" # why it could not be seen, which is over
 		craft = v
 		if is_node_ready():
 			refresh()
@@ -38,6 +40,7 @@ var _rows: VBoxContainer
 var _detail: VBoxContainer
 var _queue: VBoxContainer
 var _do: Button
+var _orders: ScrollContainer
 var _get: Button ## Gets what is missing.
 
 
@@ -80,9 +83,14 @@ func build() -> void:
 	_get.set_meta("key", "get")
 	_get.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_get)
-	right.add_child(_queue)
-	hint("", "Choose", "Enter")
-	hint("menu", "Back")
+	# With large text the orders would leave the facts no room, so they scroll in a part of their own.
+	_orders = UiKit.scroll(_queue)
+	_orders.size_flags_vertical = Control.SIZE_FILL
+	right.add_child(_orders)
+	var fit := func() -> void: _orders.custom_minimum_size.y = minf(_queue.get_combined_minimum_size().y, right.size.y * 0.3)
+	_queue.minimum_size_changed.connect(fit)
+	right.resized.connect(fit)
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label(NEEDS_LINE))
 	if link != null:
@@ -94,6 +102,10 @@ func build() -> void:
 		desk.answered.connect(func(why: String) -> void:
 			answer = why
 			refresh())
+		desk.unseen.connect(func(why: String) -> void:
+			if craft.is_empty():
+				answer = "Stand at a workbench or your workshop to use it." if why == UiWords.REFUSALS["TooFar"] else why
+				refresh())
 		asked.connect(func(r: Dictionary) -> void:
 			answer = ""
 			desk.ask(Making.ask_for(r, 0)))
@@ -118,6 +130,8 @@ func groups() -> Array[String]:
 func listed() -> Array[String]:
 	var from: Dictionary = BaseBook.all().processes if group == "Materials" else BaseBook.all().designs
 	var out: Array[String] = []
+	if craft.is_empty():
+		return out # nothing is known yet
 	for key: String in from:
 		if group == REACH:
 			if not within_reach(key):
@@ -190,6 +204,10 @@ func refresh() -> void:
 	var bench: int = craft.get("bench", 0)
 	_sub.text = "%s, %s" % [craft.get("place", "Workbench"), "level %d bench" % bench if bench > 0 else "no power at the bench"]
 	_money.text = "You have %s credits" % UiWords.number(float(craft.get("money", 0)))
+	if craft.is_empty():
+		_sub.text = answer if answer != "" else "Asking..."
+		_money.text = ""
+	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_fill_groups()
 	_fill_rows(list)
 	_fill_detail()
@@ -236,6 +254,8 @@ func _fill_groups() -> void:
 
 func _fill_rows(list: Array[String]) -> void:
 	UiKit.clear(_rows)
+	if craft.is_empty():
+		return
 	if list.is_empty():
 		_rows.add_child(UiKit.wrapped("Nothing yet. A job or two will pay for a first plan." if group == REACH else "Nothing here matches. Take things apart to learn how they are made, or buy a plan from a maker who trusts you.", "Quiet"))
 	for key in list:
@@ -246,11 +266,15 @@ func _fill_rows(list: Array[String]) -> void:
 		words.add_child(UiKit.wrapped(s.name, "Row"))
 		var why := why_not(key)
 		var line: String = s.maker if s.get("maker") else ("Fits any maker's gun" if group == "Gun parts" else "%s of %s at a time" % [BaseBook.kilos(s.gives[1]), BaseBook.good(s.gives[0]).to_lower()] if group == "Materials" else "")
+		var known := _known(key)
+		# The maker's trust is too long for the side, so it takes the place of the maker's name.
+		var untrusted: bool = known <= 0.0 and _trust(s) < s.get("trust", 0)
+		if untrusted:
+			line = "Plan: needs trust %d with %s" % [s.trust, s.maker]
 		if line != "":
 			words.add_child(UiKit.wrapped(line, "Quiet"))
 		h.add_child(words)
-		var known := _known(key)
-		var at := UiKit.label("Ready to make" if why == "" else _plan_words(s, known), "Body", "good" if why == "" else "quiet")
+		var at := UiKit.label("Ready to make" if why == "" else "" if untrusted else _plan_words(s, known), "Body", "good" if why == "" else "quiet")
 		at.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		h.add_child(at)
 		var b := UiFillButton.make(h, func() -> void:
@@ -271,7 +295,7 @@ func _plan_words(s: Dictionary, known: float) -> String:
 		return "Needs goods"
 	if known > 0.0:
 		return "Plan %d%% learned" % known
-	return "Plan at trust %d" % s.trust if _trust(s) < s.trust else "Plan, %s credits" % UiWords.number(s.plan_price)
+	return "Plan, %s credits" % UiWords.number(s.plan_price)
 
 
 func _choose(key: String) -> void:

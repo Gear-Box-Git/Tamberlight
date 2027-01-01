@@ -106,12 +106,9 @@ func _offer() -> void:
 	if not is_instance_valid(_hint) or _hint.is_queued_for_deletion() or _hint.get_parent() != under.hints:
 		if not more:
 			return
-		_hint = UiKeyHint.make("", "Read on", null, false, "Page Down")
+		_hint = UiKeyHint.menu("Page Down", "Right stick", "Read on", under.controls, "Axis 4") # the stick's fourth axis is this one
 		under.hints.add_child(_hint)
-	var pad: bool = under.controls != null and under.controls.device != "keys"
 	_hint.visible = more
-	_hint.fixed = "Right stick" if pad else "Page Down"
-	_hint.refresh()
 
 
 func _point(from: Control, a: String) -> void:
