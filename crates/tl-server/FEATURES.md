@@ -123,7 +123,18 @@ Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world.
 - **Stops:** a guard stops someone over goods in their hands, a marshal over goods in their ship too, over a report, or for being wanted. The player has 20 seconds. Whoever has been searched is left alone for ten minutes.
 - **Ties:** `Here::ties` says whether two people are friends, in one party or company, or at war. Harm between friends costs a fine and brings nobody. Harm in a war both signed for is no crime.
 
-Known limits: the law works on foot only. There are no patrol ships yet, and nobody but marshals looks into a ship. What a marshal finds in a ship that is a stranger's stays there.
+Known limits: nobody but marshals looks into a ship. What a marshal finds in a ship that is a stranger's stays there.
+
+## The law in space
+
+Part of `fight` too. `src/patrols.rs` sends the patrols and hears what ship combat has to say, `src/fight/ships.rs` knows who is wanted and what a blow costs, and `crates/tl-combat/src/police.rs` flies them. Their ships are `patrols` in `data/combat/raiders.ron`.
+
+- **Where there is law:** `area_at` in `police.rs`. In open space the nearest town's law holds as far as its level sends patrols: 50 km, 3,000 km, 15,000 km or everywhere, and never in the middle of the Grindstone. Patrols that are on to somebody follow past that line.
+- **Patrols:** one fighter, two, a gunship and a fighter, or two of each, after the level's `arrive` seconds. They hail, wait 15 seconds and fire. Whoever holds still for 20 seconds, or lies dead in space, goes to Hale, and the ship to Corrin for 400 credits. Paying the fines sends them home. Near a port every gun is locked, so they wait outside.
+- **Crimes between ships:** hull damage is assault, a ship left dead in space is piracy, and whoever dies aboard was murdered. The ship that was hit calls for help herself. A freighter that somebody was hired to rob is jammed, so only other pilots and patrols within 10 km can tell.
+- **Outlaws are fair game.** Every ship with one aboard is `Side::Wanted` to all who see her. Mark her, stop her and clamp on to bring them in alive for the whole bounty. Blowing her up pays two fifths, and they stay wanted.
+
+Known limits: there is no warship at Lockdown, and patrols come only for the wanted. They do not fly rounds, scan holds or stop anybody over goods.
 
 ## Voice
 

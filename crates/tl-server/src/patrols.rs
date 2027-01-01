@@ -24,7 +24,7 @@ const GRACE: u64 = 15;
 const STILL: f64 = 15.0;
 /// Seconds of it before they say so, and before they are aboard.
 const SEEN_STILL: u32 = 3;
-const TAKEN: u32 = 12;
+const TAKEN: u32 = 20;
 /// Seconds after her last shot in which nobody takes her to have given up.
 const COOL: f64 = 3.0;
 /// Seconds a ship has to be dead in space before they come aboard.
