@@ -80,6 +80,10 @@ impl Built {
         let moving = place.points.iter().enumerate().filter(|(_, p)| p.moves()).flat_map(own).collect();
         Self { name, pose, place, round, moving, reach, anchor: None }
     }
+    /// How far from its middle the ground was cleared of boulders to build it.
+    pub fn clear_of(&self) -> f64 {
+        self.reach - 15.0
+    }
     /// The boxes of doors and lifts, where they are now, each with the point it moves with.
     pub(crate) fn leaves<'a>(&'a self, doors: &'a Doors) -> impl Iterator<Item = (Block, &'a Point)> + 'a {
         self.moving.iter().map(|&(i, k)| {
