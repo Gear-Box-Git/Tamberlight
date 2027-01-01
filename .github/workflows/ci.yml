@@ -169,6 +169,8 @@ jobs:
           for part in anim captures coverage; do /tmp/checks/bin/python -m unittest discover -s tools/check/$part || exit 1; done
           /tmp/checks/bin/python tools/check/anim/check.py client/assets/character client/assets/ships --allow-empty
           /tmp/checks/bin/python tools/check/coverage/ticks.py
+      # The merge train itself: what it merges, what clashes, and when it must not blame a pull request.
+      - run: python3 -m unittest discover -s tools/build
   # Walks the hangar and Vantry on paper, failing if anything can no longer be reached, and builds
   # test ships with the real kit.
   art:
