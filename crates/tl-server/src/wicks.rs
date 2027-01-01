@@ -78,17 +78,25 @@ struct Saved {
     rest: f64,
 }
 
+fn read((k, v): (String, Vec<u8>)) -> Option<(String, Wick)> {
+    match serde_json::from_slice::<Saved>(&v) {
+        Ok(s) if s.glass.is_finite() && s.rest.is_finite() => Some((k, Wick { glass: s.glass.max(0.0), rest: s.rest.max(0.0), ..Wick::default() })),
+        _ => {
+            eprintln!("saved drive {k} unreadable, filling it");
+            None
+        }
+    }
+}
+
 impl Wicks {
     /// `records` are the saved ones of [`KIND_WICK`].
     pub fn new(records: Vec<(String, Vec<u8>)>) -> Self {
-        let read = |(k, v): (String, Vec<u8>)| match serde_json::from_slice::<Saved>(&v) {
-            Ok(s) if s.glass.is_finite() && s.rest.is_finite() => Some((k, Wick { glass: s.glass.max(0.0), rest: s.rest.max(0.0), ..Wick::default() })),
-            _ => {
-                eprintln!("saved drive {k} unreadable, filling it");
-                None
-            }
-        };
         Self { fits: fits(), saved: records.into_iter().filter_map(read).collect(), ..Self::default() }
+    }
+
+    /// How a ship's drive was when it left another server. Call before [`Wicks::add`].
+    pub fn moved_in(&mut self, records: Vec<(String, Vec<u8>)>) {
+        self.saved.extend(records.into_iter().filter_map(read));
     }
 
     /// Gives a ship its drive, if its kind can carry one. Until shops sell drives and lampglass,

@@ -211,6 +211,24 @@ impl Making {
         Moment { world, now: self.clock.now(tick), ahead: self.clock.ahead }
     }
 
+    /// Whether something keeps them on this server: a base, or work on a bench.
+    pub fn keeps(&self, who: AccountId) -> bool {
+        let base = |h: &Homes| h.bases().bases().any(|(_, b)| b.owner == tl_bases::Owner::Person(who));
+        self.crafts.orders_of(who).next().is_some() || self.homes.as_ref().is_some_and(base)
+    }
+    pub fn moved_away<S: Storage>(&mut self, l: &mut tl_ledger::Ledger<S>, who: AccountId) -> Result<(), Fault> {
+        self.names.remove(&who);
+        self.new_names.remove(&who);
+        self.crafts.read_again(l)
+    }
+    /// What they know, and how good their things are, came with them.
+    pub fn moved_in<S: Storage>(&mut self, l: &mut tl_ledger::Ledger<S>, who: AccountId, name: Option<&[u8]>) -> Result<(), Fault> {
+        if let Some(name) = name.and_then(|n| serde_json::from_slice(n).ok()) {
+            self.names.insert(who, name);
+        }
+        self.crafts.read_again(l)
+    }
+
     /// What goes with the game's regular save. A crash loses at most a few seconds of it.
     pub fn records(&mut self, unix: u64) -> Vec<RecordChange> {
         self.clock.seen = unix;
