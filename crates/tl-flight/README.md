@@ -7,9 +7,10 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 1. Ask the world for `Env` at the ship. Within a few kilometres of anything solid, set `env.ground`: the height of the ship's origin above it and the surface normal.
 2. Copy ship systems into `state.condition`, if there are any.
 3. Call `step`. Legs and hull against the ground plane are handled here. Walls and other ships are not.
+   For a ship that flies itself, also fill `env.around`: see *Keeping clear* below.
 4. When the ship crosses into or out of a body's frame, call `enter_frame` or `leave_frame`. Both clear the pad and any burn, because those belong to the old frame.
 
-- **Pad:** set `state.landing` when the tower gives one. Fill `clearance` once per pad with `auto::clearance` and the world's `height()`, so the autopilot stays above cliffs until it is over the pad. Farther out it reads the ground below and its slope, which clears hills but not a sudden cliff. When the ship is over a built deck, `env.ground` must be the deck, not the land under it. `auto::guide_line` and `auto::descent` give the HUD its line and its "too steep / too shallow".
+- **Pad:** set `state.landing` when the tower gives one. Fill `clearance` once per pad with `auto::clearance` and the world's `height()`, so the autopilot stays above cliffs until it is over the pad. Farther out it looks at the land ahead in `env.around.land`, and slows down for what it cannot climb over in time. Without that it only reads the ground below and its slope, which clears hills but not a sudden cliff. When the ship is over a built deck, `env.ground` must be the deck, not the land under it. `auto::guide_line` and `auto::descent` give the HUD its line and its "too steep / too shallow".
 - **Long burn:** in `FrameId::System`, call `burn::duration`, look up where the target will be then, then `Burn::plot`, and put the result in `state.burn`. The pilot picks travel mode and pushes the throttle. The ship turns itself onto the route when the stick is centred. The drive will not light in air, and a ship that drifts 30 km before lighting loses its plot, so give each moon's obstacle that much margin.
 - **Dead engines:** `auto::smoothest` finds a place to put down. It looks up about 40,000 heights for a 4 km reach, so call it once, not every tick. Salt flats are safe; about half the glides that ended on dunes or broken ground in tests lost their legs or worse.
 - **Bots:** `auto::land` returns plain stick positions, or set `assists.autoland`.
@@ -77,6 +78,18 @@ The origin is the centre of mass of the empty ship. Ground is how far the ground
 `TRACE=1 cargo test -p tl-flight --test descent -- --nocapture` prints height, speed, heat, fuel and attitude through each landing.
 
 All numbers in `data/ships` are chosen for play and tested only by computer so far. No person has flown this yet.
+
+## Keeping clear
+
+`tl_sim` looks round for every ship with the autopilot on (`crates/tl-sim/src/avoid.rs`), and `clear.rs` here decides what to do about it:
+
+- **Other ships and rocks.** The ship never closes on one faster than it can still stop, and goes round it if its pad is beyond. Two that meet head on both go right. On the wings, where it cannot stop, it passes over, under or to the right.
+- **A pad with a ship on it,** or a hangar with its door shut: it waits, 30 m clear or in front of the door.
+- **Land and roofs,** up to 20 seconds ahead: it climbs in time, and slows down if it has to.
+- **Stations.** On the way to a hangar it goes round the whole station, the turning rim of Corrin too, which has no boxes of its own.
+- **Long burns** bend round moons, stations and the belt: `Burn::bend`, worked out when the burn is plotted and again when the drive lights. A burn that starts right over the far side of a moon is still refused.
+
+Raiders, escorts and freighters use the same rules through `tl_sim::round_about`. The list of ships is `AllDoors.2`; whoever runs the ticks fills it before any ship moves. `crates/tl-sim/tests/avoid.rs` and `crates/tl-combat/tests/clear.rs` fly all of it.
 
 ## Docking
 
