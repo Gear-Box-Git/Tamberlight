@@ -25,6 +25,8 @@ func _initialize() -> void:
 	for kind in Animal.KINDS:
 		if only and kind not in only:
 			continue
+		# The same chances each time: now and then one kept its head still for half a minute, or two were born alike.
+		seed(7)
 		var a := Animal.build(kind)
 		root.add_child(a)
 		a.set_process(false)
@@ -212,8 +214,6 @@ func _apart(x: PackedVector3Array, y: PackedVector3Array) -> float:
 
 ## Two that stand side by side each do it in their own way, and the head comes round smoothly where there is a neck for it.
 func _alive(a: Animal) -> void:
-	# The same chances each time. Now and then one kept its head still for the whole half minute.
-	seed(7)
 	var b := Animal.build(a.kind)
 	root.add_child(b)
 	b.set_process(false)
@@ -225,7 +225,7 @@ func _alive(a: Animal) -> void:
 		_run(a, 0.1)
 		_run(b, 0.1)
 		apart = maxf(apart, _apart(_bones(a), _bones(b)))
-	_check("%s: two of them move as one" % a.kind, apart > 0.004 * a.size)
+	_check("%s: two of them move as one, %.4f" % [a.kind, apart], apart > 0.004 * a.size)
 	if not a._neck.is_empty():
 		var far := 0.0
 		var jump := 0.0
