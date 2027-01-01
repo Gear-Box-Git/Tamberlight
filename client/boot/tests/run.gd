@@ -527,6 +527,8 @@ func _speed_test() -> void:
 	expect(test._stage.find_children("*", "ShipModel", true, false).size() + test._stage._flames.size(), 22 + 21)
 	await process_frame
 	test.free()
+	# The log outlives the test that told it where the player is.
+	expect(FrameLog.begin(self)._place(), "between scenes\t\t")
 
 
 func _outposts() -> void:

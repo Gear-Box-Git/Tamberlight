@@ -36,7 +36,7 @@ func _ready() -> void:
 	_world = load("res://world/world.tscn").instantiate()
 	add_child(_world)
 	add_child(_stage)
-	FrameLog.begin(get_tree()).place = func() -> String: return "speed test\t%s\t" % _now
+	FrameLog.begin(get_tree()).place = _where
 	_cam.near = 0.05
 	_cam.far = 1_000_000.0
 	_cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -202,3 +202,8 @@ func _write(report: String) -> void:
 			file.store_line(report)
 			return
 	push_warning("could not write " + FILE)
+
+
+## For the freeze log.
+func _where() -> String:
+	return "speed test\t%s\t" % _now
