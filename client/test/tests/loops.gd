@@ -4,6 +4,9 @@ extends SceneTree
 ##
 ##   XDG_DATA_HOME=$(mktemp -d) godot --headless --path client -s res://test/tests/loops.gd -- delivery
 ##
+## `led` also saves pictures on the way, into the folder that the environment names in PICTURES, when run with
+## xvfb-run in place of --headless. Add --quality=low after its name, or each takes minutes.
+##
 ## Names are the functions below that begin with `play_`. Prints LOOP OK at the end.
 
 var ok := true
@@ -30,6 +33,16 @@ class Hold:
 			game.set_pilot(fields)
 
 
+## A script error ends a loop where it stands, without a word from `say`. It must not pass for the end of it.
+class Faults extends Logger:
+	var any := false
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _notify: bool, kind: int, _traces: Array[ScriptBacktrace]) -> void:
+		any = any or kind == ERROR_TYPE_SCRIPT
+
+var faults := Faults.new()
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -40,6 +53,7 @@ func _run() -> void:
 		quit(1)
 		return
 	RenderingServer.render_loop_enabled = false
+	OS.add_logger(faults)
 	game = root.get_node("Game")
 	boot = load("res://boot/boot.tscn").instantiate()
 	root.add_child(boot)
@@ -63,7 +77,7 @@ func _run() -> void:
 	await until(func() -> bool: return ui.state.connected and ui.state.testing != plain, 60)
 	await wait(1.0)
 	for name: String in OS.get_cmdline_user_args():
-		if name.begins_with("--"):
+		if name.begins_with("--"): # such as --quality=low, for pictures
 			continue
 		_started = Time.get_ticks_msec()
 		print("== ", name)
@@ -76,7 +90,7 @@ func _run() -> void:
 	ui = null
 	boot.queue_free()
 	await wait(0.5)
-	print("LOOP OK" if ok else "LOOP FAILED")
+	print("LOOP OK" if ok and not faults.any else "LOOP FAILED")
 	quit(0 if ok else 1)
 
 
@@ -393,6 +407,162 @@ func carry_to_clinic(money: int) -> void:
 		note("put down at %s, offered %s, goal %s" % [at(place("vantry"), box), words(), goal()])
 	await until(func() -> bool: return ui.state.jobs.is_empty(), 20)
 	say(ui.state.jobs.is_empty() and ui.state.money > money, "paid %d" % (ui.state.money - money))
+
+
+## The first delivery by somebody who knows nothing: they walk to the marker, use what is offered there, and read
+## the slate. Only the flight is skipped.
+func play_led() -> void:
+	await start("First delivery")
+	await picture("1_start")
+	await _slate("Jobs", "2_slate_no_job")
+	if not await _led(func() -> bool: return "Look at the job board" in words(), "the marker leads to the job board"):
+		return
+	await press("use")
+	await until(func() -> bool: return ui.screen != null, 15)
+	await wait(0.5)
+	if not say(ui.screen != null, "the board opens"):
+		return
+	ui.screen.chosen = ui.state.offers.filter(func(j: Dictionary) -> bool: return j.get("guide", false))[0]["id"]
+	ui.screen.take()
+	await until(func() -> bool: return ui.state.jobs.size() == 1, 5)
+	ui.close_all()
+	await picture("3_job_taken")
+	for page: String in ["Jobs", "Map", "Crew", "Ship"]:
+		await _slate(page, "4_slate_" + page.to_lower())
+	ui.open("map")
+	await wait(2.5) # the trips come in a moment
+	await picture("5_map")
+	ui.close_all()
+	if not await _led(func() -> bool: return "Pick up the crate" in words(), "then to the crate"):
+		return
+	await _take()
+	await picture("6_to_the_ship")
+	if not await _led(func() -> bool: return game.ship_of(me()) >= 0 and "Strap it down" in words() and _marker().get("distance", 9.0) < 1.5, "then into the hold"):
+		return
+	await picture("7_hold")
+	await press("strap")
+	await until(func() -> bool: return goal() == "Sit", 5)
+	await _slate("Ship", "8_slate_aboard")
+	if not await _led(func() -> bool: return "Take the pilot's seat" in words(), "then to the pilot's seat"):
+		return
+	await press("use")
+	await until(func() -> bool: return ui.state.context == "pilot", 5)
+	await wait(1.0)
+	await picture("9_cockpit")
+	for page: String in ["Ship", "Jobs"]:
+		ui.open("wrist", page)
+		await wait(0.6)
+		await picture("10_seat_" + page.to_lower())
+		ui.close_all()
+	for i in 12: # The flight has its own test. Each skip ends one step of the job, and moves the ship if it has to.
+		if goal() == "Deliver": break
+		var was := goal()
+		game.request(TryList.ask(["skip"]))
+		await until(func() -> bool: return goal() != was, 5)
+	await wait(3.0)
+	await picture("11_landed")
+	var hint: String = ui.state.objective.get("hint", "")
+	say("seat" in hint, "down, it says what next: %s" % hint)
+	await press("leave_seat")
+	await wait(1.0)
+	if not await _led(func() -> bool: return "Pick up the crate" in words(), "then back to the crate"):
+		return
+	await _take()
+	var money: int = ui.state.money
+	await _led(func() -> bool: return ui.state.place == "Vantry" and game.ship_of(me()) < 0, "then out of the ship")
+	await picture("12_vantry")
+	if not await _led(func() -> bool: return "put the crate down here" in _marker().get("note", ""), "then to the clinic"):
+		return
+	await picture("13_clinic")
+	await press("put_down")
+	await until(func() -> bool: return ui.state.jobs.is_empty(), 20)
+	say(ui.state.jobs.is_empty() and ui.state.money > money, "paid %d" % (ui.state.money - money))
+	await _slate("Money", "14_slate_money")
+
+
+## Picks the crate up, stepping closer if the first press was at the very edge of reach.
+func _take() -> void:
+	for i in 3:
+		await press("use")
+		await until(func() -> bool: return _carrying(), 2)
+		if _carrying():
+			return
+		key("foot_forward", true)
+		await wait(0.2)
+		key("foot_forward", false)
+		await wait(0.3)
+
+
+func _carrying() -> bool:
+	return game.local_state()["person"]["carrying"] != null
+
+
+func _marker() -> Dictionary:
+	var all: Array = ui.state.markers.filter(func(m: Dictionary) -> bool: return m.get("goal", false))
+	return all[0] if not all.is_empty() else {}
+
+
+## Towards the marker, wherever it goes next, opening what is in the way.
+func _led(done: Callable, what: String) -> bool:
+	var end := Time.get_ticks_msec() + 150_000
+	var last := Vector3.INF
+	var stood := 0.0
+	var told := 0
+	while not done.call() and Time.get_ticks_msec() < end:
+		var m := _marker()
+		var feet: Vector3 = game.transform_of(me()).origin
+		if m.is_empty():
+			key("foot_forward", false)
+		else:
+			look_at(m["position"])
+			key("foot_forward", true)
+		await wait(0.05)
+		if Time.get_ticks_msec() > told: # where they have got to, for a walk that does not arrive
+			told = Time.get_ticks_msec() + 10_000
+			note("at %s, marker at %s, %s m off, %s" % [feet, m.get("position"), m.get("distance"), m.get("note", "")])
+		stood = stood + 0.05 if feet.distance_to(last) < 0.03 else 0.0
+		last = feet
+		# Doors that do not open by themselves, lifts, and the crate that lies a little lower than the eye.
+		var can: String = boot.hands.use.get("text", "")
+		if (stood > 0.3 or m.get("note", "").ends_with("here")) and (can == "Open the door" or can.begins_with("Call") or can.begins_with("Ride") or can.begins_with("Let down")):
+			key("foot_forward", false)
+			await press("use")
+			await wait(6.5 if m.get("note", "").ends_with("here") else 1.5) # a ramp takes its time, and a second press would shut it
+			stood = 0.0
+		elif stood > 2.0:
+			note("standing at %s, %s, offered %s" % [feet, m, words()])
+			ui.controls.yaw += 0.5
+			ui.controls.pitch = -0.5
+			await wait(0.3)
+			stood = 0.0
+	key("foot_forward", false)
+	if not done.call():
+		note("at %s in the ship, aboard %s" % [at(ship()), game.ship_of(me()) >= 0])
+		await picture("not_there")
+	return say(done.call(), "%s. Marker %s, offered %s" % [what, _marker(), words()])
+
+
+func _slate(page: String, name: String) -> void:
+	ui.open("wrist", page)
+	await wait(1.5)
+	await picture(name)
+	var apps: Control = ui.slate.apps if ui.slate != null else ui.screen.apps
+	var blank: Array = apps._page.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and l.text in ["None", "Not known"])
+	say(blank.is_empty(), "the %s page knows what it says" % page)
+	await press("menu")
+	await wait(0.8)
+
+
+## Saves what is on the screen, if the environment names a folder in PICTURES and there is a screen.
+func picture(name: String) -> void:
+	var to := OS.get_environment("PICTURES")
+	if to == "" or DisplayServer.get_name() == "headless":
+		return
+	RenderingServer.render_loop_enabled = true
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(to.path_join(name + ".png"))
+	RenderingServer.render_loop_enabled = false
 
 
 ## From the seat to the foot of the ramp, with a crate from the hold.
