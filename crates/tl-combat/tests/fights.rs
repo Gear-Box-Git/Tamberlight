@@ -1280,7 +1280,7 @@ fn a_warming_wick_draws_nobody_to_a_ship_that_is_spared() {
             let mut s = Sim::new("tern", seed);
             s.combat.spare(spared.then_some(TERN));
             s.step();
-            s.combat.set_warming(&[TERN]);
+            s.combat.set_warming(&[TERN], true);
             s.secs(70.0);
             came |= s.combat.npcs().next().is_some();
         }
