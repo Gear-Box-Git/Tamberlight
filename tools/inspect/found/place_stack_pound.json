@@ -8,5 +8,8 @@
 {"check": "ends", "what": "post stops short", "part": "own:cell_bars/steel", "at": [0.35, 3.15, 39.9], "thick": 0.036, "long": 3.15, "points": [-0.0, 1.0, -0.0], "free": 0.05, "times": 25},
 {"check": "ends", "what": "post stops short", "part": "sk_box_plain#27/white", "at": [-0.11, 3.31, 24.95], "thick": 0.056, "long": 3.32, "points": [0.0, 1.0, 0.0], "free": 0.05, "times": 20},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:lookout/white", "at": [13.0, 13.1, 2.15], "thick": 0.048, "long": 0.95, "points": [-1.0, -0.0, -0.0], "free": 3.0},
-{"check": "ends", "what": "pipe ends in the air", "part": "sk_stair_4#2/white", "at": [7.7, 9.0, 3.83], "thick": 0.048, "long": 6.65, "points": [-0.8, -0.61, -0.0], "free": 1.65, "times": 4}
+{"check": "ends", "what": "pipe ends in the air", "part": "sk_stair_4#2/white", "at": [7.7, 9.0, 3.83], "thick": 0.048, "long": 6.65, "points": [-0.8, -0.61, -0.0], "free": 1.65, "times": 4},
+{"check": "trips", "what": "lip across the floor", "part": "own:yard/white", "at": [0.21, 0.06, 11.49], "high": 0.063, "run": 0.3, "times": 4},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "sk_stair_4#2/grating", "other": "sk_stair_4#2/white", "at": [8.23, 8.6, 3.3], "area": 0.621},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:cell_bars/white", "other": "own:cells/lamp_cool", "at": [6.17, 3.12, 39.91], "area": 0.118}
 ]

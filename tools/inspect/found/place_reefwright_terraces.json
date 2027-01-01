@@ -14,5 +14,6 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "rf_bunk#0/ceramic_bone", "at": [-3.31, 5.17, -20.72], "thick": 0.12, "long": 3.02, "points": [-0.34, -0.92, -0.21], "free": 0.4, "times": 2},
 {"check": "ends", "what": "hose or pipe on the floor has a bare end", "part": "rf_stall#0/ceramic_bone", "at": [-7.91, 2.79, 29.48], "thick": 0.036, "long": 4.27, "points": [0.52, -0.03, 0.85], "free": 3.0, "times": 2},
 {"check": "ends", "what": "hose or pipe on the floor has a bare end", "part": "rf_stall#0/ceramic_bone", "at": [-7.08, 2.72, 28.34], "thick": 0.036, "long": 4.04, "points": [0.85, -0.09, 0.52], "free": 3.0},
-{"check": "ends", "what": "hose or pipe on the floor has a bare end", "part": "rf_stall#0/ceramic_bone", "at": [-9.2, 2.79, 29.95], "thick": 0.036, "long": 4.25, "points": [0.15, -0.03, 0.99], "free": 3.0}
+{"check": "ends", "what": "hose or pipe on the floor has a bare end", "part": "rf_stall#0/ceramic_bone", "at": [-9.2, 2.79, 29.95], "thick": 0.036, "long": 4.25, "points": [0.15, -0.03, 0.99], "free": 3.0},
+{"check": "trips", "what": "lip across the floor", "part": "rf_pad_ring#0/steel_bright", "at": [4.99, -0.01, 36.61], "high": 0.032, "run": 0.4, "times": 7}
 ]

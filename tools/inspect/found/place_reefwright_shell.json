@@ -159,5 +159,7 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "rf_shell_b#10/ceramic_bone", "at": [4.27, 2.87, 1.86], "thick": 0.178, "long": 8.95, "points": [-0.52, -0.84, -0.11], "free": 1.64, "times": 2},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:wall_clinic/ceramic_bone", "at": [-0.2, 1.2, 20.74], "thick": 0.154, "long": 9.8, "points": [-0.07, -0.65, 0.75], "free": 1.84},
 {"check": "ends", "what": "pipe ends in the air", "part": "rf_shell_b#12/ceramic_bone", "at": [-1.21, 2.03, -3.07], "thick": 0.126, "long": 6.35, "points": [0.29, -0.84, 0.45], "free": 3.0, "times": 2},
-{"check": "ends", "what": "pipe ends in the air", "part": "own:wall_clinic/ceramic_bone", "at": [-0.19, 2.76, 23.08], "thick": 0.154, "long": 10.03, "points": [-0.07, -0.94, -0.32], "free": 0.24}
+{"check": "ends", "what": "pipe ends in the air", "part": "own:wall_clinic/ceramic_bone", "at": [-0.19, 2.76, 23.08], "thick": 0.154, "long": 10.03, "points": [-0.07, -0.94, -0.32], "free": 0.24},
+{"check": "gaps", "what": "slit to the outside", "part": "room at -0.0 to 0.0 high", "at": [8.16, -0.0, 19.7], "wide": 0.014, "times": 9},
+{"check": "gaps", "what": "slit to the outside", "part": "room at 0.0 to 0.0 high", "at": [-4.91, 0.0, -11.86], "wide": 0.012, "times": 2}
 ]
