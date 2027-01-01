@@ -56,8 +56,11 @@ fn every_point_is_in_the_clear() {
             let ground = tl_sim::ground_under(&world, &at, tl_core::Tick(0));
             match m.by {
                 By::Ship => {
-                    let far = tl_sim::scene().iter().filter(|b| b.pose.frame == at.frame && b.name != "vantry").map(|b| b.pose.pos.distance(at.pos)).fold(f64::INFINITY, f64::min);
+                    let far = tl_sim::scene().iter().filter(|b| b.pose.frame == at.frame && b.name != "vantry" && !b.name.starts_with("pit_")).map(|b| b.pose.pos.distance(at.pos)).fold(f64::INFINITY, f64::min);
                     assert!(far > 280.0 + m.radius, "{key} {i}: {far} m from a building");
+                    // The port's own hangars line the canyon that the race goes down.
+                    let pit = tl_sim::scene().iter().filter(|b| b.pose.frame == at.frame && b.name.starts_with("pit_")).map(|b| b.pose.pos.distance(at.pos)).fold(f64::INFINITY, f64::min);
+                    assert!(pit > 200.0 + m.radius, "{key} {i}: {pit} m from a hangar");
                     assert!(ground.is_none_or(|g| g.height > m.radius + 40.0), "{key} {i}: {ground:?}");
                     assert!(m.under.is_none_or(|y| y > at.pos.y + m.radius), "{key} {i}: seen while going through it");
                     if let Some(o) = marks[..i].last().filter(|o| o.step == m.step) {

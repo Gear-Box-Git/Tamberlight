@@ -128,7 +128,7 @@ impl Player {
     fn sees_what_it_must(&self) {
         let people = self.known.values().filter(|person| **person).count();
         let theirs = self.known.keys().filter(|id| !self.civil.contains(id)).count();
-        assert_eq!(theirs - people, 10, "four ships, four hangars, the hub and the arrivals hall: {:?}", self.known);
+        assert_eq!(theirs - people, 32, "four ships, 26 hangars, the hub and the arrivals hall: {:?}", self.known);
         assert!((1..=4).contains(&people), "themselves and perhaps the others: {:?}", self.known);
     }
 

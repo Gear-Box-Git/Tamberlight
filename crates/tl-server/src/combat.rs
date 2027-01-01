@@ -209,6 +209,7 @@ impl<S: Storage> Game<S> {
         let opens: Vec<_> = self
             .ships
             .values()
+            .filter(|s| !s.in_store())
             .map(|s| {
                 move |a: &str, b: &str| {
                     let joins = |d: &&tl_sim::cabin::CabinDoor| d.joins.iter().any(|r| r == a) && d.joins.iter().any(|r| r == b);
@@ -220,15 +221,17 @@ impl<S: Storage> Game<S> {
         let airs: Vec<_> = self
             .ships
             .values()
+            .filter(|s| !s.in_store())
             .map(|s| {
                 let rooms: HashMap<&str, f64> = cabin(&s.model).map(|c| s.air.rooms(c).collect()).unwrap_or_default();
                 (move |room: &str| rooms.get(room).copied().unwrap_or(1.0), self.air_beyond(s))
             })
             .collect();
-        let names: Vec<_> = self.ships.iter().map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
+        let names: Vec<_> = self.ships.iter().filter(|(_, s)| !s.in_store()).map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
         let ships: Vec<_> = self
             .ships
             .iter()
+            .filter(|(_, s)| !s.in_store())
             .zip(&opens)
             .zip(&names)
             .zip(&airs)
