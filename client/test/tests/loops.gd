@@ -389,55 +389,6 @@ func carry_to_clinic(money: int) -> void:
 	say(ui.state.jobs.is_empty() and ui.state.money > money, "paid %d" % (ui.state.money - money))
 
 
-## Every kind of animal is met and read with a scanner until its card is full, on foot and from the ship.
-func play_animals() -> void:
-	var notes := {}
-	game.event.connect(func(e: Dictionary) -> void:
-		if e["type"] == "Animal" and e["value"]["type"] == "Notes":
-			notes[e["value"]["kind"]] = e["value"])
-	for row: Dictionary in TryList.ALL.filter(func(r: Dictionary) -> bool: return r.get("needs") == "animals"):
-		var title: String = row["title"]
-		var kind: String = row["asks"].filter(func(a: Array) -> bool: return a[1].begins_with("animal/") if a.size() > 1 and a[1] is String else false)[0][1].trim_prefix("animal/")
-		await start(title)
-		await until(func() -> bool: return not _wild(kind).is_empty(), 15)
-		if not say(not _wild(kind).is_empty(), "%s: there are some" % title):
-			continue
-		var flying: bool = ui.state.context == "pilot"
-		if not flying:
-			await tool("Scan")
-			key("tool_use", true)
-		var end := Time.get_ticks_msec() + 90_000
-		var told := 0
-		while Time.get_ticks_msec() < end and notes.get(kind, {}).get("scanned", 0.0) < 1.0:
-			var all := _wild(kind)
-			if not all.is_empty():
-				var a: Animal = all[0]
-				var up: Vector3 = game.transform_of(me()).basis.y
-				var to := a.global_position + up * a.size * 0.3
-				if flying:
-					var way: Vector3 = (game.transform_of(game.ship_of(me())).affine_inverse() * to).normalized()
-					var axis := Vector3.FORWARD.cross(way)
-					hold.fields = {"rotate": (axis.normalized() * Vector3.FORWARD.angle_to(way) * 2.0).limit_length(1.0) if axis.length() > 0.0001 else Vector3.ZERO}
-				else:
-					look_at(to)
-				if Time.get_ticks_msec() > told:
-					told = Time.get_ticks_msec() + 10_000
-					note("%d near, the nearest %.0f m off and %s, read %s, offered %s" % [all.size(), boot.camera.global_position.distance_to(to), a._act, notes.get(kind, {}).get("scanned", 0.0), words()])
-			await wait(0.05)
-		hold.fields = {}
-		if not flying:
-			key("tool_use", false)
-		say(notes.get(kind, {}).get("scanned", 0.0) >= 1.0, "%s: read to the end, %s" % [title, notes.get(kind, {}).get("lines", [])])
-		say(ui.state.context != "dead", "%s: lived through it" % title)
-
-
-## Those of a kind, the nearest first.
-func _wild(kind: String) -> Array:
-	var all: Array = boot.animals.animals.values().filter(func(a: Animal) -> bool: return a.kind == kind)
-	all.sort_custom(func(a: Animal, b: Animal) -> bool: return boot.camera.global_position.distance_to(a.global_position) < boot.camera.global_position.distance_to(b.global_position))
-	return all
-
-
 ## From the seat to the foot of the ramp, with a crate from the hold.
 func carry_out(good: String) -> bool:
 	if ui.state.context == "pilot":
@@ -768,6 +719,55 @@ func buy_one(kind: String) -> void:
 	ui.screen._ask({"type": "Buy", "id": rows[0]["id"], "count": 1})
 	await until(func() -> bool: return ui.state.money < had, 5)
 	say(ui.state.money < had, "bought %s for %d" % [rows[0]["id"], had - ui.state.money])
+
+
+## Every kind of animal is met and read with a scanner until its card is full, on foot and from the ship.
+func play_animals() -> void:
+	var notes := {}
+	game.event.connect(func(e: Dictionary) -> void:
+		if e["type"] == "Animal" and e["value"]["type"] == "Notes":
+			notes[e["value"]["kind"]] = e["value"])
+	for row: Dictionary in TryList.ALL.filter(func(r: Dictionary) -> bool: return r.get("needs") == "animals"):
+		var title: String = row["title"]
+		var kind: String = row["asks"].filter(func(a: Array) -> bool: return a[1].begins_with("animal/") if a.size() > 1 and a[1] is String else false)[0][1].trim_prefix("animal/")
+		await start(title)
+		await until(func() -> bool: return not _wild(kind).is_empty(), 15)
+		if not say(not _wild(kind).is_empty(), "%s: there are some" % title):
+			continue
+		var flying: bool = ui.state.context == "pilot"
+		if not flying:
+			await tool("Scan")
+			key("tool_use", true)
+		var end := Time.get_ticks_msec() + 90_000
+		var told := 0
+		while Time.get_ticks_msec() < end and notes.get(kind, {}).get("scanned", 0.0) < 1.0:
+			var all := _wild(kind)
+			if not all.is_empty():
+				var a: Animal = all[0]
+				var up: Vector3 = game.transform_of(me()).basis.y
+				var to := a.global_position + up * a.size * 0.3
+				if flying:
+					var way: Vector3 = (game.transform_of(game.ship_of(me())).affine_inverse() * to).normalized()
+					var axis := Vector3.FORWARD.cross(way)
+					hold.fields = {"rotate": (axis.normalized() * Vector3.FORWARD.angle_to(way) * 2.0).limit_length(1.0) if axis.length() > 0.0001 else Vector3.ZERO}
+				else:
+					look_at(to)
+				if Time.get_ticks_msec() > told:
+					told = Time.get_ticks_msec() + 10_000
+					note("%d near, the nearest %.0f m off and %s, read %s, offered %s" % [all.size(), boot.camera.global_position.distance_to(to), a._act, notes.get(kind, {}).get("scanned", 0.0), words()])
+			await wait(0.05)
+		hold.fields = {}
+		if not flying:
+			key("tool_use", false)
+		say(notes.get(kind, {}).get("scanned", 0.0) >= 1.0, "%s: read to the end, %s" % [title, notes.get(kind, {}).get("lines", [])])
+		say(ui.state.context != "dead", "%s: lived through it" % title)
+
+
+## Those of a kind, the nearest first.
+func _wild(kind: String) -> Array:
+	var all: Array = boot.animals.animals.values().filter(func(a: Animal) -> bool: return a.kind == kind)
+	all.sort_custom(func(a: Animal, b: Animal) -> bool: return boot.camera.global_position.distance_to(a.global_position) < boot.camera.global_position.distance_to(b.global_position))
+	return all
 
 
 func play_mentors() -> void:
