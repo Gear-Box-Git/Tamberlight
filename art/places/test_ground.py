@@ -127,9 +127,9 @@ class Ground(unittest.TestCase):
         paint = beds(SimpleNamespace(name="burrow_ledges"))
         x = np.linspace(-20, 20, 60)
         side, up = np.tile([0.0, 0, 1], (60, 1)), np.tile([0.0, 1, 0], (60, 1))
-        wall = paint(np.column_stack([0 * x, np.linspace(3, 20, 60), 0 * x]), side)
+        wall = paint(np.column_stack([0 * x, np.linspace(6, 20, 60), 0 * x]), side)
         self.assertGreater(wall[:, 0].max(), 1.5 * wall[:, 0].min())
-        top, low = paint(np.column_stack([x, 0 * x + 9, x]), up), paint(np.column_stack([x, 0 * x - 0.2, x]), side)
+        top, low = paint(np.column_stack([x, 0 * x + 9, x]), up), paint(np.column_stack([x, 0 * x - 2, x]), side)
         self.assertLess(np.abs(top - low).max(), 1e-6)      # sand on both
 
     def test_hills_wrap_their_texture(self):

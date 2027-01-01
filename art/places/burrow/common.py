@@ -112,8 +112,8 @@ def beds(p, seed=90):
         c = mid + (dark - mid) * np.clip(bed - 0.2, 0, 1)[:, None] * 0.7
         c = c + (pale - c) * np.clip(-bed - 0.5, 0, 1)[:, None] * 0.5
         lies = np.clip((N[:, 1] - 0.62 + 0.3 * (B.fbm(P / 5.0, 3, seed + 1) - 0.5)) / 0.2, 0, 1)
-        lies = np.maximum(lies, np.clip((1.2 - P[:, 1]) / 1.2, 0, 1))[:, None]      # and it is heaped along the foot
-        return 0.87 * (c + (sand - c) * lies) / 0.603      # the mean of the texture
+        lies = np.maximum(lies, np.clip((3.0 + 5 * (B.fbm(P / [9, 30, 9], 2, seed + 2) - 0.5) - P[:, 1]) / 2.0, 0, 1))[:, None]      # and it is heaped along the foot
+        return (0.72 * c + (sand - 0.72 * c) * lies) / 0.603      # the mean of the texture
     return paint
 
 
