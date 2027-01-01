@@ -97,6 +97,7 @@ const AIR_COLOR := Color(0.93, 0.95, 0.98)
 ## Eyes open up in a place's rooms, over about a second.
 const EXPOSURE := 0.6
 const ROOM_EXPOSURE := 0.75
+const DIM_ROOM := 1.7                            # times that, in the darkest rooms. See LookRooms.dim_here
 ## And outdoors at night, when the Sun is this weak or weaker. Without it nobody can read a sign or see the ground.
 const NIGHT_EXPOSURE := 1.3
 ## With the Sun low over a moon with thin air most ground is in shade, though cliffs that face it are not.
@@ -220,6 +221,7 @@ func _process(dt: float) -> void:
 	var thick := 0.0
 	var tint := Color.BLACK
 	var indoors := false
+	var dim := 0.0
 	var sunny := true  # the Sun can shine into the room the camera is in
 	for r in _rooms:
 		r.look_from(cam.global_position)
@@ -228,6 +230,7 @@ func _process(dt: float) -> void:
 			tint = r.air_tint
 		if r.in_room:
 			indoors = true
+			dim = r.dim_here
 			sunny = r.place.lets_in(_sun.global_basis.z)
 	_env.volumetric_fog_enabled = _air and thick > 0.0
 	# Without light in the air, plain fog hides as much. It stops thickening where the cells do.
@@ -262,7 +265,7 @@ func _process(dt: float) -> void:
 	var sunlight := _sun.light_energy if _sun.visible else 0.0
 	for r in _rooms:
 		r.place.set_night(1.0 - smoothstep(NIGHT_SUN, FLOOD_SUN, sunlight))
-	var open := ROOM_EXPOSURE if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.05, 0.35, world.surroundings.get("darkness", 0.0))), sky, World.sun_height(world.surroundings) if World.SHADE_LIGHT.has(world.surroundings.get("planet", 0)) else 1.0)
+	var open := ROOM_EXPOSURE * lerpf(1.0, DIM_ROOM, dim) if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.05, 0.35, world.surroundings.get("darkness", 0.0))), sky, World.sun_height(world.surroundings) if World.SHADE_LIGHT.has(world.surroundings.get("planet", 0)) else 1.0)
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	_env.ambient_light_sky_contribution = sky
 	_env.ambient_light_energy = lerpf(lerpf(SPACE_AMBIENT, YARD_AMBIENT, _in_yard(cam.global_position)) if sky < 1.0 else 0.0, AIR_AMBIENT, sky)
