@@ -67,13 +67,15 @@ pub fn frame_for(world: &World, pose: &Pose, burning: bool, tick: Tick) -> Frame
             return FrameId::Body(id);
         }
     }
-    // Outposts in open space: small, and far from any moon.
-    let outpost = |b: &&Body| {
+    // Outposts in open space: small, and far from any moon. Two may be near each other, as Odd Lot and the Patience are:
+    // then the nearer one counts, and whoever is between them keeps the one they have a little longer.
+    let outpost = |b: &Body| {
         let reach = b.radius + reach(b.id, OUTPOST.0, OUTPOST.1);
-        b.scene.is_some() && b.kind == Kind::Station && world.anchor(b.id).is_some_and(|a| a.pos.distance_squared(sys.pos) < reach * reach)
+        let far = world.anchor(b.id).filter(|_| b.scene.is_some() && b.kind == Kind::Station)?.pos.distance_squared(sys.pos);
+        (far < reach * reach).then(|| (b.id, far.sqrt() - reach))
     };
-    if let Some(b) = world.bodies().iter().find(outpost) {
-        return FrameId::Body(b.id);
+    if let Some((id, _)) = world.bodies().iter().filter_map(outpost).min_by(|a, b| a.1.total_cmp(&b.1)) {
+        return FrameId::Body(id);
     }
     world
         .bodies()

@@ -82,6 +82,12 @@
   "ghost": 0.7,
   "unseen": 0.4
  },
+ "first_landing": {
+  "air": 0.6,
+  "ghost": 40.6,
+  "hole": 11.9,
+  "unseen": 5.1
+ },
  "fry": {
   "bare_share": 0.78,
   "ghost": 49.8,

@@ -180,7 +180,7 @@ func _fill() -> void:
 	var v := UiKit.vbox(8)
 	m.add_child(v)
 	v.add_child(UiKit.wrapped(_name(), "Heading"))
-	v.add_child(UiKit.wrapped(UiMapView.PLACES[id][6] if town.is_empty() else "An outpost on %s." % UiMapView.PLACES[id][0] if id != "ondra" else "A station in open space."))
+	v.add_child(UiKit.wrapped(UiMapView.PLACES[id][6] if town.is_empty() else "An outpost on %s." % UiMapView.PLACES[id][0] if id not in ["ondra", "grindstone"] else "A station in open space."))
 	var job := UiMapView.job_elsewhere(state, id, int(town.get("body", -1)))
 	if job != "":
 		v.add_child(UiKit.wrapped("Your job goes to %s, not here." % job))
@@ -340,7 +340,7 @@ func _is_set() -> bool:
 	if not town.is_empty():
 		return state.route != "" and state.destination.get("body") == town["body"]
 	var to := str(state.destination.get("name", ""))
-	return UiMapView.is_course(state, view.current) and (to == "" or to in [_name(), "Vantry"])
+	return UiMapView.is_course(state, view.current) and (to == "" or to in [_name(), "Vantry"] or (view.current == "grindstone" and state.destination.get("at") == "grindstone"))
 
 
 ## The outposts of a moon, and on Ondra's card the stations with no mark of their own. Each can be chosen.
@@ -349,7 +349,7 @@ func _towns(v: Control, id: String) -> void:
 		return UiMapView.id_of(str(s["name"])) == "" and s["at"] == id)
 	if there.is_empty():
 		return
-	v.add_child(UiKit.label("Stations nearby" if id == "ondra" else "Places on %s" % UiMapView.PLACES[id][0], "Row"))
+	v.add_child(UiKit.label("Stations nearby" if id == "ondra" else "Places in the belt" if id == "grindstone" else "Places on %s" % UiMapView.PLACES[id][0], "Row"))
 	for s: Dictionary in there:
 		var chosen: bool = town.get("body") == s["body"]
 		var b := UiFillButton.make(UiKit.label(str(s["name"]), "Strong" if chosen else "Body"), func() -> void:
