@@ -88,7 +88,7 @@ xvfb-run -a -s "-screen 0 1280x720x24" $GODOT --path client
 
 **Areas.** The server is split into areas (Vantry, Corrin Ring, open space) that talk only by messages, even while they share one program. That is what lets them move to separate machines at step 8.
 
-**Property.** Every ship, crate and credit has one owner and one place in the ledger. Each change carries a `TxId`; repeating it does nothing. A crash replays from the last saved change.
+**Property.** Every ship, crate and credit has one owner and one place in the ledger. Each change carries a `TxId`; repeating it does nothing. A crash replays from the last saved change. Changes are written in order by a second thread, and a player is told "done" only when theirs is on the disk.
 
 **Flying in air.** Each ship's data lists its wings and its lift engines, and either may be empty (Stephen, 31 Dec 2026). The flight model adds up both. Thrust holding a ship up burns fuel; wings do not, so VTOL ships cost more to run in air. Milestone 1 tests both with the Tern, which has wings and lift engines.
 
