@@ -150,10 +150,11 @@ def fit(ship, wreck):
 
 
 def plain(ship, most=10.0):
-    """Where a room has only a few square metres of a metal or cloth, plain colour does: every material in a room is one more thing to draw.
-    The hangar is seen with the most behind it, so there bare pipes and bench tops go plain however much of them it has."""
-    to = {"bare": pal("#8A8884", .38, .95), "darkmetal": pal("#33322F", .5, .8), "canvas": pal("#A39A84", .92), "wood": pal("#8A6B48", .7)}
-    always = {("bare", "hangar"), ("wood", "hangar")}
+    """Every material in a room is one more thing to draw, and from the hangar's end you can see into most of them.
+    So bare pipes, bench tops, dark metal and cloth are plain colour all over the ship, and so is a scrap of
+    deck plate a few square metres big on the tower landing."""
+    to = {"bare": pal("#8A8884", .38, .95), "darkmetal": pal("#33322F", .5, .8), "canvas": pal("#A39A84", .92), "wood": pal("#8A6B48", .7),
+          "deckdark": pal("#36393B", .62, .2)}
     m, v = ship.inside, np.array(ship.inside.v)
     rooms = [(np.array(r["min"]), np.array(r["max"])) for r in ship.data["rooms"]]
     found = {}
@@ -167,8 +168,7 @@ def plain(ship, most=10.0):
             q[0] += a
             q[1].append(i)
     for (name, j), (area, faces) in found.items():
-        room = ship.data["rooms"][j]["name"]
-        if (name, room) in always or area < most and name != "wood":
+        if name != "deckdark" or area < most and ship.data["rooms"][j]["name"] == "tower_landing":
             for i in faces:
                 m.f[i] = (m.f[i][0], to[name], *m.f[i][2:])
 
