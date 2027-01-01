@@ -1,6 +1,6 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_ice_shelter.glb,29214,2,2,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m; low sun, night, quality 0 and 3, 150 m, 600 m; closed rooms from two spots each, two ways",open gaps at wall corners,
+whole place,places/ostrell_ice_shelter.glb,26817,2,2,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m; closed rooms from two spots each, two ways",open gaps at wall corners,
 beacon,places/ostrell_ice_shelter.glb,1376,0,0,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"low sun, night, quality 0 and 3",,
-door_inner,places/ostrell_ice_shelter.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"half open, both sides",,
-door_outer,places/ostrell_ice_shelter.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"half open, both sides",,
-shelter,places/ostrell_ice_shelter.glb,8622,2,2,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",low ends of the snow bank can be stepped through,
+door_inner,places/ostrell_ice_shelter.glb,1556,0,0,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"half open, both sides",,
+door_outer,places/ostrell_ice_shelter.glb,1556,0,0,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"half open, both sides",,
+shelter,places/ostrell_ice_shelter.glb,6129,2,2,0,0,yes,/mnt/project-files/stations/ostrell_ice_shelter.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",low ends of the snow bank can be stepped through,

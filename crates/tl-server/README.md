@@ -17,6 +17,7 @@ Keep the `data` folder beside the program. It prints `LISTENING port=28250 ident
 | `--bind ADDRESS` | Network address to listen on | 0.0.0.0 |
 | `--players N` | Most players at once | 4 |
 | `--shards N` | Copies of the star system to run, each for `--players` players, see [SCALE.md](SCALE.md) | 1 |
+| `--history-days N` | Days that every trade is kept in detail. Older ones become daily totals for each player, so that the save stays small. 0 keeps everything | 30 |
 | `--start WHERE` | Where new players begin: `flat`, beside the hangar, `seat`, the pilot's, or `vantry:EAST,SOUTH`, metres from the middle of that town, for trying things there | `flat` |
 | `--preview NAME` | Switch on an unfinished feature, see [FEATURES.md](FEATURES.md) | none |
 | `--data FOLDER` | The game's data folder | beside the program |
@@ -27,6 +28,7 @@ For friends outside your home network, forward the **UDP** port on your router t
 ## The save folder
 
 - `world.tlsave` holds everything. Copy it only while the server is stopped.
+- It says how much money and how many things came to and went from each owner on each day (table `day_total`), and for the last 30 days every single change (`tx` and `entry`). Balances and items never depend on either. A save opened by a newer server can't be opened by an older one again.
 - `world-2.tlsave` and so on are the other copies made with `--shards`. Every player is in exactly one of these files, so copy or restore them all together.
 - `server.key` is how players' games recognise this server. Keep it secret and keep it with the save. If it is lost, players are warned that the server has changed.
 
@@ -54,4 +56,6 @@ This builds `build/tamberlight-server-<system>.zip` with the program, its data, 
 
 Players start at the controls of their own Tern in its hangar at Corrin, or in the flat beside it with `--start flat`. They see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. They can walk through the ship, the hangar and the town, use doors, lifts and seats, and carry crates. Whoever leaves comes back where they were, also after a restart.
 
-Not in yet: crates and other people as things you bump into, ladders, zero-g suits, and ships hitting each other.
+They can also climb ladders, and go outside in space through the airlock and back.
+
+Not in yet: crates and other people as things you bump into, and ships hitting each other.

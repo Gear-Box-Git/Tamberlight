@@ -169,6 +169,8 @@ func ask(what: Variant) -> void:
 
 ## What a refusal means on this screen. `words` is the usual sentence for it.
 func explain(words: String) -> String:
+	if words == UiWords.REFUSALS["NotAllowed"]:
+		return words + " New players finish their first job before they hire, pay or buy from others."
 	return "That was a lot in one minute. Wait a moment, then try again." if words == UiWords.REFUSALS["Busy"] else words
 
 

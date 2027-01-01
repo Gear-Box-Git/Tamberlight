@@ -3,5 +3,10 @@
 {"check": "loose", "what": "touches nothing", "part": "lg_potting_bench#0/steel_dark", "at": [8.95, 1.16, -3.7], "size": [0.24, 0.3, 0.41], "gap": 0.076, "nearest": "lg_potting_bench#0/timber_pale", "pieces": 2},
 {"check": "loose", "what": "touches nothing", "part": "lg_potting_bench#0/white", "at": [8.66, 1.18, -3.93], "size": [0.09, 0.25, 0.07], "gap": 0.05, "nearest": "lg_potting_bench#0/white", "pieces": 1},
 {"check": "loose", "what": "touches nothing", "part": "own:building/concrete", "at": [7.13, 0.86, 40.57], "size": [0.9, 0.66, 0.93], "gap": 0.075, "nearest": "own:building/concrete", "pieces": 1},
-{"check": "moves", "what": "door goes through it", "part": "own:building/brick", "at": [0.69, 0.06, 36.35], "mover": "own:door_outer", "deep": 0.06, "open": [0.08, 0.17, 1.0], "size": [3.2, 0.03, 34.0], "times": 2}
+{"check": "moves", "what": "door goes through it", "part": "own:building/brick", "at": [0.69, 0.06, 36.35], "mover": "own:door_outer", "deep": 0.06, "open": [0.08, 0.17, 1.0], "size": [3.2, 0.03, 34.0], "times": 2},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/pad_slab", "at": [-16.66, 0.02, 63.01], "high": 0.032, "run": 12.5, "times": 2},
+{"check": "trips", "what": "lip across the floor", "part": "lg_lawn#0/clay", "at": [-6.01, 0.06, -5.59], "high": 0.025, "run": 0.3, "times": 25},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/brick", "at": [-1.61, 0.06, 27.13], "high": 0.06, "run": 5.9, "times": 6},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/timber", "at": [9.91, 1.87, 8.08], "high": 0.075, "run": 0.4, "times": 2},
+{"check": "trips", "what": "slot in the floor", "part": "own:building/concrete", "at": [4.61, 0.0, 45.01], "wide": 0.1, "run": 0.3, "times": 4}
 ]

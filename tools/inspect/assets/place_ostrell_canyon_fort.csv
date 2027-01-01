@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_canyon_fort.glb,68117,7,0,1,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m; low sun, night, quality 0 and 3, 150 m, 600 m; closed rooms from two spots each, two ways",open gaps at wall corners,
+whole place,places/ostrell_canyon_fort.glb,71825,7,0,1,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m; closed rooms from two spots each, two ways",open gaps at wall corners,
 bay_gate,places/ostrell_canyon_fort.glb,740,0,0,0,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"half, open",,
-door_cells,places/ostrell_canyon_fort.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"half open, both sides",,
-door_keep,places/ostrell_canyon_fort.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"half open, both sides",,
+door_cells,places/ostrell_canyon_fort.glb,1556,0,0,0,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"half open, both sides",,
+door_keep,places/ostrell_canyon_fort.glb,1556,0,0,0,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"half open, both sides",,
 keep,places/ostrell_canyon_fort.glb,4780,2,0,1,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"low sun, night, quality 0 and 3",,
 marks,places/ostrell_canyon_fort.glb,2009,0,0,0,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"low sun, night, quality 0 and 3",,
-ramparts,places/ostrell_canyon_fort.glb,41372,5,0,0,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",at night the walk is lit only near its lamps,no light on the rampart walk at night
+ramparts,places/ostrell_canyon_fort.glb,44984,5,0,0,0,yes,/mnt/project-files/stations/ostrell_canyon_fort.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",at night the walk is lit only near its lamps,no light on the rampart walk at night

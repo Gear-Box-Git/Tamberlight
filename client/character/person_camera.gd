@@ -18,6 +18,8 @@ extends Camera3D
 var around := Vector2.ZERO
 ## Times `distance`.
 var zoom := 1.0
+## Knocked down. From their eyes they would see only their own collar, so the view stands over them instead.
+var down := false
 ## Off when the game reads the keys itself.
 @export var handle_keys := true
 
@@ -32,10 +34,15 @@ const PROBE_RADIUS := 0.16
 ## Closer than this to the eyes, the camera would see the inside of the head.
 const HEAD_CLEAR := 0.35
 const STANCE_FLOAT := 5
+## How far over the head of someone lying down the view goes, and how far behind it.
+const OVER := 0.9
+const OVER_BACK := 1.5
 
 ## 0 first person, 1 third.
 var _blend := 0.0
 var _side := 1.0
+## 0 as ever, 1 over someone lying down.
+var _over := 0.0
 var _back := 0.0
 var _tilt := Quaternion.IDENTITY
 var _up := Vector3.ZERO
@@ -79,7 +86,8 @@ func snap() -> void:
 	_up = Vector3.ZERO
 	_stance = -1
 	_tilt = Quaternion.IDENTITY
-	_blend = float(third_person)
+	_blend = float(third_person or down)
+	_over = float(down)
 
 
 func _process(dt: float) -> void:
@@ -92,11 +100,12 @@ func follow(dt: float) -> void:
 	var body := rig.global_transform.orthonormalized()
 	var view := _level(body.basis.y, stance, dt) * Basis(rig.view_basis())
 	# From the eyes no further than a neck turns, over the shoulder all the way round.
-	var turn := around.x if third_person else clampf(around.x, -1.4, 1.4)
+	var turn := around.x if third_person or down else clampf(around.x, -1.4, 1.4)
 	view = view * Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, around.y)
 	var eye := body * _eye(body, stance, dt)
 
-	_blend = move_toward(_blend, float(third_person), dt / SWITCH_TIME)
+	_blend = move_toward(_blend, float(third_person or down), dt / SWITCH_TIME)
+	_over = move_toward(_over, float(down), dt / SWITCH_TIME)
 	_side = lerpf(_side, shoulder, 1.0 - exp(-dt / 0.12))
 	var at := eye
 	if _blend > 0.0:
@@ -141,9 +150,11 @@ func _eye(body: Transform3D, stance: int, dt: float) -> Vector3:
 
 func _behind(eye: Vector3, view: Basis, up: Vector3, dt: float) -> Vector3:
 	var pivot := eye + up * 0.05
-	var side := view.x * (0.42 * _side)
+	var rise := up * (OVER * _over)
+	pivot += rise * _clear(pivot, rise)
+	var side := view.x * (0.42 * _side * (1.0 - _over))
 	pivot += side * _clear(pivot, side)
-	var far := distance * zoom
+	var far := lerpf(distance * zoom, OVER_BACK, _over)
 	var back := view.z * far
 	var room := far * _clear(pivot, back)
 	# In at once, so walls never cut into the picture; out again gently.

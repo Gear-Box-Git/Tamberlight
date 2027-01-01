@@ -662,6 +662,7 @@ fn a_mentor_takes_no_money_from_a_student_but_may_give() {
     p.run(60);
     let beside = p.game.where_is(BOB).unwrap();
     p.game.move_person(ANN, Pose { pos: beside.pos + DVec3::Z, ..beside });
+    p.game.vouch(BOB);
     let mut pay = |from, to, amount| p.game.request(from, TxId(rand::random()), Action::Deal(tl_core::deal::DealAsk::Pay { to, amount }));
     assert_eq!(pay(BOB, ann, 5), Err(Refusal::NotAllowed));
     assert_eq!(pay(ANN, bob, 5), Ok(()));
