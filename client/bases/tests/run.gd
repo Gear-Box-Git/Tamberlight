@@ -42,6 +42,7 @@ func _run() -> void:
 	OS.add_logger(errors)
 	_every_module()
 	_doorways()
+	_screens_to_use()
 	_legs_reach_the_ground()
 	_placing_rules()
 	_damage_shows()
@@ -133,6 +134,31 @@ func _doorways() -> void:
 	b = _model([_one("living", 1, {"running": false})])
 	check(b.get_children().all(func(n: Node) -> bool: return not String(n.name).ends_with("_lit") and not n is Light3D), "dark without power")
 	b.free()
+
+
+## Whatever can be used has something drawn where it is used, indoors, whether the power is on or not.
+func _screens_to_use() -> void:
+	for key: String in BaseModel.load_spec().modules:
+		for turn in 4:
+			for on: bool in [true, false]:
+				var what := "%s at turn %d%s" % [key, turn, "" if on else " without power"]
+				var site := BaseSite.create("", func(_x: float, _z: float) -> float: return 1.5)
+				site.show_modules([{"id": 1, "kind": key, "x": 4, "z": 4, "turn": turn, "level": 1, "running": on, "health": 10.0}])
+				var uses := site.points().filter(func(p: Dictionary) -> bool: return p["kind"] == "terminal")
+				check(uses.filter(func(p: Dictionary) -> bool: return p["name"] == "term_base").size() == site.model.leaves.size(), what + ": a screen for each way in")
+				var f := BaseModel.footprint(key, turn)
+				var room := Rect2(Vector2.ZERO, Vector2(f) * BaseModel.load_spec().cell)
+				var mid := BaseModel.middle(key, Vector2i(4, 4), turn)
+				room.position = Vector2(mid.x, mid.z) - room.size * 0.5
+				for p: Dictionary in uses:
+					var at := Vector2(p["at"][0], p["at"][2])
+					var seen := site.model.laid.keys().any(func(n: String) -> bool:
+						return (n.begins_with("door_panel") or n == "in_bench") and not n.ends_with("_lit") and site.model.laid[n].any(func(i: Array) -> bool:
+							var box: AABB = (i[0] * BaseModel.piece(n).get_aabb()).grow(0.05)
+							return Rect2(box.position.x, box.position.z, box.size.x, box.size.z).has_point(at)))
+					check(seen, "%s: nothing to see at %s" % [what, p["name"]])
+					check(room.has_point(at), "%s: %s is out of doors" % [what, p["name"]])
+				site.free()
 
 
 func _legs_reach_the_ground() -> void:
