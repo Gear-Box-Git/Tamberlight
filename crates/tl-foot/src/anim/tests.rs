@@ -1779,7 +1779,7 @@ fn nobody_who_stands_is_frozen_slides_or_puts_a_hand_in_their_body() {
                 faults.check(pop.0 < if leg { 0.033 } else { 0.02 }, || {
                     format!("{what}: joint {} jumps {:.3} m in frame {}", super::BONES[pop.1].1, pop.0, pop.2)
                 });
-                for (k, part) in frames.chunks_exact(480).enumerate() {
+                for (k, part) in frames.chunks(480).enumerate() {
                     let far = roams(part, Bone::Head);
                     faults.check(far > 0.004, || format!("{what}: the head moves {far:.4} m in 8 seconds, part {k}"));
                 }
