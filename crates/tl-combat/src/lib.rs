@@ -444,7 +444,10 @@ impl Combat {
             tl_systems::step(&mut h.sys, &h.spec, &out, TICK_DT, &mut events);
             if let Some(npc) = &mut h.npc {
                 npc.crew.hurt(&events);
-                if !npc.trip.as_ref().is_some_and(|t| t.yielded) {
+                // Beaten, they lie low for a while: whoever beat them has time to come over and clamp on.
+                if npc.beaten && npc.out_for < raiders::LIE_LOW {
+                    npc.crew.lie_low(&mut h.sys, &h.spec, TICK_DT);
+                } else if !npc.trip.as_ref().is_some_and(|t| t.yielded) {
                     npc.crew.step(&mut h.sys, &h.spec, TICK_DT);
                 }
             } else {

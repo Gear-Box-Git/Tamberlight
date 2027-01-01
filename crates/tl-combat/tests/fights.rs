@@ -1150,3 +1150,28 @@ fn nobody_ambushes_a_ship_that_is_spared() {
         assert_eq!(came, !spared);
     }
 }
+
+#[test]
+fn a_beaten_raider_stays_down_long_enough_to_be_boarded() {
+    for kind in ["scrap", "digger", "wren", "stoat", "magpie", "drudge"] {
+        let mut least = f64::INFINITY;
+        for seed in 0..6 {
+            let mut s = Sim::new("tern", seed);
+            let id = s.raider(kind, DVec3::new(0.0, 60.0, -300.0));
+            s.step();
+            while s.combat.systems(id).is_some_and(|(sys, spec)| sys.status(spec) == Status::Working) {
+                s.combat.harm(TERN, id, 20.0);
+            }
+            let mut down = 0.0;
+            while down < 600.0 && s.combat.may_board(id).is_ok() {
+                s.secs(1.0);
+                down += 1.0;
+            }
+            if s.combat.systems(id).is_some_and(|(sys, spec)| sys.status(spec) == Status::Working) {
+                least = least.min(down); // she did not blow up
+            }
+        }
+        println!("{kind}: up again after {least} s at the soonest");
+        assert!(least > 150.0, "{kind}: {least}");
+    }
+}

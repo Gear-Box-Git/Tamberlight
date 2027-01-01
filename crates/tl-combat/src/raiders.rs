@@ -17,6 +17,8 @@ use tl_world::World;
 const SECOND: u64 = TICK_HZ as u64;
 /// Seconds out of action that count as beaten.
 const BEATEN: f64 = 12.0;
+/// Seconds out of action before a beaten raider's crew begin to get her going again.
+pub(crate) const LIE_LOW: f64 = 180.0;
 /// A wreck nobody is near is cleared away after this long, seconds.
 const WRECK: f64 = 600.0;
 /// A lair's raiders start at least this far from every player, metres.
