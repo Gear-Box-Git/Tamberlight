@@ -183,7 +183,7 @@ func fill_detail() -> void:
 	for f: Array in facts:
 		_detail.add_child(UiKit.fact(f[0], f[1]))
 	if c["bond"] > 0:
-		_detail.add_child(UiKit.fact("Held until done", "%s credits" % UiWords.number(c["bond"])))
+		_detail.add_child(UiKit.fact("Deposit they leave" if c["mine"] else "Deposit you leave", "%s credits" % UiWords.number(c["bond"])))
 	_detail.add_child(UiKit.fact("Time to finish", UiWords.crates(c["hours"], "hour")))
 	if c["mine"]:
 		foot_button("Take it down, and get the pay back", ask.bind({"type": "Unpost", "id": c["id"]}))
@@ -205,14 +205,12 @@ func _send(pile: Array) -> void:
 		_redraw())
 	count = clampi(count, 1, pile.size())
 	_amount("Crates", 1, mini(24, pile.size()), count, false, func(n: int) -> void: count = n)
-	_amount("Pay", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
-	_amount("Deposit they leave", 0, 1_000_000, bond, true, func(n: int) -> void: bond = n)
+	_amount("Pay in credits", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
+	_amount("Deposit in credits", 0, 1_000_000, bond, true, func(n: int) -> void: bond = n)
 	_amount("Hours to finish", 1, 72, hours, false, func(n: int) -> void: hours = n)
 	var items := pile.slice(0, count).map(func(c: Dictionary) -> String: return c["item"])
-	foot_button("Post it, and set %s credits aside" % UiWords.number(pay), func() -> void:
-		ask({"type": "Post", "kind": "contract_haul", "about": "", "count": count, "from": "", "to": sites[to]["key"], "crates": items,
-			"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": bond, "hours": hours}),
-		state.money != null and pay > state.money)
+	_post_button({"type": "Post", "kind": "contract_haul", "about": "", "count": count, "from": "", "to": sites[to]["key"], "crates": items,
+		"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": bond, "hours": hours})
 
 
 func _hire() -> void:
@@ -234,12 +232,10 @@ func _hire() -> void:
 			_redraw())
 	else:
 		_amount("Minutes", 5, 240, minutes, false, func(n: int) -> void: minutes = n)
-	_amount("Pay in all", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
+	_amount("Credits in all", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
 	_amount("Hours to finish", least, 72, hours, false, func(n: int) -> void: hours = n)
-	foot_button("Post it, and set %s credits aside" % UiWords.number(pay), func() -> void:
-		ask({"type": "Post", "kind": hire[0], "about": "", "count": 1 if trip else minutes, "from": "", "to": sites[to]["key"] if trip else "", "crates": [],
-			"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": 0, "hours": hours}),
-		state.money != null and pay > state.money)
+	_post_button({"type": "Post", "kind": hire[0], "about": "", "count": 1 if trip else minutes, "from": "", "to": sites[to]["key"] if trip else "", "crates": [],
+		"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": 0, "hours": hours})
 
 
 func _price(w: Dictionary) -> void:
@@ -247,12 +243,18 @@ func _price(w: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped("Someone signs, and is paid when they bring %s in alive. The law's own bounty comes on top. If someone else gets there first, or the fines are paid, you get the pay back." % w["name"]))
 	if pay <= 0:
 		pay = 500
-	_amount("Pay", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
+	_amount("Pay in credits", 50, 1_000_000, pay, true, func(n: int) -> void: pay = n)
 	_amount("Hours to finish", 1, 72, hours, false, func(n: int) -> void: hours = n)
-	foot_button("Post it, and set %s credits aside" % UiWords.number(pay), func() -> void:
-		ask({"type": "Post", "kind": "contract_bounty", "about": w["key"], "count": 1, "from": "", "to": "", "crates": [],
-			"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": 0, "hours": hours}),
-		state.money != null and pay > state.money)
+	_post_button({"type": "Post", "kind": "contract_bounty", "about": w["key"], "count": 1, "from": "", "to": "", "crates": [],
+		"flat": pay, "share_bp": 0, "least_share": 0, "costs": 0, "bond": 0, "hours": hours})
+
+
+## The pay is set aside at once, so without it the button is off and says why.
+func _post_button(post: Dictionary) -> void:
+	var short: bool = state.money != null and pay > state.money
+	foot_button("Post it, and set %s aside" % UiWords.credits(pay), ask.bind(post), short)
+	if short:
+		_foot.add_child(UiKit.wrapped("You do not have enough credits for that pay.", "Quiet"))
 
 
 func _amount(words: String, least: int, most: int, now: int, money: bool, put: Callable) -> void:

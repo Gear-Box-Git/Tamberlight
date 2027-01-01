@@ -123,6 +123,31 @@ func test_towns_and_outposts_can_be_chosen() -> void:
 	_done()
 
 
+## The chart names two places that are not built. Nobody is sent to them.
+func test_places_that_are_not_built_say_so() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	var asked: Array[String] = []
+	m.course_chosen.connect(func(to: String) -> void: asked.append(to))
+	state.take({"sites": SITES + [{"body": 49, "name": "Harrow refinery", "at": "harrow"}], "here": "oru", "place": "Oru", "route": "", "burn": {}, "destination": {}, "job_to": {}})
+	for id: String in ["grindstone", "patience"]:
+		m.view.select(id)
+		check(_button(m, "Set course").disabled and _says(m, "Nobody can go there yet. It comes in a later version."), id)
+		same(m.view.line_for(id)[0], "Not open yet", "on the chart")
+		m._choose()
+	same(asked, [] as Array[String], "no course")
+	m.view.select("harrow")
+	check(not _button(m, "Set course").disabled, "one that is built")
+	same(m.view.line_for("ondra")[0], "Gas giant, with 1 small station near it", "where the others are")
+	_done()
+	var a := _show(UiWristApps.new()) as UiWristApps
+	state.take({"sites": SITES, "here": "oru", "place": "Oru"})
+	a.open_app("Map")
+	var view: UiMapView = a.find_children("*", "UiMapView", true, false)[0]
+	view.select("patience")
+	check(_button(a, "Set course").disabled and _says(a, "Not open yet"), "on the slate")
+	_done()
+
+
 func test_the_course_for_the_job_from_the_jobs_page() -> void:
 	var a := _show(UiWristApps.new()) as UiWristApps
 	state.take({"job_to": VANTRY, "destination": {}})
@@ -254,6 +279,10 @@ func test_take_job_waits_and_hears_no() -> void:
 	j.take()
 	same(game.sent.size(), 2, "can ask again")
 	link._on_reply(2, "Busy")
+	check(_says(j, UiWords.JOB_ASKS["Busy"]), "with room for more jobs, it asked too often")
+	state.take({"jobs": [1, 2, 3].map(func(i: int) -> Dictionary: return {"id": i, "offer": i + 500, "title": "Job"})})
+	j.take()
+	link._on_reply(3, "Busy")
 	check(_says(j, UiWords.JOB["Busy"]), "says that three jobs are the most")
 	j.take()
 	state.take({"jobs": [{"id": 90, "offer": 11, "title": "Cold cargo to Vantry"}]})
@@ -261,7 +290,7 @@ func test_take_job_waits_and_hears_no() -> void:
 	check(_button(j, "You have this job") != null, "shows it is yours")
 	j._choose(13)
 	j.take()
-	same(game.sent.size(), 3, "a job you cannot take is never asked for")
+	same(game.sent.size(), 4, "a job you cannot take is never asked for")
 	check(_says(j, "They trust you 1 of 5"), "and says why")
 	_done()
 
@@ -491,3 +520,59 @@ func test_slate_seen_by_others() -> void:
 	check(s.viewport == null and s.apps == null, "no viewport to pay for")
 	check(s._glass.visible, "but still lit")
 	s.free()
+
+
+func test_at_large_text_the_columns_go_under_each_other() -> void:
+	UiSettings.shared().set_value("text_scale", 2.0)
+	var a := _show(UiWristApps.new()) as UiWristApps
+	a.open_app("Jobs")
+	await frames(3)
+	var title: Label = a._page.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == "First delivery")[0]
+	check(title.size.x > 300.0, "the job's name has room: %s" % title.size.x)
+	# A controller reads on past the last button, instead of leaving for the tabs.
+	var drop := _button(a, "Drop job")
+	drop.grab_focus()
+	await frames(4)
+	var list := a._page.get_child(0) as ScrollContainer
+	var before := list.scroll_vertical
+	var down := InputEventAction.new()
+	down.action = "ui_down"
+	down.pressed = true
+	tree.root.push_input(down)
+	await frames(2)
+	check(list.scroll_vertical > before and _focus() == drop, "down moves the page: %d to %d" % [before, list.scroll_vertical])
+	for name in ["Ship", "Health"]:
+		a.open_app(name)
+		await frames(3)
+		for l: Label in a._page.find_children("*", "Label", true, false):
+			check(not l.is_visible_in_tree() or l.get_global_rect().end.x <= a._page.get_global_rect().end.x + 1, "%s: %s is not cut" % [name, l.text])
+	_done()
+
+
+func test_the_tabs_say_there_are_more_and_show_the_open_one_whole() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	await frames(3)
+	check(not a._less.visible and not a._more.visible, "all fit: no arrows")
+	UiSettings.shared().set_value("text_scale", 2.0)
+	for name in ["Ship", "Jobs", "Health"]:
+		a.open_app(name)
+		await frames(5)
+		var strip := a._strip.get_global_rect()
+		var tab: Rect2 = a._tabs[name].get_global_rect()
+		check(tab.position.x >= strip.position.x - 1 and tab.end.x <= strip.end.x + 1, "%s is whole: %s in %s" % [name, tab, strip])
+		check(a._less.visible and a._more.visible, "arrows at %s" % name)
+		same(a._less.modulate.a, 1.0 if a._strip.scroll_horizontal > 1 else 0.0, "the left arrow at %s" % name)
+		check(name != "Ship" or a._strip.scroll_horizontal > 1, "scrolled to reach the far tab")
+	_done()
+
+
+func test_the_slate_names_its_money_and_where_the_shops_are() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	state.take({"money": 8450, "deals": {"open": true}})
+	a.open_app("Jobs")
+	await frames(2)
+	check(_says(a, "8,450 credits"), "money has its unit")
+	a.open_app("Money")
+	await frames(2)
+	check(_says(a, "Corrin Ring or Vantry"), "where buying works")
+	_done()

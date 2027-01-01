@@ -6,7 +6,6 @@ signal course_chosen(place: String)
 
 var apps: UiWristApps
 var start_app := "Jobs"
-var _change: UiKeyHint
 
 
 func _init() -> void:
@@ -31,18 +30,7 @@ func build() -> void:
 	apps.go.connect(func(to: String) -> void: go.emit(to))
 	frame.add_child(apps)
 	hint("wrist", "Put away")
-	var change := UiKeyHint.make("", "Change page", null, false, "Q / E")
-	hints.add_child(change)
-	if controls != null:
-		_change = change
-		controls.device_changed.connect(_follow)
-		change.ready.connect(func() -> void: _follow(controls.device))
-
-
-func _follow(d: String) -> void:
-	_change.fixed = "Q / E" if d == "keys" else "LB / RB"
-	_change.visible = d != "stick"
-	_change.refresh()
+	show_hints([["Q / E", "LB / RB", "Change page"]])
 
 
 func open_app(name: String) -> void:
