@@ -72,6 +72,9 @@ mod travel;
 /// A way out for people who are stuck.
 #[path = "bring_back.rs"]
 pub mod bring_back;
+/// Having a ship brought to where its owner is.
+#[path = "calls.rs"]
+pub mod calls;
 /// Test worlds. It needs them too.
 #[path = "testmode.rs"]
 pub mod testmode;
@@ -203,6 +206,7 @@ pub struct Game<S> {
     /// `None` in every world but one for tests.
     test: Option<testmode::TestWorld>,
     backs: bring_back::Backs,
+    calls: calls::Calls,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
 }
@@ -611,6 +615,7 @@ impl<S: Storage> Game<S> {
             tells: Vec::new(),
             test: None,
             backs: Default::default(),
+            calls: Default::default(),
             fleet: None,
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
@@ -715,6 +720,7 @@ impl<S: Storage> Game<S> {
         for (who, pose) in moves {
             self.drop_crate(who);
             self.move_person(who, pose);
+            self.say_where_ships_are(who);
         }
         let mut to = self.who_hears(&say).into_iter();
         for s in say {
@@ -1072,13 +1078,18 @@ impl<S: Storage> Game<S> {
             self.stations[i].point_out(pad, &mut state, spec);
             state.held = state.docking.is_some();
         }
-        // Still cleared, and the autopilot still knows where to put it.
+        // Still cleared, and the autopilot still knows where to put it. Doors are shut after a restart.
+        let mut comes_in = None;
         if let Some((station, pad)) = saved.as_ref().and_then(|s| s.pad).filter(|_| parked.is_none()) {
-            if let Some(st) = self.stations.iter_mut().find(|s| s.id == station) {
+            if let Some((i, st)) = self.stations.iter_mut().enumerate().find(|(_, s)| s.id == station) {
                 if st.tower.keep(item, pad, self.now) {
                     st.point_out(pad, &mut state, spec);
+                    comes_in = Some((i, pad));
                 }
             }
+        }
+        if let Some((i, pad)) = comes_in {
+            self.main_door(i, pad, true);
         }
         let was = Was { down: parked.is_some(), ..Was::default() };
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
@@ -1377,6 +1388,7 @@ impl<S: Storage> Game<S> {
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
             Action::BringBack => self.ask_back(who),
+            Action::Ships(ask) => self.ask_ships(who, ask),
             Action::Say { text, .. } if self.fleet.is_some() && text.split_whitespace().next() == Some(fleet::COMMAND) => {
                 let mut words = text.split_whitespace().skip(1);
                 let (model, fly) = (words.next().unwrap_or_default(), words.next() == Some(fleet::FLY));
@@ -2348,6 +2360,7 @@ impl<S: Storage> Game<S> {
                 }
             }
             self.help_arrivals();
+            self.step_calls();
             self.show_pads();
             self.shut_empty_hangars();
             self.tend_embers();
