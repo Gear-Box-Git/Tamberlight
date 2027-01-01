@@ -209,6 +209,10 @@ func _clothes(body: String) -> void:
 			PersonClothes.wear(rig, body, {"on": true, "worn": worn})
 			var patch: Array = _clothed(rig).filter(func(m: MeshInstance3D) -> bool: return m.get_meta(&"clothes").ends_with("_patch") and not "_lod" in m.name)
 			check(patch.size() == 1 and patch[0].get_meta(&"clothes") == ("%s_patch" % (shirt if over in ["", "gilet"] else over)), "%s: one patch on %s and %s" % [body, shirt, over])
+			# The cloth is drawn a little nearer than it is. Once that hid the patch.
+			for m in _clothed(rig):
+				var cloth: Variant = m.get_surface_override_material(0).get_shader_parameter("lift") if m.get_surface_override_material(0) is ShaderMaterial else null
+				check(cloth == null or m == patch[0] or "_patch" in String(m.get_meta(&"clothes")) or cloth < patch[0].get_surface_override_material(0).get_shader_parameter("lift"), "%s: the patch shows on %s" % [body, m.name])
 	PersonClothes.wear(rig, body, null)
 	check(_clothed(rig).is_empty() and _named(rig, "suit_pressure").visible, body + " is back in the suit")
 	rig.free()

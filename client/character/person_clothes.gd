@@ -160,10 +160,10 @@ static func _add(rig: PersonRig, bones: Node3D, body: String, id: String, model:
 static func _sewn(patch: String, index: int) -> Material:
 	var key := [patch, index]
 	if not _cloths.has(key):
-		var made := StandardMaterial3D.new()
-		made.albedo_texture = load("res://assets/character/wear/%s_%d.png" % key)
-		made.roughness = 0.85
-		made.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		var made := ShaderMaterial.new()
+		made.shader = load("res://character/patch.gdshader")
+		made.set_shader_parameter("picture", load("res://assets/character/wear/%s_%d.png" % key))
+		made.set_shader_parameter("lift", 0.008)
 		_cloths[key] = made
 	return _cloths[key]
 
