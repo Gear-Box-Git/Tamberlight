@@ -281,11 +281,11 @@ func test_wrist_everywhere() -> void:
 
 func test_deals_everywhere() -> void:
 	_setup()
-	for made: GDScript in [UiTradeScreen, UiContractScreen, UiWorksScreen, UiSwapScreen]:
+	for made: GDScript in [UiTradeScreen, UiContractScreen, UiWorksScreen, UiYardScreen, UiSwapScreen]:
 		await _sweep(made.get_global_name(), made.new, func(s: UiDealScreen, f: String) -> Array:
 			if f != "no facts":
 				s.link.names[4] = "Ari" if f == "normal" else LONG
-				s.state.take({"deals": UiDemo.deals().merged({"works": UiDemo.works(), "swap": UiDemo.swap()})})
+				s.state.take({"deals": UiDemo.deals().merged({"works": UiDemo.works(), "ships": UiDemo.ships(), "swap": UiDemo.swap()})})
 			return [["", s.first_focus]])
 
 
@@ -509,7 +509,10 @@ func test_gear_everywhere() -> void:
 				Shot.fill(s)
 			var slots := [""] if f == "no facts" else (["", "chest", "skin"] if s is SuitLockerScreen else ["", "sight"])
 			return slots.map(func(p: String) -> Array: return [p, s.open_slot.bind(p)]))
-	for gun: String in ["", "ostrell_p9"]:
-		RangeScreen.trying = {} if gun == "" else {"id": gun, "parts": [], "seed": 3}
-		await _sweep("Range " + gun, RangeScreen.new, _plain)
-	RangeScreen.trying = {}
+	await _sweep("Range", RangeScreen.new, _plain)
+	var at := FiringRange.new(null)
+	at.set_process(false)
+	tree.root.add_child(at)
+	at.lane = 2
+	await _sweep("Range lane", RangeScreen.new, _plain)
+	at.free()

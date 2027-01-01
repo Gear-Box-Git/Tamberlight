@@ -392,6 +392,21 @@ class Places(unittest.TestCase):
                 m = (np.array(c["at"]) - at) @ turn
                 if abs(m[0]) < half[0] + e[0] - 0.05 and abs(m[2]) < half[2] + e[2] - 0.05:
                     self.assertLess(m[1] + e[1], 0.01, f"{name} has something solid in it or over it: {c}")
+    def test_harrow_doorways_trip_nobody(self):
+        """The plate across a doorway is at most 15 mm above the floors beside it."""
+        from .kits.harrow import KIT
+        top = lambda piece, mat, x: max(p[np.abs(p[:, 0]) < x][:, 1].max() for p, *_ in KIT.pieces[piece].parts[mat] if p[:, 1].max() < 0.1 and (np.abs(p[:, 0]) < x).any())
+        floor = top("hw_floor_grate", "grating", 9)
+        for piece, half in (("hw_wall_door", 0.71), ("hw_wall_open", 1.51)):
+            self.assertLessEqual(top(piece, "steel_dark", half) - floor, 0.015, piece)
+
+    def test_garage_doors_rise_into_their_housing(self):
+        d = load("harrow_garage")
+        boxes = [c for c in d["colliders"] if not c["point"] and c["at"][1] - c["half"][1] > 4.9 and c["half"][0] > 7]
+        housing = max(c["at"][1] + c["half"][1] for c in boxes)
+        for q in (q for q in d["points"] if q["kind"] == "bay"):
+            leaf = next(c for c in d["colliders"] if c["point"] == q["name"])
+            self.assertLess(leaf["at"][1] + leaf["half"][1] + q["travel"][1], housing + 0.05, q["name"])
 
     def test_four_pads_with_room_for_a_tern(self):
         import re

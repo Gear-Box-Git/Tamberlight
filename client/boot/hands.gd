@@ -28,6 +28,9 @@ const DRAWER_REACH := 1.9
 const DRAWER_AIM := 0.95
 ## The same for talking to people in stories.
 const TALK_REACH := 3.0
+## Small talk and shutting a door come after whatever else is there, metres: a passer-by at a shut door is not
+## what somebody at it means, above all with a crate in their hands.
+const LATER := 2.0
 ## Longer words than this do not fit beside a key.
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
@@ -157,15 +160,20 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 			continue
 		# Measured flat, so that looking down at a crate or up at a door does not matter.
 		var up := camera.basis.y
-		var flat := to.slide(up)
 		var ahead := (-camera.basis.z).slide(up)
-		var facing := 1.0 if flat.length() < 0.4 or ahead.length() < 0.1 else flat.normalized().dot(ahead.normalized())
-		var score: float = away - facing - t.get("first", 0.0)
+		var facing := _facing(to.slide(up), ahead)
+		if t.has("door"): # the button is often a step in front, so behind whoever has walked right up to it
+			facing = maxf(facing, _facing((t["door"] - feet).slide(up), ahead))
+		var score: float = away - facing - t.get("first", 0.0) + t.get("later", 0.0)
 		if facing < FACING or score > best:
 			continue
 		best = score
 		use = t
 	return [] if use.is_empty() else [{"action": "use", "text": use["text"]}]
+
+
+static func _facing(to: Vector3, ahead: Vector3) -> float:
+	return 1.0 if to.length() < 0.4 or ahead.length() < 0.1 else to.normalized().dot(ahead.normalized())
 
 
 ## The drawer the eyes are on, or {}. Doors, seats and crates come first.
@@ -194,9 +202,14 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if words == "":
 				continue
 			var at: Array = p["at"]
-			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words}
+			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words, "later": LATER if words.begins_with("Shut") else 0.0}
+			if words in ["Open the door", "Open the gate"] and p.get("moves", false):
+				var leaf: Array = p["origin"]
+				t["door"] = place.global_transform * Vector3(leaf[0], leaf[1], leaf[2])
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
+			elif p["name"].begins_with("term_ships"):
+				t["screen"] = "yard"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
 			elif p["name"] == "term_ship":
@@ -262,7 +275,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look"), "first": STORY_FIRST, "up": m["up"]})
 		if scene != null:
 			for p: Dictionary in scene.people():
-				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
+				out.append({"at": p["at"], "reach": TALK_REACH, "later": LATER if p.has("resident") else 0.0, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me and entities.players.has(id):
@@ -288,6 +301,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "See to your ships"
 		"terminal" when p["name"].begins_with("term_call"):
 			return "Ship desk"
+		"terminal" when _trade and p["name"].begins_with("term_ships"):
+			return "Look at ships for sale"
 		"terminal" when _is_pump(p["name"]):
 			return "Fill the ship's tank, up to 200 credits"
 		"terminal" when p["name"] == "term_base":

@@ -22,15 +22,23 @@ const NOT_A_MOON := 50000.0
 const SITES := [7]
 
 ## The numbers of data/world/system.ron.
-const BODIES := {1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
+const BODIES := {0: "a place in open space", 1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
 
-## Cleared this close to the pad, you are on it and leaving, not landing.
+## Steps done on foot, and the speed of a ship that is not going anywhere.
+const ON_FOOT := ["Load", "Deliver", "Shop", "Seam", "Enter"]
+const LEAVE_SEAT := "Leave your seat, then follow the marker."
+const STANDING := 0.5
+const TASK_BEGINS := 3000 ## ms
 const LANDING_FINE := 250 ## as in data/jobs/new_player.ron, which a test compares
+## Cleared this close to the pad, you are on it and leaving, not landing.
 const ON_PAD := 300.0
 ## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
 const DOOR_SECONDS := {"Corrin Ring": 14.0}
 ## Metres from the pad after which a ship that is leaving has left.
 const LEFT := 3000.0
+## Money that comes or goes this soon after a job ends, or after we asked for something, is for that. ms
+const SAME_THING := 3000
+const SPENT_ON := {"HailTower": "Tow and repair", "BringBack": "Fetched home", "Deal": "Trade", "Make": "Workshop", "Fight": "Shop", "Social": "Company", "Story": "Story"}
 const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
 
 signal ended(reason: String)
@@ -45,7 +53,10 @@ var _knocked := {} ## crates damaged in the last second: id to what is left
 var _knocked_for := 0.0
 var _lines: Array = [] # what people in a story still have to say, one after another
 var _line_left := 0.0 # seconds until the next of them
+var _held := -1 ## the ship our damper had hold of last
 var _courses := {} ## courses asked for and not answered yet: request number to how
+var _spent_on := ["", 0] ## what we asked for last that costs money, and when, in ms
+var _job_done := ["", 0] ## the job that ended last, and when
 var _ended_jobs := {} ## jobs that were paid or given up, so their going needs no words
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
@@ -103,6 +114,8 @@ func look_up_trips() -> void:
 	if game == null or not game.has_method("trips") or Time.get_ticks_msec() < _trips_due:
 		return
 	_trips_due = Time.get_ticks_msec() + 2000
+	if game.has_method("places"):
+		state.take({"sites": game.call("places")})
 	var found: Dictionary = game.call("trips")
 	for id in found:
 		if found[id].get("blocked", false):
@@ -209,17 +222,33 @@ func translate(d: Dictionary) -> Dictionary:
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
 		out["objective"] = d["objective"].duplicate()
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
-	# A new player starts with no job, so say where the first one is. Not to someone who went elsewhere.
-	if d.get("here", "corrin") == "corrin" and d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty() \
-			and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
+	# Down at the place, what comes next is on foot, and markers on foot do not show from the seat.
+	if out.get("objective") is Dictionary and not out["objective"].is_empty() and state.context == "pilot" and d.get("jobs") is Array and not d["jobs"].is_empty() \
+			and d["jobs"][0].get("goal", "") in ON_FOOT and not d.get("job_far", false) and float(state.ship.get("speed", 1.0)) < STANDING:
+		out["objective"] = out["objective"].merged({"hint": LEAVE_SEAT}, true)
+	# With nothing on, say what the test menu asked, or where work is. A new player's board is by the door.
+	var idle: bool = d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty()
+	if not idle: # the one you had goes a moment after the task begins
+		if Time.get_ticks_msec() - int(state.task.get("since", 0)) > TASK_BEGINS:
+			state.task = {}
+	elif not state.task.is_empty():
+		out["objective"] = {"title": state.task["title"], "steps": [{"text": state.task["text"], "done": false}]}
+	elif d.get("here", "corrin") == "corrin" and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
 		out["objective"] = {"title": "Find work", "steps": [{"text": "Take a job from the job board", "done": false}],
 			"hint": "It is on the wall by the door of your flat."}
+	elif d.get("context") == "foot" and state.markers.any(func(m: Dictionary) -> bool: return m.get("idle", false)):
+		out["objective"] = {"title": "", "steps": [{"text": "Find work at the job board", "done": false}]}
 	if d.get("landing") is Dictionary:
 		out["landing"] = _landing(d["landing"])
 	if d.get("burn") is Dictionary and not d.has("route"):
-		out["route"] = UiMapView.id_of(str(d["burn"].get("to", d["wick"].get("to", "") if d.get("wick") is Dictionary else "")))
+		var to := str(d["burn"].get("to", d["wick"].get("to", "") if d.get("wick") is Dictionary else ""))
+		out["route"] = UiMapView.id_of(to)
+		if out["route"] == "" and to != "" and d.get("destination") is Dictionary:
+			out["route"] = str(d["destination"].get("at", ""))
 	if not d.get("wick") is Dictionary:
 		out["wick"] = {} # this ship has no such drive
+	if not d.get("damper") is Dictionary:
+		out["damper"] = {}
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
 	if not d.has("context") and not d.has("pose"):
 		out["context"] = "menu" # connected, but our body has not arrived yet
@@ -383,6 +412,19 @@ func set_course(place: String, how: String) -> bool:
 	return true
 
 
+## Turns the damper of the ship we fly on or off. A refusal comes back as a notice.
+func set_damper(on: bool) -> void:
+	if game != null and game.has_method("set_damper"):
+		var seq := int(game.call("set_damper", on))
+		if seq >= 0:
+			_why[seq] = UiWords.DAMPER
+
+
+## Marks a place without a course to it, for when none can be plotted yet.
+func head_for(place: String) -> bool:
+	return game != null and game.has_method("head_for") and game.call("head_for", place)
+
+
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.
 ## `why` has better words than the usual ones for some refusals: {"NotAllowed": "Land first."}.
 func request(action: Dictionary, why := {}) -> void:
@@ -391,6 +433,7 @@ func request(action: Dictionary, why := {}) -> void:
 	elif game != null and game.has_method("request"):
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
+		_note_cost(action)
 		var seq: Variant = game.call("request", action)
 		if why.is_empty() and action.get("type") == "HailTower":
 			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "corrin")]}
@@ -398,6 +441,28 @@ func request(action: Dictionary, why := {}) -> void:
 			_why[seq] = why
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
+
+
+func _note_cost(action: Dictionary) -> void:
+	var what: String = SPENT_ON.get(action.get("type"), "")
+	if str(action.get("point", "")).begins_with("term_fuel"):
+		what = "Fuel"
+	elif action.get("type") == "Say" and str(action.get("text", "")).begins_with("/tow"):
+		what = "Tow"
+	if what != "":
+		_spent_on = [what, Time.get_ticks_msec()]
+
+
+## What a payment was for, as near as we can tell, for the list of them.
+func _paid_for(amount: int) -> String:
+	var fits := func(what: Array) -> bool: return what[0] != "" and Time.get_ticks_msec() - what[1] < SAME_THING
+	if amount == -LANDING_FINE and state.context == "pilot":
+		return "Fine for landing without asking"
+	if amount >= 0 and fits.call(_job_done):
+		return _job_done[0]
+	if fits.call(_spent_on):
+		return _spent_on[0] if state.here == "" or state.place == "" else "%s, %s" % [_spent_on[0], state.place]
+	return "Payment" if amount >= 0 else "Cost"
 
 
 ## Marks for the party where we stand. False when there is nothing to mark.
@@ -487,7 +552,9 @@ func on_event(e: Variant) -> void:
 				state.take({"money": b["balance"]})
 		"Here":
 			state.take({"playing": b["players"]})
-			if int(b["about"]) != you:
+			if int(b["about"]) == you:
+				state.take({"player_name": str(b["name"])})
+			else:
 				state.notice.emit(UiWords.came(b), "")
 		"Back":
 			var news := UiWords.back(variant(b["value"]))
@@ -530,6 +597,13 @@ func on_event(e: Variant) -> void:
 			var news: Array = UiWords.SUIT.get(variant(b.get("news", b.get("value")))[0], [])
 			if not news.is_empty():
 				state.notice.emit(news[0], news[1])
+		"Wick":
+			if int(b["ship"]) == _held and UiWords.DAMPED.has(b["news"]):
+				state.notice.emit(UiWords.DAMPED[b["news"]][0], UiWords.DAMPED[b["news"]][1])
+				_held = -1
+		"Damping":
+			if b["on"] != null:
+				_held = int(b["on"]) # kept when our nose slips off her: her news is ours still
 		"EmberRead":
 			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":
@@ -539,7 +613,7 @@ func on_event(e: Variant) -> void:
 		"Paid":
 			state.take({"money": b["balance"]})
 			var log: Array = state.money_log.duplicate()
-			log.push_front({"text": "Payment" if b["amount"] >= 0 else "Cost", "amount": b["amount"], "when": state.clock})
+			log.push_front({"text": _paid_for(b["amount"]), "amount": b["amount"], "when": state.clock})
 			state.take({"money_log": log.slice(0, 50)})
 			if b["amount"] == -LANDING_FINE and state.context == "pilot":
 				state.notice.emit("250 credits taken. That is the tower's fine for landing without asking", "attention")
@@ -548,6 +622,9 @@ func on_event(e: Variant) -> void:
 		"JobChanged":
 			if b["done"]:
 				_ended_jobs[b["job"]] = true
+				for j: Dictionary in state.jobs:
+					if int(j["id"]) == int(b["job"]):
+						_job_done = [str(j.get("title", "")), Time.get_ticks_msec()]
 				state.notice.emit("Job finished", "good")
 			# A job just taken comes with nothing but its number, and a finished one opens others.
 			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):

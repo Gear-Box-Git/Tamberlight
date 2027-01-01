@@ -13,6 +13,7 @@
 
 mod crew;
 mod hired;
+mod lanterns;
 mod prize;
 mod dock;
 mod raiders;
@@ -98,6 +99,8 @@ pub enum Happened {
     Struck { by: EntityId, victim: EntityId, shield: f64, hull: f64 },
     /// A dock has finished with this ship: legs, panels and all.
     Mended { ship: EntityId },
+    /// A raider's Wick went out, or took her away.
+    Wick { ship: EntityId, what: tl_flight::wick::Event },
 }
 
 /// What a person is doing with their hands at a station.

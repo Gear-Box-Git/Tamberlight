@@ -110,6 +110,7 @@ pub fn marker(view: &View, me: EntityId, to: Pose, name: &str, tone: &str, here:
     let ((there, _), (eye, _)) = (view.draw_pose(to)?, view.draw_pose(mine)?);
     // As for places in `nav`: far points lose their digits, so mark the way there.
     let at = eye + (there - eye).normalize_or(DVec3::NEG_Z) * away.min(10_000.0);
+    let (at, away) = view.over_the_horizon(view.outside(mine, 0)?, to).unwrap_or((at, away));
     Some(json!({ "name": name, "tone": tone, "distance": away, "position": { "Vector3": [at.x, at.y, at.z] } }))
 }
 

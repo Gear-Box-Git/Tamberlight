@@ -35,7 +35,7 @@ impl<S: Storage> Game<S> {
         self.combat = Some(combat);
     }
 
-    fn ship_name(&self, s: &Ship) -> String {
+    pub(super) fn ship_name(&self, s: &Ship) -> String {
         let model = self.specs.get(&s.model).map_or(s.model.as_str(), |m| &m.name);
         self.people.get(&s.owner).map_or(model.into(), |p| format!("{}'s {model}", p.name))
     }
@@ -280,6 +280,9 @@ impl<S: Storage> Game<S> {
             w.hit(*by, self.tick);
             w.hit(*victim, self.tick);
         }
+        if let Happened::Struck { victim, .. } = &what {
+            self.damper_struck(*victim);
+        }
         match what {
             Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
                 let crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
@@ -308,6 +311,8 @@ impl<S: Storage> Game<S> {
             }
             // For the jobs that asked for them, above.
             Happened::Arrived { .. } | Happened::Stopped { .. } | Happened::ConvoyLost { .. } => {}
+            // Her own ship, and the same news as of anyone's. Without the Wick nobody has one.
+            Happened::Wick { ship, what } => self.wick_news(ship, what),
             // These do nothing unless fighting on foot is on as well.
             Happened::Hurt { who, damage, burnt } => {
                 self.fight(|f, h| f.hurt_aboard(h, who, damage, burnt));
@@ -340,7 +345,11 @@ impl<S: Storage> Game<S> {
             return;
         }
         let eyes: Vec<_> = self.people.values().map(|p| (p, self.in_system(&p.pose()))).collect();
+        // A Wick that burns and a damper that draws can be seen by anyone, as far off as any damper reaches.
+        const GLOW: f64 = 30_000.0;
+        let burning: Vec<_> = c.warming_raiders().map(|(id, ..)| id).collect();
         for (id, _, s) in c.npcs() {
+            let glows = burning.contains(&id) || self.dampers.is_drawing(id);
             let there = self.in_system(&s.pose);
             let mut to = Vec::new();
             for (p, here) in &eyes {
@@ -351,7 +360,7 @@ impl<S: Storage> Game<S> {
                     _ => None,
                 };
                 let finder = ship.unwrap_or(p.id);
-                if !to.contains(&finder) && c.spots(ship, id, far) {
+                if !to.contains(&finder) && (c.spots(ship, id, far) || glows && far < GLOW) {
                     to.push(finder);
                 }
             }

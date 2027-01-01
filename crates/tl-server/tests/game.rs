@@ -979,7 +979,7 @@ fn a_wreck_is_towed_home_with_everything_aboard() {
     events(&mut game, ANN);
     ask(&mut game, ANN, Action::HailTower { station: body::VANTRY }).unwrap();
     assert_eq!(tower(&events(&mut game, ANN)), [TowerLine::Landed]);
-    assert_eq!(game.jobs().ledger().credits(ANN), before - 150);
+    assert_eq!(game.jobs().ledger().credits(ANN), before - 150 - 180, "the tow, and the fuel it left with");
 
     // Killed the moment after, it is still there.
     let mut game = open(&disk);

@@ -12,6 +12,34 @@ use tl_sim::{cabin::ship_spec, ground_under, no_room_to_turn, plot_burn, ships_a
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
+/// How many seconds ahead the pilot is shown where the draught will blow.
+const FORESIGHT: f64 = 0.7;
+
+/// The same as `Pilot::trips` for a ship that stands somewhere with nobody at the levers.
+pub fn trips_from(world: &World, model: &str, at: Pose, tick: Tick) -> Value {
+    let Some(spec) = ship_spec(model) else { return json!({}) };
+    trips(world, &ShipState::new(at, spec), spec, tick, |_| None)
+}
+
+fn trips(world: &World, ship: &ShipState, spec: &ShipSpec, tick: Tick, crossing: impl Fn(u16) -> Option<Value>) -> Value {
+    let mut out = serde_json::Map::new();
+    for b in world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
+        // As if the tank were full, so that the map can say how much is missing.
+        let mut there = ShipState { fuel: spec.fuel_capacity, burn: None, held: false, ..ship.clone() };
+        let mut trip = match plot_burn(world, &mut there, spec, b.id, tick) {
+            Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
+            Err(_) => continue,
+            Ok(()) => there.burn.map_or(Value::Null, |b| json!({ "trip_min": b.duration / 60.0, "fuel": b.fuel(spec) / spec.fuel_capacity })),
+        };
+        if let (Some(w), Value::Object(t)) = (crossing(b.id), &mut trip) {
+            t.insert("wick".into(), w);
+        }
+        // Corrin's rim comes after the ring itself and shares its name.
+        out.entry(map_id(b.id, &b.name)).or_insert(trip);
+    }
+    Value::Object(out)
+}
+
 /// The ship, and its Wick drive if it carries one.
 #[derive(Clone)]
 struct Craft {
@@ -63,6 +91,10 @@ impl Pilot {
         self.ship
     }
 
+    pub fn spec(&self) -> &ShipSpec {
+        &self.spec
+    }
+
     pub fn state(&self) -> &ShipState {
         &self.predictor.state().ship
     }
@@ -83,6 +115,8 @@ impl Pilot {
             "rest_s": f.wick.rest,
             "dark_s": f.wick.dark,
             "warm_s": f.drive.warm,
+            // Just out, and not where it was going: no other crossing is dark for as long.
+            "short": f.wick.dark > tl_flight::wick::DARK_SECONDS,
             "trouble": now.map_or("", word),
         });
         if let Some(c) = f.wick.crossing {
@@ -102,14 +136,31 @@ impl Pilot {
                 _ => "align",
             }
             .into();
+            v["temper"] = format!("{:?}", f.drive.temper).into();
+            if let Some(l) = c.flame {
+                let pair = |p: glam::DVec2| json!([p.x, p.y]);
+                let soon = |s: f64| pair(l.push(f.drive.temper, f.damp, s));
+                v["flame"] = json!({
+                    "at": pair(l.at),
+                    "ring": f.drive.temper.throat(l.seed, l.age, f.damp),
+                    "push": soon(0.0),
+                    "next": soon(FORESIGHT),
+                    "grip": l.grip,
+                    "inside": l.in_ring(f.drive.temper, f.damp),
+                    "in_hand": l.in_hand(f.damp),
+                    "skill": l.skill(),
+                });
+            }
         }
+        v["damped"] = f.damp.map_or(Value::Null, |d| json!({ "way": [d.way.x, d.way.y], "force": d.force }));
         Some(v)
     }
 
     /// Whether the server has put the ship somewhere else altogether, as test worlds do.
     pub fn moved_away(&self, truth: &ShipState, tick: Tick) -> bool {
         const FAR: f64 = 2_000.0; // much more than a late answer explains outside a long burn
-        let here = self.state();
+        // As it was guessed for that same tick: a crossing takes the ship across the system in one.
+        let here = self.predictor.guessed(tick).map_or(self.state(), |c| &c.ship);
         if here.burn.is_some() && truth.burn.is_some() {
             return false;
         }
@@ -173,24 +224,7 @@ impl Pilot {
     /// Minutes and share of a full tank to every place a burn can reach from here, by map id. For a
     /// ship with a Wick drive, `wick` says what crossing there would take.
     pub fn trips(&self, tick: Tick) -> Value {
-        let mut out = serde_json::Map::new();
-        for b in self.world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
-            // As if the tank were full, so that the map can say how much is missing.
-            let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, held: false, ..self.state().clone() };
-            let mut trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
-                Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
-                Err(_) => continue,
-                Ok(()) => there.burn.map_or(Value::Null, |b| {
-                    json!({ "trip_min": b.duration / 60.0, "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity })
-                }),
-            };
-            if let (Some(w), Value::Object(t)) = (self.crossing(b.id, tick), &mut trip) {
-                t.insert("wick".into(), w);
-            }
-            // Corrin's rim comes after the ring itself and shares its name.
-            out.entry(map_id(b.id, &b.name)).or_insert(trip);
-        }
-        Value::Object(out)
+        trips(&self.world, self.state(), &self.spec, tick, |to| self.crossing(to, tick))
     }
 
     /// What the end of a burn is called: the port or moon closest to it.
@@ -290,6 +324,7 @@ fn word(t: wick::Trouble) -> &'static str {
         TooHeavy => "too_heavy",
         NoGlass => "no_glass",
         Resting => "resting",
+        Damped => "damped",
     }
 }
 
@@ -412,7 +447,7 @@ mod tests {
         let start = Pose { frame: FrameId::System, pos: hub + DVec3::Z * 12_000.0, rot: DQuat::IDENTITY };
         let drive = wick::fits()["tern"];
         let mut truth = ShipState::new(start, &spec);
-        let mut fitted = Fitted { drive, wick: wick::Wick::full(&drive), hold: None };
+        let mut fitted = Fitted { drive, wick: wick::Wick::full(&drive), hold: None, damp: None };
         let mut me = Pilot::new(EntityId(1), "tern", truth.clone(), Some(fitted));
         let now = me.wick(Tick(0)).unwrap();
         let trips = me.trips(Tick(0));

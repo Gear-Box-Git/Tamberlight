@@ -50,6 +50,11 @@ impl Cases {
     pub fn moved_in(&mut self, records: Vec<(String, Vec<u8>)>) {
         self.truth.extend(records.into_iter().filter_map(read));
     }
+    /// One that went to another server.
+    pub fn gone(&mut self, job: u64) {
+        self.truth.remove(&job);
+        self.held.remove(&job);
+    }
 
     /// Every tick, before anything can be scanned. Returns the crews whose notes have changed.
     pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, visitors: &HashMap<AccountId, Visitor>, into: impl Fn(&Pose, FrameId) -> Option<Pose>, now: u64, dt: f64) -> Result<Vec<AccountId>, JobError> {

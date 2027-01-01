@@ -2,6 +2,7 @@
 
 use super::*;
 use tl_core::fight::Work;
+use tl_gear::{armour::Weight, catalogue::Maker};
 use tl_law::{
     marshal::Cause as StopCause,
     prison::{Chore, BLOCKS, MOST_CARRIED_KG},
@@ -32,7 +33,9 @@ fn cell(built: &tl_sim::Built, block: u8) -> Option<Pose> {
 
 impl Fight {
     pub(super) fn every_second(&mut self, h: &mut Here) {
+        self.lost_with_ships(h.around);
         self.fill_posts(h);
+        self.tend_range(h);
         let tick = h.tick();
         self.alarm.retain(|_, until| *until > tick);
         for who in self.law.prison.release(h.now, |w| self.fighters.contains_key(&w)) {
@@ -143,6 +146,7 @@ impl Fight {
     }
 
     pub(super) fn stop(&mut self, h: &mut Here, who: AccountId, on: EntityId) -> Result<(), Refusal> {
+        let hot = self.scan == Some(on);
         let on = self.who(on)?;
         let (me, them) = (&self.fighters[&who], &self.fighters[&on]);
         if on == who || them.is_npc() || apart(h.around, &me.foot.pose(), &them.foot.pose()) > 15.0 {
@@ -151,8 +155,10 @@ impl Fight {
         let area = law::area(h.around.outside_frame(&outside(h.around, &them.foot.pose())));
         let cause = if self.law.book.is_outlaw(on) {
             Some(StopCause::Wanted)
+        } else if self.alarm.contains_key(&on) {
+            Some(StopCause::FitsReport)
         } else {
-            self.alarm.contains_key(&on).then_some(StopCause::FitsReport)
+            hot.then_some(StopCause::ScanHit)
         };
         self.law.unsaved = true;
         let by = me.id;
@@ -171,7 +177,10 @@ impl Fight {
         let alive = !f.body.is_dead();
         let area = law::area(h.around.outside_frame(&outside(h.around, &f.foot.pose())));
         if let Some(m) = &f.mind {
-            let (kind, post) = (&self.data.kinds[&m.kind], self.posts[m.post].key.clone());
+            let (kind, post) = (&self.data.kinds[&m.kind], match m.of {
+                npc::Of::Post(i) => self.posts[i].key.clone(),
+                npc::Of::Ship { n, .. } => format!("aboard.{n}"),
+            });
             if kind.side != Side::Outlaw || self.law.book.is_outlaw(who) {
                 return Err(Refusal::NotAllowed);
             }
@@ -204,6 +213,7 @@ impl Fight {
         })?;
         if alive {
             self.lock_up(h, on, made);
+            self.brought_in.push((who, on));
         }
         Ok(())
     }
@@ -250,6 +260,7 @@ impl Fight {
     /// those who are down or in prison, who could not get on with anything else.
     pub fn clean_slate(&mut self, who: AccountId, anyway: bool) {
         let Some(f) = self.fighters.get_mut(&who) else { return };
+        f.just_here = true;
         if !anyway && f.body.is_up() && self.law.prison.block(who).is_none() {
             return;
         }
@@ -259,6 +270,32 @@ impl Fight {
         self.law.unsaved = true;
         self.alarm.remove(&who);
         self.answered(who);
+    }
+
+    /// For test worlds: these guns in good order with plenty to fire and throw, a suit to match, and the
+    /// computer's people as they were at first.
+    pub fn outfit(&mut self, h: &mut Here, who: AccountId, tx: TxId, guns: &[String]) -> Result<(), Refusal> {
+        if guns.is_empty() || guns.iter().any(|g| self.cat.gun(g).is_none()) {
+            return Err(Refusal::Invalid);
+        }
+        let old = &self.fighters.get(&who).ok_or(Refusal::Gone)?.kit;
+        let mut kit = Kit { stored: old.stored.clone(), paint: old.paint, blade: old.blade.clone(), supplies: old.supplies, dressings: 5, ..Kit::default() };
+        for g in guns {
+            kit.arm(&self.cat, g, 7);
+        }
+        kit.dress(&self.cat, Maker::Ostrell, Weight::Medium, &PieceSlot::ALL);
+        kit.thrown.extend([("ostrell_frag".into(), 3), ("dray_smoke".into(), 2)]);
+        // What a player made goes to the locker in the books. The rest is put away here, but not what the
+        // last time gave them, or the locker would fill up.
+        let worn: Vec<_> = kit.worn.pieces.iter().map(|p| p.id()).collect();
+        kit.stored.extend(old.guns.iter().filter(|g| g.made.is_none() && !guns.contains(&g.spec)).cloned().map(Stored::Gun));
+        kit.stored.extend(old.worn.pieces.iter().filter(|p| p.made.is_none() && !worn.contains(&p.id())).cloned().map(Stored::Piece));
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())?;
+        self.fighters.get_mut(&who).expect("just seen").draw(&self.cat, None);
+        // Those of a post come back by themselves. Whoever holds a ship stays.
+        self.fighters.retain(|_, f| f.mind.as_ref().is_none_or(|m| matches!(m.of, npc::Of::Ship { .. })));
+        self.posts.iter_mut().for_each(|p| p.back = 0);
+        Ok(())
     }
 
     /// Time served: the transport takes them home.

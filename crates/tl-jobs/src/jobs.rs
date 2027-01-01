@@ -15,6 +15,13 @@ pub const KIND_SHARE: &str = "share";
 pub const KIND_LISTING: &str = "listing";
 pub const KIND_ORDER: &str = "order";
 pub const MAX_CREW: usize = 12;
+/// Work that begins and ends at one port is not offered again to who led it until this long after they
+/// took it, seconds. Otherwise the best short job could be done over and over. Between ports, the
+/// flight back sets the pace.
+pub const RESTS: u64 = 30 * 60;
+/// Jobs off the boards one player can lead at once. Without a limit a single flight could carry every
+/// delivery there is, for several times what honest work pays. Contracts between players do not count.
+pub const MOST_IN_HAND: usize = 3;
 
 /// What every request carries.
 ///
@@ -178,6 +185,8 @@ pub struct Jobs<S> {
     offer_fights: bool,
     /// The last day clients were topped up.
     topped_up: u64,
+    /// Unix seconds, as last heard.
+    clock: u64,
 }
 
 impl<S: Storage> Jobs<S> {
@@ -199,6 +208,7 @@ impl<S: Storage> Jobs<S> {
             offer_trials: false,
             offer_fights: false,
             topped_up: 0,
+            clock: 0,
         };
         j.ready()?;
         j.notices.clear();
@@ -350,10 +360,12 @@ impl<S: Storage> Jobs<S> {
             .jobs
             .iter()
             .filter(|(key, d)| {
-                let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
+                // Not only as its leader: one pass through the gates would count for a friend's copy as well.
+                let busy = self.jobs.values().any(|j| j.has(who) && j.def == **key);
+                let rests = !self.offer_all && p.rests.get(*key).is_some_and(|taken| self.clock.saturating_sub(*taken) < RESTS);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
                 let ready = self.offer_all || ((d.open || d.trial && self.offer_trials && (self.offer_fights || !self.content.fights.contains_key(*key))) && p.trust(&d.client) >= d.trust);
-                ready && !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
+                ready && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
             .collect()
@@ -361,9 +373,9 @@ impl<S: Storage> Jobs<S> {
 
     /// The whole jobs screen for this player, ready to send.
     pub fn screen(&self, who: AccountId) -> GameEvent {
-        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), notes: Vec::new(), key: o.def });
+        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), notes: Vec::new(), guard: None, key: o.def });
         let lost = |j: &Job| (j.lost > 0).then(|| format!("You have lost {} percent of the pay so far.", j.lost));
-        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect(), notes: lost(j).into_iter().collect() });
+        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect(), notes: lost(j).into_iter().collect(), guard: None });
         GameEvent::Jobs { offers: offers.collect(), active: active.collect(), balance: self.ledger.credits(who) }
     }
 
@@ -385,7 +397,7 @@ impl<S: Storage> Jobs<S> {
         c.entries.extend(Entry::credits(mint.clone(), Holder::wallet(who), n.credits));
         c.entries.extend(Entry::item(mint, Holder::new(who, Place::Site(n.site)), ship));
         c.items.insert(ship, Some(ItemInfo::new(ItemKind::Ship { model: n.ship })));
-        let player = Player { first_ship: ship, taken: BTreeMap::new(), done: BTreeMap::new(), trust: BTreeMap::new(), given: (0, 0) };
+        let player = Player { first_ship: ship, taken: BTreeMap::new(), done: BTreeMap::new(), trust: BTreeMap::new(), given: (0, 0), rests: BTreeMap::new() };
         c.players.insert(who, Some(player));
         self.save(TxId(derive_id("new_player", &[who.0])), c)?;
         Ok(ship)
@@ -489,9 +501,13 @@ impl<S: Storage> Jobs<S> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
+        self.clock = ctx.now;
         let Some(Offer { id, def: key }) = self.offers(leader).into_iter().find(|o| o.id == offer) else {
             return Err(Refusal::Gone.into());
         };
+        if !self.offer_all && self.jobs.values().filter(|j| j.leader == leader && j.contract.is_none()).count() >= MOST_IN_HAND {
+            return Err(Refusal::Busy.into());
+        }
         self.take(ctx, leader, id, key, leader_weight, party)
     }
 
@@ -500,7 +516,9 @@ impl<S: Storage> Jobs<S> {
         if self.jobs.contains_key(&id) {
             return Err(Refusal::Gone.into());
         }
-        let crew = self.crew(leader, leader_weight, party)?;
+        // Whoever is on a copy of their own earns there, and what they do counts once.
+        let party: Vec<_> = party.iter().filter(|m| !self.jobs.values().any(|j| j.def == key && j.has(m.who))).copied().collect();
+        let crew = self.crew(leader, leader_weight, &party)?;
         let d = self.content.jobs[&key].clone();
         if d.paid_by_mint && !party.is_empty() {
             // Otherwise throwaway accounts could pass their one-off pay to a main account.
@@ -629,6 +647,7 @@ impl<S: Storage> Jobs<S> {
     /// Ends contracts that ran out of time. Call every few seconds.
     pub fn update(&mut self, now: u64) -> Result<(), JobError> {
         self.ready()?;
+        self.clock = now;
         let over: Vec<Job> = self.jobs.values().filter(|j| j.expires.is_some_and(|e| now >= e)).cloned().collect();
         for job in over {
             let mut c = Change::default();
@@ -742,8 +761,15 @@ impl<S: Storage> Jobs<S> {
         if let Some(terms) = job.contract.clone() {
             self.close_contract(&job, &terms, how, now, c);
         } else {
-            if let Some(p) = self.player_in(c, job.leader).filter(|_| done) {
-                *p.done.entry(job.def.clone()).or_default() += 1;
+            let local = self.content.jobs.get(&job.def).is_some_and(|d| self.content.at_one_port(d));
+            if let Some(p) = self.player_in(c, job.leader) {
+                if done {
+                    *p.done.entry(job.def.clone()).or_default() += 1;
+                }
+                // Also if it was given up once most of it was paid. Nobody has to wait after earning nothing.
+                if local && (done || earned > 0) {
+                    p.rests.insert(job.def.clone(), job.accepted);
+                }
             }
             self.remember(&job, how, now, c);
         }
@@ -982,7 +1008,8 @@ impl<S: Storage> Jobs<S> {
 
     /// Someone on a job did something, `n` times or units of it (see [`Verb`]). `target` is a tag from
     /// the job's setup, a site, a good or a person. Give the `job` if the thing belongs to one;
-    /// otherwise it counts for every job this person is on. The last deed needed pays the crew.
+    /// otherwise it counts for the job this person took first of those that ask for it, and for no other.
+    /// The last deed needed pays the crew.
     ///
     /// Report a mishap once for each thing or event, not by weight. In a contract, do not report one that
     /// the poster or the person being looked after brought about, such as flying away from their escort.
@@ -991,7 +1018,8 @@ impl<S: Storage> Jobs<S> {
             return Ok(Outcome::AlreadyApplied);
         }
         let mut c = Change::with(ctx.records);
-        let on: Vec<Job> = self.jobs_of(who).filter(|j| job.is_none_or(|id| id == j.id)).cloned().collect();
+        let mut on: Vec<Job> = self.jobs_of(who).filter(|j| job.is_none_or(|id| id == j.id)).cloned().collect();
+        on.sort_by_key(|j| j.accepted);
         for mut job in on {
             let steps = self.steps(&job);
             let before = job.stage;
@@ -1012,12 +1040,13 @@ impl<S: Storage> Jobs<S> {
                 }
                 if m.ends {
                     self.give_up(job, Closed::Failed, ctx.now, &mut c);
-                    continue;
+                    break;
                 }
             }
             if step.is_some() || hurt.is_some() {
                 let news = job.stage != before;
                 self.go_on(job, news, ctx.now, &mut c);
+                break;
             }
         }
         self.save(ctx.tx, c)

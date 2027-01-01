@@ -3,7 +3,7 @@ use crate::{
     guns,
     parts::*,
     rng,
-    spec::{Role, SystemsSpec},
+    spec::SystemsSpec,
     state::*,
 };
 
@@ -73,6 +73,12 @@ pub(crate) fn report(before: Status, s: &Systems, spec: &SystemsSpec, events: &m
     }
 }
 
+/// How near the hottest part is to blowing its fuses: 0 at room temperature, 1 where they start to go.
+pub fn heat_share(s: &Systems) -> f64 {
+    let hottest = s.parts.iter().map(|p| p.temp).fold(AMBIENT, f64::max);
+    ((hottest - AMBIENT) / (FUSE_TEMP - AMBIENT)).min(1.0)
+}
+
 /// How well heat leaves the bays, where 1 holds them at their normal temperature.
 pub fn cooling(s: &Systems, spec: &SystemsSpec, out: &Outside) -> f64 {
     let used = s.blocks.iter().map(|&b| b as f64).sum::<f64>().min(s.supply(spec));
@@ -129,12 +135,12 @@ fn shields(s: &mut Systems, spec: &SystemsSpec, dt: f64) {
         return;
     }
     let effect = s.effect(spec, Consumer::Shield);
-    let n = s.shield.sides.len() as f64;
-    // Feeding one side is steady work: it stops when nobody is at the engineer's station.
-    let fed = s.shield.focus.filter(|_| s.manned(spec, Role::Engineer) || !spec.has_role(Role::Engineer));
-    let top = spec.shield.strength * effect.min(1.0);
+    let shares: Vec<f64> = (0..s.shield.sides.len()).map(|i| s.shield_share(spec, i)).collect();
+    // Less power charges slower, but a whole generator always fills up. Only damage and dead fuses hold
+    // it lower.
+    let top = spec.shield.strength * s.shield_ceiling();
     for (i, (side, down)) in s.shield.sides.iter_mut().zip(&mut s.shield.down).enumerate() {
-        let part = fed.map_or(1.0 / n, |f| if f == i { 1.0 } else { 0.0 });
+        let part = shares[i];
         if effect <= 0.0 {
             *side = (*side - spec.shield.strength * 0.25 * dt).max(0.0);
         } else if *down > 0.0 {

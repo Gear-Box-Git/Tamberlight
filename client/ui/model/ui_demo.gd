@@ -65,6 +65,20 @@ static func wick(warmed := 0.0, trouble := "") -> Dictionary:
 		"distance": 9.2e7, "cost": 28.0, "warmed": warmed, "off_line": 0.2 if warmed > 0.2 else 14.0, "state": "warming" if warmed > 0.0 else "align"}
 
 
+## The same with the flame to tend, `at` right and up in the glass. `grip` under 1 has a damper on the ship.
+static func flame(at := Vector2(0.15, 0.1), temper := "Steady", grip := 1.0) -> Dictionary:
+	return wick(0.45).merged({"temper": temper, "damped": {"way": [0.8, 0.6], "force": 0.7} if grip < 1.0 else null,
+		"damped_by": [{"id": 9, "far": 14200.0}] if grip < 1.0 else [],
+		"flame": {"at": [at.x, at.y], "ring": 0.34 if grip < 1.0 else 0.4, "push": [0.1, 0.2], "next": [0.25, 0.1], "grip": grip,
+			"inside": at.length() <= 0.34, "in_hand": true, "skill": 0.6}}, true)
+
+
+## A damper: another ship lighting a Wick `off` degrees from our nose, or held by it with `grip` left to her.
+static func damper(off := 34.0, grip := -1.0) -> Dictionary:
+	return {"on": grip >= 0.0, "range": 24000.0, "holds": 9 if grip >= 0.0 else null, "far": 14200.0 if grip >= 0.0 else null, "grip": grip if grip >= 0.0 else null,
+		"prey": {"id": 9, "far": 14200.0, "off": off, "warmed": 0.3, "reaches": off < 20.0}}
+
+
 ## In the shape that crates/tl-client/src/deals.rs makes. Prices are the opening ones.
 static func deals() -> Dictionary:
 	var shelf := func(good: String, name: String, stock: int, here: int, there: Variant) -> Dictionary:
@@ -90,11 +104,26 @@ static func deals() -> Dictionary:
 				{"id": 7, "name": "gun.ostrell_p9", "condition": 1.0, "price": 1400, "seller": "Juno", "mine": false, "good": "gun.ostrell_p9", "gear": gear.call("701", "gun.ostrell_p9", 940, "Juno", ["sight_window"])}],
 			"gear": [gear.call("702", "armour.dray.medium.chest", 720, "Ari", [])],
 			"orders": [{"id": 6, "good": "tea_and_coffee_tonne", "name": "Tea and coffee, one tonne", "price": 75, "left": 3, "buyer": "Juno", "mine": false, "ends": 0}]},
-		"contracts": {"sites": [{"key": "vantry.pad", "name": "Vantry landing pads"}], "open": [
+		"contracts": {"wanted": [{"key": "00ab", "name": "Rook", "bounty": 1500}], "sites": [{"key": "vantry.pad", "name": "Vantry landing pads"}], "open": [
 			{"id": 9, "kind": "contract_haul", "count": 4, "title": "Haul crates", "summary": "Carry someone's crates from one place to another.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
 				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 900, "share": 0.0, "bond": 150, "hours": 24, "goods": [{"name": "Cold medicine, one tonne", "count": 4}]},
 			{"id": 10, "kind": "contract_guard", "count": 30, "title": "Bodyguard", "summary": "Keep someone alive for an agreed time.", "about": "", "poster": "Ari", "mine": false, "ends": 0,
-				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 600, "share": 0.0, "bond": 0, "hours": 2, "goods": []}]}}
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 600, "share": 0.0, "bond": 0, "hours": 2, "goods": []},
+			{"id": 11, "kind": "contract_escort", "count": 1, "title": "Escort", "summary": "Stay with someone until they arrive safely.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 450, "share": 0.0, "bond": 0, "hours": 2, "goods": []},
+			{"id": 12, "kind": "contract_gunner", "count": 20, "title": "Gunner", "summary": "Man a turret on someone's ship.", "about": "", "poster": "Ari", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 400, "share": 0.0, "bond": 0, "hours": 2, "goods": []},
+			{"id": 13, "kind": "contract_bounty", "count": 1, "title": "Bring in an outlaw", "summary": "Bring in someone who is already wanted.", "about": "Rook", "poster": "Juno", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 800, "share": 0.0, "bond": 0, "hours": 24, "goods": []}]}}
+
+
+static func ships() -> Dictionary:
+	var ship := func(model: String, name: String, maker: String, about: String, more: Dictionary) -> Dictionary:
+		return {"model": model, "name": name, "maker": maker, "about": about, "length": 14.0, "pull": 2.4, "crates": 2, "seats": 2}.merged(more, true)
+	return {"for_sale": [ship.call("stray", "Stray", "Patchwork Union", "A small tug with one bunk. Cheap to run, and slow to turn a profit on cargo.", {"price": 24000, "crates": 1}),
+			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"price": 46000})],
+		"mine": [ship.call("tern", "Tern", "Dray & Sons", "", {"ship": "301", "in_store": false, "back": null, "crates": 24, "seats": 9, "pull": 2.6, "length": 40.0}),
+			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"ship": "302", "in_store": true, "back": 27600})]}
 
 
 ## A tl_core ShipNews "Yours" at Corrin, with one ship for each thing that can be said of one.

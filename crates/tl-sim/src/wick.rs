@@ -9,7 +9,8 @@ use std::sync::OnceLock;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{
     burn::Obstacle,
-    wick::{arrival, well, Crossing, Event, Hold, PlotError, Trouble, Wick, WickSpec},
+    flame::{Flame, Pull},
+    wick::{arrival, well, Crossing, Event, Hold, PlotError, Trouble, Wick, WickSpec, DARK_SECONDS},
     ShipSpec, ShipState,
 };
 use tl_world::{body, data::Kind, Environment, World};
@@ -26,6 +27,16 @@ pub struct Fitted {
     pub wick: Wick,
     /// Fights, nets and tethers, which only the server knows about.
     pub hold: Option<Hold>,
+    /// What dampers on the ship do to the flame, which only the server knows as well.
+    #[serde(default)]
+    pub damp: Option<Pull>,
+}
+
+impl Fitted {
+    /// How many of the ship's lights are out, 0..=1.
+    pub fn dimmed(&self) -> f32 {
+        self.wick.crossing.map_or((self.wick.dark / DARK_SECONDS).min(1.0), |c| c.warmed) as f32
+    }
 }
 
 /// What a crossing would take, for the map.
@@ -110,10 +121,10 @@ pub fn trouble(world: &World, ship: &ShipState, spec: &ShipSpec, fitted: &Fitted
 /// [`step_ship`](crate::step_ship) for a ship that carries a Wick.
 pub fn step_fitted(ship: &mut ShipState, fitted: &mut Fitted, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) -> Option<Event> {
     let hold = hold(world, ship, fitted, tick);
-    let Fitted { drive, wick, .. } = fitted;
+    let Fitted { drive, wick, damp, .. } = fitted;
     let mut event = None;
     ship::step_with(ship, input, spec, world, doors, tick, |ship, env| {
-        event = tl_flight::wick::step(wick, ship, input, hold, env, spec, drive, TICK_DT);
+        event = tl_flight::wick::step(wick, ship, input, hold, *damp, env, spec, drive, TICK_DT);
         // A plotted crossing means something only in the system's frame, like a burn.
         wick.crossing.is_some()
     });
@@ -124,15 +135,34 @@ pub fn step_fitted(ship: &mut ShipState, fitted: &mut Fitted, input: &PilotInput
 pub fn wicks_agree(a: &Fitted, b: &Fitted) -> bool {
     a.drive == b.drive
         && a.hold == b.hold
+        && same_pull(a.damp, b.damp)
         && same_course(a.wick.crossing, b.wick.crossing)
         && (a.wick.glass - b.wick.glass).abs() < 0.01
         && (a.wick.rest - b.wick.rest).abs() < 0.1
         && (a.wick.dark - b.wick.dark).abs() < 0.1
 }
 
+fn same_pull(a: Option<Pull>, b: Option<Pull>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.way.distance(b.way) < 0.03 && (a.force - b.force).abs() < 0.02,
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
+fn same_flame(a: Option<Flame>, b: Option<Flame>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.at.distance(b.at) < 0.02 && (a.grip - b.grip).abs() < 0.02,
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
+/// Less than one tick of the minute. A guess that is a tick ahead would cross, be told that the ship has
+/// not, and cross again: the whole sky would flicker.
+const SAME_WARMTH: f64 = 0.0002;
+
 fn same_course(a: Option<Crossing>, b: Option<Crossing>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => a.to.distance(b.to) < 1.0 && (a.warmed - b.warmed).abs() < 0.01,
+        (Some(a), Some(b)) => a.to.distance(b.to) < 1.0 && (a.warmed - b.warmed).abs() < SAME_WARMTH && same_flame(a.flame, b.flame),
         (None, None) => true,
         _ => false,
     }
@@ -149,7 +179,7 @@ mod tests {
         let hub = world.body_pose(body::CORRIN, Tick(0));
         let s = ShipState::new(Pose { frame: FrameId::System, pos: hub.pos + DVec3::Z * off, rot: DQuat::IDENTITY }, &ShipSpec::tern());
         let drive = fits()["tern"];
-        (s, Fitted { drive, wick: Wick::full(&drive), hold: None })
+        (s, Fitted { drive, wick: Wick::full(&drive), hold: None, damp: None })
     }
 
     fn go() -> PilotInput {

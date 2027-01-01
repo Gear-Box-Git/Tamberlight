@@ -143,7 +143,9 @@ func _crossing(w: Dictionary) -> void:
 	for i in 12:
 		var lit := warmed * 12.0 <= i
 		draw_circle(Vector2(56 + i * 48, 150), 13, UiStyle.TEXT if lit else FAINT, lit, -1.0 if lit else 2.0, true)
-	if w.get("glass") != null and float(w.get("glass_max", 0.0)) > 0.0:
+	if w.get("flame") is Dictionary and UiWords.wick_trouble(w) == "":
+		UiFlameGauge.paint(self, Vector2(320, 318), 118.0, w, UiFlameGauge.pair(w["flame"]["at"]))
+	elif w.get("glass") != null and float(w.get("glass_max", 0.0)) > 0.0:
 		_text("Lampglass", Vector2(24, 250), 28, UiStyle.SECONDARY)
 		_right(UiWords.glass(w["glass"]), Vector2(616, 250), 28)
 		_bar(Vector2(24, 268), 592, float(w["glass"]) / float(w["glass_max"]), UiStyle.best())
@@ -162,7 +164,7 @@ func _load() -> void:
 	var cargo: Dictionary = state.ship.get("cargo", {})
 	if cargo.is_empty():
 		_head("Load")
-		_mid("Not known", Vector2(320, 250), 32, UiStyle.SECONDARY)
+		_mid("Standby", Vector2(320, 250), 32, UiStyle.SECONDARY)
 		return
 	var n := int(cargo.get("crates", 0))
 	var room := int(cargo.get("room", 0))
@@ -191,10 +193,12 @@ func _load() -> void:
 
 func _systems() -> void:
 	var p: Dictionary = state.ship.get("power", {})
-	_head("Systems", "Power %d of %d" % [int(p["used"]), int(p["total"])] if p.has("used") and p.has("total") else "")
+	var hull: Variant = _num("hull")
+	_head("Systems", "Power %d of %d" % [int(p["used"]), int(p["total"])] if p.has("used") and p.has("total") else ("Hull %s" % UiWords.percent(hull) if hull != null else ""),
+		UiStyle.SECONDARY if hull == null or hull > 0.75 else _health_colour(hull))
 	var parts: Array = state.ship.get("parts", [])
 	if parts.is_empty():
-		_mid("Not known", Vector2(320, 250), 32, UiStyle.SECONDARY)
+		_mid("Standby", Vector2(320, 250), 32, UiStyle.SECONDARY)
 		return
 	var step := minf(50.0, 400.0 / parts.size())
 	for i in parts.size():

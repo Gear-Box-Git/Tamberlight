@@ -9,7 +9,7 @@ use tl_sim::ground_under;
 const LEAVE_SPEED: f64 = 1.0;
 const LEAVE_HEIGHT: f64 = 8.0;
 /// What a whole tank costs. Whoever has no money still gets `TRIP_FUEL`.
-const TANK: f64 = 200.0;
+pub(super) const TANK: f64 = 200.0;
 /// Lower than this a ship is about to land, metres.
 const LANDING: f64 = 12.0;
 /// A pump reaches this far, metres.

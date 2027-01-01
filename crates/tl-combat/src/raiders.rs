@@ -1,7 +1,7 @@
 //! Ships run by the computer. They fly the same flight model with the same controls, sit in the same
 //! seats and mend by the same rules as players. Never aboard a player's ship.
 
-use crate::{after_flight, before_flight, hired::Trip, man, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Tell, To};
+use crate::{after_flight, before_flight, hired::Trip, lanterns::{Drawn, Kit, Lanterns}, man, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Tell, To};
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
@@ -43,6 +43,7 @@ pub struct RaiderData {
     gangs: Vec<Gang>,
     pub lairs: Vec<Lair>,
     ambush: Ambush,
+    pub(crate) drawn: Drawn,
     lines: BTreeMap<Moment, Vec<String>>,
 }
 
@@ -95,6 +96,8 @@ enum Moment {
     Friend,
     Run,
     Stopped,
+    /// Starts to damp somebody's Wick.
+    Damp,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -136,7 +139,7 @@ impl RaiderData {
                 return Err(format!("{name}: {} seats and {} names", spec.seats.len(), k.names.len()));
             }
         }
-        if [Moment::Found, Moment::Hurt, Moment::Friend, Moment::Run, Moment::Stopped].iter().any(|m| d.lines.get(m).is_none_or(Vec::is_empty)) {
+        if [Moment::Found, Moment::Hurt, Moment::Friend, Moment::Run, Moment::Stopped, Moment::Damp].iter().any(|m| d.lines.get(m).is_none_or(Vec::is_empty)) {
             return Err("every moment needs a line".into());
         }
         if !d.gangs.iter().any(|g| g.from <= 1) || d.gangs.iter().any(|g| g.kinds.iter().any(|k| !d.kinds.contains_key(k))) {
@@ -185,6 +188,8 @@ pub struct Npc {
     /// Seconds with nobody to fight.
     idle: f64,
     pub(crate) grudge: Option<EntityId>,
+    /// Her Wick and her damper, if she has them.
+    pub(crate) kit: Kit,
 }
 
 impl Npc {
@@ -194,6 +199,13 @@ impl Npc {
     pub fn running(&self) -> bool {
         self.leaving && !self.beaten
     }
+    /// How well she tends a flame, 0..=1: about as well as she shoots.
+    pub(crate) fn tending(&self) -> f64 {
+        (0.65 - self.kind.hand * 8.0).clamp(0.1, 1.0)
+    }
+    pub(crate) fn give_up(&mut self) {
+        (self.leaving, self.cowed) = (true, true);
+    }
     /// Seconds between bursts.
     pub(crate) fn rest(&self) -> f64 {
         self.kind.rest
@@ -201,7 +213,8 @@ impl Npc {
 }
 
 pub struct Raiders {
-    data: RaiderData,
+    pub(crate) data: RaiderData,
+    pub(crate) lanterns: Lanterns,
     /// Tick at which each lair fills up again.
     asleep: Vec<Tick>,
     /// Seconds each ship has been loitering.
@@ -214,7 +227,7 @@ pub struct Raiders {
 
 impl Raiders {
     pub fn new(data: RaiderData) -> Self {
-        Self { asleep: vec![Tick(0); data.lairs.len()], data, loitering: BTreeMap::new(), form: BTreeMap::new() }
+        Self { asleep: vec![Tick(0); data.lairs.len()], data, lanterns: Lanterns::default(), loitering: BTreeMap::new(), form: BTreeMap::new() }
     }
 }
 
@@ -251,6 +264,7 @@ impl Combat {
             }
             self.wake_lairs(world, next_id);
             self.plan_ambush(world, next_id);
+            self.draw_raiders(world, next_id);
         }
         for id in ids {
             match self.ships.get(&id).map(|h| h.raider() || h.guard()) {
@@ -300,6 +314,8 @@ impl Combat {
         let close = best.and_then(|t| self.ships.get(&t)).is_some_and(|o| far(o) < 5_000.0);
         let stopped = self.ships.values().any(|o| !o.raider() && o.status() == Status::Disabled && o.hurt_by.contains_key(&id) && far(o) < 8_000.0);
         let port = held(world, &me.pose, self.tick);
+        let damps = self.holds_off(h);
+        let now = self.tick;
         let h = self.ships.get_mut(&id).expect("just read");
         if h.target != best {
             (h.target, h.lock, h.tube_lock) = (best, 0.0, 0.0);
@@ -319,6 +335,7 @@ impl Combat {
             _ if npc.cowed => Some(Moment::Run),
             _ if stopped => Some(Moment::Stopped),
             _ if npc.leaving => None,
+            _ if damps => Some(Moment::Damp),
             _ if npc.lost > 0 => Some(Moment::Friend),
             _ if h.sys.hull < h.spec.hull * 0.75 => Some(Moment::Hurt),
             _ if close => Some(Moment::Found),
@@ -330,7 +347,12 @@ impl Combat {
             npc.said.push(m);
             npc.breath = BREATH;
         }
-        let done = if npc.beaten { npc.out_for > WRECK && nearest > 3_000.0 } else { npc.leaving && nearest > 15_000.0 };
+        if npc.running() && npc.cowed && npc.think_of_crossing(h.quiet, nearest) {
+            h.sys.use_preset(&h.spec, Preset::Work); // the long drive wants its share of the power
+        }
+        let crossing = npc.running() && npc.cowed && npc.kit.busy(now);
+        let away = crossing && (npc.kit.lighting() || npc.kit.crossed());
+        let done = if npc.beaten { npc.out_for > WRECK && nearest > 3_000.0 } else { npc.leaving && nearest > 15_000.0 && !crossing };
         let (ran, by) = (npc.running() && npc.cowed, culprits(h));
         if turned {
             self.out.push((To::Seers(id), Tell::Runs { ship: id }));
@@ -340,7 +362,7 @@ impl Combat {
             let text = lines[(self.dice.next() % lines.len() as u64) as usize].clone();
             self.out.push((To::Seers(id), Tell::Says { ship: id, text }));
         }
-        if done || (nearest > LOST && !waiting) {
+        if done || (nearest > LOST && !waiting && !away) {
             let h = self.ships.remove(&id).expect("just read");
             let npc = h.npc.expect("a raider");
             if !npc.beaten {
@@ -388,6 +410,7 @@ impl Combat {
         };
         let goal = h.target.and_then(seen);
         let hazards = h.npc.as_ref().map(|n| tl_sim::round_about(world, doors, &n.state, &n.flight, self.tick)).unwrap_or_default();
+        let damps = self.holds_off(h);
         let h = self.ships.get_mut(&id).expect("just read");
         let range = reach(h);
         let flown = h.sys.manned(&h.spec, Role::Pilot);
@@ -398,6 +421,11 @@ impl Combat {
         npc.weave += TICK_DT;
         let input = match goal {
             _ if !flown => idle,
+            Some((them, _)) if damps && npc.kit.stand_off(them.pose.pos - s.pose.pos).is_some() => {
+                let gap = them.pose.pos - s.pose.pos;
+                let way = npc.kit.stand_off(gap).unwrap_or_default();
+                PilotInput { panels_open: true, ..steer(s, &npc.flight, gap, way, them.vel.linear, 2.0, assists, way * 2_000.0, &hazards) }
+            }
             Some((them, length)) => {
                 let gap = them.pose.pos - s.pose.pos;
                 let ahead = gap.normalize_or(DVec3::NEG_Z);
@@ -429,16 +457,34 @@ impl Combat {
                 PilotInput { panels_open: true, ..steer(s, &npc.flight, nose, want, them.vel.linear, hurry, assists, if away { want * 2_000.0 } else { gap }, &hazards) }
             }
             // Nobody about: away along the nose.
-            None if npc.leaving => PilotInput { throttle: 0.6, ..idle },
+            None if npc.leaving && !npc.kit.crossed() => PilotInput { throttle: 0.6, ..idle },
             None => idle,
         };
+        let input = if flown { npc.cross(world, self.tick, id).unwrap_or(input) } else { input };
+        let s = &mut npc.state;
         before_flight(&h.sys, &h.spec, s);
         // Raiders refuel where nobody looks.
         s.fuel = s.fuel.max(npc.flight.fuel_capacity * 0.3);
-        tl_sim::step_ship(s, &input, &npc.flight, world, doors, self.tick);
+        let event = match &mut npc.kit.drive {
+            Some(f) => {
+                f.hold = tl_flight::wick::fight_hold(Some(h.quiet));
+                let event = tl_sim::wick::step_fitted(s, f, &input, &npc.flight, world, doors, self.tick);
+                s.visible.dimmed = f.dimmed();
+                h.track.dark = f.wick.dark;
+                event
+            }
+            None => {
+                tl_sim::step_ship(s, &input, &npc.flight, world, doors, self.tick);
+                None
+            }
+        };
         after_flight(&mut h.sys, &h.spec, s);
         let port = held(world, &s.pose, self.tick);
         h.track.push(self.tick, s, port);
+        if let Some(what) = event {
+            npc.after_wick(&what, self.tick);
+            self.happened.push(Happened::Wick { ship: id, what });
+        }
     }
 
     /// What each of a raider's gunners does this tick.
@@ -475,14 +521,14 @@ impl Combat {
         }
     }
 
-    fn crowd(&self, world: &World, at: &Pose, within: f64) -> usize {
+    pub(crate) fn crowd(&self, world: &World, at: &Pose, within: f64) -> usize {
         let near = |h: &&Hull| h.npc.is_none() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < within);
         self.ships.values().filter(near).map(|h| h.sys.people.len()).sum()
     }
 
     /// Near the raiders or the freighter of a job, wrecks aside. A job's fight is made to suit whoever
     /// takes it, so nobody else joins in.
-    fn spoken_for(&self, world: &World, at: &Pose) -> bool {
+    pub(crate) fn spoken_for(&self, world: &World, at: &Pose) -> bool {
         let hired = |h: &Hull| h.npc.as_ref().is_some_and(|n| n.tag.is_some() && !n.beaten);
         self.ships.values().any(|h| hired(h) && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < JOB))
     }
@@ -520,14 +566,18 @@ impl Combat {
         }
     }
 
+    /// Away from every moon and station, where raiders dare to come.
+    pub(crate) fn in_the_open(&self, world: &World, pose: &Pose) -> bool {
+        pose.frame == FrameId::System && world.nearest_body(pose.pos, self.tick).is_none()
+    }
+
     fn plan_ambush(&mut self, world: &World, next_id: &mut impl FnMut() -> EntityId) {
         let Ambush { after, every, from } = self.raiders.data.ambush.clone();
         let out_there: Vec<_> = self.prey().filter(|(_, h)| !h.sys.people.is_empty()).filter_map(|(id, h)| Some((*id, *h.track.now()?))).collect();
         self.raiders.loitering.retain(|id, _| out_there.iter().any(|(o, _)| o == id));
         for (id, p) in out_there {
             // Only in open space, and one gang at a time.
-            let sys = world.change_frame(&p.pose, &p.vel, FrameId::System, self.tick).map(|(s, _)| s.pos);
-            let open = p.pose.frame == FrameId::System && sys.is_some_and(|s| world.nearest_body(s, self.tick).is_none());
+            let open = self.in_the_open(world, &p.pose);
             let busy = self.ships.values().any(|h| h.raider() && h.track.now().is_some_and(|n| apart(world, &p.pose, &n.pose, self.tick) < LOST));
             let busy = busy || self.spoken_for(world, &p.pose);
             let waited = self.raiders.loitering.entry(id).or_default();
@@ -546,7 +596,7 @@ impl Combat {
         }
     }
 
-    fn fit_gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
+    pub(crate) fn fit_gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
         // Whoever keeps winning gets more of a fight, and whoever keeps losing less of one.
         let near = |(id, h): &(&EntityId, &Hull)| h.npc.is_none() && self.raiders.form.contains_key(id) && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
         let form = self.ships.iter().filter(near).map(|(id, _)| self.raiders.form[id]).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).unwrap_or(START);
@@ -588,6 +638,7 @@ impl Combat {
         let id = next_id();
         let mut h = Hull::new(name, &k.model, spec, sys);
         h.track.push(self.tick, &state, held(world, at, self.tick));
+        let kit = Kit::of(&k.model);
         h.npc = Some(Box::new(Npc {
             state,
             crew,
@@ -610,6 +661,7 @@ impl Combat {
             cowed: false,
             idle: 0.0,
             grudge: None,
+            kit,
         }));
         self.ships.insert(id, h);
         Some(id)
