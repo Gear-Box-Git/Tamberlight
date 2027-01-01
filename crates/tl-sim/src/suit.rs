@@ -46,6 +46,7 @@ enum Pressure {
     Good,
     Thin,
     None,
+    Foul,
 }
 
 impl Default for Suit {
@@ -55,10 +56,12 @@ impl Default for Suit {
 }
 
 impl Suit {
-    /// One tick with this pressure round the wearer, Pa.
-    pub fn step(&mut self, pressure: f64, puffing: bool) -> Option<SuitNews> {
+    /// One tick with this pressure round the wearer, Pa. `foul` is air that presses well enough but
+    /// cannot be breathed, such as smoke.
+    pub fn step(&mut self, pressure: f64, foul: bool, puffing: bool) -> Option<SuitNews> {
         let dt = TICK_DT as f32;
         self.outside = match pressure {
+            p if p >= GOOD && foul => Pressure::Foul,
             p if p >= GOOD => Pressure::Good,
             p if p >= THIN => Pressure::Thin,
             _ => Pressure::None,
@@ -111,6 +114,7 @@ impl Suit {
             Pressure::Good => Outside::Safe,
             Pressure::Thin => Outside::Thin,
             Pressure::None => Outside::None,
+            Pressure::Foul => Outside::Bad,
         };
         own
     }
