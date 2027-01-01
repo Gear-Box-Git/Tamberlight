@@ -27,6 +27,8 @@ const HEAT_FROM := 700.0
 const HEAT_FULL := 1500.0
 const HEATED := ["tile", "tilegrey"]
 const BLINKING := &"nav"
+## More soft light for ships whose rooms are black carbon or dark leather, which swallow it: as many times as much.
+const SOFTER := {"relay": 3.0, "arc_44": 2.6, "meridian": 1.5, "fry": 1.7, "linnet": 1.7, "mastiff": 1.4}
 const ROOM_SOFT := 0.4                          # soft light of a room, which its probe gives
 const DARK_SOFT := 0.1                          # how much of that, is left once its lamps are out. _light_reflections sees to the reflections
 const COCKPIT_SOFT := 0.5                        # soft light of a cockpit, which has few lamps so that one can see out
@@ -817,13 +819,17 @@ func _place_probes() -> void:
 		for r in data.rooms:
 			_probes.append(_probe("Probe_" + String(r.name), AABB(r.min, r.max - r.min)))
 			if data.room_at(data.seat("pilot").get("pos", Vector3.INF)) == r.name:
-				_probes[-1].ambient_color_energy = COCKPIT_SOFT
+				_probes[-1].ambient_color_energy = COCKPIT_SOFT * _softer()
 			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
 		for p in _probes:
 			p.set_meta(&"soft", p.ambient_color_energy)
 		_soften()
 		_looks = 0                                # each is drawn once, so with every room there
 		_draw_rooms(PackedByteArray())
+
+
+func _softer() -> float:
+	return SOFTER.get(data.name, 1.0)
 
 
 ## Where a probe looks from: under the lamp nearest the middle. The middle itself is often inside a cupboard or a floor,
@@ -851,8 +857,8 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 	p.box_projection = true
 	p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	p.ambient_color = Color(1.0, 0.96, 0.9)
-	p.ambient_color_energy = ROOM_SOFT
-	p.set_meta(&"soft", ROOM_SOFT)
+	p.ambient_color_energy = ROOM_SOFT * _softer()
+	p.set_meta(&"soft", p.ambient_color_energy)
 	p.cull_mask = INSIDE_LAYER if _still >= STILL else STAND_IN_LAYER
 	p.reflection_mask = INSIDE_LAYER
 	p.max_distance = 20.0
@@ -1113,6 +1119,12 @@ func _build_engines() -> void:
 	_engine_levels.resize(MAX_ENGINES)
 
 
+## Lamps of the cabin and its alarm are inside even where no room is written down, as in a lift shaft or high under a vaulted roof.
+## Only those over the buttons of outer doors are on the hull.
+func _lamp_is_inside(lamp: Dictionary) -> bool:
+	return data.room_at(lamp.pos, 0.3) != "" or (lamp.group in ["cabin", "alarm"] and not String(lamp.name).ends_with("_button"))
+
+
 func _build_lamps() -> void:
 	_plan = ShipRooms.new(data)
 	_ends = Vector2(0.0, -0.01)
@@ -1123,7 +1135,7 @@ func _build_lamps() -> void:
 	_lamp_levels.resize(MAX_LAMPS)
 	for i in data.lamps.size():
 		var d := data.lamps[i]
-		var inside := data.room_at(d.pos, 0.3) != ""
+		var inside := _lamp_is_inside(d)
 		var l: Light3D
 		if d.fires is Vector3:
 			var s := SpotLight3D.new()
@@ -1149,7 +1161,12 @@ func _build_lamps() -> void:
 		l.distance_fade_shadow = l.distance_fade_begin * 0.5
 		add_child(l)
 		_lamps.append(l)
-		_lamp_room.append(_plan.room_of(d.pos) if inside else -1)
+		var room := -1
+		if inside and data.room_at(d.pos) == "":  # in a roof higher than the room is written down: it lights the room below
+			room = _plan.room_of(d.pos - Vector3(0.0, 0.5, 0.0))
+		if inside and room < 0:
+			room = _plan.room_of(d.pos)
+		_lamp_room.append(room)
 		_lights_on[StringName(d.group)] = (inside and d.group != ALARM) or _lights_on.get(StringName(d.group), false)
 	# alarm lamps are seldom on, so they neither give nor need any
 	var homes := _lamp_room.duplicate()

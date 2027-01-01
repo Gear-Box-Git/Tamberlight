@@ -105,6 +105,7 @@ func _ready() -> void:
 	add_child(Levers.new(ui, tools, guns))
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
+	hands.more.append(fight.outside_work)
 	add_child(marks)
 	add_child(trail)
 	animals = AnimalsRoot.new(ui)
@@ -147,6 +148,7 @@ func _ready() -> void:
 		Game.connect_to(join, "Pilot")
 	elif smoke or walkabout or capture != "" or fleet != "":
 		Game.start_seated = not at_home
+		Game.start_at_home = at_home
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()
@@ -202,6 +204,7 @@ class Levers:
 				var input := guns.foot(ui.controls.foot_input(dt), dt)
 				# The trigger is the gun's while one is out.
 				input.merge(held, not guns.on or guns.gun().is_empty() and not guns.is_down())
+				guns.watch.low = input["crouch"]
 				Game.set_foot(input)
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
@@ -237,7 +240,7 @@ func _process(dt: float) -> void:
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
 		part.callv("set_view", place)
-	caves.light_way(camera.global_basis, me["context"] == "foot")
+	caves.light_way(camera.global_basis, me["context"] == "foot", guns.watch.hides())
 
 
 func _look_from(me: Dictionary, dt: float) -> void:

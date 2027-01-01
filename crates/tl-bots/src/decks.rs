@@ -40,10 +40,16 @@ pub enum Leg {
 
 impl Decks {
     pub fn new(cabin: &Cabin, ground: f64) -> Self {
+        Self::on_grid(cabin, ground, 0.0)
+    }
+
+    /// The same with the grid moved over by part of a cell. A crack between two floors that nobody
+    /// would notice can swallow a whole row of one grid, and not of the other.
+    pub fn on_grid(cabin: &Cabin, ground: f64, over: f64) -> Self {
         let open = cabin.all_open();
         let ends = cabin.entries.iter().map(|e| e.pos).chain(cabin.rooms.iter().flat_map(|r| [r.min, r.max]));
         let (low, high) = ends.fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(a, b), p| (a.min(p), b.max(p)));
-        let (low, high) = (low - 3.0, high + 3.0);
+        let (low, high) = (low - 3.0 + over, high + 3.0);
         let wide = (((high.x - low.x) / CELL) as i32 + 1, ((high.z - low.z) / CELL) as i32 + 1);
         let mut solid = vec![vec![(ground as f32 - 1.0, ground as f32)]; (wide.0 * wide.1) as usize];
         for b in cabin.solid(&open) {

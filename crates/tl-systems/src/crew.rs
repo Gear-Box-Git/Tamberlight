@@ -82,6 +82,26 @@ impl Job {
         }
     }
 
+    /// The part it is done at. `None` is anywhere in the room.
+    pub fn part(self) -> Option<PartKind> {
+        match self {
+            Job::SwapFuse(k) | Job::PatchPart(k) => Some(k),
+            Job::RaiseShields => Some(PartKind::Shield),
+            Job::StopReactor => Some(PartKind::Reactor),
+            Job::LoadTube(_) | Job::Extinguish | Job::SealBreach | Job::BraceHull => None,
+        }
+    }
+
+    /// Whether somebody whose feet are at `feet`, ship axes, can lay hands on it. Which room is for
+    /// [`Job::room`]. At a working seat the fuse shelf is at hand. `slack` is how much further counts.
+    pub fn in_reach(self, spec: &SystemsSpec, feet: DVec3, seated: bool, slack: f64) -> bool {
+        (seated && matches!(self, Job::SwapFuse(_)))
+            || self.part().is_none_or(|k| {
+                let bay = spec.bay(k);
+                (bay.at - feet).with_y(0.0).length() <= bay.reach + slack
+            })
+    }
+
     fn possible(self, s: &Systems, spec: &SystemsSpec, room: usize) -> Result<(), No> {
         let need = |ok: bool, no: No| if ok { Ok(()) } else { Err(no) };
         match self {
@@ -422,7 +442,7 @@ pub fn fix_first(s: &Systems, spec: &SystemsSpec, from: usize) -> Vec<Fix> {
     }
     for (i, r) in s.rooms.iter().enumerate() {
         add(Job::Extinguish, i, 50.0 + 40.0 * r.fire);
-        add(Job::SealBreach, i, 20.0 + 15.0 * (1.0 - r.air));
+        add(Job::SealBreach, i, 20.0 + 7.0 * (1.0 - r.air));
     }
     add(Job::RaiseShields, spec.bay(PartKind::Shield).room, 60.0);
     for (t, tube) in spec.tubes.iter().enumerate() {
@@ -433,6 +453,19 @@ pub fn fix_first(s: &Systems, spec: &SystemsSpec, from: usize) -> Vec<Fix> {
         .filter_map(|(job, room, urgency)| Some(Fix { job, room, urgency, distance: spec.walk(from, room)? }))
         .collect();
     out.sort_by(|a, b| b.urgency.total_cmp(&a.urgency));
+    out
+}
+
+/// What the one button of somebody in a room does, first choice at the top: whatever is killing the
+/// people here comes before what is wrong with the ship.
+pub fn fix_here(s: &Systems, spec: &SystemsSpec, room: usize) -> Vec<Fix> {
+    let mut out: Vec<Fix> = fix_first(s, spec, room).into_iter().filter(|f| f.room == room).collect();
+    out.sort_by_key(|f| match f.job {
+        Job::StopReactor => 0,
+        Job::Extinguish => 1,
+        Job::SealBreach => 2,
+        _ => 3,
+    });
     out
 }
 

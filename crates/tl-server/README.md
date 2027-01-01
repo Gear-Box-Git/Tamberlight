@@ -18,7 +18,7 @@ Keep the `data` folder beside the program. It prints `LISTENING port=28250 ident
 | `--players N` | Most players at once | 4 |
 | `--shards N` | Copies of the star system to run, each for `--players` players, see [SCALE.md](SCALE.md) | 1 |
 | `--history-days N` | Days that every trade is kept in detail. Older ones become daily totals for each player, so that the save stays small. 0 keeps everything | 30 |
-| `--start WHERE` | Where new players begin: `flat`, beside the hangar, `seat`, the pilot's, or `vantry:EAST,SOUTH`, metres from the middle of that town, for trying things there | `flat` |
+| `--start WHERE` | Where new players begin: `hall`, Corrin's arrivals hall, where they choose a first job and its ship. All others give them a Tern at once: `flat`, beside the hangar, `seat`, the pilot's, or `vantry:EAST,SOUTH`, metres from the middle of that town, for trying things there | `hall` |
 | `--preview NAME` | Switch on an unfinished feature, see [FEATURES.md](FEATURES.md) | none |
 | `--data FOLDER` | The game's data folder | beside the program |
 | `--with-parent` | Stop when standard input closes | off |
@@ -54,7 +54,7 @@ This builds `build/tamberlight-server-<system>.zip` with the program, its data, 
 
 ## What works so far
 
-Players start at the controls of their own Tern in its hangar at Corrin, or in the flat beside it with `--start flat`. They see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. They can walk through the ship, the hangar and the town, use doors, lifts and seats, and carry crates. Whoever leaves comes back where they were, also after a restart.
+Players start in Corrin's arrivals hall and choose a first job, which comes with a small ship. They see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. They can walk through the ship, the hangar and the town, use doors, lifts and seats, and carry crates. Whoever leaves comes back where they were, also after a restart.
 
 They can also climb ladders, and go outside in space through the airlock and back.
 

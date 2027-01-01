@@ -1326,6 +1326,106 @@ func play_law() -> void:
 	say(boot.guns.prison.is_empty(), "let out at %s, record %s" % [ui.state.here, ui.state.fight.get("record")])
 
 
+## From the foot of the lift through the old workings to the loose vent, bent low. Warders may catch it, as they
+## do with players, and then it begins again.
+func play_escape() -> void:
+	const OVER := [[49, 9], [42, 24], [36, 39.6], [33, 41], [28.5, 42.6], [24.6, 44.2], [20, 47], [10, 52.5], [-2, 50.5], [-14, 48], [-20, 50], [-27, 49.6], [-34, 44], [-47, 38]]
+	const WAYS := {
+		"boarded": [[[-48.4, 31], [-47, 24], [-54, 22.7], [-61, 24], [-71, 24], [-76.8, 22]],
+			[[-82, 19], [-88, 15], [-94, 11.4], [-96, 7.6], [-96, 0], [-92, -11], [-85, -20], [-82, -23], [-79.5, -25.5], [-76, -29], [-66.4, -36.8]]],
+		"rusted": [[[-61, 38], [-60, 45], [-61, 52], [-66, 53.6], [-70, 53.4], [-75, 52.6], [-77, 54.6]],
+			[[-81, 58], [-87, 62], [-94, 66.5], [-94.2, 70.5], [-93.3, 73.8], [-92, 77.2], [-82, 84], [-71, 89]]],
+		"netting": [[[-61, 38], [-60, 45], [-61, 52], [-60.4, 54.4]],
+			[[-59, 60], [-55, 66], [-49.5, 69], [-46, 72.6], [-37, 74], [-29, 81], [-27, 92]]]}
+	for go in 12:
+		if not ok:
+			return
+		heard.clear()
+		await start("Breaking out of the mine")
+		if not ui.controls.get("_crouch"):
+			await press("foot_down")
+		await until(func() -> bool: return heard.any(func(t: String) -> bool: return "loose vent" in t), 10)
+		var told: Array = heard.filter(func(t: String) -> bool: return "loose vent" in t)
+		if not say(not told.is_empty(), "a test world names the vent"):
+			return
+		var which: String = WAYS.keys().filter(func(w: String) -> bool: return w in told[0])[0]
+		note("try %d, %s, lamps %s" % [go + 1, which, boot.guns.watch._lit])
+		ui.controls.set("_crouch", false)  # quicker as far as anybody may go
+		if not await _sneak(OVER.slice(0, 9)):
+			continue
+		await press("foot_down")
+		if not await _sneak(OVER.slice(9) + WAYS[which][0]):
+			continue
+		await use("Open the door", 2.0)
+		if not await _sneak(WAYS[which][1]):
+			continue
+		await use("Work the vent loose", 1.0)
+		await until(func() -> bool: return boot.guns.prison.is_empty(), 20)
+		say(boot.guns.prison.is_empty(), "out, at %s" % ui.state.here)
+		return
+	say(false, "never got past the warders")
+
+
+## Whether a warder is on the next stretch or comes this way. Whoever creeps then keeps still at the wall until they have passed.
+func _watched(here: Vector3, to: Vector3) -> bool:
+	var mine := place("hale_prison").global_transform.affine_inverse()
+	for id: int in boot.entities.people:
+		var who: Node3D = boot.entities.people[id]
+		if not str(ui.link.names.get(id, "")).begins_with("Warder ") or not is_instance_valid(who):
+			continue
+		var at_ := (mine * who.global_position) * Vector3(1, 0, 1)
+		var flat := here * Vector3(1, 0, 1)
+		var away := flat.distance_to(at_)
+		var looks := (mine.basis * -who.global_basis.z).dot((flat - at_).normalized())
+		if away < 12.0 and looks > 0.5 or away < 20.0 and Geometry3D.get_closest_point_to_segment(at_, flat, to).distance_to(at_) < 6.0:
+			return true
+	return false
+
+
+## Walks the mine from spot to spot. False once a warder has brought us back.
+func _sneak(spots: Array) -> bool:
+	for to: Array in spots:
+		key("foot_forward", true)
+		var left := 60.0  # bent low it is slow going
+		var was := Vector3.INF
+		var still := 0
+		var hid := false
+		while true:
+			if heard.any(func(t: String) -> bool: return "caught you" in t):
+				key("foot_forward", false)
+				note("caught on the way to %s, bent low: %s" % [to, ui.controls.get("_crouch")])
+				return false
+			var here := at(place("hale_prison"))
+			var way := Vector3(to[0], 0, to[1]) - here * Vector3(1, 0, 1)
+			if way.length() < 0.4:
+				break
+			if left <= 0.0:
+				key("foot_forward", false)
+				return say(false, "stuck on the way to %s, at %s" % [to, here])
+			face(way, place("hale_prison"))
+			var hold: bool = ui.controls.get("_crouch") and _watched(here, Vector3(to[0], 0, to[1]))
+			key("foot_forward", not hold)
+			if hold and not hid:  # out of the middle of the lane, to the wall
+				key("foot_left", true)
+				await wait(1.5)
+				key("foot_left", false)
+			hid = hold
+			await wait(0.05)
+			if hold:
+				continue
+			left -= 0.05
+			# Round whatever is in the way.
+			still = still + 1 if here.distance_to(was) < 0.01 else 0
+			was = here
+			if still == 20:
+				key("foot_left", true)
+				await wait(0.6)
+				key("foot_left", false)
+				still = 0
+		key("foot_forward", false)
+	return true
+
+
 # --- flying ---
 
 func out_of_the_hangar() -> void:

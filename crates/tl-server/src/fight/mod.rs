@@ -21,6 +21,7 @@ mod stuck;
 mod tactics;
 mod tally;
 mod trade;
+mod warder;
 
 use beds::Supplies;
 use cameras::Camera;
@@ -222,6 +223,8 @@ pub struct Fight {
     used: BTreeMap<ItemId, Stored>,
     unsure: Vec<made::Unsure>,
     law: Law,
+    /// The warders' rounds in the mine.
+    beat: warder::Beat,
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
     /// Whom the scanner of the marshal who asks now has caught with goods that are not theirs to have.
@@ -335,6 +338,7 @@ impl Fight {
             used,
             unsure: Vec::new(),
             law,
+            beat: warder::Beat::default(),
             alarm: BTreeMap::new(),
             scan: None,
             brought_in: Vec::new(),
