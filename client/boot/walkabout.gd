@@ -83,7 +83,7 @@ func _go(...spots: Array) -> bool:
 
 ## Looks around for something that offers this, then presses the key for it. `door` is the one meant, where two are in reach.
 func _use(words: String, wait := 1.5, door := "") -> bool:
-	var offered := func() -> bool: return boot.hands.use.get("text", "") == words and door in str(boot.hands.use.get("action", ""))
+	var offered := func() -> bool: return boot.hands.use.get("text", "") == words and (door == "" or door in str(boot.hands.use.get("action", "")))
 	for turn in 48:
 		if offered.call():
 			# On a slow computer that can still be from where they looked before, and the key would be for nothing or for another door.
