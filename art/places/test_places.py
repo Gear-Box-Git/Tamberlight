@@ -15,12 +15,12 @@ from .kit.mesh import Mesh
 from .kit.place import OUT, Kit, Place
 from .vantry import bays
 
-PLACES = ["corrin_hangar", "corrin_hall", "vantry", "vantry_hall"] + ["reefwright_" + n for n in (
+PLACES = ["corrin_hangar", "corrin_hall", "vantry", "vantry_hall", "pit_small", "pit_medium"] + ["reefwright_" + n for n in (
     "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
 
-LOOKED_OVER = ["corrin_hangar", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
+LOOKED_OVER = ["corrin_hangar", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through", "pit_small", "pit_medium"] + ["ostrell_" + n for n in (
     "canyon_fort", "cold_battery", "dust_clinic", "high_watch", "ice_shelter", "motor_pool", "picket")]  # places gone over up close; add yours when faults.py finds nothing in it
-CLOSED = ["corrin_hangar", "corrin_hall"]  # of those, the ones held to having no open pipes too. The rest still have 2 to 11 each
+CLOSED = ["corrin_hangar", "corrin_hall", "pit_small", "pit_medium"]  # of those, the ones held to having no open pipes too. The rest still have 2 to 11 each
 
 
 def read(file):
