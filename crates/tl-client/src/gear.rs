@@ -200,10 +200,10 @@ fn bench(id: &str, parts: Vec<String>, seed: u64, quality: i64, fit: &str, take_
     let (Ok(before), Ok(after)) = (was.stats(&CAT), now.stats(&CAT)) else { return json!({}) };
     let slots = spec.slots.iter().map(|s| json!({ "slot": word(s), "part": part_in(&CAT, &now.parts, *s) }));
     json!({
+        "feed": format!("{:?}", spec.feed), "ammo": format!("{:?}", spec.ammo), "reload": after.reload,
         "name": spec.name, "maker": spec.maker.name(), "kind": word(&spec.kind), "price": spec.price, "gap": 60.0 / spec.rpm.max(1.0),
         "energy": word(&spec.ammo.energy()), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
         "slots": slots.collect::<Vec<_>>(), "stops_at": after.stops_at(), "length_mm": after.length_mm, "capacity": after.capacity,
-        "feed": format!("{:?}", spec.feed), "ammo": format!("{:?}", spec.ammo), "reload": after.reload,
     })
 }
 
