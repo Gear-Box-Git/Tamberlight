@@ -67,8 +67,8 @@ impl Sim {
         self.combat.before_flight(TERN, &mut self.ship);
         step_ship(&mut self.ship, &self.levers, &self.spec, &self.world, &AllDoors::default(), self.tick);
         self.combat.after_flight(TERN, &mut self.ship);
-        let mut now = vec![ShipNow { id: TERN, model: &self.model, name: "Ann's Tern", state: &self.ship, docked: self.docked, dark: 0.0, open: Some(&|_, _| true) }];
-        now.extend(self.others.iter().map(|(id, state)| ShipNow { id: *id, model: "tern", name: "Another Tern", state, docked: false, dark: 0.0, open: None }));
+        let mut now = vec![ShipNow { id: TERN, model: &self.model, name: "Ann's Tern", state: &self.ship, docked: self.docked, dark: 0.0, open: Some(&|_, _| true), air: None }];
+        now.extend(self.others.iter().map(|(id, state)| ShipNow { id: *id, model: "tern", name: "Another Tern", state, docked: false, dark: 0.0, open: None, air: None }));
         let people: Vec<_> = self.people.iter().map(|(who, at, seat)| Aboard { who: *who, ship: TERN, at: *at, seat: *seat, able: true }).collect();
         let next = &mut self.next;
         self.combat.step(&self.world, &AllDoors::default(), self.tick, &now, &people, &mut || { *next += 1; EntityId(*next) });
@@ -228,6 +228,34 @@ fn guns_stay_locked_near_a_port() {
     }
     assert!(!s.told.iter().any(|(_, t)| matches!(t, Tell::Fired(_))));
     assert!(s.told.iter().any(|(_, t)| matches!(t, Tell::Report(r) if r.held)));
+}
+
+/// A part was once mended from anywhere in its room.
+#[test]
+fn a_part_is_mended_beside_it_and_walking_away_stops_the_work() {
+    let mut s = Sim::new("tern", 7);
+    let spec = tl_systems::SystemsSpec::tern();
+    let bay = spec.bay(PartKind::Cooler).at;
+    let room = &spec.rooms[spec.bay(PartKind::Cooler).room];
+    let far = bay.with_z(if bay.z > room.at.z { room.at.z - room.half.z + 0.2 } else { room.at.z + room.half.z - 0.2 });
+    let job = Ask::Order(Order::Start(Job::PatchPart(PartKind::Cooler)));
+    s.people.push((BOB, far, None));
+    s.secs(0.2);
+    s.sys().part_mut(PartKind::Cooler).health = 0.1;
+    assert_eq!(s.combat.ask(TERN, BOB, job), Err(Refusal::TooFar));
+    assert_eq!(s.combat.ask(TERN, BOB, Ask::FixHere), Err(Refusal::TooFar));
+    s.people.last_mut().unwrap().1 = bay;
+    s.step();
+    s.combat.ask(TERN, BOB, job).unwrap();
+    s.secs(5.0);
+    s.people.last_mut().unwrap().1 = far;
+    s.step();
+    assert!(s.sys().person(BOB).unwrap().task().is_none(), "walked away");
+    s.people.last_mut().unwrap().1 = bay;
+    s.step();
+    s.combat.ask(TERN, BOB, Ask::FixHere).unwrap();
+    s.secs(10.5);
+    assert!(s.sys().part(PartKind::Cooler).patched);
 }
 
 #[test]
@@ -1241,4 +1269,21 @@ fn a_beaten_raider_stays_down_long_enough_to_be_boarded() {
         println!("{kind}: up again after {least} s at the soonest");
         assert!(least > 150.0, "{kind}: {least}");
     }
+}
+
+#[test]
+fn sys_009_a_lost_plate_shows_until_a_dock_puts_one_on() {
+    let mut s = Sim::new("tern", 7);
+    s.secs(1.1);
+    s.told.clear();
+    s.sys().plates[3] = 0.0;
+    s.secs(1.1);
+    let bare = |s: &Sim| s.told.iter().rev().find_map(|(_, t)| match t { Tell::Look { ship, look } if *ship == TERN => Some(look.bare), _ => None });
+    assert_eq!(bare(&s), Some(0b1000));
+    s.docked = true;
+    s.step();
+    let Ok(Some(bill)) = s.combat.ask(TERN, ANN, Ask::Repair) else { panic!("no bill") };
+    s.combat.paid(bill);
+    s.secs(120.0);
+    assert_eq!(bare(&s), Some(0));
 }

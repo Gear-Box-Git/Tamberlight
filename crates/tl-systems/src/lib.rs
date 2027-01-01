@@ -16,6 +16,7 @@ pub mod damage;
 pub mod dock;
 pub mod guns;
 pub mod missiles;
+pub mod hull;
 pub mod parts;
 mod rng;
 pub mod spec;
@@ -24,6 +25,7 @@ mod step;
 
 pub use state::{ShieldNow, ShieldOut};
 pub use crew::{order, Job, No, Order, Person};
+pub use hull::HullJob;
 pub use damage::{hit, Damage, Hit, HitResult};
 pub use parts::{Consumer, Grade, Maker, Part, PartKind};
 pub use spec::{Preset, Role, SystemsSpec};

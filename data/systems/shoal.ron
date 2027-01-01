@@ -3,6 +3,7 @@
 (
     name: "Shoal",
     half: (62.5, 9.0, 70.0),
+    flaps: Some(((35.55, 1.8, 42.88), (16.24, 2.21, 9.46))), // the right one: middle and half size
     hull: 2850.0,
     structure: 2280.0,
     // Columns: guns, shield, engines, long drive, air, cooling.

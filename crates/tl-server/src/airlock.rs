@@ -31,7 +31,7 @@ pub(super) fn missing(s: &Ship) -> Vec<(String, f64)> {
 
 impl<S: Storage> Game<S> {
     /// How much air there is outside a ship. On a port, the station's own.
-    fn air_beyond(&self, s: &Ship) -> f64 {
+    pub(super) fn air_beyond(&self, s: &Ship) -> f64 {
         if s.port().is_some() { 1.0 } else { air_outside(&self.world, &s.state.pose, self.tick) }
     }
 

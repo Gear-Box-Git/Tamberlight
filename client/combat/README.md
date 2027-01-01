@@ -7,7 +7,8 @@ On in every game. `--preview combat` is still accepted and changes nothing.
 | `combat_root.gd` | Rounds, hits, missiles, turrets, wrecks, sounds, the turret's camera, and the fighting buttons. `boot.gd` adds one |
 | `combat_hud.gd` | Marks over ships, the lead ring, off-screen pointers, guns, shields and hull |
 | `systems_screen.gd` | The cutaway, power blocks, damaged parts, dock repair and the tow |
-| `scars.gd` | Scorch marks on a ship's outside. The server says where, so everybody sees the same ones |
+| `scars.gd` | Scorch marks and bare metal where plates are gone, on a ship's outside. The server says where, so everybody sees the same ones |
+| `wounds.gd` | Inside the ship you are in: torn holes, the patches over them, patched parts, and burnt ones that spark |
 | `clamps.gd` | Two ships held together: the arms, the work light between the doors, and the sparks, glare and sound of a cut |
 | `fires.gd` | Flames on the decks of the ship you are in |
 | `sparks.gd`, `shaders/` | Everything small and brief, and smoke, in three draw calls. `edge.gdshader` is the faint outline the glass puts on ships the scanner has found |
@@ -17,6 +18,12 @@ The rules are in `crates/tl-combat`. `crates/tl-client/src/combat.rs` turns the 
 Any working seat but the pilot's can take a free turret (`C`), change to the next and let go. A gunner without a turret of their own gets one on sitting down. The scanner marks ships (`3`) and throws decoys (`2`). A loader fires torpedoes (`1`) and loads the next (`G`); in a ship with no loader's seat the pilot's missile button fires them and somebody walks over to load.
 
 A pilot aims with the nose and the gun leans to the lead ring when it is close. A gunner aims with the mouse. Marks must be the same at every graphics level.
+
+## Mending
+
+Every job is done beside the thing that needs it, and walking away stops it. `repairs` in the combat state lists them, `boot/hands.gd` offers those in reach, and the HUD marks each one. An engineer can also order rooms vented from the systems screen, which shuts that room's doors first. Jammed flaps and lost tiles are mended from outside in a suit, with `outside_work`; the server's half is `crates/tl-server/src/hull_work.rs`.
+
+`cargo test -p tl-bots --test fleet sys_001` walks to every part and room of every ship and mends it; `FLEET="tern stoat"` does only those.
 
 ## Boarding
 
@@ -38,6 +45,5 @@ godot --path client -- --join=127.0.0.1:28400
 ## Known gaps
 
 - Your own shots appear after a round trip to the server. They are judged by what you saw, so aim is fair, but at 150 ms it can be felt.
-- Patches and lost plates do not show on the ship's model.
 - Beaten freighters cannot be boarded, prizes have no cargo to take, and neither prizes nor wrecks outlast a restart of the server.
 - Harm to people aboard and police answers are passed on by `tl-combat` and wait for the injury and law work.

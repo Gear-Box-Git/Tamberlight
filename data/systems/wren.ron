@@ -3,6 +3,7 @@
 (
     name: "Wren",
     half: (5.0, 1.95, 7.0),
+    flaps: Some(((2.82, -1.01, 5.0), (0.92, 0.09, 0.45))), // the right one: middle and half size
     hull: 270.0,
     structure: 220.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -24,11 +25,11 @@
     doors: [(0, 1)],
     passages: [(1, 2)],
     bays: [
-        (part: Reactor, room: 0, at: (0.0, -0.08, 3.18), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
-        (part: Cooler, room: 0, at: (0.8, -0.18, 3.55), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
-        (part: Shield, room: 0, at: (-0.8, -0.18, 3.55), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
+        (part: Reactor, room: 0, at: (0.0, -0.08, 2.94), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
+        (part: Cooler, room: 0, at: (0.93, -0.18, 3.44), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
+        (part: Shield, room: 0, at: (-0.93, -0.18, 3.44), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
         (part: LongDrive, room: 0, at: (0.0, -0.24, 3.47), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
-        (part: AirPlant, room: 0, at: (0.8, -0.18, 2.88), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
+        (part: AirPlant, room: 0, at: (0.86, -0.18, 2.68), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
         (part: Scanner, room: 2, at: (0.0, -0.12, -3.38), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
         (part: Engines, room: 0, at: (0.0, -0.24, 3.79), size: 1, fitted: (maker: Dray, grade: C, size: 1)),
         (part: Tanks, room: 0, at: (-0.8, -0.24, 3.71), size: 1, fitted: (maker: Dray, grade: C, size: 1)),

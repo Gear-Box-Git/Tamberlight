@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{ship::PilotInput, EntityId, FrameId, Tick, TICK_DT, TICK_HZ};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::AllDoors;
-use tl_systems::{bots::Crew, guns, spec::Mount, Damage, Event, Hit, Outside, Status, Systems, SystemsSpec};
+use tl_systems::{bots::Crew, guns, spec::Mount, Damage, Event, Hit, HullJob, Outside, Status, Systems, SystemsSpec};
 use tl_world::World;
 
 /// Two ships further apart than this cannot meet within a tick, metres.
@@ -50,6 +50,25 @@ const BREATHABLE: f64 = 1.2;
 /// Whether the way between two rooms, by name, stands open.
 pub type IsOpen<'a> = &'a dyn Fn(&str, &str) -> bool;
 
+/// The air aboard, which people breathe, as the server's doors left it.
+#[derive(Clone, Copy)]
+pub struct AirNow<'a> {
+    /// In a room, by name, 0 to 1.
+    pub room: &'a dyn Fn(&str) -> f64,
+    /// Outside the hull, the same way. Hangars in space have some.
+    pub beyond: f64,
+}
+
+/// What the insides have made of a room's air.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoomAir<'a> {
+    pub room: &'a str,
+    pub air: f64,
+    pub smoke: f64,
+    /// Open to the outside by a hole or a vent.
+    pub leaks: bool,
+}
+
 /// A player's ship, as the server has it this tick.
 pub struct ShipNow<'a> {
     pub id: EntityId,
@@ -62,6 +81,8 @@ pub struct ShipNow<'a> {
     pub dark: f64,
     /// Which pairs of rooms have an open door between them. `None` if the server does not know.
     pub open: Option<IsOpen<'a>>,
+    /// `None` if the server does not keep any: the insides then work it out alone.
+    pub air: Option<AirNow<'a>>,
 }
 
 /// Somebody inside a player's ship.
@@ -119,6 +140,8 @@ struct Hull {
     hands: BTreeMap<EntityId, Hands>,
     /// Stations taken standing up: who, and where the panel is.
     standing: BTreeMap<EntityId, (usize, DVec3)>,
+    /// Where everybody aboard is, ship axes.
+    feet: BTreeMap<EntityId, DVec3>,
     track: Track,
     target: Option<EntityId>,
     /// 1 is locked. Below 0 the next missile is still being readied.
@@ -133,6 +156,8 @@ struct Hull {
     /// Damage taken from each ship, for the bounty.
     hurt_by: BTreeMap<EntityId, f64>,
     docked: bool,
+    /// Air outside the hull, where the server says.
+    beyond: Option<f64>,
     /// Seconds of dock work left, once paid for.
     mending: Option<f64>,
     npc: Option<Box<raiders::Npc>>,
@@ -157,6 +182,7 @@ impl Hull {
             spec,
             hands: BTreeMap::new(),
             standing: BTreeMap::new(),
+            feet: BTreeMap::new(),
             track: Track::default(),
             target: None,
             lock: 0.0,
@@ -166,6 +192,7 @@ impl Hull {
             quiet: FRESH,
             hurt_by: BTreeMap::new(),
             docked: false,
+            beyond: None,
             mending: None,
             npc: None,
             prize: false,
@@ -173,11 +200,13 @@ impl Hull {
             down: false,
             worth: 1.0,
             marks: Vec::new(),
-            shown: Look { hull: 100, marks: Vec::new() },
+            shown: Look { hull: 100, marks: Vec::new(), bare: 0, mend: 0 },
         }
     }
     fn look(&self) -> Look {
-        Look { hull: (self.sys.hull / self.spec.hull * 100.0).clamp(0.0, 100.0).ceil() as u8, marks: self.marks.clone() }
+        let bare = self.sys.plates.iter().take(64).enumerate().filter(|(_, hp)| **hp <= 0.0).fold(0, |all, (i, _)| all | 1 << i);
+        let mend = HullJob::ALL.iter().enumerate().filter(|(_, o)| o.needed(&self.sys)).fold(0, |all, (i, _)| all | 1 << i);
+        Look { hull: (self.sys.hull / self.spec.hull * 100.0).clamp(0.0, 100.0).ceil() as u8, marks: self.marks.clone(), bare, mend }
     }
     /// Leaves a mark where something got through, or makes one that is there already bigger.
     fn scorch(&mut self, at: DVec3, damage: f64) {
@@ -279,6 +308,12 @@ impl Combat {
         self.ships.get_mut(&id).map(|h| &mut h.sys)
     }
 
+    /// The air in each room after [`Combat::step`], for the server to pass on to whoever breathes it.
+    pub fn airs(&self, id: EntityId) -> impl Iterator<Item = RoomAir<'_>> {
+        let h = self.ships.get(&id);
+        h.into_iter().flat_map(|h| h.spec.rooms.iter().zip(&h.sys.rooms)).map(|(r, now)| RoomAir { room: &r.name, air: now.air, smoke: now.smoke, leaks: now.breach > 0.0 || now.venting })
+    }
+
     /// The ship this one has marked.
     pub fn target_of(&self, id: EntityId) -> Option<EntityId> {
         self.ships.get(&id)?.target
@@ -378,6 +413,12 @@ impl Combat {
             if let Some(open) = s.open {
                 crew::set_doors(h, open);
             }
+            h.beyond = s.air.map(|a| a.beyond);
+            if let Some(a) = s.air {
+                for (i, r) in h.spec.rooms.iter().enumerate() {
+                    h.sys.take_air(i, (a.room)(&r.name));
+                }
+            }
         }
         for id in renamed {
             self.out.extend(self.introduce(id).map(|t| (To::Seers(id), t)));
@@ -445,7 +486,7 @@ impl Combat {
             let out = Outside {
                 panels: h.track.panels,
                 throttle: h.track.throttle,
-                air: (air / BREATHABLE).min(1.0),
+                air: h.beyond.unwrap_or((air / BREATHABLE).min(1.0)),
                 skin_temp: h.track.skin_temp,
                 dark: h.track.dark,
             };
@@ -526,7 +567,7 @@ impl Combat {
         if self.tick.0.is_multiple_of(SECOND) {
             for (id, h) in &mut self.ships {
                 let now = h.look();
-                if now.marks != h.shown.marks || now.hull.abs_diff(h.shown.hull) >= 4 || (now.hull == 100) != (h.shown.hull == 100) {
+                if now.marks != h.shown.marks || now.bare != h.shown.bare || now.mend != h.shown.mend || now.hull.abs_diff(h.shown.hull) >= 4 || (now.hull == 100) != (h.shown.hull == 100) {
                     h.shown = now.clone();
                     self.out.push((To::Seers(*id), Tell::Look { ship: *id, look: now }));
                 }

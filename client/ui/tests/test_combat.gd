@@ -127,6 +127,7 @@ func test_every_working_seat_says_what_it_can_do() -> void:
 	var words := func(change: Dictionary) -> Array: return Hands._station(f.merged(change, true)).map(func(p: Dictionary) -> String: return p["action"])
 	same(words.call({"role": "Scanner"}), ["seat_target", "seat_decoy", "seat_turret", "seat_leave"], "the scanner's seat")
 	same(words.call({"role": "Engineer", "next_turret": null}), ["systems", "seat_leave"], "the engineer's seat")
+	same(words.call({"role": "Engineer", "next_turret": null, "fix": "Swap a fuse for the cooler"}), ["systems", "seat_load", "seat_leave"], "with a dead fuse")
 	same(words.call({"role": "Loader", "load": 0}), ["seat_load", "seat_torpedo", "seat_target", "seat_turret", "seat_leave"], "the loader's seat")
 	for p: Dictionary in Hands._station(f.merged({"role": "Loader", "load": 0}, true)):
 		check(UiActions.ALL.has(p["action"]), "%s is a real action" % p["action"])
@@ -176,6 +177,87 @@ func test_only_the_engineer_moves_single_blocks() -> void:
 	check(not screen._rows["Guns"].more.disabled and screen._rows["LongDrive"].less.disabled, "the engineer has both")
 	check("1,234" in screen._dock.text and screen._tow.visible, "bill and tow show: %s" % screen._dock.text)
 	screen.free()
+
+
+func test_a_burning_room_can_be_vented() -> void:
+	var f := fight()
+	var s := UiState.new()
+	s.take({"connected": true, "context": "pilot", "combat": f})
+	var screen := UiSystemsScreen.new()
+	screen.setup(s, UiGameLink.new(s), null)
+	tree.root.add_child(screen)
+	await frames()
+	var b: Button = screen._vents.get_child(0)
+	var shown := screen._vents.get_children().filter(func(v: Button) -> bool: return v.visible)
+	check(shown == [b] and b.text == "Vent the engine room" and not b.disabled, "only the burning room: %s" % b.text)
+	b.pressed.emit()
+	await frames()
+	check("Press again" in b.text, "somebody is in it: %s" % b.text)
+	f["role"] = null
+	await frames()
+	check(b.disabled, "not from another room")
+	f["rooms"][0]["here"] = true
+	f["rooms"][0]["vent"] = true
+	await frames()
+	check(not b.disabled and b.text == "Stop venting the engine room", b.text)
+	screen.free()
+
+
+func test_holes_and_patches_stay_where_they_were() -> void:
+	var ship := Node3D.new()
+	tree.root.add_child(ship)
+	var w := CombatWounds.new()
+	tree.root.add_child(w)
+	var f := fight()
+	var hits := [{"at": Vector3(11, -1, -6), "out": Vector3.RIGHT}]
+	w.show_state(f, ship, hits)
+	var at: Vector3 = w.hole_of(1, f["rooms"][1])["at"]
+	check(at.is_equal_approx(Vector3(2.56, -1, -6)), "on the wall the shot came through: %s" % at)
+	check(w._shown.keys() == ["hole 1"], "%s" % [w._shown.keys()])
+	f["rooms"][1]["breach"] = false
+	f["parts"][0]["patched"] = true
+	f["parts"][1]["health"] = 0.1
+	w.show_state(f, ship, [])
+	check(w._shown.keys() == ["sealed 1", "patch Reactor", "burnt Cooler"], "%s" % [w._shown.keys()])
+	check(w._shown["sealed 1"].position.is_equal_approx(at) and w.sparking().size() == 1, "the patch is over the hole")
+	f["hull"] = 1.0
+	f["parts"][0]["patched"] = false
+	f["parts"][1]["health"] = 1.0
+	w.show_state(f, ship, [])
+	check(w._shown.is_empty(), "a dock leaves no trace")
+	w.free()
+	ship.free()
+
+
+## What somebody under the wing of a hurt ship is offered.
+func test_a_jammed_flap_is_offered_outside() -> void:
+	var all: Node3D = load("res://boot/entities.gd").new()
+	tree.root.add_child(all)
+	all.set_process(false)
+	var tern := ShipModel.create("tern")
+	all.add_child(tern)
+	all.ships[4] = tern
+	var root := CombatRoot.new(null, all)
+	root._looks[4] = {"marks": [], "mend": [{"point": "mend_flap_right", "at": Vector3(7.75, -2.28, 13.91), "half": Vector3(2.73, 0.25, 0.99), "reach": 1.9, "text": "Free the jammed flap"}]}
+	same(root.outside_work(Vector3(-7.7, -4, 14)), [], "the other wing")
+	var got := root.outside_work(Vector3(7.7, -4, 14))
+	check(got.size() == 1 and got[0]["text"] == "Free the jammed flap" and got[0]["at"].distance_to(Vector3(7.7, -4, 14)) < 0.1, "%s" % [got])
+	same(got[0]["action"], {"type": "Interact", "target": 4, "point": "mend_flap_right"}, "what it asks")
+	all.locks["4/mend_flap_right"] = [0.5, 0.0]
+	check("50%" in root.outside_work(Vector3(7.7, -4, 14))[0]["text"], "how far it is")
+	root.free()
+	all.free()
+
+
+func test_parts_that_need_work_are_marked() -> void:
+	var world := Node3D.new()
+	tree.root.size = Vector2i(UiStyle.REF)
+	tree.root.add_child(world)
+	load("res://ui/tests/scenes_combat.gd").combat_repairs(world)
+	await frames(4)
+	var hud: CombatHud = world.find_children("*", "CombatHud", true, false)[0]
+	check(hud.words_at.size() == 2, "both are named: %s" % [hud.words_at])
+	world.free()
 
 
 func test_the_pilot_is_told_to_ready_the_power() -> void:
