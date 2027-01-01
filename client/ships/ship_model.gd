@@ -32,6 +32,8 @@ const DARK_SOFT := 0.1                          # how much of that, is left once
 const COCKPIT_SOFT := 0.5                        # soft light of a cockpit, which has few lamps so that one can see out
 ## Red lamps and strips. Off until set_lights(&"alarm", true).
 const ALARM := &"alarm"
+## Doors over a hold that is open to the sky.
+const ROOF_DOORS := "bay_top"
 const BLINK_ON := 0.15
 const BLINK_OFF := 1.1
 ## Parts of the inside with this start are small fittings, one part for each room.
@@ -723,6 +725,8 @@ func _light(group: StringName, lit: bool) -> void:
 				_lamp_levels[i] = 1.0 if lit else 0.0
 	for f in _lamp_faces:
 		f.set_shader_parameter(&"levels", _lamp_levels)
+		if group == ALARM:
+			f.set_shader_parameter(&"dead", 1.0 if lit else 0.0)
 	# a part called lamps_<group> is shown only while that group is on
 	if group != BLINKING:
 		for n in find_children("lamps_" + group, "Node3D", true, false):
@@ -1217,7 +1221,7 @@ static func _shade_places() -> Dictionary:
 func _build_surfaces() -> void:
 	var door_groups := data.doors.map(func(x: Dictionary) -> String: return x.group)
 	for m in data.motions:
-		if m.group in door_groups:
+		if m.group in door_groups or m.group == ROOF_DOORS:
 			for n in find_children(m.part, "GeometryInstance3D", true, false):
 				n.layers = n.layers | INSIDE_LAYER        # doors in the skin have an indoor face
 	var tiles: Dictionary[Material, Material] = {}
@@ -1241,7 +1245,7 @@ func _build_surfaces() -> void:
 					_panes.append(mi)
 			elif m.resource_name == "throat":
 				mi.set_surface_override_material(i, _throat(m, _home(mi)))
-			elif m.resource_name.begins_with("light"):
+			elif m.resource_name.begins_with("light") and not _in_strips(mi):
 				mi.set_surface_override_material(i, _lamp_face(m, _home(mi)))
 			elif m.resource_name in HEATED or (m.resource_name == "paint" and m.emission_texture != null):
 				if not tiles.has(m):
@@ -1276,12 +1280,21 @@ func _throat(m: BaseMaterial3D, home: Vector3) -> ShaderMaterial:
 	return out
 
 
+## Red strips are shown in an alarm and hidden otherwise, so they need no lamp to follow.
+func _in_strips(n: Node) -> bool:
+	while n != self and n != null:
+		if n.name == &"lamps_alarm":
+			return true
+		n = n.get_parent()
+	return false
+
+
 func _lamp_face(m: BaseMaterial3D, home: Vector3) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.shader = LAMP_SHADER
 	var at := PackedVector3Array()
 	for l in data.lamps.slice(0, MAX_LAMPS):
-		at.append(l.pos - home)
+		at.append(l.pos - home if l.group != ALARM else Vector3.ONE * 1e6)      # no white face belongs to a red lamp
 	out.set_shader_parameter(&"base", m.albedo_color)
 	out.set_shader_parameter(&"glow", m.emission)
 	out.set_shader_parameter(&"power", m.emission_energy_multiplier)

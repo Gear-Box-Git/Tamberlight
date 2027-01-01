@@ -551,6 +551,14 @@ func _lamps(m: ShipModel) -> void:
 		m.set_lights(&"alarm", true)
 		_ok(n.visible, "alarm strips stay dark in an alarm")
 		m.set_lights(&"alarm", false)
+	# a ship without power is red inside, not black
+	m.set_lights(&"alarm", true)
+	for r in m.data.rooms:
+		_ok(m._lamps.any(func(l: Light3D) -> bool:
+			return l.visible and l.light_color.r > 2.0 * l.light_color.g and AABB(r.min, r.max - r.min).grow(0.3).has_point(l.position)), "no red lamp in the %s" % r.name)
+	for f in m._lamp_faces:
+		_ok(f.get_shader_parameter(&"dead") == 1.0, "a lamp far from any light stays lit in a dead ship")
+	m.set_lights(&"alarm", false)
 	for l: Dictionary in _json.lamps:
 		var n := m.find_child(l.name, false, false) as Light3D
 		if _ok(n != null, "%s has no lamp" % l.name):

@@ -420,7 +420,8 @@ def _flap(ship, w, side, name, group, t0, t1, c0, dt, skin, top, under, rib_r, t
     pv, ax = _hinge(w, side, c0, t0, t1)
     f = ship.part(name, pv)
     g = Mesh()
-    e = (t1-t0)*.012
+    wide, deep = (np.linalg.norm(np.subtract(w.point(*a, 0, 1, side), w.point(*b, 0, 1, side))) for a, b in (((c0, t0), (c0, t1)), ((c0, (t0+t1)/2), (1, (t0+t1)/2))))
+    e = (t1-t0)*min(.012, .05/wide)                            # no wider than a hand on the largest wings
     t2, c2 = w.ts(t0+e, t1-e, dt), np.linspace(c0+slot, 1, (4, 3, 2)[detail()])
     up, dn = w.surf(1, side), w.surf(-1, side)
     g.join(sheet(up, c2, t2, skin, top.uv if skin == "paint" else None))
@@ -434,6 +435,9 @@ def _flap(ship, w, side, name, group, t0, t1, c0, dt, skin, top, under, rib_r, t
         for r in w.ribs[1:-1]:
             if t0 < r < t1:
                 g.join(_rib(w, r, side, c0+slot+.004, 1.03, rib_r*.8))
+        if slot*deep/(1-c0) > .05:                             # a wide slot has a lip over it, or the sky shows through the wing
+            lip = sheet(up, [c0-.002, c0+slot*1.5], t2, "bone", out=.012)
+            ship.outside.join(lip).join(sheet(up, [c0-.002, c0+slot*1.5], t2, "bone", out=.012).flipped())
         # the closed edge left on the wing
         ship.outside.join(strip([up(c0, t) for t in t2], [dn(c0, t) for t in t2], "bone", w.point(.4, (t0+t1)/2, 0, 1, side), True, closed=False))
     f.join(g.at(*[-q for q in pv]))
@@ -521,7 +525,7 @@ class Body:
             c = np.mean(low+top, 0)
             O.join(strip(low, top, "darkmetal", c))
             O.join(fill(top, cap, c, False))
-            if fine() and group == "gear":                     # ribs round the walls and a pipe down each side
+            if fine() and group in ("gear", "bay_probe"):                     # ribs round the walls and a pipe down each side
                 size = float(np.linalg.norm(np.subtract(o.surf(cell[0], o.mid[1]), o.surf(cell[1], o.mid[1]))))
                 r = min(.05, size*.014)
                 for t in (.35, .72):
@@ -928,7 +932,10 @@ class Inside:
     def _outline(self, R, s, n):
         cv = R["cave"]
         q0, q1 = cv.q_at(s, R["z0"]-.02), cv.q_at(s, R["z0"]-.02, True)
-        return [cv.point(s, q) for q in np.linspace(q0, q1, n)]
+        out = [cv.point(s, q) for q in np.linspace(q0, q1, n)]
+        if out[0][2] > R["z0"]-.01:                            # inside a hull it ends a little higher: down to the floor
+            out = [(*out[0][:2], R["z0"]-.02)]+out[1:-1]+[(*out[-1][:2], R["z0"]-.02)]
+        return out
 
     def _plate(self, R, rim, y, d, door, zd):
         """End wall with a grown lip round the doorway; d points into the room."""
@@ -1100,9 +1107,9 @@ class Inside:
             if not any(h[2] < q < h[3] for h in near for q in g):
                 at = lambda k, u, o: cv.point(s+W*(.66+.22*math.sin(math.pi*k/11))+u*(.2+.8*math.sin(math.pi*min(1, .08+.84*k/11))), g[k], -o)
                 if spare():                                    # half a round bar, open towards the wall
-                    self.ship.inside.join(held(loft([[at(k, u, o) for k in range(12)] for u, o in ((-.021*R["glow"], .004), (0, .036), (.021*R["glow"], .004))], "lightcool", (cv.cx, s-self.o, R["z0"]+1.2), False, False)))
+                    self.ship.inside.join(held(loft([[at(k, u, o) for k in range(12)] for u, o in ((-.021*R["glow"], .045), (0, .081), (.021*R["glow"], .045))], "lightcool", (cv.cx, s-self.o, R["z0"]+1.2), False, False)))
                 else:
-                    self.ship.inside.join(limb([at(k, 0, .02) for k in range(12)], [.007]+[.013]*10+[.007], "lightcool"))
+                    self.ship.inside.join(limb([at(k, 0, .06) for k in range(12)], [.007]+[.013]*10+[.007], "lightcool"))
         for v in (.44, .56):                                   # lamp blisters either side of the crown
             q = q0+(q1-q0)*v
             if not any(h[2] < q < h[3] for h in near):
