@@ -792,7 +792,7 @@ func _drawn_in(m: ShipModel, room_of: Dictionary, drawn: PackedByteArray, planes
 ## Rooms have a soft light of their own, which would keep them bright in a ship without power.
 func _soft_light(m: ShipModel, dark: bool) -> void:
 	for p: ReflectionProbe in m.find_children("Probe_*", "ReflectionProbe", true, false):
-		_ok((p.ambient_color_energy < 0.1) == dark, "%s has soft light %.2f with its lamps %s" % [p.name, p.ambient_color_energy, "out" if dark else "on"])
+		_ok((p.ambient_color_energy < 0.25 * float(p.get_meta(&"soft"))) == dark, "%s has soft light %.2f with its lamps %s" % [p.name, p.ambient_color_energy, "out" if dark else "on"])
 
 
 ## Lamps go out one after another from the tail, and all come back.
