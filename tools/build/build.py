@@ -4,8 +4,8 @@
   build.py              debug build, then let Godot import new files
   build.py --run        the same, then start the game
   build.py --smoke      the same, then start without a screen, fly on a real server, run every
-                        client/*/tests/run.gd, and fail on any error. --part ships checks only the ships,
-                        which take as long as the rest, and --part play all but them
+                        client/*/tests/run.gd, and fail on any error. --part live does only what plays on a server,
+                        and --part still only the rest, several at a time
   build.py --capture P  the same, then save one picture to P (needs xvfb-run and a Vulkan driver)
   build.py --views      the same, then count what each fixed view draws, and fail if one is over its budget
                         (client/look/lab/view_costs.gd; needs xvfb-run, a Vulkan driver and 10 GB of memory)
@@ -256,7 +256,7 @@ def main():
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--capture", metavar="PNG")
     p.add_argument("--pack", metavar="PCK")
-    p.add_argument("--part", choices=("play", "ships"))
+    p.add_argument("--part", choices=("live", "still"))
     a = p.parse_args()
     library(a.release or a.export)
     g = godot()
@@ -283,28 +283,28 @@ def main():
                 failed.append(f"{' '.join(cmd[4:])}: {e}")
                 print(failed[-1], flush=True)
 
-        def live():
-            """These play on a real server, in real time, so never more than one of them at once."""
+        def script(path, *rest, seconds=600):
+            tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + path, *(("--", *rest) if rest else ())], seconds)
+
+        # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
+        still = {t.relative_to(CLIENT).as_posix(): t for t in sorted(CLIENT.glob("*/tests/run.gd")) if t.parts[-3] != "ships"}
+        live = [path for path, t in still.items() if "tamberlight-server" in t.read_text("utf-8")]
+        if a.part != "still":
+            # These play on a real server, in real time. Anything beside them makes it stall for a second and more,
+            # and then a player misses what is only on offer for a moment.
             tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://boot/tests/spacewalk.gd"], 240, "SPACEWALK OK", fresh_player())
-
-        def still():
-            # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
-            for test in sorted(CLIENT.glob("*/tests/run.gd")):
-                if test.parts[-3] != "ships":
-                    tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
-
-        if a.part != "ships":
-            with ThreadPoolExecutor(2) as both:
-                list(both.map(lambda lane: lane(), (live, still)))
-        # The ships take longest, so several go at once: whoever is free takes the next. Shares dealt out beforehand
-        # were uneven, and the longest ran into the limit on a slow machine.
-        with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
-            list(many.map(lambda ship: tried([g, "--headless", "--path", str(CLIENT), "-s", "res://ships/tests/run.gd", "--", ship], 600), ships_by_size() if a.part != "play" else ()))
+            for path in live:
+                script(path, seconds=300)
+        if a.part != "live":
+            # Whoever is free takes the next. The ships take longest, and one by one they share out evenly.
+            todo = [(path,) for path in still if path not in live] + [("ships/tests/run.gd", ship) for ship in ships_by_size()]
+            with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
+                list(many.map(lambda what: script(*what), todo))
         if failed:
             sys.exit(f"{len(failed)} of the checks failed:\n" + "\n".join(failed))
     if a.capture:

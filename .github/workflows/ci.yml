@@ -109,8 +109,8 @@ jobs:
         with:
           path: *built
           key: ${{ steps.cache.outputs.cache-primary-key }}
-  # Builds the client, imports every asset and flies on a real server without a screen. The ships take as long to
-  # check as all the rest, so they are a part of their own.
+  # Builds the client, imports every asset and flies on a real server without a screen. What plays on a
+  # server does so in real time, so it has a machine to itself.
   client:
     needs: changes
     if: needs.changes.outputs.client
@@ -121,7 +121,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
-        part: [play, ships]
+        part: [live, still]
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ inputs.ref }}" }
@@ -156,16 +156,16 @@ jobs:
             imported3-${{ matrix.os }}-
             imported2-${{ matrix.os }}-
       # On Linux after landing it only builds and imports, for the caches.
-      - if: '!(inputs.landed && runner.os == ''Linux'' && matrix.part == ''ships'')'
+      - if: '!(inputs.landed && runner.os == ''Linux'' && matrix.part == ''still'')'
         run: python tools/build/build.py ${{ !(inputs.landed && runner.os == 'Linux') && format('--smoke --part {0}', matrix.part) || '' }}
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'play' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'play' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *client
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: github.ref == 'refs/heads/main' && matrix.part == 'play' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'live' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *imported

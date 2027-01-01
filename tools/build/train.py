@@ -25,8 +25,8 @@ MOST = 12
 # What can make ships and people move otherwise. Then the long crowd test runs too, if not done for so many hours.
 MOVES = ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/")
 LONG_REST = 4
-# The train itself, which is no part of the game.
-OWN = ("tools/build/train.py", "tools/build/test_train.py", "tools/build/touches.py")
+# How checks run, which is no part of the game. Such changes are merged by hand with checks of their own.
+OWN = tuple(f"tools/build/{f}.py" for f in ("train", "test_train", "touches", "build", "rust_tests", "art_tests"))
 VERSION = "crates/tl-core/src/msg.rs"
 NUMBER = re.compile(r"pub const PROTOCOL: u32 = (\d+);")
 CLASH = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re.S | re.M)
@@ -203,7 +203,7 @@ def again():
 
 
 def area(job):
-    """What in AREAS a job of ci.yml depends on, from its name, such as `check / client (windows-latest, ships)`."""
+    """What in AREAS a job of ci.yml depends on, from its name, such as `check / client (windows-latest, still)`."""
     name = job.removeprefix("check / ").partition(" ")[0]
     return AREAS.get(name, ("",))  # one that is not there weighs everything
 
