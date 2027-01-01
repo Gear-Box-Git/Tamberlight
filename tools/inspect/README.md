@@ -100,7 +100,7 @@ python3 tools/inspect/checks.py ship:tern --limit --lower   # after a repair: st
 | `loose` | Something that touches nothing (with the gap to what is next to it), and a row of books, jars or boxes with nothing under it |
 | `ends` | A pipe or cable whose cut end is in the air, or that runs into a sign. Bare ends of rails, rods, struts and short hoses have their own names, because many of those are meant. Square ducts and boxed beams overhead that stop short of a wall |
 | `signs` | Writing that something covers, seen from up to nine places where a person fits, with the share hidden and what hides it |
-| `room` | A drawer or cupboard that hits something before it is open, or leaves no space to stand. A door, control, seat or bed that a person cannot stand at, sit in or see |
+| `room` | A drawer or cupboard that hits something before it is open, or leaves no space to stand. A door, control, seat or bed that a person cannot stand at, sit in or see. A place to sit with no chair, stool or bench |
 | `trips` | A lip of 2 to 12 cm across a floor, or a slot 10 to 30 cm wide, anywhere a person can walk |
 | `flicker` | Two different surfaces in exactly one plane, where somebody walking can see them |
 | `gaps` | A slit to the outside in a closed room (`slits.py`) |

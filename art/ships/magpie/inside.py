@@ -411,7 +411,7 @@ def wheelhouse(ship, sh, hole):
     ship.term("term_crane", (.75, y(28.1), F+.8), "crane", (0, -1, 0))
     W.against(ship, W.machine(1.1, .34, 1.35, pal(W.CREAM), 21, "power"), 1.42, y(25.5), F, -90, (1.1, .34, 1.4))
     ship.term("term_power", (.98, y(25.5), F+1.0), "power", (-1, 0, 0))
-    ins.join(W.plant(.8, 3).at(1.24, y(25.25), F+1.35))
+    ins.join(W.plant(.5, 3).at(1.16, y(25.5), F+1.35))                # in front of the pipe that loops over the top
     # what hangs in every cab, a mug in its holder, coat hooks and strips on the back wall
     ins.join(P.rod((-.5, y(29.6), CABTOP), (-.5, y(29.6), CABTOP-.17), .003, BLACK, 8)).join(P.slab(P.rounded(.09, .12, .03), -.006, .006, pal(W.ORANGE)).turned("x", 90).at(-.5, y(29.6), CABTOP-.23)).join(P.cyl(.012, .02, STEEL, 12).at(-.5, y(29.6), CABTOP-.02))
     lean = lambda z: y(24.08+.34*(z-F)/(CABTOP+.02-F))+.004

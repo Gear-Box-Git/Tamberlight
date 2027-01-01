@@ -1,3 +1,4 @@
+use crate::avoid;
 use crate::frames::{change_ship_frame, frame_for_ship};
 use crate::hull::{stop_at_boulders, stop_at_rocks, stop_at_walls, AllDoors};
 use crate::scene::{indoors, inside};
@@ -8,7 +9,7 @@ use tl_world::{data::Kind, Env, Environment, World};
 
 /// Moves a ship from the tick before `tick` to `tick`.
 pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
-    step_with(ship, spec, world, doors, tick, |ship, env| {
+    step_with(ship, input, spec, world, doors, tick, |ship, env| {
         tl_flight::step(ship, input, env, spec, TICK_DT);
         false
     });
@@ -16,7 +17,7 @@ pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, worl
 
 /// One tick with everything round the ship. `fly` moves it, and says whether it has a plot of its own
 /// that only means something in the system's frame.
-pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick, fly: impl FnOnce(&mut ShipState, &Env) -> bool) {
+pub(crate) fn step_with(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick, fly: impl FnOnce(&mut ShipState, &Env) -> bool) {
     let mut env = world.sample(&ship.pose, tick);
     env.ground = land_under(world, &ship.pose, tick);
     let land = env.ground;
@@ -26,8 +27,15 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
         env.ground = land.map(|g| if spec.size.x < LONG { under_feet(world, &ship.pose, spec, g, tick) } else { land_below(world, &ship.pose, spec, tick).unwrap_or(g) });
     }
     env.crowded = crowded(world, ship, &env, spec, tick);
+    if input.assists.autoland && !ship.held && (ship.landing.is_some() || ship.docking.is_some()) {
+        env.around = avoid::look(world, doors, ship, spec, env.rest, tick);
+    }
     let from = ship.pose;
+    let waiting = ship.burn.is_some_and(|b| b.elapsed.is_none());
     let plotted = fly(ship, &env);
+    if waiting && ship.burn.is_some_and(|b| b.elapsed.is_some()) {
+        crate::burn::bend_again(world, ship, tick);
+    }
     stop_at_walls(world, doors, ship, from, spec, tick);
     // A crossing ignores the rocks, as a long burn does.
     if !plotted {

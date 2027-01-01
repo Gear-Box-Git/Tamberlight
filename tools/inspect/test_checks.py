@@ -33,10 +33,10 @@ def rod(a, b, r, n=12):
     return np.array(out)
 
 
-def space(*things, data=None):
+def space(*things, data=None, kind="ship"):
     """things: (triangles, material). A floor and a back wall come with it: wall face at z = 0, room towards +z."""
     things = [(box((6, .1, 6), (0, -.05, 3)), "floor"), (box((6, 3, .1), (0, 1.5, -.05)), "wall"), *things]
-    return Space(np.concatenate([t for t, _ in things]), np.array(["rooms"] * sum(len(t) for t, _ in things)), np.concatenate([[m] * len(t) for t, m in things]), data or {}, "ship")
+    return Space(np.concatenate([t for t, _ in things]), np.array(["rooms"] * sum(len(t) for t, _ in things)), np.concatenate([[m] * len(t) for t, m in things]), data or {}, kind)
 
 
 def books(y):
@@ -151,6 +151,14 @@ class Room(unittest.TestCase):
         self.assertEqual(checks.room(space(data=d)), [])
         self.assertIn("head", checks.room(space((box((1, .1, 1), (0, 1.3, 2)), "steel"), data=d))[0]["what"])
         self.assertIn("knees", checks.room(space((box((1, .1, 1), (0, .66, 2.8)), "steel"), data=d))[0]["what"])
+
+    def test_a_place_to_sit_has_a_chair(self):
+        desk = (box((1.4, .76, .5), (0, .38, .3)), "wood")
+        chair = (box((.45, .08, .45), (0, .46, 1)), "cloth")
+        d = {"points": [dict(name="seat_desk", kind="seat", at=[0, 0, 1.2], radius=1.3)], "probes": []}
+        find = lambda *more: [x["what"] for x in checks.room(space(desk, *more, data=d, kind="place"))]
+        self.assertEqual(find(chair), [])
+        self.assertEqual(find(), ["seat seat_desk: nothing to sit on"])
 
     def test_control(self):
         d = {"rooms": [dict(name="a", min=[-3, 0, 0], max=[3, 3, 6])], "terms": [dict(name="valve", pos=[0, 1.2, .1], use="valve", faces=[0, 0, 1], reach=1.2)]}

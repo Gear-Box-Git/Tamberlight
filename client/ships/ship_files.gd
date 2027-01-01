@@ -3,6 +3,9 @@ extends RefCounted
 ## Loads a ship's models once and fixes up the materials every copy of the ship shares.
 ## What differs from ship to ship (glow, heat, lamps, screens) is done in ShipModel.
 
+## Plates of undersides. Their relief is laid on thinly: at full strength it tilts parts of a belly in shadow towards a low
+## Sun, and they shine as bright stripes. The gaps between the plates are in the colour picture too.
+const BELLY: Array[String] = ["tile", "tilegrey", "armourbelly"]
 const GLASS_SHADER := preload("glass.gdshader")
 const GLASS := ["glass", "glassclear", "glasscopper"]
 const GRAIN := preload("grain_col.png")
@@ -128,6 +131,8 @@ static func _shared(m: BaseMaterial3D, level: int) -> Material:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED    # behind a gap or a far open door is dark hull, not sky
 	if m.resource_name == "paint" and level == 0:
 		_grain(m)
+	if m.resource_name in BELLY:
+		m.normal_scale = 0.15
 	if m.resource_name not in GLASS:
 		return m
 	if level > 0:

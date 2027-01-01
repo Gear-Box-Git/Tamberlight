@@ -680,15 +680,19 @@ static func _draw_figure(c: Control, limbs: Dictionary) -> void:
 
 
 func _ship() -> void:
+	var all := UiKit.button("Your ships", func() -> void: go.emit("ships"))
+	all.set_meta("key", "ships")
 	if state.ship.is_empty():
-		if state.mine.is_empty():
-			_plain("Ship", "Your ship has not answered yet.")
-			return
 		var v := UiKit.vbox(12)
-		v.add_child(_heading(str(state.mine["name"])))
-		v.add_child(_fact("Where", func() -> String: return _ship_place()))
-		v.add_child(_fact("From you", func() -> String: return UiWords.distance(float(state.mine.get("distance", 0.0)))))
-		v.add_child(UiKit.wrapped("The marker called Your ship leads back to her.", "Quiet"))
+		if state.mine.is_empty():
+			v.add_child(_heading("Ship"))
+			v.add_child(UiKit.wrapped("You have no ship nearby. You can see where yours are, and have one flown to the port you are at."))
+		else:
+			v.add_child(_heading(str(state.mine["name"])))
+			v.add_child(_fact("Where", func() -> String: return _ship_place()))
+			v.add_child(_fact("From you", func() -> String: return UiWords.distance(float(state.mine.get("distance", 0.0)))))
+			v.add_child(UiKit.wrapped("The marker called Your ship leads back to her.", "Quiet"))
+		v.add_child(all)
 		_page.add_child(UiKit.scroll(v))
 		return
 	var get_ship := func() -> Dictionary: return state.ship
@@ -708,6 +712,7 @@ func _ship() -> void:
 	if parts.is_empty(): # she answers to whoever sits at her levers
 		if state.ship.get("fuel") == null:
 			left.add_child(UiKit.wrapped("Her fuel, hull and parts show from the pilot's seat.", "Quiet"))
+		left.add_child(all)
 		_page.add_child(UiKit.scroll(left))
 		return
 	var right := UiKit.vbox(6)
@@ -719,4 +724,5 @@ func _ship() -> void:
 		if p.get("plain", false) and (note != "" or v >= 1.0): # whole or gone, with nothing in between
 			words = note if note != "" else "Good"
 		right.add_child(UiKit.fact(str(p.get("name", "")), words, "danger" if v < 0.3 else ("attention" if v < 0.7 else "")))
+	right.add_child(all)
 	_two(left, right, 1.1)

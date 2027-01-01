@@ -722,8 +722,8 @@ def inside(ship):
         k.long(7.1, 73.9, 77.3, z, z+H, rail=False)
         ship.room(hall, "Stairs", (-4.5, Y(70), z), (4.5, Y(82), z+H), n)
         ship.room(wash, "Washroom", (-min(k.hw(70, z+.4), 7.6), Y(70), z), (-4.7, Y(82), z+H), n)
-        k.lights(hall, 70, 82, z+H, (-1.2, 1.2))
-        k.lights(wash, 70, 82, z+H, (-6.0,), 4)
+        k.lights(hall, 70, 82, z+H, (-1.2, 1.2), energy=.6)       # lamps of the next deck shine up and down the stairwell too
+        k.lights(wash, 70, 82, z+H, (-6.0,), 4, energy=.7)
         washroom(ship, k, z)
         ship.term(f"term_lift_{n}", (4.45, Y(74.4), z+1.2), "lift", (-1, 0, 0))
         m = P.box(.14, .03, .28, BLACK, .008, (0, .015, 0))
@@ -819,7 +819,7 @@ def toilet(back=0.0):
     m.join(D.loops([oval(.195, .255, .36, .40), oval(.195, .255, .36, .418), oval(.185, .245, .36, .424), oval(.13, .18, .37, .424), oval(.13, .18, .37, .40)], D.CABINET))
     m.join(D.pad(.38, .16, .38, WHITE, .03).at(0, .085, .59)).join(P.box(.40, .18, .03, WHITE, .010, (0, .09, .785))).join(P.lathe([(.022, 0), (.022, .008), (0, .010)], STEEL, 10).at(0, .09, .80))
     m.join(P.box(.05, .04, .03, STEEL, 0, (-.10, .14, .42))).join(P.box(.05, .04, .03, STEEL, 0, (.10, .14, .42)))
-    m.join(P.box(.30, back+.04, .30, WHITE, 0, (0, .01-back/2, .60))).join(P.box(.14, .10+back, .02, STEEL, .004, (.42, .05-back/2, .78))).join(P.lathe([(.022, -.055), (.055, -.055), (.055, .055), (.022, .055)], D.SHEET, 14, True, True).turned("y", 90).at(.42, .075, .72))
+    m.join(P.box(.30, back+.04, .30, WHITE, 0, (0, .01-back/2, .60))).join(P.box(.14, .12, .02, STEEL, .004, (.42, .06, .78))).join(P.box(.17, back+.02, .17, WHITE, .004, (.42, .01-back/2, .735))).join(P.lathe([(.022, -.055), (.055, -.055), (.055, .055), (.022, .055)], D.SHEET, 14, True, True).turned("y", 90).at(.42, .075, .72))
     return m
 
 
