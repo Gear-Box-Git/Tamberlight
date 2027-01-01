@@ -52,7 +52,7 @@ def build():
         part = Part(name, p, None if name == "body" else "body", "outside")
         if name in q:
             m = place(q[name]).at(*(-c for c in p))
-            part.v, part.f = m.v, [(i, LOOKS[mat], smooth, uv) for i, mat, smooth, uv in m.f]
+            part.v, part.f = m.v, [(i, LOOKS.get(mat, mat), smooth, uv) for i, mat, smooth, uv in m.f]
         parts.append(part)
     return parts
 
