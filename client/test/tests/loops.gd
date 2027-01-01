@@ -431,8 +431,7 @@ func play_led() -> void:
 	ui.close_all()
 	if not await _led(func() -> bool: return "Pick up the crate" in words(), "then to the crate"):
 		return
-	await press("use")
-	await until(func() -> bool: return _carrying(), 3)
+	await _take()
 	await picture("6_to_the_ship")
 	if not await _led(func() -> bool: return game.ship_of(me()) >= 0 and "Strap it down" in words() and _marker().get("distance", 9.0) < 1.5, "then into the hold"):
 		return
@@ -464,8 +463,7 @@ func play_led() -> void:
 	await wait(1.0)
 	if not await _led(func() -> bool: return "Pick up the crate" in words(), "then back to the crate"):
 		return
-	await press("use")
-	await until(func() -> bool: return _carrying(), 3)
+	await _take()
 	var money: int = ui.state.money
 	await _led(func() -> bool: return ui.state.place == "Vantry" and game.ship_of(me()) < 0, "then out of the ship")
 	await picture("12_vantry")
@@ -476,6 +474,19 @@ func play_led() -> void:
 	await until(func() -> bool: return ui.state.jobs.is_empty(), 20)
 	say(ui.state.jobs.is_empty() and ui.state.money > money, "paid %d" % (ui.state.money - money))
 	await _slate("Money", "14_slate_money")
+
+
+## Picks the crate up, stepping closer if the first press was at the very edge of reach.
+func _take() -> void:
+	for i in 3:
+		await press("use")
+		await until(func() -> bool: return _carrying(), 2)
+		if _carrying():
+			return
+		key("foot_forward", true)
+		await wait(0.2)
+		key("foot_forward", false)
+		await wait(0.3)
 
 
 func _carrying() -> bool:

@@ -24,8 +24,9 @@ static var _at_ramp := false
 
 ## Something the next step is at, further off than this, is reached by ship.
 const FLY := 1500.0
-## This near the square for a job's crates, they may be put down.
-const HERE := 2.5
+## This near the middle of the square for a job's crates, which is at chest height, one put down lands on the
+## square: it goes 0.9 m ahead, and the smallest square is 1.8 m across.
+const HERE := 2.0
 ## This near the button that opens her, it says so.
 const NEAR := 7.0
 ## Your own ship is marked from this far, metres.

@@ -458,6 +458,15 @@ func _run() -> void:
 	# Your own ship, and not one that is nearer. She has a marker of her own when she is not where you are going.
 	var mine := {"mine": {"id": 2, "position": all.ships[2].global_position, "distance": 90.0}}
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Job board", "Your ship"])
+	# Told to put the crate down here, they get paid: it lands on the square.
+	st.jobs = [{"goal": "Deliver", "good": "cold_medicine", "to": "vantry.clinic"}]
+	var told := []
+	for away: float in [0.3, 0.9, 1.5, 2.0, 2.4, 4.0]:
+		var stood: Vector3 = vantry.global_transform * Vector3(71.6 - away, 0, 4.95)
+		if guide.markers(st, all, stood, -1, true)[0].get("note", "") == "put the crate down here":
+			told.append(away)
+			expect(absf(away - hands.PUT_DOWN) <= 0.9, true)
+	expect(told, [0.3, 0.9, 1.5])
 	st.jobs = [{"goal": "Burn"}]
 	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
 	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
