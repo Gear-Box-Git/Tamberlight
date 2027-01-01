@@ -7,7 +7,7 @@ use std::{
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU32, AtomicU64, Ordering::SeqCst},
+        atomic::{AtomicU64, Ordering::SeqCst},
         Arc, Mutex,
     },
     thread,
@@ -27,7 +27,8 @@ struct Shelf {
     /// In the order they came out.
     tags: Mutex<Vec<(String, bool)>>,
     sent: AtomicU64,
-    asked: AtomicU32,
+    /// How often each thing was asked for. Who tries again asks for the same end.
+    asked: Mutex<HashMap<(String, usize), u32>>,
     fault: Mutex<Fault>,
 }
 
@@ -36,9 +37,9 @@ struct Shelf {
 enum Fault {
     #[default]
     None,
-    /// Every second answer ends half way.
+    /// The first answer for each thing ends half way, and then every second one.
     CutsOff,
-    /// Every second answer has a wrong byte in it.
+    /// The same ones have a wrong byte in them.
     Garbles,
     /// Every answer has.
     AlwaysGarbles,
@@ -74,7 +75,7 @@ impl Server {
     }
 
     fn fault(&self, fault: Fault) {
-        self.shelf.asked.store(0, SeqCst);
+        self.shelf.asked.lock().unwrap().clear();
         *self.shelf.fault.lock().unwrap() = fault;
     }
 
@@ -137,7 +138,13 @@ fn answer(mut stream: &TcpStream, shelf: &Shelf, port: u16) -> Option<()> {
     let Some(data) = shelf.files.lock().unwrap().get(path.strip_prefix("/store/")?).cloned() else { return say("404 Not Found", "", b"", 0) };
     let (from, to) = range.unwrap_or((0, data.len() - 1));
     let mut part = data[from..=to].to_vec();
-    let odd = shelf.asked.fetch_add(1, SeqCst) % 2 == 1;
+    // Counted for each by itself: several are fetched at once, and one of them could meet every wrong answer.
+    let odd = {
+        let mut asked = shelf.asked.lock().unwrap();
+        let times = asked.entry((path.to_string(), to)).or_default();
+        *times += 1;
+        *times % 2 == 1
+    };
     let before = shelf.sent.fetch_add(part.len() as u64, SeqCst);
     let length = part.len();
     match fault {
