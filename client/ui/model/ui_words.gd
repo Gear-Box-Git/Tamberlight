@@ -72,6 +72,7 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+const JOB := {"Busy": "You have three jobs already. Finish one, or give one up, first."}
 const HELMET := {"NotAllowed": "Your helmet stays on where the air is not safe"}
 const BACK := {
 	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
