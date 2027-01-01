@@ -15,7 +15,7 @@ from PIL import Image
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from .mesh import Mesh, _rgb, open_rings
+from .mesh import Mesh, _rgb, open_rings, ry
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client"))
 _KIND = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
@@ -135,11 +135,14 @@ def gear(name, nodes=None):
 
 
 @functools.lru_cache(None)
-def crate(color="green", detail=0):
-    """The game's cargo crate, 0.6 m, standing on y = 0 with its straps. `color`: green, orange or white."""
+def crate(color="green", detail=0, docket=None):
+    """The game's cargo crate, 0.6 m, standing on y = 0 with its straps. `color`: green, orange or white.
+    `docket`, 0 to 5, says what is in it on the plates at both ends, which are blank without one."""
     m = Mesh()
     for s in Model(f"assets/cargo/crate/crate_out_lod{detail}.glb").surfaces((f"crate_{color}", "straps")):
         m.add("plastic", s["pos"], s["nrm"], s["uv"], s["idx"], s["color"])
+    for way in (0, 180) if docket is not None else ():
+        m.printed("goods", f"crate_{docket % 6}", at=ry(way) @ np.array([0, 0.34, 0.2654]), rot=ry(way), hold="flat", scale=0.72, shadow=False)
     return m
 
 

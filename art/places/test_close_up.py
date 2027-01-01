@@ -178,6 +178,12 @@ class Boards(unittest.TestCase):
                 self.assertGreater(reach("timber_pale"), reach("black") + 0.05, text)
 
 
+class Dockets(unittest.TestCase):
+    def test_every_cargo_crate_standing_about_says_what_is_in_it(self):
+        for color in ("green", "orange", "white", "teal"):
+            self.assertIn("print_goods", station.KIT.pieces[f"pr_crate_{color}"].parts, color)
+
+
 class VaultSteps(unittest.TestCase):
     def test_the_rails_run_from_the_foot_to_the_head_of_the_steps(self):
         """The Seed Vault's climb had no rail for its lowest steps. Look across the steps at hand height, from every half metre of them."""

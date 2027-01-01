@@ -1772,7 +1772,7 @@ def bw_net_stack(m):
         for i in range(n):
             for z in range(2):
                 c = ("green", "orange", "white")[(i + 2 * j + z + rng.integers(2)) % 3]
-                m.merge(cargo_crate(c, 1), (-1.19 * (n - 1) / 2 + 1.19 * i, 1.152 * j, -0.595 + 1.19 * z), ry(90 * rng.integers(4) + 2.5 * rng.normal()), k)
+                m.merge(cargo_crate(c, 1, i + 3 * j + 2 * z), (-1.19 * (n - 1) / 2 + 1.19 * i, 1.152 * j, -0.595 + 1.19 * z), ry(90 * rng.integers(4) + 2.5 * rng.normal()), k)
     f = [(1.92, 0.03), (1.83, 1.2), (1.8, 2.28), (1.55, 2.62), (1.24, 3.49), (-1.24, 3.49), (-1.55, 2.62), (-1.8, 2.28), (-1.83, 1.2), (-1.92, 0.03)]
     F = np.array(f)
     run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(F, axis=0), axis=1))])

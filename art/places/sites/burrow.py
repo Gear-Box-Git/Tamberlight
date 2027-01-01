@@ -266,7 +266,7 @@ def shaft(p):
         while x < w - 1.7:
             k = (1.15, 1.45, 1.6)[g.integers(3)]
             for up in range(2 if k < 1.2 and g.random() < 0.55 else 1):
-                m.merge(B.cargo_crate(("green", "orange", "white")[g.integers(3)], 1), (x + k / 2, y + 1.002 * k * up, BACK - 0.25 - k / 2 - 0.3 * g.random()), ry(90 * g.integers(4) + 2.5 * g.normal()), k / 0.6)
+                m.merge(B.cargo_crate(("green", "orange", "white")[g.integers(3)], 1, int(g.integers(6))), (x + k / 2, y + 1.002 * k * up, BACK - 0.25 - k / 2 - 0.3 * g.random()), ry(90 * g.integers(4) + 2.5 * g.normal()), k / 0.6)
             x += k + (0.06 if g.random() < 0.65 else 1.0 + 1.6 * g.random())
     N = BACK - 2.75
     for x in np.arange(-13, 13.1, 1.0):
