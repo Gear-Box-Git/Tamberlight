@@ -251,16 +251,16 @@ def bw_bulkhead(m):
     q = np.array(door)
     for a, b in zip(q[:-1], q[1:]):
         d, c = b - a, (a + b) / 2
-        for z, deep in ((0, 0.5),) if min(a[0], b[0]) > w - 0.01 else ((-0.19, 0.12), (0.19, 0.12)):  # open in the middle where the leaf slides in
+        for z, deep in ((0, 0.5),) if min(a[0], b[0]) > w - 0.01 else ((-0.195, 0.12), (0.195, 0.12)):  # open in the middle where the leaf slides in
             m.box("orange_panel", (np.linalg.norm(d) + 0.05, 0.1, deep), (*(c + np.array([d[1], -d[0]]) / np.linalg.norm(d) * 0.045), z),
                   rz(math.degrees(math.atan2(d[1], d[0]))), bevel=0.02)
-    m.slab("steel", -w, w, -0.02, 0.012, -0.25, 0.25, bevel=0)
+    m.slab("steel", -w, w, -0.02, 0.016, -0.25, 0.25, bevel=0)  # a hair over the duckboards
     for s in (-1, 1):
         c = np.array([0.98, 1.2, s * 0.2])
         q = I3 if s > 0 else ry(180)
         at = lambda x, y, z: c + q @ np.array([x, y, z])
         m.box("steel_dark", (0.15, 0.24, 0.05), at(0, 0, 0.022), bevel=0.008)
-        m.box("steel_satin", (0.12, 0.2, 0.004), at(0, 0, 0.048), bevel=0.001)
+        m.box("steel_satin", (0.12, 0.2, 0.004), at(0, 0, 0.0505), bevel=0.001)
         for y, col, t in ((0.045, "#4F8A62", "OPEN"), (-0.035, "#9A2F1C", "SHUT")):
             m.lathe("steel_clean", [(0.027, 0), (0.027, 0.005), (0.021, 0.007)], at(0, y, 0.05), q @ rx(90), seg=24)
             m.cyl("plastic", 0.02, 0.013, at(0, y, 0.05), q @ rx(90), seg=24, bevel=0.003, color=col)

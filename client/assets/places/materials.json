@@ -401,11 +401,11 @@
   "wrap": true
  },
  "hill_stone": {
-  "color": "#8E8A84",
+  "color": "#A39E97",
   "rough": 0.95,
   "metal": 0.0,
-  "tex": "concrete",
-  "tile": 7.0,
+  "tex": "stone",
+  "tile": 12.0,
   "emit": 0.0,
   "wrap": true
  },

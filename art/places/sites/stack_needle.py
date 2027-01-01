@@ -151,8 +151,8 @@ def roof(p):
     top = CX + 4.6 + 0.2 - 5.25
     deck(m, top - 2.2, top + 0.02, CZ - 4.8, CZ - 2, 16.1, edge=FRAME)
     m.beam("white", (top - 1.1, 15.7, CZ - 4.6), (top - 1.1, 12.6, CZ - 2.1), 0.18, color=FRAME)
-    for x in (a + 0.2, b - 0.2):
-        m.beam("white", (x, 11.7, CZ - 4.8), (x - 4, 7.8, CZ - 1.9), 0.2, color=FRAME)
+    for x, y in ((a + 0.2, 8.7), (b - 0.2, 7.4)):  # both down to the corner post of the core
+        m.beam("white", (x, 11.7, CZ - 4.8), (CX + 5.92, y, CZ - 1.92), 0.2, color=FRAME)
     y = 16.1
     rails(m, (top - 2.15, y, CZ - 2.0), (top - 2.15, y, CZ - 4.75), (top, y, CZ - 4.75))
     rails(m, (top - 2.15, y, CZ - 1.95), (CX - 5.95, y, CZ - 1.95), (CX - 5.95, y, CZ + 1.95), (CX + 5.95, y, CZ + 1.95), (CX + 5.95, y, CZ - 1.95), (top + 0.05, y, CZ - 1.95))

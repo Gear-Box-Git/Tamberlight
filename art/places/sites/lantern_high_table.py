@@ -158,7 +158,7 @@ def build():
     k.box("timber_pale", (4.0, 0.022, LINK - 0.09), (0, 0.006, 0), bevel=0.004)
     for z in (-3, 3):
         L.batten(k, (0, 3.02, z), 90, 2.4, 0.46, 0.2, 1)
-    p.light((R + 0.24 + LINK / 2, 2.85, 0), "#FFE2B8", 2.6, 9, shadow=True, far=80)
+    p.light((R + 0.24 + LINK / 2, 2.85, 0), "#FFE2B8", 2.6, 9, far=80)
     m.merge(k, (R + 0.24 + LINK / 2, 0, 0), ry(90))
     s = np.array([SX, 0, 0.0])
     ld.disc(m, "timber_pale", RS + 0.26, NS, 0.0, 0.4, at=s)

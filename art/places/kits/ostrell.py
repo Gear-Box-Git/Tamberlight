@@ -277,7 +277,7 @@ def ob_wall_service(m):
     ribs(m, (-1, 1))
     for y, r, c, e in ((0.3, 0.05, "steel_satin", 1.86), (0.45, 0.035, "orange", 1.78), (0.56, 0.024, "steel_dark", 1.7)):  # pipes that come out of the wall and go back in
         z = 0.2
-        q = [(e, 0.0), (e, z - 0.07), (e - 0.02, z - 0.02), (e - 0.07, z)]
+        q = [(e, -0.02), (e, z - 0.07), (e - 0.02, z - 0.02), (e - 0.07, z)]
         m.tube(c, [(-x, y, d) for x, d in q] + [(x, y, d) for x, d in q[::-1]], r, 9 if r > 0.04 else 7)
         for sx in (-1, 1):
             m.cyl("steel_dark", r + 0.028, 0.012, (sx * e, y, 0), rx(90), seg=10)
@@ -1225,7 +1225,7 @@ def table(m):
     for s in (-1, 1):
         bx(m, "belly", (2.3, 0.03, 0.3), (0, 0.463, s * 0.8), bevel=0.01)
         for z in (-0.1, 0, 0.1):
-            bx(m, "rubber", (2.2, 0.004, 0.05), (0, 0.4795, s * 0.8 + z), bevel=0)
+            bx(m, "rubber", (2.2, 0.006, 0.05), (0, 0.479, s * 0.8 + z), bevel=0)
         m.collide((2.3, 0.48, 0.3), (0, 0.24, s * 0.8))
     m.collide((2.4, 0.78, 0.76), (0, 0.39, 0))
 
@@ -1338,9 +1338,9 @@ def ob_p_scan_gate(m):
         for y in (0.4, 0.9, 1.4, 1.9):  # scan bars let into the jambs
             bx(m, "black", (0.012, 0.09, 0.5), (x * 0.746, y, 0), bevel=0)
             m.box("lamp_red", (0.008, 0.02, 0.46), (x * 0.74, y, 0), bevel=0, color=0.6)
-    sl(m, "steel_satin", -0.75, 0.75, 0, 0.008, -0.33, 0.33, bevel=0.003)
+    sl(m, "steel_satin", -0.75, 0.75, -0.01, 0.01, -0.33, 0.33, bevel=0.003)
     for i in range(9):
-        bx(m, "rubber", (1.4, 0.003, 0.03), (0, 0.009, -0.26 + 0.065 * i), bevel=0)
+        bx(m, "rubber", (1.4, 0.006, 0.03), (0, 0.0105, -0.26 + 0.065 * i), bevel=0)
     for s in (-1, 1):
         m.tube("rubber", [(s * 1.1, 2.6, 0.1), (s * 1.1, 2.85, 0.1), (s * 1.02, 3.1, 0.1), (s * 0.95, H, 0.1)], 0.03, 12)  # cables up to the ceiling run
         m.collide((0.95, 2.4, 0.7), (s * 1.225, 1.2, 0))

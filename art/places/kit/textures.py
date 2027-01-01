@@ -212,6 +212,16 @@ def _sets(name, rng):
         h = 0.9 * layer + 0.5 * big + 0.25 * fine + 0.25 * band
         a = 0.62 + 0.24 * layer + 0.1 * band + 0.1 * (fine - 0.5)
         return np.stack([a, a * (0.93 + 0.04 * band), a * (0.88 + 0.07 * band)], 2), h, 0.95 + 0 * a, 0.65 + 0.35 * smooth(0.2, 0.6, layer), 2.0
+    if name == "stone":  # the grey rock of an asteroid, 12 m a tile: broken faces, cracks, small pits and grit, with no beds
+        big, mid, grit, fine = n(0.4), n(0.1, 0.8), n(0.03, 0.5), n(0.012, 0.4)
+        ridge = lambda scale, r: np.abs(2 * n(scale, r) - 1)  # creased where the noise turns over: sharp valleys between round lumps
+        lump, chip = ridge(0.3, 1.0), ridge(0.09, 0.8)
+        crack = (1 - smooth(0.0, 0.035, ridge(0.5, 1.1))) * smooth(0.5, 0.75, n(0.3))
+        h = 0.9 * lump + 0.5 * chip + 0.3 * mid + 0.16 * grit + 0.05 * fine - 0.35 * crack
+        a = 0.62 + 0.2 * smooth(0, 0.5, lump) + 0.1 * smooth(0, 0.4, chip) + 0.2 * (big - 0.5) + 0.14 * (fine - 0.5) - 0.2 * crack
+        pits, _ = cells(rng, 30, 30, 1.0)
+        pit = smooth(0.62, 0.9, pits) * smooth(0.55, 0.8, n(0.2))
+        return grey(a - 0.16 * pit), h - 0.16 * pit, 0.92 + 0.08 * mid, 1 - 0.35 * pit, 1.5
     if name == "strata":  # canyon wall, 60 m a tile: level beds of uneven thickness, cut into blocks, coloured like client/world/ground.gdshader
         y, x = np.mgrid[0:S, 0:S] / S
         big, mid, fine = n(0.5), n(0.12), n(0.02, 0.4)
@@ -339,7 +349,7 @@ def _rooms(size=1024):
 
 
 NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "dry_slab", "snow", "terrazzo", "wood", "plaster", "brick",
-         "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing", "blown_sand", "blown_snow", "blown_dust"]
+         "flagstone", "rock", "stone", "strata", "tile", "cloth", "hide", "grating", "crazing", "blown_sand", "blown_snow", "blown_dust"]
 
 
 def build(out, names=NAMES):

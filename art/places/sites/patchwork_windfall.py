@@ -109,7 +109,7 @@ def _room(p):
     p.put("pl_radio_rack", (-2.6, Y, -3.64))
     p.put("pw_bunk", (-3.5, Y, 1.4), 90, tint="#E8DCC8")
     p.point("bed_1", "bed", (-2.6, Y, 1.4), 1.5, label="Sleep")
-    p.put("pw_galley", (0.6, Y, 3.67), 180, scale=(0.75, 1, 1))
+    p.put("pw_galley", (0.6, Y, 3.655), 180, scale=(0.75, 1, 1))
     p.put("pl_stove", (2.9, Y, 2.9), 200, scale=0.62)
     p.put("pr_locker", (3.0, Y, -3.7), 0, scale=(0.8, 1, 1))
     m = Mesh()

@@ -109,7 +109,7 @@ def build():
     p.point("term_shop", "terminal", (9.6, 0, -4.1), 1.8, label="Tyres, tubes, tea")
     p.put("pw_shelf_b", (8.4, 0, -7.6))
     p.put("pw_shelf_food", (14.6, 0, -3.8), -90)
-    p.put("pw_galley", (9.4, 0, -0.33), 180, scale=(0.75, 1, 1))
+    p.put("pw_galley", (9.4, 0, -0.345), 180, scale=(0.75, 1, 1))
     p.put("pw_bunk", (7.55, 0, 6.8), 90)
     p.point("bed_1", "bed", (8.5, 0, 6.8), 1.5, label="Sleep")
     p.put("pw_table", (11.4, 0, 6.2), 0, scale=0.85)

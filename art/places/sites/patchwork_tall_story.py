@@ -93,7 +93,7 @@ def build():
     p.put("pw_bunk", (0.6, H, 3.5), 180)
     p.point("bed_1", "bed", (0.6, H, 2.6), 1.5, label="Sleep")
     p.put("pw_table", (0.5, H, -0.6), 15, scale=(0.85, 1, 0.85))
-    p.put("pw_galley", (-3.66, H, 1.9), 90, scale=(0.8, 1, 1))
+    p.put("pw_galley", (-3.645, H, 1.9), 90, scale=(0.8, 1, 1))
     p.put("pr_locker", (-1.0, H, 3.7), 180)
     p.put("pl_radio_rack", (3.65, 2 * H, -1.7), -90)
     p.put("pl_radio_rack", (3.65, 2 * H, -3.1), -90, tint="#D8C8B0")

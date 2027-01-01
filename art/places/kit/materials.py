@@ -59,7 +59,7 @@ MATERIALS = {
     "hill_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2, wrap=True),
     "hill_rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0, wrap=True),
     "hill_ice": _m("#FFFFFF", 0.8, 0.0, "blown_snow", 6.0, spec=0.3, wrap=True),
-    "hill_stone": _m("#8E8A84", 0.95, 0.0, "concrete", 7.0, wrap=True),
+    "hill_stone": _m("#A39E97", 0.95, 0.0, "stone", 12.0, wrap=True),
     "loose_rock": _m("#FFFFFF", 0.95, 0.0, "rock", 3.0),  # takes the colour of the ground it lies on
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
     "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall
