@@ -1033,7 +1033,7 @@ def undersides(ship):
 
 def split_wide(ship, parts):
     """The walls lean in, so the boxes told to the game stop short of them. To share the faces out by room, take the boxes as wide as the walls ever get."""
-    wide = {"dining": 14.4, "grand_hall": 14.4, "card_room": 14.4, "library": 14.4, "garden": 14.4, "saloon": 13.2, "bridge": 13.2}
+    wide = {"dining": 14.4, "grand_hall": 14.4, "card_room": 14.4, "library": 14.4, "garden": 14.4, "saloon": 14.4, "bridge": 13.2}
     mine = [r for r in ship.data["rooms"] if r["name"] in wide]
     was = [(r["min"][0], r["max"][0]) for r in mine]
     for r in mine:

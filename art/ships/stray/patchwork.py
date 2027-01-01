@@ -728,7 +728,7 @@ def nozzle(r, length, throat=.35, mat="darkmetal", n=36, cap=True):
             z, w = length*t, length*.022
             m.join(P.lathe([(at(z-w)-.003, z-w), (at(z)+w*.9, z), (at(z+w)-.003, z+w)], STEEL, n))
         for a in range(4):
-            m.join(P.tube([(at(length*t)+.022, 0, length*t) for t in (.08, .25, .42, .60, .78, .97)], .012, COPPER, 7).turned("z", 90*a+20))
+            m.join(P.tube([(at(length*t)+.022, 0, length*t) for t in (.08, .28, .52, .76, .97)], .012, COPPER, 5).turned("z", 90*a+20))
     return m
 
 
