@@ -402,6 +402,24 @@ def lamp(ship, name, at, length=1.0, energy=1.0, reach=5.0, across=False, width=
     ship.lamp(name, (at[0], at[1], at[2]-.12), color, energy, reach)
 
 
+def glow(ship, name, a, b, shine, energy, reach, color="#EEF3FF", mat="lightcool"):
+    """A thin lit line from a to b, for a cockpit that would be black in space. shine: where its real light is, from the middle of the line."""
+    a, b = np.array(a, float), np.array(b, float)
+    ship.inside.join(P.rod(a, b, .006, mat, 8))
+    if fine():
+        d = (b-a)/np.linalg.norm(b-a)
+        for p, q in ((a, a+d*.02), (b-d*.02, b)):
+            ship.inside.join(P.rod(p, q, .010, TITAN, 10))
+    ship.lamp(name, tuple((a+b)/2+np.array(shine)), color, energy, reach)
+
+
+def rail_glow(ship, hull, canopy, s0, s1, out, shine, energy, reach):
+    """A lit line under the canopy's rail on both sides, and its light. out: as for hull.point."""
+    for sg, q in ((1, canopy[2]), (-1, canopy[3])):
+        a, b = (np.array(hull.point(s, q, out))-(0, 0, .03) for s in (s0, s1))
+        glow(ship, f"light_rail_{'right' if sg > 0 else 'left'}", a, b, (-sg*shine, 0, .05), energy, reach)
+
+
 def side_solids(ship, hull, s0, s1, z0, z1, inset=.14, every=1.5):
     """Wall boxes down both sides, for rooms not made with rooms.room."""
     n = max(1, round((s1-s0)/every))

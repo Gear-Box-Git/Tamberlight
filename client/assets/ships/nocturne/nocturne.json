@@ -293,6 +293,7 @@
   {"name": "light_cards_130_1c", "pos": [9.4, 2.2, -40.0], "color": "#FFD9A8", "energy": 3.0250000000000004, "range": 20, "group": "cabin", "fires": null},
   {"name": "light_saloon_144", "pos": [0.0, 1.0, -54.5], "color": "#FFD9A8", "energy": 9.0, "range": 16, "group": "cabin", "fires": null},
   {"name": "light_saloon_153", "pos": [0.0, 1.0, -63.5], "color": "#FFD9A8", "energy": 9.0, "range": 16, "group": "cabin", "fires": null},
+  {"name": "light_helm_desk", "pos": [0.0, 4.838, -59.495], "color": "#FFD9A8", "energy": 3.5, "range": 5, "group": "cabin", "fires": null},
   {"name": "light_library_1a", "pos": [-8.5, 5.9, -11.0], "color": "#FFD9A8", "energy": 1.9800000000000002, "range": 18, "group": "cabin", "fires": null},
   {"name": "light_library_1b", "pos": [0.0, 5.9, -11.0], "color": "#FFD9A8", "energy": 1.9800000000000002, "range": 18, "group": "cabin", "fires": null},
   {"name": "light_library_1c", "pos": [8.5, 5.9, -11.0], "color": "#FFD9A8", "energy": 1.9800000000000002, "range": 18, "group": "cabin", "fires": null},
