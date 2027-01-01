@@ -157,6 +157,8 @@ pub struct SeamState {
     pub ready: bool,
     /// Worked out. It grows back later.
     pub gone: bool,
+    /// Seconds until then, when this was sent.
+    pub back_s: u16,
 }
 
 /// Why the server said no. The interface turns these into words.
@@ -239,6 +241,8 @@ pub struct JobCard {
     pub crates: Vec<ItemId>,
     /// What the crew has found out so far, and how much of the pay is lost.
     pub notes: Vec<String>,
+    /// Who hired them as a bodyguard, while that person is in the world.
+    pub guard: Option<EntityId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
