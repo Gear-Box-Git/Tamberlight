@@ -8,12 +8,13 @@
 //! Players hear of cutting as `PointChanged` on the ship: `cut_<door>`, from 0 to 1.
 
 use super::*;
+use crate::fight::aboard::Holds;
 use tl_combat::{Tell, To};
 use tl_sim::{alongside, cabin::CabinDoor, Alongside};
 
 /// Room between the two hulls, about, and how fast they may pass each other, to clamp on: metres and m/s.
 const NEAR: f64 = 80.0;
-const SLOW: f64 = 10.0;
+const SLOW: f64 = 30.0;
 /// The clamps draw a ship in at about this speed, m/s, and never in less than this many seconds.
 const DRAW: f64 = 12.0;
 const LEAST: f64 = 4.0;
@@ -30,6 +31,8 @@ const LEFT: u64 = 600;
 const ABOUT: f64 = 3_000.0;
 /// What blowing up does to people aboard, where 100 is about a life.
 const BLAST: f64 = 60.0;
+/// What her crew are, in turn, by their kinds in `data/fight/fight.ron`: one alone is no soldier.
+const CREW: [&str; 4] = ["raider_hand", "raider", "raider_shotgun", "raider_hand"];
 /// Nobody. Raiders' ships are theirs until they are taken.
 const NOBODY: AccountId = AccountId(u128::MAX);
 
@@ -40,6 +43,8 @@ pub(super) struct Prize {
     bounty: i64,
     /// Her crew, who are still aboard.
     crew: usize,
+    /// They stand in her rooms with guns. Otherwise they give up to the first who gets in.
+    manned: bool,
     hold: Option<Hold>,
     /// Doors somebody has begun to cut.
     cuts: BTreeMap<String, Cut>,
@@ -87,6 +92,7 @@ impl<S: Storage> Game<S> {
         let target = combat.target_of(ship).ok_or(Refusal::Gone)?;
         let me = self.ships.get(&ship).ok_or(Refusal::Gone)?;
         let old = self.prizes.get(&target);
+        let new = old.is_none();
         let (state, model) = match (self.ships.get(&target), old) {
             // Let go of before, or drifting since.
             (Some(s), Some(p)) if p.hold.is_none() && !p.sold => (&s.state, s.model.clone()),
@@ -106,7 +112,7 @@ impl<S: Storage> Game<S> {
         let turn = me.state.pose.rot.inverse();
         let from = (turn * off, turn * pose.rot);
         let hold = Hold { by: ship, seconds: (from.0.distance(to.pos) / DRAW).max(LEAST), to, from, since: self.tick };
-        if old.is_none() {
+        if new {
             let got = self.combat.as_mut().ok_or(Refusal::Invalid)?.hand_over(target)?;
             let lent = Ship {
                 item: fleet::item(NOBODY, target),
@@ -127,10 +133,13 @@ impl<S: Storage> Game<S> {
                 lane: None,
             };
             self.ships.insert(target, lent);
-            self.prizes.insert(target, Prize { name: got.name, bounty: got.bounty, crew: got.crew, hold: None, cuts: BTreeMap::new(), taken: false, sold: false, seen: self.tick });
+            self.prizes.insert(target, Prize { name: got.name, bounty: got.bounty, crew: got.crew, manned: false, hold: None, cuts: BTreeMap::new(), taken: false, sold: false, seen: self.tick });
         }
         if let Some(p) = self.prizes.get_mut(&target) {
             p.hold = Some(hold);
+        }
+        if new {
+            self.man_prize(target);
         }
         self.tell_prize(target);
         Ok(())
@@ -201,6 +210,25 @@ impl<S: Storage> Game<S> {
     /// Whether any of her own crew are still fighting for her.
     pub(super) fn crew_fights(&self, id: EntityId) -> bool {
         self.prizes.get(&id).is_some_and(|p| !p.taken && p.crew > 0)
+    }
+
+    /// Her crew take up arms, where fighting on foot is on. Those who find no room do not count.
+    fn man_prize(&mut self, id: EntityId) {
+        let Some(crew) = self.prizes.get(&id).map(|p| p.crew) else { return };
+        let kinds: Vec<_> = CREW.into_iter().cycle().take(crew).collect();
+        let Some(there) = self.fight(|f, h| f.man(h, id, &kinds)).filter(|n| *n > 0) else { return };
+        if let Some(p) = self.prizes.get_mut(&id) {
+            (p.crew, p.manned) = (there, true);
+        }
+    }
+
+    /// Notices that the last of a prize's crew is out of the fight.
+    fn watch_crews(&mut self) {
+        let Some(f) = &self.fight else { return };
+        let beaten: Vec<_> = self.prizes.iter().filter(|(id, p)| p.manned && p.crew > 0 && f.holds(**id) != Holds::Crew).map(|(id, _)| *id).collect();
+        for id in beaten {
+            self.beat_crew(id);
+        }
     }
 
     /// Her crew are dead, out cold, or have given up.
@@ -303,6 +331,7 @@ impl<S: Storage> Game<S> {
             self.part(id);
         }
         self.step_cuts();
+        self.watch_crews();
     }
 
     /// A ship with another on her clamps is as heavy as both. Call when cargo has been weighed.
@@ -333,8 +362,8 @@ impl<S: Storage> Game<S> {
             let there = self.in_system(&self.ships[&id].state.pose);
             let inside = |f: FrameId| f == FrameId::Interior(id) || f == FrameId::Beside(id);
             let used = self.people.values().any(|p| inside(p.foot.frame));
-            // Nobody can be fought on foot in here yet, so her crew give up to the first who gets in.
-            if self.crew_fights(id) && self.people.values().any(|p| p.foot.frame == FrameId::Interior(id)) {
+            // Without fighting on foot, her crew give up to the first who gets in.
+            if !self.prizes[&id].manned && self.crew_fights(id) && self.people.values().any(|p| p.foot.frame == FrameId::Interior(id)) {
                 self.beat_crew(id);
             }
             let near = used || self.people.values().any(|p| self.in_system(&p.pose()).distance(there) < ABOUT);

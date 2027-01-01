@@ -18,7 +18,7 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 ## Switching it on and off
 
-Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft`, `bases` (which brings `craft` with it), `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own.
+Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `fight`, `outposts`, `wick`, `craft`, `bases` (which brings `craft` with it), `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own. Ship combat is finished enough to be on in every game: its name, `combat`, is still accepted and still listed to clients.
 
 `Preview::OPEN` lists those that are finished: `trade` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. The fighting jobs still wait for `combat`.
 

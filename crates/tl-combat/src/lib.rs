@@ -2,7 +2,7 @@
 //! computer-run raiders, and repair at a dock. No engine, no network and no money in here.
 //!
 //! The rules of a ship's insides are `tl-systems`; how it flies is `tl-flight`. The server owns one
-//! [`Combat`] when it runs with `--preview combat`, and each tick:
+//! [`Combat`] in every game, and each tick:
 //! 1. gives it people's controls with [`Combat::control`];
 //! 2. calls [`Combat::before_flight`] and [`Combat::after_flight`] round each player ship's own step;
 //! 3. calls [`Combat::step`], which does everything else, computer-run ships included;
@@ -289,6 +289,11 @@ impl Combat {
         self.strike(by, id, &Hit { at, dir: DVec3::NEG_X, damage, kind: Damage::Blast, weak_spots: false });
     }
 
+    /// One hit just there, for tests that aim at a room.
+    pub fn harm_at(&mut self, by: EntityId, id: EntityId, hit: &Hit) {
+        self.strike(by, id, hit);
+    }
+
     pub fn take_out(&mut self) -> Vec<(To, Tell)> {
         std::mem::take(&mut self.out)
     }
@@ -447,7 +452,10 @@ impl Combat {
             tl_systems::step(&mut h.sys, &h.spec, &out, TICK_DT, &mut events);
             if let Some(npc) = &mut h.npc {
                 npc.crew.hurt(&events);
-                if !npc.trip.as_ref().is_some_and(|t| t.yielded) {
+                // Beaten, they lie low for a while: whoever beat them has time to come over and clamp on.
+                if npc.beaten && npc.out_for < raiders::LIE_LOW {
+                    npc.crew.lie_low(&mut h.sys, &h.spec, TICK_DT);
+                } else if !npc.trip.as_ref().is_some_and(|t| t.yielded) {
                     npc.crew.step(&mut h.sys, &h.spec, TICK_DT);
                 }
             } else {

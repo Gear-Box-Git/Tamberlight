@@ -65,7 +65,7 @@ A third argument to the capture sets text size, such as `2.0`.
 
 ## Ship combat
 
-`client/combat` has the marks and sights (`combat_hud.gd`) and the ship systems screen (`systems_screen.gd`), fed by `UiState.combat`, which is empty until the server is started with `--preview combat`. See `client/combat/README.md`.
+`client/combat` has the marks and sights (`combat_hud.gd`) and the ship systems screen (`systems_screen.gd`), fed by `UiState.combat`, which the server fills in every game. See `client/combat/README.md`.
 
 ## Known gaps
 

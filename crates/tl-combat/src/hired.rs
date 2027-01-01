@@ -48,11 +48,13 @@ impl Combat {
         if !self.tagged(tag, true).is_empty() {
             return self.tagged(tag, true);
         }
+        let form = self.form_near(world, near).min(0.0);
         for (slot, kind) in kinds.iter().enumerate() {
             let at = Pose { pos: near.pos + self.dice.way() * spread, ..*near };
             let Some(id) = self.raider(world, kind, &at, Velocity::default(), next_id) else { continue };
             let npc = self.ships.get_mut(&id).and_then(|h| h.npc.as_mut()).expect("just made");
             (npc.tag, npc.slot) = (Some(tag), slot);
+            npc.ease(form);
         }
         self.tagged(tag, true)
     }

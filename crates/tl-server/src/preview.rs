@@ -6,7 +6,8 @@
 pub enum Preview {
     /// Shops, refining, orders and contracts.
     Trade,
-    /// Ship systems, weapons and computer-run ships.
+    /// Ship systems, weapons and computer-run ships. On in every game: the name is kept so that
+    /// `--preview combat` is still accepted and clients can ask for it.
     Combat,
     /// Guns on foot, injuries and the law.
     Fight,

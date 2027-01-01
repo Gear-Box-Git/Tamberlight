@@ -18,7 +18,7 @@ use crate::{
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
 };
-/// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
+/// Ship combat, on in every game. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
 /// Ships that jobs bring along. Next to combat, for the same reason.
@@ -706,6 +706,9 @@ impl<S: Storage> Game<S> {
             game.report(Fact::Landed { ship, station: game.stations[i].key });
         }
         game.pass_on_notices();
+        // On in every game. Still listed with the previews, which is how clients hear of it.
+        game.start_combat()?;
+        game.previews.push(Preview::Combat.name().into());
         Ok(game)
     }
 
@@ -716,7 +719,8 @@ impl<S: Storage> Game<S> {
                 let fight = self.here(Vec::new(), Fight::open)?;
                 self.fight = Some(Box::new(fight));
             }
-            Preview::Combat => self.start_combat()?,
+            // `open` has switched it on already: the name is still accepted, and does nothing.
+            Preview::Combat => return Ok(()),
             Preview::Wick => {
                 let mut wicks = Wicks::new(self.jobs.ledger_mut().records(KIND_WICK).map_err(|e| e.to_string())?);
                 self.ships.iter().for_each(|(id, s)| wicks.add(*id, s.item, &s.model));
@@ -2529,6 +2533,7 @@ impl<S: Storage> Game<S> {
             self.tell_own_ships();
         }
         if tick.0.is_multiple_of(SECOND) {
+            self.spare_beginners();
             self.step_hired();
             self.step_wards();
             for i in 0..self.stations.len() {
@@ -3017,6 +3022,9 @@ impl<S: Storage> Game<S> {
         ctx.records.push(self.ship_record(s));
         // Together, or a kill after a crossing would put the glass back.
         ctx.records.extend(self.wicks.iter().flat_map(Wicks::records));
+        // Her insides too, or a kill after a tow would bring the wreck back.
+        let inside = self.combat.as_ref().and_then(|c| c.record(id));
+        ctx.records.extend(inside.map(|r| RecordChange::put(crate::save::KIND_SYSTEMS, key(s.item), r)));
         let site = station.map(|i| self.stations[i].site);
         if let Err(e) = self.jobs.move_ship(ctx, s.item, site) {
             log("saving a ship's place", e);

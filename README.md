@@ -13,9 +13,9 @@ Windows will say that it protected your PC, because the programs are not signed.
 
 ## What is in it
 
-**In normal play:** you wake in your flat at Corrin Ring with a free ship, the Tern. Take the first delivery from the job board, load a crate, fly through space, come down through the air of the moon Oru, land at the city of Vantry and get paid. After that there are 13 kinds of work at the two ports, shops and a furnace, contracts with other players, and seven ships to save up for. Alone, or with friends on one server.
+**In normal play:** you wake in your flat at Corrin Ring with a free ship, the Tern. Take the first delivery from the job board, load a crate, fly through space, come down through the air of the moon Oru, land at the city of Vantry and get paid. After that there are 17 kinds of work at the two ports, shops and a furnace, contracts with other players, and seven ships to save up for. Ships have weapons, shields and systems to mend, and once you have finished a first job raiders may attack. Alone, or with friends on one server.
 
-**In test mode**, on the title screen, every unfinished feature is on: 22 ships, the four fighting kinds of work, ship and foot combat, the law, outposts, caves and animals, bases, crafting, six stories, friends and companies, and the Wick drive. F2 opens a menu that takes you to the start of each. It never touches your saved games. These stay out of normal play until each is good enough.
+**In test mode**, on the title screen, every unfinished feature is on: 22 ships, foot combat, the law, outposts, caves and animals, bases, crafting, six stories, friends and companies, and the Wick drive. F2 opens a menu that takes you to the start of each. It never touches your saved games. These stay out of normal play until each is good enough.
 
 ## Known faults and limits
 

@@ -263,6 +263,7 @@ func _run() -> void:
 	entities._bring(22, fry)
 	entities._on_state(20, {"person": null, "ship": {"gear": 0.0, "dimmed": 0.0}})
 	entities._on_state(20, {"person": null, "ship": {"gear": 1.0, "dimmed": 0.7}})
+	entities.prizes[20] = {"locked": true}  # as the clamps note it, while she is still being loaded
 	entities._remove(21)
 	expect(entities.ships.size(), 0)
 	for i in 2000:
@@ -272,6 +273,7 @@ func _run() -> void:
 	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
+	expect(entities.prizes, {20: {"locked": true}})
 	expect(ShipFiles.is_loaded("fry"), true)
 	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.
 	var seam_work := SeamRock.create(3)

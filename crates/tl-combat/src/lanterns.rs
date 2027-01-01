@@ -142,7 +142,7 @@ impl Combat {
             *waited = None;
             let Some(p) = self.ships.get(&id).filter(|h| h.npc.is_none()).and_then(|h| h.track.now()).copied() else { continue };
             let busy = self.ships.values().any(|h| h.raider() && h.track.now().is_some_and(|n| apart(world, &p.pose, &n.pose, self.tick) < 3.0 * from));
-            let lucky = self.raiders.lanterns.left_alone.contains_key(&id) || !self.dice.chance(chance);
+            let lucky = self.raiders.lanterns.left_alone.contains_key(&id) || self.is_spared(id) || !self.dice.chance(chance);
             let sure = self.raiders.lanterns.sure.contains(&id);
             if busy || !self.in_the_open(world, &p.pose) || self.spoken_for(world, &p.pose) || lucky && !sure {
                 continue;

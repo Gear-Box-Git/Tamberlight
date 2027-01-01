@@ -128,6 +128,16 @@ func _sight(at: Vector2, colour: Color) -> void:
 	draw_circle(at, 1.5, colour, true, -1, true)
 
 
+## What still keeps the clamps from a beaten raider, and how fast she and this ship pass each other.
+static func clamp_words(s: Dictionary) -> String:
+	if not s.get("clamp") in ["far", "fast"]:
+		return ""
+	var drift := float(s["clamp_drift"])
+	if drift <= s["clamp_slow"]:
+		return ". Come nearer to clamp on"
+	return ". Passing at %d m/s, %s%d to clamp on" % [roundi(drift), "come nearer and slow to " if s["clamp"] == "far" else "slow to ", roundi(s["clamp_slow"])]
+
+
 ## Raiders wear a chevron and brackets, others a plain diamond, so that shape says who is who.
 func _mark(cam: Camera3D, c: Dictionary) -> void:
 	var chosen: bool = c["id"] == _s["target"]
@@ -135,7 +145,7 @@ func _mark(cam: Camera3D, c: Dictionary) -> void:
 	var gone: bool = c["status"] != "Working"
 	var colour := UiStyle.SECONDARY if gone else (UiStyle.danger() if c["raider"] else UiStyle.good())
 	var words := "%s  %s" % [c["name"], UiWords.distance(c["far"])]
-	if c["status"] == "Disabled": words += "  dead in space" + (". Come nearer to clamp on" if chosen and _s.get("clamp") == "far" and c["far"] < 2000.0 else "")
+	if c["status"] == "Disabled": words += "  dead in space" + (clamp_words(_s) if chosen and c["far"] < 2000.0 else "")
 	elif c.get("running", false): words += "  running"
 	var at := _on_screen(cam, there)
 	if cam.is_position_behind(there) or not Rect2(Vector2.ZERO, size).grow(-30).has_point(at):
@@ -184,7 +194,14 @@ func _pointer(cam: Camera3D, there: Vector3, words: String, colour: Color) -> vo
 	var n := Vector2(-way.y, way.x)
 	UiHudDraw.stroke(self, PackedVector2Array([at - way * 9 + n * 8, at, at - way * 9 - n * 8]), colour, 2.5)
 	if words != "":
-		_label(at - way * 26, words, UiStyle.SIZE_SMALL, colour, true)
+		_label(beside_pointer(at, way, UiStyle.font(true).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(UiStyle.SIZE_SMALL)), size.x), words, UiStyle.SIZE_SMALL, colour, true)
+
+
+## The middle of the words for a pointer: under it, or over one that points down, and never across it.
+static func beside_pointer(at: Vector2, way: Vector2, words: Vector2, wide: float) -> Vector2:
+	var off := 14.0 + words.y / 2.0
+	var x := clampf(at.x, words.x / 2.0 + 8.0, maxf(wide - words.x / 2.0 - 8.0, words.x / 2.0 + 8.0))
+	return Vector2(x, at.y + (-off if way.y > 0.3 else off))
 
 
 func _missile(cam: Camera3D, m: Dictionary) -> void:

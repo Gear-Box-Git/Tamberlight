@@ -129,7 +129,11 @@ func _bring(id: int, info: Dictionary) -> void:
 	if not is_inside_tree() or not _coming.has(id) or not is_same(_coming[id], said):
 		return  # it went, or came anew, meanwhile
 	_coming.erase(id)
+	# Whether she is a prize was told when she was first seen, and is not told again.
+	var prize: Dictionary = prizes.get(id, {})
 	_on_spawned(id, info)
+	if not prize.is_empty():
+		prizes[id] = prize
 	for again: Callable in said:
 		again.call()
 
