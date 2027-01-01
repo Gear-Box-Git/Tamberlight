@@ -6,10 +6,15 @@ on:
     types: [opened, synchronize, reopened, labeled]
   # By hand, and by train.yml after it has moved main, which starts nothing by itself.
   workflow_dispatch:
-  # From train.yml, for pull requests merged together on a branch of their own.
+    inputs:
+      landed:
+        description: The train has just run everything on Linux, so only fill the caches there.
+        type: boolean
+  # From train.yml, for pull requests merged together on a branch of their own. `base` is main as it was then.
   workflow_call:
     inputs:
       ref: { type: string, required: true }
+      base: { type: string, required: true }
 permissions:
   contents: read
 concurrency:
@@ -24,7 +29,8 @@ env:
 # A pull request by itself gets only the quick `budget` job: train.yml runs all the rest on everything that is about
 # to land, once, before main moves. Label it `check` to have the long jobs run on it alone, those that the change can
 # affect. Changes to the workflows always get them, as they are merged by hand.
-# On main everything always runs. Caches are written only on main, so pull requests don't push them out.
+# A group runs only what its changes can affect, which tools/build/touches.py knows.
+# On main everything always runs, except that what the train ran a moment ago is not repeated. Caches are written only on main, so pull requests don't push them out.
 jobs:
   changes:
     if: inputs.ref || github.event.action != 'labeled' || github.event.label.name == 'check'
@@ -45,22 +51,17 @@ jobs:
           sparse-checkout: tools/build
       - id: of
         env:
-          ALL: ${{ inputs.ref }}
+          BASE: ${{ inputs.base }}
           ALONE: ${{ github.event_name == 'pull_request' && !inputs.ref && !contains(github.event.pull_request.labels.*.name, 'check') }}
         run: |
-          touches() { python3 tools/build/touches.py "$@"; }
-          touches workflows .github/
+          [ -z "$BASE" ] || git fetch -q --depth=1 --filter=blob:none origin "$BASE" || true
+          python3 tools/build/touches.py workflows
           if [ "$ALONE" = true ] && ! grep -q '^workflows=' "$GITHUB_OUTPUT"; then
             echo "The long checks run when this lands. Label it 'check' to have them now."
             exit
           fi
-          # The tests read data/ and the files of every place, weapon and animal.
-          touches rust crates/ tests/ data/ client/assets/places/ client/assets/gear/ client/assets/animals/ tools/build/rust_tests.py Cargo .cargo/ rust-toolchain .gitattributes .github/
-          touches client client/ crates/ data/ tools/build/ Cargo .cargo/ .gitattributes .github/
-          # Models, sounds and scripts behave the same on both systems, so for those Windows waits for main.
-          touches windows client/boot/ client/project.godot client/export_presets.cfg client/tamberlight.gdextension crates/ tools/build/ Cargo .cargo/ .gitattributes .github/
-          touches art art/places/ art/ships/ art/print/ tools/check/print/ client/assets/places/ client/assets/ships/ client/assets/gear/ client/assets/print/ .github/
-  # In two parts, because playing whole deliveries takes about as long as all the other tests.
+          python3 tools/build/touches.py rust client windows art
+  # In two parts, because building and playing whole deliveries takes about as long as all the other tests.
   # The Windows run takes several times longer, so it happens after merging, on main.
   # Pull requests still build and fly the client on Windows, below.
   rust:
@@ -75,8 +76,18 @@ jobs:
         os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.ref) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         part: [bots, rest]
     steps:
+      # Without the big files that no Rust test reads.
       - uses: actions/checkout@v7
-        with: { ref: "${{ inputs.ref }}" }
+        with:
+          ref: ${{ inputs.ref }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/client/assets/ships/**/*.glb
+            !/client/assets/places/**/*.glb
+            !/client/assets/character/
+            !/client/assets/audio/
       - id: cache
         uses: actions/cache/restore@v5
         with:
@@ -85,8 +96,10 @@ jobs:
             target
           key: rust2-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: rust2-${{ matrix.os }}-
-      - run: python tools/build/rust_tests.py ${{ matrix.part == 'bots' && '--only tl-bots' || '--except tl-bots' }}
-      - if: matrix.part == 'rest'
+      # On Linux after landing, only a new Cargo.lock needs a build, for its cache.
+      - if: '!(inputs.landed && runner.os == ''Linux'') || (matrix.part == ''rest'' && steps.cache.outputs.cache-hit != ''true'')'
+        run: python tools/build/rust_tests.py ${{ matrix.part == 'bots' && '--only tl-bots' || '--except tl-bots' }}
+      - if: matrix.part == 'rest' && !(inputs.landed && runner.os == 'Linux')
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Our own crates are built again every time, so only what they need is worth keeping.
       - if: github.ref == 'refs/heads/main' && !inputs.ref && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
@@ -96,16 +109,19 @@ jobs:
         with:
           path: *built
           key: ${{ steps.cache.outputs.cache-primary-key }}
-  # Builds the client, imports every asset and flies on a real server without a screen.
+  # Builds the client, imports every asset and flies on a real server without a screen. The ships take as long to
+  # check as all the rest, so they are a part of their own.
   client:
     needs: changes
     if: needs.changes.outputs.client
+    name: client (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
+        part: [play, ships]
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ inputs.ref }}" }
@@ -139,15 +155,17 @@ jobs:
           restore-keys: |
             imported3-${{ matrix.os }}-
             imported2-${{ matrix.os }}-
-      - run: python tools/build/build.py --smoke
-      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
+      # On Linux after landing it only builds and imports, for the caches.
+      - if: '!(inputs.landed && runner.os == ''Linux'' && matrix.part == ''ships'')'
+        run: python tools/build/build.py ${{ !(inputs.landed && runner.os == 'Linux') && format('--smoke --part {0}', matrix.part) || '' }}
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'play' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'play' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *client
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'play' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *imported
@@ -175,7 +193,7 @@ jobs:
   # test ships with the real kit.
   art:
     needs: changes
-    if: needs.changes.outputs.art
+    if: needs.changes.outputs.art && !inputs.landed
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -187,7 +205,4 @@ jobs:
           cache: pip
           cache-dependency-path: art/*/requirements.txt
       - run: pip install -r art/places/requirements.txt -r art/ships/requirements.txt
-      - run: python -m unittest discover -s art/places -t . -p "test_*.py"
-      - run: python -m unittest art.print.test_print
-      - run: python tools/check/print/bars.py
-      - run: python -m unittest discover -s art/ships/tests
+      - run: python tools/build/art_tests.py
