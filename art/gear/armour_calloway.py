@@ -215,15 +215,17 @@ def legs(w):
                 panel(k, thigh, (0.20, 0.76), (-36, 44), 0.006, 0.011, across=10, along=10, taper=(1.0, 0.86))
             elif w == "medium":
                 panel(k, thigh, (0.26, 0.58), (-28, 40), 0.005, 0.007, across=12, along=10, taper=(1.0, 0.90))
-        with k.on("shin", s):
+        with k.on("knee", s):
             knee = pick(w, 38, 44, 52)
             panel(k, shin, (-0.10, 0.125), (-knee, knee), 0.010, pick(w, 0.007, 0.009, 0.013), shape=4, across=14, along=10, dome=pick(w, 0.007, 0.009, 0.013))
-            if w != "light":
-                wide = pick(w, 0, 42, 56)
-                top = panel(k, shin, (0.175, 0.728), (-wide, wide), 0.005, pick(w, 0, 0.008, 0.012), across=10, along=10, taper=(1.0, 0.84))
-                k.line(shin, [(0.21 + i * 0.045, 0) for i in range(12)], 0.0013, COPPER, top + 0.0042, 6, n=0)
-                for t in (0.28, 0.62):
-                    k.band(shin, (t - 0.015, t + 0.015), HIDE, 0.002, 0.0032, (wide - 5, 365 - wide), 22, 0)
+        if w == "light":
+            continue
+        with k.on("shin", s):
+            wide = pick(w, 0, 42, 56)
+            top = panel(k, shin, (0.175, 0.728), (-wide, wide), 0.005, pick(w, 0, 0.008, 0.012), across=10, along=10, taper=(1.0, 0.84))
+            k.line(shin, [(0.21 + i * 0.045, 0) for i in range(12)], 0.0013, COPPER, top + 0.0042, 6, n=0)
+            for t in (0.28, 0.62):
+                k.band(shin, (t - 0.015, t + 0.015), HIDE, 0.002, 0.0032, (wide - 5, 365 - wide), 22, 0)
             if w == "heavy":
                 panel(k, shin, (0.18, 0.66), (128, 232), 0.005, 0.008, across=8, along=8, taper=(1.0, 0.86))
     return k.export("armour")

@@ -219,11 +219,11 @@ fn going_by_ship_takes_the_pilots_seat_and_going_on_foot_leaves_it() {
     game.request(ANN, TxId(1), Action::HailTower { station: body::VANTRY }).unwrap();
     assert!(told(&mut game).iter().any(|m| matches!(m, ToClient::Event(GameEvent::Tower { line: TowerLine::Cleared { pad: 1 }, .. }))));
 
-    go(&mut game, "vantry/npc_clinic", false);
+    go(&mut game, "vantry/term_clinic", false);
     assert!(told(&mut game).iter().any(|m| matches!(m, ToClient::Event(GameEvent::LeftSeat { .. }))));
     assert_eq!(me(&game).pose.frame, FrameId::Body(body::VANTRY));
     assert_eq!(ask(&mut game, TestAsk::Go { to: "nowhere".into(), ship: true }), Err(Refusal::Invalid));
-    assert_eq!(ask(&mut game, TestAsk::Go { to: "vantry/npc_clinic".into(), ship: true }), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut game, TestAsk::Go { to: "vantry/term_clinic".into(), ship: true }), Err(Refusal::Invalid));
 }
 
 #[test]
