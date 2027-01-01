@@ -512,7 +512,7 @@ func test_gear_everywhere() -> void:
 	await _sweep("Range", RangeScreen.new, _plain)
 	var at := FiringRange.new(null)
 	at.set_process(false)
-	root.add_child(at)
+	tree.root.add_child(at)
 	at.lane = 2
 	await _sweep("Range lane", RangeScreen.new, _plain)
 	at.free()

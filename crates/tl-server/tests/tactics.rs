@@ -146,10 +146,10 @@ fn board(model: &str, kinds: &[&str], from: DVec3, secs: u64) -> (G, EntityId, b
     g.move_person(ANN, Pose { frame: FrameId::Interior(ship), pos: from, rot: DQuat::IDENTITY });
     g.request(ANN, TxId(rand::random()), Action::Fight(FightAction::Draw { gun: Some(0) })).unwrap();
     let cabin = tl_sim::cabin::cabin(model).unwrap();
-    let mut opened: Vec<String> = Vec::new();
+    let mut asked = 0;
     let (mut shouts, mut shots, mut hits, mut stung) = (HashMap::<Shout, u32>::new(), 0, 0, 0);
     for tick in 0..secs * 30 {
-        let (goal, seen, up) = g.with_fight(|f, h| {
+        let (goal, seen, up, shut) = g.with_fight(|f, h| {
             let me = f.fighter(ANN).unwrap();
             let eye = me.eye();
             let mut foes: Vec<_> = f.crew(ship).filter(|(_, c)| c.body.is_up() && !c.given_up).map(|(_, c)| {
@@ -157,7 +157,10 @@ fn board(model: &str, kinds: &[&str], from: DVec3, secs: u64) -> (G, EntityId, b
                 (chest, h.around.clear(FrameId::Interior(ship), eye, chest))
             }).collect();
             foes.sort_by(|a, b| (!a.1, a.0.distance(eye)).partial_cmp(&(!b.1, b.0.distance(eye))).unwrap());
-            (foes.first().map(|x| x.0 - eye), foes.first().is_some_and(|x| x.1), me.body.is_up())
+            // One of the crew may have been through before her.
+            let doors = h.around.ships.iter().find(|s| s.id == ship).unwrap().doors;
+            let shut: Vec<_> = cabin.doors.iter().filter(|d| doors.open(&d.name) < 0.1).map(|d| d.name.clone()).collect();
+            (foes.first().map(|x| x.0 - eye), foes.first().is_some_and(|x| x.1), me.body.is_up(), shut)
         }).unwrap();
         // Without anyone in sight she goes from door to door, through the ship.
         let goal = goal.map(|goal| {
@@ -166,8 +169,8 @@ fn board(model: &str, kinds: &[&str], from: DVec3, secs: u64) -> (G, EntityId, b
             let ahead = doors.filter(|d| (d.pos.z - at.z) * goal.z > -0.7).min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at)));
             match ahead.filter(|d| !seen && (d.pos.z - at.z).abs() < goal.z.abs()) {
                 Some(d) => {
-                    if d.pos.distance(at) < 1.5 && !opened.contains(&d.name) {
-                        opened.push(d.name.clone());
+                    if d.pos.distance(at) < 1.5 && shut.contains(&d.name) && tick > asked + 30 {
+                        asked = tick;
                         let _ = g.request(ANN, TxId(rand::random()), Action::Interact { target: ship, point: d.name.clone() });
                     }
                     let side = (at.z - d.pos.z).signum();

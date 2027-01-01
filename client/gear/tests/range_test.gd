@@ -50,7 +50,7 @@ func _results() -> void:
 func _screens() -> void:
 	RangeScreen.trying = {}
 	var s := _open()
-	_check(s.find_children("*", "Button", true, false).is_empty(), "with no gun it only says so")
+	_check(s.find_children("*", "Button", true, false).size() == 1, "with no gun it only says so, and goes back")
 	s.free()
 	var at := FiringRange.new(null)
 	at.set_process(false)

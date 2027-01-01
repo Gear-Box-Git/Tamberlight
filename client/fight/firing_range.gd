@@ -135,6 +135,8 @@ func _clear_away() -> void:
 
 
 func _process(dt: float) -> void:
+	if _entities == null: # in tests
+		return
 	if not is_instance_valid(_place):
 		_place = null
 		for p: Variant in _entities.places.values():

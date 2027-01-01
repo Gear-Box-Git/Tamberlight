@@ -15,22 +15,26 @@ var _ways: HFlowContainer
 func build() -> void:
 	var at := FiringRange.current
 	if at == null or at.lane < 0 and trying.is_empty() and at.door.is_empty():
-		body.add_child(UiKit.wrapped("Pick a gun at the counter first.", "Quiet"))
-		hint("menu", "Back")
+		_only("Pick a gun at the counter first")
 		return
 	if at.lane < 0 and not trying.is_empty():
-		body.add_child(UiKit.label("Going to the firing range", "Title"))
-		hint("menu", "Back")
+		_only("Going to the firing range")
 		_go(trying)
 		return
 	cover = 0.55
 	var v := UiKit.vbox(18)
 	body.add_child(v)
 	v.add_child(UiKit.label("Lane %d" % (at.lane + 1) if at.lane >= 0 else "Firing range", "Title"))
+	var columns := UiKit.hbox(42)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(columns)
 	if at.lane >= 0:
-		v.add_child(UiKit.label("Send the target to", "Heading"))
+		var left := UiKit.vbox(18)
+		left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		columns.add_child(left)
+		left.add_child(UiKit.label("Send the target to", "Heading"))
 		_ways = HFlowContainer.new()
-		v.add_child(_ways)
+		left.add_child(_ways)
 		for d in FiringRange.DISTANCES:
 			var b := UiKit.button("%d m" % d, func() -> void:
 				at.send(d)
@@ -39,8 +43,8 @@ func build() -> void:
 			b.button_pressed = d == at.metres
 			b.set_meta("key", "far:%d" % d)
 			_ways.add_child(b)
-		var row := UiKit.hbox(12)
-		v.add_child(row)
+		var row := HFlowContainer.new()
+		left.add_child(row)
 		for b: Array in [["New paper", "paper", func() -> void:
 				at.new_paper()
 				closed.emit()], ["Leave the range", "leave", func() -> void:
@@ -51,7 +55,9 @@ func build() -> void:
 			row.add_child(made)
 	var guns := UiKit.vbox(10)
 	guns.add_child(UiKit.label("Try another gun" if at.lane >= 0 else "Choose a gun to try", "Heading"))
-	guns.add_child(_gun("The guns you carry", "own", {}))
+	var own := _gun("The guns you carry", "own", {})
+	own.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN # or it would lie to the right of the guns below
+	guns.add_child(own)
 	var all := _guns()
 	for kind: Array in KINDS:
 		if not all.has(kind[0]):
@@ -61,7 +67,21 @@ func build() -> void:
 		guns.add_child(flow)
 		for g: Array in all[kind[0]]:
 			flow.add_child(_gun(g[1], "gun:" + g[0], {"id": g[0]}))
-	v.add_child(UiKit.scroll(guns))
+	var list := UiKit.scroll(guns)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.size_flags_stretch_ratio = 1.6
+	columns.add_child(list)
+	hint("menu", "Back")
+
+
+## One line and a way back.
+func _only(words: String) -> void:
+	var v := UiKit.vbox(18)
+	v.add_child(UiKit.label(words, "Title"))
+	var back := UiKit.button("Back", func() -> void: closed.emit())
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(back)
+	body.add_child(v)
 	hint("menu", "Back")
 
 
