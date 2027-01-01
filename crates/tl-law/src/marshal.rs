@@ -55,7 +55,7 @@ pub struct Stop {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct Badge {
+pub struct Badge {
     merit: u32,
     strikes: u32,
     on_shift: bool,
@@ -85,6 +85,18 @@ impl MarshalOffice {
 
     pub fn rank(&self, who: AccountId) -> Option<Rank> {
         self.badges.get(&who).map(|b| Rank::for_merit(b.merit))
+    }
+
+    pub fn badge_of(&self, who: AccountId) -> Option<&Badge> {
+        self.badges.get(&who)
+    }
+    /// Someone has left for another world.
+    pub fn moved_away(&mut self, who: AccountId) {
+        self.badges.remove(&who);
+    }
+    /// A marshal came from another world, off duty.
+    pub fn moved_in(&mut self, who: AccountId, badge: Badge) {
+        self.badges.insert(who, Badge { on_shift: false, ..badge });
     }
 
     pub fn on_shift(&self, who: AccountId) -> bool {

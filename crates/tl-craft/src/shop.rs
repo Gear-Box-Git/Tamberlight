@@ -225,6 +225,12 @@ impl Crafts {
         Ok(())
     }
 
+    /// Reads everything again after records were put in or taken out by someone else.
+    pub fn read_again<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), Fault> {
+        self.loaded = None;
+        self.ready(ledger)
+    }
+
     fn act<S: Storage>(&mut self, ledger: &mut Ledger<S>, tx: TxId, work: impl FnOnce(&Self, &Ledger<S>, &mut Change) -> Result<(), Fault>) -> Result<Outcome, Fault> {
         self.ready(ledger)?;
         if ledger.applied(tx)?.is_some() {

@@ -12,6 +12,10 @@ pub enum TestAsk {
     Mend,
     /// Puts your ship back on its legs, a little above where it lies.
     Upright,
+    /// Carries these guns, by their names in `data/gear/guns.ron`, with rounds for them, a suit of medium
+    /// plates, things to throw and dressings. What was carried goes to the locker. Everyone whom the
+    /// computer plays on foot starts afresh.
+    Arm { guns: Vec<String> },
     /// New credits.
     Money { amount: i64 },
     /// New crates, strapped down in your ship's hold.
@@ -30,6 +34,9 @@ pub enum TestAsk {
     Skip,
     /// While on, ships take no damage and burn no fuel.
     Safe { on: bool },
+    /// Raiders come to damp your Wick the next time you warm it. Or, with `runaway`, a beaten raider is put
+    /// ahead of you, about to light hers.
+    Interdict { runaway: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -34,16 +34,16 @@ def hall(p):
                 m.slab("wall_panel_dark", c - w / 2, c + w / 2, F + h, F + H, z - 0.14, z + 0.14, bevel=0, color=0.7, solid=True)
                 for s in (-1, 1):
                     m.box("yellow", (0.24, h, 0.5), (c + s * (w / 2 + 0.1), F + h / 2, z), color=YEL)
-                m.box("yellow", (w + 0.44, 0.24, 0.5), (c, F + h + 0.12, z), color=YEL)
+                m.box("yellow", (w + 0.44, 0.24, 0.5), (c, F + h + 0.11, z), color=YEL)
             at = c + w / 2
     side(-W / 2, W / 2, Z1, [(x, 5.0, 4.6) for x in DOCKS])
     side(-W / 2, W / 2, Z0)
     for x, hole in ((-W / 2, True), (W / 2, False)):
         spans = [(Z0, -8.8), (-7.2, Z1)] if hole else [(Z0, Z1)]
         for a, b in spans:
-            m.slab("wall_panel_dark", x - 0.14, x + 0.14, F, F + H, a, b, bevel=0, color=0.7, solid=True)
+            m.slab("wall_panel_dark", x - 0.125, x + 0.125, F, F + H, a, b, bevel=0, color=0.7, solid=True)
         if hole:
-            m.slab("wall_panel_dark", x - 0.14, x + 0.14, F + 2.5, F + H, -8.8, -7.2, bevel=0, color=0.7, solid=True)
+            m.slab("wall_panel_dark", x - 0.125, x + 0.125, F + 2.5, F + H, -8.8, -7.2, bevel=0, color=0.7, solid=True)
         for z in np.arange(Z0 + 1, Z1, 2):
             if not (hole and -9.8 < z < -6):
                 for s in (-1, 1):
