@@ -13,7 +13,8 @@ extends SceneTree
 ##   NAME ship MODEL AROUND ABOVE LENGTHS       a ship in open space, shut and stowed, from so many of its lengths off: AROUND 0 is its
 ##                                              starboard side, which the Sun shines on, 90 its bow, 180 the dark side
 ## Words: sun=DEGREES up (the morning one), sun=-DEGREES for night, time=SECONDS, storm (at: in the middle of Oru's dust
-## storm, LAT and LON are then degrees off it), fov=DEGREES, lit (waits for the sky's own light, for nights), edge (to a pixel: no smoothing).
+## storm, LAT and LON are then degrees off it), fov=DEGREES, lit (waits for the sky's own light, for nights), edge (to a pixel: no smoothing),
+## detail=NUMBER (how many of its edges off ground gives way to finer pieces; a sweep of it shows what jumps).
 
 const RADIUS := {2: 200000.0, 3: 125000.0, 4: 90000.0}
 const DAY := 9000
@@ -177,6 +178,8 @@ func _take(w: PackedStringArray) -> void:
 	cam.look_at_from_position(eye, eye + look, up if absf(look.dot(up)) < 0.995 else up.cross(Vector3.RIGHT))
 	for part: Node3D in [world, caves, belt]:
 		part.position = eye
+	if words.has("detail"):
+		ground.set_detail_level(float(words.detail), world.STONES_REACH[2], world.BOULDERS_REACH[2])
 	var quiet := 0
 	var rounds := 0
 	var waited := Time.get_ticks_msec()

@@ -10,7 +10,7 @@ use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, 
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
-use godot::classes::{ArrayMesh, INode3D, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D};
+use godot::classes::{ArrayMesh, INode3D, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D, ShaderMaterial};
 use godot::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
@@ -466,6 +466,11 @@ impl TamberWorld {
             }
         }
         let detail = self.detail * (1.0 + 1.8 * crate::noise::smoothstep(4_000.0, 40_000.0, up));
+        // The shader slides the ground by the same distances as `choose` splits it by.
+        if let Some(mut soil) = self.ground_material.clone().and_then(|m| m.try_cast::<ShaderMaterial>().ok()) {
+            let level = camera.length() - up + up.min(2_500.0);
+            soil.set_shader_parameter("gives_way", &Vector2::new(detail as f32, level as f32).to_variant());
+        }
         let mut wanted = Vec::new();
         let frame = self.frame;
         let world = self.world.clone();
@@ -532,9 +537,10 @@ impl TamberWorld {
         arrays.set(ArrayType::NORMAL.ord() as usize, &normals.to_variant());
         arrays.set(ArrayType::COLOR.ord() as usize, &colors.to_variant());
         arrays.set(ArrayType::CUSTOM0.ord() as usize, &custom.to_variant());
+        arrays.set(ArrayType::CUSTOM1.ord() as usize, &before(piece, 0..piece.points.len()).to_variant());
         arrays.set(ArrayType::INDEX.ord() as usize, &order.to_variant());
         // Custom format 7 is four floats.
-        let format = ArrayFormat::from_ord(7 << ArrayFormat::CUSTOM0_SHIFT.ord());
+        let format = ArrayFormat::from_ord(7 << ArrayFormat::CUSTOM0_SHIFT.ord() | HALVES << ArrayFormat::CUSTOM1_SHIFT.ord());
         let mut mesh = ArrayMesh::new_gd();
         mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&levels).flags(format).done();
         let mut node = MeshInstance3D::new_alloc();
@@ -557,6 +563,10 @@ impl TamberWorld {
             }
             caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
             caster.set_lod_bias(0.35);
+            // It slides into its shape with the ground, or the one would shade the other.
+            if let Some(m) = &self.ground_material {
+                caster.set_material_override(m);
+            }
             node.add_child(&caster);
         }
         if piece.id.depth == FINEST {
@@ -626,6 +636,7 @@ impl TamberWorld {
 fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
     let mut to = vec![-1; piece.points.len()];
     let mut points = PackedVector3Array::new();
+    let mut used = Vec::new();
     let mut order = |all: &[u32]| {
         // Godot wants clockwise.
         all.chunks(3).flat_map(|t| [t[0], t[2], t[1]]).map(|k| {
@@ -633,6 +644,7 @@ fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
             if to[k] < 0 {
                 to[k] = points.len() as i32;
                 points.push(vec32(piece.points[k]));
+                used.push(k);
             }
             to[k]
         }).collect::<PackedInt32Array>()
@@ -646,9 +658,44 @@ fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     arrays.set(ArrayType::VERTEX.ord() as usize, &points.to_variant());
     arrays.set(ArrayType::INDEX.ord() as usize, &first.to_variant());
+    arrays.set(ArrayType::CUSTOM1.ord() as usize, &before(piece, used.into_iter()).to_variant());
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&rest).done();
+    let format = ArrayFormat::from_ord(HALVES << ArrayFormat::CUSTOM1_SHIFT.ord());
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&rest).flags(format).done();
     mesh
+}
+
+/// Custom format 3 is four numbers of half the usual size.
+const HALVES: u64 = 3;
+
+/// The ground each of these points slides away from, for ground.gdshader: x and z of its normal in the axes of the piece's
+/// own (see there), how much higher it is, and its edge in kilometres, below zero if it is split early.
+fn before(piece: &Piece, points: impl Iterator<Item = usize>) -> PackedByteArray {
+    let edge = piece.before_edge / 1000.0 * if piece.before_early { -1.0 } else { 1.0 };
+    let all: Vec<u8> = points.flat_map(|k| {
+        let Some((normal, up)) = piece.before.get(k) else { return [0; 8] };
+        // Folded out on a square, with y as the pole.
+        let n = *normal / normal.abs().element_sum();
+        let (x, z) = if n.y >= 0.0 { (n.x, n.z) } else { ((1.0 - n.z.abs()) * 1f32.copysign(n.x), (1.0 - n.x.abs()) * 1f32.copysign(n.z)) };
+        let mut out = [0; 8];
+        for (to, v) in out.chunks_mut(2).zip([x, z, *up, edge]) {
+            to.copy_from_slice(&half(v).to_le_bytes());
+        }
+        out
+    }).collect();
+    all.as_slice().into()
+}
+
+/// A number in 16 bits. Good to one part in two thousand; nothing here is near the ends of its range.
+fn half(v: f32) -> u16 {
+    let bits = v.to_bits();
+    let sign = (bits >> 16 & 0x8000) as u16;
+    let size = bits & 0x7fff_ffff;
+    // Too small to matter, and too large to hold.
+    if size < 0x3880_0000 {
+        return sign;
+    }
+    sign | (((size - 0x3800_0000 + 0x1000) >> 13).min(0x7bff)) as u16
 }
 
 /// One mesh drawn at many places in one go, without shadows. `None` if there is nothing to draw.

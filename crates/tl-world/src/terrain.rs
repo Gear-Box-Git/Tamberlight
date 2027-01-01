@@ -3,6 +3,7 @@
 //! Each moon is a cube blown up into a ball. Every face splits into four again and again, and a
 //! piece at any depth has the same number of triangles.
 
+use crate::data::Body;
 use crate::boulder::Boulder;
 use crate::ground::{self, Cover};
 use crate::World;
@@ -18,6 +19,8 @@ pub const CELLS: usize = 64;
 pub const FINEST: u8 = 11;
 /// Ground this close to the camera is always at its finest, whatever the graphics settings.
 pub const ALWAYS_FINE: f64 = 200.0;
+/// Ground with a cave mouth or a site on it is split from here on.
+pub const EARLY: f64 = 1_200.0;
 /// The coarsest pieces that carry boulders.
 pub const BOULDERS_FROM: u8 = FINEST - 2;
 /// The coarsest pieces that carry the big ones, which are solid: see [`crate::boulder`].
@@ -110,6 +113,11 @@ impl PieceId {
         self.point(CELLS as f64 / 2.0, CELLS as f64 / 2.0)
     }
 
+    /// The piece this one is a quarter of.
+    pub fn parent(self) -> Option<Self> {
+        (self.depth > 0).then(|| Self { depth: self.depth - 1, x: self.x / 2, y: self.y / 2, ..self })
+    }
+
     /// About how long one edge is on the ground.
     pub fn edge(self, radius: f64) -> f64 {
         radius * std::f64::consts::FRAC_PI_2 / (1u64 << self.depth) as f64
@@ -127,6 +135,13 @@ pub struct Piece {
     pub cover: Vec<[f32; 5]>,
     /// Position modulo [`WRAP`], unbroken within the piece.
     pub texture: Vec<Vec3>,
+    /// The ground that this piece takes the place of: its normal at each point, and how much higher it is there. A piece
+    /// is drawn in that shape when it comes, and slides into its own as the camera gets nearer, so nothing jumps.
+    /// May be shorter than `points`: what is missing stays where it is.
+    pub before: Vec<(Vec3, f32)>,
+    /// One edge of that ground, metres, and whether [`choose`] splits it early for a cave mouth or a site.
+    pub before_edge: f32,
+    pub before_early: bool,
     /// Counter-clockwise from above. The first `solid` entries are ground; the rest are skirts that
     /// hide gaps between pieces of different size, and must not be collided with.
     pub triangles: Vec<u32>,
@@ -176,6 +191,41 @@ pub(crate) fn square(i: usize, j: usize) -> [(usize, usize); 6] {
 }
 
 impl World {
+    /// Whether this ground is split from further off than its size asks for.
+    fn stays_fine(&self, body: u16, b: &Body, id: PieceId) -> bool {
+        self.caves().is_some_and(|c| c.opens(body, id)) || self.works_near(b, id.middle(), id.edge(b.radius) * 0.71)
+    }
+
+    /// Fills in `before`: the quarter of `whole` that `piece` stands on, on the same triangles as it is drawn with.
+    fn shape_before(&self, b: &Body, whole: PieceId, piece: &mut Piece) {
+        const HALF: usize = CELLS / 2;
+        const WIDE: usize = HALF + 3;
+        let spacing = whole.edge(b.radius) / CELLS as f64;
+        let (x0, y0) = ((piece.id.x % 2) as usize * HALF, (piece.id.y % 2) as usize * HALF);
+        // One extra point all round, for the normals.
+        let grid: Vec<DVec3> = (0..WIDE * WIDE).map(|k| {
+            let dir = whole.point((x0 + k % WIDE) as f64 - 1.0, (y0 + k / WIDE) as f64 - 1.0);
+            dir * (b.radius + self.land(b, dir, spacing).unwrap_or_default().0)
+        }).collect();
+        let at = |i: usize, j: usize| grid[(j + 1) * WIDE + i + 1];
+        let normal = |i: usize, j: usize| {
+            let g = |di: usize, dj: usize| grid[(j + dj) * WIDE + i + di];
+            (g(2, 1) - g(0, 1)).cross(g(1, 2) - g(1, 0)).normalize()
+        };
+        for y in 0..ROW {
+            for x in 0..ROW {
+                let (i, j) = ((x / 2).min(HALF - 1), (y / 2).min(HALF - 1));
+                let (s, t) = ((x - i * 2) as f64 * 0.5, (y - j * 2) as f64 * 0.5);
+                let on = |f: &dyn Fn(usize, usize) -> DVec3| {
+                    let (a, d) = (f(i, j), f(i + 1, j + 1));
+                    if s >= t { let m = f(i + 1, j); a + (m - a) * s + (d - m) * t } else { let m = f(i, j + 1); a + (m - a) * t + (d - m) * s }
+                };
+                let own = (piece.origin + piece.points[y * ROW + x].as_dvec3()).length();
+                piece.before.push((on(&normal).normalize().as_vec3(), (on(&at).length() - own) as f32));
+            }
+        }
+    }
+
     /// Builds one piece, or `None` if the body has no ground of its own.
     pub fn piece(&self, body: u16, id: PieceId) -> Option<Piece> {
         let b = self.body(body)?;
@@ -202,6 +252,9 @@ impl World {
             normals: Vec::with_capacity(total),
             cover: Vec::with_capacity(total),
             texture: Vec::with_capacity(total),
+            before: Vec::with_capacity(total),
+            before_edge: 0.0,
+            before_early: false,
             triangles: Vec::with_capacity((CELLS * CELLS + 4 * CELLS) * 6),
             solid: CELLS * CELLS * 6,
             props: Vec::new(),
@@ -224,6 +277,11 @@ impl World {
                 piece.triangles.extend(square(i, j).map(|(a, b)| (b * ROW + a) as u32));
             }
         }
+        if let Some(whole) = id.parent() {
+            self.shape_before(b, whole, &mut piece);
+            piece.before_edge = whole.edge(b.radius) as f32;
+            piece.before_early = self.stays_fine(body, b, whole);
+        }
         // Skirts: each edge again, dropped, facing outward.
         let drop = origin.normalize().as_vec3() * -(spacing * 2.0 + 0.5) as f32;
         let edges: [fn(usize) -> usize; 4] =
@@ -236,6 +294,9 @@ impl World {
                 piece.normals.push(piece.normals[from]);
                 piece.cover.push(piece.cover[from]);
                 piece.texture.push(piece.texture[from] + drop);
+                if let Some(was) = piece.before.get(from).copied() {
+                    piece.before.push(was);
+                }
             }
             for k in 0..CELLS {
                 let (a, b) = (edge(k) as u32, edge(k + 1) as u32);
@@ -438,7 +499,7 @@ pub fn choose(world: &World, body: u16, camera: DVec3, detail: f64, ready: &mut 
         let gap = ((middle * (b.radius + height) - camera).length() - edge * 0.71).max(0.0);
         // Ground with a cave mouth in it stays fine for longer, so the hole does not come and go.
         // The same for ground under a site, which would poke through its floors if it were coarse.
-        let mouth = || gap < 1_200.0 && (world.caves().is_some_and(|c| c.opens(body, id)) || world.works_near(b, middle, edge * 0.71));
+        let mouth = || gap < EARLY && world.stays_fine(body, b, id);
         let split = id.depth < FINEST && (gap < (edge * detail).max(ALWAYS_FINE) || mouth());
         if split {
             let children = id.children();
