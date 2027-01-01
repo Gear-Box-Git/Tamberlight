@@ -210,17 +210,17 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["door"] = place.global_transform * Vector3(leaf[0], leaf[1], leaf[2])
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
+			elif p["name"] == "term_outfitter":
+				t["screen"] = "outfitter"
+				t["counter"] = {"target": id, "point": p["name"]}
+			elif p["name"] == "term_wardrobe": # with fighting on, `more` offers the suit locker here, and the last of two wins
+				t["screen"] = "clothes"
 			elif p["name"].begins_with("term_ships"):
 				t["screen"] = "yard"
 			elif p["name"] == "term_map":
 				t["screen"] = "map"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
-			elif p["name"] == "term_outfitter":
-				t["screen"] = "outfitter"
-				t["counter"] = {"target": id, "point": p["name"]}
-			elif p["name"] == "term_wardrobe": # with fighting on, `more` offers the suit locker here, and the last of two wins
-				t["screen"] = "clothes"
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
 				t["screen"] = "trade"
 			else:
