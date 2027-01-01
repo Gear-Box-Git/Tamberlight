@@ -240,7 +240,8 @@ class Nose:
             qs = np.linspace(b*.98, 1-b*.98, 73)
             rows = [[skin_at(h, self.s0+.012, q, o) for q in qs] for o in (-.006, -inset-.07)]
             n = len(qs)
-            ship.inside.add(rows[0]+rows[1], [(i, i+1, n+i+1, n+i) for i in range(n-1)], "walnut", smooth=True)
+            arch = [(i, i+1, n+i+1, n+i) for i in range(n-1)]
+            ship.inside.add(rows[0]+rows[1], [q[::-1] for q in arch] if furnish.SOFT < 1 else arch, "walnut", smooth=True)      # the liner's is seen from the nose
             if floor is not None:                                 # the deck runs on to the tip under the glass
                 fl = [s for s in ss if s < h.s1-.02 and (not self.tidy or h.half_width(s, floor) > .05)]        # no further than there is ship round it
                 w = [max(.01, h.half_width(s, floor)-.02) if h.half_width(s, floor) else .01 for s in fl]
@@ -425,7 +426,11 @@ class Sail:
             tt, cc = list(np.linspace(a, b, n+1)), list(np.linspace(c0, c1, n+1))
             ridged = Mesh()
             if fine():
-                out.join(self.surf(tt, cc, 1, "darkmetal", None, .008))
+                if furnish.SOFT < 1:                                  # the liner's panels are long: their tray keeps to the facets of the skin, or paint shows through it
+                    g = [[a]+[v for v in vs if a+e < v < b-e]+[b] for vs, a, b, e in ((ts, a, b, .004), (cs, c0, c1, .01))]
+                    out.join(self.surf(*g, 1, "darkmetal", None, .010))
+                else:
+                    out.join(self.surf(tt, cc, 1, "darkmetal", None, .008))
                 ribs = 18 if furnish.SOFT > 1 else 12              # pressed ribs along the panel
                 w = (c1-c0)/ribs
                 lines = [(c0, .034)]
@@ -439,6 +444,8 @@ class Sail:
                 if np.cross(b_-a_, c_-a_)@self.pt(a, c0, 1)[1] < 0:
                     f = [g[::-1] for g in f]
                 ridged.add(v, f, COPPER)
+            if fine() and furnish.SOFT < 1:
+                cc = list(np.linspace(c0, c1, 9))                      # the rim bends with the ribs
             hi, lo = (ridged if fine() else self.surf(tt, cc, 1, COPPER, None, .034)), self.surf(tt, cc, 1, COPPER, None, .014).flipped()
             hi.join(lo)
             ring = [(t, c0) for t in tt]+[(b, c) for c in cc[1:]]+[(t, c1) for t in tt[-2::-1]]+[(a, c) for c in cc[-2::-1]]
@@ -613,8 +620,9 @@ def belly_hole(ship, hull, name, s0, s1, q0, q1, uv, group, depth=.4, turn=95, s
     if fine() and q1-q0 > .02:                                     # pressed ribs and hinge straps on the inside
         qm = lambda t: q0+(q1-q0)*t
         for sr in np.linspace(s0+.12, s1-.12, max(2, round((s1-s0)/(.35 if furnish.SOFT > 1 else 1.6)))):
-            a, b = hull.point(sr, qm(.10), -thick-.008), hull.point(sr, qm(.90), -thick-.008)
-            skin.join(P.tube([a, hull.point(sr, qm(.5), -thick-.008), b], min(.018, thick*.4), IVORY, 8))
+            deep = -thick-(.03 if furnish.SOFT < 1 else .008)           # the liner's doors bend more between the points of a rib
+            a, b = hull.point(sr, qm(.10), deep), hull.point(sr, qm(.90), deep)
+            skin.join(P.tube([a, hull.point(sr, qm(.5), deep), b], min(.018, thick*.4), IVORY, 8))
         for t in (.08, .92):
             skin.join(P.tube([hull.point(v, qm(t), -thick-.008) for v in np.linspace(s0+.06, s1-.06, 7)], min(.014, thick*.35), IVORY, 8))
     part.join(skin.at(*[-c for c in piv]))
@@ -627,19 +635,24 @@ def bay_box(ship, hull, s0, s1, half, depth, cap=True, aft=True):
     """Straight-sided lining of a bay that lies across the keel line. half: its width to each side along the skin, in q."""
     k, n = (7, 5, 3)[detail()], (9, 5, 3)[detail()]
     ss, qs = np.linspace(s0, s1, n), np.linspace(-half, half, k)
+    inward = furnish.SOFT < 1                                       # the liner's side walls face into the bay
     top = max(hull.point(s, 0)[2] for s in (s0, s1))+depth
     m = Mesh()
     def wall(low, flip):
         c = len(low)
         m.add([tuple(p) for p in low]+[(p[0], p[1], top) for p in low], [q[::-1] if flip else q for q in [(i, i+1, c+i+1, c+i) for i in range(c-1)]], DARK)
-    wall([hull.point(s, half) for s in ss], False)
-    wall([hull.point(s, 1-half) for s in ss], True)
+    wall([hull.point(s, half) for s in ss], inward)
+    wall([hull.point(s, 1-half) for s in ss], not inward)
     if aft:
         wall([hull.point(s0, q % 1) for q in qs], True)
     wall([hull.point(s1, q % 1) for q in qs], False)
     if cap:
         (x0, y0, _), (x1, y1, _) = hull.point(s0, 1-half), hull.point(s1, half)
-        m.add([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], [(3, 2, 1, 0)], DARK)
+        if inward:                                                    # it narrows with the hull
+            right, left = ([(*hull.point(s, q % 1)[:2], top) for s in ss] for q in (half, -half))
+            m.add(left+right, [(i, i+1, n+i+1, n+i) for i in range(n-1)], DARK)
+        else:
+            m.add([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], [(3, 2, 1, 0)], DARK)
     ship.outside.join(m)
 
 
@@ -992,7 +1005,7 @@ def skirting(ship, runs, z, h=.10):
         k, n = len(prof), len(run)
         f = [(i*k+j, i*k+j+1, (i+1)*k+j+1, (i+1)*k+j) for i in range(n-1) for j in range(k-1)]
         (x0, y0, a, b), (x1, y1, *_) = run[0], run[-1]
-        if (x1-x0)*b-(y1-y0)*a > 0:                                 # the room is on the left of the run
+        if ((x1-x0)*b-(y1-y0)*a > 0) == (furnish.SOFT >= 1):         # the liner's boards face the room; the small ships' face the wall
             f = [q[::-1] for q in f]
         ship.inside.add(v, f, "walnut", smooth=False)
 
@@ -1488,12 +1501,18 @@ def unseen(ship, hull, low=.35):
     Rays go out from each face; it stays if one of them reaches a place where an eye can be, `low` above a floor or outside a window."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import tessellate_polygon
     m = ship.inside
     V = [Vector(p) for p in m.v]
-    tree = BVHTree.FromPolygons(V, [f[0] for f in m.f if not f[1].startswith("glass")])
+    tris = []                                                         # the tree would fill the sink's hole in a worktop, so cut up what has many corners
+    for f in m.f:
+        if not f[1].startswith("glass"):
+            ids = f[0]
+            tris += [ids] if len(ids) < 5 else [[ids[k] for k in t] for t in tessellate_polygon([[V[i] for i in ids]])]
+    tree = BVHTree.FromPolygons(V, tris)
     rooms_ = [(r["min"][0]-.02, r["max"][0]+.02, -r["max"][2]-.02, -r["min"][2]+.02, r["min"][1]+low, r["max"][1]) for r in ship.data["rooms"]]
     zs = np.linspace(hull.point(hull.s1*.5, 0)[2], hull.point(hull.s1*.5, .5)[2], 24)
-    wide = {}
+    wide, WAYS = {}, 200
 
     clear = {}
 
@@ -1508,9 +1527,9 @@ def unseen(ship, hull, low=.35):
         if k not in wide:
             wide[k] = float(hull.half_width(min(max(k[0]+hull.o, hull.s0), hull.s1), zs[k[1]]))
         return abs(x) > wide[k]
-    k = np.arange(72)+.5
-    phi, th = np.arccos(1-2*k/72), math.pi*(1+5**.5)*k
-    ways = np.c_[np.cos(th)*np.sin(phi), np.sin(th)*np.sin(phi), np.cos(phi)][np.random.default_rng(3).permutation(72)]
+    k = np.arange(WAYS)+.5
+    phi, th = np.arccos(1-2*k/WAYS), math.pi*(1+5**.5)*k
+    ways = np.c_[np.cos(th)*np.sin(phi), np.sin(th)*np.sin(phi), np.cos(phi)][np.random.default_rng(3).permutation(WAYS)]
     steps = (.2, .3, .45, .7, 1.0, 1.4, 2.0, 2.8, 4.0, 6.0, 8.5, 12.0)
 
     def seen(ids):
