@@ -23,7 +23,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 | `person:<body>:<set>+<set>+...` | Mixed armour: helmet, chest, arms, legs, boots and pack from each set in turn. `jacket_instructor` and `jacket_flight_school` are jackets over the suit |
 | `armour:<body>:<maker_weight>` | `still` with the helmet up close. `motion` squat, reach, aim, run, sit, where plates run into each other |
 | `animal:<kind>`, `model:<res path>` | `still`, and `motion` every clip at 30% and 70% |
-| `base:<module>` or `base:living+store` | `levels` each level from four sides and above. `states` half-built, worn, broken, switched off, on a slope up and down. `inside` the room |
+| `base:<module>` or `base:living+store` | `stages` each level it can be built to, from four sides and above. `close` twelve views from where a person stands beside it. `states` half-built, worn, broken, switched off, on a slope up and down. `inside` the room |
 | `cargo:<good>` | `still`: a crate, parcel or sack in its colours, labelled and strapped down |
 | `module:<piece of a base>` | `still`, and `damaged` worn and broken, as the game shows it |
 

@@ -1034,7 +1034,7 @@ func _plan_base(name: String) -> void:
 	_frame = 7
 	_at = HIGH
 	var kinds := name.split("+")
-	var sets := _sets(["levels", "states", "inside"])
+	var sets := _sets(["stages", "states", "close", "inside"])
 	var looks := {}
 	for level in [1, 2, 3]:
 		looks["l%d" % level] = {"level": level}
@@ -1073,7 +1073,7 @@ func _plan_base(name: String) -> void:
 				box = one if box.size == Vector3.ZERO else box.merge(one)
 		var c := box.get_center()
 		var plain: bool = looks[look].has("level") and look != "building"
-		if ("levels" if plain else "states") in sets:
+		if ("stages" if plain else "states") in sets:
 			var far := maxf(box.size.x, maxf(box.size.y, box.size.z)) * 0.75 + 5.0
 			for a: float in ([20.0, 110.0, 200.0, 290.0] if plain else [20.0, 200.0]):
 				var eye := c + Vector3.FORWARD.rotated(Vector3.UP, -deg_to_rad(a)) * far
@@ -1081,6 +1081,12 @@ func _plan_base(name: String) -> void:
 				_view("%s_%03d" % [look, a], eye, Vector3(c.x, lerpf(c.y, eye.y, 0.4), c.z), {"show": b})
 			_view(look + "_above", c + Vector3(-0.5, 0.9, -0.7) * far, c, {"show": b})
 		var s: Dictionary = BaseModel.spec.modules[kinds[0]]
+		if "close" in sets and plain:        # from where a person stands beside it, all the way round
+			var half := Vector2(s.size[0], s.size[1]) * float(BaseModel.spec.cell) * 0.5
+			for i in 12:
+				var way := Vector3.FORWARD.rotated(Vector3.UP, -TAU * i / 12.0)
+				var off := minf(half.x / maxf(absf(way.x), 0.01), half.y / maxf(absf(way.z), 0.01)) + 0.3
+				_view("%s_close_%03d" % [look, i * 30], middle + way * off + Vector3.UP * (EYE + 0.2), middle + Vector3.UP * 1.3, {"show": b, "fov": 65.0})
 		if "inside" in sets and s.sealed and (plain or look == "broken" or look == "off"):
 			var deep: float = s.size[1] * float(BaseModel.spec.cell) * 0.5
 			for z: float in ([-0.7, 0.35] if deep > 3.0 else [0.0]):
