@@ -101,17 +101,17 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
-## Nobody hires anybody before their first job is done, so this does it, as the test menu would.
+## Nobody hires anybody before they finished a job, so this skips through a short one, as the test menu would.
 func _first_job() -> void:
 	var game := root.get_node("Game")
-	game.request(TryList.ask(["job", "first_delivery"]))
+	game.request(TryList.ask(["job", "repair_sparks_in_the_street"]))
 	await _until(func() -> bool: return ui.state.jobs.size() == 1)
 	for i in 20:
 		if ui.state.jobs.is_empty():
 			break
 		game.request({"type": "Test", "value": "Skip"})
 		await create_timer(0.3).timeout
-	_say(ui.state.jobs.is_empty(), "the first job is done")
+	_say(ui.state.jobs.is_empty(), "a first job is done")
 
 
 func _press(words: String) -> void:
