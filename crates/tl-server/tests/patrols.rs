@@ -172,6 +172,22 @@ fn whoever_runs_is_shot_at_and_taken_from_the_wreck() {
     assert!(p.in_prison(ANN), "{:?} {:?}", p.status(ANN), p.radio(ANN));
 }
 
+/// Everybody's speed counts from the star, and a tick at 6 km/s is 200 metres. Patrols once pointed their
+/// guns where she had been or would be, and hit nobody who was quick.
+#[test]
+fn being_quick_is_no_way_out() {
+    for speed in [60.0, 1_000.0, 6_000.0] {
+        let mut p = Play::two();
+        p.charge(ANN, Crime::Murder, "corrin", 5);
+        let item = p.g.jobs().player(ANN).unwrap().first_ship;
+        p.g.ship_mut(item).unwrap().vel.linear = DVec3::Y * speed;
+        p.hands.insert(ANN, PilotInput { assists: tl_core::ship::Assists { hold_velocity: false, ..Default::default() }, ..Default::default() });
+        p.later(250);
+        p.rest(70);
+        assert!(p.in_prison(ANN), "still free at {speed} m/s");
+    }
+}
+
 #[test]
 fn a_higher_threat_sends_more_and_heavier_ships_sooner() {
     for (points, arrive, want) in [(60, 150, &["stoat", "stoat"][..]), (120, 90, &["mastiff", "stoat"]), (200, 45, &["mastiff", "mastiff", "stoat", "stoat"])] {

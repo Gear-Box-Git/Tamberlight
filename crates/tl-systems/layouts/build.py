@@ -45,7 +45,7 @@ SHIPS = dict(
     arc_44=("Halloran", 12, [(1, None)], [], 0, 7000, {}),
     relay=("Halloran", 24, [(2, None), (2, None)], [("Remote", 4)], 0, 11000, {}),
     meridian=("Halloran", 48, [], [("Remote", 6)]*2, 1, 14000, {}),
-    stray=("Patchwork", 12, [(1, None)], [], 0, 7000, {}),
+    stray=("Patchwork", 12, [(1, "Pike Single")], [], 0, 7000, {}),
     magpie=("Patchwork", 24, [(3, "Torch")], [("Remote", 6, dict(gun="Pike Single"))], 0, 11000, {}),
     commons=("Patchwork", 96, [], [("Remote", 7)]*3, 2, 14000, {}),
     patience=("Ostrell", 120, [], [
@@ -56,7 +56,7 @@ SHIPS = dict(
 # Stairs and arches the model does not list as doors, where the nearest rooms would be a wrong guess.
 STAIRS = dict(tern=[("dockside", "lobby")], meridian=[("lobby", "hall")], drudge=[("ramp_bay", "lobby")])
 # Multiplies shield, hull and armour, to bring a full crew to the strength in crates/tl-combat/tests/strength.rs.
-TOUGH = dict(arc_44=0.85, fry=0.55, pick=0.62, stray=0.9, wren=0.95, tern=1.35, conger=1.02, magpie=1.1, evensong=0.75, shoal=0.58, relay=1.45, drudge=0.75, meridian=1.05, gannet=2.3, commons=1.7, nocturne=0.42, slow_lorry=0.65, patience=2.8)
+TOUGH = dict(arc_44=0.85, fry=0.55, pick=0.62, stray=1.7, wren=1.7, tern=1.35, conger=1.02, magpie=1.1, evensong=0.75, shoal=0.58, relay=1.45, drudge=0.75, meridian=1.05, gannet=2.3, commons=1.7, nocturne=0.42, slow_lorry=0.65, patience=2.8)
 RACKS = dict(relay=("Ember", 2, 1), evensong=("Likeness", 2, 3), patience=("Long Tally", 24, 4))
 TUBES = dict(patience=[("Last Word", 9, "magazine", 4), ("Last Word", 9, "magazine", 4)])
 

@@ -399,11 +399,14 @@ impl Combat {
         self.run_raiders(world, doors, next_id);
         self.work_insides(world);
         self.shake_hands();
-        self.shoot(world);
+        // What flies already comes up to where the ships are now. What is fired now starts from there, and
+        // moves from the next tick on. Moved at once it would be a tick ahead of every ship, which is a
+        // hundred metres for two that fly side by side at 3 km/s.
         self.count_fire();
         self.move_rounds(world);
-        self.launch_missiles(world, next_id);
         self.move_missiles(world);
+        self.shoot(world);
+        self.launch_missiles(world, next_id);
         self.count_losses(world);
         self.report(world);
     }

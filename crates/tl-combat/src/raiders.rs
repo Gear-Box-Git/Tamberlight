@@ -433,7 +433,7 @@ impl Combat {
         let Some(h) = self.ships.get(&id) else { return };
         let seen = |t: EntityId| {
             let o = self.ships.get(&t)?;
-            Some((o.track.now()?.seen_from(world, h.npc.as_ref()?.state.pose.frame, self.tick)?, o.spec.half.z))
+            Some((o.track.before(self.tick)?.seen_from(world, h.npc.as_ref()?.state.pose.frame, self.tick)?, o.spec.half.z))
         };
         let goal = h.target.and_then(seen);
         let damps = self.holds_off(h);

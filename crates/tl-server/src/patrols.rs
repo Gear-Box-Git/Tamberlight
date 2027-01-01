@@ -29,6 +29,8 @@ const TAKEN: u32 = 20;
 const COOL: f64 = 3.0;
 /// Seconds a ship has to be dead in space before they come aboard.
 const DEAD: u32 = 5;
+/// Seconds of firing after which one more ship comes to help, for somebody who is hard to catch.
+const HELP: u32 = 75;
 /// Patrols only start where they have this much air or space under them, metres.
 const OPEN_SKY: f64 = 2_000.0;
 /// Nor do they start this near the middle of Corrin Ring, metres.
@@ -51,6 +53,8 @@ struct Chase {
     what: Chased,
     hailed: Option<u64>,
     firing: bool,
+    /// Seconds of it since the last of them came.
+    fought: u32,
     still: u32,
     dead: u32,
 }
@@ -123,25 +127,27 @@ impl<S: Storage> Game<S> {
         if q.burning || s.state.is_down() || q.status != Status::Working {
             return;
         }
-        let busy = self.patrols.chases.values().filter(|o| o.what.area == c.area).map(|o| o.tag).collect::<Vec<_>>();
-        let out = combat.patrols().filter(|p| p.working && busy.contains(&p.tag)).count();
-        let kinds = flight(c.patrol);
-        let room = usize::try_from(c.most).unwrap_or(0).saturating_sub(out);
-        if room == 0 {
-            return;
-        }
-        let Some(at) = self.comes_from(&s.state) else { return };
-        let vel = s.state.vel;
         self.patrols.next += 1;
         let tag = TAGS + self.patrols.next;
+        if self.dispatch(c, tag, flight(c.patrol)) {
+            self.patrols.chases.insert(c.ship, Chase { tag, what: *c, hailed: None, firing: false, fought: 0, still: 0, dead: 0 });
+        }
+    }
+
+    /// As many of these as the area can spare. Whether any came.
+    fn dispatch(&mut self, c: &Chased, tag: u64, kinds: &[&str]) -> bool {
+        let (Some(s), Some(combat)) = (self.ships.get(&c.ship), &self.combat) else { return false };
+        let busy: Vec<_> = self.patrols.chases.values().filter(|o| o.what.area == c.area).map(|o| o.tag).collect();
+        let out = combat.patrols().filter(|p| p.working && busy.contains(&p.tag)).count();
+        let room = usize::try_from(c.most).unwrap_or(0).saturating_sub(out).min(kinds.len());
+        let Some(at) = self.comes_from(&s.state).filter(|_| room > 0) else { return false };
+        let vel = s.state.vel;
         let next = &mut self.next_id;
-        let sent = self.combat.as_mut().expect("just seen").send_patrol(&self.world, tag, &kinds[..kinds.len().min(room)], c.ship, &at, vel, &mut || {
+        let sent = self.combat.as_mut().expect("just seen").send_patrol(&self.world, tag, &kinds[..room], c.ship, &at, vel, &mut || {
             *next += 1;
             EntityId(*next - 1)
         });
-        if !sent.is_empty() {
-            self.patrols.chases.insert(c.ship, Chase { tag, what: *c, hailed: None, firing: false, still: 0, dead: 0 });
-        }
+        !sent.is_empty()
     }
 
     /// Somewhere a patrol could have flown in from: off to one side, and above the ground if there is any.
@@ -198,6 +204,11 @@ impl<S: Storage> Game<S> {
         } else if firing && !chase.firing {
             word = Some("You had your chance. Guns free.".into());
         }
+        chase.fought += u32::from(firing);
+        let help = chase.fought >= HELP;
+        if help {
+            chase.fought = 0;
+        }
         let taken = far < ABOARD && (chase.still >= TAKEN || chase.dead >= DEAD);
         let turned = std::mem::replace(&mut chase.firing, firing) != firing;
         self.patrols.chases.insert(c.ship, chase);
@@ -211,6 +222,8 @@ impl<S: Storage> Game<S> {
         }
         if taken {
             self.patrol_takes(c.ship);
+        } else if help {
+            self.dispatch(c, chase.tag, &flight(c.patrol)[..1]);
         }
     }
 

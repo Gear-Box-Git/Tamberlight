@@ -453,7 +453,7 @@ fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
     server.close();
 }
 
-/// Trade is finished, so nobody has to ask for it: in new worlds, in ones saved before it, and online as alone.
+/// Trade and ship combat are finished, so nobody has to ask for them: in new worlds, in ones saved before it, and online as alone.
 #[test]
 fn every_world_has_trade_and_ship_combat_and_nothing_unfinished() {
     for (how, old) in [(vec![], true), (vec!["--solo"], false), (vec!["--preview", "trade"], false)] {

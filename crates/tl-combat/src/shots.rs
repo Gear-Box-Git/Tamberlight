@@ -373,7 +373,7 @@ impl Combat {
                 if missiles::launch_rack(&mut h.sys, r) {
                     h.lock = -READY;
                     let (model, at) = (h.spec.racks[r].missile.clone(), h.spec.racks[r].at - DVec3::Y * h.spec.half.y);
-                    self.let_go(id, &model, at, next_id());
+                    self.let_go(world, id, &model, at, next_id());
                 }
             }
             let h = self.ships.get_mut(&id).expect("listed");
@@ -381,14 +381,17 @@ impl Combat {
                 if missiles::launch_tube(&mut h.sys, t) {
                     h.tube_lock = -READY;
                     let (model, at) = (h.spec.tubes[t].torpedo.clone(), DVec3::NEG_Z * (h.spec.half.z + 4.0));
-                    self.let_go(id, &model, at, next_id());
+                    self.let_go(world, id, &model, at, next_id());
                 }
             }
         }
     }
 
     /// Puts a missile out of the ship at `at`, ship axes, on its way to the marked ship.
-    fn let_go(&mut self, id: EntityId, model: &str, at: DVec3, new: EntityId) {
+    fn let_go(&mut self, world: &World, id: EntityId, model: &str, at: DVec3, new: EntityId) {
+        // A decoy thrown at once still has to know how near it is.
+        let prey = self.ships[&id].target.and_then(|t| self.ships.get(&t)?.track.now());
+        let far = self.ships[&id].track.now().zip(prey).map_or(f64::INFINITY, |(a, b)| apart(world, &a.pose, &b.pose, self.tick));
         let h = self.ships.get_mut(&id).expect("listed");
         let Some(ship) = h.track.now().copied() else { return };
         (h.quiet, h.fired) = (0.0, 0.0);
@@ -397,7 +400,7 @@ impl Combat {
         let vel = base + ship.pose.forward() * m.speed * 0.3;
         let fly = InFlight { model: m.name.clone(), from: id, target: h.target, pos: ship.pose.pos + ship.pose.rot * at, vel, base, hp: m.hp, left: m.burn };
         let side = h.side();
-        self.missiles.insert(new, Flying { frame: ship.pose.frame, fly, eta: f64::INFINITY, side });
+        self.missiles.insert(new, Flying { frame: ship.pose.frame, fly, eta: far / m.speed, side });
     }
 
     /// How fast this missile's seeker locks on to the marked ship, with somebody at one of the
@@ -421,7 +424,8 @@ impl Combat {
             let mut f = self.missiles.remove(&id).expect("listed");
             let m = missiles_model(&f.fly.model);
             let target = f.fly.target.and_then(|t| Some((t, self.ships.get(&t).filter(|h| !h.track.held)?)));
-            let goal = target.and_then(|(t, h)| Some((t, h.track.now()?.seen_from(world, f.frame, self.tick)?, h.spec.half)));
+            // The missile has still to make this tick's move, and the ships have made theirs.
+            let goal = target.and_then(|(t, h)| Some((t, h.track.now()?.seen_from(world, f.frame, self.tick)?.a_tick_ago(), h.spec.half)));
             if goal.is_none() {
                 f.fly.target = None;
             }
