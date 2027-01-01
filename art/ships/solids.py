@@ -114,6 +114,9 @@ def samples(tri, gap):
     return p[np.unique(k[:, 0]*n[1]*n[2]+k[:, 1]*n[2]+k[:, 2], return_index=True)[1]]
 
 
+STEP = .06                                                 # between the points that stand for a doorway
+
+
 class Box:
     THIN = .02
 
@@ -129,9 +132,10 @@ class Box:
 
     def bars(self, ways):
         """Does it stand in one of these doorways? Each is a cloud of points."""
-        r = np.abs(self.R)@self.half
+        half = np.maximum(self.half, STEP*.52)             # or a thin sheet stands unseen between two points
+        r = np.abs(self.R)@half
         for p, lo, hi in ways:
-            if np.all((self.at-r < hi) & (self.at+r > lo)) and np.any(np.all(np.abs((p-self.at)@self.R) < self.half, 1)):
+            if np.all((self.at-r < hi) & (self.at+r > lo)) and np.any(np.all(np.abs((p-self.at)@self.R) < half, 1)):
                 return True
         return False
 
@@ -270,7 +274,7 @@ class Space:
 
 
 def doorways(d):
-    """Points all through every doorway, a little inside its frame, closer together than the thinnest box."""
+    """Points all through every doorway, a little inside its frame, STEP apart."""
     out = []
     for s in d["solids"]:
         if s["door"] and s["when"] == "shut" and s["kind"] not in MADE:
@@ -280,8 +284,15 @@ def doorways(d):
                 continue
             h = np.maximum(h-.05, .05)
             h[k] = .60 if k != 1 else .25                      # a ramp or hatch lies flat, with floors close by
-            g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/.06))+1) for a in h]), -1).reshape(-1, 3)
+            g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/STEP))+1) for a in h]), -1).reshape(-1, 3)
             g = g@check.rotmat(s["quat"]).T+np.array(s["pos"])
+            out.append((g, g.min(0), g.max(0)))
+        elif s["kind"] == "ramp" and s["when"] != "shut" and (s["door"] or abs(check.rotmat(s["quat"])[1, 1]) < .995 or min(s["half"][0], s["half"][2]) < .25):
+            # and where people walk on a stair, sloped or step by step, or a ramp let down through the belly, whose opening is longer than the door
+            h = np.array(s["half"], float)
+            x, z = (e-min(.2, e*.3) for e in (h[0], h[2]))
+            g = np.meshgrid(*[np.linspace(a, b, int(np.ceil((b-a)/STEP))+1) for a, b in ((-x, x), (h[1]+.05, h[1]+1.85), (-z, z))])
+            g = np.stack(g, -1).reshape(-1, 3)@check.rotmat(s["quat"]).T+np.array(s["pos"])
             out.append((g, g.min(0), g.max(0)))
     return out
 
@@ -416,6 +427,7 @@ def in_the_way(d, made, was=None):
     """Which made boxes stand on the easiest way from an entry to each room, seat and control: index -> [places]."""
     d = {**d, "solids": [s for s in d["solids"] if s["kind"] not in MADE]}
     was, now = was or check.Walk(d), check.Walk({**d, "solids": d["solids"]+made})
+    now.STEP = .30                                         # a low edge ahead is no step for somebody halfway up a stair
     found = {}
     jump = [(np.array(l["foot"]), np.array(l["top"])) for l in d["ladders"]]
     jump += [(b, a) for a, b in jump]
@@ -562,8 +574,10 @@ def leaks(folder, ball=.25, cell=.1):
     folder = os.path.abspath(folder)
     d = json.load(open(os.path.join(folder, os.path.basename(folder)+".json")))
     boxes = [(np.array(s["pos"]), check.rotmat(s["quat"]), np.array(s["half"])) for s in d["solids"] if not s["door"] or s["when"] == "shut"]
-    lo = np.min([r["min"] for r in d["rooms"]], 0)-2
-    hi = np.max([r["max"] for r in d["rooms"]], 0)+2
+    # Glass may arch well over the box of its room, so look further out than that, but not past the ship.
+    far = [np.array([p+s*(np.abs(R)@h) for p, R, h in boxes]) for s in (-1, 1)]
+    lo = np.maximum(np.min([r["min"] for r in d["rooms"]], 0)-25, far[0].min(0)-1)
+    hi = np.minimum(np.max([r["max"] for r in d["rooms"]], 0)+25, far[1].max(0)+1)
     cell = max(cell, (np.prod(hi-lo)/6e7)**(1/3))
     n = np.ceil((hi-lo)/cell).astype(int)+1
     free = np.ones(n, bool)
@@ -588,6 +602,37 @@ def leaks(folder, ball=.25, cell=.1):
         mid = at[np.argmin(((lo+cell*at-(a+b)/2)**2).sum(1))]      # a room's box reaches past its walls, its middle does not
         if lab[tuple(mid)] == out:
             bad.append((r["name"], np.round(lo+cell*mid, 1).tolist()))
+    return bad
+
+
+def over_stairs(folder):
+    """What a person on a stair or ramp would walk through or hit their head on: [(part, lowest corner, highest corner)]."""
+    folder = os.path.abspath(folder)
+    d = json.load(open(os.path.join(folder, os.path.basename(folder)+".json")))
+    walks = []
+    for s in d["solids"]:
+        R, h = check.rotmat(s["quat"]), np.array(s["half"])
+        if s["kind"] != "ramp" or s["when"] == "shut" or abs(R[1, 1]) > .995 and min(h[0], h[2]) > .25:
+            continue
+        lo = np.array([-h[0]+min(.45, h[0]*.3), h[1]+.25, -h[2]+min(.45, h[2]*.3)])
+        hi = np.array([-lo[0], h[1]+min(1.6, 1.9*abs(R[1, 1])), -lo[2]])          # 1.9 m straight up from a slope
+        mid, half = np.array(s["pos"])+R@((lo+hi)/2), abs(R)@((hi-lo)/2)
+        walks.append((np.array(s["pos"]), R, lo, hi, (mid-half, mid+half)))
+    if not walks:
+        return []
+    pose = {"gear": 1, **{x["group"]: 1 for x in d["doors"]}}
+    parts = [x for stem in ("in", "out_lod1") for x in posed(folder, stem, pose, [w[4] for w in walks]).items()]
+    bad = []
+    for at, R, lo, hi, _ in walks:
+        for n, p in parts:
+            q = (p-at)@R
+            near = np.all((q.min(1) < hi) & (q.max(1) > lo), 1)
+            if near.any():
+                q = samples(p[near], .04)
+                w = (q-at)@R
+                q = q[np.all((w > lo) & (w < hi), 1)]
+                if len(q) > 3:
+                    bad.append((n, q.min(0).round(2).tolist(), q.max(0).round(2).tolist()))
     return bad
 
 

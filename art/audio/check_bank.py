@@ -57,7 +57,7 @@ ALLOWED = {
     "cabin/fire": {"click"},                        # burning things snap
     "body/heart": {"small", "click"}, "body/ring": {"spike", "harsh"},  # felt more than heard; ringing ears are a line
     "law/": {"spike", "click"},                     # a hail through a speaker; two buzzes that stop
-    "gun/far": {"small", "click"}, "gun/lever": {"harsh"}, "gun/empty": {"harsh"},  # a boom far off; small steel parts
+    "gun/far": {"small", "click"}, "gun/lever": {"harsh"}, "gun/empty": {"harsh"}, "gun/round_in": {"harsh"},  # a boom far off; small steel parts
     "lock/felt": {"click"},                         # two dull knocks
     "wick/glass": {"spike", "silent"},              # one thin note, only for a silent ship
     "ship/creak": {"click"},                        # metal letting go is a row of small clicks

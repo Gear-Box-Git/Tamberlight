@@ -210,7 +210,7 @@ def roof(sh, r, out):
                 d = rng.uniform(5.2, 6.8)
                 cx = x1-d/2-rng.uniform(-.7, .5)-lev*.6
                 if y+w < y1 and (lev == 0 or rng.random() < .75):
-                    lay(sh.box(names[rng.integers(8)], d, w-.12, 2.5, (cx, y+w/2, z+.2+1.25+lev*2.55), skip="z"))
+                    lay(sh.box(names[rng.integers(8)], d, w-.12, 2.5, (cx, y+w/2, z+.2+1.25+lev*2.55), skip="" if lev else "z"))
                     if detail() < 2 or lev:
                         lay(pane(cx+d/2, y+w/2, z+1.6+lev*2.55, 1, 1.2, 1.0, int(y*3+lev)))
                     if fine():

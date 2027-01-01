@@ -109,6 +109,11 @@ func first_ask() -> void:
 	desk.look()
 
 
+## Without fighting in the world nobody could use a gun or a suit, so there are only materials to make.
+func groups() -> Array[String]:
+	return GROUPS if craft.get("things", true) else [GROUPS[-1]] as Array[String]
+
+
 ## What the list shows: designs in this group, or ways to refine material.
 func listed() -> Array[String]:
 	var from: Dictionary = BaseBook.all().processes if group == "Materials" else BaseBook.all().designs
@@ -177,6 +182,8 @@ func why_not(key: String) -> String:
 func refresh() -> void:
 	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var held := str(focus.get_meta("key", "")) if focus and is_ancestor_of(focus) else ""
+	if group not in groups():
+		group = groups()[0]
 	var list := listed()
 	if chosen not in list:
 		chosen = list[0] if not list.is_empty() else ""
@@ -206,7 +213,7 @@ func refresh() -> void:
 
 func _fill_groups() -> void:
 	UiKit.clear(_groups)
-	for g in GROUPS:
+	for g in groups():
 		var b := UiFillButton.make(UiKit.wrapped(g, "Strong" if g == group else "Body"), func() -> void:
 			group = g
 			refresh(), "group:" + g)

@@ -71,6 +71,7 @@ func _make(look: String, number: int) -> Node3D:
 			return {}
 		return {"position": from + delta * (-from.y / delta.y), "normal": Vector3.UP})
 	rig.set_motion(Vector3.ZERO, Basis(Vector3.UP, number * 1.9), Vector3.ZERO, 0, 0.0, -0.05)
+	rig.set_manner(number, Manners.Doing.WAIT)
 	rig.set_down(2 if look == "Hurt" else 0)
 	return floor_node
 

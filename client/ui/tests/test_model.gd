@@ -152,6 +152,7 @@ func test_a_new_player_is_told_to_find_work() -> void:
 	l.game.now = {"connected": true, "context": "foot", "jobs": [], "objective": {}, "offers": [{"id": 1, "guide": true}]}
 	l.pull()
 	same(l.state.objective.get("title"), "Find work", "the first job waits")
+	check("arrivals hall" in l.state.objective.get("hint", ""), "and the board is where a new player wakes")
 	l.game.now["here"] = "oru"
 	l.pull()
 	same(l.state.objective, {}, "their flat is not on Oru")
