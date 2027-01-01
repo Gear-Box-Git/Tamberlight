@@ -17,7 +17,7 @@ const FLINCH := 2.2
 const OWED_FOR := 0.6
 const LET_GO_HOLD := 1.5
 ## Screens that show a counter or a locker, and are kept up to date from the server.
-const COUNTERS := ["shelf", "suit_locker", "workbench", "range"]
+const COUNTERS := ["shelf", "suit_locker", "workbench"]
 const HELPLESS := ["Down", "Pressing", "Still"]
 const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0, "rested": false}
 
@@ -47,6 +47,7 @@ var ui: UiRoot
 var people: FightPeople
 var fx: FightFx
 var hud: FightHud
+var lane: FiringRange
 var _camera: Camera3D
 var _entities: Node3D
 var _spec := {}
@@ -61,6 +62,7 @@ var _string := 0 ## shots one after another
 var _last_shot := 0.0
 var _pressing := false
 var _shelf := {}
+var _tried_at := {} ## the counter that a gun was taken to the range from
 var _fov := 0.0
 
 
@@ -72,12 +74,15 @@ func _init(root: UiRoot, entities: Node3D, camera: Camera3D) -> void:
 	people = FightPeople.new(entities)
 	fx = FightFx.new(entities, people)
 	hud = FightHud.new(self)
+	lane = FiringRange.new(entities)
+	lane.arrived.connect(_face)
 
 
 func _ready() -> void:
 	add_child(people)
 	add_child(fx)
 	add_child(hud)
+	add_child(lane)
 	Game.event.connect(_on_event)
 	Game.despawned.connect(func(id: int) -> void: people.forget(id))
 	Game.connected.connect(func(you: int) -> void:
@@ -103,6 +108,7 @@ func _forget() -> void:
 	_pressing = false
 	people.forget_all()
 	fx.clear()
+	lane.leave()
 	_show()
 
 
@@ -345,12 +351,18 @@ func things(feet: Vector3) -> Array:
 			say.call(at, 6.0, "Stop %s" % name, {"type": "Stop", "who": id})
 	for id: int in _entities.packs:
 		say.call(Game.transform_of(id).origin, REACH, "Take what %s left" % _entities.packs[id], {"type": "Search", "who": id})
+	lane.door = {}
 	for id: int in _entities.places:
 		var place: Place = _entities.places[id]
 		for p: Dictionary in place.points():
+			var where: Vector3 = place.global_transform * Vector3(p["at"][0], p["at"][1], p["at"][2])
+			if place.place == FiringRange.PLACE and p["name"].begins_with("term_lane_") and lane.lane in [-1, int(p["name"]) - 1]:
+				if lane.lane < 0 and where.distance_to(feet) < p["radius"]:
+					lane.door = {"target": id, "point": p["name"]}
+				out.append({"at": where, "reach": p["radius"], "text": "Target and guns" if lane.lane >= 0 else "Choose a gun to try", "screen": "range"})
 			var what := _point(place, id, p)
 			if not what.is_empty():
-				say.call(place.global_transform * Vector3(p["at"][0], p["at"][1], p["at"][2]), p["radius"], what[0], what[1])
+				say.call(where, p["radius"], what[0], what[1])
 	var ship := Game.ship_of(mine)
 	if _entities.ships.has(ship):
 		for t: Dictionary in _entities.ships[ship].data.raw.get("terms", []):
@@ -365,6 +377,10 @@ func _point(place: Place, id: int, p: Dictionary) -> Array:
 	var there := {"target": id, "point": name}
 	if FightWords.SHELVES.has(name):
 		return [FightWords.SHELVES[name][0], {"type": "Browse"}.merged(there)]
+	if name == "way_range":
+		return ["Go to the firing range", {"type": "Range", "gun": null}.merged(there)]
+	if name == "way_shop":
+		return ["Leave the range", {"type": "LeaveRange"}]
 	if name.begins_with("bed_"):
 		return ["Lie down and mend", {"type": "Rest"}.merged(there)]
 	if place.place == "hale_prison" and not prison.is_empty():
@@ -422,6 +438,8 @@ func _on_event(event: Dictionary) -> void:
 			kit = e
 			if gun().is_empty():
 				_owed.clear()
+			elif lane.lane >= 0:
+				lane.holds(gun()["name"])
 			if ui.screen_name in COUNTERS and not _shelf.is_empty():
 				ask({"type": "Browse"}.merged(_shelf))
 		"Hands":
@@ -445,6 +463,8 @@ func _on_event(event: Dictionary) -> void:
 			if not ui.screen_name in COUNTERS:
 				var suits: bool = _shelf.get("point") in FightWords.SUITS or e["rows"].any(func(r: Dictionary) -> bool: return r["kind"] == "armour")
 				ui.open("suit_locker" if suits else "shelf")
+		"Range":
+			_to_range(-1 if e["lane"] == null else int(e["lane"]))
 		"Record":
 			record = e
 		"Warning":
@@ -524,6 +544,33 @@ func _shots(e: Dictionary, mine: int) -> void:
 			else:
 				people.jolt(who, burst["kick"])
 		fx.paths(who, s.get("paths", []), people.spec_of(who))
+		if who == mine:
+			lane.shot(s.get("paths", []), people.spec_of(who).get("speed", 0.0))
+
+
+func _face(way: Vector3) -> void:
+	var up := Game.transform_of(me()).basis.y
+	ui.controls.yaw = wrapf(ui.controls.yaw + (-_camera.global_basis.z).slide(up).signed_angle_to(way.slide(up), up), -PI, PI)
+	ui.controls.pitch = 0.0
+
+
+## Off to a lane, or with -1 back again, to the counter they left if there was one.
+func _to_range(which: int) -> void:
+	var was := lane.lane
+	lane.take(which)
+	if which >= 0:
+		if was < 0:
+			_tried_at = _shelf if ui.screen_name == "range" else {}
+			ui.state.notice.emit("This gun is only lent, and its rounds never run out", "")
+		ui.close_all()
+		if not gun().is_empty():
+			lane.holds(gun()["name"])
+		return
+	if was >= 0 and not _tried_at.is_empty():
+		_shelf = _tried_at
+		_tried_at = {}
+		await get_tree().create_timer(0.4).timeout # the server has them back at the counter by then
+		ask({"type": "Browse"}.merged(_shelf))
 
 
 func _gun_did(who: int, what: Variant, mine: int) -> void:

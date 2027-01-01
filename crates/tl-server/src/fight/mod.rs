@@ -12,6 +12,7 @@ mod law;
 mod made;
 mod npc;
 mod prison;
+mod range;
 mod shop;
 mod shots;
 mod stuck;
@@ -564,6 +565,9 @@ impl Fight {
             return Err(Refusal::NotAllowed);
         }
         let jailed = self.law.prison.left(who, h.now).is_some();
+        if f.loan.is_some() && !range::allowed(&ask) {
+            return Err(Refusal::NotAllowed);
+        }
         match ask {
             A::Draw { gun } => {
                 if gun.is_some() && (f.seated || jailed) {
@@ -593,6 +597,8 @@ impl Fight {
                 Ok(())
             }
             _ if f.seated => Err(Refusal::NotAllowed),
+            A::Range { target, point, gun } => self.to_range(h, who, target, &point, gun),
+            A::LeaveRange => self.leave_range(h, who),
             A::Strike { alive } => self.strike(h, who, alive),
             A::Throw { kind, dir } => self.throw(h, who, &kind, dir),
             A::Treat { who: on } => self.treat(h, who, on),
@@ -795,6 +801,9 @@ impl Fight {
                                 });
                             }
                             f.just_here = false;
+                            if f.loan.is_some() {
+                                continue; // the walls keep it in
+                            }
                             self.noises.push(Noise { by: *who, at: Pose { frame: f.foot.frame, pos: from, rot: DQuat::IDENTITY }, reach: stats.noise_m * self.data.hearing });
                         }
                         continue;
@@ -1041,6 +1050,9 @@ impl Fight {
 
     /// Something lands on someone, who may be wearing a plate there.
     fn blow(&mut self, h: &mut Here, on: AccountId, by: Option<AccountId>, spot: Spot, blow: Blow, cause: Cause) {
+        if self.at_range(on, by) {
+            return;
+        }
         let Some(f) = self.fighters.get_mut(&on).filter(|f| !f.body.is_dead()) else { return };
         let w = f.kit.worn.take(&self.cat.armour, spot, blow);
         f.torn |= w.tear;
@@ -1053,6 +1065,9 @@ impl Fight {
     /// for people aboard, with no plate.
     #[allow(clippy::too_many_arguments)]
     pub fn hurt(&mut self, h: &mut Here, on: AccountId, by: Option<AccountId>, limb: Limb, amount: f64, burn: f64, cause: Cause, plate: bool, lasting: bool) {
+        if self.at_range(on, by) {
+            return;
+        }
         let tick = h.tick();
         let Some(f) = self.fighters.get_mut(&on).filter(|f| !f.body.is_dead()) else { return };
         let then = f.body.harm_by(&self.body, limb, amount, burn, cause);

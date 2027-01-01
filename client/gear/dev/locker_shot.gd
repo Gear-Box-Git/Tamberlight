@@ -22,11 +22,6 @@ func _run() -> void:
 	back.color = Color("1d2526")
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(back)
-	if a[1].begins_with("range"):
-		await _range(a[1])
-		root.get_texture().get_image().save_png(a[0])
-		quit()
-		return
 	var bench := a[1] in ["bench", "sight", "stock"]
 	var s: GearScreen = WorkbenchScreen.new() if bench else SuitLockerScreen.new()
 	s.setup(UiState.new(), UiGameLink.new(), UiControls.new())
@@ -44,20 +39,6 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(a[0])
 	quit()
-
-
-## range, range_hip or range_scope, after ten shots.
-func _range(how: String) -> void:
-	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_scope26"] if how == "range_scope" else ["sight_window"], "seed": 3}
-	var s := RangeScreen.new()
-	s.setup(UiState.new(), UiGameLink.new(), UiControls.new())
-	root.add_child(s)
-	s.set_process(false)
-	s.go_to(100 if how == "range_scope" else 25)
-	for i in 160:
-		s.step({"aim": how != "range_hip", "trigger": i > 40 and i % 12 == 0}, 1.0 / 30)
-		await process_frame
-	await RenderingServer.frame_post_draw
 
 
 static func fill(s: GearScreen) -> void:

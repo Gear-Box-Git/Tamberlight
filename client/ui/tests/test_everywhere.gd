@@ -509,7 +509,10 @@ func test_gear_everywhere() -> void:
 				Shot.fill(s)
 			var slots := [""] if f == "no facts" else (["", "chest", "skin"] if s is SuitLockerScreen else ["", "sight"])
 			return slots.map(func(p: String) -> Array: return [p, s.open_slot.bind(p)]))
-	for gun: String in ["", "ostrell_p9"]:
-		RangeScreen.trying = {} if gun == "" else {"id": gun, "parts": [], "seed": 3}
-		await _sweep("Range " + gun, RangeScreen.new, _plain)
-	RangeScreen.trying = {}
+	await _sweep("Range", RangeScreen.new, _plain)
+	var at := FiringRange.new(null)
+	at.set_process(false)
+	root.add_child(at)
+	at.lane = 2
+	await _sweep("Range lane", RangeScreen.new, _plain)
+	at.free()

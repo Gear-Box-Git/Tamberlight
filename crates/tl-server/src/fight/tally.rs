@@ -44,7 +44,7 @@ impl Fight {
     /// saved for those who are away.
     pub fn tally(&self, h: &mut Here) -> Tally {
         let mut out = Tally::new();
-        self.fighters.values().filter(|f| !f.is_npc()).for_each(|f| kit(&mut out, &f.kit));
+        self.fighters.values().filter(|f| !f.is_npc()).for_each(|f| kit(&mut out, f.own_kit()));
         for r in &self.remains {
             pouch(&mut out, &r.pack.pouch, &r.pack.thrown, r.pack.dressings);
         }

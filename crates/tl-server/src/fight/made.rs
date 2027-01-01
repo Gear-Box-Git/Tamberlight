@@ -156,7 +156,7 @@ impl Fight {
         for u in std::mem::take(&mut self.unsure) {
             let Some(f) = self.fighters.get_mut(&u.who).filter(|_| h.books.did(u.tx)) else { continue };
             f.draw(&self.cat, None);
-            f.kit = u.kit;
+            *f.own_kit_mut() = u.kit;
             (f.untold, f.unsaved) = (true, true);
             self.used.extend(u.off);
         }
@@ -169,13 +169,13 @@ impl Fight {
             return log("made gear", e);
         }
         let Some(f) = self.fighters.get_mut(&who) else { return };
-        let has = on(&f.kit);
+        let has = on(f.own_kit());
         let held = h.books.held(&worn_by(who));
         let gone = |m: &Option<Made>| m.as_ref().is_some_and(|m| !held.contains(&ItemId(m.item)));
         if has.keys().any(|i| !held.contains(i)) {
             f.draw(&self.cat, None);
-            f.kit.guns.retain(|g| !gone(&g.made));
-            f.kit.worn.pieces.retain(|p| !gone(&p.made));
+            f.own_kit_mut().guns.retain(|g| !gone(&g.made));
+            f.own_kit_mut().worn.pieces.retain(|p| !gone(&p.made));
             f.unsaved = true;
         }
         let stray: Vec<_> = held.into_iter().filter(|i| !has.contains_key(i)).collect();
