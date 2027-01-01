@@ -43,7 +43,7 @@ static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, ca
 		to["goal"] = true
 		to.get_or_add("tone", "good")
 		out.append(to)
-	out.append_array(leads)
+	out.append_array(leads.filter(func(m: Dictionary) -> bool: return not m.get("landed", false)))
 	var mine: Dictionary = me.get("mine", {})
 	if not mine.is_empty() and mine["id"] != ship and mine["distance"] > LEFT and not to.get("mine", false):
 		out.append({"name": "Your ship", "position": mine["position"], "distance": mine["distance"], "tone": "quiet"})
@@ -58,7 +58,8 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 	if state.jobs.is_empty():
 		var board := _board(entities, feet) if leads.is_empty() else {}
 		return board if board.is_empty() else board.merged({"tone": "", "idle": true})
-	if _far(leads) or not leads.is_empty() and me.get("marks", []).any(func(m: Dictionary) -> bool: return m.get("next", false) and (m["ship"] or m["hold"])):
+	# Where a ship has to stand is no place to walk to.
+	if _far(leads) or leads.any(func(m: Dictionary) -> bool: return m.get("landed", false)) or not leads.is_empty() and me.get("marks", []).any(func(m: Dictionary) -> bool: return m.get("next", false) and (m["ship"] or m["hold"])):
 		return _aboard(entities, feet, ship, me)
 	var job: Dictionary = state.jobs[0]
 	# Tonnes are loaded and unloaded by the dock hands, who are asked at a job board.

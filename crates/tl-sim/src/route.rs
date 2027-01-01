@@ -34,6 +34,8 @@ const A_SHIP: f64 = 25.0;
 const SOLE: DVec3 = DVec3::new(0.11, 0.0, 0.11);
 /// Near enough to use what they came for.
 const THERE: f64 = 1.2;
+/// The same for the middle of something big and solid, such as a wagon.
+const BESIDE: f64 = 3.5;
 /// Floors looked at before giving up. The longest walk across Vantry takes a third of this.
 const MOST: usize = 400_000;
 /// A lift is worth a walk this long, metres; so is a ladder for each of its own.
@@ -230,18 +232,22 @@ impl Ways {
     }
 
     /// Whether `to` can be reached for from this floor: nothing solid is between.
-    fn in_reach(&self, from: DVec3, to: DVec3) -> bool {
+    fn in_reach(&self, from: DVec3, to: DVec3, itself: &[Block]) -> bool {
         let eye = from + DVec3::Y * 1.3;
         let way = to - eye;
         let flat = way.with_y(0.0).length();
-        if flat > THERE || to.y < from.y - 0.4 || to.y > from.y + 2.4 {
+        if flat > if itself.is_empty() { THERE } else { BESIDE } || to.y < from.y - 0.4 || to.y > from.y + 2.4 {
             return false;
         }
         // What they came for may be solid itself.
         let far = way.length() - 0.4;
         let mut d = 0.0;
         while d < far {
-            if !self.clear(eye + way.normalize() * d, 0.02) {
+            let p = eye + way.normalize() * d;
+            if itself.iter().any(|b| matches!(b.nearest(p), Nearest::Inside { .. })) {
+                return true;
+            }
+            if !self.clear(p, 0.02) {
                 return false;
             }
             d += 0.1;
@@ -273,6 +279,7 @@ impl Ways {
                 }
             }
         }
+        let itself: Vec<Block> = self.near(to.x, to.z).filter(|b| matches!(b.nearest(to), Nearest::Inside { .. })).cloned().collect();
         let guess = |p: DVec3| p.with_y(0.0).distance(to.with_y(0.0));
         let mut came: HashMap<Node, (f64, Option<(Node, Option<By>)>)> = HashMap::from([(start, (0.0, None))]);
         let mut open = BinaryHeap::from([Reverse((0u64, start))]);
@@ -286,7 +293,7 @@ impl Ways {
                 return None;
             }
             let at = self.at(n);
-            if self.in_reach(at, to) {
+            if self.in_reach(at, to, &itself) {
                 break n;
             }
             let so_far = came[&n].0;
@@ -447,6 +454,12 @@ mod tests {
         // The crate strapped down in the hold, a deck below.
         let r = w.route(up, aboard(town, &ship, DVec3::new(-2.3, -2.1, -4.1))).expect("a way to the crate");
         assert!(r.iter().any(|s| s.by == Some(By::Door)) && !r.iter().any(|s| s.by == Some(By::Ship)), "{r:?}");
+        // A power cart and both fuel wagons, which are solid where a job marks them.
+        for at in [DVec3::new(0.5, 0.7, -18.8), DVec3::new(13.5, 0.7, -22.3), DVec3::new(8.0, 1.2, -100.4), DVec3::new(10.5, 1.2, 100.4)] {
+            let r = w.route(DVec3::new(30.0, 0.0, 2.0), at);
+            println!("to {at} {}", short(r.as_deref()));
+            assert!(r.is_some_and(|r| r[r.len() - 1].at.distance(at) < 4.0), "no way to {at}");
+        }
         let t = std::time::Instant::now();
         let r = w.route(up, DVec3::new(71.6, 1.2, 4.95)).expect("a way to the clinic");
         println!("clinic {:?} {}", t.elapsed(), short(Some(&r)));

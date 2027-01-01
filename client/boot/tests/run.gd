@@ -440,6 +440,8 @@ func _run() -> void:
 	st.jobs = [{"goal": "Burn"}]
 	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
 	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
+	# A port where your ship has to stand is not walked to.
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [{"name": "1 of 1", "distance": 51.0, "landed": true}], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Your ship"])
 	# A story's place is walked to where it is near, and flown to where it is far.
 	var story := mine.merged({"errand": {"aboard": false}})
 	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 80.0}], story)[0]["name"], "Vex")

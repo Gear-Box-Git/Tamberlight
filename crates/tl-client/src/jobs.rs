@@ -120,6 +120,10 @@ impl Jobs {
         let c = self.active.first()?;
         let d = self.content.def(&c.key)?;
         let station = |site: &str| self.content.sites.get(site).map(|s| s.station.as_str());
+        // A ship to find, follow or stop is where to go.
+        if self.spots.contains_key(&c.id) {
+            return None;
+        }
         match &d.steps.get(usize::from(c.stage))?.goal {
             Goal::Enter(site) => station(site),
             Goal::Land(port) => Some(port),
@@ -323,6 +327,9 @@ mod tests {
             to.push(jobs.bound_for().unwrap().to_owned());
         }
         assert_eq!(to, [["corrin"; 2].as_slice(), &["vantry"; 7]].concat());
+        let pose = Pose { frame: tl_core::FrameId::System, pos: glam::DVec3::ZERO, rot: glam::DQuat::IDENTITY };
+        jobs.hear(&GameEvent::JobSpot { job: 2, name: "Early Lunch".into(), pose });
+        assert_eq!(jobs.bound_for(), None, "the ship to go to, and not the port after it");
 
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);

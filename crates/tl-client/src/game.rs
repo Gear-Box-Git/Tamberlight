@@ -965,7 +965,9 @@ impl Game {
                 if i == 0 {
                     let n = done as usize;
                     let name = suspects.as_ref().filter(|_| m.look == Some(Look::Person)).and_then(|s| s.0.get(n)).map(|s| s.0);
-                    markers.insert(0, marker(name.map_or_else(|| format!("{} of {of}", done + 1), str::to_owned), at));
+                    let mut first = marker(name.map_or_else(|| format!("{} of {of}", done + 1), str::to_owned), at);
+                    first["landed"] = (m.by == By::Landed).into();
+                    markers.insert(0, first);
                 }
                 // Nothing to see where only the landing counts.
                 if at.distance(eye) > MARKS_SEEN || m.by == By::Landed {

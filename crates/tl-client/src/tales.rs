@@ -27,7 +27,7 @@ const RESIDENT: &str = "resident:";
 const FAR: f64 = 20_000.0;
 const NEAR: f64 = 150.0;
 /// A marker for something nearer than this only gets in the way, metres.
-const HERE: f64 = 5.0;
+const HERE: f64 = 2.0;
 /// Crates left inside a ship this near to where they go still need carrying out, metres.
 const UNLOAD: f64 = 250.0;
 /// Rings round something to do on foot, metres.

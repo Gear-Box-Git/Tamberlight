@@ -24,9 +24,13 @@ const SITES := [7]
 ## The numbers of data/world/system.ron.
 const BODIES := {1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
 
-## Cleared this close to the pad, you are on it and leaving, not landing.
+## Steps done on foot, and the speed of a ship that is not going anywhere.
+const ON_FOOT := ["Load", "Deliver", "Shop", "Seam", "Enter"]
+const LEAVE_SEAT := "Leave your seat, then follow the marker."
+const STANDING := 0.5
 const TASK_BEGINS := 3000 ## ms
 const LANDING_FINE := 250 ## as in data/jobs/new_player.ron, which a test compares
+## Cleared this close to the pad, you are on it and leaving, not landing.
 const ON_PAD := 300.0
 ## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
 const DOOR_SECONDS := {"Corrin Ring": 14.0}
@@ -212,6 +216,10 @@ func translate(d: Dictionary) -> Dictionary:
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
 		out["objective"] = d["objective"].duplicate()
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
+	# Down at the place, what comes next is on foot, and markers on foot do not show from the seat.
+	if out.get("objective") is Dictionary and not out["objective"].is_empty() and state.context == "pilot" and d.get("jobs") is Array and not d["jobs"].is_empty() \
+			and d["jobs"][0].get("goal", "") in ON_FOOT and not d.get("job_far", false) and float(state.ship.get("speed", 1.0)) < STANDING:
+		out["objective"] = out["objective"].merged({"hint": LEAVE_SEAT}, true)
 	# With nothing on, say what the test menu asked, or where work is. A new player's board is by the door.
 	var idle: bool = d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty()
 	if not idle: # the one you had goes a moment after the task begins
