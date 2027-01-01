@@ -205,10 +205,6 @@ impl Trip {
             let clear = |step: f64| window.clone().rev().find(|k| *k > i + 1 && beside(*k) && self.decks.straight(at, way[*k], step));
             // And having set off for one, on to it, not back to the line.
             goal = clear(0.25).or_else(|| clear(self.decks.step)).unwrap_or((i + 4).min(way.len() - 1)).max(goal);
-            // Caught on a post that the straight line only just misses: along the planned way, which keeps clear.
-            if stuck > 10 {
-                goal = (i + 2).min(way.len() - 1);
-            }
             let to = way[goal];
             if at.with_y(0.0).distance(last.with_y(0.0)) < 0.2 && (at.y - last.y).abs() < 0.6 {
                 return Ok(());
