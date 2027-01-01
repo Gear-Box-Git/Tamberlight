@@ -5,8 +5,6 @@ extends UiScreen
 signal course_chosen(place: String)
 signal crossing_chosen(place: String) ## with the Wick drive; empty gives it up
 
-const UNKNOWN := "Not known"
-
 var view: UiMapView
 var town := {} ## one of `UiState.sites` chosen from the list on the card, or {} for the place itself
 var _card: PanelContainer
@@ -244,27 +242,35 @@ func _fill() -> void:
 		get_tree().process_frame.connect(_fit, CONNECT_ONE_SHOT)
 
 
-## Only what the server told us. [name, value, tone]
+## Only what is known. [name, value, tone]
 func facts(id: String) -> Array:
 	var live := UiMapView.live(state, id)
 	var out := []
 	if id != state.here:
-		out.append(["Trip from here", UiWords.minutes(float(live["trip_min"])) if live.get("trip_min") != null else UNKNOWN, ""])
+		if live.get("trip_min") != null:
+			out.append(["Trip from here", UiWords.minutes(float(live["trip_min"])), ""])
 		var need: Variant = live.get("fuel")
 		var have: Variant = state.ship.get("fuel")
 		var short: bool = need != null and have != null and float(need) > float(have)
-		out.append(["Fuel needed", UNKNOWN if need == null else UiWords.percent(float(need)) + (", you have %s" % UiWords.percent(float(have)) if short else ""), "danger" if short else ""])
+		if need != null:
+			out.append(["Fuel needed", UiWords.percent(float(need)) + (", you have %s" % UiWords.percent(float(have)) if short else ""), "danger" if short else ""])
 	if live.has("wick") and id != state.here:
 		var w: Dictionary = live["wick"]
 		if w.get("cost") != null:
 			var lacking: bool = w.get("trouble", "") == "no_glass"
 			var warm: Variant = state.wick.get("warm_s")
-			out.append(["Wick crossing", UiWords.minutes(float(warm) / 60.0) if warm != null else UNKNOWN, ""])
+			if warm != null:
+				out.append(["Wick crossing", UiWords.minutes(float(warm) / 60.0), ""])
 			out.append(["Lampglass needed", UiWords.glass(w["cost"]) + (", you have %s" % UiWords.glass(state.wick.get("glass", 0.0)) if lacking else ""), "danger" if lacking else ""])
 		else:
 			out.append(["Wick crossing", "Something is in the way", "attention"])
-	out.append(["Weather", str(live.get("weather", UNKNOWN)), str(live.get("weather_tone", ""))])
-	out.append(["Law", str(live.get("law", UNKNOWN)), ""])
+	if live.has("weather"):
+		out.append(["Weather", str(live["weather"]), str(live.get("weather_tone", ""))])
+	var area: Dictionary = state.fight.get("area", {})
+	if live.has("law"):
+		out.append(["Law", str(live["law"]), ""])
+	elif UiMapView.is_here(state, id) and not area.is_empty():
+		out.append(["Law", "None here" if area.get("threat") == null else FightWords.THREAT.get(area["threat"], ""), ""])
 	if live.has("crew"):
 		out.append(["Your crew there", ", ".join(PackedStringArray(live["crew"])) if not live["crew"].is_empty() else "Nobody", ""])
 	return out

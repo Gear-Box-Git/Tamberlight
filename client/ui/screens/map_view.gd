@@ -41,7 +41,8 @@ static func mark_of(place: Dictionary) -> String:
 
 ## What is known of a place now. A trip to a moon's city is a trip to the moon.
 static func live(s: UiState, id: String) -> Dictionary:
-	return s.places.get(id, s.places.get("oru", {}) if id == "vantry" else {})
+	var own: Dictionary = s.places.get(id, {})
+	return own.merged(s.places.get("oru", {})) if id == "vantry" else own
 
 
 static func is_here(s: UiState, id: String) -> bool:

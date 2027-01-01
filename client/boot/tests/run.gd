@@ -442,6 +442,19 @@ func _run() -> void:
 	st.jobs = [{"goal": "Burn"}]
 	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
 	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
+	# The marker led through the hull of a ship that was shut, with no word of how to get in.
+	var into := func(carrying: bool) -> Array:
+		st.jobs = [{"goal": "Load" if carrying else "Sit", "good": "cold_medicine"}]
+		var m: Dictionary = guide.markers(st, all, cargo - Vector3(6, 0, 0), -1, carrying, [], mine)[0]
+		return [m.get("note", ""), m["position"].distance_to(cargo) < 0.1]
+	expect(into.call(true), ["open the ramp here", true])
+	tern.set_group(&"door_side", 1.0)
+	expect(into.call(true), ["open the ramp here", true])
+	expect(into.call(false), ["", false])
+	tern.set_group(&"door_cargo", 1.0)
+	expect(into.call(true), ["", false])
+	tern.set_group(&"door_cargo", 0.0)
+	tern.set_group(&"door_side", 0.0)
 	# A port where your ship has to stand is not walked to.
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [{"name": "1 of 1", "distance": 51.0, "landed": true}], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Your ship"])
 	# A story's place is walked to where it is near, and flown to where it is far.

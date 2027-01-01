@@ -36,6 +36,9 @@ const ON_PAD := 300.0
 const DOOR_SECONDS := {"Corrin Ring": 14.0}
 ## Metres from the pad after which a ship that is leaving has left.
 const LEFT := 3000.0
+## Money that comes or goes this soon after a job ends, or after we asked for something, is for that. ms
+const SAME_THING := 3000
+const SPENT_ON := {"HailTower": "Tow and repair", "BringBack": "Fetched home", "Deal": "Trade", "Make": "Workshop", "Fight": "Shop", "Social": "Company", "Story": "Story"}
 const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
 
 signal ended(reason: String)
@@ -51,6 +54,8 @@ var _knocked_for := 0.0
 var _lines: Array = [] # what people in a story still have to say, one after another
 var _line_left := 0.0 # seconds until the next of them
 var _courses := {} ## courses asked for and not answered yet: request number to how
+var _spent_on := ["", 0] ## what we asked for last that costs money, and when, in ms
+var _job_done := ["", 0] ## the job that ended last, and when
 var _ended_jobs := {} ## jobs that were paid or given up, so their going needs no words
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
@@ -417,6 +422,7 @@ func request(action: Dictionary, why := {}) -> void:
 	elif game != null and game.has_method("request"):
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
+		_note_cost(action)
 		var seq: Variant = game.call("request", action)
 		if why.is_empty() and action.get("type") == "HailTower":
 			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "corrin")]}
@@ -424,6 +430,28 @@ func request(action: Dictionary, why := {}) -> void:
 			_why[seq] = why
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
+
+
+func _note_cost(action: Dictionary) -> void:
+	var what: String = SPENT_ON.get(action.get("type"), "")
+	if str(action.get("point", "")).begins_with("term_fuel"):
+		what = "Fuel"
+	elif action.get("type") == "Say" and str(action.get("text", "")).begins_with("/tow"):
+		what = "Tow"
+	if what != "":
+		_spent_on = [what, Time.get_ticks_msec()]
+
+
+## What a payment was for, as near as we can tell, for the list of them.
+func _paid_for(amount: int) -> String:
+	var fits := func(what: Array) -> bool: return what[0] != "" and Time.get_ticks_msec() - what[1] < SAME_THING
+	if amount == -LANDING_FINE and state.context == "pilot":
+		return "Fine for landing without asking"
+	if amount >= 0 and fits.call(_job_done):
+		return _job_done[0]
+	if fits.call(_spent_on):
+		return _spent_on[0] if state.here == "" or state.place == "" else "%s, %s" % [_spent_on[0], state.place]
+	return "Payment" if amount >= 0 else "Cost"
 
 
 ## Marks for the party where we stand. False when there is nothing to mark.
@@ -553,7 +581,7 @@ func on_event(e: Variant) -> void:
 		"Paid":
 			state.take({"money": b["balance"]})
 			var log: Array = state.money_log.duplicate()
-			log.push_front({"text": "Payment" if b["amount"] >= 0 else "Cost", "amount": b["amount"], "when": state.clock})
+			log.push_front({"text": _paid_for(b["amount"]), "amount": b["amount"], "when": state.clock})
 			state.take({"money_log": log.slice(0, 50)})
 			if b["amount"] == -LANDING_FINE and state.context == "pilot":
 				state.notice.emit("250 credits taken. That is the tower's fine for landing without asking", "attention")
@@ -562,6 +590,9 @@ func on_event(e: Variant) -> void:
 		"JobChanged":
 			if b["done"]:
 				_ended_jobs[b["job"]] = true
+				for j: Dictionary in state.jobs:
+					if int(j["id"]) == int(b["job"]):
+						_job_done = [str(j.get("title", "")), Time.get_ticks_msec()]
 				state.notice.emit("Job finished", "good")
 			# A job just taken comes with nothing but its number, and a finished one opens others.
 			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):

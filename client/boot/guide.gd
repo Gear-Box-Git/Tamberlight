@@ -38,6 +38,8 @@ static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, ca
 	# Out in a suit, the way back comes first.
 	var out := []
 	var to := _door(entities, feet, me) if state.person.get("stance", "") == "Float" else _next(state, entities, feet, ship, carrying, leads, me)
+	if ship < 0 and not to.is_empty() and state.person.get("stance", "") != "Float":
+		to = _let_in(entities, feet, to, carrying)
 	if not to.is_empty():
 		to["distance"] = feet.distance_to(to["position"])
 		to["goal"] = true
@@ -158,6 +160,36 @@ static func _hold(entities: Node, feet: Vector3, ship: int, me: Dictionary) -> D
 				to["position"] = model.global_transform * (e["pos"] + CHEST)
 				to["name"] = "Your ship's ramp"
 	return to
+
+
+## What is aboard a ship that is shut is no use to walk to: first the button that opens her, or the foot of her
+## steps where she has none. With a crate in hand that is the cargo ramp's.
+static func _let_in(entities: Node, feet: Vector3, to: Dictionary, carrying: bool) -> Dictionary:
+	for model: ShipModel in entities.ships.values():
+		var at: Vector3 = model.global_transform.affine_inverse() * to["position"]
+		var rooms: Array = model.data.raw.get("rooms", [])
+		if not rooms.any(func(r: Dictionary) -> bool: return AABB(r["min"], r["max"] - r["min"]).grow(0.3).has_point(at)) \
+				and not (to.get("mine", false) and model.data.box.grow(8.0).has_point(at)):
+			continue
+		var ways: Array = model.data.doors.filter(func(d: Dictionary) -> bool: return "outside" in d["joins"] and _foot(model, d) != null)
+		if ways.any(func(d: Dictionary) -> bool: return model.door_open(d["group"]) > 0.5 and (not carrying or d["name"] == "door_cargo" or ways.size() == 1)):
+			return to
+		if carrying and ways.any(func(d: Dictionary) -> bool: return d["name"] == "door_cargo"):
+			ways = ways.filter(func(d: Dictionary) -> bool: return d["name"] == "door_cargo")
+		var best := {}
+		for d: Dictionary in ways:
+			var buttons: Array = d.get("buttons", [])
+			best = _nearer(best, "Your ship", model.global_transform * (buttons[0] if not buttons.is_empty() else _foot(model, d) + CHEST), feet)
+		return to if best.is_empty() else best.merged({"mine": true, "note": "open the ramp here" if ways[0]["name"] == "door_cargo" and ways.size() == 1 else "open the door here"})
+	return to
+
+
+## Where people on the ground come to a door, or null for one that nobody can walk up to.
+static func _foot(model: ShipModel, door: Dictionary) -> Variant:
+	for e: Dictionary in model.data.raw.get("entries", []):
+		if e.get("group") == door["group"]:
+			return e["pos"]
+	return null
 
 
 static func _seat(entities: Node, ship: int) -> Dictionary:

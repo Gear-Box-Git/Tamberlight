@@ -117,6 +117,7 @@ func open_app(name: String) -> void:
 		_tabs[a].set_pressed_no_signal(a == name)
 	if not is_inside_tree():
 		return
+	_show_tabs()
 	_build()
 	_tabs[name].grab_focus()
 	if moved:
@@ -124,7 +125,14 @@ func open_app(name: String) -> void:
 
 
 func step(by: int) -> void:
-	open_app(APPS[posmod(APPS.find(app) + by, APPS.size())])
+	var on := pages()
+	open_app(on[posmod(on.find(app) + by, on.size())])
+
+
+## The pages that have something behind them here. One that only says it is not switched on is no use to anyone.
+func pages() -> Array[String]:
+	var off := {"Friends": not state.social.get("open", false), "News": true, "Law": state.fight.is_empty() and state.law == "", "Gear": state.fight.is_empty()}
+	return APPS.filter(func(a: String) -> bool: return not off.get(a, false))
 
 
 func _input(e: InputEvent) -> void:
@@ -137,7 +145,8 @@ func _input(e: InputEvent) -> void:
 		var k: Key = e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode
 		by = {KEY_Q: -1, KEY_E: 1}.get(k, 0)
 		if k >= KEY_1 and k <= KEY_9:
-			open_app(APPS[k - KEY_1])
+			if k - KEY_1 < pages().size():
+				open_app(pages()[k - KEY_1])
 			get_viewport().set_input_as_handled()
 			return
 	if by != 0:
@@ -164,10 +173,17 @@ func _process(dt: float) -> void:
 
 ## Rebuilds when the list itself changed, otherwise only updates the numbers.
 func refresh() -> void:
+	_show_tabs()
 	if _shape_now() != _shape:
 		_build()
 	for f: Callable in _live:
 		f.call()
+
+
+func _show_tabs() -> void:
+	var on := pages()
+	for a: String in _tabs:
+		_tabs[a].visible = a in on or a == app
 
 
 func _shape_now() -> int:
@@ -175,13 +191,13 @@ func _shape_now() -> int:
 		"Jobs": return hash([state.jobs, state.job_to, state.destination, state.ship.is_empty(), state.mine.get("where"), _board().is_empty()])
 		"Law", "Gear": return FightPages.shape(app, state.fight)
 		"Money": return hash([state.money_log, state.deals.get("open", false)])
-		"Crew": return hash([state.crew, state.social.get("open", false)])
+		"Crew": return hash([state.crew, state.social.get("open", false), state.playing])
 		"Friends": return hash(state.social)
 		"Ship":
 			var parts := []
 			for p in state.ship.get("parts", []):
 				parts.append([p.get("name"), roundi(float(p.get("state", 1.0)) * 100), p.get("note")])
-			return hash([parts, state.ship.is_empty(), state.mine.get("where"), state.ship.get("docked"), state.ship.get("cargo")])
+			return hash([parts, state.ship.is_empty(), state.mine.get("where"), state.ship.get("docked"), state.ship.get("cargo"), state.ship.get("fuel") == null])
 		"Health":
 			var l := []
 			for k in state.person.get("limbs", {}).values():
@@ -233,7 +249,8 @@ func _heading(words: String) -> VBoxContainer:
 	return v
 
 
-## A fact whose value is read again a few times a second. `read` returns text or [text, tone].
+## A fact whose value is read again a few times a second. `read` returns text or [text, tone]. With no text there
+## is nothing to tell, and the line is left out.
 func _fact(words: String, read: Callable) -> Control:
 	var v := UiKit.vbox(4)
 	var h := UiKit.hbox(12)
@@ -246,12 +263,13 @@ func _fact(words: String, read: Callable) -> Control:
 	_live.append(func() -> void:
 		var got: Variant = read.call()
 		l.text = got[0] if got is Array else got
+		v.visible = l.text != ""
 		l.add_theme_color_override("font_color", UiStyle.tone(got[1] if got is Array else "")))
 	return v
 
 
 static func _share(from: Dictionary, key: String) -> String:
-	return UiWords.percent(float(from[key])) if from.get(key) != null else "Not known"
+	return UiWords.percent(float(from[key])) if from.get(key) != null else ""
 
 
 func _bar_fact(words: String, from: Callable, key: String, plain := false) -> Control:
@@ -262,7 +280,7 @@ func _bar_fact(words: String, from: Callable, key: String, plain := false) -> Co
 	v.add_child(b)
 	_live.append(func() -> void:
 		var got: Variant = from.call().get(key)
-		b.visible = got != null
+		v.visible = got != null
 		if got != null:
 			b.value = float(got)
 		b.queue_redraw())
@@ -299,10 +317,11 @@ func _jobs() -> void:
 	_live.append(func() -> void: clock.text = state.clock)
 	right.add_child(clock)
 	right.add_child(UiKit.line())
-	right.add_child(_fact("Money", func() -> String: return UiWords.number(float(state.money)) if state.money != null else "Not known"))
+	right.add_child(_fact("Money", func() -> String: return UiWords.number(float(state.money)) if state.money != null else ""))
 	right.add_child(_fact("Health", func() -> String: return _share(state.person, "health")))
 	right.add_child(_fact("Suit air", func() -> String: return _share(state.person, "air")))
-	right.add_child(_fact("Crew", func() -> String: return "%d online" % state.crew.filter(func(c: Dictionary) -> bool: return c.get("online", false)).size()))
+	right.add_child(_fact("Crew", func() -> String: return "%d online" % state.crew.filter(func(c: Dictionary) -> bool: return c.get("online", false)).size() if not state.crew.is_empty() else ""))
+	right.add_child(_fact("Playing now", func() -> String: return str(state.playing.size()) if state.crew.is_empty() and state.playing.size() > 1 else ""))
 	if state.ship.is_empty() and not state.mine.is_empty():
 		right.add_child(UiKit.label("Your ship, %s" % state.mine["name"]))
 		right.add_child(UiKit.wrapped(_ship_place(), "Strong"))
@@ -332,9 +351,10 @@ func _no_jobs(to: Control) -> void:
 
 func _ship_place() -> String:
 	if state.ship.is_empty():
-		return "None" if state.mine.is_empty() else str(state.mine["where"])
-	var at := str(state.ship.get("docked", ""))
-	return at if at != "" else UiWords.MODES.get(state.ship.get("mode", ""), "Not known")
+		return str(state.mine.get("where", ""))
+	for at in [str(state.ship.get("docked", "")), state.place, UiWords.MODES.get(state.ship.get("mode", ""), "")]:
+		if at != "": return at
+	return ""
 
 
 func _job(j: Dictionary) -> Control:
@@ -430,7 +450,7 @@ func _map() -> void:
 		if job != "" and not here:
 			trip.text = "Your job goes to %s" % job
 		elif live.get("trip_min") == null or here:
-			trip.text = "" if here or state.context != "pilot" else "Trip not known"
+			trip.text = "" if here else str(live.get("note", ""))
 		else:
 			trip.text = UiWords.minutes(float(live["trip_min"])) + (", %s fuel" % UiWords.percent(float(live["fuel"])) if live.get("fuel") != null else "")
 	view.selected.connect(func(_id: String) -> void: show.call())
@@ -442,7 +462,7 @@ func _map() -> void:
 func _money() -> void:
 	var v := UiKit.vbox(8)
 	v.add_child(_heading("Money"))
-	v.add_child(_fact("You have", func() -> String: return "%s credits" % UiWords.number(float(state.money)) if state.money != null else "Not known"))
+	v.add_child(_fact("You have", func() -> String: return "%s credits" % UiWords.number(float(state.money)) if state.money != null else ""))
 	if state.deals.get("open", false):
 		var ways := _flow()
 		for to: Array in [["Player contracts", "contract"], ["Buy and sell", "trade"]]:
@@ -479,8 +499,11 @@ func _focus_scroll(v: Control) -> ScrollContainer:
 func _crew() -> void:
 	var v := UiKit.vbox(8)
 	v.add_child(_heading("Crew"))
+	var others := state.playing.filter(func(p: Dictionary) -> bool: return p["name"] != state.player_name)
 	if state.crew.is_empty():
-		v.add_child(UiKit.wrapped("You are flying alone."))
+		v.add_child(UiKit.wrapped("You are flying alone." if others.is_empty() else "Nobody is flying with you. Playing now:"))
+		for p: Dictionary in others:
+			v.add_child(UiKit.fact(p["name"], "" if p.get("hangar") == null else "Hangar %d at Corrin Ring" % (int(p["hangar"]) + 1)))
 	for c in state.crew:
 		var on: bool = c.get("online", false)
 		var h := UiKit.hbox(16)
@@ -541,9 +564,9 @@ func _health() -> void:
 	left.add_child(_bar_fact("Suit air", get_person, "air"))
 	left.add_child(_fact("Outside", func() -> Variant:
 		var w: Variant = UiWords.OUTSIDE.get(state.person.get("outside", ""))
-		return "Not known" if w == null else [str(w[0]).trim_prefix("Outside air is ").capitalize(), w[1]]))
-	left.add_child(_fact("Temperature", func() -> String: return "%d°C" % roundi(float(state.person["temperature"]) - 273.15) if state.person.get("temperature") != null else "Not known"))
-	left.add_child(_fact("Helmet", func() -> String: return "Not known" if state.person.get("helmet") == null else ("On" if state.person["helmet"] else "Off")))
+		return "" if w == null else [str(w[0]).trim_prefix("Outside air is ").capitalize(), w[1]]))
+	left.add_child(_fact("Temperature", func() -> String: return "%d°C" % roundi(float(state.person["temperature"]) - 273.15) if state.person.get("temperature") != null else ""))
+	left.add_child(_fact("Helmet", func() -> String: return "" if state.person.get("helmet") == null else ("On" if state.person["helmet"] else "Off")))
 	if state.person.get("suit_leak", false):
 		left.add_child(UiKit.label("Your suit is leaking. Patch it.", "Strong", "danger"))
 	var right := UiKit.hbox(14)
@@ -585,7 +608,7 @@ static func _draw_figure(c: Control, limbs: Dictionary) -> void:
 func _ship() -> void:
 	if state.ship.is_empty():
 		if state.mine.is_empty():
-			_plain("Ship", "You have no ship nearby.")
+			_plain("Ship", "Your ship has not answered yet.")
 			return
 		var v := UiKit.vbox(12)
 		v.add_child(_heading(str(state.mine["name"])))
@@ -602,18 +625,24 @@ func _ship() -> void:
 		left.add_child(_bar_fact(b[0], get_ship, b[1]))
 	left.add_child(_fact("Heat", func() -> Variant:
 		var h: Variant = state.ship.get("heat")
-		return "Not known" if h == null else [UiWords.percent(float(h)), "danger" if float(h) > 0.9 else ("attention" if float(h) > 0.7 else "")]))
-	left.add_child(_fact("Landing reserve", func() -> String: return "%s kg" % UiWords.number(float(state.ship["reserve_kg"])) if state.ship.get("reserve_kg") != null else "Not known"))
+		return "" if h == null else [UiWords.percent(float(h)), "danger" if float(h) > 0.9 else ("attention" if float(h) > 0.7 else "")]))
+	left.add_child(_fact("Landing reserve", func() -> String: return "%s kg" % UiWords.number(float(state.ship["reserve_kg"])) if state.ship.get("reserve_kg") != null else ""))
 	var cargo: Dictionary = state.ship.get("cargo", {})
 	if cargo.has("crates"):
 		left.add_child(UiKit.fact("Crates", "%d of %d" % [cargo["crates"], cargo["room"]] if cargo.has("room") else str(cargo["crates"])))
+	var parts: Array = state.ship.get("parts", [])
+	if parts.is_empty(): # she answers to whoever sits at her levers
+		if state.ship.get("fuel") == null:
+			left.add_child(UiKit.wrapped("Her fuel, hull and parts show from the pilot's seat.", "Quiet"))
+		_page.add_child(UiKit.scroll(left))
+		return
 	var right := UiKit.vbox(6)
 	right.add_child(UiKit.label("Parts", "Heading"))
-	var parts: Array = state.ship.get("parts", [])
-	if parts.is_empty():
-		right.add_child(UiKit.wrapped("No reading from the parts.", "Quiet"))
 	for p in parts:
 		var v := float(p.get("state", 1.0))
 		var note := str(p.get("note", ""))
-		right.add_child(UiKit.fact(str(p.get("name", "")), (note + ", " if note != "" else "") + UiWords.percent(v), "danger" if v < 0.3 else ("attention" if v < 0.7 else "")))
+		var words := (note + ", " if note != "" else "") + UiWords.percent(v)
+		if p.get("plain", false) and (note != "" or v >= 1.0): # whole or gone, with nothing in between
+			words = note if note != "" else "Good"
+		right.add_child(UiKit.fact(str(p.get("name", "")), words, "danger" if v < 0.3 else ("attention" if v < 0.7 else "")))
 	_two(left, right, 1.1)
