@@ -465,6 +465,31 @@ fn controls_work_again_right_after_the_server_stood_still() {
     assert_eq!((players[0].joins, players[0].lost), (1, 0));
 }
 
+/// Someone who only flies asks the server for nothing. They once noticed up to a second late that it was there again.
+#[test]
+fn a_server_that_comes_back_is_noticed_at_once() {
+    let folder = Folder::new();
+    let id = Identity::generate().unwrap();
+    launch(&folder.0, &[&id]);
+    let mut server = Some(Program::start(&folder.0, 0));
+    let addr = server.as_ref().unwrap().addr;
+    let mut players = [Player::new(addr, "Ann", id).0];
+    for round in 1..=4 {
+        run_until(&mut players, |t, p| {
+            assert!(t < 20.0, "not in");
+            p[0].joins == round && p[0].margin > 0 && p[0].clock.is_some() && t > 1.5
+        });
+        server.take().unwrap().kill();
+        // Long enough for their clock to wait for it.
+        run_until(&mut players, |t, _| t > 1.2);
+        server = Some(Program::start(&folder.0, addr.port()));
+        let back = Instant::now();
+        run_until(&mut players, |t, p| t > 5.0 || p[0].lost == round);
+        println!("noticed after {:?}", back.elapsed());
+        assert!(back.elapsed() < Duration::from_millis(500), "round {round}: {:?}", back.elapsed());
+    }
+}
+
 #[test]
 fn a_second_server_on_one_save_is_refused() {
     let folder = Folder::new();
