@@ -12,7 +12,7 @@ use crate::tales::Tales;
 use crate::variant::{from_dict, to_dict, to_variant};
 use crate::view::View;
 use crate::walker::{Nearby, Walker};
-use crate::way::{Parked, WayOnFoot};
+use crate::way::{in_town, Parked, WayOnFoot};
 use crate::wire;
 use glam::{DQuat, DVec3};
 use godot::classes::{Os, ProjectSettings};
@@ -612,14 +612,17 @@ impl Game {
     fn way_to(&mut self, drawn: Vector3) -> VarDictionary {
         let mut out = VarDictionary::new();
         let (frame, origin) = self.view.origin();
-        let Some(me) = self.you.and_then(|y| self.view.pose(y)).and_then(|p| self.view.outside(p, 0)).filter(|p| p.frame == frame) else { return out };
-        let Some(leg) = self.way.next(me, origin + dvec(drawn), &self.ships.aboard(&self.view)) else { return out };
+        let Some(me) = self.you.and_then(|y| self.view.pose(y)).and_then(|p| self.view.outside(p, 0)).and_then(|p| in_town(&self.view, p)) else { return out };
+        let moved = |pos: DVec3, from: FrameId, to: FrameId| self.view.seen_from(Pose { frame: from, pos, rot: glam::DQuat::IDENTITY }, to).map(|p| p.pos);
+        let Some(goal) = moved(origin + dvec(drawn), frame, me.frame) else { return out };
+        let Some(leg) = self.way.next(&self.view, me, goal, &self.ships.aboard(&self.view)) else { return out };
+        let drawn = |p: DVec3| moved(p, me.frame, frame).map(|p| vec(p - origin));
         out.set("distance", leg.far);
         out.set("note", leg.words());
-        if let Some(next) = leg.next {
-            out.set("position", vec(next - origin));
+        if let Some(next) = leg.next.and_then(drawn) {
+            out.set("position", next);
         }
-        let trail: PackedVector3Array = leg.trail.iter().map(|p| vec(*p - origin)).collect();
+        let trail: PackedVector3Array = leg.trail.iter().filter_map(|p| drawn(*p)).collect();
         out.set("trail", &trail);
         out
     }

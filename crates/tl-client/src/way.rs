@@ -41,21 +41,21 @@ pub struct WayOnFoot {
     /// How many of those stops are behind them. It never goes back, or the marker would jump between two.
     done: usize,
     last: Option<Instant>,
-    /// There was no way when it was last looked for, so it is looked for less often.
-    lost: bool,
+    /// There was no way to here when it was last looked for, so it is looked for less often.
+    lost: Option<DVec3>,
 }
 
 impl WayOnFoot {
     /// The next corner of the way from `me` to `to`, both in the frame of a station or town, or nothing where
     /// there is no way to be found.
-    pub fn next(&mut self, me: Pose, to: DVec3, ships: &[Aboard]) -> Option<Leg> {
+    pub fn next(&mut self, view: &View, me: Pose, to: DVec3, ships: &[Aboard]) -> Option<Leg> {
         let (n, home) = built_round(&me)?;
         let inside = |p: DVec3| home.pose.rot.inverse() * (p - home.pose.pos);
         let (feet, goal) = (inside(me.pos), inside(to));
         if let Some((for_, at, answer)) = &self.asked {
             match answer.try_recv() {
                 Ok(found) => {
-                    self.lost = found.is_none();
+                    self.lost = found.is_none().then_some(*for_);
                     if let Some(stops) = found {
                         self.done = 0;
                         self.got = Some((*for_, *at, stops, Instant::now()));
@@ -67,9 +67,9 @@ impl WayOnFoot {
             self.asked = None;
         }
         let elsewhere = self.got.as_ref().is_none_or(|g| g.1 != n || g.0.distance(goal) > MOVED);
-        if self.last.is_none_or(|t| t.elapsed() > if self.lost { AGAIN * 4 } else if elsewhere { AGAIN / 4 } else { AGAIN }) {
+        if self.last.is_none_or(|t| t.elapsed() > if self.lost.is_some_and(|l| l.distance(goal) < MOVED) { AGAIN * 4 } else if elsewhere { AGAIN / 4 } else { AGAIN }) {
             self.last = Some(Instant::now());
-            let parked: Vec<(Pose, &'static Cabin)> = ships.iter().filter(|s| s.pose.frame == me.frame).filter_map(|s| Some((s.pose, cabin(s.model)?))).collect();
+            let parked: Vec<(Pose, &'static Cabin)> = ships.iter().filter_map(|s| Some((view.seen_from(s.pose, me.frame)?, cabin(s.model)?))).collect();
             let (tell, answer) = channel();
             std::thread::spawn(move || drop(tell.send(Ways::new(home, &parked).route(feet, goal))));
             self.asked = Some((goal, n, answer));
@@ -152,6 +152,18 @@ fn trail(feet: DVec3, stops: &[Stop]) -> Vec<DVec3> {
         at = s.at;
     }
     out
+}
+
+/// The same spot as measured from the station or town it is at. A ship that lands stays in the moon's own frame, and
+/// so does whoever walks out of her.
+pub fn in_town(view: &View, me: Pose) -> Option<Pose> {
+    if built_round(&me).is_some() {
+        return Some(me);
+    }
+    let star = view.seen_from(me, FrameId::System)?;
+    let mut last = None;
+    let towns = scene().iter().map(|b| b.pose.frame).filter(|f| last.replace(*f) != Some(*f));
+    towns.filter_map(|f| view.seen_from(star, f)).find(|p| built_round(p).is_some())
 }
 
 /// The building someone is in or nearest to, by its place in `scene()`.

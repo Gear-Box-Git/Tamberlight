@@ -37,6 +37,25 @@ func _show(n: Node) -> Node:
 	return n
 
 
+func test_with_no_job_the_slate_says_what_next_and_where_your_ship_is() -> void:
+	var a: UiWristApps = _show(UiWristApps.new())
+	state.take({"jobs": [], "ship": {}, "context": "foot", "mine": {"id": 8, "model": "tern", "name": "Tern", "where": "Corrin Ring, hangar 1", "distance": 40.0},
+		"markers": [{"name": "Job board", "distance": 34.0, "idle": true, "goal": true}]})
+	a.open_app("Jobs")
+	await frames(2)
+	for words in ["You have no job yet", "Nearest job board", "34 m", "Your ship, Tern", "Corrin Ring, hangar 1"]:
+		check(_says(a, words), "the Jobs page says %s" % words)
+	a.open_app("Ship")
+	await frames(2)
+	for words in ["Tern", "Corrin Ring, hangar 1", "40 m"]:
+		check(_says(a, words), "the Ship page says %s" % words)
+	state.take({"markers": []})
+	a.open_app("Jobs")
+	await frames(2)
+	check(_button(a, "Open the map") != null, "far from any board, the map")
+	_done()
+
+
 func _done() -> void:
 	for n in made:
 		n.free()
@@ -331,7 +350,7 @@ func test_wrist_numbers_follow_the_game() -> void:
 	check(_says(a, "small boots") and _says(a, "It was not Orla Fenn"), "what was found out")
 	state.take({"jobs": []})
 	a.refresh()
-	check(_says(a, "You have no jobs"), "jobs")
+	check(_says(a, "You have no job yet"), "jobs")
 	_done()
 
 

@@ -9,7 +9,7 @@ signal go(screen: String) ## ask for a full screen
 const SIZE := Vector2(960, 600)
 const APPS: Array[String] = ["Jobs", "Map", "Money", "Crew", "Health", "Ship", "Friends", "News", "Law", "Gear"]
 ## Text is read at arm's length, so it is larger than on a full screen.
-const TEXT_BOOST := 1.35
+const TEXT_BOOST := 1.75
 const LIMBS := [["head", "Head"], ["chest", "Chest"], ["left_arm", "Left arm"], ["right_arm", "Right arm"], ["left_leg", "Left leg"], ["right_leg", "Right leg"]]
 const LATER := {
 	"Friends": "Friends lists are not switched on here. Your crew is under Crew.",
@@ -172,7 +172,7 @@ func refresh() -> void:
 
 func _shape_now() -> int:
 	match app:
-		"Jobs": return hash([state.jobs, state.job_to, state.destination])
+		"Jobs": return hash([state.jobs, state.job_to, state.destination, state.ship.is_empty(), state.mine.get("where"), _board().is_empty()])
 		"Law", "Gear": return FightPages.shape(app, state.fight)
 		"Money": return hash([state.money_log])
 		"Crew": return hash([state.crew, state.social.get("open", false)])
@@ -181,7 +181,7 @@ func _shape_now() -> int:
 			var parts := []
 			for p in state.ship.get("parts", []):
 				parts.append([p.get("name"), roundi(float(p.get("state", 1.0)) * 100), p.get("note")])
-			return hash([parts, state.ship.is_empty(), state.ship.get("docked"), state.ship.get("cargo")])
+			return hash([parts, state.ship.is_empty(), state.mine.get("where"), state.ship.get("docked"), state.ship.get("cargo")])
 		"Health":
 			var l := []
 			for k in state.person.get("limbs", {}).values():
@@ -289,7 +289,7 @@ func _jobs() -> void:
 	var left := UiKit.vbox(6)
 	left.add_child(_heading("Your jobs"))
 	if state.jobs.is_empty():
-		left.add_child(UiKit.wrapped("You have no jobs. Visit a job board to find work."))
+		_no_jobs(left)
 	for j in state.jobs:
 		left.add_child(_job(j))
 	if state.story.get("open", false):
@@ -303,12 +303,36 @@ func _jobs() -> void:
 	right.add_child(_fact("Health", func() -> String: return _share(state.person, "health")))
 	right.add_child(_fact("Suit air", func() -> String: return _share(state.person, "air")))
 	right.add_child(_fact("Crew", func() -> String: return "%d online" % state.crew.filter(func(c: Dictionary) -> bool: return c.get("online", false)).size()))
-	right.add_child(_fact(str(state.ship.get("name", "Ship")), func() -> String: return _ship_place()))
+	if state.ship.is_empty() and not state.mine.is_empty():
+		right.add_child(UiKit.label("Your ship, %s" % state.mine["name"]))
+		right.add_child(UiKit.wrapped(_ship_place(), "Strong"))
+	else:
+		right.add_child(_fact(str(state.ship.get("name", "Ship")), func() -> String: return _ship_place()))
 	_two(left, right, 1.9)
 
 
+## The nearest job board, where one is marked: see `client/boot/guide.gd`.
+func _board() -> Dictionary:
+	var found := state.markers.filter(func(m: Dictionary) -> bool: return m.get("idle", false))
+	return found[0] if not found.is_empty() else {}
+
+
+## What to do next, for someone with nothing on.
+func _no_jobs(to: Control) -> void:
+	to.add_child(UiKit.wrapped("You have no job yet.", "Row"))
+	if not _board().is_empty():
+		to.add_child(_fact("Nearest job board", func() -> String: return UiWords.distance(_board().get("distance", 0.0))))
+		to.add_child(UiKit.wrapped("Shut this and follow the marker to it."))
+	else:
+		to.add_child(UiKit.wrapped("Corrin Ring and Vantry both have job boards."))
+		to.add_child(_small("Open the map", func() -> void: open_app("Map"), "map"))
+	if state.story.get("open", false):
+		to.add_child(UiKit.wrapped("Or meet someone who needs help. They are under Stories."))
+
+
 func _ship_place() -> String:
-	if state.ship.is_empty(): return "None"
+	if state.ship.is_empty():
+		return "None" if state.mine.is_empty() else str(state.mine["where"])
 	var at := str(state.ship.get("docked", ""))
 	return at if at != "" else UiWords.MODES.get(state.ship.get("mode", ""), "Not known")
 
@@ -555,7 +579,15 @@ static func _draw_figure(c: Control, limbs: Dictionary) -> void:
 
 func _ship() -> void:
 	if state.ship.is_empty():
-		_plain("Ship", "You have no ship nearby.")
+		if state.mine.is_empty():
+			_plain("Ship", "You have no ship nearby.")
+			return
+		var v := UiKit.vbox(12)
+		v.add_child(_heading(str(state.mine["name"])))
+		v.add_child(_fact("Where", func() -> String: return _ship_place()))
+		v.add_child(_fact("From you", func() -> String: return UiWords.distance(float(state.mine.get("distance", 0.0)))))
+		v.add_child(UiKit.wrapped("The marker called Your ship leads back to her.", "Quiet"))
+		_page.add_child(UiKit.scroll(v))
 		return
 	var get_ship := func() -> Dictionary: return state.ship
 	var left := UiKit.vbox(8)

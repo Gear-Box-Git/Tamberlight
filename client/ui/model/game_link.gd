@@ -25,6 +25,7 @@ const SITES := [7]
 const BODIES := {1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
 
 ## Cleared this close to the pad, you are on it and leaving, not landing.
+const TASK_BEGINS := 3000 ## ms
 const LANDING_FINE := 250 ## as in data/jobs/new_player.ron, which a test compares
 const ON_PAD := 300.0
 ## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
@@ -211,11 +212,18 @@ func translate(d: Dictionary) -> Dictionary:
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
 		out["objective"] = d["objective"].duplicate()
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
-	# A new player starts with no job, so say where the first one is. Not to someone who went elsewhere.
-	if d.get("here", "corrin") == "corrin" and d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty() \
-			and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
+	# With nothing on, say what the test menu asked, or where work is. A new player's board is by the door.
+	var idle: bool = d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty()
+	if not idle: # the one you had goes a moment after the task begins
+		if Time.get_ticks_msec() - int(state.task.get("since", 0)) > TASK_BEGINS:
+			state.task = {}
+	elif not state.task.is_empty():
+		out["objective"] = {"title": state.task["title"], "steps": [{"text": state.task["text"], "done": false}]}
+	elif d.get("here", "corrin") == "corrin" and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
 		out["objective"] = {"title": "Find work", "steps": [{"text": "Take a job from the job board", "done": false}],
 			"hint": "It is on the wall by the door of your flat."}
+	elif d.get("context") == "foot" and state.markers.any(func(m: Dictionary) -> bool: return m.get("idle", false)):
+		out["objective"] = {"title": "", "steps": [{"text": "Find work at the job board", "done": false}]}
 	if d.get("landing") is Dictionary:
 		out["landing"] = _landing(d["landing"])
 	if d.get("burn") is Dictionary and not d.has("route"):

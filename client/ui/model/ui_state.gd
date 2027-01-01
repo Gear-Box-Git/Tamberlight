@@ -91,6 +91,11 @@ var here := "" ## place id
 ## {"body", "name", "at": place id of its moon, or its own}. Empty when there is none.
 var destination := {}
 var job_to := {}
+## Your nearest own ship while you are on foot: {"id", "model", "name", "where": "Corrin Ring, hangar 1",
+## "distance", "position"}. Empty until the server has told of one.
+var mine := {}
+## What a row of the test menu asks of you, the mission until a job or story begins: {"title", "text", "since": ms}
+var task := {}
 var sites: Array = [] ## every town, outpost and station, as `destination`
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.

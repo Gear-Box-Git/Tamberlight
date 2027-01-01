@@ -317,7 +317,7 @@ func _lead(me: Dictionary, ship: int, feet: Vector3) -> void:
 	if not to.is_empty() and to[0].get("goal", false) and to[0]["distance"] < WALK and me["person"].get("stance", "") != "Float":
 		var way := Game.way_to(to[0]["position"])
 		if not way.is_empty():
-			to[0] = to[0].merged({"distance": way["distance"], "note": way["note"]}, true)
+			to[0] = to[0].merged({"distance": way["distance"], "note": way["note"] if way["note"] != "" else to[0].get("note", "")}, true)
 			if way.has("position"):
 				to[0]["position"] = way["position"] + up * EYES
 			if not to[0].get("idle", false):

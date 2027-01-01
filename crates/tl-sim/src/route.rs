@@ -444,6 +444,9 @@ mod tests {
         let mut w = Ways::new(town, &[ship]);
         // Just up from the pilot's seat.
         let up = aboard(town, &ship, DVec3::new(0.0, 1.2, -15.2));
+        // The crate strapped down in the hold, a deck below.
+        let r = w.route(up, aboard(town, &ship, DVec3::new(-2.3, -2.1, -4.1))).expect("a way to the crate");
+        assert!(r.iter().any(|s| s.by == Some(By::Door)) && !r.iter().any(|s| s.by == Some(By::Ship)), "{r:?}");
         let t = std::time::Instant::now();
         let r = w.route(up, DVec3::new(71.6, 1.2, 4.95)).expect("a way to the clinic");
         println!("clinic {:?} {}", t.elapsed(), short(Some(&r)));

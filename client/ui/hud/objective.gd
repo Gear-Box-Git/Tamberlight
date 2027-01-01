@@ -76,13 +76,14 @@ func _build() -> void:
 	_head.add_child(UiKit.space())
 	_head.add_child(UiKeyHint.make("wrist", "", controls, true))
 	add_child(_head)
-	if title == "":
-		return
 	var under := Control.new()
 	under.custom_minimum_size.y = 3
 	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(under)
+	if title == "" and _seen.get("steps", []).is_empty():
+		return
 	add_child(UiKit.wrapped(title, "HudRow"))
+	get_child(-1).visible = title != ""
 	var now := true # the first step that is not done
 	for step in _seen.get("steps", []):
 		var row := UiKit.hbox(8)

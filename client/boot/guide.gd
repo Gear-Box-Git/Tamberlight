@@ -24,6 +24,8 @@ static var _at_ramp := false
 
 ## Something the next step is at, further off than this, is reached by ship.
 const FLY := 1500.0
+## This near the square for a job's crates, they may be put down.
+const HERE := 2.5
 ## Your own ship is marked from this far, metres.
 const LEFT := 8.0
 
@@ -79,7 +81,8 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 			return _aboard(entities, feet, ship, me)
 		"Deliver":
 			if carrying:
-				return _drop(entities, feet, job)
+				var to := _drop(entities, feet, job)
+				return to.merged({"note": "put the crate down here"}) if to["position"].distance_to(feet) < HERE else to
 			var crate := _crate(entities, feet, job, true)
 			return crate if not crate.is_empty() else _drop(entities, feet, job)
 	return {}

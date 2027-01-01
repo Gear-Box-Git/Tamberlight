@@ -386,11 +386,20 @@ func _run() -> void:
 	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Crate to bring to the pad")
 	expect(guide.markers(st, all, vantry.global_transform * Vector3(41, 0, 50), -1, false)[0]["name"], "Job board")
 	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Job board")
-	expect(lead.call("Burn", 2, false), "")
+	expect(lead.call("Burn", 2, false), "Pilot's seat")
+	expect(lead.call("Land", -1, false), "Your ship")
 	st.jobs = []
-	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])
-	st.offers = [{"guide": true}]
-	expect(guide.markers(st, all, Vector3.ZERO, -1, false).size(), 1)
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false).map(func(m: Dictionary) -> Array: return [m["name"], m["idle"]]), [["Job board", true]])
+	# Your own ship, and not one that is nearer. She has a marker of her own when she is not where you are going.
+	var mine := {"mine": {"id": 2, "position": all.ships[2].global_position, "distance": 90.0}}
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Job board", "Your ship"])
+	st.jobs = [{"goal": "Burn"}]
+	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
+	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
+	# A story's place is walked to where it is near, and flown to where it is far.
+	var story := mine.merged({"errand": {"aboard": false}})
+	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 80.0}], story)[0]["name"], "Vex")
+	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 9.0e6}], story)[0]["name"], "Pilot's seat")
 
 	await _outposts()
 	await _warm_up()

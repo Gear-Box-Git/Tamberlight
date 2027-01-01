@@ -16,6 +16,8 @@ const ANGLE_FOLDED := PI / 2
 const ANGLE_OPEN := -0.21
 const OPEN_S := 0.42
 const CLOSE_S := 0.32
+## How bright white is on the glass, whatever the eyes are used to. More than this would glow.
+const BRIGHT := 1.2
 const NOWHERE := Vector2(-1, -1)
 
 ## 0 folded, 1 open.
@@ -109,6 +111,16 @@ func _move(to: float, whole: float) -> void:
 
 func _process(dt: float) -> void:
 	advance(dt)
+	if fold > 0.0 and viewport != null:
+		_shine()
+
+
+## Eyes used to the dark or to a lit room see the same picture: the glass makes up for the difference.
+func _shine() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var look := cam.get_world_3d().environment if cam != null else null
+	var paint := _glass.material_override as StandardMaterial3D
+	paint.albedo_color = Color.WHITE * (BRIGHT / maxf(look.tonemap_exposure, 0.3) if look != null else 1.0)
 
 
 func advance(dt: float) -> void:
@@ -227,8 +239,7 @@ func _build() -> void:
 func _screen_material() -> Material:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	# Below full white, so the page never blooms or dazzles in a dark cockpit.
-	m.albedo_color = Color(0.86, 0.86, 0.86)
+	m.albedo_color = Color.WHITE
 	if viewport != null:
 		m.albedo_texture = viewport.get_texture()
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
