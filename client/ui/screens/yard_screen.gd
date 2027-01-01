@@ -1,4 +1,4 @@
-class_name UiShipsScreen
+class_name UiYardScreen
 extends UiDealScreen
 ## Ships for sale at Corrin, and your own: one stands in your hangar and the others are in store.
 

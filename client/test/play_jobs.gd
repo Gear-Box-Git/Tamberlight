@@ -129,8 +129,8 @@ func _cheapest() -> int:
 		return 1 << 40 # only Corrin sells ships, so work on
 	if not await _stand():
 		return 0
-	boot.ui.open("ships")
-	if not await _until(func() -> bool: return boot.ui.screen_name == "ships" and not boot.ui.screen.ships().get("for_sale", []).is_empty(), 5.0):
+	boot.ui.open("yard")
+	if not await _until(func() -> bool: return boot.ui.screen_name == "yard" and not boot.ui.screen.ships().get("for_sale", []).is_empty(), 5.0):
 		fault = "the seller shows nothing: %s" % [refused]
 		return 0
 	var least: int = boot.ui.screen.ships()["for_sale"].map(func(s: Dictionary) -> int: return s["price"]).min()
@@ -162,7 +162,7 @@ func _take_best(played: Array[String]) -> bool:
 
 
 func _buy_first() -> void:
-	boot.ui.open("ships")
+	boot.ui.open("yard")
 	var s: UiScreen = boot.ui.screen
 	var mine := func() -> Array: return s.ships().get("mine", [])
 	await _wait(0.5) # the screen asks once it is open

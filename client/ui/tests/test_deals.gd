@@ -314,9 +314,9 @@ func test_walk_the_furnace() -> void:
 
 ## The shop said the same as last time, so no state changed, and the buttons stayed grey for 8 seconds.
 func test_a_yes_without_news_ends_the_wait() -> void:
-	var s := UiShipsScreen.new()
+	var s := UiYardScreen.new()
 	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
-	s._pick_group(UiShipsScreen.YOURS)
+	s._pick_group(UiYardScreen.YOURS)
 	s._pick("302")
 	s.ask("Ships")
 	check(_button(s, "Bring it").disabled, "waits for the answer")
@@ -329,7 +329,7 @@ func test_a_yes_without_news_ends_the_wait() -> void:
 
 
 func test_buy_keep_and_sell_ships() -> void:
-	var s := UiShipsScreen.new()
+	var s := UiYardScreen.new()
 	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
 	same(s.chosen, "stray", "the cheapest first")
 	_button(s, "Buy for 24,000").pressed.emit()
@@ -339,7 +339,7 @@ func test_buy_keep_and_sell_ships() -> void:
 	s._pick("wren")
 	s._fill_right()
 	check(_button(s, "Buy for 46,000").disabled, "not enough money")
-	s._pick_group(UiShipsScreen.YOURS)
+	s._pick_group(UiYardScreen.YOURS)
 	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).size(), 0, "the one that is out has no buttons")
 	s._pick("302")
 	s._fill_right()

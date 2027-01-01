@@ -194,7 +194,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
 			elif p["name"].begins_with("term_ships"):
-				t["screen"] = "ships"
+				t["screen"] = "yard"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]):

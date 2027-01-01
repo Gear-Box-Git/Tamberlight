@@ -106,7 +106,7 @@ func fill_lists() -> void:
 	if s.get("furnace", false):
 		group_row("Furnace", -1, false, func() -> void: go.emit("works"))
 	if s.get("ships", false):
-		group_row("Ships", -1, false, func() -> void: go.emit("ships"))
+		group_row("Ships", -1, false, func() -> void: go.emit("yard"))
 	group_row("Player contracts", -1, false, func() -> void: go.emit("contract"))
 	group_row("Job board", -1, false, func() -> void: go.emit("jobs"))
 
