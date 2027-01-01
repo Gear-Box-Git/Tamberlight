@@ -8,5 +8,5 @@
     (id: "fd_burn", who: "rosa", text: "Plot Vantry and line up with the marker. Heat panels open, then burn. You can leave your seat once it is steady."),
     (id: "fd_air", who: "rosa", text: "Oru is ahead. Close the heat panels before you touch the air, and stay on the guide line."),
     (id: "fd_land", who: "rosa", text: "That was the hard part. Ask Vantry tower for a pad, then put your gear down."),
-    (id: "fd_deliver", who: "rosa", text: "Down in one piece. The clinic is along the street. Give the crate to Pilar at the counter and you get paid."),
+    (id: "fd_deliver", who: "rosa", text: "Down in one piece. The clinic is along the street. Put the crate down on the marked square by the counter and you get paid."),
 ]

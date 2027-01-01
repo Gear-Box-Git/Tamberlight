@@ -126,6 +126,10 @@ impl Jobs {
         let c = self.active.first()?;
         let d = self.content.def(&c.key)?;
         let station = |site: &str| self.content.sites.get(site).map(|s| s.station.as_str());
+        // A ship to find, follow or stop is where to go.
+        if self.spots.contains_key(&c.id) {
+            return None;
+        }
         match &d.steps.get(usize::from(c.stage))?.goal {
             Goal::Enter(site) => station(site),
             Goal::Land(port) => Some(port),
@@ -134,6 +138,14 @@ impl Jobs {
             Goal::Do(..) if self.content.marks.get(&c.key).is_some_and(|m| m.iter().any(|m| m.step == c.stage)) => None,
             _ => station(&d.to),
         }
+    }
+
+    /// Until its crates are loaded, the port they are for.
+    pub fn loading_for(&self) -> Option<&str> {
+        let c = self.active.first()?;
+        let d = self.content.def(&c.key)?;
+        let loading = d.steps.iter().skip(c.stage.into()).any(|s| matches!(s.goal, Goal::Load));
+        self.content.sites.get(&d.to).filter(|_| loading).map(|s| s.station.as_str())
     }
 
     /// The ships to go to.
@@ -213,6 +225,7 @@ impl Jobs {
             "to": d.to,
             "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
             "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
+            "site": d.steps.get(stage).map_or("", |s| if let Goal::Enter(site) = &s.goal { site.as_str() } else { "" }),
             "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
             "notes": c.notes,
@@ -345,12 +358,17 @@ mod tests {
         assert_eq!(v["objective"]["steps"][0]["text"], "Load the medicine");
         assert_eq!(v["jobs"][0]["steps"][0]["done"], true);
         assert_eq!((&v["offers"][0]["guide"], &v["jobs"][0]["goal"]), (&json!(true), &json!("Load")));
-        let mut to = vec![];
+        let (mut to, mut loading) = (vec![], vec![]);
         for stage in 0..9 {
             jobs.hear(&GameEvent::JobChanged { job: 2, stage, done: false });
             to.push(jobs.bound_for().unwrap().to_owned());
+            loading.extend(jobs.loading_for().map(|port| (stage, port.to_owned())));
         }
+        assert_eq!(loading, [(0, "vantry".to_owned()), (1, "vantry".to_owned())], "a job whose crates are still on the floor goes where they go");
         assert_eq!(to, [["corrin"; 2].as_slice(), &["vantry"; 7]].concat());
+        let pose = Pose { frame: tl_core::FrameId::System, pos: glam::DVec3::ZERO, rot: glam::DQuat::IDENTITY };
+        jobs.hear(&GameEvent::JobSpot { job: 2, name: "Early Lunch".into(), pose });
+        assert_eq!(jobs.bound_for(), None, "the ship to go to, and not the port after it");
 
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);
