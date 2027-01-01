@@ -20,9 +20,8 @@ uniform vec3 rock_pale : source_color = vec3(0.80, 0.62, 0.46);
 uniform vec3 salt : source_color = vec3(0.86, 0.82, 0.75);
 uniform vec3 scrub : source_color = vec3(0.36, 0.34, 0.20);
 
-// How many of its edges off a piece of ground gives way to finer ones, and how far from the middle of the moon that is
-// measured. Set by crates/tl-world/src/gd.rs. The distances are those of `choose` in terrain.rs.
-uniform vec2 gives_way = vec2(0.0);
+// How much of the shape of the coarser piece before it this one still has. Set by crates/tl-world/src/gd.rs.
+instance uniform float still = 0.0;
 
 varying vec4 place;
 varying vec3 body_normal;
@@ -32,24 +31,15 @@ varying mat3 to_world;
 
 void vertex() {
 	place = CUSTOM0;
-	// A piece comes in the shape of the coarser one before it, and slides into its own by the time the camera is nearer.
-	// At the edge of the next piece, which has not split, all of it still lies as that one does, so there is no crack.
-	if (CUSTOM1.w != 0.0 && gives_way.x > 0.0) {
-		float from = max(abs(CUSTOM1.w) * 1000.0 * gives_way.x, 200.0);
-		float fine = 0.6;
-		// Under a building it may not poke through the floor for long.
-		if (CUSTOM1.w < 0.0 && from < 1200.0) {
-			from = 1200.0;
-			fine = 0.85;
-		}
-		vec3 seen = normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - MAIN_CAM_INV_VIEW_MATRIX[3].xyz - planet_center);
-		float was = clamp((length(seen * gives_way.y + planet_center) / from - fine) / (0.95 - fine), 0.0, 1.0);
+	// A piece comes in the shape of the coarser one before it and slides into its own: see `Settling` in terrain.rs.
+	if (still > 0.0 && CUSTOM1.w > 0.0) {
 		vec3 n = vec3(CUSTOM1.x, 1.0 - abs(CUSTOM1.x) - abs(CUSTOM1.y), CUSTOM1.y);
 		n.xz -= sign(n.xz) * max(-n.y, 0.0);
-		vec3 rise = transpose(mat3(MODEL_MATRIX)) * seen * CUSTOM1.z * was;
+		vec3 rise = transpose(mat3(MODEL_MATRIX)) * normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - MAIN_CAM_INV_VIEW_MATRIX[3].xyz - planet_center) * CUSTOM1.z * still;
 		VERTEX += rise;
-		place += vec4(rise, CUSTOM1.z * was);
-		NORMAL = normalize(mix(NORMAL, normalize(n), was));
+		place += vec4(rise, CUSTOM1.z * still);
+		NORMAL = normalize(mix(NORMAL, normalize(n), still));
+		COLOR = mix(COLOR, CUSTOM2, still);
 	}
 	body_normal = NORMAL;
 	up = normalize((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD - planet_center);

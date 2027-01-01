@@ -3,14 +3,14 @@
 use crate::data::Kind;
 use crate::boulder::{self, Boulder, SHAPES};
 use crate::coarser::{coarser, Coarser};
-use crate::terrain::{choose, Piece, PieceId, Prop, BIG_FROM, FINEST};
+use crate::terrain::{Piece, PieceId, Prop, Settling, BIG_FROM, FINEST};
 use crate::{body, Environment, World};
 use glam::{DMat3, DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
-use godot::classes::{ArrayMesh, INode3D, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D, ShaderMaterial};
+use godot::classes::{ArrayMesh, INode3D, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D};
 use godot::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
@@ -63,10 +63,15 @@ impl Queue {
 
 type Built = (u16, PieceId, Option<(Piece, Vec<Coarser>)>);
 
+/// The part of a piece that throws its shadow.
+const CASTER: &str = "Caster";
+
 struct Drawn {
     node: Gd<MeshInstance3D>,
     origin: DVec3,
     last_used: u64,
+    /// How much of the coarser shape it is drawn in: see [`Settling`].
+    still: f32,
 }
 
 /// How far a piece's stones are drawn, from its middle. Never so near that they go from underfoot.
@@ -143,6 +148,11 @@ struct TamberWorld {
     done: mpsc::Receiver<Built>,
     threads: Threads,
     building: HashSet<PieceId>,
+    settling: Settling,
+    /// Nothing slides: the camera has just come here.
+    fresh: bool,
+    /// Where the camera was last time.
+    camera: DVec3,
     pieces: HashMap<PieceId, Drawn>,
     ground: u16,
     /// Pieces are placed relative to this point, which jumps now and then to keep numbers small.
@@ -177,6 +187,9 @@ impl INode3D for TamberWorld {
             done,
             threads,
             building: HashSet::new(),
+            settling: Settling::default(),
+            fresh: true,
+            camera: DVec3::ZERO,
             pieces: HashMap::new(),
             ground: body::ORU,
             anchor: DVec3::ZERO,
@@ -401,6 +414,8 @@ impl TamberWorld {
         for (_, d) in self.pieces.drain() {
             d.node.free();
         }
+        self.settling = Settling::default();
+        self.fresh = true;
         self.unfinished = 0;
     }
 
@@ -450,7 +465,7 @@ impl TamberWorld {
                 node.set_visible(false);
                 node.set_lod_bias(self.care);
                 self.base_mut().add_child(&node);
-                self.pieces.insert(id, Drawn { node, origin: piece.origin, last_used: self.frame });
+                self.pieces.insert(id, Drawn { node, origin: piece.origin, last_used: self.frame, still: 0.0 });
             }
         }
 
@@ -466,11 +481,7 @@ impl TamberWorld {
             }
         }
         let detail = self.detail * (1.0 + 1.8 * crate::noise::smoothstep(4_000.0, 40_000.0, up));
-        // The shader slides the ground by the same distances as `choose` splits it by.
-        if let Some(mut soil) = self.ground_material.clone().and_then(|m| m.try_cast::<ShaderMaterial>().ok()) {
-            let level = camera.length() - up + up.min(2_500.0);
-            soil.set_shader_parameter("gives_way", &Vector2::new(detail as f32, level as f32).to_variant());
-        }
+        let seconds = self.base().get_process_delta_time().clamp(0.001, 0.1);
         let mut wanted = Vec::new();
         let frame = self.frame;
         let world = self.world.clone();
@@ -481,14 +492,28 @@ impl TamberWorld {
                 true
             })
         };
-        let draw: HashSet<PieceId> = choose(&world, on, camera, detail, &mut ready, &mut wanted).into_iter().collect();
+        // After a jump, and until the first ground is there, it comes as it is.
+        let moved = (camera - self.camera).length();
+        self.camera = camera;
+        self.fresh |= moved > 1_000.0;
+        let step = (!self.fresh).then_some((seconds, moved / seconds));
+        let draw: HashMap<PieceId, f32> = self.settling.choose(&world, on, camera, detail, step, &mut ready, &mut wanted).into_iter().collect();
+        self.fresh &= !wanted.is_empty();
         for (id, d) in &mut self.pieces {
-            let show = draw.contains(id);
-            if d.node.is_visible() != show {
-                d.node.set_visible(show);
+            let still = draw.get(id);
+            if d.node.is_visible() != still.is_some() {
+                d.node.set_visible(still.is_some());
+            }
+            if let Some(still) = still.filter(|s| **s != d.still) {
+                d.still = *still;
+                d.node.set_instance_shader_parameter("still", &still.to_variant());
+                // Its shadow goes with it.
+                if let Some(mut caster) = d.node.try_get_node_as::<MeshInstance3D>(CASTER) {
+                    caster.set_instance_shader_parameter("still", &still.to_variant());
+                }
             }
         }
-        self.unfinished = wanted.len();
+        self.unfinished = wanted.len() + self.settling.moving;
         // Workers take from the end, and each keeps the one it has started.
         wanted.retain(|id| !self.building.contains(id));
         wanted.reverse();
@@ -538,6 +563,9 @@ impl TamberWorld {
         arrays.set(ArrayType::COLOR.ord() as usize, &colors.to_variant());
         arrays.set(ArrayType::CUSTOM0.ord() as usize, &custom.to_variant());
         arrays.set(ArrayType::CUSTOM1.ord() as usize, &before(piece, 0..piece.points.len()).to_variant());
+        // Custom format 0, which needs no bits: four bytes, like the colour itself.
+        let was: Vec<u8> = (0..piece.points.len()).flat_map(|k| piece.before.get(k).map_or([0; 4], |b| b.cover.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8))).collect();
+        arrays.set(ArrayType::CUSTOM2.ord() as usize, &PackedByteArray::from(was.as_slice()).to_variant());
         arrays.set(ArrayType::INDEX.ord() as usize, &order.to_variant());
         // Custom format 7 is four floats.
         let format = ArrayFormat::from_ord(7 << ArrayFormat::CUSTOM0_SHIFT.ord() | HALVES << ArrayFormat::CUSTOM1_SHIFT.ord());
@@ -563,6 +591,7 @@ impl TamberWorld {
             }
             caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
             caster.set_lod_bias(0.35);
+            caster.set_name(CASTER);
             // It slides into its shape with the ground, or the one would shade the other.
             if let Some(m) = &self.ground_material {
                 caster.set_material_override(m);
@@ -668,34 +697,9 @@ fn plain(piece: &Piece, levels: &[Coarser]) -> Gd<ArrayMesh> {
 /// Custom format 3 is four numbers of half the usual size.
 const HALVES: u64 = 3;
 
-/// The ground each of these points slides away from, for ground.gdshader: x and z of its normal in the axes of the piece's
-/// own (see there), how much higher it is, and its edge in kilometres, below zero if it is split early.
+/// The ground each of these points slides away from: see [`Piece::packed`].
 fn before(piece: &Piece, points: impl Iterator<Item = usize>) -> PackedByteArray {
-    let edge = piece.before_edge / 1000.0 * if piece.before_early { -1.0 } else { 1.0 };
-    let all: Vec<u8> = points.flat_map(|k| {
-        let Some((normal, up)) = piece.before.get(k) else { return [0; 8] };
-        // Folded out on a square, with y as the pole.
-        let n = *normal / normal.abs().element_sum();
-        let (x, z) = if n.y >= 0.0 { (n.x, n.z) } else { ((1.0 - n.z.abs()) * 1f32.copysign(n.x), (1.0 - n.x.abs()) * 1f32.copysign(n.z)) };
-        let mut out = [0; 8];
-        for (to, v) in out.chunks_mut(2).zip([x, z, *up, edge]) {
-            to.copy_from_slice(&half(v).to_le_bytes());
-        }
-        out
-    }).collect();
-    all.as_slice().into()
-}
-
-/// A number in 16 bits. Good to one part in two thousand; nothing here is near the ends of its range.
-fn half(v: f32) -> u16 {
-    let bits = v.to_bits();
-    let sign = (bits >> 16 & 0x8000) as u16;
-    let size = bits & 0x7fff_ffff;
-    // Too small to matter, and too large to hold.
-    if size < 0x3880_0000 {
-        return sign;
-    }
-    sign | (((size - 0x3800_0000 + 0x1000) >> 13).min(0x7bff)) as u16
+    points.flat_map(|k| piece.packed(k)).collect::<Vec<u8>>().as_slice().into()
 }
 
 /// One mesh drawn at many places in one go, without shadows. `None` if there is nothing to draw.

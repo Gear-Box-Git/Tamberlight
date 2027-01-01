@@ -1,5 +1,5 @@
-//! How far the ground jumps on the screen when a piece gives way to its four finer ones, in pixels of a 1920 wide
-//! picture of 75 degrees, at every named place. `cargo run -p tl-world --example ground_jumps -- [detail]`
+//! How far the ground moves on the screen when a piece gives way to its four finer ones, in pixels of a 1920 wide
+//! picture of 75 degrees, at every named place. It slides there: see `Settling` in terrain.rs. `cargo run -p tl-world --example ground_jumps -- [detail]`
 use tl_world::{terrain::{PieceId, ALWAYS_FINE, CELLS, FINEST}, World};
 
 fn main() {
