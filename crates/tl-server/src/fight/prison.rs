@@ -207,6 +207,7 @@ impl Fight {
         })?;
         if alive {
             self.lock_up(h, on, made);
+            self.brought_in.push((who, on));
         }
         Ok(())
     }
