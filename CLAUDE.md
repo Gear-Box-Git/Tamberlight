@@ -33,7 +33,7 @@ Run the tests of what you changed. The long ones run when it lands. Do not run `
 
 ## Releases
 
-When every check on `main` is green, Windows included, start `nightly.yml` on `main` with the input `tag` set to `test-N`. About 40 minutes later the release page has games and servers for Windows and Linux. Then write what is new, what to try first and the known faults into the release, and keep the README and `tools/build/how_to_play.txt` true.
+When every check on `main` is green, Windows included, start `nightly.yml` on `main` with the input `tag` set to `test-N`. About 40 minutes later the release page has games and servers for Windows and Linux. Some minutes after that it also has what the installer fetches; if the jobs `update` or `update-windows` fail, the release stands, but launchers do not see it (`crates/tl-update/README.md`). Then write what is new, what to try first and the known faults into the release, and keep the README and `tools/build/how_to_play.txt` true.
 
 ## Which model does what
 

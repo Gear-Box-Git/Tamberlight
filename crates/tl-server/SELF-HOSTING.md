@@ -53,7 +53,12 @@ Everything is in the `tamberlight-world` folder.
 
 If the power goes or the server is killed, money, items and jobs are as they were. A ship in flight can go back by up to ten seconds.
 
-To update, stop the server, unzip the new version into a new folder, and copy `tamberlight-world` into it. Keep the old folder until you have seen the new one work.
+## Update
+
+Your friends' games update themselves, and then need a server of the same version. Two ways, both with the server stopped:
+
+- **By hand:** unzip the new version into a new folder, and copy `tamberlight-world` into it. Keep the old folder until you have seen the new one work.
+- **With the installer**, from the same page as the game. In a terminal, in a folder for your server, run `Tamberlight-Setup.exe --server`, or `./tamberlight-setup --server` on Linux. The first time it makes a folder `server` there: copy your `tamberlight-world` into it. After that the same command fetches what changed and leaves your world alone. It refuses while the server runs. Copy the world somewhere safe first all the same.
 
 ## If something goes wrong
 

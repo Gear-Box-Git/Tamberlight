@@ -2,7 +2,14 @@
 
 An original, free PC space game in first and third person, set in one star system with no loading screens. It is an early test version: playable, unfinished, and changing every day.
 
-**[Download the newest test build](https://github.com/Gear-Box-Git/Tamberlight/releases)** for Windows or Linux. Unzip it and open Tamberlight. `HOW TO PLAY.txt` inside has the controls. To run a server for friends, take `tamberlight-server` from the same page and read [its guide](crates/tl-server/README.md).
+**[Download the newest test build](https://github.com/Gear-Box-Git/Tamberlight/releases)** for Windows or Linux.
+
+- **The easy way:** take `Tamberlight-Setup.exe`, or on Linux `Tamberlight-Setup-linux.tar.gz`, and open it. It installs the game, and each time you play it fetches only what changed since. Your saved games and settings stay. A release that does not list it has only the zips.
+- **By hand:** take `Tamberlight-windows.zip` or `Tamberlight-linux.zip`, unzip it and open Tamberlight.
+
+Windows will say that it protected your PC, because the programs are not signed. Choose "More info", then "Run anyway". The installer needs this once, not for every update. A Windows 11 with Smart App Control on may refuse without that choice.
+
+ `HOW TO PLAY.txt` inside has the controls. To run a server for friends, take `tamberlight-server` from the same page and read [its guide](crates/tl-server/README.md).
 
 ## What is in it
 
@@ -32,6 +39,7 @@ Start with [CLAUDE.md](CLAUDE.md), the short guide to how work is done here. The
 - [Working on the client](docs/CLIENT.md)
 - [Adding a feature to the server](crates/tl-server/FEATURES.md)
 - [Tests](tests/README.md), and [looking at an asset from every side](tools/inspect/README.md)
+- [Installing and updating](crates/tl-update/README.md)
 - [Speed and memory](docs/PERFORMANCE.md)
 - [Style guide](docs/STYLE_GUIDE.md)
 - [Single player](docs/SINGLE_PLAYER.md)

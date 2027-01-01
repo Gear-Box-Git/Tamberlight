@@ -110,10 +110,15 @@ Each picture in a place or ship is stored on the card at a quarter of its former
 
 ## The download
 
-Zipped, pictures are about 370 MB and models 550 MB. `store_once` in `tools/build/build.py` keeps one copy of each file in
-the game's package, because every ship model brings its own copies of the same tiling pictures. Measured on the package
-the game's fifth batch, built on GitHub with and without this: Windows 1,076 to 974 MB zipped, Linux 1,101 to 998 MB. It
-stops the build if Godot changes the format of its packages.
+`tl-release tidy` (`crates/tl-update/src/tidy.rs`) goes over the game's package after Godot has made it. It keeps one copy
+of each file, because every ship model brings its own copies of the same tiling pictures, and it compresses each model
+whole, where Godot does so in blocks of 4 KB. It stops the build if Godot changes the format of its packages.
 
-Storing models without Godot's own compression would take about 65 MB more off the download (estimated from 24 of 392),
-but the installed game would grow by about 700 MB, so it is not done.
+Measured on test-6 for Windows: models went from 847 to 488 MB and the package from 1.8 to 1.5 GB, so the installed game
+shrinks too. What the installer fetches is 855 MB, where the zip was 1,244 MB. Starting the game without a screen took as
+long as before (12.3 to 12.8 seconds both ways); on a real PC with a slow disk nobody has measured it.
+
+Pictures are stored as the graphics card wants them, which is large but fast. Zipped they are a quarter to a half of that.
+
+Both packages must hold the same number of ready-made shaders, or the build stops. Up to test-6 the one for Windows had
+78 of 177, because Godot left out all that it had just exported for Linux: the rest were made on the player's first start.
