@@ -6,12 +6,21 @@ extends Node3D
 const TURN_SECONDS := 30.0
 ## All of a hangar with its flat, lift and gallery, and some room to spare, in its own metres.
 const HANGAR := AABB(Vector3(-30, -6, -33), Vector3(68, 36, 75))
+## Where the arrivals hall stands on the wheel, a twelfth of a turn on from a spoke. The same as in tl_sim::scene.
+const HALL := Transform3D(Vector3(0, 1, 0), Vector3(-0.8660254, 0, 0.5), Vector3(0.5, 0, 0.8660254), Vector3(193.98969, -2.5, -112.0))
+## All of the hall, and how far off its lit windows can still be made out, metres.
+const HALL_ROOM := AABB(Vector3(-11, -1, -50), Vector3(27, 18, 100))
+const HALL_SEEN := 400.0
 const DOOR := -30.0  ## A hangar's own z, just inside its main door.
 
 var hub := Place.new()
 var rim := Place.new()
 ## The home hangars, 1 to 4, in order. Set `homes` before adding the node to draw fewer.
 var homes := 4
+## False where something else keeps the wheel at Body 6, as the game does.
+var turns := true
+## The arrivals hall, in the wheel.
+var hall := Place.new()
 var hangars: Array[Place] = []
 
 
@@ -22,6 +31,10 @@ func _ready() -> void:
 	add_child(rim)
 	for g: GeometryInstance3D in rim.find_children("*", "GeometryInstance3D", true, false):
 		g.layers = Place.HULL_LAYER  # and nothing else, or the lamps of every hangar draw the wheel into their shadows
+	hall.place = "corrin_hall"
+	hall.openings = [Vector3.ZERO]  # sunlight would come round with every turn, so its windows are lit by lamps
+	hall.transform = HALL
+	rim.add_child(hall)
 	for s: Dictionary in hub.data.spawns:
 		if s.name.begins_with("hangar_origin_") and int(s.name.get_slice("_", 2)) <= homes:
 			var h := Place.new()
@@ -40,11 +53,17 @@ func look_from(eye: Vector3) -> void:
 	for h in hangars:
 		if HANGAR.has_point(h.to_local(eye)) and (home == null or h.to_local(eye).length() < home.to_local(eye).length()):
 			home = h  # the nearest, because the room to spare overlaps at the corners
+	var out := hall.to_local(eye)
+	var in_hall := HALL_ROOM.has_point(out)  # its windows look down the axle, where no hangar is
 	for h in hangars:
-		h.show_inside(h == home if home else h.to_local(eye).z < DOOR)
-	hub.visible = home == null  # behind the back wall
+		h.show_inside(h == home if home else not in_hall and h.to_local(eye).z < DOOR)
+	hall.show_inside(in_hall or (home == null and out.x < 0.0 and out.length() < HALL_SEEN))
+	for p in hall._reflections:  # the wheel turns them, and each time one moves it is drawn again
+		p.visible = in_hall
+	hub.visible = home == null and not in_hall  # behind the back wall
 
 
 ## Angle is zero at time zero and grows about +Y, the same as Body 6.
 func set_time(seconds: float) -> void:
-	rim.rotation.y = fposmod(seconds, TURN_SECONDS) / TURN_SECONDS * TAU
+	if turns:
+		rim.rotation.y = fposmod(seconds, TURN_SECONDS) / TURN_SECONDS * TAU

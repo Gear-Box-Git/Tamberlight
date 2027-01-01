@@ -13,11 +13,13 @@ from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kit.screens import page
 from ..kits.hangar import KIT as HANGAR
+from ..kits import concourse
 from ..kits import hullwork as hw
 from ..kits import props as pp
 from ..kits.station import KIT as STATION
 from . import corrin_print
 
+RING_W = 1.5                                              # the door of the lift to the Ring
 X, Z = 22.5, 32.5          # half width, half length
 SP, EP, H = 3.25, 3.0, 3.2  # side panel width, end panel width, panel height
 DOOR_W, DOOR_H = 16.5, 12.0  # a Tern is 23 wide and, gear down, 9.6 tall
@@ -37,6 +39,31 @@ def holed(m, w, h, x0, x1, y0, y1, mat, t=0.45, trim="yellow"):
     for a, b, c, d in ((x0 - e, x0 + i, y0 - e, y1 + e), (x1 - i, x1 + e, y0 - e, y1 + e), (x0 + i, x1 - i, y1 - i, y1 + e), (x0 + i, x1 - i, y0 - e, y0 + i)):
         if d > 0.05:
             m.slab(trim, a, b, max(c, 0), d, -t - 0.03, 0.05, bevel=0.012)
+
+
+def ring_lift(p):
+    """The lift to the arrivals hall on the wheel, in the middle of the back wall. Its car stands inside the hub's neck."""
+    m, w, h = Mesh(), concourse.DOOR_W, concourse.DOOR_H
+    c = EP / 2
+    holed(m, EP, H, c - w / 2, c + w / 2, 0, h, "hangar_panel", t=0.1)
+    for a, b in ((0, c - w / 2 - 0.12), (c + w / 2 + 0.12, EP)):  # the painted dado runs on to the frame
+        m.slab("blue_grey", a, b, 0, 0.98, 0, 0.004, bevel=0, color=0.95)
+        m.slab("yellow", a, b, 0.98, 1.025, 0, 0.0045, bevel=0, color=0.9)
+        m.slab("rubber", a, b, 0.5, 0.66, 0, 0.055, bevel=0.008)
+    for x in (c - w / 2 - 0.01, c + w / 2 + 0.01):  # reveals, from the frame to the doors
+        m.slab("steel_dark", x - 0.012, x + 0.012, 0, h + 0.02, -0.2, -0.09, bevel=0)
+    m.slab("steel_dark", c - w / 2, c + w / 2, h - 0.012, h + 0.012, -0.2, -0.09, bevel=0)
+    m.slab("steel_clean", c - w / 2, c + w / 2, -0.02, 0.006, -0.32, 0.03, bevel=0)
+    m.box("black", (2.5, 0.52, 0.1), (c, h + 0.45, 0.05), bevel=0.012)
+    m.box("yellow", (2.5, 0.05, 0.104), (c, h + 0.215, 0.05), bevel=0.004)
+    m.text("sign_ink", "Lift to the Ring", 0.2, (c, h + 0.45, 0.102), depth=0.0)
+    m.text("sign_amber", "Arrivals, shops, work, the Long Table", 0.085, (c, h + 0.29, 0.102), depth=0.0)
+    m.box("steel_clean", (0.1, 0.2, 0.012), (c + w / 2 + 0.3, 1.2, 0.01), bevel=0.003)
+    m.cyl("lamp_green", 0.022, 0.006, (c + w / 2 + 0.3, 1.22, 0.016), rx(90), seg=16, color=0.35)
+    p.own_mesh("wall_ring_lift", Mesh().merge(m, (c, 0, Z), ry(180)), indoors=True)
+    concourse.add_ride(p, "ring", (0, 0, Z + 1.5), ry(180), 180, "TO THE RING", "Go down to the Ring")
+    p.volume("gravity_ring_lift", "gravity", (0, 1.4, Z + 2.0), (3.0, 3.4, 3.2), (0, -9.81, 0))
+    p.volume("interior_ring_lift", "interior", (0, 1.4, Z + 2.0), (3.0, 3.4, 3.2))
 
 
 def shell(p, g):
@@ -69,7 +96,8 @@ def shell(p, g):
             y = H * (j + 0.5)
             if abs(x) > DOOR_W or j >= 4:
                 panel((x, y, -Z), 0, i, j)
-            panel((x, y, Z), 180, i, j)
+            if (i, j) != (7, 0):  # the lift to the Ring
+                panel((x, y, Z), 180, i, j)
     for s in (-1, 1):
         m.box("steel_dark", (0.05, 17.5, 2 * Z), (s * (X + 0.1), 8.75, 0), bevel=0) if s < 0 else None
         m.box("wall_panel_dark", (0.1, 1.5, 2 * Z), (s * (X + 0.02), 16.75, 0), bevel=0)
@@ -82,7 +110,8 @@ def shell(p, g):
         m.box("yellow", (0.34, 0.09, 2 * Z - 0.4), (s * (X - 1.3), 12.85, 0), bevel=0)
         m.box("yellow", (0.05, 0.5, 2 * Z - 0.4), (s * (X - 1.3), 12.6, 0), bevel=0)
         m.box("steel", (0.1, 0.1, 2 * Z - 0.4), (s * (X - 1.3), 12.95, 0), bevel=0)
-    m.box("steel_dark", (2 * X, 17.5, 0.05), (0, 8.75, Z + 0.1), bevel=0)
+    for x0, x1, y in ((-X, -1.3, 0), (1.3, X, 0), (-1.3, 1.3, 3.0)):
+        m.slab("steel_dark", x0, x1, y, 17.5, Z + 0.075, Z + 0.125, bevel=0)
     for s in (-1, 1):
         m.slab("steel_dark", *sorted((s * DOOR_W, s * X)), 0, 17.5, -Z - 0.13, -Z - 0.07, bevel=0)
         m.slab("steel_dark", *sorted((s * (X + 0.02), s * (X + 0.07))), 0, 17.5, -35.2, -Z + 0.3, bevel=0)  # the end of the door pocket, and the back of the corner
@@ -93,14 +122,16 @@ def shell(p, g):
             m.slab("yellow", X - 0.0045, X, 0.98, 1.025, z0, z1, bevel=0, color=0.9)
         m.slab("rubber", X - 0.055, X, 0.5, 0.66, z0, z1, bevel=0.008)
     # skirting closes the foot of every wall, and stops at each opening's frame
-    for x0, x1, z0, z1 in ((-X, -X + 0.03, -Z, Z), (-X, X, Z - 0.03, Z), (-X, -DOOR_W - 0.75, -Z, -Z + 0.03), (DOOR_W + 0.75, X, -Z, -Z + 0.03),
+    for x0, x1, z0, z1 in ((-X, -X + 0.03, -Z, Z), (-X, -RING_W / 2 - 0.12, Z - 0.03, Z), (RING_W / 2 + 0.12, X, Z - 0.03, Z), (-X, -DOOR_W - 0.75, -Z, -Z + 0.03), (DOOR_W + 0.75, X, -Z, -Z + 0.03),
                            (X - 0.03, X, -Z, 0.48), (X - 0.03, X, 6.02, 13.805), (X - 0.03, X, 15.445, Z)):
         m.slab("rubber", x0, x1, -0.01, 0.2, z0, z1, bevel=0)  # not steel, which mirrors the daylight from the main door
     # back of the +X wall, round the openings
     for z0, z1, y0 in ((-Z, 0, 0), (0, 6.5, 6.4), (6.5, 13, 0), (13, 16.25, 3.2), (16.25, 19.5, 0), (19.5, 26, 3.2), (26, Z, 0)):
         m.slab("steel_dark", X + 0.07, X + 0.13, y0, 17.5, z0, z1, bevel=0)
         p.collide((0.45, 17.5 - y0, z1 - z0), (X + 0.225, (17.5 + y0) / 2, (z0 + z1) / 2))
-    p.collide((0.5, 18, 2 * Z), (-X - 0.25, 9, 0)).collide((2 * X, 18, 0.5), (0, 9, Z + 0.25))
+    p.collide((0.5, 18, 2 * Z), (-X - 0.25, 9, 0))
+    for x0, x1, y in ((-X, -1.5, 0), (1.5, X, 0), (-1.5, 1.5, 3.2)):
+        p.collide((x1 - x0, 18 - y, 0.5), ((x0 + x1) / 2, (18 + y) / 2, Z + 0.25))
     for s in (-1, 1):
         p.collide((X - DOOR_W, 18, 0.4), (s * (X + DOOR_W) / 2, 9, -Z - 0.2))
         p.collide((X - DOOR_W, 18, 0.5), (s * (X + DOOR_W) / 2, 9, -35.4))
@@ -114,6 +145,7 @@ def shell(p, g):
         p.own_mesh(name, q)
     opening("wall_flat_door", 3.25, 3.2, (0.925, 2.325, 0, 2.3), 13.0, "hangar_panel")
     opening("wall_flat_window", 6.5, 3.2, (0.9, 5.6, 1.0, 2.45), 19.5, "hangar_panel")
+    ring_lift(p)
     o = Mesh()
     holed(o, 6.5, 3.75, 0.6, 5.9, 0, 3.45, "hangar_panel")
     up = Mesh()
@@ -231,7 +263,8 @@ def hull(p, g):
         m.slab("hull_white", 23.6, 24, c, d, a, b, bevel=0)
     m.slab("hull_white", -24, 24, y1 - 0.4, y1, za, zb, bevel=0)
     m.slab("hull_grey", -24, 24, y0, y0 + 0.4, za, zb, bevel=0)
-    m.slab("hull_white", -24, 24, y0, y1, zb - 0.4, zb, bevel=0)
+    for a, b, c, d in ((-24, -1.8, y0, y1), (1.8, 24, y0, y1), (-1.8, 1.8, 3.4, y1), (-1.8, 1.8, y0, -0.6)):  # round the lift to the Ring
+        m.slab("hull_white", a, b, c, d, zb - 0.4, zb, bevel=0)
     plan = {-1: ("windows radiator hatch pipes windows2 radiator pipes hatch", "bottles windows plate windows2 sign sign windows vents", "windows cabinets windows vents pipes windows plate windows"),
             1: ("hatch radiator pipes radiator . . . cabinets", "windows2 vents windows bottles . sign sign windows", "pipes windows plate windows vents windows cabinets windows")}
     for s in (-1, 1):
@@ -551,6 +584,9 @@ def flat(p):
                     continue
                 c = a + t * L * (i + 0.5) / k
                 m.box("satin", (L / k - 0.012, v - u - 0.012, 0.06), (c[0], (u + v) / 2, c[1]), ry(yaw), bevel=0.006)
+        # A soft strip just behind the joints. A deep black gap this thin breaks up into dashes a few steps away.
+        c, u, v = (a + b) / 2, max(0.13, y0 + 0.01), min(FH, y1) - 0.01
+        m.box("satin", (L - 0.014, v - u, 0.05), (c[0], (u + v) / 2, c[1]), ry(yaw), bevel=0, color=0.3)
     # facing into the room
     for args in (((FX0, FZ0), (FX1, FZ0)), ((FX0, FZ1), (FX1, FZ1))):
         lining(*args)
@@ -883,7 +919,7 @@ def lights(p):
 
 
 def build():
-    p = Place("corrin_hangar", [STATION, HANGAR])
+    p = Place("corrin_hangar", [STATION, HANGAR, concourse.KIT])
     g = np.random.default_rng(117)
     p.spawn("hangar", (-18, 0, 26), -30)
     shell(p, g)

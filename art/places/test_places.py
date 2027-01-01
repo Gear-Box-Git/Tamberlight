@@ -13,10 +13,10 @@ from .check import CELL, rot, tern, walk, no_room, way_out
 from .kit.mesh import Mesh
 from .kit.place import OUT, Kit, Place
 
-PLACES = ["corrin_hangar", "vantry"] + ["reefwright_" + n for n in (
+PLACES = ["corrin_hangar", "corrin_hall", "vantry"] + ["reefwright_" + n for n in (
     "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
 
-LOOKED_OVER = ["corrin_hangar"]  # places gone over up close; add yours when faults.py finds nothing in it
+LOOKED_OVER = ["corrin_hangar", "corrin_hall"]  # places gone over up close; add yours when faults.py finds nothing in it
 
 
 def read(file):
@@ -26,6 +26,16 @@ def read(file):
 
 def load(name):
     return json.loads(read(name + ".json"))
+
+
+def nodes(file):
+    from .kit.borrow import Model
+    return {name for name, node, _ in Model(f"assets/places/{file}.glb").nodes() if "mesh" in node}
+
+
+def corners(model, name):
+    """Every triangle of one part of a model."""
+    return np.vstack([s["pos"][s["idx"]] for s in model.surfaces((name,))])
 
 
 walked = functools.lru_cache(None)(lambda name: walk(name, verbose=False))
@@ -134,7 +144,8 @@ class Places(unittest.TestCase):
             solid = {c["point"] for c in d["colliders"]}
             for p in d["points"]:
                 if p["moves"]:
-                    self.assertIn(p["name"], solid)
+                    if not p["name"].startswith("ride_"):  # lamps that slide past behind the glass of a lift
+                        self.assertIn(p["name"], solid)
                     self.assertGreater(p["seconds"], 0)
 
     def test_four_home_hangars_do_not_overlap(self):
@@ -156,6 +167,23 @@ class Places(unittest.TestCase):
                 a, b = (np.array(rects[k]) for k in (i, j))  # boxes x (low, high) x axis
                 hit = (a[:, None, 0] < b[None, :, 1] - 0.01) & (b[None, :, 0] < a[:, None, 1] - 0.01)
                 self.assertFalse(hit.all(2).any(), f"homes {i + 1} and {j + 1} touch")
+
+    def test_no_outside_plating_comes_into_a_room(self):
+        """The station's hull is drawn round the rooms. A frame of it once lay across the flat's floor by the door."""
+        from .kit.borrow import Model
+        from .sites import corrin_hangar as h
+        rooms = {"the flat": ((h.FX0 + 0.15, 0.06, h.FZ0 + 0.1), (h.FX1 - 0.1, h.FH - 0.1, h.FZ1 - 0.1)),
+                 "the hangar": ((-h.X + 0.6, 0.06, -32.5), (h.X - 0.6, 16.0, h.Z - 0.2)),
+                 "the lift to the Ring": ((-1.1, 0.06, h.Z + 0.4), (1.1, 2.4, h.Z + 2.6))}
+        pieces = {n: corners(Model(f"assets/places/{f}.glb"), n) for f in ("corrin_hangar", "corrin_hub", "corrin_hub_parts") for n in nodes(f)}
+        shapes = [("hangar " + n, c) for n, c in pieces.items() if n.startswith("hull")]
+        home = np.array([0.0, 60.0, -63.0])
+        for i in load("corrin_hub")["instances"]:
+            shapes += [(i["piece"], pieces[i["piece"]] @ np.reshape(x[:9], (3, 3)) + np.array(x[9:]) - home) for x in i["xf"] if i["piece"] in pieces]
+        shapes += [(n, c - home) for n, c in pieces.items() if n in nodes("corrin_hub")]
+        for room, (lo, hi) in rooms.items():
+            for name, t in shapes:
+                self.assertFalse(faults.crosses(t, np.array(lo), np.array(hi)).any(), f"{name} comes into {room}")
 
     def test_residents_walk_on_floors_and_through_nothing(self):
         """Feet on something solid, and a 0.44 m wide person clear of every solid box, all along each round."""

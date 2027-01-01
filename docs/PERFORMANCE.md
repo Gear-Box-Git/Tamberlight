@@ -85,6 +85,8 @@ With somebody walking beside the camera, as in play, which makes every shadow la
 | Vantry's landing pad | 2,720 draws, 4.24 million | 1,863 draws, 4.19 million, still over |
 | Vantry's street | 1,725 draws, 4.38 million | 964 draws, 3.83 million, still over |
 | 22 Terns under way beside Corrin | 7,097 draws, 8.52 million | 2,824 draws, 5.69 million, still over |
+| Arrivals hall, with the nearest 20 of its own people | not built | 717 draws, 1.09 million |
+| Arrivals hall, with 80 players as well | 3,882 draws, 7.41 million | 1,406 draws, 1.70 million |
 
 The cockpit and the hold were counted with whoever happened to walk near by, not with a walker of their own at first, so compare those two with care.
 

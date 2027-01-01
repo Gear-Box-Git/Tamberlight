@@ -352,6 +352,14 @@
   "tile": 2.0,
   "emit": 0.0
  },
+ "terrazzo_hall": {
+  "color": "#B9B3AB",
+  "rough": 0.36,
+  "metal": 0.0,
+  "tex": "terrazzo",
+  "tile": 2.0,
+  "emit": 0.0
+ },
  "timber": {
   "color": "#7A5C43",
   "rough": 0.6,
@@ -375,6 +383,46 @@
   "tex": "wood",
   "tile": 1.5,
   "emit": 0.0
+ },
+ "plaster_white": {
+  "color": "#E6E4DE",
+  "rough": 0.86,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0
+ },
+ "bronze": {
+  "color": "#FFFFFF",
+  "rough": 0.42,
+  "metal": 0.9,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0
+ },
+ "sign_ink": {
+  "color": "#F1EEE6",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
+ },
+ "sign_amber": {
+  "color": "#F0B23A",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
+ },
+ "sign_go": {
+  "color": "#6FD39A",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
  },
  "plaster": {
   "color": "#CDBFA6",
@@ -566,6 +614,25 @@
   "tile": 2.0,
   "emit": 0.0,
   "double": true
+ },
+ "glass_hall": {
+  "color": "#1A2223",
+  "rough": 0.06,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0,
+  "alpha": 0.07,
+  "spec": 0.35
+ },
+ "bark": {
+  "color": "#5B4A3B",
+  "rough": 0.9,
+  "metal": 0.0,
+  "tex": "wood",
+  "tile": 1.5,
+  "emit": 0.0,
+  "bump": 1.0
  },
  "glass_clear": {
   "color": "#DCE8E5",
