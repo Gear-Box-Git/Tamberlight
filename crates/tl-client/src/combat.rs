@@ -11,7 +11,7 @@ use tl_systems::{ShieldNow, ShieldOut,
     crew::fix_first,
     guns::{stats, Catalogue, GunStats},
     parts::Consumer,
-    spec::{Hardpoint, Mount, Preset},
+    spec::{Hardpoint, Mount, Plate, Preset},
     Damage, Job, PartKind, Person, Role, Status, Systems, SystemsSpec,
 };
 
@@ -170,7 +170,8 @@ impl Combat {
     /// How hurt a ship looks. Each mark sits on the box round her, `out` is away from her there, `deep`
     /// is how far in the hull can be, and `size` is metres across.
     fn look(&self, ship: EntityId) -> Option<Value> {
-        let (l, half) = (&self.contacts.get(&ship)?.look, self.spec(ship)?.half);
+        let (l, spec) = (&self.contacts.get(&ship)?.look, self.spec(ship)?);
+        let half = spec.half;
         let mark = |m: &tl_combat::Mark| {
             let part = DVec3::from(m.at.map(f64::from)) / 127.0;
             let axis = (0..3).max_by(|a, b| part[*a].abs().total_cmp(&part[*b].abs())).unwrap_or(0);
@@ -178,7 +179,8 @@ impl Combat {
             json!({ "at": vec3(part * half), "out": vec3(out), "deep": half[axis], "size": f64::from(m.size) / 10.0 })
         };
         let marks: Vec<_> = l.marks.iter().map(mark).collect();
-        Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks }))
+        let bare = spec.plates.iter().enumerate().filter(|(i, _)| l.bare >> i & 1 == 1).map(|(_, p)| bare_place(p, spec));
+        Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks, "bare": bare.collect::<Vec<_>>() }))
     }
 
     fn spec(&self, ship: EntityId) -> Option<&SystemsSpec> {
@@ -344,7 +346,7 @@ impl Combat {
                 if p.temp > 380.0 {
                     note.push("hot".into());
                 }
-                json!({ "name": part(*k), "state": p.health.min(p.fuse_share()), "note": note.join(", "), "at": vec3(bay.at), "room": bay.room })
+                json!({ "name": part(*k), "state": p.health.min(p.fuse_share()), "health": p.health, "patched": p.patched, "note": note.join(", "), "at": vec3(bay.at), "room": bay.room })
             })
             .collect();
         let power: Vec<_> = Consumer::ALL
@@ -442,6 +444,22 @@ impl Combat {
         let turrets = spec.hardpoints.iter().zip(aims).filter(|(h, a)| h.mount.is_turret() && **a != [0.0; 3]);
         turrets.map(|(h, a)| (h.name.as_str(), *a)).collect()
     }
+}
+
+/// Where a lost plate has been: its middle on the box round the ship, and how far it reached across
+/// her and along her, metres.
+fn bare_place(p: &Plate, spec: &SystemsSpec) -> Value {
+    let part = p.at / spec.half;
+    let axis = (0..3).max_by(|a, b| part[*a].abs().total_cmp(&part[*b].abs())).unwrap_or(0);
+    let out = DVec3::AXES[axis] * part[axis].signum();
+    let gap = |q: &Plate| ((q.at - p.at).z.abs() > 0.1 && (q.at - p.at).with_z(0.0).length() < 0.1).then(|| q.at.distance(p.at));
+    let next = spec.plates.iter().filter_map(gap).fold(f64::INFINITY, f64::min);
+    let (wide, long) = match axis {
+        0 => (spec.half.y, next.min(spec.half.z)),
+        1 => (spec.half.x, next.min(spec.half.z)),
+        _ => (spec.half.y, spec.half.x),
+    };
+    json!({ "at": vec3(p.at), "out": vec3(out), "deep": spec.half[axis], "wide": (wide * 1.2).clamp(1.0, 9.0), "long": (long * 0.6).clamp(1.5, 12.0) })
 }
 
 /// Whether somebody in `seat` works that gun.
@@ -598,7 +616,7 @@ fn job_words(j: Job) -> String {
 mod tests {
     use super::*;
     use glam::DQuat;
-    use tl_combat::encode;
+    use tl_combat::{encode, Look};
     use tl_core::{
         msg::{EntityKind, EntityState},
         FrameId, Velocity,
@@ -661,6 +679,25 @@ mod tests {
         assert_eq!((&k["contacts"][0]["name"], &k["contacts"][0]["raider"], &k["target"]), (&json!("Loose Tooth"), &json!(true), &json!(3)));
         assert_eq!((&k["guns"][0]["mine"], &k["guns"][1]["mine"]), (&json!(false), &json!(true)));
         assert_eq!(out["ship"]["hull"], json!(1.0));
+    }
+
+    #[test]
+    fn sys_009_a_lost_plate_is_shown_where_it_was() {
+        let (mut c, _) = scene(0, DVec3::NEG_Z * 900.0);
+        let spec = SystemsSpec::named("stray").unwrap();
+        let look = Look { hull: 80, marks: vec![], bare: 0b101 };
+        let news = c.hear(&ToClient::Combat(encode(&Tell::Look { ship: RAIDER, look })));
+        let bare = news[0]["bare"].as_array().unwrap();
+        assert_eq!(bare.len(), 2);
+        assert_eq!((&bare[0]["at"], &bare[1]["at"]), (&vec3(spec.plates[0].at), &vec3(spec.plates[2].at)));
+        for model in ["fry", "tern", "commons", "patience"] {
+            let spec = SystemsSpec::named(model).unwrap();
+            assert!(spec.plates.len() <= 64, "{model}: one bit each");
+            for p in &spec.plates {
+                let v = bare_place(p, &spec);
+                assert!(v["wide"].as_f64().unwrap() >= 1.0 && v["long"].as_f64().unwrap() <= 12.0, "{model} {v}");
+            }
+        }
     }
 
     #[test]

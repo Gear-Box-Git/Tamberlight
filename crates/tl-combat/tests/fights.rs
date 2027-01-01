@@ -1160,3 +1160,20 @@ fn job_balance() {
         }
     }
 }
+
+#[test]
+fn sys_009_a_lost_plate_shows_until_a_dock_puts_one_on() {
+    let mut s = Sim::new("tern", 7);
+    s.secs(1.1);
+    s.told.clear();
+    s.sys().plates[3] = 0.0;
+    s.secs(1.1);
+    let bare = |s: &Sim| s.told.iter().rev().find_map(|(_, t)| match t { Tell::Look { ship, look } if *ship == TERN => Some(look.bare), _ => None });
+    assert_eq!(bare(&s), Some(0b1000));
+    s.docked = true;
+    s.step();
+    let Ok(Some(bill)) = s.combat.ask(TERN, ANN, Ask::Repair) else { panic!("no bill") };
+    s.combat.paid(bill);
+    s.secs(120.0);
+    assert_eq!(bare(&s), Some(0));
+}

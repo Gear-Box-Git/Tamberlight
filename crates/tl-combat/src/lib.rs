@@ -197,11 +197,12 @@ impl Hull {
             down: false,
             worth: 1.0,
             marks: Vec::new(),
-            shown: Look { hull: 100, marks: Vec::new() },
+            shown: Look { hull: 100, marks: Vec::new(), bare: 0 },
         }
     }
     fn look(&self) -> Look {
-        Look { hull: (self.sys.hull / self.spec.hull * 100.0).clamp(0.0, 100.0).ceil() as u8, marks: self.marks.clone() }
+        let bare = self.sys.plates.iter().take(64).enumerate().filter(|(_, hp)| **hp <= 0.0).fold(0, |all, (i, _)| all | 1 << i);
+        Look { hull: (self.sys.hull / self.spec.hull * 100.0).clamp(0.0, 100.0).ceil() as u8, marks: self.marks.clone(), bare }
     }
     /// Leaves a mark where something got through, or makes one that is there already bigger.
     fn scorch(&mut self, at: DVec3, damage: f64) {
@@ -554,7 +555,7 @@ impl Combat {
         if self.tick.0.is_multiple_of(SECOND) {
             for (id, h) in &mut self.ships {
                 let now = h.look();
-                if now.marks != h.shown.marks || now.hull.abs_diff(h.shown.hull) >= 4 || (now.hull == 100) != (h.shown.hull == 100) {
+                if now.marks != h.shown.marks || now.bare != h.shown.bare || now.hull.abs_diff(h.shown.hull) >= 4 || (now.hull == 100) != (h.shown.hull == 100) {
                     h.shown = now.clone();
                     self.out.push((To::Seers(*id), Tell::Look { ship: *id, look: now }));
                 }

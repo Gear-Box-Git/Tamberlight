@@ -93,6 +93,8 @@ pub struct Look {
     /// Hull left, in hundredths.
     pub hull: u8,
     pub marks: Vec<Mark>,
+    /// Armour plates that are gone, a bit for each in the order of her layout.
+    pub bare: u64,
 }
 
 /// A scorched place on the outside.

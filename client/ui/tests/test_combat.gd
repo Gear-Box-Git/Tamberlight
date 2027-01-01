@@ -185,6 +185,32 @@ func test_a_burning_room_can_be_vented() -> void:
 	screen.free()
 
 
+func test_holes_and_patches_stay_where_they_were() -> void:
+	var ship := Node3D.new()
+	tree.root.add_child(ship)
+	var w := CombatWounds.new()
+	tree.root.add_child(w)
+	var f := fight()
+	var hits := [{"at": Vector3(11, -1, -6), "out": Vector3.RIGHT}]
+	w.show_state(f, ship, hits)
+	var at: Vector3 = w.hole_of(1, f["rooms"][1])["at"]
+	check(at.is_equal_approx(Vector3(2.56, -1, -6)), "on the wall the shot came through: %s" % at)
+	check(w._shown.keys() == ["hole 1"], "%s" % [w._shown.keys()])
+	f["rooms"][1]["breach"] = false
+	f["parts"][0]["patched"] = true
+	f["parts"][1]["health"] = 0.1
+	w.show_state(f, ship, [])
+	check(w._shown.keys() == ["sealed 1", "patch Reactor", "burnt Cooler"], "%s" % [w._shown.keys()])
+	check(w._shown["sealed 1"].position.is_equal_approx(at) and w.sparking().size() == 1, "the patch is over the hole")
+	f["hull"] = 1.0
+	f["parts"][0]["patched"] = false
+	f["parts"][1]["health"] = 1.0
+	w.show_state(f, ship, [])
+	check(w._shown.is_empty(), "a dock leaves no trace")
+	w.free()
+	ship.free()
+
+
 func test_parts_that_need_work_are_marked() -> void:
 	var world := Node3D.new()
 	tree.root.size = Vector2i(UiStyle.REF)
