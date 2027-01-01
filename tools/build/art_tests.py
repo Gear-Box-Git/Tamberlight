@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # Where they are, and the folder that their imports start from.
-FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/print", "."))  # the longest first
+FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/print", "."), ("art/gear", "art/gear"))  # the longest first
 
 
 def tests(suite):

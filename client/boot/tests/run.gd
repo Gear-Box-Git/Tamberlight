@@ -366,8 +366,7 @@ func _run() -> void:
 	var shirt := func() -> bool: return entities.people[40].get_skeleton().get_children().any(func(m: Node) -> bool: return m.get_meta(&"clothes", "") == "tee" and m.mesh.get_surface_count() > 0)
 	expect([entities.in_clothes(40), shirt.call(), stripped], [true, true, [40]])
 	# Light plates, which everybody starts in, go beneath.
-	var fighters: GDScript = load("res://fight/fight_people.gd") # by name it would be read before Godot knows `Game`
-	expect([fighters.over_clothes([["dray_light_chest", 0], ["dray_light_pressure", 0]]), fighters.over_clothes([["dray_light_legs", 0], ["harrow_heavy_chest", 0]])], [false, true])
+	expect([PersonClothes.covered_by(["dray_light_chest", "dray_light_pressure"]), PersonClothes.covered_by(["dray_light_legs", "harrow_heavy_chest"])], [false, true])
 	entities.set_armoured(40, true)
 	expect([entities.in_clothes(40), shirt.call(), stripped], [false, false, [40, 40]])
 	entities.set_armoured(40, false)
