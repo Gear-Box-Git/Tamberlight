@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
     clothes::ClothesAction,
-    fight::{BuildFrom, FightAction},
+    fight::{BuildFrom, FightAction, Held},
     deal::DealAsk,
     make::MakeAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
@@ -212,7 +212,7 @@ pub(crate) struct Packed {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 enum What {
-    Thing,
+    Held,
     Person(PackedPerson),
     Ship(PackedShip),
 }
@@ -282,7 +282,7 @@ impl Packed {
                     skin_temp: s.skin_temp.round() as u16,
                     dimmed: unit(s.dimmed),
                 }),
-                _ => What::Thing,
+                _ => What::Held,
             },
         }
     }
@@ -427,6 +427,13 @@ fn fight_sizes_ok(f: &FightAction) -> bool {
             gun && point.len() <= MAX_POINT && parts.len() <= MAX_PARTS && parts.iter().all(|p| p.len() <= MAX_POINT)
         }
         F::TakeOff { slot } => slot.len() <= MAX_POINT,
+        F::Move { what, count, .. } => {
+            (1..=MAX_COUNT).contains(count)
+                && match what {
+                    Held::Gun { id: key, .. } | Held::Piece { slot: key } | Held::Fitted { part: key, .. } | Held::Gear { id: key, .. } | Held::Loose { ammo: key, .. } | Held::Thrown { id: key } => key.len() <= MAX_POINT,
+                    _ => true,
+                }
+        }
         _ => true,
     }
 }

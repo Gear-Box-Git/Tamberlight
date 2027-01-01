@@ -89,7 +89,7 @@ def fit(ship, wreck):
             ins.join(P.box(.08, 1.4, .18, O.DGREY, 0, (x, -61.4, z+1.66)))
         for y in (-60.9, -61.9):
             ins.join(D.bar((-4.86, y, z+.85), (-2.6, y, z+1.6), .07, O.DGREY)).join(P.box(.05, .2, .3, STEEL, 0, (-4.87, y, z+.85)))
-        ins.join(K.tube([(-1.90, -60.75, z+1.75), (-1.90, -60.75, z+2.75), (-1.90, -62.05, z+2.75), (-4.8, -62.05, z+2.75)], .02, O.ORANGE, 8, .1)).join(K.rod((-1.90, -60.75, z+2.25), (-1.90, -62.05, z+2.25), .014, O.ORANGE, 6)).join(K.rod((-1.90, -62.05, z+2.25), (-4.8, -62.05, z+2.25), .014, O.ORANGE, 6))
+        ins.join(K.tube([(-1.90, -60.75, z+1.75), (-1.90, -60.75, z+2.75), (-1.90, -62.05, z+2.75), (-4.8, -62.05, z+2.75)], .02, O.ORANGE, 8, .03)).join(K.rod((-1.90, -60.75, z+2.25), (-1.90, -62.05, z+2.25), .014, O.ORANGE, 6)).join(K.rod((-1.90, -62.05, z+2.25), (-4.8, -62.05, z+2.25), .014, O.ORANGE, 6))
         for x, y in ((-1.90, -62.05), (-3.3, -62.05), (-4.8, -62.05)):
             ins.join(K.rod((x, y, z+1.7), (x, y, z+2.75), .018, O.ORANGE, 6))
         ship.solid((-3.3, -61.4, z+1.70), (2.8, 1.4, .12), kind="floor")
@@ -251,7 +251,7 @@ def hangar(ship, dk, put, wreck):
     cr = ("#2F5A47", "#7D8680", "#A9834A", "#6E7F88")
     stacks = [(30+(i % 4)*1.5, -8+-(i//4)*1.5, 0) for i in range(8)]+[(31.5, -8, 1.16), (33, -8, 1.16), (30, -9.5, 1.16)]+[(-14+i*1.5, -7.6, 0) for i in range(4)]
     for i, (x, y, z) in enumerate(stacks):
-        if wreck and i % 3 == 1:
+        if wreck and (i % 3 == 1 or i == 8):                     # number 8 stood on one that is gone
             continue
         t = 7*((i*37) % 5-2)*(1 if wreck else .15)
         put(K.crate(cr[i % 4]), x, y, D5+z, (1.2, 1.2, 1.2), t)
@@ -283,7 +283,8 @@ def hangar(ship, dk, put, wreck):
             ins.join(K.tube(pts, .05, (O.BLACK, O.RED, "bare")[i % 3], 6, .3))
         for i in range(8):
             x, y = rng.uniform(-41, -30), rng.uniform(-52, -26)
-            ins.join(P.box(rng.uniform(.5, 2), rng.uniform(.5, 2), .08, ("darkmetal", "bare")[i % 2], 0).moved(chain(T(x, y, D5+.1), rot("z", rng.uniform(0, 90)), rot("x", rng.uniform(-8, 8)))))
+            m = P.box(rng.uniform(.5, 2), rng.uniform(.5, 2), .08, ("darkmetal", "bare")[i % 2], 0).moved(chain(T(x, y, D5), rot("z", rng.uniform(0, 90)), rot("x", rng.uniform(-8, 8))))
+            ins.join(m.at(0, 0, D5-.004-min(v[2] for v in m.v)))
         ship.entry("entry", (-41, -44, D5))
 
 
@@ -358,7 +359,7 @@ def fuel_dock(ship, dk, put, wreck):
                         [(x, -71.30, D5+.80), (x, -70.7, D5+.74), (x+.25, -69.9, D5+.10), (x+.55, -68.2, D5+.10), (x+.1, -66.7, D5+.12), (x, -66.2, D5+.66), end], .09, K.HOSE, 12, .5))
         for y, z in ((-71.28, D5+.80), end[1:]):                 # couplings
             ins.join(K.lie(K.lathe([(.09, -.09), (.13, -.08), (.13, .08), (.09, .09)], STEEL, 18)).at(x if y < -70 else end[0], y, z))
-        ins.join(K.rod((x, -71.58, D5), (x, -71.58, D5+2.5), .12, O.RED, 16)).join(K.flange(.12).at(x, -71.58, D5)).join(K.rod((x, -71.6, D5+.80), (x, -71.3, D5+.80), .09, O.RED, 14))
+        ins.join(K.rod((x, -71.58, D5), (x, -71.58, D5+2.95), .12, O.RED, 16)).join(K.flange(.12).at(x, -71.58, D5)).join(K.rod((x, -71.6, D5+.80), (x, -71.3, D5+.80), .09, O.RED, 14))
         ins.join(K.valve(.12, .2).turned("z", 180).at(x, -71.58, D5+1.4)).join(K.gauge(.07, 30*i-45).turned("z", 180).at(x, -71.44, D5+1.95))
         ship.term(f"term_tank_{i+1}", (x, -71.2, D5+1.3), "fuel", (0, 1, 0))
         ship.crate_slot((x, -64, D5))
@@ -436,7 +437,7 @@ def engine_deck(ship, dk, put, wreck):
         ins.join(P.box(.05, .40, .22, O.RED, 0, (x-.185, y, z+1.95))).join(K.cyl(.175, .22, O.RED, 18).at(x, y, z+1.84))
         ins.join(K.valve(.16, .2+i*.3).turned("z", -90).at(x, y, z+1.25))
         ins.join(K.pipe([(x, y+.12, z+.75), (x, y+.42, z+.75), (x, y+.42, z+.30)], .05, O.YELLOW, 10, .1)).join(K.cyl(.075, .09, O.RED, 12).at(x, y+.42, z+.22))
-        ship.term(f"term_fuel_line_{i+1}", (x-.72, y, z+1.25), "valve", (-1, 0, 0))
+        ship.term(f"term_fuel_line_{i+1}", (x-.84, y, z+1.25), "valve", (-1, 0, 0))
         ship.solid((x, y, z+1.5), (.6, .6, 3.0), kind="furniture")
         ship.mark(f"fuel_line_{i+1}", (x, y, z+1.2))
     if fine():

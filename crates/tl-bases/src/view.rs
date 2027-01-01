@@ -83,17 +83,12 @@ fn does(l: &Level, names: &BTreeMap<String, String>) -> Vec<(String, String)> {
         say("Ships", l.pads.to_string());
     }
     if l.refuels {
-        say("Refuels ships", "Yes".into());
+        say("Fills up ships", "From the store".into());
     }
     if l.guard > 0 {
         say("Guard strength", l.guard.to_string());
     }
-    if l.sees > 0 {
-        say("Sees ships at", format!("{} km", l.sees / 1000));
-    }
-    if let Some(g) = l.gun {
-        say("Fires", format!("{} shots a minute, to {:.1} km", g.per_minute, g.reach as f64 / 1000.0));
-    }
+    // `sees` and `gun` wait for raiders who fly here, so nothing is said about them yet.
     if l.shelter > 0 {
         say("Damage kept off the base", format!("{}%", l.shelter));
     }
@@ -117,7 +112,7 @@ pub fn catalogue(rules: &Rules, craft: &tl_craft::Rules, goods: &[&str]) -> Valu
         .iter()
         .map(|(key, m)| {
             let levels: Vec<_> = m.levels.iter().map(|l| json!({ "cost": l.cost, "minutes": l.minutes, "hp": l.hp, "does": does(l, &names) })).collect();
-            (key.clone(), json!({ "name": m.name, "line": m.line, "size": m.size, "most": m.most, "sealed": m.sealed, "levels": levels }))
+            (key.clone(), json!({ "name": m.name, "line": m.line, "size": m.size, "most": m.most, "sealed": m.sealed, "later": m.later, "levels": levels }))
         })
         .collect();
     let designs: Map<String, Value> = craft

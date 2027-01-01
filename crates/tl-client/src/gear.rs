@@ -7,10 +7,11 @@ use serde_json::{json, Value};
 use std::sync::LazyLock;
 use tl_gear::{
     armour::{Piece, PieceSlot, WearError, Worn},
-    catalogue::{Catalogue, GunSpec},
+    catalogue::{Ammo, Catalogue, GunSpec},
     gun::Gun,
     locker::{change_into, change_out_of, compare_suits, part_in},
     made::Made,
+    room,
     stats::{compare, Bar, FitError},
 };
 
@@ -69,12 +70,51 @@ impl GearBook {
         to_dict(&json!({ "id": p.id, "name": p.name, "slot": word(&p.slot), "line": p.line, "price": p.price, "weight_g": p.weight_g }))
     }
 
+    /// What anything carried is: kind, name, maker, weight and the litres it takes in a backpack. `{}` if nobody makes it.
+    #[func]
+    fn about(id: GString) -> VarDictionary {
+        to_dict(&about(&id.to_string()))
+    }
+
+    /// The litres and grams of one loose round of this size, and of an empty magazine for this many.
+    #[func]
+    fn rounds(ammo: GString, capacity: i64) -> VarDictionary {
+        to_dict(&rounds(&ammo.to_string(), capacity.clamp(0, 10_000) as u32))
+    }
+
     /// Every part this gun can take, in the order of the catalogue.
     #[func]
     fn parts_for(gun: GString) -> PackedStringArray {
         let Some(g) = CAT.gun(&gun.to_string()) else { return PackedStringArray::new() };
         CAT.parts.iter().filter(|p| tl_gear::stats::can_fit(g, p).is_ok()).map(|p| GString::from(&p.id)).collect()
     }
+}
+
+fn about(id: &str) -> Value {
+    let card = |kind: &str, name: &str, maker: &str, grams: f64, litres: f64, line: &str| json!({ "kind": kind, "name": name, "maker": maker, "weight_kg": grams / 1000.0, "litres": litres, "line": line });
+    if let Some(g) = CAT.gun(id) {
+        return card("gun", &g.name, g.maker.name(), g.weight_g, room::gun(g), "");
+    }
+    if let Some(p) = CAT.part(id) {
+        return card("part", &p.name, "", room::part_g(p), room::PART, &p.line);
+    }
+    if let Some(b) = CAT.blades.iter().find(|b| b.id == id) {
+        return card("blade", &b.name, b.maker.name(), room::BLADE_G, room::BLADE, if b.pries { "Forces jammed doors and crates" } else { "" });
+    }
+    if let Some(t) = CAT.thrown.iter().find(|t| t.id == id) {
+        return card("thrown", &t.name, t.maker.name(), t.weight_g, room::thrown(t.weight_g), "");
+    }
+    match (id, Piece::from_id(id)) {
+        ("dressing", _) => card("dressing", "Dressing", "", room::DRESSING_G, room::DRESSING, "Closes one wound"),
+        ("supplies", _) => card("supplies", "Medical supplies", "", room::SUPPLIES_G, room::SUPPLIES, "Lets one person wake in a ship's sick bay"),
+        (_, Some(p)) => CAT.armour.numbers(&p).map_or(json!({}), |n| card("piece", CAT.armour.name(&p).unwrap_or_default(), p.maker.name(), n.weight_g, room::piece(&p), "")),
+        _ => json!({}),
+    }
+}
+
+fn rounds(ammo: &str, capacity: u32) -> Value {
+    let Ok(a) = serde_json::from_value::<Ammo>(ammo.into()) else { return json!({}) };
+    json!({ "round_l": room::round(a), "round_g": a.round_g(), "magazine_l": room::magazine(a, capacity), "magazine_g": room::MAGAZINE_G, "kinds": a.has_round_types() })
 }
 
 fn word(of: &impl std::fmt::Debug) -> String {
@@ -173,7 +213,7 @@ fn sheet(spec: &GunSpec, was: &Gun, now: &Gun, off: Option<String>, why: &str) -
     json!({
         "feed": format!("{:?}", spec.feed), "ammo": format!("{:?}", spec.ammo), "reload": after.reload,
         "name": spec.name, "maker": spec.maker.name(), "kind": word(&spec.kind), "price": spec.price, "gap": 60.0 / spec.rpm.max(1.0),
-        "energy": word(&spec.ammo.energy()), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
+        "energy": word(&spec.ammo.energy()), "works": word(&spec.modes[0]), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
         "slots": slots.collect::<Vec<_>>(), "stops_at": after.stops_at(), "one_of_a_kind": spec.maker.one_of_a_kind(), "length_mm": after.length_mm, "capacity": after.capacity,
     })
 }
@@ -205,6 +245,21 @@ mod tests {
         assert!(no["why"].as_str().unwrap().contains("heavier chest"));
         assert_eq!(no["worn"], worn);
         assert!(suit(&json!([{ "id": "nonsense" }, 3]), &json!("x"), "hat", 0.0)["worn"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn everything_that_can_be_carried_has_a_name_a_weight_and_a_size() {
+        let parts = CAT.parts.iter().map(|p| &p.id).chain(CAT.blades.iter().map(|b| &b.id)).chain(CAT.thrown.iter().map(|t| &t.id));
+        let pieces = CAT.armour.sets.iter().flat_map(|s| s.pieces.iter().map(|p| Piece::new(s.maker, s.weight, p.slot).id()));
+        let all = CAT.guns.iter().map(|g| &g.id).chain(parts).cloned().chain(pieces).chain(["dressing".into(), "supplies".into()]);
+        for id in all {
+            let a = about(&id);
+            assert!(a["litres"].as_f64().unwrap() > 0.0 && a["weight_kg"].as_f64().unwrap() > 0.0 && !a["name"].as_str().unwrap().is_empty(), "{id}: {a}");
+        }
+        assert_eq!((about("nonsense"), rounds("Mm1", 3)), (json!({}), json!({})));
+        for g in &CAT.guns {
+            assert!(rounds(&format!("{:?}", g.ammo), g.capacity)["magazine_l"].as_f64().unwrap() > 0.0);
+        }
     }
 
     #[test]

@@ -12,6 +12,7 @@ func _initialize() -> void:
 	_results()
 	_screens()
 	_looked_through()
+	_voices()
 	print("firing range: %d wrong" % _wrong)
 	quit(1 if _wrong else 0)
 
@@ -72,6 +73,15 @@ func _open() -> RangeScreen:
 	s.setup(UiState.new(), UiGameLink.new(), UiControls.new())
 	root.add_child(s)
 	return s
+
+
+## Pump, bolt and lever guns were silent between shots, and every gun loaded with the same clatter.
+func _voices() -> void:
+	for want: Array in [["harrow_breaker", "gun/shotgun", "gun/pump", "gun/shell_in"], ["cal_sporting", "gun/long", "gun/turnbolt", ""], ["kettle_lever", "gun/lever_rifle", "gun/work_lever", "gun/round_in"],
+			["kettle_pocket", "gun/revolver", "", "gun/round_in"], ["dray_courier", "gun/pistol", "", ""], ["volt_long44", "gun/rail", "", ""], ["patch_bucket", "gun/launcher", "", "gun/shell_in"]]:
+		var about := GearBook.bench(want[0], PackedStringArray(), 0, 500, "", "")
+		_check(GunVoice.shot(about) == want[1] and GunVoice.worked(about) == want[2], "%s sounds like itself: %s, %s" % [want[0], GunVoice.shot(about), GunVoice.worked(about)])
+		_check(want[3] == "" or GunVoice.moment("RoundIn", about) == want[3], "%s takes its rounds: %s" % [want[0], GunVoice.moment("RoundIn", about)])
 
 
 ## Anything solid in front of the eye must be a scope that is looked through, or the player would aim at the back of it.

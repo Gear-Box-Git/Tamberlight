@@ -238,6 +238,7 @@ func _person(id: int) -> void:
 	nodes[id] = floor_node
 	people[id] = rig
 	_look_like(id)
+	rig.set_manner(id, Manners.Doing.NOTHING)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
 	var hands := PersonHands.new()

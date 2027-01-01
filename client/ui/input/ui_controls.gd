@@ -29,7 +29,8 @@ var blocked := false:
 	set(on):
 		if blocked and not on:
 			# The press that closed the menu must not also crouch or jump.
-			for k in MENU_KEYS:
+			# Nor the one that opens your gear, which also shuts it, open it again.
+			for k: String in MENU_KEYS + _parsed.get("kit", []).map(func(p: Dictionary) -> String: return p["key"]):
 				if _held.get(k, 0.0) > 0.0: _stale[k] = true
 				_tapped.erase(k)
 		blocked = on

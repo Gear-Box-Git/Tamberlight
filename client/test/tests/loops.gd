@@ -69,8 +69,12 @@ func _run() -> void:
 		note("notice: " + text))
 	ui.state.said.connect(func(line: Dictionary) -> void: note("%s: %s" % [line["who"], line["text"]]))
 	await wait(0.5)
-	ui.screen.test_here.emit("Tester", true)
-	await until(func() -> bool: return ui.state.connected and ui.state.testing, 60)
+	var plain := "ordinary" in OS.get_cmdline_user_args() # a world as players have it, with nothing handed out
+	if plain:
+		ui.screen.play_here.emit("Tester")
+	else:
+		ui.screen.test_here.emit("Tester", true)
+	await until(func() -> bool: return ui.state.connected and ui.state.testing != plain, 60)
 	await wait(1.0)
 	for name: String in OS.get_cmdline_user_args():
 		if name.begins_with("--"): # such as --quality=low, for pictures
@@ -994,6 +998,11 @@ func play_mentors() -> void:
 func play_base() -> void:
 	await start("Building a base")
 	await wait(4.0)
+	await first_base()
+
+
+## Claims the ground underfoot, fills the store from the ship standing by and puts up a tent.
+func first_base(stay := true) -> void:
 	ui.open("bases")
 	await until(func() -> bool: return ui.state.making.has("mine"), 10)
 	ui.screen._pick_group(HomesScreen.GROUND)
@@ -1042,6 +1051,9 @@ func play_base() -> void:
 					placed = ui.screen.base["modules"].size() > n
 					note("%s at %d, %d: %s" % [what, x, y, ui.screen._say.text])
 		say(placed, "%s is planned. %s" % [what, ui.screen.plan.why])
+	if not stay:
+		ui.close_all()
+		return
 	var next := 0
 	var end := Time.get_ticks_msec() + 900_000
 	while Time.get_ticks_msec() < end and not ui.state.making["base"]["queue"].is_empty():
@@ -1050,6 +1062,169 @@ func play_base() -> void:
 			note("being built: %s" % [ui.state.making["base"]["queue"]])
 		await wait(0.5)
 	say(ui.state.making["base"]["queue"].is_empty(), "all built: %s, power %s" % [ui.state.making["base"]["modules"], ui.state.making["base"].get("power")])
+
+
+## The whole way to a first base: loaded at the port, flown to Oru and set down on open ground.
+func play_homestead() -> void:
+	await start("First delivery")
+	game.request(TryList.ask(["money", 6000]))
+	await wait(1.0)
+	await press("menu")
+	ui.open("bases")
+	await until(func() -> bool: return ui.screen.supply.ready_here(), 10)
+	await wait(0.5)
+	button("Load it into your ship")
+	await until(func() -> bool: return not ui.screen.supply.busy, 20)
+	note("loaded, %s credits left. %s" % [ui.state.money, ui.screen.answer])
+	ui.close_all()
+	await to_the_seat()
+	if not say(ui.state.context == "pilot", "in the seat"):
+		return
+	say(crates_aboard() == 6, "crates aboard: %d" % crates_aboard())
+	await out_of_the_hangar()
+	await burn_to("oru")
+	await wait(3.0)
+	await land_anywhere()
+	await out_by_the_ramp()
+	await first_base(false)
+	# And back again on what is left of the tank that she came with.
+	await in_by_the_ramp()
+	await climb_away()
+	await burn_to("corrin")
+	say(ui.state.ship["fuel"] > 0.03, "back at the Ring with %s of the tank left" % ui.state.ship["fuel"])
+
+
+## What a new player in an ordinary world is told about a first base. 
+func play_ordinary() -> void:
+	await wait(3.0)
+	await press("menu")
+	await wait(0.5)
+	say(ui.screen.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Your bases"), "the menu has Your bases")
+	ui.open("bases")
+	await until(func() -> bool: return ui.state.making.has("mine") and ui.screen.supply.ready_here(), 10)
+	await wait(1.0)
+	var lines: Array = ui.screen._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	note("with %s credits: %s, buttons %s" % [ui.state.money, lines, ui.screen._foot.get_children().map(func(b: Node) -> String: return b.text if b is Button else "")])
+	say(lines.any(func(t: String) -> bool: return "credits short of a base" in t), "and it says what is still to be earned")
+	ui.close_all()
+
+
+## Home to a base from another port, and away again on what is left in the tank.
+func play_fly_home() -> void:
+	await start("Building a base")
+	await wait(4.0)
+	await first_base(false)
+	var base: Dictionary = ui.state.making["mine"][0]
+	game.request(TryList.ask(["ship", "flight/near"]))
+	await wait(5.0)
+	ui.open("bases")
+	await wait(1.0)
+	button("Fly there")
+	await until(func() -> bool: return not ui.state.burn.is_empty() and not ui.screen.waiting, 5)
+	say(ui.screen.answer == HomesScreen.COURSE, "the screen says so: %s" % ui.screen.answer)
+	ui.close_all()
+	await fly_the_burn()
+	await wait(3.0)
+	say(ui.state.landing.get("base", "") == base["name"] and ui.state.markers.any(func(m: Dictionary) -> bool: return m["name"] == base["name"]), "the base is marked, and is where it lands: %s" % ui.state.landing)
+	await land_anywhere()
+	await out_by_the_ramp()
+	ui.open("bases")
+	await wait(3.0)
+	say(ui.screen._here(base), "near enough to run the base: %s" % [ui.state.making.get("base", {}).get("card")])
+	ui.close_all()
+	await in_by_the_ramp()
+	await climb_away()
+	await burn_to("corrin")
+	say(ui.state.ship["fuel"] > 0.1, "back at the Ring with %s of the tank left" % ui.state.ship["fuel"])
+
+
+## Off the ground and up out of the air, where the long drive lights: straight up a little, then nose high on
+## the main engines.
+func climb_away() -> void:
+	ui.controls.flight_mode = "Air"
+	hold.fields = {"lift_engines": true, "translate": Vector3(0, 1, 0)}
+	await until(func() -> bool: return float(ui.state.ship.get("height", 0.0)) > 60.0, 30)
+	ui.controls.gear_down = false
+	ui.controls.throttle = 1.0
+	var next := 0
+	var end := Time.get_ticks_msec() + 400_000
+	while float(ui.state.ship.get("height", 0.0)) < 94_000.0 and Time.get_ticks_msec() < end:
+		if Time.get_ticks_msec() > next:
+			next = Time.get_ticks_msec() + 15_000
+			note("%s m up, %s m/s, nose %s, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("speed"), ui.state.ship.get("pitch"), ui.state.ship.get("fuel")])
+		var up := clampf((70.0 - float(ui.state.ship.get("pitch", 0.0))) * 0.04, -1.0, 1.0)
+		hold.fields = {"lift_engines": float(ui.state.ship.get("speed", 0.0)) < 90.0, "rotate": Vector3(up, 0, 0)}
+		await wait(0.1)
+	hold.fields = {}
+	say(float(ui.state.ship.get("height", 0.0)) >= 94_000.0, "climbed to %s m, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("fuel")])
+
+
+## The same from the air over Vantry, which is a great deal shorter: down on open ground and out on foot.
+func play_open_ground() -> void:
+	await start("Landing at Vantry")
+	await wait(1.0)
+	await land_anywhere()
+	await out_by_the_ramp()
+
+
+## From the seat to the ground beside the ship.
+func out_by_the_ramp() -> void:
+	await press("leave_seat")
+	await wait(1.0)
+	await walk_ship([[0.0, -15.3]])
+	await ship_door("door_cockpit")
+	await walk_ship([[0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.7, -13.55], [-0.4, -13.45], [0.6, -11.7]])
+	await ship_door("door_hold")
+	await walk_ship([[0.6, -9.6], [0.0, -9.0], [-1.4, -9.0]])
+	note("before the ramp: %s, prompts %s, goal %s" % [ui.state.person, words(), goal()])
+	await ship_door("door_cargo", 7.0)
+	await walk_ship([[-9.9, -9.0], [-30.0, -9.0]])
+	await wait(2.0)
+	var stands := at(ship())
+	say(stands.x < -25.0 and stands.y < -2.0 and ui.state.person.get("health", 0.0) >= 1.0, "outside at %s from the ship, %s, tip: %s" % [stands, ui.state.place, ui.hud.tips.showing])
+
+
+## And back from the ground to the seat.
+func in_by_the_ramp() -> void:
+	await walk_ship([[-9.9, -9.0], [-1.4, -9.0]])
+	await ship_door("door_cargo", 7.0)
+	await walk_ship([[0.0, -9.0], [0.6, -9.6], [0.6, -11.7]])
+	await ship_door("door_hold")
+	await walk_ship([[-0.4, -13.45], [-1.7, -13.55], [-1.75, -9.6], [0.0, -9.6], [0.0, -13.6]])
+	await ship_door("door_cockpit")
+	await walk_ship([[0.0, -15.3], [-0.78, -16.6]])
+	await use("Take the pilot's seat")
+	say(ui.state.context == "pilot", "back in the seat")
+
+
+## Down on open ground, with the one key the prompts name.
+func land_anywhere() -> void:
+	var offered: Array = UiFlightHints.of(ui.state, ui.controls)
+	say(offered.any(func(p: Dictionary) -> bool: return p["action"] == "autoland"), "landing is offered: %s, %s" % [offered, ui.state.ship])
+	await press("autoland")
+	var began := Time.get_ticks_msec()
+	var next := 0
+	while ui.state.landing.get("state", "") != "down" and Time.get_ticks_msec() < began + 900_000:
+		if Time.get_ticks_msec() > next:
+			next = Time.get_ticks_msec() + 20_000
+			note("%s, on %s, %s m/s, %s m up, fuel %s, hull %s" % [ui.state.landing, ui.controls.autoland, ui.state.ship.get("speed"), ui.state.ship.get("height"), ui.state.ship.get("fuel"), ui.state.ship.get("hull")])
+		await wait(0.2)
+	await wait(6.0)
+	say(ui.state.landing.get("state", "") == "down" and ui.state.ship.get("speed", 99.0) < 0.5 and ui.state.ship.get("hull", 0.0) > 0.99, "standing after %d s: %s" % [(Time.get_ticks_msec() - began) / 1000, ui.state.ship])
+
+
+## From the flat to the pilot's seat of the ship in the hangar.
+func to_the_seat() -> void:
+	await walk_hangar([[24.6, 18.0], [24.2, 14.6]])
+	await use("Open the door")
+	await walk_hangar([[20.5, 14.6], [16.0, 12.0], [13.0, -4.0], [9.0, -15.2], [3.9, -15.9]])
+	await use("Open the door", 5.0)
+	await walk_ship([[6.0, -15.2], [1.0, -15.2], [0.6, -14.8]])
+	await ship_door("door_airlock")
+	await walk_ship([[0.6, -13.0], [-1.75, -13.5], [-1.75, -9.6], [0.0, -9.6], [0.0, -13.6]])
+	await ship_door("door_cockpit")
+	await walk_ship([[0.0, -15.3], [-0.78, -16.6]])
+	await use("Take the pilot's seat")
 
 
 func button(text: String) -> void:
@@ -1153,14 +1328,18 @@ func burn_to(where: String) -> void:
 	await until(func() -> bool: return not ui.state.burn.is_empty(), 5)
 	if not say(not ui.state.burn.is_empty(), "course set"):
 		return
+	await fly_the_burn()
+
+
+func fly_the_burn() -> void:
 	ui.controls.flight_mode = "Travel"
 	ui.controls.panels_open = true
 	ui.controls.gear_down = false
 	ui.controls.throttle = 1.0
 	var last := ""
 	var end := Time.get_ticks_msec() + 900_000
-	while not ui.state.burn.is_empty() and Time.get_ticks_msec() < end:
-		if ui.state.burn["state"] != last:
+	while (not ui.state.burn.is_empty() or ui._next_by > 0) and Time.get_ticks_msec() < end:
+		if ui.state.burn.get("state", last) != last:
 			last = ui.state.burn["state"]
 			note("burn: %s" % ui.state.burn)
 		await wait(0.2)

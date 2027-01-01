@@ -8,6 +8,7 @@ from wren.dray import P
 
 INSET, THICK = .16, .12
 CLOTH, TEAL, MED = pal("#9FB7C4", .9), pal("#5E8F92", .8), pal("#3F6EA3", .5)
+TYRE = pal("#1C1C1B", .85)                                    # from afar: no draw call of its own
 SOFT, LIT, PANEL = pal("#D8D4CA", .5), pal("#1F5A57", .3), pal("#3E3F3E", .6)
 
 
@@ -91,8 +92,8 @@ class Decks:
             a, b = d["at"]-d["w"]/2, d["at"]+d["w"]/2
             self.box(x, a, y-THICK/2, y+THICK/2, z0, z1)
             self.box(a, b, y-THICK/2, y+THICK/2, z0+d["h"], z1)
-            dress(w0, a-.10)
-            x, w0 = b, b+.10
+            dress(w0, a-.08)
+            x, w0 = b, b+.08
             self.door(d, (d["at"], y, z0), 0)
         self.box(x, hi, y-THICK/2, y+THICK/2, z0, z1)
         dress(w0, x1 if x1 is not None else inner[1])
@@ -103,9 +104,10 @@ class Decks:
             return
         n = max(1, round((b-a)/2.0))
         for e in (-1, 1):
-            m = P.box(b-a, .022, .10, DARK, 0, (0, 0, 0))
+            m, h, d = Mesh(), (b-a)/2, .011*e                      # front and top; its ends butt on door frames and walls
+            m.add([(h, d, 0), (-h, d, 0), (-h, d, .10), (h, d, .10), (-h, 0, .10), (h, 0, .10)], [(0, 1, 2, 3)[::e], (3, 2, 4, 5)[::e]], DARK)
             x, y = at((a+b)/2, e)
-            self.ins.join(m.turned("z", turn).at(x, y, z0+.05))
+            self.ins.join(m.turned("z", -turn).at(x, y, z0))
             for k in range(1, n):
                 x, y = at(a+(b-a)*k/n, e)
                 g = Mesh()
@@ -128,7 +130,7 @@ class Decks:
                 self.ins.add([(x+off, ya, lo), (x+off, yb, lo), (x+off, yb, z1), (x+off, ya, z1)], [face], mat)
             self.box(x-THICK/2, x+THICK/2, ya, yb, lo, z1)
             if lo == z0:
-                self.dress(a+(.10 if a > s0 else 0), b-(.10 if b < s1 else 0), z0, z1, lambda t, e: (x+e*THICK/2, self.y(t)), 90)
+                self.dress(a+(.08 if a > s0 else 0), b-(.08 if b < s1 else 0), z0, z1, lambda t, e: (x+e*THICK/2, self.y(t)), 90)
                 if rail and b-a > .7:
                     for sd in (-1, 1):
                         self.ins.join(P.box(.05, b-a-.24, .12, GREEN, .012, (x+sd*(THICK/2+.03), (ya+yb)/2, z0+.92)))
@@ -491,7 +493,7 @@ def tank(r, h, color="#DAD7CF", hoops=3, back=0.0):
         for k in range(8):
             a = k*math.pi/4
             m.join(P.cyl(.012, .012, DARK, 6).turned("x", -90).at(.188*math.cos(a), r+.05, z+.188*math.sin(a)))
-        m.join(P.cyl(.016, .06, STEEL, 8).turned("x", -90).at(0, r-.01, h*.68)).join(D.gauge(.07).at(0, r+.045, h*.68))
+        m.join(P.cyl(.016, .074, STEEL, 8).turned("x", -90).at(0, r-.01, h*.68)).join(D.gauge(.07).at(0, r+.045, h*.68))
         t = h-.10
         m.join(D.pipe([(0, 0, t-.02), (0, 0, t+.16), (0, -r-back, t+.16)], .045, STEEL, .12)).join(D.valve(.09).at(0, .02, t+.07))
         m.join(D.pipe([(r*.5, r*.55, .42), (r*.5, r*.55, 0)], .032, COPPER, 0))
@@ -554,7 +556,7 @@ def wheel(r, w, side):
     h = [(0, w*.40), (r*.16, w*.40), (r*.18, w*.30), (r*.42, w*.22), (r*.52, w*.30), (r*.60, w*.40)]
     p = [(r*.60, -w*.40), (r*.80, -w*.50), (r*.93, -w*.46), (r, -w*.32), (r, -w*.12), (r*.975, -w*.10), (r*.975, w*.10-.0), (r, w*.12), (r, w*.32), (r*.93, w*.46), (r*.80, w*.50), (r*.60, w*.40)]
     n = 32 if fine() else 16
-    m = P.lathe(p, "rubber", n)
+    m = P.lathe(p, "rubber" if fine() else TYRE, n)
     m.join(P.lathe(h[::-1], [SOFT, SOFT, DARK, STEEL, STEEL], n)).join(P.lathe([(0, -w*.34), (r*.60, -w*.34)], DARK, n))
     if fine():
         for k in range(10):
