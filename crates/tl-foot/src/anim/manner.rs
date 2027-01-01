@@ -188,7 +188,7 @@ impl Idle {
             self.arms_in = 0.0;
             self.look_in = self.look_in.min(0.2);
         }
-        self.at = (self.at + if still { dt / 0.9 } else { -dt / 0.3 }).clamp(0.0, 1.0);
+        self.at = (self.at + if still { dt / 0.9 } else { -dt / 0.6 }).clamp(0.0, 1.0);
         let tired = ramp(3.0, 5.0, pace);
         let tau = if tired > self.puffed { 14.0 } else { 9.0 };
         self.puffed += (tired - self.puffed) * ease(tau, dt);
@@ -238,7 +238,8 @@ impl Idle {
         }
         self.weight.step(11.0, 5.2, dt);
         if let Some((i, to)) = self.next_foot {
-            if (self.weight.at - self.weight.want).abs() < 0.3 {
+            // Only on the floor: afloat or on a ladder there is nowhere to put it.
+            if self.at >= 1.0 && (self.weight.at - self.weight.want).abs() < 0.3 {
                 self.feet[i] = if self.calm < 0.5 { to } else { Vec3::ZERO };
                 self.next_foot = None;
             }

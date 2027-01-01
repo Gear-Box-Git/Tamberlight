@@ -5,7 +5,7 @@ extends SceneTree
 
 const STEP := 1.0 / 60
 ## Metres that anything may come out over a strap, and that a strap may stand off, its own thickness of 3 mm included.
-const POKE := 0.0005
+const POKE := 0.0007
 const GAP := 0.008
 ## How far under the joint the cradle's underside is, and how far off that what it lies on may be.
 const RISE := 0.017

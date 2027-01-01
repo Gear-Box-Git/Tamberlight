@@ -88,6 +88,8 @@ struct Memory {
     idle: Idle,
     /// `apart` again, later still: forearms and hands come last.
     trail: f32,
+    /// Seconds since they last went anywhere or turned.
+    stays: f32,
     /// How much the arms swing: less going backwards.
     swings: f32,
     /// How far the chest has followed the eyes round.
@@ -536,7 +538,7 @@ impl Animator {
             let long = ramp(0.1, 0.2, g.left.length());
             plan.chest *= yaw(-0.58 / self.m.size.min(1.0) * long * smooth(mem.gun.0));
             // And leans in behind the sights.
-            plan.chest = plan.chest * yaw(-0.38 * mem.cheek()) * pitch(-0.12 * mem.cheek());
+            plan.chest = plan.chest * yaw(-0.36 * mem.cheek()) * pitch(-0.12 * mem.cheek());
         }
         let mut out = self.solve(&plan, &mut mem, dt);
         if changed {
@@ -553,7 +555,10 @@ impl Animator {
             out.pos.iter_mut().skip(1).for_each(|p| p.y -= low);
         }
         self.mount(&mut out, smooth(mem.tools.read));
-        out.footfalls = falls;
+        // Somebody who only eases their feet puts them down without a sound.
+        let turns = input.rot.angle_between(mem.last.1) as f32;
+        mem.stays = if mem.gait.moving || mem.gait.pace > 0.05 || turns > 0.1 * dt { 0.0 } else { mem.stays + dt };
+        out.footfalls = if mem.stays > 1.0 { vec![] } else { falls };
         mem.remember(&out, input, dt);
         self.mem = Some(mem);
         out
@@ -2479,6 +2484,7 @@ impl Memory {
             idle: Idle::new(&input.manner),
             trail: 0.0,
             swings: 1.0,
+            stays: 0.0,
             turned: input.look_yaw,
         }
     }

@@ -1773,6 +1773,7 @@ fn nobody_who_stands_is_frozen_slides_or_puts_a_hand_in_their_body() {
                 let what = format!("{name}, {doing:?} {seed}");
                 let frames = play(&rig, 16.0, &floor, |_| busy(doing, seed));
                 sane(&frames, &rig, &what);
+                faults.check(frames[90..].iter().all(|f| f.pose.footfalls.is_empty()), || format!("{what}: steps are heard from somebody who stands"));
                 let pop = worst_pop(&frames[30..]);
                 // A foot that is put down somewhere else is the quickest thing they do.
                 let leg = super::BONES[pop.1].1.starts_with("calf") || super::BONES[pop.1].1.starts_with("ball") || super::BONES[pop.1].1.starts_with("foot");
