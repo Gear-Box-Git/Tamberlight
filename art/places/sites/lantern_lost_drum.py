@@ -68,7 +68,7 @@ def build():
         for j in range(4):
             x, z = -14 + 4 * i * 0.775, -37 + 10 * j
             d.box("wall_panel_dark", (3.0, 0.04, 9.9), (x, 0.0, z), bevel=0.006, color=g.uniform(0.4, 0.75))
-    d.box("clay", (w - 0.04, 0.05, 39.98), (0, 0.0, 23.5), bevel=0, skip="-y", color="#4F4A42")
+    d.box("clay", (w - 0.04, 0.05, 39.98), (0, 0.0, 23.5), bevel=0, skip="-y", color="#958C7C")
     d.box("flagstone", (3.4, 0.03, 16), (0, 0.03, 11), bevel=0, skip="-y", color=0.8)
     for z in range(-42, 44, 6):
         d.box("steel", (w - 1.2, 0.6, 0.2), (0, -0.6, z), bevel=0, color=0.6)

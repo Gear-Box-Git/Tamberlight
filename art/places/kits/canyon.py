@@ -35,23 +35,25 @@ def quad(m, mat, at, u, v, color=1.0):
 
 
 # ---------------------------------------------------------------- city blocks
-def pane(m, on, *a):
+def pane(m, on, *a, frame=None):
     """Window. Dark ones are nearly black plaster, so a whole block draws with few materials. Only a third of the
     lit ones shine by day; the light in the others is too weak to see before dusk."""
+    if not on and frame is not None:  # near enough to walk up to: a real window in paint, for the same two triangles
+        return room(m, *a, mat="window_dark", color=np.clip(np.asarray(frame) * 1.5 + 0.12, 0, 1))
     if on:
         x, y, z = np.asarray(a[0], float)
         day = math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453 % 1 < 0.33
     quad(m, "window_warm" if day else "window_dusk", *a, color=1.0 if day else 0.05) if on else quad(m, "plaster", *a, color=0.035)
 
 
-def room(m, at, u, v):
+def room(m, at, u, v, mat="window_room", color=1.0):
     """Lit window with one of four painted rooms behind the glass. For walls that people pass close by."""
     at, u, v = (np.asarray(a, float) for a in (at, u, v))
     n = np.cross(u, v)
     k = int(abs(at @ (7.1, 3.7, 5.3))) % 4
     x, y = 0.5 * (k % 2) + 0.004, 0.5 * (k // 2) + 0.004
-    m.add("window_room", [at - u - v, at + u - v, at + u + v, at - u + v], [n / np.linalg.norm(n)] * 4,
-          [(x, y + 0.492), (x + 0.492, y + 0.492), (x + 0.492, y), (x, y)], [(0, 1, 2), (0, 2, 3)])
+    m.add(mat, [at - u - v, at + u - v, at + u + v, at - u + v], [n / np.linalg.norm(n)] * 4,
+          [(x, y + 0.492), (x + 0.492, y + 0.492), (x + 0.492, y), (x, y)], [(0, 1, 2), (0, 2, 3)], color)
 
 
 def _opening(m, at, rot, half, tall, frame, door=None, plain=False):
@@ -129,7 +131,7 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
                 m.slab("brick", px - 0.8, px + 0.8, y - 0.5, y + 0.24, z + d / 2, z + d / 2 + 0.7, skip="-y-z", color=0.8)
                 continue
             q = (px, yy, z + d / 2 + 0.05), (0.5, 0, 0), (0, tall, 0)
-            room(m, *q) if on and near and not far else pane(m, on, *q)
+            room(m, *q) if on and not far else pane(m, on, *q, frame=None if near or far else frame)
             if near:
                 _opening(trim, (px, yy, z + d / 2), I3, 0.5, tall, frame, plain=near < 2)
         for s in (-1, 1):
@@ -138,7 +140,7 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
                     continue
                 on = g.random() < lit
                 q = (x + s * (w / 2 + 0.05), yy, z - d / 2 + d * (i + 0.5) / nz), (0, 0, -s * 0.5), (0, tall, 0)
-                room(m, *q) if on and near and not far else pane(m if on else small, on, *q)
+                room(m, *q) if on and not far else pane(m if on else small, on, *q, frame=None if near or far else frame)
                 if near:
                     _opening(trim, (x + s * w / 2, yy, z - d / 2 + d * (i + 0.5) / nz), ry(90 * s), 0.5, tall, frame, plain=near < 2)
         if g.random() < 0.22:
@@ -169,6 +171,12 @@ def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wa
     g = np.random.default_rng(seed)
     # houses crowd round a few towers and leave bare rock between; `crowd` is 1 at a tower and 0 on the rock
     towers = [(length * (g.random() - 0.5) * 0.9, 9 + 9 * g.random(), 0.75 + 0.5 * g.random()) for _ in range(max(2, round(length / 32)))]
+
+    def stand(at, w, d, f, **k):
+        h = house(m, g, at, w, d, f, **k)
+        if near:  # people land beside these and climb about on them, so each house is as solid as it looks
+            m.collide((w + 0.36, h + 8.55, d + 0.18), (at[0], at[1] + (h + 0.55 - 8) / 2, at[2] + 0.09))
+
     crowd = lambda x: max(h * math.exp(-((x - c) / r) ** 2) for c, r, h in towers)
     for k, (z, lo, hi) in enumerate(rows):
         x = -length / 2 + 2 * g.random()
@@ -178,12 +186,13 @@ def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wa
             d = 8 + 3.5 * g.random()
             if c > 0.16 + 0.12 * g.random():
                 f = max(1, round(lo * 0.6 + (hi * 1.35 - lo * 0.6) * min(c, 1.15) * (0.6 + 0.55 * g.random())))
-                house(m, g, (x + w / 2, -z * TERRACE_SLOPE + 0.3, z + 3.0 * (g.random() - 0.5)), w, d, f, lit=0.12 + 0.4 * g.random() ** 1.5, far=far, near=max(0, 2 - k) * near)
+                stand((x + w / 2, -z * TERRACE_SLOPE + 0.3, z + 3.0 * (g.random() - 0.5)), w, d, f, lit=0.12 + 0.4 * g.random() ** 1.5, far=far, near=max(0, 2 - k) * near)
                 if f > 5 and g.random() < 0.5 and w > 7:  # a lean-to on the shoulder of a tall one
-                    house(m, g, (x + w / 2 + (w / 2 + 1.4) * (1 if g.random() < 0.5 else -1), -z * TERRACE_SLOPE + 0.3, z + 2.5), 4.5, 6.5, max(1, f // 3), lit=0.3, far=far, near=max(0, 2 - k) * near)
+                    stand((x + w / 2 + (w / 2 + 1.4) * (1 if g.random() < 0.5 else -1), -z * TERRACE_SLOPE + 0.3, z + 2.5), 4.5, 6.5, max(1, f // 3), lit=0.3, far=far, near=max(0, 2 - k) * near)
             x += w + (0.0 if g.random() < 0.6 else 0.6 + 2.0 * g.random())
         hgt = (lo + hi) / 2 * STOREY
-        m.collide((length, hgt + 8, 11), (0, -z * TERRACE_SLOPE + (hgt - 8) / 2, z))
+        if not near:  # one box for a whole row: its towers stand out at the top, and the gaps between houses are shut
+            m.collide((length, hgt + 8, 11), (0, -z * TERRACE_SLOPE + (hgt - 8) / 2, z))
     if wall:  # brick retaining wall with buttresses along the drop, only where houses stand on it
         n = max(4, int(length / 6))
         for i in range(n):

@@ -165,6 +165,32 @@ pub fn find_spot(world: &World, id: &str) -> Option<Spot> {
     spots(world).into_iter().find(|s| s.id == id)
 }
 
+/// Any place at all, for checking the country, which has far more of them than the list. On a moon by body, latitude and
+/// longitude in degrees, metres up and heading: `at/2/13.5/-4`, `at/3/20/10/400/90`. In a cave by its number and metres in
+/// its own frame: `cave/0/-23/0/13`. And `storm`, in the middle of Oru's dust storm, wherever that is now.
+pub fn anywhere(world: &World, tick: Tick, id: &str) -> Option<Spot> {
+    let mut words = id.split('/');
+    let kind = words.next()?;
+    let n: Vec<f64> = words.map(|w| w.parse().ok().filter(|n: &f64| n.is_finite())).collect::<Option<_>>()?;
+    let whole = |n: f64| (n.fract() == 0.0 && (0.0..1000.0).contains(&n)).then_some(n as u16);
+    let on = |body: u16, dir: DVec3, up: f64, heading: f64| {
+        let b = world.body(body)?;
+        let at = dir * (b.radius + world.surface(body, dir)?.0 + up.max(0.02));
+        let ship = Berth::Wild { body, at, heading, air: up > 0.0 };
+        Some(Spot { foot: Some(Pose { frame: FrameId::Body(body), pos: at, rot: facing(at, heading) }), ship: Some(ship), ..spot(id, id, FLYING) })
+    };
+    match (kind, n.as_slice()) {
+        ("at", [body, lat, lon, rest @ ..]) => on(whole(*body)?, ground::direction(*lat, *lon), rest.first().copied().unwrap_or(0.0), rest.get(1).copied().unwrap_or(0.0)),
+        ("storm", []) => on(body::ORU, world.storm_tracks(body::ORU, tick).first()?.0, 0.0, 0.0),
+        ("cave", [k, x, y, z]) => {
+            let cave = world.open_caves().all().get(usize::from(whole(*k)?))?;
+            let pos = cave.body(DVec3::new(*x, *y, *z));
+            Some(Spot { foot: Some(Pose { frame: FrameId::Body(cave.on), pos, rot: facing(pos, 0.0) }), ..spot(id, id, FLYING) })
+        }
+        _ => None,
+    }
+}
+
 /// Upright on a moon, looking this many degrees clockwise from north.
 fn facing(at: DVec3, heading: f64) -> DQuat {
     let up = at.normalize();
@@ -180,7 +206,7 @@ pub fn ways_in() -> Vec<Pose> {
 }
 
 fn for_people(spawn: &str) -> bool {
-    !["ship_", "pad_", "crate", "npc_", "watch_", "post_", "queue", "hangar_origin"].iter().any(|p| spawn.starts_with(p))
+    !["ship_", "pad_", "crate", "npc_", "watch_", "post_", "queue", "hangar_origin", "rim_floor"].iter().any(|p| spawn.starts_with(p))
 }
 
 /// Standing at a builder's mark, or in front of something to use and facing it.

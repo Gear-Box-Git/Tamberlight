@@ -238,8 +238,9 @@ class Blaming(unittest.TestCase):
         def git(*args, **_):
             n = args[-1].rpartition("/")[2]
             return subprocess.CompletedProcess(args, 0, files.get(n, "") if args[0] == "diff" else "", "")
-        ran = subprocess.CompletedProcess((), 0, log, "")
-        with mock.patch.object(train, "api", api), mock.patch.object(train, "git", git), mock.patch.object(train.subprocess, "run", return_value=ran), \
+        # The log of a job is not there yet when the next one starts.
+        ran = [subprocess.CompletedProcess((), 1, "", "404"), subprocess.CompletedProcess((), 0, log, "")]
+        with mock.patch.object(train, "api", api), mock.patch.object(train, "git", git), mock.patch.object(train.subprocess, "run", side_effect=ran), mock.patch.object(train.time, "sleep"), \
                 mock.patch.dict(os.environ, GITHUB_RUN_ID="5"), mock.patch("sys.argv", ["train.py", "stop", "train/5", "7", "8", "9"]), contextlib.redirect_stdout(io.StringIO()):
             train.main()
         self.assertIn(("issues/7/labels", "-f", "labels[]=suspect 2"), asked)

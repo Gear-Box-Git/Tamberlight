@@ -32,11 +32,14 @@ pub struct Fight {
     cat: Catalogue,
     guns: HashMap<EntityId, String>,
     tossed: HashMap<u64, Tossed>,
+    /// Where marshals were called to, and for how many seconds more. Kept as the server's pose,
+    /// because it is minutes long and what is drawn moves.
+    calls: HashMap<u64, (Pose, f64)>,
 }
 
 impl Default for Fight {
     fn default() -> Self {
-        Self { on: false, cat: Catalogue::builtin(), guns: HashMap::new(), tossed: HashMap::new() }
+        Self { on: false, cat: Catalogue::builtin(), guns: HashMap::new(), tossed: HashMap::new(), calls: HashMap::new() }
     }
 }
 
@@ -65,6 +68,12 @@ impl Fight {
                 self.tossed.insert(*id, Tossed { kind: kind.clone(), frame: at.frame, was: at.pos, fly });
             }
             FightEvent::Stung { from, .. } => told["value"]["place"] = place(view, *from),
+            FightEvent::Call { id, at, seconds, .. } => {
+                self.calls.insert(*id, (*at, f64::from(*seconds)));
+            }
+            FightEvent::Answered { id } => {
+                self.calls.remove(id);
+            }
             FightEvent::Went { id, at, .. } => {
                 self.tossed.remove(id);
                 told["value"]["place"] = place(view, *at);
@@ -74,7 +83,11 @@ impl Fight {
     }
 
     pub fn step(&mut self, around: &Around) {
-        let Self { cat, tossed, .. } = self;
+        let Self { cat, tossed, calls, .. } = self;
+        calls.retain(|_, c| {
+            c.1 -= TICK_DT;
+            c.1 > 0.0
+        });
         tossed.retain(|_, t| {
             t.was = t.fly.pos;
             let Some(spec) = cat.thrown.iter().find(|s| s.id == t.kind) else { return false };
@@ -85,10 +98,12 @@ impl Fight {
         });
     }
 
-    /// Thrown things in the air or on the ground, `part` of the way to the next tick.
+    /// Thrown things in the air or on the ground, `part` of the way to the next tick, and the places
+    /// of open calls, which have the kind `call` and their own numbers.
     pub fn thrown(&self, view: &View, part: f64) -> Value {
         let one = |(id, t): (&u64, &Tossed)| json!({ "id": id, "kind": t.kind, "place": place(view, Pose { frame: t.frame, pos: t.was.lerp(t.fly.pos, part), rot: DQuat::IDENTITY }) });
-        self.tossed.iter().map(one).collect()
+        let call = |(id, c): (&u64, &(Pose, f64))| json!({ "id": id, "kind": "call", "place": place(view, c.0) });
+        self.tossed.iter().map(one).chain(self.calls.iter().map(call)).collect()
     }
 
     /// What scripts need to know to draw and feel a gun with these parts, or an empty dictionary.
@@ -186,5 +201,11 @@ mod tests {
         (0..90).for_each(|_| f.step(&around));
         let at = f.thrown(&view, 1.0)[0]["place"]["Vector3"][1].as_f64().unwrap();
         assert!((at - to).abs() < 0.2, "{at} {to}");
+
+        f.hear(&FightEvent::Call { id: 3, crime: "Assault".into(), by: "Sam".into(), area: "Corrin".into(), at: feet, seconds: 5.0 }, &around, &view, &mut none);
+        let call = |f: &Fight| f.thrown(&view, 1.0).as_array().unwrap().iter().find(|t| t["kind"] == "call").cloned();
+        assert!(call(&f).unwrap()["place"].is_object());
+        (0..(6.0 / TICK_DT) as usize).for_each(|_| f.step(&around));
+        assert!(call(&f).is_none(), "a call does not outlast its time");
     }
 }

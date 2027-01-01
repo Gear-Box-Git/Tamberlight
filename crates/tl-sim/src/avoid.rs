@@ -109,18 +109,8 @@ fn wall(world: &World, doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, rest
             continue;
         }
         let turn = ship.pose.rot * here.rot.inverse() * b.pose.rot;
-        for (c, (middle, size)) in b.place.colliders.iter().zip(&b.round) {
-            let least = best.map_or(own + WALLS, |b| b.0);
-            if middle.distance(local) - size > least {
-                continue;
-            }
-            let (far, way) = match c.nearest(local) {
-                Nearest::Outside(p) => (local.distance(p), local - p),
-                Nearest::Inside { normal, .. } => (0.0, normal),
-            };
-            if far < least {
-                best = Some((far, turn * way));
-            }
+        if let Some((far, way)) = b.nearest(local, best.map_or(own + WALLS, |b| b.0)) {
+            best = Some((far, turn * way));
         }
     }
     // The rim has no boxes, but nobody should fly through it.
@@ -295,7 +285,8 @@ fn is_free(station: &[(&Built, &Doors)], rim: f64, from: DVec3, to: DVec3, radiu
             if local.length() > b.reach + radius {
                 return true;
             }
-            b.place.colliders.iter().zip(&b.round).all(|(c, (middle, size))| {
+            b.near(local, radius).all(|i| {
+                let (c, (middle, size)) = (&b.place.colliders[i], &b.round[i]);
                 middle.distance_squared(local) > (size + radius).powi(2) || matches!(c.nearest(local), Nearest::Outside(p) if p.distance(local) > radius)
             })
         })
