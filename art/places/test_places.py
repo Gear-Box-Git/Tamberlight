@@ -416,15 +416,20 @@ class Places(unittest.TestCase):
         black = [v for v in m.parts["plaster"] if len(v[0]) == 4 and np.ptp(v[0][:, 1]) > 1.2 and v[0][:, 1].max() < 15 and np.max(v[3]) < 0.04]
         self.assertEqual(len(black), 0)
 
-    def test_houses_beside_the_pads_are_as_solid_as_they_look(self):
-        """One box stood for a whole row: people flew into the towers above it, and the gaps were shut."""
+    def test_towers_are_as_solid_as_they_look(self):
+        """One box stood for a whole row of houses: ships flew through the towers above it, and the gaps were shut."""
         from .kits import canyon
-        for name in ("b", "c", "short"):
-            m = canyon.KIT.pieces[f"cy_block_{name}_near"]
-            walls = np.vstack([v[0] for k in ("plaster", "brick") for v in m.parts[k]])
-            lo, hi = (np.array([f([c[0][1] + s * c[1][1] for c in m.col]) for f, s in ((min, -1), (max, 1))]))
-            self.assertLess(walls[:, 1].max() - hi, 3.2, name)  # a hut for the stairs may stand on top
-            self.assertGreater(len(m.col), 12)
+        tall = 3.2      # a hut for the stairs may stand on a roof
+        for name in ("a", "b", "c", "d", "e", "low_a", "low_b", "short", "b_near", "c_near", "short_near"):
+            m = canyon.KIT.pieces[f"cy_block_{name}"]
+            q = np.vstack([v[0] for k in ("plaster", "brick") for v in m.parts[k]])
+            q = q[(q[:, 1] > 9) & (q[:, 2] < -2)]
+            inside = np.zeros(len(q), bool)
+            for at, half, _ in m.col:  # balconies and frames stick out of a wall
+                inside |= (np.abs(q - at) < np.add(half, [0.5, tall, 1.6])).all(1)
+            self.assertGreater(inside.mean(), 0.94, name)
+            at, half = np.array([c[0] for c in m.col]), np.array([c[1] for c in m.col])
+            self.assertLess(q[:, 1].max() - (at + half)[:, 1].max(), tall, name)
 
     def test_cooling_boxes_hang_clear_of_the_next_house(self):
         from .kits import vantry as V

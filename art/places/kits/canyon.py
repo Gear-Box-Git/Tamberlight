@@ -163,6 +163,19 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
     return h
 
 
+def _joined(houses, gap=2.8, step=STOREY + 0.2):
+    """Fewer boxes for a row of houses where only ships come: neighbours within a storey of each other in height share one, with
+    the alley between them, which no ship fits into. The lean-tos, 4.5 m wide, are left out: they mostly stand in the next house."""
+    out = []
+    for b in sorted(h for h in houses if h[1] - h[0] > 4.9):
+        a = out[-1] if out else None
+        if a and b[0] - a[1] < gap and max(a[2], b[2]) - min(a[6], b[2]) < step:
+            out[-1] = [a[0], max(a[1], b[1]), max(a[2], b[2]), min(a[3], b[3]), max(a[4], b[4]), a[5], min(a[6], b[2])]
+        else:
+            out.append([*b, b[2]])
+    return [b[:6] for b in out]
+
+
 def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wall=True, far=False, near=False):
     """A stretch of terrace: rows are (z of the row, fewest and most floors).
     A piece called `<name>_far` stands in for `<name>` beyond a few hundred metres, and casts its shadow unless there
@@ -171,14 +184,15 @@ def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wa
     g = np.random.default_rng(seed)
     # houses crowd round a few towers and leave bare rock between; `crowd` is 1 at a tower and 0 on the rock
     towers = [(length * (g.random() - 0.5) * 0.9, 9 + 9 * g.random(), 0.75 + 0.5 * g.random()) for _ in range(max(2, round(length / 32)))]
+    solid = []  # of the row in hand: x from and to, top, z from and to, foot
 
     def stand(at, w, d, f, **k):
         h = house(m, g, at, w, d, f, **k)
-        if near:  # people land beside these and climb about on them, so each house is as solid as it looks
-            m.collide((w + 0.36, h + 8.55, d + 0.18), (at[0], at[1] + (h + 0.55 - 8) / 2, at[2] + 0.09))
+        solid.append([at[0] - w / 2 - 0.18, at[0] + w / 2 + 0.18, at[1] + h + 0.55, at[2] - d / 2, at[2] + d / 2 + 0.18, at[1] - 8])
 
     crowd = lambda x: max(h * math.exp(-((x - c) / r) ** 2) for c, r, h in towers)
     for k, (z, lo, hi) in enumerate(rows):
+        solid.clear()
         x = -length / 2 + 2 * g.random()
         while x < length / 2 - 5:
             c = crowd(x + 4)
@@ -190,9 +204,8 @@ def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wa
                 if f > 5 and g.random() < 0.5 and w > 7:  # a lean-to on the shoulder of a tall one
                     stand((x + w / 2 + (w / 2 + 1.4) * (1 if g.random() < 0.5 else -1), -z * TERRACE_SLOPE + 0.3, z + 2.5), 4.5, 6.5, max(1, f // 3), lit=0.3, far=far, near=max(0, 2 - k) * near)
             x += w + (0.0 if g.random() < 0.6 else 0.6 + 2.0 * g.random())
-        hgt = (lo + hi) / 2 * STOREY
-        if not near:  # one box for a whole row: its towers stand out at the top, and the gaps between houses are shut
-            m.collide((length, hgt + 8, 11), (0, -z * TERRACE_SLOPE + (hgt - 8) / 2, z))
+        for x0, x1, top, z0, z1, foot in solid if near else _joined(solid):  # people climb about on the near ones
+            m.collide((x1 - x0, top - foot, z1 - z0), ((x0 + x1) / 2, (top + foot) / 2, (z0 + z1) / 2))
     if wall:  # brick retaining wall with buttresses along the drop, only where houses stand on it
         n = max(4, int(length / 6))
         for i in range(n):

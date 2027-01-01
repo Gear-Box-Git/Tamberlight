@@ -9,6 +9,7 @@ import numpy as np
 from ..kit.mesh import Mesh, catenary, ry, rx
 from ..kit.place import Place
 from ..kits.harrow import KIT, OLD, YEL, arrive, battery, beacon, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, step
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 
 MX, MZ = -5.0, -16.0  # mast
@@ -119,7 +120,7 @@ def hut(p):
     for i in range(4):
         t.tube(("black", "red", "yellow", "black")[i], [(x + 0.4, F + 3.2, z + 0.6 + 0.1 * i), (x + 7.4, F + 3.2, z + 0.6 + 0.1 * i)], 0.03, seg=5)
     p.own_mesh("hut_trim", t)
-    p.put("pr_terminal", (x + 7.3, F, z + 2.4), -90)
+    p.put("pr_terminal_records", (x + 7.3, F, z + 2.4), -90)
     p.point("term_records", "terminal", (x + 6.4, F, z + 2.4), 1.8, label="Relay records")
     p.put("hp_bunk", (x + 9.8, F, z + 0.8))
     p.point("bed_1", "bed", (x + 9.8, F, z + 1.7), 1.4, label="Bunk")
@@ -161,7 +162,7 @@ def around(p):
 
 
 def build():
-    p = Place("harrow_relay_nineteen", [STATION, KIT])
+    p = Place("harrow_relay_nineteen", [STATION, SCREENS, KIT])
     ground(p, "hale", 112, 100, (-4, 10), seed=33, rough=1.4)
     arrive(p, -4, 6)
     landing(p, 0, 32)

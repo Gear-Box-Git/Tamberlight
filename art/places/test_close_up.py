@@ -153,14 +153,12 @@ class CloseUp(unittest.TestCase):
 
 
 class Screens(unittest.TestCase):
-    LATER = {"harrow_relay_nineteen", "harrow_storm_shelter", "vantry"}  # their own makers swap these; the screens are in the station kit
-
     def test_a_job_board_stands_only_where_there_are_jobs(self):
         seen = 0
         for path in glob.glob(f"{OUT}/*.json"):
             with open(path) as f:
                 doc = json.load(f)
-            if "instances" not in doc or doc["name"] in self.LATER:
+            if "instances" not in doc:
                 continue
             uses = [p for p in doc["points"] if p["kind"] == "terminal"]
             for at in [x[9:12] for i in doc["instances"] if i["piece"] == "pr_terminal" for x in i["xf"]] if uses else []:
