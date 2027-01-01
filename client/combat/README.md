@@ -20,7 +20,7 @@ A pilot aims with the nose and the gun leans to the lead ring when it is close. 
 
 ## Boarding
 
-A raider who is dead in space can be marked and clamped on to with the missile button, from 70 m. She is drawn in until her door faces yours, across from your airlock if you have one, and rides along as a weight on your ship. Somebody goes out in a suit, floats over (3 to 13 m), and stays by her door for 15 seconds to cut it. It never shuts again. Whoever sits at her controls takes her. At a port the harbour buys her, and everybody aboard either ship gets an equal share; or she can be mended and flown, though she is not yours to keep: she is not saved. The rules are in `crates/tl-server/src/boarding.rs`.
+A raider who is dead in space can be marked and clamped on to with the missile button, from 70 m, if they pass each other at less than 25 m/s. Her mark says how fast that is now. Her crew lie low for three minutes before they try to get her going. She is drawn in until her door faces yours, across from your airlock if you have one, and rides along as a weight on your ship. Somebody goes out in a suit, floats over (3 to 13 m), and stays by her door for 15 seconds to cut it. It never shuts again. Whoever sits at her controls takes her. At a port the harbour buys her, and everybody aboard either ship gets an equal share; or she can be mended and flown, though she is not yours to keep: she is not saved. The rules are in `crates/tl-server/src/boarding.rs`.
 
 With `--preview fight` on as well, her crew stand in her rooms with guns, and she cannot be taken until the last of them is dead, out cold or has given up. Those who sail alone are no soldiers (`raider_hand` in `data/fight/fight.ron`). Without it they give up to the first who gets in.
 

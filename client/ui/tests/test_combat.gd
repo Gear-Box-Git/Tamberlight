@@ -88,6 +88,13 @@ func test_the_missile_button_works_the_clamps() -> void:
 	c.free()
 
 
+func test_the_mark_says_what_keeps_the_clamps_off() -> void:
+	for now: Array in [["ready", 3.0, ""], ["held", 0.0, ""], [null, 0.0, ""], ["far", 3.0, ". Come nearer to clamp on"],
+			["far", 90.2, ". Passing at 90 m/s, come nearer and slow to 25 to clamp on"], ["fast", 40.0, ". Passing at 40 m/s, slow to 25 to clamp on"]]:
+		var said := CombatHud.clamp_words({"clamp": now[0], "clamp_drift": now[1], "clamp_slow": 25.0})
+		check(said == now[2], "%s: %s" % [now, said])
+
+
 func test_a_cut_goes_once_round_the_door() -> void:
 	var door := {"pos": Vector3(2, -1, 5), "size": Vector2(1.0, 2.0)}
 	var at := [0.0, 0.25, 0.5, 0.75, 1.0].map(func(p: float) -> Vector3: return CombatClamps.edge(door, p) - door["pos"])
