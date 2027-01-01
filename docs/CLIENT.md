@@ -82,6 +82,22 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 
 "Bring me back" in the menu, or `/back` or `/stuck` in chat, is the way out for someone on foot who fell off or got shut in: `Action::BringBack`, answered with `GameEvent::Back`. The rules and their limits are in `crates/tl-server/src/bring_back.rs`. It puts people on the marks (`spawns`) that a building's file has for people, so a new building needs at least one with room to walk; `crates/tl-server/tests/bring_back.rs` tries every one of them, and every place of the test menu.
 
+## Players' own looks
+
+`Look` in `crates/tl-core/src/look.rs` is all that a player can choose in the character creator. The server cleans it, saves it with the person and sends it to whoever sees them (`kind.look`, and `GameEvent::Look` after a change). `PersonLook.wear(rig, look)` puts it on a person after `PersonRig.set_look()`, and can be called again for every change. Everybody without one, townspeople included, has a face from `PersonFace`.
+
+Scars from injuries are kept apart from the look. A head wound of 45 or more leaves one, which is saved with the kit (`Kit.scars`), told in `FightEvent::Wearing` and laid over the chosen look by `Entities.face_of`. A clinic's "Scar treatment" removes only these. Somebody without a look of their own shows none.
+
+`Look.figure` says how heavily somebody is built. `PersonFigure` widens what hangs on each bone, by changing the skins' bind poses and the plates' transforms, so everything on a skeleton changes together and no model or movement is needed for it. What is added to the skeleton later is fitted by itself; call `PersonFigure.fit` for something that is measured in the same frame.
+
+`art/character/looks.py` makes what it mixes, in `client/assets/character/looks`. A new head, slider, hairstyle or beard goes there, at the end of its enum in `look.rs`, in the lists of `person_look.gd`, and with words in `look_screen.gd`. To see them side by side: `godot --path client -s res://character/demo/looks.gd -- sheet=hair out=/tmp/hair.jpg`.
+
+## Everyday clothes
+
+`data/clothes/clothes.ron` lists what the outfitters sell, `crates/tl-core/src/clothes.rs` has the rules, and the server sends everybody's `Outfit` (`kind.outfit`, and `GameEvent::Clothes` after a change). `in_clothes(id)` of `client/boot/entities.gd` says when they show: helmet off, and no armour heavier than light. `PersonClothes.wear(rig, body, outfit)` puts them on over the hidden suit. `client/ui/screens/clothes_screen.gd` is the shop (`outfitter`) and the wardrobe at home (`clothes`).
+
+`art/character/wear.py` lets each garment hang as cloth on each body and writes `client/assets/character/wear`; `patches.py` stitches the patches. Weave, seams and pockets are drawn by `client/character/cloth.gdshader`, so a new colour needs only a line in `clothes.ron`. A new garment needs a function in `wear.py`, a row in `LOOKS` of `person_clothes.gd` and its entry in `clothes.ron`. To see some side by side: `godot --path client -s res://character/demo/clothes.gd -- wear=tee:2+trousers,jumper+bomber pose=sit out=/tmp/c.png`.
+
 ## Shape of the dictionaries
 
 They mirror the Rust types in `crates/tl-core`, so that is where to look up fields.

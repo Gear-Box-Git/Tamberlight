@@ -129,6 +129,15 @@ var story := {}
 ## Your ships, a tl_core ShipNews "Yours": "port", and "ships" with the fields of `ShipCard`. Empty until asked for.
 var fleet := {}
 var raiders: Array = [] ## [[from id, to id]]
+## How your own person looks, as `Look` of tl-core, or {} while they have chosen none. It means nothing until
+## `look_known`, which is set once the server has said who you are.
+var look := {}
+var look_known := false
+## The everyday clothes you have on, as `Outfit` of tl-core, or {} before any were chosen. `wardrobe` is {"owned": [ids], "rows": what
+## the shop you look at sells}, and `counter` is that shop: {"target", "point"}, or {} at home.
+var outfit := {}
+var wardrobe := {}
+var counter := {}
 
 
 ## The story being followed, or {}.
@@ -170,6 +179,7 @@ func take(from: Dictionary) -> void:
 			"fleet": changed.emit("fleet")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
+			"look", "look_known": changed.emit("look")
 
 
 ## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.
