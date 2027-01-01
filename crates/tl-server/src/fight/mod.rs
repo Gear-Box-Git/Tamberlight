@@ -598,6 +598,7 @@ impl Fight {
             A::FitPart { gun, part } => self.fit_part(h, who, tx, gun.into(), &part),
             A::TakeOff { slot } => self.take_off(h, who, tx, &slot),
             A::RemovePart { gun, part } => self.remove_part(h, who, tx, gun.into(), &part),
+            A::Build { target, point, from, parts, at_most } => self.build(h, who, tx, target, &point, from, parts, at_most),
             A::Paint { paint } => self.paint(h, who, tx, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
@@ -638,7 +639,7 @@ impl Fight {
             entries.extend(Entry::item(made::worn_by(who), locker(who), *item));
             records.push(made::record(*item, what));
         }
-        let paid: i64 = entries.iter().filter(|e| e.holder.owner == who).map(|e| e.amount).sum();
+        let paid: i64 = entries.iter().filter(|e| e.holder.owner == who && e.asset == tl_ledger::Asset::Credits).map(|e| e.amount).sum();
         let out = h.books.commit(Batch { tx, entries, records });
         let f = self.fighters.get_mut(&who).expect("just seen");
         match out {
