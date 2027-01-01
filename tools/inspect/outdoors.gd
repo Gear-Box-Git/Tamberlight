@@ -126,6 +126,10 @@ func _take(w: PackedStringArray) -> void:
 				look = Vector3(sin(a) * cos(b), sin(b), -cos(a) * cos(b))
 				at = [n[0], n[1], n[2]]
 				if not built.has(w[2]):
+					# One at a time: each that stays makes every later picture slower.
+					for old: String in built:
+						built[old][0].queue_free()
+					built.clear()
 					var place := Place.new()
 					place.place = w[2]
 					root.add_child(place)
