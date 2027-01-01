@@ -54,6 +54,8 @@ No science-fiction zaps: beams crackle and rails crack. Guns with powder in them
 | id | what | bus |
 |---|---|---|
 | `gun/rail`, `beam`, `torch` | one shot of each kind, 3 or 4 takes | World |
+| `gun/case` | a spent case hopping on a hard floor | World |
+| `range/carrier` | loop: the motor that pulls a target along its rail at the firing range | World |
 | `gun/lever`, `hot` | the fire selector; a gun too hot to fire | World |
 | `hit/wall`, `hit/plate`, `hit/body` | a shot landing | World |
 | `blast/frag`, `flash`, `smoke`, `pulse` | thrown things going off | World |

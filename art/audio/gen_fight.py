@@ -246,6 +246,25 @@ def notice(name):
     return norm(mix((x, 0, 1), (x, 0.32, 1), (np.zeros(int(0.05 * SR)), 0.52, 0)))
 
 
+def case(name):
+    """A brass case on a hard floor: a thin bright tube that hops, quicker and weaker each time, and rolls a little."""
+    r = rng("case" + name)
+    at, gap, loud, hops = 0.0, r.uniform(0.13, 0.19), 1.0, []
+    for i in range(5):
+        # The same tube each time, struck at another place along it.
+        hops.append((metal(name + str(i % 2), 4700, 13500, 6, 0.03, 1.5, 0.25), at, loud))
+        at += gap
+        gap *= r.uniform(0.55, 0.68)
+        loud *= r.uniform(0.38, 0.58)
+    return norm(mix(*hops, (burst(name, 0.004, 900, 6000), 0, 0.25), (rattle(name, 5, 0.16, 2600, 7000, 0.006, 1.0), at, 0.05)))
+
+
+def carrier(name, secs=6.0):
+    """The target trolley: a small motor through its gears, and two wheels over a steel rail."""
+    wheels = band(noise(secs, name + "rail", -3), 250, 2200)
+    return norm(0.75 * motor(name, secs, 118, 9, 0.01, 0.35, hi=2600) + 0.3 * norm(wheels))
+
+
 def felt(name, f, dec):
     """Through the gloves and bones, with no air to carry the rest. The Foot bus dulls it further."""
     return norm(band(mix((thud(name, f, dec, 0.5), 0, 1), (metal(name, f * 1.7, 700, 4, dec, 0.4), 0, 0.4)), 40, 900))
@@ -258,6 +277,7 @@ add("gun/pass", 4, (goes_by,), bus="World", radius=3, gain=-9)
 add("hit/mark", 3, (mark, 210, 0.022), bus="Foot", radius=2, peak=-2.5, gain=-13)
 add("hit/mark_plate", 3, (click, 1700, 7600, 0.03), bus="Foot", radius=2, peak=-2.5, gain=-17)
 add("hit/mark_fell", 1, (mark, 95, 0.06), bus="Foot", radius=2, peak=-2.5, gain=-8)
+add("gun/case", 4, (case,), bus="World", radius=2, peak=-2.5, gain=-13)
 add("gun/hot", 2, (click, 500, 3000, 0.03), bus="World", radius=2, gain=-8)
 add("gun/lever", 2, (click, 1900, 9000, 0.006), bus="World", radius=2, gain=-10)
 add("hit/body", 4, (flesh,), bus="World", radius=4, gain=-2)
@@ -302,4 +322,5 @@ if __name__ == "__main__":
         made = pool.map(make, JOBS)
     for sid, x in made:
         B.save(sid, x, **SAVE[sid])
+    B.save("range/carrier", carrier("carrier"), loop=True, rms=-20, bus="World", radius=3, gain=-8)
     B.close()

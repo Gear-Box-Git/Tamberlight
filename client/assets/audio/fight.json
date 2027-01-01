@@ -248,6 +248,19 @@
   "radius": 5,
   "seconds": 0.763
  },
+ "gun/case": {
+  "bus": "World",
+  "files": [
+   "gun/case.1.ogg",
+   "gun/case.2.ogg",
+   "gun/case.3.ogg",
+   "gun/case.4.ogg"
+  ],
+  "gain": -13,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.572
+ },
  "gun/hot": {
   "bus": "World",
   "files": [
@@ -484,6 +497,16 @@
   "loop": false,
   "radius": 5,
   "seconds": 0.72
+ },
+ "range/carrier": {
+  "bus": "World",
+  "files": [
+   "range/carrier.ogg"
+  ],
+  "gain": -8,
+  "loop": true,
+  "radius": 3,
+  "seconds": 6.0
  },
  "throw/bounce": {
   "bus": "World",
