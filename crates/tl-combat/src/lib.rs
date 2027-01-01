@@ -13,6 +13,7 @@
 
 mod crew;
 mod hired;
+mod prize;
 mod dock;
 mod raiders;
 mod shots;
@@ -21,6 +22,7 @@ pub mod trial;
 mod wire;
 
 pub use dock::Bill;
+pub use prize::Prize;
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
 pub use wire::{decode, decode_all, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
@@ -131,6 +133,8 @@ struct Hull {
     /// Seconds of dock work left, once paid for.
     mending: Option<f64>,
     npc: Option<Box<raiders::Npc>>,
+    /// Was a raider until players clamped on to her.
+    prize: bool,
     told_lost: bool,
     /// Out of action at the last look.
     down: bool,
@@ -161,6 +165,7 @@ impl Hull {
             docked: false,
             mending: None,
             npc: None,
+            prize: false,
             told_lost: false,
             down: false,
             worth: 1.0,
@@ -195,6 +200,7 @@ impl Hull {
     }
     fn side(&self) -> Side {
         match &self.npc {
+            None if self.prize => Side::Prize,
             None => Side::Player,
             Some(n) if n.trip.is_some() || n.guard => Side::Trader,
             Some(_) => Side::Raider,

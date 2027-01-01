@@ -12,6 +12,8 @@ const EYES := 1.6
 const CRATE_REACH := 2.2
 ## As long as the server waits for the second ask.
 const WARN_SECONDS := 6.0
+## News of a cut comes more often than this while somebody is at it.
+const CUT_SECONDS := 1.5
 const DOOR_REACH := 2.0
 const SEAT_REACH := 1.3
 ## From the feet to a button on a hull, which hangs at chest height.
@@ -214,9 +216,13 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for d: Dictionary in model.data.doors:
 			if ship != id and not "outside" in d["joins"]:
 				continue
+			if _cut(id, d["name"]) >= 1.0:
+				continue # it will not shut again
 			var words := _door_words(id, d)
 			var act := _interact(id, d["name"])
 			var shut := {"NotAllowed": "Not here. Land, leave the air or push off from the station first."}
+			if ship != id and entities.prizes.get(id, {}).get("locked", false) and entities.ships[id].group_value(d["group"]) < 0.5:
+				words = _cut_words(id, d["name"])
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
 				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": words, "action": act, "why": shut})
 			# From the foot of the ramp too, unless there is a button near it.
@@ -239,7 +245,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for s: Dictionary in model.data.seats:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"]),
-				"why": {"NotAllowed": "This is somebody else's ship."}})
+				"why": {"NotAllowed": "Her crew still hold her." if entities.prizes.get(id, {}).get("locked", false) else "This is somebody else's ship."}})
 	if hands_free:
 		for offer: Callable in more:
 			out.append_array(offer.call(feet))
@@ -316,6 +322,18 @@ func _wrecked(me: Dictionary) -> bool:
 ## The same names as `is_pump` in crates/tl-server/src/rescue.rs.
 static func _is_pump(point: String) -> bool:
 	return point.begins_with("term_fuel") or point == "term_ship"
+
+
+## How far somebody has cut through a door, 0 to 1.
+func _cut(ship: int, door: String) -> float:
+	return entities.locks.get("%d/cut_%s" % [ship, door], [0.0, 0.0])[0]
+
+
+func _cut_words(ship: int, door: String) -> String:
+	var cut: Array = entities.locks.get("%d/cut_%s" % [ship, door], [0.0, -100.0])
+	if Time.get_ticks_msec() / 1000.0 - cut[1] < CUT_SECONDS:
+		return "Cutting. Stay by the door, %d%%" % roundi(cut[0] * 100.0)
+	return "Locked. Cut through the door" if cut[0] <= 0.0 else "Go on cutting, %d%% through" % roundi(cut[0] * 100.0)
 
 
 ## The air in a room of a ship, 0 to 1.
