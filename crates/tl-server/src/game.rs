@@ -215,6 +215,8 @@ pub struct Game<S> {
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
     prizes: boarding::Prizes,
+    /// Who was last aboard a ship, or owned one, when it took or gave a hit.
+    trouble: BTreeMap<AccountId, Tick>,
 }
 
 struct Person {
@@ -626,6 +628,7 @@ impl<S: Storage> Game<S> {
             backs: Default::default(),
             fleet: None,
             prizes: Default::default(),
+            trouble: BTreeMap::new(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();

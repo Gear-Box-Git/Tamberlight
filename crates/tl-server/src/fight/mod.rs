@@ -9,6 +9,7 @@ mod data;
 pub mod fighter;
 mod law;
 mod made;
+pub mod moving;
 mod npc;
 mod prison;
 mod shop;
@@ -315,6 +316,7 @@ impl Fight {
             }
             fight.remains.push(Remains { entity: h.new_id(), owner: s.owner, name: s.name, pose: s.pose, since: s.since, pack: s.pack });
         }
+        fight.moved_in(h)?;
         Ok(fight)
     }
 

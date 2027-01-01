@@ -4,7 +4,25 @@
 use super::*;
 use crate::save::KIND_SYSTEMS;
 use crate::work::KIND_CRATE;
+use tl_jobs::{KIND_ITEM, KIND_JOB};
 use tl_ledger::{parcel::{self, Parcel}, Asset};
+use tl_match::Why;
+
+/// What is saved about a player by account, and goes wherever they go. A feature that saves something
+/// of its own about players, their things, jobs or loose goods has to be in one of these lists, and has to
+/// forget it in [`Game::pack`] and learn it in `Game::set_out`. What cannot travel has to be looked for in
+/// [`Game::may_leave`]. Friends and companies stay: see `cluster.rs`.
+const OF_PEOPLE: &[&str] = &[KIND_PERSON, "fighter", crate::deals::KIND_TRADER, crate::tales::KIND_STORY, KIND_NOTES, "craft_person", crate::make::KIND_NAME];
+const OF_THINGS: &[&str] = &[KIND_SHIP, KIND_CRATE, KIND_SYSTEMS, KIND_WICK, "gear", "craft_made", "craft_crate"];
+const OF_JOBS: &[&str] = &[crate::marks::KIND_CLOCK, crate::cases::KIND_CASE];
+/// These keys begin with whose goods they are.
+const OF_GOODS: &[&str] = &["craft_heap"];
+/// Ticks for which a fight between ships is remembered.
+const TROUBLE: u64 = 300 * SECOND;
+
+fn account_key(who: AccountId) -> String {
+    format!("{:032x}", who.0)
+}
 
 impl<S: Storage> Game<S> {
     /// Packs up a group and takes them out of this server. They must have their hands free, and
@@ -16,22 +34,49 @@ impl<S: Storage> Game<S> {
         let items = self.jobs.belongings(&mut parcel, who).map_err(|e| refusal("packing", e))?;
         // Where everything is now goes along, by the same records a restart would use.
         self.save();
-        let mut keys: HashSet<String> = items.iter().map(|i| key(*i)).collect();
-        keys.extend(who.iter().map(|a| person_key(*a)));
-        for kind in [KIND_SHIP, KIND_PERSON, KIND_CRATE, KIND_SYSTEMS] {
-            let rows = self.jobs.ledger_mut().records(kind).map_err(|e| refusal("packing", e.into()))?;
-            let mut rows: Vec<_> = rows.into_iter().filter(|(k, _)| keys.contains(k)).collect();
-            rows.sort();
-            parcel.records.extend(rows.into_iter().map(|(k, v)| (kind.to_owned(), k, v)));
+        let people: HashSet<String> = who.iter().flat_map(|a| [person_key(*a), account_key(*a)]).collect();
+        let things: HashSet<String> = items.iter().map(|i| key(*i)).collect();
+        let jobs: HashSet<String> = parcel.records.iter().filter(|r| r.0 == KIND_JOB).map(|r| r.1.clone()).collect();
+        let heaps: Vec<String> = who.iter().map(|a| format!("{}|", account_key(*a))).collect();
+        let named = |names: &HashSet<String>, k: &str| names.contains(k);
+        for (kinds, goes) in [
+            (OF_PEOPLE, &(|k: &str| named(&people, k)) as &dyn Fn(&str) -> bool),
+            (OF_THINGS, &|k| named(&things, k)),
+            (OF_JOBS, &|k| named(&jobs, k)),
+            (OF_GOODS, &|k| heaps.iter().any(|h| k.starts_with(h))),
+        ] {
+            for kind in kinds {
+                let rows = self.jobs.ledger_mut().records(kind).map_err(|e| refusal("packing", e.into()))?;
+                let mut rows: Vec<_> = rows.into_iter().filter(|(k, _)| goes(k)).collect();
+                rows.sort();
+                parcel.records.extend(rows.into_iter().map(|(k, v)| (kind.to_string(), k, v)));
+            }
         }
+        let known = |i: &ItemId| parcel.records.iter().any(|(kind, k, _)| (kind == KIND_ITEM || kind == "craft_made") && *k == key(*i));
+        if let Some(i) = items.iter().find(|i| !known(i)) {
+            return Err(refusal("packing", JobError::BadRecord(format!("nothing known of item {:032x}", i.0))));
+        }
+        parcel.records.extend(self.fight.iter().flat_map(|f| who.iter().map(|a| f.papers(*a))));
         self.jobs.depart(&parcel).map_err(|e| refusal("leaving for another server", e))?;
-        self.people.retain(|a, _| !who.contains(a));
-        self.out.retain(|(a, _)| !who.contains(a));
-        let gone: Vec<_> = self.ships.iter().filter(|(_, s)| items.contains(&s.item)).map(|(id, s)| (*id, s.item)).collect();
-        for (ship, item) in gone {
-            self.ships.remove(&ship);
-            self.stations.iter_mut().for_each(|s| s.tower.left(item));
+        let gone: Vec<_> = self.ships.iter().filter(|(_, s)| items.contains(&s.item) || s.lent && who.contains(&s.owner)).map(|(id, _)| *id).collect();
+        for ship in gone {
+            self.end_loan(ship);
+            self.combat.iter_mut().for_each(|c| c.remove(ship));
         }
+        for a in who {
+            self.people.remove(a);
+            self.trouble.remove(a);
+            self.fleet.iter_mut().for_each(|f| f.0.retain(|w, _| w != a));
+            self.fight.iter_mut().for_each(|f| f.moved_away(*a, &items));
+            self.deals.iter_mut().for_each(|d| d.moved_away(*a));
+            self.tales.iter_mut().for_each(|t| t.moved_away(*a));
+            self.residents.iter_mut().for_each(|r| r.left(*a));
+            self.animals.iter_mut().for_each(|n| n.moved_away(*a));
+            if let Some(Err(e)) = self.making.as_mut().map(|m| m.moved_away(self.jobs.ledger_mut(), *a)) {
+                log("workshops, after someone left for another server", e);
+            }
+        }
+        self.out.retain(|(a, _)| !who.contains(a));
         self.pass_on_notices();
         Ok(parcel)
     }
@@ -39,16 +84,18 @@ impl<S: Storage> Game<S> {
     /// Whether these people are standing somewhere they can be moved from. Deals they have open are
     /// only looked at by [`Game::pack`].
     pub fn may_leave(&self, who: &[AccountId]) -> Result<(), Refusal> {
-        // Each of the others saves something about a player by itself, which would stay behind.
-        let packed = [Preview::Combat, Preview::Outposts].map(Preview::name);
-        if self.previews.iter().any(|p| !packed.contains(&p.as_str())) {
-            return Err(Refusal::NotAllowed);
-        }
         let theirs = |ship: EntityId| self.ships.get(&ship).is_some_and(|s| who.contains(&s.owner));
         for a in who {
             let p = self.people.get(a).ok_or(Refusal::Gone)?;
-            let elsewhere = matches!(p.foot.frame, FrameId::Interior(ship) if !theirs(ship));
-            if elsewhere || self.work.carried_by(*a).is_some() {
+            let elsewhere = matches!(p.foot.frame, FrameId::Interior(ship) if !theirs(ship) || self.ships[&ship].lent);
+            if elsewhere || matches!(p.foot.frame, FrameId::Beside(_)) || self.work.carried_by(*a).is_some() {
+                return Err(Refusal::Busy);
+            }
+            // What lies, stands or is being made here cannot come along.
+            let rooted = self.fight.as_ref().is_some_and(|f| f.left_a_pack(*a))
+                || self.deals.as_ref().is_some_and(|d| d.is_melting(*a))
+                || self.making.as_ref().is_some_and(|m| m.keeps(*a));
+            if rooted || self.held(*a).is_some() {
                 return Err(Refusal::Busy);
             }
         }
@@ -59,6 +106,25 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Busy);
         }
         Ok(())
+    }
+
+    /// Why someone may not leave for another copy of this world, also by logging off: they are in a
+    /// fight, or were a moment ago, or the law here still wants something of them.
+    pub fn held(&self, who: AccountId) -> Option<Why> {
+        let hunted = self.fight.as_ref().is_some_and(|f| f.law_holds(who, self.now));
+        let fought = self.trouble.get(&who).is_some_and(|t| self.tick.0 < t.0 + TROUBLE);
+        let fighting = fought || self.fight.as_ref().is_some_and(|f| !f.at_peace(who, self.now, self.tick));
+        if hunted { Some(Why::Bounty) } else { fighting.then_some(Why::Fighting) }
+    }
+
+    /// Ships shot at each other: nobody aboard either gets away to another copy of this world for a while,
+    /// nor do their owners.
+    pub(super) fn in_trouble(&mut self, ships: [EntityId; 2]) {
+        for ship in ships {
+            let aboard = self.people.iter().filter(|(_, p)| p.foot.frame == FrameId::Interior(ship)).map(|(a, _)| *a);
+            let all: Vec<_> = aboard.chain(self.ships.get(&ship).map(|s| s.owner)).collect();
+            self.trouble.extend(all.into_iter().map(|a| (a, self.tick)));
+        }
     }
 
     /// For servers that run side by side. Call before anyone joins.
@@ -141,6 +207,29 @@ impl<S: Storage> Game<S> {
     /// Puts what is now in the books into the world.
     fn set_out(&mut self, parcel: &Parcel) -> Result<(), Refusal> {
         let saved: HashMap<_, _> = parcel.records.iter().filter(|r| r.0 == KIND_SHIP).map(|(_, k, v)| (k.as_str(), v.as_slice())).collect();
+        let rows = |kind: &str| -> Vec<(String, Vec<u8>)> { parcel.records.iter().filter(|r| r.0 == kind).map(|(_, k, v)| (k.clone(), v.clone())).collect() };
+        self.wicks.iter_mut().for_each(|w| w.moved_in(rows(KIND_WICK)));
+        self.marks.iter_mut().for_each(|m| m.moved_in(rows(crate::marks::KIND_CLOCK)));
+        self.cases.iter_mut().for_each(|c| c.moved_in(rows(crate::cases::KIND_CASE)));
+        self.animals.iter_mut().for_each(|a| a.moved_in(rows(KIND_NOTES)));
+        if let Some(Err(e)) = self.fight(|f, h| f.moved_in(h)) {
+            log("the law and gear from another server", e);
+        }
+        if let Some(t) = &mut self.tales {
+            for (k, v) in rows(crate::tales::KIND_STORY) {
+                t.moved_in(&k, &v).unwrap_or_else(|e| log("from another server", e));
+            }
+        }
+        let of = |k: &str| u128::from_str_radix(k, 16).ok().map(AccountId);
+        for (k, v) in rows(crate::deals::KIND_TRADER) {
+            self.deals.iter_mut().zip(of(&k)).for_each(|(d, who)| d.moved_in(who, &v));
+        }
+        let names: HashMap<_, _> = rows(crate::make::KIND_NAME).into_iter().collect();
+        for who in parcel.records.iter().filter(|r| r.0 == tl_jobs::KIND_PLAYER).filter_map(|r| of(&r.1)) {
+            if let Some(Err(e)) = self.making.as_mut().map(|m| m.moved_in(self.jobs.ledger_mut(), who, names.get(&account_key(who)).map(Vec::as_slice))) {
+                log("workshops, after someone came from another server", e);
+            }
+        }
         let mut items: Vec<_> = parcel.holdings.iter().filter_map(|(_, a, _)| if let Asset::Item(i) = a { Some(*i) } else { None }).collect();
         items.sort_unstable();
         for item in &items {

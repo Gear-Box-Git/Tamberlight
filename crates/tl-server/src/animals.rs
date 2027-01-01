@@ -206,6 +206,16 @@ impl Habitat for Land<'_> {
     }
 }
 
+fn read((k, v): (String, Vec<u8>)) -> Option<(AccountId, FieldNotes)> {
+    match serde_json::from_slice(&v) {
+        Ok(n) => Some((AccountId(u128::from_str_radix(&k, 16).ok()?), n)),
+        Err(e) => {
+            eprintln!("animals: field notes unreadable: {e}");
+            None
+        }
+    }
+}
+
 impl Animals {
     pub fn open(data: &std::path::Path, world: &World, saved: Vec<(String, Vec<u8>)>) -> Result<Self, String> {
         let cat = Catalogue::load(&data.join("animals")).map_err(|e| e.to_string())?;
@@ -232,14 +242,17 @@ impl Animals {
             body.wild = wild;
             bodies.push(body);
         }
-        let read = |(k, v): (String, Vec<u8>)| match serde_json::from_slice(&v) {
-            Ok(n) => Some((AccountId(u128::from_str_radix(&k, 16).ok()?), n)),
-            Err(e) => {
-                eprintln!("animals: field notes unreadable: {e}");
-                None
-            }
-        };
         Ok(Self { cat, bodies, ids: BTreeMap::new(), shown: Vec::new(), notes: saved.into_iter().filter_map(read).collect(), told: BTreeMap::new(), unsaved: BTreeSet::new() })
+    }
+
+    /// They have left for another server, with their notes.
+    pub fn moved_away(&mut self, who: AccountId) {
+        self.notes.remove(&who);
+        self.told.remove(&who);
+        self.unsaved.remove(&who);
+    }
+    pub fn moved_in(&mut self, records: Vec<(String, Vec<u8>)>) {
+        self.notes.extend(records.into_iter().filter_map(read));
     }
 
     /// Whether they move this tick, so that nobody works out who is about for nothing.

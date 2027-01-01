@@ -213,6 +213,10 @@ impl MemoryStorage {
     pub fn commits(&self) -> u64 {
         self.lock().commits
     }
+    /// Everything saved besides property, by kind and key.
+    pub fn all_records(&self) -> BTreeMap<(String, String), Vec<u8>> {
+        self.lock().records.clone()
+    }
     fn lock(&self) -> std::sync::MutexGuard<'_, Saved> {
         self.0.lock().expect("a test panicked while holding the store")
     }

@@ -203,6 +203,22 @@ impl Deals {
         self.asked.retain(|(a, b)| *a != who && *b != who);
     }
 
+    /// Whether something of theirs is in a furnace here.
+    pub fn is_melting(&self, who: AccountId) -> bool {
+        self.works.melting(who)
+    }
+    /// They have left for another server, with their price book.
+    pub fn moved_away(&mut self, who: AccountId) {
+        self.left(who);
+        self.traders.remove(&who);
+        self.dirty.remove(&who);
+    }
+    pub fn moved_in(&mut self, who: AccountId, trader: &[u8]) {
+        if let Ok(t) = serde_json::from_slice(trader) {
+            self.traders.insert(who, t);
+        }
+    }
+
     /// True for asks that can add to the save, which are limited to so many a minute.
     pub fn saves(ask: &DealAsk) -> bool {
         !matches!(ask, DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
