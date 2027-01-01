@@ -484,3 +484,35 @@ fn whoever_breaks_out_is_worth_money_and_cannot_pay() {
     assert_eq!(p.money(BOB) - before, 600);
     assert!(p.g.with_fight(|f, h| f.sentence_left(ANN, h.now)).unwrap().unwrap() > 900, "what was left and ten minutes more");
 }
+
+// Test worlds
+
+#[test]
+fn every_scene_of_the_test_menu_plays() {
+    use tl_core::test::{LawScene, TestAsk};
+    let mut p = open(&MemoryStorage::new());
+    p.g.allow_tests();
+    let street = scene().iter().find(|b| b.name == "vantry").map(|b| (b, b.place.spawn("npc_street_1").unwrap())).map(|(b, s)| b.out(s.at, s.rot())).unwrap();
+    p.join(ANN, "Ann", street);
+    p.rest(1.5);
+    let test = |p: &mut Play, a: TestAsk| {
+        p.g.request(ANN, TxId(rand::random()), Action::Test(a)).unwrap();
+        p.rest(2.5);
+    };
+    test(&mut p, TestAsk::Law(LawScene::Stopped));
+    assert_eq!(p.stops(ANN), [(StopWhy::Goods, 1500)]);
+    p.answer(ANN, StopAnswer::Pay).unwrap();
+    assert_eq!(p.ended(ANN), [StopEnd::Fined]);
+    test(&mut p, TestAsk::Law(LawScene::Lockdown));
+    assert!(p.heard(ANN).any(|e| matches!(e, FightEvent::Area { threat: Some(Threat::Lockdown), tax_bp: 1000, .. })));
+    test(&mut p, TestAsk::Mend);
+    assert!(matches!(p.heard(ANN).filter(|e| matches!(e, FightEvent::Area { .. })).last(), Some(FightEvent::Area { threat: Some(Threat::Calm), .. })));
+    test(&mut p, TestAsk::Law(LawScene::Marshal));
+    assert!(p.record(ANN).on_shift && p.heard(ANN).any(|e| matches!(e, FightEvent::Call { .. })));
+    p.g.move_person(ANN, floor(5.0));
+    test(&mut p, TestAsk::Law(LawScene::Wanted));
+    assert!(p.record(ANN).wanted);
+    p.later(40);
+    p.rest(1.0);
+    assert_eq!(p.guards(&floor(5.0), 50.0).0, 2);
+}

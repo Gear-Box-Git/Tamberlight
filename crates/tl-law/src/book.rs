@@ -172,6 +172,14 @@ impl LawBook {
         Ok(self.areas[area].points)
     }
 
+    /// Sets an area's threat, for test worlds.
+    pub fn set_points(&mut self, area: &str, points: i64, now: Time) {
+        if let Some(a) = self.areas.get_mut(area).filter(|a| !a.lawless) {
+            (a.points, a.at, a.level) = (points.clamp(0, self.spec.most_points), now, Level::Calm);
+            let _ = self.level(area, now);
+        }
+    }
+
     /// Patrols, response and pay for the area now. `None` where there is no law.
     pub fn policing(&mut self, area: &str, now: Time) -> Result<Option<&LevelSpec>, LawError> {
         Ok(self.level(area, now)?.map(|l| self.spec.level(l)))
@@ -297,9 +305,10 @@ impl LawBook {
         Ok(Entry::credits(Holder::wallet(who), Holder::wallet(MINT), owed).to_vec())
     }
 
-    /// Forgets everything someone has done, for nothing.
+    /// Forgets everything someone has done, a lost badge too, for nothing.
     pub fn wipe(&mut self, who: AccountId) {
         self.records.remove(&who);
+        self.dismissed.remove(&who);
     }
 
     /// A town's own guards take in anyone who is down or has given up and has a sentence to serve,

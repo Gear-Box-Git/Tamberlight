@@ -6,12 +6,12 @@ use data::When;
 use npc::Of;
 use rand::RngCore;
 use std::collections::BTreeSet;
-use tl_core::fight::{StopAnswer, StopEnd, StopWhy, WantedRow};
+use tl_core::{fight::{StopAnswer, StopEnd, StopWhy, WantedRow}, test::LawScene};
 use tl_law::{
     chase::LEFT_ALONE,
     marshal::{Cause as StopCause, Rank},
     stop::{answer, scan_chance, Answer, Load, Outcome as Ended},
-    Crime, Level, MINUTE,
+    Crime, Level, Relation, Report, MINUTE,
 };
 use tl_ledger::{Holder, MINT};
 
@@ -519,6 +519,49 @@ impl Fight {
         for who in late {
             self.me(who, FightEvent::WantedList(self.police.list.clone()));
         }
+    }
+}
+
+// For test worlds
+
+/// Nobody: whom the tests blame for what nobody did.
+const STRANGER: AccountId = AccountId(7);
+
+impl Fight {
+    pub fn law_scene(&mut self, h: &mut Here, who: AccountId, scene: LawScene) -> Result<(), Refusal> {
+        let area = self.area_of(h, who);
+        let at = self.fighters.get(&who).ok_or(Refusal::Gone)?.foot.pose();
+        match scene {
+            LawScene::Stopped => {
+                let guards = self.fighters.iter().filter(|(a, f)| self.side(**a) == Some(Side::Law) && f.able(h.tick()) && f.foot.frame == at.frame);
+                let guard = guards.min_by(|a, b| a.1.foot.pos.distance(at.pos).total_cmp(&b.1.foot.pos.distance(at.pos))).map(|g| *g.0).ok_or(Refusal::Gone)?;
+                self.police.stopped.remove(&who);
+                self.halt(h, guard, who, StopWhy::Goods, Load { kg: 40, hidden_kg: 40, papers: 400, ..Load::default() });
+            }
+            LawScene::Wanted => {
+                let report = Report { area: area.into(), crime: Crime::Murder, by: who, victim: Some(AccountId(u128::from(h.tick().0) + 8)), relation: Relation::Strangers, witnesses: vec![(Witness::Camera, false)], taken: 0 };
+                self.law.book.report(&report, h.now).map_err(|_| Refusal::Invalid)?;
+                self.law.names.insert(who, self.fighters[&who].name.clone());
+                let soon = h.now - self.law.book.known(area).arrive + 15;
+                self.police.at_large.insert(who, (area, soon));
+            }
+            LawScene::Marshal => {
+                let Law { book, office, .. } = &mut self.law;
+                book.wipe(who);
+                office.join(who, book, h.now).and_then(|()| office.set_shift(who, true, book, h.now)).map_err(|_| Refusal::NotAllowed)?;
+                while office.rank(who) < Some(Rank::Captain) {
+                    office.answered_call(who);
+                }
+                let away = Pose { pos: at.pos + at.rot * DVec3::new(0.0, 0.0, -60.0), ..at };
+                self.police.last_call += 1;
+                let call = Call { id: self.police.last_call, crime: "Murder".into(), by: STRANGER, name: "Somebody".into(), area, at: outside(h.around, &away), since: h.now, answered: BTreeSet::new() };
+                self.me(who, call.news(h.now));
+                self.police.calls.push(call);
+            }
+            LawScene::Lockdown => self.law.book.set_points(area, i64::MAX, h.now),
+        }
+        self.law.unsaved = true;
+        Ok(())
     }
 }
 

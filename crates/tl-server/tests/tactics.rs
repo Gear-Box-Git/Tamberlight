@@ -50,7 +50,23 @@ fn at_the_gorge() -> G {
 
 #[test]
 fn robbers_hide_shout_and_take_their_time_to_hit() {
+    // How well each of them aims at one moment differs from one robber to the next, so one meeting
+    // says little: the middle one of five counts.
+    let mut before: Vec<_> = (0..5).map(shots_until_a_hit).collect();
+    before.sort_unstable();
+    assert!(before[2] > 5, "not by the first shots: {before:?}");
+}
+
+/// Ann walks into the gorge and stands there, after so many other sets of robbers have come and gone.
+/// Returns how many shots went by before one hit her.
+fn shots_until_a_hit(others: u32) -> usize {
     let mut g = at_the_gorge();
+    for _ in 0..others {
+        test(&mut g, TestAsk::Arm { guns: vec!["ostrell_p9".into(), "ostrell_sp2".into()] });
+        for _ in 0..40 {
+            g.step(|_, _| Control::None);
+        }
+    }
     let (mut shouts, mut shots, mut stung, mut first_hit) = (HashMap::<Shout, u32>::new(), 0, 0, None);
     let (mut hidden, mut seen, mut crouched) = (0, 0, 0);
     // Whoever is still looking at a black screen is left alone.
@@ -106,8 +122,7 @@ fn robbers_hide_shout_and_take_their_time_to_hit() {
     }
     assert!(shouts.contains_key(&Shout::Found));
     assert!(hidden * 4 > seen, "they keep behind things");
-    let (_, before) = first_hit.expect("whoever stands in the open is hit in the end");
-    assert!(before > 5, "but not by the first shots: {before}");
+    first_hit.expect("whoever stands in the open is hit in the end").1
 }
 
 #[test]

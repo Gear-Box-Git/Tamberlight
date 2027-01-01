@@ -269,13 +269,16 @@ impl Fight {
 
     /// For test worlds: heals someone, frees them and forgets their crimes. Without `anyway`, only for
     /// those who are down or in prison, who could not get on with anything else.
-    pub fn clean_slate(&mut self, who: AccountId, anyway: bool) {
+    pub fn clean_slate(&mut self, who: AccountId, anyway: bool, now: i64) {
         let Some(f) = self.fighters.get_mut(&who) else { return };
         f.just_here = true;
         if !anyway && f.body.is_up() && self.law.prison.block(who).is_none() {
             return;
         }
         f.wake(&self.body, tl_body::Grade::Hospital);
+        if anyway {
+            law::AREAS.iter().for_each(|a| self.law.book.set_points(a.0, 0, now));
+        }
         self.law.prison.pardon(who);
         self.law.book.wipe(who);
         self.law.unsaved = true;
