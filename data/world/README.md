@@ -22,7 +22,7 @@ let (pose, vel) = world.change_frame(&pose, &vel, FrameId::Body(body::ORU), tick
 
 Air is thickest on Oru, thin on Hale. All three moons have ground: Oru has canyons, dunes and salt flats; Sill has crevasses, a frozen sea and geyser cones; Hale has craters, stepped mine pits and spoil heaps. `weather()` gives dust and storm strength for drawing, scanners and the map.
 
-Out in the open each moon also has patches of broken country: sandstone benches, buttes and dry washes on Oru, tilted slabs, ridges and cracks on Sill, scarps, slumped crater walls and ejecta on Hale. None of it comes within 2 km of a site, cave or Vantry, nor into Vantry's canyon, and it is all there from 3.5 km. A new site in `sites.ron` clears its own surroundings, so look at the place again after adding one, and write `places.json` anew.
+Oru's sandiest parts are dune seas (`Cover::dune`), rows of dunes up to 19 m high about 200 m apart, with no rock, stones or scrub. Out in the open each moon also has patches of broken country: sandstone benches, buttes and dry washes on Oru, tilted slabs, ridges and cracks on Sill, scarps, slumped crater walls and ejecta on Hale. None of it comes within 2 km of a site, cave or Vantry, nor into Vantry's canyon, and it is all there from 3.5 km. A new site in `sites.ron` clears its own surroundings, so look at the place again after adding one, and write `places.json` anew.
 
 ## The Grindstone (off by default)
 
@@ -45,7 +45,7 @@ let (station, clear) = belt.station();                        // where Grindston
 - Searches cost more with the cube of the reach. Ask for a larger smallest radius when looking far.
 ## Caves
 
-`caves.ron` holds four caves: Threadneedle (sandstone, Oru), The Long Crack (ice, Sill), Stillwater (flooded, Oru) and Cinder Way (lava tube, Hale). Each has two mouths. Cinder Way takes a rover from one to the other. `World::current()` opens them, on the server and the client. Any other `World` behaves as if the file were not there until someone asks.
+`caves.ron` holds the prison mine and four caves: Threadneedle (sandstone, Oru), The Long Crack (ice, Sill), Stillwater (flooded, Oru) and Cinder Way (lava tube, Hale). Each has two mouths. Cinder Way takes a rover from one to the other. The Hale Mine has no mouth: it is shut off, holds air, and nobody walks in or out. What stands in it is the place `hale_prison` (`art/places/sites/hale_prison.py`), which has the same axes and reads its nodes from here, so build that place again after changing them. `crates/tl-sim/tests/mine.rs` walks all of it. `World::current()` opens them, on the server and the client. Any other `World` behaves as if the file were not there until someone asks.
 
 ```rust
 let world = World::tamber();

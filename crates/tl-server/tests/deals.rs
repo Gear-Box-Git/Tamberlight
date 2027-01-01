@@ -541,7 +541,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
                 Goal::Do(Verb::Buy, good, _) => sells(from, good),
                 Goal::Do(Verb::Sell, good, _) => sells(to, good),
                 Goal::Do(Verb::Stow, good, n) => *good == d.good && *n == u32::from(d.crates) && content.goods[good].by_hand,
-                Goal::Do(Verb::Sample | Verb::Heat | Verb::Crack, good, n) if good == "lampstone" => from == "vantry" && *n <= 10,
+                Goal::Do(Verb::Sample | Verb::Heat | Verb::Crack, good, n) if good == "lampstone" => [from, to].iter().any(|s| *s == "vantry") && *n <= 10,
                 Goal::Do(Verb::Refine, good, _) => to == "vantry" && good == "lampstone",
                 Goal::Do(Verb::Accuse, _, _) => content.cases.contains_key(*key),
                 Goal::Do(v, t, _) if content.fights.get(*key).is_some_and(|f| f.tells(*v, t)) => true,
@@ -551,7 +551,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
         }
     }
     let offered = |g: &G| g.jobs().offers(ANN).into_iter().filter(|o| content.jobs[&o.def].trial).count();
-    assert_eq!(offered(&g), trials.iter().filter(|(_, d)| d.after.is_none() && d.to != "ostrell_picket.dock").count());
+    assert_eq!(offered(&g), trials.iter().filter(|(k, d)| d.after.is_none() && content.begun_with(k).is_none() && d.to != "ostrell_picket.dock").count());
     // Work with guns among it: ship combat is on in every game.
     assert!(g.jobs().offers(ANN).iter().any(|o| content.fights.contains_key(&o.def)));
     let mut off = shut(&MemoryStorage::new());

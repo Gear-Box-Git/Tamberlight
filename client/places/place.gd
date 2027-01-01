@@ -544,7 +544,7 @@ func _light(l: Dictionary) -> void:
 		n.light_cull_mask &= ~HULL_LAYER  # or a station's turning wheel would wake the lamp every frame
 	if l.shadow:
 		n.shadow_caster_mask &= ~SHUT_LAYER
-	add_child(n)
+	_group(l.get("group", "")).add_child(n)
 	_lamps.append([n, l.shadow])
 	if l.spot != null:
 		var aim := _v(l.aim).normalized()
