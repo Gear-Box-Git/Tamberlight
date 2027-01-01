@@ -23,7 +23,7 @@ Run the tests of what you changed. The long ones run when it lands. Do not run `
 1. Merge the newest `main` into your branch, run `cargo metadata > /dev/null`, and commit `Cargo.lock` if it changed.
 2. Open a pull request to `main`, then give it the label `land`:
    `gh api repos/gear-box-git/tamberlight/issues/NUMBER/labels -f "labels[]=land"`
-3. `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main`. If yours fails or clashes, it takes the label off and says why. Mend it and add the label again.
+3. `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main`. If yours fails or clashes, it takes the label off and says why. The label `suspect N` only means that one of N failed and it is finding out which. Mend it and add the label again.
 
 - The label `check` runs the long checks on one pull request alone.
 - A change to `.github/workflows` is merged by hand once its checks are green, never by label. One that only touches `.md` files may be merged by hand too, after the quick checks: it does not disturb a group that is being checked.
