@@ -31,6 +31,10 @@ const HERE := 2.0
 const NEAR := 7.0
 ## Your own ship is marked from this far, metres.
 const LEFT := 8.0
+## A ship in the store of a port is further off than anything can fly, metres. See `SHELF` in the server's store.rs.
+const STORED := 5.0e10
+## Metres that each metre to another floor counts as.
+const STAIR := 8.0
 
 
 ## What the HUD marks on foot: where the next step is, marked `goal`, then `leads`, the way to the points of a
@@ -50,9 +54,22 @@ static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, ca
 		out.append(to)
 	out.append_array(leads.filter(func(m: Dictionary) -> bool: return not m.get("landed", false)))
 	var mine: Dictionary = me.get("mine", {})
-	if not mine.is_empty() and mine["id"] != ship and mine["distance"] > LEFT and not to.get("mine", false):
+	if _stored(mine):
+		var desk := _desk(entities, feet)
+		if not desk.is_empty() and not to.get("mine", false):
+			out.append(desk.merged({"distance": feet.distance_to(desk["position"]), "tone": "quiet"}))
+	elif not mine.is_empty() and mine["id"] != ship and mine["distance"] > LEFT and not to.get("mine", false):
 		out.append({"name": "Your ship", "position": mine["position"], "distance": mine["distance"], "tone": "quiet"})
 	return out
+
+
+static func _stored(mine: Dictionary) -> bool:
+	return float(mine.get("distance", 0.0)) > STORED
+
+
+## Where your ship is called up, while it is in the store below. Nothing where there is no desk.
+static func _desk(entities: Node, feet: Vector3) -> Dictionary:
+	return _terminal(entities, feet, "term_call", "Ship desk")
 
 
 static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carrying: bool, leads: Array, me: Dictionary) -> Dictionary:
@@ -95,11 +112,22 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 
 
 static func _board(entities: Node, feet: Vector3) -> Dictionary:
+	return _terminal(entities, feet, "term_jobs", "Job board")
+
+
+## The nearest terminal of a kind. One on another floor counts as further off, for the way there is by a stair.
+static func _terminal(entities: Node, feet: Vector3, point: String, words: String) -> Dictionary:
 	var best := {}
+	var least := INF
 	for place: Place in entities.places.values():
 		for p: Dictionary in place.points():
-			if p["name"].begins_with("term_jobs"):
-				best = _nearer(best, "Job board", place.global_transform * (Vector3(p["at"][0], p["at"][1], p["at"][2]) + CHEST), feet)
+			if p["name"].begins_with(point):
+				var at: Vector3 = place.global_transform * (Vector3(p["at"][0], p["at"][1], p["at"][2]) + CHEST)
+				var off := at - feet
+				var far := off.length() + STAIR * maxf(0.0, absf((off - place.global_basis * CHEST).dot(place.global_basis.y.normalized())) - 2.0)
+				if far < least:
+					least = far
+					best = {"name": words, "position": at}
 	return best
 
 
@@ -120,13 +148,16 @@ static func _far(leads: Array) -> bool:
 static func _aboard(entities: Node, feet: Vector3, ship: int, me: Dictionary) -> Dictionary:
 	if ship >= 0:
 		return _seat(entities, ship)
-	var own := _seat(entities, int(me.get("mine", {}).get("id", -1)))
+	var own := _seat(entities, int(me.get("mine", {}).get("id", -1))) if not _stored(me.get("mine", {})) else {}
 	return own.merged({"name": "Your ship", "mine": true}, true) if not own.is_empty() else _door(entities, feet, me)
 
 
 ## The way into the hold of your own ship, or of the nearest where that is not known.
 static func _door(entities: Node, feet: Vector3, me := {}) -> Dictionary:
 	var mine: Dictionary = me.get("mine", {})
+	if _stored(mine): # nowhere to walk to until it is called up
+		var desk := _desk(entities, feet)
+		return desk.merged({"mine": true}) if not desk.is_empty() else desk
 	var best := {}
 	for id: int in entities.ships:
 		var ship: ShipModel = entities.ships[id]
