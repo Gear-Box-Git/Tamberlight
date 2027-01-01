@@ -82,6 +82,26 @@ impl Job {
         }
     }
 
+    /// The part it is done at. `None` is anywhere in the room.
+    pub fn part(self) -> Option<PartKind> {
+        match self {
+            Job::SwapFuse(k) | Job::PatchPart(k) => Some(k),
+            Job::RaiseShields => Some(PartKind::Shield),
+            Job::StopReactor => Some(PartKind::Reactor),
+            Job::LoadTube(_) | Job::Extinguish | Job::SealBreach | Job::BraceHull => None,
+        }
+    }
+
+    /// Whether somebody whose feet are at `feet`, ship axes, can lay hands on it. Which room is for
+    /// [`Job::room`]. At a working seat the fuse shelf is at hand. `slack` is how much further counts.
+    pub fn in_reach(self, spec: &SystemsSpec, feet: DVec3, seated: bool, slack: f64) -> bool {
+        (seated && matches!(self, Job::SwapFuse(_)))
+            || self.part().is_none_or(|k| {
+                let bay = spec.bay(k);
+                (bay.at - feet).with_y(0.0).length() <= bay.reach + slack
+            })
+    }
+
     fn possible(self, s: &Systems, spec: &SystemsSpec, room: usize) -> Result<(), No> {
         let need = |ok: bool, no: No| if ok { Ok(()) } else { Err(no) };
         match self {

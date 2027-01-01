@@ -12,6 +12,10 @@ var _rows := {}
 var _spare: Label
 var _presets := {}
 var _why: Label
+var _vents: HFlowContainer
+var _vent_why: Label
+## The room with people in it that venting was asked for once, and when, milliseconds.
+var _sure := [-1, 0]
 var _dock: Button
 var _tow: Button
 
@@ -30,6 +34,12 @@ func build() -> void:
 	left.add_child(_cut)
 	_facts = UiKit.vbox(4)
 	left.add_child(_facts)
+	_vent_why = UiKit.wrapped("Venting shuts a room's doors and lets its air out into space. That puts the fire out.", "Quiet")
+	left.add_child(_vent_why)
+	_vents = HFlowContainer.new()
+	_vents.add_theme_constant_override("h_separation", 8)
+	_vents.add_theme_constant_override("v_separation", 8)
+	left.add_child(_vents)
 
 	var right := UiKit.vbox(8)
 	var scroll := UiKit.scroll(right) # large text needs more height than there is
@@ -73,8 +83,11 @@ func _refresh() -> void:
 			b.disabled = true
 		_dock.visible = false
 		_tow.visible = false
+		_vents.visible = false
+		_vent_why.visible = false
 		return
 	_tow.disabled = false
+	_show_vents(s)
 	var engineer: bool = s["role"] == "Engineer"
 	for p: String in _presets:
 		_presets[p].disabled = not engineer and s["role"] != "Pilot"
@@ -106,6 +119,41 @@ func _refresh() -> void:
 		UiKit.clear(_facts)
 		for l: Array in lines.slice(0, 6):
 			_facts.add_child(UiKit.fact(l[0], l[1], l[2]))
+
+
+## A button for each room with fire or smoke in it, or that is being vented. From the pilot's or the
+## engineer's seat any room, from anywhere else the one you are in.
+func _show_vents(s: Dictionary) -> void:
+	var rooms: Array = s["rooms"]
+	while _vents.get_child_count() < rooms.size():
+		_vents.add_child(UiKit.button("", _vent.bind(_vents.get_child_count())))
+	var any := false
+	for i in _vents.get_child_count():
+		var b: Button = _vents.get_child(i)
+		b.visible = i < rooms.size() and (rooms[i]["vent"] or rooms[i]["fire"] > 0.01 or rooms[i]["smoke"] > 0.2)
+		if not b.visible:
+			continue
+		any = true
+		var r: Dictionary = rooms[i]
+		b.disabled = not (s["role"] in ["Pilot", "Engineer"] or r.get("here", false))
+		if r["vent"]: b.text = "Stop venting the %s" % r["name"]
+		elif _asked(i): b.text = "%d in the %s. Press again to vent it" % [r["people"], r["name"]]
+		else: b.text = "Vent the %s" % r["name"]
+	_vents.visible = any
+	_vent_why.visible = any
+
+
+func _asked(room: int) -> bool:
+	return _sure[0] == room and Time.get_ticks_msec() - _sure[1] < 5000
+
+
+func _vent(room: int) -> void:
+	var r: Dictionary = state.combat["rooms"][room]
+	if not r["vent"] and r["people"] > 0 and not _asked(room):
+		_sure = [room, Time.get_ticks_msec()]
+		return
+	_sure = [-1, 0]
+	_order({"type": "Vent", "room": room, "open": not r["vent"]})
 
 
 func _order(o: Dictionary) -> void:

@@ -230,6 +230,34 @@ fn guns_stay_locked_near_a_port() {
     assert!(s.told.iter().any(|(_, t)| matches!(t, Tell::Report(r) if r.held)));
 }
 
+/// A part was once mended from anywhere in its room.
+#[test]
+fn a_part_is_mended_beside_it_and_walking_away_stops_the_work() {
+    let mut s = Sim::new("tern", 7);
+    let spec = tl_systems::SystemsSpec::tern();
+    let bay = spec.bay(PartKind::Cooler).at;
+    let room = &spec.rooms[spec.bay(PartKind::Cooler).room];
+    let far = bay.with_z(if bay.z > room.at.z { room.at.z - room.half.z + 0.2 } else { room.at.z + room.half.z - 0.2 });
+    let job = Ask::Order(Order::Start(Job::PatchPart(PartKind::Cooler)));
+    s.people.push((BOB, far, None));
+    s.secs(0.2);
+    s.sys().part_mut(PartKind::Cooler).health = 0.1;
+    assert_eq!(s.combat.ask(TERN, BOB, job), Err(Refusal::TooFar));
+    assert_eq!(s.combat.ask(TERN, BOB, Ask::FixHere), Err(Refusal::TooFar));
+    s.people.last_mut().unwrap().1 = bay;
+    s.step();
+    s.combat.ask(TERN, BOB, job).unwrap();
+    s.secs(5.0);
+    s.people.last_mut().unwrap().1 = far;
+    s.step();
+    assert!(s.sys().person(BOB).unwrap().task().is_none(), "walked away");
+    s.people.last_mut().unwrap().1 = bay;
+    s.step();
+    s.combat.ask(TERN, BOB, Ask::FixHere).unwrap();
+    s.secs(10.5);
+    assert!(s.sys().part(PartKind::Cooler).patched);
+}
+
 #[test]
 fn sys_014_patches_are_partial_and_a_dock_is_full() {
     let mut s = Sim::new("tern", 7);

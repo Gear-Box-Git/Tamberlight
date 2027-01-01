@@ -109,6 +109,7 @@ func test_every_working_seat_says_what_it_can_do() -> void:
 	var words := func(change: Dictionary) -> Array: return Hands._station(f.merged(change, true)).map(func(p: Dictionary) -> String: return p["action"])
 	same(words.call({"role": "Scanner"}), ["seat_target", "seat_decoy", "seat_turret", "seat_leave"], "the scanner's seat")
 	same(words.call({"role": "Engineer", "next_turret": null}), ["systems", "seat_leave"], "the engineer's seat")
+	same(words.call({"role": "Engineer", "next_turret": null, "fix": "Swap a fuse for the cooler"}), ["systems", "seat_load", "seat_leave"], "with a dead fuse")
 	same(words.call({"role": "Loader", "load": 0}), ["seat_load", "seat_torpedo", "seat_target", "seat_turret", "seat_leave"], "the loader's seat")
 	for p: Dictionary in Hands._station(f.merged({"role": "Loader", "load": 0}, true)):
 		check(UiActions.ALL.has(p["action"]), "%s is a real action" % p["action"])
@@ -158,6 +159,41 @@ func test_only_the_engineer_moves_single_blocks() -> void:
 	check(not screen._rows["Guns"].more.disabled and screen._rows["LongDrive"].less.disabled, "the engineer has both")
 	check("1,234" in screen._dock.text and screen._tow.visible, "bill and tow show: %s" % screen._dock.text)
 	screen.free()
+
+
+func test_a_burning_room_can_be_vented() -> void:
+	var f := fight()
+	var s := UiState.new()
+	s.take({"connected": true, "context": "pilot", "combat": f})
+	var screen := UiSystemsScreen.new()
+	screen.setup(s, UiGameLink.new(s), null)
+	tree.root.add_child(screen)
+	await frames()
+	var b: Button = screen._vents.get_child(0)
+	var shown := screen._vents.get_children().filter(func(v: Button) -> bool: return v.visible)
+	check(shown == [b] and b.text == "Vent the engine room" and not b.disabled, "only the burning room: %s" % b.text)
+	b.pressed.emit()
+	await frames()
+	check("Press again" in b.text, "somebody is in it: %s" % b.text)
+	f["role"] = null
+	await frames()
+	check(b.disabled, "not from another room")
+	f["rooms"][0]["here"] = true
+	f["rooms"][0]["vent"] = true
+	await frames()
+	check(not b.disabled and b.text == "Stop venting the engine room", b.text)
+	screen.free()
+
+
+func test_parts_that_need_work_are_marked() -> void:
+	var world := Node3D.new()
+	tree.root.size = Vector2i(UiStyle.REF)
+	tree.root.add_child(world)
+	load("res://ui/tests/scenes_combat.gd").combat_repairs(world)
+	await frames(4)
+	var hud: CombatHud = world.find_children("*", "CombatHud", true, false)[0]
+	check(hud.words_at.size() == 2, "both are named: %s" % [hud.words_at])
+	world.free()
 
 
 func test_the_pilot_is_told_to_ready_the_power() -> void:

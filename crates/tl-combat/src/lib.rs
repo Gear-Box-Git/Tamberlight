@@ -137,6 +137,8 @@ struct Hull {
     hands: BTreeMap<EntityId, Hands>,
     /// Stations taken standing up: who, and where the panel is.
     standing: BTreeMap<EntityId, (usize, DVec3)>,
+    /// Where everybody aboard is, ship axes.
+    feet: BTreeMap<EntityId, DVec3>,
     track: Track,
     target: Option<EntityId>,
     /// 1 is locked. Below 0 the next missile is still being readied.
@@ -177,6 +179,7 @@ impl Hull {
             spec,
             hands: BTreeMap::new(),
             standing: BTreeMap::new(),
+            feet: BTreeMap::new(),
             track: Track::default(),
             target: None,
             lock: 0.0,

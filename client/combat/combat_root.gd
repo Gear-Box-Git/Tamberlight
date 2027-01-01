@@ -361,6 +361,8 @@ func _buttons() -> void:
 		Game.ship_order({"type": "Torpedo"})
 	if Input.is_action_just_pressed("seat_load") and state.get("load") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Start", "value": {"type": "LoadTube", "value": state["load"]}}})
+	elif Input.is_action_just_pressed("seat_load") and state["role"] == "Engineer" and state.get("fix") != null and state["doing"] == null:
+		Game.ship_order({"type": "FixHere"})
 	if Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
 		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
 	if Input.is_action_just_pressed("fight_power") and CombatHud.sets_power(state):

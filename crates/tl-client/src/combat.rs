@@ -291,8 +291,24 @@ impl Combat {
             role == Some(Role::Loader) && Some(at.room) == room && !t.loaded && t.spares > 0 && me.is_some_and(|p| p.task().is_none())
         });
         let free = |job| !s.people.iter().any(|p| p.id != you && Some(p.room) == room && p.task().is_some_and(|t| t.0 == job));
-        let standing = role.is_none();
-        let fix = room.filter(|_| standing).and_then(|here| fix_first(s, spec, here).into_iter().find(|f| f.room == here && free(f.job)));
+        // What needs doing in this room, worst first, and whether it is within reach. An engineer at the
+        // fuses can still swap them; any other seat has to be left first.
+        let feet = view.latest(you).map(|e| e.pose.pos);
+        let near = |job: Job| feet.is_some_and(|at| job.in_reach(spec, at, role.is_some(), 0.0));
+        let jobs: Vec<_> = room
+            .into_iter()
+            .flat_map(|here| fix_first(s, spec, here).into_iter().filter(move |f| f.room == here))
+            .filter(|f| free(f.job) && matches!(role, None | Some(Role::Engineer)))
+            .collect();
+        let fix = jobs.iter().find(|f| near(f.job) && (role.is_none() || matches!(f.job, Job::SwapFuse(_))));
+        // One mark for each part that needs work, with its worst job.
+        let mut repairs: Vec<Value> = Vec::new();
+        for k in PartKind::ALL {
+            if let Some(f) = jobs.iter().find(|f| f.job.part() == Some(k)) {
+                let bay = spec.bay(k);
+                repairs.push(json!({ "at": vec3(bay.at), "reach": bay.reach, "near": near(f.job), "text": job_words(f.job), "order": job_order(f.job) }));
+            }
+        }
         let missile = s.racks.iter().zip(&spec.racks).find(|(n, _)| **n > 0).map(|(_, r)| r.missile.as_str());
         let incoming: Vec<_> = r
             .incoming
@@ -310,7 +326,7 @@ impl Combat {
             .enumerate()
             .map(|(i, (at, now))| {
                 let people = s.people.iter().filter(|p| p.room == i).count();
-                json!({ "name": room_words(&at.name), "at": vec3(at.at), "half": vec3(at.half), "fire": now.fire, "air": now.air, "smoke": now.smoke, "breach": now.breach > 0.0, "vent": now.venting, "people": people })
+                json!({ "name": room_words(&at.name), "at": vec3(at.at), "half": vec3(at.half), "fire": now.fire, "air": now.air, "smoke": now.smoke, "breach": now.breach > 0.0, "vent": now.venting, "people": people, "here": room == Some(i) })
             })
             .collect();
         let parts: Vec<_> = PartKind::ALL
@@ -412,6 +428,7 @@ impl Combat {
             "clamp": clamp,
             "docked": r.docked.map(|d| json!({ "price": d.quote.price, "seconds": d.quote.seconds, "left": d.left })),
         });
+        into["combat"]["repairs"] = repairs.into();
     }
 
     pub fn advance(&mut self, dt: f64) {
@@ -553,6 +570,17 @@ fn room_words(name: &str) -> String {
     }
 }
 
+/// The request that starts a job, as the client writes requests.
+fn job_order(j: Job) -> Value {
+    let job = match j {
+        Job::SwapFuse(k) => json!({ "type": "SwapFuse", "value": format!("{k:?}") }),
+        Job::PatchPart(k) => json!({ "type": "PatchPart", "value": format!("{k:?}") }),
+        Job::LoadTube(t) => json!({ "type": "LoadTube", "value": t }),
+        j => json!(format!("{j:?}")),
+    };
+    json!({ "type": "Order", "value": { "type": "Start", "value": job } })
+}
+
 fn job_words(j: Job) -> String {
     match j {
         Job::SwapFuse(k) => format!("Swap a fuse for the {}", part(k).to_lowercase()),
@@ -651,6 +679,37 @@ mod tests {
         assert_eq!(note(|s| s.blocks[Consumer::Shield as usize] = 0).0, "Shield not charging: no power is set for it");
         assert_eq!(note(|s| s.part_mut(PartKind::Shield).fuses = 0).0, "Shield fuses are all dead. Swap them in the engine room");
         assert_eq!(note(|s| s.part_mut(PartKind::Shield).health = 0.0), ("Shield generator is broken. Patch it in the engine room".into(), "not charging".into()));
+    }
+
+    /// Every part of every ship is offered to somebody who stands by it, and only then, and the
+    /// request is one the server knows.
+    #[test]
+    fn work_on_a_part_is_offered_beside_it() {
+        for part in PartKind::ALL {
+            let (mut c, mut v) = scene(0, DVec3::NEG_Z * 900.0);
+            let spec = SystemsSpec::tern();
+            let bay = spec.bay(part);
+            let s = &mut c.report.as_mut().unwrap().systems;
+            s.leave(ME);
+            s.board(ME, bay.room);
+            s.part_mut(part).health = 0.2;
+            for (off, near) in [(1.2, true), (2.2, false)] {
+                let pose = Pose { frame: FrameId::Interior(SHIP), pos: bay.at + DVec3::new(off, -1.0, 0.0), rot: DQuat::IDENTITY };
+                v.spawn(EntityState { id: ME, pose, vel: Velocity { linear: DVec3::ZERO, angular: DVec3::ZERO }, ship: None, person: None }, Tick(0));
+                let mut out = json!({ "context": "foot", "ship": {} });
+                c.show(&v, ME, &mut out);
+                let r = &out["combat"]["repairs"][0];
+                assert_eq!((&r["near"], out["combat"]["fix"].is_string()), (&json!(near), near), "{part:?} {off}");
+                let asked = crate::wire::from_script::<tl_combat::Ask>(r["order"].clone()).unwrap();
+                assert_eq!(asked, tl_combat::Ask::Order(Order::Start(Job::PatchPart(part))));
+            }
+        }
+        // As the systems screen asks for a vent.
+        let vent = json!({ "type": "Order", "value": { "type": "Vent", "room": 2, "open": true } });
+        assert_eq!(crate::wire::from_script::<tl_combat::Ask>(vent).unwrap(), tl_combat::Ask::Order(Order::Vent { room: 2, open: true }));
+        for job in [Job::StopReactor, Job::RaiseShields, Job::SwapFuse(PartKind::Cooler)] {
+            assert_eq!(crate::wire::from_script::<tl_combat::Ask>(job_order(job)).unwrap(), tl_combat::Ask::Order(Order::Start(job)));
+        }
     }
 
     #[test]

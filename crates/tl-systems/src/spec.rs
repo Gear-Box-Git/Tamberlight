@@ -103,6 +103,13 @@ pub struct Bay {
     /// Nothing bigger fits.
     pub size: u8,
     pub fitted: Part,
+    /// How far from it somebody may stand to work on it, metres along the deck.
+    #[serde(default = "arm")]
+    pub reach: f64,
+}
+
+fn arm() -> f64 {
+    1.6
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

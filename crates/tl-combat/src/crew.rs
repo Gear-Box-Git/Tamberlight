@@ -3,9 +3,9 @@
 use crate::{Aboard, Ask, Bill, Combat, Hull, Tell, To};
 use glam::DVec3;
 use serde::Deserialize;
-use std::{collections::HashMap, sync::OnceLock};
+use std::{collections::{BTreeMap, HashMap}, sync::OnceLock};
 use tl_core::{msg::Refusal, EntityId};
-use tl_systems::{crew::fix_first, missiles, No, Order, Role, Status, Systems, SystemsSpec};
+use tl_systems::{crew::fix_first, missiles, Job, No, Order, Role, Status, Systems, SystemsSpec};
 
 /// How far someone may lean from a panel they are working standing up, metres.
 const LEAN: f64 = 1.6;
@@ -37,6 +37,12 @@ fn panel(model: &str, name: &str) -> Option<(DVec3, f64)> {
 fn room_at(spec: &SystemsSpec, at: DVec3) -> usize {
     let off = |i: &usize| ((at - spec.rooms[*i].at).abs() - spec.rooms[*i].half).max(DVec3::ZERO).length();
     (0..spec.rooms.len()).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(0)
+}
+
+/// Whether somebody can lay hands on a job from where they are. `slack` is how much further counts.
+fn in_reach(feet: &BTreeMap<EntityId, DVec3>, sys: &Systems, spec: &SystemsSpec, who: EntityId, job: Job, slack: f64) -> bool {
+    let seated = sys.person(who).is_some_and(|p| p.seat().is_some());
+    feet.get(&who).is_none_or(|at| job.in_reach(spec, *at, seated, slack))
 }
 
 pub fn set_doors(h: &mut Hull, open: &dyn Fn(&str, &str) -> bool) {
@@ -93,6 +99,7 @@ impl Combat {
             for id in gone.into_iter().filter(|id| !people.iter().any(|p| p.who == *id)) {
                 h.sys.leave(id);
                 h.standing.remove(&id);
+                h.feet.remove(&id);
             }
         }
         for p in people {
@@ -101,6 +108,7 @@ impl Combat {
                 debug_assert_ne!(*id, p.ship);
                 h.sys.leave(p.who);
                 h.standing.remove(&p.who);
+                h.feet.remove(&p.who);
             }
             let Some(h) = self.ships.get_mut(&p.ship) else { continue };
             let (sys, spec) = (&mut h.sys, &h.spec);
@@ -115,6 +123,12 @@ impl Combat {
                 sys.board(p.who, room);
             }
             sys.moved(p.who, room);
+            h.feet.insert(p.who, p.at);
+            // Walking away from a part drops the work on it.
+            let away = |job: Job| !in_reach(&h.feet, sys, spec, p.who, job, 0.4);
+            if sys.person(p.who).and_then(|me| me.task()).is_some_and(|(job, _)| away(job)) {
+                let _ = tl_systems::order(sys, spec, p.who, Order::Stop);
+            }
             let Some(me) = sys.person_mut(p.who) else { continue };
             me.able = p.able;
             if !p.able || me.seat() == station {
@@ -172,7 +186,9 @@ impl Combat {
         let h = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
         let room = h.sys.person(who).ok_or(Refusal::TooFar)?.room;
         let busy = |job| h.sys.people.iter().any(|p| p.id != who && p.room == room && p.task().is_some_and(|t| t.0 == job));
-        let job = fix_first(&h.sys, &h.spec, room).into_iter().find(|f| f.room == room && !busy(f.job)).ok_or(Refusal::Gone)?.job;
+        let mut all = fix_first(&h.sys, &h.spec, room).into_iter().filter(|f| f.room == room && !busy(f.job)).peekable();
+        all.peek().ok_or(Refusal::Gone)?;
+        let job = all.find(|f| in_reach(&h.feet, &h.sys, &h.spec, who, f.job, 0.0)).ok_or(Refusal::TooFar)?.job;
         if h.sys.person(who).and_then(|p| p.task()).is_some_and(|(doing, _)| doing == job) {
             return Ok(()); // pressing again does not start it over
         }
@@ -196,6 +212,7 @@ impl Combat {
         match ask {
             // The server decides who sits where, and which doors are open.
             Ask::Order(Order::Sit(_) | Order::Stand | Order::Door { .. }) => return Err(Refusal::Invalid),
+            Ask::Order(Order::Start(job)) if matches!(role, None | Some(Role::Engineer)) && !in_reach(&h.feet, &h.sys, &h.spec, who, job, 0.0) => return Err(Refusal::TooFar),
             Ask::Order(o) => tl_systems::order(&mut h.sys, &h.spec, who, o).map_err(refusal)?,
             Ask::FixHere => {}
             Ask::Target(t) => {

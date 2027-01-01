@@ -147,6 +147,10 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	all.locks = {"2/warn_door_side": [1.0, now]}
 	expect(offer(hands, me, -1, ground, button), ["Press again to let all the air out and open the door to space"])
+	for d: Dictionary in tern.data.doors:
+		if not "outside" in d["joins"]:
+			all.locks = {"2/warn_%s" % d["name"]: [1.0, now]}
+			expect("the air in here" in hands._door_words(2, d), true)
 	all.locks = {"2/warn_door_side": [2.0, now]}
 	expect(offer(hands, me, -1, ground, button), ["Press again to open. Step out and the ship leaves you behind"])
 	all.locks = {}

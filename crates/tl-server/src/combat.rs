@@ -93,6 +93,7 @@ impl<S: Storage> Game<S> {
         let me = &self.people[&who];
         let bill = combat.ask(ship, me.id, ask)?;
         match ask {
+            Ask::Order(tl_systems::Order::Vent { room, open: true }) => self.shut_off(ship, room),
             Ask::Clamp => return self.clamp(ship),
             Ask::LetGo => return self.let_go(ship),
             _ => {}
@@ -120,6 +121,17 @@ impl<S: Storage> Game<S> {
                 Ok(())
             }
         }
+    }
+
+    /// Shuts the doors of a room that is about to be vented, so that only its own air goes.
+    fn shut_off(&mut self, ship: EntityId, room: usize) {
+        let Some(name) = self.combat.as_ref().and_then(|c| c.systems(ship)).and_then(|(_, spec)| spec.rooms.get(room)).map(|r| &r.name) else { return };
+        let Some(cabin) = cabin(&self.ships[&ship].model) else { return };
+        let shut: Vec<_> = cabin.doors.iter().filter(|d| d.joins.contains(name)).map(|d| d.name.clone()).collect();
+        let was = self.ship_doors(ship);
+        let doors = &mut self.ships.get_mut(&ship).expect("just seen").doors;
+        shut.iter().for_each(|d| doors.set(d, false));
+        self.tell_ship_doors(ship, was);
     }
 
     fn repair(&mut self, who: AccountId, tx: TxId, ship: EntityId, bill: Bill, price: i64) -> Result<(), Refusal> {

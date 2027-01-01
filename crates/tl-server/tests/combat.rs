@@ -9,7 +9,7 @@ use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
 use tl_server::{game::{Game, Start, PILOT}, preview::Preview};
-use tl_systems::{Damage, Hit, PartKind, Status};
+use tl_systems::{Damage, Hit, Order, PartKind, Status};
 
 const ANN: AccountId = AccountId(1000);
 const BOB: AccountId = AccountId(1001);
@@ -442,4 +442,39 @@ fn sys_013_holes_vents_ramps_and_smoke_are_in_the_air_people_breathe() {
     let (air, fire, _) = room(&mut p, "hold");
     assert!(air < 0.1 && fire == 0.0, "{air} {fire}");
     assert!(room(&mut p, "bunks").0 > 0.95);
+}
+
+/// Venting a room from its own controls shuts its doors first, so only its own air goes.
+#[test]
+fn sys_013_a_vented_room_puts_its_fire_out_and_keeps_the_rest_of_the_air() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let ship = p.ship();
+    let (engineer, hold) = {
+        let (_, spec) = p.game.combat_mut().unwrap().systems(ship).unwrap();
+        let at = |n: &str| spec.rooms.iter().position(|r| r.name == n).unwrap();
+        (at("engineer"), at("hold"))
+    };
+    let cabin = tl_sim::cabin::cabin("tern").unwrap();
+    let door = cabin.doors.iter().find(|d| d.joins.iter().any(|r| r == "engineer") && !d.is_outer()).unwrap();
+    p.stand(BOB, DVec3::new(0.0, -2.05, 3.0));
+    p.run(5);
+    p.stand(BOB, door.pos);
+    p.ask(BOB, Action::Interact { target: ship, point: door.name.clone() }).unwrap();
+    p.stand(BOB, DVec3::new(0.0, -2.05, 3.0));
+    p.run(60);
+    let rooms = |p: &mut Play| {
+        let (sys, _) = p.game.combat_mut().unwrap().systems(ship).unwrap();
+        (sys.rooms[engineer], sys.rooms[hold], sys.doors.iter().filter(|d| **d).count())
+    };
+    let open = rooms(&mut p).2;
+    p.game.combat_mut().unwrap().systems_mut(ship).unwrap().rooms[engineer].fire = 0.5;
+    p.combat(BOB, Ask::Order(Order::Vent { room: engineer, open: true })).unwrap();
+    p.run(30 * 25);
+    let (e, h, now) = rooms(&mut p);
+    assert!(now < open, "its door shut: {open} to {now}");
+    assert!(e.fire == 0.0 && e.air < 0.1 && h.air > 0.9, "{e:?} {h:?}");
+    assert_eq!(p.game.own_view(BOB).unwrap().0.own_person.unwrap().outside, tl_core::person::Outside::None);
+    p.combat(BOB, Ask::Order(Order::Vent { room: engineer, open: false })).unwrap();
+    p.run(30 * 70);
+    assert!(rooms(&mut p).0.air > 0.95);
 }
