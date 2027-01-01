@@ -158,7 +158,8 @@ def chunk(m, paint, size, at, rot=I3, seed=0, solid=False):
             path = [(half[0] * 0.5, 0, z), (half[0] * 1.15, 0.02, z), (half[0] * 1.35 + 0.08, 0.05 + 0.05 * g.random(), z + 0.05 * s), (half[0] * 1.45 + 0.14, 0.14 + 0.06 * g.random(), z + 0.09 * s)]
             m.tube("rust", [at + rot @ np.array(q) for q in path], 0.011, 7)
     if solid:
-        m.collide(tuple(np.asarray(size, float) * 0.94), at, rot)
+        for w, lo, hi in ((0.46, -0.9, 0.97), (0.74, -0.9, 0.3)):  # within the lump, which is narrower at the top: nobody stands on air beside it
+            m.collide((2 * half[0] * w, half[1] * (hi - lo), 2 * half[2] * w), at + rot @ np.array([0, half[1] * (hi + lo) / 2, 0]), rot)
 
 
 # ---------------------------------------------------------------- outposts
