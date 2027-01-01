@@ -114,9 +114,9 @@ def check(root):
 
     hands = read("client/boot/hands.gd")
     kinds = re.findall(r'^\t\t"(\w+)"', block(hands, "func _point_words("), re.M)
-    # Counters, beds and prison work get their words from the fight's own files.
+    # Counters, beds, the firing range and prison work get their words from the fight's own files.
     fight = read("client/fight/fight_words.gd")
-    worded = tuple(re.findall(r'"(\w+)": ', block(fight, "const SHELVES := {") + block(fight, "const LABOUR := {")))
+    worded = tuple(re.findall(r'"(\w+)": ', block(fight, "const SHELVES := {") + block(fight, "const LABOUR := {") + block(fight, "const RANGE := {")))
     if 'name.begins_with("bed_")' in read("client/fight/fight.gd"):
         worded += ("bed_",)
     placed = read("crates/tl-sim/src/scene.rs")
