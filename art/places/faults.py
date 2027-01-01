@@ -422,16 +422,22 @@ def hidden(place, s, eye=0.9, enough=0.97):
     return out
 
 
-def _outdoors(place, spot):
-    """Whether a standing spot is beyond a leaf of the ship's door, which is shut. The leaves stand one behind another, and the room's box takes in them all."""
-    at = np.array([spot[0][0] * CELL, spot[1] + 1.0, spot[0][1] * CELL])
+def _outdoors(place):
+    """Says whether a standing spot is beyond a leaf of the ship's door, which is shut. The leaves stand one behind another, and the room's box takes in them all."""
+    leaves = []
     for c, h, r, point in place.colliders:
-        here = (at - np.asarray(c, float)) @ r
-        if (point or "").startswith("door_main") and h[2] < h[0] and h[2] < h[1] and (np.abs(here) < h)[:2].all():
-            middle = -np.asarray(c, float) @ r  # the place's own middle
-            if here[2] * middle[2] < 0:
+        c, h, r = np.asarray(c, float), np.asarray(h, float), np.asarray(r)
+        if (point or "").startswith("door_main") and h[2] < h[0] and h[2] < h[1]:
+            leaves.append((c, h, r, (-c @ r)[2]))  # last, which side of it the place's own middle is
+
+    def beyond(spot):
+        at = np.array([spot[0][0] * CELL, spot[1] + 1.0, spot[0][1] * CELL])
+        for c, h, r, middle in leaves:
+            here = (at - c) @ r
+            if here[2] * middle < 0 and abs(here[0]) < h[0] and abs(here[1]) < h[1]:
                 return True
-    return False
+        return False
+    return beyond
 
 
 def look(name, closed=True):
@@ -442,7 +448,8 @@ def look(name, closed=True):
     s, whole = scene(place), scene(place, hull=True)
     # A person's eye is never inside a solid thing, so standing spots serve as eyes. Outdoor places have no walls to see past.
     inside = [q for q in stood if any((np.abs(np.array([q[0][0] * CELL, q[1] + 1.0, q[0][1] * CELL]) - c) < h - 0.6).all() for _, kind, c, h, _ in place.volumes if kind == "interior")]
-    inside = [q for q in inside if not _outdoors(place, q)]
+    beyond = _outdoors(place)
+    inside = [q for q in inside if not beyond(q)]
     out = {"floor": floor(place, whole, stood)}
     if closed and inside:
         at = eyes(inside)

@@ -348,6 +348,9 @@ func _pose_ship(v: Dictionary) -> void:
 	for g: StringName in [&"nav", &"landing"]:
 		_ship.set_lights(g, v.has("lights"))
 	_ship.set_lights(&"alarm", v.has("alarm"))
+	for g: StringName in _ship._lamp_groups:     # a dead ship has only its red lamps, as in the game
+		if g != &"alarm":
+			_ship.set_lights(g, not v.has("alarm"))
 	var room := _ship.data.room_at(v.from, 0.1)
 	_ship.set_aboard(room != "")
 	if room != "":

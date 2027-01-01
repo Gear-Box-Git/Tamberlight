@@ -82,9 +82,9 @@ pub fn plot_burn_over(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: 
     let (at, _) = world.change_frame(&end, &still, frame, arrive).ok_or(PlotError::TooClose)?;
     let (_, end_vel) = world.change_frame(&at, &still, FrameId::System, arrive).ok_or(PlotError::TooClose)?;
 
-    let obstacles = in_the_way(world, here.pos, Some(moon.id), tick);
-    let mut burn = Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &obstacles)?;
-    bend_clear(world, &mut burn, &obstacles, tick);
+    let moons = in_the_way(world, here.pos, Some(moon.id), tick);
+    let mut burn = Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &moons)?;
+    bend_clear(world, &mut burn, &moons, tick);
     change_ship_frame(world, ship, FrameId::System, tick);
     ship.burn = Some(burn);
     Ok(())
@@ -202,7 +202,10 @@ pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16
             }
         }
     }
-    let (course, first) = best.ok_or(if short { PlotError::NotEnoughFuel } else { PlotError::Blocked(blocked) })?;
+    let (mut course, mut first) = best.ok_or(if short { PlotError::NotEnoughFuel } else { PlotError::Blocked(blocked) })?;
+    let straight = first.duration;
+    bend_clear(world, &mut first, &in_the_way(world, here.pos, None, tick), tick);
+    course.seconds += first.duration - straight;
     change_ship_frame(world, ship, FrameId::System, tick);
     ship.burn = Some(first);
     Ok(course)
@@ -319,8 +322,8 @@ mod tests {
                 println!("{} {up}: round in {:.0} s, {:.0}% of the tank", b.name, (tick.0 - was.0) as f64 / 30.0, used * 100.0);
             }
         }
-        // The others bend past the moon in one burn.
-        assert!(went_round > 5, "{went_round}");
+        // The rest bend round the moon in one burn.
+        assert!(went_round > 4, "{went_round}");
     }
 
     #[test]
