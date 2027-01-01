@@ -6,6 +6,7 @@
   rust_tests.py --except tl-bots        everything else, and the examples in the documentation
 
 It builds only what it runs: the test programs of tl-bots take longer to build than all the others.
+With STOP_EARLY set, as in the merge train, nothing more starts after the first failure.
 """
 import argparse, itertools, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -48,7 +49,8 @@ def main():
         if lost:
             sys.exit(f"tests/ has {', '.join(sorted(lost))}, which no Cargo.toml lists")
     failed, passed = [], 0
-    together = [t for t in todo if t[:2] not in ALONE]
+    # Those of the server take longest, and most faults show in the others.
+    together = sorted((t for t in todo if t[:2] not in ALONE), key=lambda t: t[0] == "tl-server")
     alone = [t for t in todo if t[:2] in ALONE]
     with ThreadPoolExecutor(a.at_once) as pool:
         first = (each.result() for each in as_completed([pool.submit(run, *t) for t in together]))
@@ -59,6 +61,9 @@ def main():
                 failed.append(name)
                 print(got.stdout)
             print(f"{'FAILED' if got.returncode else 'ok':6} {took:4.0f} s  {name}", flush=True)
+            if got.returncode and os.environ.get("STOP_EARLY"):
+                print("failed: " + name, flush=True)
+                os._exit(1)  # without waiting for those that still run
     if not a.only and subprocess.run(["cargo", "test", "--workspace", "--doc", "--quiet"], cwd=ROOT).returncode:
         failed.append("examples in the documentation")
     print(f"{passed} tests passed in {len(todo)} programs")

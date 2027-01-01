@@ -85,6 +85,18 @@ func _try(asks: Array) -> String:
 		return "refused, " + ", ".join(refused)
 	if boot.ui.state.context != want:
 		return "should be %s, is %s" % [want, boot.ui.state.context]
+	# A new player chooses a first job before anything else, and the choice stays up until then.
+	if boot.ui.screen_name == "begin":
+		for press in 2: # the job, then its button
+			for down: bool in [true, false]:
+				var e := InputEventKey.new()
+				e.keycode = KEY_ENTER
+				e.physical_keycode = KEY_ENTER
+				e.pressed = down
+				Input.parse_input_event(e)
+				await _wait(0.2)
+		if not await _until(func() -> bool: return boot.ui.state.begin.is_empty() and boot.ui.screen == null, 10.0):
+			return "the first job cannot be chosen"
 	return "" if want == "pilot" or await _walks() else "cannot walk any way from here"
 
 
