@@ -4,7 +4,12 @@
   train.py join [NUMBER...]        merges the open pull requests labelled `land` (or only these) on to main,
                                    and pushes the result to a branch of its own
   train.py landed BRANCH           the checks passed: main moves to that branch
-  train.py failed BRANCH NUMBER... the checks failed: try half of them, or give the only one back
+  train.py failed BRANCH NUMBER... the checks failed or ran out of time: give back the only one whose fault it can be,
+                                   or mark those it can be
+
+Whose fault it can be follows from what each changes and which checks failed (AREAS in touches.py). Several get the
+label `suspect N`, with N for how many they were. The others go round again without them, and the suspects by halves,
+until the faulty one is alone. Labels keep this, because a waiting run is lost when the next one comes.
 
 A pull request that does not merge cleanly is left out and told so. The line with the network version is
 the one thing that may clash: it gets the next number.
@@ -12,11 +17,16 @@ the one thing that may clash: it gets the next number.
 import json, os, re, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
+from touches import AREAS
+
 LABEL = "land"
+SUSPECT = re.compile(r"suspect (\d+)")
 MOST = 12
 # What can make ships and people move otherwise. Then the long crowd test runs too, if not done for so many hours.
 MOVES = ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/")
 LONG_REST = 4
+# The train itself, which is no part of the game.
+OWN = ("tools/build/train.py", "tools/build/test_train.py", "tools/build/touches.py")
 VERSION = "crates/tl-core/src/msg.rs"
 NUMBER = re.compile(r"pub const PROTOCOL: u32 = (\d+);")
 CLASH = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re.S | re.M)
@@ -59,7 +69,7 @@ class Broken(Exception):
 def bring(head):
     """This clone lacks most files until something needs them. Git fetches what a merge needs by itself, but asks for the
     files of the merge before too, which only exist here, and then gets nothing: "not our ref". So fetch them first:
-    what both sides changed, and what came or went, where git looks for renames."""
+    what both sides changed, what came or went, where git looks for renames, and what is written out here."""
     wanted = set()
     for base in git("merge-base", "--all", "HEAD", head).stdout.split():
         sides = []
@@ -68,14 +78,13 @@ def bring(head):
             sides.append({path: what.split() for what, _, path in (l.partition("\t") for l in lines)})
         for side in sides:
             for path, (_, _, old, new, how) in side.items():
-                if how != "M" or all(path in s for s in sides):
+                if how != "M" or all(path in s for s in sides) or os.path.exists(path):
                     wanted |= {old, new}
-    # Nothing but zeros stands for no file.
-    asked = "".join(f"{blob}\n" for blob in sorted(wanted) if blob.strip("0"))
-    here = subprocess.run(["git", "cat-file", "--batch-check"], input=asked, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"}, capture_output=True, encoding="utf-8").stdout
-    missing = "".join(l.split()[0] + "\n" for l in here.splitlines() if l.endswith(" missing"))
+    # Nothing but zeros stands for no file. One at a time, because older versions of git give up at the first that is missing.
+    here = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+    missing = [b for b in sorted(wanted) if b.strip("0") and subprocess.run(["git", "cat-file", "-e", b], env=here, capture_output=True).returncode]
     if missing:
-        git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", check=False, say=missing)
+        git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", check=False, say="".join(f"{b}\n" for b in missing))
 
 
 def merge(number, head, title):
@@ -123,15 +132,43 @@ def say(**outputs):
                 f.write(f"{name}={value}\n")
 
 
+def suspicion(pull):
+    """How many it was among when a group failed through one of them, or None."""
+    return next((int(m[1]) for m in (SUSPECT.fullmatch(l["name"]) for l in pull["labels"]) if m), None)
+
+
+def unlabel(number, *names):
+    for name in names:
+        subprocess.run(["gh", "api", f"repos/{REPO}/issues/{number}/labels/{name.replace(' ', '%20')}", "-X", "DELETE"], capture_output=True)
+
+
+def clear(number):
+    """Takes off whatever says that it is a suspect."""
+    unlabel(number, *(l["name"] for l in api(f"issues/{number}/labels") if SUSPECT.fullmatch(l["name"])))
+
+
 def give_back(number, why):
     api(f"issues/{number}/labels/{LABEL}", "-X", "DELETE")
+    clear(number)
     api(f"issues/{number}/comments", "-f", f"body={why} Add the label `{LABEL}` again when it is ready.")
+
+
+def choose(waiting, turn):
+    """Who goes together: everybody who is no suspect, or half of the suspects from the smallest group. They take turns."""
+    fresh = [p for p in waiting if suspicion(p) is None]
+    suspects = [p for p in waiting if suspicion(p) is not None]
+    if fresh and (not suspects or turn % 2 == 0):
+        return fresh[:MOST]
+    least = min(map(suspicion, suspects), default=0)
+    suspects = [p for p in suspects if suspicion(p) == least]
+    return suspects[: max(1, len(suspects) // 2)]
 
 
 def join(only):
     waiting = [p for p in api("pulls?state=open&per_page=100") if any(l["name"] == LABEL for l in p["labels"]) and not p["draft"]]
-    waiting = [p for p in sorted(waiting, key=lambda p: p["number"]) if not only or p["number"] in only][:MOST]
-    taken = []
+    waiting = sorted(waiting, key=lambda p: p["number"])
+    waiting = [p for p in waiting if p["number"] in only] if only else choose(waiting, int(os.environ.get("GITHUB_RUN_NUMBER", 0)))
+    taken, back, base = [], [], git("rev-parse", "HEAD").stdout.strip()
     for p in waiting:
         n = p["number"]
         git("fetch", "origin", f"+refs/pull/{n}/head:refs/pull/{n}")
@@ -140,6 +177,7 @@ def join(only):
         # GitHub does not let a workflow change workflows.
         if git("diff", "--name-only", f"origin/main...refs/pull/{n}", "--", ".github/workflows").stdout.strip():
             give_back(n, "This changes the checks themselves, so somebody has to merge it by hand.")
+            back.append(n)
         else:
             try:
                 clashes = merge(n, f"refs/pull/{n}", p["title"])
@@ -148,17 +186,52 @@ def join(only):
             if clashes is None:
                 taken.append(n)
                 continue
+            back.append(n)
             beside = ", ".join(f"#{t}" for t in taken)
             shown = ", ".join(f"`{f}`" for f in clashes[:10]) + (f" and {len(clashes) - 10} more" if len(clashes) > 10 else "")
             give_back(n, "This does not merge cleanly with `main`" + (f" and the changes landing beside it ({beside})" if beside else "") + f". Clashing: {shown}.")
     branch = f"train/{os.environ.get('GITHUB_RUN_ID', 'here')}"
     if taken:
         git("push", "origin", f"HEAD:refs/heads/{branch}")
-    say(branch=branch if taken else "", numbers=" ".join(map(str, taken)))
+    elif back:
+        again()  # those that did not get a turn
+    say(branch=branch if taken else "", numbers=" ".join(map(str, taken)), base=base)
 
 
-def again(numbers=()):
-    api("actions/workflows/train.yml/dispatches", "-f", "ref=main", "-f", f"inputs[only]={' '.join(numbers)}")
+def again():
+    api("actions/workflows/train.yml/dispatches", "-f", "ref=main")
+
+
+def area(job):
+    """What in AREAS a job of ci.yml depends on, from its name, such as `check / client (windows-latest, ships)`."""
+    name = job.removeprefix("check / ").partition(" ")[0]
+    return AREAS.get(name, ("",))  # one that is not there weighs everything
+
+
+def blame(jobs, changed):
+    """Which pull requests can have made these jobs fail. `changed` has the files of each."""
+    areas = [area(j) for j in jobs]
+    could = [n for n, files in changed.items() if any(f.startswith(a) for a in areas for f in files)]
+    return could or list(changed)
+
+
+def failed(numbers):
+    run = f"actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    # A job that runs out of time counts as cancelled.
+    jobs = [j["name"] for j in api(f"{run}/jobs?per_page=100")["jobs"] if j["name"].startswith("check / ") and j["conclusion"] not in ("success", "skipped")]
+    changed = {}
+    for n in numbers:
+        git("fetch", "origin", f"+refs/pull/{n}/head:refs/pull/{n}")
+        changed[n] = git("diff", "--name-only", "--no-renames", f"origin/main...refs/pull/{n}").stdout.splitlines()
+    suspects = blame(jobs, changed)
+    print(f"{', '.join(jobs)} failed. It can be {' '.join(suspects)} of {' '.join(numbers)}.")
+    if len(suspects) == 1:
+        beside = f" beside {', '.join(f'#{n}' for n in numbers if n not in suspects)}, which can't affect them," if len(numbers) > 1 else ""
+        give_back(suspects[0], f"Its checks{beside} failed or ran out of time: {', '.join(jobs)}. See https://github.com/{REPO}/{run}.")
+    else:
+        for n in suspects:
+            clear(n)
+            api(f"issues/{n}/labels", "-f", f"labels[]=suspect {len(suspects)}")
 
 
 def lately(workflow):
@@ -171,7 +244,7 @@ def with_main(branch):
     exactly what was checked. Anything else has to go round again."""
     group = f"origin/{branch}"
     gained = git("diff", "--name-only", f"{group}...origin/main").stdout.split("\n")
-    if any(f and not f.startswith(".github/") and not f.endswith(".md") and f != "tools/build/train.py" for f in gained):
+    if any(f and not f.startswith(".github/") and not f.endswith(".md") and f not in OWN for f in gained):
         return group
     git("checkout", "--detach", group)
     who = ("-c", "user.name=tamberlight train", "-c", "user.email=github-actions[bot]@users.noreply.github.com")
@@ -191,18 +264,15 @@ def main():
         moved = git("push", "origin", f"{with_main(rest[0])}:refs/heads/main", check=False).returncode == 0
         git("push", "origin", "--delete", rest[0], check=False)
         if moved:
-            api("actions/workflows/ci.yml/dispatches", "-f", "ref=main")  # fills the caches
+            api("actions/workflows/ci.yml/dispatches", "-f", "ref=main", "-F", "inputs[landed]=true")  # fills the caches, and runs what only Windows does
             if any(f.startswith(MOVES) for f in gained) and not lately("long-tests.yml"):
                 api("actions/workflows/long-tests.yml/dispatches", "-f", "ref=main", "-f", "inputs[only]=crowd")
         again()
     elif what == "failed":
         branch, *numbers = rest
         git("push", "origin", "--delete", branch, check=False)
-        if len(numbers) == 1:
-            give_back(numbers[0], f"Its checks failed: https://github.com/{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']}.")
-            again()
-        else:
-            again(numbers[: len(numbers) // 2])
+        failed(numbers)
+        again()
 
 
 if __name__ == "__main__":
