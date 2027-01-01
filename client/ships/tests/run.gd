@@ -4,6 +4,10 @@ extends SceneTree
 ##   godot --headless --path client -s res://ships/tests/run.gd
 ## The expected poses are worked out here from the JSON alone, not with the code under test.
 
+const SIGHTS: Array[String] = ["shut", "open", "mixed"]
+
+var _sights: Array = SIGHTS
+var _rest := true                                # everything but looking round the rooms
 var _checks := 0
 var _fails := 0
 var _ship := ""
@@ -19,7 +23,14 @@ func _initialize() -> void:
 	_ship = "all"
 	_crates()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
-	var only := OS.get_cmdline_user_args()           # after --, to check just these. tools/build/build.py runs them in groups
+	var only := Array(OS.get_cmdline_user_args())    # after --, to check just these. tools/build/build.py runs them one by one
+	# A big ship goes in parts, side by side: sight=shut, sight=open or sight=mixed looks round its rooms with the doors
+	# like that and does nothing else, and sight=none does all the rest.
+	for a: String in only.filter(func(o: String) -> bool: return o.begins_with("sight=")):
+		only.erase(a)
+		_sights = [] if a == "sight=none" else [a.trim_prefix("sight=")]
+		_rest = a == "sight=none"
+		_ok(_rest or _sights[0] in SIGHTS, "no such part: %s" % a)
 	for s in only:
 		_ok(s in ships, "there is no ship called %s" % s)
 	var warm := _kinds("tern")
@@ -136,6 +147,8 @@ func _all() -> void:
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
 			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
+		if not (_rest if t != _hidden_rooms else _sights.size() > 0):
+			continue
 		m = ShipModel.create(_ship)
 		t.call(m)
 		m.free()
@@ -631,7 +644,8 @@ func _hidden_rooms(m: ShipModel) -> void:
 	for r in m.data.rooms:
 		floors += (r.max.x - r.min.x) * (r.max.z - r.min.z)
 	var apart := maxf(0.6, sqrt(floors * 6 / MOST_LOOKS))   # metres; two heights, and three ways the doors stand
-	for doors: String in ["shut", "open", "mixed"]:
+	for doors: String in _sights:
+		seed(7)                                        # and the same whether the others are looked at or not
 		view[doors] = Vector2i.ZERO
 		for i in m.data.doors.size():
 			var d := m.data.doors[i]
