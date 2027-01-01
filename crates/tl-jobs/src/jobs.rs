@@ -315,6 +315,10 @@ impl<S: Storage> Jobs<S> {
     pub fn with_fights(&self) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(|j| self.content.fights.contains_key(&j.def))
     }
+    /// Jobs under way that another player pays for.
+    pub fn with_contracts(&self) -> impl Iterator<Item = &Job> + '_ {
+        self.jobs.values().filter(|j| j.contract.is_some())
+    }
     /// Jobs under way that have points to visit.
     pub fn with_marks(&self) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(|j| self.content.marks.contains_key(&j.def))
