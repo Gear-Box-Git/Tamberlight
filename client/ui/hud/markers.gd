@@ -12,6 +12,8 @@ var camera: Camera3D
 var items: Array = []
 ## Panels a label must not cover. The diamond still shows.
 var avoid: Array[Rect2] = []
+## A panel that nothing at all is drawn over, such as the law's (FightHud).
+var cover := Rect2()
 ## Pointers to things out of view stay inside this.
 var ring := Rect2()
 var dot := false
@@ -24,7 +26,7 @@ static func make() -> UiMarkers:
 
 
 func show_state(s: UiState, cam: Camera3D, vertical_fov: float) -> void:
-	items = s.markers.filter(func(m: Dictionary) -> bool: return wanted(m, s))
+	items = (s.markers + s.calls).filter(func(m: Dictionary) -> bool: return wanted(m, s))
 	camera = cam
 	fov = vertical_fov
 	heading = s.heading
@@ -86,7 +88,7 @@ static func words(m: Dictionary) -> String:
 
 
 func _draw() -> void:
-	if dot:
+	if dot and not cover.has_point(size / 2.0):
 		draw_circle(size / 2.0, 3.0, Color(0, 0, 0, 0.5), true, -1, true)
 		draw_circle(size / 2.0, 2.0, UiStyle.TEXT, true, -1, true)
 	var used: Array[Rect2] = []
@@ -95,6 +97,8 @@ func _draw() -> void:
 		if p.is_empty():
 			continue
 		var at: Vector2 = p["at"]
+		if cover.has_point(at):
+			continue
 		var colour := UiStyle.tone(str(m.get("tone", "")))
 		if p["seen"]:
 			UiHudDraw.diamond(self, at, 7, colour)
@@ -110,7 +114,7 @@ func _draw() -> void:
 		for u in used:
 			if u.intersects(plate):
 				plate.position.y = u.end.y + 2
-		if avoid.any(func(r: Rect2) -> bool: return r.intersects(plate)):
+		if cover.intersects(plate) or avoid.any(func(r: Rect2) -> bool: return r.intersects(plate)):
 			continue
 		used.append(plate)
 		draw_rect(plate, Color(0, 0, 0, 0.5))

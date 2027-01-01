@@ -32,6 +32,15 @@ var area := {}
 var watch: MineWatch
 var prison := {}
 var wrongs: Array = []
+## While stopped: {"by", "why", "seconds", "fine", "left", "sent": seconds until it may be answered again}.
+var stopped := {}
+## For a marshal on shift: id of someone near to why they may be stopped.
+var suspects := {}
+## For a marshal on shift: call id to {"crime", "by", "area", "left"}.
+var calls := {}
+## Who the server last said is wanted, and when, in seconds since the game started.
+var wanted: Array = []
+var wanted_at := 0.0
 ## {"work", "seconds", "gone"} while something takes time.
 var doing := {}
 ## Seconds until waking, or -1.
@@ -66,6 +75,7 @@ var _shelf := {}
 var _tried_at := {} ## the counter that a gun was taken to the range from
 var _from_bench := false ## and it was on the workbench there
 var _fov := 0.0
+var _let_go_first := false ## the trigger was pressed while stopped, and does nothing until let go
 
 
 func _init(root: UiRoot, entities: Node3D, camera: Camera3D) -> void:
@@ -88,7 +98,10 @@ func _ready() -> void:
 	add_child(watch)
 	add_child(lane)
 	Game.event.connect(_on_event)
-	Game.despawned.connect(func(id: int) -> void: people.forget(id))
+	Game.despawned.connect(func(id: int) -> void:
+		people.forget(id)
+		suspects.erase(id))
+	Game.connection_lost.connect(func() -> void: stopped = {})
 	Game.connected.connect(func(you: int) -> void:
 		_forget()
 		_me = you)
@@ -107,6 +120,10 @@ func _forget() -> void:
 	prison = {}
 	watch.forget()
 	wrongs = []
+	stopped = {}
+	suspects = {}
+	calls = {}
+	wanted = []
 	doing = {}
 	wakes_in = -1.0
 	_owed.clear()
@@ -124,6 +141,62 @@ func me() -> int:
 
 func is_down() -> bool:
 	return wakes_in >= 0.0 or people.how(me()) in HELPLESS
+
+
+## Somebody of the law is waiting for an answer.
+func is_stopped() -> bool:
+	return not stopped.is_empty()
+
+
+## What the player does about it. "GiveUp" is for someone wanted, and is the same as giving up at any time.
+func answer(how: String) -> void:
+	if not is_stopped() or stopped["sent"] > 0.0 or how not in answers().map(func(a: Dictionary) -> String: return a["how"] if a["off"] == "" else ""):
+		return
+	stopped["sent"] = 1.0
+	if how != "GiveUp":
+		ask({"type": "Answer", "how": how})
+	elif people.how(me()) != "GivenUp":
+		ask({"type": "GiveUp"})
+
+
+## The ways to answer: [{"how", "action", "text", "off": why not, or ""}].
+func answers() -> Array:
+	if not is_stopped():
+		return []
+	var out := []
+	var fine := int(stopped["fine"])
+	var short: bool = ui.state.money != null and float(ui.state.money) < fine
+	var add := func(how: String, action: String, off := "") -> void:
+		var words: String = FightWords.ANSWERS[how]
+		out.append({"how": how, "action": action, "text": words % UiWords.number(fine) if "%s" in words else words, "off": off})
+	if stopped["why"] in ["Wanted", "Report"]:
+		var broke_out: bool = record.get("crimes", []).any(func(c: Dictionary) -> bool: return c["crime"] == "PrisonBreak")
+		add.call("PayOwed", "stop_pay", "you broke out" if broke_out else "nothing to pay" if fine <= 0 else "not enough money" if short else "")
+		out[-1]["how"] = "Pay"
+		add.call("GiveUp", "stop_talk")
+	else:
+		# A checkpoint that finds nothing takes no money, so only goods already seen need it.
+		add.call("Pay", "stop_pay", "not enough money" if short and stopped["why"] == "Goods" else "")
+		add.call("Talk", "stop_talk")
+		add.call("Hide", "stop_hide")
+	add.call("Run", "stop_run")
+	return out
+
+
+## Where the open calls are, for the HUD. `feet` and `view` are the player's, `places` is `Game.thrown()`.
+func calls_marked(feet: Vector3, view: Basis, places: Array) -> Array:
+	if not on or calls.is_empty():
+		return []
+	var out := []
+	var up := Game.transform_of(me()).basis.y
+	for t: Dictionary in places:
+		if t["kind"] != "call" or t["place"] == null or not calls.has(t["id"]):
+			continue
+		var to: Vector3 = t["place"] - feet
+		var turn := rad_to_deg((-view.z).slide(up).signed_angle_to(to.slide(up), up))
+		out.append({"name": FightWords.called(calls[t["id"]]["crime"]), "position": t["place"], "distance": to.length(),
+			"bearing": wrapf(ui.state.heading - turn, 0.0, 360.0), "tone": "attention", "goal": true})
+	return out
 
 
 func gun() -> Dictionary:
@@ -161,6 +234,9 @@ func foot(input: Dictionary, dt: float) -> Dictionary:
 		input.merge({"move_dir": Vector3.ZERO, "run": false, "jump": false, "gun": "Lowered", "trigger": false, "breath": false}, true)
 		return input
 	var trigger := ui.controls.strength("tool_use") > 0.5
+	# No shot while stopped, and none from a button that was held as the stop ended.
+	_let_go_first = trigger and (_let_go_first or is_stopped())
+	trigger = trigger and not _let_go_first
 	var aim := ui.controls.strength("tool_aim") > 0.5
 	var armed := not gun().is_empty()
 	var running: bool = input["run"] and (input["move_dir"] as Vector3).length() > 0.1 and not aim and not trigger
@@ -192,6 +268,7 @@ func _process(dt: float) -> void:
 		prison["left"] = maxf(0.0, prison["left"] - dt)
 	if not doing.is_empty():
 		doing["gone"] += dt
+	_count_down(dt)
 	if state["context"] == "foot":
 		_keys(state, dt)
 	var limbs: Array = (state["own_person"] if state.get("own_person") is Dictionary else {}).get("limbs", [1, 1, 1, 1, 1, 1])
@@ -200,6 +277,27 @@ func _process(dt: float) -> void:
 	scoped = ScopeView.closeness_for(spec().get("zoom", 1.0), aimed) if people.from_the_eyes(me(), _camera) else 0.0
 	people.scoped(me(), scoped > 0.0)
 	_zoom()
+
+
+func _count_down(dt: float) -> void:
+	if is_stopped():
+		stopped["left"] = maxf(0.0, stopped["left"] - dt)
+		stopped["sent"] = maxf(0.0, stopped["sent"] - dt)
+	for id: int in calls.keys():
+		calls[id]["left"] -= dt
+		if calls[id]["left"] <= 0.0:
+			calls.erase(id)
+
+
+func _stop_keys() -> void:
+	if Input.is_action_just_pressed("stop_pay"):
+		answer("Pay")
+	elif Input.is_action_just_pressed("stop_talk"):
+		answer("GiveUp" if stopped["why"] in ["Wanted", "Report"] else "Talk")
+	elif Input.is_action_just_pressed("stop_hide"):
+		answer("Hide")
+	elif Input.is_action_just_pressed("stop_run"):
+		answer("Run")
 
 
 func _keys(state: Dictionary, dt: float) -> void:
@@ -217,8 +315,15 @@ func _keys(state: Dictionary, dt: float) -> void:
 		return
 	_pressing = false
 	letting_go = 0.0
+	if is_stopped():
+		# Before the crate is thought of: whoever carries one can answer too.
+		_stop_keys()
 	if state["person"].get("carrying") != null:
 		return
+	if Input.is_action_just_pressed("mend"):
+		_mend(state)
+	if is_stopped():
+		return # no shot, throw, blow or change of gun while the law waits
 	if Input.is_action_just_pressed("strap") and not gun().is_empty():
 		ask({"type": "Clear"} if hands["jammed"] else {"type": "Reload", "round": round_kind})
 	if Input.is_action_just_pressed("gun_mode") and spec().get("modes", []).size() > 1:
@@ -228,15 +333,17 @@ func _keys(state: Dictionary, dt: float) -> void:
 	if Input.is_action_just_pressed("strike"):
 		var quiet: bool = kit["blade"] == null or Input.is_action_pressed("foot_down")
 		ask({"type": "Strike", "alive": quiet})
-	if Input.is_action_just_pressed("mend"):
-		var leaking: bool = state.get("own_person") is Dictionary and state["own_person"].get("suit_leak", false)
-		var bleeds: bool = hurt["bleeding"].has(true)
-		if bleeds and kit["dressings"] == 0:
-			ui.state.notice.emit("You have no dressings", "attention")
-		elif bleeds:
-			ask({"type": "Treat", "who": me()})
-		elif leaking:
-			ask({"type": "PatchSuit", "who": me()})
+
+
+func _mend(state: Dictionary) -> void:
+	var leaking: bool = state.get("own_person") is Dictionary and state["own_person"].get("suit_leak", false)
+	var bleeds: bool = hurt["bleeding"].has(true)
+	if bleeds and kit["dressings"] == 0:
+		ui.state.notice.emit("You have no dressings", "attention")
+	elif bleeds:
+		ask({"type": "Treat", "who": me()})
+	elif leaking:
+		ask({"type": "PatchSuit", "who": me()})
 
 
 ## What `ToolChoice` may take out besides tools.
@@ -347,12 +454,13 @@ func things(feet: Vector3) -> Array:
 			continue
 		var them := people.how(id)
 		var name: String = ui.link.names.get(id, "them")
+		var sought: bool = people.is_wanted(id) or suspects.has(id)
 		if them in HELPLESS or them == "GivenUp":
-			if people.is_wanted(id):
+			if sought:
 				say.call(at, REACH, "Bring in %s" % name, {"type": "Arrest", "who": id})
 			elif them != "GivenUp":
 				say.call(at, REACH, "Help %s" % name, {"type": "Treat", "who": id})
-		elif record.get("on_shift", false) and people.is_wanted(id):
+		elif record.get("on_shift", false) and sought:
 			say.call(at, 6.0, "Stop %s" % name, {"type": "Stop", "who": id})
 	for id: int in _entities.packs:
 		say.call(Game.transform_of(id).origin, REACH, "Take what %s left" % _entities.packs[id], {"type": "Search", "who": id})
@@ -423,6 +531,8 @@ func prompts(rest: Array) -> Array:
 			out.append({"action": "strap", "text": "Clear the jam"})
 		elif loaded() == 0 and hands["spare"] > 0:
 			out.append({"action": "strap", "text": "Reload"})
+	if is_stopped():
+		return out.filter(func(p: Dictionary) -> bool: return p.get("action") not in ["put_down", "strap", "tool_use", "tool_head", "gun_mode", "strike"])
 	return out
 
 
@@ -455,6 +565,7 @@ func _on_event(event: Dictionary) -> void:
 			doing = {} if e["work"] == null else {"work": e["work"], "seconds": e["seconds"], "gone": 0.0}
 		"Died":
 			wakes_in = e["wakes_in"]
+			stopped = {}
 			ui.close_all()
 		"Bed":
 			var left: Variant = e["left"]
@@ -475,10 +586,41 @@ func _on_event(event: Dictionary) -> void:
 			_to_range(-1 if e["lane"] == null else int(e["lane"]))
 		"Record":
 			record = e
+			if not e["on_shift"]:
+				# Nothing more is said of these to someone off duty.
+				suspects = {}
+				calls = {}
 		"Warning":
 			ui.state.notice.emit("Careful. Hurting people here is a crime", "attention")
 		"Stopped":
-			ui.state.notice.emit("A marshal tells you to stop", "danger")
+			stopped = {"by": e["by"], "why": e["why"], "seconds": float(e["seconds"]), "fine": e["fine"], "left": float(e["seconds"]), "sent": 0.0}
+			# The panel is not seen from a seat or behind a screen.
+			if ui.state.context != "foot" or ui.screen != null or (ui.slate != null and ui.slate.raised()):
+				ui.state.notice.emit(FightWords.stopped_by(ui.link.names.get(e["by"], "")), "danger")
+		"StopOver":
+			var why: String = stopped.get("why", "")
+			stopped = {}
+			var line := FightWords.stop_end(e["how"], why, people.how(mine) == "GivenUp")
+			ui.state.notice.emit(line, "good" if e["how"] == "Waved" else "danger" if e["how"] in ["Caught", "Ran"] else "")
+		"Suspect":
+			if e["why"] == null:
+				suspects.erase(e["who"])
+			else:
+				suspects[e["who"]] = e["why"]
+		"Call":
+			if not calls.has(e["id"]):
+				ui.state.notice.emit(FightWords.call_in(e["crime"], e["by"], e["area"]), "attention")
+			calls[e["id"]] = {"crime": e["crime"], "by": e["by"], "area": e["area"], "left": float(e["seconds"])}
+		"Answered":
+			calls.erase(e["id"])
+			ui.state.notice.emit("You got there. The call is answered", "good")
+		"CalledUp":
+			ui.state.notice.emit("%s is in lockdown. Marshal shifts there pay double" % e["area"], "attention")
+		"WantedList":
+			wanted = e["value"]
+			wanted_at = Time.get_ticks_msec() / 1000.0
+		"Freed":
+			ui.state.notice.emit("Time served. You are home at %s, and your record is clean." % e["place"], "good")
 		"Wronged":
 			wrongs.append({"by": e["by"], "crime": e["crime"]})
 			ui.state.notice.emit("%s hurt you. You can forgive it under Law" % e["by"], "attention")
@@ -489,13 +631,15 @@ func _on_event(event: Dictionary) -> void:
 				ui.state.notice.emit(FightWords.area(e), "attention" if e["threat"] in ["Crackdown", "Lockdown"] else "")
 		"Prison":
 			if e["left"] == null and not prison.is_empty():
-				# Whoever broke out is wanted, which is told at about the same time.
+				# Whoever broke out is wanted, which is told at about the same time. Time served says `Freed`.
 				get_tree().create_timer(0.5).timeout.connect(func() -> void:
-					var out: bool = record.get("wanted", false)
-					ui.state.notice.emit("You are out. They are looking for you" if out else "You are free to go", "attention" if out else "good"))
+					if record.get("wanted", false):
+						ui.state.notice.emit("You are out. They are looking for you", "attention"))
 			prison = {} if e["left"] == null else {"left": float(e["left"]), "block": e["block"], "dug": e["dug"], "ore": float(e["ore"])}
 			if prison.is_empty():
 				watch.forget()
+			else:
+				stopped = {}
 		"Watched", "Caught", "Draught", "Fast", "Lamps":
 			watch.hear(e)
 		"Gun":
@@ -610,7 +754,7 @@ func _gun_did(who: int, what: Variant, mine: int) -> void:
 ## The wrist device reads all of this from the interface's own state.
 func _show() -> void:
 	ui.state.take({"fight": {} if not on else {
-		"kit": kit, "record": record, "wrongs": wrongs, "area": area, "round": round_kind, "throw": throw_kind, "person": _entities.body_of(me()),
+		"kit": kit, "record": record, "wrongs": wrongs, "area": area, "wanted": wanted, "wanted_at": wanted_at, "stopped": is_stopped(), "round": round_kind, "throw": throw_kind, "person": _entities.body_of(me()),
 		"given_up": people.how(me()) == "GivenUp", "bleeding": hurt["bleeding"].count(true), "blood": hurt["blood"], "act": act},
 		"law": FightWords.law(record) if on else ""})
 

@@ -25,6 +25,66 @@ const RANGE := {
 	"term_lane": "Choose a gun to try",
 }
 const THREAT := {"Calm": "Calm", "Watch": "The guards are watchful", "Crackdown": "Crackdown", "Lockdown": "Lockdown"}
+## What a level means, as data/law/law.ron has it. The tax is filled in from the server.
+const MEANS := {
+	"Calm": "Trade tax %d%%. Few guards, and the usual sentences.",
+	"Watch": "Trade tax %d%%. More guards, and sentences a quarter longer.",
+	"Crackdown": "Trade tax %d%%. Heavy guards and checkpoints, and sentences half as long again.",
+	"Lockdown": "Trade tax %d%%. Guards everywhere, and sentences doubled.",
+}
+## Why the law stops someone.
+const WHY := {
+	"Goods": "Their scanner shows goods you may not carry.",
+	"Checkpoint": "Checkpoint. They want to search you.",
+	"Wanted": "You are wanted.",
+	"Report": "You have been reported.",
+}
+## The ways to answer. "%s" is what it costs. "PayOwed" is "Pay" for someone wanted.
+const ANSWERS := {
+	"Pay": "Pay the %s fine and lose the goods",
+	"PayOwed": "Pay the %s you owe",
+	"Talk": "Talk your way out",
+	"Hide": "Say nothing, let them search",
+	"GiveUp": "Give yourself up",
+	"Run": "Run",
+}
+
+
+static func stopped_by(name: String) -> String:
+	return "%s has stopped you" % (name if name != "" else "A guard")
+
+
+## What walking off and keeping quiet come to.
+static func stop_note(why: String, seconds: float) -> String:
+	var silent := "you are refusing" if why in ["Wanted", "Report"] else "they search you"
+	return "Walk 12 m off and you are running. Say nothing for %d s and %s." % [roundi(seconds), silent]
+
+
+static func stop_end(how: String, why: String, given_up: bool) -> String:
+	match how:
+		"Waved": return "All clear. On your way."
+		"Fined": return "Paid. You owe nothing." if why in ["Wanted", "Report"] else "Fined. The goods are gone, and nothing is on record."
+		"Caught": return "They found it. The goods are gone, and smuggling is on your record."
+		"Ran": return "You ran. That is on your record."
+	return "You give yourself up. Keep your hands where they are." if given_up else "The stop is over."
+
+
+static func call_in(what: String, by: String, where: String) -> String:
+	return "Marshals: %s by %s at %s" % [crime(what).to_lower(), by if by != "" else "someone", where]
+
+
+static func called(what: String) -> String:
+	return "%s call" % crime(what)
+
+
+static func means(a: Dictionary) -> String:
+	if not MEANS.has(a.get("threat")):
+		return ""
+	return MEANS[a["threat"]] % roundi(float(a.get("tax_bp", 0)) / 100.0)
+
+
+static func ago(minutes: int) -> String:
+	return "just now" if minutes < 1 else "%d min ago" % minutes
 
 
 ## What the computer's people call out. Robbers and the law have words of their own.

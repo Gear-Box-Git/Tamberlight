@@ -445,7 +445,7 @@ func thrown(e: Dictionary) -> void:
 func _toss(dt: float) -> void:
 	var now := {}
 	for t: Dictionary in Game.thrown():
-		if t["place"] == null or t["kind"] == "flare": # that one is drawn by `thrown`
+		if t["place"] == null or t["kind"] in ["flare", "call"]: # a flare is drawn by `thrown`, a call is a marker
 			continue
 		now[t["id"]] = true
 		if not _tossed.has(t["id"]):

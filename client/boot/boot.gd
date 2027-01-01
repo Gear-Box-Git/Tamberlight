@@ -309,15 +309,18 @@ func _use_hands(me: Dictionary) -> void:
 	marks.show_marks(me.get("marks", []))
 	ui.hud.helpless = guns.on and guns.is_down()
 	if ui.hud.helpless:
-		ui.state.take({"markers": []}) # one from before would lie over what is said about being down
+		ui.state.take({"markers": [], "calls": []}) # they would lie over what is said about being down
 		return
+	ui.state.take({"calls": guns.calls_marked(feet, camera.global_basis, Game.thrown() if not guns.calls.is_empty() else [])})
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
 		# "markers" has the way of a story too, "leads" only that of a job.
 		# Nobody at a lane of the range is on their way anywhere, and a marker there lies over the target or its screen.
 		var ways: Array = [] if guns.lane.lane >= 0 else Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])))
 		ui.state.take({"markers": ways})
-	var act := hands.press(me, ship, Input.is_action_just_pressed)
+	# The controller's answers to a stop are held with the button that straps a crate.
+	var act := hands.press(me, ship, func(action: String) -> bool:
+		return Input.is_action_just_pressed(action) and not (guns.is_stopped() and action in ["strap", "put_down"]))
 	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
 		ui.state.notice.emit("Wait until the connection is back.", "attention")
 	elif act.has("order"):

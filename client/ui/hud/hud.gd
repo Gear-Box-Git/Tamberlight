@@ -120,12 +120,14 @@ func refresh(dt: float) -> void:
 	var fov := vertical_fov(cam)
 	compass.show_state(state)
 	objective.show_state(state)
+	if state.fight.get("stopped", false):
+		objective.visible = false # the law's panel takes its room (FightHud)
 	status.show_state(state)
 	trip.show_state(state)
 	hints.show_state(state)
 	party.show_state(state, not quiet)
 	warnings.show_state(state, quiet)
-	tips.tick(state, not quiet and not helpless and not chat.visible and not state.retrying, dt)
+	tips.tick(state, not quiet and not helpless and not chat.visible and not state.retrying and not state.fight.get("stopped", false), dt)
 	speed.put(UiReadout.speed_of(state) if air else [])
 	height.put(UiReadout.height_of(state) if air else [], UiReadout.air_facts(state))
 	var s := UiReadout.speed_of(state) if flying and not air else []

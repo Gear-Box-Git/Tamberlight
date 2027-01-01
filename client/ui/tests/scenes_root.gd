@@ -184,3 +184,57 @@ static func root_fight(root: Window) -> void:
 	fight.doing = {"work": FightWords.WORK.keys()[0], "seconds": 6.0, "gone": 2.0}
 	root.add_child(fight.hud)
 	root.set_meta("fight", fight)
+
+
+## Stopped by a marshal with a gun out and a wound being dressed, and every corner of the HUD filled.
+static func root_stopped(root: Window) -> void:
+	_stopped(root, "Goods", 1500)
+
+
+static func root_stopped_wanted(root: Window) -> void:
+	_stopped(root, "Wanted", 12000)
+
+
+static func _stopped(root: Window, why: String, fine: int) -> void:
+	var ui := _root(root, "foot")
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var fight := Fight.new(ui, Node3D.new(), cam)
+	fight.on = true
+	fight.kit["guns"] = [{"id": "ostrell_p9", "name": "Ostrell P9", "parts": [], "mode": 0, "capacity": 30}]
+	fight.kit["in_hand"] = 0
+	fight.hands.merge({"loaded": 12, "spare": 48, "raised": 1.0, "cone": 1.0}, true)
+	fight.doing = {"work": "Dressing", "seconds": 6.0, "gone": 2.0}
+	fight.stopped = {"by": 7, "why": why, "seconds": 20.0, "fine": fine, "left": 13.0, "sent": 0.0}
+	ui.link.names[7] = "Marshal Ines Okoro"
+	ui.state.take({"money": 400, "fight": {"stopped": true},
+		"prompts": fight.prompts([{"action": "use", "text": "Open the door"}, {"action": "put_down", "text": "Put down"}, {"action": "strap", "text": "Strap it down"}])})
+	ui.state.said.emit.call_deferred({"who": "Marshal Ines Okoro", "text": "Stand still. Let me see what you carry.", "kind": "speech"})
+	root.add_child(fight.hud)
+	root.set_meta("fight", fight)
+
+
+static func root_law(root: Window) -> void:
+	_law(root, 3)
+
+
+static func root_law_empty(root: Window) -> void:
+	_law(root, 0, true)
+
+
+static func root_law_full(root: Window) -> void:
+	_law(root, 30)
+
+
+static func _law(root: Window, names: int, clean := false) -> void:
+	var ui := _root(root, "foot")
+	var crimes := [] if clean else [{"id": 1, "crime": "Smuggling", "area": "Vantry", "fine": 1500}, {"id": 2, "crime": "FleeingAStop", "area": "Open space", "fine": 1000},
+		{"id": 3, "crime": "Murder", "area": "Corrin", "fine": 9000}]
+	var record := {"wanted": not clean, "crimes": crimes, "fines": 0 if clean else 11500, "bounty": 0 if clean else 1500, "sentence": 0 if clean else 1800,
+		"rank": "Deputy" if clean else null, "on_shift": false}
+	var wanted := range(names).map(func(i: int) -> Dictionary:
+		return {"name": ["Sam Varga", "Ines Okoro-Lindqvist the Younger", "Ari"][i % 3], "bounty": 12000 - i * 300, "crime": ["Murder", "Piracy", "ShipTheft"][i % 3], "area": ["Corrin", "Open space", "Vantry"][i % 3], "minutes": i * 7})
+	ui.state.take({"fight": {"record": record, "wrongs": [] if clean else [{"by": "Sam Varga", "crime": 9}], "area": {"name": "Vantry", "threat": "Lockdown", "tax_bp": 1000},
+		"wanted": wanted, "wanted_at": Time.get_ticks_msec() / 1000.0, "given_up": false, "act": func(_what: String, _value: Variant = null) -> void: pass}})
+	ui.open("wrist", "Law")

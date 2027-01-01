@@ -19,7 +19,7 @@ static func make() -> UiCompassStrip:
 func show_state(s: UiState) -> void:
 	visible = s.heading_known
 	heading = s.heading
-	marks = s.markers
+	marks = s.markers + s.calls
 	queue_redraw()
 
 

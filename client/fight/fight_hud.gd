@@ -21,6 +21,13 @@ var _busy_words: Label
 var _busy_bar: UiBar
 var _mine: Label
 var _down: VBoxContainer
+var _stop: PanelContainer
+var _stop_by: Label
+var _stop_why: Label
+var _stop_bar: UiBar
+var _stop_rows: VBoxContainer
+var _stop_note: Label
+var _stop_shape := 0
 var _title: Label
 var _line: Label
 var _bar: UiBar
@@ -69,6 +76,24 @@ func _ready() -> void:
 	_down.add_child(_title)
 	_down.add_child(_line)
 	_down.add_child(_bar)
+	_stop = PanelContainer.new()
+	_stop.theme = UiStyle.theme()
+	_stop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate := UiStyle.box(UiStyle.PLATE, Color.TRANSPARENT, 0, 14)
+	plate.set_corner_radius_all(3)
+	_stop.add_theme_stylebox_override("panel", plate)
+	add_child(_stop)
+	var inside := UiKit.vbox(6)
+	_stop.add_child(inside)
+	_stop_by = _label("Heading")
+	_stop_why = _label("Body")
+	_stop_bar = UiBar.make(100)
+	_stop_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stop_rows = UiKit.vbox(5)
+	_stop_note = _label("Small")
+	for c: Control in [_stop_by, _stop_why, _stop_bar, _stop_rows, _stop_note]:
+		inside.add_child(c)
+	_stop.visible = false
 
 
 func _stack() -> VBoxContainer:
@@ -121,8 +146,9 @@ func _process(dt: float) -> void:
 	if heard != "" and AudioDirector.current != null:
 		AudioDirector.current.play(heard)
 	var foot := fight.ui.state.context == "foot"
-	visible = fight.on and (foot or fight.wakes_in >= 0.0)
+	visible = fight.on and (foot or fight.wakes_in >= 0.0 or fight.is_stopped())
 	if not visible:
+		fight.ui.hud.markers.cover = Rect2()
 		return
 	var quiet := fight.ui.screen != null or (fight.ui.slate != null and fight.ui.slate.raised())
 	var down := fight.is_down()
@@ -133,7 +159,7 @@ func _process(dt: float) -> void:
 	m.set_shader_parameter("dark", 1.0 if dead else (0.55 if down else 0.0))
 	_hurt.visible = down or dead or _sting > 0.0 or fight.hurt["blur"] > 0.01 or fight.hurt["blood"] < 0.98
 	var size := _cross.size
-	_cross.visible = not down and not quiet
+	_cross.visible = foot and not down and not quiet
 	_cross.queue_redraw()
 	_scope.closeness = 0.0 if down or quiet else fight.scoped
 	if _scope.closeness > 0.0:
@@ -145,13 +171,63 @@ func _process(dt: float) -> void:
 		_mine.text += "\n" + MineWatch.advice(p)
 		UiHudDraw.fold(_mine, size.x * 0.36, UiStyle.SIZE_BODY) # between the corners of the HUD
 		_middle(_mine, size, size.y - 71 - _mine.get_combined_minimum_size().y) # below the rounds, clear of the notices above
-	_show_gun(size, not down and not quiet)
+	_show_gun(size, foot and not down and not quiet)
+	_show_stop(size, foot, fight.is_stopped() and not down and not quiet)
 	_show_busy(size, not dead)
 	_down.visible = down and not quiet
 	if not down:
 		_most = 1.0
 	if _down.visible:
 		_show_down(size, dead)
+
+
+## Who stopped the player, why, how long is left and the ways to answer, above the rounds.
+func _show_stop(size: Vector2, foot: bool, on: bool) -> void:
+	_stop.visible = on
+	fight.ui.hud.markers.cover = Rect2()
+	if not on:
+		_stop_shape = 0
+		return
+	var stop := fight.stopped
+	# The speech and the body stay where they are on the left, so the panel keeps clear of them.
+	var left := 24.0
+	for c: Control in [fight.ui.hud.speech, fight.ui.hud.status, fight.ui.hud.party]:
+		if c.is_visible_in_tree() and c.get_combined_minimum_size().y > 1:
+			left = maxf(left, c.position.x + c.size.x + 16.0)
+	if not foot:
+		left = 24.0
+	var right := size.x - 24.0
+	var wide := minf(UiStyle.px(460), right - left) - 28.0
+	var answers := fight.answers() if foot else []
+	var shape := hash([stop["by"], stop["why"], answers, wide, UiStyle.px(UiStyle.SIZE_BODY), foot])
+	if shape != _stop_shape:
+		_stop_shape = shape
+		_stop_by.text = FightWords.stopped_by(fight.ui.link.names.get(stop["by"], ""))
+		_stop_why.text = FightWords.WHY.get(stop["why"], "")
+		_stop_note.text = FightWords.stop_note(stop["why"], stop["seconds"]) if foot else "Leave the seat to answer."
+		UiHudDraw.fold(_stop_by, wide, UiStyle.SIZE_HEADING, true)
+		UiHudDraw.fold(_stop_why, wide, UiStyle.SIZE_BODY)
+		UiHudDraw.fold(_stop_note, wide, UiStyle.SIZE_SMALL)
+		UiKit.clear(_stop_rows)
+		for a: Dictionary in answers:
+			var words: String = a["text"] if a["off"] == "" else "%s: %s" % [a["text"], a["off"]]
+			var k := UiKeyHint.make(a["action"], words, fight.ui.controls)
+			_stop_rows.add_child(k)
+			UiHudDraw.fold(k._text, wide - UiStyle.px(44), UiStyle.SIZE_BODY)
+			if a["off"] != "":
+				k.modulate.a = 0.6
+		_stop.custom_minimum_size.x = wide + 28.0
+		_stop.reset_size()
+	_stop_bar.value = stop["left"] / maxf(stop["seconds"], 0.1)
+	var tall := _stop.get_combined_minimum_size()
+	var x := clampf((size.x - tall.x) / 2.0, left, maxf(left, right - tall.x))
+	var floor_y := minf(size.y - 92, _gun.position.y if _gun.visible else INF) - 8.0
+	var hints := fight.ui.hud.hints
+	if hints.is_visible_in_tree() and hints.size.x > 1 and hints.position.x < x + tall.x:
+		floor_y = minf(floor_y, hints.position.y - 8.0)
+	_stop.size = tall
+	_stop.position = Vector2(x, maxf(8.0, floor_y - tall.y) if foot else size.y * 0.2).round()
+	fight.ui.hud.markers.cover = Rect2(_stop.position, tall)
 
 
 func _show_gun(size: Vector2, on: bool) -> void:
@@ -178,11 +254,11 @@ func _show_busy(size: Vector2, on: bool) -> void:
 	elif fight.letting_go > 0.0:
 		words = "Letting go"
 		part = fight.letting_go / Fight.LET_GO_HOLD
-	_busy.visible = on and words != ""
+	_busy.visible = on and words != "" and not _stop.visible # there is not room for both
 	if _busy.visible:
 		_busy_words.text = words
 		_busy_bar.value = part
-		_middle(_busy, size, minf(size.y * 0.62, (_gun.position.y if _gun.visible else size.y) - _busy.get_combined_minimum_size().y - 6.0))
+		_middle(_busy, size, minf(size.y * 0.62, (_gun.position.y if _gun.visible else size.y) - _busy.get_combined_minimum_size().y))
 
 
 func _show_down(size: Vector2, dead: bool) -> void:
@@ -226,7 +302,8 @@ func _draw_cross() -> void:
 	_draw_from(centre)
 	if fight.watch != null:
 		fight.watch.draw(_cross, centre)
-	if fight.gun().is_empty():
+	# Nothing is fired while stopped, and the panel stands below the middle.
+	if fight.gun().is_empty() or fight.is_stopped():
 		return
 	var h := fight.hands
 	_breath.draw(_cross, centre)
