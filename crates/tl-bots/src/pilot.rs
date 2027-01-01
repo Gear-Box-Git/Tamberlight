@@ -80,6 +80,8 @@ pub struct Pilot {
     tick: Tick,
     /// Has had the job screen since it last joined.
     knows_jobs: bool,
+    /// Steps in which a ship that is landing has not moved.
+    at_rest: u32,
     offers: Vec<JobCard>,
     job: Option<u64>,
     /// Station whose tower has cleared us, since we last joined.
@@ -117,6 +119,7 @@ impl Default for Pilot {
             plotted: false,
             tick: Tick(0),
             knows_jobs: false,
+            at_rest: 0,
             offers: vec![],
             job: None,
             cleared: None,
@@ -309,6 +312,11 @@ impl Pilot {
         let looks = self.looks?;
         let seated = looks.stance == Stance::Seated;
         let still = if seated { Control::Pilot(PilotInput { gear_down: true, ..Default::default() }) } else { Control::Foot(self.walker.stand()) };
+        // A server killed just as she touched down never says that she has.
+        self.at_rest = if self.only_fly && self.stage == Stage::Landing && speed.length() < 0.01 { self.at_rest + 1 } else { 0 };
+        if self.at_rest > 10 * TICK_HZ {
+            self.stage = Stage::Landed;
+        }
         if matches!(self.stage, Stage::Paid | Stage::Landed) {
             return Some((still, None));
         }
