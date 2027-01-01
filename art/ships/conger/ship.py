@@ -150,10 +150,9 @@ def furnish(ship):
     # hold
     for sx in (1, -1):
         for s in (9.0, 10.4, 11.8):
-            for x in (1.35, 2.62)[:1 if s < 9.5 or sx > 0 and s > 11 else 2]:
-                ins.join(P.crate("#6E675A" if sx > 0 else "#7D5A44").at(sx*x+sx*.35*(x < 2), y(s), F))
-                ship.crate_slot((sx*x+sx*.35*(x < 2), y(s), F))
-                ship.solid((sx*x+sx*.35*(x < 2), y(s), F+.58), (1.2, 1.2, 1.16), kind="furniture")
+            ins.join(P.crate_place().at(sx*1.5, y(s), F))
+            for k in range(2 if sx < 0 else 1):                # to port a second one goes on top
+                ship.crate_slot((sx*1.5, y(s), F+1.2*k))
     R.term_pod(ship, "term_cargo", (1.2, y(13.0), F+1.2), "cargo", (0, -1, 0), 1.3, "power")
     R.extinguisher(ship, -1.35, y(13.0), F, (0, -1, 0))
     R.dress(ship, "hold", .80)

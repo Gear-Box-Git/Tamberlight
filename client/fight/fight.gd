@@ -24,6 +24,8 @@ const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat"
 var _me := -1
 var on := false
 var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "supplies": 0, "weight_kg": 0.0, "limit_kg": 0.0}
+## What is in reach besides, as the server last said: see `PileCard`.
+var near: Array = []
 var hands := NO_HANDS.duplicate()
 var hurt := {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
 var record := {}
@@ -107,6 +109,7 @@ func _forget() -> void:
 	prison = {}
 	watch.forget()
 	wrongs = []
+	near = []
 	doing = {}
 	wakes_in = -1.0
 	_owed.clear()
@@ -221,6 +224,9 @@ func _keys(state: Dictionary, dt: float) -> void:
 		return
 	if Input.is_action_just_pressed("strap") and not gun().is_empty():
 		ask({"type": "Clear"} if hands["jammed"] else {"type": "Reload", "round": round_kind})
+	for i in kit["guns"].size():
+		if [Input.is_action_just_pressed("gun_1"), Input.is_action_just_pressed("gun_2"), Input.is_action_just_pressed("gun_3")][i]:
+			draw(-1 if in_hand() == i else i)
 	if Input.is_action_just_pressed("gun_mode") and spec().get("modes", []).size() > 1:
 		ask({"type": "NextMode"})
 	if Input.is_action_just_pressed("put_down"):
@@ -447,6 +453,8 @@ func _on_event(event: Dictionary) -> void:
 				lane.holds(gun()["name"])
 			if ui.screen_name in COUNTERS and not _shelf.is_empty():
 				ask({"type": "Browse"}.merged(_shelf))
+		"Near":
+			near = e["piles"]
 		"Hands":
 			hands = e
 		"Hurt":
@@ -610,7 +618,7 @@ func _gun_did(who: int, what: Variant, mine: int) -> void:
 ## The wrist device reads all of this from the interface's own state.
 func _show() -> void:
 	ui.state.take({"fight": {} if not on else {
-		"kit": kit, "record": record, "wrongs": wrongs, "area": area, "round": round_kind, "throw": throw_kind, "person": _entities.body_of(me()),
+		"kit": kit, "near": near, "name": ui.link.names.get(me(), ""), "down": is_down(), "record": record, "wrongs": wrongs, "area": area, "round": round_kind, "throw": throw_kind, "person": _entities.body_of(me()),
 		"given_up": people.how(me()) == "GivenUp", "bleeding": hurt["bleeding"].count(true), "blood": hurt["blood"], "act": act},
 		"law": FightWords.law(record) if on else ""})
 
