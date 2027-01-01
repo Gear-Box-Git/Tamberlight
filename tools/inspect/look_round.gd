@@ -353,7 +353,8 @@ func _pose_ship(v: Dictionary) -> void:
 		var called := StringName(t.data.name)
 		if v.has("aim") or t.want != Vector3.ZERO:
 			_ship.set_group(called, 1.0 if v.has("aim") else 0.0)
-			_ship.aim_turret(t.data.name, v.get("aim"))
+			for gun: Dictionary in t.data.guns:
+				_ship.aim_turret(gun.name, v.get("aim"))
 			for i in 200:
 				if not _ship._step_turret(t, 0.1):
 					break
@@ -532,14 +533,19 @@ func _plan_ship(name: String) -> void:
 				_view("motion_%02d_%s" % [at * 100, c[0]], mid + (c[1] as Vector3).normalized() * r2, mid,
 					{"stage": "space", "pose": ",".join(all.map(func(g: String) -> String: return "%s:%s" % [g, at]))})
 		for g in _ship.turret_names():
-			var gb := _group_box(g)
-			if gb.size == Vector3.ZERO:
-				for t: ShipTurret in _ship._turrets:
-					if t.data.name == String(g):
-						gb = AABB(_ship.turret_muzzle(g).origin, Vector3.ZERO).grow(0.8)
-			var c := gb.get_center()
+			var of: ShipTurret
+			for t: ShipTurret in _ship._turrets:
+				if t.data.name == String(g) or t.data.guns.any(func(q: Dictionary) -> bool: return q.name == String(g)):
+					of = t
+			if of == null:
+				continue
+			var c: Vector3 = of.data.pivot
+			var out: Vector3 = of.data.up
+			var far: float = clampf((float(of.data.muzzle) + of.data.arm.length()) * 2.6, 2.0, 16.0)
+			var aside := Vector3(1.0, 0, -0.8) if absf(out.y) > 0.5 else Vector3(0, 0.5, -1.0)
 			for way: Array in [["ahead", Vector3.FORWARD], ["right", Vector3(1, 0, -0.3)], ["back", Vector3(0.2, 0, 1)], ["steep", Vector3(-0.6, signf(c.y - mid.y), -0.6)]]:
-				_view("motion_%s_%s" % [g, way[0]], c + Vector3(1.0, 0.45 * signf(c.y - mid.y), -0.8).normalized() * clampf(gb.size.length() * 1.6, 2.0, 12.0), c, {"stage": "space", "aim": way[1]})
+				_view("motion_%s_%s" % [g, way[0]], c + (aside + out * 0.7).normalized() * far, c, {"stage": "space", "aim": way[1]})
+			_view("motion_%s_breech" % g, c - (Vector3(-0.6, 0, -1.0) - out * 0.5).normalized() * far * 0.6, c, {"stage": "space", "aim": Vector3(-0.6, 0, -1.0) + out * 9.0})      # its back, with the barrels as high as they go
 	if "rooms" in sets:
 		for r in d.rooms:
 			_room_views(r)
