@@ -1,5 +1,5 @@
 # Lands finished pull requests in groups: put the label `land` on one. Everything labelled is merged together,
-# checked once, and becomes main if all checks pass. If not, half of it goes round again until the faulty one is found.
+# checked once, and becomes main if all checks pass. If not, those whose fault it can't be go round again at once.
 name: train
 on:
   pull_request:
@@ -19,12 +19,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: write
       issues: write
       pull-requests: write
     outputs:
       branch: ${{ steps.join.outputs.branch }}
       numbers: ${{ steps.join.outputs.numbers }}
+      base: ${{ steps.join.outputs.base }}
     steps:
       # Always main's own script, never that of a pull request.
       - uses: actions/checkout@v7
@@ -32,6 +34,10 @@ jobs:
           ref: main
           fetch-depth: 0
           filter: blob:none
+          # All that train.py reads. Git merges the rest without it being here, which saves a minute.
+          sparse-checkout: |
+            tools/build
+            crates/tl-core/src
       - id: join
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,10 +50,11 @@ jobs:
     needs: join
     if: needs.join.outputs.branch
     uses: ./.github/workflows/ci.yml
-    with: { ref: "${{ needs.join.outputs.branch }}" }
+    with: { ref: "${{ needs.join.outputs.branch }}", base: "${{ needs.join.outputs.base }}" }
   land:
     needs: [join, check]
-    if: always() && needs.join.outputs.branch && needs.check.result != 'cancelled'
+    # A check that runs out of time makes the result `cancelled`, but that is a failure too. Only a cancelled run stops here.
+    if: ${{ !cancelled() && needs.join.outputs.branch }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -61,6 +68,10 @@ jobs:
           ref: main
           fetch-depth: 0
           filter: blob:none
+          # All that train.py reads. Git merges the rest without it being here, which saves a minute.
+          sparse-checkout: |
+            tools/build
+            crates/tl-core/src
       - env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ needs.join.outputs.branch }}
