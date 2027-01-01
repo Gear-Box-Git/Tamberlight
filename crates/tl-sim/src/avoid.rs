@@ -267,15 +267,11 @@ fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget,
     let station: Vec<_> = doors.buildings().filter(here).collect();
     let reach = station.iter().map(|(b, _)| b.pose.pos.length() + b.reach).fold(rim(ship.pose.frame), f64::max);
     let room = reach + own + STATION;
-    let free = |to: DVec3| is_free(&station, rim(ship.pose.frame), pos, to, own + 4.0);
     if pos.length() > room {
         let edge = (room * room - gate.reject_from_normalized(pad.heading).length_squared()).max(0.0).sqrt();
         let goal = gate + pad.heading * (edge - gate.dot(pad.heading) + 10.0).max(10.0);
         let way = around(DVec3::ZERO, room, pad.up, pos, goal);
         return Some(Via { to: pos + way, most: 8.0 + (pos.length() - room) * 0.2 });
-    }
-    if free(gate) {
-        return Some(Via { to: gate, most: 15.0 });
     }
     // Out from among the arms and hangars first, by the clearest way that leads towards the front.
     let front = (gate + pad.heading * room - pos).normalize_or(pad.heading);
@@ -287,11 +283,18 @@ fn via(doors: &AllDoors, ship: &ShipState, spec: &ShipSpec, pad: &LandingTarget,
         DVec3::new(flat * c, y, flat * s)
     }).chain([pos.normalize_or(front)]).collect();
     ways.sort_by(|a, b| b.dot(best).total_cmp(&a.dot(best)));
-    let way = ways.into_iter().find(|w| {
-        let along = pos.dot(*w);
-        free(pos + *w * ((along * along + room * room - pos.length_squared()).sqrt() - along))
-    })?;
-    Some(Via { to: pos + way * room, most: 12.0 })
+    // With room to spare if it can be had. In a narrow place, slowly and with less.
+    [(own + 4.0, 1.0), (spec.size.max_element() / 2.0 + 1.0, 0.5)].into_iter().find_map(|(radius, slow)| {
+        let free = |to: DVec3| is_free(&station, rim(ship.pose.frame), pos, to, radius);
+        if free(gate) {
+            return Some(Via { to: gate, most: 15.0 * slow });
+        }
+        let way = ways.iter().find(|w| {
+            let along = pos.dot(**w);
+            free(pos + **w * ((along * along + room * room - pos.length_squared()).sqrt() - along))
+        })?;
+        Some(Via { to: pos + *way * room, most: 12.0 * slow })
+    })
 }
 
 /// How far the rim that turns round a station reaches. 0 for one without.
@@ -303,8 +306,11 @@ fn rim(station: FrameId) -> f64 {
 fn is_free(station: &[(&Built, &Doors)], rim: f64, from: DVec3, to: DVec3, radius: f64) -> bool {
     let way = to - from;
     let steps = (way.length() / (radius * 0.5)).ceil().max(1.0) as u32;
+    let off_rim = |at: DVec3| (at.y.abs() - RIM).max(at.x.hypot(at.z) - rim);
+    // One that is already close under the rim may leave it, but not go any nearer.
+    let least = radius.min(off_rim(from) - 0.1);
     (0..=steps).map(|i| from + way * (f64::from(i) / f64::from(steps))).all(|at| {
-        if at.y.abs() < RIM + radius && at.x.hypot(at.z) < rim + radius {
+        if rim > 0.0 && off_rim(at) < least {
             return false;
         }
         station.iter().all(|(b, _)| {
