@@ -119,8 +119,8 @@ const MOST_VOICES: usize = 12;
 const SLACK: f64 = 0.5;
 /// Metres round the middle of a person that a door must not close on.
 const GIRTH: f64 = 0.4;
-/// The same for the door of a lift to the hall: only whoever would be touched. Riders stand close behind it, and one
-/// of them could keep the lift from ever leaving.
+/// The same in front of and behind the door of a lift to the hall: only whoever would be touched. Riders stand close
+/// behind it, and one of them could keep the lift from ever leaving.
 const LIFT_GIRTH: f64 = FootState::RADIUS - 0.01;
 /// With more players than this, nobody is told about each one who comes or goes.
 const SMALL: usize = 16;
@@ -3418,10 +3418,14 @@ fn person_in_way(b: &Block, feet: DVec3) -> bool {
     person_within(b, feet, GIRTH)
 }
 
-/// The same, with so many metres round the middle of them.
+/// The same, with so many metres to spare before and behind the leaf. The way it slides, along its width, keeps `GIRTH`.
 fn person_within(b: &Block, feet: DVec3, girth: f64) -> bool {
+    let along = b.rot * DVec3::X;
     [GIRTH + 0.05, 1.3].into_iter().any(|up| match b.nearest(feet + DVec3::Y * up) {
-        Nearest::Outside(p) => p.distance(feet + DVec3::Y * up) < girth,
+        Nearest::Outside(p) => {
+            let off = p - (feet + DVec3::Y * up);
+            off.length() < GIRTH && off.reject_from_normalized(along).length() < girth
+        }
         Nearest::Inside { .. } => true,
     })
 }
