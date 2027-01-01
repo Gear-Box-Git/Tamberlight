@@ -16,6 +16,8 @@ import numpy as np
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import reefwright as rf
+from ..kits.reefwright_rooms import Across
+from . import reefwright_shell_rooms as rooms
 from ..kits.reefwright import BONE, FLOOR_W, GROW, LIFT, R0, STEP, radius, spot
 from ..kits.station import KIT as STATION
 
@@ -27,6 +29,7 @@ LAST = 27          # first sealed step
 TURNS = 48         # steps drawn in all
 CUT = (5, 21)      # market and passage steps joined by the short cut
 CUT_W, CUT_H = 2.2, 2.6
+DOORS = {}         # wall between two rooms: (angle, width, height, thickness, seed)
 TABLES = ((111, -3.4), (113, 3.6), (135, 3.2), (136.5, -3.4))      # market tables: (angle, metres out)
 BERTH, BERTH_YAW = 29, 202  # where a Tern stands, and the heading that takes it straight out clear of the walls
 
@@ -80,18 +83,18 @@ def doors(p):
         t = 0.6 if w > 3 else 0.4
         p.own_mesh(f"wall_{name}", Mesh().merge(rf.septum(Mesh(), r, w, h, t, n), spot(deg), ry(deg)), far=1500 if name == "market" else 400, indoors=True)
         X, Z = ry(deg)[:, 0], ry(deg)[:, 2]
-        track, full = Mesh(), FLOOR_W * r
-
-        def back(x, t=t, r=r, w=w, full=full):
-            """How far behind the rail the dished wall is, x metres along it."""
-            u = np.clip((abs(x) - w / 2) / (full - w / 2), 0, 1)
-            return 0.12 + t / 2 + 0.085 * r * math.sin(u * math.pi) * min(1, u * 2)
-        p.own_mesh(f"rail_{name}", track.merge(rf.rail(Mesh(), w, h, back), spot(deg) + Z * (t + 0.12), ry(deg)), far=60)
+        DOORS[name] = deg, w, h, t, n
+        side, k = Across(*DOORS[name], 1), t + 0.12
+        back = lambda x: k - (side.base(np.array(x), np.array(h + 0.38)) - spot(deg)) @ Z      # how far behind the rail the dished wall is
+        track = rf.rail(Mesh(), w, h, back)
+        rf.jamb(track, w, h, n, 0.10 - k, -0.125)
+        p.own_mesh(f"rail_{name}", Mesh().merge(track, spot(deg) + Z * k, ry(deg)), far=60)
         p.moving(f"door_{name}", "door", rf.leaf(Mesh(), w, h, n), spot(deg) + Z * (t + 0.12), X * (w + 0.55), 1.4 if w > 3 else 0.9,
                  yaw=deg, radius=3.0 if w > 3 else 2.2, use_at=spot(deg))
     deg = STEP * LAST
     end = rf.septum(Mesh(), radius(deg)[1], 1.8, 2.1, 0.4, 40)
     end.merge(rf.leaf(Mesh(), 1.8, 2.1, 40), (0, 0, 0.3))
+    DOORS["sealed"] = deg, 1.8, 2.1, 0.4, 40
     p.own_mesh("wall_sealed", Mesh().merge(end, spot(deg), ry(deg)), far=400, indoors=True)
 
 
@@ -119,7 +122,7 @@ def short_cut(p):
     n *= np.sign(((np.array([0, 1.2]) - H) * n).sum(1))[:, None]
     for mat, d, r, c in (("steel_dark", 0.004, 0.030, 0.5), ("screen_lit", 0.034, 0.016, 1.0)):
         q = H + n * d
-        rf.vine(m, mat, np.column_stack([(x0 + x1) / 2, q[:, 1], q[:, 0]])[1:-1], r, 9, c, exact=True)
+        rf.vine(m, mat, np.column_stack([(x0 + x1) / 2, q[:, 1], q[:, 0]]), r, 9, c, exact=True)
     a, b = x0[0] - 0.6, x1[0] + 0.6
     m.box("blue_grey", (b - a, 0.3, CUT_W + 0.5), ((a + b) / 2, -0.155, 0), bevel=0)
     m.collide((b - a + 2.4, 0.4, CUT_W + 6), ((a + b) / 2, -0.2, 0))       # laps well under both floors, or people drop into the keel
@@ -173,8 +176,8 @@ def furnish(p):
         put("rf_stall" + kinds[name][0], d, x, "in")
         put("rf_niches" + kinds[name][1], d, x + math.copysign(2.6, x), "in")
         use(name, "terminal", d, x - math.copysign(1.7, x), label)
-    for x, page in ((-3.9, "_contracts"), (3.9, "")):
-        put("rf_screen" + page, 94.5, x, "back")
+    for x, page in ((-5.0, "_contracts"), (5.0, "")):      # side on to the way in, so that nobody comes upon their backs
+        put("rf_screen" + page, 96, x, "in")
     use("term_jobs", "terminal", 96, 3.9, "Jobs")
     use("term_contracts", "terminal", 96, -3.9, "Contracts")
     put("rf_pool", 123.75, 0, "mouth")
@@ -217,12 +220,13 @@ def furnish(p):
     use("term_clinic", "terminal", 293.5, -half(293) + 3.0, "Clinic")
 
     # bunks
-    n = 0
+    n, beds = 0, []
     for i in (14, 15, 16):
         for d, sx in ((mid(i), 1), (mid(i), -1)):
             x = sx * (half(d) - (1.35 if sx > 0 else 2.2))
             put("rf_bunk", d, x, "in")
             n += 1
+            beds.append((d, x))
             use(f"bed_{n}", "bed", d, x - sx * 1.1, "Sleep", 1.4)
     for d, laid in ((337.5, "_game"), (360, "")):
         put("rf_table" + laid, d, 0, "mouth")
@@ -252,6 +256,7 @@ def furnish(p):
     put("rf_stool", 580, 0.1, "mouth")
     put("rf_bunk", 556, half(556) - 1.1, "in")
     put("rf_niches", 562, -half(562) + 0.6, "in")
+    return beds
 
 
 def light(p):
@@ -279,7 +284,7 @@ def build():
     shell(p)
     doors(p)
     short_cut(p)
-    furnish(p)
+    rooms.build(p, DOORS, furnish(p))
     light(p)
     p.spawn("new_chamber", spot(66, -4), 66)
     p.spawn("ship_tern", spot(BERTH), BERTH_YAW)

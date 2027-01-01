@@ -302,7 +302,8 @@ def wing(m, w, h, r0, r1, lock, inner, roof=None):
             for f in (1, -1):
                 vine(m, SHELL, [(w / 2 + 0.25 + (x - w / 2 - 0.25) * 0.6, 0.0, z + f * 0.10), (w / 2 + 0.2 + (x - w / 2 - 0.2) * 0.85, min(h * 0.6, cap(x) - 0.4), z + f * 0.115), (x - 0.03, min(top * (1 - 0.10 * k ** 6), cap(x)) - 0.08, z + f * 0.09)], [0.03, 0.035, 0.025], 10, BONE_DIM)
         m.collide((far - w / 2, top, 0.24), ((far + w / 2) / 2, top / 2, z))
-        rail(m_ := Mesh(), w, h, 0.36, s)
+        bare = lambda x: x > far - 0.1 or cap(x) < h + 0.40        # the ear ends short of the rail here: hang it from the roof
+        rail(m_ := Mesh(), w, h, 0.36, s, lambda x: roof(x, z + s * 0.36) if s < 0 and roof is not None and bare(x) else None)
         m.merge(m_, (0, 0, z + s * 0.36))
 
 
@@ -335,7 +336,7 @@ def porch(p, name, a, r0, r1, w=2.0, h=2.4, axis=(0, 0, 0), lock=True, inner=Tru
     n *= np.sign(((np.array([0, h * 0.45]) - H) * n).sum(1))[:, None]
     for q in np.arange(r0 + 0.7, r1 - 0.3, 0.9):
         for mat, d, r, c in (("steel_dark", 0.004, 0.030, 0.5), ("screen_lit", 0.034, 0.016, 1.0)):
-            vine(m, mat, np.column_stack([H + n * d, np.full(33, q)])[1:-1], r, 9, c, exact=True)
+            vine(m, mat, np.column_stack([H + n * d, np.full(33, q)]), r, 9, c, exact=True)
     L = r1 - r0
     m.box("blue_grey", (w + 0.6, 0.1, L + 0.3), mid * [0, 0, 1] + [0, -0.045, 0], bevel=0, color=0.8)
     m.collide((w + 0.6, 0.3, L + 0.3), mid * [0, 0, 1] + [0, -0.15, 0])
