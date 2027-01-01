@@ -93,7 +93,8 @@ func build() -> void:
 	if not state.changed.is_connected(_on_changed):
 		state.changed.connect(_on_changed)
 		state.notice.connect(_on_notice)
-		link.answered.connect(_on_answered)
+		if link != null: # a screen can be drawn with no game behind it
+			link.answered.connect(_on_answered)
 		UiSettings.shared().changed.connect(_on_setting)
 	refresh()
 
