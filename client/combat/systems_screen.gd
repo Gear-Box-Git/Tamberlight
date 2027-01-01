@@ -102,7 +102,7 @@ func _refresh() -> void:
 	for p: Dictionary in s["parts"]:
 		if p["state"] < 0.995 or p["note"] != "":
 			lines.append([p["name"], "%s%s" % [UiWords.percent(p["state"]), "  " + p["note"] if p["note"] != "" else ""], "danger" if p["state"] < 0.35 else ("attention" if p["state"] < 0.8 else "")])
-	lines.append(["Spares aboard", "%s, %s" % [UiWords.crates(s["stores"]["fuses"], "fuse"), UiWords.crates(s["stores"]["patches"], "patch").replace("patchs", "patches")], ""])
+	lines.append(["Spares aboard", "%s, %s" % [UiWords.crates(s["stores"]["fuses"], "fuse"), UiWords.crates(s["stores"]["patches"], "patch")], ""])
 	if s["runaway"] != null:
 		lines.push_front(["Reactor blows in", "%d s" % ceili(s["runaway"]), "danger"])
 	if _facts.get_meta("seen", []) != lines:

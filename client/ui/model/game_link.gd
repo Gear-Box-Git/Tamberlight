@@ -426,6 +426,8 @@ func request(action: Dictionary, why := {}) -> void:
 		var seq: Variant = game.call("request", action)
 		if why.is_empty() and action.get("type") == "HailTower":
 			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "corrin")]}
+		elif why.is_empty() and action.get("type") in ["AcceptJob", "AbandonJob"]:
+			why = UiWords.JOB_ASKS
 		if not why.is_empty():
 			_why[seq] = why
 	else:

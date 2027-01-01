@@ -65,6 +65,8 @@ static func gear(apps: UiWristApps) -> void:
 	var right := UiKit.vbox(8)
 	right.add_child(apps._heading("Carried"))
 	right.add_child(UiKit.fact("Weight", "%.1f of %.0f kg" % [kit["weight_kg"], kit["limit_kg"]], "attention" if kit["weight_kg"] > kit["limit_kg"] else ""))
+	if kit["weight_kg"] > kit["limit_kg"]:
+		right.add_child(UiKit.wrapped("Over the limit. The more you carry, the slower you run.", "Quiet"))
 	right.add_child(UiKit.fact("Dressings", str(kit["dressings"])))
 	if kit["supplies"] > 0:
 		right.add_child(UiKit.fact("Medical supplies", str(kit["supplies"])))

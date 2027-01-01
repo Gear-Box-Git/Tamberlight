@@ -4,7 +4,7 @@ extends RefCounted
 
 const REFUSALS := {
 	"TooFar": "You are too far away.",
-	"Busy": "Someone else is using that.",
+	"Busy": "Not right now. Someone else may be using it, or you are in the middle of something.",
 	"NotAllowed": "You are not allowed to do that.",
 	"NotEnoughMoney": "You do not have enough credits.",
 	"NoSpace": "There is no room there.",
@@ -45,6 +45,7 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+const JOB_ASKS := {"Busy": "Too many job requests at once. Wait a minute and try again."}
 const HELMET := {"NotAllowed": "Your helmet stays on where the air is not safe"}
 const BACK := {
 	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
@@ -224,7 +225,8 @@ static func wick_trouble(w: Dictionary) -> String:
 
 ## "1 crate", "3 crates"
 static func crates(n: int, what := "crate") -> String:
-	return "%s %s%s" % [number(n), what, "" if n == 1 else "s"]
+	var more := "es" if what.ends_with("ch") or what.ends_with("x") else "s"
+	return "%s %s%s" % [number(n), what, "" if n == 1 else more]
 
 
 static func ago(minutes_old: float) -> String:

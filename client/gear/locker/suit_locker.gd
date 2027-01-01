@@ -25,7 +25,7 @@ var _number: LineEdit
 
 
 func arrange(v: VBoxContainer) -> void:
-	home = "Suit locker"
+	home = "Suit and armour"
 	nothing = {"put_on": null, "take_off": ""}
 	var columns := UiKit.hbox(30)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
