@@ -250,12 +250,13 @@ fn the_dark_hides_who_crouches_and_a_lamp_does_not() {
             let (mut g, _) = locked_up(1_000_000 + now * 61, "cell_1");
             let lamps = g.fighting().unwrap().mine_lamps();
             let mut was = warders(&g);
+            let crossings: Vec<DVec3> = built().place.spawns.iter().filter(|s| s.name.starts_with("watch_q")).map(|s| s.at).collect();
             let place = (0..1500).find_map(|_| {
                 rest(&mut g, 1);
                 let all = warders(&g);
                 let before = std::mem::replace(&mut was, all.clone());
-                // One who walks looks ahead. One who stands turns, and may look away.
-                all.iter().zip(before).filter(|(w, b)| w.0.distance(b.0) > 0.02).find_map(|((p, way, _), _)| {
+                // One who walks between crossings looks ahead. One who stands turns, and may look away.
+                all.iter().zip(before).filter(|(w, b)| w.0.distance(b.0) > 0.02 && crossings.iter().all(|c| c.distance(w.0) > 2.0)).find_map(|((p, way, _), _)| {
                     [-46.0_f64, -40.0, 40.0, 46.0].into_iter().find_map(|t| {
                         let at = *p + DQuat::from_rotation_y(t.to_radians()) * way.with_y(0.0).normalize() * 8.5;
                         let far = lamps.iter().filter(|l| l.2).map(|l| l.1.distance(at)).fold(f64::MAX, f64::min);
