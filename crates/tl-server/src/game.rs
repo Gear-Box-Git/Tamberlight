@@ -117,6 +117,9 @@ const MOST_VOICES: usize = 12;
 const SLACK: f64 = 0.5;
 /// Metres round the middle of a person that a door must not close on.
 const GIRTH: f64 = 0.4;
+/// The same for the door of a lift to the hall: only whoever would be touched. Riders stand close behind it, and one
+/// of them could keep the lift from ever leaving.
+const LIFT_GIRTH: f64 = FootState::RADIUS - 0.01;
 /// With more players than this, nobody is told about each one who comes or goes.
 const SMALL: usize = 16;
 /// A ship this far from its hangar no longer needs the door, metres.
@@ -2256,7 +2259,8 @@ impl<S: Storage> Game<S> {
     }
 
     fn in_way(&self, built: &Built, b: &Block, people: &[DVec3]) -> bool {
-        people.iter().any(|p| person_in_way(b, *p))
+        let girth = if b.point.as_ref().is_some_and(|n| n.starts_with("door_ride_")) { LIFT_GIRTH } else { GIRTH };
+        people.iter().any(|p| person_within(b, *p, girth))
             || self.crate_in_way(built.pose.frame, |c| built.pose.rot.inverse() * (c - built.pose.pos), b)
             || self.ships.values().any(|s| ship_in_way(&self.world, built, b, &s.state.pose, &self.specs[&s.model], self.tick))
     }
@@ -3329,8 +3333,13 @@ impl<S: Storage> Game<S> {
 
 /// Whether someone standing at `feet` is where a box is.
 fn person_in_way(b: &Block, feet: DVec3) -> bool {
+    person_within(b, feet, GIRTH)
+}
+
+/// The same, with so many metres round the middle of them.
+fn person_within(b: &Block, feet: DVec3, girth: f64) -> bool {
     [GIRTH + 0.05, 1.3].into_iter().any(|up| match b.nearest(feet + DVec3::Y * up) {
-        Nearest::Outside(p) => p.distance(feet + DVec3::Y * up) < GIRTH,
+        Nearest::Outside(p) => p.distance(feet + DVec3::Y * up) < girth,
         Nearest::Inside { .. } => true,
     })
 }
