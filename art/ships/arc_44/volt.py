@@ -1105,6 +1105,13 @@ def turret(ship, hull, *a, **k):
     """guns.turret, standing on the true curve of the hull, so that it hangs in the same place however coarse the skin is."""
     def skin_at(_, here, out, spread, frame):
         z = []
+        side = frame[0, 2]
+        if abs(side) > .5:                                       # on the flank
+            for dx in np.linspace(-spread, spread, 5):
+                for dy in np.linspace(-spread, spread, 5):
+                    p = frame[:3, :3] @ (here+[dx, dy, 0])
+                    z.append(hull.half_width(p[1]+hull.o, p[2]))
+            return min(z), max(z)+.006
         for dx in np.linspace(-spread, spread, 5):
             for dy in np.linspace(-spread, spread, 5):
                 p = frame[:3, :3] @ (here+[dx, dy, 0])

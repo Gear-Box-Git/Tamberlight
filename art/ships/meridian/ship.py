@@ -6,7 +6,7 @@ stair hall, crew quarters, cockpit.
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, fittings as F, guns, parts as K, rooms, rot, set_round
+from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, fittings as F, parts as K, rooms, rot, set_round
 from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
 from arc_44 import fitout as R, volt as V
 from arc_44.fitout import P
@@ -105,7 +105,7 @@ def whole():
     V.turret(ship, HULL, "turret_1", (0, 13.2), "Lash", 6, "Halloran", scale=1.3)
     V.turret(ship, HULL, "turret_2", (0, -11.2), "Lash", 6, "Halloran", "down", scale=1.3)
     for k, (side, *at) in enumerate((("right", -6, -1),)):
-        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Halloran", side, scale=1.3)
+        V.turret(ship, HULL, f"guard_{k+1}", at, "Lash", 4, "Halloran", side, scale=1.3)
     return ship
 
 
@@ -774,6 +774,9 @@ def cockpit(ship, skin):
     ins = ship.inside
     a, step, b = COCKPIT, 64.9, DASH
     R.partition(ship, HULL, a, UP, UPC, [slide_door("door_cockpit", ("crew", "cockpit"), w=.95, airtight=True)])
+    top = max(HULL.point(a, q, -.14)[2] for q in np.linspace(.3, .7, 41))-.01                 # the wall goes on up to the skin, over the crew room's ceiling
+    ins.join(rooms.wall(HULL, a, UPC-.02, top, .08, "composite", forward=True, rows=1))
+    ship.solid((0, y(a), (UPC+top)/2), (6.0, .1, top-UPC), kind="wall")
     ship.room("cockpit", "Cockpit", (-3.0, y(a), UP), (3.0, y(b), UPC), 1)
     ins.join(rooms.floor(HULL, a, step, UP, .08, "deck")).join(rooms.floor(HULL, step, b, FLIGHT, .08, "deck"))
     rooms.sheet(ship, (-5, y(a)), (5, y(step)), UP-.06, .12)
