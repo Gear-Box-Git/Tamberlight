@@ -73,6 +73,12 @@ pub(crate) fn report(before: Status, s: &Systems, spec: &SystemsSpec, events: &m
     }
 }
 
+/// How near the hottest part is to blowing its fuses: 0 at room temperature, 1 where they start to go.
+pub fn heat_share(s: &Systems) -> f64 {
+    let hottest = s.parts.iter().map(|p| p.temp).fold(AMBIENT, f64::max);
+    ((hottest - AMBIENT) / (FUSE_TEMP - AMBIENT)).min(1.0)
+}
+
 /// How well heat leaves the bays, where 1 holds them at their normal temperature.
 pub fn cooling(s: &Systems, spec: &SystemsSpec, out: &Outside) -> f64 {
     let used = s.blocks.iter().map(|&b| b as f64).sum::<f64>().min(s.supply(spec));

@@ -95,7 +95,7 @@ static func person_notes(p: Dictionary) -> Array:
 static func ship_notes(s: Dictionary) -> Array:
 	var worst := {}
 	for p in s.get("parts", []):
-		if float(p.get("state", 1.0)) < 0.6 and float(p["state"]) < float(worst.get("state", 1.0)):
+		if not p.get("plain", false) and float(p.get("state", 1.0)) < 0.6 and float(p["state"]) < float(worst.get("state", 1.0)):
 			worst = p
 	var a := ["", ""]
 	if not worst.is_empty():

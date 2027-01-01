@@ -15,7 +15,7 @@ from PIL import Image
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from .mesh import Mesh, _rgb
+from .mesh import Mesh, _rgb, open_rings
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client"))
 _KIND = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
@@ -153,7 +153,15 @@ def ship(name, length):
     m = Mesh()
     for s in out:
         plain = {"glass": 0.02, "throat": 0.03, "paint": "#D9D5CB", "tile": 0.05, "tilegrey": 0.2, "lining": 0.3}  # big painted skins have no detail at this size
+        if name not in ("tern", "wren"):
+            del plain["paint"]  # but patchwork and bone plates show
         m.add("enamel", (s["pos"] - mid) * k, s["nrm"], s["uv"], s["idx"], plain.get(s["material"]["name"], s["color"]))
+    for p, c, way in list(open_rings(np.concatenate([q[i] for q, _, _, _, i in m.parts["enamel"]]))):  # seen from far off a pipe needs no end, but here it does
+        side = p[0] - c
+        side = side - (side @ way) * way
+        up = np.cross(way, side)
+        p = p[np.argsort(np.arctan2((p - c) @ up, (p - c) @ side))]
+        m.add("enamel", p, np.tile(way, (len(p), 1)), np.zeros((len(p), 2)), np.array([(0, i, i + 1) for i in range(1, len(p) - 1)]), 0.1)
     return m
 
 
@@ -211,10 +219,60 @@ def boots(detail=1):
         x, z = p[:, 0] - 0.2 * side, p[:, 2] + 0.05
         p[:, 0], p[:, 2] = x * np.cos(a) - z * np.sin(a) + 0.075 * side, x * np.sin(a) + z * np.cos(a)
         p[:, 1] -= p[:, 1].min()
+        idx = s["idx"]
+        t = p[idx]
+        n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        size = np.linalg.norm(n, axis=1)
+        # On a person the leg goes in at the top, and a lid shuts it.
+        lid = (t[:, :, 1].min(1) > p[:, 1].max() - 0.06) & ((np.abs(n[:, 1]) > 0.8 * size) | (size < 1e-9))
+        idx = idx[~lid]
         _, v = np.unique(np.round(p * 1e4), axis=0, return_inverse=True)
-        v = v.reshape(-1)[s["idx"]]
+        v = v.reshape(-1)[idx]
         _, lab = connected_components(coo_matrix((np.ones(2 * len(v)), (np.r_[v[:, 0], v[:, 1]], np.r_[v[:, 1], v[:, 2]])), (v.max() + 1,) * 2), False)
         big = np.bincount(lab[v[:, 0]])
-        idx = s["idx"][big[lab[v[:, 0]]] > 24]  # the coarse model leaves lace ends in the air
+        part = lab[v[:, 0]]
+        wide = np.array([np.ptp(p[idx[part == k]].reshape(-1, 3), axis=0).max() if big[k] else 0 for k in range(len(big))])
+        idx = idx[(big[part] > 24) & (wide[part] > 0.04)]  # the coarse model leaves lace ends, and the middle of the lid, in the air
         m.add("work_boot", p, s["nrm"], s["uv"], idx, s["color"])
+        for side in (-1, 1):
+            _open_top(m, p[idx].reshape(-1, 3), side)
     return m
+
+
+def _open_top(m, p, side, n=28):
+    """A stitched edge round the top of a boot, and the lining down inside it."""
+    p = p[p[:, 0] * side > 0]
+    p = p[p[:, 1] > p[:, 1].max() - 0.045]
+    c = (p.min(0) + p.max(0)) / 2
+    a = 2 * np.pi * np.arange(n) / n
+    d = np.column_stack([np.cos(a), np.sin(a)])
+    flat = p[:, [0, 2]] - c[[0, 2]]
+    r = (flat @ d.T).max(0)                      # how far the shaft reaches each way, so the outline is that of its hull
+    edge = np.empty((n, 2))
+    for k in range(n):                            # the corner where two neighbouring edges meet
+        q = (k + 1) % n
+        edge[k] = np.linalg.solve(np.array([d[k], d[q]]), [r[k], r[q]])
+    y = p[:, 1].max() - 0.004
+    ring = lambda s, yy: np.column_stack([c[0] + edge[:, 0] * s, np.full(n, yy), c[2] + edge[:, 1] * s])
+    top = ring(0.96, y)
+    m.tube("leather", np.vstack([top, top[:1]]), 0.0055, 6, color="#4A3626")
+    out = np.column_stack([d[:, 0], np.zeros(n), d[:, 1]])  # a padded collar under the edge
+    k, q = np.arange(n), (np.arange(n) + 1) % n
+    collar = np.vstack([ring(0.99, y + 0.002), ring(1.06, y - 0.012), ring(1.06, y - 0.04), ring(0.98, y - 0.052)])
+    idx = np.vstack([np.vstack([np.column_stack([j * n + k, j * n + n + q, j * n + q]), np.column_stack([j * n + k, j * n + n + k, j * n + n + q])]) for j in range(3)])
+    u, v, w = collar[idx[0]]
+    if np.cross(v - u, w - u) @ out[0] < 0:
+        idx = idx[:, ::-1]
+    nrm = np.vstack([out + (0, 1, 0), out + (0, 0.3, 0), out - (0, 0.3, 0), out - (0, 1, 0)])
+    m.add("leather", collar, nrm / np.linalg.norm(nrm, axis=1, keepdims=True), np.column_stack([np.tile(k / n, 4), np.repeat(np.arange(4) / 8, n)]), idx, _rgb("#6B5240"))
+    walls = [ring(0.95, y), ring(0.86, y - 0.07), ring(0.8, y - 0.17), ring(0.01, y - 0.18)]
+    k, q = np.arange(n), (np.arange(n) + 1) % n
+    idx = np.vstack([np.vstack([np.column_stack([j * n + k, j * n + q, j * n + n + q]), np.column_stack([j * n + k, j * n + n + q, j * n + n + k])]) for j in range(3)])
+    inward = np.column_stack([-d[:, 0], np.full(n, 0.2), -d[:, 1]])
+    nrm = np.vstack([inward, inward, inward, np.tile([0.0, 1.0, 0.0], (n, 1))])
+    dark = np.repeat([0.5, 0.2, 0.06, 0.03], n)[:, None] * _rgb("#B49A78")
+    pos = np.vstack(walls)
+    a, b, e = pos[idx[0]]
+    if np.cross(b - a, e - a) @ inward[0] < 0:
+        idx = idx[:, ::-1]
+    m.add("cloth", pos, nrm / np.linalg.norm(nrm, axis=1, keepdims=True), np.column_stack([np.tile(k / n, 4), np.repeat(np.arange(4) / 4, n)]), idx, dark)

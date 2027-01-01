@@ -41,7 +41,7 @@ Add these after the program's name in the start file, or after the start file's 
 | `--save FOLDER` | Where the world is kept | `tamberlight-world` |
 | `--players N` | Most players at once. Tested with 4 | 4 |
 | `--port N` | UDP port | 28250 |
-| `--preview NAME` | Switch on an unfinished feature, such as `trade` for shops or `combat` for ship weapons. Use it once for each. `--help` lists the options, and a wrong name lists the features | none |
+| `--preview NAME` | Switch on an unfinished feature, such as `combat` for ship weapons or `bases` for building. Use it once for each. `--help` lists the options, and a wrong name lists the features | none |
 | `--bind ADDRESS` | Network address to listen on | all of them |
 
 ## Your world
@@ -53,7 +53,12 @@ Everything is in the `tamberlight-world` folder.
 
 If the power goes or the server is killed, money, items and jobs are as they were. A ship in flight can go back by up to ten seconds.
 
-To update, stop the server, unzip the new version into a new folder, and copy `tamberlight-world` into it. Keep the old folder until you have seen the new one work.
+## Update
+
+Your friends' games update themselves, and then need a server of the same version. Two ways, both with the server stopped:
+
+- **By hand:** unzip the new version into a new folder, and copy `tamberlight-world` into it. Keep the old folder until you have seen the new one work.
+- **With the installer**, from the same page as the game. In a terminal, in a folder for your server, run `Tamberlight-Setup.exe --server`, or `./tamberlight-setup --server` on Linux. The first time it makes a folder `server` there: copy your `tamberlight-world` into it. After that the same command fetches what changed and leaves your world alone. It refuses while the server runs. Copy the world somewhere safe first all the same.
 
 ## If something goes wrong
 

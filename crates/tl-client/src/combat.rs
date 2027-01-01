@@ -325,7 +325,7 @@ impl Combat {
                 if p.patched {
                     note.push("patched".into());
                 }
-                if p.temp > 380.0 {
+                if p.temp > HOT {
                     note.push("hot".into());
                 }
                 json!({ "name": part(*k), "state": p.health.min(p.fuse_share()), "note": note.join(", "), "at": vec3(bay.at), "room": bay.room })
@@ -350,6 +350,7 @@ impl Combat {
         into["ship"]["power"] = json!({ "used": used, "total": s.limit(spec) });
         into["ship"]["hull"] = json!((s.hull / spec.hull).clamp(0.0, 1.0));
         into["ship"]["shield"] = json!(shield.iter().sum::<f64>() / shield.len().max(1) as f64);
+        into["radar_range"] = radar_range(contacts.first().and_then(|c| c["far"].as_f64())).into();
         into["radar"] = contacts
             .iter()
             .map(|c| json!({ "name": c["name"], "tone": if c["raider"] == true { "danger" } else { "" }, "x": c["x"], "y": c["y"] }))
@@ -566,6 +567,16 @@ fn job_words(j: Job) -> String {
     }
 }
 
+/// Where a part is called hot, in kelvin: short of blowing its fuses, and well over its normal running.
+const HOT: f64 = tl_systems::FUSE_TEMP - 15.0;
+
+/// How far across the radar screen looks, in metres: the closest view that the nearest ship is in.
+fn radar_range(nearest: Option<f64>) -> f64 {
+    const VIEWS: [f64; 6] = [2e3, 5e3, 1e4, 2e4, 5e4, 1e5];
+    let near = nearest.unwrap_or(0.0);
+    VIEWS.into_iter().find(|v| near <= *v).unwrap_or(VIEWS[VIEWS.len() - 1])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -607,6 +618,11 @@ mod tests {
         let report = Report { ship: SHIP, systems, target: Some(RAIDER), lock: 0.0, tube_lock: 0.0, incoming: vec![], held: false, docked: None };
         tell(&mut c, Tell::Report(Box::new(report)));
         (c, v)
+    }
+
+    #[test]
+    fn the_radar_looks_as_far_as_the_nearest_ship() {
+        assert_eq!([None, Some(900.0), Some(4200.0), Some(4e7)].map(radar_range), [2e3, 2e3, 5e3, 1e5]);
     }
 
     #[test]

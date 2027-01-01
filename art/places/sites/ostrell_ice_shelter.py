@@ -20,7 +20,7 @@ def build():
     p.spawn("pad", (0, 0, -15), 180)
     slab(m, -22.5, 22.5, -56, -9, mat="steel_dark", color=0.8, depth=2.5)
     ramp(m, -22.5, -30, 90, drop=2.5, run=12, mat="steel_dark")
-    pad(p, m, "pad_1", 0, -33, 42, 42, "6")
+    pad(p, m, "pad_1", 0, -33, 42, 42, "1")
     # one room and an airlock
     room(p, -2, 2, -5.0, -1.0, F, run=True, special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead_door", ("w", 0): "ob_wall_service"})
     room(p, -2, 2, -0.4, 7.6, F, special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead", ("e", 1): "ob_wall_rail"})
