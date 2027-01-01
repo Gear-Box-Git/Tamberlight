@@ -50,6 +50,9 @@ pub enum DealAsk {
     Works,
     /// Puts crates of one good in the furnace. `method` is a key in `data/market/refining.ron`.
     Melt { method: String, items: Vec<ItemId> },
+    /// More fuel for a batch that runs cold, or air for one that runs hot. Either way it is seen to until it
+    /// drifts again.
+    Tend { id: u64, hotter: bool },
     /// Empties a batch that is ready. Whole crates come out at the port's freight spot or go into your
     /// ship; what does not fill a crate is kept for next time.
     Pour { id: u64, aboard: bool },
@@ -102,7 +105,11 @@ pub struct BatchCard {
     pub id: u64,
     pub method: String,
     pub gives: String,
+    /// With what tending has added so far, and what it could still add.
     pub kg: i64,
+    pub more_kg: i64,
+    /// `Some(true)` runs cold and wants fuel, `Some(false)` runs hot and wants air.
+    pub wants: Option<bool>,
     /// Minutes until it is ready, and how long it takes in all.
     pub left: i64,
     pub takes: i64,

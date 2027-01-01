@@ -172,6 +172,28 @@ func test_post_and_sign() -> void:
 	_shut(s)
 
 
+func test_hire_a_bodyguard() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	s._pick("10")
+	s._fill_right()
+	_button(s, "Sign").pressed.emit()
+	same(g.asked[-1], {"type": "Sign", "id": 10}, "sign")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
+	s.group = UiContractScreen.GUARD
+	s.refresh()
+	_set_amount(s, "Minutes", 90)
+	_set_amount(s, "Pay in all", 900)
+	_button(s, "Post it").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["kind"], form["count"], form["flat"], form["crates"]], ["contract_guard", 90, 900, []], "post")
+	check(form["hours"] * 60 >= form["count"], "there is time to serve it all")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "hiring")
+	_shut(s)
+
+
 func test_swap() -> void:
 	var s := UiSwapScreen.new()
 	var g: FakeGame = await _deal(s, {"open": true, "swap": UiDemo.swap()})
@@ -227,6 +249,9 @@ func test_melt_and_take_out() -> void:
 	check("furnace" in s.answer, "says why")
 	s._pick_group(UiWorksScreen.INSIDE)
 	check(_button(s, "Not ready").disabled, "the first is still melting")
+	_button(s, "Add fuel").pressed.emit()
+	same(g.asked[-1], {"type": "Tend", "id": 31, "hotter": true}, "it is dull and cold")
+	s.link._on_reply(g.asked.size(), "")
 	var before := g.asked.size()
 	s._process(UiWorksScreen.LOOK_S + 1.0)
 	same(g.asked.slice(before), ["Works"], "looks again by itself")

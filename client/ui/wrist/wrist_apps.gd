@@ -174,7 +174,7 @@ func _shape_now() -> int:
 	match app:
 		"Jobs": return hash([state.jobs, state.job_to, state.destination, state.ship.is_empty(), state.mine.get("where"), _board().is_empty()])
 		"Law", "Gear": return FightPages.shape(app, state.fight)
-		"Money": return hash([state.money_log])
+		"Money": return hash([state.money_log, state.deals.get("open", false)])
 		"Crew": return hash([state.crew, state.social.get("open", false)])
 		"Friends": return hash(state.social)
 		"Ship":
@@ -443,6 +443,11 @@ func _money() -> void:
 	var v := UiKit.vbox(8)
 	v.add_child(_heading("Money"))
 	v.add_child(_fact("You have", func() -> String: return "%s credits" % UiWords.number(float(state.money)) if state.money != null else "Not known"))
+	if state.deals.get("open", false):
+		var ways := _flow()
+		for to: Array in [["Player contracts", "contract"], ["Buy and sell", "trade"]]:
+			ways.add_child(_small(to[0], func() -> void: go.emit(to[1]), to[1]))
+		v.add_child(ways)
 	if state.money_log.is_empty():
 		v.add_child(UiKit.wrapped("Nothing paid or spent yet.", "Quiet"))
 	for m in state.money_log:
@@ -456,7 +461,7 @@ func _money() -> void:
 	_page.add_child(_focus_scroll(v))
 
 
-## A page with no buttons still scrolls with keys and the controller.
+## A page with few buttons still scrolls with keys and the controller.
 func _focus_scroll(v: Control) -> ScrollContainer:
 	var s := UiKit.scroll(v)
 	s.focus_mode = Control.FOCUS_ALL
