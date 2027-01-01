@@ -205,7 +205,7 @@ impl Fight {
 
     /// Guards who were sent for and have lost sight of them hear now and then where they were last seen.
     fn brief_again(&mut self, h: &Here) {
-        if h.tick().0 / SECOND % BRIEFED == 0 {
+        if (h.tick().0 / SECOND).is_multiple_of(BRIEFED) {
             let all: Vec<_> = self.fighters.iter().filter_map(|(w, f)| if let Of::Post(i) = f.mind.as_ref()?.of { Some((*w, i)) } else { None }).collect();
             all.into_iter().for_each(|(w, i)| self.briefed(h, w, i));
         }

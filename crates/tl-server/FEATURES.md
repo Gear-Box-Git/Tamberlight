@@ -114,6 +114,17 @@ Mentors come with it (`Circles::teach`). A lesson begins when someone who offers
 
 Known limits: nobody moves to another copy of the star system while this is on. A borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
 
+## The law on foot
+
+Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world. `src/fight/law.rs` keeps the book and says which area a place is in, `police.rs` does what happens between a crime and an arrest, and `prison.rs` what comes after. `src/goods.rs` says what somebody carries that is not theirs to have.
+
+- **Your feature sees a crime:** call `Law::report` with who saw it, then `Fight::raise`, so that marshals hear of it. Without a witness nothing happens.
+- **Guards:** a group in `data/fight/fight.ron` can have `when: From(Watch)`, and stands there only at that level or a higher one, or `when: SentFor`, and comes once an outlaw has been about for the level's `arrive` seconds. They come and go where no player is looking.
+- **Stops:** a guard stops someone over goods in their hands, a marshal over goods in their ship too, over a report, or for being wanted. The player has 20 seconds. Whoever has been searched is left alone for ten minutes.
+- **Ties:** `Here::ties` says whether two people are friends, in one party or company, or at war. Harm between friends costs a fine and brings nobody. Harm in a war both signed for is no crime.
+
+Known limits: the law works on foot only. There are no patrol ships yet, and nobody but marshals looks into a ship. What a marshal finds in a ship that is a stranger's stays there.
+
 ## Voice
 
 `tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other and have not blocked each other. A rule about who may hear whom goes in that function. Sound is never kept.

@@ -75,7 +75,7 @@ impl<S: Storage> Game<S> {
             }
             TestAsk::Law(scene) => {
                 // They may have been moved here in this very tick.
-                let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot.clone();
+                let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot;
                 self.fight(|f, h| {
                     f.moved(who, &foot);
                     f.law_scene(h, who, scene)
