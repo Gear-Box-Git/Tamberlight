@@ -11,7 +11,7 @@ from ..kit.mesh import Mesh, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits.ostrell import H, KIT as OSTRELL, TALL, armour, bx, plate
 from ..kits.station import KIT as STATION
-from ..ostrell.common import DOOR_HOLE, door, ground, inside, outer_door, pad, ramp, room, shell, slab
+from ..ostrell.common import DOOR_HOLE, chunk, door, ground, inside, outer_door, pad, ramp, room, shell, slab
 
 WORN = dict(miss=0.13, tone=(0.35, 0.85), course=1.4)
 
@@ -67,7 +67,7 @@ def build():
         at = np.array([14.4 + 9.5 * g.random(), s[1] / 2 - 0.05, -9.8 + 1.6 * g.random()])
         if 17.0 < at[0] < 19.8:
             continue
-        bx(m, ("mid", "belly", "grey")[int(g.integers(3))], s, at, ry(90 * g.random()) @ rx(25 * g.random()), bevel=0.05, solid=s[1] > 0.4)
+        chunk(m, ("mid", "belly", "grey")[i % 3], s, at, ry(90 * g.random()) @ rx(25 * g.random()), i, solid=s[1] > 0.4)
     for x in (14.5, 16.2, 20.6, 22.3):
         m.beam("rust", (x, 0, -8.2), (x + 0.3 * g.random(), 2.2 + g.random(), -8.4 - 0.6 * g.random()), 0.12)
         m.collide((0.3, 2.2, 0.5), (x + 0.1, 1.1, -8.4))

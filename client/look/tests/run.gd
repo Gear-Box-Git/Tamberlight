@@ -24,6 +24,7 @@ func _run() -> void:
 	_grade()
 	_stones()
 	_ondra()
+	_ground_tiles()
 	await _lamps()
 	await _in_the_world()
 	print("look: %d checks, %d failed" % [_checks, _bad])
@@ -43,11 +44,11 @@ func _grade() -> void:
 ## People walk through stones, so none may stand higher than crates/tl-world allows for.
 func _stones() -> void:
 	var world: World = load("res://world/world.tscn").instantiate()
-	for fine: int in [14, 6, 5]:
+	for fine: int in [2, 1, 0]:
 		var box := world._stone(fine).get_aabb()
-		ok(box.end.y <= 0.98, "a stone of %d sides is no taller than STONE_TOP, %.2f" % [fine, box.end.y])
+		ok(box.end.y <= 0.98, "stone %d is no taller than STONE_TOP, %.2f" % [fine, box.end.y])
 		ok(box.position.y < -0.2, "and reaches into the ground")
-	var at_ground := world._stone(14).surface_get_arrays(0)
+	var at_ground := world._stone(2).surface_get_arrays(0)
 	var points: PackedVector3Array = at_ground[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = at_ground[Mesh.ARRAY_NORMAL]
 	var out := 0
@@ -68,6 +69,19 @@ func _ondra() -> void:
 	var part := code.substr(from, code.find("\n}", from) - from)
 	ok(from > 0 and part.contains("smoothstep(0.0016"), "Ondra's finer swirls fade in")
 	ok(jump.search(part) == null, "and nothing about her clouds jumps with distance")
+
+
+## The ground's position jumps back every 4096 m. Whatever reads it must come out the same on both sides, or a dead straight
+## line runs over the land for miles, as one did along the far side of Oru.
+func _ground_tiles() -> void:
+	var code: String = load("res://world/ground.gdshader").code
+	var sizes := 0
+	for m in RegEx.create_from_string("(?:around\\(place\\.xyz, w, |place\\.\\w+[^;/]*\\) / |place\\.\\w+ / )([0-9.]+)").search_all(code):
+		sizes += 1
+		ok(is_zero_approx(fmod(4096.0, m.get_string(1).to_float())), "a picture %s m wide fits a whole number of times into 4096 m" % m.get_string(1))
+	ok(sizes >= 4, "the ground's pictures were found, %d of them" % sizes)
+	ok(RegEx.create_from_string("dot\\(place\\.").search(code) == null, "and nothing turns the position before it is made whole")
+	ok(code.contains("vec3 flat_at = vec3(dot(whole_at, east)"), "east and north are measured from the whole position")
 
 
 ## What lamps cost, which the speed test (F5), F9 and the frame rate log all ask.
@@ -152,6 +166,13 @@ func _in_the_world() -> void:
 		ok(env.volumetric_fog_density == 0.0, level + ": the air is only in the rooms")
 		ok(sun.directional_shadow_max_distance == Look.ROOM_SUN_FAR, level + ": short sun shadows in a closed room")
 		ok(env.sdfgi_enabled == (level == "ultra"), level + ": bounce light only at Ultra")
+		# White walls in the sun were a blank sheet. Said again or not, the Sun must neither creep down nor come back at once.
+		var full: float = look._full_sun
+		for i in 40:
+			if i % 2:
+				sun.light_energy = full
+			look._process(0.1)
+		ok(absf(sun.light_energy - full * Look.PANE) < 0.02 * full and is_equal_approx(look._full_sun, full), level + ": windows take the edge off the Sun: %s of %s" % [sun.light_energy, full])
 		cam.position = Vector3(0.0, 4.0, 5000.0)
 		await _frames(3)
 		ok(not env.volumetric_fog_enabled and not env.fog_enabled, level + ": no air in space")

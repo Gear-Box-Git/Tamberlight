@@ -114,6 +114,17 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 `traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
 
+## The law on foot
+
+Part of `fight`. `crates/tl-law` holds the rules and knows nothing of the world. `src/fight/law.rs` keeps the book and says which area a place is in, `police.rs` does what happens between a crime and an arrest, and `prison.rs` what comes after. `src/goods.rs` says what somebody carries that is not theirs to have.
+
+- **Your feature sees a crime:** call `Law::report` with who saw it, then `Fight::raise`, so that marshals hear of it. Without a witness nothing happens.
+- **Guards:** a group in `data/fight/fight.ron` can have `when: From(Watch)`, and stands there only at that level or a higher one, or `when: SentFor`, and comes once an outlaw has been about for the level's `arrive` seconds. They come and go where no player is looking.
+- **Stops:** a guard stops someone over goods in their hands, a marshal over goods in their ship too, over a report, or for being wanted. The player has 20 seconds. Whoever has been searched is left alone for ten minutes.
+- **Ties:** `Here::ties` says whether two people are friends, in one party or company, or at war. Harm between friends costs a fine and brings nobody. Harm in a war both signed for is no crime.
+
+Known limits: the law works on foot only. There are no patrol ships yet, and nobody but marshals looks into a ship. What a marshal finds in a ship that is a stranger's stays there.
+
 ## Friends, parties and companies
 
 `src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.

@@ -376,6 +376,7 @@ impl Sim {
     }
     fn fly_to_corrin(&mut self) -> Result<(), String> {
         self.hail(body::VANTRY);
+        self.fly(16.0, PilotInput { gear_down: true, ..Default::default() }); // the roof over a pit slides open
         let up = self.up();
         self.push(120.0, up, 800.0);
         let (mut asked, start) = (0, self.now);

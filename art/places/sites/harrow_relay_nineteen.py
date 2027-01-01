@@ -8,7 +8,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, ry, rx
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rail, rooms, scatter, step
+from ..kits.harrow import KIT, OLD, YEL, arrive, battery, beacon, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, step
 from ..kits.station import KIT as STATION
 
 MX, MZ = -5.0, -16.0  # mast
@@ -23,7 +23,10 @@ def mast(p):
     m.box("concrete", (7, 0.8, 7), (0, 0.1, 0), bevel=0.1, color=0.8)
     m.rod("steel", (0, 56, 0), (0, 63, 0), 0.09, seg=6)
     for y in (24, 40, 56.4, 63):
-        m.sphere("lamp_red", 0.26, (0, y, 0) if y > 50 else ((4.6 - 3.4 * y / 56) / 2, y, 0), seg=8, rings=4)
+        w = (4.6 - 3.4 * y / 56) / 2
+        if y < 50:  # a bar across the lattice for the lamp to stand on
+            m.beam("steel_dark", (w, y - 0.54, -w), (w, y - 0.54, w), 0.1)
+        beacon(m, (0, y, 0) if y > 50 else (w, y, 0), 0.26)
     for i, (y, a, s) in enumerate(((19, 40, 1.5), (23, 160, 1.2), (28, 280, 1.3), (34, 70, 0.9), (38, 200, 0.9), (45, 310, 0.7))):  # drum aerials
         w = (4.6 - 3.4 * y / 56) / 2
         q = ry(a)
@@ -51,9 +54,9 @@ def mast(p):
         out.beam("yellow", (MX - 5.8, 0.3, MZ - 5.8 * 1), (MX + 5.8, D - 0.4, MZ - 5.8), 0.14, color=OLD) if s > 0 else None
     # signal lamp
     out.beam("steel_dark", (MX + 5.6, D, MZ + 5.6), (MX + 5.6, D + 2.6, MZ + 5.6), 0.12)
-    out.lathe("steel_dark", [(0.3, 0), (0.34, 0.1), (0.1, 0.12)], (MX + 5.6, D + 2.6, MZ + 5.6), seg=12)
-    out.cyl("lamp_amber", 0.22, 0.5, (MX + 5.6, D + 2.72, MZ + 5.6), seg=12)
-    out.lathe("steel_dark", [(0.3, 0.5), (0.1, 0.72), (0, 0.72)], (MX + 5.6, D + 2.72, MZ + 5.6), seg=12)
+    out.lathe("steel_dark", [(0, 0), (0.3, 0), (0.34, 0.1), (0.3, 0.13), (0, 0.13)], (MX + 5.6, D + 2.6, MZ + 5.6), seg=20)
+    out.cyl("lamp_amber", 0.22, 0.5, (MX + 5.6, D + 2.72, MZ + 5.6), seg=20)
+    out.lathe("steel_dark", [(0, 0.48), (0.3, 0.48), (0.3, 0.52), (0.1, 0.72), (0, 0.72)], (MX + 5.6, D + 2.72, MZ + 5.6), seg=20)
     p.own_mesh("mast", out)
     p.light((MX + 5.9, D + 3.0, MZ + 5.9), "#FFA640", 10.0, 16, far=600)
     for i in range(3):
@@ -104,7 +107,7 @@ def hut(p):
     t = rooms(p, ["TTB", "CCC"], x, z, F, {(0, 1, "n"): "hw_wall_open", (2, 1, "n"): ("hw_wall_door", "door_bunk"), (0, 1, "w"): ("hw_wall_door", "door_hut"),
                                           (2, 1, "e"): "hw_wall_window", (2, 0, "e"): "hw_wall_window"}, {"B": "hw_floor_plate", "C": "hw_floor_walk"}, 3.4)
     step(t, 0.9, 1.8, 0.25, (x - 0.6, 0, z + 6))
-    t.text("yellow", "19", 1.6, (x + 6, F + 1.4, z + 8.24), depth=0.03, color=YEL)
+    name_board(t, "19", 1.6, (x + 6, F + 2.2, z + 8), track=0)
     g = np.random.default_rng(19)
     for i in range(5):  # signal racks
         cx = x + 0.95 + 1.3 * i
@@ -134,9 +137,12 @@ def around(p):
         for x in (-42, -32, -22):
             m.beam("steel_dark", (x, 0, -26 + 11 * i), (x, 2.2, -26 + 11 * i), 0.2)
     for i in range(3):  # battery boxes
-        m.box("yellow", (1.8, 1.5, 1.0), (14 + 2.4 * i, 0.75, -27), bevel=0.05, color=YEL, solid=True)
-        m.box("steel_dark", (1.5, 0.8, 0.04), (14 + 2.4 * i, 0.8, -26.48), bevel=0.01)
-    m.tube("black", [(-18, 0.05, -20), (-12, 0.05, -24), (4, 0.05, -26.5), (13, 0.05, -27)], 0.06, seg=6)
+        box = Mesh()
+        battery(box)
+        m.merge(box, (14 + 2.4 * i, 0, -27))
+        if i:
+            m.tube("rubber", [(11.6 + 2.4 * i + 0.92, 0.3, -27), (12.8 + 2.4 * i, 0.12, -27), (14 + 2.4 * i - 0.92, 0.3, -27)], 0.03, seg=7)
+    m.tube("black", [(-18, 0.05, -20), (-12, 0.05, -24), (4, 0.05, -26.5), (12.6, 0.05, -27), (12.9, 0.3, -27), (13.1, 0.3, -27)], 0.06, seg=6)
     # the ridge: slabs of rock between the pad and the west side, tall enough to hide a ship behind
     g = np.random.default_rng(5)
     for i in range(16):

@@ -80,9 +80,9 @@ func _run() -> void:
 	legs.ship = ships[0]
 	await _picture("4_hangar")
 	say(_marked() in ["Your ship", "Pilot's seat"], "and in the hangar to her: %s" % _marked())
-	say(await legs._go([0.0, 15.0], [7.0, 12.0], [10.5, 5.0], [10.0, -1.9], [3.9, -1.9]) and await legs._use("Open the door", 4.5), "walks round to her door")
+	say(await legs._go([0.0, 15.0], [7.0, 12.0], [10.5, 5.0], [10.0, -1.9], [3.4, -1.9]) and await legs._use("Open the door", 4.5), "walks round to her door")
 	await _picture("5_door")
-	say(await legs._go([3.9, -1.4], [0.0, -1.4]) and legs._aboard(true), "climbs in")
+	say(await legs._go([3.4, -1.4], [0.0, -1.4]) and legs._aboard(true), "climbs in")
 	say(await legs._go([0.0, -2.7]) and await _look_at("seat_pilot") and await legs._use("Take the pilot's seat") and legs._is("pilot"), "sits down at the controls")
 	await _wait(1.0)
 	await _picture("6_seat")

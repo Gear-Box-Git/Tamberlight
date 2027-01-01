@@ -1,6 +1,6 @@
 //! Buildings standing in the world, from the files their builders write.
 
-use crate::place::{Block, Doors, Place, Point, Spawn, Volume};
+use crate::{near::Groups, place::{Block, Doors, Nearest, Place, Point, Spawn, Volume}};
 use glam::{DQuat, DVec3};
 use std::{f64::consts::FRAC_PI_2, sync::OnceLock};
 use tl_core::{FrameId, Pose, Tick, Velocity};
@@ -19,8 +19,10 @@ pub struct Built {
     pub bay: Option<u16>,
     /// Height of its highest solid box over its origin.
     pub(crate) top: f64,
-    /// Middle and reach of each solid box, to skip most of them quickly.
+    /// Middle and reach of each solid box, where the file has it, to skip most of them quickly.
     pub(crate) round: Vec<(DVec3, f64)>,
+    /// The same in groups, to skip whole streets at once.
+    groups: Groups,
     /// Boxes that move, by place in `colliders`, each with the point it moves with, by place in `points`.
     moving: Vec<(usize, usize)>,
     /// How far its furthest box is from its origin.
@@ -82,6 +84,8 @@ pub fn scene() -> &'static [Built] {
         let (s, c) = std::f64::consts::FRAC_PI_6.sin_cos();
         let round = glam::DMat3::from_cols(DVec3::Y, DVec3::new(-c, 0.0, s), DVec3::new(s, 0.0, c));
         all.push(at(file!("corrin_hall"), body::CORRIN_RIM, DVec3::new(c * 224.0, -2.5, -s * 224.0), DQuat::from_mat3(&round)));
+        // The wheel itself: its rim, its spokes and the collar they turn on.
+        all.push(at(file!("corrin_rim"), body::CORRIN_RIM, DVec3::ZERO, DQuat::IDENTITY));
         // On the floor of the gorge beside the street.
         all.push(at(file!("gorge_camp"), body::VANTRY, DVec3::new(84.0, -0.5, 124.0), DQuat::IDENTITY));
         // In the rock of the mine that was cut for it, which has the same axes.
@@ -120,7 +124,8 @@ impl Built {
             let side = |way: DVec3, half: f64| (c.rot * way).y.abs() * half;
             c.at.y + side(DVec3::X, c.half.x) + side(DVec3::Y, c.half.y) + side(DVec3::Z, c.half.z)
         }).fold(0.0, f64::max);
-        Self { name, pose, place, bay: None, top, round, moving, reach, anchor: None }
+        let groups = Groups::new(&round);
+        Self { name, pose, place, bay: None, top, round, groups, moving, reach, anchor: None }
     }
     pub fn is_outpost(&self) -> bool {
         self.anchor.is_some()
@@ -128,6 +133,35 @@ impl Built {
     /// How far from its middle the ground was cleared of boulders to build it.
     pub fn clear_of(&self) -> f64 {
         self.reach - 15.0
+    }
+    /// The boxes that may come within `reach` of a spot in the building's own axes, and some more: take a
+    /// closer look at each. By place in `colliders`, in that order, those of doors and lifts as if shut.
+    pub(crate) fn near(&self, at: DVec3, reach: f64) -> impl Iterator<Item = usize> {
+        self.groups.near(at, reach).into_iter().map(|i| i as usize)
+    }
+    /// The same, and every box of a door or lift, wherever it is now.
+    pub(crate) fn near_or_moving(&self, at: DVec3, reach: f64) -> Vec<usize> {
+        let mut all: Vec<usize> = self.near(at, reach).chain(self.moving.iter().map(|m| m.0)).collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+    /// The boxes that never move whose ball comes within `reach` of a spot.
+    pub(crate) fn still(&self, at: DVec3, reach: f64) -> impl Iterator<Item = &Block> {
+        self.near(at, reach).map(|i| (&self.place.colliders[i], &self.round[i])).filter(move |(c, (b, r))| c.point.is_none() && b.distance(at) < reach + r).map(|(c, _)| c)
+    }
+    /// The boxes that never move and may touch the line from `from` to `from + along`, and some more.
+    pub(crate) fn still_along(&self, from: DVec3, along: DVec3) -> impl Iterator<Item = &Block> {
+        self.groups.line(from, along).into_iter().map(|i| &self.place.colliders[i as usize]).filter(|c| c.point.is_none())
+    }
+    /// The way to a spot from the nearest solid box less than `most` metres from it, doors and lifts as if shut,
+    /// and how far that is.
+    pub(crate) fn nearest(&self, at: DVec3, most: f64) -> Option<(f64, DVec3)> {
+        let look = |i: u32| match self.place.colliders[i as usize].nearest(at) {
+            Nearest::Outside(p) => (at.distance(p), at - p),
+            Nearest::Inside { normal, .. } => (0.0, normal),
+        };
+        self.groups.nearest(at, most, |i| look(i).0).map(|(_, i)| look(i))
     }
     /// The boxes of doors and lifts, where they are now, each with the point it moves with.
     pub(crate) fn leaves<'a>(&'a self, doors: &'a Doors) -> impl Iterator<Item = (Block, &'a Point)> + 'a {
@@ -165,14 +199,15 @@ impl Built {
     /// Height of `pos` above the highest solid top under it. Doors and lifts do not count.
     fn floor(&self, pos: DVec3) -> Option<f64> {
         let top = pos.y + THICK;
-        let over = |(b, (at, reach)): (&Block, &(DVec3, f64))| {
+        let over = |i: u32| {
+            let (b, (at, reach)) = (&self.place.colliders[i as usize], &self.round[i as usize]);
             let (dx, dz) = (pos.x - at.x, pos.z - at.z);
             if b.point.is_some() || dx * dx + dz * dz > reach * reach {
                 return None;
             }
             b.top(pos.x, pos.z)
         };
-        let tops = self.place.colliders.iter().zip(&self.round).filter_map(over);
+        let tops = self.groups.column(pos.x, pos.z).into_iter().filter_map(over);
         tops.filter(|y| *y <= top && pos.y - y < HIGH).max_by(f64::total_cmp).map(|y| pos.y - y)
     }
 }

@@ -491,7 +491,7 @@ def washroom(ship, x0, y0, y1):
     ins.join(O.washroom().turned("z", -90).at(3.0, ym, z0))
     ledge = lambda y: h.half_width(S(y), z0+1.0, .14)+.02       # boxed-in pipes between the fittings and the sloping hull
     ins.join(P.box(.03, y1-y0-.06, 1.0, "panelgrey", .004, (3.25, (y0+y1)/2, z0+.5))).join(P.slab([(3.235, y0+.03), (ledge(y0), y0+.03), (ledge(y1), y1-.03), (3.235, y1-.03)], z0+.985, z0+1.01, O.DGREY))
-    ins.join(O.mirror(.42, .50).moved(O.wall_frame(h, ym-.30, z0+1.48, 1, .14)))
+    ins.join(P.upright(O.mirror(.42, .50), O.wall_frame(h, ym-.30, z0+1.48, 1, .14), .46, .54, .32, O.DGREY))
     ins.join(P.box(.05, 1.98, .07, O.DGREY, .008, (x0-.085, (d0+d1)/2+.45, z0+2.05)))      # track the door runs in
     if fine():
         ins.join(O.aim(O.bolted(.62, .7, O.RIB, .010, .2), (x0+.52, y1-.031, z0+1.3), (0, -1, 0)))

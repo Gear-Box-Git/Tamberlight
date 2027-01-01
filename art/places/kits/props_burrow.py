@@ -373,7 +373,9 @@ def quilt(m, w, d, at=(0, 0, 0), rot=I3, cols=("#8A3A2C", "#C9B295", "#4B6076", 
                             U.append(((i + r[0] / k) * w / nx, (j + r[1] / k) * d / nz))
                             C.append(_rgb((a, b)[c]) * shade)
             q.add("cloth", P, NN, U, T, np.array(C))
-    # lining, and the binding round the edge
+    # lining, and the binding round the edge; where it hangs over something both bend as finely as the top does
+    if drape:
+        nx, nz = nx * k, nz * k
     s = [[surf(-w / 2 + w * i / nx, -d / 2 + d * j / nz) for j in range(nz + 1)] for i in range(nx + 1)]
     G, N = np.array([[a[0] for a in r] for r in s]), np.array([[a[1] for a in r] for r in s])
     o = nz + 1
@@ -668,6 +670,25 @@ def lantern(m, color="#8E2F22"):
         tubes(m, "enamel", [(q * 0.058, 0.03, 0), (q * 0.076, 0.06, 0), (q * 0.076, 0.17, 0), (q * 0.06, 0.2, 0), (q * 0.024, 0.206, 0)], 0.0065, 8, color=color)
     a = np.linspace(0.0, math.pi, 13)
     m.tube("steel_clean", np.column_stack([0.076 * np.cos(a), 0.17 + 0.125 * np.sin(a), 0 * a]), 0.002, 5)
+
+
+@put
+def reading_shelf(m, seed=0):
+    """A plank on two brackets, 1.1 m, with what one family keeps: books, a lantern, a jug, a pretty stone."""
+    g = np.random.default_rng(seed)
+    m.box("timber", (1.1, 0.028, 0.2), (0, 0, 0.1), bevel=0.005, color=0.9)
+    for x in (-0.42, 0.42):
+        m.box("steel_dark", (0.022, 0.2, 0.008), (x, -0.11, 0.004), bevel=0)
+        m.beam("steel_dark", (x, -0.19, 0.008), (x, -0.018, 0.165), 0.018, 0.008, bevel=0)
+    x = -0.5
+    for i in range(7):
+        w, h = 0.022 + 0.022 * g.random(), 0.15 + 0.07 * g.random()
+        m.box("cloth", (w, h, 0.13), (x + w / 2, 0.014 + h / 2, 0.09), bevel=0.003, color=("#8A3A2C", "#4B6076", "#C9B295", "#4F7566", "#B5602F", "#5B3A4E")[g.integers(6)])
+        m.box("paper", (w - 0.006, 0.022, 0.118), (x + w / 2, 0.005 + h, 0.09), bevel=0)
+        x += w + 0.002
+    lantern(m, (0.02, 0.014, 0.1), 40 * seed, ("#8E2F22", "#4B6076", "#B8923A")[seed % 3])
+    jug(m, (0.24, 0.014, 0.1), 70 * seed, ("#C9C2B4", "#4F7566", "#A65E3C")[seed % 3], 0.16)
+    stone(m, (0.44, 0.045, 0.1), 50 * seed, (0.1, 0.07, 0.08), seed, (0.62, 0.36, 0.14))
 
 
 @put
@@ -1174,6 +1195,11 @@ def engine(m, at, yaw=0.0, stand=False):
             q.cyl("steel_satin", 0.011, 0.014, (s * 0.11, y0 + 0.735, z + 0.02), seg=6)
     q.rod("rust", (0.32, y0 + 0.54, -0.44), (0.32, y0 + 0.54, 0.44), 0.045, seg=22, caps=True)
     tubes(q, "rust", [(0.32, y0 + 0.54, -0.3), (0.38, y0 + 0.45, -0.34), (0.39, y0 + 0.25, -0.36)], 0.036, 16)
+    # it ends in the flange that the hauler's own exhaust bolts to: a ring, a dark bore and four bolts
+    q.cyl("steel_dark", 0.062, 0.014, (0.39, y0 + 0.236, -0.36), seg=24, bevel=0.003)
+    q.cyl("black", 0.028, 0.002, (0.39, y0 + 0.2345, -0.36), seg=16)
+    for a in range(4):
+        q.cyl("steel_satin", 0.008, 0.028, (0.39 + 0.049 * math.cos(a * 1.571 + 0.785), y0 + 0.229, -0.36 + 0.049 * math.sin(a * 1.571 + 0.785)), seg=6)
     q.box("steel_satin", (0.09, 0.2, 0.42), (-0.28, y0 + 0.42, -0.02), bevel=0.015)
     q.cyl("orange", 0.055, 0.2, (-0.31, y0 + 0.08, 0.3), seg=24, bevel=0.01)
     # front end: pulleys, belt, fan

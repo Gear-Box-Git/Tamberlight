@@ -4,8 +4,9 @@
 //! chunks, so chunks of one level fit exactly. At a mouth the wall is cut off along the ground's own
 //! triangles, and the ground gets a new patch that shares every point of that cut.
 
-use crate::cave::{Cave, Part, ChunkId, CHUNK};
+use crate::cave::{Cave, Mouth, Part, ChunkId, CHUNK};
 use crate::terrain::{Piece, PieceId, CELLS, FINEST};
+use crate::noise::smoothstep;
 use crate::World;
 use glam::{DVec2, DVec3, Vec3};
 use std::collections::{HashMap, HashSet};
@@ -33,6 +34,8 @@ pub(crate) struct Patch {
     high: (usize, usize),
     /// Place in the piece's grid, place in the body's frame, and grid point if it is one.
     points: Vec<(DVec2, DVec3, Option<usize>)>,
+    /// For each point, how much of what lies on the cave's floor has been carried out over it.
+    spilled: Vec<f32>,
     triangles: Vec<[usize; 3]>,
 }
 
@@ -127,11 +130,46 @@ pub(crate) fn extract(cave: &Cave, at: [i16; 3], level: u8) -> Option<Net> {
             }
         }
     }
+    net.drop_crumbs();
     (!net.triangles.is_empty()).then_some(net)
 }
 
+/// A closed bit of wall with fewer points than this is a crumb hanging in the air.
+const CRUMB: usize = 60;
+
 impl Net {
-    pub(crate) fn finish(self, cave: &Cave) -> Chunk {
+    /// Takes out small lumps that touch nothing, left where bumps from two sides nearly meet.
+    fn drop_crumbs(&mut self) {
+        let mut up: Vec<u32> = (0..self.points.len() as u32).collect();
+        fn top(up: &mut [u32], mut k: u32) -> usize {
+            while up[k as usize] != k {
+                up[k as usize] = up[up[k as usize] as usize];
+                k = up[k as usize];
+            }
+            k as usize
+        }
+        for t in &self.triangles {
+            for k in [t[1], t[2]] {
+                let (a, b) = (top(&mut up, t[0]), top(&mut up, k));
+                up[a] = b as u32;
+            }
+        }
+        let mut count = vec![0; up.len()];
+        for k in 0..up.len() as u32 {
+            count[top(&mut up, k)] += 1;
+        }
+        let small = |up: &mut [u32], k: u32| count[top(up, k)] < CRUMB;
+        if !(0..up.len() as u32).any(|k| small(&mut up, k)) {
+            return;
+        }
+        // Small and open at the side is the corner of something in the next chunk.
+        let edges: HashSet<(u32, u32)> = self.triangles.iter().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).collect();
+        let open: HashSet<usize> = edges.iter().filter(|(a, b)| !edges.contains(&(*b, *a))).map(|e| top(&mut up, e.0)).collect();
+        self.triangles.retain(|t| !small(&mut up, t[0]) || open.contains(&top(&mut up, t[0])));
+    }
+
+    /// `shows` says whether a point would stand out of the ground.
+    pub(crate) fn finish(self, cave: &Cave, shows: impl Fn(DVec3) -> bool) -> Chunk {
         // Only points that are used.
         let mut place = vec![u32::MAX; self.points.len()];
         let mut used = Vec::new();
@@ -157,11 +195,25 @@ impl Net {
         let edges: HashSet<(u32, u32)> = triangles.chunks(3).flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).collect();
         let mut open: Vec<_> = edges.iter().filter(|(a, b)| !edges.contains(&(*b, *a)) && !(rim[*a as usize] && rim[*b as usize])).copied().collect();
         open.sort_unstable();
+        // And not close to a mouth, where they would stick out of the hillside.
+        let far = (self.voxel * 1.2 + 0.2) as f32;
+        // Only as deep as there is rock: behind the face of a stalactite is its other face.
+        let depth = |k: u32| {
+            let (p, n) = (points[k as usize].as_dvec3(), normals[k as usize].as_dvec3());
+            let in_rock = (1..=8).take_while(|s| {
+                let d = far as f64 * *s as f64 / 8.0;
+                cave.field_of(&self.part, p - n * d) > 0.3 * d
+            }).count();
+            far * in_rock.max(1) as f32 / 8.0
+        };
+        let behind = |k: u32| points[k as usize] - normals[k as usize] * depth(k);
+        open.retain(|(a, b)| ![*a, *b].into_iter().any(|k| shows(behind(k).as_dvec3())));
+        let back: HashMap<u32, Vec3> = open.iter().flat_map(|e| [e.0, e.1]).map(|k| (k, behind(k))).collect();
         let mut pushed = HashMap::new();
         for (a, b) in open {
             let [c, d] = [a, b].map(|k| *pushed.entry(k).or_insert_with(|| {
+                points.push(back[&k]);
                 let k = k as usize;
-                points.push(points[k] - normals[k] * (self.voxel * 1.2 + 0.2) as f32);
                 normals.push(normals[k]);
                 paint.push(paint[k]);
                 points.len() as u32 - 1
@@ -202,7 +254,8 @@ pub(crate) fn join(world: &World, cave: &mut Cave) -> Result<(), String> {
                 points.push(q);
                 height.push(h);
             }
-            if height.iter().all(|h| *h < 0.0) {
+            // Ones only just under the ground count too, for their skirts.
+            if height.iter().all(|h| *h < -0.7) {
                 continue;
             }
             let mut cut = Net { points, triangles: Vec::new(), voxel: net.voxel, part: net.part, rim: Vec::new() };
@@ -248,7 +301,7 @@ pub(crate) fn join(world: &World, cave: &mut Cave) -> Result<(), String> {
                 }
             }
             cut.rim = height.iter().map(|h| *h == 0.0).collect();
-            trimmed.insert(at, (!cut.triangles.is_empty()).then(|| cut.finish(cave)));
+            trimmed.insert(at, (!cut.triangles.is_empty()).then(|| cut.finish(cave, |p| cave.above(world, p) > -0.05)));
         }
         let mut place = HashMap::new();
         for ((a, b), p) in edges {
@@ -270,13 +323,13 @@ pub(crate) fn join(world: &World, cave: &mut Cave) -> Result<(), String> {
             let other = next.keys().find(|k| !ring.iter().any(|r| key(*r) == **k)).map(|k| place[k]);
             return Err(format!("{} has more than one hole, {} of {} edges, another near {other:.1?}", m.name, ring.len(), next.len()));
         }
-        patches.push(patch(world, cave, &ring).map_err(|e| format!("{}: {e}", m.name))?);
+        patches.push(patch(world, cave, m, &ring).map_err(|e| format!("{}: {e}", m.name))?);
     }
     cave.set_join(trimmed, patches);
     Ok(())
 }
 
-fn patch(world: &World, cave: &Cave, ring: &[DVec3]) -> Result<Patch, String> {
+fn patch(world: &World, cave: &Cave, mouth: &Mouth, ring: &[DVec3]) -> Result<Patch, String> {
     let bodies: Vec<DVec3> = ring.iter().map(|p| cave.body(*p)).collect();
     let piece = PieceId::under(bodies[0].normalize(), FINEST);
     let flat: Vec<DVec2> = bodies.iter().map(|p| piece.locate(p.normalize())).collect();
@@ -311,7 +364,14 @@ fn patch(world: &World, cave: &Cave, ring: &[DVec3]) -> Result<Patch, String> {
         *p += DVec2::new((k as f64 * 2.4).sin(), (k as f64 * 1.7).cos()) * 0.01;
     }
     let triangles = triangulate(&spread, &outer, &hole, first).ok_or("the ground round the hole could not be filled")?;
-    Ok(Patch { piece, low: (i0, j0), high: (i1, j1), points, triangles })
+    // Or the floor would stop at a line as if cut with a knife.
+    let spilled = points.iter().map(|(f, pos, _)| {
+        let p = cave.local(*pos) - mouth.at;
+        // Gone by the edge of the patch: the ground beyond it may be another piece, which knows nothing of this.
+        let edge = (f.x - i0 as f64).min(i1 as f64 - f.x).min(f.y - j0 as f64).min(j1 as f64 - f.y);
+        (smoothstep(2.0, 0.8, p.y) * smoothstep(5.0, 1.0, p.x.hypot(p.z) - 0.5 * mouth.width) * smoothstep(0.0, 1.0, edge)) as f32
+    }).collect();
+    Ok(Patch { piece, low: (i0, j0), high: (i1, j1), points, spilled, triangles })
 }
 
 /// Twice the area of a triangle, above zero when it runs counter-clockwise.
@@ -418,6 +478,17 @@ impl Patch {
                 piece.points.len() as u32 - 1
             }, |k| k as u32)
         }).collect();
+        for (k, spilled) in place.iter().zip(&self.spilled) {
+            // No rock, salt or scrub, and the pale sand that caves have.
+            let cover = &mut piece.cover[*k as usize];
+            for (c, bare) in cover.iter_mut().zip([0.0, 0.0, 0.0, 1.0]) {
+                *c += (bare - *c) * spilled;
+            }
+            // It lies as level as the floor does. Steep ground is painted as rock.
+            let up = (piece.origin + piece.points[*k as usize].as_dvec3()).normalize().as_vec3();
+            let normal = &mut piece.normals[*k as usize];
+            *normal = normal.lerp(up, *spilled).normalize();
+        }
         // Drawn and hit triangles keep their order; the patch goes in just before the skirts.
         let old = std::mem::take(&mut piece.triangles);
         let (solid, skirts) = old.split_at(piece.solid);

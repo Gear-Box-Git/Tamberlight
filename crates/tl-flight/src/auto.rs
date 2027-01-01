@@ -340,6 +340,25 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
     Some(out)
 }
 
+/// Turns the stick of a ship that hovers, or goes along level, so that it is upright and its nose comes
+/// round to `towards`. Without weight nothing else levels it, and a burn can end any way up.
+fn upright(state: &ShipState, env: &Env, spec: &ShipSpec, up: DVec3, towards: DVec3, out: &mut PilotInput) {
+    out.rotate.y = yaw_to(state, spec, up, towards);
+    if env.gravity.length() < 0.5 && env.air_density <= 0.0 {
+        let yaw = out.rotate.y * state.pose.up().dot(up).max(0.0);
+        out.rotate = lean_to(state, spec, up).with_y(yaw);
+    }
+}
+
+/// Stick to bring the ship upright.
+fn lean_to(state: &ShipState, spec: &ShipSpec, up: DVec3) -> DVec3 {
+    let tilt = DVec3::Y.cross(state.pose.rot.inverse() * up);
+    let over = state.pose.up().dot(up);
+    // Exactly upside down either way round will do.
+    let axis = tilt.try_normalize().unwrap_or(if over < 0.0 { DVec3::Z } else { DVec3::ZERO });
+    (axis * tilt.length().atan2(over) / spec.limits.turn_rate).clamp(DVec3::splat(-0.6), DVec3::splat(0.6))
+}
+
 /// Push of the thrusters in the state they are in, N. Never quite 0, to divide by.
 fn thrust(state: &ShipState, spec: &ShipSpec) -> DVec3 {
     spec.thrusters.push * state.condition.thrusters.max(0.1)
@@ -423,7 +442,7 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
         let most = if spec.wing.is_some() { 4.0 } else { 2.0 };
         out.translate.z = (-ask.max(-most) * mass / thrust(state, spec).z).clamp(0.0, 1.0);
     }
-    out.rotate.y = yaw_to(state, spec, b.up, b.towards);
+    upright(state, env, spec, b.up, b.towards, out);
 }
 
 /// Stick for a wanted climb angle and a wanted bank (positive left).
@@ -650,7 +669,7 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     }
     out.translate = out.translate.clamp(DVec3::NEG_ONE, DVec3::ONE);
     let face = if off.length() < 60.0 { pad.heading } else { b.towards };
-    out.rotate.y = yaw_to(state, spec, b.up, face);
+    upright(state, env, spec, b.up, face, out);
 }
 
 /// How high a ship's feet are held on the way in. The Drudge just goes under the beam over the door with
@@ -720,11 +739,7 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     out.translate = out.translate.clamp(DVec3::NEG_ONE, DVec3::ONE);
     // Nose first on the way there, then turned round. A large hangar is deeper than that, and it backs in.
     let face = if to.length() > 150.0 && !inside && !(via.is_none() && lined_up && far < gate + 5.0) { to.normalize_or(ahead) } else { ahead };
-    // Out here there is no weight to level itself by.
-    let tilt = DVec3::Y.cross(inv * up);
-    let lean = tilt.normalize_or_zero() * tilt.length().atan2(state.pose.up().dot(up)) / spec.limits.turn_rate;
-    out.rotate = lean.clamp(DVec3::splat(-0.6), DVec3::splat(0.6));
-    out.rotate.y = yaw_to(state, spec, up, face);
+    upright(state, env, spec, up, face, out);
 }
 
 /// Engines out, on the wings: hold a good gliding speed, lose spare height in circles, flare, roll.

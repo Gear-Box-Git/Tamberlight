@@ -11,6 +11,7 @@ from ..kit.place import Place
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, shop_sign
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 from ..stackhouse import dressing as D
 from ..stackhouse.ground import ORU, SALT, Spot, bedroom, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
@@ -267,7 +268,7 @@ def shelter(p):
     for i, z in enumerate((-4.4, -2.2, 2.2, 4.4)):
         s.put("sk_bunk", 3.8, z, -90)
     s.put("sk_shelf_b", 0, 5.8, 180).put("sk_shelf_c", 2.2, 5.8, 180).put("pr_drum", -3.2, 5.2).put("pr_drum", -2.5, 5.3).put("pr_bench", -1, 0)
-    s.put("pr_terminal", -1, -5.3)
+    s.put("pr_terminal_weather", -1, -5.3)
     s.use("bed_7", "bed", 2.3, -2.2, 1.4, label="Cot").use("term_weather", "terminal", -1, -4.3, 1.5, label="Storm radio")
     s.put("sk_table", -2.5, -3.0).put("sk_stool", -2.5, -2.2).put("sk_stool", -1.7, -3.0)
     m = Mesh()
@@ -364,7 +365,7 @@ def diner(p):
 
 
 def build():
-    p = Place("stack_halfway", [KIT, STATION])
+    p = Place("stack_halfway", [KIT, STATION, SCREENS])
     footing(p, ORU, -30, 30, -51, 37, seed=4, soil=SALT)
     s = pad(p, 0, -26, "HW 1", fuel=(1, 0.3))
     s.spawn("arrive_n", 0, 22.5, 180)
