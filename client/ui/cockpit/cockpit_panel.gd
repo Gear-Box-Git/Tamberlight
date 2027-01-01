@@ -81,11 +81,12 @@ func _health_colour(v: float) -> Color:
 func _course() -> void:
 	var land := state.landing
 	var burn := state.burn
-	if land.get("state", "none") not in ["none", "landed"]:
+	var open: bool = land.get("state", "") == "open"
+	if land.get("state", "none") not in ["none", "landed", "down"] and not (open and land.get("distance") == null):
 		var pad: Variant = land.get("pad")
-		_head(str(land.get("station", "")) + (", pad %d" % int(pad) if pad != null else ""),
-			{"asked": "Asked", "queued": "Waiting", "cleared": "Cleared"}.get(land["state"], ""),
-			UiStyle.good() if land["state"] == "cleared" else UiStyle.attention())
+		_head("Open ground" if open else str(land.get("station", "")) + (", pad %d" % int(pad) if pad != null else ""),
+			{"asked": "Asked", "queued": "Waiting", "cleared": "Cleared", "open": "Landing"}.get(land["state"], ""),
+			UiStyle.good() if land["state"] in ["cleared", "open"] else UiStyle.attention())
 		# Looking down the approach: the pad is the ring, you are the mark.
 		var c := Vector2(320, 245)
 		for r in [45.0, 90.0, 135.0]:
