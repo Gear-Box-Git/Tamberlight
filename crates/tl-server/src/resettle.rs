@@ -34,7 +34,7 @@ impl<S: Storage> Game<S> {
             self.resettle_ship(id, &levelled);
         }
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
-        let around = around(&self.world, &self.doors, &self.ships, &self.work, Vec::new(), self.tick);
+        let around = around(&self.world, &self.doors, &self.ships, self.traffic.as_ref(), &self.work, Vec::new(), self.tick);
         // Corrin Ring and Vantry have always been there. In space nothing is left lying.
         let now = |p: &Pose| {
             let FrameId::Body(id) = p.frame else { return None };

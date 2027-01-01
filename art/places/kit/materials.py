@@ -46,8 +46,21 @@ MATERIALS = {
     # ground and building
     "floor_polished": _m("#626261", 0.75, 0.0, "damp_concrete", 12.0, bump=0.3, spec=1.0),
     "concrete": _m("#8E8A84", 0.85, 0.0, "concrete", 4.0),
+    "grown_floor": _m("#8E8A84", 0.85, 0.0, "concrete", 13.0),  # broad ground seen from ships: four metres a tile shows as a pattern
     "apron": _m("#6E6A64", 0.8, 0.0, "damp_slab", 14.0, spec=1.0),
     "pad_slab": _m("#6E6A64", 0.75, 0.0, "damp_slab", 24.0, spec=1.0),
+    "apron_dry": _m("#7A756E", 0.9, 0.0, "dry_slab", 14.0),  # the same slabs where it never rains
+    "pad_dry": _m("#7A756E", 0.9, 0.0, "dry_slab", 24.0),
+    "snow": _m("#FFFFFF", 0.9, 0.0, "snow", 5.0),
+    "blown_sand": _m("#FFFFFF", 0.95, 0.0, "blown_sand", 4.0, spec=0.2),  # drifts, painted like the open ground: see kit/drift.py
+    "blown_snow": _m("#FFFFFF", 0.95, 0.0, "blown_snow", 4.0, spec=0.2),
+    "blown_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2),
+    # hills of no set shape: `wrap` blends the texture from three sides, so a mesh needs no uv and shows no seams
+    "hill_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2, wrap=True),
+    "hill_rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0, wrap=True),
+    "hill_ice": _m("#FFFFFF", 0.8, 0.0, "blown_snow", 6.0, spec=0.3, wrap=True),
+    "hill_stone": _m("#A39E97", 0.95, 0.0, "stone", 12.0, wrap=True),
+    "loose_rock": _m("#FFFFFF", 0.95, 0.0, "rock", 3.0),  # takes the colour of the ground it lies on
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
     "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall
     "strata_near": _m("#C08A62", 0.95, 0.0, "strata", 18.0),  # the same beds for rock at arm's length
@@ -70,6 +83,8 @@ MATERIALS = {
     "flagstone": _m("#7F7163", 0.9, 0.0, "flagstone", 4.0),
     "flagstone_wet": _m("#857566", 0.85, 0.0, "flagstone", 4.0),
     "rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0),
+    "stone": _m("#8D8C88", 0.95, 0.0, "broken", 1.6),     # Hale's grey, freshly broken. Tint it for other moons
+    "ore": _m("#E2E0DA", 0.8, 1.0, "ore", 1.1, metal_map=True),  # the same with veins of metal in it
     "tile_white": _m("#D6D8D4", 0.25, 0.0, "tile", 1.2),
     "tile_street": _m("#D6D8D4", 0.6, 0.0, "tile", 1.2, spec=0.3),  # the same out of doors: dust has dulled it, so lamps close by do not glare in it
     # soft
@@ -85,6 +100,7 @@ MATERIALS = {
     # for things held in the hand or looked at up close: no texture, coloured with `color=` on each shape
     "enamel": _m("#FFFFFF", 0.28),
     "plastic": _m("#FFFFFF", 0.5),
+    "mirror": _m("#FFFFFF", 0.05),
     "steel_clean": _m("#C9CCCE", 0.3, 1.0),
     "steel_satin": _m("#A3A7A9", 0.45, 0.9),
     "paper": _m("#FFFFFF", 0.92),
@@ -116,6 +132,7 @@ MATERIALS = {
     "lamp_amber": _m("#FFA640", 0.5, emit=5.0),
     # Lantern Gardens: leaves, petals and grass, coloured on each shape. "leaf" is green already and can't be tinted paler
     "lantern_leaf": _m("#FFFFFF", 0.55, double=True),
+    "lantern_leaf_cut": _m("#FFFFFF", 1.0, 0.0, "leaves", 1.0, cut=True, open=True),  # outlines and veins from a sheet of four leaves
 }
 
 

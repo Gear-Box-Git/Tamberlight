@@ -6,10 +6,14 @@
   train.py landed BRANCH           the checks passed: main moves to that branch
   train.py failed BRANCH NUMBER... the checks failed or ran out of time: give back the only one whose fault it can be,
                                    or mark those it can be
+  train.py stop BRANCH NUMBER...   the same while other checks still run, which then end
 
 Whose fault it can be follows from what each changes and which checks failed (AREAS in touches.py). Several get the
 label `suspect N`, with N for how many they were. The others go round again without them, and the suspects by halves,
 until the faulty one is alone. Labels keep this, because a waiting run is lost when the next one comes.
+
+Whoever got the label `land` first goes first. One that others have pushed out by clashing PUSHED times gets the label
+`first`: until it lands, and for HOLD minutes at most, whatever would clash with it waits. Anybody may give that label.
 
 A pull request that does not merge cleanly is left out and told so. The line with the network version is
 the one thing that may clash: it gets the next number.
@@ -22,6 +26,10 @@ from touches import AREAS
 LABEL = "land"
 SUSPECT = re.compile(r"suspect (\d+)")
 MOST = 12
+FIRST = "first"
+PUSHED = 3
+HOLD = 90
+CLASHES = "This does not merge cleanly"
 # What can make ships and people move otherwise. Then the long crowd test runs too, if not done for so many hours.
 MOVES = ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/")
 LONG_REST = 4
@@ -144,8 +152,10 @@ def unlabel(number, *names):
 
 
 def clear(number):
-    """Takes off whatever says that it is a suspect."""
-    unlabel(number, *(l["name"] for l in api(f"issues/{number}/labels") if SUSPECT.fullmatch(l["name"])))
+    """Takes off whatever says that it is a suspect, and returns that."""
+    was = [l["name"] for l in api(f"issues/{number}/labels") if SUSPECT.fullmatch(l["name"])]
+    unlabel(number, *was)
+    return was
 
 
 def give_back(number, why):
@@ -159,10 +169,36 @@ def choose(waiting, turn):
     fresh = [p for p in waiting if suspicion(p) is None]
     suspects = [p for p in waiting if suspicion(p) is not None]
     if fresh and (not suspects or turn % 2 == 0):
-        return fresh[:MOST]
+        return fresh
     least = min(map(suspicion, suspects), default=0)
     suspects = [p for p in suspects if suspicion(p) == least]
     return suspects[: max(1, len(suspects) // 2)]
+
+
+def since(number, label):
+    """The times at which it got this label, as texts that sort."""
+    return sorted(e["created_at"] for e in api(f"issues/{number}/events?per_page=100") if e["event"] == "labeled" and e["label"]["name"] == label)
+
+
+def reserved(pulls):
+    """The one that the others must not push out, or None. Whether it is ready itself does not matter."""
+    for p in pulls:
+        if any(l["name"] == FIRST for l in p["labels"]):
+            if since(p["number"], FIRST)[-1:] > [(datetime.now(timezone.utc) - timedelta(minutes=HOLD)).strftime("%Y-%m-%dT%H:%M:%SZ")]:
+                return p
+            unlabel(p["number"], FIRST)  # the others have waited long enough
+    return None
+
+
+def clashes_of(p):
+    """What would clash if this were merged now. Changes nothing."""
+    at = git("rev-parse", "HEAD").stdout.strip()
+    try:
+        return set(merge(p["number"], f"refs/pull/{p['number']}", p["title"]) or ())
+    except Broken:
+        return set()
+    finally:
+        git("reset", "--hard", at)
 
 
 def sweep():
@@ -188,11 +224,18 @@ def join(only):
         again(only)
         return say(branch="", numbers="", base="")
     sweep()
-    waiting = [p for p in api("pulls?state=open&per_page=100") if any(l["name"] == LABEL for l in p["labels"]) and not p["draft"]]
-    waiting = sorted(waiting, key=lambda p: p["number"])
+    pulls = api("pulls?state=open&per_page=100")
+    first = reserved(pulls)
+    waiting = [p for p in pulls if any(l["name"] == LABEL for l in p["labels"]) and not p["draft"]]
+    waiting = sorted(waiting, key=lambda p: (p is not first, since(p["number"], LABEL)[:1], p["number"]))
     waiting = [p for p in waiting if p["number"] in only] if only else choose(waiting, int(os.environ.get("GITHUB_RUN_NUMBER", 0)))
     taken, back, base = [], [], git("rev-parse", "HEAD").stdout.strip()
+    if first:
+        git("fetch", "origin", f"+refs/pull/{first['number']}/head:refs/pull/{first['number']}")
+        known = clashes_of(first)
     for p in waiting:
+        if len(taken) == MOST:
+            break
         n = p["number"]
         git("fetch", "origin", f"+refs/pull/{n}/head:refs/pull/{n}")
         if git("merge-base", "--is-ancestor", f"refs/pull/{n}", "HEAD", check=False).returncode == 0:
@@ -202,17 +245,26 @@ def join(only):
             give_back(n, "This changes the checks themselves, so somebody has to merge it by hand.")
             back.append(n)
         else:
+            before = git("rev-parse", "HEAD").stdout.strip()
             try:
                 clashes = merge(n, f"refs/pull/{n}", p["title"])
             except Broken:
                 continue  # it keeps its label and comes along next time
+            if clashes is None and first and first["number"] not in (n, *taken) and (more := clashes_of(first) - known):
+                print(f"#{n} waits for #{first['number']}, with which it clashes in {', '.join(sorted(more))}")
+                git("reset", "--hard", before)
+                continue
             if clashes is None:
                 taken.append(n)
                 continue
             back.append(n)
             beside = ", ".join(f"#{t}" for t in taken)
             shown = ", ".join(f"`{f}`" for f in clashes[:10]) + (f" and {len(clashes) - 10} more" if len(clashes) > 10 else "")
-            give_back(n, "This does not merge cleanly with `main`" + (f" and the changes landing beside it ({beside})" if beside else "") + f". Clashing: {shown}.")
+            give_back(n, f"{CLASHES} with `main`" + (f" and the changes landing beside it ({beside})" if beside else "") + f". Clashing: {shown}.")
+            if not first and sum(c["body"].startswith(CLASHES) for c in api(f"issues/{n}/comments?per_page=100")) >= PUSHED:
+                api(f"issues/{n}/labels", "-f", f"labels[]={FIRST}")
+                first = p  # one at a time
+                known = clashes_of(p)
     branch = f"train/{os.environ.get('GITHUB_RUN_ID', 'here')}"
     if taken:
         git("push", "origin", f"HEAD:refs/heads/{branch}")
@@ -238,10 +290,24 @@ def blame(jobs, changed):
     return could or list(changed)
 
 
+def culprits(jobs):
+    """The jobs that failed. One that ran out of time counts as cancelled, but so do those that ended because another failed."""
+    jobs = [j for j in jobs if j["name"].startswith("check / ") and not j["name"].startswith("check / stop")]
+    return [j for j in jobs if j["conclusion"] == "failure"] or [j for j in jobs if j["conclusion"] not in ("success", "skipped", None)]
+
+
+def reason(job):
+    """What a job says in its last line, such as `failed: tl-gear models`."""
+    log = subprocess.run(["gh", "api", f"repos/{REPO}/actions/jobs/{job}/logs"], capture_output=True, encoding="utf-8", errors="replace").stdout
+    return next(iter(re.findall(r"^\S+Z (failed: .+)$", log or "", re.M)[-1:]), "")
+
+
 def failed(numbers):
     run = f"actions/runs/{os.environ['GITHUB_RUN_ID']}"
-    # A job that runs out of time counts as cancelled.
-    jobs = [j["name"] for j in api(f"{run}/jobs?per_page=100")["jobs"] if j["name"].startswith("check / ") and j["conclusion"] not in ("success", "skipped")]
+    jobs = culprits(api(f"{run}/jobs?per_page=100")["jobs"])
+    what = "; ".join(filter(None, (reason(j["id"]) for j in jobs)))
+    what = f"\n\n```\n{what[:1000]}\n```\n\n" if what else " "
+    jobs = [j["name"] for j in jobs]
     changed = {}
     for n in numbers:
         git("fetch", "origin", f"+refs/pull/{n}/head:refs/pull/{n}")
@@ -250,10 +316,11 @@ def failed(numbers):
     print(f"{', '.join(jobs)} failed. It can be {' '.join(suspects)} of {' '.join(numbers)}.")
     if len(suspects) == 1:
         beside = f" beside {', '.join(f'#{n}' for n in numbers if n not in suspects)}, which can't affect them," if len(numbers) > 1 else ""
-        give_back(suspects[0], f"Its checks{beside} failed or ran out of time: {', '.join(jobs)}. See https://github.com/{REPO}/{run}.")
+        give_back(suspects[0], f"Its checks{beside} failed or ran out of time: {', '.join(jobs)}.{what}See https://github.com/{REPO}/{run}.")
     else:
         for n in suspects:
-            clear(n)
+            if not clear(n):  # once is enough
+                api(f"issues/{n}/comments", "-f", f"body=The group of {', '.join(f'#{m}' for m in numbers)} failed: {', '.join(jobs)}.{what}This can be the fault of {', '.join(f'#{m}' for m in suspects)}. They go round again in halves until it is found. If it is yours, take the label `{LABEL}` off and mend it. See https://github.com/{REPO}/{run}.")
             api(f"issues/{n}/labels", "-f", f"labels[]=suspect {len(suspects)}")
 
 
@@ -291,11 +358,13 @@ def main():
             if any(f.startswith(MOVES) for f in gained) and not lately("long-tests.yml"):
                 api("actions/workflows/long-tests.yml/dispatches", "-f", "ref=main", "-f", "inputs[only]=crowd")
         again()
-    elif what == "failed":
+    elif what in ("failed", "stop"):
         branch, *numbers = rest
         git("push", "origin", "--delete", branch, check=False)
         failed(numbers)
         again()
+        if what == "stop":
+            api(f"actions/runs/{os.environ['GITHUB_RUN_ID']}/cancel", "-X", "POST")
 
 
 if __name__ == "__main__":

@@ -238,9 +238,15 @@ pub(super) fn nth(i: usize) -> usize {
 /// The air round someone who has no helmet on. The game uses this too, so it is right even with
 /// fighting switched off.
 pub fn air_at(around: &Around, foot: &FootState) -> Outside {
-    let FrameId::Body(id) = foot.frame else {
-        return if matches!(foot.frame, FrameId::Interior(_)) { Outside::Safe } else { Outside::None };
-    };
+    if let FrameId::Interior(ship) = foot.frame {
+        return match around.cabin_air(ship, foot.centre()) {
+            p if p < 0.2 => Outside::None,
+            p if p < 0.5 => Outside::Thin,
+            _ if around.in_smoke(foot) => Outside::Bad,
+            _ => Outside::Safe,
+        };
+    }
+    let FrameId::Body(id) = foot.frame else { return Outside::None };
     // Stations hold their air where they hold people down.
     let here = foot.centre();
     let indoors = scene().iter().filter(|b| b.pose.frame == foot.frame).any(|b| {

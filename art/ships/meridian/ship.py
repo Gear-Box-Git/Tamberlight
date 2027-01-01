@@ -811,9 +811,9 @@ def cockpit(ship, skin):
     if fine():
         for port in (False, True):
             for t0, t1, z in ((63.6, 64.68, UP), (64.95, 66.02, FLIGHT), (66.18, 67.5, FLIGHT)):
-                ins.join(R.on_wall(R.bent_plate(t1-t0-.06, .72), HULL, (t0+t1)/2, z+.44, port, .15, .004)).join(R.on_wall(R.quilt(t1-t0-.06, .95), HULL, (t0+t1)/2, z+1.34, port, .17, .004))
+                ins.join(R.on_wall(R.bent_plate(t1-t0-.06, .72), HULL, (t0+t1)/2, z+.44, port, .15, .004, True)).join(R.on_wall(R.quilt(t1-t0-.06, .95), HULL, (t0+t1)/2, z+1.34, port, .15, .004, True))
             for t0, t1 in ((67.75, 69.1), (69.2, 70.5)):
-                ins.join(R.on_wall(R.bent_plate(t1-t0-.06, .52), HULL, (t0+t1)/2, FLIGHT+.34, port, .15, .004))
+                ins.join(R.on_wall(R.bent_plate(t1-t0-.06, .52), HULL, (t0+t1)/2, FLIGHT+.34, port, .15, .004, True))
 
     # one pilot, dead centre and well forward
     ys, up = y(68.9), .74
@@ -870,3 +870,5 @@ def cockpit(ship, skin):
             z = lambda k: HULL.point(k, .5, -.14)[2]-.06
             ins.join(R.cables([(sg*.5, y(k), z(k)) for k in (a+.05, 64.3, 65.0, 65.8, 66.6, 67.5)], 4, .018, .05, ends=(1, 0)))
     R.lamp(ship, "light_cockpit", (0, y(65.42), HULL.point(65.42, .5, -.14)[2]-.02), 1.1, 7.0, 10, width=.10)
+    R.glow(ship, "light_dash", (-1.6, d-.006, DZ-.045), (1.6, d-.006, DZ-.045), (0, -.38, .45), 3, 4)
+    R.rail_glow(ship, HULL, CANOPY, 67.8, 70.2, -.16, .5, 5, 5)

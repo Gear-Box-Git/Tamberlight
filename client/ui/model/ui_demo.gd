@@ -65,6 +65,16 @@ static func wick(warmed := 0.0, trouble := "") -> Dictionary:
 		"distance": 9.2e7, "cost": 28.0, "warmed": warmed, "off_line": 0.2 if warmed > 0.2 else 14.0, "state": "warming" if warmed > 0.0 else "align"}
 
 
+static func news() -> Dictionary:
+	return {"open": true, "events": [
+		{"place": "Vantry", "title": "Cold medicine for Vantry", "about": "Vantry is running out of cold medicine. The shop pays well for it, and the whole town is watching the shelf.",
+			"helps": "Sell cold medicine at the port. Everybody's loads count together.", "so_far": "2.5 of 4 tonnes", "share": 0.625, "until": 3000.0, "over": false, "well": false},
+		{"place": "Corrin Ring", "title": "Raiders on the way to Corrin Ring", "about": "Ships bound for Corrin Ring have been lost, and the freighter captains want somebody to do something.",
+			"helps": "Beat raiders, or drive them off. It counts wherever you find them.", "so_far": "1 of 3 raiders", "share": 0.333, "until": 1100.0, "over": false, "well": false},
+		{"place": "Vantry", "title": "Market evening at Vantry", "about": "", "helps": "", "so_far": "4 of 4 tonnes", "share": 1.0, "until": -5400.0, "over": true, "well": true},
+		{"place": "Corrin Ring", "title": "The strike at Corrin Ring", "about": "", "helps": "", "so_far": "1 of 12 tonnes", "share": 0.083, "until": -9000.0, "over": true, "well": false}]}
+
+
 ## The same with the flame to tend, `at` right and up in the glass. `grip` under 1 has a damper on the ship.
 static func flame(at := Vector2(0.15, 0.1), temper := "Steady", grip := 1.0) -> Dictionary:
 	return wick(0.45).merged({"temper": temper, "damped": {"way": [0.8, 0.6], "force": 0.7} if grip < 1.0 else null,
@@ -206,6 +216,32 @@ static func tern() -> Dictionary:
 			{"name": "Long drive", "state": 1.0}, {"name": "Air plant", "state": 1.0}, {"name": "Scanner", "state": 1.0},
 			{"name": "Engines", "state": 0.88}, {"name": "Left flap", "state": 0.55, "note": "Stiff"}],
 	}
+
+
+## What a new player can start as.
+static func begin() -> Array:
+	var out := []
+	for r: Array in [
+		["courier", "Courier", "You carry small loads between the ports. Quick and careful flying pays.", "Wren", "Dray & Sons", 14.0, 2, 2,
+			"A short, nimble hauler with room for two crates.", "Medicine for Vantry", "Take the clinic's order down to Vantry before it is needed.", 2400],
+		["miner", "Miner", "You cut ore from loose rock and bring it home. The work is slow and steady.", "Pick", "Harrow", 12.5, 3, 1,
+			"A stubby workboat with a cutting arm under the nose.", "First load of ore", "Cut a small load from the rocks near Corrin Ring and sell it.", 2100],
+		["repairer", "Repairer", "You mend ships and station plating where they break. Someone is always waiting.", "Stray", "Patchwork Union", 11.0, 2, 2,
+			"A patched tug with a welding rig and a wide hatch.", "Leak on the outer ring", "Fly round the ring and seal a split panel before more air is lost.", 1900],
+		["surveyor", "Surveyor", "You fly out, scan what is there and sell what you learn. Much of it is quiet.", "Fry", "Reefwright", 10.0, 1, 2,
+			"A light scout with a long scanner boom.", "Read the beacons", "Scan three old beacons and bring the readings back.", 2000],
+		["racer", "Racer", "You fly marked courses against other pilots. The prize goes to the fastest.", "Arc 44", "Halloran Volt", 9.0, 0, 1,
+			"A narrow racer that is all engine and very little else.", "Ring trial", "Fly the marked course round Corrin Ring inside the time set.", 2600],
+		["pilot", "Pilot for hire", "You take people where they want to go. A smooth landing earns a good tip.", "Linnet", "Calloway & Finch", 15.0, 1, 4,
+			"A small shuttle with soft seats and a wide door.", "Two passengers to Vantry", "Carry a teacher and a nurse down to Vantry without a hard knock.", 2300],
+		["hunter", "Bounty hunter", "You bring in people the law is looking for. Some of them shoot back.", "Stoat", "Ostrell Heavy", 13.0, 1, 2,
+			"A low fighter with one gun and a holding cell.", "A runaway debtor", "Find a debtor hiding near Sill and bring them back unharmed.", 3100]]:
+		var e := {}
+		var keys := ["key", "title", "about", "ship", "maker", "length", "places", "seats", "ship_about", "job", "job_about", "pay"]
+		for i in keys.size():
+			e[keys[i]] = r[i]
+		out.append(e)
+	return out
 
 
 static func first_job() -> Dictionary:

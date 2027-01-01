@@ -2,7 +2,7 @@
 
 Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real server without a screen and run every `client/<folder>/tests/run.gd` (a SceneTree script that quits with 1 on failure), or `--capture picture.png` to save one frame (Linux, needs `xvfb` and `mesa-vulkan-drivers`). The script fetches Godot 4.8 if you don't have it. Run it again after changing Rust code or adding assets.
 
-`play_solo` and `host_local` start `tamberlight-server` as a child of the game, and join it. Only this computer can reach a `play_solo` world. A `host_local` world is open to other computers on the usual port, which `local_state()` gives as `open_port`. New players start in their flat. Set `Game.start_seated` first to start them in the pilot's seat, as `--smoke` and `--capture` do. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything. They use different worlds and different players: see [Single player](SINGLE_PLAYER.md).
+`play_solo` and `host_local` start `tamberlight-server` as a child of the game, and join it. Only this computer can reach a `play_solo` world. A `host_local` world is open to other computers on the usual port, which `local_state()` gives as `open_port`. New players start in Corrin's arrivals hall without a ship, and choose their first job there (`ui/screens/begin_screen.gd`, `data/jobs/starts.ron`). Set `Game.start_at_home` first to start them in a flat with a Tern instead, as test worlds do. Set `Game.start_seated` first to start them in the pilot's seat, as `--smoke` and `--capture` do. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything. They use different worlds and different players: see [Single player](SINGLE_PLAYER.md).
 
 ## What is in the starting scene
 
@@ -25,7 +25,8 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed`. With a burn plotted, `burn` also has `fuel_after` (share of a tank left at the end), `enough_to_land` and `round`: the name of the moon or planet that this burn only goes round, when the place asked for lies behind one. The server plots the second burn by itself when the first ends, so the lever stays open. `ship.burn_ended` says how the last one went until the next is plotted: `arrived`, `no_fuel`, `broken`, `air`, `dropped`, `strayed`, or empty |
 | `seek_story(id)` | Leads the way to whoever begins a story. Empty stops it. Works without asking the server |
 | `story_scene(keep) -> Array` | The people and things that the player's story puts near them, for `client/story/story_scene.gd`. Those whose keys are in `keep` stay a while when the story is done with them |
-| `story_poses() -> Array` | Where each of the last `story_scene` is drawn now, in the same order |
+| `story_poses() -> Array` | Where each of the last `story_scene` is drawn now, in the same order. Call it every frame: it is what makes people walk |
+| `story_strolls() -> Array` | In the same order again: null, or for someone who walks about, their building, where in it they are, which way they face, how fast they go and whether they are where they belong. `crates/tl-client/src/strolls.rs` walks them there |
 | `follow(id, node)` | Moves your `Node3D` with that thing every frame |
 | `ship_order(ask) -> int` | Something about the guns or systems of the ship you are in: an `Ask` from `crates/tl-combat`, such as `{"type": "Repair"}`. Answers like `request` |
 | `turrets_of(ship) -> Dictionary` | Gun name to where it points in the ship's axes, for turrets that somebody works |
@@ -80,6 +81,22 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 ## Stuck players
 
 "Bring me back" in the menu, or `/back` or `/stuck` in chat, is the way out for someone on foot who fell off or got shut in: `Action::BringBack`, answered with `GameEvent::Back`. The rules and their limits are in `crates/tl-server/src/bring_back.rs`. It puts people on the marks (`spawns`) that a building's file has for people, so a new building needs at least one with room to walk; `crates/tl-server/tests/bring_back.rs` tries every one of them, and every place of the test menu.
+
+## Players' own looks
+
+`Look` in `crates/tl-core/src/look.rs` is all that a player can choose in the character creator. The server cleans it, saves it with the person and sends it to whoever sees them (`kind.look`, and `GameEvent::Look` after a change). `PersonLook.wear(rig, look)` puts it on a person after `PersonRig.set_look()`, and can be called again for every change. Everybody without one, townspeople included, has a face from `PersonFace`.
+
+Scars from injuries are kept apart from the look. A head wound of 45 or more leaves one, which is saved with the kit (`Kit.scars`), told in `FightEvent::Wearing` and laid over the chosen look by `Entities.face_of`. A clinic's "Scar treatment" removes only these. Somebody without a look of their own shows none.
+
+`Look.figure` says how heavily somebody is built. `PersonFigure` widens what hangs on each bone, by changing the skins' bind poses and the plates' transforms, so everything on a skeleton changes together and no model or movement is needed for it. What is added to the skeleton later is fitted by itself; call `PersonFigure.fit` for something that is measured in the same frame.
+
+`art/character/looks.py` makes what it mixes, in `client/assets/character/looks`. A new head, slider, hairstyle or beard goes there, at the end of its enum in `look.rs`, in the lists of `person_look.gd`, and with words in `look_screen.gd`. To see them side by side: `godot --path client -s res://character/demo/looks.gd -- sheet=hair out=/tmp/hair.jpg`.
+
+## Everyday clothes
+
+`data/clothes/clothes.ron` lists what the outfitters sell, `crates/tl-core/src/clothes.rs` has the rules, and the server sends everybody's `Outfit` (`kind.outfit`, and `GameEvent::Clothes` after a change). `in_clothes(id)` of `client/boot/entities.gd` says when they show: helmet off, and no armour heavier than light. `PersonClothes.wear(rig, body, outfit)` puts them on over the hidden suit. `client/ui/screens/clothes_screen.gd` is the shop (`outfitter`) and the wardrobe at home (`clothes`).
+
+`art/character/wear.py` lets each garment hang as cloth on each body and writes `client/assets/character/wear`; `patches.py` stitches the patches. Weave, seams and pockets are drawn by `client/character/cloth.gdshader`, so a new colour needs only a line in `clothes.ron`. A new garment needs a function in `wear.py`, a row in `LOOKS` of `person_clothes.gd` and its entry in `clothes.ron`. To see some side by side: `godot --path client -s res://character/demo/clothes.gd -- wear=tee:2+trousers,jumper+bomber pose=sit out=/tmp/c.png`.
 
 ## Shape of the dictionaries
 

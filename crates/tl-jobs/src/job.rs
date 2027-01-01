@@ -293,9 +293,18 @@ pub struct Player {
     /// The day, and how much this player has given to others on it.
     #[serde(default)]
     pub given: (u64, i64),
+    /// Work of events taken, by its key, with the event it was last taken for.
+    #[serde(default)]
+    pub rushed: BTreeMap<String, u64>,
     /// When each job that rests that then paid was last taken, Unix seconds. See [`crate::RESTS`].
     #[serde(default)]
     pub rests: BTreeMap<String, u64>,
+    /// How they began: a key in `data/jobs/starts.ron`. Empty for those who were given the free Tern.
+    #[serde(default)]
+    pub began: String,
+    /// They have still to choose, and own no ship until they do.
+    #[serde(default)]
+    pub choosing: bool,
 }
 
 impl Player {

@@ -45,7 +45,8 @@ func _ready() -> void:
 	var skin := StandardMaterial3D.new()  # light that goes under a surface needs every shader made another way
 	skin.subsurf_scatter_enabled = true
 	skin.subsurf_scatter_strength = 0.2
-	for m: Material in [plain, clear, skin, PlaceGlow.material(), PlaceGlow.fading(PlaceMaterials.get_material("window_warm"))]:
+	for m: Material in [plain, clear, skin, PlaceGlow.material(), PlaceGlow.fading(PlaceMaterials.get_material("window_warm")),
+			PlaceMaterials.worn("wall_panel"), PlaceMaterials.worn("paint_white")]:
 		var shape := MeshInstance3D.new()
 		shape.mesh = BoxMesh.new()
 		shape.material_override = m
@@ -137,7 +138,14 @@ static func kin_of(m: Material, has: Dictionary) -> Array[Material]:
 	lit.emission_texture = lit.albedo_texture
 	var tinted := lit.duplicate() as BaseMaterial3D  # lights painted on, and other paint cut into the same skin
 	tinted.vertex_color_use_as_albedo = true
-	for other: BaseMaterial3D in [plain, lit, tinted] if plain.normal_enabled and plain.cull_mode == BaseMaterial3D.CULL_DISABLED else [plain]:
+	var others: Array[BaseMaterial3D] = [plain]
+	if plain.normal_enabled and plain.cull_mode == BaseMaterial3D.CULL_DISABLED:
+		others.append_array([lit, tinted])
+	elif plain.detail_albedo:  # worn walls with paint on the mesh as well
+		var painted := plain.duplicate() as BaseMaterial3D
+		painted.vertex_color_use_as_albedo = true
+		others.append(painted)
+	for other in others:
 		var kind := kind_of(other)
 		if not has.has(kind):
 			has[kind] = true
@@ -164,14 +172,19 @@ func show_effects() -> void:
 	all.queue_free()
 
 
-## A person, near enough for each of their levels of detail.
-func show_person(body: String, wear: String) -> void:
+## A person, near enough for each of their levels of detail. `own_face`: as a player makes one, with a skin that takes any colour. `clothed`: in everyday clothes.
+func show_person(body: String, wear: String, own_face := false, clothed := false) -> void:
 	if not ClassDB.class_exists("PersonRig"):  # no Rust library, as in some tests
 		return
 	for far: float in [3.0, 15.0, 30.0]:
 		var rig: Node3D = ClassDB.instantiate("PersonRig")
 		_later(rig)  # first, because it asks where it stands
 		if rig.set_look(body, wear, true):
+			if own_face:
+				load("res://character/person_look.gd").wear(rig, load("res://character/person_look.gd").plain())
+			if clothed: # cloth, bare arms, leather, glass and a patch
+				load("res://character/person_clothes.gd").wear(rig, "body_m", {"on": true, "worn": {"shirt": {"id": "tee", "colour": 0},
+					"belt": {"id": "leather_belt", "colour": 0}, "eyewear": {"id": "tinted_glasses", "colour": 0}, "patch": {"id": "patch_ondra", "colour": 0}}})
 			rig.set_motion(Vector3(0, -1, 4.0 - far), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
 		else:
 			_things.erase(rig)

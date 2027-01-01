@@ -50,6 +50,15 @@ impl<S: Storage> Game<S> {
                 Ok(())
             }
             TestAsk::Ship { model } => self.swap_ship(who, ctx, &model),
+            TestAsk::Event { kind } => {
+                let place = self.streets().port(who).and_then(crate::deals::market_of).unwrap_or("vantry");
+                let (now, mut begun) = (self.now, false);
+                self.with_events(|d, jobs, _, here| {
+                    begun = d.want_event(jobs, &kind, place, here, now)?;
+                    Ok(())
+                });
+                if begun { Ok(()) } else { Err(Refusal::Invalid) }
+            }
             TestAsk::Mend => {
                 if let Some(f) = &mut self.fight {
                     f.clean_slate(who, true);
@@ -70,7 +79,12 @@ impl<S: Storage> Game<S> {
                 upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
                 Ok(())
             }
+            TestAsk::Scar => self.fight.as_mut().ok_or(Refusal::NotAllowed)?.scar(who),
             TestAsk::Arm { guns } => self.fight(|f, h| f.outfit(h, who, ctx.tx, &guns)).unwrap_or(Err(Refusal::NotAllowed)),
+            TestAsk::Jail { at } => {
+                self.stand_up(who);
+                self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
+            }
             TestAsk::Money { amount } if amount > GRANT => Err(Refusal::Invalid),
             TestAsk::Money { amount } => done("test money", self.jobs.grant(ctx, who, amount)),
             TestAsk::Crates { good, count } => {
@@ -109,6 +123,22 @@ impl<S: Storage> Game<S> {
                     self.go(who, to, true)?;
                 }
                 done("test skip", self.jobs.skip(ctx, id))
+            }
+            TestAsk::Begin => {
+                let at = self.arrivals().ok_or(Refusal::Gone)?;
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                let item = self.ships[&id].item;
+                if self.jobs.ledger().items_at(&tl_ledger::Place::Ship(item)).next().is_some() {
+                    return Err(Refusal::Busy);
+                }
+                self.clear_jobs(who)?;
+                done("test beginning", self.jobs.choose_again(ctx, who))?;
+                self.stand_up(who);
+                let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+                (me.foot, me.fell_from) = (at, None);
+                self.send_starts(who);
+                self.send_screen(who);
+                Ok(())
             }
             TestAsk::Hour(hour) => self.wait_until(who, hour),
             TestAsk::Interdict { runaway } => {
@@ -330,6 +360,18 @@ impl<S: Storage> Game<S> {
             return self.at_the_controls(who, id);
         }
         self.at_the_controls(who, old)
+    }
+
+    /// The ship they have becomes the one that comes with this beginning, and stands at Corrin. They stay where they are.
+    pub(super) fn change_first_ship(&mut self, who: AccountId, start: &str) -> Result<(), Refusal> {
+        let model = self.jobs.content().starts.iter().find(|s| s.key == start).map(|s| s.ship.clone()).ok_or(Refusal::Invalid)?;
+        let foot = self.people.get(&who).ok_or(Refusal::Gone)?.foot;
+        self.swap_ship(who, Ctx::new(TxId(rand::random()), self.now), &model)?;
+        self.stand_up(who);
+        let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+        (me.foot, me.fell_from) = (foot, None);
+        let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+        self.put_ship(id, Berth::Pad { station: body::CORRIN, pad: 0 })
     }
 
     /// Time only ever goes on, so this skips to the next time the sun stands right.

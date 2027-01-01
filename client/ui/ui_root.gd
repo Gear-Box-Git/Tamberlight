@@ -4,15 +4,25 @@ extends CanvasLayer
 ## It finds the Game autoload by itself and decides which screen is up.
 
 signal screen_changed(name: String) ## "" when only the HUD shows
+signal suits_asked(there: Dictionary) ## at an outfitter: the suits and armour behind the same counter
+signal look_done ## the character creator closed after a player's first look was chosen
+
+## Whether the character creator opens by itself for a player who has no look. Boot turns it off for captures and
+## automatic runs, and it is off from the start under a script, such as the tests.
+static var ask_for_look := not ("-s" in OS.get_cmdline_args() or "--script" in OS.get_cmdline_args())
 
 const SCREENS := {
 	"title": preload("res://ui/screens/title_screen.gd"),
+	"look": preload("res://ui/screens/look_screen.gd"),
+	"clothes": preload("res://ui/screens/clothes_screen.gd"),
+	"outfitter": preload("res://ui/screens/clothes_screen.gd"),
 	"servers": preload("res://ui/screens/servers_screen.gd"),
 	"pause": preload("res://ui/screens/pause_screen.gd"),
 	"settings": preload("res://ui/screens/settings_screen.gd"),
 	"credits": preload("res://ui/screens/credits_screen.gd"),
 	"map": preload("res://ui/screens/map_screen.gd"),
 	"jobs": preload("res://ui/screens/jobs_screen.gd"),
+	"begin": preload("res://ui/screens/begin_screen.gd"),
 	"trade": preload("res://ui/screens/trade_screen.gd"),
 	"ships": preload("res://ui/screens/ships_screen.gd"),
 	"yard": preload("res://ui/screens/yard_screen.gd"),
@@ -74,7 +84,10 @@ var _joining := false
 var _untold: Array = [] ## how the joining goes, [words, tone], for when a screen that can say it is up again
 var _wrist_page := "" ## the page the flat wrist was on, to come back to
 var _chatting := false
+var _beginning := false # there was a first job to choose, as last heard
+var _begin_waits := false # it could not come up yet, because something else was open
 var _shown_frame := -1 # focus moving by itself as a screen opens makes no sound
+var _look_asked := false ## once for each time we join
 
 
 func _ready() -> void:
@@ -156,6 +169,7 @@ func _process(dt: float) -> void:
 	_watch_damper()
 	_watch_hull()
 	_watch_stuck(dt)
+	_ask_first_look()
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
@@ -194,6 +208,18 @@ func _process(dt: float) -> void:
 			open("kit")
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
+
+
+## Somebody new chooses how they look before anything else. Not in a test world, which is for looking for faults.
+## Asked here and not when the facts arrive, because they arrive one at a time.
+## The choice of a first job waits beneath it.
+func _ask_first_look() -> void:
+	if not state.connected:
+		_look_asked = false
+	elif ask_for_look and not _look_asked and state.look_known and state.look.is_empty() and not state.testing \
+			and (screen == null or screen_name == "begin") and not _chatting and not (slate != null and slate.raised()):
+		_look_asked = true
+		open("look")
 
 
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
@@ -378,6 +404,8 @@ func open(name: String, page := "") -> void:
 	if name == "controls":
 		open("settings", "keys")
 		return
+	if name == "jobs" and not state.begin.is_empty():
+		name = "begin" # no other work before the first
 	if name == "crew":
 		open("wrist", "Crew")
 		return
@@ -410,6 +438,8 @@ func close() -> void:
 	elif state.connected:
 		_drop()
 		_settle()
+		if _begin_waits:
+			_offer_begin()
 	else:
 		_show("title", "")
 
@@ -418,6 +448,8 @@ func close_all() -> void:
 	_trail.clear()
 	_drop()
 	_settle()
+	if _begin_waits and state.connected:
+		_offer_begin()
 
 
 ## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
@@ -470,6 +502,9 @@ func _show(name: String, page: String) -> void:
 	screen.setup(state, link, controls)
 	if name == "wrist" and page != "":
 		screen.start_app = page
+	if name == "outfitter":
+		screen.at_shop = true
+		screen.suits.connect(func(there: Dictionary) -> void: suits_asked.emit(there))
 	if name == "base_stores":
 		screen.at_base = true
 	screen.closed.connect(close)
@@ -487,6 +522,11 @@ func _show(name: String, page: String) -> void:
 		"pause":
 			screen.leave_game.connect(_leave)
 			screen.bring_back.connect(func() -> void: link.request({"type": "BringBack"}, UiWords.BACK))
+		"look":
+			var creator: UiLookScreen = screen
+			creator.closed.connect(func() -> void:
+				if creator.first and creator.chosen:
+					look_done.emit())
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 			if screen.has_signal("crossing_chosen"):
@@ -551,10 +591,13 @@ func _on_state(part: String) -> void:
 				_joining = false
 				_untold = []
 				close_all()
+				_offer_begin()
 				if state.testing:
 					state.notice.emit("Test world. %s opens the test menu" % UiBindings.shared().glyph("test_menu", controls.device), "")
 			else:
 				_trail.clear()
+				state.begin = [] # the next world says for itself
+				_beginning = false
 				var lost := not _joining
 				_show("title", "")
 				if lost:
@@ -566,6 +609,11 @@ func _on_state(part: String) -> void:
 				screen.first_ask()
 		"context":
 			_settle()
+		"begin":
+			if state.begin.is_empty():
+				_beginning = false
+			elif not _beginning and state.connected:
+				_offer_begin()
 		"deals":
 			# Both sides said yes, so the table comes up by itself, and goes when it is over.
 			var trading: bool = not state.deals.get("swap", {}).is_empty()
@@ -577,8 +625,19 @@ func _on_state(part: String) -> void:
 		"terminal":
 			if state.terminal in ["jobs", "map"]:
 				open(state.terminal)
-			elif state.terminal == "" and screen_name in ["jobs", "map"] and _trail.is_empty():
+			elif state.terminal == "" and screen_name in ["jobs", "map", "begin"] and _trail.is_empty():
 				close_all()
+
+
+## A new player's choice comes up by itself, once, as soon as nothing else is open.
+func _offer_begin() -> void:
+	_begin_waits = not state.begin.is_empty()
+	if not _begin_waits:
+		return
+	_beginning = true
+	if screen == null and not _chatting and not (slate != null and slate.raised()):
+		_begin_waits = false
+		open("begin")
 
 
 func _join(address: String, player: String) -> void:

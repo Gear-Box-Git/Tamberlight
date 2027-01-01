@@ -27,11 +27,15 @@ const HEAT_FROM := 700.0
 const HEAT_FULL := 1500.0
 const HEATED := ["tile", "tilegrey"]
 const BLINKING := &"nav"
+## More soft light for ships whose rooms are black carbon or dark leather, which swallow it: as many times as much.
+const SOFTER := {"relay": 3.0, "arc_44": 2.6, "meridian": 1.5, "fry": 1.7, "linnet": 1.7, "mastiff": 1.4}
 const ROOM_SOFT := 0.4                          # soft light of a room, which its probe gives
 const DARK_SOFT := 0.1                          # how much of that, is left once its lamps are out. _light_reflections sees to the reflections
 const COCKPIT_SOFT := 0.5                        # soft light of a cockpit, which has few lamps so that one can see out
 ## Red lamps and strips. Off until set_lights(&"alarm", true).
 const ALARM := &"alarm"
+## Doors over a hold that is open to the sky.
+const ROOF_DOORS := "bay_top"
 const BLINK_ON := 0.15
 const BLINK_OFF := 1.1
 ## Parts of the inside with this start are small fittings, one part for each room.
@@ -723,6 +727,8 @@ func _light(group: StringName, lit: bool) -> void:
 				_lamp_levels[i] = 1.0 if lit else 0.0
 	for f in _lamp_faces:
 		f.set_shader_parameter(&"levels", _lamp_levels)
+		if group == ALARM:
+			f.set_shader_parameter(&"dead", 1.0 if lit else 0.0)
 	# a part called lamps_<group> is shown only while that group is on
 	if group != BLINKING:
 		for n in find_children("lamps_" + group, "Node3D", true, false):
@@ -813,13 +819,17 @@ func _place_probes() -> void:
 		for r in data.rooms:
 			_probes.append(_probe("Probe_" + String(r.name), AABB(r.min, r.max - r.min)))
 			if data.room_at(data.seat("pilot").get("pos", Vector3.INF)) == r.name:
-				_probes[-1].ambient_color_energy = COCKPIT_SOFT
+				_probes[-1].ambient_color_energy = COCKPIT_SOFT * _softer()
 			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
 		for p in _probes:
 			p.set_meta(&"soft", p.ambient_color_energy)
 		_soften()
 		_looks = 0                                # each is drawn once, so with every room there
 		_draw_rooms(PackedByteArray())
+
+
+func _softer() -> float:
+	return SOFTER.get(data.name, 1.0)
 
 
 ## Where a probe looks from: under the lamp nearest the middle. The middle itself is often inside a cupboard or a floor,
@@ -847,8 +857,8 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 	p.box_projection = true
 	p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	p.ambient_color = Color(1.0, 0.96, 0.9)
-	p.ambient_color_energy = ROOM_SOFT
-	p.set_meta(&"soft", ROOM_SOFT)
+	p.ambient_color_energy = ROOM_SOFT * _softer()
+	p.set_meta(&"soft", p.ambient_color_energy)
 	p.cull_mask = INSIDE_LAYER if _still >= STILL else STAND_IN_LAYER
 	p.reflection_mask = INSIDE_LAYER
 	p.max_distance = 20.0
@@ -1109,6 +1119,12 @@ func _build_engines() -> void:
 	_engine_levels.resize(MAX_ENGINES)
 
 
+## Lamps of the cabin and its alarm are inside even where no room is written down, as in a lift shaft or high under a vaulted roof.
+## Only those over the buttons of outer doors are on the hull.
+func _lamp_is_inside(lamp: Dictionary) -> bool:
+	return data.room_at(lamp.pos, 0.3) != "" or (lamp.group in ["cabin", "alarm"] and not String(lamp.name).ends_with("_button"))
+
+
 func _build_lamps() -> void:
 	_plan = ShipRooms.new(data)
 	_ends = Vector2(0.0, -0.01)
@@ -1119,7 +1135,7 @@ func _build_lamps() -> void:
 	_lamp_levels.resize(MAX_LAMPS)
 	for i in data.lamps.size():
 		var d := data.lamps[i]
-		var inside := data.room_at(d.pos, 0.3) != ""
+		var inside := _lamp_is_inside(d)
 		var l: Light3D
 		if d.fires is Vector3:
 			var s := SpotLight3D.new()
@@ -1145,7 +1161,12 @@ func _build_lamps() -> void:
 		l.distance_fade_shadow = l.distance_fade_begin * 0.5
 		add_child(l)
 		_lamps.append(l)
-		_lamp_room.append(_plan.room_of(d.pos) if inside else -1)
+		var room := -1
+		if inside and data.room_at(d.pos) == "":  # in a roof higher than the room is written down: it lights the room below
+			room = _plan.room_of(d.pos - Vector3(0.0, 0.5, 0.0))
+		if inside and room < 0:
+			room = _plan.room_of(d.pos)
+		_lamp_room.append(room)
 		_lights_on[StringName(d.group)] = (inside and d.group != ALARM) or _lights_on.get(StringName(d.group), false)
 	# alarm lamps are seldom on, so they neither give nor need any
 	var homes := _lamp_room.duplicate()
@@ -1217,7 +1238,7 @@ static func _shade_places() -> Dictionary:
 func _build_surfaces() -> void:
 	var door_groups := data.doors.map(func(x: Dictionary) -> String: return x.group)
 	for m in data.motions:
-		if m.group in door_groups:
+		if m.group in door_groups or m.group == ROOF_DOORS:
 			for n in find_children(m.part, "GeometryInstance3D", true, false):
 				n.layers = n.layers | INSIDE_LAYER        # doors in the skin have an indoor face
 	var tiles: Dictionary[Material, Material] = {}
@@ -1241,7 +1262,7 @@ func _build_surfaces() -> void:
 					_panes.append(mi)
 			elif m.resource_name == "throat":
 				mi.set_surface_override_material(i, _throat(m, _home(mi)))
-			elif m.resource_name.begins_with("light"):
+			elif m.resource_name.begins_with("light") and not _in_strips(mi):
 				mi.set_surface_override_material(i, _lamp_face(m, _home(mi)))
 			elif m.resource_name in HEATED or (m.resource_name == "paint" and m.emission_texture != null):
 				if not tiles.has(m):
@@ -1276,12 +1297,21 @@ func _throat(m: BaseMaterial3D, home: Vector3) -> ShaderMaterial:
 	return out
 
 
+## Red strips are shown in an alarm and hidden otherwise, so they need no lamp to follow.
+func _in_strips(n: Node) -> bool:
+	while n != self and n != null:
+		if n.name == &"lamps_alarm":
+			return true
+		n = n.get_parent()
+	return false
+
+
 func _lamp_face(m: BaseMaterial3D, home: Vector3) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.shader = LAMP_SHADER
 	var at := PackedVector3Array()
 	for l in data.lamps.slice(0, MAX_LAMPS):
-		at.append(l.pos - home)
+		at.append(l.pos - home if l.group != ALARM else Vector3.ONE * 1e6)      # no white face belongs to a red lamp
 	out.set_shader_parameter(&"base", m.albedo_color)
 	out.set_shader_parameter(&"glow", m.emission)
 	out.set_shader_parameter(&"power", m.emission_energy_multiplier)

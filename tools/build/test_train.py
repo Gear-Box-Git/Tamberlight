@@ -117,6 +117,55 @@ class Merging(unittest.TestCase):
         sweep.assert_not_called()
         self.assertEqual(api.call_args.args[-1], "inputs[only]=7 8")
 
+    def joined(self, *labels, pushed=0, hours=0):
+        """Which pull requests a group takes, out of branches pr1, pr2 and so on with these labels. The last was labelled first."""
+        given = (train.datetime.now(train.timezone.utc) - train.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for n in range(1, len(labels) + 1):
+            self.git("update-ref", f"refs/pull/{n}/head", f"pr{n}")
+        self.git("clone", "-q", ".", "copy")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir("copy")
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@example.com")
+        self.asked = []
+
+        def api(path, *args):
+            self.asked.append((path, *args))
+            n = int(re.search(r"/(\d+)|$", path)[1] or 0)
+            if path.startswith("pulls?"):
+                return [{"number": i, "title": "x", "draft": False, "labels": [{"name": l} for l in ls]} for i, ls in enumerate(labels, 1)]
+            if "/events" in path:
+                return [{"event": "labeled", "label": {"name": "land"}, "created_at": f"2027-01-01T0{9 - n}:00:00Z"}, {"event": "labeled", "label": {"name": "first"}, "created_at": given}]
+            return [{"body": train.CLASHES}] * pushed if "/comments?" in path else []
+        with mock.patch.object(train, "old_rules", return_value=False), mock.patch.object(train, "api", api), mock.patch.object(train, "unlabel") as self.unlabel, mock.patch.object(train, "say") as said, contextlib.redirect_stdout(io.StringIO()):
+            train.join(())
+        return said.call_args.kwargs["numbers"]
+
+    def three(self):
+        self.branch("pr1", {"a": "one\n", train.VERSION: CODE.format(2)})
+        self.branch("pr2", {"b": "two\n", train.VERSION: CODE.format(2)})
+        self.branch("pr3", {"a": "three\n", train.VERSION: CODE.format(2)})
+
+    def test_whoever_waits_longest_goes_first(self):
+        self.three()
+        self.assertEqual(self.joined(["land"], ["land"], ["land"]), "3 2")
+
+    def test_nobody_pushes_out_the_one_that_is_first(self):
+        """One pull request was pushed out four times in an evening, each time by work landing beside it."""
+        self.three()
+        self.assertEqual(self.joined(["land"], ["land"], ["first"]), "2")  # not ready yet, but 1 would clash with it
+        self.assertFalse([a for a in self.asked if a[0] == "issues/1/comments"])  # and 1 just waits
+
+    def test_first_is_not_for_ever(self):
+        self.three()
+        self.assertEqual(self.joined(["land"], ["land"], ["first"], hours=3), "2 1")
+        self.unlabel.assert_called_with(3, "first")
+
+    def test_who_is_pushed_out_again_and_again_gets_to_be_first(self):
+        self.three()
+        self.joined(["land"], ["land"], ["land"], pushed=3)
+        self.assertIn(("issues/1/labels", "-f", "labels[]=first"), self.asked)
+
     def test_sweeps_up_after_cancelled_runs(self):
         for name in ("train/1", "train/2", "other"):
             self.git("branch", name)
@@ -165,6 +214,39 @@ class Blaming(unittest.TestCase):
         waiting = [pull(1, "suspect 2"), pull(2, "suspect 2"), pull(3)]
         self.assertEqual([p["number"] for p in train.choose(waiting, 2)], [3])
         self.assertEqual([p["number"] for p in train.choose(waiting, 3)], [1])
+
+
+    JOBS = [{"id": 1, "name": "join", "conclusion": "success"}, {"id": 2, "name": "check / art", "conclusion": None},
+            {"id": 3, "name": "check / rust (ubuntu-latest, rest)", "conclusion": "failure"},
+            {"id": 4, "name": "check / rust (ubuntu-latest, bots)", "conclusion": "cancelled"},
+            {"id": 5, "name": "check / stop-rust", "conclusion": None}]
+
+    def test_what_ended_because_another_failed_is_no_fault(self):
+        self.assertEqual([j["id"] for j in train.culprits(self.JOBS)], [3])
+        late = [{**j, "conclusion": "cancelled"} if j["id"] == 2 else {**j, "conclusion": "success"} for j in self.JOBS]
+        self.assertEqual([j["id"] for j in train.culprits(late)], [2])  # it ran out of time
+
+    def test_a_group_ends_at_the_first_failure_and_says_what_failed(self):
+        """Three groups in a row waited up to 20 minutes for a fault that one test had shown long before."""
+        asked, log = [], "2027-01-01T14:21:21.06Z 1295 tests passed\n2027-01-01T14:21:21.07Z failed: tl-jobs pay\n2027-01-01T14:21:22Z bye\n"
+        files = {"7": "crates/a.rs", "8": "crates/b.rs", "9": "art/a.py"}
+
+        def api(path, *args):
+            asked.append((path, *args))
+            return {"jobs": self.JOBS} if "jobs?" in path else []
+
+        def git(*args, **_):
+            n = args[-1].rpartition("/")[2]
+            return subprocess.CompletedProcess(args, 0, files.get(n, "") if args[0] == "diff" else "", "")
+        ran = subprocess.CompletedProcess((), 0, log, "")
+        with mock.patch.object(train, "api", api), mock.patch.object(train, "git", git), mock.patch.object(train.subprocess, "run", return_value=ran), \
+                mock.patch.dict(os.environ, GITHUB_RUN_ID="5"), mock.patch("sys.argv", ["train.py", "stop", "train/5", "7", "8", "9"]), contextlib.redirect_stdout(io.StringIO()):
+            train.main()
+        self.assertIn(("issues/7/labels", "-f", "labels[]=suspect 2"), asked)
+        self.assertIn(("issues/8/labels", "-f", "labels[]=suspect 2"), asked)
+        self.assertFalse([a for a in asked if a[0].startswith("issues/9/")])
+        self.assertIn("failed: tl-jobs pay", next(a for a in asked if a[0] == "issues/7/comments")[2])
+        self.assertEqual([a[0] for a in asked[-2:]], ["actions/workflows/train.yml/dispatches", "actions/runs/5/cancel"])
 
 
 class Areas(unittest.TestCase):

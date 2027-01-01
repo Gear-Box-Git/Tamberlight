@@ -89,7 +89,9 @@ struct Trader {
 }
 
 pub struct Deals {
-    market: Market,
+    pub(crate) market: Market,
+    /// What grows from the state of the shops, where the residents are on.
+    pub(crate) events: Option<crate::events::Events>,
     /// `Ledger::reloads` when the market was last read.
     loaded: u64,
     traders: BTreeMap<AccountId, Trader>,
@@ -121,7 +123,7 @@ pub(crate) fn why(e: MarketError) -> Refusal {
 pub(crate) fn part(name: &str, tx: TxId, n: u128) -> TxId {
     TxId(derive_id(name, &[tx.0, n]))
 }
-fn market_record(m: &Market) -> RecordChange {
+pub(crate) fn market_record(m: &Market) -> RecordChange {
     RecordChange::put(KIND_MARKET, KEY_MARKET, serde_json::to_vec(&m.state()).expect("plain numbers"))
 }
 fn key(who: AccountId) -> String {
@@ -159,7 +161,7 @@ impl Deals {
         }
         let works = Works::open(jobs)?;
         let loaded = jobs.ledger().reloads();
-        Ok(Self { market, loaded, traders, dirty: BTreeSet::new(), tables: vec![], asked: vec![], waited: 0, works, hands_off: Default::default(), now: 0, out: vec![] })
+        Ok(Self { market, events: None, loaded, traders, dirty: BTreeSet::new(), tables: vec![], asked: vec![], waited: 0, works, hands_off: Default::default(), now: 0, out: vec![] })
     }
 
     fn saved<S: Storage>(jobs: &mut Jobs<S>) -> Result<Option<MarketState>, JobError> {
@@ -169,13 +171,16 @@ impl Deals {
     }
 
     /// Reads the market again if storage failed, since the last sale may or may not have been saved.
-    fn ready<S: Storage>(&mut self, jobs: &mut Jobs<S>) -> Result<(), JobError> {
+    pub(crate) fn ready<S: Storage>(&mut self, jobs: &mut Jobs<S>) -> Result<(), JobError> {
         jobs.ready()?;
         let now = jobs.ledger().reloads();
         if self.loaded != now {
             let state = Self::saved(jobs)?.ok_or_else(|| JobError::BadRecord(KIND_MARKET.into()))?;
             self.works.reload(jobs)?;
             self.market = Market::resume(self.market.spec().clone(), state).0;
+            if let Some(e) = &mut self.events {
+                e.reload(jobs)?;
+            }
             self.loaded = now;
         }
         Ok(())
@@ -431,8 +436,11 @@ impl Deals {
             let mut next = self.market.clone();
             let r = next.buy(who, world(), port.market, good, kg * i64::from(crates), at_most).map_err(why)?;
             ctx.records.push(market_record(&next));
+            let counted = self.events.as_ref().map(|e| e.traded(port.market, good, who, -kg * i64::from(crates)));
+            ctx.records.extend(counted.iter().map(|t| t.record.clone()));
             if jobs.buy_from_market(ctx, who, &sold_as, crates, place, r.entries, r.quote.gross)? == Outcome::Applied {
                 self.market = next;
+                self.events.iter_mut().zip(counted).for_each(|(e, t)| e.keep(jobs, t, who));
             }
         }
         // Also after a repeat, in case the server stopped between the two.
@@ -470,8 +478,11 @@ impl Deals {
             let (net, entries) = sell_one(&mut next, port, tax, who, &c).map_err(why)?;
             let mut one = Ctx::new(sale_of(item), ctx.now);
             one.records.push(market_record(&next));
+            let counted = self.events.as_ref().map(|e| e.traded(port.market, &c.traded, who, c.kg));
+            one.records.extend(counted.iter().map(|t| t.record.clone()));
             if jobs.sell_to_market(one, who, item, entries, net)? == Outcome::Applied {
                 self.market = next;
+                self.events.iter_mut().zip(counted).for_each(|(e, t)| e.keep(jobs, t, who));
                 self.traded(jobs, port, Ctx::new(part("deal.did", sale_of(item), 1), ctx.now), who, Verb::Sell, &c.traded, c.kg)?;
             }
         }
@@ -812,6 +823,11 @@ impl Deals {
             self.out.push((me.who, DealNews::Swap(view)));
         }
     }
+}
+
+/// The market of a station, if it has a shop.
+pub(crate) fn market_of(station: &str) -> Option<&'static str> {
+    port_named(station).map(|p| p.market)
 }
 
 impl Port {

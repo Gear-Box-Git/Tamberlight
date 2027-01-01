@@ -169,7 +169,7 @@ func _run() -> void:
 
 func _serve(world: String, players: int) -> int:
 	var exe := ProjectSettings.globalize_path("res://bin/tamberlight-server" + (".exe" if OS.has_feature("windows") else ""))
-	var pid := OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--players", str(players),
+	var pid := OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--players", str(players), "--start", "seat",
 		"--save", OS.get_user_data_dir().path_join("server_" + world), "--data", ProjectSettings.globalize_path("res://../data")])
 	_servers.append(pid)
 	return pid
@@ -186,7 +186,7 @@ func _try(address: String) -> void:
 
 
 func _playing() -> bool:
-	return ui.state.connected and ui.screen_name == ""
+	return ui.state.connected and ui.screen_name in ["", "begin"] # a new player has a first job to choose
 
 
 func _status() -> String:

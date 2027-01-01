@@ -37,7 +37,7 @@ def build():
                 d = np.maximum(d, -slab(q, (x - 4.9, y - 1.6, z + 4), (x + 4.9, y + 5.6, z + 13.4)))
         return np.maximum(d, -4 - q[..., 1])
     rock = Rock(f, (-58, -5, -2), (62, 28, 72))
-    p.own_mesh("cliff", rock.mesh(1.4, SAND, "rock", clear=[barrel(x, z + 2, y=y, half=2.6) for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)) for x in xs]), solid=False)
+    p.own_mesh("cliff", rock.mesh(1.4, SAND, "hill_rock", clear=[barrel(x, z + 2, y=y, half=2.6) for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)) for x in xs]), solid=False)
     rooms = [((-29, -1, -4), (30, 14, 20))]
     rock.solids(p, 4, rooms)
     rock.skin(p, 4.0, lambda q: (q[:, 1] > -1.5) & (np.abs(q[:, 0]) > 27.5) & (q[:, 2] < 30), rooms)
@@ -62,8 +62,7 @@ def build():
                 c = (x + s * 3.6, y + 1.9, z)
                 pb.porthole(m, c, 180, 0.62, "orange_panel" if (i + y) % 2 else "white_panel", i + s)
     # canopy of slats over the top gallery
-    for i in range(14):
-        x = -26 + 4 * i
+    for x in (-25, -21, -15, -11, -7, -3, 3, 7, 11, 15, 21, 25):  # no post in front of a door
         m.beam("timber", (x, 12.4, 8.1), (x, 11.5, 3.9), 0.14)
         m.beam("timber_dark", (x, 8.0, 4.15), (x, 11.6, 4.15), 0.16)
         m.collide((0.2, 3.6, 0.2), (x, 9.8, 4.15))

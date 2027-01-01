@@ -14,6 +14,7 @@ use tl_net::{
     *,
 };
 use tl_sim::{ships_agree, step_ship, AllDoors, Own};
+use tl_server::{preview::Preview, save::Kind};
 use tl_world::World;
 
 struct Folder(PathBuf);
@@ -87,6 +88,8 @@ struct Player {
     ship: Option<(EntityId, Predictor<ShipState, PilotInput>)>,
     /// And whether each is a person.
     known: std::collections::HashMap<EntityId, bool>,
+    /// Ships nobody owns, which come and go.
+    civil: std::collections::HashSet<EntityId>,
     joins: u32,
     lost: u32,
     checked: u32,
@@ -124,7 +127,8 @@ impl Player {
     /// Other pilots show only through their windscreens from near by, and the ships drift apart.
     fn sees_what_it_must(&self) {
         let people = self.known.values().filter(|person| **person).count();
-        assert_eq!(self.known.len() - people, 10, "four ships, four hangars, the hub and the arrivals hall: {:?}", self.known);
+        let theirs = self.known.keys().filter(|id| !self.civil.contains(id)).count();
+        assert_eq!(theirs - people, 10, "four ships, four hangars, the hub and the arrivals hall: {:?}", self.known);
         assert!((1..=4).contains(&people), "themselves and perhaps the others: {:?}", self.known);
     }
 
@@ -139,6 +143,7 @@ impl Player {
             clock: None,
             ship: None,
             known: Default::default(),
+            civil: Default::default(),
             joins: 0,
             lost: 0,
             checked: 0,
@@ -163,13 +168,17 @@ impl Player {
                     self.clock = Some(InputClock::new(tick, rtt.as_secs_f64()));
                     self.ship = None;
                     self.known.clear();
+                    self.civil.clear();
                 }
                 ClientEvent::Lost => {
                     self.lost += 1;
                     self.clock = None;
                 }
                 ClientEvent::Ended(r) => panic!("ended: {r:?}"),
-                ClientEvent::Message(ToClient::Spawn { id, kind, .. }) => {
+                ClientEvent::Message(ToClient::Spawn { id, item, kind, .. }) => {
+                    if item.is_none() && matches!(kind, EntityKind::Ship { .. }) {
+                        self.civil.insert(id);
+                    }
                     let person = matches!(kind, EntityKind::Person { .. });
                     assert!(self.known.insert(id, person).is_none(), "{id:?} appeared twice");
                 }
@@ -457,8 +466,7 @@ fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
 /// worlds only.
 #[test]
 fn every_world_has_what_is_finished_and_nothing_else() {
-    let shared = ["trade", "outposts", "bases", "social"];
-    for (how, old, on) in [(vec![], true, &shared[..]), (vec!["--solo"], false, &shared[..3]), (vec!["--preview", "trade"], false, &shared[..])] {
+    for (how, old, kind) in [(vec![], true, Kind::Online), (vec!["--solo"], false, Kind::Solo), (vec!["--preview", "trade"], false, Kind::Online)] {
         let folder = Folder::new();
         let id = Identity::generate().unwrap();
         if old {
@@ -478,7 +486,7 @@ fn every_world_has_what_is_finished_and_nothing_else() {
             }
             assert!(Instant::now() < end, "{how:?}: {told:?}, shops open: {open}");
         }
-        assert_eq!(told.unwrap(), on, "{how:?}");
+        assert_eq!(told.unwrap(), Preview::open_in(kind).map(Preview::name).collect::<Vec<_>>(), "{how:?}");
         drop(me);
         server.close();
     }

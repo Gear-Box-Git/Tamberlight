@@ -1,11 +1,13 @@
 //! What crosses the network. The client only asks; the server decides.
 
 use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::event::EventNews;
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
+use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 43;
+pub const PROTOCOL: u32 = 49;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -115,6 +117,10 @@ pub enum Action {
     Test(TestAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
     Combat(Vec<u8>),
+    /// How this player looks from now on. Answered with [`GameEvent::Look`].
+    Look(Look),
+    /// Everyday clothes: buying and wearing them.
+    Clothes(ClothesAction),
     /// Workshops and bases.
     Make(MakeAsk),
     /// Friends, parties and companies.
@@ -122,6 +128,8 @@ pub enum Action {
     Story(StoryAsk),
     /// Stop one of the residents near you for a word, by their number in [`LocalNews::Here`].
     Greet(u32),
+    /// A new player's choice of first job, by its key in `data/jobs/starts.ron`. It brings their first ship.
+    Begin { start: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,7 +191,9 @@ pub enum Refusal {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum EntityKind {
     /// `player` is false for townspeople, guards and others the server plays.
-    Person { name: String, player: bool },
+    /// `look` is what a player made in the character creator, if they have been there yet.
+    /// `outfit` is their everyday clothes, if they have ever chosen any.
+    Person { name: String, player: bool, look: Option<Look>, outfit: Option<Outfit> },
     /// Key into `data/ships`.
     Ship { model: String },
     /// Key into `data/goods`.
@@ -290,6 +300,13 @@ pub enum GameEvent {
     Make(MakeNews),
     /// A base looks different now. Doors that are still there stay as they were.
     BaseChanged { id: EntityId, modules: Vec<ModuleLook> },
+    /// Someone in sight, or this player themselves, has changed how they look.
+    Look { who: EntityId, look: Look },
+    /// Someone in sight, or this player themselves, has changed their everyday clothes.
+    Clothes { who: EntityId, outfit: Outfit },
+    /// To the owner only: every piece of clothing they own, and what the counter they are at sells. Nothing is
+    /// for sale in the one sent on joining.
+    Wardrobe { owned: Vec<String>, rows: Vec<ClothesRow> },
     /// A seam of ore in the wall of a built place: `point` is its name there.
     Seam { target: EntityId, point: String, state: SeamState },
     Social(SocialNews),
@@ -297,6 +314,8 @@ pub enum GameEvent {
     Local(LocalNews),
     Back(BackNews),
     Ships(ShipNews),
+    /// Shortages, strikes and the like, which everyone has a part in.
+    World(EventNews),
     /// To the wearer only.
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.
@@ -305,6 +324,8 @@ pub enum GameEvent {
     /// are on foot.
     OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
+    /// What a new player can begin as, by key. Empty once they have chosen.
+    Begin { starts: Vec<String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -28,6 +28,8 @@ func _initialize() -> void:
 	await process_frame
 	_ring()
 	_hall()
+	_hills()
+	await _left_half_built()
 	_numbers()
 	_shades()
 	_crowd()
@@ -37,6 +39,32 @@ func _initialize() -> void:
 	_fill()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Whoever flies off while a place is being built takes it away, and no part of it may stay behind.
+func _left_half_built() -> void:
+	var before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var left := 0.0
+	var wait := 0
+	var through := false
+	while not through and wait < 400:  # a few frames later each time, until both of its models are ready
+		Place._kits.erase("burrow_kit")
+		Place._kits.erase("burrow_hollow")
+		var p := Place.new()
+		p.place = "burrow_hollow"
+		p.slowly = true
+		p.patience = -1
+		root.add_child(p)
+		while p._slice == 0:
+			await process_frame
+		for i in wait:
+			await process_frame
+		through = Place._kits.has("burrow_kit") and Place._kits.has("burrow_hollow")
+		p.free()
+		left = maxf(left, Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - before)
+		wait += 7
+	check(through and wait > 2, "left it as late as %d frames in" % wait)
+	check(left <= 0.0, "a place left half built leaves nothing behind, not %d parts" % left)
 
 
 ## The tower's voice, its words and the panels call each pad what is painted on it, counted from 1.
@@ -183,6 +211,13 @@ func _shades() -> void:
 		for file in _files("res://assets/%s/" % dir):
 			if file.ends_with(".glb.import"):
 				check(FileAccess.get_file_as_string(file).contains('import_script/path="res://places/shade_import.gd"'), "%s: set import_script/path as the others have it" % file)
+
+
+## A hill has no uv of its own: laid on flat, its texture would be one smear, or torn where the side changes.
+func _hills() -> void:
+	var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/places/materials.json"))
+	for name: String in spec:
+		check(PlaceMaterials.get_material(name).uv1_triplanar == spec[name].get("wrap", false), "%s wraps if it should" % name)
 
 
 ## Godot leaves small panes out of far buildings, so a city went dark at night. Soft points of light take over before that.
@@ -346,12 +381,63 @@ func _drifting() -> void:
 	p.free()
 
 
+## Walls and floors show wear on High and Ultra. It lies still in the world, so nothing that moves may have it.
+func _wear() -> void:
+	var p := Place.new()
+	p.place = "corrin_hangar"
+	root.add_child(p)
+	var worn := func(n: MeshInstance3D) -> bool:
+		return range(n.mesh.get_surface_count()).any(func(i: int) -> bool: return n.get_active_material(i) is StandardMaterial3D and n.get_active_material(i).detail_enabled)
+	var own: Array = p.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.mesh and p.data.has("how") and Place.meshes(p.place).has(String(n.name)))
+	p.set_quality(2, 2, 2)
+	check(own.any(func(n: Node) -> bool: return worn.call(n) and not p._is_mover(n.name)), "walls show wear on High")
+	check(own.all(func(n: Node) -> bool: return not p._is_mover(n.name) or not worn.call(n)), "no wear slides over a door")
+	p.set_quality(1, 1, 1)
+	check(not own.any(worn), "no wear on Medium")
+	p.set_quality(2, 2, 2)
+	check(own.any(worn), "wear comes back")
+	p.free()
+
+
+## The car of Ostrell's tall lift was black between its floors.
+func _lift_cars() -> void:
+	var sod: Mesh = Place.meshes("lantern")["lg_lawn"]
+	var grass := range(sod.get_surface_count()).map(func(i: int) -> String: return sod.surface_get_material(i).resource_name)
+	check("turf" in grass, "a lawn has grass under its blades: %s" % [grass])
+	var p := Place.new()
+	p.place = "ostrell_bastion"
+	root.add_child(p)
+	var lamp: OmniLight3D = p.get_node_or_null("lift_command/CarLamp")
+	check(lamp != null, "a lift car has a lamp")
+	var low := lamp.global_position.y
+	p.set_point("lift_command", 0.5, 0.0)
+	check(lamp.global_position.y > low + 20.0, "which rides with it: from %.1f to %.1f m" % [low, lamp.global_position.y])
+	check(p.get_node_or_null("door_lift_low/CarLamp") == null, "and its doors have none")
+	p.free()
+
+
 ## No room is so dark that its corners are black, and light rooms stay as they were made.
+## Rooms nobody had marked as rooms were lit by the sky through their walls, or black.
+func _unlit_rooms() -> void:
+	for row: Array in [["burrow_old_four", "bed_1", true], ["hale_prison", "cook_1", true], ["harrow_garage", "bay_1", true],
+			["harrow_pithead", "bed_1", true], ["odd_lot", "seat_lookout", true], ["burrow_old_four", "term_fuel", false],
+			["second_crop", "job_tend_1", false]]:
+		var data := Place._read(row[0])
+		var spot: Dictionary = data.points.filter(func(p: Dictionary) -> bool: return p.name == row[1])[0]
+		var at := Place._v(spot.at) + Vector3.UP * UnlitRooms.EYE
+		var lit: bool = data.probes.any(func(p: Dictionary) -> bool: return p.interior and AABB(Place._v(p.at) - Place._v(p.size) * 0.5, Place._v(p.size)).grow(0.4).has_point(at))
+		check(lit == row[2], "%s of %s %s the even light of a room" % [row[1], row[0], "has no" if row[2] else "has"])
+
+
 func _fill() -> void:
+	_wear()
+	_lift_cars()
+	_unlit_rooms()
 	var grey := Color("#8A9096")
 	var bright := grey.srgb_to_linear().get_luminance()
 	check(Place.fill(grey, 0.2) * bright > 0.15, "a dark room gets some even light")
 	check(Place.fill(grey, 0.2) < Place.fill(grey, 0.4), "darker rooms stay darker")
 	check(is_equal_approx(Place.fill(grey, 2.0), 2.0), "a light room is left alone")
 	var footing: Mesh = Place.meshes("stack_halfway").footing
-	check(range(footing.get_surface_count()).any(func(i: int) -> bool: return footing.surface_get_material(i) == PlaceMaterials.bank(true)), "the earth round a footing is the moon's own ground")
+	var earth := range(footing.get_surface_count()).map(func(i: int) -> String: return footing.surface_get_material(i).resource_name)
+	check("rock" not in earth and ("bank" in earth or earth.any(func(n: String) -> bool: return n.begins_with("blown_"))), "the earth round a footing is the moon's own ground, not %s" % [earth])

@@ -10,17 +10,17 @@ Choose "More info", then "Run anyway".
 If Windows asks about network access for tamberlight-server, say yes only if you
 want friends to join your game. Playing alone stays on this computer.
 
-What works: choose Single player on the title screen and fly the Tern near Corrin Ring.
-You start in your flat, beside the hangar. The job board there has a first delivery,
-which can be played to the end. The Tern's side door opens from the lit button on
-the hull beside it. The way to the pilot's seat is up the steps and the stairs. A saved game goes on from where you left it.
+What works: choose Single player on the title screen. You start in the arrivals hall at
+Corrin Ring, where you choose your first job. It brings a small ship of your own, which
+waits in a hangar: take the lift and follow the marker. The guide leads you through the
+job until you are paid. A saved game goes on from where you left it.
 
 After that, job boards at Corrin and Vantry offer 13 kinds of work, from hauling and mining
 to racing and repair. "Buy and sell" on the board opens the shop, where you trade goods
 with your own money, and "Player contracts" lets you work for others, or hire them once
 you have finished your first job. Work that stays at one port comes back to its board half
 an hour after you took it, and you can have three jobs at a time. Once you have 24,000 credits, "Ships" in the shop at Corrin
-sells you a second ship. At Vantry you can melt ore in the furnace, also from the shop. "Your bases" in the
+sells you another ship. At Vantry you can melt ore in the furnace, also from the shop. "Your bases" in the
 menu tells you how to claim ground on a moon and build there. Older saved games have all
 of this too.
 
@@ -33,6 +33,7 @@ run to one of them, Picket 9. Outposts have no people or shops yet.
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,
 repair, get money, change the time of day, or start any way to play under "Try this".
+"Your first day" there lets you try every first job and its ship.
 
 Something looks wrong? Press F8 while you see it. It saves a picture
 and the notes that go with it. Please send both.

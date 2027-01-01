@@ -17,6 +17,8 @@ SHIPS = os.path.join(HERE, "..", "..", "..", "client", "assets", "ships")
 
 # Doors with a fault that is still to be mended. Take a ship off when it is.
 FAULTY_DOORS = set()
+# Their ships are lined in black, walnut or dark grey.
+DARK_MAKERS = {"Halloran Volt", "Calloway & Finch", "Ostrell Heavy"}
 # Crates are still drawn where real cargo goes. Take a ship off when they are gone.
 FULL_HOLDS = {"patience", "patience_wreck"}
 
@@ -45,6 +47,43 @@ class EveryShip(unittest.TestCase):
         def look(f, name):
             bad = doors.faults(f)
             self.assertEqual(bool(bad), name in FAULTY_DOORS, bad)
+        self.each(look)
+
+    def test_dark_cockpits_have_a_lamp_at_the_controls(self):
+        """Black or walnut linings swallow the light of a lamp behind the seat, and then the helm is black in space."""
+        def look(f, name):
+            with open(os.path.join(f, name+".json")) as j:
+                d = json.load(j)
+            pilot = next((s for s in d["seats"] if s["role"] == "pilot"), None)
+            if pilot is None or d["maker"] not in DARK_MAKERS:
+                return
+            at = np.array(pilot["eye"])-(0, .3, .7)
+            light = 0
+            for x in d["lamps"]:
+                away = max(.1, float(np.linalg.norm(np.array(x["pos"])-at)))
+                if x["group"] in ("cabin", "cockpit") and x["pos"][2] < pilot["eye"][2]+.9:
+                    light += x["energy"]*max(0, 1-away/x["range"])/away
+            self.assertGreater(light, 1.1)
+        self.each(look)
+
+    def test_no_step_is_so_near_a_low_door_that_a_head_catches(self):
+        """On the edge of the Relay's cockpit step people stood with their head against the door frame, and stuck there."""
+        def look(f, name):
+            with open(os.path.join(f, name+".json")) as j:
+                d = json.load(j)
+            floors = [s for s in d["solids"] if s["kind"] in ("floor", "ramp") and abs(s["quat"][3]) > .9999]
+            for o in d["doors"]:
+                leaf = next((s for s in d["solids"] if s["door"] == o["group"] and s["when"] == "shut"), None)
+                if leaf is None:
+                    continue
+                across = 0 if leaf["half"][0] < leaf["half"][2] else 2
+                for way in (-1, 1):
+                    for off in np.arange(.05, .46, .05):
+                        p = list(o["pos"])
+                        p[across] += way*off
+                        tops = [s["pos"][1]+s["half"][1] for s in floors if all(abs(p[a]-s["pos"][a]) <= s["half"][a] for a in (0, 2))]
+                        up = max([t-p[1] for t in tops if abs(t-p[1]) < .9] or [0])
+                        self.assertFalse(up > .12 and up+1.82 > o["size"][1], f"{o['name']}: a step {off:.2f} m from it")
         self.each(look)
 
     def test_nothing_hangs_over_a_stair(self):
