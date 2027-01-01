@@ -179,6 +179,7 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         // A new player's first job begins with the flight there.
         if g.jobs().content().begun_with(def).is_some() {
             let ship = g.jobs().player(ANN).unwrap().first_ship;
+            g.tell_jobs(Fact::Sat { who: ANN, ship });
             g.tell_jobs(Fact::Landed { ship, station: "vantry" });
         }
         let before = g.jobs().ledger().credits(ANN);
