@@ -145,7 +145,7 @@ def harbour(p, doors):
     r.wall((3, 1), rr.net, -3.2, 4.3, 3.6, 2.4, 6, 4)
     r.wall((1, -1), rr.pegs, 2.6, 2.0, [("coat", "#B08A4A"), ("coat", "#8E5A3C"), ("flask", "#2F5A5C"), None, ("coat", "#B08A4A")], 0.6)
     # the market's front
-    r.wall(("market", 1), rr.hanging, -7.6, 6.6, 3.0, 4.2, INDIGO, (SEA, SAND, RUST), "scales", 1)
+    r.wall(("market", 1), rr.hanging, -10.4, 6.0, 2.4, 3.4, INDIGO, (SEA, SAND, RUST), "scales", 1)
     r.wall(("market", 1), rr.hanging, 10.0, 6.0, 2.4, 3.4, "#5A3A2C", (SAND, SEA, WEED), "waves", 2)
     r.wall(("market", 1), rr.notices, -3.9, 1.75, [("forms", "reef_goods"), ("forms", "reef_storm"), ("forms", "reef_goods")], 1.25, 0.66)
     r.wall(("market", 1), rr.lamp, -3.1, 2.75)
@@ -336,7 +336,7 @@ def galley(p, doors):
     r.wall(("galley", -1), rr.line, -4.3, -1.8, 2.7, [1, 4, 7, 2])
     r.wall(("galley", -1), rr.pegs, -3.0, 1.75, [("coat", "#DDD6C6", 0.8), None, ("coat", "#DDD6C6", 0.8)], 0.5)
     r.wall(("galley", -1), rr.hanging, 0.0, 4.6, 1.6, 1.3, "#5A3A2C", (SAND, WEED, RUST), "waves", 9)
-    r.wall(("passage", 1), rr.hanging, -3.1, 3.2, 1.3, 1.7, INDIGO, (RUST, SAND, SEA), "scales", 11)
+    r.wall(("passage", 1), rr.hanging, -3.6, 2.15, 1.1, 1.3, INDIGO, (RUST, SAND, SEA), "scales", 11)
     r.wall(("passage", 1), rr.lamp, -1.9, 2.2)
     for i, kind in ((18, "scales"), (19, "moon")):
         r.wall((i, 1), rr.hanging, 0.0, 3.0, 1.7, 1.5, ("#4A3A34", "#3E4A58")[i % 2], (SAND, SEA, RUST), kind, i)
@@ -366,7 +366,7 @@ def passage(p, doors):
     r.wall(("passage", -1), rr.pegs, -2.7, 1.9, [("coat", "#46606E"), ("bag", "#8E5A3C"), None, ("coat", "#5F7A6A")], 0.44)
     r.wall(("passage", -1), rr.notices, 2.5, 1.7, [("forms", "reef_storm"), ("forms", "reef_goods")], 0.85, 0.6)
     r.wall(("passage", -1), rr.lamp, 2.5, 2.35)
-    r.wall(("keeper", 1), rr.hanging, -2.4, 2.9, 1.1, 1.7, INDIGO, (SAND, SEA, RUST), "moon", 5)
+    r.wall(("keeper", 1), rr.hanging, -2.9, 2.1, 0.95, 1.2, INDIGO, (SAND, SEA, RUST), "moon", 5)
     r.wall(("keeper", 1), rr.lamp, -1.6, 2.15)
     p.light(spot(450 + 3, -2.5, 2.3), "#FFC98A", 1.5, 4.0, far=40)
     p.light(spot(540 - 4, -1.9, 2.1), "#FFC98A", 1.5, 3.6, far=40)
