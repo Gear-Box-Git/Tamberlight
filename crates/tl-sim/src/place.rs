@@ -218,6 +218,11 @@ impl Place {
     pub fn spawn(&self, name: &str) -> Option<&Spawn> {
         self.spawns.iter().find(|s| s.name == name)
     }
+    /// Whether somewhere in space has air here: in rooms and over powered floors, but not in the torn rooms of a wreck.
+    pub fn keeps_air(&self, at: DVec3) -> bool {
+        let within = |kind: &str| self.volumes.iter().any(|v| v.kind == kind && v.holds(at));
+        (within("gravity") || within("interior")) && !within("torn")
+    }
     pub fn volumes(&self, kind: &str) -> impl Iterator<Item = &Volume> + '_ {
         let kind = kind.to_owned();
         self.volumes.iter().filter(move |v| v.kind == kind)

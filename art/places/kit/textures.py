@@ -341,6 +341,8 @@ def blown(name):
     a = np.tile(half, (2, 2, 1))
     b = np.roll(p, (S // 3, S // 5), (0, 1))
     q = a + 0.6 * b
+    if name != "blown_sand":     # bare patches in snow and ash stay faint, as on the ground, or they repeat like a leopard's spots
+        q[..., 0] = np.maximum(q[..., 0], -0.05)
     tone = np.clip(0.66 * (1 + 1.8 * q[..., 0]), 0, 1)
     tone = np.where(tone < 0.0031308, 12.92 * tone, 1.055 * tone ** (1 / 2.4) - 0.055)
     n = np.stack([-2 * q[..., 2], -2 * q[..., 3], np.ones((S, S))], 2)

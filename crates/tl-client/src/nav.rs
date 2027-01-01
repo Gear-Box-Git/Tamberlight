@@ -195,9 +195,14 @@ pub fn where_is(view: &View, at: Pose) -> (String, String) {
     (name.into(), map_id(id.unwrap_or_default(), name))
 }
 
-/// A place's id on the map, where a town is part of its moon.
+/// A place's id on the map, where a town is part of its moon and the belt's one port is the belt.
 pub fn map_id(body: u16, name: &str) -> String {
-    let key = if body == body::VANTRY { "Oru" } else { name };
+    let key = match name {
+        _ if body == body::VANTRY => "Oru",
+        "False Bottom" => "Grindstone",
+        "Wreck of the Patience" => "Patience",
+        _ => name,
+    };
     key.to_lowercase().split(' ').next().unwrap_or_default().into()
 }
 
@@ -407,6 +412,12 @@ pub mod tests {
         assert_eq!(seen(None, ""), [""; 0]);
         assert_eq!(seen(None, "oru"), ["Vantry"], "its only port");
         assert_eq!(seen(None, "harrow"), ["Harrow refinery"], "not the pithead");
+        assert_eq!(seen(None, "grindstone"), ["False Bottom"], "the port in the middle of the belt");
+        assert_eq!(seen(None, "patience"), ["Wreck of the Patience"]);
+        // Every mark in client/ui/screens/map_view.gd leads somewhere. Two of them said "Not open yet".
+        for mark in ["ondra", "oru", "vantry", "sill", "hale", "corrin", "lantern", "ostrell", "patience", "reefwright", "harrow", "grindstone"] {
+            assert!(v.body_named(mark).is_some(), "{mark}");
+        }
         assert_eq!(seen(None, "9"), ["High Watch"]);
         assert_eq!(seen(Some("vantry"), ""), ["Vantry"], "with no course at all");
         assert_eq!(seen(Some("vantry"), "hale"), ["Vantry", "Hale"]);
