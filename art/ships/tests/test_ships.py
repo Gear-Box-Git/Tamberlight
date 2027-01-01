@@ -20,7 +20,7 @@ FAULTY_DOORS = set()
 # Their ships are lined in black, walnut or dark grey.
 DARK_MAKERS = {"Halloran Volt", "Calloway & Finch", "Ostrell Heavy"}
 # Crates are still drawn where real cargo goes. Take a ship off when they are gone.
-FULL_HOLDS = {"patience", "patience_wreck"}
+FULL_HOLDS = set()
 
 
 class EveryShip(unittest.TestCase):
