@@ -250,7 +250,8 @@ impl Drop for Hosted {
         // Leave first, so the server saves this player where they are.
         self.net = None;
         drop(self.child.stdin.take());
-        let give_up = Instant::now() + Duration::from_secs(5);
+        // A slow disk may take a while over what was done last.
+        let give_up = Instant::now() + Duration::from_secs(30);
         while Instant::now() < give_up {
             if !matches!(self.child.try_wait(), Ok(None)) {
                 return;
