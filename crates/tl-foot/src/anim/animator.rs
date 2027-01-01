@@ -406,6 +406,9 @@ impl Mode {
     }
 }
 
+/// Metres in one frame, past what their speed explains, that are a hitch and not a step or a shove.
+const HITCH: f64 = 0.06;
+
 impl Animator {
     pub fn new(rig: Rig) -> Self {
         let m = Measures::new(&rig);
@@ -488,10 +491,16 @@ impl Animator {
         let jumped = self.mem.as_ref().is_some_and(|m| {
             m.last.0.distance(input.pos) > 2.0 + input.vel.length() * whole as f64 * 2.0
         });
-        if whole > dt {
-            // After a hitch they take one step, not all those they missed, so the feet come along for the
-            // rest. Left behind, they would pull the person into the floor.
-            self.rebase(DQuat::IDENTITY, input.vel * (whole - dt) as f64);
+        if let Some(m) = &self.mem {
+            // After a hitch they take one step, not all those they missed, so the feet come along for
+            // whatever this step cannot explain. Left behind, they would pull the person into the floor.
+            // Only the way itself tells: Godot calls no frame longer than 0.15 s, however long it was.
+            let went = input.pos - m.last.0;
+            let missed = went - input.vel * dt as f64;
+            let aside = missed.reject_from(input.rot * DVec3::Y).length();
+            if aside > HITCH && went.length() > input.vel.length() * dt as f64 {
+                self.rebase(DQuat::IDENTITY, missed);
+            }
         }
         let mut mem = match self.mem.take() {
             Some(m) if !jumped => m,

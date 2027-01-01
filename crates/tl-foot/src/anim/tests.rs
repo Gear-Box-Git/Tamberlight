@@ -979,6 +979,49 @@ fn a_hitch_does_not_pull_a_walker_into_the_floor() {
     }
 }
 
+/// Who stops or turns a corner during the pause is not going the way they went when it ends, and
+/// residents go on from where they were. Godot tells of 0.14 s at most. Again: no worse than the same in one long step.
+#[test]
+fn a_hitch_round_a_corner_or_to_a_stop_leaves_no_foot_behind() {
+    for (name, rig) in &rigs() {
+        // Every moment of a stride.
+        let (mut a, mut strides) = (Animator::new(rig.clone()), vec![]);
+        let go = walking(1.25, 0.0, Stance::Stand);
+        for i in 0..172 {
+            let input = go(i as f64 / 60.0);
+            a.update(&input, &floor, 1.0 / 60.0);
+            if i >= 100 && i % 3 == 0 {
+                strides.push((a.clone(), input));
+            }
+        }
+        for after in [DVec3::ZERO, DVec3::X * 1.25, DVec3::Z * 1.25, DVec3::NEG_Z * 1.25] {
+            // How far the feet get from under the hips, at worst over a stride, when `old` seconds the
+            // old way and `new` the new go by in a frame said to last `told`.
+            let out = |old: f64, new: f64, told: f32| {
+                let mut worst = 0.0f32;
+                for (a, input) in &strides {
+                    let (mut a, mut input) = (a.clone(), input.clone());
+                    input.pos += input.vel * old + after * new;
+                    input.vel = after;
+                    let pose = a.update(&input, &floor, told);
+                    for f in [Bone::FootL, Bone::FootR] {
+                        let off = pose.pos[f as usize] - pose.pos[Bone::Pelvis as usize];
+                        worst = worst.max(off.with_y(0.0).length());
+                    }
+                }
+                worst
+            };
+            let step = out(0.0, 0.119, 0.119).max(out(0.06, 0.06, 0.119));
+            for pause in [0.5, 1.0, 2.5] {
+                for (moved, told) in [(pause, pause), (pause, 0.14), (0.1, pause), (0.1, 0.14)] {
+                    let off = out(moved * 0.5, moved * 0.5, told as f32);
+                    assert!(off < step + 0.06, "{name}, {moved} of {pause} s told as {told}, then {after}: a foot {off:.2} m out, not {step:.2}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn low_frame_rates_and_hitches_do_no_harm() {
     let rig = &rigs()[0].1;
