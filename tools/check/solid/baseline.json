@@ -6,29 +6,29 @@
   "pokes_m": 3.5
  },
  "burrow": {
-  "air": 974.6,
-  "ghost": 32.8,
-  "hole": 0.6,
-  "unseen": 1108.2
+  "air": 969.9,
+  "ghost": 32.2,
+  "hole": 0.3,
+  "unseen": 1105.9
  },
  "burrow_cellars": {
   "ghost": 3.7,
   "unseen": 10.6
  },
  "burrow_hollow": {
-  "air": 485.1,
-  "ghost": 14.2,
-  "hole": 1.3,
-  "unseen": 428.6
+  "air": 485.5,
+  "ghost": 14.9,
+  "hole": 2.9,
+  "unseen": 241.4
  },
  "burrow_ledges": {
-  "ghost": 6.5,
-  "hole": 0.3,
+  "ghost": 6.4,
+  "hole": 0.6,
   "unseen": 7.9
  },
  "burrow_listener": {
-  "ghost": 1.7,
-  "unseen": 206.4
+  "ghost": 1.4,
+  "unseen": 8.3
  },
  "burrow_old_four": {
   "air": 518.3,
@@ -40,8 +40,10 @@
   "unseen": 10.3
  },
  "burrow_through": {
-  "ghost": 27.2,
-  "unseen": 15.3
+  "air": 2.1,
+  "ghost": 80.1,
+  "hole": 8.9,
+  "unseen": 6.3
  },
  "commons": {
   "bare_share": 0.8,
@@ -141,9 +143,10 @@
   "unseen": 11.6
  },
  "keel_up": {
-  "ghost": 2.6,
-  "hole": 1.7,
-  "unseen": 0.6
+  "air": 26.6,
+  "ghost": 11.8,
+  "hole": 18.8,
+  "unseen": 0.3
  },
  "kit_yard": {
   "unseen": 2.0
@@ -153,36 +156,37 @@
   "unseen": 4.2
  },
  "lantern_high_table": {
-  "hole": 1.8
+  "hole": 1.6
  },
  "lantern_long_acre": {
-  "ghost": 0.5,
-  "hole": 2.6
+  "ghost": 0.6,
+  "hole": 1.9
  },
  "lantern_lost_drum": {
   "unseen": 7.4
  },
  "lantern_quiet_lawn": {
   "ghost": 0.3,
-  "hole": 2.2,
-  "unseen": 0.3
+  "hole": 1.9,
+  "unseen": 0.2
  },
  "lantern_seed_vault": {
-  "air": 2.5,
-  "ghost": 0.7,
-  "hole": 7.5,
+  "air": 38.2,
+  "ghost": 8.7,
+  "hole": 25.9,
   "unseen": 3.4
  },
  "lantern_sunken_acre": {
-  "air": 9.7,
-  "ghost": 2.1,
-  "hole": 11.2,
-  "unseen": 4.9
+  "air": 11.0,
+  "ghost": 13.2,
+  "hole": 6.0,
+  "unseen": 7.0
  },
  "lantern_warm_pools": {
-  "ghost": 1.4,
-  "hole": 9.9,
-  "unseen": 0.2
+  "air": 9.4,
+  "ghost": 5.5,
+  "hole": 25.9,
+  "unseen": 0.6
  },
  "linnet": {
   "bare_share": 0.58,
@@ -222,29 +226,39 @@
   "unseen": 58.7
  },
  "ostrell_bastion": {
-  "unseen": 0.9
+  "unseen": 0.7
  },
  "ostrell_canyon_fort": {
-  "hole": 1.3,
-  "unseen": 13.1
+  "ghost": 0.3,
+  "hole": 2.9,
+  "unseen": 2.6
  },
  "ostrell_cold_battery": {
-  "ghost": 0.3,
-  "hole": 4.2
+  "air": 68.1,
+  "ghost": 5.6,
+  "hole": 15.8
  },
  "ostrell_dust_clinic": {
-  "hole": 0.5
+  "ghost": 6.6,
+  "hole": 2.3,
+  "unseen": 30.0
  },
  "ostrell_high_watch": {
-  "hole": 7.8
+  "air": 29.2,
+  "ghost": 5.6,
+  "hole": 19.5
  },
  "ostrell_ice_shelter": {
-  "hole": 3.5,
-  "unseen": 1.6
+  "air": 44.7,
+  "ghost": 20.0,
+  "hole": 11.4,
+  "unseen": 1.8
  },
  "ostrell_motor_pool": {
-  "hole": 6.0,
-  "unseen": 5.3
+  "air": 58.4,
+  "ghost": 3.1,
+  "hole": 11.8,
+  "unseen": 5.7
  },
  "ostrell_picket": {
   "unseen": 1.6
@@ -268,25 +282,33 @@
   "pokes_m": 2.1
  },
  "picked_clean": {
-  "ghost": 22.1,
-  "hole": 2.3,
-  "unseen": 6.6
+  "air": 25.0,
+  "ghost": 28.2,
+  "hole": 20.2,
+  "unseen": 7.4
  },
  "reefwright_cowrie": {
-  "hole": 3.8
+  "air": 34.8,
+  "ghost": 0.6,
+  "hole": 7.2
  },
  "reefwright_fan": {
-  "hole": 3.0,
-  "unseen": 12.3
+  "air": 32.0,
+  "ghost": 2.5,
+  "hole": 15.1,
+  "unseen": 10.3
  },
  "reefwright_husk": {
-  "ghost": 2.6,
-  "hole": 5.0,
+  "air": 42.4,
+  "ghost": 4.2,
+  "hole": 16.2,
   "unseen": 5.3
  },
  "reefwright_limpet": {
-  "hole": 3.0,
-  "unseen": 0.3
+  "air": 37.0,
+  "ghost": 0.6,
+  "hole": 13.2,
+  "unseen": 0.2
  },
  "reefwright_shell": {
   "air": 3354.9,
@@ -295,18 +317,21 @@
   "unseen": 1720.3
  },
  "reefwright_spire": {
-  "ghost": 0.1,
-  "hole": 3.2,
-  "unseen": 1.3
+  "air": 38.2,
+  "ghost": 1.0,
+  "hole": 10.0,
+  "unseen": 1.5
  },
  "reefwright_terraces": {
-  "ghost": 27.7,
+  "ghost": 28.0,
   "hole": 26.2,
-  "unseen": 2.7
+  "unseen": 3.5
  },
  "reefwright_urchin": {
-  "hole": 3.8,
-  "unseen": 8.1
+  "air": 37.7,
+  "ghost": 1.4,
+  "hole": 13.2,
+  "unseen": 8.5
  },
  "relay": {
   "bare_share": 0.62,
@@ -315,8 +340,9 @@
   "pokes_m": 6.5
  },
  "second_crop": {
-  "ghost": 0.2,
-  "hole": 6.2,
+  "air": 50.5,
+  "ghost": 2.2,
+  "hole": 19.8,
   "unseen": 0.5
  },
  "shoal": {
@@ -335,39 +361,51 @@
   "unseen": 18.2
  },
  "slow_puncture": {
-  "ghost": 0.4,
-  "hole": 4.0,
-  "unseen": 0.4
+  "air": 53.9,
+  "ghost": 5.0,
+  "hole": 15.7,
+  "unseen": 0.6
  },
  "stack_breakers": {
-  "ghost": 0.9,
-  "unseen": 66.1
+  "ghost": 15.4,
+  "hole": 3.4,
+  "unseen": 12.0
  },
  "stack_clinic": {
-  "ghost": 0.2,
-  "unseen": 15.7
+  "air": 29.4,
+  "ghost": 48.0,
+  "hole": 22.9,
+  "unseen": 5.8
  },
  "stack_greens": {
-  "ghost": 0.4,
-  "unseen": 17.7
+  "air": 24.9,
+  "ghost": 53.6,
+  "hole": 23.4,
+  "unseen": 6.2
  },
  "stack_halfway": {
-  "ghost": 2.2,
-  "hole": 1.2,
-  "unseen": 22.1
+  "air": 26.0,
+  "ghost": 56.0,
+  "hole": 27.7,
+  "unseen": 11.9
  },
  "stack_needle": {
-  "ghost": 0.5,
-  "unseen": 17.1
+  "air": 22.2,
+  "ghost": 43.4,
+  "hole": 21.9,
+  "unseen": 6.2
  },
  "stack_pithead": {
-  "air": 0.6,
-  "ghost": 10.0,
-  "hole": 0.1,
-  "unseen": 49.0
+  "air": 18.6,
+  "ghost": 83.5,
+  "hole": 19.7,
+  "unseen": 85.5
  },
  "stack_pound": {
-  "unseen": 15.6
+  "air": 33.5,
+  "ghost": 48.6,
+  "hole": 20.5,
+  "unseen": 6.5
  },
  "stackhouse": {
   "ghost": 8.3,
@@ -394,10 +432,10 @@
   "pokes_m": 1.7
  },
  "tall_story": {
-  "air": 0.6,
-  "ghost": 0.1,
-  "hole": 1.1,
-  "unseen": 2.3
+  "air": 39.1,
+  "ghost": 4.2,
+  "hole": 15.3,
+  "unseen": 2.4
  },
  "tern": {
   "bare_share": 0.01,
@@ -411,9 +449,10 @@
   "unseen": 12.7
  },
  "windfall": {
-  "ghost": 0.7,
-  "hole": 2.1,
-  "unseen": 0.2
+  "air": 89.1,
+  "ghost": 3.0,
+  "hole": 12.3,
+  "unseen": 1.1
  },
  "wren": {
   "bare_share": 0.45,

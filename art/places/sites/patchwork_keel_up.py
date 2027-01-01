@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 
+from ..kit.drift import ICE, lie
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -16,16 +17,16 @@ from ..kits.station import KIT as STATION
 
 SITE = dict(body=3, lat=-46.592, lon=-56.325, heading=180.0, radius=58.0, type="shelter")
 R, Z = 6.6, 13.0
-SNOW = dict(mat="paint_white", color=0.92)
 LOFT = 2.5
 
 
 def build():
     p = Place("keel_up", [pw.KIT, pw.GOODS, pl.KIT, STATION])
+    snow = {k: lie(p, ICE)[k] for k in ("mat", "color")}
     ground = Mesh()
-    pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], **SNOW)
-    pl.ramp(ground, 0, -44, 180, 8, **SNOW)
-    pl.ramp(ground, 9, 4, 90, 4, **SNOW)
+    pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], over=lie(p, ICE), lap=0, **snow)
+    pl.ramp(ground, 0, -44, 180, 8, **snow)
+    pl.ramp(ground, 9, 4, 90, 4, **snow)
     pl.pad(p, ground, "pad_1", 0, -31, 10)
     p.own_mesh("ground", ground)
 
@@ -158,7 +159,7 @@ def build():
     p.spawn("inside", (0, 0, -7), 180)
     p.light((0, 1.2, 0.0), "#FF9A50", 3.5, 8, shadow=True, far=60)
     for z in (-6.4, 5.6):
-        p.light((0, 3.3, z), "#FFC98A", 2.0, 8, far=60)
+        p.light((0, 3.3, z), "#FFC98A", 3.4, 9, far=60)
     for s in (-1, 1):
         p.light((s * 4, 4.4, 2), "#FFC98A", 0.9, 5, far=40)
     p.light((0, 2.6, -11.3), "#FF9A78", 1.0, 5, far=40)

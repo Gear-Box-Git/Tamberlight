@@ -277,7 +277,7 @@ def ob_wall_service(m):
     ribs(m, (-1, 1))
     for y, r, c, e in ((0.3, 0.05, "steel_satin", 1.86), (0.45, 0.035, "orange", 1.78), (0.56, 0.024, "steel_dark", 1.7)):  # pipes that come out of the wall and go back in
         z = 0.2
-        q = [(e, 0.0), (e, z - 0.07), (e - 0.02, z - 0.02), (e - 0.07, z)]
+        q = [(e, -0.02), (e, z - 0.07), (e - 0.02, z - 0.02), (e - 0.07, z)]
         m.tube(c, [(-x, y, d) for x, d in q] + [(x, y, d) for x, d in q[::-1]], r, 9 if r > 0.04 else 7)
         for sx in (-1, 1):
             m.cyl("steel_dark", r + 0.028, 0.012, (sx * e, y, 0), rx(90), seg=10)
@@ -434,7 +434,7 @@ def ob_door_leaf(m):
     grip = [(-0.17, 0.74), (0.17, 0.74), (0.17, 0.88), (-0.17, 0.88)]
     plate(m, "steel_dark", [(-w / 2 - 0.05, -0.01), (w / 2 + 0.05, -0.01), (w / 2 + 0.05, h + 0.06), (-w / 2 - 0.05, h + 0.06)], 0.05, (0, 0, -0.025), holes=[slit])
     lo, hi = teeth(-w / 2 + 0.03, w / 2 - 0.03, 1.1, 4, 0.09), teeth(w / 2 - 0.03, -w / 2 + 0.03, 1.14, 4, 0.09)
-    m.box("glass_dark", (0.5, 0.2, 0.012), (0, 1.73, 0), bevel=0)
+    m.box("glass", (0.5, 0.2, 0.012), (0, 1.73, 0), bevel=0)
     for z, r in ((0.025, I3), (-0.025, ry(180))):
         q = Mesh()
         plate(q, "mid", [(-w / 2 + 0.03, 0.03), (w / 2 - 0.03, 0.03), *lo[::-1]], 0.028, holes=[grip])
@@ -506,8 +506,12 @@ def ob_ceiling_run(m):
             for x in (0.335, 1.03):
                 m.rod("steel_satin", (s * x, H - 0.05, z), (s * x, H - 0.225, z), 0.007, seg=8, caps=True)
         for s in (-1, 1):
-            m.rod("yellow", (s * 1.12, H - 0.42, z - 1), (s * 1.12, H - 0.42, z + 1), 0.022, seg=14)
             m.rod("steel_dark", (s * 1.12, H, z), (s * 1.12, H - 0.42, z), 0.012, seg=10)
+    for s in (-1, 1):  # hand rails, turned up into the ceiling at both ends
+        x = s * 1.12
+        bend = [(H - 0.32 - 0.1 * math.sin(a), 1.95 - 0.1 * (1 - math.cos(a))) for a in np.linspace(0, math.pi / 2, 6)]
+        half = [(x, y, z) for y, z in [(H, 1.95), *bend]]
+        m.tube("yellow", [(x, y, -z) for x, y, z in half] + half[::-1], 0.022, 12)
     square_lamp(m, 0, 0)
 
 
@@ -519,6 +523,8 @@ def ob_ceiling(m):
         bx(m, "mid", (3.998, 0.1, 0.19), (0, H - 0.045, z), bevel=0.02)
     m.rod("steel_dark", (-1.2, H - 0.1, -2), (-1.2, H - 0.1, 2), 0.05, seg=16)
     m.rod("orange", (-1.05, H - 0.07, -2), (-1.05, H - 0.07, 2), 0.02, seg=10)
+    for z in (-1.9, 1.9):  # both go through a clamp on the beam, which is also where they end
+        bx(m, "steel_dark", (0.26, 0.2, 0.215), (-1.13, H - 0.09, z), bevel=0.01)
     for z in (-0.9, 0.9):
         m.lathe("steel_satin", [(0.05, -0.02), (0.056, -0.018), (0.056, 0.018), (0.05, 0.02)], (-1.2, H - 0.1, z), rx(90), seg=16)
         bx(m, "steel_dark", (0.26, 0.05, 0.05), (-1.13, H - 0.022, z), bevel=0.003)
@@ -796,7 +802,7 @@ def bunk(m, seeds=(0, 1), made=(True, True), cols=("#5B6250", "#5B6250")):
         # reading lamp on a bracket at the head
         bx(m, "steel_dark", (0.1, 0.09, 0.03), (-0.935, y + 0.36, -0.39), bevel=0.004)
         m.rod("steel_dark", (-0.92, y + 0.36, -0.375), (-0.86, y + 0.38, -0.32), 0.008, seg=8)
-        m.lathe("steel_dark", [(0.012, 0), (0.03, 0.012), (0.038, 0.06), (0.034, 0.06)], (-0.86, y + 0.395, -0.315), rx(150) @ rz(-20), seg=14, crease=60)
+        m.lathe("steel_dark", [(0, 0), (0.012, 0), (0.03, 0.012), (0.038, 0.06), (0.034, 0.06), (0, 0.045)], (-0.86, y + 0.395, -0.315), rx(150) @ rz(-20), seg=14, crease=60)
         m.lathe("lamp_warm", [(0.034, 0.05), (0, 0.05)], (-0.86, y + 0.395, -0.315), rx(150) @ rz(-20), seg=16, color=0.6)
     for x in (-0.985, 0.985):
         for z in (-0.41, 0.41):
@@ -1223,7 +1229,7 @@ def table(m):
     for s in (-1, 1):
         bx(m, "belly", (2.3, 0.03, 0.3), (0, 0.463, s * 0.8), bevel=0.01)
         for z in (-0.1, 0, 0.1):
-            bx(m, "rubber", (2.2, 0.004, 0.05), (0, 0.4795, s * 0.8 + z), bevel=0)
+            bx(m, "rubber", (2.2, 0.006, 0.05), (0, 0.479, s * 0.8 + z), bevel=0)
         m.collide((2.3, 0.48, 0.3), (0, 0.24, s * 0.8))
     m.collide((2.4, 0.78, 0.76), (0, 0.39, 0))
 
@@ -1336,9 +1342,9 @@ def ob_p_scan_gate(m):
         for y in (0.4, 0.9, 1.4, 1.9):  # scan bars let into the jambs
             bx(m, "black", (0.012, 0.09, 0.5), (x * 0.746, y, 0), bevel=0)
             m.box("lamp_red", (0.008, 0.02, 0.46), (x * 0.74, y, 0), bevel=0, color=0.6)
-    sl(m, "steel_satin", -0.75, 0.75, 0, 0.008, -0.33, 0.33, bevel=0.003)
+    sl(m, "steel_satin", -0.75, 0.75, -0.01, 0.01, -0.33, 0.33, bevel=0.003)
     for i in range(9):
-        bx(m, "rubber", (1.4, 0.003, 0.03), (0, 0.009, -0.26 + 0.065 * i), bevel=0)
+        bx(m, "rubber", (1.4, 0.006, 0.03), (0, 0.0105, -0.26 + 0.065 * i), bevel=0)
     for s in (-1, 1):
         m.tube("rubber", [(s * 1.1, 2.6, 0.1), (s * 1.1, 2.85, 0.1), (s * 1.02, 3.1, 0.1), (s * 0.95, H, 0.1)], 0.03, 12)  # cables up to the ceiling run
         m.collide((0.95, 2.4, 0.7), (s * 1.225, 1.2, 0))
@@ -1586,7 +1592,7 @@ def ob_p_carrier(m):
         m.tube("yellow", [(s * 1.2, 1.7, zc + 0.52), (s * 1.34, 1.7, zc + 0.52), (s * 1.34, 2.4, zc + 0.52), (s * 1.2, 2.4, zc + 0.52)], 0.015, 10)
         # nose: lamp pods with guards, tow eyes, mirrors
         z = 3.44
-        m.lathe("steel_dark", [(0.07, -0.08), (0.12, -0.03), (0.125, 0.08), (0.115, 0.085), (0.11, 0.06)], (s * 0.88, 1.62, z), rx(90), seg=28, crease=50)
+        m.lathe("steel_dark", [(0, -0.08), (0.07, -0.08), (0.12, -0.03), (0.125, 0.08), (0.115, 0.085), (0.11, 0.06), (0, 0.06)], (s * 0.88, 1.62, z), rx(90), seg=28, crease=50)
         m.lathe("lamp_warm", [(0.11, 0.055), (0.07, 0.068), (0, 0.073)], (s * 0.88, 1.62, z), rx(90), seg=24, color=0.5)
         for dx in (-0.06, 0, 0.06):
             m.rod("steel_satin", (s * 0.88 + dx, 1.5, z + 0.1), (s * 0.88 + dx, 1.74, z + 0.1), 0.006, seg=6)

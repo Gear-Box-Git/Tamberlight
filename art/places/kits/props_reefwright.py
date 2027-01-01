@@ -661,7 +661,7 @@ def tubes(m, at, h=0.35, seed=0, color="#7E4A52"):
         a, d = g.random() * 6.28, 0.10 * h * 2 * math.sqrt(i / 6)
         L, r = h * (0.55 + 0.45 * g.random()), 0.10 * h * (0.8 + 0.5 * g.random())
         q = rx(14 * (g.random() - 0.5)) @ rz(24 * (g.random() - 0.5))
-        m.lathe("clay", [(r * 0.7, 0), (r * 0.9, L * 0.4), (r * 1.1, L * 0.85), (r * 1.12, L * 0.97), (r * 0.95, L), (r * 0.78, L * 0.95), (r * 0.7, L * 0.6), (0, L * 0.55)],
+        m.lathe("clay", [(0, 0), (r * 0.7, 0), (r * 0.9, L * 0.4), (r * 1.1, L * 0.85), (r * 1.12, L * 0.97), (r * 0.95, L), (r * 0.78, L * 0.95), (r * 0.7, L * 0.6), (0, L * 0.55)],
                 np.asarray(at, float) + [d * math.cos(a), 0, d * math.sin(a)], q, 16, color, crease=70)
 
 

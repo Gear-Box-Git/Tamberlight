@@ -180,6 +180,7 @@ func _in_the_world() -> void:
 	world.set_view(5, 0.0, 0.0, 0.0, 0.0)
 	var desk: Vector3 = Place._v(hangar.points()[0].at)
 	ok(look._in_yard(hangar.global_transform * desk) == 1.0, "where people go at a station, corners get light from its lamps")
+	ok(Look.MOON_YARD > 0.0 and Look.MOON_YARD < 0.5, "the yards of a moon get some too, and most of theirs from the sky")
 	ok(look._in_yard(Vector3(0.0, 0.0, 5000.0)) == 0.0, "and a ship in flight keeps its dark side")
 	hangar.free()
 	await _frames(2)  # a place that is gone must not break the next frame
@@ -200,6 +201,7 @@ func _in_the_world() -> void:
 	ok(last == 0.0, "and the sky is gone above the air")
 	ok(env.ssao_intensity * env.ssao_light_affect < 1.0, "corners under cupboards are shaded, not black")
 	ok(Quality.SHADOW_FILTER[0] == RenderingServer.SHADOW_QUALITY_HARD, "no dotted shadows on Low")
+	ok(LookRooms.dimness(Color("#5A4A48"), 0.5) > 0.9 and LookRooms.dimness(Color("#8E7C6A"), 0.65) < 0.1, "eyes open up in the darkest rooms alone")
 	ok(Look.open_eyes(2.0, 1.0) == Look.EXPOSURE, "a moon's day is as it was")
 	ok(Look.open_eyes(0.0, 1.0) > Look.EXPOSURE * 1.8, "eyes open up at night on a moon")
 	ok(Look.open_eyes(0.0, 0.0) == Look.EXPOSURE, "but not in a shadow in space")

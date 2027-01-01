@@ -9,6 +9,7 @@ import math
 import numpy as np
 
 from ..burrow.common import *  # noqa: F403
+from ..kit import drift
 from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import burrow as B
@@ -29,19 +30,34 @@ def build():
     p = Place("burrow_through", [STATION, BURROW, B.GOODS])
 
     def f(q):
-        d = ell(q, (6, -3, 0), (56, 21, 27)) + rough(q, 9, 17, 55) + rough(q, 2.2, 4, 56)
+        d = ell(q, (6, -3, 0), (56, 21, 27)) + rough(q, 9, 17, 55) + rough(q, 0.7, 4, 56)
+        d = foot(d, q)
         d = np.maximum(d, -slab(q, (-7.4, -9, -60), (7.4, 8.2, 60), 0.5))
         d = np.maximum(d, -slab(q, (-HX - 0.6, -9, -HZ - 0.6), (HX + 0.6, HH + 0.8, HZ + 0.6), 0.5))
         for s in (-1, 1):  # sawn faces
             d = np.maximum(d, -np.maximum(20.4 - s * q[..., 2], np.abs(q[..., 0]) - 11.4))
         return np.maximum(d, -4 - q[..., 1])
     rock = Rock(f, (-62, -5, -36), (74, 24, 36))
-    p.own_mesh("ridge", rock.mesh(1.5, LAND * 0.95, tile=5.0, clear=[barrel(12, 0, "x", half=2.6)]), solid=False)
-    rock.solids(p, 5, [((-11, -1, -40), (11, 10, 40)), ((9, -1, -14), (34, 6, 14))])
+    p.own_mesh("ridge", rock.mesh(1.5, drift.lie(p, drift.DUST)["color"], mat="hill_dust", vary=0.3, sunk=-0.7, clear=[barrel(12, 0, "x", half=2.6)]), solid=False)
+    rock.solids(p, 3.5, [((-11, -1, -40), (11, 10, 40)), ((9, -1, -14), (34, 6, 14))])
     for x in (-1, 1):  # sides of the sawn faces
         for z in (-1, 1):
-            p.collide((1.6, 2.6, 3.6), (12.3 * x, 1.2, 22.2 * z))
-    rock.skin(p, 2.6, lambda q: (q[:, 1] > -1.5) & (np.abs(q[:, 2]) > 10), [((-11, -1, -40), (11, 8, 40)), ((9, -1, -14), (34, 6, 14)), ((36, -4, -26), (43, 1, -19))], sink=0.3)
+            for w, at in ((1.0, 11.95), (1.2, 13.0), (1.2, 14.2), (1.2, 15.4), (1.2, 16.6), (1.2, 17.8)):  # each as deep as the rock is there
+                q = np.arange(20.4, 30, 0.1)
+                for y in (1.0, 3.2, 5.4, 7.6, 9.8):
+                    lo, best = y - 1.1, (0, 0, 0)
+                    for tall in (2.6, 2.2, 1.7, 1.2, 0.7):      # no higher than the rock is at its outer end
+                        k = q[np.max([f(np.column_stack([np.full(len(q), (at + e) * x), np.full(len(q), lo + tall), q * z])) for e in (-w / 2, w / 2)], 0) < -0.5]
+                        if len(k) and k[-1] > 20.8 and (tall < 2.6 or y < 2):
+                            best = max(best, (tall * (k[-1] - 20.45), tall, k[-1]))
+                    if best[0]:
+                        p.collide((w, best[1], best[2] - 20.45), (at * x, lo + best[1] / 2, z * (best[2] + 20.25) / 2))
+    ways = [((-11, -1, -40), (11, 8, 40)), ((9, -1, -14), (34, 6, 14)), *(((-11.6, -1, z - 7), (11.6, 2, z + 7)) for z in (-33, 33))]
+    # the rock is drawn in flat pieces 1.5 m across, which cut its corners and fill its hollows: so does this
+    at = [np.zeros(3), *np.eye(3) * 0.75, *np.eye(3) * -0.75]
+    near = Rock(lambda q: np.mean([f(np.asarray(q) + e) for e in at], 0), rock.lo, rock.hi)
+    near.skin(p, 2.6, lambda q: q[:, 1] > 1.8, ways, thick=2.6, fine=True)
+    near.skin(p, 1.5, lambda q: (q[:, 1] > -0.25) & ((q[:, 1] < 2.4) | (np.abs(q[:, 0]) < 16) & (np.abs(q[:, 2]) > 16)), ways, fine=True)      # closer at the foot and round the portals
     p.spawn("road", (0, 0, 4), 0)
     pad(p, 0, -46)
     yard(p, -60, 60, -70, -20)
@@ -67,8 +83,8 @@ def build():
                 m.box("steel_dark", (0.5, 0.12, 0.3), (x * 5.96, 3.1, s * (10.4 + 2.8 * i)), bevel=0.01)
         p.light((0, 5.6, s * 15), WARM_LIGHT, 5, 14, far=120)
         p.light((0, 8.0, s * 24), "#FFE0B5", 9, 26, far=300)
-    m.box("concrete", (12.8, 0.3, 42.4), (0, -0.14, 0), bevel=0, color=(0.55, 0.5, 0.45), solid=True)
-    m.box("concrete", (2 * HX, 0.3, 2 * HZ), (0, -0.142, 0), bevel=0, color=(0.55, 0.5, 0.45), solid=True)
+    m.box("concrete", (12.8, 0.3, 42.4), (0, -0.14, 0), bevel=0, color=(0.55, 0.54, 0.52), solid=True)
+    m.box("concrete", (2 * HX, 0.3, 2 * HZ), (0, -0.142, 0), bevel=0, color=(0.55, 0.54, 0.52), solid=True)
     for x in (-3.2, 3.2):
         m.box("yellow", (0.16, 0.012, 42), (x, 0.015, 0), bevel=0)
     # hall: flat walls, a ribbed roof and an overhead crane
@@ -153,7 +169,7 @@ def build():
     p.light((-4.5, 6.6, -4.5), "#FFE3C0", 9, 13, shadow=True, far=120).light((-4.5, 6.6, 4.8), "#FFE3C0", 7, 13, far=120).light((6, 6.6, 0), WARM_LIGHT, 6, 12, far=120)
     p.probe((0, 4.2, 0), (20.4, 9, 18.4), "#A09080", 0.4)
     # crew rooms
-    underfloor(p, 10.6, 33, -13, 13)
+    underfloor(p, 10.6, 34.6, -13, 13)
     lock(p, "lock", (12, 0, 0), 90)
     p.put("bw_node_4", (18, 0, 0)).put("bw_tunnel_2", (18, 0, -5)).put("bw_tunnel_2", (18, 0, 5)).put("bw_tunnel_2", (23, 0, 0), 90)
     family_room(p, (18, 0, -9), 0, 0, ("bed_1", "bed_2"))

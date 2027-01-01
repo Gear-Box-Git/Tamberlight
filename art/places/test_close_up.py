@@ -1,0 +1,146 @@
+"""python -m unittest art.places.test_close_up     Faults seen from a hand's breadth, in the pieces many stations share."""
+import unittest
+from collections import defaultdict
+from unittest import mock
+
+import numpy as np
+
+from . import faults
+from .kit.mesh import Mesh, ry
+from .kits import burrow, ostrell, patchwork, stackhouse, station
+
+
+def between(mesh, x, y, z0=-0.3, z1=0.3):
+    """What a straight look through `mesh` at (x, y) meets."""
+    found = set()
+    for mat, parts in mesh.parts.items():
+        for pos, _, _, _, idx in parts:
+            t = pos[idx]
+            e = np.roll(t, -1, 1) - t
+            side = e[..., 0] * (y - t[..., 1]) - e[..., 1] * (x - t[..., 0])
+            near = (t[..., 2].min(1) < z1) & (t[..., 2].max(1) > z0)
+            if (((side > 0).all(1) | (side < 0).all(1)) & near).any():
+                found.add(mat)
+    return found
+
+
+def sharing(mesh, least=0.02, eps=0.0006, n=12):
+    """Pairs of materials that lie in one plane over more than `least` square metres: they flicker."""
+    planes, out = defaultdict(list), defaultdict(float)
+    for mat, parts in mesh.parts.items():
+        for pos, _, _, _, idx in parts:
+            for t in pos[idx]:
+                c = np.cross(t[1] - t[0], t[2] - t[0])
+                size = np.linalg.norm(c)
+                if size > 2e-3:
+                    planes[tuple(np.round(c / size, 2) + 0.0)].append((float(c @ t[0] / size), mat, t))
+    for way, found in planes.items():
+        found.sort(key=lambda f: f[0])
+        keep = [k for k in range(3) if k != np.argmax(np.abs(way))]
+        for i, (d, mat, t) in enumerate(found):
+            for d2, other, u in found[i + 1:]:
+                if d2 - d > eps:
+                    break
+                if other == mat:
+                    continue
+                a, b = t[:, keep], u[:, keep]
+                lo, hi = np.maximum(a.min(0), b.min(0)), np.minimum(a.max(0), b.max(0))
+                if (hi - lo <= 0).any():
+                    continue
+                at = lo + (np.stack(np.meshgrid(*[(np.arange(n) + 0.5) / n] * 2), -1).reshape(-1, 2)) * (hi - lo)
+                both = np.ones(len(at), bool)
+                for s in (a, b):
+                    e = np.roll(s, -1, 0) - s
+                    side = np.stack([e[k, 0] * (at[:, 1] - s[k, 1]) - e[k, 1] * (at[:, 0] - s[k, 0]) for k in range(3)])
+                    both &= (side > 0).all(0) | (side < 0).all(0)
+                out[tuple(sorted((mat, other)))] += both.mean() * np.prod(hi - lo)
+    return {k: round(v, 3) for k, v in out.items() if v > least}
+
+
+class CloseUp(unittest.TestCase):
+    def test_door_windows_can_be_seen_through(self):
+        """They were dark plates on a solid leaf. Glass is all that may stand in the opening."""
+        lock, room = Mesh(), Mesh()
+        stackhouse.lock_leaf(lock)
+        stackhouse.room_leaf(room, "#C98B3A")
+        for name, leaf, x, y in (("burrow", burrow.door_leaf(), 0, 1.88), ("station", station.KIT.pieces["st_door_leaf"], 0, 1.8),
+                                 ("ostrell", ostrell.KIT.pieces["ob_door_leaf"], 0.03, 1.73), ("stackhouse lock", lock, 0, 1.76),
+                                 ("stackhouse room", room, 0, 1.7)):
+            self.assertEqual(between(leaf, x + 0.011, y + 0.007), {"glass"}, name)
+            self.assertNotEqual(between(leaf, x + 0.011, 0.91), set(), name)
+
+    def test_a_containers_doors_meet(self):
+        """Between the two leaves one could see right through the box and out at the other side."""
+        for kind in ("plain", "slim", "rooms", "mixed"):
+            m = Mesh()
+            stackhouse.box12(m, kind)
+            turned = Mesh().merge(m, rot=ry(90))   # its length along Z
+            for x in np.arange(-1.5, 1.51, 0.02):
+                self.assertTrue(between(turned, x + 0.003, 1.63, -6.2, -5.4), (kind, x))
+                self.assertTrue(between(turned, x + 0.003, 1.63, 5.4, 6.2), (kind, x))
+
+    def test_shared_pieces_do_not_flicker(self):
+        m = Mesh().box("steel", (1, 1, 1)).box("rust", (0.5, 1, 0.5))
+        self.assertAlmostEqual(sharing(m)["rust", "steel"], 0.5, delta=0.1)   # top and bottom
+        for name, piece in (("bulkhead", burrow.KIT.pieces["bw_bulkhead"]), ("stairs", station.KIT.pieces["st_stair_4"]),
+                            ("mess table", ostrell.KIT.pieces["ob_p_table"]), ("scanner", ostrell.KIT.pieces["ob_p_scan_gate"])):
+            self.assertEqual(sharing(piece), {}, name)
+
+    def test_no_post_stands_before_a_door_on_the_ledges(self):
+        from .sites.burrow_ledges import build
+        p = build()
+        s = faults.scene(p)
+        doors = [q for q in p.points if q["kind"] == "door" and q["name"].split("_")[1].isdigit()]
+        self.assertGreater(len(doors), 5)
+        for q in doors:
+            at = np.array(q["at"], float)
+            o = [[at[0] + x, at[1] + 1.1, at[2] + 0.6] for x in (-0.4, 0, 0.4)]
+            far, _ = s.shoot(o, [[0, 0, 1]] * 3, 3.0, lambda k, r: np.ones(len(k), bool))
+            self.assertGreater(far.min(), 2.3, q["name"])
+
+    def test_every_seat_has_something_to_sit_on(self):
+        """The relay desk at The Tall Story could be sat at, and had no stool."""
+        from .sites.patchwork_tall_story import build
+        p = build()
+        seats = [np.array(q["at"], float) for q in p.points if q["kind"] == "seat"]
+        s = faults.scene(p)
+        self.assertTrue(seats)
+        for at in seats:
+            far, _ = s.shoot([at + [0, 1.0, 0]], [[0, -1, 0]], 1.5, lambda k, r: np.ones(len(k), bool))
+            self.assertTrue(0.35 < 1.0 - far[0] < 0.75, at)
+
+    def test_hand_rails_under_a_ceiling_end_in_it(self):
+        from .kits.ostrell import H
+        piece = ostrell.KIT.pieces["ob_ceiling_run"]
+        rails = [q[0] for parts in piece.parts.values() for q in parts if np.ptp(q[0][:, 2]) > 3.5 and q[0][:, 1].min() < H - 0.4]
+        self.assertEqual(len(rails), 2)
+        for r in rails:
+            for end in (r[:, 2].min(), r[:, 2].max()):
+                self.assertGreater(r[np.abs(r[:, 2] - end) < 0.03, 1].max(), H - 0.001)
+
+    def test_the_struts_at_needle_reach_what_they_hold(self):
+        """Two of them stopped in the air, three metres short of the tower."""
+        from .sites.stack_needle import build
+        ends, beam = [], Mesh.beam
+
+        def note(m, mat, a, b, *more, **kw):
+            if mat == "white" and more and more[0] >= 0.18 and len(more) == 1:
+                ends.append((np.array(a, float), np.array(b, float)))
+            return beam(m, mat, a, b, *more, **kw)
+
+        with mock.patch.object(Mesh, "beam", note):
+            s = faults.scene(build())
+        self.assertGreater(len(ends), 20)
+        for a, b in ends:
+            d = (b - a) / np.linalg.norm(b - a)
+            if abs(d[1]) < 0.2:
+                continue  # a joist, which may end at the edge of its deck
+            side = np.cross(d, [0, 0, 1])
+            at = b + d * 0.08
+            ways = np.array([d, side, -side, np.cross(d, side), -np.cross(d, side)])
+            far, _ = s.shoot([at] * 5, ways, 0.5, lambda k, r: np.ones(len(k), bool))
+            self.assertLess(far.min(), 0.5, f"strut ends in the air at {b.round(2)}")
+
+
+if __name__ == "__main__":
+    unittest.main()
