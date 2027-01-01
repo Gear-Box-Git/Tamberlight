@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::Deserialize;
 use std::{collections::{BTreeMap, HashMap}, sync::OnceLock};
 use tl_core::{msg::Refusal, EntityId};
-use tl_systems::{crew::fix_first, missiles, Job, No, Order, Role, Status, Systems, SystemsSpec};
+use tl_systems::{crew, missiles, Job, No, Order, Role, Status, Systems, SystemsSpec};
 
 /// How far someone may lean from a panel they are working standing up, metres.
 const LEAN: f64 = 1.6;
@@ -33,8 +33,10 @@ fn panel(model: &str, name: &str) -> Option<(DVec3, f64)> {
     all[model].terms.iter().find(|t| t.name == name).map(|t| (t.pos, t.reach))
 }
 
-/// The room somebody stands in: the one that holds them, else the nearest.
-fn room_at(spec: &SystemsSpec, at: DVec3) -> usize {
+/// The room somebody stands in: the one that holds them, else the nearest. Measured at the waist:
+/// the floor they stand on is also the ceiling of the room below.
+fn room_at(spec: &SystemsSpec, feet: DVec3) -> usize {
+    let at = feet + DVec3::Y * 0.9;
     let off = |i: &usize| ((at - spec.rooms[*i].at).abs() - spec.rooms[*i].half).max(DVec3::ZERO).length();
     (0..spec.rooms.len()).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(0)
 }
@@ -186,7 +188,7 @@ impl Combat {
         let h = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
         let room = h.sys.person(who).ok_or(Refusal::TooFar)?.room;
         let busy = |job| h.sys.people.iter().any(|p| p.id != who && p.room == room && p.task().is_some_and(|t| t.0 == job));
-        let mut all = fix_first(&h.sys, &h.spec, room).into_iter().filter(|f| f.room == room && !busy(f.job)).peekable();
+        let mut all = crew::fix_here(&h.sys, &h.spec, room).into_iter().filter(|f| !busy(f.job)).peekable();
         all.peek().ok_or(Refusal::Gone)?;
         let job = all.find(|f| in_reach(&h.feet, &h.sys, &h.spec, who, f.job, 0.0)).ok_or(Refusal::TooFar)?.job;
         if h.sys.person(who).and_then(|p| p.task()).is_some_and(|(doing, _)| doing == job) {

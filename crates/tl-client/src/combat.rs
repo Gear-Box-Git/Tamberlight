@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use tl_combat::{decode_all, time_to_meet, Contact, Report, Side, Tell};
 use tl_core::{msg::ToClient, ship::PilotInput, EntityId, Pose, Tick, TICK_DT};
 use tl_systems::{ShieldNow, ShieldOut,
-    crew::fix_first,
+    crew::fix_here,
     guns::{stats, Catalogue, GunStats},
     parts::Consumer,
     spec::{Hardpoint, Mount, Plate, Preset},
@@ -304,7 +304,7 @@ impl Combat {
         let near = |job: Job| feet.is_some_and(|at| job.in_reach(spec, at, role.is_some(), 0.0));
         let jobs: Vec<_> = room
             .into_iter()
-            .flat_map(|here| fix_first(s, spec, here).into_iter().filter(move |f| f.room == here))
+            .flat_map(|here| fix_here(s, spec, here))
             .filter(|f| free(f.job) && matches!(role, None | Some(Role::Engineer)))
             .collect();
         let fix = jobs.iter().find(|f| near(f.job) && (role.is_none() || matches!(f.job, Job::SwapFuse(_))));

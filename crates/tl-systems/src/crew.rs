@@ -456,6 +456,19 @@ pub fn fix_first(s: &Systems, spec: &SystemsSpec, from: usize) -> Vec<Fix> {
     out
 }
 
+/// What the one button of somebody in a room does, first choice at the top: whatever is killing the
+/// people here comes before what is wrong with the ship.
+pub fn fix_here(s: &Systems, spec: &SystemsSpec, room: usize) -> Vec<Fix> {
+    let mut out: Vec<Fix> = fix_first(s, spec, room).into_iter().filter(|f| f.room == room).collect();
+    out.sort_by_key(|f| match f.job {
+        Job::StopReactor => 0,
+        Job::Extinguish => 1,
+        Job::SealBreach => 2,
+        _ => 3,
+    });
+    out
+}
+
 /// Who may take a seat. Player ships never have computer-run crew, so the server asks this before
 /// it puts anybody aboard.
 pub fn may_crew(ship_belongs_to_player: bool, person_is_computer_run: bool) -> bool {
