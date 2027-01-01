@@ -297,6 +297,8 @@ func _talk_to(people: Array) -> bool:
 			break
 	if not boot.hands.use.get("text", "").begins_with("Talk to "):
 		return false
+	if far.call(people[0]) < 100.0 and boot.hands.use["text"] != "Talk to " + str(people[0]["name"]):
+		return false  # somebody else is in reach, and the one to talk to is further on
 	note(boot.hands.use["text"])
 	await press("use")
 	await until(func() -> bool: return ui.screen != null, 4)
