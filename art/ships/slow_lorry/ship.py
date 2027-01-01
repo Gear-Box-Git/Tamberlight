@@ -7,6 +7,7 @@ from shipkit.mats import DARK, RED, STEEL, pal
 from shipkit.mesh import Mesh
 from shipkit.paint import Region
 from drudge import harrow as H
+from fry.grown import slim
 from . import inside
 from .plan import *
 
@@ -585,4 +586,6 @@ def build():
         guns.turret(ship, f"turret_{k+1}", at, "Bolt Driver", 6, "Harrow", side, scale=1.5)
     for k, (side, *at) in enumerate((("right", 35.9, -9), ("left", -35.9, -9))):
         guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Harrow", side, scale=1.3, uneven=True)
+    if detail() == 1:
+        slim(ship.outside, 52600)                                # flat places lose edges nobody sees
     return ship

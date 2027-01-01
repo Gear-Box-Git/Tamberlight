@@ -11,6 +11,7 @@ import numpy as np
 from shipkit import Atlas, Mesh, T, chain, detail, fine, parts as K, prims as P, rooms, rot
 from shipkit.mats import STEEL, pal
 from shipkit.mesh import set_round
+from fry.grown import slim
 from stoat import airframe as A, ostrell as O
 
 LENGTH, ORIGIN, GROUND = 34.0, 17.0, -5.7
@@ -707,7 +708,7 @@ def inside(ship):
 def build():
     ship = O.Ship("mastiff", "Ostrell Heavy", LENGTH, GROUND, flies=("vtol",))
     pl, sheet = plan()
-    set_round(.6)
+    set_round(.56)
     outside(ship, pl, sheet)
     set_round(.6)
     O.LEAN[0] = 2.4
@@ -716,4 +717,6 @@ def build():
     if detail() == 2:                                          # far away: plain colours only, to save draws
         for p in ship.parts:
             p.f = [(i, O.DARK if m in ("darkmetal", "bare", "throat", "grate") else m, a, u) for i, m, a, u in p.f]
+    if fine():
+        slim(ship.outside, 125800)                             # flat places lose edges nobody sees
     return ship

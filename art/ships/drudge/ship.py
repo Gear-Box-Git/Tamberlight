@@ -208,8 +208,8 @@ def ladder(ship):
     for z in (RZ1-.15, RZ1-step+.15):
         for s in (-1, 1):
             ship.outside.join(P.box(.2, .05, .05, "darkmetal", 0, (x-.1, y+s*.31, z)))
-    for s in (-.31, .31):
-        ship.outside.join(P.tube([(x, y+s, RZ1-.1), (x, y+s, RZ1+1.05), (x-.5, y+s, RZ1+1.05), (x-.5, y+s, RZ1)], .02, YELLOW, 12, .12))
+    for s in (-.42, .42):                                        # wide enough apart to climb between
+        ship.outside.join(P.rod((x-.02, y+s*.6, RZ1-.15), (x-.02, y+s, RZ1-.15), .02, YELLOW, 12)).join(P.tube([(x, y+s, RZ1-.1), (x, y+s, RZ1+1.05), (x-.5, y+s, RZ1+1.05), (x-.5, y+s, RZ1)], .02, YELLOW, 12, .12))
     a = ship.part("bay_ladder_mid", (x+.05, y, RZ1-2*step))
     a.join(rungs(.54, YELLOW).at(0, 0, .02))
     ship.moves(a, "gear", slide=-step, axis="z", start=.3, end=1, rest=1)
@@ -258,7 +258,7 @@ def ramp(ship):
         for x in (-.9, 0, .9):                                   # hinge barrels
             p.join(P.rod((x-.16, 0, -.03), (x+.16, 0, -.03), .06, CAST, 22)).join(P.rod((x-.2, 0, -.03), (x+.2, 0, -.03), .03, STEEL, 16))
         for x in (-1, 1):
-            p.join(P.box(.07, ln-.5, .10, YELLOW, .01, (x*(w-.075), ln/2, .05)))
+            p.join(P.box(.07, ln-.3, .14, YELLOW, .01, (x*(w-.075), ln/2, .07)))
         for k in range(12):
             p.join(P.box(2*w-.25, .05, .03, YELLOW, 0, (0, .4+k*(ln-.6)/11, .012)))
     ship.moves(p, "door_ramp", turn=-a, axis="x")
@@ -266,6 +266,8 @@ def ramp(ship):
     ship.solid((0, (y0+y1)/2, LOW-.16), (2*w, ln, .32), kind="floor", door="door_ramp")
     r = math.radians(a)
     ship.solid((0, y0+math.cos(r)*ln/2, LOW-math.sin(r)*ln/2-.05), (2*w, ln, .1), rot("x", -a), "ramp", "door_ramp", "open")
+    for x in (-1, 1):                                            # kerbs: nobody steps off the side where the belly is still low
+        ship.solid((x*(w-.05), y0+math.cos(r)*ln/2+math.sin(r)*.07, LOW-math.sin(r)*ln/2+math.cos(r)*.07), (.1, ln-.3, .14), rot("x", -a), "wall", "door_ramp", "open")
     ship.outside.join(P.box(.12, .09, .62, YELLOW, .01, (1.62, 7.345, -5.80))).join(P.box(.26, .24, .02, CAST, .004, (1.62, 7.345, -5.51)))
     H.door_button(ship, "door_ramp", (1.62, 7.42, GROUND+1.5), (0, 1, 0), bracket=0)
     ship.entry("entry_ramp", (0, y0+math.cos(r)*ln+1.2, GROUND), "door_ramp")
@@ -551,7 +553,7 @@ def lower(ship):
     for z in (1.0, 2.1):
         ins.join(P.tube([(X, 1.5, LOW+z), (X-.055, 1.5, LOW+z), (X-.055, 7.7, LOW+z), (X, 7.7, LOW+z)], .018, YELLOW, 10, .03))
     H.pipes(ship, X, -2.95, -1.4, 8.0, -1, [(.0, .05, STEEL), (.2, .09, H.PIPERED), (.48, .06, H.LAG)], through=(-1.25, 1.35, 7.85), frame=.12)
-    H.pipes(ship, -X, LOW+.25, -1.4, 1.1, 1, through=(-1.25,), frame=.12, turn_in=(1,))
+    H.pipes(ship, -X, LOW+.25, -1.4, .55, 1, through=(-1.25,), frame=.12, turn_in=(1,))  # stops short of the stair, which needs the room
     H.dress(ship, X, -1, -1.4, 8.0, LOW, LOW+2.15, 5, 1.3, [(-1.3, .55)], flat=True)
     H.dress(ship, -X, 1, -1.4, 8.0, LOW, LOW+2.15, 6, 1.3, [(-1.3, 5.3)])
     for k in range(2):

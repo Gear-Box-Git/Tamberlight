@@ -99,7 +99,7 @@ def build():
     outside(ship)
     rest = sum(p.tris() for p in ship.parts if p.where == "outside")-ship.outside.tris()
     if detail() < 2:
-        R.slim(ship.outside, (254000, 57200)[detail()]-rest)
+        R.slim(ship.outside, (254000, 56700)[detail()]-rest)
     for at, side in ((23.3, 1), (0, -1), (-23.3, 1)):
         R.pad(ship, HULL, at, .9, .22 if side > 0 else .02, side)
     for k, (at, side) in enumerate(((23.3, "up"), (0, "down"), (-23.3, "up"))):

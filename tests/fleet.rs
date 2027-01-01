@@ -202,7 +202,10 @@ impl Trip {
             }
             let soon = &way[i.saturating_sub(12)..(i + 12).min(way.len())];
             let shut = |d: &&CabinDoor| {
-                self.doors.open(&d.name) < 0.9 && at.distance(d.pos) < 1.9 && soon.iter().any(|p| (p.y - d.pos.y).abs() < 0.6 && p.with_y(0.0).distance(d.pos.with_y(0.0)) < 0.7)
+                let near = at.distance(d.pos) < 1.9 && soon.iter().any(|p| (p.y - d.pos.y).abs() < 0.6 && p.with_y(0.0).distance(d.pos.with_y(0.0)) < 0.7);
+                // Or back at the foot of a ramp that is up, with the way leading on to it.
+                let under = self.cabin.at_foot(d, at) && soon.last().is_some_and(|p| p.y > at.y + 0.4);
+                self.doors.open(&d.name) < 0.9 && (near || under)
             };
             if let Some(d) = self.cabin.doors.iter().find(shut) {
                 self.open(d)?;

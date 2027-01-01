@@ -6,7 +6,7 @@ stair hall, crew quarters, cockpit.
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, fittings as F, parts as K, rooms, rot, set_round
+from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, fittings as F, guns, parts as K, rooms, rot, set_round
 from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
 from arc_44 import fitout as R, volt as V
 from arc_44.fitout import P
