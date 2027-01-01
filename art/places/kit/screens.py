@@ -9,11 +9,11 @@ from .mesh import I3
 # title, then rows: (label, value) text, (label, 0..1) bar, "text" alone. A leading "!" marks a row in amber.
 PAGES = {
     "ship": ("BAY 07  TERN 117", [("HULL", 0.96), ("FUEL", 0.72), ("AIR", 0.88), ("CARGO", "0 / 12"), ("CREW DOOR", "OPEN"), ("!GEAR PINS", "FITTED")]),
-    "base": ("THIS BASE", [("PLOT", "CLAIMED"), ("POWER", 0.74), ("WATER", 0.58), ("AIR", 0.93), ("!PLANS", "TOUCH")]),
     "door": ("MAIN DOOR", [("LEAVES", "1-5"), ("AIR CURTAIN", "ON"), ("BAY", "HELD 1.0"), ("!SWEEP", "KEEP CLEAR")]),
     "jobs": ("JOB BOARD", [("MEDICINE", "VANTRY"), ("TEA, 4 CRATES", "CORRIN"), ("AIR FILTERS", "VANTRY"), ("SPARES", "HARROW"), ("!NEW TODAY", "4")]),
     "harrow": ("HARROW TODAY", [("WELDERS", "6"), ("CUTTERS", "4"), ("DRILLERS", "9"), ("HAULERS", "3"), ("COOK", "STILL 1"), ("!REPORT AT", "0600")]),
     "lift": ("FREIGHT LIFT", [("SERVES", "BAY, GALLERY"), ("LOAD LIMIT", "6 T"), ("STATE", "READY"), ("COLLECT", "FLOOR MARK"), ("!DROP OFF", "ON DECK")]),
+    "base": ("THIS BASE", [("PLOT", "CLAIMED"), ("POWER", 0.74), ("WATER", 0.58), ("AIR", 0.93), ("!PLANS", "TOUCH")]),
     "lift_small": ("LIFT", ["READY"]),
     "power": ("PANEL 7", [("MAIN", "ON"), ("LOAD", 0.42)]),
     "engine": ("ENGINE 3  STAND", [("PUMP", 0.81), ("SEALS", 0.64), ("!NOZZLE", 0.38), ("HOURS", "2 114"), ("DUE", "RING CHECK")]),
