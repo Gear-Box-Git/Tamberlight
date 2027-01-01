@@ -64,7 +64,7 @@ def fr_counter(m):
 def fr_screen(m):
     """The arm and the case of a lane's screen. The picture is 0.5 m by 0.34 m, its middle at the origin, facing +Z."""
     m.box("steel_dark", (0.56, 0.4, 0.035), (0, 0, -0.022), bevel=0.012)
-    m.beam("steel", (0, 0, -0.04), (-0.34, 0.0, -0.09), 0.04, 0.05)
+    m.beam("steel", (0, 0, -0.04), (-0.42, 0.0, -0.06), 0.04, 0.05)
 
 
 @KIT.piece("fr_ears", 30)

@@ -597,7 +597,7 @@ impl Fight {
                 Ok(())
             }
             _ if f.seated => Err(Refusal::NotAllowed),
-            A::Range { target, point, gun } => self.to_range(h, who, target, &point, gun),
+            A::Range { target, point, gun } => self.enter_range(h, who, target, &point, gun),
             A::LeaveRange => self.leave_range(h, who),
             A::Strike { alive } => self.strike(h, who, alive),
             A::Throw { kind, dir } => self.throw(h, who, &kind, dir),

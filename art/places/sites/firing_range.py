@@ -102,7 +102,7 @@ def build():
         p.put("fr_divider", (-4.8 + i * 2.4, 0, 0))
     for x in LANES:
         p.put("fr_counter", (x, 0, 0))
-        p.put("fr_screen", (x - 0.76, 1.56, -0.98), 32, solid=False)
+        p.put("fr_screen", (x - 0.69, 1.56, -1.02), 32, solid=False)
         p.put("fr_lamp", (x, 2.95, -0.2), solid=False)
     for i in range(2):
         p.put("fr_lamp", (-2.5 + i * 5, 3.0, 4.2), solid=False)

@@ -32,6 +32,15 @@ fn range() -> Option<&'static Built> {
     scene().iter().find(|b| b.name == RANGE)
 }
 
+/// Outside the range's door, for those who have nowhere else to go back to.
+fn street() -> Option<Pose> {
+    let town = scene().iter().find(|b| b.name == "vantry")?;
+    if let Some(p) = town.place.point(DOOR) {
+        return Some(town.out(p.at, DQuat::IDENTITY));
+    }
+    town.place.spawn("arrive_1").map(|s| town.out(s.at, s.rot()))
+}
+
 /// Endless rounds: enough of each kind the guns take.
 fn rounds(cat: &Catalogue, guns: &[Gun]) -> Pouch {
     let mut out = Pouch::default();
@@ -57,12 +66,15 @@ impl Fight {
         [Some(on), by].into_iter().flatten().any(|w| self.fighters.get(&w).is_some_and(|f| f.loan.is_some()))
     }
 
-    pub(super) fn to_range(&mut self, h: &mut Here, who: AccountId, target: EntityId, point: &str, gun: Option<Lent>) -> Result<(), Refusal> {
+    pub(super) fn enter_range(&mut self, h: &mut Here, who: AccountId, target: EntityId, point: &str, gun: Option<Lent>) -> Result<(), Refusal> {
         let to = range().ok_or(Refusal::Gone)?;
         let here = self.fighters[&who].loan.as_ref().map(|l| l.lane);
+        let mut back = self.fighters[&who].foot.pose();
         if here.is_none() {
             let i = self.at_point(h, who, target, point)?;
-            if point != DOOR {
+            if scene()[i].name == RANGE {
+                back = street().unwrap_or(back);
+            } else if point != DOOR {
                 self.sells(i, point)?;
             }
             let f = &self.fighters[&who];
@@ -100,7 +112,7 @@ impl Fight {
         f.doing = None;
         let was = std::mem::replace(&mut f.kit, kit);
         if here.is_none() {
-            f.loan = Some(Loan { kit: was, back: f.foot.pose(), lane });
+            f.loan = Some(Loan { kit: was, back, lane });
             let s = to.place.spawn(&format!("lane_{}", lane + 1)).ok_or(Refusal::Gone)?;
             self.moves.push((who, to.out(s.at, s.rot())));
         }
@@ -124,9 +136,7 @@ impl Fight {
         // Back in the game after the server stopped, which forgets where they came from.
         let i = scene().iter().position(|b| b.name == RANGE).ok_or(Refusal::Gone)?;
         self.at_point(h, who, h.buildings[i], OUT)?;
-        let town = scene().iter().find(|b| b.name == "vantry").ok_or(Refusal::Gone)?;
-        let s = town.place.spawn("arrive_1").or(town.place.spawns.first()).ok_or(Refusal::Gone)?;
-        self.moves.push((who, town.out(s.at, s.rot())));
+        self.moves.push((who, street().ok_or(Refusal::Gone)?));
         Ok(())
     }
 

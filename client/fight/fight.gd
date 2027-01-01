@@ -359,7 +359,7 @@ func things(feet: Vector3) -> Array:
 			if place.place == FiringRange.PLACE and p["name"].begins_with("term_lane_") and lane.lane in [-1, int(p["name"]) - 1]:
 				if lane.lane < 0 and where.distance_to(feet) < p["radius"]:
 					lane.door = {"target": id, "point": p["name"]}
-				out.append({"at": where, "reach": p["radius"], "text": "Target and guns" if lane.lane >= 0 else "Choose a gun to try", "screen": "range"})
+				out.append({"at": where, "reach": p["radius"], "text": "Target and guns" if lane.lane >= 0 else FightWords.RANGE["term_lane"], "screen": "range"})
 			var what := _point(place, id, p)
 			if not what.is_empty():
 				say.call(where, p["radius"], what[0], what[1])
@@ -378,9 +378,9 @@ func _point(place: Place, id: int, p: Dictionary) -> Array:
 	if FightWords.SHELVES.has(name):
 		return [FightWords.SHELVES[name][0], {"type": "Browse"}.merged(there)]
 	if name == "way_range":
-		return ["Go to the firing range", {"type": "Range", "gun": null}.merged(there)]
+		return [FightWords.RANGE[name], {"type": "Range", "gun": null}.merged(there)]
 	if name == "way_shop":
-		return ["Leave the range", {"type": "LeaveRange"}]
+		return [FightWords.RANGE[name], {"type": "LeaveRange"}]
 	if name.begins_with("bed_"):
 		return ["Lie down and mend", {"type": "Rest"}.merged(there)]
 	if place.place == "hale_prison" and not prison.is_empty():
@@ -562,6 +562,7 @@ func _to_range(which: int) -> void:
 		if was < 0:
 			_tried_at = _shelf if ui.screen_name == "range" else {}
 			ui.state.notice.emit("This gun is only lent, and its rounds never run out", "")
+		RangeScreen.trying = {}
 		ui.close_all()
 		if not gun().is_empty():
 			lane.holds(gun()["name"])

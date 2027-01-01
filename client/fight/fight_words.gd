@@ -18,6 +18,12 @@ const SHELVES := {
 ## Counters that open as a suit locker even with nothing for sale.
 const SUITS := ["term_wardrobe", "term_outfitter"]
 const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Crawl into the vent"}
+## The firing range: its door, the way out, and a lane, which says something else to whoever shoots there.
+const RANGE := {
+	"way_range": "Go to the firing range",
+	"way_shop": "Leave the range",
+	"term_lane": "Choose a gun to try",
+}
 const THREAT := {"Calm": "Calm", "Watch": "The guards are watchful", "Crackdown": "Crackdown", "Lockdown": "Lockdown"}
 
 

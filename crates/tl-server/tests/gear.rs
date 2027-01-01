@@ -442,6 +442,15 @@ fn a_gun_tried_at_the_range_is_only_lent_and_hurts_nobody() {
 fn whoever_is_at_the_range_when_the_server_stops_can_still_walk_out() {
     let (mut g, _) = open(&made());
     let b = scene().iter().find(|b| b.name == "firing_range").unwrap();
+    // At a lane with no gun of the house: they may ask for one there.
+    g.move_person(ANN, b.out(b.place.point("term_lane_2").unwrap().at, DQuat::IDENTITY));
+    g.step(|_, _| Control::None);
+    let target = g.building_named("firing_range").unwrap();
+    fight(&mut g, ANN, FightAction::Range { target, point: "term_lane_2".into(), gun: None }).unwrap();
+    assert!(g.fighting().unwrap().fighter(ANN).unwrap().loan.is_some());
+    fight(&mut g, ANN, FightAction::LeaveRange).unwrap();
+    assert!(stood(&mut g, ANN).pos.distance(b.pose.pos) > 30.0, "out in the street");
+
     g.move_person(ANN, b.out(b.place.point("way_shop").unwrap().at, DQuat::IDENTITY));
     g.step(|_, _| Control::None);
     fight(&mut g, ANN, FightAction::LeaveRange).unwrap();

@@ -22,7 +22,6 @@ func build() -> void:
 		body.add_child(UiKit.label("Going to the firing range", "Title"))
 		hint("menu", "Back")
 		_go(trying)
-		trying = {}
 		return
 	cover = 0.55
 	var v := UiKit.vbox(18)
