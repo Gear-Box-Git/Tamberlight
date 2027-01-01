@@ -684,7 +684,7 @@ def reading_shelf(m, seed=0):
     for i in range(7):
         w, h = 0.022 + 0.022 * g.random(), 0.15 + 0.07 * g.random()
         m.box("cloth", (w, h, 0.13), (x + w / 2, 0.014 + h / 2, 0.09), bevel=0.003, color=("#8A3A2C", "#4B6076", "#C9B295", "#4F7566", "#B5602F", "#5B3A4E")[g.integers(6)])
-        m.box("paper", (w - 0.006, 0.003, 0.118), (x + w / 2, 0.0145 + h, 0.09), bevel=0)
+        m.box("paper", (w - 0.006, 0.022, 0.118), (x + w / 2, 0.005 + h, 0.09), bevel=0)
         x += w + 0.002
     lantern(m, (0.02, 0.014, 0.1), 40 * seed, ("#8E2F22", "#4B6076", "#B8923A")[seed % 3])
     jug(m, (0.24, 0.014, 0.1), 70 * seed, ("#C9C2B4", "#4F7566", "#A65E3C")[seed % 3], 0.16)

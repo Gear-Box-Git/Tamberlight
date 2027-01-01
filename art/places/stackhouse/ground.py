@@ -316,7 +316,7 @@ def fit_out(s, name):
     m.box("plastic", (1.05, 0.1, 0.002), (0, 2.33, 0.0125), bevel=0, color="#B5602F")
     m.text("plastic", "ONE DOOR AT A TIME", 0.06, (0, 2.302, 0.0137), depth=0, color="#F3EAD6")
     m.text("plastic", "Shut it. Wait for green. Then the other.", 0.042, (0, 2.19, 0.0125), depth=0, color=Q.INK)
-    m.text("plastic", "Hiss is good. Silence is not.", 0.042, (0, 2.09, 0.0125), depth=0, color=Q.INK)
+    m.text("plastic", "Hear a hiss? Good. Hear none? Get out.", 0.042, (0, 2.09, 0.0125), depth=0, color=Q.INK)
     for i, c in enumerate(("#33604F", "#C9C5BA")):  # spare air, strapped up
         x = 1.13 + 0.22 * i
         m.lathe("enamel", [(0, 0.02), (0.07, 0.02), (0.085, 0.04), (0.085, 0.9), (0.07, 0.98), (0.03, 1.02), (0.022, 1.03), (0.022, 1.07), (0, 1.07)], (x, 0, 0.12), seg=26, color=c, crease=40)

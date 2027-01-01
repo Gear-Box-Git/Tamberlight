@@ -1487,7 +1487,7 @@ def sk_fish_tank(m):
     m.box("steel_dark", (0.3, 0.03, 0.2), (-0.2, 0.015, 1.4), bevel=0.004)  # the pump that the air line comes from
     m.box("enamel", (0.26, 0.17, 0.16), (-0.2, 0.115, 1.4), bevel=0.012, color="#B5602F")
     for k in range(5):
-        m.box("black", (0.012, 0.09, 0.002), (-0.26 + 0.03 * k, 0.115, 1.4805), bevel=0)
+        m.cyl("black", 0.009, 0.002, (-0.26 + 0.03 * k, 0.115, 1.4805), rx(90), seg=12)
     m.cyl("steel_satin", 0.018, 0.04, (-0.2, 0.215, 1.34), seg=14)
     for k in range(10):
         m.sphere("glass_clear", 0.006 + 0.006 * g.random(), (-0.1 + 0.05 * g.normal(), 0.75 + 0.034 * k, 1.0 + 0.04 * g.normal()), seg=6, rings=3)
