@@ -25,8 +25,35 @@ func _initialize() -> void:
 	_crowd()
 	_glows()
 	_hills()
+	await _left_half_built()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Whoever flies off while a place is being built takes it away, and no part of it may stay behind.
+func _left_half_built() -> void:
+	var before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var left := 0.0
+	var wait := 0
+	var through := false
+	while not through and wait < 400:  # a few frames later each time, until both of its models are ready
+		Place._kits.erase("burrow_kit")
+		Place._kits.erase("burrow_hollow")
+		var p := Place.new()
+		p.place = "burrow_hollow"
+		p.slowly = true
+		p.patience = -1
+		root.add_child(p)
+		while p._slice == 0:
+			await process_frame
+		for i in wait:
+			await process_frame
+		through = Place._kits.has("burrow_kit") and Place._kits.has("burrow_hollow")
+		p.free()
+		left = maxf(left, Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - before)
+		wait += 7
+	check(through and wait > 2, "left it as late as %d frames in" % wait)
+	check(left <= 0.0, "a place left half built leaves nothing behind, not %d parts" % left)
 
 
 ## The tower's voice, its words and the panels call each pad what is painted on it, counted from 1.
