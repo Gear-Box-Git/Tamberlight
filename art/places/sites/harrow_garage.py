@@ -3,7 +3,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rooms, scatter, step
+from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, name_board, rooms, scatter, step
 from ..kits.station import KIT as STATION
 from ..vantry import goods as VG
 
@@ -33,10 +33,11 @@ def garage(p):
     t.box("yellow", (16.5, 0.14, 0.56), (X0 + 8, F + 7.75, z), bevel=0.02, color=OLD)
     t.box("black", (9.0, 1.5, 0.14), (X0 + 8, F + 5.6, z + 0.24), bevel=0.02)
     t.text("yellow", "HARROW GARAGE", 0.75, (X0 + 8, F + 5.25, z + 0.312), depth=0.03, color=YEL, track=0.12)
-    t.text("yellow", "CAFE", 0.45, (X0 + 26, F + 3.1, z + 0.2), depth=0.02, color=YEL, track=0.2)
+    name_board(t, "CAFE", 0.45, (X0 + 26, F + 3.24, z))
     p.own_mesh("garage_trim", t)
     for i in range(4):
         d = Mesh()
+        d.box("steel_dark", (3.58, 3.84, 0.03), (0, 1.93, 0), bevel=0)  # no light between the planks
         for k in range(8):
             d.box("steel_dark" if k % 2 else "yellow", (3.6, 0.47, 0.08), (0, 0.25 + 0.48 * k, 0), bevel=0.02, color=OLD if k % 2 == 0 else 0.7)
         d.collide((3.6, 3.85, 0.1), (0, 1.93, 0))

@@ -3,13 +3,15 @@
 
   art_tests.py                      all of them, and the search for stand-in print
   art_tests.py --at-once 2          with less memory
+
+With STOP_EARLY set, as in the merge train, it ends at the first failure.
 """
 import argparse, io, multiprocessing, os, subprocess, sys, time, unittest, warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # Where they are, and the folder that their imports start from.
-FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/print", "."))  # the longest first
+FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/print", "."), ("art/gear", "art/gear"))  # the longest first
 
 
 def tests(suite):
@@ -59,6 +61,8 @@ def main():
                 failed.append(name)
                 print(said)
             print(f"{'ok' if good else 'FAILED':6} {took:4.0f} s  {name}", flush=True)
+            if failed and os.environ.get("STOP_EARLY"):
+                break
     wanted = 1 + sum(map(len, found.values()))
     print(f"{ran} of {wanted} tests ran")
     if failed or ran != wanted:

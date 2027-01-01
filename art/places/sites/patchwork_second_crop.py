@@ -6,9 +6,9 @@ import numpy as np
 
 from ..kit import borrow
 from ..kit.drift import SAND, lie
-from ..kit.mesh import Mesh, rx, ry
+from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
-from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
+from ..kits import patchwork as pw, patchwork_land as pl, props_burrow as pb, props_patchwork as sv
 from ..kits.patchwork import BONE, CREAM, DOORS, GREEN, ORANGE, PAINT, SAGE, hand, leaf, paint, room
 from ..kits.station import KIT as STATION
 
@@ -16,6 +16,7 @@ SITE = dict(body=2, lat=-1.783, lon=60.123, heading=180.0, radius=62.0, type="fa
 DIRT = dict(mat="apron_dry", color="#B98E6C")
 HOUSES = ((0, "greens"), (45, "red"), (-45, "corn"), (135, "gold"), (-135, "peppers"))
 HX0, HX1 = 10.0, 22.0
+WALL_IN = HX1 + 9 - 0.004  # face of the bunk room's end wall
 
 
 def build():
@@ -149,6 +150,7 @@ def house(p):
     for i, (x, z, yaw) in enumerate(((24.6, 3.4, 180), (29.4, 3.4, 180), (29.4, -3.4, 0))):
         p.put("pw_bunk_b" if i == 1 else "pw_bunk", (x, 0, z), yaw)
         p.point(f"bed_{i + 1}", "bed", (x, 0, z - np.sign(z)), 1.5, label="Sleep")
+    bunk_room(p)
     p.own_mesh("lamps", sv.lamp_string(Mesh(), (HX0 + 0.07, 3.75, -0.4), (HX1 - 0.07, 3.75, 0.5), 0.45, 0.7, 5, ((1, 0, 0), (-1, 0, 0))), far=60)
     p.light((15, 3.2, -1.8), "#FFC98A", 2.6, 9, shadow=True, far=60)
     p.light((27, 3.2, 0), "#FFC98A", 1.8, 8, far=60)
@@ -157,6 +159,25 @@ def house(p):
     p.probe((27, 2, 0), (8, 4, 8), "#B5AFA6", 0.65)
     p.volume("interior_house", "interior", (20.5, 2, 0), (21.6, 4.4, 8.6))
     p.view("house", (11.0, 1.7, 3.3), (18, 1.2, -1.8), 86)
+
+
+def bunk_room(p):
+    """What the farm's hands have brought in: curtains to draw, a table, posters, green things and somewhere for boots."""
+    m = Mesh()
+    for i, (x, z, c) in enumerate(((24.6, 2.78, "#8A3B2A"), (29.4, 2.78, "#5E6E4E"), (29.4, -2.78, "#4C5A70"))):
+        s = 1 if z > 0 else -1
+        sv.curtain(m, (x + 0.1, 2.5, z), (x + 1.08, 2.5, z), 2.15, c, i, up=3.9 - 2.5)
+        sv.crate_box(m, (x - 1.3, 0, 3.66 * s), 90, (0.42, 0.3, 0.36), fill=("#A9402C", "#C8A23A") if i == 1 else None, seed=i + 3)
+    p.put("pw_table", (26.9, 0, 0.5), 35, scale=0.82)
+    p.put("pr_locker", (25.6, 0, -3.68)).put("pr_locker", (26.84, 0, -3.68))
+    for i, (x, z, r) in enumerate(((30.45, 1.4, 0.26), (30.5, 0.3, 0.22), (23.55, 1.5, 0.28))):
+        pb.planter(m, (x, 0, z), 70 * i, r, 0.4, 0.66, i + 3, 24, ("#A65E3C", "#5E6E4E", "#C9B295")[i])
+        m.collide((2 * r, 0.9, 2 * r), (x, 0.45, z))
+    for i, (z, n) in enumerate(((-1.5, "w_music"), (-1.14, "w_kid"), (-0.76, "w_teach"), (-0.4, "w_paint"))):
+        m.printed("patchwork", n, at=(WALL_IN, 1.66 + 0.05 * (-1) ** i, z), rot=ry(-90) @ rz((-3, 2, -1, 4)[i]), hold=("two", "tape", "one", "four")[i], pins=i)
+    hand(m, "BOOTS OFF. IT IS ALL MUD.", 0.19, (23.06, 2.62, -1.2), ry(90), color=GREEN, seed=9)
+    sv.lamp_string(m, (23.08, 3.7, 2.2), (30.92, 3.7, -2.0), 0.5, 0.7, 8, ((1, 0, 0), (-1, 0, 0)))
+    p.own_mesh("bunk_room", m, far=60)
 
 
 def store(p):

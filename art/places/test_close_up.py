@@ -1,4 +1,7 @@
 """python -m unittest art.places.test_close_up     Faults seen from a hand's breadth, in the pieces many stations share."""
+import glob
+import json
+import math
 import unittest
 from collections import defaultdict
 from unittest import mock
@@ -7,7 +10,10 @@ import numpy as np
 
 from . import faults
 from .kit.mesh import Mesh, ry
-from .kits import burrow, ostrell, patchwork, stackhouse, station
+from .kit.place import OUT
+from .kits import burrow, ostrell, patchwork, reefwright, stackhouse, station
+from .ostrell import common
+from .stackhouse import ground
 
 
 def between(mesh, x, y, z0=-0.3, z1=0.3):
@@ -86,6 +92,10 @@ class CloseUp(unittest.TestCase):
                             ("mess table", ostrell.KIT.pieces["ob_p_table"]), ("scanner", ostrell.KIT.pieces["ob_p_scan_gate"])):
             self.assertEqual(sharing(piece), {}, name)
 
+    def test_patchwork_door_leaves_do_not_flicker(self):
+        for donor in patchwork.DOORS:
+            self.assertEqual(sharing(patchwork.door_leaf(donor), 0.018), {}, donor)  # smaller ones are backs of plates, hidden
+
     def test_no_post_stands_before_a_door_on_the_ledges(self):
         from .sites.burrow_ledges import build
         p = build()
@@ -140,6 +150,122 @@ class CloseUp(unittest.TestCase):
             ways = np.array([d, side, -side, np.cross(d, side), -np.cross(d, side)])
             far, _ = s.shoot([at] * 5, ways, 0.5, lambda k, r: np.ones(len(k), bool))
             self.assertLess(far.min(), 0.5, f"strut ends in the air at {b.round(2)}")
+
+
+class Screens(unittest.TestCase):
+    LATER = {"harrow_relay_nineteen", "harrow_storm_shelter", "vantry"}  # their own makers swap these; the screens are in the station kit
+
+    def test_a_job_board_stands_only_where_there_are_jobs(self):
+        seen = 0
+        for path in glob.glob(f"{OUT}/*.json"):
+            with open(path) as f:
+                doc = json.load(f)
+            if "instances" not in doc or doc["name"] in self.LATER:
+                continue
+            uses = [p for p in doc["points"] if p["kind"] == "terminal"]
+            for at in [x[9:12] for i in doc["instances"] if i["piece"] == "pr_terminal" for x in i["xf"]] if uses else []:
+                seen += 1
+                use = min(uses, key=lambda p: math.dist(p["at"], at))
+                self.assertIn("jobs", use["name"], f"{doc['name']}: a JOB BOARD screen stands at {use['label']!r}")
+        self.assertGreater(seen, 3)
+
+
+class Boards(unittest.TestCase):
+    def test_a_painted_board_is_wider_than_its_words(self):
+        for text in ("THE FACE", "KITCHEN", "GUESTS", "FAMILY ROOMS", "MIND YOUR HEAD", "PUMP ROOM. OUT OF USE"):
+            for size in (0.1, 0.17):
+                m = burrow.sign(text, size=size)
+                reach = lambda mat: max(np.abs(p[0][:, 0]).max() for p in m.parts[mat])
+                self.assertGreater(reach("timber_pale"), reach("black") + 0.05, text)
+
+
+class Dockets(unittest.TestCase):
+    def test_every_cargo_crate_standing_about_says_what_is_in_it(self):
+        for color in ("green", "orange", "white", "teal"):
+            self.assertIn("print_goods", station.KIT.pieces[f"pr_crate_{color}"].parts, color)
+
+
+class VaultSteps(unittest.TestCase):
+    def test_the_rails_run_from_the_foot_to_the_head_of_the_steps(self):
+        """The Seed Vault's climb had no rail for its lowest steps. Look across the steps at hand height, from every half metre of them."""
+        from .sites.lantern_seed_vault import build
+        s = faults.scene(build())
+        for t in np.linspace(0.06, 0.96, 24):
+            at = np.array([19.4 - 12.65 * t, 0.16 + 7.24 * t, 14.0])
+            for way in (-1, 1):
+                # a fan of rays, so that one may miss the rail's own thickness
+                far, _ = s.shoot([at + [0, 0.84 + 0.02 * k, 0] for k in range(14)], [[0, 0, way]] * 14, 1.0, lambda k, r: np.ones(len(k), bool))
+                self.assertLess(far.min(), 0.95, f"no rail beside the steps at {at.round(1)}")
+
+
+class Lumps(unittest.TestCase):
+    def test_broken_lumps_are_closed_and_face_outwards(self):
+        for seed in range(12):
+            m = Mesh()
+            common.chunk(m, "grey", (0.4, 0.3, 0.4), (0, 0, 0), ry(30 * seed), seed)  # too small for steel
+            (parts,) = m.parts.values()
+            t = np.concatenate([p[i] for p, _, _, _, i in parts])
+            edges = defaultdict(int)
+            for a, b, c in np.round(t, 5).tolist():
+                for e in ((a, b), (b, c), (c, a)):
+                    edges[tuple(map(tuple, e))] += 1
+            self.assertTrue(all(edges[(b, a)] == 1 for a, b in list(edges)), f"lump {seed} has a hole")
+            self.assertGreater(np.einsum("ij,ij->", t[:, 0], np.cross(t[:, 1], t[:, 2])), 0)
+
+
+class Edges(unittest.TestCase):
+    """Things that showed through, past or short of what they belong to."""
+
+    def test_quilts_keep_out_of_the_sides_of_a_bunk(self):
+        drape = []
+        real = burrow.b.quilt
+
+        def quilt(m, *a, **k):
+            q = Mesh()
+            real(q, *a, **k)
+            drape.append(np.concatenate([p[i] for p, _, _, _, i in q.parts["cloth"]]))
+        with mock.patch.object(burrow.b, "quilt", quilt):
+            burrow.bunk(Mesh(), burrow.QUILTS[0], 0)
+        self.assertEqual(len(drape), 2)
+        g = np.linspace(0, 1, 9)
+        w = np.array([(a, b, 1 - a - b) for a in g for b in g if a + b <= 1])
+        for t, y in zip(drape, (0.36, 1.4)):
+            q = np.einsum("kc,tcx->tkx", w, t).reshape(-1, 3)
+            board = (abs(q[:, 2] - 0.96) < 0.016) & (abs(q[:, 1] - y) < 0.085)
+            self.assertEqual(int(board.sum()), 0, f"the quilt at {y} m goes through the board")
+
+    def test_a_rail_on_a_leaning_wall_ends_short_of_the_corner(self):
+        ends = []
+        with mock.patch.object(ostrell, "grab_rail", lambda m, a, b: ends.extend((a, b))):
+            ostrell.ob_wall_rail(Mesh())
+        self.assertLess(max(map(abs, ends)), 2 - ostrell._lean(2.05 + 0.042)[2])
+
+    def test_a_scallop_door_hides_its_copper_edge_behind_the_wall(self):
+        for w, h, n in ((2.2, 2.6, 4), (1.2, 2.2, 3), (3.6, 3.6, 2)):
+            m = reefwright.leaf(Mesh(), w, h, n)
+            copper = np.concatenate([p[i].mean(1) for p, _, _, _, i in m.parts["steel_satin"]])
+            edge = copper[(copper[:, 1] > 0.3) & (copper[:, 1] < 0.5 * h) & (abs(copper[:, 0]) > 0.3)]
+            hole = reefwright._mouth(w, h, seed=n)
+            reach = np.interp(edge[:, 1], *(lambda q: (q[:, 1], abs(q[:, 0])))(hole[np.argsort(hole[:, 1])]))
+            self.assertGreater((abs(edge[:, 0]) - reach).min(), 0.14)
+
+    def test_outer_walls_have_a_back_beside_a_window(self):
+        for at, sides in ((0, 2), (None, 0)):  # a window, and a doorway that nobody sees past
+            m, back = Mesh(), []
+            with mock.patch.object(Mesh, "sheet", lambda self, mat, fn, *a, **k: back.append(fn)), mock.patch.object(common, "armour"), mock.patch.object(common, "bxrim"):
+                common.shell(m, None, -6, 6, -10, 2, holes=[("n", 0, 4.0, 1.3, 3.1) if at is not None else ("n", 0, *common.DOOR_HOLE)], sides="n")
+            self.assertEqual(len(back), sides)
+            for fn in back:
+                n = np.cross(np.subtract(fn(1, 0), fn(0, 0)), np.subtract(fn(0, 1), fn(0, 0)))
+                self.assertGreater(n[2], 0)  # the room is on the +Z side of its north wall
+
+    def test_an_airlock_door_stops_short_of_the_side_wall(self):
+        p = mock.Mock()
+        with mock.patch.object(ground, "room"), mock.patch.object(ground, "fit_out"):
+            ground.lock(p, "lock", 0, 0, 0)
+        for c in p.moving.call_args_list:
+            at, run = c.args[3], c.args[4]
+            self.assertLess(abs(at[0] + run[0]) + 0.93, 1.8)
 
 
 if __name__ == "__main__":

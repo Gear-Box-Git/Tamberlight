@@ -559,7 +559,7 @@ def washrooms(ship):
         for s in (25.40, 26.56):
             f = R.panel_frame((back, y(s), UP), (-sg, 0, 0))
             ins.join(R.cabinet(1.14, .88, .56, [(1, 2, "door")], R.SHELL, "bare", bowl=0), f)
-            ins.join(R.mirror(.62, .60), R.lean(lambda q, z: at_wall(q, z, sg, .003)[:3, 3], s, .75, .64, .64))
+            ins.join(P.upright(R.mirror(.62, .60), R.lean(lambda q, z: at_wall(q, z, sg, .003)[:3, 3], s, .75, .64, .64), .65, .63, .35, R.SHELL))
             if fine():
                 ins.join(P.lathe([(.030, 0), (.033, .01), (.033, .09), (.014, .105), (.014, .125), (0, .128)], pal("#3E6E6A", .3), 20).moved(R.UPRIGHT).at(.34, .88, .16), f)
         ship.solid((sg*5.34, y(25.98), UP+.45), (.62, 2.36, .9), kind="furniture")

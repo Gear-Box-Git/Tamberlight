@@ -2,6 +2,7 @@
 //! rules as players, and only know what they could see or hear.
 
 use super::*;
+use data::When;
 use fighter::Doing;
 use rand::RngCore;
 use tactics::{Plan, Way};
@@ -24,6 +25,9 @@ pub struct Post {
     pub key: String,
     pub name: String,
     pub pose: Pose,
+    /// Where the building or town stands that the post is in.
+    pub place: Pose,
+    pub when: When,
     /// When the next one comes, once the last has gone.
     pub back: i64,
 }
@@ -57,6 +61,9 @@ pub struct Mind {
     next: Tick,
     side: f64,
     stuck: u32,
+    /// Corners to walk by first, in this frame, and until when.
+    corners: Option<(FrameId, Vec<DVec3>, Tick)>,
+    search: Option<detour::Search>,
 }
 
 pub fn posts(data: &FightData) -> Vec<Post> {
@@ -66,11 +73,12 @@ pub fn posts(data: &FightData) -> Vec<Post> {
         let kind = &data.kinds[&g.kind];
         for built in scene().iter().filter(|b| b.name == g.place) {
             let spots = g.spots.iter().filter_map(|s| built.place.spawn(s)).map(|s| built.out(s.at + DVec3::Y * 0.05, s.rot()));
-            for pose in spots {
+            let marks = g.at.iter().map(|(x, y, z, yaw)| built.out(DVec3::new(*x, *y + 0.05, *z), DQuat::from_rotation_y(yaw.to_radians())));
+            for pose in spots.chain(marks) {
                 let n = used.entry(&g.kind).or_default();
                 let name = kind.names[*n % kind.names.len()].clone();
                 *n += 1;
-                out.push(Post { kind: g.kind.clone(), key: format!("{}.{}.{}", g.place, g.kind, *n), name, pose, back: 0 });
+                out.push(Post { kind: g.kind.clone(), key: format!("{}.{}.{}", g.place, g.kind, *n), name, pose, place: built.pose, when: g.when, back: 0 });
             }
         }
     }
@@ -85,6 +93,9 @@ impl Fight {
             if self.posts[i].back > h.now || self.fighters.contains_key(&who) {
                 continue;
             }
+            if !self.may_come(h, &self.posts[i]) {
+                continue;
+            }
             let pose = self.posts[i].pose;
             let near = |f: &Fighter| !f.is_npc() && apart(h.around, &f.foot.pose(), &pose) < 60.0;
             if self.posts[i].back > 0 && self.fighters.values().any(near) {
@@ -92,6 +103,7 @@ impl Fight {
             }
             let (kind, name) = (self.posts[i].kind.clone(), self.posts[i].name.clone());
             self.arrive(h, who, &kind, name, pose, Of::Post(i));
+            self.briefed(h, who, i);
         }
     }
 
@@ -126,6 +138,8 @@ impl Fight {
                 next: tick,
                 side: 1.0,
                 stuck: 0,
+                corners: None,
+                search: None,
             }));
             self.fighters.insert(who, f);
     }
@@ -134,7 +148,7 @@ impl Fight {
     pub(super) fn leaves(&mut self, h: &Here, who: AccountId) {
         let Some(mind) = self.fighters.remove(&who).and_then(|f| f.mind) else { return };
         if let Of::Post(post) = mind.of {
-            self.posts[post].back = h.now + self.data.kinds[&mind.kind].back;
+            self.posts[post].back = h.now + self.guard_back(&self.posts[post], self.data.kinds[&mind.kind].back);
         }
     }
 
@@ -401,6 +415,29 @@ impl Fight {
                 }
             }
         }
+        // A way round, while it lasts. Each corner goes once they are there. In a fight they know where to
+        // stand, and only need one to get to where they last saw somebody.
+        let free = m.foe.is_none() || spec.side == Side::Law && foe.is_none() && m.plan.cover.is_none();
+        let mut corners = m.corners.clone().filter(|(f, _, until)| goal.is_some() && free && tick < *until && *f == foot.frame);
+        if let Some(c) = &mut corners {
+            if c.1.first().is_some_and(|p| p.distance(foot.pos) < 0.8) {
+                c.1.remove(0);
+            }
+        }
+        corners = corners.filter(|c| !c.1.is_empty());
+        let mut search = m.search.clone().filter(|_| corners.is_none() && goal.is_some() && free);
+        if search.is_none() && corners.is_none() && stuck == 21 && free && matches!(m.of, Of::Post(_)) {
+            let to = goal.and_then(|g| h.around.pose_in(&g, foot.frame)).map(|p| p.pos).filter(|p| p.distance(foot.pos) > 3.0);
+            search = to.map(|to| detour::Search::new(foot.frame, foot.pos, to, foot.up()));
+        }
+        if let Some(way) = search.as_mut().and_then(|s| s.go_on(h.around)) {
+            search = None;
+            if !way.is_empty() {
+                corners = Some((foot.frame, way, Tick(tick.0 + 60 * SECOND)));
+                stuck = 0;
+            }
+        }
+        goal = corners.as_ref().map(|c| Pose { frame: c.0, pos: c.1[0], rot: foot.basis }).or(goal);
         if let Some(to) = goal.and_then(|g| h.around.pose_in(&g, foot.frame)) {
             let way = (to.pos - foot.pos).reject_from_normalized(foot.up());
             let near = if m.foe.is_none() { 0.5 } else if m.plan.way == Way::Open { 1.0 } else { 0.3 };
@@ -415,12 +452,24 @@ impl Fight {
                 input.move_dir = view.inverse() * way;
                 input.move_dir.y = 0.0;
                 if m.foe.is_none() {
-                    input.move_dir *= 0.55; // a stroll
+                    // A stroll about their post, and brisker to somebody who waits for them.
+                    input.move_dir *= if m.goal.is_some_and(|g| apart(h.around, &g, &m.home) > 4.0) { 0.9 } else { 0.55 };
                 }
                 look = look.or(Some(way));
             }
         } else {
             stuck = 0;
+        }
+        if look.is_none() && m.foe.is_none() && spec.side == Side::Law && !busy {
+            // Whoever they have stopped has their eye. Otherwise they look ahead and over each shoulder in
+            // turn, so that nobody stands behind a guard for long without being seen.
+            let held = self.stopped_by(who).and_then(|on| self.fighters.get(&on));
+            let to = held.and_then(|f| h.around.pose_in(&f.foot.pose(), foot.frame)).map(|p| (p.pos - foot.pos).reject_from_normalized(foot.up()));
+            look = to.or_else(|| {
+                let turn = [0.0, 2.0, 0.0, -2.0][((tick.0 + me.id.0 * 37) / (3 * SECOND) % 4) as usize];
+                let home = h.around.pose_in(&m.home, foot.frame)?;
+                Some((home.rot * DQuat::from_rotation_y(turn) * DVec3::NEG_Z).reject_from_normalized(foot.up()))
+            });
         }
         if let Some(dir) = look {
             face(&mut input, foot, dir);
@@ -439,7 +488,8 @@ impl Fight {
         }
         f.press.clear = f.kit.guns.first().is_some_and(|g| g.jammed);
         f.input = input;
-        f.mind.as_mut().expect("just seen").stuck = stuck;
+        let m = f.mind.as_mut().expect("just seen");
+        (m.stuck, m.corners, m.search) = (stuck, corners, search);
         self.opens.extend(open);
     }
 }

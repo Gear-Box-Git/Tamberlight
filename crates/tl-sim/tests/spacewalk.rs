@@ -227,3 +227,154 @@ fn every_ship_lets_people_out_and_home() {
     }
     assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.join("\n"));
 }
+
+/// Ways spread evenly over a ball.
+fn ways(n: u32) -> impl Iterator<Item = DVec3> {
+    (0..n).map(move |i| {
+        let y = 1.0 - (f64::from(i) + 0.5) * 2.0 / f64::from(n);
+        let a = f64::from(i) * 2.399_963;
+        DVec3::new(a.cos() * (1.0 - y * y).sqrt(), y, a.sin() * (1.0 - y * y).sqrt())
+    })
+}
+
+/// Someone floating in a frame, with their jets full on towards a spot until they stop or time runs out.
+/// `check` gets the middle of their body, in that frame, at every step.
+fn jet(world: &World, frame: FrameId, from: DVec3, to: DVec3, seconds: f64, check: impl Fn(DVec3, Tick)) {
+    let mut tick = Tick(1000);
+    let mut who = FootState::new(frame, from, DVec3::Y, 0.0);
+    who.basis = DQuat::from_rotation_arc(DVec3::NEG_Z, (to - from).normalize());
+    who.stance = Stance::Float;
+    who.grounded = false;
+    let doors = AllDoors::default();
+    let middle = |who: &FootState, tick| {
+        let pose = Pose { frame: who.frame, pos: who.centre(), rot: DQuat::IDENTITY };
+        world.change_frame(&pose, &Velocity::default(), frame, tick).unwrap().0.pos
+    };
+    for _ in 0..(seconds * 30.0) as u32 {
+        tick.0 += 1;
+        step_person(&mut who, &FootInput { move_dir: DVec3::NEG_Z, run: true, ..Default::default() }, &Around { world, doors: &doors, ships: vec![], crates: vec![], tick });
+        check(middle(&who, tick), tick);
+    }
+}
+
+#[test]
+fn belt_rocks_stop_people_from_every_side() {
+    tl_world::set_outposts(true);
+    let world = World::current();
+    let belt = world.belt().unwrap();
+    let home = belt.station().0;
+    for (k, size) in belt.data().sizes.iter().enumerate().filter(|(_, s)| s.least < 500.0) {
+        let rock = belt.rocks_of_size(k, home, 40.0 * size.least + 16_000.0).into_iter().next().unwrap();
+        let mut met = 0;
+        for way in ways(24) {
+            let gap = |p: DVec3, tick: Tick| {
+                let pose = rock.pose(tick.0 as f64 * TICK_DT);
+                rock.distance(pose.rot.inverse() * (p - pose.pos)).0
+            };
+            // From 12 m over the rock on this side.
+            let mut far = rock.radius * 2.5;
+            while gap(rock.centre + way * far, Tick(1000)) > 12.0 {
+                far -= 0.5;
+            }
+            // They meet it, and may slide off round the side.
+            let least = std::cell::Cell::new(f64::MAX);
+            jet(&world, FrameId::System, rock.centre + way * far, rock.centre, 12.0, |p, tick| {
+                let gap = gap(p, tick);
+                least.set(least.get().min(gap));
+                assert!(gap > 0.0, "a rock of {:.0} m from {way:.2}: {:.2} m inside", rock.radius, -gap);
+            });
+            met += u32::from(least.get() < 1.5);
+        }
+        println!("{:.0} m: {met} of 24 meet the rock", rock.radius);
+        assert!(met > 12, "only {met} reached the rock of {:.0} m", rock.radius);
+    }
+}
+
+#[test]
+fn the_outsides_of_stations_stop_people_from_every_side() {
+    use tl_sim::{place::Nearest, scene};
+    use tl_world::data::Kind;
+    tl_world::set_outposts(true);
+    let world = World::current();
+    let world = &world;
+    std::thread::scope(|s| {
+        for b in scene() {
+            let FrameId::Body(id) = b.pose.frame else { continue };
+            let Some(body) = world.body(id).filter(|b| b.kind == Kind::Station) else { continue };
+            s.spawn(move || {
+                let walls: Vec<_> = b.place.colliders.iter().filter(|c| c.point.is_none()).collect();
+                let mut met = 0;
+                for way in ways(16) {
+                    let least = std::cell::Cell::new(f64::MAX);
+                    jet(world, b.pose.frame, b.out(way * body.radius, DQuat::IDENTITY).pos, b.out(DVec3::ZERO, DQuat::IDENTITY).pos, 40.0, |p, _| {
+                        let at = b.pose.rot.inverse() * (p - b.pose.pos);
+                        for c in &walls {
+                            match c.nearest(at) {
+                                Nearest::Inside { .. } => panic!("{} from {way:.2}: in a wall at {at:.1}", b.name),
+                                Nearest::Outside(p) => least.set(least.get().min(p.distance(at))),
+                            }
+                        }
+                    });
+                    met += u32::from(least.get() < 1.5);
+                }
+                println!("{}: {met} of 16 meet a wall", b.name);
+            });
+        }
+    });
+}
+
+/// The wheel of Corrin Ring used to be a picture only: people and ships went straight through it.
+#[test]
+fn the_wheel_of_corrin_ring_is_solid_to_people_and_ships() {
+    use tl_core::ship::{Assists, PilotInput};
+    use tl_flight::{ShipSpec, ShipState};
+    use tl_sim::{place::Nearest, scene, step_ship};
+    use tl_world::body;
+    let world = World::current();
+    let wheel = scene().iter().find(|b| b.name == "corrin_rim").unwrap();
+    let (still, turning) = (FrameId::Body(body::CORRIN), FrameId::Body(body::CORRIN_RIM));
+    // How deep in the wheel, and how far from it, a spot by the still hub is.
+    let wheel_at = |p: DVec3, tick: Tick| {
+        let p = world.change_frame(&Pose { frame: still, pos: p, rot: DQuat::IDENTITY }, &Velocity::default(), turning, tick).unwrap().0.pos;
+        wheel.place.colliders.iter().fold((0.0f64, f64::MAX), |(deep, far), c| match c.nearest(p) {
+            Nearest::Inside { depth, .. } => (deep.max(depth), 0.0),
+            Nearest::Outside(near) => (deep, far.min(near.distance(p))),
+        })
+    };
+    let mut met = 0;
+    for k in 0..12 {
+        let (s, c) = (f64::from(k) * std::f64::consts::FRAC_PI_6).sin_cos();
+        let rim = DVec3::new(c * 216.0, 0.0, s * 216.0);
+        for from in [rim + DVec3::Y * 25.0, rim - DVec3::Y * 25.0, rim * 1.12] {
+            let least = std::cell::Cell::new(f64::MAX);
+            jet(&world, still, from, rim, 12.0, |p, tick| {
+                let (deep, far) = wheel_at(p, tick);
+                least.set(least.get().min(far));
+                assert!(deep < 0.3, "a person from {from:.0} is {deep:.2} m in the wheel at {p:.1}");
+            });
+            met += u32::from(least.get() < 1.5);
+        }
+    }
+    println!("{met} of 36 people meet the wheel");
+    assert!(met > 30);
+
+    let spec = ShipSpec::from_ron(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ships/tern.ron")).unwrap()).unwrap();
+    for (k, speed, throttle) in (0..8).flat_map(|k| [(k, 15.0, 0.2), (k, 3.0, 0.0)]) {
+        let (s, c) = (f64::from(k) * 0.785).sin_cos();
+        let rim = DVec3::new(c * 216.0, 0.0, s * 216.0);
+        let pose = Pose { frame: still, pos: rim + DVec3::Y * if speed > 10.0 { 60.0 } else { 38.0 }, rot: DQuat::from_rotation_arc(DVec3::NEG_Z, DVec3::NEG_Y) };
+        let mut ship = ShipState::new(pose, &spec);
+        ship.vel.linear = DVec3::NEG_Y * speed;
+        let mut tick = Tick(1000);
+        for _ in 0..30 * 10 {
+            tick.0 += 1;
+            step_ship(&mut ship, &PilotInput { throttle, assists: Assists { hold_velocity: false, ..Assists::default() }, ..PilotInput::default() }, &spec, &world, &AllDoors::default(), tick);
+            let here = world.change_frame(&ship.pose, &Velocity::default(), still, tick).unwrap().0.pos;
+            let (deep, _) = wheel_at(here, tick);
+            assert!(deep == 0.0, "a Tern's middle is {deep:.2} m in the wheel at {here:.1}");
+        }
+        let here = world.change_frame(&ship.pose, &Velocity::default(), still, tick).unwrap().0.pos;
+        println!("a Tern at {speed} m/s ends at {here:.0}, hull {:.2}", ship.hull);
+        assert!(speed > 10.0 || ship.hull > 0.5, "a gentle touch left {:.2} of her hull", ship.hull);
+    }
+}

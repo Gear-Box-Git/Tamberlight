@@ -15,7 +15,7 @@ use std::{
 };
 
 /// How many different shapes there are.
-pub const SHAPES: usize = 3;
+pub const SHAPES: usize = 5;
 /// Half as wide as this at least and at most, metres. They stand about as high as that.
 pub const SIZES: (f64, f64) = (1.0, 3.4);
 /// Places tried on 100 m by 100 m. About a third of them get one.
@@ -47,8 +47,9 @@ pub struct Boulder {
     pub shape: u8,
 }
 
-/// A shape is what is left of a solid when flat cuts have been taken off it: which way each cut faces, and how far
-/// out it is, for a size of 1. The ground is at a height of 0.
+/// A shape is a broken block: what is left of a solid when flat cuts have been taken off it. Each cut is the way it
+/// faces and how far out it is, for a size of 1. The ground is at a height of 0. The last [`WORN`] of them only take
+/// the points off the corners.
 ///
 /// One more than there are shapes: the last is not stretched, and stands in for any of them far off.
 fn cuts(shape: u8) -> &'static [(DVec3, f64)] {
@@ -56,37 +57,41 @@ fn cuts(shape: u8) -> &'static [(DVec3, f64)] {
     &ALL.get_or_init(|| {
         std::array::from_fn(|k| {
             let mut random = dice(PieceId { face: k as u8, depth: 0, x: 7, y: 3 }, 0xC075);
-            let count = 26;
+            let mut r = |low: f64, high: f64| low + (high - low) * f64::from(random());
+            let round = |turn: f64, y: f64| DVec3::new(turn.cos(), y, turn.sin()).normalize();
             let wide = stretch(k as u8);
-            let mut out: Vec<_> = (0..count)
-                .map(|i| {
-                    // Spread evenly over a ball, then knocked about.
-                    let y = 1.0 - (f64::from(i) + 0.5) / f64::from(count) * 2.0;
-                    let turn = f64::from(i) * 2.399_963;
-                    let r = (1.0 - y * y).sqrt();
-                    let knock = |t: f32| (f64::from(t) - 0.5) * 0.7;
-                    let way = DVec3::new(r * turn.cos() + knock(random()), y + knock(random()), r * turn.sin() + knock(random())).normalize();
-                    let far = 0.80 + 0.20 * f64::from(random());
-                    // The same cut after stretching the ball.
-                    let n = way / wide;
-                    (n.normalize(), far / n.length())
-                })
-                .collect();
-            // Set into the ground by a quarter.
-            for (n, far) in &mut out {
-                *far += n.y * 0.22;
-            }
-            out
+            // A bed it broke away along on top, and sides that lean this way and that. They are few and at very
+            // different distances: many alike would only make a ball.
+            let mut all = vec![(DVec3::new(r(-0.3, 0.3), 1.0, r(-0.3, 0.3)).normalize(), r(0.66, 0.84))];
+            all.extend((0..6).map(|i| (round((f64::from(i) + r(0.0, 0.7)) * TAU / 6.0, r(0.02, 0.4)), r(0.66, 1.0))));
+            let from = r(0.0, TAU);
+            all.extend((0..4).map(|i| (round(from + (f64::from(i) + r(0.0, 0.6)) * TAU / 4.0, r(0.6, 1.3)), r(0.76, 0.98))));
+            all.push((DVec3::NEG_Y, 0.75 / wide.y));
+            all.extend((0..WORN).map(|i| {
+                // Few of them under the middle, or the block would stand on a point.
+                let y = 0.9 - 1.1 * i as f64 / WORN as f64;
+                (round(i as f64 * 2.399_963, y / (1.0 - y * y).sqrt()), r(0.97, 1.05))
+            }));
+            all.into_iter().map(|(way, far)| {
+                // The same cut after stretching the whole, which is set into the ground a little.
+                let n = way / wide;
+                (n.normalize(), far / n.length() + n.normalize().y * 0.22)
+            }).collect()
         })
     })[usize::from(shape).min(SHAPES)]
 }
 
-/// How much a shape is stretched each way: wide and low, tall, and long.
+/// How many of the cuts only wear the corners. Far off nobody sees those.
+const WORN: usize = 12;
+
+/// How much a shape is stretched each way: wide and low, tall, long, a slab, and a lump.
 pub fn stretch(shape: u8) -> DVec3 {
     match shape {
         0 => DVec3::new(1.15, 0.72, 1.0),
         1 => DVec3::new(0.85, 1.05, 0.9),
         2 => DVec3::new(1.35, 0.8, 0.8),
+        3 => DVec3::new(1.1, 0.55, 1.05),
+        4 => DVec3::new(0.95, 0.9, 1.05),
         _ => DVec3::ONE,
     }
 }
@@ -153,39 +158,38 @@ impl Boulder {
 }
 
 /// Triangles for a shape of size 1: points, normals, counter-clockwise from outside, three to a triangle.
-/// `fine` is how many sides it has round it.
+/// Each cut is one flat face, just as it is solid. With `fine` under 10 the corners are not worn.
 pub fn mesh(shape: u8, fine: usize) -> (Vec<Vec3>, Vec<Vec3>) {
-    let rings = fine / 2 + 1;
-    let middle = DVec3::Y * 0.22;
-    let point = |i: usize, j: usize| {
-        // From the top to a little under the ground: nobody sees the rest.
-        let (a, down) = ((i % fine) as f64 / fine as f64 * TAU, j as f64 / rings as f64 * 0.68 * TAU / 2.0);
-        let way = DVec3::new(down.sin() * a.cos(), down.cos(), down.sin() * a.sin());
-        let far = cuts(shape).iter().filter(|(n, _)| n.dot(way) > 1e-6).map(|(n, far)| (far - n.dot(middle)) / n.dot(way)).fold(f64::MAX, f64::min);
-        middle + way * far * 0.995
-    };
-    let mut tris: Vec<[DVec3; 3]> = Vec::new();
-    for j in 0..rings {
-        for i in 0..fine {
-            let (a, b, c, d) = (point(i, j), point(i + 1, j), point(i, j + 1), point(i + 1, j + 1));
-            tris.push([a, d, c]);
-            if j > 0 {
-                tris.push([a, b, d]);
-            }
+    let all = cuts(shape);
+    let all = if fine < 10 { &all[..all.len() - WORN] } else { all };
+    let (mut points, mut normals) = (Vec::new(), Vec::new());
+    for (k, (n, far)) in all.iter().enumerate() {
+        // Nobody sees the one it lies on.
+        if n.y < -0.99 {
+            continue;
+        }
+        // A wide square on the face, less what every other cut takes off it.
+        let side = n.any_orthonormal_vector() * 9.0;
+        let up = n.cross(side);
+        let mut face = vec![*n * *far - side - up, *n * *far + side - up, *n * *far + side + up, *n * *far - side + up];
+        for (other, _) in all.iter().zip(0..).filter(|(_, i)| *i != k) {
+            let over = |p: DVec3| other.0.dot(p) - other.1;
+            let ends = face.iter().zip(face.iter().cycle().skip(1));
+            face = ends.flat_map(|(a, b)| {
+                let (x, y) = (over(*a), over(*b));
+                let cross = (x * y < 0.0).then(|| a.lerp(*b, x / (x - y)));
+                (x <= 0.0).then_some(*a).into_iter().chain(cross)
+            }).collect();
+        }
+        // Broken faces with worn edges: the light turns a little towards the corners.
+        let lit = |p: DVec3| (*n * 0.82 + (p - DVec3::Y * 0.22).normalize() * 0.18).normalize().as_vec3();
+        for i in 2..face.len() {
+            let t = [face[0], face[i - 1], face[i]];
+            points.extend(t.map(|p| p.as_vec3()));
+            normals.extend(t.map(lit));
         }
     }
-    // Broken faces with worn edges: halfway between flat and round.
-    let key = |p: DVec3| (p * 4096.0).round().as_i64vec3();
-    let mut round: HashMap<_, DVec3> = HashMap::new();
-    for t in &tris {
-        let across = (t[1] - t[0]).cross(t[2] - t[0]);
-        t.iter().for_each(|p| *round.entry(key(*p)).or_default() += across);
-    }
-    let normals = tris.iter().flat_map(|t| {
-        let flat = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or(DVec3::Y);
-        t.map(|p| (flat * 0.6 + round[&key(p)].normalize_or(DVec3::Y) * 0.4).normalize().as_vec3())
-    });
-    (tris.iter().flatten().map(|p| p.as_vec3()).collect(), normals.collect())
+    (points, normals)
 }
 
 /// Boulders by world, moon and piece, kept to save working them out for everyone in every tick.
