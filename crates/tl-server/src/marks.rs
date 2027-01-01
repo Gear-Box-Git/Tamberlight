@@ -35,6 +35,10 @@ impl Visitor {
     }
 }
 
+fn read((job, v): (String, Vec<u8>)) -> Option<(u64, u64)> {
+    Some((job.parse().ok()?, serde_json::from_slice(&v).ok()?))
+}
+
 #[derive(Default)]
 pub struct Marks {
     /// Seconds spent at the point in hand, by job.
@@ -47,14 +51,13 @@ pub struct Marks {
 impl Marks {
     pub fn open<S: Storage>(jobs: &mut Jobs<S>) -> Result<Self, JobError> {
         let saved = jobs.ledger_mut().records(KIND_CLOCK)?;
-        let read = |(k, v): (String, Vec<u8>)| Some((k.parse().ok()?, serde_json::from_slice(&v).ok()?));
         let clocks: HashMap<u64, u64> = saved.into_iter().filter_map(read).filter(|(job, _)| jobs.job(*job).is_some()).collect();
         Ok(Self { clocks, ..Self::default() })
     }
 
-    /// A job that came from another server, with its clock as saved there.
-    pub fn take_in(&mut self, job: u64, saved: &[u8]) {
-        self.clocks.extend(serde_json::from_slice(saved).ok().map(|began| (job, began)));
+    /// Jobs that came with someone from another server.
+    pub fn moved_in(&mut self, records: Vec<(String, Vec<u8>)>) {
+        self.clocks.extend(records.into_iter().filter_map(read));
     }
     /// A job that went to another server.
     pub fn gone(&mut self, job: u64) {

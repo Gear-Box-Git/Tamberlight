@@ -107,6 +107,7 @@ impl Player {
 fn two_crews_beat_raiders_together_on_a_bad_connection() {
     let folder = std::env::temp_dir().join(format!("tl-battle-{:016x}", rand::random::<u64>()));
     let mut host = Host::start(HostOptions {
+        history_days: None,
         bind: ([127, 0, 0, 1], 0).into(),
         folder: folder.clone(),
         data: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),

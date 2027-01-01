@@ -11,7 +11,7 @@ use crate::{
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};
 use tl_core::{make::*, msg::Refusal, AccountId, ItemId, Pose, Tick, TxId, TICK_HZ};
-use tl_craft::{Bench, CraftError, Crafts, Fault, Maker, Rules, Work, STANDARD};
+use tl_craft::{Bench, CraftError, Crafts, Fault, Maker, Rules, Work};
 use tl_gear::catalogue::Maker as Brand;
 use tl_jobs::{crate_id, Ctx, ItemKind, JobError, Jobs, Notice};
 use tl_ledger::{Asset, Batch, Entry, Holder, Outcome, Place, RecordChange, Storage};
@@ -213,19 +213,26 @@ impl Making {
         out
     }
 
-    /// Whether someone has anything here that cannot go to another server with them: a base they belong to, goods
-    /// or orders in a workshop, what is left of a base, or crates whose quality only this server knows.
-    pub(crate) fn ties<S: Storage>(&self, jobs: &Jobs<S>, who: AccountId) -> bool {
-        let stays = |place: &Place| matches!(place, Place::Store(s) if s.starts_with("works.") || s == tl_bases::LOST);
-        self.homes.as_ref().is_some_and(|h| h.belongs(who))
-            || self.crafts.orders_of(who).next().is_some()
-            || jobs.ledger().holdings().any(|(h, a, n)| {
-                h.owner == who && n > 0 && (stays(&h.place) || matches!(a, Asset::Item(i) if self.crafts.crate_quality(i) != STANDARD))
-            })
-    }
-
     fn moment<'a>(&self, world: &'a World, tick: Tick) -> Moment<'a> {
         Moment { world, now: self.clock.now(tick), ahead: self.clock.ahead }
+    }
+
+    /// Whether something keeps them on this server: a base, or work on a bench.
+    pub fn keeps(&self, who: AccountId) -> bool {
+        let base = |h: &Homes| h.bases().bases().any(|(_, b)| b.owner == tl_bases::Owner::Person(who));
+        self.crafts.orders_of(who).next().is_some() || self.homes.as_ref().is_some_and(base)
+    }
+    pub fn moved_away<S: Storage>(&mut self, l: &mut tl_ledger::Ledger<S>, who: AccountId) -> Result<(), Fault> {
+        self.names.remove(&who);
+        self.new_names.remove(&who);
+        self.crafts.read_again(l)
+    }
+    /// What they know, and how good their things are, came with them.
+    pub fn moved_in<S: Storage>(&mut self, l: &mut tl_ledger::Ledger<S>, who: AccountId, name: Option<&[u8]>) -> Result<(), Fault> {
+        if let Some(name) = name.and_then(|n| serde_json::from_slice(n).ok()) {
+            self.names.insert(who, name);
+        }
+        self.crafts.read_again(l)
     }
 
     /// What goes with the game's regular save. A crash loses at most a few seconds of it.
