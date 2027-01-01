@@ -22,8 +22,9 @@ from mathutils.bvhtree import BVHTree
 MEASURED = json.loads((Path(__file__).resolve().parent / "body.json").read_text())
 JOINTS = {k: tuple(v) for k, v in MEASURED["joints"].items()}
 JOINTS["shoulder"] = JOINTS["upper_arm"]  # caps, which turn only part of the way with the arm
+JOINTS["knee"] = JOINTS["shin"]  # and cups, which turn half way with the shin. Draw them on limb("shin")
 TIPS = {"upper_arm": "forearm", "forearm": "hand", "thigh": "shin", "shin": "foot"}
-SIDED = ("shoulder", "upper_arm", "forearm", "hand", "thigh", "shin", "foot")
+SIDED = ("shoulder", "upper_arm", "forearm", "hand", "thigh", "knee", "shin", "foot")
 def _mix(table, t):
     if t <= table[0][0]:
         return table[0][1:]

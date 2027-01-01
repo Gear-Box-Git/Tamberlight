@@ -69,6 +69,8 @@ func _build(person: Skeleton3D) -> Dictionary:
 			whole = person.get_bone_global_rest(parent).affine_inverse() * whole
 		person.set_bone_rest(bone, whole)
 	person.reset_bone_poses()
+	bones["knee_r"] = bones["shin_r"]
+	bones["knee_l"] = bones["shin_l"]
 	return bones
 
 
@@ -115,6 +117,25 @@ func _bend(person: Skeleton3D, bones: Dictionary) -> void:
 	await process_frame
 	var after := person.get_bone_global_pose(shin).affine_inverse() * plate.global_transform.origin
 	_check(before.distance_to(after) < 0.001 and was.distance_to(_box(plate).get_center()) > 0.05, "the shin plate did not follow the knee")
+	for h in held:
+		h.free()
+	# The cup stays over the front of the knee: once it swung down with the shin and left the knee bare.
+	for weight: String in ["dray_light", "harrow_medium", "ostrell_powered", "calloway_light", "reefwright_heavy"]:
+		person.reset_bone_poses()
+		var worn := ArmourModel.wear(person, bones, weight.get_slice("_", 0), weight.get_slice("_", 1), "legs")
+		var cups := worn.filter(func(h: Node3D) -> bool: return h.name.begins_with("legs_knee"))
+		_check(cups.size() == 2, weight + ": a knee without a cup of its own")
+		for bend: float in [0.0, 0.8, 1.6, 2.2]:
+			person.set_bone_pose_rotation(shin, Quaternion(person.get_bone_global_rest(person.get_bone_parent(shin)).basis.inverse() * Vector3.LEFT, bend) * person.get_bone_rest(shin).basis.get_rotation_quaternion())
+			await process_frame
+			await process_frame
+			var joint := person.get_bone_global_pose(shin).origin
+			var out := _box(cups.filter(func(h: Node3D) -> bool: return h.name.ends_with("_r"))[0]).get_center() - joint
+			var middle := Vector3.FORWARD.rotated(Vector3.LEFT, bend * 0.5)
+			_check(rad_to_deg(out.angle_to(middle)) < 35.0 and out.length() < 0.16, "%s: bent by %.1f the cup is %.0f degrees off the knee, %.2f m out" % [weight, bend, rad_to_deg(out.angle_to(middle)), out.length()])
+		for h in worn:
+			h.free()
+	person.reset_bone_poses()
 
 
 ## Harrow's hoses keep still at rest, swing when the wearer jumps, settle again, and make way for a raised arm.
