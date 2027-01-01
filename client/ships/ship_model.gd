@@ -27,6 +27,8 @@ const HEAT_FROM := 700.0
 const HEAT_FULL := 1500.0
 const HEATED := ["tile", "tilegrey"]
 const BLINKING := &"nav"
+const ROOM_SOFT := 0.4                          # soft light of a room, which its probe gives
+const DARK_SOFT := 0.1                          # how much of that, is left once its lamps are out. _light_reflections sees to the reflections
 const COCKPIT_SOFT := 0.5                        # soft light of a cockpit, which has few lamps so that one can see out
 ## Red lamps and strips. Off until set_lights(&"alarm", true).
 const ALARM := &"alarm"
@@ -456,6 +458,8 @@ func set_lights(group: StringName, on: bool) -> void:
 		elif not on:
 			_blink.stop()
 	_light(group, on)
+	if group == &"cabin":
+		_soften()
 
 
 ## How many lamps may cast shadows: inside the ones nearest the camera, outside those that reach farthest, such as landing lights. Each is costly.
@@ -567,6 +571,18 @@ func _set_dimmed(v: float) -> void:
 		f.set_shader_parameter(&"dimmed", v)
 	for i in _lamps.size():
 		_show_lamp(i)
+	_soften()
+
+
+## The soft light of each room goes down with its lamps. Its reflections are caught again: see _light_reflections.
+func _soften() -> void:
+	var on: bool = _lights_on.get(&"cabin", true)
+	var all: Array[ReflectionProbe] = _probes.duplicate()
+	if _all_rooms:
+		all.append(_all_rooms)
+	for p in all:
+		var left := lerpf(DARK_SOFT, 1.0, _still_lit(p.position.z) if on else 0.0)
+		p.ambient_color_energy = p.get_meta(&"soft") * left
 
 
 ## The rod of a Wick drive: 0 plain grey glass, 1 as bright as it gets. Ships without one ignore it.
@@ -786,6 +802,7 @@ func _place_probes() -> void:
 			var box := AABB(r.min, r.max - r.min)
 			all = all.merge(box) if all.has_volume() else box
 		_all_rooms = _probe("Probe_all", all)
+		_soften()
 	var wanted := _aboard and _lighting >= PROBES_FROM
 	if wanted == not _probes.is_empty():
 		return
@@ -798,6 +815,9 @@ func _place_probes() -> void:
 			if data.room_at(data.seat("pilot").get("pos", Vector3.INF)) == r.name:
 				_probes[-1].ambient_color_energy = COCKPIT_SOFT
 			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
+		for p in _probes:
+			p.set_meta(&"soft", p.ambient_color_energy)
+		_soften()
 		_looks = 0                                # each is drawn once, so with every room there
 		_draw_rooms(PackedByteArray())
 
@@ -827,7 +847,8 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 	p.box_projection = true
 	p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	p.ambient_color = Color(1.0, 0.96, 0.9)
-	p.ambient_color_energy = 0.4
+	p.ambient_color_energy = ROOM_SOFT
+	p.set_meta(&"soft", ROOM_SOFT)
 	p.cull_mask = INSIDE_LAYER if _still >= STILL else STAND_IN_LAYER
 	p.reflection_mask = INSIDE_LAYER
 	p.max_distance = 20.0

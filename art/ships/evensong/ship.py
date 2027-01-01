@@ -20,7 +20,7 @@ DOOR = (24.5, 25.6)
 WELL = (24.65, 27.85, -2.35, -1.25)
 BELLY = -2.05
 G0, G1, QTOP = 29.35, 38.2, Q(29.35, 2.3)
-NOSE = C.Nose(HULL, G0, G1, BELT, QTOP)
+NOSE = C.Nose(HULL, G0, G1, BELT, QTOP, tidy=True)
 
 WING = [((3.0, Y(24.1), -1.5), (2.3, Y(8.6), -1.4), .72), ((4.2, Y(20.6), -1.42), (4.2, Y(7.7), -1.32), .62), ((8, Y(14.2), -1.12), (8, Y(6.4), -1.0), .36),
         ((12, Y(8.9), -.5), (12, Y(4.9), -.45), .18), ((15.45, Y(4.1), .5), (15.45, Y(2.5), .48), .05)]
@@ -54,7 +54,7 @@ def outside(ship, uv, regs):
     ps = lambda h: (h[0], h[1], 1-h[3], 1-h[2])
     for w in WINDOWS+PORTS:
         for h in (w, ps(w)):
-            C.window(ship, HULL, h, uv, .34 if w in WINDOWS else .21, .06 if w in WINDOWS else .035, .14)
+            C.window(ship, HULL, h, uv, .34 if w in WINDOWS else .21, .06 if w in WINDOWS else .035, .14, lap=True)
             holes.append(h)
     qn = .52/HULL.perimeter(33)
     for k, h in enumerate(((31.2, 34.3, 0, qn), (31.2, 34.3, 1-qn, 1))):
@@ -63,9 +63,9 @@ def outside(ship, uv, regs):
     C.bay_box(ship, HULL, 31.2, 34.3, qn, 1.05)
     C.leg(ship, "gear_nose", (0, 13.3, -2.05), (0, 13.3, GROUND), .36, .2, .085, wheels=2)
     for sg, n in ((1, "right"), (-1, "left")):
-        q0, q1 = .062, .150
+        q0, q1 = .062, .130                                       # its top edge stays under the wing
         h = (8.05, 11.6, q0, q1) if sg > 0 else (8.05, 11.6, 1-q1, 1-q0)
-        C.belly_hole(ship, HULL, f"gear_door_{n}", *h, uv, "gear", 1.3, outer=False, belly=BELLY)
+        C.belly_hole(ship, HULL, f"gear_door_{n}", *h, uv, "gear", 1.45, outer=False, belly=BELLY, upright=True)
         holes.append(h)
         C.leg(ship, f"gear_{n}", (sg*1.75, -9.46, -1.75), (sg*2.73, -9.46, GROUND), .42, .24, .1, (-.19*sg, -1, .23), wheels=2)
     for i, (x, y) in enumerate(((2.34, 7.74), (-2.34, 7.74), (2.34, -7.74), (-2.34, -7.74))):
@@ -115,8 +115,7 @@ def lower(ship):
     for k in range(3):
         for sg in (-1, 1):
             x, s = sg*1.55, 15.85+k*1.35
-            if k < 2 or sg < 0:
-                C.put(ship, C.trunk("#6E4A33" if k % 2 else "#3F5A4C"), x, Y(s), LOW, 90, (1.1, 1.1, 1.1))
+            ship.inside.join(P.crate_place(mat=C.BRASS).at(x, Y(s), LOW))
             ship.crate_slot((x, Y(s), LOW))
     wall_kit(ship, 1.0, 19.85, LOW, 180)
     # two guest cabins off a passage, each with its own wash corner
@@ -135,6 +134,8 @@ def lower(ship):
         ship.inside.join(P.box(.04, .84, LOWTOP-LOW, "walnut", .004, (sg*2.485, Y(22.42), (LOW+LOWTOP)/2)))
         C.divider(ship, HULL, 22.85, LOW, LOWTOP, span=span, thick=.06)
         C.divider(ship, HULL, sg*1.72, LOW, LOWTOP, [dict(name="arch", u=23.40, w=.72, h=2.0, leaf=False, joins=())], True, (22.82, 23.85), thick=.06)
+        C.wall_end(ship, sg*1.72, Y(22.815), LOW, LOWTOP, .068, .02)
+        C.light(ship, f"light_wash_{n}", sg*2.2, Y(23.3), LOWTOP, .3, 2.5)
         C.portiere(ship, sg*1.72, Y(23.40), LOW, 90*sg, .72, 2.0)
         C.put(ship, C.toilet(), sg*2.14, Y(23.40), LOW, 90*sg, (.46, .8, .85))
         C.put(ship, C.rug(.72, 1.0, .1), sg*1.22, Y(23.2), LOW+.001)
@@ -154,7 +155,7 @@ def lower(ship):
     C.put(ship, C.sofa(1.5), 1.98, Y(27.04), LOW, 90, (1.5, .78, .8))
     for sg in (1, -1) if fine() else ():                             # boxes over the lift rockets, where they come up behind the wall
         ship.inside.join(P.box(.40, .94, .20, "walnut", .008, (sg*2.42, Y(28.24), LOW+.10))).join(P.box(.42, .96, .022, "walnut", .008, (sg*2.42, Y(28.24), LOW+.21)))
-    C.put(ship, C.plant(.9), -.95, Y(28.15), LOW, 0, (.34, .34, .6))
+    C.put(ship, C.plant(.7), -1.0, Y(28.05), LOW, 140, (.34, .34, .6))
     C.put(ship, C.sideboard(.8, .80, .34), 1.0, Y(28.24), LOW, 180, (.8, .36, .8))
     C.put(ship, C.lamp(.38, .13), 1.22, Y(28.24), LOW+.80)
     C.picture(ship, .92, Y(28.45), -.55, 180, .8, .5, 3)
@@ -199,6 +200,8 @@ def upper(ship):
     C.put(ship, C.dresser(1.0, .82, .42, 3), -2.35, Y(15.7), MAIN, -90, (1.0, .44, .82))
     C.divider(ship, HULL, 16.465, MAIN, TOP, span=(-3.3, -.85), thick=.08)
     C.divider(ship, HULL, -.85, MAIN, TOP, [dict(name="arch", u=17.75, w=.85, h=2.08, leaf=False, joins=())], True, (16.43, 18.95), thick=.08)
+    C.wall_end(ship, -.85, Y(16.42), MAIN, TOP, .088, .02)
+    C.light(ship, "light_bath", -1.75, Y(17.8), TOP, .6, 4)
     C.portiere(ship, -.85, Y(17.75), MAIN, -90, .85, 2.08)
     C.put(ship, C.basin(.9), -1.42, Y(18.70), MAIN, 180, (.9, .46, .9))
     C.put(ship, C.toilet(), -2.30, Y(18.56), MAIN, 180, (.46, .8, .85))
@@ -247,18 +250,19 @@ def upper(ship):
     C.salon(ship, HULL, "helm", "Helm", 34.6, 38.0, MAIN, TOP, 1, (), inset=.12, sides=(), light=False, beams=False, ceil="skip")
     C.side_solids(ship, HULL, G0, 38.0, MAIN, TOP, .12, piece=.7)
     C.divider(ship, HULL, G0, MAIN, TOP, [dict(name="arch", u=0, w=2.0, h=2.2, leaf=False, joins=())], inset=.07)
+    C.divider(ship, HULL, G0, TOP, NOSE.roof(G0), inset=.07, solid=False, skirt=False)      # the bulkhead goes on up to the roof of the nose
     C.put(ship, C.rug(3.9, 4.0, .22), 0, Y(31.9), MAIN+.001)
     C.put(ship, C.ring_sofa(1.55, 285, 435), .15, Y(31.9), MAIN)
     C.solid_arc(ship, .15, Y(31.9), MAIN, 1.6, 285, 435)
     C.put(ship, C.table(.55, .42, C.MARBLE), .35, Y(31.9), MAIN, 0, (.8, .8, .42))
     C.put(ship, C.lamp(), .50, Y(32.12), MAIN+.42)
     C.put(ship, C.tray(), .30, Y(31.72), MAIN+.42)
-    C.put(ship, C.armchair(), -2.0, Y(30.7), MAIN, -60, (.74, .70, .8))
+    C.put(ship, C.armchair(), -1.9, Y(31.0), MAIN, -60, (.74, .70, .8))
     C.put(ship, C.armchair(), -1.95, Y(32.9), MAIN, -115, (.74, .70, .8))
     C.put(ship, C.table(.25, .5), -2.35, Y(31.8), MAIN, 0, (.4, .4, .5))
     C.put(ship, C.lamp(), -2.35, Y(31.8), MAIN+.5)
     for sg in (-1, 1):
-        C.put(ship, C.plant(1.0), sg*2.4, Y(30.05), MAIN, 0, (.36, .36, .7))
+        C.put(ship, C.plant(.9), sg*2.25, Y(30.15), MAIN, 170 if sg < 0 else 40, (.36, .36, .7))
         C.rail(ship, [(sg*.75, Y(34.6)), (sg*2.35, Y(34.6))], MAIN, .9)
         if fine():
             ins.join(C.sconce().at(sg*1.35, Y(G0+.05), MAIN+1.65))
@@ -292,6 +296,7 @@ def build():
         C.box_in(ship, HULL, h, .18)
     x, _, z = HULL.point(26.15, HULL.q_at(26.15, -2.3))
     F.door_button(ship, "door_entry", (x-.10, Y(26.15), GROUND+1.62), (1, 0, 0), C.IVORY, .04)
+    C.hood_strip(ship, x-.10, Y(26.15), GROUND+1.62)
     if fine():                                                       # the box hangs under the turn of the hull on two brass stays
         for d in (-.07, .07):
             ship.outside.join(C.pipe([(x-.19, Y(26.15)+d, GROUND+1.82), (x-.19, Y(26.15)+d, z+.10)], .014, C.BRASS, ends=(True, False)))

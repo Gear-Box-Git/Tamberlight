@@ -147,6 +147,7 @@ fn animate(rig: &Rig, walk: &[Tick], open: &CabinDoors) -> Vec<Frame> {
                 gun: None,
                 down: Default::default(),
                 hurt: Default::default(),
+                manner: Default::default(),
             };
             let pose = a.update(&input, &ground, DT as f32);
             let up = input.rot * DVec3::Y;

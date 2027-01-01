@@ -166,6 +166,7 @@ pub(super) fn first_beast(around: &Around, all: &[super::Beast], frame: FrameId,
 }
 
 /// Something lying in the world that belongs to nobody alive.
+#[derive(Clone)]
 pub struct Remains {
     pub entity: EntityId,
     pub owner: AccountId,
@@ -173,6 +174,10 @@ pub struct Remains {
     pub pose: Pose,
     /// The ship it lies in, if any: ship numbers change from run to run.
     pub since: i64,
+    /// Tells apart what one person put down in the same second. 0 for those who died.
+    pub nth: u64,
+    /// Left by one of the computer's people: not saved, and cleared away after a while.
+    pub npc: bool,
     pub pack: super::fighter::Pack,
 }
 
