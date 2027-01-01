@@ -13,6 +13,12 @@ TRIM, PALE = pal("#6B655E", .55), pal(OFFWHITE, .5)
 WELL, INNER = pal("#4D4B47", .7), pal("#B9B4A6", .5)
 
 
+def grip(length, mat, stand):
+    """Grab handle for the outside, where there are dozens: no bolted feet, which would use up her triangles."""
+    h = length/2
+    return P.tube([(-h, 0, 0), (-h, 0, stand), (h, 0, stand), (h, 0, 0)], .014, mat, 8, .03)
+
+
 def on_hull(s, q, out=0.0):
     """Frame on the skin: z out of the hull, x towards the nose."""
     p, n = np.array(HULL.point(s, q, out)), np.array(HULL.point(s, q, out+.2))
@@ -944,13 +950,13 @@ def dressing(ship):
         out.join(P.slab([(0, 0), (.42, 0), (.25, .45), (.10, .45)], -.02, .02, PALE).moved(chain(T(x, Y(s), 2.95), np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]]))))
     for s in (20.1, 21.7, 23.3, 6.5, 12.0):                                # grab rails along the roof
         for q in (.462, .538):
-            out.join(P.handle(.7, STEEL, .014, .07), on_hull(s, q))
+            out.join(grip(.7, STEEL, .07), on_hull(s, q))
     for s, q, w, h in ((13.4, .5, 1.1, .8), (27.4, .465, .7, .5), (10.4, .30, .5, .35), (22.0, .19, .8, .45), (19.6, .81, .6, .5), (29.6, .24, .5, .45), (6.2, .36, .6, .4)):
         out.join(P.ring(P.rounded(w, h, .06), P.rounded(w-.06, h-.06, .04), -.02, .014, TRIM), on_hull(s, q))
         out.join(P.box(.14, .03, .03, YELLOW, .006, (0, h/2-.09, .02)), on_hull(s, q))
     for s, z in ((33.3, -1.2), (34.4, -.55), (29.5, -.9)):
         for port in (False, True):
-            out.join(P.handle(.32, YELLOW, .014, .06), on_hull(s, Q(s, z, port)))
+            out.join(grip(.32, YELLOW, .06), on_hull(s, Q(s, z, port)))
     for port in (False, True):                                             # vent dots near the belly, fuel points
         for k in range(6):
             out.join(P.cyl(.035, .012, DARK, 10), on_hull(24.9+k*.33, Q(26, -1.55)) if not port else on_hull(17+k*.33, Q(18, -1.55, True)))

@@ -255,9 +255,9 @@ def dash(ship):
     rng = np.random.default_rng(4)
     ph = rng.uniform(0, 6, 3)
     wob = lambda i: .0035*(math.sin(i*1.9+ph[0])+.7*math.sin(i*.83+ph[1])+.5*math.sin(i*3.1+ph[2]))
-    ring = [(.028+.046*math.cos(a), TOP-.030+.0315*math.sin(a)) for a in np.linspace(0, 2*math.pi, 12, endpoint=False)]
+    ring = [(.028+.046*math.cos(a), TOP-.021+.0315*math.sin(a)) for a in np.linspace(0, 2*math.pi, 12, endpoint=False)]
     m.join(C.sweep([(x, Y(s)) for x, s in sp], ring, "leather", True, wob, True))
-    m.join(C.sweep([(x, Y(s)) for x, s in sp], [(-.0185, TOP-.0285), (-.0190, TOP-.0315)], C.STITCH))
+    m.join(C.sweep([(x, Y(s)) for x, s in sp], [(-.0185, TOP-.0195), (-.0190, TOP-.0225)], C.STITCH))
 
     # the four screens, turned towards the pilot's eye
     for name, x in SCREENS:
@@ -508,7 +508,7 @@ def overhead(ship, use):
 
 
 # ---------------------------------------------------------------- side consoles
-SC0, SC1, SCX, SCZ = 33.72, 34.80, 1.67, 1.705
+SC0, SC1, SCX, SCZ = 33.72, 34.80, 1.75, 1.705      # a person has to fit between these and the seats
 
 
 def side_consoles(ship, use):
@@ -516,23 +516,23 @@ def side_consoles(ship, use):
     body = pal("#A4A196", .6)
     for sg in (-1, 1):
         pts = [(SCX, SC0), (wall_x(SC0, SCZ)-.015, SC0), (wall_x(34.3, SCZ)-.015, 34.3), (wall_x(34.65, SCZ)-.015, 34.65), (wall_x(SC1, SCZ)-.015, SC1), (SCX, SC1)]
-        q = P.slab([(x, Y(s)) for x, s in pts], CAB+.06, SCZ, body).join(P.slab([(x-.035 if x == SCX else x, Y(s)) for x, s in pts], SCZ, SCZ+.016, PANEL))
+        q = P.slab([(x, Y(s)) for x, s in pts], CAB+.06, SCZ, body).join(P.slab([(x-.012 if x == SCX else x, Y(s)) for x, s in pts], SCZ, SCZ+.016, PANEL))
         q.join(P.box(.02, SC1-SC0, .10, DARK, 0, (SCX+.03, Y((SC0+SC1)/2), CAB+.05)))
         for k in range(3):
             c = SC0+.18+k*.34
             q.join(P.box(.010, .30, .36, SHELL, .003, (SCX-.004, Y(c), 1.46))).join(P.box(.02, .09, .018, RED, .004, (SCX-.014, Y(c), 1.60)))
         q.join(rivets((SCX, Y(SC0+.03), SCZ-.025), (SCX, Y(SC1-.03), SCZ-.025), (-1, 0, 0), .07, .005, body))
-        q.join(P.box(.06, SC1-SC0-.25, .035, "leather", .012, (SCX-.005, Y(SC0+.42), SCZ+.030)))       # elbow pad
+        q.join(P.box(.06, SC1-SC0-.25, .035, "leather", .012, (SCX+.018, Y(SC0+.42), SCZ+.030)))       # elbow pad
         m.join(q if sg > 0 else q.mirrored())
         x = (SCX+wall_x(34.2))/2
-        ship.solid((sg*x, Y((SC0+SC1)/2), (CAB+SCZ)/2), (2*(x-SCX)+.1, SC1-SC0, SCZ-CAB), kind="furniture")
+        ship.solid((sg*x, Y((SC0+SC1)/2), (CAB+SCZ)/2), (2*(x-SCX)+.02, SC1-SC0, SCZ-CAB), kind="furniture")
 
     z = SCZ+.016
     def P_(x, s, turn=0):
         return chain(T(x, Y(s), z), rot("z", turn))
     # port: gear, doors, lift, nose. Lettering stands upright for a pilot looking left
     def panel(s, w, word, low=False):
-        t = P_(-1.845, s, 90)
+        t = P_(-1.900, s, 90)
         m.join(C.subpanel(w, .27), t).join(C.tag(word, .021).at(0, -.110 if low else .108, .006), t)
         return lambda x, y, *q: [m.join(k, chain(t, T(x, y, .006))) for k in q]
     put = panel(34.655, .23, "GEAR", True)
@@ -540,7 +540,7 @@ def side_consoles(ship, use):
     put(-.068, .038, label("DOWN", .013)), put(.080, .038, label("UP", .013))
     for k in range(3):
         put(-.045+k*.045, -.068, C.pip("lightgreen", .0065))
-    gx = -1.845-.010
+    gx = -1.900-.010
     piv = (gx, Y(34.65), z-.03)
     g = ship.part("switch_gear", piv, where="inside")
     arm = P.box(.012, .018, .16, STEEL, .002, (0, 0, .080))
@@ -555,20 +555,20 @@ def side_consoles(ship, use):
     for r, row in enumerate(("SIDE", "CARGO", "LOCK")):
         x = -.072+r*.072
         put(x, -.100, label(row, .012)), put(x, -.045, C.toggle(r != 1, h=.034)), put(x, .015, C.toggle(False, h=.034)), put(x, .062, C.pip("lightgreen" if r else "lightred", .0065))
-    use("doors", (-1.845, Y(34.405), z+.02), (.3, 0, 1))
+    use("doors", (-1.900, Y(34.405), z+.02), (.3, 0, 1))
     put = panel(34.155, .235, "LIFT")                        # hold lift: rocker with arrows
     put(-.035, -.015, P.box(.070, .13, .014, DARK, .003, (0, 0, .006)))
     for sgn in (1, -1):
         put(-.035, -.015+sgn*.031, P.box(.054, .054, .014, YELLOW, .004).turned("x", 8*sgn).at(0, 0, .016),
             Mesh().add([(-.014, -.010*sgn, 0), (.014, -.010*sgn, 0), (0, .013*sgn, 0)], [(0, 1, 2) if sgn > 0 else (1, 0, 2)], BLACK).turned("x", 8*sgn).at(0, 0, .0238))
     put(.068, .010, C.guard(RED)), put(.068, -.032, label("STOP", .012)), put(-.035, -.105, label("HOLD", .012))
-    use("lift", (-1.86, Y(34.12), z+.02), (.3, 0, 1))
+    use("lift", (-1.915, Y(34.12), z+.02), (.3, 0, 1))
     put = panel(33.905, .235, "NOSE", True)                        # docking nose: striped pull handle
     put(0, .020, P.cyl(.030, .010, DARK, 14), P.cyl(.009, .06, STEEL, 8).at(0, 0, .006), P.box(.135, .028, .028, YELLOW, .006, (0, 0, .074)))
     for k in range(3):
         put(-.040+k*.040, .020, P.box(.015, .0295, .0295, BLACK, .006, (0, 0, .074)))
     put(0, -.076, label("PULL TO OPEN", .010))
-    use("nose", (-1.86, Y(33.905), z+.08), (.3, 0, 1))
+    use("nose", (-1.915, Y(33.905), z+.08), (.3, 0, 1))
     # radio handset on the wall by the pilot's window
     def wall(s, zz, out=.004):
         a, b = (np.array((-wall_x(k, zz), Y(k), zz)) for k in (s-.05, s+.05))
@@ -585,16 +585,16 @@ def side_consoles(ship, use):
     use("tower", tuple((t @ np.array((0, 0, .05, 1)))[:3]), (1, 0, 0))
 
     # starboard: spare radio rows, headset, flask and papers
-    t = P_(1.86, 34.55)
+    t = P_(1.915, 34.55)
     m.join(C.subpanel(.25, .20, title="CABIN AIR"), t)
     for k in range(4):
         m.join(C.toggle(k != 2).at(-.08+k*.053, .025, .006), t).join(C.knob(.012).at(-.08+k*.053, -.045, .006), t)
-    t = P_(1.86, 34.28)
+    t = P_(1.915, 34.28)
     m.join(C.subpanel(.25, .20, title="CARGO"), t)
     for k in range(3):
         m.join(C.gauge(.030, 50-60*k, None, 7).at(-.077+k*.077, .012, .006), t).join(C.toggle(k == 1).at(-.077+k*.077, -.06, .006), t)
     m.join(P.cyl(.042, .19, GREEN, 18, bevel=.006).join(P.cyl(.036, .055, STEEL, 18, bevel=.004).at(z=.19)).at(2.02, Y(33.86), z))
-    m.join(C.sheets("radio_log", 3, 12).turned("z", 12).at(1.84, Y(33.98), z))
+    m.join(C.sheets("radio_log", 3, 12).turned("z", 12).at(1.885, Y(33.98), z))
     # headset: band, two cups, microphone, hung on a hook under the sill
     for sg, s in ((1, 34.10),):
         x = wall_x(s, 1.86)-.03
@@ -634,7 +634,7 @@ def seats(ship):
         x = sg*abs(PILOT_X)
         m.join(C.pilot_seat(3 if sg < 0 else 9).at(x, Y(PILOT_S), CAB))
         ship.seat(name, (x, Y(PILOT_S), CAB+.52), (x, EYE[1], EYE[2]), role)
-        ship.solid((x, Y(PILOT_S-.02), CAB+.38), (.56, .56, .76), kind="furniture")
+        ship.solid((x, Y(PILOT_S-.02), CAB+.38), (.52, .56, .76), kind="furniture")
         ship.solid((x, Y(PILOT_S-.32), CAB+.75), (.52, .20, 1.45), kind="furniture")
     x = -1.27
     m.join(C.jump_seat().at(x, Y(BACK), CAB))
