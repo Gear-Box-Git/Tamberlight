@@ -4,6 +4,7 @@ extends Node
 ## time. Add it to the screen; it goes with it.
 
 signal answered(why: String) ## "" when the server agreed, else a sentence
+signal unseen(why: String) ## the server would not show what the screen looked for
 
 const WAIT_S := 8.0
 const LOOK_S := 10.0
@@ -13,6 +14,7 @@ var link: UiGameLink
 var looks: Array = [] ## what to ask for, each as `MakeAsk`
 var news: Callable ## called whenever there is something new to show
 var waiting := false
+var looking := false
 var _waited := 0.0
 var _since := 0.0
 
@@ -31,6 +33,7 @@ static func join(screen: UiScreen, what: Array, news_: Callable) -> MakeDesk:
 
 func look() -> void:
 	_since = 0.0
+	looking = true
 	for a: Variant in looks:
 		link.request({"type": "Make", "value": a})
 
@@ -44,6 +47,8 @@ func ask(what: Variant) -> void:
 
 
 func _on_changed(part: String) -> void:
+	if part == "making":
+		looking = false
 	if part == "making" and waiting:
 		waiting = false
 		answered.emit("")
@@ -55,6 +60,9 @@ func _on_notice(text: String, _tone: String) -> void:
 	if waiting and UiWords.is_refusal(text):
 		waiting = false
 		answered.emit(text)
+	elif looking and UiWords.is_refusal(text):
+		looking = false
+		unseen.emit(text)
 
 
 func _process(dt: float) -> void:

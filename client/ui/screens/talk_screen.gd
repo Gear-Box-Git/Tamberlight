@@ -13,11 +13,14 @@ var lines: Array = []
 var at := 0
 var offer: Variant = null
 var waiting := false
-var why := "" ## the last refusal
+var why := "" ## the last refusal, or that no answer came
+var _heard := false ## the server has said yes to what was asked
+var _chose := "" ## the option last answered with
 var _waited := 0.0
 var _opened := 0
 var _panel: PanelContainer
 var _words: VBoxContainer
+var _name: Label ## who speaks, held above what scrolls
 var _scroll: ScrollContainer
 
 
@@ -34,14 +37,19 @@ func build() -> void:
 	v.add_child(_panel)
 	_words = UiKit.vbox(8)
 	_scroll = UiKit.scroll(_words)
-	_panel.add_child(_scroll)
+	var held := UiKit.vbox(8)
+	_name = UiKit.label("", "Strong")
+	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	held.add_child(_name)
+	held.add_child(_scroll)
+	_panel.add_child(held)
 	_words.minimum_size_changed.connect(_fit)
 	resized.connect(_fit)
 	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Leave"]])
 	# Lines on their way would run over the question.
 	lines.append_array(link.take_lines())
 	state.changed.connect(func(part: String) -> void:
-		if part == "story":
+		if part == "story" or (part == "money" and asked() != null):
 			_redraw())
 	link.answered.connect(_on_answer)
 	_redraw()
@@ -77,13 +85,16 @@ func _redraw() -> void:
 	if _words == null:
 		return
 	UiKit.clear(_words)
+	_name.text = ""
 	if at < lines.size():
 		var l: Dictionary = lines[at]
 		if l.has("ending"):
 			_words.add_child(UiKit.wrapped(l["ending"], "Heading"))
 		else:
-			_words.add_child(UiKit.label(l["who"], "Strong"))
+			_name.text = l["who"]
 		_words.add_child(UiKit.wrapped(l["text"], "Row"))
+	_name.visible = _name.text != ""
+	var placed := false # whether `why` stands by its choice
 	if waiting:
 		_words.add_child(UiKit.label("...", "Quiet"))
 	elif not _last():
@@ -101,21 +112,36 @@ func _redraw() -> void:
 		for o: Dictionary in asked()["options"]:
 			n += 1
 			var cost := "" if o["cost"] == null else ", %s credits" % UiWords.number(float(o["cost"]))
-			_choice("%d  %s%s" % [n, o["text"], cost], _choose.bind(o["id"]))
+			var b := _choice("%d  %s%s" % [n, o["text"], cost], _choose.bind(o["id"]))
+			# A price you cannot meet is said under its own answer, before you try it.
+			var short: bool = o["cost"] != null and state.money != null and float(state.money) < float(o["cost"])
+			b.disabled = short
+			if why != "" and o["id"] == _chose:
+				_say_why(why)
+				placed = true
+			elif short:
+				_say_why(UiWords.refusal("NotEnoughMoney"))
 	else:
+		if at >= lines.size() and why == "" and not waiting:
+			_words.add_child(UiKit.wrapped("There is nothing to talk about just now.", "Quiet"))
 		_choice("Leave", close)
-	if why != "":
-		var l := UiKit.wrapped(why)
-		l.add_theme_color_override("font_color", UiStyle.attention())
-		_words.add_child(l)
+	if why != "" and not placed:
+		_say_why(why)
 	_fit()
 	first_focus.call_deferred()
 
 
-func _choice(text: String, pressed: Callable) -> void:
+func _choice(text: String, pressed: Callable) -> Button:
 	var b := UiKit.button(text, pressed, "RowButton")
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_words.add_child(b)
+	return b
+
+
+func _say_why(words: String) -> void:
+	var l := UiKit.wrapped(words)
+	l.add_theme_color_override("font_color", UiStyle.attention())
+	_words.add_child(l)
 
 
 func choices() -> Array:
@@ -123,8 +149,9 @@ func choices() -> Array:
 
 
 func first_focus() -> void:
-	if is_inside_tree() and not choices().is_empty():
-		choices()[0].grab_focus()
+	var open := choices().filter(func(b: Button) -> bool: return not b.disabled)
+	if is_inside_tree() and not open.is_empty():
+		open[0].grab_focus()
 
 
 func _next() -> void:
@@ -139,6 +166,7 @@ func _follow() -> void:
 
 
 func _choose(id: String) -> void:
+	_chose = id
 	_ask({"type": "Choose", "option": id})
 
 
@@ -146,6 +174,7 @@ func _choose(id: String) -> void:
 func _ask(what: Dictionary) -> void:
 	waiting = true
 	why = ""
+	_heard = false
 	_waited = 0.0
 	at = lines.size()
 	link.request({"type": "Story", "value": what})
@@ -159,6 +188,7 @@ func _on_answer(refusal: String) -> void:
 		at = maxi(0, lines.size() - 1)
 		_redraw()
 	elif waiting:
+		_heard = true
 		_waited = maxf(_waited, WAIT_S - QUIET)
 
 
@@ -167,7 +197,11 @@ func _process(dt: float) -> void:
 		_waited += dt
 		if _waited > WAIT_S:
 			waiting = false
-			if asked() == null:
+			if not _heard: # never answered: closing now would look like a yes
+				why = "No answer yet. You can try again." if asked() != null else "No answer yet."
+				at = maxi(0, lines.size() - 1)
+				_redraw()
+			elif asked() == null:
 				close()
 			else:
 				_redraw()
@@ -182,7 +216,8 @@ func _input(e: InputEvent) -> void:
 	var n: int = (e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode) - KEY_1
 	if n >= 0 and n < choices().size():
 		get_viewport().set_input_as_handled()
-		choices()[n].pressed.emit()
+		if not choices()[n].disabled:
+			choices()[n].pressed.emit()
 
 
 ## As tall as the words, but never over the middle of the view.
@@ -190,4 +225,5 @@ func _fit() -> void:
 	if _scroll == null:
 		return
 	var large := float(UiSettings.shared().get_value("text_scale"))
-	_scroll.custom_minimum_size = Vector2(minf(WIDE * large, size.x - 2.0 * UiStyle.MARGIN - 40.0), minf(_words.get_combined_minimum_size().y, size.y * (0.42 if large < 1.35 else 0.6)))
+	var named := _name.get_combined_minimum_size().y + 8.0 if _name.visible else 0.0
+	_scroll.custom_minimum_size = Vector2(minf(WIDE * large, size.x - 2.0 * UiStyle.MARGIN - 40.0), minf(_words.get_combined_minimum_size().y, size.y * (0.42 if large < 1.35 else 0.6) - named))

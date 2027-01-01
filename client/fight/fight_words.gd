@@ -43,9 +43,9 @@ static func crime(name: String) -> String:
 	return words.left(1) + words.substr(1).to_lower()
 
 
+## Times are written one way everywhere: "33 s", "4:20".
 static func minutes(seconds: float) -> String:
-	var s := int(ceilf(seconds))
-	return "%d:%02d" % [s / 60, s % 60]
+	return UiWords.time_left(seconds)
 
 
 ## "ostrell_medium_chest" becomes "Ostrell medium chest".

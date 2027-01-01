@@ -486,3 +486,59 @@ func test_slate_seen_by_others() -> void:
 	check(s.viewport == null and s.apps == null, "no viewport to pay for")
 	check(s._glass.visible, "but still lit")
 	s.free()
+
+
+func test_at_large_text_the_columns_go_under_each_other() -> void:
+	UiSettings.shared().set_value("text_scale", 2.0)
+	var a := _show(UiWristApps.new()) as UiWristApps
+	a.open_app("Jobs")
+	await frames(3)
+	var title: Label = a._page.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == "First delivery")[0]
+	check(title.size.x > 300.0, "the job's name has room: %s" % title.size.x)
+	# A controller reads on past the last button, instead of leaving for the tabs.
+	var drop := _button(a, "Drop job")
+	drop.grab_focus()
+	await frames(4)
+	var list := a._page.get_child(0) as ScrollContainer
+	var before := list.scroll_vertical
+	var down := InputEventAction.new()
+	down.action = "ui_down"
+	down.pressed = true
+	tree.root.push_input(down)
+	await frames(2)
+	check(list.scroll_vertical > before and _focus() == drop, "down moves the page: %d to %d" % [before, list.scroll_vertical])
+	for name in ["Ship", "Health"]:
+		a.open_app(name)
+		await frames(3)
+		for l: Label in a._page.find_children("*", "Label", true, false):
+			check(not l.is_visible_in_tree() or l.get_global_rect().end.x <= a._page.get_global_rect().end.x + 1, "%s: %s is not cut" % [name, l.text])
+	_done()
+
+
+func test_the_tabs_say_there_are_more_and_show_the_open_one_whole() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	await frames(3)
+	check(not a._less.visible and not a._more.visible, "all fit: no arrows")
+	UiSettings.shared().set_value("text_scale", 2.0)
+	for name in ["Ship", "Jobs", "Health"]:
+		a.open_app(name)
+		await frames(5)
+		var strip := a._strip.get_global_rect()
+		var tab: Rect2 = a._tabs[name].get_global_rect()
+		check(tab.position.x >= strip.position.x - 1 and tab.end.x <= strip.end.x + 1, "%s is whole: %s in %s" % [name, tab, strip])
+		check(a._less.visible and a._more.visible, "arrows at %s" % name)
+		same(a._less.modulate.a, 1.0 if a._strip.scroll_horizontal > 1 else 0.0, "the left arrow at %s" % name)
+		check(name != "Ship" or a._strip.scroll_horizontal > 1, "scrolled to reach the far tab")
+	_done()
+
+
+func test_the_slate_names_its_money_and_where_the_shops_are() -> void:
+	var a := _show(UiWristApps.new()) as UiWristApps
+	state.take({"money": 8450, "deals": {"open": true}})
+	a.open_app("Jobs")
+	await frames(2)
+	check(_says(a, "8,450 credits"), "money has its unit")
+	a.open_app("Money")
+	await frames(2)
+	check(_says(a, "Corrin Ring or Vantry"), "where buying works")
+	_done()

@@ -19,6 +19,7 @@ var _worn: Array = [] ## {id, sides, name}
 var _stored: Array = [] ## {index, id, sides}
 var _for_sale: Array = [] ## {id, name, price}
 var _carried := 0.0
+var _told := false ## the kit has been said, so an empty list means there is none
 var _paints: VBoxContainer
 var _number: LineEdit
 
@@ -64,6 +65,8 @@ func _on_device(_d: String) -> void:
 
 
 func fill_slots() -> void:
+	if _told and _worn.is_empty() and _stored.is_empty() and _for_sale.is_empty():
+		list.add_child(UiKit.wrapped("You have no armour. The wardrobe in your flat sells some."))
 	for s: Array in SLOTS:
 		list.add_child(_slot_row(s[0], s[1]))
 
@@ -75,6 +78,7 @@ func show_kit(worn: Array, stored: Array, for_sale: Array, carried_kg: float, pu
 	_stored = stored.filter(func(s: Dictionary) -> bool: return not GearBook.piece(s["id"], s.get("sides")).is_empty())
 	_for_sale = for_sale
 	_carried = carried_kg
+	_told = true
 	money = purse
 	trying = nothing
 	refresh()

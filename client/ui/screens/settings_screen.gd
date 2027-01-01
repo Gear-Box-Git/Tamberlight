@@ -18,6 +18,7 @@ var _about: Label
 var _preview: VBoxContainer
 var _note: Label
 var _missing: Label
+var _to_missing: Button ## goes to the first action with nothing set
 var _reset: Button
 var _device_buttons := {}
 var _dirty := false
@@ -65,6 +66,9 @@ func build() -> void:
 	_right.add_child(_note)
 	_missing = UiKit.wrapped("")
 	_right.add_child(_missing)
+	_to_missing = UiKit.button("", func() -> void: rows[UiBindings.shared().unbound(device)[0]].grab_focus())
+	_to_missing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_right.add_child(_to_missing)
 	_preview = UiKit.vbox(10)
 	_right.add_child(_preview)
 
@@ -440,9 +444,11 @@ func _say(text: String, tone := "") -> void:
 func _show_missing() -> void:
 	var none := UiBindings.shared().unbound(device) if page == KEYS_PAGE else ([] as Array[String])
 	_missing.visible = not none.is_empty()
+	_to_missing.visible = not none.is_empty()
 	if none.is_empty(): return
 	_missing.text = "Nothing set for: %s." % ", ".join(none.map(UiActions.words))
 	_missing.add_theme_color_override("font_color", UiStyle.attention())
+	_to_missing.text = "Go to %s" % UiActions.words(none[0])
 
 
 ## One line of a page: words on the left, value on the right. Takes focus as a whole, so

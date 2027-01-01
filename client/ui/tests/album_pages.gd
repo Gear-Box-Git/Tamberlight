@@ -53,6 +53,9 @@ func test_hud_everywhere() -> void:
 		for at: Array in _situations():
 			var h: UiHud = (Hud as GDScript).call(at[1], tree.root)
 			await frames(1)
+			# The scenes make controls of their own: put the controller in those hands too.
+			h.controls.device = way[3]
+			h.controls.device_changed.emit(way[3])
 			(at[2] as Callable).call(h)
 			await _shoot("Hud %s %s" % [str(at[0]).left(60), way[0]])
 			h.free()

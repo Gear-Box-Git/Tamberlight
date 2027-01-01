@@ -305,7 +305,7 @@ func _show() -> void:
 	_facts.add_child(UiKit.fact("Shots", str(shots)))
 	_facts.add_child(UiKit.fact("On the paper", "%d of %d" % [hit.size(), at.size()] if at.size() > 0 else "0"))
 	_facts.add_child(UiKit.fact("Points", str(total)))
-	_facts.add_child(UiKit.fact("Widest apart", "%.0f cm" % (RangeGun.group(holes, metres) * 100.0) if at.size() > 1 else "Two shots or more"))
+	_facts.add_child(UiKit.fact("Spread of hits", "%.0f cm" % (RangeGun.group(holes, metres) * 100.0) if at.size() > 1 else "Needs two shots"))
 	_facts.add_child(UiKit.fact("Harm of one hit here", "%.0f" % gun.harm_at(metres)))
 
 

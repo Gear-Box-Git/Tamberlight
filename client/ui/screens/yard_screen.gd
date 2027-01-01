@@ -89,7 +89,7 @@ func _one(s: Dictionary) -> void:
 		if not out.is_empty():
 			_detail.add_child(UiKit.wrapped("Your %s carries more: %s." % [out[0]["name"], UiWords.crates(out[0]["crates"])], "Quiet"))
 		var short: bool = state.money != null and s["price"] > state.money
-		foot_button("Buy for %s" % UiWords.number(s["price"]), func() -> void:
+		foot_button("Buy for %s" % UiWords.credits(s["price"]), func() -> void:
 			ask({"type": "BuyShip", "model": s["model"], "at_most": s["price"]}), short)
 		_foot.add_child(UiKit.wrapped("You need %s more credits." % UiWords.number(s["price"] - state.money) if short else "It waits in store. Bring it to your hangar from Your ships.", "Quiet"))
 		return
@@ -98,7 +98,7 @@ func _one(s: Dictionary) -> void:
 		return
 	foot_button("Bring it to my hangar", func() -> void: ask({"type": "BringShip", "ship": s["ship"]}))
 	if s["back"] != null:
-		foot_button("Press again to sell it for %s" % UiWords.number(s["back"]) if sure else "Sell it back for %s" % UiWords.number(s["back"]), func() -> void:
+		foot_button("Press again to sell it for %s" % UiWords.credits(s["back"]) if sure else "Sell it back for %s" % UiWords.credits(s["back"]), func() -> void:
 			if sure:
 				ask({"type": "SellShip", "ship": s["ship"], "at_least": s["back"]})
 			sure = not sure

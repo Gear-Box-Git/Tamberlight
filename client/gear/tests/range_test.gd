@@ -75,6 +75,7 @@ func _by_controller() -> void:
 func _range() -> void:
 	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_window"], "seed": 3}
 	var s := await _open()
+	_check(s._facts.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Needs two shots"), "the spread says what it needs")
 	_shoot(s, true, 160)
 	_check(s.shots >= 8, "aimed shots were fired: %d" % s.shots)
 	_check(s.holes.size() == s.shots, "one hole for each shot: %d of %d" % [s.holes.size(), s.shots])

@@ -93,6 +93,8 @@ func build() -> void:
 					if b.get_meta("key") == "tab:build":
 						b.grab_focus()
 			elif why != "":
+				if why == UiWords.REFUSALS["NotAllowed"] and base.get("owed", false):
+					why = "The rent is owed. Pay it first."
 				_tell(why if why != UiWords.REFUSALS["NoSpace"] else FULL if _last == "TakeDown" else IN_THE_WAY, "attention"))
 		asked.connect(func(r: Dictionary) -> void:
 			_last = r.type
@@ -280,6 +282,12 @@ func _bare() -> void:
 
 
 func _running() -> void:
+	_running_parts()
+	if not base.get("may_build", false):
+		_tell("Only builders can build here.", "quiet")
+
+
+func _running_parts() -> void:
 	for n: String in base.get("news", []):
 		var l := UiKit.wrapped(n, "Strong")
 		l.add_theme_color_override("font_color", UiStyle.attention())
@@ -324,6 +332,8 @@ func _running() -> void:
 	pay.disabled = days + 7 > BaseBook.all().base.days_ahead
 	pay.set_meta("key", "rent")
 	_foot.add_child(pay)
+	if pay.disabled:
+		_foot.add_child(UiKit.wrapped("Rent can be paid %d days ahead at most." % BaseBook.all().base.days_ahead, "Quiet"))
 	_links()
 
 

@@ -35,6 +35,8 @@ const LATER := 2.0
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
+## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
+const TRADES: Array[String] = ["corrin_hall", "vantry"]
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
 const CORRIN := 5
 
@@ -208,6 +210,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["screen"] = "jobs"
 			elif p["name"].begins_with("term_ships"):
 				t["screen"] = "yard"
+			elif p["name"] == "term_map":
+				t["screen"] = "map"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
@@ -250,6 +254,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				if fight["role"] != "Engineer": # using it again would let go of it
 					panel["action"] = _interact(id, t["name"])
 				out.append(panel)
+			elif t.get("use") == "map":
+				out.append({"at": model.global_transform * t["pos"], "reach": t["reach"], "text": "Look at the map", "screen": "map"})
 		for s: Dictionary in model.data.seats:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"]),
@@ -289,13 +295,15 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at the job board"
 		"terminal" when _trade and p["name"].begins_with("term_ships"):
 			return "Look at ships for sale"
+		"terminal" when p["name"] == "term_map":
+			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
 			return "Fill the ship's tank, up to 200 credits"
 		"terminal" when p["name"] == "term_base":
 			return "See to the base"
 		"terminal" when p["name"] == "term_bench":
 			return "Use the workbench"
-		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
+		"terminal" when _trade and place.get("place") in TRADES and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""
 

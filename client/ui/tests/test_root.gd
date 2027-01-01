@@ -572,3 +572,98 @@ func test_a_controller_chooses_and_goes_back() -> void:
 	await press.call(JOY_BUTTON_B)
 	same(ui.controls._crouch, not crouched, "where the next press does")
 	ui.free()
+
+
+## Presses a thing as the player's own device does, and lets go.
+func _hit(down: InputEvent, up: InputEvent) -> void:
+	for e: InputEvent in [down, up]:
+		Input.parse_input_event(e)
+		await frames(3)
+
+
+func test_the_full_map_from_the_key_to_the_map_and_back() -> void:
+	var k := func(code: Key) -> Array: return [key(code), key(code, false)]
+	var b := func(code: JoyButton) -> Array: return [pad_button(code), pad_button(code, false)]
+	var s := func(code: JoyButton) -> Array: # a stick's hat and its first two buttons count as these
+		var both := [pad_button(code), pad_button(code, false)]
+		for e: InputEvent in both: e.remove_meta("pad")
+		return both
+	# What opens the wrist device, turns its page, goes up, chooses and goes back.
+	var ways := {
+		"keys": [k.call(KEY_TAB), k.call(KEY_E), k.call(KEY_UP), k.call(KEY_ENTER), k.call(KEY_ESCAPE)],
+		"pad": [[], b.call(JOY_BUTTON_RIGHT_SHOULDER), b.call(JOY_BUTTON_DPAD_UP), b.call(JOY_BUTTON_A), b.call(JOY_BUTTON_B)],
+		"stick": [[], [], s.call(JOY_BUTTON_DPAD_UP), s.call(JOY_BUTTON_A), s.call(JOY_BUTTON_B)],
+	}
+	for device: String in ways:
+		for context: String in ["foot", "pilot"]:
+			var way: Array = ways[device]
+			var said := "%s, %s" % [device, context]
+			var ui := _ui()
+			ui.link.game.now = {"connected": true, "context": context, "place": "Corrin Ring", "here": "corrin", "route": "oru"}
+			await frames(3)
+			if way[0].is_empty():
+				ui.open("wrist")
+				await frames(3)
+			else:
+				await _hit(way[0][0], way[0][1])
+			same(ui.screen_name, "wrist", said + ": the wrist device")
+			if way[1].is_empty():
+				# A stick has no button for the next page: along the names, and choose.
+				for code: JoyButton in [JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A]:
+					var turn: Array = s.call(code)
+					await _hit(turn[0], turn[1])
+			else:
+				await _hit(way[1][0], way[1][1])
+			same(ui.screen.apps.app, "Map", said + ": its map")
+			await _hit(way[2][0], way[2][1])
+			same(tree.root.gui_get_focus_owner().get("text"), "Full map", said + ": one press up from the page's name")
+			await _hit(way[3][0], way[3][1])
+			same(ui.screen_name, "map", said + ": the full map")
+			await _hit(way[4][0], way[4][1])
+			same([ui.screen_name, ui.screen.apps.app if ui.screen is UiWristFlat else ""], ["wrist", "Map"], said + ": back to the page it came from")
+			await _hit(way[4][0], way[4][1])
+			same([ui.screen_name, ui.controls.blocked], ["", false], said + ": and to the game")
+			ui.free()
+
+
+func test_the_full_map_from_the_slate_on_the_arm() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var slate := UiWristSlate.make(ui.state, ui.link)
+	tree.root.add_child(slate)
+	ui.use_slate(slate)
+	ui.open("wrist", "Map")
+	await frames(3)
+	for b: Button in slate.apps.find_children("*", "Button", true, false):
+		if b.text == "Full map":
+			b.pressed.emit()
+			break
+	await frames(3)
+	same([ui.screen_name, slate.raised()], ["map", false], "the map, with the arm down")
+	await _tap(ui, KEY_ESCAPE)
+	same([ui.screen_name, ui.controls.blocked], ["", false], "then the game")
+	ui.free()
+	slate.free()
+
+
+func test_looking_at_the_settings_does_not_stop_a_game_that_starts() -> void:
+	var ui := _ui()
+	ui.screen.play_here.emit("Sam")
+	for name in ["settings", "credits"]:
+		ui.open(name)
+		await frames(2)
+		ui.close()
+		same([ui.screen_name, ui._joining, ui.link.game.calls], ["title", true, [["play_solo", "Sam"]]], "back from %s" % name)
+		same(ui.screen.status.text, "Starting your system.", "and it still says what goes on")
+	ui.open("settings")
+	ui.join_failed("The world would not open.")
+	ui.close()
+	same(ui.screen.status.text, "The world would not open.", "a failure meanwhile is told on the way back")
+	ui.open("credits")
+	ui.close()
+	same(ui.screen.status.visible, false, "once")
+	ui.open("servers")
+	ui.screen.join.emit("example.org", "Sam")
+	ui.close()
+	same([ui.link.game.calls[-1], ui._joining], [["leave"], false], "leaving the servers does stop it")
+	ui.free()

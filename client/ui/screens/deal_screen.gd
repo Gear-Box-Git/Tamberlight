@@ -21,6 +21,7 @@ var _rows: VBoxContainer
 var _detail: VBoxContainer
 var _detail_scroll: ScrollContainer
 var _foot: VBoxContainer
+var _foot_scroll: ScrollContainer
 var _waited := 0.0
 var _mouse_press := false
 var _picked := "" ## key of the chosen row
@@ -61,29 +62,32 @@ func build() -> void:
 		middle = UiKit.scroll(stack)
 	middle.size_flags_stretch_ratio = 600.0
 	columns.add_child(middle)
+	# In a plain holder, so that the heights `_fit` sets cannot push the screen out of the window.
+	var holder := Control.new()
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	holder.size_flags_stretch_ratio = 430.0
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	columns.add_child(holder)
 	var right := UiKit.vbox(12)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_stretch_ratio = 430.0
-	columns.add_child(right)
+	holder.add_child(right)
+	right.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_detail = UiKit.vbox(8)
 	_detail_scroll = UiKit.scroll(_detail)
 	_detail_scroll.size_flags_vertical = Control.SIZE_FILL
 	_foot = UiKit.vbox(6)
-	if _large():
-		# There is no room to keep the buttons in sight, so they scroll with the words.
-		_detail_scroll.queue_free()
-		_detail_scroll.remove_child(_detail)
-		_detail_scroll = null
-		var all := UiKit.vbox(12)
-		all.add_child(_detail)
-		all.add_child(_foot)
-		right.add_child(UiKit.scroll(all))
-	else:
-		right.add_child(_detail_scroll)
-		right.add_child(_foot)
-		right.resized.connect(_fit)
-		_detail.minimum_size_changed.connect(_fit)
-		_foot.minimum_size_changed.connect(_fit)
+	# The buttons have their own place under the words, and scroll only when large text leaves too little room.
+	_foot_scroll = UiKit.scroll(_foot)
+	_foot_scroll.size_flags_vertical = Control.SIZE_FILL
+	var words := UiKit.vbox(12) # the words, and the buttons too where they have to scroll together
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_scroll.remove_child(_detail)
+	words.add_child(_detail)
+	_detail_scroll.add_child(words)
+	right.add_child(_detail_scroll)
+	right.add_child(_foot_scroll)
+	holder.resized.connect(_fit)
+	_detail.minimum_size_changed.connect(_fit)
+	_foot.minimum_size_changed.connect(_fit)
 
 	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	if not state.changed.is_connected(_on_changed):
@@ -138,6 +142,7 @@ func _fill_right() -> void:
 		l.add_theme_color_override("font_color", UiStyle.attention())
 		_foot.add_child(l)
 		_foot.move_child(l, 0)
+	_place_foot()
 	# Said outright, because Godot does not look for buttons that are scrolled out of sight.
 	var first := _first_in_foot()
 	for r in _rows.get_children():
@@ -277,12 +282,32 @@ func _redraw() -> void:
 	_restore_focus(held)
 
 
-## The buttons sit right under the words, but never leave the screen.
+## At large text a page with buttons among its words scrolls as one, or a controller could not get back up to
+## those that are out of sight.
+func _place_foot() -> void:
+	var together := _large() and not _detail.find_children("*", "Button", true, false).is_empty()
+	var home: Node = _detail.get_parent() if together else _foot_scroll
+	if _foot.get_parent() != home:
+		_foot.reparent(home, false)
+	_foot_scroll.visible = not together
+	_detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL if together else Control.SIZE_FILL
+
+
+## The buttons sit right under the words, but never leave the screen. When both cannot fit, the words keep
+## about a third and each part scrolls.
 func _fit() -> void:
-	if _detail_scroll == null:
+	var right := _detail_scroll.get_parent() as Control
+	var holder := right.get_parent() as Control
+	holder.custom_minimum_size.x = right.get_combined_minimum_size().x
+	if not _foot_scroll.visible:
+		_detail_scroll.custom_minimum_size.y = 0.0
 		return
-	var room := (_detail_scroll.get_parent() as Control).size.y - _foot.get_combined_minimum_size().y - 12.0
-	_detail_scroll.custom_minimum_size.y = maxf(60.0, minf(_detail.get_combined_minimum_size().y, room))
+	var room := holder.size.y - 12.0
+	var words := _detail.get_combined_minimum_size().y
+	var keep := maxf(60.0, minf(words, room * 0.35))
+	var buttons := maxf(0.0, minf(_foot.get_combined_minimum_size().y, room - keep))
+	_foot_scroll.custom_minimum_size.y = buttons
+	_detail_scroll.custom_minimum_size.y = maxf(60.0, minf(words, room - buttons))
 
 
 ## Back from the buttons returns to the list first.
