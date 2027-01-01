@@ -218,3 +218,37 @@ fn three_crates_dug_and_sold_earn_the_job_its_pay() {
     let gain = g.jobs().ledger().credits(ANN) - before;
     assert!(gain > pay && gain < pay + 1_000, "{gain}");
 }
+
+/// Mining jobs held together used to be paid for the same seams, at nearly 2,000 credits a minute.
+#[test]
+fn a_seam_counts_for_one_job_only() {
+    let disk = MemoryStorage::new();
+    let content = open(&MemoryStorage::new()).jobs().content().clone();
+    let mut j = tl_jobs::Jobs::open(tl_ledger::Ledger::open(disk.clone()).unwrap(), content).unwrap();
+    j.offer_trials(true);
+    j.new_player(ANN).unwrap();
+    let mut n = 0;
+    let mut ctx = || {
+        n += 1;
+        tl_jobs::Ctx::new(tl_core::TxId(n), 1_000)
+    };
+    // The others are offered once this one is done.
+    let first = j.offers(ANN).into_iter().find(|o| o.def == "mining_first_glow").unwrap().id;
+    j.accept(ctx(), ANN, first, 1, &[]).unwrap();
+    for (verb, n) in [(tl_jobs::Verb::Sample, 1), (tl_jobs::Verb::Crack, 3), (tl_jobs::Verb::Sell, 450)] {
+        j.did(ctx(), ANN, Some(first), verb, "lampstone", n).unwrap();
+    }
+    for def in ["mining_clean_breaks", "mining_rock_to_glass"] {
+        let offer = j.offers(ANN).into_iter().find(|o| o.def == def).unwrap().id;
+        j.accept(ctx(), ANN, offer, 1, &[]).unwrap();
+        // All the tests the first one asks for. Both now wait for cracks.
+        j.did(ctx(), ANN, Some(offer), tl_jobs::Verb::Sample, "lampstone", 6).unwrap();
+    }
+    drop(j);
+    let mut g = open(&disk);
+    join(&mut g, ANN, stand());
+    assert_eq!(g.jobs().jobs_of(ANN).count(), 2);
+    seam(&mut g, 2.0);
+    crack(&mut g);
+    assert_eq!(g.jobs().jobs_of(ANN).map(|j| j.count()).sum::<u32>(), 1);
+}

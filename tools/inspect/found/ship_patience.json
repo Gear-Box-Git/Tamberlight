@@ -100,5 +100,10 @@
 {"check": "moves", "what": "panels goes through it", "part": "out:hull/darkmetal", "at": [33.17, 3.69, -79.92], "mover": "out:panel_mid_right", "deep": 1.39, "open": [0.08, 0.17, 1.0], "size": [90.0, 32.0, 300.0]},
 {"check": "moves", "what": "panels goes through it", "part": "out:plate_right_bow/armour", "at": [38.97, 1.62, -61.9], "mover": "out:panel_mid_right", "deep": 3.62, "open": [0.08, 0.08, 0.08], "size": [5.27, 4.56, 7.15]},
 {"check": "moves", "what": "panels goes through it", "part": "out:windows_hull/palette", "at": [-34.9, 6.16, -60.39], "mover": "out:panel_mid_left", "deep": 3.52, "open": [0.17, 0.17, 0.17], "size": [0.25, 0.22, 1.25]},
-{"check": "moves", "what": "door_port_passage goes through it", "part": "rooms/palette", "at": [-33.11, -16.5, 5.98], "mover": "door_port_passage", "deep": 0.2, "open": [0.58, 0.83, 1.0], "size": [0.12, 1.5, 0.12]}
+{"check": "moves", "what": "door_port_passage goes through it", "part": "rooms/palette", "at": [-33.11, -16.5, 5.98], "mover": "door_port_passage", "deep": 0.2, "open": [0.58, 0.83, 1.0], "size": [0.12, 1.5, 0.12]},
+{"check": "trips", "what": "lip across the floor", "part": "rooms/bare", "at": [3.94, -5.94, 68.31], "high": 0.06, "run": 0.3, "times": 7},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "out:hull/armourbelly", "other": "rooms/deckdark", "at": [-33.27, -16.5, -10.73], "area": 7.714},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/armourdark", "other": "rooms/palette", "at": [41.9, -12.16, 55.88], "area": 2.467},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/palette", "other": "rooms/panelgrey", "at": [4.9, -4.07, 66.12], "area": 0.294},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/lining", "other": "rooms/palette", "at": [5.1, -5.03, 56.12], "area": 0.284}
 ]

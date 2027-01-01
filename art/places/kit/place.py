@@ -15,7 +15,7 @@ from .mesh import I3, Mesh, half_size, ry
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client/assets/places"))
 POINT_KINDS = {"door", "lift", "seat", "ladder", "terminal", "bay", "bed", "seam"}
-VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear"}
+VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear", "car"}
 
 
 def quat(r):
@@ -66,6 +66,7 @@ class Place:
         self.colliders, self.points, self.spawns, self.volumes = [], [], [], []
         self.lights, self.probes, self.views, self.residents = [], [], [], []
         self.hung = []  # the tops of cords, rods and pipes in a place dug into rock, which a test finds to end in it
+        self.round = 0.0  # on a turning wheel: how far under its axle the floor is. The axle runs along X
 
     # ---- looks -----------------------------------------------------------
     def _find(self, piece):
@@ -186,6 +187,8 @@ class Place:
             doc["hung"] = [_r(a) for a in self.hung]
         if self.residents:
             doc["residents"] = self.residents
+        if self.round:
+            doc["round"] = self.round
         with open(f"{out}/{self.name}.json", "w") as f:
             json.dump(doc, f, separators=(",", ":"))
         self._ron(f"{out}/{self.name}.ron")

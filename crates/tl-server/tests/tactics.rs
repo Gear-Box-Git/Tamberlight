@@ -50,30 +50,27 @@ fn at_the_gorge() -> G {
 
 #[test]
 fn robbers_hide_shout_and_take_their_time_to_hit() {
-    // How well each of them aims at one moment differs from one robber to the next, so one meeting
-    // says little: the middle of eight counts.
-    let met: Vec<_> = (0..8).map(meets_robbers).collect();
-    let (hidden, seen) = met.iter().fold((0, 0), |a, m| (a.0 + m.1, a.1 + m.2));
+    // One fight alone goes by luck: in a short one they have hardly reached their cover. So several are judged together.
+    let fights: Vec<_> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..8).map(|n| s.spawn(move || walk_into_the_camp(n * 7))).collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let (hidden, seen) = fights.iter().fold((0, 0), |a, f| (a.0 + f.0, a.1 + f.1));
     assert!(hidden * 4 > seen, "they keep behind things: {hidden} of {seen}");
-    let mut before: Vec<_> = met.iter().map(|m| m.0).collect();
-    before.sort_unstable();
-    assert!(before[4] > 5, "not by the first shots: {before:?}");
+    // How a robber's aim sways goes by their entity id, so now and then one is lucky at once. Mostly they are not.
+    let mut before: Vec<usize> = fights.iter().map(|f| f.2).collect();
+    before.sort();
+    assert!(before[before.len() / 2] > 10, "the first shots mostly miss: {before:?}");
 }
 
-/// Ann walks into the gorge and stands there, after so many other sets of robbers have come and gone.
-/// Returns how many shots went by before one hit her, and how often a robber was hidden from her, of how often one was there.
-fn meets_robbers(others: u32) -> (usize, u32, u32) {
+/// How often the robbers were hidden, of how often they were looked for, and the shots before the first hit, after
+/// waiting so many more ticks.
+fn walk_into_the_camp(wait: u32) -> (u32, u32, usize) {
     let mut g = at_the_gorge();
-    for _ in 0..others {
-        test(&mut g, TestAsk::Arm { guns: vec!["ostrell_p9".into(), "ostrell_sp2".into()] });
-        for _ in 0..40 {
-            g.step(|_, _| Control::None);
-        }
-    }
     let (mut shouts, mut shots, mut stung, mut first_hit) = (HashMap::<Shout, u32>::new(), 0, 0, None);
     let (mut hidden, mut seen, mut crouched) = (0, 0, 0);
     // Whoever is still looking at a black screen is left alone.
-    for _ in 0..30 * 20 {
+    for _ in 0..30 * 20 + wait {
         g.step(|_, _| Control::Foot(FootInput::default()));
     }
     assert!(!heard(&mut g).iter().any(|e| matches!(e, FightEvent::Shots { .. } | FightEvent::Stung { .. })), "nobody shoots before she moves");
@@ -124,7 +121,8 @@ fn meets_robbers(others: u32) -> (usize, u32, u32) {
         println!("{id:?} went {:.1} m", at.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>());
     }
     assert!(shouts.contains_key(&Shout::Found));
-    (first_hit.expect("whoever stands in the open is hit in the end").1, hidden, seen)
+    let (_, before) = first_hit.expect("whoever stands in the open is hit in the end");
+    (hidden, seen, before)
 }
 
 #[test]

@@ -29,6 +29,8 @@ const DIVE_MOST: f64 = 800.0;
 const JAMMED_PUSH: f64 = 3_000.0;
 /// Share of a tank below which a winged ship stops coming down on its engines, and glides.
 const LAST_DROPS: f64 = 0.03;
+/// Share of a tank below which a ship wastes no time over the last few hundred metres.
+const THRIFTY: f64 = 0.3;
 /// Nearer than this, metres, and slower than this, m/s, there is no more long glide ahead.
 const CLOSE: f64 = 8_000.0;
 const CLOSE_SPEED: f64 = 300.0;
@@ -101,6 +103,14 @@ pub fn clearance(pad: &LandingTarget, height: impl Fn(DVec3) -> f64) -> f64 {
     tallest + 80.0
 }
 
+/// How far round a place it must be smooth, metres.
+const WINDOW: f64 = 1000.0;
+/// Half a ship's length, over which bumps count, metres.
+const BUMP: f64 = 13.0;
+/// Land no steeper than this, rise over run, is worth a close look, at this many places at most.
+const GENTLE: f64 = 0.05;
+const CLOSE_LOOKS: usize = 400;
+
 /// The smoothest place to put down without engines, within `reach` metres of a position on a moon.
 /// `height` gives the height of the ground, from any fixed level, at a position. Returns the middle of
 /// the smoothest stretch about 2 km across; put it in `state.landing` and `land` glides to it.
@@ -110,15 +120,14 @@ pub fn smoothest(near: DVec3, reach: f64, height: impl Fn(DVec3) -> f64) -> Land
     let right = ahead.cross(up);
     let place = |a: f64, r: f64| (near + (ahead * a + right * r)).normalize() * near.length();
     // Height of the whole area once, then the steepest step inside each round window of it.
-    const WINDOW: i32 = 20;
     let half = (reach / 50.0).ceil().clamp(1.0, 200.0) as i32;
     let grid = (reach / half as f64).max(10.0);
-    let side = (2 * (half + WINDOW) + 1) as usize;
-    let spot = |i: usize| (i as i32 - half - WINDOW) as f64 * grid;
+    let window = (WINDOW / grid).ceil() as i32;
+    let side = (2 * (half + window) + 1) as usize;
+    let spot = |i: usize| (i as i32 - half - window) as f64 * grid;
     let land: Vec<f64> = (0..side * side).map(|k| height(place(spot(k / side), spot(k % side)))).collect();
     let step = |k: usize| (land[k] - land[k - 1]).abs().max((land[k] - land[k - side]).abs());
-    let mut best = (f64::INFINITY, f64::INFINITY);
-    let mut at = (0.0, 0.0);
+    let mut tried = Vec::new();
     // Try places a few steps apart; neighbours are nearly the same.
     for i in (-half..=half).step_by(4) {
         for j in (-half..=half).step_by(4) {
@@ -127,21 +136,32 @@ pub fn smoothest(near: DVec3, reach: f64, height: impl Fn(DVec3) -> f64) -> Land
                 continue;
             }
             let mut worst: f64 = 0.0;
-            for di in -WINDOW + 1..=WINDOW {
-                for dj in -WINDOW + 1..=WINDOW {
-                    if di * di + dj * dj <= WINDOW * WINDOW {
-                        let row = (i + di + half + WINDOW) as usize;
-                        worst = worst.max(step(row * side + (j + dj + half + WINDOW) as usize));
+            for di in -window + 1..=window {
+                for dj in -window + 1..=window {
+                    if di * di + dj * dj <= window * window {
+                        let row = (i + di + half + window) as usize;
+                        worst = worst.max(step(row * side + (j + dj + half + window) as usize));
                     }
                 }
             }
-            // Among equals, the nearest.
-            if (worst, a.hypot(r)) < best {
-                best = (worst, a.hypot(r));
-                at = (a, r);
-            }
+            tried.push((worst / grid, a, r));
         }
     }
+    // That says nothing of bumps between the spots, which break legs. So look closely at the gentlest:
+    // how far the land is off a straight line between two places a ship's length apart.
+    let bumpy = |a: f64, r: f64| {
+        let ways = [(1.0, 0.0), (0.0, 1.0), (0.7, 0.7), (0.7, -0.7)];
+        let along = ways.iter().flat_map(|w| (-12..=12).map(move |k| (w, k as f64 * 57.0)));
+        along.map(|((x, z), k)| {
+            let on = |o: f64| height(place(a + x * (k + o), r + z * (k + o)));
+            ((on(-BUMP) + on(BUMP)) / 2.0 - on(0.0)).abs()
+        }).fold(0.0, f64::max)
+    };
+    tried.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.hypot(a.2).total_cmp(&b.1.hypot(b.2))));
+    let gentle = tried.iter().filter(|t| t.0 <= tried[0].0.max(GENTLE)).take(CLOSE_LOOKS);
+    let marks = gentle.map(|&(steep, a, r)| (bumpy(a, r) + steep * 2.0, a, r));
+    // Among equals, the nearest.
+    let at = marks.min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.hypot(a.2).total_cmp(&b.1.hypot(b.2)))).map_or((0.0, 0.0), |m| (m.1, m.2));
     let flat = place(at.0, at.1);
     let up = flat.normalize();
     let level = near.length() - height(near);
@@ -280,7 +300,12 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
         return Some(out);
     }
     // About to run dry on the way: get onto the wings while there is still height to do it.
-    let far = b.range > HOVER_RANGE || b.height > 1_500.0 || share > 1.2;
+    // Not when it dives straight at the pad with enough left to stop there and set down.
+    let up = thrust(state, spec).y;
+    let burns = spec.lift.as_ref().map_or(0.0, |l| lift / l.engine.exhaust) + up / spec.thrusters.exhaust;
+    let stop = mass * (-vel.dot(b.up) * 1.1 + env.gravity.length() * 6.0) * burns / (lift + up);
+    let over = b.range < b.height * 0.3 && state.fuel > stop;
+    let far = b.range > HOVER_RANGE || b.height > 1_500.0 || share > 1.2 && !over;
     // Where the air is too thin to land on, the engines have to do it to the end.
     let glides = spec.wing.as_ref().is_some_and(|w| slowest(env, w, mass) < GLIDES);
     if glides && !jammed && far && state.fuel < spec.fuel_capacity * LAST_DROPS {
@@ -492,6 +517,11 @@ fn dive(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: &
     out.throttle *= 1.0 - there;
 }
 
+/// Whether hovering costs more than there is to spare.
+fn short_of_fuel(state: &ShipState, spec: &ShipSpec) -> bool {
+    state.fuel < spec.fuel_capacity * THRIFTY
+}
+
 /// Fastest a ship with a stuck flap should go through this air, m/s.
 fn jammed_speed(env: &Env) -> f64 {
     (2.0 * JAMMED_PUSH / env.air_density.max(1e-9)).sqrt().min(DROP_MOST)
@@ -551,7 +581,7 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let climb = if gap > 0.0 {
         (gap * 0.4).min(12.0)
     } else {
-        -(-gap * 0.2).min(drop_speed(state, env, spec, -gap))
+        -(-gap * if short_of_fuel(state, spec) { 0.4 } else { 0.2 }).min(drop_speed(state, env, spec, -gap))
     } - if last { 0.9 } else { 0.0 };
     let climb = climb.max(over_land(state, env, b).min(60.0));
 

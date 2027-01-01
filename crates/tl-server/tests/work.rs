@@ -615,6 +615,7 @@ fn a_crate_swapped_from_hand_to_hand_changes_carrier() {
     g.stand(ANN, beside(&c.pose));
     g.stand(BOB, beside(&c.pose));
     g.take("up", ANN, id).unwrap();
+    g.jobs.vouch(ANN).unwrap();
     let mut t = tl_jobs::SwapTable::new(ANN, BOB);
     t.offer(ANN, 0, vec![item]).unwrap();
     for who in [ANN, BOB] {

@@ -56,6 +56,7 @@ fn open_with(disk: &MemoryStorage, on: &[Preview]) -> (G, EntityId) {
     let mut at = None;
     for (who, name) in [(ANN, "Ann"), (BOB, "Bob")] {
         g.join(who, name).unwrap();
+        g.vouch(who);
         g.move_person(who, scene()[0].out(scene()[0].place.point("term_guns").unwrap().at, DQuat::IDENTITY));
     }
     for _ in 0..4 {
@@ -478,6 +479,12 @@ fn whoever_is_at_the_range_when_the_server_stops_can_still_walk_out() {
     g.step(|_, _| Control::None);
     fight(&mut g, ANN, FightAction::LeaveRange).unwrap();
     let town = scene().iter().find(|b| b.name == "vantry").unwrap();
-    let to = town.out(town.place.spawn("arrive_1").unwrap().at, DQuat::IDENTITY);
-    assert!(stood(&mut g, ANN).pos.distance(to.pos) < 0.1);
+    let door = town.out(town.place.point("way_range").unwrap().at, DQuat::IDENTITY);
+    assert!(stood(&mut g, ANN).pos.distance(door.pos) < 0.1, "outside the gunsmith's door to the range");
+
+    // And from there back in, by that same door.
+    let target = g.building_named("vantry").unwrap();
+    fight(&mut g, ANN, FightAction::Range { target, point: "way_range".into(), gun: None }).unwrap();
+    let lane = b.out(b.place.spawn("lane_1").unwrap().at, DQuat::IDENTITY);
+    assert!(stood(&mut g, ANN).pos.distance(lane.pos) < 0.1);
 }

@@ -244,7 +244,9 @@ def tub(m, at, gem="pane_amber"):
     for a, c in (((-0.77, -0.45), (0.77, -0.45)), ((0.77, -0.45), (0.77, 0.45)), ((0.77, 0.45), (-0.77, 0.45)), ((-0.77, 0.45), (-0.77, -0.45))):
         b.beam("steel_dark", (a[0], 1.02, a[1]), (c[0], 1.02, c[1]), 0.05)
     for s in (-1, 1):
-        b.box("steel_dark", (1.3, 0.09, 0.06), (0, 0.25, s * 0.22), bevel=0.006)
+        b.box("steel_dark", (1.3, 0.1, 0.06), (0, 0.265, s * 0.22), bevel=0.006)
+        b.box("steel_dark", (0.06, 0.08, 0.5), (s * 0.62, 0.265, 0), bevel=0.006)  # cross piece with the coupling ring
+        b.beam("steel_dark", (s * 0.62, 0.25, 0), (s * 0.69, 0.25, 0), 0.03)
         VG.torus(b, "steel", 0.05, 0.013, (s * 0.72, 0.25, 0), rx(90), 14, 6)
         for x in (-0.38, 0.38):
             b.lathe("steel", [(0, -0.03), (0.17, -0.03), (0.17, -0.012), (0.14, -0.008), (0.135, 0.035), (0.11, 0.04), (0.1, 0.018), (0.04, 0.02), (0.035, 0.05), (0, 0.052)],
@@ -340,7 +342,7 @@ def add(p):
         f.merge(VG.grain(Mesh().beam("timber_dark", (X0 + 0.2, 0, z), (X0 + 0.2, 3.5, z), 0.2)))
         p.collide((0.2, 3.5, 0.2), (X0 + 0.2, 1.75, z))
     f.box("timber_dark", (0.12, 0.75, w + 0.9), (X0 + 0.2, 3.35, zc), bevel=0.01)
-    f.text("paint_white", "LAMPSTONE CUTTING", 0.3, (X0 + 0.13, 3.2, zc), ry(-90))
+    f.text("paint_white", "LAMPSTONE CUTTING", 0.3, (X0 + 0.14, 3.2, zc), ry(-90))
     p.own_mesh("cutting_yard", f)
     k = max(1, round((X0 - WALK[1]) / 3.87))
     for i in range(k):

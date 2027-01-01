@@ -14,6 +14,7 @@ var _rising := false
 var _arriving := 0.0
 var _snuffed := 0.0
 var _hushing := false
+var _pulse := 0.0
 
 
 func forget() -> void:
@@ -24,7 +25,7 @@ func on_event(e: Dictionary) -> void:
 	match str(e.get("type", "")):
 		"Wick" when int(e["ship"]) == director.aboard:
 			_rising = false
-			if str(e["news"]) == "Crossed":
+			if str(e["news"]) in ["Crossed", "Short"]:
 				_arriving = HOLD
 			else:
 				_snuff()
@@ -32,7 +33,7 @@ func on_event(e: Dictionary) -> void:
 			_play("wick/ember", -4.0)
 
 
-func hear(dt: float, _me: Dictionary) -> void:
+func hear(dt: float, me: Dictionary) -> void:
 	var ship := director.ships.get(director.aboard) as ShipSound
 	var seen: Variant = ship._state.get("ship") if ship else null
 	var now := float(seen.get("dimmed", 0.0)) if seen is Dictionary else 0.0
@@ -61,9 +62,23 @@ func hear(dt: float, _me: Dictionary) -> void:
 	# The hum of the warming rod gives way to the glass as the last systems go.
 	_layer("wick/warm", smoothstep(0.0, 0.1, left) * (1.0 - smoothstep(0.6, 0.95, left)) * 0.5, dt)
 	_layer("wick/glass", smoothstep(0.35, 1.0, left) * 0.7, dt)
+	_strain(me.get("wick"), dt)
 	# Nothing else is left to hear but yourself. A helmet's own breath is the director's.
 	_layer("foot/breath_calm", smoothstep(0.7, 1.0, left) * 0.3, dt)
 	_hush(left, dt)
+
+
+## A flame outside its ring knocks on the glass: the further gone the grip, the quicker. A flame that the
+## computer keeps never does.
+func _strain(wick: Variant, dt: float) -> void:
+	var flame: Variant = wick.get("flame") if wick is Dictionary else null
+	if not flame is Dictionary or not flame.get("in_hand", false) or flame.get("inside", true):
+		_pulse = 0.0
+		return
+	_pulse -= dt
+	if _pulse <= 0.0:
+		_pulse = lerpf(0.28, 0.7, float(flame.get("grip", 1.0)))
+		_play("wick/strain", -8.0 if wick.get("damped") is Dictionary else -14.0)
 
 
 ## The theme of the port you left must not play over the quiet. Once it fades it is over.

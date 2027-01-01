@@ -69,6 +69,14 @@ pub struct Harm {
     pub ties: Ties,
 }
 
+/// What the law knows of one person who has nothing to answer for.
+#[derive(Serialize, Deserialize)]
+pub struct Papers {
+    book: tl_law::book::Papers,
+    badge: Option<tl_law::marshal::Badge>,
+    paid: BTreeMap<String, Time>,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Law {
     pub book: LawBook,
@@ -138,6 +146,32 @@ impl Law {
         match self.book.report(&report, now) {
             Ok(Reported::Recorded { id, .. }) => Some((id, crime)),
             _ => None,
+        }
+    }
+
+    /// Whether the police of this world still have something to settle with them.
+    pub fn holds(&self, who: AccountId, now: Time) -> bool {
+        self.book.has_record(who) || self.prison.left(who, now).is_some()
+    }
+
+    /// What goes along when someone moves to another server.
+    pub fn papers(&self, who: AccountId) -> Papers {
+        Papers { book: self.book.papers(who), badge: self.office.badge_of(who).cloned(), paid: self.paid.get(&who).cloned().unwrap_or_default() }
+    }
+    pub fn moved_away(&mut self, who: AccountId) {
+        self.book.moved_away(who);
+        self.office.moved_away(who);
+        self.paid.remove(&who);
+        self.acts.remove(&who);
+        self.unsaved = true;
+    }
+    pub fn moved_in(&mut self, who: AccountId, p: Papers) {
+        self.book.moved_in(who, p.book);
+        p.badge.into_iter().for_each(|b| self.office.moved_in(who, b));
+        let paid = self.paid.entry(who).or_default();
+        for (outlaw, t) in p.paid {
+            let had = paid.entry(outlaw).or_insert(t);
+            *had = t.max(*had);
         }
     }
 

@@ -62,6 +62,7 @@ fn vantry() -> Pose {
 }
 fn join(g: &mut G, who: AccountId, name: &str, at: Pose) -> EntityId {
     let id = g.join(who, name).unwrap();
+    g.vouch(who);
     g.move_person(who, at);
     // A tick, so that ships settle on their pads.
     g.step(|_, _| Control::None);
@@ -143,6 +144,27 @@ fn goods_bought_on_the_ring_stand_by_the_lift_and_sell_again() {
     assert!(far.seen.iter().any(|s| s.place == "corrin_ring" && s.good == "tea_and_coffee" && s.age == 0));
     g.move_person(ANN, Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 0.0, -9_000.0), rot: DQuat::IDENTITY });
     assert_eq!(ask(&mut g, ANN, "far", DealAsk::Shop), Err(Refusal::TooFar));
+}
+
+#[test]
+fn the_shops_of_the_arrivals_hall_are_corrins_however_the_wheel_stands() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, "Ann", hangar(1));
+    let world = tl_world::World::with_sites();
+    for point in ["term_port_1", "term_jobs_1"] {
+        let spot = tl_sim::spots::find_spot(&world, &format!("corrin_hall/{point}")).unwrap();
+        g.move_person(ANN, spot.foot.unwrap());
+        for _ in 0..4 {
+            assert_eq!(shop(&mut g, ANN).place, "corrin_ring", "at {point}");
+            (0..7 * 30).for_each(|_| g.step(|_, _| tl_core::msg::Control::None));
+        }
+    }
+    // What she buys there comes out by the freight lift of a hangar, not among the seats.
+    ask(&mut g, ANN, "tea", buy("tea_and_coffee", 1, false)).unwrap();
+    let crates: Vec<_> = g.crates().crates().map(|(_, c)| c.pose).collect();
+    assert_eq!(crates.len(), 1);
+    assert_eq!(crates[0].frame, FrameId::Body(body::CORRIN), "{crates:?}");
+    check(&mut g);
 }
 
 #[test]
@@ -951,4 +973,41 @@ fn a_gunner_is_paid_for_minutes_at_a_turret_in_flight() {
     // He gives up early: one minute of three is paid.
     g.request(BOB, tx("quit"), Action::AbandonJob { job: id }).unwrap();
     assert_eq!((money(&g, ANN), money(&g, BOB)), (ann - 100, bob + 100));
+}
+
+/// A new name a minute would otherwise bring somebody the credits everyone starts with.
+#[test]
+fn a_throwaway_account_cannot_send_its_first_credits_to_a_friend() {
+    let mut g = open(&MemoryStorage::new());
+    let ann = join(&mut g, ANN, "Ann", hangar(0));
+    g.join(BOB, "Bob").unwrap();
+    g.move_person(BOB, hangar(0));
+    g.step(|_, _| Control::None);
+    let start = money(&g, ANN);
+    assert_eq!(ask(&mut g, BOB, "pay", DealAsk::Pay { to: ann, amount: 1_000 }), Err(Refusal::NotAllowed));
+    assert_eq!(money(&g, ANN), start);
+    g.vouch(BOB);
+    ask(&mut g, BOB, "pay later", DealAsk::Pay { to: ann, amount: 1_000 }).unwrap();
+}
+
+/// New accounts are held to what goods are usually worth, and so are bonds. A crate that shops sell for
+/// far less than that would be a way round it.
+#[test]
+fn a_crate_is_worth_about_what_shops_ask_for_it() {
+    let g = open(&MemoryStorage::new());
+    let goods = &g.jobs().content().goods;
+    let places = MarketSpec::standard().places;
+    let mut seen = 0;
+    for (key, good) in goods {
+        let name = good.of.as_deref().unwrap_or(key);
+        let asks: Vec<f64> = places.iter().flat_map(|p| &p.shelves).filter(|s| s.good == name).map(|s| s.price as f64 * good.crate_mass_kg / 1_000.0).collect();
+        if asks.is_empty() {
+            continue;
+        }
+        let (least, most) = asks.iter().fold((f64::MAX, 0.0f64), |(a, b), x| (a.min(*x), b.max(*x)));
+        let value = good.value as f64;
+        assert!(value <= 2.0 * most.max(1.0) && value >= least / 2.0, "{key} is worth {value}, and shops ask {least} to {most}");
+        seen += 1;
+    }
+    assert!(seen > 20, "{seen}");
 }

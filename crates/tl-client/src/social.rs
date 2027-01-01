@@ -13,6 +13,9 @@ const HERE: f64 = 12.0;
 /// A marker sits this far above someone's middle, metres.
 const HEAD: f64 = 1.2;
 
+/// The screens know by these words that somebody has to be fetched: `UiWords.ELSEWHERE`.
+const ELSEWHERE: &str = "In another copy of the world";
+
 #[derive(Default)]
 pub struct Friends {
     circle: Option<Circle>,
@@ -31,7 +34,7 @@ impl Friends {
             }
             SocialNews::Crew(all) => self.crew.clone_from(all),
             SocialNews::Company(card) => self.company = card.as_deref().cloned(),
-            SocialNews::CompanyChanged | SocialNews::Asked { .. } | SocialNews::Lesson(_) | SocialNews::Wears { .. } => {}
+            SocialNews::CompanyChanged | SocialNews::Asked { .. } | SocialNews::CrewSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Wears { .. } => {}
         }
     }
 
@@ -60,9 +63,10 @@ impl Friends {
                 // What is in sight moves smoothly; the rest is told once a second.
                 let near = m.body.and_then(|b| view.pose(b));
                 let at = near.or(seen.and_then(|w| w.at));
-                let doing = if is_me { "" } else { doing(seen.map_or(Doing::Offline, |w| w.doing)) };
+                let told = seen.map_or(Doing::Offline, |w| w.doing);
+                let doing = if is_me { "" } else { doing(told) };
                 let place = at.filter(|_| m.body.is_some()).map_or(String::new(), |at| where_is(view, at).0);
-                crew.push(json!({ "name": m.name, "where": place, "doing": doing, "online": m.body.is_some(), "leader": p.leader == m.who, "you": is_me }));
+                crew.push(json!({ "name": m.name, "where": place, "doing": doing, "online": m.body.is_some() || told == Doing::Elsewhere, "leader": p.leader == m.who, "you": is_me }));
                 if let Some(at) = at.filter(|_| !is_me && m.body.is_some()) {
                     let head = Pose { pos: at.pos + at.up() * HEAD, ..at };
                     marks.extend(marker(view, me, head, &m.name, "", HERE));
@@ -88,6 +92,7 @@ fn doing(d: Doing) -> &'static str {
         Doing::OnFoot => "On foot",
         Doing::Aboard => "Aboard a ship",
         Doing::Flying => "Flying",
+        Doing::Elsewhere => ELSEWHERE,
     }
 }
 
@@ -105,6 +110,7 @@ pub fn marker(view: &View, me: EntityId, to: Pose, name: &str, tone: &str, here:
     let ((there, _), (eye, _)) = (view.draw_pose(to)?, view.draw_pose(mine)?);
     // As for places in `nav`: far points lose their digits, so mark the way there.
     let at = eye + (there - eye).normalize_or(DVec3::NEG_Z) * away.min(10_000.0);
+    let (at, away) = view.over_the_horizon(view.outside(mine, 0)?, to).unwrap_or((at, away));
     Some(json!({ "name": name, "tone": tone, "distance": away, "position": { "Vector3": [at.x, at.y, at.z] } }))
 }
 
@@ -153,6 +159,21 @@ mod tests {
         assert!((out["markers"][1]["distance"].as_f64().unwrap() - 40.0).abs() < 0.1);
         assert_eq!(out["crew"][2], json!({ "name": "Cat", "where": "Corrin Ring", "doing": "Flying", "online": true, "leader": false, "you": false }));
         assert_eq!((&out["crew"][3]["online"], &out["crew"][3]["where"]), (&json!(false), &json!("")));
+    }
+
+    #[test]
+    fn someone_in_another_copy_is_online_but_nowhere_to_be_seen() {
+        let mut v = View::default();
+        person(&mut v, 1, FrameId::Body(body::CORRIN), DVec3::ZERO);
+        v.heard(Tick(0));
+        v.centre_on(EntityId(1));
+        let mut f = Friends::default();
+        f.hear(&SocialNews::Circle(Box::new(circle(vec![mate(1, "Ann", true), mate(2, "Bob", false)]))));
+        f.hear(&SocialNews::Crew(vec![Whereabouts { who: Who(2), at: None, doing: Doing::Elsewhere, mark: None }]));
+        let mut out = json!({});
+        f.show(&v, EntityId(1), &mut out);
+        assert_eq!(out["crew"][1], json!({ "name": "Bob", "where": "", "doing": ELSEWHERE, "online": true, "leader": false, "you": false }));
+        assert_eq!(out["markers"], json!([]));
     }
 
     #[test]

@@ -26,7 +26,7 @@ func _run() -> void:
 	ui = load("res://ui/ui_root.tscn").instantiate()
 	root.add_child(ui)
 	var exe := ProjectSettings.globalize_path("res://bin/tamberlight-server" + (".exe" if OS.has_feature("windows") else ""))
-	server = OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--preview", "trade", "--start", "seat",
+	server = OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--test", "--start", "seat",
 		"--save", OS.get_user_data_dir().path_join("server_trade"), "--data", ProjectSettings.globalize_path("res://../data")])
 	await create_timer(1.5).timeout
 	root.get_node("Game").connect_to("127.0.0.1:%d" % PORT, "Sam")
@@ -71,6 +71,7 @@ func _run() -> void:
 	_say(ui.state.deals.get("contracts", {}).get("sites", []).size() == 1, "contracts: %s" % ui.state.deals.get("contracts"))
 
 	# A bodyguard is hired, and then not needed after all.
+	await _first_job()
 	var purse: int = ui.state.money
 	ui.screen.group = ui.screen.GUARD
 	ui.screen._pick("")
@@ -98,6 +99,19 @@ func _run() -> void:
 	OS.kill(server)
 	print("LIVE TRADE OK" if ok else "LIVE TRADE FAILED")
 	quit(0 if ok else 1)
+
+
+## Nobody hires anybody before they finished a job, so this skips through a short one, as the test menu would.
+func _first_job() -> void:
+	var game := root.get_node("Game")
+	game.request(TryList.ask(["job", "repair_sparks_in_the_street"]))
+	await _until(func() -> bool: return ui.state.jobs.size() == 1)
+	for i in 20:
+		if ui.state.jobs.is_empty():
+			break
+		game.request({"type": "Test", "value": "Skip"})
+		await create_timer(0.3).timeout
+	_say(ui.state.jobs.is_empty(), "a first job is done")
 
 
 func _press(words: String) -> void:

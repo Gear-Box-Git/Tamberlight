@@ -7,5 +7,10 @@
 {"check": "loose", "what": "touches nothing", "part": "lg_potting_bench#0/white", "at": [0.78, 1.18, 3.25], "size": [0.06, 0.25, 0.1], "gap": 0.042, "nearest": "lg_potting_bench#0/white", "pieces": 1},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "lg_bed_bean#10/timber_pale", "at": [-7.65, 0.23, -8.75], "thick": 0.044, "long": 2.3, "points": [0.0, -1.0, 0.0], "free": 0.2, "times": 2},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "ld_stove#0/black", "at": [27.1, 3.45, 2.6], "thick": 0.16, "long": 2.51, "points": [0.0, 1.0, 0.0], "free": 1.35},
-{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "lg_tree_orange#2/timber_dark", "at": [19.75, 0.77, -8.75], "thick": 0.115, "long": 0.83, "points": [0.0, 1.0, 0.0], "free": 0.61}
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "lg_tree_orange#2/timber_dark", "at": [19.75, 0.77, -8.75], "thick": 0.115, "long": 0.83, "points": [0.0, 1.0, 0.0], "free": 0.61},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/pad_slab", "at": [16.61, 0.02, 33.06], "high": 0.032, "run": 13.2},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/concrete", "at": [-10.04, 0.03, 3.99], "high": 0.03, "run": 2.4, "times": 4},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/clay", "at": [-6.04, 0.03, -4.51], "high": 0.03, "run": 2.4, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "lg_wall#15/steel_dark", "other": "own:building/clay", "at": [-7.33, 0.02, -4.5], "area": 0.051, "times": 15},
+{"check": "gaps", "what": "slit to the outside", "part": "room at 5.8 to 5.8 high", "at": [1.36, 5.8, 0.0], "wide": 0.044, "times": 21}
 ]

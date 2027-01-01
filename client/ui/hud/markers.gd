@@ -26,6 +26,7 @@ static func make() -> UiMarkers:
 
 
 func show_state(s: UiState, cam: Camera3D, vertical_fov: float) -> void:
+	# The first is where to go now, so its name is placed first.
 	items = (s.markers + s.calls).filter(func(m: Dictionary) -> bool: return wanted(m, s))
 	camera = cam
 	fov = vertical_fov
@@ -100,22 +101,34 @@ func _draw() -> void:
 		if cover.has_point(at):
 			continue
 		var colour := UiStyle.tone(str(m.get("tone", "")))
-		if p["seen"]:
+		var goal: bool = m.get("goal", false)
+		if p["seen"] and goal:
+			UiHudDraw.goal(self, at, 9, colour)
+		elif p["seen"]:
 			UiHudDraw.diamond(self, at, 7, colour)
+		elif goal:
+			var w: Vector2 = p["way"]
+			var n := Vector2(-w.y, w.x)
+			var tip := PackedVector2Array([at + w * 4, at - w * 16 + n * 12, at - w * 11, at - w * 16 - n * 12])
+			draw_colored_polygon(tip, colour)
+			UiHudDraw.stroke(self, tip, Color(0, 0, 0, 0.6), 1.5)
 		else:
 			var w: Vector2 = p["way"]
 			var n := Vector2(-w.y, w.x)
 			UiHudDraw.stroke(self, PackedVector2Array([at - w * 7 + n * 7, at, at - w * 7 - n * 7]), colour, 2)
 		var text := words(m)
 		var px := UiStyle.px(UiStyle.SIZE_BODY)
-		var dims := UiStyle.font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+		var dims := UiStyle.font(goal).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
 		var to_left: bool = at.x + 24 + dims.x > size.x - 20 or (not p["seen"] and p["way"].x > 0.3)
 		var plate := Rect2(at + Vector2(-20 - dims.x - 6 if to_left else 14, -dims.y / 2.0), dims + Vector2(12, 0))
 		for u in used:
 			if u.intersects(plate):
 				plate.position.y = u.end.y + 2
+		for block in avoid:
+			if goal and block.intersects(plate): # where to go is always said: beside what is in the way
+				plate.position.y = block.end.y + 4 if at.y > block.get_center().y else block.position.y - plate.size.y - 4
 		if cover.intersects(plate) or avoid.any(func(r: Rect2) -> bool: return r.intersects(plate)):
 			continue
 		used.append(plate)
-		draw_rect(plate, Color(0, 0, 0, 0.5))
-		UiHudDraw.text(self, Vector2(plate.position.x + 6, plate.get_center().y), text, UiStyle.SIZE_BODY, UiStyle.TEXT)
+		draw_rect(plate, Color(0, 0, 0, 0.7 if goal else 0.5))
+		UiHudDraw.text(self, Vector2(plate.position.x + 6, plate.get_center().y), text, UiStyle.SIZE_BODY, UiStyle.TEXT, 1, goal)

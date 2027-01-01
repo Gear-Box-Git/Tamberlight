@@ -13,5 +13,7 @@
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:shelter/orange", "at": [-1.0, 0.0, -8.55], "thick": 0.06, "long": 1.89, "points": [-0.0, -1.0, -0.0], "free": 3.0, "times": 2},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:shelter/orange", "at": [-1.0, 0.0, -7.1], "thick": 0.06, "long": 2.25, "points": [0.0, -1.0, 0.0], "free": 3.0, "times": 4},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_p_bunk#0/orange", "at": [0.74, 2.98, 6.1], "thick": 0.032, "long": 0.78, "points": [-0.0, 0.0, -1.0], "free": 1.17, "times": 2},
-{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_rail#0/orange", "at": [1.47, 3.17, 3.6], "thick": 0.044, "long": 4.0, "points": [-0.0, -0.0, -1.0], "free": 3.0}
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_rail#0/orange", "at": [1.47, 3.17, 3.6], "thick": 0.044, "long": 4.0, "points": [-0.0, -0.0, -1.0], "free": 3.0},
+{"check": "trips", "what": "lip across the floor", "part": "ob_floor#0/white_panel", "at": [-0.36, 1.2, -2.94], "high": 0.062, "run": 3.6, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "ob_wall_service#0/steel_satin", "other": "ob_wall_service#0/white_panel", "at": [-2.0, 1.53, -1.14], "area": 0.015}
 ]

@@ -11,7 +11,7 @@ static func fight() -> Dictionary:
 		"incoming": [{"id": 9, "far": 800.0, "model": "Tally", "answer": "Chaff", "position": Vector3(200, 0, -600)}, {"id": 10, "far": 1900.0, "model": "Ember", "answer": "Flare", "position": null}],
 		"guns": [{"name": "nose gun", "model": "Pike Single", "kind": "shell", "rounds": 212, "most": 260, "heat": 0.4, "hot": false, "mine": true, "aim": Vector3.FORWARD, "at": Vector3.ZERO, "range": 2200.0, "crew": true}],
 		"missiles": 2, "missile": "Tally", "decoys": {"Flare": 6, "Chaff": 2, "Blinder": 7},
-		"shield": [0.0, 0.7], "hull": 0.62, "status": "Working",
+		"shield": [0.0, 0.7], "shield_now": ["back in 12 s", "charging"], "shield_note": {"text": "Shield starts to come back in 12 s", "tone": "attention"}, "hull": 0.62, "status": "Working",
 		"power": [{"id": "Guns", "name": "Guns", "blocks": 5, "normal": 4, "most": 6}, {"id": "Shield", "name": "Shield", "blocks": 6, "normal": 5, "most": 8}, {"id": "Engines", "name": "Engines", "blocks": 6, "normal": 6, "most": 10},
 			{"id": "LongDrive", "name": "Long drive", "blocks": 0, "normal": 4, "most": 6}, {"id": "Air", "name": "Air", "blocks": 2, "normal": 2, "most": 3}, {"id": "Cooling", "name": "Cooling", "blocks": 5, "normal": 5, "most": 8}],
 		"spare": 2,

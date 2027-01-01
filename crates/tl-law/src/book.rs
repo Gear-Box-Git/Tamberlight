@@ -110,6 +110,15 @@ pub struct LawBook {
     next: u64,
 }
 
+/// What the police of one world know of an honest person, for when they move to another. Whoever has
+/// a record stays where it was made.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Papers {
+    paid: BTreeMap<AccountId, Time>,
+    badge: Option<Time>,
+    dismissed: Option<Time>,
+}
+
 /// The result of bringing someone in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Arrest {
@@ -303,6 +312,35 @@ impl LawBook {
         }
         self.records.remove(&who);
         Ok(Entry::credits(Holder::wallet(who), Holder::wallet(MINT), owed).to_vec())
+    }
+
+    /// Anything at all on record, however small.
+    pub fn has_record(&self, who: AccountId) -> bool {
+        self.offences(who).next().is_some()
+    }
+
+    pub fn papers(&self, who: AccountId) -> Papers {
+        Papers { paid: self.paid.get(&who).cloned().unwrap_or_default(), badge: self.badges.get(&who).copied(), dismissed: self.dismissed.get(&who).copied() }
+    }
+
+    /// Someone has left for another world.
+    pub fn moved_away(&mut self, who: AccountId) {
+        self.paid.remove(&who);
+        self.badges.remove(&who);
+        self.dismissed.remove(&who);
+    }
+
+    /// Someone came from another world. Taking the same papers twice changes nothing.
+    pub fn moved_in(&mut self, who: AccountId, p: Papers) {
+        let later = |mine: &mut BTreeMap<AccountId, Time>, key: AccountId, t: Time| {
+            let had = mine.entry(key).or_insert(t);
+            *had = t.max(*had);
+        };
+        for (outlaw, t) in p.paid {
+            later(self.paid.entry(who).or_default(), outlaw, t);
+        }
+        p.badge.into_iter().for_each(|t| later(&mut self.badges, who, t));
+        p.dismissed.into_iter().for_each(|t| later(&mut self.dismissed, who, t));
     }
 
     /// Forgets everything someone has done, a lost badge too, for nothing.

@@ -52,6 +52,11 @@ pub fn scene() -> &'static [Built] {
         let homes: Vec<_> = (1..=4).filter_map(|i| hub.place.spawn(&format!("hangar_origin_{i}"))).map(|s| (s.at, s.rot())).collect();
         let mut all: Vec<_> = homes.into_iter().map(|(pos, rot)| at(file!("corrin_hangar"), body::CORRIN, pos, rot)).collect();
         all.push(hub);
+        // On the wheel, where its floor is 224 m out, a twelfth of a turn on from a spoke. Its +Y
+        // points in, and its +X along the axle.
+        let (s, c) = std::f64::consts::FRAC_PI_6.sin_cos();
+        let round = glam::DMat3::from_cols(DVec3::Y, DVec3::new(-c, 0.0, s), DVec3::new(s, 0.0, c));
+        all.push(at(file!("corrin_hall"), body::CORRIN_RIM, DVec3::new(c * 224.0, -2.5, -s * 224.0), DQuat::from_mat3(&round)));
         // On the floor of the gorge beside the street.
         all.push(at(file!("gorge_camp"), body::VANTRY, DVec3::new(84.0, -0.5, 124.0), DQuat::IDENTITY));
         // In the rock of the mine that was cut for it, which has the same axes.

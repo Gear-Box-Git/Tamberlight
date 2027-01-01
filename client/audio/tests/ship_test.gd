@@ -350,7 +350,7 @@ func _warnings() -> void:
 	ok(report(5.0).filter(tones).is_empty(), "nothing wrong, no tone")
 	for c: Array in [
 		[{"stalling": true}, "stall"], [{"hull": 0.0}, "caution"], [{"hull": 0.2}, "caution"], [{"hull": 0.4}, "caution"],
-		[{"mode": "Air", "climb": -50.0, "height": 100.0}, "caution"], [{"heat": 0.95}, "heat"], [{"heat": 0.8}, "caution"],
+		[{"mode": "Air", "climb": -50.0, "height": 100.0}, "caution"], [{"heat": 0.95}, "heat"], [{"heat": 0.87}, "caution"],
 		[{"skin_temp": 1550.0}, "heat"], [{"skin_temp": 1200.0}, ""], [{"mode": "Air", "panels": 1.0}, "caution"],
 		[{"fuel": 0.0}, "fuel"], [{"fuel": 0.04}, "fuel"], [{"fuel": 0.1}, "fuel"], [{"gear": 0.5}, ""], [{"g": 6.0}, ""]]:
 		await process_frame # the engine is slow to clear away the sounds of many minutes at once
@@ -492,6 +492,21 @@ func _wick() -> void:
 	ok(loop(WickSound, "wick/warm") == 0.0, "put out, the hum stops")
 	game.event.emit({"type": "Wick", "ship": 99, "news": "Snuffed"})
 	ok(report(0.2, "System").is_empty(), "someone else's is not heard")
+	var flame := {"in_hand": true, "inside": false, "grip": 1.0}
+	var sound: WickSound = d.find_children("*", "WickSound", true, false)[0]
+	var knocks := func(seconds: float, damped: Variant) -> int:
+		var n := 0
+		for i in int(seconds / 0.1):
+			var was: float = sound._pulse
+			sound._strain({"flame": flame, "damped": damped}, 0.1)
+			n += int(sound._pulse > was)
+		return n
+	var calm: int = knocks.call(3.0, null)
+	flame["grip"] = 0.1
+	var hard: int = knocks.call(3.0, {"way": [1.0, 0.0], "force": 1.0})
+	ok(calm >= 3 and hard > calm, "a flame on the glass knocks, and quicker as the grip goes: %d, %d" % [calm, hard])
+	flame["inside"] = true
+	ok(knocks.call(2.0, null) == 0, "in the ring it does not")
 	played.clear()
 	game.event.emit({"type": "EmberRead", "ember": 5, "to": 2})
 	ok(d._flat.any(func(p: Node) -> bool: return p.playing and "wick/ember" in p.stream.resource_path), "an ember is read")

@@ -16,6 +16,8 @@ extends Node3D
 
 const FOV := 75.0
 const READING := Vector2(-0.1, -0.36) ## where the raised slate is from straight ahead, in radians
+const WALK := 600.0 ## nobody is led further than this on foot, metres
+const EYES := 1.3 ## how high over the floor a corner of the way is marked
 const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radians
 
 @onready var camera: PersonCamera = $Camera
@@ -31,10 +33,12 @@ var fight: CombatRoot
 var animals: AnimalsRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
+var trail := WayTrail.new()
 var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
+var _crowd := CrowdShadows.new()
 var _aboard_model := 0 ## its model, which can change under the same number
 var _behind := ShipView.new()
 var _box := AABB(Vector3(-12, -4, -20), Vector3(24, 8, 40)) ## round the ship being flown
@@ -98,6 +102,7 @@ func _ready() -> void:
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
 	add_child(marks)
+	add_child(trail)
 	animals = AnimalsRoot.new(ui)
 	add_child(animals)
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
@@ -223,6 +228,7 @@ func _process(dt: float) -> void:
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
 	story.run_to(me["time"], camera, dt)
+	_crowd.run(entities.people.values(), camera.global_position, Quality.level("shadows"))
 	var place: Array = Game.true_place(camera.global_position)
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
@@ -309,15 +315,20 @@ func _use_hands(me: Dictionary) -> void:
 	marks.show_marks(me.get("marks", []))
 	ui.hud.helpless = guns.on and guns.is_down()
 	if ui.hud.helpless:
-		ui.state.take({"markers": [], "calls": []}) # they would lie over what is said about being down
+		_lead_nowhere(feet) # a marker from before would lie over what is said about being down
+		ui.state.take({"calls": []})
 		return
 	ui.state.take({"calls": guns.calls_marked(feet, camera.global_basis, Game.thrown() if not guns.calls.is_empty() else [])})
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
 		# "markers" has the way of a story too, "leads" only that of a job.
 		# Nobody at a lane of the range is on their way anywhere, and a marker there lies over the target or its screen.
-		var ways: Array = [] if guns.lane.lane >= 0 else Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])))
-		ui.state.take({"markers": ways})
+		if guns.lane.lane >= 0:
+			_lead_nowhere(feet)
+		else:
+			_lead(me, ship, feet)
+	else:
+		trail.show_way([], feet, Vector3.UP)
 	# The controller's answers to a stop are held with the button that straps a crate.
 	var act := hands.press(me, ship, func(action: String) -> bool:
 		return Input.is_action_just_pressed(action) and not (guns.is_stopped() and action in ["strap", "put_down"]))
@@ -332,6 +343,28 @@ func _use_hands(me: Dictionary) -> void:
 	elif not act.is_empty():
 		guns.sent(act)
 		ui.link.request(act, hands.use.get("why", {}) if act == hands.use.get("action") else {})
+
+
+func _lead_nowhere(feet: Vector3) -> void:
+	ui.state.take({"markers": []})
+	trail.show_way([], feet, Vector3.UP)
+
+
+## Marks where to go next, by the way that leads there: round corners, through doors and up ramps.
+func _lead(me: Dictionary, ship: int, feet: Vector3) -> void:
+	var to := Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])), me)
+	var spots: PackedVector3Array = []
+	var up: Vector3 = Game.transform_of(me["id"]).basis.y
+	if not to.is_empty() and to[0].get("goal", false) and to[0]["distance"] < WALK and me["person"].get("stance", "") != "Float":
+		var way := Game.way_to(to[0]["position"])
+		if not way.is_empty():
+			to[0] = to[0].merged({"distance": way["distance"], "note": way["note"] if way["note"] != "" else to[0].get("note", "")}, true)
+			if way.has("position"):
+				to[0]["position"] = way["position"] + up * EYES
+			if not to[0].get("idle", false):
+				spots = way["trail"]
+	trail.show_way(spots, feet, up)
+	ui.state.take({"markers": to})
 
 
 func _on_disconnected(reason: String) -> void:

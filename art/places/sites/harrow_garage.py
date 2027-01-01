@@ -3,7 +3,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rooms, scatter
+from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rooms, scatter, step
 from ..kits.station import KIT as STATION
 from ..vantry import goods as VG
 
@@ -19,14 +19,20 @@ def garage(p):
               (6, 1, "e"): ("hw_wall_door", "door_side"), (6, 2, "n"): "hw_wall_open", (4, 2, "s"): "hw_wall"}  # the job board hangs on the last
     t = rooms(p, ["GGGGSMM", "GGGGSMM", "GGGGCCC"], X0, Z0, F, open_, {"M": "hw_floor_plate", "C": "hw_floor_walk"}, 4.0)
     z = Z0 + 12
-    t.slab("concrete", X0, X0 + 16, -0.2, 0.0, z, z + 3, bevel=0, color=0.6)
+    t.slab("concrete", X0, X0 + 16, -0.2, 0.012, z, z + 3, bevel=0, color=0.6)
     q = rx(np.degrees(np.arctan2(0.5, 3.0)))
     t.box("concrete", (16.2, 0.3, 3.1), (X0 + 8, 0.25 - 0.15, z + 1.5), q, bevel=0, color=0.6, solid=True)
     for i in range(17):
         t.box("yellow", (0.14, 0.01, 2.9), (X0 + i, 0.256, z + 1.5), q, bevel=0, color=OLD) if i % 4 == 0 else None
-    t.box("grating", (1.8, 0.25, 0.9), (X0 + 22, 0.125, z + 0.6), bevel=0.01, solid=True).box("grating", (0.9, 0.25, 1.8), (X0 + 28.6, 0.125, Z0 + 6), bevel=0.01, solid=True)
-    t.box("black", (9.0, 1.5, 0.14), (X0 + 8, F + 5.6, z + 0.2), bevel=0.02)
-    t.text("yellow", "HARROW GARAGE", 0.75, (X0 + 8, F + 5.25, z + 0.28), depth=0.03, color=YEL, track=0.12)
+    step(step(t, 1.8, 0.9, 0.25, (X0 + 22, 0, z + 0.6)), 0.9, 1.8, 0.25, (X0 + 28.6, 0, Z0 + 6))
+    for s_ in (-1, 1):  # the housing that the four doors rise into, above the roof
+        t.slab("wall_panel_dark", X0 - 0.1, X0 + 16.1, F + 4.5, F + 7.7, *sorted((z + s_ * 0.1, z + s_ * 0.18)), bevel=0, solid=True, color=0.7)
+        t.slab("wall_panel_dark", X0 + 8 + s_ * 8.05 - 0.05, X0 + 8 + s_ * 8.05 + 0.05, F + 4.5, F + 7.7, z - 0.1, z + 0.1, bevel=0, color=0.7)
+        for i in range(5):
+            t.box("yellow", (0.14, 3.2, 0.08), (X0 + 4 * i, F + 6.1, z + s_ * 0.21), bevel=0.01, color=OLD)
+    t.box("yellow", (16.5, 0.14, 0.56), (X0 + 8, F + 7.75, z), bevel=0.02, color=OLD)
+    t.box("black", (9.0, 1.5, 0.14), (X0 + 8, F + 5.6, z + 0.24), bevel=0.02)
+    t.text("yellow", "HARROW GARAGE", 0.75, (X0 + 8, F + 5.25, z + 0.312), depth=0.03, color=YEL, track=0.12)
     t.text("yellow", "CAFE", 0.45, (X0 + 26, F + 3.1, z + 0.2), depth=0.02, color=YEL, track=0.2)
     p.own_mesh("garage_trim", t)
     for i in range(4):
@@ -157,8 +163,11 @@ def cafe(m, x, z):
     # behind: back counter with hob and stew pot, shelf of plates and tins
     b.box("steel_dark", (4.0, 0.88, 0.26), (0, 0.44, -1.25), bevel=0.012).box("steel", (4.05, 0.04, 0.32), (0, 0.9, -1.23), bevel=0.008)
     for i in range(5):
-        b.box("wall_panel_dark", (0.74, 0.74, 0.02), (-1.58 + 0.79 * i, 0.47, -1.11), bevel=0.008)
-        b.rod("steel_bright", (-1.72 + 0.79 * i, 0.76, -1.075), (-1.44 + 0.79 * i, 0.76, -1.075), 0.008, 6, True)
+        # sliding doors: there is no room behind the counter for one that swings
+        b.box("wall_panel_dark", (0.82, 0.72, 0.014), (-1.58 + 0.79 * i, 0.47, -1.112 + 0.016 * (i % 2)), bevel=0.004)
+        b.cyl("steel_dark", 0.035, 0.004, (-1.28 + 0.79 * i if i % 2 == 0 else -1.88 + 0.79 * i, 0.55, -1.105 + 0.016 * (i % 2)), rx(90), seg=18)
+    for y in (0.095, 0.845):
+        b.box("steel_bright", (3.98, 0.022, 0.05), (0, y, -1.1), bevel=0)
     for i, k in ((0, 1.25), (1, 1.1)):
         VG.torus(b, "black", 0.13, 0.012, (0.5 + 0.45 * i, 0.93, -1.23), np.eye(3), 18, 6)
         VG.place(b, "pot", (0.5 + 0.45 * i, 0.94, -1.23), 20, scale=k)
