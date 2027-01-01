@@ -109,9 +109,9 @@ const FLOOD_SUN := 0.3
 ## Shaded sides are lit by the sky where there is one. Black space lights nothing, so there a faint warm fill
 ## stands in for Ondra and her rings. Without it half of a station is a black hole.
 const AIR_AMBIENT := 1.0
-const SPACE_AMBIENT := 0.12
+const SPACE_AMBIENT := 0.3
 ## The same on the decks and in the yards of a station, whose lamps light each other's corners.
-const YARD_AMBIENT := 0.34
+const YARD_AMBIENT := 0.4
 const YARD_NEAR := 12.0  ## metres from where people go: all of it up to here,
 const YARD_FAR := 60.0  ## and none from here, so that ships in flight keep their dark sides.
 const SPACE_FILL := Color(1.0, 0.93, 0.85)
@@ -256,8 +256,8 @@ func _process(dt: float) -> void:
 	if _sun.shadow_enabled != sunny:
 		_sun.shadow_enabled = sunny
 	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER
-	# They are looked for in the picture, and ground far off is so flat to the eye that they drew rows of dashes on it.
-	_sun.shadow_contact_shadows_allow = Quality.level("shadows") >= 2 and (indoors or not world.surroundings.get("has_ground", false))
+	# They are looked for in the picture, and drew rows of dashes on whatever the Sun only grazes: far ground, and hulls.
+	_sun.shadow_contact_shadows_allow = Quality.level("shadows") >= 2 and indoors
 	var sky := air_share(world.surroundings)
 	var sunlight := _sun.light_energy if _sun.visible else 0.0
 	for r in _rooms:
