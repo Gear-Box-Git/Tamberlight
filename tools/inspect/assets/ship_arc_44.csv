@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/arc_44/arc_44_out_lod0.glb,46064,0,3,0,0,no,,,,
+outside,ships/arc_44/arc_44_out_lod0.glb,46064,0,3,0,0,yes,/mnt/project-files/checks/ships_rebuilt/arc_44.jpg,"orbit, walk round, beneath",,
 outside from afar 1,ships/arc_44/arc_44_out_lod1.glb,13404,,,,,no,,,,
 outside from afar 2,ships/arc_44/arc_44_out_lod2.glb,3776,,,,,no,,,,
-"inside, whole",ships/arc_44/arc_44_in.glb,31438,0,0,0,0,no,,,,
+"inside, whole",ships/arc_44/arc_44_in.glb,31438,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/arc_44.jpg,"every room, four ways, floor and ceiling",,
 engine_bay,ships/arc_44/arc_44_in.glb,,6,0,0,0,no,,,,
 cabin,ships/arc_44/arc_44_in.glb,,10,0,0,0,no,,,,
 cockpit,ships/arc_44/arc_44_in.glb,,7,0,0,0,no,,,,

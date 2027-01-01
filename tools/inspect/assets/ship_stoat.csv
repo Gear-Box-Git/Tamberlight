@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/stoat/stoat_out_lod0.glb,36560,0,1,0,0,no,,,,
+outside,ships/stoat/stoat_out_lod0.glb,36560,0,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/stoat.jpg,"orbit, walk round, beneath",,
 outside from afar 1,ships/stoat/stoat_out_lod1.glb,12962,,,,,no,,,,
 outside from afar 2,ships/stoat/stoat_out_lod2.glb,3834,,,,,no,,,,
-"inside, whole",ships/stoat/stoat_in.glb,12254,0,0,0,0,no,,,,
+"inside, whole",ships/stoat/stoat_in.glb,12254,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/stoat.jpg,"every room, four ways, floor and ceiling",,
 engine_bay,ships/stoat/stoat_in.glb,,7,0,0,0,no,,,,
 cockpit,ships/stoat/stoat_in.glb,,10,0,0,2,no,,,,
 moves: door_cockpit,ships/stoat/stoat.json,,,,,,no,,,,

@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/pick/pick_out_lod0.glb,34990,4,1,0,0,no,,,,
+outside,ships/pick/pick_out_lod0.glb,34990,4,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/pick.jpg,"orbit, walk round, beneath",,
 outside from afar 1,ships/pick/pick_out_lod1.glb,13459,,,,,no,,,,
 outside from afar 2,ships/pick/pick_out_lod2.glb,3894,,,,,no,,,,
-"inside, whole",ships/pick/pick_in.glb,33481,5,0,0,0,no,,,,
+"inside, whole",ships/pick/pick_in.glb,33481,5,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/pick.jpg,"every room, four ways, floor and ceiling",,
 engine_room,ships/pick/pick_in.glb,,0,0,0,0,no,,,,
 bunk,ships/pick/pick_in.glb,,1,1,0,1,no,,,,
 cab,ships/pick/pick_in.glb,,5,0,0,2,no,,,,
