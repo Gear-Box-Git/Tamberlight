@@ -25,5 +25,5 @@ pub use contracts::{deal_id, Contract, NewContract, Posting, ShareOwed, LEAST_PA
 pub use job::{Closed, CrewMember, ItemInfo, ItemKind, Job, Player, Standing, Why};
 pub use jobs::{Ctx, Fact, JobError, Jobs, Notice, Offer, Purse, KIND_ITEM, KIND_JOB, KIND_LISTING, KIND_ORDER, KIND_PLAYER, KIND_POSTING, KIND_SHARE, MAX_CREW, MOST_IN_HAND, RESTS};
 pub use yard::{ship_id, MOST_SHIPS, SHIP_STORE};
-pub use tower::{Landing, Tower, HOLD_SECONDS};
+pub use tower::{Landing, Need, Room, Tower, HOLD_SECONDS};
 pub use trade::{bought_id, crate_id, locker, Listing, NewOrder, Order, Side, SwapTable, MOST_ORDERED, MOST_SWAPPED, LOCKER, NEW_ACCOUNT_DAILY, SETTLED_AFTER_JOBS, SOUND};

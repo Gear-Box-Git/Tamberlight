@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 48;
+pub const PROTOCOL: u32 = 49;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -186,6 +186,8 @@ pub enum Refusal {
     Invalid,
     /// The price is no longer within the limit you gave.
     PriceMoved,
+    /// Nobody in the lift has a ship in a hangar here. It has to be called at a desk first.
+    NoHangar,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

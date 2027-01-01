@@ -7,7 +7,7 @@
         work: Mining, grade: Beginner, trial: true, ships: ["pick"],
         client: "vantry.council", danger: Low, from: "corrin.hangar", to: "vantry.pad", pay: 2400, once: true, paid_by_mint: true,
         steps: [
-            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "The lifts are in Corrin's arrivals hall. Your ship is waiting at the top.", say: "first_dig_go"),
+            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "Call your ship at a ship desk in the arrivals hall. Then take any lift, which goes to her hangar.", say: "first_dig_go"),
             (goal: Sit, title: "Take the pilot's seat", hint: "Open the door in her side, climb in and go forward to the cockpit.", say: "first_sit"),
             (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask Corrin tower for permission to leave.", say: "fd_tower"),
             (goal: Leave("corrin"), title: "Fly out of the hangar", hint: "Lift off gently and follow the lights out.", say: "fd_leave"),
@@ -26,7 +26,7 @@
         client: "vantry.council", danger: Low, from: "corrin.hangar", to: "vantry.pad", pay: 2400, once: true, paid_by_mint: true,
         setup: [(tag: "leaking_pipe", what: "pipe_leaking_steam", at: "vantry.pad", count: 4)],
         steps: [
-            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "The lifts are in Corrin's arrivals hall. Your ship is waiting at the top.", say: "first_repair_go"),
+            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "Call your ship at a ship desk in the arrivals hall. Then take any lift, which goes to her hangar.", say: "first_repair_go"),
             (goal: Sit, title: "Take the pilot's seat", hint: "Open the door in her side, climb in and go forward to the cockpit.", say: "first_sit"),
             (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask Corrin tower for permission to leave.", say: "fd_tower"),
             (goal: Leave("corrin"), title: "Fly out of the hangar", hint: "Lift off gently and follow the lights out.", say: "fd_leave"),
@@ -43,7 +43,7 @@
         client: "survey_office", danger: Low, from: "corrin.hangar", to: "vantry.pad", pay: 2400, once: true, paid_by_mint: true,
         setup: [(tag: "rock_face", what: "survey_marker", at: "vantry.pad", count: 5)],
         steps: [
-            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "The lifts are in Corrin's arrivals hall. Your ship is waiting at the top.", say: "first_survey_go"),
+            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "Call your ship at a ship desk in the arrivals hall. Then take any lift, which goes to her hangar.", say: "first_survey_go"),
             (goal: Sit, title: "Take the pilot's seat", hint: "Open the door in her side, climb in and go forward to the cockpit.", say: "first_sit"),
             (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask Corrin tower for permission to leave.", say: "fd_tower"),
             (goal: Leave("corrin"), title: "Fly out of the hangar", hint: "Lift off gently and follow the lights out.", say: "fd_leave"),
@@ -60,7 +60,7 @@
         client: "harbour_board", danger: Low, from: "corrin.hangar", to: "corrin.freight", pay: 2400, once: true, paid_by_mint: true,
         setup: [(tag: "gate", what: "race_gate_lit", at: "corrin.freight", count: 8)],
         steps: [
-            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "The lifts are in Corrin's arrivals hall. Your ship is waiting at the top.", say: "first_race_go"),
+            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "Call your ship at a ship desk in the arrivals hall. Then take any lift, which goes to her hangar.", say: "first_race_go"),
             (goal: Sit, title: "Take the pilot's seat", hint: "Open the door in her side, climb in and go forward to the cockpit.", say: "first_sit"),
             (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask Corrin tower for permission to leave.", say: "fd_tower"),
             (goal: Leave("corrin"), title: "Fly out of the hangar", hint: "Lift off gently and follow the lights out.", say: "fd_leave"),
@@ -74,7 +74,7 @@
         client: "tea_house", danger: Low, from: "corrin.hangar", to: "vantry.pad", pay: 2400, once: true, paid_by_mint: true,
         setup: [(tag: "guest", what: "person_waiting", at: "corrin.hangar")],
         steps: [
-            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "The lifts are in Corrin's arrivals hall. Your ship is waiting at the top.", say: "first_fare_go"),
+            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "Call your ship at a ship desk in the arrivals hall. Then take any lift, which goes to her hangar.", say: "first_fare_go"),
             (goal: Do(Board, "guest", 1), title: "Wait while your passenger boards", hint: "They come aboard by themselves while your ship stands in its hangar."),
             (goal: Sit, title: "Take the pilot's seat", hint: "Open the door in her side, climb in and go forward to the cockpit.", say: "first_sit"),
             (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask Corrin tower for permission to leave.", say: "fd_tower"),
@@ -92,7 +92,7 @@
         client: "harbour_board", danger: High, from: "corrin.hangar", to: "corrin.freight", pay: 2400, once: true, paid_by_mint: true,
         setup: [(tag: "raider", what: "raider_ship", at: "corrin.freight")],
         steps: [
-            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "The lifts are in Corrin's arrivals hall. Your ship is waiting at the top.", say: "first_bounty_go"),
+            (goal: Enter("corrin.hangar"), title: "Go to your hangar", hint: "Call your ship at a ship desk in the arrivals hall. Then take any lift, which goes to her hangar.", say: "first_bounty_go"),
             (goal: Sit, title: "Take the pilot's seat", hint: "Open the door in her side, climb in and go forward to the cockpit.", say: "first_sit"),
             (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask Corrin tower for permission to leave.", say: "fd_tower"),
             (goal: Leave("corrin"), title: "Fly out of the hangar", hint: "Lift off gently and follow the lights out.", say: "fd_leave"),

@@ -177,9 +177,14 @@ def eyes(stood, n=50, seed=3):
     return pick + np.column_stack([0 * pick[:, 0], np.tile([1.62, 0.9, 1.62, 2.0], n)[:len(pick)], 0 * pick[:, 0]])
 
 
-def cracks(s, at, rays=60000, far=130.0):
+def across(at):
+    """How far sight has to reach to cross the largest room, going by where people stand in it."""
+    return max(130.0, 1.5 * float(np.linalg.norm(np.ptp(at, axis=0))))
+
+
+def cracks(s, at, rays=60000):
     """Lines of sight that leave the room without going through glass. A surface seen from behind isn't drawn, so it hides nothing."""
-    d = _sphere(rays)
+    d, far = _sphere(rays), across(at)
     out = []
     for i, e in enumerate(at):
         turn = d @ ry(137.5 * i).T  # so that no two eyes look along the same lines
@@ -191,9 +196,9 @@ def cracks(s, at, rays=60000, far=130.0):
     return _spots(np.concatenate(out), 0.6) if out else []
 
 
-def leaks(s, at, rays=60000, far=90.0):
+def leaks(s, at, rays=60000):
     """Light comes in from outside and is stopped only by surfaces that face it. Glass lets it in, and that is meant."""
-    d = _sphere(rays)
+    d, far = _sphere(rays), across(at)
     out = []
     for i, e in enumerate(at):
         turn = d @ ry(97.3 * i).T
@@ -442,6 +447,24 @@ def hidden(place, s, eye=0.9, enough=0.97):
     return out
 
 
+def _outdoors(place):
+    """Says whether a standing spot is beyond a leaf of the ship's door, which is shut. The leaves stand one behind another, and the room's box takes in them all."""
+    leaves = []
+    for c, h, r, point in place.colliders:
+        c, h, r = np.asarray(c, float), np.asarray(h, float), np.asarray(r)
+        if (point or "").startswith("door_main") and h[2] < h[0] and h[2] < h[1]:
+            leaves.append((c, h, r, (-c @ r)[2]))  # last, which side of it the place's own middle is
+
+    def beyond(spot):
+        at = np.array([spot[0][0] * CELL, spot[1] + 1.0, spot[0][1] * CELL])
+        for c, h, r, middle in leaves:
+            here = (at - c) @ r
+            if here[2] * middle < 0 and abs(here[0]) < h[0] and abs(here[1]) < h[1]:
+                return True
+        return False
+    return beyond
+
+
 def look(name, closed=True):
     place = importlib.import_module(f"art.places.sites.{name}").build()
     stood = set()
@@ -450,6 +473,8 @@ def look(name, closed=True):
     s, whole = scene(place), scene(place, hull=True)
     # A person's eye is never inside a solid thing, so standing spots serve as eyes. Outdoor places have no walls to see past.
     inside = [q for q in stood if any((np.abs(np.array([q[0][0] * CELL, q[1] + 1.0, q[0][1] * CELL]) - c) < h - 0.6).all() for _, kind, c, h, _ in place.volumes if kind == "interior")]
+    beyond = _outdoors(place)
+    inside = [q for q in inside if not beyond(q)]
     out = {"floor": floor(place, whole, stood)}
     if closed and inside:
         at = eyes(inside)

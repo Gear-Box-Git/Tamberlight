@@ -249,16 +249,17 @@ fn not_from_nowhere_not_twice_and_not_from_under_somebody() {
 #[test]
 fn it_waits_for_a_pad_and_only_moves_ships_whose_owners_have_gone() {
     let mut game = scene(&MemoryStorage::new(), "pad/7/0", "corrin_hangar/term_ship");
-    let others: Vec<_> = (0..4).map(|i| AccountId(2000 + i)).collect();
+    let room = tl_sim::pad_list(body::CORRIN).iter().filter(|p| p.size >= tl_sim::Size::of(&ShipSpec::tern())).count();
+    let others: Vec<_> = (0..room as u128).map(|i| AccountId(2000 + i)).collect();
     for who in &others {
         game.join(*who, "Someone").unwrap();
     }
     run(&mut game, 1);
-    let pads = tl_sim::pads(body::CORRIN).len();
-    assert_eq!(pads, 4, "all taken now");
+    assert!(others.iter().all(|w| game.bay_of(*w).is_some()), "all taken now");
     call(&mut game).unwrap();
     let news = run(&mut game, WAIT_AWAY + 5);
     assert!(!news.iter().any(|n| matches!(n, ShipNews::Incoming { .. })), "{news:?}");
+    assert_eq!(card(&mut game).call, Call::Queued { place: 1 });
     game.quit(others[0]);
     lands(&mut game, body::CORRIN);
 }

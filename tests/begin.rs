@@ -5,7 +5,7 @@
 use glam::DQuat;
 use std::path::Path;
 use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, SimLink, Wire}};
-use tl_core::{msg::*, AccountId, FrameId, Pose, TxId};
+use tl_core::{calls::ShipAsk, msg::*, AccountId, FrameId, Pose, TxId};
 use tl_jobs::{Content, Goal};
 use tl_ledger::MemoryStorage;
 use tl_server::{game::{Game, Start}, preview::Preview};
@@ -25,12 +25,19 @@ fn fly(start: &str) {
     g.join(ANN, "Ann").unwrap();
     g.request(ANN, TxId(1), Action::Begin { start: start.into() }).unwrap();
     let item = g.jobs().player(ANN).unwrap().first_ship;
-    let (floor, _) = tl_sim::spots::find_spot(&g.world, "corrin_hangar/flat_1").map(|s| (s.foot.unwrap(), ())).unwrap();
-    g.move_person(ANN, floor);
+    // Up from the store, into a hangar of her size.
+    g.request(ANN, TxId(9), Action::Ships(ShipAsk::Call { ship: item, at_most: 0 })).unwrap();
+    for _ in 0..450 {
+        g.step(|_, _| Control::None);
+    }
+    let (id, her) = g.ship(item).map(|(id, s)| (id, s.pose)).unwrap();
+    let bay = tl_sim::scene().iter().filter(|b| b.pose.frame == her.frame && b.place.spawn("hangar").is_some());
+    let bay = bay.min_by(|a, b| a.pose.pos.distance(her.pos).total_cmp(&b.pose.pos.distance(her.pos))).unwrap();
+    let floor = bay.place.spawn("hangar").unwrap().at;
+    g.move_person(ANN, Pose { pos: bay.pose.pos + bay.pose.rot * floor, ..bay.pose });
     for _ in 0..150 {
         g.step(|_, _| Control::None); // a passenger comes aboard
     }
-    let id = g.ship(item).unwrap().0;
     let inside = cabin(&s.ship).unwrap();
     let at = |pos| Pose { frame: FrameId::Interior(id), pos, rot: DQuat::IDENTITY };
     // The courier's crate goes in the first place that takes it.

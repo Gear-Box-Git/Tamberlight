@@ -1,91 +1,168 @@
-//! Runs the lifts between the hangars and the arrivals hall. See `tl_sim::ride`.
+//! Runs the lifts between a port's hall and its hangars. See `tl_sim::ride`.
+//!
+//! Every rider goes to the hangar their own ship is in, so a full car can part in several directions.
+//! Whoever has none goes along with someone of their party, or with whoever set the car off.
 
 use super::*;
-use tl_sim::ride::{cross, rides, End};
+use std::collections::BTreeSet;
+use tl_sim::ride::{cars, cross, Car};
 
 /// Doors that something keeps pushing open are given up on after this long.
 const PATIENCE: u64 = 20 * SECOND;
 
+/// One car under way, kept under its place in [`cars`].
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Ride {
+    /// Who set it off.
+    by: AccountId,
+    since: u64,
+    /// Who goes to which other car. Empty until its own doors are shut.
+    to: BTreeMap<AccountId, usize>,
+    leg: Leg,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Ride {
-    /// Someone wants to go: both cars are shutting, since when.
-    Shutting(u64),
+enum Leg {
+    /// Its own doors are shutting, or it waits for another car.
+    Shutting,
+    /// The doors at the other end are shutting.
+    Fetching,
     /// Under way, and whether the riders have changed over.
     Under(bool),
 }
 
 impl<S: Storage> Game<S> {
-    /// The ride a door or a set of controls belongs to, and which end of it.
-    pub(super) fn ride_at(&self, built: usize, point: &str) -> Option<(usize, &'static End)> {
-        let own = |e: &&End| e.built == built && (e.run == point || point.strip_suffix(['a', 'b']) == e.door.strip_suffix('a'));
-        rides().iter().enumerate().find_map(|(i, ends)| Some((i, ends.iter().find(own)?)))
+    /// The car a door or a set of controls belongs to.
+    pub(super) fn ride_at(&self, built: usize, point: &str) -> Option<usize> {
+        cars().iter().position(|c| c.built == built && (c.run == point || point.strip_suffix(['a', 'b']) == c.door.strip_suffix('a')))
     }
 
     /// Someone in a car sets it off, or uses its door. True if that is all there is to do.
-    pub(super) fn use_ride(&mut self, ride: usize, end: &End, point: &str, me: &Pose) -> Result<bool, Refusal> {
-        if self.rides.contains_key(&ride) {
+    pub(super) fn use_ride(&mut self, who: AccountId, car: usize, point: &str, me: &Pose) -> Result<bool, Refusal> {
+        if self.car_taken(car) {
             return Err(Refusal::Busy);
         }
-        if point != end.run {
+        let c = &cars()[car];
+        if point != c.run {
             return Ok(false);
         }
-        if !end.holds(me) {
+        if !c.holds(me) {
             return Err(Refusal::TooFar);
         }
-        self.rides.insert(ride, Ride::Shutting(self.tick.0));
-        self.car_doors(ride, false);
+        if c.pad.is_none() && !self.riders(c).into_iter().chain([who]).any(|a| self.goes_to(a, c.station).is_some()) {
+            return Err(Refusal::NoHangar);
+        }
+        self.rides.insert(car, Ride { by: who, since: self.tick.0, to: BTreeMap::new(), leg: Leg::Shutting });
+        self.car_doors(car, false);
         Ok(true)
     }
 
-    fn car_doors(&mut self, ride: usize, open: bool) {
-        for end in &rides()[ride] {
-            let told = self.doors.0[end.built].set(&scene()[end.built].place, &end.door, open);
-            self.tell_points(self.buildings[end.built], told);
+    fn riders(&self, car: &Car) -> Vec<AccountId> {
+        self.people.iter().filter(|(_, p)| car.holds(&p.foot.pose())).map(|(a, _)| *a).collect()
+    }
+
+    /// Whether a car is under way, or on its way to fetch someone.
+    fn car_taken(&self, car: usize) -> bool {
+        self.rides.iter().any(|(from, r)| *from == car || r.to.values().any(|t| *t == car))
+    }
+
+    /// The car in the hangar that someone has business in at a port: their own, or that of someone in
+    /// their party.
+    fn goes_to(&self, who: AccountId, station: u16) -> Option<usize> {
+        let crew = self.circles.as_ref().map(|c| c.crew(who)).unwrap_or_default();
+        let pad = std::iter::once(who).chain(crew).find_map(|a| self.bay_at(a, station))?;
+        cars().iter().position(|c| (c.station, c.pad) == (station, Some(pad)))
+    }
+
+    /// Where everyone in a car goes, or nothing if it has to wait.
+    fn plan(&self, car: usize, ride: &Ride) -> Option<BTreeMap<AccountId, usize>> {
+        let c = &cars()[car];
+        let riders = self.riders(c);
+        if c.pad.is_some() {
+            // Up to the hall, in an empty car if there is one.
+            let free = cars().iter().enumerate().filter(|(i, o)| o.station == c.station && o.pad.is_none() && !self.car_taken(*i));
+            let to = free.min_by_key(|(_, o)| self.riders(o).len())?.0;
+            return Some(riders.into_iter().map(|a| (a, to)).collect());
         }
+        let lead = self.goes_to(ride.by, c.station).or_else(|| riders.iter().find_map(|a| self.goes_to(*a, c.station)));
+        let to: BTreeMap<_, _> = riders.into_iter().filter_map(|a| Some((a, self.goes_to(a, c.station).or(lead)?))).collect();
+        // One that somebody is about to come up in is brought up by this ride. See `step_rides`.
+        let about = |t: &usize| self.rides.get(t).is_some_and(|r| r.leg == Leg::Shutting);
+        to.values().all(|t| !self.car_taken(*t) || about(t) && !self.rides.values().any(|r| r.to.values().any(|o| o == t))).then_some(to)
+    }
+
+    fn car_doors(&mut self, car: usize, open: bool) {
+        self.car_point(car, &cars()[car].door, open);
+    }
+
+    fn car_point(&mut self, car: usize, point: &str, open: bool) {
+        let built = cars()[car].built;
+        let told = self.doors.0[built].set(&scene()[built].place, point, open);
+        self.tell_points(self.buildings[built], told);
     }
 
     pub(super) fn step_rides(&mut self) {
-        for (ride, now) in self.rides.clone() {
-            let ends = &rides()[ride];
-            let doors = |e: &End| (self.doors.0[e.built].open(&e.door), self.doors.0[e.built].heading(&e.door));
-            let run = |e: &End| (self.doors.0[e.built].open(&e.run), self.doors.0[e.built].heading(&e.run));
-            let next = match now {
-                Ride::Shutting(_) if ends.iter().all(|e| doors(e) == (0.0, 0.0)) => {
-                    let to = 1.0 - run(&ends[0]).1;
-                    for end in ends {
-                        let told = self.doors.0[end.built].set(&scene()[end.built].place, &end.run, to > 0.5);
-                        self.tell_points(self.buildings[end.built], told);
-                    }
-                    Some(Ride::Under(false))
-                }
-                Ride::Shutting(since) if self.tick.0 > since + PATIENCE => None,
-                Ride::Shutting(_) => {
-                    // Someone stood in one of the doorways, so it opened again.
-                    if ends.iter().any(|e| doors(e) == (1.0, 1.0)) {
-                        self.car_doors(ride, false);
-                    }
-                    Some(now)
-                }
-                Ride::Under(false) if { let (at, to) = run(&ends[0]); (at - to).abs() <= 0.5 } => {
-                    for p in self.people.values_mut() {
-                        let was = p.foot.pose();
-                        if let Some(from) = ends.iter().position(|e| e.holds(&was)) {
-                            cross(&mut p.foot, &ends[from], &ends[1 - from]);
+        for from in self.rides.keys().copied().collect::<Vec<_>>() {
+            // Another ride may have taken this one over.
+            let Some(mut ride) = self.rides.remove(&from) else { continue };
+            let ends: BTreeSet<usize> = ride.to.values().copied().chain([from]).collect();
+            let at = |g: &Self, car: usize, point: &str| {
+                let d = &g.doors.0[cars()[car].built];
+                (d.open(point), d.heading(point))
+            };
+            let doors = |g: &Self, car: usize| at(g, car, &cars()[car].door);
+            let run = |g: &Self, car: usize| at(g, car, &cars()[car].run);
+            let mut done = false;
+            match ride.leg {
+                Leg::Shutting | Leg::Fetching if self.tick.0 > ride.since + PATIENCE => done = true,
+                Leg::Shutting if doors(self, from) == (0.0, 0.0) => {
+                    if let Some(to) = self.plan(from, &ride) {
+                        if to.is_empty() {
+                            done = true;
+                        } else {
+                            for car in to.values().copied().collect::<BTreeSet<_>>() {
+                                self.rides.remove(&car);
+                                self.car_doors(car, false);
+                            }
+                            (ride.to, ride.leg) = (to, Leg::Fetching);
                         }
                     }
-                    Some(Ride::Under(true))
                 }
-                Ride::Under(true) if ends.iter().all(|e| { let (at, to) = run(e); at == to }) => None,
-                Ride::Under(_) => Some(now),
-            };
-            match next {
-                Some(next) => {
-                    self.rides.insert(ride, next);
+                Leg::Fetching if ends.iter().all(|e| doors(self, *e) == (0.0, 0.0)) => {
+                    for e in &ends {
+                        let to = 1.0 - run(self, *e).1;
+                        self.car_point(*e, &cars()[*e].run, to > 0.5);
+                    }
+                    ride.leg = Leg::Under(false);
                 }
-                None => {
-                    self.rides.remove(&ride);
-                    self.car_doors(ride, true);
+                Leg::Shutting | Leg::Fetching => {
+                    // Someone stood in one of the doorways, so it opened again.
+                    for e in &ends {
+                        if doors(self, *e) == (1.0, 1.0) {
+                            self.car_doors(*e, false);
+                        }
+                    }
                 }
+                Leg::Under(false) if { let (at, to) = run(self, from); (at - to).abs() <= 0.5 } => {
+                    for (who, p) in self.people.iter_mut() {
+                        let was = p.foot.pose();
+                        if let Some(to) = ride.to.get(who).filter(|_| cars()[from].holds(&was)) {
+                            cross(&mut p.foot, &cars()[from], &cars()[*to]);
+                        } else if let Some(e) = ends.iter().find(|e| **e != from && cars()[**e].holds(&was)) {
+                            cross(&mut p.foot, &cars()[*e], &cars()[from]);
+                        }
+                    }
+                    ride.leg = Leg::Under(true);
+                }
+                Leg::Under(true) => done = ends.iter().all(|e| { let (at, to) = run(self, *e); at == to }),
+                Leg::Under(false) => {}
+            }
+            if done {
+                for e in ends {
+                    self.car_doors(e, true);
+                }
+            } else {
+                self.rides.insert(from, ride);
             }
         }
     }

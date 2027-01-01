@@ -17,7 +17,10 @@ from .vantry import canyon
 
 CELL, STEP, HEAD, BODY = 0.25, 0.36, 1.8, 1
 # Natural ground that can be stepped onto: how high it is at (x, z).
-GROUND = {"vantry": lambda x, z: float(canyon.ground(abs(x - canyon.centre(z))))}
+GROUND = dict.fromkeys(("vantry", "vantry_hall"), lambda x, z: float(canyon.ground(abs(x - canyon.centre(z)))))
+
+# Places that stand at the same origin and open into each other: walked as one.
+JOINED = {"vantry": ["vantry_hall"], "vantry_hall": ["vantry"]}
 
 
 def rot(q):
@@ -156,6 +159,11 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
     `stood`, a set, is filled with every (cell, height) reached."""
     with open(f"{out}/{name}.json") as f:
         d = json.load(f)
+    for other in JOINED.get(name, ()):
+        with open(f"{out}/{other}.json") as f:
+            e = json.load(f)
+        for k in ("points", "colliders", "spawns"):
+            d[k] = d[k] + e[k]
     pts = {p["name"]: p for p in d["points"]}
     boxes = list(extra)
     for c in d["colliders"]:
@@ -251,7 +259,7 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
         return any(-below < y - at[1] < 0.8 for i in range(-n, n + 1) for k in range(-n, n + 1) if i * i + k * k <= n * n
                    for y in near.get((c0[0] + i, c0[1] + k), ()))
 
-    bad = [f"spawn {s['name']} unreachable" for s in d["spawns"] if not reached(s["at"], 0.6)]
+    bad = [f"spawn {s['name']} unreachable" for s in d["spawns"] if "_origin_" not in s["name"] and not reached(s["at"], 0.6)]
     bad += [f"point {p['name']} unreachable" for p in d["points"] if not reached(p["at"], p["radius"])]
     bad += [f"{n} unreachable" for n, at, reach in goals if not reached(at, reach, 0.5)]  # on that floor, not under it
     if not start:

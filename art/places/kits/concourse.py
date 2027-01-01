@@ -52,12 +52,12 @@ def along(m, mat, size, at, **k):
     return m
 
 
-def bent(name, far=0.0, **how):
+def bent(name, far=0.0, kit=None, **how):
     """Decorator: a kit piece drawn flat and rolled round the wheel."""
     def deco(fn):
         m = Mesh()
         fn(m)
-        KIT.add(name, curve(m), far, **how)
+        (kit or KIT).add(name, curve(m), far, **how)
         return fn
     return deco
 
@@ -691,6 +691,11 @@ def cc_car(m):
         for z in (-0.75, 0.75):
             m.rod("steel_clean", (s * (w / 2 - 0.07), 0.98, z), (s * (w / 2), 0.98, z), 0.012, seg=8)
         m.collide((0.14, h, d), (s * (w / 2 + 0.07), h / 2, 0))
+        face = ry(-90 * s)  # a framed notice on each side, and a seam either side of it
+        for z in (-0.62, 0.62):
+            m.box("steel_satin", (0.006, h - 1.03, 0.014), (s * (w / 2 - 0.003), 1.02 + (h - 1.03) / 2, z), bevel=0)
+        m.box("steel_dark", (0.016, 0.74, 0.58), (s * (w / 2 - 0.008), 1.6, 0), bevel=0.004)
+        m.printed("corrin", "c_table" if s < 0 else "c_hire", at=(s * (w / 2 - 0.017), 1.6, 0), rot=face, hold="flat", shadow=False)
     # back wall with the slot
     z, a, b = -d / 2 - t / 2, 0.3, 0.62  # the slot, x from a to b
     for x0, x1, y0, y1 in ((-w / 2, a, 1.0, h), (b, w / 2, 1.0, h), (a, b, 2.2, h)):
@@ -737,10 +742,12 @@ def car_leaf(side, lettered=""):
     """One leaf of a lift door, `side` -1 or 1, in the frame of the car. Origin at the middle of the leaf's foot."""
     m = Mesh()
     w = DOOR_W / 2 + 0.03
-    m.box("steel_clean", (w, DOOR_H + 0.02, 0.05), (0, DOOR_H / 2 + 0.01, 0), bevel=0.006)
+    m.box("steel_satin", (w, DOOR_H + 0.02, 0.05), (0, DOOR_H / 2 + 0.01, 0), bevel=0.006)
     for s in (-1, 1):
-        m.box("steel_satin", (w - 0.16, 1.0, 0.006), (0, 1.55, s * 0.0275), bevel=0.002)
-        m.box("steel_satin", (w - 0.16, 0.7, 0.006), (0, 0.58, s * 0.0275), bevel=0.002)
+        m.box("white_panel", (w - 0.16, 1.0, 0.006), (0, 1.55, s * 0.0275), bevel=0.002)
+        m.box("teal", (w - 0.16, 0.7, 0.006), (0, 0.58, s * 0.0275), bevel=0.002)
+        m.box("rubber", (w - 0.16, 0.14, 0.008), (0, 0.13, s * 0.0275), bevel=0.002)  # where boots land
+    m.box("rubber", (0.014, DOOR_H, 0.054), (side * (w / 2 - 0.006), DOOR_H / 2, 0), bevel=0)
     m.box("rubber", (0.012, DOOR_H, 0.04), (-side * (w / 2 + 0.002), DOOR_H / 2, 0), bevel=0)
     m.collide((w, DOOR_H, 0.08), (0, DOOR_H / 2, 0))
     return m

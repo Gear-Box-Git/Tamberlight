@@ -1,7 +1,7 @@
 use tl_core::{FrameId, ItemId, Pose, Tick, Velocity};
 use tl_flight::{LandingTarget, ShipSpec, ShipState};
-use tl_sim::{dock_target, Port};
-use tl_jobs::Tower;
+use tl_sim::{dock_target, Port, Size};
+use tl_jobs::{Need, Room, Tower};
 use tl_world::{body, World};
 
 /// A port, in its own frame.
@@ -29,7 +29,10 @@ impl Station {
         let make = |id, key, site| {
             let pads = tl_sim::berths(id);
             let targets = (0..tl_sim::pads(id).len() as u16).filter_map(|p| tl_sim::pad_target(world, id, p)).collect();
-            let tower = Tower::new(pads.len() as u16);
+            // Docking ports take whatever their collar fits, which `takes` has looked at.
+            let port = Room { size: Size::Huge as u8, shut: false };
+            let rooms = tl_sim::pad_list(id).iter().map(|p| Room { size: p.size as u8, shut: p.bay.is_some() });
+            let tower = Tower::with(rooms.chain(std::iter::repeat(port)).take(pads.len()).collect());
             let ports = tl_sim::ports().iter().filter(|p| p.pose.frame == FrameId::Body(id)).collect();
             Station { id, key, site, pads, ports, targets, tower }
         };
@@ -76,9 +79,21 @@ impl Station {
     pub fn target_frame(&self) -> FrameId {
         FrameId::Body(if self.id == body::VANTRY { body::ORU } else { self.id })
     }
-    /// The first pad with nothing on it or promised, for a ship that has to appear somewhere.
-    pub fn free_pad(&self, taken: impl Fn(u16) -> bool) -> Option<Pose> {
-        self.pads.iter().zip(0..).find(|(_, i)| !taken(*i)).map(|(p, _)| *p)
+    /// What a ship needs of a pad here. `shut` if nobody may see it come.
+    pub fn need(&self, spec: &ShipSpec, shut: bool) -> Need {
+        let hangar = || tl_sim::pad_list(self.id).iter().enumerate().any(|(i, p)| p.bay.is_some() && tl_sim::fits(self.id, i as u16, spec));
+        Need { size: Size::of(spec) as u8, shut: shut && hangar(), open: false }
+    }
+    /// Whether there is a pad here under the open sky for a ship.
+    pub fn has_open(&self, spec: &ShipSpec) -> bool {
+        tl_sim::pad_list(self.id).iter().any(|p| p.bay.is_none() && Size::of(spec) <= p.size)
+    }
+    /// The smallest pad a ship fits with nothing on it or promised, for one that has to appear somewhere.
+    pub fn free_pad(&self, spec: &ShipSpec, taken: impl Fn(u16) -> bool) -> Option<u16> {
+        let list = tl_sim::pad_list(self.id);
+        let fits = |i: &u16| list.get(usize::from(*i)).is_none() || tl_sim::fits(self.id, *i, spec);
+        let free = (0..self.pads.len() as u16).filter(|i| !taken(*i)).filter(fits);
+        free.min_by_key(|i| list.get(usize::from(*i)).map_or(Size::Huge, |p| p.size))
     }
     pub fn park(&mut self, ship: ItemId, pad: u16) {
         self.tower.parked(ship, pad);
