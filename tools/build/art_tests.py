@@ -9,6 +9,8 @@ With STOP_EARLY set, as in the merge train, it ends at the first failure.
 import argparse, io, multiprocessing, os, subprocess, sys, time, unittest, warnings
 from pathlib import Path
 
+from touches import tell
+
 ROOT = Path(__file__).resolve().parents[2]
 # Where they are, and the folder that their imports start from.
 FOLDERS = (("art/ships/tests", "art/ships/tests"), ("art/places", "."), ("art/print", "."), ("art/gear", "art/gear"))  # the longest first
@@ -66,7 +68,7 @@ def main():
     wanted = 1 + sum(map(len, found.values()))
     print(f"{ran} of {wanted} tests ran")
     if failed or ran != wanted:
-        sys.exit("failed: " + ", ".join(failed))
+        sys.exit(tell(", ".join(failed)))
 
 
 if __name__ == "__main__":

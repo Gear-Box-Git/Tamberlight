@@ -39,6 +39,15 @@ AREAS = {
 AREAS["rust"] += ("client/world/stone.gdshader",)  # a test holds the drawn stones to the solid ones
 
 
+def tell(what):
+    """The last line of a check that failed. The merge train gets it too, for its comments: as an output of the step, because
+    it cannot read the log of a job while the run goes on."""
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(f"failed={' '.join(what.split())}\n")
+    return "failed: " + what
+
+
 def main():
     base = os.environ.get("BASE")
     alone = os.environ.get("GITHUB_EVENT_NAME") == "pull_request"

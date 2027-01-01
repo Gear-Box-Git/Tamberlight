@@ -23,6 +23,8 @@ import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from touches import tell
+
 ROOT = Path(__file__).resolve().parents[2]
 CLIENT = ROOT / "client"
 VERSION = "4.8-stable"
@@ -287,7 +289,7 @@ def main():
                 failed.append(f"{' '.join(cmd[4:] if cmd[0] == g else cmd[1:])}: {e}")
                 print(failed[-1], flush=True)
                 if os.environ.get("STOP_EARLY"):  # the merge train needs only the first, and waits for no other
-                    print("failed: " + failed[-1], flush=True)
+                    print(tell(failed[-1]), flush=True)
                     os._exit(1)
 
         def script(path, *rest, seconds=900):
@@ -327,7 +329,7 @@ def main():
             with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
                 list(many.map(lambda what: script(*what), todo))
         if failed:
-            sys.exit("failed: " + ", ".join(failed))
+            sys.exit(tell(", ".join(failed)))
     if a.capture:
         out = Path(a.capture).resolve()
         checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED", fresh_player())
