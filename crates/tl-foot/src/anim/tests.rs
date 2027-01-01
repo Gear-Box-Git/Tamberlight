@@ -1095,14 +1095,44 @@ const RIFLE: super::Gun = super::Gun {
     left: Vec3::new(0.0, 0.062, -0.32),
     eye: Vec3::new(0.0, 0.137, 0.15),
     raised: 1.0,
-    aimed: 1.0,
+    aimed: 1.0, loading: None,
 };
 const PISTOL: super::Gun = super::Gun {
     left: Vec3::new(-0.012, -0.014, -0.012),
     eye: Vec3::new(0.0, 0.078, 0.5),
     raised: 1.0,
-    aimed: 1.0,
+    aimed: 1.0, loading: None,
 };
+
+#[test]
+fn sights_meet_the_eyes_of_every_face() {
+    let (_, rig) = &rigs()[0];
+    let eye = Vec3::new(0.0, 0.035, -0.09);
+    let mut a = super::Animator::new(rig.clone());
+    a.set_eye(eye);
+    let input = AnimInput { gun: Some(super::Gun { raised: 1.0, aimed: 1.0, ..PISTOL }), ..walking(1.0, 0.0, Stance::Stand)(0.0) };
+    let still = AnimInput { vel: glam::DVec3::ZERO, ..input };
+    let pose = (0..120).map(|_| a.update(&still, &floor, 1.0 / 60.0)).last().unwrap();
+    let head = pose.rot[Bone::Head as usize];
+    let at = pose.tool.pos + pose.tool.rot * PISTOL.eye;
+    let off = (head.inverse() * (at - pose.pos[Bone::Head as usize]) - eye).truncate().length();
+    assert!(off < 0.006, "sights {off:.3} m off the eye");
+}
+
+#[test]
+fn whoever_loads_a_gun_looks_at_it_and_the_gun_stays_where_it_was() {
+    let (_, rig) = &rigs()[0];
+    let pose = |look: f32| {
+        let hand = super::Grip { pos: Vec3::new(0.0, -0.1, -0.1), fingers: Vec3::NEG_Z, palm: Vec3::X };
+        let loading = super::Loading { turn: Quat::IDENTITY, shift: Vec3::ZERO, hand, away: 1.0, belt: 0.5, grasp: super::Grasp::Wrap, look };
+        let frames = play(rig, 1.5, &floor, |t| AnimInput { gun: Some(super::Gun { aimed: 0.0, loading: Some(loading), ..RIFLE }), ..walking(1.0, 0.0, Stance::Stand)(t) });
+        frames.last().unwrap().pose.clone()
+    };
+    let (up, down) = (pose(0.0), pose(1.0));
+    let way = |p: &super::Posed| (p.rot[Bone::Head as usize] * Vec3::NEG_Z).y;
+    assert!(way(&down) < way(&up) - 0.3, "{} to {}", way(&up), way(&down));
+    assert!(up.tool.pos.distance(down.tool.pos) < 1e-4);
+}
 
 #[test]
 fn guns_stay_in_both_hands_and_the_sights_meet_the_eye() {

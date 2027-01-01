@@ -25,8 +25,9 @@ MOST = 12
 # What can make ships and people move otherwise. Then the long crowd test runs too, if not done for so many hours.
 MOVES = ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/")
 LONG_REST = 4
-# The train itself, which is no part of the game.
-OWN = ("tools/build/train.py", "tools/build/test_train.py", "tools/build/touches.py")
+# How checks run, which is no part of the game. Such changes are merged by hand with checks of their own.
+OWN = tuple(f"tools/build/{f}.py" for f in ("train", "test_train", "touches", "build", "rust_tests", "art_tests"))
+RULES = (".github/workflows/train.yml", ".github/workflows/ci.yml")
 VERSION = "crates/tl-core/src/msg.rs"
 NUMBER = re.compile(r"pub const PROTOCOL: u32 = (\d+);")
 CLASH = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re.S | re.M)
@@ -171,7 +172,21 @@ def sweep():
         git("push", "origin", "--delete", *left, check=False)
 
 
+def old_rules():
+    """Whether this run does not follow main's own workflows. GitHub takes them from when the run was asked for, and for a
+    label from the pull request, which can be hours old. They would call main's scripts in a way that is gone."""
+    run = os.environ.get("GITHUB_WORKFLOW_SHA")
+    if not run:
+        return False
+    git("fetch", "origin", "--no-tags", "--filter=blob:none", run, check=False)
+    return any(git("rev-parse", "--verify", "-q", f"{run}:{f}", check=False).stdout != git("rev-parse", f"HEAD:{f}").stdout for f in RULES)
+
+
 def join(only):
+    if old_rules():
+        print("This run has other workflows than main, so a new one starts.")
+        again(only)
+        return say(branch="", numbers="", base="")
     sweep()
     waiting = [p for p in api("pulls?state=open&per_page=100") if any(l["name"] == LABEL for l in p["labels"]) and not p["draft"]]
     waiting = sorted(waiting, key=lambda p: p["number"])
@@ -206,12 +221,12 @@ def join(only):
     say(branch=branch if taken else "", numbers=" ".join(map(str, taken)), base=base)
 
 
-def again():
-    api("actions/workflows/train.yml/dispatches", "-f", "ref=main")
+def again(only=()):
+    api("actions/workflows/train.yml/dispatches", "-f", "ref=main", *(("-f", f"inputs[only]={' '.join(map(str, sorted(only)))}") if only else ()))
 
 
 def area(job):
-    """What in AREAS a job of ci.yml depends on, from its name, such as `check / client (windows-latest, ships)`."""
+    """What in AREAS a job of ci.yml depends on, from its name, such as `check / client (windows-latest, still)`."""
     name = job.removeprefix("check / ").partition(" ")[0]
     return AREAS.get(name, ("",))  # one that is not there weighs everything
 

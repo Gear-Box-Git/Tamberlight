@@ -1,6 +1,75 @@
-use tl_gear::{catalogue::*, gun::*, range::*, stats::fit};
+//! Every gun fired and loaded by someone who stands still, as at the firing range.
+
+use tl_gear::{
+    catalogue::*,
+    gun::*,
+    hold::{Hold, Holder, Stance},
+    stats::{fit, FitError, Stats},
+};
 
 const DT: f64 = 1.0 / 30.0;
+
+/// Someone standing still, rested and well.
+const HOLDER: Holder = Holder { stamina: 1.0, moving: false, rested: false, hands_c: 15.0, wants_breath: false, shake: 0.0 };
+
+struct Range {
+    spec: GunSpec,
+    gun: Gun,
+    stats: Stats,
+    hold: Hold,
+    /// Degrees right and up that the sights are off by now.
+    sway: (f64, f64),
+    seconds: f64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Fired {
+    events: Vec<GunEvent>,
+    /// Each bullet or pellet, in degrees right and up of where the player pointed.
+    shots: Vec<(f64, f64)>,
+}
+
+impl Range {
+    fn new(cat: &Catalogue, id: &str, parts: &[String], seed: u64) -> Result<Self, FitError> {
+        let spec = cat.gun(id).ok_or(FitError::UnknownPart)?.clone();
+        let stats = fit(cat, &spec, parts, seed)?;
+        let mut gun = Gun::new(&spec, seed);
+        gun.parts = parts.to_vec();
+        gun.mag = Some(full(&spec));
+        Ok(Self { spec, gun, stats, hold: Hold::default(), sway: (0.0, 0.0), seconds: 0.0 })
+    }
+
+    fn step(&mut self, input: &GunInput, aim: bool, breath: bool, dt: f64) -> Fired {
+        self.seconds += dt;
+        let holder = Holder { wants_breath: breath, ..HOLDER };
+        self.hold.step(&self.stats, if aim { Stance::Aiming } else { Stance::Ready }, &holder, dt);
+        self.sway = self.hold.sway_at(&self.stats, &holder, self.seconds);
+        let input = GunInput { trigger: input.trigger && self.hold.can_fire(), ..*input };
+        // The counter hands over another magazine whenever one is wanted.
+        let mut pouch = Pouch { belt: vec![full(&self.spec)], ..Pouch::default() };
+        pouch.loose.insert((self.spec.ammo, Round::Standard), self.spec.capacity);
+        let events = self.gun.step(&self.spec, &self.stats, &input, &mut pouch, &Around { gravity: 1.0, dust: 0.0 }, dt);
+        let cone = self.gun.cone(&self.stats, self.hold.aimed);
+        let shots = events.iter().filter_map(|e| if let GunEvent::Shot { seed, .. } = e { Some(*seed) } else { None });
+        let shots = shots.flat_map(|seed| pellets(seed, self.spec.pellets, cone)).map(|(x, y)| (x + self.sway.0, y + self.sway.1)).collect();
+        Fired { events, shots }
+    }
+}
+
+fn full(spec: &GunSpec) -> Magazine {
+    Magazine { maker: spec.maker, ammo: spec.ammo, round: Round::Standard, count: spec.capacity, capacity: spec.capacity }
+}
+
+/// How wide a group of holes is: the distance between the furthest two.
+fn group(holes: &[(f64, f64)]) -> f64 {
+    let mut most: f64 = 0.0;
+    for (i, a) in holes.iter().enumerate() {
+        for b in &holes[i + 1..] {
+            most = most.max((a.0 - b.0).hypot(a.1 - b.1));
+        }
+    }
+    most
+}
 
 /// Aims for a second, then holds the trigger for most of every three seconds until this many shots are gone.
 fn shoot(r: &mut Range, want: usize) -> Vec<(f64, f64)> {

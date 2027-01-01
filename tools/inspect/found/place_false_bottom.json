@@ -28,5 +28,7 @@
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:stairwell/yellow", "at": [4.45, 1.05, 13.93], "thick": 0.048, "long": 1.38, "points": [-1.0, -0.0, -0.0], "free": 3.0},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:crawl_fit/yellow", "at": [-0.25, 1.0, -7.38], "thick": 0.05, "long": 5.4, "points": [-0.0, 1.0, -0.0], "free": 3.0, "times": 2},
 {"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "pw_fuel_pump#0/steel_bright", "at": [-9.0, 0.95, -15.27], "thick": 0.04, "long": 0.49, "points": [-0.0, -0.78, 0.62], "free": 0.03, "times": 2},
-{"check": "moves", "what": "door goes through it", "part": "own:wall_3/steel_dark", "at": [-3.0, 2.4, 6.96], "mover": "own:door_false_wall", "deep": 0.34, "open": [0.83, 0.83, 0.83], "size": [0.12, 4.0, 0.1]}
+{"check": "moves", "what": "door goes through it", "part": "own:wall_3/steel_dark", "at": [-3.0, 2.4, 6.96], "mover": "own:door_false_wall", "deep": 0.34, "open": [0.83, 0.83, 0.83], "size": [0.12, 4.0, 0.1]},
+{"check": "trips", "what": "lip across the floor", "part": "pw_cage#0/steel_dark", "at": [6.64, -4.32, -3.34], "high": 0.08, "run": 0.6, "times": 10},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:stairwell/grating", "other": "own:stairwell/steel_dark", "at": [5.39, -4.2, 15.75], "area": 0.507}
 ]

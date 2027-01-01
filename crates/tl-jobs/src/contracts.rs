@@ -128,7 +128,7 @@ impl<S: Storage> Jobs<S> {
         }
         let id = deal_id(ctx.tx);
         let mut c = Change::with(ctx.records);
-        self.allow(&mut c, poster, locked, ctx.now)?;
+        self.allow(&mut c, poster, locked, locked, ctx.now)?;
         c.entries.extend(Entry::credits(Holder::wallet(poster), Holder::new(poster, Place::Escrow(id)), locked));
         c.paid.push((poster, -locked));
         let ends = ctx.now + u64::from(wanted.hours) * 3600;
@@ -184,7 +184,7 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::NotEnoughMoney.into());
         }
         let mut c = Change::with(ctx.records);
-        self.allow(&mut c, worker, w.bond, ctx.now)?;
+        self.allow(&mut c, worker, w.bond, w.bond, ctx.now)?;
         self.hold_deposit(worker, id, w.bond, &mut c);
         for item in &w.crates {
             if let Some(mut info) = self.items.get(item).cloned() {

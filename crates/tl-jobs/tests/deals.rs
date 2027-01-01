@@ -340,6 +340,9 @@ fn new_accounts_can_give_little_away_by_any_road() {
     j.new_player(ANN).unwrap();
     j.new_player(BOB).unwrap();
     j.ledger_mut().apply(TxId(5), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 50_000)).unwrap();
+    // The first job has to be done before anything can be given at all.
+    settle(&mut j, ANN, 0).unwrap();
+    settle(&mut j, BOB, 0).unwrap();
     j.send_money(ctx("a"), ANN, BOB, 900).unwrap();
     assert_eq!(refused(j.send_money(ctx("b"), ANN, BOB, 101)), Refusal::NotAllowed);
     assert_eq!(refused(j.post(ctx("c"), ANN, wanted("contract_escort", vec![], 101, terms(0, 0, 0)))), Refusal::NotAllowed);
@@ -354,6 +357,34 @@ fn new_accounts_can_give_little_away_by_any_road() {
     let order = NewOrder { good: "air_filters".into(), site: "corrin.freight".into(), price: 119, crates: 1, hours: 1 };
     assert_eq!(refused(j.order(ctx("f"), ANN, order)), Refusal::NotAllowed);
     j.send_money(at("tomorrow", 1_000 + 86_400), ANN, BOB, 1_000).unwrap();
+}
+
+/// Otherwise a throwaway account a minute would bring a friend the credits everyone starts with.
+#[test]
+fn the_money_everyone_starts_with_cannot_be_handed_on() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    j.new_player(BOB).unwrap();
+    for n in 0..SETTLED_AFTER_JOBS {
+        settle(&mut j, BOB, n).unwrap();
+    }
+    assert_eq!(refused(j.send_money(ctx("send"), ANN, BOB, 1)), Refusal::NotAllowed);
+    // Nor at the usual price: what a friend paid for the crate may be far less.
+    let tea = stock(&mut j, BOB, "tea_and_coffee", "corrin.freight", "tea").unwrap();
+    j.list(ctx("stall"), BOB, tea, 30).unwrap();
+    assert_eq!(refused(j.buy(ctx("buy"), ANN, id("stall"))), Refusal::NotAllowed);
+    let order = NewOrder { good: "tea_and_coffee".into(), site: "corrin.freight".into(), price: 30, crates: 9, hours: 1 };
+    assert_eq!(refused(j.order(ctx("order"), ANN, order)), Refusal::NotAllowed);
+    assert_eq!(refused(j.post(ctx("post"), ANN, wanted("contract_escort", vec![], 100, terms(0, 0, 0)))), Refusal::NotAllowed);
+    let mut t = SwapTable::new(ANN, BOB);
+    t.offer(ANN, 1, vec![]).unwrap();
+    t.agree(ANN, 1).unwrap();
+    t.agree(BOB, 1).unwrap();
+    assert_eq!(refused(j.swap(ctx("swap"), &mut t)), Refusal::NotAllowed);
+    // A friend may still help a newcomer, and one finished job opens the small daily gift.
+    j.send_money(ctx("help"), BOB, ANN, 50).unwrap();
+    settle(&mut j, ANN, 0).unwrap();
+    j.send_money(ctx("thanks"), ANN, BOB, 50).unwrap();
 }
 
 #[test]

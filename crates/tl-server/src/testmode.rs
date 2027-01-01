@@ -14,6 +14,8 @@ pub const NAME: &str = "test";
 const GRANT: i64 = 10_000_000;
 /// The place that stands for wherever the player's story goes on.
 const NEXT: &str = "story";
+/// How far ahead a raider who runs is put, metres.
+const AHEAD: f64 = 8_000.0;
 /// Steps in which the sun is looked for, seconds.
 const LOOK: u64 = 15;
 
@@ -68,6 +70,7 @@ impl<S: Storage> Game<S> {
                 upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
                 Ok(())
             }
+            TestAsk::Arm { guns } => self.fight(|f, h| f.outfit(h, who, ctx.tx, &guns)).unwrap_or(Err(Refusal::NotAllowed)),
             TestAsk::Money { amount } if amount > GRANT => Err(Refusal::Invalid),
             TestAsk::Money { amount } => done("test money", self.jobs.grant(ctx, who, amount)),
             TestAsk::Crates { good, count } => {
@@ -108,6 +111,21 @@ impl<S: Storage> Game<S> {
                 done("test skip", self.jobs.skip(ctx, id))
             }
             TestAsk::Hour(hour) => self.wait_until(who, hour),
+            TestAsk::Interdict { runaway } => {
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                let (Some(c), Some(s)) = (&mut self.combat, self.ships.get(&id)) else { return Err(Refusal::Invalid) };
+                if !runaway {
+                    c.expect_raiders(id);
+                    return Ok(());
+                }
+                let at = Pose { pos: s.state.pose.pos + s.state.pose.forward() * AHEAD, ..s.state.pose };
+                let next = &mut self.next_id;
+                c.runaway(&self.world, &at, &mut || {
+                    *next += 1;
+                    EntityId(*next - 1)
+                }).ok_or(Refusal::Invalid)?;
+                Ok(())
+            }
             TestAsk::Safe { on } => {
                 test.safe = on;
                 Ok(())
