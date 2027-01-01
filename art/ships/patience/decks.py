@@ -158,9 +158,11 @@ class Decks:
                 for u, v in zip([p0]+at, at+[p1]):               # the stretches between posts, for things on walls
                     if dress and v-u > .7 and not any(w[0]-.3 < (u+v)/2 < w[2]+.3 for w in wins) and not any(b[0] == side and b[1] < (u+v)/2 < b[2] for b in bare):
                         self.bays.append((name, side, line, (u+v)/2, v-u, z0, z1, slope))
-                if dado:
-                    quad([pt(p0, z0+.1, .012), pt(p1, z0+.1, .012), pt(p1, z0+dado_h, .012), pt(p0, z0+dado_h, .012)], dado)
-                    ins.join(bar(pt(p0, z0+dado_h+.03, .01), pt(p1, z0+dado_h+.03, .01), .05, O.ORANGE, .03))
+                cuts = sorted([p0, p1]+[a for w in wins for a in (w[0], w[2]) if p0 < a < p1])
+                for a, b in zip(cuts, cuts[1:]) if dado else ():  # it dips under a window
+                    h = min([dado_h]+[w[1]-z0-.11 for w in wins if w[0] < (a+b)/2 < w[2]])
+                    quad([pt(a, z0+.1, .012), pt(b, z0+.1, .012), pt(b, z0+h, .012), pt(a, z0+h, .012)], dado)
+                    ins.join(bar(pt(a, z0+h+.03, .01), pt(b, z0+h+.03, .01), .05, O.ORANGE, .03))
                 ins.join(bar(pt(p0, z0+.06, .02), pt(p1, z0+.06, .02), .12, O.BLACK, .06))
         if floors:
             for u0, u1, v0, v1 in grid((x0, x1), (y0, y1), floor_holes):
@@ -313,7 +315,7 @@ class Decks:
         p.join(P.box(w-.1, d-.1, .05, "grate", 0, (0, 0, .055))).join(P.box(w-.14, d-.14, .03, "darkmetal", 0, (0, 0, .015)))
         for e in (-1, 1):
             p.join(P.box(w-.1, .06, .07, O.YELLOW, .01, (0, e*(d-.12)/2, .046))).join(P.box(.06, d-.24, .07, O.YELLOW, .01, (e*(w-.12)/2, 0, .046)))
-            p.join(P.box(.10, .16, 1.0, O.YELLOW, .01, (w/2-.02, e*(d/2-.18), .52))).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.04, e*(d/2-.18), .25)).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.04, e*(d/2-.18), .85))
+            p.join(P.box(.10, .16, 1.0, O.YELLOW, .01, (w/2-.06, e*(d/2-.18), .52))).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.04, e*(d/2-.18), .25)).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.04, e*(d/2-.18), .85))
         yy = d/2-.1
         p.join(K.tube([(-w/2+.12, yy, .08), (-w/2+.12, yy, 1.05), (w/2-.14, yy, 1.05), (w/2-.14, yy, .08)], .02, O.YELLOW, 8, .08)).join(K.rod((-w/2+.12, yy, .55), (w/2-.14, yy, .55), .015, O.YELLOW, 6))
         p.join(P.box(.20, .05, .26, O.DGREY, .01, (.55, yy, .93)))

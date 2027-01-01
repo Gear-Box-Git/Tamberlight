@@ -350,7 +350,7 @@ fn chaos(seed: u64, turns: u64) {
             let other = ids[r.random_range(0..ids.len())];
             let kit = g.fighting().unwrap().kit_of(who).cloned();
             let tx = TxId(r.random());
-            let act = match r.random_range(0..26) {
+            let act = match r.random_range(0..38) {
                 0 => { g.quit(who); on[i] = false; did = "quit"; None }
                 1 => { g.leave(who); on[i] = false; did = "drop"; None }
                 2 | 3 => { g.move_person(who, places[r.random_range(0..2)]); None }
@@ -407,6 +407,50 @@ fn chaos(seed: u64, turns: u64) {
                     bought = true;
                     Some(FightAction::Build { target: g.building_named("corrin_hangar").unwrap(), point: "term_guns".into(), from, parts, at_most: r.random_range(0..9_000) })
                 }
+                26 => Some(FightAction::Repack),
+                27..=37 => {
+                    // Anything from anywhere to anywhere, sometimes by someone standing at a locker.
+                    if r.random_bool(0.3) {
+                        g.move_person(who, places[r.random_range(0..2)]);
+                        g.step(|_, _| Control::None);
+                    }
+                    g.take_out();
+                    let _ = g.request(who, TxId(r.random()), Action::Fight(FightAction::Rummage));
+                    let near = g.take_out().into_iter().find_map(|(a, m)| match m {
+                        ToClient::Event(GameEvent::Fight(FightEvent::Near { piles })) if a == who => Some(piles),
+                        _ => None,
+                    }).unwrap_or_default();
+                    let pile = near.get(r.random_range(0..near.len().max(1)));
+                    let nook = |p: &PileCard| p.who.map_or(Nook::Locker, Nook::Pile);
+                    let from = [Nook::Worn, Nook::Worn, Nook::Belt, Nook::Bag, Nook::Bag, pile.map_or(Nook::Bag, nook), pile.map_or(Nook::Worn, nook)][r.random_range(0..7)];
+                    let to = [Nook::Worn, Nook::Worn, Nook::Belt, Nook::Bag, Nook::Bag, Nook::Ground, Nook::Locker][r.random_range(0..7)];
+                    let kit = kit.unwrap_or_default();
+                    let gear: Vec<String> = match from {
+                        Nook::Bag => kit.bag.iter().map(|s| match s {
+                            tl_server::fight::fighter::Stored::Gun(g) => g.spec.clone(),
+                            tl_server::fight::fighter::Stored::Piece(p) => p.id(),
+                            tl_server::fight::fighter::Stored::Part(p) | tl_server::fight::fighter::Stored::Blade(p) => p.clone(),
+                        }).collect(),
+                        _ => pile.map(|p| p.inside.gear.iter().map(|s| s.id.clone()).collect()).unwrap_or_default(),
+                    };
+                    let mags: Vec<u32> = match from {
+                        Nook::Belt => kit.pouch.belt.iter().map(|m| m.count).collect(),
+                        Nook::Bag => kit.pouch.pack.iter().map(|m| m.count).collect(),
+                        _ => pile.map(|p| p.inside.magazines.iter().map(|m| m.count).collect()).unwrap_or_default(),
+                    };
+                    let slots = ["helmet", "chest", "arms", "pack", "pressure", "boots"];
+                    let what = match r.random_range(0..9) {
+                        0 | 1 => Held::Piece { slot: slots[r.random_range(0..6)].into() },
+                        2 => kit.guns.first().map_or(Held::Blade, |g| Held::Gun { at: 0, id: g.spec.clone() }),
+                        3 => kit.guns.first().and_then(|g| g.parts.first()).map_or(Held::Blade, |p| Held::Fitted { gun: 0, part: p.clone() }),
+                        4 => Held::Dressings,
+                        5 if !mags.is_empty() => { let at = r.random_range(0..mags.len()); Held::Magazine { at: at as u16, count: mags[at] } }
+                        6 => Held::Thrown { id: "ostrell_frag".into() },
+                        _ if !gear.is_empty() => { let at = r.random_range(0..gear.len()); Held::Gear { at: at as u16, id: gear[at].clone() } }
+                        _ => Held::Supplies,
+                    };
+                    Some(FightAction::Move { what, from, to, count: r.random_range(1..3), onto: r.random_bool(0.3).then_some(0) })
+                }
                 22 => { g.with_fight(|f, h| f.take_in_for_test(h, who)); did = "jail"; None }
                 _ => {
                     if r.random_range(0..4) == 0 {
@@ -429,7 +473,7 @@ fn chaos(seed: u64, turns: u64) {
                 }
                 // Sent again, as after a dropped connection.
                 let _ = g.request(who, tx, Action::Fight(a.clone()));
-                if matches!(a, FightAction::Buy { .. } | FightAction::Build { .. } | FightAction::Search { .. } | FightAction::Store { .. } | FightAction::Take { .. }) {
+                if matches!(a, FightAction::Buy { .. } | FightAction::Build { .. } | FightAction::Search { .. } | FightAction::Store { .. } | FightAction::Take { .. } | FightAction::Move { .. } | FightAction::Repack) {
                     assert_eq!(tally(&mut g), once, "seed {seed} turn {turn}: twice {name}");
                 }
                 did = if first.is_ok() { Box::leak(name.split([' ', '{']).next().unwrap().to_string().into_boxed_str()) } else { "refused" };

@@ -51,6 +51,10 @@ func _sit(body: String, maker: String, weight: String) -> void:
 		var seated := i >= 60 and i < 210
 		rig.set_motion(Vector3.ZERO, Basis.IDENTITY, Vector3.ZERO, 6 if seated else 0, 0.0, 0.0)
 		rig.advance(STEP)
+		rig.get_skeleton().force_update_all_bone_transforms()  # no frames go by here to do it
+		for h in held:
+			if h is BoneAttachment3D:
+				h.on_skeleton_update()
 		stow.step(STEP)
 		var now := pack.global_position
 		if i > 5:                                  # a jump is a sudden change of speed
