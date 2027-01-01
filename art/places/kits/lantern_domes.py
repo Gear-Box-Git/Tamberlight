@@ -468,6 +468,14 @@ def ld_sick_bed(m):
     m.collide((0.98, 0.75, 2.1), (0, 0.375, 0)).collide((0.45, 0.55, 0.42), (0.85, 0.275, -0.77)).collide((0.32, 1.95, 0.3), (-0.72, 0.975, -0.84))
 
 
+def round_bunk(p, m, at, yaw, **k):
+    """A bunk with its back to a round wall. The gap behind it is boxed in, as anyone who climbed up could drop in there and never get out."""
+    p.put("ld_bunk", at, yaw, **k)
+    q, at = ry(yaw), np.asarray(at, float)
+    m.box("timber_pale", (1.9, 0.03, 0.44), at + q @ np.array([0, 2.385, -0.705]), q, bevel=0.004, color=0.85)
+    m.collide((1.9, 2.4, 0.44), at + q @ np.array([0, 1.2, -0.705]), q)
+
+
 @piece(far=60)
 def ld_bunk(m):
     """Two bunks along X, back to -Z, pillows at -X: mattresses, covers, reading lamps, a guard rail, a ladder and a curtain on a rail."""

@@ -77,8 +77,8 @@ jobs:
       fail-fast: ${{ inputs.base != '' }}
       matrix:
         os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.ref) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
-        part: [bots, rest]
-        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"bots"}]' || '[]') }}
+        part: [bots, server, rest]
+        exclude: ${{ fromJSON(inputs.landed && '[{"os":"ubuntu-latest","part":"bots"},{"os":"ubuntu-latest","part":"server"}]' || '[]') }}
     steps:
       # Without the big files that no Rust test reads.
       - uses: actions/checkout@v7
@@ -102,7 +102,7 @@ jobs:
           restore-keys: rust2-${{ matrix.os }}-
       # On Linux after landing, only a new Cargo.lock needs a build, for its cache.
       - if: '!(inputs.landed && runner.os == ''Linux'') || steps.cache.outputs.cache-hit != ''true'''
-        run: python tools/build/rust_tests.py ${{ matrix.part == 'bots' && '--only tl-bots' || '--except tl-bots' }}
+        run: python tools/build/rust_tests.py ${{ matrix.part == 'rest' && '--except tl-bots tl-server' || format('--only tl-{0}', matrix.part) }}
       - if: matrix.part == 'rest' && !(inputs.landed && runner.os == 'Linux')
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Our own crates are built again every time, so only what they need is worth keeping.

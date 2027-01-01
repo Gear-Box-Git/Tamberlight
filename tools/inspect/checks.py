@@ -893,7 +893,7 @@ def run(what, only=CHECKS, inside=None):
 
 def every():
     return [f"ship:{p.name}" for p in sorted(space.SHIPS.iterdir()) if (p / f"{p.name}.json").exists() and (p / f"{p.name}_out_lod0.glb").exists()] + \
-        [f"place:{p.stem}" for p in sorted(space.PLACES.glob("*.json")) if "instances" in json.loads(p.read_text())]
+        [f"place:{p.stem}" for p in sorted(space.PLACES.glob("*.json")) if "ship" not in (d := json.loads(p.read_text())) and "instances" in d]  # a wreck is checked as the ship it is
 
 
 def digest(what):

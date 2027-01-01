@@ -46,6 +46,13 @@ pub(crate) struct Lanterns {
     left_alone: BTreeMap<EntityId, Tick>,
     /// Ships that are sure to draw them.
     sure: BTreeSet<EntityId>,
+    by_chance: bool,
+}
+
+impl Lanterns {
+    pub fn is_warming(&self, ship: EntityId) -> bool {
+        self.warming.contains_key(&ship)
+    }
 }
 
 /// What a raider has for getting away, and for keeping others from it.
@@ -80,9 +87,11 @@ impl Kit {
 }
 
 impl Combat {
-    /// Tells which players' ships are warming a Wick. Call before [`Combat::step`].
-    pub fn set_warming(&mut self, ships: &[EntityId]) {
+    /// Tells which players' ships are warming a Wick, and whether raiders may come by chance or only to those
+    /// they are expected at. Call before [`Combat::step`].
+    pub fn set_warming(&mut self, ships: &[EntityId], by_chance: bool) {
         let l = &mut self.raiders.lanterns;
+        l.by_chance = by_chance;
         l.warming.retain(|id, _| ships.contains(id));
         for id in ships {
             l.warming.entry(*id).or_insert(Some(0.0));
@@ -142,7 +151,7 @@ impl Combat {
             *waited = None;
             let Some(p) = self.ships.get(&id).filter(|h| h.npc.is_none()).and_then(|h| h.track.now()).copied() else { continue };
             let busy = self.ships.values().any(|h| h.raider() && h.track.now().is_some_and(|n| apart(world, &p.pose, &n.pose, self.tick) < 3.0 * from));
-            let lucky = self.raiders.lanterns.left_alone.contains_key(&id) || !self.dice.chance(chance);
+            let lucky = !self.raiders.lanterns.by_chance || self.raiders.lanterns.left_alone.contains_key(&id) || !self.dice.chance(chance);
             let sure = self.raiders.lanterns.sure.contains(&id);
             if busy || !self.in_the_open(world, &p.pose) || self.spoken_for(world, &p.pose) || lucky && !sure {
                 continue;

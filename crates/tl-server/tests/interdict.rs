@@ -305,3 +305,21 @@ fn fly_still(game: &mut World_, seconds: f64) -> Told {
     }
     told
 }
+
+#[test]
+fn in_a_test_world_raiders_come_to_a_wick_only_when_asked_for() {
+    let trip = |asked: bool| {
+        let mut game = open(&[Preview::Wick, Preview::Combat]);
+        game.join(ANN, "Ann").unwrap();
+        ask(&mut game, ANN, Action::Test(TestAsk::Go { to: "flight/far".into(), ship: true })).unwrap();
+        if asked {
+            ask(&mut game, ANN, Action::Test(TestAsk::Interdict { runaway: false })).unwrap();
+        }
+        fly_still(&mut game, 1.0);
+        ask(&mut game, ANN, Action::PlotWick { to: Some(body::SILL) }).unwrap();
+        let ann = id(&game, ANN);
+        news(&fly(&mut game, 85.0, None), ANN, ann)
+    };
+    assert_eq!(trip(true), [WickNews::Damped]);
+    assert_eq!(trip(false), [WickNews::Crossed]);
+}
