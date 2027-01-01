@@ -2,6 +2,8 @@
 {"check": "loose", "what": "touches nothing", "part": "hp_desk#1/steel_dark", "at": [-4.85, 0.89, -24.0], "size": [0.89, 1.78, 2.4], "gap": 0.18, "nearest": "own:yard@standin_terrain/concrete", "pieces": 275},
 {"check": "loose", "what": "touches nothing", "part": "hp_desk#0/steel_dark", "at": [9.0, -23.11, -5.05], "size": [2.4, 1.78, 0.89], "gap": 0.15, "nearest": "own:workings/concrete", "pieces": 275},
 {"check": "loose", "what": "touches nothing", "part": "hp_job_board_pithead#0/yellow", "at": [-25.75, 2.25, 4.1], "size": [0.1, 1.3, 2.2], "gap": 0.098, "nearest": "hw_wall_grey#3/wall_panel_dark", "pieces": 117},
+{"check": "loose", "what": "touches nothing", "part": "hp_ore_cart#5/stone", "at": [7.0, 1.45, 5.6], "size": [1.84, 0.69, 1.16], "gap": 0.026, "nearest": "hp_ore_cart#5/rust", "pieces": 81, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "hp_ore_cart#1/stone", "at": [12.8, -22.55, 1.0], "size": [1.77, 0.69, 1.04], "gap": 0.026, "nearest": "hp_ore_cart#1/rust", "pieces": 81, "times": 2},
 {"check": "loose", "what": "touches nothing", "part": "hw_wall_pipes#0/white_panel", "at": [-28.1, 1.92, 6.48], "size": [0.86, 0.42, 0.09], "gap": 0.042, "nearest": "hw_wall_pipes#0/gold_foil", "pieces": 23, "times": 2},
 {"check": "loose", "what": "touches nothing", "part": "hw_wall_door#0/steel_dark", "at": [-30.95, 1.75, 6.2], "size": [0.16, 0.24, 0.07], "gap": 0.02, "nearest": "hw_wall_door#0/concrete", "pieces": 2, "times": 2},
 {"check": "loose", "what": "touches nothing", "part": "hw_wall_door#1/steel_dark", "at": [-18.2, 1.75, 9.05], "size": [0.07, 0.24, 0.16], "gap": 0.02, "nearest": "hw_wall_door#1/concrete", "pieces": 2, "times": 2},
