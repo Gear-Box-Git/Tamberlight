@@ -56,6 +56,9 @@ func _run() -> void:
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 1, "point": "door_clinic"})
 	expect(hands.press(me, -1, func(_id: String) -> bool: return false), {})
+	# Right up against it, past the spot its button is at.
+	expect(offer(hands, me, -1, door + Vector3(0.2, 0, 0.65), door + Vector3(0.2, 1, 4)), ["Open the door"])
+	expect(offer(hands, me, -1, door + Vector3(0.2, 0, 0.5), door + Vector3(6, 1, 0.5)), [])
 	# What a story asks for comes first, also half a metre further off and at eye height. Then the door is there again.
 	var notice := {"act": "Look", "position": door + Vector3(0.5, 1.6, 0), "up": Vector3.UP, "radius": 1.3, "text": "Read the notice"}
 	expect(offer(hands, me.merged({"marks": [notice]}), -1, door + Vector3(0, 0, 1), door), ["Read the notice"])
