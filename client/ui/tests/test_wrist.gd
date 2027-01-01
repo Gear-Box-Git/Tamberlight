@@ -154,6 +154,10 @@ func test_job_filters_counts_and_order() -> void:
 	var j := _show(UiJobsScreen.new()) as UiJobsScreen
 	await frames()
 	same(j.listed().map(func(o: Dictionary) -> int: return o["pay"]), [17250, 14000, 11500, 9800, 6200, 5900, 3400], "best paid first")
+	var least: Dictionary = state.offers.filter(func(o: Dictionary) -> bool: return o["pay"] == 3400)[0]
+	least["guide"] = true
+	same(j.listed()[0]["pay"], 3400, "a new player's first job leads")
+	least.erase("guide")
 	j.only_mine = true
 	same(j.listed().size(), 5, "only takeable")
 	j.only_mine = false
