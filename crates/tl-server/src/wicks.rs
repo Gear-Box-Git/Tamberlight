@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{ship::PilotInput, AccountId, EntityId, ItemId, Tick, TICK_HZ};
 use tl_flight::{
-    wick::{fight_hold, fits, Ember, Event, Hold, PlotError, Wick, WickSpec, DARK_SECONDS},
+    flame::Pull,
+    wick::{fight_hold, fits, Ember, Event, Hold, PlotError, Wick, WickSpec},
     ShipSpec, ShipState,
 };
 use tl_ledger::RecordChange;
@@ -78,17 +79,25 @@ struct Saved {
     rest: f64,
 }
 
+fn read((k, v): (String, Vec<u8>)) -> Option<(String, Wick)> {
+    match serde_json::from_slice::<Saved>(&v) {
+        Ok(s) if s.glass.is_finite() && s.rest.is_finite() => Some((k, Wick { glass: s.glass.max(0.0), rest: s.rest.max(0.0), ..Wick::default() })),
+        _ => {
+            eprintln!("saved drive {k} unreadable, filling it");
+            None
+        }
+    }
+}
+
 impl Wicks {
     /// `records` are the saved ones of [`KIND_WICK`].
     pub fn new(records: Vec<(String, Vec<u8>)>) -> Self {
-        let read = |(k, v): (String, Vec<u8>)| match serde_json::from_slice::<Saved>(&v) {
-            Ok(s) if s.glass.is_finite() && s.rest.is_finite() => Some((k, Wick { glass: s.glass.max(0.0), rest: s.rest.max(0.0), ..Wick::default() })),
-            _ => {
-                eprintln!("saved drive {k} unreadable, filling it");
-                None
-            }
-        };
         Self { fits: fits(), saved: records.into_iter().filter_map(read).collect(), ..Self::default() }
+    }
+
+    /// How a ship's drive was when it left another server. Call before [`Wicks::add`].
+    pub fn moved_in(&mut self, records: Vec<(String, Vec<u8>)>) {
+        self.saved.extend(records.into_iter().filter_map(read));
     }
 
     /// Gives a ship its drive, if its kind can carry one. Until shops sell drives and lampglass,
@@ -98,7 +107,7 @@ impl Wicks {
         let mut wick = self.saved.remove(&key(item)).unwrap_or(Wick::full(&drive));
         wick.glass = wick.glass.min(drive.glass);
         wick.rest = wick.rest.min(drive.rest);
-        self.aboard.insert(ship, Aboard { item, lent: false, fitted: Fitted { drive, wick, hold: None }, hit: None, caught: None });
+        self.aboard.insert(ship, Aboard { item, lent: false, fitted: Fitted { drive, wick, hold: None, damp: None }, hit: None, caught: None });
     }
 
     /// The drive of a ship on loan, which is never saved.
@@ -134,12 +143,12 @@ impl Wicks {
 
     /// How many of a ship's lights are out, 0..=1.
     pub fn dimmed(&self, ship: EntityId) -> f32 {
-        self.get(ship).map_or(0.0, |f| f.wick.crossing.map_or(f.wick.dark / DARK_SECONDS, |c| c.warmed) as f32)
+        self.get(ship).map_or(0.0, Fitted::dimmed)
     }
 
     /// The ship came out of a crossing within the last second, so whoever first sees it now saw it come.
     pub fn just_came(&self, ship: EntityId) -> bool {
-        self.get(ship).is_some_and(|f| f.wick.dark > DARK_SECONDS - 1.0)
+        self.get(ship).is_some_and(|f| f.wick.rest > 0.0 && f.wick.came < 1.0)
     }
 
     /// The ship gave or took a hit, shields included. Holds the drive for a while.
@@ -160,6 +169,13 @@ impl Wicks {
     pub fn landed(&mut self, ship: EntityId) {
         if let Some(f) = self.get_mut(ship) {
             f.wick.glass = f.drive.glass;
+        }
+    }
+
+    /// What the dampers out there do to each ship this tick. To those not named, nothing.
+    pub fn damp(&mut self, pulls: &BTreeMap<EntityId, Pull>) {
+        for (id, a) in &mut self.aboard {
+            a.fitted.damp = pulls.get(id).copied();
         }
     }
 

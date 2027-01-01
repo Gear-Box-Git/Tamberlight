@@ -8,9 +8,10 @@
 
 use crate::{
     burn::{line_meets, off_line, turn_to_line, Obstacle, LINE_UP, STRAY},
+    flame::{Finish, Flame, Pull, Temper},
     Env, ShipSpec, ShipState,
 };
-use glam::{DQuat, DVec3};
+use glam::{DQuat, DVec2, DVec3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tl_core::{
@@ -30,9 +31,13 @@ pub const MAX_SPEED: f64 = 200.0;
 pub const FIGHT_SECONDS: f64 = 90.0;
 /// Seconds after arriving with no engines, guns or shields while the ship's lights come back.
 pub const DARK_SECONDS: f64 = 8.0;
+/// The same after being pulled short by a damper.
+pub const SHORT_DARK_SECONDS: f64 = 14.0;
+/// What perfect tending of the flame saves of the glass, the rest and the dark.
+const SAVES: (f64, f64, f64) = (0.2, 0.4, 0.5);
 /// Seconds the pilot may let go or wander while warming before the wick goes out. A stumble in the
 /// connection must not cost a crossing.
-pub const GRACE: f64 = 1.0;
+pub const GRACE: f64 = 3.0;
 /// Share of the warm-up in which the ship may still be turning onto its line and opening its panels.
 pub const LINE_UP_BY: f64 = 0.65;
 /// Seconds the ember stays at the place a ship left.
@@ -65,6 +70,8 @@ pub struct WickSpec {
     pub thrift: f64,
     /// Seconds before it can warm again.
     pub rest: f64,
+    /// How its flame behaves.
+    pub temper: Temper,
 }
 
 /// Every ship that can carry one, by file name in `data/ships`.
@@ -90,6 +97,9 @@ pub struct Wick {
     pub rest: f64,
     /// Seconds until the ship's lights are back after arriving. Guns and shields stay off till then.
     pub dark: f64,
+    /// Seconds since it last came out of a crossing, while it rests.
+    #[serde(default)]
+    pub came: f64,
     pub crossing: Option<Crossing>,
 }
 
@@ -107,6 +117,9 @@ pub struct Crossing {
     /// Seconds since the throttle was last held on the line, up to [`GRACE`].
     #[serde(default)]
     pub slipped: f64,
+    /// Lit once the ship is lined up. The pilot tends it from then on.
+    #[serde(default)]
+    pub flame: Option<Flame>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,6 +159,8 @@ pub enum Trouble {
     NoGlass,
     /// Still cooling from the last one.
     Resting,
+    /// Somebody's damper drew the light out of it.
+    Damped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -154,6 +169,8 @@ pub enum Event {
     Snuffed(Option<Trouble>),
     /// The ship has moved. The server leaves an [`Ember`] where it was.
     Crossed(Ember),
+    /// The same, but a damper pulled it short: the ember's `to` is where it came out, in open space.
+    Short(Ember),
 }
 
 /// What a crossing leaves behind. Anyone close enough to read it learns where the ship went.
@@ -219,7 +236,7 @@ impl Crossing {
         if need > glass {
             return Err(PlotError::NotEnoughGlass);
         }
-        Ok(Self { from, to, mass, glass: need, warmed: 0.0, slipped: 0.0 })
+        Ok(Self { from, to, mass, glass: need, warmed: 0.0, slipped: 0.0, flame: None })
     }
 }
 
@@ -257,9 +274,11 @@ impl Wick {
 ///
 /// With a crossing plotted and travel mode on, holding the throttle past half warms the wick, and a
 /// centred stick lets the computer point the ship meanwhile. It must be on the line with its panels
-/// open by [`LINE_UP_BY`], or the wick waits there. Letting go, or after that steering off the line,
-/// for longer than [`GRACE`] puts it out, and so does any [`Trouble`]: the glass burned so far is
-/// lost and the crossing must be plotted again.
+/// open by [`LINE_UP_BY`], or the wick waits there. From when it first is, the computer holds the ship
+/// and the stick moves the [`Flame`] instead. Letting go for longer than [`GRACE`] puts it out, and so
+/// does any [`Trouble`]: the glass burned so far is lost and the crossing must be plotted again.
+///
+/// `damp` is what the dampers on the ship do to the flame, which the server works out each tick.
 ///
 /// As with a long burn, keep the pose in `FrameId::System` while a crossing is plotted.
 #[allow(clippy::too_many_arguments)]
@@ -268,6 +287,7 @@ pub fn step(
     ship: &mut ShipState,
     input: &PilotInput,
     hold: Option<Hold>,
+    damp: Option<Pull>,
     env: &Env,
     spec: &ShipSpec,
     drive: &WickSpec,
@@ -278,6 +298,7 @@ pub fn step(
     }
     let mut input = *input;
     wick.rest = (wick.rest - dt).max(0.0);
+    wick.came = if wick.rest > 0.0 { wick.came + dt } else { 0.0 };
     if wick.dark > 0.0 {
         wick.dark = (wick.dark - dt).max(0.0);
         input = PilotInput { translate: DVec3::ZERO, rotate: DVec3::ZERO, throttle: 0.0, ..input };
@@ -294,6 +315,11 @@ pub fn step(
     if let Some(mut c) = wick.crossing {
         let travel = input.mode == FlightMode::Travel;
         let off = off_line(ship, c.to);
+        // Right and up, as the pilot means it. The nose goes up and left for positive numbers.
+        let stick = DVec2::new(-input.rotate.y, input.rotate.x);
+        if c.flame.is_some() && travel {
+            input.rotate = DVec3::ZERO;
+        }
         if travel && !env.crowded {
             turn_to_line(&mut input, off, spec);
         }
@@ -312,7 +338,15 @@ pub fn step(
             c.warmed += share;
             c.slipped = 0.0;
             wick.glass = (wick.glass - c.glass * share).max(0.0);
+            if set && c.flame.is_none() {
+                // Every crossing blows differently, and server and client must agree how.
+                c.flame = Some(Flame::new((c.to.x.to_bits() ^ c.to.y.to_bits().rotate_left(21) ^ c.to.z.to_bits().rotate_left(42)) as u32));
+            }
+            let burns = c.flame.as_mut().is_none_or(|f| f.step(drive.temper, stick, damp, dt));
             wick.crossing = Some(c);
+            if !burns {
+                event = wick.snuff(Some(Trouble::Damped));
+            }
             // The ship must coast while it warms.
             input.translate = DVec3::ZERO;
         } else if c.warmed > 0.0 {
@@ -335,14 +369,25 @@ pub fn step(
             input.throttle = 0.0;
             input.assists.cruise = false;
         }
-        if c.warmed >= 1.0 - 1e-9 {
-            let ember = Ember { at: ship.pose.pos, to: c.to };
-            ship.pose.pos = c.to;
+        // To the nearest tick: a guess corrected by the server has other rounding, and must not cross a tick
+        // before the ship does.
+        if c.warmed >= 1.0 - dt / drive.warm.max(1.0) / 2.0 && wick.crossing.is_some() {
+            let finish = c.flame.map_or(Finish::Whole { skill: 0.0 }, |f| f.finish(damp));
+            let (to, saved) = match finish {
+                Finish::Whole { skill } => (c.to, skill),
+                // The plotted line misses every body, so anywhere on it is safe to come out.
+                Finish::Short { reached } => (ship.pose.pos.lerp(c.to, reached), 0.0),
+            };
+            let ember = Ember { at: ship.pose.pos, to };
+            ship.pose.pos = to;
             ship.visible.throttle = 0.0;
             ship.visible.skin_temp = ship.visible.skin_temp.max(ARRIVE_TEMP);
-            *wick = Wick { glass: wick.glass, rest: drive.rest, dark: DARK_SECONDS, crossing: None };
+            let short = matches!(finish, Finish::Short { .. });
+            let dark = if short { SHORT_DARK_SECONDS } else { DARK_SECONDS * (1.0 - SAVES.2 * saved) };
+            let glass = (wick.glass + c.glass * SAVES.0 * saved).min(drive.glass);
+            *wick = Wick { glass, rest: drive.rest * (1.0 - SAVES.1 * saved), dark, came: 0.0, crossing: None };
             // `env` was sampled at the old place, so the ship starts flying again next tick.
-            return Some(Event::Crossed(ember));
+            return Some(if short { Event::Short(ember) } else { Event::Crossed(ember) });
         }
     }
     crate::step(ship, &input, env, spec, dt);

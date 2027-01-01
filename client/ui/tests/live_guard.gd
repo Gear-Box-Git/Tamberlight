@@ -34,7 +34,7 @@ func _run() -> void:
 	var started: Array[int] = []
 	if not guard:
 		var exe := ProjectSettings.globalize_path("res://bin/tamberlight-server" + (".exe" if OS.has_feature("windows") else ""))
-		started.append(OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--preview", "trade", "--start", "vantry:18,10",
+		started.append(OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--test", "--players", "2", "--start", "vantry:18,10",
 			"--save", OS.get_user_data_dir().path_join("server_guard"), "--data", ProjectSettings.globalize_path("res://../data")]))
 		await create_timer(1.5).timeout
 	root.get_node("Game").connect_to("127.0.0.1:%d" % PORT, "Bo" if guard else "Sam")
@@ -52,6 +52,7 @@ func _run() -> void:
 
 
 func _hire(started: Array[int]) -> void:
+	await _first_job()
 	var purse: int = ui.state.money
 	ui.open("contract")
 	await _until(func() -> bool: return not ui.screen.waiting)
@@ -95,6 +96,19 @@ func _keep_watch() -> void:
 		await process_frame
 	await _until(func() -> bool: return ui.state.money != purse)
 	_say(job.call().is_empty() and ui.state.money == purse + PAY, "paid %d" % (ui.state.money - purse))
+
+
+## Nobody hires anybody before they finished a job, so this skips through a short one, as the test menu would.
+func _first_job() -> void:
+	var game := root.get_node("Game")
+	game.request(TryList.ask(["job", "repair_sparks_in_the_street"]))
+	await _until(func() -> bool: return ui.state.jobs.size() == 1)
+	for i in 20:
+		if ui.state.jobs.is_empty():
+			break
+		game.request({"type": "Test", "value": "Skip"})
+		await create_timer(0.3).timeout
+	_say(ui.state.jobs.is_empty(), "a first job is done")
 
 
 func _press(words: String) -> void:

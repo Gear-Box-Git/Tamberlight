@@ -45,5 +45,13 @@
 {"check": "room", "what": "cupboard door: no space to stand once it is open", "part": "own:garage_gear/wall_panel_dark", "at": [-7.5, 0.97, -14.01], "size": [0.74, 0.74], "faces": [1.0, 0.0, 0.0]},
 {"check": "moves", "what": "bay goes through it", "part": "own:garage_trim/yellow", "at": [-24.2, 5.06, -5.98], "mover": "own:bay_1", "deep": 0.22, "open": [0.08, 1.0, 1.0], "size": [4.36, 0.62, 4.36]},
 {"check": "moves", "what": "bay goes through it", "part": "hw_ceiling#14/yellow", "at": [-27.26, 4.38, -6.04], "mover": "own:bay_1", "deep": 0.52, "open": [0.17, 0.17, 0.92], "size": [0.16, 0.03, 4.0], "times": 4},
-{"check": "moves", "what": "bay goes through it", "part": "own:garage_trim/yellow", "at": [-23.78, 5.06, -6.04], "mover": "own:bay_2", "deep": 0.22, "open": [0.08, 1.0, 1.0], "size": [4.36, 0.62, 0.36], "times": 3}
+{"check": "moves", "what": "bay goes through it", "part": "own:garage_trim/yellow", "at": [-23.78, 5.06, -6.04], "mover": "own:bay_2", "deep": 0.22, "open": [0.08, 1.0, 1.0], "size": [4.36, 0.62, 0.36], "times": 3},
+{"check": "trips", "what": "lip across the floor", "part": "hw_wall_door#2/steel_dark", "at": [-12.17, 0.52, -8.04], "high": 0.023, "run": 1.2, "times": 3},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_door#3/concrete", "other": "hw_wall_door#3/steel_dark", "at": [-5.3, 1.84, -5.88], "area": 0.388, "times": 4},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_window#3/steel_dark", "other": "hw_wall_window#3/wall_panel_dark", "at": [-0.4, 1.84, -5.88], "area": 0.281, "times": 3},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_window#0/plate_rust", "other": "hw_wall_window#0/steel_dark", "at": [-0.4, 3.16, -17.88], "area": 0.241, "times": 5},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_floor_grate#10/grating", "other": "hw_floor_grate#10/steel_dark", "at": [-25.33, 0.47, -10.0], "area": 0.24, "times": 11},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_open#0/steel_dark", "other": "hw_wall_open#0/wall_panel_dark", "at": [-0.5, 1.84, -10.12], "area": 0.202},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_open#0/plate_rust", "other": "hw_wall_open#0/steel_dark", "at": [-0.5, 3.16, -9.88], "area": 0.18},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_door#3/steel_dark", "other": "hw_wall_door#3/yellow", "at": [-5.3, 0.63, -6.18], "area": 0.075, "times": 4}
 ]

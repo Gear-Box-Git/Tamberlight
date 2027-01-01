@@ -7,5 +7,7 @@
 {"check": "loose", "what": "touches nothing", "part": "own:building/window_warm", "at": [50.28, -0.97, 1.28], "size": [0.3, 0.34, 1.27], "gap": 0.226, "nearest": "own:building/steel_dark", "pieces": 1},
 {"check": "loose", "what": "touches nothing", "part": "lg_stall#0/screen_lit", "at": [-14.99, 1.05, -6.38], "size": [0.18, 0.19, 0.32], "gap": 0.045, "nearest": "lg_stall#0/timber_pale", "pieces": 1},
 {"check": "ends", "what": "pipe ends in the air", "part": "lg_tree_orange#1/timber_dark", "at": [-5.2, 1.12, -12.56], "thick": 0.18, "long": 1.22, "points": [-0.0, 1.0, -0.0], "free": 0.89, "times": 2},
-{"check": "moves", "what": "door goes through it", "part": "own:building/steel", "at": [3.72, 1.96, 19.81], "mover": "own:door_inner", "deep": 0.64, "open": [1.0, 1.0, 1.0], "size": [6.02, 0.05, 2.01]}
+{"check": "moves", "what": "door goes through it", "part": "own:building/steel", "at": [3.72, 1.96, 19.81], "mover": "own:door_inner", "deep": 0.64, "open": [1.0, 1.0, 1.0], "size": [6.02, 0.05, 2.01]},
+{"check": "trips", "what": "lip across the floor", "part": "lg_lawn#11/clay", "at": [-15.89, 0.05, -2.44], "high": 0.045, "run": 0.4, "times": 36},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "lg_gun_locker#0/green", "other": "lg_gun_locker#0/steel_dark", "at": [-1.98, 0.56, 23.28], "area": 0.027}
 ]

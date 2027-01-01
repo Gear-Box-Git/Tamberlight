@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 37;
+pub const PROTOCOL: u32 = 40;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,6 +100,9 @@ pub enum Action {
     PlotBurn { to: Option<u16> },
     /// Plot a crossing with the Wick drive instead, for ships that carry one. `None` clears it.
     PlotWick { to: Option<u16> },
+    /// Turn the damper of the ship you fly on or off. It works on a ship that is warming its Wick, ahead
+    /// of the nose and within reach.
+    Damp { on: bool },
     Say { channel: Channel, text: String },
     Fight(FightAction),
     /// Trade and contracts.
@@ -275,6 +278,11 @@ pub enum GameEvent {
     Deal(DealNews),
     /// Sent to everyone who sees the ship, and again to those who see it arrive.
     Wick { ship: EntityId, news: WickNews },
+    /// A ship's damper has taken hold of another, or let go.
+    Damper { by: EntityId, on: Option<EntityId> },
+    /// To whoever works a damper, twice a second: what it has hold of, how far off she is and how much
+    /// of her grip is left, 0..=1. `None` while it finds nothing.
+    Damping { on: Option<EntityId>, far: f32, grip: f32 },
     /// This player came close enough to an ember to read which body or station it leads to.
     EmberRead { ember: EntityId, to: u16 },
     Make(MakeNews),
@@ -348,8 +356,12 @@ pub enum BackNews {
 pub enum WickNews {
     /// Went out while warming.
     Snuffed,
+    /// The same, because of somebody's damper.
+    Damped,
     /// Left here, or came out here.
     Crossed,
+    /// The same, but a damper pulled it short, so it came out somewhere on the way.
+    Short,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

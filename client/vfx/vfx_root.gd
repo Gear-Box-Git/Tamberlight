@@ -83,6 +83,7 @@ func _ready() -> void:
 	add_child(steps)
 	add_child(bursts)
 	add_child(wind)
+	add_child(DamperThreads.new())
 	_follow_settings()
 	listen_to(get_node_or_null("/root/Game"))
 

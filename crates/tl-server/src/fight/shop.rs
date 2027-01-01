@@ -19,7 +19,7 @@ const MOST_KG: f64 = 40.0;
 const MOST_STORED: usize = 60;
 
 impl Fight {
-    fn sells(&self, i: usize, point: &str) -> Result<&[Ware], Refusal> {
+    pub(super) fn sells(&self, i: usize, point: &str) -> Result<&[Ware], Refusal> {
         self.data.sells(scene()[i].name, point).ok_or(Refusal::Invalid)
     }
 

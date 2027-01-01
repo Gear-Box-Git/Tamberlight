@@ -1,4 +1,4 @@
-use crate::{Asset, Batch, Entry, Holder, Outcome, Place, Storage, StorageError, TxRecord, AWAY, MINT, SCRAP};
+use crate::{Applied, Asset, Batch, DayTotal, Entry, Holder, Outcome, Place, Storage, StorageError, TxRecord, AWAY, MINT, SCRAP};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
@@ -101,7 +101,7 @@ impl<S: Storage> Ledger<S> {
             return Err(LedgerError::NeedsReload);
         }
         if let Some(before) = self.storage.applied(batch.tx).map_err(LedgerError::Storage)? {
-            return if before == batch.entries { Ok(Outcome::AlreadyApplied) } else { Err(LedgerError::TxReused(batch.tx)) };
+            return if before.is(&batch.entries) { Ok(Outcome::AlreadyApplied) } else { Err(LedgerError::TxReused(batch.tx)) };
         }
         let changes = self.check(&batch.entries)?;
         if let Err(e) = self.storage.commit(&batch) {
@@ -242,7 +242,7 @@ impl<S: Storage> Ledger<S> {
         self.reloads
     }
     /// What this id moved, if it was saved before.
-    pub fn applied(&mut self, tx: TxId) -> Result<Option<Vec<Entry>>, LedgerError> {
+    pub fn applied(&mut self, tx: TxId) -> Result<Option<Applied>, LedgerError> {
         self.storage.applied(tx).map_err(LedgerError::Storage)
     }
     pub fn records(&mut self, kind: &str) -> Result<Vec<(String, Vec<u8>)>, LedgerError> {
@@ -250,6 +250,14 @@ impl<S: Storage> Ledger<S> {
     }
     pub fn history(&mut self, owner: AccountId, limit: usize) -> Result<Vec<TxRecord>, LedgerError> {
         self.storage.history(owner, limit).map_err(LedgerError::Storage)
+    }
+    /// Notes which day it is, and lets old changes give up their entries for daily totals: at most `most`
+    /// of those made before `day` less `keep` days. Says how many. See [`Storage::roll_up`].
+    pub fn tidy(&mut self, day: i64, keep: i64, most: usize) -> Result<usize, LedgerError> {
+        self.storage.start_day(day).and_then(|()| self.storage.roll_up(day - keep, most)).map_err(LedgerError::Storage)
+    }
+    pub fn totals(&mut self, owner: AccountId) -> Result<Vec<DayTotal>, LedgerError> {
+        self.storage.totals(owner).map_err(LedgerError::Storage)
     }
     pub fn needs_reload(&self) -> bool {
         self.stale

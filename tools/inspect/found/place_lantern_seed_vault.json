@@ -9,5 +9,10 @@
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:building/orange_panel", "at": [-2.6, 1.6, 35.3], "thick": 0.06, "long": 1.6, "points": [0.0, 1.0, 0.0], "free": 3.0, "times": 10},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [3.0, 10.4, 8.0], "thick": 0.14, "long": 3.83, "points": [0.11, -0.99, 0.0], "free": 3.0, "times": 2},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [2.73, 7.4, 6.87], "thick": 0.14, "long": 3.01, "points": [-0.0, -1.0, -0.0], "free": 0.1},
-{"check": "moves", "what": "door goes through it", "part": "own:building/white_panel", "at": [2.12, 2.54, 27.16], "mover": "own:door_shelter", "deep": 1.05, "open": [0.42, 0.83, 1.0], "size": [0.23, 0.36, 6.0]}
+{"check": "moves", "what": "door goes through it", "part": "own:building/white_panel", "at": [2.12, 2.54, 27.16], "mover": "own:door_shelter", "deep": 1.05, "open": [0.42, 0.83, 1.0], "size": [0.23, 0.36, 6.0]},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/grating", "at": [-1.51, 0.05, 30.01], "high": 0.045, "run": 5.5, "times": 3},
+{"check": "trips", "what": "lip across the floor", "part": "own:building/pad_slab", "at": [16.58, 0.02, 56.01], "high": 0.032, "run": 13.7, "times": 2},
+{"check": "trips", "what": "slot in the floor", "part": "own:building/paint_white", "at": [2.94, -0.0, 38.06], "wide": 0.2, "run": 0.4, "times": 3},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:building/white_panel", "other": "own:door_shelter/rubber", "at": [0.41, 2.61, 27.04], "area": 0.034},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "ld_seed_shelf#0/black", "other": "ld_seed_shelf#0/timber_pale", "at": [-2.26, 0.61, 11.6], "area": 0.015, "times": 6}
 ]

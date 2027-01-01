@@ -67,7 +67,8 @@ impl<S: Storage> Jobs<S> {
         parcel.holdings.sort();
         items.sort_unstable();
         for i in &items {
-            let info = self.items.get(i).ok_or_else(|| JobError::BadRecord(format!("nothing known of item {:032x}", i.0)))?;
+            // What players make is known to the workshops alone.
+            let Some(info) = self.items.get(i) else { continue };
             if info.listed || info.share.is_some() {
                 return Err(busy());
             }
