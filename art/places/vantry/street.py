@@ -45,23 +45,19 @@ def grime(p):
 
 def ground(p):
     m = Mesh()
-    m.slab("flagstone_wet", 35.0, 38.0, -4.0, 0.0, -2.9, 2.9, bevel=0)
+    m.slab("flagstone_wet", 36.0, 38.0, -4.0, 0.0, -2.9, 2.9, bevel=0)
     m.slab("flagstone_wet", 38.0, 38.45, -4.0, 0.15, -2.9, 2.9, bevel=0.02)
     m.slab("flagstone_wet", 38.45, 88.05, -4.0, Y, -2.95, 2.95, bevel=0.02)
     m.collide((3.2, 4, 6), (36.5, -2, 0)).collide((0.6, 4, 6), (38.2, -1.85, 0)).collide((49.7, 4, 6), (63.2, Y - 2, 0))
     g = np.random.default_rng(2)
-    # loose lifted stones and a shallow gutter each side break the flat floor
+    # a row of plain stones each side breaks the flat floor; level with it, so that nobody trips
     for z in (-2.12, 2.12):
         x = 38.6
         while x < 87.5:
             w = 0.5 + 0.5 * g.random()
-            m.box("flagstone_wet", (w - 0.03, 0.12, 0.36), (x + w / 2, Y + 0.012 * g.random(), z), rz(0.8 * (g.random() - 0.5)), bevel=0.015,
-                  color=0.7 + 0.5 * g.random())
+            m.box("concrete", (w - 0.03, 0.12, 0.36), (x + w / 2, Y - 0.056 + 0.002 * g.random(), z), bevel=0.004,
+                  color=(0.62 + 0.3 * g.random()) * np.array([1.0, 0.86, 0.72]))
             x += w
-    for _ in range(120):
-        x, z = 39 + 48 * g.random(), 3.4 * (g.random() - 0.5)
-        m.box("flagstone_wet", (0.55 + 0.4 * g.random(), 0.06, 0.4 + 0.25 * g.random()), (x, Y - 0.016, z), rx(1.2 * (g.random() - 0.5)) @ rz(1.4 * (g.random() - 0.5)),
-              bevel=0.012, color=0.6 + 0.6 * g.random())
     # steps up to the landing at the cliff
     n = 15
     for i in range(n):
@@ -79,6 +75,8 @@ def ground(p):
         m.rod("black", (88.2, Y + 1.0, z), (94.2, 4.0, z), 0.025)
         for t in (0, 0.33, 0.66, 1):
             m.rod("black", (88.2 + 6 * t, Y + 2.7 * t, z), (88.2 + 6 * t, Y + 1.0 + 2.7 * t, z), 0.02)
+        for x, y in ((88.2, Y + 1.0), (94.2, 4.0)):
+            m.sphere("black", 0.035, (x, y, z), 10, 7)
     p.own_mesh("street_ground", m, shadow=False)
 
 
@@ -108,7 +106,7 @@ def houses(p):
         z = (-(FACE + off) + 0.1) if s == "s" else (FACE + off - 0.1)
         top = Y + GH + fl * 3
         pipes = Mesh()
-        V.pipe(pipes, [(px, top, z), (px, Y + 0.03, z)], 0.06, ["steel", "rust"][seed % 2], 3.0)
+        V.pipe(pipes, [(px, top, z), (px, 0.03 if x0 == 36.0 else Y + 0.03, z)], 0.06, ["steel", "rust"][seed % 2], 3.0)
         blocks[(s, int(x0 >= 60))].merge(pipes)
     return blocks
 
@@ -177,7 +175,9 @@ def shops(p, blocks):
     shut("s", 55.5, 4.5, 34, paint="red")
     shop("s", 60.0, 4.5, "SPICE & SALT", 5, counter="timber", board="sign_green", stripes=OCHRE, stock="spice")
     shop("s", 64.5, 4.5, "KETTLE & PIKE", 6, counter="timber_dark", board="timber_dark", stripes=GREEN, stock="guns")
-    shop("s", 69.0, 5.0, "HARL BREAD", 7, counter="timber", board="red", stripes=GREEN, stock="bread")
+    at, r = side("s", 69.7)
+    V.way_door(front[1], 1.4, "RANGE", "KETTLE & PIKE", at, r, GH, "plaster", (0.86, 0.94, 0.95))
+    shop("s", 70.4, 3.6, "HARL BREAD", 7, counter="timber", board="red", stripes=GREEN, stock="bread")
     shut("s", 74.0, 4.0, 36, paint="timber_dark")
     shut("s", 78.0, 4.5, 37, paint="green")
     shop("s", 82.5, 4.5, "POTS & PANS", 9, counter="blue_grey", board="blue_grey", stripes=RED, stock="pans")
@@ -205,6 +205,10 @@ def shops(p, blocks):
         p.light(q + [0, 0.1, 0], "#FFC07A", 2.2, 4.6, far=45, shadow=False)
 
 
+# wall lamps along the street: side, x, height. None within 2 m of a name board or of the clinic's white tiles, which it would burn out
+LAMPS = (("n", 39.2, 4.4), ("s", 48.2, 4.4), ("n", 51.6, 4.35), ("s", 57.6, 4.6), ("n", 60.0, 4.4), ("n", 72.8, 4.5), ("s", 77.0, 4.4), ("s", 80.2, 4.4), ("n", 86.0, 4.6))
+
+
 def signs(p):
     m = Mesh()
 
@@ -212,10 +216,12 @@ def signs(p):
         off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
         at, r = side(s, x, off, y)
         V.hang_sign(m, text, w, h, at, r, mat, ink, **k)
-        for f in (-1, 1):
-            p.light(np.asarray(at) + r @ np.array([0.48 * f, 0.02, 0.22 + w / 2]), "#FFC98A", 0.9, 2.2, far=45)
+        # one lamp, on the face that the street lamps light least: two each were more than one view may hold
+        spot = lambda f: np.asarray(at) + r @ np.array([0.48 * f, 0.02, 0.22 + w / 2])
+        street = lambda f: sum(max(0, (lx - x) * (r @ [f, 0, 0])[0]) / (1 + math.hypot(lx - x, ly - y) ** 3) for _, lx, ly in LAMPS)
+        p.light(spot(min((-1, 1), key=street)), "#FFC98A", 0.75, 2.6, far=45)
 
-    hang("s", 45.8, 4.95, "ROOMS", 1.15, 1.35, "blue_grey", "#C9BC9F")
+    hang("s", 46.7, 4.95, "ROOMS", 1.15, 1.35, "blue_grey", "#C9BC9F")
     hang("s", 50.6, 4.7, "TEA", 0.85, 0.75, "sign_green")
     hang("n", 47.6, 5.0, "TOOLS", 1.3, 0.8, "timber", "#2A221C")
     hang("n", 52.6, 5.15, "REPAIR", 0.95, 0.6, "red", font=SANS)
@@ -271,11 +277,11 @@ def overhead(p):
     V.cloth_line(m, (84.0, 7.4, -2.3), (85.0, 7.4, 2.3), g, 0.3)
     p.own_mesh("street_overhead", m, far=600)
     lm = Mesh()
-    for s, x, y in (("n", 53.2, 4.35), ("s", 56.0, 4.6), ("n", 72.8, 4.5), ("s", 77.0, 4.4), ("n", 86.0, 4.6)):
+    for s, x, y in LAMPS:
         off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
         at, r = side(s, x, off, y)
         V.wall_lamp(lm, at, r)
-        p.light(at + r @ np.array([0, -0.25, 0.9]), "#FFC688", 3.0, 7.5, far=70)
+        p.light(at + r @ np.array([0, -0.25, 0.9]), "#FFC688", 4.2, 9.0, far=70)
     p.own_mesh("street_lamps", lm, far=300, shadow=False)
 
 
@@ -329,7 +335,7 @@ def props(p):
         b.box(VG.G, (0.48, 0.84, 0.028), (0, 0.51, s * 0.12), rx(-s * 13), bevel=0, color="#24282A")
         r = ry(0 if s > 0 else 180) @ rx(-13)
         b.printed("vantry", "v_menu", np.array([0, 0.51, s * 0.12]) + r @ np.array([0, 0, 0.0145]), r, hold="flat", shadow=False)
-    b.collide((0.56, 1.0, 0.45), (0, 0.5, 0))
+        b.collide((0.56, 0.95, 0.05), np.array([0, 0.51, s * 0.12]) - r @ np.array([0, 0, 0.012]), r)  # thin, so that its shadow stays behind the writing
     m.merge(b, (39.6, Y, -1.75), ry(-20))
     # benches
     bench = p.kits[-1].pieces["va_bench"]
@@ -350,9 +356,10 @@ def props(p):
     b.box("rust", (2.1, 0.03, 0.4), (0, 2.5, 0.12), rx(12), bevel=0)
     for s in (-0.9, 0.9):
         b.box("timber_dark", (0.09, 2.5, 0.09), (s, 1.25, -0.02))
-    b.collide((2.0, 2.4, 0.2), (0, 1.2, 0))
+    b.collide((2.0, 2.4, 0.1), (0, 1.2, 0))  # no deeper than the board: its shadow would lie on the notices
     m.merge(b, (50.85, Y, 2.12), N)
     p.point("term_gunsmith", "terminal", (66.75, Y, -1.35), 1.8, yaw=0.0, label="Gunsmith")
+    p.point("way_range", "terminal", (69.7, Y, -1.45), 1.8, yaw=180.0, label="Firing range")  # the door in way_door()
     p.point("term_outfitter", "terminal", (86.25, Y, 1.35), 1.8, yaw=180.0, label="Suits and armour")
     p.point("term_jobs_vantry", "terminal", (50.85, Y, 1.2), 1.5, yaw=180.0, label="Job board")
     m.box("lamp_warm", (1.2, 0.03, 0.05), (50.85, Y + 2.42, 1.95), bevel=0)
@@ -403,6 +410,7 @@ def drip(m, at):
     b.rod("steel_bright", (0, 0.08, 0), (0, 1.95, 0), 0.012, 8)
     for s in (-1, 1):
         b.tube("steel_bright", [(0, 1.93, 0), (s * 0.08, 1.95, 0), (s * 0.13, 1.93, 0), (s * 0.15, 1.96, 0)], 0.006, 6)
+    b.tube("steel_bright", [(0.15, 1.955, 0), (0.135, 1.94, 0), (0.13, 1.89, 0)], 0.004, 5)
     b.box(VG.G, (0.11, 0.2, 0.035), (0.13, 1.8, 0), bevel=0.016, color="#D6E4E6")
     b.box(VG.G, (0.105, 0.12, 0.037), (0.13, 1.76, 0), bevel=0.016, color="#B8D4DC")
     VG.label(b, "saline", 0.13, (0.13, 1.795, 0.0195))
@@ -415,7 +423,7 @@ def microscope(m, at):
     b = Mesh()
     b.box("black", (0.12, 0.025, 0.17), (0, 0.0125, 0), bevel=0.008)
     b.tube("paint_white", [(0, 0.02, -0.06), (0, 0.12, -0.075), (0, 0.22, -0.045), (0, 0.25, 0)], 0.018, 8)
-    b.box("black", (0.09, 0.01, 0.09), (0, 0.095, 0.015), bevel=0.003)
+    b.box("black", (0.09, 0.01, 0.14), (0, 0.095, -0.01), bevel=0.003)
     b.rod("steel_bright", (0, 0.115, 0.015), (0, 0.17, 0.015), 0.009, 8)
     b.rod("paint_white", (0, 0.17, 0.015), (0, 0.27, 0.02), 0.02, 10, True)
     b.rod("black", (0, 0.27, 0.02), (0, 0.34, 0.06), 0.014, 10, True)
@@ -465,7 +473,7 @@ def clinic(p):
     # front wall, with doorway and a long window east of it
     for a, b, lo, hi in ((63.0, 65.2, 0, 3.4), (65.2, 67.2, 0, 1.0), (65.2, 67.2, 2.4, 3.4), (67.2, dx - 0.8, 0, 3.4), (dx - 0.8, dx + 0.8, 2.35, 3.4),
                          (dx + 0.8, 71.0, 0, 3.4), (71.0, 73.0, 0, 1.0), (71.0, 73.0, 2.4, 3.4), (73.0, 75.0, 0, 3.4)):
-        tile(a, b, Y + lo, Y + hi, zf, zf + 0.3)
+        m.slab("tile_street", a, b, Y + lo, Y + hi, zf, zf + 0.3, bevel=0)
         m.collide((b - a, hi - lo, 0.3), ((a + b) / 2, Y + (lo + hi) / 2, zf + 0.15))
     for a, b in ((65.2, 67.2), (71.0, 73.0)):
         m.box("glass", (b - a, 1.4, 0.02), ((a + b) / 2, Y + 1.7, zf + 0.18), bevel=0)
@@ -476,20 +484,22 @@ def clinic(p):
             m.box("paint_white", (b - a, 0.06, 0.12), ((a + b) / 2, Y + y, zf + 0.14), bevel=0)
         m.box("concrete", (b - a + 0.2, 0.08, 0.2), ((a + b) / 2, Y + 0.97, zf - 0.06))
         m.box("paint_white", (b - a - 0.1, 0.5, 0.008), ((a + b) / 2, Y + 1.32, zf + 0.165), bevel=0)  # frosted lower pane
-    m.slab("sign_green", 63.0, 75.0, Y + 0.0, Y + 0.32, zf - 0.03, zf, bevel=0)
+    for a, b in ((63.0, dx - 0.8), (dx + 0.8, 75.0)):
+        m.slab("sign_green", a, b, Y + 0.0, Y + 0.32, zf - 0.03, zf, bevel=0)
+    m.slab("concrete", dx - 0.8, dx + 0.8, Y - 0.1, Y + 0.012, zf - 0.04, zf + 0.32, bevel=0.005, color=0.8)  # worn sill where the paving meets the tiles
     # sign board with lamps over the door
     b = Mesh()
     b.box("sign_green", (4.2, 0.72, 0.1), bevel=0.02)
     t = Mesh().text("paint_white", "CLINIC", 0.4, (0, -0.2, 0.05), depth=0.03, track=0.12)
     b.merge(t)
     for x in (-1.3, 1.3):
-        b.tube("black", [(x, 0.36, 0), (x, 0.62, 0.15), (x, 0.66, 0.42), (x, 0.56, 0.55)], 0.014, 5)
+        b.tube("steel_dark", [(x, 0.36, 0), (x, 0.62, 0.15), (x, 0.66, 0.42), (x, 0.56, 0.55)], 0.014, 5)
         b.box("steel_dark", (0.5, 0.07, 0.12), (x, 0.53, 0.55), rx(25))
         b.box("lamp_cool", (0.44, 0.015, 0.08), (x, 0.49, 0.54), rx(25), bevel=0)
     m.merge(b, (dx, Y + 2.85, zf - 0.08), N)
     p.light((dx, Y + 3.0, zf - 1.0), "#EAF4FF", 3.5, 6.5, far=70)
     # room
-    m.slab("tile_white", x0, x1, Y - 0.3, Y, zf, z1, bevel=0, color=(0.72, 0.76, 0.74))
+    m.slab("tile_white", x0, x1, Y - 0.3, Y, 2.96, z1, bevel=0, color=(0.72, 0.76, 0.74))
     m.collide((x1 - x0, 0.6, z1 - zf), ((x0 + x1) / 2, Y - 0.3, (zf + z1) / 2))
     tile(x0 - 0.2, x0, Y, top, z0, z1)
     tile(x1, x1 + 0.2, Y, top, z0, z1)
@@ -519,7 +529,7 @@ def clinic(p):
     m.box("sign_green", (4.5, 0.1, 0.02), (cx, Y + 0.05, cz - 0.27), bevel=0)
     m.collide((4.6, 1.03, 0.8), (cx, Y + 0.515, cz))
     VG.screen(m, (cx + 0.2, Y + 1.24, cz + 0.02), N @ rx(-14), 0.5, 0.34, "DELIVERIES", ["GAUZE     40", "SALINE    12", "SPLINTS    6", "BLOOD  O-  3"], "#7FE0C0")
-    m.beam("steel_dark", (cx + 0.2, Y + 1.03, cz + 0.12), (cx + 0.2, Y + 1.2, cz + 0.05), 0.05)
+    m.beam("steel_dark", (cx + 0.2, Y + 1.03, cz + 0.12), (cx + 0.2, Y + 1.23, cz + 0.03), 0.05)
     m.box("steel_dark", (0.26, 0.02, 0.18), (cx + 0.2, Y + 1.04, cz + 0.1), bevel=0.006)
     m.box("timber", (0.3, 0.02, 0.4), (cx - 0.8, Y + 1.04, cz - 0.1), ry(12), bevel=0)
     m.box("paint_white", (0.24, 0.006, 0.33), (cx - 0.8, Y + 1.054, cz - 0.1), ry(12), bevel=0)
@@ -532,10 +542,10 @@ def clinic(p):
     p.point("term_clinic", "terminal", (cx + 0.2, Y, cz - 0.95), 1.6, yaw=180.0, label="Deliveries")
     # where the crate goes: a painted square and a low steel plate
     dz = z0 + 2.0
-    m.box("steel", (1.5, 0.03, 1.5), (71.6, Y + 0.015, dz), bevel=0.01)
+    m.box("steel", (1.5, 0.02, 1.5), (71.6, Y - 0.005, dz), bevel=0.003)  # let into the floor: an edge here would trip whoever carries the crate
     for a in (-1, 1):
-        m.box("yellow", (1.7, 0.012, 0.08), (71.6, Y + 0.008, dz + a * 0.81), bevel=0)
-        m.box("yellow", (0.08, 0.012, 1.7), (71.6 + a * 0.81, Y + 0.008, dz), bevel=0)
+        m.box("yellow", (1.7, 0.004, 0.08), (71.6, Y + 0.002, dz + a * 0.81), bevel=0)
+        m.box("yellow", (0.08, 0.005, 1.54), (71.6 + a * 0.81, Y + 0.002, dz), bevel=0)
     m.box("sign_green", (2.5, 0.4, 0.024), (cx, Y + 0.54, cz - 0.28), bevel=0.004)
     m.text("paint_white", "DELIVERIES", 0.22, (cx, Y + 0.43, cz - 0.292), N, 0.004, track=0.06)
     p.volume("drop_clinic", "job", (71.6, Y + 0.9, dz), (1.8, 1.8, 1.8))
@@ -592,7 +602,7 @@ def clinic(p):
     # waiting chairs under the east wall, and a poster on how to bandage an arm
     for k in range(3):
         chair(m, (66.2 + 0.55 * k, Y, z0 + 0.4), I3)
-    body_chart(m, (x0 + 0.215, Y + 1.72, z0 + 2.95), ry(90))
+    body_chart(m, (x0 + 0.01, Y + 1.72, z0 + 2.95), ry(90))
     # beds along the west end, heads to the wall
     for i, z in enumerate((z0 + 1.5, z0 + 4.4)):
         bx = x0 + 1.15
@@ -600,10 +610,11 @@ def clinic(p):
         m.box("steel_dark", (1.9, 0.06, 0.06), (bx, Y + 0.45, z + 0.4), bevel=0)
         for a in (-0.92, 0.92):
             for c in (-0.4, 0.4):
-                m.rod("steel_bright", (bx + a, Y + 0.1, z + c), (bx + a, Y + (1.05 if a < 0 else 0.8), z + c), 0.02)
                 m.lathe("rubber", [(0, -0.014), (0.042, -0.014), (0.048, 0), (0.042, 0.014), (0, 0.014)], (bx + a, Y + 0.048, z + c), rx(90), 14)
                 m.box("steel", (0.03, 0.07, 0.045), (bx + a, Y + 0.09, z + c), bevel=0.004)
-            m.rod("steel_bright", (bx + a, Y + (1.05 if a < 0 else 0.8), z - 0.4), (bx + a, Y + (1.05 if a < 0 else 0.8), z + 0.4), 0.02)
+            top = Y + (1.05 if a < 0 else 0.8)  # one bent bar: up, across and down
+            m.tube("steel_bright", [(bx + a, h, z + c) for h, c in ((Y + 0.1, -0.4), (top - 0.07, -0.4), (top - 0.02, -0.38), (top, -0.33),
+                                                                    (top, 0.33), (top - 0.02, 0.38), (top - 0.07, 0.4), (Y + 0.1, 0.4))], 0.02, 8)
         m.box("cloth", (1.86, 0.16, 0.82), (bx, Y + 0.56, z), bevel=0.05, color="#D8D8D0")
         m.box("cloth", (0.42, 0.12, 0.6), (bx - 0.68, Y + 0.68, z), rz(6), bevel=0.05, color="#E8E6DE")
         fold = lambda u, v, z=z, bx=bx: (bx - 0.25 + 1.2 * u, Y + 0.655 + 0.012 * math.sin(17 * u + 5 * v) - max(0, abs(v - 0.5) - 0.42) * 2.6,
@@ -613,10 +624,12 @@ def clinic(p):
         p.point(f"bed_clinic_{i + 1}", "bed", (bx + 0.3, Y, z + (0.85 if i == 0 else -0.85)), 1.5)
         # curtain on a rail beside each bed
         rz_ = z + (1.0 if i == 0 else -1.0)
-        m.rod("steel_bright", (x0, Y + 2.2, rz_), (x0 + 2.5, Y + 2.2, rz_), 0.012, seg=6)
+        m.tube("steel_bright", [(x0, Y + 2.2, rz_), (x0 + 2.47, Y + 2.2, rz_), (x0 + 2.5, Y + 2.23, rz_), (x0 + 2.5, top, rz_)], 0.012, 6)  # bent up to the ceiling at its free end
+        m.cyl("steel_bright", 0.035, 0.012, (x0 + 2.5, top - 0.012, rz_), seg=12)
+        m.lathe("steel_bright", [(0.03, 0), (0.03, 0.012), (0, 0.012)], (x0, Y + 2.2, rz_), rz(-90), 12)
         cur = lambda u, v, r=rz_: (x0 + 0.08 + 0.9 * u, Y + 2.18 - 1.85 * v, r + 0.05 * math.sin(u * 32) * (0.6 + 0.4 * v))
         m.sheet("cloth", cur, 40, 3, "#C9D6CC", both=False)
-        monitor(m, (x0 + 0.02, Y + 1.62, z + (0.0)), ry(90), 72 + 9 * i)
+        monitor(m, (x0, Y + 1.62, z + (0.0)), ry(90), 72 + 9 * i)
         drip(m, (x0 + 0.42, Y, z - (0.62 if i == 0 else -0.62)))
     p.own_mesh("clinic_inside", m, far=36)
     # sliding door, runs behind the wall to the east side of the opening
@@ -626,7 +639,7 @@ def clinic(p):
     d.box(VG.G, (1.08, 0.88, 0.06), (0, 1.55, 0), bevel=0, color="#B9CDCB")   # frosted
     for f in (0, 180):
         VG.cross(d, 0.34, ry(f) @ np.array([0, 1.55, 0.031]), ry(f), "#3E7F6B")
-        d.text("sign_green", "PUSH" if f else "OPEN DAY AND NIGHT", 0.055, ry(f) @ np.array([0, 0.98, 0.0255]), ry(f), 0.001)
+        d.text("sign_green", "OPEN DAY AND NIGHT" if f else "WAY OUT", 0.055, ry(f) @ np.array([0, 0.98, 0.0255]), ry(f), 0.001)
     d.box("sign_green", (1.7, 0.18, 0.055), (0, 0.75, 0), bevel=0)
     for s in (-1, 1):
         d.box("steel_bright", (0.04, 0.5, 0.05), (0.68, 1.1, s * 0.05), bevel=0.01)

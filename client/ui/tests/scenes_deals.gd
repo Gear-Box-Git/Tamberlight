@@ -39,6 +39,17 @@ static func swap_table(root: Node) -> void:
 	_open(root, UiSwapScreen.new(), UiDemo.deals().merged({"swap": UiDemo.swap()}))
 
 
+static func ships(root: Node) -> void:
+	_open(root, UiYardScreen.new(), UiDemo.deals().merged({"ships": UiDemo.ships()}))
+
+
+static func ships_own(root: Node) -> void:
+	var s: UiYardScreen = _open(root, UiYardScreen.new(), UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("302")
+	s.refresh()
+
+
 static func works_melt(root: Node) -> void:
 	_open(root, UiWorksScreen.new(), UiDemo.deals().merged({"works": UiDemo.works()}))
 
