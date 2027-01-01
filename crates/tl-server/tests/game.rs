@@ -1079,6 +1079,59 @@ fn someone_saved_where_a_wall_now_stands_wakes_beside_it() {
     assert_eq!(place(&game).pos, was.pos);
 }
 
+/// The lift from a home hangar to the arrivals hall on the wheel, and back. The hall turns, the hangar does not.
+#[test]
+fn a_lift_takes_people_from_the_hangar_to_the_hall_and_back() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    game.join(BOB, "Bob").unwrap();
+    fly(&mut game, 10, PilotInput::default());
+    let mut told = events(&mut game, ANN);
+    let (hangar, home) = hangar_of(&told, 0);
+    let ends = &tl_sim::ride::rides()[0];
+    assert_eq!(tl_sim::ride::rides().len(), 4);
+    let wait = |g: &mut Game<MemoryStorage>, ticks| (0..ticks).for_each(|_| g.step(|_, _| Control::None));
+    let me = |g: &Game<MemoryStorage>| match g.own_view(ANN).unwrap().1 {
+        Some(Own::Person { state, .. }) => state,
+        _ => panic!("on foot"),
+    };
+    let press = |g: &mut Game<MemoryStorage>, target, point: &str| ask(g, ANN, Action::Interact { target, point: point.into() });
+    // Outside the car, only the door answers.
+    game.move_person(ANN, Pose { pos: home.pos + home.rot * DVec3::new(0.0, 0.0, 31.6), ..home });
+    press(&mut game, hangar, "door_ride_ring_a").unwrap();
+    wait(&mut game, 60);
+    assert!(press(&mut game, hangar, "ride_ring").is_err());
+    // Bob stands in the doorway: the lift waits for him, and gives up in the end.
+    let inside = |end: &tl_sim::ride::End, x: f64, z: f64| Pose { pos: end.floor.pos + end.floor.rot * DVec3::new(x, 0.0, z), ..end.floor };
+    game.move_person(ANN, inside(&ends[0], 0.4, -0.5));
+    game.move_person(BOB, inside(&ends[0], 0.0, 1.25));
+    press(&mut game, hangar, "ride_ring").unwrap();
+    assert_eq!(press(&mut game, hangar, "door_ride_ring_a"), Err(Refusal::Busy));
+    wait(&mut game, 25 * 30);
+    assert!(ends[0].holds(&me(&game).pose()), "it does not go with an open door");
+    // Then he steps in, and both go down. They land where they stood, and the hall's turning holds them there.
+    game.move_person(BOB, inside(&ends[0], -0.4, 0.5));
+    press(&mut game, hangar, "ride_ring").unwrap();
+    wait(&mut game, 14 * 30);
+    let there = inside(&ends[1], 0.4, -0.5);
+    let state = me(&game);
+    assert_eq!(state.frame, FrameId::Body(body::CORRIN_RIM));
+    assert!(state.pos.distance(there.pos) < 0.05, "{:?} but {:?}", state.pos, there.pos);
+    told.extend(events(&mut game, ANN));
+    let hall = told.iter().find_map(|m| match m {
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "corrin_hall" => Some(*id),
+        _ => None,
+    });
+    let hall = hall.expect("she is told of the hall");
+    assert_eq!(heading(&told, hall, "door_ride_1_a"), Some(1.0), "and it opens");
+    // A minute later, two turns of the wheel on, she still stands there.
+    wait(&mut game, 60 * 30);
+    assert!(me(&game).pos.distance(there.pos) < 0.05);
+    press(&mut game, hall, "ride_1").unwrap();
+    wait(&mut game, 14 * 30);
+    assert!(me(&game).pos.distance(inside(&ends[0], 0.4, -0.5).pos) < 0.05);
+}
+
 #[test]
 fn everyone_hears_who_came_and_who_went() {
     let mut game = open(&MemoryStorage::new());

@@ -17,6 +17,7 @@ mod own;
 mod pads;
 mod person;
 pub mod place;
+pub mod ride;
 mod rough;
 mod scene;
 mod ship;

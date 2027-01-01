@@ -150,7 +150,7 @@ def eyes(stood, n=50, seed=3):
     return pick + np.column_stack([0 * pick[:, 0], np.tile([1.62, 0.9, 1.62, 2.0], n)[:len(pick)], 0 * pick[:, 0]])
 
 
-def cracks(s, at, rays=60000, far=90.0):
+def cracks(s, at, rays=60000, far=130.0):
     """Lines of sight that leave the room without going through glass. A surface seen from behind isn't drawn, so it hides nothing."""
     d = _sphere(rays)
     out = []
@@ -298,6 +298,22 @@ def floating(place):
     return out
 
 
+def crosses(tris, lo, hi):
+    """Which of these triangles have any part inside a box."""
+    c, h = (lo + hi) / 2, (hi - lo) / 2
+    t = tris - c
+    hit = ((t.min(1) < h) & (t.max(1) > -h)).all(1)
+    t = t[hit]
+    e = np.stack([t[:, 1] - t[:, 0], t[:, 2] - t[:, 1], t[:, 0] - t[:, 2]], 1)
+    ways = [np.cross(e[:, 0], e[:, 1])] + [np.cross(e[:, k], a) for k in range(3) for a in np.eye(3)]
+    keep = np.ones(len(t), bool)
+    for w in ways:  # apart if there is a way to look at them in which they do not overlap
+        d, r = np.einsum("nij,nj->ni", t, w), np.abs(w) @ h
+        keep &= (d.min(1) <= r) & (d.max(1) >= -r)
+    hit[hit] = keep
+    return hit
+
+
 def through(place, deep=0.03):
     """Pairs of props where an edge of one goes into the other by more than `deep` at both ends."""
     s = Shapes()
@@ -353,7 +369,9 @@ def look(name, closed=True):
     out = {"floor": floor(place, whole, stood)}
     if closed and inside:
         at = eyes(inside)
-        out["cracks"], out["leaks"] = cracks(s, at), leaks(whole, at)
+        out["cracks"] = cracks(s, at)
+        if not getattr(importlib.import_module(f"art.places.sites.{name}"), "SUNLESS", False):
+            out["leaks"] = leaks(whole, at)
     out["loose"] = [f"{piece}: {x}" for piece, mesh in {p: q for p, _, _, q in props(place)}.items() for x in loose(mesh, piece in WALLED)]
     out["floating"], out["through"], out["hollow"] = floating(place), through(place), hollow(place)
     return out

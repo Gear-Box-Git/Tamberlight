@@ -139,6 +139,9 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
                 for lo, hi in col.get((c[0] + i, c[1] + k), ()):
                     if lo < y + HEAD and hi > y + STEP + 0.02:
                         return False
+        for lo, hi in col.get(c, ()):  # the end of a sloping box, inside the next one along
+            if lo < y - 0.02 and hi > y + 0.02:
+                return False
         return True
 
     floors, ok = {}, {}

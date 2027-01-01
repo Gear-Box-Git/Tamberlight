@@ -100,7 +100,10 @@ def tail(m):
 def neck(m):
     """Joins the home hangar's back wall (z = -29, y 58..82) to the mast."""
     y0, y1, z0, z1 = 57.5, 79.0, -29.0, -11.0
-    m.slab("hull_white", -13, 13, y0, y1, z0, z1, bevel=0)
+    zc = z0 + 2.6  # behind the car of the lift to the Ring, which stands in here
+    m.slab("hull_white", -13, 13, y0, y1, zc, z1, bevel=0)
+    for a, b, c, d in ((-13, -12, y0, y1), (12, 13, y0, y1), (-12, 12, y1 - 1, y1), (-12, 12, y0, y0 + 1)):
+        m.slab("hull_white", a, b, c, d, z0, zc, bevel=0)
     for z in (-27.6, -20, -12.4):
         for s in (-1, 1):
             hw.frame(m, (s * 13, y0, z), (s * 13, y1, z), (s, 0, 0))
@@ -120,7 +123,9 @@ def neck(m):
             m.rod("steel", (s * 24, y, -28.9), (s * 9, y, -10), 0.7, seg=14)
             m.rod("steel_dark", (s * 24, y, -29.0), (s * 23.4, y, -28.2), 1.1, seg=14, caps=True)
         m.rod("hull_orange", (s * 14.4, 80, -29), (s * 9, 86, -8), 0.5, seg=14)
-    m.collide((26, 21.5, 18), (0, 68.25, -20))
+    m.collide((26, 21.5, z1 - zc), (0, 68.25, (z1 + zc) / 2))
+    for a, b, c, d in ((-13, -2, y0, y1), (2, 13, y0, y1), (-2, 2, 63.4, y1), (-2, 2, y0, 59.6)):
+        m.collide((b - a, d - c, zc - z0), ((a + b) / 2, (c + d) / 2, (z0 + zc) / 2))
     return m
 
 
