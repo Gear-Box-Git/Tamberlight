@@ -132,6 +132,19 @@ Ship fights, heard through your own hull. Another ship's guns are heard only thr
 | `combat/fuse` | a glass fuse going | Ship |
 | `alarm/missile` | five quick pairs while a missile is coming; caption `alarm.missile` | UI |
 
+## Bank `animals` (gen_animals.py)
+
+Wild animals, each placed at the animal. Nothing is sampled: the voices come from a model of a throat. `client/audio/animal_sound.gd` says when each plays.
+
+| id | what | bus |
+|---|---|---|
+| `animal/crab_click.1-3`, `crab_pinch.1-3`, `crab_tuck.1-2`, `crab_hurt.1-2` | plates clicking as a warning; the claw shutting; shell down on rock; pain | World |
+| `animal/grazer_call.1-3`, `grazer_snort.1-3`, `grazer_hurt.1-2`, `grazer_down.1-2` | the boom of a full throat sac; breath through the nose; pain; the body falling | World |
+| `animal/drifter_call.1-3`, `drifter_gas.1-2`, `drifter_hurt.1-2` | a slow hollow call, carried for kilometres; gas let go; pain | World |
+| `animal/eel_threat.1-2`, `eel_bite.1-3`, `eel_hurt.1-2` | heard through water: a rattle of teeth; the strike; pain | World |
+| `animal/hunter_call.1-3`, `hunter_growl.1-3`, `hunter_bite.1-3`, `hunter_hurt.1-3`, `hunter_down.1-2` | to the pack; to you; jaws; pain; the body falling | World |
+| `animal/giant_call.1-2`, `giant_ice.1-2` | the Sill giant, and ice falling from its back; also felt through the ground | Foot |
+
 ## Bank `music` (gen_music.py)
 
 | id | what |
