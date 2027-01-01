@@ -383,3 +383,55 @@ fn a_prize_can_be_mended_and_flown_away() {
     p.run(2);
     p.combat(BOB, Ask::LetGo).unwrap();
 }
+
+/// A jammed flap and lost heat tiles could only be put right by a dock.
+#[test]
+fn sys_001_flaps_and_tiles_are_mended_from_outside() {
+    let mut p = Play::new();
+    let ship = p.ship();
+    let (sys, spec) = p.game.combat_mut().unwrap().systems(ship).unwrap();
+    let (flap, half) = spec.flaps.unwrap();
+    let (patches, belly) = (sys.stores.patches, -spec.half.y);
+    {
+        let s = p.game.combat_mut().unwrap().systems_mut(ship).unwrap();
+        s.flap_jam = [None, Some(0.2)];
+        s.tiles_lost = 0.4;
+    }
+    p.run(40);
+    let mend = |p: &Play| p.tells(BOB).into_iter().rev().find_map(|t| match t { Tell::Look { ship: s, look } if s == ship => Some(look.mend), _ => None });
+    assert_eq!(mend(&p), Some(0b110));
+
+    // Not from inside, not from the other wing, and not one that is whole.
+    assert_eq!(p.press(BOB, ship, "mend_flap_right"), Err(Refusal::TooFar));
+    let by = |side: f64| DVec3::new(flap.x * side, flap.y + half.y + 0.3, flap.z);
+    p.put(BOB, FrameId::Beside(ship), by(-1.0));
+    assert_eq!(p.press(BOB, ship, "mend_flap_right"), Err(Refusal::TooFar));
+    assert_eq!(p.press(BOB, ship, "mend_flap_left"), Err(Refusal::Gone));
+    p.put(BOB, FrameId::Beside(ship), by(1.0));
+    p.press(BOB, ship, "mend_flap_right").unwrap();
+    p.run(30 * 4);
+    let jam = |p: &mut Play| p.game.combat_mut().unwrap().systems(ship).unwrap().0.flap_jam[1];
+    assert!(jam(&mut p).is_some(), "it takes eight seconds");
+    p.run(30 * 5);
+    assert_eq!(jam(&mut p), None);
+
+    // Tiles from under the belly, a patch at a time.
+    for left in [0.15, 0.0] {
+        p.put(BOB, FrameId::Beside(ship), DVec3::new(1.0, belly - 2.5, 0.0));
+        p.press(BOB, ship, "mend_tiles").unwrap();
+        p.run(30 * 11);
+        let s = p.game.combat_mut().unwrap().systems(ship).unwrap().0;
+        assert!((s.tiles_lost - left).abs() < 1.0e-9, "{}", s.tiles_lost);
+    }
+    assert_eq!(p.game.combat_mut().unwrap().systems(ship).unwrap().0.stores.patches, patches - 2);
+    assert_eq!(mend(&p), Some(0));
+
+    // Drifting off leaves it undone.
+    p.game.combat_mut().unwrap().systems_mut(ship).unwrap().flap_jam[1] = Some(0.2);
+    p.put(BOB, FrameId::Beside(ship), by(1.0));
+    p.press(BOB, ship, "mend_flap_right").unwrap();
+    p.run(30);
+    p.put(BOB, FrameId::Beside(ship), by(1.0) + DVec3::Y * 6.0);
+    p.run(30 * 9);
+    assert!(jam(&mut p).is_some());
+}

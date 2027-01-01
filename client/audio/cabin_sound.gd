@@ -122,9 +122,13 @@ static func _job(c: Dictionary) -> String:
 ## The player's own hands, a reactor out of control, and a dock's people at work on the hull.
 func _work(c: Dictionary, dt: float) -> void:
 	var now := ""
+	var fight := _fight()
 	for start: String in WORK:
 		if _job(c).begins_with(start):
 			now = WORK[start]
+	# A flap or tiles, by somebody outside: it comes through the gloves.
+	if now == "" and fight and Time.get_ticks_msec() - int(fight.get("worked_outside")) < 400:
+		now = "tool/patch"
 	for id: String in ["tool/patch", "cabin/crank", "cabin/extinguish"]:
 		_loop(id, 0.7 if id == now else 0.0, dt)
 	_loop("cabin/runaway", 1.0 if c.get("runaway") != null else 0.0, dt)
@@ -136,6 +140,11 @@ func _work(c: Dictionary, dt: float) -> void:
 		director.play(DOCK.pick_random(), randf_range(-16.0, -9.0))
 
 
+## The CombatRoot, or null. Without its type, which would bring the whole interface along.
+func _fight() -> Node:
+	return director.get_parent().get("fight") if director.get_parent() else null
+
+
 func _loop(id: String, level: float, dt: float, pitch := 1.0) -> void:
 	if not _loops.has(id):
 		if level <= LoopLayer.SILENT or not SoundBank.shared().has(id):
@@ -144,7 +153,7 @@ func _loop(id: String, level: float, dt: float, pitch := 1.0) -> void:
 	_loops[id].to(level, dt, pitch)
 
 
-## Fires, and air going out through holes. Both need air to be heard, at the ear and where they are.
+## Fires, and air going out through holes and vents. All of them need air to be heard, at the ear and where they are.
 func _rooms(c: Dictionary, dt: float) -> void:
 	var ear := get_viewport().get_camera_3d()
 	var want := {}
@@ -159,15 +168,19 @@ func _rooms(c: Dictionary, dt: float) -> void:
 			director.ships[director.aboard].room_air = air
 		for i in rooms.size():
 			var r: Dictionary = rooms[i]
-			if (r["fire"] <= 0.02 and not r["breach"]) or at.distance_to(r["at"]) > EARSHOT:
+			if (r["fire"] <= 0.02 and not r["breach"] and not r["vent"]) or at.distance_to(r["at"]) > EARSHOT:
 				continue
 			var gain := AudioMix.air_gain(AudioMix.SEA_AIR * minf(air, r["air"])) * (1.0 if i == mine else db_to_linear(WALL))
 			if r["fire"] > 0.02:
 				want["%d cabin/fire" % i] = [r["at"] - Vector3(0, r["half"].y * 0.6, 0), gain * clampf(0.3 + 0.9 * r["fire"], 0.0, 1.0)]
 			if r["breach"] and r["air"] > 0.02:
-				# Where CombatRoot draws the hole.
+				# Where the hole is drawn.
+				var fight := _fight()
 				var side := 1.0 if r["at"].x >= 0.0 else -1.0
-				want["%d cabin/leak" % i] = [r["at"] + Vector3(r["half"].x * side, r["half"].y * 0.2, 0), gain]
+				want["%d cabin/leak" % i] = [fight.get("wounds").hole_of(i, r)["at"] if fight else r["at"] + Vector3(r["half"].x * side, r["half"].y * 0.2, 0), gain]
+			elif r["vent"] and r["air"] > 0.02:
+				# The valves are overhead.
+				want["%d cabin/leak" % i] = [r["at"] + Vector3(0, r["half"].y * 0.9, 0), gain]
 	for key: String in want:
 		if not _spots.has(key):
 			_spots[key] = LoopLayer.new(_model, key.get_slice(" ", 1), true, 0.8, 1.2)

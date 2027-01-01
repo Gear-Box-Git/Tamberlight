@@ -877,12 +877,67 @@ func play_gear() -> void:
 	await buy_one("ammo")
 	ui.close_all()
 	var to: Array = place("vantry").points().filter(func(q: Dictionary) -> bool: return q["name"] == "term_outfitter")[0]["at"]
-	if not await walk_place("vantry", [[to[0], to[2]]]) or not await use("Look at the suits"):
+	if not await walk_place("vantry", [[to[0], to[2]]]) or not await use("Look at the clothes"):
 		return
+	ui.screen.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Suits and armour")[0].pressed.emit()
 	await wait(1.5)
 	await buy_one("armour")
 	ui.close_all()
 	note("kit now %s" % [ui.state.fight.get("kit")])
+
+
+## Tries clothes on at the outfitter, buys them, and walks away in them. The suit comes back with the helmet.
+func play_clothes() -> void:
+	await start("Clothes")
+	game.request({"type": "Helmet", "on": false})
+	if not await use("Look at the clothes"):
+		return
+	await until(func() -> bool: return not ui.state.wardrobe.get("rows", []).is_empty(), 10)
+	var had: int = ui.state.money
+	var screen: UiScreen = ui.screen
+	for piece: Array in [["outerwear", "long_coat", 1], ["headgear", "head_wrap", 0], ["patch", "patch_vantry_tram", 0]]:
+		screen.open_kind(piece[0])
+		screen.pick(piece[1])
+		screen.dye(piece[2])
+	var cost: int = screen.cost()
+	await picture("trying_on")
+	screen.wear_it()
+	await until(func() -> bool: return ui.state.outfit.get("on", false) and ui.state.money == had - cost, 10)
+	say(ui.state.outfit.get("worn", {}).get("outerwear", {}).get("id", "") == "long_coat" and ui.state.money == had - cost, "bought and wearing three pieces for %d: %s" % [had - ui.state.money, ui.state.outfit])
+	ui.close_all()
+	var shown := func() -> bool: return boot.entities.in_clothes(me()) and boot.entities.people[me()].get_skeleton().get_children().any(
+		func(m: Node) -> bool: return m.get_meta(&"clothes", "") == "long_coat" and m.mesh.get_surface_count() > 0)
+	await until(shown, 5)
+	say(shown.call(), "they show")
+	await wait(1.0)
+	await picture("in_clothes")
+	game.request({"type": "Helmet", "on": true})
+	await until(func() -> bool: return not shown.call(), 5)
+	say(not shown.call(), "the suit shows with the helmet on")
+
+
+## Two scars from injuries are seen on the face, and the clinic takes them away for a price.
+func play_scars() -> void:
+	await start("Scars and the clinic")
+	game.request({"type": "Look", "value": PersonLook.plain("body_m")}) # the creator was left out
+	game.request({"type": "Helmet", "on": false})
+	var seen := func() -> Vector3:
+		var skins: Array = boot.entities.people[me()].get_skeleton().find_children("skin_head", "MeshInstance3D", true, false)
+		return skins[0].get_active_material(0).get_shader_parameter("scars_much") if not skins.is_empty() and skins[0].get_active_material(0) is ShaderMaterial else Vector3.ZERO
+	var many := func() -> int: return boot.entities.scars.get(me(), [0, 0, 0]).filter(func(s: float) -> bool: return s > 0).size()
+	await until(func() -> bool: return many.call() == 2 and seen.call() != Vector3.ZERO, 5)
+	say(many.call() == 2 and seen.call() != Vector3.ZERO, "%d scars, on the face: %s" % [many.call(), seen.call()])
+	if not await use("Buy medical supplies"):
+		return
+	await until(func() -> bool: return ui.state.shelf.get("rows", []).any(func(r: Dictionary) -> bool: return r["id"] == "scars"), 10)
+	await picture("clinic")
+	var had: int = ui.state.money
+	ui.screen._ask({"type": "Buy", "id": "scars", "count": 1})
+	await until(func() -> bool: return many.call() == 0 and ui.state.money < had, 5)
+	say(many.call() == 0 and seen.call() == Vector3.ZERO and ui.state.money == had - 300, "the clinic removed them for %d" % [had - ui.state.money])
+	await wait(0.5)
+	say(not ui.state.shelf["rows"].any(func(r: Dictionary) -> bool: return r["id"] == "scars"), "and sells it no more")
+	ui.close_all()
 
 
 ## The cheapest of this kind that is on show.
@@ -1269,6 +1324,106 @@ func play_law() -> void:
 		await wait(0.5)
 	await wait(3.0)
 	say(boot.guns.prison.is_empty(), "let out at %s, record %s" % [ui.state.here, ui.state.fight.get("record")])
+
+
+## From the foot of the lift through the old workings to the loose vent, bent low. Warders may catch it, as they
+## do with players, and then it begins again.
+func play_escape() -> void:
+	const OVER := [[49, 9], [42, 24], [36, 39.6], [33, 41], [28.5, 42.6], [24.6, 44.2], [20, 47], [10, 52.5], [-2, 50.5], [-14, 48], [-20, 50], [-27, 49.6], [-34, 44], [-47, 38]]
+	const WAYS := {
+		"boarded": [[[-48.4, 31], [-47, 24], [-54, 22.7], [-61, 24], [-71, 24], [-76.8, 22]],
+			[[-82, 19], [-88, 15], [-94, 11.4], [-96, 7.6], [-96, 0], [-92, -11], [-85, -20], [-82, -23], [-79.5, -25.5], [-76, -29], [-66.4, -36.8]]],
+		"rusted": [[[-61, 38], [-60, 45], [-61, 52], [-66, 53.6], [-70, 53.4], [-75, 52.6], [-77, 54.6]],
+			[[-81, 58], [-87, 62], [-94, 66.5], [-94.2, 70.5], [-93.3, 73.8], [-92, 77.2], [-82, 84], [-71, 89]]],
+		"netting": [[[-61, 38], [-60, 45], [-61, 52], [-60.4, 54.4]],
+			[[-59, 60], [-55, 66], [-49.5, 69], [-46, 72.6], [-37, 74], [-29, 81], [-27, 92]]]}
+	for go in 12:
+		if not ok:
+			return
+		heard.clear()
+		await start("Breaking out of the mine")
+		if not ui.controls.get("_crouch"):
+			await press("foot_down")
+		await until(func() -> bool: return heard.any(func(t: String) -> bool: return "loose vent" in t), 10)
+		var told: Array = heard.filter(func(t: String) -> bool: return "loose vent" in t)
+		if not say(not told.is_empty(), "a test world names the vent"):
+			return
+		var which: String = WAYS.keys().filter(func(w: String) -> bool: return w in told[0])[0]
+		note("try %d, %s, lamps %s" % [go + 1, which, boot.guns.watch._lit])
+		ui.controls.set("_crouch", false)  # quicker as far as anybody may go
+		if not await _sneak(OVER.slice(0, 9)):
+			continue
+		await press("foot_down")
+		if not await _sneak(OVER.slice(9) + WAYS[which][0]):
+			continue
+		await use("Open the door", 2.0)
+		if not await _sneak(WAYS[which][1]):
+			continue
+		await use("Work the vent loose", 1.0)
+		await until(func() -> bool: return boot.guns.prison.is_empty(), 20)
+		say(boot.guns.prison.is_empty(), "out, at %s" % ui.state.here)
+		return
+	say(false, "never got past the warders")
+
+
+## Whether a warder is on the next stretch or comes this way. Whoever creeps then keeps still at the wall until they have passed.
+func _watched(here: Vector3, to: Vector3) -> bool:
+	var mine := place("hale_prison").global_transform.affine_inverse()
+	for id: int in boot.entities.people:
+		var who: Node3D = boot.entities.people[id]
+		if not str(ui.link.names.get(id, "")).begins_with("Warder ") or not is_instance_valid(who):
+			continue
+		var at_ := (mine * who.global_position) * Vector3(1, 0, 1)
+		var flat := here * Vector3(1, 0, 1)
+		var away := flat.distance_to(at_)
+		var looks := (mine.basis * -who.global_basis.z).dot((flat - at_).normalized())
+		if away < 12.0 and looks > 0.5 or away < 20.0 and Geometry3D.get_closest_point_to_segment(at_, flat, to).distance_to(at_) < 6.0:
+			return true
+	return false
+
+
+## Walks the mine from spot to spot. False once a warder has brought us back.
+func _sneak(spots: Array) -> bool:
+	for to: Array in spots:
+		key("foot_forward", true)
+		var left := 60.0  # bent low it is slow going
+		var was := Vector3.INF
+		var still := 0
+		var hid := false
+		while true:
+			if heard.any(func(t: String) -> bool: return "caught you" in t):
+				key("foot_forward", false)
+				note("caught on the way to %s, bent low: %s" % [to, ui.controls.get("_crouch")])
+				return false
+			var here := at(place("hale_prison"))
+			var way := Vector3(to[0], 0, to[1]) - here * Vector3(1, 0, 1)
+			if way.length() < 0.4:
+				break
+			if left <= 0.0:
+				key("foot_forward", false)
+				return say(false, "stuck on the way to %s, at %s" % [to, here])
+			face(way, place("hale_prison"))
+			var hold: bool = ui.controls.get("_crouch") and _watched(here, Vector3(to[0], 0, to[1]))
+			key("foot_forward", not hold)
+			if hold and not hid:  # out of the middle of the lane, to the wall
+				key("foot_left", true)
+				await wait(1.5)
+				key("foot_left", false)
+			hid = hold
+			await wait(0.05)
+			if hold:
+				continue
+			left -= 0.05
+			# Round whatever is in the way.
+			still = still + 1 if here.distance_to(was) < 0.01 else 0
+			was = here
+			if still == 20:
+				key("foot_left", true)
+				await wait(0.6)
+				key("foot_left", false)
+				still = 0
+		key("foot_forward", false)
+	return true
 
 
 # --- flying ---

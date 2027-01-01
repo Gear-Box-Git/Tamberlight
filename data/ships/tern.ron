@@ -1,4 +1,4 @@
-// Dray & Sons Tern, 40 m all-rounder. The free starter ship.
+// Dray & Sons Tern, 40 m all-rounder. What new players had before they chose a first job.
 // Sizes, feet and lift engine places match the model in client/assets/ships/tern. Masses, engines and wing figures are ours.
 (
     name: "Tern",

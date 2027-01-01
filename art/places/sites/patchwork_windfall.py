@@ -4,6 +4,7 @@ Frame: origin on the ice under the room, ladder at +Z, cargo basket at -Z.
 """
 import numpy as np
 
+from ..kit.drift import ICE, lie
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -12,15 +13,15 @@ from ..kits.station import KIT as STATION
 
 SITE = dict(body=3, lat=-11.228, lon=-58.888, heading=180.0, radius=47.0, type="weather post")
 Y, A = 9.0, 9.0
-SNOW = dict(mat="paint_white", color=0.9)
 
 
 def build():
     p = Place("windfall", [pw.KIT, pw.GOODS, pl.KIT, STATION])
+    snow = {k: lie(p, ICE)[k] for k in ("mat", "color")}
     g = Mesh()
-    pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], **SNOW)
-    pl.ramp(g, -9, 0, -90, 4, **SNOW)
-    pl.ramp(g, 33, 0, 90, 6, **SNOW)
+    pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], over=lie(p, ICE), lap=0, **snow)
+    pl.ramp(g, -9, 0, -90, 4, **snow)
+    pl.ramp(g, 33, 0, 90, 6, **snow)
     pl.pad(p, g, "pad_1", 21, 0, 9.5, (24, 24, 24))
     p.own_mesh("ground", g)
     m = Mesh()
@@ -108,7 +109,7 @@ def _room(p):
     p.put("pl_radio_rack", (-2.6, Y, -3.64))
     p.put("pw_bunk", (-3.5, Y, 1.4), 90, tint="#E8DCC8")
     p.point("bed_1", "bed", (-2.6, Y, 1.4), 1.5, label="Sleep")
-    p.put("pw_galley", (0.6, Y, 3.67), 180, scale=(0.75, 1, 1))
+    p.put("pw_galley", (0.6, Y, 3.655), 180, scale=(0.75, 1, 1))
     p.put("pl_stove", (2.9, Y, 2.9), 200, scale=0.62)
     p.put("pr_locker", (3.0, Y, -3.7), 0, scale=(0.8, 1, 1))
     m = Mesh()

@@ -1,4 +1,4 @@
-use crate::{Closed, Content, CrewMember, Goal, ItemInfo, ItemKind, Job, Listing, Order, Player, Posting, Prop, ShareOwed, Step, Verb, Why};
+use crate::{BeginAs, Closed, Content, CrewMember, Goal, ItemInfo, ItemKind, Job, JobDef, Listing, Order, Player, Posting, Prop, ShareOwed, Step, Verb, Why};
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
     collections::BTreeMap,
@@ -185,6 +185,8 @@ pub struct Jobs<S> {
     offer_fights: bool,
     /// Ports that are not in this world.
     shut: Vec<String>,
+    /// Keys into [`Content::rush`] that are on offer now, each with the event it is for.
+    rush: BTreeMap<String, u64>,
     /// The last day clients were topped up.
     topped_up: u64,
     /// Unix seconds, as last heard.
@@ -210,6 +212,7 @@ impl<S: Storage> Jobs<S> {
             offer_trials: false,
             offer_fights: false,
             shut: Vec::new(),
+            rush: BTreeMap::new(),
             topped_up: 0,
             clock: 0,
         };
@@ -310,6 +313,17 @@ impl<S: Storage> Jobs<S> {
         self.shut = self.content.sites.values().map(|s| s.station.clone()).filter(|s| !open.contains(&s.as_str())).collect();
     }
 
+    /// Whether the ports this work begins and ends at are in this world.
+    fn stands(&self, d: &JobDef) -> bool {
+        [&d.from, &d.to].into_iter().all(|site| self.content.sites.get(site).is_none_or(|s| !self.shut.contains(&s.station)))
+    }
+
+    /// The work of the events that are on now: its key, and a number for the event. Each player can take it
+    /// once for each event.
+    pub fn set_rush(&mut self, now: BTreeMap<String, u64>) {
+        self.rush = now;
+    }
+
     // Reading
 
     pub fn content(&self) -> &Content {
@@ -362,8 +376,13 @@ impl<S: Storage> Jobs<S> {
     }
 
     pub fn offers(&self, who: AccountId) -> Vec<Offer> {
-        let Some(p) = self.players.get(&who) else { return Vec::new() };
+        // A first ship comes before any other work.
+        let Some(p) = self.players.get(&who).filter(|p| !p.choosing) else { return Vec::new() };
         let done = |def: &str| p.done.get(def).copied().unwrap_or(0) > 0;
+        // Work that waits for the first delivery waits for whichever job they began with.
+        let done_or_like_it = |a: &String| done(a) || self.content.begun_with(a).is_some() && self.content.starts.iter().any(|s| done(&s.job));
+        // Everyone who was given the free Tern began with the first of them.
+        let theirs = |s: &BeginAs| if p.began.is_empty() { self.content.starts[0].key == s.key } else { p.began == s.key };
         self.content
             .jobs
             .iter()
@@ -372,18 +391,29 @@ impl<S: Storage> Jobs<S> {
                 let busy = self.jobs.values().any(|j| j.has(who) && j.def == **key);
                 let rests = !self.offer_all && p.rests.get(*key).is_some_and(|taken| self.clock.saturating_sub(*taken) < RESTS);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
-                let ready = self.offer_all || ((d.open || d.trial && self.offer_trials && (self.offer_fights || !self.content.fights.contains_key(*key))) && p.trust(&d.client) >= d.trust);
-                let there = self.offer_all || [&d.from, &d.to].into_iter().all(|site| self.content.sites.get(site).is_none_or(|s| !self.shut.contains(&s.station)));
-                ready && there && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
+                let ready = self.offer_all || (self.is_open(key, d) && p.trust(&d.client) >= d.trust && self.content.begun_with(key).is_none_or(theirs));
+                let there = self.offer_all || self.stands(d);
+                ready && there && !busy && !rests && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(done_or_like_it)
             })
-            .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
+            .map(|(key, _)| key)
+            .chain(self.rush.iter().filter(|(key, event)| {
+                let d = self.content.rush.get(*key);
+                let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
+                d.is_some_and(|d| self.stands(d) && self.ledger.credits(npc_account(&d.client)) >= d.pay) && !busy && p.rushed.get(*key) != Some(event)
+            }).map(|(key, _)| key))
+            .map(|key| Offer { id: self.offer_id(key, who, p), def: key.clone() })
             .collect()
+    }
+
+    /// Whether anybody at all is offered this here.
+    fn is_open(&self, key: &str, d: &JobDef) -> bool {
+        d.open || d.trial && self.offer_trials && (self.offer_fights || !self.content.fights.contains_key(key))
     }
 
     /// The whole jobs screen for this player, ready to send.
     pub fn screen(&self, who: AccountId, now: u64) -> GameEvent {
         let left = |at: Option<u64>| at.map(|at| at as i64 - now as i64);
-        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, late_in: None, ends_in: None, crates: Vec::new(), notes: Vec::new(), guard: None, key: o.def });
+        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.def(&o.def).map_or(0, |d| d.pay), late_in: None, ends_in: None, crates: Vec::new(), notes: Vec::new(), guard: None, key: o.def });
         let lost = |j: &Job| (j.lost > 0).then(|| format!("You have lost {} percent of the pay so far.", j.lost));
         let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, late_in: left(j.due).filter(|_| j.late_loses > 0), ends_in: left(j.expires), crates: j.waiting().collect(), notes: lost(j).into_iter().collect(), guard: None });
         GameEvent::Jobs { offers: offers.collect(), active: active.collect(), balance: self.ledger.credits(who) }
@@ -393,6 +423,16 @@ impl<S: Storage> Jobs<S> {
 
     /// Sets up a new account with a free ship and starting money. Safe to call at every login.
     pub fn new_player(&mut self, who: AccountId) -> Result<ItemId, JobError> {
+        let ship = self.content.new_player.ship.clone();
+        self.enrol(who, Some(&ship))
+    }
+
+    /// The same without a ship: that comes with [`Jobs::begin`]. Whoever is known already stays as they are.
+    pub fn newcomer(&mut self, who: AccountId) -> Result<ItemId, JobError> {
+        self.enrol(who, None)
+    }
+
+    fn enrol(&mut self, who: AccountId, ship: Option<&str>) -> Result<ItemId, JobError> {
         self.ready()?;
         if let Some(p) = self.players.get(&who) {
             return Ok(p.first_ship);
@@ -400,16 +440,52 @@ impl<S: Storage> Jobs<S> {
         if matches!(who, MINT | SCRAP | AWAY) || self.content.clients.keys().any(|k| npc_account(k) == who) {
             return Err(Refusal::NotAllowed.into());
         }
-        let n = self.content.new_player.clone();
-        let ship = ItemId(derive_id("first_ship", &[who.0]));
-        let mint = Holder::wallet(MINT);
+        let first_ship = ItemId(derive_id("first_ship", &[who.0]));
         let mut c = Change::default();
-        c.entries.extend(Entry::credits(mint.clone(), Holder::wallet(who), n.credits));
-        c.entries.extend(Entry::item(mint, Holder::new(who, Place::Site(n.site)), ship));
-        c.items.insert(ship, Some(ItemInfo::new(ItemKind::Ship { model: n.ship })));
-        let player = Player { first_ship: ship, taken: BTreeMap::new(), done: BTreeMap::new(), trust: BTreeMap::new(), given: (0, 0), rests: BTreeMap::new() };
+        c.entries.extend(Entry::credits(Holder::wallet(MINT), Holder::wallet(who), self.content.new_player.credits));
+        if let Some(model) = ship {
+            self.give_first(&mut c, who, first_ship, model);
+        }
+        let player = Player { first_ship, taken: BTreeMap::new(), done: BTreeMap::new(), trust: BTreeMap::new(), given: (0, 0), rushed: BTreeMap::new(), rests: BTreeMap::new(), began: String::new(), choosing: ship.is_none() };
         c.players.insert(who, Some(player));
         self.save(TxId(derive_id("new_player", &[who.0])), c)?;
+        Ok(first_ship)
+    }
+
+    fn give_first(&self, c: &mut Change, who: AccountId, ship: ItemId, model: &str) {
+        let site = Place::Site(self.content.new_player.site.clone());
+        c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(who, site), ship));
+        c.items.insert(ship, Some(ItemInfo::new(ItemKind::Ship { model: model.to_owned() })));
+    }
+
+    /// What someone who has still to choose can begin as. Empty for everybody else.
+    pub fn starts(&self, who: AccountId) -> Vec<&BeginAs> {
+        if !self.players.get(&who).is_some_and(|p| p.choosing) {
+            return Vec::new();
+        }
+        self.content.starts.iter().filter(|s| self.content.jobs.get(&s.job).is_some_and(|d| self.is_open(&s.job, d))).collect()
+    }
+
+    /// Their one choice: the ship is theirs from now on, and its first job is on their board.
+    pub fn begin(&mut self, ctx: Ctx, who: AccountId, start: &str) -> Result<ItemId, JobError> {
+        self.ready()?;
+        let player = self.players.get(&who).cloned().ok_or(Refusal::Gone)?;
+        if !player.choosing {
+            // Asked again after a dropped connection.
+            return if player.began == start { Ok(player.first_ship) } else { Err(Refusal::NotAllowed.into()) };
+        }
+        let model = self.starts(who).into_iter().find(|s| s.key == start).map(|s| s.ship.clone()).ok_or(Refusal::Invalid)?;
+        let ship = player.first_ship;
+        let mut c = Change::with(ctx.records);
+        // In a test world they can choose again, with the ship they have.
+        let again = self.ledger.holder(ship).is_some();
+        if !again {
+            self.give_first(&mut c, who, ship, &model);
+        }
+        c.players.insert(who, Some(Player { began: start.to_owned(), choosing: false, ..player }));
+        // The request itself goes on to take the job, so it cannot name this change.
+        let tx = if again { derive_id("begin again", &[who.0, ctx.tx.0]) } else { derive_id("begin", &[who.0]) };
+        self.save(TxId(tx), c)?;
         Ok(ship)
     }
 
@@ -487,6 +563,22 @@ impl<S: Storage> Jobs<S> {
         self.save(ctx.tx, c)
     }
 
+    /// Something that many had a hand in has ended: `entries` is what moved, and `thanks` who is thought better
+    /// of, by which client and by how much.
+    pub fn outcome(&mut self, ctx: Ctx, entries: Vec<Entry>, thanks: &[(AccountId, String, i32)]) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut c = Change::with(ctx.records);
+        c.entries = entries;
+        for (who, client, points) in thanks {
+            if let Some(p) = self.player_in(&mut c, *who) {
+                p.trust.entry(client.clone()).or_default().add(*points, Why::GoodWork, ctx.now);
+            }
+        }
+        self.save(ctx.tx, c)
+    }
+
     pub(crate) fn ship(&self, id: ItemId) -> Result<(), JobError> {
         match self.items.get(&id).map(|i| &i.kind) {
             Some(ItemKind::Ship { .. }) => Ok(()),
@@ -529,7 +621,7 @@ impl<S: Storage> Jobs<S> {
         // Whoever is on a copy of their own earns there, and what they do counts once.
         let party: Vec<_> = party.iter().filter(|m| !self.jobs.values().any(|j| j.def == key && j.has(m.who))).copied().collect();
         let crew = self.crew(leader, leader_weight, &party)?;
-        let d = self.content.jobs[&key].clone();
+        let d = self.content.def(&key).ok_or(Refusal::Gone)?.clone();
         if d.paid_by_mint && !party.is_empty() {
             // Otherwise throwaway accounts could pass their one-off pay to a main account.
             return Err(Refusal::NotAllowed.into());
@@ -542,6 +634,7 @@ impl<S: Storage> Jobs<S> {
         let mut c = Change::with(ctx.records);
         if let Some(p) = self.player_in(&mut c, leader) {
             *p.taken.entry(key.clone()).or_default() += 1;
+            p.rushed.extend(self.rush.get(&key).map(|event| (key.clone(), *event)));
         }
         c.entries.extend(Entry::credits(Holder::wallet(payer), Holder::new(client, Place::Escrow(id)), d.pay));
         self.hold_deposit(leader, id, d.deposit, &mut c);
@@ -797,7 +890,7 @@ impl<S: Storage> Jobs<S> {
     /// The client's trust in everyone who worked on the job changes, and so does its rival's. For a job
     /// that came to nothing only the leader is blamed: the others never signed it and cannot give it up.
     fn remember(&self, job: &Job, how: Closed, now: u64, c: &mut Change) {
-        let Some(d) = self.content.jobs.get(&job.def) else { return };
+        let Some(d) = self.content.def(&job.def) else { return };
         let (points, why) = match how {
             Closed::Paid if job.due.is_some_and(|due| now > due) => (2, Why::Late),
             Closed::Paid if job.lost > 0 || job.settled.values().flatten().any(|v| *v < 900) => (4, Why::Broken),

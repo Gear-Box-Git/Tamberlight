@@ -2,6 +2,7 @@ use crate::combat::Combat;
 use crate::damping::Damping;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
+use crate::events::Events;
 use crate::facts;
 use crate::fight::Fight;
 use crate::jobs::Jobs;
@@ -50,9 +51,12 @@ pub struct Game {
     previews: Vec<String>,
     /// Those that are on in the world being played.
     switched_on: Vec<String>,
-    /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
+    /// New players in a world started here begin in the pilot's seat of a Tern. For checks and pictures.
     #[var]
     start_seated: bool,
+    /// The same, but they begin in the flat beside her.
+    #[var]
+    start_at_home: bool,
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
@@ -77,6 +81,9 @@ pub struct Game {
     tales: Tales,
     /// `Tales::shown`, made once for each change.
     tales_shown: VarDictionary,
+    events: Events,
+    /// `Events::shown`, made once for each change.
+    events_shown: VarDictionary,
     nav: Nav,
     homes: Homes,
     /// The body last chosen on the map, until you land there.
@@ -622,8 +629,21 @@ impl Game {
     }
 
     #[func]
-    fn story_poses(&self) -> Array<Transform3D> {
+    fn story_poses(&mut self) -> Array<Transform3D> {
+        self.tales.walk(&self.view, self.you);
         self.tales.poses(&self.view).into_iter().map(transform).collect()
+    }
+
+    /// For each of the last `story_scene`, in the same order: null, or for someone who walks about
+    /// [their building, where in it, how they stand and face (a Basis), velocity, whether they stand where they belong].
+    #[func]
+    fn story_strolls(&self) -> VarArray {
+        let v3 = |v: DVec3| Vector3::new(v.x as f32, v.y as f32, v.z as f32);
+        let one = |s: Option<crate::tales::Stroll>| match s {
+            Some((base, s, there)) => varray![transform(base), v3(s.at), transform((DVec3::ZERO, s.rot())).basis, v3(s.vel), there].to_variant(),
+            None => Variant::nil(),
+        };
+        self.tales.strolls(&self.view).into_iter().map(one).collect()
     }
 
     /// The way on foot to a drawn point, through doors and up ramps: `distance` to walk, `trail` of spots on
@@ -820,6 +840,7 @@ impl Game {
         state.set("deals", &self.deals_shown);
         state.set("social", &self.friends_shown);
         state.set("story", &self.tales_shown);
+        state.set("news", &self.events_shown);
         state
     }
 }
@@ -829,7 +850,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, at_home: self.start_at_home, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -861,6 +882,8 @@ impl Game {
         self.friends_shown = VarDictionary::new();
         self.tales.forget();
         self.tales_shown = VarDictionary::new();
+        self.events = Events::default();
+        self.events_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.homes = Homes::default();
         self.chosen = None;
@@ -963,6 +986,13 @@ impl Game {
             }
             ToClient::Event(GameEvent::Local(news)) => {
                 if let Some(now) = self.tales.hear_local(news) {
+                    self.signals().event().emit(&to_dict(&now));
+                }
+            }
+            ToClient::Event(GameEvent::World(news)) => {
+                let now = self.events.hear(news, self.view.now());
+                self.events_shown = to_dict(&self.events.shown());
+                if let Some(now) = now {
                     self.signals().event().emit(&to_dict(&now));
                 }
             }

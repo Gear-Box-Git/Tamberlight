@@ -2,7 +2,7 @@
 import math
 import numpy as np
 from shipkit import T, chain, fine, rot
-from shipkit.mats import BLACK, DARK, RED, STEEL, pal
+from shipkit.mats import BLACK, DARK, MIRROR, RED, STEEL, pal
 from drudge import harrow as H
 from shipkit.mesh import Mesh
 from .plan import *
@@ -432,7 +432,7 @@ def washroom(ship):
             x = .85*(k-1)
             b.join(P.lathe([(.155, 0), (.175, .012), (.165, .018), (.150, .006), (.10, -.004), (.02, -.006), (0, -.006)][:4]+[(.13, .003), (0, .0025)], H.WHITE, 18).at(x, -.30, .845)).join(P.cyl(.018, .004, STEEL, 10).at(x, -.30, .847))
             b.join(H.tap(.20, .13).at(x, -.09, .845)).join(H.jar(.03, .10, (H.PIPEBLUE, RED, H.OLIVE)[k]).at(x+.26, -.10, .845))
-        hang(ship, P.box(2.6, .75, .012, H.CAST, .004, (0, 0, .006)).join(P.box(2.55, .70, .004, "mirror" if "mirror" in H.mats.TILE else pal("#AEB6B8", .06, 1), 0, (0, 0, .015)))
+        hang(ship, P.box(2.6, .75, .012, H.CAST, .004, (0, 0, .006)).join(P.box(2.55, .70, .004, MIRROR, 0, (0, 0, .015)))
              .join(H.bolts([(a*1.285, q*.36, .012) for a in (-1, 0, 1) for q in (-1, 1)], .008, .006)), "+y", y0, -.15, z+1.55)
     stand(ship, b, "+y", y0, -.15, z, (2.7, .56, .86))
     for k in range(2):                                           # two closets on the starboard wall

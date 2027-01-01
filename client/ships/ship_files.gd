@@ -3,13 +3,21 @@ extends RefCounted
 ## Loads a ship's models once and fixes up the materials every copy of the ship shares.
 ## What differs from ship to ship (glow, heat, lamps, screens) is done in ShipModel.
 
+## Plates of undersides. Their relief is laid on thinly: at full strength it tilts parts of a belly in shadow towards a low
+## Sun, and they shine as bright stripes. The gaps between the plates are in the colour picture too.
+const BELLY: Array[String] = ["tile", "tilegrey", "armourbelly"]
 const GLASS_SHADER := preload("glass.gdshader")
+## Skin, heat tiles and engine throats that reach into some rooms. They change as the ship flies.
+const OUTSIDE_KINDS := ["paint", "throat", "tile", "tilegrey"]
+const ROOM_WEAR_SIZE := 3.7  ## Metres.
 const GLASS := ["glass", "glassclear", "glasscopper"]
 const GRAIN := preload("grain_col.png")
 const GRAIN_NORMAL := preload("grain_nrm.png")
 const GRAIN_SIZE := 1.2                       # metres one tile covers
 ## The inside is drawn at least this near. By this distance glass has gone solid, so nobody sees through an empty hull.
 const INSIDE_NEAR := 60.0
+## Ships kept spotless: a hospital, and the liners. Wear looked like mould on the Gannet's white walls.
+const SPOTLESS := ["gannet", "linnet", "evensong", "nocturne"]
 
 static var _cache: Dictionary[String, ShipFiles] = {}
 static var _coming: Dictionary[String, bool] = {}
@@ -95,6 +103,8 @@ static func _scene(path: String, level: int) -> PackedScene:
 			var m := mi.mesh.surface_get_material(s) as BaseMaterial3D
 			if m:
 				mi.mesh.surface_set_material(s, _shared(m, level))
+				if path.ends_with("_in.glb") and path.get_file().trim_suffix("_in.glb") not in SPOTLESS and _takes_wear(m):
+					_wear(m)
 	probe.free()
 	return scene
 
@@ -108,10 +118,32 @@ static func _grain(m: BaseMaterial3D) -> void:
 	m.detail_normal = GRAIN_NORMAL
 	m.uv2_triplanar = true
 	m.uv2_scale = Vector3.ONE / GRAIN_SIZE
+	_follow_detail(m)
+
+
+static func _follow_detail(m: BaseMaterial3D) -> void:
 	_grained.append(m)
 	_set_grain()
 	if not Quality.shared().changed.is_connected(_set_grain):
 		Quality.shared().changed.connect(_set_grain)
+
+
+## Rooms get the same patches, runs and scuffs as the walls of places, so that plain panels are not one flat colour.
+static func _takes_wear(m: BaseMaterial3D) -> bool:
+	return m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not m.emission_enabled and m.detail_albedo == null \
+		and m.resource_name not in GLASS and m.resource_name not in OUTSIDE_KINDS and not PrintPaper.is_print(m.resource_name) and not m.resource_name.begins_with("screen")
+
+
+static func _wear(m: BaseMaterial3D) -> void:
+	var made := m.albedo_color
+	m.albedo_color = Color(minf(made.r * PlaceMaterials.WEAR_BACK, 1.0), minf(made.g * PlaceMaterials.WEAR_BACK, 1.0), minf(made.b * PlaceMaterials.WEAR_BACK, 1.0))
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	m.detail_albedo = load(PlaceMaterials.DIR + "tex/wear_a.jpg")
+	m.uv2_triplanar = true
+	m.uv2_triplanar_sharpness = 4.0
+	m.uv2_scale = Vector3.ONE / ROOM_WEAR_SIZE
+	_follow_detail(m)
 
 
 static func _set_grain() -> void:
@@ -128,6 +160,8 @@ static func _shared(m: BaseMaterial3D, level: int) -> Material:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED    # behind a gap or a far open door is dark hull, not sky
 	if m.resource_name == "paint" and level == 0:
 		_grain(m)
+	if m.resource_name in BELLY:
+		m.normal_scale = 0.15
 	if m.resource_name not in GLASS:
 		return m
 	if level > 0:

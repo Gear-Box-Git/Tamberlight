@@ -6,17 +6,31 @@ extends Node3D
 ## Seconds a new mark glows.
 const COOLS := 7.0
 const REACH := 260.0
+## Everything but the rooms of the ship we are in: marks go deep enough to come through her ceilings.
+const OUTSIDE := 0xFFFFF & ~ShipModel.INSIDE_LAYER
 ## The marks fade out between here and REACH + a third, so a far fight costs nothing.
 
 static var _burnt: ImageTexture
 static var _ember: ImageTexture
+static var _metal: ImageTexture
+static var _metal_orm: ImageTexture
 
 ## Each is {"decal", "at", "size", "hot"}.
 var marks: Array[Dictionary] = []
+## Where armour plates are gone, each by its place.
+var bare: Dictionary[Vector3, Decal] = {}
 
 
 ## `look` is what the game says in a "Look" event. `quiet` for damage that was there before we came.
 func show_look(look: Dictionary, quiet: bool) -> void:
+	var gone: Array = look.get("bare", []).map(func(b: Dictionary) -> Vector3: return b["at"])
+	for at: Vector3 in bare.keys():
+		if not at in gone: # a dock has put a new one on
+			bare[at].queue_free()
+			bare.erase(at)
+	for b: Dictionary in look.get("bare", []):
+		if not bare.has(b["at"]):
+			bare[b["at"]] = _bare(b)
 	var left := marks
 	marks = []
 	for m: Dictionary in look["marks"]:
@@ -61,6 +75,7 @@ func _decal(m: Dictionary) -> Decal:
 	if _burnt == null:
 		_paint()
 	var d := Decal.new()
+	d.cull_mask = OUTSIDE
 	d.texture_albedo = _burnt
 	d.texture_emission = _ember
 	d.size = _size(m)
@@ -79,6 +94,80 @@ func _decal(m: Dictionary) -> Decal:
 	d.transform = Transform3D(Basis(side, out, side.cross(out)), m["at"] - out * m["deep"] * 0.5)
 	add_child(d)
 	return d
+
+
+## The ribs and primer under a plate that is gone.
+func _bare(b: Dictionary) -> Decal:
+	if _metal == null:
+		_paint_metal()
+	var d := Decal.new()
+	d.cull_mask = OUTSIDE
+	d.texture_albedo = _metal
+	d.texture_orm = _metal_orm
+	d.size = Vector3(b["wide"], b["deep"] + 0.6, b["long"])
+	d.normal_fade = 0.3
+	d.upper_fade = 0.02
+	d.lower_fade = 0.02
+	d.sorting_offset = -1.0 # scorch marks lie on top
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = REACH * 2.0
+	d.distance_fade_length = REACH
+	var out: Vector3 = b["out"]
+	# Along the ship, or across her at the ends.
+	var along := Vector3.BACK if absf(out.z) < 0.5 else Vector3.RIGHT
+	d.transform = Transform3D(Basis(out.cross(along), out, along), b["at"] - out * b["deep"] * 0.5)
+	add_child(d)
+	return d
+
+
+## Once: primer with ribs and rows of bolt holes, and a torn, bright edge.
+static func _paint_metal() -> void:
+	const N := 256
+	var noise := FastNoiseLite.new()
+	noise.seed = 11
+	noise.frequency = 0.03
+	noise.fractal_octaves = 4
+	var look := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	var orm := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	for y in N:
+		for x in N:
+			var p := Vector2(x + 0.5, y + 0.5) / N * 2.0 - Vector2.ONE
+			var rough := noise.get_noise_2d(x, y)
+			# Armour comes off in tiles, so the outline goes round whole ones, with a few left at the rim.
+			var inside := 1.0
+			for side: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var grid := Vector2((p.x + 1.0) * 2.5, (p.y + 1.0) * 3.5)
+				var cell := Vector2i(floori(grid.x), floori(grid.y)) + side
+				if not _tile_gone(cell):
+					var in_cell := grid - Vector2(cell - side)
+					var gap := [0.0, in_cell.x / 2.5, (1.0 - in_cell.x) / 2.5, in_cell.y / 3.5, (1.0 - in_cell.y) / 3.5]
+					inside = minf(inside, gap[[Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].find(side)])
+			inside += minf(noise.get_noise_2d(x * 6.0, y * 6.0), 0.0) * 0.03
+			var a := smoothstep(0.0, 0.012, inside)
+			var edge := smoothstep(0.045, 0.02, inside)
+			var rib := 1.0 if fposmod(p.y * 3.0 + 0.5, 1.0) < 0.14 or fposmod(p.x * 2.0 + 0.5, 1.0) < 0.1 else 0.0
+			var bolt := Vector2(fposmod(p.x * 14.0, 1.0) - 0.5, fposmod(p.y * 3.0 + 0.5, 1.0) - 0.22)
+			var hole := 1.0 if Vector2(bolt.x / 14.0, bolt.y / 3.0).length() < 0.012 else 0.0
+			var worn := clampf(0.5 + rough * 1.6, 0.0, 1.0)
+			var c := Color(0.24, 0.27, 0.19).lerp(Color(0.36, 0.35, 0.32), worn) # primer, rubbed to metal
+			c = c.lerp(Color(0.5, 0.49, 0.45), rib * 0.8)
+			c = c.lerp(Color(0.02, 0.02, 0.02), hole)
+			c = c.lerp(Color(0.62, 0.6, 0.56), edge)
+			c.a = a
+			look.set_pixel(x, y, c)
+			var metal := maxf(edge, maxf(rib * 0.8, worn * 0.7))
+			orm.set_pixel(x, y, Color(1.0 - hole * 0.7, 0.62 - 0.25 * metal, metal, a))
+	look.generate_mipmaps()
+	orm.generate_mipmaps()
+	_metal = ImageTexture.create_from_image(look)
+	_metal_orm = ImageTexture.create_from_image(orm)
+
+
+## Whether the tile at a place in the five by seven grid of a plate came off.
+static func _tile_gone(c: Vector2i) -> bool:
+	if c.x < 0 or c.y < 0 or c.x > 4 or c.y > 6:
+		return false
+	return not c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(4, 0), Vector2i(4, 1), Vector2i(0, 4), Vector2i(0, 6), Vector2i(3, 6), Vector2i(4, 6)]
 
 
 static func _size(m: Dictionary) -> Vector3:

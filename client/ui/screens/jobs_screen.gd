@@ -112,7 +112,6 @@ func first_focus() -> void:
 
 func _on_setting(key: String) -> void:
 	if key in ["text_scale", "colours"]:
-		_exit_tree()
 		UiKit.clear(body)
 		UiKit.clear(hints)
 		build()

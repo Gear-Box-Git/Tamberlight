@@ -16,6 +16,8 @@ python -m art.places.check vantry     # walks the place and lists problems
 | `kit/mesh.py` | `Mesh`: boxes with soft edges, cylinders, lathes, pipes, cloth, extrusions, lettering, plus `collide()` for solid boxes |
 | `kit/materials.py` | Every material by name. Use one of these; add to the list if you need another |
 | `kit/textures.py` | Seamless textures made from noise, so nothing needs a licence |
+| `kit/drift.py` | Sand, snow and dust blown against the edges of yards, in the colour of the land there (`kit/land.json`, written by `cargo run -p tl-world --example site_ground`) |
+| `kit/overlays.py` | Wear over walls and floors, and the grass of lawns: pictures that the game lays on by itself |
 | `kit/place.py` | `Kit` (named pieces) and `Place` (pieces put somewhere, doors, lights, spawns, volumes) |
 | `kits/*.py` | Piece sets. `station.py` is the shared station kit. **Start here for a new builder** |
 | `sites/*.py` | Places. Each has `build()` returning a `Place` |

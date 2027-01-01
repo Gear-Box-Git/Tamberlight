@@ -12,6 +12,7 @@ extends SceneTree
 
 const MOONS := {2: 200000.0, 3: 125000.0, 4: 90000.0}     # radius of each moon by body number
 const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)]}
+const DUG := {"hale_prison": "Hale Mine"}       ## Places whose walls are a cave of data/world/caves.ron.
 const EYE := 1.65
 const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far above Vantry, in its light.
 const FOV := 80.0
@@ -27,6 +28,7 @@ var _frame := 5
 var _settled := false
 var _solid_ship: PhysicsDirectSpaceState3D
 var _at := Vector3(0, 0, -3000)
+var _turn := Basis.IDENTITY          ## How the stage is turned on the moon, for a place dug into it.
 var _plain := Environment.new()
 var _back: ShaderMaterial
 var _ship: ShipModel
@@ -282,14 +284,14 @@ static func _solid(m: Material) -> bool:
 func _settle() -> void:
 	if world == null:
 		return
-	var at: Vector3 = _at + cam.global_position
-	world.position = cam.global_position
+	var at: Vector3 = _at + _turn * cam.global_position
+	world.global_position = cam.global_position
 	RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
 	var quiet := 0
 	while quiet < 2:
 		world.set_view(_frame, at.x, at.y, at.z, float(arg.time))
 		if caves:
-			caves.position = cam.global_position
+			caves.global_position = cam.global_position
 			caves.set_view(_frame, at.x, at.y, at.z, float(arg.time))
 			caves.light_way(cam.global_basis, true)
 		quiet = quiet + 1 if world.surroundings.unfinished == 0 and (caves == null or caves.surroundings.unfinished == 0) else 0
@@ -348,6 +350,9 @@ func _pose_ship(v: Dictionary) -> void:
 	for g: StringName in [&"nav", &"landing"]:
 		_ship.set_lights(g, v.has("lights"))
 	_ship.set_lights(&"alarm", v.has("alarm"))
+	for g: StringName in _ship._lamp_groups:     # a dead ship has only its red lamps, as in the game
+		if g != &"alarm":
+			_ship.set_lights(g, not v.has("alarm"))
 	var room := _ship.data.room_at(v.from, 0.1)
 	_ship.set_aboard(room != "")
 	if room != "":
@@ -610,6 +615,17 @@ func _plan_place(name: String) -> void:
 			_frame = site
 			_at = Vector3.ZERO
 			_daylight(Vector3.UP)
+	if world and DUG.has(name):                   # in the rock that was cut for it
+		var stands: Array = world.get_node("Ground").cave_stands(DUG[name])
+		_frame = stands[0]
+		_at = stands[1].origin
+		_turn = stands[1].basis
+		_daylight(_at.normalized())
+		caves = load("res://world/cave.tscn").instantiate()
+		root.add_child(caves)
+		caves.open(world)
+		for n: Node3D in [world, caves]:
+			n.basis = _turn.inverse()
 	var moon := 0
 	var pose := Transform3D.IDENTITY
 	if world and not FRAMES.has(name) and _at == Vector3.ZERO:
@@ -756,6 +772,8 @@ func _plan_place(name: String) -> void:
 		for i in range(0, walk.size(), 2):
 			few.append(walk[i])
 		walk = few
+	if "yard" in sets and moon > 0:
+		_yard_views(pose, moon)
 	if "things" in sets:     # each kind of piece, from where a player would stand to look at it
 		for set: Dictionary in _place.data.instances:
 			var mesh: Mesh = Place.meshes(set.kit)[set.piece]
@@ -764,6 +782,42 @@ func _plan_place(name: String) -> void:
 		for n in _place.find_children("*", "MeshInstance3D", true, false):
 			if n.mesh and n.owner == null and not _ship_part(n):
 				_thing(walk, "thing_own_%s" % n.name, [_place.global_transform.affine_inverse() * n.global_transform * n.get_aabb()])
+
+
+## An outpost from the land round it: from 12 sides at eye height, close along the edge of its yard, and from four sides in the air.
+func _yard_views(pose: Transform3D, moon: int) -> void:
+	var corners: Array[Vector2] = []
+	for c: Dictionary in _place.data.colliders:
+		var h: Vector3 = Place._v(c.half)
+		var turn := Basis(Quaternion(c.rot[0], c.rot[1], c.rot[2], c.rot[3]))
+		for k in 8:
+			var q := Place._v(c.at) + turn * (h * Vector3(1 if k & 1 else -1, 1 if k & 2 else -1, 1 if k & 4 else -1))
+			if _above_ground(pose, moon, q) > -0.3:     # what is buried does not count
+				corners.append(Vector2(q.x, q.z))
+	if corners.is_empty():
+		return
+	var all := Rect2(corners[0], Vector2.ZERO)
+	for c in corners:
+		all = all.expand(c)
+	var mid := all.get_center()
+	var edge := Geometry2D.convex_hull(PackedVector2Array(corners))
+	var stand := func(p: Vector2, eye: float) -> Vector3:
+		var q := Vector3(p.x, 0.0, p.y)
+		for i in 3:
+			q.y -= _above_ground(pose, moon, q) - eye
+		return q
+	for k in 12:
+		var way := Vector2.from_angle(TAU * k / 12)
+		var far := 4.0
+		for i in edge.size() - 1:
+			var hit: Variant = Geometry2D.segment_intersects_segment(mid, mid + way * 1000.0, edge[i], edge[i + 1])
+			if hit != null:
+				far = maxf(far, mid.distance_to(hit))
+		_view("yard_round_%02d" % k, stand.call(mid + way * (far + 9.0), EYE), stand.call(mid + way * (far - 4.0), 1.5))
+		_view("yard_edge_%02d" % k, stand.call(mid + way * (far + 3.5), EYE), stand.call(mid + way * (far - 1.0) + way.orthogonal() * 5.0, 0.2))
+	for k in 4:
+		var way := Vector2.from_angle(TAU * (k + 0.5) / 4)
+		_view("yard_air_%d" % k, stand.call(mid + way * (all.size.length() * 0.42 + 5.0), all.size.length() * 0.3 + 5.0), stand.call(mid, 0.0))
 
 
 func _reach_views(name: String, p: Vector3, floor_y: float, space: PhysicsDirectSpaceState3D, far: float) -> void:

@@ -1,15 +1,15 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/magpie/magpie_out_lod0.glb,259583,6,6,0,0,yes,/mnt/project-files/checks/ships_rebuilt/magpie.jpg,"orbit, walk round, beneath",,
+outside,ships/magpie/magpie_out_lod0.glb,259583,6,6,0,0,yes,/mnt/project-files/checks/ships_rebuilt/magpie.jpg,"orbit, walk round, beneath | three sides from above and below, a walk round, and underneath (PR 308)",,
 outside from afar 1,ships/magpie/magpie_out_lod1.glb,35575,,,,,no,,,,
 outside from afar 2,ships/magpie/magpie_out_lod2.glb,5152,,,,,no,,,,
-"inside, whole",ships/magpie/magpie_in.glb,301901,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/magpie.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm",,
+"inside, whole",ships/magpie/magpie_in.glb,301901,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/magpie.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm | every room, four ways, floor and ceiling (PR 308) | doors and moving parts shut, half, open (PR 308) | no power, alarm (PR 308)",,"no alarm lamps, so an alarm changes nothing"
 engine,ships/magpie/magpie_in.glb,,1,4,0,0,no,,,,
-hold,ships/magpie/magpie_in.glb,,6,2,0,1,no,,,,
+hold,ships/magpie/magpie_in.glb,,6,2,0,1,yes,/mnt/project-files/checks/ships_rebuilt/second_ten_doubts_1.jpg | /mnt/project-files/checks/ships_rebuilt/mended_looked_at_again.jpg,,,roof doors stay bright with no power
 shop,ships/magpie/magpie_in.glb,,3,0,0,0,no,,,,
 mess,ships/magpie/magpie_in.glb,,4,2,0,0,no,,,,
 lobby,ships/magpie/magpie_in.glb,,1,2,0,0,no,,,,
 nose,ships/magpie/magpie_in.glb,,2,3,0,0,no,,,,
-cockpit,ships/magpie/magpie_in.glb,,6,2,0,0,no,,,,
+cockpit,ships/magpie/magpie_in.glb,,6,2,0,0,yes,/mnt/project-files/checks/ships_rebuilt/second_ten_doubts_1.jpg,,light shows through a thin slit beside a wall strip,
 moves: bay_top,ships/magpie/magpie.json,,,,,,no,,,,
 moves: crane,ships/magpie/magpie.json,,,,,,no,,,,
 moves: door_engine_hold,ships/magpie/magpie.json,,,,,,no,,,,

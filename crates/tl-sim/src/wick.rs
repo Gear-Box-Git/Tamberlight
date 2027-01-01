@@ -2,7 +2,7 @@
 //! and one tick of a ship that carries one. The rules are in `tl_flight::wick`, the design in
 //! `docs/WICK_DRIVE.md`. Switched off: only a server started with `--preview wick` gives ships one.
 
-use crate::{change_ship_frame, frame_for, ship, AllDoors};
+use crate::{change_ship_frame, frame_for, rough::rocks_at, ship, AllDoors};
 use glam::{DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
@@ -37,6 +37,39 @@ impl Fitted {
     pub fn dimmed(&self) -> f32 {
         self.wick.crossing.map_or((self.wick.dark / DARK_SECONDS).min(1.0), |c| c.warmed) as f32
     }
+}
+
+/// Room round the place where a ship comes out: from other ships, rocks and the edge of stations, metres.
+const ROOM: (f64, f64, f64) = (300.0, 500.0, 5_000.0);
+/// How many places it tries, further and further off, and how far the first and last of them are, metres.
+const TRIES: u32 = 160;
+const OFF: (f64, f64) = (400.0, 40_000.0);
+
+/// The nearest place to `at`, in the system's frame, where a ship can come out with nothing near it.
+/// `at` itself if there is none.
+fn clear_spot(world: &World, doors: &AllDoors, at: DVec3, spec: &ShipSpec, tick: Tick) -> DVec3 {
+    let own = spec.size.length() / 2.0;
+    let place = |id: u16| world.body_pose(id, tick).pos;
+    let ships: Vec<(DVec3, f64)> = doors.2.iter().filter_map(|o| {
+        let there = world.change_frame(&o.pose, &o.vel, FrameId::System, tick)?.0.pos;
+        (there.distance(at) < OFF.1 * 2.0).then(|| (there, own + o.spec.size.length() / 2.0 + ROOM.0))
+    }).collect();
+    let stations = world.bodies().iter().filter(|b| b.kind == Kind::Station).map(|b| (place(b.id), b.radius + own + ROOM.2));
+    // A little less than where a crossing ends, which is outside them.
+    let pulls = wells(world).iter().map(|(id, r)| (place(*id), *r));
+    let taken: Vec<_> = ships.into_iter().chain(stations).chain(pulls).collect();
+    let clear = |at: DVec3| {
+        taken.iter().all(|(p, r)| p.distance(at) > *r)
+            && (world.belt().is_none_or(|b| b.gap(at) > own + ROOM.1)
+                || rocks_at(world, &Pose { frame: FrameId::System, pos: at, rot: DQuat::IDENTITY }, own + ROOM.1, tick).iter().all(|r| r.gap(at).0 > own + ROOM.1))
+    };
+    let tries = (0..TRIES).map(|i| {
+        let y = 1.0 - 2.0 * (f64::from(i) * 0.618_033_988_75).fract();
+        let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+        let flat = (1.0 - y * y).sqrt();
+        at + DVec3::new(flat * c, y, flat * s) * OFF.0 * (OFF.1 / OFF.0).powf(f64::from(i) / f64::from(TRIES - 1))
+    });
+    std::iter::once(at).chain(tries).find(|p| clear(*p)).unwrap_or(at)
 }
 
 /// What a crossing would take, for the map.
@@ -128,6 +161,14 @@ pub fn step_fitted(ship: &mut ShipState, fitted: &mut Fitted, input: &PilotInput
         // A plotted crossing means something only in the system's frame, like a burn.
         wick.crossing.is_some()
     });
+    if let Some(Event::Crossed(ember) | Event::Short(ember)) = &mut event {
+        // What was there when it was plotted says little about a minute later.
+        change_ship_frame(world, ship, FrameId::System, tick);
+        ember.to = clear_spot(world, doors, ship.pose.pos, spec, tick);
+        ship.pose.pos = ember.to;
+        let to = frame_for(world, &ship.pose, false, tick);
+        change_ship_frame(world, ship, to, tick);
+    }
     event
 }
 
@@ -219,6 +260,42 @@ mod tests {
             assert!(matches!(e, Some(Event::Crossed(_))), "back from {place}: {e:?}");
             let off = world.body_pose(body::CORRIN, tick).pos.distance(s.pose.pos);
             assert!((HARBOUR..60_000.0).contains(&off), "{off} m from the ring");
+        }
+    }
+
+    #[test]
+    fn a_ship_comes_out_clear_of_others_and_of_rocks() {
+        let (world, spec) = (World::with_sites(), ShipSpec::tern());
+        world.open_belt();
+        let (mut s, mut f) = tern(&world, 12_000.0);
+        let mut tick = Tick(0);
+        plot_crossing(&world, &mut s, &spec, &mut f, body::ORU, [0.3, 0.1], tick).unwrap();
+        let wanted = f.wick.crossing.unwrap().to;
+        // Someone waits just there, and a few more round it.
+        let spec_of = crate::cabin::ship_spec("mastiff").unwrap();
+        let others = [DVec3::ZERO, DVec3::X * 300.0, DVec3::Y * -500.0].map(|off| crate::Other { pose: Pose { frame: FrameId::System, pos: wanted + off, rot: DQuat::IDENTITY }, vel: Velocity::default(), spec: spec_of });
+        let doors = AllDoors { 2: others.to_vec(), ..Default::default() };
+        let mut event = None;
+        while event.is_none() && tick.0 < 30 * 200 {
+            tick.0 += 1;
+            event = step_fitted(&mut s, &mut f, &go(), &spec, &world, &doors, tick);
+        }
+        let Some(Event::Crossed(ember)) = event else { panic!("{event:?}") };
+        assert_eq!(ember.to, s.pose.pos);
+        let least = doors.2.iter().map(|o| o.pose.pos.distance(s.pose.pos)).fold(f64::INFINITY, f64::min);
+        assert!(least > 300.0 && s.pose.pos.distance(wanted) < 5_000.0, "{least:.0} m from a ship, {:.0} m off", s.pose.pos.distance(wanted));
+        // Nothing in the way, nothing changes.
+        assert_eq!(clear_spot(&world, &AllDoors::default(), wanted, &spec, tick), wanted);
+        // Among the rocks, in a station and too near a moon.
+        let belt = world.belt().unwrap();
+        let hub = world.body_pose(body::CORRIN, tick).pos;
+        let grind = world.bodies().iter().find(|b| b.kind == Kind::Station && belt.gap(world.body_pose(b.id, tick).pos) <= 0.0);
+        let inside = grind.map(|b| world.body_pose(b.id, tick).pos + DVec3::Y * (b.radius + 6_000.0));
+        for at in [Some(hub + DVec3::X * 50.0), inside].into_iter().flatten() {
+            let out = clear_spot(&world, &AllDoors::default(), at, &spec, tick);
+            let pose = Pose { frame: FrameId::System, pos: out, rot: DQuat::IDENTITY };
+            let rock = rocks_at(&world, &pose, 1_000.0, tick).iter().map(|r| r.gap(out).0).fold(f64::INFINITY, f64::min);
+            assert!(rock > 500.0 && out.distance(hub) > 5_000.0, "{at}: {rock:.0} m from a rock");
         }
     }
 

@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import reefwright as rf
@@ -27,8 +28,8 @@ def wall(U, V):
 
 def build():
     p = Place("reefwright_spire", [rf.KIT, rg.KIT, STATION])
-    rg.slab(p, "ground", 25, 22, tone=(0.66, 0.58, 0.48), seed=3, group="hull")
-    rg.pad(p, (0, 0, 42), 0)
+    rg.slab(p, "ground", 25, 22, tone=(0.66, 0.58, 0.48), seed=3, group="hull", over=drift.lie(p, drift.SAND), pad_z=42)
+    rg.pad(p, (0, 0, 42), 0, over=drift.lie(p, drift.SAND))
     hole, near, far = rg.door_hole(wall, 0, 2.0, 2.4)
     panes = [((TOP + 0.9) / H, (TOP + 2.7) / H, a - 15, a + 15) for a in range(-140, 200, 40)]
     m = Mesh()
@@ -85,6 +86,7 @@ def build():
 
     for y_, e, c in ((3.5, 12, "#FFE2BC"), (9, 11, "#DDEBF2"), (14.5, 9, "#DDEBF2"), (TOP + 3.2, 4, "#FFE2BC")):
         p.light((0.9, y_, 0.9), c, e, 11, shadow=y_ < 4, far=60)
+    p.light((-4.6, 3.9, -3.7), "#FFE2BC", 2.4, 7, far=40)  # over the foot of the ramp, which the lamps in the middle leave dark
     p.light(pol(10.6, 14, 4.2), "#FFC98A", 3, 12, far=120)
     p.probe((0, 10, 0), (14, 21, 14), "#A2A69C", 0.8)
     p.spawn("front", pol(14, 0), 0)

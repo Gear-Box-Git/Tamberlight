@@ -155,6 +155,10 @@ pub enum BuildFrom {
     New(String),
 }
 
+/// What injuries left on a face, each from 0 to 100: through the brow, across the cheek, on the lip. They are
+/// kept apart from the scars somebody chose in the creator, so that a clinic can take only these away.
+pub type Scars = [u8; 3];
+
 /// How someone looks to everyone near.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Fettle {
@@ -350,6 +354,10 @@ pub enum Shout {
     /// Going round, or forward.
     Forward,
     GiveUp,
+    /// A warder has seen an inmate where none may be, has heard something, or has lost them again.
+    Halt,
+    Who,
+    Lost,
 }
 
 /// One shot of a [`Burst`].
@@ -455,14 +463,25 @@ pub enum FightEvent {
     Wronged { by: String, crime: u64 },
     /// The law where the player is now. `None` where there is none.
     Area { name: String, threat: Option<Threat>, tax_bp: i64 },
-    /// Seconds left in the Hale mine and grams dug by each block. `None` on walking free.
-    Prison { left: Option<i64>, block: u8, dug: Vec<i64> },
+    /// Seconds left in the Hale mine, grams dug by each block, and grams the player carries. `left` is
+    /// `None` on walking free.
+    Prison { left: Option<i64>, block: u8, dug: Vec<i64>, ore: i64 },
+    /// How sure a warder is, 0 to 1, that the player is where no inmate may be. `after`: they are running after them.
+    Watched { by: EntityId, how: f32, after: bool },
+    /// A warder has brought the player back to their cell, for this many seconds more.
+    Caught { more: i64 },
+    /// Air moves at this point of the mine. Told every few seconds to whoever is near.
+    Draught { point: String },
+    /// What the player pulled at will not move.
+    Fast,
+    /// Which lamps burn in the old workings, by the number of their mark. It changes with every new inmate.
+    Lamps { lit: Vec<u8> },
     /// The lane of the firing range that is theirs, counted from 0. `None` on leaving.
     Range { lane: Option<u8> },
     // About someone in sight.
     Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
     /// Each piece with how worn it is, in tenths.
-    Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint },
+    Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint, scars: Scars },
     /// Guns they carry and do not hold, with their parts.
     Slung { who: EntityId, guns: Vec<(String, Vec<String>)> },
     Fettle { who: EntityId, how: Fettle },

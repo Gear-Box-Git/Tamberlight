@@ -9,11 +9,21 @@ const SETTLE_SECONDS := 1.0
 const IN_HANDS := Vector3(0, 0.9, -0.55)
 const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 
+## Someone's body is about to be swapped for another. Whatever hangs on its bones has to come off first.
+signal changing(id: int)
+
 @export var scenery: Scenery
 
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
+## What players have made of themselves in the character creator: `Look` of tl-core.
+var looks: Dictionary[int, Dictionary] = {}
+var scars: Dictionary[int, Array] = {} ## what injuries left on each face, beside the scars in its look
+## The everyday clothes players chose, as `Outfit` of tl-core. Seen only without helmet and heavier armour: see `in_clothes`.
+var outfits: Dictionary[int, Dictionary] = {}
+var _armoured: Dictionary[int, bool] = {}
+var _clothed: Dictionary[int, bool] = {} ## as their rig is now
 var players: Dictionary[int, bool] = {} # those of them who are not townspeople or guards
 ## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
 var own_slate := Callable()
@@ -46,6 +56,8 @@ var _lit: Dictionary[int, bool] = {}
 var _helmets: Dictionary[int, bool] = {}
 ## How dark each ship was when last heard of.
 var _dimmed: Dictionary[int, float] = {}
+## Which ships have been given their outside lights, and whether those for landing are on.
+var _landing: Dictionary[int, bool] = {}
 
 
 func _ready() -> void:
@@ -70,7 +82,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 			push_error("The server named a place that is not built here: " + kind["name"])
 			return
 		places[id] = place
-		if place == scenery.prison or place in scenery.rare.values():
+		if place in scenery.rare.values():
 			Game.follow(id, place)
 		_appeared[id] = _now()
 		for point: Dictionary in place.points():
@@ -83,6 +95,10 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	if kind["type"] == "Person":
 		if kind["player"]:
 			players[id] = true
+		if kind.get("look") is Dictionary:
+			looks[id] = kind["look"]
+		if kind.get("outfit") is Dictionary:
+			outfits[id] = kind["outfit"]
 		_person(id)
 		return
 	if kind["type"] == "Ember":
@@ -144,8 +160,77 @@ func _ship(id: int, model: String) -> Node3D:
 	return ship
 
 
-static func body_of(id: int) -> String:
-	return BODIES[id % BODIES.size()]
+func body_of(id: int) -> String:
+	return looks[id]["body"] if looks.has(id) else BODIES[id % BODIES.size()]
+
+
+## The look its player chose, with the scars of their injuries on it.
+func face_of(id: int) -> Dictionary:
+	return PersonLook.scarred(looks[id], scars.get(id, []))
+
+
+func set_scars(id: int, now: Array) -> void:
+	if scars.get(id, [0, 0, 0]) == now:
+		return
+	scars[id] = now
+	if people.has(id) and looks.has(id):
+		PersonLook.wear(people[id], face_of(id))
+		if id == me:
+			GearStage.own_look = face_of(id)
+
+
+## The body in a suit, with the face its player gave it, or else one of its own.
+func _look_like(id: int) -> void:
+	var rig := people[id]
+	var body := body_of(id)
+	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, _helmets.get(id, false))
+	if looks.has(id):
+		PersonLook.wear(rig, face_of(id))
+		if id == me:
+			GearStage.own_look = face_of(id)
+	else:
+		PersonFace.wear(rig, body, id)
+	_clothed[id] = in_clothes(id) # nothing hangs on a new skeleton yet
+	_clothe(id)
+
+
+## Everyday clothes instead of the suit. Guns can be carried with them, armour and patches from elsewhere not.
+func in_clothes(id: int) -> bool:
+	return outfits.has(id) and outfits[id]["on"] and not _helmets.get(id, false) and not _armoured.get(id, false)
+
+
+## From whoever knows what armour people have on.
+func set_armoured(id: int, on: bool) -> void:
+	_armoured[id] = on
+	if people.has(id) and in_clothes(id) != _clothed.get(id, false):
+		_clothe(id)
+
+
+func _clothe(id: int) -> void:
+	var on := in_clothes(id)
+	var was: bool = _clothed.get(id, false)
+	if not on and not was:
+		return
+	_clothed[id] = on
+	if on != was:
+		changing.emit(id) # what hangs on the suit comes off, and is put back as it should be now
+	PersonClothes.wear(people[id], body_of(id), outfits[id] if on else null, looks.get(id, {}).get("hair", "") in PersonClothes.LONG_HAIR)
+
+
+## Somebody changed how they look. A new body, or the first look of their own, needs all of it loaded again.
+func _change_look(id: int, look: Dictionary) -> void:
+	var was: Variant = looks.get(id)
+	looks[id] = look
+	if not people.has(id):
+		return
+	if was != null and was["body"] == look["body"]:
+		PersonLook.wear(people[id], face_of(id))
+		if id == me:
+			GearStage.own_look = face_of(id)
+		_clothe(id)
+	else:
+		changing.emit(id)
+		_look_like(id)
 
 
 func _base(id: int, kind: Dictionary) -> void:
@@ -170,10 +255,8 @@ func _person(id: int) -> void:
 	add_child(floor_node)
 	nodes[id] = floor_node
 	people[id] = rig
-	var body := body_of(id)
-	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
+	_look_like(id)
 	rig.set_manner(id, Manners.Doing.NOTHING)
-	PersonFace.wear(rig, body, id)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
 	var hands := PersonHands.new()
@@ -194,6 +277,19 @@ func _on_state(id: int, state: Dictionary) -> void:
 	if ships.has(id) and state["ship"] != null:
 		ships[id].apply_visible(state["ship"])
 		_wick(id, state["ship"]["dimmed"])
+		if Game.has_preview("life"):
+			_outside_lights(id, state["ship"])
+
+
+## The ones on the wings blink as long as the ship is there, and those underneath shine while it stands on its
+## lift engines with the legs out. Only changes are passed on: a wrecked ship's lights are put out elsewhere.
+func _outside_lights(id: int, ship: Dictionary) -> void:
+	var landing: bool = ship["gear"] > 0.1 and ship["lift"] > 0.02
+	if not _landing.has(id):
+		ships[id].set_lights(&"nav", true)
+	if _landing.get(id) != landing:
+		ships[id].set_lights(&"landing", landing)
+	_landing[id] = landing
 
 
 ## The rod glows as the lights go out. While they come back it is spent, wherever the ship is now.
@@ -209,6 +305,7 @@ func _dress(id: int, body: Dictionary) -> void:
 	if _helmets.get(id) != body["helmet_on"]:
 		_helmets[id] = body["helmet_on"]
 		rig.set_helmet(body["helmet_on"])
+		_clothe(id)
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
 	_tools[id].show_tool(StringName(body["tool"]) if body["tool"] != null else &"", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
@@ -268,7 +365,13 @@ func _remove(id: int) -> void:
 	_appeared.erase(id)
 	_lit.erase(id)
 	_helmets.erase(id)
+	looks.erase(id)
+	scars.erase(id)
+	outfits.erase(id)
+	_armoured.erase(id)
+	_clothed.erase(id)
 	_dimmed.erase(id)
+	_landing.erase(id)
 	_coming.erase(id)
 	if nodes.has(id):
 		nodes[id].queue_free()
@@ -277,6 +380,12 @@ func _remove(id: int) -> void:
 
 func _on_event(event: Dictionary) -> void:
 	match event["type"]:
+		"Look" when event["who"] is int and event["look"] is Dictionary:
+			_change_look(event["who"], event["look"])
+		"Clothes" when event["who"] is int and event["outfit"] is Dictionary:
+			outfits[event["who"]] = event["outfit"]
+			if people.has(event["who"]):
+				_clothe(event["who"])
 		"PointChanged" when _coming.has(event["target"]):
 			_coming[event["target"]].append(_on_event.bind(event))
 		"PointChanged" when places.has(event["target"]):

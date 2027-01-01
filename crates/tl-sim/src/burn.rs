@@ -1,10 +1,10 @@
 //! Where a long burn to a place ends, and whether the way there is clear.
 
-use crate::change_ship_frame;
+use crate::{change_ship_frame, meet::Other};
 use glam::{DQuat, DVec3};
-use tl_core::{FrameId, Pose, Tick, Velocity, TICK_HZ};
+use tl_core::{FrameId, Pose, Tick, Velocity, TICK_DT, TICK_HZ};
 use tl_flight::{
-    burn::{duration, line_meets, Obstacle, PlotError, STRAY},
+    burn::{duration, line_meets, Obstacle, PlotError, SHORT, STRAY},
     Burn, ShipSpec, ShipState,
 };
 use tl_world::{body, data::{Body, Kind}, Environment, World};
@@ -213,6 +213,91 @@ pub fn is_round(world: &World, ship: &ShipState, round: (u16, DVec3), tick: Tick
     here.is_some_and(|(p, _)| p.pos.distance(round.1) < 5_000.0)
 }
 
+/// Room between a ship that arrives and one that stands where it is going, metres.
+const ARRIVING: f64 = 40.0;
+/// How far ahead it looks for that, seconds.
+const AHEAD: f64 = 0.3;
+
+/// Ends a burn that is almost over just short of a ship that stands in the way. Otherwise the drive
+/// would put one inside the other.
+pub(crate) fn stop_short(world: &World, ship: &mut ShipState, spec: &ShipSpec, others: &[Other], tick: Tick) {
+    let Some((burn, t)) = ship.burn.and_then(|b| Some((b, b.elapsed?))) else { return };
+    if burn.duration - t >= SHORT {
+        return;
+    }
+    let (here, next) = (burn.at(t).0, burn.at(t + AHEAD).0);
+    let in_way = |o: &Other| {
+        let Some((there, _)) = world.change_frame(&o.pose, &o.vel, FrameId::System, tick) else { return false };
+        let room = (spec.size.length() + o.spec.size.length()) / 2.0 + ARRIVING;
+        // One it is leaving behind does not count.
+        (there.pos - here).dot(next - here) > 0.0 && line_meets(here, next, &Obstacle { pos: there.pos, radius: room })
+    };
+    if others.iter().any(in_way) {
+        ship.burn = None;
+        ship.vel.linear = burn.to_vel;
+        ship.vel.angular = DVec3::ZERO;
+    }
+}
+
+/// Least room between two ships under way, metres.
+const LANE_ROOM: f64 = 400.0;
+/// How far a route may swing out further to leave that, metres. Less than the room it keeps from moons and stations.
+const ASIDE: [f64; 3] = [600.0, 1_200.0, 1_800.0];
+/// Two are looked at this many seconds apart, and closer where they come this near to each other, metres.
+const LOOKS: f64 = 2.0;
+const NEAR: f64 = 20_000.0;
+
+/// The nearest two burns under way come to each other from now on.
+fn nearest(a: &Burn, b: &Burn) -> f64 {
+    let (Some(ta), Some(tb)) = (a.elapsed, b.elapsed) else { return f64::INFINITY };
+    let left = (a.duration - ta).min(b.duration - tb).max(0.0);
+    let apart = |s: f64| a.at(ta + s).0 - b.at(tb + s).0;
+    // Over a short time each goes by the other in a straight line.
+    let pass = |from: DVec3, to: DVec3| {
+        let step = to - from;
+        (from + step * (-from.dot(step) / step.length_squared().max(1e-9)).clamp(0.0, 1.0)).length()
+    };
+    let steps = (left / LOOKS).ceil().max(1.0) as u32;
+    let (mut least, mut was) = (f64::INFINITY, apart(0.0));
+    for i in 1..=steps {
+        let (end, start) = (left * f64::from(i) / f64::from(steps), left * f64::from(i - 1) / f64::from(steps));
+        let now = apart(end);
+        let mut near = pass(was, now);
+        if near < NEAR {
+            let parts = (0..=20).map(|k| apart(start + (end - start) * f64::from(k) / 20.0)).collect::<Vec<_>>();
+            near = parts.windows(2).map(|w| pass(w[0], w[1])).fold(f64::INFINITY, f64::min);
+        }
+        least = least.min(near);
+        was = now;
+    }
+    least
+}
+
+/// Ships whose drives have just lit swing out a little if they would meet one that is under way.
+/// Call it after every ship has moved for the tick.
+pub fn part_burns<'a>(ships: impl Iterator<Item = &'a mut ShipState>) {
+    let mut under_way: Vec<_> = ships.filter(|s| s.burn.is_some_and(|b| b.elapsed.is_some())).collect();
+    for i in 0..under_way.len() {
+        let Some(mine) = under_way[i].burn.filter(|b| b.elapsed.is_some_and(|t| t < TICK_DT * 1.5)) else { continue };
+        let others: Vec<Burn> = under_way.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, s)| s.burn).collect();
+        let room = |b: &Burn| others.iter().map(|o| nearest(b, o)).fold(f64::INFINITY, f64::min);
+        let (mut best, mut most) = (mine, room(&mine));
+        let (x, y) = mine.direction().any_orthonormal_pair();
+        for (aside, turn) in ASIDE.into_iter().flat_map(|a| (0..8).map(move |k| (a, k))) {
+            if most >= LANE_ROOM {
+                break;
+            }
+            let (s, c) = (f64::from(turn) * std::f64::consts::FRAC_PI_4).sin_cos();
+            let other = Burn { bend: mine.bend + (x * c + y * s) * aside, ..mine };
+            let r = room(&other);
+            if r > most + 1.0 {
+                (best, most) = (other, r);
+            }
+        }
+        under_way[i].burn = Some(best);
+    }
+}
+
 /// Forgets a plotted burn, or drops out of one under way.
 pub fn clear_burn(ship: &mut ShipState) {
     if let Some(t) = ship.burn.take().and_then(|b| b.elapsed.map(|t| b.drift(t))) {
@@ -360,6 +445,60 @@ mod tests {
         let (oru, hub) = (world.body_pose(body::ORU, Tick(0)).pos, world.body_pose(body::CORRIN, Tick(0)).pos);
         s.pose.pos = oru + (oru - hub).normalize() * 3.0e5;
         assert!(matches!(plot(&mut s, body::CORRIN), Err(PlotError::Blocked(_))));
+    }
+
+    /// Head on along one line, and one that follows another: the two worst.
+    #[test]
+    fn burns_under_way_do_not_go_through_each_other() {
+        let (a, b) = (DVec3::new(4.0e8, 0.0, 0.0), DVec3::new(4.0e8, 1.0e6, 1.6e7));
+        let spec = ShipSpec::tern();
+        let lit = |from: DVec3, to: DVec3, since: f64| {
+            let mut s = ShipState::new(Pose { frame: FrameId::System, pos: from, rot: DQuat::IDENTITY }, &spec);
+            let mut burn = Burn::plot(from, DVec3::ZERO, to, DVec3::ZERO, &spec, 1.0e9, &[]).unwrap();
+            burn.elapsed = Some(since);
+            s.burn = Some(burn);
+            s
+        };
+        for (what, mut ships) in [
+            ("head on", vec![lit(a, b, 0.0), lit(b, a, 0.0)]),
+            ("later", vec![lit(a, b, 60.0), lit(b, a, 0.0)]),
+            ("crossing", vec![lit(a, b + DVec3::X * 8.0e6, 0.0), lit(a + DVec3::X * 8.0e6, b, 0.0)]),
+        ] {
+            let before: Vec<Burn> = ships.iter().filter_map(|s| s.burn).collect();
+            assert!(nearest(&before[0], &before[1]) < 50.0, "{what}: they do not meet at all");
+            part_burns(ships.iter_mut());
+            let after: Vec<Burn> = ships.iter().filter_map(|s| s.burn).collect();
+            assert!(nearest(&after[0], &after[1]) > 390.0, "{what}: {:.0} m", nearest(&after[0], &after[1]));
+            assert!(after.iter().zip(&before).all(|(a, b)| a.to == b.to && a.duration == b.duration));
+            // What is settled stays settled.
+            part_burns(ships.iter_mut());
+            assert_eq!(after, ships.iter().filter_map(|s| s.burn).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn a_burn_stops_short_of_a_ship_that_stands_at_its_end() {
+        let world = World::tamber();
+        for off in [DVec3::ZERO, DVec3::X * 30.0, DVec3::Y * 400.0] {
+            let mut tick = Tick(0);
+            let mut s = leaving_corrin(&world);
+            plot_burn(&world, &mut s, &ShipSpec::tern(), body::SILL, tick).unwrap();
+            let go = PilotInput { mode: FlightMode::Travel, throttle: 1.0, ..Default::default() };
+            let (mut doors, mut before) = (AllDoors::default(), s.clone());
+            while let Some(b) = s.burn {
+                let left = b.duration - b.elapsed.unwrap_or(0.0);
+                let there = Pose { frame: FrameId::System, pos: b.to - b.to_vel * left + off, rot: DQuat::IDENTITY };
+                doors.2 = vec![Other { pose: there, vel: Velocity { linear: b.to_vel, ..Default::default() }, spec: crate::cabin::ship_spec("mastiff").unwrap() }];
+                before = s.clone();
+                tick.0 += 1;
+                step_ship(&mut s, &go, &ShipSpec::tern(), &world, &doors, tick);
+                assert!(tick.0 < 30 * 700);
+            }
+            assert_eq!(tl_flight::burn::ended(&before, &s), Some(tl_flight::burn::BurnEnd::Arrived));
+            let (here, _) = world.change_frame(&s.pose, &s.vel, FrameId::System, tick).unwrap();
+            let far = here.pos.distance(doors.2[0].pose.pos);
+            assert!(far > 60.0 && far < 1_000.0, "{off}: {far:.0} m from it");
+        }
     }
 
     /// From everywhere a ship may set off, to everywhere, with the ship drifting before the drive lights.

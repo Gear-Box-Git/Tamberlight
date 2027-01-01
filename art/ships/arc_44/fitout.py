@@ -10,7 +10,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from shipkit import mesh, Mesh, T, chain, detail, fine, fittings as F, parts as K, rooms, rot
-from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
+from shipkit.mats import BLACK, COPPER, DARK, MIRROR, STEEL, pal
 from shipkit.ship import Part
 from .volt import BRONZE, COMP, EDGE, INK, LINE, LINEP, ORANGE, PALE, RED, REDP, TITAN, P, bolts, collar, grip, mix, pipe, sides, sliced, spare
 
@@ -248,10 +248,17 @@ def room(ship, hull, name, label, s0, s1, z0, z1, deck, inset=.14, wall_mat="com
     whole.join(lining(hull, s0, s1, z0, z1, inset, wall_mat, sides, holes))
 
 
-def on_wall(m, hull, s, z, port, inset=.14, out=0.0):
-    """Bend a flat thing (x along, y up, z into the room) onto the side wall of a room, its origin at (s, z)."""
+def on_wall(m, hull, s, z, port, inset=.14, out=0.0, skin=False):
+    """Bend a flat thing (x along, y up, z into the room) onto the side wall of a room, its origin at (s, z).
+    skin: the wall is a copy of the hull, moved in squarely. Where it leans, that is further in than a lining at the same inset."""
+    if skin:
+        def wide(s, z, deep):
+            a = math.atan2(hull.half_width(s, z-.02, 0)-hull.half_width(s, z+.02, 0), .04)
+            return hull.half_width(s, z, 0)-deep/max(.3, math.cos(a))
+    else:
+        wide = lambda s, z, deep: rooms._hw(hull, s, z, deep)
     zs = np.linspace(max(z-2.2, hull.params(s)[1]+.05), min(z+2.2, hull.params(s)[2]-.02), 120)
-    w = np.array([rooms._hw(hull, s, q, inset) for q in zs])
+    w = np.array([wide(s, q, inset) for q in zs])
     run = np.r_[0, np.cumsum(np.hypot(np.diff(zs), np.diff(w)))]
     run -= np.interp(z, zs, run)
     sg, g = -1 if port else 1, Mesh()
@@ -259,9 +266,9 @@ def on_wall(m, hull, s, z, port, inset=.14, out=0.0):
         zz = float(np.interp(y, run, zs))
         ss = min(max(s-sg*x, hull.s0), hull.s1)
         e = .02
-        a = math.atan2(rooms._hw(hull, ss, zz-e, inset)-rooms._hw(hull, ss, zz+e, inset), 2*e)
+        a = math.atan2(wide(ss, zz-e, inset)-wide(ss, zz+e, inset), 2*e)
         o += out
-        g.v.append((float(sg*(rooms._hw(hull, ss, zz, inset)-o*math.cos(a))), float(ss-hull.o), float(zz-o*math.sin(a))))
+        g.v.append((float(sg*(wide(ss, zz, inset)-o*math.cos(a))), float(ss-hull.o), float(zz-o*math.sin(a))))
     g.f = list(m.f)
     return g
 
@@ -400,6 +407,24 @@ def lamp(ship, name, at, length=1.0, energy=1.0, reach=5.0, across=False, width=
                 m.join(K.bolt(.005, .003, STEEL, False).moved(chain(T(x*(width/2+.016), e*length/2, -.012), rot("x", 180))))
     ship.inside.join(m.turned("z", 90 if across else 0).at(*at))
     ship.lamp(name, (at[0], at[1], at[2]-.12), color, energy, reach)
+
+
+def glow(ship, name, a, b, shine, energy, reach, color="#EEF3FF", mat="lightcool"):
+    """A thin lit line from a to b, for a cockpit that would be black in space. shine: where its real light is, from the middle of the line."""
+    a, b = np.array(a, float), np.array(b, float)
+    ship.inside.join(P.rod(a, b, .006, mat, 8))
+    if fine():
+        d = (b-a)/np.linalg.norm(b-a)
+        for p, q in ((a, a+d*.02), (b-d*.02, b)):
+            ship.inside.join(P.rod(p, q, .010, TITAN, 10))
+    ship.lamp(name, tuple((a+b)/2+np.array(shine)), color, energy, reach)
+
+
+def rail_glow(ship, hull, canopy, s0, s1, out, shine, energy, reach):
+    """A lit line under the canopy's rail on both sides, and its light. out: as for hull.point."""
+    for sg, q in ((1, canopy[2]), (-1, canopy[3])):
+        a, b = (np.array(hull.point(s, q, out))-(0, 0, .03) for s in (s0, s1))
+        glow(ship, f"light_rail_{'right' if sg > 0 else 'left'}", a, b, (-sg*shine, 0, .05), energy, reach)
 
 
 def side_solids(ship, hull, s0, s1, z0, z1, inset=.14, every=1.5):
@@ -1606,7 +1631,7 @@ def toilet(mat=pal("#D8D5CE", .3), lid=HARD):
 
 def mirror(w=.40, h=.55):
     """Polished metal mirror in a frame with a lamp over it, in the wall frame, middle on the origin."""
-    m = P.slab(P.rounded(w, h, .04, 6), 0, .008, pal("#B4BCC0", .12, .5)).join(P.ring(P.rounded(w+.03, h+.03, .055, 6), P.rounded(w-.006, h-.006, .037, 6), 0, .014, TITAN))
+    m = P.slab(P.rounded(w, h, .04, 6), 0, .008, MIRROR).join(P.ring(P.rounded(w+.03, h+.03, .055, 6), P.rounded(w-.006, h-.006, .037, 6), 0, .014, TITAN))
     m.join(P.box(w*.8, .035, .05, TITAN, .006, (0, h/2+.030, .025))).join(P.box(w*.75, .010, .030, "light", .003, (0, h/2+.011, .033)))
     return m
 

@@ -28,6 +28,7 @@ Check with `cargo test -p tl-jobs --test variants --test every_job`: each varian
 - Text is plain and friendly, in full sentences, with no dashes as punctuation, no arrows, semicolons or exclamation marks. No invented jargon.
 
 - When a `Lose` or `Shatter` mishap takes something from the setup, later steps ask only for what is left. Use `ends: true` if the job makes no sense without it.
+- `starts.ron` lists what a new player can begin as: a job in `first_jobs.ron`, or the first delivery, and the ship that comes with it. Each must be possible in that ship, alone, with 1,500 credits.
 - `deposit` is at most 1,500, which is what a new player has, and one ship load is at most 24 crates.
 - `Do` steps count in any order, so do not ask for the same verb and target twice.
 

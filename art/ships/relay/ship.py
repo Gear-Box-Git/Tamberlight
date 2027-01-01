@@ -247,11 +247,8 @@ def inside(ship, skin):
     R.partition(ship, HULL, BAY, FLOOR, CEIL, clad=(0, 1), gaps=((-1.7, 1.0, .87), (1.7, 1.0, .87)))      # the legs fold up through here, behind the casings
     for s, name, w, joins in ((HOLD, "door_bay", .9, ("engine_bay", "hold")), (CABIN, "door_hold", 1.0, ("hold", "cabin")),
                               (COCKPIT, "door_cockpit", .9, ("cabin", "cockpit"))):
-        R.partition(ship, HULL, s, FLOOR, CEIL, [dict(name=name, x=0, w=w, h=2.05, joins=joins, airtight=True)])
-    # A standing person needs more headroom under the cockpit door's lintel than it has, to take the step behind it.
-    for q in ship.data["solids"]:
-        if q["door"] is None and abs(q["pos"][2]+y(COCKPIT)) < .1 and abs(q["pos"][0]) < .01 and q["pos"][1] > .8:
-            q["pos"][1], q["half"][1] = CEIL-.03, .03
+        R.partition(ship, HULL, s, FLOOR, CEIL, [dict(name=name, x=0, w=w, h=2.25 if s == COCKPIT else 2.05,       # the step behind it lifts a person's head to 1.0
+                                                      joins=joins, airtight=True)])
     engine_bay(ship)
     hold(ship)
     cabin(ship)
@@ -489,3 +486,6 @@ def cockpit(ship):
     for sg in (1, -1):
         ins.join(R.pull(HULL.point(20.4, CANOPY[2] if sg > 0 else CANOPY[3], -.02), "y", (-sg, 0, 0), .3))
     R.lamp(ship, "light_cockpit", (0, y(19.60), HULL.point(19.60, .5, -.09)[2]), .5, 1.3, 5, True)
+    for sg, n in ((-1, "pilot"), (1, "crew")):                          # a line under the lip of the dash for each seat
+        R.glow(ship, f"light_dash_{n}", (sg*X-.26, d-.006, DZ-.045), (sg*X+.26, d-.006, DZ-.045), (0, -.42, .24), 1.6, 2.6)
+    R.rail_glow(ship, HULL, CANOPY, 20.1, 21.3, -.11, .16, 1.6, 3)
