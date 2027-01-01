@@ -41,6 +41,7 @@ var ghost: Material  ## Set to draw everything in one see-through material, whil
 
 var laid: Dictionary = {}  ## What `build` drew: piece -> [[Transform3D, Color]].
 var leaves: Dictionary = {}  ## The front door of each module: id -> its node. It slides along its own x, or rolls up.
+var panels: Dictionary = {}  ## The base's screen beside each of those doors: id -> the middle of its glass.
 var _leaf_of: Dictionary = {}  # piece -> the modules its doors belong to, in the order of `laid`
 var _movers: Array = []  # [node, how, module]
 var _clock := 0.0
@@ -186,6 +187,7 @@ func build(modules: Array) -> void:
 		c.queue_free()
 	laid.clear()
 	leaves.clear()
+	panels.clear()
 	_leaf_of.clear()
 	_movers.clear()
 	_burnt = 0
@@ -215,10 +217,11 @@ func _module(m: Dictionary, doors: Array[Vector2], taken: Dictionary) -> void:
 		return
 	var way := way_in(m, doors, taken, ground)
 	for k: Dictionary in s.slots:
-		_slot(m.get("id", -1), k, at, doors, not way.is_empty(), tint, on)
+		_slot(m.get("id", -1), m.key, k, at, doors, not way.is_empty(), tint, on)
 	if s.ramp != null and way:
 		_add("shutter_leaf", at * Transform3D(Basis.IDENTITY, Vector3(s.ramp[0], SHUTTER, s.ramp[1])), tint, on)
 		_leaf_of.get_or_add("shutter_leaf", []).append(m.get("id", -1))
+		_panel(m.get("id", -1), "door_panel_shutter", at * Transform3D(Basis.IDENTITY, Vector3(s.ramp[0], 0, s.ramp[1])), tint, on)
 		_ramp(at, s.ramp[1], tint)
 	for p: Dictionary in s.moving:
 		if m.level >= p.from and m.level <= p.to:
@@ -275,7 +278,7 @@ func _burns(m: Dictionary, s: Dictionary, at: Transform3D, health: float) -> voi
 		add_child(p)
 
 
-func _slot(module: int, k: Dictionary, at: Transform3D, doors: Array[Vector2], way: bool, tint: Color, on: bool) -> void:
+func _slot(module: int, key: String, k: Dictionary, at: Transform3D, doors: Array[Vector2], way: bool, tint: Color, on: bool) -> void:
 	var here := at * Transform3D(Basis(Vector3.UP, deg_to_rad(k.turn)), Vector3(k.place[0], 0, k.place[1]))
 	var edge := at * Vector3(k.at[0], 0, k.at[1])
 	var open := doors.any(func(d: Vector2) -> bool: return d.distance_to(Vector2(edge.x, edge.z)) < 0.1)
@@ -288,6 +291,7 @@ func _slot(module: int, k: Dictionary, at: Transform3D, doors: Array[Vector2], w
 	var door := at * Transform3D(Basis(Vector3.UP, deg_to_rad(k.turn)), Vector3(k.at[0], 0, k.at[1]))
 	_add("door_leaf", door, tint, on)
 	_leaf_of.get_or_add("door_leaf", []).append(module)
+	_panel(module, "door_panel_tent" if key == "tent" else "door_panel", door, tint, on)
 	_add("door_lamp", door, tint, on)
 	if not way:  # no room for stairs
 		var y := 0.0
@@ -303,6 +307,12 @@ func _slot(module: int, k: Dictionary, at: Transform3D, doors: Array[Vector2], w
 		_add("step", Transform3D(door.basis, p), tint, on)
 		if i % 4 == 3:
 			_add("step_post", Transform3D(door.basis, p), tint, on)
+
+
+## The screen that runs the base, on the wall inside a door that leads out. `door` is where its leaf stands.
+func _panel(module: int, name: String, door: Transform3D, tint: Color, on: bool) -> void:
+	_add(name, door, tint, on)
+	panels[module] = door * piece(name + "_lit").get_aabb().get_center()
 
 
 func _ramp(at: Transform3D, z: float, tint: Color) -> void:
