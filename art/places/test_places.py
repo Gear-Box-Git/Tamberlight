@@ -13,8 +13,9 @@ from . import faults
 from .check import CELL, rot, tern, walk, no_room, way_out
 from .kit.mesh import Mesh
 from .kit.place import OUT, Kit, Place
+from .vantry import bays
 
-PLACES = ["corrin_hangar", "corrin_hall", "vantry"] + ["reefwright_" + n for n in (
+PLACES = ["corrin_hangar", "corrin_hall", "vantry", "vantry_hall"] + ["reefwright_" + n for n in (
     "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
 
 LOOKED_OVER = ["corrin_hangar", "corrin_hall", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
@@ -369,6 +370,27 @@ class Places(unittest.TestCase):
                       "harrow_relay_nineteen", "harrow_storm_shelter"):
             for area, at, a, b in overlaps.find(place):
                 self.assertFalse(area > 0.5 and -30 < at[1] < 3, f"{place}: {area:.1f} m2 of {a} and {b} near {at.round(1).tolist()}")
+
+    def test_vantrys_hangars_have_open_sky_and_stand_clear(self):
+        """Ships go straight up out of them for 300 m: no bridge, house, wire or flying traffic over any, and nothing in its walls."""
+        d = load("vantry")
+        marks = {s["name"]: s for s in d["spawns"] if s["name"].startswith("pit")}
+        self.assertEqual(sorted(int(n.rsplit("_", 1)[1]) for n in marks), list(range(5, 23)))
+        wires = [np.array(g["path"]) for g in load("vantry_tram")["legs"]] + [np.array(q) for q in load("vantry_traffic")["paths"]]
+        air = np.vstack([w[:-1] + (w[1:] - w[:-1]) * t for w in wires for t in np.linspace(0, 1, 40)])
+        for name, s in marks.items():
+            half = np.array(bays.size(name.split("_")[0])) / 2
+            at, a = np.array(s["at"]), np.radians(s["yaw"])
+            turn = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+            q = (air - at) @ turn
+            over = (np.abs(q[:, 0]) < half[0] + 15) & (np.abs(q[:, 2]) < half[1] + 15) & (q[:, 1] > 0)
+            self.assertFalse(over.any(), f"something flies over {name}")
+            for c in d["colliders"]:
+                r = rot(c["rot"])
+                e = np.abs(turn.T @ r) @ np.array(c["half"])
+                m = (np.array(c["at"]) - at) @ turn
+                if abs(m[0]) < half[0] + e[0] and abs(m[2]) < half[1] + e[2]:
+                    self.assertLess(m[1] + e[1], 0.01, f"{name} has something solid in it or over it: {c}")
 
     def test_four_pads_with_room_for_a_tern(self):
         import re

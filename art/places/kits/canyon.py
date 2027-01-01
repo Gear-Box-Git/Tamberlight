@@ -13,6 +13,7 @@ import numpy as np
 from ..kit.mesh import I3, Mesh, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Kit
 from ..vantry import goods as VG
+from ..vantry.bays import MEDIUM, SMALL
 from ..vantry.goods import CREAM, G, INK
 from .station import truss
 
@@ -357,6 +358,21 @@ def cy_cliff_stair(m):
 @piece(far=900)
 def cy_lamp(m):
     m.sphere("lamp_warm", 0.35, (0, 6.1, 0), seg=6, rings=4)
+
+
+def bay_ground(m, size, deep):
+    """The ground made level for a closed hangar whose floor is at y = 0: a slab, on a ribbed wall that goes down past the edge of the shelf."""
+    w, long, _ = size
+    m.box("concrete", (w + 2.4, 0.5, long + 2.4), (0, -0.3, 0), bevel=0.05, color=0.8)
+    m.collide((w + 2.4, 0.5, long + 2.4), (0, -0.3, 0))
+    m.box("concrete", (w + 1.2, deep, long + 1.2), (0, -0.5 - deep / 2, 0), bevel=0, color=0.65, skip="+y-y")
+    for k in range(-3, 4):
+        for s in (-1, 1):
+            m.box("concrete", (0.5, deep, 1.0), (s * (w / 2 + 0.7), -0.5 - deep / 2, k * long / 6.2), bevel=0, color=0.55, skip="+y-y")
+
+
+bay_ground(KIT.add("cy_bay_ground", Mesh()), MEDIUM, 6.0)
+bay_ground(KIT.add("cy_bay_ground_small", Mesh()), SMALL, 24.0)
 
 
 @piece()
