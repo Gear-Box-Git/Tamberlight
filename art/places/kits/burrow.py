@@ -209,7 +209,7 @@ def tunnel(m, length=4.0, seed=0, lined=False, pr=None):
         ground(m, 2 * ARCH_W + 0.5, L, seed=seed, at=(0, -0.006, 0))  # a hair under any room floor it runs into
         for i in range(round(L / 0.5)):  # duckboards
             z = -L / 2 + 0.25 + 0.5 * i
-            m.box("timber_dark", (1.15, 0.03, 0.42), (0, 0.012, z), ry(1.5 * math.sin(i * 5 + seed)), bevel=0, skip="-y",
+            m.box("timber_dark", (1.15, 0.03, 0.42), (0, -0.003, z), ry(1.5 * math.sin(i * 5 + seed)), bevel=0, skip="-y",
                   color=0.7 + 0.3 * noise3((i, seed, 3)))
     line_boxes(m, pr, L)
     return m
@@ -245,14 +245,15 @@ def bw_bulkhead(m):
     door = [(w, 0.0), (w, h - 0.4), (w - 0.12, h - 0.12), (w - 0.4, h), (0.4 - w, h), (0.12 - w, h - 0.12), (-w, h - 0.4), (-w, 0.0)]
     out = ARCH + outward(ARCH) * 0.12
     ring = np.vstack([out, door[::-1]])  # one outline: over the arch, back over the door
-    for z in (-0.2, 0.12):
+    for z in (-0.21, 0.13):
         upright(m, "wall_panel", ring, 0.08, (0, 0, z))
     hoop(m, ARCH, 0.62, 0.3, 0.08, seed=3)
     q = np.array(door)
     for a, b in zip(q[:-1], q[1:]):
         d, c = b - a, (a + b) / 2
-        m.box("orange_panel", (np.linalg.norm(d) + 0.05, 0.1, 0.5), (*(c + np.array([d[1], -d[0]]) / np.linalg.norm(d) * 0.045), 0),
-              rz(math.degrees(math.atan2(d[1], d[0]))), bevel=0.02)
+        for z, deep in ((0, 0.5),) if min(a[0], b[0]) > w - 0.01 else ((-0.19, 0.12), (0.19, 0.12)):  # open in the middle where the leaf slides in
+            m.box("orange_panel", (np.linalg.norm(d) + 0.05, 0.1, deep), (*(c + np.array([d[1], -d[0]]) / np.linalg.norm(d) * 0.045), z),
+                  rz(math.degrees(math.atan2(d[1], d[0]))), bevel=0.02)
     m.slab("steel", -w, w, -0.02, 0.012, -0.25, 0.25, bevel=0)
     for s in (-1, 1):
         c = np.array([0.98, 1.2, s * 0.2])
@@ -1702,7 +1703,7 @@ def bw_fuel_post(m):
     m.text("black", "FUEL", 0.14, (-0.1, 1.78, 0.2615), depth=0.004)
     f = 0.232
     for y0, y1 in ((0.2, 0.92),):  # service door with hinges and a latch
-        m.box("black", (0.62, y1 - y0 + 0.02, 0.003), (-0.24, (y0 + y1) / 2, f - 0.001), bevel=0)
+        m.box("black", (0.62, y1 - y0 + 0.02, 0.008), (-0.24, (y0 + y1) / 2, f - 0.001), bevel=0)
         m.box("orange_panel", (0.6, y1 - y0, 0.018), (-0.24, (y0 + y1) / 2, f + 0.006), bevel=0.005, color=0.9)
         for y in (0.32, 0.8):
             m.rod("steel_satin", (-0.545, y - 0.04, f + 0.012), (-0.545, y + 0.04, f + 0.012), 0.009, seg=10, caps=True)
@@ -1929,7 +1930,7 @@ def bw_crawler(m):
     for s in (-1, 1):
         for i in range(2):
             z = 1.2 + 0.8 * i
-            m.box("black", (0.006, 0.7, 0.76), (s * 0.95, 1.45, z), bevel=0)
+            m.box("black", (0.006, 0.7, 0.76), (s * 0.952, 1.45, z), bevel=0)
             m.box("orange_panel", (0.02, 0.68, 0.74), (s * 0.957, 1.45, z), bevel=0.006, color=0.92)
             for k in range(7):
                 m.box("black", (0.003, 0.014, 0.5), (s * 0.968, 1.5 + 0.036 * k, z), bevel=0)

@@ -159,7 +159,7 @@ def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True):
     for i in range(n):
         y, z = rise * (i + 1) / n, -run * (i + 0.5) / n
         m.box(tread, (width + 0.012, 0.02, run / n + 0.05), (0, y - 0.01, z), bevel=0)
-        m.box("steel_dark", (width + 0.012, 0.04, 0.02), (0, y - 0.02, z + run / n / 2), bevel=0)
+        m.box("steel_dark", (width + 0.012, 0.04, 0.02), (0, y - 0.023, z + run / n / 2), bevel=0)
         m.collide((width, 0.2, run / n + 0.02), (0, y - 0.1, z))
     for s in (-1, 1):
         x = s * (width / 2 + 0.03)
