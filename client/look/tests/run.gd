@@ -42,11 +42,11 @@ func _grade() -> void:
 ## People walk through stones, so none may stand higher than crates/tl-world allows for.
 func _stones() -> void:
 	var world: World = load("res://world/world.tscn").instantiate()
-	for fine: int in [14, 6, 5]:
+	for fine: int in [2, 1, 0]:
 		var box := world._stone(fine).get_aabb()
-		ok(box.end.y <= 0.98, "a stone of %d sides is no taller than STONE_TOP, %.2f" % [fine, box.end.y])
+		ok(box.end.y <= 0.98, "stone %d is no taller than STONE_TOP, %.2f" % [fine, box.end.y])
 		ok(box.position.y < -0.2, "and reaches into the ground")
-	var at_ground := world._stone(14).surface_get_arrays(0)
+	var at_ground := world._stone(2).surface_get_arrays(0)
 	var points: PackedVector3Array = at_ground[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = at_ground[Mesh.ARRAY_NORMAL]
 	var out := 0

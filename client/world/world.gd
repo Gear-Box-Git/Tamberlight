@@ -186,6 +186,12 @@ func _stone(fine: int) -> Mesh:
 	for i in 14 if fine == 2 else 0:
 		var y := 1.0 - (i + 0.5) / 7.0
 		cuts.append(Plane(Vector3(cos(i * 2.399963 + 1.0) * sqrt(1.0 - y * y), y, sin(i * 2.399963 + 1.0) * sqrt(1.0 - y * y)), 0.97))
+	# No taller than STONE_TOP in crates/tl-world, which is as high as people may walk through them.
+	var tall := 0.0
+	for p in Geometry3D.compute_convex_mesh_points(cuts):
+		tall = maxf(tall, p.y)
+	for i in cuts.size():
+		cuts[i].d *= minf(1.0, 0.96 / tall)
 	var corners := Geometry3D.compute_convex_mesh_points(cuts)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
