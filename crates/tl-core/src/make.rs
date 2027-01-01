@@ -19,7 +19,7 @@ pub enum GuestRole {
     Builder,
 }
 
-/// Everything but `Mine`, `PayRent` and `Claim` is about the workshop or base where you stand.
+/// Everything but `Mine`, `PayRent`, `Claim` and `Course` is about the workshop or base where you stand.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum MakeAsk {
     /// The bench here. Answered with [`MakeNews::Bench`].
@@ -52,6 +52,8 @@ pub enum MakeAsk {
     /// From anywhere, for anyone's base.
     PayRent { base: u64, days: u32 },
     Rename { name: String },
+    /// From the pilot's seat: the next burn to that moon ends over the base, and "Land for me" goes there.
+    Course { base: u64 },
     /// Gives someone standing near a role here.
     Admit { who: EntityId, role: GuestRole },
     /// `guest` is from [`GuestCard::id`].
@@ -70,8 +72,9 @@ pub enum MakeAsk {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum MakeNews {
-    /// Workshops are switched on here, and perhaps bases. Sent on joining.
-    Open { bases: bool },
+    /// Workshops are switched on here, and perhaps bases. `things`: guns, suits and ship parts can be made too,
+    /// not only materials. Sent on joining.
+    Open { bases: bool, things: bool },
     Bench(BenchView),
     /// An order of yours is ready at this bench.
     Ready { bench: String, what: String },
@@ -278,6 +281,8 @@ pub enum Happening {
     RaidersHeld,
     Raided { taken: Vec<(String, i64)> },
     RentDue { days: i64 },
+    /// A landing pad filled up a ship, with this many kilograms of Ondra fuel from the store.
+    Refuelled { kg: i64 },
     /// The rent ran out long ago and the plot was cleared.
     Cleared,
 }

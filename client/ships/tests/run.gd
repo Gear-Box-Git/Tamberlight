@@ -602,6 +602,7 @@ func _sight(m: ShipModel) -> void:
 const MOST_TRIS := 320000
 const MOST_TRIS_OPEN := 370000                   # with doors open, looking the length of the ship or both ways through the lobby
 const MOST_SURFACES := 200
+const MOST_LOOKS := 6000                         # points, further apart on the largest ships, which would take half an hour
 const TALL := 0.767                              # tangent of half the height of the view
 
 func _hidden_rooms(m: ShipModel) -> void:
@@ -639,6 +640,10 @@ func _hidden_rooms(m: ShipModel) -> void:
 		_loads[g] = [_in_ship(m, g) * g.get_aabb(), load_]
 	var looks := 0
 	var hidden := 0
+	var floors := 0.0
+	for r in m.data.rooms:
+		floors += (r.max.x - r.min.x) * (r.max.z - r.min.z)
+	var apart := maxf(0.6, sqrt(floors * 6 / MOST_LOOKS))   # metres; two heights, and three ways the doors stand
 	for doors: String in _sights:
 		seed(7)                                        # and the same whether the others are looked at or not
 		view[doors] = Vector2i.ZERO
@@ -681,7 +686,7 @@ func _hidden_rooms(m: ShipModel) -> void:
 		whole.create_from_faces(faces)
 		for r in m.data.rooms:
 			var holes: Array = m._plan._holes[m.data.rooms.find(r)]
-			var n := Vector3i(((r.max - r.min) / 0.6).ceil())
+			var n := Vector3i(((r.max - r.min) / apart).ceil())
 			for i in n.x * n.z * 2:
 				var at := Vector3(r.min.x + (i % n.x + 0.5) * (r.max.x - r.min.x) / n.x, r.min.y + (1.65 if i % 2 else 0.6),
 						r.min.z + (i / n.x % n.z + 0.5) * (r.max.z - r.min.z) / n.z)
@@ -689,7 +694,7 @@ func _hidden_rooms(m: ShipModel) -> void:
 				var drawn := m._drawn
 				var backs := 0
 				var bad := []
-				var seen := []                          # direction, and the room it shows
+				var seen := {}                          # room: the directions that show it, and where
 				for k in 160:
 					var way := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
 					if k % 2 and not holes.is_empty():      # half of them through the ways out
@@ -700,13 +705,13 @@ func _hidden_rooms(m: ShipModel) -> void:
 					backs += int(met.back)
 					if met.patch < 0 or patch_room[met.patch] < 0:
 						continue
-					seen.append([way, patch_room[met.patch], met.at])
+					seen.get_or_add(patch_room[met.patch], []).append([way, met.at])
 					if drawn[patch_room[met.patch]] == 0:
-						var again := 0                  # a line can slip between two triangles that share an edge
-						for j in 4:
-							var near := _first(whole, faces, ends, thin, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.003, way)
+						var again := 0                  # a line can slip between two long triangles that share an edge, a hair to either side of it
+						for j in 8:
+							var near := _first(whole, faces, ends, thin, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.006, way)
 							again += int(near.patch >= 0 and patch_room[near.patch] >= 0 and drawn[patch_room[near.patch]] == 0)
-						if again >= 2:
+						if again >= 5:
 							bad.append([m.data.rooms[patch_room[met.patch]].name, met.at])
 				if backs > 24:                          # inside a cupboard or behind the lining, where nobody's eyes are
 					continue
@@ -724,10 +729,12 @@ func _hidden_rooms(m: ShipModel) -> void:
 					var corners: Array = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(func(c: Array) -> Vector3:
 						return eye * Vector3(c[0] * TALL * wide * 16 / 9, c[1] * TALL * wide, -1))
 					m.draw_rooms_from(at, PackedVector3Array(corners))
-					for s: Array in seen:
-						var ahead: Vector3 = s[0] * eye.basis
-						if ahead.z < 0.0 and absf(ahead.y / ahead.z) < TALL and absf(ahead.x / ahead.z) < TALL * 16 / 9 and drawn[s[1]] == 1:
-							_ok(m._drawn[s[1]] == 1, "with doors %s, from %s in the %s the %s is missing at the edge of the view, at %s" % [doors, at, r.name, m.data.rooms[s[1]].name, s[2]])
+					for room: int in seen:
+						if m._drawn[room] == 1 or drawn[room] == 0:
+							continue                      # only rooms left out of this view can be missing from it
+						for s: Array in seen[room]:
+							var ahead: Vector3 = s[0] * eye.basis
+							_ok(not (ahead.z < 0.0 and absf(ahead.y / ahead.z) < TALL and absf(ahead.x / ahead.z) < TALL * 16 / 9), "with doors %s, from %s in the %s the %s is missing at the edge of the view, at %s" % [doors, at, r.name, m.data.rooms[room].name, s[1]])
 					here = _drawn_in(m, room_of, m._drawn, _edges(eye))
 					if here.x > view[doors].x:
 						view_at[doors] = "%s %s" % [r.name, at.snappedf(0.1)]
@@ -772,9 +779,20 @@ func _drawn_in(m: ShipModel, room_of: Dictionary, drawn: PackedByteArray, planes
 		if room_of.has(g) and drawn[room_of[g]] == 0:
 			continue
 		var box: AABB = _loads[g][0]
-		if planes.all(func(p: Plane) -> bool: return p.distance_to(box.get_support(-p.normal)) < 0.0):
+		var inside := true
+		for p: Plane in planes:
+			if p.distance_to(box.get_support(-p.normal)) >= 0.0:
+				inside = false
+				break
+		if inside:
 			out += _loads[g][1]
 	return out
+
+
+## Rooms have a soft light of their own, which would keep them bright in a ship without power.
+func _soft_light(m: ShipModel, dark: bool) -> void:
+	for p: ReflectionProbe in m.find_children("Probe_*", "ReflectionProbe", true, false):
+		_ok((p.ambient_color_energy < 0.1) == dark, "%s has soft light %.2f with its lamps %s" % [p.name, p.ambient_color_energy, "out" if dark else "on"])
 
 
 ## Lamps go out one after another from the tail, and all come back.
@@ -796,7 +814,13 @@ func _dimmed(m: ShipModel) -> void:
 		_ok(i > 0 or lit == order.size(), "lamps are out with nothing taking them")
 		was = lit
 	_ok(was == 0, "%d lamps still lit at the end" % was)
+	_soft_light(m, true)
 	m.apply_visible({dimmed = 0.0}, 0.0)
+	_soft_light(m, false)
+	m.set_lights(&"cabin", false)
+	_soft_light(m, true)
+	m.set_lights(&"cabin", true)
+	_soft_light(m, false)
 	for k in order.size():
 		_ok(order[k].visible and is_equal_approx(order[k].light_energy, full[k]), "%s does not come back" % order[k].name)
 

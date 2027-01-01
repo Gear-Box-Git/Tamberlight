@@ -189,6 +189,18 @@ def rounded(w, h, r, k=4):
     return out
 
 
+def crate_place(size=1.2, mat="pal:#D9A62E:0.6:0", eyes="pal:#A3A19C:0.35:0.9"):
+    """Where one crate of real cargo is strapped down: a line on the floor and four lashing eyes. Draw no crate in a place for
+    cargo: the game puts the real one there."""
+    w, e = size+.04, size/2+.005
+    m = ring(rounded(w+.05, w+.05, .05), rounded(w, w, .03), .0005, .004, mat)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            m.join(lathe([(0, .006), (.032, .006), (.036, .001)][::-1], eyes, 16).at(a*e, b*e, 0))
+            m.join(tube([(a*e-.022, b*e, .004), (a*e-.018, b*e, .024), (a*e+.018, b*e, .024), (a*e+.022, b*e, .004)], .005, eyes, 6, .008))
+    return m
+
+
 def ring(outer, inner, z0, z1, mat):
     """Frame between two outlines with the same number of points."""
     n = len(outer)

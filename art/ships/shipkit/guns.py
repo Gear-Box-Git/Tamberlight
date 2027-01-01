@@ -183,6 +183,9 @@ def _fairing(slot, n, top, h, sink):
     return m
 
 
+_FEET = {}                                              # of the finest model, which build.py makes first
+
+
 def turret(ship, name, at, gun, size, maker, side="up", scale=1.0, low=-7, uneven=False):
     """A turret with its gun, aimed by the game. at: (x, y) on the roof or belly, (y, z) on the flanks.
     side: roof "up", belly "down", flank "right" or "left", or for a sloping flank its angle from the roof in degrees
@@ -199,7 +202,11 @@ def turret(ship, name, at, gun, size, maker, side="up", scale=1.0, low=-7, uneve
     lo, hi = skin_at(ship.outside, here, out, 1.3*R, F)
     ends = [skin_at(ship.outside, here+np.array([0, dy*R, 0]), out, .5*R, F) for dy in (1.4, -2.6)]
     lo, hi = min(lo, *(e[0] for e in ends)), max(hi, *(e[1] for e in ends))
-    foot = hi-.12*R
+    foot = round(hi-.12*R, 3)
+    if detail():                                           # stands where it does in the finest model, though the skin here is coarser
+        foot = _FEET.get((ship.name, name), foot)
+    else:
+        _FEET[ship.name, name] = foot
     if hi-lo > 1.6*R and not uneven:
         raise ValueError(f"{name}: the skin under it changes by {hi-lo:.2f} m, find a flatter place")
     mesh, reach = GUNS[gun]()

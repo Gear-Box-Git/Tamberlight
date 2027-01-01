@@ -99,3 +99,47 @@ fn bodies_suit_names() {
     }
     assert_eq!(seen.len(), 4);
 }
+
+/// Those who lean have a wall at their back, and those who only walk about for show (`client/places/rounds.json`) go
+/// through nothing and nobody.
+#[test]
+fn walls_are_there_to_lean_on_and_rounds_are_clear() {
+    let library = library();
+    let stages = Stages::load(&data(), &library).unwrap();
+    let stands = &library.setting.stands;
+    let solid = |place: &tl_sim::place::Place, p: DVec3| {
+        place.colliders.iter().any(|b| b.at.distance(p) < b.half.length() + 0.1 && matches!(b.nearest(p), tl_sim::place::Nearest::Inside { .. }))
+    };
+    let find = |name: &str| &tl_sim::scene().iter().find(|b| b.name == name).unwrap_or_else(|| panic!("no place {name}")).place;
+    let mut wrong = Vec::new();
+    for s in stands.iter().filter(|s| s.busy == tl_residents::stage::Busy::Lean) {
+        let Near::Place(name) = &s.spot.near else { continue };
+        let back = DVec3::Z.rotate_y(s.spot.yaw.to_radians());
+        let at = DVec3::from(s.spot.at) + DVec3::Y * 1.1;
+        let wall = f64::from(tl_foot::anim::WALL);
+        if solid(find(name), at + back * (wall - 0.02)) || !solid(find(name), at + back * (wall + 0.12)) {
+            wrong.push(format!("{name} {:?} leans on nothing, or in the wall", s.spot.at));
+        }
+    }
+    let rounds: std::collections::BTreeMap<String, Vec<serde_json::Value>> =
+        serde_json::from_str(&std::fs::read_to_string(data().join("../client/places/rounds.json")).unwrap()).unwrap();
+    assert!(rounds.len() > 5);
+    for (name, all) in &rounds {
+        for r in all {
+            let stops: Vec<DVec3> = r["stops"].as_array().unwrap().iter().map(|s| DVec3::from_array([0, 1, 2].map(|i| s[i].as_f64().unwrap()))).collect();
+            for w in stops.windows(2) {
+                for i in 0..=40 {
+                    let p = w[0].lerp(w[1], f64::from(i) / 40.0);
+                    if [0.4, 1.0, 1.6].iter().any(|y| solid(find(name), p + DVec3::Y * *y)) {
+                        wrong.push(format!("{name}: somebody walks through a wall at {p:.2}"));
+                    }
+                    let met = stands.iter().any(|s| matches!(&s.spot.near, Near::Place(n) if n == name) && DVec3::from(s.spot.at).distance(p) < 0.9);
+                    if met || clear_of(&stages, name, p).is_some() {
+                        wrong.push(format!("{name}: somebody walks into another at {p:.2}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
