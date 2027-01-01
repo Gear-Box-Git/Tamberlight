@@ -92,7 +92,7 @@ func test_every_place_reachable_by_direction() -> void:
 
 
 const VANTRY := {"body": 7, "name": "Vantry", "at": "oru"}
-const SITES := [VANTRY, {"body": 11, "name": "Last Light", "at": "sill"}, {"body": 51, "name": "Picket 9", "at": "picket"}]
+const SITES := [VANTRY, {"body": 11, "name": "Last Light", "at": "sill"}, {"body": 51, "name": "Old Four", "at": "old_four"}]
 
 
 func test_towns_and_outposts_can_be_chosen() -> void:
@@ -110,7 +110,7 @@ func test_towns_and_outposts_can_be_chosen() -> void:
 	check(_says(m, "An outpost on Sill"), "an outpost")
 	m._choose()
 	m.view.select("ondra")
-	check(_says(m, "Picket 9") and not _says(m, "Last Light"), "stations with no mark of their own")
+	check(_says(m, "Old Four") and not _says(m, "Last Light"), "stations with no mark of their own")
 	same(asked, ["vantry", "11"] as Array[String], "asks for them")
 	state.take({"route": "sill", "burn": {"to": "Last Light"}, "destination": SITES[1]})
 	m.view.select("sill")
