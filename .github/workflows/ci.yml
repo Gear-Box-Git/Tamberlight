@@ -15,6 +15,7 @@ on:
     inputs:
       ref: { type: string, required: true }
       base: { type: string, required: true }
+      numbers: { type: string, required: true }
 permissions:
   contents: read
 concurrency:
@@ -26,6 +27,8 @@ env:
   # Nobody runs a debugger here, and without its data the caches are less than half the size.
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
+  # One failure sends a whole group round again, so it ends there. Whoever checks a change alone wants to see them all.
+  STOP_EARLY: ${{ inputs.base }}
 # A pull request by itself gets only the quick `budget` job: train.yml runs all the rest on everything that is about
 # to land, once, before main moves. Label it `check` to have the long jobs run on it alone, those that the change can
 # affect. Changes to the workflows always get them, as they are merged by hand.
@@ -71,7 +74,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
-      fail-fast: false
+      fail-fast: ${{ inputs.base != '' }}
       matrix:
         os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.ref) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         part: [bots, rest]
@@ -119,7 +122,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      fail-fast: ${{ inputs.base != '' }}
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
         part: [live, still]
@@ -207,3 +210,50 @@ jobs:
           cache-dependency-path: art/*/requirements.txt
       - run: pip install -r art/places/requirements.txt -r art/ships/requirements.txt
       - run: python tools/build/art_tests.py
+  # A group with a fault in it does not wait for the other checks: the next one starts at once. None of these
+  # takes a machine unless something has failed.
+  stop-rust:
+    needs: rust
+    if: failure() && inputs.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: &may
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    steps: &stop
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            tools/build
+            crates/tl-core/src
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.ref }}
+          NUMBERS: ${{ inputs.numbers }}
+        run: python3 tools/build/train.py stop "$BRANCH" $NUMBERS
+  stop-client:
+    needs: client
+    if: failure() && inputs.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: *may
+    steps: *stop
+  stop-art:
+    needs: art
+    if: failure() && inputs.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: *may
+    steps: *stop
+  stop-budget:
+    needs: budget
+    if: failure() && inputs.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: *may
+    steps: *stop

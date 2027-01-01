@@ -262,6 +262,9 @@ def main():
             except SystemExit as e:
                 failed.append(f"{' '.join(cmd[4:])}: {e}")
                 print(failed[-1], flush=True)
+                if os.environ.get("STOP_EARLY"):  # the merge train needs only the first, and waits for no other
+                    print("failed: " + failed[-1], flush=True)
+                    os._exit(1)
 
         def script(path, *rest, seconds=900):
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + path, *(("--", *rest) if rest else ())], seconds)
@@ -283,11 +286,12 @@ def main():
         if a.part != "live":
             # Whoever is free takes the next. The Meridian's one great cabin takes as long as all other ships, so she goes in parts.
             ships = [("ships/tests/run.gd", "meridian", f"sight={how}") for how in ("shut", "open", "mixed", "none")]
-            todo = ships + [("ships/tests/run.gd", ship) for ship in ships_by_size() if ship != "meridian"] + [(path,) for path in still if path not in live]
+            # The short ones come first, because most faults show there.
+            todo = [(path,) for path in still if path not in live] + ships + [("ships/tests/run.gd", ship) for ship in ships_by_size() if ship != "meridian"]
             with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
                 list(many.map(lambda what: script(*what), todo))
         if failed:
-            sys.exit(f"{len(failed)} of the checks failed:\n" + "\n".join(failed))
+            sys.exit("failed: " + ", ".join(failed))
     if a.capture:
         out = Path(a.capture).resolve()
         checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED", fresh_player())
