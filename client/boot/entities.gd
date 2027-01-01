@@ -19,6 +19,10 @@ var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
 ## What players have made of themselves in the character creator: `Look` of tl-core.
 var looks: Dictionary[int, Dictionary] = {}
+## The everyday clothes players chose, as `Outfit` of tl-core. Seen only without helmet and armour: see `in_clothes`.
+var outfits: Dictionary[int, Dictionary] = {}
+var _armoured: Dictionary[int, bool] = {}
+var _clothed: Dictionary[int, bool] = {} ## as their rig is now
 var players: Dictionary[int, bool] = {} # those of them who are not townspeople or guards
 ## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
 var own_slate := Callable()
@@ -90,6 +94,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 			players[id] = true
 		if kind.get("look") is Dictionary:
 			looks[id] = kind["look"]
+		if kind.get("outfit") is Dictionary:
+			outfits[id] = kind["outfit"]
 		_person(id)
 		return
 	if kind["type"] == "Ember":
@@ -166,6 +172,31 @@ func _look_like(id: int) -> void:
 			GearStage.own_look = looks[id]
 	else:
 		PersonFace.wear(rig, body, id)
+	_clothed.erase(id)
+	_clothe(id)
+
+
+## Everyday clothes instead of the suit. Guns can be carried with them, armour and patches from elsewhere not.
+func in_clothes(id: int) -> bool:
+	return outfits.has(id) and outfits[id]["on"] and not _helmets.get(id, false) and not _armoured.get(id, false)
+
+
+## From whoever knows what armour people have on.
+func set_armoured(id: int, on: bool) -> void:
+	_armoured[id] = on
+	if people.has(id) and in_clothes(id) != _clothed.get(id, false):
+		_clothe(id)
+
+
+func _clothe(id: int) -> void:
+	var on := in_clothes(id)
+	var was: bool = _clothed.get(id, false)
+	if not on and not was:
+		return
+	_clothed[id] = on
+	if on != was:
+		changing.emit(id) # what hangs on the suit comes off, and is put back as it should be now
+	PersonClothes.wear(people[id], body_of(id), outfits[id] if on else null, looks.get(id, {}).get("hair", "") in PersonClothes.LONG_HAIR)
 
 
 ## Somebody changed how they look. A new body, or the first look of their own, needs all of it loaded again.
@@ -178,6 +209,7 @@ func _change_look(id: int, look: Dictionary) -> void:
 		PersonLook.wear(people[id], look)
 		if id == me:
 			GearStage.own_look = look
+		_clothe(id)
 	else:
 		changing.emit(id)
 		_look_like(id)
@@ -241,6 +273,7 @@ func _dress(id: int, body: Dictionary) -> void:
 	if _helmets.get(id) != body["helmet_on"]:
 		_helmets[id] = body["helmet_on"]
 		rig.set_helmet(body["helmet_on"])
+		_clothe(id)
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
 	_tools[id].show_tool(StringName(body["tool"]) if body["tool"] != null else &"", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
@@ -301,6 +334,9 @@ func _remove(id: int) -> void:
 	_lit.erase(id)
 	_helmets.erase(id)
 	looks.erase(id)
+	outfits.erase(id)
+	_armoured.erase(id)
+	_clothed.erase(id)
 	_dimmed.erase(id)
 	_coming.erase(id)
 	if nodes.has(id):
@@ -312,6 +348,10 @@ func _on_event(event: Dictionary) -> void:
 	match event["type"]:
 		"Look" when event["who"] is int and event["look"] is Dictionary:
 			_change_look(event["who"], event["look"])
+		"Clothes" when event["who"] is int and event["outfit"] is Dictionary:
+			outfits[event["who"]] = event["outfit"]
+			if people.has(event["who"]):
+				_clothe(event["who"])
 		"PointChanged" when _coming.has(event["target"]):
 			_coming[event["target"]].append(_on_event.bind(event))
 		"PointChanged" when places.has(event["target"]):

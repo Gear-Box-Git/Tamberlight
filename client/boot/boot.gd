@@ -336,6 +336,7 @@ func _use_hands(me: Dictionary) -> void:
 	elif act.has("order"):
 		Game.ship_order(act["order"])
 	elif act.has("screen"):
+		ui.state.take({"counter": act.get("counter", {})})
 		ui.open(act["screen"])
 		if act.has("then"):
 			Game.request(act["then"])

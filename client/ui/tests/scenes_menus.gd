@@ -126,6 +126,32 @@ static func look_marks(root: Node) -> void:
 	_look(root, "Marks")
 
 
+## An outfitter with something bought and something else tried on.
+static func clothes(root: Node, kind := "outerwear", shop := true) -> UiClothesScreen:
+	var s := UiClothesScreen.new()
+	s.at_shop = shop
+	_put(root, s)
+	s.state.take({"counter": {"target": 1, "point": "term_outfitter"}, "money": 420, "wardrobe": {"owned": ["jumper", "cap"],
+		"rows": PersonClothes.data()["items"].filter(func(i: Dictionary) -> bool: return "corrin_hall" in i["shops"])}})
+	s.open_kind("shirt")
+	s.pick("jumper")
+	s.open_kind("headgear")
+	s.pick("cap")
+	s.open_kind("outerwear")
+	s.pick("bomber")
+	s.dye(3)
+	s.open_kind(kind)
+	return s
+
+
+static func clothes_patch(root: Node) -> void:
+	clothes(root, "patch").pick("patch_ondra")
+
+
+static func clothes_home(root: Node) -> void:
+	clothes(root, "headgear", false)
+
+
 static func look_ask(root: Node) -> void:
 	var s := _look(root, "Face")
 	s.state.look_known = true

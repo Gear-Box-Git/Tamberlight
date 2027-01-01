@@ -4,6 +4,7 @@ extends CanvasLayer
 ## It finds the Game autoload by itself and decides which screen is up.
 
 signal screen_changed(name: String) ## "" when only the HUD shows
+signal suits_asked(there: Dictionary) ## at an outfitter: the suits and armour behind the same counter
 signal look_done ## the character creator closed after a player's first look was chosen
 
 ## Whether the character creator opens by itself for a player who has no look. Boot turns it off for captures and
@@ -13,6 +14,8 @@ static var ask_for_look := not ("-s" in OS.get_cmdline_args() or "--script" in O
 const SCREENS := {
 	"title": preload("res://ui/screens/title_screen.gd"),
 	"look": preload("res://ui/screens/look_screen.gd"),
+	"clothes": preload("res://ui/screens/clothes_screen.gd"),
+	"outfitter": preload("res://ui/screens/clothes_screen.gd"),
 	"servers": preload("res://ui/screens/servers_screen.gd"),
 	"pause": preload("res://ui/screens/pause_screen.gd"),
 	"settings": preload("res://ui/screens/settings_screen.gd"),
@@ -450,6 +453,9 @@ func _show(name: String, page: String) -> void:
 	screen.setup(state, link, controls)
 	if name == "wrist" and page != "":
 		screen.start_app = page
+	if name == "outfitter":
+		screen.at_shop = true
+		screen.suits.connect(func(there: Dictionary) -> void: suits_asked.emit(there))
 	if name == "base_stores":
 		screen.at_base = true
 	screen.closed.connect(close)

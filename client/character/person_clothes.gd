@@ -6,13 +6,14 @@ class_name PersonClothes
 const MODEL := "res://assets/character/wear/%s_%s.glb"
 const CLOTH := preload("res://character/cloth.gdshader")
 const SUIT: Array[String] = ["suit_pressure", "plates", "pack", "boots", "gloves", "ring_neck", "ankles", "wrist", "collar", "helmet", "visor", "suit", "coverall", "belt"]
+const LONG_HAIR: Array[String] = ["tail", "bun", "bob", "half"]
 const PARTS := {"body": 0, "sleeve": 1, "leg": 2, "rib": 3, "collar": 4, "stand": 4, "skirt": 5}
 ## id, or id and the material's name: [cut, weave, repeats per metre, tone, bump, roughness, sheen, colour if not the one chosen].
 ## Cuts are those of cloth.gdshader.
 const LOOKS := {
 	"tee": [0, "canvas", 34.0, 0.10, 0.22, 0.92, 0.10],
 	"work_shirt": [1, "canvas", 24.0, 0.20, 0.40, 0.88, 0.05],
-	"jumper": [2, "canvas", 20.0, 0.16, 0.30, 0.95, 0.25],
+	"jumper": [2, "canvas", 20.0, 0.04, 0.30, 0.95, 0.25],
 	"trousers": [4, "canvas", 22.0, 0.22, 0.45, 0.86, 0.05],
 	"cargo_trousers": [5, "canvas", 14.0, 0.28, 0.6, 0.88, 0.0],
 	"bomber": [3, "canvas", 40.0, 0.12, 0.20, 0.52, 0.15],
@@ -28,9 +29,10 @@ const LOOKS := {
 	"web_belt/catch": [9, "metal", 7.0, 0.1, 0.3, 0.38, 0.0, "6f7173"],
 	"cap/hat": [11, "canvas", 20.0, 0.2, 0.45, 0.88, 0.0],
 	"cap/peak": [12, "canvas", 20.0, 0.2, 0.45, 0.88, 0.0],
-	"beanie": [8, "canvas", 20.0, 0.16, 0.3, 0.95, 0.25],
+	"beanie": [8, "canvas", 20.0, 0.04, 0.3, 0.95, 0.25],
 	"head_wrap": [9, "canvas", 26.0, 0.18, 0.35, 0.92, 0.1],
 }
+const EYEWEAR := ["frame", "lens", "rubber", "dark_glass", "strap"]
 const METAL := ["web_belt/catch"]
 ## What is coloured by a tint over its own pictures: the colour those pictures have.
 const TINTED := {"work_boots": "6b5646", "leather_belt": "5a4330"}
@@ -70,6 +72,7 @@ static func wear(rig: PersonRig, body: String, outfit: Variant, long_hair := fal
 		if m.has_meta(&"clothes"):
 			(m as MeshInstance3D).mesh = ArrayMesh.new()
 	if outfit == null or not outfit.on:
+		PersonLook.set_over(rig, false, false)
 		rig.set_covered(PackedStringArray())
 		return
 	var worn := {}
@@ -85,26 +88,33 @@ static func wear(rig: PersonRig, body: String, outfit: Variant, long_hair := fal
 		hides.append("skin_hands")
 	for kind: String in worn:
 		var id: String = worn[kind].id
-		if kind in ["patch", "eyewear"]:
+		if kind == "patch":
+			var on := PATCHED.filter(func(i: String) -> bool: return i in [over, worn.shirt.id])
+			if on:
+				_add(rig, bones, body, on[0], on[0] + "_patch", Color(), worn.patch.colour, id)
 			continue
+		if kind == "eyewear" and id == "dust_goggles" and worn.has("headgear"):
+			continue # they are pushed up to where the hat is
 		if kind == "belt" and over in ["bomber", "long_coat"]:
 			continue
 		var model := id
 		if kind == "headgear" and long_hair:
 			model += "_over"
 		_add(rig, bones, body, id, model, colour(id, worn[kind].colour), 0 if kind != "shirt" or over == "" else 1 if over == "gilet" else 2)
+	PersonLook.set_over(rig, worn.has("headgear"), worn.get("eyewear", {}).get("id", "") in ["round_glasses", "tinted_glasses"])
 	rig.set_covered(hides)
 
 
-static func _add(rig: PersonRig, bones: Node3D, body: String, id: String, model: String, dye: Color, under: int) -> void:
+static func _add(rig: PersonRig, bones: Node3D, body: String, id: String, model: String, dye: Color, under: int, patch := "") -> void:
 	var file := MODEL % [id, body]
 	var parts := PackedStringArray([model])
 	match id:
-		"arms": parts = ["skin_arms"]
-		"cap", "beanie", "head_wrap": file = MODEL % [id, body]
-		"work_boots":
-			file = "res://assets/character/work_%s.glb" % body
-			parts = ["boots"]
+		"arms":
+			parts = ["skin_arms"]
+		"round_glasses", "tinted_glasses", "dust_goggles":
+			model = "goggles_up" if id == "dust_goggles" else "glasses"
+			parts = [model]
+			file = "res://assets/character/extras_%s.glb" % body
 	if not ResourceLoader.exists(file):
 		return
 	var before := bones.get_children()
@@ -126,18 +136,55 @@ static func _add(rig: PersonRig, bones: Node3D, body: String, id: String, model:
 		m.mesh = m.get_meta(&"mesh")
 		for i in m.mesh.get_surface_count():
 			var part := m.mesh.surface_get_material(i).resource_name
-			if TINTED.has(id):
-				m.set_surface_override_material(i, _tinted(id, m.mesh.surface_get_material(i), dye))
+			if patch != "":
+				m.set_surface_override_material(i, _sewn(patch, under))
+			elif part in EYEWEAR:
+				m.set_surface_override_material(i, _eyewear(id, part, dye, m.mesh.surface_get_material(i)))
+			elif TINTED.has(id):
+				m.set_surface_override_material(i, _tinted(id, dye))
 			elif id == "arms": # an empty mesh forgets what it was painted with
 				m.set_surface_override_material(i, m.get_meta(&"paint"))
 			else:
 				m.set_surface_override_material(i, _cloth(id, part, dye, under))
 
 
-static func _tinted(id: String, old: Material, dye: Color) -> Material:
+static func _sewn(patch: String, index: int) -> Material:
+	var key := [patch, index]
+	if not _cloths.has(key):
+		var made := StandardMaterial3D.new()
+		made.albedo_texture = load("res://assets/character/wear/%s_%d.png" % key)
+		made.roughness = 0.85
+		made.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_cloths[key] = made
+	return _cloths[key]
+
+
+## Thin metal round plain glass, a dark frame round coloured glass, and goggles by the colour of their strap.
+static func _eyewear(id: String, part: String, dye: Color, was: Material) -> Material:
+	var key := [id, part, dye]
+	if not _cloths.has(key):
+		var made: BaseMaterial3D = was.duplicate()
+		match [id, part]:
+			["round_glasses", "frame"]:
+				made.albedo_color = dye
+				made.metallic = 0.0 if dye.get_luminance() < 0.1 else 0.9
+				made.roughness = 0.35
+			["tinted_glasses", "frame"]:
+				made.albedo_color = Color(0.03, 0.03, 0.035)
+			["tinted_glasses", "lens"]:
+				made.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				made.albedo_color = Color(dye.darkened(0.45), 0.86)
+				made.roughness = 0.05
+			["dust_goggles", "strap"]:
+				made.albedo_color = dye
+		_cloths[key] = made
+	return _cloths[key]
+
+
+static func _tinted(id: String, dye: Color) -> Material:
 	var key := [id, dye]
 	if not _cloths.has(key):
-		var made: BaseMaterial3D = (old if old.resource_name != "belt" else load("res://assets/character/work_gear.tres")).duplicate()
+		var made: BaseMaterial3D = load("res://assets/character/work_gear.tres").duplicate()
 		var was := Color(TINTED[id] as String)
 		made.albedo_color = Color(dye.r / was.r, dye.g / was.g, dye.b / was.b)
 		_cloths[key] = made

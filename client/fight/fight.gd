@@ -69,6 +69,11 @@ var _fov := 0.0
 
 func _init(root: UiRoot, entities: Node3D, camera: Camera3D) -> void:
 	ui = root
+	if ui.has_signal("suits_asked"):
+		ui.suits_asked.connect(func(there: Dictionary) -> void:
+			var browse := {"type": "Fight", "value": {"type": "Browse"}.merged(there)}
+			sent(browse)
+			ui.link.request(browse))
 	_entities = entities
 	_camera = camera
 	process_priority = -50 # after Game has moved everyone, before the rigs are posed
@@ -376,7 +381,7 @@ func things(feet: Vector3) -> Array:
 func _point(place: Place, id: int, p: Dictionary) -> Array:
 	var name: String = p["name"]
 	var there := {"target": id, "point": name}
-	if FightWords.SHELVES.has(name):
+	if FightWords.SHELVES.has(name) and name != "term_outfitter": # that one opens with the clothes, which lead to the suits
 		return [FightWords.SHELVES[name][0], {"type": "Browse"}.merged(there)]
 	if name == "way_range":
 		return [FightWords.RANGE[name], {"type": "Range", "gun": null}.merged(there)]

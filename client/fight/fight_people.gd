@@ -80,6 +80,8 @@ func wear(id: int, pieces: Array, paint: Array[Color] = [], number := -1) -> voi
 	s.pieces = pieces
 	s.paint = paint
 	s.number = number
+	if _entities.has_method("set_armoured"):
+		_entities.call("set_armoured", id, pieces.any(func(p: Array) -> bool: return p[0].get_slice("_", 2) in ArmourModel.SLOTS))
 	_undress(s)
 	if s.rig != null:
 		_dress(s)
@@ -293,6 +295,14 @@ func _who(id: int) -> Someone:
 func _dress(s: Someone) -> void:
 	var skeleton := s.rig.get_skeleton()
 	if skeleton == null:
+		return
+	# Someone in everyday clothes shows them and nothing else. Entities puts them on.
+	if _entities.has_method("in_clothes") and _entities.call("in_clothes", _all.find_key(s)):
+		s.jacket = false
+		s.packless = false
+		s.rig.set_pack_width(0.0)
+		s.layer = -1
+		_hang_guns(s)
 		return
 	# The shared suit's own plates and pack never show on someone dressed from a locker. Its boots and helmet do
 	# until they have others, because the pressure suit has no feet and nobody goes out without a helmet.

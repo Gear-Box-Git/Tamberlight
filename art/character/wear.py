@@ -43,6 +43,7 @@ class Who:
         self.W = self.b.weights[cl.src]
         self.L = laplacian(cl.Q0, len(self.P))
         self.skin = JK.Under(*self.tights())
+        self.bare = JK.Under(self.b.verts[:13380], self.b.weights[:13380], B.triangulate(self.b.faces[..., 0]))
 
     def tights(self):
         """The whole body without its details, feet too."""
@@ -72,6 +73,10 @@ class Who:
     def cuff(self, at, much=.25):
         """A cut across the arms, `at` counted as in limb()."""
         return lambda P, W: np.where(self.arms(W) > .5, (at - self.limb(P, "arm")) * much, 1.)
+
+    def line(self, low):
+        """A neck line `low` metres under the one that the head's skin is made for, level round the neck."""
+        return lambda P, W=None: -low * self.k - self.neck(P)
 
     def neck(self, P):
         return B.collar(self.b, P)
@@ -122,7 +127,8 @@ def hang(key, Q, P, pin, grow, under, frames=40, stiff=3., puff=.2, shrink=-.18,
         bpy.context.collection.objects.link(o)
         return o
 
-    col = obj("under", under.P, under.T)
+    t, v = S.compact(S.simplify(under.T, under.P, normals(under.P, under.T), .1, 9000, 0).astype(int))
+    col = obj("under", under.P[v], t)
     col.modifiers.new("c", "COLLISION")
     col.collision.thickness_outer = .003
     col.collision.cloth_friction = 12
@@ -232,7 +238,7 @@ class Cloth:
         self.w, self.name, self.kind, self.keep = w, name, kind, keep
         P, W = shape(cage(w, off, fill)), w.W
         c = np.stack([f(P, W) for f in keep.values()]).min(0)
-        on = c[cl.Q0].max(1) > -.045
+        on = c[cl.Q0].max(1) > -.060
         Q, src = S.compact(cl.Q0[on])
         P, W = P[src], W[src]
         L = laplacian(Q, len(P))
@@ -254,7 +260,7 @@ class Cloth:
             N = unit(N + .5 * (L @ N))
         self.P, self.N, self.W = q, N, W / W.sum(1, keepdims=True)
         c = np.stack([f(q, self.W) for f in keep.values()]).min(0)
-        self.T = T[c[T].min(1) > -.02]
+        self.T = T[c[T].min(1) > -.038]
 
     def bend(self, move):
         """Moves the cloth along its normals, for what is padded or sewn on."""
@@ -333,11 +339,11 @@ def bump(x, at, wide):
 def tee(w):
     k = w.k
     arm = lambda P: w.limb(P, "arm")
-    off = lambda P, a: .0095 + .012 * a * smooth(arm(P), .15, .6) + .008 * bump(P[:, 1], w.waist + .055 * k, .05) * (1 - a) - .005 * smooth(w.waist - P[:, 1], -.02, .02) * (1 - a)
-    keep = dict(hem=lambda P, W: np.where(w.sleeve(P, W) > 0, 1., P[:, 1] - w.waist + .055 * k), cuff=w.cuff(.60, .3), neck=lambda P, W: -.012 * k - w.neck(P))
+    off = lambda P, a: .0095 + .012 * a * smooth(arm(P), .15, .6) + .008 * bump(P[:, 1], w.waist + .055 * k, .05) * (1 - a) * smooth(P[:, 1] - w.waist, .012, .045) - .005 * smooth(w.waist - P[:, 1], -.02, .02) * (1 - a)
+    keep = dict(hem=lambda P, W: np.where(w.sleeve(P, W) > 0, 1., P[:, 1] - w.waist + .055 * k), cuff=w.cuff(.60, .3), neck=w.line(.023))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), (1 - smooth(P[:, 1], w.waist - .005, w.waist + .02)) * (arm(P) < .1)])
     grow = lambda P, W, c: .15 + .5 * bump(P[:, 1], w.waist + .06 * k, .05) + .4 * bump(arm(P), .2, .2) * (arm(P) > 0)
-    return Cloth(w, "tee", "top", off, keep, pin, grow, w.skin, stiff=.8), dict(cuff=1., neck=1.)
+    return Cloth(w, "tee", "top", off, keep, pin, grow, w.skin, stiff=.8), dict(cuff=1.)
 
 
 def trousers(w, beneath, cargo=False):
@@ -345,13 +351,13 @@ def trousers(w, beneath, cargo=False):
     ankle, y0 = J["foot_l"][1], J["thigh_l"][1]
     leg = lambda P: w.limb(P, "leg")
     more = .005 * cargo
-    off = lambda P, a: .0095 + (.009 + more) * smooth(y0 - .02 * k - P[:, 1], 0, .10) + .016 * smooth(leg(P), 1.35, 1.85) + .004 * bump(P[:, 1], y0, .07) * (P[:, 2] > J["thigh_l"][2])
+    off = lambda P, a: .0095 + (.009 + more) * smooth(y0 - .02 * k - P[:, 1], 0, .10) + .020 * smooth(leg(P), 1.35, 1.80) + .004 * bump(P[:, 1], y0, .07) * (P[:, 2] > J["thigh_l"][2])
     # The cage ends above the ankle, so its last part is drawn down over the boot.
     down = lambda P: P - np.outer(.082 * k * smooth(leg(P), 1.30, 1.90), [0, 1, 0])
     keep = dict(waist=lambda P, W: np.where(w.arms(W) > .3, -1., w.waist + .019 * k - P[:, 1]), hem=lambda P, W: P[:, 1] - (ankle - .030 * k))
     pin = lambda P, W, c: np.maximum(smooth(P[:, 1], w.waist - .03, w.waist - .005), .04)
     grow = lambda P, W, c: np.maximum.reduce([.08 + 0 * P[:, 1], .8 * bump(leg(P), 1.0, .10), .8 * smooth(leg(P), 1.5, 1.85), .35 * bump(leg(P), .10, .10)])
-    return Cloth(w, "cargo_trousers" if cargo else "trousers", "legs", off, keep, pin, grow, beneath, stiff=1.6, puff=.08, shape=down), dict(waist=1., hem=1.)
+    return Cloth(w, "cargo_trousers" if cargo else "trousers", "legs", off, keep, pin, grow, beneath, gap=.006, stiff=1.6, puff=.08, shape=down), dict(waist=1., hem=1.)
 
 
 def over_hips(w, low):
@@ -363,11 +369,11 @@ def work_shirt(w):
     """Sleeves rolled to the elbow, buttons down the front, two pockets."""
     k = w.k
     arm = lambda P: w.limb(P, "arm")
-    off = lambda P, a: .0115 + .010 * a * smooth(arm(P), .1, .5) + .010 * bump(P[:, 1], w.waist + .06 * k, .05) * (1 - a) - .006 * smooth(w.waist - P[:, 1], -.02, .02) * (1 - a)
-    keep = dict(hem=over_hips(w, .055), cuff=w.cuff(.93, .3), neck=lambda P, W: -.020 * k - w.neck(P))
+    off = lambda P, a: .0115 + .010 * a * smooth(arm(P), .1, .5) + .010 * bump(P[:, 1], w.waist + .06 * k, .05) * (1 - a) * smooth(P[:, 1] - w.waist, .012, .045) - .006 * smooth(w.waist - P[:, 1], -.02, .02) * (1 - a)
+    keep = dict(hem=over_hips(w, .055), cuff=w.cuff(.84, .3), neck=w.line(.022))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), (1 - smooth(P[:, 1], w.waist - .005, w.waist + .02)) * (arm(P) < .1),
                                              .08 * bump(P[:, 0], 0, .02) * (P[:, 2] < w.J["spine_01"][2]), .9 * (1 - smooth(c["cuff"], .02, .03)) * (arm(P) > 0)])
-    grow = lambda P, W, c: .18 + .6 * bump(P[:, 1], w.waist + .06 * k, .05) * (arm(P) < .1) + .6 * bump(arm(P), .6, .25) * (arm(P) > 0) + .3 * bump(arm(P), .2, .15)
+    grow = lambda P, W, c: .18 + .6 * bump(P[:, 1], w.waist + .06 * k, .05) * (arm(P) < .1) + .6 * bump(arm(P), .5, .22) * (arm(P) > 0) + .3 * bump(arm(P), .2, .15)
     g = Cloth(w, "work_shirt", "top", off, keep, pin, grow, w.skin, stiff=2.)
     roll = lambda P, W: np.where(w.sleeve(P, W) > 0, .0045 * smooth(-np.abs(keep["cuff"](P, W) - .022), -.024, -.017), 0)
     g.bend(roll)
@@ -379,28 +385,34 @@ def jumper(w, beneath):
     arm = lambda P: w.limb(P, "arm")
     hem = over_hips(w, .125)
     off = lambda P, a: .0165 + .004 * a - .007 * a * smooth(arm(P), 1.55, 1.85) + .006 * (1 - a) * bump(P[:, 1], w.waist - .03 * k, .04) - .004 * (1 - a) * smooth(w.waist - .09 * k - P[:, 1], 0, .03)
-    keep = dict(hem=hem, cuff=w.cuff(1.93, .25), neck=lambda P, W: -.008 * k - w.neck(P))
+    keep = dict(hem=hem, cuff=w.cuff(1.93, .25), neck=w.line(.018))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), .9 * (1 - smooth(c["hem"], .0, .03)), .9 * (1 - smooth(c["cuff"], .0, .02)) * (arm(P) > 1)])
     grow = lambda P, W, c: .12 + .5 * bump(arm(P), 1.0, .18) + .6 * bump(arm(P), 1.7, .12) + .5 * bump(P[:, 1], w.waist - .04 * k, .05) * (arm(P) < .1)
-    return Cloth(w, "jumper", "top", off, keep, pin, grow, beneath, stiff=5.), dict(hem=1., cuff=1., neck=1.)
+    return Cloth(w, "jumper", "top", off, keep, pin, grow, beneath, stiff=5.), dict(hem=1., cuff=1.)
 
 
 def bomber(w, beneath):
     k = w.k
     arm = lambda P: w.limb(P, "arm")
-    off = lambda P, a: .032 - .003 * a - .010 * a * smooth(arm(P), 1.55, 1.85) + .008 * (1 - a) * bump(P[:, 1], w.waist - .01 * k, .05) - .010 * (1 - a) * smooth(w.waist - .07 * k - P[:, 1], -.01, .03)
-    keep = dict(hem=over_hips(w, .085), cuff=w.cuff(1.84, .25), neck=lambda P, W: -.046 * k - w.neck(P))
+    off = lambda P, a: .032 - .006 * a - .012 * a * smooth(arm(P), 1.45, 1.80) + .008 * (1 - a) * bump(P[:, 1], w.waist - .01 * k, .05) - .010 * (1 - a) * smooth(w.waist - .07 * k - P[:, 1], -.01, .03)
+    keep = dict(hem=over_hips(w, .085), cuff=w.cuff(1.84, .25), neck=w.line(.030))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), .9 * (1 - smooth(c["hem"], .0, .03)), .9 * (1 - smooth(c["cuff"], .0, .02)) * (arm(P) > 1),
                                              .10 * bump(P[:, 0], 0, .02) * (P[:, 2] < w.J["spine_01"][2])])
-    grow = lambda P, W, c: .16 + .7 * bump(arm(P), 1.0, .20) + .8 * bump(arm(P), 1.6, .12) + .6 * bump(P[:, 1], w.waist - .01 * k, .06) * (arm(P) < .1) + .3 * bump(arm(P), .2, .2)
+    grow = lambda P, W, c: .16 + .35 * bump(arm(P), 1.0, .20) + .45 * bump(arm(P), 1.6, .12) + .6 * bump(P[:, 1], w.waist - .01 * k, .06) * (arm(P) < .1) + .3 * bump(arm(P), .2, .2)
     return Cloth(w, "bomber", "top", off, keep, pin, grow, beneath, gap=.005, stiff=6., mass=.45), {}
+
+
+def armhole(w):
+    """Above 0 on what has no sleeves: as far out as the shoulder, and all round under the arm."""
+    pit = w.J["upperarm_l"]
+    return lambda P, W: np.where(w.arms(W) > .75, -.06, abs(pit[0]) + .012 * w.k - np.abs(P[:, 0]) + 1.5 * np.maximum(pit[1] - .135 * w.k - P[:, 1], 0))
 
 
 def gilet(w, beneath):
     k = w.k
     off = lambda P, a: .034 + 0 * a
-    hole = lambda P, W: np.where(P[:, 1] > w.waist + .1, .035 - w.limb(P, "arm"), 1.) * .3 - .4 * np.maximum(w.arms(W) - .42, 0)
-    keep = dict(hem=over_hips(w, .115), cuff=hole, neck=lambda P, W: -.046 * k - w.neck(P))
+    hole = armhole(w)
+    keep = dict(hem=over_hips(w, .115), cuff=hole, neck=w.line(.030))
     pin = lambda P, W, c: np.maximum(1 - smooth(c["neck"], .0, .03), .15)
     grow = lambda P, W, c: .05 + 0 * P[:, 0]
     g = Cloth(w, "gilet", "top", off, keep, pin, grow, beneath, gap=.006, stiff=8., mass=.4, puff=.1)
@@ -411,10 +423,10 @@ def gilet(w, beneath):
 def long_coat(w, beneath):
     k = w.k
     arm = lambda P: w.limb(P, "arm")
-    off = lambda P, a: .030 - .002 * a - .003 * a * smooth(arm(P), 1.5, 1.85)
-    keep = dict(hem=over_hips(w, .10), cuff=w.cuff(1.92, .25), neck=lambda P, W: -.046 * k - w.neck(P))
+    off = lambda P, a: .030 - .004 * a - .006 * a * smooth(arm(P), 1.2, 1.85)
+    keep = dict(hem=over_hips(w, .10), cuff=w.cuff(1.92, .25), neck=w.line(.030))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), .9 * (1 - smooth(c["hem"], .0, .03)), .12 * bump(P[:, 0], 0, .03) * (P[:, 2] < w.J["spine_01"][2])])
-    grow = lambda P, W, c: .10 + .6 * bump(arm(P), 1.0, .20) + .25 * bump(arm(P), .2, .2) + .3 * bump(P[:, 1], w.waist + .03, .05) * (arm(P) < .1)
+    grow = lambda P, W, c: .10 + .35 * bump(arm(P), 1.0, .20) + .25 * bump(arm(P), .2, .2) + .3 * bump(P[:, 1], w.waist + .03, .05) * (arm(P) < .1)
     return Cloth(w, "long_coat", "top", off, keep, pin, grow, beneath, gap=.005, stiff=5., mass=.5), dict(cuff=1.)
 
 
@@ -481,6 +493,11 @@ def skirt(w, g, beneath):
     for sd, v in (("l", 1 - side), ("r", side)):
         W[:, S.JI["thigh_" + sd]] = leg * v * (1 - calf)
         W[:, S.JI["calf_" + sd]] = leg * v * calf
+    # Mostly it goes as the trousers beneath it do, so that they stay beneath, but evenly from leg to leg.
+    W = .25 * W + .75 * beneath.weights(flat, 90)
+    L = laplacian(T, len(flat))
+    for _ in range(25):
+        W = W + .5 * (L @ W - W)
     d, j = cKDTree(edge).query(flat, k=4)
     at = 1 / (d + .003)
     held = (g.Wf[g.lines["hem"]][j] * (at / at.sum(1, keepdims=True))[..., None]).sum(1)
@@ -504,7 +521,7 @@ def arms(w):
     parts, size = [], (512, 1024)
     for i, s in enumerate("lr"):
         sx = -1 if s == "l" else 1
-        a = B.split(m, np.where(m["pos"][:, 0] * sx > .1, w.limb(m["pos"], "arm") - .10, -1.))[0]
+        a = B.split(m, np.where(m["pos"][:, 0] * sx > .1, np.minimum(w.limb(m["pos"], "arm") - .30, (w.arms(m["weights"]) - .8) * .5), -1.))[0]
         a = B.split(a, .003 - B.cuff(b, a["pos"], s) - .022)[0]
         uv, _ = places(w, a["pos"], np.where(np.arange(len(S.JN)) == S.JI["lowerarm_" + s], 1., 0) + 0 * a["weights"], a["tris"], "arm")
         # The seam of the picture runs down the inside, where the arm hangs against the body.
@@ -648,6 +665,13 @@ def shoes(w, detail):
     return {"low_shoes": {m_: both_sides(d_) for m_, d_ in parts.items()}}
 
 
+def boots_below(w, lod):
+    """The coverall's boots as far as trousers leave them seen: their straps would come through the cloth higher up."""
+    d = read_all(f"{OUT}/../work_{w.name}{f'_lod{lod}' if lod else ''}.glb", "boots")
+    t, v = S.compact(d["tris"][d["pos"][d["tris"]][..., 1].min(1) < .118 * w.k])
+    return {"work_boots": {"boots": {k: (t if k == "tris" else x[v]) for k, x in d.items()}}}
+
+
 def halved(P, W, T):
     """Every triangle in four."""
     e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
@@ -785,7 +809,7 @@ class Heads:
         az = np.linspace(-180, 180, turns + 1)
         for kind, hull in self.hulls.items():
             back = 12 if kind else 2
-            low = self.x.edge_line(27, 13, back)
+            low = self.x.edge_line(9, 1, back - 12)
             # A cap of six panels with a stiff peak.
             a = np.radians(az)
             pan = .0016 * np.abs(np.sin(a * 3)) ** .5
@@ -805,10 +829,10 @@ class Heads:
             edge = np.concatenate([top, under[:, ::-1]], 1)
             N = None
             peak = self.slab(edge)
-            button = self.ball(hull.at(0, 90, .0185 if not kind else .0185), .006, 8 if detail == 1 else 5)
+            button = self.ball(rings[-1][0] - [0, .0015, 0], .0055, 8 if detail == 1 else 5)
             out["cap" + kind] = {"hat": merged(crown, button), "peak": peak}
             # Knitted, with its edge turned up, and a little loose at the top.
-            low2 = self.x.edge_line(31, 12, back + 1)
+            low2 = self.x.edge_line(13, -2, back - 16)
             fold = [hull.at(az, low2(az) + e, o) for e, o in ((.5, .001), (-.6, .004), (1.2, .0075), (13, .0085), (15.5, .0060))]
             crown = [hull.at(az, low2(az) + 14 + (90 - low2(az) - 14) * x, .0050 + .014 * np.sin(np.pi * min(x, .97)) ** .7 * (.5 + .5 * x) * (1 - .4 * np.cos(a))) for x in np.linspace(0, 1, rows)]
             crown[-1] = np.repeat(crown[-2].mean(0)[None], turns + 1, 0) + [0, .002, 0]
@@ -817,7 +841,7 @@ class Heads:
             n = {1: 46, .3: 20, .07: 8}[detail]
             az3 = np.linspace(-180, 180, turns * (2 if detail == 1 else 1) + 1)
             a3 = np.radians(az3)
-            low3 = self.x.edge_line(29, 9, back - 1)
+            low3 = self.x.edge_line(13, -2, back - 16)
             rings = [hull.at(az3, low3(az3) + 1.5, .001)]
             for x in np.linspace(0, 1, n):
                 e = low3(az3) + (90 - low3(az3)) * x
@@ -886,9 +910,9 @@ TRIANGLES = dict(tee=9000, work_shirt=10000, jumper=10000, trousers=11000, cargo
 
 def hidden(w, P, W):
     """What a closed coat, and one with sleeves, covers."""
-    torso = smooth(P[:, 1], w.waist - .05, w.waist - .02) * smooth(-w.neck(P), .060, .085) * (w.limb(P, "arm") < .02)
+    torso = smooth(P[:, 1], w.waist - .05, w.waist - .02) * smooth(-w.neck(P), .045, .060) * smooth(armhole(w)(P, W), .018, .030)
     sleeve = smooth(1.72 - w.limb(P, "arm"), 0, .1)
-    both = smooth(P[:, 1], w.waist - .05, w.waist - .02) * smooth(-w.neck(P), .060, .085)
+    both = smooth(P[:, 1], w.waist - .05, w.waist - .02) * smooth(-w.neck(P), .045, .060)
     return torso, np.where(w.sleeve(P, W) > 0, sleeve, both)
 
 
@@ -897,7 +921,10 @@ def main():
     who = [a for a in sys.argv[1:] if not a.startswith("only=")] or S.BODIES
     want = lambda *n: only is None or any(x in only for x in n)
     os.makedirs(OUT, exist_ok=True)
+    ring = S.neck_ring
+    S.neck_ring = lambda b: dict(ring(b), r=.045 * ring(b)["k"])      # cloth up to the neck all round, for any neck line
     cl = clothes.K.Cloth()
+    S.neck_ring = ring
     for name in who:
         w = Who(name, cl)
         if want("arms"):
@@ -917,6 +944,7 @@ def main():
             made["work_shirt"] = work_shirt(w)
         if outer:
             legs = lying(made["cargo_trousers"][0])
+            w.legs = JK.Under(*legs)
             girt = belts(w, JK.Under(*legs), 1)["web_belt"]
             strap = [(girt[m]["pos"], girt[m]["weights"], girt[m]["tris"]) for m in girt]
             made["jumper"] = jumper(w, join(skin, legs, *strap))
@@ -926,7 +954,8 @@ def main():
                     made[n] = f(w, over)
         for lod, part in enumerate(LODS):
             small = {}
-            if want("low_shoes"):
+            if want("work_boots", "low_shoes"):
+                small.update(boots_below(w, lod))
                 small.update(shoes(w, part))
             if want("work_gloves", "fingerless_gloves"):
                 small.update(gloves(w, part, False))
@@ -961,13 +990,17 @@ def edges(w, n, g, prims, over, lod):
     if n == "work_shirt" and lod < 2:
         s = Shirt(w, g)
         s.collar()
-        prims["collar"] = of_part(s.parts[0])
-    if n not in ("bomber", "gilet", "long_coat"):
+        c = s.parts[0]
+        prims["collar"] = of_part(c)
+        y = c.f[:, 1]
+        prims["collar"]["color"][:, 2:] = (1 - smooth(y - y.min() - np.ptp(y) * .5, .046 * k, .056 * k))[:, None]      # a coat hides what folds down
+    if n not in ("tee", "jumper", "bomber", "gilet", "long_coat"):
         return
     ring = clothes.neck_ring(w.b)
-    lie = JK.Under(*join((over.P, over.W, over.T), (w.skin.P, w.skin.W, w.skin.T)).__dict__.values()) if False else over
-    E = g.Pf[g.lines["neck"]]
-    todo = [(g.lines["neck"], ring["c"], ring["R"], (.034 if n == "bomber" else .052) * k, 1, .006, .003, 96, .24)]
+    close = n in ("tee", "jumper")                 # these lie on the neck itself
+    lie = w.bare if close else over
+    tall = dict(tee=.016, jumper=.030, bomber=.040).get(n, .056) * k
+    todo = [(g.lines["neck"], ring["c"], ring["R"], tall, 1, .003 if close else .006, .0015 if close else .003, 96, .24)]
     if n == "bomber":
         h = g.Pf[g.lines["hem"]]
         todo.append((g.lines["hem"], np.array([0, h[:, 1].mean(), h[:, 2].mean()]), np.eye(3), .058 * k, -1, .006, .004, 112, .28))
@@ -979,20 +1012,21 @@ def edges(w, n, g, prims, over, lod):
             todo.append((line, w.J["lowerarm_" + s] + axis * ((e - w.J["lowerarm_" + s]) @ axis).mean(), np.stack([np.cross(axis, z), axis, z], 1), .048 * k, 1, .004, .003, 48, .11))
     out = []
     for line, o, R, tall, way, gap, puff, m, far in todo:
-        p, nn, t, uv = JK.band(g.Pf[line], o, R, over.tree, tall, way, gap, puff, rows=7 if lod == 0 else 4, n=max(int(m * fine), 16), far=far, even=3)
+        p, nn, t, uv = JK.band(g.Pf[line], o, R, lie.tree, tall, way, gap, puff, rows=7 if lod == 0 else 4, n=max(int(m * fine), 16), far=far, even=3)
         d, i = cKDTree(g.Pf[line]).query(p, k=4)
         v = 1 / (d + .003)
         held = (g.Wf[line[i]] * (v / v.sum(1, keepdims=True))[..., None]).sum(1)
         s = smooth(uv[:, 1:] / uv[:, 1].max(), .1, 1.)
-        out.append(plain_prim(p, nn, held * (1 - s) + over.weights(p) * s, t, uv, ao=np.full(len(p), .9)))
-    prims["rib" if n == "bomber" else "stand"] = merged(*out)
+        out.append(plain_prim(p, nn, held * (1 - s) + lie.weights(p) * s, t, uv, ao=np.full(len(p), .9)))
+    prims["stand" if n in ("gilet", "long_coat") else "rib"] = merged(*out)
     if n == "long_coat":
-        s = skirt(w, g, over)
+        s = skirt(w, g, w.legs)
         T = s["T"] if lod == 0 else S.simplify(s["T"], s["P"], s["N"], .2, int(7000 * LODS[lod]), 1).astype(int)
         o = np.ones(len(s["P"]))
         d = plain_prim(s["P"], s["N"], s["W"], T, s["uv"], edge=s["edge"])
         d["color"][:, 1] = (s["P"][:, 2] < w.J["spine_01"][2]) * o
         t, v = S.compact(T)
+        d["color"][:, 2:] = 0
         prims["skirt"] = {x: (t if x == "tris" else y[v]) for x, y in d.items()}
 
 

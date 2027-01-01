@@ -38,6 +38,7 @@ var handles := false:
 		if over != null:
 			over.queue_redraw()
 var suited := false ## in the suit rather than work clothes
+var outfit: Variant = null ## everyday clothes over the suit, as PersonClothes takes them
 var moving := Vector3.ZERO ## for pictures of them walking on the spot
 var stance := 0
 var _near := 1.0 ## as shown
@@ -46,6 +47,7 @@ var _eye := 1.6
 var _settle := 3 ## frames until the new body's eye height is taken as it is
 var _look := {}
 var _worn := "" ## body and clothes on the rig
+var _outfit_on := ""
 var _head := Vector2.ZERO ## where the head is turned: left and up
 var _holding := "" ## a handle, or "turn"
 var _side := 1.0
@@ -130,9 +132,20 @@ func show_look(look: Dictionary) -> void:
 		_worn = want
 		rig.call("set_look", "res://assets/character/%s.glb" % body, "res://assets/character/%s%s.glb" % ["suit_dray_" if suited else "work_", body], false)
 		_stand()
+		_outfit_on = ""
 		if other_body:
 			_settle = 3
 	PersonLook.wear(rig as PersonRig, look)
+	var on := "" if outfit == null else "%s %s" % [outfit, look["hair"]]
+	if on != _outfit_on:
+		_outfit_on = on
+		PersonClothes.wear(rig as PersonRig, body, outfit, look["hair"] in PersonClothes.LONG_HAIR)
+
+
+func wear_outfit(on: Variant) -> void:
+	outfit = on.duplicate(true) if on is Dictionary else null
+	if not _look.is_empty():
+		show_look(_look)
 
 
 func wear_suit(on: bool) -> void:

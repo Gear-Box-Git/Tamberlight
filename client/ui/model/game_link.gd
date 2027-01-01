@@ -176,6 +176,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		if id == you:
 			var own: Variant = k[1].get("look")
 			state.take({"look": own if own is Dictionary else {}, "look_known": true})
+			var on: Variant = k[1].get("outfit")
+			state.take({"outfit": on if on is Dictionary else {}})
 	elif k[0] == "Ship":
 		ships[id] = {"model": k[1]["model"], "state": {}}
 
@@ -209,7 +211,7 @@ func _on_reply(seq: int, refusal: String) -> void:
 
 func _on_ended(reason: String) -> void:
 	last_reason = reason
-	state.take({"retrying": false, "playing": [], "look": {}, "look_known": false})
+	state.take({"retrying": false, "playing": [], "look": {}, "look_known": false, "outfit": {}, "wardrobe": {}, "counter": {}})
 	_why.clear()
 	names.clear()
 	ships.clear()
@@ -590,6 +592,11 @@ func on_event(e: Variant) -> void:
 		"Look":
 			if int(b.get("who", -2)) == you and b.get("look") is Dictionary:
 				state.take({"look": b["look"], "look_known": true})
+		"Clothes":
+			if int(b.get("who", -2)) == you and b.get("outfit") is Dictionary:
+				state.take({"outfit": b["outfit"]})
+		"Wardrobe":
+			state.take({"wardrobe": {"owned": b["owned"], "rows": b["rows"]}})
 		"CrewSaid": # from another copy of the world, so there is no body to know them by
 			state.said.emit({"who": str(b["by"]), "text": str(b["text"]), "channel": "Party", "kind": "chat"})
 		"Called":

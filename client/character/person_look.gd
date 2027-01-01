@@ -16,6 +16,7 @@ const FOLDER := "res://assets/character/looks/%s_%s"
 const TONES: Array = [["fair", 8.0], ["mid", 45.0], ["deep", 82.0]] ## the pictures of skin, and where in `skin` each is right
 ## Which hairline shows on the scalp: short, tied back.
 const SCALP := {"bald": [0.0, 0.0], "crop": [0.85, 0.0], "short": [1.0, 0.0], "curls": [1.0, 0.0], "tail": [0.0, 1.0], "bun": [0.0, 1.0], "bob": [0.0, 1.0], "half": [1.0, 0.0]}
+const UNDER_HAT := {"short": "crop", "curls": "crop", "bun": "tail", "half": "bob"}
 const IRIS := "res://assets/character/body_f.glb" ## a light iris, which takes any colour
 
 
@@ -166,6 +167,18 @@ static func _skin(old: BaseMaterial3D, body: String, head: bool, near: bool) -> 
 	return made
 
 
+## Somebody puts a hat, or glasses over those of the look, on or takes them off.
+static func set_over(rig: Node3D, hat: bool, glasses: bool) -> void:
+	var bones := _skeleton(rig)
+	if bones.get_meta(&"hat", false) == hat and bones.get_meta(&"glasses", false) == glasses:
+		return
+	bones.set_meta(&"hat", hat)
+	bones.set_meta(&"glasses", glasses)
+	var did: Dictionary = bones.get_meta(&"look", {})
+	if did.has("look"):
+		wear(rig, did.look)
+
+
 ## Bare arms, which clothes add to somebody: skin like the rest of them.
 static func add_arms(rig: Node3D, body: String, arms: Array) -> void:
 	var bones := _skeleton(rig)
@@ -193,9 +206,11 @@ static func _plain_rough() -> Texture2D:
 
 ## Puts on hair, beard and glasses. What was worn before keeps its place without a mesh, for when it is chosen again.
 static func _style(rig: Node3D, bones: Node3D, did: Dictionary, body: String, look: Dictionary) -> void:
-	var hair: String = "hair_" + look.hair if look.hair != "bald" else ""
+	# Under a hat hair lies close, and nothing is piled up.
+	var style: String = UNDER_HAT.get(look.hair, look.hair) if bones.get_meta(&"hat", false) else look.hair
+	var hair: String = "hair_" + style if style != "bald" else ""
 	var beard: String = {"none": "", "moustache": "moustache"}.get(look.beard, "beard_" + look.beard)
-	for want: Array in [["hair", hair], ["beard", beard], ["glasses", "glasses" if look.glasses else ""]]:
+	for want: Array in [["hair", hair], ["beard", beard], ["glasses", "glasses" if look.glasses and not bones.get_meta(&"glasses", false) else ""]]:
 		var kind: String = want[0]
 		if did.get("worn_" + kind) == want[1]:
 			continue

@@ -119,6 +119,11 @@ var raiders: Array = [] ## [[from id, to id]]
 ## `look_known`, which is set once the server has said who you are.
 var look := {}
 var look_known := false
+## The everyday clothes you have on, as `Outfit` of tl-core, or {} before any were chosen. `wardrobe` is {"owned": [ids], "rows": what
+## the shop you look at sells}, and `counter` is that shop: {"target", "point"}, or {} at home.
+var outfit := {}
+var wardrobe := {}
+var counter := {}
 
 
 ## The story being followed, or {}.

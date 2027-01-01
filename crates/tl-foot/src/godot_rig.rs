@@ -902,6 +902,9 @@ impl PersonRig {
                 "goggles",
                 "lamp",
                 "hat",
+                "cap",
+                "beanie",
+                "head_wrap",
             ]);
             p.mesh.set_layer_mask(if head && self.first_person {
                 Self::OWN_HEAD_LAYER

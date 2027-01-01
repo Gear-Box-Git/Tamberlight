@@ -36,7 +36,7 @@
             colours: [("Mustard", "#a07d3b"), ("Navy", "#2c3545"), ("Stone", "#948d80"), ("Forest", "#3b4b3d"), ("Rust", "#874f37")],
             shops: ["corrin_hall", "vantry"]),
         // Footwear
-        (id: "work_boots", kind: footwear, name: "Work boots", line: "Laced high, with a sole that grips a wet deck.", price: 60,
+        (id: "work_boots", kind: footwear, name: "Work boots", line: "Strapped high, with a sole that grips a wet deck.", price: 60,
             colours: [("Tan", "#8d6a45"), ("Dark brown", "#493729"), ("Black", "#29282a"), ("Grey", "#66645f")],
             shops: ["corrin_hall", "vantry"]),
         (id: "low_shoes", kind: footwear, name: "Low shoes", line: "Light canvas and a flat sole, for days without cargo.", price: 50,

@@ -34,7 +34,7 @@ float step_up(float d) {
 
 // Ribs of knitting, gone before they are finer than the picture.
 float ribs(float x, float pitch, float high, float px) {
-	return high * sin(x * 6.2832 / pitch) * (1.0 - smoothstep(pitch * 0.25, pitch * 0.6, px));
+	return high * sin(x * 6.2832 / pitch) * (1.0 - smoothstep(pitch * 0.12, pitch * 0.35, px));
 }
 
 const float BUTTONS = 0.085;
@@ -42,6 +42,7 @@ const float BUTTONS = 0.085;
 // How far inside a button: below 0 on one. They go down the front every BUTTONS metres.
 float button(vec2 p) {
 	float y = mod(p.y - 0.02, BUTTONS) - BUTTONS * 0.5;
+	y += 1.0 - step(-0.235, p.y); // none below where a coat opens
 	return length(vec2(p.x, y)) - (cut == 7 ? 0.0105 : 0.0058);
 }
 
@@ -69,14 +70,10 @@ float height(vec2 p, vec2 edge, float front, float px) {
 	}
 	float h = 0.0;
 	if (cut == 2) {
-		float band = max(step_up(edge.x - 0.055), step_up(edge.y - 0.022));
+		float band = step_up(edge.x - 0.055);
 		return mix(ribs(p.x, 0.0080, 0.0006, px) + 0.0012 * (1.0 - band), ribs(p.x, 0.0046, 0.0011, px), band);
 	}
 	h += 0.0010 * step_up(edge.x - 0.018); // a hem is double
-	if (cut == 0 && part == 0) {
-		float band = step_up(edge.y - 0.017);
-		h += band * (0.0010 + ribs(p.x, 0.0026, 0.0003, px));
-	}
 	if (part == 1) {
 		h -= 0.0012 * ridge(x - 0.204, 0.003);
 	}
@@ -150,7 +147,7 @@ void fragment() {
 	float dark = 0.0;
 	float shiny = metal;
 	if (cut == 0 && part == 0) {
-		sewn = max(sewn, stitch(edge.y - 0.019, p.x, px));
+		sewn = max(sewn, stitch(edge.y - 0.004, p.x, px));
 	}
 	if (cut == 12) {
 		sewn = stitch(mod(edge.x, 0.011) - 0.003, p.x, px);
@@ -219,7 +216,7 @@ void fragment() {
 	ROUGHNESS = mix(ROUGHNESS, 0.36, max(shiny, dark * 0.7) * (1.0 - metal));
 	METALLIC = shiny;
 	SPECULAR = mix(0.25, 0.5, shiny);
-	AO = COLOR.r;
+	AO = mix(0.5, 1.0, COLOR.r);
 	AO_LIGHT_AFFECT = 0.4;
 	RIM = sheen;
 	RIM_TINT = 0.6;
