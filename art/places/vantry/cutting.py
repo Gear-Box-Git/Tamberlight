@@ -102,10 +102,11 @@ def rock(m):
     mid = np.repeat(N[:-1], c - 1, 0)
     if (nrm[:, 0] * mid[:, 0] + nrm[:, 2] * mid[:, 1] + nrm[:, 1]).sum() < 0:
         nrm = -nrm
-    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
-    A = np.repeat(along[:, None], c, 1)
-    corners = ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))
-    uv = np.stack([np.stack([A[a, b], -G[a, b, 1]], -1) for a, b in corners], 2).reshape(-1, 4, 2)  # beds lie level on every face
+    # beds lie level on every face, and each facet is measured along itself: where the rows fan out round a corner, one
+    # length for all of them drew the grit out into lines like the grain of wood
+    flat = np.stack([-nrm[:, 2], nrm[:, 0]], 1)
+    flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-6)
+    uv = np.stack([(q[:, :, [0, 2]] * flat[:, None]).sum(2), -q[:, :, 1]], 2)
     lies = nrm[:, 1] > 0.72  # tops and gentle slopes carry dust, seen from above
     for mat, on, st in (("strata_near", ~lies, uv), ("dust", lies, q[..., [0, 2]])):
         k = 4 * np.arange(on.sum())
