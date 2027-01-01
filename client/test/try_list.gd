@@ -164,6 +164,7 @@ static func ask(a: Array) -> Dictionary:
 	match a[0]:
 		"foot", "ship": value = {"type": "Go", "to": a[1], "ship": a[0] == "ship"}
 		"model": value = {"type": "Ship", "model": a[1]}
+		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"upright": value = "Upright"
@@ -175,6 +176,5 @@ static func ask(a: Array) -> Dictionary:
 		"hour": value = {"type": "Hour", "value": a[1]}
 		"job": value = {"type": "Job", "key": a[1]}
 		"skip": value = "Skip"
-		"event": value = {"type": "Event", "kind": a[1]}
 		"safe": value = {"type": "Safe", "on": a[1]}
 	return {"type": "Test", "value": value}

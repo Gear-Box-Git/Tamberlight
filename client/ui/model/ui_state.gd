@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "news", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -110,7 +110,7 @@ var sites: Array = [] ## every town, outpost and station, as `destination`
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
 var deals := {}
-## Events that everyone has a part in, as crates/tl-client/src/events.rs makes them: "open" once the server has
+## Events that everyone has a part in (`changed` says "news"), as crates/tl-client/src/events.rs makes them: "open" once the server has
 ## them, and "events", those that are on first: {"place", "title", "about", "helps", "so_far", "share": 0..1,
 ## "until": by `time`, when it ends or ended, "over", "well"}.
 var news := {}

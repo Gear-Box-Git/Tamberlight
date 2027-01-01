@@ -299,6 +299,8 @@ pub enum GameEvent {
     Back(BackNews),
     Ships(ShipNews),
     /// To the wearer only.
+    /// Shortages, strikes and the like, which everyone has a part in.
+    World(EventNews),
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.
     Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
@@ -306,8 +308,6 @@ pub enum GameEvent {
     /// are on foot.
     OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
-    /// Shortages, strikes and the like, which everyone has a part in.
-    World(EventNews),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
