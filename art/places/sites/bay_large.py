@@ -17,7 +17,7 @@ from ..kits.hangar import KIT as HANGAR
 from ..kits.station import KIT as STATION, truss
 from . import bay_parts as bp
 
-B = bp.Bay(x=36.0, z=112.0, h=52.0, door_w=31.0, door_h=46.0, leaves=3, first=25, last=26, ship=(58, 43, 210), seconds=22.0, desk=(-32.5, 30.0), wall=1.0)
+B = bp.Bay(x=36.0, z=112.0, h=52.0, door_w=31.0, door_h=46.0, leaves=3, first=25, last=26, ship=(58, 43, 210), seconds=22.0, desk=(-32.5, 30.0), wall=1.0, also=(12,))  # 12 at the outposts
 X, Z, H = B.x, B.z, B.h
 STEP, BAYS = 14.0, 16                 # from rib to rib, and how many stretches of wall that makes
 RIB_W, RIB_D = 1.2, 1.6               # a rib's width, and how far it stands out from the wall

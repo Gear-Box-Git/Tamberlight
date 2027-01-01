@@ -17,7 +17,7 @@ from ..kits.hangar import KIT as HANGAR
 from ..kits.station import KIT as STATION, truss
 from . import bay_parts as bp
 
-B = bp.Bay(x=14.0, z=16.5, h=10.4, door_w=10.5, door_h=8.0, leaves=3, first=9, last=24, ship=(17, 6, 24), seconds=9.0, desk=(-11.2, 2.0))
+B = bp.Bay(x=14.0, z=16.5, h=10.4, door_w=10.5, door_h=8.0, leaves=3, first=6, last=24, ship=(17, 6, 24), seconds=9.0, desk=(-11.2, 2.0))
 P, SP, EP = 3.2, 2 * B.z / 10, 2 * B.x / 9   # a panel's height, and its width on the sides and the ends
 COLUMNS = (-16.15, -9.9, -3.3, 3.3, 9.9, 16.15)
 LIT = (0, 1, 3)                              # bays of each side with windows. Outside, the number is on bay 2 and a heat panel on 4
