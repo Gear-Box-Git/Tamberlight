@@ -219,8 +219,8 @@ fn ships_that_cross_at_corrin_miss_each_other() {
             coming(&world, body::CORRIN, i, models[usize::from((i + n) % 4)], at, if n % 2 == 0 { DVec3::NEG_Z * 60.0 } else { DVec3::Z * 60.0 })
         });
         let mut sky = Sky::new(ships.collect());
-        for i in 0..4 {
-            sky.doors.0[i].put(&scene()[i].place, "door_main_1", true);
+        for (doors, built) in sky.doors.0.iter_mut().zip(scene()).take(4) {
+            doors.put(&built.place, "door_main_1", true);
         }
         let down = sky.until_down(400);
         if !down || sky.least < 8.0 || sky.ships.iter().any(|s| s.0.hull < 0.999) {
