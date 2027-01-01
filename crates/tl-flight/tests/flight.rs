@@ -432,6 +432,37 @@ fn full_throttle_from_the_ground_to_space_does_not_melt_the_ship() {
     }
 }
 
+// An engine from a strong maker once carried the quick ships past what their hulls stand, with every assist on.
+#[test]
+fn a_stronger_engine_does_not_melt_any_ship() {
+    let mut melted = vec![];
+    for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ships")).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|e| e != "ron") {
+            continue;
+        }
+        let spec = ShipSpec::from_ron(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        for main in [1.0, 1.2] {
+            for angle in [0.15, 0.7, 1.3] {
+                let mut s = above(&spec, 1500.0, 250.0, 0.0);
+                s.condition.main = main;
+                let mut hottest: f64 = 0.0;
+                run(&mut s, &spec, oru, 240.0, |s, _| {
+                    hottest = hottest.max(s.visible.skin_temp as f64 / spec.heat.limit);
+                    let nose = s.pose.forward().dot(s.pose.pos.normalize()).asin();
+                    PilotInput { throttle: 1.0, boost: true, rotate: DVec3::X * ((angle - nose) * 2.0).clamp(-0.4, 0.4), ..air() }
+                });
+                println!("{name} {main} {angle}: {hottest:.2} of the limit, {:.0} m, {:.0} m/s", height(&s), s.telemetry.airspeed);
+                if s.hull < 1.0 && hottest > 1.0 {
+                    melted.push(format!("{name}, push {main}, nose {angle}: hull {:.3}, {hottest:.2} of the limit", s.hull));
+                }
+            }
+        }
+    }
+    assert!(melted.is_empty(), "{}", melted.join("\n"));
+}
+
 // Cargo and frames
 #[test]
 fn cargo_changes_stall_speed() {
