@@ -19,6 +19,10 @@ pub struct Content {
     pub jobs: BTreeMap<String, JobDef>,
     /// What players can ask each other for, by key such as `contract_escort`.
     pub contracts: BTreeMap<String, JobDef>,
+    /// Work that is on offer only while an event is on, made from `data/events/jobs.ron`.
+    pub rush: BTreeMap<String, JobDef>,
+    /// Ports that events can be at.
+    pub ports: Vec<crate::rush::Port>,
     /// Points to visit, by the job's key.
     pub marks: BTreeMap<String, Vec<crate::marks::Mark>>,
     pub cases: BTreeMap<String, crate::cases::Case>,
@@ -549,7 +553,12 @@ impl Content {
             fights: read(&jobs_dir.join("fights.ron"))?,
             people,
             jobs,
+            rush: BTreeMap::new(),
+            ports: Vec::new(),
         };
+        let forms: crate::rush::Forms = read(&data.join("events/jobs.ron"))?;
+        c.rush = forms.jobs(&c).map_err(ContentError)?;
+        c.ports = forms.ports;
         // Asking the suspects is a step with points like any other.
         for (key, case) in &c.cases {
             c.marks.entry(key.clone()).or_default().extend(case.people(1, 2.0));
@@ -585,7 +594,7 @@ impl Content {
             }
         }
         // All at once, so that a writer sees every mistake.
-        let wrong: Vec<String> = self.jobs.iter().filter_map(|(key, j)| self.check_job(j, &ports).err().map(|why| format!("job {key}: {why}"))).collect();
+        let wrong: Vec<String> = self.jobs.iter().chain(&self.rush).filter_map(|(key, j)| self.check_job(j, &ports).err().map(|why| format!("job {key}: {why}"))).collect();
         for (key, marks) in &self.marks {
             let def = self.jobs.get(key).ok_or_else(|| format!("marks.ron: unknown job {key}"))?;
             crate::marks::check(def, marks).map_err(|why| format!("marks.ron: {key}: {why}"))?;
@@ -601,7 +610,7 @@ impl Content {
         if !wrong.is_empty() {
             return Err(wrong.join("\n"));
         }
-        for key in self.jobs.keys() {
+        for key in self.jobs.keys().chain(self.rush.keys()) {
             if self.contracts.contains_key(key) {
                 return Err(format!("job {key}: also the name of a contract"));
             }
@@ -629,7 +638,7 @@ impl Content {
 
     /// The job or contract a signed job came from.
     pub fn def(&self, key: &str) -> Option<&JobDef> {
-        self.jobs.get(key).or_else(|| self.contracts.get(key))
+        self.jobs.get(key).or_else(|| self.rush.get(key)).or_else(|| self.contracts.get(key))
     }
 
     fn check_job(&self, j: &JobDef, ports: &[&str]) -> Result<(), String> {

@@ -15,7 +15,7 @@ use tl_core::{
     story::{Local, LocalNews, Said},
     AccountId, Pose, Tick, Velocity,
 };
-use tl_jobs::Jobs;
+use tl_jobs::{JobError, Jobs};
 use tl_ledger::{RecordChange, Storage};
 use tl_market::Market;
 use tl_residents::{
@@ -118,6 +118,27 @@ impl Residents {
         std::mem::take(&mut self.changed).then(|| RecordChange::put(KIND_RESIDENTS, KEY, serde_json::to_vec(&saved()).expect("plain data")))
     }
 
+    /// Everyone at a place as they will feel after some news, and the record of it. Save that, then
+    /// [`adopt`](Self::adopt) them.
+    pub fn cheered(&self, place: &str, by: i32) -> (Population, RecordChange) {
+        let mut people = self.people.clone();
+        people.cheer(&self.setting, place, by);
+        let saved = Saved { day: self.day, people: people.save(&self.setting) };
+        (people, RecordChange::put(KIND_RESIDENTS, KEY, serde_json::to_vec(&saved).expect("plain data")))
+    }
+    /// Reads them again after storage failed. A day felt but not saved is felt again at the next minute.
+    pub fn reload<S: Storage>(&mut self, jobs: &mut Jobs<S>) -> Result<(), JobError> {
+        let row = jobs.ledger_mut().records(KIND_RESIDENTS)?.into_iter().next();
+        if let Some((_, bytes)) = row {
+            let s: Saved = serde_json::from_slice(&bytes).map_err(|e| JobError::BadRecord(refused(e)))?;
+            (self.people, self.day) = (Population::load(&self.setting, &s.people), s.day);
+        }
+        Ok(())
+    }
+    pub fn adopt(&mut self, people: Population) {
+        self.people = people;
+    }
+
     /// `players` are all who are here and where they stand or fly.
     pub fn step(&mut self, world: &World, tick: Tick, now: u64, market: Option<&Market>, players: impl Iterator<Item = (AccountId, Pose)>) {
         let minute = clock::minute(tick);
@@ -172,8 +193,8 @@ impl Residents {
         self.out.push((who, LocalNews::Here { people: hall.crowd.iter().filter_map(person).collect() }));
     }
 
-    /// A word with one of those the player was told of.
-    pub fn greet(&mut self, world: &World, tick: Tick, v: &Visitor, id: u32) -> Result<(), Refusal> {
+    /// A word with one of those the player was told of. `events` are places and kinds, from `Events::talk`.
+    pub fn greet(&mut self, world: &World, tick: Tick, v: &Visitor, id: u32, events: &[(String, String)]) -> Result<(), Refusal> {
         let (hall, _) = *self.told.get(&v.who).ok_or(Refusal::TooFar)?;
         let hall = &self.halls[hall];
         let stand = &self.setting.stands[usize::from(*hall.seen.get(&id).ok_or(Refusal::Gone)?)];
@@ -183,7 +204,7 @@ impl Residents {
             return Err(Refusal::TooFar);
         }
         let who = self.people.get(id).ok_or(Refusal::Gone)?;
-        let line = self.people.small_talk(&self.setting, who, &Talk { minute: self.minute, at: &stand.address, supply: &self.supply, events: &[] });
+        let line = self.people.small_talk(&self.setting, who, &Talk { minute: self.minute, at: &stand.address, supply: &self.supply, events });
         let line = Said { id: line.id.clone(), who: line.who.clone(), text: line.text.clone() };
         self.out.push((v.who, LocalNews::Says { name: self.people.name(&self.setting, who), line }));
         Ok(())

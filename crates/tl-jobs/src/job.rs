@@ -293,6 +293,9 @@ pub struct Player {
     /// The day, and how much this player has given to others on it.
     #[serde(default)]
     pub given: (u64, i64),
+    /// Work of events taken, by its key, with the event it was last taken for.
+    #[serde(default)]
+    pub rushed: BTreeMap<String, u64>,
 }
 
 impl Player {

@@ -34,6 +34,10 @@ pub enum TestAsk {
     Skip,
     /// While on, ships take no damage and burn no fuel.
     Safe { on: bool },
+    /// Begins an event of this kind, by its name in `data/events/events.ron`, at the port where you are, or
+    /// at Vantry. What causes it is made to be so, as far as the shop goes. Asked for again while it is on,
+    /// it has half a minute left.
+    Event { kind: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
