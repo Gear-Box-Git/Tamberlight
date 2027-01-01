@@ -101,6 +101,8 @@ const ROOM_EXPOSURE := 0.75
 const NIGHT_EXPOSURE := 1.3
 const NIGHT_SUN := 0.05
 const DAY_SUN := 0.8
+## The shadows floodlights cast fade away by the time the Sun is this strong.
+const FLOOD_SUN := 0.3
 
 ## Shaded sides are lit by the sky where there is one. Black space lights nothing, so there a faint warm fill
 ## stands in for Ondra and her rings. Without it half of a station is a black hole.
@@ -126,6 +128,7 @@ func _ready() -> void:
 	_sun = world.get_node("Sun")
 	var glow: DirectionalLight3D = world.get_node("OndraLight")
 	glow.light_cull_mask &= ~ROOMS
+	glow.light_specular = 0.0  # she fills half the sky, and reflections show her there. A point's glare burnt door sills white
 	glow.light_volumetric_fog_energy = 0.0  # it has no shadow, so it would light the air indoors
 	for key: String in ALWAYS:
 		_env.set(key, ALWAYS[key])
@@ -244,10 +247,14 @@ func _process(dt: float) -> void:
 		hidden = Place.INDOOR_LAYER | Place.SHUT_LAYER
 	_sun.shadow_caster_mask = ALL_LAYERS & ~hidden
 	# Where it cannot reach, it lights nothing in the room, so there are no shadows to draw. Skins outside stay lit.
-	_sun.shadow_enabled = sunny
+	if _sun.shadow_enabled != sunny:
+		_sun.shadow_enabled = sunny
 	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER
 	var sky := air_share(world.surroundings)
-	var open := ROOM_EXPOSURE if indoors else open_eyes(_sun.light_energy if _sun.visible else 0.0, sky)
+	var sunlight := _sun.light_energy if _sun.visible else 0.0
+	for r in _rooms:
+		r.place.set_night(1.0 - smoothstep(NIGHT_SUN, FLOOD_SUN, sunlight))
+	var open := ROOM_EXPOSURE if indoors else open_eyes(sunlight, sky)
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	_env.ambient_light_sky_contribution = sky
 	_env.ambient_light_energy = lerpf(SPACE_AMBIENT, AIR_AMBIENT, sky)
