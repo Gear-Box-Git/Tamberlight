@@ -49,6 +49,7 @@ func _ring() -> void:
 		var furniture := h.find_children("*", "MultiMeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.layers == Place.SHUT_LAYER)
 		check(furniture.size() >= 6 and furniture.all(func(n: Node) -> bool: return h.to_local(n.global_position).x > 14.0), "the flat's furniture has its own layer")
 		check(h._lamps.all(func(l: Array) -> bool: return not l[1] or l[0].shadow_caster_mask & Place.SHUT_LAYER == 0), "the hangar's lamps leave the flat's furniture out")
+		check(h._lamps.all(func(l: Array) -> bool: return l[0].light_cull_mask & (ShipModel.INSIDE_LAYER | Place.OWN_HEAD_LAYER) == 0), "somebody aboard a ship does not make the hangar's lamps draw their shadows again")
 		check(h.find_children("*", "MeshInstance3D", true, false).all(func(n: Node) -> bool: return n.layers != Place.SHUT_LAYER), "the flat's walls keep those lamps out")
 		h.show_inside(false)
 		check(h.find_children("*", "GeometryInstance3D", true, false).any(func(n: Node) -> bool: return n.is_visible_in_tree() and n.layers == Place.HULL_LAYER), "its outside stays")

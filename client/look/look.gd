@@ -244,7 +244,8 @@ func _process(dt: float) -> void:
 		hidden = Place.INDOOR_LAYER | Place.SHUT_LAYER
 	_sun.shadow_caster_mask = ALL_LAYERS & ~hidden
 	# Where it cannot reach, it lights nothing in the room, so there are no shadows to draw. Skins outside stay lit.
-	_sun.shadow_enabled = sunny
+	if _sun.shadow_enabled != sunny:
+		_sun.shadow_enabled = sunny
 	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER
 	var sky := air_share(world.surroundings)
 	var open := ROOM_EXPOSURE if indoors else open_eyes(_sun.light_energy if _sun.visible else 0.0, sky)

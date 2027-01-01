@@ -815,7 +815,7 @@ func _draw_ranges(m: ShipModel) -> void:
 			for i in ShipFiles.load_ship(_ship).outside.size():
 				var n := m.find_child("Outside%d" % i, false, false) as Node3D
 				var g: GeometryInstance3D = n.find_children("*", "GeometryInstance3D", true, false)[0]
-				if n.visible and metres >= g.visibility_range_begin and (g.visibility_range_end == 0.0 or metres < g.visibility_range_end):
+				if n.visible and g.layers != 0 and metres >= g.visibility_range_begin and (g.visibility_range_end == 0.0 or metres < g.visibility_range_end):
 					drawn += 1
 			_ok(drawn >= 1 and drawn <= 2 and (not aboard or drawn == 1), "%d levels drawn at %d m" % [drawn, metres])
 
@@ -832,25 +832,29 @@ func _folded(m: ShipModel) -> void:
 	m.set_group("gear", was)
 
 
-## Far off, one level casts the shadow, and it is the plainest. Aboard and at Ultra each level casts its own.
+## Far off, one level casts the shadow, and it is the plainest. Aboard each level casts its own, and so it does at Ultra for the Sun.
 func _far_shadows(m: ShipModel) -> void:
 	var casts := func(level: int) -> bool:
 		return m._levels[level].find_children("*", "GeometryInstance3D", true, false).any(func(g: GeometryInstance3D) -> bool:
 			return not g in m._shades and g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	var shades := func() -> bool: return not m._shades.is_empty() and m._shades.all(func(s: MeshInstance3D) -> bool: return s.visible)
+	var near_shades := func() -> bool: return m._shades.slice(0, m._near_shades).all(func(s: MeshInstance3D) -> bool: return s.visible)
 	m.set_quality(2, 2, 2)
 	m.set_aboard(false)
 	_ok(shades.call() and casts.call(0) and not casts.call(1), "far off the plain outside casts the shadow")
 	m.set_quality(3, 2, 2)
 	_ok(not shades.call() and casts.call(1), "at Ultra each outside casts its own shadow")
+	_ok(near_shades.call(), "at Ultra a place's lamps still have the plain one")
 	m.set_quality(2, 2, 2)
 	m.set_aboard(true)
-	_ok(not shades.call(), "aboard there is no second shadow")
+	_ok(not shades.call() and not casts.call(1) and near_shades.call(), "aboard a place's lamps take the plain shadow, and there is no other")
 	m.set_aboard(false)
 	var near := m._levels[0].find_children("*", "GeometryInstance3D", true, false)
 	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.DETAIL_LAYER), "a place's lamps take the plain shadow near by")
 	m.set_quality(3, 2, 2)
-	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.OUTSIDE_LAYER), "and the exact one at Ultra")
+	for level: Node3D in m._levels:
+		var parts := level.find_children("*", "GeometryInstance3D", true, false).filter(func(g: GeometryInstance3D) -> bool: return not g in m._shades)
+		_ok(parts.all(func(g: GeometryInstance3D) -> bool: return g.layers & ShipModel.OUTSIDE_LAYER == 0), "and at Ultra no lamp draws the exact ones, near or far")
 	m.set_quality(2, 2, 2)
 	m.set_aboard(false)
 
@@ -868,6 +872,8 @@ func _out_of_sight(m: ShipModel) -> void:
 	var before := m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled)
 	m.set_lamp_shadows(1, 1)
 	_ok(m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled) == before, "asking again changes no shadows")
+	for i in m._lamps.size():
+		_ok(m.data.lamps[i].group != ShipModel.BLINKING or not m._lamps[i].shadow_enabled, "%s draws its shadow with each blink" % m._lamps[i].name)
 	for l in m._lamps:
 		_ok(l.shadow_caster_mask & ShipModel.INSIDE_LAYER == l.light_cull_mask & ShipModel.INSIDE_LAYER, "%s draws shadows of what it lights" % l.name)
 	m.set_aboard(false)
@@ -944,7 +950,11 @@ func _own_hull(m: ShipModel) -> void:
 	m.set_aboard(true)
 	for g: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
 		_ok(g.layers & ~skip == 0 or g in m._shades, "%s shows in a camera that leaves out its own ship" % g.name)
+	_ok(m._near_shades > 0 and m._shades.slice(0, m._near_shades).all(func(s: GeometryInstance3D) -> bool: return s.is_visible_in_tree() and s.layers == ShipModel.SHADE_LAYER), "a hangar's lamps have no plain hull to draw the shadow of while you are aboard")
 	for g: GeometryInstance3D in outside:
+		if not m._levels[0].is_ancestor_of(g):  # the plainer outsides only hold the plain shadows now
+			_ok(g.layers == 0 or not g.is_visible_in_tree() or g in m._shades, "%s is drawn twice aboard" % g.name)
+			continue
 		_ok(g.layers & ShipModel.INSIDE_LAYER == before[g] & ShipModel.INSIDE_LAYER, "%s lost its indoor side" % g.name)
 		for l: Dictionary in _json.lamps:
 			var n := m.find_child(l.name, false, false) as Light3D

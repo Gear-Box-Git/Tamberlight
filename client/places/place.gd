@@ -18,9 +18,11 @@ const SMALL := 0.9  ## Pieces smaller than this cast no shadow.
 const INDOOR_LAYER := 2  ## Render layer for rooms, so light without shadows (Ondra's glow) can leave them out.
 const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as pad lamps, ignore the detail setting.
 const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
-const LAMP_SHADOWS: Array[int] = [0, 2, 4, 8]  ## How many of the place's shadow lamps cast one: those nearest the eye.
-const MORE_SHADOWS := 6  ## Extra lamps that cast shadows on Ultra.
+const LAMP_SHADOWS: Array[int] = [0, 2, 4, 6]  ## How many of the place's shadow lamps cast one: those nearest the eye.
+const MORE_SHADOWS := 2  ## Extra lamps that cast shadows on Ultra,
+const MORE_NEAR := 8.0  ## if the eye is no further than this outside their light: most are in some other room.
 const SHUT_LAYER := 8  ## The same for the furniture of rooms without shadow lamps, such as Flat 07 in its hangar. See _layer.
+const OWN_HEAD_LAYER := 0x80000  ## As in PersonRig.
 const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
@@ -189,10 +191,11 @@ func _choose_shadows(eye: Vector3) -> void:
 		var on: bool = l[1] and left > 0
 		if on:
 			left -= 1
-		elif not l[1] and more > 0:
+		elif not l[1] and more > 0 and (not eye.is_finite() or eye.distance_to(l[0].position) < _reach(l[0]) + MORE_NEAR):
 			on = true
 			more -= 1
-		l[0].shadow_enabled = on
+		if l[0].shadow_enabled != on:  # saying the same again makes Godot draw the shadow anew
+			l[0].shadow_enabled = on
 
 
 static func _reach(l: Light3D) -> float:
@@ -460,10 +463,15 @@ func _light(l: Dictionary) -> void:
 	n.distance_fade_enabled = true
 	n.distance_fade_begin = l.far
 	n.distance_fade_shadow = l.far * 0.5
-	n.shadow_caster_mask = ~(ShipModel.INSIDE_LAYER | ShipModel.DETAIL_LAYER)  # a ship's hull already shades its rooms
+	# A ship's rooms have their own lamps. Lamps out here would shine in through the hull, and somebody walking about
+	# aboard would make each of them draw everything in its reach again, every frame.
+	# The player's own head, which only its shadow shows, is on a layer of its own there too.
+	n.light_cull_mask &= ~(ShipModel.INSIDE_LAYER | OWN_HEAD_LAYER)
+	n.shadow_caster_mask = ~(ShipModel.INSIDE_LAYER | ShipModel.DETAIL_LAYER | ShipModel.OWN_HULL_LAYER)
 	if _indoors(n.position):
 		_keep_inside(n)
 		n.shadow_caster_mask &= ~HULL_LAYER  # behind the walls
+		n.light_cull_mask &= ~HULL_LAYER  # or a station's turning wheel would wake the lamp every frame
 	if l.shadow:
 		n.shadow_caster_mask &= ~SHUT_LAYER
 	add_child(n)

@@ -14,7 +14,8 @@ const OUTSIDE_LAYER := 1
 ## SHADE_LAYER, the next level again, which nothing else sees: four hangar lamps draw it each time somebody walks by.
 const DETAIL_LAYER := 1 << 12
 const SHADE_LAYER := 1 << 13
-## The outside of the ship you are aboard, so a belly camera can leave it out and still show other ships.
+## The outside of the ship you are aboard, so a belly camera can leave it out and still show other ships. A place's
+## lamps take SHADE_LAYER for it too.
 const OWN_HULL_LAYER := 1 << 11
 ## A 40 m ship changes detail at these distances. Longer ships change farther off.
 const LEVEL_ENDS := [120.0, 600.0]
@@ -441,18 +442,24 @@ func set_lights(group: StringName, on: bool) -> void:
 	_light(group, on)
 
 
-## How many lamps may cast shadows: inside the ones nearest the camera, outside the first in the file. Each is costly.
+## How many lamps may cast shadows: inside the ones nearest the camera, outside those that reach farthest, such as landing lights. Each is costly.
 func set_lamp_shadows(inside: int, outside: int) -> void:
 	var rooms: Array[int] = []
+	var hull: Array[int] = []
 	for i in _lamps.size():
 		var l := _lamps[i]
 		if l.light_cull_mask != INSIDE_LAYER:
-			l.shadow_enabled = outside > 0
-			outside -= 1
+			if data.lamps[i].group == BLINKING:  # each blink would draw its shadow anew
+				_shadow(l, false)
+			else:
+				hull.append(i)
 		elif l.visible:
 			rooms.append(i)
 		else:
 			_cast_shadow(i, false)
+	hull.sort_custom(func(a: int, b: int) -> bool: return data.lamps[a].range > data.lamps[b].range)
+	for n in hull.size():
+		_shadow(_lamps[hull[n]], n < outside)
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if inside <= 0 or camera == null:
 		for i in rooms:
@@ -461,15 +468,20 @@ func set_lamp_shadows(inside: int, outside: int) -> void:
 	var eye := to_local(camera.global_position)
 	rooms.sort_custom(func(a: int, b: int) -> bool:
 		return _lamps[a].position.distance_squared_to(eye) < _lamps[b].position.distance_squared_to(eye))
-	# Never off and on again: that makes the shadow be drawn anew, with everything in it.
 	for n in rooms.size():
 		_cast_shadow(rooms[n], n < inside)
 
 
 func _cast_shadow(i: int, on: bool) -> void:
-	_lamps[i].shadow_enabled = on and not _panels.has(i)
+	_shadow(_lamps[i], on and not _panels.has(i))
 	if _panels.has(i):
-		_panels[i].shadow_enabled = on
+		_shadow(_panels[i], on)
+
+
+## Saying the same again makes Godot draw the shadow anew, with everything in it.
+static func _shadow(l: Light3D, on: bool) -> void:
+	if l.shadow_enabled != on:
+		l.shadow_enabled = on
 
 
 ## On the best level a room's lamps are long panels, as their faces are: soft shadows, and a bar of light in glass and
@@ -751,19 +763,21 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 func set_aboard(aboard: bool) -> void:
 	_aboard = aboard
 	var size := maxf(data.length / 40.0, 0.01)
+	var exact := _shadows == 3 and _levels.size() > 2
 	for i in _levels.size():
 		var from: float = 0.0 if i == 0 else LEVEL_ENDS[i - 1] * size
 		var last := i == _levels.size() - 1 or i >= LEVEL_ENDS.size()
 		if i == 1:
 			from *= NEAR_MODEL[_detail]
 		var to: float = 0.0 if last else LEVEL_ENDS[i] * size * LEVEL_OVERLAP * (NEAR_MODEL[_detail] if i == 0 else 1.0)
-		_levels[i].visible = i == 0 or not aboard
+		_levels[i].visible = i == 0 or not aboard or i == 1 and _levels.size() > 2  # for its plain shadow
 		_range(_levels[i], 0.0 if aboard else from, 0.0 if aboard else to)
 		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
 			if g in _shades:
 				continue
-			var others := g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER)       # doors are on the rooms' layer too
-			g.layers = others | (OWN_HULL_LAYER if aboard else DETAIL_LAYER if i == 0 and _levels.size() > 1 and _shadows < 3 else OUTSIDE_LAYER)
+			if not g.has_meta(&"others"):
+				g.set_meta(&"others", g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER))       # doors are on the rooms' layer too
+			g.layers = 0 if aboard and i > 0 else int(g.get_meta(&"others")) | (OWN_HULL_LAYER if aboard else DETAIL_LAYER if exact or i == 0 and _levels.size() > 1 else OUTSIDE_LAYER)
 	_plain_shadows(size)
 	if _rooms:
 		_range(_rooms, 0.0, 0.0 if aboard else ShipFiles.INSIDE_NEAR + data.length * 0.5)
@@ -800,25 +814,25 @@ func set_aboard(aboard: bool) -> void:
 
 
 ## Shadows cost more than the ships that cast them. Near by, a place's lamps get theirs from the second level. Past
-## the first level's reach, every light gets them from the last and plainest. Ultra keeps the exact ones.
+## the first level's reach, every light gets them from the last and plainest. On Ultra the Sun keeps the exact ones.
 func _plain_shadows(size: float) -> void:
 	if _levels.size() < 3:
 		return
-	var plain := _shadows < 3 and not _aboard
-	if plain and _shades.is_empty():
+	var exact := _shadows == 3
+	if _shades.is_empty():
 		_add_shades(_levels[1], SHADE_LAYER)
 		_near_shades = _shades.size()
 		_add_shades(_levels[-1], OUTSIDE_LAYER)
 	for i in range(1, _levels.size() - 1):
 		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
 			if not g in _shades:
-				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plain else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _aboard or not exact else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var near: float = LEVEL_ENDS[0] * size * NEAR_MODEL[_detail]
 	for i in _shades.size():
 		var s := _shades[i]
-		s.visible = plain
+		s.visible = i < _near_shades or not exact and not _aboard
 		s.visibility_range_begin = 0.0 if i < _near_shades else near
-		s.visibility_range_end = near if i < _near_shades else LEVEL_ENDS[_levels.size() - 2] * size
+		s.visibility_range_end = (0.0 if exact or _aboard else near) if i < _near_shades else LEVEL_ENDS[_levels.size() - 2] * size
 
 
 func _add_shades(level: Node3D, layer: int) -> void:

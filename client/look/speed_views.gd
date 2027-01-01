@@ -92,6 +92,10 @@ func show_view(name: String, cam: Camera3D) -> void:
 		_extra.add_child(rig)
 		var body: String = BODIES[i % 4]
 		rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/%s%s.glb" % ["suit_dray_" if i % 3 == 0 else "work_", body], false)
+		if view.has("room"):
+			rig.light_layer = ShipModel.INSIDE_LAYER  # as the game does, so that they do not wake the lamps outside
+		elif indoors:
+			rig.light_layer = Place.INDOOR_LAYER
 		_walkers.append(rig)
 
 

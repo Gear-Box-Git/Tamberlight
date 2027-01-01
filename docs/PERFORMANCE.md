@@ -68,6 +68,24 @@ more than two pictures of the same version. The Tern's hold went from 3.01 to 2.
 Vantry from 4.92 to 4.23 before the city got lighter too. `build.py` imports the models again when the script changes; Godot alone does not. A new `.glb` in `assets/places` or `assets/ships` needs `import_script/path` set
 as in the others, which a test checks.
 
+### When a lamp draws its shadow again
+
+Godot keeps a lamp's shadow until something in its light moves. Each of these once woke lamps for nothing:
+
+- **Setting `shadow_enabled`, even to the value it has.** Compare first. A ship did it to its lamps twice a second.
+- **Anything that the lamp's `light_cull_mask` takes in**, whether or not its `shadow_caster_mask` does. So a place's lamps
+  leave out the rooms of ships (people walk about in there), the player's own head, and a station's turning wheel.
+- **Blinking.** A lamp that goes on starts a new shadow, so a ship's blinking lamps have none. Its landing lights do.
+- **Lamps that share the shadow picture in parts of different sizes**, which is Godot's own setting: those that want a large
+  part take it from each other twice a second. `Quality.LAMP_PARTS` makes 16 equal ones. Never light more shadows than fit.
+
+Distance does not help: a lamp draws every detail level of a thing, near or far, unless only one of them casts. People
+(`PersonRig`) and ships (`SHADE_LAYER`) see to that themselves.
+
+    godot --headless --fixed-fps 30 --path client -s res://look/lab/lamp_costs.gd -- view=hold level=ultra
+
+lists what each lamp draws. `view_costs.gd` fails if any lamp draws its shadow while nothing moves.
+
 ## Lights far off
 
 Godot leaves panes smaller than about a pixel out of far buildings, so Vantry went dark at night a few hundred metres off.

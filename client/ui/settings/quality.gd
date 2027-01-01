@@ -31,6 +31,10 @@ const ANISOTROPY := [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.AN
 const MESH_ERROR := [4.0, 2.0, 1.0, 0.5] ## pixels a simpler mesh may be off by
 const SUN_MAP := [2048, 4096, 4096, 8192]
 const LAMP_MAP := [2048, 4096, 4096, 8192]
+## Lamps share that map in this many equal parts; a point of light takes two. With parts of several sizes, as Godot has
+## them, lamps that all want the largest take it from each other twice a second, and draw their shadows anew each time.
+## The same happens with too few parts, so no level may light more shadows than this at once.
+const LAMP_PARTS := 16
 ## Low takes hard edges: its smoothing cannot blend the dots that a cheap soft edge is made of.
 const SHADOW_FILTER := [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 	RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_ULTRA]
@@ -195,6 +199,8 @@ func apply_to(v: Viewport) -> void:
 	v.mesh_lod_threshold = MESH_ERROR[of("detail")]
 	var s := of("shadows")
 	v.positional_shadow_atlas_size = LAMP_MAP[s]
+	for quarter in 4:
+		v.set_positional_shadow_atlas_quadrant_subdiv(quarter, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4)
 	RenderingServer.directional_shadow_atlas_set_size(SUN_MAP[s], s < 3)
 	if _filter != SHADOW_FILTER[s]:  # saying the same again makes Godot throw away every shader it has made
 		_filter = SHADOW_FILTER[s]
