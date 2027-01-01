@@ -74,6 +74,8 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 		if seal:
 			out.append(seal)
 	piece.free()
+	for h in out:
+		PersonFigure.fit(h)
 	return out
 
 

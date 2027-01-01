@@ -73,6 +73,11 @@ named! {
     Marks: u8, stubble freckles blush liner shadow lipstick scar_brow scar_cheek scar_lip
 }
 
+named! {
+    /// How heavily somebody is built, each from -100 to 100. `client/character/person_figure.gd` says what each widens.
+    Figure: i8, build chest belly arms legs
+}
+
 pub type Rgb = [u8; 3];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +86,7 @@ pub struct Look {
     pub body: Build,
     pub heads: Heads,
     pub shape: Shape,
+    pub figure: Figure,
     /// From fair, 0, to deep, 100.
     pub skin: u8,
     /// From cool to warm, -100 to 100.
@@ -103,6 +109,7 @@ impl Default for Look {
             body: Build::default(),
             heads: Heads::default(),
             shape: Shape::default(),
+            figure: Figure::default(),
             skin: 25,
             warmth: 0,
             hair: Hair::default(),
@@ -124,7 +131,7 @@ impl Look {
 
     /// The same look with every number within its limits. Looks that come from players go through this.
     pub fn cleaned(mut self) -> Self {
-        for x in self.shape.each() {
+        for x in self.shape.each().into_iter().chain(self.figure.each()) {
             *x = (*x).clamp(-100, 100);
         }
         for x in self.marks.each() {
@@ -157,12 +164,12 @@ mod tests {
     fn a_look_from_a_player_is_brought_within_limits_once_and_for_all() {
         let mut wild = Look { skin: 255, warmth: -128, grey: 200, ..Look::default() };
         wild.heads.each().into_iter().for_each(|x| *x = 255);
-        wild.shape.each().into_iter().for_each(|x| *x = -128);
+        wild.shape.each().into_iter().chain(wild.figure.each()).for_each(|x| *x = -128);
         wild.marks.each().into_iter().for_each(|x| *x = 255);
         let mut tame = wild.cleaned();
         assert_eq!(tame, tame.cleaned());
         assert_eq!((tame.skin, tame.warmth, tame.grey), (100, -100, 100));
-        assert!(tame.shape.each().iter().all(|x| **x == -100));
+        assert!(tame.shape.each().iter().chain(&tame.figure.each()).all(|x| **x == -100));
         assert!(tame.marks.each().iter().all(|x| **x == 100));
         let heads: Vec<u8> = tame.heads.each().into_iter().map(|x| *x).collect();
         assert_eq!(heads, [25, 25, 25, 25, 0, 0, 0, 0]);

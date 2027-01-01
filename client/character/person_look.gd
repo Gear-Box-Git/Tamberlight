@@ -24,7 +24,7 @@ const IRIS := "res://assets/character/body_f.glb" ## a light iris, which takes a
 static func plain(body := "body_m") -> Dictionary:
 	var look := {
 		"body": body, "heads": {}, "shape": {}, "skin": 25, "warmth": 0, "hair": "short", "hair_colour": [70, 50, 36], "grey": 0,
-		"beard": "none", "eyes": [104, 76, 44], "glasses": false, "marks": {}, "lip_colour": [150, 60, 60], "shadow_colour": [90, 70, 80],
+		"beard": "none", "eyes": [104, 76, 44], "glasses": false, "marks": {}, "figure": {}, "lip_colour": [150, 60, 60], "shadow_colour": [90, 70, 80],
 	}
 	for h in HEADS:
 		look.heads[h] = 0
@@ -32,6 +32,8 @@ static func plain(body := "body_m") -> Dictionary:
 		look.shape[s] = 0
 	for m in MARKS:
 		look.marks[m] = 0
+	for f in PersonFigure.SLIDERS:
+		look.figure[f] = 0
 	match body:
 		"body_m": look.marks.stubble = 55
 		"body_f": look.merge({"skin": 22, "hair": "tail", "hair_colour": [92, 58, 38], "eyes": [82, 106, 92]}, true)
@@ -55,6 +57,8 @@ static func chance(rng: RandomNumberGenerator, body := "") -> Dictionary:
 		left -= share
 	for s in SHAPES:
 		look.shape[s] = clampi(roundi(rng.randfn(0.0, 24.0)), -60, 60)
+	for f in PersonFigure.SLIDERS:
+		look.figure[f] = clampi(roundi(rng.randfn(0.0, 30.0)), -80, 80)
 	look.shape.old = rng.randi_range(-30, 50)
 	look.skin = rng.randi_range(0, 100)
 	look.warmth = clampi(roundi(rng.randfn(0.0, 30.0)), -80, 80)
@@ -113,6 +117,8 @@ static func wear(rig: Node3D, look: Dictionary) -> void:
 	_style(rig, bones, did, body, look)
 	_shape(did, look)
 	_colour(did, body, look)
+	if bones is Skeleton3D:
+		PersonFigure.wear(bones, look.get("figure", {}))
 
 
 static func _skeleton(rig: Node3D) -> Node3D:

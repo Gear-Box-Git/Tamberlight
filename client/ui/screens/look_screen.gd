@@ -233,6 +233,9 @@ func _page_body() -> void:
 		_left.add_child(button)
 		buttons[b] = button
 	rows["body"] = Picks.new(buttons)
+	_heading(_right, "Figure")
+	for s: Array in [["build", "Slim to heavy"], ["chest", "Chest and shoulders"], ["belly", "Belly"], ["arms", "Arms"], ["legs", "Legs"]]:
+		_slider(_right, "figure." + s[0], s[1], -100, 100)
 	_right.add_child(UiKit.wrapped("Any face, hair and clothes go with any build.", "Quiet"))
 	_right.add_child(UiKit.wrapped("How you look changes nothing about how you move, fight or are paid.", "Quiet"))
 	_right.add_child(UiKit.wrapped("You can come back here from the menu whenever you are on foot.", "Quiet"))

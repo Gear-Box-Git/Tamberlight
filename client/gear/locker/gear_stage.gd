@@ -79,6 +79,7 @@ func show_person(body: String, worn: Array, paint: Array[Color] = [], number := 
 		_looks = own_look.duplicate(true)
 		if own_look.get("body") == body:
 			PersonLook.wear(_under, own_look)
+			PersonFigure.wear(_skeleton(), own_look.get("figure", {}))
 		_yaw = deg_to_rad(155)
 		camera.fov = 26
 		camera.position = Vector3(0, 0.95, 4.7)

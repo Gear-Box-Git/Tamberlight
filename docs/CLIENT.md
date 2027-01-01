@@ -87,6 +87,8 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 
 Scars from injuries are kept apart from the look. A head wound of 45 or more leaves one, which is saved with the kit (`Kit.scars`), told in `FightEvent::Wearing` and laid over the chosen look by `Entities.face_of`. A clinic's "Scar treatment" removes only these. Somebody without a look of their own shows none.
 
+`Look.figure` says how heavily somebody is built. `PersonFigure` widens what hangs on each bone, by changing the skins' bind poses and the plates' transforms, so everything on a skeleton changes together and no model or movement is needed for it. What is added to the skeleton later is fitted by itself; call `PersonFigure.fit` for something that is measured in the same frame.
+
 `art/character/looks.py` makes what it mixes, in `client/assets/character/looks`. A new head, slider, hairstyle or beard goes there, at the end of its enum in `look.rs`, in the lists of `person_look.gd`, and with words in `look_screen.gd`. To see them side by side: `godot --path client -s res://character/demo/looks.gd -- sheet=hair out=/tmp/hair.jpg`.
 
 ## Everyday clothes

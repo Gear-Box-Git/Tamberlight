@@ -13,6 +13,7 @@ func _initialize() -> void:
 	for body in PersonLook.BODIES:
 		_files(body)
 		_shapes(body)
+		await _figure(body)
 		_same_again(body)
 		_changes(body)
 		_on_a_copy(body)
@@ -252,6 +253,50 @@ func _chance() -> void:
 	for i in 100:
 		var look := PersonLook.chance(rng)
 		var heads: Array = look.heads.values().filter(func(v: int) -> bool: return v > 0)
-		check(look.keys() == keys and look.heads.size() == 8 and look.shape.size() == PersonLook.SHAPES.size() and look.marks.size() == PersonLook.MARKS.size(),
+		check(look.keys() == keys and look.heads.size() == 8 and look.shape.size() == PersonLook.SHAPES.size() and look.marks.size() == PersonLook.MARKS.size() and look.figure.size() == PersonFigure.SLIDERS.size(),
 			"a random look has every field")
 		check(heads.size() <= PersonLook.MOST_HEADS and heads.reduce(func(a: int, b: int) -> int: return a + b, 0) <= 100, "a random look is one the server takes")
+
+
+## The sliders for a figure widen skin, suit, clothes and armour by the same amount, on what is there and on what comes later.
+func _figure(body: String) -> void:
+	var rig := PersonRig.new()
+	root.add_child(rig)
+	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
+	var look := PersonLook.plain(body)
+	PersonLook.wear(rig, look)
+	var bones := rig.get_skeleton()
+	check(not bones.has_meta(&"figure"), body + ": nobody pays for a figure they have not changed")
+	var plates := ArmourModel.wear(bones, ArmourModel.BONES, "harrow", "heavy", "legs", [], 0.2, 0.05, body)
+	var thigh: Node3D = plates.filter(func(h: Node3D) -> bool: return h.name == "legs_thigh_r")[0].get_child(0)
+	var plain := thigh.transform
+	look.figure.merge({"build": 100, "legs": 100, "belly": -100}, true)
+	PersonLook.wear(rig, look)
+	var wide := PersonFigure.widened(bones, "thigh_r")
+	var hip := bones.get_bone_global_rest(bones.find_bone("thigh_r")).origin
+	var along := (bones.get_bone_global_rest(bones.find_bone("calf_r")).origin - hip).normalized()
+	var across := along.cross(Vector3.BACK).normalized()
+	check((wide * along).is_equal_approx(along) and (wide * across).is_equal_approx(across * 1.29), body + ": a thigh is wider and no longer")
+	check(thigh.transform.is_equal_approx(Transform3D(wide, Vector3.ZERO) * plain), body + ": plates go along")
+	PersonClothes.wear(rig, body, {"on": true, "worn": {}})
+	var later := ArmourModel.wear(bones, ArmourModel.BONES, "dray", "light", "legs", [], 0.2, 0.05, body)
+	check(later.any(func(h: Node3D) -> bool: return h.get_child(0).has_meta(&"unfitted")), body + ": plates put on later are fitted at once")
+	await process_frame
+	var bare := 0
+	for m: MeshInstance3D in bones.find_children("*", "MeshInstance3D", true, false):
+		if m.skin == null:
+			continue
+		var from: Skin = m.skin.get_meta(&"plain", null)
+		if from == null:
+			bare += 1
+			continue
+		for i in from.get_bind_count():
+			if from.get_bind_name(i) == &"thigh_r":
+				bare += int(not m.skin.get_bind_pose(i).is_equal_approx(Transform3D(wide, Vector3.ZERO) * from.get_bind_pose(i)))
+			elif from.get_bind_name(i) in [&"head", &"hand_r", &"foot_l"]:
+				bare += int(m.skin.get_bind_pose(i) != from.get_bind_pose(i))
+	check(bare == 0, "%s: %d skins do not have the figure" % [body, bare])
+	look.figure = PersonLook.plain(body).figure
+	PersonLook.wear(rig, look)
+	check(thigh.transform.is_equal_approx(plain) and PersonFigure.widened(bones, "thigh_r") == Basis.IDENTITY, body + ": and back")
+	rig.free()
