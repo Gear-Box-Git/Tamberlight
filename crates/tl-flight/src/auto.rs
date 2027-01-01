@@ -54,6 +54,7 @@ const STATION: f64 = 10_000.0;
 /// the way there and through the doorway, m/s.
 const DOOR_RANGE: f64 = 3_000.0;
 const DOOR_FEET: f64 = 0.8;
+const DOOR_FEET_TALL: f64 = 0.0;
 const DOOR_OFF: f64 = 0.8;
 const DOOR_SPEEDS: (f64, f64) = (40.0, 6.0);
 
@@ -641,10 +642,16 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     out.rotate.y = yaw_to(state, spec, b.up, face);
 }
 
+/// How high a ship's feet are held on the way in. The Drudge just goes under the beam over the door with
+/// her feet level with the floor, and slides in on them.
+fn door_feet(spec: &ShipSpec) -> f64 {
+    if spec.standing_height() > 7.0 { DOOR_FEET_TALL } else { DOOR_FEET }
+}
+
 /// Where a ship stops in front of the hangar its pad is in, before it goes in through the door.
 pub fn door_gate(pad: &LandingTarget, spec: &ShipSpec) -> DVec3 {
     let far = pad.door + spec.size.x.max(spec.size.z) * 0.5 + 20.0;
-    pad.pos + pad.heading * far + pad.up * (spec.standing_height() + DOOR_FEET)
+    pad.pos + pad.heading * far + pad.up * (spec.standing_height() + door_feet(spec))
 }
 
 /// Into a hangar, tail first, so that the nose looks out when it is down. It stops in front of the door,
@@ -663,7 +670,7 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     let gate = (door_gate(pad, spec) - pad.pos).dot(ahead);
 
     let square = state.pose.forward().dot(ahead) > 0.998 && state.pose.up().dot(up) > 0.998;
-    let lined_up = square && side.length() < DOOR_OFF && (height - DOOR_FEET).abs() < 0.5 && state.visible.gear >= 1.0;
+    let lined_up = square && side.length() < DOOR_OFF && (height - door_feet(spec)).abs() < 0.5 && state.visible.gear >= 1.0;
     // Once its tail is in the doorway there is no turning back for a small push off the line.
     let inside = far < pad.door + half && side.length() < 3.0;
     let over_pad = far.abs() < 0.6 && side.length() < 0.6 && vel.reject_from_normalized(up).length() < 0.4;
@@ -691,7 +698,7 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     } else if beside && !inside && !lined_up {
         0.0 // there may be another hangar below
     } else {
-        ((DOOR_FEET - height) * 0.4).clamp(-HOVER_CLIMB, HOVER_CLIMB)
+        ((door_feet(spec) - height) * 0.4).clamp(-HOVER_CLIMB, HOVER_CLIMB)
     };
     let asked = want.reject_from_normalized(up) + up * climb;
     let berth = pad.pos + up * spec.standing_height() - state.pose.pos;
