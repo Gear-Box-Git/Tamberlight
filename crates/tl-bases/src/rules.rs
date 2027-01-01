@@ -34,6 +34,7 @@ pub struct BaseRules {
     pub calm_wear: i64,
     pub mend: i64,
     pub mend_plate: i64,
+    pub pad_tank: i64,
     pub grounds: Vec<MoonGround>,
     pub belt: GroundRules,
     pub raids: RaidRules,
@@ -86,6 +87,9 @@ pub struct ModuleSpec {
     pub size: (i32, i32),
     pub height: f64,
     pub sealed: bool,
+    /// Of no use yet, so nobody can build it. Those that stand already stay.
+    #[serde(default)]
+    pub later: bool,
     pub order: u8,
     pub most: usize,
     pub levels: Vec<Level>,
@@ -190,7 +194,7 @@ impl Rules {
         }
         let r = &base;
         let percents = [r.returns, r.broken, r.ruin, r.raids.most_taken, r.raids.damage];
-        if percents.iter().any(|p| !(0..=100).contains(p)) || r.ruin >= r.broken || r.plot_cells <= 0 || r.rent <= 0 || r.raids.strength.0 > r.raids.strength.1 {
+        if percents.iter().any(|p| !(0..=100).contains(p)) || r.ruin >= r.broken || r.plot_cells <= 0 || r.pad_tank <= 0 || r.rent <= 0 || r.raids.strength.0 > r.raids.strength.1 {
             return Err("rules.ron: a number is out of range".into());
         }
         let mut out = BTreeMap::new();
