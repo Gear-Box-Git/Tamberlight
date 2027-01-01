@@ -214,15 +214,20 @@ impl Fight {
         }
     }
 
+    pub(super) fn tell_lamps(&mut self, who: AccountId) {
+        self.beat.light();
+        let lit = self.beat.lit.clone();
+        self.beat.shown.insert(who, lit.clone());
+        self.me(who, FightEvent::Lamps { lit });
+    }
+
     /// Tells each inmate who is nearest to finding them, as it changes.
     fn tell_watched(&mut self, inmates: &[AccountId]) {
         self.beat.told.retain(|a, _| inmates.contains(a));
         self.beat.shown.retain(|a, _| inmates.contains(a));
         for who in inmates {
             if self.beat.shown.get(who) != Some(&self.beat.lit) {
-                let lit = self.beat.lit.clone();
-                self.beat.shown.insert(*who, lit.clone());
-                self.me(*who, FightEvent::Lamps { lit });
+                self.tell_lamps(*who);
             }
             let sure = |w: &Warder| if w.does == Doing::After(*who) { 101.0 } else { w.sure.get(who).map_or(0.0, |s| (s * 10.0).ceil() * 10.0) };
             let most = self.beat.warders.iter().map(|(a, w)| (sure(w), *a)).max_by(|a, b| a.0.total_cmp(&b.0));

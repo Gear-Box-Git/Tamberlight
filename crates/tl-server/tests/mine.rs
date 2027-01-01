@@ -305,3 +305,20 @@ fn air_moves_at_the_right_hatch() {
         assert_eq!(felt, loose == format!("vent_{n}"), "{hatch}, and {loose} is loose");
     }
 }
+
+/// The game tells a tester which vent is loose once a sentence. It knows a new one by its lamps, so those
+/// come first, even when nothing else has changed since the last.
+#[test]
+fn a_new_sentence_tells_of_its_lamps_before_its_vent() {
+    let (mut g, _) = locked_up(1_000_000, "below");
+    for _ in 0..3 {
+        rest(&mut g, 3);
+        heard(&mut g);
+        jail(&mut g, "below");
+        rest(&mut g, 1);
+        let told = heard(&mut g);
+        let lamps = told.iter().position(|e| matches!(e, FightEvent::Lamps { lit } if !lit.is_empty()));
+        let vent = told.iter().position(|e| matches!(e, FightEvent::Draught { .. }));
+        assert!(lamps.is_some() && lamps < vent, "{told:?}");
+    }
+}

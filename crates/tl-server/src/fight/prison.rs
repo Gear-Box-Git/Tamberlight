@@ -255,6 +255,8 @@ impl Fight {
         if let Some(s) = built.place.spawn(at) {
             self.moves.push((who, built.out(s.at, s.rot())));
         }
+        // The lamps first: they say that this is another sentence, and so that the vent is worth telling again.
+        self.tell_lamps(who);
         if let Some(point) = self.loose(who) {
             self.me(who, FightEvent::Draught { point });
         }

@@ -67,6 +67,7 @@ func hear(e: Dictionary) -> void:
 			after = false
 		"Lamps":
 			_lit = e["lit"]
+			_told = ""  # another sentence, even when the same vent is loose again
 		"Fast":
 			_fight.ui.state.notice.emit("It will not move. There is no air behind it. Another one may be loose", "attention")
 		"Draught":
