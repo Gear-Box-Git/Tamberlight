@@ -351,6 +351,13 @@ impl TamberWorld {
         [p.x, p.y, p.z].into_iter().collect()
     }
 
+    /// The way from Oru's middle to that of its dust storm, in its own axes. For taking pictures of it.
+    #[func]
+    fn storm(&self, seconds: f64) -> Vector3 {
+        let tick = Tick((seconds.max(0.0) * TICK_HZ as f64) as u64);
+        self.world.storm_tracks(body::ORU, tick).first().map_or(Vector3::UP, |s| vec(s.0))
+    }
+
     /// Ground height above datum under a point in the body's own frame.
     #[func]
     fn ground_height(&self, body: i64, x: f64, y: f64, z: f64) -> f64 {

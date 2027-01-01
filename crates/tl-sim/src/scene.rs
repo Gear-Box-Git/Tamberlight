@@ -82,6 +82,8 @@ pub fn scene() -> &'static [Built] {
         let (s, c) = std::f64::consts::FRAC_PI_6.sin_cos();
         let round = glam::DMat3::from_cols(DVec3::Y, DVec3::new(-c, 0.0, s), DVec3::new(s, 0.0, c));
         all.push(at(file!("corrin_hall"), body::CORRIN_RIM, DVec3::new(c * 224.0, -2.5, -s * 224.0), DQuat::from_mat3(&round)));
+        // The wheel itself: its rim, its spokes and the collar they turn on.
+        all.push(at(file!("corrin_rim"), body::CORRIN_RIM, DVec3::ZERO, DQuat::IDENTITY));
         // On the floor of the gorge beside the street.
         all.push(at(file!("gorge_camp"), body::VANTRY, DVec3::new(84.0, -0.5, 124.0), DQuat::IDENTITY));
         // In the rock of the mine that was cut for it, which has the same axes.
