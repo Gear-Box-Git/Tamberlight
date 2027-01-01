@@ -64,6 +64,9 @@ class Mesh(mesh.Mesh):
             profile = plain(np.asarray(profile, float), min(0.0025, 0.025 * r))
         return super().lathe(mat, profile, at, rot, sides(r, seg) if seg > 4 else seg, *a, **k)
 
+    def rod(self, mat, a, b, r, seg=8, caps=None, color=1.0):
+        return super().rod(mat, a, b, r, sides(r, seg) if seg > 4 else seg, caps, color)     # as many sides for its lids as for itself
+
     def sphere(self, mat, r, at=(0, 0, 0), seg=16, rings=8, *a, **k):
         seg = min(seg, 8 if r < 0.03 else 10 if r < 0.08 else 99)
         return super().sphere(mat, r, at, seg, min(rings, max(3, seg // 2)), *a, **k)

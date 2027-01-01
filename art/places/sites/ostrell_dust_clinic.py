@@ -74,7 +74,7 @@ def build():
             bx(m, "mid", (0.8, 7.8 - 1.1 * i, 3.4), c + [0, (7.8 - 1.1 * i) / 2 - 3.0, 0], r, bevel=0.05, solid=True)
     q = ry(180) @ rx(-10.5)  # on the front of the dust lock, where you land
     bx(m, "teal", (4.9, 0.68, 0.3), np.array([0, 3.36, -8.9]) + q @ np.array([0, 0.14, -0.148]), q, bevel=0.03)
-    m.text("paint_white", "LEEWARD CLINIC", 0.4, (0, 3.36, -8.9), q, depth=0.02, track=0.12)
+    m.text("paint_white", "LEEWARD CLINIC", 0.4, np.array([0, 3.36, -8.9]) + q @ np.array([0, 0, -0.012]), q, depth=0.032, track=0.12)
     # dust lock: blowers strip the sand off before the ward
     room(p, -2, 2, -8.0, 0.0, run=True, special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead_door"})
     outer_door(p, m, "door_dust", "n", 0, -8.0)

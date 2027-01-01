@@ -158,6 +158,10 @@ def limb(m, pts, r0, r1, seg=5, mat=BARK, color=1.0, power=1.0):
         U.append(np.column_stack([np.full_like(th, run[i]), th * r0]))
     o = seg + 1
     k = (np.arange(len(p) - 1)[:, None] * o + np.arange(seg)).ravel()
+    for i, way in ((0, -1), (-1, 1)) if not FAR else ():       # sawn ends, where they are thick enough to look into
+        if r[i] >= 0.006:
+            fan = np.array([(0, j, j + 1) for j in range(1, seg - 1)])
+            m.add(mat, P[i][:-1], np.tile(t[i] * way, (seg, 1)), U[i][:-1], fan, color)
     return m.add(mat, np.vstack(P), np.vstack(N), np.vstack(U), np.vstack([np.column_stack([k, k + 1, k + o + 1]), np.column_stack([k, k + o + 1, k + o])]), color)
 
 
@@ -243,9 +247,9 @@ def soil(m, w, d, y, seed=0, at=(0, 0, 0), nx=24, nz=5, amp=0.02, clods=24, colo
 
 def drip(m, x0, x1, y, z, foot, step=0.4):
     """Watering line: a valve on a riser at x0 that comes out of the ground, an elbow, and a hose along the bed with drippers, pegged at x1."""
-    m.lathe("steel_dark", [(0.05, foot), (0.05, foot + 0.02), (0.02, foot + 0.03)], (x0, 0, z), seg=12, crease=50)
+    m.lathe("steel_dark", [(0, foot), (0.05, foot), (0.05, foot + 0.02), (0.02, foot + 0.03)], (x0, 0, z), seg=12, crease=50)
     path = smooth_path([(x0, foot, z), (x0, y + 0.02, z), (x0 + 0.04, y + 0.07, z), (x0 + 0.12, y + 0.05, z), (x0 + 0.22, y + 0.008, z)], 3)
-    m.tube("rubber", path, 0.011, 6, caps=False)
+    m.tube("rubber", path, 0.011, 6)
     m.rod("steel_dark", (x0, foot + 0.22, z), (x0, foot + 0.30, z), 0.019, seg=8, caps=True)
     m.box("plastic", (0.018, 0.014, 0.075), (x0 - 0.024, foot + 0.26, z), bevel=0.004, color="#A83428")
     m.rod("rubber", (x0 + 0.22, y + 0.008, z), (x1, y + 0.008, z), 0.009, seg=6, caps=True)
@@ -253,7 +257,7 @@ def drip(m, x0, x1, y, z, foot, step=0.4):
     for i in range(n):
         x = x0 + 0.42 + step * i
         if x < x1 - 0.05:
-            m.lathe("steel_dark", [(0.012, -0.014), (0.012, 0.012), (0, 0.016)], (x, y + 0.008, z), seg=5)
+            m.lathe("steel_dark", [(0, -0.014), (0.012, -0.014), (0.012, 0.012), (0, 0.016)], (x, y + 0.008, z), seg=5)
     return m
 
 
@@ -1191,7 +1195,7 @@ def table_lantern(m, h=0.24):
     for a in range(4):
         d = ry(90 * a) @ np.array([0.05, 0, 0])
         m.rod("steel", d + [0, 0.018, 0], d + [0, h - 0.05, 0], 0.0035, seg=6, color=c)
-    m.lathe("steel", [(0.062, h - 0.075), (0.06, h - 0.065), (0.03, h - 0.03), (0.012, h - 0.02), (0.012, h - 0.008), (0, h - 0.005)], seg=20, color=c, crease=40)
+    m.lathe("steel", [(0, h - 0.07), (0.062, h - 0.075), (0.06, h - 0.065), (0.03, h - 0.03), (0.012, h - 0.02), (0.012, h - 0.008), (0, h - 0.005)], seg=20, color=c, crease=40)
     a = np.linspace(0, 2 * math.pi, 15)
     m.tube("steel", np.column_stack([0.03 * np.cos(a), h + 0.022 + 0.03 * np.sin(a), 0 * a]), 0.0028, 6, color=c)
 

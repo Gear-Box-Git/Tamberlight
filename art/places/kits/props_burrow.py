@@ -99,15 +99,17 @@ def _spare(cls):
         return
     cls._spared = True
     lathe, tube, box, sphere, prism, text = cls.lathe, cls.tube, cls.box, cls.sphere, cls.prism, cls.text
+    rod = cls.rod
 
     def lathe_(self, mat, profile, at=(0, 0, 0), rot=I3, seg=24, color=1.0, arc=360.0, crease=35.0):
         n = _sides(max(abs(q[0]) for q in profile), seg) if arc == 360.0 else seg
-        if THRIFT["under"] and len(profile) > 2 and tuple(profile[0]) == (0, 0) and profile[1][1] <= 0.003:
+        if THRIFT["under"] and np.asarray(rot)[1][1] > 0.99 and max(q[0] for q in profile) > 0.06 and len(profile) > 2 and tuple(profile[0]) == (0, 0) and profile[1][1] <= 0.003:
             profile = profile[1:]
         return lathe(self, mat, profile, at, rot, n, color, arc, crease)
 
     def tube_(self, mat, path, r, seg=8, color=1.0, caps=True):
         n = _sides(r, seg, 4)
+        n += n % 2      # an even number, so that the lids lie corner on corner
         if not THRIFT["tol"]:
             return tube(self, mat, path, r, n, color, caps)
         tube(self, mat, path, r, n, color, False)
@@ -115,6 +117,9 @@ def _spare(cls):
         for e, d in ((p[0], p[0] - p[1]), (p[-1], p[-1] - p[-2])) if caps else ():  # one disc at each end
             lathe(self, mat, [(r, 0), (0, 0)], e, align_y(d), n, color)
         return self
+
+    def rod_(self, mat, a, b, r, seg=8, caps=None, color=1.0):
+        return rod(self, mat, a, b, r, _sides(r, seg), caps, color)      # as many sides for its lids as for itself
 
     def box_(self, mat, size, at=(0, 0, 0), rot=I3, bevel=0.01, color=1.0, solid=False, skip=""):
         return box(self, mat, size, at, rot, 0 if bevel <= THRIFT["bevel"] else bevel, color, solid, skip)
@@ -132,7 +137,7 @@ def _spare(cls):
             return text(self, mat, s, size, at, rot, depth, font, align, color, track)
         finally:
             del self.prism
-    cls.lathe, cls.tube, cls.box, cls.sphere, cls.text = lathe_, tube_, box_, sphere_, text_
+    cls.lathe, cls.tube, cls.box, cls.sphere, cls.text, cls.rod = lathe_, tube_, box_, sphere_, text_, rod_
 
 
 _spare(Mesh)
@@ -185,8 +190,8 @@ def mushroom(m, r=0.05, h=0.08, cap="#C9A27A", lean=0.0, seg=11):
 
 # ---------------------------------------------------------------- cooking
 def _lid(m, mat, r, y, color):
-    m.lathe(mat, [(r + 0.004, y), (r + 0.006, y + 0.005), (r * 0.9, y + 0.012), (r * 0.5, y + 0.026), (0, y + 0.032)], seg=30, color=color, crease=60)
-    m.lathe("plastic", [(0.007, y + 0.03), (0.007, y + 0.042), (0.018, y + 0.048), (0.02, y + 0.056), (0.012, y + 0.063), (0, y + 0.064)], seg=16, color=INK, crease=60)
+    m.lathe(mat, [(0, y), (r + 0.004, y), (r + 0.006, y + 0.005), (r * 0.9, y + 0.012), (r * 0.5, y + 0.026), (0, y + 0.032)], seg=30, color=color, crease=60)
+    m.lathe("plastic", [(0, y + 0.03), (0.007, y + 0.03), (0.007, y + 0.042), (0.018, y + 0.048), (0.02, y + 0.056), (0.012, y + 0.063), (0, y + 0.064)], seg=16, color=INK, crease=60)
 
 
 @put
@@ -961,7 +966,7 @@ def pipe_line(m, pts, r, mat="sign_green", bend=None, every=3.0, ends=True, seg=
         joints += [(a, u / lu), (c, v / lv)]
         path += [a * (1 - s) ** 2 + 2 * p[i] * s * (1 - s) + c * s ** 2 for s in np.linspace(0, 1, 9)]
     path.append(p[-1])
-    m.tube(mat, path, r, seg, caps=False)
+    m.tube(mat, path, r, seg)
     for a, b in zip(p[:-1], p[1:]):
         d = b - a
         L = np.linalg.norm(d)

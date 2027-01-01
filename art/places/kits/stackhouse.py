@@ -579,7 +579,7 @@ def sk_lock_panel(m):
     m.box("steel_dark", (0.46, 0.7, 0.03), (0, 1.35, 0.015), bevel=0.004)
     m.box("plastic", (0.42, 0.66, 0.09), (0, 1.35, 0.07), bevel=0.012, color="#C9C5BA")
     q = rx(90)
-    m.lathe("steel_clean", [(0.085, 0), (0.085, 0.02), (0.078, 0.026), (0.074, 0.018)], (0, 1.53, 0.115), q, seg=36, crease=50)
+    m.lathe("steel_clean", [(0, 0), (0.085, 0), (0.085, 0.02), (0.078, 0.026), (0.074, 0.018)], (0, 1.53, 0.115), q, seg=36, crease=50)
     m.cyl("paper", 0.076, 0.001, (0, 1.53, 0.128), q, seg=32, color="#ECE6D8")
     for k in range(9):
         a = math.radians(225 - 33.75 * k)
@@ -592,7 +592,7 @@ def sk_lock_panel(m):
         m.sphere(lamp, 0.018, (x, 1.36, 0.122), seg=16, rings=8, color=0.5 if lamp == "lamp_green" else 0.06)
         m.text("plastic", word, 0.02, (x, 1.31, 0.115), depth=0.0006, color=Q.INK)
     for x, c, word in ((-0.12, "#33604F", "FILL"), (0.12, "#8E221A", "EMPTY")):
-        m.lathe("steel_clean", [(0.034, 0), (0.034, 0.01), (0.028, 0.012)], (x, 1.22, 0.115), q, seg=24)
+        m.lathe("steel_clean", [(0, 0), (0.034, 0), (0.034, 0.01), (0.028, 0.012)], (x, 1.22, 0.115), q, seg=24)
         m.lathe("plastic", [(0.027, 0.008), (0.027, 0.022), (0.022, 0.026), (0, 0.027)], (x, 1.22, 0.115), q, seg=24, color=c)
         m.text("plastic", word, 0.02, (x, 1.155, 0.115), depth=0.0006, color=Q.INK)
     for x in (-0.18, 0.18):
@@ -737,7 +737,7 @@ def sk_pad_lamp(m):
     for k in range(6):
         a = 1.047 * k
         m.cyl("steel", 0.01, 0.008, (0.165 * math.cos(a), 0.014, 0.165 * math.sin(a)), seg=6)
-    m.lathe("lamp_amber", [(0.098, 0.115), (0.1, 0.13), (0.094, 0.14), (0.096, 0.15), (0.086, 0.165), (0.06, 0.185), (0, 0.195)], seg=28, color=0.55, crease=70)
+    m.lathe("lamp_amber", [(0, 0.115), (0.098, 0.115), (0.1, 0.13), (0.094, 0.14), (0.096, 0.15), (0.086, 0.165), (0.06, 0.185), (0, 0.195)], seg=28, color=0.55, crease=70)
     for k in range(2):
         m.tube("steel_dark", [ry(90 * k) @ np.array([0.125 * math.cos(t), 0.115 + 0.105 * math.sin(t), 0]) for t in np.linspace(0, math.pi, 13)], 0.005, 6)
 

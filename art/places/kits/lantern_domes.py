@@ -91,7 +91,7 @@ def dome(m, r, rise, y=0.0, ribs=12, rings=4, at=(0, 0, 0), top=True, broken=0, 
     m.lathe("glass", [(a - 0.03 if a > 0.03 else 0, b) for a, b in prof[::-1]], at, seg=seg, crease=60)
     for i in range(ribs):
         d = ry(360 * i / ribs)
-        m.tube("steel", [at + d @ np.array([0, b, a]) for a, b in prof[:-1]] + [at + np.array([0, rise, 0])], rib, seg=10, color=BRONZE, caps=False)
+        m.tube("steel", [at + d @ np.array([0, b, a]) for a, b in prof[:-1]] + [at + np.array([0, rise, 0])], rib, seg=10, color=BRONZE)
     for k in range(1, rings + 1):
         a, b = f(k / (rings + 1))
         s = rib * 0.75

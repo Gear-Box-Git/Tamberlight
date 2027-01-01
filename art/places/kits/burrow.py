@@ -2163,7 +2163,7 @@ def bw_theatre(m):
 def screen_post(m, show):
     """Standing screen in the family's own dress: a turned timber post on a cast foot, and a boxed screen with a shelf."""
     m.lathe("steel_dark", [(0, 0), (0.22, 0), (0.225, 0.012), (0.19, 0.03), (0.08, 0.05), (0.06, 0.09), (0, 0.09)], (0, 0, -0.05), seg=36, crease=45)
-    m.lathe("timber_dark", [(0.05, 0.08), (0.05, 0.12), (0.036, 0.15), (0.04, 0.5), (0.046, 0.9), (0.052, 0.93), (0.04, 0.96), (0.04, 1.16)], (0, 0, -0.05), seg=24, crease=60)
+    m.lathe("timber_dark", [(0, 0.08), (0.05, 0.08), (0.05, 0.12), (0.036, 0.15), (0.04, 0.5), (0.046, 0.9), (0.052, 0.93), (0.04, 0.96), (0.04, 1.16)], (0, 0, -0.05), seg=24, crease=60)
     r = rx(-20)
     c = np.array([0, 1.26, 0.0])
     at = lambda x, y, z: c + r @ np.array([x, y, z])
