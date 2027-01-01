@@ -223,6 +223,7 @@ fn the_post_for_the_picket_is_delivered_and_paid() {
     let pay = def.pay;
     let mut game = Game::open(MemoryStorage::new(), content, ships, 1_000).unwrap();
     game.start = Start::Flat;
+    game.data = Some(data);
     game.market = Some(tl_market::MarketSpec::standard());
     Preview::OPEN.into_iter().for_each(|p| game.turn_on(p).unwrap());
     game.join(ANN, "Ann").unwrap();
