@@ -148,7 +148,8 @@ fn deepest(built: &Built, doors: &Doors, outline: &Outline, pos: DVec3, rot: DQu
     let turns = wheel(built);
     let reach = outline.balls.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max);
     let mut worst: Option<Touch> = None;
-    for (i, block) in built.place.colliders.iter().enumerate() {
+    for i in built.near_or_moving(pos, reach) {
+        let block = &built.place.colliders[i];
         // The end of a docking arm is thin boxes too, but ships rest against that.
         let collar = slack.and_then(|s| s.of(block.at));
         if collar.is_none() && block.half.max_element() < FITTING && 8.0 * block.half.element_product() < SMALL {
@@ -194,7 +195,8 @@ pub fn room_round(world: &World, doors: &AllDoors, ship: &Pose, spec: &ShipSpec,
         if pos.length() > built.reach + reach + least {
             continue;
         }
-        for (i, block) in built.place.colliders.iter().enumerate() {
+        for i in built.near(pos, reach + least + 20.0) {
+            let block = &built.place.colliders[i];
             let (at, size) = built.round[i];
             if at.distance(pos) > size + reach + least + 20.0 {
                 continue;
