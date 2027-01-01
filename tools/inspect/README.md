@@ -57,6 +57,16 @@ In a place, `warm=90` is how many frames its people get to find their stride bef
 
 Without a graphics card a picture takes several seconds. Try `only=` first, and `size=960x540`.
 
+### Movement: `film.gd` and `people_at.gd`
+A single picture hides stiffness, sliding and jumps. `film.gd` shows one person at a row of moments, left to right, in a few seconds:
+
+```sh
+xvfb-run -a $G --path client --rendering-method gl_compatibility --fixed-fps 60 --audio-driver Dummy -s "$PWD/tools/inspect/film.gd" -- out=/tmp/film acts=walk,run,stand doing=1
+```
+
+`doing=` is what they do while they stand (`Manners.Doing`), `turn=` the side you look from, `seed=` which person. `people_at.gd` shows everybody
+who stands about a place, where they stand and with whom: `place=burrow groups=4`, `busy=Lean`, or `rounds=1` for those who walk. Options are at the top of each file.
+
 ## 2. Measurements: `measure.py`
 ```sh
 python3 tools/inspect/measure.py client/assets/ships/tern/tern_in.glb --json /tmp/tern.json

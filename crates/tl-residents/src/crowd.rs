@@ -2,7 +2,7 @@
 //! built world (`data/characters/setting/spots.ron`), clear of walls and of the named characters. Whoever is
 //! at that address by the clock and awake can stand on one. Nothing here is saved.
 
-use crate::{mix, residents::Resident, stage::{Act, Near, Spot}, Population, Setting, Stages};
+use crate::{mix, residents::Resident, stage::{Act, Busy, Near, Spot}, Population, Setting, Stages};
 use glam::DVec3;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,6 +13,19 @@ pub struct Stand {
     /// "place/spot", as in `places.ron`.
     pub address: String,
     pub spot: Spot,
+    pub busy: Busy,
+}
+
+/// A line of `spots.ron`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Line {
+    near: Near,
+    at: (f64, f64, f64),
+    #[serde(default)]
+    yaw: f64,
+    #[serde(default)]
+    busy: Busy,
 }
 
 /// One person seen stands for this many who are there.
@@ -21,11 +34,11 @@ const EACH: usize = 6;
 /// `spots.ron`, in the order that both server and client number them.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(transparent)]
-pub(crate) struct Listed(BTreeMap<String, Vec<Spot>>);
+pub(crate) struct Listed(BTreeMap<String, Vec<Line>>);
 
 impl Listed {
     pub fn into_stands(self) -> Vec<Stand> {
-        self.0.into_iter().flat_map(|(address, all)| all.into_iter().map(move |spot| Stand { address: address.clone(), spot })).collect()
+        self.0.into_iter().flat_map(|(address, all)| all.into_iter().map(move |l| Stand { address: address.clone(), spot: Spot { near: l.near, at: l.at, yaw: l.yaw }, busy: l.busy })).collect()
     }
 }
 

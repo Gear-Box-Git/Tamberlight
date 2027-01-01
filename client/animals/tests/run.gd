@@ -31,6 +31,7 @@ func _initialize() -> void:
 		_gaits(a)
 		_changes(a)
 		_cues(a)
+		_alive(a)
 		a.free()
 	for f in faults.slice(0, 60):
 		printerr("FAULT ", f)
@@ -207,3 +208,34 @@ func _apart(x: PackedVector3Array, y: PackedVector3Array) -> float:
 	for i in x.size():
 		most = maxf(most, x[i].distance_to(y[i]))
 	return most
+
+
+## Two that stand side by side each do it in their own way, and the head comes round smoothly where there is a neck for it.
+func _alive(a: Animal) -> void:
+	var b := Animal.build(a.kind)
+	root.add_child(b)
+	b.set_process(false)
+	for x: Animal in [a, b]:
+		x.show_state(_still("Stand"))
+		_run(x, 3.0)
+	var apart := 0.0
+	for i in 60:
+		_run(a, 0.1)
+		_run(b, 0.1)
+		apart = maxf(apart, _apart(_bones(a), _bones(b)))
+	_check("%s: two of them move as one" % a.kind, apart > 0.004 * a.size)
+	if not a._neck.is_empty():
+		var far := 0.0
+		var jump := 0.0
+		var was := a._look
+		var speed := 0.0
+		for i in 1800:
+			a.advance(DT)
+			far = maxf(far, absf(a._look))
+			if i > 1:
+				jump = maxf(jump, absf(a._look - was - speed))
+			speed = a._look - was
+			was = a._look
+		_check("%s: the head only comes round %.2f" % [a.kind, far], far > 0.25)
+		_check("%s: the head jerks by %.4f" % [a.kind, jump], jump < 0.01)
+	b.free()
