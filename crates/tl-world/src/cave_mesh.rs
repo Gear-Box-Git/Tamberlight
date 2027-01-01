@@ -127,10 +127,44 @@ pub(crate) fn extract(cave: &Cave, at: [i16; 3], level: u8) -> Option<Net> {
             }
         }
     }
+    net.drop_crumbs();
     (!net.triangles.is_empty()).then_some(net)
 }
 
+/// A closed bit of wall with fewer points than this is a crumb hanging in the air.
+const CRUMB: usize = 60;
+
 impl Net {
+    /// Takes out small lumps that touch nothing, left where bumps from two sides nearly meet.
+    fn drop_crumbs(&mut self) {
+        let mut up: Vec<u32> = (0..self.points.len() as u32).collect();
+        fn top(up: &mut [u32], mut k: u32) -> usize {
+            while up[k as usize] != k {
+                up[k as usize] = up[up[k as usize] as usize];
+                k = up[k as usize];
+            }
+            k as usize
+        }
+        for t in &self.triangles {
+            for k in [t[1], t[2]] {
+                let (a, b) = (top(&mut up, t[0]), top(&mut up, k));
+                up[a] = b as u32;
+            }
+        }
+        let mut count = vec![0; up.len()];
+        for k in 0..up.len() as u32 {
+            count[top(&mut up, k)] += 1;
+        }
+        let small = |up: &mut [u32], k: u32| count[top(up, k)] < CRUMB;
+        if !(0..up.len() as u32).any(|k| small(&mut up, k)) {
+            return;
+        }
+        // Small and open at the side is the corner of something in the next chunk.
+        let edges: HashSet<(u32, u32)> = self.triangles.iter().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]).collect();
+        let open: HashSet<usize> = edges.iter().filter(|(a, b)| !edges.contains(&(*b, *a))).map(|e| top(&mut up, e.0)).collect();
+        self.triangles.retain(|t| !small(&mut up, t[0]) || open.contains(&top(&mut up, t[0])));
+    }
+
     pub(crate) fn finish(self, cave: &Cave) -> Chunk {
         // Only points that are used.
         let mut place = vec![u32::MAX; self.points.len()];

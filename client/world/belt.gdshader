@@ -17,12 +17,14 @@ varying vec3 place;
 varying vec3 rock_normal;
 varying float ore_here;
 varying vec3 smooth_normal;
+varying mat3 to_view; // From the rock's own axes.
 
 void vertex() {
 	bool copy = INSTANCE_CUSTOM.z > 0.0;
 	place = VERTEX;
 	rock_normal = NORMAL;
 	ore_here = COLOR.a;
+	to_view = mat3(MODELVIEW_MATRIX);
 	if (copy) {
 		place *= INSTANCE_CUSTOM.z;
 		ore_here = INSTANCE_CUSTOM.w;
@@ -30,6 +32,7 @@ void vertex() {
 		mat3 spin = mat3(vec3(cos(a), 0.0, -sin(a)), vec3(0.0, 1.0, 0.0), vec3(sin(a), 0.0, cos(a)));
 		VERTEX = spin * VERTEX;
 		NORMAL = spin * NORMAL;
+		to_view = to_view * spin;
 		if (INSTANCE_CUSTOM.z < smallest * length(MODEL_MATRIX[3].xyz - CAMERA_POSITION_WORLD)) {
 			VERTEX = vec3(0.0);
 		}
@@ -38,9 +41,14 @@ void vertex() {
 	}
 }
 
-// Weighted by facing, so nothing stretches.
-vec4 around(vec3 p, vec3 w, float size) {
-	return texture(noise, p.zy / size) * w.x + texture(noise, p.xz / size) * w.y + texture(noise, p.xy / size) * w.z;
+// Noise from three sides, weighted by facing, so nothing stretches. Also which way it slopes, in the rock's own axes, so that bumps are lit from the right side.
+vec4 around_bumps(vec3 p, vec3 w, float size, out vec3 uphill) {
+	vec4 x = texture(noise, p.zy / size);
+	vec4 y = texture(noise, p.xz / size);
+	vec4 z = texture(noise, p.xy / size);
+	const float level = 0.502;
+	uphill = vec3(0.0, x.a - level, x.b - level) * w.x + vec3(y.b - level, 0.0, y.a - level) * w.y + vec3(z.b - level, z.a - level, 0.0) * w.z;
+	return x * w.x + y * w.y + z * w.z;
 }
 
 void fragment() {
@@ -49,9 +57,13 @@ void fragment() {
 	float far = length(VERTEX);
 	// Each layer fades out before it turns to shimmer or shows that it repeats.
 	vec4 level = vec4(0.5, 0.35, 0.502, 0.502);
-	vec4 wide = mix(around(place, w, 512.0), level, smoothstep(6000.0, 30000.0, far));
-	vec4 mid = mix(around(place, w, 48.0), level, smoothstep(700.0, 3500.0, far));
-	vec4 grit = mix(around(place, w, 5.0), level, smoothstep(60.0, 350.0, far));
+	vec3 fade = smoothstep(vec3(6000.0, 700.0, 60.0), vec3(30000.0, 3500.0, 350.0), vec3(far));
+	vec3 wide_up;
+	vec3 mid_up;
+	vec3 grit_up;
+	vec4 wide = mix(around_bumps(place, w, 512.0, wide_up), level, fade.x);
+	vec4 mid = mix(around_bumps(place, w, 48.0, mid_up), level, fade.y);
+	vec4 grit = mix(around_bumps(place, w, 5.0, grit_up), level, fade.z);
 
 	float blotch = clamp(COLOR.b + (wide.r - 0.5) * 0.6 + (mid.r - 0.5) * 0.4, 0.0, 1.0);
 	vec3 c = mix(rock_dark, rock_mid, smoothstep(0.2, 0.8, blotch));
@@ -70,10 +82,10 @@ void fragment() {
 
 	vec3 n = normalize(NORMAL);
 	smooth_normal = n;
-	vec3 side = normalize(cross(n, vec3(0.31, 0.2, 0.93)));
-	vec2 bump = (wide.ba - 0.502) * 0.35 + (mid.ba - 0.502) * 0.5 + (grit.ba - 0.502) * 0.5;
-	bump *= 1.0 - 0.5 * COLOR.r;
-	NORMAL = normalize(n - side * bump.x - cross(n, side) * bump.y);
+	vec3 uphill = wide_up * 0.35 * (1.0 - fade.x) + mid_up * 0.5 * (1.0 - fade.y) + grit_up * 0.5 * (1.0 - fade.z);
+	// A copy is a form of radius 1, made larger.
+	uphill = to_view * uphill / length(to_view[1]) * (1.0 - 0.5 * COLOR.r);
+	NORMAL = normalize(n - (uphill - n * dot(uphill, n)));
 }
 
 void light() {

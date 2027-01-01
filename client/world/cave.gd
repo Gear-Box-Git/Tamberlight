@@ -116,7 +116,7 @@ func _hang(holder_node: Node3D, about: Dictionary) -> void:
 	for i in points.size() - 1:
 		_rod(st, points[i], points[i + 1], 0.006)
 	for i in points.size():
-		_rod(st, points[i], points[i] - about.line_normals[i] * 0.1, 0.012)
+		_rod(st, points[i], points[i] - about.line_normals[i] * 0.18, 0.012)
 	var cord := ShaderMaterial.new()
 	cord.shader = line_shader
 	cord.set_shader_parameter("cord", LINE)

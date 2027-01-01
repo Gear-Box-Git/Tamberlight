@@ -17,15 +17,30 @@ varying vec3 eye;
 varying float day;
 varying float glow;
 varying float mirror;
+varying float sag;
 
 void vertex() {
 	place = VERTEX;
 	own_normal = NORMAL;
 	eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	// How far the beds dip here: only the slow part of the noise, or their edges turn to teeth.
+	vec3 w = abs(NORMAL);
+	w /= w.x + w.y + w.z;
+	sag = textureLod(noise, VERTEX.zy / 31.0, 5.0).r * w.x + textureLod(noise, VERTEX.xz / 31.0, 5.0).r * w.y + textureLod(noise, VERTEX.xy / 31.0, 5.0).r * w.z;
 }
 
 vec4 around(vec3 p, vec3 w, float size) {
 	return texture(noise, p.zy / size) * w.x + texture(noise, p.xz / size) * w.y + texture(noise, p.xy / size) * w.z;
+}
+
+// The same, and which way the noise slopes there, in the cave's own axes, so that bumps are lit from the right side.
+vec4 around_bumps(vec3 p, vec3 w, float size, out vec3 uphill) {
+	vec4 x = texture(noise, p.zy / size);
+	vec4 y = texture(noise, p.xz / size);
+	vec4 z = texture(noise, p.xy / size);
+	const float level = 0.502;
+	uphill = vec3(0.0, x.a - level, x.b - level) * w.x + vec3(y.b - level, 0.0, y.a - level) * w.y + vec3(z.b - level, z.a - level, 0.0) * w.z;
+	return x * w.x + y * w.y + z * w.z;
 }
 
 float line_of(float v, float wide) {
@@ -38,8 +53,10 @@ void fragment() {
 	w /= w.x + w.y + w.z;
 	float far = length(VERTEX);
 	vec4 wide = around(place, w, 23.0);
-	vec4 near = around(place, w, 4.0);
-	vec4 grit = around(place, w, 0.9);
+	vec3 near_up;
+	vec3 grit_up;
+	vec4 near = around_bumps(place, w, 4.0, near_up);
+	vec4 grit = around_bumps(place, w, 0.9, grit_up);
 	float grit_fade = 1.0 - smoothstep(6.0, 25.0, far);
 	float floor_part = smoothstep(0.72, 0.93, COLOR.a + (near.r - 0.5) * 0.15);
 	float bump = 1.0;
@@ -72,12 +89,14 @@ void fragment() {
 		bump = 1.2;
 	} else {
 		// Bands of sandstone, sagging a little from place to place.
-		float h = place.y + (wide.r - 0.5) * 1.6 + (near.r - 0.5) * 0.12;
+		float h = place.y + (sag - 0.5) * 3.0 + (near.r - 0.5) * 0.10;
+		// Under a level roof one bed is all there is, and its edges would draw rings like a map's.
+		float steep = smoothstep(0.97, 0.75, abs(n.y));
 		vec4 thick = texture(noise, vec2(0.31, h / 27.0));
 		vec4 thin = texture(noise, vec2(wide.r * 0.03 + 0.6, h / 6.5));
 		vec4 fine = texture(noise, vec2(near.r * 0.02 + 0.2, h / 1.4));
 		paint = mix(mid, dark, smoothstep(0.42, 0.66, thick.r));
-		paint = mix(paint, pale, smoothstep(0.54, 0.7, thin.r) * 0.65);
+		paint = mix(paint, pale, smoothstep(0.52, 0.74, thin.r) * 0.65 * steep);
 		paint *= 0.72 + 0.5 * fine.r * mix(1.0, 0.8, grit.r);
 		paint *= 0.86 + 0.28 * near.r;
 		vec3 sand = ground * (0.82 + 0.3 * near.r) * (1.0 + (grit.r - 0.5) * 0.3 * grit_fade);
@@ -117,9 +136,8 @@ void fragment() {
 	AO = day * day;
 	AO_LIGHT_AFFECT = 0.0;
 
-	vec2 tilt = (near.ba - 0.502) * bump * mix(1.0, 0.45, floor_part) * (1.0 - smoothstep(40.0, 120.0, far)) + (grit.ba - 0.502) * 0.6 * bump * mix(1.0, 0.5, floor_part) * grit_fade;
-	vec3 side = normalize(cross(n, vec3(0.31, 0.2, 0.93)));
-	vec3 bent = normalize(n - side * tilt.x - cross(n, side) * tilt.y);
+	vec3 uphill = near_up * bump * mix(1.0, 0.45, floor_part) * (1.0 - smoothstep(40.0, 120.0, far)) + grit_up * 0.6 * bump * mix(1.0, 0.5, floor_part) * grit_fade;
+	vec3 bent = normalize(n - (uphill - n * dot(uphill, n)));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(bent, 0.0)).xyz);
 }
 
@@ -127,10 +145,15 @@ void light() {
 	float toward = dot(NORMAL, LIGHT);
 	// The sun's shadow map is coarse this close, so it only counts near a mouth.
 	float reach = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? smoothstep(0.03, 0.25, day) : 1.0);
+	// A lamp held near a wall would burn it out to white, so strong light is squeezed, as eyes do.
+	vec3 lit = LIGHT_COLOR * reach;
+	if (!LIGHT_IS_DIRECTIONAL) {
+		lit *= 1.25 / (1.0 + max(lit.r, max(lit.g, lit.b)) / 70.0);
+	}
 	// Ice passes some light round corners and back out bluer.
 	float soft = clamp((toward + 0.45) / 1.45, 0.0, 1.0);
 	vec3 diffuse = mix(vec3(max(toward, 0.0)), soft * vec3(0.62, 0.95, 1.12), glow * 0.75);
-	DIFFUSE_LIGHT += diffuse * reach * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += diffuse * lit / PI;
 	if (toward > 0.0) {
 		vec3 h = normalize(LIGHT + VIEW);
 		float a = ROUGHNESS * ROUGHNESS;
@@ -139,6 +162,6 @@ void light() {
 		float f0 = 0.16 * mirror * mirror;
 		float f = f0 + (1.0 - f0) * pow(1.0 - max(dot(LIGHT, h), 0.0), 5.0);
 		float v = 0.25 / max(mix(1.0, max(dot(NORMAL, VIEW), 0.0), 0.5) * mix(1.0, toward, 0.5), 0.05);
-		SPECULAR_LIGHT += min(a * a / (PI * d * d) * f * v * toward, 8.0) * reach * LIGHT_COLOR;
+		SPECULAR_LIGHT += min(a * a / (PI * d * d) * f * v * toward, 8.0) * lit;
 	}
 }
