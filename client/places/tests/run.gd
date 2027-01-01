@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_drifting()
 	_fill()
 	_wear()
+	_lift_cars()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -339,4 +340,18 @@ func _wear() -> void:
 	check(not own.any(worn), "no wear on Medium")
 	p.set_quality(2, 2, 2)
 	check(own.any(worn), "wear comes back")
+	p.free()
+
+
+## The car of Ostrell's tall lift was black between its floors.
+func _lift_cars() -> void:
+	var p := Place.new()
+	p.place = "ostrell_bastion"
+	root.add_child(p)
+	var lamp: OmniLight3D = p.get_node_or_null("lift_command/CarLamp")
+	check(lamp != null, "a lift car has a lamp")
+	var low := lamp.global_position.y
+	p.set_point("lift_command", 0.5, 0.0)
+	check(lamp.global_position.y > low + 20.0, "which rides with it: from %.1f to %.1f m" % [low, lamp.global_position.y])
+	check(p.get_node_or_null("door_lift_low/CarLamp") == null, "and its doors have none")
 	p.free()

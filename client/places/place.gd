@@ -488,6 +488,24 @@ func _own_models() -> void:
 			var m := {"node": get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
 			_movers[p.name] = m
 			_pose(m, 0.0)
+			if p.kind == "lift" and absf(_v(p.travel).y) > 3.0:
+				_light_car(m.node)
+
+
+## The lamps of a shaft stay behind, and a car between two floors was black. This one rides along.
+func _light_car(car: Node3D) -> void:
+	var l := OmniLight3D.new()
+	l.name = "CarLamp"
+	l.position.y = 2.1
+	l.light_color = Color(1.0, 0.87, 0.7)
+	l.light_energy = 1.1
+	l.light_size = 0.1
+	l.light_specular = 0.3
+	l.omni_range = 3.6
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 14.0
+	l.distance_fade_length = 6.0
+	car.add_child(l)
 
 
 ## False if light from `way`, a direction in the scene towards the light, cannot reach into the rooms at all.
