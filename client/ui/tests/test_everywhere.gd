@@ -281,7 +281,7 @@ func test_wrist_everywhere() -> void:
 
 func test_deals_everywhere() -> void:
 	_setup()
-	for made: GDScript in [UiTradeScreen, UiContractScreen, UiWorksScreen, UiShipsScreen, UiSwapScreen]:
+	for made: GDScript in [UiTradeScreen, UiContractScreen, UiWorksScreen, UiYardScreen, UiSwapScreen]:
 		await _sweep(made.get_global_name(), made.new, func(s: UiDealScreen, f: String) -> Array:
 			if f != "no facts":
 				s.link.names[4] = "Ari" if f == "normal" else LONG
