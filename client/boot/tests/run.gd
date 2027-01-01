@@ -726,6 +726,9 @@ func _outpost_words() -> void:
 	var all := said.keys()
 	all.sort()
 	expect(all, ["Fill the ship's tank, up to 200 credits", "Look at the job board", "Look at the map", "See to your ships"])
+	# An outfitter's counter is for clothes only where somebody sells them.
+	var sellers := RegEx.create_from_string("place: \"([^\"]+)\", point: \"term_outfitter\"").search_all(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/clothes/clothes.ron")))
+	expect(hands.OUTFITTERS, sellers.map(func(m: RegExMatch) -> String: return m.get_string(1)))
 
 
 func _scenes(list: String) -> Array:

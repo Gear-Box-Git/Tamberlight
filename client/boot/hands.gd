@@ -37,6 +37,8 @@ const LONGEST := 44
 const PUT_DOWN := 0.9
 ## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
 const TRADES: Array[String] = ["corrin_hall", "vantry"]
+## Where clothes are sold, as in data/clothes/clothes.ron.
+const OUTFITTERS := ["corrin_hall", "vantry"]
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
 const CORRIN := 5
 
@@ -323,7 +325,7 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
 			return "Fill the ship's tank, up to 200 credits"
-		"terminal" when p["name"] == "term_outfitter":
+		"terminal" when p["name"] == "term_outfitter" and place.get("place") in OUTFITTERS:
 			return "Look at the clothes"
 		"terminal" when p["name"] == "term_wardrobe":
 			return "Open the wardrobe"
