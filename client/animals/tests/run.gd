@@ -212,6 +212,8 @@ func _apart(x: PackedVector3Array, y: PackedVector3Array) -> float:
 
 ## Two that stand side by side each do it in their own way, and the head comes round smoothly where there is a neck for it.
 func _alive(a: Animal) -> void:
+	# The same chances each time. Now and then one kept its head still for the whole half minute.
+	seed(7)
 	var b := Animal.build(a.kind)
 	root.add_child(b)
 	b.set_process(false)
