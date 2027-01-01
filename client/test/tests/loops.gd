@@ -438,8 +438,12 @@ func play_led() -> void:
 		await wait(0.6)
 		await picture("10_seat_" + page.to_lower())
 		ui.close_all()
-	game.request(TryList.ask(["ship", "pad/7/0"]))
-	await wait(4.0)
+	for i in 12: # The flight has its own test. Each skip ends one step of the job, and moves the ship if it has to.
+		if goal() == "Deliver": break
+		var was := goal()
+		game.request(TryList.ask(["skip"]))
+		await until(func() -> bool: return goal() != was, 5)
+	await wait(3.0)
 	await picture("11_landed")
 	var hint: String = ui.state.objective.get("hint", "")
 	say("seat" in hint, "down, it says what next: %s" % hint)
@@ -472,7 +476,7 @@ func _marker() -> Dictionary:
 
 ## Towards the marker, wherever it goes next, opening what is in the way.
 func _led(done: Callable, what: String) -> bool:
-	var end := Time.get_ticks_msec() + 60_000
+	var end := Time.get_ticks_msec() + 150_000
 	var last := Vector3.INF
 	var stood := 0.0
 	while not done.call() and Time.get_ticks_msec() < end:

@@ -541,7 +541,9 @@ func on_event(e: Variant) -> void:
 				state.take({"money": b["balance"]})
 		"Here":
 			state.take({"playing": b["players"]})
-			if int(b["about"]) != you:
+			if int(b["about"]) == you:
+				state.take({"player_name": str(b["name"])})
+			else:
 				state.notice.emit(UiWords.came(b), "")
 		"Back":
 			var news := UiWords.back(variant(b["value"]))

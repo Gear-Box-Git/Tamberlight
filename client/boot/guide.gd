@@ -26,6 +26,8 @@ static var _at_ramp := false
 const FLY := 1500.0
 ## This near the square for a job's crates, they may be put down.
 const HERE := 2.5
+## This near the button that opens her, it says so.
+const NEAR := 7.0
 ## Your own ship is marked from this far, metres.
 const LEFT := 8.0
 
@@ -180,7 +182,10 @@ static func _let_in(entities: Node, feet: Vector3, to: Dictionary, carrying: boo
 		for d: Dictionary in ways:
 			var buttons: Array = d.get("buttons", [])
 			best = _nearer(best, "Your ship", model.global_transform * (buttons[0] if not buttons.is_empty() else _foot(model, d) + CHEST), feet)
-		return to if best.is_empty() else best.merged({"mine": true, "note": "open the ramp here" if ways[0]["name"] == "door_cargo" and ways.size() == 1 else "open the door here"})
+		if best.is_empty():
+			return to
+		best["mine"] = true
+		return best if best["position"].distance_to(feet) > NEAR else best.merged({"note": "open the ramp here" if ways[0]["name"] == "door_cargo" and ways.size() == 1 else "open the door here"})
 	return to
 
 

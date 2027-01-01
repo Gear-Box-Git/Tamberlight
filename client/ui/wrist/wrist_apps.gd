@@ -625,7 +625,7 @@ func _ship() -> void:
 		left.add_child(_bar_fact(b[0], get_ship, b[1]))
 	left.add_child(_fact("Heat", func() -> Variant:
 		var h: Variant = state.ship.get("heat")
-		return "" if h == null else [UiWords.percent(float(h)), "danger" if float(h) > 0.9 else ("attention" if float(h) > 0.7 else "")]))
+		return "" if h == null else [UiWords.percent(float(h)), "danger" if float(h) > 0.9 else ("attention" if float(h) > 0.85 else "")]))
 	left.add_child(_fact("Landing reserve", func() -> String: return "%s kg" % UiWords.number(float(state.ship["reserve_kg"])) if state.ship.get("reserve_kg") != null else ""))
 	var cargo: Dictionary = state.ship.get("cargo", {})
 	if cargo.has("crates"):

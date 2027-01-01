@@ -3074,7 +3074,10 @@ impl<S: Storage> Game<S> {
     pub fn own_view(&self, who: AccountId) -> Option<(Snapshot, Option<Own>)> {
         let me = self.people.get(&who)?;
         let aboard = me.seat.as_ref().and_then(|s| self.ships.get(&s.ship));
-        let own_ship = aboard.map(|s| s.state.own(&self.specs[&s.model]));
+        let own_ship = me.seat.as_ref().zip(aboard).map(|(seat, s)| {
+            let heat = self.combat.as_ref().and_then(|c| c.systems(seat.ship)).map_or(0.0, |(s, _)| tl_systems::heat_share(s));
+            tl_core::ship::ShipOwn { heat: heat as f32, ..s.state.own(&self.specs[&s.model]) }
+        });
         let own = match self.flying(who) {
             Some(id) => {
                 let wick = self.wicks.as_ref().and_then(|w| w.get(id)).map(|f| Box::new(*f));

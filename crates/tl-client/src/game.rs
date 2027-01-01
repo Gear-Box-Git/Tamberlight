@@ -732,6 +732,9 @@ impl Game {
             let (ship, burn) = p.instruments(self.view.newest());
             let over_land = v["ship"]["height"].take();
             v["ship"] = ship;
+            if p.spec().lift.as_ref().is_none_or(|l| l.reserve <= 0.0) {
+                v["ship"]["reserve_kg"] = Value::Null; // None to run low on.
+            }
             // Close to the ground, from its feet to whatever they would touch.
             let tick = Tick((self.view.now() / TICK_DT) as u64);
             v["ship"]["height"] = if over_land.is_null() { over_land } else { p.clearance(tick).map_or(over_land, Value::from) };
@@ -770,7 +773,9 @@ impl Game {
         nav::mark_the_way(&self.view, seat.unwrap_or(me.id), self.chosen, job, &mut v);
         v["destination"] = self.chosen.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
         v["mine"] = self.mine.show(&self.view, me.id).unwrap_or_else(|| json!({}));
-        v["job_to"] = job.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
+        // With its crates to load right here, where a job goes is where they go.
+        let onward = || self.jobs.loading_for().and_then(|key| nav::port(&self.view, key)).filter(|_| job.is_some_and(|b| !nav::is_far(&self.view, me.id, b)));
+        v["job_to"] = onward().or(job).and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
         v["job_far"] = job.is_some_and(|b| nav::is_far(&self.view, me.id, b)).into();
         self.friends.show(&self.view, me.id, &mut v);
         self.tales.show(&self.view, me.id, seat.is_some(), &mut v);
