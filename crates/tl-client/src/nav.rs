@@ -6,7 +6,8 @@ use std::cell::Cell;
 use serde_json::{json, Value};
 use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
-use tl_sim::{berths, mated, pads, ports, ship_docks};
+use tl_flight::ShipState;
+use tl_sim::{berths, mated, pad_frame, pads, ports, ship_docks};
 use tl_world::body;
 use tl_world::data::{Body, Kind};
 
@@ -143,6 +144,24 @@ impl Nav {
         }
         Some(v)
     }
+}
+
+/// The `landing` key for a ship that no tower has given a pad. `open` where the landing computer could
+/// put it down on open ground, with how far that is once it is on its way, and `down` once it stands.
+pub fn open_ground(view: &View, ship: &ShipState) -> Value {
+    if ship.is_down() {
+        return json!({ "state": "down" });
+    }
+    let near = || view.outside(ship.pose, 0).and_then(|p| pad_frame(view.world(), &p, Tick((view.now() / TICK_DT) as u64)));
+    if ship.burn.is_some() || near().is_none() {
+        return json!({});
+    }
+    let mut v = json!({ "state": "open" });
+    if let Some(to) = ship.landing {
+        v["distance"] = to.pos.distance(ship.pose.pos).into();
+        v["height"] = (ship.pose.pos - to.pos).dot(to.up).max(0.0).into();
+    }
+    v
 }
 
 /// The body whose tower answers here, or -1.
@@ -349,7 +368,9 @@ mod tests {
         let out = shown(&Nav::default(), &ship_at(body::CORRIN, DVec3::Z * 700.0));
         assert_eq!((&out["place"], &out["here"]), (&json!("Corrin Ring"), &json!("corrin")));
         let names: Vec<_> = out["markers"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
-        assert!(names.contains(&"Oru") && !names.contains(&"Vantry") && !names.contains(&"Corrin Ring"), "{names:?}");
+        // Tests beside this one put the outposts in the world, and then five places are nearer than Oru.
+        let oru = names.contains(&"Oru") || tl_world::outposts_open();
+        assert!(oru && !names.contains(&"Vantry") && !names.contains(&"Corrin Ring"), "{names:?}");
         let out = shown(&Nav::default(), &ship_at(body::VANTRY, DVec3::new(0.0, 4_000.0, 0.0)));
         assert_eq!((&out["place"], &out["here"], &out["markers"][0]["name"]), (&json!("Vantry"), &json!("oru"), &json!("Vantry")));
     }
@@ -455,6 +476,20 @@ mod tests {
         let v = ship_at(body::VANTRY, pad.pos + DVec3::Y * 200.0);
         let (name, away, _) = seen(&nav, &v);
         assert_eq!((name.as_str(), away.round()), ("Vantry, pad 2", 200.0));
+    }
+
+    #[test]
+    fn a_ship_over_a_moon_may_land_on_open_ground() {
+        let v = ship_at(body::ORU, DVec3::Y * 300_000.0);
+        let mut s = ShipState::new(v.pose(EntityId(1)).unwrap(), &tl_flight::ShipSpec::tern());
+        assert_eq!(open_ground(&v, &s), json!({ "state": "open" }));
+        s.landing = Some(tl_flight::LandingTarget::open(DVec3::Y * 200_000.0, DVec3::Y, DVec3::Z));
+        assert_eq!(open_ground(&v, &s), json!({ "state": "open", "distance": 100_000.0, "height": 100_000.0 }));
+        s.telemetry.feet_down = 3;
+        assert_eq!(open_ground(&v, &s), json!({ "state": "down" }));
+        let far = ship_at(body::CORRIN, DVec3::Z * 700.0);
+        let s = ShipState::new(far.pose(EntityId(1)).unwrap(), &tl_flight::ShipSpec::tern());
+        assert_eq!(open_ground(&far, &s), json!({}), "nothing to stand on");
     }
 
     #[test]

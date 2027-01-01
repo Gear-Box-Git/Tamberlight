@@ -16,9 +16,9 @@ pub enum Preview {
     Outposts,
     /// The faster-than-light drive.
     Wick,
-    /// Workshops at ports, and what is made in them.
+    /// Guns, suits and ship parts of players' own making, in workshops.
     Craft,
-    /// Bases of players' own, and workshops with them.
+    /// Bases of players' own, and workshops for the materials they need.
     Bases,
     /// Friends, parties and companies.
     Social,
@@ -37,6 +37,7 @@ impl Preview {
     pub const OPEN: &[Self] = &[
         Self::Trade,
         Self::Outposts,
+        Self::Bases,
         Self::Social,
     ];
 

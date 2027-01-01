@@ -9,14 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use tl_bases::{Base, BaseError, Bases, By, Cell, Fault, Need, News, Owner, Role, Rules, Sky, Spot, Survey, Trouble, Weather};
 use tl_core::{make::*, msg::{EntityKind, Refusal}, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_jobs::{Ctx, ItemKind, JobError, Jobs, Notice};
-use tl_ledger::{derive_id, Asset, Holder, Ledger, Outcome, Place, RecordChange, Storage};
+use tl_ledger::{derive_id, Asset, Batch, Entry, Holder, Ledger, Outcome, Place, RecordChange, Storage};
 use tl_sim::{base, AllDoors};
 use tl_world::{Environment, World};
 
 pub const KIND_LOG: &str = "base_log";
 
-/// Someone this near a plot is at the base, metres.
-const NEAR: f64 = 60.0;
+/// Someone this near a plot is at the base, metres. That takes in the seat of a ship that stands beside it.
+const NEAR: f64 = 90.0;
 /// Higher above the floor, or further below it, is somewhere else.
 const TALL: f64 = 60.0;
 /// People this near can be let in, metres.
@@ -221,6 +221,77 @@ impl Homes {
         })
     }
 
+    /// The bases someone belongs to on a moon.
+    pub(crate) fn homes_of(&self, who: AccountId, moon: u16) -> impl Iterator<Item = (u64, &Base)> + '_ {
+        self.bases.bases().filter(move |(id, b)| matches!(b.spot, Spot::Moon { body, .. } if body == moon) && self.bases.friend(*id, by(who)))
+    }
+
+    /// The middle of each plot of a base, in the frame of its moon. The first claimed comes first.
+    pub(crate) fn plots_of(&self, b: &Base) -> impl Iterator<Item = DVec3> + '_ {
+        let n = self.bases.rules().base.plot_cells;
+        let r = self.bases.rules();
+        let half = f64::from(n) * 0.5;
+        let mut plots: Vec<_> = b.plots.iter().copied().collect();
+        plots.sort_by_key(|p| *p != (0, 0));
+        let here = pose(b);
+        plots.into_iter().filter_map(move |(x, z)| {
+            let (x, z) = Base::metres(r, f64::from(x * n) + half, f64::from(z * n) + half);
+            here.map(|h| h.pos + h.rot * DVec3::new(x, 0.0, z))
+        })
+    }
+
+    /// The same for every base on a moon.
+    pub(crate) fn plots(&self, moon: u16) -> impl Iterator<Item = DVec3> + '_ {
+        let here = self.bases.bases().map(|b| b.1).filter(move |b| matches!(b.spot, Spot::Moon { body, .. } if body == moon));
+        here.flat_map(|b| self.plots_of(b))
+    }
+
+    /// Landing pads of a base that will bear a ship: the middle of each, which way a ship on it looks, and
+    /// whether it has power and fills ships up.
+    pub(crate) fn pads(&self, b: &Base) -> Vec<(DVec3, DVec3, bool)> {
+        let r = self.bases.rules();
+        let Some(here) = pose(b) else { return vec![] };
+        let pads = b.modules.iter().filter_map(|(id, m)| Some((id, m, m.now(r).filter(|l| l.pads > 0 && m.fit(r))?)));
+        pads.filter_map(|(id, m, l)| Some((here.pos + here.rot * base::middle(&look(r, *id, m))?, here.forward(), l.refuels && m.running))).collect()
+    }
+
+    /// A base stands here, and its people may fly to it: its name and where.
+    pub(crate) fn way_to(&self, id: u64, who: AccountId) -> Result<(u16, DVec3), Refusal> {
+        let b = self.bases.base(id).ok_or(Refusal::Gone)?;
+        let Spot::Moon { body, .. } = b.spot else { return Err(Refusal::Invalid) };
+        if !self.bases.friend(id, by(who)) {
+            return Err(Refusal::NotAllowed);
+        }
+        Ok((body, pose(b).ok_or(Refusal::Invalid)?.pos))
+    }
+
+    /// Beds in the bases of someone's own: a number for each that stays the same, where, and the base's name.
+    pub(crate) fn beds(&self, who: AccountId) -> Vec<(String, Pose, String)> {
+        let r = self.bases.rules();
+        let mine = self.bases.bases().filter(|(id, _)| self.bases.friend(*id, by(who)));
+        mine.filter_map(|(id, b)| Some((id, b, pose(b)?)))
+            .flat_map(|(id, b, here)| {
+                let beds = b.modules.iter().filter(|(_, m)| m.now(r).is_some_and(|l| l.beds > 0));
+                beds.filter_map(move |(n, m)| {
+                    let at = base::middle(&look(r, *n, m))? + DVec3::Y * 0.05;
+                    Some((format!("{id}.{n}"), Pose { pos: here.pos + here.rot * at, ..here }, b.name.clone()))
+                })
+            })
+            .collect()
+    }
+
+    /// Writes something down in a base's log.
+    fn note(&mut self, id: u64, now: i64, what: Happening) {
+        let log = self.logs.entry(id).or_default();
+        log.push((now, what));
+        log.drain(..log.len().saturating_sub(MOST_LOGGED));
+        self.dirty.insert(id);
+    }
+
+    pub(crate) fn cards(&self, who: AccountId, now: i64) -> Vec<BaseCard> {
+        self.bases.bases().filter(|(id, _)| self.bases.friend(*id, by(who))).filter_map(|(id, _)| self.card(id, now)).collect()
+    }
+
     fn covers(&self, b: &Base, at: DVec3) -> bool {
         let p = b.spot.turn().inverse() * at - DVec3::Y * b.level;
         let r = self.bases.rules();
@@ -253,7 +324,7 @@ impl Homes {
             News::Raid { held: true, .. } => Happening::RaidersHeld,
             News::Raid { taken, .. } => Happening::Raided { taken },
             News::RentDue { days } => Happening::RentDue { days },
-            // Only for bases that are watched, and none are until ships can fight here.
+            // Someone is there, and until ships can fight here raiders do not come then.
             News::RaidersComing { .. } => return None,
         })
     }
@@ -301,6 +372,38 @@ impl Making {
         Ok(())
     }
 
+    /// What a base would put into a ship on its landing pad, for someone who may take from its store: kilograms
+    /// of Ondra fuel, and the share of a tank they fill. `empty` is the share that is missing.
+    pub(crate) fn pad_fuel<S: Storage>(&self, jobs: &Jobs<S>, now: i64, who: AccountId, id: u64, empty: f64) -> Option<(i64, f64)> {
+        let h = self.homes.as_ref().filter(|h| h.may(id, who).take)?;
+        let (from, b) = (h.bases.holder(id)?, h.bases.base(id)?);
+        let tank = h.bases.rules().base.pad_tank as f64;
+        let kg = ((empty * tank).ceil() as i64).min(jobs.ledger().balance(&from, &Asset::Bulk(tl_bases::FUEL.into())));
+        // Too little to matter stays in the store.
+        (!b.dormant(now) && kg as f64 >= tank * 0.01).then(|| (kg, (kg as f64 / tank).min(empty)))
+    }
+
+    /// Takes that fuel, and saves the ship's record with it in her tank in the same step.
+    pub(crate) fn fill_ship<S: Storage>(&mut self, jobs: &mut Jobs<S>, now: i64, who: AccountId, id: u64, kg: i64, ship: RecordChange) -> Result<(), JobError> {
+        let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
+        let from = h.bases.holder(id).ok_or(Refusal::Gone)?;
+        let entries = Entry::transfer(from, tl_market::world(), Asset::Bulk(tl_bases::FUEL.into()), kg).into_iter().collect();
+        self.crafts.commit(jobs.ledger_mut(), Batch { tx: TxId(rand::random()), entries, records: vec![ship] }, &BTreeMap::new())?;
+        let what = Happening::Refuelled { kg };
+        let name = h.bases.base(id).map_or(String::new(), |b| b.name.clone());
+        self.out.push((who, MakeNews::Happened { base: id, name, what: what.clone() }));
+        h.note(id, now, what);
+        Ok(())
+    }
+
+    /// Which bases have one of their own people there. Raiders stay away from those.
+    pub(crate) fn watch_bases(&mut self, land: &impl Land, online: &[AccountId]) {
+        let Some(h) = &mut self.homes else { return };
+        let there: BTreeSet<u64> = online.iter().filter_map(|who| h.at(land, *who).filter(|id| h.bases.friend(*id, by(*who)))).collect();
+        let all: Vec<u64> = h.bases.bases().map(|b| b.0).collect();
+        all.into_iter().for_each(|id| h.bases.watch(id, there.contains(&id)));
+    }
+
     fn forget(&mut self, id: u64) {
         if let Some(h) = &mut self.homes {
             h.logs.remove(&id);
@@ -313,10 +416,7 @@ impl Making {
         for (id, n) in h.bases.take_news() {
             let (Some(what), Some(b)) = (h.happening(id, n), h.bases.base(id)) else { continue };
             self.out.extend(people(b).map(|w| (w, MakeNews::Happened { base: id, name: b.name.clone(), what: what.clone() })));
-            let log = h.logs.entry(id).or_default();
-            log.push((now, what));
-            log.drain(..log.len().saturating_sub(MOST_LOGGED));
-            h.dirty.insert(id);
+            h.note(id, now, what);
         }
     }
 
@@ -513,7 +613,7 @@ impl Making {
 
     fn show_mine(&mut self, at: Moment, who: AccountId) {
         let Some(h) = &self.homes else { return };
-        let mine = h.bases.bases().filter(|(id, _)| h.bases.friend(*id, by(who))).filter_map(|(id, _)| h.card(id, at.now)).collect();
+        let mine = h.cards(who, at.now);
         self.out.push((who, MakeNews::Bases(mine)));
     }
 

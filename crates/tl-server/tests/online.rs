@@ -457,8 +457,8 @@ fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
 /// worlds only.
 #[test]
 fn every_world_has_what_is_finished_and_nothing_else() {
-    let shared = ["trade", "outposts", "social"];
-    for (how, old, on) in [(vec![], true, &shared[..]), (vec!["--solo"], false, &shared[..2]), (vec!["--preview", "trade"], false, &shared[..])] {
+    let shared = ["trade", "outposts", "bases", "social"];
+    for (how, old, on) in [(vec![], true, &shared[..]), (vec!["--solo"], false, &shared[..3]), (vec!["--preview", "trade"], false, &shared[..])] {
         let folder = Folder::new();
         let id = Identity::generate().unwrap();
         if old {
