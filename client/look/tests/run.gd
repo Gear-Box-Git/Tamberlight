@@ -159,6 +159,7 @@ func _in_the_world() -> void:
 				sun.light_energy = full
 			look._process(0.1)
 		ok(absf(sun.light_energy - full * Look.PANE) < 0.02 * full and is_equal_approx(look._full_sun, full), level + ": windows take the edge off the Sun: %s of %s" % [sun.light_energy, full])
+		ok(absf(sun.light_specular - Look.PANE_GLINT) < 0.03, level + ": and its glint off steel doors")
 		cam.position = Vector3(0.0, 4.0, 5000.0)
 		await _frames(3)
 		ok(not env.volumetric_fog_enabled and not env.fog_enabled, level + ": no air in space")

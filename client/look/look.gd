@@ -98,6 +98,7 @@ const AIR_COLOR := Color(0.93, 0.95, 0.98)
 const EXPOSURE := 0.6
 const ROOM_EXPOSURE := 0.75
 const PANE := 0.45                                # how much sunlight comes through a window
+const PANE_GLINT := 0.25                         # of its glint, which on steel doors was a white sheet
 const DIM_ROOM := 1.7                            # times that, in the darkest rooms. See LookRooms.dim_here
 ## And outdoors at night, when the Sun is this weak or weaker. Without it nobody can read a sign or see the ground.
 const NIGHT_EXPOSURE := 1.3
@@ -293,6 +294,7 @@ func _tint(indoors: bool, dt: float) -> void:
 	_pane = lerpf(PANE if indoors else 1.0, _pane, exp(-dt * 3.0))
 	_tinted_sun = _full_sun * _pane
 	_sun.light_energy = _tinted_sun
+	_sun.light_specular = lerpf(PANE_GLINT, 1.0, inverse_lerp(PANE, 1.0, _pane))
 
 
 ## 1 among the places where people go at a station, 0 well away from them.
