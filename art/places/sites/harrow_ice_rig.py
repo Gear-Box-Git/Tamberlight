@@ -5,7 +5,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, rx, ry, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, flange, ground, landing, lattice, mast_light, rail, rooms, scatter
+from ..kits.harrow import KIT, OLD, YEL, beacon, arrive, flange, ground, landing, lattice, mast_light, rail, rooms, scatter
 from ..kits.station import KIT as STATION
 
 P = 8.0  # platform height
@@ -51,7 +51,7 @@ def platform(p):
         lg.box("steel_dark", (3.4, 3.0, 3.4), (0, P - 1.0, 0), bevel=0.08)
         lg.box("yellow", (3.6, 0.3, 3.6), (0, P + 0.4, 0), color=YEL)
         lg.box("yellow", (2.8, 0.4, 2.8), (0, 24, 0), color=YEL)
-        lg.sphere("lamp_red", 0.22, (0, 24.6, 0), seg=8, rings=4)
+        beacon(lg, (0, 24.6, 0), 0.22)
         lg.collide((3, 24, 3), (0, 12, 0)).collide((6, 0.8, 6), (0, 0.4, 0))
         m.merge(lg, (x, 0, z))
         p.colliders += [(c + np.array([x, 0, z]), h, r, None) for c, h, r in lg.col]
@@ -87,7 +87,7 @@ def derrick(p):
         for t in (-1, 1):
             p.collide((0.4, 4, 0.4), (wx + s * 3.4, P + 2, wz + t * 3.4))
     m.box("yellow", (2.6, 0.8, 2.6), (0, P + 30.3, 0), color=YEL)
-    m.sphere("lamp_red", 0.3, (0, P + 31, 0), seg=8, rings=4)
+    beacon(m, (0, P + 31.2, 0), 0.3)
     m.box("yellow", (1.6, 2.4, 1.2), (0, P + 12, 0), color=YEL)
     for x in (-0.4, 0.4):
         m.rod("steel_bright", (x, P + 13, 0), (x, P + 30, 0), 0.03, seg=5)

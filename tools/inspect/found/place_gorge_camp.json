@@ -1,0 +1,21 @@
+[
+{"check": "loose", "what": "touches nothing", "part": "pl_cube_a#1/black", "at": [7.0, 1.09, -3.2], "size": [1.97, 1.64, 1.97], "gap": 0.239, "nearest": "pl_cube_a#1/white_panel", "pieces": 120},
+{"check": "loose", "what": "touches nothing", "part": "pr_crate_orange#0/plastic", "at": [-5.2, 0.33, -29.0], "size": [1.42, 1.25, 1.42], "gap": 0.227, "nearest": "pr_drum#0/blue_grey", "pieces": 50},
+{"check": "loose", "what": "touches nothing", "part": "pl_stove#0/rust", "at": [0.4, 0.99, 3.38], "size": [2.04, 2.0, 2.08], "gap": 9.0, "nearest": "", "pieces": 54},
+{"check": "loose", "what": "touches nothing", "part": "pr_drum#3/blue_grey", "at": [-2.4, 0.3, 13.3], "size": [0.61, 0.9, 0.61], "gap": 0.159, "nearest": "pr_crate_teal#1/plastic", "pieces": 20, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "pr_crate_white#1/plastic", "at": [-2.4, 0.47, 7.8], "size": [1.57, 1.25, 1.57], "gap": 9.0, "nearest": "", "pieces": 50},
+{"check": "loose", "what": "touches nothing", "part": "pr_crate_green#1/plastic", "at": [-4.5, 0.37, -4.8], "size": [1.31, 1.25, 1.33], "gap": 0.043, "nearest": "pl_cube_b#1/white_panel", "pieces": 50},
+{"check": "loose", "what": "touches nothing", "part": "pw_table#0/plastic", "at": [4.44, 0.4, 1.28], "size": [0.36, 0.47, 0.36], "gap": 0.485, "nearest": "pw_table#0/steel_satin", "pieces": 11, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "pr_crate_teal#0/plastic", "at": [-1.2, 0.53, -9.4], "size": [1.46, 1.25, 1.46], "gap": 9.0, "nearest": "", "pieces": 50},
+{"check": "loose", "what": "touches nothing", "part": "pr_crate_teal#1/plastic", "at": [-3.4, 0.42, 13.0], "size": [1.42, 1.25, 1.42], "gap": 0.242, "nearest": "pr_drum#3/blue_grey", "pieces": 50},
+{"check": "loose", "what": "touches nothing", "part": "pw_table#0/timber_dark", "at": [3.8, 0.61, 2.2], "size": [1.51, 0.89, 1.51], "gap": 0.486, "nearest": "pw_table#0/steel_satin", "pieces": 44},
+{"check": "loose", "what": "touches nothing", "part": "pl_rover#0/timber", "at": [4.32, 0.36, -30.72], "size": [0.62, 0.53, 0.68], "gap": 0.098, "nearest": "pl_rover#0/steel", "pieces": 4},
+{"check": "loose", "what": "touches nothing", "part": "pl_cube_c#1/white_panel", "at": [1.58, 0.32, 9.96], "size": [0.34, 0.17, 0.07], "gap": 0.011, "nearest": "pl_cube_c#1/white_panel", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/steel", "at": [2.2, 1.24, 0.7], "size": [0.05, 2.46, 0.05], "gap": 0.12, "nearest": "own:camp/cloth", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "pl_cube_b#1/white_panel", "at": [-5.27, 0.79, -5.05], "size": [0.05, 0.17, 0.17], "gap": 0.011, "nearest": "pl_cube_b#1/white_panel", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/steel", "at": [5.4, 1.2, 0.7], "size": [0.05, 2.06, 0.05], "gap": 0.147, "nearest": "own:camp/cloth", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/steel", "at": [5.4, 1.32, 3.7], "size": [0.05, 2.3, 0.05], "gap": 0.12, "nearest": "own:camp/cloth", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/steel", "at": [2.2, 1.12, 3.7], "size": [0.05, 2.22, 0.05], "gap": 0.147, "nearest": "own:camp/cloth", "pieces": 1},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "pl_rover#0/steel_satin", "at": [3.94, 1.15, -30.33], "thick": 0.044, "long": 0.5, "points": [-0.95, 0.0, -0.31], "free": 0.26},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "pl_rover#0/steel_dark", "at": [2.56, 2.22, -29.86], "thick": 0.036, "long": 1.48, "points": [0.95, -0.0, 0.31], "free": 0.81, "times": 4}
+]

@@ -343,6 +343,54 @@ class Places(unittest.TestCase):
         for piece, half in (("hw_wall_door", 0.71), ("hw_wall_open", 1.51)):
             self.assertLessEqual(top(piece, "steel_dark", half) - floor, 0.015, piece)
 
+    def test_harrow_warning_lamps_are_round_and_stand_on_something(self):
+        """They were eight-sided balls hanging in the air above their posts."""
+        from .kits.harrow import beacon
+        m = Mesh()
+        beacon(m, (0, 0, 0), 1.0)
+        lens = m.parts["lamp_red"][0][0]
+        rim = lens[np.abs(np.hypot(lens[:, 0], lens[:, 2]) - 1) < 0.01]
+        self.assertGreaterEqual(len(np.unique(np.degrees(np.arctan2(rim[:, 2], rim[:, 0])).round() % 360)), 16)
+        foot = np.vstack([q[0] for q in m.parts["steel_dark"]])
+        self.assertLess(foot[:, 1].min(), lens[:, 1].min() - 1)
+        for site in ("breakers", "ice_rig", "pithead", "refinery", "relay_nineteen"):
+            with open(os.path.join(os.path.dirname(__file__), "sites", f"harrow_{site}.py")) as f:
+                self.assertNotIn('sphere("lamp_red"', f.read(), site)
+
+    def test_every_wall_of_harrows_warehouse_has_a_lamp_near(self):
+        lights = np.array([q["at"] for q in load("harrow_depot")["lights"] if q["range"] >= 14 and -22 < q["at"][2] < 10])
+        for x in (-31.5, 31.5):
+            for z in (-20.5, -6, 8):
+                self.assertLess(np.linalg.norm(lights - [x, 2.7, z], axis=1).min(), 11, (x, z))
+
+    def test_harrow_names_stand_clear_of_the_walls_ribs(self):
+        """Names on a ribbed wall lay behind its ribs, which cut letters in two."""
+        from .kits.harrow import KIT, name_board
+        m = Mesh()
+        name_board(m, "DEPOT 2", 0.4, (0, 0, 0))
+        front = max(q[0][:, 2].max() for piece in ("hw_wall", "hw_wall_door", "hw_wall_window") for q in KIT.pieces[piece].parts["yellow"])
+        self.assertGreater(min(q[0][:, 2].min() for q in m.parts["yellow"]), front)
+
+    def test_harrow_ceiling_braces_spring_from_walls(self):
+        """They hung in mid-air wherever a room was wider than one cell, and in front of the garage's doors."""
+        for site in ("breakers", "depot", "garage", "ice_rig", "pithead", "refinery", "relay_nineteen"):
+            near = {"hw_wall": set(), "hw_ceiling_braces": set()}
+            for i in load("harrow_" + site)["instances"]:
+                for k in near:
+                    if i["piece"].startswith(k):
+                        near[k] |= {(round(x[9], 1), round(x[10] - 4 * (k != "hw_wall"), 1), round(x[11], 1)) for x in i["xf"]}
+            self.assertTrue(near["hw_ceiling_braces"], site)
+            self.assertLessEqual(near["hw_ceiling_braces"], near["hw_wall"], site)
+
+    def test_the_way_into_the_mine_cage_is_clear(self):
+        """A brace of the headframe crossed it from the floor to above head height."""
+        from .kit.borrow import Model
+        tri = corners(Model("assets/places/harrow_pithead.glb"), "headframe").reshape(-1, 3, 3)
+        w = np.random.default_rng(1).dirichlet((1, 1, 1), 60)
+        q = np.einsum("kj,tjc->tkc", w, tri[(tri[:, :, 2].max(1) > 2.2) & (tri[:, :, 2].min(1) < 6)]).reshape(-1, 3)
+        inside = (np.abs(q[:, 0]) < 1.6) & (q[:, 1] > 0.1) & (q[:, 1] < 2.3) & (q[:, 2] > 2.2) & (q[:, 2] < 6)
+        self.assertFalse(inside.any(), q[inside][:3])
+
     def test_garage_doors_rise_into_their_housing(self):
         d = load("harrow_garage")
         boxes = [c for c in d["colliders"] if not c["point"] and c["at"][1] - c["half"][1] > 4.9 and c["half"][0] > 7]

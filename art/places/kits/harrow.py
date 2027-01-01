@@ -84,6 +84,24 @@ def caged_lamp(m, at, down=True):
     m.lathe("steel_dark", [(0.09, -0.006), (0.1, -0.006), (0.1, 0.006), (0.09, 0.006)], at + [0, s * 0.16, 0], seg=12)
 
 
+def beacon(m, at, r, mat="lamp_red"):
+    """Warning lamp: a smooth lens `r` across its half width on a collar and a foot, under a dark cap. `at` is the middle of the lens."""
+    at = np.asarray(at, float)
+    m.lathe("steel_dark", [(0, -1.9), (1.25, -1.9), (1.25, -1.6), (0.8, -1.45), (0.8, -1.0), (1.15, -0.9), (1.15, -0.65), (0, -0.65)] * np.array([r, r]), at, seg=16)
+    m.lathe(mat, [(0.95, -0.66), (1.0, -0.2), (1.0, 0.3), (0.86, 0.68), (0.6, 0.9)] * np.array([r, r]), at, seg=16, crease=80)
+    m.lathe("steel_dark", [(0.5, 0.86), (0.74, 0.86), (0.66, 1.0), (0.3, 1.12), (0, 1.14)] * np.array([r, r]), at, seg=16)
+
+
+def name_board(m, text, size, at, rot=I3, track=0.2):
+    """Yellow name on a dark board that stands clear of a wall's ribs. `at` is the middle of the board, on the wall's own line."""
+    at = np.asarray(at, float)
+    a = Mesh().text("yellow", text, size, depth=0.02, color=YEL, track=track)
+    pos = np.vstack([q[0] for q in a.parts["yellow"]])
+    lo, hi = pos.min(0), pos.max(0)
+    m.box("black", (hi[0] - lo[0] + size * 0.7, hi[1] - lo[1] + size * 0.6, 0.15), at + rot @ np.array([0, 0, 0.215]), rot, bevel=0.01)
+    m.text("yellow", text, size, at + rot @ np.array([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, 0.29]), rot, depth=0.02, color=YEL, track=track)
+
+
 def bake(items):
     """Joins (piece, at, yaw) into one model. For big scenery, which is cheaper to draw whole."""
     m = Mesh()
@@ -92,15 +110,19 @@ def bake(items):
     return m
 
 
-def lattice(m, w, y0, y1, mat="steel", color=1.0, n=8, chord=0.14, web=0.07, w1=None):
-    """Square lattice mast tapering from w to w1."""
+def lattice(m, w, y0, y1, mat="steel", color=1.0, n=8, chord=0.14, web=0.07, w1=None, way=False):
+    """Square lattice mast tapering from w to w1. `way` leaves the lowest bay of the +Z side open to walk through, with a brace in each top corner."""
     w1 = w if w1 is None else w1
     p = lambda i, k: np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]][k % 4]) * (w + (w1 - w) * i / n) / 2
     v = lambda i, k: np.array([p(i, k)[0], y0 + (y1 - y0) * i / n, p(i, k)[1]])
     for k in range(4):
         m.beam(mat, v(0, k), v(n, k), chord, color=color)
         for i in range(n):
-            m.beam(mat, v(i, k), v(i + 1, k + 1), web, color=color)
+            if way and i == 0 and k == 2:
+                for a, b in ((v(0, 2), v(1, 2)), (v(0, 3), v(1, 3))):
+                    m.beam(mat, a + (b - a) * 0.7, v(1, 2) + (v(1, 3) - v(1, 2)) * (0.14 if a[0] > 0 else 0.86), web, color=color)
+            else:
+                m.beam(mat, v(i, k), v(i + 1, k + 1), web, color=color)
             m.beam(mat, v(i + 1, k), v(i + 1, k + 1), web, color=color)
 
 
@@ -340,8 +362,6 @@ def ceiling(m, lamp=True):
     for x in (-1.33, 0, 1.33):
         m.box("yellow", (0.05, 0.2, 4), (x, 0.0, 0), bevel=0.008, color=YEL)
         m.box("yellow", (0.16, 0.03, 4), (x, -0.1, 0), bevel=0.008, color=YEL)
-        for s in (-1, 1):
-            m.beam("yellow", (x, -0.55, s * 1.84), (x, -0.08, s * 1.35), 0.08, color=YEL)
     if lamp:
         caged_lamp(m, (0, -0.12, 0))
     m.collide((4, 0.3, 4), (0, 0.15, 0))
@@ -350,6 +370,14 @@ def ceiling(m, lamp=True):
 @piece(far=30)
 def hw_ceiling(m):
     ceiling(m)
+
+
+@piece(far=30)
+def hw_ceiling_braces(m):
+    """Three knee braces from a wall on the -Z side up to the ceiling's beams. y=0 is the top of the wall. Only where there is a wall."""
+    for x in (-1.33, 0, 1.33):
+        m.beam("yellow", (x, -0.6, 0.12), (x, -0.08, 0.65), 0.08, color=YEL)
+        m.box("yellow", (0.16, 0.26, 0.03), (x, -0.58, 0.175), bevel=0.006, color=YEL)
 
 
 @piece(far=30)
@@ -460,9 +488,9 @@ def bay(m, seed, load):
     if load == "tank":
         c = pick("white_panel", "rust", "steel")
         for z in (-2, 2):
-            m.rod(c, (-3.2, 2.1, z), (3.0, 2.1, z), 1.35, seg=18, caps=True, color=0.8)
+            m.lathe(c, [(0, -3.35), (0.6, -3.3), (1.05, -3.14), (1.35, -2.8), (1.35, 2.6), (1.05, 2.94), (0.6, 3.1), (0, 3.15)], (0, 2.1, z), rz(-90), seg=32, color=0.8, crease=50)
             for x in (-2.4, 0, 2.4):
-                m.rod("steel_dark", (x - 0.06, 2.1, z), (x + 0.06, 2.1, z), 1.42, seg=18)
+                m.rod("steel_dark", (x - 0.06, 2.1, z), (x + 0.06, 2.1, z), 1.42, seg=32)
                 m.box("steel_dark", (0.3, 0.7, 2), (x, 0.6, z), bevel=0)
     elif load == "pipes":
         for i in range(9):
@@ -565,7 +593,7 @@ def chimney(m, h, r, mat):
     for i in range(int(h / 1.2)):
         m.rod("yellow", (-0.25, 1.5 + 1.2 * i, r * 1.3), (0.25, 1.5 + 1.2 * i, r * 1.3), 0.025, seg=4, color=YEL)
     for a in (0, 180):
-        m.sphere("lamp_red", 0.22, ry(a) @ np.array([r * 1.1, h - 2.6, 0]), seg=8, rings=4)
+        beacon(m, ry(a) @ np.array([r * 1.1, h - 2.6, 0]), 0.22)
     m.collide((r * 2.4, h, r * 2.4), (0, h / 2, 0))
 
 
@@ -636,7 +664,7 @@ def hx_mast(m):
     for x in (-1.0, 0, 1.0):
         m.box("steel_dark", (0.75, 0.55, 0.3), (x, 13.4, 0.25), rx(35))
         m.box("lamp_cool", (0.62, 0.42, 0.02), np.array([x, 13.4, 0.25]) + rx(35) @ np.array([0, 0, 0.16]), rx(35), bevel=0)
-    m.sphere("lamp_red", 0.14, (0, 14.0, 0), seg=8, rings=4)
+    beacon(m, (0, 14.0, 0), 0.14)
     m.collide((1.2, 13, 1.2), (0, 6.5, 0))
 
 
@@ -920,6 +948,12 @@ def hp_desk(m):
         m.box("wall_panel_dark", (0.56, 0.62, 0.02), (-0.885 + 0.59 * i, 0.46, 0.203), bevel=0.008)
         bolts(m, [(-0.885 + 0.59 * i + sx * 0.25, 0.46 + sy * 0.28, 0.213) for sx in (-1, 1) for sy in (-1, 1)], 2, 0.01)
     m.box("wall_panel_dark", (2.4, 0.06, 0.7), (0, 0.95, -0.05), rx(18), bevel=0.02)
+    for x in (-0.6, 0.6):  # the back is seen too: two access panels, one with a vent, and a cable
+        m.box("wall_panel_dark", (1.1, 0.62, 0.02), (x, 0.46, -0.405), bevel=0.008)
+        bolts(m, [(x + sx * 0.5, 0.46 + sy * 0.27, -0.415) for sx in (-1, 1) for sy in (-1, 1)], 2, 0.012)
+    for i in range(6):
+        m.box("black", (0.7, 0.018, 0.006), (0.6, 0.34 + 0.05 * i, -0.417), bevel=0)
+    m.tube("rubber", [(-1.0, 1.15, -0.45), (-1.0, 1.0, -0.5), (-1.0, 0.1, -0.5), (-1.0, 0.03, -0.6)], 0.025, seg=7)
     m.box("wall_panel_dark", (2.4, 0.75, 0.14), (0, 1.4, -0.38), rx(-8), bevel=0.02)
     U = rx(-8)
     P = lambda x, y, z=0.0: np.array([0, 1.4, -0.38]) + U @ np.array([x, y, 0.07 + z])   # on the upright panel
@@ -1033,7 +1067,7 @@ def hp_scale(m):
         m.box("yellow", (2.6, 0.012, 0.12), (0, 0.097, s * 1.22), bevel=0, color=YEL)
         m.box("yellow", (0.12, 0.012, 2.3), (s * 1.22, 0.097, 0), bevel=0, color=YEL)
     m.box("yellow", (0.3, 2.0, 0.2), (0, 1.0, -1.4), bevel=0.02, color=YEL)
-    gauge(m, (0, 2.3, -1.36), 0.5, 65)
+    gauge(m, (0, 2.3, -1.34), 0.5, 65)
     m.collide((2.6, 0.09, 2.6), (0, 0.045, 0)).collide((0.4, 2.8, 0.24), (0, 1.4, -1.4))
 
 
@@ -1177,7 +1211,7 @@ def hx_turbine(m):
         for a, b, w in ((0.4, 3.5, 0.9), (3.4, 7, 0.75), (6.9, 10.5, 0.45)):
             m.box("wall_panel", (w, b - a, 0.1), q @ np.array([0, (a + b) / 2, 0]) + [0, 22.4, 1.45], q @ ry(14), bevel=0.03, color=0.8)
         m.box("yellow", (0.4, 0.6, 0.12), q @ np.array([0, 10.2, 0]) + [0, 22.4, 1.45], q @ ry(14), bevel=0, color=YEL)
-    m.sphere("lamp_red", 0.14, (0, 23.1, -1), seg=8, rings=4)
+    beacon(m, (0, 23.18, -1), 0.14)
     m.collide((1.3, 22, 1.3), (0, 11, 0)).collide((3.2, 0.5, 3.2), (0, 0.25, 0))
 
 
@@ -1235,6 +1269,9 @@ def rooms(p, plan, x0, z0, y, openings, floors, lamps=None):
                     name = {"n": "hw_wall_pipes", "s": "hw_wall_gear"}.get(s, "hw_wall") if r == "C" else "hw_wall_grey" if r in "BM" else "hw_wall"
                 if name != "none":
                     p.put(name, at, yaw)
+                    if dj:  # the ceilings' beams run north and south, so only these walls carry them
+                        for turn in (yaw, yaw + 180)[:2 if o else 1]:
+                            p.put("hw_ceiling_braces", (at[0], top, at[2]), turn)
                 if door:
                     along = (1.45, 0, 0) if dj else (0, 0, 1.45)
                     p.moving(door, "door", KIT.pieces["hw_door_leaf"], at, along, 0.9, yaw=yaw, radius=2.2)

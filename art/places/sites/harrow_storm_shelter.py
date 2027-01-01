@@ -70,8 +70,8 @@ def vault(p):
     VG.place(m, "med_box", (-0.62, F + 1.02, -3.5), 12)
     VG.place(m, "bandages", (-0.25, F + 1.02, -3.48), -10)
     # visitors scratch their names by the door
-    for i, (s, z, y) in enumerate((("DAY 3", 3.2, 2.0), ("STILL BLOWING", 3.1, 1.72), ("WE LEFT TEA", 3.15, 1.44))):
-        m.text("paint_white", s, 0.13, (5.84, F + y, z), ry(-90), depth=0.002)
+    for i, (s, z, y) in enumerate((("DAY 3", 1.97, 2.0), ("STILL BLOWING", 1.87, 1.72), ("WE LEFT TEA", 1.92, 1.44))):
+        m.text("paint_white", s, 0.13, (5.825, F + y, z), ry(-90), depth=0.002)
     # name over the door
     m.box("black", (0.06, 0.7, 3.9), (10.46, F + 3.62, 0), bevel=0.01)
     m.text("yellow", "STORM SHELTER", 0.4, (10.5, F + 3.45, 0), ry(90), depth=0.02, color=YEL, track=0.1)
