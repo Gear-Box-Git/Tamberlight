@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::{collections::BTreeMap, sync::{Arc, OnceLock}};
 use tl_core::{EntityId, FrameId, Pose};
 use tl_flight::ShipSpec;
-use tl_foot::{testworld::{Convex, Side}, Ladder};
+use tl_foot::{testworld::{Convex, Side}, Capsule, Ladder};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Cabin {
@@ -37,6 +37,8 @@ pub struct Cabin {
     hull: OnceLock<Vec<Arc<[Side]>>>,
     #[serde(skip)]
     ramps: OnceLock<Vec<Arc<[Side]>>>,
+    #[serde(skip)]
+    bumps: OnceLock<Vec<Arc<[Side]>>>,
     #[serde(skip)]
     pub(crate) routes: OnceLock<Vec<crate::spacewalk::Route>>,
 }
@@ -406,6 +408,28 @@ impl Cabin {
     /// The sides of each piece of the hull.
     pub fn hull(&self) -> &[Arc<[Side]>] {
         self.hull.get_or_init(|| self.shape.iter().map(|p| Convex::round(&p.points)).collect())
+    }
+    /// What sticks out of the hull, such as legs, turrets and cranes, as one box for each `LUMP` of space it fills.
+    pub(crate) fn bumps(&self) -> &[Arc<[Side]>] {
+        const LUMP: f64 = 2.0;
+        self.bumps.get_or_init(|| {
+            let mut lumps: BTreeMap<[i32; 3], (DVec3, DVec3)> = BTreeMap::new();
+            let hull: Vec<_> = self.hull().iter().map(|sides| Convex { sides: sides.clone(), centre: DVec3::ZERO, rot: DQuat::IDENTITY, vel: DVec3::ZERO, spin: DVec3::ZERO }).collect();
+            let dot = Capsule { radius: 0.01, height: 0.02 };
+            for s in self.solids.iter().filter(|s| s.kind == "hull") {
+                let q = DMat3::from_quat(s.quat.normalize());
+                let half = q.x_axis.abs() * s.half.x + q.y_axis.abs() * s.half.y + q.z_axis.abs() * s.half.z;
+                if hull.iter().any(|h| h.gap(dot, s.pos, DVec3::Y).0 < 0.2) {
+                    continue;
+                }
+                let lump = lumps.entry((s.pos / LUMP).floor().as_ivec3().to_array()).or_insert((DVec3::INFINITY, DVec3::NEG_INFINITY));
+                *lump = (lump.0.min(s.pos - half), lump.1.max(s.pos + half));
+            }
+            // Close to a way in there is a clear way, if not a wide one.
+            let ways: Vec<_> = self.doors.iter().filter(|d| d.is_outer()).filter_map(|d| self.way_out(d)).collect();
+            let apart = |lo: DVec3, hi: DVec3| ways.iter().all(|w| (0..12).map(|i| w.at + w.out * (w.long + 4.0) * f64::from(i) / 11.0).all(|p| p.distance(p.clamp(lo, hi)) > 2.0));
+            lumps.values().filter(|(lo, hi)| apart(*lo, *hi)).map(|(lo, hi)| Convex::round(&(0..8).map(|i| DVec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })).collect::<Vec<_>>())).collect()
+        })
     }
     /// The box round the whole hull.
     pub fn extent(&self) -> (DVec3, DVec3) {

@@ -1,8 +1,7 @@
 """Calloway & Finch Linnet, 15 m tourer for two and their luggage. Sizes, feet and lift engines follow data/ships/linnet.ron."""
 import functools
 import numpy as np
-from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rooms, rot
-from shipkit.mats import pal
+from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, fittings as F, prims as P, rot
 from linnet import calloway as C
 
 LENGTH, ORIGIN, GROUND = 15.0, 7.0, -2.088
@@ -16,6 +15,7 @@ WQ = (Q(6.8, .02), Q(6.8, 1.02))
 WINDOWS = [(5.42+k*.95, 6.12+k*.95, *WQ) for k in range(3)]
 PORTS = [(3.62+k*.55, 3.92+k*.55, Q(3.9, .42), Q(3.9, .42)+.3/HULL.perimeter(3.9)) for k in range(2)]
 DOOR = (8.55, 9.45)
+BELLY = -1.02
 GLASS0, GLASS1, QTOP = 9.75, 12.7, Q(9.75, 1.12)
 NOSE = C.Nose(HULL, GLASS0, GLASS1, BELT, QTOP)
 
@@ -35,11 +35,7 @@ def paint():
     at = Atlas(4096, 2048, C.IVORY_C, .28, seed=15)
     at.px_per_m = 180
     hull = at.region(2700, 1500, (0, 15), (0, 1))
-    C.paint_hull(hull, HULL, [2.4, 4.9, 8.4, 9.75, 11.6], BELT, -1.02, 3)
-    for port in (False, True):
-        q = Q(11.4, -.42, port)
-        hull.text("LINNET", 11.35, q, 26, "#4A2A1C", C.SERIF, port, 15)
-        hull.text("CALLOWAY & FINCH", 3.3, Q(3.3, .02, port), 11, "#7A4A2C", C.SERIF, port, 4)
+    C.paint_hull(hull, HULL, [2.4, 4.9, 8.4, 9.75, 11.6])
     regs = {}
     for name, rows, up in (("wing", WING, (0, 0, 1)), ("fin", FIN, (1, 0, 0))):
         s = C.Sail(rows, up)
@@ -60,33 +56,39 @@ def outside(ship, uv, regs):
     # legs: one under the nose, two that splay from the wing roots
     qn = .30/HULL.perimeter(10.6)
     for k, h in enumerate(((10.35, 11.75, 0, qn), (10.35, 11.75, 1-qn, 1))):
-        C.belly_hole(ship, HULL, f"gear_door_nose_{k+1}", *h, uv, "gear", .36)
+        C.belly_hole(ship, HULL, f"gear_door_nose_{k+1}", *h, uv, "gear", .36, belly=BELLY)
         holes.append(h)
-    C.leg(ship, "gear_nose", (0, 4.65, -.92), (0, 4.65, GROUND), .19, .13, .045)
+    C.bay_box(ship, HULL, 10.35, 11.75, qn, .42)
+    C.leg(ship, "gear_nose", (0, 4.65, -.92), (0, 4.65, GROUND), .19, .13, .045, (0, -1, -.10))
     for sg, n in ((1, "right"), (-1, "left")):
-        q0, q1 = .055, .135
-        h = (2.55, 3.95, q0, q1) if sg > 0 else (2.55, 3.95, 1-q1, 1-q0)
-        C.belly_hole(ship, HULL, f"gear_door_{n}", *h, uv, "gear", .3)
+        q0, q1 = .040, .125
+        h = (2.12, 3.80, q0, q1) if sg > 0 else (2.12, 3.80, 1-q1, 1-q0)
+        C.belly_hole(ship, HULL, f"gear_door_{n}", *h, uv, "gear", .5, outer=False, belly=BELLY)
         holes.append(h)
-        C.leg(ship, f"gear_{n}", (sg*.52, -3.3, -.74), (sg*1.176, -3.3, GROUND), .2, .14, .045)
+        C.leg(ship, f"gear_{n}", (sg*.52, -3.3, -.74), (sg*1.176, -3.3, GROUND), .2, .14, .045, (-.13*sg, -1, .28))
     # four lift rockets under flush covers
-    for i, (x, y) in enumerate(((1.008, 2.7), (-1.008, 2.7), (1.008, -2.7), (-1.008, -2.7))):
+    for i, (x, y) in enumerate(((1.008, 2.7), (-1.008, 2.7), (.925, -2.7), (-.925, -2.7))):              # the aft pair a little further in than in the data, clear of the wing roots
         h = C.lift_engine(ship, HULL, i+1, x, y, -.99, .15, uv, 1.2, length=.13)
-        C.belly_hole(ship, HULL, f"hatch_lift_{i+1}", *h, uv, "lift", .16, 105, 0, 1, outer=False)
+        C.belly_hole(ship, HULL, f"hatch_lift_{i+1}", *h, uv, "lift", .16, 150, 0, 1, outer=False, belly=BELLY)
+        ship.lift_bays.append(h)
         holes.append(h)
     C.main_engine(ship, 1, 0, Y(0), .26, .46, .95)
     step = (.24, .6, 1.5)[detail()]
     sl = HULL.lines(step, sorted({e for h in holes for e in h[:2] if e < GLASS0}), HULL.s0, GLASS0)
     b, t = NOSE.belt(GLASS0), QTOP
     ql = HULL.qlines((64, 28, 14)[detail()], sorted({round(e, 6) for h in holes for e in h[2:]}|{b, t, 1-b, 1-t, .5}))
-    out.join(HULL.skin(sl, ql, "paint", uv, [h for h in holes if h[1] <= GLASS0]))
+    out.join(C.tiled(HULL.skin(sl, ql, "paint", uv, [(h[0], min(h[1], GLASS0), *h[2:]) for h in holes if h[0] < GLASS0]), HULL, BELLY))
     tail = [HULL.point(.7, q)[::2] for q in ql[:-1]]
     out.join(P.slab(tail, 0, .02, C.COPPER).moved(chain(T(0, Y(.7), 0), rot("x", 90))))
     nose_skin(ship, uv, holes)
+    C.trim(ship, HULL, BELT, BELLY, .95, GLASS0, 1.0, holes, .014)
+    C.stripe(ship, HULL, BELT-.045, .006, C.COPPER, GLASS0, 14.5, holes)
+    C.lettering(ship, HULL, "LINNET", .13, 11.35, -.44, gap="  ")
+    C.lettering(ship, HULL, "CALLOWAY & FINCH", .055, 3.3, .02, gap=" ")
     for sg, n in ((1, "right"), (-1, "left")):
         w = C.Sail(WING if sg > 0 else mirror(WING), hull=HULL)
         w.build(ship, n, WFLAPS, WPANELS, regs["wingup"].uv, regs["winglow"].uv, side=n)
-        f = C.Sail(FIN if sg > 0 else mirror(FIN), (sg, 0, 0))
+        f = C.Sail(FIN if sg > 0 else mirror(FIN), (sg, 0, 0), meet=HULL)
         f.build(ship, "fin_"+n, FFLAPS, FPANELS, regs["finup"].uv, regs["finlow"].uv, group="rudder", side=n)
         tip, ftip = WING[-1][0], FIN[-1][0]
         C.nav(ship, f"light_nav_{n}", (sg*tip[0], tip[1]-.3, tip[2]+.01), (sg, 0, 0), "lightgreen" if sg > 0 else "lightred", "#54F08A" if sg > 0 else "#FF3A26", .03)
@@ -101,7 +103,7 @@ def outside(ship, uv, regs):
 def nose_skin(ship, uv, holes):
     """The glazed nose, with the nose leg's doors cut from the ivory below the belt."""
     mine = [h for h in holes if h[1] > GLASS0]
-    NOSE.build(ship, uv, (.22, .5, 1.2)[detail()], (10.5, 11.25, 12.0, 12.75, 13.4, 14.0), 2, .014, floor=FLOOR, inset=.09, cut=mine)
+    NOSE.build(ship, uv, (.22, .5, 1.2)[detail()], (10.5, 11.25, 12.0, 12.75, 13.4, 14.0), 2, .014, floor=FLOOR, inset=.09, cut=mine, belly=BELLY)
 
 
 def inside(ship):
@@ -109,32 +111,36 @@ def inside(ship):
     # works: all the machinery in one bay you can stand in
     C.salon(ship, HULL, "works", "Works bay", 3.05, 4.95, FLOOR, CEIL-.02, 0, PORTS, inset=.11, floor="deck", low="walnut", dado=.1, beams=False)
     C.divider(ship, HULL, 3.05, FLOOR, CEIL-.02)
-    for k, (kind, s, sg) in enumerate((("reactor", 4.6, 1), ("cooler", 4.6, -1), ("shield", 4.02, 1), ("drive", 4.02, -1), ("engines", 3.46, 1), ("tanks", 3.46, -1))):
+    for k, (kind, s, sg) in enumerate((("reactor", 4.65, 1), ("cooler", 4.65, -1), ("shield", 4.10, 1), ("drive", 4.10, -1), ("engines", 3.46, 1), ("tanks", 3.46, -1))):
         w = HULL.half_width(s-.2, FLOOR+.2, .13)
-        C.bay(ship, kind, sg*(w-.17), Y(s), FLOOR, 90*sg, .54, 1.12, .34)
+        d = .34 if s > 3.5 else .22                                     # the last pair leaves room for the folded legs
+        C.bay(ship, kind, sg*(w-d/2), Y(s), FLOOR, 90*sg, .54, 1.12, d)
+    if fine():
+        for sg in (-1, 1):                                             # lids over the legs, which fold up past the floor here
+            for w, l, x, s in ((.32, .75, .52, 3.445), (.12, .10, .74, 3.78)):
+                ins.join(P.box(w, l, .44, "walnut", .008, (sg*x, Y(s), FLOOR+.22))).join(P.box(w+.02, l+.01, .022, "walnut", .008, (sg*x, Y(s), FLOOR+.445)))
     # cabin: berth, galley, wash corner and the stair door
     C.salon(ship, HULL, "cabin", "Cabin", 5.05, 9.7, FLOOR, CEIL, 0, WINDOWS, [ship.stair], .11, beams=True)
-    C.divider(ship, HULL, 5.0, FLOOR, CEIL, [dict(name="door_works", u=0, w=.82, h=1.97, joins=("works", "cabin"))])
+    C.divider(ship, HULL, 5.0, FLOOR, CEIL, [dict(name="door_works", u=0, two=True, w=.82, h=1.97, joins=("works", "cabin"))])
     C.put(ship, C.rug(.95, 3.0), .05, Y(7.2), FLOOR+.001)
-    C.put(ship, C.bed(.74, 1.9), -.68, Y(6.15), FLOOR, 0, (.8, 1.96, .5))
+    C.put(ship, C.bed(.74, 1.9), -.68, Y(6.15), FLOOR, 0, (.84, 1.96, .5))
     C.put(ship, C.galley(1.15, False), .80, Y(7.72), FLOOR, 90, (1.15, .55, .92))
     C.put(ship, C.basin(.56, False), .82, Y(6.75), FLOOR, 90, (.56, .4, .84))
-    C.put(ship, C.wardrobe(.6, 1.7, .36), .80, Y(5.45), FLOOR, 90, (.6, .4, 1.7))
-    C.put(ship, C.armchair(), -.72, Y(7.8), FLOOR, -90, (.7, .62, .8))
+    C.put(ship, C.dresser(.66, .78, .36), .86, Y(5.50), FLOOR, 90, (.66, .38, .78))
+    C.put(ship, C.armchair(), -.66, Y(7.8), FLOOR, -90, (.74, .70, .8))
     C.put(ship, C.table(.2, .5), -.82, Y(8.5), FLOOR, 0, (.36, .36, .5))
     C.put(ship, C.lamp(.34, .11), -.82, Y(8.5), FLOOR+.5)
     C.bay(ship, "air", -.86, Y(9.08), FLOOR, -90, .5, 1.12, .30)
+    C.curtains(ship, HULL, WINDOWS, -.03, 1.01, .11, .13, (-1,), (False, True))
     if fine():
         for w in WINDOWS:
-            for sg in (1, -1):
-                for s in (w[0]-.06, w[1]+.06):
-                    x = HULL.half_width(s, .92, .17)
-                    ins.join(C.curtain(1.12, .12).moved(chain(T(sg*x, Y(s), -.16), rot("z", 90*sg))))
-        ins.join(P.extinguisher().at(-.98, Y(9.5), FLOOR+.25))
+            C.blind(ship, HULL, w, .11)
+        ins.join(C.extinguisher().turned("z", -90).at(-HULL.half_width(9.52, FLOOR+.4, .115), Y(9.52), FLOOR+.28))
+        ins.join(C.lamp(.30, .09).at(.90, Y(5.32), FLOOR+.78))
     # helm: two seats in the glass
     C.salon(ship, HULL, "helm", "Helm", 9.7, 13.0, FLOOR, CEIL, 0, (), inset=.09, sides=(), light=False, beams=False, ceil="skip")
     C.side_solids(ship, HULL, 9.7, 13.0, FLOOR, CEIL, .09, piece=.7)
-    C.divider(ship, HULL, 9.7, FLOOR, CEIL, [dict(name="arch", u=0, w=1.05, h=1.99, leaf=False, joins=())], inset=.10)
+    C.divider(ship, HULL, 9.7, FLOOR, CEIL, [dict(name="arch", u=0, w=1.05, h=1.99, leaf=False, joins=())], inset=.125)
     for x, n, role in ((-.42, "seat_pilot", "pilot"), (.42, "seat_guest", "crew")):
         C.put(ship, C.seat(), x, Y(10.95), FLOOR, 0, (.5, .5, .55))
         ship.seat(n, (x, Y(10.95), FLOOR+.52), (x, Y(11.02), FLOOR+1.29), role)
@@ -150,9 +156,15 @@ def inside(ship):
 
 
 def build():
+    C.set_soft(2)
     ship = Ship("linnet", "Calloway & Finch", LENGTH, GROUND, flies=("wings", "vtol"))
     ship.atlas, hull, regs = paint()
-    ship.stair = C.airstair(ship, HULL, "door_entry", *DOOR, FLOOR, 1.18, "cabin", hull.uv, inset=.11)
+    ship.stair = C.airstair(ship, HULL, "door_entry", *DOOR, FLOOR, 1.18, "cabin", hull.uv, inset=.11, belly=BELLY, belt=BELT, line=.014)
+    ship.lift_bays = []
     outside(ship, hull.uv, regs)
     inside(ship)
+    for h in ship.lift_bays if fine() else ():
+        C.box_in(ship, HULL, h, .16)
+    x, _, z = HULL.point(9.62, Q(9.62, -.42))
+    F.door_button(ship, "door_entry", (x+.12, Y(9.62), -.50), (1, 0, 0), C.IVORY, .10)
     return C.finish(ship)
