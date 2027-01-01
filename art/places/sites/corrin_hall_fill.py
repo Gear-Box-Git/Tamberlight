@@ -738,5 +738,5 @@ def fill(p):
     corrin_lodgings.build(p)
     lamps(p)
     people(p)
-    p.spawn("arrive", spot(0.0, 9.6), 90)
+    p.spawn("arrive", spot(0.0, 9.6), -90)  # facing the lifts, with the pillar behind
     p.spawn("hall", spot(12.0, 2.0), 0)

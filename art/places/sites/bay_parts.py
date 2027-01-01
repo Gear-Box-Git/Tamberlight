@@ -113,6 +113,14 @@ def ring_lift(p, b, words="Lift to the Ring", under="Arrivals, shops, ships, the
     p.volume("interior_ring_lift", "interior", (0, 1.4, b.z + 2.0), (3.0, 3.4, 3.2))
 
 
+def freight(m, x, z, hx, hz, wide, size):
+    """Where freight is handed in: an outline on the floor, `hx` by `hz` from its middle to its outer edge, and the word, read from the lift."""
+    for s in (-1, 1):
+        m.slab("yellow", x - hx, x + hx, 0.001, 0.007, *sorted((z + s * hz, z + s * (hz - wide))), bevel=0, color=0.9)
+        m.slab("yellow", *sorted((x + s * hx, x + s * (hx - wide))), 0.001, 0.007, z - hz + wide, z + hz - wide, bevel=0, color=0.9)
+    m.text("paint_white", "FREIGHT", size, (x, 0.002, z + size / 2), rx(-90), 0.005, color=0.85)
+
+
 def desk(p, b):
     """The desk beside the ship. It faces the middle of the floor, with free floor before it."""
     s = 1 if b.desk[0] > 0 else -1
@@ -152,11 +160,11 @@ def portal(m, b):
     f, j, zb = b.front, b.jamb, -b.z - 0.3
     top = b.h + 1.0
     for s in (-1, 1):
-        m.slab("hull_orange", *sorted((s * b.door_w, s * (j + 0.5))), -1.6, top, f, f + 0.3, bevel=0.04)
+        m.slab("orange", *sorted((s * b.door_w, s * (j + 0.5))), -1.6, top, f, f + 0.3, bevel=0.04)
         m.slab("hull_grey", *sorted((s * j, s * (j + 0.5))), -1.6, top, f + 0.3, zb, bevel=0)
         if j > b.x + 0.1:  # the pocket stands out past the room: close its back
             m.slab("hull_grey", *sorted((s * b.x, s * (j + 0.5))), -1.6, top, zb, zb + 0.3, bevel=0)
-    m.slab("hull_orange", -b.door_w, b.door_w, b.door_h, top, f, f + 0.3, bevel=0.04)
+    m.slab("orange", -b.door_w, b.door_w, b.door_h, top, f, f + 0.3, bevel=0.04)
     m.slab("hull_grey", -j - 0.5, j + 0.5, top - 0.4, top, f + 0.3, zb, bevel=0)
     m.slab("hull_dark", -j, j, -1.6, -0.04, f, zb, bevel=0)
     m.slab("steel", -j, j, -0.04, 0.012, f, -b.z, bevel=0)

@@ -140,9 +140,9 @@ def build(p):
         put(p, piece, mid(i) + z, BACK - 0.005, GY, yaw=-90)
         p.point(name, "terminal", cc.stand(mid(i) + z, BACK - 1.45, GY)[0], 1.3, label=label)
     p.point("term_jobs", "terminal", cc.stand(mid(13) + 1.85, BACK - 1.2, GY)[0], 1.3, label="Jobs")
-    for k in range(12):  # two rows before the beds, looking out over the hall
+    for k in range(12):  # two rows before the beds, looking along the hall to the lifts
         at, _ = cc.stand(18.9 + 2.0 * (k // 2) + 0.9 * (k % 2), (10.9, 9.7)[k % 2], GY + 0.02)
-        p.spawn(f"arrive_{k + 1}", at, 90)
+        p.spawn(f"arrive_{k + 1}", at, 22)
     m = Mesh()  # the name, hung over the middle of the beds and read from the gallery and from below
     cc.hanging(m, 3.0, 0.5, ([("words", "Ring Lodgings")], [("words", "Ring Lodgings")]), 1.0)
     q = Mesh()
