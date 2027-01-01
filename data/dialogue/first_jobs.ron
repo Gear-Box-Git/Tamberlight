@@ -1,0 +1,16 @@
+// What Rosa says in the first jobs that are not a delivery. The flight down shares her lines in first_delivery.ron.
+[
+    (id: "first_sit", who: "rosa", text: "She is small, but she is yours. Climb in and take the pilot's seat."),
+    (id: "first_dig_go", who: "rosa", text: "So you want to dig. Vantry has a wall full of lampstone and nobody to hit it. Take a lift up to your hangar."),
+    (id: "first_dig_work", who: "rosa", text: "The cutting is just east of the pads. Warm the rock, then crack it. Too hot and it bursts, so watch the glow."),
+    (id: "first_repair_go", who: "rosa", text: "You fix things. Good. Vantry has four leaking pipes and a lot of excuses. Take a lift up to your hangar."),
+    (id: "first_repair_work", who: "rosa", text: "Look for the steam, and hold the sealer on each leak until it goes quiet."),
+    (id: "first_survey_go", who: "rosa", text: "A surveyor. Vantry wants to dig, and somebody should look first. That is you. Take a lift up to your hangar."),
+    (id: "first_survey_work", who: "rosa", text: "Five markers in the cutting, east of the pads. Hold the scanner still on each one and let it think."),
+    (id: "first_race_go", who: "rosa", text: "A racer. Of course. One slow lap of the Ring before anybody lets you near a clock. Take a lift up to your hangar."),
+    (id: "first_race_work", who: "rosa", text: "Eight gates, in order. Nobody is timing you. Just do not hit my station."),
+    (id: "first_fare_go", who: "rosa", text: "Your first passenger has never seen a sky. Be kind, and be gentle on the way down. Take a lift up to your hangar."),
+    (id: "first_fare_work", who: "rosa", text: "You are down, and nobody is sick. Walk them along to the street and let them look up."),
+    (id: "first_bounty_go", who: "rosa", text: "A hunter. Somebody in a ship made of scrap is robbing my haulers. Take a lift up to your hangar, and check your guns."),
+    (id: "first_bounty_work", who: "rosa", text: "Stop their engines. You do not have to blow them up. If it goes badly, come home."),
+]

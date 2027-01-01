@@ -46,6 +46,7 @@ enum Pressure {
     Good,
     Thin,
     None,
+    Foul,
 }
 
 impl Default for Suit {
@@ -55,10 +56,12 @@ impl Default for Suit {
 }
 
 impl Suit {
-    /// One tick with this pressure round the wearer, Pa.
-    pub fn step(&mut self, pressure: f64, puffing: bool) -> Option<SuitNews> {
+    /// One tick with this pressure round the wearer, Pa. `foul` is air that presses well enough but
+    /// cannot be breathed, such as smoke.
+    pub fn step(&mut self, pressure: f64, foul: bool, puffing: bool) -> Option<SuitNews> {
         let dt = TICK_DT as f32;
         self.outside = match pressure {
+            p if p >= GOOD && foul => Pressure::Foul,
             p if p >= GOOD => Pressure::Good,
             p if p >= THIN => Pressure::Thin,
             _ => Pressure::None,
@@ -111,6 +114,7 @@ impl Suit {
             Pressure::Good => Outside::Safe,
             Pressure::Thin => Outside::Thin,
             Pressure::None => Outside::None,
+            Pressure::Foul => Outside::Bad,
         };
         own
     }
@@ -151,7 +155,7 @@ mod tests {
     use super::*;
 
     fn seconds(s: &mut Suit, n: f64, pressure: f64) -> Vec<SuitNews> {
-        (0..(n / TICK_DT).round() as u32).filter_map(|_| s.step(pressure, false)).collect()
+        (0..(n / TICK_DT).round() as u32).filter_map(|_| s.step(pressure, false, false)).collect()
     }
 
     #[test]
@@ -176,5 +180,16 @@ mod tests {
         assert!(s.wear(true));
         seconds(&mut s, 60.0, ROOM);
         assert!(s.helmet && s.wear(false) && !s.helmet, "on by hand stays on until taken off by hand");
+    }
+
+    #[test]
+    fn smoke_shuts_the_helmet_and_uses_the_suits_air() {
+        let mut s = Suit::default();
+        for _ in 0..30 * 60 {
+            s.step(ROOM, true, false);
+        }
+        assert!(s.helmet && !s.wear(false) && s.air < 0.95 && s.own().outside == Outside::Bad);
+        seconds(&mut s, 30.0, ROOM);
+        assert!(!s.helmet && s.air == 1.0);
     }
 }

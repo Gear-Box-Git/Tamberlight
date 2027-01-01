@@ -36,4 +36,8 @@
         near: Corrin, first: 3, last: 3,
         gang: (target: "raider", kinds: ["wren", "wren", "digger"], at: (6000.0, 3500.0, -10000.0), spread: 900.0),
     ),
+    "first_bounty": (
+        near: Corrin, first: 4, last: 4,
+        gang: (target: "raider", kinds: ["scrap"], at: (4000.0, 2500.0, -9000.0), spread: 400.0),
+    ),
 }

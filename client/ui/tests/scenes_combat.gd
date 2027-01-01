@@ -14,6 +14,16 @@ static func combat_hud(root: Node) -> void:
 	root.add_child(h)
 
 
+static func combat_repairs(root: Node) -> void:
+	_space(root)
+	var s := _state(root)
+	var order := {"type": "FixHere"}
+	s.combat.merge({"role": null, "incoming": [], "contacts": [], "ship": -1, "repairs": [
+		{"at": Vector3(-0.8, -0.3, -3), "reach": 1.6, "near": true, "text": "Patch the reactor", "order": order},
+		{"at": Vector3(1.4, 0.2, -5), "reach": 1.6, "near": false, "text": "Swap a fuse for the cooler", "order": order}]}, true)
+	root.add_child(CombatHud.make(s))
+
+
 static func combat_systems(root: Node) -> void:
 	var s := _state(root)
 	s.combat["role"] = "Engineer"
