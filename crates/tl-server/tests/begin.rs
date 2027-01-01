@@ -50,13 +50,12 @@ fn a_new_player_wakes_in_the_hall_and_owns_nothing_that_flies() {
     assert_eq!(woke.frame, FrameId::Body(body::CORRIN_RIM));
     assert!(g.jobs().ships_of(ANN).is_empty() && offers(&g, ANN).is_empty());
     let can = starts(&mut g, ANN).unwrap();
-    assert_eq!(can, ["courier", "miner", "repairer", "surveyor", "racer", "pilot"], "no hunters where nobody fights");
+    assert_eq!(can, ["courier", "miner", "repairer", "surveyor", "racer", "pilot", "hunter"]);
     // They stay on their feet as the wheel turns.
     for _ in 0..300 {
         g.step(|_, _| Control::None);
     }
     assert!(foot(&g, ANN).unwrap().pos.distance(woke.pos) < 0.3);
-    assert_eq!(begin(&mut g, ANN, "hunter"), Err(Refusal::Invalid));
     assert_eq!(begin(&mut g, ANN, "admiral"), Err(Refusal::Invalid));
     assert!(g.jobs().ships_of(ANN).is_empty());
 }
