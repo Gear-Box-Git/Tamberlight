@@ -4,7 +4,7 @@ extends SceneTree
 ## subject: ship:<name>, place:<name>, kit:<file in assets/places>, gun:<name>[+part...], model:<res path>,
 ##   person:<body>[:<clothes>], armour:<body>:<maker_weight>, animal:<kind>, module:<piece of a base>,
 ##   base:<kind of module, or a few joined with +>
-## sets, for a ship: orbit, walk, near, under, moves, motion, rooms, states, far. For a place: floors, things.
+## sets, for a ship: orbit, walk, near, under, moves, motion, rooms, states, far. For a place: floors, things, doors, use, reach.
 ##   For the rest: still, motion, damaged (people and base modules). levels works on all of them, when asked for.
 ## cam=x,y,z,tx,ty,tz,fov takes a picture of your own instead; give more with ; between, each as name@pose@numbers. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
 ## Beside each picture goes a second one for the machine: holes (green) and the backs of surfaces (magenta).
@@ -17,13 +17,15 @@ const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far
 const FOV := 80.0
 
 var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
-	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1"}
+	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1", "floors": "40", "quick": "", "resume": "", "seen": ""}
 var world: Node3D
 var caves: Node3D                    ## Beside open ground, so that a cave's mouth is not a hole into nothing.
 var cam := Camera3D.new()
 var _stage: Node3D
 var _views: Array[Dictionary] = []
 var _frame := 5
+var _settled := false
+var _solid_ship: PhysicsDirectSpaceState3D
 var _at := Vector3(0, 0, -3000)
 var _plain := Environment.new()
 var _back: ShaderMaterial
@@ -97,13 +99,29 @@ func _run() -> void:
 	if arg.only != "":
 		var some := RegEx.create_from_string(arg.only)
 		_views = _views.filter(func(v: Dictionary) -> bool: return some.search(v.name) != null)
+	var before := JSON.parse_string(FileAccess.get_file_as_string(arg.out + "/views.json")) as Dictionary if arg.resume != "" and FileAccess.file_exists(arg.out + "/views.json") else {}
+	if not before.is_empty():        # the same pieces as the first time
+		var had: Array = before.views.map(func(v: Dictionary) -> String: return v.name)
+		_views = _views.filter(func(v: Dictionary) -> bool: return not v.name.begins_with("thing_") or v.name in had)
+	elif arg.seen != "":             # a piece of a kit photographed for one place need not be taken again for the next
+		var old := FileAccess.get_file_as_string(arg.seen).split("\n", false)
+		_views = _views.filter(func(v: Dictionary) -> bool: return not (v.name.begins_with("thing_") and not v.name.begins_with("thing_own_") and v.name in old))
+		var f := FileAccess.open(arg.seen, FileAccess.READ_WRITE if FileAccess.file_exists(arg.seen) else FileAccess.WRITE)
+		f.seek_end()
+		for v in _views:
+			f.store_line(v.name)
+		f.close()
 	print("views ", _views.size())
 	_save_views()                    # so a run that is cut short still has its list
+	if arg.quick != "" and world:
+		world.set_quality(0, 0)
+		_views = _views.filter(func(v: Dictionary) -> bool: return v.get("inside", false) or not v.name.begins_with("floor_") or v.name.right(1) in ["0", "1"])
 	if arg.lamps == "0":
 		_views = _views.filter(func(v: Dictionary) -> bool: return v.get("inside", true))
 	if arg.list == "":
 		for v in _views:
-			await _shoot(v)
+			if arg.resume == "" or not FileAccess.file_exists("%s/%s.jpg" % [arg.out, v.name]):      # goes on after a run that was cut short
+				await _shoot(v)
 	_save_views()
 	print("DONE")
 	OS.kill(OS.get_process_id())     # the world's threads can hold up a normal quit
@@ -178,8 +196,16 @@ func _shoot(v: Dictionary) -> void:
 	var up: Vector3 = v.get("up", Vector3.UP if absf((v.to - v.from).normalized().y) < 0.985 else Vector3.FORWARD)
 	cam.look_at_from_position(v.from, v.to, up)
 	cam.fov = v.fov
-	await _settle()
+	var shut_in: bool = arg.quick != "" and world != null and (v.get("inside", false) or _ship != null or world != null and arg.quick != "" and _place != null and not (v.name.begins_with("floor_") and v.name.ends_with("_0")))
+	if world:                        # quick=1 leaves the moon out of all but the views out in the open, which is many times faster without a graphics card
+		world.get_node("Ground").visible = not shut_in
+	if not shut_in or not _settled:
+		await _settle()
+		_settled = true
 	if _place:
+		for q: Dictionary in _place.points():        # doors and lifts go back to shut and down after each view
+			if q.moves:
+				_place.set_point(q.name, v.get("open", 0.0) if v.get("moves", "") == q.name else 0.0, 0.0)
 		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
 		for i in int(arg.warm):         # people come in one a frame, and need a few seconds to find their stride
 			_place.run_to(float(arg.time) + (i + 1 - int(arg.warm)) / 60.0, cam.global_position)
@@ -298,7 +324,7 @@ func _level_views() -> void:
 # --- ships ---------------------------------------------------------------------------------------
 
 func _pose_ship(v: Dictionary) -> void:
-	var space: bool = v.get("stage", "ground") == "space"
+	var space: bool = v.get("stage", "ground") == "space" or arg.quick != ""      # the moon is what takes the time
 	_frame = 5 if space else 7
 	_at = Vector3(0, 0, -3000) if space else HIGH
 	_apron.visible = not space
@@ -347,6 +373,7 @@ func _plan_ship(name: String) -> void:
 	var box := _box_of(_ship._levels[0], false)
 	var mid := box.get_center()
 	var solid := _solids_of(_ship)
+	_solid_ship = solid
 	for i in 3:
 		await physics_frame
 	var sets := _sets(["orbit", "walk", "near", "under", "moves", "motion", "rooms", "states", "far"])
@@ -492,6 +519,7 @@ func _room_views(r: Dictionary) -> void:
 			var way := Vector3(sin(first + k * PI / 2), -0.18 if k % 2 == 0 else -0.45, cos(first + k * PI / 2))
 			_view("room_%s_%d_%d" % [r.name, i, k], p, p + way)
 	if spots:
+		_reach_views("room_%s" % r.name, spots[spots.size() / 2], low.y, _solid_ship, maxf(size.x, size.z))
 		var p := spots[0]
 		_view("room_%s_up" % r.name, p - Vector3(0, 0.3, 0), p + Vector3(c.x - p.x + 0.01, 1.2, c.z - p.z))
 		_view("room_%s_down" % r.name, p, p + Vector3(c.x - p.x + 0.01, -1.2, c.z - p.z))
@@ -677,9 +705,35 @@ func _plan_place(name: String) -> void:
 				walk.append(p)
 		rooms.append_array(_spread(here, 2))
 	print("in rooms ", rooms.size(), ", walkable with rooms ", walk.size())
-	var sets := _sets(["floors", "things"])
+	var sets := _sets(["floors", "things", "doors", "use", "reach"])
+	if "reach" in sets:      # the views that standing still in the middle misses: crouched, jumping, on top of things, close to a surface, over the shoulder
+		var some := _spread(walk, 6)
+		for i in some.size():
+			_reach_views("reach_%02d" % i, some[i], some[i].y - EYE, space, 60.0)
+		var tops: Array[Vector3] = []
+		for p: Vector3 in spots:     # a crate or a bench that somebody can climb on to from the floor beside it
+			if p not in walk and walk.any(func(w: Vector3) -> bool: return p.y - w.y > 0.35 and p.y - w.y < 1.4 and Vector2(p.x - w.x, p.z - w.z).length() < step * 1.5):
+				tops.append(p)
+		for p in _spread(tops, 4):
+			_view("reach_top_%d" % _views.size(), p, p + Vector3(sin(_views.size() * 2.0), -0.35, cos(_views.size() * 2.0)), {"inside": _place.is_indoors(p)})
+	if "doors" in sets:      # every door, gate and lift shut, half way and open, from both sides; a lift's rider as well
+		for q: Dictionary in _place.points().filter(func(q: Dictionary) -> bool: return q.moves):
+			_door_views(q, spots, space)
+	if "use" in sets:        # every screen, bed, seat and ladder from where somebody would stand to use it
+		for q: Dictionary in _place.points().filter(func(q: Dictionary) -> bool: return not q.moves):
+			var at := Place._v(q.at) + Vector3.UP * (0.6 if q.kind in ["bed", "seat"] else 1.25)
+			var near := spots.filter(func(p: Vector3) -> bool: return absf(p.y - EYE - q.at[1]) < 1.0 and p.distance_to(at) > 0.7 and p.distance_to(at) < 4.0)
+			near.sort_custom(func(a: Vector3, b: Vector3) -> bool: return absf(a.distance_to(at) - 1.6) < absf(b.distance_to(at) - 1.6))
+			if near.is_empty():
+				print("nowhere to stand near ", q.name)
+				continue
+			_view("use_%s_a" % q.name, near[0], at, {"inside": _place.is_indoors(near[0])})
+			for p: Vector3 in near:
+				if ((p - at) * Vector3(1, 0, 1)).angle_to((near[0] - at) * Vector3(1, 0, 1)) > 0.9:
+					_view("use_%s_b" % q.name, p, at, {"inside": _place.is_indoors(p)})
+					break
 	if "floors" in sets:
-		var chosen := rooms + _spread(walk, 40 if arg.step == "" else 90)
+		var chosen := rooms + _spread(walk, int(arg.floors) if arg.step == "" else 90)
 		for i in chosen.size():
 			var p := chosen[i]
 			var best := 0.0     # look first the way that sees farthest
@@ -710,6 +764,72 @@ func _plan_place(name: String) -> void:
 		for n in _place.find_children("*", "MeshInstance3D", true, false):
 			if n.mesh and n.owner == null and not _ship_part(n):
 				_thing(walk, "thing_own_%s" % n.name, [_place.global_transform.affine_inverse() * n.global_transform * n.get_aabb()])
+
+
+func _reach_views(name: String, p: Vector3, floor_y: float, space: PhysicsDirectSpaceState3D, far: float) -> void:
+	var inside: bool = _place != null and _place.is_indoors(p)
+	var near := far
+	var wall := Vector3.FORWARD
+	var open := Vector3.BACK
+	var most := 0.0
+	for k in 12:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 12)
+		var hit := _hit(space, p - Vector3.UP * 0.4, way, far)
+		var d: float = far if hit.is_empty() else hit.position.distance_to(p - Vector3.UP * 0.4)
+		if d < near:
+			near = d
+			wall = way
+		if d > most:
+			most = d
+			open = way
+	var more := {"inside": inside}
+	_view(name + "_crouch", Vector3(p.x, floor_y + 0.95, p.z), Vector3(p.x, floor_y + 0.95, p.z) + open + Vector3.UP * 0.12, more)
+	var roof := _hit(space, p, Vector3.UP, 1.1)
+	_view(name + "_jump", p + Vector3.UP * (0.7 if roof.is_empty() else maxf(0.0, roof.position.y - p.y - 0.2)), p + open - Vector3.UP * 0.35, more)
+	if near < far:
+		var close := p + wall * maxf(0.0, near - 0.5)
+		_view(name + "_close", close, close + wall - Vector3.UP * 0.15, more)
+		_view(name + "_along", close, close + wall.rotated(Vector3.UP, 1.2) - Vector3.UP * 0.1, more)
+	if most > 2.5:
+		_view(name + "_shoulder", p + Vector3.UP * 0.35 + open.rotated(Vector3.UP, 0.25) * 2.3, p - Vector3.UP * 0.3, more)
+
+
+func _door_views(q: Dictionary, spots: Array[Vector3], space: PhysicsDirectSpaceState3D) -> void:
+	var leaf: Node3D = _place.get_node_or_null(NodePath(String(q.name)))
+	if leaf == null or leaf is not MeshInstance3D:
+		for n in _place.find_children(q.name, "MeshInstance3D", true, false):
+			leaf = n
+	if leaf is not MeshInstance3D:
+		print("no model of ", q.name)
+		return
+	var b: AABB = leaf.transform * (leaf as MeshInstance3D).get_aabb()
+	var c := b.get_center()
+	var lift: bool = q.kind == "lift"
+	var across := Vector3.RIGHT if b.size.x < b.size.z else Vector3.BACK
+	var want := clampf(b.size.length() * 0.9, 1.8, 9.0)
+	for side: int in [1, -1]:
+		var best := Vector3.INF
+		var least := 5.0
+		for p in spots:
+			var off := (p - c) * Vector3(1, 0, 1)
+			if p.y < b.position.y or p.y > b.end.y + (3.0 if lift else 1.0) or off.dot(across) * side < 0.5:
+				continue
+			var miss := absf(off.length() - want) + absf(off.cross(across).y) * 0.4
+			if miss < least:
+				least = miss
+				best = p
+		if not best.is_finite():
+			print("no view of ", q.name, " from side ", side)
+			continue
+		var to := Vector3(c.x, clampf(c.y, best.y - 1.2, best.y + 1.0), c.z)
+		for open: float in ([0.0, 0.5, 1.0] if side == 1 else [0.0, 1.0]):
+			_view("door_%s_%s_%s" % [q.name, "a" if side == 1 else "b", {0.0: "shut", 0.5: "half", 1.0: "open"}[open]], best, to,
+				{"moves": q.name, "open": open, "inside": _place.is_indoors(best)})
+	if lift:
+		for open: float in [0.0, 0.5, 1.0]:
+			var on := Vector3(c.x, b.position.y + EYE + 0.1, c.z) + Place._v(q.travel) * smoothstep(0.0, 1.0, open)
+			for k in 2:
+				_view("door_%s_ride_%d_%d" % [q.name, roundi(open * 100), k], on, on + across.rotated(Vector3.UP, k * PI / 2 + 0.3) - Vector3.UP * 0.25, {"moves": q.name, "open": open})
 
 
 func _ship_part(n: Node) -> bool:

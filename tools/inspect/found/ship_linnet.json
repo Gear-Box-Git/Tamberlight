@@ -22,5 +22,7 @@
 {"check": "moves", "what": "gear goes through it", "part": "out:gear_left/palette", "at": [-0.6, -0.86, 4.18], "mover": "out:gear_door_left", "deep": 0.24, "open": [0.08, 0.08, 0.08], "size": [0.33, 0.55, 0.14]},
 {"check": "moves", "what": "gear goes through it", "part": "out:gear_right/palette", "at": [0.6, -0.85, 4.2], "mover": "out:gear_door_right", "deep": 0.24, "open": [0.08, 0.08, 0.08], "size": [0.33, 0.55, 0.14]},
 {"check": "moves", "what": "lift goes through it", "part": "out:hull/palette", "at": [1.03, -0.89, 2.62], "mover": "out:hatch_lift_3", "deep": 0.2, "open": [0.17, 0.33, 0.75], "size": [0.3, 0.15, 0.3]},
-{"check": "moves", "what": "door_works goes through it", "part": "out:hull/palette", "at": [1.24, -0.65, 2.03], "mover": "door_works", "deep": 0.38, "open": [0.92, 1.0, 1.0], "size": [7.22, 0.7, 7.1]}
+{"check": "moves", "what": "door_works goes through it", "part": "out:hull/palette", "at": [1.24, -0.65, 2.03], "mover": "door_works", "deep": 0.38, "open": [0.92, 1.0, 1.0], "size": [7.22, 0.7, 7.1]},
+{"check": "trips", "what": "slot in the floor", "part": "room_cabin/parquet", "at": [0.06, -0.78, 2.01], "wide": 0.1, "run": 0.6},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_cabin/palette", "other": "room_cabin/wood", "at": [0.71, 0.14, -0.75], "area": 0.014, "times": 2}
 ]

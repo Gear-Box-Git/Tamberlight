@@ -13,5 +13,8 @@
 {"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [16.43, 0.17, 19.35], "size": [0.38, 0.09, 0.58], "gap": 0.069, "nearest": "own:wrecks/white", "pieces": 1},
 {"check": "loose", "what": "touches nothing", "part": "own:wrecks/white", "at": [4.59, 0.55, 19.72], "size": [0.87, 0.45, 1.5], "gap": 0.046, "nearest": "own:wrecks/white", "pieces": 1},
 {"check": "ends", "what": "pipe ends in the air", "part": "sk_stair_4#0/white", "at": [3.07, 1.0, 8.2], "thick": 0.048, "long": 6.65, "points": [0.0, -0.61, 0.8], "free": 1.65, "times": 4},
-{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:stilts/white", "at": [3.0, 5.1, 2.95], "thick": 0.052, "long": 1.1, "points": [0.0, 1.0, 0.0], "free": 3.0}
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:stilts/white", "at": [3.0, 5.1, 2.95], "thick": 0.052, "long": 1.1, "points": [0.0, 1.0, 0.0], "free": 3.0},
+{"check": "trips", "what": "lip across the floor", "part": "own:scale/white", "at": [-1.36, 0.07, 3.61], "high": 0.07, "run": 9.3, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "sk_stair_4#0/grating", "other": "sk_stair_4#0/white", "at": [4.1, 0.6, 7.67], "area": 0.621},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:stilts/white", "other": "sk_stair_4#0/grating", "at": [4.1, 4.0, 3.03], "area": 0.034}
 ]
