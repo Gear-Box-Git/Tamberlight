@@ -123,11 +123,11 @@ def lately(workflow):
 
 
 def with_main(branch):
-    """The checked group, joined with main if all that main gained meanwhile is how the checks run. The game is then
+    """The checked group, joined with main if all that main gained meanwhile is how the checks run, or writing. The game is then
     exactly what was checked. Anything else has to go round again."""
     group = f"origin/{branch}"
     gained = git("diff", "--name-only", f"{group}...origin/main").stdout.split("\n")
-    if any(f and not f.startswith(".github/") and f not in ("tools/build/train.py", "docs/WORKSTREAMS.md") for f in gained):
+    if any(f and not f.startswith(".github/") and not f.endswith(".md") and f != "tools/build/train.py" for f in gained):
         return group
     git("checkout", "--detach", group)
     who = ("-c", "user.name=tamberlight train", "-c", "user.email=github-actions[bot]@users.noreply.github.com")
