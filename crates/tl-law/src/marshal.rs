@@ -104,6 +104,11 @@ impl MarshalOffice {
         online.iter().copied().filter(|w| self.badges.contains_key(w)).collect()
     }
 
+    /// Everyone with a badge.
+    pub fn marshals(&self) -> impl Iterator<Item = AccountId> + '_ {
+        self.badges.keys().copied()
+    }
+
     /// Pay for minutes of real patrol: the server counts only minutes in which the marshal passed a
     /// waypoint, scanned a ship or answered a call, so parking earns nothing.
     pub fn pay_shift(&mut self, who: AccountId, area: &str, active: i64, book: &mut LawBook, now: Time) -> Result<Vec<Entry>, LawError> {
@@ -176,6 +181,21 @@ impl MarshalOffice {
             self.badges.get_mut(&who).expect("checked above").merit += 10;
         }
         Ok(a)
+    }
+
+    /// Take in someone who has a sentence to serve but is no outlaw, such as a smuggler. There is no
+    /// bounty on them, so it pays nothing, and it counts as much as an answered call.
+    pub fn detain(&mut self, who: AccountId, on: AccountId, area: &str, book: &mut LawBook, now: Time) -> Result<Time, LawError> {
+        self.still_fit(who, book, now)?;
+        if !self.on_shift(who) {
+            return Err(LawError::OffDuty);
+        }
+        if who == on {
+            return Err(LawError::NotWanted);
+        }
+        let sentence = book.detain(on, area, now)?;
+        self.answered_call(who);
+        Ok(sentence)
     }
 
     pub fn answered_call(&mut self, who: AccountId) {

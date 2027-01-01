@@ -61,6 +61,20 @@ struct Offence {
     /// Already includes the area's level when it happened.
     minutes: i64,
     bounty: i64,
+    /// Between friends: a fine to pay, and nothing that guards or hunters come for.
+    #[serde(default)]
+    private: bool,
+}
+
+/// Someone the police are after, for the wanted list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Outlaw {
+    pub who: AccountId,
+    pub bounty: i64,
+    /// Their latest crime that made them an outlaw, where and when.
+    pub crime: Crime,
+    pub area: String,
+    pub at: Time,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -71,6 +85,12 @@ pub struct Area {
     level: Level,
     /// No patrols, no tax, no records: the Grindstone.
     lawless: bool,
+}
+
+impl Offence {
+    fn hunted(&self) -> bool {
+        !self.private && (self.crime.is_serious() || self.crime == Crime::PrisonBreak)
+    }
 }
 
 /// Everything the police know. Save it with the commits it belongs to.
@@ -157,6 +177,11 @@ impl LawBook {
         Ok(self.level(area, now)?.map(|l| self.spec.level(l)))
     }
 
+    /// What the area does about crime, as it was when last worked out. Calm where there is no law.
+    pub fn known(&self, area: &str) -> &LevelSpec {
+        self.spec.level(self.areas.get(area).map_or(Level::Calm, |a| a.level))
+    }
+
     /// Trade tax in hundredths of a percent, for `tl-market`.
     pub fn tax_bp(&mut self, area: &str, now: Time) -> Result<i64, LawError> {
         Ok(self.policing(area, now)?.map_or(0, |l| l.tax_bp))
@@ -172,7 +197,8 @@ impl LawBook {
         }
         let c = self.spec.crime(r.crime).clone();
         // Friends shooting friends is their own affair: on the record as a fine, never an outlaw's bounty.
-        let counts = r.crime.is_serious() && r.relation == Relation::Strangers && self.is_news(r, now);
+        let private = r.relation == Relation::Linked && r.victim.is_some();
+        let counts = r.crime.is_serious() && !private && self.is_news(r, now);
         let badge = self.badges.get(&r.by).is_some_and(|t| now - t < BADGE_MEMORY);
         let minutes = c.minutes * self.spec.level(level).sentence_percent / 100 * if badge && r.crime.is_serious() { 2 } else { 1 };
         let id = self.next;
@@ -184,7 +210,8 @@ impl LawBook {
             victim: r.victim,
             at: now,
             fine: c.fine + r.taken.saturating_mul(3) / 2,
-            minutes,
+            minutes: if private { 0 } else { minutes },
+            private,
             bounty: if counts { self.spec.bounty_for(r.crime) } else { 0 },
         });
         let points = if counts { c.points } else { 0 };
@@ -215,7 +242,18 @@ impl LawBook {
 
     /// Wanted for a serious crime: anyone may fire on them, and they may not change shard.
     pub fn is_outlaw(&self, who: AccountId) -> bool {
-        self.offences(who).any(|o| o.crime.is_serious() || o.crime == Crime::PrisonBreak)
+        self.offences(who).any(Offence::hunted)
+    }
+
+    /// Everyone the police are after, the dearest first.
+    pub fn outlaws(&self) -> Vec<Outlaw> {
+        let last = |who: &AccountId, list: &[Offence]| {
+            let o = list.iter().rev().find(|o| o.hunted())?;
+            Some(Outlaw { who: *who, bounty: self.bounty(*who), crime: o.crime, area: o.area.clone(), at: o.at })
+        };
+        let mut all: Vec<_> = self.records.iter().filter_map(|(who, list)| last(who, list)).collect();
+        all.sort_by_key(|o| (-o.bounty, o.who));
+        all
     }
 
     pub fn may_switch_shard(&self, who: AccountId) -> bool {
@@ -315,7 +353,7 @@ impl LawBook {
         let id = self.next;
         self.next += 1;
         let minutes = self.spec.crime(Crime::PrisonBreak).minutes + (left + MINUTE - 1) / MINUTE;
-        let o = Offence { id, area: area.into(), crime: Crime::PrisonBreak, victim: None, at: now, fine: 0, minutes, bounty: 0 };
+        let o = Offence { id, area: area.into(), crime: Crime::PrisonBreak, victim: None, at: now, fine: 0, minutes, bounty: self.spec.bounty.prison_break, private: false };
         self.records.entry(who).or_default().push(o);
     }
 
