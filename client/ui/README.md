@@ -31,7 +31,7 @@ On in every world. `UiState.deals` holds `open`, and `shop`, `stalls`, `contract
 Workshops and bases work the same way, off unless the server runs with `--preview craft` or `--preview bases`. `UiState.making` holds the last news of each kind as the server sent it. The screens are in `client/bases`: `making.gd` turns the news into words and into what the screens show, and `make_desk.gd` sends one request at a time and looks again every ten seconds.
 ## Friends, party and company
 
-Off unless the server runs with `--preview social`. Then `UiState.social` holds `open`, the fields of `Circle` in `crates/tl-core/src/social.rs`, and `roster`, the company's card, once asked for. `UiDemo.social()` shows the shape. `UiPeopleScreen` extends `UiDealScreen` and sends `{"type": "Social", "value": ...}`. The server tells a player that the company's card has changed once for each card it sent, so a screen that shows it asks again. `UiState.crew` is the party for the HUD, and `UiGameLink.mark_here()` marks where the player stands.
+On in every shared world, and not in single player. `UiState.social` holds `open`, the fields of `Circle` in `crates/tl-core/src/social.rs`, and `roster`, the company's card, once asked for. `UiDemo.social()` shows the shape. `UiPeopleScreen` extends `UiDealScreen` and sends `{"type": "Social", "value": ...}`. The server tells a player that the company's card has changed once for each card it sent, so a screen that shows it asks again. `UiState.crew` is the party for the HUD, and `UiGameLink.mark_here()` marks where the player stands.
 
 ## Controls
 
@@ -67,7 +67,7 @@ A third argument to the capture sets text size, such as `2.0`.
 
 - No on-screen keyboard, so typing a name or address needs a keyboard.
 - Voice shows who is talking; carrying the sound itself is not built.
-- Friends, News and Law on the wrist device say they are not open yet.
+- News and Law on the wrist device say they are not open yet. Friends is not there at all in single player.
 - The map has no zoom to a landing pad, and the job board cannot post or share jobs.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
 

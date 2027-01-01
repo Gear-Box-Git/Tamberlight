@@ -453,10 +453,12 @@ fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
     server.close();
 }
 
-/// Trade is finished, so nobody has to ask for it: in new worlds, in ones saved before it, and online as alone.
+/// What is finished nobody has to ask for, in new worlds and in old ones. Friends and parties are for shared
+/// worlds only.
 #[test]
-fn every_world_has_trade_and_nothing_unfinished() {
-    for (how, old) in [(vec![], true), (vec!["--solo"], false), (vec!["--preview", "trade"], false)] {
+fn every_world_has_what_is_finished_and_nothing_else() {
+    let shared = ["trade", "social"];
+    for (how, old, on) in [(vec![], true, &shared[..]), (vec!["--solo"], false, &shared[..1]), (vec!["--preview", "trade"], false, &shared[..])] {
         let folder = Folder::new();
         let id = Identity::generate().unwrap();
         if old {
@@ -476,7 +478,7 @@ fn every_world_has_trade_and_nothing_unfinished() {
             }
             assert!(Instant::now() < end, "{how:?}: {told:?}, shops open: {open}");
         }
-        assert_eq!(told.unwrap(), ["trade"], "{how:?}");
+        assert_eq!(told.unwrap(), on, "{how:?}");
         drop(me);
         server.close();
     }

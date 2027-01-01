@@ -51,6 +51,12 @@ To play with friends: one of you chooses Multiplayer, then Host a game. The menu
 needs this same version. You each wake in a flat beside your own hangar at Corrin
 Ring, and are told which hangar a friend's ship is in when they join.
 
+Friends and party, in the same menu, is where you add friends, start a party, lend
+your ships to it, start a company or ask for a mentor. In a party you see where the
+others are, talk from anywhere, and share the pay of jobs signed from then on. If a
+borrower leaves your ship somewhere, type /tow in chat to have it brought to a port.
+Blocking someone is there too: they no longer hear you or see that you are here.
+
 On foot:
   W A S D, mouse    walk, look
   Shift, Space, Ctrl  run, jump, crouch

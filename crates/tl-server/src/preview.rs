@@ -1,6 +1,8 @@
 //! Unfinished features, each off unless the server is started with `--preview NAME`. Those in
-//! `Preview::OPEN` are finished, and on in every world.
+//! `Preview::OPEN` are finished, and on in every world that `Preview::open_in` names.
 //! How to add one: FEATURES.md.
+
+use crate::save::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Preview {
@@ -31,8 +33,17 @@ pub enum Preview {
 impl Preview {
     pub const ALL: [Self; 11] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social, Self::Ships, Self::Stories, Self::Animals];
 
-    /// On in every world. They keep their names, so that tests can run without them and the game can ask.
-    pub const OPEN: [Self; 1] = [Self::Trade];
+    /// Finished. They keep their names, so that tests can run without them and the game can ask.
+    pub const OPEN: &[Self] = &[
+        Self::Trade,
+        Self::Social,
+    ];
+
+    /// Those of `OPEN` that are on in a world of this kind.
+    pub fn open_in(kind: Kind) -> impl Iterator<Item = Self> {
+        // Alone there is nobody to be friends with.
+        Self::OPEN.iter().copied().filter(move |p| kind != Kind::Solo || *p != Self::Social)
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -53,5 +64,17 @@ impl Preview {
     pub fn from_name(name: &str) -> Result<Self, String> {
         let names = Self::ALL.map(Self::name).join(", ");
         Self::ALL.into_iter().find(|p| p.name() == name).ok_or(format!("--preview is one of {names}, not {name}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn friends_are_for_worlds_with_other_people() {
+        let on = |kind| Preview::open_in(kind).collect::<Vec<_>>();
+        assert_eq!(on(Kind::Online), Preview::OPEN);
+        assert!(!on(Kind::Solo).contains(&Preview::Social) && on(Kind::Solo).contains(&Preview::Trade));
     }
 }

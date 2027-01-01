@@ -117,6 +117,7 @@ func _run() -> void:
 	await _until(_playing, 20)
 	_say(_playing(), "in the game, context " + ui.state.context)
 	_say(ui.state.solo, "and it knows we are alone")
+	_say(not ui.state.social.get("open", false), "so there are no friends or parties")
 	await _wait(1.0)
 	var time: float = game.local_state()["time"]
 	if ui.state.context == "pilot":

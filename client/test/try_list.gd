@@ -63,7 +63,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Buy a gun and try it, then see to the suits next door. What you cannot carry is kept in the gun locker of your hangar."},
 	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
-		"then": "Esc, Friends and party, Mentors, then ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
+		"then": "Esc, Friends and party, Mentors, then ask for one. The lesson itself takes a second player, so try that in a shared world."},
 	{"title": "Story: Second Place", "about": "A rival pilot who wants to beat you.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "second_place", ""]],
 		"then": "Vex and Fitz are in front of you at the race office. Talk to Vex, then fly the canyon."},
