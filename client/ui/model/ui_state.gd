@@ -110,6 +110,11 @@ var sites: Array = [] ## every town, outpost and station, as `destination`
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
 var deals := {}
+## Events that everyone has a part in, as crates/tl-client/src/events.rs makes them: "open" once the server has
+## them, and "events", those that are on first: {"place", "title", "about", "helps", "so_far", "share": 0..1,
+## "until": by `time`, when it ends or ended, "over", "well"}.
+var news := {}
+var time := 0.0 ## the server's, seconds
 ## Workshops and bases, as client/bases/making.gd keeps it: "open" once the server has them switched on.
 var making := {}
 ## Friends, party and company, as crates/tl-client/src/social.rs makes it: "open" once the server has them
@@ -118,11 +123,6 @@ var social := {}
 ## The stories, as crates/tl-client/src/tales.rs makes it: "open" once the server has them switched on,
 ## then "following", "seeking" and "stories".
 var story := {}
-## Events that everyone has a part in, as crates/tl-client/src/events.rs makes them: "open" once the server has
-## them, and "events", those that are on first: {"place", "title", "about", "helps", "so_far", "share": 0..1,
-## "until": by `time`, when it ends or ended, "over", "well"}.
-var news := {}
-var time := 0.0 ## the server's, seconds
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -151,6 +151,7 @@ func take(from: Dictionary) -> void:
 			"offers", "jobs": changed.emit("jobs")
 			"money", "money_log": changed.emit("money")
 			"crew": changed.emit("crew")
+			"news": changed.emit("news")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")
 			"places", "route", "here", "raiders", "destination", "job_to", "sites": changed.emit("places")
@@ -160,7 +161,6 @@ func take(from: Dictionary) -> void:
 			"making": changed.emit("making")
 			"social": changed.emit("social")
 			"story": changed.emit("story")
-			"news": changed.emit("news")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
 
