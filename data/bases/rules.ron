@@ -31,6 +31,8 @@
     // Damage one drone mends in an hour, and grams of hull plate for each point.
     mend: 40,
     mend_plate: 400,
+    // Kilograms of Ondra fuel that fill an empty ship on a landing pad. Worth what a pump at a port asks for a tank.
+    pad_tank: 2000,
     // What the ground holds, by body id. water: hundredths of a full flow. ore: hundredths of a full rate.
     // reserve: tonnes under one square kilometre. danger: chance of raiders in a day, in thousandths.
     grounds: [

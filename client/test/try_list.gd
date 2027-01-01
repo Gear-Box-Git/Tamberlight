@@ -54,7 +54,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Open the workshop from the job board, empty the crates into it and cook resin."},
 	{"title": "Building a base", "about": "On Oru's salt flat, with your ship beside you and money to claim land.", "needs": "bases",
 		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
-		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store."},
+		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store. Fly off afterwards: Fly there in the same menu sets a course home, and the landing key takes you down beside it."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
 		"then": "Plot a crossing, line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
 	{"title": "Interdiction: hold your own", "about": "The same, with raiders near who will put a damper on you.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"], ["interdict", false]],
