@@ -466,10 +466,11 @@ def septum(m, r, w=2.4, h=2.7, t=0.5, seed=1):
     vine(m, SHELL, rim, t * (0.62 + 0.12 * _wave(np.arange(33) * 0.5, 6)), 22, BONE, exact=True)
     for k in range(2, 32, 4):  # ridges fanning out from the doorway
         u = np.linspace(0.0, 0.99, 11)  # from inside the door's rim, so that no end shows
+        root = np.where(u == 0, 0.45, 1.0)
         z = t / 2 - 0.09 * r * np.sin(u * math.pi) * np.clip(u * 2, 0, 1) + 0.012 * r * math.sin(k * 0.9) * u * (1 - u)
         for sg in (1, -1):
-            q = np.column_stack([np.outer(1 - u, H[k]) + np.outer(u, O[k]), z if sg > 0 else z - t])
-            vine(m, SHELL, q, 0.012 * r * (0.7 + 1.6 * u ** 3), 8, BONE_DIM, exact=True)
+            q = np.column_stack([np.outer(1 - u, H[k]) + np.outer(u, O[k]), (z if sg > 0 else z - t) * root])
+            vine(m, SHELL, q, 0.012 * r * (0.7 + 1.6 * u ** 3) * root, 8, BONE_DIM, exact=True)
     for sg in (1, -1):  # a thread of light let into the door rim, down to the floor on both sides
         k = 1 + 0.40 * t / np.array([w / 2, h])
         line = np.column_stack([H * k, np.full(33, sg * t * 0.52)])
@@ -530,6 +531,8 @@ def rail(m, w, h, wall=0.36, out=1.0, hang=None):
     beam = np.linspace(x0 - 0.04, x1 + 0.04, 3 * n)
     vine(m, SHELL, np.column_stack([beam, y + 0.02 + 0.012 * np.cos((beam - X[0]) / (X[1] - X[0]) * 2 * math.pi), 0 * beam - out * (0.06 + fat)]),
          fat + 0.012 * np.cos((beam - X[0]) / (X[1] - X[0]) * 2 * math.pi), 10, BONE, exact=True)
+    for x in beam[[0, -1]]:
+        m.sphere(SHELL, fat * 1.45, (x, y + 0.02, -out * (0.06 + fat)), 12, 8, color=BONE)
     for x in X:
         d = wall(x) if callable(wall) else wall
         top = hang(x) if hang else None

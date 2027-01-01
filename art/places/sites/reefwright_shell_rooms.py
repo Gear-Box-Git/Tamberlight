@@ -69,10 +69,12 @@ def _quay(p):
         k = np.flatnonzero((w * s > 0.42) & (w * s < 0.96))
         k = k if s > 0 else k[::-1]
         top = edge[k] + [0, 0.98, 0]
-        rf.vine(m, "steel_satin", np.vstack([edge[k[0]] + [0, 0.42, 0], edge[k[0]] + [0, 0.80, 0], top[1:]]), 0.030, 10, rf.COPPER, exact=True)
+        rf.vine(m, "steel_satin", np.vstack([top]), 0.030, 10, rf.COPPER, exact=True)
         rf.vine(m, "steel_satin", edge[k] + [0, 0.72, 0], 0.016, 8, rf.COPPER, exact=True)
-        for j in k[1::3]:
+        for j in list(k[0:-2:3]) + [k[-1]]:
             rf.vine(m, rf.SHELL, [edge[j] + [0, 0.42, 0], edge[j] + [0, 0.60, 0], edge[j] + [0, 0.97, 0]], [0.13, 0.06, 0.045], 10, rf.BONE)
+        for e in (edge[k[0]] + [0, 0.98, 0], top[-1]):
+            m.sphere(rf.SHELL, 0.07, e, 10, 7, color=rf.BONE)
         for A, B in zip(k[:-1:3], k[3::3]):
             c, v = (edge[A] + edge[B]) / 2, edge[B] - edge[A]
             m.collide((np.linalg.norm(v) + 0.1, 0.55, 0.14), c + [0, 0.78, 0], ry(-math.degrees(math.atan2(v[2], v[0]))))
@@ -107,7 +109,7 @@ def _quay(p):
         o = c - out[j] * 0.75 + d[j] * 0.2
         r = 0.16 + 0.058 * t / (2 * math.pi)
         rf.vine(m, "cloth", np.column_stack([o[0] + r * np.cos(t), 0 * t + 0.028, o[2] + r * np.sin(t)]), 0.027, 6, "#B59A6E", exact=True)
-        rf.vine(m, "cloth", [o + [r[-1], 0.028, 0], (o + c) / 2 + [0.25, 0.03, 0.1], c + [0.1, 0.05, 0], c + d[j] * 0.1 + out[j] * 0.08 + [0, 0.15, 0], c - d[j] * 0.1 - out[j] * 0.10 + [0, 0.15, 0], c + [0, 0.20, 0] - out[j] * 0.09], 0.027, 7, "#B59A6E")
+        rf.vine(m, "cloth", [o + [r[-1], 0.028, 0], (o + c) / 2 + [0.25, 0.03, 0.1], c + [0.1, 0.05, 0], c + d[j] * 0.1 + out[j] * 0.08 + [0, 0.15, 0], c - d[j] * 0.1 - out[j] * 0.10 + [0, 0.15, 0], c + [0, 0.21, 0] - out[j] * 0.07, c + [0, 0.19, 0]], 0.027, 7, "#B59A6E")
         m.collide((0.6, 0.3, 0.3), c + [0, 0.14, 0], ry(-math.degrees(math.atan2(d[j][2], d[j][0]))))
     p.own_mesh("quay", m, far=400)
 
@@ -401,7 +403,7 @@ def keeper(p, doors):
     r.done(60)
 
 
-def build(p, doors, beds):
+def furnish_all(p, doors, beds):
     quay(p)
     harbour(p, doors)
     market(p, doors)

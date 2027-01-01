@@ -4,10 +4,12 @@ import math
 import numpy as np
 
 from ..kit import drift
-from ..kit.mesh import Mesh
+from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import reefwright as rf
 from ..kits import reefwright_ground as rg
+from ..kits import reefwright_rooms as rr
+from ..kits import props
 from ..kits.reefwright_ground import pol
 
 BACK = np.array([0, 0, -22.5])
@@ -52,16 +54,103 @@ def limpet(p, name, R, H, axis, ridges, doors, seed):
             np.linspace(0, 1, 5), np.arange(49), top - [0, 9, 0])
     m.collide((0.3 * R, 0.4, 0.3 * R), top + [0, 0.4, 0])
     rg.two_skins(p, name, m, fn, c, (0, 0.93), ("concrete", (0.68, 0.71, 0.73), axis[1]))
-    return [h[1:] for h in holes], fn
+    return [h[1:] for h in holes], fn, [h[0] for h in holes]
+
+
+def live(p, ward, staff):
+    """What the staff have in their own room, and what makes the ward less bare. Ribs stand every 30 degrees in the one and every 20 in the other."""
+    c, thing = rr.cell, rr.thing
+    m = Mesh()
+
+    def wall(a, fn, *args, x=0.0, **k):
+        q = Mesh()
+        with rr.thrift(0.003):
+            fn(q, x, *args, **k)
+        rr.Dome(*((staff[0], 5.0, a, BACK, staff[1]) if room else (ward[0], 8.2, a, (0, 0, 0), ward[1]))).fix(m, q)
+
+    def floor(fn, at, yaw, *args, **k):
+        q = Mesh()
+        with rr.thrift(0.003):
+            fn(q, *args, **k)
+        m.merge(q, np.asarray(at, float) + (BACK if room else 0), ry(yaw))
+    room = True
+    floor(rr.rug, (0, 0, -0.2), 0, 3.3, 2.9, rr.SEA, rr.SAND, 7)
+    for a, tone in ((90, rr.RUST), (-90, rr.WEED), (180, rr.INDIGO)):
+        floor(rr.rug, pol(3.45, a), a + 180, 1.8, 0.85, tone, rr.SAND)
+    # by each bed: a doctor with too many books, a nurse who knits, and one who grows things under the lamp
+    floor(rr.chest, pol(4.75, 113.5), 293, "#3E4A58", 0.8, 0.42, 0.42, top=(rr.books(6, 2, False),))
+    floor(rr.floor_lamp, pol(4.75, 70), 265)
+    floor(rr.boots, pol(3.75, 71), 200)
+    wall(75, rr.hanging, 2.75, 1.2, 1.15, rr.INDIGO, (rr.SEA, rr.SAND, rr.RUST), "moon", 3)
+    wall(105, rr.shelf, 2.0, 1.1, [rr.books(7, 4), rr.books(5, 5)])
+    floor(rr.basket, pol(4.7, 157.5), 0, 0.26, 0.36, "cloth", 4)
+    floor(rr.chest, pol(4.75, -156.5), 24, "#8E5A3C", 0.8, 0.42, 0.42, top=(thing(rr.fold, 0, 5, 0.30, 0.24),))
+    wall(165, rr.hanging, 2.75, 1.3, 1.15, "#5A3A2C", (rr.SAND, rr.RUST, rr.SEA), "scales", 5)
+    wall(-165, rr.shelf, 2.0, 1.1, [rr.shells(3), rr.figure(), thing(rr.spool, 0, "#A5452E", 0.04, 0.08)])
+    floor(rr.side_table, pol(4.8, -71.5), 0, things=(thing(props.plant, 0, 0.9, 3),))
+    floor(rr.basket, pol(4.75, -111), 0, 0.24, 0.32, "weed", 2)
+    wall(-75, rr.shelf, 2.0, 1.1, [thing(rr.pot, 0, 0.07, 0.12), thing(props.plant, 0, 0.55, 6), thing(rr.pot, 0, 0.06, 0.1, "#5E7F80")])
+    wall(-105, rr.hanging, 2.75, 1.2, 1.15, "#3A4A3E", (rr.WEED, rr.SAND, rr.SEA), "waves", 2)
+    wall(135, rr.washstand)
+    wall(135, rr.lamp, 1.95)
+    wall(-135, rr.trellis, 1.9, 1.7, 3)
+    wall(51, rr.pegs, 1.9, [("coat", "#DDD6C6"), ("coat", "#B08A4A"), ("bag", "#7E2E22")], 0.42)
+    wall(-22, rr.pegs, 1.9, [("coat", "#46606E"), ("hat", "#8C8377"), ("coat", "#DDD6C6")], 0.42)
+    wall(-51, rr.tools, 2.35, ["pan", "ladle", "pan", "ladle"])
+    wall(-45, rr.shelf, 1.55, 1.7, [c("food", 0), c("food", 1), c("food", 2), c("food", 4)])
+    wall(-45, rr.shelf, 1.05, 1.7, [c("food", 3), thing(props.kettle, 20, "#8A5238"), c("food", 5), c("food", 1)])
+    p.own_mesh("live_staff", m, far=60)
+    for a, r, y in ((-90, 3.9, 2.3), (135, 4.2, 2.2), (-45, 4.0, 2.4)):
+        p.light(BACK + pol(r, a, y), "#FFC98A", 1.8, 4.5, far=40)
+
+    room, m = False, Mesh()
+    for a in (64, 96, -64, -96):
+        floor(rr.screen, pol(9.7, a), a + 90, 2.0, 1.9, "#7E9A94", "#DDD6C6", seed=a % 7)
+    for i, a in enumerate((50, 110, -50, -110)):
+        wall(a, rr.hanging, 4.1, 2.2, 1.9, ("#54706E", "#4A5A70")[i % 2], (rr.SAND, "#A9BDB8", rr.SEA), ("moon", "waves")[i % 2], i)
+    for i, a in enumerate((70, 90, -70, -90)):
+        wall(a, rr.shelf, 2.25, 1.6, [c("clinic", i), c("clinic", i + 1), c("clinic", i + 3)])
+    for a, s in ((129.5, 1), (-129.5, 2)):
+        wall(a, rr.trellis, 2.4, 2.2, s)
+    wall(170, rr.pegs, 1.9, [("coat", "#DDD6C6"), ("coat", "#DDD6C6"), None, ("bag", "#7E2E22")], 0.45)
+    wall(-170, rr.notices, 1.65, [("forms", "reef_intake"), ("forms", "sick_chart"), ("forms", "reef_intake")], 1.25, 0.64)
+    wall(-170, rr.lamp, 2.3)
+    wall(-10.8, rr.pegs, 1.95, [("coat", "#B08A4A"), ("coat", "#46606E"), ("scarf", "#A5452E"), ("coat", "#B08A4A"), None], 0.45, x=-0.3)
+    wall(28, rr.washstand)
+    wall(28, rr.lamp, 1.95)
+    wall(-30, rr.net, 3.4, 2.6, 1.6, 5, 3)
+    for a in (80, -80, 48, -48):
+        floor(rr.side_table, pol(9.3, a + (9.6 if a > 0 else -9.6)), a, things=(thing(props.mug, 20, "#7E9A94"),) if a % 3 else (thing(rr.bottle, 0, "#6E4A2C"),))
+    floor(rr.basket, pol(10.6, 164), 0, 0.28, 0.42, "cloth", 5)
+    p.own_mesh("live_ward", m, far=80)
+
+    # outside the airlock: somewhere to knock off the ice, and the sledge the patients come on
+    m = Mesh()
+    z = PORCH + 1.5
+    with rr.thrift(0.003):
+        rr.mat(m, 2.1, 0.8, (0, 0, z))
+        q = Mesh()
+        rr.bundle(q, 1.9, 1.0, 0.75, 2)
+        m.merge(q, (-3.6, 0, z - 0.6), ry(98))
+        q = Mesh()
+        rr.floor_lamp(q, 1.9)
+        m.merge(q, (-1.95, 0, z - 0.7), ry(60))
+        q = Mesh()
+        rr.chest(q, "#7E2E22", 1.0, 0.48, 0.48)
+        m.merge(q, (-2.4, 0, z + 0.9), ry(70))
+    p.own_mesh("entry", m, far=90)
+    p.light((-1.7, 2.1, z - 0.4), "#FFC98A", 2.5, 5, far=80)
 
 
 def build():
     p = Place("reefwright_limpet", [rf.KIT, rg.KIT])
     rg.slab(p, "ground", 26, 34, (0, 0, -8), tone=(0.72, 0.75, 0.77), seed=5, group="hull", over=drift.lie(p, drift.ICE), pad_z=46)
     rg.pad(p, (0, 0, 46), 0, over=drift.lie(p, drift.ICE))
-    ((f0, f1), (b0, b1)), ward = limpet(p, "ward", 13.5, 8.2, (0, 0, 0), 18, [(0, 2.6, 2.6), (180, 2.0, 2.4)], 1)
-    ((s0, s1),), staff = limpet(p, "staff_shell", 6.6, 5.0, BACK, 12, [(0, 2.0, 2.4)], 2)
-    rg.porch(p, "ward", 0, f1 - 0.9, f0 + 2.4, 2.6, 2.6, room=ward)            # airlock, wide enough for a stretcher
+    ((f0, f1), (b0, b1)), ward, ward_holes = limpet(p, "ward", 13.5, 8.2, (0, 0, 0), 18, [(0, 2.6, 2.6), (180, 2.0, 2.4)], 1)
+    ((s0, s1),), staff, staff_holes = limpet(p, "staff_shell", 6.6, 5.0, BACK, 12, [(0, 2.0, 2.4)], 2)
+    global PORCH
+    PORCH = f0 + 2.4
+    rg.porch(p, "ward", 0, f1 - 0.9, PORCH, 2.6, 2.6, room=ward)            # airlock, wide enough for a stretcher
     # link between the shells, from the staff shell's front to the back of the ward
     rg.porch(p, "staff", 0, s1 - 1.25, -BACK[2] - b1 + 0.7, axis=BACK, lock=False, inner=True, room=staff)
 
@@ -85,6 +174,7 @@ def build():
     for a in (45, 225):
         p.put("rf_stool", BACK + [0, 0, -0.2] + pol(1.1, a), a)
 
+    live(p, (ward, ward_holes), (staff, staff_holes))
     for a, r in ((62, 21), (-62, 21)):  # flares for a bad landing
         p.put("rg_beacon", pol(r, a), a)
     for a in (14, -14):

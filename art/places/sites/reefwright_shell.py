@@ -284,7 +284,7 @@ def build():
     shell(p)
     doors(p)
     short_cut(p)
-    rooms.build(p, DOORS, furnish(p))
+    rooms.furnish_all(p, DOORS, furnish(p))
     light(p)
     p.spawn("new_chamber", spot(66, -4), 66)
     p.spawn("ship_tern", spot(BERTH), BERTH_YAW)

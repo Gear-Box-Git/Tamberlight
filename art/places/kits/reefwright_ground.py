@@ -279,7 +279,7 @@ def wing(m, w, h, r0, r1, lock, inner, roof=None):
         if not on:
             continue
         s = 1 if z == r1 else -1
-        cap, far, shape = (lambda x: 99.0), x1, body
+        cap, far, shape = (lambda x: top * max(1 - ((x - w / 2) / (x1 - w / 2)) ** (2 / q), 0) ** (q / 2)), x1, body
         if s < 0 and roof is not None:  # indoors the ear stays under the roof, falling evenly away from the door
             X = np.linspace(-w / 2 - 0.15, x1, 80)
             top_ = np.array([roof(x, z) for x in X]) - 0.05
