@@ -197,13 +197,23 @@ impl Net {
         open.sort_unstable();
         // And not close to a mouth, where they would stick out of the hillside.
         let far = (self.voxel * 1.2 + 0.2) as f32;
-        let behind = |k: u32| points[k as usize] - normals[k as usize] * far;
+        // Only as deep as there is rock: behind the face of a stalactite is its other face.
+        let depth = |k: u32| {
+            let (p, n) = (points[k as usize].as_dvec3(), normals[k as usize].as_dvec3());
+            let in_rock = (1..=8).take_while(|s| {
+                let d = far as f64 * *s as f64 / 8.0;
+                cave.field_of(&self.part, p - n * d) > 0.3 * d
+            }).count();
+            far * in_rock.max(1) as f32 / 8.0
+        };
+        let behind = |k: u32| points[k as usize] - normals[k as usize] * depth(k);
         open.retain(|(a, b)| ![*a, *b].into_iter().any(|k| shows(behind(k).as_dvec3())));
+        let back: HashMap<u32, Vec3> = open.iter().flat_map(|e| [e.0, e.1]).map(|k| (k, behind(k))).collect();
         let mut pushed = HashMap::new();
         for (a, b) in open {
             let [c, d] = [a, b].map(|k| *pushed.entry(k).or_insert_with(|| {
+                points.push(back[&k]);
                 let k = k as usize;
-                points.push(points[k] - normals[k] * far);
                 normals.push(normals[k]);
                 paint.push(paint[k]);
                 points.len() as u32 - 1

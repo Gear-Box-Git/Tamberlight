@@ -132,3 +132,19 @@ fn nothing_of_a_cave_sticks_out_of_the_hillside() {
         }
     }
 }
+
+#[test]
+fn skirts_stay_inside_the_rock() {
+    for c in caves() {
+        for level in 0..3 {
+            let (mut all, mut out) = (0, Vec::new());
+            for w in c.chunks_near(DVec3::ZERO, 1e4, level).filter_map(|id| world().caves().unwrap().chunk(id)) {
+                let first = w.triangles[..w.solid].iter().max().map_or(0, |k| *k as usize + 1);
+                all += w.points.len() - first;
+                out.extend(w.points[first..].iter().filter(|p| c.field(p.as_dvec3()) < -0.03 * c.voxel * f64::from(1 << level)).copied());
+            }
+            println!("{} level {level}: {} of {all}", c.name, out.len());
+            assert!(out.len() * 500 < all, "{} level {level}: {} of {all} stick out, such as {:.1?}", c.name, out.len(), out[0]);
+        }
+    }
+}
