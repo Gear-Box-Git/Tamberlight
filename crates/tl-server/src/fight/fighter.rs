@@ -121,16 +121,37 @@ impl Kit {
         let spec = cat.gun(id).unwrap_or_else(|| panic!("no gun called {id}"));
         let mut gun = Gun::new(spec, tl_ledger::derive_id(id, &[self.guns.len() as u128]) as u64);
         match spec.feed {
-            Feed::Magazine => {
-                gun.mag = Some(full(spec));
-                self.pouch.belt.extend((0..spares).map(|_| full(spec)));
-            }
-            _ => {
-                gun.mag.as_mut().expect("made with one").count = spec.capacity;
-                *self.pouch.loose.entry((spec.ammo, Round::Standard)).or_default() += spares * spec.capacity;
-            }
+            Feed::Magazine => gun.mag = Some(full(spec)),
+            _ => gun.mag.as_mut().expect("made with one").count = spec.capacity,
+        }
+        for _ in 0..spares {
+            self.pack_filling(spec);
         }
         self.guns.push(gun);
+    }
+
+    fn pack_filling(&mut self, spec: &GunSpec) {
+        match spec.feed {
+            Feed::Magazine => self.pouch.belt.push(full(spec)),
+            _ => *self.pouch.loose.entry((spec.ammo, Round::Standard)).or_default() += spec.capacity,
+        }
+    }
+
+    /// For test worlds: medium armour, these guns and up to seven fillings for each, but never so many that
+    /// they slow a person to a crawl. Each gun gets one whatever it weighs.
+    pub fn arm_for_trying(&mut self, cat: &Catalogue, guns: &[String]) {
+        guns.iter().for_each(|g| self.arm(cat, g, 1));
+        self.dress(cat, Maker::Ostrell, Weight::Medium, &PieceSlot::ALL);
+        self.thrown.extend([("ostrell_frag".into(), 3), ("dray_smoke".into(), 2)]);
+        for _ in 1..7 {
+            for spec in guns.iter().filter_map(|g| cat.gun(g)) {
+                let before = self.pouch.clone();
+                self.pack_filling(spec);
+                if self.worn.totals(&cat.armour, self.load_kg(cat)).slower > 0.4 {
+                    self.pouch = before;
+                }
+            }
+        }
     }
 
     pub fn may_carry(&self, cat: &Catalogue, new: &GunSpec) -> bool {
@@ -588,5 +609,30 @@ impl Fighter {
         self.past.clear();
         self.unsaved = true;
         self.untold = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "A gunfight from far off" came with 960 rounds for a support gun, and whoever tried it could only crawl.
+    #[test]
+    fn nobody_crawls_under_what_the_test_menu_hands_out() {
+        let cat = Catalogue::builtin();
+        let rows = include_str!("../../../../client/test/try_list.gd");
+        let lists: Vec<Vec<String>> =
+            rows.split("[\"arm\", [").skip(1).map(|r| r[..r.find(']').unwrap()].split(',').map(|g| g.trim().trim_matches('"').to_string()).collect()).collect();
+        assert!(lists.len() >= 4, "the rows that hand out guns: {lists:?}");
+        for guns in lists {
+            let mut kit = Kit::default();
+            kit.arm_for_trying(&cat, &guns);
+            let slower = kit.worn.totals(&cat.armour, kit.load_kg(&cat)).slower;
+            assert!(slower <= 0.4, "{guns:?} make a person {:.0}% slower", slower * 100.0);
+            for g in &guns {
+                let spec = cat.gun(g).unwrap();
+                assert!(kit.pouch.rounds(spec.ammo) >= spec.capacity, "{g} has next to nothing to fire");
+            }
+        }
     }
 }

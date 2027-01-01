@@ -14,6 +14,7 @@ var group := STORE
 var chosen := ""
 var at_base := false ## set by the root: opened as "base_stores" rather than "stores"
 var desk: MakeDesk
+var why_unseen := "" ## why the server would not show the stores
 
 
 func build() -> void:
@@ -23,6 +24,9 @@ func build() -> void:
 		desk.answered.connect(func(why: String) -> void:
 			waiting = false
 			answer = explain(why)
+			refresh())
+		desk.unseen.connect(func(why: String) -> void:
+			why_unseen = explain(why)
 			refresh())
 
 
@@ -67,11 +71,26 @@ func rows_of(name: String) -> Array:
 	return []
 
 
+## False until the server has said what is in this group.
+func known(name: String) -> bool:
+	if name in [CRATES, THINGS] or (name == STORE and not at_base):
+		return not bench().is_empty()
+	return not base().is_empty()
+
+
+func _empty_words() -> String:
+	if not known(group):
+		return why_unseen if why_unseen != "" else "Asking..."
+	return {STORE: "Nothing is kept here yet. Bring some crates in.", YARD: "Nothing is waiting.",
+		CRATES: "You have no crates near. Park your ship close by, or carry one in.", THINGS: "Nothing yet. What you make comes here.",
+		RACKS: "The racks are empty.", PEOPLE: "Only you. Someone standing near you can be let in."}[group]
+
+
 func fill_lists() -> void:
 	_title.text = "Stores"
-	_sub.text = base()["card"]["name"] if not base().is_empty() else Making.bench_place(state.making)
+	_sub.text = base()["card"]["name"] if not base().is_empty() else Making.bench_place(state.making) if not bench().is_empty() else ""
 	for g: String in ([STORE, YARD, CRATES, THINGS, RACKS, PEOPLE] if at_base else [STORE, CRATES, THINGS]):
-		group_row(g, rows_of(g).size(), g == group, _pick_group.bind(g))
+		group_row(g, rows_of(g).size() if known(g) else -1, g == group, _pick_group.bind(g))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 20
 	_side.add_child(gap)
@@ -79,10 +98,9 @@ func fill_lists() -> void:
 	if at_base:
 		group_row("Plan and power", -1, false, func() -> void: go.emit("base"))
 	var rows := rows_of(group)
-	if rows.is_empty():
-		_rows.add_child(UiKit.wrapped({STORE: "Nothing is kept here yet. Bring some crates in.", YARD: "Nothing is waiting.",
-			CRATES: "You have no crates near. Park your ship close by, or carry one in.", THINGS: "Nothing yet. What you make comes here.",
-			RACKS: "The racks are empty.", PEOPLE: "Only you. Someone standing near you can be let in."}[group], "Quiet"))
+	# With large text the list is under the groups and out of sight, so the words go on the right.
+	if rows.is_empty() and not _large():
+		_rows.add_child(UiKit.wrapped(_empty_words(), "Quiet"))
 	var keys := rows.map(_key)
 	if chosen not in keys:
 		chosen = keys[0] if not keys.is_empty() else ""
@@ -121,6 +139,8 @@ func _row() -> Dictionary:
 func fill_detail() -> void:
 	if waiting:
 		_detail.add_child(UiKit.label("One moment.", "Quiet"))
+	if _large() and rows_of(group).is_empty():
+		_detail.add_child(UiKit.wrapped(_empty_words(), "Quiet"))
 	if group == PEOPLE:
 		_people()
 		return
@@ -154,8 +174,9 @@ func fill_detail() -> void:
 		THINGS:
 			var s: Dictionary = BaseBook.all().designs.get(r["what"], {})
 			_detail.add_child(UiKit.fact("Quality", BaseBook.quality_word(r["quality"])))
-			if r["what"].get_slice(".", 0) in ["gun", "armour", "suit"]:
-				_detail.add_child(UiKit.wrapped("It waits for you at any gun rack or suit locker. A port's shop can put it up for sale."))
+			var kept: String = {"gun": "gun locker", "armour": "wardrobe", "suit": "wardrobe"}.get(r["what"].get_slice(".", 0), "")
+			if kept != "":
+				_detail.add_child(UiKit.wrapped("It waits for you in your %s. A port's shop can put it up for sale." % kept))
 			_detail.add_child(UiKit.wrapped("Taking it apart gives some of the material back, and teaches you %d%% of its plan." % s.get("teaches", 0)))
 			foot_button("Take it apart", ask.bind({"type": "TakeApart", "item": r["item"]}))
 			if at_base:
@@ -183,6 +204,8 @@ func _reclaim() -> void:
 
 
 func _people() -> void:
+	if not known(PEOPLE):
+		return
 	var own: bool = base().get("may", {}).get("own", false)
 	var r := _row()
 	if not own:

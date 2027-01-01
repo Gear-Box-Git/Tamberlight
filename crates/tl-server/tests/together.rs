@@ -163,6 +163,30 @@ fn whoever_comes_back_is_put_with_friends_and_never_with_the_blocked() {
 }
 
 #[test]
+fn whoever_cannot_be_moved_is_greeted_once() {
+    let (_, mut c) = five();
+    ask(&mut c, 1, SocialAsk::Befriend(named(3))).unwrap();
+    let asked = circle(&soon(&mut c), 3).asking[0].who;
+    ask(&mut c, 3, SocialAsk::Befriend(Whom::Known(asked))).unwrap();
+    // Somebody else stands in the ship, so it cannot go along to where the friend is.
+    c.leave(who(1), true);
+    wait(&mut c, 300);
+    let game = c.game_mut(A).unwrap();
+    let ship = game.ship(game.jobs().player(who(1)).unwrap().first_ship).unwrap().0;
+    let inside = tl_core::Pose { frame: tl_core::FrameId::Interior(ship), pos: glam::DVec3::new(-1.0, -2.05, -6.0), rot: glam::DQuat::IDENTITY };
+    game.move_person(who(0), inside);
+    c.take_out();
+    assert_eq!(c.join(who(1), "P1", &Strangers), Ok(A), "the friend is in the other, but the move is refused");
+    let mine: Vec<_> = c.take_out().into_iter().filter(|(a, _)| *a == who(1)).map(|m| m.1).collect();
+    assert_eq!(mine.iter().filter(|m| matches!(m, ToClient::Welcome { .. })).count(), 1);
+    let mut spawned: Vec<_> = mine.iter().filter_map(|m| if let ToClient::Spawn { id, .. } = m { Some(*id) } else { None }).collect();
+    let all = spawned.len();
+    spawned.sort_unstable();
+    spawned.dedup();
+    assert!(all > 1 && spawned.len() == all, "nothing is sent twice");
+}
+
+#[test]
 fn nobody_changes_copy_to_get_away() {
     let (_, mut c) = five();
     party(&mut c, 4);

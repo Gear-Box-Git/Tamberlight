@@ -1,21 +1,28 @@
 class_name UiChatBox
 extends PanelContainer
-## One line to type in. Enter sends, Esc closes, up and down choose who hears it.
+## One line to type in. Enter sends, Esc or B closes, up and down choose who hears it.
 
 signal opened(on: bool)
 
 const CHANNELS: Array[String] = ["Nearby", "Party"]
 const HINTS: Array[String] = ["Type, then Enter. Lost? /back. Ship stuck? /tow", "Type, then Enter. Lost? /back", "Type, then Enter", "Type here"]
+## There is no keyboard on the screen, so a controller or flight stick can only close it.
+const AWAY := {"pad": ["Type on a keyboard, then Enter. B closes", "B closes"], "stick": ["Type on a keyboard, then Enter. Button 2 closes", "Button 2 closes"]}
 
 var link: UiGameLink
+var controls: UiControls
+var _width := 0.0
 var channel := 0
 var edit: LineEdit
 var _to: Label
 
 
-static func make(l: UiGameLink) -> UiChatBox:
+static func make(l: UiGameLink, c: UiControls = null) -> UiChatBox:
 	var b := UiChatBox.new()
 	b.link = l
+	b.controls = c
+	if c != null:
+		c.device_changed.connect(b._on_device)
 	b.visible = false
 	b.theme_type_variation = "Plate"
 	var h := UiKit.hbox(10)
@@ -36,11 +43,16 @@ static func make(l: UiGameLink) -> UiChatBox:
 
 ## The longest hint that there is room for.
 func fit(width: float) -> void:
+	_width = width
 	var room := width - _to.get_combined_minimum_size().x - 60.0
-	for words: String in HINTS:
+	for words: String in AWAY.get(controls.device if controls else "keys", HINTS):
 		edit.placeholder_text = words
 		if UiStyle.font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, edit.get_theme_font_size("font_size")).x <= room:
 			return
+
+
+func _on_device(_d: String) -> void:
+	fit(_width)
 
 
 func open() -> void:

@@ -324,7 +324,7 @@ impl Server {
         Ok(result)
     }
     fn screen(&mut self, slot: usize) {
-        let e = self.jobs.screen(account(slot));
+        let e = self.jobs.screen(account(slot), self.now);
         self.msg(slot, ToClient::Event(e));
     }
     fn report(&mut self, fact: Fact<'_>) -> Result<(), Crashed> {

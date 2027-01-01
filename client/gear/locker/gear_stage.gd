@@ -13,6 +13,7 @@ var turntable: Node3D
 var camera: Camera3D
 var _looks := {} ## the one shown now
 var _yaw := 0.0
+var push := 0.0 ## how far a right stick is pushed
 var _shown := []
 var _person: Node3D
 var _under: Node3D
@@ -172,8 +173,13 @@ func _gui_input(e: InputEvent) -> void:
 		accept_event()
 
 
+## Any controller's right stick, not only the first one plugged in.
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadMotion and e.axis == JOY_AXIS_RIGHT_X:
+		push = e.axis_value
+
+
 func _process(dt: float) -> void:
-	var push := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
 	if absf(push) > 0.2 and is_visible_in_tree():
 		turn(push * dt * 2.5)
 

@@ -135,7 +135,7 @@
                 found: "His plume is getting thinner and shorter. He's nearly out of fuel, and he's still heading for the one place on this ice with a doctor."),
             (text: "Follow him low over the ice", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (4083.27, 59.5, 4302.45)), radius: 130.0),
             (text: "Hold in behind him until his engine cuts out", act: Fly, spot: (near: Place("ostrell_ice_shelter"), at: (4898.27, 67.98, 4906.5)), radius: 150.0, seconds: 8.0,
-                found: "One neat hole behind the main engine and nothing else touched. He lets the ship glide, and puts it down beside the clinic without a bump."),
+                found: "His engine coughs twice and stops, and a split fuel line leaves a thin white trail. He lets the ship glide, and puts it down beside the clinic without a bump."),
         ],
         clock: 300,
     ),
@@ -225,7 +225,7 @@
             (model: "papers", spot: (near: Place("corrin_hangar"), at: (9.8, 0.95, 31.4), yaw: 0.0)),
         ],
         tasks: [
-            (text: "Walk Dace up to the marshal", act: Go, spot: (near: Place("corrin_hangar"), at: (12.6, 0.0, 27.0)), radius: 2.5),
+            (text: "Report to the marshal with your prisoner", act: Go, spot: (near: Place("corrin_hangar"), at: (12.6, 0.0, 27.0)), radius: 2.5),
             (text: "Read the cutter's log on her desk", act: Look, spot: (near: Place("corrin_hangar"), at: (13.3, 1.1, 31.3)), radius: 2.0,
                 found: "INNER SEAL SLOW TO CLOSE. REPORTED. The same line comes up again and again, in the same patient handwriting. It is signed T. Reyes."),
             (text: "Write and sign your statement at the next desk", act: Look, spot: (near: Place("corrin_hangar"), at: (9.8, 1.1, 31.3)), radius: 2.0,
@@ -242,7 +242,7 @@
             (model: "prints", spot: (near: Place("reefwright_limpet"), at: (-7.0, 0.02, 21.6), yaw: 80.0), until: 2),
         ],
         tasks: [
-            (text: "Seal the fuel line you shot through", act: Tool(Patch), spot: (near: Place("reefwright_limpet"), at: (-16.9, 1.0, 17.9)), radius: 3.2, seconds: 5.0,
+            (text: "Seal the split fuel line", act: Tool(Patch), spot: (near: Place("reefwright_limpet"), at: (-16.9, 1.0, 17.9)), radius: 3.2, seconds: 5.0,
                 found: "There are eleven older patches on the same line, each with a date on it. He has been keeping this ship alive by himself for years."),
             (text: "Cut the tracking tag off her nose", act: Tool(Cutter), spot: (near: Place("reefwright_limpet"), at: (-17.4, 1.0, 15.3)), radius: 3.2, seconds: 4.0,
                 found: "It's a Compact marshals' tag, stuck on by one of the four who came before you. He has painted a small face on it."),
