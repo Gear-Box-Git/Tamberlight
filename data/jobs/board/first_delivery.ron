@@ -16,7 +16,7 @@
         (
             goal: Enter("corrin.hangar"),
             title: "Go to your hangar",
-            hint: "Take a lift up from Corrin's arrivals hall. From a flat beside it, just walk out of the front door.",
+            hint: "Take a lift up from Corrin's arrivals hall. Your ship is waiting at the top.",
             say: "fd_hangar",
         ),
         (
