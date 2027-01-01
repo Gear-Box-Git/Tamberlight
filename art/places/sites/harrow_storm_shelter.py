@@ -5,7 +5,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, catenary, rx, ry
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, scatter, valve
+from ..kits.harrow import KIT, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, rocks, valve
 from ..vantry import goods as VG
 from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
@@ -165,7 +165,7 @@ def outside(p):
     p.put("hx_turbine", (-28, 0, -20), 40).put("hx_silo_rust", (-15.5, 0, 6)).put("hx_skip", (22, 0, -14), 30)
     p.put("pr_terminal_weather", (12.6, 0, 3.2), 90 - 180)
     p.point("term_weather", "terminal", (11.8, 0, 3.2), 1.8, label="Storm warning")
-    scatter(p, ["hx_rock_a", "hx_rock_b", "hx_rock_c"], [(-34, 10), (-30, 30), (32, -18), (36, 6), (38, 40), (4, -26), (-12, -28), (-36, -6), (28, 4)], 6, (0.5, 2.0))
+    rocks(p, "oru", [(-34, 10), (-30, 30), (32, -18), (36, 6), (38, 40), (4, -26), (-12, -28), (-36, -6), (28, 4)], 6, (0.5, 2.0))
 
 
 def inside(p):

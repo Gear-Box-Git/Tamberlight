@@ -15,6 +15,7 @@ from ..vantry.cutting import tub
 from ..kit.mesh import I3, Mesh, align_y, rx, ry, rz, smooth_path
 from ..kit.place import Kit
 from ..kit.screens import page
+from ..kit.stone import boulder, ground_stone
 from .station import stairs
 
 KIT = Kit("harrow")
@@ -770,32 +771,8 @@ def hx_skip(m):
     m.collide((4.2, 1.9, 2.0), (0, 0.95, 0))
 
 
-def boulder(m, seed):
-    g = np.random.default_rng(seed)
-    k = g.normal(size=(5, 3))
-    ph = g.random(5) * 6
-
-    def f(u, v):
-        a, b = 2 * math.pi * u, math.pi * (v - 0.5)
-        d = np.array([math.cos(a) * math.cos(b), math.sin(b), math.sin(a) * math.cos(b)])
-        r = 1 + 0.16 * sum(math.sin(1.6 * (k[i] @ d) + ph[i]) for i in range(5)) / 1.6
-        return d * r * [1.2, 0.75, 1.0] + [0, 0.35, 0]
-    m.sheet("concrete", f, 22, 13, color=0.42, both=False)
-    P, N, U, C, I = m.parts["concrete"][0]
-    # one normal for each spot, so that neither the seam nor the poles, where the strips meet, show as a notch
-    n = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
-    n *= np.sign((n * (P[I].mean(1) - [0, 0.35, 0])).sum(1, keepdims=True))
-    _, spot = np.unique(np.round(P, 4), axis=0, return_inverse=True)
-    N = np.zeros((spot.max() + 1, 3))
-    for c in range(3):
-        np.add.at(N, spot.ravel()[I[:, c]], n)
-    N = N[spot.ravel()]
-    m.parts["concrete"][0] = (P, N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9), U, C, I)
-    m.collide((1.8, 1.0, 1.5), (0, 0.45, 0))
-
-
-for _i in range(3):
-    boulder(KIT.add(f"hx_rock_{'abc'[_i]}", Mesh()), 70 + _i)
+for _i, _s in enumerate(((1.25, 0.8, 1.0), (1.1, 0.95, 0.9), (1.35, 0.6, 1.05))):
+    boulder(KIT.add(f"hx_rock_{'abc'[_i]}", Mesh()), 70 + _i, _s)  # white: see rocks()
 
 
 # ---------------------------------------------------------------- props
@@ -1486,6 +1463,14 @@ def scatter(p, names, spots, seed=1, scale=(1, 1), tint=(1, 1)):
     g = np.random.default_rng(seed)
     for x, z in spots:
         p.put(names[g.integers(len(names))], (x, 0, z), 360 * g.random(), scale[0] + (scale[1] - scale[0]) * g.random(), tint=tint[0] + (tint[1] - tint[0]) * g.random())
+
+
+def rocks(p, moon, spots, seed=1, scale=(0.5, 1.6)):
+    """Boulders lying about at (x, z), of the same rock as the loose stones of that moon. The open
+    ground lies 0.2 m under the yards."""
+    g = np.random.default_rng(seed)
+    for x, z in spots:
+        p.put(f"hx_rock_{'abc'[g.integers(3)]}", (x, -0.2, z), 360 * g.random(), g.uniform(*scale), tint=ground_stone(moon, g.uniform(0.85, 1.1)))
 
 
 def mast_light(p, x, z, look, base=0.0, energy=26.0):

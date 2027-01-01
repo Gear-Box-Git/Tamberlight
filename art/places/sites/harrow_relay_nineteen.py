@@ -8,7 +8,8 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, ry, rx
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, battery, beacon, ground, landing, lattice, mast_light, name_board, rail, rooms, scatter, step
+from ..kit.stone import boulder, ground_stone
+from ..kits.harrow import KIT, OLD, YEL, arrive, battery, beacon, ground, landing, lattice, mast_light, name_board, rail, rocks, rooms, scatter, step
 from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 
@@ -146,16 +147,18 @@ def around(p):
     m.tube("black", [(-18, 0.05, -20), (-12, 0.05, -24), (4, 0.05, -26.5), (12.6, 0.05, -27), (12.9, 0.3, -27), (13.1, 0.3, -27)], 0.06, seg=6)
     # the ridge: slabs of rock between the pad and the west side, tall enough to hide a ship behind
     g = np.random.default_rng(5)
-    for i in range(16):
-        x = -38 + 1.2 * g.normal()
-        z = 6 + 2.9 * i
-        s = np.array([5 + 3 * g.random(), 5 + 4 * math.sin(math.pi * (i + 0.5) / 16) + 2 * g.random(), 4.5 + 2 * g.random()])
-        q = ry(360 * g.random()) @ rx(24 * (g.random() - 0.5))
-        m.box("concrete", s, (x, s[1] * 0.22, z), q, bevel=0.5, color=0.3 + 0.06 * g.random(), solid=True)
+    for i in range(11):
+        k = math.sin(math.pi * (i + 0.5) / 11)
+        size = np.array([3.0 + 1.0 * g.random(), (2.4 + 2.8 * k) * g.uniform(0.7, 1.2), 2.9 + 1.0 * g.random()])
+        boulder(m, 190 + i, size, (-38 + 1.3 * g.normal(), -0.2, 6 + 4.3 * i + 0.6 * g.normal()), ry(360 * g.random()) @ rx(20 * (g.random() - 0.5)), np.array(ground_stone("hale")) * g.uniform(0.85, 1.05), splits=4, sink=0.27)
+    for i in range(34):      # what has come off it
+        r = 0.25 + 0.8 * g.random() ** 2
+        at = (-38 + (1 if g.random() < 0.6 else -1) * g.uniform(3.2, 7.0), -0.2, 2 + 50 * g.random())
+        boulder(m, 300 + i, r * np.array([1.2, 0.8, 1]), at, ry(360 * g.random()), np.array(ground_stone("hale")) * g.uniform(0.85, 1.1), splits=2, solid=r > 0.4)
     p.own_mesh("ridge", m)
     p.put("hx_silo_rust", (28, 0, -10)).put("hp_fuel_pump", (-20, 0, 12), 0)
     p.point("term_fuel", "terminal", (-20, 0, 13.2), 2.0, label="Fuel pump")
-    scatter(p, ["hx_rock_a", "hx_rock_b", "hx_rock_c"], [(36, -26), (40, -4), (-30, 0), (34, 20), (42, 44), (30, 6), (-26, -34)], 4, (0.6, 2.2))
+    rocks(p, "hale", [(36, -26), (40, -4), (-30, 0), (34, 20), (42, 44), (30, 6), (-26, -34)], 4, (0.6, 2.2))
     scatter(p, ["pr_crate_orange", "pr_crate_white"], [(24, -6), (25.5, -6.4)], 2, tint=(0.7, 0.85))
     mast_light(p, 24, 6, (8, 24))
     mast_light(p, -22, 2, (-6, -12))

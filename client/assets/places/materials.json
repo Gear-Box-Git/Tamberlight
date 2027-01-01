@@ -417,6 +417,15 @@
   "tile": 3.0,
   "emit": 0.0
  },
+ "boulder": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "stone",
+  "tile": 3.5,
+  "emit": 0.0,
+  "wrap": true
+ },
  "cliff": {
   "color": "#A8714F",
   "rough": 0.95,

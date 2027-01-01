@@ -10,6 +10,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, smooth_path
 from ..kit.place import Place
+from ..kit.stone import ground_stone
 from ..kits.harrow import KIT, OLD, YEL, beacon, bake, name_board, rail, rooms
 from ..kits.station import KIT as STATION
 
@@ -315,7 +316,7 @@ def yard(p):
         if (-48 < x < 80 and z < 12) or (-14 < x < 62 and z < 60) or (-38 < x < 0 and z < 34):
             continue
         s = 0.35 + 1.5 * g.random() ** 3
-        p.put(f"hx_rock_{'abc'[g.integers(3)]}", (x, -0.1, z), 360 * g.random(), s)
+        p.put(f"hx_rock_{'abc'[g.integers(3)]}", (x, -0.1, z), 360 * g.random(), s, tint=ground_stone("hale"))
     p.spawn("arrive_1", (20.0, 0, 13.0), 0)
     for i, x in enumerate((18.4, 21.6, 23.2)):
         p.spawn(f"arrive_{i + 2}", (x, 0, 13.0), 0)

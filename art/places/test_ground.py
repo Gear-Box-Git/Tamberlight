@@ -106,7 +106,7 @@ class Ground(unittest.TestCase):
     def test_hills_wrap_their_texture(self):
         """Each face took the nearest of three sides, and where the side changed the pattern was torn."""
         for name, k in MATERIALS.items():
-            self.assertEqual(name.startswith("hill_"), k.get("wrap", False), name)
+            self.assertEqual(name.startswith(("hill_", "boulder")), k.get("wrap", False), name)
 
 
 if __name__ == "__main__":
