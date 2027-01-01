@@ -58,7 +58,7 @@ def limpet(p, name, R, H, axis, ridges, doors, seed):
 def build():
     p = Place("reefwright_limpet", [rf.KIT, rg.KIT])
     rg.slab(p, "ground", 26, 34, (0, 0, -8), tone=(0.72, 0.75, 0.77), seed=5, group="hull", over=drift.lie(p, drift.ICE), pad_z=46)
-    rg.pad(p, (0, 0, 46), 0)
+    rg.pad(p, (0, 0, 46), 0, over=drift.lie(p, drift.ICE))
     ((f0, f1), (b0, b1)), ward = limpet(p, "ward", 13.5, 8.2, (0, 0, 0), 18, [(0, 2.6, 2.6), (180, 2.0, 2.4)], 1)
     ((s0, s1),), staff = limpet(p, "staff_shell", 6.6, 5.0, BACK, 12, [(0, 2.0, 2.4)], 2)
     rg.porch(p, "ward", 0, f1 - 0.9, f0 + 2.4, 2.6, 2.6, room=ward)            # airlock, wide enough for a stretcher

@@ -15,7 +15,7 @@ from ..kits.station import KIT as STATION
 from ..ostrell.common import DOOR_HOLE, door, drum, ground, inside, outer_door, pad, ramp, room, shell, sign, slab
 
 
-def mound(m, g, turn):
+def mound(m, g, sand):
     """Smooth heap over the rooms, cut off flat at the front by the entrance wall."""
     a = [(g.random(2) * 0.3 + 0.08, g.random() * 6.3) for _ in range(5)]
 
@@ -28,8 +28,8 @@ def mound(m, g, turn):
         h = 5.6 * (0.5 + 0.5 * math.cos(math.pi * d)) - 3.0 * d
         return x, h + 0.16 * sum(math.sin(q[0] * x + q[1] * z * 1.3 + b) for q, b in a) * (1 - d * 0.6), z
     k = Mesh()
-    k.sheet(drift.SAND["mat"], f, 68, 34, color=drift.SAND["color"], both=False)
-    m.merge(drift.lay(k, turn))
+    k.sheet(sand["mat"], f, 68, 34, color=sand["color"], both=False)
+    m.merge(drift.lay(k, sand["turn"]))
     m.collide((36, 2.2, 18), (0, 4.6, 8.2))
     n = 24, 15       # solid where it is not the clinic's roof: flat pieces about 3 m across that follow the heap
     at = lambda i, j: np.array(f(i / n[0], j / n[1]))
@@ -56,9 +56,9 @@ def build():
     slab(m, -22.5, 22.5, -59, -1, mat="pad_dry", color=1.0)
     slab(m, -20, 20, -1, 18, depth=1.0)
     ramp(m, -22.5, -40, 90, mat="pad_dry", color=1.0)
-    drift.round_yards(m, [(-22.5, 22.5, -59, -1)], 9, [(-22.5, -40, 2.6)], [(-20, 20, -3, 18)], lap=1.6, **drift.lie(p, drift.SAND))
+    drift.round_yards(m, [(-22.5, 22.5, -59, -1)], 9, clear=[(-20, 20, -3, 18)], lap=1.6, **drift.lie(p, drift.SAND))
     pad(p, m, "pad_1", 0, -36, 42, 42, "+")
-    mound(m, g, drift.heading(p))
+    mound(m, g, drift.lie(p, drift.SAND))
     # entrance wall, leaning back into the heap, with long wing walls against the wind
     for x0, x1 in ((-17, -3.0), (3.0, 17)):
         armour(m, [(x1, -1, -1.9), (x0, -1, -1.9), (x0, 6.2, -0.7), (x1, 6.2, -0.7)], g, 1.6, (1.8, 4.6), (0.05, 0.2), solid=0.6)

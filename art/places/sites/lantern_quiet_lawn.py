@@ -4,6 +4,7 @@ Origin on the lawn, ground at y=0. Reception and the pad are towards +Z. Four wa
 """
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
@@ -26,8 +27,9 @@ def build():
     p = Place("lantern_quiet_lawn", [GARDEN, ld.KIT, STATION])
     m = Mesh()
     ld.footing(m, 27.5)
+    ld.drift(m, [(27.5, 0), (18, PAD_Z)], 33, **drift.lie(p, drift.SAND))
     ld.pad(m, 17, "1", (0, 0.0, PAD_Z), 180, solid=False)
-    ld.disc(m, "concrete", 18, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
+    ld.disc(m, "grown_floor", 18, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
     ld.ring_wall(m, R, N, H, doors=(0, 6, *WARDS))
     ld.dome(m, R + 0.1, 7.5, H + 0.2)
     ld.disc(m, "terrazzo", R, N, 0.03, 0.05, solid=False)

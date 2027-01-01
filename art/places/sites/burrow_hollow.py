@@ -40,7 +40,7 @@ def build():
         d = np.maximum(d, -np.maximum(np.linalg.norm(q - [0, UP, 0], axis=-1) + rough(q, 1.6, 3, 27) - R - 0.9, -0.3 - q[..., 1]))
         return d
     ice = Rock(f, (-56, -48, -56), (56, 50, 62))
-    p.own_mesh("ice", ice.mesh(1.5, ICE, "white", 1.0, clear=[barrel(0, FACE + 2), barrel(0, -WALL - 2)],
+    p.own_mesh("ice", ice.mesh(1.5, ICE, "hill_ice", clear=[barrel(0, FACE + 2), barrel(0, -WALL - 2)],
                           bores=[(-e, WALL, WALL + 4, y) for y, ds in ((0, downs), (UP, ups)) for e in ds]), solid=False)
     ice.solids(p, 5, [((-34, -1, -40), (34, 27, 34))])
     ice.skin(p, 6.5, lambda q: (np.linalg.norm(q - [0, UP, 0], axis=1) > 31) & (q[:, 1] > -22), [((-20, -2, -90), (20, 13, FACE + 1))], sink=0.35)

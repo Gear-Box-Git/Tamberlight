@@ -23,7 +23,7 @@ def build():
     p.spawn("pad", (0, 0, -15), 180)
     slab(m, -22.5, 22.5, -56, -9, mat="steel_dark", color=0.8, depth=2.5)
     ramp(m, -22.5, -30, 90, drop=2.5, run=12, mat="steel_dark")
-    drift.round_yards(m, [(-22.5, 22.5, -56, -9)], 6, [(-22.5, -30, 2.6)], [(-3, 3, -9, 0)], lap=1.6, **drift.lie(p, drift.ICE))
+    drift.round_yards(m, [(-22.5, 22.5, -56, -9)], 6, clear=[(-3, 3, -9, 0)], lap=1.6, **drift.lie(p, drift.ICE))
     pad(p, m, "pad_1", 0, -33, 42, 42, "6")
     # one room and an airlock
     room(p, -2, 2, -5.0, -1.0, F, run=True, special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead_door", ("w", 0): "ob_wall_service"})

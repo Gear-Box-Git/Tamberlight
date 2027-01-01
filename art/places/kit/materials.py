@@ -46,6 +46,7 @@ MATERIALS = {
     # ground and building
     "floor_polished": _m("#626261", 0.75, 0.0, "damp_concrete", 12.0, bump=0.3, spec=1.0),
     "concrete": _m("#8E8A84", 0.85, 0.0, "concrete", 4.0),
+    "grown_floor": _m("#8E8A84", 0.85, 0.0, "concrete", 13.0),  # broad ground seen from ships: four metres a tile shows as a pattern
     "apron": _m("#6E6A64", 0.8, 0.0, "damp_slab", 14.0, spec=1.0),
     "pad_slab": _m("#6E6A64", 0.75, 0.0, "damp_slab", 24.0, spec=1.0),
     "apron_dry": _m("#7A756E", 0.9, 0.0, "dry_slab", 14.0),  # the same slabs where it never rains
@@ -54,6 +55,11 @@ MATERIALS = {
     "blown_sand": _m("#FFFFFF", 0.95, 0.0, "blown_sand", 4.0, spec=0.2),  # drifts, painted like the open ground: see kit/drift.py
     "blown_snow": _m("#FFFFFF", 0.95, 0.0, "blown_snow", 4.0, spec=0.2),
     "blown_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2),
+    # hills of no set shape: `wrap` blends the texture from three sides, so a mesh needs no uv and shows no seams
+    "hill_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2, wrap=True),
+    "hill_rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0, wrap=True),
+    "hill_ice": _m("#FFFFFF", 0.8, 0.0, "blown_snow", 6.0, spec=0.3, wrap=True),
+    "hill_stone": _m("#8E8A84", 0.95, 0.0, "concrete", 7.0, wrap=True),
     "loose_rock": _m("#FFFFFF", 0.95, 0.0, "rock", 3.0),  # takes the colour of the ground it lies on
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
     "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall

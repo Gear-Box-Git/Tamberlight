@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
@@ -27,8 +28,10 @@ def build():
     p = Place("lantern_sunken_acre", [GARDEN, ld.KIT, STATION])
     m = Mesh()
     ld.footing(m, 45, color="#D8D4CC")
+    dust = drift.lie(p, drift.DUST)
+    ld.drift(m, [(45, 0), (18.5, PAD_Z)], 36, 1.6, **dust)
     ld.disc(m, "flagstone", 13, N, 0.03, 0.05, solid=False)
-    ld.disc(m, "concrete", 18.5, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
+    ld.disc(m, "grown_floor", 18.5, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     ld.ring_wall(m, R, N, WALL, doors=(0,), look="panel")
     ld.dome(m, R + 0.1, 7.0, WALL + 0.2, ribs=20, rings=5, rib=0.1)
@@ -67,7 +70,7 @@ def build():
         at = q @ np.array([0, (slope[0][1] + slope[1][1]) / 2 - 0.6, slope[:, 0].mean() - 0.3])
         a, b = slope[1][0] * tan, slope[0][0] * tan + 0.02       # each side a true wedge, so neighbours meet from top to foot
         r = q @ rx(tilt)
-        m.prism("concrete", [(-a, -ln / 2), (a, -ln / 2), (b, ln / 2), (-b, ln / 2)], 1.2, at - r @ np.array([0, 0.6, 0]), r, color=(np.array([0.847, 0.831, 0.8]) * (0.94 + 0.03 * (i * 7 % 4))), bottom=False)
+        m.prism(dust["mat"], [(-a, -ln / 2), (a, -ln / 2), (b, ln / 2), (-b, ln / 2)], 1.2, at - r @ np.array([0, 0.6, 0]), r, color=np.array(dust["color"]) * (0.97 + 0.02 * (i * 7 % 4)), bottom=False)
         m.collide((w, 1.2, ln), at, q @ rx(tilt))
         for _ in range(9):
             t, x = g.random(), g.uniform(-0.45, 0.45)
@@ -138,7 +141,7 @@ def build():
             p.put("lg_lamp_post", (x, 0, z))
     path_light(p, (0, 0, 41.5), 3.6, 11)
     p.own_mesh("building", m)
-    p.own_mesh("stones", ld.gravel(Mesh(), 90, 150, 15, "#A5A09A", keep=lambda x, z: abs(x) < 44 and -44 < z < 80 and math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20), solid=False)
+    p.own_mesh("stones", ld.gravel(Mesh(), 90, 150, 15, "#A5A09A", keep=lambda x, z: abs(x) < 44 and -44 < z < 80 and math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20, y=-0.03), solid=False)
     ld.stand_in(p, "#A9A59D", 21, mat="concrete")
     p.probe((0, 8, 0), (61, 17, 61), "#B9BCA8", 0.9)
     p.volume("interior_acre", "interior", (0, 8, 0), (60, 16.5, 60))

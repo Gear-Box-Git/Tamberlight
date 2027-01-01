@@ -126,7 +126,7 @@ def wall(p, name, u, w, h, seed):
 def build():
     p = Place("reefwright_husk", [rf.KIT, rg.KIT, STATION])
     rg.slab(p, "ground", 24, 46, (0, 0, -8), tone=(0.40, 0.38, 0.36), seed=31, over=drift.lie(p, drift.DUST), pad_z=60)
-    rg.pad(p, (0, 0, 60), 0)
+    rg.pad(p, (0, 0, 60), 0, over=drift.lie(p, drift.DUST))
     m = Mesh()
     grime = lambda U, V: 0.62 + 0.25 * rf._wave(V / 9 + U * 14, 5) + 0.12 * np.sin(U * 260) + 0.15 * np.sin(np.radians(V))
     # the shell is long, so its solid boxes are made in short lengths around their own centres

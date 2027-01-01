@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import KIT as OSTRELL, TALL, armour, bx, mc, plate, teeth
@@ -95,6 +96,7 @@ def ramparts(p, g):
     m.prism("apron_dry", y, 1.5, (0, -1.51, 0))  # a little low, so room floors win
     slab(m, -GATE, GATE, -A - 16, -A + 6, 0, 4.0, "apron_dry", 0.9)
     ramp(m, 0, -A - 16, 0, 2 * GATE, mat="apron_dry", color=0.9)
+    drift.round_yards(m, [(-GATE, GATE, -A - 16, -A - 2)], 3, clear=[(-99, 99, -A - 3.3, 99)], lap=0.8, **drift.lie(p, drift.SAND))
     p.own_mesh("ramparts", m)
     # gate: one sawtooth slab that slides into the wall
     d = Mesh()

@@ -22,7 +22,7 @@ CX, CZ = 8.0, 17.0
 def build():
     p = Place("picked_clean", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
-    pl.footing(g, [(-44, 40, -32, 32)], holes=[(HX - 4, HX + 4, -23, -15), (HX - 4, HX + 4, -14, -2)], over=lie(p, WHITE), gaps=[(-44, 0, 4), (-28, 32, 3)], **SALT)
+    pl.footing(g, [(-44, 40, -32, 32)], holes=[(HX - 4, HX + 4, -23, -15), (HX - 4, HX + 4, -14, -2)], over=lie(p, WHITE), **SALT)
     pl.ramp(g, -44, 0, -90, 8, **SALT)
     pl.ramp(g, -28, 32, 0, 6, **SALT)
     pl.pad(p, g, "pad_1", -30, 0, 11, (28, 26, 28))

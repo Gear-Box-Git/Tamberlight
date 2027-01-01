@@ -13,15 +13,15 @@ from ..kits.station import KIT as STATION
 
 SITE = dict(body=3, lat=-11.228, lon=-58.888, heading=180.0, radius=47.0, type="weather post")
 Y, A = 9.0, 9.0
-SNOW = ICE
 
 
 def build():
     p = Place("windfall", [pw.KIT, pw.GOODS, pl.KIT, STATION])
+    snow = {k: lie(p, ICE)[k] for k in ("mat", "color")}
     g = Mesh()
-    pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], over=lie(p, ICE), lap=0, **SNOW)
-    pl.ramp(g, -9, 0, -90, 4, **SNOW)
-    pl.ramp(g, 33, 0, 90, 6, **SNOW)
+    pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], over=lie(p, ICE), lap=0, **snow)
+    pl.ramp(g, -9, 0, -90, 4, **snow)
+    pl.ramp(g, 33, 0, 90, 6, **snow)
     pl.pad(p, g, "pad_1", 21, 0, 9.5, (24, 24, 24))
     p.own_mesh("ground", g)
     m = Mesh()

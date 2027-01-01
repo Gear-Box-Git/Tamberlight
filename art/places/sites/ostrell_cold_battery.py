@@ -37,7 +37,7 @@ def build():
     slab(m, -23, 25, -10.5, 15.4, depth=4.2, mat="apron_dry", color=0.75)
     ramp(m, 25, 2, -90, 4.0, color=0.6)
     slab(m, -34.5, 10.5, -56, -10.5, depth=4.2, mat="steel_dark", color=0.8)
-    drift.round_yards(m, [(-34.5, 10.5, -56, -10.5), (-23, 25, -10.5, 15.4)], 5, [(25, 2, 2.6)], lap=1.6, **drift.lie(p, drift.ICE))
+    drift.round_yards(m, [(-34.5, 10.5, -56, -10.5), (-23, 25, -10.5, 15.4)], 5, lap=1.6, **drift.lie(p, drift.ICE))
     pad(p, m, "pad_1", -12, -33, 42, 42, "?")
     # rooms: front, link, den, link, broken; and the stash
     room(p, -20, -12, 0, 8, doors=(("n", 0), ("e", 1)), special={("w", 0): "ob_wall_service"})

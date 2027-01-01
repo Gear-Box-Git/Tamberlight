@@ -70,7 +70,7 @@ def footing(p, body, x0, x1, z0, z1, seed=1, bank=8.0, hole=None, soil=None):
     `hole` is (x0, x1, z0, z1) of a shaft through it."""
     soil, tint = soil or SOIL[body]
     g = np.random.default_rng(seed)
-    top = "apron_dry" if AIR[body] else "concrete"
+    top = "apron_dry" if AIR[body] else "grown_floor"
     m = Mesh()
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
     for a, b, c, e in around(x0, x1, z0, z1, hole):

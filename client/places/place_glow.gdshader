@@ -37,7 +37,9 @@ void vertex() {
 	float pixel = -middle.z * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
 	float least = pixel * soft;
 	float air = step(1.5, kind);
-	vec2 blur = mix(vec2(least), max(h, vec2(least * 2.0)), air);
+	float large = max(h.x, h.y);
+	// A row of windows lights a round patch of air, not a stripe.
+	vec2 blur = mix(vec2(least), max(max(h, vec2(large * 0.6)), vec2(least * 2.0)), air);
 	h *= 1.0 - air;
 	float t = clamp((dist - from) / (to - from), 0.0, 1.0);
 	float on = t * t * (3.0 - 2.0 * t); // the same as Godot's distance fade
@@ -51,6 +53,8 @@ void vertex() {
 	float ground = (1.0 - smoothstep(10.0, 20.0, there)) * on_planet;
 	float night = (1.0 - smoothstep(-0.12, 0.08, dot(normalize(out_from_planet), atmo_sun_direction))) * ground;
 	light = CUSTOM1.rgb * on * seen * through * mix(1.0, clamp(pow(dist / 2500.0, 0.8), 1.0, 25.0), night);
+	// The air glows only where there is some, and only round something far enough off to be seen as a whole.
+	light *= mix(1.0, mix(clamp(atmo_dust_sigma().g / 0.06, 0.0, 1.0) * smoothstep(4.0, 12.0, dist / large), 1.0, space), air);
 	// spread over a box, or over a soft patch of air
 	// From space the patches of air stand for all of it: single windows are too faint to add up.
 	float space = smoothstep(15000.0, 40000.0, dist) * ground;
@@ -63,7 +67,11 @@ void vertex() {
 	spot = UV * reach;
 	// a little nearer than the wall it is in, or its edge would sink into that
 	// and far off in front of the ground, which is drawn too roughly there to have the canyon a town is in
-	float lift = min(max(reach.x, reach.y) * 1.5 + 0.2 + 0.03 * high * dist, dist * 0.5);
+	// From nearby only just, or the lamps in a room would come out through its roof.
+	float lift = max(reach.x, reach.y) * 1.5 + 0.2;
+	float sunk = kind == 1.0 ? 1.0 - abs(dot(normalize(turn * NORMAL), middle / dist)) : 0.0;
+	lift = mix(mix(0.12, lift, sunk), lift, max(air, smoothstep(400.0, 1500.0, dist)));
+	lift = min(lift + 0.03 * high * dist, dist * 0.5);
 	VERTEX = middle * (1.0 - lift / dist) + vec3(spot * (1.0 - lift / dist), 0.0);
 	if (on * seen <= 0.0 || (air > 0.5 && ground <= 0.0) || middle.z > 0.0) {
 		VERTEX = vec3(0.0, 0.0, 1.0); // nothing to draw
@@ -80,7 +88,7 @@ void fragment() {
 	float shape;
 	if (half_size.x + half_size.y <= 0.0) {
 		vec2 q = spot / vec2(blur_x, blur_y);
-		shape = exp(-0.5 * dot(q, q));
+		shape = max(exp(-0.5 * dot(q, q)) - 0.034, 0.0);      // nothing left at the edge of the square
 	} else {
 		shape = strip(spot.x, half_size.x, blur_x) * strip(spot.y, half_size.y, blur_y);
 	}

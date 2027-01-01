@@ -106,13 +106,8 @@ def rock_mesh(shafts):
     P, N, T = right_way(P, N, T)
     k = 0.55 + 0.7 * B.fbm(P / 9.0, 3, 80)
     col = np.clip(k[:, None] * B.GREY * 1.05, 0, 1)
-    m = Mesh()
-    side = np.argmax(np.abs(N[T].sum(1)), 1)  # texture from the nearest of three sides
-    for s, uv in ((0, [2, 1]), (1, [0, 2]), (2, [0, 1])):
-        t = T[side == s]
-        use, inv = np.unique(t, return_inverse=True)
-        m.add(B.STONE, P[use], N[use], P[use][:, uv] / 5, inv.reshape(-1, 3), col[use])
-    return m
+    use, inv = np.unique(T, return_inverse=True)
+    return Mesh().add("hill_stone", P[use], N[use], np.zeros((len(use), 2)), inv.reshape(-1, 3), col[use])
 
 
 def rock_solids(p, shafts, h=8.0):

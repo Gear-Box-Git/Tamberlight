@@ -21,11 +21,11 @@ FOOT = 3.0
 
 
 # ---------------------------------------------------------------- ground works
-def footing(m, rects, mat="apron", color=1.0, holes=(), over=None, gaps=(), lap=1.6):
+def footing(m, rects, mat="apron", color=1.0, holes=(), over=None, lap=1.6):
     """Made ground: (x0, x1, z0, z1) slabs that may touch but not overlap. `holes` are left out for rooms with floors.
-    `over` is what the wind has laid over its edges, see kit/drift.py; `gaps` are (x, z, radius) where a ramp leaves."""
+    `over` is what the wind has laid over its edges, see kit/drift.py."""
     if over:
-        round_yards(m, rects, 5, gaps, lap=lap, **over)
+        round_yards(m, rects, 5, lap=lap, **over)
     for hx0, hx1, hz0, hz1 in holes:
         out = []
         for x0, x1, z0, z1 in rects:

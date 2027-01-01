@@ -17,16 +17,16 @@ from ..kits.station import KIT as STATION
 
 SITE = dict(body=3, lat=-46.592, lon=-56.325, heading=180.0, radius=58.0, type="shelter")
 R, Z = 6.6, 13.0
-SNOW = ICE
 LOFT = 2.5
 
 
 def build():
     p = Place("keel_up", [pw.KIT, pw.GOODS, pl.KIT, STATION])
+    snow = {k: lie(p, ICE)[k] for k in ("mat", "color")}
     ground = Mesh()
-    pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], over=lie(p, ICE), lap=0, **SNOW)
-    pl.ramp(ground, 0, -44, 180, 8, **SNOW)
-    pl.ramp(ground, 9, 4, 90, 4, **SNOW)
+    pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], over=lie(p, ICE), lap=0, **snow)
+    pl.ramp(ground, 0, -44, 180, 8, **snow)
+    pl.ramp(ground, 9, 4, 90, 4, **snow)
     pl.pad(p, ground, "pad_1", 0, -31, 10)
     p.own_mesh("ground", ground)
 

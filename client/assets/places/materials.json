@@ -294,6 +294,14 @@
   "tile": 4.0,
   "emit": 0.0
  },
+ "grown_floor": {
+  "color": "#8E8A84",
+  "rough": 0.85,
+  "metal": 0.0,
+  "tex": "concrete",
+  "tile": 13.0,
+  "emit": 0.0
+ },
  "apron": {
   "color": "#6E6A64",
   "rough": 0.8,
@@ -362,6 +370,44 @@
   "tile": 4.0,
   "emit": 0.0,
   "spec": 0.2
+ },
+ "hill_dust": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "blown_dust",
+  "tile": 4.0,
+  "emit": 0.0,
+  "spec": 0.2,
+  "wrap": true
+ },
+ "hill_rock": {
+  "color": "#A8714F",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "rock",
+  "tile": 14.0,
+  "emit": 0.0,
+  "wrap": true
+ },
+ "hill_ice": {
+  "color": "#FFFFFF",
+  "rough": 0.8,
+  "metal": 0.0,
+  "tex": "blown_snow",
+  "tile": 6.0,
+  "emit": 0.0,
+  "spec": 0.3,
+  "wrap": true
+ },
+ "hill_stone": {
+  "color": "#8E8A84",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "concrete",
+  "tile": 7.0,
+  "emit": 0.0,
+  "wrap": true
  },
  "loose_rock": {
   "color": "#FFFFFF",

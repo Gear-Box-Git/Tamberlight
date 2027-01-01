@@ -185,7 +185,7 @@ def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass"
     return m
 
 
-def footing(m, r, n=24, mat="concrete", color=0.9, depth=4.0, solid=True, at=(0, 0, 0)):
+def footing(m, r, n=24, mat="grown_floor", color=0.9, depth=4.0, solid=True, at=(0, 0, 0)):
     """Slab a site stands on, top at y=0, reaching `depth` metres into the ground."""
     disc(m, mat, r, n, 0.0, depth, color, solid, at)
     return m
@@ -194,8 +194,12 @@ def footing(m, r, n=24, mat="concrete", color=0.9, depth=4.0, solid=True, at=(0,
 SNOW = ICE["color"]  # as the snow of Sill
 
 
-def drift(m, outline, seed=1, turn=0.0):
-    return blown(m, outline, seed, turn=turn, **ICE)
+def drift(m, discs, seed=1, lap=0.8, clear=(), **kind):
+    """What the wind has laid round the 24-sided slabs in `discs`, as (r, z of the middle), except where one meets another, or
+    a place in `clear` (x, z, radius)."""
+    for r, z in discs:
+        edge = [(r * math.sin(a), z + r * math.cos(a)) for a in np.radians(np.arange(24) * 15 + 7.5)]
+        blown(m, edge, seed + round(r), lap=lap, gaps=[*clear, *((0, q, s + 0.3) for s, q in discs if q != z)], **kind)
 
 
 def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True, slab="pad_dry"):
@@ -234,15 +238,15 @@ def stone(m, at, r, g, mat="loose_rock", color="#C08E68", squash=0.7):
     return m.merge(q)
 
 
-def gravel(m, r, n, seed, color="#C08E68", keep=lambda x, z: True, size=0.5, at=(0, 0, 0), mat="loose_rock"):
-    """Loose stones around a footing."""
+def gravel(m, r, n, seed, color="#C08E68", keep=lambda x, z: True, size=0.5, at=(0, 0, 0), mat="loose_rock", y=-0.2):
+    """Loose stones around a footing, on open ground at height y."""
     g = np.random.default_rng(seed)
     for _ in range(n):
         a, d = g.random() * 6.283, r * math.sqrt(g.random())
         x, z = d * math.cos(a), d * math.sin(a)
         if keep(x, z):
             s = size * g.uniform(0.2, 1) ** 2
-            stone(m, (x + at[0], s * 0.15, z + at[2]), s, g, mat, color, g.uniform(0.5, 0.9))
+            stone(m, (x + at[0], y + s * 0.15, z + at[2]), s, g, mat, color, g.uniform(0.5, 0.9))
     return m
 
 

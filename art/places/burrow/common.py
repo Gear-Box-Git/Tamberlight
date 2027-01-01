@@ -92,16 +92,26 @@ def rough(p, amp, size, seed):
     return amp * (B.fbm(p / size, 3, seed) - 0.5)
 
 
+def foot(d, q, k=2.5, land=-0.2):
+    """Heaps the foot of a hill `d` out onto open ground at y = `land`, over about `k` metres, so that the two do not meet in a line.
+    Past that the surface runs on down under the land: see `sunk` in `Rock.mesh`."""
+    g = q[..., 1] - land + 0.04 + 0.12 * np.maximum(d, 0)
+    return np.minimum(d, g) - np.maximum(k - np.abs(d - g), 0) ** 2 / (4 * k)
+
+
 class Rock:
     """Rock where f(points) < 0, inside the box lo..hi."""
 
     def __init__(self, f, lo, hi):
         self.f, self.lo, self.hi = f, np.asarray(lo, float), np.asarray(hi, float)
 
-    def mesh(self, cell=1.5, tint=B.GREY, mat=B.STONE, tile=5.0, seed=80, clear=(), bores=(), flat=False):
+    def mesh(self, cell=1.5, tint=B.GREY, mat="hill_stone", seed=80, clear=(), bores=(), flat=False, vary=0.7, sunk=None):
         """`clear` lists boxes (lo, hi) of doorways that the cut face of the rock would otherwise hang across.
-        `flat` gives every face its own direction, for broken stone. `bores` lists tunnels (yaw, from, to, floor) that run out from the origin towards -Z before `yaw`."""
+        `flat` gives every face its own direction, for broken stone. `vary` is how uneven the colour is. What lies wholly under y = `sunk` is left out.
+        `mat` is one that wraps, as the faces get no uv. `bores` lists tunnels (yaw, from, to, floor) that run out from the origin towards -Z before `yaw`."""
         P, T = surface_nets(self.f, self.lo, self.hi, cell)
+        if sunk is not None:
+            T = T[P[T][..., 1].max(1) > sunk]
         for lo, hi in clear:
             T = T[~np.all((P[T].max(1) > np.asarray(lo, float)) & (P[T].min(1) < np.asarray(hi, float)), axis=1)]
         for yaw, r0, r1, y in bores:  # round holes for tunnels: points inside move out to the edge, so the hole is clean
@@ -119,14 +129,9 @@ class Rock:
         N = np.stack([self.f(P + e[i]) - self.f(P - e[i]) for i in range(3)], 1)
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
         P, N, T = right_way(P, N, T, flat)
-        col = np.clip((0.55 + 0.7 * B.fbm(P / 7.0, 3, seed))[:, None] * tint * 1.05, 0, 1)
-        m = Mesh()
-        side = np.argmax(np.abs(N[T].sum(1)), 1)
-        for s, uv in ((0, [2, 1]), (1, [0, 2]), (2, [0, 1])):
-            use, inv = np.unique(T[side == s], return_inverse=True)
-            if len(use):
-                m.add(mat, P[use], N[use], P[use][:, uv] / tile, inv.reshape(-1, 3), col[use])
-        return m
+        col = np.clip((1 - 0.08 * vary + vary * (B.fbm(P / 7.0, 3, seed) - 0.5))[:, None] * np.asarray(tint), 0, 1)
+        use, inv = np.unique(T, return_inverse=True)
+        return Mesh().add(mat, P[use], N[use], np.zeros((len(use), 2)), inv.reshape(-1, 3), col[use])
 
     def solids(self, p, cell=4.0, keep_out=()):
         """Coarse boxes that stay under the surface. `keep_out` lists boxes (lo, hi) of rooms with walls of their own."""

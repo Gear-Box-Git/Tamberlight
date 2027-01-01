@@ -1,5 +1,6 @@
 """Snow, sand or dust blown over the edge of a yard, so that a slab does not end in one clean line on the land."""
 import functools
+import json
 import math
 import re
 
@@ -8,15 +9,16 @@ import numpy as np
 from .mesh import Mesh, _rgb, rx, ry
 
 
-def _land(*colors):
-    """The colour of open ground, a mix of these, to go with the textures, whose mean is 0.66."""
-    return tuple(np.mean([_rgb(c) for c in colors], 0) / 0.66)
+def _land(pale, red, k=0.3):
+    """The colour of open ground, `k` of the way from its pale to its red, to go with the textures, whose mean is 0.66."""
+    return tuple((_rgb(pale) * (1 - k) + _rgb(red) * k) / 0.66)
 
 
-def blown(m, outline, seed=1, wide=(3.4, 5.6), drop=1.1, mat="snow", color=1.0, lap=0.0, gaps=(), turn=0.0):
+def blown(m, outline, seed=1, wide=(3.4, 5.6), drop=1.1, mat="snow", color=1.0, lap=0.0, gaps=(), turn=0.0, land=0.2):
     """From the edge of a convex XZ outline with its top at y=0 down into the ground, never the same width twice.
     `lap` is how far it may lie over the slab, metres. `gaps` are (x, z, radius) kept clear, where a ramp leaves.
-    `turn` is the way the place faces, so that the rows in the sand run on from those of the land: see `lie`."""
+    `turn` is the way the place faces, so that the rows in the sand run on from those of the land, and
+    `land` how far the open ground lies under it: see `lie`."""
     pts = np.asarray(outline, float)
     mid, g = pts.mean(0), np.random.default_rng(seed)
     rim = np.vstack([p0 + (p1 - p0) * np.linspace(0, 1, max(1, round(np.hypot(*(p1 - p0)) / 1.2)), endpoint=False)[:, None]
@@ -40,7 +42,7 @@ def blown(m, outline, seed=1, wide=(3.4, 5.6), drop=1.1, mat="snow", color=1.0, 
 
     def fall(v):       # runs out level where it meets the land, and only then goes under it
         t = min(v / TOE, 1)
-        return (LAND + 0.03) * (0.35 * t + 0.65 * t * t * (3 - 2 * t)) + (drop - LAND) * max(v - TOE, 0) / (1 - TOE)
+        return (land + 0.03) * (0.35 * t + 0.65 * t * t * (3 - 2 * t)) + (drop - land) * max(v - TOE, 0) / (1 - TOE)
 
     def f(u, v):
         k, j = round(u * n) % n, round(v * 9)
@@ -51,7 +53,7 @@ def blown(m, outline, seed=1, wide=(3.4, 5.6), drop=1.1, mat="snow", color=1.0, 
     q = Mesh().sheet(mat, f, n, 9, color=color, both=False)
     m.merge(lay(q, turn))
     ww = sum(wide) / 2
-    slope = [((0, 0.02), (TOE, -LAND - 0.03)), ((TOE, -LAND - 0.03), (1, -drop))]
+    slope = [((0, 0.02), (TOE, -land - 0.03)), ((TOE, -land - 0.03), (1, -drop))]
 
     def solid(at, yaw, across, fan=0.0):
         for (v0, y0), (v1, y1) in slope:      # two flat pieces, as the drift is steeper further out
@@ -98,26 +100,37 @@ def round_yards(m, rects, seed=1, gaps=(), clear=(), **k):
     return m
 
 
-LAND = 0.2      # how far the open ground lies under a yard: `under` in crates/tl-world/src/data.rs
 TOE = 0.8       # how far out a drift meets it
 
 # what lies about on each kind of ground: the colours of client/world/world.gd over the mean of the texture
-SAND = dict(mat="blown_sand", color=_land("#AD805C", "#AD805C", "#996749"))
-SALT = dict(mat="blown_sand", color=_land("#DBD1BF"))
-ICE = dict(mat="blown_snow", color=_land("#C9D0D6", "#C9D0D6", "#B4BEC8"))
-DUST = dict(mat="blown_dust", color=_land("#85827D", "#85827D", "#736F69"))
+PAINT = {"sand": ("#AD805C", "#996749"), "salt": ("#DBD1BF", "#DBD1BF"), "snow": ("#C9D0D6", "#B4BEC8"), "dust": ("#85827D", "#736F69")}
+SAND = dict(mat="blown_sand", color=_land(*PAINT["sand"]))
+SALT = dict(mat="blown_sand", color=_land(*PAINT["salt"]))
+ICE = dict(mat="blown_snow", color=_land(*PAINT["snow"]))
+DUST = dict(mat="blown_dust", color=_land(*PAINT["dust"]))
 
 
 @functools.cache
-def _headings():
+def _sites():
+    """Which way each outpost faces, and how far the open ground lies under its yard: 0.2 m unless `under` says otherwise."""
     with open("data/world/sites.ron") as f:
-        return {n: float(h) for n, h in re.findall(r'scene: "(\w+)"[^\n]*\n\s*place: Ground\([^)]*heading: ([-\d.]+)', f.read())}
+        found = re.findall(r'scene: "(\w+)"([^\n]*)\n\s*place: Ground\([^)]*heading: ([-\d.]+)', f.read())
+    return {name: (float(turn), float((re.search(r"under: ([\d.]+)", rest) or [0, 0.2])[1])) for name, rest, turn in found}
 
 
 def lie(p, kind):
-    """One of the kinds above as it lies at the place `p`, with its rows turned the way the land's run there."""
-    return {**kind, "turn": heading(p)}
+    """One of the kinds above as it lies at the place `p`: as red as the land there, and with its rows turned the way the land's run."""
+    colors = PAINT["salt" if kind is SALT else kind["mat"][6:]]
+    red = min(max((0.75 - _ground()[p.name]["tone"]) / 0.5, 0), 1)
+    return {**kind, "color": _land(*colors, red), "turn": heading(p), "land": _sites()[p.name][1]}
+
+
+@functools.cache
+def _ground():
+    """What the land round each outpost is painted with: crates/tl-world/examples/site_ground.rs writes it."""
+    with open("art/places/kit/land.json") as f:
+        return json.load(f)
 
 
 def heading(p):
-    return _headings()[p.name]
+    return _sites()[p.name][0]

@@ -15,7 +15,7 @@ from ..kits.station import KIT as STATION
 def build():
     p = Place("reefwright_cowrie", [rf.KIT, rg.KIT, STATION])
     rg.slab(p, "ground", 17, 14, tone=(0.72, 0.75, 0.77), seed=9, group="hull", over=drift.lie(p, drift.ICE), pad_z=33)
-    rg.pad(p, (0, 0, 33), 0)
+    rg.pad(p, (0, 0, 33), 0, over=drift.lie(p, drift.ICE))
     fn = rg.dome(5.4, 4.6, power=0.62, ratio=1.45)
     hole, near, far = rg.door_hole(fn, 0, 1.7, 2.3)
     g = np.random.default_rng(6)

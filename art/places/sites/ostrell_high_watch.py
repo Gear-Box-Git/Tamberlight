@@ -21,7 +21,7 @@ def build():
     p.spawn("pad", (0, 0, -16), 180)
     slab(m, -22.5, 22.5, -60, 16, depth=4.0, mat="pad_dry", color=1.0, edge="yellow")
     ramp(m, 22.5, -10, -90)
-    drift.round_yards(m, [(-22.5, 22.5, -60, 16)], 8, [(22.5, -10, 2.6)], lap=1.2, **drift.lie(p, drift.SAND))
+    drift.round_yards(m, [(-22.5, 22.5, -60, 16)], 8, lap=1.2, **drift.lie(p, drift.SAND))
     pad(p, m, "pad_1", 0, -37, 42, 42, "HW")
     # ground hall: power and stores round the foot of the lift
     room(p, -6, 6, -6.4, 1.6, doors=(("n", 1),), special={("s", 1): None, ("w", 0): "ob_wall_service", ("e", 1): "ob_wall_rail"})
