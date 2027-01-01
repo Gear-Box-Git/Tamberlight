@@ -149,6 +149,10 @@ def st_rail_2(m):
     m.collide((2.04, 1.1, 0.08), (0, 0.55, 0))
 
 
+NEWEL = 0.03  # radius of a stair's end posts; deck rails that end in one are closed by it
+ON_EDGE = np.array([[0, -1, 0], [0, 0, 1], [-1, 0, 0]], float)  # an outline of (along the run, height), standing on edge
+
+
 def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True):
     """Metal stair climbing towards -Z from the origin to (0, rise, -run)."""
     n = math.ceil(rise / 0.2)
@@ -159,13 +163,19 @@ def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True):
         m.collide((width, 0.2, run / n + 0.02), (0, y - 0.1, z))
     for s in (-1, 1):
         x = s * (width / 2 + 0.03)
-        m.beam(mat, (x, 0.02, 0.05), (x, rise, -run), 0.05, 0.2)
+        # the side plate, cut level with the floor below and just under the deck above, so that nothing pokes through
+        up, on = 0.1 / math.cos(math.atan2(rise, run)), run / rise
+        side = [(-up * on, 0), (up * on, 0), (run, rise - up), (run, rise - 0.036), (run - (up + 0.036) * on, rise - 0.036)]
+        m.prism(mat, side, 0.05, (x + 0.025, 0, 0), ON_EDGE)
         if rails:
             m.collide((0.06, 1.1 * math.cos(math.atan2(rise, run)), math.hypot(rise, run)),
                       (x, rise / 2 + 0.55, -run / 2), rx(math.degrees(math.atan2(rise, run))))
-            m.rod(mat, (x, 1.0, 0), (x, rise + 1.0, -run), 0.024, caps=True)
-            for t in (0.02, 0.5, 0.98):
-                m.rod(mat, (x, rise * t, -run * t), (x, rise * t + 1.0, -run * t), 0.022)
+            for up in (0.55, 1.0):
+                m.rod(mat, (x, up, 0), (x, rise + up, -run), 0.024)
+            for t in (0, 0.5, 1):  # a post at each end that the rails run into, as high as the rails round a deck
+                y, high = rise * t, 1.0 if t == 0.5 else 1.08
+                m.rod(mat, (x, y - (0.04 if t == 1 else 0), -run * t), (x, y + high, -run * t), NEWEL)
+                m.sphere(mat, NEWEL + 0.0005, (x, y + high, -run * t), seg=8, rings=4)
     return m
 
 
@@ -573,7 +583,7 @@ def pr_locker(m):
         m.box("paper", (0.108, 0.03, 0.001), (x, 1.55, 0.2445), bevel=0, color="#E9E0C9")
         m.text("plastic", names[i], 0.017, (x, 1.542, 0.2455), depth=0.001, color="#26282A")
     m.box("plastic", (0.09, 0.09, 0.001), (0.36, 1.35, 0.2415), rz(4), bevel=0, color="#B8923A")
-    m.text("plastic", "07", 0.05, (0.36, 1.325, 0.2425), rz(4), 0.001, color="#26282A")
+    m.text("plastic", "CR", 0.05, (0.36, 1.325, 0.2425), rz(4), 0.001, color="#26282A")
     m.collide((1.2, 2.05, 0.5), (0, 1.025, 0))
 
 
