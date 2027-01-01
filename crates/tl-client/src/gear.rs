@@ -202,7 +202,7 @@ fn sheet(spec: &GunSpec, was: &Gun, now: &Gun, off: Option<String>, why: &str) -
     json!({
         "feed": format!("{:?}", spec.feed), "ammo": format!("{:?}", spec.ammo), "reload": after.reload,
         "name": spec.name, "maker": spec.maker.name(), "kind": word(&spec.kind), "price": spec.price, "gap": 60.0 / spec.rpm.max(1.0),
-        "energy": word(&spec.ammo.energy()), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
+        "energy": word(&spec.ammo.energy()), "works": word(&spec.modes[0]), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
         "slots": slots.collect::<Vec<_>>(), "stops_at": after.stops_at(), "one_of_a_kind": spec.maker.one_of_a_kind(), "length_mm": after.length_mm, "capacity": after.capacity,
     })
 }
