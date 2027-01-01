@@ -27,6 +27,7 @@ LAST = 27          # first sealed step
 TURNS = 48         # steps drawn in all
 CUT = (5, 21)      # market and passage steps joined by the short cut
 CUT_W, CUT_H = 2.2, 2.6
+TABLES = ((111, -3.4), (113, 3.6), (135, 3.2), (136.5, -3.4))      # market tables: (angle, metres out)
 BERTH, BERTH_YAW = 29, 202  # where a Tern stands, and the heading that takes it straight out clear of the walls
 
 
@@ -52,16 +53,22 @@ def shell(p):
             m.merge(rf.skin(Mesh(), room[3], hole), rot=ry(yaw), scale=s)
             p.own_mesh(f"cut_step_{i}", m)
         else:
-            p.put(f"rf_shell_{'abc'[i % 3]}", yaw=yaw, scale=s, solid=i < LAST)
+            p.put(f"rf_shell_{'abc'[i % 3]}", (0, -rf.DEEP * s, 0), yaw, scale=s, solid=i < LAST, group="hull")
             if room:
                 p.put({"harbour": "rf_skin_harbour", "hall": "rf_skin", "pass": "rf_skin_pass"}[room[3]], yaw=yaw, scale=s)
+        if i == LAST:  # the sealed wall is dished: wall and floor run on behind it
+            p.put("rf_skin_pass", yaw=yaw, scale=s)
+            p.put("rf_floor", yaw=yaw, scale=s, solid=False)
         if room:
             p.put("rf_floor_harbour" if room[0] == "harbour" else "rf_floor", yaw=yaw, scale=s)
-        elif i % 2 == 1:  # sealed chambers: two crossed boxes for every two steps
+        elif i > LAST and i % 2 == 0:  # sealed chambers, clear of the sealed wall: a box for every two steps
             R, r = radius(yaw)
-            p.collide((1.8 * r, 1.8 * r, R * 0.75), spot(yaw, 0, LIFT * r), ry(yaw))
-    p.put("rf_lip")
-    p.put("rf_whisker", (0, 0.5, 0))
+            p.collide((1.5 * r, 1.6 * r, R * 0.70), spot(yaw, 0, LIFT * r), ry(yaw))
+    p.put("rf_lip", (0, -rf.DEEP, 0), group="hull")
+    p.put("rf_whisker", (0, 1.7 - rf.DEEP, 0), group="hull")
+    eye = Mesh()  # the boss that closes the eye of the spiral, and carries the whiskers
+    eye.lathe(rf.SHELL, [(0.6, -1.6), (1.5, -1.3), (2.3, -0.5), (2.6, 0.3), (2.3, 1.0), (1.7, 1.45), (1.2, 1.7), (0, 1.75)], seg=48, color=rf.BONE_DIM, crease=80)
+    p.own_mesh("eye", eye)
 
 
 def doors(p):
@@ -71,14 +78,21 @@ def doors(p):
         w, h = {"market": (4.4, 4.2), "mending": (3.6, 3.6)}.get(name, (2.2, 2.6))
         R, r = radius(deg)
         t = 0.6 if w > 3 else 0.4
-        p.own_mesh(f"wall_{name}", Mesh().merge(rf.septum(Mesh(), r, w, h, t, n), spot(deg), ry(deg)))
+        p.own_mesh(f"wall_{name}", Mesh().merge(rf.septum(Mesh(), r, w, h, t, n), spot(deg), ry(deg)), far=1500 if name == "market" else 400, indoors=True)
         X, Z = ry(deg)[:, 0], ry(deg)[:, 2]
+        track, full = Mesh(), FLOOR_W * r
+
+        def back(x, t=t, r=r, w=w, full=full):
+            """How far behind the rail the dished wall is, x metres along it."""
+            u = np.clip((abs(x) - w / 2) / (full - w / 2), 0, 1)
+            return 0.12 + t / 2 + 0.085 * r * math.sin(u * math.pi) * min(1, u * 2)
+        p.own_mesh(f"rail_{name}", track.merge(rf.rail(Mesh(), w, h, back), spot(deg) + Z * (t + 0.12), ry(deg)), far=60)
         p.moving(f"door_{name}", "door", rf.leaf(Mesh(), w, h, n), spot(deg) + Z * (t + 0.12), X * (w + 0.55), 1.4 if w > 3 else 0.9,
                  yaw=deg, radius=3.0 if w > 3 else 2.2, use_at=spot(deg))
     deg = STEP * LAST
     end = rf.septum(Mesh(), radius(deg)[1], 1.8, 2.1, 0.4, 40)
     end.merge(rf.leaf(Mesh(), 1.8, 2.1, 40), (0, 0, 0.3))
-    p.own_mesh("wall_sealed", Mesh().merge(end, spot(deg), ry(deg)))
+    p.own_mesh("wall_sealed", Mesh().merge(end, spot(deg), ry(deg)), far=400, indoors=True)
 
 
 def short_cut(p):
@@ -99,14 +113,20 @@ def short_cut(p):
     for x in (x0 - 0.1, x1 + 0.1):
         rim = np.column_stack([x, H[:, 1], H[:, 0]])
         rim[0, 1] = rim[-1, 1] = -0.1
-        rf.vine(m, rf.SHELL, rim, 0.27, 10, BONE)
-    line = np.column_stack([(x0 + x1) / 2, H[:, 1] * 0.985, H[:, 0] * 0.97])
-    rf.vine(m, "screen_lit", line[3:-3], 0.02, 5)
+        rf.vine(m, rf.SHELL, rim, 0.27, 24, BONE, exact=True)
+    t = np.gradient(H, axis=0)
+    n = np.column_stack([t[:, 1], -t[:, 0]]) / np.linalg.norm(t, axis=1, keepdims=True)
+    n *= np.sign(((np.array([0, 1.2]) - H) * n).sum(1))[:, None]
+    for mat, d, r, c in (("steel_dark", 0.004, 0.030, 0.5), ("screen_lit", 0.034, 0.016, 1.0)):
+        q = H + n * d
+        rf.vine(m, mat, np.column_stack([(x0 + x1) / 2, q[:, 1], q[:, 0]])[1:-1], r, 9, c, exact=True)
     a, b = x0[0] - 0.6, x1[0] + 0.6
     m.box("blue_grey", (b - a, 0.3, CUT_W + 0.5), ((a + b) / 2, -0.155, 0), bevel=0)
-    m.collide((b - a, 0.4, CUT_W + 3), ((a + b) / 2, -0.2, 0))
+    m.collide((b - a + 2.4, 0.4, CUT_W + 6), ((a + b) / 2, -0.2, 0))       # laps well under both floors, or people drop into the keel
     for s in (-1, 1):
         m.collide((b - a, 3.2, 0.3), ((a + b) / 2, 1.6, s * (CUT_W / 2 + 0.15)))
+        for x in (x0[2] - 0.1, x1[2] + 0.1):  # the round rim at each end
+            m.collide((0.46, 2.1, 0.5), (x, 1.05, s * (CUT_W / 2 + 0.05)))
     m.collide((b - a, 0.3, CUT_W + 0.6), ((a + b) / 2, CUT_H + 0.17, 0))
     # walls beside the doorway, in place of the row left out of the two shell steps
     for R, r, s in ((Ra, ra, -1), (Rb, rb, 1)):
@@ -137,9 +157,9 @@ def furnish(p):
         put("rf_arm", d, x, "in", scale=1.0)
     for i, d in enumerate((62, 68, 74)):
         put("rf_gourd", d, half(d) - 2.6, "in", scale=1.15 - 0.08 * i)
-    put("rf_screen", 57.5, half(58) - 3.2, "in")
+    put("rf_screen_fuel", 57.5, half(58) - 3.2, "in")
     use("term_fuel", "terminal", 57.5, half(58) - 4.2, "Fuel")
-    put("rf_screen", 64, -half(64) + 2.4, "in")
+    put("rf_screen_ship", 64, -half(64) + 2.4, "in")
     use("term_ship", "terminal", 64, -half(64) + 3.4, "Ship")
     for d, x, c, y in ((71, -10.5, "white", 0), (71, -12, "teal", 0), (74.5, -11, "white", 0), (71, -11.2, "white", 1.25), (78, -12, "teal", 0), (82, 9.5, "white", 0)):
         p.put(f"pr_crate_{c}", spot(d, x, y), d + 7 * x)
@@ -148,23 +168,26 @@ def furnish(p):
     # market
     goods = [("term_shop", 101.25, 8.4, "Shop"), ("term_outfitter", 146.25, 7.6, "Suits and clothes"), ("term_tea", 101.25, -8.4, "Tea and food"),
              ("term_trade", 146.25, -7.4, "Trade desk"), ("term_parts", 123.75, 8.2, "Ship parts")]
+    kinds = {"term_shop": ("", ""), "term_outfitter": ("_outfit", "_cloth"), "term_tea": ("_tea", "_food"), "term_trade": ("_trade", ""), "term_parts": ("_parts", "_parts")}
     for name, d, x, label in goods:
-        put("rf_stall", d, x, "in")
-        put("rf_niches", d, x + math.copysign(2.6, x), "in")
+        put("rf_stall" + kinds[name][0], d, x, "in")
+        put("rf_niches" + kinds[name][1], d, x + math.copysign(2.6, x), "in")
         use(name, "terminal", d, x - math.copysign(1.7, x), label)
-    for x in (-3.9, 3.9):
-        put("rf_screen", 94.5, x, "back")
+    for x, page in ((-3.9, "_contracts"), (3.9, "")):
+        put("rf_screen" + page, 94.5, x, "back")
     use("term_jobs", "terminal", 96, 3.9, "Jobs")
     use("term_contracts", "terminal", 96, -3.9, "Contracts")
     put("rf_pool", 123.75, 0, "mouth")
-    for d, x in ((111, -3.4), (113, 3.6), (135, 3.2), (136.5, -3.4)):
-        put("rf_table", d, x, "mouth")
+    for (d, x), laid in zip(TABLES, ("", "_meal", "_game", "")):
+        put("rf_table" + laid, d, x, "mouth")
         for a in (20, 140, 260):
             p.put("rf_stool", spot(d, x) + ry(a + d) @ np.array([1.15, 0, 0]), a)
 
-    for d, x in ((108, 4), (120, -5), (134, 4.5), (150, -1)):
-        k = (1 + LIFT) * radius(d)[1] / 19.6  # the stem ends in the roof
-        p.put("rf_lantern", spot(d, x, 11.6 * k), d * 5, scale=k)
+    for d, x in TABLES:      # one cluster of lamps over each table
+        r = radius(d)[1]
+        k = (1 + LIFT) * r / 19.6
+        roof = r * (LIFT + math.sqrt(1 - (x / r) ** 2))  # the stem ends in the roof
+        p.put("rf_lantern", spot(d, x, roof + 0.25 - 8.1 * k), d * 5, scale=k)
 
     # mending floor
     for d, x in ((168, 8.0), (190, 7.3), (180, -7.2)):
@@ -174,7 +197,7 @@ def furnish(p):
     put("rf_arm", 197, -6.2, "in", scale=0.5)
     for d, x in ((163, -7.8), (184, 8.0), (197, 6.8)):
         put("rf_scale_stack", d, x, "in")
-    put("rf_niches", 176.5, 9.2, "in")
+    put("rf_niches_parts", 176.5, 9.2, "in")
     for d, x in ((188, -2.8), (191.5, -3.6)):
         p.put("pr_crate_teal", spot(d, x), d + 20)
 
@@ -188,9 +211,9 @@ def furnish(p):
     for d in (276.5, 287, 298, 308.5):
         put("rf_medbed", d, half(d) - 2.9, "in")
     use("bed_clinic", "bed", 287, half(287) - 4.0, "Medical bed", 1.5)
-    put("rf_niches", 283, -half(283) + 2.0, "in")
-    put("rf_niches", 304, -half(304) + 2.0, "in")
-    put("rf_screen", 293.5, -half(293) + 2.0, "in")
+    put("rf_niches_clinic", 283, -half(283) + 2.0, "in")
+    put("rf_niches_clinic", 304, -half(304) + 2.0, "in")
+    put("rf_screen_clinic", 293.5, -half(293) + 2.0, "in")
     use("term_clinic", "terminal", 293.5, -half(293) + 3.0, "Clinic")
 
     # bunks
@@ -201,20 +224,20 @@ def furnish(p):
             put("rf_bunk", d, x, "in")
             n += 1
             use(f"bed_{n}", "bed", d, x - sx * 1.1, "Sleep", 1.4)
-    for d in (337.5, 360):
-        put("rf_table", d, 0, "mouth")
+    for d, laid in ((337.5, "_game"), (360, "")):
+        put("rf_table" + laid, d, 0, "mouth")
         for x in (-1.05, 1.05):
             put("rf_stool", d, x, "mouth")
 
     # galley
     put("rf_counter", 393, half(393) - 2.6, "in")
-    put("rf_niches", 393, half(393) - 0.9, "in")
+    put("rf_niches_food", 393, half(393) - 0.9, "in")
     use("term_galley", "terminal", 393, half(393) - 3.9, "Hot meals")
-    for d, x in ((410, 2.9), (424, -2.4), (438, 2.6)):
-        put("rf_table", d, x, "mouth")
+    for d, x, laid in ((410, 2.9, "_meal"), (424, -2.4, ""), (438, 2.6, "_meal")):
+        put("rf_table" + laid, d, x, "mouth")
         for a in (30, 150, 270):
             p.put("rf_stool", spot(d, x) + ry(a + d) @ np.array([1.1, 0, 0]), a)
-    put("rf_niches", 405, -half(405) + 0.8, "in")
+    put("rf_niches_food", 405, -half(405) + 0.8, "in")
 
     # rib passage
     for i in range(20, 24):
@@ -243,6 +266,8 @@ def light(p):
             p.light(spot(mid(i) + STEP / 2, 0, 0.45 * r), c, 0.7 + 0.22 * r, 1.7 * r, far=60)
     for d, x in ((101.25, 8.4), (146.25, 7.6), (101.25, -8.4), (146.25, -7.4), (123.75, 8.2)):
         p.light(spot(d, x - math.copysign(0.4, x), 2.2), "#FFC98A", 2.0, 6, far=50)
+    for d, x in TABLES:      # and the pool of light they throw
+        p.light(spot(d, x, 3.6), "#FFB468", 26.0, 7.0, spot=36, far=60)
     for name, a, b, look, amb in ROOMS:
         P = np.array([spot(d, x, y * radius(d)[1]) for d in np.linspace(STEP * a, STEP * b, 9) for x in (-half(d), half(d)) for y in (0, 1 + LIFT)])
         lo, hi = P.min(0), P.max(0)
@@ -264,7 +289,9 @@ def build():
     p.spawn("npc_mender", spot(171, 9.0), 171 + 90)
     p.spawn("npc_tea", spot(101.25, -9.4), 101.25 + 180 + 90)
     # weight and air: a box round the harbour, one round the rest. They stop at the mouth.
-    for n, at, size in (("harbour", (41, 11.5, -26), (48, 29, 60)), ("rooms", (-6, 9, -9), (64, 24, 84))):
+    P = np.array([spot(d, x * 1.06 * radius(d)[1]) for d in range(92, 610, 6) for x in (-1, 1)])
+    lo, hi = P.min(0) - 0.5, P.max(0) + 0.5
+    for n, at, size in (("harbour", (41, 11.5, -26), (48, 29, 60)), ("rooms", ((lo[0] + hi[0]) / 2, 9, (lo[2] + hi[2]) / 2), (hi[0] - lo[0], 24, hi[2] - lo[2]))):
         p.volume(f"gravity_{n}", "gravity", at, size, (0, -9.81, 0))
         p.volume(f"interior_{n}", "interior", at, size)
     p.volume("pad_harbour", "pad", spot(BERTH, 0, 6), (26, 12, 42))

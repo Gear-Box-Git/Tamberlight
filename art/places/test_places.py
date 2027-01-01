@@ -16,7 +16,8 @@ from .kit.place import OUT, Kit, Place
 PLACES = ["corrin_hangar", "vantry"] + ["reefwright_" + n for n in (
     "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
 
-LOOKED_OVER = ["corrin_hangar"]  # places gone over up close; add yours when faults.py finds nothing in it
+LOOKED_OVER = ["corrin_hangar", "reefwright_husk", "burrow_cellars", "burrow_ledges", "burrow_through"] + ["ostrell_" + n for n in (
+    "canyon_fort", "cold_battery", "dust_clinic", "high_watch", "ice_shelter", "motor_pool", "picket")]  # places gone over up close; add yours when faults.py finds nothing in it
 
 
 def read(file):
