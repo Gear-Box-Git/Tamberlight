@@ -60,7 +60,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -2546,6 +2546,7 @@ impl<S: Storage> Game<S> {
             }
         }
         let (mut knocks, news) = self.fly_ships(&flown);
+        part_burns(self.ships.values_mut().map(|s| &mut s.state));
         knocks.extend(self.part_ships());
         self.hold_prizes();
         if let Some(c) = &mut self.combat {
