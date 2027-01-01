@@ -62,6 +62,12 @@ class Solids(unittest.TestCase):
         for z in np.arange(-66.6, -65.6, .01):
             self.assertTrue(solids.Box(np.eye(3), np.array([-2, -11, z]), np.array([2, -8, z])).bars(ways), z)
 
+    def test_a_beam_over_a_ramp_is_found(self):
+        ramp = {"door": "ramp", "when": "open", "kind": "ramp", "pos": [0, -5, 4], "half": [1.3, .05, 4], "quat": [0, 0, 0, 1]}
+        ways = solids.doorways({"solids": [ramp]})
+        for y, there in ((-5, False), (-4, True), (-3.3, True), (-2.5, False)):
+            self.assertEqual(solids.Box(np.eye(3), np.array([-2, y, 3]), np.array([2, y+.1, 3.3])).bars(ways), there, y)
+
 
 if __name__ == "__main__":
     unittest.main()

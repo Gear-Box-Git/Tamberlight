@@ -106,7 +106,8 @@ def filled_places(d):
     out = {}
     for c in d["crates"]:
         g = np.linspace(-.5, .5, 9)*(c["size"]-.12)
-        p = np.stack(np.meshgrid(g, g, g), -1).reshape(-1, 3)+np.array(c["pos"])+[0, c["size"]/2, 0]
+        high = np.linspace(.1, c["size"]-.06, 9)               # what lies on the floor does no harm
+        p = np.stack(np.meshgrid(g, high, g), -1).reshape(-1, 3)+np.array(c["pos"])
         for s in d["solids"]:
             if s["when"] != "open" and np.any(np.all(np.abs((p-np.array(s["pos"]))@rotmat(s["quat"])) <= np.array(s["half"]), 1)):
                 out.setdefault(str(c["pos"]), []).append((s["kind"], s["pos"]))

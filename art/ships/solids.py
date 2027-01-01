@@ -287,6 +287,12 @@ def doorways(d):
             g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/STEP))+1) for a in h]), -1).reshape(-1, 3)
             g = g@check.rotmat(s["quat"]).T+np.array(s["pos"])
             out.append((g, g.min(0), g.max(0)))
+        elif s["kind"] == "ramp" and s["door"] and s["when"] == "open":
+            # and where people walk on a ramp let down through the belly, whose opening is longer than the door
+            h = np.array(s["half"], float)
+            g = np.meshgrid(*[np.linspace(a, b, int(np.ceil((b-a)/STEP))+1) for a, b in ((.1-h[0], h[0]-.1), (h[1]+.2, h[1]+1.85), (-h[2], h[2]))])
+            g = np.stack(g, -1).reshape(-1, 3)@check.rotmat(s["quat"]).T+np.array(s["pos"])
+            out.append((g, g.min(0), g.max(0)))
     return out
 
 
