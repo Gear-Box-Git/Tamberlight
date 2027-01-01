@@ -5,6 +5,7 @@ extends Node3D
 ##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts or ships
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --try-all        start every row of the test menu in a new test world, then quit
+##   -- --play-money         play jobs from the board until there is money for a first ship, and buy it
 ##   -- --play-jobs[=WORDS]  play the jobs in a new test world with real keys, or those with a word in their key
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
@@ -15,6 +16,8 @@ extends Node3D
 
 const FOV := 75.0
 const READING := Vector2(-0.1, -0.36) ## where the raised slate is from straight ahead, in radians
+const WALK := 600.0 ## nobody is led further than this on foot, metres
+const EYES := 1.3 ## how high over the floor a corner of the way is marked
 const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radians
 
 @onready var camera: PersonCamera = $Camera
@@ -30,6 +33,7 @@ var fight: CombatRoot
 var animals: AnimalsRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
+var trail := WayTrail.new()
 var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
@@ -54,6 +58,7 @@ func _ready() -> void:
 	var walkabout := false
 	var try_all := false
 	var play_jobs := false
+	var play_money := false
 	var which: PackedStringArray = []
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--smoke":
@@ -68,6 +73,8 @@ func _ready() -> void:
 		elif arg.begins_with("--play-jobs"):
 			play_jobs = true
 			which = arg.trim_prefix("--play-jobs").trim_prefix("=").split(",", false)
+		elif arg == "--play-money":
+			play_money = true
 		elif arg == "--at-home":
 			at_home = true
 		elif arg == "--outside":
@@ -94,6 +101,7 @@ func _ready() -> void:
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
 	add_child(marks)
+	add_child(trail)
 	animals = AnimalsRoot.new(ui)
 	add_child(animals)
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
@@ -143,6 +151,9 @@ func _ready() -> void:
 	elif play_jobs:
 		var good: bool = await PlayJobs.new().run(self, which)
 		await _finish("PLAY JOBS", good)
+	elif play_money:
+		var good: bool = await PlayJobs.new().first_ship(self)
+		await _finish("PLAY MONEY", good)
 	elif walkabout:
 		await _joined()
 		var good: bool = await Walkabout.new().run(self)
@@ -300,7 +311,9 @@ func _use_hands(me: Dictionary) -> void:
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
 		# "markers" has the way of a story too, "leads" only that of a job.
-		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])))})
+		_lead(me, ship, feet)
+	else:
+		trail.show_way([], feet, Vector3.UP)
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
 		ui.state.notice.emit("Wait until the connection is back.", "attention")
@@ -313,6 +326,23 @@ func _use_hands(me: Dictionary) -> void:
 	elif not act.is_empty():
 		guns.sent(act)
 		ui.link.request(act, hands.use.get("why", {}) if act == hands.use.get("action") else {})
+
+
+## Marks where to go next, by the way that leads there: round corners, through doors and up ramps.
+func _lead(me: Dictionary, ship: int, feet: Vector3) -> void:
+	var to := Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])), me)
+	var spots: PackedVector3Array = []
+	var up: Vector3 = Game.transform_of(me["id"]).basis.y
+	if not to.is_empty() and to[0].get("goal", false) and to[0]["distance"] < WALK and me["person"].get("stance", "") != "Float":
+		var way := Game.way_to(to[0]["position"])
+		if not way.is_empty():
+			to[0] = to[0].merged({"distance": way["distance"], "note": way["note"] if way["note"] != "" else to[0].get("note", "")}, true)
+			if way.has("position"):
+				to[0]["position"] = way["position"] + up * EYES
+			if not to[0].get("idle", false):
+				spots = way["trail"]
+	trail.show_way(spots, feet, up)
+	ui.state.take({"markers": to})
 
 
 func _on_disconnected(reason: String) -> void:

@@ -96,7 +96,7 @@ impl<S: Storage> Game<S> {
             let ctx = Ctx::new(TxId(rand::random()), self.now);
             self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)).map_err(|e| log("letting go before going home", e)).ok()?;
             let had = self.jobs.ledger().credits(who);
-            self.fee(who, "fee for being fetched");
+            self.fee(who, TOW_FEE, "fee for being fetched");
             fee = had - self.jobs.ledger().credits(who);
         }
         let me = self.people.get_mut(&who)?;
@@ -143,7 +143,7 @@ impl<S: Storage> Game<S> {
         if let Some(foot) = place(AT_PLACE).or_else(ship).or_else(|| place(NEAR)) {
             return Some(To::Place(foot));
         }
-        let own = self.jobs.player(who).and_then(|p| self.home(p.first_ship));
+        let own = self.ship_out(who).and_then(|ship| self.home(ship));
         own.or_else(|| Some(standing(&tl_sim::spots::find_spot(&self.world, "corrin_hangar/flat_1")?.foot?))).map(To::Home)
     }
 }

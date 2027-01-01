@@ -4,7 +4,7 @@
     "contract_escort": (title: "Escort", summary: "Stay with someone until they arrive safely.", work: Escort, client: "", danger: Medium, from: "", to: "", pay: 0,
         mishaps: [
             (when: Lose, what: "ward", ends: true, warning: "If they are lost, you are not paid."),
-            (when: Stray, what: "ward", loses: 10, warning: "Leaving them alone costs a tenth each time."),
+            (when: Stray, what: "ward", loses: 10, warning: "Each minute you leave them alone in flight costs a tenth."),
         ],
         steps: [(goal: Do(Arrive, "ward", 1), title: "See them safely there", hint: "Stay close. Chasing a raider leaves them alone.")]),
     "contract_guard": (title: "Bodyguard", summary: "Keep someone alive for an agreed time.", work: HiredSoldier, client: "", danger: Medium, from: "", to: "", pay: 0,
@@ -44,9 +44,6 @@
             (goal: Do(Drop, "ward", 1), title: "Bring them to a sick bed", hint: "Strap the stretcher down before you fly."),
         ]),
     "contract_bounty": (title: "Bring in an outlaw", summary: "Bring in someone who is already wanted.", work: BountyHunting, client: "", danger: High, from: "", to: "", pay: 0,
-        steps: [
-            (goal: Do(Disable, "target", 1), title: "Stop them", hint: "Engines first. A dead reactor pays badly."),
-            (goal: Do(Arrest, "target", 1), title: "Take them alive", hint: "Use a stunner. Alive pays more.", optional: true, worth: 40),
-            (goal: Do(Report, "marshals", 1), title: "Report to the marshals", hint: "Any marshals' office will do."),
-        ]),
+        mishaps: [(when: Lose, what: "target", ends: true, warning: "If someone else brings them in, or they pay their fines, you are not paid.")],
+        steps: [(goal: Do(Arrest, "target", 1), title: "Arrest them alive", hint: "Knock them down or make them give up, then arrest them. The law pays its own bounty too.")]),
 }

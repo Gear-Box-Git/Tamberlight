@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 34;
+pub const PROTOCOL: u32 = 36;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -157,6 +157,8 @@ pub struct SeamState {
     pub ready: bool,
     /// Worked out. It grows back later.
     pub gone: bool,
+    /// Seconds until then, when this was sent.
+    pub back_s: u16,
 }
 
 /// Why the server said no. The interface turns these into words.
@@ -239,6 +241,8 @@ pub struct JobCard {
     pub crates: Vec<ItemId>,
     /// What the crew has found out so far, and how much of the pay is lost.
     pub notes: Vec<String>,
+    /// Who hired them as a bodyguard, while that person is in the world.
+    pub guard: Option<EntityId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -282,6 +286,9 @@ pub enum GameEvent {
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.
     Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
+    /// Where your nearest own ship stands, however far, for the marker back to it. Every two seconds while you
+    /// are on foot.
+    OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
 }
 
