@@ -189,4 +189,32 @@
     "bounty_a_deserter_in_a_stoat": [
         (step: 2, by: Ship, near: Corrin, at: (-3500.0, -1200.0, -7000.0), radius: 300.0, seconds: 10.0),
     ],
+    // The first jobs of new players, in work/first_jobs.ron.
+    "first_race": [
+        (step: 4, by: Ship, near: Corrin, at: (0.0, -20.0, -900.0), radius: 60.0),
+        (step: 4, by: Ship, near: Corrin, at: (636.0, 140.0, -636.0), radius: 60.0),
+        (step: 4, by: Ship, near: Corrin, at: (900.0, -20.0, -0.0), radius: 60.0),
+        (step: 4, by: Ship, near: Corrin, at: (636.0, 140.0, 636.0), radius: 60.0),
+        (step: 4, by: Ship, near: Corrin, at: (0.0, -20.0, 900.0), radius: 60.0),
+        (step: 4, by: Ship, near: Corrin, at: (-636.0, 140.0, 636.0), radius: 60.0),
+        (step: 4, by: Ship, near: Corrin, at: (-900.0, -20.0, 0.0), radius: 60.0),
+        (step: 4, by: Ship, near: Corrin, at: (-636.0, 140.0, -636.0), radius: 60.0),
+    ],
+    "first_survey": [
+        (step: 7, by: Tool(Scan), near: Vantry, at: (52.75, 2.0, 43.2), radius: 4.0, seconds: 3.0),
+        (step: 7, by: Tool(Scan), near: Vantry, at: (58.25, 2.0, 43.2), radius: 4.0, seconds: 3.0),
+        (step: 7, by: Tool(Scan), near: Vantry, at: (67.8, 2.0, 49.5), radius: 4.0, seconds: 3.0),
+        (step: 7, by: Tool(Scan), near: Vantry, at: (67.8, 2.0, 58.5), radius: 4.0, seconds: 3.0),
+        (step: 7, by: Tool(Scan), near: Vantry, at: (55.0, 2.0, 64.8), radius: 4.0, seconds: 3.0),
+    ],
+    "first_repair": [
+        (step: 7, by: Tool(Patch), near: Vantry, at: (2.4, 0.3, -24.0), radius: 4.0, seconds: 5.0, look: Steam),
+        (step: 7, by: Tool(Patch), near: Vantry, at: (28.8, 0.3, 11.0), radius: 4.0, seconds: 5.0, look: Steam),
+        (step: 7, by: Tool(Patch), near: Vantry, at: (7.0, 0.3, 97.5), radius: 4.0, seconds: 5.0, look: Steam),
+        (step: 7, by: Tool(Patch), near: Vantry, at: (7.0, 0.3, -97.5), radius: 4.0, seconds: 5.0, look: Steam),
+    ],
+    "first_fare": [
+        (step: 1, by: Landed, near: Corrin, at: (0.0, 60.0, 0.0), radius: 1.0, seconds: 3.0),
+        (step: 8, by: Foot, near: Vantry, at: (58.0, 0.3, 0.0), radius: 3.0, seconds: 1.0),
+    ],
 }

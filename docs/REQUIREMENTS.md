@@ -10,7 +10,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 46, step 5: 37, step 6: 11
 
 - COR-001 No loading screens between hangar, space and street
 - COR-002 First and third person views
-- COR-003 New player gets a free Tern and a guided first delivery
+- COR-003 New player gets a small ship and a guided first job, which they choose
 - COR-007 Grounded industrial look, never cartoonish
 - FLT-001 Work mode and travel mode in space, air mode lower down
 - FLT-002 Adjustable assists: drift, G limit, cruise, boost, hover, landing mode, speed limiter, autoland, descent guide line, stall warning
@@ -71,7 +71,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 46, step 5: 37, step 6: 11
 
 - [ ] **COR-001** **[STEP 1]** No loading screens between hangar, space and street. _Accept:_ A scripted run hangar > space > Oru air > Vantry pad > street shows no load screen, fade-to-load or input lock over 100 ms. (step 1; brief vision; #places)
 - [ ] **COR-002** **[STEP 1]** First and third person views. _Accept:_ Player can switch view on foot and in the ship; every step 1 action works in both. (step 1; brief vision)
-- [ ] **COR-003** **[STEP 1]** New player gets a free Tern and a guided first delivery. _Accept:_ A fresh account with no outside help finishes the delivery and is paid. (step 1; brief core loop)
+- [ ] **COR-003** **[STEP 1]** New player gets a small ship and a guided first job, which they choose. _Accept:_ A fresh account with no outside help finishes the first job in every starting ship and is paid. (step 1; brief core loop, changed by Stephen)
 - [ ] **COR-004** Full loop: take job or spot shortage, fit, fly, work, repair, get paid, improve. _Accept:_ A bot completes the loop three times and each run ends with higher trust or better gear. (step 3; brief core loop)
 - [ ] **COR-005** Wrecks, shortages and battles persist and create the next jobs. _Accept:_ After a forced shortage and a forced wreck, matching jobs appear on boards without manual seeding. (step 5; brief vision)
 - [ ] **COR-006** One finished, dense star system. _Accept:_ All bodies in WLD are reachable on one shard and no area is marked unfinished. (step 5; brief vision; #compare)

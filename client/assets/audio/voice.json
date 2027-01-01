@@ -37,7 +37,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 0.0,
-  "seconds": 7.148
+  "seconds": 7.051
  },
  "voice/fd_land": {
   "bus": "Speech",
@@ -67,7 +67,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 0.0,
-  "seconds": 8.898
+  "seconds": 8.514
  },
  "voice/fd_sit": {
   "bus": "Speech",
@@ -77,7 +77,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 0.0,
-  "seconds": 3.844
+  "seconds": 3.224
  },
  "voice/fd_tower": {
   "bus": "Speech",
@@ -88,6 +88,136 @@
   "loop": false,
   "radius": 0.0,
   "seconds": 4.419
+ },
+ "voice/first_bounty_go": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_bounty_go.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 7.787
+ },
+ "voice/first_bounty_work": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_bounty_work.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 5.774
+ },
+ "voice/first_dig_go": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_dig_go.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 7.431
+ },
+ "voice/first_dig_work": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_dig_work.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 7.146
+ },
+ "voice/first_fare_go": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_fare_go.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 8.028
+ },
+ "voice/first_fare_work": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_fare_work.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 5.129
+ },
+ "voice/first_race_go": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_race_go.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 8.67
+ },
+ "voice/first_race_work": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_race_work.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 5.648
+ },
+ "voice/first_repair_go": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_repair_go.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 8.122
+ },
+ "voice/first_repair_work": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_repair_work.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 4.08
+ },
+ "voice/first_sit": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_sit.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 4.399
+ },
+ "voice/first_survey_go": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_survey_go.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 7.795
+ },
+ "voice/first_survey_work": {
+  "bus": "Speech",
+  "files": [
+   "voice/first_survey_work.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 5.937
  },
  "voice/tower_corrin_cleared_1": {
   "bus": "Speech",

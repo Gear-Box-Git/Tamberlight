@@ -287,6 +287,9 @@ impl Pilot {
     /// Someone new wakes beside their own ship. The neighbours' are further off.
     fn ship_beside_flat(&self) -> Option<EntityId> {
         let me = self.seen.get(&self.me?).filter(|_| self.tick.0 > 0)?.0;
+        if let FrameId::Interior(ship) = me.frame {
+            return Some(ship);
+        }
         let far = |id: &EntityId| self.seen.get(id).filter(|s| s.0.frame == me.frame).map_or(f64::INFINITY, |s| s.0.pos.distance(me.pos));
         self.ships.iter().copied().filter(|id| far(id) < 45.0).min_by(|a, b| far(a).total_cmp(&far(b)))
     }
@@ -308,7 +311,12 @@ impl Pilot {
         if self.job.is_none() {
             self.stage = Stage::TakingJob;
             let offer = self.offers.iter().find(|o| o.key == JOB).map(|o| o.id);
-            return Some((still, offer.map(|offer| ("accepting the job", Action::AcceptJob { offer }))));
+            // Somebody who began with other work is never offered this one. They can still fly.
+            if offer.is_some() || !self.only_fly || !seated {
+                return Some((still, offer.map(|offer| ("accepting the job", Action::AcceptJob { offer }))));
+            }
+            let (input, ask) = self.fly(pose);
+            return Some((Control::Pilot(input), ask));
         }
         let step = self.job_stage?;
         if (self.only_fly || step > LOAD && step < DELIVER) && seated {

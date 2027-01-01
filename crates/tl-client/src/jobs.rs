@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
 use tl_core::{msg::{GameEvent, JobCard}, Pose};
+use tl_sim::cabin::{cabin, ship_spec};
 use tl_jobs::{marks::{next, Mark}, Content, Goal, JobDef, Verb, Work};
 
 #[derive(Default)]
@@ -16,6 +17,8 @@ pub struct Jobs {
     active: Vec<JobCard>,
     /// Where the ships of a job are, by its id.
     spots: BTreeMap<u64, (String, Pose)>,
+    /// What a new player has still to choose from, by key.
+    starts: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +50,7 @@ impl Jobs {
         self.offers.clear();
         self.active.clear();
         self.spots.clear();
+        self.starts.clear();
     }
 
     pub fn hear(&mut self, e: &GameEvent) {
@@ -59,6 +63,7 @@ impl Jobs {
                 self.offers.clone_from(offers);
                 self.active.clone_from(active);
             }
+            GameEvent::Begin { starts } => self.starts.clone_from(starts),
             GameEvent::JobSpot { job, name, pose } => drop(self.spots.insert(*job, (name.clone(), *pose))),
             GameEvent::JobChanged { job, done: true, .. } => self.active.retain(|c| c.id != *job),
             GameEvent::JobChanged { job, stage, .. } => {
@@ -94,6 +99,7 @@ impl Jobs {
         });
         into["offers"] = offers.into();
         into["jobs"] = jobs.into();
+        into["begin"] = self.starts.iter().filter_map(|key| self.start(key)).collect();
     }
 
     /// The points of the step in hand, from the next one on, and how many it had.
@@ -144,6 +150,26 @@ impl Jobs {
         all.into_iter()
             .map(|(key, d)| json!({ "key": key, "title": d.title, "line": line(d), "about": d.summary, "station": station(d), "seated": seated(d), "fights": self.content.fights.contains_key(key) }))
             .collect()
+    }
+
+    /// What the screen shows of one way to begin.
+    fn start(&self, key: &str) -> Option<Value> {
+        let s = self.content.starts.iter().find(|s| s.key == key)?;
+        let (job, spec, cabin) = (self.content.jobs.get(&s.job)?, ship_spec(&s.ship)?, cabin(&s.ship)?);
+        Some(json!({
+            "key": s.key,
+            "title": s.title,
+            "about": s.about,
+            "ship": spec.name,
+            "maker": spec.maker,
+            "length": spec.size.x,
+            "places": cabin.crates.len(),
+            "seats": cabin.seats.len(),
+            "ship_about": s.ship_about,
+            "job": job.title,
+            "job_about": job.summary,
+            "pay": job.pay,
+        }))
     }
 
     fn site(&self, key: &str) -> String {

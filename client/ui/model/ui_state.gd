@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying", "begin"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -75,6 +75,9 @@ var landing := {}
 ## Offers and jobs you hold. See README.md for the fields.
 var offers: Array = []
 var jobs: Array = []
+## What a new player with no ship can start as, until they pick: {"key", "title", "about", "ship", "maker",
+## "length" metres, "places" for crates, "seats", "ship_about", "job", "job_about", "pay"}. Empty means nothing to choose.
+var begin: Array = []
 var money: Variant = null
 var money_log: Array = [] ## [{"text", "amount", "when"}], newest first
 var law := "" ## "clean"
@@ -125,6 +128,7 @@ func take(from: Dictionary) -> void:
 		match k:
 			"offers", "jobs": changed.emit("jobs")
 			"money", "money_log": changed.emit("money")
+			"begin": changed.emit("begin")
 			"crew": changed.emit("crew")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")

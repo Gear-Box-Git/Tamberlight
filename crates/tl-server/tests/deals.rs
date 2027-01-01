@@ -540,7 +540,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
                 Goal::Do(Verb::Buy, good, _) => sells(from, good),
                 Goal::Do(Verb::Sell, good, _) => sells(to, good),
                 Goal::Do(Verb::Stow, good, n) => *good == d.good && *n == u32::from(d.crates) && content.goods[good].by_hand,
-                Goal::Do(Verb::Sample | Verb::Heat | Verb::Crack, good, n) if good == "lampstone" => from == "vantry" && *n <= 10,
+                Goal::Do(Verb::Sample | Verb::Heat | Verb::Crack, good, n) if good == "lampstone" => [from, to].iter().any(|s| *s == "vantry") && *n <= 10,
                 Goal::Do(Verb::Refine, good, _) => to == "vantry" && good == "lampstone",
                 Goal::Do(Verb::Accuse, _, _) => content.cases.contains_key(*key),
                 Goal::Do(v, t, _) if content.fights.get(*key).is_some_and(|f| f.tells(*v, t)) => true,

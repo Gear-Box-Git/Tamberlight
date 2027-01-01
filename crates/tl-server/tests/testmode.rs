@@ -70,6 +70,7 @@ fn every_other_world_refuses_all_of_it() {
         TestAsk::EmptyHold,
         TestAsk::Job { key: "courier_letters_down".into() },
         TestAsk::Skip,
+        TestAsk::Begin,
         TestAsk::Hour(Hour::Noon),
         TestAsk::Safe { on: true },
     ] {
@@ -77,6 +78,32 @@ fn every_other_world_refuses_all_of_it() {
     }
     assert_eq!(game.jobs().ledger().credits(ANN), was);
     assert!(!game.take_jump());
+}
+
+/// All the ways to begin, one after another, without a new world.
+#[test]
+fn a_first_day_can_be_had_again_and_again() {
+    let mut game = open(&MemoryStorage::new(), true);
+    game.market = Some(tl_market::MarketSpec::standard());
+    game.turn_on(Preview::Trade).unwrap();
+    let starts = game.jobs().content().starts.clone();
+    for s in starts.iter().filter(|s| s.key != "hunter").chain(&starts[..1]) {
+        ask(&mut game, TestAsk::Begin).unwrap();
+        assert!(!game.jobs().starts(ANN).is_empty() && game.jobs().jobs_of(ANN).next().is_none());
+        let hall = me(&game).pose;
+        game.request(ANN, TxId(rand::random()), Action::Begin { start: s.key.clone() }).unwrap();
+        wait(&mut game, 1.0, None);
+        let (_, ship) = game.ship(item(&game)).unwrap();
+        assert!(matches!(&game.jobs().item(item(&game)).unwrap().kind, tl_jobs::ItemKind::Ship { model } if *model == s.ship), "{}", s.key);
+        assert!(ship.on_ground(), "{} stands in a hangar: {ship:?}", s.ship);
+        let now = me(&game).pose;
+        assert!(now.frame == hall.frame && now.pos.distance(hall.pos) < 0.5, "{}: still in the hall", s.key);
+        let mine: Vec<_> = game.jobs().jobs_of(ANN).map(|j| j.def.clone()).collect();
+        assert_eq!(mine, std::slice::from_ref(&s.job));
+        while ask(&mut game, TestAsk::Skip).is_ok() {}
+        // Whatever the first job left aboard is in the way of another ship.
+        ask(&mut game, TestAsk::EmptyHold).unwrap();
+    }
 }
 
 /// Every job can be had at once, replaces the one before, and can be skipped through as far as its crates.

@@ -293,6 +293,12 @@ pub struct Player {
     /// The day, and how much this player has given to others on it.
     #[serde(default)]
     pub given: (u64, i64),
+    /// How they began: a key in `data/jobs/starts.ron`. Empty for those who were given the free Tern.
+    #[serde(default)]
+    pub began: String,
+    /// They have still to choose, and own no ship until they do.
+    #[serde(default)]
+    pub choosing: bool,
 }
 
 impl Player {

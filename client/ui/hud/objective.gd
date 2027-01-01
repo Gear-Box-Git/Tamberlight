@@ -13,9 +13,11 @@ static func make() -> UiObjective:
 
 
 func show_state(s: UiState) -> void:
-	if s.objective == _seen:
+	# Before the first job is chosen, choosing it is the only thing to do.
+	var now: Dictionary = s.objective if s.begin.is_empty() else {"title": "Choose your first job", "hint": "Open the job board to see the choices."}
+	if now == _seen:
 		return
-	_seen = s.objective.duplicate(true)
+	_seen = now.duplicate(true)
 	_build()
 
 

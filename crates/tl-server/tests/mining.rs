@@ -16,7 +16,7 @@ type G = Game<MemoryStorage>;
 
 fn shut(disk: &MemoryStorage, now: u64) -> G {
     let content = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
-    Game::open(disk.clone(), content, HashMap::from([("tern".to_string(), ShipSpec::tern())]), now).unwrap()
+    Game::open(disk.clone(), content, HashMap::from([("tern".to_string(), ShipSpec::tern()), ("pick".to_string(), tl_sim::cabin::ship_spec("pick").unwrap().clone())]), now).unwrap()
 }
 fn open(disk: &MemoryStorage) -> G {
     let mut g = shut(disk, 1_000);
@@ -202,19 +202,36 @@ fn three_crates_dug_and_sold_earn_the_job_its_pay() {
     join(&mut g, ANN, stand());
     let offer = g.jobs().offers(ANN).into_iter().find(|o| o.def == "mining_first_glow").unwrap().id;
     g.request(ANN, tl_core::TxId(1), Action::AcceptJob { offer }).unwrap();
+    dig_and_sell(g, 2);
+}
+
+/// The same work on somebody's first day, in the Pick.
+#[test]
+fn a_new_miner_is_paid_for_their_first_lampstone() {
+    let mut g = open(&MemoryStorage::new());
+    g.start = tl_server::game::Start::Hall;
+    join(&mut g, ANN, stand());
+    g.request(ANN, tl_core::TxId(1), Action::Begin { start: "miner".into() }).unwrap();
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    g.tell_jobs(tl_jobs::Fact::Landed { ship, station: "vantry" });
+    dig_and_sell(g, 9);
+}
+
+fn dig_and_sell(mut g: G, stage: u8) {
+    let (offer, def) = g.jobs().jobs_of(ANN).next().map(|j| (j.id, j.def.clone())).unwrap();
     for n in 0..3u64 {
         seam(&mut g, 2.0);
         crack(&mut g);
         assert_eq!(dug(&g, ANN).len() as u64, n + 1);
     }
-    assert_eq!(g.jobs().job(offer).unwrap().stage, 2);
+    assert_eq!(g.jobs().job(offer).unwrap().stage, stage);
     let before = g.jobs().ledger().credits(ANN);
     let ore = |i: tl_core::ItemId| matches!(g.jobs().item(i).map(|i| &i.kind), Some(ItemKind::Crate { good, .. }) if good == "lampstone");
     let items: Vec<_> = g.jobs().ledger().items().filter(|(i, h)| h.owner == ANN && ore(*i)).map(|(i, _)| i).collect();
     g.request(ANN, tl_core::TxId(2), Action::Deal(tl_core::deal::DealAsk::Sell { items, at_least: 0 })).unwrap();
     assert_eq!(dug(&g, ANN), []);
     assert_eq!(g.jobs().jobs_of(ANN).count(), 0);
-    let pay = g.jobs().content().jobs["mining_first_glow"].pay;
+    let pay = g.jobs().content().jobs[&def].pay;
     let gain = g.jobs().ledger().credits(ANN) - before;
     assert!(gain > pay && gain < pay + 1_000, "{gain}");
 }

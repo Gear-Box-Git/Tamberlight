@@ -384,6 +384,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Social(ask) => social_ok(ask),
         Action::Story(StoryAsk::Talk { who: key } | StoryAsk::Choose { option: key } | StoryAsk::Follow { story: key }) => key.len() <= MAX_LABEL,
         Action::Story(StoryAsk::Look) => true,
+        Action::Begin { start } => start.len() <= MAX_POINT,
         Action::Make(ask) => make_ok(ask),
         _ => true,
     }

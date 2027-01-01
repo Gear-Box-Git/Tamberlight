@@ -138,6 +138,7 @@ func _ready() -> void:
 		Game.connect_to(join, "Pilot")
 	elif smoke or walkabout or capture != "" or fleet != "":
 		Game.start_seated = not at_home
+		Game.start_at_home = at_home
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()

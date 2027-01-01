@@ -169,6 +169,11 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         g.join(ANN, "Ann").unwrap();
         g.step(|_, _| Control::None);
         let job = accept(&mut g, def);
+        // A new player's first job begins with the flight there.
+        if g.jobs().content().begun_with(def).is_some() {
+            let ship = g.jobs().player(ANN).unwrap().first_ship;
+            g.tell_jobs(Fact::Landed { ship, station: "vantry" });
+        }
         let before = g.jobs().ledger().credits(ANN);
         for (i, m) in marks.iter().enumerate() {
             let there = m.pose();
