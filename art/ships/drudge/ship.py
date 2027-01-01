@@ -543,9 +543,7 @@ def lower(ship):
         ship.crate_slot((2.35, y, LOW+1.2))
     for y in (6.2, 7.4):
         ship.crate_slot((-2.4, y, LOW))
-    for x, y, c in ((2.35, 2.05, "#6B7A52"), (2.35, 3.35, "#B0652F"), (2.35, 5.95, "#A99C7E")):
-        ins.join(P.crate(c).at(x, y, LOW))
-        ship.solid((x, y, LOW+.6), (1.2, 1.2, 1.2), kind="crate")
+        ins.join(P.crate_place(mat=YELLOW).at(-2.4, y, LOW))
     for y in np.arange(1.45, 8.0, 1.3):
         ins.join(P.box(1.4, .05, .012, YELLOW, 0, (2.35, y, LOW+.006)))
     for x in (-1.27, 1.27):

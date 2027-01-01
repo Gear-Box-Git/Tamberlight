@@ -489,8 +489,7 @@ def arrivals_deck(ship):
         for x in (-6.6, -5.1, -3.6, 3.6, 5.1, 6.6):
             y = Y(68.4+i*2.1)
             ship.crate_slot((x, y, D0))
-            if rng.random() < .25:
-                C.put(ship, C.trunk(("#6E4A33", "#3F5A4C", "#7A5A3A")[int(rng.integers(3))], 1.2, 1.15), x, y, D0, 90*int(rng.integers(2)), (1.2, 1.2, 1.16))
+            ship.inside.join(P.crate_place(mat=C.BRASS).at(x, y, D0))
     C.beams(ship, -face, face, [Y(s) for s in (69, 72.5, 76, 79.5, 83)], C0, .16, .22)
     for sg in (-1, 1):                                             # luggage racks for the small cases down both walls
         rack(ship, sg*(face-.30), Y(75), D0, 90*sg, 14.0, rng)

@@ -156,23 +156,6 @@ def fairy(q):
     return W._spin([(.004, -.135), (.030, -.120), (.037, -.088), (.016, -.045)], "lightwarm", 8).join(W._disc(.017, .05, DARK, 6).at(z=-.05)).at(*q)
 
 
-def seat(*a):
-    """The shared seat, with plates that carry its back."""
-    m = W.seat(*a)
-    for s in (-1, 1):
-        m.join(P.box(.014, .17, .21, STEEL, 0, (s*.247, -.245, .475)))
-    return m
-
-
-def galley(w, front):
-    """W.galley() with the walls of its sink facing into the sink."""
-    m = W.galley(w, front)
-    for k, (i, mat, s, u) in enumerate(m.f):
-        if mat == STEEL and len(i) == 4 and sorted(round(m.v[j][2], 4) for j in i) == [.74, .74, .8795, .8795]:
-            m.f[k] = (i[::-1], mat, s, u)
-    return m
-
-
 def rug(w, d, c):
     return P.box(w, d, .02, pal(c, .97), 0, (0, 0, .012)).join(P.box(w-.3, d-.3, .01, pal(W.CREAM, .97), 0, (0, 0, .024))).join(P.box(w-.42, d-.42, .01, pal(c, .97), 0, (0, 0, .028)))
 
@@ -764,7 +747,7 @@ def engine_room(ship, sh, f):
     f.wall(W.machine(3.4, 1.0, 2.6, pal(W.OCHRE), 12, "pump"), "-x", -54.0, 3.4, 1.05, 2.6)
     f.term("engines", "-x", -54.0, 1.25)
     ins.join(sh.plate("drive").turned("z", -90).at(x1-.014, -54.0, 3.4)).join(sh.plate("engines").turned("z", 90).at(x0+.014, -54.0, 3.4))
-    f.at(seat(YELLOW, pal(W.GREEN, .9), "canvas"), 4.6, -48.4, 0, (.56, .56, .6))
+    f.at(W.seat(YELLOW, pal(W.GREEN, .9), "canvas"), 4.6, -48.4, 0, (.56, .56, .6))
     ship.seat("seat_engineer", (4.6, -48.4, .52), (4.6, -48.3, 1.24), "engineer")
     f.at(W.console(2.0, pal(W.TEAL), seed=6), 4.6, -47.6, 0, (2.0, .5, .8))
     for k in range(2):
@@ -816,7 +799,7 @@ def bridge(ship, sh, f):
     W.helm(ship, 0, 70.0, z, lift=.4, style=(YELLOW, "leather", "leather"))
     for sg, role, c in ((-1, "gunner", W.TEAL), (1, "scanner", W.ORANGE)):
         x = sg*2.9
-        f.at(seat(STEEL, pal(c, .9), "canvas"), x, 69.6, 0, (.56, .56, .6))
+        f.at(W.seat(STEEL, pal(c, .9), "canvas"), x, 69.6, 0, (.56, .56, .6))
         ship.seat("seat_"+role, (x, 69.6, z+.52), (x, 69.7, z+1.24), {"gunner": "gunner", "scanner": "scanner"}[role])
         f.at(W.console(1.8, pal(c), seed=8+sg), x, 70.4, 0, (1.8, .5, .8))
         for k in range(2):
@@ -832,7 +815,7 @@ def bridge(ship, sh, f):
     ins.join(rug(3.4, 2.4, W.RUST).at(-1.2, 66.2, z))
     f.wall(W.locker(1.2, 1.95, .45, pal(W.GREEN), 2), "-y", -4.2, 1.2, .46, 1.95)
     f.wall(W.shelf(1.6, 1.9, .4, 21), "-y", -2.5, 1.6, .4, 1.9)
-    f.wall(galley(1.2, pal(W.BLUE)), "-y", -.6, 1.2, .56, 1.0)
+    f.wall(W.galley(1.2, pal(W.BLUE)), "-y", -.6, 1.2, .56, 1.0)
     f.term("locker", "-y", -4.2, .7)
     f.wall(W.extinguisher(), "-y", 1.6, up=.4, off=0)
     ins.join(W.plant(1.6, 4).at(4.5, 71.4, z)).join(W.plant(1.3, 3).at(-4.6, 71.5, z))
@@ -936,8 +919,8 @@ def room_foundry(ship, sh, f, r):
 def room_mess(ship, sh, f, r):
     ins = ship.inside
     far, near = walls(r)
-    f.wall(galley(3.4, pal(W.ORANGE)), "+y", 6.4, 3.4, .56, 1.0)
-    f.wall(galley(2.6, pal(W.TEAL)), "+y", 9.6, 2.6, .56, 1.0)
+    f.wall(W.galley(3.4, pal(W.ORANGE)), "+y", 6.4, 3.4, .56, 1.0)
+    f.wall(W.galley(2.6, pal(W.TEAL)), "+y", 9.6, 2.6, .56, 1.0)
     f.at(counter(4.6, .6, W.ORANGE), 7.6, 33.6, 0, (4.8, .75, 1.0))
     for k in range(5):
         ins.join(W.pot(.17, .20, (STEEL, COPPER, pal(W.RUST))[k % 3]).turned("z", k*35).at(5.8+k*.8, 33.6, .995))
@@ -968,7 +951,7 @@ def room_clinic(ship, sh, f, r):
             ins.join(P.rod((x+1.05, r.y1+y, r.h-.32), (x+1.05, r.y1+y, r.h), .009, STEEL, 8)).join(P.cyl(.035, .008, STEEL, 12).at(x+1.05, r.y1+y, r.h-.008))
         ins.join(monitor().at(x, r.y1, 1.65))
         ship.term(f"term_bed_{k+1}", (x, r.y1-1.9, .8), "medical_bed", (0, -1, 0))
-    f.wall(galley(2.8, pal(W.CREAM)), "-y", 7.4, 2.8, .56, 1.0)
+    f.wall(W.galley(2.8, pal(W.CREAM)), "-y", 7.4, 2.8, .56, 1.0)
     f.wall(W.locker(1.4, 2.0, .45, pal("#E4DDD2"), 2), "-y", 5.0, 1.4, .46, 2.0)
     f.wall(W.machine(1.4, .6, 1.7, pal(W.CREAM), 41), far, 12.6, 1.4, .62, 1.8)
     f.at(W.stool(W.TEAL), 8.8, 14.6, 0, (.4, .4, .5))

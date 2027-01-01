@@ -775,6 +775,12 @@ func _drawn_in(m: ShipModel, room_of: Dictionary, drawn: PackedByteArray, planes
 	return out
 
 
+## Rooms have a soft light of their own, which would keep them bright in a ship without power.
+func _soft_light(m: ShipModel, dark: bool) -> void:
+	for p: ReflectionProbe in m.find_children("Probe_*", "ReflectionProbe", true, false):
+		_ok((p.ambient_color_energy < 0.1) == dark, "%s has soft light %.2f with its lamps %s" % [p.name, p.ambient_color_energy, "out" if dark else "on"])
+
+
 ## Lamps go out one after another from the tail, and all come back.
 func _dimmed(m: ShipModel) -> void:
 	for g in m.light_groups():
@@ -794,7 +800,13 @@ func _dimmed(m: ShipModel) -> void:
 		_ok(i > 0 or lit == order.size(), "lamps are out with nothing taking them")
 		was = lit
 	_ok(was == 0, "%d lamps still lit at the end" % was)
+	_soft_light(m, true)
 	m.apply_visible({dimmed = 0.0}, 0.0)
+	_soft_light(m, false)
+	m.set_lights(&"cabin", false)
+	_soft_light(m, true)
+	m.set_lights(&"cabin", true)
+	_soft_light(m, false)
 	for k in order.size():
 		_ok(order[k].visible and is_equal_approx(order[k].light_energy, full[k]), "%s does not come back" % order[k].name)
 

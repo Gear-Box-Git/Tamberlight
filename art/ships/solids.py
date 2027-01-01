@@ -114,6 +114,9 @@ def samples(tri, gap):
     return p[np.unique(k[:, 0]*n[1]*n[2]+k[:, 1]*n[2]+k[:, 2], return_index=True)[1]]
 
 
+STEP = .06                                                 # between the points that stand for a doorway
+
+
 class Box:
     THIN = .02
 
@@ -129,9 +132,10 @@ class Box:
 
     def bars(self, ways):
         """Does it stand in one of these doorways? Each is a cloud of points."""
-        r = np.abs(self.R)@self.half
+        half = np.maximum(self.half, STEP*.52)             # or a thin sheet stands unseen between two points
+        r = np.abs(self.R)@half
         for p, lo, hi in ways:
-            if np.all((self.at-r < hi) & (self.at+r > lo)) and np.any(np.all(np.abs((p-self.at)@self.R) < self.half, 1)):
+            if np.all((self.at-r < hi) & (self.at+r > lo)) and np.any(np.all(np.abs((p-self.at)@self.R) < half, 1)):
                 return True
         return False
 
@@ -270,7 +274,7 @@ class Space:
 
 
 def doorways(d):
-    """Points all through every doorway, a little inside its frame, closer together than the thinnest box."""
+    """Points all through every doorway, a little inside its frame, STEP apart."""
     out = []
     for s in d["solids"]:
         if s["door"] and s["when"] == "shut" and s["kind"] not in MADE:
@@ -280,7 +284,7 @@ def doorways(d):
                 continue
             h = np.maximum(h-.05, .05)
             h[k] = .60 if k != 1 else .25                      # a ramp or hatch lies flat, with floors close by
-            g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/.06))+1) for a in h]), -1).reshape(-1, 3)
+            g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/STEP))+1) for a in h]), -1).reshape(-1, 3)
             g = g@check.rotmat(s["quat"]).T+np.array(s["pos"])
             out.append((g, g.min(0), g.max(0)))
     return out

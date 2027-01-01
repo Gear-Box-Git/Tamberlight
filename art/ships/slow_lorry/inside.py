@@ -158,10 +158,9 @@ def hold(ship):
     for a, b in zip(c, c[1:]+c[:1]):                             # edge of the stair's hole, from this ceiling to the deck above
         ship.inside.add([(*a, top), (*b, top), (*b, DECKS[0]), (*a, DECKS[0])], [(3, 2, 1, 0)], H.YELLOW)
     frames(ship, -x, x, (78.2, 84.2, 90.2), z, top, .28)
-    for i, (cx, cy) in enumerate([(a, b) for a in (-6.2, -4.85) for b in np.arange(80.6, 90, 1.45)]+[(6.2, b) for b in np.arange(80.6, 90, 1.45)]):
+    for cx, cy in [(a, b) for a in (-6.2, -4.85) for b in np.arange(80.6, 90, 1.45)]+[(6.2, b) for b in np.arange(80.6, 90, 1.45)]:
         ship.crate_slot((cx, cy, z))
-        if i % 4 != 3:
-            put(ship, H.crate(("#5D6146", "#9A5A2C", "#B4AE9D")[i % 3]), cx, cy, z, (1.2, 1.2, 1.15))
+        ship.inside.join(P.crate_place(mat=H.YELLOW).at(cx, cy, z))
     ins = ship.inside
     for s in (-1, 1):                                            # warning strips round the ramp
         ins.join(P.box(.14, r["long"]+.28, .012, H.YELLOW, 0, (s*(r["half"]+.12), r["y"]+r["long"]/2, z+.006)))

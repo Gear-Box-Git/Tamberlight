@@ -115,8 +115,7 @@ def lower(ship):
     for k in range(3):
         for sg in (-1, 1):
             x, s = sg*1.55, 15.85+k*1.35
-            if k < 2 or sg < 0:
-                C.put(ship, C.trunk("#6E4A33" if k % 2 else "#3F5A4C"), x, Y(s), LOW, 90, (1.1, 1.1, 1.1))
+            ship.inside.join(P.crate_place(mat=C.BRASS).at(x, Y(s), LOW))
             ship.crate_slot((x, Y(s), LOW))
     wall_kit(ship, 1.0, 19.85, LOW, 180)
     # two guest cabins off a passage, each with its own wash corner

@@ -101,6 +101,18 @@ def down_view(tris, eye):
     return best
 
 
+def filled_places(d):
+    """Cargo places with something solid in them: {place: [solids]}. The game puts the real crates there, so none may be drawn."""
+    out = {}
+    for c in d["crates"]:
+        g = np.linspace(-.5, .5, 9)*(c["size"]-.12)
+        p = np.stack(np.meshgrid(g, g, g), -1).reshape(-1, 3)+np.array(c["pos"])+[0, c["size"]/2, 0]
+        for s in d["solids"]:
+            if s["when"] != "open" and np.any(np.all(np.abs((p-np.array(s["pos"]))@rotmat(s["quat"])) <= np.array(s["half"]), 1)):
+                out.setdefault(str(c["pos"]), []).append((s["kind"], s["pos"]))
+    return out
+
+
 def rotmat(q):
     x, y, z, w = q
     return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],

@@ -2094,6 +2094,7 @@ def galley(w=1.8, front=pal(TEAL, .6), upper=True):
     if not fine():
         return m
     x, y = sx, -.30                                           # basin seen from above
+    m.f = [f for f in m.f if f[1] != front or min(m.v[j][2] for j in f[0]) < .8399]   # the cupboard's own top would fill the sink
     o, i_ = P.rounded(sw+.03, sd+.03, .05), P.rounded(sw-.02, sd-.02, .045)
     m.join(P.ring(o, i_, 0, .004, STEEL).at(x, y, .8775))
     nn = len(i_)

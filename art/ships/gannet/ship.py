@@ -901,9 +901,9 @@ def deck1(ship, k, full, well):
     k.wall_put(D.rack(3.0, .5, 2.0, 4, True, 8), 62.5, z, 1)
     k.wall_put(D.cupboard(3.0, .5, 1.9, 0, 5), 63, z, -1)
     ship.term("term_stores_1", (6.6, Y(60.5), z+1.2), "locker", (-1, 0, 0), 1.5)
-    for s in (65.8, 67.4):                                     # crates of supplies strapped by the forward wall
+    for s in (65.8, 67.4):                                     # places for crates of supplies by the forward wall
         for sd in (-1, 1):
-            k.put(D.crate("#E4DDD2" if sd < 0 else "#3F6EA3"), sd*5.8, s, z)
+            k.put(P.crate_place(), sd*5.8, s, z, solid=False)
             ship.crate_slot((sd*5.8, Y(s), z))
     k.put(D.cupboard(1.6, .6, .95, 0, 3), 3.6, 41.0, z, 0)      # triage desk
     ship.term("term_triage", (3.6, Y(41.7), z+1.1), "patients", (0, 1, 0))

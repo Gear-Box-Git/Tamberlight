@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import unittest
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -16,6 +17,8 @@ SHIPS = os.path.join(HERE, "..", "..", "..", "client", "assets", "ships")
 
 # Doors with a fault that is still to be mended. Take a ship off when it is.
 FAULTY_DOORS = set()
+# Crates are still drawn where real cargo goes. Take a ship off when they are gone.
+FULL_HOLDS = {"patience", "patience_wreck"}
 
 
 class EveryShip(unittest.TestCase):
@@ -43,6 +46,21 @@ class EveryShip(unittest.TestCase):
             bad = doors.faults(f)
             self.assertEqual(bool(bad), name in FAULTY_DOORS, bad)
         self.each(look)
+
+    def test_cargo_places_are_empty(self):
+        def look(f, name):
+            with open(os.path.join(f, name+".json")) as j:
+                full = check.filled_places(json.load(j))
+            self.assertEqual(bool(full), name in FULL_HOLDS, full)
+        self.each(look)
+
+
+class Solids(unittest.TestCase):
+    def test_a_thin_sheet_across_a_doorway_is_found(self):
+        door = {"door": "ramp", "when": "shut", "kind": "wall", "pos": [0, -9.4, -66.1], "half": [3.5, 2.8, .1], "quat": [0, 0, 0, 1]}
+        ways = solids.doorways({"solids": [door]})
+        for z in np.arange(-66.6, -65.6, .01):
+            self.assertTrue(solids.Box(np.eye(3), np.array([-2, -11, z]), np.array([2, -8, z])).bars(ways), z)
 
 
 if __name__ == "__main__":
