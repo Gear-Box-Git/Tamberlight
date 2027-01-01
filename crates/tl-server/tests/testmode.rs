@@ -333,10 +333,14 @@ fn a_beaten_raider_lies_ready_to_be_boarded() {
         let c = game.combat_mut().unwrap();
         let near: Vec<_> = c.npcs().filter(|n| n.2.pose.frame == at.frame && n.2.pose.pos.distance(at.pos) < 200.0).map(|n| n.0).collect();
         assert_eq!(near.len(), 1, "{kind}");
-        let ask = tl_combat::Ask::Target(Some(near[0]));
-        game.request(ANN, TxId(rand::random()), Action::Combat(tl_combat::encode(&ask))).unwrap();
+        let mark = tl_combat::Ask::Target(Some(near[0]));
+        game.request(ANN, TxId(rand::random()), Action::Combat(tl_combat::encode(&mark))).unwrap();
         game.request(ANN, TxId(rand::random()), Action::Combat(tl_combat::encode(&tl_combat::Ask::Clamp))).unwrap();
         wait(&mut game, 1.0, None);
+        // Whoever comes next has an id of their own: it was hers once, and the server stopped.
+        ask(&mut game, TestAsk::Crates { good: "tea_and_coffee".into(), count: 1 }).unwrap();
+        wait(&mut game, 0.2, None);
+        ask(&mut game, TestAsk::EmptyHold).unwrap();
         assert!(game.combat_mut().unwrap().npc(near[0]).is_none() && game.ship_pose(near[0]).is_some(), "{kind} is held by {id:?}");
     }
 }

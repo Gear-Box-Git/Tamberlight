@@ -178,7 +178,7 @@ impl<S: Storage> Game<S> {
         let (c, next) = (self.combat.as_mut().expect("just seen"), &mut self.next_id);
         let mut new_id = || {
             *next += 1;
-            EntityId(*next)
+            EntityId(*next - 1)
         };
         let her = c.raider(&self.world, kind, &hers, Velocity::default(), &mut new_id).ok_or(Refusal::Invalid)?;
         for _ in 0..2_000 {
