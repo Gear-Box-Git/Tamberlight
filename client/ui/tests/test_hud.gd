@@ -196,7 +196,9 @@ func test_a_crossing_says_what_to_do() -> void:
 	for why: String in UiWords.WICK:
 		s.wick = UiDemo.wick(0.5, why)
 		same(rows.call()[0], UiWords.wick_trouble(s.wick), "%s comes first" % why)
-		if why != "too_fast": same(UiFlightHints.of(s, c), [], "and before any key")
+		if why in ["too_heavy", "strayed"]:
+			same(UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["action"]), ["wrist"], "%s says where to plot" % why)
+		elif why != "too_fast": same(UiFlightHints.of(s, c), [], "and before any key")
 	s.wick = UiDemo.wick(0.0, "too_fast")
 	var next := func() -> String: return UiFlightHints.of(s, c)[0]["action"]
 	same(next.call(), "flight_mode", "too fast, and travel mode does the braking")
@@ -473,6 +475,44 @@ func test_hurt_parts_are_named() -> void:
 	same(UiStatusBlock.person_notes({"limbs": {"left_leg": 0.2}})[0], ["Left leg badly hurt", "danger"], "one")
 	same(UiStatusBlock.person_notes({"limbs": {"left_leg": 0.8, "chest": 0.7}})[0][0], "Chest and left leg hurt", "two")
 	same(UiStatusBlock.person_notes({}), [["", ""], ["", ""], ["", ""]], "none")
+
+
+func test_a_hurt_ship_part_says_what_is_wrong() -> void:
+	same(UiStatusBlock.ship_notes({"parts": [{"name": "Left flap", "state": 0.55, "note": "Stiff"}]})[0][0], "Left flap 55%, stiff", "what the ship says")
+	same(UiStatusBlock.ship_notes({"parts": [{"name": "Reactor", "state": 0.2, "note": ""}]})[0][0], "Reactor 20%, failing", "or how far gone")
+
+
+func test_a_needed_key_that_is_not_set_says_where_to_set_it_once() -> void:
+	var made := _hud("hud_foot")
+	var h: UiHud = made[1]
+	for id in ["use", "lamp"]:
+		UiBindings.shared().bind(id, "keys", "")
+	h.state.prompts = [{"action": "use", "text": "Open the door"}, {"action": "lamp", "text": "Suit lamp"}]
+	await frames(2)
+	var shown := h.hints.get_children().filter(func(c: Node) -> bool: return c is UiKeyHint).map(func(k: UiKeyHint) -> String: return k.shown())
+	same(shown, ["Not set Open the door (set it in Settings)", "Not set Suit lamp"], "said once")
+	UiBindings.shared().bind("use", "keys", "key:F")
+	await frames(2)
+	same((h.hints.get_child(h.hints.get_child_count() - 1) as UiKeyHint).shown(), "Not set Suit lamp (set it in Settings)", "and it moves on when one is set")
+	UiBindings.shared().reset("keys")
+	made[0].free()
+
+
+func test_numbers_and_times_say_what_they_are() -> void:
+	var gun := {"model": "Pike Single", "rounds": 212, "hot": false}
+	same(CombatHud.gun_words(gun), "Pike Single  212 rounds", "rounds")
+	gun.merge({"rounds": 1, "hot": true}, true)
+	same(CombatHud.gun_words(gun), "Pike Single  1 round  too hot", "one, and hot")
+	gun["rounds"] = 0
+	same(CombatHud.gun_words(gun), "Pike Single  empty", "none")
+	same([FightWords.minutes(33.0), FightWords.minutes(260.0)], ["33 s", "4:20"], "as the trip panel writes them")
+
+
+func test_a_landing_asked_for_has_a_heading() -> void:
+	var s := UiState.new()
+	s.context = "pilot"
+	s.landing = {"state": "asked"}
+	same(UiTripPanel.content(s)["title"], "Landing", "no blank band")
 
 
 class FakeGame:

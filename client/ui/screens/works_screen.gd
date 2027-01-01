@@ -143,7 +143,7 @@ func _melt(m: Dictionary) -> void:
 	var fee: int = m["fee"][count - 1]
 	var short: bool = state.money != null and fee > state.money
 	var items := owned(m["good"]).slice(0, count).map(func(c: Dictionary) -> String: return c["item"])
-	foot_button("Melt %s for %s" % [UiWords.crates(count), UiWords.number(fee)],
+	foot_button("Melt %s for %s" % [UiWords.crates(count), UiWords.credits(fee)],
 		func() -> void: ask({"type": "Melt", "method": m["method"], "items": items}), short or kg == 0)
 	if kg == 0:
 		_foot.add_child(UiKit.wrapped("That is too little to light the furnace for.", "Quiet"))

@@ -300,6 +300,20 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	l.free()
 
 
+func test_too_many_job_requests_is_not_someone_else() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	for type in ["AcceptJob", "AbandonJob"]:
+		l._why = {}
+		l.request({"type": type, "offer": 1, "job": 1})
+		same(l._why.values(), [UiWords.JOB_ASKS], type)
+	l._on_reply(l._why.keys()[0], "Busy")
+	same(said, [UiWords.JOB_ASKS["Busy"]], "the limit is named")
+	same([UiWords.crates(1, "patch"), UiWords.crates(2, "patch"), UiWords.crates(2, "box"), UiWords.crates(3)], ["1 patch", "2 patches", "2 boxes", "3 crates"], "more than one")
+	l.free()
+
+
 func test_friends_coming_and_going() -> void:
 	var l := _link()
 	var said := []
