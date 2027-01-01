@@ -331,6 +331,48 @@ fn sys_008_shifting_shields_makes_nothing() {
     assert!(s.shield.sides[0] > spec.shield.strength * 1.5);
 }
 
+/// "shields dont seem to regenerate": on everyday power they sank to 60% by themselves and stayed there.
+#[test]
+fn sys_008_shields_come_back_whole_on_every_ship_and_every_power_that_feeds_them() {
+    for spec in SystemsSpec::builtin() {
+        for preset in [Preset::Fight, Preset::Run, Preset::Work] {
+            let what = format!("{} {preset:?}", spec.name);
+            let mut s = Systems::new(&spec, 1);
+            s.use_preset(&spec, preset);
+            run(&mut s, &spec, &Outside::default(), 60.0);
+            assert!(s.shield.sides.iter().all(|x| *x > spec.shield.strength * 0.99), "{what}: sinks by itself to {:?}", s.shield.sides);
+            hit(&mut s, &spec, &shot(DVec3::NEG_Z * spec.half.z, spec.shield.strength, Damage::Beam), &mut Vec::new());
+            assert_eq!(s.shield.sides[0], 0.0);
+            let ShieldNow::Down { seconds } = s.shield_now(&spec, 0) else { panic!("{what}") };
+            run(&mut s, &spec, &Outside::default(), seconds + 1.0);
+            let ShieldNow::Charging { seconds } = s.shield_now(&spec, 0) else { panic!("{what}") };
+            assert!(seconds < 90.0, "{what}: {seconds} s to fill");
+            run(&mut s, &spec, &Outside::default(), seconds + 2.0);
+            assert_eq!(s.shield_now(&spec, 0), ShieldNow::Full, "{what}");
+        }
+    }
+}
+
+#[test]
+fn sys_008_a_shield_that_stays_low_says_why() {
+    let spec = SystemsSpec::tern();
+    let after = |f: fn(&mut Systems), dark| {
+        let mut s = Systems::new(&spec, 1);
+        s.shield.sides[0] = 10.0;
+        f(&mut s);
+        run(&mut s, &spec, &Outside { dark, ..Outside::default() }, 120.0);
+        s.shield_now(&spec, 0)
+    };
+    assert_eq!(after(|_| {}, 0.0), ShieldNow::Full);
+    assert_eq!(after(|_| {}, 500.0), ShieldNow::Out(ShieldOut::Dark));
+    assert_eq!(after(|s| s.part_mut(PartKind::Shield).health = 0.0, 0.0), ShieldNow::Out(ShieldOut::Broken));
+    assert_eq!(after(|s| s.part_mut(PartKind::Shield).fuses = 0, 0.0), ShieldNow::Out(ShieldOut::NoFuses));
+    assert_eq!(after(|s| s.part_mut(PartKind::Reactor).health = 0.0, 0.0), ShieldNow::Out(ShieldOut::NoReactor));
+    assert_eq!(after(|s| s.blocks[Consumer::Shield as usize] = 0, 0.0), ShieldNow::Out(ShieldOut::NoBlocks));
+    assert_eq!(after(|s| s.part_mut(PartKind::Shield).health = 0.5, 0.0), ShieldNow::Held);
+    assert_eq!(after(|s| s.part_mut(PartKind::Shield).fuses = 0x0F, 0.0), ShieldNow::Held);
+}
+
 #[test]
 fn sys_008_shots_meet_the_side_they_come_from() {
     let spec = SystemsSpec::mastiff();

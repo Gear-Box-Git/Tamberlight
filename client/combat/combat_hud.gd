@@ -232,12 +232,14 @@ static func gun_words(g: Dictionary) -> String:
 
 func _ship(at: Vector2) -> void:
 	var names := ["Shield front", "Shield back", "Shield left", "Shield right"]
+	var now: Array = _s.get("shield_now", [])
 	var rows: int = _s["shield"].size() + 1
-	var y := _clear(Rect2(at.x - 100 * k, at.y - 10 * k, 100 * k, rows * 30 * k)) + 10 * k
+	var y := _clear(Rect2(at.x - 170 * k, at.y - 10 * k, 170 * k, rows * 30 * k)) + 10 * k
 	for i: int in _s["shield"].size():
 		var v: float = _s["shield"][i]
 		var down := v <= 0.01
-		_words(Vector2(at.x, y), names[i] + (" down" if down else ""), UiStyle.SIZE_SMALL, UiStyle.danger() if down else UiStyle.TEXT, -1)
+		var doing: String = now[i] if i < now.size() else ""
+		_words(Vector2(at.x, y), names[i] + (", " + doing if doing != "" else (" down" if down else "")), UiStyle.SIZE_SMALL, UiStyle.danger() if down else UiStyle.TEXT, -1)
 		_bar(Vector2(at.x - 90, y + 13 * k), v, v < 0.25)
 		y += 30 * k
 	var hull: float = _s["hull"]

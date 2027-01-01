@@ -411,7 +411,7 @@ func take() -> void:
 	_waited = 0.0
 	answer = ""
 	_asking = true
-	link.request({"type": "AcceptJob", "offer": chosen})
+	link.request({"type": "AcceptJob", "offer": chosen}, UiWords.JOB if state.jobs.size() >= UiWords.MOST_JOBS else {})
 	_asking = false
 	_show_foot()
 

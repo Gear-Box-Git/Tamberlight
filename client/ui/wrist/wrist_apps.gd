@@ -497,7 +497,7 @@ func _map() -> void:
 	h.add_child(name_label)
 	h.add_child(trip)
 	var choose := func() -> void:
-		if not UiMapView.is_here(state, view.current) and not UiMapView.is_course(state, view.current):
+		if UiMapView.is_open(state, view.current) and not UiMapView.is_here(state, view.current) and not UiMapView.is_course(state, view.current):
 			course_chosen.emit(view.current)
 	var full := _small("Full map", func() -> void: go.emit("map"), "full")
 	h.add_child(full)
@@ -513,10 +513,13 @@ func _map() -> void:
 		var set := UiMapView.is_course(state, view.current)
 		var job := UiMapView.job_elsewhere(state, view.current)
 		name_label.text = UiMapView.PLACES[view.current][0]
-		b.disabled = here or set
+		var closed := not UiMapView.is_open(state, view.current)
+		b.disabled = here or set or closed
 		b.text = "You are here" if here else ("Course is set" if set else "Set course")
 		trip.theme_type_variation = ""
-		if job != "" and not here:
+		if closed:
+			trip.text = "Not open yet"
+		elif job != "" and not here:
 			trip.text = "Your job goes to %s" % job
 		elif live.get("trip_min") == null or here:
 			trip.text = "" if here else str(live.get("note", ""))

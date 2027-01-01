@@ -48,7 +48,7 @@ func _run() -> void:
 	await _wait(1.5)
 	say(await _to_the_lock(), "walks into the airlock")
 	var model: Node3D = boot.entities.ships[legs.ship]
-	say(await legs._use("Open the door", 1.0), "asks for the outer door")
+	say(await _ask("door_side"), "asks for the outer door")
 	await _picture("1_airlock_pumping")
 	await _until(func() -> bool: return model.group_value("door_side") > 0.9, 15)
 	say(model.group_value("door_side") > 0.9 and model.group_value("door_airlock") < 0.01, "the air goes and the outer door opens, with the inner one shut")
@@ -89,7 +89,7 @@ func _run() -> void:
 	await _wait(1.0)
 	await _picture("6_home")
 	boot.outside = false
-	say(await legs._go([0.6, -15.0]) and await legs._use("Open the door", 1.0), "asks for the inner door")
+	say(await legs._go([0.6, -15.0]) and await _ask("door_airlock"), "asks for the inner door")
 	await _until(func() -> bool: return model.group_value("door_airlock") > 0.9, 25)
 	say(model.group_value("door_airlock") > 0.9 and model.group_value("door_side") < 0.01, "it opens once the outer one is shut and there is air")
 	await _wait(5.0)
@@ -118,17 +118,13 @@ func _over_a_moon() -> void:
 	await _wait(1.5)
 	say(await _to_the_lock(), "over a moon: walks into the airlock")
 	var model: Node3D = boot.entities.ships[legs.ship]
-	var offered := func() -> bool: return boot.hands.use.get("text", "").begins_with("Open it now")
-	var asks := false
-	for again in 3: # a slow computer can miss the key
-		asks = await legs._use("Open the door", 0.3) or asks
-		await _until(offered, 2)
-		if offered.call():
+	say(await _ask("door_side"), "asks for the outer door")
+	say(_offer().begins_with("Open it now"), "is offered to open it now")
+	for again in 3:
+		if not _offer().begins_with("Open it now"):
 			break
-	say(asks, "asks for the outer door")
-	say(offered.call(), "is offered to open it now")
-	await legs._press_use(0.3)
-	await _until(func() -> bool: return model.group_value("door_side") > 0.9, 5)
+		await legs._press_use(0.3)
+		await _until(func() -> bool: return model.group_value("door_side") > 0.9, 5)
 	say(model.group_value("door_side") > 0.9, "it opens at once")
 	await _turn(Vector3.RIGHT)
 	boot._press(KEY_W, true)
@@ -141,6 +137,26 @@ func _over_a_moon() -> void:
 	await _until(func() -> bool: return game.ship_of(legs.me) == legs.ship, 60)
 	boot._press(KEY_O, false)
 	say(game.ship_of(legs.me) == legs.ship, "and flies home, %s" % _here())
+
+
+func _offer() -> String:
+	return boot.hands.use.get("text", "")
+
+
+## Asks for a door of the airlock until it is heard: air is moved first, or it opens. A computer that
+## stands still for a moment can miss a key, as in `Walkabout._open`. Once it is heard the words change, so it is never
+## pressed twice.
+func _ask(door: String) -> bool:
+	var model: Node3D = boot.entities.ships[legs.ship]
+	var heard := func() -> bool: return _offer().begins_with("Open it now") or _offer().begins_with("Stop.") or model.group_value(door) > 0.05
+	for again in 3:
+		if not await legs._use("Open the door", 0.3):
+			return false
+		await _until(heard, 4)
+		if heard.call():
+			return true
+		print("%s did not hear: offered '%s' at %s, doors side %.2f and inner %.2f" % [door, _offer(), _here(), model.group_value("door_side"), model.group_value("door_airlock")])
+	return false
 
 
 func _turn(way: Vector3) -> void:

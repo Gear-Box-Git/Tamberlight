@@ -217,33 +217,36 @@ impl Deals {
         Ok(())
     }
 
-    /// Before these people go to another server: the keys of what is saved about them here. Refused with
+    /// Before these people go to another server: writes down what they know here. Refused with
     /// `Busy` while a furnace here holds something of theirs.
-    pub fn pack<S: Storage>(&mut self, jobs: &mut Jobs<S>, who: &[AccountId]) -> Result<Vec<String>, JobError> {
+    pub fn pack<S: Storage>(&mut self, jobs: &mut Jobs<S>, who: &[AccountId]) -> Result<(), JobError> {
         self.ready(jobs)?;
-        if who.iter().any(|a| self.works.busy(*a)) {
+        if who.iter().any(|a| self.works.melting(*a)) {
             return Err(Refusal::Busy.into());
         }
-        self.write_down(jobs)?;
-        Ok(who.iter().map(|a| key(*a)).collect())
-    }
-    /// They have gone to another server.
-    pub fn gone(&mut self, who: AccountId) {
-        self.left(who);
-        self.traders.remove(&who);
-        self.dirty.remove(&who);
-    }
-    /// Someone came from another server, with what they had seen of prices.
-    pub fn take_in(&mut self, who: &str, saved: &[u8]) {
-        if let (Ok(who), Ok(t)) = (u128::from_str_radix(who, 16), serde_json::from_slice(saved)) {
-            self.traders.insert(AccountId(who), t);
-        }
+        self.write_down(jobs)
     }
 
     /// Someone's body has gone from the world.
     pub fn left(&mut self, who: AccountId) {
         self.end_swap(who, false);
         self.asked.retain(|(a, b)| *a != who && *b != who);
+    }
+
+    /// Whether something of theirs is in a furnace here.
+    pub fn is_melting(&self, who: AccountId) -> bool {
+        self.works.melting(who)
+    }
+    /// They have left for another server, with their price book.
+    pub fn moved_away(&mut self, who: AccountId) {
+        self.left(who);
+        self.traders.remove(&who);
+        self.dirty.remove(&who);
+    }
+    pub fn moved_in(&mut self, who: AccountId, trader: &[u8]) {
+        if let Ok(t) = serde_json::from_slice(trader) {
+            self.traders.insert(who, t);
+        }
     }
 
     /// True for asks that can add to the save, which are limited to so many a minute.

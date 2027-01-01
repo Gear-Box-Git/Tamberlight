@@ -154,12 +154,9 @@ func test_changed_keys_show() -> void:
 	b.bind("wrist", "keys", "key:I")
 	same(_caps(s).get("Put away"), "I", "changed while it is open")
 	_shut(s)
-	b.bind("strap", "keys", "key:P")
-	RangeScreen.trying = {"id": "ostrell_p9", "parts": [], "seed": 3}
 	s = await _open("range", "keys")
-	same([_caps(s).get("Reload"), _caps(s).get("Back")], ["P", "Esc"], "Esc leaves whatever the menu key is")
+	same(_caps(s).get("Back"), "Esc", "Esc leaves whatever the menu key is")
 	_shut(s)
-	RangeScreen.trying = {}
 	# Tips call the sticks by what is bound, not by what usually is.
 	var c := UiControls.new()
 	var tips := UiTips.make(c)

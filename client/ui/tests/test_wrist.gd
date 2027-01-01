@@ -5,7 +5,9 @@ class FakeGame:
 	extends RefCounted
 	signal event(e: Dictionary)
 	var sent: Array = []
-	func request(a: Dictionary) -> void: sent.append(a)
+	func request(a: Dictionary) -> int:
+		sent.append(a)
+		return sent.size()
 
 
 var state: UiState
@@ -118,6 +120,31 @@ func test_towns_and_outposts_can_be_chosen() -> void:
 	state.take({"here": "corrin", "route": "vantry", "burn": {"to": "Vantry"}, "destination": VANTRY})
 	m.view.select("oru")
 	check(_button(m, "Course is set") != null, "Oru has one port")
+	_done()
+
+
+## The chart names two places that are not built. Nobody is sent to them.
+func test_places_that_are_not_built_say_so() -> void:
+	var m := _show(UiMapScreen.new()) as UiMapScreen
+	var asked: Array[String] = []
+	m.course_chosen.connect(func(to: String) -> void: asked.append(to))
+	state.take({"sites": SITES + [{"body": 49, "name": "Harrow refinery", "at": "harrow"}], "here": "oru", "place": "Oru", "route": "", "burn": {}, "destination": {}, "job_to": {}})
+	for id: String in ["grindstone", "patience"]:
+		m.view.select(id)
+		check(_button(m, "Set course").disabled and _says(m, "Nobody can go there yet. It comes in a later version."), id)
+		same(m.view.line_for(id)[0], "Not open yet", "on the chart")
+		m._choose()
+	same(asked, [] as Array[String], "no course")
+	m.view.select("harrow")
+	check(not _button(m, "Set course").disabled, "one that is built")
+	same(m.view.line_for("ondra")[0], "Gas giant, with 1 small station near it", "where the others are")
+	_done()
+	var a := _show(UiWristApps.new()) as UiWristApps
+	state.take({"sites": SITES, "here": "oru", "place": "Oru"})
+	a.open_app("Map")
+	var view: UiMapView = a.find_children("*", "UiMapView", true, false)[0]
+	view.select("patience")
+	check(_button(a, "Set course").disabled and _says(a, "Not open yet"), "on the slate")
 	_done()
 
 
@@ -251,12 +278,19 @@ func test_take_job_waits_and_hears_no() -> void:
 	check(_says(j, UiWords.REFUSALS["NoSpace"]), "refusal in words")
 	j.take()
 	same(game.sent.size(), 2, "can ask again")
+	link._on_reply(2, "Busy")
+	check(_says(j, UiWords.JOB_ASKS["Busy"]), "with room for more jobs, it asked too often")
+	state.take({"jobs": [1, 2, 3].map(func(i: int) -> Dictionary: return {"id": i, "offer": i + 500, "title": "Job"})})
+	j.take()
+	link._on_reply(3, "Busy")
+	check(_says(j, UiWords.JOB["Busy"]), "says that three jobs are the most")
+	j.take()
 	state.take({"jobs": [{"id": 90, "offer": 11, "title": "Cold cargo to Vantry"}]})
 	same(j.waiting, null, "finished waiting")
 	check(_button(j, "You have this job") != null, "shows it is yours")
 	j._choose(13)
 	j.take()
-	same(game.sent.size(), 2, "a job you cannot take is never asked for")
+	same(game.sent.size(), 4, "a job you cannot take is never asked for")
 	check(_says(j, "They trust you 1 of 5"), "and says why")
 	_done()
 

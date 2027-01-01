@@ -228,7 +228,7 @@ func _fill() -> void:
 	elif _is_set() and _plotted != "wick":
 		_go.text = "Course is set"
 		_go.disabled = true
-	elif state.place == "":
+	elif state.place == "" or (town.is_empty() and not UiMapView.is_open(state, id)):
 		_go.disabled = true
 	if had and not _go.disabled:
 		_go.grab_focus()
@@ -254,6 +254,8 @@ static func _reason(to: Control, words: String) -> void:
 func _no_course(id: String) -> String:
 	if state.place == "":
 		return "No course can be set until your position is known."
+	if town.is_empty() and not UiMapView.is_open(state, id):
+		return "Nobody can go there yet. It comes in a later version."
 	if (town.is_empty() and UiMapView.is_here(state, id)) or _is_set():
 		return ""
 	var live := UiMapView.live(state, id)
@@ -320,7 +322,7 @@ func _choose_crossing() -> void:
 
 
 func _choose() -> void:
-	if state.place != "" and (not town.is_empty() or not UiMapView.is_here(state, view.current)) and (not _is_set() or _how() == "wick"):
+	if state.place != "" and (not town.is_empty() or UiMapView.is_open(state, view.current)) and (not town.is_empty() or not UiMapView.is_here(state, view.current)) and (not _is_set() or _how() == "wick"):
 		course_chosen.emit(str(town["body"]) if not town.is_empty() else view.current)
 
 
@@ -343,8 +345,8 @@ func _is_set() -> bool:
 
 ## The outposts of a moon, and on Ondra's card the stations with no mark of their own. Each can be chosen.
 func _towns(v: Control, id: String) -> void:
-	var there := state.sites.filter(func(s: Dictionary) -> bool:
-		return UiMapView.id_of(str(s["name"])) == "" and (s["at"] == id or (id == "ondra" and not UiMapView.PLACES.has(s["at"]))))
+	var there := UiMapView.unmarked(state) if id == "ondra" else state.sites.filter(func(s: Dictionary) -> bool:
+		return UiMapView.id_of(str(s["name"])) == "" and s["at"] == id)
 	if there.is_empty():
 		return
 	v.add_child(UiKit.label("Stations nearby" if id == "ondra" else "Places on %s" % UiMapView.PLACES[id][0], "Row"))

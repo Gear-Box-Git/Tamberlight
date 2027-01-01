@@ -49,6 +49,12 @@ impl Flight {
         Self { pad: pad(&world), world, pad_built: true, flat: false, flat_height: -190.0, spec, ship, tick: Tick(tick), lowest: f64::MAX }
     }
     fn step(&mut self, input: &PilotInput) {
+        if !self.pad_built && !self.flat {
+            // Open country: the game's own step, which knows what stands there and rests on all the feet.
+            self.tick.0 += 1;
+            tl_sim::step_ship(&mut self.ship, input, &self.spec, &self.world, &Default::default(), self.tick);
+            return;
+        }
         let mut env = self.world.sample(&self.ship.pose, self.tick);
         if self.ship.pose.frame == FrameId::Body(body::ORU) {
             let pos = self.ship.pose.pos;
@@ -204,9 +210,9 @@ fn dead_engine_glides_from_10_km_land_intact_on_flat_ground() {
     assert_eq!(glides(true), Vec::<String>::new());
 }
 
-/// Milestone 1 asks for this one.
+/// Milestone 1 asks for this one. Issue #26: there was no salt flat in reach of three of these places,
+/// and the search for a field took no notice of small bumps.
 #[test]
-#[ignore = "known fault, issue #26: glides wreck the ship on real ground"]
 fn dead_engine_glides_from_10_km_land_intact_on_real_ground() {
     assert_eq!(glides(false), Vec::<String>::new());
 }
