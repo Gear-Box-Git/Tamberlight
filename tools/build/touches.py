@@ -14,13 +14,14 @@ BUILDS = ("crates/", "tools/build/", "Cargo", ".cargo/", ".gitattributes", ".git
 AREAS = {
     "workflows": (".github/",),
     # The tests read data/ and the files of every place, ship, weapon and animal, and some of the client's own.
-    "rust": ("crates/", "tests/", "data/", "client/assets/", "client/ui/model/ui_words.gd", "client/world/world.", "client/world/stone.gdshader", "tools/build/rust_tests.py", "Cargo", ".cargo/",
+    "rust": ("crates/", "tests/", "data/", "client/assets/", "client/ui/model/ui_words.gd", "client/world/world.", "tools/build/rust_tests.py", "Cargo", ".cargo/",
              "rust-toolchain", ".gitattributes", ".github/"),
     "client": ("client/", "data/", *BUILDS),
     # Models, sounds and scripts behave the same on both systems, so for those Windows waits for main.
     "windows": ("client/boot/", "client/project.godot", "client/export_presets.cfg", "client/tamberlight.gdextension", *BUILDS),
     "art": ("art/", "tools/check/print/", "tools/build/art_tests.py", "client/assets/", "client/gear/", "data/", ".github/"),
 }
+AREAS["rust"] += ("client/world/stone.gdshader",)  # a test holds the drawn stones to the solid ones
 
 
 def main():

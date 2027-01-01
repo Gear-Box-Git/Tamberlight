@@ -57,19 +57,6 @@ In a place, `warm=90` is how many frames its people get to find their stride bef
 
 Without a graphics card a picture takes several seconds. Try `only=` first, and `size=960x540`.
 
-### Open country, caves, the belt and space: `outdoors.gd`
-Draws the same world as the game with none of the game round it: quick to start, and about 2 GB of memory. Each line of a file is one picture,
-at any spot, height, hour and weather. The head of the script lists the kinds. Pictures up close need `sharp=1`, which is slow without a graphics card.
-```sh
-echo "rim spot crater_rim 1.62 60 -6 sun=35" > /tmp/views.txt
-xvfb-run -a $G --path client --audio-driver Dummy -s "$PWD/tools/inspect/outdoors.gd" -- views=/tmp/views.txt out=/tmp/out
-```
-It leaves out people, ships and buildings (but for one outpost at a time), so the last look belongs to the game itself.
-
-### A route through the running game: `tour.gd`
-Starts a test world, goes where a file says on foot and by ship, and writes down falls, refusals and places with no way on. Give each run its own
-`XDG_DATA_HOME`. With pictures it needs 8 GB and more without a graphics card.
-
 ## 2. Measurements: `measure.py`
 ```sh
 python3 tools/inspect/measure.py client/assets/ships/tern/tern_in.glb --json /tmp/tern.json
@@ -140,6 +127,19 @@ python3 tools/inspect/assets.py update        # after models change, or after ch
 ```
 **An asset only counts as looked at when a picture is named.** `assets.py check` fails otherwise. Edit only the files of your own ships and places and nobody clashes.
 If a merge does clash on the machine's counts, take either side and run `update`: it keeps what people wrote.
+
+## 5. Open country, caves, the belt and space: `outdoors.gd`
+Draws the same world as the game with none of the game round it: quick to start, and about 2 GB of memory. Each line of a file is one picture,
+at any spot, height, hour and weather. The head of the script lists the kinds. Pictures up close need `sharp=1`, which is slow without a graphics card.
+```sh
+echo "rim spot crater_rim 1.62 60 -6 sun=35" > /tmp/views.txt
+xvfb-run -a $G --path client --audio-driver Dummy -s "$PWD/tools/inspect/outdoors.gd" -- views=/tmp/views.txt out=/tmp/out
+```
+It leaves out people, ships and buildings (but for one outpost at a time), so the last look belongs to the game itself.
+
+## 6. A route through the running game: `tour.gd`
+Starts a test world, goes where a file says on foot and by ship, and writes down falls, refusals and places with no way on. Give each run its own
+`XDG_DATA_HOME`. With pictures it needs 8 GB and more without a graphics card.
 
 ## What none of this can judge
 Whether a thing looks real, or whether it makes sense where it stands. Look at the pictures hard: plain boxes standing for parts,
