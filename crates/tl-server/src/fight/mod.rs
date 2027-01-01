@@ -10,6 +10,7 @@ mod data;
 pub mod fighter;
 mod law;
 mod made;
+pub mod moving;
 mod npc;
 mod prison;
 mod range;
@@ -355,6 +356,7 @@ impl Fight {
             }
             fight.remains.push(Remains { entity: h.new_id(), owner: s.owner, name: s.name, pose: s.pose, since: s.since, pack: s.pack });
         }
+        fight.moved_in(h)?;
         Ok(fight)
     }
 
@@ -1266,7 +1268,14 @@ impl Fight {
     /// One ship's fire landed on another. `hull` is false for what its shield took whole.
     /// The ship that was hit reports it by itself, so no one else has to see.
     pub fn ship_hit(&mut self, h: &mut Here, by: AccountId, on: AccountId, at: &Pose, hull: bool) {
-        let area = law::area(h.around.outside_frame(at));
+        let place = h.around.outside_frame(at);
+        self.ship_stopped(h, by, on, place, hull);
+    }
+
+    /// The same for a damper, which reaches so far that its caller says whose law it falls under. `hull`
+    /// is whether it cost them their crossing.
+    pub fn ship_stopped(&mut self, h: &mut Here, by: AccountId, on: AccountId, place: FrameId, hull: bool) {
+        let area = law::area(place);
         let (warn, crime) = self.law.harmed(by, on, false, hull, false, area, || vec![(Witness::Person, false)], h.now);
         self.accuse(h, by, on, warn, crime);
     }

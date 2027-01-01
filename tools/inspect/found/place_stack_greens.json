@@ -15,5 +15,7 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "own:spine_signs/steel", "at": [-21.0, 2.8, 0.45], "thick": 0.1, "long": 42.0, "points": [-1.0, -0.0, -0.0], "free": 0.8, "times": 2},
 {"check": "room", "what": "drawer: cannot open", "part": "pr_tool_cart_teal#0/teal", "at": [10.8, 0.33, 3.59], "size": [0.88, 0.17], "faces": [0.0, 0.0, 1.0], "opens": 0.2, "by": "own:spine/white", "times": 2},
 {"check": "room", "what": "drawer: cannot open", "part": "pr_tool_cart_teal#0/teal", "at": [10.8, 0.67, 3.59], "size": [0.88, 0.15], "faces": [0.0, 0.0, 1.0], "opens": 0.2, "by": "own:spine/white", "times": 2},
-{"check": "moves", "what": "door goes through it", "part": "own:tube_2/white", "at": [-6.95, 2.43, 4.24], "mover": "own:door_tube_2", "deep": 0.05, "open": [0.92, 0.92, 0.92], "size": [1.89, 2.49, 0.28], "times": 2}
+{"check": "moves", "what": "door goes through it", "part": "own:tube_2/white", "at": [-6.95, 2.43, 4.24], "mover": "own:door_tube_2", "deep": 0.05, "open": [0.92, 0.92, 0.92], "size": [1.89, 2.49, 0.28], "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:dark/concrete", "other": "sk_mushrooms#1/white", "at": [-28.79, 0.01, 5.25], "area": 0.026, "times": 6},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:packing/concrete", "other": "pr_workbench#0/rubber", "at": [33.06, 0.01, -0.27], "area": 0.011}
 ]

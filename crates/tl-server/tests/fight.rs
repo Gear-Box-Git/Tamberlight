@@ -964,3 +964,30 @@ fn townspeople_are_told_apart_from_players() {
     }
     assert!(told.contains(&false), "{told:?}");
 }
+
+/// Quitting used to make someone vanish within five seconds, whoever was shooting at them.
+#[test]
+fn quitting_is_no_way_out_of_a_fight() {
+    let mut g = two(&MemoryStorage::new());
+    g.quit(BOB);
+    rest(&mut g, 30 * 6);
+    assert!(!g.has(BOB), "at peace, his place is free again soon");
+    g.join(BOB, "Bob").unwrap();
+    g.move_person(BOB, floor(5.0));
+    rest(&mut g, 10);
+    g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::LeftLeg, 5.0));
+    g.quit(BOB);
+    rest(&mut g, 30 * 6);
+    assert!(g.has(BOB), "he was hit a moment ago and still stands there");
+    g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::Chest, 400.0));
+    g.join(BOB, "Bob").unwrap();
+    assert!(!body(&g, BOB).is_up(), "what was done to him meanwhile counts");
+    // And the one who shoots and runs.
+    let mut g = two(&MemoryStorage::new());
+    wanted(&mut g);
+    g.quit(ANN);
+    rest(&mut g, 30 * 6);
+    assert!(g.has(ANN), "the law wants her");
+    rest(&mut g, 30 * 60 * 5);
+    assert!(!g.has(ANN), "but not for ever");
+}

@@ -68,6 +68,37 @@ more than two pictures of the same version. The Tern's hold went from 3.01 to 2.
 Vantry from 4.92 to 4.23 before the city got lighter too. `build.py` imports the models again when the script changes; Godot alone does not. A new `.glb` in `assets/places` or `assets/ships` needs `import_script/path` set
 as in the others, which a test checks.
 
+### When a lamp draws its shadow again
+
+Godot keeps a lamp's shadow until something in its light moves. Each of these once woke lamps for nothing:
+
+- **Setting `shadow_enabled`, even to the value it has.** Compare first. A ship did it to its lamps twice a second.
+- **Anything that the lamp's `light_cull_mask` takes in**, whether or not its `shadow_caster_mask` does. So a place's lamps
+  leave out the rooms of ships (people walk about in there), the player's own head, and a station's turning wheel.
+- **Blinking.** A lamp that goes on starts a new shadow, so a ship's blinking lamps have none. Its landing lights do.
+- **Lamps that share the shadow picture in parts of different sizes**, which is Godot's own setting: those that want a large
+  part take it from each other twice a second. `Quality.LAMP_PARTS` makes 16 equal ones. Never light more shadows than fit.
+
+Distance does not help: a lamp draws every detail level of a thing, near or far, unless only one of them casts. People
+(`PersonRig`) and ships (`SHADE_LAYER`) see to that themselves.
+
+    godot --headless --fixed-fps 30 --path client -s res://look/lab/lamp_costs.gd -- view=hold level=ultra
+
+lists what each lamp draws. `view_costs.gd` fails if any lamp draws its shadow while nothing moves.
+
+## When a reflection is taken again
+
+Godot draws all six sides of a reflection probe again whenever the probe has moved, one probe every few frames, and counts none of it
+in the draw calls it reports. A ship takes her probes with her, so aboard a moving ship every eighth frame drew every room again, at
+every level. Now:
+
+- Under way, and seen from outside, the probes see one plain box for each room (`STAND_IN_LAYER`, which no camera looks at). The real
+  rooms are caught once she has rested for a second.
+- The probes of a place that drifts past far off draw nothing until it rests (`Place._rest_reflections`).
+- A probe only sees lamps that are on its `cull_mask`, by their `layers`, not their `light_cull_mask`. Leave that out and every mirror is black.
+
+`client/look/lab/probe_costs.gd` shows how long frames take at rest and under way, which is the only way to see this.
+
 ## Lights far off
 
 Godot leaves panes smaller than about a pixel out of far buildings, so Vantry went dark at night a few hundred metres off.
@@ -112,10 +143,15 @@ Each picture in a place or ship is stored on the card at a quarter of its former
 
 ## The download
 
-Zipped, pictures are about 370 MB and models 550 MB. `store_once` in `tools/build/build.py` keeps one copy of each file in
-the game's package, because every ship model brings its own copies of the same tiling pictures. Measured on the package
-the game's fifth batch, built on GitHub with and without this: Windows 1,076 to 974 MB zipped, Linux 1,101 to 998 MB. It
-stops the build if Godot changes the format of its packages.
+`tl-release tidy` (`crates/tl-update/src/tidy.rs`) goes over the game's package after Godot has made it. It keeps one copy
+of each file, because every ship model brings its own copies of the same tiling pictures, and it compresses each model
+whole, where Godot does so in blocks of 4 KB. It stops the build if Godot changes the format of its packages.
 
-Storing models without Godot's own compression would take about 65 MB more off the download (estimated from 24 of 392),
-but the installed game would grow by about 700 MB, so it is not done.
+Measured on test-6 for Windows: models went from 847 to 488 MB and the package from 1.8 to 1.5 GB, so the installed game
+shrinks too. What the installer fetches is 855 MB, where the zip was 1,244 MB. Starting the game without a screen took as
+long as before (12.3 to 12.8 seconds both ways); on a real PC with a slow disk nobody has measured it.
+
+Pictures are stored as the graphics card wants them, which is large but fast. Zipped they are a quarter to a half of that.
+
+Both packages must hold the same number of ready-made shaders, or the build stops. Up to test-6 the one for Windows had
+78 of 177, because Godot left out all that it had just exported for Linux: the rest were made on the player's first start.

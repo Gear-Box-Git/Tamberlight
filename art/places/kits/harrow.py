@@ -131,7 +131,7 @@ def frame(m, xs=(-1.33, 1.33), h=4.0, gap=0.0):
                 m.box("yellow", (0.12, y1 - y0, 0.09), (x, (y0 + y1) / 2, z), bevel=0.012 if h < 1 else 0, color=YEL)
             bolts(m, [(x, y, z + s * 0.045) for y in (0.25, 1.4, 2.6, h - 0.25)])
         m.box("yellow", (4, 0.14, 0.07), (0, h - 0.07, z), bevel=0.012, color=YEL)
-        for a, b in ((-2, -gap / 2), (gap / 2, 2)) if gap else ((-2, 2),):
+        for a, b in ((-2, -gap / 2 - 0.02), (gap / 2 + 0.02, 2)) if gap else ((-2, 2),):
             m.box("steel_dark", (b - a, 0.2, 0.06), ((a + b) / 2, 0.1, z), bevel=0.01)
 
 
@@ -142,7 +142,7 @@ def wall(m, mat=SHELL, color=0.62, back="wall_panel_dark", hole=None):
         a, lo, hi = hole
         bits = [(-2, -a / 2, 0, 4), (a / 2, 2, 0, 4), (-a / 2, a / 2, hi, 4)] + ([(-a / 2, a / 2, 0, lo)] if lo else [])
     for x0, x1, y0, y1 in bits:
-        m.slab("steel_dark", x0, x1, y0, y1, -T / 2 + 0.03, T / 2 - 0.03, bevel=0)
+        m.slab("steel_dark", x0, x1, y0, y1, -T / 2 + 0.05, T / 2 - 0.05, bevel=0)  # as far as the backs of the sheets
         plate(m, x0, x1, y0, y1, 1, mat, color)
         plate(m, x0, x1, y0, y1, -1, back, 0.8)
         m.collide((x1 - x0, y1 - y0, T), ((x0 + x1) / 2, (y0 + y1) / 2, 0))
@@ -215,7 +215,7 @@ def hw_wall_gear(m):
 
 def sill(m, w):
     """Worn plate across the way through, where the floors of the two sides stop short of each other."""
-    m.box("steel_dark", (w, 0.06, T + 0.04), (0, -0.014, 0), bevel=0)
+    m.box("steel_dark", (w, 0.06, T + 0.04), (0, -0.025, 0), bevel=0)  # 12 mm above the grating: more would trip people
 
 
 @piece()
@@ -305,7 +305,7 @@ def under(m, seed):
 @piece(far=30)
 def hw_floor_grate(m):
     under(m, 1)
-    m.box("grating", (4, 0.03, 4), (0, -0.022, 0), bevel=0)  # a little below its frame
+    m.box("grating", (3.99, 0.03, 3.94), (0, -0.022, 0), bevel=0)  # a little below its frame
     for z in (-1.98, 1.98):
         m.box("steel_dark", (4, 0.05, 0.04), (0, -0.025, z), bevel=0)
     m.collide((4, 0.46, 4), (0, -0.23, 0))

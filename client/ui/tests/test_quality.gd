@@ -81,6 +81,8 @@ func test_picture_follows_the_level() -> void:
 	check(is_equal_approx(tree.root.scaling_3d_scale, 0.7), "smaller picture")
 	UiSettings.shared().set_value("graphics", "ultra")
 	same([tree.root.mesh_lod_threshold, tree.root.positional_shadow_atlas_size], [0.5, 8192], "ultra")
+	for quarter in 4:
+		same(tree.root.get_positional_shadow_atlas_quadrant_subdiv(quarter), Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4, "lamps' shadows all get the same room")
 	ui.free()
 
 

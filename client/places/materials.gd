@@ -2,8 +2,10 @@ class_name PlaceMaterials
 ## Full materials for places, looked up by the names used in the models.
 
 const DIR := "res://assets/places/"
+const ON_SALT: Array[String] = ["stack_halfway"]
 static var _spec: Dictionary = {}
 static var _made: Dictionary = {}
+static var _banks: Dictionary[bool, ShaderMaterial] = {}
 
 
 static func get_material(name: String) -> StandardMaterial3D:
@@ -115,6 +117,30 @@ static func dress(mesh: Mesh, glows := false) -> Mesh:
 			var m := get_material(old.resource_name)
 			mesh.surface_set_material(i, PlaceGlow.fading(m) if i in fades else m)
 	return mesh
+
+
+## The earth banked up round a footing looked like planks with the bedded rock of cliffs on it. It gets the moon's own ground.
+## `place` is for its colour: some stand on a salt flat.
+static func earth(mesh: Mesh, place: String) -> void:
+	for i in mesh.get_surface_count():
+		var old := mesh.surface_get_material(i)
+		if old and old.resource_name == "rock":
+			mesh.surface_set_material(i, bank(place in ON_SALT))
+
+
+static func bank(salt: bool) -> ShaderMaterial:
+	if not _banks.has(salt):
+		var m := ShaderMaterial.new()
+		m.resource_name = "bank"
+		m.shader = load("res://places/bank.gdshader")
+		for n: String in ["noise", "sand", "rock"]:
+			m.set_shader_parameter(n if n == "noise" else n + "_close", load("res://world/ground_%s.png" % n))
+		if salt:
+			m.set_shader_parameter("sand", Color(0.86, 0.82, 0.75))
+			m.set_shader_parameter("sand_red", Color(0.80, 0.73, 0.64))
+			m.set_shader_parameter("stones", Color(0.70, 0.60, 0.50))
+		_banks[salt] = m
+	return _banks[salt]
 
 
 static func _is_known(name: String) -> bool:

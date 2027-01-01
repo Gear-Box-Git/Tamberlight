@@ -30,5 +30,15 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "hw_stair_4#1/yellow", "at": [-0.8, 1.0, 12.38], "thick": 0.048, "long": 6.93, "points": [-0.81, -0.58, 0.0], "free": 1.72, "times": 2},
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_house/steel_bright", "at": [-8.09, 8.95, -15.5], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.95, "times": 4},
 {"check": "ends", "what": "pipe ends in the air", "part": "hw_wall_gear#0/gold_foil", "at": [-16.0, 10.03, -14.27], "thick": 0.028, "long": 2.41, "points": [1.0, 0.0, 0.0], "free": 3.0},
-{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_control/steel_bright", "at": [-22.5, 8.95, -14.09], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.95, "times": 4}
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_control/steel_bright", "at": [-22.5, 8.95, -14.09], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.95, "times": 4},
+{"check": "trips", "what": "lip across the floor", "part": "hw_wall_door#1/steel_dark", "at": [-23.83, 8.02, -16.04], "high": 0.023, "run": 1.4, "times": 3},
+{"check": "trips", "what": "lip across the floor", "part": "hw_wall_open#1/steel_dark", "at": [-14.04, 8.02, -13.83], "high": 0.023, "run": 3.0},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_door#2/concrete", "other": "hw_wall_door#2/steel_dark", "at": [-17.3, 10.66, -17.88], "area": 0.388, "times": 4},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_window#1/steel_dark", "other": "hw_wall_window#1/wall_panel_dark", "at": [-12.4, 9.34, -22.12], "area": 0.281, "times": 4},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_window#1/plate_rust", "other": "hw_wall_window#1/steel_dark", "at": [-12.4, 10.66, -21.88], "area": 0.241, "times": 5},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_floor_grate#1/grating", "other": "hw_floor_grate#1/steel_dark", "at": [-17.33, 7.97, -14.0], "area": 0.24, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_open#0/steel_dark", "other": "hw_wall_open#0/wall_panel_dark", "at": [-12.5, 9.34, -18.12], "area": 0.202, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_open#0/plate_rust", "other": "hw_wall_open#0/steel_dark", "at": [-12.5, 10.66, -17.88], "area": 0.18, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_wall_door#2/steel_dark", "other": "hw_wall_door#2/yellow", "at": [-17.3, 8.13, -17.82], "area": 0.075, "times": 4},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "hw_stair_4#1/grating", "other": "hw_stair_4#1/steel_dark", "at": [2.0, 2.19, 10.84], "area": 0.018}
 ]

@@ -24,6 +24,7 @@ func _run() -> void:
 	_grade()
 	_stones()
 	_ondra()
+	await _lamps()
 	await _in_the_world()
 	print("look: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
@@ -69,6 +70,50 @@ func _ondra() -> void:
 	ok(jump.search(part) == null, "and nothing about her clouds jumps with distance")
 
 
+## What lamps cost, which the speed test (F5), F9 and the frame rate log all ask.
+func _lamps() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var cam := Camera3D.new()
+	stage.add_child(cam)
+	cam.make_current()
+	var panel := AreaLight3D.new()  # a ship's long lamps on Ultra. They once stopped the speed test.
+	for l: Light3D in [OmniLight3D.new(), SpotLight3D.new(), panel]:
+		stage.add_child(l)
+		l.position = Vector3(0, 0, -3)
+		l.shadow_enabled = true
+	await _frames(1)
+	var got := ViewCount.lamps(root)
+	ok(got["lamps"] == 3 and got["shadow lamps"] == 3, "every kind of lamp is counted: %s" % got)
+	for level in 4:
+		# On foot or aboard, and a ship that lands.
+		var more := 2 * Place.MORE_SHADOWS if level == 3 else 0
+		var most: int = Place.LAMP_SHADOWS[level] + maxi(more, ShipModel.CABIN_SHADOWS[level]) + ShipModel.OUTSIDE_SHADOWS[level] + (4 if level == 3 else 0)
+		ok(most <= Quality.LAMP_PARTS, "%s: %d shadows at once fit in %d parts" % [Quality.LEVELS[level], most, Quality.LAMP_PARTS])
+	panel.area_size = Vector2(3.0, 4.0)
+	panel.area_range = 7.0
+	ok(is_equal_approx(ViewCount.reach_of(panel), 9.5), "a long lamp reaches from its edges")
+
+	# Lamps draw every detail level of a person into their shadows unless told otherwise.
+	var rig: Node3D = ClassDB.instantiate("PersonRig")
+	stage.add_child(rig)
+	rig.set_look("res://assets/character/body_m.glb", "res://assets/character/work_body_m.glb", false)
+	for to: Array in [[3.5, 1], [12.0, 1], [40.0, 1], [2.0, Place.INDOOR_LAYER], [5.0, Place.INDOOR_LAYER], [12.0, Place.INDOOR_LAYER]]:
+		var far: float = to[0]
+		var layer: int = to[1]
+		rig.light_layer = layer
+		rig.set_motion(Vector3(0, 0, -far), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
+		rig.advance(0.02)
+		var levels := {}
+		for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+			if m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				var name := String(m.name)
+				levels[name.get_slice("_lod", 1) if "_lod" in name else "0"] = true
+		ok(layer != 1 or levels.keys() == ["0" if far < 8.0 else "1" if far < 25.0 else "2"], "from %.0f m a person casts one shadow: %s" % [far, levels.keys()])
+		ok(layer == 1 or levels.keys() == ["0" if far < 3.0 else "1" if far < 10.0 else "2"], "indoors a plainer one from %.0f m: %s" % [far, levels.keys()])
+	stage.free()
+
+
 func _in_the_world() -> void:
 	var world: Node3D = load("res://world/world.tscn").instantiate()
 	root.add_child(world)
@@ -86,6 +131,7 @@ func _in_the_world() -> void:
 
 	for key: String in Look.ALWAYS.keys() + Look.LIGHTING.keys():
 		ok(key in env, "Environment has " + key)
+	ok(world.get_node("OndraLight").light_specular == 0.0, "Ondra's glow does not glare like a lamp")
 	ok(world.get_node("OndraLight").light_cull_mask & Look.ROOMS == 0, "Ondra's glow, which has no shadow, stays out of rooms")
 
 	# A lit screen is about 1.3 bright. The first look put a white cloud over it.
