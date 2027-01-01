@@ -19,6 +19,8 @@ pub enum TestAsk {
     /// Locks you up in the Hale mine for a quarter of an hour, at this mark of the building or, for an
     /// unknown one, in your cell.
     Jail { at: String },
+    /// Puts you in the middle of something that the law does.
+    Law(LawScene),
     /// New credits.
     Money { amount: i64 },
     /// New crates, strapped down in your ship's hold.
@@ -49,6 +51,18 @@ pub enum TestAsk {
     Interdict { runaway: bool },
     /// A scar on your face, as a bad head wound leaves.
     Scar,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LawScene {
+    /// The nearest guard stops you over a banned crate.
+    Stopped,
+    /// You have killed a stranger here, and whoever is sent for is nearly there.
+    Wanted,
+    /// You are a marshal captain on shift, and someone has just been killed a street away.
+    Marshal,
+    /// This place goes into Lockdown.
+    Lockdown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

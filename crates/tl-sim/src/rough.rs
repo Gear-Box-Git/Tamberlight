@@ -3,7 +3,7 @@
 use crate::{hull::AllDoors, shot::Struck};
 use glam::{DQuat, DVec3};
 use tl_core::{FrameId, Pose, Tick, Velocity};
-use tl_foot::{testworld::TestWorld, Capsule, Collision, Grip, Hit, Surroundings};
+use tl_foot::{testworld::TestWorld, Capsule, Collision, FootState, Grip, Hit, Surroundings};
 use tl_world::{boulder::Boulder, cave::Cave, rock::Rock, World};
 
 enum Shape<'a> {
@@ -110,7 +110,7 @@ impl Rough<'_> {
             Shape::Boulder(b) => b.distance(p),
             Shape::Cave(c) => {
                 // The nearest wall, found by going straight at it and looking again from there.
-                let (mut q, mut out) = (p, DVec3::Y);
+                let (mut q, mut out, mut first) = (p, DVec3::Y, None);
                 for _ in 0..3 {
                     let (f, slope) = c.solid(self.world, q);
                     let steep = slope.length();
@@ -119,9 +119,15 @@ impl Rough<'_> {
                         return (-f, self.frame.rot.inverse() * out);
                     }
                     out = -slope / steep;
+                    first.get_or_insert((-f, out));
                     q -= out * (-f / steep).clamp(-1.0, 1.0);
                 }
                 let off = p - q;
+                // In the middle of a passage the way can lead on to the other wall, seen from behind. Nobody well
+                // in the open is deep in rock.
+                if let Some((gap, near)) = first.filter(|(gap, _)| *gap > FootState::RADIUS && off.dot(out) <= 0.0) {
+                    return (gap, self.frame.rot.inverse() * near);
+                }
                 (off.length().copysign(off.dot(out)), out)
             }
         };
@@ -240,9 +246,11 @@ impl Collision for Space<'_> {
         if self.rough.is_empty() {
             return self.boxes.push_out(shape, centre, up);
         }
-        let mut moved = DVec3::ZERO;
+        let (mut moved, mut worst) = (DVec3::ZERO, DVec3::ZERO);
         for _ in 0..12 {
             let mut push = self.boxes.push_out(shape, centre + moved, up);
+            // The boxes give up where there is no room between them. Adding that up would carry someone through them.
+            let wedged = push != DVec3::ZERO && self.boxes.push_out(shape, centre + moved + push, up).length() > 1e-3;
             for r in &self.rough {
                 let (gap, out, _) = r.capsule(shape, centre + moved + push, up);
                 if gap < -1e-5 {
@@ -253,11 +261,17 @@ impl Collision for Space<'_> {
                 }
             }
             if push == DVec3::ZERO {
-                break;
+                return moved;
             }
             moved += push;
+            if push.length() > worst.length() {
+                worst = push;
+            }
+            if wedged {
+                break;
+            }
         }
-        moved
+        worst
     }
 
     fn ray(&self, from: DVec3, delta: DVec3) -> Option<Hit> {

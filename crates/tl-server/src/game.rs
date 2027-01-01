@@ -30,6 +30,9 @@ mod hired;
 /// Bodyguards hired by the minute.
 #[path = "wards.rs"]
 pub(crate) mod wards;
+/// Goods that the law takes from people.
+#[path = "goods.rs"]
+mod goods;
 /// Ships for sale, and the ones their owners put away.
 #[path = "begin.rs"]
 mod begin;
@@ -852,7 +855,8 @@ impl<S: Storage> Game<S> {
     fn here<R>(&mut self, foam: Vec<(FrameId, Block)>, f: impl FnOnce(&mut Here) -> R) -> R {
         let around = around(&self.world, &self.doors, &self.ships, self.traffic.as_ref(), &self.work, foam, self.tick);
         let hull = |id| self.ships.get(&id).map(|s| s.item);
-        f(&mut Here { around: &around, hull: &hull, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64, making: self.making.as_ref() })
+        let ties = |a, b| self.circles.as_ref().map_or_else(Default::default, |c| c.ties(a, b, self.now));
+        f(&mut Here { around: &around, hull: &hull, ties: &ties, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64, making: self.making.as_ref() })
     }
     /// Does something in the fight, if there is one, then passes on what came of it.
     fn fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
@@ -1619,7 +1623,7 @@ impl<S: Storage> Game<S> {
             // A mentor does not search the pack of a student who died.
             Action::Fight(tl_core::fight::FightAction::Search { who: pack } | tl_core::fight::FightAction::Move { from: tl_core::fight::Nook::Pile(pack), .. }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
             Action::Fight(tl_core::fight::FightAction::Stop { who: on }) => {
-                let hot = self.hot_goods(on);
+                let hot = self.people.iter().find(|(_, p)| p.id == on).map(|(w, _)| self.hot_goods(*w, false)).unwrap_or_default();
                 self.fight(|f, h| f.stop_over_goods(h, who, tx, on, hot)).unwrap_or(Err(Refusal::Invalid))
             }
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
@@ -2731,6 +2735,9 @@ impl<S: Storage> Game<S> {
                 feet.iter().for_each(|(who, foot)| f.moved(*who, foot));
                 f.after(h);
             });
+            if tick.0.is_multiple_of(SECOND) {
+                self.show_goods();
+            }
             let carriers: Vec<_> = self.work.crates().filter_map(|(_, c)| c.held).collect();
             for who in carriers {
                 if self.fight.as_ref().is_some_and(|f| !f.at_controls(who)) {

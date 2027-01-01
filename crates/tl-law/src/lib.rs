@@ -4,7 +4,7 @@
 //!
 //! Money moves only as ledger entries that the caller commits.
 //!
-//! Not used by the server yet: this is step 4 work running ahead.
+//! The server's side is in `crates/tl-server/src/fight`: `law.rs`, `police.rs` and `prison.rs`.
 
 pub mod book;
 pub mod chase;
@@ -14,7 +14,7 @@ pub mod prison;
 pub mod spec;
 pub mod stop;
 
-pub use book::{Area, Arrest, LawBook, Relation, Reported, Report, Witness};
+pub use book::{Area, Arrest, LawBook, Outlaw, Relation, Reported, Report, Witness};
 pub use spec::{Crime, LawSpec, Level};
 
 /// Seconds. See the crate notes.

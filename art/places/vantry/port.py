@@ -168,7 +168,7 @@ def service_steps(p, z, wide):
     stretch of rail they replace; short rails close the rest of it."""
     x, rise, run, w = WALK[1], 2.78, 3.9, 1.3
     m = Mesh()
-    m.merge(stairs(Mesh(), rise, run, w, nose=0.006), (x + run, -rise, z), ry(90))
+    m.merge(stairs(Mesh(), rise, run, w, nose=0.009), (x + run, -rise, z), ry(90))
     m.box("concrete", (2.0, 1.0, 2.2), (x + run + 0.95, -rise - 0.5, z), solid=True)
     m.box("steel_dark", (0.12, 0.06, w + 0.1), (x, -0.03, z), bevel=0)
     for s in (-1, 1):

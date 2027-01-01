@@ -2,10 +2,13 @@ class_name FightPages
 extends RefCounted
 ## The Law and Gear pages of the wrist device. `apps` is the device; `state.fight` is kept by Fight.
 
+## Names shown on the wanted list.
+const LISTED := 6
+
 
 static func shape(app: String, f: Dictionary) -> int:
 	if app == "Law":
-		return hash([f.get("record"), f.get("wrongs"), f.get("area"), f.get("given_up")])
+		return hash([f.get("record"), f.get("wrongs"), f.get("area"), f.get("given_up"), f.get("wanted")])
 	return hash([f.get("kit"), f.get("round"), f.get("throw")])
 
 
@@ -16,11 +19,14 @@ static func law(apps: UiWristApps) -> void:
 	var left := UiKit.vbox(8)
 	left.add_child(apps._heading("Your record"))
 	left.add_child(UiKit.wrapped(FightWords.area(f["area"]) if not f["area"].is_empty() else ""))
+	if FightWords.means(f["area"]) != "":
+		left.add_child(UiKit.wrapped(FightWords.means(f["area"]), "Quiet"))
 	if r.is_empty() or (r["crimes"].is_empty() and r["fines"] == 0):
 		left.add_child(UiKit.wrapped("Clean. Nobody has anything against you."))
 	else:
 		for c: Dictionary in r["crimes"]:
-			left.add_child(UiKit.fact(FightWords.crime(c["crime"]), ""))
+			var fine := "no fine" if c["fine"] <= 0 else "fine %s" % UiWords.number(c["fine"])
+			left.add_child(UiKit.fact("%s, %s" % [FightWords.crime(c["crime"]), c["area"]], fine))
 		if r["fines"] > 0:
 			left.add_child(UiKit.fact("Fines", UiWords.number(r["fines"]), "attention"))
 		if r["wanted"]:
@@ -32,17 +38,51 @@ static func law(apps: UiWristApps) -> void:
 	for w: Dictionary in f["wrongs"]:
 		left.add_child(UiKit.wrapped("%s hurt you, and it was reported." % w["by"]))
 		left.add_child(apps._small("Forgive %s" % w["by"], func() -> void: act.call("forgive", w["crime"]), "forgive:%s" % w["crime"]))
-	var right := UiKit.vbox(8)
-	right.add_child(apps._heading("What you can do"))
+	left.add_child(apps._heading("What you can do"))
 	if f["given_up"] or r.get("sentence", 0) > 0:
-		right.add_child(apps._small("Put your hands down" if f["given_up"] else "Give yourself up", func() -> void: act.call("GiveUp"), "give_up"))
+		left.add_child(apps._small("Put your hands down" if f["given_up"] else "Give yourself up", func() -> void: act.call("GiveUp"), "give_up"))
 	if r.get("rank") == null:
-		right.add_child(UiKit.wrapped("Marshals are paid to keep the peace and bring people in. Ask beside a guard.", "Quiet"))
-		right.add_child(apps._small("Join the marshals", func() -> void: act.call("JoinMarshals"), "join"))
+		left.add_child(UiKit.wrapped("Marshals are paid to keep the peace and bring people in. Ask beside a guard.", "Quiet"))
+		left.add_child(apps._small("Join the marshals", func() -> void: act.call("JoinMarshals"), "join"))
 	else:
-		right.add_child(UiKit.fact("Marshals", str(r["rank"])))
-		right.add_child(apps._small("End your shift" if r["on_shift"] else "Start a shift", func() -> void: act.call("shift", not r["on_shift"]), "shift"))
-	apps._two(left, right, 1.4)
+		left.add_child(UiKit.fact("Marshals", str(r["rank"])))
+		left.add_child(apps._small("End your shift" if r["on_shift"] else "Start a shift", func() -> void: act.call("shift", not r["on_shift"]), "shift"))
+	var right := _wanted(apps, f.get("wanted", []), f.get("wanted_at", 0.0))
+	var both := UiKit.hbox(28)
+	apps._page.add_child(both)
+	both.add_child(UiKit.scroll(left))
+	# Nothing to press on this side, so it scrolls by itself with keys and the controller.
+	both.add_child(apps._focus_scroll(right))
+
+
+## The dearest names; the rest are only counted, as the screen is small.
+static func _wanted(apps: UiWristApps, rows: Array, at: float) -> VBoxContainer:
+	var v := UiKit.vbox(8)
+	v.add_child(apps._heading("Wanted"))
+	if rows.is_empty():
+		v.add_child(UiKit.wrapped("Nobody is wanted just now."))
+		return v
+	var dearest := rows.duplicate()
+	dearest.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["bounty"] > b["bounty"])
+	if dearest.size() > LISTED:
+		# Above the names, so that it is read without scrolling.
+		v.add_child(UiKit.wrapped("The %d dearest. And %d more, for smaller rewards." % [LISTED, dearest.size() - LISTED], "Quiet"))
+	for r: Dictionary in dearest.slice(0, LISTED):
+		var one := UiKit.vbox(0)
+		var head := UiKit.hbox(12)
+		var name := UiKit.wrapped(r["name"], "Strong")
+		head.add_child(name)
+		head.add_child(UiKit.label(UiWords.number(r["bounty"]), "Strong"))
+		one.add_child(head)
+		var about := UiKit.wrapped("", "Quiet")
+		var say := func() -> void:
+			var old := int(r["minutes"]) + int((Time.get_ticks_msec() / 1000.0 - at) / 60.0)
+			about.text = "%s, %s, %s" % [FightWords.crime(r["crime"]), r["area"], FightWords.ago(old)]
+		apps._live.append(say)
+		one.add_child(about)
+		one.add_child(UiKit.line())
+		v.add_child(one)
+	return v
 
 
 static func gear(apps: UiWristApps) -> void:

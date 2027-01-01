@@ -8,9 +8,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import SERIF, Mesh, ry, rz
+from ..kit.mesh import SERIF, Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits.lantern import AXIS, BAY, COT_D, CROPS, DOOR, KIT, R, path_light, pt, put_bed, put_cottage, put_lawn, put_plant, put_stall, row_number
+from ..kits import props_lantern as L
 from ..kits.station import KIT as STATION
 
 HALF, BAYS = 56.0, 14
@@ -57,7 +58,7 @@ def dock(p):
             two_faced(p, (3 * s, 0, z), 0, 2)
             two_faced(p, (6 * s, 0, z), 0, 4)
     for s in (-1, 1):
-        two_faced(p, (4 * s, 0, -53), -90 * s, 5.7)
+        two_faced(p, (4 * s, 0, -53.175), -90 * s, 5.35)
         for z in (-48.2, -44.3):
             two_faced(p, (7.75 * s, 0, z), -90 * s, 3.9)
     roof = Mesh()
@@ -78,8 +79,8 @@ def dock(p):
     p.put("lg_shoe_rack", (7.5, 0, -47.6), -90)
     p.put("pr_locker", (7.45, 0, -45.0), -90, tint="#C8D4C4")
     p.put("pr_locker", (7.45, 0, -43.8), -90, tint="#C8D4C4")
-    p.put("lg_bench", (-4.8, 0, -49.6), 0)
-    p.put("lg_bench", (4.8, 0, -49.6), 0)
+    p.put("lg_bench", (-4.8, 0.012, -49.6), 0)
+    p.put("lg_bench", (4.8, 0.012, -49.6), 0)
     p.put("lg_planter", (-4.8, 0, -43.1), 180)
     p.put("pr_terminal", (4.4, 0, -43.1), 180)
     s = Mesh()
@@ -100,6 +101,15 @@ def dock(p):
     s.printed("lantern", "g_walk", at=(2.35, 1.72, -41.997), hold="tape")
     s.printed("lantern", "g_orange", at=(-2.35, 1.72, -41.997), hold="two")
     s.printed("lantern", "g_blight", at=(7.747, 1.75, -47.6), rot=ry(-90), hold="four")
+    # the first thing visitors see is what grows here: pressed plants on the walls, and beds with a seat each side
+    for x in (-5.0, 5.0):
+        L.specimens(s, (x, 2.0, -49.998), 0, 5, 2, 20 if x < 0 else 30)
+    L.specimens(s, (-5.6, 2.0, -42.502), 180, 4, 2, 40)
+    for x in (-4.3, 4.3):
+        s.box("rubber", (2.6, 0.012, 1.7), (0, 0.018, -48.9 if x < 0 else -43.4), bevel=0, color="#3B3F3A")
+        p.put("lg_planter", (x, 0.012, -46.5), 0)
+        p.put("lg_planter", (x, 0.012, -45.84), 180)
+        put_plant(p, "lg_hedge", (x, 0.012, -46.17), 0, (0.36, 0.95, 0.5))
     p.own_mesh("dock_signs", s)
     p.point("term_gun_locker", "terminal", (-6.7, 0, -46.2), 1.6, label="Gun locker")
     p.point("term_jobs_lantern", "terminal", (4.4, 0, -44.0), 1.5, label="Job board")
@@ -196,6 +206,11 @@ def garden(p):
         if n % 3 == 1:
             for s in (-1, 1):
                 put_plant(p, "lg_tree_orange" if (n // 3) % 2 else "lg_tree_apple", (10.75 * s, 0, z), g.random() * 360, 0.88 + 0.12 * g.random())
+    for s in (-1, 1):       # the plate that holds each end of the side walks' rails to the wall
+        for e in (-1, 1):
+            numbers.cyl("steel_dark", 0.085, 0.014, (14.5 * s, 1.0255, e * (HALF - 0.129)), rx(90), seg=20)
+            for a in range(4):
+                numbers.cyl("steel_bright", 0.008, 0.02, (14.5 * s + 0.068 * math.cos(0.785 + 1.571 * a), 1.0255 + 0.068 * math.sin(0.785 + 1.571 * a), e * (HALF - 0.13)), rx(90), seg=6)
     p.own_mesh("row_numbers", numbers)
     put_stall(p, (-8.4, 0, -37.6), 90)
     p.point("term_shop_lantern", "terminal", (-7.0, 0, -37.6), 1.8, label="The Long Table")
