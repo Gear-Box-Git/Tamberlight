@@ -1115,6 +1115,12 @@ func _build_engines() -> void:
 	_engine_levels.resize(MAX_ENGINES)
 
 
+## Lamps of the cabin are inside even where no room is written down, as in a lift shaft or high under a vaulted roof.
+## Only those over the buttons of outer doors are on the hull.
+func _lamp_is_inside(lamp: Dictionary) -> bool:
+	return data.room_at(lamp.pos, 0.3) != "" or (lamp.group == "cabin" and not String(lamp.name).ends_with("_button"))
+
+
 func _build_lamps() -> void:
 	_plan = ShipRooms.new(data)
 	_ends = Vector2(0.0, -0.01)
@@ -1125,7 +1131,7 @@ func _build_lamps() -> void:
 	_lamp_levels.resize(MAX_LAMPS)
 	for i in data.lamps.size():
 		var d := data.lamps[i]
-		var inside := data.room_at(d.pos, 0.3) != ""
+		var inside := _lamp_is_inside(d)
 		var l: Light3D
 		if d.fires is Vector3:
 			var s := SpotLight3D.new()
@@ -1151,7 +1157,12 @@ func _build_lamps() -> void:
 		l.distance_fade_shadow = l.distance_fade_begin * 0.5
 		add_child(l)
 		_lamps.append(l)
-		_lamp_room.append(_plan.room_of(d.pos) if inside else -1)
+		var room := -1
+		if inside and data.room_at(d.pos) == "":  # in a roof higher than the room is written down: it lights the room below
+			room = _plan.room_of(d.pos - Vector3(0.0, 0.5, 0.0))
+		if inside and room < 0:
+			room = _plan.room_of(d.pos)
+		_lamp_room.append(room)
 		_lights_on[StringName(d.group)] = (inside and d.group != ALARM) or _lights_on.get(StringName(d.group), false)
 	# alarm lamps are seldom on, so they neither give nor need any
 	var homes := _lamp_room.duplicate()

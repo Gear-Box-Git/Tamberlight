@@ -225,7 +225,7 @@ func _in_the_world() -> void:
 	ok(haze.get_shader_parameter("atmo_storm_radius") == 0.0, "but not on a moon without one")
 	world.set_view(5, 900.0, 300.0, 900.0, 0.0)
 	look._process(0.1)
-	ok(not sun.shadow_contact_shadows_allow, "nor under the hulls of ships")
+	ok(sun.shadow_contact_shadows_allow, "but thin things on ships and stations touch what they stand on")
 	var ondra := Vector3(0.0, 0.0, -10.0)
 	ok(absf(World.star_size(5, Vector3.ZERO, Vector3.RIGHT, ondra) - 3.5 / 400.0) < 0.0002, "the star is as big as it is from that far")
 	ok(World.star_size(-1, Vector3(7.0e6, 0, 0), Vector3.LEFT, ondra) > 0.5, "and fills the view from close by")

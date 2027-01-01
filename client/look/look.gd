@@ -256,8 +256,8 @@ func _process(dt: float) -> void:
 	if _sun.shadow_enabled != sunny:
 		_sun.shadow_enabled = sunny
 	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER
-	# They are looked for in the picture, and drew rows of dashes on whatever the Sun only grazes: far ground, and hulls.
-	_sun.shadow_contact_shadows_allow = Quality.level("shadows") >= 2 and indoors
+	# They are looked for in the picture, and ground far off is so flat to the eye that they drew rows of dashes on it.
+	_sun.shadow_contact_shadows_allow = Quality.level("shadows") >= 2 and (indoors or not world.surroundings.get("has_ground", false))
 	var sky := air_share(world.surroundings)
 	var sunlight := _sun.light_energy if _sun.visible else 0.0
 	for r in _rooms:

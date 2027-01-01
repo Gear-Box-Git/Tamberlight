@@ -921,6 +921,18 @@ func _out_of_sight(m: ShipModel) -> void:
 		_ok(n.visible, "%s is back for someone outside" % n.name)
 
 
+## The Meridian's bridge and the Patience's lift shaft were dark: their lamps were taken for lamps on the hull.
+func _lamps_light_rooms(m: ShipModel) -> void:
+	for i in m.data.lamps.size():
+		var d := m.data.lamps[i]
+		if d.group == "cabin" and not String(d.name).ends_with("_button"):
+			_ok(m._lamps[i].light_cull_mask == ShipModel.INSIDE_LAYER, "%s does not light the rooms" % d.name)
+		if d.name == "light_cockpit" and m._lamp_room[i] >= 0:
+			_ok(String(m.data.rooms[m._lamp_room[i]].name) == "cockpit", "light_cockpit belongs to another room")
+		elif d.name == "light_cockpit":
+			_ok(false, "light_cockpit belongs to no room")
+
+
 ## Plain panels in the rooms show wear, and no glass, lamp, screen or print does.
 func _worn_rooms(m: ShipModel) -> void:
 	# The cockpits of the black ships were black.
@@ -995,6 +1007,7 @@ func _quality(m: ShipModel) -> void:
 	_mirrors(m)
 	_on_the_ground(m)
 	_worn_rooms(m)
+	_lamps_light_rooms(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:
