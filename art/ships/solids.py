@@ -287,10 +287,11 @@ def doorways(d):
             g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/STEP))+1) for a in h]), -1).reshape(-1, 3)
             g = g@check.rotmat(s["quat"]).T+np.array(s["pos"])
             out.append((g, g.min(0), g.max(0)))
-        elif s["kind"] == "ramp" and s["door"] and s["when"] == "open":
-            # and where people walk on a ramp let down through the belly, whose opening is longer than the door
+        elif s["kind"] == "ramp" and s["when"] != "shut" and (s["door"] or abs(check.rotmat(s["quat"])[1, 1]) < .995):
+            # and where people walk on a stair, or a ramp let down through the belly, whose opening is longer than the door
             h = np.array(s["half"], float)
-            g = np.meshgrid(*[np.linspace(a, b, int(np.ceil((b-a)/STEP))+1) for a, b in ((.1-h[0], h[0]-.1), (h[1]+.2, h[1]+1.85), (-h[2], h[2]))])
+            x, z = (e-min(.2, e*.3) for e in (h[0], h[2]))
+            g = np.meshgrid(*[np.linspace(a, b, int(np.ceil((b-a)/STEP))+1) for a, b in ((-x, x), (h[1]+.05, h[1]+1.85), (-z, z))])
             g = np.stack(g, -1).reshape(-1, 3)@check.rotmat(s["quat"]).T+np.array(s["pos"])
             out.append((g, g.min(0), g.max(0)))
     return out
@@ -426,6 +427,7 @@ def in_the_way(d, made, was=None):
     """Which made boxes stand on the easiest way from an entry to each room, seat and control: index -> [places]."""
     d = {**d, "solids": [s for s in d["solids"] if s["kind"] not in MADE]}
     was, now = was or check.Walk(d), check.Walk({**d, "solids": d["solids"]+made})
+    now.STEP = .30                                         # a low edge ahead is no step for somebody halfway up a stair
     found = {}
     jump = [(np.array(l["foot"]), np.array(l["top"])) for l in d["ladders"]]
     jump += [(b, a) for a, b in jump]
@@ -572,8 +574,10 @@ def leaks(folder, ball=.25, cell=.1):
     folder = os.path.abspath(folder)
     d = json.load(open(os.path.join(folder, os.path.basename(folder)+".json")))
     boxes = [(np.array(s["pos"]), check.rotmat(s["quat"]), np.array(s["half"])) for s in d["solids"] if not s["door"] or s["when"] == "shut"]
-    lo = np.min([r["min"] for r in d["rooms"]], 0)-2
-    hi = np.max([r["max"] for r in d["rooms"]], 0)+2
+    # Glass may arch well over the box of its room, so look further out than that, but not past the ship.
+    far = [np.array([p+s*(np.abs(R)@h) for p, R, h in boxes]) for s in (-1, 1)]
+    lo = np.maximum(np.min([r["min"] for r in d["rooms"]], 0)-25, far[0].min(0)-1)
+    hi = np.minimum(np.max([r["max"] for r in d["rooms"]], 0)+25, far[1].max(0)+1)
     cell = max(cell, (np.prod(hi-lo)/6e7)**(1/3))
     n = np.ceil((hi-lo)/cell).astype(int)+1
     free = np.ones(n, bool)

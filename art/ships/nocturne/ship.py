@@ -156,6 +156,7 @@ def outside(ship, uv, regs, kuv):
             lip = max(keel_floor(k, s+a, 1.36) for a in (-1.3, 0, 1.3))
             out.join(C.nozzle(1.25, 1.5, 23).at(13.0*sg, y, lip+.10))
             ship.engine(f"engine_lift_{n_lift}", (13.0*sg, y, -9.6), (0, 0, -1), 1.25, "lift")
+            ship.solid((13.0*sg, y, -9.0), (2.1, 2.1, .5))           # nobody climbs further up the bell
             kh += clamshell(ship, k, f"hatch_lift_{n_lift}", s-1.6, s+1.6, 1.4, kuv, "lift", 1.2, 1.0, True, .06)
         for y, m in ((0.0, "mid"), (-39.6, "aft")):
             s = y+ORIGIN
