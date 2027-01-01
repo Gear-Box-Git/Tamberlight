@@ -298,9 +298,9 @@ pub enum GameEvent {
     Local(LocalNews),
     Back(BackNews),
     Ships(ShipNews),
-    /// To the wearer only.
     /// Shortages, strikes and the like, which everyone has a part in.
     World(EventNews),
+    /// To the wearer only.
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.
     Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
