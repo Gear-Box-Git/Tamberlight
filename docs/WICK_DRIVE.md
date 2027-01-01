@@ -126,7 +126,7 @@ A damper stops another ship's crossing, or pulls it short. The pilot turns it on
 
 With ship combat on, as well as the Wick:
 
-- **The lights draw them.** 12 seconds into a player's warm-up there is a 3 in 10 chance that a gang turns up 11 km away. None comes if raiders are already within 33 km or the ship is near a job's ships, and one ship draws them at most once in 15 minutes. Only in open space, never near a body's pull.
+- **The lights draw them.** 12 seconds into a player's warm-up there is a 3 in 10 chance that a gang turns up 11 km away. None comes if raiders are already within 33 km or the ship is near a job's ships, and one ship draws them at most once in 15 minutes. Only in open space, never near a body's pull. In a test world they come only when the row "Interdiction: hold your own" asks for them.
 - **They hold off and damp** instead of closing in, at about half their damper's range, and come in once the Wick is out. One who is under fire, or nearer than 3.5 km, fights as usual. Any raider with a damper uses it on a warming ship in its reach and cone, not only those drawn by it.
 - **A beaten one crosses away** if it has a Wick (Magpie or Drudge), has had 90 seconds without a hit and has nobody within 5 km. It warms by the same rules as a player, tends its flame and can be damped. It goes to Oru, Sill, Hale or Ondra, waits there 10 minutes, and its ember lasts as long as for anyone wanted. It tries for 150 seconds and not again.
 
