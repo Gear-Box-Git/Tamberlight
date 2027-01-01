@@ -13,6 +13,7 @@ Add one `AudioDirector` node to the main scene, and one `VfxRoot` (`client/vfx`)
 | `door_sound.gd` | Doors, ramps and lifts, heard at the door for as long as it moves |
 | `ship_knocks.gd` | Touchdown, knocks, scrapes, levers, and tones for the warnings on the HUD |
 | `cargo_sound.gd`, `weather_sound.gd`, `wick_sound.gd` | Crates, being out of doors, and the Wick drive |
+| `animal_sound.gd` | What wild animals say and do |
 | `placed_sound.gd` | A sound at a spot in a place |
 | `sound_bank.gd`, `loop_layer.gd` | Finding sounds, and fading loops |
 | `lab/demo_trip.tscn` | A trip in 100 seconds, for listening |
