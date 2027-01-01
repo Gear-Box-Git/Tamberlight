@@ -15,7 +15,6 @@ from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
 from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
-from .burrow_ledges import Walls
 
 AX, R = 9.0, 16.2        # height of the shaft's axis and its radius: the big shaft at 0.6 size
 

@@ -23,64 +23,6 @@ SAND = np.array([1.0, 0.94, 0.88])
 LOW, MID, TOP = (-18, 0, 18), (-9, 9), (-18, 0, 18)     # x of the doors on each storey
 
 
-SAGE, OCHRE, BLUE, ROSE = "#6F8F80", "#B08A4E", "#5C7484", "#9A6450"
-
-
-class Walls:
-    """Things fixed to the walls of one room. `side` is w, e, n (by the arch) or s (the far wall), and `a` runs along it:
-    along z for w and e, along x for n and s. The mesh is in the place's own axes."""
-    FACE = {"w": 90, "e": -90, "n": 0, "s": 180}
-
-    def __init__(self, p, m, o, half):
-        self.p, self.m, self.o, self.half = p, m, np.asarray(o, float), half
-
-    def at(self, side, a, y=0.0, off=0.0):
-        d = self.half - off
-        return self.o + {"w": (-d, y, a), "e": (d, y, a), "n": (a, y, -d), "s": (a, y, d)}[side]
-
-    def put(self, name, side, a, off=0.05, **k):
-        self.p.put(name, self.at(side, a, 0, off), self.FACE[side], **k)
-
-    def fix(self, draw, side, a, y, *args, off=0.0, **k):
-        draw(self.m, self.at(side, a, y, off), self.FACE[side], *args, **k)
-
-    def boards(self, sides, color, arch=2.3, high=1.06):
-        """Painted boards to waist height under a timber rail. They stop short of the arch."""
-        h = self.half
-        for side in sides:
-            for a, b in ((-h + 0.03, -arch), (arch, h - 0.03)) if side == "n" else ((-h + 0.03, h - 0.03),):
-                n = round((b - a) / 0.2)
-                w = (b - a) / n
-                self.m.box("timber_dark", (b - a, high - 0.02, 0.016), self.at(side, (a + b) / 2, high / 2, 0.006), ry(self.FACE[side]), bevel=0, color=0.6)  # dark joints
-                for i in range(n):
-                    c = np.asarray(B._rgb(color)) * (0.92 + 0.12 * ((i * 7 + len(side)) % 5) / 4)
-                    self.m.box("white", (w - 0.008, high - 0.1, 0.018), self.at(side, a + w * (i + 0.5), 0.1 + (high - 0.1) / 2, 0.011), ry(self.FACE[side]), bevel=0.003, color=c, skip="-z-y+y")
-                for y, t, d, k in ((0.055, 0.11, 0.026, "timber_dark"), (high + 0.02, 0.05, 0.036, "timber"), (high - 0.05, 0.1, 0.008, "timber_dark")):
-                    self.m.box(k, (b - a, t, d), self.at(side, (a + b) / 2, y, d / 2), ry(self.FACE[side]), bevel=0.004)
-
-    def grab_rail(self, side, a, b, y=0.86):
-        """A rail to walk along with a bad leg, on brackets, its ends turned back to the wall."""
-        r = lambda s, d: self.at(side, s, y, d)
-        self.m.tube("timber_pale", [r(a, 0.02), r(a, 0.065), r(a + 0.02, 0.085), r(b - 0.02, 0.085), r(b, 0.065), r(b, 0.02)], 0.019, 12)
-        for s in np.linspace(a, b, max(3, round((b - a) / 0.9) + 1))[1:-1]:
-            self.m.tube("steel_satin", [r(s, 0.02), r(s, 0.085)], 0.009, 8)
-
-    def quilt(self, side, a, y, w, h, i):
-        """A quilt hung to be looked at, from a pole on two pegs."""
-        r = lambda s, d, e=0.0: self.at(side, s, y + h / 2 + 0.03 + e, d)
-        self.m.rod("timber_dark", r(a - w / 2 - 0.09, 0.05), r(a + w / 2 + 0.09, 0.05), 0.014, seg=14, caps=True)
-        for s in (a - w / 2 - 0.04, a + w / 2 + 0.04):
-            self.m.rod("timber", r(s, 0.0, -0.016), r(s, 0.075, -0.016), 0.01, seg=10, caps=True)
-        B.quilt(self.m, w, h, self.at(side, a, y, 0.04), ry(self.FACE[side]) @ rx(90), B.QUILTS[i % len(B.QUILTS)], seed=i)
-
-    def board(self, side, a, sheets, y=1.72):
-        n = len(sheets)
-        self.fix(pb.notice_board, side, a, y, sheets, cols=max(3, math.ceil(n / 2)) if n > 3 else n, w=0.16 + 0.31 * (max(3, math.ceil(n / 2)) if n > 3 else n), h=0.84 if n > 3 else 0.5, off=0.0)
-
-    def sheet(self, side, a, kind, name, y=1.62):
-        self.m.printed(kind, name, at=self.at(side, a, y, 0.002), rot=ry(self.FACE[side]), hold="two")
-
-
 def furnish(p, m, o, t):
     """What makes each room somebody's: boards on the walls, things to look at and a place to sit."""
     small = t in ("STAFF", "GUESTS")
@@ -265,7 +207,7 @@ def build():
             p.put("bw_tunnel_4" + "abc"[k % 3], (x, y, z + 2.4))
             doorway(p, f"door_{k}", (x, y, z + 1.0), 0, ("sign_green", "white_panel", "orange_panel", "blue_grey")[k % 4], t)
             if t in ("STAFF", "GUESTS"):
-                family_room(p, (x, y, z + 7.4), 180, k, (f"bed_{k}a", f"bed_{k}b"))
+                family_room(p, (x, y, z + 7.4), 180, k, (f"bed_{k}a", f"bed_{k}b"), bare=True)
                 furnish(p, inside, (x, y, z + 7.4), t)
                 continue
             o = np.array([x, y, z + 8.4])

@@ -671,6 +671,25 @@ def lantern(m, color="#8E2F22"):
 
 
 @put
+def reading_shelf(m, seed=0):
+    """A plank on two brackets, 1.1 m, with what one family keeps: books, a lantern, a jug, a pretty stone."""
+    g = np.random.default_rng(seed)
+    m.box("timber", (1.1, 0.028, 0.2), (0, 0, 0.1), bevel=0.005, color=0.9)
+    for x in (-0.42, 0.42):
+        m.box("steel_dark", (0.022, 0.2, 0.008), (x, -0.11, 0.004), bevel=0)
+        m.beam("steel_dark", (x, -0.19, 0.008), (x, -0.018, 0.165), 0.018, 0.008, bevel=0)
+    x = -0.5
+    for i in range(7):
+        w, h = 0.022 + 0.022 * g.random(), 0.15 + 0.07 * g.random()
+        m.box("cloth", (w, h, 0.13), (x + w / 2, 0.014 + h / 2, 0.09), bevel=0.003, color=("#8A3A2C", "#4B6076", "#C9B295", "#4F7566", "#B5602F", "#5B3A4E")[g.integers(6)])
+        m.box("paper", (w - 0.006, 0.003, 0.118), (x + w / 2, 0.0145 + h, 0.09), bevel=0)
+        x += w + 0.002
+    lantern(m, (0.02, 0.014, 0.1), 40 * seed, ("#8E2F22", "#4B6076", "#B8923A")[seed % 3])
+    jug(m, (0.24, 0.014, 0.1), 70 * seed, ("#C9C2B4", "#4F7566", "#A65E3C")[seed % 3], 0.16)
+    stone(m, (0.44, 0.045, 0.1), 50 * seed, (0.1, 0.07, 0.08), seed, (0.62, 0.36, 0.14))
+
+
+@put
 def notice_board(m, sheets, kind="burrow", cols=5, w=1.66, h=1.24):
     """House notice board: soft board in a timber frame, hung with printed sheets of 240 x 300 mm. Centred, back at z=0."""
     m.box("timber_dark", (w, h, 0.02), (0, 0, 0.01), bevel=0)
