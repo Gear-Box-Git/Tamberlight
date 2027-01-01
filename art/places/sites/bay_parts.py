@@ -113,6 +113,14 @@ def ring_lift(p, b, words="Lift to the Ring", under="Arrivals, shops, ships, the
     p.volume("interior_ring_lift", "interior", (0, 1.4, b.z + 2.0), (3.0, 3.4, 3.2))
 
 
+def freight(m, x, z, hx, hz, wide, size):
+    """Where freight is handed in: an outline on the floor, `hx` by `hz` from its middle to its outer edge, and the word, read from the lift."""
+    for s in (-1, 1):
+        m.slab("yellow", x - hx, x + hx, 0.001, 0.007, *sorted((z + s * hz, z + s * (hz - wide))), bevel=0, color=0.9)
+        m.slab("yellow", *sorted((x + s * hx, x + s * (hx - wide))), 0.001, 0.007, z - hz + wide, z + hz - wide, bevel=0, color=0.9)
+    m.text("paint_white", "FREIGHT", size, (x, 0.002, z + size / 2), rx(-90), 0.005, color=0.85)
+
+
 def desk(p, b):
     """The desk beside the ship. It faces the middle of the floor, with free floor before it."""
     s = 1 if b.desk[0] > 0 else -1

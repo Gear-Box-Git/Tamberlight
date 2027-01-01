@@ -934,11 +934,12 @@ def markings(p):
     # a green way for feet from the lift to the ship desk
     for x0, x1, z0, z1 in ((-0.35, 0.35, 106.3, 108.0), (-30.2, 0.35, 106.0, 106.3), (-30.2, -29.9, 30.15, 106.0), (-31.2, -29.9, 29.85, 30.15)):
         line(x0, x1, z0, z1, "sign_green", 1.1, 0.0035)
-    for x, z, a in ((-5, 107.0, 180), (-20, 107.0, 180)):
+    for x, z, a in ((-5, 107.0, 180), (-20, 105.87, 180)):
         m.text("paint_white", "SHIP DESK THIS WAY", 0.55, (x, 0.0068, z), ry(0) @ flat, 0.0, color=0.8)
     for x0, x1, z0, z1 in ((-34.0, -30.9, 27.9, 28.02), (-34.0, -30.9, 31.98, 32.1), (-34.12, -34.0, 27.9, 32.1)):
         line(x0, x1, z0, z1)
     m.text("yellow", "SHIP DESK", 0.5, (-31.4, 0.0068, 33.0), ry(90) @ flat, 0.0, color=0.9)
+    bp.freight(m, -20.0, 108.5, 10.0, 2.2, 0.2, 1.8)
     # covers over the services under the floor, level with it, and rings to tie ships down to
     for s in (-1, 1):
         for k, z in enumerate(np.arange(-84, 85, 28.0)):

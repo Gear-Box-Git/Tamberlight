@@ -214,11 +214,12 @@ def markings(p):
     line = lambda x0, x1, z0, z1, mat="yellow", c=0.9: m.slab(mat, x0, x1, 0.001, 0.007, z0, z1, bevel=0, color=c)
     # the ship's box, dashed down its middle as the line to come in on, with a bar where the nose stops
     for s in (-1, 1):
-        line(*sorted((s * 10.2, s * 10.35)), -14.9, 12.6)
+        line(*sorted((s * 10.2, s * 10.35)), -14.9, 12.6 if s > 0 else 12.2)
         for z, d in ((-12.2, 1), (12.2, -1)):  # corners of the largest ship
             line(*sorted((s * 8.5, s * 7.0)), *sorted((z, z + 0.12 * d)), "paint_white", 0.8)
             line(*sorted((s * 8.5, s * 8.38)), *sorted((z + 0.12 * d, z + 1.5 * d)), "paint_white", 0.8)
-    line(-10.35, -0.85, 12.6, 12.75)
+    line(-5.5, -0.85, 12.6, 12.75)
+    bp.freight(m, -9.0, 13.8, 3.5, 1.6, 0.12, 0.95)
     line(0.85, 10.35, 12.6, 12.75)
     for z in np.arange(-14.2, 9.5, 2.4):
         line(-0.09, 0.09, z, z + 1.4)
@@ -231,7 +232,7 @@ def markings(p):
     for s in (-1, 1):
         m.text("yellow", "KEEP CLEAR OF DOOR", 0.5, (s * 5.6, 0.002, -14.5), flat, 0.005, color=0.9)
     # the way on foot from the lift to the desk, edged in white
-    for x0, x1, z0, z1 in ((-9.9, -0.9, 14.15, 14.25), (-8.72, -0.9, 13.05, 13.15)):
+    for x0, x1, z0, z1 in ((-5.4, -0.9, 14.15, 14.25), (-5.4, -0.9, 13.05, 13.15)):
         line(x0, x1, z0, z1, "paint_white", 0.8)
     for k in range(7):  # and striped where it crosses out from the lift
         line(-0.75 + 0.22 * k, -0.64 + 0.22 * k, 14.6, 15.9, "paint_white", 0.8)
@@ -627,10 +628,10 @@ def dressing(p, g):
     p.put("pr_tool_cart_teal", (-12.0, 0, -3.6), 84)
     for x, z, a in ((-13.4, 11.0, 78), (-13.35, 11.75, 104), (-12.7, 11.3, 20)):
         p.put("pr_drum", (x, 0, z), a)
-    for n, x, y, z, a in (("teal", -13.1, 0, 13.3, 2), ("white", -13.1, 0, 14.75, -3), ("orange", -13.1, 1.25, 14.1, 5),
+    for n, x, y, z, a in (("teal", -13.25, 0, 13.3, 2), ("white", -13.25, 0, 14.75, -3), ("orange", -13.25, 1.25, 14.1, 3),
                           ("green", -13.1, 0, -11.4, 0), ("teal", -13.1, 0, -12.9, 4), ("white", -11.8, 0, -12.2, 10)):
         p.put(f"pr_crate_{n}", (x, y, z), a)
-    for x, z in ((-10.9, -14.3), (10.9, -14.3), (-11.0, 12.9), (11.0, 12.9), (10.75, -3.9), (10.75, -9.2)):
+    for x, z in ((-10.9, -14.3), (10.9, -14.3), (-11.0, 11.8), (11.0, 12.9), (10.75, -3.9), (10.75, -9.2)):
         p.put("pr_cone", (x, 0, z), 37 * x)
     # the back wall
     back = ry(180)
