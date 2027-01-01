@@ -119,6 +119,8 @@ class Ship:
         """A box people bump into. m: optional extra rotation (4x4) about the centre.
         door: motion group it belongs to; the box exists only while that group is `when`
         ("shut" for a door leaf, "open" for a ramp)."""
+        if min(size) < .001:                                     # the last of a row of walls can come out with no length
+            return
         from_m = np.eye(3) if m is None else np.asarray(m)[:3, :3]
         c = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)     # build to game
         r = c @ from_m @ c.T
