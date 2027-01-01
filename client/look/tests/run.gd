@@ -176,6 +176,11 @@ func _in_the_world() -> void:
 	var glow := env.glow_intensity
 	settings.set_value("flashes", true)
 	ok(env.glow_intensity < glow, "softer flashes means softer glow")
+	# Decks and yards of stations were black between their lamps.
+	world.set_view(5, 0.0, 0.0, 0.0, 0.0)
+	var desk: Vector3 = Place._v(hangar.points()[0].at)
+	ok(look._in_yard(hangar.global_transform * desk) == 1.0, "where people go at a station, corners get light from its lamps")
+	ok(look._in_yard(Vector3(0.0, 0.0, 5000.0)) == 0.0, "and a ship in flight keeps its dark side")
 	hangar.free()
 	await _frames(2)  # a place that is gone must not break the next frame
 	ok(look._rooms.is_empty(), "a place that is gone is forgotten")

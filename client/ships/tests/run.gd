@@ -899,6 +899,11 @@ func _out_of_sight(m: ShipModel) -> void:
 
 ## Plain panels in the rooms show wear, and no glass, lamp, screen or print does.
 func _worn_rooms(m: ShipModel) -> void:
+	# The cockpits of the black ships were black.
+	for dark: String in ShipModel.SOFTER:
+		_ok(DirAccess.dir_exists_absolute("res://assets/ships/" + dark), "there is no ship called " + dark)
+	if m._all_rooms:
+		_ok(m._all_rooms.ambient_color_energy >= ShipModel.ROOM_SOFT * ShipModel.SOFTER.get(m.data.name, 1.0) - 0.001, "the rooms are darker than they should be")
 	if m._rooms == null:
 		return
 	var worn := 0

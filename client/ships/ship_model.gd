@@ -27,6 +27,9 @@ const HEAT_FROM := 700.0
 const HEAT_FULL := 1500.0
 const HEATED := ["tile", "tilegrey"]
 const BLINKING := &"nav"
+## More soft light for ships whose rooms are black carbon or dark leather, which swallow it: as many times as much.
+const SOFTER := {"relay": 3.0, "arc_44": 2.6, "meridian": 1.5, "fry": 1.7, "linnet": 1.7, "mastiff": 1.4}
+const ROOM_SOFT := 0.4
 const COCKPIT_SOFT := 0.5                        # soft light of a cockpit, which has few lamps so that one can see out
 ## Red lamps and strips. Off until set_lights(&"alarm", true).
 const ALARM := &"alarm"
@@ -796,10 +799,14 @@ func _place_probes() -> void:
 		for r in data.rooms:
 			_probes.append(_probe("Probe_" + String(r.name), AABB(r.min, r.max - r.min)))
 			if data.room_at(data.seat("pilot").get("pos", Vector3.INF)) == r.name:
-				_probes[-1].ambient_color_energy = COCKPIT_SOFT
+				_probes[-1].ambient_color_energy = COCKPIT_SOFT * _softer()
 			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
 		_looks = 0                                # each is drawn once, so with every room there
 		_draw_rooms(PackedByteArray())
+
+
+func _softer() -> float:
+	return SOFTER.get(data.name, 1.0)
 
 
 ## Where a probe looks from: under the lamp nearest the middle. The middle itself is often inside a cupboard or a floor,
@@ -827,7 +834,7 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 	p.box_projection = true
 	p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	p.ambient_color = Color(1.0, 0.96, 0.9)
-	p.ambient_color_energy = 0.4
+	p.ambient_color_energy = ROOM_SOFT * _softer()
 	p.cull_mask = INSIDE_LAYER if _still >= STILL else STAND_IN_LAYER
 	p.reflection_mask = INSIDE_LAYER
 	p.max_distance = 20.0
