@@ -14,6 +14,7 @@
 mod aero;
 pub mod auto;
 pub mod burn;
+pub mod clear;
 mod contact;
 mod control;
 pub mod damper;

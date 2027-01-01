@@ -378,4 +378,6 @@ def cockpit(ship, h, s0, s1, z0, z1, top, y_step, y_seat, y_dash, steps=1, name=
     lev.join(P.rod((0, 0, 0), (0, 0, .11), .012, STEEL, 12)).join(P.cyl(.022, .09, O.ORANGE, 20, bevel=.006).turned("y", 90).at(-.045, 0, .125))
     ship.moves(lev, "lever_throttle", turn=-50, axis="x")
     ship.lamp("light_cockpit", (0, y_seat-.6, zt+.35), "#E6ECFF", .35, 3)
+    ins.join(P.rod((.06-half, y_dash-.072, zt-.045), (half-.06, y_dash-.072, zt-.045), .004, "lightcool", 8))       # a line under the dash's edge
+    ship.lamp("light_dash", (0, y_dash-.35, zt+.06), "#E6ECFF", .9, 2.4)
     ship.mark("canopy", (0, y_seat, top))

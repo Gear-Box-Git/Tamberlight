@@ -58,10 +58,10 @@ use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
     air::Air,
     bring_in,
-    cabin::{cabin, cabin_file, Cabin, CabinDoors},
+    cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, plot_course, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, plot_course, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -90,6 +90,9 @@ mod travel;
 /// A way out for people who are stuck.
 #[path = "bring_back.rs"]
 pub mod bring_back;
+/// Having a ship brought to where its owner is.
+#[path = "calls.rs"]
+pub mod calls;
 /// Test worlds. It needs them too.
 #[path = "testmode.rs"]
 pub mod testmode;
@@ -234,6 +237,7 @@ pub struct Game<S> {
     /// `None` in every world but one for tests.
     test: Option<testmode::TestWorld>,
     backs: bring_back::Backs,
+    calls: calls::Calls,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
@@ -696,6 +700,7 @@ impl<S: Storage> Game<S> {
             tells: Vec::new(),
             test: None,
             backs: Default::default(),
+            calls: Default::default(),
             fleet: None,
             prizes: Default::default(),
             trouble: BTreeMap::new(),
@@ -824,6 +829,7 @@ impl<S: Storage> Game<S> {
         for (who, pose) in moves {
             self.drop_crate(who);
             self.move_person(who, pose);
+            self.say_where_ships_are(who);
         }
         let mut to = self.who_hears(&say).into_iter();
         for s in say {
@@ -1243,13 +1249,18 @@ impl<S: Storage> Game<S> {
             self.stations[i].point_out(pad, &mut state, spec);
             state.held = state.docking.is_some();
         }
-        // Still cleared, and the autopilot still knows where to put it.
+        // Still cleared, and the autopilot still knows where to put it. Doors are shut after a restart.
+        let mut comes_in = None;
         if let Some((station, pad)) = saved.as_ref().and_then(|s| s.pad).filter(|_| parked.is_none()) {
-            if let Some(st) = self.stations.iter_mut().find(|s| s.id == station) {
+            if let Some((i, st)) = self.stations.iter_mut().enumerate().find(|(_, s)| s.id == station) {
                 if st.tower.keep(item, pad, self.now) {
                     st.point_out(pad, &mut state, spec);
+                    comes_in = Some((i, pad));
                 }
             }
+        }
+        if let Some((i, pad)) = comes_in {
+            self.main_door(i, pad, true);
         }
         let was = Was { down: parked.is_some(), ..Was::default() };
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
@@ -1571,6 +1582,7 @@ impl<S: Storage> Game<S> {
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
             Action::BringBack => self.ask_back(who),
+            Action::Ships(ask) => self.ask_ships(who, ask),
             Action::Say { text, .. } if self.fleet.is_some() && text.split_whitespace().next() == Some(fleet::COMMAND) => {
                 let mut words = text.split_whitespace().skip(1);
                 let (model, fly) = (words.next().unwrap_or_default(), words.next() == Some(fleet::FLY));
@@ -2664,6 +2676,7 @@ impl<S: Storage> Game<S> {
                 }
             }
             self.help_arrivals();
+            self.step_calls();
             self.show_pads();
             self.find_open_ground();
             self.fill_on_pads();
@@ -2732,11 +2745,13 @@ impl<S: Storage> Game<S> {
     fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Knocks, Vec<(EntityId, wick::Event)>) {
         let tick = self.tick;
         let left: HashSet<_> = self.people.values().filter_map(|p| if let FrameId::Beside(ship) = p.foot.frame { Some(ship) } else { None }).collect();
+        let seen = self.ships_about();
         let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
         let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
             while drives.next_if(|d| d.0 < *id).is_some() {}
             (*id, s, drives.next_if(|d| d.0 == *id).map(|d| d.1))
         }).collect();
+        self.doors.2 = seen;
         let (combat, specs, world, doors) = (&self.combat, &self.specs, &self.world, &self.doors);
         let felt = each_side_by_side(ships, |(id, s, drive)| {
             if !flown.contains(&id) {
@@ -2766,6 +2781,13 @@ impl<S: Storage> Game<S> {
         let knocks = felt.iter().filter_map(|(id, knock, _)| Some((*id, (*knock)?))).collect();
         let news = felt.into_iter().filter_map(|(id, _, event)| Some((id, event?))).collect();
         (knocks, news)
+    }
+
+    /// Every ship as it is before any has moved, for those that fly themselves to keep clear of.
+    fn ships_about(&self) -> Vec<Other> {
+        let burning = |s: &ShipState| s.burn.is_some_and(|b| b.elapsed.is_some());
+        let own = self.ships.values().filter(|s| !burning(&s.state)).filter_map(|s| Some(Other { pose: s.state.pose, vel: s.state.vel, spec: ship_spec(&s.model)? }));
+        own.chain(self.combat.iter().flat_map(|c| c.about())).collect()
     }
 
     /// Keeps ships out of each other. Gives those it hurt, and how hard they were thrown.

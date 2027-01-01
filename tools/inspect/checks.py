@@ -783,7 +783,20 @@ def room(s):
                 xz = np.concatenate([np.c_[np.cos(a), np.sin(a)] * r for r in (.45, .7, .95)]) + at[[0, 2]]
                 if not stands(s, xz, at[1])[0].any():
                     use(f"seat {q['name']}", None, at, "nowhere to stand beside it")
+                if "pool" not in q["name"] and not somewhere_to_sit(s, at, q["radius"]):
+                    use(f"seat {q['name']}", None, at, "nothing to sit on")
     return out
+
+
+def somewhere_to_sit(s, at, reach):
+    """A chair, stool, bench or ledge within reach of the point: something flat lower than a table top, as wide as a hand."""
+    a = np.arange(-reach, reach + .01, .1)
+    x, z = (v.ravel() for v in np.meshgrid(a, a))
+    near = np.hypot(x, z) <= reach
+    x, z = x[near], z[near]
+    h, t = s.cast(np.c_[at[0] + x, np.full(len(x), at[1] + 1.1), at[2] + z], -UP, 1.1)
+    y = 1.1 - t
+    return ((h >= 0) & (y > .25) & (y < .7) & (np.abs(s.n[np.maximum(h, 0), 1]) > .8)).sum() >= 3
 
 
 def _door_spots(at, w):

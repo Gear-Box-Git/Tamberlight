@@ -133,7 +133,7 @@ fn key(who: AccountId) -> String {
 fn wanted_key(who: AccountId) -> String {
     format!("{:016x}", derive_id("wanted", &[who.0]) as u64)
 }
-fn port_named(station: &str) -> Option<&'static Port> {
+pub(crate) fn port_named(station: &str) -> Option<&'static Port> {
     PORTS.iter().find(|p| p.station == station)
 }
 

@@ -1125,7 +1125,9 @@ impl Game {
             self.own_ship = None;
         }
         if let Some(p) = &mut self.flying {
-            p.sees(self.ships.others(p.ship(), &self.view));
+            let others = self.ships.others(p.ship(), &self.view);
+            self.buildings.doors.2.clone_from(&others);
+            p.sees(others);
         }
         if self.flying.as_ref().map(Pilot::ship) != ship {
             if let Some(old) = self.flying.take() {
