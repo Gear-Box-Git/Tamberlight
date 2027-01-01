@@ -7,9 +7,9 @@ const LOOK_S := 4.0 ## how often to ask again while one is on its way
 const WHY_NOT := {
 	"Here": "It stands at this port.",
 	"NoPort": "A ship can be brought to Corrin Ring or Vantry. Go to one of them first.",
-	"TooLarge": "The pads here are too small for it.",
+	"TooLarge": "Nothing here is big enough for it.",
 	"Aboard": "Someone is aboard. It can come once they are out.",
-	"Full": "Every pad here is taken. Try again in a little while.",
+	"Full": "There is no hangar or pad free here. Try again in a little while.",
 }
 const TITLES := {"stoat_crew": "Crew Stoat"}
 
@@ -37,9 +37,12 @@ static func title_of(model: String) -> String:
 	return TITLES.get(model, model.capitalize())
 
 
-## A tl_core ShipAt, after "It is".
-static func where(at: Variant) -> String:
+## A tl_core ShipAt, after "It is". `port` is the station you are at, or null.
+static func where(at: Variant, port: Variant = null) -> String:
 	var v := UiGameLink.variant(at)
+	if v[0] == "Store":
+		var station := int(v[1]["station"])
+		return "In the store here" if port != null and int(port) == station else "In the store at " + UiGameLink.BODIES.get(station, "an outpost")
 	if v[0] == "Pad":
 		return "At " + UiGameLink.BODIES.get(int(v[1]["station"]), "an outpost")
 	var near: String = UiGameLink.BODIES.get(int(v[1].get("body", 0)), "an outpost")
@@ -60,7 +63,7 @@ func _process(dt: float) -> void:
 	_since += dt
 	if _since > LOOK_S:
 		_since = 0.0
-		if not waiting and ships().any(func(s: Dictionary) -> bool: return UiGameLink.variant(s["call"])[0] in ["Waiting", "Landing"]):
+		if not waiting and ships().any(func(s: Dictionary) -> bool: return UiGameLink.variant(s["call"])[0] in ["Waiting", "Queued", "Landing"]):
 			link.request({"type": "Ships", "value": "List"})
 
 
@@ -76,15 +79,18 @@ func fill_lists() -> void:
 		chosen = str(ships()[0]["ship"])
 	for s: Dictionary in ships():
 		var key := str(s["ship"])
-		list_row(key, title_of(s["model"]), _line(s), [["hull", UiWords.percent(s["hull"])], ["fuel", UiWords.percent(s["fuel"])]], key == chosen,
+		list_row(key, title_of(s["model"]), line_of(s, state.fleet.get("port")), [["hull", UiWords.percent(s["hull"])], ["fuel", UiWords.percent(s["fuel"])]], key == chosen,
 			func() -> void: chosen = key)
 
 
-func _line(s: Dictionary) -> String:
-	match UiGameLink.variant(s["call"])[0]:
+## One line on where a ship is or what it is doing, from a tl_core ShipCard.
+static func line_of(s: Dictionary, port: Variant) -> String:
+	var call := UiGameLink.variant(s["call"])
+	match call[0]:
 		"Waiting": return "On its way to you"
+		"Queued": return "%s in line for a hangar" % UiWords.ordinal(int(call[1]["place"]))
 		"Landing": return "Coming in to land"
-	return where(s["at"])
+	return where(s["at"], port)
 
 
 func fill_detail() -> void:
@@ -95,25 +101,40 @@ func fill_detail() -> void:
 
 func _ship(s: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped(title_of(s["model"]), "Heading"))
-	_detail.add_child(UiKit.fact("Where", where(s["at"])))
+	var port: Variant = state.fleet.get("port")
+	var at := where(s["at"], port)
+	_detail.add_child(UiKit.fact("Where", at))
 	_detail.add_child(UiKit.fact("Crates aboard", str(int(s["crates"]))))
 	var call := UiGameLink.variant(s["call"])
 	var it: Variant = call[1]
 	match call[0]:
 		"Can":
 			var fee := int(it["fee"])
+			var below: bool = at == "In the store here"
+			var cargo: String = ", and its cargo" if int(s["crates"]) > 0 and not it["unload"] else ""
 			if it["mend"]:
-				_detail.add_child(UiKit.wrapped("It cannot fly as it is. It is repaired and fuelled first, and then flown here.", "Body"))
+				_detail.add_child(UiKit.wrapped("It cannot fly as it is. It is repaired and fuelled first, and then %s." % ("brought up into a hangar" if below else "flown here"), "Body"))
+			elif below:
+				_detail.add_child(UiKit.wrapped("It can be brought up into a hangar for you, with its fuel as it is%s." % cargo, "Body"))
 			else:
-				_detail.add_child(UiKit.wrapped("It can be flown here for you, with its fuel as it is%s." % (", and its cargo" if int(s["crates"]) > 0 and not it["unload"] else ""), "Body"))
+				_detail.add_child(UiKit.wrapped("It can be flown here for you, with its fuel as it is%s." % cargo, "Body"))
 			if it["unload"]:
-				_detail.add_child(UiKit.wrapped("You cannot pay for the crates to come too. They are put down at %s, and are still yours." % where(s["at"]).trim_prefix("At "), "Body"))
-			_detail.add_child(UiKit.fact("In sight in about", "%d seconds" % int(it["seconds"])))
-			foot_button("Bring it here for %s" % UiWords.credits(fee) if fee > 0 else "Bring it here for nothing",
+				_detail.add_child(UiKit.wrapped("You cannot pay for the crates to come too. They are put down at %s, and are still yours." % where(s["at"]).trim_prefix("At ").trim_prefix("In the store at "), "Body"))
+			if fee == 0:
+				_detail.add_child(UiKit.fact("Costs", "Free"))
+			_detail.add_child(UiKit.fact("Ready in about" if below else "In sight in about", "%d seconds" % int(it["seconds"])))
+			var does := "Call it up" if below else "Bring it here"
+			foot_button("%s for %s" % [does, UiWords.credits(fee)] if fee > 0 else does + ". Free",
 				func() -> void: ask({"type": "Call", "ship": s["ship"], "at_most": fee}))
 		"Waiting":
 			var left := int(it["seconds"])
-			_detail.add_child(UiKit.wrapped("It is on its way, and in sight in about %d seconds. You pay when it gets here." % left if left > 0 else "It is waiting for a free pad.", "Body"))
+			if at == "In the store here":
+				_detail.add_child(UiKit.wrapped("It is coming up into a hangar, in about %d seconds." % left if left > 0 else "It is waiting for a free hangar.", "Body"))
+			else:
+				_detail.add_child(UiKit.wrapped("It is on its way, and in sight in about %d seconds. You pay when it gets here." % left if left > 0 else "It is waiting for a free hangar.", "Body"))
+			foot_button("Call it off", func() -> void: ask({"type": "CallOff", "ship": s["ship"]}))
+		"Queued":
+			_detail.add_child(UiKit.wrapped("Every hangar that would take it is taken. You are %s in line, and you pay nothing until it has one." % UiWords.ordinal(int(it["place"])), "Body"))
 			foot_button("Call it off", func() -> void: ask({"type": "CallOff", "ship": s["ship"]}))
 		"Landing":
 			_detail.add_child(UiKit.wrapped("It is coming in to land now. Keep clear of the pad.", "Body"))
@@ -134,7 +155,9 @@ static func news(v: Array) -> Array:
 	var b: Dictionary = v[1]
 	match v[0]:
 		"Incoming": return ["Your %s is coming in to land at %s" % [title_of(b["model"]), UiGameLink.BODIES.get(int(b["station"]), "the port")], ""]
-		"Here": return ["Your %s is down %s %d" % [title_of(b["model"]), "in hangar" if int(b["station"]) == 5 else "on pad", int(b["pad"]) + 1], "good"]
+		"Here" when b.get("hangar") != null: return ["Your %s is in Hangar %d. Take any lift." % [title_of(b["model"]), int(b["hangar"])], "good"]
+		"Here": return ["Your %s is down on pad %d" % [title_of(b["model"]), int(b["pad"]) + 1], "good"]
+		"Stored": return ["Your %s is in the store at %s. Call it at a ship desk for nothing." % [title_of(b["model"]), UiGameLink.BODIES.get(int(b["station"]), "the port")], ""]
 		"Off": return ["Your %s is not coming. %s" % [title_of(b["model"]), WHY_NOT.get(b["why"], "")], "attention"]
 		"Yours" when b["told"] and not b["ships"].is_empty():
 			var s: Dictionary = b["ships"][0]

@@ -245,7 +245,7 @@ func _group(group: String) -> Node3D:
 		var n := Node3D.new()
 		n.name = group
 		# Grey boxes, only for judging scale in pictures,.
-		# So are the numbers of all but one of the hangars that this is a model of: CorrinRing shows each its own.
+		# So are the numbers of all but one of the hangars that this is a model of: Bays shows each its own.
 		n.visible = group != "standin_ship" and (not group.begins_with("home_") or group == "home_1")
 		add_child(n)
 		_groups[group] = n

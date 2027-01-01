@@ -12,6 +12,8 @@ const SIGHT := 200_000.0
 
 var ring := CorrinRing.new()
 var vantry := Place.new()
+## Its ship hall and hangar pits.
+var port := VantryPort.new()
 ## Under Hale, and only built once someone is there to see it.
 var prison: Place
 var _vantry_light: MeshInstance3D
@@ -29,6 +31,7 @@ func _ready() -> void:
 			_vantry_light.visible = false
 			add_child(_vantry_light))
 	add_child(vantry)
+	vantry.add_child(port)
 	vantry.add_child(_tram)
 	vantry.add_child(_traffic)
 	vantry.show_group("standin_terrain", false)
@@ -54,6 +57,8 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		_tram.run_to(seconds)
 		_traffic.run_to(seconds)
 		vantry.run_to(seconds, eye)
+		port.look_from(eye)
+		port.run_to(seconds, eye)
 
 
 ## Starts building an outpost. `body` is the frame it stands in; one on the ground
@@ -77,7 +82,7 @@ func shut(place: Place) -> void:
 		place.queue_free()
 
 
-## The place called `file` standing nearest to `at`. Home hangars all share one file.
+## The place called `file` standing nearest to `at`. Hangars of one kind share a file.
 func find(file: String, at: Vector3) -> Place:
 	if file == "hale_prison" and prison == null:
 		prison = Place.new()
@@ -91,8 +96,9 @@ func find(file: String, at: Vector3) -> Place:
 
 
 func _all() -> Array[Place]:
-	var all: Array[Place] = [ring.hub, ring.rim, ring.hall, vantry]
+	var all: Array[Place] = [ring.hub, ring.rim, ring.hall, vantry, port.hall]
 	all.append_array(ring.hangars)
+	all.append_array(port.pits)
 	if prison != null:
 		all.append(prison)
 	all.append_array(_outposts.values())

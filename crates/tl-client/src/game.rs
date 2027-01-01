@@ -793,7 +793,7 @@ impl Game {
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }
-                // Which of four alike hangars this is, the scenes tell by where it stands. A station covers
+                // Which of many alike hangars this is, the scenes tell by where it stands. A station covers
                 // a hundred metres between two pictures, so everything has to be where it is now.
                 if matches!(kind, tl_core::msg::EntityKind::Place { .. }) {
                     self.place_followers();
@@ -849,6 +849,7 @@ impl Game {
                     _ => None,
                 };
                 let mut told = speech.unwrap_or_else(|| wire::to_script(&e));
+                wire::annotate(&e, &mut told);
                 if let GameEvent::Fight(f) = &e {
                     let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
                     let tick = Tick((self.view.now() / TICK_DT) as u64);

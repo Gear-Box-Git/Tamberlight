@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_ring()
 	_hall()
 	_numbers()
+	_vantry()
 	_shades()
 	_crowd()
 	_glows()
@@ -53,6 +54,37 @@ func _numbers() -> void:
 		var origin: Dictionary = ring.hub.data.spawns.filter(func(s: Dictionary) -> bool: return s.name.ends_with("_origin_%d" % (i + 1)))[0]
 		check(h.position.is_equal_approx(Place._v(origin.at)), "and stands where the tower's pad %d is" % (i + 1))
 	ring.free()
+
+
+## Vantry's pits stand where its file marks them, each painted with its number, and only what can be seen is drawn.
+func _vantry() -> void:
+	var port := VantryPort.new()
+	root.add_child(port)
+	check(port.pits.size() == 18, "all of Vantry's pits stand, not %d" % port.pits.size())
+	for i in port.pits.size():
+		var h := port.pits[i]
+		var n := i + 5  # after the four open pads
+		var shown := range(1, Bays.NUMBERS + 1).filter(func(k: int) -> bool: return h._groups.has("home_%d" % k) and h._groups["home_%d" % k].visible and h._groups["home_%d" % k].get_child_count() > 0)
+		check(shown == [n], "hangar %d is painted %s" % [n, shown])
+		check(h.place == ("pit_medium" if n <= 10 else "pit_small"), "hangar %d is a %s" % [n, h.place])
+		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(0, 1.7, 17), Vector3(8, 7, -9)]:
+			port.look_from(h.to_global(at))
+			check(port.pits.filter(func(p: Place) -> bool: return p._inside_shown) == [h], "from %s in hangar %d only it is drawn" % [at, n])
+			check(not port.hall._inside_shown, "and not the hall")
+	var pit := port.pits[0]
+	port.look_from(pit.to_global(Vector3(0, 80, 0)))
+	check(not pit._inside_shown, "under a shut roof there is nothing to see from the air")
+	pit.set_point("door_main_1", 1.0, 0.0)
+	port.look_from(pit.to_global(Vector3(0, 80, 0)))
+	check(pit._inside_shown and pit._reflections.all(func(p: Node3D) -> bool: return p.visible), "through an open one there is")
+	check(port.pits.filter(func(p: Place) -> bool: return p._inside_shown).size() == 1, "and only through that one")
+	port.look_from(Vector3(57, 1.7, -55))
+	check(port.hall._inside_shown and port.pits.all(func(p: Place) -> bool: return not p._inside_shown and p._reflections.all(func(r: Node3D) -> bool: return not r.visible)), "in the hall, only the hall")
+	port.look_from(Vector3(29, 1.7, 1.5))
+	check(port.hall._inside_shown, "and it is there from the street")
+	port.look_from(Vector3(0, 2000, 0))
+	check(not port.hall._inside_shown, "but not from high up")
+	port.queue_free()
 
 
 ## Of many people only the nearest few cast shadows, and what never cast one never does.

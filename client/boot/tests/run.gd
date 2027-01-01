@@ -69,6 +69,34 @@ func _run() -> void:
 	expect(offer(hands, me, -1, Vector3(1.5, 0, 3000 - 42.0), Vector3(3.4, 0, 3000 - 37.8)), ["Open the gate"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 5, "point": "bay_gate"})
 
+	# A ship desk in each hall opens the ships screen, with no tank to fill beside it. A lift says where it goes.
+	var number := 20
+	for hall: Array in [["corrin_hall", "term_call_1", "ride_1"], ["vantry_hall", "term_call_3", "ride_6"]]:
+		var h := Place.new()
+		h.place = hall[0]
+		h.position = Vector3(0, 0, -3000 - number * 500)
+		all.add_child(h)
+		all.places[number] = h
+		await process_frame
+		var spot := func(name: String) -> Vector3:
+			var p: Dictionary = h.points().filter(func(q: Dictionary) -> bool: return q["name"] == name)[0]
+			return h.to_global(Place._v(p["at"]))
+		var desk: Vector3 = spot.call(hall[1])
+		expect(offer(hands, me, -1, desk + Vector3(0, 0, 0.8), desk), ["Ship desk"])
+		expect(hands.press(me, -1, use), {"screen": "ships"})
+		var button: Vector3 = spot.call(hall[2])
+		expect(offer(hands, me, -1, button + Vector3(-0.6, 0, 0), button), ["Go to your hangar"])
+		number += 1
+	var bay := Place.new()
+	bay.place = "pit_small"
+	bay.position = Vector3(0, 0, -20000)
+	all.add_child(bay)
+	all.places[30] = bay
+	await process_frame
+	var up: Vector3 = bay.to_global(Place._v(bay.points().filter(func(q: Dictionary) -> bool: return q["name"] == "ride_ring")[0]["at"]))
+	expect(offer(hands, me, -1, up + Vector3(0, 0, -0.6), up), ["Go up to the hall"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 30, "point": "ride_ring"})
+
 	# The pilot's seat, only from inside the ship.
 	var seat: Vector3 = tern.global_transform * tern.data.seat("pilot")["pos"]
 	expect(offer(hands, me, 2, seat + Vector3(0, 0, 1), seat), ["Take the pilot's seat"])

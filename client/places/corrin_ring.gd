@@ -5,13 +5,6 @@ extends Node3D
 
 const TURN_SECONDS := 30.0
 const BAYS := 26
-## The kinds of bay, by the mark that stands each up in the hub: its model, which way daylight gets in, and all of its
-## rooms with some space to spare, in its own metres.
-const KINDS := {
-	"hangar": ["corrin_hangar", [Vector3.FORWARD, Vector3.RIGHT], AABB(Vector3(-30, -6, -33), Vector3(68, 36, 75))],  # the main door, and the window of the flat
-	"small": ["bay_small", [Vector3.FORWARD], AABB(Vector3(-15, -2, -17), Vector3(30, 14, 38))],
-	"large": ["bay_large", [Vector3.FORWARD], AABB(Vector3(-38, -3, -112.5), Vector3(76, 58, 229))],
-}
 ## Where the arrivals hall stands on the wheel, a twelfth of a turn on from a spoke. The same as in tl_sim::scene.
 const HALL := Transform3D(Vector3(0, 1, 0), Vector3(-0.8660254, 0, 0.5), Vector3(0.5, 0, 0.8660254), Vector3(193.98969, -2.5, -112.0))
 ## All of the hall, and how far off its lit windows can still be made out, metres.
@@ -40,38 +33,22 @@ func _ready() -> void:
 	hall.openings = [Vector3.ZERO]  # sunlight would come round with every turn, so its windows are lit by lamps
 	hall.transform = HALL
 	rim.add_child(hall)
-	for s: Dictionary in hub.data.spawns:
-		var mark: PackedStringArray = s.name.split("_origin_")
-		if mark.size() == 2 and int(mark[1]) <= homes:
-			var kind: Array = KINDS[mark[0]]
-			var h := Place.new()
-			h.place = kind[0]
-			h.openings.assign(kind[1])
-			h.position = Place._v(s.at)
-			h.rotation_degrees.y = s.yaw
-			h.set_meta("room", kind[2])
-			add_child(h)
-			hangars.append(h)
-			for n in range(1, BAYS + 1):  # painted with the number the tower calls it by
-				h.show_group("home_%d" % n, n == int(mark[1]))
+	hangars = Bays.stand(self, hub.data.spawns, homes)
 
 
 ## All of a bay's rooms and some space to spare, in its own metres.
 static func room_of(h: Place) -> AABB:
-	return h.get_meta("room")
+	return Bays.room_of(h)
 
 
 ## Draws the rooms of only those hangars that can be seen from `eye`. A hangar is seen from inside it and from
 ## before its door, which has windows. Every door faces away from the hub, so no hangar can be seen from another.
 func look_from(eye: Vector3) -> void:
-	var home: Place = null
-	for h in hangars:
-		if room_of(h).has_point(h.to_local(eye)) and (home == null or h.to_local(eye).length() < home.to_local(eye).length()):
-			home = h  # the nearest, because the room to spare overlaps at the corners
+	var home := Bays.holding(hangars, eye)
 	var out := hall.to_local(eye)
 	var in_hall := HALL_ROOM.has_point(out)  # its windows look down the axle, where no hangar is
 	for h in hangars:
-		h.show_inside(h == home if home else not in_hall and h.to_local(eye).z < room_of(h).position.z + 3.0)
+		Bays.show(h, h == home if home else not in_hall and h.to_local(eye).z < room_of(h).position.z + 3.0)
 	hall.show_inside(in_hall or (home == null and out.x < 0.0 and out.length() < HALL_SEEN))
 	for p in hall._reflections:  # the wheel turns them, and each time one moves it is drawn again
 		p.visible = in_hall
