@@ -8,10 +8,14 @@ use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_sim::{berths, mated, pads, ports, ship_docks};
 use tl_world::body;
-use tl_world::data::Kind;
+use tl_world::data::{Body, Kind};
 
 /// Closer to a place than this, its marker is only in the way.
 const HERE: f64 = 1_500.0;
+/// The same for a town, whose pads are at its edge.
+const IN_TOWN: f64 = 400.0;
+/// From a home hangar's pad to clear space outside its door, metres along the pad's own axes.
+const WAY_OUT: DVec3 = DVec3::new(0.0, 6.0, -150.0);
 /// Further than this from a landing pad, the pad's height and side mean nothing.
 const APPROACH: f64 = 20_000.0;
 /// Cleared this near the pad, a ship is standing on it and wants to leave.
@@ -31,6 +35,9 @@ struct Told {
     /// Cleared, but not yet known whether to land or to leave.
     fresh: bool,
 }
+
+/// Nobody walks further than this from the middle of a town or station, metres.
+const ON_FOOT: f64 = 2_000.0;
 
 #[derive(Default)]
 pub struct Nav {
@@ -170,15 +177,7 @@ pub fn where_is(view: &View, at: Pose) -> (String, String) {
 
 /// A body's id on the map, where a town or an outpost on a moon is part of that moon.
 fn on_map(view: &View, body: u16) -> String {
-    map_id(view.name(moon_of(view, body).unwrap_or(body)).unwrap_or_default())
-}
-
-/// The moon a town or an outpost stands on.
-fn moon_of(view: &View, body: u16) -> Option<u16> {
-    match view.world().anchor(body)?.frame {
-        FrameId::Body(moon) => Some(moon),
-        _ => None,
-    }
+    map_id(view.name(moon(view, body).unwrap_or(body)).unwrap_or_default())
 }
 
 /// The id on the map of a place with this name.
@@ -187,8 +186,8 @@ pub fn map_id(name: &str) -> String {
 }
 
 /// The body of a port, a moon or an outpost, by its key in `data/jobs`.
-fn port(view: &View, key: &str) -> Option<u16> {
-    let named = |b: &&tl_world::data::Body| match b.id {
+pub fn port(view: &View, key: &str) -> Option<u16> {
+    let named = |b: &&Body| match b.id {
         body::CORRIN => key == "corrin",
         _ => b.name.to_lowercase() == key.replace('_', " "),
     };
@@ -196,52 +195,112 @@ fn port(view: &View, key: &str) -> Option<u16> {
     view.bodies().iter().find(named).map(|b| b.id).or_else(|| if let FrameId::Body(b) = built()? { Some(b) } else { None })
 }
 
-/// Puts where the job in hand goes, then the course, before the nearest places in `all`, however many are
-/// nearer. `course` is the name of a body, and `job` the key of a port.
-pub fn mark_the_way(view: &View, at: Pose, course: Option<&str>, job: Option<&str>, all: &mut Vec<Value>) {
-    let job = job.and_then(|key| port(view, key));
-    let course = course.and_then(|n| view.bodies().iter().find(|b| b.name == n)).map(|b| b.id);
-    // From another world a town and its moon are one point in the sky, so one name is enough.
-    let same = job == Some(body::VANTRY) && where_is(view, at).1 != "oru";
+/// The moon a town or an outpost stands on.
+fn moon(view: &View, body: u16) -> Option<u16> {
+    let b = view.world().body(body).filter(|b| b.kind == Kind::Site)?;
+    view.world().anchor(b.id).and_then(|a| if let FrameId::Body(m) = a.frame { Some(m) } else { None })
+}
+
+/// What setting a course to a place means: Oru has one port, so that is where people going there want to be.
+pub fn meant(body: u16) -> u16 {
+    if body == body::ORU { body::VANTRY } else { body }
+}
+
+/// A place to go to, as the interface has it: `at` is its moon's id on the map, or its own.
+pub fn place(view: &View, body: u16) -> Option<Value> {
+    let name = view.name(body)?;
+    let on = moon(view, body).and_then(|m| Some(map_id(view.name(m)?)));
+    Some(json!({ "body": body, "name": name, "at": on.unwrap_or_else(|| map_id(name)) }))
+}
+
+/// Whether someone at `subject` would have to fly to a place.
+pub fn is_far(view: &View, subject: EntityId, body: u16) -> bool {
+    let away = view.pose(subject).and_then(|p| view.seen_from(p, FrameId::Body(body))).map(|p| p.pos.length());
+    away.is_some_and(|d| d > ON_FOOT)
+}
+
+/// Every town, outpost and station there is, for the map.
+pub fn places(view: &View) -> Value {
+    view.bodies().iter().filter(|b| matches!(b.kind, Kind::Site | Kind::Station) && b.id != body::CORRIN_RIM).filter_map(|b| place(view, b.id)).collect()
+}
+
+/// Puts where the job in hand goes, then the place chosen on the map, before the nearest places in `into`,
+/// however many are nearer. With a pad given there, it is the pad.
+pub fn mark_the_way(view: &View, subject: EntityId, chosen: Option<u16>, job: Option<u16>, into: &mut Value) {
+    let Some(at) = view.pose(subject) else { return };
+    let here = where_is(view, at).1;
+    let landing = &into["landing"];
+    let (station, pad) = (landing["station"].as_str().unwrap_or_default().to_owned(), landing["pad"].as_u64());
+    let (leaving, down) = (landing["leaving"] == true, landing["state"] == "landed");
     let mut way: Vec<Value> = vec![];
-    for b in view.bodies().iter().filter(|b| [job, course].contains(&Some(b.id))) {
-        let Some((_, mut it)) = marker(view, at, b).filter(|_| !(same && b.id == body::ORU)) else { continue };
+    let mut add = |name: String, tone: &str, to: Pose, near: f64| {
+        let Some(mut it) = marker(view, at, to, near).map(|m| m.1) else { return };
+        it["name"] = name.into();
+        it["tone"] = tone.into();
         it["goal"] = true.into();
-        if job == Some(b.id) {
-            it["tone"] = "good".into();
+        way.push(it);
+    };
+    let berth = |id: u16| berths(id).get(pad? as usize).copied();
+    // Out of a hangar there is one way, and it is behind a door until the tower opens it.
+    if leaving && station == view.name(body::CORRIN).unwrap_or_default() && pad.is_some_and(|p| (p as usize) < pads(body::CORRIN).len()) {
+        if let Some(p) = berth(body::CORRIN) {
+            add("Way out".into(), "good", Pose { pos: p.pos + p.rot * WAY_OUT, ..p }, 40.0);
         }
-        way.insert(if job == Some(b.id) { 0 } else { way.len() }, it);
     }
-    all.retain(|m| !(same && m["name"] == "Oru") && way.iter().all(|w| w["name"] != m["name"]));
+    let mut wanted: Vec<u16> = job.into_iter().chain(chosen).collect();
+    wanted.dedup();
+    for id in &wanted {
+        let Some(b) = view.world().body(*id) else { continue };
+        let tone = if job == Some(*id) { "good" } else { "" };
+        if b.name == station && !leaving {
+            if let (Some(p), false) = (berth(*id), down) {
+                add(format!("{}, pad {}", b.name, pad.unwrap_or_default() + 1), tone, p, 30.0);
+                continue;
+            }
+        }
+        add(b.name.clone(), tone, View::body_origin(*id), if b.kind == Kind::Site { IN_TOWN } else { HERE });
+    }
+    // From another world a town and its moon are one point in the sky, so one name is enough.
+    let hosts: Vec<_> = wanted.iter().filter_map(|id| moon(view, *id)).filter_map(|m| view.name(m)).filter(|n| map_id(n) != here).collect();
+    let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) else { return };
+    let named = |m: &Value| wanted.iter().any(|id| view.name(*id) == m["name"].as_str()) || hosts.iter().any(|n| m["name"] == *n);
+    all.retain(|m| !named(m));
     all.splice(0..0, way);
 }
 
-/// Where a body is and how far. Nothing when it is right here.
-fn marker(view: &View, at: Pose, b: &tl_world::data::Body) -> Option<(f64, Value)> {
-    let away = view.seen_from(at, FrameId::Body(b.id))?.pos.length();
-    if away < HERE {
+/// Where a spot is and how far. Nothing when it is nearer than `near`.
+fn marker(view: &View, at: Pose, to: Pose, near: f64) -> Option<(f64, Value)> {
+    let away = view.seen_from(at, to.frame)?.pos.distance(to.pos);
+    if away < near {
         return None;
     }
-    let (pos, _) = view.draw_pose(View::body_origin(b.id))?;
+    let ((pos, _), (eye, _)) = (view.draw_pose(to)?, view.draw_pose(at)?);
     // A point 100 million km off would be lost to rounding, so mark the way there instead.
-    let (eye, _) = view.draw_pose(at)?;
     let mark = eye + (pos - eye).normalize_or(DVec3::NEG_Z) * away.min(10_000.0);
-    Some((away, json!({ "name": b.name, "tone": "", "distance": (away - surface(b.kind, b.radius)).max(0.0), "position": { "Vector3": [mark.x, mark.y, mark.z] } })))
+    let (mark, away) = view.over_the_horizon(at, to).unwrap_or((mark, away));
+    Some((away, json!({ "distance": away, "position": { "Vector3": [mark.x, mark.y, mark.z] } })))
 }
 
 /// Ports, outposts and moons, nearest first. Those on a moon show only once you are at it, and it does not.
 fn markers(view: &View, at: Pose) -> Value {
     let (_, here) = where_is(view, at);
-    let wanted = |b: &&tl_world::data::Body| match b.kind {
+    let wanted = |b: &&Body| match b.kind {
         Kind::Moon => on_map(view, b.id) != here,
         Kind::Station => b.id != body::CORRIN_RIM,
         Kind::Site => on_map(view, b.id) == here,
         Kind::Star | Kind::Giant => false,
     };
-    let mut found: Vec<_> = view.bodies().iter().filter(wanted).filter_map(|b| Some((b.kind, marker(view, at, b)?))).collect();
+    let one = |b: &Body| {
+        let (away, mut it) = marker(view, at, View::body_origin(b.id), HERE)?;
+        it["name"] = b.name.as_str().into();
+        it["tone"] = "".into();
+        it["distance"] = (it["distance"].as_f64()? - surface(b.kind, b.radius)).max(0.0).into();
+        Some((b.kind, (away, it)))
+    };
+    let mut found: Vec<_> = view.bodies().iter().filter(wanted).filter_map(one).collect();
     found.sort_by(|a, b| a.1.0.total_cmp(&b.1.0));
     // In space there is always a world among them, however many small stations are nearer.
-    let world = found.iter().position(|f| f.0 == Kind::Moon).filter(|n| !moon(view, &here) && *n >= MOST);
+    let world = found.iter().position(|f| f.0 == Kind::Moon).filter(|n| !is_moon(view, &here) && *n >= MOST);
     if let Some(n) = world {
         let moon = found.remove(n);
         found.insert(MOST - 1, moon);
@@ -250,7 +309,7 @@ fn markers(view: &View, at: Pose) -> Value {
 }
 
 /// Whether an id on the map is a moon's.
-fn moon(view: &View, id: &str) -> bool {
+fn is_moon(view: &View, id: &str) -> bool {
     view.bodies().iter().any(|b| b.kind == Kind::Moon && map_id(&b.name) == id)
 }
 
@@ -316,16 +375,18 @@ mod tests {
         let v = ship_at(body::CORRIN, DVec3::Z * 15_000.0);
         let seen = |job: Option<&str>, course: &str| {
             let mut out = shown(&Nav::default(), &v);
-            let all = out["markers"].as_array_mut().unwrap();
-            mark_the_way(&v, v.pose(EntityId(1)).unwrap(), Some(course), job, all);
-            assert!((4..=6).contains(&all.len()));
+            mark_the_way(&v, EntityId(1), v.body_named(course).map(meant), job.and_then(|k| port(&v, k)), &mut out);
+            let all = out["markers"].as_array().unwrap();
+            assert!((3..=6).contains(&all.len()));
             let goals = all.iter().filter(|m| m["goal"] == true);
             goals.map(|m| m["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
         };
         assert_eq!(seen(None, ""), [""; 0]);
-        assert_eq!(seen(None, "Oru"), ["Oru"]);
+        assert_eq!(seen(None, "oru"), ["Vantry"], "its only port");
+        assert_eq!(seen(None, "harrow"), ["Harrow refinery"], "not the pithead");
+        assert_eq!(seen(None, "9"), ["High Watch"]);
         assert_eq!(seen(Some("vantry"), ""), ["Vantry"], "with no course at all");
-        assert_eq!(seen(Some("vantry"), "Hale"), ["Vantry", "Hale"]);
+        assert_eq!(seen(Some("vantry"), "hale"), ["Vantry", "Hale"]);
         for (key, name) in [("corrin", "Corrin Ring"), ("ostrell_picket", "Picket 9"), ("ostrell_bastion", "Ostrell Bastion"), ("hale", "Hale")] {
             assert_eq!(seen(Some(key), ""), [name]);
         }
@@ -342,7 +403,7 @@ mod tests {
         }
         for b in v.bodies().iter().filter(|b| b.kind == Kind::Site) {
             let at = ship_at(b.id, DVec3::Y * 2.0);
-            let moon = v.name(moon_of(&v, b.id).unwrap()).unwrap().to_lowercase();
+            let moon = v.name(moon(&v, b.id).unwrap()).unwrap().to_lowercase();
             assert_eq!(where_is(&at, at.pose(EntityId(1)).unwrap()), (b.name.clone(), moon));
         }
     }
@@ -361,6 +422,39 @@ mod tests {
             let site = |m: &Value| w.bodies().iter().any(|b| b.kind == Kind::Site && m["name"] == b.name.as_str());
             assert!(all.iter().all(site), "{all:?}");
         }
+    }
+
+    /// From orbit to the pad, and from the far side of the moon, where the straight way is through the ground.
+    #[test]
+    fn a_town_is_marked_down_to_its_pad() {
+        let mut nav = Nav::default();
+        let seen = |nav: &Nav, v: &View| {
+            let mut out = shown(nav, v);
+            mark_the_way(v, EntityId(1), Some(body::VANTRY), None, &mut out);
+            let m = out["markers"][0].clone();
+            assert!(out["markers"].as_array().unwrap().iter().filter(|m| m["name"].as_str().unwrap().starts_with("Vantry")).count() <= 1);
+            let at = DVec3::from_array(serde_json::from_value(m["position"]["Vector3"].clone()).unwrap());
+            (m["name"].as_str().unwrap().to_owned(), m["distance"].as_f64().unwrap(), at)
+        };
+        let above = ship_at(body::VANTRY, DVec3::Y * 20_000.0);
+        let (name, away, at) = seen(&nav, &above);
+        assert_eq!((name.as_str(), away.round()), ("Vantry", 20_000.0));
+        assert!(at.normalize().dot(DVec3::NEG_Y) > 0.99, "straight down: {at}");
+
+        let far = above.seen_from(Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::ZERO, rot: DQuat::IDENTITY }, FrameId::Body(body::ORU)).unwrap().pos;
+        let side = far.normalize().any_orthonormal_vector();
+        let v = ship_at(body::ORU, (DQuat::from_axis_angle(side, 2.5) * far) * 1.1);
+        let (_, away, at) = seen(&nav, &v);
+        assert!((500_000.0..540_000.0).contains(&away), "round the moon: {away}");
+        let up = (v.pose(EntityId(1)).unwrap().pos).normalize();
+        assert!(at.normalize().dot(up).abs() < 0.01, "at the horizon, not underfoot");
+
+        nav.asked(body::VANTRY, Some(1));
+        nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Cleared { pad: 1 } });
+        let pad = pads(body::VANTRY)[1];
+        let v = ship_at(body::VANTRY, pad.pos + DVec3::Y * 200.0);
+        let (name, away, _) = seen(&nav, &v);
+        assert_eq!((name.as_str(), away.round()), ("Vantry, pad 2", 200.0));
     }
 
     #[test]

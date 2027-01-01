@@ -15,31 +15,64 @@ const PADS: Array[String] = ["pad_1", "pad_2", "pad_3"]
 const PAD := 21.0
 ## A crate that cannot be seen from this near is not there any more.
 const NOT_THERE := 3.0
+## This near the foot of a ramp, it can be let down or walked up.
+const FOOT := 2.0
 const CHEST := Vector3(0, 1.2, 0)
 
+## They have been to the foot of the ramp, so the way on is up it.
+static var _at_ramp := false
 
-## At most one marker of our own, `{"name", "position", "distance"}`, and then `leads`: the way to the
-## points of a job, which come with the state.
-static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, carrying: bool, leads := []) -> Array:
+
+## Something the next step is at, further off than this, is reached by ship.
+const FLY := 1500.0
+## This near the middle of the square for a job's crates, which is at chest height, one put down lands on the
+## square: it goes 0.9 m ahead, and the smallest square is 1.8 m across.
+const HERE := 2.0
+## This near the button that opens her, it says so.
+const NEAR := 7.0
+## Your own ship is marked from this far, metres.
+const LEFT := 8.0
+
+
+## What the HUD marks on foot: where the next step is, marked `goal`, then `leads`, the way to the points of a
+## job or story, which come with the state, then the ship you came in. `me` is `Game.local_state()`.
+static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, carrying: bool, leads := [], me := {}) -> Array:
 	if state.context != "foot":
 		return []
 	# Out in a suit, the way back comes first.
-	var to := _door(entities, feet) if state.person.get("stance", "") == "Float" else _next(state, entities, feet, ship, carrying)
-	if to.is_empty():
-		return leads
-	to["distance"] = feet.distance_to(to["position"])
-	return [to] + leads
+	var out := []
+	var to := _door(entities, feet, me) if state.person.get("stance", "") == "Float" else _next(state, entities, feet, ship, carrying, leads, me)
+	if ship < 0 and not to.is_empty() and state.person.get("stance", "") != "Float":
+		to = _let_in(entities, feet, to, carrying)
+	if not to.is_empty():
+		to["distance"] = feet.distance_to(to["position"])
+		to["goal"] = true
+		to.get_or_add("tone", "good")
+		out.append(to)
+	out.append_array(leads.filter(func(m: Dictionary) -> bool: return not m.get("landed", false)))
+	var mine: Dictionary = me.get("mine", {})
+	if not mine.is_empty() and mine["id"] != ship and mine["distance"] > LEFT and not to.get("mine", false):
+		out.append({"name": "Your ship", "position": mine["position"], "distance": mine["distance"], "tone": "quiet"})
+	return out
 
 
-static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carrying: bool) -> Dictionary:
+static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carrying: bool, leads: Array, me: Dictionary) -> Dictionary:
+	# The story you follow is the mission on the HUD, so its next step comes before a job's.
+	var story: Dictionary = me.get("errand", {})
+	if not story.is_empty():
+		return _aboard(entities, feet, ship, me) if story["aboard"] or _far(leads) else {}
 	if state.jobs.is_empty():
-		return _board(entities, feet) if state.offers.any(func(o: Dictionary) -> bool: return o.get("guide", false)) else {}
+		var board := _board(entities, feet) if leads.is_empty() else {}
+		return board if board.is_empty() else board.merged({"tone": "", "idle": true})
+	# Where a ship has to stand is no place to walk to.
+	if _far(leads) or leads.any(func(m: Dictionary) -> bool: return m.get("landed", false)) or not leads.is_empty() and me.get("marks", []).any(func(m: Dictionary) -> bool: return m.get("next", false) and (m["ship"] or m["hold"])):
+		return _aboard(entities, feet, ship, me)
 	var job: Dictionary = state.jobs[0]
 	# Tonnes are loaded and unloaded by the dock hands, who are asked at a job board.
 	var by_hand: bool = not str(job.get("good", "")).ends_with("_tonne")
 	# At the wrong port there is nothing to do but go back aboard.
-	if job.get("goal", "") == "Deliver" and _drop(entities, feet, job).is_empty():
-		return _door(entities, feet) if ship < 0 else _seat(entities, ship)
+	if me.get("job_far", false) or job.get("goal", "") == "Deliver" and _drop(entities, feet, job).is_empty():
+		return _aboard(entities, feet, ship, me)
 	match job.get("goal", ""):
 		"Shop":
 			return _goods(entities, feet, job, carrying)
@@ -48,12 +81,15 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 		"Seam":
 			return _seam(entities, feet)
 		"Load":
-			return _door(entities, feet) if carrying else _crate(entities, feet, job, false)
-		"Sit":
-			return _seat(entities, ship) if ship >= 0 else _door(entities, feet)
+			return _hold(entities, feet, ship, me) if carrying else _crate(entities, feet, job, false)
+		"Enter":
+			return _drop(entities, feet, {"to": job.get("site", "")})
+		"Sit", "Clearance", "Leave", "Burn", "Air", "Land":
+			return _aboard(entities, feet, ship, me)
 		"Deliver":
 			if carrying:
-				return _drop(entities, feet, job)
+				var to := _drop(entities, feet, job)
+				return to.merged({"note": "put the crate down here"}) if to["position"].distance_to(feet) < HERE else to
 			var crate := _crate(entities, feet, job, true)
 			return crate if not crate.is_empty() else _drop(entities, feet, job)
 	return {}
@@ -77,13 +113,90 @@ static func _crate(entities: Node, feet: Vector3, job: Dictionary, aboard: bool)
 	return best
 
 
-static func _door(entities: Node, feet: Vector3) -> Dictionary:
+static func _far(leads: Array) -> bool:
+	return not leads.is_empty() and float(leads[0].get("distance", 0.0)) > FLY
+
+
+## To the pilot's seat of your ship, or of the one you are in.
+static func _aboard(entities: Node, feet: Vector3, ship: int, me: Dictionary) -> Dictionary:
+	if ship >= 0:
+		return _seat(entities, ship)
+	var own := _seat(entities, int(me.get("mine", {}).get("id", -1)))
+	return own.merged({"name": "Your ship", "mine": true}, true) if not own.is_empty() else _door(entities, feet, me)
+
+
+## The way into the hold of your own ship, or of the nearest where that is not known.
+static func _door(entities: Node, feet: Vector3, me := {}) -> Dictionary:
+	var mine: Dictionary = me.get("mine", {})
 	var best := {}
-	for ship: ShipModel in entities.ships.values():
-		for d: Dictionary in ship.data.doors:
-			if d["name"] == "door_cargo":
-				best = _nearer(best, "Your ship", ship.global_transform * (d["pos"] + CHEST), feet)
-	return best
+	for id: int in entities.ships:
+		var ship: ShipModel = entities.ships[id]
+		if not mine.is_empty() and id != mine["id"]:
+			continue
+		var ways: Array = ship.data.doors.filter(func(d: Dictionary) -> bool: return d["name"] == "door_cargo")
+		if ways.is_empty(): # not every ship has a ramp
+			ways = ship.data.doors.filter(func(d: Dictionary) -> bool: return "outside" in d["joins"]).slice(0, 1)
+		for d: Dictionary in ways:
+			best = _nearer(best, "Your ship", ship.global_transform * (d["pos"] + CHEST), feet)
+	if best.is_empty() and not mine.is_empty(): # too far to be drawn
+		best = {"name": "Your ship", "position": mine["position"]}
+	return best.merged({"mine": true}) if not best.is_empty() else best
+
+
+## With a crate in hand: to the foot of the ramp, however near another door is, then up it to where crates stand.
+static func _hold(entities: Node, feet: Vector3, ship: int, me: Dictionary) -> Dictionary:
+	var id := ship if ship >= 0 else int(me.get("mine", {}).get("id", -1))
+	var model: ShipModel = entities.ships.get(id)
+	var door := _door(entities, feet, me)
+	var spots: Array = model.data.raw.get("crates", []) if model else []
+	if spots.is_empty():
+		return door
+	var to := {"name": "Your ship's hold", "position": model.global_transform * (spots[0]["pos"] + CHEST), "mine": true}
+	var ramp: Array = model.data.doors.filter(func(d: Dictionary) -> bool: return d["name"] == "door_cargo")
+	if ship >= 0 or ramp.is_empty():
+		return to
+	for e: Dictionary in model.data.raw.get("entries", []):
+		if e.get("group") == ramp[0]["group"]:
+			var off := model.global_transform.affine_inverse() * feet - (e["pos"] as Vector3)
+			var away := Vector2(off.x, off.z).length()
+			_at_ramp = away < (3.0 * FOOT if _at_ramp else FOOT)
+			if off.y < 0.5 and not _at_ramp:
+				to["position"] = model.global_transform * (e["pos"] + CHEST)
+				to["name"] = "Your ship's ramp"
+	return to
+
+
+## What is aboard a ship that is shut is no use to walk to: first the button that opens her, or the foot of her
+## steps where she has none. With a crate in hand that is the cargo ramp's.
+static func _let_in(entities: Node, feet: Vector3, to: Dictionary, carrying: bool) -> Dictionary:
+	for model: ShipModel in entities.ships.values():
+		var at: Vector3 = model.global_transform.affine_inverse() * to["position"]
+		var rooms: Array = model.data.raw.get("rooms", [])
+		if not rooms.any(func(r: Dictionary) -> bool: return AABB(r["min"], r["max"] - r["min"]).grow(0.3).has_point(at)) \
+				and not (to.get("mine", false) and model.data.box.grow(8.0).has_point(at)):
+			continue
+		var ways: Array = model.data.doors.filter(func(d: Dictionary) -> bool: return "outside" in d["joins"] and _foot(model, d) != null)
+		if ways.any(func(d: Dictionary) -> bool: return model.door_open(d["group"]) > 0.5 and (not carrying or d["name"] == "door_cargo" or ways.size() == 1)):
+			return to
+		if carrying and ways.any(func(d: Dictionary) -> bool: return d["name"] == "door_cargo"):
+			ways = ways.filter(func(d: Dictionary) -> bool: return d["name"] == "door_cargo")
+		var best := {}
+		for d: Dictionary in ways:
+			var buttons: Array = d.get("buttons", [])
+			best = _nearer(best, "Your ship", model.global_transform * (buttons[0] if not buttons.is_empty() else _foot(model, d) + CHEST), feet)
+		if best.is_empty():
+			return to
+		best["mine"] = true
+		return best if best["position"].distance_to(feet) > NEAR else best.merged({"note": "open the ramp here" if ways[0]["name"] == "door_cargo" and ways.size() == 1 else "open the door here"})
+	return to
+
+
+## Where people on the ground come to a door, or null for one that nobody can walk up to.
+static func _foot(model: ShipModel, door: Dictionary) -> Variant:
+	for e: Dictionary in model.data.raw.get("entries", []):
+		if e.get("group") == door["group"]:
+			return e["pos"]
+	return null
 
 
 static func _seat(entities: Node, ship: int) -> Dictionary:

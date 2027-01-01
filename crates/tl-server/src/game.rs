@@ -69,6 +69,8 @@ mod boarding;
 mod airlock;
 #[path = "rescue.rs"]
 mod rescue;
+#[path = "rides.rs"]
+mod rides;
 /// Animals among the people. The animals themselves are in `animals.rs`.
 #[path = "wild.rs"]
 mod wild;
@@ -163,6 +165,8 @@ pub struct Game<S> {
     /// One for each building in `scene()`, and its doors.
     buildings: Vec<EntityId>,
     doors: AllDoors,
+    /// Lifts to the arrivals hall that are on their way, by place in `tl_sim::ride::rides`.
+    rides: BTreeMap<usize, rides::Ride>,
     work: Work,
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
@@ -627,6 +631,7 @@ impl<S: Storage> Game<S> {
             ships: BTreeMap::new(),
             buildings: Vec::new(),
             doors: AllDoors::default(),
+            rides: BTreeMap::new(),
             work,
             fight: None,
             strapped: Vec::new(),
@@ -839,6 +844,10 @@ impl<S: Storage> Game<S> {
     /// One of the built places, by the name of its file.
     pub fn building_named(&self, name: &str) -> Option<EntityId> {
         scene().iter().zip(&self.buildings).find(|(b, _)| b.name == name).map(|(_, id)| *id)
+    }
+    /// One of the built places, by its place in `scene()`: Corrin has four hangars of one name.
+    pub fn building_at(&self, built: usize) -> Option<EntityId> {
+        self.buildings.get(built).copied()
     }
     pub fn mining(&mut self) -> Option<&mut Mining> {
         self.mining.as_mut()
@@ -1699,6 +1708,28 @@ impl<S: Storage> Game<S> {
         self.ships.iter().filter(move |(_, s)| s.owner == who && !s.lent).map(|(id, _)| *id)
     }
 
+    /// Tells those on foot where they left their ship.
+    fn tell_own_ships(&mut self) {
+        let place = |p: &Pose| match p.frame {
+            FrameId::Interior(ship) | FrameId::Beside(ship) => self.ships.get(&ship).map(|s| p.out_of(&s.state.pose)),
+            _ => Some(*p),
+        };
+        let still = Velocity::default();
+        let mut news = Vec::new();
+        for (who, _) in self.people.iter().filter(|(_, p)| p.gone.is_none() && p.seat.is_none()) {
+            let Some(me) = place(&self.people[who].foot.pose()) else { continue };
+            let far = |id: &EntityId| Some(self.world.change_frame(&self.ships[id].state.pose, &still, me.frame, self.tick)?.0.pos.distance(me.pos));
+            let nearest = self.own_ships(*who).filter_map(|id| Some((id, far(&id)?))).min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((ship, _)) = nearest {
+                let s = &self.ships[&ship];
+                news.push((*who, GameEvent::OwnShip { ship, model: s.model.clone(), pose: s.state.pose }));
+            }
+        }
+        for (who, event) in news {
+            self.send(who, ToClient::Event(event));
+        }
+    }
+
     /// The port nearest to a ship, and how far.
     fn nearest_port(&self, pose: &Pose) -> Option<(usize, f64)> {
         let far = self.stations.iter().enumerate().filter_map(|(i, s)| Some((i, s.nearest(&self.world, pose, self.tick)?.1)));
@@ -2064,6 +2095,12 @@ impl<S: Storage> Game<S> {
         if self.making.as_ref().and_then(|m| m.homes()).is_some_and(|h| h.keeps_out(target, who, here, &built.place)) {
             return Err(Refusal::NotAllowed);
         }
+        let pose = me.pose();
+        if let Some((ride, end)) = self.ride_at(i, name) {
+            if self.use_ride(ride, end, name, &pose)? {
+                return Ok(());
+            }
+        }
         let told = self.doors.get_mut(i).map_or(vec![], |(built, doors)| doors.use_point(&built.place, name));
         self.tell_points(target, told);
         Ok(())
@@ -2386,6 +2423,7 @@ impl<S: Storage> Game<S> {
             self.wick_news(id, event);
         }
         self.move_doors();
+        self.step_rides();
         self.leave_behind();
         self.let_home();
         self.move_ship_doors();
@@ -2416,6 +2454,9 @@ impl<S: Storage> Game<S> {
         self.let_out();
         if tick.0.is_multiple_of(5) {
             self.clear_landings();
+        }
+        if tick.0.is_multiple_of(SECOND * 2) {
+            self.tell_own_ships();
         }
         if tick.0.is_multiple_of(SECOND) {
             self.step_hired();
@@ -3131,7 +3172,10 @@ impl<S: Storage> Game<S> {
     pub fn own_view(&self, who: AccountId) -> Option<(Snapshot, Option<Own>)> {
         let me = self.people.get(&who)?;
         let aboard = me.seat.as_ref().and_then(|s| self.ships.get(&s.ship));
-        let own_ship = aboard.map(|s| s.state.own(&self.specs[&s.model]));
+        let own_ship = me.seat.as_ref().zip(aboard).map(|(seat, s)| {
+            let heat = self.combat.as_ref().and_then(|c| c.systems(seat.ship)).map_or(0.0, |(s, _)| tl_systems::heat_share(s));
+            tl_core::ship::ShipOwn { heat: heat as f32, ..s.state.own(&self.specs[&s.model]) }
+        });
         let own = match self.flying(who) {
             Some(id) => {
                 let wick = self.wicks.as_ref().and_then(|w| w.get(id)).map(|f| Box::new(*f));

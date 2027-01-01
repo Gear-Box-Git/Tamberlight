@@ -529,6 +529,10 @@ func _shop(here: Callable) -> void:
 		_click("go:trade")
 		await _wait(0.5)
 		return
+	if name not in ["trade", "works"]: # somebody walked past as the key went down, and talks now
+		boot.ui.close_all()
+		await _wait(0.3)
+		return
 	var s: UiScreen = boot.ui.screen
 	if s.waiting:
 		await _wait(0.1)
@@ -564,6 +568,9 @@ func _shop(here: Callable) -> void:
 		s.refresh()
 		if s.chosen != wants[1] and await _until(func() -> bool: return _job().get("now", "") != now, 3.0):
 			return # sold, and the news of the job came after
+		# The row that had the keyboard keeps it, and is chosen again with it. So press the other one.
+		if s.chosen != wants[1] and s.listed(s.group).any(func(r: Array) -> bool: return r[0] == wants[1]):
+			_click(wants[1])
 		if s.chosen != wants[1]:
 			print("        wanted %s of %s" % [wants, _job()])
 			fault = "%s is not among %s" % [wants[1], s.listed(s.group).map(func(r: Array) -> String: return r[0])]
