@@ -374,8 +374,8 @@ impl Fight {
         (std::mem::take(&mut self.say), std::mem::take(&mut self.moves))
     }
 
-    /// A player is here, or back. `home` says which of the hangars has their flat.
-    pub fn join(&mut self, h: &mut Here, who: AccountId, id: EntityId, name: &str, foot: &FootState, home: usize) -> Result<(), String> {
+    /// A player is here, or back.
+    pub fn join(&mut self, h: &mut Here, who: AccountId, id: EntityId, name: &str, foot: &FootState) -> Result<(), String> {
         if !self.fighters.contains_key(&who) {
             let rows = h.books.rows(KIND_FIGHTER).map_err(|e| e.to_string())?;
             let saved = match rows.into_iter().find(|(k, _)| *k == key(who)) {
@@ -392,7 +392,7 @@ impl Fight {
             self.give_back(h, who);
         }
         let f = self.fighters.get_mut(&who).expect("just added");
-        (f.online, f.name, f.home, f.untold, f.told) = (true, name.into(), home, true, Default::default());
+        (f.online, f.name, f.untold, f.told) = (true, name.into(), true, Default::default());
         Ok(())
     }
 

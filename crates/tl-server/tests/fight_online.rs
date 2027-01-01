@@ -55,6 +55,10 @@ impl Drop for Program {
     }
 }
 
+/// The lodgings over the hall at Corrin, with the gun wall, the wardrobe and the bunks.
+fn lodge() -> &'static tl_sim::Built {
+    scene().iter().find(|b| b.name == "corrin_hall").unwrap()
+}
 fn open(folder: &Path) -> Game<tl_store::SqliteStore> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     std::fs::create_dir_all(folder).unwrap();
@@ -86,13 +90,13 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
     let ids: Vec<_> = (0..PLAYERS).map(|_| Identity::generate().unwrap()).collect();
     let accounts: Vec<_> = ids.iter().map(|i| i.account()).collect();
     let mut game = open(&folder.0);
-    // Close together round the gun locker of one hangar, so that they can buy between shots.
-    let locker = scene()[0].place.point("term_guns").unwrap();
+    // Close together round the gun wall over the hall, so that they can buy between shots.
+    let locker = lodge().place.point("term_guns").unwrap();
     for (i, who) in accounts.iter().enumerate() {
         game.join(*who, "Someone").unwrap();
         let turn = i as f64 * std::f64::consts::TAU / PLAYERS as f64;
         let at = locker.at + DVec3::new(turn.cos(), 0.0, turn.sin()) * locker.radius * 0.8;
-        game.move_person(*who, scene()[0].out(at, DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2 - turn)));
+        game.move_person(*who, lodge().out(at, DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2 - turn)));
         game.give(TxId(rand::random()), &Entry::credits(Holder::wallet(MINT), Holder::wallet(*who), MONEY));
     }
     let credits = |g: &Game<tl_store::SqliteStore>| accounts.iter().map(|w| g.jobs().ledger().credits(*w)).sum::<i64>();
@@ -134,7 +138,7 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
                             c.feedback(snap.tick, margin);
                         }
                     }
-                    ClientEvent::Message(ToClient::Spawn { id, kind: EntityKind::Place { name }, .. }) if name == "corrin_hangar" => {
+                    ClientEvent::Message(ToClient::Spawn { id, kind: EntityKind::Place { name }, .. }) if name == "corrin_hall" => {
                         // The first of them is the one they stand in.
                         p.hangar = Some(p.hangar.filter(|h| h.0 < id.0).unwrap_or(id));
                     }

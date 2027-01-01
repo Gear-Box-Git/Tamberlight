@@ -1323,8 +1323,7 @@ impl<S: Storage> Game<S> {
             }
         }
         let (you, foot) = (self.people[&who].id, self.people[&who].foot);
-        let home = self.ship(first).and_then(|(_, s)| self.stations[0].pad_under(&self.world, &s.pose, self.tick)).unwrap_or(0);
-        if let Some(Err(e)) = self.fight(|f, h| f.join(h, who, you, name, &foot, home.into())) {
+        if let Some(Err(e)) = self.fight(|f, h| f.join(h, who, you, name, &foot)) {
             log("joining a fight", e);
             self.people.remove(&who);
             return Err(Refusal::Busy);
