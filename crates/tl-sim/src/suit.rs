@@ -1,7 +1,6 @@
 //! A person's suit: its helmet, its air, and what happens without either.
 
-use crate::{person::Around, place::Volume, scene::nearby};
-use glam::DVec3;
+use crate::{person::Around, scene::nearby};
 use serde::{Deserialize, Serialize};
 use tl_core::{
     msg::SuitNews,
@@ -135,19 +134,11 @@ pub fn pressure_at(around: &Around, s: &FootState) -> f64 {
         let Some((here, _)) = around.world.change_frame(&head, &Velocity::default(), b.pose.frame, around.tick) else { return false };
         let at = b.pose.rot.inverse() * (here.pos - b.pose.pos);
         // Towns on the ground keep their own air. Stations have it only in their rooms.
-        env.gravity.length() > 0.35 && at.length() < b.reach + 5.0 || rooms(&b.place).any(|v| holds(v, at))
+        env.gravity.length() > 0.35 && at.length() < b.reach + 5.0 || b.place.keeps_air(at)
     };
     let towns = nearby(around.world, pose, 3_000.0, around.tick).map(|(_, b)| b);
     let built = around.doors.1.iter().map(|b| &*b.built);
     if towns.chain(built).any(sheltered) { ROOM } else { env.pressure }
-}
-
-fn rooms(place: &crate::place::Place) -> impl Iterator<Item = &Volume> + '_ {
-    place.volumes("gravity").chain(place.volumes("interior"))
-}
-
-fn holds(v: &Volume, at: DVec3) -> bool {
-    (at - v.at).abs().cmple(v.half).all()
 }
 
 #[cfg(test)]

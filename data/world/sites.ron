@@ -159,5 +159,10 @@
             place: Near(body: 1, pos: (2308900.0, 871800.0, -32907600.0))),
         (id: 63, name: "The Hollow", scene: "burrow_hollow", kind: Station, radius: 90.0,
             place: Near(body: 1, pos: (-4526500.0, 1412200.0, 280200.0))),
+        (id: 64, name: "First Landing", scene: "first_landing", kind: Site, radius: 78.0, under: 0.03,
+            place: Ground(body: 2, lat: 17.69, lon: -3.43, heading: 180.0),
+            level: [(x: (-46.0, 46.0), z: (-42.0, 72.0))]),
+        (id: 65, name: "Wreck of the Patience", scene: "the_patience", kind: Station, radius: 175.0,
+            place: Near(body: 1, pos: (22001200.0, -999900.0, -16001100.0))),
     ],
 )

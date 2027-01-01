@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_ring()
 	_hall()
 	_hills()
+	await _wreck()
 	await _left_half_built()
 	_numbers()
 	_shades()
@@ -211,6 +212,22 @@ func _shades() -> void:
 		for file in _files("res://assets/%s/" % dir):
 			if file.ends_with(".glb.import"):
 				check(FileAccess.get_file_as_string(file).contains('import_script/path="res://places/shade_import.gd"'), "%s: set import_script/path as the others have it" % file)
+
+
+## The wreck of the Patience is drawn by a ship's model, and its doors stayed shut on screen when they were open.
+func _wreck() -> void:
+	var p := Place.new()
+	p.place = "the_patience"
+	root.add_child(p)
+	if not p.is_built:
+		await p.finished
+	for door: String in ["door_hangar_stair", "door_fuel_stair", "door_magazine_stair", "door_engine_deck"]:
+		var shut := p.hull.find_child(door, true, false)
+		check(shut != null, "the wreck draws %s" % door)
+		var was: Transform3D = shut.transform
+		p.set_point(door, 1.0, 0.0)
+		check(p.point_open(door) == 1.0 and shut.transform != was, "%s is drawn open when it is" % door)
+	p.free()
 
 
 ## A hill has no uv of its own: laid on flat, its texture would be one smear, or torn where the side changes.
