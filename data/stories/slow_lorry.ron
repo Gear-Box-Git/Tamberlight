@@ -77,7 +77,7 @@
             place: "slow_lorry/spine",
             minutes: 12,
             goal: (Fix, "cooler", 2),
-            objective: "Ride along, and mend two tired coolers during the burn",
+            objective: "Mend two tired coolers aboard the Slow Lorry",
             say: [
                 (lines: [
                     (id: "sl_burn_01", who: "abel", text: "Coolers four and seven are sulking. They've sulked since before you were born. Take a big spanner and a kind word."),
@@ -106,10 +106,10 @@
             ],
             done: [
                 (lines: [
-                    (id: "sl_refinery_03", who: "abel", text: "Six on, sealed and signed. Now, before we go on, there's something back there I'd best show you. Bring the lamp."),
+                    (id: "sl_refinery_03", who: "abel", text: "Six on, sealed and signed. Now, before we go on, there's something back there I'd best show you. Meet me by the back hatch."),
                 ]),
             ],
-            retry: "The bell has gone and Harrow has docked the pay. The pier will still load you.",
+            retry: "The bell has gone and Gunnar is shouting about money. The pier will still load you, so try again.",
             next: To("nine"),
         ),
         (
@@ -154,7 +154,7 @@
                     (id: "sl_net_03", who: "abel", text: "Would you look at that. One dent. She's had worse from a car park."),
                 ]),
             ],
-            retry: "The Lorry has lost an engine and drifted out of the net. Patch it and bring her on. Your cargo is still aboard.",
+            retry: "The net has closed round her again. Your cargo is still aboard, so have another go.",
             next: To("storm"),
         ),
         (
@@ -234,7 +234,7 @@
             place: "corrin_yards/slow_lorry",
             minutes: 12,
             goal: (Reach, "corrin_yards", 1),
-            objective: "Fly the Slow Lorry home to Hale",
+            objective: "Bring the Slow Lorry home to Hale",
             say: [
                 (lines: [
                     (id: "sl_home_01", who: "abel", text: "You take her in. I'll sit here. I've never seen it from this seat with my hands empty. It's a nice view."),
@@ -266,7 +266,7 @@
             ],
             next: Choice("What becomes of the Slow Lorry?", [
                 (id: "break", text: "Let the yard take her apart, properly, with Abel there.", to: End("broken"), facts: ["lorry_broken"], regard: []),
-                (id: "home", text: "Philippa Burrow needs more rooms. A hull is a lot of rooms.", to: End("rooms"), facts: ["lorry_rooms"], regard: []),
+                (id: "home", text: "Give her to Philippa at Burrow. A hull is a lot of rooms.", to: End("rooms"), facts: ["lorry_rooms"], regard: []),
                 (id: "union", text: "The Patchwork Union could keep her hauling.", to: End("hauling"), facts: ["lorry_hauling"], regard: []),
             ]),
         ),

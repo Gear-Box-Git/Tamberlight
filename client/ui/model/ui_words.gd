@@ -17,6 +17,12 @@ const OUTSIDE := {
 	"none": ["No air outside", "attention"], "bad": ["Outside air is poisonous", "danger"],
 }
 ## Why the Wick drive will not light. See UiState.wick.
+## Why a job ended without being done, as tl_core::msg::JobLoss.
+const JOB_LOST := {
+	"TimeUp": "The time ran out",
+	"Failed": "What it was for is lost",
+	"CargoLost": "Its cargo is lost",
+}
 const WICK := {
 	"fight": "You were in a fight less than 90 seconds ago",
 	"net": "A net is holding the ship",

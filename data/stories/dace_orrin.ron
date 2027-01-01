@@ -100,8 +100,8 @@
             objective: "Search Dace's cabin",
             say: [
                 (lines: [
-                    (id: "do_cabin_01", who: "dace", text: "You touched the blue reel. Everyone would. It's half of something. Press the green key."),
-                    (id: "do_cabin_02", who: "dace", text: "That's me, nine years younger. 'Corrin, this is Patience, where is our fuel?' Eleven times. I counted them for the inquiry. Then nobody asked."),
+                    (id: "do_cabin_01", who: "dace", text: "You're going to touch the blue reel. Everyone would. It's half of something. The green key plays it."),
+                    (id: "do_cabin_02", who: "dace", text: "That's me on there, nine years younger. 'Corrin, this is Patience, where is our fuel?' Eleven times. I counted them for the inquiry. Then nobody asked."),
                 ]),
             ],
             done: [
@@ -138,7 +138,7 @@
             place: "sill/upper_air",
             minutes: 14,
             goal: (Disable, "orrin_ship", 1),
-            objective: "Stop Dace's ship without killing him",
+            objective: "Stay with Dace until his ship gives out",
             say: [
                 (only_if: "will_listen", lines: [
                     (id: "do_chase_01", who: "dace", text: "I believe you. I'm still going to run. It's been nine years, my hands just do it."),
@@ -152,7 +152,7 @@
             ],
             done: [
                 (lines: [
-                    (id: "do_chase_04", who: "dace", text: "That's my engine. That was a very neat shot. All right. All right. I'm tired. Come aboard. The lock's good on this one, I check it every day."),
+                    (id: "do_chase_04", who: "dace", text: "That's my engine. That was very patient flying. All right. All right. I'm tired. Come and get me. The lock's good on this one, I check it every day."),
                 ]),
             ],
             retry: "He has slipped you in the cloud. His plume is easy to find, and he is low on fuel.",
@@ -172,7 +172,7 @@
             ],
             done: [
                 (lines: [
-                    (id: "do_board_02", who: "dace", text: "Nobody's been in the same room as me since spring. You're very loud. No, don't stop."),
+                    (id: "do_board_02", who: "dace", text: "Nobody's stood this close to me since spring. You're very loud. No, don't stop."),
                 ]),
             ],
             next: To("cell"),
@@ -183,7 +183,7 @@
             place: "player_ship/cell",
             minutes: 7,
             goal: (Talk, "dace", 1),
-            objective: "Talk to your prisoner on the flight back",
+            objective: "Talk to your prisoner before you fly back",
             say: [
                 (lines: [
                     (id: "do_cell_01", who: "dace", text: "She sang, you know. The Patience. When the coolers ran down, the whole hull hummed one note. I still can't sleep without a fan on."),
@@ -229,13 +229,13 @@
             say: [
                 (lines: [
                     (id: "do_playback_01", who: "ilse", text: "Sit down, Mr Orrin. No, the good chair. Let's hear it."),
-                    (id: "do_playback_02", who: "ilse", text: "That warrant was stamped at 06:00. We found Tobiah at 09:20. I've been looking at those two numbers for nine years. I never said them aloud."),
-                    (id: "do_playback_03", who: "perpetua", text: "You needn't send for me. I was told. That's my voice. I fed eleven thousand people that winter, and I killed thirty-five. I've never got it to come out even."),
-                    (id: "do_playback_05", who: "perpetua", text: "I left them the glass to come home. One crossing. I was so sure he'd use it. I had never met a man who wouldn't."),
                 ]),
             ],
             done: [
                 (lines: [
+                    (id: "do_playback_02", who: "ilse", text: "That warrant was stamped at 06:00. We found Tobiah at 09:20. I've been looking at those two numbers for nine years. I never said them aloud."),
+                    (id: "do_playback_03", who: "perpetua", text: "You needn't send for me. I was told. That's my voice. I fed eleven thousand people that winter, and I killed thirty-five. I've never got it to come out even."),
+                    (id: "do_playback_05", who: "perpetua", text: "I left them the glass to come home. One crossing. I was so sure he'd use it. I had never met a man who wouldn't."),
                     (id: "do_playback_04", who: "dace", text: "Thank you. That's all. I thought I'd have more to say."),
                 ]),
             ],
@@ -290,13 +290,13 @@
             objective: "Tell the hearing what should happen now",
             say: [
                 (lines: [
-                    (id: "do_verdict_01", who: "ilse", text: "He ran from a warrant that should never have been typed. She moved the money that emptied a warship and fed a system. I've got two chairs and one law."),
+                    (id: "do_verdict_01", who: "ilse", text: "He ran from a warrant that should never have been typed. Perpetua Lisle of the Harbour Board moved the money that emptied a warship and fed a system. I've got two chairs and one law."),
                 ]),
                 (only_if: "got_proof", lines: [
                     (id: "do_verdict_02", who: "ilse", text: "And I've got both halves of a recording, because you went and fetched it."),
                 ]),
                 (only_if: "straight_in", lines: [
-                    (id: "do_verdict_03", who: "ilse", text: "And I've got half a recording and an airlock log. It'll do. It would've been easier with the rest."),
+                    (id: "do_verdict_03", who: "ilse", text: "And I've got half a recording and an airlock log. She heard about it and walked in on her own. I'd still have liked the rest."),
                 ]),
                 (only_if: "let_go", lines: [
                     (id: "do_verdict_04", who: "ilse", text: "And I've got you, who owes me a prisoner. We'll come to that."),

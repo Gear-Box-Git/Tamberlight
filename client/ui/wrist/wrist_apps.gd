@@ -365,7 +365,7 @@ func _job(j: Dictionary) -> Control:
 	v.add_child(h)
 	v.add_child(UiKit.wrapped(str(j.get("line", ""))))
 	if str(j.get("stage", "")) != "":
-		v.add_child(UiKit.wrapped("Next: %s" % j["stage"], "Strong"))
+		v.add_child(UiKit.wrapped("Next: %s" % j.get("now", j["stage"]), "Strong"))
 	if str(j.get("hint", "")) != "":
 		v.add_child(UiKit.wrapped(str(j["hint"]), "Quiet"))
 	# What you have found out so far, in an investigation.
@@ -380,7 +380,7 @@ func _job(j: Dictionary) -> Control:
 	var row := _flow()
 	v.add_child(row)
 	if asking != null and asking == id:
-		row.add_child(UiKit.wrapped("Drop this job? You will not be paid."))
+		row.add_child(UiKit.wrapped("Drop this job? You will not be paid." + (" You also lose the %s credits held for it." % UiWords.number(float(j["deposit"])) if int(j.get("deposit", 0)) > 0 else "")))
 		row.add_child(_small("Keep it", func() -> void:
 			asking = null
 			_build(), "keep"))
