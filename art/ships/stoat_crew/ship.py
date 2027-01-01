@@ -88,7 +88,7 @@ def build():
     O.fire_bottle(ship, .88, .035, FLOOR+.55)
     O.feed_lines(ship, .19, .42, -6.38, -9.34, .55, CEIL, .035)
 
-    A.cockpit(ship, HULL, o+5.9, o+9.0, FLOOR, TUB, 1.62, 6.95, 7.55, 8.2, steps=2)
+    A.cockpit(ship, HULL, o+5.9, o+9.0, FLOOR, TUB, 1.62, 6.72, 7.55, 8.2, steps=2)
     O.bay(ship, "scanner", 0, 9.45, -.62, (.6, .6, .55), 0, solid=False, reach=2.6)
     O.side_ramp(ship, HULL, DOOR, FLOOR, "crew_room", paint.reg.uv, .95)
     return ship

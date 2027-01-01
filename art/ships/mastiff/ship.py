@@ -23,9 +23,9 @@ ROWS = [(-17, 3.75, -1.9, 1.95, 0, .50), (-14, 4.0, -2.8, 2.75, 0, .46), (-4, 4.
 HULL = O.Facet([(y+ORIGIN, O.section(w, b, t, c, roof=r)) for y, w, b, t, c, r in ROWS], ORIGIN, 3)
 S = lambda y: y+ORIGIN
 
-RAMP = (5.5, 9.9)                                             # belly opening, y
+RAMP = (5.5, 10.2)                                            # belly opening, y
 STAIR = (1.8, 4.6, .92, 1.88)                                 # hole in the ready room floor: y0, y1, x0, x1
-_q = HULL.cq(1)*.8/abs(HULL.point(S(9.9), HULL.cq(1))[0])
+_q = HULL.cq(1)*.8/abs(HULL.point(S(RAMP[1]), HULL.cq(1))[0])
 BELLY = [(S(RAMP[0]), S(RAMP[1]), 0, _q), (S(RAMP[0]), S(RAMP[1]), 1-_q, 1)]
 GLASS = (S(10.8), S(14.7), HULL.cq(4), HULL.cq(4, True))
 CANOPY = [(10.8, 11.15, .80), (12.5, 12.6, .78), (14.7, 13.35, .60)]
@@ -587,10 +587,12 @@ def inside(ship):
     O.bulkhead(ship, h, S(10.4), LOW, LOWC, plain=(-1, 1))
     stair(ship, sx, 4.5, STAIR[0], LOW, UP, .84)
     belly_ramp(ship)
+    room = next(r for r in ship.data["rooms"] if r["name"] == "missile_room")
+    room["min"][1] = round(LOW-.15, 4)                           # the top of the ramp is aboard too
     torpedo_tube(ship)
     loading_rails(ship)
     torpedo_rack(ship)
-    guard(ship, [(-.86, 5.7), (-.86, 10.06), (.86, 10.06), (.86, 5.7)], LOW)
+    guard(ship, [(-.86, 5.7), (-.86, RAMP[1]+.16), (.86, RAMP[1]+.16), (.86, 5.7)], LOW)
     O.put(ship, O.lockers(1.6, 1.5, .4, 3, 3), -1.98, 2.6, LOW, (1.6, .4, 1.5), 90)
     O.put(ship, O.lockers(.9, .8, .4, 2, 1), 1.9, 5.35, LOW, (.4, .4, .8), -90)
     O.fire_bottle(ship, 1.15, 1.066, LOW+.55, 180)

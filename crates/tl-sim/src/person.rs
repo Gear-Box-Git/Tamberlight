@@ -155,7 +155,8 @@ pub fn leave_seat(s: &mut FootState, around: &Around, back: Option<DVec3>) -> bo
         for way in ways {
             // Over the arms of the seat, then down to the floor, which may be higher or lower here.
             // From in front of the seat too: its back may be let into a slanting wall.
-            for (high, ahead) in [(1.2, 0.0), (1.6, 0.0), (1.2, 0.3)] {
+            // Under a low canopy, between the headrest and the roof.
+            for (high, ahead) in [(1.2, 0.0), (1.6, 0.0), (1.2, 0.3), (1.5, 0.0)] {
                 let chest = s.pos + up * high + s.basis * DVec3::NEG_Z * ahead;
                 if space.ray(chest, way * far).is_some() {
                     continue;
