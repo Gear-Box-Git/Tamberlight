@@ -183,7 +183,7 @@ impl ShipState {
             fuel: self.fuel as f32,
             fuel_max: spec.fuel_capacity as f32,
             reserve: (self.reserve * reserve_rate) as f32,
-            heat: 0.0, // Filled by the ship systems.
+            heat: 0.0, // The server fills it from the ship systems.
             stalling: self.telemetry.warnings.stall,
         }
     }

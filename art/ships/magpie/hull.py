@@ -40,51 +40,32 @@ WING_L = [(2.0, 23.2, 3.2, .6), (3.1, 21.6, 3.25, .58), (4.5, 18.6, 3.35, .55), 
 WZ = -1.95
 
 
+def top(s, x):
+    """Height of the hull's back at x."""
+    q = np.linspace(.5, .26, 121)
+    p = np.array([HULL.point(s, float(t)) for t in q])
+    return float(np.interp(abs(x), p[:, 0], p[:, 2]))
+
+
 @functools.cache
 def paint():
-    at = Atlas(4096, 4096, W.CREAM, seed=35)
-    rng = np.random.default_rng(35)
-    k = 98
-    hull = at.region(int(32.8*k), int(17*k), (2.2, 35), (0, 1))
-    at.px_per_m = k
-    donors = ((2.2, 4.4, "mixed"), (4.4, 9.2, "orange"), (9.2, 17.2, "grey"), (17.2, 21.0, "mixed"), (21.0, 24.6, "cream"),
-              (24.6, 29.4, "mixed"), (29.4, 32.3, "cream"), (32.3, 35, "slate"))
-    for a, b, d in donors:
-        W.mosaic(hull, a, 0, b, 1, 1.15, .058, d, rng, patches=.17)
-    for a, _, _ in donors[1:]:
-        hull.line([(a, 0), (a, 1)], 8, "#77736B", metal=.8, rough=.4, height=6)
-    # red and cream chequer where the workshop came off something else
-    for i in range(4):
-        for j, (q0, q1) in enumerate(((.2, .262), (.262, .325), (.675, .738), (.738, .8))):
-            if (i+j) % 2:
-                hull.rect(17.4+i*.9, q0, 18.3+i*.9, q1, "#A8482F", rough=.55, alpha=.9)
-    hull.tiles(2.2, 0, 35, .125, 20)
-    hull.tiles(2.2, .875, 35, 1, 20)
+    at = Atlas(2048, 2048, W.CREAM, seed=35)
+    hull = at.region(1640, 860, (2.2, 35), (0, 1))
+    W.grime(hull, 260, 420, "a")
+    sh = W.Sheets(at, 110, np.random.default_rng(35))
+    for n, c in (("mixed", (.9, .7)), ("green", (1.3, .8)), ("orange", (1, .8)), ("cream", (1.2, .8)), ("blue", (.9, .7)), ("yellow", (1, .7)), ("slate", (1, .8))):
+        sh.add(n, cell=c)
+    sh.sign("mess", "WASH YOUR OWN", 1.7, .28, W.CREAM, W.RUST)
+    sh.sign("hold", "MIND THE HOOK", 1.9, .30, W.OCHRE, "#26231F")
+    # red and cream chequer where the workshop came off something else, and a teal line below the mess
+    own = []
     for port in (False, True):
-        q0, q1 = sorted((Q(28, .55, port), Q(28, 1.5, port)))
-        hull.rect(26.45, q0, 32.05, q1, W.CREAM, rough=.5)
-        W.brush(hull, "SECOND HELPING", 29.25, (q0+q1)/2, .034, "#9A3322", .31, 5+port, turn=port, weight=.11)
-        hull.rect(18.5, *sorted((Q(18, -.75, port), Q(18, -.3, port)))[:1], 24.3, sorted((Q(18, -.75, port), Q(18, -.3, port)))[1], W.TEAL, alpha=.8)
-    W.brush(hull, "31", 6.7, Q(6.7, .4), .05, W.CREAM, .5, 8)
-    hull.streaks(3, .14, 34, .86, 240, 1.4, alpha=.2)
-    hull.streaks(2.3, .13, 7, .87, 90, 2.2, "#26211C", alpha=.25)
-    hull.chips(2.4, .13, 34.5, .87, 420)
-    sh = W.Sheets(at, 72, rng)
-    wr, wl, belly = (at.region(int(21*46), int(10.5*46), (3.2, 24.2), (2, 12.5)) for _ in range(3))
-    W.mosaic(wr, 3.2, 2, 24.2, 12.5, 1.7, 1.2, "cream", rng, patches=.25)
-    wr.poly([(24.2, 2), (20.4, 3.1), (16.9, 4.5), (13.2, 7.5), (6.9, 12.5), (6, 12.5), (12, 7.4), (15.6, 4.2), (20, 2)], W.ORANGE, rough=.6)
-    W.brush(wr, "WALK HERE", 9.5, 4.3, .8, W.RUST, .5, 3, mirror=True)
-    W.mosaic(wl, 3.2, 2, 24.2, 12.5, 2.1, 1.5, "slate", rng, patches=.2)
-    wl.line([(4.9, 5), (11.5, 5), (11.5, 7.5), (4.9, 7.5), (4.9, 5)], 3, W.CREAM, alpha=.7)
-    W.brush(wl, "NOT THIS", 8.2, 6.2, .8, W.CREAM, .55, 4)
-    belly.tiles(3.2, 2, 24.2, 12.5, 14)
-    for n, w, h, c, d in (("mixed", 9, 4, (.9, .7), "mixed"), ("green", 7, 4.4, (1.3, .8), "green"), ("orange", 7, 3, (1, .8), "orange"),
-                          ("cream", 7, 3, (1.2, .8), "cream"), ("blue", 5, 3, (.9, .7), "blue"), ("yellow", 7, 2.4, (1, .7), "yellow"), ("slate", 7, 2.4, (1, .8), "slate")):
-        sh.add(n, w, h, c, d)
-    sh.add("green_left", 7, 4.4, (1.3, .8), "green")
-    for g, m in (("green", False), ("green_left", True)):
-        sh.reg[g].rect(2.5, 2.2, 4.3, 3.2, W.CREAM)
-        W.brush(sh.reg[g], "31", 3.4, 2.7, .75, "#4E5A3E", .5, 2, mirror=m, weight=.12)
-    sh.sign("mess", "WASH YOUR OWN", 2.2, .34, W.CREAM, W.RUST, 130)
-    sh.sign("hold", "MIND THE HOOK", 2.2, .34, W.OCHRE, "#26231F", 130)
-    return at, {"hull": hull, "wr": wr, "wl": wl, "belly": belly}, sh
+        for i in range(4):
+            for j in range(2):
+                q = sorted((Q(18, (-1.05, -.45)[j], port), Q(18, (-.45, .02)[j], port)))
+                own.append((17.4+i*.9, 18.3+i*.9, *q, "#A8482F" if (i+j) % 2 else W.CREAM))
+        q = sorted((Q(22, -.75, port), Q(22, -.30, port)))
+        own += [(21.12+i*1.08, 22.2+i*1.08, *q, W.TEAL) for i in range(3)]
+    donors = ((2.2, 4.4, "mixed"), (4.4, 9.2, "orange"), (9.2, 17.2, "grey"), (17.2, 21.0, "mixed"), (21.0, 24.6, "cream"), (24.6, 29.4, "mixed"), (29.4, 32.3, "cream"), (32.3, 35, "slate"))
+    skin = W.Plating(HULL, donors, (1.2, .062), .125, hull, 35, HOLES, 9, own)
+    return at, hull, sh, skin

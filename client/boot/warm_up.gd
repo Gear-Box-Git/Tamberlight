@@ -135,7 +135,9 @@ static func kin_of(m: Material, has: Dictionary) -> Array[Material]:
 	lit.emission_enabled = true
 	lit.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	lit.emission_texture = lit.albedo_texture
-	for other: BaseMaterial3D in [plain, lit] if plain.normal_enabled and plain.cull_mode == BaseMaterial3D.CULL_DISABLED else [plain]:
+	var tinted := lit.duplicate() as BaseMaterial3D  # lights painted on, and other paint cut into the same skin
+	tinted.vertex_color_use_as_albedo = true
+	for other: BaseMaterial3D in [plain, lit, tinted] if plain.normal_enabled and plain.cull_mode == BaseMaterial3D.CULL_DISABLED else [plain]:
 		var kind := kind_of(other)
 		if not has.has(kind):
 			has[kind] = true

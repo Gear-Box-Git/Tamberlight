@@ -28,6 +28,7 @@ Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing t
 | **R. Foot combat and law** | `crates/tl-body`, `crates/tl-server/src/fight`, `crates/tl-sim/src/shot.rs`, `crates/tl-core/src/fight.rs`, `client/fight`, `data/body`, `data/fight` |
 | **Q. Look** | `client/look`, `tools/look` |
 | **R. Bases and crafting** | `crates/tl-bases`, `crates/tl-craft`, `data/bases`, `data/craft`, `art/bases`, `client/bases`, `client/assets/bases` |
+| **T. Installing and updating** | `crates/tl-update`, `.cargo` |
 | **S. Crews and ship combat** | `crates/tl-combat`, `crates/tl-server/src/combat.rs`, `crates/tl-client/src/combat.rs`, `client/combat`, `data/combat`, `art/audio/gen_combat.py` |
 
 A starts first, by a few hours at most. Everyone else can begin at once against `tl-core`, because each crate and model can be built and tested alone.
@@ -59,9 +60,11 @@ Allowed crate dependencies. A crate may use any layer above its own, never its o
 6. `tl-combat`: crews, shots, missiles, raiders and dock repair, on top of `tl-systems`. Owned by S
 7. `tl-server`, `tl-client`, `tl-bots`
 
+`tl-update` stands alone: it uses none of ours, and none of ours uses it.
+
 ## Rules
 
-1. Branch `track/short-name`, small pull requests. When one is finished, give it the label `land`: `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main` there. If the checks fail it finds the faulty one by halves, takes its label off and says so on it; the rest land. One that changes `.github/workflows` is merged by hand. By itself a pull request gets only the quick checks, so run your own tests before you add the label; add `check` instead to have GitHub run the long ones on it alone. `main` always starts and plays.
+1. Branch `track/short-name`, small pull requests. When one is finished, give it the label `land`: `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main` there. If the checks fail, those that can't affect the failed check go round again at once. If only one can, its label comes off and a comment says why; if several can, they get the label `suspect N` and are tried by halves. Leave that label alone. What each check depends on is in `tools/build/touches.py`: add to it when a check starts to read something new. One that changes `.github/workflows` is merged by hand. By itself a pull request gets only the quick checks, so run your own tests before you add the label; add `check` instead to have GitHub run the long ones on it alone. `main` always starts and plays.
 2. A change to `tl-core` is its own pull request, by A or approved by A. Raise `PROTOCOL` by one when `msg.rs` changes; if another pull request did the same, the train gives the next number.
 3. New dependencies go in the root `Cargo.toml`, alphabetical, one per line, so merges stay easy. Never reorder lines you didn't add.
    - After merging `main` into your branch, run `cargo metadata > /dev/null` and commit `Cargo.lock` if it changed. If `Cargo.lock` conflicts, take `main`'s copy first, then do the same.

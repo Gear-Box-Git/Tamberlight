@@ -6,5 +6,6 @@
     ready: (0.65, 0.9),
     test_s: 2.0,
     crack_s: 1.5,
-    back_s: 1200,
+    // Vantry has ten seams for everyone there, and one job can ask for six.
+    back_s: 240,
 )

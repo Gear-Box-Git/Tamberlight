@@ -88,7 +88,7 @@ def bay(m, mat="plaster", kind="window", at=(0, 0, 0), rot=I3, color=1.0, trim="
             b.box(trim, (ww, 0.06, 0.06), (cx, yy, -d + 0.03), bevel=0)
         b.box(trim, (0.05, hh, 0.05), (cx, y + hh / 2, -d + 0.03), bevel=0)
         if kind != "balcony" and kind != "vent":
-            b.box(trim, (ww + 0.3, 0.08, 0.24), (cx, y - 0.04, 0.05), bevel=0.012)
+            b.box(trim, (ww + 0.3, 0.08, 0.24), (cx, y - 0.03, 0.05), bevel=0.012)  # its top a little above the wall it sits in
             b.box(trim, (ww + 0.26, 0.12, 0.08), (cx, y + hh + 0.06, 0.02), bevel=0.01)
         if kind == "shutter":
             shutter(b, x0 - 0.27, y + hh / 2, 0.5, hh, paint)
@@ -194,10 +194,10 @@ def house(m, nx=3, nz=2, floors=4, mat="plaster", seed=0, color=1.0, detail=1, y
     if found:
         b.box(mat, (w, found, d), (0, y0 - found / 2, -d / 2), color=c * 0.6, skip="+y-y")
     if roof:
-        t = y0 + h
+        t = y0 + h + 0.015 * (seed % 7)  # no two roofs side by side at quite the same height, or they flicker where they meet
         b.box("concrete", (w, 0.1, d), (0, t + 0.05, -d / 2), color=0.8, skip="-y")
         for sx, sz, x, z in ((w + 0.3, 0.3, 0, 0), (w + 0.3, 0.3, 0, -d), (0.3, d, -w / 2, -d / 2), (0.3, d, w / 2, -d / 2)):
-            b.box(mat, (sx, 0.8, sz), (x, t + 0.35, z), bevel=0.02 if detail == 2 else 0, color=c * 0.9)
+            b.box(mat, (sx, 0.9, sz), (x, t + 0.3, z), bevel=0.02 if detail == 2 else 0, color=c * 0.9)
             if detail:
                 b.box("concrete", (sx + 0.1, 0.1, sz + 0.1), (x, t + 0.8, z), bevel=0, color=0.75)
         if g.random() < 0.6:
@@ -269,7 +269,7 @@ def jar(m, at, s=1.0, color=1.0):
     """Big clay jar with a round belly and a rolled rim."""
     belly = smooth_path([(0.2, 0, 0), (0.33, 0.16, 0), (0.38, 0.38, 0), (0.31, 0.6, 0), (0.17, 0.72, 0)], 3)[:, :2]
     rim = [(0.18, 0.75), (0.215, 0.77), (0.215, 0.8), (0.19, 0.815), (0.15, 0.8), (0.12, 0.7), (0, 0.69)]
-    m.lathe("clay", np.vstack([[(0, 0)], belly, rim]) * s, at, seg=24, color=color, crease=60)
+    m.lathe("clay", np.vstack([[(0, 0)], belly, rim]) * s, at, seg=36, color=color, crease=60)
 
 
 def awning(m, w, depth, at, rot=I3, c1="#A8392B", c2="#DDD2BE", drop=0.55, n=None, rng=None):
@@ -296,7 +296,8 @@ def awning(m, w, depth, at, rot=I3, c1="#A8392B", c2="#DDD2BE", drop=0.55, n=Non
         b.sheet("cloth", lip, 3, 1, c, both=False)
     b.rod("black", (-w / 2, -drop - 0.03, depth), (w / 2, -drop - 0.03, depth), 0.015, seg=6)
     for q in (-1, 1):
-        b.rod("black", (q * w / 2, -drop - 0.55, 0), (q * w / 2, -drop - 0.03, depth), 0.013, seg=5)
+        b.rod("black", (q * w / 2, -drop - 0.6, -0.16), (q * w / 2, -drop - 0.03, depth), 0.013, seg=6)
+        b.box("black", (0.05, 0.12, 0.02), (q * w / 2, -drop - 0.55, -0.03), bevel=0.004)  # the plate that holds it to the post
     return m.merge(b, at, rot)
 
 
@@ -455,6 +456,32 @@ def shut_front(m, w, seed, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0
     return m.merge(b, at, rot)
 
 
+def way_door(m, w, text, under, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0):
+    """Ground floor of bare wall with a riveted steel door and an enamel sign over it, for a way through to somewhere else."""
+    b = Mesh()
+    c = np.asarray(color, float)
+    for x0, x1, y0, y1 in ((-w / 2, -0.55, 0, h), (0.55, w / 2, 0, h), (-0.55, 0.55, 2.25, h)):
+        quad(b, mat, (x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0), (0, 0, 1), c, (x0, y0))
+    b.box("steel_dark", (1.0, 2.2, 0.05), (0, 1.1, -0.11), bevel=0.008)
+    for y in (0.35, 1.1, 1.85):  # straps across it, with rivets
+        b.box("steel_dark", (0.96, 0.12, 0.02), (0, y, -0.08), bevel=0.004, color=0.75)
+        for i in range(7):
+            b.sphere("steel", 0.012, (-0.42 + 0.14 * i, y, -0.07), 6, 4)
+    for s in (-0.55, 0.55):
+        b.box("steel", (0.1, 2.25, 0.18), (s, 1.125, -0.03), bevel=0.01)
+    b.box("steel", (1.2, 0.1, 0.18), (0, 2.25, -0.03), bevel=0.01)
+    b.box("black", (0.3, 0.09, 0.02), (0, 1.5, -0.078), bevel=0.004)  # peephole
+    b.tube("steel", [(0.38, 0.95, -0.085), (0.38, 0.95, -0.02), (0.38, 1.25, -0.02), (0.38, 1.25, -0.085)], 0.014, 8)
+    b.box("concrete", (1.2, 0.03, 0.3), (0, 0.015, 0.0), bevel=0.006, color=0.6)
+    b.box("red", (1.1, 0.42, 0.03), (0, 2.62, 0.02), bevel=0.008)
+    b.text("paint_white", text, 0.19, (0, 2.6, 0.036), depth=0.004, color="#E9DFCB", track=0.08)
+    b.text("paint_white", under, 0.062, (0, 2.48, 0.036), depth=0.004, color="#E9DFCB", track=0.04)
+    wall_lamp(b, (0, 2.95, 0))
+    returns(b, mat, w, h, c)
+    b.collide((w, h, 0.4), (0, h / 2, -0.2))
+    return m.merge(b, at, rot)
+
+
 def fruit_cart(m, at=(0, 0, 0), rot=I3, seed=3):
     """Barrow with spoked wheels, striped arched roof and a tray of fruit. 2 x 1.1 m."""
     g = np.random.default_rng(seed)
@@ -518,11 +545,14 @@ def cloth_line(m, a, c, rng, sag=0.35, colors=None, big=False):
 def wall_lamp(m, at, rot=I3):
     """Tin lamp on a curved arm. The light hangs at (0, -0.12, 0.9)."""
     b = Mesh()
-    t = np.linspace(0, 1, 9)
-    b.tube("black", np.column_stack([0 * t, 0.35 * np.sin(math.pi * t * 0.8) - 0.2 * t, 0.9 * t]), 0.016, 6)
-    b.lathe("sign_green", [(0.24, -0.1), (0.2, -0.04), (0.06, 0.03), (0.05, 0.1)], at=(0, 0, 0.9), seg=22)
-    b.lathe("white", [(0.23, -0.1), (0.18, -0.045), (0.02, 0.0)], at=(0, 0, 0.9), seg=22)
-    b.sphere("lamp_warm", 0.07, (0, -0.07, 0.9), seg=12, rings=8)
+    t = np.linspace(0, 1, 12)[:, None]
+    # up and out from the wall plate, then straight down into the middle of the cap
+    ends = np.array([(0, 0, 0.03), (0, 0.3, 0.3), (0, 0.42, 0.9), (0, 0.1, 0.9)])
+    b.tube("black", (1 - t) ** 3 * ends[0] + 3 * t * (1 - t) ** 2 * ends[1] + 3 * t * t * (1 - t) * ends[2] + t ** 3 * ends[3], 0.016, 8)
+    b.lathe("sign_green", [(0.24, -0.1), (0.2, -0.04), (0.06, 0.03), (0.05, 0.1), (0.042, 0.112), (0, 0.118)], at=(0, 0, 0.9), seg=26)
+    # the lining runs downwards, so that it faces the light; dark, because the light is only 15 cm away
+    b.lathe("white", [(0, 0), (0.18, -0.047), (0.24, -0.1)], at=(0, 0, 0.9), seg=26, color=0.12)
+    b.sphere("lamp_warm", 0.07, (0, -0.07, 0.9), seg=10, rings=6)
     b.box("black", (0.12, 0.2, 0.04), (0, 0, 0.02), bevel=0.005)
     return m.merge(b, at, rot)
 

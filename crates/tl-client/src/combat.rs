@@ -21,6 +21,8 @@ const MOST_SEEN: f64 = 9.0;
 const REACH: f64 = 0.02;
 /// Turrets nobody has spoken of for this long are unmanned, seconds.
 const STALE: f64 = 1.0;
+/// The clamps reach this far from hull to hull, metres. A little less than the server allows.
+const CLAMPS: f64 = 70.0;
 
 #[derive(Default)]
 pub struct Combat {
@@ -31,6 +33,8 @@ pub struct Combat {
     models: HashMap<EntityId, String>,
     /// Where each gun of a ship points, ship axes.
     aims: HashMap<EntityId, (f64, Vec<[f32; 3]>)>,
+    /// Beaten raiders that players have had on their clamps, and which ship has each now.
+    prizes: HashMap<EntityId, Option<EntityId>>,
     /// Seconds since the start, for telling old news.
     now: f64,
 }
@@ -54,6 +58,7 @@ impl Combat {
                 self.contacts.remove(id);
                 self.models.remove(id);
                 self.aims.remove(id);
+                self.prizes.remove(id);
             }
             ToClient::Combat(bytes) => return decode_all(bytes).unwrap_or_default().into_iter().filter_map(|t| self.told(t)).collect(),
             _ => {}
@@ -132,6 +137,32 @@ impl Combat {
                 return None;
             }
             Tell::Away { name, share } => json!({ "type": "Away", "text": format!("{name} got away. {share} credits for seeing her off"), "tone": "good" }),
+            Tell::Sold { name, share } => json!({ "type": "Sold", "text": format!("The harbour has bought {name}. {share} credits for each of you"), "tone": "good" }),
+            Tell::Prize { ship, held, taken, locked } => {
+                let c = self.contacts.get(&ship)?;
+                // Where the clamps go: round the door of each, a pair for each corner.
+                let model = |id: &EntityId| self.models.get(id).and_then(|m| Some((m.as_str(), tl_sim::cabin::ship_spec(m)?)));
+                let grip = |model: &str, door: &str| {
+                    let cabin = tl_sim::cabin::cabin(model)?;
+                    let door = cabin.door(door)?;
+                    let out = cabin.way_out(door)?.out.with_y(0.0).normalize();
+                    let (side, up) = (out.cross(DVec3::Y) * (door.size[0] * 0.5 + 0.45), DVec3::Y * (door.size[1] * 0.5 + 0.1));
+                    Some([(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].map(|(a, b)| door.middle() - out * 0.25 + side * a + up * b))
+                };
+                let arms = held.as_ref().and_then(|by| {
+                    let (a, b) = (model(by)?, model(&ship)?);
+                    let how = tl_sim::alongside(a, b)?;
+                    let (ours, theirs) = (grip(a.0, how.ours)?, grip(b.0, how.theirs)?);
+                    // Face to face, so left is right.
+                    let arms = [(0, 1), (1, 0), (2, 3), (3, 2)].map(|(i, j)| json!([vec3(ours[i]), vec3(theirs[j])]));
+                    let room = tl_sim::cabin::cabin(a.0)?.door(how.ours)?.joins.iter().find(|r| *r != "outside")?.replace('_', " ");
+                    Some((arms, room))
+                });
+                let (arms, room) = arms.unzip();
+                let news = json!({ "type": "Prize", "ship": ship.0, "name": c.name, "held": held.map(|h| h.0), "taken": taken, "locked": locked, "arms": arms, "room": room });
+                self.prizes.insert(ship, held);
+                news
+            }
             Tell::MissileGone { id, burst } => json!({ "type": "MissileGone", "id": id.0, "burst": burst }),
         })
     }
@@ -230,7 +261,7 @@ impl Combat {
             let aim = view.draw_pose(Pose { pos: pose.pos + lead, ..pose });
             let way = pose.rot.inverse() * lead;
             contacts.push(json!({
-                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "trader": c.side == Side::Trader, "status": format!("{:?}", c.status), "running": c.running, "far": far,
+                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "trader": c.side == Side::Trader, "prize": c.side == Side::Prize, "status": format!("{:?}", c.status), "running": c.running, "far": far,
                 "position": vec3(at.0), "lead": aim.map(|a| vec3(a.0)), "off": way.angle_between(DVec3::NEG_Z), "x": way.x, "y": -way.z,
                 "in_range": mine.as_ref().is_some_and(|m| far < m.0.gun.range),
             }));
@@ -294,7 +325,7 @@ impl Combat {
                 if p.patched {
                     note.push("patched".into());
                 }
-                if p.temp > 380.0 {
+                if p.temp > HOT {
                     note.push("hot".into());
                 }
                 json!({ "name": part(*k), "state": p.health.min(p.fuse_share()), "note": note.join(", "), "at": vec3(bay.at), "room": bay.room })
@@ -313,6 +344,7 @@ impl Combat {
         into["ship"]["power"] = json!({ "used": used, "total": s.limit(spec) });
         into["ship"]["hull"] = json!((s.hull / spec.hull).clamp(0.0, 1.0));
         into["ship"]["shield"] = json!(shield.iter().sum::<f64>() / shield.len().max(1) as f64);
+        into["radar_range"] = radar_range(contacts.first().and_then(|c| c["far"].as_f64())).into();
         into["radar"] = contacts
             .iter()
             .map(|c| json!({ "name": c["name"], "tone": if c["raider"] == true { "danger" } else { "" }, "x": c["x"], "y": c["y"] }))
@@ -320,6 +352,20 @@ impl Combat {
         if turret.is_some() {
             into["context"] = "gunner".into();
         }
+        // What the pilot's clamps would do now.
+        let holding = self.prizes.iter().any(|(id, by)| *by == Some(r.ship) || *id == r.ship && by.is_some());
+        let near = |id: EntityId| {
+            let c = self.contacts.get(&id).filter(|c| matches!(c.side, Side::Raider | Side::Prize) && c.status == Status::Disabled)?;
+            let far = self.lead(view, r.ship, id, speed)?.1;
+            let long = |s: &SystemsSpec| s.half.length();
+            Some((c, far < long(spec) + long(self.spec(id)?) + CLAMPS))
+        };
+        let clamp = match r.target.and_then(near) {
+            _ if holding => Some("held"),
+            Some((_, true)) => Some("ready"),
+            Some((_, false)) => Some("far"),
+            None => None,
+        };
         let eye = turret.map(|t| json!({ "at": vec3(spec.hardpoints[t].at), "up": vec3(spec.hardpoints[t].facing), "gun": spec.hardpoints[t].name }));
         let preset = [Preset::Fight, Preset::Run, Preset::Work, Preset::Hide].iter().find(|p| s.blocks == spec.power.preset(**p)).map(|p| format!("{p:?}"));
         into["combat"] = json!({
@@ -356,6 +402,7 @@ impl Combat {
             "runaway": s.runaway,
             "fix": fix.map(|f| job_words(f.job)),
             "doing": me.and_then(|p| p.task()).map(|(j, left)| json!({ "text": job_words(j), "left": left })),
+            "clamp": clamp,
             "docked": r.docked.map(|d| json!({ "price": d.quote.price, "seconds": d.quote.seconds, "left": d.left })),
         });
     }
@@ -465,6 +512,16 @@ fn job_words(j: Job) -> String {
     }
 }
 
+/// Where a part is called hot, in kelvin: short of blowing its fuses, and well over its normal running.
+const HOT: f64 = tl_systems::FUSE_TEMP - 15.0;
+
+/// How far across the radar screen looks, in metres: the closest view that the nearest ship is in.
+fn radar_range(nearest: Option<f64>) -> f64 {
+    const VIEWS: [f64; 6] = [2e3, 5e3, 1e4, 2e4, 5e4, 1e5];
+    let near = nearest.unwrap_or(0.0);
+    VIEWS.into_iter().find(|v| near <= *v).unwrap_or(VIEWS[VIEWS.len() - 1])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -506,6 +563,11 @@ mod tests {
         let report = Report { ship: SHIP, systems, target: Some(RAIDER), lock: 0.0, tube_lock: 0.0, incoming: vec![], held: false, docked: None };
         tell(&mut c, Tell::Report(Box::new(report)));
         (c, v)
+    }
+
+    #[test]
+    fn the_radar_looks_as_far_as_the_nearest_ship() {
+        assert_eq!([None, Some(900.0), Some(4200.0), Some(4e7)].map(radar_range), [2e3, 2e3, 5e3, 1e5]);
     }
 
     #[test]
@@ -565,6 +627,30 @@ mod tests {
                 }
                 assert_eq!(seen, want, "{model} {}", at.name);
             }
+        }
+    }
+
+    #[test]
+    fn a_beaten_raider_in_reach_can_be_clamped_and_let_go_of() {
+        let clamp = |c: &Combat, v: &View| {
+            let mut out = json!({ "context": "pilot" });
+            c.show(v, ME, &mut out);
+            out["combat"]["clamp"].clone()
+        };
+        let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
+        for (off, words) in [(60.0, json!("ready")), (900.0, json!("far"))] {
+            let (mut c, v) = scene(0, DVec3::NEG_Z * off);
+            assert_eq!(clamp(&c, &v), Value::Null, "she still fights");
+            let now = |status, side| Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side, status, running: false, look: Default::default() });
+            tell(&mut c, now(Status::Disabled, Side::Raider));
+            assert_eq!(clamp(&c, &v), words);
+            tell(&mut c, now(Status::Disabled, Side::Trader));
+            assert_eq!(clamp(&c, &v), Value::Null, "nobody robs a trader");
+            tell(&mut c, now(Status::Disabled, Side::Prize));
+            let news = tell(&mut c, Tell::Prize { ship: RAIDER, held: Some(SHIP), taken: false, locked: true }).remove(0);
+            assert_eq!((news["arms"].as_array().unwrap().len(), &news["room"], &news["locked"], clamp(&c, &v)), (4, &json!("airlock"), &json!(true), json!("held")));
+            tell(&mut c, Tell::Prize { ship: RAIDER, held: None, taken: false, locked: true });
+            assert_eq!(clamp(&c, &v), words);
         }
     }
 
