@@ -99,10 +99,10 @@ const EXPOSURE := 0.6
 const ROOM_EXPOSURE := 0.75
 ## And outdoors at night, when the Sun is this weak or weaker. Without it nobody can read a sign or see the ground.
 const NIGHT_EXPOSURE := 1.3
-## With the Sun low over a moon most ground is in shade, though cliffs that face it are not.
+## With the Sun low over a moon with thin air most ground is in shade, though cliffs that face it are not.
 const DUSK_EXPOSURE := 0.95
 const NIGHT_SUN := 0.05
-const DAY_SUN := 0.8
+const DAY_SUN := 0.45
 ## The shadows floodlights cast fade away by the time the Sun is this strong.
 const FLOOD_SUN := 0.3
 
@@ -252,11 +252,13 @@ func _process(dt: float) -> void:
 	if _sun.shadow_enabled != sunny:
 		_sun.shadow_enabled = sunny
 	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER
+	# They are looked for in the picture, and ground far off is so flat to the eye that they drew rows of dashes on it.
+	_sun.shadow_contact_shadows_allow = Quality.level("shadows") >= 2 and (indoors or not world.surroundings.get("has_ground", false))
 	var sky := air_share(world.surroundings)
 	var sunlight := _sun.light_energy if _sun.visible else 0.0
 	for r in _rooms:
 		r.place.set_night(1.0 - smoothstep(NIGHT_SUN, FLOOD_SUN, sunlight))
-	var open := ROOM_EXPOSURE if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.1, 0.5, world.surroundings.get("darkness", 0.0))), sky, World.sun_height(world.surroundings) if sky > 0.0 else 1.0)
+	var open := ROOM_EXPOSURE if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.05, 0.35, world.surroundings.get("darkness", 0.0))), sky, World.sun_height(world.surroundings) if World.SHADE_LIGHT.has(world.surroundings.get("planet", 0)) else 1.0)
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	_env.ambient_light_sky_contribution = sky
 	_env.ambient_light_energy = lerpf(SPACE_AMBIENT, AIR_AMBIENT, sky)

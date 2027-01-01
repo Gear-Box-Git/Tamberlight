@@ -31,7 +31,7 @@ const CLOSE_UP := {2: preload("ground_sand.png"), 3: preload("ground_snow.png"),
 ## Soft light from the stars on open ground, the same at every graphics level so that nobody sees
 ## more at night by turning settings down. More where the ground is darker, and
 ## greyer on orange ground, which swallows blue. Gone at STARLIGHT_TOP metres.
-const STARLIGHT := {2: Vector3(0.27, 0.27, 0.27), 3: Vector3(0.040, 0.050, 0.069), 4: Vector3(0.173, 0.216, 0.300)}
+const STARLIGHT := {2: Vector3(0.27, 0.27, 0.27), 3: Vector3(0.070, 0.088, 0.120), 4: Vector3(0.173, 0.216, 0.300)}
 ## By day, sunny slopes light the shade beside them. Oru's thick air does that by itself. A low Sun still shines
 ## straight on a cliff, so this does not fade with it until it sets.
 const SHADE_LIGHT := {3: Vector3(0.11, 0.12, 0.13), 4: Vector3(0.28, 0.26, 0.24)}

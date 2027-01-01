@@ -532,16 +532,15 @@ impl TamberWorld {
         node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
         if piece.id.depth >= SHADOWS_FROM {
             let mut caster = MeshInstance3D::new_alloc();
-            // A shadow is blurred enough for coarser ground. Both it and the ground in sight may be off, and seldom by the
-            // same, so it lies lower by both, or it would shade the very ground it stands for in patches.
+            // A shadow is blurred enough for coarser ground. Laid as much lower as it is off, it never shades the ground it
+            // stands for.
             let allowed = CASTER_OFF * f32::from(1_u16 << (FINEST - piece.id.depth));
-            let from = coarser.iter().rposition(|(off, _)| piece.id.depth < FINEST && *off <= allowed);
-            match from {
-                Some(from) => caster.set_mesh(&plain(piece, &coarser[from..])),
-                None => caster.set_mesh(&mesh),
+            if let Some(from) = coarser.iter().rposition(|(off, _)| piece.id.depth < FINEST && *off <= allowed) {
+                caster.set_mesh(&plain(piece, &coarser[from..]));
+                caster.set_position(vec32(piece.origin.normalize().as_vec3() * -coarser[from].0));
+            } else {
+                caster.set_mesh(&mesh);
             }
-            let lower = allowed + from.map_or(0.0, |from| coarser[from].0);
-            caster.set_position(vec32(piece.origin.normalize().as_vec3() * -lower));
             caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
             caster.set_lod_bias(0.35);
             node.add_child(&caster);
