@@ -39,6 +39,10 @@ const FORM: (f64, f64) = (-4.0, 3.0);
 const START: f64 = -2.0;
 /// How much worse raiders aim, and how much longer they wait, for each point below even.
 const EASE: f64 = 0.35;
+/// A ship with less hull than this is a small one, such as a new player is given.
+const SMALL: f64 = 400.0;
+/// How much weaker raiders are against small ships alone, for each point below even, and the weakest they get.
+const WEAKER: (f64, f64) = (0.3, 0.3);
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -622,6 +626,7 @@ impl Combat {
     pub(crate) fn fit_gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
         // Whoever keeps winning gets more of a fight, and whoever keeps losing less of one.
         let form = self.form_near(world, at);
+        let worth = self.raider_worth(world, at, form);
         let crowd = (crowd.max(1) as i64 + form.trunc().clamp(-1.0, 2.0) as i64).max(1) as usize;
         let gangs = &self.raiders.data.gangs;
         // The hardest that suits them, or the one below.
@@ -634,6 +639,7 @@ impl Combat {
             let npc = self.ships.get_mut(&id).and_then(|h| h.npc.as_mut()).expect("just made");
             npc.slot = n;
             npc.ease(form);
+            self.ships.get_mut(&id).expect("just made").worth = worth;
         }
     }
 
@@ -644,6 +650,17 @@ impl Combat {
     }
 
     /// How much a player's ship needs a hand against raiders, from 0 for one that wins as often as not.
+    /// What raiders who come here are worth, 1 being all they have. However badly they shoot, a beginner in
+    /// a tiny ship would still lose to them.
+    pub(crate) fn raider_worth(&self, world: &World, at: &Pose, form: f64) -> f64 {
+        let near = |h: &&Hull| h.npc.is_none() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
+        let most = self.ships.values().filter(near).map(|h| h.spec.hull).reduce(f64::max);
+        if most.is_none_or(|hull| hull >= SMALL) {
+            return 1.0;
+        }
+        (1.0 + WEAKER.0 * form.min(0.0)).max(WEAKER.1)
+    }
+
     pub(crate) fn need(&self, id: EntityId) -> f64 {
         (-self.raiders.form.get(&id).unwrap_or(&START)).max(0.0)
     }

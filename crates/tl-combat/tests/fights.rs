@@ -452,6 +452,7 @@ fn pilot_against(ship: &str, gang: &[&str], crew: usize, seed: u64, clumsy: f64,
     s.people.push((BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot")));
     s.people.push((CAT, DVec3::new(0.0, -2.0, 4.0), None));
     s.people.truncate(crew);
+    s.step(); // so that the raiders know whom they come for
     for (n, kind) in gang.iter().enumerate() {
         let off = DVec3::new(200.0 * n as f64, 100.0, -5000.0);
         if fresh { s.gang(n as u64, &[*kind], off); } else { s.raider(kind, off); }
@@ -560,6 +561,47 @@ fn balance() {
             println!("{:28} crew {crew}: won {}/6 in {:3} s with hull {:4.0}, else down in {:3} s", gang.join("+"), won.len(), secs(&won), won.iter().map(|r| r.2).sum::<f64>() / won.len().max(1) as f64, secs(&lost));
         }
     }
+}
+
+/// Each ship a new player can begin with, flown badly, against those who come for somebody new and alone.
+/// Only the Tern was ever tried, and the Wren lost to both every time.
+#[test]
+fn a_clumsy_beginner_holds_their_own_in_every_first_ship() {
+    let ships = ["tern", "wren", "pick", "stray", "fry", "arc_44", "linnet", "stoat"];
+    let all: Vec<_> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = ships.into_iter().flat_map(|m| ["scrap", "digger"].map(|k| (m, k))).map(|(m, k)| (m, k, scope.spawn(move || (0..6).map(|seed| pilot_against(m, &[k], 1, seed, 0.05, true)).collect::<Vec<_>>()))).collect();
+        jobs.into_iter().map(|(m, k, j)| (m, k, j.join().unwrap())).collect()
+    });
+    for (ship, kind, runs) in all {
+        let (won, beaten) = (runs.iter().filter(|r| r.0).count(), runs.iter().filter(|r| !r.0 && r.2 <= 0.0).count());
+        println!("{ship} against {kind}: won {won}, beaten {beaten} of 6");
+        assert!(won >= 3 && beaten <= 1, "{ship} against {kind}: won {won}, beaten {beaten} of 6");
+    }
+}
+
+/// Weaker raiders are for beginners in small ships, not for good.
+#[test]
+fn raiders_are_weaker_only_for_beginners_in_small_ships() {
+    // How many hits it takes to stop the next one, after some wins.
+    let hits = |ship: &str, wins: u64| {
+        let mut s = Sim::new(ship, 5);
+        s.step();
+        let mut n = 0;
+        for tag in 0..=wins {
+            let id = s.gang(50 + tag, &["scrap"], DVec3::new(0.0, 100.0, -900.0))[0].0;
+            n = 0_u32;
+            while s.combat.systems(id).is_some_and(|(sys, spec)| sys.status(spec) == Status::Working) {
+                s.combat.harm(TERN, id, 1.0);
+                n += 1;
+            }
+            s.secs(20.0);
+        }
+        n
+    };
+    let full = hits("tern", 0);
+    assert!(hits("wren", 0) * 2 < full, "{} of {full}", hits("wren", 0));
+    assert!(hits("wren", 2) > hits("wren", 0));
+    assert!(hits("wren", 4).abs_diff(hits("tern", 4)) <= 2, "{} of {}", hits("wren", 4), hits("tern", 4));
 }
 
 /// Every ship with everybody in their seats, and a drifting wreck put in front of each gun in turn.
