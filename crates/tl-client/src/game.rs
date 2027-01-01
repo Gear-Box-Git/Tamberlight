@@ -753,7 +753,7 @@ impl Game {
             // A trip ends over a moon, but you are going to the town on it.
             if let Some(chosen) = self.chosen.and_then(|c| nav::place(&self.view, c)) {
                 for how in ["burn", "wick"] {
-                    if v[how]["to"].as_str().is_some_and(|to| nav::map_id(0, to) == chosen["at"]) {
+                    if v[how]["to"].as_str().is_some_and(|to| nav::map_id(to) == chosen["at"]) {
                         v[how]["to"] = chosen["name"].clone();
                     }
                 }

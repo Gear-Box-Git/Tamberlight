@@ -20,6 +20,12 @@ you have 24,000 credits, "Ships" in the shop at Corrin sells you a second ship. 
 Vantry you can melt ore in the furnace, also from the shop. Older saved games have all of
 this too.
 
+There are 56 outposts beyond the two ports, on three moons and in space. Pick one as your
+course and land on its pad. Most have a job board and a fuel pump. If your
+ship is stuck at one, say /tow in the chat, or press T if she is wrecked, and she is brought
+back to a port for a price. After the first delivery the job board at Corrin has a letter
+run to one of them, Picket 9. Outposts have no people or shops yet.
+
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,
 repair, get money, change the time of day, or start any way to play under "Try this".

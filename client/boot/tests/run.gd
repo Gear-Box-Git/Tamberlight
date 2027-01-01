@@ -515,6 +515,7 @@ func _run() -> void:
 	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 80.0}], story)[0]["name"], "Vex")
 	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 9.0e6}], story)[0]["name"], "Pilot's seat")
 
+	_outpost_words()
 	await _outposts()
 	await _warm_up()
 	await _freeze_line()
@@ -584,6 +585,32 @@ func _speed_test() -> void:
 	expect(test._stage.find_children("*", "ShipModel", true, false).size() + test._stage._flames.size(), 22 + 21)
 	await process_frame
 	test.free()
+
+
+## With only what is on in normal play, nothing at an outpost offers what it would then refuse.
+func _outpost_words() -> void:
+	var hands: RefCounted = (load("res://boot/hands.gd") as GDScript).new(null)
+	hands._trade = true
+	var said := {}
+	var re := RegEx.create_from_string("name: \"([^\"]+)\", kind: \"(terminal|bed|seat|ladder|board|counter)\"")
+	for site: PackedStringArray in _scenes("res://../data/world/sites.ron"):
+		var place := Place.new()
+		place.place = site[0]
+		for m in re.search_all(FileAccess.get_file_as_string("res://assets/places/%s.ron" % site[0])):
+			var words: String = hands._point_words({"name": m.get_string(1), "kind": m.get_string(2)}, place)
+			if words != "":
+				said[words] = true
+		place.free()
+	var all := said.keys()
+	all.sort()
+	expect(all, ["Fill the ship's tank, up to 200 credits", "Look at the job board"])
+
+
+func _scenes(list: String) -> Array:
+	var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("..").path_join(list.trim_prefix("res://../")))
+	var found := RegEx.create_from_string("scene: \"([^\"]+)\"").search_all(text)
+	expect(found.size(), 56)
+	return found.map(func(m: RegExMatch) -> PackedStringArray: return PackedStringArray([m.get_string(1)]))
 
 
 func _outposts() -> void:

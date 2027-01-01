@@ -286,7 +286,6 @@ def main():
         def live():
             """These play on a real server, in real time, so never more than one of them at once."""
             tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
-            tried([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
             tried([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())

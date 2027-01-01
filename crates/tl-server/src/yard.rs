@@ -30,7 +30,7 @@ impl<S: Storage> Game<S> {
         let done = match &ask {
             _ if again => Ok(()),
             DealAsk::BuyShip { model, at_most } => {
-                let row = ships().into_iter().find(|r| r.model == *model).ok_or(Refusal::Invalid)?;
+                let row = self.for_sale().find(|r| r.model == *model).ok_or(Refusal::Invalid)?;
                 if row.price > *at_most {
                     return Err(Refusal::PriceMoved);
                 }
@@ -48,10 +48,16 @@ impl<S: Storage> Game<S> {
         };
         done?;
         self.pass_on_notices();
-        let for_sale = ships().into_iter().map(|r| ShipRow { model: r.model, price: r.price }).collect();
+        let for_sale = self.for_sale().map(|r| ShipRow { model: r.model, price: r.price }).collect();
         let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip { ship, in_store: self.jobs.in_store(ship), back: self.back(who, ship, &model), model }).collect();
         self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, mine })));
         Ok(())
+    }
+
+    /// What the seller has here: nothing that fits no pad of this port, and no warships where nobody fights.
+    fn for_sale(&self) -> impl Iterator<Item = tl_market::ships::ForSale> + '_ {
+        let fits = |r: &tl_market::ships::ForSale| self.specs.get(&r.model).is_some_and(|s| self.stations[HERE].takes(s));
+        ships().into_iter().filter(move |r| fits(r) && (self.combat.is_some() || !r.fights))
     }
 
     fn back(&self, who: AccountId, ship: ItemId, model: &str) -> Option<i64> {

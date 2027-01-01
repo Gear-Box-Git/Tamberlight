@@ -1,11 +1,20 @@
 // Ships sold at Corrin Ring, cheapest first. Prices are in-game credits and nothing else. `about` is what the
-// buyer reads. Only ships that fit a hangar and that one person can fly.
+// buyer reads. Only ships that fit a hangar and that one person can fly. Those marked `fights` are sold only
+// where there is ship combat, since that is all they are good for.
 [
     (model: "stray", price: 24000, about: "A small tug with one bunk. Cheap to run, and slow to turn a profit on cargo."),
+    (model: "pick", price: 32000, about: "A miner's skiff for one. She gets you to the seam, and has no room for crates."),
     (model: "linnet", price: 38000, about: "Light and quiet. Good for a courier with a passenger."),
     (model: "wren", price: 46000, about: "A small Tern with the same habits. Every gust moves her more."),
     (model: "fry", price: 58000, about: "A scout with a seat for whoever watches the scanner."),
+    (model: "stoat", price: 64000, fights: true, about: "A fighter for one. Guns, engine and a seat, with no room for anything else."),
     (model: "arc_44", price: 75000, about: "A racer. All engine, and room for one crate."),
+    (model: "magpie", price: 86000, about: "A salvager built from other ships, with a crane, eight crates and a crew of three."),
     (model: "conger", price: 98000, about: "A blockade runner with nine crates, a crew of three and a hull that sheds heat well."),
+    (model: "stoat_crew", price: 105000, fights: true, about: "The Stoat with two more seats, for a gunner and an engineer. No room for crates."),
+    (model: "tern", price: 110000, about: "An all-rounder with places for 24 crates, the most of any ship here."),
     (model: "relay", price: 120000, about: "Very fast, with places for eight small crates. Freight in tonne crates does not fit her."),
+    (model: "drudge", price: 135000, about: "A heavy working ship with a crew of five and twelve crates. Slow to start and slow to stop."),
+    (model: "evensong", price: 160000, about: "A yacht with six crates and cabins to be proud of. You pay for the looks."),
+    (model: "mastiff", price: 210000, fights: true, about: "A gunship with four turrets and a crew of four. No room for crates."),
 ]

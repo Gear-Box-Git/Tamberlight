@@ -22,7 +22,7 @@ pub enum Preview {
     Bases,
     /// Friends, parties and companies.
     Social,
-    /// Any ship on loan, by saying `/ship NAME`.
+    /// Any ship on loan, by saying `/ship NAME`. A tool for tests that stays one: in play, ships are bought.
     Ships,
     /// The written stories. They bring the outposts with them.
     Stories,
@@ -36,6 +36,7 @@ impl Preview {
     /// Finished. They keep their names, so that tests can run without them and the game can ask.
     pub const OPEN: &[Self] = &[
         Self::Trade,
+        Self::Outposts,
         Self::Social,
     ];
 
