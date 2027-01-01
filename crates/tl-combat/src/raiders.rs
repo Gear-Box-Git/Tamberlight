@@ -23,6 +23,8 @@ const WRECK: f64 = 600.0;
 const ROOM: f64 = 5_000.0;
 /// Raiders further than this from every player go home, metres.
 const LOST: f64 = 40_000.0;
+/// Nobody comes uninvited this near to a job's raiders or freighter, metres.
+const JOB: f64 = 20_000.0;
 /// The part of a bounty paid for a raider who was hurt, ran and got away.
 const SEEN_OFF: f64 = 0.4;
 /// How much sooner a raider runs for each friend lost, in hull left.
@@ -477,6 +479,13 @@ impl Combat {
         self.ships.values().filter(near).map(|h| h.sys.people.len()).sum()
     }
 
+    /// Near the raiders or the freighter of a job, wrecks aside. A job's fight is made to suit whoever
+    /// takes it, so nobody else joins in.
+    fn spoken_for(&self, world: &World, at: &Pose) -> bool {
+        let hired = |h: &Hull| h.npc.as_ref().is_some_and(|n| n.tag.is_some() && !n.beaten);
+        self.ships.values().any(|h| hired(h) && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < JOB))
+    }
+
     fn wake_lairs(&mut self, world: &World, next_id: &mut impl FnMut() -> EntityId) {
         for i in 0..self.raiders.data.lairs.len() {
             let lair = self.raiders.data.lairs[i].clone();
@@ -485,7 +494,7 @@ impl Combat {
             }
             let at = Pose { frame: FrameId::Body(lair.body), pos: lair.at, rot: DQuat::IDENTITY };
             let near = |h: &Hull| h.track.now().is_some_and(|p| apart(world, &at, &p.pose, self.tick) < lair.wakes);
-            if !self.prey().any(|(_, h)| near(h)) {
+            if !self.prey().any(|(_, h)| near(h) && h.track.now().is_some_and(|p| !self.spoken_for(world, &p.pose))) {
                 continue;
             }
             // The last lot are still about.
@@ -519,6 +528,7 @@ impl Combat {
             let sys = world.change_frame(&p.pose, &p.vel, FrameId::System, self.tick).map(|(s, _)| s.pos);
             let open = p.pose.frame == FrameId::System && sys.is_some_and(|s| world.nearest_body(s, self.tick).is_none());
             let busy = self.ships.values().any(|h| h.raider() && h.track.now().is_some_and(|n| apart(world, &p.pose, &n.pose, self.tick) < LOST));
+            let busy = busy || self.spoken_for(world, &p.pose);
             let waited = self.raiders.loitering.entry(id).or_default();
             if !open || busy {
                 *waited = 0.0;
@@ -558,7 +568,10 @@ impl Combat {
     /// Puts one raider in the world. `kind` is a name in `data/combat/raiders.ron`.
     pub fn raider(&mut self, world: &World, kind: &str, at: &Pose, vel: Velocity, next_id: &mut impl FnMut() -> EntityId) -> Option<EntityId> {
         let k = self.raiders.data.kinds.get(kind)?.clone();
-        let name = k.names[(self.dice.next() % k.names.len() as u64) as usize].clone();
+        // One at random, or the next that nobody about has, so that two in one fight can be told apart.
+        let (n, first) = (k.names.len(), self.dice.next() as usize);
+        let taken = |name: &String| self.ships.values().any(|h| h.name == *name);
+        let name = (0..n).map(|i| &k.names[(first % n + i) % n]).find(|name| !taken(name)).unwrap_or(&k.names[first % n]).clone();
         self.npc_ship(world, k, &name, at, vel, next_id)
     }
 
