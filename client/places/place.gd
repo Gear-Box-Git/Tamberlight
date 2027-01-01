@@ -31,6 +31,7 @@ const SLICE := 1500
 ## Build a little each frame instead of all at once, for places that come into view in flight.
 @export var slowly := false
 var patience := SLICE  ## How long it builds before it waits for the next frame. Less than 0 waits after every piece.
+var _in_hand: Node  # the model being taken apart
 ## Solid boxes for testing in Godot. In play the shared Rust code does this from the .ron file.
 @export var with_collision := false
 
@@ -51,6 +52,12 @@ var _inside_shown := true
 ## The ways its rooms' windows and doors to the outside face, in the place's own frame. Empty if any way.
 var openings: Array[Vector3] = []
 static var _kits: Dictionary = {}
+
+
+## Whoever flies off takes this place away, perhaps while it is being built.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_in_hand):
+		_in_hand.free()
 
 
 func _ready() -> void:
@@ -130,23 +137,20 @@ func _fetch() -> void:
 func _dress(file: String) -> void:
 	var out := {}
 	var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
-	var found := {}
-	for n in root.find_children("*", "MeshInstance3D", true, false):
-		found[String(n.name)] = n.mesh
-	root.free()  # before any wait: whoever flies off meanwhile takes this place away, and nobody would be left to free it
+	_in_hand = root
 	await _rest()
-	for piece: String in found:
-		var mesh: Mesh = found[piece]
-		for i in mesh.get_surface_count():
-			var old: Material = mesh.surface_get_material(i)
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		for i in n.mesh.get_surface_count():
+			var old: Material = n.mesh.surface_get_material(i)
 			if old == null:
 				continue
 			for path in PlaceMaterials.textures(old.resource_name):
 				ResourceLoader.load_threaded_request(path)
 				while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 					await get_tree().process_frame
-		out[piece] = PlaceMaterials.dress(mesh, true)
+		out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
 		await _rest()
+	root.free()
 	_kits[file] = out
 
 

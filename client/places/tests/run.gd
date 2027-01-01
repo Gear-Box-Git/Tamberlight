@@ -20,12 +20,12 @@ func _initialize() -> void:
 	await process_frame
 	_ring()
 	_hall()
+	_hills()
+	await _left_half_built()
 	_numbers()
 	_shades()
 	_crowd()
 	_glows()
-	_hills()
-	await _left_half_built()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
