@@ -137,8 +137,8 @@ const ALL: Array[Dictionary] = [
 
 ## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
 static func context_after(asks: Array) -> String:
-	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "begin", "jail", "ship", "model"])
-	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "begin", "jail"] else "pilot"
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "begin", "ship", "model"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail", "begin"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.
