@@ -84,7 +84,7 @@ def hg_panel_service(m):
     m.prism("yellow", [(-0.09, 0.0), (0.09, 0.0), (0, -0.155)], 0.001, (-0.62, -0.42, 0.212), rx(90), bottom=False)
     m.prism("black", [(0.012, -0.12), (-0.03, -0.06), (-0.002, -0.06), (-0.014, -0.018), (0.032, -0.078), (0.004, -0.078)], 0.0014, (-0.62, -0.42, 0.212), rx(90), bottom=False)
     for x, r in ((-0.8, 0.035), (-0.62, 0.025), (-0.44, 0.025)):
-        m.tube("steel_satin", smooth_path([(x, 0.45, 0.1), (x, 0.9, 0.1), (x, 1.36, 0.1), (x, 1.43, 0.07), (x, 1.45, 0.0), (x, 1.45, -0.05)], 4), r, 10, caps=False)  # turns into the wall
+        m.tube("steel_satin", smooth_path([(x, 0.45, 0.1), (x, 0.9, 0.1), (x, 1.36, 0.1), (x, 1.43, 0.07), (x, 1.45, 0.0), (x, 1.45, -0.05)], 4), r, 10)  # turns into the wall
         m.cyl("steel_dark", r + 0.03, 0.02, (x, 1.45, 0.02), rx(90), seg=14)
         m.cyl("steel_satin", r + 0.012, 0.03, (x, 0.45, 0.1), seg=12)
         m.box("steel_dark", (r * 2 + 0.06, 0.03, 0.13), (x, 1.1, 0.06), bevel=0.003)
@@ -268,7 +268,7 @@ def hg_engine(m):
     for i in range(18):  # cooling channels
         a = 2 * math.pi * i / 18
         q = np.array([[c[0] - y, c[1] + (x + 0.012) * math.cos(a), (x + 0.012) * math.sin(a)] for x, y in bell[2:]])
-        m.tube("steel", q, 0.012, seg=5, caps=False)
+        m.tube("steel", q, 0.012, seg=5)
     m.lathe("steel", [(0, -0.75), (0.3, -0.72), (0.4, -0.6), (0.4, -0.1), (0.34, 0.0)], c, r, seg=28)
     m.lathe("steel_bright", [(0.4, -0.42), (0.47, -0.42), (0.47, -0.28), (0.4, -0.28)], c, r, seg=28)
     for s in (-1, 1):  # turbopumps
@@ -324,7 +324,8 @@ def hg_stand(m):
         m.rod("yellow", (-1.5, y0 + y, -1.2), (-1.5, y0 + y, 1.2), 0.026)
         m.rod("yellow", (1.5, y0 + y, -1.2), (1.5, y0 + y, 1.2), 0.026)
         m.rod("yellow", (-1.5, y0 + y, -1.2), (1.5, y0 + y, -1.2), 0.026)
-        m.rod("yellow", (0.1, y0 + y, 1.2), (1.5, y0 + y, 1.2), 0.026)
+        for a, b in ((-1.5, -1.18), (-0.02, 1.5)):  # up to the stair's own posts
+            m.rod("yellow", (a, y0 + y, 1.2), (b, y0 + y, 1.2), 0.026)
     s = Mesh()
     stairs(s, y0, 3.6, 1.1)
     m.merge(s, (-0.6, 0, 1.2 + 3.6))

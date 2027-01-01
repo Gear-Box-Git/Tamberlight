@@ -175,6 +175,12 @@ impl Crates {
         }
     }
 
+    /// How many stand in a ship, those in somebody's hands left out.
+    pub fn aboard(&self, view: &View, ship: EntityId) -> usize {
+        let there = |id: &&EntityId| view.carrier(**id).is_none() && view.latest(**id).is_some_and(|s| s.pose.frame == FrameId::Interior(ship));
+        self.all.keys().filter(there).count()
+    }
+
     /// Those nobody is carrying.
     pub fn solid(&self, view: &View) -> Vec<(FrameId, Block)> {
         let one = |(id, size): (&EntityId, &DVec3)| {

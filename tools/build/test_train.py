@@ -101,6 +101,16 @@ class Merging(unittest.TestCase):
         self.assertEqual(open("both").read(), "one\n" + many + "two\n")
         self.assertEqual(train.version_at("HEAD"), 3)
 
+    def test_sweeps_up_after_cancelled_runs(self):
+        for name in ("train/1", "train/2", "other"):
+            self.git("branch", name)
+        self.git("clone", "-q", ".", "copy")
+        os.chdir("copy")
+        train.sweep()
+        train.sweep()
+        os.chdir("..")
+        self.assertEqual(self.git("branch", "--format=%(refname:short)").split(), ["main", "other"])
+
 
 def pull(number, *labels):
     return {"number": number, "labels": [{"name": l} for l in ("land", *labels)]}

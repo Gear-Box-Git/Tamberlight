@@ -4,7 +4,7 @@
 //! entries, and the caller commits them. Use [`Market::transact`] so that a refused commit
 //! leaves the market as it was.
 //!
-//! The server uses it only with `--preview trade`, until step 3 opens.
+//! In every world the server program opens. Called `trade` in `tl-server/src/preview.rs`.
 //!
 //! Units: goods in whole kilograms, money in whole credits, prices in credits per tonne, time in
 //! whole minutes.
@@ -14,6 +14,7 @@ pub mod market;
 pub mod dig;
 pub mod refine;
 pub mod seen;
+pub mod ships;
 pub mod spec;
 
 pub use market::{Condition, Market, MarketState, Quote, Receipt, Shipment, Shortage};
