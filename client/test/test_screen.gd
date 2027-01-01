@@ -99,6 +99,7 @@ func _has(preview: String) -> bool:
 
 func _start(row: Dictionary) -> void:
 	_do(row["asks"])
+	state.task = {"title": row["title"], "text": row["then"], "since": Time.get_ticks_msec()}
 	state.said.emit({"who": row["title"], "text": row["then"], "channel": "Radio", "kind": "speech"})
 
 

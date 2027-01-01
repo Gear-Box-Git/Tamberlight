@@ -1,7 +1,7 @@
 {
  "size": [2048, 3200],
  "sheets": {
-  "c_bay": {"mm": [420, 594], "uv": [0.003906, 0.0025, 0.291016, 0.2625], "paper": "#9A2E22", "text": "Bay 07 Boots on the deck. Nothing on the door line. If the horn sounds twice, walk to the green light. If it sounds three times, run. R. Okell, repair dock"},
+  "c_bay": {"mm": [420, 594], "uv": [0.003906, 0.0025, 0.291016, 0.2625], "paper": "#9A2E22", "text": "This bay Boots on the deck. Nothing on the door line. If the horn sounds twice, walk to the green light. If it sounds three times, run. R. Okell, repair dock"},
   "c_stone": {"mm": [420, 594], "uv": [0.298828, 0.0025, 0.585938, 0.2625], "paper": "#EEE6D2", "text": "No raw stone past this door Everybody on the Ring breathes the same air. Dust in here is dust in the nursery. Seal it, or sell it at Harrow. Harbour Board"},
   "c_table": {"mm": [420, 594], "uv": [0.59375, 0.0025, 0.880859, 0.2625], "paper": "#E2BE5A", "text": "The Long Table Arrivals hall. One table, sixty seats. You will sit next to somebody. That is the point. Benno"},
   "c_dock": {"mm": [300, 400], "uv": [0.003906, 0.2675, 0.296875, 0.5175], "paper": "#AABEAA", "text": "Dock charges Fuel, air, water and one rude remark: included. Second rude remark: ask Rosa."},
@@ -20,7 +20,7 @@
   "f_bread": {"mm": [148, 210], "uv": [0.457031, 0.715, 0.601562, 0.84625], "paper": "#CEBA92", "text": "Bread 500 flour. 330 water. 10 salt. Spoon of the old dough. Night in the cold box. Hot as it goes, 40 minutes. Leave it alone while it cools. You will not."},
   "f_shop": {"mm": [90, 180], "uv": [0.285156, 0.85125, 0.373047, 0.96375], "paper": "#EEEEE6", "text": "Get tea lamp glass eggs onions socks onions"},
   "f_benno": {"mm": [105, 148], "uv": [0.644531, 0.85125, 0.74707, 0.94375], "paper": "#AABECA", "text": "Benno says you still have his good pan."},
-  "f_rent": {"mm": [148, 210], "uv": [0.609375, 0.715, 0.753906, 0.84625], "paper": "#EEEEE6", "text": "Flat 07 Paid. Thank you. The Board notes that you are the only one on this corridor. P. Lisle, Chair"}
+  "f_rent": {"mm": [148, 210], "uv": [0.609375, 0.715, 0.753906, 0.84625], "paper": "#EEEEE6", "text": "Rent Paid. Thank you. The Board notes that you are the only one on this corridor. P. Lisle, Chair"}
  },
  "patches": {
   "back": [0.53711, 0.95125],

@@ -5,6 +5,7 @@ extends Node3D
 ## frame when the server first names them, tens of kilometres away, and go when it says they are gone.
 
 const CORRIN := 5
+const CORRIN_RIM := 6
 const VANTRY := 7
 ## Farther than this nothing of them can be seen, metres.
 const SIGHT := 200_000.0
@@ -31,7 +32,9 @@ func _ready() -> void:
 	vantry.add_child(_tram)
 	vantry.add_child(_traffic)
 	vantry.show_group("standin_terrain", false)
+	ring.turns = false
 	Game.follow_body(CORRIN, ring)
+	Game.follow_body(CORRIN_RIM, ring.rim)
 	Game.follow_body(VANTRY, vantry)
 
 
@@ -46,6 +49,7 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		ring.look_from(eye)
 		for h in ring.hangars:
 			h.run_to(seconds, eye)
+		ring.hall.run_to(seconds, eye)
 	if vantry.visible:
 		_tram.run_to(seconds)
 		_traffic.run_to(seconds)
@@ -87,7 +91,7 @@ func find(file: String, at: Vector3) -> Place:
 
 
 func _all() -> Array[Place]:
-	var all: Array[Place] = [ring.hub, ring.rim, vantry]
+	var all: Array[Place] = [ring.hub, ring.rim, ring.hall, vantry]
 	all.append_array(ring.hangars)
 	if prison != null:
 		all.append(prison)

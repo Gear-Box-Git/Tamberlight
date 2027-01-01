@@ -16,10 +16,19 @@ static func make() -> UiCompassStrip:
 	return c
 
 
-func show_state(s: UiState) -> void:
+func show_state(s: UiState, cam: Camera3D = null) -> void:
 	visible = s.heading_known
 	heading = s.heading
-	marks = s.markers
+	var tilt: Variant = s.ship.get("pitch") if s.context == "pilot" else s.person.get("look_pitch")
+	var pitch := 0.0 if tilt == null else (deg_to_rad(tilt) if s.context == "pilot" else float(tilt)) # looks are in radians, as in tl-core
+	marks = []
+	for m: Dictionary in s.markers:
+		if m.has("bearing"):
+			marks.append(m)
+		elif m.get("goal", false) and m.get("position") is Vector3 and cam != null and cam.is_inside_tree():
+			var local := cam.global_transform.affine_inverse() * (m["position"] as Vector3)
+			var ahead := -local.z * cos(pitch) - local.y * sin(pitch)
+			marks.append(m.merged({"bearing": heading + rad_to_deg(atan2(local.x, ahead))}))
 	queue_redraw()
 
 
@@ -42,7 +51,10 @@ func _draw() -> void:
 		if not m.has("bearing"):
 			continue
 		var off := clampf(offset_of(m["bearing"]), -REACH * PER_DEGREE + 6, REACH * PER_DEGREE - 6)
-		UiHudDraw.diamond(self, Vector2(mid + off, 5), 5, _tone(m))
+		if m.get("goal", false):
+			UiHudDraw.goal(self, Vector2(mid + off, 8), 5.5, _tone(m))
+		else:
+			UiHudDraw.diamond(self, Vector2(mid + off, 5), 5, _tone(m))
 	var y := 18.0 + UiStyle.px(17) * 1.15
 	draw_colored_polygon(PackedVector2Array([Vector2(mid, y), Vector2(mid + 5, y + 7), Vector2(mid - 5, y + 7)]), UiStyle.TEXT)
 

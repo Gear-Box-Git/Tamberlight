@@ -26,7 +26,7 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 ## Shops, contracts and trade
 
-Off unless the server runs with `--preview trade`. Then `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts`, `works` (the furnace) and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The four screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
+On in every world. `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts`, `works` (the furnace) and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The four screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
 
 Workshops and bases work the same way, off unless the server runs with `--preview craft` or `--preview bases`. `UiState.making` holds the last news of each kind as the server sent it. The screens are in `client/bases`: `making.gd` turns the news into words and into what the screens show, and `make_desk.gd` sends one request at a time and looks again every ten seconds.
 ## Friends, party and company
@@ -68,12 +68,13 @@ A third argument to the capture sets text size, such as `2.0`.
 
 - No on-screen keyboard, so typing a name or address needs a keyboard.
 - Voice shows who is talking; carrying the sound itself is not built.
-- Friends, News and Law on the wrist device say they are not open yet.
+- The wrist device has no News page to show: there is no news yet. Friends, Law and Gear are left out of its tabs while the server has them switched off.
 - The map has no zoom to a landing pad, and the job board cannot post or share jobs.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
 
 `tests/live_people.gd` starts two players who become friends, party up, talk and lend a ship on a real server, in about 15 seconds. Linux only.
 
 `tests/live_trade.gd` buys and sells on a real server, in about ten seconds.
+`tests/live_guard.gd` hires a bodyguard, with a second player who signs and is paid, in about five minutes.
 
 `tests/live.gd` plays through joining, refusal, a lost connection and playing here against real servers. Run it after changing `UiGameLink` or the connection code.
