@@ -119,7 +119,7 @@ fn market_record(m: &Market) -> RecordChange {
 fn key(who: AccountId) -> String {
     format!("{:032x}", who.0)
 }
-fn port_named(station: &str) -> Option<&'static Port> {
+pub(crate) fn port_named(station: &str) -> Option<&'static Port> {
     PORTS.iter().find(|p| p.station == station)
 }
 

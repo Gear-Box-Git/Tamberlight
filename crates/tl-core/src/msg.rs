@@ -1,6 +1,6 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -106,6 +106,8 @@ pub enum Action {
     Deal(DealAsk),
     /// Stuck on foot: back to the nearest place to stand, after a wait. Answered with [`GameEvent::Back`].
     BringBack,
+    /// Where your ships are, and having one brought to you. Answered with [`GameEvent::Ships`].
+    Ships(ShipAsk),
     /// Only for test worlds, where someone looks for faults.
     Test(TestAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
@@ -277,6 +279,7 @@ pub enum GameEvent {
     Story(StoryNews),
     Local(LocalNews),
     Back(BackNews),
+    Ships(ShipNews),
     /// To the wearer only.
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.
