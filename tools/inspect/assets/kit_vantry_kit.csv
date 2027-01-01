@@ -71,4 +71,4 @@ va_plant,places/vantry_kit.glb,144,0,0,0,0,yes,/mnt/project-files/checks/review/
 va_shop_a,places/vantry_kit.glb,23144,0,0,0,0,yes,/mnt/project-files/checks/review/vantry_pieces.jpg,front and above,,
 va_shop_b,places/vantry_kit.glb,24814,0,0,0,0,yes,/mnt/project-files/checks/review/vantry_pieces.jpg,front and above,,
 va_shop_c,places/vantry_kit.glb,33457,0,0,0,0,yes,/mnt/project-files/checks/review/vantry_pieces.jpg,front and above,,
-va_wall_lamp,places/vantry_kit.glb,576,0,0,0,0,yes,/mnt/project-files/checks/props/last_shared_props.jpg,"still, 6 sides","the shade is open at the top, so its light shows from above, and the arm runs into its side | round parts are plainly few-sided",
+va_wall_lamp,places/vantry_kit.glb,576,0,0,0,0,no,,,,
