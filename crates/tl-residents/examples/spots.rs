@@ -10,13 +10,13 @@ use tl_residents::{crowd::{clear_of, room_at}, Library, Stages};
 /// Address, building, middle, reach in metres, and how many at most.
 type Zone = (&'static str, &'static str, (f64, f64, f64), f64, usize);
 const ZONES: &[Zone] = &[
-    ("corrin_ring/repair_dock", "corrin_hangar", (-17.0, 0.0, -6.5), 11.0, 8),
-    ("corrin_ring/hiring_hall", "corrin_hangar", (19.0, 0.0, -13.0), 8.0, 6),
-    ("corrin_ring/long_table", "corrin_hangar", (-8.0, 0.0, 28.5), 7.0, 7),
-    ("corrin_ring/marshals_office", "corrin_hangar", (15.0, 0.0, 27.0), 5.0, 3),
-    ("corrin_ring/tower", "corrin_hangar", (18.0, 0.0, -25.0), 5.0, 3),
-    ("corrin_ring/tamber_mutual", "corrin_hangar", (-20.0, 0.0, 14.0), 5.0, 3),
-    ("corrin_ring/harbour_board", "corrin_hangar", (5.0, 0.0, 30.0), 5.0, 3),
+    ("corrin_ring/repair_dock", "corrin_hall", (7.0, 0.5, -15.0), 7.0, 8),
+    ("corrin_ring/hiring_hall", "corrin_hall", (9.0, 0.2, 9.0), 6.0, 6),
+    ("corrin_ring/long_table", "corrin_hall", (8.9, 1.3, 24.0), 7.0, 7),
+    ("corrin_ring/marshals_office", "corrin_hall", (-1.0, 2.9, -35.0), 6.0, 3),
+    ("corrin_ring/tower", "corrin_hall", (8.0, 1.1, -22.0), 5.0, 3),
+    ("corrin_ring/tamber_mutual", "corrin_hall", (-4.0, 0.3, 12.0), 6.0, 3),
+    ("corrin_ring/harbour_board", "corrin_hall", (3.0, 0.0, 0.0), 6.0, 3),
     ("vantry/port", "vantry", (26.0, 0.0, 9.0), 13.0, 9),
     ("vantry/port_clinic", "vantry", (68.8, 0.3, 6.0), 4.5, 3),
     ("vantry/oda_noodles", "vantry", (46.0, 0.3, 0.0), 6.0, 7),
@@ -71,7 +71,10 @@ fn main() {
             if at.distance(middle) > reach {
                 continue;
             }
-            let Some(at) = room_at(&built.place, at) else { continue };
+            // A wheel's floor rises towards its ends, and a table top there is no floor.
+            let round = built.place.round;
+            let floor = if round > 0.0 { round - (round * round - at.z * at.z).sqrt() } else { at.y };
+            let Some(at) = room_at(&built.place, at.with_y(floor)).filter(|p| round == 0.0 || (p.y - floor).abs() < 0.1) else { continue };
             if !air(&built.out(at, glam::DQuat::IDENTITY)) {
                 airless += 1;
                 continue;

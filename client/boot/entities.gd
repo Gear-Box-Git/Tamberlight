@@ -46,6 +46,8 @@ var _lit: Dictionary[int, bool] = {}
 var _helmets: Dictionary[int, bool] = {}
 ## How dark each ship was when last heard of.
 var _dimmed: Dictionary[int, float] = {}
+## Which ships have been given their outside lights, and whether those for landing are on.
+var _landing: Dictionary[int, bool] = {}
 
 
 func _ready() -> void:
@@ -198,6 +200,19 @@ func _on_state(id: int, state: Dictionary) -> void:
 	if ships.has(id) and state["ship"] != null:
 		ships[id].apply_visible(state["ship"])
 		_wick(id, state["ship"]["dimmed"])
+		if Game.has_preview("life"):
+			_outside_lights(id, state["ship"])
+
+
+## The ones on the wings blink as long as the ship is there, and those underneath shine while it stands on its
+## lift engines with the legs out. Only changes are passed on: a wrecked ship's lights are put out elsewhere.
+func _outside_lights(id: int, ship: Dictionary) -> void:
+	var landing: bool = ship["gear"] > 0.1 and ship["lift"] > 0.02
+	if not _landing.has(id):
+		ships[id].set_lights(&"nav", true)
+	if _landing.get(id) != landing:
+		ships[id].set_lights(&"landing", landing)
+	_landing[id] = landing
 
 
 ## The rod glows as the lights go out. While they come back it is spent, wherever the ship is now.
@@ -273,6 +288,7 @@ func _remove(id: int) -> void:
 	_lit.erase(id)
 	_helmets.erase(id)
 	_dimmed.erase(id)
+	_landing.erase(id)
 	_coming.erase(id)
 	if nodes.has(id):
 		nodes[id].queue_free()

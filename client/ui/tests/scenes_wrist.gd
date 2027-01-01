@@ -54,6 +54,13 @@ static func wrist_crew(root: Node) -> void:
 	_app(root, "Crew")
 
 
+static func wrist_news(root: Node) -> void:
+	var w := UiWristFlat.new()
+	w.start_app = "News"
+	_screen(root, w)
+	w.state.take({"news": UiDemo.news()})
+
+
 static func _app(root: Node, name: String) -> void:
 	var w := UiWristFlat.new()
 	w.start_app = name
