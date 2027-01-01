@@ -162,12 +162,17 @@ fn land_at_vantry(cleared: bool) -> (Game<MemoryStorage>, Vec<ToClient>, i64) {
 }
 
 fn come_down(game: &mut Game<MemoryStorage>, cleared: bool) {
+    come_down_by(game, cleared, DVec3::ZERO);
+}
+
+/// The same, this far beside the pad.
+fn come_down_by(game: &mut Game<MemoryStorage>, cleared: bool, aside: DVec3) {
     let item = ship_of(game, ANN);
     let down = PilotInput { translate: DVec3::NEG_Y * 0.4, lift_engines: true, gear_down: true, mode: tl_core::ship::FlightMode::Air, ..Default::default() };
     let above = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::Y * 30.0, rot: DQuat::IDENTITY };
     let (above, _) = game.world.change_frame(&above, &Default::default(), FrameId::Body(body::ORU), game.tick()).unwrap();
     let s = game.ship_mut(item).unwrap();
-    s.pose = above;
+    s.pose = Pose { pos: above.pos + aside, ..above };
     s.vel = Default::default();
     s.visible.mode = down.mode;
     s.visible.panels = 0.0;
@@ -189,6 +194,32 @@ fn come_down(game: &mut Game<MemoryStorage>, cleared: bool) {
     }
     let s = game.ship(item).unwrap().1;
     assert!(s.on_ground(), "still up at {} moving {}", s.pose.pos, s.vel.linear);
+}
+
+#[test]
+fn a_ship_that_slides_on_to_its_pad_has_landed() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    let item = ship_of(&game, ANN);
+    come_down(&mut game, true);
+    // As if the legs had met the floor 30 m short of the pad and she had slid from there.
+    let pad = game.ship(item).unwrap().1.pose;
+    let away = pad.rot * DVec3::X * -30.0;
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    let item = ship_of(&game, ANN);
+    let still = PilotInput { gear_down: true, mode: tl_core::ship::FlightMode::Air, ..Default::default() };
+    let landed = |m: &ToClient| matches!(m, ToClient::Event(GameEvent::Tower { line: TowerLine::Landed, .. }));
+    come_down_by(&mut game, true, away);
+    fly(&mut game, 60, still);
+    assert!(!events(&mut game, ANN).iter().any(landed), "that is not her pad");
+    assert!(game.ship(item).unwrap().1.landing.is_some());
+    let up = game.ship(item).unwrap().1.pose.pos.normalize();
+    let s = game.ship_mut(item).unwrap();
+    s.pose.pos = pad.pos + up * 0.02;
+    fly(&mut game, 60, still);
+    assert!(events(&mut game, ANN).iter().any(landed), "she stands on her pad and nobody noticed");
+    assert!(game.ship(item).unwrap().1.landing.is_none(), "the pad is still promised");
 }
 
 #[test]
