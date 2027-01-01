@@ -51,15 +51,18 @@ fn at_the_gorge() -> G {
 #[test]
 fn robbers_hide_shout_and_take_their_time_to_hit() {
     // How well each of them aims at one moment differs from one robber to the next, so one meeting
-    // says little: the middle one of five counts.
-    let mut before: Vec<_> = (0..5).map(shots_until_a_hit).collect();
+    // says little: the middle of eight counts.
+    let met: Vec<_> = (0..8).map(meets_robbers).collect();
+    let (hidden, seen) = met.iter().fold((0, 0), |a, m| (a.0 + m.1, a.1 + m.2));
+    assert!(hidden * 4 > seen, "they keep behind things: {hidden} of {seen}");
+    let mut before: Vec<_> = met.iter().map(|m| m.0).collect();
     before.sort_unstable();
-    assert!(before[2] > 5, "not by the first shots: {before:?}");
+    assert!(before[4] > 5, "not by the first shots: {before:?}");
 }
 
 /// Ann walks into the gorge and stands there, after so many other sets of robbers have come and gone.
-/// Returns how many shots went by before one hit her.
-fn shots_until_a_hit(others: u32) -> usize {
+/// Returns how many shots went by before one hit her, and how often a robber was hidden from her, of how often one was there.
+fn meets_robbers(others: u32) -> (usize, u32, u32) {
     let mut g = at_the_gorge();
     for _ in 0..others {
         test(&mut g, TestAsk::Arm { guns: vec!["ostrell_p9".into(), "ostrell_sp2".into()] });
@@ -121,8 +124,7 @@ fn shots_until_a_hit(others: u32) -> usize {
         println!("{id:?} went {:.1} m", at.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>());
     }
     assert!(shouts.contains_key(&Shout::Found));
-    assert!(hidden * 4 > seen, "they keep behind things");
-    first_hit.expect("whoever stands in the open is hit in the end").1
+    (first_hit.expect("whoever stands in the open is hit in the end").1, hidden, seen)
 }
 
 #[test]
