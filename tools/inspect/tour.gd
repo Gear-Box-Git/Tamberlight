@@ -63,6 +63,8 @@ func _stop(why: String) -> void:
 
 func _do(what: String, with: PackedStringArray) -> void:
 	refused.clear()
+	if what in ["foot", "ship", "model", "hour"]:
+		_say("# %s %s" % [what, with[0]])
 	match what:
 		"foot", "ship":
 			await _ask([what, with[0]])
