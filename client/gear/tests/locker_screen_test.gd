@@ -122,6 +122,10 @@ func _suit() -> void:
 	_check(s.note.text.contains("heavier chest"), "says why not: '%s'" % s.note.text)
 	await _press(s, "buy:dray_light_pack")
 	_check(_asked.is_empty(), "asked for what it cannot have: %s" % [_asked])
+	s.open_slot("")
+	s.show_kit([], [], [], 0.0)
+	await _wait()
+	_check(s.list.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "You have no armour. The wardrobe in your flat sells some."), "with no armour at all it says where to buy it")
 	s.free()
 
 

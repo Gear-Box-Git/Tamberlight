@@ -190,7 +190,7 @@ impl Yard {
         self.ask(i, Action::Interact { target, point: point.into() })
     }
     fn offer(&mut self, i: usize) -> Option<u64> {
-        let GameEvent::Jobs { offers, .. } = self.g.jobs().screen(account(i)) else { return None };
+        let GameEvent::Jobs { offers, .. } = self.g.jobs().screen(account(i), 0) else { return None };
         offers.first().map(|o| o.id)
     }
     /// Takes the job and has its crate in hand.

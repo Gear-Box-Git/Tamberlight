@@ -2,7 +2,6 @@
 
 use super::*;
 use tl_core::fight::Work;
-use tl_gear::{armour::Weight, catalogue::Maker};
 use tl_law::{
     marshal::Cause as StopCause,
     prison::{Chore, BLOCKS, MOST_CARRIED_KG},
@@ -281,11 +280,7 @@ impl Fight {
         }
         let old = &self.fighters.get(&who).ok_or(Refusal::Gone)?.kit;
         let mut kit = Kit { stored: old.stored.clone(), paint: old.paint, blade: old.blade.clone(), supplies: old.supplies, dressings: 5, kept: old.kept.clone(), ..Kit::default() };
-        for g in guns {
-            kit.arm(&self.cat, g, 7);
-        }
-        kit.dress(&self.cat, Maker::Ostrell, Weight::Medium, &PieceSlot::ALL);
-        kit.thrown.extend([("ostrell_frag".into(), 3), ("dray_smoke".into(), 2)]);
+        kit.arm_for_trying(&self.cat, guns);
         // What a player made goes to the locker in the books. The rest is put away here, but not what the
         // last time gave them, or the locker would fill up.
         let worn: Vec<_> = kit.worn.pieces.iter().map(|p| p.id()).collect();
