@@ -23,8 +23,8 @@ CLASH = re.compile(r"^<<<<<<< [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n", re
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 
 
-def git(*args, check=True):
-    return subprocess.run(["git", *args], check=check, capture_output=True, encoding="utf-8", errors="replace")
+def git(*args, check=True, say=None):
+    return subprocess.run(["git", *args], check=check, input=say, capture_output=True, encoding="utf-8", errors="replace")
 
 
 def api(path, *args):
@@ -56,10 +56,33 @@ class Broken(Exception):
     """Git could not do its work, which says nothing about the pull request."""
 
 
+def bring(head):
+    """This clone lacks most files until something needs them. Git fetches what a merge needs by itself, but asks for the
+    files of the merge before too, which only exist here, and then gets nothing: "not our ref". So fetch them first:
+    what both sides changed, and what came or went, where git looks for renames."""
+    wanted = set()
+    for base in git("merge-base", "--all", "HEAD", head).stdout.split():
+        sides = []
+        for side in ("HEAD", head):
+            lines = git("diff", "--raw", "--no-renames", "--no-abbrev", base, side).stdout.splitlines()
+            sides.append({path: what.split() for what, _, path in (l.partition("\t") for l in lines)})
+        for side in sides:
+            for path, (_, _, old, new, how) in side.items():
+                if how != "M" or all(path in s for s in sides):
+                    wanted |= {old, new}
+    # Nothing but zeros stands for no file.
+    asked = "".join(f"{blob}\n" for blob in sorted(wanted) if blob.strip("0"))
+    here = subprocess.run(["git", "cat-file", "--batch-check"], input=asked, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"}, capture_output=True, encoding="utf-8").stdout
+    missing = "".join(l.split()[0] + "\n" for l in here.splitlines() if l.endswith(" missing"))
+    if missing:
+        git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", check=False, say=missing)
+
+
 def merge(number, head, title):
     """None if it merged, or the files that clash. Nothing is left behind then. Broken if git failed with no clash at all."""
     old, ours, theirs = (version_at(at) for at in (git("merge-base", "HEAD", head).stdout.strip(), "HEAD", head))
-    for _ in range(2):  # this clone fetches files when it needs them, and that can fail for a moment
+    for _ in range(2):  # fetching can fail for a moment
+        bring(head)
         done = git("merge", "--no-ff", "--no-edit", "-m", f"Merge #{number}: {title}", head, check=False)
         clashes = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split("\n")[:-1]
         if done.returncode == 0 or clashes:
