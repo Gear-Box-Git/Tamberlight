@@ -34,7 +34,19 @@ const ALL: Array[Dictionary] = [
 		"then": "Walk round it. The other outposts are listed by moon in this menu."},
 	{"title": "Ship combat", "about": "Ten kilometres from a raiders' lair, whole and loaded.", "needs": "combat", "asks": [["mend"], ["ship", "flight/raiders"]],
 		"then": "Fly at Cutter's Shelf, straight ahead. They show themselves within a few seconds."},
-	{"title": "Foot combat and the law", "about": "In the street at Vantry, with guards, townsfolk and a clinic. Robbers camp in the gorge to the north.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"]],
+	{"title": "A gunfight on foot", "about": "In armour at the mouth of the gorge beside Vantry, with a rifle, a pistol and grenades. Four robbers camp behind the scrap ahead.", "needs": "fight",
+		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["foot", "gorge_camp/arrive_1"]],
+		"then": "T takes out the rifle and the right mouse button aims. Go from one thing to hide behind to the next. Crouch behind something low and stand up to shoot over it. R loads, G throws, J dresses a wound. Start this again and all of them are back."},
+	{"title": "A gunfight, close in", "about": "The same robbers, with a pump shotgun, a very fast short gun and a heavy revolver.", "needs": "fight",
+		"asks": [["mend"], ["arm", ["harrow_breaker", "volt_spark", "kettle_pocket"]], ["foot", "gorge_camp/arrive_1"]],
+		"then": "T goes from gun to gun. These are for a few steps away, so get in among them. G throws smoke or a grenade to cover you."},
+	{"title": "A gunfight from far off", "about": "The same robbers, with a bolt-action long gun, a support gun and a pistol.", "needs": "fight",
+		"asks": [["mend"], ["arm", ["cal_sporting", "ostrell_sg8", "volt_sprint"]], ["foot", "gorge_camp/arrive_1"]],
+		"then": "Stand close behind a crate and aim over it, and the gun lies still on it. Crouch to hide. Hold Shift while you aim to hold your breath. T changes guns."},
+	{"title": "A gunfight with a shell launcher", "about": "The same robbers, with a launcher that lobs small bombs and a shotgun for when they come close.", "needs": "fight",
+		"asks": [["mend"], ["arm", ["harrow_tamper", "dray_porter"]], ["foot", "gorge_camp/arrive_1"]],
+		"then": "Shells drop as they fly, so aim above them: the marks under the crosshair show how much. They burst behind cover, so shoot past what the robbers hide behind."},
+	{"title": "Foot combat and the law", "about": "In the street at Vantry, with guards, townsfolk and a clinic.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"]],
 		"then": "T takes out a gun. Shoot at somebody and see who minds. Start this again to be healed, let out and forgiven."},
 	{"title": "Crafting", "about": "At Vantry's port with money and crates.", "needs": "craft",
 		"asks": [["empty"], ["ship", "pad/7/0"], ["crates", "ondra_gas", 3], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
@@ -43,7 +55,11 @@ const ALL: Array[Dictionary] = [
 		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
 		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
-		"then": "Plot a crossing, keep the nose on it while the drive warms, and go."},
+		"then": "Plot a crossing, line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
+	{"title": "Interdiction: hold your own", "about": "The same, with raiders near who will put a damper on you.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"], ["interdict", false]],
+		"then": "Plot a crossing and go. When the damper takes hold, steer to keep the flame in its ring until the minute is up. Or give up the crossing, and turn and fight."},
+	{"title": "Interdiction: stop a raider", "about": "In a Mastiff, eight kilometres behind a raider who is about to cross away.", "needs": "wick", "asks": [["mend"], ["empty"], ["ship", "flight/far"], ["model", "mastiff"], ["interdict", true]],
+		"then": "Put the nose on the ship whose lights are going out and press 5. Keep it there until the flame is out."},
 	{"title": "Animals: dune grazers", "about": "On Oru's open country, 45 metres from a grazing herd.", "needs": "animals", "asks": [["mend"], ["foot", "animal/dune_grazer"]],
 		"then": "Walk up slowly. Take out the scanner and hold it on one to learn about it. Run or shoot and the whole herd goes."},
 	{"title": "Animals: a hunting pack", "about": "45 metres from a pack, with a herd near by.", "needs": "animals", "asks": [["mend"], ["foot", "animal/pack_hunter"]],
@@ -62,7 +78,10 @@ const ALL: Array[Dictionary] = [
 		"then": "Stand up, leave the cockpit and take the stair down to the docking lobby. The airlock is at its front end. Go in, open the outer door and step out. Hold Alt to hold on to the hull, and O to be flown home."},
 	{"title": "Guns and armour", "about": "At the gunsmith in Vantry with 50,000 credits.", "needs": "fight",
 		"asks": [["mend"], ["money", 50000], ["foot", "vantry/term_gunsmith"]],
-		"then": "Buy a gun and try it, then see to the suits next door. What you cannot carry is kept in the gun locker of your hangar."},
+		"then": "Every gun can be tried on the range from the counter before you buy it. Then see to the suits next door. What you cannot carry is kept in the gun locker of your hangar."},
+	{"title": "The firing range", "about": "Four lanes by the gunsmith in Vantry, with every gun to try for nothing.", "needs": "fight",
+		"asks": [["mend"], ["foot", "firing_range/arrive_1"]],
+		"then": "Walk up to a lane and press F to choose a gun. F there again sends the target out to 100 metres and changes guns. Your shots are counted on the screen beside you."},
 	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
 		"then": "Esc, Friends and party, Mentors, then ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
@@ -132,11 +151,13 @@ static func ask(a: Array) -> Dictionary:
 		"foot", "ship": value = {"type": "Go", "to": a[1], "ship": a[0] == "ship"}
 		"model": value = {"type": "Ship", "model": a[1]}
 		"mend": value = "Mend"
+		"arm": value = {"type": "Arm", "guns": a[1]}
 		"upright": value = "Upright"
 		"empty": value = "EmptyHold"
 		"money": value = {"type": "Money", "amount": a[1]}
 		"crates": value = {"type": "Crates", "good": a[1], "count": a[2]}
 		"story": value = {"type": "Story", "story": a[1], "chapter": a[2]}
+		"interdict": value = {"type": "Interdict", "runaway": a[1]}
 		"hour": value = {"type": "Hour", "value": a[1]}
 		"job": value = {"type": "Job", "key": a[1]}
 		"skip": value = "Skip"

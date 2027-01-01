@@ -31,6 +31,7 @@ fn main() {
     }
     let folder = std::env::temp_dir().join(format!("tamberlight-skirmish-{}", std::process::id()));
     let mut host = Host::start(HostOptions {
+        history_days: None,
         bind: ([127, 0, 0, 1], port).into(),
         folder: folder.clone(),
         data: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),

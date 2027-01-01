@@ -6,8 +6,10 @@ uniform float red : hint_range(0.0, 1.5) = 0.0;
 uniform float dark : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
-	vec3 seen = textureLod(screen, SCREEN_UV, blur * 4.5).rgb;
-	float edge = smoothstep(0.35, 1.35, length((UV - 0.5) * vec2(2.0, 1.8)));
+	float side = length((UV - 0.5) * vec2(2.0, 1.8));
+	float edge = smoothstep(0.35, 1.35, side);
+	// Worst at the sides, so that whoever is hurt can still aim, if badly.
+	vec3 seen = textureLod(screen, SCREEN_UV, blur * mix(1.4, 4.5, smoothstep(0.1, 0.8, side))).rgb;
 	float grey = dot(seen, vec3(0.3, 0.59, 0.11));
 	seen = mix(seen, vec3(grey), dark * 0.7);
 	seen = mix(seen, vec3(0.30, 0.02, 0.01), clamp(edge * red, 0.0, 0.85));

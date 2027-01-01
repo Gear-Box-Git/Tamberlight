@@ -20,5 +20,7 @@
 {"check": "ends", "what": "pipe ends in the air", "part": "own:fit/rust", "at": [0.0, 2.0, 1.2], "thick": 0.36, "long": 5.82, "points": [0.0, -1.0, 0.0], "free": 1.99},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:hull/steel", "at": [0.0, 5.8, 9.0], "thick": 0.26, "long": 2.63, "points": [0.0, -1.0, 0.0], "free": 3.0},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:hull/steel", "at": [2.6, 5.8, -8.0], "thick": 0.26, "long": 2.73, "points": [-0.15, -0.99, -0.0], "free": 3.0, "times": 2},
-{"check": "ends", "what": "pipe ends in the air", "part": "pl_turbine#1/steel", "at": [7.6, 5.0, 13.4], "thick": 0.18, "long": 5.01, "points": [0.0, 1.0, 0.0], "free": 3.0}
+{"check": "ends", "what": "pipe ends in the air", "part": "pl_turbine#1/steel", "at": [7.6, 5.0, 13.4], "thick": 0.18, "long": 5.01, "points": [0.0, 1.0, 0.0], "free": 3.0},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:fit/steel_dark", "other": "own:hull/timber", "at": [2.54, 0.01, 6.57], "area": 0.045},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:door_warm/rust", "other": "own:door_warm/steel_satin", "at": [0.08, 0.34, -9.65], "area": 0.032}
 ]

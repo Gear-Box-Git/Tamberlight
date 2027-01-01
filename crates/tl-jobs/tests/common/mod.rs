@@ -9,7 +9,13 @@ pub const BOB: AccountId = AccountId(1001);
 
 pub fn content() -> Content {
     static ONCE: std::sync::OnceLock<Content> = std::sync::OnceLock::new();
-    ONCE.get_or_init(|| Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap()).clone()
+    let load = || {
+        let mut c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
+        // A round number, so that bonds and shares of it are easy to follow. Not what tea is worth in the game.
+        c.goods.get_mut("tea_and_coffee").unwrap().value = 30;
+        c
+    };
+    ONCE.get_or_init(load).clone()
 }
 pub fn open(disk: &MemoryStorage) -> Result<Jobs<MemoryStorage>, JobError> {
     let mut j = Jobs::open(Ledger::open(disk.clone())?, content())?;

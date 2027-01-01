@@ -80,6 +80,22 @@ pub enum FightAction {
     /// In the Hale mine: dig, weigh, mend, cook, or try the way out, at a point there.
     Labour { target: EntityId, point: String },
     Favour { to: EntityId, seconds: u32 },
+    /// Go to the firing range from a counter that sells guns, a locker, or the range's own door, or
+    /// change guns while there. `gun`: a lent one of this kind, or else copies of those they carry.
+    Range { target: EntityId, point: String, gun: Option<Lent> },
+    /// Back to where they came from.
+    LeaveRange,
+}
+
+/// A gun to try at the range. It costs nothing and never leaves it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lent {
+    pub id: String,
+    pub parts: Vec<String>,
+    /// As in `KitCard`, which scripts cannot read as an unsigned number.
+    pub seed: i64,
+    /// As in `MadeCard::quality`; 500 is what shops sell.
+    pub quality: i64,
 }
 
 /// The gun that [`FightAction::Build`] begins with.
@@ -188,6 +204,8 @@ pub struct Hands {
     pub reloading: bool,
     /// Breath spent, 0 to 1.
     pub winded: f32,
+    /// The gun lies on something, which steadies it.
+    pub rested: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -223,14 +241,28 @@ pub enum GunMoment {
     Rough,
     Jammed,
     Cleared,
-    ReloadStarted { from_pack: bool },
+    ReloadStarted { from_pack: bool, empty: bool },
     MagazineOut,
     MagazineIn,
     Opened,
     RoundIn,
     Closed,
+    Worked,
     ReloadDone,
     NothingToLoad,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Shout {
+    /// They have seen someone to fight.
+    Found,
+    Hurt,
+    Loading,
+    /// Making for cover further back.
+    Back,
+    /// Going round, or forward.
+    Forward,
+    GiveUp,
 }
 
 /// One shot of a [`Burst`].
@@ -338,6 +370,8 @@ pub enum FightEvent {
     Area { name: String, threat: Option<Threat>, tax_bp: i64 },
     /// Seconds left in the Hale mine and grams dug by each block. `None` on walking free.
     Prison { left: Option<i64>, block: u8, dug: Vec<i64> },
+    /// The lane of the firing range that is theirs, counted from 0. `None` on leaving.
+    Range { lane: Option<u8> },
     // About someone in sight.
     Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
     /// Each piece with how worn it is, in tenths.
@@ -350,6 +384,13 @@ pub enum FightEvent {
     Shots { who: EntityId, burst: Burst },
     /// A shot or blow landed. `plate`: armour took most of it.
     Struck { who: EntityId, limb: Limb, plate: bool },
+    /// The player's own shot or blow landed on someone. Several at once are told of as one. `fell`:
+    /// that put them down.
+    Hit { who: EntityId, limb: Limb, plate: bool, fell: bool },
+    /// The player was hit from there, and how hard, 0 to 1.
+    Stung { from: Pose, hard: f32 },
+    /// One of the computer's people calls out to the others.
+    Shout { who: EntityId, what: Shout },
     Swung { who: EntityId },
     /// Wanted for a serious crime, or no longer.
     Wanted { who: EntityId, wanted: bool },
