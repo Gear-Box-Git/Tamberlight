@@ -142,7 +142,7 @@ impl Cabin {
 
     /// What to fly round: the hull, and the ramps and stairs, as if all were down.
     fn pieces(&self) -> impl Iterator<Item = Convex> + '_ {
-        self.hull().iter().chain(self.ramps()).map(|sides| Convex { sides: sides.clone(), centre: DVec3::ZERO, rot: glam::DQuat::IDENTITY, vel: DVec3::ZERO, spin: DVec3::ZERO })
+        self.hull().iter().chain(self.ramps()).chain(self.bumps()).map(|sides| Convex { sides: sides.clone(), centre: DVec3::ZERO, rot: glam::DQuat::IDENTITY, vel: DVec3::ZERO, spin: DVec3::ZERO })
     }
 
     /// Whether the straight way between two spots is clear of the hull for a ball.
