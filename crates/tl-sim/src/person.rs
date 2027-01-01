@@ -20,7 +20,7 @@ use tl_foot::{
     testworld::{Convex, Gravity, Solid, TestWorld, Water},
     Capsule, Collision, Exit, FootInput, FootState, Hit,
 };
-use tl_world::{Environment, World};
+use tl_world::{body, Environment, World};
 
 /// A ship people may be in or near, as it is now.
 pub struct Aboard<'a> {
@@ -345,8 +345,7 @@ fn building(out: &mut TestWorld, b: &Built, doors: &Doors, pose: &Pose, vel: DVe
         return;
     }
     let put = |c: &Block, own: DVec3| Solid { centre: pose.pos + pose.rot * c.at, half: c.half, rot: pose.rot * c.rot, vel: vel + pose.rot * own };
-    let close = b.place.colliders.iter().zip(&b.round).filter(|(c, (at, r))| c.point.is_none() && at.distance(local) < reach + r);
-    out.solids.extend(close.map(|(c, _)| put(c, DVec3::ZERO)));
+    out.solids.extend(b.still(local, reach).map(|c| put(c, DVec3::ZERO)));
     let close = b.leaves(doors).filter(|(c, _)| c.at.distance(local) < reach + c.half.length());
     out.solids.extend(close.map(|(c, p)| put(&c, doors.speed(&b.place, p))));
 }
@@ -683,6 +682,17 @@ impl Around<'_> {
         out.air_density = env.air_density;
         for (b, doors) in scene().iter().zip(&self.doors.0).filter(|(b, _)| b.pose.frame == s.frame) {
             building(&mut out, b, doors, &b.pose, DVec3::ZERO, mid, reach);
+        }
+        // Corrin Ring is one building in two frames: its wheel goes past whoever floats by the hub.
+        let ring = [FrameId::Body(body::CORRIN), FrameId::Body(body::CORRIN_RIM)];
+        if ring.contains(&s.frame) {
+            for (b, doors) in scene().iter().zip(&self.doors.0).filter(|(b, _)| b.pose.frame != s.frame && ring.contains(&b.pose.frame)) {
+                let Some((p, v)) = self.world.change_frame(&b.pose, &Velocity::default(), s.frame, self.tick) else { continue };
+                let first = out.solids.len();
+                building(&mut out, b, doors, &p, v.linear, mid, reach);
+                let spin = p.rot * v.angular;
+                out.solids[first..].iter_mut().for_each(|c| c.vel += spin.cross(c.centre - p.pos));
+            }
         }
         for base in &self.doors.1 {
             let pose = &base.built.pose;

@@ -1283,6 +1283,7 @@ func play_wick() -> void:
 			last = ui.state.wick["state"]
 			note("wick: %s" % ui.state.wick)
 		await wait(0.2)
+	await until(func() -> bool: return "You are across" in heard, 5) # the words come just after
 	say(last == "warming" and "You are across" in heard, "across, from %s to %s: %s" % [from, ui.state.here, ui.state.wick])
 
 

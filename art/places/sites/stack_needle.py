@@ -10,6 +10,7 @@ from ..kit.place import Place
 from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh, T
 from ..kits.stackhouse import FRAME, KIT, PAINT
+from ..kits.screens import KIT as SCREENS
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import SILL, boxes, deck, door, entry, finish, flight, footing, lock, pad, rails, room, side
 
@@ -195,13 +196,13 @@ def roof(p):
     p.own_mesh("roof", m)
     p.put("sk_dish_4", (CX - 3.6, y, CZ + 0.4), 25)
     flight(p, CX + 4.8, CZ - 3.95, 90, 12.1)
-    p.put("pr_terminal", (CX - 0.4, y, CZ + 1.5), 180)
+    p.put("pr_terminal_dish", (CX - 0.4, y, CZ + 1.5), 180)
     p.point("term_dish", "terminal", (CX - 0.4, y, CZ + 0.6), 1.4, 180, "Dish control")
     p.light((CX, y + 2.6, CZ), "#FFE7C8", 2, 9, far=120)
 
 
 def build():
-    p = Place("stack_needle", [KIT, STATION])
+    p = Place("stack_needle", [KIT, STATION, SCREENS])
     footing(p, SILL, -20, 20, -49, 29, seed=31)
     s = pad(p, 0, -24.5, "RELAY", fuel=(-1, 0.2))
     s.spawn("arrive_n", CX - 4.6, 24.5, 180)
