@@ -55,7 +55,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn_in, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -284,7 +284,12 @@ struct Ship {
     stowed: Option<u16>,
     /// Not in the books: never saved, and nothing to do with jobs.
     lent: bool,
+    /// Its last long burn: where to, which place there it was given, and the tick it has left that by.
+    lane: Option<(u16, u64, u64)>,
 }
+
+/// Seconds after a burn should have ended that nobody else is sent to the same place in the sky.
+const LANE_CLEAR: f64 = 120.0;
 
 impl Ship {
     /// Whether an outer door leads somewhere: the ground, or a station when it is on a port.
@@ -1079,6 +1084,7 @@ impl<S: Storage> Game<S> {
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
         let levers = saved.as_ref().and_then(SavedShip::levers).unwrap_or(set);
         let stowed = saved.as_ref().and_then(|s| s.stowed);
+        let lane = saved.as_ref().and_then(|s| s.lane);
         let air = airlock::filled(&model, saved.as_ref().map_or(&[], |s| &s.air));
         let id = self.new_id();
         if let Some(w) = &mut self.wicks {
@@ -1086,7 +1092,7 @@ impl<S: Storage> Game<S> {
         }
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane },
         );
         Ok(())
     }
@@ -1535,11 +1541,18 @@ impl<S: Storage> Game<S> {
         }
         // Oru has one port, so that is where people going there want to be.
         let to = if to == body::ORU { body::VANTRY } else { to };
-        plot_burn(&self.world, &mut s.state, &self.specs[&s.model], to, self.tick).map_err(|e| match e {
+        let now = self.tick.0;
+        let taken: Vec<u64> = self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect();
+        let lane = (0..).find(|n| !taken.contains(n)).unwrap_or(0);
+        let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
+        plot_burn_in(&self.world, &mut s.state, &self.specs[&s.model], to, lane, self.tick).map_err(|e| match e {
             PlotError::TooClose => Refusal::Invalid,
             PlotError::Blocked(_) => Refusal::NoSpace,
             PlotError::NotEnoughFuel => Refusal::NotAllowed,
-        })
+        })?;
+        let takes = s.state.burn.map_or(0.0, |b| b.duration) + LANE_CLEAR;
+        s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
+        Ok(())
     }
 
     fn plot_wick(&mut self, who: AccountId, to: Option<u16>) -> Result<(), Refusal> {
@@ -1839,6 +1852,7 @@ impl<S: Storage> Game<S> {
             was: Was { down: true, ..Was::default() },
             doors: CabinDoors::default(),
             air: airlock::filled(model, &[]),
+            lane: None,
             excused: true,
             lent: true,
             pilot: None,
@@ -2809,6 +2823,7 @@ impl<S: Storage> Game<S> {
         let pad = elsewhere.map(|(_, st)| st).find_map(|st| Some((st.id, st.tower.pad(s.item)?)));
         let mut saved = SavedShip::of(&s.state, &s.levers, pad);
         saved.stowed = s.stowed;
+        saved.lane = s.lane;
         saved.air = airlock::missing(s);
         RecordChange::put(KIND_SHIP, key(s.item), serde_json::to_vec(&saved).expect("finite numbers"))
     }
