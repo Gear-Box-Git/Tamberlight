@@ -11,7 +11,7 @@
     "ruben": (body: "m2", wear: "work", dye: "#6E7F8D", busy: Read, home: (near: Place("corrin_hall"), at: (10.0, 0.18, 9.0), yaw: -180.0)),
     "benno": (body: "m2", wear: "work", dye: "#D9D2C0", busy: Drink, home: (near: Place("corrin_hall"), at: (11.6, 1.28, 23.9), yaw: 90.0)),
     "ilse": (body: "f", wear: "dray", dye: "#6B7075", busy: Read, home: (near: Place("corrin_hall"), at: (1.9, 2.59, -34.0), yaw: 90.0)),
-    "hollis": (body: "m", wear: "work", dye: "#E8E8E4", busy: Read, home: (near: Place("corrin_hall"), at: (9.7, 1.08, -22.0), yaw: 90.0)),
+    "hollis": (body: "m", wear: "work", dye: "#E8E8E4", busy: Read, home: (near: Place("corrin_hall"), at: (5.5, 1.23, -23.4), yaw: 90.0)),
     "nadia": (body: "f", wear: "work", dye: "#33363B", home: (near: Place("corrin_hall"), at: (-5.3, 0.44, 14.0), yaw: -90.0)),
     "perpetua": (body: "f2", wear: "work", dye: "#24262B", home: (near: Place("corrin_hall"), at: (5.2, 0.02, 3.0), yaw: 90.0)),
     "cass": (body: "f", wear: "work", dye: "#EDE6D3", home: (near: Place("corrin_hall"), at: (-2.0, 0.89, 20.0), yaw: -60.0)),
