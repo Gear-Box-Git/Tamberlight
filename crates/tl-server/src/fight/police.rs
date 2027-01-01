@@ -317,6 +317,11 @@ impl Fight {
         self.me(on, FightEvent::Stopped { by: id, why, seconds: TO_ANSWER as f32, fine });
     }
 
+    /// Whom this guard or marshal has stopped.
+    pub(super) fn stopped_by(&self, by: AccountId) -> Option<AccountId> {
+        self.police.stopped.iter().find(|(_, s)| s.by == by).map(|(on, _)| *on)
+    }
+
     /// Guards stop whoever walks past them with goods that are not theirs to have.
     fn guards_look(&mut self, h: &Here) {
         let guards: Vec<_> = self.fighters.iter().filter(|(a, f)| self.side(**a) == Some(Side::Law) && f.able(h.tick()) && f.mind.as_ref().is_some_and(|m| m.foe.is_none() && m.kind != warder::KIND)).collect();
