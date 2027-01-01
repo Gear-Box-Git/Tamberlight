@@ -143,9 +143,12 @@ impl Fight {
         if tick.0.is_multiple_of(SECOND) {
             self.take_heart(h);
         }
+        self.watch(h);
         let theirs: Vec<_> = self.fighters.iter().filter(|(_, f)| f.is_npc()).map(|(a, f)| (*a, f.id)).collect();
         for (who, id) in theirs {
-            if self.fighters[&who].able(tick) {
+            let warder = self.fighters[&who].mind.as_ref().is_some_and(|m| m.kind == warder::KIND);
+            let haste = if warder { self.haste(who) } else { 1.0 };
+            if !warder && self.fighters[&who].able(tick) {
                 if (tick.0 + id.0).is_multiple_of(THINK) {
                     self.decide(h, who);
                 }
@@ -156,7 +159,7 @@ impl Fight {
                 f.input = still(&f.foot);
             }
             let s = f.body.symptoms(&self.body);
-            f.foot.speed_scale = if f.able(tick) { s.speed } else { 0.0 };
+            f.foot.speed_scale = if f.able(tick) { s.speed * haste } else { 0.0 };
             // Most stand still most of the time, and need no more than a look at the floor now and then.
             let idle = f.foot.grounded && f.input.move_dir == DVec3::ZERO && f.foot.vel.length() < 0.01 && f.input.yaw == f.foot.last_input_yaw && f.input.pitch == f.foot.last_input_pitch;
             if idle && !(tick.0 + id.0).is_multiple_of(10) {
@@ -420,14 +423,7 @@ impl Fight {
             stuck = 0;
         }
         if let Some(dir) = look {
-            let d = (foot.basis.inverse() * dir).normalize_or(DVec3::NEG_Z);
-            let most = TURN * TICK_DT;
-            let turn = |want: f64, have: f64| {
-                let gap = (want - have + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
-                gap.clamp(-most, most)
-            };
-            input.yaw += turn((-d.x).atan2(-d.z), foot.look_yaw);
-            input.pitch += turn(d.y.clamp(-1.0, 1.0).asin(), foot.look_pitch);
+            face(&mut input, foot, dir);
         }
         let f = self.fighters.get_mut(&who).expect("just seen");
         let empty = f.in_hand.is_some() && f.kit.guns[0].loaded() == 0 && !f.kit.guns[0].reloading();
@@ -463,8 +459,20 @@ fn bursts(me: &Fighter, tick: Tick) -> bool {
     at >= late && at < late + long && !(at - late).is_multiple_of(7)
 }
 
-fn still(foot: &FootState) -> FootInput {
+pub(super) fn still(foot: &FootState) -> FootInput {
     FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..FootInput::default() }
+}
+
+/// Turns them towards this, as fast as they can.
+pub(super) fn face(input: &mut FootInput, foot: &FootState, dir: DVec3) {
+    let d = (foot.basis.inverse() * dir).normalize_or(DVec3::NEG_Z);
+    let most = TURN * TICK_DT;
+    let turn = |want: f64, have: f64| {
+        let gap = (want - have + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+        gap.clamp(-most, most)
+    };
+    input.yaw += turn((-d.x).atan2(-d.z), foot.look_yaw);
+    input.pitch += turn(d.y.clamp(-1.0, 1.0).asin(), foot.look_pitch);
 }
 
 pub(super) fn near_line(p: DVec3, a: DVec3, b: DVec3) -> f64 {

@@ -129,6 +129,9 @@ def place(name, folder=PLACES):
             turn, origin = about_y(p["turn"] * o), np.array(p["origin"], float)
             at, rot = origin + turn @ (at - origin) + np.array(p["travel"]) * o, turn @ rot
         rows.append((at, c["half"], rot, c["point"] or "box {} ({:.1f} x {:.1f} x {:.1f} m)".format(i, *(2 * np.array(c["half"])))))
+    # The prison mine stands on the rock of its cave, which is in neither file: two level floors.
+    if name == "hale_prison":
+        rows += [(np.array([-22.0, top - 0.05, 20.0]), [90.0, 0.05, 70.0], np.eye(3), "the rock") for top in (0.0, -15.0)]
     spots = [s["at"] for s in d["spawns"]] + [p["at"] for p in d["points"]]
     solid = {c["point"] for c in d["colliders"]}
     hollow = [n for n in moves if n not in solid and d["own"] and n in kit(name)]

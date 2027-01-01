@@ -1,5 +1,5 @@
 """Seamless texture sets made from noise. Albedo is near-white so material colours can tint it.
-Each set is <name>_a.jpg (colour), <name>_n.jpg (normal, OpenGL), <name>_r.jpg (AO, roughness, 0)."""
+Each set is <name>_a.jpg (colour), <name>_n.jpg (normal, OpenGL), <name>_r.jpg (AO, roughness, metal)."""
 import os
 import zlib
 
@@ -222,6 +222,25 @@ def _sets(name, rng):
         pits, _ = cells(rng, 30, 30, 1.0)
         pit = smooth(0.62, 0.9, pits) * smooth(0.55, 0.8, n(0.2))
         return grey(a - 0.16 * pit), h - 0.16 * pit, 0.92 + 0.08 * mid, 1 - 0.35 * pit, 1.5
+    if name in ("broken", "ore"):  # a fresh break in stone: grain, small chips, a few dark specks. "ore" has metal in it as well
+        big, mid, fine = n(0.35), n(0.1), n(0.012, 0.4)
+        e, who = cells(rng, 9, 9, 1.0)
+        chip = rng.random(81)[who]
+        h = 0.5 * big + 0.35 * chip * smooth(0.0, 0.12, e) + 0.25 * mid + 0.16 * fine
+        a = 0.66 + 0.16 * big + 0.12 * (chip - 0.5) + 0.16 * (fine - 0.5)
+        a = a * (1 - 0.35 * smooth(0.72, 0.85, n(0.03)))
+        c = np.stack([a, a * 0.99, a * 0.965], 2)
+        if name == "broken":
+            return c, h, 0.95 + 0 * a, 0.7 + 0.3 * smooth(0.0, 0.1, e), 1.7
+        lie = n(0.5, 0.8)
+        vein = 1 - smooth(0.0, 0.013 + 0.02 * mid, np.abs(n(0.45, 0.9) - 0.5))   # crooked threads
+        vein = np.maximum(vein, 1 - smooth(0.0, 0.008, np.abs(n(0.3, 0.9) - 0.42))) * smooth(0.25, 0.5, lie)
+        fleck = smooth(0.80, 0.86, n(0.02, 0.6)) * smooth(0.35, 0.6, n(0.25))
+        metal = np.clip(np.maximum(vein, fleck), 0, 1)
+        stain = smooth(0.05, 0.0, np.abs(n(0.45, 0.9) * 0 + vein - 1) - 0.95) * 0.3 + 0.35 * smooth(0.55, 0.8, lie)
+        c = c * 0.62 * (1 - stain[..., None] * np.array([0.05, 0.28, 0.5]))
+        c = c * (1 - metal[..., None]) + np.array([0.80, 0.60, 0.32]) * (0.75 + 0.3 * fine[..., None]) * metal[..., None]
+        return c, h + 0.08 * metal, 0.95 - 0.5 * metal, 0.8 + 0.2 * smooth(0.0, 0.1, e), 1.7, metal
     if name == "strata":  # canyon wall, 60 m a tile: level beds of uneven thickness, cut into blocks, coloured like client/world/ground.gdshader
         y, x = np.mgrid[0:S, 0:S] / S
         big, mid, fine = n(0.5), n(0.12), n(0.02, 0.4)
@@ -349,7 +368,8 @@ def _rooms(size=1024):
 
 
 NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "dry_slab", "snow", "terrazzo", "wood", "plaster", "brick",
-         "flagstone", "rock", "stone", "strata", "tile", "cloth", "hide", "grating", "crazing", "blown_sand", "blown_snow", "blown_dust"]
+         "flagstone", "rock", "stone", "strata", "tile", "cloth", "hide", "grating", "crazing", "blown_sand", "blown_snow", "blown_dust",
+         "broken", "ore"]
 
 
 def build(out, names=NAMES):
@@ -358,9 +378,9 @@ def build(out, names=NAMES):
         _rooms().save(f"{out}/rooms_a.jpg", quality=90)
     for name in names:
         if name.startswith("blown_"):
-            a, nrm, r, ao = blown(name)
+            (a, nrm, r, ao), metal = blown(name), []
         else:
-            a, h, r, ao, k = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
+            a, h, r, ao, k, *metal = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
             dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
             dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k * 4
             nrm = np.stack([dx, dy, np.ones_like(h)], 2)
@@ -371,4 +391,4 @@ def build(out, names=NAMES):
         else:
             im(a).save(f"{out}/{name}_a.jpg", quality=88)
         im(nrm * 0.5 + 0.5).save(f"{out}/{name}_n.jpg", quality=92, subsampling=0)
-        im(np.stack([ao, r, 0 * r], 2)).save(f"{out}/{name}_r.jpg", quality=88)
+        im(np.stack([ao, r, metal[0] if metal else 0 * r], 2)).save(f"{out}/{name}_r.jpg", quality=88)
