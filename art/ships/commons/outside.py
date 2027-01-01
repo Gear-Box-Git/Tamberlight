@@ -7,7 +7,7 @@ from shipkit.mats import BLACK, COPPER, DARK, GREY, RED, STEEL, YELLOW, pal
 from stray import patchwork as W
 from stray.patchwork import P
 from .plan import *
-from .parts import far_port, fender, flat, lit, pane, prism, pwall, roof, rungs, thrusters, wall_x, wall_y
+from .parts import far_port, fender, flat, lit, pane, pwall, roof, rungs, thrusters, wall_x, wall_y
 
 
 lattice = functools.partial(W.lattice, sides=4)               # square bar, as nobody gets near it
@@ -157,7 +157,7 @@ def street_roof(ship, sh):
         y0, y1 = a+(b-a)*k/n, a+(b-a)*(k+1)/n
         ym, gz = (y0+y1)/2, c+.35
         rz = gz+(1.3, 1.7, 1.1)[k % 3]
-        out.join(prism(sh, names[k], [(-4.5, gz-.1), (4.5, gz-.1), (4.5, gz), (0, rz), (-4.5, gz)], y0+.05, y1-.05) if detail() else _lid(sh, names[k], y0+.05, y1-.05, gz, rz))
+        out.join(sh.prism(names[k], [(-4.5, gz-.1), (4.5, gz-.1), (4.5, gz), (0, rz), (-4.5, gz)], y0+.05, y1-.05) if detail() else _lid(sh, names[k], y0+.05, y1-.05, gz, rz))
         if detail() < 2:
             p, q = y0+1.4, y1-1.4                            # the Street's ceiling from above, round its skylights
             for xa, xb, ya, yb in ((-4.17, 4.17, y0, p), (-4.17, 4.17, q, y1), (-4.17, -2.9, p, q), (-.7, .7, p, q), (2.9, 4.17, p, q)):

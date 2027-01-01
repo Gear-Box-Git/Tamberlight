@@ -275,7 +275,7 @@ def workshop(ship):
                 rack.join(P.box(.05, .05, 2.1, H.YELLOW, 0, (a, b, 1.05)))
         for k, (a, q, m) in enumerate(((-1.2, .12, H.toolbox(H.OLIVE)), (-.55, .12, H.jar(.12, .3, H.PIPERED)), (-.25, .12, H.jar(.12, .3, H.PIPEBLUE)), (.5, .12, H.drill_head(.16, .3, 2, 7).at(0, 0, .175)), (1.15, .12, H.toolbox(RED)),
                                        (-1.3, .72, H.bottle(.09, .4, H.PIPEBLUE)), (-1.05, .72, H.bottle(.09, .4, H.LAG)), (-.8, .72, H.bottle(.09, .4, H.PIPERED)), (.4, .72, H.jar(.09, .22, H.CREAM)), (.65, .72, H.jar(.09, .22, H.CREAM)), (1.2, .72, H.toolbox(H.YELLOW)),
-                                       (-1.1, 1.32, H.hose_coil(.18, H.HOSE, 2).turned("x", 0).at(0, -.20, .02)), (.55, 1.32, pump(.09, .34)), (1.2, 1.32, H.jar(.11, .28, RED)))):
+                                       (-1.1, 1.32, H.hose_coil(.18, H.HOSE, 2).turned("x", 0).at(0, -.20, .02)), (.55, 1.32, H.pump(.09, .34)), (1.2, 1.32, H.jar(.11, .28, RED)))):
             rack.join(m.at(a, -.27, q+.016))
         stand(ship, rack, "-y", y1, .35, z)
         hang(ship, H.gauges(3, .1), "+y", FORE, 1.6, z+1.6)
@@ -496,24 +496,6 @@ def captain(ship):
     frames(ship, x0, WALL_X, (75.6, 78, 80.5, 82.6), z, z+HEAD)
     bulb(ship, "light_captain_1", (4.5, 79.3, z+HEAD), 1.2, 7)
     bulb(ship, "light_captain_2", (9.6, 79.3, z+HEAD), 1.2, 7)
-
-
-def pump(r, ln, mat=H.PIPEBLUE):
-    """H.pump() with its snail casing facing outwards."""
-    m = H.pump(r, ln, mat)
-    v, c = np.asarray(m.v), np.array([.36*ln, 0, 1.45*r])
-    for k, (i, mt, s, u) in enumerate(m.f):
-        if mt != H.CAST or not s or len(i) != 4:
-            continue
-        p = v[list(i)]
-        d, far = p.mean(0)-c, np.hypot(*(p-c)[:, 1:].T)
-        a = math.atan2(d[2], d[1])
-        w = r*(.20+.20*(a % math.tau)/math.tau)                   # the casing is a tube of this radius round `mid`
-        mid = c+(.62*r+w)*np.array([0, math.cos(a), math.sin(a)])
-        q = p.mean(0)-mid
-        if np.ptp(far) > .001*r and abs(np.linalg.norm(q)/w-.95) < .12 and np.dot(np.cross(p[1]-p[0], p[2]-p[0]), q) < 0:
-            m.f[k] = (i[::-1], mt, s, u)
-    return m
 
 
 def lamp():
@@ -789,7 +771,7 @@ def hall(ship):
         y = -76-3.4*k
         m = P.box(1.1, 2.3, .22, H.CAST, .015, (0, 0, .11)).join(P.box(1.14, 2.34, .03, H.YELLOW, .006, (0, 0, .20)))
         r, ln = .36, 1.25
-        m.join(pump(r, ln, (H.PIPEBLUE, H.OLIVE, H.YELLOW)[k]).turned("z", 90).at(0, 0, .22))
+        m.join(H.pump(r, ln, (H.PIPEBLUE, H.OLIVE, H.YELLOW)[k]).turned("z", 90).at(0, 0, .22))
         q, h = .36*ln, .22+1.45*r
         if fine():
             a, b = (-1.02*r, q, h+1.35*r), (0, q+.72*r, h)       # outlet and inlet of the pump, in this picture
