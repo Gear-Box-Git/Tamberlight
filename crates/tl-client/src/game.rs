@@ -76,6 +76,8 @@ pub struct Game {
     tales_shown: VarDictionary,
     nav: Nav,
     homes: Homes,
+    /// The place on the map that a course was last asked for to.
+    course: Option<u16>,
     combat: Combat,
     buildings: Buildings,
     crates: Crates,
@@ -427,6 +429,7 @@ impl Game {
             return -1;
         }
         self.homes.forget_course();
+        self.course = to;
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
     }
 
@@ -695,6 +698,11 @@ impl Game {
             let tick = Tick((self.view.now() / TICK_DT) as u64);
             v["ship"]["height"] = if over_land.is_null() { over_land } else { p.clearance(tick).map_or(over_land, Value::from) };
             v["burn"] = burn;
+            // A burn that only goes round something is one half of the course that was asked for.
+            let to = self.homes.moon().or(self.course).and_then(|b| self.view.world().body(b));
+            if let Some(to) = to.filter(|_| v["burn"]["round"].is_string()) {
+                v["burn"]["to"] = to.name.clone().into();
+            }
             if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
             }
@@ -758,6 +766,7 @@ impl Game {
         self.tales_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.homes = Homes::default();
+        self.course = None;
         self.combat = Combat::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();

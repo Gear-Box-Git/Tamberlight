@@ -55,7 +55,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, pad_frame, plot_burn_over, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, plot_course, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -290,6 +290,9 @@ struct Ship {
     lane: Option<(u16, u64, u64)>,
     /// The base its pilot has asked to be taken to.
     bound: Option<u64>,
+    /// What to plot when the burn under way has taken it round a moon: where to, over which spot there, and
+    /// where this burn ends.
+    onward: Option<(u16, Option<DVec3>, (u16, DVec3))>,
 }
 
 /// Seconds after a burn should have ended that nobody else is sent to the same place in the sky.
@@ -1100,7 +1103,7 @@ impl<S: Storage> Game<S> {
         }
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane, bound: None },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed, lent: false, lane, bound: None, onward: None },
         );
         Ok(())
     }
@@ -1573,17 +1576,34 @@ impl<S: Storage> Game<S> {
         if s.state.held {
             return Err(Refusal::Busy); // push off first: plotting takes her out of the station's frame
         }
+        self.plot_ship(ship, to, over)?;
+        if let Some(s) = self.ships.get_mut(&ship) {
+            s.bound = None;
+        }
+        Ok(())
+    }
+
+    /// The second burn of a course that goes round a moon, as soon as the first is over.
+    fn go_round(&mut self, ship: EntityId) {
+        let Some(s) = self.ships.get_mut(&ship).filter(|s| s.onward.is_some() && s.state.burn.is_none()) else { return };
+        let Some((to, over, round)) = s.onward.take() else { return };
+        if is_round(&self.world, &s.state, round, self.tick) {
+            _ = self.plot_ship(ship, to, over); // without fuel for it the pilot sees that there is no course
+        }
+    }
+
+    fn plot_ship(&mut self, ship: EntityId, to: u16, over: Option<DVec3>) -> Result<(), Refusal> {
         let now = self.tick.0;
         let taken: Vec<u64> = self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect();
         let lane = (0..).find(|n| !taken.contains(n)).unwrap_or(0);
         let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
-        plot_burn_over(&self.world, &mut s.state, &self.specs[&s.model], to, over, lane, self.tick).map_err(|e| match e {
+        let course = plot_course(&self.world, &mut s.state, &self.specs[&s.model], to, over, lane, self.tick).map_err(|e| match e {
             PlotError::TooClose => Refusal::Invalid,
             PlotError::Blocked(_) => Refusal::NoSpace,
             PlotError::NotEnoughFuel => Refusal::NotAllowed,
         })?;
-        let takes = s.state.burn.map_or(0.0, |b| b.duration) + LANE_CLEAR;
-        s.bound = None;
+        s.onward = course.round.map(|r| (to, over, r));
+        let takes = course.seconds + LANE_CLEAR;
         s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
         Ok(())
     }
@@ -1887,6 +1907,7 @@ impl<S: Storage> Game<S> {
             air: airlock::filled(model, &[]),
             lane: None,
             bound: None,
+            onward: None,
             excused: true,
             lent: true,
             pilot: None,
@@ -2365,6 +2386,7 @@ impl<S: Storage> Game<S> {
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
             self.watch_ship(id);
+            self.go_round(id);
         }
         self.step_combat();
         self.let_out();

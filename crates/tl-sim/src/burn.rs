@@ -7,7 +7,7 @@ use tl_flight::{
     burn::{duration, Obstacle, PlotError, STRAY},
     Burn, ShipSpec, ShipState,
 };
-use tl_world::{body, Environment, World};
+use tl_world::{body, data::Body, Environment, World};
 
 /// Metres above the top of the air at which a burn ends: near enough to be in the moon's frame.
 const ABOVE_AIR: f64 = 4_000.0;
@@ -45,17 +45,15 @@ pub fn plot_burn_over(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: 
     let still = Velocity::default();
     let place = world.body(to).filter(|b| b.id != body::TAMBER).ok_or(PlotError::TooClose)?;
     let (here, vel) = world.change_frame(&ship.pose, &ship.vel, FrameId::System, tick).ok_or(PlotError::TooClose)?;
-    // What a ship must not burn through.
-    let solid = |id: u16| world.body(id).map_or(0.0, |b| b.radius + b.air.map_or(0.0, |a| a.top));
     // A town means the moon it stands on.
     let town = world.body_pose(to, tick).pos;
-    let under = world.nearest_body(town, tick).filter(|m| town.distance(world.body_pose(*m, tick).pos) < solid(*m));
+    let under = world.nearest_body(town, tick).filter(|m| town.distance(world.body_pose(*m, tick).pos) < world.body(*m).map_or(0.0, solid));
     let moon = under.and_then(|m| world.body(m)).unwrap_or(place);
     let away = here.pos.distance(world.body_pose(moon.id, tick).pos);
     let arrive = Tick(tick.0 + (duration(away, spec.drive.speed) * f64::from(TICK_HZ)) as u64);
     let centre = world.body_pose(moon.id, arrive).pos;
     let back = (here.pos - centre).normalize_or(DVec3::Y);
-    let (mut way, mut reach) = (back, solid(moon.id) + ABOVE_AIR);
+    let (mut way, mut reach) = (back, solid(moon) + ABOVE_AIR);
     let spot = spot.map(|p| world.body_pose(moon.id, arrive).rot * p);
     let town = (moon.id != place.id).then(|| world.body_pose(place.id, arrive).pos - centre);
     if let Some(over) = spot.or(town) {
@@ -75,19 +73,100 @@ pub fn plot_burn_over(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: 
     let (at, _) = world.change_frame(&end, &still, frame, arrive).ok_or(PlotError::TooClose)?;
     let (_, end_vel) = world.change_frame(&at, &still, FrameId::System, arrive).ok_or(PlotError::TooClose)?;
 
-    let round = world.bodies().iter().filter(|b| b.gravity.is_some() || b.id == body::TAMBER);
-    let obstacles: Vec<Obstacle> = round
-        .map(|b| {
-            let pos = world.body_pose(b.id, tick).pos;
-            // Room to wander while lining up, except round the two ends, which are close on purpose.
-            let room = (here.pos.distance(pos) - solid(b.id) - 1.0).min(if b.id == moon.id { ABOVE_AIR / 2.0 } else { STRAY });
-            Obstacle { pos, radius: solid(b.id) + room.max(0.0) }
-        })
-        .collect();
-    let burn = Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &obstacles)?;
+    let burn = Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &in_the_way(world, here.pos, Some(moon.id), tick))?;
     change_ship_frame(world, ship, FrameId::System, tick);
     ship.burn = Some(burn);
     Ok(())
+}
+
+/// What a ship must not burn through: the radius of a body, with its air.
+fn solid(b: &Body) -> f64 {
+    b.radius + b.air.map_or(0.0, |a| a.top)
+}
+
+/// Whatever is round and could be flown into, in the order that `PlotError::Blocked` counts them.
+fn round(world: &World) -> impl Iterator<Item = &Body> {
+    world.bodies().iter().filter(|b| b.gravity.is_some() || b.id == body::TAMBER)
+}
+
+fn in_the_way(world: &World, from: DVec3, to: Option<u16>, tick: Tick) -> Vec<Obstacle> {
+    round(world)
+        .map(|b| {
+            let pos = world.body_pose(b.id, tick).pos;
+            // Room to wander while lining up, except round the two ends, which are close on purpose.
+            let room = (from.distance(pos) - solid(b) - 1.0).min(if Some(b.id) == to { ABOVE_AIR / 2.0 } else { STRAY });
+            Obstacle { pos, radius: solid(b) + room.max(0.0) }
+        })
+        .collect()
+}
+
+/// A way to somewhere, as `plot_course` found it. The first burn of it is the ship's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Course {
+    /// All its burns together.
+    pub seconds: f64,
+    /// Where the first burn ends, in the frame of the body that it goes round. From there the course has to be
+    /// plotted again. `None` when one burn is enough.
+    pub round: Option<(u16, DVec3)>,
+}
+
+/// Plots a burn, or when a moon or a planet is in the way, the first of two that go round it. Without this a
+/// ship on the far side of a moon would have to fly half way round it before it could go anywhere.
+pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, spot: Option<DVec3>, lane: u64, tick: Tick) -> Result<Course, PlotError> {
+    let blocked = match plot_burn_over(world, ship, spec, to, spot, lane, tick) {
+        Ok(()) => return Ok(Course { seconds: ship.burn.map_or(0.0, |b| b.duration), round: None }),
+        Err(PlotError::Blocked(n)) => n,
+        Err(e) => return Err(e),
+    };
+    let still = Velocity::default();
+    let around = round(world).nth(blocked).ok_or(PlotError::Blocked(blocked))?;
+    let (here, vel) = world.change_frame(&ship.pose, &ship.vel, FrameId::System, tick).ok_or(PlotError::TooClose)?;
+    let centre = world.body_pose(around.id, tick).pos;
+    let size = solid(around) + STRAY;
+    let ahead = (world.body_pose(to, tick).pos - centre).normalize_or(DVec3::Y);
+    // Sideways out of its shadow, first towards the side on which the ship is already.
+    let x = (here.pos - centre).reject_from(ahead).normalize_or(ahead.any_orthonormal_vector());
+    let y = ahead.cross(x);
+    let (a, b) = lane_end(lane);
+    let (mut best, mut short) = (None::<(Course, Burn)>, false);
+    for (out, back) in [(1.6, 0.0), (1.6, 1.5), (3.0, 0.0), (3.0, 1.5)] {
+        for turn in 0..8 {
+            let (sin, cos) = (f64::from(turn) * std::f64::consts::FRAC_PI_4).sin_cos();
+            let aside = (x * cos + y * sin) * (size * out + a) - ahead * (size * back + b);
+            let secs = duration(here.pos.distance(centre + aside), spec.drive.speed);
+            let then = Tick(tick.0 + (secs * f64::from(TICK_HZ)) as u64);
+            let end = Pose { frame: FrameId::System, pos: world.body_pose(around.id, then).pos + aside, rot: DQuat::IDENTITY };
+            let Some((at, _)) = world.change_frame(&end, &still, FrameId::Body(around.id), then) else { continue };
+            let Some((_, end_vel)) = world.change_frame(&at, &still, FrameId::System, then) else { continue };
+            let first = match Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &in_the_way(world, here.pos, None, tick)) {
+                Ok(b) => b,
+                Err(e) => {
+                    short |= e == PlotError::NotEnoughFuel;
+                    continue;
+                }
+            };
+            let mut next = ShipState { pose: at, vel: still, fuel: ship.fuel - first.fuel(spec), burn: None, ..ship.clone() };
+            match plot_burn_over(world, &mut next, spec, to, spot, lane, then) {
+                Ok(()) => {
+                    let seconds = first.duration + next.burn.map_or(0.0, |b| b.duration);
+                    if best.is_none_or(|(c, _)| seconds < c.seconds) {
+                        best = Some((Course { seconds, round: Some((around.id, at.pos)) }, first));
+                    }
+                }
+                Err(e) => short |= e == PlotError::NotEnoughFuel,
+            }
+        }
+    }
+    let (course, first) = best.ok_or(if short { PlotError::NotEnoughFuel } else { PlotError::Blocked(blocked) })?;
+    change_ship_frame(world, ship, FrameId::System, tick);
+    ship.burn = Some(first);
+    Ok(course)
+}
+
+/// Whether a ship has come to the end of the first burn of a course, and can go on with the next.
+pub fn is_round(world: &World, ship: &ShipState, round: (u16, DVec3), tick: Tick) -> bool {
+    let here = world.change_frame(&ship.pose, &ship.vel, FrameId::Body(round.0), tick);
+    here.is_some_and(|(p, _)| p.pos.distance(round.1) < 5_000.0)
 }
 
 /// Forgets a plotted burn, or drops out of one under way.
@@ -163,6 +242,39 @@ mod tests {
             // The far side cannot be reached in one go, so then it only comes nearer.
             assert!(off < 0.6, "hour {hour}: {off}");
         }
+    }
+
+    /// From anywhere above a moon there is a way to everywhere else, round it if need be.
+    #[test]
+    fn nobody_is_stuck_behind_a_moon() {
+        let world = World::tamber();
+        let spec = ShipSpec::tern();
+        let (mut went_round, mut tick) = (0, Tick(50_000));
+        for (moon, up) in [body::ORU, body::SILL, body::HALE].into_iter().flat_map(|m| [DVec3::X, DVec3::NEG_X, DVec3::Y, DVec3::NEG_Y, DVec3::Z, DVec3::NEG_Z].map(|u| (m, u))) {
+            let b = world.body(moon).unwrap();
+            let pose = Pose { frame: FrameId::Body(moon), pos: up * (solid(b) + 1_000.0), rot: DQuat::IDENTITY };
+            for to in [body::CORRIN, body::ORU, body::SILL, body::HALE].into_iter().filter(|t| *t != moon) {
+                let mut s = ShipState::new(pose, &spec);
+                let course = plot_course(&world, &mut s, &spec, to, None, 0, tick).unwrap_or_else(|e| panic!("from {up} over {} to {to}: {e:?}", b.name));
+                let used = course.seconds * spec.drive.fuel_rate / spec.fuel_capacity;
+                assert!(used < 0.35, "{used} of the tank");
+                let Some(round) = course.round else { continue };
+                went_round += 1;
+                if to != body::CORRIN {
+                    continue; // one place is enough to fly to
+                }
+                let was = tick;
+                burn(&world, &mut s, &mut tick);
+                assert!(is_round(&world, &s, round, tick), "stopped short");
+                assert_eq!(plot_course(&world, &mut s, &spec, to, None, 0, tick).unwrap().round, None, "the rest is one burn");
+                burn(&world, &mut s, &mut tick);
+                let ring = world.body_pose(to, tick).pos;
+                let far = world.change_frame(&s.pose, &s.vel, FrameId::System, tick).unwrap().0.pos.distance(ring);
+                assert!(far < 20_000.0, "{far} m off");
+                println!("{} {up}: round in {:.0} s, {:.0}% of the tank", b.name, (tick.0 - was.0) as f64 / 30.0, used * 100.0);
+            }
+        }
+        assert!(went_round > 10, "{went_round}");
     }
 
     #[test]

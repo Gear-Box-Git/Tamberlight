@@ -55,10 +55,16 @@ func _run() -> void:
 		note("notice: " + text))
 	ui.state.said.connect(func(line: Dictionary) -> void: note("%s: %s" % [line["who"], line["text"]]))
 	await wait(0.5)
-	ui.screen.test_here.emit("Tester", true)
-	await until(func() -> bool: return ui.state.connected and ui.state.testing, 60)
+	var plain := "ordinary" in OS.get_cmdline_user_args() # a world as players have it, with nothing handed out
+	if plain:
+		ui.screen.play_here.emit("Tester")
+	else:
+		ui.screen.test_here.emit("Tester", true)
+	await until(func() -> bool: return ui.state.connected and ui.state.testing != plain, 60)
 	await wait(1.0)
 	for name: String in OS.get_cmdline_user_args():
+		if name.begins_with("--"):
+			continue
 		_started = Time.get_ticks_msec()
 		print("== ", name)
 		if "/" in name:
@@ -830,7 +836,27 @@ func play_homestead() -> void:
 	await wait(3.0)
 	await land_anywhere()
 	await out_by_the_ramp()
-	await first_base()
+	await first_base(false)
+	# And back again on what is left of the tank that she came with.
+	await in_by_the_ramp()
+	await climb_away()
+	await burn_to("corrin")
+	say(ui.state.ship["fuel"] > 0.03, "back at the Ring with %s of the tank left" % ui.state.ship["fuel"])
+
+
+## What a new player in an ordinary world is told about a first base. Run it with `--preview=bases`.
+func play_ordinary() -> void:
+	await wait(3.0)
+	await press("menu")
+	await wait(0.5)
+	say(ui.screen.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Your bases"), "the menu has Your bases")
+	ui.open("bases")
+	await until(func() -> bool: return ui.state.making.has("mine") and ui.screen.supply.ready_here(), 10)
+	await wait(1.0)
+	var lines: Array = ui.screen._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	note("with %s credits: %s, buttons %s" % [ui.state.money, lines, ui.screen._foot.get_children().map(func(b: Node) -> String: return b.text if b is Button else "")])
+	say(lines.any(func(t: String) -> bool: return "credits short of a base" in t), "and it says what is still to be earned")
+	ui.close_all()
 
 
 ## Home to a base from another port, and away again on what is left in the tank.
@@ -862,19 +888,25 @@ func play_fly_home() -> void:
 	say(ui.state.ship["fuel"] > 0.1, "back at the Ring with %s of the tank left" % ui.state.ship["fuel"])
 
 
-## Off the ground and up until there is room to turn for a burn.
+## Off the ground and up out of the air, where the long drive lights: straight up a little, then nose high on
+## the main engines.
 func climb_away() -> void:
 	ui.controls.flight_mode = "Air"
 	hold.fields = {"lift_engines": true, "translate": Vector3(0, 1, 0)}
+	await until(func() -> bool: return float(ui.state.ship.get("height", 0.0)) > 60.0, 30)
+	ui.controls.gear_down = false
+	ui.controls.throttle = 1.0
 	var next := 0
-	var end := Time.get_ticks_msec() + 300_000
-	while float(ui.state.ship.get("height", 0.0)) < 1500.0 and Time.get_ticks_msec() < end:
+	var end := Time.get_ticks_msec() + 400_000
+	while float(ui.state.ship.get("height", 0.0)) < 94_000.0 and Time.get_ticks_msec() < end:
 		if Time.get_ticks_msec() > next:
-			next = Time.get_ticks_msec() + 10_000
-			note("%s m up, %s m/s, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("speed"), ui.state.ship.get("fuel")])
-		await wait(0.2)
+			next = Time.get_ticks_msec() + 15_000
+			note("%s m up, %s m/s, nose %s, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("speed"), ui.state.ship.get("pitch"), ui.state.ship.get("fuel")])
+		var up := clampf((70.0 - float(ui.state.ship.get("pitch", 0.0))) * 0.04, -1.0, 1.0)
+		hold.fields = {"lift_engines": float(ui.state.ship.get("speed", 0.0)) < 90.0, "rotate": Vector3(up, 0, 0)}
+		await wait(0.1)
 	hold.fields = {}
-	say(float(ui.state.ship.get("height", 0.0)) >= 1500.0, "climbed to %s m, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("fuel")])
+	say(float(ui.state.ship.get("height", 0.0)) >= 94_000.0, "climbed to %s m, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("fuel")])
 
 
 ## The same from the air over Vantry, which is a great deal shorter: down on open ground and out on foot.
@@ -1056,8 +1088,8 @@ func fly_the_burn() -> void:
 	ui.controls.throttle = 1.0
 	var last := ""
 	var end := Time.get_ticks_msec() + 900_000
-	while not ui.state.burn.is_empty() and Time.get_ticks_msec() < end:
-		if ui.state.burn["state"] != last:
+	while (not ui.state.burn.is_empty() or ui._next_by > 0) and Time.get_ticks_msec() < end:
+		if ui.state.burn.get("state", last) != last:
 			last = ui.state.burn["state"]
 			note("burn: %s" % ui.state.burn)
 		await wait(0.2)

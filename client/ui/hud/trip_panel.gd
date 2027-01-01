@@ -35,11 +35,13 @@ static func content(s: UiState) -> Dictionary:
 	var b := s.burn
 	if str(b.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
 		var out := {"title": "Burn to %s" % b["to"], "right": "", "bar": null, "side": null, "rows": []}
+		var round_it: Array = [] if b.get("round") == null else [["text", "First round %s, then on by itself" % b["round"], ""]]
 		if b.get("state") == "burning":
 			if b.get("left_s") != null:
 				out["right"] = "%s left" % UiWords.time_left(b["left_s"])
 				if float(b.get("total_s", 0.0)) > 0.0:
 					out["bar"] = 1.0 - clampf(b["left_s"] / float(b["total_s"]), 0, 1)
+			out["rows"] = round_it
 			return out
 		if b.get("total_s") != null:
 			out["right"] = UiWords.time_left(b["total_s"])
@@ -56,6 +58,7 @@ static func content(s: UiState) -> Dictionary:
 			out["rows"].append(["todo", "Not enough fuel, needs %s" % UiWords.percent(b["fuel"]), "danger"] if short else ["done", "Fuel for the trip, %s" % UiWords.percent(b["fuel"]), ""])
 		if b.get("state") == "ready":
 			out["rows"] = [["done", "Ready to burn", "good"]]
+		out["rows"] = round_it + out["rows"]
 		if not b.get("enough_to_land", true): # said even when ready: there is no way back
 			out["rows"].append(_too_little(b))
 		return out

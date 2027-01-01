@@ -43,6 +43,7 @@ var sound: UiSound
 var controls: UiControls
 var quit := func() -> void: get_tree().quit()
 var _burn := {} ## the burn as it was a frame ago
+var _next_by := 0 ## When to stop waiting for the second burn of a course that goes round a moon.
 var _gave_up := false ## the pilot took the course away
 var _autoland := false
 ## Share of a tank a landing from space may take, with a little to spare, and metres that count as high.
@@ -186,10 +187,20 @@ func _process(dt: float) -> void:
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
 func _watch_burn() -> void:
 	var b := state.burn
+	if not b.is_empty():
+		_next_by = 0
+	elif _next_by > 0 and Time.get_ticks_msec() > _next_by:
+		_next_by = 0
+		controls.cut_engines()
+		state.notice.emit("No way on from here. Set the course again on the map", "attention")
 	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
-		if _burn.get("state") == "burning":
+		var how: String = state.ship.get("burn_ended", "")
+		if _burn.get("state") == "burning" and how == "arrived" and _burn.get("round") != null:
+			# The second burn is plotted by itself, and the lever stays open for it.
+			_next_by = Time.get_ticks_msec() + 3000
+			state.notice.emit("Round %s. Now on to %s" % [_burn["round"], _burn.get("to", "")], "good")
+		elif _burn.get("state") == "burning":
 			controls.cut_engines()
-			var how: String = state.ship.get("burn_ended", "")
 			if how != "arrived" and (how != "" or float(_burn.get("left_s", 0.0)) > 2.0):
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:

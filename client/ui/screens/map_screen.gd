@@ -235,7 +235,7 @@ func facts(id: String) -> Array:
 	var live: Dictionary = state.places.get(id, {})
 	var out := []
 	if id != state.here:
-		out.append(["Trip from here", UiWords.minutes(float(live["trip_min"])) if live.get("trip_min") != null else UNKNOWN, ""])
+		out.append(["Trip from here", UiWords.minutes(float(live["trip_min"])) + (", in two burns" if live.get("round", false) else "") if live.get("trip_min") != null else UNKNOWN, ""])
 		var need: Variant = live.get("fuel")
 		var have: Variant = state.ship.get("fuel")
 		var short: bool = need != null and have != null and float(need) > float(have)

@@ -46,6 +46,12 @@ impl Homes {
         self.bound.set(self.bound.get().filter(|b| b.1 != Some(seq)));
     }
 
+    /// The moon of the base that a course is set to.
+    pub fn moon(&self) -> Option<u16> {
+        let to = self.bound.get()?.0;
+        self.cards.iter().find(|c| c.id == to).map(|c| c.body)
+    }
+
     pub fn forget_course(&mut self) {
         self.bound.set(None);
     }

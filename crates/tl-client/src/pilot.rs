@@ -8,7 +8,7 @@ use tl_core::{EntityId, Pose, Tick};
 use tl_flight::{auto::LANDING_FUEL, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
-use tl_sim::{cabin::ship_spec, ground_under, no_room_to_turn, plot_burn, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
+use tl_sim::{cabin::ship_spec, ground_under, no_room_to_turn, plot_course, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -144,8 +144,10 @@ impl Pilot {
                 None => "align",
             };
             let after = (s.fuel - b.fuel(&self.spec) * (1.0 - gone / b.duration)) / self.spec.fuel_capacity;
+            let round = self.goes_round(b.to);
             json!({
                 "to": self.nearest(b.to),
+                "round": round,
                 "state": stage,
                 "no_room": b.elapsed.is_none() && no_room_to_turn(&self.world, s, &self.spec, tick),
                 "off_line": off.to_degrees(),
@@ -154,7 +156,7 @@ impl Pilot {
                 "distance": s.pose.pos.distance(b.to),
                 "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity,
                 "fuel_after": after,
-                "enough_to_land": !self.has_pull(b.to) || after > LANDING_FUEL,
+                "enough_to_land": round.is_some() || !self.has_pull(b.to) || after > LANDING_FUEL,
             })
         });
         (ship, burn)
@@ -177,12 +179,10 @@ impl Pilot {
         for b in self.world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
             // As if the tank were full, so that the map can say how much is missing.
             let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, held: false, ..self.state().clone() };
-            let mut trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
+            let mut trip = match plot_course(&self.world, &mut there, &self.spec, b.id, None, 0, tick) {
                 Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
                 Err(_) => continue,
-                Ok(()) => there.burn.map_or(Value::Null, |b| {
-                    json!({ "trip_min": b.duration / 60.0, "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity })
-                }),
+                Ok(c) => json!({ "trip_min": c.seconds / 60.0, "fuel": c.seconds * self.spec.drive.fuel_rate / self.spec.fuel_capacity, "round": c.round.is_some() }),
             };
             if let (Some(w), Value::Object(t)) = (self.crossing(b.id, tick), &mut trip) {
                 t.insert("wick".into(), w);
@@ -198,6 +198,16 @@ impl Pilot {
         let away = |b: &&Body| (self.world.body_pose_at(b.id, 0.0).pos.distance(at) - b.radius).max(0.0);
         let stop = |b: &&Body| matches!(b.kind, Kind::Moon | Kind::Station);
         self.world.bodies().iter().filter(stop).min_by(|a, b| away(a).total_cmp(&away(b))).map_or("", |b| b.name.as_str())
+    }
+
+    /// The moon or planet that a burn only goes round, on the way to somewhere else: it ends nowhere near a place.
+    fn goes_round(&self, end: DVec3) -> Option<&str> {
+        let sizes = |b: &&Body| self.world.body_pose_at(b.id, 0.0).pos.distance(end) / (b.radius + b.air.map_or(0.0, |a| a.top));
+        let stop = self.world.bodies().iter().find(|b| b.name == self.nearest(end))?;
+        let off = self.world.body_pose_at(stop.id, 0.0).pos.distance(end) - stop.radius;
+        let there = if stop.kind == Kind::Moon { sizes(&stop) < 1.4 } else { off < 50_000.0 };
+        let all = self.world.bodies().iter().filter(|b| b.gravity.is_some());
+        if there { None } else { all.min_by(|a, b| sizes(a).total_cmp(&sizes(b))).map(|b| b.name.as_str()) }
     }
 
     /// Whether a burn ends at a moon, where landing costs fuel, and not at a station.
@@ -357,6 +367,21 @@ mod tests {
         }
     }
 
+    /// From behind Oru the way to the Ring takes two burns, and the map and the panel say so.
+    #[test]
+    fn a_course_round_a_moon_is_told_of() {
+        use tl_world::{body, Environment};
+        let (spec, world) = (ShipSpec::tern(), World::current());
+        let away = world.body_pose(body::ORU, Tick(0)).pos - world.body_pose(body::CORRIN, Tick(0)).pos;
+        let pos = world.body_pose(body::ORU, Tick(0)).pos + away.normalize() * 295_000.0;
+        let mut s = ShipState::new(Pose { frame: FrameId::System, pos, rot: DQuat::IDENTITY }, &spec);
+        let trips = Pilot::new(EntityId(1), "tern", s.clone(), None).trips(Tick(0));
+        assert_eq!(trips["corrin"]["round"], true, "{trips}");
+        plot_course(&world, &mut s, &spec, body::CORRIN, None, 0, Tick(0)).unwrap();
+        let burn = Pilot::new(EntityId(1), "tern", s, None).instruments(Tick(0)).1;
+        assert_eq!(burn["round"], "Oru", "{burn}");
+    }
+
     #[test]
     fn a_burn_says_what_it_leaves_and_how_it_ended() {
         use tl_core::ship::FlightMode;
@@ -369,10 +394,10 @@ mod tests {
         for (fuel, stop, said, enough) in [(1.0, 9_999, "arrived", true), (0.4, 9_999, "arrived", false), (0.2, 60, "dropped", false)] {
             let mut s = ShipState::new(start, &spec);
             s.fuel = spec.fuel_capacity * fuel;
-            plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
+            tl_sim::plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
             let mut me = Pilot::new(EntityId(1), "tern", s, None);
             let (ship, burn) = me.instruments(Tick(0));
-            assert_eq!(burn["no_room"], false);
+            assert_eq!((&burn["no_room"], &burn["round"]), (&json!(false), &Value::Null));
             assert_eq!((&ship["burn_ended"], &burn["enough_to_land"]), (&json!(""), &json!(enough)), "{burn}");
             let after = burn["fuel_after"].as_f64().unwrap();
             for t in 1..=30 * 600 {
@@ -389,11 +414,11 @@ mod tests {
         // Close beside the station the computer will not turn the ship, and the interface must know.
         let near = Pose { pos: hub + DVec3::Z * 300.0, ..start };
         let mut s = ShipState::new(near, &spec);
-        plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
+        tl_sim::plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
         assert_eq!(Pilot::new(EntityId(1), "tern", s, None).instruments(Tick(0)).1["no_room"], true);
         // Run dry on the way.
         let mut s = ShipState::new(start, &spec);
-        plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
+        tl_sim::plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
         s.fuel = spec.fuel_capacity * 0.05;
         let mut me = Pilot::new(EntityId(1), "tern", s, None);
         for t in 1..=30 * 600 {

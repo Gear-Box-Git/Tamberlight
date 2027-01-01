@@ -81,6 +81,13 @@ func test_engines_stop_when_a_burn_ends() -> void:
 		ui.link.game.now = {"connected": true, "context": "pilot", "burn": {}, "ship": {"burn_ended": end[0]}}
 		await frames(3)
 		same(said[-1], end[1], "as the game says")
+	await burn.call({"to": "Corrin Ring", "round": "Oru", "state": "burning", "left_s": 1.0})
+	ui.link.game.now = {"connected": true, "context": "pilot", "burn": {}, "ship": {"burn_ended": "arrived"}}
+	await frames(3)
+	same([ui.controls.throttle, said[-1]], [1.0, "Round Oru. Now on to Corrin Ring"], "half way round the lever stays open for the second burn")
+	ui._next_by = 1
+	await frames(3)
+	same([ui.controls.throttle, said[-1]], [0.0, "No way on from here. Set the course again on the map"], "but not for ever")
 	ui.link.game.now["ship"] = {}
 	await frames(2)
 	ui._set_course("oru")

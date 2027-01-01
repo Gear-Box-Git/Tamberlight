@@ -230,6 +230,32 @@ fn a_base_with_a_pad_takes_the_ship_and_fills_it_up() {
     }
 }
 
+/// From behind a moon the ship goes round it, and then on, without being asked twice.
+#[test]
+fn a_course_from_the_far_side_of_a_moon_goes_round_it() {
+    let mut g = game(&[ANN]);
+    let to = |g: &Game<MemoryStorage>, b: u16| g.world.body_pose(b, g.tick()).pos;
+    let away = to(&g, body::ORU) - to(&g, body::CORRIN);
+    let behind = g.world.body_pose(body::ORU, g.tick()).rot.inverse() * away.normalize();
+    lift(&mut g, ANN, body::ORU, behind, 96_000.0);
+    g.request(ANN, TxId(700), Action::PlotBurn { to: Some(body::CORRIN) }).unwrap();
+    let (mut burns, mut lit) = (0, false);
+    for _ in 0..30 * 600 {
+        let levers = PilotInput { mode: FlightMode::Travel, throttle: 1.0, ..Default::default() };
+        g.step(|_, _| Control::Pilot(levers));
+        let now = ship(&g, ANN).burn.is_some_and(|b| b.elapsed.is_some());
+        burns += i32::from(now && !lit);
+        lit = now;
+        if burns == 2 && !now {
+            break;
+        }
+    }
+    let s = ship(&g, ANN);
+    let (at, _) = g.world.change_frame(&s.pose, &s.vel, FrameId::System, g.tick()).unwrap();
+    let far = at.pos.distance(to(&g, body::CORRIN));
+    assert!(burns == 2 && far < 20_000.0, "{burns} burns, {far} m from the Ring, {} left", s.fuel / 24_000.0);
+}
+
 /// Whoever puts up a bed wakes in it when they die near by, and nowhere near it when they die far away.
 #[test]
 fn a_bed_in_a_base_wakes_its_owner() {
