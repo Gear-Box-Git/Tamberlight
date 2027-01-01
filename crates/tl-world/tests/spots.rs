@@ -122,7 +122,12 @@ fn spots(world: &World) -> Vec<Spot> {
         let across = (sill.height(sill.off(d, way, 60.0)) - sill.height(d)).abs();
         if sill.level(d) < 0.98 || rises(&sill, d, 90.0) > 2 { -1.0 } else { deep.min(40.0) - across }
     }), None));
-    all.push(sill.spot("Sill", "Broken ice blocks", sill.best(|d| { let c = cover(&sill, d); if c.rock < 0.45 || c.rock > 0.51 { -1.0 } else { 10.0 - relief(&sill, d, 300.0) * 0.05 } }), None));
+    // Among the slabs, on one of them, with more of them standing on some sides and a way out on the others.
+    let blocks = sill.best(|d| {
+        let (open, steep) = (rises(&sill, d, 60.0), cover(&sill, d).rock);
+        if sill.level(d) < 0.98 || steep > 0.3 || open > 5 || rises(&sill, d, 400.0) > 6 { -1.0 } else { sill.view(d, 60.0, false).1.min(25.0) + 0.5 * sill.view(d, 60.0, true).1.min(20.0) + 0.5 * sill.view(d, 150.0, false).1.min(30.0) }
+    });
+    all.push(sill.spot("Sill", "Broken ice blocks", blocks, Some(sill.view(blocks, 60.0, false).0)));
     all.push(sill.spot("Sill", "Southern ice plain", direction(-80.0, 60.0), None));
 
     all.push(hale.spot("Hale", "Crater rim", hale.best(|d| if hale.level(d) < 0.95 { -1.0 } else { hale.view(d, 400.0, true).1 - hale.view(d, 400.0, false).1.max(0.0) }), None));

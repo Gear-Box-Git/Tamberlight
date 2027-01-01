@@ -10,6 +10,8 @@ extends SceneTree
 ##   NAME space FRAME X Y Z TX TY TZ            from a point to another, in a body's or station's own axes; -1 is the system
 ##   NAME rock LEAST MOST ABOVE SIDE OFF        a belt rock by radius, from so many radii above it (see belt_lab.gd)
 ##   NAME site SCENE X Y Z HEADING PITCH        at an outpost, which is built there; heading from its own -Z to +X
+##   NAME ship MODEL AROUND ABOVE LENGTHS       a ship in open space, shut and stowed, from so many of its lengths off: AROUND 0 is its
+##                                              starboard side, which the Sun shines on, 90 its bow, 180 the dark side
 ## Words: sun=DEGREES up (the morning one), sun=-DEGREES for night, time=SECONDS, storm (at: in the middle of Oru's dust
 ## storm, LAT and LON are then degrees off it), fov=DEGREES, lit (waits for the sky's own light, for nights), edge (to a pixel: no smoothing).
 
@@ -24,6 +26,7 @@ var ground: Node3D
 var cam := Camera3D.new()
 var eye := Vector3(7, 3, 5)
 var built := {}
+var ships: Array[Node3D] = []  # the one in this picture, if any
 
 
 func _initialize() -> void:
@@ -135,6 +138,19 @@ func _take(w: PackedStringArray) -> void:
 				frame = int(n[0])
 				at = [n[1], n[2], n[3]]
 				look = Vector3(n[4] - n[1], n[5] - n[2], n[6] - n[3]).normalized()
+		"ship":
+			frame = 1
+			at = [30000000.0, 4000000.0, -5000000.0]  # far from any station and out of every shadow
+			var ship := ShipModel.create(w[2])
+			var sun: Vector3 = (ground.place_of(0, 1, at[0], at[1], at[2], 0.0).origin as Vector3).normalized()
+			var bow := Vector3.UP.cross(sun).normalized()
+			ship.basis = Basis(sun, sun.cross(bow), -bow).orthonormalized()
+			var out := Vector3.RIGHT.rotated(Vector3.BACK, deg_to_rad(n[1])).rotated(Vector3.UP, deg_to_rad(n[0]))
+			ship.position = eye - ship.basis * (out * n[2] * ship.data.length + ship.data.box.get_center())
+			look = -(ship.basis * out)
+			up = ship.basis.y
+			root.add_child(ship)
+			ships.append(ship)
 		"rock":
 			var rocks: Node3D = belt.get_node("Rocks")
 			var home: Array = rocks.station()
@@ -192,6 +208,9 @@ func _take(w: PackedStringArray) -> void:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [arg.out, w[0]], 0.92)
 	RenderingServer.render_loop_enabled = false
+	for ship in ships:
+		ship.free()
+	ships.clear()
 	var s: Dictionary = world.surroundings
 	print("%s: time %.0f, altitude %.0f, dust %.2f, unfinished after %d rounds, cave %s, %.1f s, %.1f s a frame, %d draws, %d triangles" % [w[0], seconds, s.get("altitude", 0.0), s.get("dust", 0.0), rounds, caves.surroundings.get("cave", "no"), (Time.get_ticks_msec() - began) / 1000.0, (Time.get_ticks_msec() - start) / 1000.0 / drawn,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])

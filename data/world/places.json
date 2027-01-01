@@ -13,7 +13,7 @@
   {"id": "frozen_sea", "group": "Sill", "name": "Frozen sea", "body": 3, "foot": [58569.077, 110041.542, -7943.021], "ship": [58548.544, 110058.258, -7927.198], "heading": 30, "air": false},
   {"id": "pressure_ridge", "group": "Sill", "name": "Pressure ridge", "body": 3, "foot": [-48213.474, -23756.150, -112768.446], "ship": [-48238.193, -23780.892, -112759.727], "heading": 210, "air": false},
   {"id": "edge_of_a_crevasse", "group": "Sill", "name": "Edge of a crevasse", "body": 3, "foot": [89214.196, 55656.311, -67804.168], "ship": [89151.811, 55651.951, -67888.797], "heading": 330, "air": false},
-  {"id": "broken_ice_blocks", "group": "Sill", "name": "Broken ice blocks", "body": 3, "foot": [122117.359, 14994.933, -21579.394], "ship": [122126.944, 14984.543, -21550.811], "heading": 270, "air": false},
+  {"id": "broken_ice_blocks", "group": "Sill", "name": "Broken ice blocks", "body": 3, "foot": [26452.768, -111037.481, 51291.992], "ship": [26469.675, -111108.448, 51324.774], "heading": 60, "air": true},
   {"id": "southern_ice_plain", "group": "Sill", "name": "Southern ice plain", "body": 3, "foot": [10845.256, -123013.004, -18784.534], "ship": [10814.851, -123019.536, -18789.439], "heading": 0, "air": false},
   {"id": "crater_rim", "group": "Hale", "name": "Crater rim", "body": 4, "foot": [-20704.471, 33527.202, -81373.465], "ship": [-20699.093, 33485.549, -81392.969], "heading": 90, "air": false},
   {"id": "floor_of_a_deep_crater", "group": "Hale", "name": "Floor of a deep crater", "body": 4, "foot": [1106.469, -57863.818, 63908.331], "ship": [1107.495, -57917.495, 63967.615], "heading": 210, "air": true},
