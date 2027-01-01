@@ -72,6 +72,8 @@ func _run() -> void:
 		eye.look_at_from_position(t * Vector3(1.1, 1.5, -1.9), t * Vector3(0, 1.05, 0), t.basis.y)
 		eye.make_current()
 		await picture("front")
+	if part in ["", "range"]:
+		await _range()
 	if part in ["", "gear"]:
 		await _gear()
 	if part in ["foam", "buy"]:
@@ -91,8 +93,6 @@ func _run() -> void:
 		boot.get("ui").open("wrist", "Law")
 		await wait(0.3)
 		await picture("here_law")
-	if part in ["", "range"]:
-		await _range()
 	if part == "types": # the same
 		await _types()
 	if part == "gorge": # needs a server with --test
