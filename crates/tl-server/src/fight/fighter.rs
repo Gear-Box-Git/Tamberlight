@@ -1,11 +1,12 @@
 //! One person as a fighter: their body, what they carry and how they hold it.
 
 use super::{npc::Mind, Say};
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{BagCard, Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, Paint, PieceCard, RecordCard, RoundKind, StoredCard, Threat, Work},
+    fight::{BagCard, Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, MagazineCard, Paint, PieceCard, RecordCard, RoundKind, Scars, StoredCard, Threat, Work},
     person::Outside,
     AccountId, EntityId, FrameId, ItemId, Tick,
 };
@@ -56,6 +57,9 @@ pub struct Kit {
     /// What comes in numbers, put by in the locker. Its `gear` stays empty: that is `stored`.
     #[serde(default)]
     pub kept: Pack,
+    /// Kept with what is theirs, so that a clinic's work and its price are in one save.
+    #[serde(default)]
+    pub scars: Scars,
 }
 
 /// What a body keeps in its backpack until someone takes it.
@@ -433,7 +437,7 @@ pub struct Told {
     pub area: Option<(&'static str, Option<Threat>, i64)>,
     pub hands: Hands,
     pub record: RecordCard,
-    pub wearing: (Vec<(String, u8)>, Paint),
+    pub wearing: (Vec<(String, u8)>, Paint, Scars),
     pub slung: Vec<(String, Vec<String>)>,
     pub wanted: bool,
     pub prison: Option<i64>,
@@ -536,10 +540,20 @@ impl Fighter {
         self.untold = true;
     }
 
-    /// What others see on them: each piece, how worn it is in tenths, and their colours.
-    pub fn wearing(&self) -> (Vec<(String, u8)>, Paint) {
+    /// What others see on them: each piece, how worn it is in tenths, their colours and their scars.
+    pub fn wearing(&self) -> (Vec<(String, u8)>, Paint, Scars) {
         let worn = |p: &Piece| ((1.0 - p.sides.iter().sum::<f64>() / 4.0) * 10.0).round() as u8;
-        (self.kit.worn.pieces.iter().map(|p| (p.id(), worn(p))).collect(), self.kit.paint)
+        (self.kit.worn.pieces.iter().map(|p| (p.id(), worn(p))).collect(), self.kit.paint, self.own_kit().scars)
+    }
+
+    /// A bad wound to the head stays on the face. It goes where there is none yet.
+    pub fn scar(&mut self, rng: &mut impl Rng) {
+        let scars = &mut self.own_kit_mut().scars;
+        let free: Vec<_> = (0..scars.len()).filter(|i| scars[*i] == 0).collect();
+        if !free.is_empty() {
+            scars[free[rng.random_range(0..free.len())]] = rng.random_range(70..=100);
+            (self.untold, self.unsaved) = (true, true);
+        }
     }
 
     /// Changes slowly and is slow to work out, so it is kept for half a second.

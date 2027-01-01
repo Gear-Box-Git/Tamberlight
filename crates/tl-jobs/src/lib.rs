@@ -14,6 +14,7 @@ pub mod cases;
 pub mod fights;
 mod testing;
 pub mod marks;
+pub mod rush;
 mod tower;
 mod trade;
 mod travel;

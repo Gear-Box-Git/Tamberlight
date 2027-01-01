@@ -9,7 +9,7 @@ import numpy as np
 from drudge import harrow as H
 from drudge.harrow import CAST, BELLY, SHOULDER, SIDE, ROOF, YELLOW, SOOT, STEEL, section
 from shipkit import guns, Ship, fittings as F, T, chain, detail, fine, prims as P, rot
-from shipkit.mats import BLACK, DARK, GREY, RED, pal
+from shipkit.mats import BLACK, DARK, GREY, MIRROR, RED, pal
 from shipkit.mesh import Mesh
 
 LENGTH, ORIGIN, GROUND = 37.0, 18.5, -7.7
@@ -779,7 +779,7 @@ def bunks(ship):
     # washroom
     g = P.box(1.28, .50, .74, H.WHITE, .010, (0, -.25, .44)).join(H.cupboards(1.24, .70, 3, H.WHITE).at(0, -.50, .10)).join(H.worktop(1.34, .56, (0, -.29, .36, .30)).at(0, 0, .845))
     g.join(H.basin().at(0, -.29, .845)).join(H.tap(.20, .12).at(0, -.075, .845)).join(H.jar(.032, .11, H.PIPEBLUE).at(.38, -.12, .845)).join(H.mug().turned("z", 130).at(-.40, -.14, .845))
-    g.join(H.front(P.box(1.1, .72, .012, CAST, .004, (0, 0, .006)).join(P.box(1.05, .67, .004, "mirror" if "mirror" in H.mats.TILE else pal("#AEB6B8", .06, 1), 0, (0, 0, .015)))).at(0, 0, 1.55))
+    g.join(H.front(P.box(1.1, .72, .012, CAST, .004, (0, 0, .006)).join(P.box(1.05, .67, .004, MIRROR, 0, (0, 0, .015)))).at(0, 0, 1.55))
     g.join(H.front(H.bolts([(x, y, .012) for x in (-.54, .54) for y in (-.35, .35)], .008, .006)).at(0, 0, 1.55))
     ins.join(g.turned("z", -90).at(X, -5.6, UP))
     ship.solid((3.22, -5.6, UP+.43), (.56, 1.34, .86), kind="furniture")

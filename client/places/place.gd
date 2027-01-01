@@ -38,6 +38,8 @@ const SLICE := 1500
 @export var place := ""
 ## Build a little each frame instead of all at once, for places that come into view in flight.
 @export var slowly := false
+var patience := SLICE  ## How long it builds before it waits for the next frame. Less than 0 waits after every piece.
+var _in_hand: Node  # the model being taken apart
 ## Solid boxes for testing in Godot. In play the shared Rust code does this from the .ron file.
 @export var with_collision := false
 
@@ -62,6 +64,12 @@ var _inside_shown := true
 ## The ways its rooms' windows and doors to the outside face, in the place's own frame. Empty if any way.
 var openings: Array[Vector3] = []
 static var _kits: Dictionary = {}
+
+
+## Whoever flies off takes this place away, perhaps while it is being built.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_in_hand):
+		_in_hand.free()
 
 
 func _ready() -> void:
@@ -147,6 +155,7 @@ func _fetch() -> void:
 func _dress(file: String) -> void:
 	var out := {}
 	var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
+	_in_hand = root
 	await _rest()
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		for i in n.mesh.get_surface_count():
@@ -169,7 +178,7 @@ func _dress(file: String) -> void:
 
 ## Waits for the next frame once this one has given enough time to building.
 func _rest() -> void:
-	if slowly and Time.get_ticks_usec() - _slice > SLICE:
+	if slowly and Time.get_ticks_usec() - _slice > patience:
 		await get_tree().process_frame
 		_slice = Time.get_ticks_usec()
 

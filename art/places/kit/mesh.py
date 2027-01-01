@@ -242,6 +242,7 @@ class Mesh:
         L, rot = float(np.linalg.norm(b - a)), align_y(b - a)
         self.cyl(mat, r, L, a, rot, seg, caps=bool(caps), color=color)
         if caps is None:
+            seg = len(self.parts[mat][-1][0]) // 2 - 1        # some kits draw it with fewer sides than asked for
             t = np.linspace(0, 2 * np.pi, seg, endpoint=False)
             ring, fan = np.column_stack([r * np.cos(t), 0 * t, r * np.sin(t)]), np.array([(0, i, i + 1) for i in range(1, seg - 1)])
             for y, up in ((0, -1), (L, 1)):
@@ -303,6 +304,16 @@ class Mesh:
         if both:
             self.add(mat, g, -n, U, idx, c)
         return self
+
+    def holed(self, mat, x0, x1, y0, y1, z0, z1, hole, color=1.0):
+        """Upright plate with a window cut out of it: `hole` is (x0, x1, y0, y1), or (x, y, radius) for a round one."""
+        if len(hole) == 3:
+            a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+            cut = np.column_stack([hole[0] + hole[2] * np.cos(a), hole[1] + hole[2] * np.sin(a)])
+        else:
+            a, b, c, d = hole
+            cut = np.array([(a, c), (b, c), (b, d), (a, d)], float)
+        self.prism(mat, [(x0, -y0), (x1, -y0), (x1, -y1), (x0, -y1)], z1 - z0, (0, 0, z0), rx(90), holes=[cut * [1, -1]], color=color)
 
     def prism(self, mat, outline, depth, at=(0, 0, 0), rot=I3, holes=(), color=1.0, bottom=True):
         """Extrude a flat XZ outline upwards by `depth`."""

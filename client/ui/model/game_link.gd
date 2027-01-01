@@ -45,6 +45,7 @@ signal ended(reason: String)
 signal company_changed() ## what we know of our company is out of date
 signal told(news: Dictionary) ## a story's people speak, or it ends. Whoever hears it calls `pass_on` if it has no better use for it
 signal answered(refusal: String) ## to any request; empty when the server agreed
+signal replied(seq: int, refusal: String) ## the same, with the number that `request` gave
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
@@ -172,6 +173,11 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	var k := variant(info.get("kind"))
 	if k[0] == "Person":
 		names[id] = k[1]["name"]
+		if id == you:
+			var own: Variant = k[1].get("look")
+			state.take({"look": own if own is Dictionary else {}, "look_known": true})
+			var on: Variant = k[1].get("outfit")
+			state.take({"outfit": on if on is Dictionary else {}})
 	elif k[0] == "Ship":
 		ships[id] = {"model": k[1]["model"], "state": {}}
 
@@ -188,6 +194,7 @@ func _on_state(id: int, now: Dictionary) -> void:
 
 func _on_reply(seq: int, refusal: String) -> void:
 	answered.emit(refusal)
+	replied.emit(seq, refusal)
 	var why: Dictionary = _why.get(seq, {})
 	_why.erase(seq)
 	var how: String = _courses.get(seq, "")
@@ -204,7 +211,7 @@ func _on_reply(seq: int, refusal: String) -> void:
 
 func _on_ended(reason: String) -> void:
 	last_reason = reason
-	state.take({"retrying": false, "playing": []})
+	state.take({"retrying": false, "playing": [], "look": {}, "look_known": false, "outfit": {}, "wardrobe": {}, "counter": {}})
 	_why.clear()
 	names.clear()
 	ships.clear()
@@ -427,7 +434,8 @@ func head_for(place: String) -> bool:
 
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.
 ## `why` has better words than the usual ones for some refusals: {"NotAllowed": "Land first."}.
-func request(action: Dictionary, why := {}) -> void:
+## The number the reply will carry, or -1 if it was not sent.
+func request(action: Dictionary, why := {}) -> int:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
 	elif game != null and game.has_method("request"):
@@ -441,8 +449,10 @@ func request(action: Dictionary, why := {}) -> void:
 			why = UiWords.JOB_ASKS
 		if not why.is_empty():
 			_why[seq] = why
+		return int(seq) if seq != null else 0
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
+	return -1
 
 
 func _note_cost(action: Dictionary) -> void:
@@ -548,6 +558,11 @@ func on_event(e: Variant) -> void:
 			state.said.emit({"who": names.get(b["who"], _mate(b["who"])), "text": str(b["text"]), "channel": b["channel"], "kind": "chat"})
 		"Speech": # a guide or character line, already looked up
 			state.said.emit({"who": str(b.get("who", "")), "text": str(b.get("text", "")), "channel": "Radio", "kind": "speech"})
+		"EventsBegun":
+			for title: String in b["titles"]:
+				state.notice.emit("%s. Read about it under News on your wrist device" % title, "")
+		"Counted":
+			state.notice.emit("%s: %s" % [b["title"], b["so_far"]], "good")
 		"Jobs":
 			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
@@ -588,6 +603,14 @@ func on_event(e: Variant) -> void:
 		"Lesson":
 			var words := UiWords.lesson(b["value"])
 			state.notice.emit(words[0], words[1])
+		"Look":
+			if int(b.get("who", -2)) == you and b.get("look") is Dictionary:
+				state.take({"look": b["look"], "look_known": true})
+		"Clothes":
+			if int(b.get("who", -2)) == you and b.get("outfit") is Dictionary:
+				state.take({"outfit": b["outfit"]})
+		"Wardrobe":
+			state.take({"wardrobe": {"owned": b["owned"], "rows": b["rows"]}})
 		"CrewSaid": # from another copy of the world, so there is no body to know them by
 			state.said.emit({"who": str(b["by"]), "text": str(b["text"]), "channel": "Party", "kind": "chat"})
 		"Called":

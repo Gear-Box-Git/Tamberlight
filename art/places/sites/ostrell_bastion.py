@@ -367,6 +367,7 @@ def command(p):
     for s in (-1, 1):  # flat infill beside the lift door
         sl(m, "grey", *sorted((s * 2, s * 4)), y, y + H, 1.6, 1.66, solid=False)
         m.collide((2, H, 0.3), (s * 3, y + H / 2, 1.75))
+        sl(m, "grey", *sorted((s * 3.85, s * 4.35)), y, y + H, 1.655, 1.74, bevel=0)  # behind the joint of the two
         plate(m, "grey", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 4.0, y, 1.6), ry(90))  # shuts the wedge beside the leaning wall
     # window wall and the deep armoured slit
     a, b, hw = SLIT

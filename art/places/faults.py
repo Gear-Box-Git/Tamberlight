@@ -13,6 +13,7 @@
   hidden    screens whose writing cannot be read from in front of them
 """
 import importlib
+import importlib.util
 import sys
 
 import numpy as np
@@ -23,6 +24,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from .check import CELL, OPENS, walk
+from .kit.drift import _sites
 from .kit.materials import MATERIALS
 from .kit.mesh import Mesh, open_rings, ry
 
@@ -39,7 +41,7 @@ class Shapes:
     """Triangles that rays can be shot at. Each has a part number; material tells glass and two-sided ones."""
 
     def __init__(self):
-        self.tris, self.nrm, self.part, self.glass, self.double = [], [], [], [], []
+        self.tris, self.nrm, self.part, self.glass, self.double, self.heap = [], [], [], [], [], []
 
     def add(self, mesh, m=np.eye(3), at=(0, 0, 0), part=0):
         m = np.asarray(m, float)
@@ -52,6 +54,7 @@ class Shapes:
                 self.part.append(np.full(k, part) if np.isscalar(part) else part)
                 self.glass.append(np.full(k, mat in GLASS))
                 self.double.append(np.full(k, mat in DOUBLE or mat == "work_boot"))
+                self.heap.append(np.full(k, mat.startswith(("hill_", "blown_"))))
         return self
 
     def done(self):
@@ -60,7 +63,7 @@ class Shapes:
         keep = np.linalg.norm(n, axis=1) > 1e-12
         n = np.where((n * np.concatenate(self.nrm)).sum(1, keepdims=True) < 0, -n, n)  # the way it faces, as the exporter decides it
         self.t, self.n = t[keep], n[keep] / np.linalg.norm(n[keep], axis=1, keepdims=True)
-        self.part, self.glass, self.double = (np.concatenate(x)[keep] for x in (self.part, self.glass, self.double))
+        self.part, self.glass, self.double, self.heap = (np.concatenate(x)[keep] for x in (self.part, self.glass, self.double, self.heap))
         _, same = np.unique(np.sort(np.round(self.t * 1e4).astype(int).view("i8,i8,i8")[..., 0], axis=1), axis=0, return_inverse=True)
         turned = np.zeros((2, same.max() + 1), bool)  # one triangle laid on another that faces the other way is seen from both sides
         up = (self.n * (1.0, 1.7, 2.9)).sum(1) > 0
@@ -93,7 +96,9 @@ class Shapes:
 def scene(place, hull=False):
     """Everything drawn, with doors shut and lifts down. `hull` adds the outside skin and the ground outside."""
     s = Shapes()
-    for lo, hi in getattr(importlib.import_module(f"art.places.sites.{place.name}"), "WAYS_OUT", ()):  # ways out that are meant count as glass
+    at = "art.places.sites."
+    site = place.name if importlib.util.find_spec(at + place.name) else "patchwork_" + place.name
+    for lo, hi in getattr(importlib.import_module(at + site), "WAYS_OUT", ()):  # ways out that are meant count as glass
         q = Mesh().slab("glass", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], bevel=0)
         s.add(q)
     keep = ("", "hull", "standin_terrain") if hull else ("",)
@@ -129,21 +134,41 @@ def _sphere(n):
 
 
 def floor(place, s, stood, pitch=0.05, gap=0.06):
-    """Under every place to stand, something must be drawn within `gap` of where the feet are."""
+    """Under every place to stand, something must be drawn within `gap` of where the feet are.
+    On rock and heaps, which are made solid with flat pieces, eight times as far will do, above or below: a hilltop cannot be followed closer."""
     c = np.array([(x * CELL, y, z * CELL) for (x, z), y in stood])
     n = int(round(CELL / pitch))
     off = (np.arange(n) + 0.5) * pitch - CELL / 2
     o = (c[:, None] + np.array([(a, 0.0, b) for a in off for b in off])).reshape(-1, 3)
     o[:, 0] += 0.0007
-    top = o + (0, 0.35, 0)
-    solid = np.zeros(len(o), bool)  # cells reach a little past an edge: only look where there is something to stand on
+    o = o[np.argsort(o[:, 0])]  # so that each box need only look at a slice
+    up = 0.35
+    top = o + (0, up, 0)
+    solid, under = np.zeros((2, len(o)), bool)  # cells reach a little past an edge: only look where there is something to stand on
     boxes = list(place.colliders) + [(np.asarray(b[0]) + p["travel"], *b[1:]) for p in place.points if p["kind"] == "lift" for b in place.colliders if b[3] == p["name"]]
     for c, h, r, _ in boxes:
-        near = np.flatnonzero((np.abs(o - c) < np.abs(r) @ h + 0.1).all(1))
+        reach = np.abs(r) @ h + 0.1
+        i, j = np.searchsorted(o[:, 0], (c[0] - reach[0], c[0] + reach[0]))
+        near = i + np.flatnonzero((np.abs(o[i:j] - c) < reach).all(1))
+        under[near] |= (np.abs((o[near] + (0, 0.05, 0) - c) @ r) < np.asarray(h)).all(1)       # feet end up on top of this one instead
         solid[near] |= (np.abs((o[near] - (0, 0.04, 0) - c) @ r) < np.asarray(h)).all(1)
+    low = -_sites().get(place.name, (0, 99))[1]       # where an outpost's sand runs out, the land takes over
+    solid &= (o[:, 1] > low + 0.02) & ~under
     o, top = o[solid], top[solid]
-    _, hit = s.shoot(top, np.tile([0, -1.0, 0], (len(o), 1)), 0.35 + gap, lambda k, r: np.where(s.double[k], abs(s.n[k, 1]), s.n[k, 1]) > 0.2)
-    return _spots(o[hit < 0], 0.5)
+    dist, hit = s.shoot(top, np.tile([0, -1.0, 0], (len(o), 1)), 0.35 + 8 * gap, lambda k, r: np.where(s.double[k], abs(s.n[k, 1]), s.n[k, 1]) > 0.2)
+    bad = (hit < 0) | (dist > up + gap) & ~s.heap[hit]
+    k = np.flatnonzero(bad)         # up a slope, what counts is how far off the slope is, not how far down
+    d, h = s.shoot(o[k] + (0, 8 * gap + 0.12, 0), np.tile([0, -1.0, 0], (len(k), 1)), 2.0, lambda k, r: s.heap[k] & (s.n[k, 1] > 0.2))
+    bad[k[(h >= 0) & (np.abs(d - 8 * gap - 0.12) * s.n[h, 1] < 8 * gap)]] = False
+    k = np.flatnonzero(bad)         # and a lip along the edge of a heap counts once it is as wide as a boot is long
+    lip = np.zeros(len(o), bool)
+    for side in ((0, 0), (0.4, 0), (-0.4, 0), (0, 0.4), (0, -0.4)):
+        _, h = s.shoot(o[k] + (side[0], 1.5, side[1]), np.tile([0, -1.0, 0], (len(k), 1)), 4.0, lambda k, r: s.n[k, 1] > 0.05)
+        lip[k] |= (h >= 0) & s.heap[h]
+    if lip.any():
+        _, cell, many = np.unique(np.round(o[lip] / 0.5).astype(int), axis=0, return_inverse=True, return_counts=True)
+        bad[np.flatnonzero(lip)[many[cell.ravel()] < 0.5 * (0.5 / pitch) ** 2]] = False
+    return _spots(o[bad], 0.5)
 
 
 def eyes(stood, n=50, seed=3):
@@ -203,7 +228,7 @@ def loose(mesh, walled=False):
     t, nr, lab = parts(mesh)
     s = Shapes()
     s.tris, s.nrm, s.part = [t], [nr], [lab]
-    s.glass = s.double = [np.zeros(len(t), bool)]
+    s.glass = s.double = s.heap = [np.zeros(len(t), bool)]
     s.done()
     e = np.concatenate([s.t[:, [0, 1]], s.t[:, [1, 2]], s.t[:, [2, 0]]])
     own = np.tile(s.part, 3)

@@ -88,7 +88,8 @@ All numbers in `data/ships` are chosen for play and tested only by computer so f
 - **A hangar on the ground,** whose roof slides open: it waits and lines up 12 m above the highest part of it, and only comes down once the roof is fully open and no ship is inside.
 - **Land and roofs,** up to 20 seconds ahead: it climbs in time, and slows down if it has to.
 - **Stations.** On the way to a hangar it goes round the whole station, the turning rim of Corrin too, which has no boxes of its own.
-- **Long burns** bend round moons, stations and the belt: `Burn::bend`, worked out when the burn is plotted and again when the drive lights. A burn that starts right over the far side of a moon is still refused.
+- **Long burns** bend round moons, stations and the belt: `Burn::bend`, worked out when the burn is plotted and again when the drive lights. A burn that starts right over the far side of a moon is still refused. When a drive lights, the server swings the route out a little if it would meet another ship under way (`tl_sim::part_burns`), and a burn ends just short of a ship that stands at its end.
+- **Jumps** come out at the nearest place with no ship, rock or station near it (`clear_spot` in `crates/tl-sim/src/wick.rs`).
 
 Raiders, escorts and freighters use the same rules through `tl_sim::round_about`. The list of ships is `AllDoors.2`; whoever runs the ticks fills it before any ship moves. `crates/tl-sim/tests/avoid.rs` and `crates/tl-combat/tests/clear.rs` fly all of it.
 

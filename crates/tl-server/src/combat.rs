@@ -332,6 +332,7 @@ impl<S: Storage> Game<S> {
                 if crew.is_empty() || share <= 0 {
                     return;
                 }
+                self.beat_a_raider(&crew);
                 let shares: Vec<_> = crew.into_iter().map(|a| (a, share)).collect();
                 if let Err(e) = self.jobs.reward(Ctx::new(TxId(rand::random()), self.now), &shares) {
                     log("a bounty", e);
@@ -339,6 +340,8 @@ impl<S: Storage> Game<S> {
             }
             Happened::Lost { ship } if self.prizes.contains_key(&ship) => self.prize_lost(ship),
             Happened::Lost { ship } => {
+                let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
+                self.ship_lost(near);
                 let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
                 self.bring_home(ship);
                 let Some(owner) = owner else { return };
@@ -366,6 +369,13 @@ impl<S: Storage> Game<S> {
                     self.fight(|f, h| f.ship_hit(h, from, owner, &at, hull > 0.0));
                 }
             }
+        }
+    }
+
+    /// The port it was bound for has one ship fewer coming.
+    pub(super) fn ship_lost(&mut self, station: Option<&str>) {
+        if let Some(place) = station.and_then(crate::deals::market_of) {
+            self.lose_a_ship(place);
         }
     }
 

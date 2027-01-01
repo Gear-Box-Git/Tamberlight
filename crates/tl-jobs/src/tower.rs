@@ -153,6 +153,17 @@ impl Tower {
         if cleared { Landing::Cleared } else { Landing::Unauthorised }
     }
 
+    /// How many pads there are, whether one is empty and kept for nobody, and how many ships wait for one.
+    pub fn pads(&self) -> u16 {
+        self.pads.len() as u16
+    }
+    pub fn is_free(&self, pad: u16) -> bool {
+        self.pads.get(usize::from(pad)).is_some_and(|p| p.kept.is_none() && p.on.is_empty())
+    }
+    pub fn waiting(&self) -> usize {
+        self.queue.len()
+    }
+
     /// Puts a ship on a pad without judging it, when loading a saved world.
     pub fn parked(&mut self, ship: ItemId, pad: u16) {
         self.left(ship);

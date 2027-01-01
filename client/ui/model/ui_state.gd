@@ -113,6 +113,11 @@ var sites: Array = [] ## every town, outpost and station, as `destination`
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
 var deals := {}
+## Events that everyone has a part in (`changed` says "news"), as crates/tl-client/src/events.rs makes them: "open" once the server has
+## them, and "events", those that are on first: {"place", "title", "about", "helps", "so_far", "share": 0..1,
+## "until": by `time`, when it ends or ended, "over", "well"}.
+var news := {}
+var time := 0.0 ## the server's, seconds
 ## Workshops and bases, as client/bases/making.gd keeps it: "open" once the server has them switched on.
 var making := {}
 ## Friends, party and company, as crates/tl-client/src/social.rs makes it: "open" once the server has them
@@ -124,6 +129,15 @@ var story := {}
 ## Your ships, a tl_core ShipNews "Yours": "port", and "ships" with the fields of `ShipCard`. Empty until asked for.
 var fleet := {}
 var raiders: Array = [] ## [[from id, to id]]
+## How your own person looks, as `Look` of tl-core, or {} while they have chosen none. It means nothing until
+## `look_known`, which is set once the server has said who you are.
+var look := {}
+var look_known := false
+## The everyday clothes you have on, as `Outfit` of tl-core, or {} before any were chosen. `wardrobe` is {"owned": [ids], "rows": what
+## the shop you look at sells}, and `counter` is that shop: {"target", "point"}, or {} at home.
+var outfit := {}
+var wardrobe := {}
+var counter := {}
 
 
 ## The story being followed, or {}.
@@ -152,6 +166,7 @@ func take(from: Dictionary) -> void:
 			"money", "money_log": changed.emit("money")
 			"begin": changed.emit("begin")
 			"crew": changed.emit("crew")
+			"news": changed.emit("news")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")
 			"places", "route", "here", "raiders", "destination", "job_to", "sites": changed.emit("places")
@@ -164,6 +179,7 @@ func take(from: Dictionary) -> void:
 			"fleet": changed.emit("fleet")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
+			"look", "look_known": changed.emit("look")
 
 
 ## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.

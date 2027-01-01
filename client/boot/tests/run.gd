@@ -368,7 +368,81 @@ func _run() -> void:
 	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
+	# Wing lights from the start, landing lights only on the lift engines with the legs out.
+	for step: Array in [[0.0, 0.5, false], [1.0, 0.5, true], [1.0, 0.0, false]]:
+		entities._outside_lights(20, {"gear": step[0], "lift": step[1]})
+		expect(entities.ships[20]._lights_on[&"nav"], true)
+		expect(entities.ships[20]._lights_on.get(&"landing", false), step[2])
 	expect(ShipFiles.is_loaded("fry"), true)
+	# A player looks as they chose, and changes at once when they choose again. Somebody without a look has a face of their own.
+	var look := PersonLook.plain("body_f")
+	entities.me = 40
+	entities._on_spawned(40, {"kind": {"type": "Person", "name": "Ada", "player": true, "look": look}})
+	entities._on_spawned(41, {"kind": {"type": "Person", "name": "Bo", "player": false, "look": null}})
+	expect([entities.body_of(40), entities.body_of(41)], ["body_f", "body_f"])
+	expect(GearStage.own_look, look)
+	var bones: Skeleton3D = entities.people[40].get_skeleton()
+	var stripped := []
+	entities.changing.connect(func(id: int) -> void: stripped.append(id))
+	var older := look.duplicate(true)
+	older.shape.old = 80
+	entities._on_event({"type": "Look", "who": 40, "look": older})
+	var skin: MeshInstance3D = bones.find_children("skin_head", "MeshInstance3D", true, false)[0]
+	expect(is_equal_approx(skin.get_blend_shape_value(skin.find_blend_shape_by_name("old")), 0.8), true)
+	expect(entities.people[40].get_skeleton() == bones and stripped.is_empty(), true)
+	entities._on_event({"type": "Look", "who": 40, "look": PersonLook.plain("body_m2")})
+	entities._on_event({"type": "Look", "who": 41, "look": look})
+	entities._on_event({"type": "Look", "who": 99, "look": look}) # out of sight
+	expect(stripped, [40, 41])
+	# What injuries left is on the face and not in the look that was chosen.
+	var scars_on := func(id: int) -> Vector3: return entities.people[id].get_skeleton().find_children("skin_head", "MeshInstance3D", true, false)[0].get_active_material(0).get_shader_parameter("scars_much")
+	entities.set_scars(41, [0, 80, 0])
+	expect([scars_on.call(41), look.marks.scar_cheek, entities.looks[41].marks.scar_cheek], [Vector3(0, 0.8, 0), 0, 0])
+	var chosen := look.duplicate(true)
+	chosen.marks.scar_brow = 50
+	entities._on_event({"type": "Look", "who": 41, "look": chosen})
+	expect(scars_on.call(41), Vector3(0.5, 0.8, 0))
+	entities.set_scars(41, [0, 0, 0])
+	expect(scars_on.call(41), Vector3(0.5, 0, 0))
+	entities._on_event({"type": "Look", "who": 41, "look": look})
+	entities.set_scars(40, [90, 0, 0])
+	entities._on_event({"type": "Look", "who": 40, "look": PersonLook.plain("body_m")}) # the new body has it too
+	expect(scars_on.call(40), Vector3(0.9, 0, 0))
+	entities._on_event({"type": "Look", "who": 40, "look": PersonLook.plain("body_m2")})
+	entities.set_scars(40, [0, 0, 0])
+	expect(scars_on.call(40), Vector3.ZERO)
+	stripped.resize(2)
+	expect(entities.people[40].get_skeleton() != bones and entities.body_of(40) == "body_m2", true)
+	# Everyday clothes show without helmet and armour only. What hangs on the suit comes off when that changes.
+	stripped.clear()
+	entities._helmets[40] = false
+	var outfit := {"on": true, "worn": {"shirt": {"id": "tee", "colour": 1}, "headgear": {"id": "cap", "colour": 0}}}
+	entities._on_event({"type": "Clothes", "who": 40, "outfit": outfit})
+	entities._on_event({"type": "Clothes", "who": 99, "outfit": outfit})
+	var shirt := func() -> bool: return entities.people[40].get_skeleton().get_children().any(func(m: Node) -> bool: return m.get_meta(&"clothes", "") == "tee" and m.mesh.get_surface_count() > 0)
+	expect([entities.in_clothes(40), shirt.call(), stripped], [true, true, [40]])
+	# Light plates, which everybody starts in, go beneath.
+	var fighters: GDScript = load("res://fight/fight_people.gd") # by name it would be read before Godot knows `Game`
+	expect([fighters.over_clothes([["dray_light_chest", 0], ["dray_light_pressure", 0]]), fighters.over_clothes([["dray_light_legs", 0], ["harrow_heavy_chest", 0]])], [false, true])
+	entities.set_armoured(40, true)
+	expect([entities.in_clothes(40), shirt.call(), stripped], [false, false, [40, 40]])
+	entities.set_armoured(40, false)
+	expect(shirt.call(), true)
+	entities._dress(40, {"helmet_on": true, "tool": null, "tool_on": false, "carrying": null})
+	expect([entities.in_clothes(40), shirt.call()], [false, false])
+	entities._dress(40, {"helmet_on": false, "tool": null, "tool_on": false, "carrying": null})
+	entities._on_event({"type": "Look", "who": 40, "look": look}) # another body
+	expect([shirt.call(), stripped.size()], [true, 6])
+	entities._on_event({"type": "Clothes", "who": 40, "outfit": {"on": false, "worn": outfit["worn"]}})
+	expect(shirt.call(), false)
+	entities._on_spawned(42, {"kind": {"type": "Person", "name": "Cy", "player": true, "look": look, "outfit": outfit}})
+	expect(entities.in_clothes(42), true)
+	entities._remove(42)
+	entities._remove(40)
+	entities._remove(41)
+	expect(entities.looks.has(40) or entities.outfits.has(40) or entities.scars.has(40), false)
+	GearStage.own_look = {}
+
 	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.
 	var seam_work := SeamRock.create(3)
 	root.add_child(seam_work)

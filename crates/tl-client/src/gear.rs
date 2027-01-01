@@ -17,6 +17,11 @@ use tl_gear::{
 
 static CAT: LazyLock<Catalogue> = LazyLock::new(Catalogue::builtin);
 
+fn clothes() -> Value {
+    let all: tl_core::clothes::Catalogue = ron::from_str(include_str!("../../../data/clothes/clothes.ron")).expect("data/clothes/clothes.ron");
+    json!(all)
+}
+
 /// Numbers for gear screens. Everything here is a plain question with a plain answer.
 #[derive(GodotClass)]
 #[class(base = RefCounted, init)]
@@ -50,6 +55,12 @@ impl GearBook {
     fn build(gun: GString, had: PackedStringArray, parts: PackedStringArray, seed: i64, quality: i64) -> VarDictionary {
         let list = |of: PackedStringArray| of.as_slice().iter().map(|p| p.to_string()).collect();
         to_dict(&build(&gun.to_string(), list(had), list(parts), seed as u64, quality))
+    }
+
+    /// Everyday clothes, as `data/clothes/clothes.ron` has them: `{shops, free, items}`. A colour is `[name, "#rrggbb"]`.
+    #[func]
+    fn clothes() -> VarDictionary {
+        to_dict(&clothes())
     }
 
     /// Name, slot, line, price and weight of a part. `{}` for no such part.
@@ -267,5 +278,13 @@ mod tests {
         // One made from the best material, against one from a shop.
         let made = |quality| line(&bench("ostrell_p9", vec![], 1, quality, "", ""), "Accuracy")["before"].as_f64().unwrap();
         assert!(made(1000) > made(500) && made(500) > made(0));
+    }
+
+    #[test]
+    fn scripts_can_read_the_clothes() {
+        let all = clothes();
+        let tee = all["items"].as_array().unwrap().iter().find(|i| i["id"] == "tee").unwrap();
+        assert_eq!((&tee["kind"], tee["colours"][0].as_array().unwrap().len()), (&json!("shirt"), 2));
+        assert_eq!((all["shops"][0]["place"].as_str(), all["free"][0].as_str()), (Some("corrin_hall"), Some("tee")));
     }
 }

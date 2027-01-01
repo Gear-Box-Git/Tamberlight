@@ -40,7 +40,7 @@ def build():
         d = np.maximum(d, -np.maximum(np.linalg.norm(q - [0, UP, 0], axis=-1) + rough(q, 1.6, 3, 27) - R - 0.9, -0.3 - q[..., 1]))
         return d
     ice = Rock(f, (-56, -48, -56), (56, 50, 62))
-    p.own_mesh("ice", ice.mesh(1.5, ICE, "white", 1.0, clear=[barrel(0, FACE + 2), barrel(0, -WALL - 2)],
+    p.own_mesh("ice", ice.mesh(1.5, ICE, "hill_ice", clear=[barrel(0, FACE + 2), barrel(0, -WALL - 2)],
                           bores=[(-e, WALL, WALL + 4, y) for y, ds in ((0, downs), (UP, ups)) for e in ds]), solid=False)
     ice.solids(p, 5, [((-34, -1, -40), (34, 27, 34))])
     ice.skin(p, 6.5, lambda q: (np.linalg.norm(q - [0, UP, 0], axis=1) > 31) & (q[:, 1] > -22), [((-20, -2, -90), (20, 13, FACE + 1))], sink=0.35)
@@ -49,7 +49,7 @@ def build():
     m = Mesh()
     a = np.linspace(0, 2 * math.pi, 61)[:-1]
     ring = lambda r: np.column_stack([r * np.cos(a), r * np.sin(a)])
-    m.prism("timber_pale", ring(19.8), 0.02, (0, -0.028, 0), holes=[ring(9)], bottom=False)
+    m.prism("timber_pale", ring(20.4), 0.02, (0, -0.028, 0), holes=[ring(9)], bottom=False)
     m.prism("terrazzo", ring(9), 0.02, (0, -0.024, 0), holes=[ring(3.4)], bottom=False)
     m.collide((40, 0.4, 40), (0, -0.2, 0))
     # gallery
@@ -58,9 +58,11 @@ def build():
         d = 360 / n * (i + 0.5)
         q = ry(180 - d)
         w = 2 * math.pi * 19.9 / n + 0.03
-        m.box("timber", (w, 0.08, 3.3), spot(d, 18.1, UP - 0.04), q, bevel=0, color=0.7 + 0.3 * B.noise3((i, 0.5, 4)))
+        # each run of boards is a wedge, so that no two lie in one another, and reaches into the ice
+        t0, t1 = math.radians(d - 180 / n), math.radians(d + 180 / n)
+        m.prism("timber", [(r * math.sin(t), -r * math.cos(t)) for r, t in ((16.45, t0), (20.95, t0), (20.95, t1), (16.45, t1))], 0.08, (0, UP - 0.08, 0), color=0.7 + 0.3 * B.noise3((i, 0.5, 4)))
         m.box("orange_panel" if i % 5 == 0 else "white_panel", (w * 0.84, 0.36, 0.14), spot(d, 16.45, UP - 0.12), q, bevel=0.02)
-        m.collide((w, 0.24, 3.4), spot(d, 18.1, UP - 0.12), q)
+        m.collide((w + 0.1, 0.24, 4.4), spot(d, 18.6, UP - 0.12), q)
         if not 146 < d < 156:
             p.put("st_rail_2", spot(d, 16.55, UP), 180 - d, scale=(w * 0.42, 1, 1), solid=False)
             m.collide((w * 0.86, 1.1, 0.26), spot(d, 16.5, UP + 0.55), q)
@@ -70,7 +72,7 @@ def build():
     for i in range(120):  # wall between the doors
         for y0, open_at in ((0, downs + [0]), (UP, ups)):
             if min(abs((3 * i - o + 180) % 360 - 180) for o in open_at) > 5:
-                m.collide((1.15, 3.9, 0.6), spot(3 * i, 19.5, y0 + 1.95), ry(180 - 3 * i))
+                m.collide((1.15, 3.9, 0.6), spot(3 * i, 20.85 if y0 else 20.65, y0 + 1.95), ry(180 - 3 * i))
     # stair to the gallery, along a chord on the far side
     top = spot(153, 15.7, 0)
     p.put("st_stair_4", top - [5.1, 0, 0], -90, scale=(1, 1, 1.0625))

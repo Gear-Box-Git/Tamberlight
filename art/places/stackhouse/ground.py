@@ -9,14 +9,19 @@ import math
 
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import I3, rx, ry, rz
 from ..kits import stackhouse as S
 from ..kits import props_stackhouse as Q
+from ..kits.lantern_domes import stone
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, PAINT, corr_wall, rail
 
 ORU, SILL, HALE = 2, 3, 4
-SOIL = {ORU: ("rock", "#FFF0E0"), SILL: ("paint_white", "#D9E6F2"), HALE: ("concrete", "#C8C8CC")}
+OVER = {ORU: drift.SAND, SILL: drift.ICE, HALE: drift.DUST}  # blown over the edge of the slab
+SALT = ("snow", "#DAD0BF")  # the pale flats of Oru
+SOIL = {ORU: ("rock", "#FFF0E0"), SILL: ("snow", "#D8DFE6"), HALE: ("concrete", "#C8C8CC")}
+STONE = {ORU: "#B98A68", SILL: "#8E979F", HALE: "#8C8C90"}  # loose on the banks
 AIR = {ORU: True, SILL: False, HALE: False}  # can people walk about outside without a suit?
 DEEP = 4.0
 SIDES = {"+z": 0, "-z": 180, "+x": 90, "-x": -90}
@@ -62,17 +67,18 @@ def around(x0, x1, z0, z1, hole):
     return [(x0, a, z0, z1), (b, x1, z0, z1), (a, b, z0, c), (a, b, d, z1)]
 
 
-def footing(p, body, x0, x1, z0, z1, seed=1, bank=8.0, hole=None):
+def footing(p, body, x0, x1, z0, z1, seed=1, bank=8.0, hole=None, soil=None):
     """Slab with its top at y=0 and a bank that runs down 4 m all round, so anyone can walk on and off.
     `hole` is (x0, x1, z0, z1) of a shaft through it."""
-    soil, tint = SOIL[body]
+    soil, tint = soil or SOIL[body]
     g = np.random.default_rng(seed)
-    top = "apron" if AIR[body] else "concrete"  # damp slabs only where there is weather
+    top = "apron_dry" if AIR[body] else "grown_floor"
     m = Mesh()
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
     for a, b, c, e in around(x0, x1, z0, z1, hole):
         m.box(top, (b - a, 0.3, e - c), ((a + b) / 2, -0.15, (c + e) / 2), bevel=0, skip="-y", color=0.9 if AIR[body] else 0.62)
         p.collide((b - a, DEEP, e - c), ((a + b) / 2, -DEEP / 2, (c + e) / 2))
+    drift.round_yards(m, [(x0, x1, z0, z1)], seed, lap=1.6, **drift.lie(p, drift.SALT if tint == SALT[1] else OVER[body]))
     # bank: a skirt with rounded corners and a little roughness, never higher than the slab
     n = 14
     ring = []
@@ -100,9 +106,8 @@ def footing(p, body, x0, x1, z0, z1, seed=1, bank=8.0, hole=None):
         p.collide(size, np.array(at) + r @ np.array([0, -0.2, 0]), r)
     for _ in range(26):  # loose stones along the bank
         x, z, a = ring[g.integers(k)]
-        v, t = 0.25 + 0.7 * g.random(), 0.25 + 0.6 * g.random(3)
-        m.box(soil, t, (x + bank * v * math.cos(a), -DEEP * v - 0.02, z + bank * v * math.sin(a)), ry(360 * g.random()) @ rx(30 * g.random()),
-              bevel=0.12 * t.min(), color=tint)
+        v, r = 0.25 + 0.7 * g.random(), 0.12 + 0.3 * g.random() ** 2
+        stone(m, (x + bank * v * math.cos(a), -DEEP * v - 0.02, z + bank * v * math.sin(a)), r, g, "loose_rock", STONE[body])
     p.own_mesh("footing", m)
     ground = Mesh()  # flat land for judging pictures. The real land comes from the world code.
     for a, b, c, e in around(cx - 350, cx + 350, cz - 350, cz + 350, hole):

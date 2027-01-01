@@ -163,7 +163,7 @@ func step(by: int) -> void:
 
 ## The pages that have something behind them here. One that only says it is not switched on is no use to anyone.
 func pages() -> Array[String]:
-	var off := {"Friends": not state.social.get("open", false), "News": true, "Law": state.fight.is_empty() and state.law == "", "Gear": state.fight.is_empty()}
+	var off := {"Friends": not state.social.get("open", false), "News": not state.news.get("open", false), "Law": state.fight.is_empty() and state.law == "", "Gear": state.fight.is_empty()}
 	return APPS.filter(func(a: String) -> bool: return not off.get(a, false))
 
 
@@ -246,6 +246,7 @@ func _shape_now() -> int:
 		"Money": return hash([state.money_log, state.deals.get("open", false)])
 		"Crew": return hash([state.crew, state.social.get("open", false), state.playing])
 		"Friends": return hash(state.social)
+		"News": return hash(state.news)
 		"Ship":
 			var parts := []
 			for p in state.ship.get("parts", []):
@@ -272,6 +273,7 @@ func _build() -> void:
 		"Money": _money()
 		"Crew": _crew()
 		"Friends" when state.social.get("open", false): _friends()
+		"News" when state.news.get("open", false): _news()
 		"Health": _health()
 		"Ship": _ship()
 		"Law" when not state.fight.is_empty(): FightPages.law(self)
@@ -618,6 +620,35 @@ func _friends() -> void:
 		v.add_child(h)
 		v.add_child(UiKit.line())
 	_page.add_child(UiKit.scroll(v))
+
+
+## Events that everyone has a part in, and how the last ones ended.
+func _news() -> void:
+	var v := UiKit.vbox(10)
+	v.add_child(_heading("News"))
+	var all: Array = state.news["events"]
+	if all.is_empty():
+		v.add_child(UiKit.wrapped("Nothing out of the ordinary. If a port needs a hand, you will read it here."))
+	for e: Dictionary in all:
+		var h := UiKit.hbox(16)
+		h.add_child(UiKit.wrapped(e["title"], "Row"))
+		var left := UiKit.label("", "Row")
+		h.add_child(left)
+		v.add_child(h)
+		if e["over"]:
+			_live.append(func() -> void: left.text = UiWords.ago((state.time - float(e["until"])) / 60.0))
+			v.add_child(UiKit.label("It ended well: %s" % e["so_far"] if e["well"] else "It ended badly: only %s" % e["so_far"], "Body", "good" if e["well"] else "danger"))
+		else:
+			_live.append(func() -> void: left.text = "%s left" % UiWords.minutes(maxf(0.0, float(e["until"]) - state.time) / 60.0))
+			v.add_child(UiKit.wrapped(e["about"]))
+			v.add_child(UiKit.wrapped(e["helps"], "Strong"))
+			var b := UiBar.make(100.0, true)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.value = float(e["share"])
+			v.add_child(b)
+			v.add_child(UiKit.label(e["so_far"], "Quiet"))
+		v.add_child(UiKit.line())
+	_page.add_child(_focus_scroll(v))
 
 
 static func hurt(v: float) -> Array:

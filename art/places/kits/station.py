@@ -159,7 +159,7 @@ def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True, n
     for i in range(n):
         y, z = rise * (i + 1) / n, -run * (i + 0.5) / n
         m.box(tread, (width + 0.012, 0.02, run / n + 0.05), (0, y - 0.01, z), bevel=0)
-        m.box("steel_dark", (width + 0.012, 0.04, 0.02), (0, y - 0.02 + nose, z + run / n / 2), bevel=0)
+        m.box("steel_dark", (width + 0.006, 0.04, 0.02), (0, y - 0.023 + nose, z + run / n / 2), bevel=0)
         m.collide((width, 0.2, run / n + 0.02), (0, y - 0.1, z))
     for s in (-1, 1):
         x = s * (width / 2 + 0.03)
@@ -172,6 +172,8 @@ def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True, n
                       (x, rise / 2 + 0.55, -run / 2), rx(math.degrees(math.atan2(rise, run))))
             for up in (0.55, 1.0):
                 m.rod(mat, (x, up, 0), (x, rise + up, -run), 0.024)
+                for y, z in ((up, 0), (rise + up, -run)):  # a round end, as the rail leaves its post at a slant
+                    m.sphere(mat, 0.0243, (x, y, z), seg=10, rings=6)
             for t in (0, 0.5, 1):  # a post at each end that the rails run into, as high as the rails round a deck
                 y, high = rise * t, 1.0 if t == 0.5 else 1.08
                 m.rod(mat, (x, y - (0.04 if t == 1 else 0), -run * t), (x, y + high, -run * t), NEWEL)
@@ -186,19 +188,11 @@ stairs(KIT.add("st_stair_4", Mesh()), 4.0, 4.8)
 @piece()
 def st_door_leaf(m):
     """Sliding leaf for st_wall_door; use it with Place.moving(kind='door', travel=(1.35, 0, 0))."""
-    at = (0, 0, -0.17)  # drawn flat, then stood up: a prism's -Z is the door's up
-    flat = lambda w, a, b: [(-w / 2, -a), (w / 2, -a), (w / 2, -b), (-w / 2, -b)]
-    pane = flat(0.5, 1.6, 2.0)
-    for w, a, b, t in ((1.42, 0, 2.32, 0.07), (1.16, 1.375, 2.125, 0.09)):
-        q = Mesh()
-        q.prism("white_panel" if t < 0.08 else "wall_panel", flat(w, a, b), t, (0, -t / 2, 0), holes=[pane])
-        m.merge(q, at, rx(90))
+    m.holed("white_panel", -0.71, 0.71, 0, 2.32, -0.205, -0.135, (-0.24, 0.24, 1.61, 1.99))
     m.box("wall_panel", (1.16, 0.7, 0.09), (0, 0.5, -0.17), bevel=0.03)
-    m.box("glass", (0.5, 0.4, 0.02), (0, 1.8, -0.17), bevel=0)  # you can see into the room behind
-    for x in (-0.25, 0.25):
-        m.box("steel_dark", (0.03, 0.43, 0.104), (x, 1.8, -0.17), bevel=0.005)
-    for y in (1.6, 2.0):
-        m.box("steel_dark", (0.53, 0.03, 0.104), (0, y, -0.17), bevel=0.005)
+    m.holed("wall_panel", -0.58, 0.58, 1.375, 2.125, -0.215, -0.125, (-0.24, 0.24, 1.61, 1.99))
+    m.holed("steel_dark", -0.27, 0.27, 1.58, 2.02, -0.221, -0.119, (-0.236, 0.236, 1.614, 1.986))
+    m.box("glass", (0.5, 0.4, 0.012), (0, 1.8, -0.17), bevel=0)
     m.box("yellow", (1.422, 0.08, 0.075), (0, 1.13, -0.17), bevel=0)
     m.collide((1.42, 2.32, 0.09), (0, 1.16, -0.17))
 

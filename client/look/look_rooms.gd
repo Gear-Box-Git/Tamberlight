@@ -10,6 +10,8 @@ var air_here := 0.0
 var air_tint := Color.BLACK
 ## The camera is in a closed room, so bounce light can settle.
 var in_room := false
+## How dim that room was made, 0 to 1. Eyes open up in the darkest few: dens, cellars and cells with nearly black walls.
+var dim_here := 0.0
 var place: Place
 
 var _air: Array[Dictionary] = []  # box, thick, tint, room
@@ -29,7 +31,8 @@ func fit(where: Place) -> void:
 		var box := AABB(Place._v(p.at) - size * 0.5, size)
 		# Thickness follows length, so a flat is not misty and a hangar is not clear.
 		var thick: float = (Look.ROOM_AIR if p.interior else Look.STREET_AIR) * clampf(size.length() / LONG, 0.15, 1.0)
-		_air.append({"box": box, "thick": thick, "tint": Color(p.ambient as String) * float(p.energy), "room": p.interior})
+		_air.append({"box": box, "thick": thick, "tint": Color(p.ambient as String) * float(p.energy), "room": p.interior,
+			"dim": dimness(Color(p.ambient as String), p.energy) if p.interior else 0.0})
 		var skin := FogMaterial.new()
 		skin.density = thick
 		skin.albedo = Look.AIR_COLOR
@@ -41,6 +44,10 @@ func fit(where: Place) -> void:
 		f.material = skin
 		add_child(f)
 		_fog.append(f)
+
+
+static func dimness(color: Color, energy: float) -> float:
+	return 1.0 - smoothstep(0.04, 0.1, color.srgb_to_linear().get_luminance() * energy)
 
 
 func show_air(on: bool) -> void:
@@ -63,6 +70,7 @@ func look_from(eye: Vector3) -> void:
 	var at := global_transform.affine_inverse() * eye
 	air_here = 0.0
 	in_room = false
+	dim_here = 0.0
 	if not is_visible_in_tree():  # places far away are hidden
 		return
 	for a in _air:
@@ -70,4 +78,5 @@ func look_from(eye: Vector3) -> void:
 			air_here = a.thick
 			air_tint = a.tint
 			in_room = a.room
+			dim_here = a.dim
 			break

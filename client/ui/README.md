@@ -69,6 +69,10 @@ xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810
 
 A third argument to the capture sets text size, such as `2.0`.
 
+## How you look
+
+`UiLookScreen` (screen `look`) is the character creator, and `LookStage` the lit person in it. `UiState.look` holds your own `Look`, `{}` while you have none, once `look_known`. The screen opens by itself for a player who has none, outside the test world, and `UiRoot.look_done` says when that first choice is made. `UiRoot.ask_for_look` is off under a script and in Boot's captures and automatic runs. Done sends the `Look` action and waits for `UiGameLink.replied`.
+
 ## Ship combat
 
 `client/combat` has the marks and sights (`combat_hud.gd`) and the ship systems screen (`systems_screen.gd`), fed by `UiState.combat`, which is empty until the server is started with `--preview combat`. See `client/combat/README.md`.
@@ -77,7 +81,8 @@ A third argument to the capture sets text size, such as `2.0`.
 
 - No on-screen keyboard, so typing a name or address needs a keyboard.
 - Voice shows who is talking; carrying the sound itself is not built.
-- The wrist device has no News page to show: there is no news yet. Friends, Law and Gear are left out of its tabs while the server has them switched off.
+- News on the wrist device lists the events that are on (`UiState.news`, from `crates/tl-client/src/events.rs`). Their announcements are only written, not spoken.
+- Friends, Law and Gear are left out of the wrist device's tabs while the server has them switched off.
 - The map has no zoom to a landing pad, and the job board cannot post or share jobs.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
 
