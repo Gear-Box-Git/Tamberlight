@@ -226,7 +226,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **JOB-013** Repair. _Accept:_ Fault find, isolate, replace, test; patches up to keeping a warship alive in battle. (step 5; #jobs)
 - [ ] **JOB-014** Bounty hunting. _Accept:_ Alive pays more; later targets trap, swap ships or bribe. (step 2; #jobs; #order)
 - [ ] **JOB-015** Escort. _Accept:_ One fighter and one hauler up to leading a wing; chasing exposes the convoy. (step 2; #jobs; #order) _So far:_ `tl-combat` can run a freighter and a tagged gang for a job, `crates/tl-combat/src/hired.rs`. No job uses them yet.
-- [ ] **JOB-016** Piracy and boarding. _Accept:_ Disable, clamp, cut, take; crates up to whole ships. (step 4; #jobs) _So far:_ a beaten raider is clamped, cut open, taken and sold or flown, in `crates/tl-server/tests/boarding.rs` and, with real keys in the running game, `client/combat/tests/board.gd`. Missing: her crew fighting back on foot, and crates to take.
+- [ ] **JOB-016** Piracy and boarding. _Accept:_ Disable, clamp, cut, take; crates up to whole ships. (step 4; #jobs) _So far:_ a beaten raider is clamped, cut open, taken and sold or flown, in `crates/tl-server/tests/boarding.rs` and, with real keys in the running game, `client/combat/tests/board.gd`. Her crew fight back on foot, `her_crew_fight_for_her_until_the_last_is_down`. Missing: crates to take.
 - [ ] **JOB-017** Hired soldier. _Accept:_ Guard a door up to leading twenty people. (step 4; #jobs)
 - [ ] **JOB-018** Passengers. _Accept:_ Smooth ride, food and time raise tips; up to a liner with a secret guest. (step 5; #jobs)
 - [ ] **JOB-019** Medical rescue. _Accept:_ Find, stop bleeding, warm, deliver before clock ends; up to hospital in live battles. (step 5; #jobs)

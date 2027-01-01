@@ -31,8 +31,8 @@ const LEFT: u64 = 600;
 const ABOUT: f64 = 3_000.0;
 /// What blowing up does to people aboard, where 100 is about a life.
 const BLAST: f64 = 60.0;
-/// What her crew are, in turn, by their kinds in `data/fight/fight.ron`.
-const CREW: [&str; 3] = ["raider", "raider_shotgun", "raider"];
+/// What her crew are, in turn, by their kinds in `data/fight/fight.ron`: one alone is no soldier.
+const CREW: [&str; 4] = ["raider_hand", "raider", "raider_shotgun", "raider_hand"];
 /// Nobody. Raiders' ships are theirs until they are taken.
 const NOBODY: AccountId = AccountId(u128::MAX);
 
