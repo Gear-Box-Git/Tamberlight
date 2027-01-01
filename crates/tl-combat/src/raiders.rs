@@ -37,6 +37,8 @@ const BREATH: f64 = 9.0;
 const FORM: (f64, f64) = (-4.0, 3.0);
 /// Where a ship that has not fought yet begins: against raiders who aim worse and wait longer.
 const START: f64 = -2.0;
+/// How much worse raiders aim, and how much longer they wait, for each point below even.
+const EASE: f64 = 0.35;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -195,6 +197,13 @@ impl Npc {
     }
     pub fn running(&self) -> bool {
         self.leaving && !self.beaten
+    }
+    /// Aims worse and waits longer against a ship that has lost lately or never fought, and the other
+    /// way round. `form` is as in [`Raiders::form`].
+    pub(crate) fn ease(&mut self, form: f64) {
+        let much = if form < 0.0 { 1.0 - EASE * form } else { 1.0 - 0.1 * form };
+        self.kind.hand *= much;
+        self.kind.rest *= much;
     }
     /// Seconds between bursts.
     pub(crate) fn rest(&self) -> f64 {
@@ -561,8 +570,7 @@ impl Combat {
 
     fn fit_gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
         // Whoever keeps winning gets more of a fight, and whoever keeps losing less of one.
-        let near = |(id, h): &(&EntityId, &Hull)| h.npc.is_none() && self.raiders.form.contains_key(id) && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
-        let form = self.ships.iter().filter(near).map(|(id, _)| self.raiders.form[id]).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).unwrap_or(START);
+        let form = self.form_near(world, at);
         let crowd = (crowd.max(1) as i64 + form.trunc().clamp(-1.0, 2.0) as i64).max(1) as usize;
         let gangs = &self.raiders.data.gangs;
         // The hardest that suits them, or the one below.
@@ -574,9 +582,19 @@ impl Combat {
             let Some(id) = self.raider(world, kind, &pose, vel, next_id) else { continue };
             let npc = self.ships.get_mut(&id).and_then(|h| h.npc.as_mut()).expect("just made");
             npc.slot = n;
-            npc.kind.hand *= 1.0 - 0.1 * form;
-            npc.kind.rest *= 1.0 - 0.1 * form;
+            npc.ease(form);
         }
+    }
+
+    /// How the best of the players' ships about here has done lately.
+    pub(crate) fn form_near(&self, world: &World, at: &Pose) -> f64 {
+        let near = |(id, f): (&EntityId, &f64)| self.ships.get(id)?.track.now().filter(|p| apart(world, at, &p.pose, self.tick) < LOST).map(|_| *f);
+        self.raiders.form.iter().filter_map(near).reduce(f64::max).unwrap_or(START)
+    }
+
+    /// How much a player's ship needs a hand against raiders, from 0 for one that wins as often as not.
+    pub(crate) fn need(&self, id: EntityId) -> f64 {
+        (-self.raiders.form.get(&id).unwrap_or(&START)).max(0.0)
     }
 
     /// Puts one raider in the world. `kind` is a name in `data/combat/raiders.ron`.
