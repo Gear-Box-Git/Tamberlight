@@ -3,7 +3,7 @@
 use glam::{DQuat, DVec3};
 use tl_core::{ship::{FlightMode, PilotInput}, FrameId, Pose, Tick};
 use tl_flight::{ShipSpec, ShipState};
-use tl_sim::{balls, cabin::ship_spec, dock_target, fits, pad_fits, pad_target, pads, ports, room_round, scene, step_ship, AllDoors, Other};
+use tl_sim::{balls, cabin::ship_spec, dock_target, fits, pad_fits, pad_target, pads, ports, pad_list, room_round, scene, step_ship, AllDoors, Other};
 use tl_world::{body, data::Kind, World};
 
 /// Landings on the moons.
@@ -329,7 +329,8 @@ fn a_ship_in_the_way_to_a_docking_port_is_passed() {
 #[test]
 fn a_full_port_costs_no_more_fuel() {
     let world = open();
-    let count = pads(body::VANTRY).len() as u16;
+    // The open pads. The rest are in hangars, each with walls of its own.
+    let count = pad_list(body::VANTRY).iter().filter(|p| p.bay.is_none()).count() as u16;
     // One alone uses about 0.4 of a tank from up there.
     let high = DVec3::new(0.0, 90_000.0, 15_000.0);
     let runs: Vec<(&str, Vec<DVec3>)> = vec![

@@ -17,6 +17,8 @@ pub struct Built {
     pub place: Place,
     /// The number painted in it, if it is one bay of a port's hangars.
     pub bay: Option<u16>,
+    /// Height of its highest solid box over its origin.
+    pub(crate) top: f64,
     /// Middle and reach of each solid box, to skip most of them quickly.
     pub(crate) round: Vec<(DVec3, f64)>,
     /// Boxes that move, by place in `colliders`, each with the point it moves with, by place in `points`.
@@ -111,7 +113,11 @@ impl Built {
             parts.map(|(i, _)| (i, k)).collect::<Vec<_>>()
         };
         let moving = place.points.iter().enumerate().filter(|(_, p)| p.moves()).flat_map(own).collect();
-        Self { name, pose, place, bay: None, round, moving, reach, anchor: None }
+        let top = place.colliders.iter().map(|c| {
+            let side = |way: DVec3, half: f64| (c.rot * way).y.abs() * half;
+            c.at.y + side(DVec3::X, c.half.x) + side(DVec3::Y, c.half.y) + side(DVec3::Z, c.half.z)
+        }).fold(0.0, f64::max);
+        Self { name, pose, place, bay: None, top, round, moving, reach, anchor: None }
     }
     /// How far from its middle the ground was cleared of boulders to build it.
     pub fn clear_of(&self) -> f64 {
