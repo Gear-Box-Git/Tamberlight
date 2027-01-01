@@ -174,7 +174,8 @@ def scars(layers, sc, eye):
         [[(0.0105, mouth[1] + 0.021), (0.0125, mouth[1] + 0.010), (0.0115, mouth[1] - 0.001), (0.0135, mouth[1] - 0.013)]],
     ]
     out, rng = [], np.random.default_rng(3)
-    front = sc.whole_at[sc.whole_at[:, 2] < eye[0][0][2] + 0.035]
+    # Laid on the points of the picture, which are close together. Those of the head are not, and made a string of beads.
+    front = pos[zone][pos[zone][:, 2] < eye[0][0][2] + 0.035]
     tree = cKDTree(front[:, :2])
     for runs in lines:
         v = np.zeros(pos.shape[:2], np.float32)
@@ -183,12 +184,12 @@ def scars(layers, sc, eye):
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(run, axis=0), axis=1))]
             t = np.linspace(0, d[-1], 160)
             p = np.stack([np.interp(t, d, c) for c in run.T], 1)
-            p[:, 0] += 0.0009 * ndi.gaussian_filter1d(rng.standard_normal(160), 7) * 3
+            p[:, 0] += 0.0008 * ndi.gaussian_filter1d(rng.standard_normal(160), 12) * 3
             at = front[tree.query(p)[1]]
             far, i = cKDTree(at).query(pos[zone], distance_upper_bound=0.006, workers=-1)
             i = np.minimum(i, 159)
             u = t[i] / d[-1]
-            wide = (0.0012 + 0.0009 * np.abs(np.sin(u * 9 + 1))) * smooth(np.minimum(u, 1 - u), -0.02, 0.18)
+            wide = (0.0017 + 0.0006 * np.sin(u * 7 + 1)) * smooth(np.minimum(u, 1 - u), -0.03, 0.3)
             one = np.zeros_like(v)
             one[zone] = np.where(np.isfinite(far), np.exp(-(far / np.maximum(wide, 1e-5)) ** 2), 0)
             v = np.maximum(v, one)

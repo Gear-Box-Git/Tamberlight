@@ -81,6 +81,17 @@ static func chance(rng: RandomNumberGenerator, body := "") -> Dictionary:
 	return look
 
 
+## The same look with what injuries left: through the brow, across the cheek, on the lip. The deeper scar is seen.
+static func scarred(look: Dictionary, scars: Array) -> Dictionary:
+	if scars.all(func(s: float) -> bool: return s <= 0):
+		return look
+	var out := look.duplicate(true)
+	for i in scars.size():
+		var mark: String = ["scar_brow", "scar_cheek", "scar_lip"][i]
+		out["marks"][mark] = maxi(out["marks"].get(mark, 0), scars[i])
+	return out
+
+
 static func _one_of(rng: RandomNumberGenerator, from: Array) -> Variant:
 	return from[rng.randi() % from.size()]
 

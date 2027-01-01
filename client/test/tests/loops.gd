@@ -916,6 +916,30 @@ func play_clothes() -> void:
 	say(not shown.call(), "the suit shows with the helmet on")
 
 
+## Two scars from injuries are seen on the face, and the clinic takes them away for a price.
+func play_scars() -> void:
+	await start("Scars and the clinic")
+	game.request({"type": "Look", "value": PersonLook.plain("body_m")}) # the creator was left out
+	game.request({"type": "Helmet", "on": false})
+	var seen := func() -> Vector3:
+		var skins: Array = boot.entities.people[me()].get_skeleton().find_children("skin_head", "MeshInstance3D", true, false)
+		return skins[0].get_active_material(0).get_shader_parameter("scars_much") if not skins.is_empty() and skins[0].get_active_material(0) is ShaderMaterial else Vector3.ZERO
+	var many := func() -> int: return boot.entities.scars.get(me(), [0, 0, 0]).filter(func(s: float) -> bool: return s > 0).size()
+	await until(func() -> bool: return many.call() == 2 and seen.call() != Vector3.ZERO, 5)
+	say(many.call() == 2 and seen.call() != Vector3.ZERO, "%d scars, on the face: %s" % [many.call(), seen.call()])
+	if not await use("Buy medical supplies"):
+		return
+	await until(func() -> bool: return ui.state.shelf.get("rows", []).any(func(r: Dictionary) -> bool: return r["id"] == "scars"), 10)
+	await picture("clinic")
+	var had: int = ui.state.money
+	ui.screen._ask({"type": "Buy", "id": "scars", "count": 1})
+	await until(func() -> bool: return many.call() == 0 and ui.state.money < had, 5)
+	say(many.call() == 0 and seen.call() == Vector3.ZERO and ui.state.money == had - 300, "the clinic removed them for %d" % [had - ui.state.money])
+	await wait(0.5)
+	say(not ui.state.shelf["rows"].any(func(r: Dictionary) -> bool: return r["id"] == "scars"), "and sells it no more")
+	ui.close_all()
+
+
 ## The cheapest of this kind that is on show.
 func buy_one(kind: String) -> void:
 	var rows: Array = ui.state.shelf.get("rows", []).filter(func(r: Dictionary) -> bool: return r["kind"] == kind)

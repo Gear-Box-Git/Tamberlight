@@ -12,6 +12,8 @@ const ALL: Array[Dictionary] = [
 		"then": "Take the job at the board in your hangar, then follow the guide. Begin a new test world to do it a second time."},
 	{"title": "Clothes", "about": "At the outfitter in Vantry with 50,000 credits.", "asks": [["mend"], ["money", 50000], ["foot", "vantry/term_outfitter"]],
 		"then": "Take your helmet off, then look at the clothes on the counter. Try things on, pick colours, buy and wear. Your clothes in the menu changes them anywhere. Corrin Ring's outfitter sells other things."},
+	{"title": "Scars and the clinic", "about": "At the clinic in Vantry with two scars and 50,000 credits.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["scar"], ["scar"], ["foot", "vantry/term_clinic"]],
+		"then": "Take your helmet off and look at your face from outside. Buy the scar treatment at the counter, and the scars are gone. In play, a bad head wound leaves one."},
 	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
 		"then": "Call the tower, then land on the pad it gives you."},
 	{"title": "Coming down through the air", "about": "Above Oru's air at 900 metres a second.", "asks": [["mend"], ["ship", "flight/entry"]],
@@ -154,6 +156,7 @@ static func ask(a: Array) -> Dictionary:
 		"foot", "ship": value = {"type": "Go", "to": a[1], "ship": a[0] == "ship"}
 		"model": value = {"type": "Ship", "model": a[1]}
 		"mend": value = "Mend"
+		"scar": value = "Scar"
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"upright": value = "Upright"
 		"empty": value = "EmptyHold"

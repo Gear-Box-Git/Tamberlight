@@ -19,6 +19,7 @@ var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
 ## What players have made of themselves in the character creator: `Look` of tl-core.
 var looks: Dictionary[int, Dictionary] = {}
+var scars: Dictionary[int, Array] = {} ## what injuries left on each face, beside the scars in its look
 ## The everyday clothes players chose, as `Outfit` of tl-core. Seen only without helmet and heavier armour: see `in_clothes`.
 var outfits: Dictionary[int, Dictionary] = {}
 var _armoured: Dictionary[int, bool] = {}
@@ -161,15 +162,30 @@ func body_of(id: int) -> String:
 	return looks[id]["body"] if looks.has(id) else BODIES[id % BODIES.size()]
 
 
+## The look its player chose, with the scars of their injuries on it.
+func face_of(id: int) -> Dictionary:
+	return PersonLook.scarred(looks[id], scars.get(id, []))
+
+
+func set_scars(id: int, now: Array) -> void:
+	if scars.get(id, [0, 0, 0]) == now:
+		return
+	scars[id] = now
+	if people.has(id) and looks.has(id):
+		PersonLook.wear(people[id], face_of(id))
+		if id == me:
+			GearStage.own_look = face_of(id)
+
+
 ## The body in a suit, with the face its player gave it, or else one of its own.
 func _look_like(id: int) -> void:
 	var rig := people[id]
 	var body := body_of(id)
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, _helmets.get(id, false))
 	if looks.has(id):
-		PersonLook.wear(rig, looks[id])
+		PersonLook.wear(rig, face_of(id))
 		if id == me:
-			GearStage.own_look = looks[id]
+			GearStage.own_look = face_of(id)
 	else:
 		PersonFace.wear(rig, body, id)
 	_clothed[id] = in_clothes(id) # nothing hangs on a new skeleton yet
@@ -206,9 +222,9 @@ func _change_look(id: int, look: Dictionary) -> void:
 	if not people.has(id):
 		return
 	if was != null and was["body"] == look["body"]:
-		PersonLook.wear(people[id], look)
+		PersonLook.wear(people[id], face_of(id))
 		if id == me:
-			GearStage.own_look = look
+			GearStage.own_look = face_of(id)
 		_clothe(id)
 	else:
 		changing.emit(id)
@@ -335,6 +351,7 @@ func _remove(id: int) -> void:
 	_lit.erase(id)
 	_helmets.erase(id)
 	looks.erase(id)
+	scars.erase(id)
 	outfits.erase(id)
 	_armoured.erase(id)
 	_clothed.erase(id)

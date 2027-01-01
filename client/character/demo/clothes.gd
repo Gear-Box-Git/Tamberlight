@@ -2,11 +2,12 @@ extends SceneTree
 ## Pictures of everyday clothes, one cell for each outfit, body and turn:
 ##
 ##     godot --path client -s res://character/demo/clothes.gd -- out=/tmp/c.png wear=tee:2+trousers:0,tee+long_coat [body=body_m,body_f] [yaw=0,180] [pose=sit] [near=0.4] [cell=420]
+##     [scars=80,90,70] [skin=60]
 ##
 ## pose: stand, walk, run, sit, crouch. near: 1 is head and shoulders, 0 the whole person. fov and up aim the camera.
 
 func _initialize() -> void:
-	var said := {"out": "/tmp/c.png", "wear": "tee+trousers", "body": "body_m", "yaw": "0,90,180", "pose": "stand", "near": "0", "cell": "420", "fov": "", "up": "0", "hair": ""}
+	var said := {"out": "/tmp/c.png", "wear": "tee+trousers", "body": "body_m", "yaw": "0,90,180", "pose": "stand", "near": "0", "cell": "420", "fov": "", "up": "0", "hair": "", "scars": "0,0,0", "skin": ""}
 	for a in OS.get_cmdline_user_args():
 		said[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	var cell := Vector2i(int(said.cell), int(int(said.cell) * 1.5))
@@ -30,6 +31,9 @@ func _initialize() -> void:
 			var look := PersonLook.plain(bodies[b])
 			if said.hair != "":
 				look.hair = said.hair
+			if said.skin != "":
+				look.skin = int(said.skin)
+			look = PersonLook.scarred(look, Array((said.scars as String).split(",")).map(func(n: String) -> int: return int(n)))
 			stage.show_look(look)
 			var outfit := {"on": true, "worn": {}}
 			for piece in wears[w].split("+"):

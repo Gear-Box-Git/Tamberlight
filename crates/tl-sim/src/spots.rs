@@ -95,7 +95,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(
         find("vantry"),
         VANTRY,
-        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("npc_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
+        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("term_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
     );
     inside(find("gorge_camp"), VANTRY, &[("arrive_1", "The robbers' gorge")]);
     inside(find("firing_range"), VANTRY, &[("arrive_1", "Firing range")]);

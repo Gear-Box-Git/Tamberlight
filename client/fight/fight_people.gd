@@ -92,6 +92,11 @@ static func over_clothes(pieces: Array) -> bool:
 	return pieces.any(func(p: Array) -> bool: return p[0].get_slice("_", 1) != "light" and p[0].get_slice("_", 2) in ArmourModel.SLOTS)
 
 
+func scar(id: int, scars: Array) -> void:
+	if _entities.has_method("set_scars"):
+		_entities.call("set_scars", id, scars)
+
+
 ## Patch, paint and jacket earned by teaching.
 func show_looks(id: int, looks: Array) -> void:
 	var s := _who(id)

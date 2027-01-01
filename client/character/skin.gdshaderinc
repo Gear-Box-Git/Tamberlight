@@ -33,8 +33,8 @@ void fragment() {
 	// A scar is smooth and paler than the skin, and pink at its edge.
 	vec3 s = texture(scars, UV).rgb * scars_much;
 	float scar = max(s.r, max(s.g, s.b));
-	skin = mix(skin, skin * vec3(1.0, 0.62, 0.58), smoothstep(0.04, 0.45, scar));
-	skin = mix(skin, vec3(light) * vec3(1.55, 1.22, 1.12), smoothstep(0.45, 0.9, scar));
+	skin = mix(skin, skin * vec3(0.98, 0.58, 0.54), smoothstep(0.04, 0.5, scar));
+	skin = mix(skin, mix(skin * 1.5, vec3(light) * vec3(1.9, 1.35, 1.2), 0.45), smoothstep(0.45, 0.85, scar));
 	rough = mix(rough, 0.38, scar * 0.7);
 
 	vec3 p = texture(paint, UV).rgb * paint_much;
@@ -55,6 +55,13 @@ void fragment() {
 	SPECULAR = 0.30;
 	NORMAL_MAP = texture(normals, UV).rgb;
 #ifdef NEAR
+	// It stands up a little.
+	if (scar > 0.01) {
+		vec2 e = vec2(1.0 / 1024.0, 0.0);
+		float right = dot(texture(scars, UV + e.xy).rgb * scars_much, vec3(1.0));
+		float below = dot(texture(scars, UV + e.yx).rgb * scars_much, vec3(1.0));
+		NORMAL_MAP.xy += vec2(-(right - s.r - s.g - s.b), below - s.r - s.g - s.b) * 0.35;
+	}
 	SSS_STRENGTH = 0.22;
 #endif
 }

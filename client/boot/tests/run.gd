@@ -305,6 +305,24 @@ func _run() -> void:
 	entities._on_event({"type": "Look", "who": 41, "look": look})
 	entities._on_event({"type": "Look", "who": 99, "look": look}) # out of sight
 	expect(stripped, [40, 41])
+	# What injuries left is on the face and not in the look that was chosen.
+	var scars_on := func(id: int) -> Vector3: return entities.people[id].get_skeleton().find_children("skin_head", "MeshInstance3D", true, false)[0].get_active_material(0).get_shader_parameter("scars_much")
+	entities.set_scars(41, [0, 80, 0])
+	expect([scars_on.call(41), look.marks.scar_cheek, entities.looks[41].marks.scar_cheek], [Vector3(0, 0.8, 0), 0, 0])
+	var chosen := look.duplicate(true)
+	chosen.marks.scar_brow = 50
+	entities._on_event({"type": "Look", "who": 41, "look": chosen})
+	expect(scars_on.call(41), Vector3(0.5, 0.8, 0))
+	entities.set_scars(41, [0, 0, 0])
+	expect(scars_on.call(41), Vector3(0.5, 0, 0))
+	entities._on_event({"type": "Look", "who": 41, "look": look})
+	entities.set_scars(40, [90, 0, 0])
+	entities._on_event({"type": "Look", "who": 40, "look": PersonLook.plain("body_m")}) # the new body has it too
+	expect(scars_on.call(40), Vector3(0.9, 0, 0))
+	entities._on_event({"type": "Look", "who": 40, "look": PersonLook.plain("body_m2")})
+	entities.set_scars(40, [0, 0, 0])
+	expect(scars_on.call(40), Vector3.ZERO)
+	stripped.resize(2)
 	expect(entities.people[40].get_skeleton() != bones and entities.body_of(40) == "body_m2", true)
 	# Everyday clothes show without helmet and armour only. What hangs on the suit comes off when that changes.
 	stripped.clear()
@@ -333,7 +351,7 @@ func _run() -> void:
 	entities._remove(42)
 	entities._remove(40)
 	entities._remove(41)
-	expect(entities.looks.has(40) or entities.outfits.has(40), false)
+	expect(entities.looks.has(40) or entities.outfits.has(40) or entities.scars.has(40), false)
 	GearStage.own_look = {}
 
 	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.

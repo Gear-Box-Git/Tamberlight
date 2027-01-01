@@ -280,7 +280,7 @@ impl Fight {
             return Err(Refusal::Invalid);
         }
         let old = &self.fighters.get(&who).ok_or(Refusal::Gone)?.kit;
-        let mut kit = Kit { stored: old.stored.clone(), paint: old.paint, blade: old.blade.clone(), supplies: old.supplies, dressings: 5, kept: old.kept.clone(), ..Kit::default() };
+        let mut kit = Kit { stored: old.stored.clone(), paint: old.paint, blade: old.blade.clone(), supplies: old.supplies, dressings: 5, kept: old.kept.clone(), scars: old.scars, ..Kit::default() };
         for g in guns {
             kit.arm(&self.cat, g, 7);
         }

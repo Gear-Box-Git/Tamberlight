@@ -147,7 +147,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 
 ## CHR: Characters, health and armour
 
-- [ ] **CHR-001** Character creator: blend up to four heads, drag points, add skin, scars, hair, beard, make-up. _Accept:_ Creates and reloads an identical face; injury scars can be removed at a clinic. (step 4; C01; brief on foot)
+- [x] **CHR-001** Character creator: blend up to four heads, drag points, add skin, scars, hair, beard, make-up. _Accept:_ Creates and reloads an identical face; injury scars can be removed at a clinic. (step 4; C01; brief on foot) _Evidence:_ `crates/tl-server/tests/looks.rs` for the face that comes back the same; `crates/tl-server/tests/fight.rs`: `a_bad_head_wound_leaves_a_scar_until_a_clinic_removes_it`; `client/ui/tests/test_look.gd` for the screen; `client/test/tests/loops.gd` (`play_scars`) for the clinic. Injuries and the clinic are behind the `fight` preview.
 - [x] **CHR-002** Light, medium, heavy at 20/30/40% plus powered heavy suit needing charge. _Accept:_ Damage tests match; uncharged powered suit cannot walk. (step 4; C02) _Evidence:_ `crates/tl-gear/tests/armour.rs`: `listed_protection_is_twenty_thirty_forty`, `powered_suit_needs_charge_and_all_its_pieces`. Behind the `fight` preview.
 - [ ] **CHR-003** Eight mixable pieces with shared mounts. _Accept:_ Every maker mix renders without clipping: skin suit, pressure suit, helmet, chest, arms, legs, boots with gloves, pack. (step 4; C03; brief on foot)
 - [ ] **CHR-004** Chest has a fixed loop grid you fill. _Accept:_ Loadout is what other players see. (step 4; C04)
