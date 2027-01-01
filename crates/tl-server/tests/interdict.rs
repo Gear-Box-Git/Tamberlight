@@ -20,19 +20,14 @@ type World_ = Game<MemoryStorage>;
 type Told = Vec<(AccountId, GameEvent)>;
 
 fn open(previews: &[Preview]) -> World_ {
-    let mut game = open_for_play(&MemoryStorage::new(), previews);
-    game.allow_tests();
-    game
-}
-
-fn open_for_play(disk: &MemoryStorage, previews: &[Preview]) -> World_ {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let mut ships = HashMap::new();
     for f in std::fs::read_dir(data.join("ships")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron")) {
         ships.insert(f.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&f).unwrap()).unwrap());
     }
-    let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
+    let mut game = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
     game.start = Start::Seat;
+    game.allow_tests();
     for p in previews {
         game.turn_on(*p).unwrap();
     }
@@ -326,35 +321,5 @@ fn in_a_test_world_raiders_come_to_a_wick_only_when_asked_for() {
         news(&fly(&mut game, 85.0, None), ANN, ann)
     };
     assert_eq!(trip(true), [WickNews::Damped]);
-    // By chance they would come to three in ten.
-    for _ in 0..12 {
-        assert_eq!(trip(false), [WickNews::Crossed]);
-    }
-}
-
-#[test]
-fn in_a_world_for_play_raiders_come_by_chance() {
-    let damped = (0..30).filter(|_| {
-        // They leave those alone who have not finished a job yet. Test money counts as one.
-        let disk = MemoryStorage::new();
-        let mut before = open_for_play(&disk, &[Preview::Wick, Preview::Combat]);
-        before.allow_tests();
-        before.join(ANN, "Ann").unwrap();
-        ask(&mut before, ANN, Action::Test(TestAsk::Money { amount: 1 })).unwrap();
-        before.save();
-        drop(before);
-        let mut game = open_for_play(&disk, &[Preview::Wick, Preview::Combat]);
-        game.join(ANN, "Ann").unwrap();
-        let ship = id(&game, ANN);
-        let seat = tl_sim::cabin::cabin("tern").unwrap().seat("seat_pilot").unwrap().pos;
-        game.move_person(ANN, Pose { frame: FrameId::Interior(ship), pos: seat, rot: DQuat::IDENTITY });
-        ask(&mut game, ANN, Action::Interact { target: ship, point: "seat_pilot".into() }).unwrap();
-        put(&mut game, ANN, DVec3::ZERO, DQuat::IDENTITY);
-        fly(&mut game, 0.5, None);
-        ask(&mut game, ANN, Action::PlotWick { to: Some(body::ORU) }).unwrap();
-        let ann = id(&game, ANN);
-        news(&fly(&mut game, 62.0, None), ANN, ann) != [WickNews::Crossed]
-    }).count();
-    // Three in ten. Fewer than one or more than 22 happens once in many thousand runs.
-    assert!((1..=22).contains(&damped), "{damped} of 30");
+    assert_eq!(trip(false), [WickNews::Crossed]);
 }

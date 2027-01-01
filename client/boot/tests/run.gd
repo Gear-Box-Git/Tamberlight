@@ -808,7 +808,7 @@ func _outpost_words() -> void:
 func _scenes(list: String) -> Array:
 	var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("..").path_join(list.trim_prefix("res://../")))
 	var found := RegEx.create_from_string("scene: \"([^\"]+)\"").search_all(text)
-	expect(found.size(), 56)
+	expect(found.size(), 58)
 	return found.map(func(m: RegExMatch) -> PackedStringArray: return PackedStringArray([m.get_string(1)]))
 
 

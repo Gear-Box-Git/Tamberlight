@@ -4,20 +4,20 @@ use std::{collections::HashMap, path::Path};
 use tl_core::{msg::*, person::Limb, ship::PilotInput, social::*, AccountId, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
-use tl_ledger::{Batch, Entry, Fault, Holder, Ledger, MemoryStorage, RecordChange, MINT};
+use tl_ledger::{Batch, Behind, Entry, Fault, Holder, Ledger, MemoryStorage, RecordChange, MINT};
 use tl_match::{Limits, ShardId};
 use tl_server::{cluster::{Cluster, Strangers}, game::{Game, Start}, preview::Preview};
 
 const A: ShardId = ShardId(0);
 const B: ShardId = ShardId(1);
 const LIMITS: Limits = Limits { players: 4, spare: 1, strangers: 1, over: 1, keep: 300 };
-type C = Cluster<MemoryStorage>;
+type C = Cluster<Behind<MemoryStorage>>;
 
 fn start(disks: &[MemoryStorage]) -> C {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let game = |d: &MemoryStorage| {
         let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
-        let mut g = Game::open(d.clone(), Content::load(&data).unwrap(), ships, 1_000_000).unwrap();
+        let mut g = Game::open(Behind::new(d.clone()).unwrap(), Content::load(&data).unwrap(), ships, 1_000_000).unwrap();
         g.start = Start::Seat;
         g.social = Some(tl_social::Rules::load(&data).unwrap());
         g.turn_on(Preview::Social).unwrap();
@@ -27,6 +27,12 @@ fn start(disks: &[MemoryStorage]) -> C {
     let mut c = Cluster::new(disks.iter().map(game).collect(), LIMITS);
     c.set_now(1_000_000);
     c
+}
+/// Waits until all that was done is on the disks.
+fn settle(c: &C) {
+    while c.written() != c.queued() {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
 }
 /// Five people, of whom the last two did not fit in the first copy.
 fn five() -> ([MemoryStorage; 2], C) {
@@ -95,6 +101,7 @@ fn party(c: &mut C, with: u128) {
 }
 /// All the money there is, and that nobody is in two places.
 fn money(disks: &[MemoryStorage], c: &C) -> i64 {
+    settle(c);
     for n in 0..5 {
         assert_eq!(c.games().filter(|(_, g)| g.jobs().player(who(n)).is_some()).count(), 1, "player {n}");
     }
@@ -263,6 +270,7 @@ fn a_disk_that_fails_while_money_is_on_its_way_loses_none() {
                 wait(&mut c, 30);
                 let (all, had) = (money(&disks, &c), has(&c, 3));
                 let fee = c.game(A).unwrap().friends().unwrap().rules().company.founding_fee;
+                settle(&c);
                 disks[broken].fail_after(step, fault);
                 let _ = ask(&mut c, 3, SocialAsk::Found { name: "Long Haul".into(), tag: "LONG".into() });
                 let _ = ask(&mut c, 3, SocialAsk::PayIn(1_000));

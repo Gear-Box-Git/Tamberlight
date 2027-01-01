@@ -103,8 +103,10 @@ fn hills_and_cliffs_on_the_way_to_a_pad_are_cleared() {
                 let way = DQuat::from_axis_angle(pad.up, n as f64 * 2.4) * pad.heading;
                 let radius = world.body(moon).unwrap().radius;
                 let out = (pad.pos + way * [6_000.0, 12_000.0, 20_000.0][n % 3]).normalize();
-                let land = world.surface(moon, out * radius).unwrap().0;
                 let speed = [60.0, 150.0, 220.0][n / 3 % 3];
+                // 250 m over the highest land of the first five seconds: nobody can miss a cliff they start against.
+                let ahead = (-way).reject_from_normalized(out).normalize();
+                let land = (0..=20).map(|k| world.surface(moon, (out * radius + ahead * speed * f64::from(k) / 4.0).normalize() * radius).unwrap().0).fold(f64::MIN, f64::max);
                 let rot = tl_flight::state::level(-way, out);
                 let mut s = ShipState::new(Pose { frame, pos: out * (radius + land + 250.0), rot }, spec);
                 s.vel.linear = (-way).reject_from_normalized(out).normalize() * speed;

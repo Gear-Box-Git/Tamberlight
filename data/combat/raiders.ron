@@ -35,11 +35,11 @@
         (name: "Cutter's Shelf", body: 5, at: (0.0, 9000.0, -26000.0), wakes: 14000.0, again: 240.0),
         (name: "The Slack", body: 5, at: (31000.0, -6000.0, 12000.0), wakes: 14000.0, again: 240.0),
     ],
-    // For ships loitering in open space, neither burning nor near a port.
+    // For ships loitering in open space, neither burning nor near a port, nor warming a Wick.
     ambush: (after: 120.0, every: 600.0, from: 7000.0),
     // For ships in open space whose lights are going out because their Wick warms. They hold off and damp
-    // it, and come in only once it is out.
-    drawn: (chance: 0.3, after: 12.0, again: 900.0, from: 11000.0),
+    // it, and come in only once it is out. Stephen, 2 January 2027: one in a hundred.
+    drawn: (chance: 0.01, after: 12.0, again: 900.0, from: 11000.0),
     // What they say on the open radio, one at random, each moment once a fight.
     lines: {
         Found: [
