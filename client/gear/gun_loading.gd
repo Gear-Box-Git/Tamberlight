@@ -27,8 +27,8 @@ const TURNS := {
 	"pistol": [Vector3(20, 14, -22), Vector3(-0.03, 0.07, 0.02)],
 	"long": [Vector3(15, 6, -26), Vector3(-0.02, 0.07, 0.01)],
 	"under": [Vector3(12, 14, -52), Vector3(-0.03, 0.07, 0.0)],
-	"side": [Vector3(8, 16, 42), Vector3(-0.02, 0.05, 0.0)],
-	"wheel": [Vector3(-14, 16, -14), Vector3(-0.04, 0.08, 0.0)],
+	"side": [Vector3(6, 36, 34), Vector3(-0.07, 0.05, -0.09)],
+	"wheel": [Vector3(-8, 26, -24), Vector3(-0.05, 0.10, -0.05)],
 	"break": [Vector3(14, 12, -10), Vector3(-0.03, 0.06, 0.0)],
 }
 ## While the left hand works a bolt whose handle is on the right, or on the left.
@@ -38,6 +38,21 @@ const SWING := Vector3(-0.036, -0.008, 0.0) ## where a cylinder is when it is ou
 ## Rounds that are held in the fingers: half as wide, as long, metres, and the colour of the case.
 const ROUNDS := {
 	"Shell12": [0.0095, 0.068, "8c2f22"], "Shell40": [0.019, 0.098, "5b6250"], "Long44": [0.0058, 0.041, "a5733c"],
+}
+
+## The gun hangs in the hands like something with weight: it is late to follow, and swings a little past. How fast it
+## comes round, in radians a second, for the lightest and the heaviest, and how soon it rests (1 does not swing past).
+const LIGHT := 19.0
+const HEAVY := 11.5
+const RESTS := 0.62
+## Pushes at each moment: degrees a second as in TURNS, then metres a second.
+const PUSHES := {
+	&"MagazineOut": [Vector3(75, 0, 30), Vector3(0.0, 0.10, 0.0)],
+	&"MagazineIn": [Vector3(95, 0, -45), Vector3(0.0, 0.34, 0.03)],
+	&"Opened": [Vector3(-90, 0, 20), Vector3(0.0, -0.16, 0.0)],
+	&"RoundIn": [Vector3(28, -18, 0), Vector3(0.0, 0.07, -0.07)],
+	&"Worked": [Vector3(-60, 10, 25), Vector3(0.0, 0.0, -0.26)],
+	&"Closed": [Vector3(120, 0, -25), Vector3(0.0, 0.20, 0.0)],
 }
 
 ## Seen from the holder's own eyes, it is held further up and out, where they look.
@@ -56,6 +71,7 @@ var palm := Vector3.RIGHT
 var away := 0.0 ## 0 with the hand where it holds the gun, 1 at `hand`
 var belt := 0.0 ## 1 with the hand at the belt instead
 var grasp := Grasp.WRAP
+var look := 0.0 ## how much they look down at it, unless these are the holder's own eyes
 
 var _gun: GunModel
 var _feed := "Magazine"
@@ -65,7 +81,12 @@ var _first := true ## of a gun that takes one round at a time
 var _open := 0.0 ## barrels or cylinder
 var _after := 1.0 ## 0 to 1 since the last round of a tube went in
 var _tilt := 0.0
-var _bump := 0.0
+var _quick := LIGHT
+var _ang := Vector3.ZERO ## where the gun is, as in TURNS, and how fast it goes
+var _ang_v := Vector3.ZERO
+var _pos := Vector3.ZERO
+var _pos_v := Vector3.ZERO
+var _clock := 0.0
 var _axis := Vector3.DOWN ## the way a magazine comes out
 var _depth := 0.08
 var _grab: Array = [] ## palm, fingers, palm's way, grasp
@@ -89,6 +110,7 @@ func _init(gun: GunModel) -> void:
 func measure(feed: String, ammo: String) -> void:
 	_feed = feed
 	_round = ROUNDS.get(ammo, [])
+	_quick = lerpf(LIGHT, HEAVY, clampf((_box(_points("body")).size.z - 0.15) / 0.9, 0.0, 1.0))
 	var pistol := _gun.point("hand_left").position.z > -0.05
 	if feed == "Magazine":
 		_way = "pistol" if pistol else "long"
@@ -209,17 +231,19 @@ func begin(was_empty: bool, seconds: float) -> void:
 
 
 func moment(event: StringName) -> void:
+	if active and PUSHES.has(event):
+		var how := _quick / LIGHT
+		_ang_v += (PUSHES[event][0] as Vector3) * how
+		_pos_v += (PUSHES[event][1] as Vector3) * how
 	match event:
 		&"MagazineOut":
 			t = maxf(t, OUT)
 		&"MagazineIn":
 			t = maxf(t, IN)
-			_bump = 1.0
 		&"Opened":
 			t = maxf(t, OPENED)
 			_fling(2 if empty and _at.size() > 1 else 1)
 		&"RoundIn":
-			_bump = 0.5
 			if _feed == "Tube":
 				_first = false
 				_drop_held()
@@ -228,9 +252,6 @@ func moment(event: StringName) -> void:
 				t = maxf(t, FILLED)
 		&"Worked":
 			t = maxf(t, WORKED)
-			_bump = maxf(_bump, 0.8)
-		&"Closed":
-			_bump = 1.0
 		&"ReloadDone":
 			stop()
 
@@ -256,18 +277,18 @@ func stop() -> void:
 
 func step(dt: float, carrier: Node3D) -> void:
 	_fly(dt)
-	_bump *= exp(-dt / 0.07)
+	_clock += dt
 	if active:
 		t += dt / _seconds
 		if t > 1.6: # it was broken off, and nobody said so
 			stop()
 	if not active:
-		_after = move_toward(_after, 1.0, dt / 0.28)
-		_tilt = move_toward(_tilt, 0.0, dt / 0.28)
-		away = minf(away, 1.0 - smoothstep(0.0, 1.0, _after))
+		_after = move_toward(_after, 1.0, dt / 0.45)
+		_tilt = move_toward(_tilt, 0.0, dt / 0.16)
+		away = minf(away, 1.0 - smoothstep(0.0, 0.62, _after))
 		belt = minf(belt, away)
 		_swing(0.0, dt)
-		_turn_to(Quaternion.IDENTITY)
+		_hang(Vector3.ZERO, Vector3.ZERO, dt)
 		return
 	if empty and _feed == "Magazine" and _gun.id in STAYS_BACK and t < IN:
 		_gun.draw_bolt(_travel * 0.86)
@@ -276,23 +297,67 @@ func step(dt: float, carrier: Node3D) -> void:
 		"Magazine": on = _magazine(carrier)
 		"Tube": _tube(dt, carrier)
 		_: on = _break(carrier)
-	_tilt = move_toward(_tilt, 1.0 if on else 0.0, dt / 0.24)
-	_turn_to(_working())
-
-
-## The gun as it is held up to load.
-func _turn_to(reach: Quaternion) -> void:
-	var how: Array = TURNS[_way]
+	_tilt = move_toward(_tilt, 1.0 if on else 0.0, dt / 0.12)
 	var w := smoothstep(0.0, 1.0, _tilt)
-	turn = Quaternion.IDENTITY.slerp(reach if reach != Quaternion.IDENTITY else _degrees(how[0]), w) * _degrees(Vector3(_bump * 1.6, 0, _bump * -1.0))
-	shift = ((how[1] as Vector3) + (BEFORE_EYES if own_eyes else Vector3.ZERO)) * w + Vector3(0, 0.007, 0.004) * _bump
+	var to: Array = _wanted()
+	_hang((to[0] as Vector3) * w, ((to[1] as Vector3) + (BEFORE_EYES if own_eyes else Vector3.ZERO)) * w, dt)
 
 
-func _working() -> Quaternion:
-	var rest := _degrees(TURNS[_way][0])
-	if _feed != "Magazine" or not empty or _handle.is_empty() or _side == 0:
-		return rest
-	return rest.slerp(_degrees(TO_REACH[_side]), smoothstep(IN + 0.02, WORKED - 0.08, t))
+## Lets the gun swing towards where it is wanted.
+func _hang(ang: Vector3, pos: Vector3, dt: float) -> void:
+	var left := dt
+	while left > 0.0:
+		var h := minf(left, 1.0 / 120.0)
+		left -= h
+		_ang_v += ((ang - _ang) * _quick * _quick - _ang_v * 2.0 * RESTS * _quick) * h
+		_ang += _ang_v * h
+		_pos_v += ((pos - _pos) * _quick * _quick - _pos_v * 2.0 * RESTS * _quick) * h
+		_pos += _pos_v * h
+	# At rest it is exactly where it was.
+	var still := 0.0 if active else smoothstep(0.55, 1.0, _after)
+	if still >= 1.0:
+		_ang = Vector3.ZERO
+		_ang_v = Vector3.ZERO
+		_pos = Vector3.ZERO
+		_pos_v = Vector3.ZERO
+	turn = _degrees(_ang * (1.0 - still))
+	shift = _pos * (1.0 - still)
+	look = 0.0 if own_eyes else clampf(_tilt * (1.0 - 0.35 * belt), 0.0, 1.0)
+
+
+## How the gun is wanted now, as in TURNS. One arm holds it alone for most of this, so it sags while the other hand
+## is at the belt, comes up to meet what that hand brings, and gives a little wherever that hand pulls or pushes.
+func _wanted() -> Array:
+	var ang: Vector3 = TURNS[_way][0]
+	var pos: Vector3 = TURNS[_way][1]
+	if _feed == "Magazine" and empty and not _handle.is_empty() and _side != 0:
+		ang = ang.lerp(TO_REACH[_side], smoothstep(IN + 0.02, WORKED - 0.08, t))
+	var alone := belt * away
+	ang += Vector3(-6.0, -4.0, -ang.z * 0.28) * alone
+	pos += Vector3(0.015, -0.022, 0.012) * alone
+	# It is never quite still in one hand.
+	ang += Vector3(sin(_clock * 3.1), sin(_clock * 2.3 + 1.0), sin(_clock * 2.7 + 2.0)) * (0.9 + 0.7 * alone)
+	if _feed == "Magazine":
+		var pull := _bell(t, OUT - 0.05, 0.05)
+		var meets := _bell(t, IN - 0.05, 0.08)
+		ang += Vector3(-5.0, 0.0, -4.0) * pull + Vector3(-3.0, 3.0, ang.z * 0.16) * meets
+		pos += _axis * 0.014 * pull + Vector3(0.0, -0.012, 0.0) * meets
+		if empty:
+			var drawn := _bell(t, WORKED - 0.02, 0.045)
+			ang += Vector3(3.0, -4.0 * _side, 0.0) * drawn
+			pos += Vector3(0.0, 0.0, 0.022) * drawn
+	elif _feed == "Tube":
+		var push := smoothstep(0.78, 0.97, t)
+		pos += Vector3(0.0, 0.006, -0.008) * push
+		ang += Vector3(4.0, -3.0, 0.0) * push
+	else:
+		ang += Vector3(7.0, 0.0, 0.0) * _bell(t, 0.11, 0.07) + Vector3(-5.0, 0.0, 0.0) * _bell(t, 0.86, 0.07)
+	return [ang, pos]
+
+
+## 1 at `middle`, and nothing further from it than `half`.
+static func _bell(at: float, middle: float, half: float) -> float:
+	return 1.0 - smoothstep(0.0, half, absf(at - middle))
 
 
 func _magazine(carrier: Node3D) -> bool:
@@ -368,8 +433,9 @@ func _tube(dt: float, carrier: Node3D) -> void:
 		fingers = Vector3(0.55, -0.35, -0.75)
 		palm = Vector3(-0.65, -0.7, -0.25)
 	elif _way == "wheel":
-		fingers = Vector3(0.5, 0.25, -0.83)
-		palm = Vector3(0.72, 0.25, 0.64)
+		# From below and behind, thumb up, so that the holder sees the round go in over it.
+		fingers = Vector3(0.38, 0.45, -0.81)
+		palm = Vector3(0.88, -0.25, 0.28)
 	grasp = Grasp.PINCH
 	var share := clampf(t, 0.0, 1.0)
 	var long: float = _round[1]
