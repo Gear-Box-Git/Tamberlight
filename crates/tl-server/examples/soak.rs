@@ -191,7 +191,7 @@ fn saved(folder: &Path) -> BTreeMap<String, i64> {
         let _ = std::fs::copy(folder.join(f), copy.join(f));
     }
     let db = rusqlite::Connection::open(copy.join("world.tlsave")).unwrap();
-    let mut q = db.prepare("SELECT kind, count(*) FROM record GROUP BY kind UNION ALL SELECT '(tx)', count(*) FROM tx UNION ALL SELECT '(entry)', count(*) FROM entry UNION ALL SELECT '(balance)', count(*) FROM balance").unwrap();
+    let mut q = db.prepare("SELECT kind, count(*) FROM record GROUP BY kind UNION ALL SELECT '(tx)', count(*) FROM tx UNION ALL SELECT '(entry)', count(*) FROM entry UNION ALL SELECT '(day_total)', count(*) FROM day_total UNION ALL SELECT '(balance)', count(*) FROM balance").unwrap();
     let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
     let _ = std::fs::remove_dir_all(copy);
     rows
@@ -200,6 +200,8 @@ fn saved(folder: &Path) -> BTreeMap<String, i64> {
 fn main() {
     let arg = |n: usize, or: u64| std::env::args().nth(n).map_or(or, |v| v.parse().expect("a number"));
     let (players, minutes) = (arg(1, 500) as usize, arg(2, 60));
+    // Over how many days the clock runs meanwhile, keeping one of them in detail. 0 is as long as it takes.
+    let days = arg(3, 0);
     let folder = std::env::temp_dir().join(format!("tl-soak-{:016x}", rand::random::<u64>()));
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join("world.tlsave");
@@ -218,6 +220,7 @@ fn main() {
     settle(&file);
     let mut game = open(START);
     game.market = Some(MarketSpec::standard());
+    game.history_days = Some(if days > 0 { 1 } else { tl_server::game::HISTORY_DAYS });
     game.data = Some(data.clone());
     game.social = Some(tl_social::Rules::load(&data).unwrap());
     for p in Preview::ALL {
@@ -282,7 +285,7 @@ fn main() {
     let mut shots = 0u64;
     println!("  minute   memory MB   save MB   tick ms: middle   99%   worst   slowest ask   news kbit/s   places and movement kbit/s, each player");
     for n in 0..ticks {
-        game.set_now(START + n / 30);
+        game.set_now(START + if days > 0 { n * days * 86_400 / ticks } else { n / 30 });
         if n % 30 == 0 {
             // Somebody comes back, and somebody else goes.
             if away.len() > players / 20 {

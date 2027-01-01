@@ -28,6 +28,7 @@ static func _state(_root: Node) -> UiState:
 	var s := UiState.new()
 	UiDemo.fill(s, "space")
 	s.combat = Fight.fight()
+	s.ship["shield_note"] = s.combat["shield_note"]
 	return s
 
 

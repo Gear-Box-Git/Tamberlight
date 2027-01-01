@@ -35,6 +35,11 @@ impl<S: Clone, I> Predictor<S, I> {
         &self.state
     }
 
+    /// What was guessed for `tick`, if the server's answer to it has not come yet.
+    pub fn guessed(&self, tick: Tick) -> Option<&S> {
+        self.past.iter().find(|(t, ..)| *t == tick).map(|(.., s)| s)
+    }
+
     pub fn predict(&mut self, tick: Tick, input: I, step: impl FnOnce(&mut S, &I)) -> &S {
         step(&mut self.state, &input);
         if self.past.len() == MOST {

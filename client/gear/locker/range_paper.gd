@@ -1,37 +1,15 @@
-## The paper target seen through the range's own spotting glass: rings, and a hole for every hit.
 class_name RangePaper
-extends Control
+extends RefCounted
+## The paper target of the firing range: rings 10 cm apart.
 
 const RINGS := 5
-const WIDE := 1.2                                  # metres across the paper; the rings are 10 cm apart
-
-var holes := PackedVector2Array(): ## metres right and up of the middle
-	set(v):
-		holes = v
-		queue_redraw()
-
-
-func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(220, 220)
-	clip_contents = true
+const WIDE := 1.2 ## metres across
 
 
 ## Points for one hit: 10 in the middle ring down to 2 in the last, and none outside it.
 static func points(hole: Vector2) -> int:
 	var ring := int(hole.length() / 0.1)
 	return 10 - ring * 2 if ring < RINGS else 0
-
-
-func _draw() -> void:
-	var side := minf(size.x, size.y)
-	paint(self, Rect2(Vector2((size.x - side) / 2.0, 0), Vector2(side, side)))
-	for h in holes:
-		if maxf(absf(h.x), absf(h.y)) > WIDE / 2.0:
-			continue
-		var at := Vector2(size.x / 2.0, side / 2.0) + Vector2(h.x, -h.y) * side / WIDE
-		draw_circle(at, 3.5, UiStyle.FILL)
-		draw_circle(at, 2.5, Color("b3261a"))
 
 
 static func paint(on: CanvasItem, box: Rect2) -> void:

@@ -76,5 +76,12 @@
 {"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#0/black", "at": [18.07, 0.54, 45.05], "mover": "own:door_guests", "deep": 0.65, "open": [0.75, 1.0, 1.0], "size": [0.39, 0.66, 0.62], "times": 4},
 {"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#1/black", "at": [24.95, 0.31, 51.89], "mover": "own:door_family_1", "deep": 0.41, "open": [0.75, 1.0, 1.0], "size": [0.62, 0.66, 0.39], "times": 2},
 {"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#2/orange_panel", "at": [24.95, 2.03, 66.53], "mover": "own:door_family_2", "deep": 0.41, "open": [0.33, 0.33, 0.83], "size": [0.5, 0.22, 0.35]},
-{"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#4/wall_panel", "at": [-1.75, 2.03, 32.5], "mover": "own:door_lock_out", "deep": 0.38, "open": [0.58, 0.83, 1.0], "size": [0.54, 0.67, 0.67], "times": 2}
+{"check": "moves", "what": "door goes through it", "part": "bw_bulkhead#4/wall_panel", "at": [-1.75, 2.03, 32.5], "mover": "own:door_lock_out", "deep": 0.38, "open": [0.58, 0.83, 1.0], "size": [0.54, 0.67, 0.67], "times": 2},
+{"check": "trips", "what": "lip across the floor", "part": "bw_tunnel_4a#3/timber_dark", "at": [-24.04, 0.03, 66.01], "high": 0.027, "run": 1.1, "times": 51},
+{"check": "trips", "what": "lip across the floor", "part": "bw_rail_4#13/timber_dark", "at": [-19.96, 0.05, 35.2], "high": 0.047, "run": 0.9, "times": 8},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "bw_crawler#0/black", "other": "bw_crawler#0/orange_panel", "at": [10.98, 1.34, 20.72], "area": 1.006},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "bw_hall_end_doors#0/white", "other": "bw_hooks#0/timber_dark", "at": [3.38, 2.05, 40.0], "area": 0.105},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:shaft_one/wall_panel", "other": "own:shaft_one/white_panel", "at": [3.26, 6.78, 31.92], "area": 0.091, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:shaft_one/black", "other": "own:shaft_one/white_panel", "at": [-3.45, 5.46, 31.92], "area": 0.09, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "bw_range#0/orange_panel", "other": "bw_range#0/wall_panel_dark", "at": [-0.87, 2.2, 66.82], "area": 0.033}
 ]

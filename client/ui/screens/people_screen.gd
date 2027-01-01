@@ -260,7 +260,9 @@ func _place_of(mate: Dictionary) -> String:
 	for p: Dictionary in me()["parties"]:
 		if p["leader"] == mate["who"]: parts.append("leader")
 		if p != party() and p["members"].has(mate): parts.append("linked party")
-	if mate.get("body") == null:
+	if mate.get("body") == null and elsewhere(mate):
+		parts.append(_lower(UiWords.ELSEWHERE))
+	elif mate.get("body") == null:
 		parts.append("offline")
 	else:
 		for c: Dictionary in state.crew:
@@ -270,6 +272,11 @@ func _place_of(mate: Dictionary) -> String:
 				break
 	var line := ", ".join(PackedStringArray(parts))
 	return line.left(1).to_upper() + line.substr(1)
+
+
+## Online, but in another copy of the world, where we cannot meet them.
+func elsewhere(mate: Dictionary) -> bool:
+	return state.crew.any(func(c: Dictionary) -> bool: return c["name"] == mate["name"] and str(c.get("doing", "")) == UiWords.ELSEWHERE)
 
 
 static func _lower(words: String) -> String:
@@ -432,6 +439,13 @@ func _own_party() -> void:
 	foot_button("Take away your mark", _do.bind({"type": "Mark", "value": null}))
 	if leads() and party()["follows"]:
 		foot_button("Leave the linked parties", _do.bind({"type": "Unlink", "value": null}))
+	var apart := 0
+	for p: Dictionary in me()["parties"]:
+		apart += p["members"].filter(elsewhere).size()
+	if apart > 0:
+		_detail.add_child(UiKit.wrapped("Some of you are in another copy of the world. " + ("You can bring everyone together in one. Those who fly have to land first, and nobody leaves a fight or the law this way." if leads() else "Your leader can bring everyone together.")))
+		if leads():
+			foot_button("Bring everyone together", _do.bind("Reunite"))
 	foot_button("Leave the party", _do.bind("LeaveParty"))
 
 

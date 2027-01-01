@@ -107,6 +107,27 @@ func _wrong_facing() -> void:
 	rig.free()
 
 
+## Lamps draw every detail level into their shadows unless told otherwise, so only the one on show may cast.
+func _one_shadow(rig: Node3D, parts: Dictionary) -> void:
+	var casts := func() -> Array:
+		return ["boots", "boots_lod1", "boots_lod2"].map(func(n): return parts[n].cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	var eye := Camera3D.new()
+	root.add_child(eye)
+	eye.make_current()
+	for far in [[3.0, 0], [12.0, 1], [40.0, 2], [3.0, 0]]:
+		eye.global_position = rig.global_position + Vector3(0, 0, far[0])
+		rig.advance(0.02)
+		check(casts.call() == [0, 1, 2].map(func(i): return i == far[1]), "from %.0f m only detail level %d casts a shadow" % far)
+	check(parts["eyes"].cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "eyes never do")
+	rig.shadows = false
+	rig.advance(0.02)
+	check(casts.call() == [false, false, false], "somebody told to cast none casts none")
+	rig.shadows = true
+	rig.advance(0.02)
+	check(casts.call() == [true, false, false], "and casts one again")
+	eye.free()
+
+
 func _first_person() -> void:
 	var rig := _rig()
 	var own := 1 << 19
@@ -133,6 +154,7 @@ func _first_person() -> void:
 	check(parts.has("helmet_lod2") and wrong.is_empty(), "and the same at every distance %s" % [wrong])
 	rig.set_first_person(false)
 	check(parts["skin_head"].layers == 1, "head is back in third person")
+	_one_shadow(rig, parts)
 	rig.light_layer = 1 << 10
 	check(["skin_head", "gloves"].all(func(n): return parts[n].layers == 1 << 10), "aboard, lit by the ship's own lights")
 	rig.set_first_person(true)
