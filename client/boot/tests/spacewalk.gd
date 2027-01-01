@@ -89,8 +89,19 @@ func _run() -> void:
 	await _wait(1.0)
 	await _picture("6_home")
 	boot.outside = false
-	say(await legs._go([0.6, -15.0]) and await legs._use("Open the door", 1.0), "asks for the inner door")
-	await _until(func() -> bool: return model.group_value("door_airlock") > 0.9, 25)
+	# Both doors are in reach, so a slow computer may press for the other one. Somebody would turn to it and press again.
+	var asked: bool = await legs._go([0.6, -15.0])
+	for again in 3:
+		await _turn(Vector3.BACK)
+		if boot.hands.use.get("text", "") == "Open the door":
+			await legs._press_use(1.0)
+		elif again == 0:
+			asked = asked and await legs._use("Open the door", 1.0)
+		if again == 0: say(asked, "asks for the inner door")
+		await _until(func() -> bool: return model.group_value("door_airlock") > 0.9, 12)
+		if model.group_value("door_airlock") > 0.9:
+			break
+		print("still shut: offered %s, outer door %.2f, inner %.2f, at %s" % [boot.hands.use.get("text", "nothing"), model.group_value("door_side"), model.group_value("door_airlock"), _here()])
 	say(model.group_value("door_airlock") > 0.9 and model.group_value("door_side") < 0.01, "it opens once the outer one is shut and there is air")
 	await _wait(5.0)
 	say(not _body().get("helmet_on", true), "the helmet opens by itself")
