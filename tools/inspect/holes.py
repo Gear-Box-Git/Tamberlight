@@ -305,11 +305,15 @@ def sunk(s):
             out.append(worst)
     return out
 
+FAN = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)], float)
+FAN /= np.maximum(np.linalg.norm(FAN, axis=1), 1)[:, None]
+
 
 def pokes(s, bodies):
     """Wheels and legs that stick out through their own doors when shut, or cut through them on the way. `deep` is how far they stand out."""
-    groups, out = {}, []
+    groups, out, moved = {}, [], np.zeros(s.count, bool)
     for b in bodies:
+        moved[list(b.own)] = True
         if b.name.startswith("out:"):
             groups.setdefault(b.group, []).append(b)
     for g, team in groups.items():
@@ -317,6 +321,19 @@ def pokes(s, bodies):
         if not lids or not rest:
             continue
         T = swing.Team(s, team)
+        moved |= T.moved
+        still = Still(s, moved)
+
+        def open_sky(T, lids, at, face):
+            """Whether most of the way out from a point is free of hull and doors: a curved door reaches round what lies inside it."""
+            d = face + FAN * 1.2
+            d /= np.linalg.norm(d, axis=1)[:, None]
+            o, far = np.tile(at, (len(d), 1)) + d * .002, np.full(len(d), 2.0)
+            shut = still.cast(o, d, far)[0] >= 0
+            for k in lids:
+                shut |= T.cast(k, 0, o, d, far)[0] >= 0
+            return shut.mean() < .5
+
         for l in lids:
             tri = np.concatenate([np.arange(s.at[i], s.at[i + 1]) for i in l.own])
             R, p = l.pose(0)
@@ -331,8 +348,8 @@ def pokes(s, bodies):
                 back, t, _, _ = T.cast(l, 0, q, np.tile(-face, (len(q), 1)), far)
                 front = T.cast(l, 0, q, np.tile(face, (len(q), 1)), far)[0]
                 deep = np.where((back >= 0) & (front < 0), t, 0)
-                i = int(np.argmax(deep))
-                if deep[i] > .01:
+                i = next((int(i) for i in np.argsort(-deep)[:60] if deep[i] > .01 and open_sky(T, lids, q[i], face)), None)
+                if i is not None:
                     out.append({"kind": "shut", "part": r.name, "lid": l.name, "deep": float(deep[i]), "at": q[i], "by": int(l.own[0]), "open": 0})
                     continue
                 worst = (CUTS - 1, 0, None)

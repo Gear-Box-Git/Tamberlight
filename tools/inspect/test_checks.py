@@ -148,12 +148,13 @@ class Parts(unittest.TestCase):
         self.assertEqual(self.thruster(0, .5), ["flame of jet strikes the ship"])
 
     def test_wheel_through_door(self):
-        for high, found in ((-.4, ["wheel sticks out through its shut door"]), (.02, [])):
-            s = Space(np.concatenate([box((1, .02, 1), (0, -.5, 0)), box((.4, .4, .4), (0, high, 0)), box((3, .1, 3), (0, 1, 0))]),
-                      np.repeat(["out:door", "out:wheel", "out:hull"], 12), np.repeat(["paint"], 36), {}, "ship")
+        round_it = [box((.1, 2, 1), (x, -1.5, 0)) for x in (-.3, .3)] + [box((1, 2, .1), (0, -1.5, z)) for z in (-.3, .3)]      # a door that reaches round its wheel, as the Wren's
+        for high, more, found in ((-.4, [], ["wheel sticks out through its shut door"]), (.02, [], []), (-.4, round_it, [])):
+            s = Space(np.concatenate([box((1, .02, 1), (0, -.5, 0)), *more, box((.4, .4, .4), (0, high, 0)), box((3, .1, 3), (0, 1, 0))]),
+                      np.repeat(["out:door", "out:wheel", "out:hull"], [12 + 12 * len(more), 12, 12]), np.repeat(["paint"], 36 + 12 * len(more)), {}, "ship")
             still = lambda v: (np.eye(3), np.zeros(3))
             b = [swing.Body("out:door", "gear", np.flatnonzero(s.names == "out:door"), still), swing.Body("out:wheel", "gear", np.flatnonzero(s.names == "out:wheel"), still)]
-            self.assertEqual([x["what"] for x in checks.parts(s, b) if "door" in x["what"]], found)
+            self.assertEqual([x["what"] for x in checks.parts(s, b) if "sticks out" in x["what"]], found)
 
 
 class Place(unittest.TestCase):
