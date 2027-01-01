@@ -91,10 +91,18 @@ impl<S: Storage> Game<S> {
         }
         let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
         let me = &self.people[&who];
-        match combat.ask(ship, me.id, ask)? {
+        let bill = combat.ask(ship, me.id, ask)?;
+        match ask {
+            Ask::Clamp => return self.clamp(ship),
+            Ask::LetGo => return self.let_go(ship),
+            _ => {}
+        }
+        match bill {
             // Nobody pays for wear on a ship they only borrowed.
             Some(bill @ Bill::Repair { .. }) if lent => {
-                combat.paid(bill);
+                if let Some(c) = &mut self.combat {
+                    c.paid(bill);
+                }
                 Ok(())
             }
             Some(Bill::Tow { .. }) if lent => {
@@ -183,7 +191,7 @@ impl<S: Storage> Game<S> {
                 }
             })
             .collect();
-        let names: Vec<_> = self.ships.values().map(|s| self.ship_name(s)).collect();
+        let names: Vec<_> = self.ships.iter().map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
         let ships: Vec<_> = self
             .ships
             .iter()
@@ -279,6 +287,7 @@ impl<S: Storage> Game<S> {
                     log("a bounty", e);
                 }
             }
+            Happened::Lost { ship } if self.prizes.contains_key(&ship) => self.prize_lost(ship),
             Happened::Lost { ship } => {
                 let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
                 self.bring_home(ship);
@@ -361,7 +370,8 @@ impl<S: Storage> Game<S> {
         if let Some((kind, pose)) = spawn {
             self.send(who, ToClient::Spawn { id, item: None, kind, pose });
         }
-        if let Some(bytes) = contact {
+        let prize = self.prize_news(id).map(|t| encode(&t));
+        for bytes in contact.into_iter().chain(prize) {
             self.send(who, ToClient::Combat(bytes));
         }
     }
