@@ -195,6 +195,13 @@ impl Tales {
         looks.is_some_and(|l| l.home.as_ref() == Some(spot) || l.evening.as_ref() == Some(spot))
     }
 
+    /// Who the story waits for a word with, now that everything else in the chapter is done.
+    fn awaited(&self) -> Option<String> {
+        let (story, card, stage) = self.now()?;
+        let goal = &story.beat(&card.beat)?.goal;
+        (goal.0 == Verb::Talk && card.step as usize >= stage.tasks.len()).then(|| goal.1.clone())
+    }
+
     fn standing(&self, whom: &str) -> Option<&Spot> {
         self.cast().into_iter().find(|(who, ..)| *who == whom).map(|(_, spot, _)| spot)
     }
@@ -363,10 +370,11 @@ impl Tales {
             (away < seen).then_some((away, p))
         };
         let (mut people, mut walkers, mut placed) = (Vec::new(), Vec::new(), Vec::new());
+        let awaited = self.awaited();
         for (who, spot, how) in self.cast() {
             let looks = &self.words.as_ref().expect("has a cast").1.looks;
             let (Some((away, p)), Some(look)) = (near(spot, PEOPLE_SEEN), looks.get(who)) else { continue };
-            let v = json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "busy": format!("{:?}", look.busy), "place": place(spot) });
+            let v = json!({ "kind": "person", "key": who, "name": self.name(who), "body": look.body, "wear": look.wear, "dye": look.dye, "how": format!("{how:?}"), "busy": format!("{:?}", look.busy), "awaited": awaited.as_deref() == Some(who), "place": place(spot) });
             if how == How::Stand && self.is_usual(who, spot) {
                 walkers.push((Due { key: who.into(), spot: spot.clone(), at: p, passing: false }, v));
             } else {

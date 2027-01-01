@@ -222,7 +222,7 @@
         heard: 6.0,
         people: [
             (who: "nadia", spot: (near: Place("corrin_hall"), at: (-5.3, 0.44, 14.0), yaw: -90.0)),
-            (who: "ilse", spot: (near: Place("corrin_hall"), at: (-3.6, 0.45, 14.2), yaw: 90.0)),
+            (who: "ilse", spot: (near: Place("corrin_hall"), at: (-3.0, 0.45, 14.0), yaw: 90.0)),
         ],
         props: [
             (model: "bench", spot: (near: Place("corrin_hall"), at: (-5.6, 0.82, 19.2), yaw: 90.0)),

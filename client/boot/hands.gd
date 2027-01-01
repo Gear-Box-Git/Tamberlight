@@ -8,6 +8,8 @@ const FACING := 0.35
 ## What a story asks to be looked at comes before a board, a person or a door right beside it, which are
 ## there again once it is done, metres.
 const STORY_FIRST := 3.0
+## Whoever the story waits for comes before somebody else who stands with them, metres.
+const AWAITED_FIRST := 1.5
 const EYES := 1.6
 const CRATE_REACH := 2.2
 ## As long as the server waits for the second ask.
@@ -294,7 +296,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look"), "first": STORY_FIRST, "up": m["up"]})
 		if scene != null:
 			for p: Dictionary in scene.people():
-				out.append({"at": p["at"], "reach": TALK_REACH, "later": LATER if p.has("resident") else 0.0, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
+				out.append({"at": p["at"], "reach": TALK_REACH, "later": LATER if p.has("resident") else -AWAITED_FIRST if p.get("awaited", false) else 0.0, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me and entities.players.has(id):

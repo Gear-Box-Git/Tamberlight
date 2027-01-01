@@ -286,6 +286,9 @@ func _lift() -> void:
 
 
 func _talk_to(people: Array) -> bool:
+	# The marker hangs over whoever the story waits for, and a player goes there.
+	var wanted := people.filter(func(p: Dictionary) -> bool: return p.get("awaited", false))
+	people = wanted if not wanted.is_empty() else people
 	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return boot.camera.global_position.distance_to(a["at"]) < boot.camera.global_position.distance_to(b["at"]))
 	for i in 25:
 		look_at(people[0]["at"] + boot.camera.global_basis.y * 1.5)

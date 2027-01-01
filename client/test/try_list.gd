@@ -127,7 +127,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Pick up the notices by the wall, then answer."},
 	{"title": "Story: Dace Orrin, Alive", "about": "Bring in the man who killed a marshal, or hear him out.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/5/0"], ["story", "dace_orrin", ""]],
-		"then": "Talk to the marshal at the back of the hangar."},
+		"then": "Talk to the marshal at her desk beside customs."},
 	{"title": "How it ends: Dace Orrin, Alive", "about": "The last choice of the story, or close to it.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/5/0"], ["story", "dace_orrin", "verdict"]],
 		"then": "Talk to the marshal, then answer."},
