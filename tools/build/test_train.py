@@ -137,7 +137,7 @@ class Merging(unittest.TestCase):
             if "/events" in path:
                 return [{"event": "labeled", "label": {"name": "land"}, "created_at": f"2027-01-01T0{9 - n}:00:00Z"}, {"event": "labeled", "label": {"name": "first"}, "created_at": given}]
             return [{"body": train.CLASHES}] * pushed if "/comments?" in path else []
-        with mock.patch.object(train, "api", api), mock.patch.object(train, "unlabel") as self.unlabel, mock.patch.object(train, "say") as said, contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch.object(train, "old_rules", return_value=False), mock.patch.object(train, "api", api), mock.patch.object(train, "unlabel") as self.unlabel, mock.patch.object(train, "say") as said, contextlib.redirect_stdout(io.StringIO()):
             train.join(())
         return said.call_args.kwargs["numbers"]
 
