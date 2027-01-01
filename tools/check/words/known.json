@@ -4,6 +4,7 @@
   "tower line never sent: TooFast": "Nobody checks a ship's speed on the way in, so the tower never says to slow down.",
   "ship trouble never shown: engines_dead": "The client knows it, but the interface is not given it.",
   "thing to use without a prompt: corrin_hangar term_trophies": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
+  "thing to use without a prompt: corrin_hall term_trophies": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
   "thing to use without a prompt: vantry seam": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
   "words that are never said: picket Fined": "Words for a fine that nobody gives: landing without asking costs nothing. Harmless, but one of the two should go.",
   "thing to use without a prompt: vantry seat_bench": "People cannot sit on it, and nothing says so."

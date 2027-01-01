@@ -39,7 +39,7 @@ pub use hull::{balls, caught_in, room_round, ship_in_way, AllDoors, Standing};
 pub use meet::{keep_apart, stop_at_ships, Other, Whereabouts};
 pub use own::Own;
 pub use person::{bring_in, first_hit, leave_seat, make_room, people_agree, seat_pose, step_in, step_person, Aboard, Around};
-pub use pads::{berths, pad_fits, pad_target, pads};
+pub use pads::{berths, fits, pad_fits, pad_list, pad_target, pads, Pad, Size};
 pub use scene::{scene, Built};
 pub use suit::{pressure_at, Suit};
 pub use spacewalk::Way;

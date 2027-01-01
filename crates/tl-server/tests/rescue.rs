@@ -42,9 +42,10 @@ fn on_a_pad(g: &Play, who: AccountId, station: u16) -> bool {
 fn cleared(g: &mut Play, who: AccountId) -> bool {
     g.take_out().iter().any(|(a, m)| *a == who && matches!(m, ToClient::Event(GameEvent::Tower { line: TowerLine::Cleared { .. }, .. })))
 }
-/// The first `n` hangars, taken by people who then leave or stay.
+/// Every hangar a Tern fits, taken by people who then leave or stay.
 fn crowd(g: &mut Play, from: u128, stay: bool) -> Vec<AccountId> {
-    let all: Vec<_> = (0..tl_sim::pads(body::CORRIN).len() as u128).map(|i| AccountId(from + i)).collect();
+    let room = tl_sim::pad_list(body::CORRIN).iter().filter(|p| p.size >= tl_sim::Size::of(&ShipSpec::tern())).count();
+    let all: Vec<_> = (0..room as u128).map(|i| AccountId(from + i)).collect();
     for who in &all {
         g.join(*who, "Someone").unwrap();
         fly(g, 60, PilotInput { gear_down: true, ..Default::default() });
@@ -69,12 +70,14 @@ fn hangars_of_people_who_have_gone_are_given_to_those_who_are_here() {
     let out: Vec<_> = gone.iter().copied().filter(|w| !on_a_pad(&g, *w, body::CORRIN)).collect();
     assert_eq!(out.len(), 1, "only one makes way");
 
-    // After a restart its owner finds it in a hangar again, just as it was.
+    // After a restart its owner has it brought up again, just as it was.
     g.save();
     let mut g = open(&disk);
     let i = gone.iter().position(|w| *w == out[0]).unwrap();
     g.join(out[0], "Someone").unwrap();
-    run(&mut g, 2);
+    let it = item(&g, out[0]);
+    ask(&mut g, out[0], Action::Ships(tl_core::calls::ShipAsk::Call { ship: it, at_most: 0 })).unwrap();
+    run(&mut g, 10);
     let s = ship(&g, out[0]).1;
     assert!(on_a_pad(&g, out[0], body::CORRIN) && s.hull == parked[i].hull && (s.fuel - parked[i].fuel).abs() < 1.0);
     assert!(on_a_pad(&g, ANN, body::CORRIN) || !g.has(ANN));
@@ -83,13 +86,15 @@ fn hangars_of_people_who_have_gone_are_given_to_those_who_are_here() {
 #[test]
 fn a_ship_that_waits_for_a_pad_gets_one_when_an_owner_leaves() {
     let mut g = open(&MemoryStorage::new());
-    let here = crowd(&mut g, 2000, true);
     g.join(ANN, "Ann").unwrap();
+    g.ship_mut(item(&g, ANN)).unwrap().pose.pos = DVec3::new(0.0, 60.0, -3_000.0);
     run(&mut g, 2);
-    assert!(!on_a_pad(&g, ANN, body::CORRIN) && here.iter().all(|w| on_a_pad(&g, *w, body::CORRIN)), "nobody who is here is moved");
+    let here = crowd(&mut g, 2000, true);
+    assert!(here.iter().all(|w| on_a_pad(&g, *w, body::CORRIN)));
     ask(&mut g, ANN, Action::HailTower { station: body::CORRIN }).unwrap();
     run(&mut g, 5);
     assert!(!cleared(&mut g, ANN));
+    assert!(here.iter().all(|w| on_a_pad(&g, *w, body::CORRIN)), "nobody who is with their ship is moved");
     g.quit(here[2]);
     run(&mut g, 9);
     assert!(cleared(&mut g, ANN));
@@ -161,13 +166,15 @@ fn a_wreck_on_its_side_lets_people_out() {
 
 #[test]
 fn every_pad_has_a_pump_within_reach() {
-    for (name, station, pump) in [("corrin_hangar", body::CORRIN, "term_ship"), ("vantry", body::VANTRY, "term_fuel")] {
-        let pumps: Vec<_> = tl_sim::scene().iter().filter(|b| b.name == name).flat_map(|b| {
-            b.place.points.iter().filter(|p| p.name.starts_with(pump)).map(|p| b.pose.pos + b.pose.rot * p.at)
-        }).collect();
-        for pad in tl_sim::pads(station) {
-            let near = pumps.iter().map(|p| p.distance(pad.pos)).fold(f64::MAX, f64::min);
-            assert!(near < 130.0, "{name}: {near:.0} m");
+    for station in [body::CORRIN, body::VANTRY] {
+        for (i, pad) in tl_sim::pad_list(station).iter().enumerate() {
+            // A hangar has its own. Under the open sky it is one of the town's.
+            let built = |n: usize, b: &tl_sim::Built| pad.bay.map_or(b.name == "vantry", |own| own == n);
+            let pumps = tl_sim::scene().iter().enumerate().filter(|(n, b)| built(*n, b)).flat_map(|(_, b)| {
+                b.place.points.iter().filter(|p| p.name == "term_ship" || p.name.starts_with("term_fuel")).map(|p| b.pose.pos + b.pose.rot * p.at)
+            });
+            let near = pumps.map(|p| p.distance(pad.pose.pos)).fold(f64::MAX, f64::min);
+            assert!(near < 130.0, "{station}, {}: {near:.0} m", i + 1);
         }
     }
 }
@@ -399,25 +406,26 @@ fn c_pose(g: &Play, id: EntityId) -> Pose {
 #[test]
 fn the_first_crate_comes_to_the_hangar_its_owner_lands_in() {
     let mut g = open(&MemoryStorage::new());
-    let all: Vec<_> = (2_001..=2_005).map(AccountId).collect();
-    for who in &all {
-        g.join(*who, "Someone").unwrap();
+    for who in [2_001, 2_002].map(AccountId) {
+        g.join(who, "Someone").unwrap();
     }
+    let eve = AccountId(2_003);
+    g.join(eve, "Eve").unwrap();
     run(&mut g, 1);
-    let eve = all[4];
-    assert!(!on_a_pad(&g, eve, body::CORRIN), "the hangars are full");
+    let hers = item(&g, eve);
+    // Her ship is out in space, and she takes the job from there.
+    let away = Pose { pos: DVec3::new(0.0, 60.0, -3_000.0), ..ship(&g, eve).1.pose };
+    g.ship_mut(hers).unwrap().pose = away;
+    run(&mut g, 1);
     let offer = g.jobs().offers(eve).into_iter().find(|o| o.def == "first_delivery").unwrap().id;
     ask(&mut g, eve, Action::AcceptJob { offer }).unwrap();
     run(&mut g, 1);
     let crate_ = |g: &Play| g.crates().crates().map(|(_, c)| c.pose.pos).next().unwrap();
     let began = crate_(&g);
-    // Someone in another hangar than the crate's flies off, and she lands there.
-    let pads: Vec<_> = all[..4].iter().map(|w| ship(&g, *w).1.pose).collect();
-    let far = (0..4).max_by(|a, b| pads[*a].pos.distance(began).total_cmp(&pads[*b].pos.distance(began))).unwrap();
-    let (theirs, hers) = (item(&g, all[far]), item(&g, eve));
-    let away = ship(&g, eve).1.pose;
-    g.ship_mut(theirs).unwrap().pose = Pose { pos: away.pos + DVec3::Y * 300.0, ..away };
-    let parked = pads[far];
+    // She lands in another hangar than the crate's: the free one that is furthest from it.
+    let free = tl_sim::pad_list(body::CORRIN)[2..8].iter().map(|p| p.pose);
+    let to = free.max_by(|a, b| a.pos.distance(began).total_cmp(&b.pos.distance(began))).unwrap();
+    let parked = Pose { pos: to.pos + to.up() * ShipSpec::tern().standing_height(), ..to };
     let state = g.ship_mut(hers).unwrap();
     (state.pose, state.vel) = (parked, Default::default());
     run(&mut g, 2);

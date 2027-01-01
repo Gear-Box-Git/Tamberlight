@@ -38,6 +38,8 @@ const CLOSE_SPEED: f64 = 300.0;
 const GLIDES: f64 = 110.0;
 /// Lowest height of the line where hovering starts, metres above the pad.
 const GATE_HEIGHT: f64 = 150.0;
+/// Feet this high over a hangar on the ground while the ship waits for its roof and lines up, metres.
+const OVER_ROOF: f64 = 12.0;
 /// Room to keep above land on the way to a pad, metres.
 const LAND_ROOM: f64 = 130.0;
 /// The same within hovering range of it.
@@ -594,12 +596,21 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let turned = state.pose.forward().dot(pad.heading) > 0.99;
     // Without legs it comes down on its belly, and waiting for them would only burn the tank dry.
     let last = over_pad && turned && (state.visible.gear >= 1.0 || state.faults.gear_lost);
+    // Between the walls of a bay it goes on down whatever the roof does.
+    let roof = env.around.roof;
+    let between = roof.is_some_and(|r| height < r.top && b.range < 8.0);
+    let last = last && (between || !roof.is_some_and(|r| r.shut));
     let gate = if last {
         0.0
     } else {
         // Among cliffs, stay above them until over the pad.
         let open = 12.0 + GATE_HEIGHT * smooth(b.range / HOVER_RANGE);
-        if b.range > 8.0 { open.max(pad.clearance) } else { 12.0 }
+        match roof {
+            _ if b.range > 8.0 => open.max(pad.clearance),
+            // Pushed off the middle on the way in, it stays at that height until it is back.
+            Some(r) => if between { height } else { r.top + OVER_ROOF },
+            None => 12.0,
+        }
     };
     let gap = gate - height;
     // Only ships that can brake on their nose thrusters and pull up smartly.
@@ -707,8 +718,8 @@ fn back_in(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, o
     out.translate = inv * safe / HOVER_SPEED;
     out.translate.y = safe.dot(up) / climb_range(&out.assists, env);
     out.translate = out.translate.clamp(DVec3::NEG_ONE, DVec3::ONE);
-    // Nose first on the way there, then turned round.
-    let face = if to.length() > 150.0 { to.normalize_or(ahead) } else { ahead };
+    // Nose first on the way there, then turned round. A large hangar is deeper than that, and it backs in.
+    let face = if to.length() > 150.0 && !inside && !(via.is_none() && lined_up && far < gate + 5.0) { to.normalize_or(ahead) } else { ahead };
     // Out here there is no weight to level itself by.
     let tilt = DVec3::Y.cross(inv * up);
     let lean = tilt.normalize_or_zero() * tilt.length().atan2(state.pose.up().dot(up)) / spec.limits.turn_rate;

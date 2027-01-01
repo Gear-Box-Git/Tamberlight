@@ -18,6 +18,32 @@ const ROOMS := {
 		{"bed": "flat", "box": AABB(Vector3(11.70, -0.25, 3.30), Vector3(2.4, 3.0, 2.4)), "walls": true, "door": "door_ride_4_a", "hall": true},
 		{"bed": "ring_hall", "box": AABB(Vector3(-10.5, -1.0, -48.5), Vector3(26.0, 16.0, 97.0)), "hall": true, "crowd": true},
 	],
+	"bay_small": [
+		{"bed": "flat", "box": AABB(Vector3(-1.2, -0.2, 16.7), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_ring_a", "hall": true},
+		{"bed": "hangar", "box": AABB(Vector3(-14.0, -1.0, -17.5), Vector3(28.0, 14.0, 35.0)), "hall": true},
+	],
+	"bay_large": [
+		{"bed": "flat", "box": AABB(Vector3(-1.2, -0.2, 112.2), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_ring_a", "hall": true},
+		{"bed": "hangar", "box": AABB(Vector3(-36.0, -1.0, -113.0), Vector3(72.0, 55.0, 226.0)), "hall": true},
+	],
+	# The pits are on the ground at Vantry, in its air, so what is outside is heard through the open roof.
+	"pit_small": [
+		{"bed": "flat", "box": AABB(Vector3(-1.2, -0.2, 16.7), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_ring_a"},
+		{"bed": "hangar", "box": AABB(Vector3(-13.3, -1.0, -16.5), Vector3(26.6, 12.0, 33.0))},
+	],
+	"pit_medium": [
+		{"bed": "flat", "box": AABB(Vector3(-1.2, -0.2, 31.5), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_ring_a"},
+		{"bed": "hangar", "box": AABB(Vector3(-23.3, -1.0, -31.3), Vector3(46.6, 18.0, 62.6))},
+	],
+	"vantry_hall": [
+		{"bed": "flat", "box": AABB(Vector3(43.3, -0.2, -42.9), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_1_a"},
+		{"bed": "flat", "box": AABB(Vector3(48.3, -0.2, -42.9), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_2_a"},
+		{"bed": "flat", "box": AABB(Vector3(53.3, -0.2, -42.9), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_3_a"},
+		{"bed": "flat", "box": AABB(Vector3(58.3, -0.2, -42.9), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_4_a"},
+		{"bed": "flat", "box": AABB(Vector3(63.3, -0.2, -42.9), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_5_a"},
+		{"bed": "flat", "box": AABB(Vector3(68.3, -0.2, -42.9), Vector3(2.4, 2.9, 2.6)), "walls": true, "door": "door_ride_6_a"},
+		{"bed": "ring_hall", "box": AABB(Vector3(36.0, -1.0, -68.0), Vector3(42.0, 12.0, 26.0)), "crowd": true},
+	],
 	"vantry": [
 		{"bed": "clinic", "box": AABB(Vector3(64.6, 0.0, 2.95), Vector3(8.4, 3.4, 6.0)), "walls": true, "door": "door_clinic"},
 		{"bed": "vantry_street", "box": AABB(Vector3(36.0, -1.0, -3.3), Vector3(60.0, 14.0, 6.6)), "crowd": true},
@@ -48,6 +74,11 @@ const SPOTS := {
 		{"sound": "place/terminal", "at": Vector3(-3.6, 9.4, 23.0)},
 		{"sound": "place/vent", "at": Vector3(14.0, 2.8, 24.0), "db": -4.0},
 	],
+	"vantry_hall": [
+		{"sound": "hangar/pa_chime", "at": Vector3(57.0, 7.0, -55.0), "wait": Vector2(100, 240), "db": -5.0, "near": 60.0},
+		{"sound": "place/terminal", "at": Vector3(39.5, 1.2, -66.4)},
+		{"sound": "place/terminal", "at": Vector3(57.0, 5.0, -43.0)},
+	],
 	"vantry": [
 		# Two pipes that end in the open: over the noodle kitchen, and across the lane.
 		{"sound": "vantry/steam", "at": Vector3(45.6, 5.5, -2.3), "wait": Vector2(9, 24), "vfx": "steam", "show": Vector2(0.0, 1.9)},
@@ -71,6 +102,8 @@ const TRAM := {"sound": "vantry/tram", "wait": Vector2(0, 0.5), "near": 130.0, "
 ## Pieces that make the same sound wherever a builder has put them, from their own origin.
 const PIECES := {
 	"pr_terminal": {"sound": "place/terminal", "at": Vector3(0, 1.2, 0)},
+	"pr_terminal_ship": {"sound": "place/terminal", "at": Vector3(0, 1.2, 0)},
+	"bl_plate_vent": {"sound": "place/vent", "at": Vector3(0, 0.6, 0.1)},
 	"hg_panel_vent": {"sound": "place/vent", "at": Vector3(0, 0.6, 0.1)},
 	"pt_power_cart": {"sound": "place/vent", "at": Vector3(0.6, 1.0, 0.7)},
 	"sk_air_unit": {"sound": "place/vent", "at": Vector3.ZERO},

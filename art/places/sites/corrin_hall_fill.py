@@ -252,7 +252,7 @@ def plan():
     for k in range(6):
         m.box("teal", (0.42, 0.028, 0.001), c + rz(60 * k) @ np.array([0.295, 0, 0]), rz(60 * k), bevel=0)
     m.cyl("sign_amber", 0.055, 0.002, c + rz(-30) @ np.array([0.56, 0, 0]), rx(90), seg=24)
-    for k, (t, s) in enumerate((("You are here", "Arrivals, on the rim"), ("Hangars 1 to 4", "By lift, 20 seconds"), ("Docks A to F", "Straight on"), ("The Long Table", "Follow the smell of bread"))):
+    for k, (t, s) in enumerate((("You are here", "Arrivals, on the rim"), ("Hangars 1 to 26", "By lift, to your own door"), ("Docks A to F", "Straight on"), ("The Long Table", "Follow the smell of bread"))):
         m.text("black", t, 0.085, q(0.45, 0.35 - 0.29 * k), I3, 0.0, align="l")
         m.text("steel_dark", s, 0.052, q(0.45, 0.26 - 0.29 * k), I3, 0.0, align="l")
     return m
@@ -317,40 +317,46 @@ def jobs(p, i):
         put(p, "cc_rail_seat", s + z, 9.7)
 
 
+def lift_wall():
+    """The wall of one bay with two lift doors in it, their signs and buttons."""
+    X = 11.6
+    m = Mesh()
+    zs = (-1.5, 1.5)
+    edges = [-3.0, *[z + d for z in zs for d in (-cc.DOOR_W / 2, cc.DOOR_W / 2)], 3.0]
+    for a, b in ((edges[0], edges[1]), (edges[2], edges[3]), (edges[4], edges[5])):
+        m.box("white_panel", (0.12, GY - 0.4, b - a), (X + 0.06, (GY - 0.4) / 2, (a + b) / 2), bevel=0)
+        m.box("steel_clean", (0.012, 0.12, b - a), (X - 0.006, 0.06, (a + b) / 2), bevel=0)
+        m.collide((0.12, GY - 0.4, b - a), (X + 0.06, (GY - 0.4) / 2, (a + b) / 2))
+    for k, z in enumerate(zs):
+        h = GY - 0.4 - cc.DOOR_H
+        m.box("white_panel", (0.12, h, cc.DOOR_W), (X + 0.06, cc.DOOR_H + h / 2, z), bevel=0)
+        m.collide((0.12, h, cc.DOOR_W), (X + 0.06, cc.DOOR_H + h / 2, z))
+        for s in (-1, 1):
+            m.box("steel_clean", (0.17, cc.DOOR_H + 0.05, 0.08), (X + 0.045, (cc.DOOR_H + 0.05) / 2, z + s * (cc.DOOR_W / 2 + 0.02)), bevel=0.006)
+        m.box("steel_clean", (0.17, 0.08, cc.DOOR_W + 0.12), (X + 0.045, cc.DOOR_H + 0.03, z), bevel=0.006)
+        m.box("black", (0.08, 0.5, 2.0), (X - 0.04, 2.72, z), bevel=0.01)
+        m.box("sign_amber", (0.004, 0.36, 0.36), (X - 0.082, 2.72, z - 0.74), bevel=0)
+        cc.arrow(m, "black", 0.24, (X - 0.0855, 2.72, z - 0.74), OUT, 0)
+        m.text("sign_ink", "Hangars", 0.17, (X - 0.0815, 2.635, z - 0.46), OUT, 0.0, align="l")
+        m.box("steel_clean", (0.012, 0.2, 0.1), (X - 0.006, 1.2, z + cc.DOOR_W / 2 + 0.28), bevel=0.003)
+        m.cyl("lamp_green", 0.022, 0.006, (X - 0.012, 1.22, z + cc.DOOR_W / 2 + 0.28), OUT @ rx(90), seg=16, color=0.35)
+    m.box("black", (0.2, 0.86, 5.0), (SX - 0.02, GY - 0.83, 0), bevel=0.012)
+    m.text("sign_ink", "Lifts to your hangar", 0.34, (SX - 0.122, GY - 0.97, 0), OUT, 0.012, track=0.03)
+    m.collide((0.2, 0.9, 5.0), (SX, GY - 0.85, 0))
+    return curve(m)
+
+
 def lifts(p):
-    """Four lifts in the middle of the hall, one to each home hangar."""
+    """Four lifts in the middle of the hall. Any of them takes each rider to their own hangar, so their signs give no number."""
     X = 11.6
     xs = X + 0.15 + cc.CAR_D / 2
     for i in (7, 8):
-        m = Mesh()
+        put(p, "ch_lift_wall", mid(i))
         zs = (-1.5, 1.5)
-        edges = [-2.9 if i == 7 else -3.0, *[z + d for z in zs for d in (-cc.DOOR_W / 2, cc.DOOR_W / 2)], 3.0 if i == 7 else 2.9]
-        for a, b in ((edges[0], edges[1]), (edges[2], edges[3]), (edges[4], edges[5])):
-            m.box("white_panel", (0.12, GY - 0.4, b - a), (X + 0.06, (GY - 0.4) / 2, (a + b) / 2), bevel=0)
-            m.box("steel_clean", (0.012, 0.12, b - a), (X - 0.006, 0.06, (a + b) / 2), bevel=0)
-            m.collide((0.12, GY - 0.4, b - a), (X + 0.06, (GY - 0.4) / 2, (a + b) / 2))
-        for k, z in enumerate(zs):
-            n = 1 + k + 2 * (i - 7)
-            h = GY - 0.4 - cc.DOOR_H
-            m.box("white_panel", (0.12, h, cc.DOOR_W), (X + 0.06, cc.DOOR_H + h / 2, z), bevel=0)
-            m.collide((0.12, h, cc.DOOR_W), (X + 0.06, cc.DOOR_H + h / 2, z))
-            for s in (-1, 1):
-                m.box("steel_clean", (0.17, cc.DOOR_H + 0.05, 0.08), (X + 0.045, (cc.DOOR_H + 0.05) / 2, z + s * (cc.DOOR_W / 2 + 0.02)), bevel=0.006)
-            m.box("steel_clean", (0.17, 0.08, cc.DOOR_W + 0.12), (X + 0.045, cc.DOOR_H + 0.03, z), bevel=0.006)
-            m.box("black", (0.08, 0.5, 2.0), (X - 0.04, 2.72, z), bevel=0.01)
-            m.box("sign_amber", (0.004, 0.36, 0.36), (X - 0.082, 2.72, z - 0.74), bevel=0)
-            m.text("black", str(n), 0.24, (X - 0.0855, 2.6, z - 0.74), OUT, 0.0)
-            m.text("sign_ink", f"Hangar {n}", 0.17, (X - 0.0815, 2.635, z - 0.46), OUT, 0.0, align="l")
-            m.box("steel_clean", (0.012, 0.2, 0.1), (X - 0.006, 1.2, z + cc.DOOR_W / 2 + 0.28), bevel=0.003)
-            m.cyl("lamp_green", 0.022, 0.006, (X - 0.012, 1.22, z + cc.DOOR_W / 2 + 0.28), OUT @ rx(90), seg=16, color=0.35)
-        m.box("black", (0.2, 0.86, 5.0), (SX - 0.02, GY - 0.83, 0), bevel=0.012)
-        m.text("sign_ink", "Lifts to the hub", 0.34, (SX - 0.122, GY - 0.97, 0), OUT, 0.012, track=0.03)
-        m.collide((0.2, 0.9, 5.0), (SX, GY - 0.85, 0))
-        bay(p, f"lift_wall_{i - 6}", m, i)
         for k, z in enumerate(zs):
             n = 1 + k + 2 * (i - 7)
             at, rot = stand(mid(i) + z, xs)
-            cc.add_ride(p, str(n), at, rot @ OUT, -90, "TO HANGAR %d" % n, "Go up to the hangar")
+            cc.add_ride(p, str(n), at, rot @ OUT, -90, "TO YOUR HANGAR", "Go up to your hangar")
         lamp(p, mid(i), 9.9, 3.4, "#F2F5FF", 2.4, 6.5, far=70)
 
 
@@ -447,7 +453,7 @@ def long_table(p):
 def signs(p):
     """Black signs over the way through. Names of places are straight on; the lifts and the table are at the side of the shops."""
     top = 9.4
-    docks, customs, lifts = [("arrow", 0), ("words", "Docks A to F"), None], [("badge", "C"), ("words", "Customs")], ("words", "Lifts")
+    docks, customs, lifts = [("arrow", 0), ("words", "Docks A to F"), None], [("badge", "C"), ("words", "Customs")], ("words", "Lifts to hangars")
     from_plus = [*docks, *customs, None, lifts, ("arrow", -90)]
     from_minus = [("arrow", 90), lifts, None, ("badge", "L"), ("words", "The Long Table"), None, ("arrow", 0)]
     for k, s in enumerate((20.0, -16.0)):
@@ -458,6 +464,10 @@ def signs(p):
         q = Mesh()
         add(q, m, s, 1.2, top - 0.02)
         p.own_mesh(f"sign_{k + 1}", q, solid=False, shadow=False)
+    m, q = Mesh(), Mesh()
+    cc.hanging(m, 3.2, 0.5, ([("words", "Lodgings"), ("amber", "Up the stair"), ("arrow", -90)], [("arrow", 90), ("words", "Lodgings"), ("amber", "Up the stair")]), 4.9)
+    add(q, m, 40.5, 4.0, top - 0.02)
+    p.own_mesh("sign_lodgings", q, solid=False, shadow=False)
     for s, yaw in ((23.0, 0), (22.8, 180), (-24.0, 0), (-24.2, 180)):
         put(p, "cc_arrivals", s, -3.6, 8.3, yaw=yaw, solid=False)
 
@@ -480,15 +490,17 @@ def seats(p):
     # upstairs: places to sit and look down, and a table or two
     for s in (-33, -21, -9, 9, 21, 33):
         put(p, "cc_rail_seat", s, 8.3, GY)
+        if 11 < s + 4.2 < 36:
+            continue  # the lodgings
         put(p, "cc_table", s + 4.2, 12.2, GY)
         for a in (0, 120, 240):
             q = np.array([math.sin(math.radians(a)), math.cos(math.radians(a))]) * 0.68
             put(p, "cc_chair", s + 4.2 + q[1], 12.2 + q[0], GY, yaw=a + 180)
-    for s in (-27, -3, 15, 27):
+    for s in (-27, -3, 10.2, 42):
         put(p, f"cc_planter_{'cab'[int(s) % 3]}", s, 13.6, GY)
 
 
-def statue(p):
+def statue():
     """Aurel Corrin, who is said to have finished the Ring. He looks along the hall at whoever has just come in."""
     m = Mesh()
     m.box("terrazzo_hall", (2.6, 0.18, 2.6), (0, 0.09, 0), bevel=0.02, color=0.42)
@@ -504,9 +516,49 @@ def statue(p):
         m.text("bronze", "Steward. He finished the Ring.", 0.045, f + [0, 0.92, 0], q, 0.003, font=SERIF, color="#E8CF9A")
         m.text("bronze", "Year 33", 0.045, f + [0, 0.83, 0], q, 0.003, font=SERIF, color="#E8CF9A")
     m.collide((2.6, 0.18, 2.6), (0, 0.09, 0)).collide((2.2, 0.18, 2.2), (0, 0.27, 0)).collide((1.3, 1.3, 1.3), (0, 0.9, 0)).collide((0.9, 2.9, 0.7), (0, 2.9, 0))
-    q = Mesh()
-    add(q, m, 0.0, -1.6)
-    p.own_mesh("statue", q)
+    return m
+
+
+CALLS = ((-9.0, 2.7), (9.0, 2.7))  # where the ship desks stand, each with two desks a side
+
+
+def ship_desk():
+    """An island with two desks a side. Origin on the floor in its middle; its desks face -X and +X."""
+    m = Mesh()
+    long = 3.9
+    m.box("steel_dark", (0.5, 0.1, long - 0.1), (0, 0.05, 0), bevel=0)
+    m.box("white_panel", (0.62, 0.86, long), (0, 0.53, 0), bevel=0.02)
+    m.box("timber_pale", (1.02, 0.045, long + 0.06), (0, 0.985, 0), bevel=0.012)
+    m.box("steel_dark", (0.1, 1.34, long - 0.5), (0, 1.67, 0), bevel=0.008)
+    m.box("black", (0.16, 0.44, long), (0, 2.55, 0), bevel=0.012)
+    for side, rot in ((-1, OUT), (1, IN)):
+        at = lambda y, z, d: np.array([side * d, y, -side * z])
+        m.text("sign_amber", "Call your ship", 0.22, at(2.5, 0, 0.082), rot, 0.0)
+        m.text("sign_ink", "Then take any lift", 0.085, at(2.375, 0, 0.082), rot, 0.0)
+        for n, z in enumerate((-1.0, 1.0)):
+            q = rot @ rx(-12)
+            c = at(1.52, z, 0.2)
+            m.box("steel_dark", (0.06, 0.3, 0.06), at(1.48, z, 0.1), bevel=0.004)
+            m.box("steel_dark", (1.1, 0.68, 0.04), c, q, bevel=0.01)
+            m.box("screen_page", (1.04, 0.62, 0.002), c + q @ np.array([0, 0, 0.0212]), q, bevel=0)
+            on = lambda x, y: c + q @ np.array([x, y, 0.0228])
+            m.text("screen_ink", "YOUR SHIPS", 0.05, on(-0.46, 0.2), q, 0.0, align="l")
+            m.text("screen_mark", "PICK ONE", 0.032, on(0.46, 0.2), q, 0.0, align="r")
+            for j, (size, take) in enumerate((("Small bays", "9 to 24"), ("Medium bays", "1 to 8"), ("Large bays", "25, 26"))):
+                m.box("screen_mark", (0.94, 0.003, 0.0004), on(0, 0.13 - 0.14 * j), q, bevel=0)
+                m.text("screen_ink", size, 0.042, on(-0.46, 0.045 - 0.14 * j), q, 0.0, align="l")
+                m.text("screen_ink", take, 0.042, on(0.46, 0.045 - 0.14 * j), q, 0.0, align="r")
+            m.box("rubber", (0.2, 0.008, 0.3), at(1.011, z, 0.36), bevel=0.003)
+    m.collide((1.02, 1.0, long + 0.06), (0, 0.5, 0)).collide((0.4, 1.8, long), (0, 1.9, 0))
+    return m
+
+
+def calls(p):
+    """Where you call your ship: two islands on the way to the lifts, with room to queue on both sides of each."""
+    for k, (s0, x0) in enumerate(CALLS):
+        put(p, "ch_ship_desk", s0, x0)
+        for n, (side, z) in enumerate(((-1, -1.0), (-1, 1.0), (1, -1.0), (1, 1.0))):
+            point(p, f"term_call_{1 + n + 4 * k}", "terminal", s0 + z, x0 + side * 1.05, 1.3, "Call your ship")
 
 
 def customs(p):
@@ -664,6 +716,10 @@ def people(p):
 
 
 def fill(p):
+    from . import corrin_lodgings
+    for name, one in (("ch_ship_desk", ship_desk), ("ch_lift_wall", lift_wall), ("ch_statue", statue)):
+        if name not in corrin_lodgings.KIT.pieces:
+            corrin_lodgings.KIT.add(name, one())
     outfitter(p, 2)
     gunsmith(p, 3)
     market(p, 4)
@@ -676,9 +732,11 @@ def fill(p):
         put(p, "cc_party", s)
     signs(p)
     seats(p)
-    statue(p)
+    put(p, "ch_statue", 0.0, -1.6)
     customs(p)
+    calls(p)
+    corrin_lodgings.build(p)
     lamps(p)
     people(p)
-    p.spawn("arrive", spot(0.0, 9.6), 90)
+    p.spawn("arrive", spot(0.0, 9.6), -90)  # facing the lifts, with the pillar behind
     p.spawn("hall", spot(12.0, 2.0), 0)

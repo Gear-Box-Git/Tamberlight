@@ -228,6 +228,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			elif p["name"] == "term_ship":
 				t["screen"] = "ships"
 				t["pump"] = _interact(id, p["name"])
+			elif p["name"].begins_with("term_call"):
+				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
 				t["screen"] = "trade"
 			else:
@@ -312,11 +314,16 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 		"bay" when p.get("moves", false):
 			return "Shut the gate" if place.point_open(p["name"]) > 0.5 else "Open the gate"
 		"lift":
-			return p["label"] if p["name"].begins_with("ride_") else "Use the lift"
+			# A car in a hangar goes to the hall, and one in a hall to your own hangar.
+			if p["name"] == "ride_ring":
+				return "Go up to the hall"
+			return "Go to your hangar" if p["name"].begins_with("ride_") else "Use the lift"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
 		"terminal" when p["name"] == "term_ship":
 			return "See to your ships"
+		"terminal" when p["name"].begins_with("term_call"):
+			return "Ship desk"
 		"terminal" when _trade and p["name"].begins_with("term_ships"):
 			return "Look at ships for sale"
 		"terminal" when p["name"] == "term_map":

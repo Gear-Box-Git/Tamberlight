@@ -251,7 +251,7 @@ func _shape_now() -> int:
 			var parts := []
 			for p in state.ship.get("parts", []):
 				parts.append([p.get("name"), roundi(float(p.get("state", 1.0)) * 100), p.get("note")])
-			return hash([parts, state.ship.is_empty(), state.mine.get("where"), state.ship.get("docked"), state.ship.get("cargo"), state.ship.get("fuel") == null])
+			return hash([parts, state.ship.is_empty(), state.mine.get("where"), state.ship.get("docked"), state.ship.get("cargo"), state.ship.get("fuel") == null, state.fleet])
 		"Health":
 			var l := []
 			for k in state.person.get("limbs", {}).values():
@@ -717,12 +717,14 @@ func _ship() -> void:
 		var v := UiKit.vbox(12)
 		if state.mine.is_empty():
 			v.add_child(_heading("Ship"))
-			v.add_child(UiKit.wrapped("You have no ship nearby. You can see where yours are, and have one flown to the port you are at."))
+			v.add_child(UiKit.wrapped("You have no ship nearby. You can see where yours are, and have one brought to the port you are at."))
 		else:
 			v.add_child(_heading(str(state.mine["name"])))
 			v.add_child(_fact("Where", func() -> String: return _ship_place()))
 			v.add_child(_fact("From you", func() -> String: return UiWords.distance(float(state.mine.get("distance", 0.0)))))
 			v.add_child(UiKit.wrapped("The marker called Your ship leads back to her.", "Quiet"))
+		for s: Dictionary in state.fleet.get("ships", []):
+			v.add_child(UiKit.fact(UiShipsScreen.title_of(s["model"]), UiShipsScreen.line_of(s, state.fleet.get("port"))))
 		v.add_child(all)
 		_page.add_child(UiKit.scroll(v))
 		return

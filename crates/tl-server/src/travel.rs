@@ -106,7 +106,7 @@ impl<S: Storage> Game<S> {
         }
         let guest = self.people.iter().any(|(a, p)| !who.contains(a) && matches!(p.foot.frame, FrameId::Interior(ship) if theirs(ship)));
         // Moons are elsewhere on another server's clock, so nobody goes in mid-flight.
-        let flying = self.ships.values().any(|s| who.contains(&s.owner) && !(s.state.is_down() && matches!(s.state.pose.frame, FrameId::Body(_))));
+        let flying = self.ships.values().any(|s| who.contains(&s.owner) && !s.in_store() && !(s.state.is_down() && matches!(s.state.pose.frame, FrameId::Body(_))));
         if guest || flying || self.crates_lost {
             return Err(Refusal::Busy);
         }
@@ -171,8 +171,8 @@ impl<S: Storage> Game<S> {
         parcel::delivered(self.jobs.ledger_mut(), id).map(drop).map_err(|e| e.to_string())
     }
 
-    /// Moves ships whose pad is taken here to another pad of the same port. At home there is
-    /// always room outside; `None` if another port is full.
+    /// Moves ships whose pad is taken here to another pad of the same port. Or into
+    /// its store; `None` if it is full and has none.
     fn make_room(&self, parcel: &Parcel) -> Option<Parcel> {
         let mut parcel = parcel.clone();
         let mut taken: HashSet<(usize, u16)> = HashSet::new();
@@ -182,28 +182,34 @@ impl<S: Storage> Game<S> {
             let promised = self.ships.values().filter_map(|x| s.tower.pad(x.item));
             taken.extend(under.chain(promised).map(|p| (i, p)));
         }
-        let mut waiting = 0;
-        // Ships in store stand nowhere, whatever was last saved of them.
+        let models: HashMap<String, String> = parcel.records.iter().filter(|r| r.0 == KIND_ITEM).filter_map(|(_, k, v)| {
+            let info: tl_jobs::ItemInfo = serde_json::from_slice(v).ok()?;
+            if let tl_jobs::ItemKind::Ship { model } = info.kind { Some((k.clone(), model)) } else { None }
+        }).collect();
+        // Ships in the seller's store stand nowhere, whatever was last saved of them.
         let stored = tl_ledger::Place::Store(tl_jobs::SHIP_STORE.into());
         let stored: HashSet<String> = parcel.holdings.iter().filter(|h| h.0.place == stored).filter_map(|h| if let Asset::Item(i) = h.1 { Some(key(i)) } else { None }).collect();
-        for (_, _, bytes) in parcel.records.iter_mut().filter(|r| r.0 == KIND_SHIP && !stored.contains(&r.1)) {
+        for (_, key, bytes) in parcel.records.iter_mut().filter(|r| r.0 == KIND_SHIP && !stored.contains(&r.1)) {
             let Ok(mut saved) = serde_json::from_slice::<SavedShip>(bytes) else { continue };
+            if saved.stowed.is_some() {
+                continue; // a store has room for everyone
+            }
             let pose = saved.pose();
             let Some((i, pad)) = self.stations.iter().enumerate().find_map(|(i, s)| Some((i, s.pad_under(&self.world, &pose, self.tick)?))) else { continue };
             if !taken.insert((i, pad)) {
                 let pads = &self.stations[i].pads;
-                let free = (0..pads.len() as u16).find(|p| !taken.contains(&(i, *p)));
+                let spec = models.get(key).and_then(|m| self.specs.get(m));
+                let free = spec.and_then(|s| self.stations[i].free_pad(s, |p| taken.contains(&(i, p))));
                 let to = match free {
                     Some(free) => {
                         taken.insert((i, free));
                         pose.into_frame(&pads[usize::from(pad)], pose.frame).out_of(&pads[usize::from(free)])
                     }
-                    // As for a new player when the hangars are full.
-                    None if i == 0 => {
-                        waiting += 1;
-                        self.outside(self.ships.len() + waiting - 1)
+                    None if tl_sim::ride::hall(self.stations[i].id).is_some() => {
+                        saved.stowed = Some(self.stations[i].id);
+                        pose
                     }
-                    None => return None,
+                    None => return None, // nobody could call it from a store there
                 };
                 saved.set_pose(to);
                 *bytes = serde_json::to_vec(&saved).expect("finite numbers");
