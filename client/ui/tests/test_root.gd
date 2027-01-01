@@ -407,7 +407,8 @@ func test_belly_view() -> void:
 	check(p.shows_below(), "gear down: the ground")
 	c._film(1.0)
 	same(c._eye.cull_mask & (ShipModel.OWN_HULL_LAYER | ShipModel.INSIDE_LAYER), 0, "without our own hull")
-	check(c._eye.global_position.is_equal_approx(Vector3(0, -1.64, -3.5)), "from the ship's own mark: %s" % c._eye.global_position)
+	var mark: Vector3 = ship.data.raw["marks"]["cam_belly"]
+	check(c._eye.global_position.is_equal_approx(mark) and mark.y < 0.0, "from the ship's own mark at %s: %s" % [mark, c._eye.global_position])
 	await frames(6)
 	ship.free()
 

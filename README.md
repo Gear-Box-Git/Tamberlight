@@ -1,12 +1,39 @@
 # Tamberlight
 
-An original free-to-play PC space game set in one star system. In early development: there is nothing to play yet.
+An original, free PC space game in first and third person, set in one star system with no loading screens. It is an early test version: playable, unfinished, and changing every day.
+
+**[Download the newest test build](https://github.com/Gear-Box-Git/Tamberlight/releases)** for Windows or Linux. Unzip it and open Tamberlight. `HOW TO PLAY.txt` inside has the controls. To run a server for friends, take `tamberlight-server` from the same page and read [its guide](crates/tl-server/README.md).
+
+## What is in it
+
+**In normal play:** you wake in your flat at Corrin Ring with a free ship, the Tern. Take the first delivery from the job board, load a crate, fly through space, come down through the air of the moon Oru, land at the city of Vantry and get paid. Alone, or with friends on one server.
+
+**In test mode**, on the title screen, every unfinished feature is on: 22 ships, 17 kinds of work, trade, ship and foot combat, the law, outposts, caves and animals, bases, crafting, six stories, friends and companies, and the Wick drive. F2 opens a menu that takes you to the start of each. It never touches your saved games. These stay out of normal play until each is good enough.
+
+## Known faults and limits
+
+- It has hardly been tried on real computers. Frame rates are aimed at a GTX 1070 with High graphics, but only one short log from such a card exists, from the first test build.
+- Several ships still look rough close up. Rebuilt ones are on their way.
+- Landing at Vantry on autopilot uses a lot of fuel ([113](https://github.com/Gear-Box-Git/Tamberlight/issues/113)), and gliding down with dead engines near Vantry often damages the ship ([26](https://github.com/Gear-Box-Git/Tamberlight/issues/26)).
+- 500 players have been tried only with automatic ones, on one machine. See [the numbers](crates/tl-server/SCALE.md).
+- Everything else known is in the [open issues](https://github.com/Gear-Box-Git/Tamberlight/issues).
+
+Something wrong? Press F8 in the game. It saves a picture and notes to send with a new issue.
+
+## Working on it
+
+`python3 tools/build/build.py --run` builds and starts the game. It needs Rust and Python, and fetches Godot itself. `cargo test --workspace` checks the rules and the server.
+
+Start with [CLAUDE.md](CLAUDE.md), the short guide to how work is done here. Then:
 
 - [Technical plan](docs/ARCHITECTURE.md)
-- [Workstreams and interfaces](docs/WORKSTREAMS.md)
+- [Who owns which folder, and how work lands](docs/WORKSTREAMS.md)
 - [Requirements checklist](docs/REQUIREMENTS.md)
-- [Style guide](docs/STYLE_GUIDE.md)
 - [Working on the client](docs/CLIENT.md)
+- [Adding a feature to the server](crates/tl-server/FEATURES.md)
+- [Tests](tests/README.md), and [looking at an asset from every side](tools/inspect/README.md)
+- [Speed and memory](docs/PERFORMANCE.md)
+- [Style guide](docs/STYLE_GUIDE.md)
 - [Single player](docs/SINGLE_PLAYER.md)
-
-Start the client with `python3 tools/build/build.py --run` (needs Rust and Python). Check the shared code with `cargo test --workspace`.
+- [The Wick drive](docs/WICK_DRIVE.md)
+- [Sources and licences](docs/LICENCES.md)
