@@ -9,7 +9,7 @@ extends RefCounted
 const TRAVEL := ["Clearance", "Leave", "Burn", "Air", "Land", "Enter", "Sit"]
 const CELL := 0.8
 ## Longest that one step may take, seconds.
-const PATIENCE := 150.0
+const PATIENCE := 240.0 # the walk from the far pad to the clinic is 170 m
 
 var boot: Node
 var refused: Array[String] = []
