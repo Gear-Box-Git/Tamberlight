@@ -21,6 +21,12 @@ class Things:
 	var prizes := {}
 
 
+## Stands in for the scene that has the people about.
+class Passing extends Node3D:
+	var all := []
+	func people() -> Array: return all
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -51,12 +57,25 @@ func _run() -> void:
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 1, "point": "door_clinic"})
 	expect(hands.press(me, -1, func(_id: String) -> bool: return false), {})
+	# Right up against it, past the spot its button is at.
+	expect(offer(hands, me, -1, door + Vector3(0.2, 0, 0.65), door + Vector3(0.2, 1, 4)), ["Open the door"])
+	expect(offer(hands, me, -1, door + Vector3(0.2, 0, 0.5), door + Vector3(6, 1, 0.5)), [])
 	# What a story asks for comes first, also half a metre further off and at eye height. Then the door is there again.
 	var notice := {"act": "Look", "position": door + Vector3(0.5, 1.6, 0), "up": Vector3.UP, "radius": 1.3, "text": "Read the notice"}
 	expect(offer(hands, me.merged({"marks": [notice]}), -1, door + Vector3(0, 0, 1), door), ["Read the notice"])
 	expect(hands.press(me, -1, use), {"type": "Story", "value": "Look"})
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
+	# Nor does somebody passing by take the door's place, with full hands or not. Once it is open they can be talked to.
+	var passing := Passing.new()
+	hands.scene = passing
+	passing.all = [{"at": door + Vector3(0.2, 0, 0.4), "name": "Petra Kaplan", "resident": 12}]
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
+	var full := me.merged({"person": {"carrying": 3, "stance": "Stand"}}, true)
+	expect(offer(hands, full, -1, door + Vector3(0, 0, 1), door), ["Put down", "Open the door"])
 	vantry.set_point("door_clinic", 1.0, 0.0)
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Talk to Petra Kaplan"])
+	hands.scene = null
+	passing.free()
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door + Vector3(0, 0, 9)), [])
 
@@ -343,6 +362,12 @@ func _run() -> void:
 	var hints := func() -> Array: return tools.prompts(me, [rock], view).map(UiHintList.words)
 	expect(hints.call(), ["Take out the cutter"])
 	expect(tools.input(me, change, trigger), {"tool": "Cutter", "trigger": true})
+	# A seam that is worked out says so, and for how long.
+	var fresh := rock.state
+	rock.show_state(fresh.merged({"gone": true, "back_s": 170}, true))
+	expect(tools.prompts(me, [rock], view)[0]["off"], "nothing left in it for 3 min, try another")
+	rock.show_state(fresh)
+	expect(tools.prompts(me, [rock], view)[0]["off"], "")
 	expect(hints.call(), ["Warm the rock (hold)", "Take out the drill"])
 	tools.input(me, change, nothing)
 	expect(hints.call(), ["Test the rock (hold)", "Put the tool away"])
@@ -353,7 +378,7 @@ func _run() -> void:
 	rock.show_state({"heat": 0.95, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
 	expect(hints.call(), ["Crack the rock: too hot, let it cool", "Put the tool away"])
 	rock.show_state({"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": true})
-	expect(hints.call(), ["Put the tool away"])
+	expect(hints.call(), ["Work the rock: nothing left in it for 1 min, try another", "Put the tool away"])
 	me["person"]["carrying"] = 3
 	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
 	expect(hints.call(), [])
@@ -477,11 +502,44 @@ func _run() -> void:
 	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Crate to bring to the pad")
 	expect(guide.markers(st, all, vantry.global_transform * Vector3(41, 0, 50), -1, false)[0]["name"], "Job board")
 	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Job board")
-	expect(lead.call("Burn", 2, false), "")
+	expect(lead.call("Burn", 2, false), "Pilot's seat")
+	expect(lead.call("Land", -1, false), "Your ship")
 	st.jobs = []
-	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])
-	st.offers = [{"guide": true}]
-	expect(guide.markers(st, all, Vector3.ZERO, -1, false).size(), 1)
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false).map(func(m: Dictionary) -> Array: return [m["name"], m["idle"]]), [["Job board", true]])
+	# Your own ship, and not one that is nearer. She has a marker of her own when she is not where you are going.
+	var mine := {"mine": {"id": 2, "position": all.ships[2].global_position, "distance": 90.0}}
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Job board", "Your ship"])
+	# Told to put the crate down here, they get paid: it lands on the square.
+	st.jobs = [{"goal": "Deliver", "good": "cold_medicine", "to": "vantry.clinic"}]
+	var told := []
+	for away: float in [0.3, 0.9, 1.5, 2.0, 2.4, 4.0]:
+		var stood: Vector3 = vantry.global_transform * Vector3(71.6 - away, 0, 4.95)
+		if guide.markers(st, all, stood, -1, true)[0].get("note", "") == "put the crate down here":
+			told.append(away)
+			expect(absf(away - hands.PUT_DOWN) <= 0.9, true)
+	expect(told, [0.3, 0.9, 1.5])
+	st.jobs = [{"goal": "Burn"}]
+	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
+	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
+	# The marker led through the hull of a ship that was shut, with no word of how to get in.
+	var into := func(carrying: bool) -> Array:
+		st.jobs = [{"goal": "Load" if carrying else "Sit", "good": "cold_medicine"}]
+		var m: Dictionary = guide.markers(st, all, cargo - Vector3(6, 0, 0), -1, carrying, [], mine)[0]
+		return [m.get("note", ""), m["position"].distance_to(cargo) < 0.1]
+	expect(into.call(true), ["open the ramp here", true])
+	tern.set_group(&"door_side", 1.0)
+	expect(into.call(true), ["open the ramp here", true])
+	expect(into.call(false), ["", false])
+	tern.set_group(&"door_cargo", 1.0)
+	expect(into.call(true), ["", false])
+	tern.set_group(&"door_cargo", 0.0)
+	tern.set_group(&"door_side", 0.0)
+	# A port where your ship has to stand is not walked to.
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [{"name": "1 of 1", "distance": 51.0, "landed": true}], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Your ship"])
+	# A story's place is walked to where it is near, and flown to where it is far.
+	var story := mine.merged({"errand": {"aboard": false}})
+	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 80.0}], story)[0]["name"], "Vex")
+	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 9.0e6}], story)[0]["name"], "Pilot's seat")
 
 	await _outposts()
 	await _warm_up()

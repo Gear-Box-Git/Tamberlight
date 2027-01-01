@@ -10,7 +10,8 @@ extends SceneTree
 
 var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "2", "look": "", "time": "0"}
 
-const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_ring": [5, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)]}
+const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_ring": [5, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)],
+	"corrin_hall": [6, CorrinRing.HALL.origin, CorrinRing.HALL.basis]}
 
 
 func _initialize() -> void:
@@ -110,8 +111,9 @@ func _park(p: Place, spot: Dictionary) -> void:
 ## Waits, without drawing, until the ground round the camera is built.
 func _settle(world: Node3D, cam: Camera3D) -> void:
 	var f: Array = FRAMES[arg.place]
-	var at: Vector3 = f[1] + cam.position
-	world.position = cam.position
+	var turned: Basis = f[2] if f.size() > 2 else Basis.IDENTITY
+	var at: Vector3 = f[1] + turned * cam.position
+	world.transform = Transform3D(turned.inverse(), cam.position)
 	RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
 	var quiet := 0
 	while quiet < 3:
