@@ -163,6 +163,12 @@ jobs:
       - run: python3 tools/check/budget/budget.py
       # Everything the game can say or refuse has words on the player's side.
       - run: python3 tools/check/words/words.py
+      # Animations and which way models face, pictures beside the artifact, and a test behind every ticked requirement.
+      - run: |
+          python3 -m venv /tmp/checks && /tmp/checks/bin/pip install -q numpy pillow
+          for part in anim captures coverage; do /tmp/checks/bin/python -m unittest discover -s tools/check/$part || exit 1; done
+          /tmp/checks/bin/python tools/check/anim/check.py client/assets/character client/assets/ships --allow-empty
+          /tmp/checks/bin/python tools/check/coverage/ticks.py
   # Walks the hangar and Vantry on paper, failing if anything can no longer be reached, and builds
   # test ships with the real kit.
   art:
