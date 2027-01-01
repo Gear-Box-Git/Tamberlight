@@ -6,24 +6,24 @@
   "pokes_m": 3.5
  },
  "burrow": {
-  "air": 974.6,
-  "ghost": 32.8,
-  "hole": 0.6,
-  "unseen": 1108.2
+  "air": 969.9,
+  "ghost": 32.2,
+  "hole": 0.3,
+  "unseen": 1105.9
  },
  "burrow_cellars": {
   "ghost": 3.7,
   "unseen": 10.6
  },
  "burrow_hollow": {
-  "air": 485.3,
-  "ghost": 15.2,
+  "air": 485.5,
+  "ghost": 14.9,
   "hole": 2.9,
   "unseen": 241.4
  },
  "burrow_ledges": {
-  "ghost": 6.5,
-  "hole": 0.3,
+  "ghost": 6.4,
+  "hole": 0.6,
   "unseen": 7.9
  },
  "burrow_listener": {
@@ -235,10 +235,9 @@
   "hole": 15.8
  },
  "ostrell_dust_clinic": {
-  "air": 52.2,
-  "ghost": 16.0,
-  "hole": 14.7,
-  "unseen": 57.1
+  "ghost": 6.6,
+  "hole": 2.3,
+  "unseen": 30.0
  },
  "ostrell_high_watch": {
   "air": 29.2,

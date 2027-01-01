@@ -44,7 +44,9 @@ def build():
     p.own_mesh("mound", rock.mesh(1.2, drift.lie(p, drift.DUST)["color"], mat="hill_dust", vary=0.3, sunk=-0.7, clear=[barrel(0, 2)]), solid=False)
     rooms = [((-29, -1, -3), (29, 6, 52))]
     rock.solids(p, 3, rooms)
-    rock.skin(p, 3.4, lambda q: (q[:, 1] > -0.25) & (q[:, 2] > 1.5), [((-3, -1, -2), (3, 3.6, 4))])
+    ways = [((-3, -1, -2), (3, 3.6, 4)), ((-60, -2, -9), (60, 12, 0.3))]
+    rock.skin(p, 3.4, lambda q: (q[:, 1] > -0.25) & (q[:, 2] > 3.5), ways)
+    rock.skin(p, 1.2, lambda q: (q[:, 1] > -0.25) & (q[:, 2] > 0.6) & (q[:, 2] < 5), ways)      # closer behind the front wall
     p.spawn("home", (0, 0, 8), 0)
     underfloor(p, -28, 21, 1, 45)
     pad(p, 0, -26)

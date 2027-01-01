@@ -30,23 +30,26 @@ def mound(m, g, sand):
     k = Mesh()
     k.sheet(sand["mat"], f, 68, 34, color=sand["color"], both=False)
     m.merge(drift.lay(k, sand["turn"]))
-    m.collide((36, 2.2, 18), (0, 4.6, 8.2))
-    n = 24, 15       # solid where it is not the clinic's roof: flat pieces about 3 m across that follow the heap
-    at = lambda i, j: np.array(f(i / n[0], j / n[1]))
-    for i in range(n[0]):
-        for j in range(n[1]):
-            k00, k10, k01, k11 = at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)
-            mid = (k00 + k10 + k01 + k11) / 4
-            if max(k00[1], k10[1], k01[1], k11[1]) < -0.4 or abs(mid[0]) < 15.5 and mid[2] < 15:
+    m.collide((31.4, 1.0, 13.3), (0, 4.0, 5.85))      # fills the heap over the rooms, for ships
+    # solid: flat pieces that follow the heap, in rows square to the walls so that none hangs out over the front
+    front = lambda x: -1.4 - min(max(abs(x) - 17, 0) * 1.88, 12)
+    at = lambda x, z: np.array(f((x + 34) / 68, (z - 32) / (front(x) - 32)))
+    side = [*np.arange(15, 24, 0.5), 24, 26, 28, 30, 32, 34]
+    xs = [*(-x for x in side[::-1]), *range(-13, 14, 2), *side]
+    for x0, x1 in zip(xs, xs[1:]):
+        zs = np.linspace(max(front(x0), front(x1)), 32, 23)
+        for z0, z1 in zip(zs, zs[1:]):
+            c = np.array([at(x, z) for x in (x0, x1) for z in (z0, z1)])
+            if c[:, 1].max() < -0.4:
                 continue
-            x, z = (k10 + k11 - k00 - k01) / 2, (k01 + k11 - k00 - k10) / 2
-            if z[2] < 0:
-                z = -z
+            x, z = (c[2] + c[3] - c[0] - c[1]) / 2, (c[1] + c[3] - c[0] - c[2]) / 2
             w, ln = np.linalg.norm(x), np.linalg.norm(z)
-            x = x / w
-            y = np.cross(z, x)
+            x, y = x / w, np.cross(z, x)
             y /= np.linalg.norm(y)
-            m.collide((w + 0.1, 0.6, ln / max(abs(np.cross(x, y) @ z) / ln, 0.5) + 0.1), mid - y * 0.27, np.column_stack([x, y, np.cross(x, y)]))
+            mid = c.mean(0)
+            t = 1.2 if mid[1] > 5 else 0.8       # down to the filling, where that is
+            m.collide((w + 0.06, t, ln + 0.06), mid - y * (t / 2 + 0.05), np.column_stack([x, y, np.cross(x, y)]))
+
 
 def build():
     p = Place("ostrell_dust_clinic", [OSTRELL, STATION])
@@ -68,7 +71,7 @@ def build():
         r = ry(-s * 28)
         for i in range(4):
             c = np.array([s * 17, 0, -1.6]) + r @ np.array([0, 0, -2.0 - 3.4 * i])
-            bx(m, "mid", (0.8, 7.8 - 1.1 * i, 3.4), c + [0, (7.8 - 1.1 * i) / 2 - 3.0, 0], r, bevel=0.1, solid=True)
+            bx(m, "mid", (0.8, 7.8 - 1.1 * i, 3.4), c + [0, (7.8 - 1.1 * i) / 2 - 3.0, 0], r, bevel=0.05, solid=True)
     q = ry(180) @ rx(-10.5)  # on the front of the dust lock, where you land
     bx(m, "teal", (4.9, 0.68, 0.3), np.array([0, 3.36, -8.9]) + q @ np.array([0, 0.14, -0.148]), q, bevel=0.03)
     m.text("paint_white", "LEEWARD CLINIC", 0.4, (0, 3.36, -8.9), q, depth=0.02, track=0.12)

@@ -20,6 +20,6 @@ Plants, cloth, cables, lamps and the like may be walked through. They are marked
 
 `baseline.json` holds the square metres of each kind known today. The tool fails when there is more. After a fix, or a change that was looked at and is fine, run it with `--accept` for that place or ship.
 
-Sand, snow and dust (`blown_...`) more than 0.18 m under a yard count as buried in the land.
+Sand, snow and dust (`blown_...`) that lie under the open ground (`under` in `data/world/sites.ron`, or 0.2 m) count as buried in it.
 
 It does not see the land, moving residents, lifts on their way, what is above a climb of 0.42 m, or doors half open.

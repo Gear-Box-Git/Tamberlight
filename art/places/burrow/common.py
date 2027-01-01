@@ -154,25 +154,52 @@ class Rock:
             q0, q1 = self.lo + cell * np.array([i, j, k]), self.lo + cell * np.array([i1, j1, k1])
             p.collide(q1 - q0, (q0 + q1) / 2)
 
-    def skin(self, p, cell=4.0, near=None, keep_out=(), sink=0.1, thick=None):
+    def skin(self, p, cell=4.0, near=None, keep_out=(), sink=0.1, thick=None, fine=False):
         """Tilted slabs that follow the surface closely, so that nobody sinks into a slope. `near(points)` picks where they are
-        wanted; `thick` ones leave no room to stand between them and `solids`; `keep_out` lists boxes (lo, hi) that people walk in. `solids` fills the inside for ships."""
-        P, _ = surface_nets(self.f, self.lo, self.hi, cell)
+        wanted; `thick` ones leave no room to stand between them and `solids`; `keep_out` lists boxes (lo, hi) that people walk in. `solids` fills the inside for ships.
+        `fine` fits each to what it covers and breaks up those that don't lie well: many more pieces, for hills that people walk over."""
         grad = lambda P, e: np.stack([self.f(P + d) - self.f(P - d) for d in np.eye(3) * e], 1) / (2 * e)
-        for _ in range(3):
-            g = grad(P, 0.3)
-            P = P - g * (self.f(P) / np.maximum((g * g).sum(1), 0.25))[:, None]
-        N = grad(P, cell * 0.45)
-        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-        t, w = thick or cell * 0.4, cell * 1.2
-        on = np.ones(len(P), bool) if near is None else near(P)
-        C = P - N * (t / 2 + sink)
-        half = np.abs(N) * t / 2 + np.sqrt(np.maximum(1 - N * N, 0)) * w * 0.62
-        for a, b in keep_out:
-            on &= ~np.all((C + half > np.asarray(a, float)) & (C - half < np.asarray(b, float)), axis=1)
-        for c, n in zip(C[on], N[on]):
-            p.collide((w, t, w), c, align_y(n))
-        return int(on.sum())
+
+        def settle(P, w):
+            """Points near the surface brought on to it, the way it faces there, and how far off it is under a piece of `w`."""
+            for _ in range(3):
+                g = grad(P, 0.3)
+                P = P - g * (self.f(P) / np.maximum((g * g).sum(1), 0.25))[:, None]
+            N = grad(P, w * 0.375)
+            N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+            R = np.array([align_y(n) for n in N]).reshape(-1, 3, 3)
+            over = np.array([self.f(P + R[:, :, 0] * a * w + R[:, :, 2] * b * w) for a in (-0.4, 0, 0.4) for b in (-0.4, 0, 0.4)])
+            return P, N, R, over
+
+        P, _ = surface_nets(self.f, self.lo, self.hi, cell)
+        t, w, count = thick or cell * 0.4, cell * 1.2, 0
+        while len(P):
+            P, N, R, over = settle(P, w)
+            lift, split, on = np.zeros(len(P)), np.zeros(len(P), bool), np.ones(len(P), bool)
+            if fine:
+                flat = N[:, 1] > 0.6        # where it can be stood on, in the middle of what it covers; elsewhere no ledge may stick out
+                lift = np.where(flat, (over.max(0) + over.min(0)) / 2, np.clip(over.max(0), 0, 0.5))
+                split = (over.max(0) - over.min(0) > 0.4) & (w > 1.2)
+                on = ~split & (over.max(0) < 0.9)           # one that hangs out over a sawn edge is left out
+            T = np.full(len(P), t)
+            if fine:        # nor may the underside or an end of a thick one come out of the rock somewhere else
+                out = lambda deep: np.max([self.f(P - N * (sink + lift + deep)[:, None] + R[:, :, 0] * a * w + R[:, :, 2] * b * w) for a in (-0.5, 0, 0.5) for b in (-0.5, 0, 0.5)], 0)
+                for thin in (t / 2, t / 4, 0.3):
+                    T = np.where(np.maximum(out(T), out(T / 2)) > 0, min(thin, t), T)
+                on &= out(0 * T) < 0.35
+            C = P - N * (T / 2 + sink + lift)[:, None]
+            if near is not None:
+                on &= near(P)
+                split &= near(P)
+            half = np.abs(N) * T[:, None] / 2 + np.sqrt(np.maximum(1 - N * N, 0)) * w * 0.62
+            for a, b in keep_out:
+                on &= ~np.all((C + half > np.asarray(a, float)) & (C - half < np.asarray(b, float)), axis=1)
+            for c, r, deep in zip(C[on], R[on], T[on]):
+                p.collide((w, deep, w), c, r)
+            count += int(on.sum())
+            P = np.concatenate([P[split] + (R[split][:, :, 0] * a + R[split][:, :, 2] * b) * w / 4 for a in (-1, 1) for b in (-1, 1)])
+            w = w / 2 * 1.1
+        return count
 
     def hit(self, at, d):
         """First point of the surface from `at` along `d`, and the way it faces."""

@@ -45,12 +45,16 @@ def build():
             for w, at in ((1.0, 11.95), (1.2, 13.0), (1.2, 14.2), (1.2, 15.4), (1.2, 16.6), (1.2, 17.8)):  # each as deep as the rock is there
                 q = np.arange(20.4, 30, 0.1)
                 for y in (1.0, 3.2, 5.4, 7.6, 9.8):
-                    k = q[f(np.column_stack([np.full(len(q), at * x), np.full(len(q), y), q * z])) < 0]
-                    if len(k) and k[-1] > 20.8:
-                        p.collide((w, 2.6 if y < 2 else 2.2, k[-1] - 20.45), (at * x, y + (0.2 if y < 2 else 0), z * (k[-1] + 20.25) / 2))
-    ways = [((-11, -1, -40), (11, 8, 40)), ((9, -1, -14), (34, 6, 14))]
-    rock.skin(p, 2.6, lambda q: q[:, 1] > 1.8, ways, thick=2.6)
-    rock.skin(p, 1.5, lambda q: (q[:, 1] > -0.25) & ((q[:, 1] < 2.4) | (np.abs(q[:, 0]) < 16) & (np.abs(q[:, 2]) > 16)), ways)      # closer at the foot and round the portals
+                    lo, best = y - 1.1, (0, 0, 0)
+                    for tall in (2.6, 2.2, 1.7, 1.2, 0.7):      # no higher than the rock is at its outer end
+                        k = q[np.max([f(np.column_stack([np.full(len(q), (at + e) * x), np.full(len(q), lo + tall), q * z])) for e in (-w / 2, w / 2)], 0) < -0.5]
+                        if len(k) and k[-1] > 20.8 and (tall < 2.6 or y < 2):
+                            best = max(best, (tall * (k[-1] - 20.45), tall, k[-1]))
+                    if best[0]:
+                        p.collide((w, best[1], best[2] - 20.45), (at * x, lo + best[1] / 2, z * (best[2] + 20.25) / 2))
+    ways = [((-11, -1, -40), (11, 8, 40)), ((9, -1, -14), (34, 6, 14)), *(((-11.6, -1, z - 7), (11.6, 2, z + 7)) for z in (-33, 33))]
+    rock.skin(p, 2.6, lambda q: q[:, 1] > 1.8, ways, thick=2.6, fine=True)
+    rock.skin(p, 1.5, lambda q: (q[:, 1] > -0.25) & ((q[:, 1] < 2.4) | (np.abs(q[:, 0]) < 16) & (np.abs(q[:, 2]) > 16)), ways, fine=True)      # closer at the foot and round the portals
     p.spawn("road", (0, 0, 4), 0)
     pad(p, 0, -46)
     yard(p, -60, 60, -70, -20)
@@ -162,7 +166,7 @@ def build():
     p.light((-4.5, 6.6, -4.5), "#FFE3C0", 9, 13, shadow=True, far=120).light((-4.5, 6.6, 4.8), "#FFE3C0", 7, 13, far=120).light((6, 6.6, 0), WARM_LIGHT, 6, 12, far=120)
     p.probe((0, 4.2, 0), (20.4, 9, 18.4), "#A09080", 0.4)
     # crew rooms
-    underfloor(p, 10.6, 33, -13, 13)
+    underfloor(p, 10.6, 34.6, -13, 13)
     lock(p, "lock", (12, 0, 0), 90)
     p.put("bw_node_4", (18, 0, 0)).put("bw_tunnel_2", (18, 0, -5)).put("bw_tunnel_2", (18, 0, 5)).put("bw_tunnel_2", (23, 0, 0), 90)
     family_room(p, (18, 0, -9), 0, 0, ("bed_1", "bed_2"))

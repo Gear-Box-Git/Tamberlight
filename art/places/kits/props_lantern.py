@@ -433,15 +433,15 @@ def tuft(m, o, size, g, n=8, colors=GREEN, width=0.09, spread=0.5, droop=0.35):
     return m
 
 
-def rosette(m, o, n, size, g, colors, shape, width, lo, hi, droop=0.08, inner=0.55, rise=0.0):
-    """Leaves in a spiral round each point of `o`: flat outer leaves first, upright small ones inside."""
+def rosette(m, o, n, size, g, colors, shape, width, lo, hi, droop=0.08, inner=0.55, rise=0.0, clear=0.02):
+    """Leaves in a spiral round each point of `o`: flat outer leaves first, upright small ones inside. They start `clear` metres out."""
     for p in np.asarray(o, float).reshape(-1, 3):
         a = np.arange(n) * 2.4 + g.random() * 6
         t = np.linspace(0, 1, n)
         e = lo + (hi - lo) * t
         d = np.column_stack([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)])
         face = np.column_stack([-np.cos(a) * np.sin(e), np.cos(e), -np.sin(a) * np.sin(e)]) + [0, 0.05, 0]
-        foliage(m, p + d * [0.02, 0, 0.02] + np.outer(t, [0, rise, 0]), d, size * (1 - (1 - inner) * t), g, colors, shape, width, droop, 0.06, 0.8 + 0.35 * t, face=face)
+        foliage(m, p + (d * [0.02, 0, 0.02] if clear == 0.02 else np.column_stack([np.cos(a), 0 * a, np.sin(a)]) * clear) + np.outer(t, [0, rise, 0]), d, size * (1 - (1 - inner) * t), g, colors, shape, width, droop, 0.06, 0.8 + 0.35 * t, face=face)
     return m
 
 
@@ -508,11 +508,11 @@ def crop(m, kind, L, W, y, g, fine=None):
     elif kind == "cabbage":
         for r, z in enumerate((-0.26, 0.26)):
             o = np.array([(x + g.normal(0, 0.02) + 0.1 * r, y - 0.01, z + g.normal(0, 0.015)) for x in X(11, 0.32)])
-            rosette(m, o, 7, 0.33, g, ("#7F9C86", "#6C8C78", "#88A488"), "cup", 0.9, 0.28, 0.85, 0.1, 0.8)
+            rosette(m, o, 7, 0.33, g, ("#7F9C86", "#6C8C78", "#88A488"), "cup", 0.9, 0.24, 0.5, 0.1, 0.8, clear=0.05)
             for p in o:
                 k = g.uniform(0.9, 1.12)
                 m.lathe(LEAF, np.array([(0.105, 0.06), (0.118, 0.125), (0.08, 0.205), (0, 0.232)]) * k, p, seg=5 if FAR else 9, color="#9DB58E", crease=85)
-                rosette(m, p + [0, 0.0, 0], 5, 0.215 * k, g, ("#8FAA8C", "#9DB58E"), "cup", 0.95, 0.85, 1.15, -0.03, 1.0)
+                rosette(m, p + [0, 0.0, 0], 5, 0.215 * k, g, ("#8FAA8C", "#9DB58E"), "cup", 0.95, 1.0, 1.25, -0.03, 1.0, clear=0.118 * k)
     elif kind == "chard":
         for r, z in enumerate((-0.27, 0.27)):
             for i, x in enumerate(X(12)):

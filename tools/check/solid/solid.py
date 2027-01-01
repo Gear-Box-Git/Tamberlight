@@ -259,8 +259,8 @@ def side_points(boxes, only):
     return [np.concatenate(x) for x in zip(*out)] if out else [np.zeros((0, 3)), np.zeros((0, 3)), np.zeros(0, int), np.zeros(0)]
 
 
-def look(drawn, boxes, spots, hollow):
-    """Every find in one place or ship, and some numbers about it."""
+def look(drawn, boxes, spots, hollow, land=0.2):
+    """Every find in one place or ship, and some numbers about it. `land` is how far the open ground lies under it."""
     if not len(boxes) or not len(spots):
         return [], {"floor": 0.0}
     walk, rng = Walk(boxes, spots), np.random.default_rng(1)
@@ -270,7 +270,7 @@ def look(drawn, boxes, spots, hollow):
     p, what, normal, area = scatter(drawn.tris[keep], drawn.what[keep], rng)
     out = []
     # Sand, snow and dust blown over a yard's edge run on down under the open ground, which the game makes solid itself.
-    buried = np.array([n.split("/")[-1].startswith("blown_") for n in drawn.names])[what] & (p[:, 1] < -0.18)
+    buried = np.array([n.split("/")[-1].startswith("blown_") for n in drawn.names])[what] & (p[:, 1] < 0.02 - land)
     ghost = walk.someone_at(p) & ~buried
     out += finds("ghost", drawn.names, lumps(p[ghost], what[ghost], area[ghost]))
 
@@ -370,7 +370,7 @@ def everything():
 
 
 def examine(name, kind):
-    found, numbers = look(*(shapes.place if kind == "place" else shapes.ship)(name))
+    found, numbers = look(*(shapes.place if kind == "place" else shapes.ship)(name), land=shapes.land(name))
     if kind == "ship" and (shapes.ROOT / f"data/ships/{name}.ron").exists():
         numbers["outside"] = outside(name)
     return {"finds": found, **numbers}
