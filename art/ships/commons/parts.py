@@ -143,6 +143,13 @@ def reveal(x0, x1, y, z, w, h, mat=STEEL):
     return m if n[2] > 0 else m.flipped()
 
 
+def prism(sh, name, outline, y0, y1):
+    """Sheets.prism() with its long sides facing outwards: everything but the two ends, which come last."""
+    m = sh.prism(name, outline, y0, y1)
+    m.f = [(i[::-1], mat, s, u and u[::-1]) for i, mat, s, u in m.f[:-2]]+m.f[-2:]
+    return m
+
+
 def roof(sh, r, out):
     """A shed's lid. No two sheds came from the same yard."""
     x0, x1, z = 4.2, r.depth+.5, r.h+.3
@@ -154,20 +161,20 @@ def roof(sh, r, out):
         out.join(m if sg > 0 else m.mirrored())
     if r.roof == "gable":
         mid = (x0+x1)/2
-        lay(sh.prism(r.donor, [(x0, z), (x1, z), (x1, z+.15), (mid, z+2.3), (x0, z+.15)], y0, y1))
+        lay(prism(sh, r.donor, [(x0, z), (x1, z), (x1, z+.15), (mid, z+2.3), (x0, z+.15)], y0, y1))
         if detail() < 2:
             lay(P.rod((mid, y0-.1, z+2.33), (mid, y1+.1, z+2.33), .09, STEEL, 6))
     elif r.roof == "gable_x":
         n = 2
         for k in range(n):
             a, b = y0+L*k/n, y0+L*(k+1)/n
-            m = sh.prism(r.donor if k else r.front, [(a, z), (b, z), (b, z+.1), ((a+b)/2, z+1.9), (a, z+.1)], -x1, -x0)
+            m = prism(sh, r.donor if k else r.front, [(a, z), (b, z), (b, z+.1), ((a+b)/2, z+1.9), (a, z+.1)], -x1, -x0)
             lay(m.turned("z", 90))
     elif r.roof == "saw":
         n = 4
         for k in range(n):
             a, b = y0+L*k/n, y0+L*(k+1)/n
-            lay(sh.prism(r.donor, [(a, z), (b, z), (b, z+1.9), (a, z+.1)], -x1, -x0).turned("z", 90))
+            lay(prism(sh, r.donor, [(a, z), (b, z), (b, z+1.9), (a, z+.1)], -x1, -x0).turned("z", 90))
             if detail() < 2:
                 w = (x1-x0-.8)/4
                 for j in range(4):
@@ -177,7 +184,7 @@ def roof(sh, r, out):
         n = 10 if fine() else 5
         w = x1-x0
         arc = [((x0+x1)/2+w/2*math.cos(math.pi*k/n), z+2.4*math.sin(math.pi*k/n)) for k in range(n+1)]
-        lay(sh.prism(r.donor, arc, y0, y1))
+        lay(prism(sh, r.donor, arc, y0, y1))
         if detail() < 2:
             for k in range(5):
                 y = y0+.2+(L-.4)*k/4
@@ -210,7 +217,7 @@ def roof(sh, r, out):
                 d = rng.uniform(5.2, 6.8)
                 cx = x1-d/2-rng.uniform(-.7, .5)-lev*.6
                 if y+w < y1 and (lev == 0 or rng.random() < .75):
-                    lay(sh.box(names[rng.integers(8)], d, w-.12, 2.5, (cx, y+w/2, z+.2+1.25+lev*2.55), skip="z"))
+                    lay(sh.box(names[rng.integers(8)], d, w-.12, 2.5, (cx, y+w/2, z+.2+1.25+lev*2.55), skip="" if lev else "z"))
                     if detail() < 2 or lev:
                         lay(pane(cx+d/2, y+w/2, z+1.6+lev*2.55, 1, 1.2, 1.0, int(y*3+lev)))
                     if fine():
