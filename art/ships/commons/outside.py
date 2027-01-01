@@ -1,15 +1,21 @@
 """The Commons from outside: keel, raft, sheds, jack-up legs, lift pods, engines, crane spine, wheelhouse."""
+import functools
 import math
 import numpy as np
-from shipkit import Mesh, T, chain, detail, fine, prims as P, rot
+from shipkit import Mesh, T, chain, detail, fine, fittings as F, rot
 from shipkit.mats import BLACK, COPPER, DARK, GREY, RED, STEEL, YELLOW, pal
 from stray import patchwork as W
+from stray.patchwork import P
 from .plan import *
-from .parts import flat, lit, pane, pwall, roof, wall_x, wall_y
+from .parts import far_port, fender, flat, lit, pane, pwall, roof, rungs, thrusters, wall_x, wall_y
 
 
-def outside(ship, hull, sh):
-    keel(ship, hull, sh)
+lattice = functools.partial(W.lattice, sides=4)               # square bar, as nobody gets near it
+
+
+def outside(ship, hull, sh, skin):
+    sh.far = True                                            # welds only where somebody can walk up to them
+    keel(ship, hull, sh, skin)
     raft(ship, sh)
     street_roof(ship, sh)
     for r in SHEDS:
@@ -18,33 +24,49 @@ def outside(ship, hull, sh):
     lifts(ship, sh)
     legs(ship, sh)
     ramp(ship, sh)
+    call_post(ship)
     tower(ship, sh)
     crane(ship, sh)
     clutter(ship, sh)
     lumps(ship)
 
 
-def keel(ship, hull, sh):
+def keel(ship, hull, sh, skin):
     out = ship.outside
     s = KEEL.lines((3, 6, 16)[detail()])
     q = KEEL.qlines((48, 28, 16)[detail()])
-    out.join(KEEL.skin(s, q, "paint", hull.uv))
+    out.join(skin.skin(s, sorted({*q, .17, .83}), 0))
+    for port in (False, True):
+        out.join(skin.say("MANY HANDS", 64, -8.8, 3.4, pal(W.RUST, .5), 3.7, port, 5+port, .15, W.CREAM, .5, .10, .5))
     ring = [KEEL.point(0, k) for k in q[:-1]]
     out.add(ring, [tuple(range(len(ring)))], "darkmetal")
     # flat bow with the ramp's opening in it
     y, n = BOW, 14
     zs = sorted({*np.linspace(-13.39, -3.02, n), -13.36, -13.3, -13.2, -13.05, -12.85, -3.1, -3.3, HOLD_Z-.1, HOLD_Z+RAMP_H})
     S = BOW-STERN
-    r = sh.reg["slate"]
+    r = sh.base
+    rows = (-13.39, -12.3, -9.6, HOLD_Z+RAMP_H, -3.0)
     for a, b in zip(zs, zs[1:]):
         wa, wb = max(.1, KEEL.half_width(S, a)), max(.1, KEEL.half_width(S, b))
-        spans = [(-wa, wa, -wb, wb)]
+        row = sum((a+b)/2 > e for e in rows)-1
+        n = max(1, round(2*KEEL.half_width(S, (rows[row]+rows[row+1])/2)/2.6))
+        spans = [(-wa, wa, -wb, wb, n)]
         if HOLD_Z-.11 < (a+b)/2 < HOLD_Z+RAMP_H:
             k = RAMP_W/2
-            spans = [(-wa, -k, -wb, -k), (k, wa, k, wb)]
-        for x0, x1, x2, x3 in spans:
-            v = [(x1, y, a), (x0, y, a), (x2, y, b), (x3, y, b)]
-            out.add(v, [(0, 1, 2, 3)], "paint", [r.uv(*(c*.72 for c in (p[0]+9, p[2]+13))) for p in v])
+            spans = [(-wa, -k, -wb, -k, 2), (k, wa, k, wb, 2)]
+        for x0, x1, x2, x3, n in spans:
+            for k in range(n):
+                rng = np.random.default_rng((row, k, int(x0 > 0)))
+                g, h = k/n, (k+1)/n
+                v = [(x0+(x1-x0)*h, y, a), (x0+(x1-x0)*g, y, a), (x2+(x3-x2)*g, y, b), (x2+(x3-x2)*h, y, b)]
+                c = "paint:"+W.shade((W.SLATE, W.SLATE, "#8C8E90", W.SLATE, W.ORANGE)[rng.integers(5)], rng.normal(0, .04))
+                w, t = min(4.9, (x1-x0)/n), rng.uniform(0, 1.0)+a-rows[row]
+                out.add(v, [(0, 1, 2, 3)], c, [r.uv(*p) for p in ((w, t), (0, t), (0, t+b-a), (w, t+b-a))])
+                if fine():
+                    if k:
+                        out.join(W.bead([((p-.035, y-.002, q), (p, y+.012, q), (p+.035, y-.002, q)) for p, q in ((v[2][0], b), (v[1][0], a))]))
+                    if row and a == min(zs, key=lambda e: abs(e-rows[row])):
+                        out.join(W.bead([((p[0], y-.002, a+.035), (p[0], y+.012, a), (p[0], y-.002, a-.035)) for p in v[1::-1]]))
     if detail() < 2:
         for k in (12, 31, 55, 74, 98, 118):                  # weld hoops between the donors
             pts = [KEEL.point(k, t, .05) for t in np.linspace(.02, .98, 25)]
@@ -56,14 +78,14 @@ def keel(ship, hull, sh):
                 x = KEEL.half_width(s_, zz)
                 if abs(s_+STERN-28.8) < 3.2 or abs(s_+STERN-57.6) < 3.2:
                     continue
-                g = W.porthole(.34, lit(k+sg)) if fine() else P.cyl(.4, .06, lit(k+sg), 8)
+                g = far_port(.34, lit(k+sg)) if fine() else P.cyl(.4, .06, lit(k+sg), 8)
                 out.join(g.turned("y", 90*sg).at(sg*(x-.03), s_+STERN, zz))
     if fine():
         for sg in (-1, 1):                                   # pipe runs and thruster plates
             out.join(W.pipes([(sg*10.65, -50, -4.6), (sg*10.75, 20, -4.6), (sg*10.5, 50, -4.6)], 3, .13, .35, sg, (0, 0, -1)))
             for y in (-40, 0, 44):
                 x = KEEL.half_width(y-STERN, -8)
-                out.join(P.thruster_block(3, 3, .9, .3).turned("y", 90*sg).at(sg*(x-.02), y, -8.0))
+                out.join(thrusters(4, 3, 1.5, 1.1).turned("y", 90*sg).at(sg*(x-.02), y, -8.0))
     for sg, n in ((1, "right"), (-1, "left")):
         for y, e in ((-40, "aft"), (44, "fore")):
             ship.engine(f"engine_small_{n}_{e}", (sg*10.4, y, -8.0), (sg, 0, 0), .8, "small")
@@ -78,24 +100,24 @@ def raft(ship, sh):
         out.join(P.box(2*EDGE-(k % 3)*.8, b-a, .24, "deck" if k % 2 else "plate", 0, (0, (a+b)/2, -.14)))
     out.join(P.box(17, y1-y0-1, 2.9, "darkmetal", 0, (0, (y0+y1)/2-.4, -1.7)))
     for sg in (-1, 1):
-        out.join(W.lattice((sg*(EDGE-.6), y0, -1.4), (sg*(EDGE-.6), y1, -1.4), .9, 2.1, 42, YELLOW, .13))
-        out.join(W.lattice((sg*12.4, y0, -1.5), (sg*12.4, y1, -1.5), .8, 2.0, 34, pal(W.RUST, .7, .2), .12))
+        out.join(lattice((sg*(EDGE-.6), y0, -1.4), (sg*(EDGE-.6), y1, -1.4), .9, 2.1, 42, YELLOW, .13))
+        out.join(lattice((sg*12.4, y0, -1.5), (sg*12.4, y1, -1.5), .8, 2.0, 34, pal(W.RUST, .7, .2), .12))
         for k in range(16 if detail() < 2 else 0):
             y = y0+2+(y1-y0-4)*k/15
-            out.join(W.lattice((sg*9, y, -1.6), (sg*(EDGE-.9), y, -1.3), .5, 1.7, 5, YELLOW if k % 3 else STEEL, .09))
+            out.join(lattice((sg*9, y, -1.6), (sg*(EDGE-.9), y, -1.3), .5, 1.7, 5, YELLOW if k % 3 else STEEL, .09))
         # two prongs that carry the wheelhouse and guard the ramp
         out.join(sh.box("yellow" if sg > 0 else "slate", 7.0, 13.6, 2.4, (sg*10.4, y1+6.7, -1.3)))
         out.join(P.box(7.2, .5, 2.7, DARK, 0, (sg*10.4, y1+13.72, -1.3)))
         if detail() < 2:
             for k in range(5):
-                t = W.tyre(.75, .35) if fine() else P.cyl(.75, .35, "rubber", 10)
+                t = fender(.75, .35) if fine() else P.cyl(.75, .35, "rubber", 10)
                 out.join(t.turned("x", -90).at(sg*(7.7+k*1.35), y1+13.65, -1.3))
             for z in (-.5, -2.1):
                 out.join(P.box(7.04, 13.3, .12, STEEL, 0, (sg*10.4, y1+6.7, z)))
         if fine():
             for k in range(3):
                 out.join(P.cyl(.3, .32, DARK, 12).turned("x", -90).at(sg*(8+k*2.2), y1+13.3, .45))
-                out.join(P.cyl(.26, .02, "light", 12).turned("x", -90).at(sg*(8+k*2.2), y1+13.63, .45))
+                out.join(P.cyl(.26, .02, "light", 12).turned("x", -90).at(sg*(8+k*2.2), y1+13.63, .45)).join(P.box(.12, .16, .32, YELLOW, 0, (sg*(8+k*2.2), y1+13.42, .04)))
             rail(out, [(sg*7.1, y1+.3), (sg*7.1, y1+13), (sg*13.7, y1+13), (sg*13.7, y1+.2)])
             rail(out, [(sg*(EDGE-.25), y0+.5), (sg*(EDGE-.25), y1-.4), (sg*14.2, y1-.4)])
         ship.lamp(f"light_prow_{'right' if sg > 0 else 'left'}", (sg*10.2, y1+13.8, .45), "#FFF4E0", 8, 180, "landing", (0, 1, -.35))
@@ -113,6 +135,11 @@ def rail(out, pts, z=0.0, gap=2.4):
         for k in range(n+1):
             x, y = ax+(bx-ax)*k/n, ay+(by-ay)*k/n
             out.join(P.box(.05, .05, 1.05, YELLOW, 0, (x, y, z+.52)))
+
+
+def doorway(x, z, w, h):
+    """The hole a door needs in a wall_y."""
+    return [(x-w/2-.03, x+w/2+.03, z, z+h+.03)] if fine() else ()
 
 
 def street_roof(ship, sh):
@@ -134,7 +161,7 @@ def street_roof(ship, sh):
         if detail() < 2:
             for y in (y0+.05, y1-.05):
                 out.join(P.tube([(-4.5, y, gz), (0, y, rz+.05), (4.5, y, gz)], .09, YELLOW, 6))
-    out.join(wall_y(sh, "mixed", b+.1, 1, -4.17, 4.17, 0, c+.35))
+    out.join(wall_y(sh, "mixed", b+.1, 1, -4.17, 4.17, 0, c+.35, doorway(-3.15, 0, 1.1, 2.1)))
 
 
 def _lid(sh, name, y0, y1, gz, rz):
@@ -171,7 +198,7 @@ def shed(ship, sh, r):
         for k, (c, w, z, h) in enumerate(windows(r)):
             if r.roof != "glass" and k % 2:                  # tin shades and washing
                 out.join(P.box(.7, w+.4, .05, pal(r.awning, .7), 0, (0, 0, 0)).turned("y", sg*20).at(sg*(X+.32), c, z+h+.28))
-        out.join(P.tube([(sg*(X+.14), y0+.6, .2), (sg*(X+.14), y0+.6, top-.2), (sg*(X-.3), y0+.6, top+.2)], .07, COPPER, 7, .2))
+        out.join(P.tube([(sg*(X+.14), y0+.6, 0), (sg*(X+.14), y0+.6, top-.2), (sg*(X-.3), y0+.6, top+.2)], .07, COPPER, 7, .2))
         out.join(P.box(.5, 1.0, .8, pal(W.GREYP), .05, (sg*(X+.25), r.y1-(r.y1-r.y0)/len(windows(r)), 1.9)))
 
 
@@ -179,19 +206,20 @@ def engines(ship, sh):
     out = ship.outside
     hw, y0, y1, h = ENGINE
     # engine house on the deck, then a welded thrust frame behind it
-    out.join(sh.box("grey", 2*hw+.7, y1-y0+.5, h+.5, (0, (y0+y1)/2-.05, (h+.5)/2), skip="z"))
+    out.join(sh.box("grey", 2*hw+.7, y1-y0+.5, h+.5, (0, (y0+y1)/2-.05, (h+.5)/2), skip="zY"))
+    out.join(wall_y(sh, "grey", y1+.2, 1, -hw-.35, hw+.35, 0, h+.5, doorway(0, 0, 1.6, 2.4)))
     out.join(sh.box("yellow", 2*hw+1.6, 1.0, h+1.4, (0, y0-.9, (h+1.4)/2), skip="z"))
     out.join(sh.box("soot", 19.4, 3.4, 9.6, (0, STERN-1.6, -7.4)))
     if detail() < 2:
         for sg in (-1, 1):
             for k in range(4):
                 out.join(pane(sg*(hw+.36), -59.4+k*3.6, 1.9, sg, 1.2, 1.0, k))
-            out.join(W.lattice((sg*9.6, STERN-1.5, -12), (sg*9.6, y0-1, h+1), .9, .9, 9, YELLOW, .12))
+            out.join(lattice((sg*9.6, STERN-1.5, -12), (sg*9.6, y0-1, h+1), .9, .9, 9, YELLOW, .12))
             out.join(P.rod((sg*4.5, STERN-3, -8), (sg*9.4, STERN-1, 0), .25, YELLOW, 8))
         for k in range(3):                                   # chimneys and coolers on the engine house
             x = -5.5+k*4.2
             out.join(sh.drum(("orange", "cream", "soot")[k], [(.75, 0), (.75, 4.2+k*.9), (.95, 4.4+k*.9), (.95, 4.9+k*.9)], 16).at(x, -50.5, h+.4))
-            out.join(P.cyl(.9, .05, "throat", 16).at(x, -50.5, h+4.9+k*.9))
+            out.join(P.cyl(.948, .05, "throat", 16).at(x, -50.5, h+4.9+k*.9))
         out.join(P.box(4.2, 6.5, 1.4, pal(W.SLATE), .08, (4.8, -56.4, h+1.1)))
         for k in range(8 if fine() else 0):
             out.join(P.box(4.0, .14, 1.0, "bare", 0, (4.8, -59.1+k*.78, h+2.2)))
@@ -202,7 +230,7 @@ def engines(ship, sh):
     for k, (x, z, r, ln) in enumerate(MAIN):
         base = -80+ln
         front = STERN-3.0 if z < 0 else y0-1.0
-        out.join(P.bell(r, ln, (.34, .30, .42, .36, .28)[k], outer[k], (7, 9, 4, 5, 8)[k], 40), chain(T(x, -80, z), t))
+        out.join(W.nozzle(r, ln, (.34, .30, .42, .36, .28)[k], outer[k], 40), chain(T(x, -80, z), t))
         d = front-base+.4
         R = r*.72
         if k in (2, 4):
@@ -246,7 +274,7 @@ def lifts(ship, sh):
         else:
             m = sh.drum(hue[i], [(1.9, 0), (2.5, .8), (2.5, L)], 24, cap0=True)
         out.join(m.at(x, y, z+2.2))
-        out.join(P.bell(2.05, 2.4, .42, "darkmetal" if i % 2 else COPPER, 4, 32).at(x, y, z))
+        out.join(W.nozzle(2.05, 2.4, .42, "darkmetal" if i % 2 else COPPER, 32).at(x, y, z))
         if detail() < 2:
             for a in range(4):                               # gimbal struts
                 c, s = math.cos(a*math.pi/2+.78), math.sin(a*math.pi/2+.78)
@@ -267,6 +295,7 @@ def legs(ship, sh):
         n = ("rear", "mid", "front")[i//2]+("_right" if x > 0 else "_left")
         out.join(sh.box(("yellow", "orange", "grey")[i % 3], 3.0, 3.0, 2.6, (x, y, .4)))
         out.join(P.box(3.3, 3.3, .3, DARK, 0, (x, y, 1.75)))
+        out.join(P.box(2.0, 2.0, .02, "throat", 0, (x, y, 1.91)))
         out.join(P.box(3.3, 3.3, .3, DARK, 0, (x, y, -2.6)))
         if fine():
             for a in (-1, 1):
@@ -276,7 +305,13 @@ def legs(ship, sh):
         leg = ship.part("gear_"+n, (x, y, 0))
         leg.join(W.lattice((0, 0, g+1.2), (0, 0, 3.4), 1.7, 1.7, 14, YELLOW if i % 2 else STEEL, .17, up=(0, 1, 0)))
         leg.join(P.cyl(.55, 22.4, "bare", 12).at(z=g+1.0))
-        leg.join(P.lathe([(2.6, 0), (2.7, .25), (2.3, .7), (1.0, 1.3), (0, 1.3)], "darkmetal", 20, cap0=True).at(z=g))
+        leg.join(P.lathe([(2.62, 0), (2.7, .06), (2.7, .22), (2.62, .28), (1.25, .28), (1.15, .34), (1.15, 1.05), (1.25, 1.10), (1.25, 1.22), (0, 1.22)], "darkmetal", 40, cap0=True).at(z=g))
+        if detail() < 2:
+            for k in range(8):                               # gussets from the pad up to the socket
+                leg.join(P.slab([(1.10, .27), (2.45, .27), (2.45, .36), (1.10, 1.02)], -.06, .06, YELLOW if k % 2 else STEEL).turned("x", 90).turned("z", 45*k).at(z=g))
+        if fine():
+            leg.join(W.bolts([(2.56*math.cos(t), 2.56*math.sin(t), g+.27) for t in np.linspace(0, 6.283, 25)[:-1]], .055, .05))
+            leg.join(P.lathe([(1.15, .60), (1.20, .62), (1.20, .70), (1.15, .72)], pal(W.ORANGE), 32).at(z=g))
         leg.join(P.box(2.0, 2.0, .25, YELLOW, 0, (0, 0, 3.45)))
         if fine():
             leg.join(P.nav_light("lightred", .14).at(0, 0, 3.6))
@@ -284,9 +319,32 @@ def legs(ship, sh):
         ship.foot("gear_"+n, (x, y, g))
 
 
+def call_post(ship):
+    """The ramp's switch on a truss that hangs from the starboard prong to the ground, and swings up behind it in flight."""
+    x, y, z = 10.2, 79.0, -3.0
+    L = z-GROUND
+    for s in (-1, 1):
+        ship.outside.join(P.box(.06, .5, .55, STEEL, .01, (x+s*.24, y, z+.17)))
+    ship.outside.join(P.rod((x-.30, y, z), (x+.30, y, z), .06, DARK, 14))
+    p = ship.part("call_post", (x, y, z))
+    p.join(P.box(.40, .34, .42, YELLOW, .02, (0, 0, -.18)))
+    p.join(W.lattice((0, 0, -.35), (0, 0, -L+.10), .30, .30, 26, YELLOW, .025, up=(0, 1, 0)))
+    p.join(P.box(.9, .9, .06, "darkmetal", .01, (0, 0, -L+.03))).join(P.box(.44, .44, .06, STEEL, .01, (0, 0, -L+.09)))
+    if fine():
+        p.join(W.bolts([(a*.36, b*.36, -L+.06) for a in (-1, 1) for b in (-1, 1)], .03, .03))
+        p.join(P.tube([(.10, .10, -.4), (.10, .10, -L+1.7)], .02, BLACK, 6))
+
+    class Post:                                              # the button's box rides on the truss
+        outside = type("On", (), {"join": staticmethod(lambda m: p.join(m.at(-x, -y, -z)))})
+        button, lamp = ship.button, ship.lamp
+    F.door_button(Post, "door_ramp", (x, y+.42, GROUND+1.45), (0, 1, 0), YELLOW, .22)
+    ship.moves(p, "gear", turn=90, axis="x", rest=1)
+    ship.solid((x, y, GROUND+1.2), (.6, .6, 2.4), kind="furniture")
+
+
 def ramp(ship, sh):
     """Bow ramp in two leaves. Modelled shut: standing up, the outer leaf folded down its front."""
-    out = ship.outside
+    out, sh.far = ship.outside, False
     w, L, t = RAMP_W-.1, RAMP_LEN, .34
     hy, hz = BOW+.22, HOLD_Z-.02
 
@@ -323,12 +381,15 @@ def ramp(ship, sh):
     ship.solid(tuple(c), (w, 2*L+.2, .34), rot("x", -RAMP_ANGLE), "ramp", "door_ramp", "open")
     ship.solid((0, BOW+.05, HOLD_Z-.07), (RAMP_W, .8, .12), kind="floor")
     ship.entry("entry", (0, hy+2*L*math.cos(an)+1.6, GROUND), "door_ramp")
+    sh.far = True
 
 
 def tower(ship, sh):
     out = ship.outside
     y0, y1, h = TOWER
-    out.join(sh.box("cream", 8.7, y1-y0+.17, h+.4, (0, (y0+y1)/2-.015, (h+.4)/2), skip="z"))
+    out.join(sh.box("cream", 8.7, y1-y0+.17, h+.4, (0, (y0+y1)/2-.015, (h+.4)/2), skip="zyY"))
+    out.join(wall_y(sh, "cream", y0-.1, -1, -4.35, 4.35, 0, h+.4, doorway(-3.15, 0, 1.1, 2.1)))
+    out.join(wall_y(sh, "cream", y1+.07, 1, -4.35, 4.35, 0, h+.4, doorway(3.1, BRIDGE_Z, 1.0, 2.05)))
     if detail() < 2:
         for sg in (-1, 1):
             for z in (1.7, 4.7, 7.7, 10.6):
@@ -349,11 +410,11 @@ def tower(ship, sh):
         if sg < 0:
             q = [(-x, y, z) for x, y, z in (q[1], q[0], q[3], q[2])]
         out.join(W.glazed(*q, skin("green" if sg < 0 else "cream"), (.17, .06, lo, hi) if sg > 0 else (.06, .17, lo, hi), bars=4, thick=.12, glass=G))
-    out.join(wall_y(sh, "slate", Bk, -1, -X, X, z0, z1))
+    out.join(wall_y(sh, "slate", Bk, -1, -X, X, z0, z1, doorway(3.1, BRIDGE_Z, 1.0, 2.05)))
     out.join(sh.box("slate", 2*X+.9, F-Bk+.9, .3, (0, (F+Bk)/2+.2, z1+.15)))
     out.join(P.box(2*X, F-Bk, .2, "darkmetal", 0, (0, (F+Bk)/2, z0-.1)))
     for sg in (-1, 1):
-        out.join(W.lattice((sg*8.0, BOW+4.5, -.1), (sg*4.9, b-1.5, z0-.2), 1.1, 1.1, 8, YELLOW, .11, .8, (0, 1, 0)))
+        out.join(lattice((sg*8.0, BOW+4.5, -.1), (sg*4.9, b-1.5, z0-.2), 1.1, 1.1, 8, YELLOW, .11, .8, (0, 1, 0)))
         if detail() < 2:
             out.join(P.rod((sg*4.2, y1, 2.5), (sg*4.9, b-1.6, z0-.3), .16, STEEL, 6))
             out.join(P.rod((sg*4.9, y1, z0-.4), (sg*4.9, b, z0-.4), .2, YELLOW, 6))
@@ -387,7 +448,7 @@ def crane(ship, sh):
     out = ship.outside
     a, b, z = -44.0, 54.0, 10.6
     for sg in (-1, 1):
-        out.join(W.lattice((sg*4.6, a, z), (sg*4.6, b, z), .8, 1.2, 44, YELLOW, .1))
+        out.join(lattice((sg*4.6, a, z), (sg*4.6, b, z), .8, 1.2, 44, YELLOW, .1))
         if detail() < 2:
             for k, y in enumerate((-43, -33.1, -22.5, -7, 1.6, 8.6, 21.0, 22, 37.6, 53.6)):
                 if y in (21.0,):
@@ -401,8 +462,8 @@ def crane(ship, sh):
     c = ship.part("crane", (0, -18, z+.8))
     c.join(sh.box("yellow", 11.0, 3.6, .7, (0, 0, .35)))
     c.join(sh.box("orange", 3.0, 3.0, 2.4, (0, -.3, 1.9)))
-    c.join(W.lattice((0, .8, 1.6), (0, 23, 6.2), 1.5, 1.4, 15, YELLOW, .12, .55))
-    c.join(W.lattice((0, -1, 2.2), (0, -7.5, 2.4), 1.4, 1.0, 4, YELLOW, .11))
+    c.join(lattice((0, .8, 1.6), (0, 23, 6.2), 1.5, 1.4, 15, YELLOW, .12, .55))
+    c.join(lattice((0, -1, 2.2), (0, -7.5, 2.4), 1.4, 1.0, 4, YELLOW, .11))
     c.join(sh.box("soot", 2.6, 2.0, 1.8, (0, -7.6, 1.9)))
     c.join(P.cyl(.45, .7, STEEL, 14).turned("y", 90).at(-.35, 23.1, 6.2))
     if detail() < 2:
@@ -427,7 +488,7 @@ def clutter(ship, sh):
             for z in (.6, h*.5, h-.3):
                 out.join(P.lathe([(2.2, -.06), (2.28, 0), (2.2, .06)], STEEL, 24).at(x, y, z))
         if fine():
-            out.join(P.ladder(h+.9, .45, YELLOW).at(x, y-2.35, 0))
+            out.join(rungs(h+.9).at(x, y-2.35, 0))
             out.join(W.pipes([(x, y+1.6, h+.6), (x, y+2.7, h+.4), (x, y+2.7, 1.0)], 2, .1, .3, k, (1, 0, 0)))
     for k, (x, y, r, h) in enumerate(((-7.6, -35.0, 2.6, 8.2), (-13.0, -35.6, 2.2, 7.0), (-9.4, -41.4, 2.5, 6.2))):
         out.join(sh.drum(("bone", "yellow", "mixed")[k], [(r*.3, 1.0), (r, 2.4), (r, h), (0, h+1.6)], 20).at(x, y, 0))
@@ -437,7 +498,7 @@ def clutter(ship, sh):
     # foundry chimneys, up past the crane rails
     for k, (x, y, h) in enumerate(((-9.2, 42.5, 15.4), (-11.4, 51.6, 13.2))):
         out.join(sh.drum(("orange", "soot")[k], [(.8, 0), (.62, h-6.6), (.82, h-6.5), (.82, h-5.9)], 16).at(x, y, 6.2))
-        out.join(P.cyl(.78, .05, "throat", 14).at(x, y, h+.28))
+        out.join(P.cyl(.818, .05, "throat", 16).at(x, y, h+.28))
         if fine():
             for a in (0, 2.1, 4.2):
                 out.join(P.rod((x, y, h-1.6), (x+3.0*math.cos(a), y+3.0*math.sin(a), 7.4), .03, STEEL, 4))
@@ -465,7 +526,7 @@ def clutter(ship, sh):
             elif fine():
                 for q in range(int(rng.integers(3, 8))):
                     out.join(W.drum((W.ORANGE, W.BLUE, W.GREYP, W.RUST)[rng.integers(4)]).at(sg*(18.4+rng.uniform(0, 2)), y+rng.uniform(.4, L-.4), 0))
-                out.join(P.crate((W.GREEN, W.ORANGE, W.CREAM)[rng.integers(3)]).at(sg*17.2, y+1.5, 0))
+                out.join(W.crate((W.GREEN, W.ORANGE, W.CREAM)[rng.integers(3)]).at(sg*17.2, y+1.5, 0))
             y += L+rng.uniform(.5, 1.8)
     if fine():                                               # string lights and washing between the sheds
         for sg in (-1, 1):

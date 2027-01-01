@@ -5,15 +5,14 @@ except a gun barrel and a rocket. Build axes: +X starboard, +Y nose, +Z up.
 """
 import math
 import numpy as np
-from shipkit import Hull, Mesh, T, chain, detail, fine, prims as P, rooms, rot
+import shipkit
+from shipkit import Hull, Mesh, T, chain, detail, fine, parts as K, prims as P, rooms, rot
+from shipkit.fittings import collar, door_button, flange
 from shipkit.mats import STEEL, pal
-
-LIGHT, MID, BELLY = "#8C8E90", "#6F7274", "#2F3133"
-GREY, DGREY, DARK = pal(LIGHT, .52, .2), pal(MID, .55, .2), pal(BELLY, .7, .1)
-RIB, SAGE, SEAT = pal("#8B8F8D", .55, .15), pal("#838D82", .55, .1), pal("#33363A", .85)
-ORANGE, YELLOW, RED = pal("#C2622D", .5), pal("#B8923A", .5), pal("#9A2F22", .5)
-TAG, WEB, BRONZE = pal("#D9D4C6", .8), pal("#B7AD92", .9), pal("#8A6A3E", .35, .9)
-BLACK = pal("#17191A", .6, .1)
+from .looks import *
+from .looks import front
+from .furniture import bench, bunks, console, counter, gunrack, kettle, lockers, medbed, mirror, mug, table, washroom
+from .machines import cradle, unit
 
 
 # ------------------------------------------------------------------ hull
@@ -150,7 +149,7 @@ class Plating:
         return BELLY if min(c[2], 1-c[3]) < dark_below-1e-4 else LIGHT
 
     def paint(self, reg, dark_below, odd=.13):
-        """dark_below: plates under this q are belly colour."""
+        """dark_below: plates under this q are belly colour. Only shades and dirt: edges, bolts and letters are real."""
         rng = np.random.default_rng(11)
         for c in self.cells:
             col = self.shade(c, dark_below)
@@ -161,19 +160,15 @@ class Plating:
             reg.poly(o, col, rough=float(np.clip(.54+rng.normal(0, .05), .4, .7)), metal=.15,
                      heat=.7 if col == BELLY else None)
             reg.poly(o, "#FFFFFF" if c[4] > 0 else "#000000", alpha=min(abs(c[4]), .12))
-            loop = o+o[:1]
-            reg.line(loop, 5, "#2A2A28", alpha=.28)              # grime gathers in the gaps
-            reg.line(loop, 2.2, "#B4B5B3" if col != BELLY else "#6A6B6A", metal=.6, rough=.4, alpha=.40)
-            a, b, q0, q1 = c[:4]
-            dq = .05/self.h.perimeter((a+b)/2)
-            if q1-q0 > dq*4 and b-a > .3:
-                for q in (q0+dq, q1-dq):
-                    reg.rivets((a+.05, q), (b-.05, q), 17, 1.6, "#3A3B3B", .6, -1)
+            for w, al in ((16, .07), (9, .09)):                  # grime gathers towards the gaps
+                reg.line(o+o[:1], w, "#2A2A28", alpha=al)
 
-    def build(self, ship, uv, group, lift=.035, gap=.012, mat="paint", where="outside"):
-        """group(cell) -> part name. Each named part is one plate group the game can knock off."""
+    def build(self, ship, uv, group, lift=.035, gap=.012, mat="paint", where="outside", every=.30, head=.010):
+        """group(cell) -> part name. Each named part is one plate group the game can knock off.
+        every: metres between bolts; plates over 4 m long go without."""
         parts = {}
         h = self.h
+        self.lift, self.placed = lift, []
         for c in self.cells:
             name = group(c)
             if name is None:
@@ -182,13 +177,147 @@ class Plating:
             o = self.outline(c, gap if fine() else 0)
             if not fine():
                 o = [(c[1], c[2]), (c[1], c[3]), (c[0], c[3]), (c[0], c[2])]
-            n, sides = len(o), fine()
+            n = len(o)
             us = [uv(s, q) for s, q in o] if uv else None
-            m.add([h.point(s, q, lift) for s, q in o], [tuple(range(n))], mat, us)
-            if sides:
-                v = [h.point(s, q, lift) for s, q in o]+[h.point(s, q, -.002) for s, q in o]
-                m.add(v, [(k, n+k, n+(k+1) % n, (k+1) % n) for k in range(n)], mat, us and us+us)
+            first = len(m.f)
+            v = [h.point(s, q, lift) for s, q in o]
+            strips = self._strips(c, gap, lift) if fine() else None
+            if strips:
+                for p in strips:
+                    m.add([h.point(*k, lift) for k in p], [(0, 1, 2), (0, 2, 3)], mat, [uv(*k) for k in p] if uv else None)
+            else:
+                m.add(v, [tuple(range(n))], mat, us)
+            if fine():
+                low = min(c[2], 1-c[3]) < h.cq(2)-1e-4
+                m.add(v+[h.point(s, q, -.002) for s, q in o], [(k, n+k, n+(k+1) % n, (k+1) % n) for k in range(n)], (BLACK if low else DGREY) if mat == "paint" else mat)
+                self.placed.append((c, m, m.f[first:first+(len(strips)*2 if strips else 1)]))
+                if every and c[1]-c[0] < 4:
+                    self._bolt(m, c, lift, gap, every, head)
         return parts
+
+    def _strips(self, c, gap, lift):
+        """Bands across a plate on a twisted part of the hull, narrow enough to follow it. None for a flat plate."""
+        a, b, q0, q1, _, t0, t1 = c
+        p = [np.array(self.h.point(s, q, lift)) for s, q in ((a, q0), (b, q0), (b, q1), (a, q1))]
+        n = np.cross(p[1]-p[0], p[3]-p[0])
+        if abs(np.dot(p[2]-p[0], n)) < .003*np.linalg.norm(n):
+            return None
+        g = gap/self.h.perimeter((a+b)/2)
+        line = lambda s, saw, d: [(x+d, q) for x, q in self._saw(s, q0+g, q1-g)] if saw else [(s+d, q0+g), (s+d, q1-g)]
+        lo, hi = line(a, t0, gap), line(b, t1, -gap)
+        qs = sorted({round(q, 9) for _, q in lo+hi} | set(np.linspace(q0+g, q1-g, 5)))
+        at = lambda row, q: float(np.interp(q, [k for _, k in row], [x for x, _ in row]))
+        return [[(at(hi, u), u), (at(hi, v), v), (at(lo, v), v), (at(lo, u), u)] for u, v in zip(qs, qs[1:]) if v-u > 1e-7]
+
+    def _bolt(self, m, c, lift, gap, every, r):
+        a, b, q0, q1 = c[:4]
+        per = self.h.perimeter((a+b)/2)
+        e = gap+.045
+        deep = .10 if c[5] else 0                               # clear of the teeth
+        w, t = b-a-2*e-deep, (q1-q0)*per-2*e
+        if w < .10 or t < .06:
+            return
+        nx, nq = max(2, round(w/every)+1), max(2, round(t/every)+1)
+        S, Q = np.linspace(a+e+deep, b-e, nx), np.linspace(q0+e/per, q1-e/per, nq)
+        spots = [(s, q) for s in S for q in (Q[0], Q[-1])]+[(s, q) for q in Q[1:-1] for s in (S[0], S[-1])]
+        p = [np.array(self.h.point(*k, lift)) for k in ((a, q0), (b, q0), (b, q1))]
+        n = np.cross(p[1]-p[0], p[2]-p[0])
+        f = P.between((0, 0, 0), n if np.linalg.norm(n) else (0, 0, 1))
+        top = P.lathe([(r, 0), (r*.9, r*.6)], DARK if min(q0, 1-q1) < self.h.cq(2)-1e-4 else STEEL, 6, cap1=True, smooth=False).moved(f)
+        for s, q in spots:
+            m.join(top.at(*self.h.point(float(s), float(q), lift)))
+
+    def say(self, text, s, q, high, mat=None, font="Barlow-SemiBold.ttf"):
+        """Stencil on the plate at (s, q), kept inside that one plate and lost with it."""
+        if not fine():
+            return
+        port = q > .5
+        for c, m, top in self.placed:
+            if c[0] <= s <= c[1] and c[2] <= q <= c[3]:
+                word = K.letters(text, high, mat or pal("#D9DAD6", .6), font)
+                a, b = word.bounds()
+                per = self.h.perimeter(s)
+                roomy = min((c[1]-c[0]-.26)/(b[0]-a[0]), ((c[3]-c[2])*per-.16)/high)
+                if roomy < .45:
+                    return
+                k = min(1, roomy)
+                half, up = (b[0]-a[0])*k/2+.13, (high*k/2+.08)/per
+                s, q = float(np.clip(s, c[0]+half, c[1]-half)), float(np.clip(q, c[2]+up, c[3]-up))
+                g = K.on_skin(word.moved(np.diag([k, k, 1, 1])), self.h, s, q, port, self.lift+.0035)
+                n = np.subtract(self.h.point(s, q, 1), self.h.point(s, q))
+                m.join(on_mesh(g, m, top, n, .003))
+                return
+
+
+def raised(g, n, depth=.012):
+    """Give flat lettering sides that go back along n, down into what it stands on."""
+    n = np.asarray(n, float)/np.linalg.norm(n)*depth
+    seen, sides = {}, []
+    spot = lambda k: tuple(np.round(g.v[k], 5))
+    for f, *_ in g.f:
+        for a, b in zip(f, f[1:]+f[:1]):
+            seen[spot(a), spot(b)] = a, b
+    mat = g.f[0][1]
+    for (p, q), (a, b) in seen.items():
+        if (q, p) not in seen:
+            sides.append((np.array(g.v[b]), np.array(g.v[a])))
+    for b, a in sides:
+        g.add([tuple(b), tuple(a), tuple(a-n), tuple(b-n)], [(0, 1, 2, 3)], mat)
+    return g
+
+
+def on_mesh(g, m, faces, n, out, bend=True):
+    """Drop a thin mesh onto some flat faces of another along n, so that it never sinks into them."""
+    n = n/np.linalg.norm(n)
+    tris = np.array([[m.v[f[0][i]] for i in (0, k, k+1)] for f in faces for k in range(1, len(f[0])-1)], float)
+    up = np.cross(tris[:, 1]-tris[:, 0], tris[:, 2]-tris[:, 0])
+    big = np.abs(up @ n) > .004
+    tris, up = tris[big], up[big]
+    up /= np.linalg.norm(up, axis=1)[:, None]
+    if bend and (np.abs(up @ up.T) < .9998).any():              # a plate with a fold: letters need points to bend at
+        for _ in range(2):
+            v, f = list(g.v), []
+            for ids, *rest in g.f:
+                if len(ids) != 3 or max(np.linalg.norm(np.subtract(v[ids[i]], v[ids[i-1]])) for i in range(3)) < .035:
+                    f.append((ids, *rest))
+                    continue
+                a = len(v)
+                v += [tuple((np.array(v[ids[i]])+v[ids[(i+1) % 3]])/2) for i in range(3)]
+                f += [(t, *rest[:-1], None) for t in ((ids[0], a, a+2), (a, ids[1], a+1), (a+2, a+1, ids[2]), (a, a+1, a+2))]
+            g.v, g.f = v, f
+    a, e, f = tris[:, 0], tris[:, 1]-tris[:, 0], tris[:, 2]-tris[:, 0]
+    h = np.cross(n, f)
+    det = (e*h).sum(1)
+
+    def fall(p):
+        """How far along n the faces are from each point, the highest if there are several."""
+        r = p[:, None]-a
+        u, q = (r*h).sum(2)/det, np.cross(r, e)
+        w, t = q @ n/det, (q*f).sum(2)/det
+        t = np.where((u > -.01) & (w > -.01) & (u+w < 1.01) & (np.abs(t) < .15), t, -9)
+        return t.max(1)
+    v = np.array(g.v, float)
+    t = fall(v)
+    v += np.where(t > -9, t, 0)[:, None]*n
+    ids = np.array([q[0] for q in g.f if len(q[0]) == 3])
+    if len(ids):                                                # between its corners it must stay above the faces too
+        c = v[ids]
+        t = fall(np.concatenate([c.mean(1), *[(c[:, k]+c[:, k-1])/2 for k in range(3)]]))
+        out += max(0, float(t[t > -9].max(initial=0)))
+    g.v = [tuple(p) for p in v+n*out]
+    return g
+
+
+def plates_on(hull, s0, s1, q0, q1, uv, lift=.03, gap=.012, every=.30):
+    """Raised armour on a door or hatch, one plate to each flat of the hull."""
+    pl = Plating.__new__(Plating)
+    pl.h, pl.tooth = hull, .22
+    qs = [q0]+[q for q in hull.corners() if q0+.004 < q < q1-.004]+[q1]
+    pl.cells = [(s0, s1, a, b, 0, False, False) for a, b in zip(qs, qs[1:])]
+    class Holder:
+        def part(self, *a, **k):
+            return Mesh()
+    return pl.build(Holder(), uv, lambda c: "door", lift, gap, every=every)["door"]
 
 
 def groups(nose, tail, mid, roof_q, belly_q):
@@ -220,7 +349,7 @@ def slab4(p, lift, gap, mat, uv=None, thick=None):
     top, m = [q+n*lift for q in g], Mesh()
     m.add(top, [(0, 1, 2, 3)], mat, uv)
     if detail() < 2:
-        m.add(top+g, [(k, 4+k, 4+(k+1) % 4, (k+1) % 4) for k in range(4)], mat, uv and list(uv)*2)
+        m.add(top+g, [(k, 4+k, 4+(k+1) % 4, (k+1) % 4) for k in range(4)], DGREY if mat == "paint" else mat)
     return m
 
 
@@ -238,6 +367,118 @@ def wedge(lo, hi, z0, z1, mat, cut=.25, top=None, nose=0.0, tail=0.0):
     v = [(x, y, z0) for x, y in a]+[(x, y, z1) for x, y in b]
     f = [(k, (k+1) % 8, 8+(k+1) % 8, 8+k) for k in range(8)]+[tuple(range(8, 16)), tuple(range(8))[::-1]]
     return Mesh().add(v, f, mat)
+
+
+def lay(m, p, n, up):
+    """Stand a flat or +Z fitting on any face: at p, looking along n, its top towards `up`."""
+    n, up = np.asarray(n, float)/np.linalg.norm(n), np.asarray(up, float)
+    x = np.cross(up, n)
+    x /= np.linalg.norm(x)
+    f = np.eye(4)
+    f[:3, 0], f[:3, 1], f[:3, 2], f[:3, 3] = x, np.cross(n, x), n, p
+    return m.moved(f)
+
+
+def pod(hull, x1, y0, y1, levels, mat, cut):
+    """Faceted blister on the starboard side: its inner edge stops in the thickness of the hull. levels: (z, inset, tail, nose) going up."""
+    def skin(y, z):
+        return min(hull.half_width(y+hull.o, max(z, hull.point(y+hull.o, 0)[2]+.02))-.012, x1-cut-.01)
+    rings = []
+    for z, i, a, b in levels:
+        X, Y0, Y1 = x1-i, y0+i+a, y1-i-b
+        rings.append([(skin(Y0, z), Y0, z), (X-cut, Y0, z), (X, Y0+cut, z), (X, Y1-cut, z), (X-cut, Y1, z), (skin(Y1, z), Y1, z)])
+    m, n = Mesh(), 6
+    mats = mat if isinstance(mat, list) else [mat]*(len(rings)-1)
+    for k, (a, b) in enumerate(zip(rings, rings[1:])):
+        m.add(a+b, [(i, i+1, n+i+1, n+i) for i in range(1, 4)], mats[k])
+        for (u, v), way in (((0, 1), 1), ((5, 4), -1)):        # ends, cut to the bulge of the hull
+            for t0, t1 in zip((0, .2, .4, .6, .8), (.2, .4, .6, .8, 1)):
+                lo, hi = (tuple(np.array(a[v])*(1-t)+np.array(b[v])*t) for t in (t0, t1))
+                m.add([(skin(*lo[1:]), *lo[1:]), lo, hi, (skin(*hi[1:]), *hi[1:])], [(0, 1, 2, 3)[::way]], mats[k])
+    def cap(r):
+        return [(skin(y, r[0][2]), float(y), r[0][2]) for y in np.linspace(r[0][1], r[5][1], 7)][::-1]+r[1:5]
+    lid = cap(rings[-1])
+    m.join(P.sheet([(float(x), float(y)) for x, y, _ in lid], [], lid[0][2], mats[-1]))
+    base = cap(rings[0])
+    return m.add(base, [tuple(range(len(base)))[::-1]], mats[0])
+
+
+def saddle(hull, x0, x1, y0, y1, z, mat, cut, nose, tail):
+    """Faceted fairing on the starboard shoulder, its foot cut to the hull. z: height of its top."""
+    qs = np.linspace(hull.cq(3)+.004, .5, 60)
+    def ground(x, y):
+        p = np.array([hull.point(y+hull.o, q) for q in qs])
+        return float(np.interp(-x, -p[:, 0], p[:, 2]))-.012
+    m = Mesh()
+    ys = [y0, *np.linspace(y0+tail, y1-nose, 6), y1]
+    rows = []
+    for y in ys:
+        t = min(1, (y-y0)/tail if y < y0+tail else (y1-y)/nose)
+        mid = (x0+x1)/2
+        w = (x1-x0)/2*(.35+.65*t)
+        a, b = mid-w, min(mid+w, float(hull.point(y+hull.o, qs[0])[0]))
+        ga, gb = ground(a, y), ground(b, y)
+        top = max(ga, gb)+.03+(z-max(ga, gb)-.03)*t
+        rows.append([(b, y, gb), (b-cut*t*.4, y, max(gb+.01, top-cut*t)), (b-cut*t*1.2, y, top), (a+cut*t*.8, y, top), (a, y, max(ga+.01, top-cut*t)), (a, y, ga)])
+    for a, b in zip(rows, rows[1:]):
+        m.add(a+b, [(i, 6+i, 7+i, i+1) for i in range(5)], mat)
+    return m.add(rows[0], [tuple(range(6))], mat).add(rows[-1], [tuple(range(6))[::-1]], mat)
+
+
+def open_face(m, z, holes, mat):
+    """Cut openings, each (x0, x1, y0, y1) or a list of points, in the flat face that closes a mesh at height z, seen from below."""
+    keep = []
+    for f in m.f:
+        p = np.array([m.v[k] for k in f[0]])
+        if np.ptp(p[:, 2]) < 1e-6 and abs(p[0, 2]-z) < 1e-6:
+            outline = [(float(x), float(y)) for x, y, _ in (p if np.cross(p[1]-p[0], p[2]-p[1])[2] > 0 else p[::-1])]
+        else:
+            keep.append(f)
+    m.f = keep
+    loops = [h if isinstance(h, list) else [(h[0], h[2]), (h[1], h[2]), (h[1], h[3]), (h[0], h[3])] for h in holes]
+    return m.join(P.sheet(outline, loops, z, mat).flipped())
+
+
+def shaft(x0, x1, y0, y1, z, tops, mat=DARK, ribs=True):
+    """Lined well above an opening in the belly at z. tops: ceiling as (y, height) from aft to front. x0, x1 and z may be functions of y."""
+    line = [(y0, tops[0][1])]+[t for t in tops if y0 < t[0] < y1]+[(y1, tops[-1][1])]
+    bot, x0, x1 = (v if callable(v) else (lambda y, v=v: v) for v in (z, x0, x1))
+    m = Mesh()
+    for (a, za), (b, zb) in zip(line, line[1:]):
+        if b-a < 1e-6:
+            continue
+        m.add([(x0(a), a, za), (x1(a), a, za), (x1(b), b, zb), (x0(b), b, zb)], [(3, 2, 1, 0)], mat)
+        for x, s in ((x0, 1), (x1, -1)):
+            m.add([(x(a), a, bot(a)), (x(b), b, bot(b)), (x(b), b, zb), (x(a), a, za)], [(0, 1, 2, 3)[::s]], mat)
+    for y, s, h in ((y0, 1, line[0][1]), (y1, -1, line[-1][1])):
+        m.add([(x0(y), y, bot(y)), (x1(y), y, bot(y)), (x1(y), y, h), (x0(y), y, h)], [(3, 2, 1, 0)[::s]], mat)
+    if ribs and fine():
+        for y in np.linspace(y0+.12, y1-.12, max(2, round((y1-y0)/.35))):
+            h = float(np.interp(y, [q for q, _ in line], [q for _, q in line]))
+            m.join(P.box(x1(y)-x0(y), .03, .035, DGREY, .004, ((x0(y)+x1(y))/2, y, h-.017)))
+            for x, s in ((x0, 1), (x1, -1)):
+                m.join(P.box(.03, .03, h-bot(y)-.04, DGREY, .004, (x(y)+s*.015, y, (h+bot(y))/2)))
+        for i, c in enumerate((ORANGE, STEEL)):                 # pipes along one side
+            d, h = .055+i*.028, min(h for _, h in line)-.05
+            m.join(P.rod((x0(y0)+d, y0+.01, h), (x0(y1)+d, y1-.01, h), .009, c, 10))
+    return m
+
+
+def pit(points, z, top, mat=DARK):
+    """Well of any outline (counter-clockwise from above) over an opening in the belly at z."""
+    n, m = len(points), Mesh()
+    v = [(x, y, h) for h in (z, top) for x, y in points]
+    m.add(v, [(k, n+k, n+(k+1) % n, (k+1) % n) for k in range(n)], mat).join(P.sheet(points, [], top, mat).flipped())
+    if fine():
+        for k, (a, b) in enumerate(zip(points, points[1:]+points[:1])):
+            a, b = np.array([*a, 0.]), np.array([*b, 0.])
+            d = (b-a)/np.linalg.norm(b-a)
+            i = np.array([-d[1], d[0], 0])*.02
+            m.join(beam(a+i+(0, 0, top-.03), b+i+(0, 0, top-.03), .04, DGREY))
+            for t in np.linspace(.15, .85, max(1, round(np.linalg.norm(b-a)/.5))) if np.linalg.norm(b-a) > .3 else ():
+                q = a+(b-a)*t+i
+                m.join(beam(q+(0, 0, z+.03), q+(0, 0, top-.03), .035, DGREY))
+    return m
 
 
 def beam(a, b, w, mat, h=None):
@@ -343,38 +584,75 @@ def stern(ship, hull, depth, bells, wall=.13):
                 c0 = ((p+(q-p)*t)+(i+(j-i)*t))/2
                 out.join(P.cyl(.018, .012, STEEL, 6).turned("x", 90).at(c0[0], c0[1], c0[2]))
     for k, (x, z, r, y) in enumerate(bells):
-        out.join(P.bell(r, r*1.75, outer="darkmetal").moved(chain(T(x, y, z), rot("x", -90))))
+        out.join(bell(r, r*1.75, 48).moved(chain(T(x, y, z), rot("x", -90))))
         ship.engine(f"engine_main_{k+1}", (x, y, z), (0, -1, 0), r)
 
 
-def lift_engine(ship, name, x, y, z, r, doors=True):
-    """Lift rocket with its mouth just inside the belly at z, behind two doors that open with `lift`."""
-    ship.outside.join(P.bell(r, r*1.2, hoops=2, n=28).at(x, y, z))
-    ship.outside.join(P.ring(P.rounded(r*2.5, r*2.5, .02, 1), P.rounded(r*2.06, r*2.06, .02, 1), -.05, .012, DGREY).at(x, y, z))
+def bell(r, length, n):
+    """Rocket bell whose coolant pipes start and end in ring mains."""
+    m = K.bell(r, length, n=n)
+    if fine():
+        for t in (.10, .96):
+            m.join(torus(r*(.32+.68*(1-t)**.62)+.045, .026, "darkmetal", 40, 10).at(z=length*t))
+    return m
+
+
+def lift_engine(ship, name, x, y, z, r, doors=True, across=False):
+    """Lift rocket with its mouth just inside the belly at z, behind two doors that open with `lift`.
+    across: hinge the doors at the front and back edges, where the sides are close to something."""
+    ship.outside.join(bell(r, r*1.2, 40 if r < 1.5 else 56).at(x, y, z))
+    ship.outside.join(P.ring(P.rounded(r*2.5, r*2.5, .02, 1), P.rounded(r*2.19, r*2.19, .02, 1), -.05, .012, DGREY).at(x, y, z))
     ship.engine(name, (x, y, z-.05), (0, 0, -1), r, "lift", bay="lift" if doors else None)
     if doors:
         tag = name.split("engine_")[-1]
         for s in (1, -1):
+            if across:
+                d = ship.part(f"panel_{tag}_{'r' if s > 0 else 'l'}", (x, y+s*r*1.08, z-.055))
+                d.join(bay_door(r*1.07, r*2.2).turned("z", 90).moved(np.diag([1, -s, 1, 1])))
+                ship.moves(d, "lift", turn=s*95, axis="x")
+                continue
             d = ship.part(f"panel_{tag}_{'r' if s > 0 else 'l'}", (x+s*r*1.08, y, z-.055))
-            d.join(P.box(r*1.07, r*2.2, .025, DARK, .006, (-s*r*.535, 0, -.012)))
+            d.join(bay_door(r*1.07, r*2.2).moved(np.diag([-s, 1, 1, 1])))
             ship.moves(d, "lift", turn=s*-100, axis="y")
 
 
-def leg(ship, name, x, y, z, drop, r, folds, fold_deg=88, pad=None, strut=.07, door_z=None, group="gear"):
+def bay_door(reach, length, thick=.03):
+    """Flat armoured door: hinge line on Y at the origin, reaching to +X, outside facing down."""
+    m = P.box(reach-.008, length, thick*.6, DARK, .005, (reach/2, 0, -thick*.45))
+    if detail() == 2:
+        return m
+    m.join(P.ring(P.rounded(reach-.02, length-.02, .006, 1), P.rounded(reach-.09, length-.09, .004, 1), -thick*.15, thick*.5, DGREY).at(reach/2, 0, 0))
+    if fine():
+        n = max(1, round(length/.35))
+        for y in np.linspace(-length/2, length/2, n+1)[1:-1]:
+            m.join(P.box(reach-.08, .03, thick*.6, DGREY, .003, (reach/2, y, thick*.12)))
+        for y in np.linspace(-length/2+.10, length/2-.10, max(2, round(length/.5))):
+            m.join(P.cyl(.013, .09, STEEL, 14).turned("x", 90).at(-.002, y+.045, thick*.1)).join(P.box(.09, .05, .008, STEEL, .002, (.05, y, thick*.55)))
+        c = [(x, y, thick*.78) for x in (.028, reach-.028) for y in np.linspace(-length/2+.06, length/2-.06, max(3, round(length/.2)))]
+        m.join(K.bolts([(x, -y, z) for x, y, z in c], .006, .005, washer=False).moved(rot("x", 180)))
+    return m
+
+
+def leg(ship, name, x, y, z, drop, r, folds, fold_deg=88, pad=None, strut=.07, door_z=None, group="gear", well=None, half=None):
     """Leg with wheels, or a pad for the big VTOL ships, drawn down. folds: +1 forward, -1 aft.
-    door_z: height of the two doors over its well, or None for no doors."""
+    door_z: height of the two doors over its well, or None for no doors of its own. half: half width of the well."""
     p = ship.part(name, (x, y, z))
     p.join(P.gear_pad(drop, pad, strut) if pad else P.gear_leg(drop, 2, r, r*.62, strut))
     ship.moves(p, group, turn=-fold_deg*folds, axis="x", rest=1, start=.3)
     ship.foot(name, (x, y, z-drop), group)
     if door_z is not None:
-        w = max(pad or 0, r*1.3)+.06
-        ln = drop*.92+r
-        ship.outside.join(P.box(w*2, ln, .02, "throat", 0, (x, y+folds*(ln/2-r), door_z+.02)))
+        y0, y1, w = well_box(y, drop, r, folds, pad, half)
         for s in (1, -1):
-            d = ship.part(f"{name}_door_{'r' if s > 0 else 'l'}", (x+s*w, y, door_z))
-            d.join(P.box(w*.98, ln, .03, DARK, .008, (-s*w/2, folds*(ln/2-r), 0)))
+            d = ship.part(f"{name}_door_{'r' if s > 0 else 'l'}", (x+s*w, (y0+y1)/2, door_z))
+            d.join(bay_door(w-.004, y1-y0-.012, .035).moved(np.diag([-s, 1, 1, 1])))
             ship.moves(d, group, turn=s*-95, axis="y", end=.3)
+
+
+def well_box(y, drop, r, folds, pad=None, half=None):
+    """y0, y1 and half width of the well a folding leg needs."""
+    w, ln = half or max(pad or 0, r*1.3)+.06, drop+r*.35
+    a, b = y-folds*r*.9, y+folds*ln
+    return min(a, b), max(a, b), w
 
 
 def jets(ship, name, p, n, rows=2, cols=2, scale=1.0):
@@ -382,7 +660,7 @@ def jets(ship, name, p, n, rows=2, cols=2, scale=1.0):
     m = np.eye(4)
     m[:3] = P.between(p, np.add(p, n))[:3]
     if detail() < 2:
-        ship.outside.join(P.thruster_block(rows, cols).moved(chain(m, np.diag([scale, scale, scale, 1]))))
+        ship.outside.join(K.thrusters(cols, rows, skin=DGREY).moved(chain(m, np.diag([scale, scale, scale, 1]))))
     ship.engine(name, p, n, .07*scale, "small")
 
 
@@ -441,86 +719,342 @@ def turret(ship, name, at, w, guns, k, down=False, h=None, facing=0, points=None
 
 
 # ------------------------------------------------------------------ rooms
-def rib(hull, s, z0, z1, inset=.14, depth=.1, width=.1, mat=RIB):
-    """A frame that follows the walls from floor to ceiling on both sides."""
-    m, y = Mesh(), s-hull.o
-    for port in (False, True):
-        a, b = sorted((hull.q_at(s, z0, port), hull.q_at(s, z1, port)))
-        qs = [a]+[q for q in hull.corners() if a+.002 < q < b-.002]+[b]
-        o = [hull.point(s, q, -inset+.02) for q in qs]
-        i = [hull.point(s, q, -inset-depth) for q in qs]
-        n = len(qs)
-        w = width/2
-        v = [(x, y+d, z) for d in (-w, w) for r in (o, i) for x, _, z in r]
-        for k in range(n-1):
-            m.add([v[j] for j in (n+k, n+k+1, 3*n+k+1, 3*n+k)], [(0, 1, 2, 3)], mat)
-            m.add([v[j] for j in (k, k+1, n+k+1, n+k)], [(0, 1, 2, 3)], mat)
-            m.add([v[j] for j in (3*n+k, 3*n+k+1, 2*n+k+1, 2*n+k)], [(0, 1, 2, 3)], mat)
+def clamp_z(hull, s, k):
+    return float(hull.point(s, hull.cq(k))[2])
+
+
+def _levels(hull, s, lo, hi):
+    """Heights of the wall's bends between lo and hi."""
+    return [lo]+[z for z in (clamp_z(hull, s, k) for k in range(1, len(hull.t)-1)) if lo+.01 < z < hi-.01]+[hi]
+
+
+def _call(v, s):
+    return float(v(s)) if callable(v) else float(v)
+
+
+def lining(hull, s0, s1, lo, hi, inset, mat, holes=(), step=.8):
+    """Walls that follow the hull exactly from lo to hi, which are heights or functions of s. holes as for Hull.skin."""
+    m = Mesh()
+    wide = lambda s, z: max(.05, hull.half_width(s, z, inset))
+    for side in (1, -1):
+        mine = [h for h in holes if (h[2]+h[3] > 1) == (side < 0)]
+        ss = hull.lines(step, [e for h in mine for e in h[:2]], s0, s1)
+        for a, b in zip(ss, ss[1:]):
+            mid = (a+b)/2
+            here = [h for h in mine if h[0] < mid < h[1]]
+            fs = [lambda s, k=k: clamp_z(hull, s, k) for k in range(1, len(hull.t)-1)]
+            fs += [lambda s, q=q: float(hull.point(s, q)[2]) for h in here for q in h[2:]]
+            rows = []
+            for f in [lambda s: _call(lo, s)]+fs+[lambda s: _call(hi, s)]:
+                rows.append([min(max(f(s), _call(lo, s)), _call(hi, s)) for s in (a, b)])
+            rows.sort(key=sum)
+            for (za, zb), (zc, zd) in zip(rows, rows[1:]):
+                if zc-za < 1e-4 and zd-zb < 1e-4:
+                    continue
+                zm = (za+zb+zc+zd)/4
+                if any(hull.point(mid, min(h[2:], key=lambda q: hull.point(mid, q)[2]))[2] < zm < max(hull.point(mid, q)[2] for q in h[2:]) for h in here):
+                    continue
+                v = [(side*wide(a, za), a-hull.o, za), (side*wide(b, zb), b-hull.o, zb), (side*wide(b, zd), b-hull.o, zd), (side*wide(a, zc), a-hull.o, zc)]
+                keep = [i for i in range(4) if np.linalg.norm(np.subtract(v[i], v[i-1])) > 1e-5]
+                m.add(v, [tuple(keep)[::-side]], mat)
     return m
+
+
+def rib(hull, s, z0, z1, inset=.14, depth=.1, width=.1, mat=RIB):
+    """A frame that follows the walls from floor to ceiling on both sides, cut level at both ends."""
+    m, y = Mesh(), s-hull.o
+    zs = _levels(hull, s, z0, z1)
+    for side in (1, -1):
+        x = [hull.half_width(s, z, inset) for z in zs]
+        o = [(side*(a+.02), z) for a, z in zip(x, zs)]
+        i = [(side*max(.05, a-depth), z) for a, z in zip(x, zs)]
+        w, t, n = width/2, .014, len(zs)
+        def bar(outer, inner, hw):
+            v = [(a, y+d, z) for d in (-hw, hw) for row in (outer, inner) for a, z in row]
+            for k in range(n-1):
+                for q in ((n+k, 3*n+k, 3*n+k+1, n+k+1), (k, n+k, n+k+1, k+1), (3*n+k, 2*n+k, 2*n+k+1, 3*n+k+1)):
+                    m.add([v[j] for j in q], [(0, 1, 2, 3)[::side]], mat)
+        bar(o, i, w)
+        if fine():                                             # flange against the wall, bolted every 30 cm
+            foot = [(a-side*.034, z) for a, z in o]
+            bar(o, foot, w+.045)
+            for (xa, za), (xb, zb) in zip(foot, foot[1:]):
+                L = math.hypot(xb-xa, zb-za)
+                nrm = np.array([-side*(zb-za), 0, side*(xb-xa)])/max(L, 1e-6)
+                for u in np.linspace(.12, L-.10, max(1, round(L/.32/LEAN[0]))) if L > .25 else ():
+                    p = np.array([xa+(xb-xa)*u/L, y, za+(zb-za)*u/L])
+                    for e in (-1, 1):
+                        m.join(aim(P.lathe([(.009, 0), (.008, .007)], STEEL, 6, cap1=True, smooth=False), p+(0, e*(w+.022), 0), nrm))
+    return m
+
+
+def wall_frame(hull, y, z, side, inset=.14):
+    """Where a thing hangs on a sloped cabin wall: X along the ship, Y up the wall, +Z into the room."""
+    s, e = y+hull.o, .03
+    hw = lambda a, b: hull.half_width(a, b, inset)
+    p = np.array([side*hw(s, z), y, z])
+    u = np.array([side*(hw(s, z+e)-hw(s, z-e)), 0, 2*e])
+    t = np.array([side*(hw(s+e, z)-hw(s-e, z)), 2*e, 0])
+    u /= np.linalg.norm(u)
+    n = np.cross(u, t)*(1 if side > 0 else -1)
+    n /= np.linalg.norm(n)
+    x = np.cross(u, n)
+    m = np.eye(4)
+    m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = x, np.cross(n, x), n, p
+    return m
+
+
+def wall_fit(hull, y, z, side, inset, w, h):
+    """wall_frame for a flat plate w by h: laid across the wall's own twist, just clear of its highest corner."""
+    f = wall_frame(hull, y, z, side, inset)
+    dy, dz = abs(f[1, 0])*w/2, f[2, 1]*h/2
+    a, b, c, d = (wall_frame(hull, y+i*dy, z+j*dz, side, inset)[:3, 3] for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
+    v = c+d-a-b
+    n = np.cross(v, b+c-a-d)
+    n *= np.sign(n @ f[:3, 2])/np.linalg.norm(n)
+    v /= np.linalg.norm(v)
+    p = (a+b+c+d)/4
+    f[:3, 0], f[:3, 1], f[:3, 2] = np.cross(v, n), v, n
+    f[:3, 3] = p+n*max((q-p) @ n for q in (a, b, c, d, wall_frame(hull, y, z, side, inset)[:3, 3]))
+    return f
 
 
 def square_lamp(ship, name, x, y, z, energy=1.0, reach=6.0):
     ship.inside.join(P.box(.42, .56, .05, BLACK, .01, (x, y, z-.025))).join(P.box(.32, .46, .012, "light", 0, (x, y, z-.056)))
+    if fine():
+        for e in (-1, 1):
+            ship.inside.join(P.box(.012, .50, .016, BLACK, .002, (x+e*.06, y, z-.064)))
+            for d in (-1, 1):
+                ship.inside.join(P.cyl(.010, .008, STEEL, 6).at(x+e*.185, y+d*.255, z-.058))
     ship.lamp(name, (x, y, z-.2), "#F4F6FF", energy, reach)
 
 
 def alert_lamp(ship, x, y, z, side):
-    ship.inside.join(P.box(.07, .2, .09, BLACK, .015, (x, y, z))).join(P.box(.03, .15, .05, "lightred", .01, (x-side*.04, y, z)))
+    """Red lamp in a wire guard on a side wall. In a room made by `room` it finds the wall by itself."""
+    m = P.box(.24, .11, .05, BLACK, .012, (0, 0, .025)).join(P.box(.18, .06, .035, "lightred", .012, (0, 0, .058)))
+    if fine() and getattr(ship, "walls", None):
+        for q in (-.05, 0, .05):
+            m.join(P.tube([(q, -.045, .045), (q, -.045, .09), (q, .045, .09), (q, .045, .045)], .004, STEEL, 8, .02))
+    hull = getattr(ship, "walls", None)
+    if hull:
+        f = wall_frame(hull, y, z, side)
+    else:
+        f = chain(T(x+side*.10, y, z), rot("z", 90 if side < 0 else -90), rot("x", 90))
+        m.join(P.box(.10, .06, .05, STEEL, 0, (0, 0, -.02)))
+    ship.inside.join(m.moved(f))
+
+
+def wall_dress(ship, hull, bays, z0, z1, holes, inset, keep, seed):
+    """Fill the walls between the ribs: bolted covers low down, junction boxes, vents and cable runs higher up."""
+    rng, ins = np.random.default_rng(seed), ship.inside
+    low_words = ("DRAIN", "CABLES", "HEATER", "FUEL LINE", "VALVES", "TEST")
+    for i, (a, b) in enumerate(bays):
+        for side in (1, -1):
+            s, w = (a+b)/2, b-a-.26
+            y = s-hull.o
+            if w < .3 or any((h[2]+h[3] > 1) == (side < 0) and h[0] < b and h[1] > a for h in holes):
+                continue
+            zs = _levels(hull, s, z0, z1)
+            for k, (za, zb) in enumerate(zip(zs, zs[1:])):
+                L = math.hypot(hull.half_width(s, zb)-hull.half_width(s, za), zb-za)
+                if L < .34:
+                    continue
+                busy = any(sd == side and ya < b-hull.o and yb > a-hull.o and zl < zb and zh > za for sd, ya, yb, zl, zh in keep)
+                f = wall_frame(hull, y, (za+zb)/2, side, inset)
+                if (za+zb)/2 < z0+.75:
+                    size = min(w*.86, 1.1), min(L*.66, .62)
+                    m = bolted(*size, RIB, .012)
+                    m.join(words(low_words[int(rng.integers(6))], .028).at(0, min(L*.66, .62)*.28, .012))
+                    ins.join(m.moved(wall_fit(hull, y, (za+zb)/2, side, inset, *size)))
+                elif not busy and (i+k+(side > 0)) % 3 == 0:
+                    size = min(w*.8, .62), min(L*.5, .30)
+                    ins.join(louvre(*size, 6).moved(wall_fit(hull, y, (za+zb)/2, side, inset, *size)))
+                elif not busy and (i+k+(side > 0)) % 3 == 1 and not (lean() and i % 2):   # junction box, its conduits running up the wall
+                    c = (i*7 % 3-1)*w*.18
+                    m = P.box(.24, .30, .07, DGREY, .008, (c, 0, .035)).join(P.box(.21, .27, .008, RIB, .003, (c, 0, .072)))
+                    m.join(K.bolts([(c+p*.09, q*.12, .076) for p in (-1, 1) for q in (-1, 1)], .007, .005)).join(lamp("lightgreen").at(c+.05, .07, .076))
+                    m.join(words(("PUMP", "LAMPS", "DOORS", "AIR")[(i+k) % 4], .022).at(c, -.05, .076))
+                    ins.join(m.moved(f))
+                    for j, col in enumerate((BLACK, ORANGE, STEEL)[:2 if lean() else 3]):
+                        q = c+(j-1)*.065
+                        p0 = (f @ [q, .15, .024, 1])[:3]
+                        path = [p0]+[np.array(wall_frame(hull, float(p0[1]), z, side, inset)[:3, 3])+wall_frame(hull, float(p0[1]), z-.02 if z > z1-.05 else z, side, inset)[:3, 2]*.024 for z in zs[k+1:-1]+[z1+.022]]
+                        ins.join(pipe(path, .010, col, .04, (True, False), 10))
+                elif not busy:
+                    size = min(w*.8, .9), min(L*.55, .5)
+                    ins.join(bolted(*size, DGREY, .012).moved(wall_fit(hull, y, (za+zb)/2, side, inset, *size)))
+
+
+class Ship(shipkit.Ship):
+    """Rooms between slanted walls: a face belongs to the room whose stretch of hull it stands in, however far out it is."""
+    def _wide(self, work, *a, **k):
+        rooms, doors, hull = self.data["rooms"], self.data["doors"], getattr(self, "walls", None)
+        if not hull:
+            return work(*a, **k)
+        def inside(a, b):
+            return all(b["min"][i]-.3 < a["min"][i] and a["max"][i] < b["max"][i]+.4 for i in (0, 1, 2))
+        inner = {r["name"] for r in rooms for q in rooms if q is not r and inside(r, q)}
+        w = max(abs(hull.half_width(s, z)) for r in rooms for s in np.linspace(hull.o-r["max"][2], hull.o-r["min"][2], 9) for z in np.linspace(r["min"][1], r["max"][1], 9))
+        wide = [r if r["name"] in inner else {**r, "min": [-w, *r["min"][1:]], "max": [w, *r["max"][1:]]} for r in rooms]
+        self.data.update(rooms=wide, doors=[d for d in doors if not inner & set(d["joins"])])
+        self.true = rooms, doors
+        try:
+            return work(*a, **k)
+        finally:
+            self.data.update(rooms=rooms, doors=doors)
+
+    def _split(self, *a, **k):
+        return self._wide(super()._split, *a, **k)
+
+    def _small(self, *a, **k):
+        return self._wide(super()._small, *a, **k)
+
+    def _openings(self, *a, **k):
+        rooms, doors = self.data["rooms"], self.data["doors"]
+        self.data["rooms"], self.data["doors"] = getattr(self, "true", (rooms, doors))
+        try:
+            return super()._openings(*a, **k)
+        finally:
+            self.data["rooms"], self.data["doors"] = rooms, doors
 
 
 def room(ship, hull, name, label, s0, s1, z0, z1, deck, holes=(), lamps=None, pipes=True, rails=ORANGE,
-         ribs=1.5, walk=.7, red=True, energy=1.0, inset=.14, no_rib=(), **k):
-    """An Ostrell room: grey plate walls, frames, dark ceiling with pipes, grab rails, slatted walkway."""
-    k = {"wall_mat": "panelgrey", "floor_mat": "deckdark", "ceil_mat": "darkmetal", **k}
-    rooms.room(ship, hull, name, label, s0, s1, z0, z1, deck, inset=inset, holes=holes, **k)
+         ribs=1.5, walk=.7, red=True, energy=1.0, inset=.14, no_rib=(), keep=(), pipe_x=.62, wall_mat="panelgrey",
+         floor_mat="deckdark", ceil_mat="panelgrey", floor_hole=None, ceil_hole=None, seed=1):
+    """An Ostrell room: grey plate walls, frames, grey ceiling with pipes, grab rails, slatted walkway.
+    keep: stretches of wall that something else hangs on, as (side, y0, y1, z0, z1). pipe_x: where the ceiling pipes start."""
     ins, o = ship.inside, hull.o
+    ship.walls = hull
+    low = [(h, sill(hull, h)) for h in holes if hull.point(h[0], h[2])[2] < z0+.5]
+    cuts = [s0]+sorted(e for h, _ in low for e in h[:2])+[s1]
+    for a, b in zip(cuts, cuts[1:]):                           # the floor stops at the sill of a side door
+        xs = next(((-9, x) for h, x in low if h[0] < (a+b)/2 < h[1]), None)
+        ins.join(rooms.floor(hull, a, b, z0, inset-.03, floor_mat, True, floor_hole, xs=xs))
+    ins.join(rooms.floor(hull, s0, s1, z1, inset-.03, ceil_mat, False, ceil_hole))
+    ins.join(lining(hull, s0, s1, z0, z1, inset, wall_mat, holes))
+    wide = lambda s, z, i=inset: rooms._hw(hull, s, z, i)
+    w = min(wide(s, z0+.3) for s in (s0, (s0+s1)/2, s1))
+    ship.room(name, label, (-w, s0-o, z0), (w, s1-o, z1), deck)
+    W = 2*max(wide(s, z, 0) for s in (s0, s1) for z in (z0, z0+1))
+    rooms.sheet(ship, (-W/2, s0-o), (W/2, s1-o), z0-.06, .12, "floor", rooms._rect(hull, floor_hole))
+    for side in (1, -1):
+        gaps = sorted(h[:2] for h, _ in low if (h[2]+h[3] > 1) == (side < 0))
+        edges = [s0]+[e for c in gaps for e in c]+[s1]
+        for a, b in zip(edges[::2], edges[1::2]):
+            n = max(1, round((b-a)/2.5))
+            for i in range(n):
+                p, q = a+(b-a)*i/n, a+(b-a)*(i+1)/n
+                for lo, hi in ((z0, z0+.9), (z0+.9, z1)):
+                    x = min(wide(s, z) for s in (p, q) for z in (lo+.02, min(hi, z0+1.75)))
+                    ship.solid((side*(x+.15), (p+q)/2-o, (lo+hi)/2), (.3, q-p, hi-lo))
     n = max(1, round((s1-s0)/ribs))
+    at = []
     for i in range(n+1):
         s = min(max(s0+(s1-s0)*i/n, s0+.1), s1-.1)
-        if not any(a-.08 < s < b+.08 for a, b in [h[:2] for h in holes]+list(no_rib)):
+        if not any(a-.12 < s < b+.12 for a, b in [h[:2] for h in holes]+list(no_rib)):
             ins.join(rib(hull, s, z0, z1, inset))
+            at.append(s)
+    for h in holes:                                            # and one to either side of a door
+        for s in (h[0]-.10, h[1]+.10):
+            if s0+.12 < s < s1-.12 and min((abs(s-q) for q in at), default=9) > .3:
+                ins.join(rib(hull, s, z0, z1, inset))
+                at.append(s)
+    if fine():                                                 # frames across the ceiling, over the pipes
+        for s in at:
+            if not ceil_hole or not ceil_hole[0]-.1 < s < ceil_hole[1]+.1:
+                ins.join(P.box(2*wide(s, z1-.02), .10, .016, RIB, .004, (0, s-o, z1-.008)))
+    alarms = []
+    for e in (-1, 1) if red else ():
+        s = s1-.32
+        for h in holes:
+            if (h[2]+h[3] > 1) == (e < 0) and h[0]-.35 < s < h[1]+.35:
+                s = h[0]-.38
+        alarms.append((e, s))
+    if fine():
+        at = sorted(at)
+        wall_dress(ship, hull, list(zip(at, at[1:])), z0, z1, holes, inset, [*keep, *((e, s-o-.16, s-o+.16, z1-.58, z1-.42) for e, s in alarms)], seed)
     if walk:
-        hole = k.get("floor_hole")
-        for a, b in ([(s0, s1)] if not hole else [(s0, hole[0]), (hole[1], s1)]):
+        for a, b in ([(s0, s1)] if not floor_hole else [(s0, floor_hole[0]), (floor_hole[1], s1)]):
+            a, b = a+(.06 if a == s0 else 0), b-(.06 if b == s1 else 0)   # clear of the doors' own track
             if b-a > .1:
                 ins.join(P.box(walk, b-a, .02, "grate", 0, (0, (a+b)/2-o, z0+.01)))
                 for e in (-1, 1):
                     ins.join(P.box(.03, b-a, .026, TAG, 0, (e*(walk/2+.03), (a+b)/2-o, z0+.013)))
-    mid = (s0+s1)/2
-    hw = lambda z: min(hull.half_width(s, z, inset) for s in (s0+.05, mid, s1-.05))
-    top = max(.3, hw(z1-.05))
+    y0, y1 = s0-o+.05, s1-o-.05                                # faces of the bulkheads
+    top = min(wide(s, z1-.05) for s in (s0+.05, (s0+s1)/2, s1-.05))
     if pipes and fine():
         for e in (-1, 1):
-            for j, (r, m) in enumerate(((.045, "bare"), (.025, "darkmetal"), (.018, STEEL), (.022, rails))):
-                x = e*(.32+j*.11)
-                if abs(x) < top-.05:
-                    ins.join(P.rod((x, s0-o+.03, z1-.07), (x, s1-o-.03, z1-.07), r, m, 10))
+            for j, (r, m) in enumerate(((.045, "bare"), (.025, COPPER), (.022, rails or ORANGE), (.018, STEEL))[:3 if lean() else 4]):
+                x = e*(pipe_x+j*.10)
+                if abs(x) < top-.06:
+                    ins.join(pipe([(x, y0, z1-.07), (x, y1, z1-.07)], r, m))
+                    for y in np.linspace(y0+.35, y1-.35, max(2, round((s1-s0)/1.3/LEAN[0]))):
+                        ins.join(clamp_on(r, .07).at(x, y, z1-.07))
     if rails:
         for e in (-1, 1):
-            x = e*(hw(z1-.28)-.16)
-            if abs(x) > .45:
-                pts = [(x, s0-o+.12, z1-.26), (x, s1-o-.12, z1-.26)]
-                ins.join(P.rod(*pts, .018, rails, 8))
-                for y in np.linspace(pts[0][1]+.1, pts[1][1]-.1, max(2, round((s1-s0)/1.6))):
-                    ins.join(P.rod((x, y, z1-.26), (x+e*.10, y, z1-.12), .012, BLACK, 6))
+            gaps = sorted(h[:2] for h in holes if (h[2]+h[3] > 1) == (e < 0))
+            edges = [s0+.14]+[v for c in gaps for v in (c[0]-.16, c[1]+.16)]+[s1-.14]
+            for a, b in zip(edges[::2], edges[1::2]):
+                if b-a > .5:
+                    grab_rail(ship, hull, a-o, b-o, z1-.27, e, rails, inset)
     lamps = max(1, round((s1-s0)/2.6)) if lamps is None else lamps
     for i in range(lamps):
         square_lamp(ship, f"light_{name}_{i+1}", 0, s0+(s1-s0)*(i+.5)/lamps-o, z1, energy)
-    if red:
-        for e in (-1, 1):
-            alert_lamp(ship, e*(hw(z1-.45)-.1), s1-o-.35, z1-.45, e)
+    for e, s in alarms:
+        alert_lamp(ship, e*(wide(s, z1-.50)-.1), s-o, z1-.50, e)
 
 
-def bulkhead(ship, hull, s, z0, z1, doors=(), inset=.14, thick=.1):
-    """Partition in Ostrell colours, with a hazard sill and orange-lined doors."""
+def grab_rail(ship, hull, y0, y1, z, side, mat, inset=.14):
+    """Rail along a sloped wall just under the ceiling, both ends turned into the wall, on bolted brackets."""
+    ins = ship.inside
+    wall = lambda y: hull.half_width(y+hull.o, z, inset)
+    ins.join(pipe([(side*wall(y0), y0, z), (side*(wall(y0)-.15), y0, z), (side*(wall(y1)-.15), y1, z), (side*wall(y1), y1, z)], .018, mat, .07))
+    for y in np.linspace(y0, y1, max(2, round((y1-y0)/1.3)+1))[1:-1]:
+        x = np.interp(y, (y0, y1), (wall(y0)-.15, wall(y1)-.15))
+        ins.join(P.rod((side*x, y, z), (side*wall(y), y, z), .011, STEEL, 10))
+        ins.join(aim(flange(.013) if not lean() else collar(.012, STEEL, .02), (side*wall(y), y, z), (-side, 0, 0)))
+
+
+def bulkhead(ship, hull, s, z0, z1, doors=(), inset=.14, thick=.1, signs=("", ""), plain=(), most=None):
+    """Partition in Ostrell colours, with a hazard sill, orange-lined doors and bolted stiffening plates.
+    signs: what to write beside the door on the aft and the forward face. plain: faces (-1 aft, 1 forward) to leave bare.
+    most: widest plate on (face, side), where something stands against the wall."""
     for d in doors:
         d.setdefault("frame", ORANGE if d.get("airtight") else RIB)
         d.setdefault("stripe", YELLOW)
     rooms.partition(ship, hull, s, z0, z1, doors, inset, thick, ("panelgrey", "panelgrey"))
-    if fine():
-        for d in doors:
+    if not fine():
+        return
+    y, ins = s-hull.o, ship.inside
+    for d in doors:
+        for e in (-1, 1):
+            ins.join(P.box(d["w"], .08, .012, YELLOW, 0, (d["x"], y+e*.12, z0+.008)))
+    clear = max([abs(d["x"])+d["w"]/2+.13 for d in doors] or [.04])
+    for face in (-1, 1):
+        if face in plain:
+            continue
+        put_on = lambda m, x, z: ins.join(front(m).turned("z", 0 if face < 0 else 180).at(x, y+face*thick/2, z))
+        for z, h in ((z0+.55, .62), (z0+1.35, .62)):
+            if z+h/2 > z1-.1:
+                continue
             for e in (-1, 1):
-                ship.inside.join(P.box(d["w"], .08, .012, YELLOW, 0, (d["x"], s-hull.o+e*.12, z0+.008)))
+                w = min(hull.half_width(s, z+d, inset) for d in (-h/2, h/2))-.12-clear
+                w = min(w, 1.5, (most or {}).get((face, e), 9))
+                if w > .22:
+                    put_on(bolted(w, h, RIB if z > z0+1 else DGREY, .010, .24), e*(clear+w/2), z)
+        text = signs[0] if face < 0 else signs[1]
+        if text and doors:
+            put_on(words(text, .045, YELLOW).at(0, 0, .010), -face*(clear+.24), z0+1.56)
+
+
+def fire_bottle(ship, x, y, z, turn=0, back=0.0):
+    """Fire bottle in its bracket; the wall is behind it. turn 0: the wall is at +Y. z: height of its foot."""
+    ship.inside.join(bottle_bracket(back).moved(chain(T(x, y, z), rot("z", turn))))
+
+
+def sill(hull, hole):
+    """x of the floor's edge at a side door: the stair behind the shut door needs the rest."""
+    return float(hull.point((hole[0]+hole[1])/2, hole[2])[0])-.17
 
 
 # ------------------------------------------------------------------ furniture. Fronts face -Y unless said
@@ -531,21 +1065,6 @@ def put(ship, mesh, x, y, z, size=None, turn=0, kind="furniture"):
         ship.solid((x, y, z+size[2]/2), size, rot("z", turn), kind=kind)
 
 
-def lockers(w=1.2, h=1.8, d=.45, cols=2, rows=3, mat="sage"):
-    m = P.box(w, d, h, DGREY, .01, (0, 0, h/2))
-    for i in range(cols):
-        for j in range(rows):
-            cw, ch = w/cols, h/rows
-            x, z = -w/2+cw*(i+.5), ch*(j+.5)
-            m.join(P.box(cw-.03, .03, ch-.03, mat, .012, (x, -d/2-.012, z)))
-            if fine():
-                m.join(P.handle(.16, BLACK, .01, .035).turned("x", 90).at(x, -d/2-.027, z))
-                m.join(P.box(.12, .004, .07, YELLOW if (i+j) % 3 == 1 else TAG, 0, (x, -d/2-.029, z-ch*.28)))
-                for e in (-1, 1):
-                    m.join(P.box(.035, .03, .06, BLACK, .005, (x+e*cw*.3, -d/2-.035, z+ch/2-.04)))
-    return m
-
-
 def screen(ship, name, at, n, w, h, up=(0, 0, 1)):
     """A glowing screen at `at` facing n, its own part so the interface can draw on it."""
     n, up = np.asarray(n, float)/np.linalg.norm(n), np.asarray(up, float)
@@ -554,27 +1073,48 @@ def screen(ship, name, at, n, w, h, up=(0, 0, 1)):
     u = np.cross(n, r)
     m = np.eye(4)
     m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = r, u, n, at
-    ship.inside.join(P.box(w+.05, h+.05, .05, BLACK, .012, (0, 0, -.028)).moved(m))
+    b = P.box(w+.05, h+.05, .05, BLACK, .012, (0, 0, -.028))
+    if fine() and getattr(ship, "walls", None):                # a ship that makes its own rooms makes its own housings
+        b.join(P.ring(P.rounded(w+.05, h+.05, .014, 2), P.rounded(w+.004, h+.004, .006, 2), -.012, .008, DGREY))
+        b.join(P.box(w*.7, h*.6, .02, DGREY, .005, (0, 0, -.060)))
+        b.join(P.box(.05, .008, .003, "lightgreen", 0, (w/2-.03, -h/2-.012, .009)))
+    ship.inside.join(b.moved(m))
     p = ship.part(name, at, where="inside")
     p.add([tuple(r*x*w/2+u*y*h/2+n*.002) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], "screen")
     ship.screen(name, p, (w, h))
 
 
-def console(w=1.0, d=.5, h=.78):
-    """Desk with a sloped switch panel. The person sits on the -Y side."""
-    m = P.box(w, d, .14, RIB, .02, (0, 0, h-.07)).join(P.box(w*.86, d*.4, h-.14, DGREY, .01, (0, d*.25, (h-.14)/2)))
-    p = P.box(w*.9, .3, .03, BLACK, .008)
+def wall_screen(ship, hull, name, y, z, side, w, h, tilt=0.0, inset=.14):
+    """Screen on a bracket that stands off a sloped cabin wall."""
+    f = wall_frame(hull, y, z, side, inset)
+    n = f[:3, 2]
+    face = np.array([-side, 0, .05+tilt])
+    p = f[:3, 3]+n*.03+face*(.07+h*.32*abs(np.dot(f[:3, 1], (-side, 0, 0))))
+    ship.inside.join(bolted(.20, .16, DGREY, .012, .13).moved(f))
+    b = p-face/np.linalg.norm(face)*.065
+    for e in (-.05, .05):
+        a = (f @ [e, 0, .01, 1])[:3]
+        ship.inside.join(P.rod(a, b+f[:3, 0]*e, .012, STEEL, 12))
     if fine():
-        rng = np.random.default_rng(5)
-        for i in range(int(w*.8/.07)):
-            for j in range(3):
-                c = ("lightgreen", RED, TAG, DGREY, "lightamber")[int(rng.choice(5, p=(.12, .12, .3, .38, .08)))]
-                p.join(P.box(.032, .03, .03, c, .005, (-w*.39+i*.07, -.09+j*.09, .022)))
-    return m.join(p.turned("x", 28).at(0, d*.12, h+.06))
+        up = (f @ [.14, .16, .012, 1])[:3]
+        ship.inside.join(pipe([up, up+n*.03, b+(0, .03, .05), b+(0, .03, 0)], .007, BLACK, .05, (True, False), 8))
+    screen(ship, name, tuple(p), tuple(face), w, h)
+    return p
 
 
 def seat():
-    return P.seat(DGREY, SEAT, SEAT)
+    m = P.seat(DGREY, SEAT, SEAT)
+    if fine():                                                 # harness of padded webbing
+        v, straps = np.asarray(m.v, float), Mesh()
+        straps.v, straps.f = m.v, [f for f in m.f if f[1] == "canvas"]
+        piece = straps.pieces()
+        for run in np.unique(piece):
+            ids = sorted({k for f, r in zip(straps.f, piece) if r == run for k in f[0]})
+            q = v[ids]-v[ids].mean(0)
+            n = np.linalg.svd(q, full_matrices=False)[2][2]
+            v[ids] += np.outer(q @ n, n)*.8
+        m.v = [tuple(p) for p in v]
+    return m
 
 
 def station(ship, role, x, y, z, face, w=.95, screens=2, reach=.62):
@@ -589,64 +1129,46 @@ def station(ship, role, x, y, z, face, w=.95, screens=2, reach=.62):
     for i in range(screens):
         o = (i-(screens-1)/2)*(w/screens)
         s = c+f*(reach+.22)+r*o+np.array([0, 0, 1.12])
-        screen(ship, f"screen_{role}_{i+1}", tuple(s), tuple(-f-r*o*.5+np.array([0, 0, .12])), min(.46, w/screens-.05), .32)
+        n = -f-r*o*.5+np.array([0, 0, .12])
+        screen(ship, f"screen_{role}_{i+1}", tuple(s), tuple(n), min(.46, w/screens-.05), .32)
+        b = s-n/np.linalg.norm(n)*.07                          # each on its own post at the back of the desk
+        foot = np.array([*b[:2], z+.775])+f*.05
+        ship.inside.join(P.tube([foot, [*foot[:2], b[2]-.03], b+(0, 0, .03)], .016, STEEL, 12, .04)).join(P.box(.10, .10, .010, STEEL, .002, tuple(foot+(0, 0, .010))))
     ship.seat(f"seat_{role}", tuple(c+[0, 0, .52]), tuple(c+[0, 0, 1.25]), role, tuple(f))
 
 
 def fuses(ship, name, x, y, z, side):
-    """Shelf of eight glass fuses on a side wall. side: +1 on the starboard wall."""
-    m = P.box(.62, .1, .56, "darkmetal", .015, (0, 0, 0)).join(P.box(.7, .14, .05, RIB, .012, (0, -.02, .31)))
+    """Cabinet of eight glass fuses on a side wall. side: +1 on the starboard wall. In a room made by `room` it lies against the wall."""
+    w, h = .66, .58
+    m = P.box(w, h, .07, DGREY, .010, (0, 0, .035)).join(P.box(w-.06, h-.06, .004, BLACK, 0, (0, 0, .072)))
+    m.join(P.ring(P.rounded(w, h, .012, 2), P.rounded(w-.05, h-.05, .008, 2), .066, .135, RIB))
     for i in range(4):
         for j in range(2):
-            c = (-.225+i*.15, -.09, -.13+j*.27)
-            m.join(P.cyl(.018, .15, "lightamber", 8).at(c[0], c[1], c[2]-.075))
-            for e in (-.085, .075):
-                m.join(P.cyl(.028, .03, BRONZE, 10).at(c[0], c[1], c[2]+e-.01))
-    ship.inside.join(m.moved(chain(T(x, y, z), rot("z", -90*side))))
-    ship.term(name, (x-side*.1, y, z), "fuses", (-side, 0, 0))
-
-
-UNIT = {"reactor": ("darkmetal", "lightamber"), "cooler": (RIB, "lightgreen"), "shield": (GREY, "lightgreen"),
-        "long_drive": ("darkmetal", "lightgreen"), "air_plant": (SAGE, "lightgreen"), "scanner": (GREY, "lightgreen"),
-        "engines": ("darkmetal", "lightamber"), "tanks": (RIB, "lightgreen")}
-
-
-def unit(kind, sx, sy, sz):
-    """One of the eight ship parts, standing on its slide-out rails. Each kind reads differently at a glance."""
-    mat, lamp = UNIT[kind]
-    m = Mesh()
-    for e in (-1, 1):
-        m.join(P.box(.05, sy, .05, YELLOW, .008, (e*sx*.36, 0, .025)))
-    b, h = .05, sz-.05
-    if kind in ("reactor", "long_drive", "tanks"):
-        r = min(sx, h)/2*.86
-        for e in (-1, 1):
-            m.join(P.box(sx, .08, h, DGREY, .02, (0, e*(sy/2-.04), b+h/2)))
-        m.join(P.cyl(r, sy-.1, mat, 20).turned("x", -90).at(0, -sy/2+.05, b+h/2))
-        for t in np.linspace(-.3, .3, 3 if kind != "tanks" else 2):
-            m.join(P.cyl(r*1.08, .06, RIB if kind != "reactor" else ORANGE, 20).turned("x", -90).at(0, t*sy-.03, b+h/2))
-        if kind == "reactor":
-            m.join(P.cyl(r*.35, .02, lamp, 16).turned("x", 90).at(0, -sy/2-.004, b+h/2))
-    else:
-        m.join(P.box(sx, sy, h, mat, .03, (0, 0, b+h/2)))
-        n = 7 if kind in ("cooler", "air_plant") else 0
-        for i in range(n if fine() else 0):
-            m.join(P.box(sx*.8, .03, h*.045, "darkmetal", 0, (0, -sy/2-.006, b+h*(.25+.09*i))))
-        if kind == "shield":
-            for e in (-1, 0, 1):
-                m.join(P.cyl(sx*.09, h*.16, BRONZE, 12).at(e*sx*.28, 0, sz))
-        if kind == "scanner":
-            m.join(P.box(sx*.7, .02, h*.4, "screen", 0, (0, -sy/2-.008, b+h*.6)))
+            cx, cy = -.225+i*.15, -.125+j*.24
+            f = P.lathe([(.017, 0), (.017, .11)], "lightamber", 18)
+            for a in (-.018, .100):
+                f.join(P.cyl(.024, .028, BRONZE, 20, bevel=.004 if not lean() else 0).at(z=a))
+            m.join(f.turned("x", -90).at(cx, cy-.055, .100))
+            if fine():
+                for a in (-.055, .055):                         # spring clips, a name for each
+                    m.join(P.box(.018, .012, .034, COPPER, .002, (cx, cy+a, .088)))
+                m.join(words(("GUNS", "SHIELD", "DRIVE", "PUMPS", "AIR", "COOLER", "LAMPS", "SCAN")[i+4*(1-j)], .013, screws=False).at(cx, cy-.092, .074))
     if fine():
-        m.join(P.box(.05, .02, .03, lamp, .004, (sx*.36, -sy/2-.012, b+h*.88)))
-        m.join(P.box(.16, .006, .07, TAG, 0, (-sx*.25, -sy/2-.012, b+h*.9)))
-        m.join(P.handle(min(.3, sx*.5), YELLOW, .014, .05).turned("x", 90).at(0, -sy/2-.01, b+h*.12))
-    return m
+        m.join(words("FUSES", .03, YELLOW).at(0, h/2+.045, .010)).join(P.box(.26, .09, .012, DGREY, .003, (0, h/2+.045, .004)))
+        for e in (-1, 1):
+            m.join(P.cyl(.012, .10, STEEL, 12).turned("x", 90).at(-w/2-.004, e*h*.3+.05, .10))
+            m.join(pipe([(e*.10, -h/2+.01, .035), (e*.10, -h/2-.12, .035), (e*.10, -h/2-.12, -.002)], .014, BLACK if e > 0 else ORANGE, .04, (False, True)))
+    hull = getattr(ship, "walls", None)
+    f = wall_frame(hull, y, z, side) if hull else chain(T(x+side*.05, y, z), rot("z", -90*side), rot("x", 90))
+    ship.inside.join(m.moved(f))
+    at = (f @ [0, 0, .11, 1])[:3]
+    ship.term(name, tuple(at), "fuses", (-side, 0, 0))
 
 
-def bay(ship, kind, x, y, z, size, turn=0, solid=True, reach=1.3):
-    """Fit a ship part where a person can reach it. turn: which way its front looks, 0 is aft."""
-    m = unit(kind, *size)
+def bay(ship, kind, x, y, z, size, turn=0, solid=True, reach=1.3, hang=0.0):
+    """Fit a ship part where a person can reach it. turn: which way its front looks, 0 is aft.
+    hang: for tanks slung from the ceiling, how far up that is."""
+    m = unit(kind, *size, hang)
     ship.inside.join(m.moved(chain(T(x, y, z), rot("z", turn))))
     if solid:
         ship.solid((x, y, z+size[2]/2), size, rot("z", turn), kind="furniture")
@@ -655,110 +1177,114 @@ def bay(ship, kind, x, y, z, size, turn=0, solid=True, reach=1.3):
     ship.term(f"term_{kind}", tuple(at), kind, tuple(f), reach)
 
 
-def bunks(n=2, w=.8, ln=1.95, gap=.95, base=.35):
-    """Stack of bunks along Y, open side towards -X."""
-    m = Mesh()
-    for k in range(n):
-        z = base+k*gap
-        m.join(P.box(w, ln, .08, RIB, .015, (0, 0, z))).join(P.box(w-.08, ln-.1, .12, pal("#5B6250", .95), .04, (0, 0, z+.1)))
-        m.join(P.box(w-.2, .34, .1, TAG, .04, (0, ln/2-.25, z+.2)))
-        m.join(P.box(.02, ln*.6, .14, YELLOW, .006, (-w/2, -.2, z+.12)))
-    for a in (-1, 1):
-        for b in (-1, 1):
-            m.join(P.box(.05, .05, base+n*gap-.25, DGREY, .008, (a*(w/2-.03), b*(ln/2-.03), (base+n*gap-.25)/2)))
-    return m
-
-
-def gunrack(w=1.2, n=6):
-    m = P.box(w, .1, 1.5, "darkmetal", .015, (0, .05, .85)).join(P.box(w, .3, .06, RIB, .015, (0, -.08, 1.2)))
-    m.join(P.box(w, .32, .16, "sage", .02, (0, -.08, .08)))
-    for i in range(n):
-        x = -w/2+w*(i+.5)/n
-        m.join(P.box(.05, .09, .5, BLACK, .01, (x, -.12, .55))).join(P.box(.045, .06, .4, DGREY, .008, (x, -.12, .98)))
-        m.join(P.cyl(.014, .35, STEEL, 8).at(x, -.12, 1.18)).join(P.box(.05, .1, .16, SAGE, .01, (x, -.12, .25)))
-    return m
-
-
-def table(w=1.6, d=.75, h=.76):
-    return P.box(w, d, .05, RIB, .015, (0, 0, h)).join(P.box(w*.6, .12, h, DGREY, .01, (0, 0, h/2))).join(P.box(w*.7, d*.7, .04, DGREY, .01, (0, 0, .02)))
-
-
-def bench(w=1.6, d=.38, h=.46):
-    return P.box(w, d, .09, SEAT, .025, (0, 0, h-.045)).join(P.box(w*.9, d*.5, h-.09, DGREY, .01, (0, 0, (h-.09)/2)))
-
-
-def mug(color=None):
-    c = pal(color or "#C9C4B4", .45)
-    m = P.lathe([(.038, 0), (.04, .09)], c, 12, True).join(P.lathe([(.034, .01), (.036, .09)], c, 12).flipped())
-    return m.join(P.tube([(.038, 0, .075), (.065, 0, .07), (.065, 0, .03), (.038, 0, .02)], .006, c, 6))
-
-
-def counter(w=2.0, d=.6, h=.92):
-    """Galley counter: cupboards, hob, sink and kettle."""
-    m = lockers(w, h-.05, d, max(2, round(w/.6)), 1).join(P.box(w+.02, d+.04, .05, "bare", .01, (0, 0, h-.025)))
-    if fine():
-        m.join(P.box(.5, .36, .012, BLACK, .004, (-w*.28, 0, h+.004))).join(P.box(.44, .34, .02, "darkmetal", .004, (w*.26, 0, h)))
-        m.join(P.tube([(w*.26, .24, h), (w*.26, .24, h+.28), (w*.26, .06, h+.28), (w*.26, .06, h+.22)], .013, STEEL, 8, .06))
-        m.join(P.lathe([(.09, 0), (.1, .03), (.085, .15), (.03, .19), (0, .2)], "bare", 18, True).at(-w*.3, 0, h+.01))
-        m.join(P.tube([(-w*.3-.08, 0, h+.12), (-w*.3-.1, 0, h+.27), (-w*.3+.1, 0, h+.27), (-w*.3+.08, 0, h+.12)], .01, BLACK, 6, .05))
-    return m
-
-
-def washroom():
-    """Steel toilet and basin against a wall at +Y, 1.1 m wide."""
-    m = P.lathe([(.12, 0), (.15, .2), (.2, .4), (.2, .42), (0, .421)], "bare", 18, True).at(-.28, -.1, 0)
-    m.join(P.box(.42, .1, .7, RIB, .02, (-.28, .16, .5)))
-    m.join(P.box(.42, .34, .12, "bare", .03, (.3, .05, .84))).join(P.box(.34, .02, .45, "bare", .005, (.3, .2, 1.5)))
-    return m.join(P.tube([(.3, .18, .9), (.3, .18, 1.06), (.3, .04, 1.04)], .012, STEEL, 8, .04))
-
-
-def medbed():
-    """Sick bay bed along Y with a hood of instruments at the head (+Y)."""
-    m = P.box(.8, 2.0, .3, RIB, .04, (0, 0, .5)).join(P.box(.7, 1.9, .1, TAG, .04, (0, 0, .7))).join(P.box(.5, 1.6, .35, DGREY, .02, (0, 0, .18)))
-    m.join(P.box(.5, .3, .08, pal("#EDEAE0", .9), .03, (0, .74, .78)))
-    return m.join(P.box(.86, .28, .4, GREY, .05, (0, .95, 1.25))).join(P.box(.5, .02, .22, "screen", 0, (0, .80, 1.25))).join(P.box(.3, .1, .8, DGREY, .02, (0, 1.05, .8)))
+def feed_lines(ship, x0, x1, y0, y1, z0, ceil, r=.03):
+    """Pair of pipes from the aft end of slung tanks up to the ceiling and back into the bulkhead at y1."""
+    z = ceil-r-.07
+    for e in (-1, 1):
+        ship.inside.join(pipe([(e*x0, y0, z0), (e*x0, y0-.22, z0), (e*x1, y0-.55, z), (e*x1, y1, z)], r, "bare" if e > 0 else ORANGE, .10, n=16))
+        if fine():
+            for y in np.linspace(y0-.8, y1+.3, max(2, round((y0-y1-1.1)/1.1)+1)):
+                ship.inside.join(clamp_on(r, ceil-z).at(e*x1, y, z))
 
 
 # ------------------------------------------------------------------ way in
-def side_ramp(ship, hull, hole, floor, inside_room, uv, width, treads=7, open_deg=None, name="door_entry"):
-    """A side panel that hinges out at the sill and becomes steps down to the ground. Starboard side.
-    Call it after the rooms, because it trims their floor boxes back to the sill."""
+def side_ramp(ship, hull, hole, floor, inside_room, uv, width, treads=None, open_deg=None, name="door_entry", button=None, start=.16):
+    """A side panel that hinges out below the sill and carries a flight of level steps on its back. The panel is bent like the
+    hull, so with the door shut the whole flight lies in the hollow of the bend. Starboard side.
+    Call it after the rooms: their floors stop at `sill`, and their floor boxes are trimmed here.
+    button: y of the door button, or None for beside the forward edge. start: how far beyond the hinge the first step down begins."""
     s0, s1, q0, q1 = hole
-    mid, y = (s0+s1)/2, (s0+s1)/2-hull.o
+    mid, y, ground = (s0+s1)/2, (s0+s1)/2-hull.o, ship.data["ground"]
     a, b = np.array(hull.point(mid, q0)), np.array(hull.point(mid, q1))
     p = ship.part(name, tuple(a))
-    p.join(hull.patch(*hole, "paint", uv, thick=.07, inner=RIB).at(*-a))
+    p.join(hull.patch(*hole, "darkmetal", None, thick=.06, inner=RIB).at(*-a))
+    g = .012/hull.perimeter(mid)
+    p.join(plates_on(hull, s0+.012, s1-.012, q0+5*g, q1-g, uv, .03).at(*-a))
+    if fine():                                                 # piano hinge along the sill
+        w, k = (s1-s0-.06)/9, (s0+s1)/2-hull.o
+        for i in range(9):
+            (p if i % 2 else ship.outside).join(P.cyl(.016, w-.004, STEEL, 14).turned("x", -90).at(*((0, 0, 0) if i % 2 else (a[0], y, a[2]))).at(0, (i-4.5)*w+.002, 0))
     ln = float(np.hypot(*(b-a)[[0, 2]]))
-    drop = floor-ship.data["ground"]
-    down = math.asin(min(.95, drop/ln))
+    down = math.asin(min(.95, (a[2]-ground)/ln))
     lean = math.atan2(b[0]-a[0], b[2]-a[2])                     # how far the shut panel already leans out
-    turn = math.degrees(math.pi/2+down-lean)
-    ship.moves(p, name, turn=turn if open_deg is None else open_deg, axis="y")
-    run = math.sqrt(max(.1, ln*ln-drop*drop))
-    # steps, drawn where they are when open and turned back to shut
-    back = rot("y", -turn)
+    turn = math.degrees(math.pi/2+down-lean) if open_deg is None else open_deg
+    ship.moves(p, name, turn=turn, axis="y", end=.85)
+    back = rot("y", -turn)                                      # from the open pose to the shut one, about the hinge
+    # the line through the treads' front edges, from the edge of the floor to the ground
+    xs, foot = sill(hull, hole), float(a[0]+math.sqrt(ln*ln-(a[2]-ground)**2))
+    ramp = math.atan2(floor-ground, foot-xs)
+    # the sill box is the first step down; the flight starts beyond the hinge, where it clears the panel's bend
+    zp, x0 = float(a[2])-.015, float(a[0])+start
+    rise, run = zp-ground, foot-x0
+    ang = math.atan2(rise, run)
+    if math.degrees(max(ang, ramp)) > 44.5:
+        raise ValueError(f"{name}: steps at {math.degrees(max(ang, ramp)):.0f} degrees")
+    n = treads or math.ceil(rise/.225)
+    dr, dg = rise/n, run/n
+    d, nrm = np.array([math.cos(ang), 0, -math.sin(ang)]), np.array([math.sin(ang), 0, math.cos(ang)])
+    top = np.array([x0, y, zp])
+    steps, W = Mesh(), width*.80
+    steps.join(P.box(start-.03, W, .018, "grate", .003, (float(a[0])+.02+start/2, y, zp-.009)))
+    for i in range(1, n):
+        c = (x0+(i-.5)*dg+.005, y, zp-i*dr-.016)
+        steps.join(P.box(dg+.03, W, .032, "grate", .004, c)).join(P.box(.035, W, .038, YELLOW, .004, (x0+i*dg+.005, y, c[2]-.001)))
     if detail() < 2:
-        for i in range(treads):
-            t = (i+.6)/treads
-            p.join(P.box(.2, width*.82, .03, "grate", .004, (run*t+.02, 0, -drop*t+.10)).moved(back))
-            for e in (-1, 1):
-                p.join(P.box(.16, .02, .12, YELLOW, .004, (run*t+.02, e*width*.42, -drop*t+.05)).moved(back))
-    d = math.degrees(math.atan2(drop, run))
-    if d < 45:
-        ship.solid((a[0]+run/2, y, floor-drop/2), (ln, width, .06), rot("y", d), "ramp", name, "open")
-    else:                                                       # too steep to walk up as a slope
-        n = max(treads, int(run/.153))                          # a person covers two of these at a time
-        for i in range(n):
-            ship.solid((a[0]+run*(i+.5)/n, y, floor-drop*i/n-.03), (run/n+.03, width, .06), kind="ramp", door=name, when="open")
-    ship.solid((a[0], y, floor+1.0), (.12, width, 2.0), door=name)
-    ship.door(name, (a[0], y, floor), (width, float(b[2]-floor)), (inside_room, "outside"), airtight=True, seconds=3)
-    ship.entry("entry", (a[0]+run+.5, y, ship.data["ground"]), name)
-    ship.outside.join(hull.jamb(*hole, .16, DGREY))
-    edge = round(float(a[0]), 4)                                # the floor stops at the sill, so the steps are clear
+        t0, t1 = .07, (rise-.17)/-d[2]
+        turned = rot("y", turn)
+        for e in (-1, 1):
+            off = np.array([0, e*(W/2+.018), 0])-nrm*.085
+            steps.join(beam(top+d*t0+off, top+d*t1+off, .13, YELLOW, .03))
+            if fine():
+                for i in range(1, n):                          # tread ends bolted through the side
+                    steps.join(aim(P.cyl(.011, .010, STEEL, 6), top+((i-.5)*dg, e*(W/2+.032), -i*dr-.016), (0, e, 0)))
+            for q in np.linspace(q0, q1, 7)[1:-1]:             # struts down to the panel
+                w = (turned @ np.r_[np.array(hull.point(mid, q, -.05))-a, 1])[:3]+a
+                w[1] = y+off[1]
+                t = float(np.dot(w-top, d))
+                u = top+d*t+off-nrm*.05
+                if t0 < t < t1 and np.linalg.norm(u-w) > .06:
+                    steps.join(beam(w, u, .035, STEEL)).join(P.box(.10, .06, .012, STEEL, .002).moved(P.between(w, u)))
+    p.join(steps.at(*-a).moved(back))
+    # hand rails: they lie across the treads until the stair is down, then stand up
+    if detail() < 2:
+        for e, tag in ((1, "a"), (-1, "b")):
+            q = top+d*.38+np.array([0, e*(W/2+.018), 0])+nrm*(.030 if e > 0 else .068)
+            L = (rise-.10)/-d[2]-.38
+            post = lambda t: [q+d*t, q+d*t+np.array([0, 0, .84])]
+            r = P.tube([*post(.06), *post(L-.12)[::-1]], .017, YELLOW, 12, .09)
+            r.join(P.rod(post(L*.5)[0], post(L*.5)[1], .014, YELLOW, 10)).join(P.rod(post(.06)[0]+(0, 0, .42), post(L-.12)[0]+(0, 0, .42), .012, YELLOW, 10))
+            r.join(P.rod(q, q+d*(L-.06), .016, STEEL, 12))
+            part = ship.part(f"{name}_rail_{tag}", tuple(a+(back @ np.r_[q-a, 1])[:3]), name)
+            part.join(r.at(*-q).moved(rot(d, 90*e)).moved(back))
+            ship.moves(part, name, turn=-90*e, axis=(back @ np.r_[d, 0])[:3], start=.91 if e > 0 else .82, end=1 if e > 0 else .91)
+    # what people walk on and into
+    fall, L = np.array([foot-xs, 0, ground-floor]), math.hypot(foot-xs, ground-floor)
+    ship.solid(tuple(np.array([xs, y, floor])+fall/2-nrm*(.03+dr*.25)), (L, width, .06), rot("y", math.degrees(ramp)), "ramp", name, "open")
+    L = math.hypot(rise, run)
+    for e in (-1, 1):
+        ship.solid(tuple(top+d*(.22+L)/2+np.array([0, e*(W/2+.05), .45])), (L-.35, .03, .75), rot("y", math.degrees(ang)), "wall", name, "open")
+    ship.solid((xs+.05, y, floor+1.0), (.14, s1-s0, 2.0), door=name)
+    ship.door(name, (xs, y, floor), (width, float(b[2]-floor)), (inside_room, "outside"), airtight=True, seconds=3)
+    ship.entry("entry", (foot+.5, y, ground), name)
+    out = ship.outside
+    out.join(hull.jamb(*hole, .16, DGREY))
+    # sill: a yellow edge, and the box under it that the foot of the stair stands in
+    y0, y1, zb = s0-hull.o, s1-hull.o, float(a[2])-.03
+    out.join(P.box(.05, y1-y0, .03, YELLOW, .004, (xs-.024, y, floor-.0135)))
+    out.add([(xs, y0, floor-.02), (xs, y1, floor-.02), (xs, y1, zb), (xs, y0, zb)], [(3, 2, 1, 0)], DGREY)
+    out.add([(xs, y0, zb), (a[0]-.02, y0, zb), (a[0]-.02, y1, zb), (xs, y1, zb)], [(0, 1, 2, 3)], DGREY)
+    out.join(P.box(a[0]-.02-xs, y1-y0-.02, .014, "grate", .002, ((xs+a[0]-.02)/2, y, zp-.007)))
+    for yy, s in ((y0, 1), (y1, -1)):
+        x2 = float(a[0])+max(0, (floor-a[2]))*.9
+        out.add([(xs-.02, yy, zb), (a[0], yy, zb), (x2, yy, floor+.02), (xs-.02, yy, floor+.02)], [(3, 2, 1, 0)[::s]], DGREY)
+    zd = ground+1.42
+    yb = y1+.34 if button is None else button
+    door_button(ship, name, (hull.half_width(yb+hull.o, zd)+.17, yb, zd), (1, 0, 0), bracket=.30)
     for f in ship.data["solids"]:
-        if f["kind"] == "floor" and abs(-f["pos"][2]-y) < f["half"][2]+width/2 and f["pos"][0]+f["half"][0] > edge:
+        if f["kind"] == "floor" and abs(-f["pos"][2]-y) < f["half"][2]+width/2 and f["pos"][0]+f["half"][0] > xs:
             lo = f["pos"][0]-f["half"][0]
-            f["pos"][0], f["half"][0] = (lo+edge)/2, (edge-lo)/2
+            f["pos"][0], f["half"][0] = round((lo+xs)/2, 4), round((xs-lo)/2, 4)
+    return foot
 
 
 def stencil(reg, text, s, q, px, port, color="#D9DAD6"):

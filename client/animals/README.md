@@ -2,7 +2,7 @@
 
 The server sends the animals near a player; `AnimalsRoot` (`animals_root.gd`, made by `boot.gd`) builds an `Animal` for each, follows it, and gives it dust and footfalls. `FieldCard` shows what the player has learned about the one in their scanner. To meet each kind: test mode, "Try this", the rows that start with "Animals". They are part of the preview `animals`, so a server needs `--preview animals` or test mode.
 
-**For whoever makes their voices:** `AnimalsRoot.did(kind, what, at)` tells when and where one calls, strikes, lets out gas and so on. Nothing plays yet.
+**Voices:** `AnimalsRoot.did(kind, what, at)` tells when and where one calls, strikes, lets out gas and so on. `client/audio/animal_sound.gd` plays them.
 
 `node.show_state(...)` takes the fields of `Visible` in `crates/tl-animals`: `act`, `act_for`, `speed`, `slip`, `climb`, `turn`. The node picks the clip, blends turning and paces each gait by the true speed, so feet stay put and nothing plays backwards.
 

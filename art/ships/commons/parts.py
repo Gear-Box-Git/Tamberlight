@@ -2,34 +2,52 @@
 import math
 import zlib
 import numpy as np
-from shipkit import Mesh, T, detail, fine, prims as P
+from shipkit import Mesh, T, detail, fine
 from shipkit.mats import DARK, STEEL, YELLOW, pal
 from stray import patchwork as W
+from stray.patchwork import P
+from stray.patchwork import cells
 
 
 def pwall(sh, name, o, u, v, L, H, holes=()):
-    """Painted sheet from corner o along u and v, seen from the u x v side. holes: (u0, u1, v0, v1)."""
-    r = sh.reg[name]
-    SW, SH = r.a[1], r.b[1]
+    """Plated wall from corner o along u and v, seen from the u x v side. holes: (u0, u1, v0, v1)."""
+    donor, cell = sh.kind[name]
+    r = sh.base
+    RW, RH = r.a[1], r.b[1]
     o, u, v = (np.asarray(q, float) for q in (o, u, v))
-    cuts = [L*k/math.ceil(L/SW-1e-6) for k in range(math.ceil(L/SW-1e-6)+1)]
-    us = sorted({*cuts, *(min(L, max(0, e)) for h in holes for e in h[:2])})
-    kv = min(1, SH/H)
+    n = np.cross(u, v)
     m = Mesh()
-    sd = zlib.crc32(repr([round(float(c), 1) for c in (*o, L, H)]).encode())
-    for a, b in zip(us, us[1:]):
-        if b-a < 1e-4:
-            continue
-        i = max(k for k, c in enumerate(cuts[:-1]) if c <= a+1e-6)
-        room = SW-(cuts[i+1]-cuts[i])
-        off = ((sd+i*7919) % 997)/997*room-cuts[i]
-        vo = (sd//997 % 991)/991*(SH-H*kv)
-        z = 0.0
-        for c, d in sorted((max(0, h[2]), min(H, h[3])) for h in holes if h[0] < (a+b)/2 < h[1])+[(H, H)]:
-            if c-z > 1e-4:
-                q = ((a, z), (b, z), (b, c), (a, c))
-                m.add([o+u*x+v*y for x, y in q], [(0, 1, 2, 3)], "paint", [r.uv(x+off, vo+y*kv) for x, y in q])
-            z = max(z, d)
+    sd = zlib.crc32(repr([round(float(c), 1)+0.0 for c in (*o, L, H)]).encode())
+    k = (1, 2, 2)[detail()] if sh.far or detail() else 1
+    if detail() == 2:
+        cell = (max(cell[0], L/2), max(cell[1], H/2))
+    weld = fine() and not sh.far
+    at = lambda x, y, q=0: o+u*x+v*y+n*q
+
+    def clear(lo, hi, c, d, cuts):
+        """What is left of lo to hi on the strip c to d once the holes are out."""
+        t = lo
+        for e, f in sorted((max(lo, h[0]), min(hi, h[1])) for h in cuts if h[2] < (c+d)/2 < h[3] and h[1] > lo and h[0] < hi)+[(hi, hi)]:
+            if e-t > 1e-4:
+                yield t, e
+            t = max(t, f)
+    for i, (a0, a1, rows) in enumerate(cells(L, H, (cell[0]*k, cell[1]*k), donor, sd)):
+        for j, (b0, b1, c) in enumerate(rows):
+            w, h = min(a1-a0, RW), min(b1-b0, RH)
+            p, q = ((sd+i*37+j*101) % 97)/97*(RW-w), ((sd+i*53+j*17) % 89)/89*(RH-h)
+            near = [e for e in holes if e[0] < a1 and e[1] > a0 and e[2] < b1 and e[3] > b0]
+            cut = sorted({b0, b1, *(min(b1, max(b0, y)) for e in near for y in e[2:])})
+            for y0, y1 in zip(cut, cut[1:]):
+                for x0, x1 in clear(a0, a1, y0, y1, near) if y1-y0 > 1e-4 else ():
+                    uv = [r.uv(p+(x-a0)/(a1-a0)*w, q+(y-b0)/(b1-b0)*h) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+                    m.add([at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], [(0, 1, 2, 3)], "paint:"+c, uv)
+            if weld and j:
+                for x0, x1 in clear(a0, a1, b0, b0, holes):
+                    m.join(W.bead([(at(x, b0+.024, -.002), at(x, b0, .009), at(x, b0-.024, -.002)) for x in (x0, x1)]))
+        if weld and i:
+            turned = [(e[2], e[3], e[0], e[1]) for e in holes]
+            for y0, y1 in clear(0, H, a0, a0, turned):
+                m.join(W.bead([(at(a0-.024, y, -.002), at(a0, y, .009), at(a0+.024, y, -.002)) for y in (y0, y1)]))
     return m
 
 
@@ -61,10 +79,55 @@ def pane(x, y, z, sg, w, h, k=0, frame=STEEL, real=False):
     if detail() == 2:
         s = sg*w/2
         return Mesh().add([(x+sg*.03, y-s, z-h/2), (x+sg*.03, y+s, z-h/2), (x+sg*.03, y+s, z+h/2), (x+sg*.03, y-s, z+h/2)], [(0, 1, 2, 3)], lit(k))
-    m = P.window(w+.1, h+.1, frame, "glass" if real and fine() else lit(k), .1, .08, .07)
+    m = pane_flat(w+.1, h+.1, frame, "glass" if real and fine() else lit(k))
     # stand it upright: its own +Z becomes the outward side, its own +Y becomes up
     t = np.array([[0, 0, sg, x], [sg, 0, 0, y], [0, 1, 0, z], [0, 0, 0, 1.0]])
     return m.moved(t)
+
+
+def pane_flat(w, h, frame, glass):
+    """Square-framed window on XY facing +Z, a bar across a wide one."""
+    b, d, o = .07, .13, .025
+    m = Mesh().add([(-w/2, -h/2, 0), (w/2, -h/2, 0), (w/2, h/2, 0), (-w/2, h/2, 0)], [(0, 1, 2, 3)], glass)
+    for s in (-1, 1):
+        m.join(P.box(b, h+2*b, d, frame, 0, (s*(w/2+b/2), 0, o))).join(P.box(w, b, d, frame, 0, (0, s*(h/2+b/2), o)))
+    if fine():
+        m.join(P.box(w+2*b+.10, .10, .03, frame, 0, (0, -h/2-b-.01, o+d/2)))
+        if w > 1.2:
+            m.join(P.box(.04, h, .06, frame, 0, (0, 0, o)))
+    return m
+
+
+def far_port(r, glass):
+    """Porthole for places nobody can walk up to, looking along +Z."""
+    m = W._spin([(r*1.42, -.03), (r*1.42, .05), (r*1.05, .07), (r, .02)], STEEL, 18)
+    return m.add([(r*math.cos(k*math.pi/9), r*math.sin(k*math.pi/9), .02) for k in range(18)], [tuple(range(18))], glass)
+
+
+def fender(r, w):
+    """Tyre with its foot on z = 0, axle along Z."""
+    return W._spin([(r*.56, w*.15), (r*.64, 0), (r*.86, 0), (r, w*.22), (r, w*.78), (r*.86, w), (r*.64, w), (r*.56, w*.85), (r*.56, w*.15)], "rubber", 24)
+
+
+def rungs(h, w=.45, mat=YELLOW, stays=True):
+    """Welded ladder up +Z, climbed from -Y, held off by a stay at each end."""
+    m = Mesh()
+    for s in (-1, 1):
+        m.join(P.box(.03, .06, h, mat, 0, (s*w/2, 0, h/2)))
+        for z in (.4, h-.5) if stays else ():
+            m.join(P.box(.03, .16, .04, mat, 0, (s*w/2, .11, z)))
+    for z in np.arange(.3, h, .3):
+        m.join(P.box(w, .028, .028, mat, 0, (0, 0, z)))
+    return m
+
+
+def thrusters(n, m_, w, h):
+    """Plate of small jets facing +Z, n by m_."""
+    m = P.box(w, h, .16, pal(W.CREAM, .6), .02, (0, 0, .06))
+    for i in range(n):
+        for j in range(m_):
+            m.join(W._spin([(.07, .10), (.075, .20), (.115, .34), (.095, .34), (.05, .16)], DARK, 12).join(W._disc(.055, .161, "throat", 8)).at(w*((i+.5)/n-.5), h*((j+.5)/m_-.5)))
+    return m
 
 
 def reveal(x0, x1, y, z, w, h, mat=STEEL):
@@ -109,7 +172,7 @@ def roof(sh, r, out):
                 w = (x1-x0-.8)/4
                 for j in range(4):
                     c = x0+.4+w*(j+.5)
-                    lay(P.window(w-.1, 1.3, YELLOW, lit(k*5+j), .1, .05, .07).moved(np.array([[-1, 0, 0, c], [0, 0, 1, b+.02], [0, 1, 0, z+1.0], [0, 0, 0, 1.0]])))
+                    lay(pane_flat(w-.1, 1.3, YELLOW, lit(k*5+j)).moved(np.array([[-1, 0, 0, c], [0, 0, 1, b+.02], [0, 1, 0, z+1.0], [0, 0, 0, 1.0]])))
     elif r.roof == "vault":
         n = 10 if fine() else 5
         w = x1-x0
@@ -165,7 +228,7 @@ def roof(sh, r, out):
             for k in range(7):
                 y = y0+1.1+k*(L-2)/6.5
                 lay(P.lathe([(R, -.05), (R+.07, 0), (R, .05)], STEEL if k % 2 else YELLOW, 24).turned("x", 90).at(cx, y-1.0, z+2.95))
-                g = W.porthole(.32, lit(k+3)) if fine() else P.cyl(.35, .05, lit(k+3), 8)
+                g = far_port(.32, lit(k+3)) if fine() else P.cyl(.35, .05, lit(k+3), 8)
                 lay(g.turned("y", 90).at(cx+R-.03, y, z+3.05))
             for y in np.linspace(y0+1, y1-1, 4):
                 lay(P.box(R*1.7, .3, .9, YELLOW, 0, (cx, y, z+.62)))

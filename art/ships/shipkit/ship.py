@@ -119,6 +119,8 @@ class Ship:
         """A box people bump into. m: optional extra rotation (4x4) about the centre.
         door: motion group it belongs to; the box exists only while that group is `when`
         ("shut" for a door leaf, "open" for a ramp)."""
+        if min(size) < .001:                                     # the last of a row of walls can come out with no length
+            return
         from_m = np.eye(3) if m is None else np.asarray(m)[:3, :3]
         c = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)     # build to game
         r = c @ from_m @ c.T
@@ -339,7 +341,8 @@ class Ship:
         if not mat.startswith("paint:"):
             return (1, 1, 1, 1)
         want, base = (np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4) for c in (mats.rgb(mat[6:]), mats.rgb(self.atlas.base)))
-        return (*np.clip(want/base, 0, 1), 1)
+        k = np.clip(want/base, 0, 1)                               # the game reads a mesh's own colours as sRGB
+        return (*np.where(k <= .0031308, k*12.92, 1.055*np.maximum(k, 1e-9)**(1/2.4)-.055), 1)
 
     def _write(self, bpy, parts, path, tmp, fast, lod):
         pal, used, objs = Palette(), {}, {}
