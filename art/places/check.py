@@ -174,7 +174,7 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
         boxes.append((at, half, r))
         if p and p["kind"] == "lift" and half[1] < 0.3:  # platform at the far end too
             boxes.append((at + p["travel"], half, r))
-    trams = tram_stops(out) if name == "vantry" else []
+    trams = tram_stops(out) if "vantry" in [name, *JOINED.get(name, [])] else []
     boxes += [g for _, gates in trams for g in gates]
     col = Columns(boxes)
 
