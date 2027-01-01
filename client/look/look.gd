@@ -99,6 +99,8 @@ const EXPOSURE := 0.6
 const ROOM_EXPOSURE := 0.75
 ## And outdoors at night, when the Sun is this weak or weaker. Without it nobody can read a sign or see the ground.
 const NIGHT_EXPOSURE := 1.3
+## With the Sun low over a moon most ground is in shade, though cliffs that face it are not.
+const DUSK_EXPOSURE := 0.95
 const NIGHT_SUN := 0.05
 const DAY_SUN := 0.8
 ## The shadows floodlights cast fade away by the time the Sun is this strong.
@@ -254,7 +256,7 @@ func _process(dt: float) -> void:
 	var sunlight := _sun.light_energy if _sun.visible else 0.0
 	for r in _rooms:
 		r.place.set_night(1.0 - smoothstep(NIGHT_SUN, FLOOD_SUN, sunlight))
-	var open := ROOM_EXPOSURE if indoors else open_eyes(sunlight, sky)
+	var open := ROOM_EXPOSURE if indoors else open_eyes(sunlight * (1.0 - smoothstep(0.1, 0.5, world.surroundings.get("darkness", 0.0))), sky, World.sun_height(world.surroundings) if sky > 0.0 else 1.0)
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	_env.ambient_light_sky_contribution = sky
 	_env.ambient_light_energy = lerpf(SPACE_AMBIENT, AIR_AMBIENT, sky)
@@ -297,5 +299,7 @@ static func air_share(s: Dictionary) -> float:
 
 
 ## Exposure outdoors. Down on a moon it rises as the Sun goes. In space it stays, so that a ship's shadow does not flash.
-static func open_eyes(sunlight: float, sky: float) -> float:
-	return lerpf(EXPOSURE, NIGHT_EXPOSURE, (1.0 - smoothstep(NIGHT_SUN, DAY_SUN, sunlight)) * sky)
+static func open_eyes(sunlight: float, sky: float, sun_height := 1.0) -> float:
+	var dusk := lerpf(EXPOSURE, DUSK_EXPOSURE, 1.0 - smoothstep(0.05, 0.4, sun_height))
+	var night := 1.0 - smoothstep(NIGHT_SUN, DAY_SUN, sunlight)
+	return lerpf(EXPOSURE, maxf(dusk, lerpf(EXPOSURE, NIGHT_EXPOSURE, night)), sky)

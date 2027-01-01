@@ -198,6 +198,26 @@ func _in_the_world() -> void:
 	ok(Look.open_eyes(2.0, 1.0) == Look.EXPOSURE, "a moon's day is as it was")
 	ok(Look.open_eyes(0.0, 1.0) > Look.EXPOSURE * 1.8, "eyes open up at night on a moon")
 	ok(Look.open_eyes(0.0, 0.0) == Look.EXPOSURE, "but not in a shadow in space")
+	ok(Look.open_eyes(2.9, 1.0, 0.1) > Look.EXPOSURE * 1.4, "and some with the Sun low, when most ground is in shade")
+	ok(Look.open_eyes(0.0, 1.0, -0.5) == Look.NIGHT_EXPOSURE, "never further than at night")
+
+	# Shade on Hale was black by day, and a storm could only be seen from inside it.
+	var moon := {"planet": 4, "sunlight": 1.0, "sun_direction": Vector3(1.0, 0.1, 0.0).normalized(), "planet_center": Vector3(0, -90000, 0), "altitude": 2.0}
+	var shade := World.soft_light(moon)
+	moon.sun_direction = Vector3(1.0, -0.5, 0.0).normalized()
+	ok(shade.length() > World.soft_light(moon).length() * 1.5, "sunny slopes light the shade by day, even with the Sun low")
+	world.set_view(2, 0.0, 200500.0, 0.0, 0.0)
+	var haze: ShaderMaterial = world.get_node("Haze").material_override
+	ok(world.surroundings.dust == 0.0 and haze.get_shader_parameter("atmo_storm_radius") > 1000.0, "the air knows of a storm far off")
+	ok((haze.get_shader_parameter("atmo_storm_at") as Vector3).length() > 20000.0, "and where it is")
+	world.surroundings["darkness"] = 0.9
+	look._process(5.0)
+	ok(env.tonemap_exposure > Look.EXPOSURE * 1.8, "eyes open up in a cave by day as well")
+	world.set_view(4, 0.0, 90500.0, 0.0, 0.0)
+	ok(haze.get_shader_parameter("atmo_storm_radius") == 0.0, "but not on a moon without one")
+	var ondra := Vector3(0.0, 0.0, -10.0)
+	ok(absf(World.star_size(5, Vector3.ZERO, Vector3.RIGHT, ondra) - 3.5 / 400.0) < 0.0002, "the star is as big as it is from that far")
+	ok(World.star_size(-1, Vector3(7.0e6, 0, 0), Vector3.LEFT, ondra) > 0.5, "and fills the view from close by")
 
 
 ## Timing the effects must leave the picture and the settings as they were.
