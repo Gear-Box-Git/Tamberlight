@@ -40,8 +40,8 @@ impl Preview {
         Self::Trade,
         Self::Outposts,
         Self::Bases,
-        Self::Life,
         Self::Social,
+        Self::Life,
     ];
 
     /// Those of `OPEN` that are on in a world of this kind.
