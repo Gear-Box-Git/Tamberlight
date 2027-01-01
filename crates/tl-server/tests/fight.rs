@@ -838,7 +838,8 @@ fn guards_shoot_a_wanted_killer_who_comes_to_town_and_lock_them_up() {
     wanted(&mut g);
     rest(&mut g, 40);
     let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;
-    g.move_person(ANN, Pose { pos: guard.pos + DVec3::new(-6.0, 0.3, 0.0), ..guard });
+    // Near enough to be noticed from behind, or it takes until they next turn round.
+    g.move_person(ANN, Pose { pos: guard.pos + DVec3::new(-3.5, 0.3, 0.0), ..guard });
     for _ in 0..30 * 60 {
         rest(&mut g, 1);
         if foot(&g, ANN).frame == FrameId::Body(body::HALE) {
