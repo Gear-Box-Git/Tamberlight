@@ -72,6 +72,43 @@ func _by_controller() -> void:
 	s.free()
 
 
+## Stephen could not tell that a gun loads, and could hold a breath for ever.
+func _rounds_and_breath() -> void:
+	RangeScreen.trying = {"id": "dray_courier", "parts": [], "seed": 3}
+	var s := await _open()
+	for i in 60:
+		s.step({}, STEP)
+	_check(s._rounds.text.begins_with("12 / 12"), "the rounds are shown: %s" % s._rounds.text)
+	var clicks := 0
+	for i in 400:
+		s.step({"trigger": i % 6 < 2}, STEP)
+		clicks += s._now["events"].filter(func(e: Array) -> bool: return e[0] == "Empty").size()
+	_check(s._now["loaded"] == 0 and clicks > 0 and s._rounds.text.begins_with("Empty"), "an empty gun clicks and says so: %s, %d" % [s._rounds.text, clicks])
+	var held_at := s.model.transform
+	s.step({"reload": true}, STEP)
+	for i in 12:
+		s.step({}, STEP)
+	_check(s._rounds.text == "Loading" and s.model.transform.basis.y.angle_to(held_at.basis.y) > 0.3, "it is turned up to be loaded")
+	for i in 120:
+		s.step({}, STEP)
+	_check(s._now["loaded"] == 12, "and is full again")
+	var calm := 0.0
+	var tired := 0.0
+	var held := 0
+	for i in 400:
+		s.step({"aim": true, "breath": true}, STEP)
+		if s._now["winded"] >= 1.0:
+			held = i
+		var off := Vector2(s._now["sway"][0], s._now["sway"][1]).length()
+		if held == 0 and i > 20:
+			calm = maxf(calm, off)
+		elif held > 0:
+			tired = maxf(tired, off)
+	_check(held * STEP > 4.0 and held * STEP < 6.0, "a breath lasts about five seconds: %.1f" % (held * STEP))
+	_check(tired > calm * 5.0, "and then the sights wander: %.2f after %.2f" % [tired, calm])
+	s.free()
+
+
 func _range() -> void:
 	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_window"], "seed": 3}
 	var s := await _open()
@@ -93,6 +130,7 @@ func _range() -> void:
 	s.free()
 
 	await _by_controller()
+	await _rounds_and_breath()
 	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_scope26"], "seed": 3}
 	s = await _open()
 	_shoot(s, true, 40)

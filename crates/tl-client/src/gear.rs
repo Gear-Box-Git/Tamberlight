@@ -96,7 +96,7 @@ impl RangeGun {
             "events": events, "shots": fired.shots.iter().map(|s| [s.0, s.1]).collect::<Vec<_>>(),
             "raised": r.hold.raised, "aimed": r.hold.aimed, "winded": r.hold.winded, "sway": [r.sway.0, r.sway.1],
             "cone": r.gun.cone(&r.stats, r.hold.aimed), "loaded": r.gun.loaded(), "reloading": r.gun.reloading(), "heat": r.gun.heat,
-            "zoom": r.stats.zoom,
+            "zoom": r.stats.zoom, "mode": crate::fight::mode(r.mode()),
         }))
     }
 
@@ -119,6 +119,7 @@ fn event(e: &GunEvent) -> Value {
     match e {
         GunEvent::Shot { kick, .. } => json!(["Shot", kick]),
         GunEvent::LeverMoving(m) => json!(["LeverMoving", m]),
+        GunEvent::ReloadStarted { from_pack, empty } => json!(["ReloadStarted", u8::from(*from_pack) + 2 * u8::from(*empty)]),
         other => {
             let name = format!("{other:?}");
             json!([name.split([' ', '(', '{']).next(), 0])
@@ -220,6 +221,7 @@ fn sheet(spec: &GunSpec, was: &Gun, now: &Gun, off: Option<String>, why: &str) -
     let (Ok(before), Ok(after)) = (was.stats(&CAT), now.stats(&CAT)) else { return json!({}) };
     let slots = spec.slots.iter().map(|s| json!({ "slot": word(s), "part": part_in(&CAT, &now.parts, *s) }));
     json!({
+        "feed": format!("{:?}", spec.feed), "ammo": format!("{:?}", spec.ammo), "reload": after.reload,
         "name": spec.name, "maker": spec.maker.name(), "kind": word(&spec.kind), "price": spec.price, "gap": 60.0 / spec.rpm.max(1.0),
         "energy": word(&spec.ammo.energy()), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
         "slots": slots.collect::<Vec<_>>(), "stops_at": after.stops_at(), "one_of_a_kind": spec.maker.one_of_a_kind(), "length_mm": after.length_mm, "capacity": after.capacity,

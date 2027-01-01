@@ -2,7 +2,7 @@
 //! `Hold`, as a fight does, so a gun shoots here exactly as it will out there. Rounds are free.
 
 use crate::{
-    catalogue::{Catalogue, GunSpec},
+    catalogue::{Catalogue, FireMode, GunSpec},
     gun::{pellets, Around, Gun, GunEvent, GunInput, Magazine, Pouch, Round},
     hold::{Hold, Holder, Stance},
     stats::{fit, FitError, Stats},
@@ -42,6 +42,10 @@ impl Range {
     pub fn made(mut self, quality: i64) -> Self {
         self.stats = crate::made::gun(self.stats, quality);
         self
+    }
+
+    pub fn mode(&self) -> FireMode {
+        self.spec.modes[self.gun.mode.min(self.spec.modes.len() - 1)]
     }
 
     pub fn step(&mut self, input: &GunInput, aim: bool, breath: bool, dt: f64) -> Fired {

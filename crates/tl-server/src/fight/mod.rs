@@ -2,6 +2,7 @@
 //! with `--preview fight`. [`Fight`] never sees the game: it is told where people are and what they
 //! ask, and hands back what to tell them and where to put them.
 
+pub mod aboard;
 mod beds;
 mod cameras;
 pub mod care;
@@ -14,6 +15,7 @@ mod prison;
 mod shop;
 mod shots;
 mod stuck;
+mod tactics;
 mod tally;
 
 use beds::Supplies;
@@ -29,7 +31,7 @@ use stuck::{Growing, Stuck};
 use std::collections::BTreeMap;
 use tl_body::{Body, BodySpec, Cause, Hurt, Life};
 use tl_core::{
-    fight::{Burst, FightAction, FightEvent, Fired, GunHold, GunMoment, Hands, RoundKind},
+    fight::{Burst, FightAction, FightEvent, Fired, GunHold, GunMoment, Hands, RoundKind, Shout},
     msg::{EntityKind, GameEvent, Refusal},
     person::{Limb, Outside, PersonOwn},
     AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, TICK_DT, TICK_HZ,
@@ -39,7 +41,7 @@ use tl_gear::{
     armour::{Blow, BodyPart, Harm, PieceSlot, Side as PlateSide, Spot},
     catalogue::{Catalogue, Energy, Kind},
     gun::{self, GunEvent, GunInput, Round},
-    hold::{turned, Holder, Stance},
+    hold::{turned, Stance},
     melee,
     shelf::Stock,
     thrown::{Contact, Effect, Flying, ThrownEvent},
@@ -70,6 +72,8 @@ const REACH: f64 = 2.2;
 const THROW: f64 = 15.0;
 /// Guards look for whoever did it this long.
 const ALARM: u64 = 90 * SECOND;
+/// What is left of the kick of a gun that lies on something.
+const RESTED_KICK: f64 = 0.6;
 /// A blast from a launcher: full damage inside, none outside, metres.
 const SHELL: (f64, f64) = (1.5, 5.5);
 const MOST_THROWN: u32 = 6;
@@ -216,8 +220,14 @@ pub struct Fight {
     alarm: BTreeMap<AccountId, Tick>,
     posts: Vec<npc::Post>,
     rng: StdRng,
+    /// Whose shots landed this tick, and on whom.
+    hits: BTreeMap<AccountId, FightEvent>,
+    /// Who was hit this tick, from where, and by how much.
+    stung: BTreeMap<AccountId, (Pose, f64)>,
     say: Vec<Say>,
     moves: Vec<(AccountId, Pose)>,
+    /// Doors that the crews of ships want open.
+    opens: Vec<(EntityId, String)>,
     /// Animals that a shot could meet, set by the game before each tick, and what met them.
     pub(crate) beasts: Vec<Beast>,
     pub(crate) wounds: Vec<Wound>,
@@ -255,12 +265,27 @@ fn apart(around: &Around, a: &Pose, b: &Pose) -> f64 {
     around.pose_in(a, b.frame).map_or(f64::INFINITY, |p| p.pos.distance(b.pos))
 }
 
-/// Whether one can see the other's chest, smoke aside.
-fn in_view(around: &Around, from: &FootState, to: &FootState) -> bool {
+/// How far up from their feet one can see the other, smoke aside: the chest if they can, or else the head.
+fn sees(around: &Around, from: &FootState, to: &FootState) -> Option<f64> {
     let frame = around.open_frame(&from.pose());
     let spot = |f: &FootState, up: f64| around.pose_in(&Pose { pos: f.pos + f.up() * up, ..f.pose() }, frame).map(|p| p.pos);
-    let (Some(a), Some(b)) = (spot(from, from.height - 0.12), spot(to, 1.1)) else { return false };
-    around.clear(frame, a, b)
+    let eye = spot(from, from.height - 0.12)?;
+    let clear = |up: &f64| spot(to, *up).is_some_and(|at| around.clear(frame, eye, at));
+    [to.height * 0.61, to.height - 0.15].into_iter().find(clear)
+}
+
+fn in_view(around: &Around, from: &FootState, to: &FootState) -> bool {
+    sees(around, from, to).is_some()
+}
+
+/// Whether a gun held up here could lie on something: a crate, a rail or a wall just under the eye.
+fn lies_on(around: &Around, foot: &FootState) -> bool {
+    let frame = around.open_frame(&foot.pose());
+    let ahead = (foot.view_rot() * DVec3::NEG_Z).reject_from_normalized(foot.up()).normalize_or(DVec3::NEG_Z);
+    let at = |up: f64| around.pose_in(&Pose { pos: foot.pos + foot.up() * (foot.height - 0.12 - up), rot: DQuat::from_rotation_arc(DVec3::NEG_Z, ahead), ..foot.pose() }, frame);
+    let (Some(eye), Some(hand)) = (at(0.0), at(0.6)) else { return false };
+    let along = hand.rot * DVec3::NEG_Z * 0.95;
+    foot.grounded && (foot.vel - foot.floor_vel).length() < 0.4 && around.struck(frame, hand.pos, along).is_some() && around.struck(frame, eye.pos, along).is_none()
 }
 
 impl Fight {
@@ -283,7 +308,7 @@ impl Fight {
         }
         let mut fight = Self {
             body: BodySpec::standard(),
-            posts: npc::posts(h, &data),
+            posts: npc::posts(&data),
             cat,
             data,
             fighters: BTreeMap::new(),
@@ -302,10 +327,13 @@ impl Fight {
             law,
             alarm: BTreeMap::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
+            hits: BTreeMap::new(),
+            stung: BTreeMap::new(),
             say: Vec::new(),
             beasts: Vec::new(),
             wounds: Vec::new(),
             moves: Vec::new(),
+            opens: Vec::new(),
         };
         for (_, row) in rows {
             let mut s: SavedRemains = serde_json::from_slice(&row).map_err(|e| format!("saved pack: {e}"))?;
@@ -319,6 +347,11 @@ impl Fight {
     }
 
     // What the game asks for
+
+    /// Doors of ships that someone of their crew is at and wants open.
+    pub fn take_opens(&mut self) -> Vec<(EntityId, String)> {
+        std::mem::take(&mut self.opens)
+    }
 
     pub fn take_out(&mut self) -> (Vec<Say>, Vec<(AccountId, Pose)>) {
         (std::mem::take(&mut self.say), std::mem::take(&mut self.moves))
@@ -380,6 +413,7 @@ impl Fight {
             }
             i.run &= s.can_run;
             f.input = *i;
+            f.just_here &= i.move_dir == DVec3::ZERO;
         } else {
             f.input = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..FootInput::default() };
         }
@@ -387,7 +421,7 @@ impl Fight {
             return 0.0;
         }
         let load = f.kit.worn.totals(&self.cat.armour, f.kit.load_kg(&self.cat) + f.ore as f64 / 1000.0);
-        s.speed * (1.0 - load.slower)
+        s.speed * (1.0 - load.slower) * f.stats.map_or(1.0, |g| 1.0 - (1.0 - g.walk) * f.hold.aimed)
     }
 
     /// Whether they can hold a ship's controls.
@@ -703,20 +737,23 @@ impl Fight {
                 continue;
             }
             let usable = f.able(tick) && f.doing.is_none() && (!two || s.two_hands);
+            let loading = f.kit.guns[i].reloading();
             let want = match f.input.gun {
                 _ if !usable => Stance::Lowered,
                 GunHold::Lowered => Stance::Lowered,
+                // Nobody looks along the sights of a gun they are loading.
+                GunHold::Aiming if loading => Stance::Ready,
                 GunHold::Ready => Stance::Ready,
                 GunHold::Aiming => Stance::Aiming,
             };
-            let holder = Holder {
-                stamina: f.stamina,
-                moving: (f.foot.vel - f.foot.floor_vel).length() > 0.4,
-                rested: false,
-                hands_c: 15.0,
-                wants_breath: f.input.breath,
-                shake: s.shake,
-            };
+            if tick.0.is_multiple_of(5) && f.mind.is_none() {
+                f.rested = want == Stance::Aiming && lies_on(h.around, &f.foot);
+            }
+            let holder = f.holder(s.shake);
+            // How fast they look about. Being put somewhere else is not turning.
+            let was = f.past.iter().rev().nth(1).map_or(f.foot, |p| p.1);
+            let turned_by = (f.foot.view_rot() * DVec3::NEG_Z).angle_between(was.view_rot() * DVec3::NEG_Z).to_degrees();
+            f.hold.turn(&stats, if was.frame == f.foot.frame { turned_by / TICK_DT } else { 0.0 }, TICK_DT);
             f.hold.step(&stats, want, &holder, TICK_DT / s.slow_hands);
             let dead = tick < f.dead_power && matches!(spec.ammo.energy(), Energy::Beam | Energy::Rail);
             let press = std::mem::take(&mut f.press);
@@ -725,16 +762,17 @@ impl Fight {
             let g = &mut f.kit.guns[i];
             let dt = if g.reloading() { TICK_DT / s.slow_hands } else { TICK_DT };
             let events = g.step(spec, &stats, &input, &mut f.kit.pouch, &gun::Around { gravity, dust: 0.0 }, dt);
-            let cone = f.kit.guns[i].cone(&stats, f.hold.aimed);
+            let cone = f.kit.guns[i].cone(&stats, f.hold.aimed) + f.hold.stray(&stats);
             for e in events {
                 let what = match e {
                     GunEvent::Shot { seed, round: r, kick } => {
+                        let kick = if f.rested { kick * RESTED_KICK } else { kick };
                         let (right, up) = f.hold.sway_at(&stats, &holder, tick.0 as f64 * TICK_DT);
                         let from = f.eye();
                         let aim = f.foot.view_rot() * turned(right, up) * DVec3::NEG_Z;
                         // What is judged here is what everyone is told: the same direction, cone and seed.
                         let new = |tick| (Burst { round: round(r), kick: kick as f32, cone: cone as f32, seed, from, shots: Vec::new() }, tick);
-                        let fits = |b: &Burst| b.round == round(r) && (f64::from(b.cone) - cone).abs() < 0.1 * cone;
+                        let fits = |b: &Burst| b.round == round(r) && (f64::from(b.cone) - cone).abs() < 0.3 * cone;
                         if f.burst.as_ref().is_some_and(|(b, _)| !fits(b)) {
                             self.say.extend(f.tell_burst(*who));
                         }
@@ -776,6 +814,7 @@ impl Fight {
                                     half: stats.far,
                                 });
                             }
+                            f.just_here = false;
                             self.noises.push(Noise { by: *who, at: Pose { frame: f.foot.frame, pos: from, rot: DQuat::IDENTITY }, reach: stats.noise_m * self.data.hearing });
                         }
                         continue;
@@ -786,7 +825,8 @@ impl Fight {
                     GunEvent::Rough => GunMoment::Rough,
                     GunEvent::Jammed => GunMoment::Jammed,
                     GunEvent::Cleared => GunMoment::Cleared,
-                    GunEvent::ReloadStarted { from_pack } => GunMoment::ReloadStarted { from_pack },
+                    GunEvent::ReloadStarted { from_pack, empty } => GunMoment::ReloadStarted { from_pack, empty },
+                    GunEvent::Worked => GunMoment::Worked,
                     GunEvent::MagazineOut => GunMoment::MagazineOut,
                     GunEvent::MagazineIn => GunMoment::MagazineIn,
                     GunEvent::Opened => GunMoment::Opened,
@@ -975,6 +1015,9 @@ impl Fight {
             match effect {
                 Effect::Frag { .. } => {
                     self.noises.push(Noise { by: t.by, at, reach: 150.0 });
+                    if let Some(f) = self.fighters.get_mut(&t.by) {
+                        f.just_here = false;
+                    }
                     self.blast(h, t.by, t.frame, t.fly.pos, &effect);
                 }
                 Effect::Smoke { radius, seconds } => self.smoke.push(Smoke { frame: t.frame, pos: t.fly.pos + DVec3::Y * 1.0, radius, until: until(seconds) }),
@@ -1097,6 +1140,28 @@ impl Fight {
         } else if f.mind.is_none() {
             self.say.push(Say::Me(on, event));
         }
+        if let (Some(by), true) = (by, cause != Cause::Blast) {
+            let at = self.fighters.get(&by).filter(|b| b.id != id).map(|b| b.foot.pose());
+            if let Some(at) = at {
+                let s = self.stung.entry(on).or_insert((at, 0.0));
+                (s.0, s.1) = (at, s.1 + amount + burn);
+            }
+        }
+        if let Some(by) = by.filter(|b| *b != on) {
+            let fell = matches!(then, Hurt::WentDown | Hurt::Died);
+            let new = FightEvent::Hit { who: id, limb, plate, fell };
+            self.hits.entry(by).and_modify(|e| {
+                if let FightEvent::Hit { who, limb: l, plate: p, fell: f } = e {
+                    // The best of them counts.
+                    let head = limb == Limb::Head;
+                    if fell && !*f || head && *l != Limb::Head {
+                        (*who, *l) = (id, limb);
+                    }
+                    (*p, *f) = (*p && plate, *f || fell);
+                }
+            }).or_insert(new);
+        }
+        self.minds_a_hit(h.around, on, by);
         if let Some(by) = by {
             self.judge(h, by, on, then == Hurt::Died, lasting);
         }
@@ -1207,6 +1272,12 @@ impl Fight {
     // Telling
 
     fn tell(&mut self, tick: Tick) {
+        for (who, e) in std::mem::take(&mut self.hits) {
+            self.me(who, e);
+        }
+        for (who, (from, amount)) in std::mem::take(&mut self.stung) {
+            self.me(who, FightEvent::Stung { from, hard: (amount / 40.0).min(1.0) as f32 });
+        }
         let Self { fighters, law, cat, body, say, .. } = self;
         for (who, f) in fighters.iter_mut() {
             let id = f.id;
@@ -1330,6 +1401,10 @@ impl Fight {
     pub fn is_wanted(&self, who: AccountId) -> bool {
         self.law.book.is_outlaw(who)
     }
+    #[doc(hidden)]
+    pub fn fighter(&self, who: AccountId) -> Option<&Fighter> {
+        self.fighters.get(&who)
+    }
     /// The computer's people here now: who, what kind, and where.
     #[doc(hidden)]
     pub fn people(&self) -> Vec<(EntityId, AccountId, String, Pose)> {
@@ -1357,21 +1432,21 @@ impl Fight {
 fn hands(cat: &Catalogue, f: &Fighter, body: &BodySpec) -> Hands {
     let (Some((g, spec)), Some(stats)) = (f.gun(cat), f.stats) else { return Hands::default() };
     let s = f.body.symptoms(body);
-    let moving = (f.foot.vel - f.foot.floor_vel).length() > 0.4;
-    let holder = Holder { stamina: f.stamina, moving, rested: false, hands_c: 15.0, wants_breath: f.input.breath, shake: s.shake };
+    let holder = f.holder(s.shake);
     // Rounded, so that nothing is sent while nothing changes.
     let r = |x: f64| ((x * 50.0).round() / 50.0) as f32;
     Hands {
         raised: r(f.hold.raised),
         aimed: r(f.hold.aimed),
         sway: r(f.hold.sway(&stats, &holder)),
-        cone: r(g.cone(&stats, f.hold.aimed)),
+        cone: r(g.cone(&stats, f.hold.aimed) + f.hold.stray(&stats)),
         heat: r(g.heat),
         loaded: g.loaded(),
         spare: f.kit.pouch.rounds(spec.ammo),
         jammed: g.jammed,
         reloading: g.reloading(),
         winded: r(f.hold.winded),
+        rested: f.rested,
     }
 }
 

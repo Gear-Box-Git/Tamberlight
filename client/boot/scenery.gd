@@ -8,6 +8,8 @@ const CORRIN := 5
 const VANTRY := 7
 ## Farther than this nothing of them can be seen, metres.
 const SIGHT := 200_000.0
+## Small places that are only built once someone is near enough to see them, and stay.
+const RARE := ["gorge_camp"]
 
 var ring := CorrinRing.new()
 var vantry := Place.new()
@@ -17,6 +19,7 @@ var _vantry_light: MeshInstance3D
 var _tram := Tram.new()
 var _traffic := Traffic.new()
 var _outposts: Dictionary[String, Place] = {}
+var rare: Dictionary[String, Place] = {}
 
 
 func _ready() -> void:
@@ -79,6 +82,10 @@ func find(file: String, at: Vector3) -> Place:
 		prison = Place.new()
 		prison.place = file
 		add_child(prison)
+	if file in RARE and not rare.has(file):
+		rare[file] = Place.new()
+		rare[file].place = file
+		add_child(rare[file])
 	var best: Place = null
 	for p in _all():
 		if p.place == file and (best == null or p.global_position.distance_to(at) < best.global_position.distance_to(at)):
@@ -91,5 +98,6 @@ func _all() -> Array[Place]:
 	all.append_array(ring.hangars)
 	if prison != null:
 		all.append(prison)
+	all.append_array(rare.values())
 	all.append_array(_outposts.values())
 	return all
