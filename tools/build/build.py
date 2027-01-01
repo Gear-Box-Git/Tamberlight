@@ -179,13 +179,10 @@ def checked(cmd, seconds, must_say=None, env=None, forgive=None):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
 
 
-def ship_shares(most=4):
-    """The names of all ships in up to `most` groups that take about as long as each other to test."""
+def ships_by_size():
+    """The names of all ships, the one that takes longest to test first."""
     weight = {d.name: sum(f.stat().st_size for f in d.glob("*.glb")) for d in (CLIENT / "assets/ships").iterdir() if d.is_dir()}
-    shares = [[] for _ in range(max(1, min(most, os.cpu_count() or 1, len(weight))))]
-    for name in sorted(weight, key=weight.get, reverse=True):
-        min(shares, key=lambda s: sum(weight[n] for n in s)).append(name)
-    return shares
+    return sorted(weight, key=weight.get, reverse=True)
 
 
 # Any one of these alone lets us ship a crate with its notice kept.
@@ -295,9 +292,10 @@ def main():
             if test.parts[-3] == "ships":
                 continue
             tried([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
-        # The ships take longest, so several go at once.
-        with ThreadPoolExecutor() as many:
-            list(many.map(lambda ships: tried([g, "--headless", "--path", str(CLIENT), "-s", "res://ships/tests/run.gd", "--", *ships], 600), ship_shares()))
+        # The ships take longest, so several go at once: whoever is free takes the next. Shares dealt out beforehand
+        # were uneven, and the longest ran into the limit on a slow machine.
+        with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as many:
+            list(many.map(lambda ship: tried([g, "--headless", "--path", str(CLIENT), "-s", "res://ships/tests/run.gd", "--", ship], 600), ships_by_size()))
         if failed:
             sys.exit(f"{len(failed)} of the checks failed:\n" + "\n".join(failed))
     if a.capture:
