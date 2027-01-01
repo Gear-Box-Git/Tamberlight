@@ -86,6 +86,7 @@ def build():
 
     for y_, e, c in ((3.5, 12, "#FFE2BC"), (9, 11, "#DDEBF2"), (14.5, 9, "#DDEBF2"), (TOP + 3.2, 4, "#FFE2BC")):
         p.light((0.9, y_, 0.9), c, e, 11, shadow=y_ < 4, far=60)
+    p.light((-4.6, 3.9, -3.7), "#FFE2BC", 2.4, 7, far=40)  # over the foot of the ramp, which the lamps in the middle leave dark
     p.light(pol(10.6, 14, 4.2), "#FFC98A", 3, 12, far=120)
     p.probe((0, 10, 0), (14, 21, 14), "#A2A69C", 0.8)
     p.spawn("front", pol(14, 0), 0)

@@ -113,7 +113,8 @@ def build():
         m.beam("yellow", (CX - 0.33, y, CZ - 3.5), (CX + 0.6, y, CZ - 1.7), 0.04)
     for y in range(5, 20, 5):  # the hoist's near post, held to the mast
         m.beam("steel_dark", (CX + 3.1, y, CZ - 1.4), (CX + 0.8, y, CZ - 0.8), 0.08)
-        m.beam("steel_dark", (CX + 3.1, y, CZ - 3.6), (CX + 0.8, y, CZ - 0.8), 0.08)
+        for a, b in (((3.1, -3.74), (1.72, -3.74)), ((1.72, -3.78), (0.8, -0.8))):  # round the basket, not through it
+            m.beam("steel_dark", (CX + a[0], y, CZ + a[1]), (CX + b[0], y, CZ + b[1]), 0.08)
     p.own_mesh("crane_platform", m)
     pl.hoist(p, "lift_crane", (CX + 3.1, 0, CZ - 2.5), LOOK, -90, 14.0)
     pl.climb(p, "ladder_crane", (CX, 0, CZ - 4.7), LOOK)

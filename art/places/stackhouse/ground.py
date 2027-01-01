@@ -13,6 +13,7 @@ from ..kit import drift
 from ..kit.mesh import I3, rx, ry, rz
 from ..kits import stackhouse as S
 from ..kits import props_stackhouse as Q
+from ..kits.lantern_domes import stone
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, PAINT, corr_wall, rail
 
@@ -20,6 +21,7 @@ ORU, SILL, HALE = 2, 3, 4
 OVER = {ORU: drift.SAND, SILL: drift.ICE, HALE: drift.DUST}  # blown over the edge of the slab
 SALT = ("snow", "#DAD0BF")  # the pale flats of Oru
 SOIL = {ORU: ("rock", "#FFF0E0"), SILL: ("snow", "#D8DFE6"), HALE: ("concrete", "#C8C8CC")}
+STONE = {ORU: "#B98A68", SILL: "#8E979F", HALE: "#8C8C90"}  # loose on the banks
 AIR = {ORU: True, SILL: False, HALE: False}  # can people walk about outside without a suit?
 DEEP = 4.0
 SIDES = {"+z": 0, "-z": 180, "+x": 90, "-x": -90}
@@ -104,9 +106,8 @@ def footing(p, body, x0, x1, z0, z1, seed=1, bank=8.0, hole=None, soil=None):
         p.collide(size, np.array(at) + r @ np.array([0, -0.2, 0]), r)
     for _ in range(26):  # loose stones along the bank
         x, z, a = ring[g.integers(k)]
-        v, t = 0.25 + 0.7 * g.random(), 0.25 + 0.6 * g.random(3)
-        m.box(soil, t, (x + bank * v * math.cos(a), -DEEP * v - 0.02, z + bank * v * math.sin(a)), ry(360 * g.random()) @ rx(30 * g.random()),
-              bevel=0.12 * t.min(), color=tint)
+        v, r = 0.25 + 0.7 * g.random(), 0.12 + 0.3 * g.random() ** 2
+        stone(m, (x + bank * v * math.cos(a), -DEEP * v - 0.02, z + bank * v * math.sin(a)), r, g, "loose_rock", STONE[body])
     p.own_mesh("footing", m)
     ground = Mesh()  # flat land for judging pictures. The real land comes from the world code.
     for a, b, c, e in around(cx - 350, cx + 350, cz - 350, cz + 350, hole):

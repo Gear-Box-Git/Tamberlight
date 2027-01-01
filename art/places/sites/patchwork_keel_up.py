@@ -159,7 +159,7 @@ def build():
     p.spawn("inside", (0, 0, -7), 180)
     p.light((0, 1.2, 0.0), "#FF9A50", 3.5, 8, shadow=True, far=60)
     for z in (-6.4, 5.6):
-        p.light((0, 3.3, z), "#FFC98A", 2.0, 8, far=60)
+        p.light((0, 3.3, z), "#FFC98A", 3.4, 9, far=60)
     for s in (-1, 1):
         p.light((s * 4, 4.4, 2), "#FFC98A", 0.9, 5, far=40)
     p.light((0, 2.6, -11.3), "#FF9A78", 1.0, 5, far=40)

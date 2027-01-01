@@ -275,12 +275,12 @@ def bw_bulkhead(m):
 def door_leaf(mat="orange_panel", name=""):
     """Leaf for bw_bulkhead. Slides 1.32 m sideways between its two plates."""
     m = Mesh()
-    m.slab(mat, -0.68, 0.68, 0.015, 2.18, -0.05, 0.05, bevel=0.03)
+    m.holed(mat, -0.68, 0.68, 0.015, 2.18, -0.05, 0.05, (-0.2, 0.2, 1.76, 2.0))
+    m.box("glass", (0.42, 0.26, 0.012), (0, 1.88, 0), bevel=0)
     for s in (-1, 1):
         for y in (0.42, 1.28):
             m.box(mat, (0.98, 0.62, 0.02), (0, y, s * 0.055), bevel=0.008, color=0.8)
-        m.box("steel_dark", (0.48, 0.32, 0.02), (0, 1.88, s * 0.055), bevel=0.008)
-        m.box("glass_dark", (0.40, 0.24, 0.006), (0, 1.88, s * 0.064), bevel=0)
+        m.holed("steel_dark", -0.24, 0.24, 1.72, 2.04, *sorted((s * 0.045, s * 0.065)), (-0.198, 0.198, 1.762, 1.998))
         for x in (-0.22, 0.22):
             for y in (1.74, 1.88, 2.02):
                 m.cyl("steel_satin", 0.008, 0.004, (x, y, s * 0.065), rx(90 * s), seg=10)
@@ -1103,7 +1103,7 @@ def bunk(m, cols, seed):
         b.mattress(m, (0, y - 0.021, 0.51), 0, 1.98, 0.84, 0.13)
         top = y + 0.121
         b.bed_pillow(m, (-0.72, top - 0.005, 0.5), 90, seed=seed + int(y))
-        b.quilt(m, 1.5, 1.02, (0.2, top + 0.006, 0.6), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.33, 0.035, 0.12, 0.0))
+        b.quilt(m, 1.5, 1.02, (0.2, top + 0.006, 0.6), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.33, 0.065, 0.12, 0.0))
         m.sheet("linen", lambda u, v: (-0.555 + 0.16 * u, top + 0.022 + 0.012 * math.sin(math.pi * u), 0.11 + 0.81 * v), 4, 1, both=False)  # sheet turned down over the quilt
         b.reading_lamp(m, (-0.72, y + 0.66, 0.055), 0)
         m.box("timber", (2.02, 0.5, 0.018), (0, y + 0.55, 0.03), bevel=0, color=0.75)

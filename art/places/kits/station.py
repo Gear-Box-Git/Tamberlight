@@ -186,10 +186,11 @@ stairs(KIT.add("st_stair_4", Mesh()), 4.0, 4.8)
 @piece()
 def st_door_leaf(m):
     """Sliding leaf for st_wall_door; use it with Place.moving(kind='door', travel=(1.35, 0, 0))."""
-    m.box("white_panel", (1.42, 2.32, 0.07), (0, 1.16, -0.17), bevel=0.02)
-    for y in (0.5, 1.75):
-        m.box("wall_panel", (1.16, 0.75 if y > 1 else 0.7, 0.09), (0, y, -0.17), bevel=0.03)
-    m.box("glass_dark", (0.5, 0.4, 0.1), (0, 1.8, -0.17), bevel=0.02)
+    m.holed("white_panel", -0.71, 0.71, 0, 2.32, -0.205, -0.135, (-0.24, 0.24, 1.61, 1.99))
+    m.box("wall_panel", (1.16, 0.7, 0.09), (0, 0.5, -0.17), bevel=0.03)
+    m.holed("wall_panel", -0.58, 0.58, 1.375, 2.125, -0.215, -0.125, (-0.24, 0.24, 1.61, 1.99))
+    m.holed("steel_dark", -0.27, 0.27, 1.58, 2.02, -0.221, -0.119, (-0.236, 0.236, 1.614, 1.986))
+    m.box("glass", (0.5, 0.4, 0.012), (0, 1.8, -0.17), bevel=0)
     m.box("yellow", (1.422, 0.08, 0.075), (0, 1.13, -0.17), bevel=0)
     m.collide((1.42, 2.32, 0.09), (0, 1.16, -0.17))
 

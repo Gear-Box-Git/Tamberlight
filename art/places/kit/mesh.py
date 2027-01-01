@@ -305,6 +305,16 @@ class Mesh:
             self.add(mat, g, -n, U, idx, c)
         return self
 
+    def holed(self, mat, x0, x1, y0, y1, z0, z1, hole, color=1.0):
+        """Upright plate with a window cut out of it: `hole` is (x0, x1, y0, y1), or (x, y, radius) for a round one."""
+        if len(hole) == 3:
+            a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+            cut = np.column_stack([hole[0] + hole[2] * np.cos(a), hole[1] + hole[2] * np.sin(a)])
+        else:
+            a, b, c, d = hole
+            cut = np.array([(a, c), (b, c), (b, d), (a, d)], float)
+        self.prism(mat, [(x0, -y0), (x1, -y0), (x1, -y1), (x0, -y1)], z1 - z0, (0, 0, z0), rx(90), holes=[cut * [1, -1]], color=color)
+
     def prism(self, mat, outline, depth, at=(0, 0, 0), rot=I3, holes=(), color=1.0, bottom=True):
         """Extrude a flat XZ outline upwards by `depth`."""
         rings = [np.asarray(outline, float)] + [np.asarray(h, float) for h in holes]

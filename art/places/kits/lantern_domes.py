@@ -851,9 +851,20 @@ def ld_far_dome(m):
     m.collide((16, 18, 16), (0, 3, 0))
 
 
-def swing(p, name, at, yaw, seconds=1.0, way=1, piece_name="ld_leaf", off=0.0, turn=0.0):
-    """Sliding door standing at `at`, facing `yaw`; it slides to its own right (or left with way=-1), and `off` metres away from the wall behind it."""
+def swing(p, name, at, yaw, seconds=1.0, way=1, piece_name="ld_leaf", off=0.0, turn=0.0, inside=False):
+    """Sliding door standing at `at`, facing `yaw`; it slides to its own right (or left with way=-1), and `off` metres away from the wall behind it.
+    It hangs on rollers from a track over the doorway."""
     r = ry(yaw)
+    w, h = DOOR
+    if off < 0.02 and piece_name == "ld_leaf":
+        t, wall = Mesh(), 1 if inside else -1
+        x0, x1 = sorted((-way * (w / 2 + 0.06), way * (w * 1.5 + 0.16)))
+        t.slab("steel_dark", x0, x1, h + 0.05, h + 0.12, -0.03, 0.03, bevel=0.006)
+        for x in (x0, x1):  # stops
+            t.box("rubber", (0.03, 0.09, 0.075), (x, h + 0.085, 0), bevel=0.006)
+        for x in np.linspace(x0 + 0.2, x1 - 0.2, 5):
+            t.slab("steel_dark", x - 0.03, x + 0.03, h + 0.06, h + 0.11, *sorted((0.0, wall * 0.13)), bevel=0)
+        p.own_mesh("track_" + name, Mesh().merge(t, at, r), solid=False, far=90)
     p.moving(name, "door", Mesh().merge(KIT.pieces[piece_name]), at, r @ np.array([way * (DOOR[0] + 0.1), 0, -off]), seconds, yaw=yaw, radius=2.2, rot_deg=turn)
 
 
@@ -876,7 +887,7 @@ def ring_door(p, name, r, n, i, y=0.0, at=(0, 0, 0), t=0.24, seconds=1.0, inside
     """Door leaf for side i of a ring_wall, sliding along its outside, or its inside. There the next side of the wall leans in,
     so the leaf comes away from the wall and turns with it as it opens."""
     off, turn = _clear(r, n) if inside else (0.0, 0.0)
-    swing(p, name, np.add(at, side(n, i) @ np.array([0, y, r - 0.11 if inside else r + t + 0.1])), 360.0 * i / n, seconds, off=off, turn=turn)
+    swing(p, name, np.add(at, side(n, i) @ np.array([0, y, r - 0.11 if inside else r + t + 0.1])), 360.0 * i / n, seconds, off=off, turn=turn, inside=inside)
 
 
 def stand_in(p, color, seed, r=900.0, mat="rock"):

@@ -62,8 +62,7 @@ def build():
                 c = (x + s * 3.6, y + 1.9, z)
                 pb.porthole(m, c, 180, 0.62, "orange_panel" if (i + y) % 2 else "white_panel", i + s)
     # canopy of slats over the top gallery
-    for i in range(14):
-        x = -26 + 4 * i
+    for x in (-25, -21, -15, -11, -7, -3, 3, 7, 11, 15, 21, 25):  # no post in front of a door
         m.beam("timber", (x, 12.4, 8.1), (x, 11.5, 3.9), 0.14)
         m.beam("timber_dark", (x, 8.0, 4.15), (x, 11.6, 4.15), 0.16)
         m.collide((0.2, 3.6, 0.2), (x, 9.8, 4.15))

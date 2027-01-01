@@ -508,22 +508,27 @@ def sk_gate(m):
 def lock_leaf(m, w=1.86, h=2.44):
     """Airlock door leaf, centred in x, standing on y=0: ribbed frame, port, seal. The room side (-z) has grab bars and a hand wheel;
     the other (+z) slides close along the wall, so everything on it is flush, no more than 65 mm from the middle."""
-    m.box("white_panel", (w, h, 0.09), (0, h / 2, 0), bevel=0.012)
+    port = (0, 1.76, 0.18)  # cut right through, with one thick pane in the middle
+    m.holed("white_panel", -w / 2, w / 2, 0, h, -0.045, 0.045, port)
+    m.cyl("glass", 0.185, 0.02, (0, 1.76, -0.01), rx(90), seg=40)
     for x in (-w / 2 + 0.009, w / 2 - 0.009):
         m.box("rubber", (0.026, h - 0.02, 0.104), (x, h / 2, 0), bevel=0.006)
     m.box("rubber", (w - 0.02, 0.024, 0.104), (0, h - 0.014, 0), bevel=0.006)
     for yaw in (0, 180):
         q = Mesh()
         for y0, y1 in ((0.2, 1.06), (1.16, 2.34)):  # raised panels between the ribs
-            q.slab("orange", -w / 2 + 0.12, w / 2 - 0.12, y0, y1, 0.04, 0.056, bevel=0.008)
-            q.slab("orange", -w / 2 + 0.2, w / 2 - 0.2, y0 + 0.08, y1 - 0.08, 0.05, 0.062, bevel=0.006, color=0.86)
+            for e, z0, z1, k in ((0.12, 0.04, 0.056, 1.0), (0.2, 0.05, 0.062, 0.86)):
+                box = (-w / 2 + e, w / 2 - e, y0 + e - 0.12, y1 - e + 0.12, z0, z1)
+                if y0 > 1:
+                    q.holed("orange", *box, port, color=k)
+                else:
+                    q.slab("orange", *box, bevel=0.007, color=k)
             for x in (-w / 2 + 0.155, w / 2 - 0.155):
                 for y in (y0 + 0.04, (y0 + y1) / 2, y1 - 0.04):
                     q.cyl("steel", 0.013, 0.007, (x, y, 0.056), rx(90), seg=6)
         f = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
         if not yaw:
             q.lathe("steel_dark", [(0.18, 0.062), (0.18, 0.0645), (0.256, 0.0645), (0.258, 0.062)][::-1], (0, 1.76, 0), f, seg=40, crease=50)
-            q.lathe("glass_dark", [(0.181, 0.063), (0, 0.0634)], (0, 1.76, 0), f, seg=32)
             for s in (-1, 1):  # sunk pulls
                 q.box("steel_bright", (0.09, 0.42, 0.002), (s * (w / 2 - 0.27), 1.2, 0.063), bevel=0)
                 q.box("black", (0.06, 0.38, 0.001), (s * (w / 2 - 0.27), 1.2, 0.0643), bevel=0)
@@ -531,7 +536,6 @@ def lock_leaf(m, w=1.86, h=2.44):
             q.cyl("black", 0.016, 0.001, (-0.45, 1.3, 0.0643), rx(90), seg=6)
         else:
             q.lathe("steel_dark", [(0.18, 0.056), (0.18, 0.092), (0.25, 0.092), (0.258, 0.084), (0.258, 0.056)][::-1], (0, 1.76, 0), f, seg=40, crease=50)
-            q.lathe("glass_dark", [(0.182, 0.074), (0, 0.078)], (0, 1.76, 0), f, seg=32)
             for k in range(8):
                 a = math.pi * (k + 0.5) / 4
                 q.cyl("steel", 0.011, 0.007, (0.216 * math.cos(a), 1.76 + 0.216 * math.sin(a), 0.092), rx(90), seg=6)
@@ -554,13 +558,13 @@ def lock_leaf(m, w=1.86, h=2.44):
 
 def room_leaf(m, color):
     """Sliding room door, 1.24 x 2.18 m, the same on both sides: a round-cornered light, a flush pull, a kick plate."""
-    m.box("white_panel", (1.24, 2.18, 0.05), (0, 1.09, 0), bevel=0.006, color=color)
+    m.holed("white_panel", -0.62, 0.62, 0, 2.18, -0.025, 0.025, (-0.17, 0.17, 1.53, 1.87), color=color)
+    m.box("glass", (0.36, 0.36, 0.01), (0, 1.7, 0), bevel=0)
     for yaw, s in ((0, 1), (180, -1)):
         q = Mesh()
         for a, b, c, d in ((-0.52, 0.52, 0.36, 0.372), (-0.52, 0.52, 2.05, 2.062), (-0.52, -0.508, 0.36, 2.062), (0.508, 0.52, 0.36, 2.062)):
             q.slab("white_panel", a, b, c, d, 0.024, 0.029, bevel=0, color=np.asarray(_rgb(color)) * 0.7)
-        q.box("steel_dark", (0.42, 0.42, 0.012), (0, 1.7, 0.028), bevel=0.005)
-        q.box("glass_dark", (0.34, 0.34, 0.004), (0, 1.7, 0.034), bevel=0)
+        q.holed("steel_dark", -0.21, 0.21, 1.49, 1.91, 0.022, 0.034, (-0.168, 0.168, 1.532, 1.868))
         for x in (-0.19, 0.19):
             for y in (1.51, 1.89):
                 q.cyl("steel", 0.007, 0.003, (x, y, 0.034), rx(90), seg=12)

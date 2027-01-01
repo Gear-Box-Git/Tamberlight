@@ -203,7 +203,9 @@ def junk(p):
     p.put("pw_heap_b", (4.6, 0, -3.4), 30, scale=0.6)
     p.put("pw_engine_stand", (-2.2, 0, -1.0), 70, scale=0.8)
     p.own_mesh("lamps_junk", sv.lamp_string(Mesh(), (-5.93, 3.1, 0.4), (5.93, 3.1, 2.0), 0.4, 0.7, 1, ((1, 0, 0), (-1, 0, 0))), far=60)
-    p.light((0, 3.3, 0.5), "#FFC98A", 2.6, 10, shadow=True, far=50)
+    p.light((0, 3.3, 0.5), "#FFC98A", 4.6, 11, shadow=True, far=50)
+    for x, z in ((-3.4, -3.4), (3.4, 5.4)):
+        p.light((x, 3.3, z), "#FFC98A", 2.6, 7, far=50)
     p.probe((0, 2, 1), (12, 4, 12), "#8E7C6A", 0.65)
     p.view("junk", (1.6, 1.7, -4.3), (-3.4, 1.4, 6), 86)
 
@@ -298,5 +300,10 @@ def crawl(p):
     for x, y, c in ((-0.52, 0, "white"), (-0.5, 1.25, "teal"), (-1.76, 0, "orange")):  # steps up to the hatch
         p.put(f"pr_crate_{c}", (hx + x, LOW + y, hz))
     p.put("pr_locker", (3.3, LOW, -5.26), 180, tint=ORANGE)
-    p.light((1.5, LOW + 3, -7), "#FF6A50", 2.6, 7, far=40)
+    for x, z, c, e in ((2.2, -8.7, "#FF8A60", 3.4), (-3.0, -8.7, "#FFC98A", 3.0)):  # work lamps on the wall, one by the crates and one across from the door
+        g = Mesh()
+        g.box("steel_dark", (0.3, 0.14, 0.05), (x, LOW + 2.5, -8.93), bevel=0.01)
+        g.box("lamp_warm", (0.24, 0.09, 0.04), (x, LOW + 2.5, -8.9), bevel=0.01, color=0.8)
+        p.own_mesh(f"crawl_lamp_{x > 0:d}", g, far=40)
+        p.light((x, LOW + 2.45, z + 0.2), c, e, 7, far=40)
     p.probe((0, LOW + 2, -7), (8, 4, 4), "#5A4A48", 0.5)
