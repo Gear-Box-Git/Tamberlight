@@ -147,10 +147,7 @@ impl<S: Storage> Game<S> {
 
     /// A free spot among those where people arrive in the hall of a port.
     pub(super) fn arrival(&self, station: u16) -> Option<FootState> {
-        let hall = &scene()[ride::hall(station)?];
-        let free = |at: &Pose| !self.people.values().any(|p| p.foot.frame == at.frame && p.foot.pos.distance(at.pos) < 0.8);
-        let marks = || hall.place.spawns.iter().filter(|s| s.name.starts_with("arrive")).map(|s| hall.out(s.at, s.rot()));
-        marks().find(free).or_else(|| marks().next()).map(|p| standing(&p))
+        self.arrivals_in(&scene()[ride::hall(station)?])
     }
 
     /// Someone who comes back to a ship that is in the store, or to a hangar that is no longer theirs,

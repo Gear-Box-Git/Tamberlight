@@ -11,9 +11,13 @@ const MARKS: [&str; 2] = ["hall", "arrive"];
 const APART: f64 = 1.5;
 
 impl<S: Storage> Game<S> {
-    /// A free spot in the hall. `None` if there is no hall in this world.
+    /// A free spot in the hall where new players begin. `None` if there is no hall in this world.
     pub(super) fn arrivals(&self) -> Option<FootState> {
-        let hall = scene().iter().find(|b| b.place.name == HALL)?;
+        self.arrivals_in(scene().iter().find(|b| b.place.name == HALL)?)
+    }
+
+    /// A free spot in the hall of any port.
+    pub(super) fn arrivals_in(&self, hall: &Built) -> Option<FootState> {
         let numbered = (1..).map_while(|i| hall.place.spawn(&format!("arrive_{i}")));
         let marks: Vec<_> = numbered.chain(MARKS.iter().filter_map(|m| hall.place.spawn(m))).map(|p| standing(&hall.out(p.at, p.rot()))).collect();
         let around = self.around();
@@ -25,7 +29,13 @@ impl<S: Storage> Game<S> {
                 FootState { pos: f.pos + f.basis * way * (APART * f64::from(ring)) + f.up() * 0.1, ..*f }
             }))
         });
-        let found = marks.iter().copied().chain(beside).filter(free).find_map(|mut f| (make_room(&mut f, &around) && free(&f)).then_some(f));
+        // A ring round a mark near the wall reaches out through it.
+        let rooms: Vec<_> = hall.place.volumes("interior").collect();
+        let indoors = |f: &FootState| {
+            let at = hall.pose.rot.inverse() * (f.pos - hall.pose.pos);
+            rooms.iter().any(|r| (at - r.at).abs().cmplt(r.half).all())
+        };
+        let found = marks.iter().copied().chain(beside).filter(free).find_map(|mut f| (indoors(&f) && make_room(&mut f, &around) && free(&f) && indoors(&f)).then_some(f));
         found.or_else(|| marks.first().copied())
     }
 
