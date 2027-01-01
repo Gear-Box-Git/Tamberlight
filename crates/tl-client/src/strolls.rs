@@ -35,14 +35,20 @@ pub struct Shown {
     pub base: Pose,
     pub at: DVec3,
     pub yaw: f64,
+    /// How far the axle is over the floor, on a wheel.
+    round: f64,
     pub vel: DVec3,
     /// Standing where they belong, free to do what one does there.
     pub stands: bool,
 }
 
 impl Shown {
+    /// Which way they stand and face in the building.
+    pub fn rot(&self) -> DQuat {
+        tl_sim::place::tilt(self.round, self.at) * DQuat::from_rotation_y(self.yaw)
+    }
     pub fn pose(&self) -> Pose {
-        Pose { pos: self.base.pos + self.base.rot * self.at, rot: self.base.rot * DQuat::from_rotation_y(self.yaw), ..self.base }
+        Pose { pos: self.base.pos + self.base.rot * self.at, rot: self.base.rot * self.rot(), ..self.base }
     }
 }
 
@@ -132,9 +138,16 @@ fn building(spot: &Spot) -> Option<&str> {
     }
 }
 
+/// How far the axle is over a building's floor, if it is on a wheel.
+fn round(building: Option<&str>) -> f64 {
+    let built = building.and_then(|name| tl_sim::scene().iter().find(|b| b.name == name));
+    built.map_or(0.0, |b| b.place.round)
+}
+
 /// The building a spot is in, from where the spot is.
 fn base_of(spot: &Spot, at: &Pose) -> Pose {
-    let rot = at.rot * DQuat::from_rotation_y(-spot.yaw.to_radians());
+    let lean = tl_sim::place::tilt(round(building(spot)), DVec3::from(spot.at));
+    let rot = at.rot * DQuat::from_rotation_y(-spot.yaw.to_radians()) * lean.inverse();
     Pose { pos: at.pos - rot * DVec3::from(spot.at), rot, ..*at }
 }
 
@@ -184,7 +197,7 @@ impl Strolls {
             let base = base_of(&d.spot, &d.at);
             let place = building(&d.spot).unwrap_or_default();
             let (goal, yaw) = (DVec3::from(d.spot.at), d.spot.yaw.to_radians());
-            let shown = Shown { base, at: goal, yaw, vel: DVec3::ZERO, stands: true };
+            let shown = Shown { base, at: goal, yaw, round: round(building(&d.spot)), vel: DVec3::ZERO, stands: true };
             let new = |hidden, going| Walker { place: place.into(), spot: Some(d.spot.clone()), shown, going, hidden, stuck: false, pace: 1.1 + f64::from(d.key.bytes().map(u32::from).sum::<u32>() % 10) * 0.035 };
             if !place.is_empty() && self.asked.insert(place.into()) {
                 // So that the ways are ready before somebody sets off.

@@ -142,3 +142,26 @@ fn walls_are_there_to_lean_on_and_rounds_are_clear() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// The arrivals hall is a piece of a turning wheel. People stood aslant to its floor, and on its tables.
+#[test]
+fn on_a_wheel_everyone_stands_on_the_floor_and_straight_towards_the_axle() {
+    let world = tl_world::World::current();
+    let hall = tl_sim::scene().iter().find(|b| b.name == "corrin_hall").unwrap();
+    let round = hall.place.round;
+    assert!(round > 100.0);
+    let library = library();
+    let stages = Stages::load(&data(), &library).unwrap();
+    let named = stages.looks.values().filter_map(|l| l.home.as_ref());
+    let mut seen = 0;
+    for s in library.setting.stands.iter().map(|s| &s.spot).chain(named).filter(|s| matches!(&s.near, Near::Place(p) if p == "corrin_hall")) {
+        let at = DVec3::from(s.at);
+        let axle = DVec3::new(at.x, round, 0.0);
+        assert!((axle.distance(at) - round).abs() < 0.1, "{s:?} is {:.2} m over the floor", round - axle.distance(at));
+        let pose = s.pose(&world, &hall.pose, Tick(0)).unwrap();
+        let up: DVec3 = hall.pose.rot.inverse() * pose.up();
+        assert!(up.dot((axle - at).normalize()) > 0.9999, "{s:?} leans");
+        seen += 1;
+    }
+    assert!(seen > 35, "{seen}");
+}

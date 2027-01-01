@@ -161,7 +161,9 @@ pub fn room_at(place: &tl_sim::place::Place, at: DVec3) -> Option<DVec3> {
     let floor = |x: f64, z: f64| near.iter().filter_map(|b| b.top(x, z)).filter(|y| (y - at.y).abs() < 0.35).fold(None, |a: Option<f64>, y| Some(a.map_or(y, |a| a.max(y))));
     let y = floor(at.x, at.z)?;
     let feet = DVec3::new(at.x, y, at.z);
-    let level = (0..8).map(|i| DVec3::Z.rotate_y(f64::from(i) * 0.785) * WIDE + feet).all(|p| floor(p.x, p.z).is_some_and(|f| (f - y).abs() < 0.03));
+    // On a wheel the floor rises both ways, gently.
+    let lean = place.tilt(feet);
+    let level = (0..8).map(|i| lean * (DVec3::Z.rotate_y(f64::from(i) * 0.785) * WIDE) + feet).all(|p| floor(p.x, p.z).is_some_and(|f| (f - p.y).abs() < 0.03));
     let doors: Vec<_> = near.iter().filter_map(|b| Some(place.point(b.point.as_ref()?)?.moved(b, 1.0))).collect();
     let solid = near.iter().copied().chain(&doors);
     let clear = |b: &tl_sim::place::Block| {

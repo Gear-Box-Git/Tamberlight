@@ -47,7 +47,7 @@ impl Spot {
             }
             Near::Place(name) => {
                 let here = |p: &Pose| world.change_frame(from, &Velocity::default(), p.frame, tick).map_or(f64::INFINITY, |(f, _)| f.pos.distance(p.pos));
-                let all = tl_sim::scene().iter().filter(|b| b.name == name).map(|b| (b, b.out(at, turn)));
+                let all = tl_sim::scene().iter().filter(|b| b.name == name).map(|b| (b, b.out(at, b.place.tilt(at) * turn)));
                 all.min_by(|a, b| here(&a.1).total_cmp(&here(&b.1))).map(|(_, p)| p)
             }
         }

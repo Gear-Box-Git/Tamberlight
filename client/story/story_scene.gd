@@ -75,6 +75,7 @@ func run_to(seconds: float, camera: Camera3D, dt: float) -> void:
 			var walk: Variant = _walks[n] if n < _walks.size() else null
 			node.global_transform = at if walk == null else walk[0]
 			node.set_meta("at", Vector3.ZERO if walk == null else walk[1])
+			node.set_meta("up", Vector3.UP if walk == null else (walk[2] as Basis).y)
 			_move(node.get_child(0), n, poses, seconds, at.affine_inverse() * camera.global_position)
 		else:
 			node.global_transform = at.scaled_local(Vector3.ONE * float(_items[n]["size"]))
@@ -218,15 +219,17 @@ func _move(rig: PersonRig, n: int, poses: Array, seconds: float, eye: Vector3) -
 	Manners.set_doing(rig, me, doing)
 	if n < _walks.size() and _walks[n] != null:
 		var w: Array = _walks[n]
-		rig.set_motion(w[1], Basis(Vector3.UP, w[2]), w[3], STAND, yaw, pitch)
+		rig.set_motion(w[1], w[2], w[3], STAND, yaw, pitch)
 		return
 	# People fall backwards, but the head belongs towards -Z, and the middle of them on the spot.
 	rig.set_motion(Vector3(0, 0, 0.3) if lies else Vector3.ZERO, Basis(Vector3.UP, PI) if lies else Basis.IDENTITY, Vector3.ZERO, SEATED if sits else STAND, yaw, pitch)
 
 
-## Every spot and every way is on a floor, and it is flat enough under one person.
+## Every spot and every way is on a floor, and it is flat enough under one person. On a wheel it is not level.
 func _floor(from: Vector3, delta: Vector3, who: Node3D) -> Dictionary:
-	var y: float = who.get_meta("at", Vector3.ZERO).y
-	if delta.y >= 0.0 or from.y < y or from.y + delta.y > y:
+	var up: Vector3 = who.get_meta("up", Vector3.UP)
+	var over := (from - (who.get_meta("at", Vector3.ZERO) as Vector3)).dot(up)
+	var fall := delta.dot(up)
+	if fall >= 0.0 or over < 0.0 or over + fall > 0.0:
 		return {}
-	return {"position": from + delta * ((y - from.y) / delta.y), "normal": Vector3.UP}
+	return {"position": from - delta * (over / fall), "normal": up}

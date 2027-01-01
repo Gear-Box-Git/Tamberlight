@@ -617,12 +617,12 @@ impl Game {
     }
 
     /// For each of the last `story_scene`, in the same order: null, or for someone who walks about
-    /// [their building, where in it, facing, velocity, whether they stand where they belong].
+    /// [their building, where in it, how they stand and face (a Basis), velocity, whether they stand where they belong].
     #[func]
     fn story_strolls(&self) -> VarArray {
         let v3 = |v: DVec3| Vector3::new(v.x as f32, v.y as f32, v.z as f32);
         let one = |s: Option<crate::tales::Stroll>| match s {
-            Some((base, s, there)) => varray![transform(base), v3(s.at), s.yaw, v3(s.vel), there].to_variant(),
+            Some((base, s, there)) => varray![transform(base), v3(s.at), transform((DVec3::ZERO, s.rot())).basis, v3(s.vel), there].to_variant(),
             None => Variant::nil(),
         };
         self.tales.strolls(&self.view).into_iter().map(one).collect()
