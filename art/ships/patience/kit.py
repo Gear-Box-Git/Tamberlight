@@ -438,8 +438,9 @@ def bunks(n=3, w=.8, ln=1.95, gap=.82, base=.28, side=-1, ladder=True):
         m.join(box(-side*(w/2-.05), ln/2-.10, z+.50, .06, .10, .04, O.BLACK)).join(quad(0, 0, 0, .04, .08, "lightwarm", 90).at(-side*(w/2-.05), ln/2-.10, z+.478))
     if ladder and n > 1:
         x, y = side*(w/2+.05), -ln/2+.28
+        h = base+(n-1)*gap+.30
+        m.join(tube([(x, y-.15, .004), (x, y-.15, h), (x, y+.15, h), (x, y+.15, .004)], .015, O.YELLOW, 6, .06))
         for e in (-.15, .15):
-            m.join(rod((x, y+e, .004), (x, y+e, base+(n-1)*gap+.30), .015, O.YELLOW, 6))
             for k in range(1, n):
                 m.join(box(x-side*.04, y+e, base+k*gap, .08, .03, .03, O.YELLOW))
         for z in np.arange(.25, base+(n-1)*gap+.1, .27):
@@ -471,6 +472,8 @@ def curtain(ln, h, folds=None, mat=CLOTH, seed=1):
 def rail(ln, drop=.4):
     """Curtain rail along Y at z = 0.05 on droppers from a ceiling `drop` above it."""
     m = rod((0, -ln/2, .05), (0, ln/2, .05), .014, STEEL, 8)
+    for y in (-ln/2, ln/2):
+        m.join(box(0, y, .05, .045, .03, .045, O.DGREY, .006))
     for y in (-ln/2+.05, ln/2-.05):
         m.join(rod((0, y, .05), (0, y, .05+drop), .010, STEEL, 6)).join(cyl(.03, .01, STEEL, 10).at(0, y, .04+drop))
     return m
@@ -779,7 +782,8 @@ def wheel(r=.22, mat=O.RED, stem=.12):
     for a in (0, 60, 120):
         c, s = r*math.cos(math.radians(a)), r*math.sin(math.radians(a))
         m.join(rod((-c, -stem, -s), (c, -stem, s), max(.006, r*.05), mat, 4))
-    return m.join(disc(r*.22, .03, mat, 8).at(0, -stem+.012, 0)).join(disc(r*.10, stem+.03, STEEL, 6))
+    h = max(.03, r*.13)                                          # the hub covers the crossing of the spokes
+    return m.join(disc(r*.22, h, mat, 8).at(0, -stem+h*.4, 0)).join(disc(r*.10, stem+h, STEEL, 6))
 
 
 def valve(r=.1, turn=.2):
@@ -1080,7 +1084,7 @@ def tanks(sx, sy, sz):
         m.join(wheel(.13, O.RED, .10).at(x, f+.30, z)).join(disc(.075, .10, CAST, 12).at(x, f+.38, z))
         m.join(rod((x, f+.42, z), (a*.12, f+.42, z), .045, "bare", 10))
     for a in (-1, 1):
-        m.join(rod((a*.12, f+.42, .10), (a*.12, f+.42, sz-.25), .07, "bare" if a < 0 else O.RED, 14)).join(cyl(.10, .05, CAST, 14).at(a*.12, f+.42, sz-.27)).join(cyl(.12, .04, CAST, 14).at(a*.12, f+.42, 0))
+        m.join(rod((a*.12, f+.42, .02), (a*.12, f+.42, sz-.25), .07, "bare" if a < 0 else O.RED, 14)).join(cyl(.10, .05, CAST, 14).at(a*.12, f+.42, sz-.27)).join(cyl(.12, .04, CAST, 14).at(a*.12, f+.42, 0))
     return m.join(box(0, f+.30, sz*.62, .10, .3, .08, O.DGREY)).join(panel(.70, .50, 3).at(0, f+.16, sz*.60))
 
 
