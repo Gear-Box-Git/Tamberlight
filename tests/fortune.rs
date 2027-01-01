@@ -657,6 +657,9 @@ fn every_ship_for_sale_flies_to_vantry_and_home() {
                 let mut out = vec![];
                 let model: &'static str = tl_sim::cabin::SHIPS.iter().find(|m| **m == row.model).unwrap();
                 let mut s = Sim::new();
+                if row.fights {
+                    s.game.turn_on(Preview::Combat).unwrap(); // or she is not for sale
+                }
                 s.join();
                 s.wait(1.0);
                 s.game.give(TxId(77), &tl_ledger::Entry::credits(tl_ledger::Holder::wallet(tl_ledger::MINT), tl_ledger::Holder::wallet(ME), 500_000));
