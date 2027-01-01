@@ -5,7 +5,7 @@
   rust_tests.py --only tl-bots          these packages' tests
   rust_tests.py --except tl-bots        everything else, and the examples in the documentation
 
-It always builds the whole workspace, so that every part of a split run shares one cache.
+It builds only what it runs: the test programs of tl-bots take longer to build than all the others.
 """
 import argparse, itertools, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ALONE = {("tl-bots", "nonsense"), ("tl-server", "online"), ("tl-server", "battle")}
 
 
-def programs():
-    build = subprocess.run(["cargo", "test", "--workspace", "--no-run", "--message-format=json-render-diagnostics"], cwd=ROOT, stdout=subprocess.PIPE, encoding="utf-8")
+def programs(which):
+    build = subprocess.run(["cargo", "test", *which, "--no-run", "--message-format=json-render-diagnostics"], cwd=ROOT, stdout=subprocess.PIPE, encoding="utf-8")
     if build.returncode:
         sys.exit(build.returncode)
     names = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--format-version=1"], cwd=ROOT, encoding="utf-8"))
@@ -41,15 +41,12 @@ def main():
     p.add_argument("--except", nargs="+", dest="without", default=[])
     p.add_argument("--at-once", type=int, default=3)
     a = p.parse_args()
-    todo = list(programs())
-    # Those in /tests run only if a Cargo.toml names them, and a merge can lose that.
-    lost = {f.stem for f in ROOT.glob("tests/*.rs")} - {t[1] for t in todo}
-    if lost:
-        sys.exit(f"tests/ has {', '.join(sorted(lost))}, which no Cargo.toml lists")
-    unknown = {*(a.only or []), *a.without} - {t[0] for t in todo}
-    if unknown:
-        sys.exit(f"no tests in {', '.join(sorted(unknown))}")
-    todo = [t for t in todo if t[0] not in a.without and (not a.only or t[0] in a.only)]
+    todo = list(programs([f"--package={o}" for o in a.only] if a.only else ["--workspace", *(f"--exclude={w}" for w in a.without)]))
+    # Those in /tests belong to tl-bots, and run only if its Cargo.toml names them, which a merge can lose.
+    if "tl-bots" in (a.only or ["tl-bots"]) and "tl-bots" not in a.without:
+        lost = {f.stem for f in ROOT.glob("tests/*.rs")} - {t[1] for t in todo}
+        if lost:
+            sys.exit(f"tests/ has {', '.join(sorted(lost))}, which no Cargo.toml lists")
     failed, passed = [], 0
     together = [t for t in todo if t[:2] not in ALONE]
     alone = [t for t in todo if t[:2] in ALONE]
