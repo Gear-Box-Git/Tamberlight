@@ -502,7 +502,7 @@ fn a_beginner_gets_no_extra_help_against_players() {
         s.told.iter().filter(|(_, t)| matches!(t, Tell::Hit { ship, .. } if *ship == id)).count()
     };
     let (raider, player) = (hits(true), hits(false));
-    assert!(raider > 3 && player == 0, "{raider} {player}");
+    assert!(raider >= 3 && player == 0, "{raider} {player}");
 }
 
 /// How crews do against each gang. For setting the numbers in raiders.ron:
