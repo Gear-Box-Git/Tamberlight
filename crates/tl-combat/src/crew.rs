@@ -228,6 +228,8 @@ impl Combat {
             }
             Ask::Repair => return crate::dock::bill(ship, h).map(Some),
             Ask::Tow => return crate::dock::tow(ship, h).map(Some),
+            // The server moves ships about, and only lets a pilot ask.
+            Ask::Clamp | Ask::LetGo => need(role == Some(Role::Pilot))?,
         }
         Ok(None)
     }
