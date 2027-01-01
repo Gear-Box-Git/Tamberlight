@@ -1,9 +1,9 @@
-"""Bank `fight`: guns, what bullets do, thrown things and blows, care of wounds, gear, and being hurt.
+"""Bank `fight`: guns no one has recorded, what bullets do, thrown things and blows, care of wounds, gear, and being hurt.
 
 Run: python art/audio/gen_fight.py
 
 A shot is put together from what makes the noise: the blast at the muzzle, the crack of a fast bullet,
-the action of the gun, and the place it goes off in. Nothing is recorded.
+the action of the gun, and the place it goes off in. Nothing here is recorded: guns with powder in them are, in gen_guns.py.
 """
 from multiprocessing import Pool
 import numpy as np
@@ -43,14 +43,6 @@ def shot(name, body, dec, bright, supersonic=0.6, action=0.12, room=0.7, wet=0.2
     return tail(mix(*parts), name, room, wet)
 
 
-SHOTS = {
-    # id: body Hz, seconds of blast, brightest Hz, crack, action, room, wet
-    "pistol": (150, 0.030, 7000, 0.25, 0.16, 0.5, 0.18), "short": (165, 0.026, 7500, 0.35, 0.16, 0.45, 0.16),
-    "shotgun": (78, 0.062, 5200, 0.0, 0.10, 0.8, 0.24), "rifle": (112, 0.040, 9000, 0.75, 0.12, 0.8, 0.22),
-    "long": (72, 0.075, 8000, 0.95, 0.06, 1.3, 0.30), "support": (96, 0.046, 7600, 0.65, 0.16, 0.7, 0.20),
-}
-
-
 def beam(name):
     """Stored charge let go: a hard snap, and air closing on a hot line. No falling whistle."""
     tt = t(0.22)
@@ -62,14 +54,6 @@ def beam(name):
 
 def rail(name):
     return tail(mix((crack(name, 17000), 0, 1.0), (blast(name, 60, 0.05, 5000, 0.5), 0, 0.8), (metal(name, 380, 5200, 9, 0.12, 1.2), 0.002, 0.35)), name, 1.0, 0.24)
-
-
-def far(name):
-    """The same shot from a long way off: no crack left, only weight and echo."""
-    x = band(blast(name, 85, 0.07, 1500, 0.6), 45, 900)
-    r = rng("far" + name)
-    echo = [(x, a, g) for a, g in zip(np.cumsum(r.uniform(0.09, 0.22, 4)), (0.4, 0.28, 0.17, 0.1))]
-    return norm(reverb(mix((x, 0, 1), *echo), 2.2, name, 900, 0.55)[:, 0])
 
 
 def boom(name, body=42, dec=0.16, debris=0.5):
@@ -99,16 +83,6 @@ def add(sid, takes, how, **save):
         JOBS.append((full, (how[0], full, *how[1:])))
         # The codec overshoots sharp starts by up to 1.5 dB, so all keep that much room and get it back when played.
         SAVE[full] = save if "peak" in save else save | {"peak": -2.5, "gain": save.get("gain", 0) + 1.5}
-
-
-def two(name, a, b, gap, weight=0.3):
-    return norm(mix((click(name + "a", *a), 0, 0.8), (click(name + "b", *b, weight=weight), gap, 1)))
-
-
-def slide(name, secs, lo, hi):
-    """Metal running along metal, then stopping."""
-    s = air(name, [(0, 0), (secs * 0.3, 1), (secs, 0.2)], lo, hi, 0.5)
-    return norm(mix((s, 0, 0.45), (click(name, 700, 7000, 0.02, 0.4), secs * 0.92, 1)))
 
 
 def flesh(name):
@@ -144,7 +118,6 @@ def hiss(name, secs):
 
 def pulse(name):
     return tail(mix((crack(name), 0, 0.5), (norm(motor(name, 0.7, 62, 10, 0.02, 0.3, [(0, 1.6), (0.7, 0.5)]) * np.exp(-t(0.7) / 0.2)), 0, 1)), name, 0.8, 0.3)
-
 
 
 # ---------------------------------------------------------------- hands, bodies and gear
@@ -273,32 +246,40 @@ def notice(name):
     return norm(mix((x, 0, 1), (x, 0.32, 1), (np.zeros(int(0.05 * SR)), 0.52, 0)))
 
 
+def case(name):
+    """A brass case on a hard floor: a thin bright tube that hops, quicker and weaker each time, and rolls a little."""
+    r = rng("case" + name)
+    at, gap, loud, hops = 0.0, r.uniform(0.13, 0.19), 1.0, []
+    for i in range(5):
+        # The same tube each time, struck at another place along it.
+        hops.append((metal(name + str(i % 2), 4700, 13500, 6, 0.03, 1.5, 0.25), at, loud))
+        at += gap
+        gap *= r.uniform(0.55, 0.68)
+        loud *= r.uniform(0.38, 0.58)
+    return norm(mix(*hops, (burst(name, 0.004, 900, 6000), 0, 0.25), (rattle(name, 5, 0.16, 2600, 7000, 0.006, 1.0), at, 0.05)))
+
+
+def carrier(name, secs=6.0):
+    """The target trolley: a small motor through its gears, and two wheels over a steel rail."""
+    wheels = band(noise(secs, name + "rail", -3), 250, 2200)
+    return norm(0.75 * motor(name, secs, 118, 9, 0.01, 0.35, hi=2600) + 0.3 * norm(wheels))
+
+
 def felt(name, f, dec):
     """Through the gloves and bones, with no air to carry the rest. The Foot bus dulls it further."""
     return norm(band(mix((thud(name, f, dec, 0.5), 0, 1), (metal(name, f * 1.7, 700, 4, dec, 0.4), 0, 0.4)), 40, 900))
 
 
-for kind, how in SHOTS.items():
-    add("gun/" + kind, 4, (shot, *how), bus="World", radius=7, gain=-7)
-add("gun/launcher", 3, (shot, 66, 0.055, 2600, 0.0, 0.22, 0.6, 0.2), bus="World", radius=6, gain=-7)
 add("gun/beam", 4, (beam,), bus="World", radius=5, gain=-9)
 add("gun/rail", 3, (rail,), bus="World", radius=7, gain=-7)
 add("gun/torch", 3, (hiss, 0.18), bus="World", radius=4, gain=-8)
-add("gun/far", 4, (far,), bus="World", radius=30, gain=-11)
 add("gun/pass", 4, (goes_by,), bus="World", radius=3, gain=-9)
 add("hit/mark", 3, (mark, 210, 0.022), bus="Foot", radius=2, peak=-2.5, gain=-13)
-add("hit/mark_plate", 3, (click, 1700, 7600, 0.03), bus="Foot", radius=2, peak=-2.5, gain=-17)
+add("hit/mark_plate", 3, (click, 1100, 7600, 0.03, 0.5), bus="Foot", radius=2, peak=-2.5, gain=-17)
 add("hit/mark_fell", 1, (mark, 95, 0.06), bus="Foot", radius=2, peak=-2.5, gain=-8)
-add("gun/empty", 2, (click, 1500, 8000, 0.007), bus="World", radius=2, gain=-8)
+add("gun/case", 4, (case,), bus="World", radius=2, peak=-2.5, gain=-13)
 add("gun/hot", 2, (click, 500, 3000, 0.03), bus="World", radius=2, gain=-8)
 add("gun/lever", 2, (click, 1900, 9000, 0.006), bus="World", radius=2, gain=-10)
-add("gun/jam", 2, (two, (500, 4200, 0.02), (380, 3000, 0.03), 0.045), bus="World", radius=2, gain=-3)
-add("gun/bolt", 3, (two, (820, 6800, 0.018), (640, 6000, 0.022), 0.13), bus="World", radius=2, gain=-4)
-add("gun/mag_out", 2, (slide, 0.16, 900, 5000), bus="World", radius=2, gain=-6)
-add("gun/mag_in", 2, (slide, 0.12, 700, 4200), bus="World", radius=2, gain=-4)
-add("gun/open", 2, (two, (700, 5000, 0.02), (300, 2600, 0.04), 0.09), bus="World", radius=2, gain=-5)
-add("gun/close", 2, (two, (420, 4000, 0.03), (520, 5200, 0.03), 0.03), bus="World", radius=2, gain=-4)
-add("gun/round_in", 3, (slide, 0.07, 1200, 6000), bus="World", radius=2, gain=-7)
 add("hit/body", 4, (flesh,), bus="World", radius=4, gain=-2)
 add("hit/plate", 4, (plate,), bus="World", radius=5, gain=-1)
 add("hit/wall", 5, (wall,), bus="World", radius=4, gain=-8)
@@ -341,4 +322,5 @@ if __name__ == "__main__":
         made = pool.map(make, JOBS)
     for sid, x in made:
         B.save(sid, x, **SAVE[sid])
+    B.save("range/carrier", carrier("carrier"), loop=True, rms=-20, bus="World", radius=3, gain=-8)
     B.close()

@@ -118,6 +118,9 @@ func _read(d: Dictionary) -> void:
 	motions.assign(raw.motions)
 	engines.assign(raw.engines)
 	turrets.assign(raw.get("turrets", []))
+	for t in turrets:                                 # the file rounds them, and a hair short of 1 is half a degree off straight up
+		t.up = (t.up as Vector3).normalized()
+		t.rest = (t.rest as Vector3).normalized()
 	var first := true
 	for part: Dictionary in raw.get("shape", []):
 		for p: Vector3 in part["points"]:

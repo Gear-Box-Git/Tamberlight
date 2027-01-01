@@ -124,7 +124,7 @@ impl<S: Storage> Game<S> {
                 waiting: None,
                 queued: None,
                 stowed: None,
-                lane: None,
+                lane: None, bound: None, onward: None,
             };
             self.ships.insert(target, lent);
             self.prizes.insert(target, Prize { name: got.name, bounty: got.bounty, crew: got.crew, hold: None, cuts: BTreeMap::new(), taken: false, sold: false, seen: self.tick });
