@@ -123,7 +123,7 @@ static func dress(mesh: Mesh, glows := false) -> Mesh:
 static func earth(mesh: Mesh, place: String) -> void:
 	for i in mesh.get_surface_count():
 		var old := mesh.surface_get_material(i)
-		if old and old.resource_name == "rock":
+		if old and (old.resource_name == "rock" or place in ON_SALT and old.resource_name == "snow"):
 			mesh.surface_set_material(i, bank(place in ON_SALT))
 
 

@@ -30,7 +30,7 @@ def furnish(ship, k):
 def chairs(n=4):
     """Row of waiting chairs along X on one beam, backs at y = 0."""
     w = n*.56
-    m = P.box(w-.1, .06, .05, STEEL, .008, (0, .30, .345))
+    m = P.box(w-.1, .06, .05, STEEL, .008, (0, .30, .350))
     for e in (-1, 1):
         m.join(P.box(.05, .50, .03, STEEL, .008, (e*(w/2-.3), .3, .02))).join(P.box(.05, .05, .32, STEEL, 0, (e*(w/2-.3), .3, .18)))
         for y in (.08, .52):
@@ -39,7 +39,7 @@ def chairs(n=4):
         x = -w/2+.56*(j+.5)
         m.join(P.box(.48, .45, .07, D.BLUE, .026).at(x, .32, .425)).join(P.box(.48, .06, .42, D.BLUE, .022).turned("x", 8).at(x, .06, .72))
         for e in (-.15, .15):
-            m.join(P.tube([(x+e, .34, .385), (x+e, .10, .385), (x+e, .045, .44), (x+e, .015, .74)], .011, STEEL, 6))
+            m.join(P.tube([(x+e, .34, .381), (x+e, .10, .381), (x+e, .045, .44), (x+e, .015, .74)], .011, STEEL, 6))
     return m
 
 
@@ -80,7 +80,7 @@ def trolley(color=WHITE, seed=0):
 
 
 def wheelchair():
-    m = D.pad(.44, .42, .06, D.BLUE, .025).at(0, .02, .485).join(D.pad(.42, .045, .42, D.BLUE, .02).turned("x", 6).at(0, -.215, .76))
+    m = D.pad(.44, .42, .06, D.BLUE, .025).at(0, .02, .485).join(D.pad(.45, .045, .42, D.BLUE, .02).turned("x", 6).at(0, -.215, .76))
     for e in (-1, 1):
         m.join(P.lathe([(.265, -.012), (.290, -.012), (.295, 0), (.290, .012), (.265, .012), (.265, -.012)], "rubber", 24).turned("y", 90).at(e*.275, -.08, .295))
         m.join(P.lathe([(.243, -.005), (.253, 0), (.243, .005), (.238, 0), (.243, -.005)], STEEL, 20).turned("y", 90).at(e*.305, -.08, .295))
