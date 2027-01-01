@@ -659,10 +659,11 @@ fn the_vent_leads_out_and_makes_things_worse() {
         ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "hale_prison" => Some(id),
         _ => None,
     }).unwrap();
-    g.move_person(ANN, built.out(built.place.point("vent_1").unwrap().at, DQuat::IDENTITY));
+    let loose = g.fighting().unwrap().way_out(ANN).expect("one of them is loose");
+    g.move_person(ANN, built.out(built.place.point(&loose).unwrap().at, DQuat::IDENTITY));
     rest(&mut g, 3);
-    ask(&mut g, ANN, FightAction::Labour { target: mine, point: "vent_1".into() }).unwrap();
-    rest(&mut g, 30 * 41);
+    ask(&mut g, ANN, FightAction::Labour { target: mine, point: loose }).unwrap();
+    rest(&mut g, 30 * 13);
     assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::VANTRY));
     assert!(g.fighting().unwrap().is_wanted(ANN));
     assert_eq!(ask(&mut g, ANN, FightAction::PayFines), Err(Refusal::NotAllowed), "no paying your way out of that");

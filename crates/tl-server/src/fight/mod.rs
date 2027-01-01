@@ -17,6 +17,7 @@ mod shots;
 mod stuck;
 mod tactics;
 mod tally;
+mod warder;
 
 use beds::Supplies;
 use cameras::Camera;
@@ -201,6 +202,8 @@ pub struct Fight {
     used: BTreeMap<ItemId, Stored>,
     unsure: Vec<made::Unsure>,
     law: Law,
+    /// The warders' rounds in the mine.
+    beat: warder::Beat,
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
     posts: Vec<npc::Post>,
@@ -307,6 +310,7 @@ impl Fight {
             used,
             unsure: Vec::new(),
             law,
+            beat: warder::Beat::default(),
             alarm: BTreeMap::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
             hits: BTreeMap::new(),
