@@ -314,7 +314,7 @@ func _copies(set: Dictionary) -> void:
 			plain.visibility_range_begin = PLAIN_FROM + k[0] * 0.5
 			n.visibility_range_end = plain.visibility_range_begin
 			_group(set.group).add_child(plain)
-		_shade(n, null if set.piece.ends_with("_near") else meshes(set.kit).get(set.piece + "_far"))  # up close, balconies need their own
+		_shade(n, meshes(set.kit).get(set.piece + "_shade", meshes(set.kit).get(set.piece + "_far")))
 		_group(set.group).add_child(n)
 		await _rest()
 

@@ -61,8 +61,8 @@ MATERIALS = {
     "plaster_red": _m("#8E5E4A", 0.9, 0.0, "plaster", 4.0),
     "brick": _m("#8D6853", 0.9, 0.0, "brick", 1.6),
     "brick_dark": _m("#664A3D", 0.9, 0.0, "brick", 1.6),
-    "flagstone": _m("#5C5148", 0.6, 0.0, "flagstone", 4.0),
-    "flagstone_wet": _m("#5C5148", 0.34, 0.0, "flagstone", 4.0, spec=1.0),
+    "flagstone": _m("#7F7163", 0.9, 0.0, "flagstone", 4.0),
+    "flagstone_wet": _m("#857566", 0.85, 0.0, "flagstone", 4.0),
     "rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0),
     "tile_white": _m("#D6D8D4", 0.25, 0.0, "tile", 1.2),
     # soft
@@ -97,6 +97,7 @@ MATERIALS = {
     "lamp_cool": _m("#F2F5FF", 0.5, emit=7.0),
     "lamp_warm": _m("#FFC98A", 0.5, emit=6.0),
     "window_warm": _m("#FFCE93", 0.4, emit=1.4),
+    "window_room": _m("#FFFFFF", 0.12, emit=0.75, glow="rooms"),  # kits/canyon.py cuts one of the four rooms out of the picture
     "window_dusk": _m("#FFCE93", 0.4, emit=0.1),  # give it a dark vertex colour: a dark pane by day, a lit one by night
     "pane_amber": _m("#C9792E", 0.4, emit=0.8),
     "glow_dull": _m("#B02A16", 0.7, emit=0.9),   # radiator walls
