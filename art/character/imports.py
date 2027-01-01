@@ -3,7 +3,7 @@
     python art/character/imports.py
 
 Run it after body.py or suits.py and after Godot has imported the new pictures once, then commit the
-.import files. Godot only works these settings out by itself in its editor window, which nobody opens here.
+.import files. It sees to the models and pictures of looks.py too. Godot only works these settings out by itself in its editor window, which nobody opens here.
 
 When a picture replaces another, give its .import file the uid of the old one: anybody who has the game
 imported already gets errors about a missing uid otherwise, and so do the automatic checks.
@@ -21,7 +21,7 @@ ASSETS = os.path.abspath(os.path.join(HERE, "../../client/assets/character"))
 def uses():
     """Picture name to the set of things models use it for: base, normal, cut (base with holes) or other."""
     out = {}
-    for path in glob.glob(f"{ASSETS}/*.glb"):
+    for path in glob.glob(f"{ASSETS}/*.glb") + glob.glob(f"{ASSETS}/looks/*.glb"):
         with open(path, "rb") as f:
             data = f.read()
         doc = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
@@ -42,6 +42,8 @@ def main():
     for name, use in sorted(used.items()):
         path = f"{ASSETS}/tex/{name}.import"
         if not os.path.exists(path):
+            path = f"{ASSETS}/looks/tex/{name}.import"
+        if not os.path.exists(path):
             missing.append(name)
             continue
         with open(path) as f:
@@ -52,6 +54,16 @@ def main():
         for key, value in want.items():
             text, n = re.subn(rf"^{re.escape(key)}=.*$", f"{key}={value}", text, flags=re.M)
             assert n == 1, f"{path}: no {key}"
+        with open(path, "w") as f:
+            f.write(text)
+    for path in glob.glob(f"{ASSETS}/looks/*.import"):
+        with open(path) as f:
+            text = f.read()
+        if path.endswith(".glb.import"):
+            text = text.replace('import_script/path=""', 'import_script/path="res://character/person_import.gd"')
+        else:
+            for key, value in {"compress/mode": 2, "compress/normal_map": 2, "mipmaps/generate": "true", "detect_3d/compress_to": 0}.items():
+                text = re.sub(rf"^{re.escape(key)}=.*$", f"{key}={value}", text, flags=re.M)
         with open(path, "w") as f:
             f.write(text)
     print(f"{len(used) - len(missing)} set")

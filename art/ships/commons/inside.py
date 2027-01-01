@@ -3,7 +3,7 @@ import math
 import numpy as np
 from shipkit import Mesh, T, chain, fine, fittings as F, rot
 from shipkit.print import printed, _sheet
-from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREY, RED, STEEL, YELLOW, pal
+from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREY, MIRROR, RED, STEEL, YELLOW, pal
 from stray import patchwork as W
 from stray.patchwork import P
 from .plan import *
@@ -418,7 +418,7 @@ def basins(w, n):
     for s in (-1, 1):
         m.join(P.box(.02, .50, .22, "bare", 0, (s*(w/2+.005), -.25, .81)))
         m.join(P.slab([(0, .42), (0, .72), (-.40, .71)], -.02, .02, STEEL).moved(np.array([[0, 0, 1, s*(w/2-.4)], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
-    m.join(P.box(w+.06, .02, .74, OAK, .006, (0, -.010, 1.62))).join(P.box(w-.04, .006, .64, "bare", 0, (0, -.023, 1.62)))
+    m.join(P.box(w+.06, .02, .74, OAK, .006, (0, -.010, 1.62))).join(P.box(w-.04, .006, .64, MIRROR, 0, (0, -.023, 1.62)))
     m.join(P.box(w, .11, .02, OAK, .004, (0, -.065, 1.19)))
     for k in range(n):
         x = -w/2+w*(k+.5)/n
@@ -871,7 +871,9 @@ def room_workshop(ship, sh, f, r):
         bell.join(P.rod((1.50*c, 1.50*q, .14), (1.50*d, 1.50*e, .14), .03, YELLOW, 10))
     ins.join(bell.at(9.2, 47.0, 0))
     ship.solid((9.2, 47, 1.7), (2.4, 2.4, 3.4), kind="furniture")
-    ins.join(beam(r.y1-r.y0-.1).at(9.2, 47, r.h-.12)).join(trolley(1.0).at(9.2, 50.4, r.h-.52))
+    for y in (r.y0+.02, r.y1-.02):                            # plates on the end walls that carry the joist
+        ins.join(P.box(.46, .04, .62, pal(W.RUST), .008, (9.2, y, r.h-.33)))
+    ins.join(beam(r.y1-r.y0-.06).at(9.2, 47, r.h-.12)).join(trolley(1.0).at(9.2, 50.4, r.h-.52))
     for y in np.linspace(r.y0+.8, r.y1-.8, 5):
         ins.join(P.box(.34, .14, .13, DARK, .004, (9.2, y, r.h-.06)))
     for k in range(4):
@@ -1073,7 +1075,7 @@ def room_garden(ship, sh, f, r):
             f.at(garden_bed(1.3, L, 10, i*3+k), x, y, 0, (1.3, L, .64))
             if (i+k) % 2:
                 ins.join(beans(L-.5, i+k).at(x, y, 0))
-    ins.join(W.pipes([(-10.1, r.y0+.2, 2.9), (-10.1, r.y1-.2, 2.9)], 2, .04, .1, 1, (1, 0, 0), wall=(0, 0, r.h-2.9), every=4))
+    ins.join(W.pipes([(-10.1, r.y0, 2.9), (-10.1, r.y1, 2.9)], 2, .04, .1, 1, (1, 0, 0), wall=(0, 0, r.h-2.9), every=4))
     for x in (-11.6, -8.6, -5.6):                            # sprinkler over each row
         ins.join(P.tube([(-10.05, 12.0, 2.9), (x, 12.0, 2.9), (x, 12.0, 2.62)], .016, COPPER, 8, .05)).join(P.lathe([(.016, .05), (.05, .02), (.05, 0), (0, 0)], BRASS, 14).flipped().at(x, 12.0, 2.58))
     f.term("garden", "-y", -7.1, .4)

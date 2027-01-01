@@ -9,7 +9,7 @@ const HIGH := 2.2                                # over lockers and machines, fo
 const ROOF := 9.0                                # anything higher is no room's ceiling
 const WALL := 14.0
 const PAINT := "#A09484"
-const ENERGY := 0.5
+const ENERGY := 0.8
 const GLASS := ["_glass_", "_tend_"]             # spots in glasshouses, which the sky does light
 const SIDES: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]
 

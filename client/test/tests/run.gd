@@ -46,6 +46,12 @@ func _run() -> void:
 	expect(s.pages(), ["Try this", "Corrin Ring", "Outposts on Oru", "Jobs", "Ships", "Repairs and supplies", "Time of day"])
 	expect(root.gui_get_focus_owner(), s._buttons["Try this"])
 
+	# A small first ship cannot hold them, and then the whole row is refused.
+	for row: Dictionary in TryList.ALL:
+		var kinds: Array = row["asks"].map(func(a: Array) -> String: return a[0])
+		if "crates" in kinds and not ("model" in kinds and kinds.find("model") < kinds.find("crates")):
+			expect(row["title"], "a row with crates that asks for a ship to hold them")
+
 	# Only what this world has can be started.
 	var ready := TryList.ALL.filter(func(r: Dictionary) -> bool: return TryList.ready(r, game.has_preview))
 	expect(ready.size() >= 8, true)

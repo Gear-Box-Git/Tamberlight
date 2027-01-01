@@ -66,6 +66,26 @@ class EveryShip(unittest.TestCase):
             self.assertGreater(light, 1.1)
         self.each(look)
 
+    def test_no_step_is_so_near_a_low_door_that_a_head_catches(self):
+        """On the edge of the Relay's cockpit step people stood with their head against the door frame, and stuck there."""
+        def look(f, name):
+            with open(os.path.join(f, name+".json")) as j:
+                d = json.load(j)
+            floors = [s for s in d["solids"] if s["kind"] in ("floor", "ramp") and abs(s["quat"][3]) > .9999]
+            for o in d["doors"]:
+                leaf = next((s for s in d["solids"] if s["door"] == o["group"] and s["when"] == "shut"), None)
+                if leaf is None:
+                    continue
+                across = 0 if leaf["half"][0] < leaf["half"][2] else 2
+                for way in (-1, 1):
+                    for off in np.arange(.05, .46, .05):
+                        p = list(o["pos"])
+                        p[across] += way*off
+                        tops = [s["pos"][1]+s["half"][1] for s in floors if all(abs(p[a]-s["pos"][a]) <= s["half"][a] for a in (0, 2))]
+                        up = max([t-p[1] for t in tops if abs(t-p[1]) < .9] or [0])
+                        self.assertFalse(up > .12 and up+1.82 > o["size"][1], f"{o['name']}: a step {off:.2f} m from it")
+        self.each(look)
+
     def test_nothing_hangs_over_a_stair(self):
         self.each(lambda f, name: self.assertEqual(solids.over_stairs(f), []))
 
