@@ -28,7 +28,7 @@ Unfinished features are off unless the server is started with `--preview NAME`. 
 
 Bases are on for everyone, with workshops that make materials. The trip there, claiming, building, flying home and waking there are played by `open_ground.rs` in `tests`, and by the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`. What is left:
 
-- `craft` switches on guns, suits and ship parts of players' own making. They cannot be used without fighting, so it goes on with `fight` and `combat`.
+- `craft` switches on guns, suits and ship parts of players' own making. They cannot be used without fighting, so it goes on with `fight`.
 - Rover bays are marked `later` in `data/bases/modules.ron` and cannot be built until there are rovers.
 - Raiders do not come as people with guns. They take from stores while nobody is there, and a gun post lowers the chance.
 
