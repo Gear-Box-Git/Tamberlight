@@ -7,8 +7,9 @@ import math
 import numpy as np
 
 from ..kit.mesh import Mesh, align_y, ry
+from ..kit.stone import heap
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, bake, caged_lamp, ground, landing, lattice, mast_light, rail, rooms, scatter
+from ..kits.harrow import KIT, OLD, YEL, arrive, bake, caged_lamp, ground, landing, lattice, mast_light, rail, rooms, scatter, step as door_step
 from ..kits.station import KIT as STATION
 
 U = -24.0  # floor of the workings
@@ -48,9 +49,9 @@ def headframe(p):
     # shaft lining and guides
     x0, x1, z0, z1 = HOLE
     for x in (x0 - 0.1, 1.85, x1 + 0.1):
-        m.box("steel_dark", (0.2, -U - 4.6, z1 - z0 + 0.2), (x, (U + 4.6) / 2, 0), bevel=0, solid=True)
+        m.box("steel_dark", (0.2, -U - 4.59, z1 - z0 + 0.2), (x, (U + 4.61) / 2, 0), bevel=0, solid=True)
     for z in (z0 - 0.1, z1 + 0.1):
-        m.box("steel_dark", (x1 - x0, -U - 4.6, 0.2), (1.2, (U + 4.6) / 2, z), bevel=0, solid=True)
+        m.box("steel_dark", (x1 - x0, -U - 4.59, 0.2), (1.2, (U + 4.61) / 2, z), bevel=0, solid=True)
     for y in range(-19, 0, 3):
         m.box("yellow", (x1 - x0, 0.2, 0.1), (1.2, y, z0 + 0.03), bevel=0, color=OLD)
         m.box("lamp_warm", (0.5, 0.12, 0.06), (0, y + 1.4, z0 + 0.04), bevel=0)
@@ -142,14 +143,8 @@ def workings(p):
         m.box("concrete", (0.7, 1.4, 6), (x, U + 4.7, 0), bevel=0.2, color=0.24)
     for x in (-40, 48):
         m.box("concrete", (1.0, 5, 6.4), (x, U + 2.2, 0), bevel=0.3, color=0.22, solid=True)
-    g = np.random.default_rng(11)
     for x, s in ((-39.3, 1), (47.3, -1)):  # broken face with the seam in it
-        for _ in range(34):
-            r = 0.3 + 0.7 * g.random()
-            m.box("concrete", (r, r, r), (x + s * 0.3 * g.random(), U + 4 * g.random(), 5 * (g.random() - 0.5)), ry(90 * g.random()) @ align_y(g.normal(size=3)), bevel=0.06, color=0.28)
-        for i in range(12):
-            r = 0.12 + 0.22 * g.random()
-            m.box("glow_hot" if i % 3 else "gold_foil", (r, r * 0.6, r), (x + s * 0.55, U + 1.2 + 0.14 * i + 0.2 * g.random(), -2.0 + 0.36 * i), ry(90 * g.random()), bevel=0.02)
+        heap(m, (x + s * 0.05, U, 0), 2.6, 1.7, 130, 0.62, int(x) + 50, ore=0.45, yaw=90 * s, wall=True, tint=(0.95, 0.72, 0.55))
         p.light((x + s * 1.6, U + 2, 0), "#FF8A3A", 2.0, 6, far=50)
     for z in (-0.35, 0.35):
         m.slab("steel", -38, 46, U, U + 0.09, z + 1.0 - 0.04, z + 1.0 + 0.04, bevel=0)
@@ -192,7 +187,7 @@ def surface(p):
     for z in (7.6, 8.4):
         p.collide((0.5, 0.25, 1.6), (-17.6, 0.125, 8))
     step = Mesh()
-    step.box("grating", (0.9, 0.25, 1.8), (-17.4, 0.125, 8), bevel=0.01, solid=True)
+    door_step(step, 0.9, 1.8, 0.25, (-17.4, 0, 8))
     p.own_mesh("hut_step", step)
     p.put("hp_bunk", (-32.5, F, 2.75)).put("hp_bunk", (-28.4, F, 2.75))
     for n, x in enumerate((-32.5, -28.4)):

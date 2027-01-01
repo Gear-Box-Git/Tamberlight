@@ -2,19 +2,27 @@
 
 An original, free PC space game in first and third person, set in one star system with no loading screens. It is an early test version: playable, unfinished, and changing every day.
 
-**[Download the newest test build](https://github.com/Gear-Box-Git/Tamberlight/releases)** for Windows or Linux. Unzip it and open Tamberlight. `HOW TO PLAY.txt` inside has the controls. To run a server for friends, take `tamberlight-server` from the same page and read [its guide](crates/tl-server/README.md).
+**[Download the newest test build](https://github.com/Gear-Box-Git/Tamberlight/releases)** for Windows or Linux.
+
+- **The easy way:** take `Tamberlight-Setup.exe`, or on Linux `Tamberlight-Setup-linux.tar.gz`, and open it. It installs the game, and each time you play it fetches only what changed since. Your saved games and settings stay. A release that does not list it has only the zips.
+- **By hand:** take `Tamberlight-windows.zip` or `Tamberlight-linux.zip`, unzip it and open Tamberlight.
+
+Windows will say that it protected your PC, because the programs are not signed. Choose "More info", then "Run anyway". The installer needs this once, not for every update. A Windows 11 with Smart App Control on may refuse without that choice.
+
+ `HOW TO PLAY.txt` inside has the controls. To run a server for friends, take `tamberlight-server` from the same page and read [its guide](crates/tl-server/README.md).
 
 ## What is in it
 
-**In normal play:** you wake in your flat at Corrin Ring with a free ship, the Tern. Take the first delivery from the job board, load a crate, fly through space, come down through the air of the moon Oru, land at the city of Vantry and get paid. Alone, or with friends on one server.
+**In normal play:** you wake in the arrivals hall at Corrin Ring and choose your first job: courier, miner, repairer, surveyor, racer or pilot for hire. The job comes with a small ship of your own, and a guide leads you through it until you are paid. Most of them take you through space and down through the air of the moon Oru to the city of Vantry. After that there are 13 kinds of work at the two ports, shops and a furnace, contracts with other players, seven ships to save up for, and ground of your own on a moon to build a base on. Alone, or with friends on one server.
 
-**In test mode**, on the title screen, every unfinished feature is on: 22 ships, 17 kinds of work, trade, ship and foot combat, the law, outposts, caves and animals, bases, crafting, six stories, friends and companies, and the Wick drive. F2 opens a menu that takes you to the start of each. It never touches your saved games. These stay out of normal play until each is good enough.
+**In test mode**, on the title screen, every unfinished feature is on: 22 ships, the four fighting kinds of work, ship and foot combat, the law, outposts, caves and animals, crafting, six stories, friends and companies, and the Wick drive. F2 opens a menu that takes you to the start of each. It never touches your saved games. These stay out of normal play until each is good enough.
 
 ## Known faults and limits
 
 - It has hardly been tried on real computers. Frame rates are aimed at a GTX 1070 with High graphics, but only one short log from such a card exists, from the first test build.
 - Several ships still look rough close up. Rebuilt ones are on their way.
 - Landing at Vantry on autopilot uses a lot of fuel ([113](https://github.com/Gear-Box-Git/Tamberlight/issues/113)), and gliding down with dead engines near Vantry often damages the ship ([26](https://github.com/Gear-Box-Git/Tamberlight/issues/26)).
+- Typing needs a keyboard: with a controller there are no letters on the screen. J, C and X on the map, Q and E on the slate and R in base building cannot be changed in Settings.
 - 500 players have been tried only with automatic ones, on one machine. See [the numbers](crates/tl-server/SCALE.md).
 - Everything else known is in the [open issues](https://github.com/Gear-Box-Git/Tamberlight/issues).
 
@@ -32,6 +40,7 @@ Start with [CLAUDE.md](CLAUDE.md), the short guide to how work is done here. The
 - [Working on the client](docs/CLIENT.md)
 - [Adding a feature to the server](crates/tl-server/FEATURES.md)
 - [Tests](tests/README.md), and [looking at an asset from every side](tools/inspect/README.md)
+- [Installing and updating](crates/tl-update/README.md)
 - [Speed and memory](docs/PERFORMANCE.md)
 - [Style guide](docs/STYLE_GUIDE.md)
 - [Single player](docs/SINGLE_PLAYER.md)

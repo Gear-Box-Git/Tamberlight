@@ -7,11 +7,13 @@ import math
 
 import numpy as np
 
+from ..kit import leaves
 from ..kit.mesh import I3, SANS, Mesh, _font, _layout, _rgb, align_y, rx, ry, rz, smooth_path
 from ..kit.screens import PAGES
 from .props import INK, put
 
 LEAF = "lantern_leaf"
+PRINTED = "lantern_leaf_cut"     # leaves whose outline and veins come from the sheet in kit/leaves.py
 FAR = False         # while `afar` runs, plants are made with few triangles, for the copies drawn from a distance
 SOIL = "#4A3829"
 BARK = "timber_dark"
@@ -71,6 +73,16 @@ SHAPES = {
 }
 
 
+# The same leaves for PRINTED: a little larger all round than the outline on the sheet, which does the rest.
+_CARD = (np.array([(0, 0, 0), (0.2, -0.5, 0.1), (0.72, -0.5, 0.1), (1.02, 0, 0), (0.72, 0.5, 0.1), (0.2, 0.5, 0.1)], float),
+         np.array([(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)]))
+CARDS = {"oval": ("oval", _CARD), "strap": ("long", _CARD), "long": ("long", _CARD),
+         "chard": ("oval", _strip([(0.2, 0.5, -0.05), (0.5, 0.5, 0.1), (0.8, 0.42, -0.06)])),
+         "ruffle": ("frill", _strip([(0.3, 0.42, 0.1), (0.66, 0.6, -0.05), (1.02, 0.6, 0.1)], tip=False)),
+         "cup": ("frill", _strip([(0.3, 0.42, 0.06), (0.7, 0.6, 0.2), (1.02, 0.6, 0.27)], tip=False)),
+         "sprig": ("sprig", (np.array([(0, -0.55, 0), (0, 0.55, 0), (1.02, -0.5, -0.1), (1.02, 0.5, -0.1)], float), np.array([(0, 2, 1), (1, 2, 3)])))}
+
+
 def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, jitter=0.0, shade=1.0, vary=0.18, rib=1.3, up=0.35, mat=LEAF, face=None, soft=0.4, vein=None):
     """Leaves of one shape, one per row of `at`, growing along `out`. `size` is the length, `width` its width over length.
     `droop` bends the tip down, `shade` darkens each leaf (inside a plant), `rib` lightens the middle, `face` is where the
@@ -78,7 +90,13 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
     at = np.asarray(at, float).reshape(-1, 3)
     n = len(at)
     thin = FAR and shape != "blade"
-    v, t = SHAPES["far" if thin else shape]
+    printed = mat == LEAF and not FAR and shape in CARDS and np.min(width) >= 0.2  # narrower ones are blades and reeds
+    cell = None
+    if printed:
+        cell, (v, t) = CARDS[shape]
+        mat, rib = PRINTED, 1.0
+    else:
+        v, t = SHAPES["far" if thin else shape]
     d = np.broadcast_to(np.asarray(out, float), (n, 3)) + (rng.normal(0, jitter, (n, 3)) if jitter else 0)
     d = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6)
     f = np.broadcast_to(np.asarray((0, 1, 0) if face is None else face, float), (n, 3)) + rng.normal(0, 0.22, (n, 3))
@@ -95,6 +113,8 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
     pal = np.array([_rgb(c) for c in colors])
     c = pal[rng.integers(len(pal), size=n)] * (rng.uniform(1 - vary, 1 + vary, n) * np.broadcast_to(shade, n))[:, None]
     tone = np.where(v[:, 1] == 0, rib, 1.0) * (0.72 + 0.34 * v[:, 0]) if shape != "blade" else 0.55 + 0.55 * v[:, 0]
+    if printed:
+        tone = tone * 1.2  # the sheet is a little darker than white
     C = np.clip(c[:, None] * tone[None, :, None], 0, 1)
     k = len(v)
     if FAR and n > 3:           # every other leaf, larger about its own middle
@@ -102,7 +122,7 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
         P = P.mean(1, keepdims=True) + (P - P.mean(1, keepdims=True)) * (1.4 if thin else 1.8)
         n = len(P)
     I = (np.arange(n)[:, None, None] * k + t[None]).reshape(-1, 3)
-    m.add(mat, P.reshape(-1, 3), N.reshape(-1, 3), np.tile(v[:, :2] * 0.05, (n, 1)), I, C.reshape(-1, 3))
+    m.add(mat, P.reshape(-1, 3), N.reshape(-1, 3), np.tile(leaves.place(cell, v[:, 0], v[:, 1]) if printed else v[:, :2] * 0.05, (n, 1)), I, C.reshape(-1, 3))
     if vein and not FAR:
         t = np.unique(v[v[:, 1] == 0, 0])
         t = np.append(t[:-1], 0.95 * t[-1])
@@ -138,6 +158,10 @@ def limb(m, pts, r0, r1, seg=5, mat=BARK, color=1.0, power=1.0):
         U.append(np.column_stack([np.full_like(th, run[i]), th * r0]))
     o = seg + 1
     k = (np.arange(len(p) - 1)[:, None] * o + np.arange(seg)).ravel()
+    for i, way in ((0, -1), (-1, 1)) if not FAR else ():       # sawn ends, where they are thick enough to look into
+        if r[i] >= 0.006:
+            fan = np.array([(0, j, j + 1) for j in range(1, seg - 1)])
+            m.add(mat, P[i][:-1], np.tile(t[i] * way, (seg, 1)), U[i][:-1], fan, color)
     return m.add(mat, np.vstack(P), np.vstack(N), np.vstack(U), np.vstack([np.column_stack([k, k + 1, k + o + 1]), np.column_stack([k, k + o + 1, k + o])]), color)
 
 
@@ -223,9 +247,9 @@ def soil(m, w, d, y, seed=0, at=(0, 0, 0), nx=24, nz=5, amp=0.02, clods=24, colo
 
 def drip(m, x0, x1, y, z, foot, step=0.4):
     """Watering line: a valve on a riser at x0 that comes out of the ground, an elbow, and a hose along the bed with drippers, pegged at x1."""
-    m.lathe("steel_dark", [(0.05, foot), (0.05, foot + 0.02), (0.02, foot + 0.03)], (x0, 0, z), seg=12, crease=50)
+    m.lathe("steel_dark", [(0, foot), (0.05, foot), (0.05, foot + 0.02), (0.02, foot + 0.03)], (x0, 0, z), seg=12, crease=50)
     path = smooth_path([(x0, foot, z), (x0, y + 0.02, z), (x0 + 0.04, y + 0.07, z), (x0 + 0.12, y + 0.05, z), (x0 + 0.22, y + 0.008, z)], 3)
-    m.tube("rubber", path, 0.011, 6, caps=False)
+    m.tube("rubber", path, 0.011, 6)
     m.rod("steel_dark", (x0, foot + 0.22, z), (x0, foot + 0.30, z), 0.019, seg=8, caps=True)
     m.box("plastic", (0.018, 0.014, 0.075), (x0 - 0.024, foot + 0.26, z), bevel=0.004, color="#A83428")
     m.rod("rubber", (x0 + 0.22, y + 0.008, z), (x1, y + 0.008, z), 0.009, seg=6, caps=True)
@@ -233,7 +257,7 @@ def drip(m, x0, x1, y, z, foot, step=0.4):
     for i in range(n):
         x = x0 + 0.42 + step * i
         if x < x1 - 0.05:
-            m.lathe("steel_dark", [(0.012, -0.014), (0.012, 0.012), (0, 0.016)], (x, y + 0.008, z), seg=5)
+            m.lathe("steel_dark", [(0, -0.014), (0.012, -0.014), (0.012, 0.012), (0, 0.016)], (x, y + 0.008, z), seg=5)
     return m
 
 
@@ -413,15 +437,15 @@ def tuft(m, o, size, g, n=8, colors=GREEN, width=0.09, spread=0.5, droop=0.35):
     return m
 
 
-def rosette(m, o, n, size, g, colors, shape, width, lo, hi, droop=0.08, inner=0.55, rise=0.0):
-    """Leaves in a spiral round each point of `o`: flat outer leaves first, upright small ones inside."""
+def rosette(m, o, n, size, g, colors, shape, width, lo, hi, droop=0.08, inner=0.55, rise=0.0, clear=0.02):
+    """Leaves in a spiral round each point of `o`: flat outer leaves first, upright small ones inside. They start `clear` metres out."""
     for p in np.asarray(o, float).reshape(-1, 3):
         a = np.arange(n) * 2.4 + g.random() * 6
         t = np.linspace(0, 1, n)
         e = lo + (hi - lo) * t
         d = np.column_stack([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)])
         face = np.column_stack([-np.cos(a) * np.sin(e), np.cos(e), -np.sin(a) * np.sin(e)]) + [0, 0.05, 0]
-        foliage(m, p + d * [0.02, 0, 0.02] + np.outer(t, [0, rise, 0]), d, size * (1 - (1 - inner) * t), g, colors, shape, width, droop, 0.06, 0.8 + 0.35 * t, face=face)
+        foliage(m, p + (d * [0.02, 0, 0.02] if clear == 0.02 else np.column_stack([np.cos(a), 0 * a, np.sin(a)]) * clear) + np.outer(t, [0, rise, 0]), d, size * (1 - (1 - inner) * t), g, colors, shape, width, droop, 0.06, 0.8 + 0.35 * t, face=face)
     return m
 
 
@@ -488,11 +512,11 @@ def crop(m, kind, L, W, y, g, fine=None):
     elif kind == "cabbage":
         for r, z in enumerate((-0.26, 0.26)):
             o = np.array([(x + g.normal(0, 0.02) + 0.1 * r, y - 0.01, z + g.normal(0, 0.015)) for x in X(11, 0.32)])
-            rosette(m, o, 7, 0.33, g, ("#7F9C86", "#6C8C78", "#88A488"), "cup", 0.9, 0.28, 0.85, 0.1, 0.8)
+            rosette(m, o, 7, 0.33, g, ("#7F9C86", "#6C8C78", "#88A488"), "cup", 0.9, 0.24, 0.5, 0.1, 0.8, clear=0.05)
             for p in o:
                 k = g.uniform(0.9, 1.12)
                 m.lathe(LEAF, np.array([(0.105, 0.06), (0.118, 0.125), (0.08, 0.205), (0, 0.232)]) * k, p, seg=5 if FAR else 9, color="#9DB58E", crease=85)
-                rosette(m, p + [0, 0.0, 0], 5, 0.215 * k, g, ("#8FAA8C", "#9DB58E"), "cup", 0.95, 0.85, 1.15, -0.03, 1.0)
+                rosette(m, p + [0, 0.0, 0], 5, 0.215 * k, g, ("#8FAA8C", "#9DB58E"), "cup", 0.95, 1.0, 1.25, -0.03, 1.0, clear=0.118 * k)
     elif kind == "chard":
         for r, z in enumerate((-0.27, 0.27)):
             for i, x in enumerate(X(12)):
@@ -602,7 +626,7 @@ def crop(m, kind, L, W, y, g, fine=None):
         for r, z in enumerate((-0.27, 0.27)):
             for x in X(13):
                 o = np.array([x + 0.12 * r + g.normal(0, 0.015), y, z + g.normal(0, 0.015)])
-                m.lathe("clay", [(0.035, -0.01), (0.02, 0.01), (0, 0.014)], o, seg=5, color="#5A4030")
+                m.lathe("clay", [(0.045, -0.04), (0.02, 0.01), (0, 0.014)], o, seg=5, color="#5A4030")
                 n = 9
                 a, e = np.arange(n) * 2.4 + g.random() * 6, np.linspace(0.4, 1.2, n)
                 d = np.column_stack([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)])
@@ -616,7 +640,7 @@ def crop(m, kind, L, W, y, g, fine=None):
                     b = g.random() * 6.28
                     q = o + np.array([math.cos(b) * 0.2, 0.035, math.sin(b) * 0.2])
                     w = (o + q) / 2 + [0, 0.075, 0]
-                    stalks(fine, [o + [0, 0.02, 0], w], [w, q + [0, 0.012, 0]], 0.0028, "#7A8A44")
+                    stalks(fine, [o + [0, 0.006, 0], w], [w, q + [0, 0.012, 0]], 0.0028, "#7A8A44")
                     if k:
                         m.lathe("skin_fruit", [(0, -0.028), (0.0145, -0.01), (0.0145, 0.009), (0, 0.015)], q, rx(g.normal(0, 12)), seg=4 if FAR else 6, color=("#B5262C", "#A8232A", "#C9604A")[g.integers(3)], crease=85)
                         aa = np.arange(5) * 1.257
@@ -1171,7 +1195,7 @@ def table_lantern(m, h=0.24):
     for a in range(4):
         d = ry(90 * a) @ np.array([0.05, 0, 0])
         m.rod("steel", d + [0, 0.018, 0], d + [0, h - 0.05, 0], 0.0035, seg=6, color=c)
-    m.lathe("steel", [(0.062, h - 0.075), (0.06, h - 0.065), (0.03, h - 0.03), (0.012, h - 0.02), (0.012, h - 0.008), (0, h - 0.005)], seg=20, color=c, crease=40)
+    m.lathe("steel", [(0, h - 0.07), (0.062, h - 0.075), (0.06, h - 0.065), (0.03, h - 0.03), (0.012, h - 0.02), (0.012, h - 0.008), (0, h - 0.005)], seg=20, color=c, crease=40)
     a = np.linspace(0, 2 * math.pi, 15)
     m.tube("steel", np.column_stack([0.03 * np.cos(a), h + 0.022 + 0.03 * np.sin(a), 0 * a]), 0.0028, 6, color=c)
 

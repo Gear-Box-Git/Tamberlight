@@ -1,7 +1,8 @@
 """False Bottom: a dead freighter in the Grindstone that is not quite dead. Junk shop above, something else below.
 
 Frame: origin on the deck, open cargo mouth at -Z, engines at +Z.
-    upper deck   cargo mouth and pad, junk shop, a shelf that slides, back room with a stair
+    outside      a landing deck of scrap plate hung in front of the cargo mouth, long enough for a Tern
+    upper deck   cargo mouth, junk shop, a shelf that slides, back room with a stair
     lower deck   market, cells, and a crawl room with a ladder up to a loose plate in the pad deck
 """
 import numpy as np
@@ -18,14 +19,16 @@ Z0, ZB, Z1 = -34.0, -6.2, 28.0     # mouth, bulkhead, tail
 LOW, RUN = -4.4, 5.75
 SX, ST = 5.2, 10.0                 # stair: middle, and where it meets the upper floor
 HATCH = (0.0, -8.0)                # loose plate
+DX, DZ = 18.0, -82.0               # landing deck: half its width, and its far edge
 
 
 def build():
     p = Place("false_bottom", [pw.KIT, pw.GOODS, pl.KIT, STATION])
-    for f in (hull, mouth, junk, back_room, market, crawl):
+    for f in (hull, landing, mouth, junk, back_room, market, crawl):
         f(p)
     down = (0, -9.81, 0)
     p.volume("gravity_deck", "gravity", (0, 4.5, (Z0 + ZB) / 2), (2 * RI, 9, ZB - Z0), down)
+    p.volume("gravity_landing", "gravity", (0, 4.5, (DZ + Z0) / 2), (2 * DX, 9, Z0 - DZ), down)
     p.volume("gravity_rooms", "gravity", (0, -0.2, 5.5), (17, 9.4, 30), down)
     p.volume("interior", "interior", (0, -0.2, 5.6), (16.6, 9.2, 30))
     p.view("outside", (-34, 13, -70), (2, 0, -6), 60)
@@ -71,11 +74,58 @@ def hull(p):
     for _ in range(34):
         a, d = r.random() * 6.283, r.uniform(17, 70)
         at = np.array([d * np.cos(a), d * np.sin(a), r.uniform(-60, 60)])
-        if abs(at[0]) < 16 and at[2] < 0:
+        if abs(at[0]) < 30 and at[2] < 0:
             continue
         p.put("pw_debris", at, 360 * r.random(), scale=r.uniform(0.5, 1.9), tint=0.6, solid=False)
     p.volume("hull_nofly", "nofly", (0, 2, 11), (24, 34, 34))
-    p.volume("approach", "keep_clear", (0, 3, Z0 - 40), (24, 20, 80))
+    p.volume("approach", "keep_clear", (0, 52, (DZ + Z0) / 2), (40, 80, 60))
+
+
+def landing(p):
+    """Scrap plate on two old keels, outside the mouth: a ship of a Tern's size comes straight down on it."""
+    g = np.random.default_rng(31)
+    for i in range(9):
+        for k in range(12):
+            p.put(f"pw_deck_{'abcd'[g.integers(4)]}", (-16 + 4 * i, 0, Z0 - 2 - 4 * k), 90 * int(g.integers(4)), tint=0.6 + 0.3 * g.random(), solid=False)
+    p.collide((2 * DX, 0.3, Z0 - DZ), (0, -0.15, (DZ + Z0) / 2))
+    m = Mesh()
+    for s in (-1, 1):  # keels off two longer ships, let into the freighter's belly, and the ties between them
+        m.box("rust", (0.9, 1.9, Z0 - DZ + 9), (s * 8.4, -1.35, (DZ + Z0) / 2 + 4.5), bevel=0.06, color=0.7)
+        m.box("rust", (1.5, 0.16, Z0 - DZ + 9), (s * 8.4, -2.34, (DZ + Z0) / 2 + 4.5), bevel=0.03, color=0.6)
+        m.slab("steel_dark", *sorted((s * DX, s * (DX - 0.25))), -0.75, -0.06, DZ, Z0, bevel=0.03)
+        for k in range(9):
+            z = Z0 - 3 - 5.25 * k
+            m.beam("steel_dark", (s * (DX - 0.2), -0.5, z), (s * 8.8, -2.1, z), 0.24)
+            m.beam("steel_dark", (-8.4 * s, -2.1, z), (8.4 * s, -0.55, z - 2.6), 0.18)
+    for k in range(10):
+        m.box("steel_dark", (2 * DX - 0.3, 0.34, 0.3), (0, -0.53, Z0 - 0.4 - 5.22 * k), bevel=0.02)
+    for z in (DZ + 0.12, Z0 - 0.12):
+        m.slab("steel_dark", -DX, DX, -0.75, -0.06, z - 0.12, z + 0.12, bevel=0.03)
+    m.collide((18.3, 2.1, Z0 - DZ + 9), (0, -1.35, (DZ + Z0) / 2 + 4.5))
+    ring = lambda r: [(r * np.cos(t), r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 48, endpoint=False)]
+    m.prism("paint_white", ring(9), 0.004, (0, 0.007, -58), holes=[ring(8.55)], bottom=False, color=0.6)
+    hand(m, "WIPE YOUR FEET", 1.2, (0, 0.007, -57.6), ry(180) @ rx(-90), color=ORANGE, seed=6, depth=0.004)
+    for s in (-1, 1):
+        pl.rail(m, (s * (DX - 0.3), 0, Z0 - 0.3), (s * (DX - 0.3), 0, DZ + 0.3))
+        pl.rail(m, (s * (DX - 0.3), 0, Z0 - 0.3), (s * (R - 0.6), 0, Z0 - 0.3), first=False)
+    pl.rail(m, (-DX + 0.3, 0, DZ + 0.3), (DX - 0.3, 0, DZ + 0.3), first=False)
+    p.own_mesh("landing", m)
+    for s in (-1, 1):
+        for k in range(7):
+            p.put("pw_deck_lamp", (s * (DX - 0.7), 0, Z0 - 2.5 - 7.1 * k), solid=False)
+        p.light((s * 7.2, 8.3, Z0 + 0.8), "#FFD3A0", 8, 48, spot=50, aim=(-s * 0.1, -0.5, -1), shadow=s > 0, far=260)
+        m = Mesh()     # the lamp itself, on the mouth's torn lip
+        m.box("steel_dark", (0.7, 0.5, 0.4), (s * 7.2, 8.35, Z0 + 1.1), rx(28), bevel=0.03)
+        m.box("lamp_warm", (0.58, 0.38, 0.03), np.array([s * 7.2, 8.35, Z0 + 1.1]) + rx(28) @ np.array([0, 0, -0.21]), rx(28), bevel=0)
+        m.beam("steel_dark", (s * 7.2, 8.5, Z0 + 1.2), (s * 7.5, 8.75, Z0 + 2.1), 0.12)
+        p.own_mesh(f"flood_{s > 0:d}", m)
+    p.volume("pad_1", "pad", (0, 13, -58), (28, 26, 45))
+    p.put("pw_fuel_pump", (-16.2, 0, -39.5), 90)
+    p.point("term_fuel_2", "terminal", (-14.8, 0, -39.5), 1.8, yaw=90, label="Fuel")
+    p.put("pw_heap_a", (15.6, 0, -37.5), 40, scale=0.8)
+    for x, z, y, c in ((-16.5, -44.5, 0, "orange"), (-16.4, -45.9, 0, "teal"), (16.4, -42.6, 0, "green")):
+        p.put(f"pr_crate_{c}", (x, y, z), 6)
+    p.view("landing", (-14, 1.75, -66), (3, 4, -34), 80)
 
 
 def mouth(p):
@@ -85,8 +135,6 @@ def mouth(p):
     # deck, with a square left out for the loose plate
     hx, hz = HATCH
     pl.holed_floor(m, 0, -RI, RI, Z0, -5.0, hx - 0.7, hx + 0.7, hz - 0.7, hz + 0.7, t=0.4, mat="steel", color=0.7)
-    ring = lambda r: [(r * np.cos(t), r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 40, endpoint=False)]
-    m.prism("paint_white", ring(7.6), 0.0, (0, 0.012, -21), holes=[ring(7.25)], bottom=False, color=0.6)
     for i in range(16):
         m.box("yellow" if i % 2 else "black", (1.32, 0.02, 0.5), (-9.9 + 1.32 * i, 0.01, Z0 + 0.4), bevel=0)
     for s in (-1, 1):
@@ -107,7 +155,6 @@ def mouth(p):
     for a, b in (((-0.85, -0.85), (-0.85, 0.85)), ((0.85, -0.85), (0.85, 0.85)), ((-0.85, 0.85), (0.85, 0.85))):
         pl.rail(m, (hx + a[0], 0, hz + a[1]), (hx + b[0], 0, hz + b[1]), mat="steel_dark")
     p.own_mesh("mouth", m)
-    p.volume("pad_1", "pad", (0, 4.4, -21), (17, 8, 17))
     p.put("pw_heap_a", (7.8, 0, -10), 30, scale=0.8)
     p.put("pw_heap_b", (-8.2, 0, -10.4), 200, scale=0.8)
     p.put("pw_fuel_pump", (-9.4, 0, -15), 90)
@@ -117,9 +164,9 @@ def mouth(p):
     p.put("pr_locker", (4.2, 0, ZB - 0.41), 180)
     p.spawn("pad", (0, 0, -13), 180)
     for x in (-6, 6):
-        p.light((x, 7.2, -12), "#FFB070", 5, 16, far=200, shadow=x > 0)
-        p.light((x, 6.8, -26), "#FF7A5A", 4, 15, far=200)
-    p.light((0, 3.6, ZB - 1.4), "#FFC98A", 2.0, 8, far=100)
+        p.light((x, 7.2, -12), "#FFB070", 8.0, 16, far=200, shadow=x > 0)
+        p.light((x, 6.8, -26), "#FF7A5A", 6.4, 15, far=200)
+    p.light((0, 3.6, ZB - 1.4), "#FFC98A", 3.2, 8, far=100)
     p.probe((0, 5, -20), (21, 10, 27), "#6E5A4C", 0.5)
     p.view("mouth", (-7.6, 1.75, -30), (1.5, 3.0, -6), 82)
 
@@ -156,7 +203,9 @@ def junk(p):
     p.put("pw_heap_b", (4.6, 0, -3.4), 30, scale=0.6)
     p.put("pw_engine_stand", (-2.2, 0, -1.0), 70, scale=0.8)
     p.own_mesh("lamps_junk", sv.lamp_string(Mesh(), (-5.93, 3.1, 0.4), (5.93, 3.1, 2.0), 0.4, 0.7, 1, ((1, 0, 0), (-1, 0, 0))), far=60)
-    p.light((0, 3.3, 0.5), "#FFC98A", 2.6, 10, shadow=True, far=50)
+    p.light((0, 3.3, 0.5), "#FFC98A", 4.6, 11, shadow=True, far=50)
+    for x, z in ((-3.4, -3.4), (3.4, 5.4)):
+        p.light((x, 3.3, z), "#FFC98A", 2.6, 7, far=50)
     p.probe((0, 2, 1), (12, 4, 12), "#8E7C6A", 0.65)
     p.view("junk", (1.6, 1.7, -4.3), (-3.4, 1.4, 6), 86)
 
@@ -184,7 +233,7 @@ def back_room(p):
     p.put("pw_console_watch", (-1.6, 0, 15.4), 180)
     p.point("term_watch", "terminal", (-1.6, 0, 14.4), 1.6, label="Watch the mouth")
     p.put("pr_crate_white", (0.9, 0, 15.2))
-    p.light((-1, 3.3, 12), "#FF9A60", 2.2, 9, far=50)
+    p.light((-1, 3.3, 12), "#FF9A60", 3.52, 9, far=50)
     p.probe((0, 2, 12), (12, 4, 8), "#8A705C", 0.55)
     p.view("back_room", (-5.2, 1.7, 8.7), (3.6, 0.6, 14), 86)
 
@@ -225,10 +274,10 @@ def market(p):
     for z, k in ((2, 0.8), (9.6, -1.2), (16.6, 0.3)):
         p.own_mesh(f"lamps_{int(z)}", sv.lamp_string(Mesh(), (-7.93, LOW + 3.75, z - k), (7.93, LOW + 3.75, z + k), 0.45, 0.8, int(z), ((1, 0, 0), (-1, 0, 0))), far=60)
     p.spawn("market", (2.4, LOW, 9), 0)
-    p.light((0, LOW + 3.0, 3.5), "#FFB070", 3.2, 10, shadow=True, far=50)
-    p.light((0, LOW + 3.0, 12), "#FFB070", 3.2, 10, far=50)
-    p.light((-1.4, LOW + 2.4, 17.4), "#FF7A5A", 2.0, 6, far=50)
-    p.light((6, LOW + 2.8, 1), "#9FC0B8", 1.6, 6, far=50)
+    p.light((0, LOW + 3.0, 3.5), "#FFB070", 5.12, 10, shadow=True, far=50)
+    p.light((0, LOW + 3.0, 12), "#FFB070", 5.12, 10, far=50)
+    p.light((-1.4, LOW + 2.4, 17.4), "#FF7A5A", 3.2, 6, far=50)
+    p.light((6, LOW + 2.8, 1), "#9FC0B8", 2.56, 6, far=50)
     p.probe((0, LOW + 2, 8), (16, 4, 24), "#A07A5C", 0.6)
     p.view("market", (5.3, LOW + 1.7, 17.6), (-3.2, LOW + 1.3, 3), 86)
     p.view("bar", (-4.4, LOW + 1.7, 7.6), (-0.6, LOW + 1.5, 19), 80)
@@ -251,5 +300,10 @@ def crawl(p):
     for x, y, c in ((-0.52, 0, "white"), (-0.5, 1.25, "teal"), (-1.76, 0, "orange")):  # steps up to the hatch
         p.put(f"pr_crate_{c}", (hx + x, LOW + y, hz))
     p.put("pr_locker", (3.3, LOW, -5.26), 180, tint=ORANGE)
-    p.light((1.5, LOW + 3, -7), "#FF6A50", 2.6, 7, far=40)
+    for x, z, c, e in ((2.2, -8.7, "#FF8A60", 3.4), (-3.0, -8.7, "#FFC98A", 3.0)):  # work lamps on the wall, one by the crates and one across from the door
+        g = Mesh()
+        g.box("steel_dark", (0.3, 0.14, 0.05), (x, LOW + 2.5, -8.93), bevel=0.01)
+        g.box("lamp_warm", (0.24, 0.09, 0.04), (x, LOW + 2.5, -8.9), bevel=0.01, color=0.8)
+        p.own_mesh(f"crawl_lamp_{x > 0:d}", g, far=40)
+        p.light((x, LOW + 2.45, z + 0.2), c, e, 7, far=40)
     p.probe((0, LOW + 2, -7), (8, 4, 4), "#5A4A48", 0.5)

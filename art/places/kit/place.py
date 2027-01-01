@@ -15,7 +15,7 @@ from .mesh import I3, Mesh, half_size, ry
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client/assets/places"))
 POINT_KINDS = {"door", "lift", "seat", "ladder", "terminal", "bay", "bed", "seam"}
-VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear"}
+VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear", "car"}
 
 
 def quat(r):
@@ -65,6 +65,8 @@ class Place:
         self.inst, self.own, self.parent, self.how = {}, {}, {}, {}
         self.colliders, self.points, self.spawns, self.volumes = [], [], [], []
         self.lights, self.probes, self.views, self.residents = [], [], [], []
+        self.hung = []  # the tops of cords, rods and pipes in a place dug into rock, which a test finds to end in it
+        self.round = 0.0  # on a turning wheel: how far under its axle the floor is. The axle runs along X
 
     # ---- looks -----------------------------------------------------------
     def _find(self, piece):
@@ -139,10 +141,10 @@ class Place:
         self.residents.append({"stops": [[round(float(v), 3) for v in s] for s in stops], "body": body, "wear": wear, "dye": dye, "speed": speed})
 
     # ---- light and pictures ----------------------------------------------
-    def light(self, at, color="#FFFFFF", energy=1.0, reach=10.0, spot=None, aim=(0, -1, 0), shadow=False, far=60.0):
-        """Point light, or a spot if `spot` (half angle in degrees) is given."""
+    def light(self, at, color="#FFFFFF", energy=1.0, reach=10.0, spot=None, aim=(0, -1, 0), shadow=False, far=60.0, group=""):
+        """Point light, or a spot if `spot` (half angle in degrees) is given. It goes out when `group` is hidden."""
         self.lights.append({"at": _r(at), "color": color, "energy": energy, "range": reach, "spot": spot,
-                            "aim": _r(aim), "shadow": shadow, "far": far})
+                            "aim": _r(aim), "shadow": shadow, "far": far} | ({"group": group} if group else {}))
         return self
 
     def probe(self, at, size, ambient="#8A9096", energy=0.6, interior=True):
@@ -181,8 +183,12 @@ class Place:
                "lights": self.lights, "probes": self.probes, "views": self.views,
                "spawns": [{"name": n, "at": _r(a), "yaw": y} for n, a, y in self.spawns],
                "colliders": [{"at": _r(c), "half": _r(h), "rot": _r(quat(r), 6), "point": p or ""} for c, h, r, p in self.colliders]}
+        if self.hung:
+            doc["hung"] = [_r(a) for a in self.hung]
         if self.residents:
             doc["residents"] = self.residents
+        if self.round:
+            doc["round"] = self.round
         with open(f"{out}/{self.name}.json", "w") as f:
             json.dump(doc, f, separators=(",", ":"))
         self._ron(f"{out}/{self.name}.ron")
@@ -207,7 +213,7 @@ class Place:
         for c, h, r, p in opaque.find(self):
             pt = f'Some("{p}")' if p else "None"
             L.append(f"        (at: {v(c)}, half: {v(h)}, rot: {v(quat(r), 6)}, point: {pt}),")
-        L += ["    ],", ")"]
+        L += ["    ],"] + ([f"    round: {float(self.round)},"] if self.round else []) + [")"]
         with open(path, "w") as f:
             f.write("\n".join(L) + "\n")
 

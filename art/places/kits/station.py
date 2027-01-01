@@ -149,23 +149,35 @@ def st_rail_2(m):
     m.collide((2.04, 1.1, 0.08), (0, 0.55, 0))
 
 
-def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True):
-    """Metal stair climbing towards -Z from the origin to (0, rise, -run)."""
+NEWEL = 0.03  # radius of a stair's end posts; deck rails that end in one are closed by it
+ON_EDGE = np.array([[0, -1, 0], [0, 0, 1], [-1, 0, 0]], float)  # an outline of (along the run, height), standing on edge
+
+
+def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True, nose=0.0):
+    """Metal stair climbing towards -Z from the origin to (0, rise, -run). `nose` lifts the edge of each step a hair above its tread."""
     n = math.ceil(rise / 0.2)
     for i in range(n):
         y, z = rise * (i + 1) / n, -run * (i + 0.5) / n
         m.box(tread, (width + 0.012, 0.02, run / n + 0.05), (0, y - 0.01, z), bevel=0)
-        m.box("steel_dark", (width + 0.012, 0.04, 0.02), (0, y - 0.02, z + run / n / 2), bevel=0)
+        m.box("steel_dark", (width + 0.006, 0.04, 0.02), (0, y - 0.023 + nose, z + run / n / 2), bevel=0)
         m.collide((width, 0.2, run / n + 0.02), (0, y - 0.1, z))
     for s in (-1, 1):
         x = s * (width / 2 + 0.03)
-        m.beam(mat, (x, 0.02, 0.05), (x, rise, -run), 0.05, 0.2)
+        # the side plate, cut level with the floor below and just under the deck above, so that nothing pokes through
+        up, on = 0.1 / math.cos(math.atan2(rise, run)), run / rise
+        side = [(-up * on, 0), (up * on, 0), (run, rise - up), (run, rise - 0.036), (run - (up + 0.036) * on, rise - 0.036)]
+        m.prism(mat, side, 0.05, (x + 0.025, 0, 0), ON_EDGE)
         if rails:
             m.collide((0.06, 1.1 * math.cos(math.atan2(rise, run)), math.hypot(rise, run)),
                       (x, rise / 2 + 0.55, -run / 2), rx(math.degrees(math.atan2(rise, run))))
-            m.rod(mat, (x, 1.0, 0), (x, rise + 1.0, -run), 0.024, caps=True)
-            for t in (0.02, 0.5, 0.98):
-                m.rod(mat, (x, rise * t, -run * t), (x, rise * t + 1.0, -run * t), 0.022)
+            for up in (0.55, 1.0):
+                m.rod(mat, (x, up, 0), (x, rise + up, -run), 0.024)
+                for y, z in ((up, 0), (rise + up, -run)):  # a round end, as the rail leaves its post at a slant
+                    m.sphere(mat, 0.0243, (x, y, z), seg=10, rings=6)
+            for t in (0, 0.5, 1):  # a post at each end that the rails run into, as high as the rails round a deck
+                y, high = rise * t, 1.0 if t == 0.5 else 1.08
+                m.rod(mat, (x, y - (0.04 if t == 1 else 0), -run * t), (x, y + high, -run * t), NEWEL)
+                m.sphere(mat, NEWEL + 0.0005, (x, y + high, -run * t), seg=8, rings=4)
     return m
 
 
@@ -176,10 +188,11 @@ stairs(KIT.add("st_stair_4", Mesh()), 4.0, 4.8)
 @piece()
 def st_door_leaf(m):
     """Sliding leaf for st_wall_door; use it with Place.moving(kind='door', travel=(1.35, 0, 0))."""
-    m.box("white_panel", (1.42, 2.32, 0.07), (0, 1.16, -0.17), bevel=0.02)
-    for y in (0.5, 1.75):
-        m.box("wall_panel", (1.16, 0.75 if y > 1 else 0.7, 0.09), (0, y, -0.17), bevel=0.03)
-    m.box("glass_dark", (0.5, 0.4, 0.1), (0, 1.8, -0.17), bevel=0.02)
+    m.holed("white_panel", -0.71, 0.71, 0, 2.32, -0.205, -0.135, (-0.24, 0.24, 1.61, 1.99))
+    m.box("wall_panel", (1.16, 0.7, 0.09), (0, 0.5, -0.17), bevel=0.03)
+    m.holed("wall_panel", -0.58, 0.58, 1.375, 2.125, -0.215, -0.125, (-0.24, 0.24, 1.61, 1.99))
+    m.holed("steel_dark", -0.27, 0.27, 1.58, 2.02, -0.221, -0.119, (-0.236, 0.236, 1.614, 1.986))
+    m.box("glass", (0.5, 0.4, 0.012), (0, 1.8, -0.17), bevel=0)
     m.box("yellow", (1.422, 0.08, 0.075), (0, 1.13, -0.17), bevel=0)
     m.collide((1.42, 2.32, 0.09), (0, 1.16, -0.17))
 
@@ -573,7 +586,7 @@ def pr_locker(m):
         m.box("paper", (0.108, 0.03, 0.001), (x, 1.55, 0.2445), bevel=0, color="#E9E0C9")
         m.text("plastic", names[i], 0.017, (x, 1.542, 0.2455), depth=0.001, color="#26282A")
     m.box("plastic", (0.09, 0.09, 0.001), (0.36, 1.35, 0.2415), rz(4), bevel=0, color="#B8923A")
-    m.text("plastic", "07", 0.05, (0.36, 1.325, 0.2425), rz(4), 0.001, color="#26282A")
+    m.text("plastic", "CR", 0.05, (0.36, 1.325, 0.2425), rz(4), 0.001, color="#26282A")
     m.collide((1.2, 2.05, 0.5), (0, 1.025, 0))
 
 

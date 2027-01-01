@@ -156,6 +156,7 @@ def outside(ship, uv, regs, kuv):
             lip = max(keel_floor(k, s+a, 1.36) for a in (-1.3, 0, 1.3))
             out.join(C.nozzle(1.25, 1.5, 23).at(13.0*sg, y, lip+.10))
             ship.engine(f"engine_lift_{n_lift}", (13.0*sg, y, -9.6), (0, 0, -1), 1.25, "lift")
+            ship.solid((13.0*sg, y, -9.0), (2.1, 2.1, .5))           # nobody climbs further up the bell
             kh += clamshell(ship, k, f"hatch_lift_{n_lift}", s-1.6, s+1.6, 1.4, kuv, "lift", 1.2, 1.0, True, .06)
         for y, m in ((0.0, "mid"), (-39.6, "aft")):
             s = y+ORIGIN
@@ -489,8 +490,7 @@ def arrivals_deck(ship):
         for x in (-6.6, -5.1, -3.6, 3.6, 5.1, 6.6):
             y = Y(68.4+i*2.1)
             ship.crate_slot((x, y, D0))
-            if rng.random() < .25:
-                C.put(ship, C.trunk(("#6E4A33", "#3F5A4C", "#7A5A3A")[int(rng.integers(3))], 1.2, 1.15), x, y, D0, 90*int(rng.integers(2)), (1.2, 1.2, 1.16))
+            ship.inside.join(P.crate_place(mat=C.BRASS).at(x, y, D0))
     C.beams(ship, -face, face, [Y(s) for s in (69, 72.5, 76, 79.5, 83)], C0, .16, .22)
     for sg in (-1, 1):                                             # luggage racks for the small cases down both walls
         rack(ship, sg*(face-.30), Y(75), D0, 90*sg, 14.0, rng)
@@ -955,6 +955,7 @@ def bridge_deck(ship):
     ship.inside.join(C.box(2*w+.3, .1, .28, C.BRASS, .02, (0, Y(end), D3-.14)))
     C.put(ship, C.rug(5.0, 8.0, .4), 0, Y(142), D3+.001)
     C.console(ship, "helm", 0, Y(149.7), D3, 3.0, .66, 5, .5, 55)
+    C.desk_light(ship, "light_helm_desk", 0, Y(149.7), D3, 3.0, .5, .66, 5, 3.5, 5)
     for sg, n in ((-1, "left"), (1, "right")):
         C.console(ship, n, sg*3.8, Y(148.6), D3, 1.8, .7, 3, .5, 55)
     for x, s, n, role in ((0, 148.6, "seat_pilot", "pilot"), (-3.8, 147.5, "seat_scanner", "scanner"), (3.8, 147.5, "seat_watch", "crew")):
@@ -1033,7 +1034,7 @@ def undersides(ship):
 
 def split_wide(ship, parts):
     """The walls lean in, so the boxes told to the game stop short of them. To share the faces out by room, take the boxes as wide as the walls ever get."""
-    wide = {"dining": 14.4, "grand_hall": 14.4, "card_room": 14.4, "library": 14.4, "garden": 14.4, "saloon": 13.2, "bridge": 13.2}
+    wide = {"dining": 14.4, "grand_hall": 14.4, "card_room": 14.4, "library": 14.4, "garden": 14.4, "saloon": 14.4, "bridge": 13.2}
     mine = [r for r in ship.data["rooms"] if r["name"] in wide]
     was = [(r["min"][0], r["max"][0]) for r in mine]
     for r in mine:

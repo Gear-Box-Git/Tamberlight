@@ -14,10 +14,13 @@
 mod aero;
 pub mod auto;
 pub mod burn;
+pub mod clear;
 mod contact;
 mod control;
+pub mod damper;
 pub mod dock;
 pub mod env;
+pub mod flame;
 mod heat;
 pub mod spec;
 pub mod state;

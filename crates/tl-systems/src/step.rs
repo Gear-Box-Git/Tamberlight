@@ -3,7 +3,7 @@ use crate::{
     guns,
     parts::*,
     rng,
-    spec::{Role, SystemsSpec},
+    spec::SystemsSpec,
     state::*,
 };
 
@@ -19,6 +19,8 @@ const SETTLE: f64 = 25.0;
 /// stands on a pad like that for as long as it likes, so it has to stay well clear of `FUSE_TEMP`: each
 /// fuse the cooler loses makes everything hotter still.
 const PANELS_SHUT: f64 = 0.85;
+/// The longest the air plant takes to fill an empty room at ordinary power, seconds.
+const FILLS: f64 = 60.0;
 
 /// What flight and the world say about the ship this tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,6 +73,12 @@ pub(crate) fn report(before: Status, s: &Systems, spec: &SystemsSpec, events: &m
         (_, Status::Disabled) => events.push(Event::Disabled),
         (_, Status::Working) => events.push(Event::Revived),
     }
+}
+
+/// How near the hottest part is to blowing its fuses: 0 at room temperature, 1 where they start to go.
+pub fn heat_share(s: &Systems) -> f64 {
+    let hottest = s.parts.iter().map(|p| p.temp).fold(AMBIENT, f64::max);
+    ((hottest - AMBIENT) / (FUSE_TEMP - AMBIENT)).min(1.0)
 }
 
 /// How well heat leaves the bays, where 1 holds them at their normal temperature.
@@ -129,12 +137,12 @@ fn shields(s: &mut Systems, spec: &SystemsSpec, dt: f64) {
         return;
     }
     let effect = s.effect(spec, Consumer::Shield);
-    let n = s.shield.sides.len() as f64;
-    // Feeding one side is steady work: it stops when nobody is at the engineer's station.
-    let fed = s.shield.focus.filter(|_| s.manned(spec, Role::Engineer) || !spec.has_role(Role::Engineer));
-    let top = spec.shield.strength * effect.min(1.0);
+    let shares: Vec<f64> = (0..s.shield.sides.len()).map(|i| s.shield_share(spec, i)).collect();
+    // Less power charges slower, but a whole generator always fills up. Only damage and dead fuses hold
+    // it lower.
+    let top = spec.shield.strength * s.shield_ceiling();
     for (i, (side, down)) in s.shield.sides.iter_mut().zip(&mut s.shield.down).enumerate() {
-        let part = fed.map_or(1.0 / n, |f| if f == i { 1.0 } else { 0.0 });
+        let part = shares[i];
         if effect <= 0.0 {
             *side = (*side - spec.shield.strength * 0.25 * dt).max(0.0);
         } else if *down > 0.0 {
@@ -171,8 +179,13 @@ fn air(s: &mut Systems, spec: &SystemsSpec, out: &Outside, dt: f64) {
         r.air += (out.air.min(1.0) - r.air) * gone;
         r.smoke *= 1.0 - gone;
         if !r.venting {
-            r.air = (r.air + plant * 1.6 / volume * dt).min(1.0).max(r.air.min(1.0));
             r.smoke = (r.smoke - plant * 0.04 * dt).max(0.0);
+        }
+        // Its valves shut on a holed room, or the whole ship would go out through it. Heat keeps them from
+        // shutting: a burning room is fed until somebody vents it.
+        if !r.venting && (r.breach <= 0.0 || r.fire > 0.0) {
+            // A big hold has a bigger fan: none takes more than a minute or so to fill.
+            r.air = (r.air + plant * (1.6 / volume).max(1.0 / FILLS) * dt).min(1.0).max(r.air.min(1.0));
         }
     }
 }

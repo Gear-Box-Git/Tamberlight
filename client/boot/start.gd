@@ -4,7 +4,7 @@ extends Node
 ## Not on a second thread: Godot updates new materials on the main thread while the other is still making
 ## them, and closing the window made each thread wait for the other.
 
-const PLACES := ["corrin_hangar", "corrin_hub", "corrin_rim", "vantry"]
+const PLACES := ["corrin_hangar", "corrin_hub", "corrin_rim", "corrin_hall", "vantry"]
 const PEOPLE := ["body_m", "body_f", "body_m2", "body_f2"]
 ## Scripts of these folders are read one at a time. Left to boot.gd, they would all come in one frame.
 const SCRIPTS := ["res://boot/", "res://ui/", "res://ships/", "res://character/", "res://world/", "res://look/", "res://vfx/", "res://audio/"]

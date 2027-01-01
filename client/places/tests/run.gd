@@ -16,13 +16,131 @@ func _initialize() -> void:
 			for r: Dictionary in data.get("residents", []):
 				people += 1
 				_round(file, r)
+	var rounds: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Place.ROUNDS))
+	for of: String in rounds:
+		check(FileAccess.file_exists(Place.DIR + of + ".json"), "there is a place %s to walk in" % of)
+		check(Place._read(of).residents.size() > 0, "%s has people" % of)
+		for r: Dictionary in rounds[of]:
+			people += 1
+			_round(of, r)
 	check(people > 0, "found people")
+	_manners()
 	await process_frame
 	_ring()
+	_hall()
+	_hills()
+	await _left_half_built()
+	_numbers()
 	_shades()
+	_crowd()
 	_glows()
+	_floods()
+	_drifting()
+	_fill()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Whoever flies off while a place is being built takes it away, and no part of it may stay behind.
+func _left_half_built() -> void:
+	var before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var left := 0.0
+	var wait := 0
+	var through := false
+	while not through and wait < 400:  # a few frames later each time, until both of its models are ready
+		Place._kits.erase("burrow_kit")
+		Place._kits.erase("burrow_hollow")
+		var p := Place.new()
+		p.place = "burrow_hollow"
+		p.slowly = true
+		p.patience = -1
+		root.add_child(p)
+		while p._slice == 0:
+			await process_frame
+		for i in wait:
+			await process_frame
+		through = Place._kits.has("burrow_kit") and Place._kits.has("burrow_hollow")
+		p.free()
+		left = maxf(left, Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - before)
+		wait += 7
+	check(through and wait > 2, "left it as late as %d frames in" % wait)
+	check(left <= 0.0, "a place left half built leaves nothing behind, not %d parts" % left)
+
+
+## The tower's voice, its words and the panels call each pad what is painted on it, counted from 1.
+## The paint itself is held to the pads' names by art/places/test_pad_numbers.py.
+func _numbers() -> void:
+	var tower := FileAccess.get_file_as_string("res://../data/dialogue/tower.ron")
+	var link := UiGameLink.new()
+	for town: Array in [[5, "corrin", 4], [7, "vantry", 4]]:
+		for pad: int in town[2]:
+			var n := str(pad + 1)
+			var line := {"type": "Cleared", "pad": pad}
+			var clip := AudioDirector.tower_line(town[0], line)
+			check(clip == "tower_%s_cleared_%s" % [town[1], n] and SoundBank.shared().has("voice/" + clip), "%s says pad %s, not %s" % [town[1], n, clip])
+			check(UiWords.tower(town[0], line).to_lower().contains("pad %s." % n), "%s writes pad %s" % [town[1], n])
+			check(str(link._landing({"state": "cleared", "pad": pad}).pad) == n, "the landing panel shows pad %s" % n)
+	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}."), "and the clips are read from the same words")
+	link.free()
+	var ring := CorrinRing.new()
+	root.add_child(ring)
+	for i in ring.hangars.size():
+		var h := ring.hangars[i]
+		var shown := range(1, 5).filter(func(n: int) -> bool: return h._groups["home_%d" % n].visible and h._groups["home_%d" % n].get_child_count() == 2)
+		check(shown == [i + 1], "hangar %d is painted %s" % [i + 1, shown])
+		var origin: Dictionary = ring.hub.data.spawns.filter(func(s: Dictionary) -> bool: return s.name == "hangar_origin_%d" % (i + 1))[0]
+		check(h.position.is_equal_approx(Place._v(origin.at)), "and stands where the tower's pad %d is" % (i + 1))
+	ring.free()
+
+
+## Of many people only the nearest few cast shadows, and what never cast one never does.
+func _crowd() -> void:
+	var rigs: Array[Node3D] = []
+	for i in 30:
+		var rig := Node3D.new()
+		for part: String in ["coat", "eyes"]:
+			var m := MeshInstance3D.new()
+			m.name = part
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if part == "coat" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rig.add_child(m)
+		root.add_child(rig)
+		rig.position.x = i
+		rigs.append(rig)
+	var crowd := CrowdShadows.new()
+	for eye: float in [0.0, 29.0, 500.0, 0.0]:
+		for i in 40:
+			crowd.run(rigs, Vector3(eye, 0, 0), 2)
+		var casting := rigs.filter(func(r: Node3D) -> bool: return r.get_node("coat").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		check(casting.size() == (0 if eye > 100.0 else CrowdShadows.MOST[2]), "from %d only the nearest few cast shadows" % eye)
+		check(casting.all(func(r: Node3D) -> bool: return absf(r.position.x - eye) < 6.0), "and they are the nearest")
+		check(rigs.all(func(r: Node3D) -> bool: return r.get_node("eyes").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "eyes never do")
+	crowd.run(rigs.slice(0, 1), Vector3.ZERO, 0)
+	check(rigs[0].get_node("coat").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "nobody does with shadows off")
+	for r in rigs:
+		r.queue_free()
+
+
+## The arrivals hall turns with the wheel, and is drawn alone from inside.
+func _hall() -> void:
+	var ring := CorrinRing.new()
+	root.add_child(ring)
+	for seconds: float in [0.0, 7.0, 22.5]:
+		ring.set_time(seconds)
+		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(12.9, 1.7, -4.5), Vector3(12, 11, 44), Vector3(-9.5, 7, -47)]:
+			ring.look_from(ring.hall.to_global(at))
+			check(ring.hall._inside_shown and not ring.hub.visible, "from %s in the hall it is drawn, and the hub is not" % at)
+			check(ring.hangars.all(func(h: Place) -> bool: return not h._inside_shown), "no hangar is drawn from the hall")
+			check(ring.hall._reflections.all(func(p: Node3D) -> bool: return p.visible), "the hall mirrors itself")
+		ring.look_from(ring.hall.to_global(Vector3(-60, 10, 0)))
+		check(ring.hall._inside_shown and ring.hub.visible, "its rooms can be seen through the windows from outside")
+		check(not ring.hall._reflections.any(func(p: Node3D) -> bool: return p.visible), "but are not mirrored anew at every turn")
+		ring.look_from(ring.hall.to_global(Vector3(-600, 10, 0)))
+		check(not ring.hall._inside_shown, "and not from far away")
+	check(not ring.hall.lets_in(Vector3.UP) and not ring.hall.lets_in(Vector3.LEFT), "the Sun does not sweep the hall")
+	var who := ring.hall.residents
+	var up := who.tilt(Vector3(0, 224.0 - 224.0 * cos(0.2), 224.0 * sin(0.2))).y
+	check(up.is_equal_approx(Vector3(0, cos(0.2), -sin(0.2))), "people stand towards the axle")
+	ring.queue_free()
 
 
 ## Only hangars that can be seen are drawn, and those always are.
@@ -36,10 +154,11 @@ func _ring() -> void:
 		var h := ring.hangars[i]
 		var only := [0, 1, 2, 3].map(func(k: int) -> bool: return k == i)
 		# The floor, the flat, the lift by the gallery, a high corner and the doorway.
-		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(27, 1.7, 20), Vector3(26, 5, 3), Vector3(-21, 17, 32), Vector3(0, 5, -32.9)]:
+		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(27, 1.7, 20), Vector3(26, 5, 3), Vector3(-21, 17, 32), Vector3(0, 5, -32.9), Vector3(0, 1.7, 34.5)]:
 			check(shown.call(h.to_global(at)) == only, "from %s in hangar %d only that hangar is drawn" % [at, i + 1])
 			check(ring.rim.visible, "the wheel is still there for the windows")
-		check(ring.rim.find_children("*", "GeometryInstance3D", true, false).all(func(g: Node) -> bool: return h._lamps.all(func(l: Array) -> bool: return not h._indoors(l[0].position) or l[0].shadow_caster_mask & g.layers == 0)), "the hangar's lamps leave the wheel out")
+		check(not ring.hall._inside_shown, "nor the arrivals hall")
+		check(ring.rim.find_children("*", "GeometryInstance3D", true, false).all(func(g: Node) -> bool: return ring.hall.is_ancestor_of(g) or h._lamps.all(func(l: Array) -> bool: return not h._indoors(l[0].position) or l[0].shadow_caster_mask & g.layers == 0)), "the hangar's lamps leave the wheel out")
 		for at: Vector3 in [Vector3(0, 5, -40), Vector3(60, 40, -300)]:
 			check(shown.call(h.to_global(at))[i], "hangar %d can be seen from %s before its door" % [i + 1, at])
 			check(ring.hub.visible, "the hub is drawn for someone outside")
@@ -48,7 +167,9 @@ func _ring() -> void:
 			check(h.lets_in(h.global_basis * way) and not h.lets_in(h.global_basis * -way), "sunlight gets into hangar %d by its door or the flat's window alone" % (i + 1))
 		var furniture := h.find_children("*", "MultiMeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.layers == Place.SHUT_LAYER)
 		check(furniture.size() >= 6 and furniture.all(func(n: Node) -> bool: return h.to_local(n.global_position).x > 14.0), "the flat's furniture has its own layer")
+		check(h._lamps.all(func(l: Array) -> bool: return l[0].global_position.distance_to(ring.global_position) + Place._reach(l[0]) < 200.0), "the hangar's lamps end before the arrivals hall")
 		check(h._lamps.all(func(l: Array) -> bool: return not l[1] or l[0].shadow_caster_mask & Place.SHUT_LAYER == 0), "the hangar's lamps leave the flat's furniture out")
+		check(h._lamps.all(func(l: Array) -> bool: return l[0].light_cull_mask & (ShipModel.INSIDE_LAYER | Place.OWN_HEAD_LAYER) == 0), "somebody aboard a ship does not make the hangar's lamps draw their shadows again")
 		check(h.find_children("*", "MeshInstance3D", true, false).all(func(n: Node) -> bool: return n.layers != Place.SHUT_LAYER), "the flat's walls keep those lamps out")
 		h.show_inside(false)
 		check(h.find_children("*", "GeometryInstance3D", true, false).any(func(n: Node) -> bool: return n.is_visible_in_tree() and n.layers == Place.HULL_LAYER), "its outside stays")
@@ -90,6 +211,13 @@ func _shades() -> void:
 		for file in _files("res://assets/%s/" % dir):
 			if file.ends_with(".glb.import"):
 				check(FileAccess.get_file_as_string(file).contains('import_script/path="res://places/shade_import.gd"'), "%s: set import_script/path as the others have it" % file)
+
+
+## A hill has no uv of its own: laid on flat, its texture would be one smear, or torn where the side changes.
+func _hills() -> void:
+	var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/places/materials.json"))
+	for name: String in spec:
+		check(PlaceMaterials.get_material(name).uv1_triplanar == spec[name].get("wrap", false), "%s wraps if it should" % name)
 
 
 ## Godot leaves small panes out of far buildings, so a city went dark at night. Soft points of light take over before that.
@@ -185,3 +313,131 @@ func _round(file: String, r: Dictionary) -> void:
 	check(step < (r.speed + 0.05) * DT, "%s jumps %.2f m" % [who, step])
 	check(turn < 6.0 * DT, "%s turns %.0f degrees at once" % [who, rad_to_deg(turn)])
 	check(slide < 0.6, "%s slides at %.2f m/s" % [who, slide])
+
+
+## Two who stand face to face talk in turn, and everybody has something to do.
+func _manners() -> void:
+	var at: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY, Vector3.ZERO), Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -1.3)),  # face to face
+		Transform3D(Basis.IDENTITY, Vector3(1.0, 0, 0)), Transform3D(Basis(Vector3.UP, PI), Vector3(1, 0, -4)),  # side by side with them, and too far off
+	]
+	check(Manners.pairs(at) == PackedInt32Array([1, 0, -1, -1]), "only the two face to face talk: %s" % Manners.pairs(at))
+	for busy: int in [Manners.Doing.WAIT, Manners.Doing.READ, Manners.Doing.DRINK]:
+		var spoke := [0, 0]
+		for t in 600:
+			var a := Manners.talk(7, true, busy, t)
+			var b := Manners.talk(7, false, busy, t)
+			var says := [a, b].map(func(d: int) -> bool: return d in [Manners.Doing.SPEAK, Manners.Doing.TOAST])
+			check(not (says[0] and says[1]), "only one speaks at a time")
+			check((busy == Manners.Doing.DRINK) == (a in [Manners.Doing.DRINK, Manners.Doing.TOAST]), "a mug stays in the hand")
+			for k in 2:
+				spoke[k] += int(says[k])
+		check(spoke.min() > 120 and spoke.max() < 480, "both get to speak: %s" % [spoke])
+	for who in 2:  # the two at the ends of a stop: busy in the middle, hands empty before they go
+		var p := Residents.plan({"stops": [[who, 0, 0, 12, 0], [5, 0, 0, 12, 90]], "speed": 1.3})
+		for s: Dictionary in p.steps:
+			if s.kind == "stand":
+				check(Residents.pose(p, s.start + s.seconds - 0.5 - p.phase).doing == Manners.Doing.WAIT, "hands are empty before they set off")
+	check(Residents.pose(Residents.plan({"stops": [[0, 0, 0, 0, 0]], "speed": 1.0}), 3.0).doing == Manners.Doing.READ, "somebody who never walks has work")
+
+
+## At night the two big lamps over a pad give what stands on it a shadow. By day they would only be a cost.
+func _floods() -> void:
+	var p := Place.new()
+	p.place = "vantry"
+	root.add_child(p)
+	var casting := func(level: int, dark: float) -> Array:
+		p.set_quality(level, level, level)
+		p.set_night(dark)
+		p._choose_shadows(Vector3(-10.0, 1.7, 0.0))
+		return p._lamps.filter(func(l: Array) -> bool: return p._is_flood(l[0]) and l[0].shadow_enabled).map(func(l: Array) -> Vector3: return l[0].position)
+	check(p._lamps.filter(func(l: Array) -> bool: return p._is_flood(l[0])).size() == 8, "Vantry has 8 floodlights")
+	for level in 4:
+		check(casting.call(level, 0.0).is_empty(), "no floodlight draws shadows by day at level %d" % level)
+		check(casting.call(level, 1.0).size() == Place.FLOOD_SHADOWS[level], "%d floodlights draw shadows at night at level %d" % [Place.FLOOD_SHADOWS[level], level])
+	check(casting.call(2, 1.0).all(func(at: Vector3) -> bool: return absf(at.z) < 30.0), "they are the lamps of the pad the eye is on")
+	p.free()
+
+
+func _drifting() -> void:
+	var p := Place.new()
+	p.place = "vantry"
+	root.add_child(p)
+	var drawn := func() -> bool: return p._reflections.all(func(r: ReflectionProbe) -> bool: return r.cull_mask != 0)
+	var drift := func(frames: int, eye: Vector3) -> void:
+		for i in frames:
+			p.position.x += 1.0
+			p.run_to(0.0, p.to_global(eye))
+	check(not p._reflections.is_empty(), "Vantry has reflections")
+	drift.call(1, Vector3(0, 900, 3000))
+	check(drawn.call(), "one jump leaves a place's reflections alone")
+	drift.call(20, Vector3(0, 2, 0))
+	check(drawn.call(), "nor does anything change for somebody standing there")
+	drift.call(20, Vector3(0, 900, 3000))
+	check(not drawn.call(), "a place drifting by far off does not draw its reflections again every frame")
+	for i in 20:
+		p.run_to(0.0, p.to_global(Vector3(0, 900, 3000)))
+	check(drawn.call(), "at rest it has them again")
+	p.free()
+
+
+## Walls and floors show wear on High and Ultra. It lies still in the world, so nothing that moves may have it.
+func _wear() -> void:
+	var p := Place.new()
+	p.place = "corrin_hangar"
+	root.add_child(p)
+	var worn := func(n: MeshInstance3D) -> bool:
+		return range(n.mesh.get_surface_count()).any(func(i: int) -> bool: return n.get_active_material(i) is StandardMaterial3D and n.get_active_material(i).detail_enabled)
+	var own: Array = p.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.mesh and p.data.has("how") and Place.meshes(p.place).has(String(n.name)))
+	p.set_quality(2, 2, 2)
+	check(own.any(func(n: Node) -> bool: return worn.call(n) and not p._is_mover(n.name)), "walls show wear on High")
+	check(own.all(func(n: Node) -> bool: return not p._is_mover(n.name) or not worn.call(n)), "no wear slides over a door")
+	p.set_quality(1, 1, 1)
+	check(not own.any(worn), "no wear on Medium")
+	p.set_quality(2, 2, 2)
+	check(own.any(worn), "wear comes back")
+	p.free()
+
+
+## The car of Ostrell's tall lift was black between its floors.
+func _lift_cars() -> void:
+	var sod: Mesh = Place.meshes("lantern")["lg_lawn"]
+	var grass := range(sod.get_surface_count()).map(func(i: int) -> String: return sod.surface_get_material(i).resource_name)
+	check("turf" in grass, "a lawn has grass under its blades: %s" % [grass])
+	var p := Place.new()
+	p.place = "ostrell_bastion"
+	root.add_child(p)
+	var lamp: OmniLight3D = p.get_node_or_null("lift_command/CarLamp")
+	check(lamp != null, "a lift car has a lamp")
+	var low := lamp.global_position.y
+	p.set_point("lift_command", 0.5, 0.0)
+	check(lamp.global_position.y > low + 20.0, "which rides with it: from %.1f to %.1f m" % [low, lamp.global_position.y])
+	check(p.get_node_or_null("door_lift_low/CarLamp") == null, "and its doors have none")
+	p.free()
+
+
+## No room is so dark that its corners are black, and light rooms stay as they were made.
+## Rooms nobody had marked as rooms were lit by the sky through their walls, or black.
+func _unlit_rooms() -> void:
+	for row: Array in [["burrow_old_four", "bed_1", true], ["hale_prison", "cook_1", true], ["harrow_garage", "bay_1", true],
+			["harrow_pithead", "bed_1", true], ["odd_lot", "seat_lookout", true], ["burrow_old_four", "term_fuel", false],
+			["second_crop", "job_tend_1", false]]:
+		var data := Place._read(row[0])
+		var spot: Dictionary = data.points.filter(func(p: Dictionary) -> bool: return p.name == row[1])[0]
+		var at := Place._v(spot.at) + Vector3.UP * UnlitRooms.EYE
+		var lit: bool = data.probes.any(func(p: Dictionary) -> bool: return p.interior and AABB(Place._v(p.at) - Place._v(p.size) * 0.5, Place._v(p.size)).grow(0.4).has_point(at))
+		check(lit == row[2], "%s of %s %s the even light of a room" % [row[1], row[0], "has no" if row[2] else "has"])
+
+
+func _fill() -> void:
+	_wear()
+	_lift_cars()
+	_unlit_rooms()
+	var grey := Color("#8A9096")
+	var bright := grey.srgb_to_linear().get_luminance()
+	check(Place.fill(grey, 0.2) * bright > 0.15, "a dark room gets some even light")
+	check(Place.fill(grey, 0.2) < Place.fill(grey, 0.4), "darker rooms stay darker")
+	check(is_equal_approx(Place.fill(grey, 2.0), 2.0), "a light room is left alone")
+	var footing: Mesh = Place.meshes("stack_halfway").footing
+	var earth := range(footing.get_surface_count()).map(func(i: int) -> String: return footing.surface_get_material(i).resource_name)
+	check("rock" not in earth and ("bank" in earth or earth.any(func(n: String) -> bool: return n.begins_with("blown_"))), "the earth round a footing is the moon's own ground, not %s" % [earth])

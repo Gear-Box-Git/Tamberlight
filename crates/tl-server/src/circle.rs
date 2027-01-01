@@ -27,8 +27,14 @@ const MOST_MET: usize = 20;
 
 /// What this needs to know about the rest of the game.
 pub trait Town {
-    /// `None` for anyone who is not connected.
+    /// `None` for anyone who is not connected to this copy of the world.
     fn body(&self, who: AccountId) -> Option<EntityId>;
+    /// Connected, to this copy or another.
+    fn is_on(&self, who: AccountId) -> bool;
+    /// Both connected, to different copies.
+    fn worlds_apart(&self, a: AccountId, b: AccountId) -> bool;
+    /// What another copy knows of someone who is there.
+    fn abroad(&self, who: AccountId) -> Option<&Abroad>;
     fn name(&self, who: AccountId) -> Option<String>;
     /// Whose body this is, if `by` can see it.
     fn seen(&self, by: AccountId, body: EntityId) -> Option<AccountId>;
@@ -39,6 +45,26 @@ pub trait Town {
     fn rides_with(&self, who: AccountId) -> Option<AccountId>;
     /// Metres between two people, infinite if either is away.
     fn apart(&self, a: AccountId, b: AccountId) -> f64;
+}
+
+/// Someone connected to another copy of the world, as the one that keeps friends and companies needs to
+/// know them. Brought up to date every second.
+#[derive(Clone, Debug)]
+pub struct Abroad {
+    pub copy: u32,
+    pub name: String,
+    pub body: EntityId,
+    pub at: Option<Pose>,
+    pub doing: Doing,
+    /// As [`Town::rides_with`], and whether those two still have work to settle.
+    pub rides_with: Option<(AccountId, bool)>,
+    /// Too new to give things away.
+    pub new: bool,
+}
+
+/// Whether someone is new, wherever their property is.
+fn is_new<S: Storage>(jobs: &Jobs<S>, town: &impl Town, who: AccountId) -> bool {
+    town.abroad(who).map_or_else(|| jobs.is_new(who), |a| a.new)
 }
 
 pub struct Circles {
@@ -81,12 +107,22 @@ fn who(account: AccountId) -> Who {
     Who((derive_id("who", &[account.0]) as u64) >> 1)
 }
 
+/// Somebody's body, for someone else in the same copy of the world.
+fn body_for(town: &impl Town, me: AccountId, who: AccountId) -> Option<EntityId> {
+    if town.worlds_apart(me, who) { None } else { town.body(who).or_else(|| town.abroad(who).map(|a| a.body)) }
+}
+
 fn job_refusal(e: JobError) -> SocialError {
     match e {
         JobError::Refused(r) => r.into(),
         JobError::Ledger(e) => e.into(),
         other => SocialError::BadRecord(other.to_string()),
     }
+}
+
+/// Someone in another copy of the world is nowhere to be found in this one.
+fn elsewhere(w: &Whereabouts) -> Whereabouts {
+    Whereabouts { at: None, doing: Doing::Elsewhere, ..w.clone() }
 }
 
 impl Circles {
@@ -118,6 +154,14 @@ impl Circles {
 
     pub fn social(&self) -> &Social {
         &self.social
+    }
+    /// For a cluster, which has one copy keep this and the others follow it.
+    pub fn social_mut(&mut self) -> &mut Social {
+        &mut self.social
+    }
+    /// What others call this player.
+    pub fn who(&self, account: AccountId) -> Who {
+        who(account)
     }
     pub fn take_out(&mut self) -> Vec<(AccountId, SocialNews)> {
         std::mem::take(&mut self.out)
@@ -153,7 +197,7 @@ impl Circles {
         self.away.remove(&me);
         self.told.remove(&me);
         self.here.entry(me).or_insert((ctx.now, 0));
-        if !jobs.is_new(me) {
+        if !is_new(jobs, town, me) {
             self.settled.insert(me);
         }
         let named = self.social.named(jobs.ledger_mut(), ctx, me, &town.name(me).unwrap_or_default());
@@ -190,9 +234,18 @@ impl Circles {
         self.dirty.extend(self.here.keys().filter(|a| self.social.person(**a).is_some_and(|p| p.teaches)));
     }
 
+    /// Everyone who comes when this leader calls: the party, and those linked with it if it heads them.
+    pub fn called(&self, leader: AccountId) -> Result<Vec<(AccountId, String)>, Refusal> {
+        let (_, p) = self.social.party_of(leader).ok_or(Refusal::Gone)?;
+        if p.leader != leader || p.follows.is_some() {
+            return Err(Refusal::NotAllowed);
+        }
+        Ok(self.social.crew_of(leader).into_iter().filter(|a| !self.social.blocked(leader, *a)).map(|a| (a, self.name(a))).collect())
+    }
+
     /// Whether an ask leaves something in the save, and so has to be limited.
     pub fn saves(ask: &SocialAsk) -> bool {
-        !matches!(ask, SocialAsk::ShowCompany)
+        !matches!(ask, SocialAsk::ShowCompany | SocialAsk::Reunite)
     }
 
     pub fn ask<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, me: AccountId, ask: SocialAsk) -> Result<(), SocialError> {
@@ -219,6 +272,12 @@ impl Circles {
             }
             return Ok(());
         }
+        if ask == SocialAsk::Reunite {
+            // With a single copy of the world they are together already. A cluster answers for more.
+            self.called(me)?;
+            self.out.push((me, SocialNews::Called { waiting: Vec::new() }));
+            return Ok(());
+        }
         // One that already worked must not be answered with what is true now.
         self.social.ready(jobs.ledger_mut())?;
         if jobs.ledger_mut().applied(ctx.tx)?.is_some() {
@@ -232,11 +291,11 @@ impl Circles {
             self.changed.insert(company);
             return Ok(());
         }
-        if matches!(ask, SocialAsk::Found { .. }) && jobs.is_new(me) {
+        if matches!(ask, SocialAsk::Found { .. }) && is_new(jobs, town, me) {
             return Err(Refusal::NotAllowed.into()); // the fee is a gift like any other
         }
         // Only new players are taught, and only the others teach.
-        if (ask == SocialAsk::Teach(true) && jobs.is_new(me)) || (ask == SocialAsk::AskMentor(true) && !jobs.is_new(me)) {
+        if (ask == SocialAsk::Teach(true) && is_new(jobs, town, me)) || (ask == SocialAsk::AskMentor(true) && !is_new(jobs, town, me)) {
             return Err(Refusal::NotAllowed.into());
         }
         let l = jobs.ledger_mut();
@@ -261,6 +320,12 @@ impl Circles {
             _ => None,
         };
         let them = || whom.ok_or(Refusal::Gone);
+        // Whether they can see if this one is online: friends, the party, and a company whose list shows it.
+        let friends: BTreeSet<AccountId> = whom.iter().copied().filter(|a| {
+            let company = self.social.company_of(me).is_some_and(|(_, c)| c.members.contains_key(a));
+            !self.social.has_blocked(*a, me) && (company || self.social.friends(me, *a) || self.social.crew_of(me).contains(a))
+        }).collect();
+        let sees = |a: AccountId| friends.contains(&a);
         // What the rules send no notice of.
         let (waits, shows) = match &ask {
             SocialAsk::AskMentor(_) => (true, vec![me]),
@@ -271,7 +336,7 @@ impl Circles {
         };
         let s = &mut self.social;
         match ask {
-            SocialAsk::ShowCompany | SocialAsk::PayIn(_) => unreachable!("done above"),
+            SocialAsk::ShowCompany | SocialAsk::PayIn(_) | SocialAsk::Reunite => unreachable!("done above"),
             SocialAsk::Befriend(_) => s.befriend(l, ctx, me, them()?),
             SocialAsk::Unfriend(w) => s.unfriend(l, ctx, me, known(w)?),
             SocialAsk::Block { yes, .. } => s.block(l, ctx, me, them()?, yes),
@@ -279,8 +344,10 @@ impl Circles {
 
             SocialAsk::Invite(_) => {
                 let them = them()?;
-                // Nobody away could answer in time.
-                town.body(them).ok_or(Refusal::Gone)?;
+                // Nobody away could answer in time. Only those who see that anyway are told.
+                if !town.is_on(them) && sees(them) {
+                    return Err(Refusal::Gone.into());
+                }
                 s.invite(l, ctx, me, them)
             }
             SocialAsk::AnswerParty { party, yes: true } => s.join(l, ctx, me, party),
@@ -295,7 +362,15 @@ impl Circles {
             // Others may not know of that ship, and it flies off with the mark.
             SocialAsk::Mark(Some(Marked { at: Pose { frame: FrameId::Interior(_), .. }, .. })) => return Err(Refusal::Invalid.into()),
             SocialAsk::Mark(m) => s.mark(l, ctx, me, m.map(|m| Marker { at: m.at, label: m.label })),
-            SocialAsk::Link(_) => s.offer_link(l, ctx, me, them()?),
+            SocialAsk::Link(w) => {
+                let them = them()?;
+                let hide = !matches!(w, Whom::Near(_)) && !sees(them);
+                match s.offer_link(l, ctx, me, them) {
+                    // That they are in no party, or lead several, is theirs to tell. Our own side of it still counts.
+                    Err(SocialError::Refused(Refusal::Gone | Refusal::Invalid)) if hide && s.party_of(me).is_some_and(|(_, p)| p.leader == me && p.follows.is_none()) => return Ok(()),
+                    done => done,
+                }
+            }
             SocialAsk::AnswerLink(true) => s.accept_link(l, ctx, me),
             SocialAsk::AnswerLink(false) => s.refuse_link(l, ctx, me),
             SocialAsk::Unlink(which) => s.unlink(l, ctx, me, which),
@@ -353,7 +428,7 @@ impl Circles {
             let mut now_at = Vec::new();
             if let Some((id, p)) = self.social.party_of(me) {
                 let crew = &crews[&p.follows.unwrap_or(id)];
-                now_at = crew.iter().filter(|a| **a != me && !self.social.blocked(me, **a)).map(|a| places[a].clone()).collect();
+                now_at = crew.iter().filter(|a| **a != me && !self.social.blocked(me, **a)).map(|a| if town.worlds_apart(me, *a) { elsewhere(&places[a]) } else { places[a].clone() }).collect();
                 let mine = &places[&me];
                 now_at.extend(mine.mark.is_some().then(|| Whereabouts { at: None, ..mine.clone() }));
             }
@@ -365,7 +440,7 @@ impl Circles {
                 self.told.insert(me, now_at);
             }
         }
-        self.told.retain(|a, _| town.body(*a).is_some());
+        self.told.retain(|a, _| town.is_on(*a));
         done
     }
 
@@ -380,7 +455,7 @@ impl Circles {
     fn teach<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, now: u64) -> Result<(), SocialError> {
         let fresh = |now| Ctx::new(TxId(rand::random()), now);
         let online = town.online();
-        self.here.retain(|a, _| town.body(*a).is_some());
+        self.here.retain(|a, _| town.is_on(*a));
         for me in &online {
             let (since, day) = self.here.entry(*me).or_insert((now, 0));
             if now >= *since + A_VISIT && *day != now / 86_400 {
@@ -388,7 +463,7 @@ impl Circles {
                 *day = now / 86_400;
             }
             // The tenth job makes someone a teacher.
-            if !self.settled.contains(me) && !jobs.is_new(*me) {
+            if !self.settled.contains(me) && !is_new(jobs, town, *me) {
                 self.settled.insert(*me);
                 self.dirty.insert(*me);
             }
@@ -400,7 +475,8 @@ impl Circles {
                 continue;
             }
             // What they signed before is still paid, so it has to be done first.
-            if jobs.owe_each_other(*me, student) {
+            let owing = town.abroad(*me).and_then(|a| a.rides_with).map_or_else(|| jobs.owe_each_other(*me, student), |r| r.1);
+            if owing {
                 if self.not_yet.insert(*me, student) != Some(student) {
                     self.tell_both(*me, student, |with, teaching| LessonNews::NotYet { with, teaching });
                 }
@@ -420,7 +496,7 @@ impl Circles {
         self.parted.retain(|s, _| all.iter().any(|l| l.0 == *s));
         self.counts.retain(|s| all.iter().any(|l| l.0 == *s));
         self.together.retain(|s, _| all.iter().any(|l| l.0 == *s));
-        self.not_yet.retain(|m, _| town.body(*m).is_some());
+        self.not_yet.retain(|m, _| town.is_on(*m));
         let enough = self.social.rules().mentor.lesson_minutes * 60;
         for (student, lesson) in all {
             let near = town.apart(lesson.mentor, student) <= TOGETHER;
@@ -458,7 +534,7 @@ impl Circles {
     /// Covers those who left and those who never came back after a restart.
     fn drop_the_absent<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, now: u64) -> Result<(), SocialError> {
         let gone: BTreeSet<AccountId> =
-            self.social.parties().flat_map(|(_, p)| &p.members).map(|m| m.0).filter(|a| town.body(*a).is_none()).collect();
+            self.social.parties().flat_map(|(_, p)| &p.members).map(|m| m.0).filter(|a| !town.is_on(*a)).collect();
         self.away.retain(|a, _| gone.contains(a));
         for a in gone {
             if now >= *self.away.entry(a).or_insert(now) + AWAY {
@@ -493,7 +569,7 @@ impl Circles {
                 Notice::PersonChanged { who } => drop(self.dirty.insert(who)),
                 Notice::PartyChanged { party } => {
                     if let Some(p) = self.social.party(party) {
-                        self.dirty.extend(p.invited.keys());
+                        self.dirty.extend(p.invited.keys().filter(|a| !self.social.has_blocked(**a, p.leader)));
                         if let Some(m) = p.members.first() {
                             self.dirty.extend(self.social.crew_of(m.0));
                         }
@@ -541,7 +617,7 @@ impl Circles {
     }
 
     fn show(&mut self, town: &impl Town, me: AccountId, now: u64) {
-        if town.body(me).is_some() {
+        if town.is_on(me) {
             let circle = Box::new(self.circle(town, me, now));
             self.out.push((me, SocialNews::Circle(circle)));
         }
@@ -553,7 +629,7 @@ impl Circles {
 
     fn circle(&self, town: &impl Town, me: AccountId, now: u64) -> Circle {
         let s = &self.social;
-        let contact = |a: &AccountId, body: Option<EntityId>| Contact { who: who(*a), name: self.name(*a), online: body.is_some(), body };
+        let contact = |a: &AccountId, online: bool| Contact { who: who(*a), name: self.name(*a), online, body: body_for(town, me, *a).filter(|_| online) };
         let mine = s.person(me).cloned().unwrap_or_default();
         let invite = |id: u64, by: AccountId, name: String| Invite { id, by: who(by), name };
         let mut parties = Vec::new();
@@ -574,10 +650,10 @@ impl Circles {
         let met = mine.met.worked();
         Circle {
             you: who(me),
-            friends: mine.friends.iter().map(|a| contact(a, town.body(*a))).collect(),
-            asking: mine.asked_by.iter().map(|a| contact(a, None)).collect(),
-            played_with: met.iter().filter(|a| !mine.friends.contains(a) && !s.blocked(me, **a)).take(MOST_MET).map(|a| contact(a, None)).collect(),
-            blocked: mine.blocked.iter().map(|a| contact(a, None)).collect(),
+            friends: mine.friends.iter().map(|a| contact(a, town.is_on(*a))).collect(),
+            asking: mine.asked_by.iter().map(|a| contact(a, false)).collect(),
+            played_with: met.iter().filter(|a| !mine.friends.contains(a) && !s.blocked(me, **a)).take(MOST_MET).map(|a| contact(a, false)).collect(),
+            blocked: mine.blocked.iter().map(|a| contact(a, false)).collect(),
             lends: mine.lends,
             parties,
             invites: s.invites(me, now).map(|(id, p)| invite(id, p.leader, self.name(p.leader))).collect(),
@@ -593,7 +669,7 @@ impl Circles {
         let s = &self.social;
         // Whether someone is online is only for friends, but whoever asks for a mentor waits here.
         let contact = |a: AccountId| Contact { who: who(a), name: self.name(a), online: false, body: None };
-        let waits = |a: &AccountId| *a != me && town.body(*a).is_some() && !s.blocked(me, *a);
+        let waits = |a: &AccountId| *a != me && town.is_on(*a) && !s.blocked(me, *a);
         let teaches = mine.teaches && self.may_teach(me, now);
         Lessons {
             asking: mine.asking,
@@ -617,7 +693,7 @@ impl Circles {
 
     /// Someone who blocked them, in a party linked with theirs, looks offline.
     fn mate(&self, town: &impl Town, me: AccountId, a: AccountId, share: u16) -> Mate {
-        Mate { who: who(a), name: self.name(a), body: town.body(a).filter(|_| !self.social.blocked(me, a)), share, lends: self.social.person(a).is_some_and(|p| p.lends) }
+        Mate { who: who(a), name: self.name(a), body: body_for(town, me, a).filter(|_| !self.social.blocked(me, a)), share, lends: self.social.person(a).is_some_and(|p| p.lends) }
     }
 
     fn card<S: Storage>(&self, jobs: &Jobs<S>, town: &impl Town, me: AccountId) -> Option<CompanyCard> {
@@ -626,7 +702,7 @@ impl Circles {
             company: CompanyTag { id, name: x.name.clone(), tag: x.tag.clone() },
             bank: jobs.ledger().credits(company_account(id)),
             ranks: x.ranks.iter().map(|r| RankCard { name: r.name.clone(), may: r.may.iter().copied().collect(), daily: r.daily }).collect(),
-            members: x.members.iter().map(|(a, m)| Colleague { who: who(*a), name: self.name(*a), rank: m.rank, online: town.body(*a).is_some() }).collect(),
+            members: x.members.iter().map(|(a, m)| Colleague { who: who(*a), name: self.name(*a), rank: m.rank, online: town.is_on(*a) }).collect(),
         })
     }
 }

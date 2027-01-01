@@ -24,7 +24,7 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 
 `tests/makers.rs` has bots refine at Corrin Ring, and claim and build bases on Oru, while lines drop and the server is killed every 47 s. They start where they work: nobody flies there.
 
-`tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world. One of its tests is a known fault, ignored with its issue number: run it with `-- --include-ignored`.
+`tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world, and lands it with dead engines around the town.
 
 `tests/walk.rs` animates a bot's real walk for three bodies and looks for sliding or sinking feet, joints that jump and backwards steps.
 
@@ -33,6 +33,8 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 `tests/explore.rs` walks, jumps, climbs and crouches a careless beginner to every spot they can reach at Corrin, at Vantry and in the Tern, and fails on any they cannot get back from. It also uses every door and lift while someone stands in it. Reported faults are listed at `HANGAR` and `VANTRY`; take them out as they are mended. Its surveys do the same for places and ships that are not in the game yet.
 
 `tests/scramble.rs` lets six players at once sprint, jump, leap, crouch and climb at random through every ship, parked and in flight, and every building, while doors, ramps and lifts move round them. Nobody may pass through a wall or a shut hull, be caught in something solid, fall for long or get stuck, and every lift must carry its riders there and back. `SCRAMBLE=tern SECS=300 SEED=2 cargo test --release -p tl-bots --test scramble survey -- --ignored --nocapture` looks longer at one place; with `SHIFT=0.5` the walls are moved, to see that the checks notice.
+
+`tests/fortune.rs` plays a new account from nothing to its first ship: jobs, pay, the ship seller, and the new ship home again. It also flies every ship for sale from Corrin to Vantry and back, by hand and with "Land for me", and counts a ship that slides on to its pad as landed.
 
 `tests/abuse.rs` lets two to four players loose at random on the same doors, lifts, ramps, seats, crates and tows, with requests sent twice, lines that drop, a server that is killed and a disk that fails. After each act the books must balance, every crate must be in one place, and in the end everyone must be able to walk off. `SEEDS=100..900 cargo test --release -p tl-bots --test abuse riot` runs others.
 

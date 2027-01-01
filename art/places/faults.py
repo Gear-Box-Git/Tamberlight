@@ -9,8 +9,11 @@
   floating  props that hang above the floor, or stand off the wall they belong against
   through   props that pass through one another
   hollow    props drawn where nothing solid is
+  open      pipes and rails that end in the air without a cap, so that you look into them
+  hidden    screens whose writing cannot be read from in front of them
 """
 import importlib
+import importlib.util
 import sys
 
 import numpy as np
@@ -20,9 +23,10 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from .check import CELL, walk
+from .check import CELL, OPENS, walk
+from .kit.drift import _sites
 from .kit.materials import MATERIALS
-from .kit.mesh import Mesh, ry
+from .kit.mesh import Mesh, open_rings, ry
 
 EPS = 0.004        # metres: parts this close count as touching
 PROPS = ("pr_", "fl_", "hg_worklight", "hg_hose_reel", "hg_engine", "hg_stand")
@@ -37,7 +41,7 @@ class Shapes:
     """Triangles that rays can be shot at. Each has a part number; material tells glass and two-sided ones."""
 
     def __init__(self):
-        self.tris, self.nrm, self.part, self.glass, self.double = [], [], [], [], []
+        self.tris, self.nrm, self.part, self.glass, self.double, self.heap = [], [], [], [], [], []
 
     def add(self, mesh, m=np.eye(3), at=(0, 0, 0), part=0):
         m = np.asarray(m, float)
@@ -49,7 +53,8 @@ class Shapes:
                 k = len(i)
                 self.part.append(np.full(k, part) if np.isscalar(part) else part)
                 self.glass.append(np.full(k, mat in GLASS))
-                self.double.append(np.full(k, mat in DOUBLE))
+                self.double.append(np.full(k, mat in DOUBLE or mat == "work_boot"))
+                self.heap.append(np.full(k, mat.startswith(("hill_", "blown_"))))
         return self
 
     def done(self):
@@ -58,7 +63,7 @@ class Shapes:
         keep = np.linalg.norm(n, axis=1) > 1e-12
         n = np.where((n * np.concatenate(self.nrm)).sum(1, keepdims=True) < 0, -n, n)  # the way it faces, as the exporter decides it
         self.t, self.n = t[keep], n[keep] / np.linalg.norm(n[keep], axis=1, keepdims=True)
-        self.part, self.glass, self.double = (np.concatenate(x)[keep] for x in (self.part, self.glass, self.double))
+        self.part, self.glass, self.double, self.heap = (np.concatenate(x)[keep] for x in (self.part, self.glass, self.double, self.heap))
         _, same = np.unique(np.sort(np.round(self.t * 1e4).astype(int).view("i8,i8,i8")[..., 0], axis=1), axis=0, return_inverse=True)
         turned = np.zeros((2, same.max() + 1), bool)  # one triangle laid on another that faces the other way is seen from both sides
         up = (self.n * (1.0, 1.7, 2.9)).sum(1) > 0
@@ -91,7 +96,9 @@ class Shapes:
 def scene(place, hull=False):
     """Everything drawn, with doors shut and lifts down. `hull` adds the outside skin and the ground outside."""
     s = Shapes()
-    for lo, hi in getattr(importlib.import_module(f"art.places.sites.{place.name}"), "WAYS_OUT", ()):  # ways out that are meant count as glass
+    at = "art.places.sites."
+    site = place.name if importlib.util.find_spec(at + place.name) else "patchwork_" + place.name
+    for lo, hi in getattr(importlib.import_module(at + site), "WAYS_OUT", ()):  # ways out that are meant count as glass
         q = Mesh().slab("glass", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], bevel=0)
         s.add(q)
     keep = ("", "hull", "standin_terrain") if hull else ("",)
@@ -127,21 +134,41 @@ def _sphere(n):
 
 
 def floor(place, s, stood, pitch=0.05, gap=0.06):
-    """Under every place to stand, something must be drawn within `gap` of where the feet are."""
+    """Under every place to stand, something must be drawn within `gap` of where the feet are.
+    On rock and heaps, which are made solid with flat pieces, eight times as far will do, above or below: a hilltop cannot be followed closer."""
     c = np.array([(x * CELL, y, z * CELL) for (x, z), y in stood])
     n = int(round(CELL / pitch))
     off = (np.arange(n) + 0.5) * pitch - CELL / 2
     o = (c[:, None] + np.array([(a, 0.0, b) for a in off for b in off])).reshape(-1, 3)
     o[:, 0] += 0.0007
-    top = o + (0, 0.35, 0)
-    solid = np.zeros(len(o), bool)  # cells reach a little past an edge: only look where there is something to stand on
+    o = o[np.argsort(o[:, 0])]  # so that each box need only look at a slice
+    up = 0.35
+    top = o + (0, up, 0)
+    solid, under = np.zeros((2, len(o)), bool)  # cells reach a little past an edge: only look where there is something to stand on
     boxes = list(place.colliders) + [(np.asarray(b[0]) + p["travel"], *b[1:]) for p in place.points if p["kind"] == "lift" for b in place.colliders if b[3] == p["name"]]
     for c, h, r, _ in boxes:
-        near = np.flatnonzero((np.abs(o - c) < np.abs(r) @ h + 0.1).all(1))
+        reach = np.abs(r) @ h + 0.1
+        i, j = np.searchsorted(o[:, 0], (c[0] - reach[0], c[0] + reach[0]))
+        near = i + np.flatnonzero((np.abs(o[i:j] - c) < reach).all(1))
+        under[near] |= (np.abs((o[near] + (0, 0.05, 0) - c) @ r) < np.asarray(h)).all(1)       # feet end up on top of this one instead
         solid[near] |= (np.abs((o[near] - (0, 0.04, 0) - c) @ r) < np.asarray(h)).all(1)
+    low = -_sites().get(place.name, (0, 99))[1]       # where an outpost's sand runs out, the land takes over
+    solid &= (o[:, 1] > low + 0.02) & ~under
     o, top = o[solid], top[solid]
-    _, hit = s.shoot(top, np.tile([0, -1.0, 0], (len(o), 1)), 0.35 + gap, lambda k, r: np.where(s.double[k], abs(s.n[k, 1]), s.n[k, 1]) > 0.2)
-    return _spots(o[hit < 0], 0.5)
+    dist, hit = s.shoot(top, np.tile([0, -1.0, 0], (len(o), 1)), 0.35 + 8 * gap, lambda k, r: np.where(s.double[k], abs(s.n[k, 1]), s.n[k, 1]) > 0.2)
+    bad = (hit < 0) | (dist > up + gap) & ~s.heap[hit]
+    k = np.flatnonzero(bad)         # up a slope, what counts is how far off the slope is, not how far down
+    d, h = s.shoot(o[k] + (0, 8 * gap + 0.12, 0), np.tile([0, -1.0, 0], (len(k), 1)), 2.0, lambda k, r: s.heap[k] & (s.n[k, 1] > 0.2))
+    bad[k[(h >= 0) & (np.abs(d - 8 * gap - 0.12) * s.n[h, 1] < 8 * gap)]] = False
+    k = np.flatnonzero(bad)         # and a lip along the edge of a heap counts once it is as wide as a boot is long
+    lip = np.zeros(len(o), bool)
+    for side in ((0, 0), (0.4, 0), (-0.4, 0), (0, 0.4), (0, -0.4)):
+        _, h = s.shoot(o[k] + (side[0], 1.5, side[1]), np.tile([0, -1.0, 0], (len(k), 1)), 4.0, lambda k, r: s.n[k, 1] > 0.05)
+        lip[k] |= (h >= 0) & s.heap[h]
+    if lip.any():
+        _, cell, many = np.unique(np.round(o[lip] / 0.5).astype(int), axis=0, return_inverse=True, return_counts=True)
+        bad[np.flatnonzero(lip)[many[cell.ravel()] < 0.5 * (0.5 / pitch) ** 2]] = False
+    return _spots(o[bad], 0.5)
 
 
 def eyes(stood, n=50, seed=3):
@@ -150,7 +177,7 @@ def eyes(stood, n=50, seed=3):
     return pick + np.column_stack([0 * pick[:, 0], np.tile([1.62, 0.9, 1.62, 2.0], n)[:len(pick)], 0 * pick[:, 0]])
 
 
-def cracks(s, at, rays=60000, far=90.0):
+def cracks(s, at, rays=60000, far=130.0):
     """Lines of sight that leave the room without going through glass. A surface seen from behind isn't drawn, so it hides nothing."""
     d = _sphere(rays)
     out = []
@@ -196,7 +223,7 @@ def loose(mesh, walled=False):
     t, nr, lab = parts(mesh)
     s = Shapes()
     s.tris, s.nrm, s.part = [t], [nr], [lab]
-    s.glass = s.double = [np.zeros(len(t), bool)]
+    s.glass = s.double = s.heap = [np.zeros(len(t), bool)]
     s.done()
     e = np.concatenate([s.t[:, [0, 1]], s.t[:, [1, 2]], s.t[:, [2, 0]]])
     own = np.tile(s.part, 3)
@@ -298,6 +325,22 @@ def floating(place):
     return out
 
 
+def crosses(tris, lo, hi):
+    """Which of these triangles have any part inside a box."""
+    c, h = (lo + hi) / 2, (hi - lo) / 2
+    t = tris - c
+    hit = ((t.min(1) < h) & (t.max(1) > -h)).all(1)
+    t = t[hit]
+    e = np.stack([t[:, 1] - t[:, 0], t[:, 2] - t[:, 1], t[:, 0] - t[:, 2]], 1)
+    ways = [np.cross(e[:, 0], e[:, 1])] + [np.cross(e[:, k], a) for k in range(3) for a in np.eye(3)]
+    keep = np.ones(len(t), bool)
+    for w in ways:  # apart if there is a way to look at them in which they do not overlap
+        d, r = np.einsum("nij,nj->ni", t, w), np.abs(w) @ h
+        keep &= (d.min(1) <= r) & (d.max(1) >= -r)
+    hit[hit] = keep
+    return hit
+
+
 def through(place, deep=0.03):
     """Pairs of props where an edge of one goes into the other by more than `deep` at both ends."""
     s = Shapes()
@@ -342,6 +385,63 @@ def hollow(place):
     return out
 
 
+def open_ends(s, clear=0.12):
+    """Rings of edges with nothing beyond them: the ends of pipes made without caps. Fine inside a post, not in the air."""
+    ends, out = [], []
+    for _, c, way in open_rings(s.t, s.double):
+        ends.append(c)
+        out.append(way)
+    if not ends:
+        return np.zeros((0, 3))
+    ends, out = np.array(ends), np.array(out)
+    near = cKDTree(ends).query_pairs(0.004, output_type="ndarray")
+    joined = near[(out[near[:, 0]] * out[near[:, 1]]).sum(1) < -0.9].ravel()  # one length of a pipe goes on where another ends
+    alone = np.setdiff1d(np.arange(len(ends)), joined)
+    if not len(alone):
+        return np.zeros((0, 3))
+    ends, out = ends[alone], out[alone]
+    look = _sphere(120)
+    o, d = np.repeat(ends + out * 0.002, 120, 0), np.tile(look, (len(ends), 1))
+    front = (d * np.repeat(out, 120, 0)).sum(1) > 0.35
+    far, hit = s.shoot(o, d, 1.0, lambda k, i: np.ones(len(k), bool), most=1)
+    within = (hit >= 0) & ((s.n[hit] * d).sum(1) > 0) & ~s.double[hit]  # it sees the back of a wall, so it is shut up inside something
+    seen = (front & (far > clear) & ~within).reshape(-1, 120).sum(1) / front.reshape(-1, 120).sum(1)
+    ends, out = ends[seen > 0.3], out[seen > 0.3]
+    # Looking in, a lid or the bottom of a bowl faces you. The inside of a pipe faces away, and is not drawn.
+    side = np.cross(out, np.where(np.abs(out[:, :1]) < 0.7, (1.0, 0, 0), (0, 1.0, 0)))
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    empty = np.zeros(len(ends), int)
+    for tilt in (side, -side, np.cross(out, side), -np.cross(out, side)):
+        d = 0.35 * tilt - out
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        _, hit = s.shoot(ends - d * 0.004, d, 1.0, lambda k, i: np.ones(len(k), bool), most=1)
+        empty += (hit < 0) | (((s.n[hit] * d).sum(1) > 0) & ~s.double[hit])
+    return ends[empty >= 3]
+
+
+def hidden(place, s, eye=0.9, enough=0.97):
+    """Standing screens that something covers for someone standing before the middle of them."""
+    out = []
+    for (_, piece, group), items in place.inst.items():
+        words = [q for mat, q in place._find(piece)[1].parts.items() if mat in ("screen_ink", "screen_mark")]
+        if group or not words or not (piece.startswith(PROPS) or piece in OPENS):
+            continue
+        t = np.concatenate([p[i] for q in words for p, _, _, _, i in q])
+        n = np.concatenate([nn[i].mean(1) for q in words for _, nn, _, _, i in q])
+        for m, at, _ in items:
+            c = t.mean(1) @ np.asarray(m).T + at
+            way = (n @ np.asarray(m).T).mean(0)
+            if np.linalg.norm(way) < 0.7:  # writing that faces every way is on a tool, not a screen
+                continue
+            way /= np.linalg.norm(way)
+            to = c.mean(0) + way * eye - c
+            far = np.linalg.norm(to, axis=1)
+            hit, _ = s.shoot(c + way * 0.004, to / far[:, None], far, lambda k, i: ~s.glass[k], most=4)
+            if np.isinf(hit).mean() < enough:
+                out.append("%s at (%.2f, %.2f, %.2f): %d%% can be read" % (piece, *at, 100 * np.isinf(hit).mean()))
+    return out
+
+
 def look(name, closed=True):
     place = importlib.import_module(f"art.places.sites.{name}").build()
     stood = set()
@@ -353,8 +453,12 @@ def look(name, closed=True):
     out = {"floor": floor(place, whole, stood)}
     if closed and inside:
         at = eyes(inside)
-        out["cracks"], out["leaks"] = cracks(s, at), leaks(whole, at)
+        out["cracks"] = cracks(s, at)
+        if not getattr(importlib.import_module(f"art.places.sites.{name}"), "SUNLESS", False):
+            out["leaks"] = leaks(whole, at)
     out["loose"] = [f"{piece}: {x}" for piece, mesh in {p: q for p, _, _, q in props(place)}.items() for x in loose(mesh, piece in WALLED)]
+    out["open"] = _spots(np.repeat(open_ends(s), 2, 0), 0.02)
+    out["hidden"] = hidden(place, s)
     out["floating"], out["through"], out["hollow"] = floating(place), through(place), hollow(place)
     return out
 

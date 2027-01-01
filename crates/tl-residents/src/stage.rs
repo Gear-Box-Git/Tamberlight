@@ -47,7 +47,7 @@ impl Spot {
             }
             Near::Place(name) => {
                 let here = |p: &Pose| world.change_frame(from, &Velocity::default(), p.frame, tick).map_or(f64::INFINITY, |(f, _)| f.pos.distance(p.pos));
-                let all = tl_sim::scene().iter().filter(|b| b.name == name).map(|b| (b, b.out(at, turn)));
+                let all = tl_sim::scene().iter().filter(|b| b.name == name).map(|b| (b, b.out(at, b.place.tilt(at) * turn)));
                 all.min_by(|a, b| here(&a.1).total_cmp(&here(&b.1))).map(|(_, p)| p)
             }
         }
@@ -62,6 +62,23 @@ pub enum How {
     Sit,
     /// On their back, head towards -Z. For someone hurt.
     Lie,
+}
+
+/// What somebody who stands is busy with. Two who face each other talk instead. For show only:
+/// `client/places/manners.gd` draws it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum Busy {
+    /// Arms folded, a hand on a hip, a look round.
+    #[default]
+    Wait,
+    /// At the slate on their arm.
+    Read,
+    /// A mug in hand.
+    Drink,
+    /// Both hands at something about 1 m high, 0.4 m in front of them.
+    Work,
+    /// Against a wall 0.36 m behind them.
+    Lean,
 }
 
 fn whole() -> f64 {
@@ -188,6 +205,12 @@ pub struct Looks {
     pub dye: String,
     #[serde(default)]
     pub home: Option<Spot>,
+    /// What they do there.
+    #[serde(default)]
+    pub busy: Busy,
+    /// Where to find them when their shift is over, in the same building. At home if there is none.
+    #[serde(default)]
+    pub evening: Option<Spot>,
 }
 
 #[derive(Clone, Debug)]
@@ -225,6 +248,13 @@ impl Stages {
         all
     }
 
+    /// Where somebody whom no beat needs just now is at this hour of the towns' clock.
+    pub fn usual(&self, library: &Library, who: &str, hour: u32) -> Option<&Spot> {
+        let looks = self.looks.get(who)?;
+        let works = library.characters.get(who).is_none_or(|c| c.shift.covers(hour));
+        looks.evening.as_ref().filter(|_| !works).or(looks.home.as_ref())
+    }
+
     pub fn of(&self, story: &str, beat: &str) -> Option<&Stage> {
         self.beats.get(story)?.get(beat)
     }
@@ -232,6 +262,7 @@ impl Stages {
     /// Every spot that has to be somewhere, and what it is for.
     pub fn spots(&self) -> impl Iterator<Item = (String, &Spot)> {
         let homes = self.looks.iter().filter_map(|(who, l)| Some((format!("home of {who}"), l.home.as_ref()?)));
+        let homes = homes.chain(self.looks.iter().filter_map(|(who, l)| Some((format!("evening of {who}"), l.evening.as_ref()?))));
         let stages = self.beats.iter().flat_map(|(s, all)| all.iter().map(move |(b, stage)| (format!("{s}/{b}"), stage)));
         homes.chain(stages.flat_map(|(name, stage)| {
             let people = stage.people.iter().map(|s| (&s.who, &s.spot));

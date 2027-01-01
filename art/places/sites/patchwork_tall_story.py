@@ -4,6 +4,7 @@ Frame: origin on the ground floor in the middle, door at +Z towards the pad.
 """
 import numpy as np
 
+from ..kit.drift import DUST, lie
 from ..kit.mesh import Mesh, align_y, rx, ry
 from ..kit.place import Place
 from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
@@ -14,13 +15,13 @@ SITE = dict(body=4, lat=-48.988, lon=75.166, heading=180.0, radius=51.0, type="r
 H = 4.4           # floor to floor
 RUN = 5.75
 LEVELS = ("patch", "calloway", "volt")
-DIRT = dict(mat="apron", color=0.8)
+DIRT = dict(mat="apron_dry", color=0.8)
 
 
 def build():
     p = Place("tall_story", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
-    pl.footing(g, [(-10, 10, -10, 11), (-13, 13, 11, 37)], holes=[(-4, 4, -4, 4)], **DIRT)
+    pl.footing(g, [(-10, 10, -10, 11), (-13, 13, 11, 37)], holes=[(-4, 4, -4, 4)], over=lie(p, DUST), **DIRT)
     pl.ramp(g, 0, 37, 0, 6, **DIRT)
     pl.ramp(g, -10, 0, -90, 4, **DIRT)
     pl.pad(p, g, "pad_1", 0, 24, 10)
@@ -81,6 +82,7 @@ def build():
         for z0, z1, w in ((4.6, 5.6, 3.8), (5.6, 6.2, 2.7), (6.2, 6.7, 1.1)):  # out to the rim of the hull
             f.collide((2 * w, 0.3, z1 - z0), q @ np.array([0, top - 0.15, (z0 + z1) / 2]), q)
         pl.rail(f, q @ np.array([-4.5, top, 4.5]), q @ np.array([4.5, top, 4.5]))
+    sv.stool(f, (0.6, 2 * H, -2.3), 20, ORANGE)  # at the relay desk
     p.own_mesh("floors", f)
     leaf(p, "door_foot", "patch", (2, 0, 4), 180, 1.8)
 
@@ -92,7 +94,7 @@ def build():
     p.put("pw_bunk", (0.6, H, 3.5), 180)
     p.point("bed_1", "bed", (0.6, H, 2.6), 1.5, label="Sleep")
     p.put("pw_table", (0.5, H, -0.6), 15, scale=(0.85, 1, 0.85))
-    p.put("pw_galley", (-3.66, H, 1.9), 90, scale=(0.8, 1, 1))
+    p.put("pw_galley", (-3.645, H, 2.4), 90, scale=(0.8, 1, 1))
     p.put("pr_locker", (-1.0, H, 3.7), 180)
     p.put("pl_radio_rack", (3.65, 2 * H, -1.7), -90)
     p.put("pl_radio_rack", (3.65, 2 * H, -3.1), -90, tint="#D8C8B0")
@@ -137,10 +139,12 @@ def build():
 
     p.spawn("pad", (0, 0, 20), 0)
     p.spawn("cabin", (-2, H, -1), 0)
-    for n, (c, e) in enumerate((("#FFB070", 2.4), ("#FFC98A", 2.4), ("#CFE0FF", 2.2))):
+    for n, (c, e) in enumerate((("#FFB070", 2.4), ("#FFC98A", 2.4), ("#CFE0FF", 4.5))):
         p.light((0, H * n + 3.4, 0.4), c, e, 8, shadow=n == 1, far=50)
-        p.probe((0, H * n + 2, 0), (8, 4, 8), ("#A08C74", "#B09A80", "#8890A0")[n], 0.7)
+        p.probe((0, H * n + 2, 0), (8, 4, 8), ("#A08C74", "#B09A80", "#A4ACBC")[n], (0.7, 0.7, 1.5)[n])
         p.volume(f"interior_{n + 1}", "interior", (0, H * n + 2, 0), (8.6, 4.4, 8.6))
+    for x, z in ((-3.0, -3.0), (3.0, 2.6)):  # the far corners of the radio room
+        p.light((x, 2 * H + 2.9, z), "#FFD9A8", 2.4, 6, far=40)
     p.light((2, 3.2, 8.2), "#FFC98A", 2.0, 9, far=120)
     p.light((-2.6, 13.8, 9.2), "#FFE2BC", 6, 14, far=200)
     p.view("outside", (-22, 7, 30), (0, 12, 0), 74)

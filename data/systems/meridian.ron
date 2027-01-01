@@ -3,6 +3,7 @@
 (
     name: "Meridian",
     half: (26.0, 6.5, 45.0),
+    flaps: Some(((15.9, -2.44, 28.27), (8.86, 0.27, 3.73))), // the right one: middle and half size
     hull: 1980.0,
     structure: 1580.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -17,13 +18,13 @@
     ),
     shield: (sides: 4, strength: 870.0, regen: 74.0),
     rooms: [
-        (name: "wash_left", at: (-3.0, 0.6, 13.95), half: (1.6, 1.3, 1.45)), // 0
-        (name: "wash_right", at: (3.0, 0.6, 13.95), half: (1.6, 1.3, 1.45)), // 1
+        (name: "wash_left", at: (-3.67, 0.6, 13.95), half: (2.26, 1.3, 1.45)), // 0
+        (name: "wash_right", at: (3.67, 0.6, 13.95), half: (2.26, 1.3, 1.45)), // 1
         (name: "engine_room", at: (0.0, -2.3, 20.75), half: (3.4, 1.2, 6.75)), // 2
         (name: "hold", at: (0.0, -2.3, 2.0), half: (5.0, 1.2, 12.0)), // 3
         (name: "lobby", at: (0.0, -2.3, -16.5), half: (3.4, 1.2, 6.5)), // 4
-        (name: "bar", at: (0.0, 0.6, 18.95), half: (6.13, 1.3, 3.55)), // 5
-        (name: "washrooms", at: (0.0, 0.6, 13.95), half: (5.93, 1.3, 1.45)), // 6
+        (name: "bar", at: (0.0, 0.6, 18.95), half: (5.65, 1.3, 3.55)), // 5
+        (name: "washrooms", at: (0.0, 0.6, 13.95), half: (1.3, 1.3, 1.45)), // 6
         (name: "cabin", at: (0.0, 0.6, 1.25), half: (5.49, 1.3, 11.25)), // 7
         (name: "crew", at: (0.0, 0.6, -20.5), half: (4.78, 1.3, 3.0)), // 8
         (name: "hall", at: (0.0, 0.6, -13.75), half: (5.2, 1.3, 3.75)), // 9
@@ -32,14 +33,14 @@
     doors: [(2, 3), (3, 4), (5, 6), (6, 7), (7, 9), (8, 9), (1, 6), (0, 6), (8, 10)],
     passages: [(4, 9)],
     bays: [
-        (part: Reactor, room: 2, at: (2.31, -2.31, 25.0), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
-        (part: Cooler, room: 2, at: (-2.31, -2.31, 25.0), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
-        (part: Shield, room: 2, at: (-2.31, -2.31, 22.25), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
-        (part: LongDrive, room: 2, at: (2.31, -2.31, 22.25), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
-        (part: AirPlant, room: 2, at: (-2.31, -2.31, 16.75), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
-        (part: Scanner, room: 2, at: (2.31, -2.31, 16.75), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
-        (part: Engines, room: 2, at: (2.31, -2.31, 19.5), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
-        (part: Tanks, room: 2, at: (-2.31, -2.31, 19.5), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Reactor, room: 2, at: (2.26, -2.33, 24.75), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Cooler, room: 2, at: (-2.26, -2.33, 24.75), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Shield, room: 2, at: (-2.26, -2.33, 22.0), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: LongDrive, room: 2, at: (2.26, -2.33, 22.0), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: AirPlant, room: 2, at: (-2.26, -2.33, 16.5), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Scanner, room: 2, at: (2.26, -2.33, 16.5), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Engines, room: 2, at: (2.26, -2.33, 19.25), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Tanks, room: 2, at: (-2.26, -2.33, 19.25), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -45.0), hp: 230.0, stops: 0.15, mass: 1050.0, drag: 21.9),

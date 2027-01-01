@@ -21,6 +21,19 @@ class Things:
 	var prizes := {}
 
 
+## Stands in for the scene that has the people about.
+class Passing extends Node3D:
+	var all := []
+	func people() -> Array: return all
+
+
+## Stands in for an outpost with one desk.
+class Desks extends Node3D:
+	var place := "ostrell_bastion"
+	var desk := "term_shop"
+	func points() -> Array: return [{"name": desk, "kind": "terminal", "at": [0.0, 0.0, 0.0], "radius": 1.8}]
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -51,12 +64,25 @@ func _run() -> void:
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 1, "point": "door_clinic"})
 	expect(hands.press(me, -1, func(_id: String) -> bool: return false), {})
+	# Right up against it, past the spot its button is at.
+	expect(offer(hands, me, -1, door + Vector3(0.2, 0, 0.65), door + Vector3(0.2, 1, 4)), ["Open the door"])
+	expect(offer(hands, me, -1, door + Vector3(0.2, 0, 0.5), door + Vector3(6, 1, 0.5)), [])
 	# What a story asks for comes first, also half a metre further off and at eye height. Then the door is there again.
 	var notice := {"act": "Look", "position": door + Vector3(0.5, 1.6, 0), "up": Vector3.UP, "radius": 1.3, "text": "Read the notice"}
 	expect(offer(hands, me.merged({"marks": [notice]}), -1, door + Vector3(0, 0, 1), door), ["Read the notice"])
 	expect(hands.press(me, -1, use), {"type": "Story", "value": "Look"})
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
+	# Nor does somebody passing by take the door's place, with full hands or not. Once it is open they can be talked to.
+	var passing := Passing.new()
+	hands.scene = passing
+	passing.all = [{"at": door + Vector3(0.2, 0, 0.4), "name": "Petra Kaplan", "resident": 12}]
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
+	var full := me.merged({"person": {"carrying": 3, "stance": "Stand"}}, true)
+	expect(offer(hands, full, -1, door + Vector3(0, 0, 1), door), ["Put down", "Open the door"])
 	vantry.set_point("door_clinic", 1.0, 0.0)
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Talk to Petra Kaplan"])
+	hands.scene = null
+	passing.free()
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door + Vector3(0, 0, 9)), [])
 
@@ -147,6 +173,10 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	all.locks = {"2/warn_door_side": [1.0, now]}
 	expect(offer(hands, me, -1, ground, button), ["Press again to let all the air out and open the door to space"])
+	for d: Dictionary in tern.data.doors:
+		if not "outside" in d["joins"]:
+			all.locks = {"2/warn_%s" % d["name"]: [1.0, now]}
+			expect("the air in here" in hands._door_words(2, d), true)
 	all.locks = {"2/warn_door_side": [2.0, now]}
 	expect(offer(hands, me, -1, ground, button), ["Press again to open. Step out and the ship leaves you behind"])
 	all.locks = {}
@@ -178,6 +208,23 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
+	# An outpost's counter trades nothing. Maps hang in some places and aboard some ships.
+	var outpost := Desks.new()
+	outpost.position = Vector3(0, 0, -3000)
+	all.add_child(outpost)
+	all.places[6] = outpost
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), [])
+	outpost.desk = "term_map"
+	expect(offer(hands, me, -1, outpost.position + Vector3(0, 0, 1), outpost.position), ["Look at the map"])
+	expect(hands.press(me, -1, use), {"screen": "map"})
+	var desks: Array = tern.data.raw.get("terms", [])
+	tern.data.raw["terms"] = [{"name": "term_map", "pos": tern.data.seat("pilot")["pos"] + Vector3(0, 0, 3), "use": "map", "reach": 1.3}]
+	var chart: Vector3 = tern.global_transform * tern.data.raw["terms"][0]["pos"]
+	expect(offer(hands, me, 2, chart + Vector3(0, 0, 1), chart), ["Look at the map"])
+	expect(hands.press(me, 2, use), {"screen": "map"})
+	tern.data.raw["terms"] = desks
+	all.places.erase(6)
+	outpost.free()
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), []) # a guard
 	all.players[4] = true
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), ["Trade with them"])
@@ -201,7 +248,7 @@ func _run() -> void:
 	me["landing"] = {"state": "cleared"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
-	# A tent of someone's: its door outside, and the console inside.
+	# A tent of someone's: its door outside, and the panel beside it inside.
 	var base := BaseSite.create("Home", func(_x: float, _z: float) -> float: return 1.0)
 	base.position = Vector3(-900, 0, 0)
 	all.add_child(base)
@@ -214,7 +261,19 @@ func _run() -> void:
 	base.set_point("door_4", 1.0, 0.0)
 	expect(offer(hands, me, -1, flap + Vector3(0, 0, -1), flap), ["Shut the door"])
 	expect(absf(base.model.leaves[4].position.x - 1.2) < 0.2 or absf(base.model.leaves[4].position.x - 3.8) < 0.2, true)
-	expect(offer(hands, me, -1, flap + Vector3(0, 0, 2.6), flap + Vector3(0, 0, 1.7)), ["See to the base"])
+	# In every room with a way in, the panel works for whoever stands at it, and the door for whoever stands at that.
+	for kind: String in BaseModel.load_spec().modules:
+		base.set_point("door_4", 0.0, 0.0)
+		base.show_modules([{"id": 4, "kind": kind, "x": 8, "z": 8, "turn": 1, "level": 1, "running": true, "health": 10}])
+		if base.model.leaves.is_empty():
+			continue
+		var leaf: Transform3D = base.global_transform * base.model.leaves[4].transform
+		leaf.origin.y = base.global_position.y
+		var panel: Vector3 = base.global_transform * base.model.panels[4]
+		panel.y = leaf.origin.y
+		expect([kind, offer(hands, me, -1, panel + leaf.basis.z * 0.7, panel)], [kind, ["See to the base"]])
+		expect(hands.use["screen"], "base")
+		expect([kind, offer(hands, me, -1, leaf * Vector3(0, 0, 1.3), leaf.origin)], [kind, ["Open the door"]])
 
 	# The server says when a crate is strapped down and let go.
 	var entities: Node3D = load("res://boot/entities.gd").new()
@@ -253,6 +312,11 @@ func _run() -> void:
 	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
+	# Wing lights from the start, landing lights only on the lift engines with the legs out.
+	for step: Array in [[0.0, 0.5, false], [1.0, 0.5, true], [1.0, 0.0, false]]:
+		entities._outside_lights(20, {"gear": step[0], "lift": step[1]})
+		expect(entities.ships[20]._lights_on[&"nav"], true)
+		expect(entities.ships[20]._lights_on.get(&"landing", false), step[2])
 	expect(ShipFiles.is_loaded("fry"), true)
 	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.
 	var seam_work := SeamRock.create(3)
@@ -317,6 +381,12 @@ func _run() -> void:
 	var hints := func() -> Array: return tools.prompts(me, [rock], view).map(UiHintList.words)
 	expect(hints.call(), ["Take out the cutter"])
 	expect(tools.input(me, change, trigger), {"tool": "Cutter", "trigger": true})
+	# A seam that is worked out says so, and for how long.
+	var fresh := rock.state
+	rock.show_state(fresh.merged({"gone": true, "back_s": 170}, true))
+	expect(tools.prompts(me, [rock], view)[0]["off"], "nothing left in it for 3 min, try another")
+	rock.show_state(fresh)
+	expect(tools.prompts(me, [rock], view)[0]["off"], "")
 	expect(hints.call(), ["Warm the rock (hold)", "Take out the drill"])
 	tools.input(me, change, nothing)
 	expect(hints.call(), ["Test the rock (hold)", "Put the tool away"])
@@ -327,7 +397,7 @@ func _run() -> void:
 	rock.show_state({"heat": 0.95, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
 	expect(hints.call(), ["Crack the rock: too hot, let it cool", "Put the tool away"])
 	rock.show_state({"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": true})
-	expect(hints.call(), ["Put the tool away"])
+	expect(hints.call(), ["Work the rock: nothing left in it for 1 min, try another", "Put the tool away"])
 	me["person"]["carrying"] = 3
 	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
 	expect(hints.call(), [])
@@ -451,19 +521,53 @@ func _run() -> void:
 	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Crate to bring to the pad")
 	expect(guide.markers(st, all, vantry.global_transform * Vector3(41, 0, 50), -1, false)[0]["name"], "Job board")
 	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Job board")
-	expect(lead.call("Burn", 2, false), "")
+	expect(lead.call("Burn", 2, false), "Pilot's seat")
+	expect(lead.call("Land", -1, false), "Your ship")
 	st.jobs = []
-	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])
-	st.offers = [{"guide": true}]
-	expect(guide.markers(st, all, Vector3.ZERO, -1, false).size(), 1)
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false).map(func(m: Dictionary) -> Array: return [m["name"], m["idle"]]), [["Job board", true]])
+	# Your own ship, and not one that is nearer. She has a marker of her own when she is not where you are going.
+	var mine := {"mine": {"id": 2, "position": all.ships[2].global_position, "distance": 90.0}}
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Job board", "Your ship"])
+	# Told to put the crate down here, they get paid: it lands on the square.
+	st.jobs = [{"goal": "Deliver", "good": "cold_medicine", "to": "vantry.clinic"}]
+	var told := []
+	for away: float in [0.3, 0.9, 1.5, 2.0, 2.4, 4.0]:
+		var stood: Vector3 = vantry.global_transform * Vector3(71.6 - away, 0, 4.95)
+		if guide.markers(st, all, stood, -1, true)[0].get("note", "") == "put the crate down here":
+			told.append(away)
+			expect(absf(away - hands.PUT_DOWN) <= 0.9, true)
+	expect(told, [0.3, 0.9, 1.5])
+	st.jobs = [{"goal": "Burn"}]
+	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
+	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])
+	# The marker led through the hull of a ship that was shut, with no word of how to get in.
+	var into := func(carrying: bool) -> Array:
+		st.jobs = [{"goal": "Load" if carrying else "Sit", "good": "cold_medicine"}]
+		var m: Dictionary = guide.markers(st, all, cargo - Vector3(6, 0, 0), -1, carrying, [], mine)[0]
+		return [m.get("note", ""), m["position"].distance_to(cargo) < 0.1]
+	expect(into.call(true), ["open the ramp here", true])
+	tern.set_group(&"door_side", 1.0)
+	expect(into.call(true), ["open the ramp here", true])
+	expect(into.call(false), ["", false])
+	tern.set_group(&"door_cargo", 1.0)
+	expect(into.call(true), ["", false])
+	tern.set_group(&"door_cargo", 0.0)
+	tern.set_group(&"door_side", 0.0)
+	# A port where your ship has to stand is not walked to.
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [{"name": "1 of 1", "distance": 51.0, "landed": true}], mine).map(func(m: Dictionary) -> String: return m["name"]), ["Your ship"])
+	# A story's place is walked to where it is near, and flown to where it is far.
+	var story := mine.merged({"errand": {"aboard": false}})
+	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 80.0}], story)[0]["name"], "Vex")
+	expect(guide.markers(st, all, Vector3.ZERO, 2, false, [{"name": "Vex", "distance": 9.0e6}], story)[0]["name"], "Pilot's seat")
 
 	await _outposts()
 	await _warm_up()
 	await _freeze_line()
 	await _speed_test()
 
+	_lying_view()
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 86 else 0)
+	quit(1 if failed > 0 or checks < 89 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.
@@ -504,7 +608,9 @@ func _freeze_line() -> void:
 	await process_frame
 	expect(log.freezes > before, true)
 	var text := FileAccess.get_file_as_string("user://" + FrameLog.FILE)
-	var found := Array(text.split("\n")).filter(func(l: String) -> bool: return l.begins_with("freeze") and l.contains("a slow test 8"))
+	# A busy machine sleeps longer than it is asked to.
+	var found := Array(text.split("\n")).filter(func(l: String) -> bool:
+		return l.begins_with("freeze") and l.contains("a slow test ") and l.get_slice("a slow test ", 1).to_float() >= 79.0)
 	expect(found.size(), 1)
 	expect(FrameLog.begin(self) == log, true)
 
@@ -525,7 +631,12 @@ func _speed_test() -> void:
 	expect(lines[3].begins_with("ships_22"), true)
 	expect(test._stage.find_children("*", "ShipModel", true, false).size() + test._stage._flames.size(), 22 + 21)
 	await process_frame
+	var log := FrameLog.begin(self)
+	expect(log._place().begins_with("speed test"), true)
+	# The log outlives the scene, and a lambda can count as valid when its scene is gone. A method never does.
+	expect(log.place.is_custom(), false)
 	test.free()
+	expect(log._place().begins_with("between scenes"), true)
 
 
 func _outposts() -> void:
@@ -583,3 +694,30 @@ class Guns:
 
 	func is_down() -> bool:
 		return false
+
+
+## Someone knocked down sees the room, and not the inside of their own collar.
+func _lying_view() -> void:
+	var rig := PersonRig.new()
+	rig.auto_update = false
+	rig.always_animate = true
+	root.add_child(rig)
+	rig.set_look("res://assets/character/body_m.glb", "", false)
+	rig.set_motion(Vector3(0, 0, -500), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
+	var camera := PersonCamera.new()
+	root.add_child(camera)
+	camera.rig = rig
+	var go := func() -> float:
+		for i in 240:
+			rig.advance(1.0 / 60.0)
+			camera.follow(1.0 / 60.0)
+		return camera.global_position.y - rig.eye_transform().origin.y
+	expect(absf(go.call()) < 0.05, true)
+	camera.down = true
+	rig.set_down(1)
+	expect(go.call() > 0.6, true)
+	camera.down = false
+	rig.set_down(0)
+	expect(absf(go.call()) < 0.05, true)
+	rig.queue_free()
+	camera.queue_free()

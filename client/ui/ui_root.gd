@@ -13,7 +13,10 @@ const SCREENS := {
 	"credits": preload("res://ui/screens/credits_screen.gd"),
 	"map": preload("res://ui/screens/map_screen.gd"),
 	"jobs": preload("res://ui/screens/jobs_screen.gd"),
+	"begin": preload("res://ui/screens/begin_screen.gd"),
 	"trade": preload("res://ui/screens/trade_screen.gd"),
+	"ships": preload("res://ui/screens/ships_screen.gd"),
+	"yard": preload("res://ui/screens/yard_screen.gd"),
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),
@@ -32,6 +35,7 @@ const SCREENS := {
 	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
 	"workbench": preload("res://gear/locker/workbench.gd"),
 	"range": preload("res://gear/locker/range_screen.gd"),
+	"kit": preload("res://gear/kit/kit_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -43,9 +47,17 @@ var sound: UiSound
 var controls: UiControls
 var quit := func() -> void: get_tree().quit()
 var _burn := {} ## the burn as it was a frame ago
+var _next_by := 0 ## When to stop waiting for the second burn of a course that goes round a moon.
 var _gave_up := false ## the pilot took the course away
+var _plot_later := "" ## a place chosen before taking the pilot's seat
 var _autoland := false
+## Share of a tank a landing from space may take, with a little to spare, and metres that count as high.
+const LANDING_FUEL := 0.4
+const HIGH := 30_000.0
 var _warming := false
+var _damped := false
+var _grip := 1.0 ## on the crossing, when it was last seen warming
+var _crossing_to := ""
 var _hull_last := 0.0 ## a frame ago
 var _stuck_at := Vector3.INF ## where the pushing began; for a ship only x, its distance from the pad
 var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
@@ -60,7 +72,11 @@ var _backdrop: ColorRect
 var _trail: Array[String] = [] # screens to return to
 var _player := "Pilot"
 var _joining := false
+var _untold: Array = [] ## how the joining goes, [words, tone], for when a screen that can say it is up again
+var _wrist_page := "" ## the page the flat wrist was on, to come back to
 var _chatting := false
+var _beginning := false # there was a first job to choose, as last heard
+var _begin_waits := false # it could not come up yet, because something else was open
 var _shown_frame := -1 # focus moving by itself as a screen opens makes no sound
 
 
@@ -140,6 +156,7 @@ func _process(dt: float) -> void:
 	_watch_burn()
 	_watch_autoland()
 	_watch_wick()
+	_watch_damper()
 	_watch_hull()
 	_watch_stuck(dt)
 	state.dampeners = controls.dampeners
@@ -176,6 +193,8 @@ func _process(dt: float) -> void:
 			open("test")
 		elif Input.is_action_just_pressed("helmet") and state.context == "foot" and not "helmet" in UiActions.NOT_YET:
 			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)}, UiWords.HELMET)
+		elif Input.is_action_just_pressed("kit") and not state.fight.is_empty() and not state.fight.get("down", false):
+			open("kit")
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 
@@ -183,14 +202,31 @@ func _process(dt: float) -> void:
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
 func _watch_burn() -> void:
 	var b := state.burn
+	if not b.is_empty():
+		_next_by = 0
+	elif _next_by > 0 and Time.get_ticks_msec() > _next_by:
+		_next_by = 0
+		controls.cut_engines()
+		state.notice.emit("No way on from here. Set the course again on the map", "attention")
+	if _plot_later != "" and state.context == "pilot" and not state.retrying:
+		var place := _plot_later
+		_plot_later = ""
+		if b.is_empty() and not near(place):
+			_set_course(place)
 	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
-		if _burn.get("state") == "burning":
+		var how: String = state.ship.get("burn_ended", "")
+		if _burn.get("state") == "burning" and how == "arrived" and _burn.get("round") != null:
+			# The second burn is plotted by itself, and the lever stays open for it.
+			_next_by = Time.get_ticks_msec() + 3000
+			state.notice.emit("Round %s. Now on to %s" % [_burn["round"], _burn.get("to", "")], "good")
+		elif _burn.get("state") == "burning":
 			controls.cut_engines()
-			var how: String = state.ship.get("burn_ended", "")
 			if how != "arrived" and (how != "" or float(_burn.get("left_s", 0.0)) > 2.0):
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:
 				state.notice.emit("The burn is over. Engines off", "good")
+		elif state.ship.get("burn_ended", "") == "strayed" and not state.destination.is_empty() and str(state.wick.get("to", "")) == "":
+			link.set_course(str(state.destination["body"]), "set_course") # from here, without bothering the pilot
 		elif not _gave_up:
 			state.notice.emit("The course to %s was dropped. %s" % [_burn.get("to", ""), _why_no_burn()], "attention")
 	_burn = b
@@ -210,18 +246,36 @@ func _why_no_burn() -> String:
 	return "Set it again on the map"
 
 
-## The landing computer needs a pad from the tower. Left on, it would take the next one by surprise.
+## The landing computer needs a pad from the tower, or a moon with open ground below. Left on, it would
+## take the next one by surprise.
 func _watch_autoland() -> void:
-	var may: bool = state.context == "pilot" and state.landing.get("state", "") == "cleared" and not state.landing.get("leaving", false)
+	var landing: String = state.landing.get("state", "")
+	var may: bool = state.context == "pilot" and landing in ["cleared", "open"] and not state.landing.get("leaving", false)
+	if controls.autoland and may and not _autoland and landing == "open":
+		_to_open_ground()
 	if controls.autoland and not may:
 		controls.autoland = false
-		if state.landing.get("state", "") == "landed":
+		if landing in ["landed", "down"]:
 			_at_rest()
 		if not _autoland and state.context == "pilot":
 			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
-		elif state.context == "pilot" and state.landing.get("state", "") != "landed" and not state.landing.get("leaving", false):
+		elif state.context == "pilot" and not landing in ["landed", "down"] and not state.landing.get("leaving", false):
 			state.notice.emit("The landing computer is off, you have no pad now", "attention")
 	_autoland = controls.autoland
+	state.landing_itself = _autoland
+
+
+## It works in air mode with the panels shut, and a beginner should not have to know. Says where it is
+## going, because whoever wanted a port has to ask the tower.
+func _to_open_ground() -> void:
+	controls.flight_mode = "Air"
+	controls.panels_open = false
+	var fuel: Variant = state.ship.get("fuel")
+	var where: String = "at %s" % state.landing["base"] if state.landing.has("base") else "on open ground"
+	if fuel != null and fuel < LANDING_FUEL and float(state.landing.get("height", state.ship.get("height", 0.0))) > HIGH:
+		state.notice.emit("Landing %s. The fuel may not last from this high" % where, "danger")
+	else:
+		state.notice.emit("Landing %s. For a port, ask its tower (%s)" % [where, UiBindings.shared().glyph("tower", controls.device)], "")
 
 
 ## The levers are where they were in the air, and would take a ship that was set down off again.
@@ -237,14 +291,30 @@ func _watch_wick() -> void:
 	var warming: bool = w.get("state", "") == "warming"
 	if _warming and not warming and not w.is_empty() and w.get("to", "") == "" and state.context == "pilot" and not state.retrying:
 		controls.cut_engines()
-		if float(w.get("dark_s", 0.0)) > 0.0:
+		if w.get("short", false):
+			state.notice.emit("Pulled out short of %s by a damper" % _crossing_to, "danger")
+		elif float(w.get("dark_s", 0.0)) > 0.0:
 			state.notice.emit("You are across", "good")
 		else:
-			var why := UiWords.wick_trouble(w)
+			var why: String = UiWords.WICK["damped"] if _damped and _grip < 0.1 else UiWords.wick_trouble(w)
 			state.notice.emit("The wick went out and its glass is lost" + (". " + why if why != "" else ""), "danger")
 	elif _warming and not warming and state.context == "foot" and not state.retrying:
 		state.notice.emit("The wick went out and its glass is lost. It needs a pilot in the seat", "danger")
+	var damped: bool = warming and w.get("damped") is Dictionary
+	if damped and not _damped:
+		state.notice.emit("A damper is on you. Steer to hold the flame in the ring", "danger")
+	_damped = damped
 	_warming = warming
+	if warming:
+		_crossing_to = str(w.get("to", ""))
+		_grip = float(w["flame"].get("grip", 1.0)) if w.get("flame") is Dictionary else 1.0
+
+
+## The damper of the ship we fly. The server has the last word on whether it may.
+func _watch_damper() -> void:
+	if state.damper.is_empty() or state.context != "pilot" or controls.blocked or not Input.is_action_just_pressed("damper"):
+		return
+	link.set_damper(not state.damper.get("on", false))
 
 
 ## A knock shows at once, not only once the hull is nearly gone.
@@ -311,6 +381,8 @@ func open(name: String, page := "") -> void:
 	if name == "controls":
 		open("settings", "keys")
 		return
+	if name == "jobs" and not state.begin.is_empty():
+		name = "begin" # no other work before the first
 	if name == "crew":
 		open("wrist", "Crew")
 		return
@@ -335,13 +407,16 @@ func open(name: String, page := "") -> void:
 func close() -> void:
 	if screen_name == "title":
 		return
-	if _joining:
+	if _joining and screen_name == "servers": # the settings can be looked at while a game starts
 		_give_up()
 	if not _trail.is_empty():
-		_show(_trail.pop_back(), "")
+		var before: String = _trail.pop_back()
+		_show(before, _wrist_page if before == "wrist" else "")
 	elif state.connected:
 		_drop()
 		_settle()
+		if _begin_waits:
+			_offer_begin()
 	else:
 		_show("title", "")
 
@@ -350,6 +425,8 @@ func close_all() -> void:
 	_trail.clear()
 	_drop()
 	_settle()
+	if _begin_waits and state.connected:
+		_offer_begin()
 
 
 ## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
@@ -431,10 +508,14 @@ func _show(name: String, page: String) -> void:
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
 	if name == "settings" and page != "":
 		screen.open_page(page)
+	if not _untold.is_empty():
+		_say(_untold[0], _untold[1])
 	_settle()
 
 
 func _drop() -> void:
+	if screen is UiWristFlat:
+		_wrist_page = screen.apps.app
 	if screen != null:
 		remove_child(screen)
 		screen.queue_free()
@@ -477,11 +558,15 @@ func _on_state(part: String) -> void:
 		"connected":
 			if state.connected:
 				_joining = false
+				_untold = []
 				close_all()
+				_offer_begin()
 				if state.testing:
 					state.notice.emit("Test world. %s opens the test menu" % UiBindings.shared().glyph("test_menu", controls.device), "")
 			else:
 				_trail.clear()
+				state.begin = [] # the next world says for itself
+				_beginning = false
 				var lost := not _joining
 				_show("title", "")
 				if lost:
@@ -493,6 +578,11 @@ func _on_state(part: String) -> void:
 				screen.first_ask()
 		"context":
 			_settle()
+		"begin":
+			if state.begin.is_empty():
+				_beginning = false
+			elif not _beginning and state.connected:
+				_offer_begin()
 		"deals":
 			# Both sides said yes, so the table comes up by itself, and goes when it is over.
 			var trading: bool = not state.deals.get("swap", {}).is_empty()
@@ -504,8 +594,19 @@ func _on_state(part: String) -> void:
 		"terminal":
 			if state.terminal in ["jobs", "map"]:
 				open(state.terminal)
-			elif state.terminal == "" and screen_name in ["jobs", "map"] and _trail.is_empty():
+			elif state.terminal == "" and screen_name in ["jobs", "map", "begin"] and _trail.is_empty():
 				close_all()
+
+
+## A new player's choice comes up by itself, once, as soon as nothing else is open.
+func _offer_begin() -> void:
+	_begin_waits = not state.begin.is_empty()
+	if not _begin_waits:
+		return
+	_beginning = true
+	if screen == null and not _chatting and not (slate != null and slate.raised()):
+		_begin_waits = false
+		open("begin")
 
 
 func _join(address: String, player: String) -> void:
@@ -544,12 +645,15 @@ func join_failed(why: String) -> void:
 
 
 func _say(text: String, tone := "") -> void:
-	if screen != null and screen.has_method("show_status"):
+	var heard := screen != null and screen.has_method("show_status")
+	if heard:
 		screen.show_status(text, tone)
+	_untold = [] if heard and not _joining else [text, tone]
 
 
 func _give_up() -> void:
 	_joining = false
+	_untold = []
 	if link.game != null and link.game.has_method("leave"):
 		link.game.call("leave")
 
@@ -562,12 +666,37 @@ func _leave() -> void:
 	_joining = false
 
 
+func _name_of(place: String) -> String:
+	for s: Dictionary in state.sites:
+		if str(s["body"]) == place: return s["name"]
+	return UiMapView.PLACES[place][0] if UiMapView.PLACES.has(place) else place.capitalize()
+
+
+## At the same moon, where no long burn goes.
+func near(place: String) -> bool:
+	if state.here == "":
+		return false
+	for s: Dictionary in state.sites:
+		if str(s["body"]) == place: return s["at"] == state.here
+	return state.here == "oru" if place == "vantry" else state.here == place
+
+
 ## `how` is the call Game has for it: a burn, or a crossing with the Wick drive.
 func _set_course(place: String, how := "set_course") -> void:
+	var name := _name_of(place)
+	_plot_later = ""
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
+	elif place != "" and state.context != "pilot" and link.head_for(place):
+		_plot_later = place
+		state.notice.emit("%s is marked. The course is set once you are in the pilot's seat" % name, "good")
+	elif place != "" and how == "set_course" and near(place) and link.head_for(place):
+		state.notice.emit("%s is marked. It is near, so fly there yourself" % name, "good")
 	elif link.set_course(place, how):
 		_gave_up = place == "" or how == "set_crossing"
+		var job := UiMapView.job_elsewhere(state, place, int(place) if place.is_valid_int() else -1)
+		if place != "" and job != "":
+			state.notice.emit("You are going to %s. Your job goes to %s" % [name, job], "attention")
 	else:
 		state.notice.emit("The course computer is not ready.", "attention")
 

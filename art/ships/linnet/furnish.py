@@ -551,7 +551,7 @@ def books_row(w, h, seed, gap=0.0):
         if not rich():
             a = x-run*t
             v = [(a, 0, 0), (x, 0, 0), (x, -dp, 0), (a, -dp, 0), (a, 0, k), (x, 0, k), (x, -dp, k), (a, -dp, k)]
-            m.add(v, [(3, 7, 4, 0), (6, 2, 1, 5)] if lean() else [(0, 4, 7, 3), (5, 1, 2, 6)], c).add(v[4:], [(3, 2, 1, 0)], pal("#84704A", .7))                  # gilt edges, gone brown
+            m.add(v, [(3, 7, 4, 0), (6, 2, 1, 5)], c).add(v[4:], [(3, 2, 1, 0)], pal("#84704A", .7))                  # gilt edges, gone brown
 
 
 def globe(r=.11):

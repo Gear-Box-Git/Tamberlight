@@ -44,6 +44,16 @@ def pane(m, on, *a):
     quad(m, "window_warm" if day else "window_dusk", *a, color=1.0 if day else 0.05) if on else quad(m, "plaster", *a, color=0.035)
 
 
+def room(m, at, u, v):
+    """Lit window with one of four painted rooms behind the glass. For walls that people pass close by."""
+    at, u, v = (np.asarray(a, float) for a in (at, u, v))
+    n = np.cross(u, v)
+    k = int(abs(at @ (7.1, 3.7, 5.3))) % 4
+    x, y = 0.5 * (k % 2) + 0.004, 0.5 * (k // 2) + 0.004
+    m.add("window_room", [at - u - v, at + u - v, at + u + v, at - u + v], [n / np.linalg.norm(n)] * 4,
+          [(x, y + 0.492), (x + 0.492, y + 0.492), (x + 0.492, y), (x, y)], [(0, 1, 2), (0, 2, 3)])
+
+
 def _opening(m, at, rot, half, tall, frame, door=None, plain=False):
     """Frame, bars and sill round a window whose pane is centred on `at` in the wall, or a whole door when `door` is its colour.
     `plain` is a flat surround only, for a row further back."""
@@ -92,8 +102,9 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
     frame = np.array([(0.2, 0.15, 0.11), (0.5, 0.47, 0.4), (0.12, 0.2, 0.19), (0.33, 0.12, 0.09)][own.integers(4)])
     leaf = np.array([(0.10, 0.22, 0.19), (0.32, 0.09, 0.06), (0.16, 0.2, 0.26), (0.22, 0.14, 0.08)][own.integers(4)])
     small = Mesh() if far else m
+    trim = Mesh() if far else m  # with `near`, `far` leaves only what throws a shadow worth seeing: walls and balconies
     x, y, z = at
-    h = floors * STOREY + 0.6
+    h = floors * STOREY + 0.6 + 0.02 * int(own.integers(6))  # no two roofs side by side at quite the same height
     brick = g.random() < 0.3
     mat = "brick" if brick else "plaster"
     tone = 0.75 + 0.35 * g.random() if brick else None
@@ -114,20 +125,22 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
             on = g.random() < lit
             px = x - w / 2 + w * (i + 0.5) / nx
             if near and f == 0 and i == nx // 2:
-                _opening(m, (px, y + 1.32, z + d / 2), I3, 0.5, 1.08, frame, leaf)
+                _opening(trim, (px, y + 1.32, z + d / 2), I3, 0.5, 1.08, frame, leaf)
                 m.slab("brick", px - 0.8, px + 0.8, y - 0.5, y + 0.24, z + d / 2, z + d / 2 + 0.7, skip="-y-z", color=0.8)
                 continue
-            pane(m, on, (px, yy, z + d / 2 + 0.05), (0.5, 0, 0), (0, tall, 0))
+            q = (px, yy, z + d / 2 + 0.05), (0.5, 0, 0), (0, tall, 0)
+            room(m, *q) if on and near and not far else pane(m, on, *q)
             if near:
-                _opening(m, (px, yy, z + d / 2), I3, 0.5, tall, frame, plain=near < 2)
+                _opening(trim, (px, yy, z + d / 2), I3, 0.5, tall, frame, plain=near < 2)
         for s in (-1, 1):
             for i in range(nz):
                 if g.random() < 0.25:
                     continue
                 on = g.random() < lit
-                pane(m if on else small, on, (x + s * (w / 2 + 0.05), yy, z - d / 2 + d * (i + 0.5) / nz), (0, 0, -s * 0.5), (0, tall, 0))
+                q = (x + s * (w / 2 + 0.05), yy, z - d / 2 + d * (i + 0.5) / nz), (0, 0, -s * 0.5), (0, tall, 0)
+                room(m, *q) if on and near and not far else pane(m if on else small, on, *q)
                 if near:
-                    _opening(m, (x + s * w / 2, yy, z - d / 2 + d * (i + 0.5) / nz), ry(90 * s), 0.5, tall, frame, plain=near < 2)
+                    _opening(trim, (x + s * w / 2, yy, z - d / 2 + d * (i + 0.5) / nz), ry(90 * s), 0.5, tall, frame, plain=near < 2)
         if g.random() < 0.22:
             bw = w * (0.3 + 0.5 * g.random())
             bx = x + (w - bw) * (g.random() - 0.5)
@@ -135,7 +148,7 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
                 if f:  # with a door in place of the window behind it
                     px = x - w / 2 + w * (min(nx - 1, max(0, round((bx - x + w / 2) / w * nx - 0.5))) + 0.5) / nx
                     _balcony(m, (px, yy - 1.35, z + d / 2), min(bw, w - 2 * abs(px - x)), col, frame)
-                    _opening(m, (px, yy + (tall - 1.35) / 2, z + d / 2 + 0.05), I3, 0.5, (tall + 1.35) / 2, frame, leaf)
+                    _opening(trim, (px, yy + (tall - 1.35) / 2, z + d / 2 + 0.05), I3, 0.5, (tall + 1.35) / 2, frame, leaf)
                 continue
             small.slab("plaster", bx - bw / 2, bx + bw / 2, yy - 1.5, yy - 0.5, z + d / 2, z + d / 2 + 1.1, skip="-z", color=col * 0.7)
     u = g.random()
@@ -150,7 +163,8 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
 
 def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wall=True, far=False, near=False):
     """A stretch of terrace: rows are (z of the row, fewest and most floors).
-    A piece called `<name>_far` stands in for `<name>` beyond a few hundred metres (client/places/place.gd)."""
+    A piece called `<name>_far` stands in for `<name>` beyond a few hundred metres, and casts its shadow unless there
+    is a `<name>_shade` for that (client/places/place.gd)."""
     small = Mesh() if far else m
     g = np.random.default_rng(seed)
     # houses crowd round a few towers and leave bare rock between; `crowd` is 1 at a tower and 0 on the rock
@@ -198,6 +212,13 @@ block(KIT.add("cy_block_short", Mesh()), 301, **SHORT)
 for _n, _s, _k in (("b", 101, {}), ("c", 102, {}), ("short", 301, SHORT)):  # the ones beside the side pads
     block(KIT.add(f"cy_block_{_n}_near", Mesh()), _s, near=True, **_k)
     block(KIT.add(f"cy_block_{_n}_near_far", Mesh()), _s, far=True, **_k)
+    block(KIT.add(f"cy_block_{_n}_near_shade", Mesh()), _s, far=True, near=True, **_k)
+
+
+def one_wall(m):
+    """Brick becomes plaster of the same colour. From where a `_far` piece is seen nobody can tell, and it takes one draw less."""
+    from ..kit.mesh import _rgb
+    m.parts.setdefault("plaster", []).extend((p, n, uv, c * _rgb("#8D6853") / _rgb("#CDBFA6"), i) for p, n, uv, c, i in m.parts.pop("brick"))
 
 
 _N = np.random.default_rng(8).random((97, 97))
@@ -211,7 +232,18 @@ def _noise2(x, y):
     return (n(i, j) * (1 - f) + n(i + 1, j) * f) * (1 - g) + (n(i, j + 1) * (1 - f) + n(i + 1, j + 1) * f) * g
 
 
-def cliff(m, seed, w=150.0, h=62.0, run=15.0):
+def dusted(m, steep=0.72, tint=1.05, above=-99.0):
+    """Lays dust on the rock faces above `above` that point up. The painted beds would smear along them."""
+    for p, n, uv, c, i in m.parts.pop("strata"):
+        face = np.cross(p[i[:, 1]] - p[i[:, 0]], p[i[:, 2]] - p[i[:, 0]])
+        up = np.abs(face[:, 1]) > steep * np.maximum(np.linalg.norm(face, axis=1), 1e-9)
+        up &= p[i][..., 1].mean(1) > above
+        m.add("strata", p, n, uv, i[~up], c)
+        used, i2 = np.unique(i[up], return_inverse=True)
+        m.add("dust", p[used], n[used], p[used][:, [0, 2]], i2.reshape(-1, 3), np.clip(c[used] * tint, 0, 1))
+
+
+def cliff(m, seed, w=150.0, h=62.0, run=15.0, far=False):
     """Layered rock face, standing on y=0 and leaning back `run` metres over its height. Hard beds
     stick out, soft ones are cut back, and the edges curl into the ground behind. Buttresses stand out every
     40 to 90 m, widest at the foot, with gullies between them."""
@@ -252,21 +284,31 @@ def cliff(m, seed, w=150.0, h=62.0, run=15.0):
     i, j = np.meshgrid(np.arange(nu), np.arange(c - 1), indexing="ij")
     k = (i * c + j).ravel()
     m.add("strata", P, N, U, np.vstack([np.column_stack([k, k + 1, k + c + 1]), np.column_stack([k, k + c + 1, k + c])]), C)
+    if not far:  # the split costs a draw, and on every ledge it would keep the engine from simplifying the rock
+        dusted(m, above=h - 8)
 
 
 for _i in range(3):
     cliff(KIT.add(f"cy_cliff_{'abc'[_i]}", Mesh()), 3 + _i)
+    cliff(KIT.add(f"cy_cliff_{'abc'[_i]}_far", Mesh()), 3 + _i, far=True)
 
 
 def butte(m, seed, w, h):
     """A worn block of rock on the rim, wider than high, closed all round."""
     o = seed * 5.1
     def f(u, v):
-        a, y = 2 * math.pi * u, min(1.0, v / 0.8)
+        a, y = 2 * math.pi * u, min(1.0, v / 0.7)
         step = math.floor(y * 4) / 4 * 0.6 + y * 0.4
-        r = (1 - 0.42 * step) * (0.8 + 0.4 * _noise2(3 * math.cos(a) + o + 9, 3 * math.sin(a) + 9)) * (1.0 if v <= 0.8 else 5 * (1 - v))
-        return (w / 2 * r * math.cos(a), h * y * (0.8 + 0.35 * _noise2(math.cos(a) * 1.3 + o + 5, math.sin(a) + 5)) - 3, 0.38 * w * r * math.sin(a))
-    m.sheet("strata", f, 26, 12, lambda u, v: 0.8 + 0.2 * _noise2(v * 14, o))
+        r = (1 - 0.42 * step) * (0.8 + 0.4 * _noise2(3 * math.cos(a) + o + 9, 3 * math.sin(a) + 9)) * (1.0 if v <= 0.7 else (1 - v) / 0.3)
+        x, z = w / 2 * r * math.cos(a), 0.38 * w * r * math.sin(a)
+        rim = max(0.0, (v - 0.7) / 0.3)  # 0 at the edge of the top, 1 in its middle, where there are no more spokes to see
+        high = 0.8 + 0.35 * (_noise2(math.cos(a) * 1.3 + o + 5, math.sin(a) + 5) * (1 - rim) ** 2 + 0.5 * (1 - (1 - rim) ** 2))
+        return (x, h * y * high - 3 + 2.4 * min(1, 3 * rim) * (_noise2(x / 9 + o + 20, z / 9 + 20) - 0.4), z)
+    m.sheet("strata", f, 32, 14, lambda u, v: 0.8 + 0.2 * _noise2(min(v, 0.7) * 14, o))
+    m.parts["strata"].pop(0)  # the inside
+    p, n, *_ = m.parts["strata"][0]
+    n[np.linalg.norm(n, axis=1) < 0.5] = (0, 1, 0)  # all spokes meet in one point, which has no side
+    dusted(m, tint=0.72)
 
 
 for _i, (_w, _h) in enumerate(((70, 26), (46, 15), (110, 19))):
@@ -291,6 +333,11 @@ def perch(m, seed, n, floors=(2, 6), far=False):
 for _f in (False, True):
     for _i, (_n, _s) in enumerate(((3, (2, 6)), (5, (2, 6)), (4, (2, 6)), (3, (5, 12)), (4, (4, 10)))):  # d and e are towers
         perch(KIT.add(f"cy_perch_{'abcde'[_i]}{'_far' * _f}", Mesh()), 401 + _i, _n, _s, far=_f)
+
+
+for _name, _m in KIT.pieces.items():
+    if _name.endswith(("_far", "_shade")) and "brick" in _m.parts:
+        one_wall(_m)
 
 
 @piece(far=1100)
@@ -483,7 +530,7 @@ def wheels(m, xs, z, r, w=0.22):
             pr += [(r * 0.985, w * 0.36), (r * 0.9, w / 2), (r * 0.6, w / 2)]
             m.lathe("rubber", pr, c, t, 20, crease=50)
             m.lathe("steel", [(r * 0.62, w * 0.5), (r * 0.58, w * 0.42), (r * 0.5, w * 0.2), (r * 0.2, w * 0.3), (r * 0.18, w * 0.5), (0, w * 0.52)], c, t, 16)
-            m.lathe("steel_dark", [(0, -w * 0.4), (r * 0.6, -w * 0.4)], c, t, 12)
+            m.lathe("steel_dark", [(0, -w * 0.4), (r * 0.6, -w * 0.4), (r * 0.7, -w * 0.5), (r * 0.7, -w * 0.515)], c, t, 12)
             for k in range(6):
                 a = k * math.pi / 3
                 m.rod("steel_bright", c + t @ np.array([r * 0.36 * math.cos(a), w * 0.2, r * 0.36 * math.sin(a)]), c + t @ np.array([r * 0.36 * math.cos(a), w * 0.36, r * 0.36 * math.sin(a)]), 0.05 * r, 6, True)
@@ -684,12 +731,12 @@ def pt_fuel_dolly(m):
         m.cyl("steel_bright", 0.02, 0.03, (-1.8 + 0.27 * math.cos(a), 3.28, 0.27 * math.sin(a)), seg=6)
     m.tube("steel", [(-0.6, 3.15, 0), (-0.6, 3.4, 0), (-0.55, 3.47, 0), (-0.48, 3.42, 0)], 0.03, 8)
     for z in (-0.2, 0.2):
-        m.rod("steel", (-3.42, 0.95, z), (-3.2, 2.95, z), 0.02, 7)
+        m.tube("steel", [(-3.42, 0.95, z), (-3.2, 2.9, z), (-3.16, 2.95, z), (-2.95, 2.96, z)], 0.02, 7)
     for i in range(7):
         q = i / 6.5
         m.rod("steel", (-3.42 + 0.22 * q, 1.0 + 1.95 * q, -0.2), (-3.42 + 0.22 * q, 1.0 + 1.95 * q, 0.2), 0.014, 6)
     # pump cabinet
-    m.box("green", (1.7, 1.86, 1.8), (2.4, 1.92, 0), bevel=0.05)
+    m.box("green", (1.7, 1.9, 1.8), (2.4, 1.9, 0), bevel=0.05)
     for s in (-1, 1):
         f = I3 if s > 0 else ry(180)
         o = np.array([2.4, 0, 0])
@@ -726,6 +773,7 @@ def pt_fuel_dolly(m):
     m.box("lamp_amber", (0.12, 0.1, 0.12), (2.4, 2.92, 0), bevel=0.02)
     for z in (-0.7, 0.7):
         m.box("lamp_red", (0.02, 0.07, 0.16), (-3.505, 0.9, z), bevel=0)
+    m.box("steel_dark", (0.1, 0.36, 1.2), (3.46, 0.72, 0), bevel=0.01)
     tow_bar(m, 3.5, 0.5)
     m.collide((7, 3.2, 2.2), (0, 1.6, 0))
 
@@ -800,7 +848,7 @@ def stall(m, kind, seed):
     dye, sells = STALLS[kind]
     for x in (-1.5, 1.5):
         for z in (-1.0, 1.0):
-            m.rod("steel_dark", (x, 0, z), (x, 2.3, z), 0.025)
+            m.rod("steel_dark", (x, 0, z), (x, 2.55, z), 0.025)  # up to the hoops that carry the cloth
             m.cyl("steel_dark", 0.06, 0.012, (x, 0, z), seg=10)
         m.rod("steel_dark", (x, 2.28, -1.0), (x, 2.28, 1.0), 0.018, 6)
     roof = lambda u, v: (-1.75 + 3.5 * u, 2.25 + 0.75 * math.sin(math.pi * (0.08 + 0.84 * u)) + 0.02 * math.sin(40 * u), -1.25 + 2.5 * v)
@@ -853,22 +901,26 @@ def stall(m, kind, seed):
         m.merge(b, (x, 1.03, 0.4), t)
         m.box("timber_dark", (0.5, 0.1, 0.05), (x, 1.02, 0.18), bevel=0)
     # empties under the back of the stall, a hanging scale and a shaded lamp
-    for x, y, a in ((0.85, 0, 8), (0.8, 0.27, -6), (0.1, 0, 3)):
+    for x, y, a in ((0.85, 0, 8), (0.8, 0.258, -6), (0.1, 0, 3)):
         b = Mesh()
         for s in (-1, 1):
             for k in range(2):
                 VG.plank(b, "timber_pale", (0.6, 0.1, 0.014), (0, 0.07 + 0.13 * k, s * 0.2), seed=k)
                 VG.plank(b, "timber_pale", (0.014, 0.1, 0.4), (s * 0.3, 0.07 + 0.13 * k, 0), seed=k + 1)
         b.box("timber_dark", (0.58, 0.012, 0.38), (0, 0.02, 0), bevel=0)
+        for s in (-1, 1):
+            for z in (-1, 1):
+                b.box("timber_dark", (0.03, 0.26, 0.03), (s * 0.28, 0.13, z * 0.18), bevel=0)
         m.merge(b, (x, y, -0.65), ry(a))
-    m.rod("steel", (-1.0, 2.15, 0.1), (-1.0, 2.75, 0.0), 0.005, 4)
+    m.rod("steel", (-1.0, 2.12, 0.1), (-1.0, 2.78, 0.0), 0.006, 5)
     m.cyl(G, 0.1, 0.05, (-1.0, 2.05, 0.075), rx(90), 18, color="#3F6B58")
     VG.dial(m, 0.082, (-1.0, 2.05, 0.125), needle=25)
     for a in range(3):
-        m.rod("steel", (-1.0, 1.95, 0.1), (-1.0 + 0.13 * math.cos(2.1 * a), 1.62, 0.1 + 0.13 * math.sin(2.1 * a)), 0.0025, 4)
+        m.rod("steel", (-1.0, 1.97, 0.1), (-1.0 + 0.13 * math.cos(2.1 * a), 1.62, 0.1 + 0.13 * math.sin(2.1 * a)), 0.0025, 4)
     m.lathe("steel_bright", [(0, 0), (0.07, 0.004), (0.14, 0.04), (0.135, 0.04), (0.07, 0.01), (0, 0.006)], (-1.0, 1.58, 0.1), seg=16)
     m.rod("steel_dark", (0.2, 2.94, 0), (0.2, 2.42, 0), 0.008, seg=5)
-    m.lathe("steel_dark", [(0.16, 2.3), (0.11, 2.38), (0.03, 2.43), (0.02, 2.47)], (0.2, 0, 0), seg=14)
+    m.lathe("steel_dark", [(0.16, 2.3), (0.11, 2.38), (0.03, 2.43), (0.02, 2.47), (0, 2.475)], (0.2, 0, 0), seg=20)
+    m.cyl("steel_dark", 0.02, 0.1, (0.2, 2.35, 0), seg=10)
     m.sphere("lamp_warm", 0.05, (0.2, 2.32, 0), seg=10, rings=6)
     m.collide((2.8, 1.0, 0.95), (0, 0.5, 0.4))
 

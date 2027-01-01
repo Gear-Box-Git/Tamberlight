@@ -13,7 +13,7 @@ Boot adds one node, `res://ui/ui_root.tscn`. It finds the `Game` autoload, opens
 
 ## What Game provides
 
-All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `play_solo(name)`, `host_local(name)`, `leave()`, `set_course(place_id)`, `set_crossing(place_id)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
+All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `play_solo(name)`, `host_local(name)`, `leave()`, `set_course(place_id)`, `set_crossing(place_id)`, `set_damper(on)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
 
 `UiGameLink` also listens to `spawned`, `state_changed`, `replied`, `connected`, `connection_lost` and `disconnected`, and works out heading, pitch, roll and the flight path from poses measured from a body.
 
@@ -26,12 +26,20 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 ## Shops, contracts and trade
 
-Off unless the server runs with `--preview trade`. Then `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts`, `works` (the furnace) and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The four screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
+On in every world. `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts`, `works` (the furnace) and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The four screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
 
 Workshops and bases work the same way, off unless the server runs with `--preview craft` or `--preview bases`. `UiState.making` holds the last news of each kind as the server sent it. The screens are in `client/bases`: `making.gd` turns the news into words and into what the screens show, and `make_desk.gd` sends one request at a time and looks again every ten seconds.
+## The Wick and dampers
+
+Off unless the server runs with `--preview wick`. `UiState.wick` and `UiState.damper` are described in `model/ui_state.gd`, and `UiDemo.flame()` and `UiDemo.damper()` show the shape. While the flame burns, the trip panel shows `UiFlameGauge` (`hud/flame_gauge.gd`) beside its words, and the cockpit's course screen draws the same. It shows the ring, where the draught will push next, which way a damper pulls and the grip left. The `damper` action (key 5) turns the damper on or off from the pilot's seat. The trip panel also shows a ship that is lighting a Wick and how to get it in reach. The thread of light between two ships is `client/vfx/damper_threads.gd`. Rules are in `docs/WICK_DRIVE.md`.
+
 ## Friends, party and company
 
 Off unless the server runs with `--preview social`. Then `UiState.social` holds `open`, the fields of `Circle` in `crates/tl-core/src/social.rs`, and `roster`, the company's card, once asked for. `UiDemo.social()` shows the shape. `UiPeopleScreen` extends `UiDealScreen` and sends `{"type": "Social", "value": ...}`. The server tells a player that the company's card has changed once for each card it sent, so a screen that shows it asks again. `UiState.crew` is the party for the HUD, and `UiGameLink.mark_here()` marks where the player stands.
+
+## A new player's first job
+
+While `UiState.begin` holds entries, `UiBeginScreen` comes up by itself, the job board leads to it and the HUD says to choose. It sends `{"type": "Begin", "start": key}` and closes when `begin` comes back empty. `UiDemo.begin()` shows the shape.
 
 ## Controls
 
@@ -39,8 +47,10 @@ Off unless the server runs with `--preview social`. Then `UiState.social` holds 
 
 ## Models
 
+- Your ships: `UiShipsScreen` asks `{"type": "Ships", "value": "List"}` and shows the answer from `UiState.fleet`, whose shape is `ShipNews::Yours` in `crates/tl-core/src/calls.rs`. A ship desk also hands it `pump`, the request that fills the tank.
 - Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`. A `ShipModel` such as the Tern works as it is; free the returned node to blank its screens. `screen_ship` shows the same as `screen_systems`. `screen_crew` lists the crew, and `UiCockpitScreens.OTHER_NAMES` lists other names we understand, with numbers when a post has several (`screen_helm_2`). A name we do not know shows the ship's systems, so no screen stays dark. `screen_main` is the flight screen; while the gear or lift engines are out it shows the ground below, on ships with `marks.cam_belly` in their JSON.
 - Graphics quality: `Quality.level("sky")` gives 0 Low to 3 Ultra for `shadows`, `lighting`, `detail`, `effects`, `sky` and `textures`. `Quality.follow(self, _apply_quality)` calls you now and after every change. A level must never change what a player can make out: fog and dust hide the same amount, and ships, people, crates, cover and landing lights show from the same distance at every level. Start the game with `-- --quality=ultra` to take a picture at one level.
+- Your gear (`client/gear/kit`): `KitThings` turns what the server says of a player's kit, locker and the ground into one list of things and the ways each may go; `KitScreen` shows them and asks for the moves. `GearPictures` takes the small pictures from the models themselves, once each. Something new to carry needs a line in `GearBook.about`, a model, and nothing here. Look at it with `res://gear/dev/kit_shot.gd`.
 - Wrist device: `UiWristSlate.make(ui_root.state, ui_root.link)`, attach it to the forearm, then `ui_root.use_slate(slate)`. Other players get `UiWristSlate.new().screen_only()`; drive its `fold`.
 
 ## Sound buses
@@ -67,12 +77,14 @@ A third argument to the capture sets text size, such as `2.0`.
 
 - No on-screen keyboard, so typing a name or address needs a keyboard.
 - Voice shows who is talking; carrying the sound itself is not built.
-- Friends, News and Law on the wrist device say they are not open yet.
+- News on the wrist device lists the events that are on (`UiState.news`, from `crates/tl-client/src/events.rs`). Their announcements are only written, not spoken.
+- Friends, Law and Gear are left out of the wrist device's tabs while the server has them switched off.
 - The map has no zoom to a landing pad, and the job board cannot post or share jobs.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
 
 `tests/live_people.gd` starts two players who become friends, party up, talk and lend a ship on a real server, in about 15 seconds. Linux only.
 
 `tests/live_trade.gd` buys and sells on a real server, in about ten seconds.
+`tests/live_guard.gd` hires a bodyguard, with a second player who signs and is paid, in about five minutes.
 
 `tests/live.gd` plays through joining, refusal, a lost connection and playing here against real servers. Run it after changing `UiGameLink` or the connection code.

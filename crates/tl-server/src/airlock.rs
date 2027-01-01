@@ -31,7 +31,7 @@ pub(super) fn missing(s: &Ship) -> Vec<(String, f64)> {
 
 impl<S: Storage> Game<S> {
     /// How much air there is outside a ship. On a port, the station's own.
-    fn air_beyond(&self, s: &Ship) -> f64 {
+    pub(super) fn air_beyond(&self, s: &Ship) -> f64 {
         if s.port().is_some() { 1.0 } else { air_outside(&self.world, &s.state.pose, self.tick) }
     }
 
@@ -62,6 +62,23 @@ impl<S: Storage> Game<S> {
         }
         self.tell_ship_doors(id, was);
         Ok(())
+    }
+
+    /// Someone of a ship's own crew, all of them in suits, wants an inside door open.
+    pub(super) fn crew_opens(&mut self, id: EntityId, name: &str) {
+        let Some(s) = self.ships.get(&id) else { return };
+        let Some((cabin, door)) = cabin(&s.model).and_then(|c| Some((c, c.door(name)?))) else { return };
+        if door.is_outer() || s.doors.heading(name) > 0.0 || s.air.waiting().any(|w| w == name) {
+            return;
+        }
+        let (was, outside) = (self.ship_doors(id), self.air_beyond(s));
+        let burns = s.state.burn.is_some_and(|b| b.elapsed.is_some());
+        let s = self.ships.get_mut(&id).expect("just seen");
+        // They know what is behind it, so being warned does not stop them.
+        if s.air.ask(cabin, &mut s.doors, door, outside, burns) == Asked::Warned {
+            s.air.ask(cabin, &mut s.doors, door, outside, burns);
+        }
+        self.tell_ship_doors(id, was);
     }
 
     /// A long burn moves only the ship and what is inside. Whoever is out on the hull keeps the ordinary
@@ -163,7 +180,7 @@ impl<S: Storage> Game<S> {
                     doors.set(&d.name, false);
                 }
             }
-            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).collect();
+            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).chain(self.fight.iter().flat_map(|f| f.crew(id)).map(|(_, f)| f.foot.pos)).collect();
             doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p)) || self.crate_in_way(FrameId::Interior(id), |c| c, b));
             air.step(cabin, &mut doors, outside, TICK_DT);
             let s = self.ships.get_mut(&id).expect("just seen");

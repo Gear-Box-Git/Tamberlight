@@ -28,6 +28,9 @@ pub struct Cases {
     held: HashMap<u64, (usize, f64)>,
 }
 
+fn read((job, v): (String, Vec<u8>)) -> Option<(u64, Truth)> {
+    Some((job.parse().ok()?, serde_json::from_slice(&v).ok()?))
+}
 fn record(job: u64, t: &Truth) -> RecordChange {
     RecordChange::put(KIND_CASE, job.to_string(), serde_json::to_vec(t).expect("numbers"))
 }
@@ -39,9 +42,18 @@ fn under_way<S: Storage>(jobs: &Jobs<S>) -> impl Iterator<Item = &Job> {
 impl Cases {
     pub fn open<S: Storage>(jobs: &mut Jobs<S>) -> Result<Self, JobError> {
         let saved = jobs.ledger_mut().records(KIND_CASE)?;
-        let read = |(k, v): (String, Vec<u8>)| Some((k.parse().ok()?, serde_json::from_slice(&v).ok()?));
         let truth = saved.into_iter().filter_map(read).filter(|(job, _)| jobs.job(*job).is_some()).collect();
         Ok(Self { truth, held: HashMap::new() })
+    }
+
+    /// Jobs that came with someone from another server.
+    pub fn moved_in(&mut self, records: Vec<(String, Vec<u8>)>) {
+        self.truth.extend(records.into_iter().filter_map(read));
+    }
+    /// One that went to another server.
+    pub fn gone(&mut self, job: u64) {
+        self.truth.remove(&job);
+        self.held.remove(&job);
     }
 
     /// Every tick, before anything can be scanned. Returns the crews whose notes have changed.

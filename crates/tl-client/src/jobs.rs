@@ -4,7 +4,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::Instant;
 use tl_core::{msg::{GameEvent, JobCard}, Pose};
+use tl_sim::cabin::{cabin, ship_spec};
 use tl_jobs::{marks::{next, Mark}, Content, Goal, JobDef, Verb, Work};
 
 #[derive(Default)]
@@ -16,6 +18,12 @@ pub struct Jobs {
     active: Vec<JobCard>,
     /// Where the ships of a job are, by its id.
     spots: BTreeMap<u64, (String, Pose)>,
+    /// What a new player has still to choose from, by key.
+    starts: Vec<String>,
+    /// When the time left on the cards was told.
+    told: Option<Instant>,
+    /// When the clock of a race began, by its job's id.
+    races: BTreeMap<u64, Instant>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +55,8 @@ impl Jobs {
         self.offers.clear();
         self.active.clear();
         self.spots.clear();
+        self.starts.clear();
+        self.races.clear();
     }
 
     pub fn hear(&mut self, e: &GameEvent) {
@@ -58,7 +68,10 @@ impl Jobs {
             GameEvent::Jobs { offers, active, .. } => {
                 self.offers.clone_from(offers);
                 self.active.clone_from(active);
+                self.told = Some(Instant::now());
+                self.races.retain(|id, _| active.iter().any(|c| c.id == *id));
             }
+            GameEvent::Begin { starts } => self.starts.clone_from(starts),
             GameEvent::JobSpot { job, name, pose } => drop(self.spots.insert(*job, (name.clone(), *pose))),
             GameEvent::JobChanged { job, done: true, .. } => self.active.retain(|c| c.id != *job),
             GameEvent::JobChanged { job, stage, .. } => {
@@ -67,6 +80,11 @@ impl Jobs {
                 }
             }
             GameEvent::JobCount { job, stage, done } => {
+                // The first gate starts the clock.
+                let timed = |c: &&JobCard| c.id == *job && self.content.def(&c.key).is_some_and(|d| d.score.is_some());
+                if *done == 1 && self.active.iter().any(|c| timed(&c)) {
+                    self.races.entry(*job).or_insert_with(Instant::now);
+                }
                 for c in self.active.iter_mut().filter(|c| c.id == *job) {
                     (c.stage, c.done) = (*stage, *done);
                 }
@@ -87,13 +105,16 @@ impl Jobs {
         let known = |c: &JobCard| Some((c.clone(), self.content.def(&c.key)?));
         let offers: Vec<_> = self.offers.iter().filter_map(known).map(|(c, d)| self.offer(&c, d)).collect();
         let jobs: Vec<_> = self.active.iter().filter_map(known).map(|(c, d)| self.job(&c, d)).collect();
+        // Not on the card: it changes every second, and whoever shows cards would draw them anew each time.
+        let time = self.active.iter().find_map(|c| Some(self.time(c, self.content.def(&c.key)?))).unwrap_or_default();
         into["objective"] = jobs.first().map_or_else(|| json!({}), |j| {
             let known = j["notes"].as_array().into_iter().flatten().map(|n| json!({ "text": n, "done": true }));
             let steps: Vec<_> = known.chain([json!({ "text": j["now"], "done": false })]).collect();
-            json!({ "title": j["title"], "steps": steps })
+            json!({ "title": j["title"], "steps": steps, "time": time })
         });
         into["offers"] = offers.into();
         into["jobs"] = jobs.into();
+        into["begin"] = self.starts.iter().filter_map(|key| self.start(key)).collect();
     }
 
     /// The points of the step in hand, from the next one on, and how many it had.
@@ -115,19 +136,58 @@ impl Jobs {
         self.active.iter().find_map(case)
     }
 
+    /// The port where the step in hand has to be done, if it can only be done there.
+    pub fn done_at(&self) -> Option<&str> {
+        let c = self.active.first()?;
+        let d = self.content.def(&c.key)?;
+        let station = |site: &str| self.content.sites.get(site).map(|s| s.station.as_str());
+        match &d.steps.get(usize::from(c.stage))?.goal {
+            Goal::Clearance(port) | Goal::Leave(port) => Some(port),
+            Goal::Enter(site) => station(site),
+            Goal::Load => station(&d.from),
+            Goal::Do(Verb::Buy, ..) => station(&d.from),
+            Goal::Do(..) if self.spots.contains_key(&c.id) => None,
+            Goal::Do(..) => self.content.marks.get(&c.key)?.iter().find(|m| m.step == c.stage).map(|m| m.near.station()),
+            _ => None,
+        }
+    }
+
+    /// The job in hand starts or goes on at another port: says to fly there, and what to do then.
+    pub fn first_fly_to(name: &str, v: &mut Value) {
+        let now = v["jobs"][0]["now"].as_str().unwrap_or_default().to_owned();
+        let fly = format!("Fly to {name}");
+        v["jobs"][0]["hint"] = format!("The next step is there: {now}.").into();
+        v["jobs"][0]["now"] = fly.as_str().into();
+        if let Some(step) = v["objective"]["steps"].as_array_mut().and_then(|s| s.last_mut()) {
+            step["text"] = fly.into();
+        }
+    }
+
     /// The key of the port that the first job in hand goes to next.
     pub fn bound_for(&self) -> Option<&str> {
         let c = self.active.first()?;
         let d = self.content.def(&c.key)?;
         let station = |site: &str| self.content.sites.get(site).map(|s| s.station.as_str());
+        // A ship to find, follow or stop is where to go.
+        if self.spots.contains_key(&c.id) {
+            return None;
+        }
         match &d.steps.get(usize::from(c.stage))?.goal {
             Goal::Enter(site) => station(site),
             Goal::Land(port) => Some(port),
-            Goal::Load => station(&d.from),
+            Goal::Load | Goal::Do(Verb::Buy, ..) => station(&d.from),
             // Its points lead the way, if it has any.
             Goal::Do(..) if self.content.marks.get(&c.key).is_some_and(|m| m.iter().any(|m| m.step == c.stage)) => None,
             _ => station(&d.to),
         }
+    }
+
+    /// Until its crates are loaded, the port they are for.
+    pub fn loading_for(&self) -> Option<&str> {
+        let c = self.active.first()?;
+        let d = self.content.def(&c.key)?;
+        let loading = d.steps.iter().skip(c.stage.into()).any(|s| matches!(s.goal, Goal::Load));
+        self.content.sites.get(&d.to).filter(|_| loading).map(|s| s.station.as_str())
     }
 
     /// The ships to go to.
@@ -146,6 +206,26 @@ impl Jobs {
             .collect()
     }
 
+    /// What the screen shows of one way to begin.
+    fn start(&self, key: &str) -> Option<Value> {
+        let s = self.content.starts.iter().find(|s| s.key == key)?;
+        let (job, spec, cabin) = (self.content.jobs.get(&s.job)?, ship_spec(&s.ship)?, cabin(&s.ship)?);
+        Some(json!({
+            "key": s.key,
+            "title": s.title,
+            "about": s.about,
+            "ship": spec.name,
+            "maker": spec.maker,
+            "length": spec.size.x,
+            "places": cabin.crates.len(),
+            "seats": cabin.seats.len(),
+            "ship_about": s.ship_about,
+            "job": job.title,
+            "job_about": job.summary,
+            "pay": job.pay,
+        }))
+    }
+
     fn site(&self, key: &str) -> String {
         self.content.sites.get(key).map_or_else(|| key.to_owned(), |s| s.name.clone())
     }
@@ -158,8 +238,9 @@ impl Jobs {
             "group": group(d.work),
             "pay": c.pay,
             "danger": format!("{:?}", d.danger),
-            "can_take": true,
-            "why_not": "",
+            // The server's only note on an offer is why it cannot be taken.
+            "can_take": c.notes.is_empty(),
+            "why_not": c.notes.first().map_or("", String::as_str),
             "by_player": false,
             "guide": d.once,
             "off_record": d.illegal,
@@ -186,10 +267,23 @@ impl Jobs {
             "to": d.to,
             "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
             "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
+            "site": d.steps.get(stage).map_or("", |s| if let Goal::Enter(site) = &s.goal { site.as_str() } else { "" }),
             "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
+            "deposit": d.deposit,
             "notes": c.notes,
+            // The person to stay near. Nobody has the id 0.
+            "guard": c.guard.map_or(0, |id| id.0),
         })
+    }
+
+    /// The clock of a job in words, or nothing if it has none.
+    fn time(&self, c: &JobCard, d: &JobDef) -> String {
+        let since = |t: Option<&Instant>| t.map_or(0, |t| t.elapsed().as_secs() as i64);
+        if let (Some(began), Some(score)) = (self.races.get(&c.id), &d.score) {
+            return race_time(since(Some(began)) as u32, score);
+        }
+        time_left(c, d, since(self.told.as_ref()))
     }
 
     fn terms(&self, d: &JobDef) -> Value {
@@ -260,6 +354,30 @@ fn line(d: &JobDef) -> String {
     parts.join(", ")
 }
 
+fn clock(seconds: i64) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// `passed` is how long ago the card was sent, seconds.
+fn time_left(c: &JobCard, d: &JobDef, passed: i64) -> String {
+    match (c.late_in.map(|s| s - passed), c.ends_in.map(|s| s - passed)) {
+        (Some(s), _) if s > 0 => format!("{} left", clock(s)),
+        (Some(_), Some(s)) => format!("Late: {}% less pay. Over in {}", d.late_loses, clock(s.max(0))),
+        (Some(_), None) => format!("Late: {}% less pay", d.late_loses),
+        (None, Some(s)) => format!("{} left, then no pay", clock(s.max(0))),
+        (None, None) => String::new(),
+    }
+}
+
+fn race_time(seconds: u32, score: &tl_jobs::Score) -> String {
+    let now = clock(seconds.into());
+    match score.tiers.iter().find(|t| seconds <= t.0) {
+        Some((limit, 100)) => format!("{now}. Full pay until {}", clock((*limit).into())),
+        Some((limit, percent)) => format!("{now}. {percent}% of the pay until {}", clock((*limit).into())),
+        None => format!("{now}. {}% of the pay", score.otherwise),
+    }
+}
+
 fn words(w: Work) -> &'static str {
     match w {
         Work::Racing => "Racing",
@@ -285,13 +403,13 @@ fn words(w: Work) -> &'static str {
 /// The job board's headings.
 fn group(w: Work) -> &'static str {
     match w {
-        Work::Racing => "Race",
+        Work::Racing | Work::FuelSkimming => "Fly and land",
         Work::Hauling | Work::Courier | Work::Trading | Work::Smuggling => "Carry things",
-        Work::FuelSkimming | Work::Mining | Work::Salvage | Work::Repair => "Cut and fix",
-        Work::Escort | Work::Piracy => "Ship guns",
+        Work::Mining | Work::Salvage | Work::Repair => "Cut and fix",
+        // All of these on offer are fought from a ship.
+        Work::Escort | Work::Piracy | Work::BountyHunting | Work::HiredSoldier => "Ship guns",
         Work::Surveying | Work::Investigation => "Scan and hide",
         Work::Passengers | Work::MedicalRescue => "Look after people",
-        Work::BountyHunting | Work::HiredSoldier => "Fight on foot",
     }
 }
 
@@ -300,7 +418,7 @@ mod tests {
     use super::*;
 
     fn card(id: u64, key: &str, stage: u8) -> JobCard {
-        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![], notes: vec![] }
+        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, late_in: None, ends_in: None, crates: vec![], notes: vec![], guard: None }
     }
 
     #[test]
@@ -316,16 +434,75 @@ mod tests {
         assert_eq!(v["objective"]["steps"][0]["text"], "Load the medicine");
         assert_eq!(v["jobs"][0]["steps"][0]["done"], true);
         assert_eq!((&v["offers"][0]["guide"], &v["jobs"][0]["goal"]), (&json!(true), &json!("Load")));
-        let mut to = vec![];
+        let (mut to, mut loading) = (vec![], vec![]);
         for stage in 0..9 {
             jobs.hear(&GameEvent::JobChanged { job: 2, stage, done: false });
             to.push(jobs.bound_for().unwrap().to_owned());
+            loading.extend(jobs.loading_for().map(|port| (stage, port.to_owned())));
         }
+        assert_eq!(loading, [(0, "vantry".to_owned()), (1, "vantry".to_owned())], "a job whose crates are still on the floor goes where they go");
         assert_eq!(to, [["corrin"; 2].as_slice(), &["vantry"; 7]].concat());
+        let pose = Pose { frame: tl_core::FrameId::System, pos: glam::DVec3::ZERO, rot: glam::DQuat::IDENTITY };
+        jobs.hear(&GameEvent::JobSpot { job: 2, name: "Early Lunch".into(), pose });
+        assert_eq!(jobs.bound_for(), None, "the ship to go to, and not the port after it");
 
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);
         assert_eq!((&v["jobs"], &v["objective"]), (&json!([]), &json!({})));
+    }
+
+    /// Boards offer the work of both ports, so a job can be taken 100 million metres from its first step.
+    #[test]
+    fn a_job_taken_at_the_other_port_says_to_fly_there_first() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        for key in jobs.content.jobs.iter().filter(|(k, d)| d.trial && !jobs.content.fights.contains_key(*k)).map(|(k, _)| k.clone()).collect::<Vec<_>>() {
+            jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, &key, 0)], balance: 0 });
+            let from = &jobs.content.sites[&jobs.content.def(&key).unwrap().from].station;
+            let mined = key.starts_with("mining");
+            assert_eq!(jobs.done_at(), (!mined).then_some(from.as_str()), "{key}");
+            assert_eq!(mined.then(|| jobs.bound_for().unwrap()), mined.then_some("vantry"), "{key}");
+        }
+        jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, "surveying_dark_lamps", 0)], balance: 0 });
+        let mut v = json!({});
+        jobs.show(&mut v);
+        Jobs::first_fly_to("Vantry", &mut v);
+        assert_eq!(v["objective"]["steps"][0]["text"], "Fly to Vantry");
+        assert_eq!((&v["jobs"][0]["now"], &v["jobs"][0]["hint"]), (&json!("Fly to Vantry"), &json!("The next step is there: Scan 5 lamp bases.")));
+    }
+
+    /// With tea to buy on the Ring, the marker led from the job board to the pilot's seat, for the port where it is sold.
+    #[test]
+    fn nothing_leads_away_from_the_port_where_a_step_is_done() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let (mut wrong, mut bought) = (vec![], 0);
+        for (key, steps) in jobs.content.jobs.iter().map(|(k, d)| (k.clone(), d.steps.clone())).collect::<Vec<_>>() {
+            jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, &key, 0)], balance: 0 });
+            for (stage, step) in steps.iter().enumerate().filter(|(_, s)| matches!(s.goal, Goal::Load | Goal::Do(..))) { // whoever leaves is led onward
+                jobs.hear(&GameEvent::JobChanged { job: 2, stage: stage as u8, done: false });
+                bought += u32::from(matches!(step.goal, Goal::Do(Verb::Buy, ..)));
+                match (jobs.done_at(), jobs.bound_for()) {
+                    (Some(here), Some(there)) if here != there => wrong.push(format!("{key}, \"{}\": done at {here}, and the marker leads to {there}", step.title)),
+                    _ => {}
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        assert!(bought > 3);
+    }
+
+    /// Jobs had a deadline that nobody could see.
+    #[test]
+    fn the_time_left_is_shown() {
+        let jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let tea = jobs.content.def("canteen_tea").unwrap();
+        let mut c = card(2, "canteen_tea", 0);
+        assert_eq!(time_left(&c, tea, 5), "");
+        (c.late_in, c.ends_in) = (Some(75), Some(200));
+        assert_eq!([0, 70, 75, 300].map(|s| time_left(&c, tea, s)), ["1:15 left", "0:05 left", "Late: 30% less pay. Over in 2:05", "Late: 30% less pay. Over in 0:00"]);
+        c.late_in = None;
+        assert_eq!(time_left(&c, tea, 20), "3:00 left, then no pay");
+        let race = jobs.content.def("racing_round_the_ring").unwrap().score.as_ref().unwrap();
+        assert_eq!([9, 100, 999].map(|s| race_time(s, race)), ["0:09. Full pay until 1:20", "1:40. 85% of the pay until 1:45", "16:39. 50% of the pay"]);
     }
 
     #[test]

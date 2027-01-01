@@ -220,7 +220,7 @@ def hangar(p):
     m.box("paint_white", (0.16, 0.005, 36), (0, 0.003, -51), bevel=0)
     for i in range(44):
         m.box("yellow" if i % 2 else "black", (1, 0.006, 0.8), (-21.5 + i, 0.003, HZ0 + 2.2), bevel=0)
-    m.text("paint_white", "04", 3.4, (7.6, 0.002, -36), up, depth=0.003)
+    m.text("paint_white", "1", 3.4, (7.6, 0.002, -36), up, depth=0.003)
     for s in (-1, 1):  # walking lane to the door
         m.box("paint_white", (0.1, 0.005, 3.6), (s * 1.1, 0.003, -28.9), bevel=0)
     p.own_mesh("hangar_room", m)
@@ -367,6 +367,7 @@ def command(p):
     for s in (-1, 1):  # flat infill beside the lift door
         sl(m, "grey", *sorted((s * 2, s * 4)), y, y + H, 1.6, 1.66, solid=False)
         m.collide((2, H, 0.3), (s * 3, y + H / 2, 1.75))
+        sl(m, "grey", *sorted((s * 3.85, s * 4.35)), y, y + H, 1.655, 1.74, bevel=0)  # behind the joint of the two
         plate(m, "grey", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 4.0, y, 1.6), ry(90))  # shuts the wedge beside the leaning wall
     # window wall and the deep armoured slit
     a, b, hw = SLIT

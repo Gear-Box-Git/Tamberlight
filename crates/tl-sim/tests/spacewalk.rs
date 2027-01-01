@@ -154,7 +154,7 @@ fn stepping_out_keeps_the_ships_speed_and_shuts_the_helmet() {
         s.step(&FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
         let ship = Aboard { id: SHIP, model: "tern", pose: s.ship, vel: s.vel, doors: &s.doors, air: None };
         let around = Around { world: &s.world, doors: &s.walls, ships: vec![ship], crates: vec![], tick: s.tick };
-        suit.step(pressure_at(&around, &s.who), false);
+        suit.step(pressure_at(&around, &s.who), false, false);
         assert_eq!(suit.helmet, s.who.frame != FrameId::Interior(SHIP));
     }
     assert_eq!((s.who.frame, s.who.stance), (FrameId::Beside(SHIP), Stance::Float));
@@ -205,7 +205,11 @@ fn every_ship_lets_people_out_and_home() {
             if from == DVec3::ZERO {
                 continue;
             }
-            let from = if i < 27 { from.normalize() * (reach.length() + 20.0) } else { from * (reach + 1.5) };
+            let mut from = if i < 27 { from.normalize() * (reach.length() + 20.0) } else { from * (reach + 1.5) };
+            // Not in the lattice of a crane, where nobody fits in or out.
+            while c.solid_near(&CabinDoors::default(), None, from, 0.7).any(|b| ((b.rot.inverse() * (from - b.at)).abs() - b.half).max(DVec3::ZERO).length() < 0.7) {
+                from += from.normalize() * 0.5;
+            }
             let mut s = Space::new(from, Velocity::default());
             s.model = model;
             for d in c.doors.iter().filter(|d| d.is_outer()) {

@@ -7,12 +7,12 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use tl_combat::{decode_all, time_to_meet, Contact, Report, Side, Tell};
 use tl_core::{msg::ToClient, ship::PilotInput, EntityId, Pose, Tick, TICK_DT};
-use tl_systems::{
-    crew::fix_first,
+use tl_systems::{ShieldNow, ShieldOut,
+    crew::fix_here,
     guns::{stats, Catalogue, GunStats},
     parts::Consumer,
-    spec::{Hardpoint, Mount, Preset},
-    Damage, Job, PartKind, Person, Role, Status, Systems, SystemsSpec,
+    spec::{Hardpoint, Mount, Plate, Preset},
+    Damage, HullJob, Job, PartKind, Person, Role, Status, Systems, SystemsSpec,
 };
 
 /// Most ticks the server will wind back for a shot. The same as in `tl-net`.
@@ -170,7 +170,8 @@ impl Combat {
     /// How hurt a ship looks. Each mark sits on the box round her, `out` is away from her there, `deep`
     /// is how far in the hull can be, and `size` is metres across.
     fn look(&self, ship: EntityId) -> Option<Value> {
-        let (l, half) = (&self.contacts.get(&ship)?.look, self.spec(ship)?.half);
+        let (l, spec) = (&self.contacts.get(&ship)?.look, self.spec(ship)?);
+        let half = spec.half;
         let mark = |m: &tl_combat::Mark| {
             let part = DVec3::from(m.at.map(f64::from)) / 127.0;
             let axis = (0..3).max_by(|a, b| part[*a].abs().total_cmp(&part[*b].abs())).unwrap_or(0);
@@ -178,7 +179,13 @@ impl Combat {
             json!({ "at": vec3(part * half), "out": vec3(out), "deep": half[axis], "size": f64::from(m.size) / 10.0 })
         };
         let marks: Vec<_> = l.marks.iter().map(mark).collect();
-        Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks }))
+        let bare = spec.plates.iter().enumerate().filter(|(i, _)| l.bare >> i & 1 == 1).map(|(_, p)| bare_place(p, spec));
+        let mend = HullJob::ALL.into_iter().enumerate().filter(|(i, _)| l.mend >> i & 1 == 1).filter_map(|(_, o)| {
+            let (at, half, reach) = o.place(spec)?;
+            let text = if o == HullJob::LayTiles { "Lay new heat tiles" } else { "Free the jammed flap" };
+            Some(json!({ "point": o.name(), "at": vec3(at), "half": vec3(half), "reach": reach, "text": text }))
+        });
+        Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks, "bare": bare.collect::<Vec<_>>(), "mend": mend.collect::<Vec<_>>() }))
     }
 
     fn spec(&self, ship: EntityId) -> Option<&SystemsSpec> {
@@ -291,8 +298,24 @@ impl Combat {
             role == Some(Role::Loader) && Some(at.room) == room && !t.loaded && t.spares > 0 && me.is_some_and(|p| p.task().is_none())
         });
         let free = |job| !s.people.iter().any(|p| p.id != you && Some(p.room) == room && p.task().is_some_and(|t| t.0 == job));
-        let standing = role.is_none();
-        let fix = room.filter(|_| standing).and_then(|here| fix_first(s, spec, here).into_iter().find(|f| f.room == here && free(f.job)));
+        // What needs doing in this room, worst first, and whether it is within reach. An engineer at the
+        // fuses can still swap them; any other seat has to be left first.
+        let feet = view.latest(you).map(|e| e.pose.pos);
+        let near = |job: Job| feet.is_some_and(|at| job.in_reach(spec, at, role.is_some(), 0.0));
+        let jobs: Vec<_> = room
+            .into_iter()
+            .flat_map(|here| fix_here(s, spec, here))
+            .filter(|f| free(f.job) && matches!(role, None | Some(Role::Engineer)))
+            .collect();
+        let fix = jobs.iter().find(|f| near(f.job) && (role.is_none() || matches!(f.job, Job::SwapFuse(_))));
+        // One mark for each part that needs work, with its worst job.
+        let mut repairs: Vec<Value> = Vec::new();
+        for k in PartKind::ALL {
+            if let Some(f) = jobs.iter().find(|f| f.job.part() == Some(k)) {
+                let bay = spec.bay(k);
+                repairs.push(json!({ "at": vec3(bay.at), "reach": bay.reach, "near": near(f.job), "text": job_words(f.job), "order": job_order(f.job) }));
+            }
+        }
         let missile = s.racks.iter().zip(&spec.racks).find(|(n, _)| **n > 0).map(|(_, r)| r.missile.as_str());
         let incoming: Vec<_> = r
             .incoming
@@ -310,7 +333,7 @@ impl Combat {
             .enumerate()
             .map(|(i, (at, now))| {
                 let people = s.people.iter().filter(|p| p.room == i).count();
-                json!({ "name": room_words(&at.name), "at": vec3(at.at), "half": vec3(at.half), "fire": now.fire, "air": now.air, "smoke": now.smoke, "breach": now.breach > 0.0, "vent": now.venting, "people": people })
+                json!({ "name": room_words(&at.name), "at": vec3(at.at), "half": vec3(at.half), "fire": now.fire, "air": now.air, "smoke": now.smoke, "breach": now.breach > 0.0, "vent": now.venting, "people": people, "here": room == Some(i) })
             })
             .collect();
         let parts: Vec<_> = PartKind::ALL
@@ -325,10 +348,10 @@ impl Combat {
                 if p.patched {
                     note.push("patched".into());
                 }
-                if p.temp > 380.0 {
+                if p.temp > HOT {
                     note.push("hot".into());
                 }
-                json!({ "name": part(*k), "state": p.health.min(p.fuse_share()), "note": note.join(", "), "at": vec3(bay.at), "room": bay.room })
+                json!({ "name": part(*k), "state": p.health.min(p.fuse_share()), "health": p.health, "patched": p.patched, "note": note.join(", "), "at": vec3(bay.at), "room": bay.room })
             })
             .collect();
         let power: Vec<_> = Consumer::ALL
@@ -340,10 +363,17 @@ impl Combat {
             .collect();
         let shield: Vec<_> = s.shield.sides.iter().map(|x| x / spec.shield.strength.max(1.0)).collect();
 
+        // The same words on every screen: how each side is, and one line for the pilot about the worst of them.
+        let sides: Vec<_> = (0..shield.len()).map(|i| s.shield_now(spec, i)).collect();
+        let worst = sides.iter().copied().max_by_key(|n| matter(*n)).unwrap_or(ShieldNow::Full);
+        let shield_note = shield_words(worst, s, spec).map(|(text, tone)| json!({ "text": text, "tone": tone }));
+        into["ship"]["shield_note"] = json!(shield_note);
+
         into["ship"]["parts"] = parts.iter().map(|p| json!({ "name": p["name"], "state": p["state"], "note": p["note"] })).collect();
         into["ship"]["power"] = json!({ "used": used, "total": s.limit(spec) });
         into["ship"]["hull"] = json!((s.hull / spec.hull).clamp(0.0, 1.0));
         into["ship"]["shield"] = json!(shield.iter().sum::<f64>() / shield.len().max(1) as f64);
+        into["radar_range"] = radar_range(contacts.first().and_then(|c| c["far"].as_f64())).into();
         into["radar"] = contacts
             .iter()
             .map(|c| json!({ "name": c["name"], "tone": if c["raider"] == true { "danger" } else { "" }, "x": c["x"], "y": c["y"] }))
@@ -388,6 +418,8 @@ impl Combat {
             "next_turret": me.and_then(|p| next_turret(s, spec, p)),
             "decoys": { "Flare": s.decoys[0], "Chaff": s.decoys[1], "Blinder": s.decoys[2] },
             "shield": shield,
+            "shield_now": sides.iter().map(|n| side_words(*n)).collect::<Vec<_>>(),
+            "shield_note": shield_note,
             "hull": s.hull / spec.hull,
             "status": format!("{:?}", s.status(spec)),
             "power": power,
@@ -404,6 +436,7 @@ impl Combat {
             "clamp": clamp,
             "docked": r.docked.map(|d| json!({ "price": d.quote.price, "seconds": d.quote.seconds, "left": d.left })),
         });
+        into["combat"]["repairs"] = repairs.into();
     }
 
     pub fn advance(&mut self, dt: f64) {
@@ -417,6 +450,22 @@ impl Combat {
         let turrets = spec.hardpoints.iter().zip(aims).filter(|(h, a)| h.mount.is_turret() && **a != [0.0; 3]);
         turrets.map(|(h, a)| (h.name.as_str(), *a)).collect()
     }
+}
+
+/// Where a lost plate has been: its middle on the box round the ship, and how far it reached across
+/// her and along her, metres.
+fn bare_place(p: &Plate, spec: &SystemsSpec) -> Value {
+    let part = p.at / spec.half;
+    let axis = (0..3).max_by(|a, b| part[*a].abs().total_cmp(&part[*b].abs())).unwrap_or(0);
+    let out = DVec3::AXES[axis] * part[axis].signum();
+    let gap = |q: &Plate| ((q.at - p.at).z.abs() > 0.1 && (q.at - p.at).with_z(0.0).length() < 0.1).then(|| q.at.distance(p.at));
+    let next = spec.plates.iter().filter_map(gap).fold(f64::INFINITY, f64::min);
+    let (wide, long) = match axis {
+        0 => (spec.half.y, next.min(spec.half.z)),
+        1 => (spec.half.x, next.min(spec.half.z)),
+        _ => (spec.half.y, spec.half.x),
+    };
+    json!({ "at": vec3(p.at), "out": vec3(out), "deep": spec.half[axis], "wide": (wide * 1.2).clamp(1.0, 9.0), "long": (long * 0.6).clamp(1.5, 12.0) })
 }
 
 /// Whether somebody in `seat` works that gun.
@@ -449,6 +498,53 @@ fn next_turret(s: &Systems, spec: &SystemsSpec, me: &Person) -> Option<Value> {
 }
 
 const SIDES: [&str; 4] = ["Front", "Back", "Left", "Right"];
+
+/// Which side of the shield to speak of first.
+fn matter(n: ShieldNow) -> u8 {
+    match n {
+        ShieldNow::Full => 0,
+        ShieldNow::Held => 1,
+        ShieldNow::Charging { .. } => 2,
+        ShieldNow::Down { .. } => 3,
+        ShieldNow::Out(_) => 4,
+    }
+}
+
+/// What follows the name of a side.
+fn side_words(n: ShieldNow) -> String {
+    match n {
+        ShieldNow::Full | ShieldNow::Held => String::new(),
+        ShieldNow::Charging { .. } => "charging".into(),
+        ShieldNow::Down { seconds } => format!("back in {:.0} s", seconds.ceil()),
+        ShieldNow::Out(_) => "not charging".into(),
+    }
+}
+
+/// What the shield is doing, or what it wants done, with the tone. Nothing for a whole one.
+fn shield_words(n: ShieldNow, s: &Systems, spec: &SystemsSpec) -> Option<(String, &'static str)> {
+    let p = s.part(PartKind::Shield);
+    let room = room_words(&spec.rooms[spec.bay(PartKind::Shield).room].name);
+    let fuses = || format!("Shield: {} of 8 fuses dead. Swap them in the {room}", 8 - p.good_fuses());
+    Some(match n {
+        ShieldNow::Full => return None,
+        ShieldNow::Charging { seconds } => (format!("Shield charging, full in {:.0} s", seconds.ceil()), ""),
+        ShieldNow::Down { seconds } => (format!("Shield starts to come back in {:.0} s", seconds.ceil()), "attention"),
+        ShieldNow::Held if p.good_fuses() < tl_systems::state::FUSES => (fuses(), "attention"),
+        ShieldNow::Held => ("Shield generator damaged. A dock makes it whole".into(), "attention"),
+        ShieldNow::Out(why) => {
+            let text = match why {
+                ShieldOut::Dark => "Shield out until the dark after the crossing passes".into(),
+                ShieldOut::Broken if p.spent => "Shield generator is finished. Only a dock can mend it".into(),
+                ShieldOut::Broken => format!("Shield generator is broken. Patch it in the {room}"),
+                ShieldOut::NoFuses => format!("Shield fuses are all dead. Swap them in the {room}"),
+                ShieldOut::NoReactor => "Shield not charging: the reactor gives no power".into(),
+                ShieldOut::NoBlocks => "Shield not charging: no power is set for it".into(),
+                ShieldOut::Unfed => "Shield not charging: the engineer feeds another side".into(),
+            };
+            (text, "danger")
+        }
+    })
+}
 
 /// Read by `variant.rs`.
 fn vec3(v: DVec3) -> Value {
@@ -498,6 +594,17 @@ fn room_words(name: &str) -> String {
     }
 }
 
+/// The request that starts a job, as the client writes requests.
+fn job_order(j: Job) -> Value {
+    let job = match j {
+        Job::SwapFuse(k) => json!({ "type": "SwapFuse", "value": format!("{k:?}") }),
+        Job::PatchPart(k) => json!({ "type": "PatchPart", "value": format!("{k:?}") }),
+        Job::LoadTube(t) => json!({ "type": "LoadTube", "value": t }),
+        j => json!(format!("{j:?}")),
+    };
+    json!({ "type": "Order", "value": { "type": "Start", "value": job } })
+}
+
 fn job_words(j: Job) -> String {
     match j {
         Job::SwapFuse(k) => format!("Swap a fuse for the {}", part(k).to_lowercase()),
@@ -511,11 +618,21 @@ fn job_words(j: Job) -> String {
     }
 }
 
+/// Where a part is called hot, in kelvin: short of blowing its fuses, and well over its normal running.
+const HOT: f64 = tl_systems::FUSE_TEMP - 15.0;
+
+/// How far across the radar screen looks, in metres: the closest view that the nearest ship is in.
+fn radar_range(nearest: Option<f64>) -> f64 {
+    const VIEWS: [f64; 6] = [2e3, 5e3, 1e4, 2e4, 5e4, 1e5];
+    let near = nearest.unwrap_or(0.0);
+    VIEWS.into_iter().find(|v| near <= *v).unwrap_or(VIEWS[VIEWS.len() - 1])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use glam::DQuat;
-    use tl_combat::encode;
+    use tl_combat::{encode, Look};
     use tl_core::{
         msg::{EntityKind, EntityState},
         FrameId, Velocity,
@@ -555,6 +672,11 @@ mod tests {
     }
 
     #[test]
+    fn the_radar_looks_as_far_as_the_nearest_ship() {
+        assert_eq!([None, Some(900.0), Some(4200.0), Some(4e7)].map(radar_range), [2e3, 2e3, 5e3, 1e5]);
+    }
+
+    #[test]
     fn the_nose_guns_lean_ahead_of_a_crossing_target_but_not_round_corners() {
         let (c, v) = scene(0, DVec3::new(0.0, 0.0, -1_000.0));
         let p = c.aimed(&v, Some(ME), PilotInput::default(), Tick(5));
@@ -578,6 +700,77 @@ mod tests {
         assert_eq!((&k["contacts"][0]["name"], &k["contacts"][0]["raider"], &k["target"]), (&json!("Loose Tooth"), &json!(true), &json!(3)));
         assert_eq!((&k["guns"][0]["mine"], &k["guns"][1]["mine"]), (&json!(false), &json!(true)));
         assert_eq!(out["ship"]["hull"], json!(1.0));
+    }
+
+    #[test]
+    fn sys_009_a_lost_plate_is_shown_where_it_was() {
+        let (mut c, _) = scene(0, DVec3::NEG_Z * 900.0);
+        let spec = SystemsSpec::named("stray").unwrap();
+        let look = Look { hull: 80, marks: vec![], bare: 0b101, mend: 0b110 };
+        let news = c.hear(&ToClient::Combat(encode(&Tell::Look { ship: RAIDER, look })));
+        let bare = news[0]["bare"].as_array().unwrap();
+        assert_eq!(bare.len(), 2);
+        // The Stray has no flaps, so only her tiles can want work.
+        let mend = news[0]["mend"].as_array().unwrap();
+        assert_eq!(mend.iter().map(|m| m["point"].as_str().unwrap()).collect::<Vec<_>>(), ["mend_tiles"]);
+        assert_eq!((&bare[0]["at"], &bare[1]["at"]), (&vec3(spec.plates[0].at), &vec3(spec.plates[2].at)));
+        for model in ["fry", "tern", "commons", "patience"] {
+            let spec = SystemsSpec::named(model).unwrap();
+            assert!(spec.plates.len() <= 64, "{model}: one bit each");
+            for p in &spec.plates {
+                let v = bare_place(p, &spec);
+                assert!(v["wide"].as_f64().unwrap() >= 1.0 && v["long"].as_f64().unwrap() <= 12.0, "{model} {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_cockpit_says_what_the_shield_is_doing() {
+        let note = |f: fn(&mut Systems)| {
+            let (mut c, v) = scene(0, DVec3::NEG_Z * 900.0);
+            f(&mut c.report.as_mut().unwrap().systems);
+            let mut out = json!({ "context": "pilot", "ship": {} });
+            c.show(&v, ME, &mut out);
+            assert_eq!(out["ship"]["shield_note"], out["combat"]["shield_note"]);
+            (out["ship"]["shield_note"]["text"].as_str().unwrap_or("").to_owned(), out["combat"]["shield_now"][0].as_str().unwrap().to_owned())
+        };
+        assert_eq!(note(|_| {}), (String::new(), String::new()));
+        assert_eq!(note(|s| s.shield.sides[0] = 300.0).1, "charging");
+        assert_eq!(note(|s| (s.shield.sides[0], s.shield.down[0]) = (0.0, 6.0)), ("Shield starts to come back in 10 s".into(), "back in 10 s".into()));
+        assert_eq!(note(|s| s.blocks[Consumer::Shield as usize] = 0).0, "Shield not charging: no power is set for it");
+        assert_eq!(note(|s| s.part_mut(PartKind::Shield).fuses = 0).0, "Shield fuses are all dead. Swap them in the engine room");
+        assert_eq!(note(|s| s.part_mut(PartKind::Shield).health = 0.0), ("Shield generator is broken. Patch it in the engine room".into(), "not charging".into()));
+    }
+
+    /// Every part of every ship is offered to somebody who stands by it, and only then, and the
+    /// request is one the server knows.
+    #[test]
+    fn work_on_a_part_is_offered_beside_it() {
+        for part in PartKind::ALL {
+            let (mut c, mut v) = scene(0, DVec3::NEG_Z * 900.0);
+            let spec = SystemsSpec::tern();
+            let bay = spec.bay(part);
+            let s = &mut c.report.as_mut().unwrap().systems;
+            s.leave(ME);
+            s.board(ME, bay.room);
+            s.part_mut(part).health = 0.2;
+            for (off, near) in [(1.2, true), (2.2, false)] {
+                let pose = Pose { frame: FrameId::Interior(SHIP), pos: bay.at + DVec3::new(off, -1.0, 0.0), rot: DQuat::IDENTITY };
+                v.spawn(EntityState { id: ME, pose, vel: Velocity { linear: DVec3::ZERO, angular: DVec3::ZERO }, ship: None, person: None }, Tick(0));
+                let mut out = json!({ "context": "foot", "ship": {} });
+                c.show(&v, ME, &mut out);
+                let r = &out["combat"]["repairs"][0];
+                assert_eq!((&r["near"], out["combat"]["fix"].is_string()), (&json!(near), near), "{part:?} {off}");
+                let asked = crate::wire::from_script::<tl_combat::Ask>(r["order"].clone()).unwrap();
+                assert_eq!(asked, tl_combat::Ask::Order(Order::Start(Job::PatchPart(part))));
+            }
+        }
+        // As the systems screen asks for a vent.
+        let vent = json!({ "type": "Order", "value": { "type": "Vent", "room": 2, "open": true } });
+        assert_eq!(crate::wire::from_script::<tl_combat::Ask>(vent).unwrap(), tl_combat::Ask::Order(Order::Vent { room: 2, open: true }));
+        for job in [Job::StopReactor, Job::RaiseShields, Job::SwapFuse(PartKind::Cooler)] {
+            assert_eq!(crate::wire::from_script::<tl_combat::Ask>(job_order(job)).unwrap(), tl_combat::Ask::Order(Order::Start(job)));
+        }
     }
 
     #[test]

@@ -36,13 +36,13 @@ static func fill(s: UiState, scene := "foot") -> void:
 	match scene:
 		"foot":
 			s.take({
-				"objective": {"title": "First delivery", "steps": [{"text": "Load 4 crates of medicine", "done": false}, {"text": "1 of 4 strapped down", "done": false}]},
+				"objective": {"title": "First delivery", "time": "54:10 left", "steps": [{"text": "Load 4 crates of medicine", "done": false}, {"text": "1 of 4 strapped down", "done": false}]},
 				"prompts": [{"action": "use", "text": "Pick up crate"}, {"action": "tool_use", "text": "Tractor beam"}, {"action": "wrist", "text": "Map and jobs"}],
 				"markers": [{"name": "Ari", "distance": 9.0, "bearing": 214.0, "tone": ""}, {"name": "Tern 117", "distance": 22.0, "bearing": 228.0, "tone": "best"}]})
 		"air":
 			s.take({
 				"context": "pilot", "heading": 8.0, "place": "Oru",
-				"objective": {"title": "First delivery", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}], "hint": "Follow the lights down. The belly screen shows the pad."},
+				"objective": {"title": "First delivery", "time": "Late: 30% less pay. Over in 102:05", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}], "hint": "Follow the lights down. The belly screen shows the pad."},
 				"prompts": [{"action": "gear", "text": "Landing gear"}, {"action": "lift_engines", "text": "Lift engines"}, {"action": "autoland", "text": "Land for me"}],
 				"markers": [{"name": "Pad 14", "distance": 6800.0, "bearing": 357.0, "tone": "best"}],
 				"landing": {"station": "Vantry", "pad": 14, "state": "cleared", "distance": 6800.0, "height": 1240.0, "side": -35.0}})
@@ -63,6 +63,30 @@ static func fill(s: UiState, scene := "foot") -> void:
 static func wick(warmed := 0.0, trouble := "") -> Dictionary:
 	return {"glass": 92.0 - 28.0 * warmed, "glass_max": 120.0, "rest_s": 0.0, "dark_s": 0.0, "warm_s": 60.0, "trouble": trouble, "to": "Oru",
 		"distance": 9.2e7, "cost": 28.0, "warmed": warmed, "off_line": 0.2 if warmed > 0.2 else 14.0, "state": "warming" if warmed > 0.0 else "align"}
+
+
+static func news() -> Dictionary:
+	return {"open": true, "events": [
+		{"place": "Vantry", "title": "Cold medicine for Vantry", "about": "Vantry is running out of cold medicine. The shop pays well for it, and the whole town is watching the shelf.",
+			"helps": "Sell cold medicine at the port. Everybody's loads count together.", "so_far": "2.5 of 4 tonnes", "share": 0.625, "until": 3000.0, "over": false, "well": false},
+		{"place": "Corrin Ring", "title": "Raiders on the way to Corrin Ring", "about": "Ships bound for Corrin Ring have been lost, and the freighter captains want somebody to do something.",
+			"helps": "Beat raiders, or drive them off. It counts wherever you find them.", "so_far": "1 of 3 raiders", "share": 0.333, "until": 1100.0, "over": false, "well": false},
+		{"place": "Vantry", "title": "Market evening at Vantry", "about": "", "helps": "", "so_far": "4 of 4 tonnes", "share": 1.0, "until": -5400.0, "over": true, "well": true},
+		{"place": "Corrin Ring", "title": "The strike at Corrin Ring", "about": "", "helps": "", "so_far": "1 of 12 tonnes", "share": 0.083, "until": -9000.0, "over": true, "well": false}]}
+
+
+## The same with the flame to tend, `at` right and up in the glass. `grip` under 1 has a damper on the ship.
+static func flame(at := Vector2(0.15, 0.1), temper := "Steady", grip := 1.0) -> Dictionary:
+	return wick(0.45).merged({"temper": temper, "damped": {"way": [0.8, 0.6], "force": 0.7} if grip < 1.0 else null,
+		"damped_by": [{"id": 9, "far": 14200.0}] if grip < 1.0 else [],
+		"flame": {"at": [at.x, at.y], "ring": 0.34 if grip < 1.0 else 0.4, "push": [0.1, 0.2], "next": [0.25, 0.1], "grip": grip,
+			"inside": at.length() <= 0.34, "in_hand": true, "skill": 0.6}}, true)
+
+
+## A damper: another ship lighting a Wick `off` degrees from our nose, or held by it with `grip` left to her.
+static func damper(off := 34.0, grip := -1.0) -> Dictionary:
+	return {"on": grip >= 0.0, "range": 24000.0, "holds": 9 if grip >= 0.0 else null, "far": 14200.0 if grip >= 0.0 else null, "grip": grip if grip >= 0.0 else null,
+		"prey": {"id": 9, "far": 14200.0, "off": off, "warmed": 0.3, "reaches": off < 20.0}}
 
 
 ## In the shape that crates/tl-client/src/deals.rs makes. Prices are the opening ones.
@@ -90,11 +114,40 @@ static func deals() -> Dictionary:
 				{"id": 7, "name": "gun.ostrell_p9", "condition": 1.0, "price": 1400, "seller": "Juno", "mine": false, "good": "gun.ostrell_p9", "gear": gear.call("701", "gun.ostrell_p9", 940, "Juno", ["sight_window"])}],
 			"gear": [gear.call("702", "armour.dray.medium.chest", 720, "Ari", [])],
 			"orders": [{"id": 6, "good": "tea_and_coffee_tonne", "name": "Tea and coffee, one tonne", "price": 75, "left": 3, "buyer": "Juno", "mine": false, "ends": 0}]},
-		"contracts": {"sites": [{"key": "vantry.pad", "name": "Vantry landing pads"}], "open": [
+		"contracts": {"wanted": [{"key": "00ab", "name": "Rook", "bounty": 1500}], "sites": [{"key": "vantry.pad", "name": "Vantry landing pads"}], "open": [
 			{"id": 9, "kind": "contract_haul", "count": 4, "title": "Haul crates", "summary": "Carry someone's crates from one place to another.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
 				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 900, "share": 0.0, "bond": 150, "hours": 24, "goods": [{"name": "Cold medicine, one tonne", "count": 4}]},
 			{"id": 10, "kind": "contract_guard", "count": 30, "title": "Bodyguard", "summary": "Keep someone alive for an agreed time.", "about": "", "poster": "Ari", "mine": false, "ends": 0,
-				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 600, "share": 0.0, "bond": 0, "hours": 2, "goods": []}]}}
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 600, "share": 0.0, "bond": 0, "hours": 2, "goods": []},
+			{"id": 11, "kind": "contract_escort", "count": 1, "title": "Escort", "summary": "Stay with someone until they arrive safely.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 450, "share": 0.0, "bond": 0, "hours": 2, "goods": []},
+			{"id": 12, "kind": "contract_gunner", "count": 20, "title": "Gunner", "summary": "Man a turret on someone's ship.", "about": "", "poster": "Ari", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 400, "share": 0.0, "bond": 0, "hours": 2, "goods": []},
+			{"id": 13, "kind": "contract_bounty", "count": 1, "title": "Bring in an outlaw", "summary": "Bring in someone who is already wanted.", "about": "Rook", "poster": "Juno", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 800, "share": 0.0, "bond": 0, "hours": 24, "goods": []}]}}
+
+
+static func ships() -> Dictionary:
+	var ship := func(model: String, name: String, maker: String, about: String, more: Dictionary) -> Dictionary:
+		return {"model": model, "name": name, "maker": maker, "about": about, "length": 14.0, "pull": 2.4, "crates": 2, "seats": 2}.merged(more, true)
+	return {"for_sale": [ship.call("stray", "Stray", "Patchwork Union", "A small tug with one bunk. Cheap to run, and slow to turn a profit on cargo.", {"price": 24000, "crates": 1}),
+			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"price": 46000})],
+		"mine": [ship.call("tern", "Tern", "Dray & Sons", "", {"ship": "301", "in_store": false, "back": null, "crates": 24, "seats": 9, "pull": 2.6, "length": 40.0}),
+			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"ship": "302", "in_store": true, "back": 27600})]}
+
+
+## A tl_core ShipNews "Yours" at Corrin, with one ship for each thing that can be said of one.
+static func fleet() -> Dictionary:
+	var ship := func(id: String, model: String, at: Dictionary, crates: int, call: Variant) -> Dictionary:
+		return {"ship": id, "model": model, "at": at, "hull": 0.94, "fuel": 0.62, "crates": crates, "call": call}
+	return {"type": "Yours", "port": 5, "told": false, "ships": [
+		ship.call("1", "tern", {"type": "Pad", "station": 7}, 2, {"type": "Can", "fee": 720, "seconds": 40, "mend": false, "unload": false}),
+		ship.call("2", "wren", {"type": "Near", "body": 2}, 0, {"type": "Can", "fee": 600, "seconds": 60, "mend": true, "unload": false}),
+		ship.call("3", "stoat_crew", {"type": "Space", "body": 5}, 0, {"type": "Waiting", "seconds": 21}),
+		ship.call("4", "magpie", {"type": "Space", "body": 5}, 0, "Landing"),
+		ship.call("5", "arc_44", {"type": "Pad", "station": 5}, 0, {"type": "Not", "value": "Here"}),
+		ship.call("6", "drudge", {"type": "Pad", "station": 7}, 9, {"type": "Can", "fee": 80, "seconds": 40, "mend": false, "unload": true}),
+	]}
 
 
 static func works() -> Dictionary:
@@ -163,6 +216,32 @@ static func tern() -> Dictionary:
 			{"name": "Long drive", "state": 1.0}, {"name": "Air plant", "state": 1.0}, {"name": "Scanner", "state": 1.0},
 			{"name": "Engines", "state": 0.88}, {"name": "Left flap", "state": 0.55, "note": "Stiff"}],
 	}
+
+
+## What a new player can start as.
+static func begin() -> Array:
+	var out := []
+	for r: Array in [
+		["courier", "Courier", "You carry small loads between the ports. Quick and careful flying pays.", "Wren", "Dray & Sons", 14.0, 2, 2,
+			"A short, nimble hauler with room for two crates.", "Medicine for Vantry", "Take the clinic's order down to Vantry before it is needed.", 2400],
+		["miner", "Miner", "You cut ore from loose rock and bring it home. The work is slow and steady.", "Pick", "Harrow", 12.5, 3, 1,
+			"A stubby workboat with a cutting arm under the nose.", "First load of ore", "Cut a small load from the rocks near Corrin Ring and sell it.", 2100],
+		["repairer", "Repairer", "You mend ships and station plating where they break. Someone is always waiting.", "Stray", "Patchwork Union", 11.0, 2, 2,
+			"A patched tug with a welding rig and a wide hatch.", "Leak on the outer ring", "Fly round the ring and seal a split panel before more air is lost.", 1900],
+		["surveyor", "Surveyor", "You fly out, scan what is there and sell what you learn. Much of it is quiet.", "Fry", "Reefwright", 10.0, 1, 2,
+			"A light scout with a long scanner boom.", "Read the beacons", "Scan three old beacons and bring the readings back.", 2000],
+		["racer", "Racer", "You fly marked courses against other pilots. The prize goes to the fastest.", "Arc 44", "Halloran Volt", 9.0, 0, 1,
+			"A narrow racer that is all engine and very little else.", "Ring trial", "Fly the marked course round Corrin Ring inside the time set.", 2600],
+		["pilot", "Pilot for hire", "You take people where they want to go. A smooth landing earns a good tip.", "Linnet", "Calloway & Finch", 15.0, 1, 4,
+			"A small shuttle with soft seats and a wide door.", "Two passengers to Vantry", "Carry a teacher and a nurse down to Vantry without a hard knock.", 2300],
+		["hunter", "Bounty hunter", "You bring in people the law is looking for. Some of them shoot back.", "Stoat", "Ostrell Heavy", 13.0, 1, 2,
+			"A low fighter with one gun and a holding cell.", "A runaway debtor", "Find a debtor hiding near Sill and bring them back unharmed.", 3100]]:
+		var e := {}
+		var keys := ["key", "title", "about", "ship", "maker", "length", "places", "seats", "ship_about", "job", "job_about", "pay"]
+		for i in keys.size():
+			e[keys[i]] = r[i]
+		out.append(e)
+	return out
 
 
 static func first_job() -> Dictionary:

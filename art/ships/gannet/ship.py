@@ -722,8 +722,8 @@ def inside(ship):
         k.long(7.1, 73.9, 77.3, z, z+H, rail=False)
         ship.room(hall, "Stairs", (-4.5, Y(70), z), (4.5, Y(82), z+H), n)
         ship.room(wash, "Washroom", (-min(k.hw(70, z+.4), 7.6), Y(70), z), (-4.7, Y(82), z+H), n)
-        k.lights(hall, 70, 82, z+H, (-1.2, 1.2))
-        k.lights(wash, 70, 82, z+H, (-6.0,), 4)
+        k.lights(hall, 70, 82, z+H, (-1.2, 1.2), energy=.6)       # lamps of the next deck shine up and down the stairwell too
+        k.lights(wash, 70, 82, z+H, (-6.0,), 4, energy=.7)
         washroom(ship, k, z)
         ship.term(f"term_lift_{n}", (4.45, Y(74.4), z+1.2), "lift", (-1, 0, 0))
         m = P.box(.14, .03, .28, BLACK, .008, (0, .015, 0))
@@ -819,7 +819,7 @@ def toilet(back=0.0):
     m.join(D.loops([oval(.195, .255, .36, .40), oval(.195, .255, .36, .418), oval(.185, .245, .36, .424), oval(.13, .18, .37, .424), oval(.13, .18, .37, .40)], D.CABINET))
     m.join(D.pad(.38, .16, .38, WHITE, .03).at(0, .085, .59)).join(P.box(.40, .18, .03, WHITE, .010, (0, .09, .785))).join(P.lathe([(.022, 0), (.022, .008), (0, .010)], STEEL, 10).at(0, .09, .80))
     m.join(P.box(.05, .04, .03, STEEL, 0, (-.10, .14, .42))).join(P.box(.05, .04, .03, STEEL, 0, (.10, .14, .42)))
-    m.join(P.box(.30, back+.04, .30, WHITE, 0, (0, .01-back/2, .60))).join(P.box(.14, .10+back, .02, STEEL, .004, (.42, .05-back/2, .78))).join(P.lathe([(.022, -.055), (.055, -.055), (.055, .055), (.022, .055)], D.SHEET, 14, True, True).turned("y", 90).at(.42, .075, .72))
+    m.join(P.box(.30, back+.04, .30, WHITE, 0, (0, .01-back/2, .60))).join(P.box(.14, .12, .02, STEEL, .004, (.42, .06, .78))).join(P.box(.17, back+.02, .17, WHITE, .004, (.42, .01-back/2, .735))).join(P.lathe([(.022, -.055), (.055, -.055), (.055, .055), (.022, .055)], D.SHEET, 14, True, True).turned("y", 90).at(.42, .075, .72))
     return m
 
 
@@ -901,9 +901,9 @@ def deck1(ship, k, full, well):
     k.wall_put(D.rack(3.0, .5, 2.0, 4, True, 8), 62.5, z, 1)
     k.wall_put(D.cupboard(3.0, .5, 1.9, 0, 5), 63, z, -1)
     ship.term("term_stores_1", (6.6, Y(60.5), z+1.2), "locker", (-1, 0, 0), 1.5)
-    for s in (65.8, 67.4):                                     # crates of supplies strapped by the forward wall
+    for s in (65.8, 67.4):                                     # places for crates of supplies by the forward wall
         for sd in (-1, 1):
-            k.put(D.crate("#E4DDD2" if sd < 0 else "#3F6EA3"), sd*5.8, s, z)
+            k.put(P.crate_place(), sd*5.8, s, z, solid=False)
             ship.crate_slot((sd*5.8, Y(s), z))
     k.put(D.cupboard(1.6, .6, .95, 0, 3), 3.6, 41.0, z, 0)      # triage desk
     ship.term("term_triage", (3.6, Y(41.7), z+1.1), "patients", (0, 1, 0))

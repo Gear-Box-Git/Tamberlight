@@ -26,8 +26,22 @@ pub struct Cover {
     pub rock: f64,
     pub salt: f64,
     pub scrub: f64,
+    /// Deep sand in dunes, with no rock or stones.
+    pub dune: f64,
     /// Redder (0) to paler (1) country, for looks only.
     pub tone: f64,
+}
+
+impl Cover {
+    /// Rock and dunes in one number for the shader, since they are never in one place: 0 is deep sand,
+    /// 0.1 ordinary ground, and 1 bare rock. `ground.gdshader` takes it apart again.
+    pub fn rock_or_dune(&self) -> f32 {
+        (0.1 * (1.0 - self.dune) + 0.9 * self.rock) as f32
+    }
+    /// How much rock there is in that number.
+    pub fn rock_of(shown: f32) -> f32 {
+        ((shown - 0.1) / 0.9).max(0.0)
+    }
 }
 
 /// Vantry's canyon, in the Vantry frame of `data/world/system.ron`: origin on the main pad, +Y up,
@@ -287,7 +301,66 @@ fn broken_ice(p: DVec3, d: Detail, room: f64, push: f64, line: f64) -> (f64, f64
     (part * h, part * a_edge.max(b_edge).max(0.7 * ridge).max(crack))
 }
 
+/// Dunes in long broken rows across the wind: a slow rise on one side, a sharp crest, and sand at the
+/// steepest it can lie on the other. Metres above the ground between them.
+fn sand_sea(p: DVec3, d: Detail) -> f64 {
+    const APART: f64 = 210.0;
+    /// Share of the way from one row to the next that climbs.
+    const RISE: f64 = 0.74;
+    // Seen from too far off for its rows, a sand sea is a flat one of their middling height.
+    let keep = smoothstep(4.0, 9.0, APART / d.spacing);
+    let tall = 0.25 + 0.75 * smoothstep(-0.25, 0.3, noise(p / 640.0, 111));
+    if keep == 0.0 {
+        return 6.0 * tall;
+    }
+    let wind = DVec3::new(0.35, 0.9, 0.26).normalize();
+    let along = p.dot(wind) + 150.0 * noise(p / 520.0, 112) + 34.0 * noise(p / 170.0, 113);
+    let t = (along / APART).rem_euclid(1.0);
+    let up = if t < RISE { t / RISE } else { (1.0 - t) / (1.0 - RISE) };
+    // Hollows are round and crests are sharp.
+    lerp(6.0 * tall, 19.0 * tall * up * (0.45 + 0.55 * up), keep)
+}
+
+/// Dry salt pans round Vantry, one within reach of a ship that loses its engines on most ways there:
+/// kilometres east and north of the town. Everywhere else here breaks a ship's legs at gliding speed.
+const PANS: [(f64, f64); 5] = [(-27.0, 16.0), (22.0, 47.0), (-47.0, -38.0), (14.0, -21.0), (19.0, 14.0)];
+/// Flat to the first distance from its middle, and gone at the second. Metres.
+const PAN: (f64, f64) = (1_800.0, 3_000.0);
+
+/// Oru's land with the pans laid into it, each at the middling height of what was there.
 fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
+    static ALL: OnceLock<Vec<(DVec3, f64)>> = OnceLock::new();
+    let (h, cover) = oru_before_pans(radius, dir, d);
+    // Most places are nowhere near, and need not know where the pans are.
+    if dir.dot(direction(vantry::LAT, vantry::LON)) < (70_000.0 / radius).cos() {
+        return (h, cover);
+    }
+    let all = ALL.get_or_init(|| {
+        let up = direction(vantry::LAT, vantry::LON);
+        let (east, north) = compass(up);
+        PANS.iter().map(|(e, n)| {
+            let at = (up * radius + (east * *e + north * *n) * 1_000.0).normalize();
+            let (a, b) = compass(at);
+            let round = (0..60).map(|i| {
+                let (s, c) = (f64::from(i) * 2.4).sin_cos();
+                let far = PAN.1 * (f64::from(i) / 60.0).sqrt();
+                oru_before_pans(radius, (at * radius + (a * s + b * c) * far).normalize(), Detail { spacing: 100.0 }).0
+            });
+            (at, round.sum::<f64>() / 60.0)
+        }).collect()
+    });
+    let Some((at, level)) = all.iter().find(|p| p.0.distance(dir) * radius < PAN.1) else { return (h, cover) };
+    let p = dir * radius;
+    // A ragged shore, as water leaves it.
+    let shore = 420.0 * noise(p / 900.0, 130) + 120.0 * noise(p / 210.0, 131);
+    let away = at.distance(dir) * radius + shore;
+    let bed = 1.0 - smoothstep(PAN.0, PAN.1 - 540.0, away);
+    let salt = smoothstep(0.75, 1.0, bed);
+    let crust = 0.08 * d.octave(p, 28.0, 63);
+    (lerp(h, level + crust, bed), Cover { sand: cover.sand * (1.0 - salt), rock: cover.rock * (1.0 - bed), salt: cover.salt.max(salt), scrub: cover.scrub * (1.0 - bed), dune: cover.dune * (1.0 - bed), ..cover })
+}
+
+fn oru_before_pans(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let p = dir * radius;
     let broad = d.fbm(p, 90_000.0, 3, 10);
     let region = noise(p / 70_000.0, 20);
@@ -295,7 +368,8 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     // Bays and spits, or the shore runs straight along the grid of the slow noise.
     let shore = if dry_sea > 0.0 { 0.3 * noise(p / 17_000.0, 26) + 0.12 * noise(p / 4_300.0, 27) } else { 0.0 };
     let mut salt = smoothstep(0.22, 0.32, region + shore) * dry_sea;
-    let mut dunes = smoothstep(0.08, 0.28, noise(p / 45_000.0, 21)) * (1.0 - salt);
+    let sandy = noise(p / 45_000.0, 21);
+    let mut dunes = smoothstep(0.08, 0.28, sandy) * (1.0 - salt);
 
     let hills = d.fbm(p, 9_000.0, 4, 30) * lerp(320.0, 60.0, dry_sea);
     // Tall broken buttes in places.
@@ -376,6 +450,9 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         rock = rock.max(bare);
     }
 
+    // Rock is buried where the sand is deep. Around settled places the ground is as people found it.
+    let sea = smoothstep(0.12, 0.26, sandy) * room * (1.0 - rock);
+    room *= 1.0 - sea;
     if room > 0.0 {
         let (rise, bare, part) = benchland(p, d, room * (1.0 - 0.7 * rock));
         h += rise;
@@ -385,14 +462,17 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
 
     // Small shapes everywhere.
     let ripple = d.octave(p, 260.0, 60);
-    let dune = dunes * (28.0 * (1.0 - ripple.abs() * 2.0).max(0.0).powi(2) + 0.35 * d.octave(p, 9.0, 61));
-    let small = (3.2 * d.octave(p, 90.0, 62) + 1.1 * d.octave(p, 28.0, 63) + 0.35 * d.octave(p, 8.0, 64)) * (1.0 - 0.95 * salt);
+    let dune = (dunes - sea).max(0.0) * (28.0 * (1.0 - ripple.abs() * 2.0).max(0.0).powi(2) + 0.35 * d.octave(p, 9.0, 61));
+    if sea > 0.0 {
+        h += sea * sand_sea(p, d);
+    }
+    let small = (1.0 - 0.85 * sea) * (3.2 * d.octave(p, 90.0, 62) + 1.1 * d.octave(p, 28.0, 63) + 0.35 * d.octave(p, 8.0, 64)) * (1.0 - 0.95 * salt);
     h += (dune * (1.0 - rock) + small * lerp(1.0, 2.2, rock)) * loose;
 
     let scrub = smoothstep(0.05, 0.3, noise(p / 1_500.0, 65)) * (1.0 - rock) * (1.0 - salt) * (1.0 - dunes) * loose;
     let sand = (1.0 - rock).max(0.0) * (1.0 - salt);
     let tone = (0.5 + 0.55 * noise(p / 26_000.0, 66) + 0.4 * d.octave(p, 5_500.0, 67) + 0.2 * d.octave(p, 1_300.0, 68)).clamp(0.0, 1.0);
-    (h, Cover { sand, rock, salt, scrub, tone })
+    (h, Cover { sand, rock, salt, scrub, dune: sea, tone })
 }
 
 /// Round features scattered over a ball, `size` metres apart. Calls `shape` with the distance from
@@ -481,7 +561,7 @@ fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let rock = (split.max(blocks * 0.5).max(0.8 * bare) + 0.6 * ridge.powi(6) * sea).min(1.0);
     let salt = sea * smoothstep(-0.1, 0.25, noise(p / 3_000.0, 141)) * (1.0 - rock);
     let tone = (0.5 + 0.5 * noise(p / 18_000.0, 142) + 0.3 * d.octave(p, 2_000.0, 143)).clamp(0.0, 1.0);
-    (h, Cover { sand: 1.0 - rock, rock, salt, scrub: 0.0, tone })
+    (h, Cover { sand: 1.0 - rock, rock, salt, scrub: 0.0, dune: 0.0, tone })
 }
 
 /// Grey and half eaten: craters, stepped mine pits and spoil heaps beside them.
@@ -521,7 +601,7 @@ fn hale(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     }
     h += 2.2 * d.octave(p, 60.0, 320) + 0.7 * d.octave(p, 18.0, 321) + 0.2 * d.octave(p, 7.0, 322);
     let tone = (0.5 + 0.5 * noise(p / 14_000.0, 323) + 0.3 * d.octave(p, 1_700.0, 324)).clamp(0.0, 1.0);
-    (h, Cover { sand: 1.0 - cut, rock: cut, salt: 0.0, scrub: 0.0, tone })
+    (h, Cover { sand: 1.0 - cut, rock: cut, salt: 0.0, scrub: 0.0, dune: 0.0, tone })
 }
 
 #[cfg(test)]
@@ -577,6 +657,35 @@ mod canyon_tests {
 }
 
 #[cfg(test)]
+mod pan_tests {
+    use super::*;
+
+    #[test]
+    fn pans_are_flat_and_keep_away_from_where_people_are() {
+        const R: f64 = 200_000.0;
+        let up = direction(vantry::LAT, vantry::LON);
+        let (east, north) = compass(up);
+        for (e, n) in PANS {
+            let at = (up * R + (east * e + north * n) * 1_000.0).normalize();
+            let nearest = settled(GroundKind::Oru).iter().map(|s| s.distance(at) * R).fold(f64::MAX, f64::min);
+            let (a, b) = compass(at);
+            let spots: Vec<DVec3> = (0..400).map(|i| {
+                let ((s, c), far) = ((f64::from(i) * 2.4).sin_cos(), 1_200.0 * (f64::from(i) / 400.0).sqrt());
+                (at * R + (a * s + b * c) * far).normalize()
+            }).collect();
+            let before = spots.iter().map(|p| oru_before_pans(R, *p, Detail { spacing: 0.1 }).0);
+            let (low, high) = before.fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(y), h.max(y)));
+            println!("pan {e} {n}: nearest place {nearest:.0} m, the land there rose {:.0} m", high - low);
+            assert!(nearest > PAN.1 + 1_000.0, "pan {e} {n} is {nearest:.0} m from a place");
+            let heights: Vec<f64> = spots.iter().map(|p| height(GroundKind::Oru, R, *p)).collect();
+            let (low, high) = heights.iter().fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(*y), h.max(*y)));
+            assert!(high - low < 0.5, "pan {e} {n} rises {:.1} m", high - low);
+            assert!(spots.iter().all(|p| land(GroundKind::Oru, R, *p, 2.4).1.salt > 0.95));
+        }
+    }
+}
+
+#[cfg(test)]
 mod open_tests {
     use super::*;
 
@@ -625,19 +734,21 @@ mod open_tests {
     #[test]
     fn open_country_has_cliffs_and_plenty_of_calm_ground_between() {
         for (kind, r) in MOONS {
-            let (mut cliffs, mut calm, mut all) = (0, 0, 0);
+            let (mut cliffs, mut dunes, mut calm, mut all) = (0, 0, 0, 0);
             for up in spread(400) {
                 let (east, _) = compass(up);
                 // Along 2 km, as a low flight sees it.
                 let line: Vec<f64> = (0..=250).map(|k| height(kind, r, (up * r + east * f64::from(k) * 8.0).normalize())).collect();
                 all += 1;
-                cliffs += usize::from(line.windows(2).any(|w| (w[1] - w[0]).abs() > 5.5));
+                let cliff = line.windows(2).any(|w| (w[1] - w[0]).abs() > 5.5);
+                cliffs += usize::from(cliff);
+                dunes += usize::from(!cliff && land(kind, r, up, 2.4).1.dune > 0.5);
                 // A hundred metres in a row to set down on, no steeper than one in eight.
                 calm += usize::from(line.windows(13).any(|w| w.windows(2).all(|w| (w[1] - w[0]).abs() < 1.0)));
             }
-            let (cliffs, calm) = (cliffs as f64 / f64::from(all), calm as f64 / f64::from(all));
-            println!("{kind:?}: cliffs in {cliffs:.2}, room to land in {calm:.2}");
-            assert!(cliffs > 0.4, "{kind:?}: cliffs in {cliffs:.2} of the places");
+            let [cliffs, dunes, calm] = [cliffs, dunes, calm].map(|n| n as f64 / f64::from(all));
+            println!("{kind:?}: cliffs in {cliffs:.2}, dunes in {dunes:.2}, room to land in {calm:.2}");
+            assert!(cliffs > 0.3 && cliffs + dunes > 0.4, "{kind:?}: cliffs in {cliffs:.2} of the places, dunes in {dunes:.2}");
             // Hale was full of craters before, and had 0.94.
             assert!(calm > if kind == GroundKind::Hale { 0.7 } else { 0.9 }, "{kind:?}: room to land in {calm:.2} of the places");
         }

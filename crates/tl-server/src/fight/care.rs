@@ -168,8 +168,13 @@ impl Fight {
         }
         let by = f.hurt_by.and_then(|(by, _)| self.fighters.get(&by)).map(|b| b.id);
         let f = self.fighters.get_mut(&who).expect("just seen");
-        let pack = f.kit.die();
-        let left = Remains { entity: h.new_id(), owner: who, name: f.name.clone(), pose: f.foot.pose(), since: h.now, pack };
+        let mut pack = f.kit.die();
+        if f.is_npc() {
+            // Players get their guns back. Nobody gives these back, so whoever beat them may have them.
+            pack.gear.extend(std::mem::take(&mut f.kit.guns).into_iter().map(Stored::Gun));
+            f.draw(&self.cat, None);
+        }
+        let left = Remains { entity: h.new_id(), owner: who, name: f.name.clone(), pose: f.foot.pose(), since: h.now, nth: 0, npc: f.is_npc(), pack };
         f.untold = true;
         if f.is_npc() {
             if !left.pack.is_empty() {
@@ -178,11 +183,13 @@ impl Fight {
             return;
         }
         let mut records = vec![fighter_record(who, f)];
+        let made = left.pack.gear.iter().filter_map(Stored::item);
+        let entries = made.flat_map(|i| Entry::item(made::worn_by(who), made::pile_of(who), i)).collect();
         if !left.pack.is_empty() {
             records.push(remains_record(&left));
             self.remains.push(left);
         }
-        if let Err(e) = h.books.commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records }) {
+        if let Err(e) = h.books.commit(Batch { tx: TxId(rand::random()), entries, records }) {
             // It stands in memory. The next save tries the person again, and a server killed
             // before then goes back to before the death.
             log("a death", e);
@@ -231,9 +238,15 @@ pub(super) fn nth(i: usize) -> usize {
 /// The air round someone who has no helmet on. The game uses this too, so it is right even with
 /// fighting switched off.
 pub fn air_at(around: &Around, foot: &FootState) -> Outside {
-    let FrameId::Body(id) = foot.frame else {
-        return if matches!(foot.frame, FrameId::Interior(_)) { Outside::Safe } else { Outside::None };
-    };
+    if let FrameId::Interior(ship) = foot.frame {
+        return match around.cabin_air(ship, foot.centre()) {
+            p if p < 0.2 => Outside::None,
+            p if p < 0.5 => Outside::Thin,
+            _ if around.in_smoke(foot) => Outside::Bad,
+            _ => Outside::Safe,
+        };
+    }
+    let FrameId::Body(id) = foot.frame else { return Outside::None };
     // Stations hold their air where they hold people down.
     let here = foot.centre();
     let indoors = scene().iter().filter(|b| b.pose.frame == foot.frame).any(|b| {

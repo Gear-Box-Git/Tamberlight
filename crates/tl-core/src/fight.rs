@@ -80,6 +80,68 @@ pub enum FightAction {
     /// In the Hale mine: dig, weigh, mend, cook, or try the way out, at a point there.
     Labour { target: EntityId, point: String },
     Favour { to: EntityId, seconds: u32 },
+    /// Go to the firing range from a counter that sells guns, a locker, or the range's own door, or
+    /// change guns while there. `gun`: a lent one of this kind, or else copies of those they carry.
+    Range { target: EntityId, point: String, gun: Option<Lent> },
+    /// Back to where they came from.
+    LeaveRange,
+    /// Ask what is in reach besides what is carried. Answered with `FightEvent::Near`.
+    Rummage,
+    /// Move something between what is worn, the belt, the backpack, a locker and the ground.
+    /// `count` is for things that come in numbers. `onto` is the gun to trade a gun for, or to fit a part to.
+    Move { what: Held, from: Nook, to: Nook, count: u32, onto: Option<u8> },
+    /// Fill as many magazines as possible from those that are part empty.
+    Repack,
+}
+
+/// A gun to try at the range. It costs nothing and never leaves it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lent {
+    pub id: String,
+    pub parts: Vec<String>,
+    /// As in `KitCard`, which scripts cannot read as an unsigned number.
+    pub seed: i64,
+    /// As in `MadeCard::quality`; 500 is what shops sell.
+    pub quality: i64,
+}
+
+/// Where something is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Nook {
+    /// On the body, or slung from it: armour, guns and the blade.
+    Worn,
+    /// Magazines on the chest, quick to reach.
+    Belt,
+    Bag,
+    /// The one locker that opens wherever there is a shelf.
+    Locker,
+    /// What someone left behind, by its entity.
+    Pile(EntityId),
+    /// Put down here. Joins what the player already put down within reach.
+    Ground,
+}
+
+/// One thing in a [`Nook`]. Places in a list come with a name, so that a list which has changed
+/// since cannot give the wrong one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Held {
+    /// A gun that is carried to hand, by its place in `KitCard::guns`.
+    Gun { at: u8, id: String },
+    /// A worn piece, such as `chest`, with whatever hangs from it.
+    Piece { slot: String },
+    Blade,
+    /// A part fitted to a gun that is carried to hand.
+    Fitted { gun: u8, part: String },
+    /// By its place in `BagCard::gear`.
+    Gear { at: u16, id: String },
+    /// Something that a player made, wherever it is but on the body.
+    Made { item: ItemId },
+    /// By its place in `KitCard::belt` or `BagCard::magazines`, and what is in it.
+    Magazine { at: u16, count: u32 },
+    Loose { ammo: String, round: RoundKind },
+    Thrown { id: String },
+    Dressings,
+    Supplies,
 }
 
 /// The gun that [`FightAction::Build`] begins with.
@@ -170,6 +232,44 @@ pub struct KitCard {
     pub supplies: u32,
     pub weight_kg: f32,
     pub limit_kg: f32,
+    /// Magazines on the chest, and how many it has places for.
+    pub belt: Vec<MagazineCard>,
+    pub loops: u32,
+    /// The backpack, and pockets. `thrown`, `dressings` and `supplies` above are in it too, and are not said again.
+    pub bag: BagCard,
+    /// Litres taken, and litres there are.
+    pub litres: f32,
+    pub room: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MagazineCard {
+    /// A gun it fits, by its name in `data/gear`.
+    pub gun: String,
+    pub ammo: String,
+    pub round: RoundKind,
+    pub count: u32,
+    pub capacity: u32,
+}
+
+/// What is in a backpack, a locker or something left on the ground.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BagCard {
+    pub gear: Vec<StoredCard>,
+    pub magazines: Vec<MagazineCard>,
+    /// Loose rounds: of what size, what kind, and how many.
+    pub loose: Vec<(String, RoundKind, u32)>,
+    pub thrown: Vec<(String, u32)>,
+    pub dressings: u32,
+    pub supplies: u32,
+}
+
+/// Something in reach that holds things. `who` is `None` for the player's own locker.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PileCard {
+    pub who: Option<EntityId>,
+    pub name: String,
+    pub inside: BagCard,
 }
 
 /// The gun in hand at this moment, for the crosshair and the counter.
@@ -188,6 +288,8 @@ pub struct Hands {
     pub reloading: bool,
     /// Breath spent, 0 to 1.
     pub winded: f32,
+    /// The gun lies on something, which steadies it.
+    pub rested: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -211,6 +313,9 @@ pub struct StoredCard {
     pub parts: Vec<String>,
     /// As for `GunCard::seed`.
     pub seed: i64,
+    /// Of a gun, 0 to 1, and the rounds in it.
+    pub condition: f32,
+    pub loaded: u32,
     pub made: Option<MadeCard>,
 }
 
@@ -223,14 +328,32 @@ pub enum GunMoment {
     Rough,
     Jammed,
     Cleared,
-    ReloadStarted { from_pack: bool },
+    ReloadStarted { from_pack: bool, empty: bool },
     MagazineOut,
     MagazineIn,
     Opened,
     RoundIn,
     Closed,
+    Worked,
     ReloadDone,
     NothingToLoad,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Shout {
+    /// They have seen someone to fight.
+    Found,
+    Hurt,
+    Loading,
+    /// Making for cover further back.
+    Back,
+    /// Going round, or forward.
+    Forward,
+    GiveUp,
+    /// A warder has seen an inmate where none may be, has heard something, or has lost them again.
+    Halt,
+    Who,
+    Lost,
 }
 
 /// One shot of a [`Burst`].
@@ -313,7 +436,7 @@ pub struct RecordCard {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum FightEvent {
     // About the player themselves.
-    Kit(KitCard),
+    Kit(Box<KitCard>),
     Hands(Hands),
     /// Injuries beyond `PersonOwn::limbs`. `left` is how long someone down still has, in seconds.
     Hurt { bleeding: [bool; 6], blood: f32, blur: f32, can_run: bool, left: Option<f32> },
@@ -336,8 +459,21 @@ pub enum FightEvent {
     Wronged { by: String, crime: u64 },
     /// The law where the player is now. `None` where there is none.
     Area { name: String, threat: Option<Threat>, tax_bp: i64 },
-    /// Seconds left in the Hale mine and grams dug by each block. `None` on walking free.
-    Prison { left: Option<i64>, block: u8, dug: Vec<i64> },
+    /// Seconds left in the Hale mine, grams dug by each block, and grams the player carries. `left` is
+    /// `None` on walking free.
+    Prison { left: Option<i64>, block: u8, dug: Vec<i64>, ore: i64 },
+    /// How sure a warder is, 0 to 1, that the player is where no inmate may be. `after`: they are running after them.
+    Watched { by: EntityId, how: f32, after: bool },
+    /// A warder has brought the player back to their cell, for this many seconds more.
+    Caught { more: i64 },
+    /// Air moves at this point of the mine. Told every few seconds to whoever is near.
+    Draught { point: String },
+    /// What the player pulled at will not move.
+    Fast,
+    /// Which lamps burn in the old workings, by the number of their mark. It changes with every new inmate.
+    Lamps { lit: Vec<u8> },
+    /// The lane of the firing range that is theirs, counted from 0. `None` on leaving.
+    Range { lane: Option<u8> },
     // About someone in sight.
     Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
     /// Each piece with how worn it is, in tenths.
@@ -350,6 +486,13 @@ pub enum FightEvent {
     Shots { who: EntityId, burst: Burst },
     /// A shot or blow landed. `plate`: armour took most of it.
     Struck { who: EntityId, limb: Limb, plate: bool },
+    /// The player's own shot or blow landed on someone. Several at once are told of as one. `fell`:
+    /// that put them down.
+    Hit { who: EntityId, limb: Limb, plate: bool, fell: bool },
+    /// The player was hit from there, and how hard, 0 to 1.
+    Stung { from: Pose, hard: f32 },
+    /// One of the computer's people calls out to the others.
+    Shout { who: EntityId, what: Shout },
     Swung { who: EntityId },
     /// Wanted for a serious crime, or no longer.
     Wanted { who: EntityId, wanted: bool },
@@ -357,6 +500,8 @@ pub enum FightEvent {
     Thrown { id: u64, kind: String, at: Pose, vel: DVec3 },
     /// It went off, or came to rest.
     Went { id: u64, kind: String, at: Pose },
+    /// What is in reach, nearest first. Sent when asked for and after every move.
+    Near { piles: Vec<PileCard> },
 }
 
 #[cfg(test)]

@@ -9,7 +9,7 @@ extends RefCounted
 const TRAVEL := ["Clearance", "Leave", "Burn", "Air", "Land", "Enter", "Sit"]
 const CELL := 0.8
 ## Longest that one step may take, seconds.
-const PATIENCE := 150.0
+const PATIENCE := 240.0 # the walk from the far pad to the clinic is 170 m
 
 var boot: Node
 var refused: Array[String] = []
@@ -36,18 +36,8 @@ var _closing := 0.0
 
 
 func run(from: Node, words: PackedStringArray) -> bool:
-	boot = from
-	if DirAccess.dir_exists_absolute("user://test"):
-		print("PLAY JOBS: this player already has a test world, which would be lost. Use an empty XDG_DATA_HOME or APPDATA.")
+	if not await _open_world(from):
 		return false
-	Game.replied.connect(func(_seq: int, why: String) -> void:
-		if why != "":
-			refused.append(why))
-	Game.play_test("Tester", true)
-	if not await _until(func() -> bool: return boot.ui.state.connected and boot.ui.state.testing, 30.0):
-		print("PLAY JOBS: the test world did not open")
-		return false
-	await _wait(1.0)
 	var bad: Array[String] = []
 	var n := 0
 	for j: Dictionary in Game.test_jobs():
@@ -68,6 +58,181 @@ func run(from: Node, words: PackedStringArray) -> bool:
 	return bad.is_empty() and n > 0
 
 
+func _open_world(from: Node) -> bool:
+	boot = from
+	if DirAccess.dir_exists_absolute("user://test"):
+		print("PLAY JOBS: this player already has a test world, which would be lost. Use an empty XDG_DATA_HOME or APPDATA.")
+		return false
+	Game.replied.connect(func(_seq: int, why: String) -> void:
+		if why != "":
+			refused.append(why))
+	Game.play_test("Tester", true)
+	if not await _until(func() -> bool: return boot.ui.state.connected and boot.ui.state.testing, 30.0):
+		print("PLAY JOBS: the test world did not open")
+		return false
+	await _wait(1.0)
+	return true
+
+
+## A new player's way to a ship of their own, for `--play-money`: jobs from the board on the money they
+## bring in, best pay first. Freight by the tonne is taken again and again, and anything else once, when
+## there is no freight. Then to the seller, to buy a ship, bring it out and
+## take its seat. Flights are skipped and counted. PLAY_MONEY_RICH=1 goes straight to the seller.
+func first_ship(from: Node) -> bool:
+	if not await _open_world(from):
+		return false
+	if OS.has_environment("PLAY_MONEY_RICH"): # only the seller, to try that alone
+		await _ask(["money", 30000])
+	await _ask(["safe", true]) # flying without scratches is not what this is about
+	var played: Array[String] = []
+	var flights := 0
+	var began := Time.get_ticks_msec()
+	while fault == "":
+		if _job().is_empty():
+			var price: int = await _cheapest()
+			if fault != "" or boot.ui.state.money >= price:
+				break
+			if not await _take_best(played):
+				# Nothing new at this port, so over to the other one.
+				boot.ui.close_all()
+				await _ask(["ship", "pad/5/0" if Game.local_state().get("here", "") == "oru" else "pad/7/0"])
+				await _wait(3.0)
+				flights += 1
+				if not await _take_best(played):
+					fault = "no job left to take at either port, from %d" % boot.ui.state.offers.size()
+			if fault != "":
+				break
+		var title: String = _job()["title"]
+		var ring: bool = Game.local_state().get("here", "") != "oru"
+		var had: int = boot.ui.state.money
+		played.append(title)
+		refused.clear()
+		_path = []
+		var said := await _through(title)
+		boot.ui.close_all()
+		_let_go()
+		if ring != (Game.local_state().get("here", "") != "oru"):
+			flights += 1
+		print("MONEY %d s, %s: %d to %d credits, %d flights so far. %s" % [(Time.get_ticks_msec() - began) / 1000, title, had, boot.ui.state.money, flights, said if fault == "" else fault])
+	if fault == "":
+		await _buy_first()
+	print("PLAY MONEY: %d jobs, %d flights, %d s of work on the ground. %s" % [played.size(), flights, (Time.get_ticks_msec() - began) / 1000, "Bought a ship and sat in it" if fault == "" else fault])
+	_let_go()
+	Game.leave()
+	await _wait(0.5)
+	return fault == ""
+
+
+## The seller's lowest price, read from the screen. Asked at Corrin, where the ship goes first if it must.
+func _cheapest() -> int:
+	if Game.local_state().get("here", "") == "oru":
+		return 1 << 40 # only Corrin sells ships, so work on
+	if not await _stand():
+		return 0
+	boot.ui.open("yard")
+	if not await _until(func() -> bool: return boot.ui.screen_name == "yard" and not boot.ui.screen.ships().get("for_sale", []).is_empty(), 5.0):
+		fault = "the seller shows nothing: %s" % [refused]
+		return 0
+	var least: int = boot.ui.screen.ships()["for_sale"].map(func(s: Dictionary) -> int: return s["price"]).min()
+	boot.ui.close_all()
+	return least
+
+
+## False if there is nothing new at this port.
+func _take_best(played: Array[String]) -> bool:
+	boot.ui.open("jobs")
+	await _wait(1.0)
+	var known := Game.test_jobs()
+	var ring: bool = Game.local_state().get("here", "") != "oru"
+	var freight := func(o: Dictionary) -> bool:
+		return known.any(func(j: Dictionary) -> bool: return j["title"] == o["title"] and j["key"].get_slice("_", 0) in ["hauling", "trading"])
+	var fits := func(o: Dictionary) -> bool:
+		return o["can_take"] and (freight.call(o) or o["title"] not in played) and (o["guide"] and ring or known.any(func(j: Dictionary) -> bool: return j["title"] == o["title"] and not j["fights"] and not j["seated"] and (j["station"] == "corrin") == ring))
+	var best: Array = boot.ui.state.offers.filter(fits)
+	if best.is_empty():
+		return false
+	var worth := func(o: Dictionary) -> int: return o["pay"] + (100_000 if o["guide"] or freight.call(o) else 0)
+	best.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return worth.call(a) > worth.call(b))
+	boot.ui.screen._choose(best[0]["id"])
+	boot.ui.screen.take()
+	if not await _until(func() -> bool: return _job().get("title", "") == best[0]["title"], 5.0):
+		fault = "could not take %s: %s" % [best[0]["title"], boot.ui.screen.answer]
+	boot.ui.close_all()
+	return true
+
+
+func _buy_first() -> void:
+	await _to_seller()
+	if fault != "":
+		return
+	var s: UiScreen = boot.ui.screen
+	var mine := func() -> Array: return s.ships().get("mine", [])
+	await _wait(0.5) # the screen asks once it is open
+	await _until(func() -> bool: return not s.waiting and not mine.call().is_empty(), 5.0)
+	var row: Array = s.listed(s.SALE).filter(func(r: Array) -> bool: return r[1]["price"] <= boot.ui.state.money)
+	s._pick(row[0][0])
+	s.refresh()
+	await _wait(0.3)
+	_press_foot(s, "Buy for")
+	if fault != "":
+		return
+	if not await _until(func() -> bool: return mine.call().size() == 2, 5.0):
+		fault = "did not get the ship: %s" % s.answer
+		return
+	s._pick_group(s.YOURS)
+	var new: Dictionary = mine.call().filter(func(o: Dictionary) -> bool: return o["in_store"])[0]
+	s._pick(new["ship"])
+	s.refresh()
+	await _wait(0.3)
+	await _until(func() -> bool: return not s.waiting, 5.0)
+	_press_foot(s, "Bring it")
+	if fault != "":
+		return
+	if not await _until(func() -> bool: return mine.call().any(func(o: Dictionary) -> bool: return o["ship"] == new["ship"] and not o["in_store"]), 5.0):
+		fault = "the ship did not come out: %s" % s.answer
+		return
+	boot.ui.close_all()
+	await _wait(3.0)
+	print("MONEY bought %s and brought it out. %d credits left" % [new["name"], boot.ui.state.money])
+	await _ask(["ship", "pad/5/0"])
+	if not await _until(func() -> bool: return boot.ui.state.context != "foot", 5.0):
+		fault = "could not sit in the new ship: %s" % [refused]
+	elif boot.entities.ships.values().filter(func(m: ShipModel) -> bool: return m.data.raw.get("name", "") != "Tern").is_empty():
+		fault = "still in the old ship"
+
+
+## On foot from the job boards at Corrin to the ship seller's counter, and a press of the use key there.
+func _to_seller() -> void:
+	boot.ui.close_all()
+	await _ask(["foot", "corrin_hall/term_jobs_1"])
+	await _wait(2.0)
+	var hall: Array = boot.entities.places.values().filter(func(p: Node3D) -> bool: return p.points().any(func(q: Dictionary) -> bool: return q["name"] == "term_ships"))
+	if hall.is_empty():
+		fault = "no counter of a ship seller near: %s" % _where()
+		return
+	var desk: Dictionary = hall[0].points().filter(func(q: Dictionary) -> bool: return q["name"] == "term_ships")[0]
+	var at := Vector3(desk["at"][0], desk["at"][1], desk["at"][2])
+	_path = []
+	if not await _to(hall[0], at, desk["radius"] * 0.8):
+		return
+	_look_at(hall[0].global_transform * at)
+	await _wait(0.3)
+	var offer: String = boot.hands.use.get("text", "")
+	await _tap(KEY_F)
+	if not await _until(func() -> bool: return boot.ui.screen_name == "yard", 3.0):
+		fault = "the counter did not open. It offered \"%s\": %s" % [offer, _where()]
+	else:
+		print("MONEY walked to the counter and pressed \"%s\"" % offer)
+
+
+func _press_foot(s: UiScreen, words: String) -> void:
+	for c: Node in s._foot.get_children():
+		if c is Button and c.text.begins_with(words) and not c.disabled:
+			c.pressed.emit()
+			return
+	fault = "no button \"%s\" to press, only %s. %s" % [words, s._foot.get_children().map(func(c: Node) -> String: return "%s %s" % [c.get("text"), c.get("disabled")]), "%s, waiting %s, %s credits" % [s.answer, s.waiting, boot.ui.state.money]]
+
+
 ## Plays one through to its pay. What was done, in words; `fault` says what went wrong.
 func _play(j: Dictionary) -> String:
 	fault = ""
@@ -82,10 +247,15 @@ func _play(j: Dictionary) -> String:
 	if not await _until(func() -> bool: return _job().get("title", "") == j["title"], 5.0):
 		fault = "did not start: %s" % [refused]
 		return ""
+	return await _through(j["title"])
+
+
+## The job in hand, from where it stands to its pay.
+func _through(title: String) -> String:
 	var paid_from: int = boot.ui.state.money
 	var skipped := 0
 	var played: Array[String] = []
-	while fault == "" and not _job().is_empty() and _job()["title"] == j["title"]:
+	while fault == "" and not _job().is_empty() and _job()["title"] == title:
 		var step: String = _job()["stage"]
 		var goal: String = _job()["goal"]
 		if goal in TRAVEL:
@@ -108,6 +278,7 @@ func _step(goal: String, step: String) -> void:
 	var here := func() -> bool: return _job().get("stage", "") == step and fault == ""
 	var said := 0.0
 	var so_far := ""
+	var latest := Time.get_ticks_msec() + 1800000 # picked up and put down for ever is not getting on
 	while here.call():
 		# A crate picked up or put down counts as getting on, since loading is one step however many there are.
 		var now_at := "%s %s" % [_job()["now"], Game.local_state()["person"]["carrying"]]
@@ -121,7 +292,7 @@ func _step(goal: String, step: String) -> void:
 			if _fights:
 				print("        about: %s" % [boot.ui.state.combat.get("contacts", []).map(func(c: Dictionary) -> String: return "%s %d %s %.0f m%s" % [c["name"], c["id"], c["status"], c["far"], ", running" if c.get("running") else ""])])
 				print("        aboard: power for %s, %s" % [boot.ui.state.combat.get("preset"), boot.ui.state.combat.get("parts", []).filter(func(p: Dictionary) -> bool: return p["state"] < 1.0 or p["note"] != "").map(func(p: Dictionary) -> String: return "%s %.2f %s" % [p["name"], p["state"], p["note"]])])
-		if Time.get_ticks_msec() > end:
+		if Time.get_ticks_msec() > mini(int(end), latest):
 			fault = "stuck at \"%s\": %s. Refused: %s" % [_job()["now"], _where(), refused.slice(-3)]
 			return
 		var by_hand := not str(_job()["good"]).ends_with("_tonne")
@@ -220,7 +391,9 @@ func _carry(goal: String, here: Callable) -> void:
 	if boot.hands.use.get("text", "") == "Pick up the crate" and not carrying and _flat(to["position"]).length() < 2.0:
 		await _tap(KEY_F, 0.6)
 		return
-	if carrying and goal != "Load" and _flat(to["position"]).length() < (6.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
+	# The marker can stand at the next corner of the way, so how far is left decides, not how near the marker is.
+	var there: bool = to["distance"] < _flat(to["position"]).length() + 3.0
+	if carrying and there and goal != "Load" and _flat(to["position"]).length() < (0.8 if to["name"] != "Landing pad" else 3.0 if goal == "Shop" else 6.0): # a pad has room, and crates in the middle. Goods for the shop must not lie over its edge
 		await _tap(KEY_G, 0.6)
 		if Game.local_state()["person"]["carrying"] != null: # no room there, so a little to one side
 			boot.ui.controls.yaw += randf_range(-1.5, 1.5)
@@ -382,6 +555,10 @@ func _shop(here: Callable) -> void:
 		_click("go:trade")
 		await _wait(0.5)
 		return
+	if name not in ["trade", "works"]: # somebody walked past as the key went down, and talks now
+		boot.ui.close_all()
+		await _wait(0.3)
+		return
 	var s: UiScreen = boot.ui.screen
 	if s.waiting:
 		await _wait(0.1)
@@ -417,6 +594,9 @@ func _shop(here: Callable) -> void:
 		s.refresh()
 		if s.chosen != wants[1] and await _until(func() -> bool: return _job().get("now", "") != now, 3.0):
 			return # sold, and the news of the job came after
+		# The row that had the keyboard keeps it, and is chosen again with it. So press the other one.
+		if s.chosen != wants[1] and s.listed(s.group).any(func(r: Array) -> bool: return r[0] == wants[1]):
+			_click(wants[1])
 		if s.chosen != wants[1]:
 			print("        wanted %s of %s" % [wants, _job()])
 			fault = "%s is not among %s" % [wants[1], s.listed(s.group).map(func(r: Array) -> String: return r[0])]
@@ -431,7 +611,7 @@ func _shop(here: Callable) -> void:
 			c.pressed.emit()
 			break
 	if pressed == "":
-		fault = "no button to press in the shop: %s. %s" % [s._foot.get_children().map(func(c: Node) -> String: return c.text if "text" in c else c.get_class()), s.answer]
+		fault = "no button to press in the shop: %s. %s" % [s._foot.get_children().map(func(c: Node) -> String: return c.text if "text" in c else c.get_class()), "%s, waiting %s, %s credits" % [s.answer, s.waiting, boot.ui.state.money]]
 		return
 	await _until(func() -> bool: return not is_instance_valid(s) or not s.waiting, 5.0)
 	await _wait(0.4)
@@ -626,8 +806,8 @@ func _look_for(to: Vector3, near: float) -> Array:
 			_within = [inwards, 2.4]
 	var began := Time.get_ticks_msec()
 	while not open.is_empty() and Time.get_ticks_msec() - began < 5000:
-		while not open.has(least):
-			least += 1
+		if not open.has(least): # not by counting up to it, which never ends when the way is to another moon
+			least = open.keys().min()
 		var c: Vector2i = open[least].pop_back()
 		if open[least].is_empty():
 			open.erase(least)

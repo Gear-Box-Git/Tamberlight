@@ -11,7 +11,7 @@ const THICK := 0.0028
 ## Points across a strap.
 const SECTION := 6
 ## How far a strap lies above what it is pulled over.
-const PROUD := 0.0006
+const PROUD := 0.0008
 ## Not worth drawing beyond this, metres.
 const NEAR := 30.0
 const BONES: Array[String] = ["lowerarm_l", "upperarm_l", "hand_l"]

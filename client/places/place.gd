@@ -7,6 +7,7 @@ signal point_moved(point: String, open: float)
 signal finished  ## Everything is there. Only `build_slowly` takes long enough to wait for.
 
 const DIR := "res://assets/places/"
+const ROUNDS := "res://places/rounds.json"  ## Who walks about in the places whose own files name nobody.
 const QUALITY := "res://ui/settings/quality.gd"  ## The player's graphics settings.
 ## Copies of a piece are drawn in blocks this wide, so unseen blocks are skipped. Blocks are wider far out.
 const CELL := 48.0
@@ -18,9 +19,16 @@ const SMALL := 0.9  ## Pieces smaller than this cast no shadow.
 const INDOOR_LAYER := 2  ## Render layer for rooms, so light without shadows (Ondra's glow) can leave them out.
 const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as pad lamps, ignore the detail setting.
 const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
-const LAMP_SHADOWS: Array[int] = [0, 2, 4, 8]  ## How many of the place's shadow lamps cast one: those nearest the eye.
-const MORE_SHADOWS := 6  ## Extra lamps that cast shadows on Ultra.
+const LAMP_SHADOWS: Array[int] = [0, 2, 4, 6]  ## How many of the place's shadow lamps cast one: those nearest the eye.
+const MORE_SHADOWS := 2  ## Extra lamps that cast shadows on Ultra,
+const FILL := 0.22
+const DRIFTING := 6  ## Frames of moving before a place's reflections wait for it to stop.
+const DRIFT_NEAR := 100.0
+const FLOOD := 25.0  ## An outdoor spotlight that reaches this far, in metres, lights a pad or a yard,
+const FLOOD_SHADOWS: Array[int] = [0, 1, 2, 4]  ## and at night, when the Sun draws none, this many of them may cast shadows.
+const MORE_NEAR := 8.0  ## if the eye is no further than this outside their light: most are in some other room.
 const SHUT_LAYER := 8  ## The same for the furniture of rooms without shadow lamps, such as Flat 07 in its hangar. See _layer.
+const OWN_HEAD_LAYER := 0x80000  ## As in PersonRig.
 const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
@@ -30,6 +38,8 @@ const SLICE := 1500
 @export var place := ""
 ## Build a little each frame instead of all at once, for places that come into view in flight.
 @export var slowly := false
+var patience := SLICE  ## How long it builds before it waits for the next frame. Less than 0 waits after every piece.
+var _in_hand: Node  # the model being taken apart
 ## Solid boxes for testing in Godot. In play the shared Rust code does this from the .ron file.
 @export var with_collision := false
 
@@ -43,6 +53,10 @@ var _groups: Dictionary = {}
 var _clutter: Array = []  # [node, its distance at High]
 var _lamps: Array = []  # [lamp, may cast a shadow], strongest first
 var _shadow_level := 2
+var _was_at := Transform3D.IDENTITY
+var _drift := 0  # frames it has been moving, more or less
+var _resting := false  # its probes wait for it to stop
+var _night := 0.0  # 1 when the Sun is down
 var _shadows_from := Vector3.INF  # Where the eye was when the shadow lamps were last chosen.
 var _reflections: Array[ReflectionProbe] = []
 var _inside: Array[Node3D] = []  # everything in its rooms, for show_inside
@@ -50,6 +64,12 @@ var _inside_shown := true
 ## The ways its rooms' windows and doors to the outside face, in the place's own frame. Empty if any way.
 var openings: Array[Vector3] = []
 static var _kits: Dictionary = {}
+
+
+## Whoever flies off takes this place away, perhaps while it is being built.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_in_hand):
+		_in_hand.free()
 
 
 func _ready() -> void:
@@ -98,7 +118,13 @@ func build() -> void:
 
 
 static func _read(of: String) -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string(DIR + of + ".json"))
+	var out: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + of + ".json"))
+	if not out.has("residents"):
+		var rounds: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ROUNDS))
+		if rounds.has(of):
+			out.residents = rounds[of]
+	UnlitRooms.add(out)
+	return out
 
 
 ## Reads the files on other threads, so that nobody notices.
@@ -129,6 +155,7 @@ func _fetch() -> void:
 func _dress(file: String) -> void:
 	var out := {}
 	var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
+	_in_hand = root
 	await _rest()
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		for i in n.mesh.get_surface_count():
@@ -140,6 +167,10 @@ func _dress(file: String) -> void:
 				while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 					await get_tree().process_frame
 		out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
+		if n.name == &"footing":
+			PlaceMaterials.earth(n.mesh, file)
+		elif n.name == &"lg_lawn":
+			PlaceMaterials.turf(n.mesh)
 		await _rest()
 	root.free()
 	_kits[file] = out
@@ -147,7 +178,7 @@ func _dress(file: String) -> void:
 
 ## Waits for the next frame once this one has given enough time to building.
 func _rest() -> void:
-	if slowly and Time.get_ticks_usec() - _slice > SLICE:
+	if slowly and Time.get_ticks_usec() - _slice > patience:
 		await get_tree().process_frame
 		_slice = Time.get_ticks_usec()
 
@@ -157,8 +188,28 @@ func run_to(seconds: float, eye: Vector3) -> void:
 	if residents and residents.visible:
 		residents.run_to(seconds, eye)
 	var here := global_transform.affine_inverse() * eye if is_inside_tree() else eye
+	if is_inside_tree():
+		_rest_reflections(here)
 	if not _shadows_from.is_finite() or here.distance_squared_to(_shadows_from) > 4.0:
 		_choose_shadows(here)
+
+
+## Godot draws a probe's six sides again each time it has moved. A place that drifts past, seen from a ship that is measured
+## from something else, would do that all the time. So its probes keep their own light but draw nothing until it rests, or
+## somebody is near enough to see what they show. One jump, as when everything is moved nearer the middle of the world,
+## does not count.
+func _rest_reflections(eye: Vector3) -> void:
+	_drift = mini(_drift + 1, DRIFTING * 2) if global_transform != _was_at else maxi(_drift - 1, 0)
+	_was_at = global_transform
+	var rest := _resting
+	if _drift >= DRIFTING:
+		rest = not _reflections.any(func(p: ReflectionProbe) -> bool: return eye.distance_to(p.position) < p.size.length() * 0.5 + DRIFT_NEAR)
+	elif _drift == 0:
+		rest = false
+	if rest != _resting:
+		_resting = rest
+		for p in _reflections:
+			p.cull_mask = 0 if rest else 0xFFFFF
 
 
 ## Graphics settings, each 0 Low, 1 Medium, 2 High, 3 Ultra. High is the look the places were made for.
@@ -170,10 +221,33 @@ func set_quality(shadows: int, lighting: int, detail: int) -> void:
 		residents.most = Residents.MOST[detail]
 		residents.shadows = Residents.SHADOWS[shadows]
 	_shadow_level = shadows
+	PlaceMaterials.show_wear(detail >= 2)
 	_choose_shadows(_shadows_from)
 	for p in _reflections:  # drawn once each, and they also carry a room's own light, so none is ever removed
 		p.enable_shadows = lighting > 2
 		p.max_distance = [60.0, 200.0, 400.0, 800.0][lighting]
+
+
+## Tells the place how dark it is outside, from 0 by day to 1 at night. Its floodlights' shadows come and go with it.
+func set_night(dark: float) -> void:
+	if is_equal_approx(dark, _night) or not is_built:
+		return
+	var turned := (dark > 0.0) != (_night > 0.0)
+	_night = dark
+	for l: Array in _lamps:
+		if _is_flood(l[0]):
+			l[0].shadow_opacity = dark
+	if turned:
+		_choose_shadows(_shadows_from)
+
+
+func _is_flood(l: Light3D) -> bool:
+	return l is SpotLight3D and l.spot_range >= FLOOD and not _indoors(l.position)
+
+
+## Where a lamp matters most: what a floodlight lights is far from its mast.
+func _shines_on(l: Light3D) -> Vector3:
+	return l.position - l.basis.z * l.spot_range * 0.5 if _is_flood(l) else l.position
 
 
 ## Shadows cost the most of all lamps' work, so only the lamps nearest the eye cast them.
@@ -181,18 +255,25 @@ func _choose_shadows(eye: Vector3) -> void:
 	_shadows_from = eye
 	var left := LAMP_SHADOWS[_shadow_level]
 	var more := MORE_SHADOWS if _shadow_level > 2 else 0
+	var floods := FLOOD_SHADOWS[_shadow_level] if _night > 0.0 else 0
 	var near := _lamps.duplicate()
 	if eye.is_finite():
 		near.sort_custom(func(a: Array, b: Array) -> bool:
-			return eye.distance_squared_to(a[0].position) < eye.distance_squared_to(b[0].position))
+			return eye.distance_squared_to(_shines_on(a[0])) < eye.distance_squared_to(_shines_on(b[0])))
 	for l: Array in near:
 		var on: bool = l[1] and left > 0
 		if on:
 			left -= 1
-		elif not l[1] and more > 0:
+		elif not l[1] and _is_flood(l[0]):  # by day its shadows would only be a cost: the Sun outshines them
+			on = floods > 0 and left > 0
+			if on:
+				floods -= 1
+				left -= 1
+		elif not l[1] and more > 0 and (not eye.is_finite() or eye.distance_to(l[0].position) < _reach(l[0]) + MORE_NEAR):
 			on = true
 			more -= 1
-		l[0].shadow_enabled = on
+		if l[0].shadow_enabled != on:  # saying the same again makes Godot draw the shadow anew
+			l[0].shadow_enabled = on
 
 
 static func _reach(l: Light3D) -> float:
@@ -245,7 +326,8 @@ func _group(group: String) -> Node3D:
 		var n := Node3D.new()
 		n.name = group
 		# Grey boxes, only for judging scale in pictures,.
-		n.visible = group != "standin_ship"
+		# So are the numbers of all but one of the hangars that this is a model of: CorrinRing shows each its own.
+		n.visible = group != "standin_ship" and (not group.begins_with("home_") or group == "home_1")
 		add_child(n)
 		_groups[group] = n
 	return _groups[group]
@@ -257,6 +339,10 @@ static func meshes(file: String) -> Dictionary:
 		var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
 		for n in root.find_children("*", "MeshInstance3D", true, false):
 			out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
+			if n.name == &"footing":
+				PlaceMaterials.earth(n.mesh, file)
+			elif n.name == &"lg_lawn":
+				PlaceMaterials.turf(n.mesh)
 		root.free()
 		_kits[file] = out
 	return _kits[file]
@@ -321,7 +407,7 @@ func _copies(set: Dictionary) -> void:
 			plain.visibility_range_begin = PLAIN_FROM + k[0] * 0.5
 			n.visibility_range_end = plain.visibility_range_begin
 			_group(set.group).add_child(plain)
-		_shade(n, null if set.piece.ends_with("_near") else meshes(set.kit).get(set.piece + "_far"))  # up close, balconies need their own
+		_shade(n, meshes(set.kit).get(set.piece + "_shade", meshes(set.kit).get(set.piece + "_far")))
 		if k[2]:
 			PlaceGlow.use(n)
 		_group(set.group).add_child(n)
@@ -398,6 +484,8 @@ func _own_models() -> void:
 		var n := MeshInstance3D.new()
 		n.name = name
 		n.mesh = own[name]
+		if _is_mover(name):
+			PlaceMaterials.bare(n)
 		var how: Dictionary = data.get("how", {}).get(name, {})
 		var box: AABB = n.mesh.get_aabb()
 		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):
@@ -420,6 +508,24 @@ func _own_models() -> void:
 			var m := {"node": get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
 			_movers[p.name] = m
 			_pose(m, 0.0)
+			if p.kind == "lift" and absf(_v(p.travel).y) > 3.0:
+				_light_car(m.node)
+
+
+## The lamps of a shaft stay behind, and a car between two floors was black. This one rides along.
+func _light_car(car: Node3D) -> void:
+	var l := OmniLight3D.new()
+	l.name = "CarLamp"
+	l.position.y = 2.1
+	l.light_color = Color(1.0, 0.87, 0.7)
+	l.light_energy = 1.1
+	l.light_size = 0.1
+	l.light_specular = 0.3
+	l.omni_range = 3.6
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 14.0
+	l.distance_fade_length = 6.0
+	car.add_child(l)
 
 
 ## False if light from `way`, a direction in the scene towards the light, cannot reach into the rooms at all.
@@ -453,6 +559,8 @@ func _light(l: Dictionary) -> void:
 		n = SpotLight3D.new()
 		n.spot_range = l.range
 		n.spot_angle = l.spot
+		if l.spot > 60.0:  # a wide lamp's shadows are coarse towards its edge, and fell down walls in steps
+			n.shadow_blur = 2.0
 	n.position = _v(l.at)
 	n.light_color = Color(l.color as String)
 	n.light_energy = l.energy
@@ -460,17 +568,31 @@ func _light(l: Dictionary) -> void:
 	n.distance_fade_enabled = true
 	n.distance_fade_begin = l.far
 	n.distance_fade_shadow = l.far * 0.5
-	n.shadow_caster_mask = ~(ShipModel.INSIDE_LAYER | ShipModel.DETAIL_LAYER)  # a ship's hull already shades its rooms
+	# A ship's rooms have their own lamps. Lamps out here would shine in through the hull, and somebody walking about
+	# aboard would make each of them draw everything in its reach again, every frame.
+	# The player's own head, which only its shadow shows, is on a layer of its own there too.
+	n.light_cull_mask &= ~(ShipModel.INSIDE_LAYER | OWN_HEAD_LAYER)
+	n.shadow_caster_mask = ~(ShipModel.INSIDE_LAYER | ShipModel.DETAIL_LAYER | ShipModel.OWN_HULL_LAYER)
 	if _indoors(n.position):
 		_keep_inside(n)
 		n.shadow_caster_mask &= ~HULL_LAYER  # behind the walls
+		n.light_cull_mask &= ~HULL_LAYER  # or a station's turning wheel would wake the lamp every frame
 	if l.shadow:
 		n.shadow_caster_mask &= ~SHUT_LAYER
-	add_child(n)
+	_group(l.get("group", "")).add_child(n)
 	_lamps.append([n, l.shadow])
 	if l.spot != null:
 		var aim := _v(l.aim).normalized()
 		n.basis = Basis.looking_at(aim, Vector3.RIGHT if absf(aim.y) > 0.9 else Vector3.UP)
+
+
+## The even light of a room, as if from every wall. Some rooms were made with so little that whatever no lamp reaches was
+## black, so the darkest get the most added, and a well-lit one nothing. They keep their order.
+static func fill(color: Color, energy: float) -> float:
+	var bright := color.srgb_to_linear().get_luminance()
+	if bright <= 0.0:
+		return energy
+	return maxf(energy, (bright * energy * 0.5 + FILL) / bright)
 
 
 func _probe(p: Dictionary) -> void:
@@ -486,7 +608,7 @@ func _probe(p: Dictionary) -> void:
 	n.max_distance = 400.0
 	n.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	n.ambient_color = Color(p.ambient as String)
-	n.ambient_color_energy = p.energy
+	n.ambient_color_energy = fill(Color(p.ambient as String), p.energy) if p.interior else float(p.energy)
 	n.set_meta("y", n.position.y)
 	add_child(n)
 	_reflections.append(n)

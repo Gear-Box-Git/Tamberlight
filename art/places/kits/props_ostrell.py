@@ -84,7 +84,7 @@ def folded(m, w=0.36, d=0.3, cols=(DRAB, KHAKI, LINEN), t=0.045):
 @put
 def gauge(m, r=0.06, value=0.6, name="", red=0.8):
     """Round dial on a wall, face to +Z: rim, ticks, a red end and a needle under a domed rim."""
-    m.lathe("steel_satin", [(r + 0.004, 0), (r + 0.004, 0.02), (r - 0.002, 0.026), (r - 0.006, 0.022), (r - 0.006, 0.012)], rot=FACE, seg=28, crease=50)
+    m.lathe("steel_satin", [(0, 0), (r + 0.004, 0), (r + 0.004, 0.02), (r - 0.002, 0.026), (r - 0.006, 0.022), (r - 0.006, 0.012)], rot=FACE, seg=28, crease=50)
     m.lathe("enamel", [(r - 0.006, 0.012), (0, 0.012)], rot=FACE, seg=24, color="#E4DDD2")
     at = lambda t, q: np.array([q * math.sin(t), q * math.cos(t), 0.0128])
     for i in range(11):

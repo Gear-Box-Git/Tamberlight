@@ -2,7 +2,7 @@ class_name FightWords
 extends RefCounted
 ## Plain words for what the server says about fights and the law.
 
-const MODES := {"Single": "Single shots", "Burst": "Bursts of three", "Auto": "Automatic", "Charge": "Charged shots", "Hold": "Steady", "By hand": "Worked by hand"}
+const MODES := {"Single": "Single shots", "Burst": "Short bursts", "Auto": "Automatic", "Charge": "Charged shots", "Hold": "Steady", "By hand": "Worked by hand"}
 const ROUNDS := {"Standard": "Standard rounds", "HardTip": "Hard tip rounds", "Hot": "Hot rounds"}
 const WORK := {"Dressing": "Dressing the wound", "HelpingUp": "Helping them up", "PatchingSuit": "Patching the suit",
 	"Digging": "Digging", "Mending": "Mending", "Cooking": "Cooking"}
@@ -17,8 +17,32 @@ const SHELVES := {
 }
 ## Counters that open as a suit locker even with nothing for sale.
 const SUITS := ["term_wardrobe", "term_outfitter"]
-const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Crawl into the vent"}
+const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Work the vent loose"}
+## The firing range: its door, the way out, and a lane, which says something else to whoever shoots there.
+const RANGE := {
+	"way_range": "Go to the firing range",
+	"way_shop": "Leave the range",
+	"term_lane": "Choose a gun to try",
+}
 const THREAT := {"Calm": "Calm", "Watch": "The guards are watchful", "Crackdown": "Crackdown", "Lockdown": "Lockdown"}
+
+
+## What the computer's people call out. Robbers and the law have words of their own.
+const SHOUTS := {
+	"Found": [["Over there!", "We've got company!", "There they are!"], ["Drop the gun!", "Stop! Put it down!", "Hold it right there!"]],
+	"Hurt": [["Agh! I'm hit!", "They got me!"], ["I'm hit!", "Taking fire!"]],
+	"Loading": [["Reloading!", "I'm out! Cover me!"], ["Reloading!", "Cover me!"]],
+	"Back": [["Fall back!", "Too hot here, I'm moving!"], ["Falling back!", "I need help here!"]],
+	"Forward": [["Where did they go?", "Go round them!"], ["Moving up!", "I've lost sight of them. Moving!"]],
+	"Halt": [["You there!"], ["You! Stand still!", "Inmate! Stop right there!", "Got you. Stay where you are!"]],
+	"Who": [["Who's that?"], ["Who's there?", "What was that?", "Hello? Show yourself."]],
+	"Lost": [["Gone."], ["Where did they go?", "Lost them.", "I know you are in here."]],
+	"GiveUp": [["All right! All right! I give up!", "Don't shoot! I'm done!"], ["I give up!"]],
+}
+
+
+static func shout(what: String, robber: bool) -> String:
+	return SHOUTS[what][0 if robber else 1].pick_random()
 
 
 static func area(a: Dictionary) -> String:
@@ -43,9 +67,9 @@ static func crime(name: String) -> String:
 	return words.left(1) + words.substr(1).to_lower()
 
 
+## Times are written one way everywhere: "33 s", "4:20".
 static func minutes(seconds: float) -> String:
-	var s := int(ceilf(seconds))
-	return "%d:%02d" % [s / 60, s % 60]
+	return UiWords.time_left(seconds)
 
 
 ## "ostrell_medium_chest" becomes "Ostrell medium chest".

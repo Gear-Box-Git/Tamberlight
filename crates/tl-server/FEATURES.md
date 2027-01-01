@@ -18,15 +18,25 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 ## Switching it on and off
 
-Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft`, `bases` (which brings `craft` with it), `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own.
+Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own.
+
+`Preview::OPEN` lists those that are finished: `trade` and `bases` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. The fighting jobs still wait for `combat`.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
+
+### Bases and crafting
+
+Bases are on for everyone, with workshops that make materials. The trip there, claiming, building, flying home and waking there are played by `open_ground.rs` in `tests`, and by the loops `homestead` and `fly_home` in `client/test/tests/loops.gd`. What is left:
+
+- `craft` switches on guns, suits and ship parts of players' own making. They cannot be used without fighting, so it goes on with `fight` and `combat`.
+- Rover bays are marked `later` in `data/bases/modules.ron` and cannot be built until there are rovers.
+- Raiders do not come as people with guns. They take from stores while nobody is there, and a gun post lowers the chance.
 
 Something that must be known before the world is built, such as extra buildings, has to be passed to `Game::open` instead.
 
 A save must survive being opened with your feature off again. Records of a kind nobody reads are left alone. Items and money you create stay in the ledger, so do not create item kinds that the game cannot load without you.
 
-When your feature is finished, a pull request removes its name and makes it always on.
+When your feature is finished, a pull request adds it to `Preview::OPEN`. The name stays, because tests run without it and the game asks for it. Groups move between copies of the system only if `Game::may_leave` knows that everything your feature saves about a player goes along: see `travel.rs`.
 
 ## Requests from players
 
@@ -99,6 +109,10 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.
 
+## Civil ships at the ports
+
+`traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
+
 ## Friends, parties and companies
 
 `src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
@@ -110,11 +124,15 @@ Mentors come with it (`Circles::teach`). A lesson begins when someone who offers
 - Other players are named by `Who`, never by account.
 - Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company.
 
-Known limits: nobody moves to another copy of the star system while this is on. A borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
+Known limits: a borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
 
 ## Voice
 
 `tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other and have not blocked each other. A rule about who may hear whom goes in that function. Sound is never kept.
+
+## Events in the towns
+
+`src/events.rs` looks every ten seconds at the shops, the people's mood and the ships lost, and starts what `data/events/events.ron` says follows from it. It never pays anyone: its jobs are paid by the board as others are. A new kind is a row there, its job a row in `jobs.ron`, and its name a line in `data/events/README.md`. When something of yours ends a ship's voyage or beats raiders, call `Deals::ship_lost` or `Deals::raiders_beaten`.
 
 ## Tests that every feature needs
 

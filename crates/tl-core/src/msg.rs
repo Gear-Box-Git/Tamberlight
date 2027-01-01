@@ -1,11 +1,12 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{animal::AnimalNews, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::event::EventNews;
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 34;
+pub const PROTOCOL: u32 = 47;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,12 +101,17 @@ pub enum Action {
     PlotBurn { to: Option<u16> },
     /// Plot a crossing with the Wick drive instead, for ships that carry one. `None` clears it.
     PlotWick { to: Option<u16> },
+    /// Turn the damper of the ship you fly on or off. It works on a ship that is warming its Wick, ahead
+    /// of the nose and within reach.
+    Damp { on: bool },
     Say { channel: Channel, text: String },
     Fight(FightAction),
     /// Trade and contracts.
     Deal(DealAsk),
     /// Stuck on foot: back to the nearest place to stand, after a wait. Answered with [`GameEvent::Back`].
     BringBack,
+    /// Where your ships are, and having one brought to you. Answered with [`GameEvent::Ships`].
+    Ships(ShipAsk),
     /// Only for test worlds, where someone looks for faults.
     Test(TestAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
@@ -117,6 +123,8 @@ pub enum Action {
     Story(StoryAsk),
     /// Stop one of the residents near you for a word, by their number in [`LocalNews::Here`].
     Greet(u32),
+    /// A new player's choice of first job, by its key in `data/jobs/starts.ron`. It brings their first ship.
+    Begin { start: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +165,8 @@ pub struct SeamState {
     pub ready: bool,
     /// Worked out. It grows back later.
     pub gone: bool,
+    /// Seconds until then, when this was sent.
+    pub back_s: u16,
 }
 
 /// Why the server said no. The interface turns these into words.
@@ -233,12 +243,16 @@ pub struct JobCard {
     /// How many of what this stage asks for are done, if it counts.
     pub done: u32,
     pub pay: i64,
-    /// Unix seconds. Later than this pays less.
-    pub due: Option<u64>,
+    /// Seconds until it pays less, as this is sent. Below 0 once it is late. `None` for an offer.
+    pub late_in: Option<i64>,
+    /// Seconds until it is over and unpaid.
+    pub ends_in: Option<i64>,
     /// Still to be handed over. Empty for an offer.
     pub crates: Vec<ItemId>,
     /// What the crew has found out so far, and how much of the pay is lost.
     pub notes: Vec<String>,
+    /// Who hired them as a bodyguard, while that person is in the world.
+    pub guard: Option<EntityId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -255,6 +269,8 @@ pub enum GameEvent {
     /// Play a guide line: an id in `data/dialogue`.
     Guide { line: String },
     JobChanged { job: u64, stage: u8, done: bool },
+    /// It is over without being done. Sent before the jobs screen that no longer has it.
+    JobLost { job: u64, why: JobLoss },
     /// So many of what this stage asks for are done, such as gates or kilograms.
     JobCount { job: u64, stage: u8, done: u32 },
     /// Where the ships of a job are, about once a second while they matter.
@@ -267,6 +283,11 @@ pub enum GameEvent {
     Deal(DealNews),
     /// Sent to everyone who sees the ship, and again to those who see it arrive.
     Wick { ship: EntityId, news: WickNews },
+    /// A ship's damper has taken hold of another, or let go.
+    Damper { by: EntityId, on: Option<EntityId> },
+    /// To whoever works a damper, twice a second: what it has hold of, how far off she is and how much
+    /// of her grip is left, 0..=1. `None` while it finds nothing.
+    Damping { on: Option<EntityId>, far: f32, grip: f32 },
     /// This player came close enough to an ember to read which body or station it leads to.
     EmberRead { ember: EntityId, to: u16 },
     Make(MakeNews),
@@ -278,11 +299,28 @@ pub enum GameEvent {
     Story(StoryNews),
     Local(LocalNews),
     Back(BackNews),
+    Ships(ShipNews),
+    /// Shortages, strikes and the like, which everyone has a part in.
+    World(EventNews),
     /// To the wearer only.
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.
     Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
+    /// Where your nearest own ship stands, however far, for the marker back to it. Every two seconds while you
+    /// are on foot.
+    OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
+    /// What a new player can begin as, by key. Empty once they have chosen.
+    Begin { starts: Vec<String> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum JobLoss {
+    GivenUp,
+    TimeUp,
+    /// What it was about was lost, such as a ship to guard.
+    Failed,
+    CargoLost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -328,8 +366,12 @@ pub enum BackNews {
 pub enum WickNews {
     /// Went out while warming.
     Snuffed,
+    /// The same, because of somebody's damper.
+    Damped,
     /// Left here, or came out here.
     Crossed,
+    /// The same, but a damper pulled it short, so it came out somewhere on the way.
+    Short,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

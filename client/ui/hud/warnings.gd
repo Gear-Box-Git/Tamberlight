@@ -36,14 +36,16 @@ static func of(s: UiState) -> Array:
 			elif v["hull"] < 0.5: mild.append("Hull badly damaged, %s" % UiWords.percent(v["hull"]))
 		var height: Variant = v.get("height")
 		var climb := float(v.get("climb", 0.0)) if v.get("climb") != null else 0.0
-		if air and height != null and climb < -8.0 and float(height) / -climb < 6.0:
+		var soon := 2.0 if s.landing_itself else 6.0
+		if air and height != null and climb < -8.0 and float(height) / -climb < soon:
 			bad.append("Pull up")
+		elif s.landing_itself: pass
 		elif v.get("sinking_fast", false) and not s.landing.get("leaving", false): # a door frame counts as ground too
 			bad.append("Coming down too fast")
 		if v.get("too_fast_for_gear", false): bad.append("Too fast for the landing gear")
 		if v.get("heat") != null:
 			if v["heat"] > 0.9: bad.append("Overheating. Cut engine power")
-			elif v["heat"] > 0.75: mild.append("Running hot, %s" % UiWords.percent(v["heat"]))
+			elif v["heat"] > 0.85: mild.append("Running hot, %s" % UiWords.percent(v["heat"]))
 		if v.get("too_hot", false): bad.append("Hull too hot. Slow down or climb")
 		elif v.get("skin_temp") != null and v["skin_temp"] > 900.0:
 			mild.append("Hull skin %s°C" % UiWords.number(v["skin_temp"] - 273.15))

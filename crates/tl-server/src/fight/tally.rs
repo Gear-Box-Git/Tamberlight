@@ -29,7 +29,18 @@ fn kit(out: &mut Tally, k: &Kit) {
     k.worn.pieces.iter().for_each(|p| *out.entry(format!("piece {}", p.id())).or_default() += 1);
     k.blade.iter().for_each(|b| *out.entry(format!("blade {b}")).or_default() += 1);
     *out.entry("supplies".into()).or_default() += i64::from(k.supplies);
-    for s in &k.stored {
+    pack(out, &k.kept);
+    gear(out, k.stored.iter().chain(&k.bag));
+}
+
+fn pack(out: &mut Tally, p: &Pack) {
+    pouch(out, &p.pouch, &p.thrown, p.dressings);
+    *out.entry("supplies".into()).or_default() += i64::from(p.supplies);
+    gear(out, p.gear.iter());
+}
+
+fn gear<'a>(out: &mut Tally, all: impl Iterator<Item = &'a Stored>) {
+    for s in all {
         match s {
             Stored::Gun(g) => gun(out, g),
             Stored::Piece(p) => *out.entry(format!("piece {}", p.id())).or_default() += 1,
@@ -44,9 +55,9 @@ impl Fight {
     /// saved for those who are away.
     pub fn tally(&self, h: &mut Here) -> Tally {
         let mut out = Tally::new();
-        self.fighters.values().filter(|f| !f.is_npc()).for_each(|f| kit(&mut out, &f.kit));
-        for r in &self.remains {
-            pouch(&mut out, &r.pack.pouch, &r.pack.thrown, r.pack.dressings);
+        self.fighters.values().filter(|f| !f.is_npc()).for_each(|f| kit(&mut out, f.own_kit()));
+        for r in self.remains.iter().filter(|r| !r.npc) {
+            pack(&mut out, &r.pack);
         }
         for (k, row) in h.books.rows(KIND_FIGHTER).expect("the store works") {
             if !self.fighters.keys().any(|w| key(*w) == k) {

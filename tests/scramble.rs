@@ -537,7 +537,31 @@ fn nobody_gets_stuck_in_or_through_a_building() {
     clean(|n| !n.contains(' '), 60);
 }
 
-/// Six riders in different corners go to the far end of every lift and back, and stay on it.
+/// Six people in a car to the arrivals hall come out of the car at the other end, each where they stood, and go back again.
+/// These lifts have no deck that moves: the server changes their riders over (`tl_sim::ride`).
+#[test]
+fn every_lift_to_the_arrivals_hall_carries_six_there_and_back() {
+    let rides = tl_sim::ride::rides();
+    assert_eq!(rides.len(), 4);
+    for (n, [hangar, hall]) in rides.iter().enumerate() {
+        let mut g = open(false);
+        (0..PLAYERS).for_each(|i| { g.join(account(i), &format!("Bot {i}")).unwrap(); });
+        g.step(|_, _| Control::None);
+        let corner = |end: &tl_sim::ride::End, i: usize| end.floor.pos + end.floor.rot * DVec3::new((i % 3) as f64 * 0.7 - 0.7, 0.0, (i / 3) as f64 * 0.9 - 0.6);
+        (0..PLAYERS).for_each(|i| g.move_person(account(i), Pose { pos: corner(hangar, i), ..hangar.floor }));
+        for (k, (from, to)) in [(hangar, hall), (hall, hangar)].into_iter().enumerate() {
+            let target = g.building_at(from.built).unwrap();
+            g.request(account(k), TxId(77 + k as u128), Action::Interact { target, point: from.run.clone() }).unwrap();
+            (0..14 * SECOND).for_each(|_| g.step(|_, _| Control::None));
+            for i in 0..PLAYERS {
+                let f = match g.own_view(account(i)) { Some((_, Some(Own::Person { state, .. }))) => state, _ => panic!("seated") };
+                assert!(to.holds(&f.pose()) && f.pos.distance(corner(to, i)) < 0.1, "lift {}, trip {k}: rider {i} is at {:?} {:.2}", n + 1, f.frame, f.pos);
+            }
+        }
+    }
+}
+
+/// Six riders in different corners go to the far end of every other lift and back, and stay on it.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "takes minutes unoptimised: the nightly release run does it")]
 fn every_lift_carries_its_riders_there_and_back() {
@@ -545,7 +569,7 @@ fn every_lift_carries_its_riders_there_and_back() {
     let mut wrong = vec![];
     let mut done = HashSet::new();
     for b in scene().iter().filter(|b| done.insert(b.name.to_string())) {
-        for lift in b.place.points.iter().filter(|p| p.kind == "lift") {
+        for lift in b.place.points.iter().filter(|p| p.kind == "lift" && !p.name.starts_with("ride_")) {
             let mut g = open(false);
             (0..PLAYERS).for_each(|i| { g.join(account(i), &format!("Bot {i}")).unwrap(); });
             g.step(|_, _| Control::None);
@@ -586,4 +610,94 @@ fn every_lift_carries_its_riders_there_and_back() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Six people in and out of the cars of one lift between a hangar and the arrivals hall, leaning in its
+/// doors, hopping and pressing everything while it goes. Nobody may end up in a wall, under the floor or left
+/// in a shut car.
+#[test]
+fn nobody_comes_to_harm_in_the_lift_to_the_arrivals_hall() {
+    drop(open(false));
+    let ends = &tl_sim::ride::rides()[0];
+    let walls = ends.each_ref().map(|e| Walls::new(scene()[e.built].place.colliders.iter().filter(|c| c.point.is_none()).cloned().collect()));
+    let (next, rides, wrong) = (AtomicUsize::new(0), AtomicUsize::new(0), Mutex::new(vec![]));
+    let seeds = if cfg!(debug_assertions) { 2 } else { 12 };
+    let one = |seed: u64| {
+        let (mut g, mut rng) = (open(false), Rng(seed));
+        (0..PLAYERS).for_each(|i| { g.join(account(i), &format!("Bot {i}")).unwrap(); });
+        g.step(|_, _| Control::None);
+        g.take_out();
+        // The hangar of the first ride is the first building of that name.
+        let ids = ends.each_ref().map(|e| EntityId(e.built as u64 + 1));
+        let spot = |e: &tl_sim::ride::End, at: DVec3| Pose { pos: e.floor.pos + e.floor.rot * at, ..e.floor };
+        (0..PLAYERS).for_each(|i| g.move_person(account(i), spot(&ends[i % 2], DVec3::new(f64::from(i as u32 % 3) * 0.6 - 0.6, 0.05, 2.2 + f64::from(i as u32 / 2)))));
+        let foot = |g: &Game<MemoryStorage>, i: usize| match g.own_view(account(i)).unwrap().1 {
+            Some(Own::Person { state, .. }) => state,
+            _ => panic!("nobody sits here"),
+        };
+        let (mut goal, mut jump, mut inside, mut trips, mut seq) = ([DVec3::ZERO; PLAYERS], [false; PLAYERS], [0; PLAYERS], 0, 100u128);
+        let mut was: [usize; PLAYERS] = std::array::from_fn(|i| i % 2);
+        for t in 0..SECOND * 400 {
+            let calm = t > SECOND * 360;
+            let mut held = HashMap::new();
+            for i in 0..PLAYERS {
+                let f = foot(&g, i);
+                let Some(e) = ends.iter().position(|e| e.floor.frame == f.frame) else { wrong.lock().unwrap().push(format!("seed {seed}, {t}: player {i} in {:?} {:.1}", f.frame, f.pos)); return 0 };
+                let b = &scene()[ends[e].built];
+                let at = b.pose.rot.inverse() * (f.pos - b.pose.pos);
+                let car = ends[e].floor.rot.inverse() * (f.pos - ends[e].floor.pos);
+                trips += u32::from(e != was[i]);
+                was[i] = e;
+                let up = b.pose.rot.inverse() * f.up();
+                let hit = walls[e].inside(at + up * 0.9).or_else(|| walls[e].inside(at + up * (f.height - 0.15)));
+                inside[i] = if hit.is_some() { inside[i] + 1 } else { 0 };
+                if inside[i] == 20 || car.y < -1.0 || car.length() > 60.0 {
+                    wrong.lock().unwrap().push(format!("seed {seed}, {t}: player {i} at end {e}, {car:.2} in the car's axes, in {:?}", hit.map(|h| h.at)));
+                    return trips;
+                }
+                if rng.unit() < 0.02 {
+                    // Mostly the car and its doorway, sometimes the floor in front.
+                    goal[i] = DVec3::new(rng.unit() * 2.4 - 1.2, 0.0, if rng.unit() < 0.7 { rng.unit() * 2.6 - 1.3 } else { 1.3 + rng.unit() * 3.0 });
+                    jump[i] = rng.unit() < 0.3;
+                }
+                if rng.unit() < 0.01 && !calm {
+                    seq += 1;
+                    let point = if rng.unit() < 0.6 { ends[e].run.clone() } else { ends[e].door.clone() };
+                    let _ = g.request(account(i), TxId(seq), Action::Interact { target: ids[e], point });
+                }
+                let way = f.basis.inverse() * (ends[e].floor.rot * (goal[i] - car)).with_y(0.0);
+                let way = DQuat::from_rotation_y(-f.look_yaw) * way;
+                let input = FootInput { move_dir: if calm { DVec3::ZERO } else { way.clamp_length_max(1.0) }, run: rng.unit() < 0.2, jump: jump[i] && !calm && t % 30 < 10, yaw: f.last_input_yaw, pitch: f.last_input_pitch, ..Default::default() };
+                held.insert(account(i), Control::Foot(input));
+            }
+            g.step(|who, _| held.get(&who).cloned().unwrap_or(Control::None));
+            g.take_out();
+        }
+        // Everything has come to rest: whoever is in a car can have its door open.
+        for i in 0..PLAYERS {
+            let f = foot(&g, i);
+            let Some(e) = ends.iter().position(|e| e.holds(&f.pose())) else { continue };
+            seq += 1;
+            if let Err(why) = g.request(account(i), TxId(seq), Action::Interact { target: ids[e], point: ends[e].door.clone() }) {
+                wrong.lock().unwrap().push(format!("seed {seed}: player {i} cannot open the door at end {e}: {why:?}"));
+            }
+        }
+        trips
+    };
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let seed = next.fetch_add(1, Ordering::Relaxed) as u64;
+                if seed >= seeds {
+                    break;
+                }
+                rides.fetch_add(one(seed + 1) as usize, Ordering::Relaxed);
+            });
+        }
+    });
+    let wrong = wrong.into_inner().unwrap();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let rides = rides.into_inner();
+    assert!(rides > seeds as usize * 3, "only {rides} rides");
+    println!("{rides} rides");
 }

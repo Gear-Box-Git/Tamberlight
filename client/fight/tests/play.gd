@@ -2,7 +2,7 @@ extends SceneTree
 ## Plays through a fight on a real server with a real client, by pressing the player's own keys.
 ##   tamberlight-server --port 28999 --save FOLDER --start flat --preview fight
 ##   godot --path client -s res://fight/tests/play.gd -- --join=127.0.0.1:28999 [--shots=FOLDER]
-## --part=robbers needs a server with --start vantry:84,100, and --part=town one with --start vantry:36,1.
+## --part=robbers needs a server with --start vantry:84,100, --part=gorge one with --test, and --part=town one with --start vantry:36,1, and --part=door one with --start vantry:69,8 (which is up on a roof).
 ## With --shots it also saves a picture of each step, which needs a screen. Quits with 1 if a step fails.
 
 var game: Node
@@ -72,6 +72,10 @@ func _run() -> void:
 		eye.look_at_from_position(t * Vector3(1.1, 1.5, -1.9), t * Vector3(0, 1.05, 0), t.basis.y)
 		eye.make_current()
 		await picture("front")
+	if part in ["", "range"]:
+		await _range()
+	if part in ["", "kit"]:
+		await _kit()
 	if part in ["", "gear"]:
 		await _gear()
 	if part in ["foam", "buy"]:
@@ -91,8 +95,14 @@ func _run() -> void:
 		boot.get("ui").open("wrist", "Law")
 		await wait(0.3)
 		await picture("here_law")
+	if part == "types": # the same
+		await _types()
+	if part == "gorge": # needs a server with --test
+		await _gorge()
 	if part == "town":
 		await _town()
+	if part == "door": # needs a server with --start vantry:69,8 (which is up on a roof)
+		await _door()
 	await _more()
 	print("seen: ", seen)
 	print("PLAYED" if failed == 0 else "FAILED %d" % failed)
@@ -229,6 +239,51 @@ func _gear() -> void:
 	boot.get("ui").close_all()
 
 
+## Everything they carry, beside the gun locker: into the backpack, the locker and onto the ground, and back again.
+func _kit() -> void:
+	var ui: Node = boot.get("ui")
+	var has := func(box: String, id: String) -> bool:
+		if box == "worn":
+			return fight.get("kit")["guns"].any(func(g: Dictionary) -> bool: return g["id"] == id)
+		var bag: Dictionary = fight.get("kit")["bag"]
+		for p: Dictionary in fight.get("near"):
+			if box != "bag" and (p["who"] == null) == (box == "locker"):
+				bag = p["inside"]
+		return (box == "bag" or not fight.get("near").is_empty()) and bag["gear"].any(func(g: Dictionary) -> bool: return g["id"] == id)
+	await go_to("term_guns")
+	var id: String = fight.get("kit")["guns"][0]["id"]
+	while fight.call("in_hand") >= 0:
+		await tap(KEY_1)
+		await wait(0.5)
+	await tap(KEY_1)
+	await until(func() -> bool: return fight.call("in_hand") == 0, 3.0)
+	check(fight.call("in_hand") == 0, "1 takes out the first gun")
+	await tap(KEY_1)
+	await until(func() -> bool: return fight.call("in_hand") == -1, 3.0)
+	check(fight.call("in_hand") == -1, "and puts it away")
+	await tap(KEY_I)
+	await until(func() -> bool: return ui.screen_name == "kit" and fight.get("near").any(func(p: Dictionary) -> bool: return p["who"] == null), 3.0)
+	check(ui.screen_name == "kit", "I opens your gear")
+	check(fight.get("near").any(func(p: Dictionary) -> bool: return p["who"] == null), "with the locker beside you: %s" % [fight.get("near")])
+	await picture("kit", 2.5)
+	for to: Array in [["gun:0", "to:Bag:<null>", "bag"], ["bag:gear:", "to:Locker:<null>", "locker"], ["locker:gear:", "to:Ground:<null>", "pile"], ["pile", "to:Worn:<null>", "worn"]]:
+		for t: KitTile in ui.screen._tiles():
+			if str(t.get_meta("key")).begins_with(to[0]) and t.thing.get("id") == id:
+				t.grab_focus()
+				break
+		await wait(0.1)
+		press_row(to[1])
+		await until(func() -> bool: return has.call(to[2], id), 3.0)
+		check(has.call(to[2], id), "the gun goes from %s to the %s" % [to[0], to[2]])
+		check([has.call("worn", id), has.call("bag", id)].count(true) == (1 if to[2] in ["worn", "bag"] else 0), "and is nowhere else on them")
+		await wait(0.1)
+	await picture("kit_after", 1.0)
+	await tap(KEY_I)
+	check(ui.screen == null, "and I shuts it again: %s" % ui.screen_name)
+	await wait(0.5)
+	check(boot.get("entities").packs.is_empty() and fight.get("kit")["dressings"] > 0, "leaving nothing on the ground")
+
+
 ## A gun from the counter, put together, tried at the range, and paid for without the part they have.
 func _build() -> void:
 	var ui: Node = boot.get("ui")
@@ -243,11 +298,15 @@ func _build() -> void:
 	await wait(0.3)
 	await picture("build")
 	press_row("range")
-	await wait(0.6)
-	check(ui.screen_name == "range" and RangeScreen.trying["parts"] == ["handle_cord"], "the build goes to the range: %s" % [RangeScreen.trying])
+	var lane: FiringRange = fight.get("lane")
+	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
+	# The lane is told of before the gun, and the range is there at once the second time.
+	await until(func() -> bool: return not fight.call("gun").is_empty(), 3.0)
+	var lent: Dictionary = fight.call("gun")
+	check(lent.get("id") == "dray_steward" and lent.get("parts") == ["handle_cord"], "the build goes to the range: %s" % [lent])
 	await picture("build_range")
-	ui.close()
-	await wait(0.4)
+	fight.call("ask", {"type": "LeaveRange"})
+	await until(func() -> bool: return ui.screen_name == "workbench", 8.0)
 	check(ui.screen_name == "workbench" and ui.screen.parts == ["handle_cord"], "and is still on the bench after it: %s" % ui.screen_name)
 	var had: float = ui.state.money
 	press_row("pay")
@@ -335,6 +394,11 @@ func _robbers() -> void:
 	check(seen.has("Hit") or fight.get("hurt")["blood"] < 1.0, "somebody is hit")
 	await until(func() -> bool: return fight.call("is_down"), 12.0)
 	check(fight.call("is_down"), "the robbers put a lone player down")
+	await wait(2.5)
+	var lies: PersonRig = boot.get("entities").people[game.call("local_state")["id"]]
+	var over: float = lies.global_basis.y.dot(root.get_viewport().get_camera_3d().global_position - lies.eye_transform().origin)
+	check(over > 0.4, "the view is over them, not in their collar: %.2f m above their eyes" % over)
+	check(boot.get("ui").state.markers.is_empty() and not boot.get("ui").hud.tips.visible, "and nothing lies over the words about it")
 	await picture("down")
 	key(KEY_F, true)
 	await until(func() -> bool: return fight.get("wakes_in") >= 0.0, 12.0)
@@ -346,6 +410,246 @@ func _robbers() -> void:
 	await wait(0.5)
 	await picture("woken")
 	print("woke with ", fight.get("kit"), " at ", boot.get("ui").state.place)
+
+
+## The firing range at the counter, by the player's own keys: every gun fires, those that can go on firing do, and
+## every gun is loaded.
+## To the range from the gun locker, each of `--guns=a,b,c` tried there, and back again.
+func _range() -> void:
+	var ids := ["ostrell_sp2", "ostrell_p9", "harrow_breaker"]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--guns="):
+			ids = Array(a.trim_prefix("--guns=").split(","))
+	var ui: Node = boot.get("ui")
+	var lane: FiringRange = fight.get("lane")
+	var own: Array = fight.get("kit")["guns"].duplicate(true)
+	await go_to("term_guns")
+	await open_counter("term_guns", "shelf")
+	press_row("try:" + ids[0])
+	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
+	check(lane.lane == 0 and ui.screen == null, "trying a gun goes to a lane of the range")
+	await wait(0.2)
+	check(ui.state.markers.is_empty(), "no marker lies over the target or the lane's screen: %s" % [ui.state.markers])
+	await picture("range_arrive", 0.6)
+	for id: String in ids:
+		if id != ids[0]:
+			await tap(KEY_F)
+			await until(func() -> bool: return ui.screen_name == "range", 3.0)
+			if id == ids[1]:
+				await picture("range_screen")
+			press_row("gun:" + id)
+		await until(func() -> bool: return fight.call("gun").get("id", "") == id and fight.get("hands")["raised"] > 0.95 and lane._speed == 0.0 and ui.screen == null, 6.0)
+		check(fight.call("gun").get("id", "") == id, "%s in hand at the range" % id)
+		check(fight.get("kit")["guns"].size() == 1, "and nothing else")
+		await picture("range_" + id)
+		_aim_at(lane)
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(1.0)
+		_aim_at(lane)
+		await picture("range_" + id + "_aim")
+		var modes: Array = fight.call("spec")["modes"]
+		var auto: bool = modes[mini(fight.call("gun")["mode"], modes.size() - 1)] == "Auto"
+		click(MOUSE_BUTTON_LEFT, true)
+		await until(func() -> bool: return lane.shots > 0, 3.0)
+		await picture("range_" + id + "_firing", 0.0)
+		await wait(0.8 if auto else 0.1)
+		click(MOUSE_BUTTON_LEFT, false)
+		click(MOUSE_BUTTON_RIGHT, false)
+		await wait(0.5)
+		var got := lane.results()
+		check(got["shots"] >= (4 if auto else 1), "%s fires: %s" % [id, got])
+		check(got["hits"] > 0, "%s leaves holes in the paper" % id)
+		await picture("range_" + id + "_holes", 0.0)
+		var left: int = fight.call("loaded")
+		seen.erase("ReloadDone")
+		await tap(KEY_R)
+		await until(func() -> bool: return seen.has("ReloadDone"), 25.0)
+		await wait(0.1)
+		check(fight.call("loaded") > left, "%s loads: %d after %d" % [id, fight.call("loaded"), left])
+	# Out to fifty metres with new paper.
+	await tap(KEY_F)
+	await until(func() -> bool: return ui.screen_name == "range", 3.0)
+	press_row("far:50")
+	await wait(1.5)
+	await picture("range_carrier", 0.0)
+	await until(func() -> bool: return lane._far == 50.0, 12.0)
+	check(lane._far == 50.0 and lane.holes.is_empty(), "the paper runs out to 50 m with no holes")
+	await picture("range_far")
+	# And to the end of the range, where a gun with a scope still hits it.
+	await tap(KEY_F)
+	await until(func() -> bool: return ui.screen_name == "range", 3.0)
+	press_row("far:100")
+	await until(func() -> bool: return lane._far == 100.0, 15.0)
+	check(lane._far == 100.0, "and to 100 m")
+	if fight.call("spec")["zoom"] > 2.0:
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(1.5)
+		for i in 3:
+			_aim_at(lane)
+			await wait(0.1)
+			click(MOUSE_BUTTON_LEFT, true)
+			await wait(0.1)
+			click(MOUSE_BUTTON_LEFT, false)
+			if i == 0:
+				await picture("range_100", 0.0)
+			await wait(2.5)
+		click(MOUSE_BUTTON_RIGHT, false)
+		await wait(0.5)
+		check(lane.results()["hits"] > 0, "hit at 100 m: %s" % [lane.results()])
+		await picture("range_100_holes")
+	await tap(KEY_F)
+	await until(func() -> bool: return ui.screen_name == "range", 3.0)
+	press_row("leave")
+	await until(func() -> bool: return ui.screen_name == "shelf", 8.0)
+	check(lane.lane < 0 and ui.screen_name == "shelf", "leaving goes back to the counter")
+	check(fight.get("kit")["guns"].size() == own.size() and fight.get("kit")["guns"][0]["id"] == own[0]["id"], "with their own guns again")
+	await picture("range_back")
+	await tap(KEY_ESCAPE)
+
+
+## Through the door in the street to the range, and out by the same door.
+func _door() -> void:
+	var lane: FiringRange = fight.get("lane")
+	await go_to("way_range")
+	await picture("door")
+	await tap(KEY_F)
+	await until(func() -> bool: return lane.lane >= 0 and lane._carrier != null, 20.0)
+	check(lane.lane >= 0, "the door leads to a lane")
+	await picture("door_in", 0.8)
+	fight.call("ask", {"type": "LeaveRange"})
+	await until(func() -> bool: return lane.lane < 0, 8.0)
+	await wait(1.5)
+	check(lane.lane < 0, "and out again")
+	await picture("door_out")
+
+
+## Points the view at the middle of the paper.
+func _aim_at(lane: FiringRange) -> void:
+	var camera: Camera3D = boot.get("camera")
+	var me: Transform3D = game.call("transform_of", game.call("local_state")["id"])
+	var way: Vector3 = camera.global_basis.inverse() * ((lane._place.global_transform * Vector3(FiringRange.LANES[lane.lane], FiringRange.MIDDLE, -lane._far)) - (me.origin + me.basis.y * 1.68))
+	var c: Node = boot.get("ui").controls
+	c.yaw = wrapf(c.yaw - atan2(way.x, -way.z), -PI, PI)
+	c.pitch += atan2(way.y, Vector2(way.x, way.z).length())
+
+
+## Each of `--guns=a,b,c` in hand, aimed, just fired, and halfway through loading. Two guns at a time.
+func _types() -> void:
+	var ids: Array = []
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--guns="):
+			ids = Array(a.trim_prefix("--guns=").split(","))
+	for from in range(0, ids.size(), 2):
+		game.call("request", TryList.ask(["arm", ids.slice(from, from + 2)]))
+		await wait(1.5)
+		for i in mini(2, ids.size() - from):
+			var id: String = ids[from + i]
+			await tap(KEY_T)
+			await until(func() -> bool: return fight.call("in_hand") == i and fight.get("hands")["raised"] > 0.95, 4.0)
+			check(fight.call("in_hand") == i, "%s in hand" % id)
+			await picture(id + "_1ready")
+			click(MOUSE_BUTTON_RIGHT, true)
+			await wait(1.2)
+			check(await _sights(id) < 1.5, "%s: its sights are on the middle of the picture" % id)
+			await picture(id + "_2aim")
+			var before: int = fight.call("loaded")
+			click(MOUSE_BUTTON_LEFT, true)
+			await until(func() -> bool: return fight.call("loaded") < before, 2.5)
+			check(fight.call("loaded") < before, "%s fires" % id)
+			await picture(id + "_3shot", 0.0)
+			click(MOUSE_BUTTON_LEFT, false)
+			click(MOUSE_BUTTON_RIGHT, false)
+			await wait(0.4)
+			seen.erase("ReloadDone")
+			await tap(KEY_R)
+			await wait(float(fight.call("spec")["reload"]) * 0.4)
+			await picture(id + "_4load", 0.0)
+			await until(func() -> bool: return seen.has("ReloadDone"), 16.0)
+			check(seen.has("ReloadDone"), "%s loads" % id)
+
+
+## How far the line of the sights is off the middle on average, degrees. They wander, so it takes a while.
+func _sights(id: String) -> float:
+	var gun: GunModel = fight.get("people")._all[game.call("local_state")["id"]].gun
+	var off := Vector2.ZERO
+	var at := Vector3.ZERO
+	for i in 60:
+		await process_frame
+		var cam: Transform3D = boot.get("camera").global_transform
+		var seen_as := cam.affine_inverse() * gun.global_transform
+		var along := -seen_as.basis.z.normalized()
+		off += Vector2(rad_to_deg(along.x), rad_to_deg(along.y)) / 60.0
+		at += seen_as * gun.eye_shouldered(false) / 60.0
+	print("  %s points %s off, its eye is %s from the eye, sway %.2f" % [id, off, at, fight.get("hands")["sway"]])
+	return off.length() + Vector2(at.x, at.y).length() * 200.0 # nearer or further hardly matters
+
+
+## The gunfight of the test menu, `--row=` counted from the first: every gun is fired and loaded at the way
+## in, then the rest is fought from behind the rover.
+func _gorge() -> void:
+	var row := 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--row="):
+			row = int(a.trim_prefix("--row="))
+	var rows: Array = TryList.ALL.filter(func(r: Dictionary) -> bool: return r["title"].begins_with("A gunfight"))
+	for a: Array in rows[row]["asks"]:
+		game.call("request", TryList.ask(a))
+	await wait(3.0)
+	await picture("gorge")
+	var guns: Array = fight.get("kit")["guns"]
+	check(guns.size() == rows[row]["asks"][1][1].size(), "the guns are there: %s" % [guns.map(func(g: Dictionary) -> String: return g["name"])])
+	for i in guns.size():
+		await tap(KEY_T)
+		await until(func() -> bool: return fight.get("hands")["raised"] > 0.95, 3.0)
+		var name: String = guns[i]["id"]
+		await picture(name + "_ready")
+		var before: int = fight.call("loaded")
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(0.12)
+		await picture(name + "_shot", 0.0)
+		await wait(0.5)
+		click(MOUSE_BUTTON_LEFT, false)
+		check(fight.call("loaded") < before, "%s fires: %d of %d left" % [name, fight.call("loaded"), before])
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(1.0)
+		await picture(name + "_aim")
+		click(MOUSE_BUTTON_RIGHT, false)
+		await wait(0.3)
+		seen.erase("ReloadDone")
+		await tap(KEY_R)
+		var long: float = fight.call("spec")["reload"]
+		for part_way: float in [0.22, 0.45, 0.7]:
+			await wait(long * 0.22)
+			await picture("%s_load_%d" % [name, int(part_way * 100)], 0.0)
+		await until(func() -> bool: return seen.has("ReloadDone"), 16.0)
+		check(seen.has("ReloadDone"), "%s loads" % name)
+	while fight.call("in_hand") != 0:
+		await tap(KEY_T)
+		await wait(0.4)
+	var end := Time.get_ticks_msec() + 45000
+	var hits := 0
+	while Time.get_ticks_msec() < end and not fight.call("is_down"):
+		var foe := nearest(func(id: int) -> bool: return fight.get("people").how(id) == "Up" and fight.get("people").is_wanted(id))
+		if foe < 0:
+			break
+		await face(foe)
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(0.4)
+		await shoot()
+		if seen.get("Hit", 0) > hits and hits < 3:
+			hits = seen["Hit"]
+			await picture("hit_%d" % hits, 0.0)
+		if seen.get("Stung", 0) == 1:
+			seen["Stung"] = 2
+			await picture("stung", 0.0)
+		if fight.call("loaded") == 0:
+			click(MOUSE_BUTTON_RIGHT, false)
+			await tap(KEY_R)
+			await wait(1.0)
+	click(MOUSE_BUTTON_RIGHT, false)
+	await picture("after")
+	check(seen.has("Shout"), "they call out")
+	check(seen.has("Hit") or fight.call("is_down"), "somebody is hit: %s" % seen)
 
 
 ## Murders whoever is nearest in the street, and is taken to Hale for it.
@@ -447,8 +751,10 @@ func tap(code: Key) -> void:
 	await wait(0.15)
 
 
-func click(button: MouseButton, down: bool) -> void:
+func click(button: MouseButton, down: bool, at := Vector2.ZERO) -> void:
 	var e := InputEventMouseButton.new()
+	e.position = at
+	e.global_position = at
 	e.button_index = button
 	e.pressed = down
 	Input.parse_input_event(e)
@@ -519,4 +825,4 @@ func picture(name: String, settle := 0.2) -> void:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
 	RenderingServer.render_loop_enabled = false
-	await wait(0.7) # a slow frame leaves the client behind the server, which drops late input
+	await wait(1.5) # a slow frame leaves the client behind the server, which drops late input

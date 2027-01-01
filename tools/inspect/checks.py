@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Five checks on how things are put together, for whole ships and places. Needs numpy and embreex.
+"""Eight checks on how things are put together, for whole ships and places. Needs numpy and embreex.
 
     python3 tools/inspect/checks.py ship:tern place:vantry        these
     python3 tools/inspect/checks.py --limit                       models that changed; exits with 1 if one has more finds than known.json allows
     python3 tools/inspect/checks.py all [--jobs 2]                every ship and place, stored in tools/inspect/found/
-    options: --only loose,ends,signs,room,moves   --most 30   --out folder   --inside other_tern_in.glb
+    options: --only loose,ends,signs,room,moves,trips,flicker,gaps   --most 30   --out folder   --inside other_tern_in.glb
 
   loose   something that touches nothing, or a small thing in the air whose only touch is with what is beside it
   ends    a pipe, cable, rod or duct whose cut end stands in open air
   signs   writing that something covers, seen from where a person would read it
   room    a door, drawer, locker, bed, seat or control with no space to open it, or for a person to stand at it
   moves   a moving part that passes through something on its way, in plain sight (swing.py)
+  trips   a lip or slot in a floor that people walk on (ground.py, like the next two)
+  flicker two surfaces in one plane, where somebody walking can see them
+  gaps    a slit to the outside in a closed room of a place
 
-The first four measure moving parts shut. The person is the game's own: 0.30 m to each side and 1.80 m tall (crates/tl-foot/src/state.rs).
+All but `moves` measure moving parts shut. The person is the game's own: 0.30 m to each side and 1.80 m tall (crates/tl-foot/src/state.rs).
 """
 import argparse
 import hashlib
@@ -27,12 +30,13 @@ from pathlib import Path
 
 import numpy as np
 
+import ground
 import space
 import swing
 from space import TOUCH, UP
 
 RADIUS, TALL, STEP, EYE = 0.30, 1.80, 0.30, 1.65
-CHECKS = ("loose", "ends", "signs", "room", "moves")
+CHECKS = ("loose", "ends", "signs", "room", "moves", "trips", "flicker", "gaps")
 FOUND, KNOWN = Path(__file__).with_name("found"), Path(__file__).with_name("known.json")
 LOOSE_BOX = re.compile("crate|tote|carton|drum|case|sack|parcel")
 GROWS = re.compile("tree|plant|crop|lettuce|fern|vine|leaf|leaves|foliage|_bed_|garden|shrub|bush|orchard|hedge|grass|flower|herb|reed")
@@ -779,7 +783,20 @@ def room(s):
                 xz = np.concatenate([np.c_[np.cos(a), np.sin(a)] * r for r in (.45, .7, .95)]) + at[[0, 2]]
                 if not stands(s, xz, at[1])[0].any():
                     use(f"seat {q['name']}", None, at, "nowhere to stand beside it")
+                if "pool" not in q["name"] and not somewhere_to_sit(s, at, q["radius"]):
+                    use(f"seat {q['name']}", None, at, "nothing to sit on")
     return out
+
+
+def somewhere_to_sit(s, at, reach):
+    """A chair, stool, bench or ledge within reach of the point: something flat lower than a table top, as wide as a hand."""
+    a = np.arange(-reach, reach + .01, .1)
+    x, z = (v.ravel() for v in np.meshgrid(a, a))
+    near = np.hypot(x, z) <= reach
+    x, z = x[near], z[near]
+    h, t = s.cast(np.c_[at[0] + x, np.full(len(x), at[1] + 1.1), at[2] + z], -UP, 1.1)
+    y = 1.1 - t
+    return ((h >= 0) & (y > .25) & (y < .7) & (np.abs(s.n[np.maximum(h, 0), 1]) > .8)).sum() >= 3
 
 
 def _door_spots(at, w):
@@ -864,9 +881,13 @@ def run(what, only=CHECKS, inside=None):
     kind, name = what.split(":")
     t = time.time()
     s = space.ship(name, inside) if kind == "ship" else space.place(name)
-    out = []
+    out, feet = [], None
+    if {"trips", "flicker"} & set(only):
+        feet = ground.walk(s, ground.skips(s))
+    of = {"loose": loose, "ends": ends, "signs": covered, "room": room, "moves": moves, "gaps": ground.gaps,
+          "trips": lambda s: ground.trips(s, feet, ground.skips(s), row), "flicker": lambda s: ground.flicker(s, feet, row)}
     for c in only:
-        out += once({"loose": loose, "ends": ends, "signs": covered, "room": room, "moves": moves}[c](s))
+        out += once(of[c](s))
     return out, round(time.time() - t, 1)
 
 
@@ -906,6 +927,8 @@ def limit(jobs, everything=False, lower=False):
             found, sec = j.result()
             n, was = count(found), known.get(w)
             for c in CHECKS:
+                if was and c not in was:                                       # a check that is newer than the list
+                    continue
                 most = was[c] if was else 0
                 if n[c] <= most + (max(1, most // 20) if was else 0) or not was and lower:          # one more or less can be the processor's rounding
                     continue
@@ -917,7 +940,7 @@ def limit(jobs, everything=False, lower=False):
                     print("    new:", x["what"], x["part"], "at", x["at"])
             print(f"{w}: " + ", ".join(f"{k} {v}" for k, v in n.items()) + f" ({sec} s)", flush=True)
             if lower:
-                known[w] = {c: min(n[c], was[c]) if was else n[c] for c in CHECKS} | {"files": now[w]}
+                known[w] = {c: min(n[c], was.get(c, n[c])) if was else n[c] for c in CHECKS} | {"files": now[w]}
                 keep(FOUND, w, found, CHECKS)
     if lower:
         KNOWN.write_text("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(known[k])}" for k in sorted(known) if k in now) + "\n}\n")

@@ -1,9 +1,9 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/conger/conger_out_lod0.glb,95831,2,2,0,0,no,,,,
-outside from afar 1,ships/conger/conger_out_lod1.glb,29163,,,,,no,,,,
-outside from afar 2,ships/conger/conger_out_lod2.glb,4598,,,,,no,,,,
-"inside, whole",ships/conger/conger_in.glb,42222,2,1,0,0,no,,,,
-cockpit,ships/conger/conger_in.glb,,1,1,0,0,no,,,,
+outside,ships/conger/conger_out_lod0.glb,233793,2,2,0,0,yes,/mnt/project-files/checks/ships_rebuilt/conger.jpg,"orbit, walk round, beneath | three sides from above and below, a walk round, and underneath (PR 308)",,
+outside from afar 1,ships/conger/conger_out_lod1.glb,50309,,,,,no,,,,
+outside from afar 2,ships/conger/conger_out_lod2.glb,6847,,,,,no,,,,
+"inside, whole",ships/conger/conger_in.glb,284497,2,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/conger.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm | every room, four ways, floor and ceiling (PR 308) | doors and moving parts shut, half, open (PR 308) | no power, alarm (PR 308)",,"no alarm lamps, so an alarm changes nothing"
+cockpit,ships/conger/conger_in.glb,,1,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/second_ten_doubts_3.jpg | /mnt/project-files/checks/ships_rebuilt/mended_looked_at_again.jpg,,,gap along the front of the floor shows outside
 lobby,ships/conger/conger_in.glb,,2,0,0,0,no,,,,
 passage,ships/conger/conger_in.glb,,0,0,0,0,no,,,,
 hold,ships/conger/conger_in.glb,,0,0,0,0,no,,,,
@@ -28,3 +28,4 @@ moves: lift,ships/conger/conger.json,,,,,,no,,,,
 moves: panels,ships/conger/conger.json,,,,,,no,,,,
 moves: rudder_left,ships/conger/conger.json,,,,,,no,,,,
 moves: rudder_right,ships/conger/conger.json,,,,,,no,,,,
+moves: turret_1,ships/conger/conger.json,,,,,,no,,,,

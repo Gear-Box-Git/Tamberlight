@@ -1,7 +1,7 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
 rg_beacon,places/reefwright_ground.glb,2483,0,0,0,0,yes,/mnt/project-files/stations/reefwright_ground.jpg,"front, side, back, below",,
-rg_bedroll,places/reefwright_ground.glb,5376,3,0,0,0,yes,/mnt/project-files/stations/reefwright_ground.jpg,"front, side, back, below",,
+rg_bedroll,places/reefwright_ground.glb,5408,3,0,0,0,yes,/mnt/project-files/stations/reefwright_ground.jpg,"front, side, back, below",,
 rg_cradle,places/reefwright_ground.glb,7024,0,1,0,0,yes,/mnt/project-files/stations/reefwright_ground.jpg,"front, side, back, below",,
-rg_crop,places/reefwright_ground.glb,5164,0,0,0,0,yes,/mnt/project-files/stations/reefwright_ground.jpg,"front, side, back, below",,
+rg_crop,places/reefwright_ground.glb,5200,0,0,0,0,yes,/mnt/project-files/stations/reefwright_ground.jpg,"front, side, back, below",,
 rg_lamp,places/reefwright_ground.glb,1680,0,2,0,0,yes,/mnt/project-files/stations/reefwright_ground.jpg,"front, side, back, below",,
 rg_sail,places/reefwright_ground.glb,5958,0,1,0,0,yes,/mnt/project-files/stations/reefwright_ground.jpg,"front, side, back, below",,

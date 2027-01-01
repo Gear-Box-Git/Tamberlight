@@ -1,7 +1,8 @@
 use super::gait::{Build, Gait, TOES_OUT};
 use super::hand::{Hand, Shape};
-use super::ik::{across, aim, ease, ramp, smooth, two_bone};
-use super::{AnimInput, Bone, Down, Grip, Ground, Gun, Hurt, Mount, Posed, Rig, Sleeve, ToolPose, BONES};
+use super::ik::{across, aim, ease, gentle, ramp, smooth, two_bone};
+use super::manner::{Arms, Idle, WALL};
+use super::{AnimInput, Bone, Down, Grasp, Grip, Ground, Gun, Hurt, Mount, Posed, Rig, Sleeve, ToolPose, BONES};
 use crate::Ladder;
 use glam::{DQuat, DVec3, Mat3, Quat, Vec3};
 use std::f32::consts::{PI, TAU};
@@ -14,6 +15,8 @@ pub struct Animator {
     m: Measures,
     mem: Option<Memory>,
     helmet: bool,
+    /// Between the eyes, from the head's joint.
+    eye: Vec3,
     /// Half the width of the pack on the back, in metres. 0 without one.
     pack: f32,
     sleeve: Sleeve,
@@ -57,6 +60,13 @@ struct Memory {
     /// How far each arm is out from the body to be clear of it, and its elbow round.
     spread: [Option<f32>; 2],
     elbow: [Option<f32>; 2],
+    /// How each hand is turned on its forearm.
+    wrist: [Option<Quat>; 2],
+    /// The same in the body's space, and if it is still on its way from something they did.
+    palms: [(Quat, bool); 2],
+    /// How far each wrist goes round the body on its way, and the side its elbow is on.
+    detour: [Vec3; 2],
+    side: [Option<Vec3>; 2],
     tools: Tools,
     /// Last gun held, and how far it is out, 0..1.
     gun: (f32, Option<Gun>),
@@ -75,6 +85,15 @@ struct Memory {
     stroke: f32,
     vel: Vec3,
     ledge: Option<[DVec3; 2]>,
+    idle: Idle,
+    /// `apart` again, later still: forearms and hands come last.
+    trail: f32,
+    /// Seconds since they last went anywhere or turned.
+    stays: f32,
+    /// How much the arms swing: less going backwards.
+    swings: f32,
+    /// How far the chest has followed the eyes round.
+    turned: f32,
 }
 
 /// How far each pose of the arms has come in, 0..1.
@@ -134,6 +153,8 @@ struct ArmPlan {
     /// Palm target, its orientation if it matters, and how firmly it holds, 0..1.
     hold: Option<(Vec3, Option<Quat>, f32)>,
     shape: Shape,
+    /// How far the shoulder goes forward with the arm, radians.
+    shoulder: f32,
     /// The fingers follow the thigh under them.
     on_thigh: bool,
 }
@@ -209,9 +230,11 @@ const ARM: [[Bone; 4]; 2] = [
 /// Share of its full length a leg uses before it starts to run out of reach.
 const EASY_REACH: f32 = 0.982;
 /// The same for a leg somebody stands still on.
-const STANDING: f32 = 0.991;
+const STANDING: f32 = 0.996;
 /// Where that leg starts to ease off.
-const EASE: f32 = 0.99;
+const EASE: f32 = 0.995;
+/// How much lower than a player somebody who works on a slate holds it, metres.
+const READS_LOWER: f32 = 0.17;
 /// From the head joint to between the eyes, for a body of ordinary size.
 const EYE: Vec3 = Vec3::new(0.0, 0.06, -0.08);
 /// From there to the right eye.
@@ -323,6 +346,7 @@ fn hang(
         hinge,
         hold: None,
         shape,
+        shoulder: 0.0,
         on_thigh: false,
     }
 }
@@ -382,16 +406,26 @@ impl Mode {
     }
 }
 
+/// Metres in one frame, past what their speed explains, that are a hitch and not a step or a shove.
+const HITCH: f64 = 0.06;
+
 impl Animator {
     pub fn new(rig: Rig) -> Self {
+        let m = Measures::new(&rig);
         Self {
-            m: Measures::new(&rig),
+            eye: EYE * m.size,
+            m,
             sleeve: Sleeve::usual(&rig, &rig.shells.forearm),
             rig,
             mem: None,
             helmet: false,
             pack: 0.0,
         }
+    }
+
+    /// Faces differ. Sights and slates are held up to where this one's eyes are.
+    pub fn set_eye(&mut self, eye: Vec3) {
+        self.eye = eye;
     }
 
     /// Elbows go round a wide pack in a run. `half`: half its width, in metres.
@@ -451,11 +485,23 @@ impl Animator {
     }
 
     pub fn update(&mut self, input: &AnimInput, ground: Ground, dt: f32) -> Posed {
-        let dt = dt.clamp(1e-4, 0.12);
+        let whole = dt.max(1e-4);
+        let dt = whole.min(0.12);
         let mode = Mode::of(input, self.mem.as_ref());
         let jumped = self.mem.as_ref().is_some_and(|m| {
-            m.last.0.distance(input.pos) > 2.0 + input.vel.length() * dt as f64 * 2.0
+            m.last.0.distance(input.pos) > 2.0 + input.vel.length() * whole as f64 * 2.0
         });
+        if let Some(m) = &self.mem {
+            // After a hitch they take one step, not all those they missed, so the feet come along for
+            // whatever this step cannot explain. Left behind, they would pull the person into the floor.
+            // Only the way itself tells: Godot calls no frame longer than 0.15 s, however long it was.
+            let went = input.pos - m.last.0;
+            let missed = went - input.vel * dt as f64;
+            let aside = missed.reject_from(input.rot * DVec3::Y).length();
+            if aside > HITCH && went.length() > input.vel.length() * dt as f64 {
+                self.rebase(DQuat::IDENTITY, missed);
+            }
+        }
         let mut mem = match self.mem.take() {
             Some(m) if !jumped => m,
             _ => {
@@ -507,7 +553,7 @@ impl Animator {
             let long = ramp(0.1, 0.2, g.left.length());
             plan.chest *= yaw(-0.58 / self.m.size.min(1.0) * long * smooth(mem.gun.0));
             // And leans in behind the sights.
-            plan.chest = plan.chest * yaw(-0.3 * mem.cheek()) * pitch(-0.12 * mem.cheek());
+            plan.chest = plan.chest * yaw(-0.36 * mem.cheek()) * pitch(-0.12 * mem.cheek());
         }
         let mut out = self.solve(&plan, &mut mem, dt);
         if changed {
@@ -524,7 +570,10 @@ impl Animator {
             out.pos.iter_mut().skip(1).for_each(|p| p.y -= low);
         }
         self.mount(&mut out, smooth(mem.tools.read));
-        out.footfalls = falls;
+        // Somebody who only eases their feet puts them down without a sound.
+        let turns = input.rot.angle_between(mem.last.1) as f32;
+        mem.stays = if mem.gait.moving || mem.gait.pace > 0.05 || turns > 0.1 * dt { 0.0 } else { mem.stays + dt };
+        out.footfalls = if mem.stays > 1.0 { vec![] } else { falls };
         mem.remember(&out, input, dt);
         self.mem = Some(mem);
         out
@@ -657,12 +706,17 @@ impl Animator {
         let apart = ((feet[0].ankle - feet[1].ankle).dot(ahead) / m.leg()).clamp(-1.4, 1.4);
         mem.apart += (apart - mem.apart) * ease(0.045 + 0.035 * run, dt);
         let follow = mem.apart;
+        mem.trail += (follow - mem.trail) * ease(0.07 - 0.055 * run, dt);
+        mem.swings += (if g.back { 0.5 } else { 1.0 } - mem.swings) * ease(0.15, dt);
+        let weight = mem.idle.weight() * (1.0 - crouch);
+        let leaning = mem.idle.leaning();
+        // With a gun up, the body keeps still under it.
+        let freely = 1.0 - smooth(mem.gun.0);
 
         let low = (duty - 0.5).max(0.0) * 0.5 * (1.0 - run) + duty * 0.5 * run;
         let bob = -(TAU * 2.0 * (g.phase - low)).cos() * (0.017 + 0.02 * run) * go;
         let middle = duty * 0.5;
         let over = (TAU * (g.phase - middle)).cos() * go * (1.0 - 0.6 * run);
-        let sway = (mem.clock * 0.9).sin() * (1.0 - go);
 
         // Give at the knees on landing.
         let (y, v) = mem.dip;
@@ -685,24 +739,26 @@ impl Animator {
         let lean =
             mem.lean + g.vel.normalize_or_zero() * 0.12 * run * ramp(0.5, 2.0, g.vel.length());
         let mut hips = Vec3::new(
-            -over * 0.02 + sway * 0.008,
+            (weight * 0.034 - over * (0.020 + 0.004 * freely)) * m.size,
             stand + (bob + mem.dip.0 * 0.8) * m.size,
-            0.10 * crouch * m.size,
+            (0.10 * crouch + (WALL - 0.13) * leaning) * m.size,
         ) + lean * -0.05;
-        let hips_rot = yaw(g.hips - apart * (0.15 + 0.1 * run))
+        let hips_rot = yaw(g.hips - apart * (0.15 + 0.1 * run) - 0.05 * weight)
             * tip(lean, lean.length() * 0.65)
             * pitch(-0.25 * crouch)
-            * Quat::from_rotation_z(-over * 0.045);
+            * Quat::from_rotation_z(0.055 * weight - over * (0.045 + 0.005 * freely));
 
         // Hips come down until every loaded foot reaches the floor: a soft minimum, so a leg taking
         // or losing weight never snaps straight.
         // Standing still, the knees are all but straight, and the minimum is sharp enough to leave them so.
         let soft = (0.02 - 0.017 * mem.still) * m.size;
         let reach = m.leg() * (EASY_REACH + (STANDING - EASY_REACH) * mem.still);
+        // A runner leaves the floor for good; going aside or back, the feet stay near it.
+        let onward = run * ramp(0.75, 0.98, -g.vel.normalize_or_zero().z);
         let mut sum = 1.0;
         for (i, f) in feet.iter().enumerate() {
             let loaded = g.feet[i].swing.map_or(1.0, |s| {
-                (1.0 - smooth(s.t / 0.35)).max(ramp(0.55 + 0.18 * run, 1.0, s.t))
+                (1.0 - smooth(s.t / (0.35 - 0.15 * onward))).max(ramp(0.55 + 0.18 * run + 0.07 * onward, 1.0, s.t))
             });
             let joint = hips + self.hip_offset(i, hips_rot);
             let flat = Vec3::new(joint.x - f.ankle.x, 0.0, joint.z - f.ankle.z)
@@ -741,36 +797,53 @@ impl Animator {
             }
         }
 
-        let breath = (mem.clock * 1.5).sin() * 0.012;
+        // Whoever aims holds theirs, all but.
+        let breath = mem.idle.breath() * 0.012 * (1.0 - 0.8 * smooth(mem.gun.0));
         let look = mem.look;
-        let extra = (look.0.abs() - 0.8).max(0.0).copysign(look.0) * 0.6;
-        let chest = yaw(follow * (0.10 + 0.12 * run) + extra)
+        // The chest comes round after the eyes: a little for a glance, more for a long look.
+        let round = mem.turned;
+        let extra = 0.16 * round * freely + (round.abs() - 0.8).max(0.0).copysign(round) * 0.5;
+        let chest = yaw(follow * (0.10 + 0.07 * go * freely + 0.07 * run) + extra + 0.03 * weight)
             * tip(lean, lean.length())
-            * Quat::from_rotation_z(0.13 * tilt)
-            * pitch(-0.32 * crouch + 0.15 * look.1.min(0.0) + breath - 0.03);
+            // The shoulders tip the other way from the hips.
+            * Quat::from_rotation_z(0.13 * tilt - 0.045 * weight + 0.022 * over * freely)
+            * pitch(
+                -0.32 * crouch + 0.15 * look.1.min(0.0) + breath
+                    - 0.03
+                    - 0.015 * go * freely
+                    - 0.06 * mem.idle.puffed
+                    - 0.16 * mem.idle.share(Arms::Bench)
+                    + 0.07 * leaning,
+            );
         // Going sideways, the legs swing out to where the hands would be.
         let aside = go * g.vel.x.abs() / g.vel.length().max(0.5);
         let arms = [0, 1].map(|i| {
             let s = SIDE[i];
             // Each arm swings with the opposite leg.
-            let swing = s * follow * (0.42 + 0.33 * run) * if g.back { 0.5 } else { 1.0 };
+            let swing = s * follow * (0.50 + 0.25 * run) * mem.swings;
             // With a wide pack on, elbows swing less far back, and a little further out, to pass beside it.
             let shoulder = self.rig.at(ARM[i][1]);
             let elbow = shoulder.x.abs() + 0.36 * shoulder.distance(self.rig.at(ARM[i][2]));
             let short = run * ramp(0.0, 0.05, self.pack + 0.05 - elbow);
-            let out = 0.13 + 0.14 * run + 0.10 * crouch + 0.14 * aside;
+            let out = 0.045 + 0.05 * go + 0.17 * run + 0.06 * crouch + 0.10 * crouch + 0.14 * aside;
             let out = out + 0.2 * short * ramp(0.05, -0.30, swing);
             let swing = swing - 0.7 * short * swing.min(0.0);
-            hang(
+            // The elbow bends as the arm comes forward, a moment after it, and is all but straight behind.
+            let late = s * mem.trail * (0.50 + 0.25 * run) * mem.swings;
+            let arm = hang(
                 chest,
                 s,
                 // Crouching, the hands are up in front, over the knees and not beside them.
-                swing * (1.0 - 0.5 * crouch) + 0.02 - 0.1 * run + 0.42 * crouch,
+                swing * (1.0 - 0.62 * crouch) + 0.10 * mem.still - 0.03 * go - 0.06 * run + 0.42 * crouch,
                 out,
-                0.22 + 1.2 * run + 0.125 * (swing + swing.hypot(0.25)) + 1.15 * crouch,
-                0.25 + 0.2 * run,
+                0.17 + 1.2 * run + (0.38 - 0.25 * run) * (late + late.hypot(0.12)) + 1.15 * crouch,
+                0.25 + 0.2 * run + 0.3 * mem.still,
                 Shape::LOOSE.lerp(Shape::RUNNER, run),
-            )
+            );
+            ArmPlan {
+                shoulder: 0.22 * swing * (1.0 - short) * freely,
+                ..arm
+            }
         });
         Plan {
             hips,
@@ -1004,6 +1077,7 @@ impl Animator {
                 hinge: h,
                 hold: None,
                 shape: Shape::PADDLE,
+                shoulder: 0.0,
                 on_thigh: false,
             }
         });
@@ -1039,27 +1113,29 @@ impl Animator {
         // Limbs trail behind a push.
         let trail = (mem.gait.vel - mem.vel).clamp_length_max(1.5) * 0.10;
         let hips = Vec3::Y * (m.ankle + m.leg() * 0.97);
-        let hips_rot = pitch(0.06);
-        let chest = pitch(-0.10 + 0.02 * drift(0.7, 0.0));
+        let hips_rot = pitch(0.06 + 0.05 * drift(0.41, 0.5)) * yaw(0.07 * drift(0.33, 2.0));
+        let chest = yaw(-0.08 * drift(0.36, 1.4) + 0.15 * mem.turned)
+            * Quat::from_rotation_z(0.05 * drift(0.29, 0.0))
+            * pitch(-0.10 + 0.05 * drift(0.47, 0.0) + 0.012 * mem.idle.breath());
         let to = [
             Vec3::new(
-                0.05 + 0.02 * drift(0.6, 1.0),
-                -0.88,
-                0.20 + 0.03 * drift(0.5, 0.0),
+                0.06 + 0.04 * drift(0.6, 1.0),
+                -0.88 + 0.04 * drift(0.43, 2.0),
+                0.20 + 0.09 * drift(0.5, 0.0),
             ) + trail * Vec3::new(-1.0, 0.0, 1.0),
             Vec3::new(
-                0.07 + 0.02 * drift(0.55, 2.0),
-                -0.80,
-                0.10 + 0.04 * drift(0.45, 1.5),
+                0.08 + 0.04 * drift(0.55, 2.0),
+                -0.78 + 0.06 * drift(0.38, 0.7),
+                0.08 + 0.10 * drift(0.45, 1.5),
             ) + trail * Vec3::new(1.0, 0.0, 1.0),
         ];
         let arms = [0, 1].map(|i| {
             hang(
                 chest,
                 SIDE[i],
-                0.55 + 0.08 * drift(0.5, i as f32 * 2.0) - trail.z,
-                0.42 + 0.06 * drift(0.62, 1.0 + i as f32),
-                0.95 + 0.08 * drift(0.4, 3.0 * i as f32),
+                [0.62, 0.42][i] + 0.20 * drift([0.5, 0.43][i], i as f32 * 2.0) - trail.z,
+                [0.38, 0.50][i] + 0.12 * drift([0.62, 0.53][i], 1.0 + i as f32),
+                [0.80, 1.05][i] + 0.22 * drift([0.4, 0.47][i], 3.0 * i as f32),
                 0.35,
                 Shape::LOOSE,
             )
@@ -1093,8 +1169,11 @@ impl Animator {
         let under = self.rig.shells.thighs[0].depth(&self.rig, [0.0, 0.35], Vec3::Z);
         let hips = Vec3::new(0.0, seat + under + 0.008 * m.size, 0.0);
         let hips_rot = pitch(0.12);
-        let chest = pitch(0.05 + 0.012 * (mem.clock * 1.5).sin())
-            * yaw((mem.look.0.abs() - 0.9).max(0.0).copysign(mem.look.0) * 0.5);
+        let loll = mem.idle.loll();
+        let round = mem.turned;
+        let chest = yaw(0.14 * round + (round.abs() - 0.9).max(0.0).copysign(round) * 0.4)
+            * Quat::from_rotation_z(-0.055 * loll)
+            * pitch(0.05 - 0.035 * loll.abs() + 0.012 * mem.idle.breath());
         let feet = [0, 1].map(|i| {
             let dir = yaw(-SIDE[i] * 0.12);
             FootPlan {
@@ -1423,6 +1502,16 @@ impl Animator {
         }
         let mut pos = self.joints(&rot, pelvis);
         let busy = self.busy_hands(plan, mem, &rot, &pos);
+        let t = mem.tools;
+        let calm = mem.gun.0 <= 0.0 && t.out.max(t.aim).max(t.patch) <= 0.0 && mem.grip.iter().all(|g| g.0 <= 0.0);
+        let idles = calm && mem.idle.arms.iter().any(|a| a.0 != Arms::Hang && a.1 > 0.0);
+        // Whoever loads a gun looks at it. The gun stays where it is, in front of where they looked before.
+        if let Some(l) = mem.gun.1.and_then(|g| g.loading).filter(|l| l.look > 0.0) {
+            let down = smooth(mem.gun.0) * l.look;
+            rot[Neck as usize] = plan.head * pitch(-0.22 * down) * plan.head.inverse() * rot[Neck as usize];
+            rot[Head as usize] = rot[Head as usize] * yaw(0.10 * down) * pitch(-0.40 * down);
+            pos = self.joints(&rot, pelvis);
+        }
         for i in 0..2 {
             let a = &plan.arms[i];
             let [clavicle, upper, lower, hand] = ARM[i];
@@ -1430,6 +1519,7 @@ impl Animator {
             let mut hold = a.hold;
             let mut shape = a.shape;
             let gripping = w > 0.0 || busy[i].iter().any(|b| b.1 > 0.0);
+            let own = if idles { busy[i][0].1.max(busy[i][1].1) * (1.0 - w) } else { 0.0 };
             for (g, w, to) in busy[i] {
                 if w > 0.0 {
                     hold = Some(self.onto(hold, i, g, w));
@@ -1449,16 +1539,17 @@ impl Animator {
                 rot[upper as usize] = aim(rest(upper, lower), hinge, u, h);
                 rot[lower as usize] = aim(rest(lower, hand), hinge, l, h);
             };
-            // The collar bone follows a raised arm.
+            // The collar bone follows a raised arm, and goes up and down with every breath.
+            let lift = 0.014 * mem.idle.breath() * (1.0 - smooth(mem.gun.0));
             let shrug = |u: Vec3| {
                 let raised = ((plan.chest.inverse() * u).y + 0.15).max(0.0);
                 // Both shoulders come forward to a long gun, and the right one up to its stock.
                 let meet = if i == 1 { cheek } else { 0.0 };
                 plan.chest
                     * yaw([-0.22, 0.25][i] * cheek)
-                    * Quat::from_rotation_z(SIDE[i] * (0.4 * raised + 0.3 * meet))
+                    * Quat::from_rotation_z(SIDE[i] * (0.4 * raised + 0.3 * meet + lift))
             };
-            rot[clavicle as usize] = shrug(a.upper);
+            rot[clavicle as usize] = shrug(a.upper) * yaw(SIDE[i] * a.shoulder);
             set(&mut rot, a.upper, a.lower, a.hinge);
             // A loose hand lines up with the forearm, palm towards the thigh.
             let fingers = a.lower;
@@ -1469,12 +1560,34 @@ impl Animator {
             );
             rot[hand as usize] = rot[lower as usize].slerp(self.hand_turn(i, fingers, palm), 0.6);
             pos = self.joints(&rot, pelvis);
+            let was = mem.wrist[i].replace(rot[lower as usize].inverse() * rot[hand as usize]);
             if let Some((p, q, w)) = hold {
                 let loose = rot[hand as usize];
                 // The hand turns on the forearm, never far, whatever way round the whole arm goes.
                 let wrist_loose = rot[lower as usize].inverse() * loose;
                 let turned = q.unwrap_or(loose);
-                let wrist = pos[hand as usize].lerp(p - turned * self.m.palm[i], w);
+                let mut wrist = pos[hand as usize].lerp(p - turned * self.m.palm[i], w);
+                // From one place to the next, hands go round the body and not through it.
+                if own > 0.0 {
+                    let turned = if mem.palms[i].1 { mem.palms[i].0 } else { turned };
+                    let palm = turned * self.m.palm[i];
+                    let tips = palm + turned * self.m.hand[i].fingers * 0.09 * self.m.size;
+                    let mut clear = wrist;
+                    for _ in 0..4 {
+                        for (at, room) in [(Vec3::ZERO, 0.034), (palm, 0.026), (tips, 0.014)] {
+                            let (gap, out) = self.nearest(&rot, &pos, clear + at);
+                            clear += out * soft(room * self.m.size - gap, 0.006 * self.m.size);
+                        }
+                    }
+                    // A hanging arm swings clear by itself.
+                    let want = (clear - wrist) * ramp(0.0, 0.6, own);
+                    let on = mem.palms[i].1;
+                    let step = ((want - mem.detour[i]) * ease(0.05, dt)).clamp_length_max(1.2 * dt);
+                    mem.detour[i] = if on { mem.detour[i] + step } else { want };
+                    wrist += mem.detour[i] * ramp(0.0, 0.2, own);
+                } else {
+                    mem.detour[i] = Vec3::ZERO;
+                }
                 // An arm held across the chest has its elbow out in front.
                 let chested = if i == 0 {
                     1.0 - (1.0 - smooth(mem.tools.read)) * (1.0 - smooth(mem.tools.patch))
@@ -1483,17 +1596,31 @@ impl Animator {
                 };
                 let out = Vec3::new(SIDE[i] * 0.55, -0.75, 0.45)
                     .lerp(Vec3::new(-1.0, 0.15, -0.35), chested);
-                let bent = a.upper - (wrist - pos[upper as usize]).normalize_or_zero() * 0.5;
+                let out = mem.idle.elbow(i, SIDE[i]).map_or(out, |(to, k)| out.lerp(to, k * (1.0 - chested)));
                 let reach = (wrist - pos[upper as usize]).normalize_or(a.upper);
-                let square = |v: Vec3| across(v, reach, Vec3::NEG_Y);
-                let mut pole = square(bent).lerp(plan.chest * out, w);
+                // The elbow stays on its side of the loose arm as that is brought round to the hold. Measured against
+                // the hold itself, it would flip over whenever the two are in line.
+                let hangs = (pos[hand as usize] - pos[upper as usize]).normalize_or(a.upper);
+                let bent = Quat::from_rotation_arc(hangs, reach) * across(a.upper, hangs, Vec3::NEG_Y);
+                let mut pole = bent.lerp(plan.chest * out, w);
                 // Lying down, elbows go up, as the floor is in the way, above all under the left one.
                 if matches!(mem.mode, Mode::Down | Mode::Rise) {
                     pole +=
                         Vec3::Y * [2.0, 0.5][i] * ramp(0.1, 0.9, 1.0 - (plan.chest * Vec3::Y).y);
                 }
-                rot[clavicle as usize] = shrug((wrist - pos[upper as usize]).normalize_or(a.upper));
+                rot[clavicle as usize] = shrug(a.upper.lerp(reach, w.min(0.25) * 4.0)) * yaw(SIDE[i] * a.shoulder * (1.0 - w));
                 pos = self.joints(&rot, pelvis);
+                // The elbow goes round to its new side, and never over at once.
+                if idles {
+                    let to = across(pole, reach, Vec3::NEG_Y);
+                    let from = across(mem.side[i].unwrap_or(to), reach, Vec3::NEG_Y);
+                    let off = from.cross(to).dot(reach).atan2(from.dot(to));
+                    let step = (off * ease(0.05, dt)).clamp(-5.0 * dt, 5.0 * dt);
+                    pole = Quat::from_axis_angle(reach, if mem.side[i].is_some() { step } else { off }) * from;
+                    mem.side[i] = Some(pole);
+                } else {
+                    mem.side[i] = None;
+                }
                 // Out of reach: the elbow straightens gently and never quite all the way.
                 let from = pos[upper as usize];
                 let (far, most) = (from.distance(wrist), self.m.arm());
@@ -1503,6 +1630,8 @@ impl Animator {
                 } else {
                     far
                 };
+                // A hanging arm is straighter than that, so this comes in with the hold.
+                let eased = far + (eased - far) * w;
                 let wrist = from + (wrist - from) * (eased / far.max(1e-4));
                 let (u, l, h) = two_bone(from, wrist, pole, self.m.upper, self.m.fore);
                 set(&mut rot, u, l, h);
@@ -1512,6 +1641,11 @@ impl Animator {
                     Some(q) => forearm * wrist_loose.slerp(forearm.inverse() * q, w),
                     None => forearm * wrist_loose,
                 };
+                // Between two holds that are nearly opposite, the short way round changes sides at once. Hands do not.
+                if let (true, Some(was)) = (calm, was) {
+                    rot[hand as usize] = forearm * mem.turn_hand(i, was, forearm.inverse() * rot[hand as usize], idles, dt);
+                }
+                mem.wrist[i] = Some(forearm.inverse() * rot[hand as usize]);
                 // The hand is as it was when the elbow goes round.
                 let out = follow(
                     &mut mem.elbow[i],
@@ -1523,8 +1657,15 @@ impl Animator {
                 for b in [upper, lower] {
                     rot[b as usize] = turn * rot[b as usize];
                 }
+            } else if let (true, Some(was)) = (calm, was) {
+                (mem.side[i], mem.detour[i]) = (None, Vec3::ZERO);
+                let forearm = rot[lower as usize];
+                let local = mem.turn_hand(i, was, forearm.inverse() * rot[hand as usize], false, dt);
+                mem.wrist[i] = Some(local);
+                rot[hand as usize] = forearm * local;
             }
             let turn = rot[hand as usize];
+            mem.palms[i].0 = turn;
             self.m.hand[i].show(&mut rot, i, turn, &shape);
             // Hands with nothing to do keep off the body, whatever the legs do under them.
             let free = 1.0 - hold.map_or(0.0, |h| h.2);
@@ -1540,6 +1681,16 @@ impl Animator {
         }
         pos = self.joints(&rot, pelvis);
         self.finish(rot, pos)
+    }
+
+    /// How far a point is from the trunk and the thighs, and the way out.
+    fn nearest(&self, rot: &[Quat], pos: &[Vec3], p: Vec3) -> (f32, Vec3) {
+        let s = &self.rig.shells;
+        [&s.trunk, &s.thighs[0], &s.thighs[1]]
+            .map(|shell| shell.near(&self.rig, rot, pos, p))
+            .into_iter()
+            .map(|n| (n.gap, n.out))
+            .fold((f32::MAX, Vec3::Y), |a, b| if b.0 < a.0 { b } else { a })
     }
 
     /// How a whole arm swings out about its shoulder so that no part of it is inside the thighs or
@@ -1592,7 +1743,7 @@ impl Animator {
                 let lever = moves.length().max(0.1 * s);
                 for shell in [&shells.thighs[0], &shells.thighs[1], &shells.trunk] {
                     let near = shell.near(&self.rig, rot, pos, shoulder + arm);
-                    let inside = thick + 0.026 * s - near.gap; // loose cloth swings
+                    let inside = thick + (0.026 - 0.020 * mem.still) * s - near.gap; // loose cloth swings
                     let clears = (moves / lever).dot(near.out).max(0.4);
                     sum += (inside / (lever * clears) / sharp).min(60.0).exp();
                 }
@@ -1691,6 +1842,10 @@ impl Animator {
                 pos: Vec3::ZERO,
                 rot: Quat::IDENTITY,
             },
+            left: Mount {
+                pos: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+            },
             slate: Mount {
                 pos: Vec3::ZERO,
                 rot: Quat::IDENTITY,
@@ -1714,6 +1869,12 @@ impl Animator {
             pos: out.pos[Bone::HandR as usize] + hand * (self.m.palm[1] + palm * GRIP_DEPTH),
             rot: hand * aim(Vec3::NEG_Z, Vec3::NEG_X, fingers, palm),
         };
+        let hand = out.rot[Bone::HandL as usize];
+        let Hand { fingers, palm, .. } = self.m.hand[0];
+        out.left = Mount {
+            pos: out.pos[Bone::HandL as usize] + hand * self.m.palm[0],
+            rot: hand * aim(Vec3::NEG_Z, Vec3::NEG_Y, fingers, palm),
+        };
         // On the back of the forearm, which turns with the hand: half as far in the middle, and all
         // the way for a reader, who turns the arm to see it. Its hinge is over the far edge, so that
         // the closed lid lies across the arm.
@@ -1736,7 +1897,7 @@ impl Animator {
         out.wings = seat.wings;
         // Its joint swivels a little, to face the reader.
         let head = out.rot[Bone::Head as usize];
-        let eye = out.pos[Bone::Head as usize] + head * EYE * self.m.size;
+        let eye = out.pos[Bone::Head as usize] + head * self.eye;
         let to = rot.inverse() * (eye - (pos + up * 0.08));
         let swivel = yaw(to.x.atan2(to.z).clamp(-0.6, 0.6) * read);
         // And turns on it to stand level in their view.
@@ -1759,11 +1920,12 @@ impl Animator {
     ) -> (Vec3, Option<Quat>, f32) {
         let turn = self.hand_turn(i, g.fingers, g.palm);
         match old {
-            Some((p, q, was)) if was > 0.0 => (
-                p.lerp(g.pos, w),
-                Some(q.map_or(turn, |q| q.slerp(turn, w))),
-                was.max(w),
-            ),
+            // Each counts for as much as it has of the hand, so that nothing changes when one of them ends.
+            Some((p, q, was)) if was > 0.0 => {
+                let all = was * (1.0 - w) + w;
+                let share = w / all;
+                (p.lerp(g.pos, share), Some(q.map_or(turn, |q| q.slerp(turn, share))), all)
+            }
             _ => (g.pos, Some(turn), w),
         }
     }
@@ -1775,13 +1937,13 @@ impl Animator {
         mem: &Memory,
         rot: &[Quat],
         pos: &[Vec3],
-    ) -> [[(Grip, f32, Shape); 4]; 2] {
+    ) -> [[(Grip, f32, Shape); 6]; 2] {
         let head = pos[Bone::Head as usize];
         let s = self.m.size;
         let t = mem.tools;
         let [out, aiming, patch, read] = [t.out, t.aim, t.patch, t.read].map(smooth);
         // One eye looks down a long gun, not the bridge of the nose.
-        let eye = head + rot[Bone::Head as usize] * (EYE + EYE_SIDE * mem.cheek()) * s;
+        let eye = head + rot[Bone::Head as usize] * (self.eye + EYE_SIDE * mem.cheek() * s);
         // Right hand: palm is left of the grip's middle.
         let tool = |at: Vec3, turn: Quat| Grip {
             pos: at + turn * Vec3::X * GRIP_DEPTH,
@@ -1798,11 +1960,14 @@ impl Animator {
         low.pos += self.before(plan, rot, pos, &[low.pos], 0.095);
         let point = Vec3::new(0.09, -0.17, -0.36);
         let up = tool(sight(point), plan.head * yaw(0.04) * pitch(0.02));
+        // Whoever works on theirs all day holds it lower, and bends over it.
+        let low_down = plan.chest * Vec3::NEG_Y * (READS_LOWER * mem.idle.share(Arms::Tap) * (1.0 - patch) * s);
+        let back = pitch(-0.35 * mem.idle.share(Arms::Tap) * (1.0 - patch));
         let arm = Grip {
             // Higher for mending, so that the tear is in view. To read, the way one looks at a watch.
-            pos: sight(Vec3::new(0.26, -0.225, -0.32).lerp(Vec3::new(0.16, -0.17, -0.35), patch)),
+            pos: sight(Vec3::new(0.26, -0.225, -0.32).lerp(Vec3::new(0.16, -0.17, -0.35), patch)) + low_down,
             fingers: plan.head * Vec3::new(1.0, 0.08, -0.05),
-            palm: plan.head * Vec3::new(0.0, -0.93, 0.37).lerp(Vec3::new(0.0, -0.8, -0.6), patch),
+            palm: plan.head * back * Vec3::new(0.0, -0.93, 0.37).lerp(Vec3::new(0.0, -0.8, -0.6), patch),
         };
         // The nozzle sits above the grip, and points at the middle of the forearm.
         let (at, tear) = (Vec3::new(0.2, -0.07, -0.21), Vec3::new(0.03, -0.17, -0.36));
@@ -1858,10 +2023,164 @@ impl Animator {
             right.pos += clear;
             let long = ramp(0.1, 0.2, gun.left.length());
             let ready = smooth(gun.raised.max(gun.aimed));
-            hands[0][3] = (left, w, Shape::OVER.lerp(Shape::CRADLE, long));
+            let steady = Shape::OVER.lerp(Shape::CRADLE, long);
+            let shape = gun.loading.map_or(steady, |l| {
+                let busy = match l.grasp {
+                    Grasp::Hold => steady,
+                    Grasp::Wrap => Shape::BAR,
+                    Grasp::Pinch => Shape::PINCH,
+                    Grasp::Palm => Shape::CRADLE,
+                };
+                steady.lerp(busy, l.away)
+            });
+            hands[0][3] = (left, w, shape);
             hands[1][3] = (right, w, Shape::HANDLE.lerp(Shape::TRIGGER, ready));
         }
-        hands
+        let idle = mem.idle.arms.map(|a| self.idle_hands(plan, mem, rot, pos, neck, a));
+        [0, 1].map(|i| {
+            let [a, b, c, d] = hands[i];
+            [idle[0][i], idle[1][i], a, b, c, d]
+        })
+    }
+
+    /// Where the hands of somebody standing about are.
+    fn idle_hands(
+        &self,
+        plan: &Plan,
+        mem: &Memory,
+        rot: &[Quat],
+        pos: &[Vec3],
+        neck: Vec3,
+        (arms, w): (Arms, f32),
+    ) -> [(Grip, f32, Shape); 2] {
+        let s = self.m.size;
+        let none = Grip {
+            pos: neck,
+            fingers: Vec3::NEG_Y,
+            palm: Vec3::NEG_Z,
+        };
+        let nothing = [(none, 0.0, Shape::LOOSE); 2];
+        if arms == Arms::Hang || w <= 0.0 {
+            return nothing;
+        }
+        let w = gentle(w);
+        let idle = &mem.idle;
+        let head = pos[Bone::Head as usize];
+        // All in metres for a body of ordinary size, from the chest, the hips and the head.
+        let chest = |at: Vec3, fingers: Vec3, palm: Vec3| Grip {
+            pos: neck + plan.chest * at * s,
+            fingers: plan.chest * fingers,
+            palm: plan.chest * palm,
+        };
+        let hips = |at: Vec3, fingers: Vec3, palm: Vec3| Grip {
+            pos: plan.hips + plan.hips_rot * at * s,
+            fingers: plan.hips_rot * fingers,
+            palm: plan.hips_rot * palm,
+        };
+        let face = |at: Vec3, fingers: Vec3, palm: Vec3| Grip {
+            pos: head + plan.head * at * s,
+            fingers: plan.head * fingers,
+            palm: plan.head * palm,
+        };
+        let v = Vec3::new;
+        let clear = |mut g: Grip, room: f32| {
+            g.pos += self.before(plan, rot, pos, &[g.pos], room);
+            g
+        };
+        let under = || clear(chest(v(0.065, -0.20, -0.12), v(1.0, 0.2, 0.25), v(0.0, -0.1, 1.0)), 0.05);
+        let hip = |i: usize| {
+            let mut g = hips(
+                v(SIDE[i] * 0.15, 0.10, -0.03),
+                v(SIDE[i] * 0.1, -0.5, -0.85),
+                v(-SIDE[i], 0.1, 0.45),
+            );
+            // On the belt, however wide.
+            let out = plan.hips_rot * v(SIDE[i], 0.0, 0.0);
+            for _ in 0..3 {
+                let near = self.rig.shells.trunk.near(&self.rig, rot, pos, g.pos);
+                g.pos += out * (0.04 * s - near.gap);
+                // The fingers lie along the belly.
+                let tip = self.nearest(rot, pos, g.pos + g.fingers.normalize() * 0.13 * s);
+                g.fingers = g.fingers.normalize() + tip.1 * (0.055 * s - tip.0) / (0.13 * s);
+            }
+            g
+        };
+        // A hand that talks.
+        let says = |i: usize| {
+            let (says, k) = (idle.says[i].at(), smooth(idle.says[i].much.at));
+            let side = SIDE[i];
+            let g = chest(
+                v(side * (0.17 + says.x), -0.27 + says.y, -0.25 + says.z),
+                v(-side * (0.35 - 2.0 * says.x), 0.1 + 3.0 * says.y, -0.9),
+                // The palm turns up as the hand opens.
+                v(-side * (0.9 - 4.0 * says.y), 0.15 + 5.0 * says.y, 0.15),
+            );
+            (clear(g, 0.07), w * k, Shape::LOOSE.lerp(Shape::FLAT, 0.55))
+        };
+        let mut both = nothing;
+        match arms {
+            Arms::Hang => {}
+            Arms::Folded => {
+                both[0] = (under(), w, Shape::FLAT);
+                let over = chest(v(-0.13, -0.175, -0.2), v(-1.0, 0.2, 0.28), v(0.0, -0.25, 1.0));
+                both[1] = (clear(over, 0.115), w, Shape::LOOSE.lerp(Shape::FLAT, 0.6));
+            }
+            Arms::Hips => both = [0, 1].map(|i| (hip(i), w, Shape::FLAT)),
+            Arms::Hip => {
+                let i = idle.handed;
+                both[i] = (hip(i), w, Shape::FLAT);
+            }
+            Arms::Clasped => {
+                let low = clear(hips(v(-0.02, 0.0, -0.15), v(0.62, -0.75, 0.0), v(0.0, 0.0, 1.0)), 0.045);
+                let over = clear(hips(v(0.02, 0.005, -0.17), v(-0.62, -0.75, 0.0), v(0.0, 0.0, 1.0)), 0.078);
+                both = [(low, w, Shape::LOOSE), (over, w, Shape::LOOSE)];
+            }
+            Arms::Chin => {
+                both[0] = (under(), w, Shape::FLAT);
+                both[1] = (face(v(0.02, -0.075, -0.10), v(-0.45, 0.85, -0.05), v(-0.1, 0.15, 1.0)), w, Shape::PINCH);
+            }
+            Arms::Talk => both = [0, 1].map(says),
+            Arms::Tap => {
+                // Over the slate that the other arm holds up.
+                let (at, off) = idle.tap();
+                let eye = head + rot[Bone::Head as usize] * self.eye;
+                let g = Grip {
+                    pos: eye + plan.head * (v(0.125, -0.17, -0.25) + at + v(0.0, off, off)) * s + plan.chest * v(0.0, -READS_LOWER, 0.0) * s,
+                    fingers: plan.head * v(-0.75, 0.15, -0.6),
+                    palm: plan.head * v(-0.35, -0.75, -0.45),
+                };
+                both[1] = (g, w * smooth(mem.tools.read), Shape::HANDLE);
+            }
+            Arms::Mug => {
+                let (lips, tip) = idle.sip();
+                let held = |at: Vec3, turn: Quat| Grip {
+                    pos: at + turn * Vec3::X * GRIP_DEPTH,
+                    fingers: turn * Vec3::NEG_Z,
+                    palm: turn * Vec3::NEG_X,
+                };
+                let level = yaw(0.75 + plan.chest.to_euler(glam::EulerRot::YXZ).0);
+                let low = clear(held(neck + plan.chest * v(0.13, -0.215, -0.24) * s, level), 0.075);
+                let high = held(
+                    head + plan.head * v(0.012, -0.062, -0.165) * s,
+                    plan.head * pitch(0.15 + 0.6 * tip) * yaw(0.9),
+                );
+                let g = low.towards(high, lips);
+                both[0] = says(0);
+                both[1] = (g, w, Shape::BAR.lerp(Shape::LOOSE, 0.3));
+            }
+            Arms::Bench => {
+                both = [0, 1].map(|i| {
+                    let at = v(SIDE[i] * 0.15, 1.035 / s, -0.42) + idle.busy(i);
+                    let g = Grip {
+                        pos: at * s,
+                        fingers: v(-SIDE[i] * 0.3, -0.28, -0.9),
+                        palm: v(-SIDE[i] * 0.25, -0.95, 0.2),
+                    };
+                    (g, w, Shape::LOOSE)
+                });
+            }
+        }
+        both
     }
 
     /// How far forward these hands go to be in front of the trunk, all together.
@@ -1904,12 +2223,15 @@ impl Animator {
         // The sights sit exactly in front of the eye. Nobody's arms are longer for a longer gun.
         let far = gun.eye.z.min(0.36 * s);
         let sights = (eye - head * gun.eye.with_z(far), head);
-        let at = low.0.lerp(ready.0, raised).lerp(sights.0, aimed);
-        let turn = low.1.slerp(ready.1, raised).slerp(sights.1, aimed);
+        let mut at = low.0.lerp(ready.0, raised).lerp(sights.0, aimed);
+        let mut turn = low.1.slerp(ready.1, raised).slerp(sights.1, aimed);
+        if let Some(l) = gun.loading {
+            at += turn * l.shift * s;
+            turn *= l.turn;
+        }
         // Under a long gun's front end, further back for short arms, or wrapped round the other hand on a short one.
         let hold = |short: Vec3, under: Vec3| turn * short.lerp(under, long);
-        [
-            Grip {
+        let steady = Grip {
                 pos: at
                     + turn
                         * gun
@@ -1918,7 +2240,26 @@ impl Animator {
                     + hold(Vec3::new(-0.045, -0.015, -0.01), Vec3::NEG_Y * 0.03),
                 fingers: hold(Vec3::new(0.35, 0.1, -0.93), Vec3::new(0.8, 0.15, -0.6)),
                 palm: hold(Vec3::new(0.93, 0.0, 0.35), Vec3::new(-0.1, 0.97, 0.15)),
-            },
+            };
+        let left = gun.loading.map_or(steady, |l| {
+            // A pouch on the left of the belt, reached from above.
+            let belt = Grip {
+                pos: neck + plan.chest * Vec3::new(-0.15, -0.50, -0.17) * s,
+                fingers: plan.chest * Vec3::new(0.25, -0.93, -0.25),
+                palm: plan.chest * Vec3::new(0.35, 0.0, 0.94),
+            };
+            let on_gun = Grip {
+                pos: at + turn * l.hand.pos,
+                fingers: turn * l.hand.fingers,
+                palm: turn * l.hand.palm,
+            };
+            let mut carried = on_gun.towards(belt, l.belt);
+            // An arm swings out round the elbow, and does not go in a straight line.
+            carried.pos += plan.chest * Vec3::new(-0.06, -0.01, -0.07) * s * (PI * l.belt).sin();
+            steady.towards(carried, l.away)
+        });
+        [
+            left,
             Grip {
                 pos: at + turn * Vec3::X * GRIP_DEPTH,
                 fingers: turn * Vec3::NEG_Z,
@@ -2083,6 +2424,18 @@ impl Plan {
 }
 
 impl Memory {
+    /// A hand turns on its forearm no faster than it can, from the first thing it does by itself until it hangs again.
+    fn turn_hand(&mut self, i: usize, was: Quat, to: Quat, idles: bool, dt: f32) -> Quat {
+        let on = &mut self.palms[i].1;
+        *on |= idles;
+        let off = was.angle_between(to);
+        if !*on || off < 1e-3 {
+            *on &= idles;
+            return to;
+        }
+        was.slerp(to, (off * ease(0.05, dt)).min(5.0 * dt) / off)
+    }
+
     fn cheek(&self) -> f32 {
         self.gun.1.map_or(0.0, |g| {
             smooth(self.gun.0) * smooth(g.aimed) * ramp(0.1, 0.2, g.left.length())
@@ -2098,6 +2451,10 @@ impl Memory {
             rot: vec![Quat::IDENTITY; BONES.len()],
             pos: rig.rest.clone(),
             tool: nowhere,
+            left: Mount {
+                pos: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+            },
             slate: nowhere,
             cradle: nowhere,
             wings: [0.0; 2],
@@ -2132,6 +2489,10 @@ impl Memory {
             flat: false,
             spread: [None; 2],
             elbow: [None; 2],
+            wrist: [None; 2],
+            palms: [(Quat::IDENTITY, false); 2],
+            detour: [Vec3::ZERO; 2],
+            side: [None; 2],
             tools: Tools::default(),
             gun: (0.0, None),
             hurt: Hurt::default(),
@@ -2145,6 +2506,11 @@ impl Memory {
             stroke: 0.0,
             vel: Vec3::ZERO,
             ledge: None,
+            idle: Idle::new(&input.manner),
+            trail: 0.0,
+            swings: 1.0,
+            stays: 0.0,
+            turned: input.look_yaw,
         }
     }
 
@@ -2162,8 +2528,21 @@ impl Memory {
         };
         self.crouch += (crouch - self.crouch).clamp(-4.0 * dt, 4.0 * dt);
         self.run += (ramp(1.9, 2.8, self.gait.pace) - self.run) * ease(0.15, dt);
-        self.look.0 += (input.look_yaw - self.look.0) * ease(0.04, dt);
-        self.look.1 += (input.look_pitch - self.look.1) * ease(0.04, dt);
+        let holds = input.left_hand.is_some() || input.right_hand.is_some();
+        let hands_full = holds || input.gun.is_some() || input.tool != ToolPose::None || input.reading;
+        let well = input.down == Down::Up && self.hurt.arms == [0.0; 2];
+        let still = matches!(self.mode, Mode::Ground) && !self.gait.moving && self.crouch < 0.05;
+        self.idle.step(&input.manner, still, !hands_full && well, self.gait.pace, dt);
+        let (glance, nose) = if input.gun.is_none() && input.down == Down::Up {
+            let (left, up) = self.idle.glance();
+            (left, up + self.idle.down())
+        } else {
+            (0.0, 0.0)
+        };
+        self.look.0 += (input.look_yaw + glance - self.look.0) * ease(0.04, dt);
+        self.look.1 += (input.look_pitch + nose - self.look.1) * ease(0.04, dt);
+        self.turned += (self.look.0 - self.turned) * ease(0.22, dt);
+        self.gait.rest = self.idle.feet;
         if input.left_hand.is_some() || input.right_hand.is_some() {
             self.flat = input.flat_hands;
         }
@@ -2205,7 +2584,7 @@ impl Memory {
             (&mut t.patch, tool == ToolPose::Patch, 0.6),
             (
                 &mut t.read,
-                free && input.gun.is_none() && input.reading,
+                free && input.gun.is_none() && (input.reading || !hands_full && still && well && self.idle.reads()),
                 0.45,
             ),
         ] {
@@ -2231,6 +2610,7 @@ impl Memory {
                     eye: old.eye.lerp(new.eye, e),
                     raised: part(old.raised, new.raised),
                     aimed: part(old.aimed, new.aimed),
+                    loading: new.loading,
                 })
             }
             (_, Some(new)) => Some(new),

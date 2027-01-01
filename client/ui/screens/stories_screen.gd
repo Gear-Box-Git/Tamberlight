@@ -39,6 +39,9 @@ func fill_lists() -> void:
 	for s: Dictionary in rows:
 		var line: String = {"on": s["objective"], "new": "Begins with %s" % s["starts_with"], "ended": s["ending"]["title"] if s["ending"] != null else ""}[group]
 		var facts := [["", "Following"]] if s["id"] == state.story.get("following") else []
+		if _large() and not facts.is_empty(): # beside the title it leaves the title no room
+			line = "Following. " + str(line)
+			facts = []
 		list_row(s["id"], s["title"], line, facts, s["id"] == chosen, func() -> void: chosen = s["id"])
 
 
@@ -74,7 +77,7 @@ func _detail_of(s: Dictionary) -> void:
 
 func _say(head: String, words: String) -> void:
 	_detail.add_child(UiKit.line())
-	_detail.add_child(UiKit.label(head, "Strong"))
+	_detail.add_child(UiKit.wrapped(head, "Strong")) # a long chapter name must not widen the column
 	_detail.add_child(UiKit.wrapped(words))
 
 

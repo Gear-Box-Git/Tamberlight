@@ -19,6 +19,10 @@ pub struct Content {
     pub jobs: BTreeMap<String, JobDef>,
     /// What players can ask each other for, by key such as `contract_escort`.
     pub contracts: BTreeMap<String, JobDef>,
+    /// Work that is on offer only while an event is on, made from `data/events/jobs.ron`.
+    pub rush: BTreeMap<String, JobDef>,
+    /// Ports that events can be at.
+    pub ports: Vec<crate::rush::Port>,
     /// Points to visit, by the job's key.
     pub marks: BTreeMap<String, Vec<crate::marks::Mark>>,
     pub cases: BTreeMap<String, crate::cases::Case>,
@@ -26,6 +30,8 @@ pub struct Content {
     /// Ids of the people in `data/characters`, who may be named as targets.
     pub people: BTreeSet<String>,
     pub new_player: NewPlayer,
+    /// What a new player can begin as, in the order they are shown.
+    pub starts: Vec<BeginAs>,
     /// Spoken lines by id, which also serve as subtitles.
     pub lines: BTreeMap<String, Line>,
 }
@@ -106,6 +112,20 @@ pub struct NewPlayer {
     pub landing_fine: i64,
     /// Who fines are paid to.
     pub port: String,
+}
+
+/// One entry of `data/jobs/starts.ron`: a small ship, and the guided job that teaches its trade.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BeginAs {
+    pub key: String,
+    pub title: String,
+    pub about: String,
+    /// Key into `data/ships`.
+    pub ship: String,
+    pub ship_about: String,
+    /// Key of the first job. Only whoever began this way is offered it.
+    pub job: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -509,6 +529,11 @@ fn yes() -> bool {
 }
 
 impl Content {
+    /// Whether a job begins and ends at the same port.
+    pub fn at_one_port(&self, d: &JobDef) -> bool {
+        let port = |site: &str| self.sites.get(site).map(|s| &s.station);
+        port(&d.from) == port(&d.to)
+    }
     /// What shops call the good in a crate.
     pub fn traded<'a>(&'a self, good: &'a str) -> &'a str {
         self.goods.get(good).and_then(|g| g.of.as_deref()).unwrap_or(good)
@@ -542,6 +567,7 @@ impl Content {
             spots: read(&jobs_dir.join("spots.ron"))?,
             clients: read(&jobs_dir.join("clients.ron"))?,
             new_player: read(&jobs_dir.join("new_player.ron"))?,
+            starts: read(&jobs_dir.join("starts.ron"))?,
             lines: read_lines(&data.join("dialogue"))?,
             contracts: read(&jobs_dir.join("contracts.ron"))?,
             marks: read(&jobs_dir.join("marks.ron"))?,
@@ -549,7 +575,12 @@ impl Content {
             fights: read(&jobs_dir.join("fights.ron"))?,
             people,
             jobs,
+            rush: BTreeMap::new(),
+            ports: Vec::new(),
         };
+        let forms: crate::rush::Forms = read(&data.join("events/jobs.ron"))?;
+        c.rush = forms.jobs(&c).map_err(ContentError)?;
+        c.ports = forms.ports;
         // Asking the suspects is a step with points like any other.
         for (key, case) in &c.cases {
             c.marks.entry(key.clone()).or_default().extend(case.people(1, 2.0));
@@ -579,13 +610,19 @@ impl Content {
         if !self.sites.contains_key(&n.site) || !self.clients.contains_key(&n.port) || n.credits < 0 || n.landing_fine < 0 {
             return Err("new_player: unknown site or port, or a negative amount".into());
         }
+        for (i, s) in self.starts.iter().enumerate() {
+            let job = self.jobs.get(&s.job).filter(|d| d.once && d.paid_by_mint && d.after.is_none() && d.trust == 0 && d.deposit == 0);
+            if job.is_none() || self.starts[..i].iter().any(|o| o.key == s.key || o.job == s.job) {
+                return Err(format!("starts.ron: {}: needs a job of its own that is open to all, done once and paid with new money", s.key));
+            }
+        }
         for (key, c) in &self.clients {
             if c.rival.as_ref().is_some_and(|r| r == key || !self.clients.contains_key(r)) {
                 return Err(format!("client {key}: `rival` names no other client"));
             }
         }
         // All at once, so that a writer sees every mistake.
-        let wrong: Vec<String> = self.jobs.iter().filter_map(|(key, j)| self.check_job(j, &ports).err().map(|why| format!("job {key}: {why}"))).collect();
+        let wrong: Vec<String> = self.jobs.iter().chain(&self.rush).filter_map(|(key, j)| self.check_job(j, &ports).err().map(|why| format!("job {key}: {why}"))).collect();
         for (key, marks) in &self.marks {
             let def = self.jobs.get(key).ok_or_else(|| format!("marks.ron: unknown job {key}"))?;
             crate::marks::check(def, marks).map_err(|why| format!("marks.ron: {key}: {why}"))?;
@@ -601,7 +638,7 @@ impl Content {
         if !wrong.is_empty() {
             return Err(wrong.join("\n"));
         }
-        for key in self.jobs.keys() {
+        for key in self.jobs.keys().chain(self.rush.keys()) {
             if self.contracts.contains_key(key) {
                 return Err(format!("job {key}: also the name of a contract"));
             }
@@ -627,9 +664,14 @@ impl Content {
         Ok(())
     }
 
+    /// How someone began whose first job this is.
+    pub fn begun_with(&self, job: &str) -> Option<&BeginAs> {
+        self.starts.iter().find(|s| s.job == job)
+    }
+
     /// The job or contract a signed job came from.
     pub fn def(&self, key: &str) -> Option<&JobDef> {
-        self.jobs.get(key).or_else(|| self.contracts.get(key))
+        self.jobs.get(key).or_else(|| self.rush.get(key)).or_else(|| self.contracts.get(key))
     }
 
     fn check_job(&self, j: &JobDef, ports: &[&str]) -> Result<(), String> {

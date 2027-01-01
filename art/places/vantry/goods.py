@@ -183,7 +183,7 @@ def bowls(m, c):
         y = 0.026 * i
         m.lathe(G, [(0.032, y), (0.036, y + 0.008), (0.085, y + 0.05), (0.09, y + 0.062), (0.086, y + 0.062), (0.07, y + 0.045)], seg=12,
                 color="#EDE4D2" if i % 2 else "#7F98A8")
-    m.lathe(G, [(0.086, 0.166), (0.04, 0.124), (0, 0.12)][::-1], seg=14, color="#D9CDB8")
+    m.lathe(G, [(0.086, 0.166), (0.04, 0.124), (0, 0.12)], seg=14, color="#D9CDB8")
 
 
 @item(0.26, ["#E9E3D6"])
@@ -916,7 +916,13 @@ def counter(m, theme, cw, rng, oh, depth):
             for s in (-1, 1):
                 plank(m, "timber", (0.32, 0.11, 0.014), (x, Y + 0.055, -0.08 + s * 0.16), seed=i)
                 plank(m, "timber", (0.014, 0.11, 0.32), (x + s * 0.153, Y + 0.055, -0.08), seed=i + 1)
-            m.lathe(G, [(0.21, 0), (0.12, 0.055), (0.03, 0.115), (0, 0.12)], (x, Y + 0.07, -0.08), ry(45), 4, c, crease=10)
+            def heap(u, v, x=x, i=i):  # level at the boards, heaped to a soft point off the middle, with the dip a scoop left
+                a, b = 2 * u - 1, 2 * v - 1
+                r = math.hypot(a - 0.12 * math.sin(i * 2.1), b)
+                y = 0.115 * math.exp(-2.6 * r * r) * (1 - a ** 6) * (1 - b ** 6) + 0.006 * math.sin(9 * a + i) * math.sin(8 * b + 2 * i) * (1 - a * a) * (1 - b * b)
+                y -= 0.035 * math.exp(-14 * ((a + 0.45) ** 2 + (b - 0.45) ** 2))
+                return (x + 0.146 * a, Y + 0.075 + y, -0.08 - 0.153 * b)
+            m.sheet(G, heap, 14, 14, c, both=False)
             tag(m, (x, Y + 0.12, 0.1), str(2 + (i * 5) % 9))
         place(m, "balance", (X - 0.27, Y, -0.12))
         for i, x in enumerate(np.linspace(-X + 0.35, X - 0.35, 4)):

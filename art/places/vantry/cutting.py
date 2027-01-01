@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from ..kit.mesh import I3, Mesh, rx, ry, rz
+from ..kit.stone import heap
 from . import goods as VG
 from .canyon import noise
 from .port import WALK, way_in
@@ -123,16 +124,15 @@ def boulders(m):
         m.collide((2 * r, 0.9, 2 * r), (cx, 0.45, cz))
 
 
+RED = (1.0, 0.72, 0.55)  # Vantry's rock, over the grey of the broken stone
+
+
 def stones(m, at, w, d, n, seed, lit=0.15, s=0.16, gem="pane_amber"):
-    """A heap of broken rock, w x d, with a few pieces of raw lampstone in it."""
-    g = np.random.default_rng(seed)
-    for i in range(n):
-        u, v = g.random() * 2 - 1, g.random() * 2 - 1
-        q = s * (0.6 + 0.8 * g.random())
-        y = 0.9 * s * (1 - u * u) * (1 - v * v) + 0.2 * q
-        glow = g.random() < lit
-        m.box(gem if glow else "rock", (q * 1.2, q * 0.8, q), np.add(at, (u * (w - q) / 2, y, v * (d - q) / 2)),
-              ry(360 * g.random()) @ rx(50 * g.random() - 25) @ rz(50 * g.random() - 25), bevel=q * 0.2, color=1.0 if glow else 0.6 + 0.35 * g.random())
+    """A load of broken rock, w x d, with a few pieces of raw lampstone in it, or of ore."""
+    at, ore = np.asarray(at, float), gem == "ore"
+    tint = (1.0, 1.0, 1.0) if ore else RED
+    m.box("stone", (w, 0.04, d), at, bevel=0, color=np.array(tint) * 0.45)
+    heap(m, at + [0, 0.01, 0], w * 0.46, d * 0.46, n, s * 1.35, seed, ore=0.55 if ore else lit, ore_mat=gem, tint=tint, inside=(w / 2, d / 2), solid=False)
 
 
 def pick(m, at, rot):
@@ -244,14 +244,16 @@ def tub(m, at, gem="pane_amber"):
     for a, c in (((-0.77, -0.45), (0.77, -0.45)), ((0.77, -0.45), (0.77, 0.45)), ((0.77, 0.45), (-0.77, 0.45)), ((-0.77, 0.45), (-0.77, -0.45))):
         b.beam("steel_dark", (a[0], 1.02, a[1]), (c[0], 1.02, c[1]), 0.05)
     for s in (-1, 1):
-        b.box("steel_dark", (1.3, 0.09, 0.06), (0, 0.25, s * 0.22), bevel=0.006)
+        b.box("steel_dark", (1.3, 0.1, 0.06), (0, 0.265, s * 0.22), bevel=0.006)
+        b.box("steel_dark", (0.06, 0.08, 0.5), (s * 0.62, 0.265, 0), bevel=0.006)  # cross piece with the coupling ring
+        b.beam("steel_dark", (s * 0.62, 0.25, 0), (s * 0.69, 0.25, 0), 0.03)
         VG.torus(b, "steel", 0.05, 0.013, (s * 0.72, 0.25, 0), rx(90), 14, 6)
         for x in (-0.38, 0.38):
             b.lathe("steel", [(0, -0.03), (0.17, -0.03), (0.17, -0.012), (0.14, -0.008), (0.135, 0.035), (0.11, 0.04), (0.1, 0.018), (0.04, 0.02), (0.035, 0.05), (0, 0.052)],
                     (x, 0.135, s * 0.31), rx(90 * s), 20)
     for x in (-0.38, 0.38):
         b.rod("steel_dark", (x, 0.135, -0.3), (x, 0.135, 0.3), 0.022, 8)
-    stones(b, (0, 0.9, 0), 1.36, 0.8, 70, 6, 0.1, 0.2, gem)
+    stones(b, (0, 0.86, 0), 1.36, 0.8, 80, 6, 0.1, 0.2, gem)
     b.collide((1.55, 1.05, 0.95), (0, 0.55, 0))
     m.merge(b, at)
 
@@ -340,7 +342,7 @@ def add(p):
         f.merge(VG.grain(Mesh().beam("timber_dark", (X0 + 0.2, 0, z), (X0 + 0.2, 3.5, z), 0.2)))
         p.collide((0.2, 3.5, 0.2), (X0 + 0.2, 1.75, z))
     f.box("timber_dark", (0.12, 0.75, w + 0.9), (X0 + 0.2, 3.35, zc), bevel=0.01)
-    f.text("paint_white", "LAMPSTONE CUTTING", 0.3, (X0 + 0.13, 3.2, zc), ry(-90))
+    f.text("paint_white", "LAMPSTONE CUTTING", 0.3, (X0 + 0.14, 3.2, zc), ry(-90))
     p.own_mesh("cutting_yard", f)
     k = max(1, round((X0 - WALK[1]) / 3.87))
     for i in range(k):

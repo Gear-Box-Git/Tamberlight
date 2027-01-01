@@ -9,6 +9,8 @@ import os
 
 import mapbox_earcut
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
 
@@ -60,6 +62,41 @@ def half_size(size, at):
     if min(size) <= 0:
         raise ValueError(f"solid box at {tuple(at)} has size {tuple(size)}: every side must be above zero")
     return np.asarray(size, float) / 2
+
+
+def open_rings(t, skip=None):
+    """The round open ends, 6 to 120 mm in radius, of what the triangles t (N, 3, 3) draw: (points round it, middle, the way out).
+    `skip` marks triangles that are not to count."""
+    skip = np.zeros(len(t), bool) if skip is None else skip
+    _, at = np.unique(np.round(t.reshape(-1, 3) * 2000).astype(int), axis=0, return_inverse=True)
+    tri = at.reshape(-1, 3)
+    e = np.sort(np.vstack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+    owner, across = np.tile(np.arange(len(tri)), 3), np.concatenate([tri[:, 2], tri[:, 0], tri[:, 1]])
+    where = np.zeros((at.max() + 1, 3))
+    where[at.ravel()] = t.reshape(-1, 3)
+    _, first, many = np.unique(e, axis=0, return_index=True, return_counts=True)
+    first = first[many == 1]
+    first = first[~skip[owner[first]] & (e[first, 0] != e[first, 1])]
+    if not len(first):
+        return
+    a, b = e[first].T
+    _, ring = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(where),) * 2), directed=False)
+    order = np.argsort(ring[a], kind="stable")
+    for k in np.split(order, np.flatnonzero(np.diff(ring[a][order])) + 1):
+        p = where[np.unique(e[first[k]])]
+        c = p.mean(0)
+        r = np.linalg.norm(p - c, axis=1)
+        if not (5 <= len(k) == len(p) <= 40) or not 0.006 < r.max() < 0.12 or r.max() > 1.6 * r.min():
+            continue
+        way = np.linalg.svd(p - c)[2][2]
+        back = (where[across[first[k]]] - c).mean(0) @ way
+        if abs(back) >= 0.01:  # less is a flat ring, such as one painted on a sign
+            yield p, c, -np.sign(back) * way
+
+
+def text_width(s, size, font=SANS, track=0.0):
+    """How wide Mesh.text() writes `s`, in metres."""
+    return _layout(s, font, track)[1] * size / _font(font)[2]
 
 
 class Mesh:
@@ -199,9 +236,18 @@ class Mesh:
             pr = [(0, 0)] + pr + [(0, h)]
         return self.lathe(mat, pr, at, rot, seg, color, crease=50 if b else 30)
 
-    def rod(self, mat, a, b, r, seg=8, caps=False, color=1.0):
+    def rod(self, mat, a, b, r, seg=8, caps=None, color=1.0):
+        """Round bar from a to b. Its ends are closed with a flat face, unless `caps` is False: say so where both are buried."""
         a, b = np.asarray(a, float), np.asarray(b, float)
-        return self.cyl(mat, r, float(np.linalg.norm(b - a)), a, align_y(b - a), seg, caps=caps, color=color)
+        L, rot = float(np.linalg.norm(b - a)), align_y(b - a)
+        self.cyl(mat, r, L, a, rot, seg, caps=bool(caps), color=color)
+        if caps is None:
+            seg = len(self.parts[mat][-1][0]) // 2 - 1        # some kits draw it with fewer sides than asked for
+            t = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+            ring, fan = np.column_stack([r * np.cos(t), 0 * t, r * np.sin(t)]), np.array([(0, i, i + 1) for i in range(1, seg - 1)])
+            for y, up in ((0, -1), (L, 1)):
+                self.add(mat, (ring + (0, y, 0)) @ rot.T + a, np.tile([0.0, up, 0], (seg, 1)) @ rot.T, ring[:, [0, 2]], fan, color)
+        return self
 
     def sphere(self, mat, r, at=(0, 0, 0), seg=16, rings=8, squash=1.0, color=1.0, half=False):
         a = np.linspace(0 if half else -math.pi / 2, math.pi / 2, rings + 1)
@@ -258,6 +304,16 @@ class Mesh:
         if both:
             self.add(mat, g, -n, U, idx, c)
         return self
+
+    def holed(self, mat, x0, x1, y0, y1, z0, z1, hole, color=1.0):
+        """Upright plate with a window cut out of it: `hole` is (x0, x1, y0, y1), or (x, y, radius) for a round one."""
+        if len(hole) == 3:
+            a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+            cut = np.column_stack([hole[0] + hole[2] * np.cos(a), hole[1] + hole[2] * np.sin(a)])
+        else:
+            a, b, c, d = hole
+            cut = np.array([(a, c), (b, c), (b, d), (a, d)], float)
+        self.prism(mat, [(x0, -y0), (x1, -y0), (x1, -y1), (x0, -y1)], z1 - z0, (0, 0, z0), rx(90), holes=[cut * [1, -1]], color=color)
 
     def prism(self, mat, outline, depth, at=(0, 0, 0), rot=I3, holes=(), color=1.0, bottom=True):
         """Extrude a flat XZ outline upwards by `depth`."""

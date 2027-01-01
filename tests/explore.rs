@@ -606,6 +606,11 @@ struct Real {
 
 const ME: AccountId = AccountId(1000);
 
+/// The building whose axes count in a frame. The town comes after everything else that stands near it.
+fn home(frame: FrameId) -> Option<&'static tl_sim::Built> {
+    scene().iter().rfind(|b| b.pose.frame == frame)
+}
+
 impl Real {
     fn new(start: Start) -> Self {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
@@ -641,7 +646,7 @@ impl Real {
         if let FrameId::Interior(_) = s.frame {
             return (1, s.pos);
         }
-        let home = scene().iter().find(|b| b.pose.frame == s.frame).map_or(Pose { frame: s.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, |b| b.pose);
+        let home = home(s.frame).map_or(Pose { frame: s.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, |b| b.pose);
         (0, home.rot.inverse() * (s.pos - home.pos))
     }
     /// Straight at a spot in the axes of `at`. Says whether they got there.
@@ -653,7 +658,7 @@ impl Real {
             if way.length() < 0.15 && s.grounded {
                 return true;
             }
-            let turn = if part == 1 { DQuat::IDENTITY } else { scene().iter().find(|b| b.pose.frame == s.frame).map_or(DQuat::IDENTITY, |b| b.pose.rot) };
+            let turn = if part == 1 { DQuat::IDENTITY } else { home(s.frame).map_or(DQuat::IDENTITY, |b| b.pose.rot) };
             let way = s.basis.inverse() * (turn * way);
             self.yaw = s.last_input_yaw + (-way.x).atan2(-way.z) - s.look_yaw;
             let input = FootInput { move_dir: DVec3::NEG_Z, yaw: self.yaw, run: how == Move::Leap, crouch: how == Move::Crouch, jump: matches!(how, Move::Jump | Move::Leap) && t % 20 > 9, ..Default::default() };
@@ -899,6 +904,33 @@ fn nobody_climbs_out_of_a_shut_tern() {
     let start = rest(&site, 0, standing(DVec3::new(0.0, -2.0, -11.0))).unwrap();
     let f = explore(&site, &[(0, start)], &How { outdoors: false, size: 0.4, thorough: false, most: 100_000 }, |_, _| false);
     assert!(f.gone.is_empty(), "out after {}", f.path(&site, f.gone[0].1));
+}
+
+/// Between the basin and the toilet there was a pocket that people could hop into, and only a well aimed hop
+/// led out again. So whoever stands anywhere on the washroom's floor can leave without one.
+#[test]
+fn nobody_gets_stuck_in_the_terns_washroom() {
+    let c = tl_sim::cabin::cabin("tern").unwrap();
+    let mut site = Alone::cabin(c);
+    let room = c.rooms.iter().find(|r| r.name == "washroom").unwrap();
+    let mut starts: Vec<(usize, FootState)> = vec![];
+    for x in 0..=((room.max.x - room.min.x) / 0.1) as i32 {
+        for z in 1..((room.max.z - room.min.z) / 0.1) as i32 {
+            let s = standing(DVec3::new(room.min.x + f64::from(x) * 0.1, room.min.y + 0.02, room.min.z + f64::from(z) * 0.1));
+            let clear = site.overlap(0, &s) < 0.01;
+            starts.extend(clear.then(|| rest(&site, 0, s)).flatten().filter(|s| (s.pos.y - room.min.y).abs() < 0.1).map(|s| (0, s)));
+        }
+    }
+    assert!(starts.len() > 30, "only {} places to stand", starts.len());
+    // Half a metre past its doors is out.
+    (site.low, site.high) = (room.min + DVec3::new(0.0, 0.0, 0.5), room.max - DVec3::new(0.0, 0.0, 2.5));
+    let f = explore(&site, &starts, &How { outdoors: true, size: 0.1, thorough: false, most: 20_000 }, |_, _| false);
+    let out: Vec<u32> = f.gone.iter().map(|g| g.1).collect();
+    let free = f.back(&out, |m| !matches!(m, Move::Jump | Move::Leap));
+    let floor = |s: &FootState| (s.pos.y - room.min.y).abs() < 0.1;
+    let stuck: Vec<_> = f.states.iter().zip(&free).filter(|(s, free)| floor(s) && !**free).map(|(s, _)| format!("{:.2}", s.pos)).collect();
+    println!("{} places to stand, {} looked at", starts.len(), f.cells.len());
+    assert!(stuck.is_empty(), "no way out of the washroom without a hop from {}", stuck.join(", "));
 }
 
 #[test]

@@ -8,10 +8,12 @@ const BODIES := "res://assets/character/"
 const WEAR := {"work": "work_", "dray": "suit_dray_"}  ## What each outfit's files start with.
 const ACCEL := 1.6  ## Metres per second, each second, when setting off and stopping.
 const TURN := 1.0  ## Seconds to turn round on the spot.
+const PUT_AWAY := 1.3  ## Seconds before they set off that their hands are empty again.
+const NOTICES := 3.5  ## They look at you this near.
 const NEAR := 90.0  ## People further than this are taken away again.
 ## By quality level: people indoors further than this cast no shadow. Someone who moves in a lamp's light makes it draw
 ## the shadows of its whole room again, every frame.
-const SHADOWS: Array[float] = [0.0, 8.0, 12.0, INF]
+const SHADOWS: Array[float] = [0.0, 8.0, 12.0, 25.0]
 const MOST: Array[int] = [8, 14, 20, 32]  ## How many of the nearest are drawn, by quality level.
 
 var most := MOST[2]
@@ -33,6 +35,7 @@ func run_to(seconds: float, eye: Vector3) -> void:
 	for w in _who:
 		w.pose = pose(w.plan, seconds)
 		w.away = near.distance_to(w.pose.at)
+		w.eye = near
 	_who.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.away < b.away)
 	var made := false
 	for i in _who.size():
@@ -45,10 +48,9 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		elif not wanted and w.rig:
 			w.rig.queue_free()
 			w.rig = null
-			w.erase("shade")
 		if w.rig:
-			_move(w, seconds)
-			_shade(w, w.away < shadows or not _rooms._indoors(w.pose.at))
+			_move(w)
+			w.rig.shadows = w.away < shadows or not _rooms._indoors(w.pose.at)
 
 
 func count() -> int:
@@ -61,39 +63,45 @@ func _make(w: Dictionary) -> Node3D:
 	var rig: Node3D = ClassDB.instantiate("PersonRig")
 	var body: String = "body_" + w.spec.body
 	rig.set_ground_probe(_floor.bind(w))
-	_move({"rig": rig, "pose": w.pose, "plan": w.plan}, 0.0)
+	_move(w.merged({"rig": rig}, true))
 	add_child(rig)
 	if not rig.set_look(BODIES + body + ".glb", BODIES + WEAR[w.spec.wear] + body + ".glb", false):
 		push_warning("resident: " + rig.get_error())
 	rig.set_light_layer(Place.INDOOR_LAYER if _rooms._indoors(w.pose.at) else 1)
 	dress(rig, w.spec.dye)
 	PersonFace.wear(rig, body, hash(w.spec.stops))
+	if w.plan.steps.any(func(s: Dictionary) -> bool: return s.get("doing") == Manners.Doing.READ):
+		Manners.equip(rig, Manners.Doing.READ)
 	return rig
 
 
-func _move(w: Dictionary, seconds: float) -> void:
+func _move(w: Dictionary) -> void:
 	var p: Dictionary = w.pose
-	var idle := 1.0 - clampf(p.vel.length(), 0.0, 1.0)
-	var t := seconds + float(w.plan.phase)
-	w.rig.set_motion(p.at, Basis(Vector3.UP, p.yaw), p.vel, 0,
-		(sin(t * 0.31) * 0.5 + sin(t * 0.83) * 0.2) * (0.3 + 0.7 * idle), -0.05 + 0.06 * sin(t * 0.47))
+	var yaw := 0.0
+	var pitch := -0.04
+	var stands := tilt(p.at) * Basis(Vector3.UP, p.yaw)
+	var eye: Vector3 = stands.inverse() * (w.eye - p.at)
+	if eye.length() < NOTICES and eye.z < 0.0:
+		yaw = clampf(atan2(-eye.x, -eye.z), -1.1, 1.1)
+		pitch = clampf(atan2(eye.y - 1.65, Vector2(eye.x, eye.z).length()), -0.4, 0.4)
+	Manners.set_doing(w.rig, hash(w.spec.stops), p.get("doing", Manners.Doing.WAIT))
+	w.rig.set_motion(p.at, stands, p.vel, 0, yaw, pitch)
 
 
-func _shade(w: Dictionary, on: bool) -> void:
-	if w.get("shade") == on:
-		return
-	w.shade = on
-	for m: MeshInstance3D in w.rig.find_children("*", "MeshInstance3D", true, false):
-		if not m.has_meta("no_shadow"):
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+## On a turning wheel the way up changes as people walk along it. `round` is how far the axle is over the floor.
+func tilt(at: Vector3) -> Basis:
+	var r: float = _rooms.data.get("round", 0.0)
+	return Basis(Vector3.RIGHT, -atan2(at.z, r - at.y)) if r > 0.0 else Basis.IDENTITY
 
 
-## Rounds are on flat floors, so the floor is wherever the person's feet are.
+## The floor is flat for a step round the person, and wherever their feet are.
 func _floor(from: Vector3, delta: Vector3, w: Dictionary) -> Dictionary:
-	var y: float = w.pose.at.y
-	if delta.y >= 0.0 or from.y < y or from.y + delta.y > y:
+	var up := tilt(w.pose.at).y
+	var over := (from - (w.pose.at as Vector3)).dot(up)
+	var fall := delta.dot(up)
+	if fall >= 0.0 or over < 0.0 or over + fall > 0.0:
 		return {}
-	return {"position": from + delta * ((y - from.y) / delta.y), "normal": Vector3.UP}
+	return {"position": from - delta * (over / fall), "normal": up}
 
 
 static var _paint: Dictionary = {}
@@ -130,7 +138,7 @@ static func plan(r: Dictionary) -> Dictionary:
 	var t := 0.0
 	var line: Array[Vector3] = [_at(stops[0])]
 	if stops.size() == 1:
-		steps.append({"kind": "stand", "start": 0.0, "seconds": 60.0, "at": line[0], "yaw": deg_to_rad(stops[0][4])})
+		steps.append({"kind": "stand", "start": 0.0, "seconds": 60.0, "at": line[0], "yaw": deg_to_rad(stops[0][4]), "doing": Manners.Doing.READ})
 		return {"steps": steps, "lap": 60.0, "phase": fposmod(line[0].x * 7.3 + line[0].z * 3.1, 60.0)}
 	var facing := deg_to_rad(stops[0][4])
 	for k in range(order.size()):
@@ -152,7 +160,8 @@ static func plan(r: Dictionary) -> Dictionary:
 			t += TURN
 			line = [here]
 		if k < order.size() - 1:  # the last stop is the first again
-			steps.append({"kind": "stand", "start": t, "seconds": float(s[3]), "at": here, "yaw": facing})
+			steps.append({"kind": "stand", "start": t, "seconds": float(s[3]), "at": here, "yaw": facing,
+				"doing": Manners.Doing.READ if (order[k] + int(absf(here.x))) % 2 == 0 else Manners.Doing.WAIT})
 			t += float(s[3])
 	return {"steps": steps, "lap": t, "phase": fposmod(steps[0].at.x * 7.3 + steps[0].at.z * 3.1, t)}
 
@@ -168,7 +177,9 @@ static func pose(p: Dictionary, seconds: float) -> Dictionary:
 	var u: float = t - step.start
 	match step.kind:
 		"stand":
-			return {"at": step.at, "yaw": step.yaw, "vel": Vector3.ZERO}
+			# Whatever they took out is away before they go on.
+			var busy: bool = p.steps.size() == 1 or step.seconds - u > PUT_AWAY
+			return {"at": step.at, "yaw": step.yaw, "vel": Vector3.ZERO, "doing": step.doing if busy else Manners.Doing.WAIT}
 		"turn":
 			return {"at": step.at, "yaw": lerp_angle(step.from, step.to, smoothstep(0.0, step.seconds, u)), "vel": Vector3.ZERO}
 	var gone := _gone(step, u)

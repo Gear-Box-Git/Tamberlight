@@ -72,11 +72,11 @@ def gauge(m, at, r=0.09, turn=40):
         m.box("black", (0.006, r * 0.16, 0.002), at + q @ np.array([0, r * 0.72, 0.062]), q, bevel=0)
 
 
-def caged_lamp(m, at, down=True):
+def caged_lamp(m, at, down=True, bulb="lamp_warm"):
     """Warm bulb in a wire cage, hanging from `at`."""
     at, s = np.asarray(at, float), -1 if down else 1
     m.cyl("steel_dark", 0.075, 0.07, at + [0, -0.07 if down else 0, 0], seg=12)
-    m.sphere("lamp_warm", 0.055, at + [0, s * 0.15, 0], seg=10, rings=6, squash=1.4)
+    m.sphere(bulb, 0.055, at + [0, s * 0.15, 0], seg=10, rings=6, squash=1.4)
     for a in range(6):
         q = ry(60 * a)
         m.tube("steel_dark", [at + q @ np.array(v, float) for v in ((0.07, s * 0.06, 0), (0.095, s * 0.16, 0), (0.06, s * 0.25, 0), (0, s * 0.265, 0))],
@@ -122,8 +122,8 @@ def plate(m, x0, x1, y0, y1, side, mat=SHELL, color=0.62, ribs=True):
     bolts(m, [(x, y, z + side * 0.02) for x in np.linspace(x0 + 0.06, x1 - 0.06, max(2, n + 1)) for y in (y0 + 0.05, y1 - 0.05)], 2)
 
 
-def frame(m, xs=(-1.33, 1.33), h=4.0):
-    """Yellow channel uprights and rails, both sides."""
+def frame(m, xs=(-1.33, 1.33), h=4.0, gap=0.0):
+    """Yellow channel uprights and rails, both sides. The kick rail at the foot leaves `gap` m free in the middle for a way through."""
     for s in (-1, 1):
         z = s * (T / 2 + 0.035)
         for x in xs:
@@ -131,7 +131,8 @@ def frame(m, xs=(-1.33, 1.33), h=4.0):
                 m.box("yellow", (0.12, y1 - y0, 0.09), (x, (y0 + y1) / 2, z), bevel=0.012 if h < 1 else 0, color=YEL)
             bolts(m, [(x, y, z + s * 0.045) for y in (0.25, 1.4, 2.6, h - 0.25)])
         m.box("yellow", (4, 0.14, 0.07), (0, h - 0.07, z), bevel=0.012, color=YEL)
-        m.box("steel_dark", (4, 0.2, 0.06), (0, 0.1, z), bevel=0.01)
+        for a, b in ((-2, -gap / 2 - 0.02), (gap / 2 + 0.02, 2)) if gap else ((-2, 2),):
+            m.box("steel_dark", (b - a, 0.2, 0.06), ((a + b) / 2, 0.1, z), bevel=0.01)
 
 
 def wall(m, mat=SHELL, color=0.62, back="wall_panel_dark", hole=None):
@@ -141,11 +142,11 @@ def wall(m, mat=SHELL, color=0.62, back="wall_panel_dark", hole=None):
         a, lo, hi = hole
         bits = [(-2, -a / 2, 0, 4), (a / 2, 2, 0, 4), (-a / 2, a / 2, hi, 4)] + ([(-a / 2, a / 2, 0, lo)] if lo else [])
     for x0, x1, y0, y1 in bits:
-        m.slab("steel_dark", x0, x1, y0, y1, -T / 2 + 0.03, T / 2 - 0.03, bevel=0)
+        m.slab("steel_dark", x0, x1, y0, y1, -T / 2 + 0.05, T / 2 - 0.05, bevel=0)  # as far as the backs of the sheets
         plate(m, x0, x1, y0, y1, 1, mat, color)
         plate(m, x0, x1, y0, y1, -1, back, 0.8)
         m.collide((x1 - x0, y1 - y0, T), ((x0 + x1) / 2, (y0 + y1) / 2, 0))
-    frame(m, (-1.33, 1.33) if not hole else (-hole[0] / 2 - 0.1, hole[0] / 2 + 0.1))
+    frame(m, (-1.33, 1.33) if not hole else (-hole[0] / 2 - 0.1, hole[0] / 2 + 0.1), gap=hole[0] if hole and not hole[1] else 0)
     return m
 
 
@@ -212,10 +213,16 @@ def hw_wall_gear(m):
     grime(m)
 
 
+def sill(m, w):
+    """Worn plate across the way through, where the floors of the two sides stop short of each other."""
+    m.box("steel_dark", (w, 0.06, T + 0.04), (0, -0.025, 0), bevel=0)  # 12 mm above the grating: more would trip people
+
+
 @piece()
 def hw_wall_door(m):
     """Pressure bulkhead with a rounded opening 1.4 x 2.3 m."""
     wall(m, "concrete", 0.8, "concrete", hole=(1.4, 0, 2.3))
+    sill(m, 1.4)
     for s in (-1, 1):
         z = s * (T / 2 + 0.02)
         for sx in (-1, 1):
@@ -246,6 +253,7 @@ def hw_wall_window(m):
 def hw_wall_open(m):
     """Wide opening 3 x 2.8 m between two rooms."""
     wall(m, hole=(3.0, 0, 2.8))
+    sill(m, 3.0)
 
 
 @piece()
@@ -255,6 +263,17 @@ def hw_post(m):
     for y in (0.3, 2.0, 3.7):
         m.box("steel_dark", (0.47, 0.12, 0.47), (0, y, 0), bevel=0.01)
     m.collide((0.44, 4, 0.44), (0, 2, 0))
+
+
+def step(m, w, d, h, at, solid=True):
+    """Steel step up to a door: tread plate on a closed box, with a yellow edge all round."""
+    x, y, z = at
+    m.box("steel_dark", (w - 0.04, h - 0.04, d - 0.04), (x, y + h / 2 - 0.02, z), bevel=0, color=0.8)
+    m.box("yellow", (w, 0.05, d), (x, y + h - 0.035, z), bevel=0.01, color=OLD)
+    m.box("steel_dark", (w - 0.1, 0.02, d - 0.1), (x, y + h - 0.005, z), bevel=0)
+    if solid:
+        m.collide((w, h, d), (x, y + h / 2, z))
+    return m
 
 
 @piece()
@@ -286,7 +305,7 @@ def under(m, seed):
 @piece(far=30)
 def hw_floor_grate(m):
     under(m, 1)
-    m.box("grating", (4, 0.03, 4), (0, -0.015, 0), bevel=0)
+    m.box("grating", (3.99, 0.03, 3.94), (0, -0.022, 0), bevel=0)  # a little below its frame
     for z in (-1.98, 1.98):
         m.box("steel_dark", (4, 0.05, 0.04), (0, -0.025, z), bevel=0)
     m.collide((4, 0.46, 4), (0, -0.23, 0))
@@ -296,7 +315,7 @@ def hw_floor_grate(m):
 def hw_floor_walk(m):
     """Corridor floor along X: grating down the middle, plate and a yellow line each side."""
     under(m, 2)
-    m.box("grating", (4, 0.03, 1.9), (0, -0.015, 0), bevel=0)
+    m.box("grating", (4, 0.03, 1.9), (0, -0.022, 0), bevel=0)
     for s in (-1, 1):
         m.box("steel_dark", (3.99, 0.05, 1.03), (0, -0.025, s * 1.48), bevel=0.004)
         m.box("yellow", (4, 0.012, 0.07), (0, 0.0, s * 0.98), bevel=0, color=YEL)
@@ -355,9 +374,9 @@ def hw_roof(m):
 @piece()
 def hw_skirt(m):
     """Outside base below a wall, 1.2 m tall, hanging down from y=0. Rests the block on the rock."""
-    m.box("black", (4, 1.2, 0.1), (0, -0.6, 0), bevel=0)
+    m.box("black", (4, 1.18, 0.1), (0, -0.61, 0), bevel=0)  # its top stays below any floor that ends on it
     for x in (-1.9, -0.65, 0.65, 1.9):
-        m.box("steel_dark", (0.18, 1.2, 0.24), (x, -0.6, 0), bevel=0.01)
+        m.box("steel_dark", (0.18, 1.186, 0.24), (x, -0.607, 0), bevel=0.01)
         m.box("concrete", (0.5, 0.3, 0.5), (x, -1.1, 0), bevel=0.03)
     m.rod("rust", (-2, -0.75, 0.2), (2, -0.75, 0.2), 0.09, seg=10)
     m.rod("steel", (-2, -0.5, 0.17), (2, -0.5, 0.17), 0.05, seg=8)
@@ -379,7 +398,7 @@ def hx_rail_4(m):
 @piece()
 def hx_deck_4(m):
     """Open walkway cell, surface at y=0, framed underneath."""
-    m.box("grating", (4, 0.03, 4), (0, -0.015, 0), bevel=0)
+    m.box("grating", (4, 0.03, 4), (0, -0.022, 0), bevel=0)  # a little below its frame
     for s in (-1, 1):
         m.box("yellow", (4, 0.24, 0.1), (0, -0.15, s * 1.95), bevel=0.01, color=OLD)
         m.box("yellow", (0.1, 0.24, 3.8), (s * 1.95, -0.15, 0), bevel=0.01, color=OLD)
@@ -400,7 +419,7 @@ leg(KIT.add("hx_leg_5", Mesh()), 4.95)
 
 def stair(m, rise, run):
     """Stair to -Z with closed sides, so nobody can step off it half way."""
-    stairs(m, rise, run, width=1.5)
+    stairs(m, rise, run, width=1.5, nose=0.006)
     d = np.array([0, rise, -run], float)
     q = rx(math.degrees(math.atan2(rise, run)))
     for s in (-1, 1):
@@ -595,7 +614,7 @@ def hx_pier_12(m):
         x = -6 + 3 * i
         for y in (-0.2, -d):
             m.beam("steel_dark", (x, y, -w), (x, y, w), 0.16)
-    m.box("grating", (12, 0.03, 4), (0, -0.015, 0), bevel=0)
+    m.box("grating", (12, 0.03, 4), (0, -0.022, 0), bevel=0)
     for z in (-1.75, 1.75):  # cargo rail
         m.box("steel", (12, 0.1, 0.12), (0, 0.05, z), bevel=0)
     m.collide((12, 0.24, 4.2), (0, -0.12, 0)).collide((12, 0.3, 4.2), (0, -d, 0))
@@ -1011,8 +1030,8 @@ def hp_scale(m):
     m.box("steel_dark", (2.6, 0.08, 2.6), (0, 0.04, 0), bevel=0.02)
     m.box("steel", (2.4, 0.02, 2.4), (0, 0.085, 0), bevel=0.005, color=0.7)
     for s in (-1, 1):
-        m.box("yellow", (2.6, 0.012, 0.12), (0, 0.092, s * 1.22), bevel=0, color=YEL)
-        m.box("yellow", (0.12, 0.012, 2.3), (s * 1.22, 0.092, 0), bevel=0, color=YEL)
+        m.box("yellow", (2.6, 0.012, 0.12), (0, 0.097, s * 1.22), bevel=0, color=YEL)
+        m.box("yellow", (0.12, 0.012, 2.3), (s * 1.22, 0.097, 0), bevel=0, color=YEL)
     m.box("yellow", (0.3, 2.0, 0.2), (0, 1.0, -1.4), bevel=0.02, color=YEL)
     gauge(m, (0, 2.3, -1.36), 0.5, 65)
     m.collide((2.6, 0.09, 2.6), (0, 0.045, 0)).collide((0.4, 2.8, 0.24), (0, 1.4, -1.4))
@@ -1081,7 +1100,7 @@ def hp_fuel_pump(m):
 def hp_ore_cart(m):
     """Mine cart on rail wheels, 1.95 m along X, heaped with ore."""
     b = Mesh()
-    tub(b, (0, 0, 0), "lamp_amber")
+    tub(b, (0, 0, 0), "ore")
     m.merge(b, (0, 0.045, 0), scale=1.3, col=False)
     m.collide((2.0, 1.4, 1.15), (0, 0.7, 0))
 

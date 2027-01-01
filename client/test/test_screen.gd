@@ -99,6 +99,7 @@ func _has(preview: String) -> bool:
 
 func _start(row: Dictionary) -> void:
 	_do(row["asks"])
+	state.task = {"title": row["title"], "text": row["then"], "since": Time.get_ticks_msec()}
 	state.said.emit({"who": row["title"], "text": row["then"], "channel": "Radio", "kind": "speech"})
 
 
@@ -135,7 +136,7 @@ func _ships() -> void:
 
 func _supplies() -> void:
 	_row("Repair and refuel", "Hull, faults and fuel as new.", [["Repair", _do.bind([["mend"]])]])
-	_row("Heal and forgive", "Makes you well, lets you out of prison and forgets your crimes. Your ship is repaired too.", [["Do it", _do.bind([["mend"]])]])
+	_row("Heal and forgive", "Makes you well, lets you out of prison and forgets your crimes. Your ship is repaired too.", [["Heal me", _do.bind([["mend"]])]])
 	_row("Free a stuck ship", "Stands it on its legs where it lies, whole and fuelled.", [["Free it", _do.bind([["mend"], ["upright"]])]])
 	_row("Bring your ship to a home hangar", "And you with it.", [["Bring it", _do.bind([["mend"], ["ship", "pad/5/0"]])]])
 	_row("No damage", "Ships take no damage and burn no fuel. This is %s." % ("on" if safe else "off"), [["Turn off" if safe else "Turn on", _set_safe.bind(not safe)]])

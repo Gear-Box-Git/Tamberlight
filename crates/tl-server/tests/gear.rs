@@ -56,6 +56,7 @@ fn open_with(disk: &MemoryStorage, on: &[Preview]) -> (G, EntityId) {
     let mut at = None;
     for (who, name) in [(ANN, "Ann"), (BOB, "Bob")] {
         g.join(who, name).unwrap();
+        g.vouch(who);
         g.move_person(who, scene()[0].out(scene()[0].place.point("term_guns").unwrap().at, DQuat::IDENTITY));
     }
     for _ in 0..4 {
@@ -103,7 +104,7 @@ fn check(g: &G) {
     let worn = Place::Store("worn".into());
     for who in [ANN, BOB] {
         let k = kit(g, who);
-        let mut on: Vec<ItemId> = k.guns.iter().filter_map(|x| x.made.as_ref()).chain(k.worn.pieces.iter().filter_map(|p| p.made.as_ref())).map(|m| ItemId(m.item)).collect();
+        let mut on: Vec<ItemId> = k.guns.iter().filter_map(|x| x.made.as_ref()).chain(k.worn.pieces.iter().filter_map(|p| p.made.as_ref())).chain(k.bag.iter().filter_map(|s| s.made())).map(|m| ItemId(m.item)).collect();
         on.sort_unstable();
         let mut books: Vec<ItemId> = g.jobs().ledger().items_at(&worn).filter(|i| g.jobs().ledger().holder(*i).unwrap().owner == who).collect();
         books.sort_unstable();
@@ -408,4 +409,144 @@ fn a_part_they_made_goes_into_a_build_for_nothing_and_only_once() {
     assert_eq!(fight(&mut g, ANN, build(new(), gun)), Err(Refusal::PriceMoved), "there was only one");
     fight(&mut g, ANN, build(new(), gun + part)).unwrap();
     check(&g);
+}
+
+fn range(g: &mut G, who: AccountId, target: EntityId, gun: Option<&str>) -> Result<(), Refusal> {
+    let gun = gun.map(|id| Lent { id: id.into(), parts: Vec::new(), seed: 7, quality: 500 });
+    fight(g, who, FightAction::Range { target, point: "term_guns".into(), gun })
+}
+/// Where they are once what was asked has been done.
+fn stood(g: &mut G, who: AccountId) -> tl_core::Pose {
+    g.step(|_, _| Control::None);
+    g.fighting().unwrap().fighter(who).unwrap().foot.pose()
+}
+fn lane(events: &[GameEvent]) -> Option<Option<u8>> {
+    events.iter().rev().find_map(|e| if let GameEvent::Fight(FightEvent::Range { lane }) = e { Some(*lane) } else { None })
+}
+
+#[test]
+fn a_gun_tried_at_the_range_is_only_lent_and_hurts_nobody() {
+    let (mut g, at) = open(&made());
+    take(&mut g, ANN, GUN).unwrap();
+    let before = stood(&mut g, ANN);
+    let own = g.fighting().unwrap().fighter(ANN).unwrap().saved().kit;
+    assert!(!own.guns.is_empty());
+    g.take_out();
+    assert_eq!(fight(&mut g, ANN, FightAction::LeaveRange), Err(Refusal::TooFar));
+    assert_eq!(range(&mut g, ANN, at, Some("no_such_gun")), Err(Refusal::Invalid));
+    range(&mut g, ANN, at, Some("kettle_lever")).unwrap();
+    assert_eq!(lane(&events(&mut g, ANN)), Some(Some(0)));
+    range(&mut g, BOB, at, None).unwrap();
+    assert_eq!(lane(&events(&mut g, BOB)), Some(Some(1)));
+
+    let b = scene().iter().find(|b| b.name == "firing_range").unwrap();
+    let stand = b.out(b.place.spawn("lane_1").unwrap().at, DQuat::IDENTITY);
+    assert!(stood(&mut g, ANN).pos.distance(stand.pos) < 0.1);
+    assert_eq!(kit(&g, ANN).guns.len(), 1);
+    assert!(kit(&g, ANN).guns[0].loaded() > 0);
+    assert_eq!(g.fighting().unwrap().fighter(ANN).unwrap().saved().kit, own, "what is theirs is kept aside");
+    // Nothing of theirs can be changed by way of the lent one.
+    assert_eq!(fight(&mut g, ANN, FightAction::Store { gun: 0 }), Err(Refusal::NotAllowed));
+    g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), tl_core::person::Limb::Chest, 60.0));
+    assert!(!g.fighting().unwrap().body_of(BOB).unwrap().bleeding().contains(&true));
+
+    // Another gun in the same lane, then their own guns, as copies.
+    range(&mut g, ANN, at, Some("ostrell_p9")).unwrap();
+    assert_eq!(lane(&events(&mut g, ANN)), Some(Some(0)));
+    range(&mut g, ANN, at, None).unwrap();
+    assert_eq!(kit(&g, ANN).guns.len(), own.guns.len());
+
+    fight(&mut g, ANN, FightAction::LeaveRange).unwrap();
+    assert_eq!(lane(&events(&mut g, ANN)), Some(None));
+    assert_eq!(*kit(&g, ANN), own);
+    assert!(stood(&mut g, ANN).pos.distance(before.pos) < 0.1);
+}
+
+#[test]
+fn whoever_is_at_the_range_when_the_server_stops_can_still_walk_out() {
+    let (mut g, _) = open(&made());
+    let b = scene().iter().find(|b| b.name == "firing_range").unwrap();
+    // At a lane with no gun of the house: they may ask for one there.
+    g.move_person(ANN, b.out(b.place.point("term_lane_2").unwrap().at, DQuat::IDENTITY));
+    g.step(|_, _| Control::None);
+    let target = g.building_named("firing_range").unwrap();
+    fight(&mut g, ANN, FightAction::Range { target, point: "term_lane_2".into(), gun: None }).unwrap();
+    assert!(g.fighting().unwrap().fighter(ANN).unwrap().loan.is_some());
+    fight(&mut g, ANN, FightAction::LeaveRange).unwrap();
+    assert!(stood(&mut g, ANN).pos.distance(b.pose.pos) > 30.0, "out in the street");
+
+    g.move_person(ANN, b.out(b.place.point("way_shop").unwrap().at, DQuat::IDENTITY));
+    g.step(|_, _| Control::None);
+    fight(&mut g, ANN, FightAction::LeaveRange).unwrap();
+    let town = scene().iter().find(|b| b.name == "vantry").unwrap();
+    let door = town.out(town.place.point("way_range").unwrap().at, DQuat::IDENTITY);
+    assert!(stood(&mut g, ANN).pos.distance(door.pos) < 0.1, "outside the gunsmith's door to the range");
+
+    // And from there back in, by that same door.
+    let target = g.building_named("vantry").unwrap();
+    fight(&mut g, ANN, FightAction::Range { target, point: "way_range".into(), gun: None }).unwrap();
+    let lane = b.out(b.place.spawn("lane_1").unwrap().at, DQuat::IDENTITY);
+    assert!(stood(&mut g, ANN).pos.distance(lane.pos) < 0.1);
+}
+
+/// From the locker to the bag, to the ground, to someone else, and through a death and a kill in between.
+#[test]
+fn a_made_gun_changes_hands_over_the_ground_and_is_never_in_two_places() {
+    let disk = made();
+    let (mut g, _) = open(&disk);
+    let shift = |g: &mut G, who, what, from, to| fight(g, who, FightAction::Move { what, from, to, count: 1, onto: None });
+    let it = Held::Made { item: GUN };
+    let holder = |g: &G| g.jobs().ledger().holder(GUN).unwrap().clone();
+    // A bigger pack first: a submachine gun and a plate do not go in the small one together.
+    shift(&mut g, ANN, it.clone(), Nook::Locker, Nook::Bag).unwrap();
+    shift(&mut g, ANN, Held::Made { item: KNIFE }, Nook::Locker, Nook::Bag).unwrap();
+    assert!(g.jobs().ledger().holder(KNIFE).is_none_or(|h| h.owner != ANN), "a made knife is like any other once it is out");
+    check(&g);
+    assert_eq!(shift(&mut g, BOB, it.clone(), Nook::Locker, Nook::Bag), Err(Refusal::Gone), "it is not in his");
+    shift(&mut g, ANN, it.clone(), Nook::Bag, Nook::Ground).unwrap();
+    assert_eq!(holder(&g), Holder::new(ANN, Place::Store("pile".into())));
+    drop(g);
+    let (mut g, _) = open(&disk);
+    let pile = g.fighting().unwrap().others().find(|o| matches!(o.1, EntityKind::Pack { .. })).expect("it lies there").0;
+    shift(&mut g, BOB, it.clone(), Nook::Pile(pile), Nook::Worn).unwrap();
+    assert_eq!(shift(&mut g, ANN, it.clone(), Nook::Pile(pile), Nook::Worn), Err(Refusal::Gone));
+    check(&g);
+    let at = gun_of(&g, BOB).unwrap();
+    shift(&mut g, BOB, Held::Gun { at: at as u8, id: "ostrell_p9".into() }, Nook::Worn, Nook::Bag).unwrap();
+    // He dies with it in his backpack, and she takes it back.
+    g.with_fight(|f, h| f.harm_for_test(h, BOB, None, tl_core::person::Limb::Chest, 5000.0));
+    let _ = fight(&mut g, BOB, FightAction::LetGo);
+    assert_eq!(holder(&g), Holder::new(BOB, Place::Store("pile".into())));
+    check(&g);
+    let pile = g.fighting().unwrap().others().find(|o| matches!(o.1, EntityKind::Pack { .. })).expect("his").0;
+    shift(&mut g, ANN, it.clone(), Nook::Pile(pile), Nook::Bag).unwrap();
+    shift(&mut g, ANN, it, Nook::Bag, Nook::Locker).unwrap();
+    assert_eq!(holder(&g), locker(ANN));
+    check(&g);
+}
+
+#[test]
+fn a_failing_disk_neither_copies_nor_loses_what_lies_on_the_ground() {
+    for fault in [Fault::BeforeCommit, Fault::AfterCommit, Fault::LostReply] {
+        let disk = made();
+        let (mut g, _) = open(&disk);
+        let all = g.with_fight(|f, h| f.tally(h)).unwrap();
+        let down = FightAction::Move { what: Held::Dressings, from: Nook::Bag, to: Nook::Ground, count: 2, onto: None };
+        disk.fail_after(0, fault);
+        let _ = fight(&mut g, ANN, down);
+        disk.restart();
+        let _ = fight(&mut g, ANN, FightAction::Rummage);
+        assert_eq!(g.with_fight(|f, h| f.tally(h)).unwrap(), all, "{fault:?}");
+        let pile = g.fighting().unwrap().others().find(|o| matches!(o.1, EntityKind::Pack { .. })).map(|o| o.0);
+        if let Some(who) = pile {
+            disk.fail_after(0, fault);
+            let _ = fight(&mut g, BOB, FightAction::Search { who });
+            disk.restart();
+            let _ = fight(&mut g, BOB, FightAction::Rummage);
+            assert_eq!(g.with_fight(|f, h| f.tally(h)).unwrap(), all, "{fault:?}");
+        }
+        drop(g);
+        let (mut g, _) = open(&disk);
+        assert_eq!(g.with_fight(|f, h| f.tally(h)).unwrap(), all, "{fault:?} and a kill");
+    }
 }

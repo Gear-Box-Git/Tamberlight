@@ -7,7 +7,7 @@ from shipkit.mats import BLACK, COPPER, DARK, GREY, RED, STEEL, YELLOW, pal
 from stray import patchwork as W
 from stray.patchwork import P
 from .plan import *
-from .parts import far_port, fender, flat, lit, pane, prism, pwall, roof, rungs, thrusters, wall_x, wall_y
+from .parts import far_port, fender, flat, lit, pane, pwall, roof, rungs, thrusters, wall_x, wall_y
 
 
 lattice = functools.partial(W.lattice, sides=4)               # square bar, as nobody gets near it
@@ -29,6 +29,38 @@ def outside(ship, hull, sh, skin):
     crane(ship, sh)
     clutter(ship, sh)
     lumps(ship)
+    open_well(ship.outside)
+
+
+def open_well(m):
+    """Cut the deck, the box under it and the top of the keel where the stair goes down from the Street to the hold."""
+    x0, x1, y0, y1 = WELL
+    faces, m.f = m.f, []
+    for ids, mat, smooth, uv in faces:
+        v = np.array([m.v[i] for i in ids])
+        lo, hi = v.min(0), v.max(0)
+        if not (hi[2] < .03 and lo[2] > HOLD_TOP and lo[0] < x1 and hi[0] > x0 and lo[1] < y1 and hi[1] > y0):
+            m.f.append((ids, mat, smooth, uv))
+            continue
+        rest = np.hstack([v, uv]) if uv is not None else v
+        for k, at, sign in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
+            away, rest = [clip(rest, k, at, s) for s in (sign, -sign)]
+            if len(away) > 2:
+                m.add(away[:, :3], [tuple(range(len(away)))], mat, None if uv is None else away[:, 3:].tolist(), smooth)
+            if len(rest) < 3:
+                break
+
+
+def clip(poly, k, at, sign):
+    """The part of a flat face on one side of a line: sign 1 keeps what is below `at` on axis k."""
+    out = []
+    for a, b in zip(poly, np.roll(poly, -1, 0)):
+        p, q = (at-a[k])*sign, (at-b[k])*sign
+        if p >= 0:
+            out.append(a)
+        if p*q < 0:
+            out.append(a+(b-a)*p/(p-q))
+    return np.array(out)
 
 
 def keel(ship, hull, sh, skin):
@@ -157,7 +189,7 @@ def street_roof(ship, sh):
         y0, y1 = a+(b-a)*k/n, a+(b-a)*(k+1)/n
         ym, gz = (y0+y1)/2, c+.35
         rz = gz+(1.3, 1.7, 1.1)[k % 3]
-        out.join(prism(sh, names[k], [(-4.5, gz-.1), (4.5, gz-.1), (4.5, gz), (0, rz), (-4.5, gz)], y0+.05, y1-.05) if detail() else _lid(sh, names[k], y0+.05, y1-.05, gz, rz))
+        out.join(sh.prism(names[k], [(-4.5, gz-.1), (4.5, gz-.1), (4.5, gz), (0, rz), (-4.5, gz)], y0+.05, y1-.05) if detail() else _lid(sh, names[k], y0+.05, y1-.05, gz, rz))
         if detail() < 2:
             p, q = y0+1.4, y1-1.4                            # the Street's ceiling from above, round its skylights
             for xa, xb, ya, yb in ((-4.17, 4.17, y0, p), (-4.17, 4.17, q, y1), (-4.17, -2.9, p, q), (-.7, .7, p, q), (2.9, 4.17, p, q)):

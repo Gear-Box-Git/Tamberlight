@@ -448,7 +448,7 @@ def rocks(x0, x1, y0, y1, z, seed, high=.55):
             x, y = rng.uniform(x0+r, x1-r), rng.uniform(y0+r, y1-r)
             if len(spots) < (12 if big else 140) and all(math.hypot(x-a, y-b) > (r+c)*.62 for a, b, c in spots):
                 spots.append((x, y, r))
-                m.join(H.rock(r, seed*1000+len(spots), ORE[int(rng.integers(4))], big).turned("z", float(rng.uniform(0, 360))).at(x, y, top(x, y)+r*.04))
+                m.join(H.rock(r, seed*1000+len(spots), ORE[int(rng.integers(4))], big+1).turned("z", float(rng.uniform(0, 360))).at(x, y, top(x, y)+r*.04))
     return m
 
 
@@ -539,15 +539,13 @@ def lower(ship):
     # ramp bay: crates to starboard, stair up to port
     H.stairs(ship, (-2.62, 1.2, LOW), UP-LOW, 4.2, .74)
     for y in (2.05, 3.35, 4.65, 5.95, 7.25):
-        ship.crate_slot((2.35, y, LOW))
-        ship.crate_slot((2.35, y, LOW+1.2))
+        ship.crate_slot((2.08, y, LOW))
+        ship.crate_slot((2.08, y, LOW+1.2))
     for y in (6.2, 7.4):
-        ship.crate_slot((-2.4, y, LOW))
-    for x, y, c in ((2.35, 2.05, "#6B7A52"), (2.35, 3.35, "#B0652F"), (2.35, 5.95, "#A99C7E")):
-        ins.join(P.crate(c).at(x, y, LOW))
-        ship.solid((x, y, LOW+.6), (1.2, 1.2, 1.2), kind="crate")
+        ship.crate_slot((-2.28, y, LOW))
+        ins.join(P.crate_place(mat=YELLOW).at(-2.28, y, LOW))
     for y in np.arange(1.45, 8.0, 1.3):
-        ins.join(P.box(1.4, .05, .012, YELLOW, 0, (2.35, y, LOW+.006)))
+        ins.join(P.box(1.4, .05, .012, YELLOW, 0, (2.08, y, LOW+.006)))
     for x in (-1.27, 1.27):
         ins.join(P.box(.1, 5.7, .014, YELLOW, 0, (x, 4.25, LOW+.007))).join(H.stripes(5.6, .1, .3, H.INK, LOW+.0175).turned("z", 90).at(x, 4.25, 0))
     for z in (1.0, 2.1):

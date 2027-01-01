@@ -28,10 +28,15 @@ const DRAWER_REACH := 1.9
 const DRAWER_AIM := 0.95
 ## The same for talking to people in stories.
 const TALK_REACH := 3.0
+## Small talk and shutting a door come after whatever else is there, metres: a passer-by at a shut door is not
+## what somebody at it means, above all with a crate in their hands.
+const LATER := 2.0
 ## Longer words than this do not fit beside a key.
 const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
+## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
+const TRADES: Array[String] = ["corrin_hall", "vantry"]
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
 const CORRIN := 5
 
@@ -120,6 +125,8 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {}
 	if use.has("order"):
 		return {"order": use["order"]}
+	if use.has("pump"):
+		return {"screen": use["screen"], "pump": use["pump"]}
 	if use.has("screen"):
 		return {"screen": use["screen"], "then": use["action"]} if use.has("action") else {"screen": use["screen"]}
 	return use["action"]
@@ -130,6 +137,8 @@ static func _station(c: Dictionary) -> Array:
 	var out := []
 	if c["role"] == "Engineer":
 		out.append({"action": "systems", "text": "Power and damage"})
+		if c.get("fix") != null and c.get("doing") == null:
+			out.append({"action": "seat_load", "text": c["fix"]})
 	if c.get("load") != null:
 		out.append({"action": "seat_load", "text": "Load a torpedo"})
 	if c["role"] == "Loader" and c.get("tubes", 0) > 0:
@@ -155,15 +164,20 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 			continue
 		# Measured flat, so that looking down at a crate or up at a door does not matter.
 		var up := camera.basis.y
-		var flat := to.slide(up)
 		var ahead := (-camera.basis.z).slide(up)
-		var facing := 1.0 if flat.length() < 0.4 or ahead.length() < 0.1 else flat.normalized().dot(ahead.normalized())
-		var score: float = away - facing - t.get("first", 0.0)
+		var facing := _facing(to.slide(up), ahead)
+		if t.has("door"): # the button is often a step in front, so behind whoever has walked right up to it
+			facing = maxf(facing, _facing((t["door"] - feet).slide(up), ahead))
+		var score: float = away - facing - t.get("first", 0.0) + t.get("later", 0.0)
 		if facing < FACING or score > best:
 			continue
 		best = score
 		use = t
 	return [] if use.is_empty() else [{"action": "use", "text": use["text"]}]
+
+
+static func _facing(to: Vector3, ahead: Vector3) -> float:
+	return 1.0 if to.length() < 0.4 or ahead.length() < 0.1 else to.normalized().dot(ahead.normalized())
 
 
 ## The drawer the eyes are on, or {}. Doors, seats and crates come first.
@@ -192,11 +206,21 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if words == "":
 				continue
 			var at: Array = p["at"]
-			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words}
+			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words, "later": LATER if words.begins_with("Shut") else 0.0}
+			if words in ["Open the door", "Open the gate"] and p.get("moves", false):
+				var leaf: Array = p["origin"]
+				t["door"] = place.global_transform * Vector3(leaf[0], leaf[1], leaf[2])
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
+			elif p["name"].begins_with("term_ships"):
+				t["screen"] = "yard"
+			elif p["name"] == "term_map":
+				t["screen"] = "map"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
+			elif p["name"] == "term_ship":
+				t["screen"] = "ships"
+				t["pump"] = _interact(id, p["name"])
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
 				t["screen"] = "trade"
 			else:
@@ -237,10 +261,18 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				if fight["role"] != "Engineer": # using it again would let go of it
 					panel["action"] = _interact(id, t["name"])
 				out.append(panel)
+			elif t.get("use") == "map":
+				out.append({"at": model.global_transform * t["pos"], "reach": t["reach"], "text": "Look at the map", "screen": "map"})
 		for s: Dictionary in model.data.seats:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"]),
 				"why": {"NotAllowed": "Her crew still hold her." if entities.prizes.get(id, {}).get("locked", false) else "This is somebody else's ship."}})
+		for r: Dictionary in fight.get("repairs", []):
+			if r["near"] and fight.get("doing") == null:
+				# Level with the feet: how high a part hangs does not make it further than a door.
+				var at: Vector3 = model.global_transform * r["at"]
+				var up := model.global_basis.y.normalized()
+				out.append({"at": at - up * (at - feet).dot(up), "reach": r["reach"] + 0.5, "text": r["text"], "order": r["order"]})
 	if hands_free:
 		for offer: Callable in more:
 			out.append_array(offer.call(feet))
@@ -255,7 +287,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look"), "first": STORY_FIRST, "up": m["up"]})
 		if scene != null:
 			for p: Dictionary in scene.people():
-				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
+				out.append({"at": p["at"], "reach": TALK_REACH, "later": LATER if p.has("resident") else 0.0, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me and entities.players.has(id):
@@ -271,16 +303,22 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 		"bay" when p.get("moves", false):
 			return "Shut the gate" if place.point_open(p["name"]) > 0.5 else "Open the gate"
 		"lift":
-			return "Use the lift"
+			return p["label"] if p["name"].begins_with("ride_") else "Use the lift"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when p["name"] == "term_ship":
+			return "See to your ships"
+		"terminal" when _trade and p["name"].begins_with("term_ships"):
+			return "Look at ships for sale"
+		"terminal" when p["name"] == "term_map":
+			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
 			return "Fill the ship's tank, up to 200 credits"
 		"terminal" when p["name"] == "term_base":
 			return "See to the base"
 		"terminal" when p["name"] == "term_bench":
 			return "Use the workbench"
-		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
+		"terminal" when _trade and place.get("place") in TRADES and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""
 
@@ -350,5 +388,7 @@ func _door_words(ship: int, door: Dictionary) -> String:
 	if Time.get_ticks_msec() / 1000.0 - warned[1] < WARN_SECONDS:
 		if warned[0] > 1.5: # in a long burn
 			return "Press again to open. Step out and the ship leaves you behind"
+		if not "outside" in door["joins"]:
+			return "Press again to open. There is a leak behind it, and the air in here will go too"
 		return "Press again to let all the air out and open the door to space"
 	return ("Shut" if entities.ships[ship].door_open(door["group"]) > 0.5 else "Open") + " the door"

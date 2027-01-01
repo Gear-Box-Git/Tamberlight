@@ -35,7 +35,7 @@ impl<S: Storage> Game<S> {
         self.combat = Some(combat);
     }
 
-    fn ship_name(&self, s: &Ship) -> String {
+    pub(super) fn ship_name(&self, s: &Ship) -> String {
         let model = self.specs.get(&s.model).map_or(s.model.as_str(), |m| &m.name);
         self.people.get(&s.owner).map_or(model.into(), |p| format!("{}'s {model}", p.name))
     }
@@ -93,6 +93,7 @@ impl<S: Storage> Game<S> {
         let me = &self.people[&who];
         let bill = combat.ask(ship, me.id, ask)?;
         match ask {
+            Ask::Order(tl_systems::Order::Vent { room, open: true }) => self.shut_off(ship, room),
             Ask::Clamp => return self.clamp(ship),
             Ask::LetGo => return self.let_go(ship),
             _ => {}
@@ -120,6 +121,17 @@ impl<S: Storage> Game<S> {
                 Ok(())
             }
         }
+    }
+
+    /// Shuts the doors of a room that is about to be vented, so that only its own air goes.
+    fn shut_off(&mut self, ship: EntityId, room: usize) {
+        let Some(name) = self.combat.as_ref().and_then(|c| c.systems(ship)).and_then(|(_, spec)| spec.rooms.get(room)).map(|r| &r.name) else { return };
+        let Some(cabin) = cabin(&self.ships[&ship].model) else { return };
+        let shut: Vec<_> = cabin.doors.iter().filter(|d| d.joins.contains(name)).map(|d| d.name.clone()).collect();
+        let was = self.ship_doors(ship);
+        let doors = &mut self.ships.get_mut(&ship).expect("just seen").doors;
+        shut.iter().for_each(|d| doors.set(d, false));
+        self.tell_ship_doors(ship, was);
     }
 
     fn repair(&mut self, who: AccountId, tx: TxId, ship: EntityId, bill: Bill, price: i64) -> Result<(), Refusal> {
@@ -191,13 +203,22 @@ impl<S: Storage> Game<S> {
                 }
             })
             .collect();
+        let airs: Vec<_> = self
+            .ships
+            .values()
+            .map(|s| {
+                let rooms: HashMap<&str, f64> = cabin(&s.model).map(|c| s.air.rooms(c).collect()).unwrap_or_default();
+                (move |room: &str| rooms.get(room).copied().unwrap_or(1.0), self.air_beyond(s))
+            })
+            .collect();
         let names: Vec<_> = self.ships.iter().map(|(id, s)| self.prizes.get(id).map_or_else(|| self.ship_name(s), |p| p.name.clone())).collect();
         let ships: Vec<_> = self
             .ships
             .iter()
             .zip(&opens)
             .zip(&names)
-            .map(|(((id, s), open), name)| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open) })
+            .zip(&airs)
+            .map(|((((id, s), open), name), (room, beyond))| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open), air: Some(tl_combat::AirNow { room, beyond: *beyond }) })
             .collect();
         let aboard = |p: &'_ Person| match p.foot.frame {
             FrameId::Interior(ship) => Some((ship, p.foot.pos)),
@@ -219,6 +240,7 @@ impl<S: Storage> Game<S> {
         let (told, happened) = (combat.take_out(), combat.take_happened());
         let mut solid: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
         let knocks = combat.part_ships(&self.world, &self.doors, &mut solid);
+        self.breathe_out(&combat);
         self.combat = Some(combat);
         for (id, speed) in knocks {
             self.jolt(id, speed);
@@ -226,6 +248,25 @@ impl<S: Storage> Game<S> {
         self.tells.extend(told);
         for h in happened {
             self.act_on(h);
+        }
+    }
+
+    /// Holes, vents, fire and the air plant change the air that people aboard breathe.
+    fn breathe_out(&mut self, combat: &Combat) {
+        let ids: Vec<_> = self.ships.keys().copied().collect();
+        for id in ids {
+            let s = &self.ships[&id];
+            let Some(cabin) = cabin(&s.model) else { continue };
+            let changed = |(r, (_, was)): (tl_combat::RoomAir, (&str, f64))| (r.air - was).abs() > 1.0e-9;
+            let moved = combat.airs(id).zip(s.air.rooms(cabin)).any(changed);
+            let was = if moved { self.ship_doors(id) } else { BTreeMap::new() };
+            let air = &mut self.ships.get_mut(&id).expect("just seen").air;
+            for r in combat.airs(id) {
+                air.work(cabin, r.room, r.air, r.leaks, r.smoke);
+            }
+            if moved {
+                self.tell_ship_doors(id, was);
+            }
         }
     }
 
@@ -270,10 +311,16 @@ impl<S: Storage> Game<S> {
 
     fn act_on(&mut self, what: Happened) {
         self.hired_news(&what);
+        if let Happened::Struck { by, victim, .. } = &what {
+            self.in_trouble([*by, *victim]);
+        }
         if let (Happened::Struck { by, victim, .. }, Some(w)) = (&what, &mut self.wicks) {
             // Nobody crosses away from a fight, on either side of it.
             w.hit(*by, self.tick);
             w.hit(*victim, self.tick);
+        }
+        if let Happened::Struck { victim, .. } = &what {
+            self.damper_struck(*victim);
         }
         match what {
             Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
@@ -282,6 +329,7 @@ impl<S: Storage> Game<S> {
                 if crew.is_empty() || share <= 0 {
                     return;
                 }
+                self.beat_a_raider(&crew);
                 let shares: Vec<_> = crew.into_iter().map(|a| (a, share)).collect();
                 if let Err(e) = self.jobs.reward(Ctx::new(TxId(rand::random()), self.now), &shares) {
                     log("a bounty", e);
@@ -289,6 +337,8 @@ impl<S: Storage> Game<S> {
             }
             Happened::Lost { ship } if self.prizes.contains_key(&ship) => self.prize_lost(ship),
             Happened::Lost { ship } => {
+                let near = self.ships.get(&ship).and_then(|s| self.nearest_port(&s.state.pose)).map(|(i, _)| self.stations[i].key);
+                self.ship_lost(near);
                 let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
                 self.bring_home(ship);
                 let Some(owner) = owner else { return };
@@ -303,6 +353,8 @@ impl<S: Storage> Game<S> {
             }
             // For the jobs that asked for them, above.
             Happened::Arrived { .. } | Happened::Stopped { .. } | Happened::ConvoyLost { .. } => {}
+            // Her own ship, and the same news as of anyone's. Without the Wick nobody has one.
+            Happened::Wick { ship, what } => self.wick_news(ship, what),
             // These do nothing unless fighting on foot is on as well.
             Happened::Hurt { who, damage, burnt } => {
                 self.fight(|f, h| f.hurt_aboard(h, who, damage, burnt));
@@ -314,6 +366,13 @@ impl<S: Storage> Game<S> {
                     self.fight(|f, h| f.ship_hit(h, from, owner, &at, hull > 0.0));
                 }
             }
+        }
+    }
+
+    /// The port it was bound for has one ship fewer coming.
+    pub(super) fn ship_lost(&mut self, station: Option<&str>) {
+        if let Some(place) = station.and_then(crate::deals::market_of) {
+            self.lose_a_ship(place);
         }
     }
 
@@ -335,7 +394,11 @@ impl<S: Storage> Game<S> {
             return;
         }
         let eyes: Vec<_> = self.people.values().map(|p| (p, self.in_system(&p.pose()))).collect();
+        // A Wick that burns and a damper that draws can be seen by anyone, as far off as any damper reaches.
+        const GLOW: f64 = 30_000.0;
+        let burning: Vec<_> = c.warming_raiders().map(|(id, ..)| id).collect();
         for (id, _, s) in c.npcs() {
+            let glows = burning.contains(&id) || self.dampers.is_drawing(id);
             let there = self.in_system(&s.pose);
             let mut to = Vec::new();
             for (p, here) in &eyes {
@@ -346,7 +409,7 @@ impl<S: Storage> Game<S> {
                     _ => None,
                 };
                 let finder = ship.unwrap_or(p.id);
-                if !to.contains(&finder) && c.spots(ship, id, far) {
+                if !to.contains(&finder) && (c.spots(ship, id, far) || glows && far < GLOW) {
                     to.push(finder);
                 }
             }

@@ -1,6 +1,6 @@
 class_name SpeedTest
 extends Node3D
-## F5 on the title screen. Flies the camera through the fixed views of SpeedViews, times each for a few seconds and
+## F5, or Y on a controller, on the title screen. Flies the camera through the fixed views of SpeedViews, times each for a few seconds and
 ## writes speed-test.txt beside the game, then goes back to the title. The same views every time, so two
 ## computers, or two versions of the game, can be compared. It holds nothing about the player.
 
@@ -10,6 +10,9 @@ const SHOW := ["hangar", "cockpit", "hold", "outside_ring", "ships_22", "pad", "
 const HEAD := "%-14s %7s %8s %8s %8s %8s %8s %7s %10s %6s %8s" % ["view", "fps", "slow_fps", "worst_ms", "gpu_ms", "cpu_ms", "code_ms", "draws", "triangles", "lamps", "video_MB"]
 
 signal finished(report: String)
+
+## Whether it was started with a controller in hand, for the words.
+static var pad := false
 
 ## Seconds before the timing starts, for lamps' shadows and rooms to settle, and then timed.
 var settle := 1.5
@@ -31,12 +34,24 @@ var _now := ""  # the view on screen
 var _sync := DisplayServer.window_get_vsync_mode()
 
 
+## F5 starts it wherever nobody is playing, as it always has. A controller's Y only on the title screen.
+static func asked(event: InputEvent, screen: String) -> bool:
+	if event is InputEventKey:
+		return event.pressed and not event.echo and event.keycode == KEY_F5
+	return screen == "title" and event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y \
+			and (Input.is_joy_known(event.device) or event.has_meta("pad"))
+
+
+static func stops_with() -> String:
+	return "B" if pad else "Esc"
+
+
 func _ready() -> void:
 	process_priority = -1000
 	_world = load("res://world/world.tscn").instantiate()
 	add_child(_world)
 	add_child(_stage)
-	FrameLog.begin(get_tree()).place = func() -> String: return "speed test\t%s\t" % _now
+	FrameLog.begin(get_tree()).place = _where
 	_cam.near = 0.05
 	_cam.far = 1_000_000.0
 	_cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -66,6 +81,12 @@ func _ready() -> void:
 	_run()
 
 
+## For the log, which outlives this scene. Not a lambda: one of those can count as valid when its scene is gone, as soon
+## as something else lies where that was in memory.
+func _where() -> String:
+	return "speed test\t%s\t" % _now
+
+
 ## Timed after everything else in the frame, so the difference is what the game's own code took.
 class Last:
 	extends Node
@@ -87,7 +108,7 @@ func _process(dt: float) -> void:
 	_world.callv("set_view", _stage.where(_cam.global_position) + [_clock])
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		_leave()
 
@@ -102,7 +123,7 @@ func _run() -> void:
 		var name: String = views[i]
 		_live = false
 		_now = name
-		_words.text = "Speed test, %d of %d. Getting the next view ready. Esc stops it." % [i + 1, views.size()]
+		_words.text = "Speed test, %d of %d. Getting the next view ready. %s stops it." % [i + 1, views.size(), stops_with()]
 		await get_tree().process_frame
 		await get_tree().process_frame
 		if not is_inside_tree():
@@ -114,7 +135,7 @@ func _run() -> void:
 		_live = true
 		await _wait_for_ground()
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)  # or no view would show more than the screen can
-		_words.text = "Speed test, %d of %d. Please leave the mouse and keys alone. Esc stops it." % [i + 1, views.size()]
+		_words.text = "Speed test, %d of %d. Please leave the controls alone. %s stops it." % [i + 1, views.size(), stops_with()]
 		var line: String = await _time(name, view)
 		DisplayServer.window_set_vsync_mode(_sync)
 		if line == "":
@@ -125,7 +146,7 @@ func _run() -> void:
 	if write_file:
 		_write(report)
 	finished.emit(report)
-	_words.text = report.strip_edges() + "\n\nSaved in %s. Press Esc for the title." % FILE
+	_words.text = report.strip_edges() + "\n\nSaved in %s. Press %s for the title." % [FILE, stops_with()]
 	_words.add_theme_font_override("font", _even())
 	_words.add_theme_font_size_override("font_size", 18)
 

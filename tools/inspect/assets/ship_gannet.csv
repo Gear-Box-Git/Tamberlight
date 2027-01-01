@@ -1,13 +1,13 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/gannet/gannet_out_lod0.glb,130672,4,12,0,0,no,,,,
+outside,ships/gannet/gannet_out_lod0.glb,130672,4,12,0,0,yes,/mnt/project-files/checks/ships_rebuilt/gannet.jpg,"three sides from above and below, a walk round, and underneath (PR 308)",,
 outside from afar 1,ships/gannet/gannet_out_lod1.glb,37950,,,,,no,,,,
 outside from afar 2,ships/gannet/gannet_out_lod2.glb,8866,,,,,no,,,,
-"inside, whole",ships/gannet/gannet_in.glb,282876,1,0,0,0,no,,,,
+"inside, whole",ships/gannet/gannet_in.glb,282876,1,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/gannet.jpg,"every room, four ways, floor and ceiling (PR 308) | doors and moving parts shut, half, open (PR 308) | no power, alarm (PR 308)",,"no alarm lamps, so an alarm changes nothing"
 stairs_1,ships/gannet/gannet_in.glb,,0,0,0,0,no,,,,
-wash_1,ships/gannet/gannet_in.glb,,0,0,0,0,no,,,,
-stairs_2,ships/gannet/gannet_in.glb,,3,0,0,0,no,,,,
+wash_1,ships/gannet/gannet_in.glb,,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/second_ten_doubts_1.jpg | /mnt/project-files/checks/ships_rebuilt/mended_looked_at_again.jpg,,,"toilet lids stick out from the cisterns, far above the bowls"
+stairs_2,ships/gannet/gannet_in.glb,,3,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/second_ten_doubts_1.jpg | /mnt/project-files/checks/ships_rebuilt/mended_looked_at_again.jpg,,,"walls and door burn out to white, on decks 2 to 4"
 wash_2,ships/gannet/gannet_in.glb,,0,0,0,0,no,,,,
-stairs_3,ships/gannet/gannet_in.glb,,2,1,1,0,no,,,,
+stairs_3,ships/gannet/gannet_in.glb,,2,1,1,0,yes,/mnt/project-files/checks/ships_rebuilt/second_ten_doubts_1.jpg | /mnt/project-files/checks/ships_rebuilt/mended_looked_at_again.jpg,,bench and bin leave little room on the landing: needs walking,walls burn out to white; bench and bin leave little room on the landing
 wash_3,ships/gannet/gannet_in.glb,,2,0,0,0,no,,,,
 stairs_4,ships/gannet/gannet_in.glb,,1,1,0,0,no,,,,
 wash_4,ships/gannet/gannet_in.glb,,1,0,0,0,no,,,,

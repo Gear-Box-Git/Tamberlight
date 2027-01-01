@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying", "begin"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -62,19 +62,32 @@ var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]
 var radar: Array = []
 var radar_range := 2000.0
-## {"to", "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn}
+## {"to", "round": name of what this burn only goes round, or null, "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn}
 var burn := {}
-## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "trouble": a key
+## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "short": just out and pulled short, "trouble": a key
 ## of UiWords.WICK or ""}, and with a crossing plotted {"to", "state": "align|ready|warming", "warmed" 0..1, "off_line": degrees,
 ## "distance", "cost": kg, "fuel_after" 0..1 of ordinary fuel on arrival, "enough_to_land": bool}
+## While it warms and the ship is lined up, also {"temper": a key of UiWords.TEMPER, "flame": {"at", "push", "next": [right, up],
+## "ring": its size, "grip" 0..1, "inside", "in_hand", "skill" 0..1}, "damped": {"way": [right, up], "force"} or null,
+## "damped_by": [{"id", "far"}]}
 var wick := {}
-## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
+## Only for a ship that carries a damper: {"on", "range" m, "holds": ship or null, "far" m, "grip" 0..1, "prey": the ship lighting
+## a Wick that is nearest our nose, {"id", "far" m, "off" degrees, "warmed" 0..1, "reaches"}}
+var damper := {}
+## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", or with no tower "open": over a moon where the
+##  landing computer can find level ground, or "down": standing on it, "distance", "height", "side" m off centre,
+##  "base": the name of your own base that it goes to, over open ground only,
 ##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
+## The landing computer is flying, and brakes later than a pilot should.
+var landing_itself := false
 
 ## Offers and jobs you hold. See README.md for the fields.
 var offers: Array = []
 var jobs: Array = []
+## What a new player with no ship can start as, until they pick: {"key", "title", "about", "ship", "maker",
+## "length" metres, "places" for crates, "seats", "ship_about", "job", "job_about", "pay"}. Empty means nothing to choose.
+var begin: Array = []
 var money: Variant = null
 var money_log: Array = [] ## [{"text", "amount", "when"}], newest first
 var law := "" ## "clean"
@@ -87,9 +100,24 @@ var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader
 var places := {}
 var route := "" ## place id we have a course to
 var here := "" ## place id
+## The place chosen on the map, marked until you land there, and where the job in hand goes next:
+## {"body", "name", "at": place id of its moon, or its own}. Empty when there is none.
+var destination := {}
+var job_to := {}
+## Your nearest own ship while you are on foot: {"id", "model", "name", "where": "Corrin Ring, hangar 1",
+## "distance", "position"}. Empty until the server has told of one.
+var mine := {}
+## What a row of the test menu asks of you, the mission until a job or story begins: {"title", "text", "since": ms}
+var task := {}
+var sites: Array = [] ## every town, outpost and station, as `destination`
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
 var deals := {}
+## Events that everyone has a part in (`changed` says "news"), as crates/tl-client/src/events.rs makes them: "open" once the server has
+## them, and "events", those that are on first: {"place", "title", "about", "helps", "so_far", "share": 0..1,
+## "until": by `time`, when it ends or ended, "over", "well"}.
+var news := {}
+var time := 0.0 ## the server's, seconds
 ## Workshops and bases, as client/bases/making.gd keeps it: "open" once the server has them switched on.
 var making := {}
 ## Friends, party and company, as crates/tl-client/src/social.rs makes it: "open" once the server has them
@@ -98,6 +126,8 @@ var social := {}
 ## The stories, as crates/tl-client/src/tales.rs makes it: "open" once the server has them switched on,
 ## then "following", "seeking" and "stories".
 var story := {}
+## Your ships, a tl_core ShipNews "Yours": "port", and "ships" with the fields of `ShipCard`. Empty until asked for.
+var fleet := {}
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -125,16 +155,19 @@ func take(from: Dictionary) -> void:
 		match k:
 			"offers", "jobs": changed.emit("jobs")
 			"money", "money_log": changed.emit("money")
+			"begin": changed.emit("begin")
 			"crew": changed.emit("crew")
+			"news": changed.emit("news")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")
-			"places", "route", "here", "raiders": changed.emit("places")
+			"places", "route", "here", "raiders", "destination", "job_to", "sites": changed.emit("places")
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")
 			"deals": changed.emit("deals")
 			"making": changed.emit("making")
 			"social": changed.emit("social")
 			"story": changed.emit("story")
+			"fleet": changed.emit("fleet")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
 

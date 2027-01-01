@@ -24,6 +24,7 @@ func _run() -> void:
 	_grade()
 	_stones()
 	_ondra()
+	await _lamps()
 	await _in_the_world()
 	print("look: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
@@ -69,6 +70,50 @@ func _ondra() -> void:
 	ok(jump.search(part) == null, "and nothing about her clouds jumps with distance")
 
 
+## What lamps cost, which the speed test (F5), F9 and the frame rate log all ask.
+func _lamps() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var cam := Camera3D.new()
+	stage.add_child(cam)
+	cam.make_current()
+	var panel := AreaLight3D.new()  # a ship's long lamps on Ultra. They once stopped the speed test.
+	for l: Light3D in [OmniLight3D.new(), SpotLight3D.new(), panel]:
+		stage.add_child(l)
+		l.position = Vector3(0, 0, -3)
+		l.shadow_enabled = true
+	await _frames(1)
+	var got := ViewCount.lamps(root)
+	ok(got["lamps"] == 3 and got["shadow lamps"] == 3, "every kind of lamp is counted: %s" % got)
+	for level in 4:
+		# On foot or aboard, and a ship that lands.
+		var more := 2 * Place.MORE_SHADOWS if level == 3 else 0
+		var most: int = Place.LAMP_SHADOWS[level] + maxi(more, ShipModel.CABIN_SHADOWS[level]) + ShipModel.OUTSIDE_SHADOWS[level] + (4 if level == 3 else 0)
+		ok(most <= Quality.LAMP_PARTS, "%s: %d shadows at once fit in %d parts" % [Quality.LEVELS[level], most, Quality.LAMP_PARTS])
+	panel.area_size = Vector2(3.0, 4.0)
+	panel.area_range = 7.0
+	ok(is_equal_approx(ViewCount.reach_of(panel), 9.5), "a long lamp reaches from its edges")
+
+	# Lamps draw every detail level of a person into their shadows unless told otherwise.
+	var rig: Node3D = ClassDB.instantiate("PersonRig")
+	stage.add_child(rig)
+	rig.set_look("res://assets/character/body_m.glb", "res://assets/character/work_body_m.glb", false)
+	for to: Array in [[3.5, 1], [12.0, 1], [40.0, 1], [2.0, Place.INDOOR_LAYER], [5.0, Place.INDOOR_LAYER], [12.0, Place.INDOOR_LAYER]]:
+		var far: float = to[0]
+		var layer: int = to[1]
+		rig.light_layer = layer
+		rig.set_motion(Vector3(0, 0, -far), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
+		rig.advance(0.02)
+		var levels := {}
+		for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+			if m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				var name := String(m.name)
+				levels[name.get_slice("_lod", 1) if "_lod" in name else "0"] = true
+		ok(layer != 1 or levels.keys() == ["0" if far < 8.0 else "1" if far < 25.0 else "2"], "from %.0f m a person casts one shadow: %s" % [far, levels.keys()])
+		ok(layer == 1 or levels.keys() == ["0" if far < 3.0 else "1" if far < 10.0 else "2"], "indoors a plainer one from %.0f m: %s" % [far, levels.keys()])
+	stage.free()
+
+
 func _in_the_world() -> void:
 	var world: Node3D = load("res://world/world.tscn").instantiate()
 	root.add_child(world)
@@ -86,6 +131,7 @@ func _in_the_world() -> void:
 
 	for key: String in Look.ALWAYS.keys() + Look.LIGHTING.keys():
 		ok(key in env, "Environment has " + key)
+	ok(world.get_node("OndraLight").light_specular == 0.0, "Ondra's glow does not glare like a lamp")
 	ok(world.get_node("OndraLight").light_cull_mask & Look.ROOMS == 0, "Ondra's glow, which has no shadow, stays out of rooms")
 
 	# A lit screen is about 1.3 bright. The first look put a white cloud over it.
@@ -130,6 +176,12 @@ func _in_the_world() -> void:
 	var glow := env.glow_intensity
 	settings.set_value("flashes", true)
 	ok(env.glow_intensity < glow, "softer flashes means softer glow")
+	# Decks and yards of stations were black between their lamps.
+	world.set_view(5, 0.0, 0.0, 0.0, 0.0)
+	var desk: Vector3 = Place._v(hangar.points()[0].at)
+	ok(look._in_yard(hangar.global_transform * desk) == 1.0, "where people go at a station, corners get light from its lamps")
+	ok(Look.MOON_YARD > 0.0 and Look.MOON_YARD < 0.5, "the yards of a moon get some too, and most of theirs from the sky")
+	ok(look._in_yard(Vector3(0.0, 0.0, 5000.0)) == 0.0, "and a ship in flight keeps its dark side")
 	hangar.free()
 	await _frames(2)  # a place that is gone must not break the next frame
 	ok(look._rooms.is_empty(), "a place that is gone is forgotten")
@@ -149,9 +201,36 @@ func _in_the_world() -> void:
 	ok(last == 0.0, "and the sky is gone above the air")
 	ok(env.ssao_intensity * env.ssao_light_affect < 1.0, "corners under cupboards are shaded, not black")
 	ok(Quality.SHADOW_FILTER[0] == RenderingServer.SHADOW_QUALITY_HARD, "no dotted shadows on Low")
+	ok(LookRooms.dimness(Color("#5A4A48"), 0.5) > 0.9 and LookRooms.dimness(Color("#8E7C6A"), 0.65) < 0.1, "eyes open up in the darkest rooms alone")
 	ok(Look.open_eyes(2.0, 1.0) == Look.EXPOSURE, "a moon's day is as it was")
 	ok(Look.open_eyes(0.0, 1.0) > Look.EXPOSURE * 1.8, "eyes open up at night on a moon")
 	ok(Look.open_eyes(0.0, 0.0) == Look.EXPOSURE, "but not in a shadow in space")
+	ok(Look.open_eyes(2.9, 1.0, 0.1) > Look.EXPOSURE * 1.4, "and some with the Sun low, when most ground is in shade")
+	ok(Look.open_eyes(0.0, 1.0, -0.5) == Look.NIGHT_EXPOSURE, "never further than at night")
+
+	# Shade on Hale was black by day, and a storm could only be seen from inside it.
+	var moon := {"planet": 4, "sunlight": 1.0, "sun_direction": Vector3(1.0, 0.1, 0.0).normalized(), "planet_center": Vector3(0, -90000, 0), "altitude": 2.0}
+	var shade := World.soft_light(moon)
+	moon.sun_direction = Vector3(1.0, -0.5, 0.0).normalized()
+	ok(shade.length() > World.soft_light(moon).length() * 1.5, "sunny slopes light the shade by day, even with the Sun low")
+	world.set_view(2, 0.0, 200500.0, 0.0, 0.0)
+	var haze: ShaderMaterial = world.get_node("Haze").material_override
+	ok(world.surroundings.dust == 0.0 and haze.get_shader_parameter("atmo_storm_radius") > 1000.0, "the air knows of a storm far off")
+	ok((haze.get_shader_parameter("atmo_storm_at") as Vector3).length() > 20000.0, "and where it is")
+	settings.set_value("graphics", "high")
+	look._process(0.1)
+	ok(not sun.shadow_contact_shadows_allow, "no rows of dashes on ground far off")
+	world.surroundings["darkness"] = 0.9
+	look._process(5.0)
+	ok(env.tonemap_exposure > Look.EXPOSURE * 1.8, "eyes open up in a cave by day as well")
+	world.set_view(4, 0.0, 90500.0, 0.0, 0.0)
+	ok(haze.get_shader_parameter("atmo_storm_radius") == 0.0, "but not on a moon without one")
+	world.set_view(5, 900.0, 300.0, 900.0, 0.0)
+	look._process(0.1)
+	ok(sun.shadow_contact_shadows_allow, "but thin things on ships and stations touch what they stand on")
+	var ondra := Vector3(0.0, 0.0, -10.0)
+	ok(absf(World.star_size(5, Vector3.ZERO, Vector3.RIGHT, ondra) - 3.5 / 400.0) < 0.0002, "the star is as big as it is from that far")
+	ok(World.star_size(-1, Vector3(7.0e6, 0, 0), Vector3.LEFT, ondra) > 0.5, "and fills the view from close by")
 
 
 ## Timing the effects must leave the picture and the settings as they were.

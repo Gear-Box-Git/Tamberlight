@@ -11,6 +11,7 @@ from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh, T
 from ..kits.stackhouse import FRAME, KIT, PAINT
 from ..kits.station import KIT as STATION
+from ..stackhouse import dressing as D
 from ..stackhouse.ground import HALE, door, entry, finish, footing, lock, pad, room
 
 WHERE = {"body": HALE, "lat": -25.648, "lon": 0.406, "heading": 0, "elevation": -61.7, "radius": 57}
@@ -90,7 +91,21 @@ def arms(p):
     p.own_mesh("theatre", m)
     p.light(o + [0, 2.0, 0], "#F4F8FF", 4, 5, spot=50, far=50)
     s.put("sk_kitchenette", -3.6, -3.8).put("pr_locker", -1.2, -3.55).put("pr_tool_cart_teal", 2.4, -1.5, 30).put("sk_shelf_c", 3.5, -3.8).put("sk_shelf_a", 1.2, -3.8)
-    s.use("term_surgery", "terminal", 0.5, 1.1, 1.4, label="Surgery").use("term_shop", "terminal", 3.5, -2.7, 1.4, label="Medicine store")
+    m = Mesh()  # the store's own screen on the wall by the shelves, a ledge under it and the first-aid box beside
+
+    def store(w):
+        w.box("plastic", (0.66, 0.5, 0.07), (0, 1.42, 0.035), bevel=0.014, color="#33373A")
+        page(w, "stack_stores", (0.58, 0.42), (0, 1.42, 0.0725))
+        w.box("steel_clean", (0.7, 0.025, 0.24), (0, 1.02, 0.12), bevel=0.004)
+        for e in (-0.28, 0.28):
+            w.beam("steel_dark", (e, 0.82, 0.006), (e, 1.01, 0.2), 0.02, 0.008)
+        D.P.clipboard(w, (-0.14, 1.033, 0.13), 8)
+        D.P.tin(w, (0.22, 1.033, 0.12), 0, "#5E8C7F", "GAUZE", 0.05, 0.11)
+        D.first_aid(w, 0, 2.0)
+
+    D.wall(m, 17.15, Z - 3.8, 0, store)
+    p.own_mesh("store_screen", m, far=45, shadow=False)
+    s.use("term_surgery", "terminal", 0.5, 1.1, 1.4, label="Surgery").use("term_shop", "terminal", 4.9, -2.65, 1.0, label="Medicine store")
     q = room(p, "staff", 0, Z + 10, 8, 8, "navy", [("-z", *entry(0, *WIDE)), ("-x", -2, 2, 1.0, 2.3, "glass"), ("+x", -2, 2, 1.0, 2.3, "glass")], lining="timber_pale")
     door(p, "door_staff", 0, Z + 6, 180)
     q.put("sk_bunk", -2.6, 3.8, 180).put("sk_bunk", 2.6, 3.8, 180).put("sk_kitchenette", 0, 3.8, 180).put("sk_table", 1.8, -0.4).put("sk_stool", 1.1, -0.4)
@@ -154,7 +169,7 @@ def outside(p):
         m.rod("steel_satin", (x, 3.68, z), (x, 4.0, z), 0.05, seg=16)
         m.rod("steel_satin", (x, 3.82, z - 0.09), (x, 3.82, z + 0.09), 0.07, seg=16, caps=True)
         m.lathe("red", [(0.1, 3.90), (0.115, 3.91), (0.115, 3.925), (0.1, 3.935), (0.085, 3.925), (0.085, 3.91), (0.1, 3.90)], (x, 0, z), seg=22)
-        m.lathe("steel_clean", [(0.07, 0), (0.07, 0.03), (0.062, 0.032)], (x, 1.7, z - 0.7), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), seg=22)
+        m.lathe("steel_clean", [(0, 0), (0.07, 0), (0.07, 0.03), (0.062, 0.032)], (x, 1.7, z - 0.7), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), seg=22)
         m.lathe("window_warm", [(0.062, 0.028), (0, 0.028)], (x, 1.7, z - 0.7), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), seg=22, color=0.35)
         T.print_round(t := Mesh(), f"O2  {i + 1}", 0.17, 0.7015, 2.68, "#1B1D1F")
         m.merge(t, (x, 0, z), ry(180))

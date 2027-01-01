@@ -15,6 +15,8 @@ use tl_world::World;
 const PLOT_CELLS: i32 = 16;
 /// One tread: along, down.
 const STAIR: (f64, f64) = (0.28, 0.2);
+/// "Land for me" goes to a base of the pilot's own within this of the ship, over the ground, metres.
+pub const HOME_REACH: f64 = 40_000.0;
 const PORCH: f64 = 1.4;
 const RAMP_SLOPE: f64 = 0.24;
 /// Pieces that stand while a module is still being built.
@@ -99,6 +101,11 @@ fn stands(m: &ModuleLook) -> Option<(At, DVec2)> {
     let half = DVec2::new(f64::from(w), f64::from(d)) * 0.5;
     let c = (DVec2::new(f64::from(m.x), f64::from(m.z)) + half - f64::from(PLOT_CELLS) * 0.5) * s.cell;
     Some((At::new(DVec3::new(c.x, 0.0, c.y), 90.0 * f64::from(m.turn % 4)), half * s.cell))
+}
+
+/// The middle of a module's floor, in the base's axes.
+pub fn middle(m: &ModuleLook) -> Option<DVec3> {
+    stands(m).map(|s| s.0.pos)
 }
 
 /// Whether something this far across, at a spot in the base's axes, is where a module would stand.
@@ -309,7 +316,7 @@ impl<G: Fn(f64, f64) -> f64> Builder<G> {
 fn solid(modules: &[ModuleLook], ground: impl Fn(f64, f64) -> f64) -> Place {
     let doors = links(modules);
     let taken = cells(modules);
-    let place = Place { name: "base".into(), colliders: vec![], points: vec![], spawns: vec![], volumes: vec![], opaque: vec![] };
+    let place = Place { name: "base".into(), colliders: vec![], points: vec![], spawns: vec![], volumes: vec![], opaque: vec![], round: 0.0 };
     let mut b = Builder { place, ground };
     for m in modules {
         b.module(m, &doors, &taken);

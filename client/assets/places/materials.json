@@ -294,6 +294,14 @@
   "tile": 4.0,
   "emit": 0.0
  },
+ "grown_floor": {
+  "color": "#8E8A84",
+  "rough": 0.85,
+  "metal": 0.0,
+  "tex": "concrete",
+  "tile": 13.0,
+  "emit": 0.0
+ },
  "apron": {
   "color": "#6E6A64",
   "rough": 0.8,
@@ -311,6 +319,103 @@
   "tile": 24.0,
   "emit": 0.0,
   "spec": 1.0
+ },
+ "apron_dry": {
+  "color": "#7A756E",
+  "rough": 0.9,
+  "metal": 0.0,
+  "tex": "dry_slab",
+  "tile": 14.0,
+  "emit": 0.0
+ },
+ "pad_dry": {
+  "color": "#7A756E",
+  "rough": 0.9,
+  "metal": 0.0,
+  "tex": "dry_slab",
+  "tile": 24.0,
+  "emit": 0.0
+ },
+ "snow": {
+  "color": "#FFFFFF",
+  "rough": 0.9,
+  "metal": 0.0,
+  "tex": "snow",
+  "tile": 5.0,
+  "emit": 0.0
+ },
+ "blown_sand": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "blown_sand",
+  "tile": 4.0,
+  "emit": 0.0,
+  "spec": 0.2
+ },
+ "blown_snow": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "blown_snow",
+  "tile": 4.0,
+  "emit": 0.0,
+  "spec": 0.2
+ },
+ "blown_dust": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "blown_dust",
+  "tile": 4.0,
+  "emit": 0.0,
+  "spec": 0.2
+ },
+ "hill_dust": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "blown_dust",
+  "tile": 4.0,
+  "emit": 0.0,
+  "spec": 0.2,
+  "wrap": true
+ },
+ "hill_rock": {
+  "color": "#A8714F",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "rock",
+  "tile": 14.0,
+  "emit": 0.0,
+  "wrap": true
+ },
+ "hill_ice": {
+  "color": "#FFFFFF",
+  "rough": 0.8,
+  "metal": 0.0,
+  "tex": "blown_snow",
+  "tile": 6.0,
+  "emit": 0.0,
+  "spec": 0.3,
+  "wrap": true
+ },
+ "hill_stone": {
+  "color": "#A39E97",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "stone",
+  "tile": 12.0,
+  "emit": 0.0,
+  "wrap": true
+ },
+ "loose_rock": {
+  "color": "#FFFFFF",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "rock",
+  "tile": 3.0,
+  "emit": 0.0
  },
  "cliff": {
   "color": "#A8714F",
@@ -352,6 +457,14 @@
   "tile": 2.0,
   "emit": 0.0
  },
+ "terrazzo_hall": {
+  "color": "#B9B3AB",
+  "rough": 0.36,
+  "metal": 0.0,
+  "tex": "terrazzo",
+  "tile": 2.0,
+  "emit": 0.0
+ },
  "timber": {
   "color": "#7A5C43",
   "rough": 0.6,
@@ -375,6 +488,46 @@
   "tex": "wood",
   "tile": 1.5,
   "emit": 0.0
+ },
+ "plaster_white": {
+  "color": "#E6E4DE",
+  "rough": 0.86,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0
+ },
+ "bronze": {
+  "color": "#FFFFFF",
+  "rough": 0.42,
+  "metal": 0.9,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0
+ },
+ "sign_ink": {
+  "color": "#F1EEE6",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
+ },
+ "sign_amber": {
+  "color": "#F0B23A",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
+ },
+ "sign_go": {
+  "color": "#6FD39A",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
  },
  "plaster": {
   "color": "#CDBFA6",
@@ -417,21 +570,20 @@
   "emit": 0.0
  },
  "flagstone": {
-  "color": "#5C5148",
-  "rough": 0.6,
+  "color": "#7F7163",
+  "rough": 0.9,
   "metal": 0.0,
   "tex": "flagstone",
   "tile": 4.0,
   "emit": 0.0
  },
  "flagstone_wet": {
-  "color": "#5C5148",
-  "rough": 0.34,
+  "color": "#857566",
+  "rough": 0.85,
   "metal": 0.0,
   "tex": "flagstone",
   "tile": 4.0,
-  "emit": 0.0,
-  "spec": 1.0
+  "emit": 0.0
  },
  "rock": {
   "color": "#A8714F",
@@ -441,6 +593,23 @@
   "tile": 14.0,
   "emit": 0.0
  },
+ "stone": {
+  "color": "#8D8C88",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "broken",
+  "tile": 1.6,
+  "emit": 0.0
+ },
+ "ore": {
+  "color": "#E2E0DA",
+  "rough": 0.8,
+  "metal": 1.0,
+  "tex": "ore",
+  "tile": 1.1,
+  "emit": 0.0,
+  "metal_map": true
+ },
  "tile_white": {
   "color": "#D6D8D4",
   "rough": 0.25,
@@ -448,6 +617,15 @@
   "tex": "tile",
   "tile": 1.2,
   "emit": 0.0
+ },
+ "tile_street": {
+  "color": "#D6D8D4",
+  "rough": 0.6,
+  "metal": 0.0,
+  "tex": "tile",
+  "tile": 1.2,
+  "emit": 0.0,
+  "spec": 0.3
  },
  "cloth": {
   "color": "#FFFFFF",
@@ -534,6 +712,14 @@
   "tile": 2.0,
   "emit": 0.0
  },
+ "mirror": {
+  "color": "#FFFFFF",
+  "rough": 0.05,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0
+ },
  "steel_clean": {
   "color": "#C9CCCE",
   "rough": 0.3,
@@ -566,6 +752,25 @@
   "tile": 2.0,
   "emit": 0.0,
   "double": true
+ },
+ "glass_hall": {
+  "color": "#1A2223",
+  "rough": 0.06,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0,
+  "alpha": 0.07,
+  "spec": 0.35
+ },
+ "bark": {
+  "color": "#5B4A3B",
+  "rough": 0.9,
+  "metal": 0.0,
+  "tex": "wood",
+  "tile": 1.5,
+  "emit": 0.0,
+  "bump": 1.0
  },
  "glass_clear": {
   "color": "#DCE8E5",
@@ -674,6 +879,15 @@
   "tile": 2.0,
   "emit": 1.4
  },
+ "window_room": {
+  "color": "#FFFFFF",
+  "rough": 0.12,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.75,
+  "glow": "rooms"
+ },
  "window_dusk": {
   "color": "#FFCE93",
   "rough": 0.4,
@@ -738,5 +952,15 @@
   "tile": 2.0,
   "emit": 0.0,
   "double": true
+ },
+ "lantern_leaf_cut": {
+  "color": "#FFFFFF",
+  "rough": 1.0,
+  "metal": 0.0,
+  "tex": "leaves",
+  "tile": 1.0,
+  "emit": 0.0,
+  "cut": true,
+  "open": true
  }
 }

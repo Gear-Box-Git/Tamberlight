@@ -84,6 +84,12 @@ def meshes(model):
             yield i, stuff, pos[order].reshape(-1, 3, 3)
 
 
+def land(name):
+    """How far the open ground lies under the yard of an outpost, metres. 0.2 unless the world's data says otherwise."""
+    row = re.search(r'scene: "%s"[^\n]*under: ([\d.]+)' % re.escape(name), (ROOT / "data/world/sites.ron").read_text())
+    return float(row[1]) if row else 0.2
+
+
 def place(name, folder=PLACES):
     """(drawn, solid boxes, spots people start or stand at, doors drawn but not solid)"""
     d = json.loads((folder / f"{name}.json").read_text())
@@ -123,6 +129,9 @@ def place(name, folder=PLACES):
             turn, origin = about_y(p["turn"] * o), np.array(p["origin"], float)
             at, rot = origin + turn @ (at - origin) + np.array(p["travel"]) * o, turn @ rot
         rows.append((at, c["half"], rot, c["point"] or "box {} ({:.1f} x {:.1f} x {:.1f} m)".format(i, *(2 * np.array(c["half"])))))
+    # The prison mine stands on the rock of its cave, which is in neither file: two level floors.
+    if name == "hale_prison":
+        rows += [(np.array([-22.0, top - 0.05, 20.0]), [90.0, 0.05, 70.0], np.eye(3), "the rock") for top in (0.0, -15.0)]
     spots = [s["at"] for s in d["spawns"]] + [p["at"] for p in d["points"]]
     solid = {c["point"] for c in d["colliders"]}
     hollow = [n for n in moves if n not in solid and d["own"] and n in kit(name)]

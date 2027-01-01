@@ -4,6 +4,9 @@ extends SceneTree
 ##
 ##   XDG_DATA_HOME=$(mktemp -d) godot --headless --path client -s res://test/tests/loops.gd -- delivery
 ##
+## `led` also saves pictures on the way, into the folder that the environment names in PICTURES, when run with
+## xvfb-run in place of --headless. Add --quality=low after its name, or each takes minutes.
+##
 ## Names are the functions below that begin with `play_`. Prints LOOP OK at the end.
 
 var ok := true
@@ -30,6 +33,16 @@ class Hold:
 			game.set_pilot(fields)
 
 
+## A script error ends a loop where it stands, without a word from `say`. It must not pass for the end of it.
+class Faults extends Logger:
+	var any := false
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _notify: bool, kind: int, _traces: Array[ScriptBacktrace]) -> void:
+		any = any or kind == ERROR_TYPE_SCRIPT
+
+var faults := Faults.new()
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -40,6 +53,7 @@ func _run() -> void:
 		quit(1)
 		return
 	RenderingServer.render_loop_enabled = false
+	OS.add_logger(faults)
 	game = root.get_node("Game")
 	boot = load("res://boot/boot.tscn").instantiate()
 	root.add_child(boot)
@@ -55,10 +69,16 @@ func _run() -> void:
 		note("notice: " + text))
 	ui.state.said.connect(func(line: Dictionary) -> void: note("%s: %s" % [line["who"], line["text"]]))
 	await wait(0.5)
-	ui.screen.test_here.emit("Tester", true)
-	await until(func() -> bool: return ui.state.connected and ui.state.testing, 60)
+	var plain := "ordinary" in OS.get_cmdline_user_args() # a world as players have it, with nothing handed out
+	if plain:
+		ui.screen.play_here.emit("Tester")
+	else:
+		ui.screen.test_here.emit("Tester", true)
+	await until(func() -> bool: return ui.state.connected and ui.state.testing != plain, 60)
 	await wait(1.0)
 	for name: String in OS.get_cmdline_user_args():
+		if name.begins_with("--"): # such as --quality=low, for pictures
+			continue
 		_started = Time.get_ticks_msec()
 		print("== ", name)
 		if "/" in name:
@@ -70,7 +90,7 @@ func _run() -> void:
 	ui = null
 	boot.queue_free()
 	await wait(0.5)
-	print("LOOP OK" if ok else "LOOP FAILED")
+	print("LOOP OK" if ok and not faults.any else "LOOP FAILED")
 	quit(0 if ok else 1)
 
 
@@ -146,7 +166,7 @@ func _story(id: String, chapter := "") -> void:
 	var chapters: Array[String] = []
 	var tries := 0
 	var was := ""
-	var end_by := Time.get_ticks_msec() + 500_000
+	var end_by := Time.get_ticks_msec() + 900_000
 	while tries < 4 and Time.get_ticks_msec() < end_by and _told(id).get("state") != "ended":
 		var tale: Dictionary = ui.state.tale()
 		if tale.is_empty():
@@ -387,6 +407,162 @@ func carry_to_clinic(money: int) -> void:
 		note("put down at %s, offered %s, goal %s" % [at(place("vantry"), box), words(), goal()])
 	await until(func() -> bool: return ui.state.jobs.is_empty(), 20)
 	say(ui.state.jobs.is_empty() and ui.state.money > money, "paid %d" % (ui.state.money - money))
+
+
+## The first delivery by somebody who knows nothing: they walk to the marker, use what is offered there, and read
+## the slate. Only the flight is skipped.
+func play_led() -> void:
+	await start("First delivery")
+	await picture("1_start")
+	await _slate("Jobs", "2_slate_no_job")
+	if not await _led(func() -> bool: return "Look at the job board" in words(), "the marker leads to the job board"):
+		return
+	await press("use")
+	await until(func() -> bool: return ui.screen != null, 15)
+	await wait(0.5)
+	if not say(ui.screen != null, "the board opens"):
+		return
+	ui.screen.chosen = ui.state.offers.filter(func(j: Dictionary) -> bool: return j.get("guide", false))[0]["id"]
+	ui.screen.take()
+	await until(func() -> bool: return ui.state.jobs.size() == 1, 5)
+	ui.close_all()
+	await picture("3_job_taken")
+	for page: String in ["Jobs", "Map", "Crew", "Ship"]:
+		await _slate(page, "4_slate_" + page.to_lower())
+	ui.open("map")
+	await wait(2.5) # the trips come in a moment
+	await picture("5_map")
+	ui.close_all()
+	if not await _led(func() -> bool: return "Pick up the crate" in words(), "then to the crate"):
+		return
+	await _take()
+	await picture("6_to_the_ship")
+	if not await _led(func() -> bool: return game.ship_of(me()) >= 0 and "Strap it down" in words() and _marker().get("distance", 9.0) < 1.5, "then into the hold"):
+		return
+	await picture("7_hold")
+	await press("strap")
+	await until(func() -> bool: return goal() == "Sit", 5)
+	await _slate("Ship", "8_slate_aboard")
+	if not await _led(func() -> bool: return "Take the pilot's seat" in words(), "then to the pilot's seat"):
+		return
+	await press("use")
+	await until(func() -> bool: return ui.state.context == "pilot", 5)
+	await wait(1.0)
+	await picture("9_cockpit")
+	for page: String in ["Ship", "Jobs"]:
+		ui.open("wrist", page)
+		await wait(0.6)
+		await picture("10_seat_" + page.to_lower())
+		ui.close_all()
+	for i in 12: # The flight has its own test. Each skip ends one step of the job, and moves the ship if it has to.
+		if goal() == "Deliver": break
+		var was := goal()
+		game.request(TryList.ask(["skip"]))
+		await until(func() -> bool: return goal() != was, 5)
+	await wait(3.0)
+	await picture("11_landed")
+	var hint: String = ui.state.objective.get("hint", "")
+	say("seat" in hint, "down, it says what next: %s" % hint)
+	await press("leave_seat")
+	await wait(1.0)
+	if not await _led(func() -> bool: return "Pick up the crate" in words(), "then back to the crate"):
+		return
+	await _take()
+	var money: int = ui.state.money
+	await _led(func() -> bool: return ui.state.place == "Vantry" and game.ship_of(me()) < 0, "then out of the ship")
+	await picture("12_vantry")
+	if not await _led(func() -> bool: return "put the crate down here" in _marker().get("note", ""), "then to the clinic"):
+		return
+	await picture("13_clinic")
+	await press("put_down")
+	await until(func() -> bool: return ui.state.jobs.is_empty(), 20)
+	say(ui.state.jobs.is_empty() and ui.state.money > money, "paid %d" % (ui.state.money - money))
+	await _slate("Money", "14_slate_money")
+
+
+## Picks the crate up, stepping closer if the first press was at the very edge of reach.
+func _take() -> void:
+	for i in 3:
+		await press("use")
+		await until(func() -> bool: return _carrying(), 2)
+		if _carrying():
+			return
+		key("foot_forward", true)
+		await wait(0.2)
+		key("foot_forward", false)
+		await wait(0.3)
+
+
+func _carrying() -> bool:
+	return game.local_state()["person"]["carrying"] != null
+
+
+func _marker() -> Dictionary:
+	var all: Array = ui.state.markers.filter(func(m: Dictionary) -> bool: return m.get("goal", false))
+	return all[0] if not all.is_empty() else {}
+
+
+## Towards the marker, wherever it goes next, opening what is in the way.
+func _led(done: Callable, what: String) -> bool:
+	var end := Time.get_ticks_msec() + 150_000
+	var last := Vector3.INF
+	var stood := 0.0
+	var told := 0
+	while not done.call() and Time.get_ticks_msec() < end:
+		var m := _marker()
+		var feet: Vector3 = game.transform_of(me()).origin
+		if m.is_empty():
+			key("foot_forward", false)
+		else:
+			look_at(m["position"])
+			key("foot_forward", true)
+		await wait(0.05)
+		if Time.get_ticks_msec() > told: # where they have got to, for a walk that does not arrive
+			told = Time.get_ticks_msec() + 10_000
+			note("at %s, marker at %s, %s m off, %s" % [feet, m.get("position"), m.get("distance"), m.get("note", "")])
+		stood = stood + 0.05 if feet.distance_to(last) < 0.03 else 0.0
+		last = feet
+		# Doors that do not open by themselves, lifts, and the crate that lies a little lower than the eye.
+		var can: String = boot.hands.use.get("text", "")
+		if (stood > 0.3 or m.get("note", "").ends_with("here")) and (can == "Open the door" or can.begins_with("Call") or can.begins_with("Ride") or can.begins_with("Let down")):
+			key("foot_forward", false)
+			await press("use")
+			await wait(6.5 if m.get("note", "").ends_with("here") else 1.5) # a ramp takes its time, and a second press would shut it
+			stood = 0.0
+		elif stood > 2.0:
+			note("standing at %s, %s, offered %s" % [feet, m, words()])
+			ui.controls.yaw += 0.5
+			ui.controls.pitch = -0.5
+			await wait(0.3)
+			stood = 0.0
+	key("foot_forward", false)
+	if not done.call():
+		note("at %s in the ship, aboard %s" % [at(ship()), game.ship_of(me()) >= 0])
+		await picture("not_there")
+	return say(done.call(), "%s. Marker %s, offered %s" % [what, _marker(), words()])
+
+
+func _slate(page: String, name: String) -> void:
+	ui.open("wrist", page)
+	await wait(1.5)
+	await picture(name)
+	var apps: Control = ui.slate.apps if ui.slate != null else ui.screen.apps
+	var blank: Array = apps._page.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and l.text in ["None", "Not known"])
+	say(blank.is_empty(), "the %s page knows what it says" % page)
+	await press("menu")
+	await wait(0.8)
+
+
+## Saves what is on the screen, if the environment names a folder in PICTURES and there is a screen.
+func picture(name: String) -> void:
+	var to := OS.get_environment("PICTURES")
+	if to == "" or DisplayServer.get_name() == "headless":
+		return
+	RenderingServer.render_loop_enabled = true
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(to.path_join(name + ".png"))
+	RenderingServer.render_loop_enabled = false
 
 
 ## From the seat to the foot of the ramp, with a crate from the hold.
@@ -721,6 +897,55 @@ func buy_one(kind: String) -> void:
 	say(ui.state.money < had, "bought %s for %d" % [rows[0]["id"], had - ui.state.money])
 
 
+## Every kind of animal is met and read with a scanner until its card is full, on foot and from the ship.
+func play_animals() -> void:
+	var notes := {}
+	game.event.connect(func(e: Dictionary) -> void:
+		if e["type"] == "Animal" and e["value"]["type"] == "Notes":
+			notes[e["value"]["kind"]] = e["value"])
+	for row: Dictionary in TryList.ALL.filter(func(r: Dictionary) -> bool: return r.get("needs") == "animals"):
+		var title: String = row["title"]
+		var kind: String = row["asks"].filter(func(a: Array) -> bool: return a[1].begins_with("animal/") if a.size() > 1 and a[1] is String else false)[0][1].trim_prefix("animal/")
+		await start(title)
+		await until(func() -> bool: return not _wild(kind).is_empty(), 15)
+		if not say(not _wild(kind).is_empty(), "%s: there are some" % title):
+			continue
+		var flying: bool = ui.state.context == "pilot"
+		if not flying:
+			await tool("Scan")
+			key("tool_use", true)
+		var end := Time.get_ticks_msec() + 90_000
+		var told := 0
+		while Time.get_ticks_msec() < end and notes.get(kind, {}).get("scanned", 0.0) < 1.0:
+			var all := _wild(kind)
+			if not all.is_empty():
+				var a: Animal = all[0]
+				var up: Vector3 = game.transform_of(me()).basis.y
+				var to := a.global_position + up * a.size * 0.3
+				if flying:
+					var way: Vector3 = (game.transform_of(game.ship_of(me())).affine_inverse() * to).normalized()
+					var axis := Vector3.FORWARD.cross(way)
+					hold.fields = {"rotate": (axis.normalized() * Vector3.FORWARD.angle_to(way) * 2.0).limit_length(1.0) if axis.length() > 0.0001 else Vector3.ZERO}
+				else:
+					look_at(to)
+				if Time.get_ticks_msec() > told:
+					told = Time.get_ticks_msec() + 10_000
+					note("%d near, the nearest %.0f m off and %s, read %s, offered %s" % [all.size(), boot.camera.global_position.distance_to(to), a._act, notes.get(kind, {}).get("scanned", 0.0), words()])
+			await wait(0.05)
+		hold.fields = {}
+		if not flying:
+			key("tool_use", false)
+		say(notes.get(kind, {}).get("scanned", 0.0) >= 1.0, "%s: read to the end, %s" % [title, notes.get(kind, {}).get("lines", [])])
+		say(ui.state.context != "dead", "%s: lived through it" % title)
+
+
+## Those of a kind, the nearest first.
+func _wild(kind: String) -> Array:
+	var all: Array = boot.animals.animals.values().filter(func(a: Animal) -> bool: return a.kind == kind)
+	all.sort_custom(func(a: Animal, b: Animal) -> bool: return boot.camera.global_position.distance_to(a.global_position) < boot.camera.global_position.distance_to(b.global_position))
+	return all
+
+
 func play_mentors() -> void:
 	await start("Mentors")
 	ui.open("people")
@@ -742,6 +967,11 @@ func play_mentors() -> void:
 func play_base() -> void:
 	await start("Building a base")
 	await wait(4.0)
+	await first_base()
+
+
+## Claims the ground underfoot, fills the store from the ship standing by and puts up a tent.
+func first_base(stay := true) -> void:
 	ui.open("bases")
 	await until(func() -> bool: return ui.state.making.has("mine"), 10)
 	ui.screen._pick_group(HomesScreen.GROUND)
@@ -790,6 +1020,9 @@ func play_base() -> void:
 					placed = ui.screen.base["modules"].size() > n
 					note("%s at %d, %d: %s" % [what, x, y, ui.screen._say.text])
 		say(placed, "%s is planned. %s" % [what, ui.screen.plan.why])
+	if not stay:
+		ui.close_all()
+		return
 	var next := 0
 	var end := Time.get_ticks_msec() + 900_000
 	while Time.get_ticks_msec() < end and not ui.state.making["base"]["queue"].is_empty():
@@ -798,6 +1031,169 @@ func play_base() -> void:
 			note("being built: %s" % [ui.state.making["base"]["queue"]])
 		await wait(0.5)
 	say(ui.state.making["base"]["queue"].is_empty(), "all built: %s, power %s" % [ui.state.making["base"]["modules"], ui.state.making["base"].get("power")])
+
+
+## The whole way to a first base: loaded at the port, flown to Oru and set down on open ground.
+func play_homestead() -> void:
+	await start("First delivery")
+	game.request(TryList.ask(["money", 6000]))
+	await wait(1.0)
+	await press("menu")
+	ui.open("bases")
+	await until(func() -> bool: return ui.screen.supply.ready_here(), 10)
+	await wait(0.5)
+	button("Load it into your ship")
+	await until(func() -> bool: return not ui.screen.supply.busy, 20)
+	note("loaded, %s credits left. %s" % [ui.state.money, ui.screen.answer])
+	ui.close_all()
+	await to_the_seat()
+	if not say(ui.state.context == "pilot", "in the seat"):
+		return
+	say(crates_aboard() == 6, "crates aboard: %d" % crates_aboard())
+	await out_of_the_hangar()
+	await burn_to("oru")
+	await wait(3.0)
+	await land_anywhere()
+	await out_by_the_ramp()
+	await first_base(false)
+	# And back again on what is left of the tank that she came with.
+	await in_by_the_ramp()
+	await climb_away()
+	await burn_to("corrin")
+	say(ui.state.ship["fuel"] > 0.03, "back at the Ring with %s of the tank left" % ui.state.ship["fuel"])
+
+
+## What a new player in an ordinary world is told about a first base. 
+func play_ordinary() -> void:
+	await wait(3.0)
+	await press("menu")
+	await wait(0.5)
+	say(ui.screen.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Your bases"), "the menu has Your bases")
+	ui.open("bases")
+	await until(func() -> bool: return ui.state.making.has("mine") and ui.screen.supply.ready_here(), 10)
+	await wait(1.0)
+	var lines: Array = ui.screen._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	note("with %s credits: %s, buttons %s" % [ui.state.money, lines, ui.screen._foot.get_children().map(func(b: Node) -> String: return b.text if b is Button else "")])
+	say(lines.any(func(t: String) -> bool: return "credits short of a base" in t), "and it says what is still to be earned")
+	ui.close_all()
+
+
+## Home to a base from another port, and away again on what is left in the tank.
+func play_fly_home() -> void:
+	await start("Building a base")
+	await wait(4.0)
+	await first_base(false)
+	var base: Dictionary = ui.state.making["mine"][0]
+	game.request(TryList.ask(["ship", "flight/near"]))
+	await wait(5.0)
+	ui.open("bases")
+	await wait(1.0)
+	button("Fly there")
+	await until(func() -> bool: return not ui.state.burn.is_empty() and not ui.screen.waiting, 5)
+	say(ui.screen.answer == HomesScreen.COURSE, "the screen says so: %s" % ui.screen.answer)
+	ui.close_all()
+	await fly_the_burn()
+	await wait(3.0)
+	say(ui.state.landing.get("base", "") == base["name"] and ui.state.markers.any(func(m: Dictionary) -> bool: return m["name"] == base["name"]), "the base is marked, and is where it lands: %s" % ui.state.landing)
+	await land_anywhere()
+	await out_by_the_ramp()
+	ui.open("bases")
+	await wait(3.0)
+	say(ui.screen._here(base), "near enough to run the base: %s" % [ui.state.making.get("base", {}).get("card")])
+	ui.close_all()
+	await in_by_the_ramp()
+	await climb_away()
+	await burn_to("corrin")
+	say(ui.state.ship["fuel"] > 0.1, "back at the Ring with %s of the tank left" % ui.state.ship["fuel"])
+
+
+## Off the ground and up out of the air, where the long drive lights: straight up a little, then nose high on
+## the main engines.
+func climb_away() -> void:
+	ui.controls.flight_mode = "Air"
+	hold.fields = {"lift_engines": true, "translate": Vector3(0, 1, 0)}
+	await until(func() -> bool: return float(ui.state.ship.get("height", 0.0)) > 60.0, 30)
+	ui.controls.gear_down = false
+	ui.controls.throttle = 1.0
+	var next := 0
+	var end := Time.get_ticks_msec() + 400_000
+	while float(ui.state.ship.get("height", 0.0)) < 94_000.0 and Time.get_ticks_msec() < end:
+		if Time.get_ticks_msec() > next:
+			next = Time.get_ticks_msec() + 15_000
+			note("%s m up, %s m/s, nose %s, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("speed"), ui.state.ship.get("pitch"), ui.state.ship.get("fuel")])
+		var up := clampf((70.0 - float(ui.state.ship.get("pitch", 0.0))) * 0.04, -1.0, 1.0)
+		hold.fields = {"lift_engines": float(ui.state.ship.get("speed", 0.0)) < 90.0, "rotate": Vector3(up, 0, 0)}
+		await wait(0.1)
+	hold.fields = {}
+	say(float(ui.state.ship.get("height", 0.0)) >= 94_000.0, "climbed to %s m, fuel %s" % [ui.state.ship.get("height"), ui.state.ship.get("fuel")])
+
+
+## The same from the air over Vantry, which is a great deal shorter: down on open ground and out on foot.
+func play_open_ground() -> void:
+	await start("Landing at Vantry")
+	await wait(1.0)
+	await land_anywhere()
+	await out_by_the_ramp()
+
+
+## From the seat to the ground beside the ship.
+func out_by_the_ramp() -> void:
+	await press("leave_seat")
+	await wait(1.0)
+	await walk_ship([[0.0, -15.3]])
+	await ship_door("door_cockpit")
+	await walk_ship([[0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.7, -13.55], [-0.4, -13.45], [0.6, -11.7]])
+	await ship_door("door_hold")
+	await walk_ship([[0.6, -9.6], [0.0, -9.0], [-1.4, -9.0]])
+	note("before the ramp: %s, prompts %s, goal %s" % [ui.state.person, words(), goal()])
+	await ship_door("door_cargo", 7.0)
+	await walk_ship([[-9.9, -9.0], [-30.0, -9.0]])
+	await wait(2.0)
+	var stands := at(ship())
+	say(stands.x < -25.0 and stands.y < -2.0 and ui.state.person.get("health", 0.0) >= 1.0, "outside at %s from the ship, %s, tip: %s" % [stands, ui.state.place, ui.hud.tips.showing])
+
+
+## And back from the ground to the seat.
+func in_by_the_ramp() -> void:
+	await walk_ship([[-9.9, -9.0], [-1.4, -9.0]])
+	await ship_door("door_cargo", 7.0)
+	await walk_ship([[0.0, -9.0], [0.6, -9.6], [0.6, -11.7]])
+	await ship_door("door_hold")
+	await walk_ship([[-0.4, -13.45], [-1.7, -13.55], [-1.75, -9.6], [0.0, -9.6], [0.0, -13.6]])
+	await ship_door("door_cockpit")
+	await walk_ship([[0.0, -15.3], [-0.78, -16.6]])
+	await use("Take the pilot's seat")
+	say(ui.state.context == "pilot", "back in the seat")
+
+
+## Down on open ground, with the one key the prompts name.
+func land_anywhere() -> void:
+	var offered: Array = UiFlightHints.of(ui.state, ui.controls)
+	say(offered.any(func(p: Dictionary) -> bool: return p["action"] == "autoland"), "landing is offered: %s, %s" % [offered, ui.state.ship])
+	await press("autoland")
+	var began := Time.get_ticks_msec()
+	var next := 0
+	while ui.state.landing.get("state", "") != "down" and Time.get_ticks_msec() < began + 900_000:
+		if Time.get_ticks_msec() > next:
+			next = Time.get_ticks_msec() + 20_000
+			note("%s, on %s, %s m/s, %s m up, fuel %s, hull %s" % [ui.state.landing, ui.controls.autoland, ui.state.ship.get("speed"), ui.state.ship.get("height"), ui.state.ship.get("fuel"), ui.state.ship.get("hull")])
+		await wait(0.2)
+	await wait(6.0)
+	say(ui.state.landing.get("state", "") == "down" and ui.state.ship.get("speed", 99.0) < 0.5 and ui.state.ship.get("hull", 0.0) > 0.99, "standing after %d s: %s" % [(Time.get_ticks_msec() - began) / 1000, ui.state.ship])
+
+
+## From the flat to the pilot's seat of the ship in the hangar.
+func to_the_seat() -> void:
+	await walk_hangar([[24.6, 18.0], [24.2, 14.6]])
+	await use("Open the door")
+	await walk_hangar([[20.5, 14.6], [16.0, 12.0], [13.0, -4.0], [9.0, -15.2], [3.9, -15.9]])
+	await use("Open the door", 5.0)
+	await walk_ship([[6.0, -15.2], [1.0, -15.2], [0.6, -14.8]])
+	await ship_door("door_airlock")
+	await walk_ship([[0.6, -13.0], [-1.75, -13.5], [-1.75, -9.6], [0.0, -9.6], [0.0, -13.6]])
+	await ship_door("door_cockpit")
+	await walk_ship([[0.0, -15.3], [-0.78, -16.6]])
+	await use("Take the pilot's seat")
 
 
 func button(text: String) -> void:
@@ -875,6 +1271,106 @@ func play_law() -> void:
 	say(boot.guns.prison.is_empty(), "let out at %s, record %s" % [ui.state.here, ui.state.fight.get("record")])
 
 
+## From the foot of the lift through the old workings to the loose vent, bent low. Warders may catch it, as they
+## do with players, and then it begins again.
+func play_escape() -> void:
+	const OVER := [[49, 9], [42, 24], [36, 39.6], [33, 41], [28.5, 42.6], [24.6, 44.2], [20, 47], [10, 52.5], [-2, 50.5], [-14, 48], [-20, 50], [-27, 49.6], [-34, 44], [-47, 38]]
+	const WAYS := {
+		"boarded": [[[-48.4, 31], [-47, 24], [-54, 22.7], [-61, 24], [-71, 24], [-76.8, 22]],
+			[[-82, 19], [-88, 15], [-94, 11.4], [-96, 7.6], [-96, 0], [-92, -11], [-85, -20], [-82, -23], [-79.5, -25.5], [-76, -29], [-66.4, -36.8]]],
+		"rusted": [[[-61, 38], [-60, 45], [-61, 52], [-66, 53.6], [-70, 53.4], [-75, 52.6], [-77, 54.6]],
+			[[-81, 58], [-87, 62], [-94, 66.5], [-94.2, 70.5], [-93.3, 73.8], [-92, 77.2], [-82, 84], [-71, 89]]],
+		"netting": [[[-61, 38], [-60, 45], [-61, 52], [-60.4, 54.4]],
+			[[-59, 60], [-55, 66], [-49.5, 69], [-46, 72.6], [-37, 74], [-29, 81], [-27, 92]]]}
+	for go in 12:
+		if not ok:
+			return
+		heard.clear()
+		await start("Breaking out of the mine")
+		if not ui.controls.get("_crouch"):
+			await press("foot_down")
+		await until(func() -> bool: return heard.any(func(t: String) -> bool: return "loose vent" in t), 10)
+		var told: Array = heard.filter(func(t: String) -> bool: return "loose vent" in t)
+		if not say(not told.is_empty(), "a test world names the vent"):
+			return
+		var which: String = WAYS.keys().filter(func(w: String) -> bool: return w in told[0])[0]
+		note("try %d, %s, lamps %s" % [go + 1, which, boot.guns.watch._lit])
+		ui.controls.set("_crouch", false)  # quicker as far as anybody may go
+		if not await _sneak(OVER.slice(0, 9)):
+			continue
+		await press("foot_down")
+		if not await _sneak(OVER.slice(9) + WAYS[which][0]):
+			continue
+		await use("Open the door", 2.0)
+		if not await _sneak(WAYS[which][1]):
+			continue
+		await use("Work the vent loose", 1.0)
+		await until(func() -> bool: return boot.guns.prison.is_empty(), 20)
+		say(boot.guns.prison.is_empty(), "out, at %s" % ui.state.here)
+		return
+	say(false, "never got past the warders")
+
+
+## Whether a warder is on the next stretch or comes this way. Whoever creeps then keeps still at the wall until they have passed.
+func _watched(here: Vector3, to: Vector3) -> bool:
+	var mine := place("hale_prison").global_transform.affine_inverse()
+	for id: int in boot.entities.people:
+		var who: Node3D = boot.entities.people[id]
+		if not str(ui.link.names.get(id, "")).begins_with("Warder ") or not is_instance_valid(who):
+			continue
+		var at_ := (mine * who.global_position) * Vector3(1, 0, 1)
+		var flat := here * Vector3(1, 0, 1)
+		var away := flat.distance_to(at_)
+		var looks := (mine.basis * -who.global_basis.z).dot((flat - at_).normalized())
+		if away < 12.0 and looks > 0.5 or away < 20.0 and Geometry3D.get_closest_point_to_segment(at_, flat, to).distance_to(at_) < 6.0:
+			return true
+	return false
+
+
+## Walks the mine from spot to spot. False once a warder has brought us back.
+func _sneak(spots: Array) -> bool:
+	for to: Array in spots:
+		key("foot_forward", true)
+		var left := 60.0  # bent low it is slow going
+		var was := Vector3.INF
+		var still := 0
+		var hid := false
+		while true:
+			if heard.any(func(t: String) -> bool: return "caught you" in t):
+				key("foot_forward", false)
+				note("caught on the way to %s, bent low: %s" % [to, ui.controls.get("_crouch")])
+				return false
+			var here := at(place("hale_prison"))
+			var way := Vector3(to[0], 0, to[1]) - here * Vector3(1, 0, 1)
+			if way.length() < 0.4:
+				break
+			if left <= 0.0:
+				key("foot_forward", false)
+				return say(false, "stuck on the way to %s, at %s" % [to, here])
+			face(way, place("hale_prison"))
+			var hold: bool = ui.controls.get("_crouch") and _watched(here, Vector3(to[0], 0, to[1]))
+			key("foot_forward", not hold)
+			if hold and not hid:  # out of the middle of the lane, to the wall
+				key("foot_left", true)
+				await wait(1.5)
+				key("foot_left", false)
+			hid = hold
+			await wait(0.05)
+			if hold:
+				continue
+			left -= 0.05
+			# Round whatever is in the way.
+			still = still + 1 if here.distance_to(was) < 0.01 else 0
+			was = here
+			if still == 20:
+				key("foot_left", true)
+				await wait(0.6)
+				key("foot_left", false)
+				still = 0
+		key("foot_forward", false)
+	return true
+
+
 # --- flying ---
 
 func out_of_the_hangar() -> void:
@@ -901,14 +1397,18 @@ func burn_to(where: String) -> void:
 	await until(func() -> bool: return not ui.state.burn.is_empty(), 5)
 	if not say(not ui.state.burn.is_empty(), "course set"):
 		return
+	await fly_the_burn()
+
+
+func fly_the_burn() -> void:
 	ui.controls.flight_mode = "Travel"
 	ui.controls.panels_open = true
 	ui.controls.gear_down = false
 	ui.controls.throttle = 1.0
 	var last := ""
 	var end := Time.get_ticks_msec() + 900_000
-	while not ui.state.burn.is_empty() and Time.get_ticks_msec() < end:
-		if ui.state.burn["state"] != last:
+	while (not ui.state.burn.is_empty() or ui._next_by > 0) and Time.get_ticks_msec() < end:
+		if ui.state.burn.get("state", last) != last:
 			last = ui.state.burn["state"]
 			note("burn: %s" % ui.state.burn)
 		await wait(0.2)

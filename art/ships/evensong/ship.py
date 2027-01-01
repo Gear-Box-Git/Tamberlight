@@ -115,8 +115,7 @@ def lower(ship):
     for k in range(3):
         for sg in (-1, 1):
             x, s = sg*1.55, 15.85+k*1.35
-            if k < 2 or sg < 0:
-                C.put(ship, C.trunk("#6E4A33" if k % 2 else "#3F5A4C"), x, Y(s), LOW, 90, (1.1, 1.1, 1.1))
+            ship.inside.join(P.crate_place(mat=C.BRASS).at(x, Y(s), LOW))
             ship.crate_slot((x, Y(s), LOW))
     wall_kit(ship, 1.0, 19.85, LOW, 180)
     # two guest cabins off a passage, each with its own wash corner
@@ -272,6 +271,7 @@ def upper(ship):
         C.put(ship, C.seat(), x, Y(35.9), MAIN, 0, (.52, .5, .55))
         ship.seat(n, (x, Y(35.9), MAIN+.52), (x, Y(35.97), MAIN+1.24), role)
     C.console(ship, "helm", 0, Y(36.85), MAIN, 2.0, .62, 4, .42, 55)
+    C.desk_light(ship, "light_helm_desk", 0, Y(36.85), MAIN, 2.0, .42, .62, 4, 1.3, 3)
     C.yoke(ship, -.55, Y(36.62), MAIN+.64)
     ship.solid((0, Y(37.4), 1.2), (4, .1, 2.0))
     for n, s, x, z in (("suite", 16.1, 0, TOP), ("dining", 19.7, 0, TOP), ("dining_2", 23.4, 0, TOP), ("gallery", 26.2, 0, TOP), ("gallery_2", 29.0, 0, TOP)):

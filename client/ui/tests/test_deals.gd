@@ -60,7 +60,7 @@ func test_buy_names_the_price_it_asks_for() -> void:
 	_set_amount(s, "Crates", 3)
 	await frames(1)
 	var cost: int = UiDemo.deals()["shop"]["shelves"][0]["buy"][2]
-	same(_button(s, "Buy").text, "Buy 3 crates for %d" % cost, "the button says what it does")
+	same(_button(s, "Buy").text, "Buy 3 crates for %d credits" % cost, "the button says what it does")
 	_button(s, "Buy").pressed.emit()
 	same(g.asked[-1], {"type": "Buy", "good": "tea_and_coffee", "crates": 3, "at_most": cost, "aboard": true}, "the request")
 	check(_button(s, "Buy").disabled, "no second purchase while the first is on its way")
@@ -119,14 +119,14 @@ func test_stall_and_order() -> void:
 	var s := UiTradeScreen.new()
 	var g: FakeGame = await _deal(s)
 	_button(s, "Ask players").pressed.emit()
-	_set_amount(s, "Pay for each", 70)
+	_set_amount(s, "Credits for each", 70)
 	_set_amount(s, "Crates", 4)
 	_button(s, "Ask for 4").pressed.emit()
 	same(g.asked[-1], {"type": "Order", "good": "tea_and_coffee_tonne", "price": 70, "crates": 4, "hours": 24}, "order")
 	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
 	s._pick_group(UiTradeScreen.MINE)
 	_button(s, "Sell one").pressed.emit()
-	_set_amount(s, "Your price", 80)
+	_set_amount(s, "Your price in credits", 80)
 	_button(s, "Put one up").pressed.emit()
 	same(g.asked[-1], {"type": "List", "item": "101", "price": 80}, "stall")
 	s.state.take({"deals": UiDemo.deals().merged({"n": 2})})
@@ -143,7 +143,7 @@ func test_made_gear_is_sold_under_its_makers_name() -> void:
 	s._pick_group(UiTradeScreen.GEAR)
 	check("Ari" in said.call() and "80%" in said.call(), "who made it and how worn it is: %s" % said.call())
 	_button(s, "Sell it").pressed.emit()
-	_set_amount(s, "Your price", 900)
+	_set_amount(s, "Your price in credits", 900)
 	_button(s, "Put it up").pressed.emit()
 	same(g.asked[-1], {"type": "List", "item": "702", "price": 900}, "gear on a stall")
 	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
@@ -165,7 +165,7 @@ func test_post_and_sign() -> void:
 	s.group = UiContractScreen.SEND
 	s.refresh()
 	_set_amount(s, "Crates", 2)
-	_set_amount(s, "Pay", 500)
+	_set_amount(s, "Pay in credits", 500)
 	_button(s, "Post it").pressed.emit()
 	var form: Dictionary = g.asked[-1]
 	same([form["type"], form["to"], form["crates"], form["flat"], form["from"]], ["Post", "vantry.pad", ["101", "102"], 500, ""], "post")
@@ -183,7 +183,7 @@ func test_hire_a_bodyguard() -> void:
 	s.group = UiContractScreen.GUARD
 	s.refresh()
 	_set_amount(s, "Minutes", 90)
-	_set_amount(s, "Pay in all", 900)
+	_set_amount(s, "Credits in all", 900)
 	_button(s, "Post it").pressed.emit()
 	var form: Dictionary = g.asked[-1]
 	same([form["kind"], form["count"], form["flat"], form["crates"]], ["contract_guard", 90, 900, []], "post")
@@ -191,6 +191,62 @@ func test_hire_a_bodyguard() -> void:
 	await frames(1)
 	s.first_focus()
 	_walk(s, "hiring")
+	_shut(s)
+
+
+func test_hire_an_escort_and_a_gunner() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	for id: String in ["11", "12"]:
+		s._pick(id)
+		s._fill_right()
+		_button(s, "Sign").pressed.emit()
+		same(g.asked[-1], {"type": "Sign", "id": int(id)}, "sign")
+		s.state.take({"deals": UiDemo.deals().merged({"n": int(id)})})
+	same(s.explain(UiWords.REFUSALS["TooFar"]), "They have already left. An escort has to sign before the trip starts.", "too late")
+	s.group = UiContractScreen.ESCORT
+	s.refresh()
+	check(_button(s, "To: Vantry") != null, "says where to")
+	_set_amount(s, "Credits in all", 700)
+	_button(s, "Post it").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["kind"], form["to"], form["count"], form["flat"]], ["contract_escort", "vantry.pad", 1, 700], "a trip")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 20})})
+	s.group = UiContractScreen.GUNNER
+	s.refresh()
+	_set_amount(s, "Minutes", 90)
+	_button(s, "Post it").pressed.emit()
+	form = g.asked[-1]
+	same([form["kind"], form["to"], form["count"]], ["contract_gunner", "", 90], "by the minute")
+	check(form["hours"] * 60 >= 90, "there is time to serve it all")
+	same(s.explain(UiWords.REFUSALS["NotAllowed"]), "None of your ships here has a turret.", "no turret")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "hiring")
+	_shut(s)
+
+
+func test_post_a_bounty_and_sign_one() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	s._pick("13")
+	s._fill_right()
+	same(s.explain(UiWords.REFUSALS["Gone"]), "The law does not want them any more.", "too late")
+	_button(s, "Sign").pressed.emit()
+	same(g.asked[-1], {"type": "Sign", "id": 13}, "sign")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 13})})
+	s.group = UiContractScreen.BOUNTY
+	s.refresh()
+	_set_amount(s, "Pay in credits", 900)
+	_button(s, "Post it").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["kind"], form["about"], form["flat"]], ["contract_bounty", "00ab", 900], "post")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "a bounty")
+	s.state.take({"deals": {"open": true, "contracts": {"open": [], "sites": [], "wanted": []}}})
+	s.refresh()
+	check(s._foot.get_child_count() == 0, "nobody is wanted, so there is nothing to post")
 	_shut(s)
 
 
@@ -203,7 +259,7 @@ func test_swap() -> void:
 	_button(s, "Agree").pressed.emit()
 	same(g.asked[-1], {"type": "Agree", "rev": 4}, "agrees to what is shown now")
 	s.waiting = false
-	_set_amount(s, "Money you add", 40)
+	_set_amount(s, "Credits you add", 40)
 	_button(s, "Agree").pressed.emit()
 	same(g.asked[-1], {"type": "Offer", "credits": 40, "items": ["101"]}, "money still changing is sent before anyone agrees")
 	check(not s.back(), "back closes it")
@@ -277,4 +333,147 @@ func test_walk_the_furnace() -> void:
 	var s := UiWorksScreen.new()
 	await _deal(s, UiDemo.deals().merged({"works": UiDemo.works()}))
 	_walk(s, "furnace")
+	_shut(s)
+
+
+## The shop said the same as last time, so no state changed, and the buttons stayed grey for 8 seconds.
+func test_a_yes_without_news_ends_the_wait() -> void:
+	var s := UiYardScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("302")
+	s.ask("Ships")
+	check(_button(s, "Bring it").disabled, "waits for the answer")
+	s.link._on_reply(g.asked.size(), "")
+	s._process(0.02)
+	s._process(0.02)
+	check(not s.waiting and not _button(s, "Bring it").disabled, "and then it can be pressed")
+	same(s.answer, "", "with nothing to complain about")
+	_shut(s)
+
+
+func test_buy_keep_and_sell_ships() -> void:
+	var s := UiYardScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	same(s.chosen, "stray", "the cheapest first")
+	_button(s, "Buy for 24,000").pressed.emit()
+	same(g.asked[-1], {"type": "BuyShip", "model": "stray", "at_most": 24000}, "buy")
+	s.link._on_reply(g.asked.size(), "")
+	s.waiting = false
+	s._pick("wren")
+	s._fill_right()
+	check(_button(s, "Buy for 46,000").disabled, "not enough money")
+	s._pick_group(UiYardScreen.YOURS)
+	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).size(), 0, "the one that is out has no buttons")
+	s._pick("302")
+	s._fill_right()
+	_button(s, "Bring it to my hangar").pressed.emit()
+	same(g.asked[-1], {"type": "BringShip", "ship": "302"}, "bring")
+	s.waiting = false
+	var before := g.asked.size()
+	_button(s, "Sell it back for 27,600").pressed.emit()
+	same(g.asked.size(), before, "asks first")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "your ships")
+	_button(s, "Press again to sell it").pressed.emit()
+	same(g.asked[-1], {"type": "SellShip", "ship": "302", "at_least": 27600}, "sell")
+	_shut(s)
+
+
+func _words(under: Node) -> String:
+	return " | ".join(under.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+
+
+func test_trade_refusals_say_what_happened() -> void:
+	var s := UiTradeScreen.new()
+	await _deal(s, {"open": true})
+	s.link._on_reply(1, "TooFar")
+	same(s.explain(UiWords.REFUSALS["TooFar"]), UiTradeScreen.NO_SHOP, "nothing was asked aboard")
+	check(UiTradeScreen.NO_SHOP in _words(s._rows) and s._sub.text == "", "says where trade happens: %s" % _words(s._rows))
+	s.state.take({"deals": UiDemo.deals()})
+	await frames(1)
+	_button(s, "Buy").pressed.emit()
+	s.link._on_reply(1, "TooFar")
+	check("pad" in s.answer, "a crate for the ship needs it on a pad: %s" % s.answer)
+	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
+	s._pick_group(UiTradeScreen.MINE)
+	_button(s, "Sell 1 crate for ").pressed.emit()
+	s.link._on_reply(1, "NotEnoughMoney")
+	same(s.answer, "The shop has run out of money.", "not the seller's money")
+	_shut(s)
+
+
+func test_a_button_off_for_want_of_money_says_so() -> void:
+	var s := UiTradeScreen.new()
+	await _deal(s)
+	s.state.take({"money": 10})
+	_button(s, "Ask players").pressed.emit()
+	check(_button(s, "Ask for").disabled and "enough credits" in _words(s._foot), "the order")
+	_shut(s)
+	var c := UiContractScreen.new()
+	await _deal(c)
+	c.state.take({"money": 10})
+	for group: String in [UiContractScreen.SEND, UiContractScreen.GUARD]:
+		c.group = group
+		c.refresh()
+		check(_button(c, "Post it").disabled and "enough credits" in _words(c._foot), group)
+	_shut(c)
+
+
+func test_contract_and_swap_words() -> void:
+	var c := UiContractScreen.new()
+	await _deal(c)
+	check("Deposit you leave" in _words(c._detail), "whose money is held: %s" % _words(c._detail))
+	_shut(c)
+	var s := UiSwapScreen.new()
+	await _deal(s, {"open": true, "swap": UiDemo.swap()})
+	check("Good condition" in _words(s._rows) and "Take back" in _words(s._side), "condition and what choosing does")
+	_shut(s)
+
+
+## At double text the facts give way, not the button that does the thing.
+func test_the_main_button_is_in_view_at_large_text() -> void:
+	UiSettings.shared().set_value("text_scale", 2.0)
+	for made: Array in [[UiTradeScreen, "Buy "], [UiWorksScreen, "Melt "], [UiContractScreen, "Sign"]]:
+		var s: UiDealScreen = made[0].new()
+		await _deal(s, UiDemo.deals().merged({"works": UiDemo.works()}))
+		await frames(3)
+		s.first_focus()
+		await frames(2)
+		var b := _button(s, made[1])
+		# Before anything scrolls to it: what every list above it lets show.
+		var shows := b.get_global_rect()
+		var p: Node = b.get_parent()
+		while p != s:
+			if p is ScrollContainer:
+				p.scroll_vertical = 0
+			p = p.get_parent()
+		await frames(2)
+		shows = b.get_global_rect()
+		p = b.get_parent()
+		while p != s:
+			if p is ScrollContainer:
+				shows = shows.intersection(p.get_global_rect())
+			p = p.get_parent()
+		check(shows.size.y >= b.size.y - 1.0, "%s in view: %s of %s" % [made[1], shows.size.y, b.size.y])
+		_shut(s)
+	UiSettings.shared().reset()
+
+
+func test_the_shelf_says_what_it_can() -> void:
+	var s := ShelfScreen.new()
+	await _with_menus(func(m: UiTest) -> void: await m._open(s))
+	var hinted := func() -> String: return " ".join(s.hints.get_children().map(func(k: UiKeyHint) -> String: return k.shown()))
+	s.state.take({"shelf": {"target": 1, "point": "", "rows": [], "stored": []}})
+	await frames(2)
+	check("Buy" not in hinted.call() and "Move" not in hinted.call(), "nothing to buy or move: %s" % hinted.call())
+	var gun := {"name": "Rifle", "loaded": 30, "capacity": 30, "spare": 60, "mode": 0}
+	s.state.take({"fight": {"kit": {"guns": [gun], "in_hand": 0, "worn": [{"name": "Vest", "sides": [0.2, 0.9]}], "blade": null,
+		"thrown": [], "dressings": 0, "supplies": 0, "weight_kg": 32.0, "limit_kg": 30.0}}})
+	await frames(2)
+	check("Move" in hinted.call() and "Buy" not in hinted.call(), "only moving: %s" % hinted.call())
+	var words := _words(s._side)
+	check("Wearing" in words and "20% left" in words, "what the figure is: %s" % words)
+	check("slower" in words, "what the orange weight means")
 	_shut(s)

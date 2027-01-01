@@ -5,6 +5,8 @@ extends UiScreen
 const GROUPS: Array[String] = ["Carry things", "Cut and fix", "Look after people", "Scan and hide", "Ship guns", "Fight on foot", "Fly and land"]
 const DANGER := {"Low": 0, "Medium": 1, "High": 2}
 const WAIT_S := 8.0
+## Where there are shops and workshops: PORTS in crates/tl-server/src/deals.rs, by the name of the place.
+const PORTS: Array[String] = ["Corrin Ring", "Vantry"]
 
 var group := ""
 var only_mine := false
@@ -27,6 +29,7 @@ var _detail_scroll: ScrollContainer
 var _foot: VBoxContainer
 var _take: Button
 var _waited := 0.0
+var _asking := false ## while the request is being handed over
 var _mouse_press := false
 
 
@@ -87,23 +90,14 @@ func build() -> void:
 	_foot = UiKit.vbox(8)
 	right.add_child(_foot)
 
-	hint("", "Choose", "Enter")
-	hint("menu", "Back")
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label("New jobs arrive as places run short"))
-	if controls != null:
-		controls.device_changed.connect(_on_device)
-		_on_device(controls.device)
 	if not state.changed.is_connected(_on_changed):
 		state.changed.connect(_on_changed)
 		state.notice.connect(_on_notice)
 		UiSettings.shared().changed.connect(_on_setting)
 	refresh()
-
-
-func _exit_tree() -> void:
-	if controls != null and controls.device_changed.is_connected(_on_device):
-		controls.device_changed.disconnect(_on_device)
 
 
 func first_focus() -> void:
@@ -116,15 +110,8 @@ func first_focus() -> void:
 	super()
 
 
-func _on_device(d: String) -> void:
-	var h := hints.get_child(0) as UiKeyHint
-	h.fixed = "Enter" if d == "keys" else ("A" if d == "pad" else "Button 1")
-	h.refresh()
-
-
 func _on_setting(key: String) -> void:
 	if key in ["text_scale", "colours"]:
-		_exit_tree()
 		UiKit.clear(body)
 		UiKit.clear(hints)
 		build()
@@ -143,9 +130,10 @@ func _on_changed(part: String) -> void:
 		_header()
 
 
-func _on_notice(text: String, tone: String) -> void:
-	# The server's "no" reaches us in words. While we wait for one answer, it is ours.
-	if waiting != null and tone == "attention":
+func _on_notice(text: String, _tone: String) -> void:
+	# The server's "no" reaches us in words, and so does a request that could not be sent at all.
+	# Anything else said meanwhile, such as a knock to the hull, is no answer.
+	if waiting != null and (_asking or UiWords.is_refusal(text)):
 		waiting = null
 		answer = text
 		_show_foot()
@@ -182,6 +170,9 @@ func shown() -> Array:
 func listed() -> Array:
 	var out := shown().filter(func(o: Dictionary) -> bool: return group == "" or o.get("group", "") == group)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		# A new player's guided first job leads, however much others pay.
+		if a.get("guide", false) != b.get("guide", false):
+			return a.get("guide", false)
 		var x: Variant = _sort_value(a)
 		var y: Variant = _sort_value(b)
 		if x == y:
@@ -212,7 +203,7 @@ func refresh() -> void:
 
 func _header() -> void:
 	var n := state.offers.size()
-	_sub.text = "%s, %s" % [state.place + " job board" if state.place != "" else "Job board", "1 job open" if n == 1 else "%s jobs open" % UiWords.number(n)]
+	_sub.text = "%s, %s" % [state.place + " job board" if state.place != "" else "Job board", {0: "no jobs open", 1: "1 job open"}.get(n, "%s jobs open" % UiWords.number(n))]
 	_money.text = "You have %s credits" % UiWords.number(float(state.money)) if state.money != null else ""
 	_law.text = "Law record: %s" % state.law if state.law != "" else ""
 
@@ -234,14 +225,19 @@ func _fill_groups() -> void:
 	_groups.add_child(UiKit.label("Show me", "Row"))
 	_groups.add_child(_switch("Only jobs I can take", only_mine, func() -> void: only_mine = not only_mine))
 	_groups.add_child(_switch("Posted by players", by_players, func() -> void: by_players = not by_players))
-	_groups.add_child(_switch("Off the record", off_record, func() -> void: off_record = not off_record))
+	_groups.add_child(_switch("Against the law", off_record, func() -> void: off_record = not off_record))
 
 
+	var port := state.place in PORTS
 	if state.deals.get("open", false):
 		for to: Array in [["Buy and sell", "trade"], ["Player contracts", "contract"]]:
+			if to[1] == "trade" and not port:
+				continue
 			_groups.add_child(UiFillButton.make(UiKit.label(to[0]), func() -> void: go.emit(to[1]), "go:" + to[1]))
-	if state.making.get("open", false):
+	if state.making.get("open", false) and port:
 		_groups.add_child(UiFillButton.make(UiKit.label("Workshop"), func() -> void: go.emit("bench"), "go:bench"))
+	elif state.making.get("open", false):
+		_groups.add_child(UiKit.wrapped("There are workshops at %s." % " and ".join(PORTS), "Quiet"))
 
 
 func _group_row(words: String, value: String, count: int) -> Control:
@@ -276,7 +272,7 @@ func _switch(words: String, on: bool, flip: Callable) -> Control:
 
 func _fill_rows(list: Array) -> void:
 	UiKit.clear(_head)
-	for c in [["Job", "title", 0.0], ["Pays", "pay", 96.0], ["Danger", "danger", 98.0]]:
+	for c in [["Job", "title", 0.0], ["Pay, credits", "pay", 126.0], ["Danger", "danger", 98.0]]:
 		var b := UiKit.button(c[0] + ((" ↓" if sort_down else " ↑") if sort_by == c[1] else ""), func() -> void:
 			sort_down = not sort_down if sort_by == c[1] else c[1] != "title"
 			sort_by = c[1]
@@ -294,7 +290,7 @@ func _fill_rows(list: Array) -> void:
 		_head.add_child(b)
 	UiKit.clear(_rows)
 	if list.is_empty():
-		var why := "There are no jobs here right now. Look again later, or try another place."
+		var why := "There are no jobs here right now. New ones come when a place runs short of something. Look again later, or try the board at another port."
 		if not state.offers.is_empty():
 			why = "No jobs match. Choose another kind of work or change what is shown."
 		elif not state.connected:
@@ -318,7 +314,7 @@ func _job_row(o: Dictionary) -> Control:
 	var pay := UiKit.label(UiWords.number(float(o.get("pay", 0))), "Row")
 	var danger := str(o.get("danger", ""))
 	var risk := UiKit.label(danger, "Body", {"Low": "good", "High": "danger"}.get(danger, ""))
-	for c in [[pay, 88.0], [risk, 98.0]]:
+	for c in [[pay, 118.0], [risk, 98.0]]:
 		c[0].custom_minimum_size.x = _wide(c[1])
 		c[0].horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		c[0].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -365,7 +361,7 @@ func _fill_detail() -> void:
 		_detail.add_child(UiKit.line())
 		var terms: Array = o.get("terms", [])
 		if terms.is_empty():
-			terms = [["Pays", UiWords.number(float(o.get("pay", 0)))], ["Danger", str(o.get("danger", "Not known"))]]
+			terms = [["Pays", "%s credits" % UiWords.number(float(o.get("pay", 0)))], ["Danger", str(o.get("danger", "Not known"))]]
 		for t in terms:
 			_detail.add_child(UiKit.fact(str(t[0]), str(t[1])))
 	_show_foot()
@@ -413,7 +409,9 @@ func take() -> void:
 	waiting = chosen
 	_waited = 0.0
 	answer = ""
-	link.request({"type": "AcceptJob", "offer": chosen})
+	_asking = true
+	link.request({"type": "AcceptJob", "offer": chosen}, UiWords.JOB if state.jobs.size() >= UiWords.MOST_JOBS else {})
+	_asking = false
 	_show_foot()
 
 

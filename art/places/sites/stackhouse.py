@@ -19,6 +19,7 @@ from ..kits import props_stackhouse as Q
 from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, FRAME_GREY, KIT, PAINT, rail
 from ..kits.station import KIT as STATION
+from ..stackhouse import dressing as D
 
 L = S.LEVEL
 WALK = 4  # walkable levels, 0 to 3
@@ -236,7 +237,7 @@ def pad(p):
             m.box("yellow", (1.05, 0.006, 0.32), (11 * math.sin(a), 0.004, -36 + 11 * math.cos(a)), ry(math.degrees(a)), bevel=0)
     for z in np.arange(-56, -14, 3.0):
         m.box("paint_white", (0.22, 0.006, 1.8), (0, 0.004, z), bevel=0)
-    m.text("paint_white", "9", 5.0, (13.5, 0.002, -52), rx(-90) @ rz(180), depth=0.004)
+    m.text("paint_white", "1", 5.0, (13.5, 0.002, -52), rx(-90) @ rz(180), depth=0.004)
     for x in (-4.4, -1.6):
         m.box("yellow", (0.12, 0.006, 5.8), (x, 0.004, -11.2), bevel=0)
     for i in range(7):
@@ -245,7 +246,7 @@ def pad(p):
     m.box("white", (6.4, 0.14, 2.4), (-3, 3.1, -9.3), rx(4), bevel=0.02, color=PAINT["mustard"])
     for x in (-5.8, -0.2):
         m.beam("white", (x, 3.7, -8.2), (x, 3.05, -10.3), 0.08, color=FRAME)
-    m.merge(S.shop_sign(Mesh(), "ARRIVALS", 4.4, 0.7, "#A9823C", "black"), (-3, 3.12, -10.47), ry(180))
+    m.merge(S.shop_sign(Mesh(), "ARRIVALS", 4.4, 0.7, "#2B2D2F", "lamp_warm"), (-3, 3.12, -10.47), ry(180))
     m.box("lamp_warm", (3, 0.03, 0.12), (-3, 2.98, -9.2), bevel=0)
     # fuel line from the tower
     m.tube("orange", smooth_path([(-11, 0.12, -8.3), (-12, 0.12, -11), (-16, 0.12, -13), (-17.6, 0.12, -17), (-17.6, 0.12, -21)], 6), 0.09, 8)
@@ -385,6 +386,21 @@ def atrium(p):
             m.slab("white", -11.76, -11.7, k * L + c_, k * L + d, a, b, bevel=0, color="#8B8A84")
         for a, b, c_, d in ((-2.96, -2.9, 1.14, 2.46), (-1.5, -1.44, 1.14, 2.46), (-2.9, -1.5, 1.14, 1.2), (-2.9, -1.5, 2.4, 2.46), (-2.215, -2.185, 1.2, 2.4)):
             m.slab("steel_dark", -11.76, -11.67, k * L + c_, k * L + d, a, b, bevel=0)
+    # the landing behind the low lift gate: where people wait, and where parcels are left
+    w_ = Mesh()
+
+    def landing(w):  # on the end wall, +x along it is north
+        D.pinboard(w, 0.0, 1.62, 1.25, 0.72, ["lift", "rent", "moving", "key", "med"])
+        D.lamp(w, 0.0, 2.4)
+        D.extinguisher(w, -0.95)
+        D.clock(w, 1.1, 2.15, hour=9.2)
+
+    D.wall(w_, -11.7, 0.0, 90, landing)
+    D.wall(w_, -11.7, -3.35, 90, lambda w: (D.trunk(w, 0, color="#9A7A40", size=(0.8, 0.4, 0.46), z=0.28), D.trunk(w, 0.04, 0.4, "#355B4E", (0.6, 0.3, 0.38), z=0.26)), solid=(0.85, 0.7, 0.55))
+    D.wall(w_, -11.7, 1.75, 90, lambda w: D.jerrycans(w, 0, 3), solid=(0.95, 0.42, 0.3))
+    p.own_mesh("landing_things", w_, far=60, shadow=False)
+    p.put("pr_bench", (-11.42, 0, 0), 90)
+    p.light((-11.0, 2.3, 0), "#FFD3A0", 1.8, 5.0, far=50)
     # washing, bulbs, cables and a drop of old pipes in the open part of the well
     p.own_mesh("atrium", m)
     c = Mesh()
@@ -449,6 +465,7 @@ def arrivals(p):
         p.collide((1.98, 3.2, 0.14), (-3 + s * 1.91, 1.6, -4.09))
         p.put("sk_lock_panel", (-3 + s * 2.88, 0, -6.4), -90 * s, solid=False)
     m.box("yellow", (2.0, 0.1, 0.2), (-3, 2.46, -4.09), bevel=0)
+    m.slab("steel_satin", -3.9, -2.1, -0.04, 0.0, -8.0, -7.8, bevel=0)  # the threshold: pad and floor run flush under the outer door
     m.slab("white_panel", -4, -2, 2.52, 3.2, -4.16, -4.02, bevel=0)
     m.slab("white", -6, 0, 3.15, 3.75, -4.1, -3.95, bevel=0, color=PAINT["mustard"])
     p.collide((2, 0.7, 0.14), (-3, 2.86, -4.09))
@@ -531,6 +548,8 @@ def arrivals(p):
     u = Unit(p, 0, 1, 6)  # local +x runs to world -x
     u.put("sk_counter", 1.2, -1.7)
     u.put("sk_counter", 3.7, -1.7)
+    b = S.shop_sign(Mesh(), "FRONT DESK", 1.7, 0.27, "#8E3B30")
+    p.own_mesh("desk_board", Mesh().merge(b, u.at(1.2, 0.48, -1.36), u.r), solid=False, far=40, shadow=False)
     u.put("sk_boxmap", 2.6, -3.8, y=1.1, solid=False)
     u.put("pr_locker", 0.2, -3.55)
     u.put("sk_jobboard", 5.88, -1.6, -90, y=1.0, solid=False)
@@ -651,6 +670,7 @@ def rooms(p):
         p.point(f"bed_{i + 1}", "bed", u.at(1.7, 0, -2.4), 1.5, yaw=180, label="Sleep")
         u.light(energy=1.8)
         u.spawn(f"room_{i + 1}", -1.0, -2.0, 0)
+        crew_room(p, u, i)
     u, m = box_room(p, 2, 0, -9, "brown", lining="wall_panel")
     sign(u, m, "LEFT BEHIND", w=3.6, paint="#74797C")
     p.own_mesh("box_lost", m)
@@ -660,6 +680,46 @@ def rooms(p):
     u.put("pr_crate_orange", 2.1, -1.8, -6, scale=0.8)
     u.put("sk_stool", -2.4, -1.2)
     u.light()
+
+
+def crew_room(p, u, i):
+    """The two let rooms: what each lodger has on the walls, and a lamp and mat at the door."""
+    m = Mesh()
+
+    def side(e, z, draw):  # on the end wall at local x = 2.88 e, its middle at local z
+        at = u.at(2.88 * e, 0, z)
+        D.wall(m, at[0], at[2], u.yaw - 90 * e, draw, y=u.y)
+
+    def by_locker(w):  # +x along it is towards the back
+        a = D.hooks(w, -0.35, 0.9, n=3)
+        D.coat(w, a[0], ["#B5602F", "#5F7F62"][i], seed=41 + i)
+        if i == 0:  # a rigger: harness bag, helmet cap, boots
+            D.satchel(w, a[2])
+            D.boots(w, -0.5)
+            D.pinboard(w, 0.55, 1.5, 0.6, 0.6, ["crane", "haul", "sorry"])
+            D.shelf(w, 0.15, 2.1, 1.5, [D.tote(-0.4, "ROPE", "#B8923A"), D.tin(0.15, "GREASE"), D.mug(0.5)])
+        else:  # a night clerk: books, a clock, a case not yet unpacked
+            D.cap(w, a[2], "#33496A")
+            D.clock(w, 0.55, 1.85, hour=11.4)
+            D.shelf(w, 0.4, 1.35, 0.9, [D.books(-0.4, 9, 5), D.potted(0.28, 0.55, 8)])
+            D.picture(w, -0.35, 2.2, 0.7, 0.45, 2)
+            D.trunk(w, 0.45, color="#33604F")
+
+    def by_bunk(w):  # +x along it is towards the front
+        D.picture(w, 0.0, 2.15, 0.8, 0.5, 0 if i == 0 else 1)
+        if i == 1:
+            D.shelf(w, 0.0, 1.6, 0.9, [D.carton(-0.18, "TAPES", 2, (0.26, 0.18, 0.18)), D.bottles(0.15, 2, "#6B4A5A")])
+
+    side(-1, -1.15, by_locker)
+    side(1, -3.05, by_bunk)
+    door = u.at(-1.6, 0, 0.0)  # outside: a lamp over the door and a mat, so the front is not one dark sheet
+    D.wall(m, door[0], door[2], u.yaw, lambda w: D.lamp(w, 0, 2.6), y=u.y)
+    at = u.at(-1.6, 0.008, 0.46)
+    m.box("rubber", (1.0, 0.016, 0.52), at, u.r, bevel=0.004)
+    for e in (-0.16, 0, 0.16):
+        m.box("cloth", (0.9, 0.003, 0.05), at + u.r @ np.array([0, 0.0095, e]), u.r, bevel=0, color="#8A6A42")
+    p.own_mesh(f"crew_{i + 1}", m, far=60, shadow=False)
+    p.light(u.at(-1.6, 2.45, 0.5), "#FFD3A0", 1.2, 3.8, far=45)
 
 
 def storage(p):
@@ -675,7 +735,32 @@ def storage(p):
     for i in range(7):
         for j in range(2 if i not in (2, 5) else 1):
             u.put(f"pr_crate_{['green', 'orange', 'white', 'teal'][g.integers(4)]}", -5.0 + 1.42 * i, -3.05, 6 * g.random() - 3, y=1.25 * j)
-    u.put("pr_crate_orange", 4.9, -1.6, 20)
+    u.put("pr_crate_orange", 4.4, -1.6, 20)
+    u.put("sk_shelf_c", 5.86, -2.75, -90)  # against the end wall of the second box
+    q = Mesh()  # what the stores are worked with: a hoist on a rail, and the tally by the terminal
+    y = 3 * L
+    q.box("steel_dark", (14.4, 0.1, 0.09), (-6.9, y + 3.12, -6.6), bevel=0.004)
+    for x in np.linspace(-13.9, 0.1, 6):
+        x = min(max(x, -11.7), -0.3)
+        q.box("steel_dark", (0.07, 0.07, 0.2), (x, y + 3.165, -6.6), bevel=0.004)
+    for x0, drop in ((-3.9, 0.75), (-9.6, 0.5)):
+        q.box("yellow", (0.3, 0.14, 0.2), (x0, y + 3.0, -6.6), bevel=0.02)
+        for e in (-0.035, 0.035):
+            q.rod("steel_dark", (x0 + e, y + 2.93, -6.6), (x0 + e, y + 2.93 - drop, -6.6), 0.006, seg=6)
+        q.box("yellow", (0.14, 0.09, 0.07), (x0, y + 2.9 - drop, -6.6), bevel=0.02)
+        q.tube("steel_dark", [(x0, y + 2.86 - drop, -6.6), (x0, y + 2.79 - drop, -6.6), (x0 + 0.04, y + 2.75 - drop, -6.6), (x0 + 0.08, y + 2.78 - drop, -6.6),
+                              (x0 + 0.075, y + 2.82 - drop, -6.6)], 0.012, 8)
+
+    def tally(w):  # +x along it is to the south, out to the atrium
+        D.pinboard(w, -0.2, 1.6, 0.95, 0.66, ["stacker", "haul", "crane", "fuel"])
+        D.clock(w, -0.2, 2.35, hour=3.2)
+        a = D.hooks(w, 0.9, 0.7, n=2)
+        D.coat(w, a[0], "#B8923A", long=0.85, seed=51)
+        D.boots(w, a[1])
+        D.extinguisher(w, -0.62)
+
+    D.wall(q, -0.12, -5.0, -90, tally, y=y)
+    p.own_mesh("store_fit", q, far=45, shadow=False)
     u.put("pr_terminal", 3.2, -1.2, 0)
     p.point("term_storage", "terminal", u.at(3.2, 0, -0.4), 1.5, label="Storage")
     # the gap: a clear wall, tape, and a notice
@@ -696,6 +781,15 @@ def storage(p):
         p.put("pr_bench", (x, y, 3.5))
         p.point(f"seat_gap_{1 if x < 6 else 2}", "seat", (x, y, 3.0), 1.2, yaw=180)
     p.put("sk_tub", (10.9, y, 3.4), 30)
+    q = Mesh()
+    for x, c in ((4.4, "#B5602F"), (7.6, "#4F6A74")):  # a pad on each bench, and what was left there
+        q.box("cloth", (0.62, 0.05, 0.36), (x - 0.45, y + 0.495, 3.5), bevel=0.018, color=c)
+        Q.bottle(q, (x + 0.55, y + 0.47, 3.55), 0, "#5F7F62", h=0.24, r=0.04)
+        D.P.mug(q, (x + 0.38, y + 0.47, 3.4), 40, "#D9D2C0")
+    for x in (4.03, 7.96):  # lamps on the mullions: the walk under the gap was the darkest in the house
+        D.wall(q, x, 4.11, 180, lambda w: D.lamp(w, 0, 1.75), y=y)
+        p.light((x, y + 1.9, 3.6), "#FFD3A0", 1.4, 4.5, far=50)
+    p.own_mesh("gap_things", q, far=60, shadow=False)
 
 
 def closed(p):

@@ -272,6 +272,11 @@ impl TamberWorld {
                 let camera = into * -*c;
                 let w = self.world.weather(b.id, camera, tick);
                 out.set("dust", w.dust);
+                let storm = self.world.nearest_storm(b.id, camera, tick);
+                out.set("storm_at", vec(storm.map_or(DVec3::ZERO, |s| into.inverse() * (s.centre - camera))));
+                out.set("storm_radius", storm.map_or(0.0, |s| s.radius));
+                out.set("storm_top", storm.map_or(1.0, |s| s.top));
+                out.set("storm_dust", storm.map_or(0.0, |s| s.dust));
                 out.set("wind", vec(env.wind));
                 if b.ground.is_some() {
                     self.stream(b.id, camera, into.inverse());
@@ -327,6 +332,13 @@ impl TamberWorld {
         let it = self.world.body_pose_at(u16::try_from(id).unwrap_or(0), seconds);
         let turn = own.rot.inverse();
         Transform3D::new(basis(turn * it.rot), vec(turn * (it.pos - own.pos) - DVec3::new(x, y, z)))
+    }
+
+    /// How a cave called `name` lies on its moon, as the building in it does: [moon, where]. Empty if there is none.
+    #[func]
+    fn cave_stands(&self, name: GString) -> VarArray {
+        let Some((moon, pos, rot)) = crate::cave::stands(&name.to_string()) else { return VarArray::new() };
+        varray![i64::from(moon), Transform3D::new(basis(rot), vec(pos))]
     }
 
     /// Moves a camera between frames: returns x, y, z there as full-precision numbers.

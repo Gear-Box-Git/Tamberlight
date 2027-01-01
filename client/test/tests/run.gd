@@ -53,7 +53,7 @@ func _run() -> void:
 	var closed := []
 	s.done.connect(func() -> void: closed.append(true))
 	ways(s)[0].pressed.emit()
-	expect(game.asked, [{"type": "Go", "to": "pad/5/0", "ship": true}, {"type": "Go", "to": "corrin_hangar/flat_1", "ship": false}])
+	expect(game.asked, ["Mend", "EmptyHold", "Begin"])
 	expect(closed.size(), 1)
 
 	# A story in hand comes first, and goes on wherever it is.

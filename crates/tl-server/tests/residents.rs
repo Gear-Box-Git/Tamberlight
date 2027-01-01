@@ -33,7 +33,7 @@ fn open(disk: &MemoryStorage, now: u64) -> Visit {
     g.market = Some(tl_market::MarketSpec::standard());
     g.turn_on(Preview::Outposts).unwrap();
     g.turn_on(Preview::Trade).unwrap();
-    g.turn_on(Preview::Stories).unwrap_or_else(|e| panic!("{e}"));
+    g.turn_on(Preview::Life).unwrap_or_else(|e| panic!("{e}"));
     g.join(ANN, "Ann").unwrap();
     Visit { g, here: vec![], told: 0, said: vec![] }
 }
@@ -103,17 +103,12 @@ fn people_come_and_go_with_the_clock() {
     let mut v = open(&MemoryStorage::new(), START);
     let bar = v.spot("vantry/ice_bar");
     v.go(bar);
-    let before = v.here.clone();
-    let mut news = 0;
-    for hour in 1..=8 {
-        let told = v.told;
-        v.g.set_now(START + hour * 3600);
-        v.run(40);
-        news += v.told - told;
-    }
+    let (before, told) = (v.here.clone(), v.told);
+    // Twenty minutes of the town's, two of ours.
+    v.run(20 * 188);
     assert_ne!(v.here, before);
-    // Told once an hour here, whenever it changed.
-    assert!((3..=8).contains(&news), "{news}");
+    let news = v.told - told;
+    assert!((3..=20).contains(&news), "at most once a minute: {news}");
 }
 
 #[test]
@@ -125,7 +120,7 @@ fn a_day_without_water_is_remembered_after_a_restart() {
     let names = |v: &Visit| { let r = v.g.residents().unwrap(); r.people().people().iter().take(50).map(|p| r.people().name(r.setting(), p)).collect::<Vec<_>>() };
     let (first, who) = (moods(&v), names(&v));
     v.g.set_now(START + 86_400);
-    v.run(2);
+    v.run(190);
     let second = moods(&v);
     assert_ne!(first, second);
     v.g.save();

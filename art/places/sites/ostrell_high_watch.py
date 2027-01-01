@@ -4,6 +4,7 @@ Put it on Oru at lat 35.304, lon -16.377, y = 0 set 1.4 m above the ground there
 """
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, align_y, catenary, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import H, KIT as OSTRELL, KNEE, LEAN, TALL, armour, bx, mc, plate
@@ -18,8 +19,9 @@ def build():
     g = np.random.default_rng(502)
     m = Mesh()
     p.spawn("pad", (0, 0, -16), 180)
-    slab(m, -22.5, 22.5, -60, 16, depth=4.0, edge="yellow")
+    slab(m, -22.5, 22.5, -60, 16, depth=4.0, mat="pad_dry", color=1.0, edge="yellow")
     ramp(m, 22.5, -10, -90)
+    drift.round_yards(m, [(-22.5, 22.5, -60, 16)], 8, lap=1.2, **drift.lie(p, drift.SAND))
     pad(p, m, "pad_1", 0, -37, 42, 42, "HW")
     # ground hall: power and stores round the foot of the lift
     room(p, -6, 6, -6.4, 1.6, doors=(("n", 1),), special={("s", 1): None, ("w", 0): "ob_wall_service", ("e", 1): "ob_wall_rail"})

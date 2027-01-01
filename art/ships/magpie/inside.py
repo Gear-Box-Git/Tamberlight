@@ -210,15 +210,12 @@ def bellstand():
 
 def hold(ship, sh, kit):
     F, ins = FLOOR, ship.inside
-    for i, (x, s, c) in enumerate(((-1.35, 10.6, W.ORANGE), (-1.35, 12.0, W.GREEN), (1.35, 10.6, W.BLUE), (1.35, 12.0, W.CREAM),
-                                   (-1.35, 13.4, None), (1.35, 13.4, None), (-1.35, 14.8, None), (1.35, 14.8, None))):
+    for x, s in ((-1.35, 10.6), (-1.35, 12.0), (1.35, 10.6), (1.35, 12.0), (-1.35, 13.4), (1.35, 13.4), (-1.35, 14.8), (1.35, 14.8)):
         ship.crate_slot((x, y(s), F))
         ins.join(P.ring(P.rounded(1.3, 1.3, .08), P.rounded(1.2, 1.2, .06), 0, .004, YELLOW).at(x, y(s), F))
         for a in (-1, 1):                                    # lashing points let into the deck
             for b in (-1, 1):
                 ins.join(P.lathe([(0, .004), (.045, .004), (.050, 0)][::-1], STEEL, 18).at(x+a*.62, y(s)+b*.62, F)).join(P.tube([(x+a*.62-.028, y(s)+b*.62, F), (x+a*.62-.022, y(s)+b*.62, F+.030), (x+a*.62+.022, y(s)+b*.62, F+.030), (x+a*.62+.028, y(s)+b*.62, F)], .006, STEEL, 8, .012))
-        if c and i in (0, 3):
-            W.put(ship, P.crate(c), x, y(s), F, 0, (1.2, 1.2, 1.2))
     W.put(ship, bellstand(), -1.62, y(16.25), F, 0, (1.2, 1.2, 1.3))
     W.put(ship, skip(), 1.15, y(9.42), F, 0, (1.1, .75, .7))
     ins.join(sh.plate("hold").at(.3, y(17.35)-.055, 1.20))
@@ -414,7 +411,7 @@ def wheelhouse(ship, sh, hole):
     ship.term("term_crane", (.75, y(28.1), F+.8), "crane", (0, -1, 0))
     W.against(ship, W.machine(1.1, .34, 1.35, pal(W.CREAM), 21, "power"), 1.42, y(25.5), F, -90, (1.1, .34, 1.4))
     ship.term("term_power", (.98, y(25.5), F+1.0), "power", (-1, 0, 0))
-    ins.join(W.plant(.8, 3).at(1.24, y(25.25), F+1.35))
+    ins.join(W.plant(.5, 3).at(1.16, y(25.5), F+1.35))                # in front of the pipe that loops over the top
     # what hangs in every cab, a mug in its holder, coat hooks and strips on the back wall
     ins.join(P.rod((-.5, y(29.6), CABTOP), (-.5, y(29.6), CABTOP-.17), .003, BLACK, 8)).join(P.slab(P.rounded(.09, .12, .03), -.006, .006, pal(W.ORANGE)).turned("x", 90).at(-.5, y(29.6), CABTOP-.23)).join(P.cyl(.012, .02, STEEL, 12).at(-.5, y(29.6), CABTOP-.02))
     lean = lambda z: y(24.08+.34*(z-F)/(CABTOP+.02-F))+.004

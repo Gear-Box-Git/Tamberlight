@@ -118,6 +118,18 @@ fn reach(world: &World, tick: Tick, feet: &Pose, spot: &Spot) -> f64 {
     (to - feet.up() * to.dot(feet.up()).clamp(0.0, EYES)).length()
 }
 
+fn read(library: &Library, stages: &Stages, key: &str, bytes: &[u8]) -> Result<(AccountId, Tale), String> {
+    let who = u128::from_str_radix(key, 16).map_err(|e| format!("story of {key}: {e}"))?;
+    let mut tale: Tale = serde_json::from_slice(bytes).map_err(|e| format!("story of {key}: {e}"))?;
+    // A story that has changed under someone starts again. What they did and were paid stays.
+    tale.runs.retain(|id, run| library.stories.get(id).is_some_and(|s| run.ended.is_some() || s.beat(&run.beat).is_some()));
+    for (id, run) in tale.runs.iter_mut().filter(|(_, run)| run.ended.is_none()) {
+        mend(&library.stories[id], stages.of(id, &run.beat), run);
+    }
+    tale.following = tale.following.filter(|f| tale.runs.contains_key(f));
+    Ok((AccountId(who), tale))
+}
+
 #[allow(clippy::too_many_arguments)]
 impl Tales {
     pub fn open<S: Storage>(jobs: &mut Jobs<S>, data: &Path, world: &World) -> Result<Self, String> {
@@ -129,17 +141,24 @@ impl Tales {
         }
         let mut players = BTreeMap::new();
         for (key, bytes) in jobs.ledger_mut().records(KIND_STORY).map_err(|e| e.to_string())? {
-            let who = u128::from_str_radix(&key, 16).map_err(|e| format!("story of {key}: {e}"))?;
-            let mut tale: Tale = serde_json::from_slice(&bytes).map_err(|e| format!("story of {key}: {e}"))?;
-            // A story that has changed under someone starts again. What they did and were paid stays.
-            tale.runs.retain(|id, run| library.stories.get(id).is_some_and(|s| run.ended.is_some() || s.beat(&run.beat).is_some()));
-            for (id, run) in tale.runs.iter_mut().filter(|(_, run)| run.ended.is_none()) {
-                mend(&library.stories[id], stages.of(id, &run.beat), run);
-            }
-            tale.following = tale.following.filter(|f| tale.runs.contains_key(f));
-            players.insert(AccountId(who), tale);
+            let (who, tale) = read(&library, &stages, &key, &bytes)?;
+            players.insert(who, tale);
         }
         Ok(Self { library, stages, players, spent: HashMap::new(), fetched: HashMap::new(), known: HashMap::new(), greeted: Vec::new(), out: Vec::new() })
+    }
+
+    /// They have left for another server, and their stories go on there.
+    pub fn moved_away(&mut self, who: AccountId) {
+        self.left(who);
+        self.players.remove(&who);
+        self.fetched.remove(&who);
+        self.known.remove(&who);
+        self.greeted.retain(|w| *w != who);
+    }
+    pub fn moved_in(&mut self, key: &str, bytes: &[u8]) -> Result<(), String> {
+        let (who, tale) = read(&self.library, &self.stages, key, bytes)?;
+        self.players.insert(who, tale);
+        Ok(())
     }
 
     pub fn take_out(&mut self) -> Vec<(AccountId, StoryNews)> {
@@ -167,7 +186,11 @@ impl Tales {
     /// Somebody's place in front of this player, if they are there at all.
     fn beside(&self, world: &World, tick: Tick, v: &Visitor, whom: &str) -> bool {
         let there = self.cast(v.who).into_iter().find(|(w, _)| *w == whom);
-        v.aboard.is_none() && there.is_some_and(|(_, spot)| away(world, tick, &v.feet, spot) < TALK)
+        // They may be on their way from work to where they spend the evening, so both will do. The player is
+        // shown where they are.
+        let usual = self.stages.looks.get(whom).filter(|l| there.is_some_and(|(_, spot)| l.home.as_ref() == Some(spot)));
+        let spots = there.map(|(_, spot)| spot).into_iter().chain(usual.and_then(|l| l.evening.as_ref()));
+        v.aboard.is_none() && spots.into_iter().any(|spot| away(world, tick, &v.feet, spot) < TALK)
     }
 
     /// Also after a short loss of the connection, so a race goes on.

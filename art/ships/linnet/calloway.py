@@ -635,24 +635,19 @@ def bay_box(ship, hull, s0, s1, half, depth, cap=True, aft=True):
     """Straight-sided lining of a bay that lies across the keel line. half: its width to each side along the skin, in q."""
     k, n = (7, 5, 3)[detail()], (9, 5, 3)[detail()]
     ss, qs = np.linspace(s0, s1, n), np.linspace(-half, half, k)
-    inward = furnish.SOFT < 1                                       # the liner's side walls face into the bay
     top = max(hull.point(s, 0)[2] for s in (s0, s1))+depth
     m = Mesh()
     def wall(low, flip):
         c = len(low)
         m.add([tuple(p) for p in low]+[(p[0], p[1], top) for p in low], [q[::-1] if flip else q for q in [(i, i+1, c+i+1, c+i) for i in range(c-1)]], DARK)
-    wall([hull.point(s, half) for s in ss], inward)
-    wall([hull.point(s, 1-half) for s in ss], not inward)
+    wall([hull.point(s, half) for s in ss], True)
+    wall([hull.point(s, 1-half) for s in ss], False)
     if aft:
         wall([hull.point(s0, q % 1) for q in qs], True)
     wall([hull.point(s1, q % 1) for q in qs], False)
     if cap:
-        (x0, y0, _), (x1, y1, _) = hull.point(s0, 1-half), hull.point(s1, half)
-        if inward:                                                    # it narrows with the hull
-            right, left = ([(*hull.point(s, q % 1)[:2], top) for s in ss] for q in (half, -half))
-            m.add(left+right, [(i, i+1, n+i+1, n+i) for i in range(n-1)], DARK)
-        else:
-            m.add([(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)], [(3, 2, 1, 0)], DARK)
+        right, left = ([(*hull.point(s, q % 1)[:2], top) for s in ss] for q in (half, -half))      # it narrows with the hull
+        m.add(left+right, [(i, i+1, n+i+1, n+i) for i in range(n-1)], DARK)
     ship.outside.join(m)
 
 
@@ -1005,7 +1000,7 @@ def skirting(ship, runs, z, h=.10):
         k, n = len(prof), len(run)
         f = [(i*k+j, i*k+j+1, (i+1)*k+j+1, (i+1)*k+j) for i in range(n-1) for j in range(k-1)]
         (x0, y0, a, b), (x1, y1, *_) = run[0], run[-1]
-        if ((x1-x0)*b-(y1-y0)*a > 0) == (furnish.SOFT >= 1):         # the liner's boards face the room; the small ships' face the wall
+        if (x1-x0)*b-(y1-y0)*a <= 0:                                # so that it faces the room
             f = [q[::-1] for q in f]
         ship.inside.add(v, f, "walnut", smooth=False)
 
@@ -1303,6 +1298,16 @@ def console(ship, name, x, y, z, w=1.0, h=.78, screens=2, d=.45, tilt=60, prefix
                 for q, c in ((-.018, "lightgreen"), (.004, "lightamber")):
                     m.join(lathe([(.007, 0), (.007, .004), (.005, .005), (0, .009)], [BRASS, BRASS, c], 10).at(u, y0+q, zt+.006))
     put(ship, m, x, y, z, 0, (w, d, h+.1))
+
+
+def desk_light(ship, name, x, y, z, w, d, h, screens, energy, reach, color="#FFD9A8"):
+    """A lit line in a brass trough at the foot of a console's screens; the same numbers as the console. Without it a helm is black in space."""
+    half = screens*(min(.42, (w-.1)/screens-.03)+.05)/2
+    at = np.array((x, y+d*.18-.055, z+h+.018))
+    m = box(2*half, .022, .010, BRASS, .003, (0, 0, .005)).join(box(2*half, .005, .024, BRASS, .002, (0, .0115, .012)))
+    m.join(rod((-half+.012, -.001, .015), (half-.012, -.001, .015), .005, "lightwarm", 8))
+    ship.inside.join(m.at(*at))
+    ship.lamp(name, tuple(at+(0, -.24, .36)), color, energy, reach)
 
 
 def yoke(ship, x, y, z, name="stick"):

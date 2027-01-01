@@ -23,6 +23,8 @@ var named := false # the last request picked someone by name
 var _last := "" # what the last request was
 var _near_seen := 0
 var _asked_for := 0 # the company whose list we asked for when we had none
+var _list_waited := 0.0 # how long that list has not come
+var _list_asks := 0
 var _confirm: UiPauseScreen.Confirm
 
 
@@ -67,6 +69,8 @@ func refresh() -> void:
 		_asked_for = 0
 	elif roster().is_empty() and _asked_for != int(me()["company"]["id"]):
 		_asked_for = int(me()["company"]["id"])
+		_list_waited = 0.0
+		_list_asks = 1
 		_ask_company()
 	super()
 
@@ -184,7 +188,7 @@ func fill_lists() -> void:
 	if not me().get("open", false):
 		_sub.text = ""
 		_side.add_child(UiKit.button("Back to game", close))
-		_rows.add_child(UiKit.wrapped("Friends and parties are not switched on here.", "Quiet"))
+		_rows.add_child(UiKit.wrapped("This server does not have friends and parties yet.", "Quiet"))
 		return
 	_sub.text = _summary()
 	if group == "":
@@ -198,10 +202,10 @@ func fill_lists() -> void:
 	var rows := listed(group)
 	# Things to do that belong to no one person come first.
 	var own: Array = {
-		FRIENDS: ["add", "Add a friend by name", "Also when they are away"],
+		FRIENDS: ["add", "Add a friend by name", "Type their name, even when they are away"],
 		PARTY: ["own", "Your place in the party", ""] if not party().is_empty() else [],
 		LESSONS: ["own", "Learning and teaching", _lesson_line()],
-		COMPANY: ["own", me()["company"]["name"], "Tag %s" % me()["company"]["tag"]] if me().get("company") != null else ["new", "Start a company", "For %s credits" % UiWords.number(me()["founding_fee"])],
+		COMPANY: ["own", me()["company"]["name"], "Short name: %s" % me()["company"]["tag"]] if me().get("company") != null else ["new", "Start a company", "For %s credits" % UiWords.number(me()["founding_fee"])],
 	}.get(group, [])
 	var keys: Array = rows.map(func(r: Array) -> String: return r[0])
 	if not own.is_empty():
@@ -260,7 +264,9 @@ func _place_of(mate: Dictionary) -> String:
 	for p: Dictionary in me()["parties"]:
 		if p["leader"] == mate["who"]: parts.append("leader")
 		if p != party() and p["members"].has(mate): parts.append("linked party")
-	if mate.get("body") == null:
+	if mate.get("body") == null and elsewhere(mate):
+		parts.append(_lower(UiWords.ELSEWHERE))
+	elif mate.get("body") == null:
 		parts.append("offline")
 	else:
 		for c: Dictionary in state.crew:
@@ -270,6 +276,11 @@ func _place_of(mate: Dictionary) -> String:
 				break
 	var line := ", ".join(PackedStringArray(parts))
 	return line.left(1).to_upper() + line.substr(1)
+
+
+## Online, but in another copy of the world, where we cannot meet them.
+func elsewhere(mate: Dictionary) -> bool:
+	return state.crew.any(func(c: Dictionary) -> bool: return c["name"] == mate["name"] and str(c.get("doing", "")) == UiWords.ELSEWHERE)
 
 
 static func _lower(words: String) -> String:
@@ -373,6 +384,8 @@ func _question(kind: String, r: Dictionary) -> void:
 		"Company":
 			_head(r["name"], "Members share a bank, as far as their rank allows. You can be in one company at a time.")
 			foot_button("Join", _do.bind({"type": "AnswerCompany", "company": r["id"], "yes": true}), me().get("company") != null)
+			if me().get("company") != null:
+				_foot.add_child(UiKit.wrapped("You are in a company already.", "Quiet"))
 			foot_button("Say no", _do.bind({"type": "AnswerCompany", "company": r["id"], "yes": false}))
 			_block_button("whoever asked", _by(r))
 
@@ -432,6 +445,13 @@ func _own_party() -> void:
 	foot_button("Take away your mark", _do.bind({"type": "Mark", "value": null}))
 	if leads() and party()["follows"]:
 		foot_button("Leave the linked parties", _do.bind({"type": "Unlink", "value": null}))
+	var apart := 0
+	for p: Dictionary in me()["parties"]:
+		apart += p["members"].filter(elsewhere).size()
+	if apart > 0:
+		_detail.add_child(UiKit.wrapped("Some of you are in another copy of the world. " + ("You can bring everyone together in one. Those who fly have to land first, and nobody leaves a fight or the law this way." if leads() else "Your leader can bring everyone together.")))
+		if leads():
+			foot_button("Bring everyone together", _do.bind("Reunite"))
 	foot_button("Leave the party", _do.bind("LeaveParty"))
 
 
@@ -548,23 +568,33 @@ func _new_company() -> void:
 		_detail.add_child(UiKit.wrapped("You have also been asked to join one."))
 	_field("company", "Its name", 32)
 	_field("tag", "A tag of 2 to 5 letters", 5)
-	foot_button("Start it for %s credits" % UiWords.number(fee), func() -> void:
-		_do({"type": "Found", "name": str(typed.get("company", "")).strip_edges(), "tag": str(typed.get("tag", "")).strip_edges().to_upper()}),
-		state.money != null and int(state.money) < fee)
+	var short: bool = state.money != null and int(state.money) < fee
+	foot_button("Start it for %s" % UiWords.credits(fee), func() -> void:
+		_do({"type": "Found", "name": str(typed.get("company", "")).strip_edges(), "tag": str(typed.get("tag", "")).strip_edges().to_upper()}), short)
+	if short:
+		_foot.add_child(UiKit.wrapped("You do not have enough credits to start one.", "Quiet"))
 
 
 func _own_company() -> void:
 	var c: Dictionary = me()["company"]
 	_head(c["name"], "")
 	if roster().is_empty():
-		_detail.add_child(UiKit.wrapped("Asking for the list.", "Quiet"))
+		if _list_asks > 2:
+			_detail.add_child(UiKit.wrapped("The company list has not arrived.", "Quiet"))
+			foot_button("Ask again", func() -> void:
+				_list_asks = 1
+				_list_waited = 0.0
+				_ask_company()
+				refresh())
+		else:
+			_detail.add_child(UiKit.wrapped("Asking for the list.", "Quiet"))
 		return
 	_detail.add_child(UiKit.fact("In the bank", "%s credits" % UiWords.number(roster()["bank"])))
 	_detail.add_child(UiKit.fact("Your rank", roster()["ranks"][my_rank()]["name"] if my_rank() < roster()["ranks"].size() else ""))
 	_amount("Credits")
-	foot_button("Put %s in the bank" % UiWords.number(amount), _do.bind({"type": "PayIn", "value": amount}), state.money != null and amount > int(state.money))
+	foot_button("Put %s in the bank" % UiWords.credits(amount), _do.bind({"type": "PayIn", "value": amount}), state.money != null and amount > int(state.money))
 	if may("Spend"):
-		foot_button("Take %s out" % UiWords.number(amount), _do.bind({"type": "PayOut", "to": me()["you"], "amount": amount}), amount > int(roster()["bank"]))
+		foot_button("Take %s out" % UiWords.credits(amount), _do.bind({"type": "PayOut", "to": me()["you"], "amount": amount}), amount > int(roster()["bank"]))
 	if my_rank() == 0:
 		foot_button("End the company", _ask_first.bind("End %s?" % c["name"], "Everyone in it is on their own again. What is in the bank goes to you. This cannot be undone.", "End it", "Disband"))
 	else:
@@ -587,7 +617,7 @@ func _colleague(m: Dictionary) -> void:
 		return
 	if may("Spend"):
 		_amount("Credits")
-		foot_button("Pay them %s from the bank" % UiWords.number(amount), _do.bind({"type": "PayOut", "to": m["who"], "amount": amount}), amount > int(roster()["bank"]))
+		foot_button("Pay them %s from the bank" % UiWords.credits(amount), _do.bind({"type": "PayOut", "to": m["who"], "amount": amount}), amount > int(roster()["bank"]))
 	if rank <= my_rank():
 		_block_button(m["name"], _known(m))
 		return # nobody can act on their equals
@@ -601,6 +631,21 @@ func _colleague(m: Dictionary) -> void:
 	if may("Dismiss"):
 		foot_button("Send away", _ask_first.bind("Send %s away?" % m["name"], "They leave the company at once.", "Send away", {"type": "Dismiss", "value": m["who"]}))
 	_block_button(m["name"], _known(m))
+
+
+## A lost or refused request for the list must not leave the page waiting for ever: ask once more, then say so.
+func _wait_for_list(dt: float) -> void:
+	if me().get("company") == null or not roster().is_empty() or _list_asks > 2:
+		return
+	_list_waited += dt
+	if _list_waited <= WAIT_S:
+		return
+	_list_waited = 0.0
+	_list_asks += 1
+	if _list_asks == 2:
+		_ask_company()
+	else:
+		refresh()
 
 
 func _rank(at: int, r: Dictionary) -> void:
@@ -624,7 +669,7 @@ func _rank(at: int, r: Dictionary) -> void:
 			_redraw())
 		_foot.add_child(a)
 		if typed.has("daily"):
-			foot_button("Set the limit to %s" % UiWords.number(typed["daily"]), change.bind({"daily": typed["daily"]}))
+			foot_button("Set the limit to %s" % UiWords.credits(typed["daily"]), change.bind({"daily": typed["daily"]}))
 	_field("rank", "New name for this rank", 24)
 	foot_button("Rename it", func() -> void: change.call({"name": str(typed.get("rank", "")).strip_edges()}))
 	foot_button("Add a rank like it", func() -> void:
@@ -633,6 +678,7 @@ func _rank(at: int, r: Dictionary) -> void:
 
 func _process(dt: float) -> void:
 	super(dt)
+	_wait_for_list(dt)
 	var now := hash(link.names)
 	if group == NEAR and now != _near_seen:
 		refresh()

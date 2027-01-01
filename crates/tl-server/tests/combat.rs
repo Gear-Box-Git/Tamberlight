@@ -9,7 +9,7 @@ use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
 use tl_server::{game::{Game, Start, PILOT}, preview::Preview};
-use tl_systems::{Damage, Hit, PartKind, Status};
+use tl_systems::{Damage, Hit, Order, PartKind, Status};
 
 const ANN: AccountId = AccountId(1000);
 const BOB: AccountId = AccountId(1001);
@@ -300,7 +300,8 @@ fn a_wreck_and_a_tow_bring_everybody_home() {
         assert_eq!(p.game.jobs().ledger().holder(item).unwrap().place, tl_ledger::Place::Site("corrin.hangar".into()));
         for who in [ANN, BOB] {
             let snap = p.game.snapshot(who).unwrap().0;
-            assert!(snap.own_ship.is_some(), "still in their seats");
+            let heat = snap.own_ship.expect("still in their seats").heat;
+            assert!(heat > 0.0 && heat < 0.82, "a ship that is running is warm, and not at its limit: {heat}");
         }
         assert_eq!(p.money(ANN) + p.money(BOB), 2 * before - 400);
         p.ask(ANN, Action::LeaveSeat).unwrap();
@@ -389,4 +390,92 @@ fn a_hit_holds_the_wick_and_the_dark_has_no_guns_or_shields() {
     assert_eq!(shield(&mut p), before, "the shield is not up to stop anything");
     p.run(90);
     assert!(p.tells(ANN).any(|t| matches!(t, Tell::Fired(_))), "and then she can fight again");
+}
+
+/// The air of the ship's systems and the air people breathe were two things: a hole harmed nobody, and
+/// opening the ramp in space put no fire out.
+#[test]
+fn sys_013_holes_vents_ramps_and_smoke_are_in_the_air_people_breathe() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let ship = p.ship();
+    let room = |p: &mut Play, name: &str| {
+        let (sys, spec) = p.game.combat_mut().unwrap().systems(ship).unwrap();
+        let r = sys.rooms[spec.rooms.iter().position(|r| r.name == name).unwrap()];
+        (r.air, r.fire, r.smoke)
+    };
+    let set = |p: &mut Play, name: &str, f: fn(&mut tl_systems::state::RoomState)| {
+        let i = p.game.combat_mut().unwrap().systems(ship).unwrap().1.rooms.iter().position(|r| r.name == name).unwrap();
+        f(&mut p.game.combat_mut().unwrap().systems_mut(ship).unwrap().rooms[i]);
+    };
+    let suit = |p: &Play| p.game.own_view(BOB).unwrap().0.own_person.unwrap();
+    p.stand(BOB, DVec3::new(0.0, -2.05, 3.0));
+    p.run(30);
+    assert_eq!(suit(&p).outside, tl_core::person::Outside::Safe);
+
+    // Smoke first: air enough, but not to breathe.
+    set(&mut p, "engineer", |r| r.smoke = 0.9);
+    p.run(15);
+    assert_eq!(suit(&p).outside, tl_core::person::Outside::Bad);
+
+    // A hole takes the air, the smoke and the fire, and the shut door keeps the hold.
+    set(&mut p, "engineer", |r| (r.fire, r.breach) = (0.4, 0.05));
+    p.run(30 * 20);
+    let (air, fire, smoke) = room(&mut p, "engineer");
+    assert!(air < 0.1 && fire == 0.0 && smoke < 0.1, "{air} {fire} {smoke}");
+    assert_eq!(suit(&p).outside, tl_core::person::Outside::None);
+    assert!(suit(&p).air < 1.0 && room(&mut p, "hold").0 > 0.95);
+
+    // Mended, the air plant fills it again.
+    set(&mut p, "engineer", |r| r.breach = 0.0);
+    p.run(30 * 70);
+    assert!(room(&mut p, "engineer").0 > 0.95);
+    assert_eq!(suit(&p).outside, tl_core::person::Outside::Safe);
+
+    // A burning hold goes out when the ramp is opened, which has to be asked for twice.
+    set(&mut p, "hold", |r| r.fire = 0.5);
+    for _ in 0..2 {
+        p.stand(BOB, DVec3::new(-1.8, -2.05, -9.0));
+        p.ask(BOB, Action::Interact { target: ship, point: "door_cargo".into() }).unwrap();
+        p.run(5);
+    }
+    p.stand(BOB, DVec3::new(0.0, 0.25, -5.8));
+    p.run(30 * 25);
+    let (air, fire, _) = room(&mut p, "hold");
+    assert!(air < 0.1 && fire == 0.0, "{air} {fire}");
+    assert!(room(&mut p, "bunks").0 > 0.95);
+}
+
+/// Venting a room from its own controls shuts its doors first, so only its own air goes.
+#[test]
+fn sys_013_a_vented_room_puts_its_fire_out_and_keeps_the_rest_of_the_air() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let ship = p.ship();
+    let (engineer, hold) = {
+        let (_, spec) = p.game.combat_mut().unwrap().systems(ship).unwrap();
+        let at = |n: &str| spec.rooms.iter().position(|r| r.name == n).unwrap();
+        (at("engineer"), at("hold"))
+    };
+    let cabin = tl_sim::cabin::cabin("tern").unwrap();
+    let door = cabin.doors.iter().find(|d| d.joins.iter().any(|r| r == "engineer") && !d.is_outer()).unwrap();
+    p.stand(BOB, DVec3::new(0.0, -2.05, 3.0));
+    p.run(5);
+    p.stand(BOB, door.pos);
+    p.ask(BOB, Action::Interact { target: ship, point: door.name.clone() }).unwrap();
+    p.stand(BOB, DVec3::new(0.0, -2.05, 3.0));
+    p.run(60);
+    let rooms = |p: &mut Play| {
+        let (sys, _) = p.game.combat_mut().unwrap().systems(ship).unwrap();
+        (sys.rooms[engineer], sys.rooms[hold], sys.doors.iter().filter(|d| **d).count())
+    };
+    let open = rooms(&mut p).2;
+    p.game.combat_mut().unwrap().systems_mut(ship).unwrap().rooms[engineer].fire = 0.5;
+    p.combat(BOB, Ask::Order(Order::Vent { room: engineer, open: true })).unwrap();
+    p.run(30 * 25);
+    let (e, h, now) = rooms(&mut p);
+    assert!(now < open, "its door shut: {open} to {now}");
+    assert!(e.fire == 0.0 && e.air < 0.1 && h.air > 0.9, "{e:?} {h:?}");
+    assert_eq!(p.game.own_view(BOB).unwrap().0.own_person.unwrap().outside, tl_core::person::Outside::None);
+    p.combat(BOB, Ask::Order(Order::Vent { room: engineer, open: false })).unwrap();
+    p.run(30 * 70);
+    assert!(rooms(&mut p).0.air > 0.95);
 }

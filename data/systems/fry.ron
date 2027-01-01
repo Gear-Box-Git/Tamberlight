@@ -3,6 +3,7 @@
 (
     name: "Fry",
     half: (8.0, 1.6, 8.5),
+    flaps: Some(((4.85, 0.24, 4.68), (2.31, 0.31, 1.08))), // the right one: middle and half size
     hull: 180.0,
     structure: 140.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
