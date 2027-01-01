@@ -4,7 +4,7 @@
 //! front of the port, turns, and comes in slowly on its thrusters. By hand or not, once the two doors
 //! are close and slow enough the ship is held: nothing moves it until the pilot pushes off.
 
-use crate::{control::turn_between, state::level, Env, ShipSpec, ShipState};
+use crate::{clear::around, control::turn_between, state::level, Env, ShipSpec, ShipState};
 use glam::{DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 use tl_core::{
@@ -158,7 +158,7 @@ pub fn fly(state: &ShipState, env: &Env, spec: &ShipSpec, input: &PilotInput) ->
             // Too close to the station: straight away from it first.
             from.normalize_or(d.out) * (d.room * 1.02 - from.length())
         } else {
-            around(&d, pos, gate)
+            around(d.middle, d.room, d.up, pos, gate)
         };
         let gap = (from.length() - d.room).max(0.0);
         let fastest = if in_front { 10.0 } else { (6.0 + ease(gap)).min(FASTEST) };
@@ -169,6 +169,10 @@ pub fn fly(state: &ShipState, env: &Env, spec: &ShipSpec, input: &PilotInput) ->
         } else if to_gate.length() > 400.0 {
             face = level(way, state.pose.up());
         }
+    }
+
+    if !in_line || along > NO_TURNING {
+        want = env.around.keep_clear(want, d.berth() - pos, d.up, brake);
     }
 
     let inv = state.pose.rot.inverse();
@@ -184,25 +188,4 @@ pub fn fly(state: &ShipState, env: &Env, spec: &ShipSpec, input: &PilotInput) ->
     out.assists.landing = false;
     out.assists.cruise = false;
     Some(out)
-}
-
-/// The way from outside the ball to the gate, past the ball if it is between them.
-fn around(d: &Dock, pos: DVec3, gate: DVec3) -> DVec3 {
-    let (to, from) = (gate - pos, pos - d.middle);
-    let part = (-from.dot(to) / to.length_squared().max(1e-9)).clamp(0.0, 1.0);
-    let nearest = from + to * part;
-    if nearest.length() >= d.room {
-        return to;
-    }
-    // Round the side it already leans to, or over the top.
-    let side = nearest.reject_from(to).try_normalize().unwrap_or_else(|| (d.up + to.any_orthonormal_vector() * 1e-3).reject_from(to).normalize());
-    let mut way = side * d.room * 1.25 - from;
-    let up = from.normalize_or(d.up);
-    let down = way.dot(up);
-    if from.length() < d.room * 1.12 && down < 0.0 {
-        // Along the ball, not into it.
-        way -= up * down;
-        way = way.try_normalize().unwrap_or(side) * 40.0 + up * 2.0;
-    }
-    way
 }

@@ -2,7 +2,7 @@ asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
 outside,ships/fry/fry_out_lod0.glb,243011,1,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/fry.jpg,"orbit, walk round, beneath",,
 outside from afar 1,ships/fry/fry_out_lod1.glb,41450,,,,,no,,,,
 outside from afar 2,ships/fry/fry_out_lod2.glb,6081,,,,,no,,,,
-"inside, whole",ships/fry/fry_in.glb,227482,0,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/fry.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm",,
+"inside, whole",ships/fry/fry_in.glb,228322,0,1,0,0,yes,/mnt/project-files/checks/ships_rebuilt/fry.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm",,
 cockpit,ships/fry/fry_in.glb,,2,0,0,1,no,,,,
 cabin,ships/fry/fry_in.glb,,2,1,0,0,no,,,,
 works,ships/fry/fry_in.glb,,2,2,0,1,no,,,,

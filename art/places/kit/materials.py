@@ -83,6 +83,8 @@ MATERIALS = {
     "flagstone": _m("#7F7163", 0.9, 0.0, "flagstone", 4.0),
     "flagstone_wet": _m("#857566", 0.85, 0.0, "flagstone", 4.0),
     "rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0),
+    "stone": _m("#8D8C88", 0.95, 0.0, "broken", 1.6),     # Hale's grey, freshly broken. Tint it for other moons
+    "ore": _m("#E2E0DA", 0.8, 1.0, "ore", 1.1, metal_map=True),  # the same with veins of metal in it
     "tile_white": _m("#D6D8D4", 0.25, 0.0, "tile", 1.2),
     "tile_street": _m("#D6D8D4", 0.6, 0.0, "tile", 1.2, spec=0.3),  # the same out of doors: dust has dulled it, so lamps close by do not glare in it
     # soft

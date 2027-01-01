@@ -4,10 +4,10 @@ use crate::change_ship_frame;
 use glam::{DQuat, DVec3};
 use tl_core::{FrameId, Pose, Tick, Velocity, TICK_HZ};
 use tl_flight::{
-    burn::{duration, Obstacle, PlotError, STRAY},
+    burn::{duration, line_meets, Obstacle, PlotError, STRAY},
     Burn, ShipSpec, ShipState,
 };
-use tl_world::{body, data::Body, Environment, World};
+use tl_world::{body, data::{Body, Kind}, Environment, World};
 
 /// Metres above the top of the air at which a burn ends: near enough to be in the moon's frame.
 const ABOVE_AIR: f64 = 4_000.0;
@@ -16,6 +16,9 @@ const OFF_STATION: f64 = 5_000.0;
 /// The ship arrives over the town it asked for, unless that is further round the moon than this
 /// from where it comes from. Then it ends as near as it can without going through the moon.
 const ROUND: f64 = 80.0;
+
+/// A burn passes stations no nearer than this to their edge, metres.
+const PASSING: f64 = 2_000.0;
 
 /// Ships in neighbouring lanes arrive this far apart, metres, and there are this many lanes.
 const LANE: f64 = 300.0;
@@ -65,18 +68,56 @@ pub fn plot_burn_over(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: 
         reach = OFF_STATION;
     }
     let (x, y) = way.any_orthonormal_pair();
-    let (a, b) = lane_end(lane);
-    let side = x * a + y * b;
+    let over = |lane: u64| {
+        let (a, b) = lane_end(lane);
+        centre + way * reach + x * a + y * b
+    };
+    // The next lane along if a station hangs in this one.
+    let stations: Vec<_> = world.bodies().iter().filter(|b| b.kind == Kind::Station).map(|b| (world.body_pose(b.id, arrive).pos, b.radius + PASSING)).collect();
+    let empty = |at: DVec3| stations.iter().all(|(s, r)| s.distance(at) > *r);
+    let pos = (lane..lane + LANES).map(over).find(|at| empty(*at)).unwrap_or_else(|| over(lane));
     // Left standing over the ground, which turns with the moon.
-    let end = Pose { frame: FrameId::System, pos: centre + way * reach + side, rot: DQuat::IDENTITY };
+    let end = Pose { frame: FrameId::System, pos, rot: DQuat::IDENTITY };
     let frame = FrameId::Body(moon.id);
     let (at, _) = world.change_frame(&end, &still, frame, arrive).ok_or(PlotError::TooClose)?;
     let (_, end_vel) = world.change_frame(&at, &still, FrameId::System, arrive).ok_or(PlotError::TooClose)?;
 
-    let burn = Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &in_the_way(world, here.pos, Some(moon.id), tick))?;
+    let moons = in_the_way(world, here.pos, Some(moon.id), tick);
+    let mut burn = Burn::plot(here.pos, vel.linear, end.pos, end_vel.linear, spec, ship.fuel, &moons)?;
+    bend_clear(world, &mut burn, &moons, tick);
     change_ship_frame(world, ship, FrameId::System, tick);
     ship.burn = Some(burn);
     Ok(())
+}
+
+/// Takes a route round the stations and the belt as well as round `moons`, if there is a way.
+fn bend_clear(world: &World, burn: &mut Burn, moons: &[Obstacle], tick: Tick) {
+    let ends = |pos: DVec3| burn.from.distance(pos).min(burn.to.distance(pos)) - 100.0;
+    let stations = world.bodies().iter().filter(|b| b.kind == Kind::Station).map(|b| {
+        let pos = world.body_pose(b.id, tick).pos;
+        Obstacle { pos, radius: (b.radius + PASSING).min(ends(pos)).max(0.0) }
+    });
+    let solid: Vec<Obstacle> = moons.iter().copied().chain(stations).collect();
+    let meets = |a, b| solid.iter().position(|o| line_meets(a, b, o));
+    // No way round the belt for one who sets off from inside it, or goes there.
+    let belt = world.belt().filter(|b| b.gap(burn.from) > 0.0 && b.gap(burn.to) > 0.0);
+    let past_belt = |a, b| meets(a, b).or_else(|| belt.is_some_and(|r| r.meets(a, b)).then_some(solid.len()));
+    if burn.go_round(past_belt).is_err() {
+        // Then past the rest at least. On an error the route stays clear of the moons.
+        let _ = burn.go_round(meets);
+    }
+}
+
+/// Once the drive has lit: the ship may have moved a good way since the route was plotted.
+pub(crate) fn bend_again(world: &World, ship: &mut ShipState, tick: Tick) {
+    let Some(mut burn) = ship.burn else { return };
+    let moons: Vec<_> = world.bodies().iter().filter(|b| b.gravity.is_some()).map(|b| {
+        let pos = world.body_pose(b.id, tick).pos;
+        let solid = b.radius + b.air.map_or(0.0, |a| a.top);
+        Obstacle { pos, radius: (solid + ABOVE_AIR / 2.0).min(burn.from.distance(pos).min(burn.to.distance(pos)) - 1.0) }
+    }).collect();
+    bend_clear(world, &mut burn, &moons, tick);
+    ship.burn = Some(burn);
 }
 
 /// What a ship must not burn through: the radius of a body, with its air.
@@ -157,7 +198,10 @@ pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16
             }
         }
     }
-    let (course, first) = best.ok_or(if short { PlotError::NotEnoughFuel } else { PlotError::Blocked(blocked) })?;
+    let (mut course, mut first) = best.ok_or(if short { PlotError::NotEnoughFuel } else { PlotError::Blocked(blocked) })?;
+    let straight = first.duration;
+    bend_clear(world, &mut first, &in_the_way(world, here.pos, None, tick), tick);
+    course.seconds += first.duration - straight;
     change_ship_frame(world, ship, FrameId::System, tick);
     ship.burn = Some(first);
     Ok(course)
@@ -274,7 +318,8 @@ mod tests {
                 println!("{} {up}: round in {:.0} s, {:.0}% of the tank", b.name, (tick.0 - was.0) as f64 / 30.0, used * 100.0);
             }
         }
-        assert!(went_round > 10, "{went_round}");
+        // The rest bend round the moon in one burn.
+        assert!(went_round > 4, "{went_round}");
     }
 
     #[test]
@@ -311,10 +356,56 @@ mod tests {
         assert_eq!(plot(&mut s, body::VANTRY), Err(PlotError::NotEnoughFuel));
         s.fuel = before.fuel;
         assert_eq!(s, before);
-        // Behind Oru, its own moon is in the way to Corrin.
+        // Behind Oru, its own moon is in the way to Corrin, too close to go round.
         let (oru, hub) = (world.body_pose(body::ORU, Tick(0)).pos, world.body_pose(body::CORRIN, Tick(0)).pos);
         s.pose.pos = oru + (oru - hub).normalize() * 3.0e5;
         assert!(matches!(plot(&mut s, body::CORRIN), Err(PlotError::Blocked(_))));
+    }
+
+    /// From everywhere a ship may set off, to everywhere, with the ship drifting before the drive lights.
+    #[test]
+    fn burns_go_round_moons_stations_and_the_belt() {
+        let world = World::with_sites();
+        world.open_belt();
+        let belt = world.belt().unwrap();
+        let spec = ShipSpec::tern();
+        let places: Vec<_> = world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station) && b.id != body::CORRIN_RIM).collect();
+        let (mut bad, mut bent, mut all) = (Vec::new(), 0, 0);
+        for (n, from) in places.iter().enumerate() {
+            let out = DQuat::from_rotation_y(n as f64) * DVec3::new(0.7, 0.3, 0.6).normalize();
+            let at = world.body_pose(from.id, Tick(0)).pos + out * (from.radius + from.air.map_or(1_500.0, |a| a.top + 9_000.0));
+            for to in &places {
+                let mut s = ShipState::new(Pose { frame: FrameId::System, pos: at, rot: DQuat::IDENTITY }, &spec);
+                s.fuel = 1.0e9;
+                match plot_burn(&world, &mut s, &spec, to.id, Tick(0)) {
+                    // Refused is safe too: the moon it hangs over is in the way.
+                    Err(PlotError::TooClose) => continue,
+                    Err(PlotError::Blocked(_)) if from.kind == Kind::Moon => continue,
+                    Err(e) => bad.push(format!("{} to {}: {e:?}", from.name, to.name)),
+                    Ok(()) => {}
+                }
+                let Some(mut b) = s.burn else { continue };
+                // Lit a few kilometres from where it was plotted.
+                b.from += out * 4_000.0;
+                s.burn = Some(b);
+                bend_again(&world, &mut s, Tick(0));
+                let b = s.burn.unwrap();
+                all += 1;
+                bent += usize::from(b.bend != DVec3::ZERO);
+                let path: Vec<_> = (0..=3000).map(|i| b.at(b.duration * f64::from(i) / 3000.0).0).collect();
+                for o in world.bodies().iter().filter(|o| matches!(o.kind, Kind::Moon | Kind::Station)) {
+                    let (pos, solid) = (world.body_pose(o.id, Tick(0)).pos, o.radius + o.air.map_or(200.0, |a| a.top));
+                    if path.windows(2).any(|w| line_meets(w[0], w[1], &Obstacle { pos, radius: solid })) {
+                        bad.push(format!("{} to {} goes through {}", from.name, to.name, o.name));
+                    }
+                }
+                if belt.gap(b.from) > 0.0 && belt.gap(b.to) > 0.0 && path.windows(2).any(|w| belt.meets(w[0], w[1])) {
+                    bad.push(format!("{} to {} goes through the belt", from.name, to.name));
+                }
+            }
+        }
+        println!("{bent} of {all} bent");
+        assert!(bad.is_empty() && bent > 0, "{} of {all}\n{}", bad.len(), bad.join("\n"));
     }
 
     #[test]

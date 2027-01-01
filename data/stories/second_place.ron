@@ -20,7 +20,7 @@
             say: [
                 (lines: [
                     (id: "sp_grid_01", who: "fitz", text: "Canyon Cup, novice grid. Twelve gates, four walls, one of you will hit one. Sign there. That's a next of kin box."),
-                    (id: "sp_grid_02", who: "vex", text: "Is that a Tern? You brought a camper van. No, it's lovely. Does the kettle come out in the turns?"),
+                    (id: "sp_grid_02", who: "vex", text: "Is that yours? You brought a camper van. No, it's lovely. Does the kettle come out in the turns?"),
                 ]),
             ],
             done: [
@@ -39,7 +39,7 @@
             objective: "Fly the Canyon Cup and finish the course",
             say: [
                 (lines: [
-                    (id: "sp_canyon_01", who: "yusuf", text: "Racers, wind is west and unfriendly. Bend two is leaning left today. Good luck. I am neutral. Go on, the Tern!"),
+                    (id: "sp_canyon_01", who: "yusuf", text: "Racers, wind is west and unfriendly. Bend two is leaning left today. Good luck. I am neutral. Go on, the new one!"),
                     (id: "sp_canyon_02", who: "vex", text: "Brake late! Later! Not that late! Oh, that's a wall. You missed it? Huh."),
                 ]),
             ],
@@ -48,7 +48,7 @@
                     (id: "sp_canyon_03", who: "vex", text: "Fine. Fine! You didn't embarrass anyone. The next one's in space, where there's no walls to feel sorry for you."),
                 ]),
             ],
-            retry: "You are out of this heat. Fitz puts you on the next grid. Your ship's repairs come first.",
+            retry: "Too slow for this heat. Fitz puts you on the next grid. Go back to gate 1 and fly the course again.",
             next: To("fitz"),
         ),
         (
@@ -160,7 +160,7 @@
             place: "ondra_rings/ring_course",
             minutes: 3,
             goal: (Reach, "decision_point", 1),
-            objective: "Vex is falling towards Hale. You are in second place with three gates to go",
+            objective: "Vex is falling towards Hale. The race is yours if you want it, with two gates to go",
             say: [
                 (lines: [
                     (id: "sp_which_01", who: "fitz", text: "Ship in trouble at gate nine. Nearest is, well, it's you. You're also about to win. I can't tell you what to do. I want to."),
@@ -170,8 +170,27 @@
             ],
             next: Choice("What do you do first?", [
                 (id: "now", text: "Leave the race and go after him.", to: Beat("rescue"), facts: ["went_first"], regard: [("vex", 2), ("fitz", 2)]),
-                (id: "after", text: "Finish the race, then go.", to: Beat("rescue"), facts: ["finished_first"], regard: [("vex", -1)]),
+                (id: "after", text: "Finish the race, then go.", to: Beat("finish"), facts: ["finished_first"], regard: [("vex", -1)]),
             ]),
+        ),
+        (
+            id: "finish",
+            title: "The last two gates",
+            place: "ondra_rings/ring_course",
+            minutes: 2,
+            goal: (Race, "ring_course", 1),
+            objective: "Win the heat, then go to Vex",
+            say: [
+                (lines: [
+                    (id: "sp_finish_01", who: "fitz", text: "Two gates and it's yours. Somebody else is asking Hale for a rescue ship. They say an hour. Fly fast."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_finish_02", who: "fitz", text: "Ring Course is won. Well flown. Nobody's got to him yet. You're still the nearest. Go on, go."),
+                ]),
+            ],
+            next: To("rescue"),
         ),
         (
             id: "rescue",
@@ -182,18 +201,18 @@
             objective: "Find Vex's ship on Hale and get him out",
             say: [
                 (only_if: "went_first", lines: [
-                    (id: "sp_rescue_01", who: "vex", text: "Is that the Tern? What are you doing? You were winning! You idiot. You were winning."),
+                    (id: "sp_rescue_01", who: "vex", text: "Is that you? What are you doing? You were winning! You idiot. You were winning."),
                 ]),
                 (only_if: "finished_first", lines: [
                     (id: "sp_rescue_02", who: "vex", text: "Took your time. I heard the crowd. They sounded happy. It's gone a bit cold in here."),
                 ]),
                 (lines: [
-                    (id: "sp_rescue_03", who: "vex", text: "I'm hanging by the straps, the door's under me and I can't feel my left leg. Otherwise, good flight. I'd give it a six."),
+                    (id: "sp_rescue_03", who: "vex", text: "I got out of the door, I'm still tangled in the straps and I can't feel my left leg. Otherwise, good flight. I'd give it a six."),
                 ]),
             ],
             done: [
                 (lines: [
-                    (id: "sp_rescue_04", who: "vex", text: "Don't. Don't say anything nice. Just get me out, and then we'll both forget it."),
+                    (id: "sp_rescue_04", who: "vex", text: "Don't. Don't say anything nice. Just fly, and then we'll both forget it."),
                 ]),
             ],
             retry: "You had to pull back for air. He is still talking. He has not stopped talking. Go in again.",
@@ -229,7 +248,7 @@
             say: [
                 (lines: [
                     (id: "sp_debt_01", who: "magda", text: "The boy sent a friend. He hasn't got friends. Interesting. He owes me twenty-two thousand."),
-                    (id: "sp_debt_02", who: "magda", text: "I've a course through the belt with no lights on it. Bring my marker back inside the hour and we're square. Hit a rock and I've lost nothing."),
+                    (id: "sp_debt_02", who: "magda", text: "I've a course through the belt with no lights on it. Bring my marker back inside five minutes and we're square. Hit a rock and I've lost nothing."),
                 ]),
             ],
             done: [
@@ -237,7 +256,7 @@
                     (id: "sp_debt_03", who: "magda", text: "Well flown. Paid in full. Tell him I'm sorry about the leg. Tell him I'd still have taken the ship."),
                 ]),
             ],
-            retry: "You turned back in time. Magda resets the clock. She is enjoying this.",
+            retry: "Time is up. Magda resets the clock and sends you back to the first buoy. She is enjoying this.",
             next: To("spanner"),
         ),
         (
@@ -249,7 +268,7 @@
             objective: "Help Rosa rebuild Vex's ship before the final",
             say: [
                 (lines: [
-                    (id: "sp_spanner_01", who: "rosa", text: "He's on a stool with his leg up, telling me how to do my job. You're his friend. Make it stop."),
+                    (id: "sp_spanner_01", who: "rosa", text: "He's here with his leg in a splint, telling me how to do my job. You're his friend. Make it stop."),
                     (id: "sp_spanner_02", who: "vex", text: "Rival! I'm the rival! And that bolt's not even. There. Now it's even. You're welcome."),
                 ]),
             ],
@@ -269,7 +288,10 @@
             objective: "Fly the Ring Cup final against Vex",
             say: [
                 (lines: [
-                    (id: "sp_final_01", who: "fitz", text: "Ring Cup final! The Tern, if you can believe it, and beside it a man with one good leg and somebody else's nozzle!"),
+                    (id: "sp_final_01", who: "fitz", text: "Ring Cup final! The newcomer, if you can believe it, and beside them a man with one good leg and somebody else's nozzle!"),
+                ]),
+                (only_if: "went_first", lines: [
+                    (id: "sp_final_05", who: "fitz", text: "I stopped that heat at gate nine, so you both go through. If the committee asks, you never heard why."),
                 ]),
                 (only_if: "went_first", lines: [
                     (id: "sp_final_02", who: "vex", text: "I'm not going easy on you because you did a nice thing. I'm going harder. That's respect, that is."),
@@ -312,7 +334,7 @@
             id: "won",
             title: "First place",
             text: "Your name goes on the cup. Vex sends a message with no words in it, only a picture of a wall calendar with next year's final circled in red.",
-            news: "The Tern takes the Ring Cup. Tolliver second, demands inspection of kettle.",
+            news: "Newcomer takes the Ring Cup. Tolliver second, demands inspection of kettle.",
             regard: [("vex", 1), ("fitz", 1)],
             remember: [("vex", WonRace), ("fitz", WonRace)],
         ),

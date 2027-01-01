@@ -12,6 +12,8 @@ const ALL: Array[Dictionary] = [
 		"then": "Take the job at the board in your hangar, then follow the guide. Begin a new test world to do it a second time."},
 	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
 		"then": "Call the tower, then land on the pad it gives you."},
+	{"title": "Calling your ship", "about": "In a hangar at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hangar/term_ship"]],
+		"then": "Use the ship desk to have her brought here, then watch her back in through the hangar door."},
 	{"title": "Coming down through the air", "about": "Above Oru's air at 900 metres a second.", "asks": [["mend"], ["ship", "flight/entry"]],
 		"then": "Shut the heat panels, keep the belly forward and slow down before the thick air."},
 	{"title": "Flying in a dust storm", "about": "Over the middle of Oru's storm.", "asks": [["mend"], ["ship", "flight/storm"]],
@@ -46,6 +48,12 @@ const ALL: Array[Dictionary] = [
 		"then": "Shells drop as they fly, so aim above them: the marks under the crosshair show how much. They burst behind cover, so shoot past what the robbers hide behind."},
 	{"title": "Foot combat and the law", "about": "In the street at Vantry, with guards, townsfolk and a clinic.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"]],
 		"then": "T takes out a gun. Shoot at somebody and see who minds. Start this again to be healed, let out and forgiven."},
+	{"title": "The prison mine", "about": "Your first day of a sentence in the mine under Hale.", "needs": "fight",
+		"asks": [["mend"], ["jail", "cell_1"]],
+		"then": "Dig ore at a seam south of the street, then weigh it in at the gate in the hall. Mending and cooking take time off too. Start anything else in this menu and you are free."},
+	{"title": "Breaking out of the mine", "about": "At the foot of the lift, serving time, with the old workings ahead.", "needs": "fight",
+		"asks": [["mend"], ["jail", "below"]],
+		"then": "Go west past the pumps. Warders walk the old workings on rounds that change, with lamps on their brows. Crouch to cover your lamp, stay out of the light and keep rock between you and them: running is heard from far off. If one comes your way, crouch at the wall in the dark and keep still until they are past. Three hatches lead to vents, and one vent is loose. It is another one each time, and other lamps burn. Go close to a hatch and wait: where air moves, dust creeps out from under it. A test world then tells you too."},
 	{"title": "Your gear and backpack", "about": "In your flat beside the gun locker, in armour, with two guns, magazines and grenades.", "needs": "fight", "file": "res://gear/kit/kit_screen.gd",
 		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["foot", "corrin_hangar/term_guns"]],
 		"then": "Press I. Drag things between yourself, your backpack, the locker and the ground, or press one to choose. 1 and 2 take out your guns. Walk away from the locker and press I again: only what is near you shows."},
@@ -56,7 +64,7 @@ const ALL: Array[Dictionary] = [
 		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
 		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store. Fly off afterwards: Fly there in the same menu sets a course home, and the landing key takes you down beside it."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
-		"then": "Plot a crossing, line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
+		"then": "On your slate's Map page choose Full map and plot a crossing. Then line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
 	{"title": "Interdiction: hold your own", "about": "The same, with raiders near who will put a damper on you.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"], ["interdict", false]],
 		"then": "Plot a crossing and go. When the damper takes hold, steer to keep the flame in its ring until the minute is up. Or give up the crossing, and turn and fight."},
 	{"title": "Interdiction: stop a raider", "about": "In a Mastiff, eight kilometres behind a raider who is about to cross away.", "needs": "wick", "asks": [["mend"], ["empty"], ["ship", "flight/far"], ["model", "mastiff"], ["interdict", true]],
@@ -85,7 +93,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Walk up to a lane and press F to choose a gun. F there again sends the target out to 100 metres and changes guns. Your shots are counted on the screen beside you."},
 	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
-		"then": "Esc, Friends and party, Mentors, then ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
+		"then": "In the menu choose Friends and party, then Mentors, and ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
 	{"title": "Story: Second Place", "about": "A rival pilot who wants to beat you.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "second_place", ""]],
 		"then": "Vex and Fitz are in front of you at the race office. Talk to Vex, then fly the canyon."},
@@ -127,8 +135,8 @@ const ALL: Array[Dictionary] = [
 
 ## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
 static func context_after(asks: Array) -> String:
-	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "ship", "model"])
-	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story"] else "pilot"
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "ship", "model"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.
@@ -153,6 +161,7 @@ static func ask(a: Array) -> Dictionary:
 		"model": value = {"type": "Ship", "model": a[1]}
 		"mend": value = "Mend"
 		"arm": value = {"type": "Arm", "guns": a[1]}
+		"jail": value = {"type": "Jail", "at": a[1]}
 		"upright": value = "Upright"
 		"empty": value = "EmptyHold"
 		"money": value = {"type": "Money", "amount": a[1]}

@@ -1,8 +1,8 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/linnet/linnet_out_lod0.glb,140213,0,4,0,0,yes,/mnt/project-files/checks/ships_rebuilt/linnet.jpg,"orbit, walk round, beneath",,
-outside from afar 1,ships/linnet/linnet_out_lod1.glb,30873,,,,,no,,,,
-outside from afar 2,ships/linnet/linnet_out_lod2.glb,5392,,,,,no,,,,
-"inside, whole",ships/linnet/linnet_in.glb,125328,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/linnet.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm",,
+outside,ships/linnet/linnet_out_lod0.glb,137165,0,4,0,0,yes,/mnt/project-files/checks/ships_rebuilt/linnet.jpg,"orbit, walk round, beneath | three sides from above and below, a walk round, and underneath (PR 308)",,
+outside from afar 1,ships/linnet/linnet_out_lod1.glb,30257,,,,,no,,,,
+outside from afar 2,ships/linnet/linnet_out_lod2.glb,5216,,,,,no,,,,
+"inside, whole",ships/linnet/linnet_in.glb,124414,0,0,0,0,yes,/mnt/project-files/checks/ships_rebuilt/linnet.jpg,"every room, four ways, floor and ceiling | doors and moving parts shut, half, open | no power, alarm | every room, four ways, floor and ceiling (PR 308) | doors and moving parts shut, half, open (PR 308) | no power, alarm (PR 308)","no alarm lamps, so an alarm changes nothing",
 works,ships/linnet/linnet_in.glb,,4,0,0,0,no,,,,
 cabin,ships/linnet/linnet_in.glb,,5,0,0,0,no,,,,
 helm,ships/linnet/linnet_in.glb,,5,0,0,0,no,,,,

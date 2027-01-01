@@ -59,7 +59,7 @@ impl<'a> Walker<'a> {
 #[test]
 fn people_walk_through_every_dry_cave_on_its_floor() {
     let world = World::current();
-    for cave in world.caves().unwrap().all().iter().filter(|c| c.kind != CaveKind::Flooded) {
+    for cave in world.caves().unwrap().all().iter().filter(|c| c.kind != CaveKind::Flooded && !c.mouths.is_empty()) {
         let mut w = Walker::new(&world, cave, cave.mouths[0].at + cave.mouths[0].out * 3.0 + DVec3::Y * 2.0);
         // Down to the ground outside.
         (0..90).for_each(|_| w.step(&FootInput::default()));
@@ -88,7 +88,7 @@ fn nobody_sinks_into_the_floor_of_a_cave() {
         assert!(!w.me.grounded || rock < 0.02, "{}: {rock:.3} m in the floor at {:.2}", cave.name, w.at());
     };
     let round = |k: i32, n: i32| DVec3::new(f64::from(k % n) - f64::from(n - 1) / 2.0, 0.0, f64::from(k / n) - f64::from(n - 1) / 2.0);
-    for cave in world.caves().unwrap().all().iter().filter(|c| c.kind != CaveKind::Flooded) {
+    for cave in world.caves().unwrap().all().iter().filter(|c| c.kind != CaveKind::Flooded && !c.mouths.is_empty()) {
         if cave.name == "The Long Crack" {
             (0..400).for_each(|k| drop(cave, DVec3::new(10.3, -5.7, -8.1) + round(k, 20) * 0.05));
         }

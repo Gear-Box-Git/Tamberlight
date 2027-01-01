@@ -37,6 +37,9 @@ static func get_material(name: String) -> StandardMaterial3D:
 		m.ao_enabled = true
 		m.ao_texture = orm
 		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		if s.get("metal_map", false):  # stone with metal only here and there
+			m.metallic_texture = orm
+			m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 		m.uv1_scale = Vector3.ONE / float(s.tile)
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		m.uv1_triplanar = s.get("wrap", false)  # hills: laid on from three sides and blended, so that a round face has no seams

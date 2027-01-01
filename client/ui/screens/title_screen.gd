@@ -47,7 +47,7 @@ func build() -> void:
 	mark.add_theme_font_size_override("font_size", 88) # artwork, so it ignores the text size setting
 	v.add_child(mark)
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 28
+	gap.custom_minimum_size.y = 8 if UiStyle.px(100) >= 135 else 28 # large words need the height lower down
 	v.add_child(gap)
 	var list := UiKit.vbox(0)
 	list.custom_minimum_size.x = 380
@@ -58,6 +58,9 @@ func build() -> void:
 		b.focus_entered.connect(func() -> void: about.text = w[1])
 		b.mouse_entered.connect(b.grab_focus)
 		list.add_child(b)
+	var under := Control.new() # the words about a choice are not part of the last one
+	under.custom_minimum_size.y = UiStyle.px(10)
+	v.add_child(under)
 	about = UiKit.wrapped("", "HudQuiet")
 	status = UiKit.wrapped("", "HudBody")
 	status.hide()
@@ -70,7 +73,7 @@ func build() -> void:
 	body.add_child(s)
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_END
-	show_hints([["Enter", "A", "Choose"], ["F5", "F5", "Speed test"]])
+	show_hints([["Enter", "A", "Choose"], ["F5", "Y", "Speed test"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label("Playing as %s" % UiServersScreen.saved_name(), "HudQuiet"))
 	var version: String = str(ProjectSettings.get_setting("application/config/version", ""))

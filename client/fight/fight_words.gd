@@ -17,7 +17,7 @@ const SHELVES := {
 }
 ## Counters that open as a suit locker even with nothing for sale.
 const SUITS := ["term_wardrobe", "term_outfitter"]
-const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Crawl into the vent"}
+const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Work the vent loose"}
 ## The firing range: its door, the way out, and a lane, which says something else to whoever shoots there.
 const RANGE := {
 	"way_range": "Go to the firing range",
@@ -34,6 +34,9 @@ const SHOUTS := {
 	"Loading": [["Reloading!", "I'm out! Cover me!"], ["Reloading!", "Cover me!"]],
 	"Back": [["Fall back!", "Too hot here, I'm moving!"], ["Falling back!", "I need help here!"]],
 	"Forward": [["Where did they go?", "Go round them!"], ["Moving up!", "I've lost sight of them. Moving!"]],
+	"Halt": [["You there!"], ["You! Stand still!", "Inmate! Stop right there!", "Got you. Stay where you are!"]],
+	"Who": [["Who's that?"], ["Who's there?", "What was that?", "Hello? Show yourself."]],
+	"Lost": [["Gone."], ["Where did they go?", "Lost them.", "I know you are in here."]],
 	"GiveUp": [["All right! All right! I give up!", "Don't shoot! I'm done!"], ["I give up!"]],
 }
 
@@ -64,9 +67,9 @@ static func crime(name: String) -> String:
 	return words.left(1) + words.substr(1).to_lower()
 
 
+## Times are written one way everywhere: "33 s", "4:20".
 static func minutes(seconds: float) -> String:
-	var s := int(ceilf(seconds))
-	return "%d:%02d" % [s / 60, s % 60]
+	return UiWords.time_left(seconds)
 
 
 ## "ostrell_medium_chest" becomes "Ostrell medium chest".

@@ -14,7 +14,7 @@ use tl_residents::{
 };
 use tl_sim::{place::Block, scene, Built};
 use tl_world::Environment as _;
-use tl_world::World;
+use tl_world::{cave::Cave, World};
 
 static ALL: LazyLock<(World, Library, Stages)> = LazyLock::new(|| {
     tl_world::set_outposts(true);
@@ -47,6 +47,8 @@ fn cell(p: DVec3) -> Cell {
 /// The solid boxes of a place with every door open, by the square metres they touch.
 struct Walk {
     built: &'static Built,
+    /// The rock it stands in, which has the same axes, for the prison mine.
+    cave: Option<&'static Cave>,
     boxes: HashMap<(i32, i32), Vec<Block>>,
 }
 
@@ -68,7 +70,8 @@ impl Walk {
                 }
             }
         }
-        Self { built, boxes }
+        let cave = (built.name == "hale_prison").then(|| ALL.0.caves().and_then(|c| c.all().iter().find(|c| c.name == "Hale Mine")).expect("the mine is in the world"));
+        Self { built, cave, boxes }
     }
     fn close(&self, at: DVec3) -> &[Block] {
         self.boxes.get(&square(at.x, at.z)).map_or(&[], Vec::as_slice)
@@ -76,12 +79,14 @@ impl Walk {
     /// The floor under somebody whose feet are at about `at`.
     fn floor(&self, at: DVec3) -> Option<DVec3> {
         let tops = self.close(at).iter().filter_map(|b| b.top(at.x, at.z)).filter(|y| (at.y - 0.6..at.y + 0.5).contains(y));
-        tops.max_by(f64::total_cmp).map(|y| DVec3 { y, ..at })
+        // Only round the gate, which is where its staff are: the field is slow to ask.
+        let rock = self.cave.filter(|_| at.x < -40.0).and_then(|c| c.floor(at + DVec3::Y * 0.5)).map(|(f, _)| f.y).filter(|y| *y > at.y - 0.6);
+        tops.chain(rock).max_by(f64::total_cmp).map(|y| DVec3 { y, ..at })
     }
     fn room(&self, at: DVec3) -> bool {
         [0.85, 1.45].into_iter().all(|h| {
             let p = at + DVec3::Y * h;
-            self.close(at).iter().all(|b| {
+            self.cave.is_none_or(|c| c.field(p) < -GIRTH) && self.close(at).iter().all(|b| {
                 let here = b.rot.inverse() * (p - b.at);
                 here.distance(here.clamp(-b.half, b.half)) > GIRTH
             })

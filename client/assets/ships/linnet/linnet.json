@@ -91,6 +91,7 @@
   {"name": "light_nav_right", "pos": [7.6, -0.01, 5.4], "color": "#54F08A", "energy": 0.6, "range": 8, "group": "nav", "fires": null},
   {"name": "light_nav_left", "pos": [-7.6, -0.01, 5.4], "color": "#FF3A26", "energy": 0.6, "range": 8, "group": "nav", "fires": null},
   {"name": "light_nav_tail", "pos": [0.0, 1.0627, 5.4], "color": "#FFF4E0", "energy": 0.6, "range": 8, "group": "nav", "fires": null},
+  {"name": "light_helm_desk", "pos": [0.0, 0.258, -4.7198], "color": "#FFD9A8", "energy": 1.2, "range": 2.6, "group": "cabin", "fires": null},
   {"name": "light_works", "pos": [0.0, 1.08, 3.0], "color": "#FFD9A8", "energy": 0.5, "range": 4, "group": "cabin", "fires": null},
   {"name": "light_cabin_1", "pos": [0.0, 1.08, 1.0], "color": "#FFD9A8", "energy": 0.55, "range": 4, "group": "cabin", "fires": null},
   {"name": "light_cabin_2", "pos": [0.0, 1.08, -1.0], "color": "#FFD9A8", "energy": 0.55, "range": 4, "group": "cabin", "fires": null},

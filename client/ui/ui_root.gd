@@ -14,6 +14,7 @@ const SCREENS := {
 	"map": preload("res://ui/screens/map_screen.gd"),
 	"jobs": preload("res://ui/screens/jobs_screen.gd"),
 	"trade": preload("res://ui/screens/trade_screen.gd"),
+	"ships": preload("res://ui/screens/ships_screen.gd"),
 	"yard": preload("res://ui/screens/yard_screen.gd"),
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
@@ -70,6 +71,8 @@ var _backdrop: ColorRect
 var _trail: Array[String] = [] # screens to return to
 var _player := "Pilot"
 var _joining := false
+var _untold: Array = [] ## how the joining goes, [words, tone], for when a screen that can say it is up again
+var _wrist_page := "" ## the page the flat wrist was on, to come back to
 var _chatting := false
 var _shown_frame := -1 # focus moving by itself as a screen opens makes no sound
 
@@ -399,10 +402,11 @@ func open(name: String, page := "") -> void:
 func close() -> void:
 	if screen_name == "title":
 		return
-	if _joining:
+	if _joining and screen_name == "servers": # the settings can be looked at while a game starts
 		_give_up()
 	if not _trail.is_empty():
-		_show(_trail.pop_back(), "")
+		var before: String = _trail.pop_back()
+		_show(before, _wrist_page if before == "wrist" else "")
 	elif state.connected:
 		_drop()
 		_settle()
@@ -495,10 +499,14 @@ func _show(name: String, page: String) -> void:
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
 	if name == "settings" and page != "":
 		screen.open_page(page)
+	if not _untold.is_empty():
+		_say(_untold[0], _untold[1])
 	_settle()
 
 
 func _drop() -> void:
+	if screen is UiWristFlat:
+		_wrist_page = screen.apps.app
 	if screen != null:
 		remove_child(screen)
 		screen.queue_free()
@@ -541,6 +549,7 @@ func _on_state(part: String) -> void:
 		"connected":
 			if state.connected:
 				_joining = false
+				_untold = []
 				close_all()
 				if state.testing:
 					state.notice.emit("Test world. %s opens the test menu" % UiBindings.shared().glyph("test_menu", controls.device), "")
@@ -608,12 +617,15 @@ func join_failed(why: String) -> void:
 
 
 func _say(text: String, tone := "") -> void:
-	if screen != null and screen.has_method("show_status"):
+	var heard := screen != null and screen.has_method("show_status")
+	if heard:
 		screen.show_status(text, tone)
+	_untold = [] if heard and not _joining else [text, tone]
 
 
 func _give_up() -> void:
 	_joining = false
+	_untold = []
 	if link.game != null and link.game.has_method("leave"):
 		link.game.call("leave")
 

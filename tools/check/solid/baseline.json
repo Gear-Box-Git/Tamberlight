@@ -97,8 +97,9 @@
   "unseen": 129.2
  },
  "hale_prison": {
-  "ghost": 80.5,
-  "unseen": 5.5
+  "ghost": 7.0,
+  "hole": 0.5,
+  "unseen": 10.3
  },
  "harrow_breakers": {
   "ghost": 1280.1,

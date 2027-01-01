@@ -870,3 +870,5 @@ def cockpit(ship, skin):
             z = lambda k: HULL.point(k, .5, -.14)[2]-.06
             ins.join(R.cables([(sg*.5, y(k), z(k)) for k in (a+.05, 64.3, 65.0, 65.8, 66.6, 67.5)], 4, .018, .05, ends=(1, 0)))
     R.lamp(ship, "light_cockpit", (0, y(65.42), HULL.point(65.42, .5, -.14)[2]-.02), 1.1, 7.0, 10, width=.10)
+    R.glow(ship, "light_dash", (-1.6, d-.006, DZ-.045), (1.6, d-.006, DZ-.045), (0, -.38, .45), 3, 4)
+    R.rail_glow(ship, HULL, CANOPY, 67.8, 70.2, -.16, .5, 5, 5)
