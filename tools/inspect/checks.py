@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Eight checks on how things are put together, for whole ships and places. Needs numpy and embreex.
+"""Nine checks on how things are put together, for whole ships and places. Needs numpy and embreex.
 
     python3 tools/inspect/checks.py ship:tern place:vantry        these
     python3 tools/inspect/checks.py --limit                       models that changed; exits with 1 if one has more finds than known.json allows
     python3 tools/inspect/checks.py all [--jobs 2]                every ship and place, stored in tools/inspect/found/
-    options: --only loose,ends,signs,room,moves,trips,flicker,gaps   --most 30   --out folder   --inside other_tern_in.glb
+    options: --only loose,ends,signs,room,moves,trips,flicker,gaps,parts   --most 30   --out folder   --inside other_tern_in.glb
 
   loose   something that touches nothing, or a small thing in the air whose only touch is with what is beside it
   ends    a pipe, cable, rod or duct whose cut end stands in open air
@@ -14,6 +14,7 @@
   trips   a lip or slot in a floor that people walk on (ground.py, like the next two)
   flicker two surfaces in one plane, where somebody walking can see them
   gaps    a slit to the outside in a closed room of a place
+  parts   a part of a ship's outside that leaves a wide slit when shut, comes loose on its way, or opens a hole to the sky (holes.py)
 
 All but `moves` measure moving parts shut. The person is the game's own: 0.30 m to each side and 1.80 m tall (crates/tl-foot/src/state.rs).
 """
@@ -31,12 +32,13 @@ from pathlib import Path
 import numpy as np
 
 import ground
+import holes
 import space
 import swing
 from space import TOUCH, UP
 
 RADIUS, TALL, STEP, EYE = 0.30, 1.80, 0.30, 1.65
-CHECKS = ("loose", "ends", "signs", "room", "moves", "trips", "flicker", "gaps")
+CHECKS = ("loose", "ends", "signs", "room", "moves", "trips", "flicker", "gaps", "parts")
 FOUND, KNOWN = Path(__file__).with_name("found"), Path(__file__).with_name("known.json")
 LOOSE_BOX = re.compile("crate|tote|carton|drum|case|sack|parcel")
 GROWS = re.compile("tree|plant|crop|lettuce|fern|vine|leaf|leaves|foliage|_bed_|garden|shrub|bush|orchard|hedge|grass|flower|herb|reed")
@@ -856,13 +858,14 @@ def door(s, use, q, names):
 
 
 # ---- (e) moving parts through things ----------------------------------------------------------------------------
+def ship_bodies(s):
+    f = s.folder
+    return swing.ship_bodies(s, {k: swing.nodes(p) for k, p in (("out:", f / f"{f.name}_out_lod0.glb"), ("", s.inside or f / f"{f.name}_in.glb")) if p.exists()})
+
+
 def moves(s, bodies=None):
     if bodies is None:
-        if s.kind == "ship":
-            f = s.folder
-            bodies = swing.ship_bodies(s, {k: swing.nodes(p) for k, p in (("out:", f / f"{f.name}_out_lod0.glb"), ("", s.inside or f / f"{f.name}_in.glb")) if p.exists()})
-        else:
-            bodies = swing.place_bodies(s)
+        bodies = ship_bodies(s) if s.kind == "ship" else swing.place_bodies(s)
     worst = {}
     for x in swing.crossings(s, bodies, None if s.kind == "ship" else lambda c: visited(s, c)[0]):
         key = (x["body"].group, str(s.names[x["by"]]))                         # one row for each thing it goes through
@@ -876,6 +879,23 @@ def moves(s, bodies=None):
     return out
 
 
+def parts(s, bodies=None):
+    """(f) what a moving part of a ship's outside leaves open, shut and on its way."""
+    if s.kind != "ship":
+        return []
+    bodies = ship_bodies(s) if bodies is None else bodies
+    out = []
+    for x in holes.seams(s, bodies):
+        if x["wide"] >= holes.TELL:
+            out.append(row("parts", f"slit round shut {x['group']}", s, x["by"], x["at"], wide=round(x["wide"], 3), long=round(x["long"], 1)))
+    for x in holes.holes(s, bodies):
+        if x["kind"] == "off":
+            out.append(row("parts", f"{x['group']} comes loose", s, x["by"], x["at"], gap=round(x["gap"], 2), open=x["worst"]))
+        else:
+            out.append(row("parts", f"hole to the sky behind {x['group']}", s, x["by"], x["at"], area=round(x["size"], 3), open=x["worst"]))
+    return out
+
+
 # ---- running them -----------------------------------------------------------------------------------------------
 def run(what, only=CHECKS, inside=None):
     kind, name = what.split(":")
@@ -884,7 +904,7 @@ def run(what, only=CHECKS, inside=None):
     out, feet = [], None
     if {"trips", "flicker"} & set(only):
         feet = ground.walk(s, ground.skips(s))
-    of = {"loose": loose, "ends": ends, "signs": covered, "room": room, "moves": moves, "gaps": ground.gaps,
+    of = {"loose": loose, "ends": ends, "signs": covered, "room": room, "moves": moves, "gaps": ground.gaps, "parts": parts,
           "trips": lambda s: ground.trips(s, feet, ground.skips(s), row), "flicker": lambda s: ground.flicker(s, feet, row)}
     for c in only:
         out += once(of[c](s))

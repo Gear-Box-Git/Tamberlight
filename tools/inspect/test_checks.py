@@ -5,6 +5,7 @@ import numpy as np
 
 import checks
 import ground
+import holes
 import mirrored
 import slits
 import swing
@@ -105,6 +106,30 @@ class Moves(unittest.TestCase):
         hinge = [(o, np.array([0, 1.0, 0]))]
         self.assertEqual(self.door([(rod((0, 0, 1.6), (0, 2, 1.6), .04), "post")], go, None, hinge), ["rooms/post"])
         self.assertEqual(self.door([(rod((1, 0, 1.6), (1, 2, 1.6), .04), "post")], go, None, hinge), [])
+
+
+class Parts(unittest.TestCase):
+    """A lid of 1 m in a closed hull, 2 m wide, with a well under it."""
+
+    def ship(self, lid, pose, back=False):
+        hull = [(box((.5, .5, 2), (x, .25, 0)), "paint") for x in (-.75, .75)] + [(box((1, .5, .5), (0, .25, z)), "paint") for z in (-.75, .75)]
+        hull.append((box((1, .1, 1), (0, .05, 0)), "paint"))
+        things = [(box((lid, .05, lid), (0, .475, 0)), "lid"), *hull]
+        s = Space(np.concatenate([t for t, _ in things]), np.array(["out:lid"] * 12 + ["out:hull"] * 12 * len(hull)), np.concatenate([[m] * len(t) for t, m in things]), {}, "ship")
+        b = [swing.Body("out:lid", "lid", np.flatnonzero(s.mat == "lid"), pose)]
+        return [x["what"] for x in checks.parts(s, b)]
+
+    def test_hinged(self):
+        o = np.array([-.5, .475, 0])
+
+        def go(v):
+            R = swing.turn((0, 0, 1), 1.6 * v)
+            return R, o - R @ o
+        self.assertEqual(self.ship(.99, go), [])
+        self.assertEqual(self.ship(.92, go), ["slit round shut lid"])
+
+    def test_loose(self):
+        self.assertEqual(self.ship(.99, lambda v: (np.eye(3), np.array([0, .5, 0]) * v)), ["lid comes loose"])
 
 
 class Place(unittest.TestCase):

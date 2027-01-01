@@ -43,6 +43,14 @@ Other options: `only=<pattern>` for some views, `level=low..ultra`, `list=1` to 
 `"cam=open@door_side:1@7,-2,-13,3,-2,-15,80;shut@@7,-2,-13,3,-1,-15,80"` (name, pose, numbers).
 `views.json` holds every camera, so the same picture can be taken again after a fix.
 
+**A ship's moving parts, step by step:** `eyes.py` finds the two clearest sides of each outside part and writes seven steps of its way from there.
+`torch=3` is a lamp beside the camera, for the dark side of things.
+```sh
+python3 tools/inspect/eyes.py tern > /tmp/tern.cams
+xvfb-run -a $G --path client --audio-driver Dummy -s "$PWD/tools/inspect/look_round.gd" -- subject=ship:tern out=/tmp/tern cam=file:/tmp/tern.cams stage=space torch=3 quick=1 frames=1 warm=2
+python3 tools/inspect/sheet.py /tmp/tern --only steps_gear_0a --columns 4 --rows 2 --wide 480 --lift
+```
+
 `lamps=0 warm=2` puts out every lamp and keeps only the views indoors: what is still bright in a closed room is sun or planet glow that comes
 through its walls. The cure is `indoors=True` on the walls (glow) and a closed box round them with `shadow="only"` (sun), as in `hale_prison.py`.
 
@@ -105,9 +113,10 @@ python3 tools/inspect/checks.py ship:tern --limit --lower   # after a repair: st
 | `flicker` | Two different surfaces in exactly one plane, where somebody walking can see them |
 | `gaps` | A slit to the outside in a closed room (`slits.py`) |
 | `moves` | A door, hatch, ramp, stair, leg or drawer that goes more than 4 cm into something else on its way, how deep, where, and how far open it is then |
+| `parts` | On a ship's outside (`holes.py`): a slit 2.5 cm or wider round a part that is shut, a part that comes more than 6 cm loose from everything on its way, and a hole one sees the sky through |
 
 The person is the game's own body, 0.60 m wide and 1.80 m tall, on a floor. Drawers come out 35 cm.
-All but `moves` measure moving parts shut. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm
+All but `moves` and `parts` measure moving parts shut. `parts` poses them 5 times. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm
 round a hinge, a sliding door inside its own wall end, and anything nobody could see.
 In a place only the parts near its arrival points, doors, controls and residents are looked at. The same fault on every copy of a piece
 is one row, with `times`. It takes a few seconds to a minute for each ship or place, and up to 3 GB of memory for Vantry.
@@ -116,7 +125,7 @@ How far to trust it, from about 100 finds looked at one by one on 31 December 20
 and show from the side); `ends` 3 in 4 for "pipe ends in the air", and only about half of the rail, strut and short hose rows;
 `signs` 9 in 10; `room` 8 in 10 for drawers and cupboards, but "out of sight" and "nowhere to stand" for controls and small cockpits are only hints.
 Look before you fix.
-`trips` lists real drains and channels too. `flicker` and `trips` are new and were looked at only in part.
+`trips` lists real drains and channels too. `parts`: loose parts and long slits were real in every case looked at (1 January 2027); slits under half a metre are mostly corners and turret collars. `flicker` and `trips` are new and were looked at only in part.
 `moves` about 8 in 10, from about 60 looked at: the false ones are mostly parts crossing inside a closed hull, and doors that graze a raised floor grate.
 Square ducts about 6 in 10: the false ones are cupboards, benches and door lintels.
 

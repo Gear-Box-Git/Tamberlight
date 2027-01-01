@@ -18,7 +18,7 @@ const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far
 const FOV := 80.0
 
 var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
-	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1", "floors": "40", "quick": "", "resume": "", "seen": ""}
+	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1", "floors": "40", "quick": "", "resume": "", "seen": "", "torch": ""}
 var world: Node3D
 var caves: Node3D                    ## Beside open ground, so that a cave's mouth is not a hole into nothing.
 var cam := Camera3D.new()
@@ -91,7 +91,8 @@ func _run() -> void:
 		_: push_error("no subject like " + arg.subject)
 	if arg.cam != "":
 		_views = []
-		for one: String in arg.cam.split(";", false):
+		var all: String = FileAccess.get_file_as_string(arg.cam.trim_prefix("file:")).strip_edges() if arg.cam.begins_with("file:") else arg.cam
+		for one: String in all.split(";", false):
 			var c: PackedFloat64Array = one.get_slice("@", one.count("@")).split_floats(",")
 			var v := {"name": one.get_slice("@", 0) if "@" in one else "cam%d" % _views.size(), "from": Vector3(c[0], c[1], c[2]), "to": Vector3(c[3], c[4], c[5]), "fov": c[6] if c.size() > 6 else FOV, "stage": arg.stage}
 			v.pose = one.get_slice("@", 1) if one.count("@") > 1 else arg.pose
@@ -184,6 +185,9 @@ func _view(name: String, from: Vector3, to: Vector3, more := {}) -> void:
 	_views.append(v)
 
 
+var _torch: SpotLight3D
+
+
 func _shoot(v: Dictionary) -> void:
 	if v.has("level") and v.level != UiSettings.shared().get_value("graphics"):
 		UiSettings.shared().set_value("graphics", v.level)
@@ -198,6 +202,16 @@ func _shoot(v: Dictionary) -> void:
 	var up: Vector3 = v.get("up", Vector3.UP if absf((v.to - v.from).normalized().y) < 0.985 else Vector3.FORWARD)
 	cam.look_at_from_position(v.from, v.to, up)
 	cam.fov = v.fov
+	if arg.torch != "":              # a lamp in the hand, for the dark side of things
+		if _torch == null:
+			_torch = SpotLight3D.new()
+			_torch.spot_angle = 50.0
+			_torch.spot_attenuation = 0.6
+			_torch.position = Vector3(-0.3, 0.3, 0)
+			cam.add_child(_torch)
+		var off: float = v.from.distance_to(v.to)
+		_torch.spot_range = off * 6.0
+		_torch.light_energy = float(arg.torch) * pow(off, 0.6)
 	var shut_in: bool = arg.quick != "" and world != null and (v.get("inside", false) or _ship != null or world != null and arg.quick != "" and _place != null and not (v.name.begins_with("floor_") and v.name.ends_with("_0")))
 	if world:                        # quick=1 leaves the moon out of all but the views out in the open, which is many times faster without a graphics card
 		world.get_node("Ground").visible = not shut_in
@@ -334,8 +348,6 @@ func _pose_ship(v: Dictionary) -> void:
 		_ship.set_group(g, 0.0)
 	if not space:
 		_ship.set_group("gear", 1.0)
-	for p: String in str(v.get("pose", "")).split(",", false):
-		_ship.set_group(p.get_slice(":", 0), p.get_slice(":", 1).to_float())
 	for t: ShipTurret in _ship._turrets:                     # straight there, not over the seconds it takes
 		var called := StringName(t.data.name)
 		if v.has("aim") or t.want != Vector3.ZERO:
@@ -347,6 +359,8 @@ func _pose_ship(v: Dictionary) -> void:
 	var state := {"throttle": 0.0, "lift": 0.0, "skin_temp": 290.0, "dimmed": 0.0}
 	state.merge(v.get("state", {}), true)
 	_ship.apply_visible(state, 0.0)
+	for p: String in str(v.get("pose", "")).split(",", false):       # last, or idle lift engines shut their covers again
+		_ship.set_group(p.get_slice(":", 0), p.get_slice(":", 1).to_float())
 	for g: StringName in [&"nav", &"landing"]:
 		_ship.set_lights(g, v.has("lights"))
 	_ship.set_lights(&"alarm", v.has("alarm"))
