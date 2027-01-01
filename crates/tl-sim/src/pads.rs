@@ -1,5 +1,6 @@
 use crate::docks::ports;
 use crate::scene::scene;
+use glam::DQuat;
 use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::{auto, LandingTarget, ShipSpec};
 use tl_world::{body, Environment, World};
@@ -18,6 +19,8 @@ pub fn pads(station: u16) -> Vec<Pose> {
     spots.collect()
 }
 
+/// From the hangar door's switch to its outermost leaf, metres.
+const DOOR_DEEP: f64 = 5.0;
 /// The longest and widest ship that goes into a home hangar, metres.
 const HANGAR: (f64, f64) = (55.0, 40.0);
 /// From one pad at Vantry to the next. A longer ship stands on two, or against the buildings.
@@ -45,7 +48,9 @@ pub fn pad_target(world: &World, station: u16, pad: u16) -> Option<LandingTarget
     // Stations stand still in their own frame. Towns are flown to in their moon's.
     let host = world.anchor(station).map(|a| a.frame);
     let Some(FrameId::Body(moon)) = host else {
-        return Some(LandingTarget::open(there.pos, there.up(), there.forward()));
+        let mut target = LandingTarget::open(there.pos, there.up(), there.forward());
+        target.door = way_out(&there);
+        return Some(target);
     };
     // It turns with its moon, so any tick gives the same answer.
     let still = Velocity::default();
@@ -60,4 +65,12 @@ pub fn pad_target(world: &World, station: u16, pad: u16) -> Option<LandingTarget
         roofs.filter_map(|b| b.roof(town?)).map(|y| y - there.pos.y).fold(land, f64::max)
     });
     Some(target)
+}
+
+/// How far in front of a pad the door of its hangar is, metres. 0 without one.
+fn way_out(pad: &Pose) -> f64 {
+    let here = scene().iter().filter(|b| b.pose.frame == pad.frame);
+    let Some(house) = here.min_by(|a, b| a.pose.pos.distance(pad.pos).total_cmp(&b.pose.pos.distance(pad.pos))) else { return 0.0 };
+    let door = house.place.point("door_main_1").map(|p| house.out(p.at, DQuat::IDENTITY).pos - pad.pos);
+    door.map_or(0.0, |d| d.dot(pad.forward()) + DOOR_DEEP)
 }

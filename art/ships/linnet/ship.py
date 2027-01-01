@@ -153,6 +153,7 @@ def inside(ship):
         C.put(ship, C.seat(), x, Y(10.95), FLOOR, 0, (.5, .5, .55))
         ship.seat(n, (x, Y(10.95), FLOOR+.52), (x, Y(11.02), FLOOR+1.29), role)
     C.console(ship, "helm", 0, Y(11.95), FLOOR, 1.32, .66, 3, .36, 58)
+    C.desk_light(ship, "light_helm_desk", 0, Y(11.95), FLOOR, 1.32, .36, .66, 3, 1.2, 2.6)
     C.yoke(ship, -.42, Y(11.72), FLOOR+.68)
     ship.solid((0, Y(12.3), .3), (2.2, .1, 2.0))
     C.bay(ship, "scanner", .72, Y(9.98), FLOOR, 90, .42, .62, .26)

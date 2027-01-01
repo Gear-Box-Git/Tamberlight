@@ -4,6 +4,9 @@ extends Node3D
 
 ## Light from the star before any air, linear.
 const STAR := Vector3(3.0, 2.88, 2.7)
+## Of the star, and how far Ondra is from it, in 1,000 km. See data/world/system.ron.
+const STAR_RADIUS := 3.5
+const STAR_TO_ONDRA := 400.0
 const AIR := Vector3(0.0032, 0.0029, 0.0026)
 const DUST := Vector3(0.104, 0.122, 0.152)
 const MOON_COLORS := {2: Vector3(0.36, 0.20, 0.12), 3: Vector3(0.42, 0.45, 0.48), 4: Vector3(0.25, 0.24, 0.23)}
@@ -28,7 +31,10 @@ const CLOSE_UP := {2: preload("ground_sand.png"), 3: preload("ground_snow.png"),
 ## Soft light from the stars on open ground, the same at every graphics level so that nobody sees
 ## more at night by turning settings down. More where the ground is darker, and
 ## greyer on orange ground, which swallows blue. Gone at STARLIGHT_TOP metres.
-const STARLIGHT := {2: Vector3(0.27, 0.27, 0.27), 3: Vector3(0.040, 0.050, 0.069), 4: Vector3(0.173, 0.216, 0.300)}
+const STARLIGHT := {2: Vector3(0.27, 0.27, 0.27), 3: Vector3(0.070, 0.088, 0.120), 4: Vector3(0.173, 0.216, 0.300)}
+## By day, sunny slopes light the shade beside them. Oru's thick air does that by itself. A low Sun still shines
+## straight on a cliff, so this does not fade with it until it sets.
+const SHADE_LIGHT := {3: Vector3(0.11, 0.12, 0.13), 4: Vector3(0.28, 0.26, 0.24)}
 const STARLIGHT_TOP := 30000.0
 const HAZE_STEPS: Array[int] = [6, 8, 12, 16]
 const SKY_OCTAVES: Array[int] = [3, 4, 5, 7]
@@ -109,6 +115,10 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 			m.set_shader_parameter("atmo_sun_direction", sun)
 			m.set_shader_parameter("atmo_sun_color", light)
 			m.set_shader_parameter("atmo_dust_amount", dust)
+			m.set_shader_parameter("atmo_storm_at", s.storm_at)
+			m.set_shader_parameter("atmo_storm_radius", s.storm_radius)
+			m.set_shader_parameter("atmo_storm_top", s.storm_top)
+			m.set_shader_parameter("atmo_storm_dust", s.storm_dust)
 			m.set_shader_parameter("atmo_stand_in_depth", 3000.0 if s.has_ground else 0.0)
 		_soil.set_shader_parameter("planet_center", center)
 		_soil.set_shader_parameter("sun", sun)
@@ -120,13 +130,36 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 			# No ground below, so none of its light on ships either.
 			m.set_shader_parameter("atmo_ground_albedo", Vector3.ZERO)
 			_dressed = -1
-	_sky.set_shader_parameter("starlight", STARLIGHT.get(s.planet, Vector3.ZERO) * (1.0 - smoothstep(5000.0, STARLIGHT_TOP, s.altitude)) if near else Vector3.ZERO)
-	_set_sky(s, sun, light)
+	_sky.set_shader_parameter("starlight", soft_light(s) if near else Vector3.ZERO)
+	_set_sky(s, sun, STAR)
+	_sky.set_shader_parameter("sun_angular_radius", star_size(frame, Vector3(x, y, z), sun, s.ondra_position))
 	_shine(_sun, sun, Vector3(light.x * through.r, light.y * through.g, light.z * through.b))
 	# Half of Ondra is always lit. She gives a faint warm light, seen at night.
 	var ondra: Vector3 = s.ondra_position
 	var size := 2.0 / ondra.length()
 	_shine(_ondra_light, ondra.normalized(), Vector3(1.0, 0.84, 0.66) * 1.4 * size * size * 4.0)
+
+
+## The even light on open ground that the air does not give, from the stars and from sunny slopes.
+static func soft_light(s: Dictionary) -> Vector3:
+	var day: float = float(s.sunlight) * smoothstep(-0.03, 0.06, sun_height(s))
+	var soft: Vector3 = STARLIGHT.get(s.planet, Vector3.ZERO) + SHADE_LIGHT.get(s.planet, Vector3.ZERO) * day
+	return soft * (1.0 - smoothstep(5000.0, STARLIGHT_TOP, s.altitude))
+
+
+## The sine of the Sun's height over the horizon of the planet below.
+static func sun_height(s: Dictionary) -> float:
+	return (s.sun_direction as Vector3).dot(-(s.planet_center as Vector3).normalized())
+
+
+## Half the angle the star fills, in radians. The star is the middle of the system frame and of its own. In any other
+## frame, all of which are near Ondra, her place and the star's direction give how far off it is.
+static func star_size(frame: int, at: Vector3, sun: Vector3, ondra: Vector3) -> float:
+	var away := at.length() / 1.0e6
+	if frame > 0:
+		var b := sun.dot(ondra)
+		away = b + sqrt(maxf(b * b - ondra.length_squared() + STAR_TO_ONDRA * STAR_TO_ONDRA, 0.0))
+	return asin(clampf(STAR_RADIUS / maxf(away, STAR_RADIUS), 0.0, 1.0))
 
 
 func _dress(planet: int) -> void:

@@ -101,6 +101,7 @@ func _ready() -> void:
 	add_child(Levers.new(ui, tools, guns))
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
+	hands.more.append(fight.outside_work)
 	add_child(marks)
 	add_child(trail)
 	animals = AnimalsRoot.new(ui)
@@ -143,6 +144,7 @@ func _ready() -> void:
 		Game.connect_to(join, "Pilot")
 	elif smoke or walkabout or capture != "" or fleet != "":
 		Game.start_seated = not at_home
+		Game.start_at_home = at_home
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()
@@ -339,6 +341,8 @@ func _use_hands(me: Dictionary) -> void:
 		Game.ship_order(act["order"])
 	elif act.has("screen"):
 		ui.open(act["screen"])
+		if act.has("pump"):
+			ui.screen.pump = act["pump"]
 		if act.has("then"):
 			Game.request(act["then"])
 	elif not act.is_empty():

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 use tl_core::{msg::{GameEvent, JobCard}, Pose};
+use tl_sim::cabin::{cabin, ship_spec};
 use tl_jobs::{marks::{next, Mark}, Content, Goal, JobDef, Verb, Work};
 
 #[derive(Default)]
@@ -17,6 +18,8 @@ pub struct Jobs {
     active: Vec<JobCard>,
     /// Where the ships of a job are, by its id.
     spots: BTreeMap<u64, (String, Pose)>,
+    /// What a new player has still to choose from, by key.
+    starts: Vec<String>,
     /// When the time left on the cards was told.
     told: Option<Instant>,
     /// When the clock of a race began, by its job's id.
@@ -52,6 +55,7 @@ impl Jobs {
         self.offers.clear();
         self.active.clear();
         self.spots.clear();
+        self.starts.clear();
         self.races.clear();
     }
 
@@ -67,6 +71,7 @@ impl Jobs {
                 self.told = Some(Instant::now());
                 self.races.retain(|id, _| active.iter().any(|c| c.id == *id));
             }
+            GameEvent::Begin { starts } => self.starts.clone_from(starts),
             GameEvent::JobSpot { job, name, pose } => drop(self.spots.insert(*job, (name.clone(), *pose))),
             GameEvent::JobChanged { job, done: true, .. } => self.active.retain(|c| c.id != *job),
             GameEvent::JobChanged { job, stage, .. } => {
@@ -109,6 +114,7 @@ impl Jobs {
         });
         into["offers"] = offers.into();
         into["jobs"] = jobs.into();
+        into["begin"] = self.starts.iter().filter_map(|key| self.start(key)).collect();
     }
 
     /// The points of the step in hand, from the next one on, and how many it had.
@@ -137,6 +143,7 @@ impl Jobs {
         let station = |site: &str| self.content.sites.get(site).map(|s| s.station.as_str());
         match &d.steps.get(usize::from(c.stage))?.goal {
             Goal::Clearance(port) | Goal::Leave(port) => Some(port),
+            Goal::Enter(site) => station(site),
             Goal::Load => station(&d.from),
             Goal::Do(Verb::Buy, ..) => station(&d.from),
             Goal::Do(..) if self.spots.contains_key(&c.id) => None,
@@ -168,7 +175,7 @@ impl Jobs {
         match &d.steps.get(usize::from(c.stage))?.goal {
             Goal::Enter(site) => station(site),
             Goal::Land(port) => Some(port),
-            Goal::Load => station(&d.from),
+            Goal::Load | Goal::Do(Verb::Buy, ..) => station(&d.from),
             // Its points lead the way, if it has any.
             Goal::Do(..) if self.content.marks.get(&c.key).is_some_and(|m| m.iter().any(|m| m.step == c.stage)) => None,
             _ => station(&d.to),
@@ -197,6 +204,26 @@ impl Jobs {
         all.into_iter()
             .map(|(key, d)| json!({ "key": key, "title": d.title, "line": line(d), "about": d.summary, "station": station(d), "seated": seated(d), "fights": self.content.fights.contains_key(key) }))
             .collect()
+    }
+
+    /// What the screen shows of one way to begin.
+    fn start(&self, key: &str) -> Option<Value> {
+        let s = self.content.starts.iter().find(|s| s.key == key)?;
+        let (job, spec, cabin) = (self.content.jobs.get(&s.job)?, ship_spec(&s.ship)?, cabin(&s.ship)?);
+        Some(json!({
+            "key": s.key,
+            "title": s.title,
+            "about": s.about,
+            "ship": spec.name,
+            "maker": spec.maker,
+            "length": spec.size.x,
+            "places": cabin.crates.len(),
+            "seats": cabin.seats.len(),
+            "ship_about": s.ship_about,
+            "job": job.title,
+            "job_about": job.summary,
+            "pay": job.pay,
+        }))
     }
 
     fn site(&self, key: &str) -> String {
@@ -441,6 +468,26 @@ mod tests {
         Jobs::first_fly_to("Vantry", &mut v);
         assert_eq!(v["objective"]["steps"][0]["text"], "Fly to Vantry");
         assert_eq!((&v["jobs"][0]["now"], &v["jobs"][0]["hint"]), (&json!("Fly to Vantry"), &json!("The next step is there: Scan 5 lamp bases.")));
+    }
+
+    /// With tea to buy on the Ring, the marker led from the job board to the pilot's seat, for the port where it is sold.
+    #[test]
+    fn nothing_leads_away_from_the_port_where_a_step_is_done() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let (mut wrong, mut bought) = (vec![], 0);
+        for (key, steps) in jobs.content.jobs.iter().map(|(k, d)| (k.clone(), d.steps.clone())).collect::<Vec<_>>() {
+            jobs.hear(&GameEvent::Jobs { offers: vec![], active: vec![card(2, &key, 0)], balance: 0 });
+            for (stage, step) in steps.iter().enumerate().filter(|(_, s)| matches!(s.goal, Goal::Load | Goal::Do(..))) { // whoever leaves is led onward
+                jobs.hear(&GameEvent::JobChanged { job: 2, stage: stage as u8, done: false });
+                bought += u32::from(matches!(step.goal, Goal::Do(Verb::Buy, ..)));
+                match (jobs.done_at(), jobs.bound_for()) {
+                    (Some(here), Some(there)) if here != there => wrong.push(format!("{key}, \"{}\": done at {here}, and the marker leads to {there}", step.title)),
+                    _ => {}
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        assert!(bought > 3);
     }
 
     /// Jobs had a deadline that nobody could see.

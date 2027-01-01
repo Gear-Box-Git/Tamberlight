@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{animal::AnimalNews, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 44;
+pub const PROTOCOL: u32 = 47;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -109,6 +109,8 @@ pub enum Action {
     Deal(DealAsk),
     /// Stuck on foot: back to the nearest place to stand, after a wait. Answered with [`GameEvent::Back`].
     BringBack,
+    /// Where your ships are, and having one brought to you. Answered with [`GameEvent::Ships`].
+    Ships(ShipAsk),
     /// Only for test worlds, where someone looks for faults.
     Test(TestAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
@@ -120,6 +122,8 @@ pub enum Action {
     Story(StoryAsk),
     /// Stop one of the residents near you for a word, by their number in [`LocalNews::Here`].
     Greet(u32),
+    /// A new player's choice of first job, by its key in `data/jobs/starts.ron`. It brings their first ship.
+    Begin { start: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,6 +298,7 @@ pub enum GameEvent {
     Story(StoryNews),
     Local(LocalNews),
     Back(BackNews),
+    Ships(ShipNews),
     /// To the wearer only.
     Suit(SuitNews),
     /// Someone came or went. For everyone on a small server, the one who came too.
@@ -302,6 +307,8 @@ pub enum GameEvent {
     /// are on foot.
     OwnShip { ship: EntityId, model: String, pose: Pose },
     Animal(AnimalNews),
+    /// What a new player can begin as, by key. Empty once they have chosen.
+    Begin { starts: Vec<String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

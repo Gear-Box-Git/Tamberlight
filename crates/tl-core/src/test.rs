@@ -37,6 +37,9 @@ pub enum TestAsk {
     /// Counts the step in hand of your job as done. Leaving or landing puts you there in your ship.
     /// Loading and handing over cannot be skipped.
     Skip,
+    /// Your first day over again: you stand in the arrivals hall and choose a job. Your ship becomes the
+    /// one that comes with it, so its hold must be empty.
+    Begin,
     /// While on, ships take no damage and burn no fuel.
     Safe { on: bool },
     /// Raiders come to damp your Wick the next time you warm it. Or, with `runaway`, a beaten raider is put

@@ -98,6 +98,30 @@ func groups() -> PackedStringArray:
 	return out
 
 
+## A room whose ship's file names no alarm lamp for it has red ones, dim, for when the rest are out: by the lamp nearest its
+## middle, and by every other that those do not reach.
+func _red_lamps() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for r in rooms:
+		var box := AABB(r.min, r.max - r.min).grow(0.3)
+		var mid := box.get_center()
+		var here := lamps.filter(func(l: Dictionary) -> bool: return room_at(l.pos, 0.3) == r.name)
+		if here.any(func(l: Dictionary) -> bool: return l.group == "alarm"):
+			continue
+		var white := here.filter(func(l: Dictionary) -> bool: return l.group != "nav" and l.fires == null)
+		white.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return mid.distance_squared_to(a.pos) < mid.distance_squared_to(b.pos))
+		if white.is_empty():                       # a lift borrows the light of its landings
+			for y in range(maxi(1, roundi(box.size.y / 3.3))):
+				white.append({pos = Vector3(mid.x, r.min.y + 2.2 + 3.3 * y, mid.z), energy = 3.0, range = 4.0})
+		var at := PackedVector3Array()
+		for l: Dictionary in white:
+			if Array(at).all(func(p: Vector3) -> bool: return p.distance_to(l.pos) > l.range * 0.5):
+				at.append(l.pos)
+				out.append({name = "light_alarm_%s_%d" % [r.name, at.size()], pos = l.pos, color = "#FF3A26",
+					energy = clampf(l.energy * 0.3, 0.9, 3.0), range = l.range, group = "alarm", fires = null})
+	return out
+
+
 ## Flaps, rudders and sticks swing both ways from the middle, so their group runs -1..1.
 ## They are drawn centred: start 0 and rest 0. Every other group runs 0..1.
 static func is_signed(m: Dictionary) -> bool:
@@ -114,6 +138,7 @@ func _read(d: Dictionary) -> void:
 	doors.assign(raw.doors)
 	seats.assign(raw.seats)
 	rooms.assign(raw.rooms)
+	lamps.append_array(_red_lamps())
 	screens.assign(raw.screens)
 	motions.assign(raw.motions)
 	engines.assign(raw.engines)
