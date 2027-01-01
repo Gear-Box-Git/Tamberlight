@@ -208,8 +208,3 @@ func _write(report: String) -> void:
 			file.store_line(report)
 			return
 	push_warning("could not write " + FILE)
-
-
-## For the freeze log.
-func _where() -> String:
-	return "speed test\t%s\t" % _now
