@@ -50,9 +50,8 @@ func wear_slate(it: UiWristSlate) -> void:
 	_layers = 0
 	if it != null:
 		rig.slate_mount().add_child(it)
-		_straps = SlateStraps.new()
-		rig.slate_mount().add_child(_straps)
-		_straps.fit(rig.slate_straps())
+		_straps = SlateStraps.make(rig)
+		rig.cradle_mount().add_child(_straps)
 
 
 func _process(dt: float) -> void:
@@ -77,8 +76,13 @@ func step(dt: float) -> void:
 	if tool != null:
 		tool.set_trigger(_on)
 		tool.visible = _head != &"" and rig.get_stance() != 3 # climbing: both hands are on the ladder
+	if _straps != null and _straps.step():
+		_layers = 0
 	if _layers != rig.light_layer:
 		_layers = rig.light_layer
 		for mount: Node3D in [rig.tool_mount(), rig.slate_mount()]:
 			for m: VisualInstance3D in mount.find_children("*", "VisualInstance3D", true, false):
+				m.layers = _layers
+		if _straps != null:
+			for m: VisualInstance3D in _straps.parts():
 				m.layers = _layers
