@@ -943,7 +943,7 @@ class Inside:
         ins.join(held(ring) if spare() else ring)
         ins.join(strip(loop(1.0, d*.015), loop(1.0, -d*.07), "bone", (x, y, zd+1), closed=False))
         ins.join(facing(Mesh().add([(x-w*.62, y-d*.07, zd+.004), (x+w*.62, y-d*.07, zd+.004), (x+w*.62, y+d*.085, zd+.004), (x-w*.62, y+d*.085, zd+.004)],
-                                   [(0, 1, 2, 3)], "darkmetal"), (x, y, zd+5), False))
+                                   [(0, 1, 2, 3)], "bone"), (x, y, zd+5), False))
 
     def mouth(self, R, at, g, h, q0, q1, n, even=True):
         """Lining from the square cut in a wall to a doorway with a round head; returns the edge of the round hole."""

@@ -489,3 +489,6 @@ def cockpit(ship):
     for sg in (1, -1):
         ins.join(R.pull(HULL.point(20.4, CANOPY[2] if sg > 0 else CANOPY[3], -.02), "y", (-sg, 0, 0), .3))
     R.lamp(ship, "light_cockpit", (0, y(19.60), HULL.point(19.60, .5, -.09)[2]), .5, 1.3, 5, True)
+    for sg, n in ((-1, "pilot"), (1, "crew")):                          # a line under the lip of the dash for each seat
+        R.glow(ship, f"light_dash_{n}", (sg*X-.26, d-.006, DZ-.045), (sg*X+.26, d-.006, DZ-.045), (0, -.42, .24), 1.6, 2.6)
+    R.rail_glow(ship, HULL, CANOPY, 20.1, 21.3, -.11, .16, 1.6, 3)
