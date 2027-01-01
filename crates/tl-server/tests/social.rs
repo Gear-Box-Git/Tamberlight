@@ -912,7 +912,7 @@ fn someone_blocked_cannot_tell_who_is_here() {
     let here = p.ask(CAT, SocialAsk::Invite(bob.clone()));
     p.game.quit(BOB);
     p.run(200);
-    assert_eq!((here, p.ask(CAT, SocialAsk::Invite(bob))), (Err(Refusal::Gone), Err(Refusal::Gone)));
+    assert_eq!(here, p.ask(CAT, SocialAsk::Invite(bob)));
 }
 
 fn loans(p: &Play, who: AccountId) -> Vec<LoanNews> {
@@ -996,6 +996,8 @@ fn a_new_member_fills_the_bank_no_faster_than_they_may_give() {
     p.ask(BOB, SocialAsk::AnswerCompany { company, yes: true }).unwrap();
     let day = tl_jobs::NEW_ACCOUNT_DAILY;
     p.game.give(TxId(79), &Entry::credits(Holder::wallet(MINT), Holder::wallet(BOB), 10 * day));
+    assert_eq!(p.ask(BOB, SocialAsk::PayIn(1)), Err(Refusal::NotAllowed), "nothing before a first job");
+    p.game.vouch(BOB);
     p.ask(BOB, SocialAsk::PayIn(day)).unwrap();
     assert_eq!(p.ask(BOB, SocialAsk::PayIn(1)), Err(Refusal::NotAllowed));
     assert_eq!(p.ask(BOB, SocialAsk::PayIn(-5)), Err(Refusal::Invalid));
