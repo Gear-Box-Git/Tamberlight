@@ -4,7 +4,8 @@ extends RefCounted
 ## Wakes in the flat, crosses the hangar, opens the side door from the ground, climbs the steps, sits down,
 ## gets up, goes down, and climbs back up. On the way it takes the lift to the arrivals hall and back. Places are in the ship's own metres, for the Tern on its pad.
 
-const SECONDS := 14.0
+## For one stretch. A server that writes to a busy disk can stand still for six seconds of it.
+const SECONDS := 30.0
 
 var boot: Node
 var me: int
@@ -84,7 +85,7 @@ func _go(...spots: Array) -> bool:
 ## Looks around for something that offers this, then presses the key for it. `door` is the one meant, where two are in reach.
 func _use(words: String, wait := 1.5, door := "") -> bool:
 	var offered := func() -> bool: return boot.hands.use.get("text", "") == words and (door == "" or door in str(boot.hands.use.get("action", "")))
-	for turn in 48:
+	for turn in 96:
 		if offered.call():
 			# On a slow computer that can still be from where they looked before, and the key would be for nothing or for another door.
 			await _wait(0.15)
@@ -94,8 +95,8 @@ func _use(words: String, wait := 1.5, door := "") -> bool:
 			if offered.call():
 				return await _press_use(wait)
 		boot.ui.controls.yaw += TAU / 16
-		boot.ui.controls.pitch = [0.0, -0.5, 0.5][turn / 16]
-		await _wait(0.08)
+		boot.ui.controls.pitch = [0.0, -0.5, 0.5][turn / 16 % 3]
+		await _wait(0.08 if turn < 48 else 0.3)  # a slow computer may not have looked yet when the head went on
 	return _no("was never offered: " + words)
 
 

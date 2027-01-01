@@ -42,6 +42,7 @@ func _initialize() -> void:
 	await _follow()
 	await _keys()
 	_every_thing()
+	await _clothes()
 	print("gear screen: %d wrong" % _wrong)
 	quit(1 if _wrong else 0)
 
@@ -297,3 +298,29 @@ func _every_thing() -> void:
 
 static func _ammo_of(gun: String) -> String:
 	return GearBook.bench(gun, PackedStringArray(), 1, 500, "", "").get("ammo", "")
+
+
+## The picture shows what others see: everyday clothes, unless a helmet or heavier armour goes over them.
+func _clothes() -> void:
+	var clothed := func() -> bool:
+		var d: Node3D = _s.stage._dressed
+		return is_instance_valid(d) and d.visible and not _s.stage._person.visible
+	_state.take({"fight": Shot.belongings("clothes"), "person": {"helmet": false}})
+	await _wait()
+	_check(not clothed.call(), "the suit while no clothes are on")
+	_state.take({"outfit": Shot.OUTFIT})
+	await _wait()
+	_check(clothed.call(), "the clothes that were put on")
+	var has := func(what: String) -> bool: return _s.stage._dressed.call("get_skeleton").get_children().any(func(m: Node) -> bool: return m.get_meta(&"clothes", "") == what and m.mesh.get_surface_count() > 0)
+	_check(has.call("jumper") and not has.call("tee"), "the very pieces")
+	_check(is_instance_valid(_s.stage._sling) and _s.stage._dressed.is_ancestor_of(_s.stage._sling), "guns hang on the one in clothes")
+	_state.take({"person": {"helmet": true}})
+	await _wait()
+	_check(not clothed.call(), "the suit with a helmet on")
+	_state.take({"person": {"helmet": false}})
+	await _wait()
+	_check(clothed.call(), "clothes again with the helmet off")
+	_state.take({"fight": Shot.belongings("full")})
+	await _wait()
+	_check(not clothed.call(), "armour goes over the clothes")
+	_check(_s.stage._person.is_ancestor_of(_s.stage._sling), "and the guns hang on it")

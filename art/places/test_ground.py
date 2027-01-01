@@ -33,6 +33,16 @@ class Ground(unittest.TestCase):
         self.assertGreater(np.abs(n[meets, 1]).min(), np.cos(np.radians(22)))
         self.assertLess(y.max(), 0.12)
 
+    def test_a_drift_does_not_fold_over_itself_at_a_corner(self):
+        """Far over the slab, two sides of a yard crossed at its corner and left a sharp sliver standing out of the ground."""
+        for seed in range(8):
+            for x, z in ((26, 42), (20, 39), (9, 13)):
+                t = triangles(drift.blown(Mesh(), [(-x, -z), (x, -z), (x, z), (-x, z)], seed, land=LAND, lap=1.6, **drift.SAND), "blown_sand")[:, :, [0, 2]]
+                a, b = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+                area = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+                area *= np.sign(np.median(area))
+                self.assertGreater(area.min(), -1e-4, f"yard {x} by {z}, seed {seed}")
+
     def test_a_drift_leaves_no_gap_beside_the_slab(self):
         edge = np.linspace(-19, 19, 80)
         t = triangles(drift.blown(Mesh(), [(-20, -20), (20, -20), (20, 20), (-20, 20)], 3, land=LAND, lap=0.5, **drift.SAND), "blown_sand")

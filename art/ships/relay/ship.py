@@ -362,6 +362,12 @@ def washroom(ship):
     """A cubicle on the port side with its own sliding door."""
     ins, x, s0, s1 = ship.inside, -.78, CABIN+.05, 15.6
     R.side_wall(ship, HULL, x, s0, s1, FLOOR, CEIL, [("door_washroom", 14.97, .86, 2.0, ("washroom", "cabin"))], clad=False)
+    if fine():                                                          # pale inside, or the mirror across from it has only black to show
+        door = next(p for p in ship.parts if p.name == "door_washroom")
+        door.join(R.plate(.73, .92, R.SHELL, .006, .02, 0), chain(R.panel_frame((-.017, 0, 1.43), (-1, 0, 0))))
+        for a, b in ((s0, 14.97-.43), (14.97+.43, s1)):
+            if b-a > .2:
+                ins.join(R.plate(b-a-.13, CEIL-FLOOR-.3, R.SHELL, .010, .02, 0), R.panel_frame((x-.046, y((a+b)/2+(.02 if a > s0 else -.02)), (CEIL+FLOOR)/2), (-1, 0, 0)))
     ins.join(R.cross_wall(HULL, s1, x+.045, -9, FLOOR, CEIL))
     H = CEIL-FLOOR
     ship.solid(((x-2.1)/2, y(s1), FLOOR+H/2), (2.1+x, .08, H))
@@ -372,12 +378,13 @@ def washroom(ship):
     f = R.panel_frame((-1.93, y(15.23), FLOOR), (1, 0, 0))
     ins.join(R.cabinet(.56, .84, .36, [(1, 1, "door")], R.SHELL, "bare", bowl=0), f)
     ship.solid((-1.74, y(15.23), FLOOR+.42), (.38, .56, .84), kind="furniture")
-    ins.join(R.mirror(.40, .50), R.lean(lambda s, z: side_frame(s, z, -1, .002)[:3, 3], 15.23, .30, .42, .54)).join(R.shelf(.44, .10, R.SHELL, .03), side_frame(15.23, -.06, -1))
+    ins.join(P.upright(R.mirror(.40, .50), R.lean(lambda s, z: side_frame(s, z, -1, .002)[:3, 3], 15.23, .36, .42, .54), .43, .53, .30, V.TITAN)).join(R.shelf(.44, .10, R.SHELL, .03), side_frame(15.23, -.06, -1))
     if fine():
         ins.join(R.on_wall(R.bent_plate(1.36, 1.55, R.SHELL), HULL, 14.87, .0, True))            # pale wall panels
         g = R.panel_frame((-1.38, y(s0)+.001, FLOOR), (0, 1, 0))
         zs = np.linspace(.10, H-.05, 9)                                 # one pale board over the whole end, up along the curve of the hull
         ins.join(P.slab([(-.50, zs[-1]), (-.50, zs[0])]+[(rooms._hw(HULL, s0+.01, FLOOR+z, .14)-1.38-.03, z) for z in zs], 0, .030, R.SHELL), g).join(R.towel(.26).at(-.34, 1.12, .030), g)
+        ins.join(P.slab([(.50, zs[0]), (.50, zs[-1])]+[(1.38+.03-rooms._hw(HULL, s1-.03, FLOOR+z, .14), z) for z in zs[::-1]], 0, .018, R.SHELL), R.panel_frame((-1.38, y(s1)-.031, FLOOR), (0, -1, 0)))
         ins.join(P.lathe([(.05, -.05), (.055, -.048), (.055, .048), (.05, .05), (.0075, .05), (.0075, -.05), (.05, -.05)], V.PALE, 28).moved(chain(g, T(.33, .78, .093), rot("y", 90)))).join(V.grip(.14, STEEL, .008, .062).at(.33, .78, .030), g)
         ins.join(P.lathe([(.030, 0), (.033, .01), (.033, .09), (.014, .105), (.014, .125), (0, .128)], pal("#3E6E6A", .3), 24).moved(chain(side_frame(15.23, -.06, -1), T(-.14, 0, .05), R.UPRIGHT)))
         ins.join(R.mug(V.PALE, .032, .08).moved(chain(side_frame(15.23, -.06, -1), T(.12, 0, .05), R.UPRIGHT)))

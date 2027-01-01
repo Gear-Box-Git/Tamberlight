@@ -268,6 +268,27 @@ func test_the_pilot_is_told_to_ready_the_power() -> void:
 	c.free()
 
 
+func test_a_stop_stays_clear_of_the_hud() -> void:
+	for scene: String in ["root_stopped", "root_stopped_wanted"]:
+		for text: float in [1.0, 2.0]:
+			UiSettings.shared().set_value("text_scale", text)
+			tree.root.size = Vector2i(UiStyle.REF)
+			var before := tree.root.get_children()
+			load("res://ui/tests/scenes_root.gd").call(scene, tree.root)
+			await frames(5)
+			var fight: Fight = tree.root.get_meta("fight")
+			var panel: Rect2 = fight.hud._stop.get_global_rect()
+			check(fight.hud._stop.visible and fight.hud._stop_rows.get_child_count() > 2, "%s %s: it shows" % [scene, text])
+			check(Rect2(Vector2.ZERO, UiStyle.REF).encloses(panel), "%s %s: %s is off the screen" % [scene, text, panel])
+			for o: Rect2 in fight.ui.hud.blocks() + [fight.hud._gun.get_global_rect()]:
+				check(not panel.grow(-1).intersects(o), "%s %s: %s overlaps %s" % [scene, text, panel, o])
+			tree.root.remove_meta("fight")
+			fight._entities.free()
+			for c in [fight.people, fight.fx, fight]: c.free()
+			for c in tree.root.get_children():
+				if not c in before: c.free()
+
+
 ## A part's mark does not sit on the word that says its room is on fire.
 func test_marks_keep_off_the_words() -> void:
 	var f := fight()

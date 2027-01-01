@@ -8,7 +8,7 @@
 It builds only what it runs: the test programs of tl-bots take longer to build than all the others.
 With STOP_EARLY set, as in the merge train, nothing more starts after the first failure.
 """
-import argparse, itertools, json, os, subprocess, sys, time
+import argparse, itertools, json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -58,6 +58,7 @@ def main():
             lines = got.stdout.splitlines()
             passed += sum(l.startswith("test ") and l.endswith("... ok") for l in lines)
             if got.returncode:
+                name += "".join(" " + l.split()[1] for l in lines if re.fullmatch(r"test \S+ \.\.\. FAILED", l))  # which of its tests
                 failed.append(name)
                 print(got.stdout)
             print(f"{'FAILED' if got.returncode else 'ok':6} {took:4.0f} s  {name}", flush=True)

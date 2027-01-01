@@ -399,6 +399,8 @@ def ld_tank(m):
     m.rod("glass_dark", (1.5, 0.95, 1.2), (1.5, 2.05, 1.2), 0.014, seg=10)
     for y in (0.95, 2.05):
         m.box("steel_satin", (0.04, 0.05, 0.24), (1.5, y, 1.1), bevel=0.006)
+        m.rod("steel_satin", (1.5, y - 0.035, 1.2), (1.5, y + 0.035, 1.2), 0.022, seg=12, caps=True)  # the union each end of the glass sits in
+        m.cyl("steel_satin", 0.045, 0.02, (1.5, y, 1.155 * math.sqrt(1 - ((y - y0) / 1.155) ** 2) - 0.012), rx(90), seg=14)
     m.text("sign_green", "WATER", 0.4, (-0.93, 1.31, 1.147), depth=0.006)
     m.collide((5, 2.6, 2.2), (0, 1.35, 0)).collide((0.6, 1.0, 0.5), (2.65, 0.5, 0))
 

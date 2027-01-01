@@ -27,6 +27,6 @@
         (crime: RecklessLanding, points: 0,  minutes: 5,  fine: 250),
         (crime: PrisonBreak,     points: 0,  minutes: 10, fine: 0),
     ],
-    bounty: (murder: 1500, piracy: 1000, ship_theft: 1200, most: 12000, dead_percent: 40),
+    bounty: (murder: 1500, piracy: 1000, ship_theft: 1200, prison_break: 600, most: 12000, dead_percent: 40),
     marshal: (shift_minute: 25, arrest: 900, most_minutes_a_day: 360, strikes: 3),
 )
