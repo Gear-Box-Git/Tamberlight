@@ -30,6 +30,7 @@ pub(crate) fn step_with(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpe
     if input.assists.autoland && !ship.held && (ship.landing.is_some() || ship.docking.is_some()) {
         env.around = avoid::look(world, doors, ship, spec, env.rest, tick);
     }
+    crate::burn::stop_short(world, ship, spec, &doors.2, tick);
     let from = ship.pose;
     let waiting = ship.burn.is_some_and(|b| b.elapsed.is_none());
     let plotted = fly(ship, &env);

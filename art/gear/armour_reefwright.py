@@ -272,8 +272,9 @@ def legs(w):
                 if w == "medium":
                     for t in (0.28, 0.55):
                         k.line(thigh, [(t, 112), (t + 0.02, 180), (t + 0.02, 260), (t, 328)], 0.0040, SINEW, 0.004, 8)
+        with k.on("knee", s):
+            k.scale(shin, -0.105, 0.085, (-66, 66), off=0.010, flare=0.010 + 0.004 * g, thick=0.006, seed=s, sag=0.008, round=0.6, bulge=0.006)
         with k.on("shin", s):
-            k.scale(shin, -0.105, 0.085, (-66, 66), off=0.010, flare=0.010 + 0.004 * g, thick=0.006, seed=s, sag=0.008, round=0.6, bulge=0.006)  # knee
             if w == "light":  # calf bands sit behind
                 for i in range(3):
                     k.scale(shin, 0.20 + i * 0.13, 0.36 + i * 0.13, (62, 298), off=0.002, flare=0.007, thick=0.0045, seed=i * 2 + s, wavy=0.006)
