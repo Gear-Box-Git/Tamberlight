@@ -19,11 +19,90 @@ func _initialize() -> void:
 	check(people > 0, "found people")
 	await process_frame
 	_ring()
+	_hall()
+	_numbers()
 	_shades()
+	_crowd()
 	_glows()
 	_hills()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## The tower's voice, its words and the panels call each pad what is painted on it, counted from 1.
+## The paint itself is held to the pads' names by art/places/test_pad_numbers.py.
+func _numbers() -> void:
+	var tower := FileAccess.get_file_as_string("res://../data/dialogue/tower.ron")
+	var link := UiGameLink.new()
+	for town: Array in [[5, "corrin", 4], [7, "vantry", 4]]:
+		for pad: int in town[2]:
+			var n := str(pad + 1)
+			var line := {"type": "Cleared", "pad": pad}
+			var clip := AudioDirector.tower_line(town[0], line)
+			check(clip == "tower_%s_cleared_%s" % [town[1], n] and SoundBank.shared().has("voice/" + clip), "%s says pad %s, not %s" % [town[1], n, clip])
+			check(UiWords.tower(town[0], line).to_lower().contains("pad %s." % n), "%s writes pad %s" % [town[1], n])
+			check(str(link._landing({"state": "cleared", "pad": pad}).pad) == n, "the landing panel shows pad %s" % n)
+	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}."), "and the clips are read from the same words")
+	link.free()
+	var ring := CorrinRing.new()
+	root.add_child(ring)
+	for i in ring.hangars.size():
+		var h := ring.hangars[i]
+		var shown := range(1, 5).filter(func(n: int) -> bool: return h._groups["home_%d" % n].visible and h._groups["home_%d" % n].get_child_count() == 2)
+		check(shown == [i + 1], "hangar %d is painted %s" % [i + 1, shown])
+		var origin: Dictionary = ring.hub.data.spawns.filter(func(s: Dictionary) -> bool: return s.name == "hangar_origin_%d" % (i + 1))[0]
+		check(h.position.is_equal_approx(Place._v(origin.at)), "and stands where the tower's pad %d is" % (i + 1))
+	ring.free()
+
+
+## Of many people only the nearest few cast shadows, and what never cast one never does.
+func _crowd() -> void:
+	var rigs: Array[Node3D] = []
+	for i in 30:
+		var rig := Node3D.new()
+		for part: String in ["coat", "eyes"]:
+			var m := MeshInstance3D.new()
+			m.name = part
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if part == "coat" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rig.add_child(m)
+		root.add_child(rig)
+		rig.position.x = i
+		rigs.append(rig)
+	var crowd := CrowdShadows.new()
+	for eye: float in [0.0, 29.0, 500.0, 0.0]:
+		for i in 40:
+			crowd.run(rigs, Vector3(eye, 0, 0), 2)
+		var casting := rigs.filter(func(r: Node3D) -> bool: return r.get_node("coat").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		check(casting.size() == (0 if eye > 100.0 else CrowdShadows.MOST[2]), "from %d only the nearest few cast shadows" % eye)
+		check(casting.all(func(r: Node3D) -> bool: return absf(r.position.x - eye) < 6.0), "and they are the nearest")
+		check(rigs.all(func(r: Node3D) -> bool: return r.get_node("eyes").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "eyes never do")
+	crowd.run(rigs.slice(0, 1), Vector3.ZERO, 0)
+	check(rigs[0].get_node("coat").cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "nobody does with shadows off")
+	for r in rigs:
+		r.queue_free()
+
+
+## The arrivals hall turns with the wheel, and is drawn alone from inside.
+func _hall() -> void:
+	var ring := CorrinRing.new()
+	root.add_child(ring)
+	for seconds: float in [0.0, 7.0, 22.5]:
+		ring.set_time(seconds)
+		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(12.9, 1.7, -4.5), Vector3(12, 11, 44), Vector3(-9.5, 7, -47)]:
+			ring.look_from(ring.hall.to_global(at))
+			check(ring.hall._inside_shown and not ring.hub.visible, "from %s in the hall it is drawn, and the hub is not" % at)
+			check(ring.hangars.all(func(h: Place) -> bool: return not h._inside_shown), "no hangar is drawn from the hall")
+			check(ring.hall._reflections.all(func(p: Node3D) -> bool: return p.visible), "the hall mirrors itself")
+		ring.look_from(ring.hall.to_global(Vector3(-60, 10, 0)))
+		check(ring.hall._inside_shown and ring.hub.visible, "its rooms can be seen through the windows from outside")
+		check(not ring.hall._reflections.any(func(p: Node3D) -> bool: return p.visible), "but are not mirrored anew at every turn")
+		ring.look_from(ring.hall.to_global(Vector3(-600, 10, 0)))
+		check(not ring.hall._inside_shown, "and not from far away")
+	check(not ring.hall.lets_in(Vector3.UP) and not ring.hall.lets_in(Vector3.LEFT), "the Sun does not sweep the hall")
+	var who := ring.hall.residents
+	var up := who.tilt(Vector3(0, 224.0 - 224.0 * cos(0.2), 224.0 * sin(0.2))).y
+	check(up.is_equal_approx(Vector3(0, cos(0.2), -sin(0.2))), "people stand towards the axle")
+	ring.queue_free()
 
 
 ## Only hangars that can be seen are drawn, and those always are.
@@ -37,10 +116,11 @@ func _ring() -> void:
 		var h := ring.hangars[i]
 		var only := [0, 1, 2, 3].map(func(k: int) -> bool: return k == i)
 		# The floor, the flat, the lift by the gallery, a high corner and the doorway.
-		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(27, 1.7, 20), Vector3(26, 5, 3), Vector3(-21, 17, 32), Vector3(0, 5, -32.9)]:
+		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(27, 1.7, 20), Vector3(26, 5, 3), Vector3(-21, 17, 32), Vector3(0, 5, -32.9), Vector3(0, 1.7, 34.5)]:
 			check(shown.call(h.to_global(at)) == only, "from %s in hangar %d only that hangar is drawn" % [at, i + 1])
 			check(ring.rim.visible, "the wheel is still there for the windows")
-		check(ring.rim.find_children("*", "GeometryInstance3D", true, false).all(func(g: Node) -> bool: return h._lamps.all(func(l: Array) -> bool: return not h._indoors(l[0].position) or l[0].shadow_caster_mask & g.layers == 0)), "the hangar's lamps leave the wheel out")
+		check(not ring.hall._inside_shown, "nor the arrivals hall")
+		check(ring.rim.find_children("*", "GeometryInstance3D", true, false).all(func(g: Node) -> bool: return ring.hall.is_ancestor_of(g) or h._lamps.all(func(l: Array) -> bool: return not h._indoors(l[0].position) or l[0].shadow_caster_mask & g.layers == 0)), "the hangar's lamps leave the wheel out")
 		for at: Vector3 in [Vector3(0, 5, -40), Vector3(60, 40, -300)]:
 			check(shown.call(h.to_global(at))[i], "hangar %d can be seen from %s before its door" % [i + 1, at])
 			check(ring.hub.visible, "the hub is drawn for someone outside")
@@ -49,6 +129,7 @@ func _ring() -> void:
 			check(h.lets_in(h.global_basis * way) and not h.lets_in(h.global_basis * -way), "sunlight gets into hangar %d by its door or the flat's window alone" % (i + 1))
 		var furniture := h.find_children("*", "MultiMeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.layers == Place.SHUT_LAYER)
 		check(furniture.size() >= 6 and furniture.all(func(n: Node) -> bool: return h.to_local(n.global_position).x > 14.0), "the flat's furniture has its own layer")
+		check(h._lamps.all(func(l: Array) -> bool: return l[0].global_position.distance_to(ring.global_position) + Place._reach(l[0]) < 200.0), "the hangar's lamps end before the arrivals hall")
 		check(h._lamps.all(func(l: Array) -> bool: return not l[1] or l[0].shadow_caster_mask & Place.SHUT_LAYER == 0), "the hangar's lamps leave the flat's furniture out")
 		check(h.find_children("*", "MeshInstance3D", true, false).all(func(n: Node) -> bool: return n.layers != Place.SHUT_LAYER), "the flat's walls keep those lamps out")
 		h.show_inside(false)

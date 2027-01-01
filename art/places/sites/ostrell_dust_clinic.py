@@ -48,7 +48,7 @@ def mound(m, g, sand):
             y /= np.linalg.norm(y)
             mid = c.mean(0)
             t = 1.2 if mid[1] > 5 else 0.8       # down to the filling, where that is
-            m.collide((w + 0.06, t, ln + 0.06), mid - y * (t / 2 + 0.05), np.column_stack([x, y, np.cross(x, y)]))
+            m.collide((w + 0.06, t, ln + 0.06), mid - y * (t / 2 + 0.03), np.column_stack([x, y, np.cross(x, y)]))
 
 
 def build():
