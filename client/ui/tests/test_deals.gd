@@ -194,6 +194,62 @@ func test_hire_a_bodyguard() -> void:
 	_shut(s)
 
 
+func test_hire_an_escort_and_a_gunner() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	for id: String in ["11", "12"]:
+		s._pick(id)
+		s._fill_right()
+		_button(s, "Sign").pressed.emit()
+		same(g.asked[-1], {"type": "Sign", "id": int(id)}, "sign")
+		s.state.take({"deals": UiDemo.deals().merged({"n": int(id)})})
+	same(s.explain(UiWords.REFUSALS["TooFar"]), "They have already left. An escort has to sign before the trip starts.", "too late")
+	s.group = UiContractScreen.ESCORT
+	s.refresh()
+	check(_button(s, "To: Vantry") != null, "says where to")
+	_set_amount(s, "Pay in all", 700)
+	_button(s, "Post it").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["kind"], form["to"], form["count"], form["flat"]], ["contract_escort", "vantry.pad", 1, 700], "a trip")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 20})})
+	s.group = UiContractScreen.GUNNER
+	s.refresh()
+	_set_amount(s, "Minutes", 90)
+	_button(s, "Post it").pressed.emit()
+	form = g.asked[-1]
+	same([form["kind"], form["to"], form["count"]], ["contract_gunner", "", 90], "by the minute")
+	check(form["hours"] * 60 >= 90, "there is time to serve it all")
+	same(s.explain(UiWords.REFUSALS["NotAllowed"]), "None of your ships here has a turret.", "no turret")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "hiring")
+	_shut(s)
+
+
+func test_post_a_bounty_and_sign_one() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	s._pick("13")
+	s._fill_right()
+	same(s.explain(UiWords.REFUSALS["Gone"]), "The law does not want them any more.", "too late")
+	_button(s, "Sign").pressed.emit()
+	same(g.asked[-1], {"type": "Sign", "id": 13}, "sign")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 13})})
+	s.group = UiContractScreen.BOUNTY
+	s.refresh()
+	_set_amount(s, "Pay", 900)
+	_button(s, "Post it").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["kind"], form["about"], form["flat"]], ["contract_bounty", "00ab", 900], "post")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "a bounty")
+	s.state.take({"deals": {"open": true, "contracts": {"open": [], "sites": [], "wanted": []}}})
+	s.refresh()
+	check(s._foot.get_child_count() == 0, "nobody is wanted, so there is nothing to post")
+	_shut(s)
+
+
 func test_swap() -> void:
 	var s := UiSwapScreen.new()
 	var g: FakeGame = await _deal(s, {"open": true, "swap": UiDemo.swap()})
@@ -277,4 +333,49 @@ func test_walk_the_furnace() -> void:
 	var s := UiWorksScreen.new()
 	await _deal(s, UiDemo.deals().merged({"works": UiDemo.works()}))
 	_walk(s, "furnace")
+	_shut(s)
+
+
+## The shop said the same as last time, so no state changed, and the buttons stayed grey for 8 seconds.
+func test_a_yes_without_news_ends_the_wait() -> void:
+	var s := UiYardScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("302")
+	s.ask("Ships")
+	check(_button(s, "Bring it").disabled, "waits for the answer")
+	s.link._on_reply(g.asked.size(), "")
+	s._process(0.02)
+	s._process(0.02)
+	check(not s.waiting and not _button(s, "Bring it").disabled, "and then it can be pressed")
+	same(s.answer, "", "with nothing to complain about")
+	_shut(s)
+
+
+func test_buy_keep_and_sell_ships() -> void:
+	var s := UiYardScreen.new()
+	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	same(s.chosen, "stray", "the cheapest first")
+	_button(s, "Buy for 24,000").pressed.emit()
+	same(g.asked[-1], {"type": "BuyShip", "model": "stray", "at_most": 24000}, "buy")
+	s.link._on_reply(g.asked.size(), "")
+	s.waiting = false
+	s._pick("wren")
+	s._fill_right()
+	check(_button(s, "Buy for 46,000").disabled, "not enough money")
+	s._pick_group(UiYardScreen.YOURS)
+	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).size(), 0, "the one that is out has no buttons")
+	s._pick("302")
+	s._fill_right()
+	_button(s, "Bring it to my hangar").pressed.emit()
+	same(g.asked[-1], {"type": "BringShip", "ship": "302"}, "bring")
+	s.waiting = false
+	var before := g.asked.size()
+	_button(s, "Sell it back for 27,600").pressed.emit()
+	same(g.asked.size(), before, "asks first")
+	await frames(1)
+	s.first_focus()
+	_walk(s, "your ships")
+	_button(s, "Press again to sell it").pressed.emit()
+	same(g.asked[-1], {"type": "SellShip", "ship": "302", "at_least": 27600}, "sell")
 	_shut(s)

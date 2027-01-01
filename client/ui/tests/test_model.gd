@@ -306,8 +306,10 @@ func test_friends_coming_and_going() -> void:
 	var both := [{"name": "Sam", "hangar": 0}, {"name": "Ari", "hangar": 1}]
 	l.on_event({"type": "Here", "about": 9, "name": "Sam", "change": "Joined", "players": both.slice(0, 1)})
 	same(said, [], "nobody needs to hear that they came themselves")
+	same(l.state.player_name, "Sam", "but the slate knows which of those playing is them")
 	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Joined", "players": both})
 	same(UiWords.who_is_here(l.state.playing), "Playing now: Sam (hangar 1), Ari (hangar 2)", "the menu")
+	same(l.state.player_name, "Sam", "and is not muddled by who comes next")
 	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Lost", "players": [both[0]]})
 	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Joined", "players": [both[0], {"name": "Ari", "hangar": null}]})
 	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Left", "players": [both[0]]})

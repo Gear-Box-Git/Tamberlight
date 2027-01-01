@@ -8,7 +8,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, ry, rx, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rail, rooms, scatter
+from ..kits.harrow import KIT, OLD, YEL, arrive, ground, landing, lattice, mast_light, rail, rooms, scatter, step
 from ..kits.station import KIT as STATION
 
 Y = 3.0  # deck of the hull
@@ -138,7 +138,7 @@ def yard(p):
               (2, 0, "e"): "hw_wall_window", (2, 1, "e"): "hw_wall_window", (2, 2, "e"): "hw_wall_window", (0, 0, "w"): "hw_wall_window"},
               {"B": "hw_floor_plate", "C": "hw_floor_walk"}, 4.2)
     t.text("yellow", "BREAKERS", 0.42, (-42.2, F + 3.2, -21.8), depth=0.02, color=YEL, track=0.2)
-    t.box("grating", (1.8, 0.25, 0.9), (-46, 0.125, -21.4), bevel=0.01, solid=True)
+    step(t, 1.8, 0.9, 0.25, (-46, 0, -21.4))
     p.own_mesh("shed_trim", t)
     p.put("pr_workbench", (-45.2, F, -33.3)).put("pr_workbench", (-40.0, F, -33.3))
     p.point("term_repair", "terminal", (-44.6, F, -32.4), 1.8, label="Repair bench")

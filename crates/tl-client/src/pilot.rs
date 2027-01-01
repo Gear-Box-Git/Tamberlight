@@ -15,6 +15,31 @@ use tl_world::World;
 /// How many seconds ahead the pilot is shown where the draught will blow.
 const FORESIGHT: f64 = 0.7;
 
+/// The same as `Pilot::trips` for a ship that stands somewhere with nobody at the levers.
+pub fn trips_from(world: &World, model: &str, at: Pose, tick: Tick) -> Value {
+    let Some(spec) = ship_spec(model) else { return json!({}) };
+    trips(world, &ShipState::new(at, spec), spec, tick, |_| None)
+}
+
+fn trips(world: &World, ship: &ShipState, spec: &ShipSpec, tick: Tick, crossing: impl Fn(u16) -> Option<Value>) -> Value {
+    let mut out = serde_json::Map::new();
+    for b in world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
+        // As if the tank were full, so that the map can say how much is missing.
+        let mut there = ShipState { fuel: spec.fuel_capacity, burn: None, held: false, ..ship.clone() };
+        let mut trip = match plot_burn(world, &mut there, spec, b.id, tick) {
+            Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
+            Err(_) => continue,
+            Ok(()) => there.burn.map_or(Value::Null, |b| json!({ "trip_min": b.duration / 60.0, "fuel": b.fuel(spec) / spec.fuel_capacity })),
+        };
+        if let (Some(w), Value::Object(t)) = (crossing(b.id), &mut trip) {
+            t.insert("wick".into(), w);
+        }
+        // Corrin's rim comes after the ring itself and shares its name.
+        out.entry(map_id(b.id, &b.name)).or_insert(trip);
+    }
+    Value::Object(out)
+}
+
 /// The ship, and its Wick drive if it carries one.
 #[derive(Clone)]
 struct Craft {
@@ -64,6 +89,10 @@ impl Pilot {
 
     pub fn ship(&self) -> EntityId {
         self.ship
+    }
+
+    pub fn spec(&self) -> &ShipSpec {
+        &self.spec
     }
 
     pub fn state(&self) -> &ShipState {
@@ -195,24 +224,7 @@ impl Pilot {
     /// Minutes and share of a full tank to every place a burn can reach from here, by map id. For a
     /// ship with a Wick drive, `wick` says what crossing there would take.
     pub fn trips(&self, tick: Tick) -> Value {
-        let mut out = serde_json::Map::new();
-        for b in self.world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
-            // As if the tank were full, so that the map can say how much is missing.
-            let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, held: false, ..self.state().clone() };
-            let mut trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
-                Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
-                Err(_) => continue,
-                Ok(()) => there.burn.map_or(Value::Null, |b| {
-                    json!({ "trip_min": b.duration / 60.0, "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity })
-                }),
-            };
-            if let (Some(w), Value::Object(t)) = (self.crossing(b.id, tick), &mut trip) {
-                t.insert("wick".into(), w);
-            }
-            // Corrin's rim comes after the ring itself and shares its name.
-            out.entry(map_id(b.id, &b.name)).or_insert(trip);
-        }
-        Value::Object(out)
+        trips(&self.world, self.state(), &self.spec, tick, |to| self.crossing(to, tick))
     }
 
     /// What the end of a burn is called: the port or moon closest to it.

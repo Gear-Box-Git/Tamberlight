@@ -4,6 +4,7 @@ pub mod combat;
 pub mod damping;
 pub mod deals;
 pub mod doors;
+pub mod facts;
 mod fight;
 mod game;
 pub mod gear;
@@ -17,6 +18,7 @@ pub mod tales;
 mod variant;
 pub mod view;
 pub mod walker;
+pub mod way;
 pub mod wire;
 
 use godot::prelude::*;

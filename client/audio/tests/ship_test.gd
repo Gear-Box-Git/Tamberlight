@@ -350,7 +350,7 @@ func _warnings() -> void:
 	ok(report(5.0).filter(tones).is_empty(), "nothing wrong, no tone")
 	for c: Array in [
 		[{"stalling": true}, "stall"], [{"hull": 0.0}, "caution"], [{"hull": 0.2}, "caution"], [{"hull": 0.4}, "caution"],
-		[{"mode": "Air", "climb": -50.0, "height": 100.0}, "caution"], [{"heat": 0.95}, "heat"], [{"heat": 0.8}, "caution"],
+		[{"mode": "Air", "climb": -50.0, "height": 100.0}, "caution"], [{"heat": 0.95}, "heat"], [{"heat": 0.87}, "caution"],
 		[{"skin_temp": 1550.0}, "heat"], [{"skin_temp": 1200.0}, ""], [{"mode": "Air", "panels": 1.0}, "caution"],
 		[{"fuel": 0.0}, "fuel"], [{"fuel": 0.04}, "fuel"], [{"fuel": 0.1}, "fuel"], [{"gear": 0.5}, ""], [{"g": 6.0}, ""]]:
 		await process_frame # the engine is slow to clear away the sounds of many minutes at once

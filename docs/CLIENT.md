@@ -19,6 +19,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `set_course(place) -> int` | Plots a long burn to a place on the map, such as `oru`. Empty clears it. Answers like `request` |
 | `set_crossing(place) -> int` | The same with the Wick drive (`docs/WICK_DRIVE.md`). A ship has one course at a time: a burn replaces a crossing and the other way round |
 | `set_damper(on) -> int` | Turns the damper of the ship you fly on or off (`docs/WICK_DRIVE.md`). Answers like `request`. Refused with `NotAllowed` (not the pilot), `Busy` (docked, held or in a burn) or `Invalid` (no damper, or no Wick in this world) |
+| `trips() -> Dictionary` | Minutes, fuel and weather for each place on the map, from the ship you fly or else from where your own one stands. Slow, so ask every second or two |
 | `mark_here(label) -> int` | Marks where you stand for your party. Answers like `request` |
 | `set_pilot(fields)`, `set_foot(fields)` | What the player is holding down. Send only what changed. The client picks which one to use |
 | `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed`. With a burn plotted, `burn` also has `fuel_after` (share of a tank left at the end) and `enough_to_land`. `ship.burn_ended` says how the last one went until the next is plotted: `arrived`, `no_fuel`, `broken`, `air`, `dropped`, `strayed`, or empty |

@@ -164,7 +164,15 @@ def choose(waiting, turn):
     return suspects[: max(1, len(suspects) // 2)]
 
 
+def sweep():
+    """Deletes what cancelled runs left behind. Only one runs at a time, so at the start no branch is in use."""
+    left = git("for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin/train/").stdout.split()
+    if left:
+        git("push", "origin", "--delete", *left, check=False)
+
+
 def join(only):
+    sweep()
     waiting = [p for p in api("pulls?state=open&per_page=100") if any(l["name"] == LABEL for l in p["labels"]) and not p["draft"]]
     waiting = sorted(waiting, key=lambda p: p["number"])
     waiting = [p for p in waiting if p["number"] in only] if only else choose(waiting, int(os.environ.get("GITHUB_RUN_NUMBER", 0)))
