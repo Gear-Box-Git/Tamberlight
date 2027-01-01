@@ -36,6 +36,7 @@ use std::{
 };
 use tl_core::{
     deal::{DealAsk, DealNews, GearCard},
+    look::Look,
     make::MakeAsk,
     msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
     person::{Outside, PersonVisible, Stance, ToolHead},
@@ -71,6 +72,9 @@ mod rescue;
 mod wild;
 #[path = "travel.rs"]
 mod travel;
+/// What players look like.
+#[path = "looks.rs"]
+mod looks;
 /// A way out for people who are stuck.
 #[path = "bring_back.rs"]
 pub mod bring_back;
@@ -229,6 +233,8 @@ struct Person {
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
     suit: Suit,
+    /// None until they have been to the character creator.
+    look: Option<Look>,
     /// Asking to be flown home with no ship in reach: since when.
     astray: Option<Tick>,
     /// Flying home, since when.
@@ -1155,7 +1161,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), look: self.saved_look(who), astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1276,7 +1282,7 @@ impl<S: Storage> Game<S> {
             _ => p.fell_from.filter(|_| p.foot.stance == Stance::Float).map(|f| f.0),
         };
         let from = walked.and_then(|ship| self.ships.get(&ship)).map(|s| s.item);
-        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit) };
+        let saved = SavedPerson { pose: p.pose(), aboard, seat: p.seat.as_ref().map(|s| s.name.clone()), from, suit: Some(p.suit), look: p.look.and_then(|l| serde_json::to_value(l).ok()) };
         Some(RecordChange::put(KIND_PERSON, person_key(who), serde_json::to_vec(&saved).expect("finite numbers")))
     }
 
@@ -1392,6 +1398,7 @@ impl<S: Storage> Game<S> {
             Action::Social(ask) => self.social(who, tx, ask),
             Action::Story(ask) => self.story(who, ctx, ask),
             Action::Greet(whom) => self.greet(who, whom),
+            Action::Look(look) => self.change_look(who, tx, look),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
@@ -2973,7 +2980,7 @@ impl<S: Storage> Game<S> {
                 }
             } else if let Some((them, p)) = self.people.iter().find(|(_, p)| p.id == id) {
                 let looks = self.circles.as_ref().and_then(|c| c.intro(*them, id));
-                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true }, pose: p.pose() };
+                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true, look: p.look }, pose: p.pose() };
                 let seat = p.seat.clone();
                 self.send(who, spawn);
                 if let Some(s) = seat {

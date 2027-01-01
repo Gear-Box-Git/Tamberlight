@@ -79,6 +79,9 @@ pub struct SavedPerson {
     pub from: Option<ItemId>,
     #[serde(default)]
     pub suit: Option<tl_sim::Suit>,
+    /// How they look, a `tl_core::look::Look`. Kept loose, so that one from another version costs them only their look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

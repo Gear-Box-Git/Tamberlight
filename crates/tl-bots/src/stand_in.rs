@@ -341,7 +341,7 @@ impl Server {
         self.msg(slot, ToClient::Welcome { you, tick, previews: Vec::new() });
         for i in 0..self.people.len() {
             let (id, pose) = (self.people[i].entity, self.pose(self.people[i].spot));
-            self.msg(slot, ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: format!("Bot {i}"), player: true }, pose });
+            self.msg(slot, ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: format!("Bot {i}"), player: true, look: None }, pose });
             let s = &self.ships[i];
             let pose = Pose { frame: GRID, pos: s.pos, rot: DQuat::IDENTITY };
             let m = ToClient::Spawn { id: s.entity, item: Some(s.item), kind: EntityKind::Ship { model: "tern".into() }, pose };

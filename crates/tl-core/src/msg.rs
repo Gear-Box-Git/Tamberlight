@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{animal::AnimalNews, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{animal::AnimalNews, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, look::Look, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 34;
+pub const PROTOCOL: u32 = 35;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +117,8 @@ pub enum Action {
     Story(StoryAsk),
     /// Stop one of the residents near you for a word, by their number in [`LocalNews::Here`].
     Greet(u32),
+    /// How this player looks from now on. Answered with [`GameEvent::Look`].
+    Look(Look),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,7 +178,8 @@ pub enum Refusal {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum EntityKind {
     /// `player` is false for townspeople, guards and others the server plays.
-    Person { name: String, player: bool },
+    /// `look` is what a player made in the character creator, if they have been there yet.
+    Person { name: String, player: bool, look: Option<Look> },
     /// Key into `data/ships`.
     Ship { model: String },
     /// Key into `data/goods`.
@@ -283,6 +286,8 @@ pub enum GameEvent {
     /// Someone came or went. For everyone on a small server, the one who came too.
     Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
     Animal(AnimalNews),
+    /// Someone in sight, or this player themselves, has changed how they look.
+    Look { who: EntityId, look: Look },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

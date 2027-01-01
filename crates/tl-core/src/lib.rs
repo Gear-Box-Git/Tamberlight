@@ -8,6 +8,7 @@ pub mod fight;
 pub mod deal;
 pub mod frame;
 pub mod id;
+pub mod look;
 pub mod make;
 pub mod msg;
 pub mod person;
