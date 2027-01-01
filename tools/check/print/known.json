@@ -47,5 +47,8 @@
  "ships/stoat_crew/stoat_crew_in.glb": {"most": 1, "what": "cover plates on the engine bank"},
  "ships/stray/stray_out_lod0.glb": {"most": 6, "what": "strokes of brushed lettering"},
  "ships/tern/tern_in.glb": {"most": 5, "what": "pedal grips, throttle slots, hazard stripes at the side door and rub plates in the hold"},
- "ships/wren/wren_in.glb": {"most": 2, "what": "harness straps on the two pilot seats"}
+ "ships/wren/wren_in.glb": {"most": 2, "what": "harness straps on the two pilot seats"},
+ "places/pit_medium.glb": {"most": 1, "what": "real letters: the double l of hall on the lift's sign"},
+ "places/pit_small.glb": {"most": 1, "what": "real letters: the double l of hall on the lift's sign"},
+ "places/vantry_hall.glb": {"most": 11, "what": "real letters: the double l of Call your ship and Small hangars, and the 11 on the board"}
 }

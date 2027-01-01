@@ -96,7 +96,8 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 - Leaving a seat or a ship: `leave_seat`. Taking a seat: `sit`.
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
-- Ship of someone who has gone: it may be moved out of its hangar (`make_way` in `rescue.rs`) when others wait for one, and comes back when they join.
+- A ship can be in the store of a port (`store.rs`): `stowed` is set, `in_store()` is true, and it is nowhere in the world. Skip those in anything that goes through `self.ships` and looks at where they are. `make_way` puts ships there that nobody is using when others wait for a hangar, and `calls.rs` brings them up.
+- The pad of a station is not its place in `scene()`: ask `tl_sim::pad_list(station)[pad].bay`. Lifts (`rides.rs`) take each rider to the hangar their own ship is in (`bay_of`). docs/HANGARS.md
 - Ship doors and the air behind them: `airlock.rs`, with the rules in `tl_sim::air`. Never set a door of a ship yourself; use `ask_ship_door`.
 - Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.

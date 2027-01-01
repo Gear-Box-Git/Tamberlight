@@ -1,6 +1,6 @@
 # Hangars, ship halls and the lifts between them
 
-Every busy port has a **ship hall** where people meet, call a ship and take a lift, and a **hangar array**: many closed bays of three sizes. Nobody starts in a hangar. A bay belongs to a player from the moment their ship is called until it has left, and then goes to the next in the queue.
+Every busy port has a **ship hall** where people meet, call a ship and take a lift, and a **hangar array**: many closed bays of three sizes. A bay belongs to a player from the moment their ship is called until it has left, and then goes to the next in the queue.
 
 ## How it goes
 
@@ -9,9 +9,9 @@ Every busy port has a **ship hall** where people meet, call a ship and take a li
 3. A ship in this port's store stands in the bay within seconds, for nothing. One left elsewhere is flown in for a fee (`calls.rs`).
 4. Take **any** lift. It takes each rider to their own bay. Riders with none go with a member of their party, or else with whoever pressed the button.
 5. Fly out. Once the ship is well clear the bay is free.
-6. Coming home, the tower gives a bay that fits. When you have gone back up to the hall and nobody is aboard, the ship goes into the store if others are waiting, and later in any case.
+6. Coming home, the tower gives a bay that fits. The ship stays there. It is taken down into the store only when others are waiting for a hangar, and then only if its owner has left the game, or nobody has been near it for three minutes. You are told, and can call it up again for nothing.
 
-A ship in the store is out of the world: nobody can see, hit or enter it. Its owner, damage, fuel and cargo stay in the books untouched. Nothing is put in store with a person aboard, and nothing appears in a bay with a person in the way. The store has no limit, so nobody is ever without a place for a ship.
+A ship in the store is out of the world: nobody can see, hit or enter it. Its owner, damage, fuel and cargo stay in the books untouched. That is `store.rs`; the ship seller at Corrin has a store of their own (`yard.rs`), for ships a player owns but has not brought out. Nothing is put in store with a person aboard, and nothing appears in a bay with a person in the way. The store has no limit, so nobody is ever without a place for a ship.
 
 ## Sizes
 
@@ -50,7 +50,8 @@ Corrin numbers its bays 1 to 8 medium (1 to 4 stay where they are), 9 to 24 smal
 - `pad_1` (spawn): where the ship stands. In `corrin_hangar` it is still called `ship_tern`.
 - `door_main_1`...: the leaves of the ship door. Front doors face -Z. Roof doors leave the whole `pad` open to the sky.
 - `car_ring` (spawn and `car` volume), `door_ride_ring_a` and `_b`, `ride_ring` (kind `lift`): the lift car, as in `corrin_hangar`. Same car inside everywhere.
-- `term_ship`: the desk beside the ship: fuel, repairs, sending it to the store.
+- `term_ship`: the desk beside the ship, which fuels it.
+- A floor for freight, marked FREIGHT beside the lift. Where it is stands in `data/jobs/spots.ron`.
 - `interior` and `gravity` volumes, and groups `home_1`... for the painted numbers, as in `corrin_hangar`. Small bays need 9 to 24, pits 5 to 22.
 
 **In every hall:**
