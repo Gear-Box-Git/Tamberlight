@@ -169,6 +169,19 @@ class Screens(unittest.TestCase):
         self.assertGreater(seen, 3)
 
 
+class VaultSteps(unittest.TestCase):
+    def test_the_rails_run_from_the_foot_to_the_head_of_the_steps(self):
+        """The Seed Vault's climb had no rail for its lowest steps. Look across the steps at hand height, from every half metre of them."""
+        from .sites.lantern_seed_vault import build
+        s = faults.scene(build())
+        for t in np.linspace(0.06, 0.96, 24):
+            at = np.array([19.4 - 12.65 * t, 0.16 + 7.24 * t, 14.0])
+            for way in (-1, 1):
+                # a fan of rays, so that one may miss the rail's own thickness
+                far, _ = s.shoot([at + [0, 0.84 + 0.02 * k, 0] for k in range(14)], [[0, 0, way]] * 14, 1.0, lambda k, r: np.ones(len(k), bool))
+                self.assertLess(far.min(), 0.95, f"no rail beside the steps at {at.round(1)}")
+
+
 class Lumps(unittest.TestCase):
     def test_broken_lumps_are_closed_and_face_outwards(self):
         for seed in range(12):

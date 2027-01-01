@@ -159,7 +159,7 @@ def build():
                       np.array([0, (b0 + b1) / 2, CZ]) + q @ np.array([0, 0, (a0 + a1) / 2]), q @ rx(-tilt), bevel=0, color=0.8)
     ld.disc(d, "timber", CR, CN, 0.05, 0.05, 0.75, False, (0, 0, CZ))
     k = ld.tunnel(Mesh(), 3.6, 4.0, 1.76, 1.4, look="solid")
-    k.box("grating", (3.4, 0.02, 3.8), (0, 0.04, 0), bevel=0)
+    k.box("grating", (3.4, 0.02, 3.8), (0, 0.046, 0), bevel=0)
     zl = CZ - CR - 0.24
     d.merge(k, (0, 0, zl - 2.0))
     ld.swing(p, "door_camp_outer", (0, 0.055, zl - 4.13), 180, 1.6)
