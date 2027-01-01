@@ -12,7 +12,7 @@ are the model's. A ship whose model is not here is left alone.
 The Ostrell Stoats and Mastiff are balanced by hand against each other. For those only the rooms,
 doors, seats and the places of the parts are written, and the rest of the file is kept.
 """
-import json, pathlib, re, sys
+import itertools, json, pathlib, re, struct, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 KINDS = ["Reactor", "Cooler", "Shield", "LongDrive", "AirPlant", "Scanner", "Engines", "Tanks"]
@@ -179,7 +179,7 @@ def write(ship, model):
     o = []
     o.append(f"// {fly['maker']} {fly['name']}, {L:.0f} m. Written by crates/tl-systems/layouts/build.py; change that, not this.")
     o.append(f"// Rooms from the finished model.")
-    o += ["(", f'    name: "{fly["name"]}",', f"    half: {vec((x, y, z))},", f"    hull: {f(hull)},", f"    structure: {f(round(hull*.8, -1))},",
+    o += ["(", f'    name: "{fly["name"]}",', f"    half: {vec((x, y, z))},", *flap_row(ship, model).splitlines(), f"    hull: {f(hull)},", f"    structure: {f(round(hull*.8, -1))},",
           "    // Columns: guns, shield, engines, long drive, air, cooling.", "    power: (", f"        blocks: {blocks},"]
     for k, v in sets.items():
         o.append(f"        {k}: ({', '.join(str(b*times) for b in v)}),")
@@ -247,15 +247,60 @@ def refit(ship, model, text):
         body = "".join(f"        {r},\n" for r in rows)
         text, n = re.subn(rf"    {key}: \[\n.*?\n    \],\n", lambda _: f"    {key}: [\n{body}    ],\n", text, flags=re.S)
         assert n == 1, (ship, key)
-    fitted = re.findall(r"size: \d, fitted: \(maker: .*?\)\)", text)[:len(KINDS)]
+    fitted = re.findall(r"(size: \d, fitted: \(maker: [^\n]*\)),\n", text)[:len(KINDS)]
     lines("rooms", room_rows(names, boxes))
     lines("bays", [f"(part: {k}, room: {r}, at: {vec(p)}, {own}" for (k, r, p), own in zip(bays, fitted)])
     lines("seats", [f'(name: "{n}", role: {role}, room: {r})' for n, role, r in seats])
     for key, pairs in (("doors", doors), ("passages", passages)):
         text = re.sub(rf"    {key}: \[.*\],", f"    {key}: [{', '.join(f'({a}, {b})' for a, b in pairs)}],", text)
+    text = re.sub(r"    flaps: .*\n", "", text)
+    text = re.sub(r"(    half: .*\n)", lambda m: m[1]+flap_row(ship, model), text, count=1)
     if BY_HAND[ship]:
         text = re.sub(r"(torpedo: .*?room: )\d+", rf"\g<1>{names.index(BY_HAND[ship])}", text)
     return text
+
+
+def flaps(ship, model):
+    """Middle and half size of the box round the right-hand flap as it is drawn, or None."""
+    parts = [m["part"] for m in model.get("motions", []) if m["group"] == "flap_right"]
+    path = ROOT/f"client/assets/ships/{ship}/{ship}_out_lod0.glb"
+    if not parts or not path.exists():
+        return None
+    raw = path.read_bytes()
+    nodes = json.loads(raw[20:20+struct.unpack("<I", raw[12:16])[0]])
+    lo, hi = [1e9]*3, [-1e9]*3
+    def walk(i, chain, inside):
+        n = nodes["nodes"][i]
+        chain, inside = [n, *chain], inside or n.get("name") in parts
+        if inside and "mesh" in n:
+            for p in nodes["meshes"][n["mesh"]]["primitives"]:
+                box = nodes["accessors"][p["attributes"]["POSITION"]]
+                for corner in itertools.product(*zip(box["min"], box["max"])):
+                    at = corner
+                    for up in chain:
+                        at = moved(up, at)
+                    for k in range(3):
+                        lo[k], hi[k] = min(lo[k], at[k]), max(hi[k], at[k])
+        for c in n.get("children", []):
+            walk(c, chain, inside)
+    for i in nodes["scenes"][0]["nodes"]:
+        walk(i, [], False)
+    return [(a+b)/2 for a, b in zip(lo, hi)], [(b-a)/2 for a, b in zip(lo, hi)]
+
+
+def moved(node, p):
+    """A point out of a node's own axes."""
+    p = [a*b for a, b in zip(p, node.get("scale", (1, 1, 1)))]
+    x, y, z, w = node.get("rotation", (0, 0, 0, 1))
+    cross = lambda a, b: (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
+    t = [2*c for c in cross((x, y, z), p)]
+    turn = cross((x, y, z), t)
+    return [a+w*b+c+d for a, b, c, d in zip(p, t, turn, node.get("translation", (0, 0, 0)))]
+
+
+def flap_row(ship, model):
+    box = flaps(ship, model)
+    return f"    flaps: Some(({vec(box[0])}, {vec(box[1])})), // the right one: middle and half size\n" if box else ""
 
 
 def room_rows(names, boxes):

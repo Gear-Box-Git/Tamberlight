@@ -285,7 +285,11 @@ fn shell(cabin: &Cabin) -> Vec<Solid> {
         // Over a stair the lid is higher, but not by enough to climb onto the rest of it.
         for (a, b, high) in &raised {
             let higher: Vec<_> = raised.iter().filter(|r| r.2 > *high).map(|r| (r.0, r.1)).collect();
-            lids.extend(cut(cut(vec![(*a, *b)], &open), &higher).into_iter().map(|l| (l, (high + TALL).max(top))));
+            // It may reach the room above, whose own deck closes the way. It would stand up out of that
+            // deck as a step nobody can see.
+            let y = (high + TALL).max(top);
+            let above: Vec<_> = cabin.rooms.iter().filter(|r| r.name != room.name && r.min.y < y + 0.2 && r.min.y > top && r.max.y > y).map(|r| (r.min, r.max)).collect();
+            lids.extend(cut(cut(cut(vec![(*a, *b)], &open), &higher), &above).into_iter().map(|l| (l, y)));
         }
         out.extend(lids.into_iter().filter(|((a, b), _)| b.x - a.x > 0.02 && b.z - a.z > 0.02).map(|((a, b), y)| extra(((a + b) * 0.5).with_y(y + 0.1), ((b - a) * 0.5).with_y(0.1), DQuat::IDENTITY)));
 
@@ -675,5 +679,25 @@ mod tests {
         for model in ["wren", "gannet", "shoal", "tern"] {
             println!("{model}: {} boxes, all then near {:?}", cabin(model).unwrap().solids.len(), near_both_ways(model, 5000));
         }
+    }
+
+    /// The ceiling over a stair in the corridor below stood 20 cm up out of the deck, across the door of
+    /// the Slow Lorry's sick bay.
+    #[test]
+    fn no_unseen_ceiling_stands_up_out_of_a_deck() {
+        let mut bad = vec![];
+        for model in SHIPS {
+            let cabin = cabin(model).unwrap();
+            for s in cabin.solids.iter().filter(|s| s.kind == "ceiling" && s.half.y == 0.1) { // lids, not steps in a wall
+                let (low, high) = (s.pos - s.half, s.pos + s.half);
+                for r in cabin.rooms.iter().filter(|r| low.y > r.min.y + 0.05 && low.y < r.min.y + 1.0 && high.y < r.max.y - 0.5) {
+                    let (a, b) = (low.max(r.min + 0.1), high.min(r.max - 0.1));
+                    if a.x < b.x && a.z < b.z {
+                        bad.push(format!("{model} {}: {low:.2} to {high:.2}", r.name));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }
