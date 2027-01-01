@@ -286,11 +286,14 @@ func _lift() -> void:
 
 
 func _talk_to(people: Array) -> bool:
-	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return boot.camera.global_position.distance_to(a["at"]) < boot.camera.global_position.distance_to(b["at"]))
+	# Others stand about too. The marker has the name of the one to talk to, and goes out within arm's reach.
+	var led: Array = game.local_state().get("markers", []).filter(func(m: Dictionary) -> bool: return m.get("goal", false)).map(func(m: Dictionary) -> String: return m["name"])
+	var far := func(p: Dictionary) -> float: return boot.camera.global_position.distance_to(p["at"]) + (0.0 if p["name"] in led else 100.0)
+	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return far.call(a) < far.call(b))
 	for i in 25:
 		look_at(people[0]["at"] + boot.camera.global_basis.y * 1.5)
 		await wait(0.05)
-		if boot.hands.use.get("text", "").begins_with("Talk to "):
+		if boot.hands.use.get("text", "") == "Talk to " + str(people[0]["name"]):
 			break
 	if not boot.hands.use.get("text", "").begins_with("Talk to "):
 		return false
@@ -1283,6 +1286,7 @@ func play_wick() -> void:
 			last = ui.state.wick["state"]
 			note("wick: %s" % ui.state.wick)
 		await wait(0.2)
+	await until(func() -> bool: return "You are across" in heard, 5) # the words come just after
 	say(last == "warming" and "You are across" in heard, "across, from %s to %s: %s" % [from, ui.state.here, ui.state.wick])
 
 

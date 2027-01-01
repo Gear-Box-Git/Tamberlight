@@ -82,6 +82,12 @@
   "ghost": 0.7,
   "unseen": 0.4
  },
+ "first_landing": {
+  "air": 0.7,
+  "ghost": 40.2,
+  "hole": 11.7,
+  "unseen": 5.9
+ },
  "fry": {
   "bare_share": 0.78,
   "ghost": 49.8,
@@ -442,6 +448,12 @@
   "ghost": 0.1,
   "hole": 0.3,
   "pokes_m": 8.0
+ },
+ "the_patience": {
+  "air": 12.2,
+  "ghost": 72.8,
+  "hole": 7.6,
+  "unseen": 100.4
  },
  "vantry": {
   "ghost": 9.0,

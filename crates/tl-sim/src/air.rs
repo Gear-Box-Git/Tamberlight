@@ -88,7 +88,7 @@ pub fn air_outside(world: &World, pose: &Pose, tick: Tick) -> f64 {
         let here = world.change_frame(pose, &Velocity::default(), b.pose.frame, tick);
         here.is_some_and(|(p, _)| {
             let local = b.pose.rot.inverse() * (p.pos - b.pose.pos);
-            b.place.volumes("gravity").any(|v| v.holds(local))
+            b.place.keeps_air(local)
         })
     });
     if indoors { 1.0 } else { air }
