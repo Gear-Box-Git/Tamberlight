@@ -120,13 +120,17 @@ static func _add(rig: PersonRig, bones: Node3D, body: String, id: String, model:
 			m.name = "clothes_%s_%s" % [id, m.name]
 		if id == "arms":
 			PersonLook.add_arms(rig, body, mine)
+			for m: MeshInstance3D in mine:
+				m.set_meta(&"paint", m.get_surface_override_material(0))
 	for m: MeshInstance3D in mine:
 		m.mesh = m.get_meta(&"mesh")
 		for i in m.mesh.get_surface_count():
 			var part := m.mesh.surface_get_material(i).resource_name
 			if TINTED.has(id):
 				m.set_surface_override_material(i, _tinted(id, m.mesh.surface_get_material(i), dye))
-			elif id != "arms":
+			elif id == "arms": # an empty mesh forgets what it was painted with
+				m.set_surface_override_material(i, m.get_meta(&"paint"))
+			else:
 				m.set_surface_override_material(i, _cloth(id, part, dye, under))
 
 

@@ -54,6 +54,9 @@ var _gave_up := false ## the pilot took the course away
 var _plot_later := "" ## a place chosen before taking the pilot's seat
 var _autoland := false
 var _warming := false
+var _damped := false
+var _grip := 1.0 ## on the crossing, when it was last seen warming
+var _crossing_to := ""
 var _hull_last := 0.0 ## a frame ago
 var _stuck_at := Vector3.INF ## where the pushing began; for a ship only x, its distance from the pad
 var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
@@ -149,6 +152,7 @@ func _process(dt: float) -> void:
 	_watch_burn()
 	_watch_autoland()
 	_watch_wick()
+	_watch_damper()
 	_watch_hull()
 	_watch_stuck(dt)
 	_ask_first_look()
@@ -265,14 +269,30 @@ func _watch_wick() -> void:
 	var warming: bool = w.get("state", "") == "warming"
 	if _warming and not warming and not w.is_empty() and w.get("to", "") == "" and state.context == "pilot" and not state.retrying:
 		controls.cut_engines()
-		if float(w.get("dark_s", 0.0)) > 0.0:
+		if w.get("short", false):
+			state.notice.emit("Pulled out short of %s by a damper" % _crossing_to, "danger")
+		elif float(w.get("dark_s", 0.0)) > 0.0:
 			state.notice.emit("You are across", "good")
 		else:
-			var why := UiWords.wick_trouble(w)
+			var why: String = UiWords.WICK["damped"] if _damped and _grip < 0.1 else UiWords.wick_trouble(w)
 			state.notice.emit("The wick went out and its glass is lost" + (". " + why if why != "" else ""), "danger")
 	elif _warming and not warming and state.context == "foot" and not state.retrying:
 		state.notice.emit("The wick went out and its glass is lost. It needs a pilot in the seat", "danger")
+	var damped: bool = warming and w.get("damped") is Dictionary
+	if damped and not _damped:
+		state.notice.emit("A damper is on you. Steer to hold the flame in the ring", "danger")
+	_damped = damped
 	_warming = warming
+	if warming:
+		_crossing_to = str(w.get("to", ""))
+		_grip = float(w["flame"].get("grip", 1.0)) if w.get("flame") is Dictionary else 1.0
+
+
+## The damper of the ship we fly. The server has the last word on whether it may.
+func _watch_damper() -> void:
+	if state.damper.is_empty() or state.context != "pilot" or controls.blocked or not Input.is_action_just_pressed("damper"):
+		return
+	link.set_damper(not state.damper.get("on", false))
 
 
 ## A knock shows at once, not only once the hull is nearly gone.

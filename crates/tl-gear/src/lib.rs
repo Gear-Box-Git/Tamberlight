@@ -8,12 +8,12 @@
 pub mod armour;
 pub mod catalogue;
 mod chance;
+pub mod feel;
 pub mod gun;
 pub mod hold;
 pub mod locker;
 pub mod made;
 pub mod melee;
-pub mod range;
 pub mod shelf;
 pub mod stats;
 pub mod thrown;

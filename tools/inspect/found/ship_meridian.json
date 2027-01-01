@@ -61,5 +61,9 @@
 {"check": "moves", "what": "gear goes through it", "part": "out:hull/darkmetal", "at": [-5.55, -3.51, 19.0], "mover": "out:gear_left", "deep": 0.82, "open": [0.0, 0.42, 0.92], "size": [1.47, 1.45, 4.7]},
 {"check": "moves", "what": "gear goes through it", "part": "out:lift_cover_aft_left/paint", "at": [-5.57, -3.97, 17.19], "mover": "out:gear_left", "deep": 0.62, "open": [0.33, 0.42, 0.5], "size": [1.89, 0.12, 1.98]},
 {"check": "moves", "what": "gear goes through it", "part": "out:lift_cover_aft_right/paint", "at": [5.61, -3.97, 17.13], "mover": "out:gear_right", "deep": 0.62, "open": [0.33, 0.42, 0.5], "size": [1.89, 0.12, 1.98]},
-{"check": "moves", "what": "door_hold goes through it", "part": "rooms/palette", "at": [1.76, -2.35, -9.92], "mover": "door_hold", "deep": 0.05, "open": [0.25, 0.25, 0.25], "size": [0.4, 0.5, 0.08]}
+{"check": "moves", "what": "door_hold goes through it", "part": "rooms/palette", "at": [1.76, -2.35, -9.92], "mover": "door_hold", "deep": 0.05, "open": [0.25, 0.25, 0.25], "size": [0.4, 0.5, 0.08]},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "rooms/composite", "other": "rooms/palette", "at": [-1.29, 0.17, 13.95], "area": 0.897},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_hall/grate", "other": "room_hall/palette", "at": [3.87, -0.6, -10.52], "area": 0.139},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_engine_room/palette", "other": "rooms/composite", "at": [-2.88, -2.98, 14.05], "area": 0.016},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "room_bar/composite", "other": "small_bar/palette", "at": [-2.91, 0.96, 22.33], "area": 0.01}
 ]

@@ -1,6 +1,6 @@
 //! Where buildings meet natural ground: Vantry and every outpost on a moon.
 
-use glam::{DQuat, DVec3};
+use glam::DVec3;
 use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_sim::place::{Block, Nearest};
 use tl_sim::{scene, Built};
@@ -74,8 +74,7 @@ fn nothing_hangs_over_the_ground_and_no_stones_come_through_floors() {
             let FrameId::Body(id) = b.pose.frame else { return None };
             let site = world.body(id).filter(|s| s.kind == Kind::Site)?;
             let Place::Ground { body: moon, .. } = site.place else { return None };
-            let own = Pose { frame: b.pose.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY };
-            let (at, _) = world.change_frame(&own, &Velocity::default(), FrameId::Body(moon), Tick(0))?;
+                        let (at, _) = world.change_frame(&b.pose, &Velocity::default(), FrameId::Body(moon), Tick(0))?;
             let land = Land { world, moon, radius: world.body(moon)?.radius, at };
             // Vantry stands on shelves of a canyon wall, with its lowest floors on legs.
             let hangs = if b.name == "vantry" { None } else { hanging(b, &land) };

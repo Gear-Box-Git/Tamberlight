@@ -69,6 +69,10 @@ class Who:
     def arms(self, W):
         return W[:, [S.JI[n + s] for n in LIMBS["arm"] for s in "lr"]].sum(1)
 
+    def cuff(self, at, much=.25):
+        """A cut across the arms, `at` counted as in limb()."""
+        return lambda P, W: np.where(self.arms(W) > .5, (at - self.limb(P, "arm")) * much, 1.)
+
     def neck(self, P):
         return B.collar(self.b, P)
 
@@ -330,7 +334,7 @@ def tee(w):
     k = w.k
     arm = lambda P: w.limb(P, "arm")
     off = lambda P, a: .0095 + .012 * a * smooth(arm(P), .15, .6) + .008 * bump(P[:, 1], w.waist + .055 * k, .05) * (1 - a) - .005 * smooth(w.waist - P[:, 1], -.02, .02) * (1 - a)
-    keep = dict(hem=lambda P, W: np.where(w.sleeve(P, W) > 0, 1., P[:, 1] - w.waist + .055 * k), cuff=lambda P, W: (.60 - arm(P)) * .3, neck=lambda P, W: -.012 * k - w.neck(P))
+    keep = dict(hem=lambda P, W: np.where(w.sleeve(P, W) > 0, 1., P[:, 1] - w.waist + .055 * k), cuff=w.cuff(.60, .3), neck=lambda P, W: -.012 * k - w.neck(P))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), (1 - smooth(P[:, 1], w.waist - .005, w.waist + .02)) * (arm(P) < .1)])
     grow = lambda P, W, c: .15 + .5 * bump(P[:, 1], w.waist + .06 * k, .05) + .4 * bump(arm(P), .2, .2) * (arm(P) > 0)
     return Cloth(w, "tee", "top", off, keep, pin, grow, w.skin, stiff=.8), dict(cuff=1., neck=1.)
@@ -360,7 +364,7 @@ def work_shirt(w):
     k = w.k
     arm = lambda P: w.limb(P, "arm")
     off = lambda P, a: .0115 + .010 * a * smooth(arm(P), .1, .5) + .010 * bump(P[:, 1], w.waist + .06 * k, .05) * (1 - a) - .006 * smooth(w.waist - P[:, 1], -.02, .02) * (1 - a)
-    keep = dict(hem=over_hips(w, .055), cuff=lambda P, W: (.93 - arm(P)) * .3, neck=lambda P, W: -.020 * k - w.neck(P))
+    keep = dict(hem=over_hips(w, .055), cuff=w.cuff(.93, .3), neck=lambda P, W: -.020 * k - w.neck(P))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), (1 - smooth(P[:, 1], w.waist - .005, w.waist + .02)) * (arm(P) < .1),
                                              .08 * bump(P[:, 0], 0, .02) * (P[:, 2] < w.J["spine_01"][2]), .9 * (1 - smooth(c["cuff"], .02, .03)) * (arm(P) > 0)])
     grow = lambda P, W, c: .18 + .6 * bump(P[:, 1], w.waist + .06 * k, .05) * (arm(P) < .1) + .6 * bump(arm(P), .6, .25) * (arm(P) > 0) + .3 * bump(arm(P), .2, .15)
@@ -375,7 +379,7 @@ def jumper(w, beneath):
     arm = lambda P: w.limb(P, "arm")
     hem = over_hips(w, .125)
     off = lambda P, a: .0165 + .004 * a - .007 * a * smooth(arm(P), 1.55, 1.85) + .006 * (1 - a) * bump(P[:, 1], w.waist - .03 * k, .04) - .004 * (1 - a) * smooth(w.waist - .09 * k - P[:, 1], 0, .03)
-    keep = dict(hem=hem, cuff=lambda P, W: (1.93 - arm(P)) * .25, neck=lambda P, W: -.008 * k - w.neck(P))
+    keep = dict(hem=hem, cuff=w.cuff(1.93, .25), neck=lambda P, W: -.008 * k - w.neck(P))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), .9 * (1 - smooth(c["hem"], .0, .03)), .9 * (1 - smooth(c["cuff"], .0, .02)) * (arm(P) > 1)])
     grow = lambda P, W, c: .12 + .5 * bump(arm(P), 1.0, .18) + .6 * bump(arm(P), 1.7, .12) + .5 * bump(P[:, 1], w.waist - .04 * k, .05) * (arm(P) < .1)
     return Cloth(w, "jumper", "top", off, keep, pin, grow, beneath, stiff=5.), dict(hem=1., cuff=1., neck=1.)
@@ -385,7 +389,7 @@ def bomber(w, beneath):
     k = w.k
     arm = lambda P: w.limb(P, "arm")
     off = lambda P, a: .032 - .003 * a - .010 * a * smooth(arm(P), 1.55, 1.85) + .008 * (1 - a) * bump(P[:, 1], w.waist - .01 * k, .05) - .010 * (1 - a) * smooth(w.waist - .07 * k - P[:, 1], -.01, .03)
-    keep = dict(hem=over_hips(w, .085), cuff=lambda P, W: (1.84 - arm(P)) * .25, neck=lambda P, W: -.046 * k - w.neck(P))
+    keep = dict(hem=over_hips(w, .085), cuff=w.cuff(1.84, .25), neck=lambda P, W: -.046 * k - w.neck(P))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), .9 * (1 - smooth(c["hem"], .0, .03)), .9 * (1 - smooth(c["cuff"], .0, .02)) * (arm(P) > 1),
                                              .10 * bump(P[:, 0], 0, .02) * (P[:, 2] < w.J["spine_01"][2])])
     grow = lambda P, W, c: .16 + .7 * bump(arm(P), 1.0, .20) + .8 * bump(arm(P), 1.6, .12) + .6 * bump(P[:, 1], w.waist - .01 * k, .06) * (arm(P) < .1) + .3 * bump(arm(P), .2, .2)
@@ -408,7 +412,7 @@ def long_coat(w, beneath):
     k = w.k
     arm = lambda P: w.limb(P, "arm")
     off = lambda P, a: .030 - .002 * a - .003 * a * smooth(arm(P), 1.5, 1.85)
-    keep = dict(hem=over_hips(w, .10), cuff=lambda P, W: (1.92 - arm(P)) * .25, neck=lambda P, W: -.046 * k - w.neck(P))
+    keep = dict(hem=over_hips(w, .10), cuff=w.cuff(1.92, .25), neck=lambda P, W: -.046 * k - w.neck(P))
     pin = lambda P, W, c: np.maximum.reduce([1 - smooth(c["neck"], .0, .03), .9 * (1 - smooth(c["hem"], .0, .03)), .12 * bump(P[:, 0], 0, .03) * (P[:, 2] < w.J["spine_01"][2])])
     grow = lambda P, W, c: .10 + .6 * bump(arm(P), 1.0, .20) + .25 * bump(arm(P), .2, .2) + .3 * bump(P[:, 1], w.waist + .03, .05) * (arm(P) < .1)
     return Cloth(w, "long_coat", "top", off, keep, pin, grow, beneath, gap=.005, stiff=5., mass=.5), dict(cuff=1.)
