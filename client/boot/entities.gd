@@ -36,6 +36,8 @@ var bases: Dictionary[int, BaseSite] = {}
 var seams: Dictionary[String, SeamRock] = {}
 ## The air in ships' rooms and what their doors wait for, by "ship/point": the value and when it came.
 var locks: Dictionary[String, Array] = {}
+## Raiders that players have clamped on to, by id, as `Game.combat` last told of each.
+var prizes: Dictionary[int, Dictionary] = {}
 ## Ships whose models are still loading, by id: what the server has said about each since, to be told again.
 var _coming: Dictionary[int, Array] = {}
 var _appeared: Dictionary[int, float] = {}
@@ -247,6 +249,7 @@ func _remove(id: int) -> void:
 		if key.begins_with("%d/" % id):
 			locks.erase(key)
 	ships.erase(id)
+	prizes.erase(id)
 	people.erase(id)
 	players.erase(id)
 	_tools.erase(id)
