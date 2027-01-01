@@ -5,14 +5,14 @@ extends RefCounted
 ## To add one, add a row: "title", "about" (what it is), "asks" (what the server does, in order; see
 ## `TestAsk` in crates/tl-core/src/test.rs) and "then" (what to do once there). `needs` is a
 ## `--preview` name, and `file` a script that comes with the feature. Until both are there, the row
-## says that it is not in this version yet.
+## says that it is not in this version yet. A row with crates asks for a ship that holds them, because a first ship may not.
 
 const ALL: Array[Dictionary] = [
 	{"title": "Your first day", "about": "The arrivals hall at Corrin, where a new player chooses a job and the small ship that comes with it.", "asks": [["mend"], ["empty"], ["begin"]],
 		"then": "Choose a job, then follow the guide to your ship. Start this again to try another one."},
 	{"title": "First delivery", "about": "The courier's first job, from your flat and in the ship you have.", "asks": [["ship", "pad/5/0"], ["foot", "corrin_hangar/flat_1"]],
 		"then": "Take the job at the board in your hangar, then follow the guide. Begin a new test world to do it a second time."},
-	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
+	{"title": "Landing at Vantry", "about": "In the air over Vantry, with six crates aboard.", "asks": [["mend"], ["empty"], ["model", "tern"], ["crates", "tea_and_coffee", 6], ["ship", "flight/vantry"]],
 		"then": "Call the tower, then land on the pad it gives you."},
 	{"title": "Calling your ship", "about": "In a hangar at Corrin, with your ship left at Vantry.", "asks": [["mend"], ["ship", "pad/7/0"], ["foot", "corrin_hangar/term_ship"]],
 		"then": "Use the ship desk to have her brought here, then watch her back in through the hangar door."},
@@ -23,7 +23,7 @@ const ALL: Array[Dictionary] = [
 	{"title": "A long burn", "about": "Outside Corrin Ring with full tanks.", "asks": [["mend"], ["ship", "flight/near"]],
 		"then": "Open the map, set a course for Oru, open the heat panels and line up."},
 	{"title": "Trading", "about": "At Vantry's port desk with 50,000 credits and six crates of lampglass in the hold.", "needs": "trade",
-		"asks": [["mend"], ["empty"], ["ship", "pad/7/0"], ["crates", "lampglass", 6], ["money", 50000], ["foot", "vantry/term_port"]],
+		"asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "lampglass", 6], ["money", 50000], ["foot", "vantry/term_port"]],
 		"then": "Use the desk to sell the crates, buy something else, refine or order."},
 	{"title": "Contracts", "about": "At Vantry's job board with money to post one.", "needs": "trade",
 		"asks": [["ship", "pad/7/0"], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
@@ -60,10 +60,10 @@ const ALL: Array[Dictionary] = [
 		"asks": [["mend"], ["arm", ["ostrell_p9", "ostrell_sp2"]], ["foot", "corrin_hangar/term_guns"]],
 		"then": "Press I. Drag things between yourself, your backpack, the locker and the ground, or press one to choose. 1 and 2 take out your guns. Walk away from the locker and press I again: only what is near you shows."},
 	{"title": "Crafting", "about": "At Vantry's port with money and crates.", "needs": "craft",
-		"asks": [["empty"], ["ship", "pad/7/0"], ["crates", "ondra_gas", 3], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
+		"asks": [["empty"], ["model", "tern"], ["ship", "pad/7/0"], ["crates", "ondra_gas", 3], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
 		"then": "Open the workshop from the job board, empty the crates into it and cook resin."},
 	{"title": "Building a base", "about": "On Oru's salt flat, with your ship beside you and money to claim land.", "needs": "bases",
-		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
+		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["model", "tern"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
 		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store. Fly off afterwards: Fly there in the same menu sets a course home, and the landing key takes you down beside it."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
 		"then": "On your slate's Map page choose Full map and plot a crossing. Then line up and open the engines. Then steer to keep the flame in its ring: done well, it saves glass. Another maker's ship burns another way."},
