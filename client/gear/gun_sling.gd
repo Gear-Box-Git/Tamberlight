@@ -68,7 +68,7 @@ func _look() -> void:
 ## Flat against whatever is furthest out behind, muzzle down and to the left.
 func _on_back(skeleton: Skeleton3D, worn: Array[Node3D], box: AABB, nth: int) -> Transform3D:
 	var spine := skeleton.get_bone_global_rest(skeleton.find_bone("spine_03")).origin
-	var out := spine.z + 0.13
+	var out := spine.z + 0.13 * PersonFigure.widened(skeleton, "spine_03").z.z
 	var middle := spine.y - 0.05
 	for h in worn:
 		if h.name.begins_with("pack_chest") or h.name.begins_with("chest_chest") or h.name.begins_with("chest_spine"):
@@ -92,7 +92,7 @@ func _on_back(skeleton: Skeleton3D, worn: Array[Node3D], box: AABB, nth: int) ->
 func _on_hip(skeleton: Skeleton3D, worn: Array[Node3D], box: AABB, side: float) -> Transform3D:
 	var bone := "thigh_r" if side > 0 else "thigh_l"
 	var hip := skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin
-	var out := absf(hip.x) + 0.085
+	var out := absf(hip.x) + 0.085 * PersonFigure.widened(skeleton, bone).x.x
 	for h in worn:
 		if h.name.begins_with("legs_" + bone):
 			var b := _at_rest(skeleton, h)

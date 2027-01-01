@@ -8,7 +8,7 @@ import functools
 import math
 import numpy as np
 from shipkit import guns, Atlas, Hull, Mesh, Ship, T, chain, detail, fine, fittings as F, parts as K, rot, set_round
-from shipkit.mats import BLACK, COPPER, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
+from shipkit.mats import BLACK, COPPER, DARK, GREEN, GREY, MIRROR, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from shipkit.print import size as sheet_size
 from wren import dray as D
 from wren.dray import P
@@ -842,7 +842,7 @@ def washroom(ship, k, z):
         m.join(D.counter(1.92, .5, .875, mat=WHITE, holes=holes_))
         for e in (-.5, .5):
             m.join(D.basin(deep=.13).at(e, .24, .875)).join(D.tap().at(e, .05, .875))
-            m.join(P.box(.76, .012, .72, GREY, .003, (e*.96, .008, 1.58))).join(P.box(.72, .004, .68, pal("#9FB0B5", .08, .9), 0, (e*.96, .016, 1.58)))
+            m.join(P.box(.76, .012, .72, GREY, .003, (e*.96, .008, 1.58))).join(P.box(.72, .004, .68, MIRROR, 0, (e*.96, .016, 1.58)))
         m.join(P.box(1.5, .05, .04, "light", 0, (0, .045, 2.02))).join(P.box(1.56, .05, .03, GREY, 0, (0, .025, 2.055)))
     k.put(m, -6.1, 70.07, z)
     if fine():

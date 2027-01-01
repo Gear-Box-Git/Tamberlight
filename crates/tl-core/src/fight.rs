@@ -155,6 +155,10 @@ pub enum BuildFrom {
     New(String),
 }
 
+/// What injuries left on a face, each from 0 to 100: through the brow, across the cheek, on the lip. They are
+/// kept apart from the scars somebody chose in the creator, so that a clinic can take only these away.
+pub type Scars = [u8; 3];
+
 /// How someone looks to everyone near.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Fettle {
@@ -477,7 +481,7 @@ pub enum FightEvent {
     // About someone in sight.
     Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
     /// Each piece with how worn it is, in tenths.
-    Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint },
+    Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint, scars: Scars },
     /// Guns they carry and do not hold, with their parts.
     Slung { who: EntityId, guns: Vec<(String, Vec<String>)> },
     Fettle { who: EntityId, how: Fettle },
