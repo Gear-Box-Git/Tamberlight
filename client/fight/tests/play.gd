@@ -76,6 +76,8 @@ func _run() -> void:
 		await _range()
 	if part in ["", "gear"]:
 		await _gear()
+	if part in ["", "kit"]:
+		await _kit()
 	if part in ["foam", "buy"]:
 		await _foam()
 	if part == "cameras":
@@ -233,6 +235,49 @@ func _gear() -> void:
 	await wait(0.5)
 	await picture("law")
 	boot.get("ui").close_all()
+
+
+## Everything they carry, beside the gun locker: into the backpack, the locker and onto the ground, and back again.
+func _kit() -> void:
+	var ui: Node = boot.get("ui")
+	var has := func(box: String, id: String) -> bool:
+		if box == "worn":
+			return fight.get("kit")["guns"].any(func(g: Dictionary) -> bool: return g["id"] == id)
+		var bag: Dictionary = fight.get("kit")["bag"]
+		for p: Dictionary in fight.get("near"):
+			if box != "bag" and (p["who"] == null) == (box == "locker"):
+				bag = p["inside"]
+		return (box == "bag" or not fight.get("near").is_empty()) and bag["gear"].any(func(g: Dictionary) -> bool: return g["id"] == id)
+	await go_to("term_guns")
+	var id: String = fight.get("kit")["guns"][0]["id"]
+	while fight.call("in_hand") >= 0:
+		await tap(KEY_1)
+		await wait(0.5)
+	await tap(KEY_1)
+	await until(func() -> bool: return fight.call("in_hand") == 0, 3.0)
+	check(fight.call("in_hand") == 0, "1 takes out the first gun")
+	await tap(KEY_1)
+	await until(func() -> bool: return fight.call("in_hand") == -1, 3.0)
+	check(fight.call("in_hand") == -1, "and puts it away")
+	await tap(KEY_I)
+	await until(func() -> bool: return ui.screen_name == "kit" and fight.get("near").any(func(p: Dictionary) -> bool: return p["who"] == null), 3.0)
+	check(ui.screen_name == "kit", "I opens your gear")
+	check(fight.get("near").any(func(p: Dictionary) -> bool: return p["who"] == null), "with the locker beside you: %s" % [fight.get("near")])
+	await picture("kit", 2.5)
+	for to: Array in [["gun:0", "to:Bag:<null>", "bag"], ["bag:gear:", "to:Locker:<null>", "locker"], ["locker:gear:", "to:Ground:<null>", "pile"], ["pile", "to:Worn:<null>", "worn"]]:
+		for t: KitTile in ui.screen._tiles():
+			if str(t.get_meta("key")).begins_with(to[0]) and t.thing.get("id") == id:
+				t.grab_focus()
+				break
+		await wait(0.1)
+		press_row(to[1])
+		await until(func() -> bool: return has.call(to[2], id), 3.0)
+		check(has.call(to[2], id), "the gun goes from %s to the %s" % [to[0], to[2]])
+		check([has.call("worn", id), has.call("bag", id)].count(true) == (1 if to[2] in ["worn", "bag"] else 0), "and is nowhere else on them")
+		await wait(0.1)
+	await picture("kit_after", 1.0)
+	await tap(KEY_I)
+	check(ui.screen == null, "and I shuts it again: %s" % ui.screen_name)
 
 
 ## A gun from the counter, put together, tried at the range, and paid for without the part they have.

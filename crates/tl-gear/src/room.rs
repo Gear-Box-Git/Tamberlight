@@ -3,7 +3,7 @@
 
 use crate::{
     armour::{ArmourData, Piece, PieceSlot, Weight, Worn},
-    catalogue::{Ammo, GunSpec, Kind},
+    catalogue::{Ammo, GunSpec, Kind, PartSpec},
 };
 
 /// What fits in pockets, with no pack on.
@@ -20,6 +20,12 @@ pub const DRESSING_G: f64 = 60.0;
 pub const SUPPLIES_G: f64 = 1500.0;
 /// An empty magazine, grams.
 pub const MAGAZINE_G: f64 = 110.0;
+
+/// What a part weighs off a gun. In the catalogue a short barrel weighs less than nothing, because it takes the
+/// place of a longer one.
+pub fn part_g(p: &PartSpec) -> f64 {
+    p.weight_g.max(PART_G)
+}
 
 pub fn gun(spec: &GunSpec) -> f64 {
     match spec.kind {

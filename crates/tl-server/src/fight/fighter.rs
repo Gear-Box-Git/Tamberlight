@@ -285,7 +285,7 @@ impl Stored {
         match self {
             Stored::Gun(g) => cat.gun(&g.spec).map_or(0.0, |s| s.weight_g + f64::from(g.loaded()) * s.ammo.round_g()),
             Stored::Piece(p) => cat.armour.numbers(p).map_or(0.0, |n| n.weight_g),
-            Stored::Part(p) => cat.part(p).map_or(room::PART_G, |p| p.weight_g),
+            Stored::Part(p) => cat.part(p).map_or(room::PART_G, room::part_g),
             Stored::Blade(_) => room::BLADE_G,
         }
     }

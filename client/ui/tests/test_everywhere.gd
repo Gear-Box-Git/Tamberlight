@@ -1,6 +1,7 @@
 extends UiTest
 ## Every screen, in every state we can think of, at every window shape and text size.
 
+const Kit := preload("res://gear/dev/kit_shot.gd")
 const Fight := preload("res://ui/tests/test_combat.gd")
 const Shot := preload("res://gear/dev/locker_shot.gd")
 const Bases := preload("res://bases/tests/demo.gd")
@@ -435,6 +436,26 @@ func test_shelf_everywhere() -> void:
 			s.kind = k
 			s.refresh()
 			s.first_focus()]))
+
+
+func test_kit_everywhere() -> void:
+	_setup()
+	await _sweep("Your gear", KitScreen.new, func(s: KitScreen, f: String) -> Array:
+		if f != "no facts":
+			var has := Kit.belongings("pile" if f == "normal" else "over")
+			if f != "normal":
+				for list: String in ["guns", "worn"]:
+					for g: Dictionary in has["kit"][list]: g["name"] = LONG
+				has["near"][0]["name"] = LONG
+				has["near"][0]["who"] = 31
+			s.state.take({"fight": has})
+		return ["gun:0", "bag:loose:Mm68:Hot", "pile31:gear:0:patch_rattle"].map(func(k: String) -> Array: return [k, func() -> void:
+			var t := s._find(k)
+			if t != null:
+				t.grab_focus()
+				t.pressed.emit()
+			else:
+				s.first_focus()]))
 
 
 class TestGame:

@@ -51,6 +51,11 @@ const ALL := {
 	"grab": ["foot", "Hold on while floating", "key:Alt", "pad:lb+lt+", "stick:b11"],
 	"suit_home": ["foot", "Hold to fly back to the ship", "key:O", "pad:lb+rt+", "stick:b1+h0d"],
 
+	"kit": ["foot", "Your gear and backpack", "key:I", "pad:lb+back", "stick:b1+b15"],
+	"gun_1": ["foot", "First gun, in hand or away", "key:1", "pad:rb+x", "stick:b1+h0l"],
+	"gun_2": ["foot", "Second gun, in hand or away", "key:2", "pad:rb+y", "stick:b1+h0u"],
+	"gun_3": ["foot", "Third gun, in hand or away", "key:3", "pad:rb+b", "stick:b1+h0r"],
+
 	"pitch_up": ["pilot", "Nose up", "key:K", "pad:ly+", "stick:a1+"],
 	"pitch_down": ["pilot", "Nose down", "key:I", "pad:ly-", "stick:a1-"],
 	"yaw_left": ["pilot", "Turn left", "key:J", "pad:lx-", "stick:a2-"],
@@ -113,6 +118,7 @@ const LEFT_HAND := {
 	"tool_head": "key:1", "lamp": "key:2", "foot_roll_left": "key:3", "foot_roll_right": "key:4",
 	"gun_mode": "key:B", "strike": "key:V", "mend": "key:Z",
 	"helmet": "key:CapsLock", "grab": "key:Alt", "suit_home": "key:F4",
+	"kit": "key:QuoteLeft", "gun_1": "key:F5", "gun_2": "key:F6", "gun_3": "key:F7",
 	"pitch_up": "key:S", "pitch_down": "key:W", "yaw_left": "key:A", "yaw_right": "key:D",
 	"roll_left": "key:Q", "roll_right": "key:E", "throttle_up": "key:Shift", "throttle_down": "key:Ctrl",
 	"throttle_cut": "key:Alt", "boost": "key:B", "push_forward": "key:R", "push_back": "key:V", "push_left": "key:Z",
@@ -134,6 +140,7 @@ const RIGHT_HAND := {
 	"tool_head": "key:BracketLeft", "lamp": "key:BracketRight", "foot_roll_left": "key:9", "foot_roll_right": "key:0",
 	"gun_mode": "key:8", "strike": "key:H", "mend": "key:Comma",
 	"helmet": "key:7", "grab": "key:Slash", "suit_home": "key:Period",
+	"kit": "key:BackSlash", "gun_1": "key:F7", "gun_2": "key:F10", "gun_3": "key:F11",
 	"pitch_up": "key:K", "pitch_down": "key:I", "yaw_left": "key:J", "yaw_right": "key:L",
 	"roll_left": "key:U", "roll_right": "key:O", "throttle_up": "key:P", "throttle_down": "key:Semicolon",
 	"throttle_cut": "key:Apostrophe", "boost": "key:BracketLeft", "push_forward": "key:Y", "push_back": "key:H", "push_left": "key:N",
