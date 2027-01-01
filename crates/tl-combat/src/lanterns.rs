@@ -49,6 +49,12 @@ pub(crate) struct Lanterns {
     by_chance: bool,
 }
 
+impl Lanterns {
+    pub fn is_warming(&self, ship: EntityId) -> bool {
+        self.warming.contains_key(&ship)
+    }
+}
+
 /// What a raider has for getting away, and for keeping others from it.
 pub(crate) struct Kit {
     pub drive: Option<Fitted>,
