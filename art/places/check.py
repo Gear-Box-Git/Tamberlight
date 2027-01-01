@@ -87,7 +87,8 @@ OPENS = {"fl_kitchen": ((-1.9, -1.0, 0.0, 1.0, 1.9), 0.62, 0.45), "fl_fridge": (
          "fl_wardrobe": ((-0.45, 0.55), 0.62, 0.1), "fl_gunwall": ((-0.5, 0.5), 0.4, 0.35), "fl_trophies": ((0.0,), 0.25, 0.0), "pr_locker": ((-0.4, 0.0, 0.4), 0.25, 0.38),
          "pr_workbench": ((-0.7,), 0.4, 0.35), "pr_workbench_b": ((-0.7,), 0.4, 0.35), "pr_workbench_c": ((-0.7,), 0.4, 0.35),
          "pr_tool_cart_teal": ((0.0,), 0.32, 0.35), "pr_tool_cart_red": ((0.0,), 0.32, 0.35), "pr_tool_cart_yellow": ((0.0,), 0.32, 0.35),
-         "pr_terminal": ((0.0,), 0.15, 0.25), "pr_terminal_ship": ((0.0,), 0.15, 0.25), "pr_terminal_door": ((0.0,), 0.15, 0.25), "pr_terminal_lift": ((0.0,), 0.15, 0.25)}
+         "pr_terminal": ((0.0,), 0.15, 0.25), "pr_terminal_ship": ((0.0,), 0.15, 0.25), "pr_terminal_door": ((0.0,), 0.15, 0.25), "pr_terminal_lift": ((0.0,), 0.15, 0.25), "hg_panel_service": ((-0.6,), 0.22, 0.45)}
+BELOW = {"hg_panel_service": 0.8}  # how far the floor is below the middle of a thing made to hang
 
 
 def no_room(place, stood):
@@ -98,7 +99,7 @@ def no_room(place, stood):
         xs, front, reach = OPENS.get(piece, ((), 0, 0))
         for m, at, _ in items:
             for x in xs:
-                q = m @ np.array([x, 0, front + reach + 0.3]) + at
+                q = m @ np.array([x, -BELOW.get(piece, 0), front + reach + 0.3]) + at
                 near = np.hypot(c[:, 0] - q[0], c[:, 2] - q[2])[np.abs(c[:, 1] - q[1]) < 0.3]
                 if not len(near) or near.min() > 0.25:
                     out.append(f"{piece} at {np.round(at, 2).tolist()}: nobody can stand at {np.round(q, 2).tolist()}")
@@ -139,6 +140,9 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
                 for lo, hi in col.get((c[0] + i, c[1] + k), ()):
                     if lo < y + HEAD and hi > y + STEP + 0.02:
                         return False
+        for lo, hi in col.get(c, ()):  # the end of a sloping box, inside the next one along
+            if lo < y - 0.02 and hi > y + 0.02:
+                return False
         return True
 
     floors, ok = {}, {}
