@@ -284,7 +284,7 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 		"bay" when p.get("moves", false):
 			return "Shut the gate" if place.point_open(p["name"]) > 0.5 else "Open the gate"
 		"lift":
-			return "Use the lift"
+			return p["label"] if p["name"].begins_with("ride_") else "Use the lift"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
 		"terminal" when _trade and p["name"].begins_with("term_ships"):

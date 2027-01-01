@@ -146,6 +146,27 @@ fn goods_bought_on_the_ring_stand_by_the_lift_and_sell_again() {
 }
 
 #[test]
+fn the_shops_of_the_arrivals_hall_are_corrins_however_the_wheel_stands() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, "Ann", hangar(1));
+    let world = tl_world::World::with_sites();
+    for point in ["term_port_1", "term_jobs_1"] {
+        let spot = tl_sim::spots::find_spot(&world, &format!("corrin_hall/{point}")).unwrap();
+        g.move_person(ANN, spot.foot.unwrap());
+        for _ in 0..4 {
+            assert_eq!(shop(&mut g, ANN).place, "corrin_ring", "at {point}");
+            (0..7 * 30).for_each(|_| g.step(|_, _| tl_core::msg::Control::None));
+        }
+    }
+    // What she buys there comes out by the freight lift of a hangar, not among the seats.
+    ask(&mut g, ANN, "tea", buy("tea_and_coffee", 1, false)).unwrap();
+    let crates: Vec<_> = g.crates().crates().map(|(_, c)| c.pose).collect();
+    assert_eq!(crates.len(), 1);
+    assert_eq!(crates[0].frame, FrameId::Body(body::CORRIN), "{crates:?}");
+    check(&mut g);
+}
+
+#[test]
 fn dock_hands_fill_the_ship_until_it_is_full() {
     let mut g = open(&MemoryStorage::new());
     join(&mut g, ANN, "Ann", hangar(0));
