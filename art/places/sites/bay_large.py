@@ -474,6 +474,9 @@ def pr_pallet_load(m):
                     x, y, z = -0.29 + 0.58 * a, 0.315 + 0.38 * j, -0.24 + 0.48 * b
                     m.box("plastic", (0.56, 0.38, 0.46), (x, y, z), bevel=0.012, color=("#A07A4E", "#94703F", "#A98658")[(a + j + b) % 3])
                     m.box("paper", (0.18, 0.12, 0.002), (x + 0.1, y + 0.04, z + (0.232 if b else -0.232)), bevel=0, color="#E6E0D0")
+                    way = np.eye(3) if b else ry(180)
+                    for t, up, size in (("RING STORES", 0.02, 0.018), (f"LOT {20 + 4 * j + a}", -0.012, 0.022), ("THIS WAY UP", -0.04, 0.013)):
+                        m.text("black", t, size, (x + 0.1, y + 0.04 + up, z + (0.2335 if b else -0.2335)), way, 0.0)
                     m.box("plastic", (0.57, 0.002, 0.06), (x, y + 0.187, z), bevel=0, color="#C9B48A")
     for z in (-0.24, 0.24):
         m.box("plastic", (1.155, 0.77, 0.02), (0, 0.51, z), bevel=0, color="#2B2D2F")

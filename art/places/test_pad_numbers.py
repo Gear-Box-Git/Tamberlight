@@ -12,6 +12,7 @@ from unittest import mock
 import numpy as np
 
 from .kit.mesh import Mesh
+from .sites import corrin_hall_fill as fill
 from .test_places import read
 
 SITES = os.path.dirname(__file__) + "/sites/"
@@ -69,8 +70,12 @@ class PadNumbers(unittest.TestCase):
         p, words = painted("corrin_hall")
         cars = sorted(v[0] for v in p.volumes if re.fullmatch(r"car_\d", v[0]))
         self.assertGreaterEqual(len(cars), 4)
-        said = [w[0] for w in words]
-        self.assertEqual(sum(s == "Hangars" for s in said), len(cars))
+        said, text = [], Mesh.text
+        with mock.patch.object(Mesh, "text", lambda m, mat, s, *a, **k: (said.append(str(s)), text(m, mat, s, *a, **k))[1]):
+            fill.lift_wall()
+        walls = sum(len(v) for (_, piece, *_), v in p.inst.items() if piece == "ch_lift_wall")
+        self.assertEqual(sum(s == "Hangars" for s in said) * walls, len(cars))
+        said += [w[0] for w in words]
         self.assertEqual([s for s in said if re.fullmatch(r"(?i)(?:to )?hangar \d+", s)], [])
 
 

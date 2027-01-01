@@ -6,20 +6,22 @@ behind them, so nothing stands deeper than x = 14.5. Bays 10 to 13 of the hall; 
 """
 import numpy as np
 
-from ..kit.mesh import I3, SERIF, Mesh, rx, ry, smooth_path
+from ..kit.mesh import Mesh
 from ..kits import concourse as cc
 from ..kits import props as pp
+from ..kit.place import Kit
 from ..kits.concourse import GY
 from .corrin_hall import mid, put
 from .corrin_hall_fill import OUT, bay, lamp
 
+KIT = Kit("corrin_hall_parts")       # what stands in the hall more than once
 FRONT, BACK = 12.3, 14.46           # of the beds
 BEDS = (11, 12)                      # bays with beds: four across and two high in each
 W, H0, H1, TOP = 1.16, 0.34, 1.5, 2.5   # of a bed: its width, the floors of both rows, the top of the upper
 ACROSS = [-2.07, -0.69, 0.69, 2.07]  # middles of the four, along the wheel
 
 
-def bed(m, z, y, n, dye, curtain):
+def bed(m, z, y, dye, curtain):
     """One bed in the wall: an opening 1.16 by 0.96 m, a mattress that runs in from it, a lamp at the far end."""
     a, b, h = z - W / 2, z + W / 2, 0.94
     y += GY
@@ -42,8 +44,11 @@ def bed(m, z, y, n, dye, curtain):
         for side in (-1, 1):
             m.sheet("cloth", lambda u, v, q=side: (np.interp(u * k, range(k + 1), p[:, 1]) + q * 0.003, y + 0.04 + (h - 0.08) * v, np.interp(u * k, range(k + 1), p[:, 0])), 44, 1, color="#5B6B62")
     m.rod("steel_clean", (FRONT + 0.05, y + h - 0.03, a), (FRONT + 0.05, y + h - 0.03, b), 0.008, seg=8)
-    m.box("sign_amber", (0.006, 0.12, 0.12), (FRONT - 0.034, y + h + 0.075, z - W / 2 + 0.09), bevel=0)
-    m.text("black", str(n), 0.075, (FRONT - 0.0375, y + h + 0.0375, z - W / 2 + 0.09), OUT, 0.0)
+
+
+def number(m, z, y, n):
+    m.box("sign_amber", (0.006, 0.12, 0.12), (FRONT - 0.034, GY + y + 1.015, z - W / 2 + 0.09), bevel=0)
+    m.text("black", str(n), 0.075, (FRONT - 0.0375, GY + y + 0.9775, z - W / 2 + 0.09), OUT, 0.0)
 
 
 def front(m):
@@ -86,7 +91,7 @@ def wall(m, sign, under):
     m.slab("timber", BACK - 0.34, BACK + 0.06, y1, y1 + 0.05, -2.97, 2.97, bevel=0.006)
     m.slab("timber", BACK - 0.34, BACK - 0.3, y1 - 0.2, y1, -2.97, 2.97, bevel=0)
     m.slab("lamp_warm", BACK - 0.28, BACK - 0.24, y1 - 0.03, y1 - 0.005, -2.8, 2.8, bevel=0, color=0.5)
-    m.text("sign_ink", sign, 0.12, (BACK - 0.3415, y1 - 0.16, 0), OUT, 0.0, font=SERIF, track=0.02)
+    m.text("sign_ink", sign, 0.12, (BACK - 0.3415, y1 - 0.16, 0), OUT, 0.0, track=0.02)
     for z in (-1.48, 1.48):
         m.collide((0.3, TOP, 2.96), (BACK + 0.15, GY + TOP / 2, z))
 
@@ -99,22 +104,27 @@ def job_screen(m, z):
     m.box("timber", (0.3, 0.035, 1.5), (BACK - 0.15, GY + 0.92, z), bevel=0.005)
     for s in (-0.6, 0.6):
         m.box("steel_dark", (0.24, 0.16, 0.02), (BACK - 0.12, GY + 0.825, z + s), bevel=0.003)
-    pp.clipboard(m, (BACK - 0.15, GY + 0.938, z + 0.4), 84, "deliveries")
-    pp.mug(m, (BACK - 0.14, GY + 0.938, z - 0.5), 30, "#4F7566")
     m.collide((0.3, 0.94, 1.5), (BACK - 0.15, GY + 0.47, z))
 
 
-def build(p):
+@cc.bent("ch_beds", far=90, kit=KIT)
+def beds(m):
+    front(m)
     dyes = ("#3F5A66", "#8A5A2C", "#5F6B4A", "#7A3B2C", "#4C5A66", "#8C6A3E")
+    for k, (z, y) in enumerate((z, y) for z in ACROSS for y in (H0, H1)):
+        bed(m, z, y, dyes[k * 5 % 6], k in (3, 6))
+
+
+def build(p):
     n = 0
     for i in BEDS:
+        put(p, "ch_beds", mid(i))
         m = Mesh()
-        front(m)
         for z in ACROSS:
             for y in (H0, H1):
                 n += 1
-                bed(m, z, y, n, dyes[(n * 5) % 6], n in (4, 7, 10, 15))
-        bay(p, f"beds_{i - 10}", m, i, far=90)
+                number(m, z, y, n)
+        bay(p, f"bed_numbers_{i - 10}", m, i, far=40, shadow=False)
         for k, z in enumerate(ACROSS):
             b = 1 + k + 4 * (i - BEDS[0])
             p.point(f"bed_{b}", "bed", cc.stand(mid(i) + z, 11.75, GY)[0], 1.0, label="Sleep")

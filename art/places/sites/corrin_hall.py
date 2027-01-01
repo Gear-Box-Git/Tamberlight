@@ -180,12 +180,14 @@ def mirrored(m, at, rot):
 
 def build():
     from . import corrin_hall_fill as fill
-    p = Place("corrin_hall", [STATION, KIT, HANGAR])
+    from . import corrin_lodgings
+    p = Place("corrin_hall", [STATION, KIT, HANGAR, corrin_lodgings.KIT])
     p.round = R
     shell(p)
     stair(p)
     ends(p)
     fill.fill(p)
+    corrin_lodgings.KIT.save()
     p.volume("interior_hall", "interior", (XC, 7.0, 0), (WR - WL + 0.6, 15.5, 2 * END + 0.6))
     p.view("hero", spot(40, -1.0, 2.2), spot(-10, 0.5, 2.2), 72)
     p.view("table", spot(10, 7.2, 2.0), spot(26, 10.5, 0.9), 75)
