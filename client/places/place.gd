@@ -21,7 +21,7 @@ const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as p
 const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
 const LAMP_SHADOWS: Array[int] = [0, 2, 4, 6]  ## How many of the place's shadow lamps cast one: those nearest the eye.
 const MORE_SHADOWS := 2  ## Extra lamps that cast shadows on Ultra,
-const FILL := 0.13
+const FILL := 0.22
 const DRIFTING := 6  ## Frames of moving before a place's reflections wait for it to stop.
 const DRIFT_NEAR := 100.0
 const FLOOD := 25.0  ## An outdoor spotlight that reaches this far, in metres, lights a pad or a yard,
@@ -38,6 +38,8 @@ const SLICE := 1500
 @export var place := ""
 ## Build a little each frame instead of all at once, for places that come into view in flight.
 @export var slowly := false
+var patience := SLICE  ## How long it builds before it waits for the next frame. Less than 0 waits after every piece.
+var _in_hand: Node  # the model being taken apart
 ## Solid boxes for testing in Godot. In play the shared Rust code does this from the .ron file.
 @export var with_collision := false
 
@@ -62,6 +64,12 @@ var _inside_shown := true
 ## The ways its rooms' windows and doors to the outside face, in the place's own frame. Empty if any way.
 var openings: Array[Vector3] = []
 static var _kits: Dictionary = {}
+
+
+## Whoever flies off takes this place away, perhaps while it is being built.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_in_hand):
+		_in_hand.free()
 
 
 func _ready() -> void:
@@ -115,6 +123,7 @@ static func _read(of: String) -> Dictionary:
 		var rounds: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ROUNDS))
 		if rounds.has(of):
 			out.residents = rounds[of]
+	UnlitRooms.add(out)
 	return out
 
 
@@ -146,6 +155,7 @@ func _fetch() -> void:
 func _dress(file: String) -> void:
 	var out := {}
 	var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
+	_in_hand = root
 	await _rest()
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		for i in n.mesh.get_surface_count():
@@ -159,6 +169,8 @@ func _dress(file: String) -> void:
 		out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
 		if n.name == &"footing":
 			PlaceMaterials.earth(n.mesh, file)
+		elif n.name == &"lg_lawn":
+			PlaceMaterials.turf(n.mesh)
 		await _rest()
 	root.free()
 	_kits[file] = out
@@ -166,7 +178,7 @@ func _dress(file: String) -> void:
 
 ## Waits for the next frame once this one has given enough time to building.
 func _rest() -> void:
-	if slowly and Time.get_ticks_usec() - _slice > SLICE:
+	if slowly and Time.get_ticks_usec() - _slice > patience:
 		await get_tree().process_frame
 		_slice = Time.get_ticks_usec()
 
@@ -209,6 +221,7 @@ func set_quality(shadows: int, lighting: int, detail: int) -> void:
 		residents.most = Residents.MOST[detail]
 		residents.shadows = Residents.SHADOWS[shadows]
 	_shadow_level = shadows
+	PlaceMaterials.show_wear(detail >= 2)
 	_choose_shadows(_shadows_from)
 	for p in _reflections:  # drawn once each, and they also carry a room's own light, so none is ever removed
 		p.enable_shadows = lighting > 2
@@ -328,6 +341,8 @@ static func meshes(file: String) -> Dictionary:
 			out[String(n.name)] = PlaceMaterials.dress(n.mesh, true)
 			if n.name == &"footing":
 				PlaceMaterials.earth(n.mesh, file)
+			elif n.name == &"lg_lawn":
+				PlaceMaterials.turf(n.mesh)
 		root.free()
 		_kits[file] = out
 	return _kits[file]
@@ -469,6 +484,8 @@ func _own_models() -> void:
 		var n := MeshInstance3D.new()
 		n.name = name
 		n.mesh = own[name]
+		if _is_mover(name):
+			PlaceMaterials.bare(n)
 		var how: Dictionary = data.get("how", {}).get(name, {})
 		var box: AABB = n.mesh.get_aabb()
 		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):
@@ -491,6 +508,24 @@ func _own_models() -> void:
 			var m := {"node": get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
 			_movers[p.name] = m
 			_pose(m, 0.0)
+			if p.kind == "lift" and absf(_v(p.travel).y) > 3.0:
+				_light_car(m.node)
+
+
+## The lamps of a shaft stay behind, and a car between two floors was black. This one rides along.
+func _light_car(car: Node3D) -> void:
+	var l := OmniLight3D.new()
+	l.name = "CarLamp"
+	l.position.y = 2.1
+	l.light_color = Color(1.0, 0.87, 0.7)
+	l.light_energy = 1.1
+	l.light_size = 0.1
+	l.light_specular = 0.3
+	l.omni_range = 3.6
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 14.0
+	l.distance_fade_length = 6.0
+	car.add_child(l)
 
 
 ## False if light from `way`, a direction in the scene towards the light, cannot reach into the rooms at all.

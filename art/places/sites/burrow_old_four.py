@@ -92,7 +92,7 @@ def build():
             d = np.minimum(d, 0.55 * np.abs(n).max(-1) + 0.45 * np.linalg.norm(n, axis=-1) - s * 0.86)
         return d + rough(q, 0.8, 1.2, 38) + 0.55 * np.abs(B.fbm(q / 0.8, 3, 39) - 0.5)
     h = Rock(heap, (-19, -1.2, -10), (18, 11, 6))
-    p.own_mesh("rubble", h.mesh(0.42, B.GREY * 0.95, tile=2.0, flat=True), solid=False)
+    p.own_mesh("rubble", h.mesh(0.42, B.GREY * 0.95, flat=True), solid=False)
     n = Rock(heap, (-19, -1, -10), (18, 11, 6))
     n.f = lambda q: heap(q) - 0.5
     n.solids(p, 1.0)

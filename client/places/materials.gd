@@ -2,9 +2,14 @@ class_name PlaceMaterials
 ## Full materials for places, looked up by the names used in the models.
 
 const DIR := "res://assets/places/"
+const WEAR_SIZE := 5.3  ## Metres. Not a multiple of any tile's size.
+const TURF_BACK := Color(2.3, 1.95, 2.45)  ## What the picture of grass takes from the sod's own colour, and a little less green.
+const WEAR_BACK := 1.045  ## Makes up for what it darkens.
 const ON_SALT: Array[String] = ["stack_halfway"]
 static var _spec: Dictionary = {}
 static var _made: Dictionary = {}
+static var _worn: Dictionary[String, StandardMaterial3D] = {}
+static var _shows_wear := true
 static var _banks: Dictionary[bool, ShaderMaterial] = {}
 
 
@@ -42,6 +47,7 @@ static func get_material(name: String) -> StandardMaterial3D:
 			m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 		m.uv1_scale = Vector3.ONE / float(s.tile)
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.uv1_triplanar = s.get("wrap", false)  # hills: laid on from three sides and blended, so that a round face has no seams
 	if s.has("spec"):  # wet floors mirror more than dry ones
 		m.metallic_specular = s.spec
 	if s.has("maps"):  # relief and shine from a person's clothes; the colour is in the mesh
@@ -64,11 +70,54 @@ static func get_material(name: String) -> StandardMaterial3D:
 	if s.get("cut", false):
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.next_pass = _closed(m)
+		if not s.get("open", false):  # leaves stay leaves at any distance
+			m.next_pass = _closed(m)
 	if s.get("double", false):
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_made[name] = m
 	return m
+
+
+## The same with years of use: broad patches, faint runs and scuffs over every wall and floor, laid on from the sides and
+## above and much wider than any tile. Plain paint is no longer one flat colour, and pictures that repeat no longer look it.
+## It stays where it is in the world, so doors and lifts go without.
+static func worn(name: String) -> StandardMaterial3D:
+	if _worn.has(name):
+		return _worn[name]
+	var m := get_material(name)
+	var s: Dictionary = _spec.get(name, {})
+	if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or s.is_empty() or s.emit > 0.0 or s.has("glow") or s.has("maps"):
+		return m
+	m = m.duplicate()
+	var made := m.albedo_color
+	m.albedo_color = Color(minf(made.r * WEAR_BACK, 1.0), minf(made.g * WEAR_BACK, 1.0), minf(made.b * WEAR_BACK, 1.0), made.a)
+	m.detail_enabled = _shows_wear
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	m.detail_albedo = load(DIR + "tex/wear_a.jpg")
+	m.uv2_triplanar = true
+	m.uv2_world_triplanar = true
+	m.uv2_triplanar_sharpness = 4.0
+	m.uv2_scale = Vector3.ONE / WEAR_SIZE
+	_worn[name] = m
+	return m
+
+
+## It is read three times for each dot of the screen, so only High and Ultra have it.
+static func show_wear(on: bool) -> void:
+	if on != _shows_wear:
+		_shows_wear = on
+		for m: StandardMaterial3D in _worn.values():
+			m.detail_enabled = on
+		PlaceGlow.show_wear(on)
+
+
+## A moving part without the wear, which would slide over it.
+static func bare(n: MeshInstance3D) -> void:
+	for i in n.mesh.get_surface_count():
+		var m := n.mesh.surface_get_material(i)
+		if m is StandardMaterial3D and m.detail_albedo:
+			n.set_surface_override_material(i, get_material(m.resource_name))
 
 
 ## Bars thinner than a pixel break up and crawl as you walk. So a grating closes with distance into a plain sheet as dark as
@@ -114,17 +163,35 @@ static func dress(mesh: Mesh, glows := false) -> Mesh:
 	for i in mesh.get_surface_count():
 		var old := mesh.surface_get_material(i)
 		if old and _is_known(old.resource_name):
-			var m := get_material(old.resource_name)
+			var m := worn(old.resource_name) if glows else get_material(old.resource_name)
 			mesh.surface_set_material(i, PlaceGlow.fading(m) if i in fades else m)
 	return mesh
 
 
 ## The earth banked up round a footing looked like planks with the bedded rock of cliffs on it. It gets the moon's own ground.
 ## `place` is for its colour: some stand on a salt flat.
+## The sod of a lawn, which was one smooth green sheet under its blades.
+static func turf(mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		var old := mesh.surface_get_material(i) as StandardMaterial3D
+		if old and old.resource_name == "lantern_leaf":
+			var m: StandardMaterial3D = old.duplicate()
+			m.resource_name = "turf"
+			m.cull_mode = BaseMaterial3D.CULL_BACK
+			m.albedo_color = TURF_BACK
+			m.albedo_texture = load(DIR + "tex/turf_a.jpg")
+			m.normal_enabled = true
+			m.normal_texture = load(DIR + "tex/turf_n.jpg")
+			m.roughness = 1.0
+			m.metallic_specular = 0.15
+			m.uv1_triplanar = true  # a metre each, so four fit a piece of lawn and pieces meet
+			mesh.surface_set_material(i, m)
+
+
 static func earth(mesh: Mesh, place: String) -> void:
 	for i in mesh.get_surface_count():
 		var old := mesh.surface_get_material(i)
-		if old and old.resource_name == "rock":
+		if old and (old.resource_name == "rock" or place in ON_SALT and old.resource_name == "snow"):
 			mesh.surface_set_material(i, bank(place in ON_SALT))
 
 

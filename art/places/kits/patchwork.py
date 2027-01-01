@@ -166,7 +166,7 @@ def dome(m, r, z, sign, seed, seg=24, at=(0, 0), depth=0.6):
         a = math.radians(a)
         return np.array([at[0] + k * r * math.cos(t) * math.cos(a), at[1] + k * r * math.cos(t) * math.sin(a), z + sign * k * r * depth * math.sin(t)])
 
-    m.lathe("steel_dark", [(r * 0.985 * math.cos(t), r * depth * 0.985 * math.sin(t)) for t in np.linspace(0, 1.3, 7)], (*at, z), rx(90 * sign), seg=seg)
+    m.lathe("steel_dark", [(r * 0.995 * math.cos(t), r * depth * 0.995 * math.sin(t)) for t in (*lat, 1.3)], (*at, z), rx(90 * sign), seg=seg)  # a hand behind the plates, bend for bend
     for j in range(4):
         for i in range(seg):
             e, f = 0.4 / math.cos(lat[j] * 0.8), 0.012
@@ -610,7 +610,7 @@ def heap(m, seed, r=2.2, h=1.7, n=46, core=1.0):
             m.box(PAINT, z0, at + q[:, 1] * 0.06, q, bevel=0.012, color=pick(g, int(g.integers(6))))
             m.box("black", (z0[0] * 0.7, z0[1] * 0.5, 0.01), at + q[:, 1] * 0.06 + q[:, 2] * z0[2] / 2, q, bevel=0)
         elif u == 8:  # small bell nozzle
-            m.lathe("rust", [(0.24, 0), (0.2, 0.12), (0.12, 0.27), (0.07, 0.34), (0.1, 0.4)], at, q, seg=12, crease=70)
+            m.lathe("rust", [(0, 0), (0.24, 0), (0.2, 0.12), (0.12, 0.27), (0.07, 0.34), (0.1, 0.4), (0.05, 0.3), (0, 0.3)], at, q, seg=12, crease=70)
             m.lathe("black", [(0.23, 0), (0.19, 0.12), (0.11, 0.27), (0, 0.3)][::-1], at, q, seg=12, crease=70)
         else:  # tank end
             m.lathe(PAINT, [(0.3, 0), (0.3, 0.16), (0.24, 0.25), (0.12, 0.3), (0, 0.31)], at - q[:, 1] * 0.06, q, seg=16, color=pick(g, int(g.integers(6))), crease=60)
@@ -761,6 +761,8 @@ def donor_ceiling(m, donor):
     if donor == "harrow":
         for x in (-1.4, 1.1, 1.4):
             m.rod("rust" if x > 0 else "steel", (x, -0.2, -2), (x, -0.2, 2), 0.09, seg=20)
+            for e in (-1, 1):  # bolted flanges: where two lengths meet they join them, at the last one they close it
+                m.lathe("steel_dark", [(0, 0.022), (0.135, 0.022), (0.135, 0), (0.09, 0)], (x, -0.2, 1.977 * e), rx(90 * e), seg=20)
         for z in (-1.5, 0.5):  # straps they hang from
             for x in (-1.4, 1.1, 1.4):
                 m.lathe("steel_dark", [(0.091, -0.02), (0.1, -0.02), (0.1, 0.02), (0.091, 0.02)], (x, -0.2, z), rx(90), seg=20)
@@ -839,10 +841,13 @@ def door_leaf(donor):
         for i in range(5):
             m.box(PAINT, (w * 0.96, 0.62, 0.05), (0, 0.32 + 0.48 * i, z), rx(-5), bevel=0.02, color=paint(BONE, 0.85 + 0.03 * i))
     elif donor == "dray":
-        m.box(PAINT, (w + 0.04, h + 0.02, 0.07), (0, h / 2, z), bevel=0.02, color=paint("#E4DDD2"))
+        e, g0, g1 = w / 2 + 0.02, 1.37, 1.87  # a leaf with a hole for its window
+        for a, b, c, d in ((-e, e, -0.01, g0), (-e, e, g1, h + 0.01), (-e, -0.25, g0, g1), (0.25, e, g0, g1)):
+            m.slab(PAINT, a, b, c, d, z - 0.035, z + 0.035, bevel=0.004, color=paint("#E4DDD2"))
         m.box(PAINT, (w * 0.8, 0.7, 0.09), (0, 0.5, z), bevel=0.03, color=paint("#1F4A38"))
-        m.box("steel_satin", (0.58, 0.58, 0.085), (0, 1.62, z), bevel=0.03)
-        m.box("glass_dark", (0.5, 0.5, 0.093), (0, 1.62, z), bevel=0.03)
+        for a, b, c, d in ((-0.29, 0.29, 1.33, 1.38), (-0.29, 0.29, 1.86, 1.91), (-0.29, -0.24, 1.38, 1.86), (0.24, 0.29, 1.38, 1.86)):
+            m.slab("steel_satin", a, b, c, d, z - 0.0425, z + 0.0425, bevel=0.008)
+        m.box("glass", (0.5, 0.5, 0.01), (0, 1.62, z), bevel=0)
         for f in (-1, 1):
             m.box("steel_dark", (0.09, 0.32, 0.004), (0.5, 1.11, z + 0.036 * f), bevel=0)
             sv.grip(m, (0.5, 0.98, z + 0.034 * f), (0.5, 1.24, z + 0.034 * f), (0, 0, 0.026 * f), r=0.009)
@@ -923,7 +928,7 @@ def tunnel(m, seed, window=True):
             m.slab("glass", s * 1.3 - 0.01, s * 1.3 + 0.01, 1.0, 1.9, -1, 1, bevel=0)
             for z in (-1, 0, 1):
                 m.slab("steel_dark", s * 1.3 - 0.07, s * 1.3 + 0.07, 0.99, 1.91, z - 0.03, z + 0.03, bevel=0)
-        m.rod("yellow", (s * 1.12, 0.95, -2), (s * 1.12, 0.95, 2), 0.02, seg=12)
+        m.tube("yellow", sv.smooth_path([(s * 1.21, 0.95, -1.9), (s * 1.12, 0.95, -1.9), (s * 1.12, 0.95, 1.9), (s * 1.21, 0.95, 1.9)], 4), 0.02, seg=12)  # both ends turn into the wall
         for z in (-1.5, 1.5):
             m.box("steel_dark", (0.005, 0.09, 0.06), (s * 1.198, 0.93, z), bevel=0)
             m.beam("steel_dark", (s * 1.2, 0.92, z), (s * 1.12, 0.945, z), 0.018)
@@ -1018,8 +1023,10 @@ def leaf(p, name, donor, at, yaw, seconds, up=False, swing=False):
     w, h = DOORS[donor][:2]
     m, r = door_leaf(donor), ry(yaw)
     at = np.asarray(at, float)
-    if donor == "calloway":  # hung on its left edge
-        p.moving(name, "door", m, at + r @ np.array([-w / 2, 0, 0]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=90.0)
+    if donor == "calloway":  # hung on its left edge; opens into its own room, for the passage behind is shorter than the leaf
+        n = sv.Lean()
+        n.merge(m, (0, 0, 0.134))  # the line through its hinges is the one it turns on
+        p.moving(name, "door", n, at + r @ np.array([-w / 2, 0, -0.134]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=-90.0)
     elif swing:
         n = sv.Lean()
         n.merge(m, (w / 2, 0, 0.125))  # inner face on the hinge line
@@ -1322,7 +1329,7 @@ def pw_reactor(m):
     for i in range(9):
         t0 = 2 * math.pi * i / 9
         pts = [((0.555 * math.cos(s)) * math.cos(t0 + 0.35 * math.sin(2 * s + i)), 1.45 + 0.727 * math.sin(s), (0.555 * math.cos(s)) * math.sin(t0 + 0.35 * math.sin(2 * s + i))) for s in np.linspace(-1.2, 1.2, 14)]
-        m.tube("plastic", pts, 0.012, 6, color="#5A2E14", caps=False)
+        m.tube("plastic", pts, 0.012, 6, color="#5A2E14")
     for s in (-0.75, -0.2, 0.42, 0.85):
         m.lathe("plastic", [(0.552 * math.cos(s) - 0.002, 1.45 + 0.722 * math.sin(s) - 0.012), (0.562 * math.cos(s), 1.45 + 0.725 * math.sin(s)), (0.552 * math.cos(s) - 0.002, 1.45 + 0.722 * math.sin(s) + 0.012)], seg=40, color="#6A3A18", crease=80)
     m.lathe("lamp_amber", [(0.36, 0.0), (0.38, 0.012), (0.36, 0.024)], (0, 0.75, 0), seg=36, color=0.3)
@@ -1339,7 +1346,7 @@ def pw_reactor(m):
     for y, r in ((0.9, 1.1), (1.6, 1.05)):
         m.tube("steel_satin", np.column_stack([r * np.cos(t), 0 * t + y, r * np.sin(t)]), 0.018, 8, caps=False)
     m.lathe(PAINT, [(0.0, 2.5), (0.3, 2.48), (0.36, 2.56), (0.36, 2.8), (0.3, 2.86), (0.12, 2.88), (0, 2.88)], seg=32, color=paint("#9C5C38"), crease=50)
-    m.lathe("steel_dark", [(0.12, 2.1), (0.34, 2.08), (0.3, 2.28), (0.12, 2.52)], seg=32)
+    m.lathe("steel_dark", [(0.12, 2.1), (0.34, 2.08), (0.3, 2.28), (0.12, 2.52), (0, 2.52)], seg=32)
     for a in range(8):
         sv.bolt(m, (0.365 * math.cos(a * 0.785), 2.68, 0.365 * math.sin(a * 0.785)), ry(-45 * a) @ rz(-90), 0.014)
     # panel

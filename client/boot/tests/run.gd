@@ -173,6 +173,10 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	all.locks = {"2/warn_door_side": [1.0, now]}
 	expect(offer(hands, me, -1, ground, button), ["Press again to let all the air out and open the door to space"])
+	for d: Dictionary in tern.data.doors:
+		if not "outside" in d["joins"]:
+			all.locks = {"2/warn_%s" % d["name"]: [1.0, now]}
+			expect("the air in here" in hands._door_words(2, d), true)
 	all.locks = {"2/warn_door_side": [2.0, now]}
 	expect(offer(hands, me, -1, ground, button), ["Press again to open. Step out and the ship leaves you behind"])
 	all.locks = {}
@@ -308,6 +312,11 @@ func _run() -> void:
 	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
+	# Wing lights from the start, landing lights only on the lift engines with the legs out.
+	for step: Array in [[0.0, 0.5, false], [1.0, 0.5, true], [1.0, 0.0, false]]:
+		entities._outside_lights(20, {"gear": step[0], "lift": step[1]})
+		expect(entities.ships[20]._lights_on[&"nav"], true)
+		expect(entities.ships[20]._lights_on.get(&"landing", false), step[2])
 	expect(ShipFiles.is_loaded("fry"), true)
 	# Sparks fly while a seam warms, and stop when it cools. Drilling and cracking raise dust.
 	var seam_work := SeamRock.create(3)

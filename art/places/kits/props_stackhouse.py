@@ -22,6 +22,7 @@ screens.PAGES.update({
     "stack_relay": ("RELAY 3", [("UP LINK", 0.86), ("DOWN LINK", 0.79), ("QUEUE", "12"), ("!STORM", "CH 9")]),
     "stack_relay_b": ("CHANNELS", [("1  CORRIN", "OPEN"), ("4  GREENS", "OPEN"), ("6  PITHEAD", "BUSY"), ("9  STORM", "CLEAR")]),
     "stack_relay_c": ("DISH", [("BEARING", "041"), ("TILT", "35"), ("LOCK", 0.93)]),
+    "stack_stores": ("STORE", [("DRESSINGS", "40"), ("SPLINTS", "12"), ("SALINE", "18"), ("!BLOOD, O", "3"), ("NEXT LOAD", "DUE")]),
     "stack_scan": ("SCAN", [("CHEST", "OK"), ("RIB 6", "OK"), ("!RIB 7", "CRACK")]),
     "stack_theatre": ("THEATRE", [("PULSE", "71"), ("AIR", 0.97), ("GAS", 0.4), ("LAMP", "ON"), ("NEXT", "14:30")]),
     "stack_drill": ("DRILL 2", [("FEED", 0.55), ("BIT", 0.7), ("DUST PUMP", "ON"), ("!FACE", "STAND CLEAR")]),
@@ -211,8 +212,8 @@ def stockpot(m, r=0.22, h=0.3, lid=True, broth="#7A4A22"):
         for z in (-0.05, 0.05):
             m.box("steel_satin", (0.006, 0.04, 0.03), (s * r * 0.985, h * 0.72, z), ry(-s * math.degrees(z / r)), bevel=0.002)
     if lid:
-        m.lathe("steel_clean", [(r + 0.004, h + 0.004), (r + 0.007, h + 0.008), (r + 0.002, h + 0.012), (r * 0.7, h + 0.022), (r * 0.3, h + 0.03), (0, h + 0.032)], seg=22, crease=60)
-        m.lathe("plastic", [(0.008, h + 0.03), (0.008, h + 0.042), (0.021, h + 0.047), (0.022, h + 0.058), (0.012, h + 0.064), (0, h + 0.065)], seg=16, color=INK, crease=60)
+        m.lathe("steel_clean", [(0, h + 0.004), (r + 0.004, h + 0.004), (r + 0.007, h + 0.008), (r + 0.002, h + 0.012), (r * 0.7, h + 0.022), (r * 0.3, h + 0.03), (0, h + 0.032)], seg=22, crease=60)
+        m.lathe("plastic", [(0, h + 0.03), (0.008, h + 0.03), (0.008, h + 0.042), (0.021, h + 0.047), (0.022, h + 0.058), (0.012, h + 0.064), (0, h + 0.065)], seg=16, color=INK, crease=60)
     else:
         m.lathe("enamel", [(r - 0.004, h - 0.07), (r * 0.6, h - 0.068), (0, h - 0.07)], seg=30, color=broth)
         g = np.random.default_rng(int(r * 1000))

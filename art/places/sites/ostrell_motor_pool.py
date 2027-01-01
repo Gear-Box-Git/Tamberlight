@@ -5,6 +5,7 @@ Two lanes go straight through. An office deck at y = 4 looks down on the floor.
 """
 import numpy as np
 
+from ..kit import drift
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import KIT as OSTRELL, armour, bx, mc, plate, sl
@@ -20,10 +21,11 @@ def build():
     g = np.random.default_rng(506)
     m = Mesh()
     p.spawn("yard", (-2, 0, -30), 180)
-    slab(m, -20, 20, -21, 40, depth=4.0, color=0.75)
-    slab(m, -30, 30, -70, -21, depth=4.0, color=0.75)
+    slab(m, -20, 20, -21, 40, depth=4.0, mat="pad_dry", color=0.9)
+    slab(m, -30, 30, -70, -21, depth=4.0, mat="pad_dry", color=0.9)
     ramp(m, -2, 40, 180, 18.0, color=0.75)
     ramp(m, 0, -70, 0, 18.0, color=0.75)
+    drift.round_yards(m, [(-30, 30, -70, -21), (-20, 20, -21, 40)], 7, lap=1.2, **drift.lie(p, drift.DUST))
     pad(p, m, "pad_1", 0, -47, 42, 42, "1")
     kw = dict(course=1.7, wide=(1.8, 4.6), thick=(0.05, 0.18), solid=0.5)
     # long walls

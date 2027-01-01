@@ -102,7 +102,9 @@ def wreck(m, at, yaw, tilt, colour, seed, cut=12.0):
         y += h
     Q.facets(b, "white", tri, np.tile(np.asarray(Q._rgb(c)) * 0.85, (len(tri), 1)))
     b.shade(lambda v: 0.75 + 0.25 * np.clip(v[:, 1] / 2, 0, 1))
-    b.collide((L, 3.6, 4.0), (0, 1.75, 0))
+    # as open as it looks: floor, roof, the sheets that are left and the bare corner post
+    b.collide((L, 0.24, 4.0), (0, 0.11, 0)).collide((L * 0.72, 0.16, 4.0), (-L * 0.13, 3.47, 0)).collide((L, 3.4, 0.2), (0, 1.8, -1.92))
+    b.collide((0.2, 3.4, 4.0), (-L / 2, 1.8, 0)).collide((k, 3.4, 0.2), (-L / 2 + k / 2, 1.8, 1.92)).collide((0.2, 3.4, 0.2), (L / 2, 1.8, 1.9))
     m.merge(b, at, r)
 
 
@@ -227,7 +229,7 @@ def office(p):
     s.use("term_shop", "terminal", -1.2, 0.2, 1.4, label="Scrap and parts").use("term_jobs", "terminal", 2.9, -0.8, 1.4, label="Pick-up list")
     q = room(p, "bunk", 23, 1, 4, 4, "green", [("-x", *entry(0)), ("+z", -1.2, 1.2, 1.0, 2.2, "glass")], y=y, lining="timber_pale")
     door(p, "door_bunk", 21, 1, -90, y, slide=1, style="room", color=PAINT["green"])
-    q.put("sk_bunk", 0.6, -1.8).put("sk_kitchenette", 1.8, 0.9, -90)
+    q.put("sk_bunk", 0.6, -1.8).put("sk_kitchenette", 1.8, 0.78, -90)
     q.use("bed_1", "bed", 0.6, -0.5, 1.3, label="Bunk")
     m = Mesh()
     deck(m, 1.6, 5, -1, 3, y)

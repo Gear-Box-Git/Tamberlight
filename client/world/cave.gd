@@ -24,6 +24,7 @@ const MARKER := Color("4fd08a")
 @export var water: ShaderMaterial
 @export var line_shader: Shader
 
+var _world: World
 ## The last answer: near, unfinished, and when inside a cave also cave, darkness, wind and under_water.
 var surroundings := {}
 
@@ -65,6 +66,7 @@ func _ready() -> void:
 
 ## Cuts the holes in the ground. Call once, before the first `set_view` of either scene.
 func open(world: World) -> void:
+	_world = world
 	world.get_node("Ground").open_caves()
 	_haze = (world.get_node("Haze") as MeshInstance3D).material_override
 
@@ -73,6 +75,9 @@ func open(world: World) -> void:
 ## `World.set_view` and after it.
 func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 	surroundings = _walls.look(frame, x, y, z, seconds)
+	# For `Look`: eyes open up in here whatever the hour outside.
+	if _world and surroundings.has("darkness"):
+		_world.surroundings["darkness"] = surroundings.darkness
 	# The haze pass takes all air to be sunlit. `World.set_view` puts this back every frame.
 	if _haze and surroundings.has("cave"):
 		var sunny: Vector3 = _haze.get_shader_parameter("atmo_sun_color")
@@ -89,11 +94,13 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 ## The suit's lamp: comes on by itself as it gets dark round someone on foot. Call after `set_view`.
 ## `covered` is a hand over its glass, for someone who would rather not be seen.
 func light_way(eyes: Basis, on_foot: bool, covered := false) -> void:
-	var dark: float = smoothstep(0.25, 0.8, surroundings.get("darkness", 0.0)) if on_foot else 0.0
+	var mine: bool = _dressed.get(surroundings.get("cave", -1), {}).get("kind", -1) == MINE
+	var from := Vector2(0.25, 0.8) if mine else Vector2(0.1, 0.45)  # a cave's mouth has no lamps of its own
+	var dark: float = smoothstep(from.x, from.y, surroundings.get("darkness", 0.0)) if on_foot else 0.0
 	_open = move_toward(_open, COVERED if covered else 1.0, get_process_delta_time() * 4.0)
 	dark *= _open
 	_lamp.visible = dark > 0.0
-	var bright := MINE_LAMP if _dressed.get(surroundings.get("cave", -1), {}).get("kind", -1) == MINE else LAMP
+	var bright := MINE_LAMP if mine else LAMP
 	_lamp.light_energy = bright * dark
 	_spill.light_energy = bright * 0.02 * dark
 	# At the temple, so that things throw a little shadow.

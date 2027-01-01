@@ -316,7 +316,7 @@ impl<G: Fn(f64, f64) -> f64> Builder<G> {
 fn solid(modules: &[ModuleLook], ground: impl Fn(f64, f64) -> f64) -> Place {
     let doors = links(modules);
     let taken = cells(modules);
-    let place = Place { name: "base".into(), colliders: vec![], points: vec![], spawns: vec![], volumes: vec![], opaque: vec![] };
+    let place = Place { name: "base".into(), colliders: vec![], points: vec![], spawns: vec![], volumes: vec![], opaque: vec![], round: 0.0 };
     let mut b = Builder { place, ground };
     for m in modules {
         b.module(m, &doors, &taken);

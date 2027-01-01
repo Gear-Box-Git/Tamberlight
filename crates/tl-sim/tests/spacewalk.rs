@@ -154,7 +154,7 @@ fn stepping_out_keeps_the_ships_speed_and_shuts_the_helmet() {
         s.step(&FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
         let ship = Aboard { id: SHIP, model: "tern", pose: s.ship, vel: s.vel, doors: &s.doors, air: None };
         let around = Around { world: &s.world, doors: &s.walls, ships: vec![ship], crates: vec![], tick: s.tick };
-        suit.step(pressure_at(&around, &s.who), false);
+        suit.step(pressure_at(&around, &s.who), false, false);
         assert_eq!(suit.helmet, s.who.frame != FrameId::Interior(SHIP));
     }
     assert_eq!((s.who.frame, s.who.stance), (FrameId::Beside(SHIP), Stance::Float));

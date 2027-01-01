@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kit.drift import ICE, blown
 from ..kit.mesh import I3, SANS, SERIF, Mesh, _font, _layout, align_y, rx, ry, rz, smooth_path
 from ..kit import screens
 from ..kit.place import Kit
@@ -90,7 +91,7 @@ def dome(m, r, rise, y=0.0, ribs=12, rings=4, at=(0, 0, 0), top=True, broken=0, 
     m.lathe("glass", [(a - 0.03 if a > 0.03 else 0, b) for a, b in prof[::-1]], at, seg=seg, crease=60)
     for i in range(ribs):
         d = ry(360 * i / ribs)
-        m.tube("steel", [at + d @ np.array([0, b, a]) for a, b in prof[:-1]] + [at + np.array([0, rise, 0])], rib, seg=10, color=BRONZE, caps=False)
+        m.tube("steel", [at + d @ np.array([0, b, a]) for a, b in prof[:-1]] + [at + np.array([0, rise, 0])], rib, seg=10, color=BRONZE)
     for k in range(1, rings + 1):
         a, b = f(k / (rings + 1))
         s = rib * 0.75
@@ -184,16 +185,27 @@ def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass"
     return m
 
 
-def footing(m, r, n=24, mat="concrete", color=0.9, depth=4.0, solid=True, at=(0, 0, 0)):
+def footing(m, r, n=24, mat="grown_floor", color=0.9, depth=4.0, solid=True, at=(0, 0, 0)):
     """Slab a site stands on, top at y=0, reaching `depth` metres into the ground."""
     disc(m, mat, r, n, 0.0, depth, color, solid, at)
     return m
 
 
-def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True):
+SNOW = ICE["color"]  # as the snow of Sill
+
+
+def drift(m, discs, seed=1, lap=0.8, clear=(), **kind):
+    """What the wind has laid round the 24-sided slabs in `discs`, as (r, z of the middle), except where one meets another, or
+    a place in `clear` (x, z, radius)."""
+    for r, z in discs:
+        edge = [(r * math.sin(a), z + r * math.cos(a)) for a in np.radians(np.arange(24) * 15 + 7.5)]
+        blown(m, edge, seed + round(r), lap=lap, gaps=[*clear, *((0, q, s + 0.3) for s, q in discs if q != z)], **kind)
+
+
+def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True, slab="pad_dry"):
     """Round landing pad for one Tern. The number reads from `yaw`."""
     at, q = np.asarray(at, float), ry(yaw)
-    disc(m, "pad_slab", r, 24, 0.02, 0.6, 1.0, solid, at)
+    disc(m, slab, r, 24, 0.02, 0.6, 1.0, solid, at)
     ring = lambda mat, a, b, y=0.03, c=0.9: m.lathe(mat, [(b, 0.015), (b, y), (a, y), (a, 0.015)], at, seg=72, color=c)
     ring("yellow", r - 0.9, r - 0.5)
     ring("paint_white", r * 0.48, r * 0.48 + 0.2)
@@ -205,7 +217,7 @@ def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True):
     return m
 
 
-def stone(m, at, r, g, mat="rock", color="#A8714F", squash=0.7):
+def stone(m, at, r, g, mat="loose_rock", color="#C08E68", squash=0.7):
     """A weathered stone: lumps, a flat or two and a darker foot. Bigger ones get more faces."""
     at, ph = np.asarray(at, float), g.random(5) * 6.28
     nu, nv = (11, 6) if r > 0.25 else (8, 4) if r > 0.08 else (5, 3)
@@ -226,15 +238,15 @@ def stone(m, at, r, g, mat="rock", color="#A8714F", squash=0.7):
     return m.merge(q)
 
 
-def gravel(m, r, n, seed, color="#A8714F", keep=lambda x, z: True, size=0.5, at=(0, 0, 0), mat="rock"):
-    """Loose stones around a footing."""
+def gravel(m, r, n, seed, color="#C08E68", keep=lambda x, z: True, size=0.5, at=(0, 0, 0), mat="loose_rock", y=-0.2):
+    """Loose stones around a footing, on open ground at height y."""
     g = np.random.default_rng(seed)
     for _ in range(n):
         a, d = g.random() * 6.283, r * math.sqrt(g.random())
         x, z = d * math.cos(a), d * math.sin(a)
         if keep(x, z):
             s = size * g.uniform(0.2, 1) ** 2
-            stone(m, (x + at[0], s * 0.15, z + at[2]), s, g, mat, color, g.uniform(0.5, 0.9))
+            stone(m, (x + at[0], y + s * 0.15, z + at[2]), s, g, mat, color, g.uniform(0.5, 0.9))
     return m
 
 
@@ -417,7 +429,7 @@ def ld_sick_bed(m):
     L.soft_pillow(m, (0, 0.592, -0.74), 3, 0.6, 0.38, 0.12, "#DDD8CC", 2)
     for z, h in ((-1.03, 1.0), (1.03, 0.72)):       # curved ends with a grip
         for s in (-1, 1):
-            m.tube("steel_satin", smooth_path([(s * 0.44, 0.38, z), (s * 0.44, h - 0.08, z), (s * 0.4, h, z), (s * 0.3, h + 0.01, z), (0, h + 0.01, z)], 3), 0.015, 6, caps=False)
+            m.tube("steel_satin", smooth_path([(s * 0.44, 0.38, z), (s * 0.44, h - 0.08, z), (s * 0.4, h, z), (s * 0.3, h + 0.01, z), (0, h + 0.01, z)], 3), 0.015, 6)
         m.box("timber_pale", (0.865, h - 0.52, 0.018), (0, (h + 0.42) / 2, z), bevel=0.006)
     m.box("plastic", (0.2, 0.27, 0.006), (0.12, 0.6, 1.047), bevel=0.002, color="#7A5C43")       # chart on the foot
     m.printed("forms", "sick_chart", at=(0.12, 0.59, 1.0502), hold="flat", shadow=False)
@@ -648,7 +660,7 @@ def ld_mast(m):
         e /= np.linalg.norm(e)
         m.rod("yellow", f + e * 0.3, f + e * 2.7, 0.03, seg=8, caps=True)
         m.collide((0.07, 2.5, 0.07), f + e * 1.5, align_y(e))
-        m.box("concrete", (0.5, 0.8, 0.5), f - [0, 0.15, 0], bevel=0.03)
+        m.box("concrete", (0.5, 1.8, 0.5), f - [0, 0.65, 0], bevel=0.03)
     m.rod("steel", (-1.4, 12.4, 0), (1.4, 12.4, 0), 0.03, seg=6)
     for i in range(3):
         d = ry(120 * i) @ np.array([0.28, 0, 0])
@@ -839,16 +851,43 @@ def ld_far_dome(m):
     m.collide((16, 18, 16), (0, 3, 0))
 
 
-def swing(p, name, at, yaw, seconds=1.0, way=1, piece_name="ld_leaf"):
-    """Sliding door standing at `at`, facing `yaw`; it slides to its own right (or left with way=-1)."""
+def swing(p, name, at, yaw, seconds=1.0, way=1, piece_name="ld_leaf", off=0.0, turn=0.0, inside=False):
+    """Sliding door standing at `at`, facing `yaw`; it slides to its own right (or left with way=-1), and `off` metres away from the wall behind it.
+    It hangs on rollers from a track over the doorway."""
     r = ry(yaw)
-    p.moving(name, "door", Mesh().merge(KIT.pieces[piece_name]), at, r @ np.array([way * (DOOR[0] + 0.1), 0, 0]), seconds, yaw=yaw, radius=2.2)
+    w, h = DOOR
+    if off < 0.02 and piece_name == "ld_leaf":
+        t, wall = Mesh(), 1 if inside else -1
+        x0, x1 = sorted((-way * (w / 2 + 0.06), way * (w * 1.5 + 0.16)))
+        t.slab("steel_dark", x0, x1, h + 0.05, h + 0.12, -0.03, 0.03, bevel=0.006)
+        for x in (x0, x1):  # stops
+            t.box("rubber", (0.03, 0.09, 0.075), (x, h + 0.085, 0), bevel=0.006)
+        for x in np.linspace(x0 + 0.2, x1 - 0.2, 5):
+            t.slab("steel_dark", x - 0.03, x + 0.03, h + 0.06, h + 0.11, *sorted((0.0, wall * 0.13)), bevel=0)
+        p.own_mesh("track_" + name, Mesh().merge(t, at, r), solid=False, far=90)
+    p.moving(name, "door", Mesh().merge(KIT.pieces[piece_name]), at, r @ np.array([way * (DOOR[0] + 0.1), 0, -off]), seconds, yaw=yaw, radius=2.2, rot_deg=turn)
 
 
-def ring_door(p, name, r, n, i, y=0.0, at=(0, 0, 0), t=0.24, seconds=1.0):
-    """Door leaf for side i of a ring_wall, sliding along its outside."""
-    q = side(n, i)
-    swing(p, name, np.add(at, q @ np.array([0, y, r + t + 0.1])), 360.0 * i / n, seconds)
+def _clear(r, n):
+    """How far from the wall behind it, and how many degrees round, a leaf inside a ring has to come as it opens to pass the sill of the next side."""
+    a, e, ends = 2 * math.pi / n, np.linspace(0, 1, 21), np.array([-1, 0, 1]) * (DOOR[0] / 2 + 0.035)
+    best = (9.0, 0.0)
+    for turn in np.linspace(0, math.pi / n, 9):
+        t = turn * e[:, None]
+        x = (DOOR[0] + 0.1) * e[:, None] + ends * np.cos(t) + 0.055 * np.sin(t)
+        z = r - 0.11 - ends * np.sin(t) + 0.055 * np.cos(t)
+        frame = np.where(np.abs(x) < DOOR[0] / 2 + 0.1, r - 0.045, r - 0.01) - z
+        sill = ((r - 0.085) - x * math.sin(a)) / math.cos(a) - z
+        need = -np.minimum(frame, sill)[1:] / e[1:, None]
+        best = min(best, (max(0.0, float(need.max())), math.degrees(turn)))
+    return best
+
+
+def ring_door(p, name, r, n, i, y=0.0, at=(0, 0, 0), t=0.24, seconds=1.0, inside=False):
+    """Door leaf for side i of a ring_wall, sliding along its outside, or its inside. There the next side of the wall leans in,
+    so the leaf comes away from the wall and turns with it as it opens."""
+    off, turn = _clear(r, n) if inside else (0.0, 0.0)
+    swing(p, name, np.add(at, side(n, i) @ np.array([0, y, r - 0.11 if inside else r + t + 0.1])), 360.0 * i / n, seconds, off=off, turn=turn, inside=inside)
 
 
 def stand_in(p, color, seed, r=900.0, mat="rock"):

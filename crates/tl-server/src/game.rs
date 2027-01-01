@@ -15,6 +15,7 @@ use crate::{
     stations::Station,
     residents::Residents,
     tales::{self, Tales},
+    traffic::Traffic,
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
 };
@@ -71,6 +72,8 @@ use tl_world::{body, Environment, World};
 mod boarding;
 #[path = "airlock.rs"]
 mod airlock;
+#[path = "hull_work.rs"]
+mod hull_work;
 #[path = "open_ground.rs"]
 mod open_ground;
 #[path = "rescue.rs"]
@@ -80,6 +83,9 @@ mod rides;
 /// Animals among the people. The animals themselves are in `animals.rs`.
 #[path = "wild.rs"]
 mod wild;
+/// Civil ships among the players. The ships themselves are in `traffic.rs`.
+#[path = "traffic_calls.rs"]
+mod traffic_calls;
 #[path = "together.rs"]
 mod together;
 use together::Wide;
@@ -215,6 +221,8 @@ pub struct Game<S> {
     /// The written stories. `None` unless switched on.
     tales: Option<Tales>,
     residents: Option<Residents>,
+    /// Ships that come and go at the ports. They come with the residents, who fly them.
+    traffic: Option<Traffic>,
     /// Wild animals. `None` unless switched on.
     animals: Option<Animals>,
     /// Who has been heard since the animals last moved.
@@ -247,6 +255,7 @@ pub struct Game<S> {
     abroad: BTreeMap<AccountId, circle::Abroad>,
     /// Another copy keeps the friends and companies, and this one only follows.
     follows: bool,
+    menders: hull_work::Menders,
 }
 
 struct Person {
@@ -426,8 +435,8 @@ impl crate::work::Around for Near<'_> {
     }
 }
 
-fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityId, Ship>, work: &Work, foam: Vec<(FrameId, Block)>, tick: Tick) -> Around<'a> {
-    let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors, air: Some(&s.air) }).collect();
+fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityId, Ship>, traffic: Option<&'a Traffic>, work: &Work, foam: Vec<(FrameId, Block)>, tick: Tick) -> Around<'a> {
+    let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors, air: Some(&s.air) }).chain(traffic_calls::aboard(traffic)).collect();
     Around { world, doors, ships, crates: work.solid().chain(foam).collect(), tick }
 }
 
@@ -688,6 +697,7 @@ impl<S: Storage> Game<S> {
             combat: None,
             tales: None,
             residents: None,
+            traffic: None,
             animals: None,
             loud: HashSet::new(),
             history_days: Some(HISTORY_DAYS),
@@ -704,6 +714,7 @@ impl<S: Storage> Game<S> {
             trouble: BTreeMap::new(),
             abroad: BTreeMap::new(),
             follows: false,
+            menders: Default::default(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -771,12 +782,23 @@ impl<S: Storage> Game<S> {
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
                 self.tales = Some(Tales::open(&mut self.jobs, data, &self.world)?);
-                self.residents = Some(Residents::open(&mut self.jobs, data, self.now)?);
+            }
+            Preview::Life => {
+                let data = self.data.as_ref().ok_or("the residents are missing")?;
+                self.residents = Some(Residents::open(&mut self.jobs, data, self.tick, self.now)?);
+                let waiting: Vec<_> = (0..32).map(|n| self.outside(n).pos).collect();
+                self.traffic = Some(Traffic::new(&self.world, &waiting));
             }
             Preview::Animals => {
                 let data = self.data.as_ref().ok_or("the animals are missing")?;
                 let notes = self.jobs.ledger_mut().records(KIND_NOTES).map_err(|e| e.to_string())?;
                 self.animals = Some(Animals::open(data, &self.world, notes)?);
+            }
+        }
+        // Events need both the shops and the people, whichever comes first.
+        if let (Some(d), Some(_), Some(data)) = (&mut self.deals, &self.residents, &self.data) {
+            if d.events().is_none() {
+                d.open_events(&mut self.jobs, data)?;
             }
         }
         self.previews.push(preview.name().into());
@@ -792,14 +814,14 @@ impl<S: Storage> Game<S> {
         Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors }
     }
     fn around(&self) -> Around<'_> {
-        around(&self.world, &self.doors, &self.ships, &self.work, self.foam(), self.tick)
+        around(&self.world, &self.doors, &self.ships, self.traffic.as_ref(), &self.work, self.foam(), self.tick)
     }
     fn foam(&self) -> Vec<(FrameId, Block)> {
         self.fight.iter().flat_map(|f| f.solid()).collect()
     }
     /// The game as fighting sees it.
     fn here<R>(&mut self, foam: Vec<(FrameId, Block)>, f: impl FnOnce(&mut Here) -> R) -> R {
-        let around = around(&self.world, &self.doors, &self.ships, &self.work, foam, self.tick);
+        let around = around(&self.world, &self.doors, &self.ships, self.traffic.as_ref(), &self.work, foam, self.tick);
         let hull = |id| self.ships.get(&id).map(|s| s.item);
         f(&mut Here { around: &around, hull: &hull, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64, making: self.making.as_ref() })
     }
@@ -920,10 +942,51 @@ impl<S: Storage> Game<S> {
         let town = Streets { near, stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() };
         let deals = self.deals.as_mut()?;
         let r = f(deals, &mut self.jobs, &town);
+        let world = deals.events.as_mut().map(|e| std::mem::take(&mut e.out)).unwrap_or_default();
         for (to, news) in deals.take_out() {
             self.send(to, ToClient::Event(GameEvent::Deal(news)));
         }
+        for (to, news) in world {
+            self.send(to, ToClient::Event(GameEvent::World(news)));
+        }
         Some(r)
+    }
+    /// Everyone playing, and the market of the port they are at.
+    fn at_markets(&self) -> Vec<(AccountId, Option<&'static str>)> {
+        let town = self.streets();
+        self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, _)| (*a, town.port(*a).and_then(crate::deals::market_of))).collect()
+    }
+    /// Looks at how the world is doing. `f` is what to do about it.
+    fn with_events(&mut self, f: impl FnOnce(&mut Deals, &mut Jobs<S>, &mut Residents, &[(AccountId, Option<&str>)]) -> Result<(), JobError>) {
+        if self.deals.as_ref().is_none_or(|d| d.events().is_none()) {
+            return;
+        }
+        let here = self.at_markets();
+        let Some(mut residents) = self.residents.take() else { return };
+        let done = self.with_deals(|d, jobs, _| f(d, jobs, &mut residents, &here));
+        self.residents = Some(residents);
+        if let Some(Err(e)) = done {
+            log("events", e);
+        }
+        if self.deals.as_mut().and_then(|d| d.events.as_mut()).is_some_and(|e| std::mem::take(&mut e.boards)) {
+            for (who, _) in here {
+                self.send_screen(who);
+            }
+        }
+    }
+    /// These three are for tests: what fighting and bad times do, without waiting for them.
+    pub fn lose_a_ship(&mut self, place: &str) {
+        let now = self.now;
+        self.with_events(|d, jobs, _, _| d.ship_lost(jobs, place, now));
+    }
+    pub fn beat_a_raider(&mut self, crew: &[AccountId]) {
+        self.with_events(|d, jobs, _, _| d.raiders_beaten(jobs, crew));
+    }
+    pub fn upset(&mut self, place: &str, by: i32) {
+        if let Some(r) = &mut self.residents {
+            let (people, _) = r.cheered(place, by);
+            r.adopt(people);
+        }
     }
     fn deal(&mut self, who: AccountId, ctx: Ctx, ask: DealAsk) -> Result<(), Refusal> {
         if self.deals.is_none() {
@@ -1239,6 +1302,7 @@ impl<S: Storage> Game<S> {
         let others = || self.ships.values().filter(|s| s.item != item);
         let mut taken: HashSet<u16> = others().filter_map(|s| st.pad_under(&self.world, &s.state.pose, self.tick)).collect();
         taken.extend(others().filter_map(|s| st.tower.pad(s.item)));
+        taken.extend(self.traffic.iter().flat_map(|t| t.pads(st.id)));
         let own = st.tower.pad(item).filter(|p| !taken.contains(p));
         let p = own.map(|p| st.pads[usize::from(p)]).or_else(|| st.free_pad(|p| taken.contains(&p)))?;
         // Resting a little on her legs already, or a light ship holds herself up on her thrusters.
@@ -1320,6 +1384,10 @@ impl<S: Storage> Game<S> {
             r.left(who);
         }
         self.pass_on_stories();
+        self.with_events(|d, jobs, _, _| {
+            d.events.iter_mut().for_each(|e| e.joined(jobs.content(), who));
+            Ok(())
+        });
         self.tell_who_is_here(who, if was_here { Coming::Again } else { Coming::Joined });
         Ok(you)
     }
@@ -1543,7 +1611,10 @@ impl<S: Storage> Game<S> {
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
             Action::Interact { target, point } if point.starts_with("ladder_") => self.take_ladder(who, target, &point),
             Action::Interact { target, point } if self.ships.contains_key(&target) => {
-                self.use_ship_door(who, target, &point)
+                match tl_systems::HullJob::named(&point) {
+                    Some(what) => self.mend_outside(who, target, what),
+                    None => self.use_ship_door(who, target, &point),
+                }
             }
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
@@ -2566,6 +2637,7 @@ impl<S: Storage> Game<S> {
         }
         let (mut knocks, news) = self.fly_ships(&flown);
         knocks.extend(self.part_ships());
+        knocks.extend(self.step_traffic());
         self.hold_prizes();
         if let Some(c) = &mut self.combat {
             for (id, s) in &mut self.ships {
@@ -2610,7 +2682,9 @@ impl<S: Storage> Game<S> {
         }
         self.show_lights();
         self.step_combat();
+        self.shots_at_traffic();
         self.step_dampers();
+        self.step_menders();
         self.let_out();
         if tick.0.is_multiple_of(5) {
             self.clear_landings();
@@ -2657,6 +2731,9 @@ impl<S: Storage> Game<S> {
                 log("parties", e);
             }
             self.end_loans();
+            if tick.0.is_multiple_of(crate::events::EVERY * SECOND) {
+                self.with_events(|d, jobs, residents, here| d.step_events(jobs, residents, here, now));
+            }
         }
         if tick.0.is_multiple_of(SECOND / 2) {
             self.find_crates();
@@ -2894,10 +2971,16 @@ impl<S: Storage> Game<S> {
 
     fn greet(&mut self, who: AccountId, whom: u32) -> Result<(), Refusal> {
         let v = self.visitor(who, &[]).ok_or(Refusal::Gone)?;
+        let events = self.deals.as_ref().and_then(Deals::events).map(|e| e.talk()).unwrap_or_default();
         let residents = self.residents.as_mut().ok_or(Refusal::Invalid)?;
-        residents.greet(&self.world, self.tick, &v, whom)?;
+        residents.greet(&self.world, self.tick, &v, whom, &events)?;
         self.pass_on_residents();
         Ok(())
+    }
+
+    /// The civil ships about, if they are on.
+    pub fn traffic(&self) -> Option<&Traffic> {
+        self.traffic.as_ref()
     }
 
     /// The simulated residents, if they are on.
@@ -2959,16 +3042,16 @@ impl<S: Storage> Game<S> {
             let lost = homing && around.home_away(&foot).is_none();
             let look = (self.tick.0 + p.id.0).is_multiple_of(10);
             let outside = if look { air_at(&around, &foot) } else { p.outside };
-            (**who, foot, outside, pressure_at(&around, &foot), input.run, homing, lost)
+            (**who, foot, outside, (pressure_at(&around, &foot), around.in_smoke(&foot)), input.run, homing, lost)
         });
         let mut told = Vec::new();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();
-        for (who, foot, outside, pressure, puffing, homing, lost) in moved {
+        for (who, foot, outside, (pressure, foul), puffing, homing, lost) in moved {
             let held = self.work.carried_by(who).and_then(|id| Some((id, self.work.get(id)?)));
             let mass = held.and_then(|(_, c)| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
             let held = held.map(|(id, _)| id);
             let Some(p) = self.people.get_mut(&who) else { continue };
-            told.extend(p.suit.step(pressure, puffing).map(|news| (who, news)));
+            told.extend(p.suit.step(pressure, foul, puffing).map(|news| (who, news)));
             p.homing = homing.then(|| p.homing.unwrap_or(self.tick));
             p.astray = lost.then(|| p.astray.unwrap_or(self.tick));
             match (p.foot.frame, foot.frame) {
@@ -3149,6 +3232,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
         records.extend(self.residents.as_mut().and_then(Residents::records));
+        records.extend(self.deals.as_ref().and_then(Deals::events).map(|e| e.record()));
         records.extend(self.animals.iter_mut().flat_map(Animals::records));
         let now = self.now;
         records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));
@@ -3203,6 +3287,7 @@ impl<S: Storage> Game<S> {
         for a in self.animals.iter().flat_map(Animals::shown) {
             all.add(Kind::Animal { reach: a.reach as u16 }, a.state.clone());
         }
+        self.list_traffic(&mut all);
         self.list_combat(&mut all);
         all.finish(&self.world, &self.doors, self.tick);
         all.compare(&self.sight);
@@ -3268,6 +3353,9 @@ impl<S: Storage> Game<S> {
                 for (point, open) in open {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }
+            } else if let Some(c) = self.traffic.as_ref().and_then(|t| t.get(id)) {
+                let (kind, pose) = (EntityKind::Ship { model: c.model.into() }, c.state().pose);
+                self.send(who, ToClient::Spawn { id, item: None, kind, pose });
             } else if let Some((them, p)) = self.people.iter().find(|(_, p)| p.id == id) {
                 let looks = self.circles.as_ref().and_then(|c| c.intro(*them, id));
                 let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true }, pose: p.pose() };
