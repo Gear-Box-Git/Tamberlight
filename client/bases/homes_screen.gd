@@ -4,6 +4,7 @@ extends UiDealScreen
 
 const MINE := "Your bases"
 const GROUND := "The ground here"
+const COURSE := "Course is set. Once you are over its moon, landing on open ground takes you down beside it."
 ## What a first base is made of: a bed, power, and a store with a lock.
 const START: Array[String] = ["tent", "wind_tower", "store"]
 
@@ -28,6 +29,8 @@ func build() -> void:
 				if _asked == "Claim":
 					go.emit("base") # on with it: the ground is theirs
 					return
+				if _asked == "Course":
+					answer = COURSE
 			refresh())
 		supply = MakeSupply.join(self, desk)
 		supply.at_bench = false
@@ -129,6 +132,7 @@ func _first() -> void:
 		var words := "" if supply == null or not supply.ready_here() else "In your ship" if have >= t[1] else "%s in your ship" % BaseBook.kilos(have) if have > 0 else "Not in your ship"
 		_detail.add_child(UiKit.fact("%s, %s" % [BaseBook.good(t[0]), BaseBook.kilos(t[1])], words, "good" if words == "In your ship" else ""))
 	_detail.add_child(UiKit.fact("Claiming the ground", "%s credits" % UiWords.number(BaseBook.all().base.claim_fee)))
+	_detail.add_child(UiKit.wrapped("Leave with a full tank. With this load aboard, there and back takes nearly all of it. Later a landing pad at level 2 fills up ships from the store.", "Quiet"))
 	if supply == null or not supply.ready_here():
 		return
 	if supply.busy:
@@ -165,6 +169,8 @@ func _base(c: Dictionary) -> void:
 	var days := floori(c["rent_minutes"] / 1440.0)
 	_detail.add_child(UiKit.fact("Rent is paid for", UiWords.crates(maxi(0, days), "day"), "attention" if days < 4 else ""))
 	foot_button("Pay 7 more days", ask.bind({"type": "PayRent", "base": c["id"], "days": 7}), days + 7 > BaseBook.all().base.days_ahead)
+	if state.context == "pilot" and not (_here(c) and state.landing.get("state", "") == "down"):
+		foot_button("Fly there", ask.bind({"type": "Course", "base": c["id"]}))
 	if not _here(c):
 		return
 	foot_button("Plan and power", func() -> void: go.emit("base"))

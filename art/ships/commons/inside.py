@@ -414,7 +414,7 @@ def washer():
 def basins(w, n):
     """Long steel trough with n taps and a mirror, back at y = 0, facing -Y."""
     prof = [(0, .92), (-.02, .92), (-.05, .76), (-.42, .74), (-.47, .88), (-.50, .88), (-.50, .85), (-.485, .85), (-.44, .71), (-.03, .73), (0, .80)]
-    m = P.slab(prof[::-1], -w/2, w/2, "bare").moved(np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]]))
+    m = P.slab(prof, -w/2, w/2, "bare").moved(np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]]))
     for s in (-1, 1):
         m.join(P.box(.02, .50, .22, "bare", 0, (s*(w/2+.005), -.25, .81)))
         m.join(P.slab([(0, .42), (0, .72), (-.40, .71)], -.02, .02, STEEL).moved(np.array([[0, 0, 1, s*(w/2-.4)], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
@@ -499,7 +499,7 @@ def register():
 def hold(ship, sh, f):
     ins, z = ship.inside, HOLD_Z
     for k in range(8):
-        y = 21.5+k*6.2
+        y = 21.5+k*6.2 if k != 2 else 38.2                     # clear of whoever climbs the stair
         frame(ship, -8, 8, y, z, HOLD_TOP, YELLOW if k % 3 else pal(W.RUST), .16)
         if k % 2 == 0:
             for sg in (-1, 1):
@@ -509,6 +509,9 @@ def hold(ship, sh, f):
             y0, y1 = 20+(BOW-.16-20)*k/9, 20+(BOW-.16-20)*(k+1)/9
             nm = ("grey", "green", "mixed", "orange", "cream", "slate", "yellow", "bone", "mixed")[(k*2+(sg > 0)*3) % 9]
             ins.join(wall_x(sh, nm, sg*7.985, -sg, y0, y1, z, z+3.9 if k % 3 else HOLD_TOP-.3))
+    a, b, x0, z0, z1 = BOW-.16, BOW, RAMP_W/2, z, z+RAMP_H      # edges of the ramp's opening, as thick as the bow
+    for p, q in (((-x0, z0), (x0, z0)), ((x0, z0), (x0, z1)), ((x0, z1), (-x0, z1)), ((-x0, z1), (-x0, z0))):
+        ins.add([(p[0], a, p[1]), (q[0], a, q[1]), (q[0], b, q[1]), (p[0], b, p[1])], [(0, 1, 2, 3)], "deck" if p[1] == q[1] == z0 else YELLOW)
     # stair to the Street
     W.stair(ship, (STAIR[2], STAIR[1], z), (STAIR[2], STAIR[0], 0), 1.4)
     well(ship)
@@ -546,8 +549,8 @@ def hold(ship, sh, f):
     f.wall(W.machine(1.6, .7, 2.0, pal(W.OCHRE), 4, "power"), "+x", 30.8, 1.6, .7, 2.1)
     f.term("scanner", "+x", 30.8, .9)
     ins.join(sh.plate("scanner").turned("z", -90).at(7.97, 30.8, z+2.7))
-    ins.join(W.pipes([(7.5, 20.4, -5.0), (7.5, 64, -5.0)], 4, .09, .28, 1, (0, 0, -1)))
-    ins.join(W.pipes([(-7.5, 20.4, -5.0), (-7.5, 64, -5.0)], 3, .11, .3, 3, (0, 0, -1)))
+    ins.join(W.pipes([(7.5, f.y[0]+.005, -5.0), (7.5, f.y[1]-.005, -5.0)], 4, .09, .28, 1, (0, 0, -1)))
+    ins.join(W.pipes([(-7.5, f.y[0]+.005, -5.0), (-7.5, f.y[1]-.005, -5.0)], 3, .11, .3, 3, (0, 0, -1)))
     ins.join(sh.plate("ask").at(0, BOW-.175, z+6.6))
     f.at(P.box(.10, .10, 1.25, YELLOW, .008, (0, .05, .625)).join(P.box(.34, .34, .014, DARK, .003, (0, .03, .007))).join(W.switchbox(.26, .36, .10).at(0, 0, 1.08)), 5.0, 64.2, 0, (.3, .3, 1.3))
     ship.term("term_ramp", (4.7, 63.8, z+1.0), "door_ramp", (0, -1, 0))
@@ -562,6 +565,7 @@ def well(ship):
     ins = ship.inside
     x0, x1, y0, y1 = WELL
     z0, z1 = HOLD_TOP, 0.0
+    ship.shaft(("hold", "street"), (x0, x1), (y0, y1), (z0+z1)/2)
     ins.add([(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], [(0, 1, 2, 3)], "ribbed")
     ins.add([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], [(3, 2, 1, 0)], "ribbed")
     ins.add([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], [(3, 2, 1, 0)], "ribbed")
@@ -584,7 +588,7 @@ def gallery(ship, sh, f):
     for k, c in enumerate((W.CREAM, W.ORANGE, W.GREYP)):
         y = -9.4+k*8.6
         f.at(big_tank(1.55, 6.8, c), -4.6, y, 0, (3.2, 6.9, 3.4))
-    ins.join(W.pipes([(-2.7, -13, z+3.7), (-2.7, 18, z+3.7)], 4, .08, .24, 2, (1, 0, 0)))
+    ins.join(W.pipes([(-2.7, f.y[0]+.005, z+3.7), (-2.7, f.y[1]-.005, z+3.7)], 4, .08, .24, 2, (1, 0, 0)))
     for y, use, c, w, h, kind in ((-9.7, "tanks", W.OCHRE, 2.6, 2.4, "tanks"), (-3.5, "cooler", W.TEAL, 3.4, 2.9, "cooler"), (8.9, "shield", W.SLATE, 3.4, 3.0, "coil"), (15.1, "air_plant", W.CREAM, 3.0, 2.6, "air")):
         f.wall(W.machine(w, 1.3, h, pal(c), int(y)+20, kind), "+x", y, w, 1.35, h)
         f.term(use, "+x", y, 1.55)
@@ -736,7 +740,9 @@ def engine_room(ship, sh, f):
     ship.term("term_reactor", (0, -54.2, 1.1), "reactor", (0, 1, 0))
     for sg in (-1, 1):                                       # feed tanks for the big bells
         f.at(big_tank(1.0, 5.0, W.ORANGE if sg > 0 else W.CREAM), sg*6.4, -59.2, 0, (2.2, 5.1, 2.5))
-        ins.join(W.pipes([(sg*6.4, -59, 2.3), (sg*6.4, -59, 4.6), (sg*3.5, -59, 4.6), (sg*3.5, y0+.005, 4.6)], 3, .12, .34, sg+1, (0, 0, 1)))
+        for k in range(3):                                   # side by side off the tank, one above another to the wall
+            y, h = -59-.34*k, 4.6+.34*k
+            ins.join(W.pipes([(sg*6.4, y, 2.3), (sg*6.4, y, h), (sg*3.5, y, h), (sg*3.5, y0+.005, h)], 1, .12, seed=sg+1+k))
     f.wall(W.machine(3.4, 1.0, 2.8, pal(W.SLATE), 11, "drive"), "+x", -54.0, 3.4, 1.05, 2.8)
     f.term("long_drive", "+x", -54.0, 1.25)
     f.wall(W.machine(3.4, 1.0, 2.6, pal(W.OCHRE), 12, "pump"), "-x", -54.0, 3.4, 1.05, 2.6)
@@ -879,6 +885,7 @@ def room_workshop(ship, sh, f, r):
 def room_foundry(ship, sh, f, r):
     ins = ship.inside
     far, near = walls(r)
+    ins.join(P.box(.56, r.y1-r.y0, .72, "plate", 0, (-4.16-.28, (r.y0+r.y1)/2, 5.64)))      # boxed in: the Street's eaves come through here
     # two furnaces under the chimneys
     for x, y, h in ((-9.2, 42.5, 3.4), (-11.4, 51.6, 2.8)):
         R = 1.25
@@ -950,7 +957,7 @@ def room_clinic(ship, sh, f, r):
     f.wall(W.machine(1.4, .6, 1.7, pal(W.CREAM), 41), far, 12.6, 1.4, .62, 1.8)
     f.at(W.stool(W.TEAL), 8.8, 14.6, 0, (.4, .4, .5))
     x, y = 7.5, r.y1-2.9                                     # lamp on a jointed arm over the middle bed's foot
-    lamp = P.lathe([(0, .165), (.10, .16), (.34, .10), (.44, .02), (.44, 0), (.41, 0), (.33, .05), (0, .06)], WHITE, 32).join(P.lathe([(.40, .004), (0, .004)], WHITE, 28).flipped())
+    lamp = P.lathe([(0, .165), (.10, .16), (.34, .10), (.44, .02), (.44, 0), (.41, 0), (.33, .05), (0, .06)], WHITE, 32).flipped().join(P.lathe([(.40, .004), (0, .004)], WHITE, 28).flipped())
     for k in range(7):
         q = .25*(k > 0)
         lamp.join(P.cyl(.075, .012, "light", 16).at(q*math.cos(k*1.047), q*math.sin(k*1.047), -.006))
@@ -1017,7 +1024,7 @@ def room_wash(ship, sh, f, r):
         x = 5.0+k*1.25
         ins.join(stall_wall().at(x-.62, r.y1, 0))
         ship.solid((x-.62, r.y1-.66, 1.0), (.06, 1.3, 2.0))
-        ins.join(P.lathe([(.02, .10), (.03, .05), (.085, .02), (.085, 0), (0, 0)], BRASS, 20).at(x, r.y1-.5, 2.09))
+        ins.join(P.lathe([(.02, .10), (.03, .05), (.085, .02), (.085, 0), (0, 0)], BRASS, 20).flipped().at(x, r.y1-.5, 2.09))
         ins.join(P.tube([(x, r.y1-.03, 1.1), (x, r.y1-.03, 2.24), (x, r.y1-.5, 2.24), (x, r.y1-.5, 2.17)], .014, BRASS, 8, .08)).join(P.box(.22, .05, .09, STEEL, .01, (x, r.y1-.025, 1.1)))
         for e, c in ((-.07, RED), (.07, pal(W.BLUE))):
             ins.join(W._face(W._knob(c, .022)).at(x+e, r.y1-.05, 1.1))
@@ -1051,6 +1058,12 @@ def room_garden(ship, sh, f, r):
     far, near = walls(r)
     q = [(-4.12, r.y0-.3, r.h-.02), (-4.12, r.y1+.3, r.h-.02), (-4.12, r.y1+.3, r.h+.36), (-4.12, r.y0-.3, r.h+.36)]
     ins.add(q, [(3, 2, 1, 0)], pal(W.CREAM))                 # closes the eaves, which the glass roof leaves in sight
+    c = [(-r.depth+.4, r.y0+.4), (-4.6, r.y0+.4), (-4.6, r.y1-.4), (-r.depth+.4, r.y1-.4)]
+    for a, b in zip(c, c[1:]+c[:1]):                         # upstand round the open ceiling, up to the glass
+        ins.join(P.box(abs(b[0]-a[0])+.03, abs(b[1]-a[1])+.03, .36, pal(W.CREAM), 0, ((a[0]+b[0])/2, (a[1]+b[1])/2, r.h+.18)))
+    (x0, y0), (x1, y1) = c[0], c[2]
+    for xa, xb, ya, yb in ((-r.depth-.28, -4.17, r.y0-.28, y0), (-r.depth-.28, -4.17, y1, r.y1+.28), (-r.depth-.28, x0, y0, y1), (x1, -4.17, y0, y1)):
+        ins.add([(xa, ya, r.h+.31), (xb, ya, r.h+.31), (xb, yb, r.h+.31), (xa, yb, r.h+.31)], [(0, 1, 2, 3)], pal(W.CREAM))      # seen from the deck through the glass
     for i, x in enumerate((-11.6, -8.6, -5.6)):
         for k in range(3):
             y = 5.6+k*6.4
@@ -1062,7 +1075,7 @@ def room_garden(ship, sh, f, r):
                 ins.join(beans(L-.5, i+k).at(x, y, 0))
     ins.join(W.pipes([(-10.1, r.y0+.2, 2.9), (-10.1, r.y1-.2, 2.9)], 2, .04, .1, 1, (1, 0, 0), wall=(0, 0, r.h-2.9), every=4))
     for x in (-11.6, -8.6, -5.6):                            # sprinkler over each row
-        ins.join(P.tube([(-10.05, 12.0, 2.9), (x, 12.0, 2.9), (x, 12.0, 2.62)], .016, COPPER, 8, .05)).join(P.lathe([(.016, .05), (.05, .02), (.05, 0), (0, 0)], BRASS, 14).at(x, 12.0, 2.58))
+        ins.join(P.tube([(-10.05, 12.0, 2.9), (x, 12.0, 2.9), (x, 12.0, 2.62)], .016, COPPER, 8, .05)).join(P.lathe([(.016, .05), (.05, .02), (.05, 0), (0, 0)], BRASS, 14).flipped().at(x, 12.0, 2.58))
     f.term("garden", "-y", -7.1, .4)
     ins.join(P.lathe([(.27, 0), (.30, .03), (.30, .64), (.32, .66), (.32, .70), (.28, .70), (.28, .60), (0, .60)], pal(W.BLUE, .5), 28).at(-7.1, r.y0+.45, 0)).join(P.lathe([(.28, .61), (0, .61)], pal("#2E4A52", .08), 24).at(-7.1, r.y0+.45, 0))
     ins.join(P.tube([(-7.1, r.y0, 1.1), (-7.1, r.y0+.36, 1.1), (-7.1, r.y0+.36, .88)], .018, COPPER, 8, .05)).join(W.collar(.018).turned("x", -90).at(-7.1, r.y0, 1.1)).join(W.valve(.06, RED, .04).at(-7.1, r.y0+.18, 1.118))

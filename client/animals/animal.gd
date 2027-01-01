@@ -18,6 +18,8 @@ const MOVING: Array[String] = ["Go", "Stalk", "Snap"]
 
 ## Seconds a blink takes.
 const BLINK := 0.22
+## How far a neck brings the head round, in radians: to look about while standing, and on the move. Not every kind has one.
+const LOOKS := {"dune_grazer": [0.75, 0.3], "pack_hunter": [0.65, 0.3]}
 
 static var _skins: Dictionary[String, ShaderMaterial] = {}
 
@@ -48,6 +50,15 @@ var _next_blink := 1.0
 var _next_glance := 1.0
 var _glance := Vector2.ZERO
 var _glance_to := Vector2.ZERO
+var _neck := PackedInt32Array()
+## How the neck is held by the clip alone.
+var _held: Array[Quaternion] = []
+var _look := 0.0
+var _look_speed := 0.0
+var _look_to := 0.0
+var _next_look := 0.0
+## Each one breathes at its own pace, so a herd never moves as one.
+var _own := 1.0
 var _owed := 0.0
 var _skip := 0
 
@@ -87,6 +98,11 @@ func _load() -> void:
 	for clip: String in _clips:
 		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR if _clips[clip]["loop"] else Animation.LOOP_NONE
 	_dress(model, about["look"])
+	_own = randf_range(0.9, 1.12)
+	if LOOKS.has(kind):
+		for bone in skeleton.get_bone_count():
+			if skeleton.get_bone_name(bone).begins_with("neck") or skeleton.get_bone_name(bone) == "head":
+				_neck.append(bone)
 
 	for clip: String in _clips:
 		var c: Dictionary = _clips[clip]
@@ -178,6 +194,30 @@ func _live(dt: float) -> void:
 	_skin.set_instance_shader_parameter("gaze", _glance)
 
 
+## The head goes round to look at one thing and another, and into a turn before the body does.
+func _look_about(dt: float) -> void:
+	var standing: bool = playing == "idle" and _act == "Stand"
+	_next_look -= dt
+	if _next_look < 0.0:
+		_next_look = randf_range(1.5, 6.0)
+		_look_to = randf_range(-1.0, 1.0) if randf() < 0.7 else 0.0
+	var want := 0.0
+	if standing:
+		want = _look_to * LOOKS[kind][0]
+	elif _act in MOVING and playing != "run_bite":
+		want = clampf(_state["turn"] * 0.5, -1.0, 1.0) * LOOKS[kind][1]
+	# A spring that only just does not overshoot.
+	for i in ceili(dt * 60.0):
+		var part := dt / ceilf(dt * 60.0)
+		_look_speed += ((want - _look) * 16.0 - _look_speed * 7.4) * part
+		_look += _look_speed * part
+	for b in _neck:
+		var above := skeleton.get_bone_global_pose(skeleton.get_bone_parent(b)).basis.get_rotation_quaternion()
+		var held := skeleton.get_bone_pose_rotation(b)
+		_held.append(held)
+		skeleton.set_bone_pose_rotation(b, above.inverse() * Quaternion(Vector3.UP, _look / _neck.size()) * above * held)
+
+
 func _process(dt: float) -> void:
 	# Far animals are animated less often, and those behind the camera hardly at all.
 	_owed += dt
@@ -196,6 +236,9 @@ func _process(dt: float) -> void:
 ## Moves the animation on by `dt` seconds.
 func advance(dt: float) -> void:
 	var act: String = _state["act"]
+	for i in _held.size():
+		skeleton.set_bone_pose_rotation(_neck[i], _held[i])
+	_held.clear()
 	var next := _pick(act)
 	if next != playing or act != _act and act not in MOVING:
 		_change(next, act)
@@ -209,6 +252,8 @@ func advance(dt: float) -> void:
 	_set_pace()
 	_tree.advance(dt)
 	_ease_in(dt)
+	if not _neck.is_empty():
+		_look_about(dt)
 	_tell(dt)
 	_live(dt)
 
@@ -267,7 +312,7 @@ func _change(next: String, act: String) -> void:
 		var into: float = _state["act_for"]
 		_phase = fposmod(into / length, 1.0) if _clips[next]["loop"] else clampf(into / length, 0.0, 1.0)
 	else:
-		_phase = 0.0
+		_phase = randf()
 	if playing != "":
 		_keep_pose()
 	_tree["parameters/act/transition_request"] = next
@@ -303,7 +348,7 @@ func _ease_in(dt: float) -> void:
 func _set_pace() -> void:
 	var clip: Dictionary = _clips[playing]
 	var turn: float = _state["turn"]
-	_rate = 1.0
+	_rate = _own if playing == "idle" else 1.0
 	if clip["speed"] > 0.0:
 		_rate = absf(_state["speed"]) / clip["speed"]
 	elif clip["side"] != 0.0:
