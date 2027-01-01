@@ -166,6 +166,13 @@ func _in_the_world() -> void:
 		ok(env.volumetric_fog_density == 0.0, level + ": the air is only in the rooms")
 		ok(sun.directional_shadow_max_distance == Look.ROOM_SUN_FAR, level + ": short sun shadows in a closed room")
 		ok(env.sdfgi_enabled == (level == "ultra"), level + ": bounce light only at Ultra")
+		# White walls in the sun were a blank sheet. Said again or not, the Sun must neither creep down nor come back at once.
+		var full: float = look._full_sun
+		for i in 40:
+			if i % 2:
+				sun.light_energy = full
+			look._process(0.1)
+		ok(absf(sun.light_energy - full * Look.PANE) < 0.02 * full and is_equal_approx(look._full_sun, full), level + ": windows take the edge off the Sun: %s of %s" % [sun.light_energy, full])
 		cam.position = Vector3(0.0, 4.0, 5000.0)
 		await _frames(3)
 		ok(not env.volumetric_fog_enabled and not env.fog_enabled, level + ": no air in space")
