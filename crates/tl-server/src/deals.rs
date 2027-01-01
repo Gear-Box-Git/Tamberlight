@@ -22,7 +22,7 @@ const KEY_MARKET: &str = "state";
 
 /// The market moves on this often, in minutes. One market minute is one real one.
 const MARKET_STEP: i64 = 10;
-/// Trade tax while an area is calm, in hundredths of a percent. The law sets it once it is switched on.
+/// Trade tax while an area is calm, in hundredths of a percent, and wherever the law is not switched on.
 pub(crate) const CALM_TAX: i64 = 200;
 /// People this near can trade face to face, metres.
 const TALK: f64 = 4.0;
@@ -63,6 +63,10 @@ pub trait Town {
     fn apart(&self, a: AccountId, b: AccountId) -> f64;
     /// Metres from a person to a crate, infinite if it is behind a counter.
     fn crate_away(&self, who: AccountId, item: ItemId) -> f64;
+    /// The trade tax where this person is, in hundredths of a percent.
+    fn tax(&self, _who: AccountId) -> i64 {
+        CALM_TAX
+    }
     /// Something a player made, as a buyer sees it. `None` for crates, ships and what shops sell.
     fn gear(&self, _item: ItemId) -> Option<GearCard> {
         None
@@ -205,7 +209,7 @@ impl Deals {
 
     /// True for asks that can add to the save, which are limited to so many a minute.
     pub fn saves(ask: &DealAsk) -> bool {
-        !matches!(ask, DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
+        !matches!(ask, DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts | DealAsk::Ships | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap)
     }
 
     pub fn ask<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, ask: DealAsk) -> Result<(), JobError> {
@@ -265,6 +269,8 @@ impl Deals {
         let listed = |jobs: &Jobs<S>, id| jobs.listings().find(|(i, _)| *i == id).map(|(_, l)| l.site.clone());
         match ask {
             DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts => {}
+            // The world has a part in these: see `yard`.
+            DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } => return Err(Refusal::Invalid.into()),
             DealAsk::Melt { method, items } => {
                 let port = here(town, who)?;
                 let mine = self.all_sellable(jobs, town, port, who);
@@ -396,9 +402,10 @@ impl Deals {
         }
         let mut trial = self.market.clone();
         let mut total = 0;
+        let tax = town.tax(who);
         for item in &left {
             let c = self.sellable(jobs, town, port, who, *item).ok_or(Refusal::Gone)?;
-            total += sell_one(&mut trial, port, who, &c).map_err(why)?.0;
+            total += sell_one(&mut trial, port, tax, who, &c).map_err(why)?.0;
         }
         if left.len() == items.len() && total < at_least {
             return Err(Refusal::PriceMoved.into());
@@ -406,7 +413,7 @@ impl Deals {
         for item in left {
             let c = self.sellable(jobs, town, port, who, item).ok_or(Refusal::Gone)?;
             let mut next = self.market.clone();
-            let (net, entries) = sell_one(&mut next, port, who, &c).map_err(why)?;
+            let (net, entries) = sell_one(&mut next, port, tax, who, &c).map_err(why)?;
             let mut one = Ctx::new(sale_of(item), ctx.now);
             one.records.push(market_record(&next));
             if jobs.sell_to_market(one, who, item, entries, net)? == Outcome::Applied {
@@ -491,6 +498,7 @@ impl Deals {
 
     fn show_shop<S: Storage>(&mut self, jobs: &Jobs<S>, town: &impl Town, who: AccountId) -> Result<(), JobError> {
         let port = here(town, who)?;
+        let tax = town.tax(who);
         let m = &self.market;
         let spec = m.spec().places.iter().find(|p| p.key == port.market).ok_or(Refusal::Invalid)?;
         let mine = self.all_sellable(jobs, town, port, who);
@@ -501,7 +509,7 @@ impl Deals {
             let mut trial = m.clone();
             let mut total = 0;
             let bring = mine.iter().filter(|c| c.traded == s.good).take(MOST_SWAPPED).map_while(|c| {
-                total += sell_one(&mut trial, port, who, c).ok()?.0;
+                total += sell_one(&mut trial, port, tax, who, c).ok()?.0;
                 Some(total)
             });
             Some(ShelfRow {
@@ -513,10 +521,10 @@ impl Deals {
                 room_kg: s.room,
                 price: m.price(port.market, &s.good)?,
                 buy: (1..=MOST_SWAPPED).map_while(cost).collect(),
-                sell: m.quote_sell(port.market, &s.good, kg, Condition::Clean, CALM_TAX).ok().map(|q| q.net),
+                sell: m.quote_sell(port.market, &s.good, kg, Condition::Clean, tax).ok().map(|q| q.net),
             })
         });
-        let crates = mine.iter().map(|c| OwnCrate { item: c.item, worth: sell_one(&mut m.clone(), port, who, c).ok().map(|s| s.0), good: c.good.clone(), condition: c.condition, aboard: c.aboard }).collect();
+        let crates = mine.iter().map(|c| OwnCrate { item: c.item, worth: sell_one(&mut m.clone(), port, tax, who, c).ok().map(|s| s.0), good: c.good.clone(), condition: c.condition, aboard: c.aboard }).collect();
         let on: BTreeSet<u64> = jobs.jobs_of(who).map(|j| j.id).collect();
         let hauled = |i: &ItemId| {
             let at_port = match jobs.ledger().holder(*i).map(|h| &h.place) {
@@ -546,7 +554,7 @@ impl Deals {
         }
         seen.sort_by_key(|s| s.age);
         seen.truncate(MOST_SEEN);
-        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: CALM_TAX, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
+        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
         self.out.push((who, DealNews::Shop(shop)));
         Ok(())
     }
@@ -740,8 +748,8 @@ pub(crate) struct Goods {
 }
 
 /// What the seller gets and everything that moves, after tax.
-fn sell_one(market: &mut Market, port: &Port, who: AccountId, c: &Goods) -> Result<(i64, Vec<Entry>), MarketError> {
-    let r = market.sell(who, world(), port.market, &c.traded, c.kg, Condition::Clean, CALM_TAX, 0)?;
+fn sell_one(market: &mut Market, port: &Port, tax: i64, who: AccountId, c: &Goods) -> Result<(i64, Vec<Entry>), MarketError> {
+    let r = market.sell(who, world(), port.market, &c.traded, c.kg, Condition::Clean, tax, 0)?;
     Ok((r.quote.net, r.entries))
 }
 

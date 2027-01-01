@@ -26,7 +26,7 @@ func first_ask() -> void:
 func explain(words: String) -> String:
 	if words == UiWords.REFUSALS["NotEnoughMoney"]:
 		return "You do not have enough credits. The pay, or the deposit, is set aside at once."
-	return words
+	return super(words)
 
 
 func contracts() -> Dictionary:

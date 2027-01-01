@@ -74,5 +74,6 @@ A third argument to the capture sets text size, such as `2.0`.
 `tests/live_people.gd` starts two players who become friends, party up, talk and lend a ship on a real server, in about 15 seconds. Linux only.
 
 `tests/live_trade.gd` buys and sells on a real server, in about ten seconds.
+`tests/live_guard.gd` hires a bodyguard, with a second player who signs and is paid, in about five minutes.
 
 `tests/live.gd` plays through joining, refusal, a lost connection and playing here against real servers. Run it after changing `UiGameLink` or the connection code.

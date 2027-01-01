@@ -14,6 +14,7 @@ pub mod market;
 pub mod dig;
 pub mod refine;
 pub mod seen;
+pub mod ships;
 pub mod spec;
 
 pub use market::{Condition, Market, MarketState, Quote, Receipt, Shipment, Shortage};

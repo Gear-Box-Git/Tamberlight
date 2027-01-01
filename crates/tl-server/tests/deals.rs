@@ -362,20 +362,23 @@ fn a_bodyguard_whose_client_dies_keeps_the_pay_for_the_time_before() {
 #[test]
 fn a_bodyguard_is_paid_for_the_minutes_spent_close_by() {
     let mut g = open(&MemoryStorage::new());
-    join(&mut g, ANN, "Ann", hangar(0));
+    let ann = join(&mut g, ANN, "Ann", hangar(0));
     join(&mut g, BOB, "Bob", hangar(0));
     let bob = money(&g, BOB);
     for (n, late) in [("first", false), ("second", true)] {
         let id = hire(&mut g, n);
         g.request(BOB, TxId(rand::random()), Action::ListJobs).unwrap();
-        let told = g.take_out().into_iter().any(|(a, m)| a == BOB && matches!(m, ToClient::Event(GameEvent::Jobs { active, .. }) if active.iter().any(|c| c.notes.iter().any(|n| n.starts_with("Ann hired you for 3 minutes")))));
+        let told = g.take_out().into_iter().any(|(a, m)| a == BOB && matches!(m, ToClient::Event(GameEvent::Jobs { active, .. }) if active.iter().any(|c| c.guard == Some(ann) && c.notes.iter().any(|n| n.starts_with("Ann hired you for 3 minutes")))));
         assert!(told, "Bob reads whom to stay near");
         wait(&mut g, 62);
         assert_eq!(served(&g), Some(1));
         // Nobody is guarded from another moon.
+        g.take_out();
         g.move_person(BOB, vantry());
         wait(&mut g, 90);
         assert_eq!(served(&g), Some(1));
+        let told: Vec<_> = g.take_out().into_iter().filter(|(a, m)| *a == BOB && matches!(m, ToClient::Event(GameEvent::Jobs { active, .. }) if active.iter().any(|c| c.notes.iter().any(|n| n.starts_with("You are too far from Ann"))))).collect();
+        assert_eq!(told.len(), 1, "Bob hears once that these minutes do not count");
         g.move_person(BOB, hangar(0));
         if late {
             g.request(BOB, tx("enough"), Action::AbandonJob { job: id }).unwrap();
@@ -385,6 +388,20 @@ fn a_bodyguard_is_paid_for_the_minutes_spent_close_by() {
         assert_eq!(served(&g), None);
     }
     assert_eq!(money(&g, BOB), bob + 300 + 100, "all of the first, and a minute of the second");
+}
+
+#[test]
+fn quick_hands_at_the_shop_are_not_turned_away() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, "Ann", hangar(0));
+    rich(&mut g, ANN);
+    for n in 0..40 {
+        let what = if n % 2 == 0 { buy("tea_and_coffee", 1, false) } else { DealAsk::Sell { items: vec![tl_jobs::bought_id(tx(&format!("quick {}", n - 1)), 0)], at_least: 1 } };
+        ask(&mut g, ANN, &format!("quick {n}"), what).unwrap_or_else(|e| panic!("number {n}: {e:?}"));
+    }
+    assert_eq!(ask(&mut g, ANN, "a script", buy("tea_and_coffee", 1, false)), Err(Refusal::Busy), "but nobody presses this fast for long");
+    wait(&mut g, 61);
+    ask(&mut g, ANN, "later", buy("tea_and_coffee", 1, false)).unwrap();
 }
 
 #[test]

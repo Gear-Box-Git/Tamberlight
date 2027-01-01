@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 33;
+pub const PROTOCOL: u32 = 34;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -239,6 +239,8 @@ pub struct JobCard {
     pub crates: Vec<ItemId>,
     /// What the crew has found out so far, and how much of the pay is lost.
     pub notes: Vec<String>,
+    /// Who hired them as a bodyguard, while that person is in the world.
+    pub guard: Option<EntityId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

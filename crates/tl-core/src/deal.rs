@@ -53,6 +53,14 @@ pub enum DealAsk {
     /// More fuel for a batch that runs cold, or air for one that runs hot. Either way it is seen to until it
     /// drifts again.
     Tend { id: u64, hotter: bool },
+    /// The ships for sale here, and yours. Answered with [`DealNews::Ships`].
+    Ships,
+    /// The new ship waits in store.
+    BuyShip { model: String, at_most: i64 },
+    /// Brings one of yours out of store to your hangar. The one that stands there is put away.
+    BringShip { ship: ItemId },
+    /// One in store, back to the seller.
+    SellShip { ship: ItemId, at_least: i64 },
     /// Empties a batch that is ready. Whole crates come out at the port's freight spot or go into your
     /// ship; what does not fill a crate is kept for next time.
     Pour { id: u64, aboard: bool },
@@ -72,6 +80,24 @@ pub enum DealNews {
     /// The table is gone. `done` if the trade was made.
     SwapOver { done: bool },
     Works(Works),
+    Ships { for_sale: Vec<ShipRow>, mine: Vec<OwnShip> },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShipRow {
+    /// File name in `data/ships`.
+    pub model: String,
+    pub price: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OwnShip {
+    pub ship: ItemId,
+    pub model: String,
+    /// Put away. Otherwise it is somewhere in the world.
+    pub in_store: bool,
+    /// What the seller gives for it. `None` for the ship you began with.
+    pub back: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
