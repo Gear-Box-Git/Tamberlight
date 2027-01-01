@@ -12,6 +12,7 @@ extends SceneTree
 
 const MOONS := {2: 200000.0, 3: 125000.0, 4: 90000.0}     # radius of each moon by body number
 const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)]}
+const DUG := {"hale_prison": "Hale Mine"}       ## Places whose walls are a cave of data/world/caves.ron.
 const EYE := 1.65
 const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far above Vantry, in its light.
 const FOV := 80.0
@@ -25,6 +26,7 @@ var _stage: Node3D
 var _views: Array[Dictionary] = []
 var _frame := 5
 var _at := Vector3(0, 0, -3000)
+var _turn := Basis.IDENTITY          ## How the stage is turned on the moon, for a place dug into it.
 var _plain := Environment.new()
 var _back: ShaderMaterial
 var _ship: ShipModel
@@ -256,14 +258,14 @@ static func _solid(m: Material) -> bool:
 func _settle() -> void:
 	if world == null:
 		return
-	var at: Vector3 = _at + cam.global_position
-	world.position = cam.global_position
+	var at: Vector3 = _at + _turn * cam.global_position
+	world.global_position = cam.global_position
 	RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
 	var quiet := 0
 	while quiet < 2:
 		world.set_view(_frame, at.x, at.y, at.z, float(arg.time))
 		if caves:
-			caves.position = cam.global_position
+			caves.global_position = cam.global_position
 			caves.set_view(_frame, at.x, at.y, at.z, float(arg.time))
 			caves.light_way(cam.global_basis, true)
 		quiet = quiet + 1 if world.surroundings.unfinished == 0 and (caves == null or caves.surroundings.unfinished == 0) else 0
@@ -582,6 +584,17 @@ func _plan_place(name: String) -> void:
 			_frame = site
 			_at = Vector3.ZERO
 			_daylight(Vector3.UP)
+	if world and DUG.has(name):                   # in the rock that was cut for it
+		var stands: Array = world.get_node("Ground").cave_stands(DUG[name])
+		_frame = stands[0]
+		_at = stands[1].origin
+		_turn = stands[1].basis
+		_daylight(_at.normalized())
+		caves = load("res://world/cave.tscn").instantiate()
+		root.add_child(caves)
+		caves.open(world)
+		for n: Node3D in [world, caves]:
+			n.basis = _turn.inverse()
 	var moon := 0
 	var pose := Transform3D.IDENTITY
 	if world and not FRAMES.has(name) and _at == Vector3.ZERO:

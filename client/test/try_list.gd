@@ -46,6 +46,12 @@ const ALL: Array[Dictionary] = [
 		"then": "Shells drop as they fly, so aim above them: the marks under the crosshair show how much. They burst behind cover, so shoot past what the robbers hide behind."},
 	{"title": "Foot combat and the law", "about": "In the street at Vantry, with guards, townsfolk and a clinic.", "needs": "fight", "asks": [["mend"], ["money", 50000], ["foot", "vantry/npc_street_1"]],
 		"then": "T takes out a gun. Shoot at somebody and see who minds. Start this again to be healed, let out and forgiven."},
+	{"title": "The prison mine", "about": "Your first day of a sentence in the mine under Hale.", "needs": "fight",
+		"asks": [["mend"], ["jail", "cell_1"]],
+		"then": "Dig ore at a seam south of the street, then weigh it in at the gate in the hall. Mending and cooking take time off too. Start anything else in this menu and you are free."},
+	{"title": "Breaking out of the mine", "about": "At the foot of the lift, serving time, with the old workings ahead.", "needs": "fight",
+		"asks": [["mend"], ["jail", "below"]],
+		"then": "Go west past the pumps. Warders walk the old workings on rounds that change, with lamps on their brows. Crouch to cover your lamp, stay out of the light and keep rock between you and them: running is heard from far off. Three hatches lead to vents, and one vent is loose. It is another one each time, and other lamps burn. Go close to a hatch and wait: where air moves, dust creeps out from under it. A test world then tells you too."},
 	{"title": "Crafting", "about": "At Vantry's port with money and crates.", "needs": "craft",
 		"asks": [["empty"], ["ship", "pad/7/0"], ["crates", "ondra_gas", 3], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
 		"then": "Open the workshop from the job board, empty the crates into it and cook resin."},
@@ -117,8 +123,8 @@ const ALL: Array[Dictionary] = [
 
 ## Where the player ends up after these asks: "foot" or "pilot". Asks such as the time of day move nobody.
 static func context_after(asks: Array) -> String:
-	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "ship", "model"])
-	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story"] else "pilot"
+	var moves := asks.filter(func(a: Array) -> bool: return a[0] in ["foot", "story", "jail", "ship", "model"])
+	return "foot" if not moves.is_empty() and moves[-1][0] in ["foot", "story", "jail"] else "pilot"
 
 
 ## Whether it can be tried in this world. `on` says whether a preview is switched on.
@@ -143,6 +149,7 @@ static func ask(a: Array) -> Dictionary:
 		"model": value = {"type": "Ship", "model": a[1]}
 		"mend": value = "Mend"
 		"arm": value = {"type": "Arm", "guns": a[1]}
+		"jail": value = {"type": "Jail", "at": a[1]}
 		"upright": value = "Upright"
 		"empty": value = "EmptyHold"
 		"money": value = {"type": "Money", "amount": a[1]}

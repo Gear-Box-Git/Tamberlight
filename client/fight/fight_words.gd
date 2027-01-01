@@ -17,7 +17,7 @@ const SHELVES := {
 }
 ## Counters that open as a suit locker even with nothing for sale.
 const SUITS := ["term_wardrobe", "term_outfitter"]
-const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Crawl into the vent"}
+const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Work the vent loose"}
 const THREAT := {"Calm": "Calm", "Watch": "The guards are watchful", "Crackdown": "Crackdown", "Lockdown": "Lockdown"}
 
 
@@ -28,6 +28,9 @@ const SHOUTS := {
 	"Loading": [["Reloading!", "I'm out! Cover me!"], ["Reloading!", "Cover me!"]],
 	"Back": [["Fall back!", "Too hot here, I'm moving!"], ["Falling back!", "I need help here!"]],
 	"Forward": [["Where did they go?", "Go round them!"], ["Moving up!", "I've lost sight of them. Moving!"]],
+	"Halt": [["You there!"], ["You! Stand still!", "Inmate! Stop right there!", "Got you. Stay where you are!"]],
+	"Who": [["Who's that?"], ["Who's there?", "What was that?", "Hello? Show yourself."]],
+	"Lost": [["Gone."], ["Where did they go?", "Lost them.", "I know you are in here."]],
 	"GiveUp": [["All right! All right! I give up!", "Don't shoot! I'm done!"], ["I give up!"]],
 }
 

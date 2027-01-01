@@ -69,6 +69,10 @@ impl<S: Storage> Game<S> {
                 Ok(())
             }
             TestAsk::Arm { guns } => self.fight(|f, h| f.outfit(h, who, ctx.tx, &guns)).unwrap_or(Err(Refusal::NotAllowed)),
+            TestAsk::Jail { at } => {
+                self.stand_up(who);
+                self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
+            }
             TestAsk::Money { amount } if amount > GRANT => Err(Refusal::Invalid),
             TestAsk::Money { amount } => done("test money", self.jobs.grant(ctx, who, amount)),
             TestAsk::Crates { good, count } => {
