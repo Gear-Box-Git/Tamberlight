@@ -8,6 +8,7 @@ Switched off. To try it, start the server with `--preview combat`, or the game w
 | `combat_hud.gd` | Marks over ships, the lead ring, off-screen pointers, guns, shields and hull |
 | `systems_screen.gd` | The cutaway, power blocks, damaged parts, dock repair and the tow |
 | `scars.gd` | Scorch marks on a ship's outside. The server says where, so everybody sees the same ones |
+| `clamps.gd` | Two ships held together: the arms, the work light between the doors, and the sparks, glare and sound of a cut |
 | `fires.gd` | Flames on the decks of the ship you are in |
 | `sparks.gd`, `shaders/` | Everything small and brief, and smoke, in three draw calls. `edge.gdshader` is the faint outline the glass puts on ships the scanner has found |
 
@@ -17,18 +18,25 @@ Any working seat but the pilot's can take a free turret (`C`), change to the nex
 
 A pilot aims with the nose and the gun leans to the lead ring when it is close. A gunner aims with the mouse. Marks must be the same at every graphics level.
 
+## Boarding
+
+A raider who is dead in space can be marked and clamped on to with the missile button, from 70 m. She is drawn in until her door faces yours, across from your airlock if you have one, and rides along as a weight on your ship. Somebody goes out in a suit, floats over (3 to 13 m), and stays by her door for 15 seconds to cut it. It never shuts again. Whoever sits at her controls takes her. At a port the harbour buys her, and everybody aboard either ship gets an equal share; or she can be mended and flown, though she is not yours to keep: she is not saved. The rules are in `crates/tl-server/src/boarding.rs`.
+
+Her crew give up to the first who gets in, until people can fight inside ships.
+
 ## Trying a fight
 
 ```
 cargo run -p tl-server --example skirmish            # or: -- 28400 wren scrap
+cargo run -p tl-server --example skirmish -- 28400 magpie --beaten   # dead in space beside you, to board
 godot --path client -- --join=127.0.0.1:28400
 ```
 
-`tests/live.gd` does the same by itself, as pilot or with `--gunner`, and can save pictures. `tests/pictures.gd` takes pictures of battle damage on any ship without a server.
+`tests/live.gd` does the same by itself, as pilot or with `--gunner`, and can save pictures. `tests/board.gd` boards a beaten raider with real keys, from the pilot's seat to inside her. `tests/pictures.gd` takes pictures of battle damage on any ship without a server.
 
 ## Known gaps
 
 - Your own shots appear after a round trip to the server. They are judged by what you saw, so aim is fair, but at 150 ms it can be felt.
 - Patches and lost plates do not show on the ship's model.
-- Beaten raiders drift off and vanish. There is nothing to board or salvage.
+- Beaten freighters cannot be boarded, prizes have no cargo to take, and neither prizes nor wrecks outlast a restart of the server.
 - Harm to people aboard and police answers are passed on by `tl-combat` and wait for the injury and law work.

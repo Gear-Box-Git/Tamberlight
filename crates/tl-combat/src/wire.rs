@@ -20,6 +20,10 @@ pub enum Ask {
     Tow,
     /// Fires a loaded tube at the marked ship. Needs a full lock of its own.
     Torpedo,
+    /// Hold on to the raider this ship has marked, once she is beaten. The pilot's to ask.
+    Clamp,
+    /// Let go of her again.
+    LetGo,
 }
 
 /// What people are told. Never says anything about a ship they have not been shown.
@@ -45,6 +49,11 @@ pub enum Tell {
     Aims { ship: EntityId, aims: Vec<[f32; 3]> },
     /// A missile burst where it was, or ran out.
     MissileGone { id: EntityId, burst: bool },
+    /// A beaten raider that players have clamped on to. `held` is the ship that has her now, and
+    /// `taken` is set once somebody of theirs has her controls. `locked` while her crew keep them out.
+    Prize { ship: EntityId, held: Option<EntityId>, taken: bool, locked: bool },
+    /// The harbour has bought a prize. `share` is what each of the crew gets.
+    Sold { name: String, share: i64 },
     /// To the crew only, five times a second.
     Report(Box<Report>),
 }
@@ -62,6 +71,8 @@ pub enum Side {
     Raider,
     /// A freighter with a computer-run crew, minding her own business.
     Trader,
+    /// Was a raider, and has boarders alongside or aboard.
+    Prize,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
