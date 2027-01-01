@@ -482,11 +482,17 @@ impl Animator {
     }
 
     pub fn update(&mut self, input: &AnimInput, ground: Ground, dt: f32) -> Posed {
-        let dt = dt.clamp(1e-4, 0.12);
+        let whole = dt.max(1e-4);
+        let dt = whole.min(0.12);
         let mode = Mode::of(input, self.mem.as_ref());
         let jumped = self.mem.as_ref().is_some_and(|m| {
-            m.last.0.distance(input.pos) > 2.0 + input.vel.length() * dt as f64 * 2.0
+            m.last.0.distance(input.pos) > 2.0 + input.vel.length() * whole as f64 * 2.0
         });
+        if whole > dt {
+            // After a hitch they take one step, not all those they missed, so the feet come along for the
+            // rest. Left behind, they would pull the person into the floor.
+            self.rebase(DQuat::IDENTITY, input.vel * (whole - dt) as f64);
+        }
         let mut mem = match self.mem.take() {
             Some(m) if !jumped => m,
             _ => {

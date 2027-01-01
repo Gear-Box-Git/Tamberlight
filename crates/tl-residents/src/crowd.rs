@@ -34,8 +34,8 @@ const EACH: usize = 6;
 const FREE: usize = 5;
 /// The chance, each minute of the town's, that somebody goes to see to something elsewhere in the building,
 /// and that they then go back: one in so many.
-const ERRAND: u64 = 20;
-const BACK: u64 = 10;
+const ERRAND: u64 = 10;
+const BACK: u64 = 8;
 
 /// `spots.ron`, in the order that both server and client number them.
 #[derive(Clone, Debug, Default, Deserialize)]

@@ -951,6 +951,28 @@ fn a_tram_does_not_make_its_passengers_walk() {
     assert!((frames[179].at(Bone::FootL) - frames[10].at(Bone::FootL)).length() < 0.02);
 }
 
+/// Seen at Vantry's port: after a slow frame, a passer-by stood in the floor to the thighs.
+#[test]
+fn a_hitch_does_not_pull_a_walker_into_the_floor() {
+    for (name, rig) in &rigs() {
+        for pause in [0.2, 0.5, 1.0, 2.5] {
+            let mut a = Animator::new(rig.clone());
+            let go = walking(1.25, 0.0, Stance::Stand);
+            let mut low = [f32::MAX; 2];
+            let mut t = 0.0;
+            for i in 0..240 {
+                let dt = if i >= 120 && i % 5 == 0 { pause } else { 1.0 / 60.0 };
+                t += dt;
+                let hips = a.update(&go(t), &floor, dt as f32).pos[Bone::Pelvis as usize].y;
+                if i > 30 {
+                    low[usize::from(i >= 120)] = low[usize::from(i >= 120)].min(hips);
+                }
+            }
+            assert!(low[1] > low[0] - 0.1, "{name}, {pause} s: hips at {:.2} instead of {:.2}", low[1], low[0]);
+        }
+    }
+}
+
 #[test]
 fn low_frame_rates_and_hitches_do_no_harm() {
     let rig = &rigs()[0].1;
