@@ -338,3 +338,64 @@ func test_credits_have_licences() -> void:
 			all += l.text
 		check(want[1].to_lower() in all.to_lower(), "%s shows its text" % want[0])
 	_shut(c)
+
+
+func _all_words(under: Node) -> String:
+	var out := PackedStringArray()
+	for c in under.find_children("*", "Control", true, false):
+		if (c is Label or c is Button) and c.is_visible_in_tree():
+			out.append(c.text)
+	return " | ".join(out)
+
+
+func test_the_job_board_takes_only_an_answer_for_an_answer() -> void:
+	var j := UiJobsScreen.new()
+	await _open(j, "foot")
+	j.state.take({"connected": true, "offers": [{"id": 1, "title": "Tea", "pay": 900}]})
+	j.waiting = 1
+	j.state.notice.emit("The hull took a knock, 80% left", "attention")
+	same([j.waiting, j.answer], [1, ""], "a knock is no answer")
+	j.state.notice.emit(UiWords.refusal("Gone"), "attention")
+	same([j.waiting, j.answer], [null, UiWords.refusal("Gone")], "a refusal is")
+	j.take()
+	same(j.waiting, null, "nor is there a wait for what could not be sent")
+	check(j.answer != "", "which it says: " + j.answer)
+	_shut(j)
+
+
+func test_the_job_board_offers_only_what_is_there() -> void:
+	for where: String in ["Corrin Ring", "Vantry", "Rimwatch", "Open space"]:
+		var j := UiJobsScreen.new()
+		await _open(j, "foot")
+		j.state.take({"connected": true, "place": where, "deals": {"open": true}, "making": {"open": true}})
+		var port := where in ["Corrin Ring", "Vantry"]
+		var words := _all_words(j)
+		same(["Workshop |" in words + " |", "Buy and sell" in words, "workshops at Corrin Ring and Vantry" in words], [port, port, not port], where)
+		check("Player contracts" in words and "Against the law" in words and "Pay, credits" in words, "what is everywhere")
+		check("no jobs open" in words and "runs short" in words and "another port" in words, "why it is empty and what to do")
+		_shut(j)
+
+
+func test_the_map_says_why_not() -> void:
+	var m := UiMapScreen.new()
+	await _open(m, "pilot")
+	m.view.select("oru")
+	check(m._go.disabled and "until your position is known" in _all_words(m._foot), "no course from nowhere")
+	var went := []
+	m.course_chosen.connect(func(to: String) -> void: went.append(to))
+	m._choose()
+	same(went, [], "nor with the key")
+	check("Back" in _all_words(m.hints), "how to leave")
+	m.state.take({"place": "Corrin Ring", "here": "corrin", "ship": {"fuel": 0.1}, "wick": {"glass": 1.0}, "places": {
+		"oru": {"trip_min": 9.0, "fuel": 0.3, "wick": {"cost": 9.0, "trouble": "no_glass"}},
+		"sill": {"note": "Something is in the way from here. Fly round it first.", "wick": {"trouble": "blocked"}},
+		"hale": {"trip_min": 9.0, "fuel": 0.05, "wick": {"cost": 0.5, "trouble": ""}}}})
+	await frames(2)
+	var words := _all_words(m._foot)
+	check("Not enough fuel" in words and "Not enough lampglass" in words and not m._go.disabled, "both reasons, by the buttons: " + words)
+	m.view.select("sill")
+	words = _all_words(m._foot)
+	check("in the way from here" in words and "in the way of a crossing" in words, "blocked: " + words)
+	m.view.select("hale")
+	same(_all_words(m._foot), "Set course | Cross with the Wick", "nothing in the way, nothing said")
+	_shut(m)

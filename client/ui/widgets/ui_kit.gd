@@ -81,6 +81,7 @@ static func scroll(content: Control) -> ScrollContainer:
 	var s := ScrollContainer.new()
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.follow_focus = true
+	s.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL # a shade where there is more that way
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL

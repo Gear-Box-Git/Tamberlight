@@ -42,7 +42,7 @@ use std::{
 use tl_core::{
     deal::{DealAsk, DealNews, GearCard},
     make::MakeAsk,
-    msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
+    msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, JobLoss, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
     person::{Outside, PersonVisible, Stance, ToolHead},
     ship::{FlightMode, PilotInput, ShipVisible},
     social::{Doing, SocialAsk},
@@ -425,6 +425,19 @@ fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityI
 /// Ships that hit something, and how fast, m/s.
 type Knocks = Vec<(EntityId, f64)>;
 
+impl Near<'_> {
+    /// The port this person is at, on foot or aboard a ship standing there.
+    fn port(&self, stations: &[Station], who: AccountId) -> Option<&'static str> {
+        let pose = self.people.get(&who).filter(|p| p.gone.is_none())?.pose();
+        let pose = match pose.frame {
+            FrameId::Interior(ship) => pose.out_of(&self.ships.get(&ship).filter(|s| s.state.is_down())?.state.pose),
+            _ => pose,
+        };
+        let near = |s: &&Station| s.nearest(self.world, &pose, self.tick).is_some_and(|n| n.1 < PORT);
+        stations.iter().find(near).map(|s| s.key)
+    }
+}
+
 /// The game as trade needs to see it.
 struct Streets<'a> {
     near: Near<'a>,
@@ -454,16 +467,7 @@ impl Town for Streets<'_> {
         self.near.ships.iter().any(|(id, s)| s.owner == who && !s.lent && turret(*id))
     }
     fn port(&self, who: AccountId) -> Option<&'static str> {
-        let pose = self.here(who)?.pose();
-        let (pose, tick) = match pose.frame {
-            FrameId::Interior(ship) => {
-                let s = self.near.ships.get(&ship).filter(|s| s.state.is_down())?;
-                (pose.out_of(&s.state.pose), self.near.tick)
-            }
-            _ => (pose, self.near.tick),
-        };
-        let near = |s: &&Station| s.nearest(self.near.world, &pose, tick).is_some_and(|n| n.1 < PORT);
-        self.stations.iter().find(near).map(|s| s.key)
+        self.near.port(self.stations, who)
     }
     fn docked(&self, ship: ItemId) -> Option<(&'static str, Vec<f64>)> {
         let s = self.near.ships.values().find(|s| s.item == ship).filter(|s| s.state.is_down())?;
@@ -1554,8 +1558,12 @@ impl<S: Storage> Game<S> {
 
     fn take_job(&mut self, who: AccountId, ctx: Ctx, offer: u64) -> Result<(), Refusal> {
         // Refused before a deposit is held for a load that can never go aboard.
-        if self.jobs.offers(who).into_iter().find(|o| o.id == offer).is_some_and(|o| self.too_small(who, &o.def).is_some()) {
+        let wanted = self.jobs.offers(who).into_iter().find(|o| o.id == offer).map(|o| o.def);
+        if wanted.as_ref().is_some_and(|d| self.too_small(who, d).is_some()) {
             return Err(Refusal::NoSpace);
+        }
+        if wanted.is_some_and(|d| self.too_late(who, &d).is_some()) {
+            return Err(Refusal::TooFar);
         }
         let (own, others) = self.shares(who, offer);
         done("accept", self.jobs.accept(ctx, who, offer, own, &others))?;
@@ -2423,7 +2431,14 @@ impl<S: Storage> Game<S> {
                 Notice::JobCount { to, job, stage, done } => (to, GameEvent::JobCount { job, stage, done }),
                 Notice::JobClosed { to, job, stage, how } => {
                     screens.insert(to);
-                    (to, GameEvent::JobChanged { job, stage, done: how == Closed::Paid })
+                    let why = match how {
+                        Closed::Paid => None,
+                        Closed::Abandoned => Some(JobLoss::GivenUp),
+                        Closed::Expired => Some(JobLoss::TimeUp),
+                        Closed::Failed => Some(JobLoss::Failed),
+                        Closed::CargoLost => Some(JobLoss::CargoLost),
+                    };
+                    (to, why.map_or(GameEvent::JobChanged { job, stage, done: true }, |why| GameEvent::JobLost { job, why }))
                 }
                 Notice::Paid { to, amount, balance } => (to, GameEvent::Paid { amount, balance }),
                 Notice::Say { to, line } => (to, GameEvent::Guide { line }),
@@ -2443,7 +2458,7 @@ impl<S: Storage> Game<S> {
 
     /// The job board as this player may see it.
     fn send_screen(&mut self, who: AccountId) {
-        let mut screen = self.jobs.screen(who);
+        let mut screen = self.jobs.screen(who, self.now);
         if let Some(c) = &self.cases {
             c.add_notes(&self.jobs, &mut screen);
         }

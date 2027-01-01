@@ -36,9 +36,7 @@ func build() -> void:
 	note = UiKit.wrapped("", "Quiet")
 	arrange(v)
 	trying = nothing
-	hint("", "Choose", "Enter")
-	hint("menu", "Back")
-	hint("", "Turn", "Drag")
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"], ["Drag", "Right stick", "Turn"]])
 	asked.connect(_ask)
 	state.changed.connect(_on_changed)
 	refresh()

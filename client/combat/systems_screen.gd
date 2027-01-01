@@ -31,10 +31,11 @@ func build() -> void:
 	_facts = UiKit.vbox(4)
 	left.add_child(_facts)
 
+	var side := UiKit.vbox(8)
+	side.custom_minimum_size.x = 420
+	h.add_child(side)
 	var right := UiKit.vbox(8)
-	var scroll := UiKit.scroll(right) # large text needs more height than there is
-	scroll.custom_minimum_size.x = 420
-	h.add_child(scroll)
+	side.add_child(UiKit.scroll(right)) # large text needs more height than there is
 	right.add_child(UiKit.label("Power", "Heading"))
 	var sets := UiKit.hbox(8)
 	right.add_child(sets)
@@ -50,11 +51,14 @@ func build() -> void:
 	right.add_child(_spare)
 	_why = UiKit.wrapped("", "Quiet")
 	right.add_child(_why)
-	right.add_child(UiKit.line())
+	# What costs money stays in view, under the list.
+	side.add_child(UiKit.line())
 	_dock = UiKit.button("", func() -> void: Game.ship_order({"type": "Repair"}))
-	right.add_child(_dock)
+	_dock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(_dock)
 	_tow = UiKit.button("Ask for a tow to Corrin, 400 credits", func() -> void: Game.ship_order({"type": "Tow"}))
-	right.add_child(_tow)
+	_tow.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(_tow)
 	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	_refresh()
 
@@ -83,7 +87,7 @@ func _refresh() -> void:
 			_rows[c["id"]] = Row.new(c["name"], _move.bind(null, c["id"]), _move.bind(c["id"], null))
 			_power.add_child(_rows[c["id"]])
 		_rows[c["id"]].put(c, engineer, int(s["spare"]))
-	_spare.text = "%d blocks spare" % s["spare"]
+	_spare.text = "%s of power not in use" % UiWords.crates(s["spare"], "block")
 	_why.text = "" if engineer else ("Only an engineer at the fuse panel can move single blocks." if s["role"] == "Pilot" else "Stand at the fuse panel in the engine room to work the power.")
 	_why.visible = _why.text != ""
 	_dock.visible = s["docked"] != null
@@ -98,7 +102,7 @@ func _refresh() -> void:
 	for p: Dictionary in s["parts"]:
 		if p["state"] < 0.995 or p["note"] != "":
 			lines.append([p["name"], "%s%s" % [UiWords.percent(p["state"]), "  " + p["note"] if p["note"] != "" else ""], "danger" if p["state"] < 0.35 else ("attention" if p["state"] < 0.8 else "")])
-	lines.append(["Fuses and patches aboard", "%d and %d" % [s["stores"]["fuses"], s["stores"]["patches"]], ""])
+	lines.append(["Spares aboard", "%s, %s" % [UiWords.crates(s["stores"]["fuses"], "fuse"), UiWords.crates(s["stores"]["patches"], "patch")], ""])
 	if s["runaway"] != null:
 		lines.push_front(["Reactor blows in", "%d s" % ceili(s["runaway"]), "danger"])
 	if _facts.get_meta("seen", []) != lines:
@@ -163,6 +167,8 @@ class Blocks extends Control:
 ## The ship from its left side, nose to the left.
 class Cutaway extends Control:
 	var s := {}
+	var said: Array[Rect2] = [] ## where the rooms' words were drawn
+	var marks: Array[Vector2] = [] ## and the parts' marks
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(500, 220)
@@ -172,6 +178,8 @@ class Cutaway extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		said = []
+		marks = []
 		if s.is_empty():
 			return
 		var half: Vector3 = s["half"]
@@ -196,7 +204,7 @@ class Cutaway extends Control:
 			draw_rect(box, fill)
 			draw_rect(box, UiStyle.danger() if words == "Fire" else UiStyle.LINE, false, 1.5)
 			if words != "":
-				UiHudDraw.text(self, Vector2(box.get_center().x, box.position.y + 13), words, UiStyle.SIZE_SMALL, UiStyle.TEXT, 0, true)
+				said.append(UiHudDraw.text(self, Vector2(box.get_center().x, box.position.y + 13), words, UiStyle.SIZE_SMALL, UiStyle.TEXT, 0, true))
 			for i: int in r["people"]:
 				var at := Vector2(box.position.x + 10 + i * 12, box.end.y - 10)
 				draw_circle(at, 4, UiStyle.best(), true, -1, true)
@@ -204,4 +212,9 @@ class Cutaway extends Control:
 			var v: float = p["state"]
 			var at: Vector2 = put.call(p["at"])
 			var tone := UiStyle.danger() if v < 0.35 else (UiStyle.attention() if v < 0.8 else UiStyle.good())
+			# A mark that would sit on a room's word goes just past the nearer end of it.
+			for word: Rect2 in said:
+				if word.grow(7).has_point(at):
+					at.x = word.position.x - 8 if at.x < word.get_center().x else word.end.x + 8
+			marks.append(at)
 			UiHudDraw.diamond(self, at, 6, tone, v < 0.8)

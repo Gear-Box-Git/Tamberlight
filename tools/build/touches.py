@@ -14,7 +14,7 @@ BUILDS = ("crates/", "tools/build/", "Cargo", ".cargo/", ".gitattributes", ".git
 AREAS = {
     "workflows": (".github/",),
     # The tests read data/ and the files of every place, ship, weapon and animal, and some of the client's own.
-    "rust": ("crates/", "tests/", "data/", "client/assets/", "client/ui/model/ui_words.gd", "client/places/rounds.json", "client/world/world.", "tools/build/rust_tests.py", "Cargo", ".cargo/",
+    "rust": ("crates/", "tests/", "data/", "client/assets/", "client/ui/model/ui_words.gd", "client/places/rounds.json", "client/test/try_list.gd", "client/world/world.", "tools/build/rust_tests.py", "Cargo", ".cargo/",
              "rust-toolchain", ".gitattributes", ".github/"),
     "client": ("client/", "data/", *BUILDS),
     # Models, sounds and scripts behave the same on both systems, so for those Windows waits for main.
