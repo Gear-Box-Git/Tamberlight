@@ -97,9 +97,9 @@ def build():
     R.name_on(ship, HULL, *NAME)
     R.door_button(ship, "bay_ramp", (3.1, y(47.2), -7.45), (.3, -1, 0), (3.1, y(47.6), -5.58))
     R.spine(ship, HULL, 12, 117, .3, 2.6, [(ORIGIN+a-3.2, ORIGIN+a+2.2) for a in (23.3, -23.3)])
-    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.10, .37), (.45, .73)], scales=wing, scale_h=.2, rib_r=.32, gill_turn=-34, hull=HULL)
-    R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.12, .88)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.68,
-                 rib_r=.16, flap_turn=20)
+    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.10, .37), (.458, .73)], scales=wing, scale_h=.2, rib_r=.32, gill_turn=-34, hull=HULL, straight=True)
+    R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.242, .87)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.68,
+                 rib_r=.16, flap_turn=20, straight=True, slot=.016)
     outside(ship)
     rest = sum(p.tris() for p in ship.parts if p.where == "outside")-ship.outside.tris()
     if detail() < 2:

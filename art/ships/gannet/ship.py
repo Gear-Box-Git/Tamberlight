@@ -381,9 +381,10 @@ def fins(ship, fin):
         if d < 2:
             for under in (False, True):
                 out.join(D.on_foil(D.split(K.letters("204", 1.3, D.INK), .6), D.foil_top(S, 2, under), 6.7, Y(10.6), along=(-1 if under else 1)*sd, side=sd, out=.012, swap=True))
-            for z in (2.5, 5, 7.5):                                # hinges of the rudder line
+            for z, o in ((2.5, .19), (5, .24), (7.5, .24)):        # hinges of the rudder line
                 m = P.box(.10, 1.3, .30, GREY, .03).join(P.cyl(.10, .42, STEEL, 12).at(.05, -.55, -.21))
-                out.join(m.turned("y", math.degrees(th)*sd).at(sd*(10.3+(z+1.5)*.42+.24), Y(5.9), z))
+                m = m.turned("y", math.degrees(th)).at(10.3+(z+1.5)*.42+o, Y(5.9), z)
+                out.join(m if sd > 0 else m.mirrored())
         out.join(P.nav_light("lightred", .22).at(sd*16.75, Y(6.5), 13.9))
         ship.lamp(f"light_fin_{'right' if sd > 0 else 'left'}", (sd*16.75, Y(6.5), 14.2), "#FF3A26", 2, 15, "nav")
         ship.lamp(f"light_side_{'right' if sd > 0 else 'left'}", (sd*13.1, Y(80), -6.5), "#54F08A" if sd > 0 else "#FF3A26", 2, 15, "nav")
@@ -1187,7 +1188,7 @@ def deck4(ship, k, full, up5):
             for e in (-1, 1):
                 m.join(monitor(.62, .38).turned("z", -8*e).at(e*.36, .14, 1.26)).join(P.box(.06, .06, .18, DARK, 0, (e*.36, .15, 1.0))).join(P.box(.26, .16, .012, DARK, .003, (e*.36, .16, .926)))
             m.join(P.box(.46, .15, .02, PANEL, .004, (.0, .46, .93))).join(D.mug((RED, WHITE, YELLOW)[round(s) % 3]).at(.85, .4, .92))
-            return m.join(D.reading_light().at(-.85, -b(1.35), 1.35))
+            return m.join(D.reading_light().at(-.85, -b(1.35)-.045, 1.35))
         k.wall_put(post, s, z, 1)
         k.put(D.stool(), k.hw(s, z+1.8)-1.2, s, z)
     ship.term("term_ops", (5.7, Y(88), z+1.0), "contracts", (-1, 0, 0), 1.5)
@@ -1201,7 +1202,7 @@ def serving():
     m = D.cupboard(3.2, .76, .985, 0, 5).join(D.counter(3.4, .92, 1.03, .04, "wood"))
     if not fine():
         return m
-    u = P.lathe([(.13, 0), (.145, .012), (.145, .30), (.15, .305), (.15, .325), (.10, .365), (.03, .375)], STEEL, 20, True).join(P.lathe([(.012, .375), (.022, .39), (.022, .41), (0, .418)], BLACK, 10))
+    u = P.lathe([(.13, 0), (.145, .012), (.145, .30), (.15, .305), (.15, .325), (.10, .365), (.03, .375), (0, .376)], STEEL, 20, True).join(P.lathe([(.012, .375), (.022, .39), (.022, .41), (0, .418)], BLACK, 10))
     u.join(P.cyl(.012, .07, STEEL, 8).turned("x", -90).at(0, .14, .06)).join(P.box(.014, .014, .05, BLACK, 0, (0, .20, .085))).join(P.box(.03, .012, .05, "lightamber", 0, (.06, .140, .10)))
     for e in (-1, 1):
         u.join(D.handle(.10, BLACK, .008, .035).turned("y", 90*e).at(e*.145, 0, .20))
@@ -1210,7 +1211,7 @@ def serving():
     for j in range(8):
         m.join(D.mug((WHITE, RED, YELLOW, D.MEDBLUE)[j % 4]).turned("z", 40*j).at(-.82+(j % 4)*.17, .34+(j//4)*.16, 1.042))
     for j in range(5):                                         # bowls stacked
-        m.join(P.lathe([(.035, 0), (.04, .006), (.075, .045), (.072, .045), (.036, .010), (0, .010)], WHITE, 16, True).at(.25, .42, 1.03+j*.018))
+        m.join(P.lathe([(.035, 0), (.04, .006), (.075, .045), (.072, .045), (.036, .010), (0, .010)], WHITE, 16, True).at(.25, .42, 1.03+j*.0102))
     m.join(D.pan(.13, .10).at(.75, .42, 1.03))
     return m
 
