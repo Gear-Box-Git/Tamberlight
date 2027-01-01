@@ -33,7 +33,7 @@ SHEDS = [
     Shed("school", "School", 1, -6.0, 7.5, 11.6, 3.5, "vault", "blue", "blue", "lining", "pal:#5C7078:0.7:0", "lining", "blue", 4.5, 1.0, 2.05, "SCHOOL", "#4C6478"),
     Shed("shop", "Swap shop", 1, -21.5, -8.0, 11.0, 3.2, "gable_x", "green", "green", "ribbed", "wood", "canvas", "calloway", -12.0, 1.1, 2.2, "SWAP SHOP", "#6F7F5C"),
     Shed("wash", "Wash house", 1, -32.0, -23.5, 10.0, 2.7, "stack", "bone", "bone", "lining", "tilegrey", "lining", "reef", -27.0, .9, 2.0, "WASH", "#9C5C38"),
-    Shed("foundry", "Foundry", -1, 38.5, 55.0, 13.6, 6.0, "gable", "soot", "soot", "plate", "deck", "plate", "ostrell", 46.0, 2.2, 2.6, "FOUNDRY", "#3B3A37"),
+    Shed("foundry", "Foundry", -1, 38.5, 55.0, 13.6, 6.0, "gable", "soot", "slate", "plate", "deck", "plate", "ostrell", 46.0, 2.2, 2.6, "FOUNDRY", "#8A4630"),
     Shed("stores", "Stores", -1, 23.5, 36.0, 12.0, 4.2, "stack", "grey", "grey", "ribbed", "grate", "ribbed", "volt", 25.0, 1.2, 2.2, "STORES", "#A6A29A"),
     Shed("garden", "Greenhouse", -1, 2.5, 21.5, 12.6, 3.6, "glass", "green", "green", "lining", "deck", "lining", "calloway", 12.0, 1.4, 2.3, "GARDEN", "#6F7F5C"),
     Shed("bunks", "Bunkhouse", -1, -15.5, .5, 11.6, 3.1, "fuselage", "slate", "orange", "ribbed", "pal:#7A5140:0.75:0", "lining", "dray", -7.5, 1.0, 2.1, "BUNKS", "#B5693A"),
@@ -54,7 +54,9 @@ def windows(r):
 def fronts(r):
     """Shop windows on to the street, clear of the door and the stairwell."""
     out = []
-    for c in (r.door-r.dw/2-1.7, r.door+r.dw/2+1.7):
+    slide = 1 if r.door < (r.y0+r.y1)/2 else -1              # the open leaf stands beside the door on this side
+    for k in (-1, 1):
+        c = r.door+k*(r.dw/2+(r.dw+1.16 if k == slide else 1.7))
         if r.y0+1.2 < c < r.y1-1.2:
             out.append((c, 1.8, .95, 1.2))
     return out
