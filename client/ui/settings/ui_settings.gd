@@ -42,7 +42,7 @@ const SPEC := {
 	"vol_speech": ["Sound", "Characters", 1.0, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"vol_music": ["Sound", "Music", 0.7, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"vol_voice": ["Sound", "Other players", 1.0, "range", [0.0, 1.0, 0.05, "%"], ""],
-	"voice_mode": ["Sound", "Your microphone", "push", "choice", {"off": "Off", "push": "Hold a key to talk", "open": "Always on"}, "People near you hear you. Walls and helmets muffle it."],
+	"voice_mode": ["Sound", "Your microphone", "push", "choice", {"off": "Off", "push": "Hold to talk", "open": "Always on"}, "People near you hear you. Walls and helmets muffle it."],
 
 	"window": ["Picture", "Window", "borderless", "choice", {"window": "Window", "borderless": "Borderless", "full": "Full screen"}, ""],
 	"vsync": ["Picture", "Match screen refresh", true, "switch", null, ""],

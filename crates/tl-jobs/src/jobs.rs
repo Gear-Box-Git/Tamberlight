@@ -387,10 +387,11 @@ impl<S: Storage> Jobs<S> {
     }
 
     /// The whole jobs screen for this player, ready to send.
-    pub fn screen(&self, who: AccountId) -> GameEvent {
-        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.def(&o.def).map_or(0, |d| d.pay), due: None, crates: Vec::new(), notes: Vec::new(), guard: None, key: o.def });
+    pub fn screen(&self, who: AccountId, now: u64) -> GameEvent {
+        let left = |at: Option<u64>| at.map(|at| at as i64 - now as i64);
+        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.def(&o.def).map_or(0, |d| d.pay), late_in: None, ends_in: None, crates: Vec::new(), notes: Vec::new(), guard: None, key: o.def });
         let lost = |j: &Job| (j.lost > 0).then(|| format!("You have lost {} percent of the pay so far.", j.lost));
-        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect(), notes: lost(j).into_iter().collect(), guard: None });
+        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, late_in: left(j.due).filter(|_| j.late_loses > 0), ends_in: left(j.expires), crates: j.waiting().collect(), notes: lost(j).into_iter().collect(), guard: None });
         GameEvent::Jobs { offers: offers.collect(), active: active.collect(), balance: self.ledger.credits(who) }
     }
 

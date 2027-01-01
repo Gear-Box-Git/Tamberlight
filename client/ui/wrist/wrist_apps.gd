@@ -25,6 +25,8 @@ var asking: Variant = null ## job id waiting for "Drop it?"
 var _page: MarginContainer
 var _tabs := {}
 var _strip: ScrollContainer
+var _less: Label ## beside the tabs while there are more that way
+var _more: Label
 var _live: Array = [] # [Callable], run a few times a second
 var _shape := 0
 var _since := 0.0
@@ -64,7 +66,18 @@ func _ready() -> void:
 	_strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_strip.follow_focus = true
-	v.add_child(_strip)
+	_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var tabs := UiKit.hbox(6)
+	v.add_child(tabs)
+	_less = UiKit.label("‹", "Heading")
+	_more = UiKit.label("›", "Heading")
+	for mark: Control in [_less, _strip, _more]:
+		tabs.add_child(mark)
+	_less.hide()
+	_more.hide()
+	var slide := _strip.get_h_scroll_bar()
+	slide.changed.connect(_mark_tabs)
+	slide.value_changed.connect(func(_v: float) -> void: _mark_tabs.call_deferred(false))
 	var row := UiKit.hbox(6)
 	_strip.add_child(row)
 	var none := UiStyle.box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 8)
@@ -90,6 +103,25 @@ func _ready() -> void:
 	UiNav.add_to(self)
 	UiSettings.shared().changed.connect(_on_setting)
 	open_app(app if app != "" else "Jobs")
+
+
+## Half a tab at an end could be the whole strip, so an arrow says there is more that way.
+func _mark_tabs(keep := true) -> void:
+	var whole: float = _strip.get_child(0).get_combined_minimum_size().x
+	var over := whole > (_strip.get_parent() as Control).size.x + 1.0
+	_less.visible = over
+	_more.visible = over
+	var slide := _strip.get_h_scroll_bar()
+	_less.modulate.a = 1.0 if slide.value > 1.0 else 0.0
+	_more.modulate.a = 1.0 if slide.value + slide.page < slide.max_value - 1.0 else 0.0
+	# The strip changed its width or its tabs: the open one stays wholly in view.
+	if keep:
+		_keep_tab.call_deferred()
+
+
+func _keep_tab() -> void:
+	if is_inside_tree() and app != "":
+		_strip.ensure_control_visible(_tabs[app])
 
 
 func _on_setting(key: String) -> void:
@@ -138,6 +170,9 @@ func pages() -> Array[String]:
 func _input(e: InputEvent) -> void:
 	if not is_visible_in_tree() or not e.is_pressed() or e.is_echo():
 		return
+	if _read_past(e):
+		get_viewport().set_input_as_handled()
+		return
 	var by := 0
 	if e is InputEventJoypadButton:
 		by = {JOY_BUTTON_LEFT_SHOULDER: -1, JOY_BUTTON_RIGHT_SHOULDER: 1}.get(e.button_index, 0)
@@ -152,6 +187,24 @@ func _input(e: InputEvent) -> void:
 	if by != 0:
 		step(by)
 		get_viewport().set_input_as_handled()
+
+
+## With columns under each other there are words past the last button, and past the first on the way back.
+## Up and down move the page there, where they would otherwise leave for the tabs.
+func _read_past(e: InputEvent) -> bool:
+	var f := get_viewport().gui_get_focus_owner()
+	var list: ScrollContainer = _page.get_child(0) as ScrollContainer if _page.get_child_count() > 0 else null
+	if not _stacked() or list == null or f == null or not list.is_ancestor_of(f):
+		return false
+	for d: Array in [["ui_down", 1.0], ["ui_up", -1.0]]:
+		if e.is_action_pressed(d[0]):
+			for b: Button in list.find_children("*", "Button", true, false):
+				if not b.disabled and (b.global_position.y - f.global_position.y) * d[1] > 1.0:
+					return false
+			var before := list.scroll_vertical
+			list.scroll_vertical += int(d[1]) * 120
+			return list.scroll_vertical != before
+	return false
 
 
 ## Leaves the "Drop this job?" question first. True when it used the press.
@@ -296,7 +349,18 @@ func _plain(title: String, sentence: String) -> void:
 	_page.add_child(UiKit.scroll(v))
 
 
+## At large text two columns have no room side by side: names break into letters and values are cut.
+static func _stacked() -> bool:
+	return float(UiSettings.shared().get_value("text_scale")) >= 1.35
+
+
 func _two(left: Control, right: Control, ratio: float) -> void:
+	if _stacked():
+		var both := UiKit.vbox(28)
+		both.add_child(left)
+		both.add_child(right)
+		_page.add_child(UiKit.scroll(both))
+		return
 	var h := UiKit.hbox(28)
 	_page.add_child(h)
 	var a := UiKit.scroll(left)
@@ -319,7 +383,7 @@ func _jobs() -> void:
 	_live.append(func() -> void: clock.text = state.clock)
 	right.add_child(clock)
 	right.add_child(UiKit.line())
-	right.add_child(_fact("Money", func() -> String: return UiWords.number(float(state.money)) if state.money != null else ""))
+	right.add_child(_fact("Money", func() -> String: return "%s credits" % UiWords.number(float(state.money)) if state.money != null else ""))
 	right.add_child(_fact("Health", func() -> String: return _share(state.person, "health")))
 	right.add_child(_fact("Suit air", func() -> String: return _share(state.person, "air")))
 	right.add_child(_fact("Crew", func() -> String: return "%d online" % state.crew.filter(func(c: Dictionary) -> bool: return c.get("online", false)).size() if not state.crew.is_empty() else ""))
@@ -367,7 +431,7 @@ func _job(j: Dictionary) -> Control:
 	v.add_child(h)
 	v.add_child(UiKit.wrapped(str(j.get("line", ""))))
 	if str(j.get("stage", "")) != "":
-		v.add_child(UiKit.wrapped("Next: %s" % j["stage"], "Strong"))
+		v.add_child(UiKit.wrapped("Next: %s" % j.get("now", j["stage"]), "Strong"))
 	if str(j.get("hint", "")) != "":
 		v.add_child(UiKit.wrapped(str(j["hint"]), "Quiet"))
 	# What you have found out so far, in an investigation.
@@ -382,7 +446,7 @@ func _job(j: Dictionary) -> Control:
 	var row := _flow()
 	v.add_child(row)
 	if asking != null and asking == id:
-		row.add_child(UiKit.wrapped("Drop this job? You will not be paid."))
+		row.add_child(UiKit.wrapped("Drop this job? You will not be paid." + (" You also lose the %s credits held for it." % UiWords.number(float(j["deposit"])) if int(j.get("deposit", 0)) > 0 else "")))
 		row.add_child(_small("Keep it", func() -> void:
 			asking = null
 			_build(), "keep"))
@@ -435,8 +499,13 @@ func _map() -> void:
 	h.add_child(name_label)
 	h.add_child(trip)
 	var choose := func() -> void:
-		if not UiMapView.is_here(state, view.current) and not UiMapView.is_course(state, view.current):
+		if UiMapView.is_open(state, view.current) and not UiMapView.is_here(state, view.current) and not UiMapView.is_course(state, view.current):
 			course_chosen.emit(view.current)
+	var full := _small("Full map", func() -> void: go.emit("map"), "full")
+	h.add_child(full)
+	# Up from the tab comes to it, and not to the chart, where the arrows go from place to place.
+	_tabs["Map"].focus_neighbor_top = _tabs["Map"].get_path_to(full)
+	full.tree_exiting.connect(func() -> void: _tabs["Map"].focus_neighbor_top = NodePath())
 	var b := _small("Set course", choose, "course")
 	h.add_child(b)
 	view.accepted.connect(func(_id: String) -> void: choose.call())
@@ -446,10 +515,13 @@ func _map() -> void:
 		var set := UiMapView.is_course(state, view.current)
 		var job := UiMapView.job_elsewhere(state, view.current)
 		name_label.text = UiMapView.PLACES[view.current][0]
-		b.disabled = here or set
+		var closed := not UiMapView.is_open(state, view.current)
+		b.disabled = here or set or closed
 		b.text = "You are here" if here else ("Course is set" if set else "Set course")
 		trip.theme_type_variation = ""
-		if job != "" and not here:
+		if closed:
+			trip.text = "Not open yet"
+		elif job != "" and not here:
 			trip.text = "Your job goes to %s" % job
 		elif live.get("trip_min") == null or here:
 			trip.text = "" if here else str(live.get("note", ""))
@@ -470,6 +542,8 @@ func _money() -> void:
 		for to: Array in [["Player contracts", "contract"], ["Buy and sell", "trade"]]:
 			ways.add_child(_small(to[0], func() -> void: go.emit(to[1]), to[1]))
 		v.add_child(ways)
+		# Only the two ports have shops, so "Buy and sell" answers no anywhere else.
+		v.add_child(UiKit.wrapped("Buy and sell at Corrin Ring or Vantry.", "Quiet"))
 	if state.money_log.is_empty():
 		v.add_child(UiKit.wrapped("Nothing paid or spent yet.", "Quiet"))
 	for m in state.money_log:

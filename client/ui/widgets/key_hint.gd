@@ -2,8 +2,12 @@ class_name UiKeyHint
 extends HBoxContainer
 ## A key cap and a plain verb. Follows the player's bindings and the device in their hand.
 
+## A flight stick's word for a controller's, where it has the same thing. With no word the hint is hidden.
+const STICK := {"A": "Button 1", "B": "Button 2", "D-pad": "Hat", "Right stick": "Twist"}
+
 var action := ""
 var fixed := "" ## shown instead of a binding, for menu keys such as "Enter"
+var caps: Array = [] ## for menu keys, which are fixed: [keyboard, controller, flight stick]
 var controls: UiControls
 var _cap: Label
 var _text: Label
@@ -36,15 +40,30 @@ static func make(id: String, text: String, c: UiControls = null, cap_last := fal
 	return k
 
 
+## A hint for a menu key: its cap on a keyboard and on a controller. A flight stick's follows unless given.
+static func menu(keys: String, pad: String, text: String, c: UiControls, stick: Variant = null) -> UiKeyHint:
+	var k := make("", text, c)
+	k.caps = [keys, pad, STICK.get(pad, "") if stick == null else stick]
+	return k
+
+
 func _ready() -> void:
 	if controls != null:
-		controls.device_changed.connect(func(_d: String) -> void: refresh())
+		controls.device_changed.connect(_on_device)
 	UiBindings.shared().changed.connect(refresh)
 	refresh()
 
 
+func _on_device(_d: String) -> void:
+	refresh()
+
+
 func refresh() -> void:
-	_cap.text = fixed if fixed != "" else UiBindings.shared().glyph(action, controls.device if controls else "keys")
+	var device := controls.device if controls else "keys"
+	if not caps.is_empty():
+		fixed = caps[UiBindings.DEVICES.find(device)]
+		visible = fixed != ""
+	_cap.text = fixed if fixed != "" else UiBindings.shared().glyph(action, device)
 
 
 func fold(most: float) -> void:

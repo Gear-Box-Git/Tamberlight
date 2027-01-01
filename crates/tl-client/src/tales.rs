@@ -260,10 +260,11 @@ impl Tales {
             } else if let Some(who) = beat.filter(|b| !card.asking && b.goal.0 == Verb::Talk).map(|b| b.goal.1.as_str()) {
                 lead = self.standing(who).and_then(over).map(|p| (p, self.name(who)));
             }
-            if let Some(end) = self.clock {
-                let left = (end.0 as f64 * TICK_DT - view.now()).max(0.0).ceil();
-                now = format!("{now}, {left} s left");
-            }
+            let left = self.clock.map(|end| (end.0 as f64 * TICK_DT - view.now()).max(0.0).ceil() as u64);
+            let time = left.map(|s| format!("{}:{:02} left", s / 60, s % 60)).or_else(|| {
+                let job = into["objective"]["time"].as_str().filter(|t| !t.is_empty())?;
+                Some(format!("Job: {job}"))
+            });
             steps.push(json!({ "text": now, "done": false }));
             // A job in hand stays in sight below.
             if let Some(job) = into["objective"]["steps"][0]["text"].as_str() {
@@ -271,7 +272,7 @@ impl Tales {
             }
             let hint = if card.asking { "" } else { stage.way.as_str() };
             into["errand"] = json!({ "aboard": task.is_some_and(|t| t.act == Act::Aboard) });
-            into["objective"] = json!({ "title": story.title, "steps": steps, "hint": hint });
+            into["objective"] = json!({ "title": story.title, "steps": steps, "hint": hint, "time": time });
         }
         let sought = self.seeking.as_ref().and_then(|s| self.words.as_ref()?.0.stories.get(s));
         if let Some(who) = sought.and_then(|s| s.beat(&s.start)).map(|b| b.goal.1.as_str()) {
