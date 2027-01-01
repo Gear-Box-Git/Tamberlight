@@ -17,10 +17,11 @@ use std::{
     time::{Duration, Instant},
 };
 use tl_core::{AccountId, TxId};
-use tl_ledger::{Asset, Batch, DayTotal, DayTotals, Entry, Holder, Outcome, RecordChange, Storage, TxRecord, MINT};
+use tl_ledger::{Asset, Batch, Behind, DayTotal, DayTotals, Entry, Holder, Outcome, RecordChange, Storage, TxRecord, MINT};
 use tl_store::SqliteStore;
 
 const SAVE: &str = "TL_STORE_KILL_TEST_SAVE";
+const BEHIND: &str = "TL_STORE_KILL_TEST_BEHIND";
 
 /// The `n`th change of the stream, counting from 1. Its records name `n`.
 fn change(n: u64) -> Batch {
@@ -52,7 +53,13 @@ fn child() {
     let mut s = SqliteStore::open(save).unwrap();
     let mut out = std::io::stdout().lock();
     writeln!(out, "\nopen").unwrap();
-    for n in latest(&mut s) + 1.. {
+    let first = latest(&mut s) + 1;
+    if std::env::var_os(BEHIND).is_some() {
+        // As the server does: many changes wait at any time, and only what is written is told of.
+        write_behind(Behind::new(s).unwrap(), first, out);
+        return;
+    }
+    for n in first.. {
         s.start_day(day(n)).unwrap();
         assert_eq!(s.commit(&change(n)).unwrap(), Outcome::Applied);
         // Three days are kept, and the rest goes a few at a time.
@@ -61,8 +68,27 @@ fn child() {
     }
 }
 
-fn start(save: &Path) -> (Child, Receiver<String>) {
-    let mut child = Command::new(std::env::current_exe().unwrap())
+fn write_behind(mut s: Behind<SqliteStore>, first: u64, mut out: impl Write) {
+    let mut told = 0;
+    for n in first.. {
+        assert_eq!(s.commit(&change(n)).unwrap(), Outcome::Applied);
+        while s.written() > told || s.queued() > told + 20 {
+            if s.written() > told {
+                told += 1;
+                writeln!(out, "saved {}", first + told - 1).unwrap();
+            } else {
+                sleep(Duration::from_micros(100));
+            }
+        }
+    }
+}
+
+fn start(save: &Path, behind: bool) -> (Child, Receiver<String>) {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    if behind {
+        command.env(BEHIND, "yes");
+    }
+    let mut child = command
         .args(["child", "--exact", "--nocapture"])
         .env(SAVE, save)
         .stdout(Stdio::piped())
@@ -132,11 +158,21 @@ impl Replay {
 
 #[test]
 fn killed_while_saving() {
-    let save = common::folder("kill").join("save.db");
+    // One commit may have been saved with nobody told.
+    killed("kill", false, 1);
+}
+
+#[test]
+fn killed_while_saving_in_a_second_thread() {
+    killed("kill_behind", true, 21);
+}
+
+fn killed(name: &str, behind: bool, untold: u64) {
+    let save = common::folder(name).join("save.db");
     let mut replay = Replay::default();
     let mut rng = rand::rng();
     for round in 1..=20 {
-        let (mut child, lines) = start(&save);
+        let (mut child, lines) = start(&save, behind);
         let mut seen: Vec<String> = Vec::new();
         // Wait for some commits, then a little longer, to land anywhere inside the next ones.
         let wait_for = rng.random_range(1..150);
@@ -152,8 +188,7 @@ fn killed_while_saving() {
         let mut s = reopen(&save);
         let last = latest(&mut s);
         println!("round {round}: told {told}, found {last}");
-        // One commit may have been saved with nobody told.
-        assert!(last == told || last == told + 1, "round {round}: told {told}, found {last}");
+        assert!((told..=told + untold).contains(&last), "round {round}: told {told}, found {last}");
         replay.up_to(last);
         replay.check(&mut s);
         // Old and new.
@@ -170,7 +205,7 @@ fn killed_while_starting() {
     let mut rng = rand::rng();
     for round in 1..=20 {
         let save = dir.join(format!("{round}.db"));
-        let (mut child, lines) = start(&save);
+        let (mut child, lines) = start(&save, false);
         sleep(Duration::from_micros(rng.random_range(0..30_000)));
         child.kill().unwrap();
         child.wait().unwrap();

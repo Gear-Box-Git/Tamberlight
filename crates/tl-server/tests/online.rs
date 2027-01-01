@@ -100,6 +100,12 @@ struct Player {
     flying: f64,
     /// Guess with the wrong engine power, to show that corrections happen when they should.
     wrong: bool,
+    /// When the last picture came, the longest wait for one, and how early the inputs then were.
+    heard: Option<Instant>,
+    silence: Duration,
+    margin: i32,
+    /// Number of each answer that came, and whether it was yes.
+    answers: Vec<(u32, bool)>,
     balance: Option<i64>,
     offers: Vec<u64>,
     active: Vec<u64>,
@@ -152,6 +158,10 @@ impl Player {
             flown: 0.0,
             flying: 0.0,
             wrong: false,
+            heard: None,
+            silence: Duration::ZERO,
+            margin: 0,
+            answers: vec![],
             balance: None,
             offers: vec![],
             active: vec![],
@@ -188,9 +198,16 @@ impl Player {
                     self.offers = offers.iter().map(|o| o.id).collect();
                     self.active = active.iter().map(|o| o.id).collect();
                 }
-                ClientEvent::Message(ToClient::Reply { result: Ok(()), .. }) => self.done += 1,
+                ClientEvent::Message(ToClient::Reply { seq, result }) => {
+                    self.done += u32::from(result.is_ok());
+                    self.answers.push((seq, result.is_ok()));
+                }
                 ClientEvent::Message(_) => {}
                 ClientEvent::Snapshot { snap, own, margin } => {
+                    if let Some(last) = self.heard.replace(Instant::now()) {
+                        self.silence = self.silence.max(last.elapsed());
+                    }
+                    self.margin = margin;
                     if let Some(c) = &mut self.clock {
                         c.feedback(snap.tick, margin);
                     }
@@ -363,6 +380,89 @@ fn killing_the_server_loses_nothing() {
     // Every credit and item sums to zero against the mint, and nothing exists twice.
     let audit = ledger.audit().unwrap();
     println!("{} requests worked, {owned} things owned, {audit:?}", done);
+}
+
+/// A disk that takes a second and a half for everything once held the whole world up at every save. Now the world goes
+/// on, and a player hears that something is done only when it is on the disk.
+#[test]
+fn the_world_goes_on_while_a_slow_disk_saves() {
+    let folder = Folder::new();
+    let id = Identity::generate().unwrap();
+    launch(&folder.0, &[&id]);
+    let server = Program::start_with(&folder.0, 0, &["--slow-disk", "1500"]);
+    let (player, account) = Player::new(server.addr, "Ann", id);
+    let mut players = [player];
+    let (mut ready, mut asked, mut done) = (None, None, None);
+    run_until(&mut players, |t, players| {
+        let p = &mut players[0];
+        assert!(t < 60.0, "nothing came of it: asked {asked:?}, done {done:?}");
+        // Long enough to settle in, and then to have the world saved at least once.
+        if ready.is_none() && p.flying > 2.0 {
+            ready = Some(t);
+            p.silence = Duration::ZERO;
+            p.client.request(Action::ListJobs);
+        }
+        if asked.is_none() {
+            if let Some(offer) = p.offers.pop() {
+                asked = p.client.request(Action::AcceptJob { offer }).map(|seq| (seq, t));
+            }
+        }
+        if let (Some((seq, at)), None) = (asked, done) {
+            done = p.answers.iter().find(|a| a.0 == seq).map(|a| (a.1, t - at));
+        }
+        done.is_some() && ready.is_some_and(|r| t - r > 12.0)
+    });
+    let (taken, after) = done.unwrap();
+    println!("answered after {after:.2} s, longest silence {:?}", players[0].silence);
+    assert!(taken);
+    assert!(after > 1.4, "said to be done before it was on the disk: {after} s");
+    assert!(players[0].silence < Duration::from_millis(900), "the world stood still for {:?}", players[0].silence);
+    // A late change is still saved when it is told to stop.
+    let job = players[0].active[0];
+    players[0].client.request(Action::AbandonJob { job });
+    let asked = Instant::now();
+    run_until(&mut players, |_, p| !p[0].active.contains(&job) || asked.elapsed().as_secs() > 10);
+    let balance = players[0].balance.unwrap();
+    drop(players);
+    server.close();
+    let mut ledger = tl_ledger::Ledger::open(tl_store::SqliteStore::open(folder.0.join("world.tlsave")).unwrap()).unwrap();
+    assert_eq!(ledger.credits(account), balance);
+    let jobs = ledger.records(tl_jobs::KIND_JOB).unwrap();
+    assert!(!jobs.iter().any(|(k, _)| *k == job.to_string()), "{job} is still there");
+    ledger.audit().unwrap();
+}
+
+/// The whole program stands still for a while, as on a computer that is busy with something else.
+#[cfg(unix)]
+#[test]
+fn controls_work_again_right_after_the_server_stood_still() {
+    let folder = Folder::new();
+    let id = Identity::generate().unwrap();
+    launch(&folder.0, &[&id]);
+    let server = Program::start(&folder.0, 0);
+    let signal = |name: &str| assert!(Command::new("kill").args([name, &server.child.id().to_string()]).status().unwrap().success());
+    let mut players = [Player::new(server.addr, "Ann", id).0];
+    let (mut stopped, mut going, mut fine) = (None, None, None);
+    run_until(&mut players, |t, players| {
+        let p = &players[0];
+        assert!(t < 60.0, "never in time again: inputs are {} ticks early", p.margin);
+        if stopped.is_none() && p.flying > 3.0 {
+            signal("-STOP");
+            stopped = Some(t);
+        }
+        if going.is_none() && stopped.is_some_and(|s| t - s > 4.0) {
+            signal("-CONT");
+            going = Some(t);
+        }
+        // The first pictures were on their way before.
+        if fine.is_none() && going.is_some_and(|g| t - g > 0.2) && (0..=8).contains(&p.margin) {
+            fine = Some(t - going.unwrap());
+        }
+        fine.is_some()
+    });
+    println!("in time again after {:.2} s", fine.unwrap());
+    assert!(fine.unwrap() < 2.0, "{fine:?}");
+    assert_eq!((players[0].joins, players[0].lost), (1, 0));
 }
 
 #[test]

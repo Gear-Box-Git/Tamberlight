@@ -70,7 +70,7 @@ Do not read the clock or use `HashMap` order for anything that players can see. 
 
 ## Saving
 
-There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all.
+There is one save and one way into it: `self.jobs.ledger_mut().commit(Batch { tx, entries, records })`. A batch is written whole or not at all. `commit` returns before it is on the disk. The answer to the player's request waits until it is, and after a crash only the latest batches can be missing, so never tell anyone outside the server that something is saved for good.
 
 - **Money and items** are `entries`. Never keep a balance or an owner of your own.
 - **Everything else** is a record: a kind, a key and JSON bytes. Pick your own kind, such as `ship_systems`, and put the constant in `src/save.rs`.
