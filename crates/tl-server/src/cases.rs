@@ -44,6 +44,16 @@ impl Cases {
         Ok(Self { truth, held: HashMap::new() })
     }
 
+    /// An investigation that came from another server. Whoever did it there did it here.
+    pub fn take_in(&mut self, job: u64, saved: &[u8]) {
+        self.truth.extend(serde_json::from_slice(saved).ok().map(|t| (job, t)));
+    }
+    /// One that went to another server.
+    pub fn gone(&mut self, job: u64) {
+        self.truth.remove(&job);
+        self.held.remove(&job);
+    }
+
     /// Every tick, before anything can be scanned. Returns the crews whose notes have changed.
     pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, visitors: &HashMap<AccountId, Visitor>, into: impl Fn(&Pose, FrameId) -> Option<Pose>, now: u64, dt: f64) -> Result<Vec<AccountId>, JobError> {
         let new: Vec<_> = under_way(jobs).filter(|j| !self.truth.contains_key(&j.id)).map(|j| (j.id, jobs.content().cases[&j.def].suspects.len())).collect();

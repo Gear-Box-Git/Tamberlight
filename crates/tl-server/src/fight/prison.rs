@@ -145,6 +145,7 @@ impl Fight {
     }
 
     pub(super) fn stop(&mut self, h: &mut Here, who: AccountId, on: EntityId) -> Result<(), Refusal> {
+        let hot = self.scan == Some(on);
         let on = self.who(on)?;
         let (me, them) = (&self.fighters[&who], &self.fighters[&on]);
         if on == who || them.is_npc() || apart(h.around, &me.foot.pose(), &them.foot.pose()) > 15.0 {
@@ -153,8 +154,10 @@ impl Fight {
         let area = law::area(h.around.outside_frame(&outside(h.around, &them.foot.pose())));
         let cause = if self.law.book.is_outlaw(on) {
             Some(StopCause::Wanted)
+        } else if self.alarm.contains_key(&on) {
+            Some(StopCause::FitsReport)
         } else {
-            self.alarm.contains_key(&on).then_some(StopCause::FitsReport)
+            hot.then_some(StopCause::ScanHit)
         };
         self.law.unsaved = true;
         let by = me.id;
@@ -209,6 +212,7 @@ impl Fight {
         })?;
         if alive {
             self.lock_up(h, on, made);
+            self.brought_in.push((who, on));
         }
         Ok(())
     }
