@@ -15,8 +15,40 @@ from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
 from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
+from .burrow_ledges import Walls
 
 AX, R = 9.0, 16.2        # height of the shaft's axis and its radius: the big shaft at 0.6 size
+
+
+def dwell(p):
+    """What the people who hide here have brought in with them: a place to sleep, a place to wait, and goods in every corner."""
+    m = Mesh()
+    bunk, hub = Walls(p, m, (-17, 0, 12), 3.0), Walls(p, m, (-8, 0, 12), 4.0)
+    p.put("bw_rug", bunk.o + [0.1, 0, -0.2], 90, scale=0.9)
+    bunk.quilt("w", -0.5, 1.75, 1.9, 1.3, 1)
+    bunk.put("bw_hooks_2", "s", 1.5, 0.04)
+    bunk.sheet("s", -0.2, "burrow", "b_map")
+    bunk.sheet("n", 2.45, "burrow", "b_cards")
+    pb.radio(m, bunk.o + [-2.12, 0.76, 2.5], 200)
+    pb.lantern(m, bunk.o + [-0.5, 0.76, 2.5], 20)
+    pb.stool_table(m, bunk.o + [-2.5, 0, -0.9], 0, 0.24, 0.5)
+    pb.lantern(m, bunk.o + [-2.5, 0.5, -0.9], 70, "#4B6076")
+    p.collide((0.5, 0.5, 0.5), bunk.o + [-2.5, 0.25, -0.9])
+    p.light(bunk.o + [-2.3, 1.0, -0.9], "#FFB468", 1.2, 4, far=40)
+    # where the ways meet: sacks, drink and other people's crates, each marked for somebody
+    for k, (x, z, yaw, label) in enumerate(((-3.55, -3.45, 90, "FLOUR"), (-3.5, -2.95, 75, "SUGAR"), (-3.0, -3.55, 10, "TEA"), (-3.35, -3.2, 40, "SALT"))):
+        pb.sack(m, hub.o + [x, 0.44 if k == 3 else 0, z], yaw, 0.44, 0.52, 0.3, label=label, seed=k)
+    p.collide((1.2, 0.9, 1.2), hub.o + [-3.35, 0.45, -3.3])
+    for n_, x, z, a, s in (("pr_crate_orange", -3.25, 3.2, 4, 0.8), ("pr_crate_white", -3.3, 3.15, -14, 0.6), ("pr_drum", 3.5, 3.5, 20, 1), ("pr_drum", 2.85, 3.55, 70, 1), ("bw_bench_2", 3.5, -3.15, -90, 1)):
+        p.put(n_, hub.o + [x, 1.0 if s == 0.6 else 0, z], a, scale=s)
+    hub.board("s", 3.1, ("b_listen", "b_ore", "b_find"))
+    hub.sheet("w", 3.1, "burrow", "b_miner", 2.1)
+    hub.fix(pb.clock, "n", 3.05, 2.2, hour=2, minute=35)
+    pb.hard_hat(m, hub.o + [3.5, 1.16, 3.5], 40)
+    for i in range(5):
+        pb.bottle(m, hub.o + [2.7 + 0.13 * i, 0.89, 3.5 + 0.06 * (i % 2)], 50 * i, ("#3B4A2A", "#5A3A1E")[i % 2], label="GIN")
+    m.merge(B.sign("NO WAY THROUGH", size=0.17, mat="yellow"), (-8, 3.5, 15.75), ry(180))
+    p.own_mesh("dwell", m)
 
 
 @pb.thrift(0.0012, 0.0035)
@@ -148,6 +180,7 @@ def build():
     for n_, x, z, a in (("pr_crate_orange", 2.9, 10.2, 5), ("pr_crate_green", 2.9, 11.6, -4), ("pr_crate_white", 2.9, 13.0, 2), ("pr_crate_teal", 1.4, 14.0, 9)):
         p.put(n_, (x, 0, z), a)
     p.put("pr_crate_white", (2.9, 1.25, 10.9), 12, scale=0.8).put("bw_shelves_b", (0.4, 0, 9.05), 0).put("bw_bunk_c", (-17, 0, 9.05), 0).put("bw_table_2", (-18.3, 0, 14.3), 0).put("bw_chair", (-18.1, 0, 13.4), 0)
+    dwell(p)
     p.light((0.8, 1.6, -9.2), "#FF9A4A", 16, 18, shadow=True, far=120)
     p.light((11.0, 5.4, -17), "#FFB468", 7, 18, far=200).light((-8, 3.2, 1.4), "#FF5A3A", 5, 9, far=120)
     w = Mesh()
@@ -158,7 +191,7 @@ def build():
             p.put("bw_lamp", c[j])
         p.light(c[7] - [0, 0.5, 0], "#FFC27A", 7, 15, far=150)
     p.own_mesh("wire", w)
-    p.light((-8, 2.6, 12), "#FFB468", 1.8, 8, far=40).light((1, 2.4, 12), "#FFE3C0", 1.6, 6, far=40).light((-17, 2.2, 12.6), "#FFB468", 1.5, 6, far=40)
+    p.light((-8, 2.6, 12), "#FFB468", 1.8, 8, far=40).light((1, 2.4, 12), "#FFE3C0", 1.6, 6, far=40).light((-18.2, 1.5, 13.6), "#FFB468", 2.2, 6, far=40)
     p.point("term_fuel", "terminal", (9.6, 0, -20), 1.6, label="Fuel").point("term_repair", "terminal", (-6.0, 0, -8.0), 1.6, label="Repair")
     p.point("term_fence", "terminal", (5.0, 0, -6.6), 1.5, label="No questions").point("term_vault", "terminal", (0.6, 0, 12), 1.6, label="Vault").point("bed_1", "bed", (-17, 0, 10.5), 1.3, label="Rest")
     p.volume("gravity_deck", "gravity", (0, 5, -19.5), (32, 11, 47), (0, -9.81, 0)).volume("gravity_in", "gravity", (-8, 2.5, 11.5), (26, 6, 15), (0, -9.81, 0))
