@@ -35,5 +35,15 @@
 {"check": "signs", "what": "something covers it", "part": "own:street_signs/paint_white", "at": [47.63, 4.48, 1.68], "size": [1.1, 0.23], "hidden": 0.17, "faces": [1.0, 0.0, 0.0], "by": "own:street_shops_0/cloth", "by_at": [47.25, 2.62, 1.84], "views": 5},
 {"check": "signs", "what": "something covers it", "part": "own:street_signs/paint_white", "at": [68.17, 4.8, -1.84], "size": [0.73, 0.14], "hidden": 0.12, "faces": [-1.0, -0.0, -0.0], "by": "own:street_shops_1/cloth", "by_at": [66.75, 2.62, -1.79], "views": 6},
 {"check": "signs", "what": "something covers it", "part": "own:street_signs/paint_white", "at": [68.23, 4.81, -1.84], "size": [0.74, 0.14], "hidden": 0.23, "faces": [1.0, 0.0, 0.0], "by": "own:street_shops_1/cloth", "by_at": [66.75, 2.62, -1.79], "views": 7},
-{"check": "signs", "what": "something covers it", "part": "own:street_signs/paint_white", "at": [81.53, 5.13, -1.67], "size": [1.1, 0.08], "hidden": 0.15, "faces": [1.0, 0.0, 0.0], "by": "own:street_houses_s1/black", "by_at": [82.5, 4.7, -1.8], "views": 5}
+{"check": "signs", "what": "something covers it", "part": "own:street_signs/paint_white", "at": [81.53, 5.13, -1.67], "size": [1.1, 0.08], "hidden": 0.15, "faces": [1.0, 0.0, 0.0], "by": "own:street_houses_s1/black", "by_at": [82.5, 4.7, -1.8], "views": 5},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:street_shops_1/plaster", "other": "own:street_shops_1/timber_dark", "at": [84.0, 2.06, 2.55], "area": 3.58, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:clinic/glass", "other": "own:clinic/paint_white", "at": [71.67, 1.3, 2.83], "area": 0.287},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "pt_hut#0/steel_dark", "other": "pt_hut#0/white", "at": [24.62, 2.13, 20.08], "area": 0.081},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:street_houses_n0/brick_dark", "other": "own:street_houses_n0/timber", "at": [36.89, 2.5, 2.34], "area": 0.035, "times": 2},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:street_houses_s1/glass_dark", "other": "own:street_houses_s1/timber", "at": [81.26, 2.5, -2.54], "area": 0.033, "times": 4},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:street_houses_s1/concrete", "other": "own:street_houses_s1/glass_dark", "at": [78.0, 3.72, -6.54], "area": 0.027},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:street_houses_n1/brick", "other": "own:street_houses_n1/timber", "at": [91.24, 2.5, 2.49], "area": 0.02},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:street_back_a/brick", "other": "own:street_back_a/timber", "at": [38.7, 2.45, -13.49], "area": 0.017},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:street_houses_n1/glass_dark", "other": "own:street_houses_n1/timber", "at": [67.3, 6.15, 2.64], "area": 0.015},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:door_clinic/paint_white", "other": "own:door_clinic/sign_green", "at": [68.15, 1.02, 3.02], "area": 0.01}
 ]

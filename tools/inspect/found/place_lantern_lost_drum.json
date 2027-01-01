@@ -14,5 +14,11 @@
 {"check": "ends", "what": "rail or rod has a bare cut end", "part": "ld_stove#0/black", "at": [-7.44, 3.5, 27.01], "thick": 0.16, "long": 2.51, "points": [-0.0, 1.0, -0.0], "free": 2.51},
 {"check": "ends", "what": "pipe ends in the air", "part": "own:camp/steel", "at": [8.4, 5.0, 2.7], "thick": 0.1, "long": 5.0, "points": [0.0, 1.0, 0.0], "free": 3.0},
 {"check": "moves", "what": "door goes through it", "part": "own:camp/flagstone", "at": [-0.44, 0.04, 15.67], "mover": "own:door_camp_outer", "deep": 1.19, "open": [0.08, 0.67, 1.0], "size": [3.4, 0.03, 16.0]},
-{"check": "moves", "what": "door goes through it", "part": "own:camp/green", "at": [-2.64, 0.12, 20.16], "mover": "own:door_camp_inner", "deep": 0.61, "open": [0.58, 1.0, 1.0], "size": [18.0, 0.85, 18.0]}
+{"check": "moves", "what": "door goes through it", "part": "own:camp/green", "at": [-2.64, 0.12, 20.16], "mover": "own:door_camp_inner", "deep": 0.61, "open": [0.58, 1.0, 1.0], "size": [18.0, 0.85, 18.0]},
+{"check": "trips", "what": "lip across the floor", "part": "own:camp/flagstone", "at": [-1.71, 0.05, 3.21], "high": 0.045, "run": 0.5, "times": 3},
+{"check": "trips", "what": "lip across the floor", "part": "ld_dead_bed#4/timber", "at": [-4.79, 0.07, 12.85], "high": 0.043, "run": 0.7, "times": 3},
+{"check": "trips", "what": "lip across the floor", "part": "own:camp/clay", "at": [-3.89, 0.03, 3.51], "high": 0.025, "run": 0.5, "times": 3},
+{"check": "trips", "what": "lip across the floor", "part": "own:camp/grating", "at": [0.01, 0.05, 19.66], "high": 0.025, "run": 2.3},
+{"check": "trips", "what": "lip across the floor", "part": "own:camp/timber", "at": [0.01, 0.05, 19.99], "high": 0.025, "run": 2.3},
+{"check": "flicker", "what": "two surfaces in one plane", "part": "own:camp/flagstone", "other": "own:camp/grating", "at": [-1.7, 0.04, 18.39], "area": 0.087}
 ]

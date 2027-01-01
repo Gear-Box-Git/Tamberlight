@@ -22,6 +22,8 @@ use crate::{
 #[path = "combat.rs"]
 mod combat;
 /// Ships that jobs bring along. Next to combat, for the same reason.
+#[path = "dampers.rs"]
+mod dampers;
 #[path = "hired.rs"]
 mod hired;
 /// Bodyguards hired by the minute.
@@ -214,6 +216,7 @@ pub struct Game<S> {
     sight: Sight,
     /// Wick drives. `None` until switched on.
     wicks: Option<Wicks>,
+    dampers: dampers::Dampers,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
     hired: hired::Hired,
@@ -667,6 +670,7 @@ impl<S: Storage> Game<S> {
             social: None,
             sight: Sight::default(),
             wicks: None,
+            dampers: Default::default(),
             out: Vec::new(),
             combat: None,
             tales: None,
@@ -888,6 +892,10 @@ impl<S: Storage> Game<S> {
     /// Moves property by hand. For tests and moderators' tools.
     pub fn give(&mut self, tx: TxId, entries: &[tl_ledger::Entry]) {
         self.jobs.ledger_mut().apply(tx, entries).expect("balanced entries");
+    }
+    /// See [`Jobs::vouch`].
+    pub fn vouch(&mut self, who: AccountId) {
+        self.jobs.vouch(who).expect("someone who has joined");
     }
     fn streets(&self) -> Streets<'_> {
         Streets { near: self.near(), stations: &self.stations, work: &self.work, making: self.making.as_ref(), fight: self.fight.as_deref(), combat: self.combat.as_ref() }
@@ -1479,6 +1487,7 @@ impl<S: Storage> Game<S> {
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
+            Action::Damp { on } => self.set_damper(who, on),
             Action::Interact { target, point } if point.starts_with("seat_") => self.take_seat(who, target, &point),
             Action::LeaveSeat => self.leave_seat(who),
             Action::Helmet { on } => {
@@ -1737,16 +1746,31 @@ impl<S: Storage> Game<S> {
             wick::PlotError::NotEnoughGlass => Refusal::NotAllowed,
         })?;
         s.state.landing = None; // it is off somewhere else
+        self.damper_off(ship);
         Ok(())
     }
 
     /// Tells those who can see the ship, and leaves the ember of one that has gone.
     fn wick_news(&mut self, ship: EntityId, what: wick::Event) {
-        let news = if matches!(what, wick::Event::Crossed(_)) { WickNews::Crossed } else { WickNews::Snuffed };
+        let (news, ember) = match what {
+            wick::Event::Crossed(e) => (WickNews::Crossed, Some(e)),
+            wick::Event::Short(e) => (WickNews::Short, Some(e)),
+            wick::Event::Snuffed(Some(wick::Trouble::Damped)) => (WickNews::Damped, None),
+            wick::Event::Snuffed(_) => (WickNews::Snuffed, None),
+        };
         self.send_seen(ship, GameEvent::Wick { ship, news });
-        let wick::Event::Crossed(ember) = what else { return };
+        if matches!(news, WickNews::Short | WickNews::Damped) {
+            self.blame_dampers(ship);
+        }
+        let Some(ember) = ember else { return };
         let (id, tick) = (self.new_id(), self.tick);
-        let Some(s) = self.ships.get_mut(&ship) else { return };
+        let Some(s) = self.ships.get_mut(&ship) else {
+            // A raider's. They are wanted, every one, so theirs burns as long as it does for the wanted.
+            if let Some(w) = &mut self.wicks {
+                w.leave_ember(id, ember, AccountId(0), true, tick);
+            }
+            return;
+        };
         s.state.landing = None; // the pad is a long way behind
         if let Some(w) = &mut self.wicks {
             // Nobody is wanted until the law is switched on.
@@ -2538,7 +2562,9 @@ impl<S: Storage> Game<S> {
             self.watch_ship(id);
             self.go_round(id);
         }
+        self.show_lights();
         self.step_combat();
+        self.step_dampers();
         self.let_out();
         if tick.0.is_multiple_of(5) {
             self.clear_landings();

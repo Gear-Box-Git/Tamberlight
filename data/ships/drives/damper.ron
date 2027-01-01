@@ -1,0 +1,22 @@
+// Which ships can carry a damper, which puts out or pulls short another ship's Wick. Key: file name in
+// data/ships. See docs/WICK_DRIVE.md. Any ship with room for it in the nose can have one, so that small
+// fast ships can hunt by it although they are too small for a Wick of their own.
+// range: metres. force: 0 to 1.
+{
+    // Made for the job, by people who stop ships for a living.
+    "stoat": (range: 18000.0, force: 0.7),
+    "stoat_crew": (range: 20000.0, force: 0.8),
+    "mastiff": (range: 24000.0, force: 0.9),
+    "patience": (range: 30000.0, force: 1.0),
+    // Put together by people who stop ships for a living, in the other sense.
+    "stray": (range: 16000.0, force: 0.55),
+    "pick": (range: 16000.0, force: 0.5),
+    "magpie": (range: 22000.0, force: 0.75),
+    "drudge": (range: 20000.0, force: 0.75),
+    "commons": (range: 26000.0, force: 0.85),
+    // Can be bought.
+    "tern": (range: 18000.0, force: 0.6),
+    "wren": (range: 16000.0, force: 0.55),
+    "relay": (range: 18000.0, force: 0.6),
+    "conger": (range: 18000.0, force: 0.65),
+}

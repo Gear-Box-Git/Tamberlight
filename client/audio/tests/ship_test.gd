@@ -492,6 +492,21 @@ func _wick() -> void:
 	ok(loop(WickSound, "wick/warm") == 0.0, "put out, the hum stops")
 	game.event.emit({"type": "Wick", "ship": 99, "news": "Snuffed"})
 	ok(report(0.2, "System").is_empty(), "someone else's is not heard")
+	var flame := {"in_hand": true, "inside": false, "grip": 1.0}
+	var sound: WickSound = d.find_children("*", "WickSound", true, false)[0]
+	var knocks := func(seconds: float, damped: Variant) -> int:
+		var n := 0
+		for i in int(seconds / 0.1):
+			var was: float = sound._pulse
+			sound._strain({"flame": flame, "damped": damped}, 0.1)
+			n += int(sound._pulse > was)
+		return n
+	var calm: int = knocks.call(3.0, null)
+	flame["grip"] = 0.1
+	var hard: int = knocks.call(3.0, {"way": [1.0, 0.0], "force": 1.0})
+	ok(calm >= 3 and hard > calm, "a flame on the glass knocks, and quicker as the grip goes: %d, %d" % [calm, hard])
+	flame["inside"] = true
+	ok(knocks.call(2.0, null) == 0, "in the ring it does not")
 	played.clear()
 	game.event.emit({"type": "EmberRead", "ember": 5, "to": 2})
 	ok(d._flat.any(func(p: Node) -> bool: return p.playing and "wick/ember" in p.stream.resource_path), "an ember is read")

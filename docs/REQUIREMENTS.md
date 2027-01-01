@@ -1,10 +1,10 @@
 # Tamberlight requirements checklist
 
-225 requirements. All 102 comparison rows are mapped (16 characters, 16 guns, 28 ships, 20 places, 22 jobs, money, law and friends).
+226 requirements. All 102 comparison rows are mapped (16 characters, 16 guns, 28 ships, 20 places, 22 jobs, money, law and friends).
 
 Each line gives an ID, the requirement, how it is accepted, its build step, and its source. `brief` is the master prompt, `#name` is a section of the Tamberlight artifact, and codes such as `S21` are comparison rows, listed in the index at the end. A box is ticked only with evidence: a test that meets its "Accept". Many ticked features are still behind a preview, off in normal play, and a tick says nothing about looks or feel. "Step" is when the item first has to work.
 
-Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 46, step 5: 37, step 6: 11, step 7: 10, step 8: 7, later: 1.
+Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11, step 7: 10, step 8: 7, later: 1.
 
 ## Step 1 items
 
@@ -97,8 +97,9 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 46, step 5: 37, step 6: 11
 - [ ] **FLT-016** Ship size and shape change feel. _Accept:_ Gust response falls with mass; Volt and Reefwright glide farther than Harrow; VTOL ships feel heavy and steady, not wing-like. (step 6; #air)
 - [x] **FLT-017** **[STEP 1]** Space silence turns to roar on descent. _Accept:_ Outside audio level follows air density curve. (step 1; #air; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "outside level climbs smoothly with air density", "roar only grows on the way down".
 - [ ] **FLT-018** Pirate net laid by hand, seen by a good scanner. _Accept:_ Travellers can go round, cut it or be stopped by it; each path is tested. (step 4; S23)
-- [ ] **FLT-019** The Wick: a faster-than-light drive inside Tamber with its own fuel, lampglass. Rocket burns stay as the slower, cheaper way. _Accept:_ Crossing is instant after a visible warm-up of 60 seconds in all, lining up included; pull, damage, nets and fights stop it and the glass burned is lost; no ship leaves a fight or a bounty for free; glass is mined, melted and sold. (step 4; `docs/WICK_DRIVE.md`; Stephen, 31 Dec 2026) _So far:_ playable with `--preview wick`, switched off otherwise: `crates/tl-flight/tests/wick.rs`, `crates/tl-server/tests/wick.rs` and `online.rs`. Fights, nets, the law and buying glass are not joined yet.
-- [ ] **FLT-020** Jump gates to other star systems. _Accept:_ To be designed. (after step 8; Stephen, 31 Dec 2026)
+- [ ] **FLT-019** The Wick: a faster-than-light drive inside Tamber with its own fuel, lampglass. Rocket burns stay as the slower, cheaper way. _Accept:_ Crossing is instant after a visible warm-up of 60 seconds in all, lining up included; pull, damage, nets and fights stop it and the glass burned is lost; no ship leaves a fight or a bounty for free; glass is mined, melted and sold. (step 4; `docs/WICK_DRIVE.md`; Stephen, 31 Dec 2026) _So far:_ playable with `--preview wick`, switched off otherwise: `crates/tl-flight/tests/wick.rs`, `crates/tl-server/tests/wick.rs` and `online.rs`. A damper can also stop it or pull it short (FLT-020). Nets, tethers and buying glass are not joined yet.
+- [ ] **FLT-020** Interdiction and tending the flame: a damper puts out or pulls short another ship's Wick, and the pilot who is warming flies the flame against it. _Accept:_ The warm-up stays 60 seconds; leaving the flame alone is safe with no damper and tending it well saves glass, rest and dark; a damper needs range, aim and a pilot, and a hit knocks it out; the same rules hold for players and raiders; damping an honest traveller is a crime and damping the wanted is not. (step 4; `docs/WICK_DRIVE.md`) _So far:_ playable with `--preview wick`, switched off otherwise: `crates/tl-flight/tests/flame.rs`, `crates/tl-server/tests/interdict.rs` and `client/boot/tests/interdiction.gd`. No law ships exist to damp anybody.
+- [ ] **FLT-021** Jump gates to other star systems. _Accept:_ To be designed. (after step 8; Stephen, 31 Dec 2026)
 
 ## SHP: Ships and fitting
 

@@ -64,10 +64,15 @@ var radar: Array = []
 var radar_range := 2000.0
 ## {"to", "round": name of what this burn only goes round, or null, "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn}
 var burn := {}
-## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "trouble": a key
+## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "short": just out and pulled short, "trouble": a key
 ## of UiWords.WICK or ""}, and with a crossing plotted {"to", "state": "align|ready|warming", "warmed" 0..1, "off_line": degrees,
 ## "distance", "cost": kg, "fuel_after" 0..1 of ordinary fuel on arrival, "enough_to_land": bool}
+## While it warms and the ship is lined up, also {"temper": a key of UiWords.TEMPER, "flame": {"at", "push", "next": [right, up],
+## "ring": its size, "grip" 0..1, "inside", "in_hand", "skill" 0..1}, "damped": {"way": [right, up], "force"} or null,
+## "damped_by": [{"id", "far"}]}
 var wick := {}
+## Only for a ship that carries a damper: {"on", "range" m, "holds": ship or null, "far" m, "grip" 0..1, "prey": the ship lighting
+## a Wick that is nearest our nose, {"id", "far" m, "off" degrees, "warmed" 0..1, "reaches"}}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", or with no tower "open": over a moon where the
 ##  landing computer can find level ground, or "down": standing on it, "distance", "height", "side" m off centre,
 ##  "base": the name of your own base that it goes to, over open ground only,

@@ -144,7 +144,9 @@ func _crossing(w: Dictionary) -> void:
 	for i in 12:
 		var lit := warmed * 12.0 <= i
 		draw_circle(Vector2(56 + i * 48, 150), 13, UiStyle.TEXT if lit else FAINT, lit, -1.0 if lit else 2.0, true)
-	if w.get("glass") != null and float(w.get("glass_max", 0.0)) > 0.0:
+	if w.get("flame") is Dictionary and UiWords.wick_trouble(w) == "":
+		UiFlameGauge.paint(self, Vector2(320, 318), 118.0, w, UiFlameGauge.pair(w["flame"]["at"]))
+	elif w.get("glass") != null and float(w.get("glass_max", 0.0)) > 0.0:
 		_text("Lampglass", Vector2(24, 250), 28, UiStyle.SECONDARY)
 		_right(UiWords.glass(w["glass"]), Vector2(616, 250), 28)
 		_bar(Vector2(24, 268), 592, float(w["glass"]) / float(w["glass_max"]), UiStyle.best())
