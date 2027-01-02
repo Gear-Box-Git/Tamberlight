@@ -421,7 +421,7 @@ func test_the_line_down_is_for_who_is_landing() -> void:
 	var says := func() -> Array: return UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
 	same([UiMarkers.way_down(s).size(), says.call()], [2, ["Coming in too steep. Raise the nose"]], "on the way in")
 	s.landing.merge({"height": 3000.0, "side": 2500.0, "off_line": 2172.0})
-	var facts: Dictionary = UiTripPanel.of(s)
+	var facts: Dictionary = UiTripPanel.content(s)
 	same([facts["side"], facts["rows"].map(func(r: Array) -> String: return r[1])], [null, ["Cleared to land", "2.2 km above the line down", "3,000 m above the pad"]], "the panel leads to the line")
 	same([UiTripPanel.line_words(-40.0), UiTripPanel.line_words(-450.0)], ["On the line down", "450 m below the line down"], "near it and under it")
 	s.landing["verdict"] = "shallow"
