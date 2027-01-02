@@ -1468,6 +1468,18 @@ def casing(ship, at, faces, w, h, d, rows, shut):
     ship.inside.join(m)
 
 
+def over_engine(m, floor, sg):
+    """A cupboard that covers a lift engine, placed already: without its bottom and its back, which would cut through
+    the bell where it stands up inside. sg: the side of the ship, +1 starboard."""
+    def seen(f):
+        v = np.array([m.v[k] for k in f[0][:3]])
+        n = np.cross(v[1]-v[0], v[2]-v[0])
+        n /= np.linalg.norm(n)+1e-12
+        return not (n[2] < -.9 and v[:, 2].max() < floor+.1 or n[0]*sg > .9)
+    m.f = [f for f in m.f if seen(f)]
+    return m
+
+
 def suit_locker(ship, at, faces, w=.6, h=1.75, d=.42, shut=False):
     """Open locker: a suit on its hanger, the helmet on a shelf above. shut: with its doors closed."""
     m = P.box(w, h, .016, "composite", .004, (0, h/2, .010))

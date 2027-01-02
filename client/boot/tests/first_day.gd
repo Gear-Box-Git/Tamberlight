@@ -68,7 +68,7 @@ func _run() -> void:
 	await _wait(0.5)
 	say(_marked() == "Lift", "then to the lift: %s" % _marked())
 	# Straight from the desk to the lift there is a pillar.
-	say(await legs._go([6.0, 10.0], [6.0, 4.0], [10.0, 4.5]) and await legs._use("Open the door", 2.5) and await legs._go([12.3, 4.5]) and await legs._use("Go to your hangar", 15.0), "takes the lift")
+	say(await legs._go([6.0, 10.0], [6.0, 4.0], [10.5, 4.5]) and await legs._use("Open the door", 2.5) and await legs._go([12.3, 4.5]) and await legs._use("Go to your hangar", 15.0), "takes the lift")
 	legs.hall = null
 	await _wait(1.0)
 	var near := func(id: int) -> float: return game.transform_of(id).origin.distance_to(game.transform_of(legs.me).origin)

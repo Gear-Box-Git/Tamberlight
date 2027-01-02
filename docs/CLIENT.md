@@ -31,6 +31,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `ship_order(ask) -> int` | Something about the guns or systems of the ship you are in: an `Ask` from `crates/tl-combat`, such as `{"type": "Repair"}`. Answers like `request` |
 | `turrets_of(ship) -> Dictionary` | Gun name to where it points in the ship's axes, for turrets that somebody works |
 | `follow_body(body, node)` | The same for a moon or a station, so what you put in the node stands on it |
+| `guide_lamps() -> Dictionary` | The lights that a tower told you to follow: `body`, `leaving`, `rows` and `edge`, in that body's axes. Ask when `lamps` in `local_state()` changes; 0 is none. `crates/tl-sim/src/lamps.rs` says where they hang and `client/places/guide_lamps.gd` draws them. `client/boot/tests/follow_lights.gd` calls each tower and looks for them |
 | `talk(sound, rate)`, `stop_talking()` | Sends what the microphone hears to people near. `client/audio/voice_chat.gd` calls these while the `talk` key is held |
 | `talkers()`, `voice_of(id, frames)`, `voice_level(metres)`, `mute_person(id, muted)` | Who is talking, their sound at 48,000 a second, how loud it is from that far, and silencing someone |
 | `true_place(position) -> Array` | A drawn position as `[frame, x, y, z, seconds]`, with 64-bit numbers |

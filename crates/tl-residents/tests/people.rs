@@ -266,3 +266,30 @@ fn cost() {
     (0..100).for_each(|d| drop(town.day(setting, d, &Supply::default())));
     println!("one simulated day: {:?}", clock.elapsed() / 100);
 }
+
+/// A world from before the outposts had people gets them too, and nobody is lost or copied.
+#[test]
+fn an_old_save_gets_people_for_new_homes_from_the_crowded_towns() {
+    let new = LIBRARY.setting.clone();
+    let mut old = new.clone();
+    let since = old.places.iter().position(|p| p.id == "ostrell_canyon_fort").unwrap();
+    old.places.truncate(since);
+    for p in &mut old.places {
+        let home = p.home.as_mut();
+        match (p.id.as_str(), home) {
+            ("vantry", Some(h)) => h.residents = 2150,
+            ("corrin_ring", Some(h)) => h.residents = 900,
+            _ => {}
+        }
+    }
+    let saved = Population::new(&old, 3).save(&old);
+    let town = Population::load(&new, &saved);
+    assert_eq!(town.people().len(), 5000);
+    for p in &new.places {
+        let Some(home) = &p.home else { continue };
+        assert_eq!(town.count_at(&new, &p.id), home.residents, "{}", p.id);
+    }
+    // And once there they stay.
+    let again = Population::load(&new, &town.save(&new));
+    assert_eq!(again.people(), town.people());
+}
