@@ -767,6 +767,7 @@ impl Game {
             "vel": wire::to_script(&me.vel),
             "person": wire::to_script(&me.person),
             "time": self.view.now(),
+            "tram_time": self.view.tram_time(),
             "clock": facts::clock(self.view.now()),
             "ping_ms": self.link.as_ref().map_or(0.0, |l| l.ping()) * 1000.0,
             "pilot": wire::to_script(&self.pilot),
@@ -1230,6 +1231,7 @@ impl Game {
         }
         let ticks: Vec<Tick> = clock.advance(dt).collect();
         let (part, next) = (clock.fraction(), clock.next());
+        self.view.set_tram_time((next.0 as f64 - 1.0 + part) * TICK_DT);
         let seated = self.seat().is_some();
         let gunning = self.you.is_some_and(|y| self.combat.gunning(&self.view, y));
         let Some(link) = self.link.as_mut() else { return };

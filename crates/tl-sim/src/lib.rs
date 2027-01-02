@@ -30,6 +30,7 @@ mod shot;
 mod spacewalk;
 pub mod spots;
 mod suit;
+pub mod tram;
 pub mod wick;
 
 pub use alongside::{alongside, Alongside};

@@ -8,6 +8,8 @@ use godot::prelude::*;
 use std::collections::HashMap;
 use tl_core::{EntityId, FrameId, Pose};
 use tl_foot::PersonRig;
+use tl_sim::tram::line;
+use tl_world::body::VANTRY;
 
 /// On open ground a person is measured from a point near them. It moves along when they are this
 /// far from it, metres.
@@ -17,6 +19,8 @@ struct Drawn {
     floor: InstanceId,
     rig: InstanceId,
     from: Option<Pose>,
+    /// The tram that is the floor under them.
+    car: Option<usize>,
 }
 
 #[derive(Default)]
@@ -26,7 +30,7 @@ impl People {
     /// `rig` must be a child of a node that nothing else moves.
     pub fn add(&mut self, id: EntityId, rig: &Gd<PersonRig>) {
         if let Some(floor) = rig.get_parent() {
-            self.0.insert(id, Drawn { floor: floor.instance_id(), rig: rig.instance_id(), from: None });
+            self.0.insert(id, Drawn { floor: floor.instance_id(), rig: rig.instance_id(), from: None, car: None });
         }
     }
 
@@ -55,19 +59,29 @@ impl Drawn {
             return false;
         };
         let (Some(pose), Some(steps)) = (view.pose(id), view.stepping(id)) else { return true };
-        let from = floor_for(self.from, pose);
+        let on = |n| tram(n, view.tram_time());
+        let old = self.car.map_or(self.from, |n| Some(on(n)));
+        let car = (pose.frame == FrameId::Body(VANTRY)).then(|| line().riding(pose.pos, view.tram_time())).flatten().map(|c| c.0);
+        let from = car.map_or_else(|| floor_for(self.from.filter(|_| self.car.is_none()), pose), on);
         let Some(at) = view.draw_pose(from) else { return true };
         floor.set_global_transform(transform(at));
+        let back = from.rot.inverse();
         let mut rig = rig.bind_mut();
-        if let Some(old) = self.from.filter(|old| *old != from).and_then(|old| view.seen_from(old, from.frame)) {
-            rig.rebase(quat(old.rot), vec(old.pos - from.pos));
+        if let Some(old) = old.filter(|old| *old != from).and_then(|old| view.seen_from(old, from.frame)) {
+            rig.rebase(quat(back * old.rot), vec(back * (old.pos - from.pos)));
         }
-        self.from = Some(from);
-        let at = transform((pose.pos - from.pos, pose.rot));
+        (self.from, self.car) = (Some(from), car);
+        let at = transform((back * (pose.pos - from.pos), back * pose.rot));
         rig.set_holding(steps.holding);
-        rig.set_motion(at.origin, at.basis, vec(steps.vel), steps.stance as i32, steps.look_yaw, steps.look_pitch);
+        rig.set_motion(at.origin, at.basis, vec(back * steps.vel), steps.stance as i32, steps.look_yaw, steps.look_pitch);
         true
     }
+}
+
+/// A car of Vantry's tram, as something to stand on.
+fn tram(n: usize, seconds: f64) -> Pose {
+    let at = line().car_at(n, seconds);
+    Pose { frame: FrameId::Body(VANTRY), pos: at.pos, rot: at.rot }
 }
 
 fn floor_for(last: Option<Pose>, person: Pose) -> Pose {
@@ -83,7 +97,7 @@ pub fn vec(v: DVec3) -> Vector3 {
     Vector3::new(v.x as f32, v.y as f32, v.z as f32)
 }
 
-fn quat(r: DQuat) -> Quaternion {
+pub fn quat(r: DQuat) -> Quaternion {
     Quaternion::new(r.x as f32, r.y as f32, r.z as f32, r.w as f32).normalized()
 }
 

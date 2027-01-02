@@ -7,8 +7,9 @@ import numpy as np
 
 from ..kit.mesh import I3, Mesh, align_y, catenary, ry, smooth_path
 from ..kit.place import OUT
-from ..kits.canyon import KIT, craft, tram_car
+from ..kits.canyon import CABLE, CAR, KIT, TRACK, craft
 from .bays import taken
+from .port import SIDE_X, flood
 
 PROFILE = np.array([(0, -262), (80, -258), (140, -205), (150, -160), (195, -154), (207, -92), (250, -86), (262, -3), (330, 0),
                     (345, 62), (385, 68), (400, 130), (430, 135), (450, 172), (600, 185), (1500, 235)], float)
@@ -138,94 +139,142 @@ def bridges(p):
 
 
 # ---------------------------------------------------------------- tram
+# The line is written to vantry_tram.json. client/places/tram.gd draws the cars from it and crates/tl-sim/src/tram.rs
+# makes them solid, all by the sum in car_at. `samples` in the file holds all three to the same answer.
+UNDER_TRAM = {(1, 198): "cy_block_low_a", (-1, 422): "cy_block_low_b", (-1, 513): "cy_block_low_a"}  # low houses where the cars pass over a terrace
 STOPS = [("Port", (31, 6, 78)), ("Old Town", None), ("East Wall", None), ("The Towers", None)]
-CABLE = 7.2  # height of the cable over a platform
-TRACK = 3.0  # each way runs this far to its own side
+# Masts hold the cable clear of the canyon wall: after which stop, how far along to the next, how high, and how deep the foot.
+MASTS = [(0, 0.15, 42.0, 14.0), (0, 0.84, 95.0, 62.0)]
+LEVEL = 12.0  # past the platform's end the cable may climb
+CLIMB = [6.5, 0, 5.0, 0]  # by this much at each stop, before it bends
+STRAIGHT = 20.0  # the cable keeps along a platform this far from its middle, and bends after that
+WHEEL = 20.0  # how far past the middle of the last platform the cable turns back: beyond the stair at the port
+EASE = 0.12
+TURNS = [0.22, 0.78]  # the part of the wait at an end in which a car goes round
 
 
 def tram(p):
-    at = [np.array(STOPS[0][1], float), spot(1, 262, 352) + (0, 26, 0), spot(-1, 440, 352) + (0, 26, 0), spot(-1, 830, 278) + (0, 34, 0)]
-    legs = []
-    wires = Mesh()
-    for a, b in zip(at, at[1:]):
-        L = np.linalg.norm(b - a)
-        legs.append((a + (0, CABLE, 0), b + (0, CABLE, 0), L / 70))
-    dirs = [legs[0], legs[1], legs[2]]
-    # platforms turn to the mean direction of the line through them
-    for i, s in enumerate(at):
-        ds = [b - a for a, b, _ in dirs[max(0, i - 1):i + 1]]
-        d = sum(v / np.linalg.norm(v) for v in ds)
-        p.put("cy_tram_stop", s, yaw=math.degrees(math.atan2(-d[2], d[0])), solid=abs(s[2]) < 600)
-    # one lap: out on the right-hand cable, back on the other
-    lap = []
-    for (a, b, sag), back in [(leg, False) for leg in dirs] + [(leg, True) for leg in dirs[::-1]]:
-        if back:
-            a, b = b, a
-        flat = np.array([b[0] - a[0], 0, b[2] - a[2]])
-        side = np.cross(flat / np.linalg.norm(flat), (0, 1, 0)) * TRACK
-        path = catenary(a + side, b + side, sag, 24)
-        lap.append(path)
-        wires.tube("steel_dark", path, 0.06, seg=5, caps=False)
-    for a, b in ((lap[-1], lap[0]), (lap[2], lap[3])):  # round the wheel at each end
-        yaw = math.radians(_heading(a))
-        way = np.array([math.cos(yaw), 0, -math.sin(yaw)])
-        wires.tube("steel_dark", [(a[-1] + b[0]) / 2 + (a[-1] - b[0]) / 2 * math.cos(q) + way * WHEEL * math.sin(q)
-                                  for q in np.linspace(0, math.pi, 17)], 0.06, seg=5, caps=False)
-        mid = (a[-1] + b[0]) / 2 + way * (WHEEL - 3)
-        wires.cyl("rust", 2.8, 0.3, mid + (0, 0.1, 0), seg=20)
-        wires.beam("rust", mid, mid - way * (WHEEL - 9), 0.5)
+    at = [np.array(STOPS[0][1], float), spot(1, 262, 352) + (0, 26, 0), spot(-1, 440, 352) + (0, 30, 0), spot(-1, 830, 278) + (0, 34, 0)]
+    flat = [(b - a) * (1, 0, 1) for a, b in zip(at, at[1:])]
+    flat = [d / np.linalg.norm(d) for d in flat]
+    stops, legs, wires = [], [], Mesh()
+    for i, (name, _) in enumerate(STOPS):  # platforms turn to the mean direction of the line through them
+        d = sum(flat[max(0, i - 1):i + 1])
+        d /= np.linalg.norm(d)
+        stops.append({"name": name, "at": at[i], "way": d, "yaw": math.degrees(math.atan2(-d[2], d[0]))})
+        p.put("cy_tram_stop", at[i], yaw=stops[-1]["yaw"])
+        for piece in ("cy_tram_rails", "cy_tram_end" if i else "cy_tram_stair"):
+            p.put(piece, at[i], yaw=stops[-1]["yaw"])
+        side = ry(stops[-1]["yaw"]) @ np.array([0.0, 0.0, 1.35 if i < 3 else -1.35])  # where the next car on comes in
+        if not i:  # one light mast of the pad beside it would stand where the cars turn: that light hangs on this roof
+            turn = ry(stops[-1]["yaw"])
+            assert (turn @ np.array([0, 0, 1.0]))[0] < 0  # the lamp of cy_tram_stair looks at the pad
+            flood(p, at[i] + turn @ np.array([0, 8.85, 5.15]), (SIDE_X, 0, at[i][2]))
+        p.spawn(f"tram_{i + 1}", at[i] + side, yaw=stops[-1]["yaw"] + (180 if i < 3 else 0))
+    order = [0, 1, 2, 3, 2, 1]
+    for k, i in enumerate(order):
+        j = order[(k + 1) % len(order)]
+        out = 1 if j > i else -1
+        ends = []
+        for n, off in ((i, out), (j, -out)):
+            s, way = stops[n], stops[n]["way"] * out
+            on = s["at"] + (0, CABLE, 0) + np.cross(way, (0, 1, 0)) * TRACK
+            ends.append((on, on + s["way"] * off * LEVEL, on + s["way"] * off * STRAIGHT + (0, CLIMB[n], 0)))
+        (a, a1, a2), (b, b1, b2) = ends
+        held = [a2]
+        for stop, along, high, _ in MASTS if out > 0 else MASTS[::-1]:
+            if stop == min(i, j):
+                on = a2 + (b2 - a2) * (along if out > 0 else 1 - along)
+                held.append(np.array([on[0], high, on[2]]))
+        held.append(b2)
+        hung = [catenary(u, v, np.linalg.norm(v - u) / 300, 24) for u, v in zip(held, held[1:])]  # taut, to clear the roofs
+        line = np.vstack([a, a1, hung[0]] + [h[1:] for h in hung[1:]] + [b1, b])
+        legs.append(evenly(line, 4.0))
+        wires.tube("steel_dark", line, 0.06, seg=5, caps=False)
+    mast = Mesh()
+    for stop, along, high, foot in MASTS:
+        i, d = stop, flat[stop]
+        a, b = (stops[n]["at"] + stops[n]["way"] * off * STRAIGHT for n, off in ((i, 1), (i + 1, -1)))
+        on, across = a + (b - a) * along, np.cross(d, (0, 1, 0))
+        top, yaw = np.array([on[0], high, on[2]]), ry(math.degrees(math.atan2(-d[2], d[0])))
+        mast.beam("rust", (on[0], foot, on[2]), top + (0, 1.6, 0), 0.9)
+        mast.beam("rust", top + across * (TRACK + 0.5) + (0, 1.3, 0), top - across * (TRACK + 0.5) + (0, 1.3, 0), 0.4)
+        for s in (-1, 1):
+            mast.beam("rust", top + across * s * TRACK + (0, 1.3, 0), top + across * s * TRACK, 0.18)
+            mast.beam("rust", top - (0, 1.2, 0), top + across * s * 2.2 + (0, 1.2, 0), 0.22)
+            mast.box("rust", (2.4, 0.3, 0.3), top + across * s * TRACK + (0, 0.25, 0), yaw, bevel=0.03)
+        mast.box("rust", (2.4, 2.0, 2.4), (on[0], foot + 0.6, on[2]), yaw, bevel=0.06)
+        mast.collide((0.9, high + 1.6 - foot, 0.9), (on[0], (foot + high + 1.6) / 2, on[2]))
+    p.own_mesh("tram_masts", mast)
+    turns = {}
+    for k, i in ((5, 0), (2, 3)):  # round the wheel at each end, onto the leg that begins there
+        a, b = legs[k][-1], legs[(k + 1) % 6][0]
+        way, mid, side = stops[i]["way"] * (1 if i else -1), (a + b) / 2, (a - b) / 2
+        yaw = _heading(a, a + way)
+        arc = [(mid + side * math.cos(q) + way * (WHEEL + TRACK * math.sin(q)), yaw + math.degrees(q)) for q in np.linspace(0, math.pi, 41)]
+        run = [((a + way * d), yaw) for d in np.linspace(0, WHEEL, 20, endpoint=False)]
+        back = [((b + way * d), yaw + 180) for d in np.linspace(WHEEL, 0, 21)[1:]]
+        # evenly in time: twice as slow round the wheel as along the cable
+        turns[(k + 1) % 6] = np.round([[*p_, y] for p_, y in run + arc + back], 4).tolist()
+        wires.tube("steel_dark", [p_ for p_, _ in run[::19] + arc[::2] + back[-1:]], 0.06, seg=5, caps=False)
+        hub = mid + way * WHEEL
+        wires.cyl("rust", TRACK - 0.1, 0.3, hub + (0, 0.1, 0), seg=24)
+        wires.beam("rust", hub, mid + way * 9, 0.5)
     p.own_mesh("tram_cables", wires, solid=False)
-    speed, dwell, count = 9.0, 20.0, 6
-    legs_out, clock = [], 0.0
-    for path in lap:
+    speed, count = 9.0, 6
+    doc = {"lap_seconds": 0, "ease": EASE, "stops": [{"name": s["name"], "at": np.round(s["at"], 4).tolist(), "yaw": round(s["yaw"], 4)} for s in stops],
+           "order": order, "turns": TURNS, "car": CAR, "legs": [], "cars": []}
+    clock = 0.0
+    for k, path in enumerate(legs):
+        wait = 36.0 if k in turns else 20.0
         ln = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
-        legs_out.append({"path": np.round(path, 3).tolist(), "start": round(clock + dwell, 3), "seconds": round(ln / speed + 8, 3)})
-        clock += dwell + ln / speed + 8
-    doc = {"lap_seconds": round(clock, 3), "dwell": dwell, "stops": [n for n, _ in STOPS],
-           "order": [0, 1, 2, 3, 2, 1], "wheel": WHEEL, "legs": legs_out, "cars": []}
-    for i in range(count):  # cars are drawn where they stand at clock 0
-        pos, yaw = car_at(doc, clock * i / count)
-        m = Mesh().merge(tram_car(Mesh(), i + 1), pos, ry(yaw), col=False)
-        p.own_mesh(f"tram_car_{i + 1}", m, solid=False)
-        doc["cars"].append({"node": f"tram_car_{i + 1}", "offset": round(clock * i / count, 3), "at": np.round(pos, 4).tolist(), "yaw": round(yaw, 4)})
+        doc["legs"].append({"path": np.round(path, 3).tolist(), "wait": wait, "start": round(clock + wait, 3), "seconds": round(ln / speed + 8, 3)})
+        if k in turns:
+            doc["legs"][-1]["turn"] = turns[k]
+        clock += wait + ln / speed + 8
+    doc["lap_seconds"] = round(clock, 3)
+    for i in range(count):  # client/places/tram.gd draws them, from the kit
+        doc["cars"].append({"node": f"tram_car_{i + 1}", "offset": round(clock * i / count, 3)})
+    doc["samples"] = [[t] + np.round(np.append(*car_at(doc, t)), 4).tolist() for t in np.round(np.linspace(0, clock, 97), 2).tolist()]
     os.makedirs(OUT, exist_ok=True)
     with open(f"{OUT}/vantry_tram.json", "w") as f:
         json.dump(doc, f, separators=(",", ":"))
 
 
-WHEEL = 14.0  # how far past the last platform the cable turns back
+def evenly(line, step):
+    """Points along a line with the same distance between them."""
+    d = np.append(0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1)))
+    q = np.linspace(0, d[-1], int(d[-1] / step) + 1)
+    return np.stack([np.interp(q, d, line[:, k]) for k in range(3)], axis=1)
+
+
+def _on(path, x):
+    x = min(max(x, 0), len(path) - 1)
+    k = min(int(x), len(path) - 2)
+    return path[k] + (path[k + 1] - path[k]) * (x - k)
 
 
 def car_at(doc, t):
-    """Position and yaw at t seconds into a lap. Same sum as client/places/tram.gd."""
+    """Position and yaw at t seconds into a lap. Same sum as crates/tl-sim/src/tram.rs."""
     t %= doc["lap_seconds"]
     legs = doc["legs"]
-    i = max([k for k, g in enumerate(legs) if g["start"] - doc["dwell"] <= t], default=0)
+    i = max([k for k, g in enumerate(legs) if g["start"] - g["wait"] <= t], default=0)
     g = legs[i]
     pth = np.array(g["path"])
-    yaw = _heading(pth)
-    if t < g["start"]:  # at a stop: change cable, or go round the wheel at the ends of the line
-        old = np.array(legs[i - 1]["path"])
-        w = min(max(((t - g["start"]) / doc["dwell"] + 1 - 0.25) / 0.5, 0), 1)
-        w = w * w * (3 - 2 * w)
-        yaw0 = _heading(old)
-        if doc["order"][i] in (0, len(doc["stops"]) - 1):
-            way = np.array([math.cos(math.radians(yaw0)), 0, -math.sin(math.radians(yaw0))])
-            q = (1 - math.cos(math.pi * w)) / 2
-            return old[-1] * (1 - q) + pth[0] * q + way * WHEEL * math.sin(math.pi * w), yaw0 + 180 * w
-        return old[-1] * (1 - w) + pth[0] * w, yaw0 + ((yaw - yaw0 + 180) % 360 - 180) * w
+    n = len(pth) - 1
     u = min(max((t - g["start"]) / g["seconds"], 0), 1)
+    if t < g["start"] and "turn" in g:  # at an end of the line: stand, go round the wheel, and stand on the other side
+        w = min(max(((t - g["start"]) / g["wait"] + 1 - TURNS[0]) / (TURNS[1] - TURNS[0]), 0), 1)
+        at = _on(np.array(g["turn"]), w * w * (3 - 2 * w) * (len(g["turn"]) - 1))
+        return at[:3], at[3]
     # steady run with a gentle start and stop
-    e = 0.12
+    e = doc["ease"]
     s = (u * u / (2 * e) if u < e else 1 - e - (1 - u) ** 2 / (2 * e) if u > 1 - e else u - e / 2) / (1 - e)
-    x = s * (len(pth) - 1)
-    k = min(int(x), len(pth) - 2)
-    return pth[k] + (pth[k + 1] - pth[k]) * (x - k), yaw
+    return _on(pth, s * n), _heading(_on(pth, s * n - 2), _on(pth, s * n + 2))
 
 
-def _heading(path):
-    d = path[-1] - path[0]
-    return math.degrees(math.atan2(-d[2], d[0]))
+def _heading(a, b):
+    return math.degrees(math.atan2(a[2] - b[2], b[0] - a[0]))
 
 
 # ---------------------------------------------------------------- city
@@ -248,8 +297,8 @@ def city(p):
                 name, half = (low if d1 - d0 < 35 else deep)[g.integers(2 if d1 - d0 < 35 else 5)], 45
                 if side > 0 and t == 2:
                     if -200 < z < 0:  # stop short of the ship hall, then start again beyond the street
-                        for zz, nm in ((-118, "cy_block_short"), (112, "cy_block_short"), (160, "cy_block_b")):
-                            _block(p, nm + "_near", side, zz, d0 + 9, y)
+                        for zz, nm, tall in ((-118, "cy_block_short", 1), (112, "cy_block_under", 1), (160, "cy_block_b", 0.9)):  # the tram passes over the last two
+                            _block(p, nm + "_near", side, zz, d0 + 9, y, tall)
                         z = 190 + 20
                         continue
                 if in_gully(side, z + half, half):
@@ -263,7 +312,8 @@ def city(p):
                 if g.random() < (0.97 if near < 300 or abs(z) < 350 or in_gully(side, z + half, 200) else 0.85):
                     tall = 0.92 + 0.2 * g.random()
                     if not (t == 2 and taken(side, z + half, half)):
-                        _block(p, name, side, z + half, d0 + (9 if t == 2 else 2.5), y, tall)
+                        under = UNDER_TRAM.get((side, round(z + half))) if t == 3 else None
+                        _block(p, under or name, side, z + half, d0 + (9 if t == 2 else 2.5), y, min(tall, 0.95) if under else tall)
                 z += 2 * half + gap
         for t, (d0, d1, h) in enumerate(FACES):
             rows_ = [(float(z), 1.0) for z in np.arange(-1430, 1431, 130) + (0 if t % 2 else 65)]
@@ -315,7 +365,7 @@ def perches(p, side):
                 f = 0.2 + (0.6 if t == 1 else 0.5) * g.random()
                 y = float(ground(d0)) + h * f
                 name = "cy_perch_" + "abc"[g.integers(3)]
-                if not (t == 2 and taken(side, z, 14)):
+                if not (t == 2 and taken(side, z, 14)) and (side, round(z)) != (-1, 598):  # the tram passes there
                     p.put(name, (float(centre(z)) + side * (d0 + (d1 - d0) * f - 15), y, z), yaw=facing(side, z))
             z += (12 + 45 * g.random() ** 2 if t == 1 else (26 if near < 200 or g.random() < 0.35 else 60) + 50 * g.random())  # 83 m of bare rock needs most
 
@@ -379,7 +429,7 @@ def traffic(p):
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
         even = np.linspace(0, s[-1], 65)  # equal steps, so that they keep one speed
         path = np.column_stack([np.interp(even, s, path[:, a]) for a in range(3)])
-        for i in range(count):
+        for i in range(count):  # client/places/tram.gd draws them, from the kit
             name = f"craft_{k}_{i}"
             u = (i + 0.37 * ((i * 7 + k) % 3)) / count
             at, yaw = craft_at(path, u)
