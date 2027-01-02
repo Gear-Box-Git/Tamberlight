@@ -148,6 +148,7 @@ def dado(m, at, q, w, top=0.95):
     f = lambda x, y, z: np.asarray(at, float) + q @ np.array([x, y, z])
     m.box("steel_dark", (w, 0.11, 0.022), f(0, 0.055, 0.011), q, bevel=0, skip="-z-x+x")
     m.box("timber_pale", (w, 0.09, 0.042), f(0, top - 0.045, 0.021), q, bevel=0, skip="-z-x+x")
+    m.box("steel_dark", (w, top - 0.19, 0.004), f(0, (top + 0.02) / 2, 0.002), q, bevel=0, skip="-z-x+x")  # seen in the joints
     n = max(1, round(w / 1.25))
     for i in range(n):
         x = (i + 0.5) * w / n - w / 2

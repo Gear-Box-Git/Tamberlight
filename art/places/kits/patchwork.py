@@ -52,7 +52,7 @@ def pick(g, zone):
     return (c * (1 - k) + grey * k) * (0.6 + 0.35 * g.random())
 
 
-def hand(m, s, size, at=(0, 0, 0), rot=I3, color=CREAM, seed=1, depth=0.006, track=0.08):
+def hand(m, s, size, at=(0, 0, 0), rot=I3, color=CREAM, seed=1, depth=0.006, track=0.11):
     """Hand-painted lettering: every letter a little off."""
     g = np.random.default_rng(seed)
     adv = [_layout(c, SANS, 0)[1] / 700 * size if c != " " else size * 0.35 for c in s]
@@ -60,7 +60,7 @@ def hand(m, s, size, at=(0, 0, 0), rot=I3, color=CREAM, seed=1, depth=0.006, tra
     for c, a in zip(s, adv):
         if c != " ":
             k = size * (0.92 + 0.16 * g.random())
-            r = rot @ rz(float(g.normal(0, 3.5)))
+            r = rot @ rz(float(np.clip(g.normal(0, 3), -4, 4)))
             m.text(PAINT, c, k, np.asarray(at, float) + rot @ np.array([x + a / 2, g.normal(0, 0.03) * size, 0]), r, depth, color=paint(color))
         x += a + track * size
     return m

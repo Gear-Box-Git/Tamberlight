@@ -103,7 +103,7 @@ def dock(p):
     for x, c in ((2.58, "green"), (2.68, "red")):
         s.cyl("steel_dark", 0.033, 0.008, (x, 1.65, -55.79), rx(90), seg=20)
         s.cyl(c, 0.024, 0.02, (x, 1.65, -55.79), rx(90), seg=20, bevel=0.004)
-    s.text("plastic", "LOCK", 0.035, (2.55, 1.50, -55.7895), depth=0.001, track=0.1, color="#26282A")
+    s.text("paint_white", "LOCK", 0.035, (2.55, 1.50, -55.7895), depth=0.001, track=0.1)
     s.box("green", (6.4, 0.62, 0.06), (0, 3.2, -41.971), bevel=0.02, color="#D5E5D0")
     s.text("paint_white", "WALK SLOWLY. IT IS ALL ALIVE.", 0.26, (0, 3.08, -41.941), font=SERIF)
     s.box("green", (3.2, 0.5, 0.06), (0, 3.0, -49.971), bevel=0.02, color="#D5E5D0")

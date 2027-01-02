@@ -2,10 +2,12 @@
 
 Origin on the lawn, ground at y=0. Reception and the pad are towards +Z. Four wards open off the lawn.
 """
+import math
+
 import numpy as np
 
 from ..kit import drift
-from ..kit.mesh import Mesh, rx, ry
+from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
 from ..kits import props
@@ -43,6 +45,25 @@ def head_rail(m, at, q):
     m.box("lamp_warm", (0.46, 0.006, 0.045), f(-0.12, 0.111, 0.06), q, bevel=0, color=0.5)
     for x in (-0.3, 0.06):
         m.box("steel_dark", (0.03, 0.05, 0.025), f(x, 0.1, 0.0125), q, bevel=0)
+
+
+def ward_end(m, at, q, notice):
+    """A clock, a notice board and a row of coat hooks on a ward's end wall, which looks to +Z."""
+    f = lambda x, y, z: np.asarray(at, float) + q @ np.array([x, y, z])
+    m.cyl("steel_dark", 0.19, 0.045, f(0, 2.55, 0), q @ rx(90), seg=40)
+    m.cyl("paint_white", 0.168, 0.004, f(0, 2.55, 0.045), q @ rx(90), seg=40)
+    for k in range(12):
+        m.box("steel_dark", (0.008, 0.026 if k % 3 else 0.04, 0.002), f(0.145 * math.sin(k * math.pi / 6), 2.55 + 0.145 * math.cos(k * math.pi / 6), 0.05), q @ rz(-30 * k), bevel=0)
+    for deg, long, w in ((-312, 0.085, 0.012), (-144, 0.13, 0.008)):
+        r = rz(deg)
+        m.box("steel_dark", (w, long, 0.002), f(*(np.array([0, 2.55, 0.0525]) + r @ np.array([0, long / 2 - 0.015, 0]))), q @ r, bevel=0)
+    m.box("timber", (1.3, 0.9, 0.022), f(-1.6, 1.62, 0.011), q, bevel=0.004)
+    m.box("timber_pale", (1.22, 0.82, 0.004), f(-1.6, 1.62, 0.0235), q, bevel=0)
+    m.printed("lantern", notice, at=f(-1.85, 1.66, 0.0258), rot=q, hold="four")
+    m.printed("lantern", "g_bees", at=f(-1.3, 1.62, 0.0258), rot=q, hold="two")
+    m.box("timber", (1.1, 0.1, 0.022), f(1.6, 1.72, 0.011), q, bevel=0.004)
+    for x in (1.18, 1.46, 1.74, 2.02):
+        m.tube("steel_satin", [f(x, 1.735, 0.02), f(x, 1.73, 0.07), f(x, 1.745, 0.09), f(x, 1.77, 0.095)], 0.006, 8)
 
 
 def build():
@@ -96,6 +117,7 @@ def build():
             p.point("term_treatment", "terminal", at(-2.0, 0, 8.9), 1.5, label="Treatment")
             p.put("pr_locker", at(2.0, 0, 10.565), a + 180, tint="#E6EEE4")
             continue
+        ward_end(m, at(0, 0, WARD_L - 0.18), q @ ry(180), "g_hands" if i != 8 else "g_walk")
         for s in (-1, 1):
             for k in range(3):
                 bed += 1
