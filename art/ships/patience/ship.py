@@ -528,6 +528,11 @@ def hangar_doors(ship, wreck):
         for leaf, edge, slide in (("fore", y1+1.2, y1-mid+1.5), ("aft", y0-1.2, -(mid-y0+1.5))):
             if wreck and port and leaf == "aft":
                 continue
+            torn = wreck and port                                # two of its teeth are broken off and the lowest is chipped
+            if torn:
+                h = zs[1]-zs[0]
+                saw = saw[:1]+[(mid-.35, zs[0]+.3*h), (mid+.25, zs[0]+.45*h)]+saw[1:2]+[(mid+.35, zs[2]-.45*h), (mid+.75, zs[2]-.2*h), (mid+.15, zs[2]+.1*h), (mid+1.0, zs[2]+.35*h)]+saw[3:5] \
+                    + [(mid+.9, zs[5]), (mid+1.5, zs[5]+.3*h), (mid+.5, zs[6]-.3*h), (mid+1.25, zs[6]+.15*h), (mid+1.7, zs[6]+.5*h)]+saw[7:]
             ring = [(y, z) for y, z in saw]+[(edge, zs[-1]), (edge, zs[0])]
             o = [HULL.point(S(-30), Q(-30, z, port), DOOR_OUT) for _, z in ring]
             i = [HULL.point(S(-30), Q(-30, z, port), DOOR_IN) for _, z in ring]
@@ -552,9 +557,15 @@ def hangar_doors(ship, wreck):
                         for u in (-.45, .45):
                             m.join(P.cyl(r, .16, STEEL, 16).turned("y", 90).at(q[0]+s*.10-(.16 if s < 0 else 0), y+u, z))
                 for (u0, w0), (u1, w1) in zip(saw, saw[1:]):     # yellow edge along the teeth
+                    if torn and not (w0 >= zs[3]-.01 and w1 <= zs[4]+.01 or w0 >= zs[7]-.01):
+                        continue                                 # the paint went with the teeth
                     e = .22 if leaf == "fore" else -.22
                     g = [at(u0, w0, .02), at(u1, w1, .02), at(u1+e, w1, .02), at(u0+e, w0, .02)]
                     m.add(g, [(0, 1, 2, 3), (3, 2, 1, 0)], O.YELLOW)
+                for y, z, w, ln, curl, lean in ((mid+.75, zs[2]-.25*h, .8, 1.5, 1.1, .35), (mid+1.2, zs[6]-.1*h, 1.1, 2.1, -.9, -.5), (mid+1.3, zs[5]+.35*h, .45, 1.1, .7, .2)) if torn else ():
+                    rows = [(at(y+.35-ln*t, z+lean*t-w*k*(1-.55*t), -.06+curl*t*t), at(y+.35-ln*t, z+lean*t+w*k*(1-.55*t), -.06+curl*t*t)) for t in np.linspace(0, 1, 5) for k in (.5,)]
+                    q = [p for row in rows for p in row]         # a strip of skin that bent and did not break
+                    m.add(q, [g for n in range(4) for g in ((2*n, 2*n+2, 2*n+3, 2*n+1), (2*n+1, 2*n+3, 2*n+2, 2*n))], pal("#5C5954", .8, .2))
             piv = (v[0][0], (edge+mid)/2, (zb+zt)/2)
             p = ship.part(f"door_hangar_{tag}_{leaf}", piv)
             p.join(m.at(*-np.array(piv)))
