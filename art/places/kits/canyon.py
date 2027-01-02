@@ -618,11 +618,10 @@ def cy_tram_gate(m):
 
 @piece()
 def cy_tram_rails(m):
-    """Round a platform but for the gates and the end at -X, which is shut by cy_tram_end or has the stair."""
+    """Along both sides of a platform but for the gates. Its ends have cy_tram_end, the stair or cy_taxi_stand."""
     for s in (-1, 1):
         tram_rail(m, (-8.8, s * 2.1), (-CAR["gate"], s * 2.1))
         tram_rail(m, (CAR["gate"], s * 2.1), (8.8, s * 2.1))
-    tram_rail(m, (8.8, -2.1), (8.8, 2.1))
 
 
 @piece()
@@ -693,6 +692,134 @@ def cy_tram_stop(m):
         for x in (-2, 2):
             m.box("lamp_warm", (1.2, 0.06, 0.12), ry(r) @ np.array([x, -2.22, 2.25]), ry(r), bevel=0)
             m.beam("steel_dark", ry(r) @ np.array([x, -2.17, 1.8]), ry(r) @ np.array([x, -2.17, 2.25]), 0.05)
+
+
+# ---------------------------------------------------------------- taxis
+CAB = {"floor": 0.0, "room": [1.5, 2.1, 0.9], "doorway": 0.6, "wall": 0.06, "bench": [1.3, 0.45, 0.2], "gate": 0.9}
+CAB_LONG = 2.6  # half the length of its hull
+BAY = (12.5, 0.8)  # where its middle stands, from the middle of a tram platform
+TAXI_POST = (8.62, 1.2)
+TAXI_GATE = (BAY[0], -0.33)
+SUNK = 0.35  # the bay lies lower, so that the cab's floor is level with the stand
+TAXI_PANEL = (1.475, 1.22, -0.5)  # the middle of the list inside, on the end wall ahead
+TAXI_ROW = 0.15
+TAXI_TO = ("Port", "Old Town", "East Wall", "The Towers")
+
+
+@piece()
+def cy_taxi_cab(m):
+    """A cab that flies itself, with room to stand and a bench. The origin is the middle of its floor and it flies
+    along +X; the doorway is on the -Z side. client/places/taxis.gd draws the cabs and adds the door."""
+    (rx_, h, rz), door, w = CAB["room"], CAB["doorway"], CAB["wall"]
+    ox, oz, low = rx_ + 2 * w, rz + 2 * w, 0.95
+    m.box("steel_dark", (2 * ox, 0.1, 2 * oz), (0, -0.05, 0), bevel=0.01)
+    m.box("steel_dark", (2 * rx_, 0.012, 2 * rz), (0, 0.006, 0), bevel=0)
+    m.box("yellow", (2 * ox - 0.1, 0.2, 2 * oz - 0.06), (0, -0.19, 0), bevel=0.05)
+    m.box("yellow", (2 * ox + 0.06, 0.14, 2 * oz), (0, h + 0.09, 0), bevel=0.05)
+    m.box("white", (2 * rx_, 0.02, 2 * rz), (0, h + 0.01, 0), bevel=0)
+    for z in (-0.6, 0.6):  # skids
+        m.box("steel_dark", (3.4, 0.05, 0.14), (0, -0.325, z), bevel=0.015)
+        for x in (-1.2, 1.2):
+            m.box("steel_dark", (0.1, 0.06, 0.08), (x, -0.29, z), bevel=0)
+    for s in (-1, 1):  # the ends of the cabin, and a round nose and tail low enough to look out over
+        x = s * (rx_ + w)
+        m.box("yellow", (2 * w, low, 2 * oz), (x, low / 2, 0), bevel=0.01)
+        m.box("white", (2 * w, 0.2, 2 * oz), (x, h - 0.1, 0), bevel=0.01)
+        m.box("glass", (0.02, h - low - 0.2, 2 * rz), (x, (h + low - 0.2) / 2, 0), bevel=0)
+        for z in (-oz + w, oz - w):
+            m.box("white", (2 * w, h, 2 * w), (x, h / 2, z), bevel=0.01)
+        end = CAB_LONG - ox
+        m.box("yellow", (end, 0.95, 1.5), (s * (ox + end / 2 - 0.03), 0.33, 0), bevel=0.28)
+        m.box("steel_dark", (end - 0.2, 0.14, 1.1), (s * (ox + end / 2 - 0.05), -0.17, 0), bevel=0.05)
+        for z in (-0.7, 0.7):  # four lift engines, one at each corner
+            at = s * (ox + end / 2)
+            m.cyl("white", 0.3, 0.78, (at, -0.16, z), seg=18)
+            m.cyl("steel_dark", 0.25, 0.1, (at, 0.6, z), seg=18)
+            m.cyl("steel_dark", 0.22, 0.1, (at, -0.24, z), seg=18)
+        m.box("lamp_warm", (0.03, 0.12 if s > 0 else 0.04, 0.5), (s * (CAB_LONG - 0.02), 0.4, 0), bevel=0)
+    for z, parts in ((rz + w, ((-rx_, rx_),)), (-rz - w, ((-rx_, -door), (door, rx_)))):
+        for a, b in parts:
+            mid, ln = (a + b) / 2, b - a
+            m.box("yellow", (ln, low, 2 * w), (mid, low / 2, z), bevel=0.01)
+            m.box("glass", (ln, h - low - 0.2, 0.02), (mid, (h + low - 0.2) / 2, z), bevel=0)
+            for x in (a + 0.04, b - 0.04):
+                m.box("white", (0.08, h, 2 * w), (x, h / 2, z), bevel=0.01)
+        m.box("white", (2 * rx_, 0.2, 2 * w), (0, h - 0.1, z), bevel=0.01)
+    n = 10  # chequers down the closed side
+    for i in range(2 * n):
+        if i % 2:
+            m.box("steel_dark", (rx_ / n, 0.07, 0.01), (-rx_ + (i + 0.5) * rx_ / n, 0.84 - 0.07 * (i // 2 % 2), oz + 0.004), bevel=0)
+    m.box("white", (2 * door, 0.014, 0.1), (0, 0.007, -rz + 0.02), bevel=0)
+    bx, bh, bz = CAB["bench"]
+    m.box("white", (2 * bx, 0.05, 2 * bz), (0, bh - 0.025, rz - bz), bevel=0.01)
+    for x in (-bx + 0.1, bx - 0.1):
+        m.box("steel_dark", (0.06, bh - 0.05, 2 * bz - 0.06), (x, (bh - 0.05) / 2, rz - bz), bevel=0)
+    m.rod("white", (-1.45, h - 0.2, -0.3), (1.45, h - 0.2, -0.3), 0.018)  # to hold on to
+    for x in (-1.2, 1.2):
+        m.rod("white", (x, h - 0.2, -0.3), (x, h, -0.3), 0.018)
+    m.box("lamp_warm", (1.6, 0.03, 0.16), (0, h - 0.005, 0.15), bevel=0)
+    m.box("steel_dark", (0.34, 0.26, 1.1), (0, h + 0.27, 0), bevel=0.04)  # the sign on the roof
+    for s in (-1, 1):
+        m.text("lamp_warm", "TAXI", 0.2, (s * 0.175, h + 0.2, 0), ry(s * 90), depth=0, track=0.1)
+    x, y, z = TAXI_PANEL  # where to: as many lines as there are stands, in their order
+    m.box("steel_dark", (0.05, 4 * TAXI_ROW + 0.16, 0.66), (x + 0.02, y, z), bevel=0.012)
+    for i, name in enumerate(TAXI_TO):
+        row = y + (1.5 - i) * TAXI_ROW
+        m.box("steel_dark", (0.01, TAXI_ROW - 0.03, 0.58), (x - 0.008, row, z), bevel=0)
+        m.text("white", name.upper(), 0.06, (x - 0.014, row - 0.03, z), ry(-90), depth=0)
+
+
+@piece()
+def cy_taxi_door(m):
+    """A cab's door, shut, in the axes of the cab. It slides back along the outside by its own width."""
+    (_, h, rz), wide, w = CAB["room"], 2 * CAB["doorway"] + 0.04, CAB["wall"]
+    z = -rz - 2 * w - 0.02
+    m.box("yellow", (wide, 0.95, 0.03), (0, 0.48, z), bevel=0.006)
+    m.box("yellow", (wide, 0.16, 0.03), (0, h - 0.1, z), bevel=0.006)
+    m.box("glass", (wide - 0.12, h - 1.14, 0.012), (0, (h + 0.79) / 2, z), bevel=0)
+    for x in (-wide / 2 + 0.03, wide / 2 - 0.03):
+        m.box("yellow", (0.06, h - 0.1, 0.03), (x, h / 2, z), bevel=0.005)
+
+
+@piece()
+def cy_taxi_glow(m):
+    """What the four lift engines blow out, in the axes of the cab. client/places/taxis.gd makes it longer and shorter."""
+    for s in (-1, 1):
+        for z in (-0.7, 0.7):
+            at = s * (CAB_LONG + CAB["room"][0] + 2 * CAB["wall"]) / 2
+            m.cyl("lamp_cool", 0.04, 0.5, (at, -0.5, z), seg=12, r2=0.19, caps=False)
+
+
+@piece()
+def cy_taxi_stand(m):
+    """A bay for a taxi on the end of a tram platform at +X, in the platform's axes, with a strip to board from, a
+    post to call one, and rails that leave nobody in the way of a landing cab. Its gate is a cy_tram_gate."""
+    a, b, (x, z), edge, out = 9.0, 15.7, BAY, TAXI_GATE[1] + 0.07, 1.87  # no wider, or a tram that swings round the bend would touch it
+    m.box("concrete", (b - a, 1, edge + out + 0.07), ((a + b) / 2, -0.5, (edge - out - 0.07) / 2), bevel=0.03, solid=True)
+    m.box("concrete", (b - a, 1 - SUNK, out + 0.07 - edge), ((a + b) / 2, -(1 + SUNK) / 2, (out + 0.07 + edge) / 2), bevel=0.03, solid=True)
+    m.box("yellow", (b - a, 0.02, 0.18), ((a + b) / 2, 0.01, -out + 0.15), bevel=0)
+    m.box("yellow", (b - a, 0.02, 0.1), ((a + b) / 2, 0.01, edge - 0.17), bevel=0)
+    for s in (-1, 1):
+        m.box("yellow", (5.4, 0.01, 0.08), (x, -SUNK + 0.005, z + s * 0.98), bevel=0)
+        m.box("yellow", (0.08, 0.01, 2.0), (x + s * 2.72, -SUNK + 0.005, z), bevel=0)
+        m.beam("concrete", (4.9, -3.4, s * 1.3), (14.2, -0.9, s * 1.3), 0.5, 0.6, color=0.8)
+        m.box("lamp_warm", (0.16, 0.05, 0.16), (x + s * 2.85, -SUNK + 0.025, z), bevel=0)
+    g, rail = CAB["gate"], edge - 0.07
+    tram_rail(m, (8.85, -out), (b - 0.1, -out))
+    tram_rail(m, (b - 0.1, -out), (b - 0.1, out))
+    tram_rail(m, (8.85, out), (b - 0.1, out))
+    tram_rail(m, (9.1, rail), (9.1, out))
+    tram_rail(m, (9.1, rail), (x - g, rail))
+    tram_rail(m, (x + g, rail), (b - 0.1, rail))
+    px, pz = TAXI_POST  # the post
+    m.box("steel_dark", (0.3, 0.05, 0.6), (px, 0.025, pz), bevel=0.01)
+    m.box("yellow", (0.16, 2.3, 0.46), (px, 1.15, pz), bevel=0.03, solid=True)
+    m.box("steel_dark", (0.02, 0.4, 0.38), (px - 0.085, 1.35, pz), bevel=0)
+    m.text("yellow", "CALL", 0.1, (px - 0.097, 1.38, pz), ry(-90), depth=0, track=0.1)
+    m.cyl("lamp_warm", 0.05, 0.03, (px - 0.09, 1.27, pz), rz(90), seg=12)
+    for s in (-1, 1):
+        m.text("steel_dark", "TAXI", 0.15, (px + s * 0.083, 1.95, pz), ry(s * 90), depth=0, track=0.05)
+    m.box("lamp_warm", (0.1, 0.05, 0.4), (px - 0.09, 2.28, pz), bevel=0)
 
 
 # ---------------------------------------------------------------- port furniture

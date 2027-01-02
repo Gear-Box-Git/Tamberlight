@@ -131,7 +131,9 @@ The arrivals hall holds 100. Whoever comes when it is full is in a copy of it (`
 
 `traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
 
-`tl_sim::tram` runs Vantry's cable cars. Where each is depends on the world's clock alone, so nothing is sent or saved: server and players work it out from `client/assets/places/vantry_tram.json`, which `art/places/vantry/canyon.py` lays. Whoever is in a car is carried with it first and then walks about in it. The gates of a platform are solid until a car stands behind them with its doors open. After moving the line, run `cargo test -p tl-sim --test tram` (`TRAM_BOTS=1000` for the long one), which fails if a car or its riders meet a wall. Known limit: a shot at someone in a moving car from outside it is judged where the shooter's game had heard of them, not where it drew them, which is up to a metre or two ahead.
+`tl_sim::tram` runs Vantry's cable cars. Where each is depends on the world's clock alone, so nothing is sent or saved: server and players work it out from `client/assets/places/vantry_tram.json`, which `art/places/vantry/canyon.py` lays. Whoever is in a car is carried with it first and then walks about in it. The gates of a platform are solid until a car stands behind them with its doors open. After moving the line, run `cargo test -p tl-sim --test tram` (`TRAM_BOTS` sets how many ride), which fails if a car or its riders meet a wall. Known limit: a shot at someone in a moving car from outside it is judged where the shooter's game had heard of them, not where it drew them, which is up to a metre or two ahead.
+
+`taxis.rs` and `tl_sim::taxi` run Vantry's three taxis between stands at the four tram stops. `GameEvent::Taxi` says which cab leaves which bay for which, 2.5 seconds ahead, and from that everyone works out the same place for it at every tick (`AllDoors.3` holds the three trips). The ways are in `client/assets/places/vantry_taxi.json`, laid by `taxis()` in `art/places/vantry/canyon.py`; `python -m art.places.vantry.clearance` prints whatever stands in the way of a cab or a tram. `taxi_call_N` is the post of a stand and `taxi_go_N` a line of the list in a cab. The fare is taken once, from whoever chose, as the cab is sent off. A bay has one cab at most: an empty one that is in the way changes places. Anything else that carries people through the town should go through `taxi::riding`, `floor` and `ride`, which the game, the prediction and the drawing all use. After moving a way, run `cargo test -p tl-sim --test taxi` and `-p tl-server --test taxis`.
 
 ## The law on foot
 
@@ -194,6 +196,8 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 ## Events in the towns
 
 `src/events.rs` looks every ten seconds at the shops, the people's mood and the ships lost, and starts what `data/events/events.ron` says follows from it. It never pays anyone: its jobs are paid by the board as others are. A new kind is a row there, its job a row in `jobs.ron`, and its name a line in `data/events/README.md`. When something of yours ends a ship's voyage or beats raiders, call `Deals::ship_lost` or `Deals::raiders_beaten`.
+
+`src/wrecks.rs` puts the job of bringing in a wreck on the boards for as long as she lies within 400 km of a port, and ends it without blame when she is gone. Its words and pay are under `wrecks` in `data/events/jobs.ron`, one row for each ship raiders fly: a new raider's ship needs a row there, or her wreck has no job.
 
 ## Tests that every feature needs
 

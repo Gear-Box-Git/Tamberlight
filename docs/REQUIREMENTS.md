@@ -73,7 +73,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **COR-002** **[STEP 1]** First and third person views. _Accept:_ Player can switch view on foot and in the ship; every step 1 action works in both. (step 1; brief vision)
 - [ ] **COR-003** **[STEP 1]** New player gets a small ship and a guided first job, which they choose. _Accept:_ A fresh account with no outside help finishes the first job in every starting ship and is paid. (step 1; brief core loop, changed by Stephen)
 - [ ] **COR-004** Full loop: take job or spot shortage, fit, fly, work, repair, get paid, improve. _Accept:_ A bot completes the loop three times and each run ends with higher trust or better gear. (step 3; brief core loop)
-- [ ] **COR-005** Wrecks, shortages and battles persist and create the next jobs. _Accept:_ After a forced shortage and a forced wreck, matching jobs appear on boards without manual seeding. (step 5; brief vision)
+- [x] **COR-005** Wrecks, shortages and battles persist and create the next jobs. _Accept:_ After a forced shortage and a forced wreck, matching jobs appear on boards without manual seeding. (step 5; brief vision) _Evidence:_ `crates/tl-server/tests/events.rs`: `a_shortage_brings_an_event_and_a_job_that_nobody_put_there`. `crates/tl-server/tests/boarding.rs`: `a_wreck_near_a_port_puts_a_job_on_the_boards`, `the_job_of_a_wreck_ends_with_her`.
 - [ ] **COR-006** One finished, dense star system. _Accept:_ All bodies in WLD are reachable on one shard and no area is marked unfinished. (step 5; brief vision; #compare)
 - [ ] **COR-007** **[STEP 1]** Grounded industrial look, never cartoonish. _Accept:_ Independent reviewer matches captures to the style guide with no "cartoonish" finding. (step 1; brief vision)
 
@@ -192,7 +192,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **WLD-002** Oru 400 km, Sill 250 km, Hale 180 km across, day and night. _Accept:_ Full circumnavigation without a load; sun angle advances. (step 5; P02; brief world)
 - [ ] **WLD-003** **[STEP 1]** Oru approach and Vantry pad area at full scale for step 1. _Accept:_ Descent from orbit to pad is continuous. (step 1; #order)
 - [ ] **WLD-004** Vantry city, Corrin Yards town, Sill ice camp with bar, clinic, strip. _Accept:_ All services usable. (step 5; P03)
-- [ ] **WLD-005** Vantry cable tram with four stops, plus taxis. _Accept:_ Rideable and missable; no player falls through in 1,000 bot rides. (step 5; P04; brief world)
+- [x] **WLD-005** Vantry cable tram with four stops, plus taxis. _Accept:_ Rideable and missable; no player falls through in 1,000 bot rides. (step 5; P04; brief world) _Evidence:_ 500 bots each in `crates/tl-sim/tests/tram.rs` (`whoever_waits_at_a_platform_gets_in_and_out_again_and_never_falls`) and `crates/tl-sim/tests/taxi.rs` (`whoever_waits_at_a_stand_gets_in_and_out_again_and_never_falls`), who wait at a shut gate for the next one. `crates/tl-server/tests/taxis.rs` for calling, paying and riding together in the running game
 - [ ] **WLD-006** Eight station builders, each distinct, same basics. _Accept:_ Pad, bed, fuel, repair, shop, job board at each; clinic where stated. (step 5; P05; #stations; brief world)
 - [ ] **WLD-007** Stations built from one shared modular kit. _Accept:_ Kit pieces validated for size, collision and pivots. (step 5; #stations)
 - [ ] **WLD-008** Harrow refinery with a walkable furnace floor. _Accept:_ Rushed batch costs and wastes more. (step 3; P06; #stations)

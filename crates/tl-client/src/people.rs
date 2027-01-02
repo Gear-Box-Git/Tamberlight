@@ -8,7 +8,7 @@ use godot::prelude::*;
 use std::collections::HashMap;
 use tl_core::{EntityId, FrameId, Pose};
 use tl_foot::PersonRig;
-use tl_sim::tram::line;
+use tl_sim::taxi::{floor, riding};
 use tl_world::body::VANTRY;
 
 /// On open ground a person is measured from a point near them. It moves along when they are this
@@ -21,7 +21,7 @@ struct Drawn {
     from: Option<Pose>,
     /// The rover they sit in. Then that is what they are measured from, wherever it goes.
     on: Option<EntityId>,
-    /// The tram that is the floor under them.
+    /// The tram or taxi that is the floor under them.
     car: Option<usize>,
 }
 
@@ -62,11 +62,11 @@ impl Drawn {
         };
         let (Some(pose), Some(steps)) = (view.pose(id), view.stepping(id)) else { return true };
         let on = view.mount(id);
-        let tram_at = |n| tram(n, view.tram_time());
-        let old = self.car.map_or(self.from, |n| Some(tram_at(n)));
-        let car = (on.is_none() && pose.frame == FrameId::Body(VANTRY)).then(|| line().riding(pose.pos, view.tram_time())).flatten().map(|c| c.0);
+        let car_at = |n| under_way(n, view);
+        let old = self.car.map_or(self.from, |n| Some(car_at(n)));
+        let car = (on.is_none() && pose.frame == FrameId::Body(VANTRY)).then(|| riding(view.cabs(), pose.pos, view.tram_time())).flatten().map(|c| c.0);
         let kept = self.from.filter(|_| self.on.is_none() && self.car.is_none());
-        let from = on.and_then(|rover| view.pose(rover)).or_else(|| car.map(tram_at)).unwrap_or_else(|| floor_for(kept, pose));
+        let from = on.and_then(|rover| view.pose(rover)).or_else(|| car.map(car_at)).unwrap_or_else(|| floor_for(kept, pose));
         let Some(at) = view.draw_pose(from) else { return true };
         floor.set_global_transform(transform(at));
         let back = from.rot.inverse();
@@ -83,9 +83,9 @@ impl Drawn {
     }
 }
 
-/// A car of Vantry's tram, as something to stand on.
-fn tram(n: usize, seconds: f64) -> Pose {
-    let at = line().car_at(n, seconds);
+/// A tram or a taxi of Vantry's, as something to stand on.
+fn under_way(n: usize, view: &View) -> Pose {
+    let at = floor(view.cabs(), n, view.tram_time());
     Pose { frame: FrameId::Body(VANTRY), pos: at.pos, rot: at.rot }
 }
 

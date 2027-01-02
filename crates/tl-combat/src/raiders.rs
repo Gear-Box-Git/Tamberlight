@@ -124,6 +124,11 @@ struct Gang {
     kinds: Vec<String>,
 }
 
+/// Every ship that raiders fly, by key in `data/ships`.
+pub fn raider_models() -> BTreeSet<String> {
+    RaiderData::builtin().kinds.values().map(|k| k.model.clone()).collect()
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lair {

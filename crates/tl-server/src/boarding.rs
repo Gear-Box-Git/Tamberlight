@@ -466,6 +466,20 @@ impl<S: Storage> Game<S> {
 
     // Wrecks
 
+    /// Those nobody has taken, each with when she is cleared away.
+    pub(super) fn untaken_wrecks(&self) -> impl Iterator<Item = (EntityId, u64)> + '_ {
+        self.prizes.iter().filter(|(_, p)| !p.taken && !p.sold).filter_map(|(id, p)| Some((*id, p.until?)))
+    }
+    pub(super) fn holder_of(&self, id: EntityId) -> Option<EntityId> {
+        self.prizes.get(&id)?.hold.as_ref().map(|h| h.by)
+    }
+    pub(super) fn is_sold(&self, id: EntityId) -> bool {
+        self.prizes.get(&id).is_some_and(|p| p.sold)
+    }
+    pub(super) fn prize_name(&self, id: EntityId) -> Option<String> {
+        self.prizes.get(&id).map(|p| p.name.clone())
+    }
+
     /// Whether anybody was near in the last two seconds.
     fn about(&self, id: EntityId) -> bool {
         self.prizes.get(&id).is_some_and(|p| p.seen.0 + 2 * SECOND > self.tick.0)
@@ -544,6 +558,7 @@ impl<S: Storage> Game<S> {
         if let Some(s) = self.ships.get_mut(&id) {
             s.owner = NOBODY;
         }
+        self.wreck_sold(id);
         // Her new crew are on their way.
         let seated: Vec<_> = self.people.iter().filter(|(_, p)| p.seat.as_ref().is_some_and(|s| s.ship == id)).map(|(a, _)| *a).collect();
         for a in seated {

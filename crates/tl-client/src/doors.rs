@@ -73,6 +73,7 @@ impl Buildings {
                     doors.set(place, point, *open > 0.5);
                 }
             }
+            ToClient::Event(GameEvent::Taxi { cab, from, to, at }) => self.doors.3.set(*cab, *from, *to, *at),
             _ => self.fresh = None,
         }
     }

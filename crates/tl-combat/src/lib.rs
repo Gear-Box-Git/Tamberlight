@@ -27,7 +27,7 @@ pub use dock::{resale, Bill};
 pub use prize::{goods_carried, Prize};
 pub use police::{Patrol, Quarry};
 pub use shots::time_to_meet;
-pub use raiders::{Lair, RaiderData};
+pub use raiders::{raider_models, Lair, RaiderData};
 pub use wire::{decode, decode_all, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
 
 use crate::{raiders::Raiders, shots::{Flying, Round}, space::{Place, Track}};

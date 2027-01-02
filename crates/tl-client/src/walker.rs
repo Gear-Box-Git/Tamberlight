@@ -8,7 +8,7 @@ use tl_core::person::Stance;
 use tl_core::{Pose, Tick};
 use tl_foot::{FootInput, FootState};
 use tl_net::{Correction, Predictor, Smoother};
-use tl_sim::tram::ride;
+use tl_sim::taxi::ride;
 use tl_sim::{people_agree, step_person, AllDoors, Around};
 use tl_world::World;
 
@@ -17,7 +17,7 @@ type Step = (Tick, Tick, FootInput);
 
 fn step(s: &mut FootState, i: &Step, world: &World, near: &Nearby) {
     if i.0 .0 > i.1 .0 + 1 {
-        ride(s, i.1, Tick(i.0 .0 - 1));
+        ride(s, &near.doors.3, i.1, Tick(i.0 .0 - 1));
     }
     step_person(s, &i.2, &near.at(world, i.0));
 }
@@ -61,6 +61,10 @@ impl Walker {
     }
 
     pub fn predict(&mut self, tick: Tick, input: FootInput, near: &Nearby) {
+        // The server has answered for this tick already, so it is over and its input comes too late.
+        if self.last.is_some_and(|last| last >= tick) {
+            return;
+        }
         let world = &self.world;
         let after = self.last.replace(tick).unwrap_or(Tick(tick.0.saturating_sub(1)));
         self.predictor.predict(tick, (tick, after, input), |s, i| step(s, i, world, near));
@@ -68,9 +72,18 @@ impl Walker {
 
     /// Returns how far off the guess was now, in metres, if it was wrong.
     pub fn correct(&mut self, tick: Tick, truth: FootState, near: &Nearby) -> Option<f64> {
-        let old = self.state().pose();
+        let mut old = *self.state();
+        // The server is ahead of a game that stalls. How far a tram or a taxi went since is no mistake.
+        if let Some(last) = self.last.filter(|last| *last < tick) {
+            ride(&mut old, &near.doors.3, last, tick);
+            self.last = Some(tick);
+        }
+        let old = old.pose();
         let world = &self.world;
-        let done = self.predictor.correct(tick, truth, people_agree, |s, i| step(s, i, world, near));
+        let done = self.predictor.correct(tick, truth, people_agree, |s, i| {
+            // The truth may be from among the ticks that a stall left out. Only what came after it is made up for.
+            step(s, &(i.0, i.1.max(tick), i.2), world, near)
+        });
         if done == Correction::None {
             return None;
         }
@@ -87,7 +100,12 @@ impl Walker {
     /// Where to draw the person, `part` of the way from the last tick to `next`, which has not come
     /// yet. `input` is what the player holds right now, so a key shows in the very next picture.
     pub fn drawn(&mut self, part: f64, dt: f64, next: Tick, input: FootInput, near: &Nearby) -> (Pose, Stepping) {
-        let now = *self.state();
+        let mut now = *self.state();
+        // After a stall they may be further on than the trams and taxis that are drawn round them.
+        let drawn = Tick(next.0.saturating_sub(1));
+        if let Some(last) = self.last.filter(|last| *last != drawn) {
+            ride(&mut now, &near.doors.3, last, drawn);
+        }
         let mut ahead = now;
         step_person(&mut ahead, &input, &near.at(&self.world, next));
         // About to board or leave a ship: the next tick is measured from something else.
@@ -179,5 +197,31 @@ mod tests {
             let at = line().car(0, Tick(t)).local(me.state().pos);
             assert!((at.x - 0.5).abs() < 0.05 && (at.z - 0.2).abs() < 0.05, "at {at:.2} in the car at {t}");
         }
+    }
+
+    /// The server's answer comes from among the ticks that a stall left out, in a taxi at full speed.
+    #[test]
+    fn an_answer_from_the_middle_of_a_stall_leaves_nobody_outside_the_cab() {
+        let mut doors = AllDoors::default();
+        doors.3.set(0, 0, 3, Tick(1_000));
+        let (trip, view) = (doors.3 .0[0], View::default());
+        let near = Nearby { doors: &doors, ships: &Ships::default(), rovers: &Default::default(), crates: &Crates::default(), view: &view };
+        let cab = |t: u64| trip.place(t as f64 * TICK_DT);
+        let at = |t: u64| FootState::new(FrameId::Body(VANTRY), cab(t).floor(0.5, 0.2), DVec3::Y, 0.0);
+        let mut me = Walker::new(at(1_600));
+        for t in (1_601..1_610).chain([1_622, 1_623]) {
+            me.predict(Tick(t), FootInput::default(), &near);
+        }
+        me.correct(Tick(1_615), at(1_615), &near);
+        let (pos, off) = (cab(1_623).local(me.state().pos), me.drawn(0.0, 0.0, Tick(1_624), FootInput::default(), &near).0.pos.distance(me.state().pos));
+        assert!((pos.x - 0.5).abs() < 0.05 && off < 0.05, "at {pos:.2} in the cab, drawn {off:.2} m from there");
+        // And from after everything that this game has got to.
+        assert!(me.correct(Tick(1_640), at(1_640), &near).is_none_or(|off| off < 0.05));
+        let late = me.drawn(0.0, 0.0, Tick(1_625), FootInput::default(), &near).0.pos;
+        assert!((cab(1_624).local(late).x - 0.5).abs() < 0.05, "drawn in the cab as it is drawn");
+        for t in 1_639..1_645 {
+            me.predict(Tick(t), FootInput::default(), &near);
+        }
+        assert!((cab(1_644).local(me.state().pos).x - 0.5).abs() < 0.05, "{:.2}", cab(1_644).local(me.state().pos));
     }
 }

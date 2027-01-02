@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_hills()
 	await _wreck()
 	await _left_half_built()
+	await _left_at_once()
 	_numbers()
 	_vantry()
 	_stations()
@@ -38,6 +39,7 @@ func _initialize() -> void:
 	_crowd()
 	_glows()
 	_tram()
+	_taxis()
 	await _unseen()
 	_floods()
 	_guides()
@@ -47,6 +49,30 @@ func _initialize() -> void:
 	_noses()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Hears errors on every thread. One from another thread stops nothing, and would not be noticed.
+class Faults extends Logger:
+	var heard := PackedStringArray()
+	func _log_error(_f: String, _file: String, _line: int, code: String, why: String, _e: bool, _type: int, _traces: Array[ScriptBacktrace]) -> void:
+		heard.append(why if why else code)
+
+
+## Places that go again before another thread has come to read their files leave it nothing to trip over.
+func _left_at_once() -> void:
+	var ears := Faults.new()
+	OS.add_logger(ears)
+	for i in 60:
+		var p := Place.new()
+		p.place = "burrow"
+		p.slowly = true
+		root.add_child(p)
+		p.free()
+	for i in 20:
+		await process_frame
+		OS.delay_msec(50)
+	OS.remove_logger(ears)
+	check(ears.heard.is_empty(), "a place that goes at once troubles nobody: %d times, %s" % [ears.heard.size(), ears.heard.slice(0, 1)])
 
 
 ## Every car, door and gate that the rules move is there to be drawn, and no car moves with its doors open.
@@ -64,6 +90,28 @@ func _tram() -> void:
 		var next := TramLine.cars(t * 0.5 + 0.1)
 		for i in cars.size():
 			check(doors[i] == 0.0 or cars[i].origin.distance_to(next[i].origin) < 0.001, "car %d moves with open doors at %.1f" % [i + 1, t * 0.5])
+	town.queue_free()
+
+
+func _taxis() -> void:
+	var town := Place.new()
+	town.place = "vantry"
+	root.add_child(town)
+	var taxis := Taxis.new()
+	town.add_child(taxis)
+	var nodes := taxis.find_children("*", "MeshInstance3D", true, false)
+	check(nodes.size() == 3 * 3 + 4 and nodes.all(func(n: MeshInstance3D) -> bool: return n.mesh != null), "every cab, door, glow and gate is drawn: %d" % nodes.size())
+	check(taxis.find_children("*", "AudioStreamPlayer3D", true, false).size() == 3, "every cab can be heard")
+	var at := Transform3D(Basis(Vector3.UP, 1.0), Vector3(10, 150, 20))
+	for c: Dictionary in [{"open": 0.0, "flies": true}, {"open": 1.0, "flies": false}]:
+		var cab := {"at": at, "door": c.open, "flies": c.flies}
+		taxis.show_all({"cabs": [cab, cab, cab], "gates": PackedFloat32Array([c.open, 0, 0, 0])}, Vector3.ZERO, 0.1)
+		check(taxis.get_node("cab_1").transform.is_equal_approx(at) and taxis.get_node("cab_1/glow").visible == c.flies, "a cab is drawn where it is, and blows only as it flies")
+		check((taxis.get_node("cab_1/door").position.length() > 1.0) == (c.open > 0.5), "its door is where it should be")
+	var gates := [1, 2].map(func(n: int) -> float: return taxis.get_node("gate_%d" % n).position.distance_to(Place._v(taxis.data.bays[n - 1].gate)))
+	check(gates[0] > 1.5 and gates[1] < 0.1, "one gate is open and the next shut")
+	for n in 4:
+		check(town.point_open("taxi_call_%d" % (n + 1)) == 0.0, "stand %d has a post to call a taxi" % (n + 1))
 	town.queue_free()
 
 
