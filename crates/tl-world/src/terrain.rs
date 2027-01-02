@@ -533,17 +533,20 @@ pub(crate) fn eased(still: f32) -> f32 {
 }
 
 /// When things slide and when they are in their place at once: after a jump, and until the first of them are there.
+#[cfg(feature = "godot")]
 pub(crate) struct Pace {
     camera: DVec3,
     fresh: bool,
 }
 
+#[cfg(feature = "godot")]
 impl Default for Pace {
     fn default() -> Self {
         Self { camera: DVec3::ZERO, fresh: true }
     }
 }
 
+#[cfg(feature = "godot")]
 impl Pace {
     /// `step` for [`Settling::choose`].
     pub(crate) fn step(&mut self, camera: DVec3, seconds: f64) -> Option<(f64, f64)> {
