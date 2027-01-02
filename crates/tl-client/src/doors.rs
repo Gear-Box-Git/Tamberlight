@@ -102,7 +102,7 @@ impl Ships {
 
     pub fn hear(&mut self, m: &ToClient) {
         match m {
-            ToClient::Spawn { id, kind: EntityKind::Ship { model }, .. } => {
+            ToClient::Spawn { id, kind: EntityKind::Ship { model, .. }, .. } => {
                 let air = cabin(model).map_or(Air::default(), Air::new);
                 self.all.insert(*id, (model.clone(), CabinDoors::default(), air));
                 self.fresh = Some(*id);

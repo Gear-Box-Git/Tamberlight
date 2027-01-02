@@ -14,6 +14,7 @@ pub mod id;
 pub mod look;
 pub mod make;
 pub mod msg;
+pub mod paint;
 pub mod person;
 pub mod ship;
 pub mod test;

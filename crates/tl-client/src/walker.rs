@@ -108,7 +108,7 @@ mod tests {
         let mut view = View::default();
         view.spawn(EntityState { id: ship, pose, vel: Velocity::default(), ship: None, person: None }, Tick(0));
         let mut ships = Ships::default();
-        ships.hear(&ToClient::Spawn { id: ship, item: None, kind: EntityKind::Ship { model: "tern".into() }, pose });
+        ships.hear(&ToClient::Spawn { id: ship, item: None, kind: EntityKind::Ship { model: "tern".into(), paint: Default::default() }, pose });
         let doors = AllDoors::default();
         let near = Nearby { doors: &doors, ships: &ships, crates: &Crates::default(), view: &view };
         let world = World::tamber();

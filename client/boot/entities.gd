@@ -119,7 +119,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	if kind["type"] == "Stuck":
 		node = StuckThing.create(kind["kind"], kind["size"])
 	else:
-		node = crates[id] if crates.has(id) else (FightPeople.pack() if packs.has(id) else _ship(id, kind["model"]))
+		node = crates[id] if crates.has(id) else (FightPeople.pack() if packs.has(id) else _ship(id, kind["model"], kind.get("paint", {})))
 	nodes[id] = node
 	add_child(node)
 	_appeared[id] = _now()
@@ -154,13 +154,14 @@ func _bring(id: int, info: Dictionary) -> void:
 		again.call()
 
 
-func _ship(id: int, model: String) -> Node3D:
+func _ship(id: int, model: String, paint: Dictionary) -> Node3D:
 	if not _has_model(model):
 		return _grey_ship()
 	var ship := ShipModel.create(model)
 	if ship == null:
 		return _grey_ship()
 	ships[id] = ship
+	ship.wear_paint(paint)
 	return ship
 
 
@@ -386,6 +387,11 @@ func _on_event(event: Dictionary) -> void:
 	match event["type"]:
 		"Look" when event["who"] is int and event["look"] is Dictionary:
 			_change_look(event["who"], event["look"])
+		"Painted":
+			if _coming.has(event["ship"]):
+				_coming[event["ship"]].append(_on_event.bind(event))
+			elif ships.has(event["ship"]):
+				ships[event["ship"]].wear_paint(event["paint"])
 		"Clothes" when event["who"] is int and event["outfit"] is Dictionary:
 			outfits[event["who"]] = event["outfit"]
 			if people.has(event["who"]):

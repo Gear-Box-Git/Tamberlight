@@ -98,6 +98,13 @@ func _ship(ship: String) -> void:
 			for other in WarmUp.kin_of(of, kinds):
 				kept.append(other)
 				_warm.show_mesh(in_file[of], other)
+		# And one that somebody has painted.
+		m.wear_paint({"rgb": [[200, 200, 200], null, null], "wear": 10, "number": null})
+		for coat in m.find_children("*", "MeshInstance3D", true, false).map(func(p: MeshInstance3D) -> Material: return p.get_active_material(0) if p.mesh else null):
+			if coat is ShaderMaterial and coat.shader == ShipPaint.SHADER:
+				kept.append(coat)
+				_warm.show_mesh(in_file.values()[0], coat)
+				break
 		m.free()
 
 

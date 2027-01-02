@@ -1059,7 +1059,7 @@ impl<S: Storage> Game<S> {
         if Deals::saves(&ask) {
             self.desk_call(who)?;
         }
-        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } = ask {
+        if let DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } | DealAsk::PaintShip { .. } = ask {
             return self.at_the_yard(who, ctx, ask);
         }
         let done = self.with_deals(|d, jobs, town| {
@@ -3450,7 +3450,7 @@ impl<S: Storage> Game<S> {
                     self.send(who, ToClient::Event(seam));
                 }
             } else if let Some(s) = self.ships.get(&id) {
-                let kind = EntityKind::Ship { model: s.model.clone() };
+                let kind = EntityKind::Ship { model: s.model.clone(), paint: self.jobs.paint_of(s.item) };
                 self.send(who, ToClient::Spawn { id, item: Some(s.item), kind, pose: s.state.pose });
                 if self.wicks.as_ref().is_some_and(|w| w.just_came(id)) {
                     self.send(who, ToClient::Event(GameEvent::Wick { ship: id, news: WickNews::Crossed }));
@@ -3461,7 +3461,7 @@ impl<S: Storage> Game<S> {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }
             } else if let Some(c) = self.traffic.as_ref().and_then(|t| t.get(id)) {
-                let (kind, pose) = (EntityKind::Ship { model: c.model.into() }, c.state().pose);
+                let (kind, pose) = (EntityKind::Ship { model: c.model.into(), paint: Default::default() }, c.state().pose);
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });
             } else if let Some((them, p)) = self.people.iter().find(|(_, p)| p.id == id) {
                 let looks = self.circles.as_ref().and_then(|c| c.intro(*them, id));

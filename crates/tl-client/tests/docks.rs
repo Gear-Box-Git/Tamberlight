@@ -52,7 +52,7 @@ fn the_landing_guide_leads_her_door_to_the_port() {
 
     // And the steps of that door stay in.
     let mut ships = Ships::default();
-    ships.hear(&ToClient::Spawn { id: SHIP, item: None, kind: EntityKind::Ship { model: "tern".into() }, pose: berth });
+    ships.hear(&ToClient::Spawn { id: SHIP, item: None, kind: EntityKind::Ship { model: "tern".into(), paint: Default::default() }, pose: berth });
     assert_eq!(ships.aboard(&seen(berth))[0].docked(), Some("door_side"));
     assert_eq!(ships.aboard(&seen(Pose { pos: berth.pos + DVec3::Y, ..berth }))[0].docked(), None);
 }

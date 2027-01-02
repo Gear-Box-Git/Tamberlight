@@ -54,10 +54,10 @@ impl Deals {
                 self.shown["contracts"] = json!({ "open": open, "sites": sites, "wanted": wanted });
             }
             DealNews::Works(w) => self.shown["works"] = self.works(w),
-            DealNews::Ships { for_sale, mine } => {
+            DealNews::Ships { for_sale, mine, colours } => {
                 let for_sale: Vec<_> = for_sale.iter().map(|r| { let mut s = ship(&r.model); s["price"] = r.price.into(); s }).collect();
-                let mine: Vec<_> = mine.iter().map(|o| { let mut s = ship(&o.model); (s["ship"], s["in_store"], s["back"]) = (json!(o.ship), o.in_store.into(), json!(o.back)); s }).collect();
-                self.shown["ships"] = json!({ "for_sale": for_sale, "mine": mine });
+                let mine: Vec<_> = mine.iter().map(|o| { let mut s = ship(&o.model); (s["ship"], s["in_store"], s["back"]) = (json!(o.ship), o.in_store.into(), json!(o.back)); (s["paint"], s["paint_price"]) = (crate::livery::told(&o.paint), o.paint_price.into()); s }).collect();
+                self.shown["ships"] = json!({ "for_sale": for_sale, "mine": mine, "colours": crate::livery::colours(colours) });
             }
             DealNews::SwapAsked { by } => return Some(json!({ "type": "SwapAsked", "by": by.0 })),
             DealNews::Swap(s) => {
@@ -219,8 +219,8 @@ mod tests {
     #[test]
     fn ships_for_sale_say_what_they_carry() {
         let mut d = deals();
-        let own = OwnShip { ship: BIG, model: "tern".into(), in_store: false, back: None };
-        d.hear(&DealNews::Ships { for_sale: vec![ShipRow { model: "wren".into(), price: 46_000 }], mine: vec![own] });
+        let own = OwnShip { ship: BIG, model: "tern".into(), in_store: false, back: None, paint: Default::default(), paint_price: 600 };
+        d.hear(&DealNews::Ships { for_sale: vec![ShipRow { model: "wren".into(), price: 46_000 }], mine: vec![own], colours: vec![] });
         let s = &d.shown()["ships"];
         let wren = &s["for_sale"][0];
         assert_eq!((&wren["name"], &wren["price"], &wren["crates"], &wren["seats"]), (&json!("Wren"), &json!(46_000), &json!(2), &json!(2)));

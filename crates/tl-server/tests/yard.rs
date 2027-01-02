@@ -2,7 +2,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{deal::*, msg::*, ship::PilotInput, AccountId, FrameId, ItemId, Pose, TxId};
+use tl_core::{deal::*, msg::*, paint::Scheme, ship::PilotInput, AccountId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::{ship_id, Content, MOST_SHIPS};
 use tl_ledger::{derive_id, Entry, Fault, Holder, MemoryStorage, Place, MINT};
@@ -372,4 +372,105 @@ fn a_trader_moves_to_another_server_with_ships_in_store_prices_seen_and_a_case_h
     for disk in [&from, &to] {
         tl_ledger::Ledger::open(disk.clone()).unwrap().audit().unwrap();
     }
+}
+
+fn sand_and_brick() -> Scheme {
+    Scheme { colours: ["brick".into(), "sand".into(), String::new()], wear: 20, number: Some(42) }
+}
+fn paint(ship: ItemId, paint: Scheme) -> DealAsk {
+    DealAsk::PaintShip { ship, paint, at_most: 10_000 }
+}
+
+#[test]
+fn a_ship_is_painted_once_for_one_price_and_everybody_near_sees_it() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    join(&mut g, ANN, true);
+    join(&mut g, BOB, false);
+    aside(&mut g, ANN);
+    let tern = first(&g, ANN);
+    let own = mine(&mut g, ANN).remove(0);
+    assert!(own.paint.is_plain());
+    let (before, id) = (money(&g, ANN), g.ship(tern).unwrap().0);
+    // Bob stands in the same hangar.
+    aside(&mut g, BOB);
+    wait(&mut g, 60);
+    g.take_out();
+    for _ in 0..2 {
+        ask(&mut g, ANN, "paint", paint(tern, sand_and_brick())).unwrap();
+    }
+    assert_eq!(before - money(&g, ANN), own.paint_price, "paid once, though the answer was lost");
+    let told = |g: &mut G, who| g.take_out().into_iter().filter(|(a, m)| *a == who && *m == ToClient::Event(GameEvent::Painted { ship: id, paint: sand_and_brick() })).count();
+    assert_eq!(told(&mut g, BOB), 1);
+    assert_eq!(ask(&mut g, ANN, "again", paint(tern, sand_and_brick())), Err(Refusal::Invalid), "she looks like that already");
+    // It is hers for good, and whoever comes later sees it at once.
+    g.save();
+    drop(g);
+    let mut g = open(&disk);
+    join(&mut g, ANN, false);
+    wait(&mut g, 30);
+    let seen = g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Spawn { item: Some(i), kind: EntityKind::Ship { paint, .. }, .. } = m { (i == tern).then_some(paint) } else { None });
+    assert_eq!(seen, Some(sand_and_brick()));
+    aside(&mut g, ANN);
+    assert_eq!(mine(&mut g, ANN)[0].paint, sand_and_brick());
+    // And back to what Dray made of her.
+    ask(&mut g, ANN, "plain", paint(tern, Scheme::default())).unwrap();
+    assert!(g.jobs().paint_of(tern).is_plain());
+}
+
+#[test]
+fn what_the_painter_will_not_do() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    join(&mut g, ANN, true);
+    join(&mut g, BOB, false);
+    aside(&mut g, ANN);
+    aside(&mut g, BOB);
+    let (tern, his) = (first(&g, ANN), first(&g, BOB));
+    let with = |main: &str| Scheme { colours: [main.into(), String::new(), String::new()], ..Scheme::default() };
+    let before = money(&g, ANN);
+    assert_eq!(ask(&mut g, ANN, "not hers", paint(his, with("sand"))), Err(Refusal::Gone));
+    assert_eq!(ask(&mut g, ANN, "no such", paint(tern, with("invisible"))), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut g, ANN, "too long", paint(tern, Scheme { number: Some(1000), ..with("sand") })), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut g, ANN, "too worn", paint(tern, Scheme { wear: 101, ..with("sand") })), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut g, ANN, "not earned", paint(tern, with("signal_orange"))), Err(Refusal::NotAllowed));
+    assert_eq!(ask(&mut g, ANN, "not earned by teaching", paint(tern, with("wingman_white"))), Err(Refusal::NotAllowed));
+    assert_eq!(ask(&mut g, ANN, "dearer", DealAsk::PaintShip { ship: tern, paint: with("sand"), at_most: 1 }), Err(Refusal::PriceMoved));
+    let all = money(&g, BOB);
+    g.give(TxId(7), &Entry::credits(Holder::wallet(BOB), Holder::wallet(MINT), all));
+    assert_eq!(ask(&mut g, BOB, "poor", paint(his, with("sand"))), Err(Refusal::NotEnoughMoney));
+    g.ship_mut(tern).unwrap().pose.pos += DVec3::Y * 4_000.0;
+    wait(&mut g, 2);
+    assert_eq!(ask(&mut g, ANN, "she is out", paint(tern, with("sand"))), Err(Refusal::NotAllowed));
+    // One in store can be painted without bringing it out.
+    ask(&mut g, ANN, "wren", buy("wren")).unwrap();
+    let wren = ship_id(tx("wren"));
+    let price = mine(&mut g, ANN).into_iter().find(|s| s.ship == wren).unwrap().paint_price;
+    ask(&mut g, ANN, "in store", paint(wren, with("sand"))).unwrap();
+    assert_eq!(before - money(&g, ANN), 46_000 + price);
+    assert!(g.jobs().paint_of(tern).is_plain() && g.jobs().paint_of(wren) == with("sand"));
+}
+
+/// Three jobs of any kind, and there is one more colour on the shelf.
+#[test]
+fn colours_are_earned_by_work() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    join(&mut g, ANN, true);
+    drop(g);
+    let mut books = tl_ledger::Ledger::open(disk.clone()).unwrap();
+    let (row, bytes) = books.records("player").unwrap().into_iter().next().unwrap();
+    let mut player: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    player["done"] = serde_json::json!({ "courier_first": 2, "hauling_first": 1 });
+    let records = vec![tl_ledger::RecordChange::put("player", row, serde_json::to_vec(&player).unwrap())];
+    books.commit(tl_ledger::Batch { tx: tx("practice"), entries: vec![], records }).unwrap();
+    drop(books);
+    let mut g = open(&disk);
+    join(&mut g, ANN, false);
+    aside(&mut g, ANN);
+    let tern = first(&g, ANN);
+    let orange = Scheme { colours: ["signal_orange".into(), String::new(), String::new()], ..Scheme::default() };
+    ask(&mut g, ANN, "orange", paint(tern, orange)).unwrap();
+    let green = Scheme { colours: ["forest_green".into(), String::new(), String::new()], ..Scheme::default() };
+    assert_eq!(ask(&mut g, ANN, "green", paint(tern, green)), Err(Refusal::NotAllowed), "that one takes six");
 }

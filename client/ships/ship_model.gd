@@ -204,6 +204,7 @@ var _blink: Timer
 var _blink_lit := true
 
 var _tiles: Array[BaseMaterial3D] = []
+var _paint: ShipPaint  # none until somebody paints her
 var _panes: Array[MeshInstance3D] = []
 var _screens: Dictionary[StringName, StandardMaterial3D] = {}
 var _screen_dim := Color(0.012, 0.02, 0.024)
@@ -444,6 +445,20 @@ func _set_heat(kelvin: float) -> void:
 		m.emission = c
 		# Soft enough that the tiles still show, and that the air in front makes the nose the brightest.
 		m.emission_energy_multiplier = t * t * 0.5
+	if _paint:
+		_paint.set_heat(c, t * t * 0.5)
+
+
+# ---------------------------------------------------------------- paint
+
+## Her owner's colours and number over the maker's, outside only. `scheme` is as `Game` tells it; {} for the maker's own.
+func wear_paint(scheme: Dictionary) -> void:
+	if _paint == null:
+		if ShipPaint.is_plain(scheme):
+			return
+		_paint = ShipPaint.new(self)
+	_paint.wear(scheme, _levels)
+	_set_heat(_heat.value)
 
 
 # ---------------------------------------------------------------- lamps

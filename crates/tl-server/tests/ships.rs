@@ -41,7 +41,7 @@ fn seen(out: &[(AccountId, ToClient)], who: AccountId, model: &str) -> Vec<Entit
     let mut ids = vec![];
     for (_, m) in out.iter().filter(|(a, _)| *a == who) {
         match m {
-            ToClient::Spawn { id, kind: EntityKind::Ship { model: m }, .. } if m == model => ids.push(*id),
+            ToClient::Spawn { id, kind: EntityKind::Ship { model: m, .. }, .. } if m == model => ids.push(*id),
             ToClient::Despawn { id } => ids.retain(|i| i != id),
             _ => {}
         }

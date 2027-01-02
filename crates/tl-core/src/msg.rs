@@ -4,10 +4,10 @@ use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, Deal
 use crate::event::EventNews;
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
-use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
+use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look, paint::Scheme};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 50;
+pub const PROTOCOL: u32 = 51;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -196,8 +196,8 @@ pub enum EntityKind {
     /// `look` is what a player made in the character creator, if they have been there yet.
     /// `outfit` is their everyday clothes, if they have ever chosen any.
     Person { name: String, player: bool, look: Option<Look>, outfit: Option<Outfit> },
-    /// Key into `data/ships`.
-    Ship { model: String },
+    /// `model` is a key into `data/ships`. `paint` is what its owner has chosen, for the eye only.
+    Ship { model: String, paint: Scheme },
     /// Key into `data/goods`.
     Crate { good: String },
     /// What someone who died was carrying.
@@ -304,6 +304,8 @@ pub enum GameEvent {
     BaseChanged { id: EntityId, modules: Vec<ModuleLook> },
     /// Someone in sight, or this player themselves, has changed how they look.
     Look { who: EntityId, look: Look },
+    /// A ship in sight has been painted.
+    Painted { ship: EntityId, paint: Scheme },
     /// Someone in sight, or this player themselves, has changed their everyday clothes.
     Clothes { who: EntityId, outfit: Outfit },
     /// To the owner only: every piece of clothing they own, and what the counter they are at sells. Nothing is

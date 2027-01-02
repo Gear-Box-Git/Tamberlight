@@ -1,7 +1,7 @@
 use crate::{Contract, Goal, JobDef, Step, Verb};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use tl_core::{AccountId, ItemId};
+use tl_core::{paint::Scheme, AccountId, ItemId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CrewMember {
@@ -236,11 +236,14 @@ pub struct ItemInfo {
     /// On sale at a stall, so it cannot be moved.
     #[serde(default)]
     pub listed: bool,
+    /// How a ship is painted.
+    #[serde(default, skip_serializing_if = "Scheme::is_plain")]
+    pub paint: Scheme,
 }
 
 impl ItemInfo {
     pub fn new(kind: ItemKind) -> Self {
-        Self { kind, condition: 1000, knocks: 0, share: None, listed: false }
+        Self { kind, condition: 1000, knocks: 0, share: None, listed: false, paint: Scheme::default() }
     }
 }
 

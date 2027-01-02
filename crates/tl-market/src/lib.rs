@@ -12,6 +12,7 @@
 pub mod craft;
 pub mod market;
 pub mod dig;
+pub mod paints;
 pub mod refine;
 pub mod seen;
 pub mod ships;

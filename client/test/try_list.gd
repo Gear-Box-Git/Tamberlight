@@ -24,6 +24,8 @@ const ALL: Array[Dictionary] = [
 		"then": "Use a ship desk and call her. When you are told her hangar number, take any lift."},
 	{"title": "Calling a ship in Vantry's hall", "about": "At the port at Vantry, with your ship left at Corrin.", "asks": [["mend"], ["ship", "pad/5/0"], ["foot", "vantry/arrive_1"]],
 		"then": "Walk to the ship hall, north of the street, and use a ship desk. When you are told her hangar number, take any lift."},
+	{"title": "Painting your ship", "about": "At the ship yard in Corrin's hall, with a Tern in Hangar 1 and 50,000 credits.", "asks": [["mend"], ["money", 50000], ["empty"], ["model", "tern"], ["ship", "pad/5/0"], ["foot", "corrin_hall/term_ships"]],
+		"then": "Use the ship yard desk and press Paint beside your ship. Choose colours, wear and a number, look at her, then pay. Take any lift to your hangar to see her."},
 	{"title": "Corrin's hangars", "about": "In the arrivals hall, with your ship in Hangar 7.", "asks": [["mend"], ["ship", "pad/5/6"], ["foot", "corrin_hall/hall"]],
 		"then": "Take any lift to your hangar, look at the number painted there, fly out, and come back in to land."},
 	{"title": "Vantry's hangar pits", "about": "At the port at Vantry, with your ship in Hangar 5, a pit with a roof that slides open.", "asks": [["mend"], ["ship", "pad/7/4"], ["foot", "vantry/arrive_1"]],

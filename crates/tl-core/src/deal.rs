@@ -5,7 +5,7 @@
 //! Goods, places, sites and contract kinds are keys into `data/`, so the words stay with the client.
 //! Prices in a shop are for whole crates, since that is what people carry.
 
-use crate::{EntityId, ItemId};
+use crate::{paint::Scheme, EntityId, ItemId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -61,6 +61,8 @@ pub enum DealAsk {
     BringShip { ship: ItemId },
     /// One in store, back to the seller.
     SellShip { ship: ItemId, at_least: i64 },
+    /// Paints one of yours that is in store or stands here. Refused if it would cost more than `at_most`.
+    PaintShip { ship: ItemId, paint: Scheme, at_most: i64 },
     /// Empties a batch that is ready. Whole crates come out at the port's freight spot or go into your
     /// ship; what does not fill a crate is kept for next time.
     Pour { id: u64, aboard: bool },
@@ -80,7 +82,8 @@ pub enum DealNews {
     /// The table is gone. `done` if the trade was made.
     SwapOver { done: bool },
     Works(Works),
-    Ships { for_sale: Vec<ShipRow>, mine: Vec<OwnShip> },
+    /// `colours` are those this player may paint with, keys in `data/market/paints.ron`.
+    Ships { for_sale: Vec<ShipRow>, mine: Vec<OwnShip>, colours: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -98,6 +101,9 @@ pub struct OwnShip {
     pub in_store: bool,
     /// What the seller gives for it. `None` for the ship you began with.
     pub back: Option<i64>,
+    pub paint: Scheme,
+    /// What painting it costs.
+    pub paint_price: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

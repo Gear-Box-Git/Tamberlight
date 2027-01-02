@@ -57,3 +57,16 @@ static func works_melt(root: Node) -> void:
 static func works_inside(root: Node) -> void:
 	var s: UiWorksScreen = _open(root, UiWorksScreen.new(), UiDemo.deals().merged({"works": UiDemo.works()}))
 	s._pick_group(UiWorksScreen.INSIDE)
+
+
+static func ships_paint(root: Node) -> void:
+	var s: UiYardScreen = _open(root, UiYardScreen.new(), UiDemo.deals().merged({"ships": UiDemo.ships()}))
+	s._pick_group(UiYardScreen.YOURS)
+	s._pick("302")
+	s._start_painting(s._own())
+	s.stage.still = true
+	s._try_on(0, {"key": "brick", "rgb": [158, 70, 46]})
+	s._try_on(1, {"key": "sand", "rgb": [196, 168, 120]})
+	s.trying["number"] = 42
+	s.trying["wear"] = 40
+	s.refresh()

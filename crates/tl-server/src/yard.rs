@@ -3,10 +3,10 @@
 
 use super::*;
 use crate::save::KIND_SYSTEMS;
-use tl_core::deal::{OwnShip, ShipRow};
+use tl_core::{deal::{OwnShip, ShipRow}, paint::Scheme};
 use tl_jobs::{Goal, Verb, SHIP_STORE};
 use tl_ledger::Place;
-use tl_market::ships::{ships, BACK};
+use tl_market::{paints::Paints, ships::{ships, BACK}};
 
 /// The port of the seller, by its place in `stations`.
 const HERE: usize = 0;
@@ -44,13 +44,23 @@ impl<S: Storage> Game<S> {
                 self.jobs.sell_ship(ctx, who, *ship, back).map(drop).map_err(|e| refusal("selling a ship", e))
             }
             DealAsk::BringShip { ship } => self.bring_out(who, ctx, *ship),
+            DealAsk::PaintShip { ship, paint, at_most } => self.paint_ship(who, ctx, *ship, paint, *at_most),
             _ => Ok(()),
         };
         done?;
         self.pass_on_notices();
         let for_sale = self.for_sale().map(|r| ShipRow { model: r.model, price: r.price }).collect();
-        let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip { ship, in_store: self.jobs.in_store(ship), back: self.back(who, ship, &model), model }).collect();
-        self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, mine })));
+        let paints = Paints::standard();
+        let mine = self.jobs.ships_of(who).into_iter().map(|(ship, model)| OwnShip {
+            in_store: self.jobs.in_store(ship),
+            back: self.back(who, ship, &model),
+            paint: self.jobs.paint_of(ship),
+            paint_price: self.paint_price(&paints, &model),
+            ship,
+            model,
+        }).collect();
+        let colours = self.colours(&paints, who);
+        self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Ships { for_sale, mine, colours })));
         Ok(())
     }
 
@@ -63,6 +73,49 @@ impl<S: Storage> Game<S> {
     fn back(&self, who: AccountId, ship: ItemId, model: &str) -> Option<i64> {
         let first = self.jobs.player(who).is_some_and(|p| p.first_ship == ship);
         ships().iter().find(|r| r.model == model && !first).map(|r| r.price * BACK / 100)
+    }
+
+    /// The colours this player was given or has earned.
+    fn colours(&self, paints: &Paints, who: AccountId) -> Vec<String> {
+        let done = self.jobs.player(who).map_or(0, |p| p.done.values().sum());
+        let looks = self.circles.as_ref().and_then(|c| c.social().person(who)).map(|p| &p.looks);
+        paints.colours.iter().filter(|c| c.is_open(done, |key| looks.is_some_and(|l| l.contains(key)))).map(|c| c.key.clone()).collect()
+    }
+
+    fn paint_price(&self, paints: &Paints, model: &str) -> i64 {
+        paints.price(self.specs.get(model).map_or(0.0, |s| s.size.x))
+    }
+
+    fn paint_ship(&mut self, who: AccountId, ctx: Ctx, item: ItemId, paint: &Scheme, at_most: i64) -> Result<(), Refusal> {
+        let (_, model) = self.jobs.ships_of(who).into_iter().find(|s| s.0 == item).ok_or(Refusal::Gone)?;
+        let paints = Paints::standard();
+        if !paint.is_sound() || paint.colours.iter().any(|k| !k.is_empty() && paints.get(k).is_none()) {
+            return Err(Refusal::Invalid);
+        }
+        let (open, now) = (self.colours(&paints, who), self.jobs.paint_of(item));
+        // What she wears already stays hers to wear.
+        if paint.colours.iter().any(|k| !k.is_empty() && !open.contains(k) && !now.colours.contains(k)) {
+            return Err(Refusal::NotAllowed);
+        }
+        let id = self.ships.iter().find(|(_, s)| s.item == item).map(|(id, _)| *id);
+        if id.is_some_and(|id| !self.is_at_the_yard(id)) {
+            return Err(Refusal::NotAllowed);
+        }
+        let price = self.paint_price(&paints, &model);
+        if price > at_most {
+            return Err(Refusal::PriceMoved);
+        }
+        self.jobs.paint_ship(ctx, who, item, paint.clone(), price).map_err(|e| refusal("painting a ship", e))?;
+        if let Some(id) = id {
+            self.send_seen(id, GameEvent::Painted { ship: id, paint: paint.clone() });
+        }
+        Ok(())
+    }
+
+    /// Whether this ship stands in a hangar of the seller's port, or in that port's store.
+    fn is_at_the_yard(&self, id: EntityId) -> bool {
+        let (s, yard) = (&self.ships[&id], &self.stations[HERE]);
+        s.stowed == Some(yard.id) || (s.at == Some(HERE) && s.was.down && yard.pad_under(&self.world, &s.state.pose, self.tick).is_some())
     }
 
     /// Changes the ship in this player's hangar for one in store.

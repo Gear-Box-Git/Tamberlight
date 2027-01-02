@@ -172,7 +172,7 @@ impl Den {
                 told.extend(game.take_out());
             }
             target = told.iter().rev().find_map(|(_, m)| match m {
-                ToClient::Spawn { id, kind: EntityKind::Ship { model: m }, .. } if m == model => Some(*id),
+                ToClient::Spawn { id, kind: EntityKind::Ship { model: m, .. }, .. } if m == model => Some(*id),
                 _ => None,
             }).expect("lent");
             if flight {

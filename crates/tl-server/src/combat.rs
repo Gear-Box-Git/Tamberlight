@@ -443,7 +443,7 @@ impl<S: Storage> Game<S> {
             self.combat.as_mut().expect("just looked").add(id, &name, &model, None);
         }
         let Some(c) = &self.combat else { return };
-        let npc = c.npc(id).map(|(model, s)| (EntityKind::Ship { model: model.into() }, s.pose));
+        let npc = c.npc(id).map(|(model, s)| (EntityKind::Ship { model: model.into(), paint: Default::default() }, s.pose));
         let missile = || c.missiles().find(|m| m.0 == id).map(|(_, model, p)| (EntityKind::Missile { model: model.into() }, p.pose));
         let spawn = npc.or_else(missile);
         let contact = c.introduce(id).map(|t| encode(&t));
