@@ -19,4 +19,7 @@
     "corrin_yards.committee_room": (name: "Committee room, Corrin Yards", station: "corrin_yards"),
     "corrin_yards.bunkhouses": (name: "Bunkhouses, Corrin Yards", station: "corrin_yards"),
     "corrin_yards.slow_lorry": (name: "Lorry stand, Corrin Yards", station: "corrin_yards"),
+    // The two depots, with a tug between them (crates/tl-server/src/depots.rs).
+    "corrin_hall.freight": (name: "Freight floor, Corrin Ring", station: "corrin"),
+    "harrow_depot.dock": (name: "Loading docks, Harrow depot", station: "harrow_depot"),
 }

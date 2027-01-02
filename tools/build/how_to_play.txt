@@ -41,6 +41,9 @@ Sill Camp, on the ice of Sill, has a bar, a clinic, bunks and a shop.
 Corrin Yards, on Hale, is a whole town that builds ships, with ten hangars. Many others
 have a desk that buys and sells, and many can repair your ship. Crates you buy wait
 beside the pad.
+The Harrow depot on Hale and the freight desk in Corrin's hall send your crates to each other. False Bottom, in the Grindstone, has
+a vault with three keys, and no law. Lie down in a bunk to wake there if you die near it.
+The hospital at the Quiet Lawn wakes you from anywhere.
 
 You can buy guns at the gunsmith and armour at the outfitter. You can be hurt, and a bed in
 a clinic mends you. Crimes that somebody reports are kept on your Law page, on the wrist slate:

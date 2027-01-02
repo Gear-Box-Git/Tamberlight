@@ -97,6 +97,17 @@ pub struct Shelf {
     pub sells: Vec<Ware>,
 }
 
+/// Beds of an outpost that are better than a bunk: those whose name begins with `beds`. The first that fits counts.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ward {
+    pub place: String,
+    pub beds: String,
+    pub grade: Grade,
+    /// The most it holds, and the seconds until one more comes.
+    pub stock: (u32, f64),
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FightData {
@@ -108,6 +119,9 @@ pub struct FightData {
     pub kinds: BTreeMap<String, KindSpec>,
     pub groups: Vec<Group>,
     pub beds: Vec<BedPoint>,
+    /// How far from a clinic at an outpost someone can die and still be carried there, metres.
+    pub near: f64,
+    pub wards: Vec<Ward>,
     pub cameras: Vec<CameraSpot>,
     pub shelves: Vec<Shelf>,
     /// What is sold at a point of this name, wherever there is one.
@@ -157,6 +171,11 @@ impl FightData {
         }
         if let Some(k) = self.kinds.values().find(|k| k.names.is_empty() || k.gun.as_ref().is_some_and(|g| cat.gun(g).is_none())) {
             return Err(format!("no names or no such gun: {k:?}"));
+        }
+        // The outposts are only there when they are switched on.
+        let wards = self.wards.iter().filter(|_| tl_world::outposts_open());
+        if let Some(w) = wards.into_iter().find(|w| !scene().iter().any(|b| b.name == w.place && b.place.points.iter().any(|p| p.kind == "bed" && p.name.starts_with(&w.beds)))) {
+            return Err(format!("no beds {} in {}", w.beds, w.place));
         }
         let points = self.beds.iter().map(|b| (&b.place, &b.point)).chain(self.shelves.iter().map(|s| (&s.place, &s.point)));
         match points.into_iter().find(|(place, p)| !point(place, p)) {

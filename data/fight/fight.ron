@@ -100,6 +100,22 @@
         (place: "corrin_yards", point: "bed_5", name: "your bunk at Corrin Yards", grade: Cot),
         (place: "corrin_yards", point: "bed_6", name: "your bunk at Corrin Yards", grade: Cot),
     ],
+    // Every other bed at an outpost is a bunk for whoever lies down in it, and is not listed. These are
+    // better than that: beds whose name begins with `beds`. Nobody wakes in any of them unless they lay
+    // down there last, or died close by (`near`, metres) and there is a clinic.
+    near: 50000.0,
+    wards: [
+        (place: "ostrell_dust_clinic", beds: "bed_med_", grade: SickBay, stock: (6, 120.0)),
+        (place: "ostrell_bastion", beds: "bed_med_", grade: SickBay, stock: (4, 180.0)),
+        (place: "ostrell_picket", beds: "bed_med_", grade: SickBay, stock: (2, 300.0)),
+        (place: "burrow_ledges", beds: "bed_", grade: SickBay, stock: (4, 180.0)),
+        (place: "stack_clinic", beds: "bed_", grade: SickBay, stock: (6, 120.0)),
+        (place: "reefwright_limpet", beds: "bed_staff_", grade: Cot, stock: (6, 120.0)),
+        (place: "reefwright_limpet", beds: "bed_", grade: SickBay, stock: (6, 120.0)),
+        (place: "reefwright_shell", beds: "bed_clinic", grade: SickBay, stock: (4, 180.0)),
+        // The only hospital. Lie down here once and it is worth the flight: it wakes you from anywhere.
+        (place: "lantern_quiet_lawn", beds: "bed_ward_", grade: Hospital, stock: (6, 300.0)),
+    ],
     // Police cameras. Each hangs on the first wall met going `way` (x, z) from `high` metres above
     // the spot, and looks back at it.
     cameras: [
@@ -120,6 +136,10 @@
         "term_gunsmith": [Guns, Parts, Ammo, Blades],
         "term_outfitter": [Armour],
         "term_clinic": [Care, Supplies],
+        "term_surgery": [Care, Supplies],
+        "term_heal": [Care, Supplies],
+        "term_treatment": [Care, Supplies],
+        "term_medical": [Care, Supplies],
     },
     dressing_price: 35,
     // A clinic takes away every scar that injuries left on a face, however many.

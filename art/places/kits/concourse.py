@@ -674,9 +674,9 @@ def cc_car(m):
     """Inside of a lift car, the same at both ends. Origin in the middle of its floor, door to +Z. The slot in its back wall shows
     the lamps of the shaft going by; `run_lamps` makes those."""
     w, d, h, t = CAR_W, CAR_D, CAR_H, 0.06
-    m.box("rubber", (w, 0.03, d), (0, -0.015, 0), bevel=0, skip="-y")
+    m.box("rubber", (w, 0.036, d), (0, -0.012, 0), bevel=0, skip="-y")  # 6 mm over the floor of a building that runs on under it
     for i in range(9):
-        m.box("steel_dark", (w - 0.3, 0.006, 0.012), (0, 0.003, -0.9 + 0.225 * i), bevel=0)
+        m.box("steel_dark", (w - 0.3, 0.006, 0.012), (0, 0.009, -0.9 + 0.225 * i), bevel=0)
     m.box("white_panel", (w, 0.06, d), (0, h + 0.03, 0), bevel=0)
     m.box("lamp_cool", (1.3, 0.012, 1.3), (0, h - 0.004, 0), bevel=0, color=0.45)
     for s in (-1, 1):
