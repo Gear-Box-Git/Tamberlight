@@ -178,7 +178,7 @@ def suits(k):
         k.b(x-.02, x+.02, back, back+.5, Z+.12, 2.34, CREAM, .01)
     k.solid(-.64, 1.64, back, back+.52, Z+.12, 2.4)
     for x, c in ((-.06, ORANGE), (1.06, GREEN)):
-        k.put(I.suit(c), x, back+.32, Z+.12, 180)
+        k.put(I.suit(c), x, back+.42, Z+.12, 180)          # the pack just clears the rail behind it
         k.rod((x-.54, back+.13, 1.72), (x+.54, back+.13, 1.72), .014, STEEL)
         k.put(label(.3, .07, WHITE, text="Check seals"), x, back+.5, 2.375, 180)
         k.b(x-.35, x+.35, back+.05, back+.075, 2.27, 2.29, "lightwarm", 0)

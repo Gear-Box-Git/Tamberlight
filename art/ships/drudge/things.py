@@ -2,7 +2,7 @@
 Wall things are drawn on z = 0 facing +Z with Y up. Standing things stand on z = 0 with their back at y = 0, facing -Y."""
 import math
 import numpy as np
-from shipkit import T, chain, detail, fine, fittings as F, parts, prims, rot, set_round
+from shipkit import T, chain, detail, fine, fittings as F, parts, pressure_suit, prims, rot, set_round
 from shipkit import mats
 from shipkit.mats import BLACK, BRASS, COPPER, DARK, RED, STEEL, pal
 from shipkit.mesh import Mesh
@@ -1449,41 +1449,15 @@ def sofa(w=1.8, mat="leather"):
     return m
 
 
-def helmet(shell=CREAM, visor=pal("#6B4A1C", .12, .7)):
+def helmet(shell=CREAM):
     """Pressure helmet standing on its neck ring at the origin, visor towards -Y."""
-    m = P.lathe([(.125, 0), (.145, .005), (.145, .035), (.128, .045), (.150, .10), (.160, .17), (.150, .24), (.115, .30), (.06, .33), (0, .338)], [STEEL, STEEL, STEEL, shell, shell, shell, shell, shell, shell], 14)
-    g = [[(.1665*math.cos(b)*math.sin(a), -.1665*math.cos(b)*math.cos(a), .175+.1665*math.sin(b)) for b in np.radians(np.linspace(-21, 34, 4))] for a in np.radians(np.linspace(-62, 62, 7))]
-    m.join(cloth(g, visor, .010))
-    if fine():
-        e = [(.170*math.cos(b)*math.sin(a), -.170*math.cos(b)*math.cos(a), .175+.170*math.sin(b)) for a, b in np.radians([(-62, -21), (-30, -21), (0, -21), (30, -21), (62, -21), (64, 6), (62, 34), (30, 34), (0, 34), (-30, 34), (-62, 34), (-64, 6), (-62, -21)])]
-        m.join(P.tube(e, .008, YELLOW, 4 if LIGHT[0] else 6))
-        for s in (-1, 1):
-            m.join(P.rod((s*.150, 0, .17), (s*.178, 0, .17), .034, CAST, 10))
-    return m
+    return pressure_suit.helmet(None if shell == CREAM else shell)
 
 
 def suit(mat=YELLOW, seed=1):
-    """Pressure suit hung on a wall at y = 0, facing -Y: helmet, stiff collar, bellows at the joints, gloves and boots.
-    Boots 0.06 m above the origin, on a rack that holds it at the shoulders."""
-    m = P.box(.50, .03, .10, CAST, .004, (0, -.015, 1.42)).join(P.box(.34, .12, .04, CAST, .004, (0, -.08, 1.42)))
-    y = -.21
-    m.join(P.lathe([(.10, .84), (.19, .88), (.20, 1.02), (.205, 1.22), (.19, 1.38), (.145, 1.46), (.14, 1.49)], [mat, DARK, mat, mat, mat, STEEL], 16).moved(np.diag([1.12, .72, 1, 1])).at(0, y, 0))
-    m.join(helmet().at(0, y, 1.47))
-    for s in (-1, 1):
-        m.join(P.tube([(s*.15, y, 1.36), (s*.27, y-.01, 1.24), (s*.30, y-.03, 1.02), (s*.29, y-.07, .82)], .066, mat, 9 if LIGHT[0] else 12, 0 if LIGHT[0] else .08))
-        m.join(P.tube([(s*.10, y, .92), (s*.115, y-.01, .55), (s*.115, y-.005, .24)], .088, mat, 9 if LIGHT[0] else 12, 0 if LIGHT[0] else .05))
-        if fine():
-            for p, r in (((s*.300, y-.025, 1.04), .074), ((s*.115, y-.008, .54), .096)):
-                for k in (-1, 0, 1):
-                    m.join(P.lathe([(r-.012, -.014), (r, 0), (r-.012, .014)], DARK, 9 if LIGHT[0] else 12).at(p[0], p[1], p[2]+.030*k))
-            m.join(P.rod((s*.290, y-.070, .82), (s*.289, y-.075, .785), .072, STEEL, 12))
-        m.join(P.box(.085, .075, .15, BLACK, .025, (s*.288, y-.085, .715))).join(P.box(.035, .04, .09, BLACK, .012, (s*.245, y-.10, .73)))
-        m.join(P.lathe([(.094, .10), (.098, .11), (.098, .26), (.092, .27)], BLACK, 12).at(s*.115, y-.005, 0)).join(P.box(.135, .29, .10, BLACK, .030, (s*.115, y-.05, .115))).join(P.box(.142, .30, .025, "rubber", .004, (s*.115, y-.05, .072)))
-    m.join(P.box(.24, .10, .20, CAST, .012, (0, y-.165, 1.17)))
-    if fine():
-        m.join(on_front(switches(3, 1, .05, seed), 0, y-.215, 1.20)).join(bolts([(0, 0, 0)], .01, .01).at(0, y-.2, 1.27))
-        m.join(cable([(-.09, y-.17, 1.08), (-.13, y-.24, .98), (-.24, y-.12, .95), (-.20, y+.06, 1.05)], .014, HOSE, 8)).join(cable([(.09, y-.17, 1.08), (.13, y-.24, .98), (.24, y-.12, .95), (.20, y+.06, 1.05)], .014, PIPERED, 8))
-    return m
+    """Pressure suit on a rack against a wall at y = 0, facing -Y. Boots 0.06 m above the origin, held at the pack."""
+    m = P.box(.50, .03, .10, CAST, .004, (0, -.015, 1.42)).join(P.box(.34, .05, .04, CAST, .004, (0, -.04, 1.42)))
+    return m.join(pressure_suit.suit(mat).at(0, -.30, .06))
 
 
 def on_front(m, x, y, z):

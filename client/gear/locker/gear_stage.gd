@@ -19,6 +19,7 @@ var _yaw := 0.0
 var push := 0.0 ## how far a right stick is pushed
 var _shown := []
 var _person: Node3D
+var _lamp: SuitLampFitting ## on the suit's ring
 var _under: Node3D
 var _held: Dictionary[String, Array] = {}
 var _wears := {}
@@ -89,6 +90,7 @@ func show_person(body: String, worn: Array, paint: Array[Color] = [], number := 
 		camera.fov = 26
 		camera.position = Vector3(0, 0.95, 4.7)
 		GearPoses.strike(_skeleton(), "stand")
+		_lamp = SuitCollar.lamp_on(_skeleton())
 	if paint != _paint or number != _number:
 		_paint = paint
 		_number = number
@@ -100,6 +102,7 @@ func show_person(body: String, worn: Array, paint: Array[Color] = [], number := 
 	SuitLook.dress(_person, now["pressure"][0] if now.has("pressure") else "dray")
 	SuitLook.dress(_under, now["skin"][0] if now.has("skin") else "dray")
 	_see(_person, ["suit_pressure", "gloves", "ring_neck"], now.has("pressure"))
+	_lamp.visible = now.has("pressure")
 	_see(_under, ["suit_skin", "skin_hands"], not now.has("pressure"))
 	for m: MeshInstance3D in _under.get_children():
 		if String(m.name).begins_with("hair") or m.get_meta(&"kind", "") == "hair":

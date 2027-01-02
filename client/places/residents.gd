@@ -68,6 +68,8 @@ func _make(w: Dictionary) -> Node3D:
 	if not rig.set_look(BODIES + body + ".glb", BODIES + WEAR[w.spec.wear] + body + ".glb", false):
 		push_warning("resident: " + rig.get_error())
 	rig.set_light_layer(Place.INDOOR_LAYER if _rooms._indoors(w.pose.at) else 1)
+	if w.spec.wear == "dray":
+		SuitCollar.wear(rig)
 	dress(rig, w.spec.dye)
 	PersonFace.wear(rig, body, hash(w.spec.stops))
 	if w.plan.steps.any(func(s: Dictionary) -> bool: return s.get("doing") == Manners.Doing.READ):
@@ -90,7 +92,11 @@ func _move(w: Dictionary) -> void:
 
 ## On a turning wheel the way up changes as people walk along it. `round` is how far the axle is over the floor.
 func tilt(at: Vector3) -> Basis:
-	var r: float = _rooms.data.get("round", 0.0)
+	return tilted(_rooms, at)
+
+
+static func tilted(place: Place, at: Vector3) -> Basis:
+	var r: float = place.data.get("round", 0.0)
 	return Basis(Vector3.RIGHT, -atan2(at.z, r - at.y)) if r > 0.0 else Basis.IDENTITY
 
 

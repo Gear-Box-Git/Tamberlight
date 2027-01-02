@@ -65,6 +65,7 @@ class Place:
         self.inst, self.own, self.parent, self.how = {}, {}, {}, {}
         self.colliders, self.points, self.spawns, self.volumes = [], [], [], []
         self.lights, self.probes, self.views, self.residents = [], [], [], []
+        self.suits = []  # shown on stands
         self.hung = []  # the tops of cords, rods and pipes in a place dug into rock, which a test finds to end in it
         self.signs = []  # the faces of hanging signs: middle, turn, width and height of the words. faults.unread checks that nothing stands before them
         self.round = 0.0  # on a turning wheel: how far under its axle the floor is. The axle runs along X
@@ -149,6 +150,12 @@ class Place:
         assert wear in ("work", "dray"), wear
         self.residents.append({"stops": [[round(float(v), 3) for v in s] for s in stops], "body": body, "wear": wear, "dye": dye, "speed": speed})
 
+    def suit(self, kind, at, yaw=0.0, near=False, body="m"):
+        """A whole suit on a shop's stand: the cloth and the armour that players wear, dressed by client/places/suit_stands.gd.
+        Do not bake armour into a place's mesh: its plates only sit right on a person's bones, and floated or sank in.
+        kind: maker and weight, such as harrow_medium. at: under the boots. near: people can walk right up to it."""
+        self.suits.append({"kind": kind, "at": _r(at), "yaw": round(float(yaw), 2), "near": near, "body": body})
+
     # ---- light and pictures ----------------------------------------------
     def light(self, at, color="#FFFFFF", energy=1.0, reach=10.0, spot=None, aim=(0, -1, 0), shadow=False, far=60.0, group=""):
         """Point light, or a spot if `spot` (half angle in degrees) is given. It goes out when `group` is hidden."""
@@ -196,6 +203,8 @@ class Place:
             doc["hung"] = [_r(a) for a in self.hung]
         if self.residents:
             doc["residents"] = self.residents
+        if self.suits:
+            doc["suits"] = self.suits
         if self.round:
             doc["round"] = self.round
         if self.ship:

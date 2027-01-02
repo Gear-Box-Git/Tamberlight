@@ -131,6 +131,8 @@ func show_look(look: Dictionary) -> void:
 		var other_body := _worn.get_slice(" ", 0) != body
 		_worn = want
 		rig.call("set_look", "res://assets/character/%s.glb" % body, "res://assets/character/%s%s.glb" % ["suit_dray_" if suited else "work_", body], false)
+		if suited:
+			SuitCollar.wear(rig)
 		_stand()
 		_outfit_on = ""
 		if other_body:
