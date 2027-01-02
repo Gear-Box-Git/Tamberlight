@@ -13,8 +13,8 @@ extends SceneTree
 ##                                              or at corrin_ring, all of it, from its hub's own axes
 ##   NAME ship MODEL AROUND ABOVE LENGTHS       a ship in open space, shut and stowed, from so many of its lengths off: AROUND 0 is its
 ##                                              starboard side, which the Sun shines on, 90 its bow, 180 the dark side
-## Words: sun=DEGREES up (the morning one), sun=-DEGREES for night, time=SECONDS, storm (at: in the middle of Oru's dust
-## storm, LAT and LON are then degrees off it), fov=DEGREES, lit (waits for the sky's own light, for nights), edge (to a pixel: no smoothing),
+## Words: sun=DEGREES up (the morning one), evening (the other one), sun=-DEGREES for night, time=SECONDS, storm (at: in the
+## middle of that moon's storm, LAT and LON are then degrees off it), glow and bolt (waits for lightning in it, within=METRES), later=SECONDS, fov=DEGREES, lit (waits for the sky's own light, for nights), edge (to a pixel: no smoothing),
 ## detail=NUMBER (how many of its edges off ground gives way to finer pieces), slide=NUMBER (after the picture,
 ## detail becomes this, and ten more, NAME_0 to NAME_9, show finer ground settle; with --fixed-fps 10 they are 0.1 s apart).
 
@@ -29,6 +29,7 @@ var ground: Node3D
 var cam := Camera3D.new()
 var eye := Vector3(7, 3, 5)
 var built := {}
+var wind := WindVfx.new()  # what it carries past someone who stands outside
 var ships: Array[Node3D] = []  # the one in this picture, if any
 
 
@@ -54,6 +55,7 @@ func _run() -> void:
 	caves.open(world)
 	belt = load("res://world/belt.tscn").instantiate()
 	root.add_child(belt)
+	root.add_child(wind)
 	cam.near = 0.1
 	cam.far = 1000000.0
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -102,8 +104,12 @@ func _take(w: PackedStringArray) -> void:
 				frame = int(n[0])
 				dir = _dir(n[1], n[2])
 			if words.has("storm"):
-				var found := _storm_by_day(words)
-				seconds = found[0]
+				var found := _storm_by_day(words, frame)
+				seconds = found[0] + float(words.get("later", "0"))
+				if words.has("glow") or words.has("bolt"):
+					seconds = ground.next_strike(frame, seconds, words.has("bolt"), n[1], n[2], float(words.get("within", "12000")))
+					var mid: Vector3 = ground.storm(frame, seconds)
+					found = [seconds, rad_to_deg(asin(mid.y)), rad_to_deg(atan2(-mid.z, mid.x))]
 				dir = _dir(found[1] + n[1], found[2] + n[2])
 			elif words.has("sun"):
 				seconds = _when(frame, dir, float(words.sun))
@@ -225,6 +231,13 @@ func _take(w: PackedStringArray) -> void:
 			place.global_transform = ground.place_of(built[name][1], frame, at[0], at[1], at[2], seconds).translated(eye)
 			for i in 120:
 				await process_frame
+	wind.amount = 0.0
+	wind.visible = false
+	if w[1] in ["at", "spot"] and n[3] < 5.0 and world.surroundings.has("planet"):
+		var s: Dictionary = world.surroundings
+		var want := WindVfx.strength((s.wind as Vector3).length(), s.dust, VfxRoot.LOOSE[frame])
+		for i in 200:
+			wind.blow(0.05, eye, eye - up * n[3], up, s.wind, want, World.LOOKS[frame]["sand"].lerp(World.STORMS[s.storm_kind].near, smoothstep(0.1, 0.6, s.dust)), s.dust if s.storm_kind == 2 else 0.0, World.storm_light(s) * s.dust, world.ground_lean())
 	var drawn := int(arg.frames) + (20 if words.has("lit") else 0)
 	RenderingServer.render_loop_enabled = true
 	var start := Time.get_ticks_msec()
@@ -275,15 +288,16 @@ func _when(frame: int, up: Vector3, high: float) -> float:
 
 
 ## When the middle of the storm has the sun at the height asked for, and its latitude and longitude then.
-func _storm_by_day(words: Dictionary) -> Array:
+func _storm_by_day(words: Dictionary, frame: int) -> Array:
 	var best := [0.0, 0.0, 0.0]
 	var close := 999.0
 	for k in DAY / 60:
 		var t := k * 60.0
-		var mid: Vector3 = ground.storm(t)
-		var high := rad_to_deg(asin(mid.dot((ground.place_of(0, 2, 0.0, 0.0, 0.0, t).origin as Vector3).normalized())))
-		if absf(high - float(words.get("sun", "40"))) < close:
-			close = absf(high - float(words.get("sun", "40")))
+		var mid: Vector3 = ground.storm(frame, t)
+		var sun := (ground.place_of(0, frame, 0.0, 0.0, 0.0, t).origin as Vector3).normalized()
+		var off := absf(rad_to_deg(asin(mid.dot(sun))) - float(words.get("sun", "40")))
+		if off < close and (sun.dot(Vector3.UP.cross(mid)) < 0.0) == words.has("evening"):
+			close = off
 			best = [t, rad_to_deg(asin(mid.y)), rad_to_deg(atan2(-mid.z, mid.x))]
 	return best
 
