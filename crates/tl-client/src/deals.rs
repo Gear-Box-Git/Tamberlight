@@ -114,10 +114,10 @@ impl Deals {
             .map(|r| {
                 // Every place that trades in it, so that a price nobody has looked at yet shows as unknown.
                 let elsewhere = self.market.iter().flat_map(|m| &m.places).filter(|p| p.key != s.place && p.shelves.iter().any(|x| x.good == r.good));
-                let mut places = vec![json!({ "name": self.place(&s.place), "price": r.price, "stock": r.stock_kg, "age": 0, "here": true })];
+                let mut places = vec![json!({ "name": self.place(&s.place), "price": r.price, "stock": r.stock_kg, "age": 0, "here": true, "open": true })];
                 places.extend(elsewhere.map(|p| {
                     let seen = s.seen.iter().find(|x| x.place == p.key && x.good == r.good);
-                    json!({ "name": p.name, "price": seen.map(|x| x.price), "stock": seen.map(|x| x.stock_kg), "age": seen.map(|x| x.age), "here": false })
+                    json!({ "name": p.name, "price": seen.map(|x| x.price), "stock": seen.map(|x| x.stock_kg), "age": seen.map(|x| x.age), "here": false, "open": s.ports.contains(&p.key) })
                 }));
                 json!({
                     "good": r.good,
@@ -181,6 +181,8 @@ impl Deals {
             "to": self.site(&c.form.to),
             "pay": c.form.flat,
             "share": f64::from(c.form.share_bp) / 10_000.0,
+            "least_share": c.form.least_share,
+            "costs": c.form.costs,
             "bond": c.form.bond,
             "hours": c.form.hours,
             "kind": c.form.kind,
@@ -255,7 +257,7 @@ mod tests {
         let mut d = deals();
         let row = ShelfRow { good: "tea_and_coffee".into(), sold_as: "tea_and_coffee_tonne".into(), crate_kg: 1000, stock_kg: 720_000, room_kg: 1_200_000, price: 61, buy: vec![61, 123], sell: Some(59), bring: vec![53] };
         let seen = SeenPrice { place: "vantry".into(), good: row.good.clone(), price: 88, stock_kg: 150_000, age: 12 };
-        assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), outpost: None, minute: 20, tax_bp: 200, furnace: false, shelves: vec![row], crates: vec![tea()], cargo: vec![], seen: vec![seen] })), None);
+        assert_eq!(d.hear(&DealNews::Shop(Shop { place: "corrin_ring".into(), outpost: None, minute: 20, tax_bp: 200, furnace: false, shelves: vec![row], crates: vec![tea()], cargo: vec![], ports: vec!["corrin_ring".into(), "vantry".into()], seen: vec![seen] })), None);
         let shop = &d.shown()["shop"];
         assert_eq!((&shop["place"], &shop["tax"]), (&json!("Corrin Ring"), &json!(0.02)));
         let places = shop["shelves"][0]["places"].as_array().unwrap();
@@ -263,6 +265,8 @@ mod tests {
         let vantry = places.iter().find(|p| p["name"] == "Vantry").unwrap();
         assert_eq!((&vantry["price"], &vantry["age"]), (&json!(88), &json!(12)));
         assert!(places.iter().any(|p| p["price"].is_null()), "places not seen yet are listed without a price");
+        let yards = places.iter().find(|p| p["name"] == "Corrin Yards").unwrap();
+        assert_eq!((&vantry["open"], &yards["open"]), (&json!(true), &json!(false)), "and it is known where nobody can walk in");
         let mine = &shop["crates"][0];
         assert_eq!((&mine["good"], &mine["by_hand"], &mine["condition"]), (&json!("tea_and_coffee"), &json!(false), &json!(0.9)));
 
@@ -309,5 +313,14 @@ mod tests {
         for words in [&c["from"], &c["to"], &d.shown()["contracts"]["sites"][0]["name"]] {
             assert!(words.as_str().unwrap().starts_with(char::is_uppercase), "{words}");
         }
+    }
+
+    #[test]
+    fn the_signer_is_told_every_term_of_a_share() {
+        let mut d = deals();
+        let form = ContractForm { kind: "contract_haul".into(), about: String::new(), count: 2, from: "corrin.freight".into(), to: "vantry.pad".into(), crates: vec![BIG], flat: 0, share_bp: 2_500, least_share: 120, costs: 40, bond: 0, hours: 24 };
+        d.hear(&DealNews::Contracts { open: vec![ContractCard { id: 5, poster: "Bob".into(), mine: false, ends: 9, form, goods: vec![] }], sites: vec![], wanted: vec![] });
+        let c = &d.shown()["contracts"]["open"][0];
+        assert_eq!((&c["pay"], &c["share"], &c["least_share"], &c["costs"]), (&json!(0), &json!(0.25), &json!(120), &json!(40)));
     }
 }

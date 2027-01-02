@@ -10,12 +10,26 @@ extends Node
 ## What to show on screens that ships call something else. Where a post has several screens, such
 ## as `screen_helm_1` to `screen_helm_5`, they take turns through the list.
 const OTHER_NAMES := {
+	"pilot": ["course", "main", "systems"], # the middle one, straight ahead, is flown by
 	"helm": ["main", "course", "systems", "load", "radar"], "left": ["course", "radar", "load"], "right": ["systems", "load", "crew"],
 	"map": ["course"], "navigator": ["course", "radar"], "cabin": ["course"], "passage": ["course", "crew"],
 	"engine": ["systems", "load"], "engineer": ["systems", "load", "course", "crew"], "power": ["systems"],
 	"scanner": ["radar", "course", "systems"], "scan": ["radar"], "probes": ["radar"], "traffic": ["radar", "course"], "gunner": ["radar", "systems"],
 	"crane": ["load"], "tow": ["load"], "ore": ["load"], "medic": ["crew", "systems"],
 }
+## What is left of a screen where the ship's own fittings hide a part of it from the pilot's seat, in the
+## panel's 640 x 480. The panel is drawn smaller, inside that. `test_cockpit_reading.gd` looks for itself.
+const OPEN := {
+	"arc_44": {"screen_main": Rect2(0, 44, 640, 436)}, # the hood over the screens
+	"drudge": {"screen_load": Rect2(0, 0, 640, 405), "screen_systems": Rect2(0, 0, 640, 440)},
+	"meridian": {"screen_main": Rect2(0, 88, 640, 392), "screen_load": Rect2(0, 60, 640, 420), "screen_map": Rect2(0, 60, 640, 420)},
+	"relay": {"screen_main": Rect2(0, 88, 640, 392), "screen_crew": Rect2(0, 80, 640, 400)},
+	"slow_lorry": {"screen_course": Rect2(0, 0, 640, 455), "screen_systems": Rect2(0, 0, 640, 455), "screen_load": Rect2(0, 0, 640, 385)},
+	"stoat": {"screen_pilot_1": Rect2(0, 0, 640, 455), "screen_pilot_3": Rect2(0, 0, 640, 455)}, # the sticks
+	"stoat_crew": {"screen_pilot_1": Rect2(0, 0, 540, 370), "screen_pilot_3": Rect2(100, 0, 540, 370)}, # the middle screen's rim
+}
+## Reefwright rims are rounded, and take the corners off every screen.
+const ROUNDED := Rect2(42, 31, 556, 418)
 const RATE := 15.0 ## redraws a second; one screen is redrawn per step, in turn
 
 const BELLY_RATE := 10.0
@@ -34,17 +48,18 @@ static func fit(ship: Node, state: UiState) -> UiCockpitScreens:
 	var c := UiCockpitScreens.new()
 	c.name = "CockpitScreens"
 	if ship.has_method("set_screen_texture"):
-		var shared := {} # kind -> SubViewport
+		var shared := {} # kind and what is open of the glass -> SubViewport
 		for s: StringName in ship.call("screen_names"):
 			var kind := kind_of(s)
 			# Screens that show the same thing share one picture.
-			if not shared.has(kind):
+			var open := open_glass((ship as ShipModel).data, s)
+			if not shared.has([kind, open]):
 				var panel := UiCockpitPanel.make(kind, state)
 				if kind == "main":
 					c._look_below(ship, panel)
 				# The glass is 0.34 x 0.24 m, a little wider than 4:3.
-				shared[kind] = c._view(panel, Vector2i(680, 480))
-			var v: SubViewport = shared[kind]
+				shared[[kind, open]] = c._view(panel, Vector2i(680, 480), open)
+			var v: SubViewport = shared[[kind, open]]
 			ship.call("set_screen_texture", s, v.get_texture())
 			c.tree_exiting.connect(func() -> void:
 				if is_instance_valid(ship):
@@ -73,11 +88,23 @@ static func kind_of(screen: String) -> String:
 	return list[turn % list.size()]
 
 
+## The part of a screen that the pilot can see.
+static func open_glass(ship: ShipData, screen: String) -> Rect2:
+	var whole := ROUNDED if ship.raw.get("maker", "") == "Reefwright" else Rect2(Vector2.ZERO, UiCockpitPanel.SIZE)
+	return OPEN.get(ship.name, {}).get(screen, whole)
+
+
+## Where a panel's own points land on a glass of which only `open` is to be seen.
+static func inside(open: Rect2) -> Transform2D:
+	var s := minf(open.size.x / UiCockpitPanel.SIZE.x, open.size.y / UiCockpitPanel.SIZE.y)
+	return Transform2D(0.0, Vector2(s, s), 0.0, open.position + (open.size - UiCockpitPanel.SIZE * s) / 2.0)
+
+
 func count() -> int:
 	return _views.size()
 
 
-func _view(panel: UiCockpitPanel, pixels: Vector2i) -> SubViewport:
+func _view(panel: UiCockpitPanel, pixels: Vector2i, open := Rect2(Vector2.ZERO, UiCockpitPanel.SIZE)) -> SubViewport:
 	var v := SubViewport.new()
 	v.size = pixels
 	v.disable_3d = true
@@ -86,7 +113,9 @@ func _view(panel: UiCockpitPanel, pixels: Vector2i) -> SubViewport:
 	var back := ColorRect.new()
 	back.color = UiCockpitPanel.BACK
 	back.size = Vector2(pixels)
-	panel.position = (Vector2(pixels) - UiCockpitPanel.SIZE) / 2.0
+	var fit_in := inside(open)
+	panel.position = (Vector2(pixels) - UiCockpitPanel.SIZE) / 2.0 + fit_in.origin
+	panel.scale = fit_in.get_scale()
 	v.add_child(back)
 	v.move_child(back, 0)
 	add_child(v)

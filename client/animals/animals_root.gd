@@ -98,12 +98,15 @@ func _step(a: Animal, at: Vector3) -> void:
 		if far < 900.0:
 			AudioDirector.current.play_at("hit/dirt", at, 14.0)
 			AudioDirector.current.play_at("step/stone_land", at, 16.0)
+			AudioDirector.current.steps_behind(at, 16.0)
 			vfx.bursts.dust(at, vfx.up_at(at), 7.0, 0.8, ICE)
 		return
 	if far > NEAR or not TREAD.has(a.kind):
 		return
 	var weight: float = TREAD[a.kind] * (1.6 if a.is_running() else 1.0)
 	AudioDirector.current.play_at("step/dust_run" if a.is_running() else "step/dust_walk", at, 10.0 * weight - 4.0)
+	if a.kind == "pack_hunter":
+		AudioDirector.current.steps_behind(at, 10.0 * weight - 4.0)
 	if weight > 0.25:
 		vfx.steps.step(at, vfx.ground_colour(), weight, vfx.up_at(at))
 

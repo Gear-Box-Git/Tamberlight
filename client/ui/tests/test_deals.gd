@@ -172,6 +172,50 @@ func test_post_and_sign() -> void:
 	_shut(s)
 
 
+func test_post_and_sign_a_share() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	s.group = UiContractScreen.SEND
+	s.refresh()
+	_button(s, "Paid by: Fixed pay").pressed.emit()
+	_button(s, "Paid by: Share of the profit")
+	_set_amount(s, "Share out of 100", 30)
+	_set_amount(s, "Share at least, in credits", 100)
+	_set_amount(s, "Your costs, in credits", 40)
+	var words := _words(s._detail)
+	check("Less 40 credits of costs, 30% is 300 credits. So they get 300 credits." in words, "an example in credits: " + words)
+	check("Only sales within 14 days" in words, "and when it counts")
+	_button(s, "Post it, and set 100 credits aside").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["flat"], form["share_bp"], form["least_share"], form["costs"]], [0, 3000, 100, 40], "a share alone")
+	s.waiting = false
+	_button(s, "Paid by: Share of the profit").pressed.emit()
+	_button(s, "Post it, and set 300 credits aside").pressed.emit()
+	form = g.asked[-1]
+	same([form["flat"], form["share_bp"], form["least_share"]], [200, 3000, 100], "both")
+	s.link.on_event({"type": "Reply", "seq": 1, "result": {"Err": "NotAllowed"}})
+	check("ten jobs" in s.answer, "says why a new player cannot: " + s.answer)
+	_button(s, "Paid by: Both").pressed.emit()
+	_button(s, "Post it").pressed.emit()
+	form = g.asked[-1]
+	same([form["flat"], form["share_bp"], form["least_share"], form["costs"]], [200, 0, 0, 0], "fixed pay sends no share")
+
+	var deals := UiDemo.deals()
+	var c: Dictionary = deals["contracts"]["open"][0]
+	c.merge({"mine": false, "pay": 0, "share": 0.25, "least_share": 500, "costs": 40}, true)
+	s.state.take({"deals": deals})
+	s.group = UiContractScreen.OPEN
+	s.chosen = str(c["id"])
+	s.refresh()
+	words = _words(s._detail)
+	for part in ["No fixed pay", "25%", "500 credits", "40 credits", "at least 500 credits", "That is under the least, so you get 500 credits."]:
+		check(part in words, "the signer sees %s: %s" % [part, words])
+	s.first_focus()
+	await frames(2)
+	await _walk(s, "a share")
+	_shut(s)
+
+
 func test_hire_a_bodyguard() -> void:
 	var s := UiContractScreen.new()
 	var g: FakeGame = await _deal(s)
@@ -503,4 +547,31 @@ func test_the_shelf_says_what_it_can() -> void:
 	var words := _words(s._side)
 	check("Wearing" in words and "20% left" in words, "what the figure is: %s" % words)
 	check("slower" in words, "what the orange weight means")
+	_shut(s)
+
+
+## Each place with its price and how old that is, best first. Four at most, this one among them.
+func test_four_places_are_compared_with_the_age_of_each_price() -> void:
+	var s := UiTradeScreen.new()
+	var d := UiDemo.deals()
+	d["shop"]["shelves"][0]["places"] = [{"name": "Corrin Ring", "price": 61, "stock": 1, "age": 0, "here": true, "open": true},
+		{"name": "Vantry", "price": 88, "stock": 1, "age": 12, "here": false, "open": true}, {"name": "Corrin Yards", "price": 126, "stock": 1, "age": 180, "here": false, "open": true},
+		{"name": "Sill camp", "price": 131, "stock": 1, "age": 4320, "here": false, "open": true}, {"name": "Harrow refinery", "price": 50, "stock": 1, "age": 5, "here": false, "open": true}]
+	await _deal(s, d)
+	var rows := s._detail.get_children().filter(func(c: Node) -> bool: return c is HBoxContainer).map(func(h: Node) -> Array:
+		return h.get_children().map(func(l: Label) -> String: return l.text))
+	same(rows, [["Sill camp", "3 days ago", "131 a tonne"], ["Corrin Yards", "3 hours ago", "126 a tonne"], ["Vantry", "12 min ago", "88 a tonne"], ["Corrin Ring", "Now", "61 a tonne"]], "four places")
+	_shut(s)
+
+
+## It told people to go to places that have no shop to go to.
+func test_a_place_without_a_shop_is_no_place_to_go() -> void:
+	var s := UiTradeScreen.new()
+	await _deal(s)
+	check("Freighters also trade it with Sill camp" in _words(s._detail) and not "Also traded at" in _words(s._detail), _words(s._detail))
+	var d := UiDemo.deals()
+	d["shop"]["shelves"][0]["places"][1]["price"] = null
+	s.state.take({"deals": d})
+	await frames(1)
+	check("Also traded at Vantry. Visit a shop there" in _words(s._detail), _words(s._detail))
 	_shut(s)

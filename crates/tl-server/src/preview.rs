@@ -45,6 +45,7 @@ impl Preview {
         Self::Outposts,
         Self::Bases,
         Self::Social,
+        Self::Stories,
         Self::Life,
     ];
 

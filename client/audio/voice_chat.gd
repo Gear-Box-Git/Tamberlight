@@ -51,6 +51,8 @@ func _process(dt: float) -> void:
 		names.append("You")
 	for id in _speakers:
 		names.append(ui.link.names.get(id, "Someone"))
+		if ui.link.names.has(id):
+			ui.link.heard[id] = ui.link.names[id]
 	ui.state.talking = names
 
 

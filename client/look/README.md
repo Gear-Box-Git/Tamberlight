@@ -11,6 +11,7 @@ graphics settings through `Quality`.
 | `look_rooms.gd` | The air in each room and street of a place, from the boxes in its `probes`. |
 | `look_grade.gd` | The film grade, a colour table. |
 | `look_lens.gd`, `lens.gdshader` | Film grain and darker corners. The player's grain setting is used. |
+| `soften.gd` | "Soften bright flashes". Anything new that flashes or flickers asks it, and gets a case in `tests/soften_test.gd`. |
 | `look_measure.gd` | F9 in the game: times each effect on this computer and adds a table to `look-cost.txt`. |
 | `lab/look_shots.gd` | Takes pictures framed like the artifact's. |
 | `../../tools/look/beside.py` | Puts pictures side by side and prints how their tones compare. |

@@ -6,6 +6,7 @@ use crate::events::Events;
 use crate::facts;
 use crate::fight::Fight;
 use crate::jobs::Jobs;
+use crate::map;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::homes::Homes;
 use crate::nav::{self, Nav};
@@ -26,7 +27,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient, TowerLine};
+use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, PlaceNow, Snapshot, ToClient, TowerLine};
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::rover::DriveInput;
 use tl_core::ship::{PilotInput, ShipOwn};
@@ -81,6 +82,7 @@ pub struct Game {
     fight: Fight,
     deals: Deals,
     friends: Friends,
+    map_news: Vec<PlaceNow>,
     /// `Friends::shown`, made once for each change.
     friends_shown: VarDictionary,
     /// `Deals::shown`, made once for each change because it is read every frame.
@@ -489,13 +491,13 @@ impl Game {
     }
 
     /// Minutes and fuel to each place on the map, for the ship you are flying or else the one you left, and the
-    /// weather there. Plots every trip, so ask now and then, not every frame.
+    /// weather, the law and who is there. Plots every trip, so ask now and then, not every frame.
     #[func]
     fn trips(&self) -> VarDictionary {
         let tick = Tick((self.view.now() / TICK_DT) as u64);
         let parked = || self.mine.stands(&self.view).map(|(model, at)| trips_from(self.view.world(), model, at, tick));
         let mut trips = self.flying.as_ref().map(|p| p.trips(tick)).or_else(parked).unwrap_or_else(|| json!({}));
-        facts::weather(&self.view, &mut trips);
+        map::fill(&self.view, &self.map_news, self.friends.there(&self.view), &mut trips);
         to_dict(&trips)
     }
 
@@ -949,6 +951,7 @@ impl Game {
         self.deals.clear();
         self.deals_shown = VarDictionary::new();
         self.friends = Friends::default();
+        self.map_news.clear();
         self.friends_shown = VarDictionary::new();
         self.tales.forget();
         self.tales_shown = VarDictionary::new();
@@ -1062,6 +1065,7 @@ impl Game {
                     self.signals().event().emit(&to_dict(&now));
                 }
             }
+            ToClient::Event(GameEvent::Map(news)) => self.map_news = news,
             ToClient::Event(GameEvent::World(news)) => {
                 let now = self.events.hear(news, self.view.now());
                 self.events_shown = to_dict(&self.events.shown());

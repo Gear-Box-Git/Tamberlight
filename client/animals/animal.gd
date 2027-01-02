@@ -23,6 +23,11 @@ const STEER := 0.1
 ## How far a neck brings the head round, in radians: to look about while standing, and on the move. Not every kind has one.
 const LOOKS := {"dune_grazer": [0.75, 0.3], "pack_hunter": [0.65, 0.3]}
 
+## How much further than half its step a foot may be left behind before it has to come along, as a share of the body.
+const REACH := 0.3
+## A foot that has to step somewhere else goes up by this share of the way there.
+const STEP_UP := 0.3
+
 static var _skins: Dictionary[String, ShaderMaterial] = {}
 
 var kind := ""
@@ -41,6 +46,10 @@ var _phase := 0.0
 var _turns: Array[Quaternion] = []
 var _places: Array[Vector3] = []
 var _eased := 0.0
+## Feet on their way from where the last clip had them to where this one wants them, by name.
+var _feet: Dictionary[String, Foot] = {}
+## The bones of each leg that move a foot, from the foot up, and not the foot itself.
+var _legs: Dictionary[String, PackedInt32Array] = {}
 ## Seconds one clip takes to give way to the next. Big bodies need longer.
 var _blend := 0.2
 var _rate := 1.0
@@ -68,6 +77,18 @@ var _next_look := 0.0
 var _own := 1.0
 var _owed := 0.0
 var _skip := 0
+
+
+## One foot during a change of clip. It stays where it stands on the ground until the new clip lifts it, or until it is
+## its turn to step; then it goes to where the new clip has it.
+class Foot:
+	var at := Vector3.ZERO ## in the animal's space
+	var stands := false
+	var waits := 0.0 ## seconds until it steps by itself
+	var gone := 0.0 ## seconds since it left
+	var takes := 0.0 ## 0 until it is sent
+	var off := Vector3.ZERO ## from where the clip has it, when it left
+	var lifts := 0.0
 
 
 ## The model for a kind, or null if there is no such animal.
@@ -263,7 +284,9 @@ func advance(dt: float) -> void:
 	_act = act
 	_set_pace(dt)
 	_tree.advance(dt)
+	var clean := _feet_now()
 	_ease_in(dt)
+	_step_over(clean, dt)
 	if not _neck.is_empty():
 		_look_about(dt)
 	_tell(dt)
@@ -338,6 +361,7 @@ func _change(next: String, act: String) -> void:
 	_lean = NAN
 	if playing != "":
 		_keep_pose()
+		_keep_feet(next)
 	_tree["parameters/act/transition_request"] = next
 	playing = next
 
@@ -366,6 +390,162 @@ func _ease_in(dt: float) -> void:
 	for b in skeleton.get_bone_count():
 		skeleton.set_bone_pose_rotation(b, Quaternion.IDENTITY.slerp(_turns[b], left) * skeleton.get_bone_pose_rotation(b))
 		skeleton.set_bone_pose_position(b, skeleton.get_bone_pose_position(b) + _places[b] * left)
+
+
+## Whether the clip has this foot on the ground at a moment, 0 to 1.
+func _stands(clip: Dictionary, foot: String, moment: float) -> bool:
+	var c: Dictionary = clip["contacts"][foot]
+	return not c.has("up") or fposmod(moment - c["down"], 1.0) < fposmod(c["up"] - c["down"], 1.0)
+
+
+## Where the feet are as another clip takes over, and which of them stand.
+func _keep_feet(next: String) -> void:
+	var was: Dictionary = _clips[playing].get("contacts", {})
+	var will: Dictionary = _clips[next].get("contacts", {})
+	var feet: Dictionary[String, Foot] = {}
+	var turn := 0
+	for foot: String in was:
+		if not will.has(foot):
+			continue
+		var f := Foot.new()
+		f.at = foot_at(foot)
+		f.stands = _feet[foot].stands if _feet.has(foot) else _stands(_clips[playing], foot, _phase)
+		if f.stands:
+			# Those that have to step without a gait to do it go two by two, after the ones already in the air.
+			f.waits = _blend * (0.4 + 0.5 * (turn % 2))
+			turn += 1
+		feet[foot] = f
+	_feet = feet
+
+
+## Where the clip alone has the feet that matter now.
+func _feet_now() -> Dictionary[String, Vector3]:
+	var out: Dictionary[String, Vector3] = {}
+	for foot in _feet:
+		out[foot] = foot_at(foot)
+	return out
+
+
+## Puts every foot that is still on its way where it is to be, whatever the pose between two clips does with it.
+func _step_over(clean: Dictionary[String, Vector3], dt: float) -> void:
+	if clean.is_empty():
+		return
+	var clip: Dictionary = _clips[playing]
+	var pace: float = _rate / float(clip["seconds"])
+	var moment := _phase + dt * pace
+	for foot: String in clean:
+		var f := _feet[foot]
+		var c: Dictionary = clip["contacts"][foot]
+		var to: Vector3 = clean[foot]
+		var down := _stands(clip, foot, moment)
+		if f.stands:
+			# The ground goes by under the animal.
+			f.at += (Vector3(-_state["slip"], 0, _state["speed"]) - Vector3(0, _state["turn"], 0).cross(f.at)) * dt
+			f.waits -= dt
+			var steps := clip.has("cycle") and c.has("up") and pace > 0.05
+			var late := f.at.distance_to(to) > REACH * size
+			if steps and not down or late or not steps and f.waits <= 0.0:
+				f.stands = false
+				_send_foot(f, to, down, fposmod(c["down"] - moment, 1.0) / pace if steps else INF)
+		elif f.takes == 0.0:
+			_send_foot(f, to, down or pace <= 0.05, fposmod(c["down"] - moment, 1.0) / pace if pace > 0.05 and c.has("up") else INF)
+		if not f.stands:
+			f.gone += dt
+			var part := minf(f.gone / maxf(f.takes, 0.001), 1.0)
+			if part >= 1.0 and _eased >= _blend:
+				_feet.erase(foot)
+				continue
+			f.at = to + f.off * (1.0 - part * part * part * (part * (part * 6.0 - 15.0) + 10.0)) + Vector3.UP * f.lifts * sin(PI * part)
+		_put(foot, f.at)
+
+
+## A foot leaves for where the clip has it: in the clip's own step if it is taking one that lasts long enough, or else in one of its own.
+func _send_foot(f: Foot, to: Vector3, down: bool, lands_in: float) -> void:
+	f.off = f.at - to
+	f.gone = 0.0
+	var far := Vector2(f.off.x, f.off.z).length()
+	var least := _blend * clampf(far / (0.16 * size), 0.1, 1.0)
+	f.takes = least if down else clampf(lands_in, least, maxf(_blend, least))
+	f.lifts = maxf(0.0, STEP_UP * far - maxf(f.off.y, 0.0)) if down or lands_in < least else 0.0
+
+
+## Bends a leg until its foot is at a place in this node's space. The foot keeps the way it points.
+func _put(foot: String, at: Vector3) -> void:
+	if not _legs.has(foot):
+		_legs[foot] = _leg_of(foot)
+	var leg := _legs[foot]
+	var c: Dictionary = _clips[playing]["contacts"][foot]
+	var joint := skeleton.find_bone(c["joint"])
+	var own := skeleton.get_bone_global_pose(joint)
+	var want := at - own.basis * Vector3(c["point"][0], c["point"][1], c["point"][2])
+	# From the hip down: how each bone lies, and how far it is off the straight line to the foot.
+	var hip := skeleton.get_bone_global_pose(leg[-1]).origin
+	var line := (own.origin - hip).normalized()
+	var ways: Array[Vector3] = []
+	var axes: Array[Vector3] = []
+	var bends: Array[float] = []
+	var below := own.origin
+	for b in leg:
+		var top := skeleton.get_bone_global_pose(b).origin
+		var way := below - top
+		var axis := line.cross(way)
+		ways.append(way)
+		axes.append(axis.normalized() if axis.length_squared() > 1e-10 else Vector3.RIGHT)
+		bends.append(line.angle_to(way))
+		below = top
+	# All of them bend more, or less, by one share, until the foot is as far from the hip as it has to be. The leg keeps
+	# its own kind of bend that way, and no knee can flip over.
+	var far := hip.distance_to(want)
+	var low := 0.0
+	var high := 1.0
+	while high < 3.0 and _reach(ways, axes, bends, high).length() > far:
+		low = high
+		high += 0.5
+	for i_try in 12:
+		var half := (low + high) * 0.5
+		if _reach(ways, axes, bends, half).length() > far:
+			low = half
+		else:
+			high = half
+	var share := (low + high) * 0.5
+	var round := Quaternion(_reach(ways, axes, bends, share).normalized(), (want - hip).normalized())
+	var turns: Array[Quaternion] = []
+	for i in leg.size():
+		turns.append(round * Quaternion(axes[i], bends[i] * (share - 1.0)))
+	for i in range(leg.size() - 1, -1, -1):
+		var b := leg[i]
+		var above := skeleton.get_bone_global_pose(skeleton.get_bone_parent(b)).basis.get_rotation_quaternion()
+		# What the bones above have turned by is in `above` already.
+		var extra := turns[i] * (turns[i + 1].inverse() if i + 1 < leg.size() else Quaternion.IDENTITY)
+		skeleton.set_bone_pose_rotation(b, (above.inverse() * extra * above * skeleton.get_bone_pose_rotation(b)).normalized())
+	var last := skeleton.get_bone_global_pose(skeleton.get_bone_parent(joint)).basis.get_rotation_quaternion()
+	skeleton.set_bone_pose_rotation(joint, (last.inverse() * own.basis.get_rotation_quaternion()).normalized())
+
+
+## From hip to foot, with every bone at this share of its bend.
+static func _reach(ways: Array[Vector3], axes: Array[Vector3], bends: Array[float], share: float) -> Vector3:
+	var sum := Vector3.ZERO
+	for i in ways.size():
+		sum += ways[i].rotated(axes[i], bends[i] * (share - 1.0))
+	return sum
+
+
+## Up from the foot, as far as the bones are its own and no other foot's.
+func _leg_of(foot: String) -> PackedInt32Array:
+	var feet: Dictionary = _clips[playing]["contacts"]
+	var others := {}
+	for other: String in feet:
+		if other != foot:
+			var b := skeleton.find_bone(feet[other]["joint"])
+			while b >= 0:
+				others[b] = true
+				b = skeleton.get_bone_parent(b)
+	var out := PackedInt32Array()
+	var mine := skeleton.get_bone_parent(skeleton.find_bone(feet[foot]["joint"]))
+	while mine >= 0 and not others.has(mine):
+		out.append(mine)
+		mine = skeleton.get_bone_parent(mine)
+	return out
 
 
 func _set_pace(dt := 0.0) -> void:

@@ -53,6 +53,8 @@ void vertex() {
 	float ground = (1.0 - smoothstep(10.0, 20.0, there)) * on_planet;
 	float night = (1.0 - smoothstep(-0.12, 0.08, dot(normalize(out_from_planet), atmo_sun_direction))) * ground;
 	light = CUSTOM1.rgb * on * seen * through * mix(1.0, clamp(pow(dist / 2500.0, 0.8), 1.0, 25.0), night);
+	// By night most lit windows are the faint ones of window_dusk, which have no point here. The others stand for them.
+	light *= mix(1.0, 2.8, night * step(0.5, kind));
 	// The air glows only where there is some, and only round something far enough off to be seen as a whole.
 	// From space the patches of air stand for all of it: single windows are too faint to add up.
 	float space = smoothstep(15000.0, 40000.0, dist) * ground;

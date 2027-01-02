@@ -1,21 +1,17 @@
-//! Small facts for the slate, the map and the cockpit's screens: the time, the weather, the wind, and what a ship
-//! carries and is made of.
+//! Small facts for the slate and the cockpit's screens: the time, the wind, and what a ship carries and is made of.
 
-use crate::{nav, view::View};
+use crate::view::View;
 use glam::DVec3;
-use serde_json::{json, Map, Value};
-use tl_core::{FrameId, Pose, Tick, TICK_DT};
+use serde_json::{json, Value};
+use tl_core::{FrameId, Pose};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::pads;
-use tl_world::{body, StormKind};
+use tl_world::body;
 
 /// The world begins at eight in the morning, by the clock that everyone in the system keeps.
 const BEGINS: f64 = 8.0 * 3600.0;
 /// A ship this near to the middle of a pad stands on it, metres.
 const ON_PAD: f64 = 25.0;
-/// Weaker than this, a storm is not worth a word.
-const SOME: f64 = 0.15;
-const BAD: f64 = 0.6;
 /// A load this far from the ship's middle, as a share of her length, is as far off as the screen shows.
 const OFF: f64 = 0.12;
 
@@ -34,39 +30,6 @@ pub fn standing(view: &View, ship: Pose) -> Option<String> {
         let (n, _) = pads(b).iter().enumerate().filter(|(_, p)| away(p) < ON_PAD).min_by(|a, b| away(a.1).total_cmp(&away(b.1)))?;
         Some(format!("{}, {} {}", view.name(b)?, if b == body::CORRIN { "hangar" } else { "pad" }, n + 1))
     })
-}
-
-/// Adds the weather of each moon that has storms, and of the city, to `trips`, by their ids on the map.
-pub fn weather(view: &View, trips: &mut Value) {
-    let Value::Object(trips) = trips else { return };
-    let tick = Tick((view.now() / TICK_DT) as u64);
-    let mut put = |id: &str, words: String, tone: &str| {
-        let one = trips.entry(id).or_insert_with(|| Value::Object(Map::new()));
-        one["weather"] = words.into();
-        one["weather_tone"] = tone.into();
-    };
-    for b in view.bodies() {
-        let Some(storm) = view.world().nearest_storm(b.id, DVec3::Y * b.radius, tick) else { continue };
-        let words = match (view.world().storm_tracks(b.id, tick).len(), storm.kind) {
-            (1, StormKind::Dust) => "A dust storm",
-            (1, StormKind::Ice) => "An ice storm",
-            (1, StormKind::Metal) => "A metal-dust storm",
-            _ => "Several storms",
-        };
-        put(&nav::map_id(&b.name), words.into(), "");
-    }
-    // The storms are out in the desert most of the time, so the city has its own line.
-    if let Some(city) = view.world().anchor(body::VANTRY) {
-        if let FrameId::Body(moon) = city.frame {
-            let storm = view.world().weather(moon, city.pos, tick).storm;
-            let (words, tone) = match storm {
-                s if s > BAD => ("In a dust storm", "danger"),
-                s if s > SOME => ("Edge of a dust storm", "attention"),
-                _ => ("Clear", ""),
-            };
-            put("vantry", words.into(), tone);
-        }
-    }
 }
 
 /// How hard the wind blows on a ship and which way it comes from, in degrees as on the compass. Nothing where
@@ -120,7 +83,7 @@ pub fn parts(ship: &ShipState, spec: &ShipSpec) -> Value {
 mod tests {
     use super::*;
     use glam::DQuat;
-    use tl_core::{msg::EntityState, EntityId, Velocity};
+    use tl_core::{msg::EntityState, EntityId, Tick, Velocity};
 
     fn at(pose: Pose) -> View {
         let mut v = View::default();
@@ -142,18 +105,6 @@ mod tests {
         let up = Pose { pos: pad.pos + DVec3::Y * 300.0, ..pad };
         assert_eq!(standing(&at(up), up), None, "above it is not on it");
         assert_eq!(standing(&at(up), pads(body::CORRIN)[0]).as_deref(), Some("Corrin Ring, hangar 1"));
-    }
-
-    /// The map said "Weather: Not known" of every place there is.
-    #[test]
-    fn the_map_has_weather_where_there_is_any() {
-        let v = at(pads(body::VANTRY)[0]);
-        let mut trips = json!({ "oru": { "trip_min": 3.0 }, "corrin": {} });
-        weather(&v, &mut trips);
-        assert_eq!(trips["oru"]["trip_min"], 3.0);
-        assert!(trips["oru"]["weather"].as_str().unwrap().contains("dust storm"), "{trips}");
-        assert_eq!([&trips["sill"]["weather"], &trips["hale"]["weather"]], ["An ice storm", "A metal-dust storm"]);
-        assert!(trips["vantry"]["weather"].is_string() && trips["corrin"].get("weather").is_none(), "{trips}");
     }
 
     #[test]

@@ -52,6 +52,8 @@ pub struct FootInput {
     pub gun: GunHold,
     /// Holding their breath to aim.
     pub breath: bool,
+    /// The slate on the forearm is up, for others to see.
+    pub reading: bool,
     /// Server time of the picture the player is looking at, so that shots are judged by what they saw.
     pub seen: Tick,
 }
@@ -73,6 +75,7 @@ impl Default for FootInput {
             trigger: false,
             gun: GunHold::default(),
             breath: false,
+            reading: false,
             seen: Tick(0),
         }
     }
@@ -335,6 +338,26 @@ pub enum GameEvent {
     Rover { id: EntityId, lamps: u8, charge: u8, cargo: u32 },
     /// What a new player can begin as, by key. Empty once they have chosen.
     Begin { starts: Vec<String> },
+    /// How things are at the places on the map. Looked at every ten seconds, and sent when it has changed.
+    Map(Vec<PlaceNow>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaceNow {
+    /// A moon, a station or Vantry.
+    pub body: u16,
+    /// At least so many players are there: in fives, and 0 for fewer. Always 0 where there is no law, so that
+    /// nobody is hunted by the map.
+    pub people: u16,
+    /// `None` while the law is switched off.
+    pub law: Option<Watched>,
+}
+
+/// How closely the law watches a place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Watched {
+    Never,
+    At(crate::fight::Threat),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
