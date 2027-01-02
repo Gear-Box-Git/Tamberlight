@@ -11,6 +11,7 @@ const REFUSALS := {
 	"Gone": "That is no longer here.",
 	"PriceMoved": "The price has changed. Look again.",
 	"Invalid": "That did not work.",
+	"NoFuel": "There is not enough fuel for that trip.",
 	"NoHangar": "No ship of yours is in a hangar here. Call one at a ship desk first.",
 }
 const OUTSIDE := {
@@ -63,6 +64,26 @@ const DAMPER := {
 	"NotAllowed": "Only the pilot can use the damper",
 	"Busy": "Push off from the dock, or end the burn you are in, first",
 	"Invalid": "This ship has no damper",
+}
+## Why we cannot fly along with another ship.
+const FLY_ALONG := {
+	"TooFar": "Fly closer first, within 2 km of them",
+	"Busy": "Too late for that, or your own ship is docked or in a burn",
+	"NotAllowed": "Only with friends, your party or your company, from the pilot's seat",
+	"NoFuel": "One of the two ships has not enough fuel for the trip at the pace of the slower one",
+	"NoSpace": "There is no clear way beside them. Move your ship and try again",
+	"Invalid": "They have no course of their own set just now",
+	"Gone": "That ship is not in sight any more",
+}
+## Why a ship does not fly along after all, as tl_core::shell::ShellEnd: our own, and a friend's with their name.
+const SHELL_END := {
+	"Fuel": ["You were left behind. Not enough fuel for the whole trip", "%s was left behind, short of fuel"],
+	"NotReady": ["You were left behind. Be in travel mode with the heat panels open before they go", "%s was left behind, not in travel mode or with the heat panels shut"],
+	"Broken": ["You were left behind. The drive, engines or heat panels are damaged", "%s was left behind with a damaged ship"],
+	"Apart": ["You were left behind. Your ship was too far away or moving too fast", "%s was left behind, too far from you"],
+	"Blocked": ["You were left behind. Something was in the way of your ship", "%s was left behind. Something was in their way"],
+	"CalledOff": ["The trip you were to fly along on was called off", ""],
+	"OnAlone": ["Your friend dropped out. You are flying on alone", ""],
 }
 ## Refusals of a course mean something else than at a counter. How it was asked, then the refusal.
 const COURSE := {
@@ -278,6 +299,16 @@ static func ship_named(s: UiState, id: int, first := false) -> String:
 		if c["id"] == id and str(c.get("name", "")) != "":
 			return c["name"]
 	return "A ship" if first else "a ship"
+
+
+## News of a burn that we share: [words, tone], or nothing when there is nothing to say.
+static func shell(news: Array) -> Array:
+	if news[0] != "Left":
+		return []
+	var said: Array = SHELL_END.get(str(news[1]["why"]), ["", ""])
+	var who: Variant = news[1].get("who")
+	var words := str(said[0]) if who == null else (str(said[1]) % who if said[1] != "" else "")
+	return [words, "attention"] if words != "" else []
 
 
 static func wick_trouble(w: Dictionary) -> String:

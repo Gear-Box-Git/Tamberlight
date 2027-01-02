@@ -1,6 +1,7 @@
 //! What is saved about ships besides who owns them. Written by hand rather than from `ShipState`,
 //! which changes often: a save must still open after the flight model has moved on.
 
+use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use tl_core::{
@@ -122,6 +123,12 @@ pub struct SavedShip {
     /// The place in the sky its long burn ends at: for where, which one, and the tick it is free again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lane: Option<(u16, u64, u64)>,
+    /// The ship whose burn it shares.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub along: Option<ItemId>,
+    /// What to plot when the burn under way has taken it round a moon, as in `game::Ship`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub onward: Option<(u16, Option<DVec3>, (u16, DVec3))>,
     /// Pressure in the rooms that are not full of air.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub air: Vec<(String, f64)>,
@@ -144,6 +151,8 @@ impl SavedShip {
             pad,
             stowed: None,
             lane: None,
+            along: None,
+            onward: None,
             air: Vec::new(),
             burn: s.burn.and_then(|b| serde_json::to_value(b).ok()),
             fuel: s.fuel,

@@ -1,5 +1,6 @@
 use crate::combat::Combat;
 use crate::damping::Damping;
+use crate::shell::Shell;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
 use crate::events::Events;
@@ -92,6 +93,7 @@ pub struct Game {
     mine: Parked,
     combat: Combat,
     damping: std::cell::RefCell<Damping>,
+    shell: Shell,
     buildings: Buildings,
     crates: Crates,
     ships: Ships,
@@ -774,6 +776,7 @@ impl Game {
             let tick = Tick((self.view.now() / TICK_DT) as u64);
             v["ship"]["height"] = if over_land.is_null() { over_land } else { p.clearance(tick).map_or(over_land, Value::from) };
             v["burn"] = burn;
+            v["shell"] = self.shell.show(&self.view);
             // A burn that only goes round something is one half of the course that was asked for.
             let to = self.homes.moon().or(self.chosen).and_then(|b| self.view.world().body(b));
             if let Some(to) = to.filter(|_| v["burn"]["round"].is_string()) {
@@ -891,6 +894,7 @@ impl Game {
         self.mine = Parked::default();
         self.combat = Combat::default();
         self.damping = Default::default();
+        self.shell = Shell::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
         self.ships = Ships::default();
@@ -1003,6 +1007,7 @@ impl Game {
                     self.homes.hear(news);
                 }
                 self.damping.get_mut().hear(&e, self.view.now());
+                self.shell.hear(&e);
                 self.mine.hear(&e);
                 if let GameEvent::OwnShip { .. } = e {
                     return;
@@ -1237,6 +1242,9 @@ impl Game {
         if let Some(p) = &mut self.flying {
             let pose = p.drawn(part, dt, next, self.pilot, &self.buildings.doors);
             self.view.predict(p.ship(), Some(pose));
+            self.view.in_burn(p.state().burn.is_some_and(|b| b.elapsed.is_some()).then(|| p.ship()));
+        } else {
+            self.view.in_burn(None);
         }
         if let (Some(w), Some(you)) = (&mut self.walking, self.you) {
             let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };

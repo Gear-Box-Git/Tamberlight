@@ -26,7 +26,7 @@ func test_nothing_overlaps_at_any_text_size_or_shape() -> void:
 	for dims: Vector2 in [Vector2(1440, 810), Vector2(1890, 810), Vector2(1440, 1080)]:
 		for text: float in [0.8, 1.0, 2.0]:
 			UiSettings.shared().set_value("text_scale", text)
-			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick", "hud_flame", "hud_damped", "hud_damper", "hud_tip", "hud_tip_ship"]:
+			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick", "hud_shell", "hud_flame", "hud_damped", "hud_damper", "hud_tip", "hud_tip_ship"]:
 				var made := _hud(scene, dims)
 				await frames(4)
 				var h: UiHud = made[1]
@@ -213,6 +213,40 @@ func test_a_crossing_says_what_to_do() -> void:
 	c.free()
 	s.wick = {"dark_s": 7.2, "glass": 64.0}
 	same(rows.call(), ["Engines back in 8 s"], "dark after it")
+
+
+func test_a_burn_with_a_friend_says_who_and_when() -> void:
+	var s := UiState.new()
+	UiDemo.fill(s, "space")
+	s.wick = {}
+	s.combat = {}
+	s.landing = {}
+	s.burn = {}
+	s.shell = {"with": [], "leads": false, "offers": [{"ship": 7, "name": "Ann", "to": "Vantry"}]}
+	var rows := func() -> Array: return UiTripPanel.content(s)["rows"].map(func(r: Array) -> String: return r[1])
+	same([UiTripPanel.content(s)["title"], rows.call()], ["Ann is leaving for Vantry", ["To fly along, choose it on the full map"]], "somebody to go along with")
+	s.shell = {"with": ["Ann"], "leads": false, "offers": []}
+	s.burn = {"to": "Oru", "state": "align", "off_line": 4.0, "waits": true}
+	same(rows.call().slice(0, 2), ["Flying along with Ann", "Line up, 4.0° off"], "before")
+	s.burn["state"] = "ready"
+	same(rows.call(), ["Flying along with Ann", "Ready. You go when Ann goes"], "waiting")
+	var c := UiControls.new()
+	c.flight_mode = "Travel"
+	c.panels_open = true
+	c.throttle = 0.0
+	same(UiFlightHints.of(s, c), [], "and no key that would do nothing")
+	c.flight_mode = "Work"
+	same(UiFlightHints.of(s, c)[0]["action"], "flight_mode", "but travel mode is needed")
+	c.free()
+	s.burn = {"to": "Oru", "state": "burning", "left_s": 60.0, "total_s": 240.0, "waits": true}
+	same(rows.call(), ["Flying along with Ann"], "under way")
+	s.shell = {"with": ["Bob", "Cat"], "leads": true, "offers": []}
+	s.burn = {"to": "Oru", "state": "ready"}
+	same(rows.call(), ["Flying with you: Bob, Cat", "Ready to burn"], "the one that leads")
+	same(UiWords.shell(["Now", {}]), [], "nothing to read out")
+	for why: String in UiWords.SHELL_END:
+		check(UiWords.shell(["Left", {"who": null, "why": why}])[0].length() > 20, "%s has words" % why)
+	same(UiWords.shell(["Left", {"who": "Bob", "why": "Fuel"}])[0], "Bob was left behind, short of fuel", "and a name")
 
 
 func test_the_flame_says_how_it_goes() -> void:

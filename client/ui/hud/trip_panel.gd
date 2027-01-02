@@ -51,6 +51,9 @@ static func content(s: UiState) -> Dictionary:
 		var job := str(s.job_to.get("name", ""))
 		if job != "" and job != str(b["to"]) and not (job == "Vantry" and b["to"] == "Oru"):
 			out["rows"].append(["todo", "Your job goes to %s" % job, "attention"])
+		var with := _together(s)
+		if with != "":
+			round_it.append(["text", with, ""])
 		if b.get("state") == "burning":
 			if b.get("left_s") != null:
 				out["right"] = "%s left" % UiWords.time_left(b["left_s"])
@@ -72,7 +75,7 @@ static func content(s: UiState) -> Dictionary:
 			var short: bool = s.ship.get("fuel") != null and s.ship["fuel"] < b["fuel"]
 			out["rows"].append(["todo", "Not enough fuel, needs %s" % UiWords.percent(b["fuel"]), "danger"] if short else ["done", "Fuel for the trip, %s" % UiWords.percent(b["fuel"]), ""])
 		if b.get("state") == "ready":
-			out["rows"] = out["rows"].filter(func(r: Array) -> bool: return r[1].begins_with("Your job")) + [["done", "Ready to burn", "good"]]
+			out["rows"] = out["rows"].filter(func(r: Array) -> bool: return r[1].begins_with("Your job")) + [["done", _ready_words(s), "good"]]
 		out["rows"] = round_it + out["rows"]
 		if not b.get("enough_to_land", true): # said even when ready: there is no way back
 			out["rows"].append(_too_little(b))
@@ -109,7 +112,32 @@ static func content(s: UiState) -> Dictionary:
 			if not facts.is_empty():
 				out["rows"].append(["text", ", ".join(facts), ""])
 		return out
-	return _damping(s)
+	var damping := _damping(s)
+	return damping if not damping.is_empty() else _offer(s)
+
+
+## Who shares the burn.
+static func _together(s: UiState) -> String:
+	var names: Array = s.shell.get("with", [])
+	if names.is_empty():
+		return ""
+	return ("Flying with you: %s" if s.shell.get("leads", false) else "Flying along with %s") % ", ".join(PackedStringArray(names))
+
+
+static func _ready_words(s: UiState) -> String:
+	if not s.burn.get("waits", false):
+		return "Ready to burn"
+	var names: Array = s.shell.get("with", [])
+	return "Ready. You go when %s goes" % (names[0] if not names.is_empty() else "the other ship")
+
+
+## A friend near by is about to leave, and we could go along.
+static func _offer(s: UiState) -> Dictionary:
+	var offers: Array = s.shell.get("offers", [])
+	if offers.is_empty() or s.ship.get("mode", "") == "Air":
+		return {}
+	return {"title": "%s is leaving for %s" % [offers[0]["name"], offers[0]["to"]], "right": "", "bar": null, "side": null,
+		"rows": [["text", "To fly along, choose it on the full map", ""]]}
 
 
 ## There is no way back from a moon without fuel.
