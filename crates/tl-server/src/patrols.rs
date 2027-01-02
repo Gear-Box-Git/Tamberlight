@@ -338,12 +338,13 @@ impl<S: Storage> Game<S> {
             // An outlaw aboard makes her fair game, whoever flies her.
             Some((who, at)) => (fight.outlaws_aboard(on).first().copied().unwrap_or(who), at),
             None => match combat.side_of(on) {
-                Some(Side::Trader | Side::Patrol) | None => {
+                // A freighter that has given up counts as a prize for whoever aims, and still has her rights.
+                Some(side) if !matches!(side, Side::Trader | Side::Patrol) && !combat.is_freighter(on) => return,
+                _ => {
                     // One that has just blown up was last where the gunner is.
                     let at = combat.npc(on).map(|n| n.1.pose).unwrap_or(self.ships[&by].state.pose);
                     (master(on), at)
                 }
-                Some(_) => return,
             },
         };
         if victim == from {
