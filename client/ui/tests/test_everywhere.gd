@@ -366,9 +366,26 @@ func test_systems_everywhere() -> void:
 	await _sweep("Systems", UiSystemsScreen.new, func(s: UiSystemsScreen, f: String) -> Array:
 		if f != "no facts" and s.state.combat.is_empty():
 			s.state.combat = Fight.fight()
-			s.state.combat["role"] = "Engineer"
+			s.state.combat.merge({"role": "Engineer", "fine": true}, true)
 			s.state.combat["docked"] = {"price": 1234 if f == "normal" else 98765432, "seconds": 40, "left": null}
 		return [["", s.first_focus]])
+
+
+## Every page of the fitting screen, on a small ship and on one with a gun on every corner.
+func test_fitting_everywhere() -> void:
+	_setup()
+	await _sweep("Fitting", FittingScreen.new, func(s: FittingScreen, f: String) -> Array:
+		if f == "no facts":
+			return [["", s.first_focus]]
+		if s.link.game == null:
+			var dock := UiDemo.Dock.new()
+			dock.mounts = 2 if f == "normal" else 11
+			s.link.attach(dock)
+			s.state.combat = Fight.fight().merged({"role": "Engineer", "fine": true, "docked": {"price": 0, "seconds": 0, "left": null if f == "normal" else 39.0}}, true)
+			s._look()
+			s._lay_out()
+		return ["", "bay:Reactor", "mount:1", "loose"].map(func(p: String) -> Array: return [p, func() -> void:
+			s._open(p)]))
 
 
 ## What the server says of one base and its workbench.

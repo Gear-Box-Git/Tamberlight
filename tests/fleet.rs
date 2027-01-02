@@ -12,7 +12,7 @@ use tl_foot::{Climb, FootState};
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
 use tl_server::{game::{Game, PILOT}, preview::Preview};
-use tl_systems::{Job, PartKind, Status, Systems};
+use tl_systems::{Job, Order, PartKind, Status, Systems};
 use tl_sim::{cabin::{cabin, ship_spec, Cabin, CabinDoor, CabinDoors, SHIPS}, Own};
 
 const ANN: AccountId = AccountId(1000);
@@ -496,13 +496,62 @@ impl Trip {
         Ok(())
     }
 
+    /// From where they stand: open the bay, take out what is in it, put it back and shut the hatch. What
+    /// nobody can lift waits for a port.
+    fn swap(&mut self, kind: PartKind) -> Result<(), String> {
+        self.game.combat_mut().unwrap().dock_everywhere(false);
+        let heavy = self.systems().part(kind).part.size > 2;
+        let work = |t: &mut Self, job: Job| {
+            let asked = ask(&mut t.game, Action::Combat(encode(&Ask::Order(Order::Start(job)))));
+            if asked.is_ok() {
+                t.wait(job.seconds() + 0.2);
+            }
+            asked.map_err(|e| format!("{job:?} refused at {:.2?}: {e:?}", t.at()))
+        };
+        if self.systems().part(kind).open {
+            work(self, Job::ShutBay(kind))?;
+        }
+        if work(self, Job::PullPart(kind)).is_ok() {
+            return Err(format!("the {kind:?} came out through a shut hatch"));
+        }
+        work(self, Job::OpenBay(kind))?;
+        if heavy {
+            if work(self, Job::PullPart(kind)).is_ok() {
+                return Err(format!("the heavy {kind:?} was pulled with no crane near"));
+            }
+            self.game.combat_mut().unwrap().dock_everywhere(true);
+            self.wait(0.1);
+        }
+        work(self, Job::PullPart(kind))?;
+        let s = self.systems();
+        let one = |s: &Systems| s.loose.len() == 1 && s.loose[0].kind == kind;
+        if !s.part(kind).out || !one(s) || s.loose[0].held.is_none() != heavy {
+            let p = *s.part(kind);
+            return Err(format!("the {kind:?} did not come out at {:.2?}: {p:?}, {:?}", self.at(), self.systems().loose));
+        }
+        if !heavy {
+            // Put down and picked up again, it is still in reach.
+            let (id, feet) = (s.loose[0].id, self.at()?);
+            for order in [Order::PutDown(feet), Order::Take(id)] {
+                ask(&mut self.game, Action::Combat(encode(&Ask::Order(order)))).map_err(|e| format!("{order:?} of the {kind:?}: {e:?}"))?;
+            }
+            self.wait(0.1);
+        }
+        work(self, Job::FitPart(kind))?;
+        work(self, Job::ShutBay(kind))?;
+        let s = self.systems();
+        if s.part(kind).out || s.part(kind).open || !s.loose.is_empty() { Err(format!("the {kind:?} did not go back in")) } else { Ok(()) }
+    }
+
     fn mend_all(&mut self) -> Vec<String> {
         let spec = self.game.combat_mut().unwrap().systems(self.ship).unwrap().1.clone();
         // Well inside a room, as the ship's own plan has it.
         let within = |i: usize, p: DVec3| {
             let r = &spec.rooms[i];
             let off = (p + DVec3::Y * 0.9 - r.at).abs() - r.half;
-            off.x < -0.3 && off.z < -0.3 && off.y < -0.25
+            // The Nocturne's saloon is two decks high, with her bridge inside it. Who stands there is on the bridge.
+            let other = spec.rooms[..i].iter().any(|r| ((p + DVec3::Y * 0.9 - r.at).abs() - r.half).max_element() < 0.1);
+            off.x < -0.3 && off.z < -0.3 && off.y < -0.25 && !other
         };
         let mut faults = vec![];
         for kind in PartKind::ALL {
@@ -528,6 +577,10 @@ impl Trip {
             if vital && self.game.combat_mut().unwrap().systems(self.ship).map(|(s, spec)| s.status(spec)) != Some(Status::Working) {
                 faults.push(format!("she does not fly with the {kind:?} mended"));
             }
+            // Cold again: nobody touches a part that blows its fuses.
+            *self.systems() = Systems::new(&spec, 1);
+            self.wait(0.2);
+            faults.extend(self.swap(kind).err());
         }
         // A fire and a hole in every room that can be walked to, and a hull that gave way.
         for (i, r) in spec.rooms.iter().enumerate() {
@@ -551,7 +604,7 @@ impl Trip {
 }
 
 /// Somebody walks to each of the eight parts of every ship, and to every room, and mends what is broken
-/// there with the one button a player has. Set `FLEET` to some names to try only those.
+/// there with the one button a player has. Then they have each part out and in again. Set `FLEET` to some names to try only those.
 #[test]
 fn sys_001_everything_aboard_every_ship_is_mended_by_hand() {
     let only = std::env::var("FLEET").unwrap_or_default();
