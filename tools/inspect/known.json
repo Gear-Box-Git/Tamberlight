@@ -10,6 +10,7 @@
  "place:corrin_hangar": {"loose": 8, "ends": 12, "signs": 0, "room": 0, "moves": 3, "trips": 0, "flicker": 7, "gaps": 0, "files": "91b4550a7028"},
  "place:corrin_hub": {"loose": 0, "ends": 0, "signs": 0, "room": 0, "moves": 0, "trips": 0, "flicker": 0, "gaps": 0, "files": "d9eb803bb769"},
  "place:corrin_rim": {"loose": 0, "ends": 1, "signs": 0, "room": 0, "moves": 0, "trips": 0, "flicker": 0, "gaps": 0, "files": "9a0350a949a0"},
+ "place:corrin_yards": {"loose": 165, "ends": 33, "signs": 2, "room": 0, "moves": 7, "trips": 0, "flicker": 10, "gaps": 1, "parts": 0, "files": "a0517f5724ed"},
  "place:false_bottom": {"loose": 20, "ends": 9, "signs": 0, "room": 0, "moves": 1, "trips": 1, "flicker": 1, "gaps": 0, "files": "7a8b5d18a721"},
  "place:harrow_breakers": {"loose": 8, "ends": 7, "signs": 0, "room": 0, "moves": 0, "trips": 0, "flicker": 1, "gaps": 0, "files": "b232e4fa0eac"},
  "place:harrow_depot": {"loose": 8, "ends": 13, "signs": 0, "room": 0, "moves": 1, "trips": 0, "flicker": 1, "gaps": 0, "files": "e4e93eeb2bc3"},

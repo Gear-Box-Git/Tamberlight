@@ -616,7 +616,7 @@ def upstairs(p):
     m.box("cloth", (4.6, 0.012, 2.2), (47.0, UP + 0.006, -24.2), bevel=0, color="#4A2A24")
     W.turned(m, (47.2, UP, -24.2), 0, W.table, 2.0, 0.7, h=0.6)      # an engine bell that was Harrow's first, on a table for people to wait at
     m.lathe("gold_foil", [(0.06, 0.45), (0.07, 0.36), (0.05, 0.3), (0.09, 0.2), (0.17, 0.0), (0.155, 0.0)], (47.2, UP + 0.6, -24.2), seg=16)
-    m.text(W.G, "FIRST BELL CAST HERE", 0.05, (47.2, UP + 0.535, -23.895), depth=0, color=W.CREAM)
+    m.text(W.G, "FIRST BELL CAST HERE", 0.05, (47.2, UP + 0.535, -23.84), depth=0, color=W.CREAM)
     for x in (46.5, 47.9):
         W.turned(m, (x, UP, -23.3), 180, W.chair, "#4A3526", True)
     for i in range(3):

@@ -25,7 +25,11 @@ DESKS = [14.6 + 2.9 * i for i in range(8)]
 def shell(p):
     m = Mesh()
     m.slab("concrete", X0, X1, -0.6, F - 0.02, Z0 - 1.4, Z1 + 1.4, bevel=0, color=0.7)
-    m.slab("terrazzo", X0 + 0.1, X1 - 0.1, F - 0.02, F, Z0 - 0.1, Z1 + 0.1, bevel=0, color=0.75, skip="-y")
+    lx = X0 + 0.25 + array.DEEP          # the cars of the lifts bring their own floor
+    for x0, x1, z0, z1 in ((lx, X1 - 0.1, Z0 - 0.1, Z1 + 0.1), (X0 + 0.1, lx, Z0 - 0.1, 15.9), (X0 + 0.1, lx, 34.1, Z1 + 0.1)):
+        m.slab("terrazzo", x0, x1, F - 0.02, F, z0, z1, bevel=0, color=0.75, skip="-y")
+    for (x, w, top), z in ((BIG, Z0), (SOUTH, Z1)):     # one sill over each doorway, where the wall's two sides meet
+        m.box("steel_dark", (w, 0.03, 0.44), (x, F + top - 0.012, z), bevel=0)
     for z in (Z0 - 1.37, Z1 + 1.37):
         m.slab("yellow", X0, X1, F - 0.12, F - 0.012, z - 0.04, z + 0.04, bevel=0, color=OLD)
     m.collide((X1 - X0, 0.9, Z1 - Z0 + 2.8), ((X0 + X1) / 2, F - 0.45, ZC))
