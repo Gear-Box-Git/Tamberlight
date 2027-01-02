@@ -43,3 +43,11 @@ class Unwritten(unittest.TestCase):
         self.assertEqual(unwritten(scripts), ["b.gd:6: _exit_tree()"])
         scripts["a.gd"] += "func _exit_tree() -> void:\n\tpass\n"
         self.assertEqual(unwritten(scripts), [])
+
+
+class Sounds(unittest.TestCase):
+    def test_every_sound_test_waits_until_the_mixer_has_let_go(self):
+        """One waited a fifth of a second instead. On a busy machine that is one frame, and two groups of ten failed on it."""
+        tests = [p for p in (CLIENT / "audio/tests").glob("*.gd") if "quit(" in p.read_text("utf-8")]
+        self.assertGreater(len(tests), 10)
+        self.assertEqual([p.name for p in tests if "await Ears.let_go(self)" not in p.read_text("utf-8")], [])
