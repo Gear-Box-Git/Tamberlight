@@ -74,6 +74,13 @@ class Merging(unittest.TestCase):
         self.assertEqual(self.merge("other"), ["art/f.py"])
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_two_new_files_of_one_name_are_not_put_together(self):
+        """Taxis and small wrecks each made a wrecks.rs. Nothing in it had the same name, so it became one file that did not compile."""
+        self.branch("one", {"art/new.py": "def one():\n    return 1\n"})
+        self.branch("two", {"art/new.py": "def two():\n    return 2\n"})
+        self.assertIsNone(self.merge("one"))
+        self.assertEqual(self.merge("two"), ["art/new.py"])
+
     def failing(self, times):
         real, left = train.git, [times]
 
