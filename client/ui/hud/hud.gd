@@ -69,7 +69,7 @@ func _ready() -> void:
 	compass = UiCompassStrip.make()
 	objective = UiObjective.make(controls)
 	status = UiStatusBlock.make()
-	speed = UiReadout.make(HORIZONTAL_ALIGNMENT_LEFT)
+	speed = UiReadout.make(HORIZONTAL_ALIGNMENT_LEFT, 2)
 	height = UiReadout.make(HORIZONTAL_ALIGNMENT_RIGHT, 2)
 	space_speed = UiReadout.make(HORIZONTAL_ALIGNMENT_CENTER)
 	trip = UiTripPanel.make()
@@ -108,7 +108,7 @@ func _process(dt: float) -> void:
 func refresh(dt: float) -> void:
 	speech.tick(dt)
 	warnings.tick(dt)
-	visible = state.context in ["foot", "pilot", "gunner"]
+	visible = state.context in ["foot", "pilot", "drive", "gunner"]
 	if not visible:
 		chat.close()
 		return
@@ -128,10 +128,13 @@ func refresh(dt: float) -> void:
 	party.show_state(state, not quiet)
 	warnings.show_state(state, quiet)
 	tips.tick(state, not quiet and not helpless and not chat.visible and not state.retrying and not state.fight.get("stopped", false), dt)
-	speed.put(UiReadout.speed_of(state) if air else [])
+	speed.put(UiReadout.speed_of(state) if air else [], _kept())
 	height.put(UiReadout.height_of(state) if air else [], UiReadout.air_facts(state))
 	var s := UiReadout.speed_of(state) if flying and not air else []
-	space_speed.put([] if s.is_empty() else ["%s %s" % s, _space_note()])
+	if state.context == "drive" and not state.rover.is_empty():
+		space_speed.put(["%d" % roundi(absf(state.rover["speed"]) * 3.6), "km/h, battery %d%%" % roundi(state.rover["charge"])])
+	else:
+		space_speed.put([] if s.is_empty() else ["%s %s" % s, _space_note()])
 	var net_words: Array[String] = []
 	if UiSettings.shared().get_value("show_fps"):
 		net_words.append("%d fps" % Engine.get_frames_per_second())
@@ -152,7 +155,17 @@ func vertical_fov(cam: Camera3D) -> float:
 	return cam.fov
 
 
+## What the engines do by themselves about the speed.
+func _kept() -> Array[String]:
+	var out: Array[String] = []
+	if controls != null and controls.cruise: out.append("Keeping this speed")
+	if controls != null and controls.speed_limit > 0.0: out.append("Limit %s %s" % UiWords.speed(controls.speed_limit))
+	return out
+
+
 func _space_note() -> String:
+	if not _kept().is_empty():
+		return ", ".join(_kept())
 	if state.ship.get("assists") is Dictionary and state.ship["assists"].get("hold_velocity") == false:
 		return "Drifting"
 	return UiWords.MODES.get(state.ship.get("mode", ""), "")

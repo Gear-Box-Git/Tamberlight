@@ -63,7 +63,7 @@ const STAIR := 8.0
 ## What the HUD marks on foot: where the next step is, marked `goal`, then `leads`, the way to the points of a
 ## job or story, which come with the state, then the ship you came in. `me` is `Game.local_state()`.
 static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, carrying: bool, leads := [], me := {}) -> Array:
-	if state.context != "foot":
+	if not state.in_the_open():
 		return []
 	# Out in a suit, the way back comes first.
 	var out := []
@@ -168,7 +168,10 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 			if carrying:
 				var to := _drop(entities, feet, job)
 				return to.merged({"note": "put the crate down here"}) if to["position"].distance_to(feet) < HERE else to
+			# Those handed over are gone, so one on the floor was put down in the wrong place.
 			var crate := _crate(entities, feet, job, true)
+			if crate.is_empty():
+				crate = _crate(entities, feet, job, false)
 			return crate if not crate.is_empty() else _drop(entities, feet, job)
 	return {}
 

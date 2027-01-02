@@ -959,6 +959,7 @@
         (name: "car_4", kind: "car", at: (13.0, 2.45, 8.335), half: (1.15, 1.25, 1.15), down: (0.0, 0.0, 0.0)),
         (name: "car_5", kind: "car", at: (10.0, 2.45, 8.335), half: (1.15, 1.25, 1.15), down: (0.0, 0.0, 0.0)),
         (name: "interior_house", kind: "interior", at: (-22.0, 3.2, 0.0), half: (14.0, 2.0, 10.0), down: (0.0, 0.0, 0.0)),
+        (name: "hall_deck", kind: "hall", at: (18.0, 4.2, 4.0), half: (26.0, 3.0, 6.2), down: (0.0, 0.0, 0.0)),
         (name: "gravity_yard", kind: "gravity", at: (11.0, 7.0, 10.0), half: (73.0, 8.0, 54.0), down: (0.0, -9.81, 0.0)),
         (name: "gravity_pier", kind: "gravity", at: (99.0, 8.2, 0.0), half: (15.0, 3.5, 3.0), down: (0.0, -9.81, 0.0)),
         (name: "works_nofly", kind: "nofly", at: (0.0, 20.0, -16.0), half: (48.0, 25.0, 25.0), down: (0.0, 0.0, 0.0)),

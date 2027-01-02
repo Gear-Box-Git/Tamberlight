@@ -50,6 +50,7 @@ func _more() -> void:
 	await _stops(asked)
 	await _marshals()
 	await _wanted()
+	_seated()
 	link.set("game", real)
 
 
@@ -248,6 +249,25 @@ func _marshals() -> void:
 	check(not fight.get("calls").has(8), "or its time is up")
 	record["on_shift"] = false
 	hear(record)
+
+
+## In a seat the body is not drawn, so the screen has to show that it is hurt. Pilots used to die without a sign.
+func _seated() -> void:
+	var hud: Node = fight.get("hud")
+	var state: Object = boot.get("ui").state
+	var hurt: Dictionary = fight.get("hurt")
+	var was := [state.context, hurt["blood"]]
+	for seat: String in ["pilot", "gunner"]:
+		state.context = seat
+		hurt["blood"] = 1.0
+		hud._process(0.0)
+		check(not hud.get("_hurt").visible and not hud.get("_cross").visible and not hud.get("_down").visible, "%s, unhurt, sees nothing of it" % seat)
+		hurt["blood"] = 0.5
+		hud._process(0.0)
+		check(hud.get("visible") and hud.get("_hurt").visible and not hud.get("_gun").visible, "%s sees that blood is lost" % seat)
+	state.context = was[0]
+	hurt["blood"] = was[1]
+	hud._process(0.0)
 
 
 func _wanted() -> void:

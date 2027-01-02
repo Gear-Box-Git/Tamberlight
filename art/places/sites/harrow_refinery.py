@@ -398,6 +398,8 @@ def build():
     lights(p)
     standin(p)
     p.volume("interior_house", "interior", (-22, F + 2, 0), (28, 4, 20))
+    # The ship desks and the lifts stand on the open furnace deck, so no room says where the hall is.
+    p.volume("hall_deck", "hall", (18, F + 3, 4), (52, 6, 12.4))
     # Powered plates under the whole yard: nothing this small holds feet down by itself.
     p.volume("gravity_yard", "gravity", (11, 7, 10), (146, 16, 108), (0, -9.81, 0))
     p.volume("gravity_pier", "gravity", (99, 8.2, 0), (30, 7, 6), (0, -9.81, 0))

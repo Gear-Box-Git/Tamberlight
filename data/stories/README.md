@@ -1,6 +1,6 @@
 # Stories, characters and residents
 
-Track O. Step 7 work, running ahead. Played in the running game with `--preview stories`, which brings the outposts with it. The simulated residents come with them.
+Track O. On in every world, through `Preview::OPEN`. A test that turns on `stories` needs the outposts first. The simulated residents come with them.
 
 | File | Holds |
 |---|---|
@@ -22,7 +22,7 @@ Track O. Step 7 work, running ahead. Played in the running game with `--preview 
 | Cold Hands | Noor Eskildsen | Medical rescue | Sill Camp |
 | Dace Orrin, Alive | Dace Orrin | Bounty hunting | Marshals' office, Corrin Ring |
 
-They can be played in any order. Each has three endings. The minutes on each beat are the writer's estimates, 105 to 135 on every route. They assume rocket burns. A player who pays for a Wick crossing on every trip could save roughly 20 minutes at most. **Nobody has played them yet**, so SOC-007 stays unticked.
+They can be played in any order. Each has three endings. The minutes on each beat are the writer's estimates, 105 to 135 on every route. They assume rocket burns. A player who pays for a Wick crossing on every trip could save roughly 20 minutes at most. **No person has played them yet**, only an automated player that skips the long flights, so SOC-007 stays unticked.
 
 ## Rules
 

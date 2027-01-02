@@ -10,6 +10,8 @@ uniform float clock = 0.0;
 // Of the way to the camera, per metre: a dust storm hides what is far.
 uniform float haze = 0.0;
 uniform float min_pixels = 1.4;
+// 1 with "Soften bright flashes": beams, which stand still, swell and fade. What flies is left as it is.
+uniform float soft = 0.0;
 
 varying vec4 glow;
 
@@ -19,6 +21,10 @@ void vertex() {
 	float left = 1.0 - age;
 	vec3 c = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz + MODEL_MATRIX[2].xyz * age * MODEL_MATRIX[0].z, 1.0)).xyz;
 	glow.a = clamp(left * 3.0, 0.0, 1.0);
+	if (soft > 0.5 && dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz) == 0.0) {
+		float swell = sin(PI * clamp(age, 0.0, 1.0));
+		glow.a = swell * swell;
+	}
 	vec3 a = mat3(VIEW_MATRIX) * MODEL_MATRIX[1].xyz;
 	vec3 at = c + a * VERTEX.y;
 	vec3 side = normalize(cross(a, at) + vec3(1e-6));

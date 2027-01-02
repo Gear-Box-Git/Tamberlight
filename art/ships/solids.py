@@ -636,6 +636,44 @@ def over_stairs(folder):
     return bad
 
 
+def within(tri, lo, hi):
+    """What of these triangles lies between two corners."""
+    tri = tri[((tri.min(1) < hi) & (tri.max(1) > lo)).all(1)]
+    for k in range(3):
+        for n, d in ((np.eye(3)[k], lo[k]), (-np.eye(3)[k], -hi[k])):
+            if len(tri):
+                tri = cut(tri, n, d)[0]
+    return tri
+
+
+def trim(d, solids, inside, far=.25, least=.5):
+    """Fit closer boxes where one fills the gaps between a wall's ribs: on a long ship `Space` is too coarse to see them."""
+    tris = np.concatenate([np.asarray(t).reshape(-1, 3, 3) for t in inside])
+    ways, out, new = doorways(d), [], []
+    for s in solids:
+        half, at, R = np.array(s["half"], float), np.array(s["pos"], float), check.rotmat(s["quat"])
+        if s["kind"] != "fitting" or half.max() < 1 or half.min() < far*.6:
+            out.append(s)
+            continue
+        r = np.abs(R)@half
+        near = tris[((tris.min(1) < at+r+1.2) & (tris.max(1) > at-r-1.2)).all(1)]
+        seen = cKDTree(samples(within(near, at-r-1, at+r+1), .1))
+        q = Box(R, at@R-half, at@R+half).skin(.15)
+        rest = Cover([o for o in solids if o is not s and not o["door"]])
+        room = [(np.array(v["min"]), np.array(v["max"])) for v in d["rooms"]]
+        q = q[np.any([((q > a+.02) & (q < b-.02)).all(1) for a, b in room], 0)]
+        bare = q[seen.query(q)[0] > far] if len(q) else q
+        bare = bare[rest.far(bare, .1) > .01]
+        if len(bare)*.15*.15 < least:
+            out.append(s)
+            continue
+        new.append((s, within(near, at-r-.02, at+r+.02), within(near, at-r-1, at+r+1)))
+    have = Cover([s for s in out if not s["door"]])
+    for s, mine, near in new:
+        out += cover([mine], IN, have, Space([near], d["rooms"], ways, .08), "fitting")
+    return out, len(new)
+
+
 def fill(folder):
     folder = os.path.abspath(folder)
     path = os.path.join(folder, os.path.basename(folder)+".json")
@@ -662,6 +700,7 @@ def fill(folder):
         new += cover([t for n, t in both.items() if n in parts[g]], IN, there, air, "leaf", g, "open", close=.16)
         there = Cover(always+new+[s for s in hand if s["door"] == g and s["when"] == "shut"])
         new += cover([t for n, t in {**inside, **out}.items() if n in parts[g]], OUT, there, space.plain(), "leaf", g, "shut", close=.16)
+    new = trim(d, hand+new, inside.values())[0][len(hand):]
     new = clear_way(d, hand, treads(hand, new))
     d["solids"] = hand+new
     with open(path, "w") as f:

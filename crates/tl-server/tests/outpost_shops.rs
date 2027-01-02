@@ -127,6 +127,28 @@ fn every_shop_at_an_outpost_buys_and_sells() {
     assert!(tried == 29 && bad.is_empty(), "{tried} tried\n{}", bad.join("\n"));
 }
 
+/// Somebody who has been round the moons compares the price of one good at four places, each with its age.
+#[test]
+fn four_places_can_be_compared_once_their_shops_were_visited() {
+    let mut g = open(&MemoryStorage::new());
+    let mut last = None;
+    // The shops of Vantry, Corrin Yards, Sill camp and Corrin Ring.
+    for name in ["harrow_garage", "stack_pithead", "stack_needle", "stackhouse"] {
+        let b = scene().iter().find(|b| b.name == name).unwrap();
+        let desk = b.place.points.iter().find(|p| p.name.starts_with("term_shop")).unwrap();
+        g.move_person(ANN, b.out(desk.at, DQuat::IDENTITY));
+        // The market's clock moves on every ten minutes: here between the second shop and the third.
+        run(&mut g, if last.is_none() { 2 } else { 303 });
+        last = Some(shop(&mut g, b.name));
+    }
+    let s = last.unwrap();
+    assert_eq!(s.ports, ["corrin_ring", "corrin_yards", "grindstone_station", "harrow_refinery", "sill_camp", "vantry"]);
+    let elsewhere = |good: &str| s.seen.iter().filter(|p| p.good == good).map(|p| (p.place.as_str(), p.age)).collect::<Vec<_>>();
+    let all = s.shelves.iter().map(|r| elsewhere(&r.good)).find(|e| e.len() == 3).expect("a good that all four trade in");
+    let age = |place: &str| all.iter().find(|p| p.0 == place).unwrap_or_else(|| panic!("{place}: {all:?}")).1;
+    assert_eq!((age("vantry"), age("corrin_yards"), age("sill_camp")), (10, 10, 0), "{all:?}");
+}
+
 /// The refinery's own furnace, which once only its residents could use.
 #[test]
 fn ore_melts_at_the_harrow_refinery() {

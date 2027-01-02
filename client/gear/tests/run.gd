@@ -12,7 +12,7 @@ func _initialize() -> void:
 		ran += 1
 		var said: Array = []
 		# People and the moves of a gun's pieces need even frames, so that a busy machine does not look like a jump.
-		var even: Array = ["--fixed-fps", "60"] if file == "gun_handling_test.gd" else []
+		var even: Array = ["--fixed-fps", "60"] if file in ["gun_handling_test.gd", "gun_model_test.gd"] else []
 		var code := OS.execute(OS.get_executable_path(), even + ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://gear/tests/" + file], said, true)
 		print("%s\n%s" % [file, "".join(said).strip_edges()])
 		# A broken script stops a test early, and Godot still ends well.

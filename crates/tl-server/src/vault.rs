@@ -165,7 +165,7 @@ impl<S: Storage> Game<S> {
             if n == 0 {
                 ctx.records.push(RecordChange::put(KIND_VAULT, PLACE, serde_json::to_vec(&full_at).expect("a number")));
             }
-            let around = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+            let around = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors, rovers: self.rovers.as_ref() };
             match self.work.dug(&mut self.jobs, &around, ctx, owner, GOOD, near) {
                 Ok(()) => {}
                 // Nothing was saved, so it stays open and they can ask again.

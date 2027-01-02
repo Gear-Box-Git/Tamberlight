@@ -34,9 +34,10 @@ impl Beat {
     pub fn hit_by(&mut self, by: EntityId, now: Tick) {
         self.sore = Some((by, now));
     }
-    /// Whether they may fire on this ship.
-    pub fn may_fire(&self, on: EntityId) -> bool {
-        self.after != Some(on) || !self.holds
+    /// Whether they may fire on this ship: the one they came for once they are told to, any raider, and
+    /// whoever shot at them. Nobody else, whatever their guns still point at.
+    pub fn may_fire(&self, on: EntityId, raider: bool) -> bool {
+        raider || self.after == Some(on) && !self.holds || self.sore.is_some_and(|s| s.0 == on)
     }
 }
 
@@ -104,9 +105,13 @@ impl Combat {
 
     /// They go home.
     pub fn recall_patrol(&mut self, tag: u64) {
-        for n in self.ships.values_mut().filter_map(|h| h.npc.as_mut()).filter(|n| n.tag == Some(tag)) {
-            if let Some(b) = &mut n.beat {
-                (b.after, n.leaving) = (None, true);
+        for h in self.ships.values_mut() {
+            let Some(n) = h.npc.as_mut().filter(|n| n.tag == Some(tag)) else { continue };
+            let Some(b) = &mut n.beat else { continue };
+            let done = b.after.take();
+            n.leaving = true;
+            if done.is_some() && h.target == done {
+                (h.target, h.lock, h.tube_lock) = (None, 0.0, 0.0);
             }
         }
     }
@@ -122,7 +127,7 @@ impl Combat {
     /// Whether this patrol ship would fire on that ship now.
     pub fn hunts(&self, patrol: EntityId, ship: EntityId) -> bool {
         let Some(h) = self.ships.get(&patrol) else { return false };
-        h.target == Some(ship) && h.npc.as_ref().and_then(|n| n.beat.as_ref()).is_some_and(|b| b.may_fire(ship))
+        h.target == Some(ship) && h.npc.as_ref().and_then(|n| n.beat.as_ref()).is_some_and(|b| b.may_fire(ship, self.ships.get(&ship).is_some_and(Hull::raider)))
     }
 
     pub fn quarry(&self, ship: EntityId) -> Option<Quarry> {

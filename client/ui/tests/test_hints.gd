@@ -186,7 +186,7 @@ func test_the_line_about_placing_names_the_device() -> void:
 	_shut(s)
 
 
-func test_chat_says_a_controller_cannot_type() -> void:
+func test_chat_says_how_a_controller_types() -> void:
 	var l := UiGameLink.new(UiState.new())
 	var c := UiControls.new()
 	var box := UiChatBox.make(l, c)
@@ -194,9 +194,9 @@ func test_chat_says_a_controller_cannot_type() -> void:
 	box.fit(900.0)
 	check(box.edit.placeholder_text.begins_with("Type, then Enter"), box.edit.placeholder_text)
 	c._use_device("pad")
-	same(box.edit.placeholder_text, "Type on a keyboard, then Enter. B closes", "controller")
+	same(box.edit.placeholder_text, "A brings up the keys, B closes", "controller")
 	c._use_device("stick")
-	same(box.edit.placeholder_text, "Type on a keyboard, then Enter. Button 2 closes", "flight stick")
+	same(box.edit.placeholder_text, "Button 1 brings up the keys, Button 2 closes", "flight stick")
 	box.free()
 	c.free()
 	l.free()

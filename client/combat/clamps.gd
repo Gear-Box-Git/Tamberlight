@@ -18,6 +18,7 @@ var _saw: LoopLayer
 var _lamps: Dictionary[int, OmniLight3D] = {}
 ## The glare of a cut.
 var _glare := OmniLight3D.new()
+var _soft := Soften.Glow.new() ## the glare with "Soften bright flashes"
 var _mesh := CylinderMesh.new()
 var _foot := CylinderMesh.new()
 
@@ -152,15 +153,23 @@ func _cuts(dt: float) -> void:
 			_glare.global_position = at + out * 0.25
 			if _spark > 0.0:
 				continue
-			_glare.light_energy = randf_range(1.5, 4.0)
+			if not Soften.on():
+				_glare.light_energy = randf_range(1.5, 4.0)
 			root.sparks.flash(at + out * 0.1, Vector3.ZERO, 0.06, randf_range(0.12, 0.3), CombatSparks.WHITE)
-			for i in 3:
+			for i in 1 if Soften.on() else 3:
 				var way := (Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized() * 0.8 + out).normalized()
-				root.sparks.dash(at + out * 0.08, way * randf_range(1.5, 5.0), randf_range(0.2, 0.6), 0.09, 0.008, CombatSparks.ORANGE)
+				root.sparks.dash(at + out * 0.08, way * randf_range(1.5, 5.0), randf_range(0.2, 0.6), 0.09, 0.008, CombatSparks.ORANGE * (0.5 if Soften.on() else 1.0))
+	if Soften.on():
+		if _glare.visible:
+			_soft.feed()
+		_glare.light_energy = _soft.step(dt) * 0.9
+		_glare.visible = _soft.level > 0.0
 	if _spark <= 0.0:
 		_spark = SPARK
 	if _saw != null:
 		_saw.to(1.0 if heard else 0.0, dt)
+	if heard and AudioDirector.current != null:
+		AudioDirector.current.describe("tool/cutter", _saw.player.global_position, SoundBank.shared().items["tool/cutter"]["gain"], true)
 
 
 ## The place on the edge of a door that a cut has come to, in the ship's axes: up one side, over and down.

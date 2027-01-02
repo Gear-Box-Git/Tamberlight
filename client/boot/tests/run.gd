@@ -8,6 +8,7 @@ var checks := 0
 
 class Things:
 	extends Node3D
+	var rovers := {}
 	var nodes := {}
 	var places := {}
 	var bases := {}
@@ -435,6 +436,18 @@ func _run() -> void:
 	entities._on_event({"type": "Look", "who": 41, "look": look})
 	entities._on_event({"type": "Look", "who": 99, "look": look}) # out of sight
 	expect(stripped, [40, 41])
+	# Somebody else's slate comes up when the server says they read it, lit and empty. Your own follows your keys.
+	var calm := {"helmet_on": false, "tool": null, "tool_on": false, "carrying": null}
+	entities._dress(41, calm.merged({"reading": true}))
+	entities._dress(40, calm.merged({"reading": true}))
+	var theirs: UiWristSlate = entities.slate_of(41)
+	expect([theirs.raised(), entities.slate_of(40).raised(), theirs.viewport, theirs.apps], [true, false, null, null])
+	theirs.advance(1.0)
+	entities._tools[41].step(0.1)
+	expect(theirs.is_open() and theirs._glass.visible, true)
+	entities._dress(41, calm.merged({"reading": false}))
+	theirs.advance(1.0)
+	expect([theirs.raised(), theirs.fold, theirs._glass.visible], [false, 0.0, false])
 	# What injuries left is on the face and not in the look that was chosen.
 	var scars_on := func(id: int) -> Vector3: return entities.people[id].get_skeleton().find_children("skin_head", "MeshInstance3D", true, false)[0].get_active_material(0).get_shader_parameter("scars_much")
 	entities.set_scars(41, [0, 80, 0])
@@ -719,6 +732,12 @@ func _run() -> void:
 			told.append(away)
 			expect(absf(away - hands.PUT_DOWN) <= 0.9, true)
 	expect(told, [0.3, 0.9, 1.5])
+	# One put down short of the square lies there and is not handed over. Nothing led back to it.
+	st.jobs[0]["cargo"] = "Medicine"
+	all.crates[3] = freight
+	all.nodes[3].global_position = vantry.global_transform * Vector3(67, 0, 1.7)
+	expect(guide.markers(st, all, vantry.global_transform * Vector3(60, 0, 2), -1, false)[0]["name"], "Medicine")
+	all.crates.erase(3)
 	st.jobs = [{"goal": "Burn"}]
 	var there: Array = guide.markers(st, all, Vector3.ZERO, -1, false, [], mine)
 	expect([there.size(), there[0]["goal"], there[0]["position"].distance_to(all.ships[2].global_position) < 30.0], [1, true, true])

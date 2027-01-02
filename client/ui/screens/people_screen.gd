@@ -317,6 +317,7 @@ func _place_of(mate: Dictionary) -> String:
 				if str(c.get("doing", "")) != "": parts.append(_lower(c["doing"]))
 				if str(c.get("where", "")) != "": parts.append(str(c["where"]))
 				break
+	if mate["name"] in state.muted: parts.append("muted")
 	var line := ", ".join(PackedStringArray(parts))
 	return line.left(1).to_upper() + line.substr(1)
 
@@ -458,6 +459,7 @@ func _person(name: String, whom: Dictionary, r: Dictionary) -> void:
 		foot_button("Stop being friends", _ask_first.bind("Stop being friends?", "%s is not told, but no longer sees when you are online." % name, "Stop being friends", {"type": "Unfriend", "value": who}))
 	elif not friend:
 		foot_button("Ask to be friends", _do.bind({"type": "Befriend", "value": whom}))
+	_close_by(name, r.get("body"))
 	_block_button(name, whom)
 
 
@@ -608,7 +610,22 @@ func _mate(m: Dictionary) -> void:
 				foot_button("Send their party its own way", _do.bind({"type": "Unlink", "value": p["id"]}))
 	if not me()["friends"].any(func(f: Dictionary) -> bool: return f["who"] == m["who"]):
 		foot_button("Ask to be friends", _do.bind({"type": "Befriend", "value": _known(m)}))
+	_close_by(m["name"], m.get("body"))
 	_block_button(m["name"], _known(m))
+
+
+## The voice and money of someone, which need no friendship. Money is sent on the screen for those near.
+func _close_by(name: String, body: Variant) -> void:
+	var off: bool = link.muted.has(name)
+	if off:
+		_detail.add_child(UiKit.wrapped("Their voice is muted."))
+	foot_button("Unmute their voice" if off else "Mute their voice", func() -> void:
+		link.mute(name, not link.muted.has(name))
+		refresh())
+	if body != null and link.names.has(int(body)):
+		foot_button("Send money", func() -> void:
+			UiNearbyScreen.start_with = name
+			go.emit("nearby"))
 
 
 func _new_company() -> void:

@@ -18,6 +18,8 @@ const GRAIN_SIZE := 1.2                       # metres one tile covers
 const INSIDE_NEAR := 60.0
 ## Ships kept spotless: a hospital, and the liners. Wear looked like mould on the Gannet's white walls.
 const SPOTLESS := ["gannet", "linnet", "evensong", "nocturne"]
+## Ships whose crews keep them clean, as Dray's do. They show only a trace of wear.
+const KEPT := ["tern", "wren"]
 
 static var _cache: Dictionary[String, ShipFiles] = {}
 static var _coming: Dictionary[String, bool] = {}
@@ -106,7 +108,7 @@ static func _scene(path: String, level: int) -> PackedScene:
 				if path.contains("_out_") and m.resource_name not in GLASS:
 					m.cull_mode = BaseMaterial3D.CULL_DISABLED    # covers, panels and hatches show their backs as they turn, and behind a gap is dark hull, not sky
 				if path.ends_with("_in.glb") and path.get_file().trim_suffix("_in.glb") not in SPOTLESS and _takes_wear(m):
-					_wear(m)
+					_wear(m, path.get_file().trim_suffix("_in.glb") in KEPT)
 	probe.free()
 	return scene
 
@@ -136,8 +138,8 @@ static func _takes_wear(m: BaseMaterial3D) -> bool:
 		and m.resource_name not in GLASS and m.resource_name not in OUTSIDE_KINDS and not PrintPaper.is_print(m.resource_name) and not m.resource_name.begins_with("screen")
 
 
-static func _wear(m: BaseMaterial3D) -> void:
-	PlaceMaterials.lay_over(m, "wear", ROOM_WEAR_SIZE)
+static func _wear(m: BaseMaterial3D, kept: bool) -> void:
+	PlaceMaterials.lay_over(m, "wear_clean" if kept else "wear", ROOM_WEAR_SIZE, PlaceMaterials.CLEAN_BACK if kept else PlaceMaterials.WEAR_BACK)
 	_follow_detail(m)
 
 

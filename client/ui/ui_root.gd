@@ -37,6 +37,7 @@ const SCREENS := {
 	"stories": preload("res://ui/screens/stories_screen.gd"),
 	"talk": preload("res://ui/screens/talk_screen.gd"),
 	"people": preload("res://ui/screens/people_screen.gd"),
+	"nearby": preload("res://ui/screens/nearby_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
@@ -54,6 +55,7 @@ var state := UiState.new()
 var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
+var keyboard: UiKeyboard ## keys on the screen, for a controller or stick
 var quit := func() -> void: get_tree().quit()
 var _burn := {} ## the burn as it was a frame ago
 var _next_by := 0 ## When to stop waiting for the second burn of a course that goes round a moon.
@@ -123,9 +125,14 @@ func _ready() -> void:
 	fight.avoid = hud.blocks
 	add_child(fight)
 	add_child(hud)
+	keyboard = UiKeyboard.make(controls, sound)
 	hud.chat_open.connect(func(on: bool) -> void:
 		_chatting = on
-		_settle())
+		_settle()
+		if not on:
+			keyboard.close()
+		elif controls.device != "keys":
+			keyboard.open(hud.chat.edit))
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -136,6 +143,7 @@ func _ready() -> void:
 	add_child(_backdrop)
 	state.changed.connect(_on_state)
 	link.told.connect(_on_told)
+	add_child(keyboard) # last, so that it hears presses first
 	link.ended.connect(func(reason: String) -> void:
 		if _joining and reason != "" and not state.connected:
 			join_failed(reason))
@@ -160,9 +168,10 @@ func _process(dt: float) -> void:
 	if state.connected and get_window().has_focus() \
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
-	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
+	controls.context = state.context if state.context in ["foot", "pilot", "drive", "gunner"] else "none"
 	if UiState.at_station(state.combat, state.context, state.person):
 		controls.context = "station"
+	controls.speed_now = float(state.ship.get("speed", 0.0))
 	_watch_burn()
 	_watch_autoland()
 	_watch_wick()
@@ -172,6 +181,9 @@ func _process(dt: float) -> void:
 	_ask_first_look()
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
+		return
+	if keyboard.took_the_press():
+		controls.typing = controls.typing or keyboard.is_open()
 		return
 	if hud.chat_closed_frame == Engine.get_process_frames():
 		return
@@ -452,6 +464,11 @@ func close_all() -> void:
 		_offer_begin()
 
 
+## Whether the player looks at their wrist, on the arm itself or flat, so that the others can be shown it.
+func is_reading() -> bool:
+	return screen is UiWristFlat or (slate != null and slate.raised())
+
+
 ## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
 ## seen from its own eyes: then the flat one shows instead.
 func use_slate(s: UiWristSlate) -> void:
@@ -537,6 +554,7 @@ func _show(name: String, page: String) -> void:
 	elif screen.has_method("first_ask") and state.connected:
 		screen.first_ask()
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
+	move_child(keyboard, -1)
 	if name == "settings" and page != "":
 		screen.open_page(page)
 	if not _untold.is_empty():
@@ -545,6 +563,7 @@ func _show(name: String, page: String) -> void:
 
 
 func _drop() -> void:
+	keyboard.close()
 	if screen is UiWristFlat:
 		_wrist_page = screen.apps.app
 	if screen != null:

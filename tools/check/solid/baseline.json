@@ -277,16 +277,16 @@
   "unseen": 1.6
  },
  "patience": {
-  "bare_share": 0.98,
-  "ghost": 442.2,
-  "hole": 1.4,
-  "pokes_m": 27.2,
-  "unseen": 43.2
+  "bare_share": 0.17,
+  "ghost": 0.9,
+  "hole": 1.9,
+  "pokes_m": 28.2,
+  "unseen": 40.5
  },
  "patience_wreck": {
-  "ghost": 396.9,
-  "hole": 2.4,
-  "unseen": 49.4
+  "ghost": 10.2,
+  "hole": 4.8,
+  "unseen": 51.9
  },
  "pick": {
   "bare_share": 0.41,
@@ -463,10 +463,9 @@
   "pokes_m": 8.0
  },
  "the_patience": {
-  "air": 12.2,
-  "ghost": 72.8,
-  "hole": 7.6,
-  "unseen": 100.4
+  "ghost": 0.8,
+  "hole": 0.2,
+  "unseen": 55.5
  },
  "vantry": {
   "ghost": 9.0,

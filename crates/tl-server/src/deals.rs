@@ -78,6 +78,12 @@ pub(crate) fn is_shop(market: &str) -> bool {
     ports().iter().any(|p| p.market == market && p.is_its_own())
 }
 
+/// The places of the market whose prices somebody can walk up to and see, in a town or at an outpost that shares them.
+fn priced() -> impl Iterator<Item = &'static str> {
+    let open = if tl_world::outposts_open() { ports() } else { &PORTS[..] };
+    open.iter().map(|p| p.market).collect::<BTreeSet<_>>().into_iter()
+}
+
 /// What trade needs to know about the rest of the game.
 pub trait Town {
     /// The port this person is at, on foot or aboard a ship standing there.
@@ -347,6 +353,7 @@ impl Deals {
             DealAsk::Shop | DealAsk::Works | DealAsk::Stalls | DealAsk::Contracts => {}
             // The world has a part in these: see `yard`.
             DealAsk::Ships | DealAsk::BuyShip { .. } | DealAsk::BringShip { .. } | DealAsk::SellShip { .. } => return Err(Refusal::Invalid.into()),
+            DealAsk::BuyRover { .. } | DealAsk::BringRover { .. } | DealAsk::StoreRover { .. } | DealAsk::SellRover { .. } => return Err(Refusal::Invalid.into()),
             DealAsk::Melt { method, items } => {
                 let port = here(town, who)?;
                 let mine = self.all_sellable(jobs, town, port, who);
@@ -648,7 +655,7 @@ impl Deals {
         }
         seen.sort_by_key(|s| s.age);
         seen.truncate(MOST_SEEN);
-        let shop = Shop { place: port.market.into(), outpost: (!port.is_its_own()).then(|| port.station.into()), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, seen };
+        let shop = Shop { place: port.market.into(), outpost: (!port.is_its_own()).then(|| port.station.into()), minute: m.minute(), tax_bp: tax, furnace: self.works.furnace(port), shelves: shelves.collect(), crates, cargo, ports: priced().map(String::from).collect(), seen };
         self.out.push((who, DealNews::Shop(shop)));
         Ok(())
     }
@@ -662,7 +669,7 @@ impl Deals {
             let good = match &info.kind {
                 ItemKind::Crate { good, .. } => good,
                 ItemKind::Gear { design, .. } => design,
-                ItemKind::Ship { .. } => return None,
+                ItemKind::Ship { .. } | ItemKind::Rover { .. } => return None,
             };
             Some(ListingCard { id, good: good.clone(), condition: info.condition, price: l.price, seller: self.name(l.seller), mine: l.seller == who, gear: town.gear(l.item) })
         });

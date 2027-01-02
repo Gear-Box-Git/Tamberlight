@@ -141,6 +141,11 @@ impl Wicks {
         self.aboard.get_mut(&ship).map(|a| &mut a.fitted)
     }
 
+    /// Every ship with a drive.
+    pub fn fitted(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.aboard.keys().copied()
+    }
+
     /// How many of a ship's lights are out, 0..=1.
     pub fn dimmed(&self, ship: EntityId) -> f32 {
         self.get(ship).map_or(0.0, Fitted::dimmed)

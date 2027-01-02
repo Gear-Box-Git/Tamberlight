@@ -143,7 +143,7 @@ impl<S: Storage> Game<S> {
         if let Some(foot) = place(AT_PLACE).or_else(ship).or_else(|| place(NEAR)) {
             return Some(To::Place(foot));
         }
-        let own = self.ship_out(who).and_then(|ship| self.home(ship));
-        own.or_else(|| self.arrival(body::CORRIN)).map(To::Home)
+        let own = self.ship_out(who).and_then(|ship| self.home(who, ship));
+        own.or_else(|| self.arrival(who, body::CORRIN)).map(To::Home)
     }
 }

@@ -3,6 +3,7 @@
 
 use crate::{after_flight, before_flight, hired::Trip, lanterns::{Drawn, Kit, Lanterns}, man, police::{too_low, Beat}, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Tell, To};
 use glam::{DQuat, DVec3};
+use rayon::prelude::*;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{
@@ -19,7 +20,7 @@ const SECOND: u64 = TICK_HZ as u64;
 const BEATEN: f64 = 12.0;
 /// Seconds out of action before a beaten raider's crew begin to get her going again.
 pub(crate) const LIE_LOW: f64 = 180.0;
-/// A wreck nobody is near is cleared away after this long, seconds.
+/// How long the crew of a beaten raider nobody is near try to get her going before they leave her, seconds.
 const WRECK: f64 = 600.0;
 /// A lair's raiders start at least this far from every player, metres.
 const ROOM: f64 = 5_000.0;
@@ -199,6 +200,8 @@ pub struct Npc {
     /// Seconds out of action.
     pub(crate) out_for: f64,
     pub(crate) beaten: bool,
+    /// The news is out that she is there for the taking. See [`Happened::Adrift`].
+    pub(crate) adrift: bool,
     /// Had enough, or done what they came for.
     pub(crate) leaving: bool,
     /// Leaving because it hurt.
@@ -293,9 +296,14 @@ impl Combat {
             self.plan_ambush(world, next_id);
             self.draw_raiders(world, next_id);
         }
+        // What each has round it does not change while they fly, and is most of the work: shared between
+        // processors once there are many.
+        let flying: Vec<_> = ids.iter().filter_map(|id| Some((*id, self.ships.get(id).filter(|h| h.raider() || h.guard())?.npc.as_deref()?))).collect();
+        let hazards = |(id, n): &(EntityId, &Npc)| (*id, tl_sim::round_about(world, doors, &n.state, &n.flight, self.tick));
+        let mut hazards: HashMap<EntityId, Around> = flying.par_iter().with_min_len(8).map(hazards).collect();
         for id in ids {
             match self.ships.get(&id).map(|h| h.raider() || h.guard()) {
-                Some(true) => self.fly_raider(world, doors, id),
+                Some(true) => self.fly_raider(world, doors, id, hazards.remove(&id).unwrap_or_default()),
                 Some(false) => self.fly_trader(world, doors, id),
                 None => {}
             }
@@ -336,16 +344,20 @@ impl Combat {
         let Some(h) = self.ships.get(&id) else { return };
         let Some(me) = h.track.now().copied() else { return };
         let far = |o: &Hull| o.track.now().map_or(f64::INFINITY, |p| apart(world, &me.pose, &p.pose, self.tick));
-        let nearest = self.ships.values().filter(|o| o.npc.is_none() || o.guard()).map(far).fold(f64::INFINITY, f64::min);
+        let mut after: BTreeMap<EntityId, usize> = BTreeMap::new();
+        for x in self.ships.iter().filter(|(n, _)| **n != id).filter_map(|(_, x)| x.target.filter(|_| x.npc.as_ref().is_some_and(|x| !x.leaving))) {
+            *after.entry(x).or_default() += 1;
+        }
+        let nearest = self.ships.values().filter(|o| o.players() || o.guard()).map(far).fold(f64::INFINITY, f64::min);
         let npc = h.npc.as_ref().expect("a raider");
-        let score = |(i, o): &(&EntityId, &Hull)| {
-            let liked = if h.target == Some(**i) { 0.6 } else { 1.0 };
-            let owed = if npc.grudge == Some(**i) { 0.5 } else { 1.0 };
+        let score = |i: &EntityId, far: f64| {
+            let liked = if h.target == Some(*i) { 0.6 } else { 1.0 };
+            let owed = if npc.grudge == Some(*i) { 0.5 } else { 1.0 };
             // They spread out over the ships there are, rather than all jump on the nearest.
-            let others = self.ships.iter().filter(|(n, x)| **n != id && x.npc.as_ref().is_some_and(|x| !x.leaving) && x.target == Some(**i)).count();
-            far(o) * liked * owed * (1.0 + 0.7 * others as f64)
+            let others = after.get(i).copied().unwrap_or(0);
+            far * liked * owed * (1.0 + 0.7 * others as f64)
         };
-        let best = self.prey().filter(|(_, o)| far(o) < h.spec.scan_range.max(12_000.0)).min_by(|a, b| score(a).total_cmp(&score(b))).map(|(i, _)| *i);
+        let best = self.prey().map(|(i, o)| (i, far(o))).filter(|(_, far)| *far < h.spec.scan_range.max(12_000.0)).map(|(i, far)| (*i, score(i, far))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i);
         // The worst of the hull: a raider with no friends left thinks again.
         let hurt = h.sys.hull < h.spec.hull * (npc.kind.nerve + DISMAY * npc.lost as f64).min(0.7);
         let close = best.and_then(|t| self.ships.get(&t)).is_some_and(|o| far(o) < 5_000.0);
@@ -399,7 +411,16 @@ impl Combat {
             let text = lines[(self.dice.next() % lines.len() as u64) as usize].clone();
             self.out.push((To::Seers(id), Tell::Says { ship: id, text }));
         }
-        if done || (nearest > LOST && !waiting && !away) {
+        // A beaten one stays where she is, as a wreck. The server takes her over, or she is gone a second later.
+        let npc = self.ships[&id].npc.as_ref().expect("a raider");
+        let empty = npc.beaten && !npc.crew.alive() && nearest > 3_000.0;
+        let go = done || (nearest > LOST && !waiting && !away);
+        if (go || empty) && npc.beaten && !npc.adrift && self.may_board(id).is_ok() {
+            self.ships.get_mut(&id).and_then(|h| h.npc.as_mut()).expect("just read").adrift = true;
+            self.happened.push(Happened::Adrift { ship: id });
+            return;
+        }
+        if go {
             let h = self.ships.remove(&id).expect("just read");
             let npc = h.npc.expect("a raider");
             if !npc.beaten {
@@ -439,14 +460,13 @@ impl Combat {
         *f = (*f - 1.0).max(FORM.0);
     }
 
-    fn fly_raider(&mut self, world: &World, doors: &AllDoors, id: EntityId) {
+    fn fly_raider(&mut self, world: &World, doors: &AllDoors, id: EntityId, hazards: Around) {
         let Some(h) = self.ships.get(&id) else { return };
         let seen = |t: EntityId| {
             let o = self.ships.get(&t)?;
             Some((o.track.before(self.tick)?.seen_from(world, h.npc.as_ref()?.state.pose.frame, self.tick)?, o.spec.half.z))
         };
         let goal = h.target.and_then(seen);
-        let hazards = h.npc.as_ref().map(|n| tl_sim::round_about(world, doors, &n.state, &n.flight, self.tick)).unwrap_or_default();
         let damps = self.holds_off(h);
         let h = self.ships.get_mut(&id).expect("just read");
         let range = reach(h);
@@ -540,7 +560,7 @@ impl Combat {
         let (Some(me), false) = (h.track.now(), npc.leaving && h.quiet > 5.0) else { return Vec::new() };
         let them = h.target.and_then(|t| self.ships.get(&t)).and_then(|o| Some((o.track.now()?.seen_from(world, me.pose.frame, self.tick)?, o.status())));
         let Some((them, Status::Working)) = them else { return Vec::new() };
-        if npc.beat.as_ref().is_some_and(|b| h.target.is_some_and(|t| !b.may_fire(t))) {
+        if npc.beat.as_ref().is_some_and(|b| h.target.is_some_and(|t| !b.may_fire(t, self.ships.get(&t).is_some_and(Hull::raider)))) {
             return Vec::new();
         }
         let gap = them.pose.pos - me.pose.pos;
@@ -571,7 +591,7 @@ impl Combat {
     }
 
     pub(crate) fn crowd(&self, world: &World, at: &Pose, within: f64) -> usize {
-        let near = |h: &&Hull| h.npc.is_none() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < within);
+        let near = |h: &&Hull| h.players() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < within);
         self.ships.values().filter(near).map(|h| h.sys.people.len()).sum()
     }
 
@@ -678,7 +698,7 @@ impl Combat {
     /// What raiders who come here are worth, 1 being all they have. However badly they shoot, a beginner in
     /// a tiny ship would still lose to them.
     pub(crate) fn raider_worth(&self, world: &World, at: &Pose, form: f64) -> f64 {
-        let near = |h: &&Hull| h.npc.is_none() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
+        let near = |h: &&Hull| h.players() && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
         let most = self.ships.values().filter(near).map(|h| h.spec.hull).reduce(f64::max);
         if most.is_none_or(|hull| hull >= SMALL) {
             return 1.0;
@@ -730,6 +750,7 @@ impl Combat {
             weave: self.dice.unit() * 100.0,
             out_for: 0.0,
             beaten: false,
+            adrift: false,
             leaving: false,
             cowed: false,
             idle: 0.0,

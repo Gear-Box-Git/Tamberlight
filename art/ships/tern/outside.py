@@ -389,24 +389,31 @@ def engine_mount(x, z):
     return m
 
 
+POD_CAP = .22                                                             # how far the domed end of a tank stands out
+
+
+def pod_cap(x):
+    """Height of the dome at x from its middle, as a share of its radius."""
+    return POD_CAP*math.sqrt(max(0, 1-x*x))
+
+
 def pod_tail(r):
-    """What closes a tank pod: a dished plate with ribs, a vent and pipe ends. Faces -Z, rim at z = 0."""
-    if detail() == 2:
-        return P.cyl(r, .06, "darkmetal", 40)
-    m = P.lathe([(r*1.01, -.02), (r*.96, -.02), (r*.93, .10), (r*.62, .22), (.30, .26), (0, .26)], "darkmetal", 48)
-    v, f = np.asarray(m.v), m.f[len(m.f)//2][0]
+    """The domed end of a tank in hull colour, with a round hand hole and two capped pipes low down. Faces -Z, rim at z = 0.
+    Nothing here may go round the middle like blades: a ribbed dish with a hub looked like a jet engine."""
+    m = P.lathe([(r*1.01, .03)]+[(r*math.cos(a), -POD_CAP*math.sin(a)) for a in np.linspace(0, math.pi/2, (13, 7, 4)[detail()])], PALE, (48, 32, 24)[detail()])
+    v, f = np.asarray(m.v), m.f[0][0]
     if np.cross(v[f[1]]-v[f[0]], v[f[2]]-v[f[0]])[2] > 0:                  # seen from below
         m = m.flipped()
-    for k in range(12):
-        m.join(P.box(r*.60, .028, .10, DARK, .006).at(r*.62, 0, .125).turned("z", 30*k))
-    m.join(P.lathe([(.30, .27), (.30, .06), (.27, .04), (.24, .06), (.24, .27)], STEEL, 32))
     if fine():
-        for k in range(5):
-            m.join(P.box(.44, .014, .05, STEEL, .003).at(0, -.16+.08*k, .12))
-        m.join(K.bolts([(px, py, -.02) for px, py, _ in K.round_about(r*.985, 24)], .014, .010))
-        for a, q in ((200, .055), (228, .040), (250, .055)):               # fill and drain, capped
-            px, py = r*.60*math.cos(math.radians(a)), r*.60*math.sin(math.radians(a))
-            m.join(P.cyl(q, .20, K.CAST, 16).at(px, py, .03)).join(P.cyl(q*1.25, .04, RED if q > .05 else YELLOW, 6).at(px, py, .0))
+        m.join(P.lathe([(r*.985, .0), (r*.985, -.055), (r*.955, -.085), (r*.955, .0)], TRIM, 48))      # weld band
+        dip = lambda px, py: -pod_cap(math.hypot(px, py)/r)
+        px, py = -r*.30, -r*.34
+        z = -pod_cap(math.hypot(px, py)/r-.2/r)                            # clear of the dome all the way round
+        m.join(P.cyl(.205, .16, TRIM, 32).at(px, py, z-.012)).join(P.cyl(.185, .16, PALE, 32).at(px, py, z-.030))
+        m.join(K.bolts([(px+a, py+b, z-.032) for a, b, _ in K.round_about(.155, 8)], .012, .010))
+        for px, q, col in ((-.34, .05, RED), (-.18, .035, YELLOW)):           # fill and drain, capped
+            py = r*.56                                                     # +Y is down once it is turned to face aft
+            m.join(P.cyl(q*1.5, .03, TRIM, 20).at(px, py, dip(px, py)-.01)).join(P.cyl(q, .07, K.CAST, 16).at(px, py, dip(px, py)-.03)).join(P.cyl(q*1.2, .03, col, 6).at(px, py, dip(px, py)-.07))
     return m
 
 
@@ -447,7 +454,8 @@ def tail(ship, art):
         g = g.moved(chain(T(d["x"], Y(0), d["z"]), rot("x", -90)))
         g.join(pod_tail(d["r"]*.82).moved(chain(T(d["x"], Y(1.08), d["z"]), rot("x", -90))))
         for k, col in enumerate(("lightred", "light", "lightred")):       # stacked tail lights, clear of the hull
-            g.join(P.nav_light(col, .13).moved(chain(T(4.28, Y(1.08), d["z"]+.42-.42*k), rot("x", 90))))
+            g.join(P.nav_light(col, .13).moved(chain(T(4.28, Y(.84), d["z"]+.42-.42*k), rot("x", 90))))
+        g.join(P.box(.26, .30, 1.14, TRIM, .03 if detail() < 2 else 0, (4.28, Y(.99), d["z"])))      # the block they stand on
         if detail() < 2:
             for s in POD_ENDS[1:-2] if fine() else ():
                 g.join(P.lathe([(d["r"]+.002, -.003), (d["r"]+.002, .003)], pal("#1D1B18", .8), 48).moved(chain(T(d["x"], Y(s), d["z"]), rot("x", -90))))
@@ -459,7 +467,7 @@ def tail(ship, art):
             g.join(P.box(.5, 2.6, .16, PALE, .04).at(3.2, Y(6), d["z"]+d["r"]*.95))
         out.join(put(g))
         ship.engine(f"engine_small_tail_{nm}", (side*4.9, Y(2.5), -.43), (side, 0, .3), .1, "small")
-        ship.lamp(f"light_tail_{nm}", (side*4.28, Y(.8), d["z"]), "#FF3A26", .8, 5, "nav")
+        ship.lamp(f"light_tail_{nm}", (side*4.28, Y(.6), d["z"]), "#FF3A26", .8, 5, "nav")
 
         # fins, leaning out
         can = chain(T(side*1.95, 0, 2.05), rot("y", side*12), T(z=-2.05))
