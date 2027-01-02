@@ -5,7 +5,7 @@
 //! Positions and encoded states are worked out once for everybody, so the cost of one more
 //! player is comparing distances and copying bytes.
 
-use crate::{game::side_by_side, walls::{Spots, Walls}};
+use crate::{game::{copies::{parted, Copy}, side_by_side}, walls::{Spots, Walls}};
 use glam::{DQuat, DVec3};
 use std::collections::BTreeMap;
 use tl_core::{msg::EntityState, person::PersonVisible, ship::ShipVisible, EntityId, FrameId, Pose, Tick};
@@ -85,6 +85,8 @@ struct Thing {
     hull: Option<(EntityId, f64)>,
     /// Shown only to these people and whoever is aboard these ships, in order.
     only: Option<Vec<EntityId>>,
+    /// The copy of a hall it is in, when it is only there.
+    copy: Option<Copy>,
     /// Ticks for which nothing about it has changed, up to `SETTLED`.
     still: u8,
     /// Where it may be seen, if there are buildings about that could hide it.
@@ -106,14 +108,19 @@ pub struct Sight {
 impl Sight {
     /// `state.pose` may be in any frame. Ids must be unique.
     pub fn add(&mut self, kind: Kind, state: EntityState) {
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, still: 0, spots: None });
+        self.add_in(None, kind, state);
+    }
+
+    /// Someone or something that is only in one copy of a hall.
+    pub(crate) fn add_in(&mut self, copy: Option<Copy>, kind: Kind, state: EntityState) {
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, copy, still: 0, spots: None });
     }
 
     /// Something hidden, such as a ship lying in wait, that only the people and the ships' crews
     /// in `to` have found. They still have to be near enough.
     pub fn add_hidden(&mut self, kind: Kind, state: EntityState, mut to: Vec<EntityId>) {
         to.sort_unstable();
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), still: 0, spots: None });
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), copy: None, still: 0, spots: None });
     }
 
     /// Call once everything has been added.
@@ -260,7 +267,7 @@ impl Sight {
         if id == me.state.id || mine == Some(id) || (mine.is_some() && mine == t.hull.map(|(ship, _)| ship)) {
             return true;
         }
-        if t.hull.is_some_and(|(_, shows)| shows == 0.0) {
+        if parted(me.copy, t.copy) || t.hull.is_some_and(|(_, shows)| shows == 0.0) {
             return false;
         }
         // Whatever is aboard a hidden ship is as hidden as the ship.

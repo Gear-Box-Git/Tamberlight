@@ -214,17 +214,20 @@ pub fn step_in(s: &mut FootState, ship: EntityId, around: &Around) -> bool {
     bring_in(s, ship, around)
 }
 
+/// Whether someone can be here: clear of everything solid, with room for a step and, if `floor`, with one
+/// under their feet.
+pub fn room_to_stand(s: &FootState, around: &Around, floor: bool) -> bool {
+    let Some(space) = around.near(s) else { return false };
+    let drop = -s.up() * (s.height / 2.0 + 0.3);
+    space.push_out(s.capsule(), s.centre(), s.up()).length() < OVERLAP
+        && (!floor || space.ray(s.centre(), drop).is_some_and(|h| h.normal.dot(s.up()) > 0.7))
+        && open(&space, s)
+}
+
 /// Moves someone who is inside something solid, or shut in with no room for a step, to the nearest
 /// clear floor. For places that were rebuilt while they were away. False if there is none near.
 pub fn make_room(s: &mut FootState, around: &Around) -> bool {
-    let fits = |s: &FootState, floor: bool| {
-        let Some(space) = around.near(s) else { return false };
-        let drop = -s.up() * (s.height / 2.0 + 0.3);
-        space.push_out(s.capsule(), s.centre(), s.up()).length() < OVERLAP
-            && open(&space, s)
-            && (!floor || space.ray(s.centre(), drop).is_some_and(|h| h.normal.dot(s.up()) > 0.7))
-    };
-    if fits(s, false) {
+    if room_to_stand(s, around, false) {
         return true;
     }
     let weight = around.near(s).is_some_and(|n| n.surroundings(s.centre()).gravity.length() > 0.1);
@@ -234,7 +237,7 @@ pub fn make_room(s: &mut FootState, around: &Around) -> bool {
                 let way = s.basis * DQuat::from_rotation_y(f64::from(turn) * std::f64::consts::FRAC_PI_6) * DVec3::NEG_Z;
                 let mut there = *s;
                 there.pos += way * far + s.up() * up;
-                if fits(&there, weight) {
+                if room_to_stand(&there, around, weight) {
                     *s = there;
                     return true;
                 }
