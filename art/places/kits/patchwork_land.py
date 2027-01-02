@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from ..kit.drift import ICE, lay, round_yards
+from ..kit.drift import ICE, field, lay, round_yards
 from ..kit.mesh import I3, Mesh, _rgb, align_y, rx, ry, rz
 from . import props_patchwork as sv
 from .props_patchwork import pp
@@ -36,7 +36,10 @@ def footing(m, rects, mat="apron", color=1.0, holes=(), over=None, lap=1.6):
                 out += [r for r in ((x0, x1, z0, c), (x0, x1, d, z1), (x0, a, c, d), (b, x1, c, d)) if r[1] - r[0] > 1e-6 and r[3] - r[2] > 1e-6]
         rects = out
     for x0, x1, z0, z1 in rects:
-        m.slab(mat, x0, x1, -FOOT, 0, z0, z1, skip="-y", color=color)
+        soft = mat.startswith("blown")
+        m.slab(mat, x0, x1, -FOOT, 0, z0, z1, skip="-y+y" if soft else "-y", color=color)
+        if soft:
+            field(m, x0, x1, z0, z1, mat, color)
         m.collide((x1 - x0, FOOT, z1 - z0), ((x0 + x1) / 2, -FOOT / 2, (z0 + z1) / 2))
     return m
 

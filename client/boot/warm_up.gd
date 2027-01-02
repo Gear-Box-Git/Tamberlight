@@ -145,6 +145,11 @@ static func kin_of(m: Material, has: Dictionary) -> Array[Material]:
 		var painted := plain.duplicate() as BaseMaterial3D
 		painted.vertex_color_use_as_albedo = true
 		others.append(painted)
+	if plain.cull_mode == BaseMaterial3D.CULL_DISABLED:  # the outside of a ship has backs, and its rooms wear the same without
+		for two_sided: BaseMaterial3D in [m, plain]:
+			var one_sided := two_sided.duplicate() as BaseMaterial3D
+			one_sided.cull_mode = BaseMaterial3D.CULL_BACK
+			others.append(one_sided)
 	for other in others:
 		var kind := kind_of(other)
 		if not has.has(kind):

@@ -55,11 +55,30 @@ class Merging(unittest.TestCase):
         self.assertIn("CONFLICT", self.said.getvalue())
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_keeps_new_functions_that_two_put_in_the_same_place(self):
+        start, end = "def a():\n    pass\n\n\n", "def z():\n    pass\n"
+        one, two = ("def {}():\n    {}\n\n\n".format(*x) for x in (("one", "x = 1\n    return x"), ("two", "return 2")))
+        self.commit({"art/f.py": start + end, "g.py": "a = 1\n"})
+        self.branch("one", {"art/f.py": start + one + end, train.VERSION: CODE.format(2)})
+        self.branch("two", {"art/f.py": start + two + end, train.VERSION: CODE.format(2)})
+        self.branch("again", {"art/f.py": start + one.replace("1", "3") + end})
+        self.branch("changed", {"art/f.py": start.replace("pass", "return 5") + end})
+        self.branch("other", {"art/f.py": start.replace("pass", "return 6") + end})
+        self.assertIsNone(self.merge("one"))
+        self.git("sparse-checkout", "set", "crates")  # as train.yml does: most files are not written out
+        self.assertIsNone(self.merge("two"))
+        self.assertEqual(self.git("show", "HEAD:art/f.py"), start + one + two + end)
+        self.assertEqual(train.version_at("HEAD"), 3)
+        self.assertEqual(self.merge("again"), ["art/f.py"])  # two ways of doing the same thing
+        self.assertIsNone(self.merge("changed"))
+        self.assertEqual(self.merge("other"), ["art/f.py"])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def failing(self, times):
         real, left = train.git, [times]
 
         def git(*args, check=True):
-            if args[0] == "merge" and args[1] == "--no-ff" and left[0]:
+            if "--no-ff" in args and left[0]:
                 left[0] -= 1
                 return subprocess.CompletedProcess(args, 128, "", "fatal: could not fetch")
             return real(*args, check=check)

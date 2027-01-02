@@ -57,7 +57,7 @@ MATERIALS = {
     "blown_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2),
     # hills of no set shape: `wrap` blends the texture from three sides, so a mesh needs no uv and shows no seams
     "hill_dust": _m("#FFFFFF", 0.95, 0.0, "blown_dust", 4.0, spec=0.2, wrap=True),
-    "hill_rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0, wrap=True),
+    "hill_rock": _m("#FFFFFF", 0.95, 0.0, "stone", 7.0, spec=0.2, wrap=True),  # painted in beds: `beds` in burrow/common.py
     "hill_ice": _m("#FFFFFF", 0.8, 0.0, "blown_snow", 6.0, spec=0.3, wrap=True),
     "hill_stone": _m("#A39E97", 0.95, 0.0, "stone", 12.0, wrap=True),
     "loose_rock": _m("#FFFFFF", 0.95, 0.0, "rock", 3.0),  # takes the colour of the ground it lies on
