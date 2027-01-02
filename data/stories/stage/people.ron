@@ -7,12 +7,12 @@
 #![enable(implicit_some)]
 {
     // Corrin Ring
-    "rosa": (body: "f2", wear: "work", dye: "#C96A2B", busy: Read, home: (near: Place("corrin_hall"), at: (5.3, 0.41, -13.5), yaw: -90.0)),
-    "ruben": (body: "m2", wear: "work", dye: "#6E7F8D", busy: Read, home: (near: Place("corrin_hall"), at: (10.0, 0.18, 9.0), yaw: -180.0)),
+    "rosa": (body: "f2", wear: "work", dye: "#C96A2B", busy: Read, home: (near: Place("corrin_hall"), at: (5.3, 0.41, -13.5), yaw: -90.0), evening: (near: Place("corrin_hall"), at: (8.75, 1.69, 27.5), yaw: 117.0)),
+    "ruben": (body: "m2", wear: "work", dye: "#6E7F8D", busy: Read, home: (near: Place("corrin_hall"), at: (10.0, 0.18, 9.0), yaw: -180.0), evening: (near: Place("corrin_hall"), at: (7.25, 1.79, 28.25), yaw: -63.0)),
     "benno": (body: "m2", wear: "work", dye: "#D9D2C0", busy: Drink, home: (near: Place("corrin_hall"), at: (11.6, 1.28, 23.9), yaw: 90.0)),
-    "ilse": (body: "f", wear: "dray", dye: "#6B7075", busy: Read, home: (near: Place("corrin_hall"), at: (1.9, 2.59, -34.0), yaw: 90.0)),
-    "hollis": (body: "m", wear: "work", dye: "#E8E8E4", busy: Read, home: (near: Place("corrin_hall"), at: (9.7, 1.08, -22.0), yaw: 90.0)),
-    "nadia": (body: "f", wear: "work", dye: "#33363B", home: (near: Place("corrin_hall"), at: (-5.3, 0.44, 14.0), yaw: -90.0)),
+    "ilse": (body: "f", wear: "dray", dye: "#6B7075", busy: Read, home: (near: Place("corrin_hall"), at: (-5.5, 2.38, -32.6), yaw: -90.0)),
+    "hollis": (body: "m", wear: "work", dye: "#E8E8E4", busy: Read, home: (near: Place("corrin_hall"), at: (5.5, 1.23, -23.4), yaw: 90.0), evening: (near: Place("corrin_hall"), at: (12.0, 1.11, 22.25), yaw: 166.0)),
+    "nadia": (body: "f", wear: "work", dye: "#33363B", home: (near: Place("corrin_hall"), at: (-5.3, 0.44, 14.0), yaw: -90.0), evening: (near: Place("corrin_hall"), at: (8.75, 0.85, 19.5), yaw: -90.0)),
     "perpetua": (body: "f2", wear: "work", dye: "#24262B", home: (near: Place("corrin_hall"), at: (5.2, 0.02, 3.0), yaw: 90.0)),
     "cass": (body: "f", wear: "work", dye: "#EDE6D3", home: (near: Place("corrin_hall"), at: (-2.0, 0.89, 20.0), yaw: -60.0)),
     // Vantry
@@ -29,7 +29,7 @@
     "solveig": (body: "f", wear: "work", dye: "#CFE0EA", busy: Read, home: (near: Place("vantry"), at: (82.5, 0.3, -1.2), yaw: 180.0)),
     "anselm": (body: "m2", wear: "work", dye: "#7A5636", home: (near: Place("vantry"), at: (65.0, 0.3, 1.0), yaw: 0.0), evening: (near: Place("vantry"), at: (59.5, 0.3, 0.25), yaw: 108.0)),
     "winifred": (body: "f2", wear: "work", dye: "#3F6B45", busy: Read, home: (near: Place("vantry"), at: (71.5, 0.3, -1.2), yaw: 180.0), evening: (near: Place("vantry"), at: (45.5, 0.3, -0.75), yaw: 82.0)),
-    "lio": (body: "m", wear: "work", dye: "#2E7A4E", busy: Drink, home: (near: Place("vantry"), at: (86.5, 0.3, 1.0), yaw: 90.0), evening: (near: Place("vantry"), at: (43.75, 0.3, -1.0), yaw: -98.0)),
+    "lio": (body: "m", wear: "work", dye: "#2E7A4E", busy: Drink, home: (near: Place("vantry"), at: (32.0, 6.0, 82.4), yaw: 13.0), evening: (near: Place("vantry"), at: (28.6, 6.0, 71.6), yaw: 50.0)),
     // The race office is where Vex waits for somebody to beat.
     "vex": (body: "m", wear: "work", dye: "#8A6A45", home: (near: Place("vantry"), at: (24.2, 0.0, -14.6), yaw: 60.0)),
     // Everybody else
