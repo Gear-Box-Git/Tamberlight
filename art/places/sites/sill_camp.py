@@ -79,17 +79,19 @@ def heap(m, x0, x1, z0, z1, h, seed=1, color=SNOW, walls="", solid=True):
         return x + wob, y + (0.004 if not edge else -0.01), z + 0.7 * wob
     q = Mesh().sheet("blown_snow", f, nx, nz, color=lambda u, v: tone(x0 + w * u, z1 - d * v), both=False)
     m.merge(drift.lay(q))
-    if solid:  # steps low enough to walk over
+    if solid:  # steps low enough to walk over, each inside what is drawn
         k = max(1, math.ceil(h / 0.28))
         for i in range(k):
-            s = (i + 0.5) / k * 0.5
-            a = [x0 + (0 if "-x" in walls else s * w * 0.8), x1 - (0 if "+x" in walls else s * w * 0.8)]
-            b = [z0 + (0 if "-z" in walls else s * d * 0.8), z1 - (0 if "+z" in walls else s * d * 0.8)]
-            if walls:
-                y = h * 0.8 * (i + 0.5) / k
-            else:
-                y = h * 0.75 * (i + 1) / k
-            m.collide((a[1] - a[0], y, b[1] - b[0]), ((a[0] + a[1]) / 2, y / 2, (b[0] + b[1]) / 2))
+            y, root = h * 0.7 * 0.95 * (i + 0.5) / k, math.sqrt(0.95 * (i + 0.5) / k)
+            slope, hump = 1 - root ** (1 / 1.6), 0.45 * 2 / math.pi * math.asin(root ** (1 / 1.4))
+            ends = []
+            for a0, a1, near, far in ((x0, x1, "-x", "+x"), (z0, z1, "-z", "+z")):
+                lo, hi = near in walls, far in walls
+                u, v = (0, slope) if lo and not hi else (slope, 0) if hi and not lo else (hump, hump)
+                u, v = (0, 1 - v) if lo and not hi else (u, 1) if hi and not lo else (u, 1 - v)
+                ends.append((a0 + (a1 - a0) * u, a0 + (a1 - a0) * v))
+            (a, b), (c, e) = ends
+            m.collide((b - a, y, e - c), ((a + b) / 2, y / 2, (c + e) / 2))
     return m
 
 
@@ -112,12 +114,12 @@ def roof_snow(m, x, z, w, d, y, seed=1, h=0.16):
 def block(m, x, y, z, yaw=0.0, size=(1.5, 1.0, 1.0), seed=0, solid=True):
     """A sawn block a few metres off: clean edges, a little bluer or whiter than the next."""
     g = np.random.default_rng(1000 + seed)
-    c = np.array([0.40, 0.53, 0.61]) * (0.86 + 0.3 * g.random())
+    c = np.array([0.52, 0.72, 0.84]) * (0.86 + 0.26 * g.random())
     r = ry(yaw + 2.5 * g.normal())
-    m.box("paint_white", size, (x, y + size[1] / 2, z), r, bevel=0.05, color=c, solid=solid)
+    m.box("enamel", size, (x, y + size[1] / 2, z), r, bevel=0.05, color=c, solid=solid)
     for s in (-1, 1):
         for k in range(3):
-            m.box("paint_white", (size[0] * 0.9, 0.014, 0.008), np.array([x, y + size[1] * (0.22 + 0.27 * k + 0.05 * g.random()), z]) + r @ np.array([0, 0, s * size[2] / 2]), r, bevel=0, color=c * 1.35)
+            m.box("paint_white", (size[0] * 0.9, 0.014, 0.008), np.array([x, y + size[1] * (0.22 + 0.27 * k + 0.05 * g.random()), z]) + r @ np.array([0, 0, s * size[2] / 2]), r, bevel=0, color=np.minimum(c * 1.25, 1.0))
 
 
 def ground(p):
@@ -130,7 +132,7 @@ def ground(p):
     drift.round_yards(m, rects, 11, **lie)
     for a, b, c, e in rects:
         p.collide((b - a, 3.0, e - c), ((a + b) / 2, -1.5, (c + e) / 2))
-    drift.tongues(m, (-106, 106, 67, 91), 16, 3, mat="blown_snow", color=TRODDEN)
+    drift.tongues(m, (-106, 106, 67, 91), 16, 3, clear=[(-91, 79, 7), (91, 79, 7)], mat="blown_snow", color=TRODDEN)
     drift.tongues(m, (-44, 74, -62, -1), 9, 5, clear=[(0, -24, 34), (-22, -28, 24), (24, -24, 24), (58, -34, 15)], mat="blown_snow", color=SNOW)
     # ploughed off the strip: a long bank on the far side and at both ends of the near one
     for i in range(11):
@@ -151,8 +153,8 @@ def strip(p):
     mid = (z0 + z1) / 2
     flat = lambda mat, a, b, x, z, **k: m.box(mat, (a, 0.006, b), (x, 0.006, z), bevel=0, skip="-y", **k)
     DYE = "#B5502A"
-    for i in range(17):
-        flat("paint_white", 6, 0.35, -88 + 11 * i, mid, color=DYE)
+    for i in range(15):
+        flat("paint_white", 6, 0.35, -77 + 11 * i, mid, color=DYE)
     for s, sign, turn in ((-1, "09", 90), (1, "27", -90)):
         for k in range(8):
             flat("paint_white", 9, 1.1, s * 102, mid - 10.5 + 3 * k, color=DYE)
@@ -261,7 +263,7 @@ def rope(p):
 def hall(p):
     """Way in: two locks, the ship desks, the job board and the trading desk. The Thaw is straight ahead."""
     s = room(p, "hall", 0, -16, 20, 12, "mustard", [("+z", *entry(-5.85, 1.8, 2.4)), ("+z", *entry(4.15, 1.8, 2.4)), ("+z", -1.9, 1.6, 1.0, 2.5, "glass"),
-                                                   ("-z", *entry(0, 1.8, 2.4)), ("-x", *entry(0, 1.8, 2.4)), ("+x", *entry(0, 1.8, 2.4))], floor="wall_panel_dark", lights=4)
+                                                   ("-z", *entry(0, 1.8, 2.4)), ("-x", *entry(0, 1.8, 2.4)), ("+x", *entry(0, 1.8, 2.4))], floor="wall_panel_dark", lights=4, panels=(3, 2))
     lock(p, "lock", -5, -8, 0, "mustard")
     lock(p, "lock_b", 5, -8, 0, "mustard")
     # desks along the west and north walls, each with room for a few people
@@ -274,6 +276,22 @@ def hall(p):
     m = Mesh()
     D.rug(m, -1.5, 1.5, -20.6, -11.0, "#4F6A74", y=0.018)
 
+    for k in (-4.6, 4.6):       # posts under a beam, with what people tack to posts
+        m.box("timber_dark", (0.3, 3.2, 0.3), (k, 1.6, -16), bevel=0.012, solid=True)
+        m.box("timber_dark", (0.9, 0.14, 0.34), (k, 2.86, -16), bevel=0.01)
+        m.box("paper", (0.2, 0.28, 0.003), (k - 0.02, 1.6, -15.847), rz(3), bevel=0, color="#ECE6D8")
+        m.text("black", ("LOST: GLOVE", "ICE, 9 A BLOCK")[k > 0], 0.016, (k - 0.02, 1.66, -15.845), rz(3), depth=0.0005)
+        m.box("paper", (0.16, 0.2, 0.003), (k + 0.153, 1.5, -16.02), ry(90) @ rz(-4), bevel=0, color="#D9C48A")
+    m.box("timber_dark", (19.6, 0.28, 0.24), (0, 3.06, -16), bevel=0.012)
+
+    def bags(w):        # waiting for a ship, under the window
+        D.trunk(w, -1.05, 0.0, "#7A4A34", (0.7, 0.34, 0.42))
+        D.trunk(w, -1.0, 0.34, "#33604F", (0.62, 0.28, 0.38))
+        D.bag(w, -0.2, "#4F6A74")
+        D.bag(w, 0.6, "#9A7A40", long=0.7)
+        D.trunk(w, 1.25, 0.0, "#4C5A66", (0.5, 0.4, 0.4))
+    D.wall(m, 0, -10.2, 180, bags, solid=(3.0, 0.5, 0.45))
+
     def coats(w):
         w.box("timber_pale", (2.9, 0.04, 0.34), (0, 0.44, 0.19), bevel=0.006)
         for u in (-1.3, 0, 1.3):
@@ -283,13 +301,13 @@ def hall(p):
             D.coat(w, -1.23 + 0.5 * k + 0.17 * (k % 2), c, seed=k)
         for k in range(4):
             D.boots(w, -1.0 + 0.62 * k, ("#3A2E26", "#4A3F30")[k % 2], z=0.2)
-    D.wall(m, -3.55, -21.8, 0, lambda w: (D.clock(w, 0.6, 2.35, 0.2, 6.4), D.extinguisher(w, 1.55), D.lamp(w, 3.55, 2.78)))
+    D.wall(m, -3.55, -21.8, 0, lambda w: (D.clock(w, 0.6, 2.35, 0.2, 6.4), D.extinguisher(w, 1.55)))
     D.wall(m, 9.8, -19.5, -90, coats, solid=(2.9, 0.46, 0.36))
     D.wall(m, -9.8, -19.9, 90, lambda w: (D.pinboard(w, 0, 1.55, 1.2, 0.8, ["haul", "fuel", "crane", "moving"]), D.first_aid(w, 1.1)))
     m.text("sign_amber", "THE THAW", 0.34, (0, 2.68, -21.79), depth=0.02, track=0.12)
     m.text("black", "CLINIC", 0.24, (-9.79, 2.72, -16), ry(90), depth=0.006, track=0.08)
     m.text("black", "WORKSHOP", 0.24, (9.79, 2.72, -16), ry(-90), depth=0.006, track=0.08)
-    m.text("black", "SHIPS", 0.2, (-7.05, 2.1, -21.79), depth=0.006, track=0.1)
+    m.text("black", "SHIPS", 0.2, (-7.05, 2.3, -21.79), depth=0.006, track=0.1)
     m.text("black", "OUT TO THE STRIP", 0.16, (0, 2.72, -10.21), ry(180), depth=0.006, track=0.06)
     p.own_mesh("hall_things", m, far=70)
     for i in range(12):
@@ -300,7 +318,7 @@ def thaw(p):
     """Halvard's bar: the warmest room on Sill, with the stove in the middle of it."""
     x, z = 0, -30
     s = room(p, "thaw", x, z, 24, 16, "brick", [("+z", *entry(0, 1.8, 2.4)), ("-x", *entry(0, 1.8, 2.4)), ("+x", *entry(1.1)), ("-z", -10.2, 3.6, 0.9, 3.0, "glass")],
-             floor="timber", lining="timber_pale", h=4.0, lights=6)
+             floor="timber", lining="timber_pale", h=4.0, lights=3, panels=(3, 2))
     door(p, "door_thaw", 0, -22, 0)
     m = Mesh()
     for k in range(5):      # beams
@@ -382,7 +400,7 @@ def thaw(p):
     p.light((x - 3.2, 0.9, z + 1.3), "#FF8A3C", 3.2, 6.5, far=70)
     for k in range(6):
         s.put("sk_stool", 6.1, -5.6 + 1.45 * k, 15 * k)
-    for tx, tz in ((-9.2, -4.9), (-5.2, -5.4), (-1.0, -5.2), (3.0, -5.0), (2.6, 4.6), (-7.5, 4.6)):
+    for tx, tz in ((-9.2, -4.9), (-5.2, -5.4), (-1.0, -5.2), (3.0, -5.0), (2.6, 4.6), (-7.5, 4.6), (-8.6, -0.6)):
         s.put("sk_table", tx, tz, 20 * tx)
         for k in range(3):
             a = math.radians(40 * tx + 120 * k)
@@ -395,7 +413,7 @@ def clinic(p):
     """Noor's eight beds. Its own lock, so that nobody is carried through the hall."""
     x, z = -21, -16
     s = room(p, "clinic", x, z, 22, 12, "cream", [("+x", *entry(0, 1.8, 2.4)), ("+z", *entry(1.15, 1.8, 2.4)), ("-x", -2.6, 2.6, 1.0, 2.5, "glass")],
-             floor="tile_white", lamp="cool", lights=5)
+             floor="tile_white", lamp="cool", lights=5, panels=(4, 2))
     door(p, "door_clinic", -10, z, 90)
     lock(p, "lock_clinic", x + 2, -8, 0, "cream")
     beds = [(-9.4, -1), (-6.0, -1), (-2.6, -1), (0.8, -1), (-9.4, 1), (-6.0, 1), (-2.9, 1), (4.0, 1)]
@@ -437,7 +455,7 @@ def clinic(p):
 def bunks(p):
     """Two rows of double bunks with a long table between them. The four nearest the door are for visitors."""
     x, z = -23, -30
-    s = room(p, "bunks", x, z, 22, 12, "navy", [("+x", *entry(0, 1.8, 2.4)), ("-x", -2.2, 2.2, 1.0, 2.4, "glass")], floor="timber", lining="timber_pale", lights=3)
+    s = room(p, "bunks", x, z, 22, 12, "navy", [("+x", *entry(0, 1.8, 2.4)), ("-x", -2.2, 2.2, 1.0, 2.4, "glass")], floor="timber", lining="timber_pale", lights=3, panels=(4, 1))
     door(p, "door_bunks", -12, z, 90)
     m = Mesh()
     n = 0
@@ -529,8 +547,8 @@ def workshop(p):
     a = np.array([x - 4.0, 0, z + 1.9])
     saw(m, a, 15)
     m.collide((2.4, 1.1, 1.2), a + [0, 0.55, 0], ry(15))
-    Q.rock_drill(m, (x + 6.3, 0, z + 2.9), 200)
-    m.collide((1.0, 1.3, 1.0), (x + 6.3, 0.65, z + 2.9))
+    Q.rock_drill(m, (x + 4.6, 0, z + 2.9), 180)
+    m.collide((4.2, 1.6, 1.6), (x + 3.7, 0.8, z + 2.9))
     m.text("black", "WEATHER", 0.18, (x + 7.79, 2.4, z), ry(-90), depth=0.006, track=0.08)
     p.own_mesh("workshop_things", m, far=60)
 
@@ -560,6 +578,7 @@ def weather(p):
     s = room(p, "weather", x, z, 10, 8, "navy", [("-x", *entry(0)), ("+z", -3.6, 3.8, 1.0, 2.5, "glass"), ("+x", -2.8, 2.8, 1.0, 2.5, "glass")], lining="timber_pale", lights=2)
     door(p, "door_weather", 26, z, -90, style="room", color=PAINT["navy"])
     m = Mesh()
+    D.rug(m, x - 1.2, x + 3.0, z - 2.6, z + 1.0, "#33496A", y=0.018)
     for (w_, d_), (u, v) in (((7.4, 0.8), (0.3, 3.35)),):     # her desk
         m.box("timber_pale", (w_, 0.045, d_), (x + u, 0.76, z + v), bevel=0.008)
         for k in range(4):
@@ -584,7 +603,7 @@ def weather(p):
                                             w.text("black", "FORECAST", 0.06, (0, 1.84, 0.025), depth=0.001), w.text("black", "Bad.", 0.12, (0, 1.62, 0.025), depth=0.001),
                                             w.text("black", "40 minutes, then worse.", 0.032, (0, 1.5, 0.025), depth=0.001), w.text("black", "E. Runciman", 0.03, (0.1, 1.24, 0.025), depth=0.001)))
     p.own_mesh("weather_things", m, far=50)
-    s.put("sk_stool", -1.5, 2.3).put("sk_stool", 2.2, 2.4)
+    s.put("sk_stool", -1.5, 2.3).put("sk_stool", 2.2, 2.4).put("ob_p_plot", 0.9, -0.9)
     s.use("term_weather", "terminal", -1.5, 2.3, 1.5, label="Weather desk")
 
 
@@ -793,8 +812,8 @@ def build():
     p.view("bar", (3.2, 1.7, -27.4), (11, 1.3, -33.5), 75)
     p.view("clinic", (-11.2, 1.7, -14.4), (-28, 0.9, -17), 82)
     p.view("bunks", (-13, 1.7, -29.2), (-30, 1.0, -30.6), 80)
-    p.view("kitchen", (23.2, 1.7, -37.0), (13, 1.0, -31), 85)
-    p.view("workshop", (25.2, 1.7, -11), (11, 1.0, -20), 85)
+    p.view("kitchen", (22.6, 1.7, -31.4), (13, 1.0, -35), 88)
+    p.view("workshop", (25.2, 1.7, -17.5), (11, 1.0, -14), 88)
     p.view("weather", (27, 1.7, -19), (34, 1.0, -12), 85)
     p.view("cutting", (44, 6, -16), (60, 2, -48), 70)
     p.view("north", (-50, 22, -74), (0, 2, -20), 60)

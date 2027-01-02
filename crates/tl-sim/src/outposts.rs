@@ -19,5 +19,5 @@ pub(crate) const FILES: &[(&str, &str)] = files![
     "windfall", "tall_story", "harrow_refinery", "ostrell_bastion", "ostrell_picket", "lantern_drum_two",
     "lantern_high_table", "lantern_lost_drum", "reefwright_shell", "stackhouse", "odd_lot", "false_bottom",
     "burrow", "burrow_prospect", "burrow_listener", "burrow_old_four", "burrow_hollow",
-    "first_landing", "the_patience",
+    "first_landing", "the_patience", "sill_camp",
 ];
