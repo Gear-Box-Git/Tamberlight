@@ -73,7 +73,7 @@ const ALL: Array[Dictionary] = [
 		"then": "Wait for a car, walk in when the gate and the doors open, and get off at Old Town, East Wall or The Towers."},
 	{"title": "Mining", "about": "In the cutting beside Vantry's pad 2.", "needs": "trade", "file": "res://boot/tool_choice.gd",
 		"asks": [["ship", "pad/7/1"], ["foot", "vantry/seam_1"]],
-		"then": "Take out the drill to test a seam, warm it with the cutter until it glows, then crack it with the drill."},
+		"then": "Take out the drill to test a seam, warm it with the cutter until the gauge says so, then crack it with the drill. A clean break leaves one more crate in the rock. Crack another too early, and let a third get too hot."},
 	{"title": "Mining at an outpost", "about": "In the yard of the Harrow pithead on Hale, above its drifts of iron.", "needs": "outposts", "file": "res://boot/tool_choice.gd",
 		"asks": [["ship", "harrow_pithead"], ["foot", "harrow_pithead"]],
 		"then": "Ride the cage down. Iron has to be far hotter than lampstone, and takes a longer drill. The tool says how hot."},
