@@ -332,6 +332,13 @@ class Areas(unittest.TestCase):
                 build.checked(stuck, 60, still=1)
         self.assertIn("a.jpg", said.getvalue())
 
+    def test_the_shares_of_the_still_tests_leave_nothing_out(self):
+        todo = [("a",), ("b", "x"), ("c",), ("d",), ("e",)]
+        one, two = build.share(todo, "still1"), build.share(todo, "still2")
+        self.assertEqual(sorted(one + two), todo)
+        self.assertLessEqual(len(one) - len(two), 1)
+        self.assertEqual([build.share(todo, part) for part in (None, "still")], [todo, todo])
+
     def test_the_shares_of_the_rust_tests_leave_nothing_out(self):
         for package, folder in (("tl-bots", "tests"), ("tl-server", "crates/tl-server/tests")):
             shares = [rust_tests.targets(package, f"{k}/2") for k in (1, 2)]
