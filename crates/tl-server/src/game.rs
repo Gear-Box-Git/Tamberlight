@@ -1,11 +1,12 @@
 use crate::{
     animals::{Animals, Scanner, KIND_NOTES},
     cases::Cases,
+    twists::Twists,
     fight::{care::air_at, Fight, Here, Say},
     circle::{self, Circles},
     deals::{Deals, Town},
     make::{Land, Making},
-    marks::{Marks, Visitor},
+    marks::{Flown, Marks, Visitor},
     mining::{Mining, Worker},
     fleet::{self, Fleet},
     preview::Preview,
@@ -232,6 +233,8 @@ pub struct Game<S> {
     marks: Option<Marks>,
     /// Who did what, in investigations. Comes with trade.
     cases: Option<Cases>,
+    /// Choices, care and eyes to stay out of. Comes with trade.
+    twists: Option<Twists>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
     /// How long every change is kept in detail. Older ones become daily totals. `None` is for ever.
@@ -323,6 +326,11 @@ impl Person {
     fn pose(&self) -> Pose {
         self.foot.pose()
     }
+}
+
+/// The outpost a ship stands at, if it is not one with a tower.
+fn outpost_under(world: &World, ship: &Pose, tick: Tick) -> Option<&'static str> {
+    tl_jobs::outposts::all().iter().find(|o| world.site(o.scene).is_some() && world.change_frame(ship, &Velocity::default(), FrameId::Body(o.id), tick).is_some_and(|(p, _)| p.pos.length() < o.reach + 30.0)).map(|o| o.scene)
 }
 
 /// From the feet to the eyes, metres. Near enough for pointing a tool.
@@ -730,6 +738,7 @@ impl<S: Storage> Game<S> {
             mining: None,
             marks: None,
             cases: None,
+            twists: None,
             market: None,
             circles: None,
             social: None,
@@ -761,7 +770,8 @@ impl<S: Storage> Game<S> {
             follows: false,
             menders: Default::default(),
         };
-        let ports: Vec<_> = game.stations.iter().map(|s| s.key).collect();
+        let outposts = tl_jobs::outposts::all().iter().filter(|o| game.world.site(o.scene).is_some()).map(|o| o.scene);
+        let ports: Vec<_> = game.stations.iter().map(|s| s.key).chain(outposts).collect();
         game.jobs.open_ports(&ports);
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -809,6 +819,7 @@ impl<S: Storage> Game<S> {
                 self.jobs.offer_trials(true);
                 self.marks = Some(Marks::open(&mut self.jobs).map_err(|e| e.to_string())?);
                 self.cases = Some(Cases::open(&mut self.jobs).map_err(|e| e.to_string())?);
+                self.twists = Some(Twists::open(&mut self.jobs).map_err(|e| e.to_string())?);
                 self.mining = Some(Mining::open(&mut self.jobs, &self.buildings, scene(), self.now).map_err(|e| e.to_string())?);
             }
             // `Host::start` put them in the world, which has to be done before `open`.
@@ -2580,6 +2591,10 @@ impl<S: Storage> Game<S> {
     pub fn tell_jobs(&mut self, fact: Fact<'_>) {
         self.report(fact);
     }
+    /// For tests of everything round a deed that has tests of its own, such as cracking a seam.
+    pub fn tell_deed(&mut self, who: AccountId, job: u64, verb: tl_jobs::Verb, target: &str, n: u32) -> Result<(), String> {
+        self.jobs.did(Ctx::new(TxId(rand::random()), self.now), who, Some(job), verb, target, n).map(drop).map_err(|e| e.to_string())
+    }
     fn report(&mut self, fact: Fact<'_>) {
         let ship = match fact {
             Fact::Entered { .. } => None,
@@ -2608,7 +2623,7 @@ impl<S: Storage> Game<S> {
             }
             // Something found out: the card has a new note.
             if let Notice::JobChanged { to, job, .. } | Notice::JobCount { to, job, .. } = &n {
-                if self.jobs.job(*job).is_some_and(|j| self.jobs.content().cases.contains_key(&j.def)) {
+                if self.jobs.job(*job).is_some_and(|j| self.jobs.content().cases.contains_key(&j.def) || self.jobs.content().marks.contains_key(&j.def) || self.jobs.content().twists.contains_key(&j.def)) {
                     screens.insert(*to);
                 }
             }
@@ -2648,9 +2663,16 @@ impl<S: Storage> Game<S> {
         if let Some(c) = &self.cases {
             c.add_notes(&self.jobs, &mut screen);
         }
+        if let Some(t) = &self.twists {
+            t.add_notes(&self.jobs, &mut screen);
+        }
         self.add_ward_notes(&mut screen);
         self.add_room_notes(who, &mut screen);
         self.send(who, ToClient::Event(screen));
+    }
+    /// For tests.
+    pub fn twists(&self) -> Option<&Twists> {
+        self.twists.as_ref()
     }
     /// For tests.
     pub fn cases(&self) -> Option<&Cases> {
@@ -2991,29 +3013,50 @@ impl<S: Storage> Game<S> {
     /// Job by job, the ships and tools that may be at the next point.
     fn visit_marks(&mut self, workers: &[Worker]) {
         let Some(marks) = self.marks.as_mut() else { return };
-        let crews: HashSet<AccountId> = self.jobs.with_marks().flat_map(|j| j.crew.iter().map(|c| c.who)).collect();
+        let crews: HashSet<AccountId> = self.jobs.with_marks().chain(self.jobs.with_twists()).flat_map(|j| j.crew.iter().map(|c| c.who)).collect();
         let mut visitors = HashMap::new();
+        // Aboard a ship of anybody who is on the same job.
+        let mates: HashSet<(AccountId, AccountId)> = self.jobs.with_marks().chain(self.jobs.with_twists()).flat_map(|j| j.crew.iter().flat_map(|a| j.crew.iter().map(|b| (a.who, b.who)))).collect();
+        let ours = |owner: AccountId, who: AccountId| owner == who || mates.contains(&(owner, who));
         for who in crews {
             let Some(p) = self.people.get(&who).filter(|p| p.gone.is_none()) else { continue };
             // Only the pilot: a gate counts once, however many are aboard.
             let ship = p.seat.as_ref().filter(|s| s.name == PILOT).and_then(|s| self.ships.get(&s.ship));
             let theirs = self.ships.values().filter(|s| s.owner == who && s.state.on_ground());
+            let at = |s: &Ship| match s.at {
+                Some(i) => Some(self.stations[i].key),
+                None => outpost_under(&self.world, &s.state.pose, self.tick),
+            };
+            let inside = if let FrameId::Interior(id) = p.foot.frame { self.ships.get(&id) } else { None };
             visitors.insert(who, Visitor {
-                ship: ship.map(|s| s.state.pose),
+                ship: ship.map(|s| {
+                    let (v, t) = (&s.state.visible, &s.state.telemetry);
+                    Flown { pose: s.state.pose, vel: s.state.vel, quiet: v.throttle < 0.02 && v.lift < 0.02, skin: v.skin_temp.into(), felt: if s.state.burn.is_some() { 1.0 } else { t.felt_g.length() }, hull: s.state.hull }
+                }),
+                inside: inside.filter(|s| ours(s.owner, who)).map(|s| s.model.clone()),
+                crouched: p.foot.stance == Stance::Crouch,
                 works: workers.iter().find(|w| w.who == who).map(|w| (w.tool, w.eyes)),
                 feet: p.seat.is_none().then(|| p.pose()),
-                docked: theirs.filter_map(|s| Some((s.item, self.stations[s.at?].key))).collect(),
+                docked: theirs.filter_map(|s| Some((s.item, at(s)?))).collect(),
             });
         }
         let (world, tick) = (&self.world, self.tick);
         let into = |p: &Pose, frame| world.change_frame(p, &Velocity::default(), frame, tick).map(|(p, _)| p);
         let told = self.cases.as_mut().map(|c| c.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64));
+        let twisted = self.twists.as_mut().map(|t| t.step(&mut self.jobs, &visitors, into, tick.0 as f64 / SECOND as f64, self.now, 1.0 / SECOND as f64));
         let mut lost = marks.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64);
+        match twisted {
+            Some(Ok(crew)) => lost.extend(crew),
+            Some(Err(e)) => log("choices of jobs", e),
+            None => {}
+        }
         match told {
             Some(Ok(crew)) => lost.extend(crew),
             Some(Err(e)) => log("investigations", e),
             None => {}
         }
+        lost.sort_unstable();
+        lost.dedup();
         for who in lost {
             self.send_screen(who);
         }
