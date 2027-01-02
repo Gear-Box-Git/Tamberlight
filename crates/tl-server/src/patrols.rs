@@ -15,13 +15,13 @@ const TAGS: u64 = 1 << 62;
 const FROM: f64 = 7_000.0;
 /// They call from this near, and come aboard from this near, metres.
 const HAIL: f64 = 4_500.0;
-const ABOARD: f64 = 2_500.0;
+pub(super) const ABOARD: f64 = 2_500.0;
 /// Further than this she has got away, metres.
-const LOST: f64 = 40_000.0;
+pub(super) const LOST: f64 = 40_000.0;
 /// Seconds to answer a hail.
 const GRACE: u64 = 15;
 /// Slower than this is holding still, metres a second.
-const STILL: f64 = 15.0;
+pub(super) const STILL: f64 = 15.0;
 /// Seconds of it before they say so, and before they are aboard.
 const SEEN_STILL: u32 = 3;
 const TAKEN: u32 = 20;
@@ -59,13 +59,32 @@ struct Chase {
     dead: u32,
 }
 
+impl Patrols {
+    pub fn new_tag(&mut self) -> u64 {
+        self.next += 1;
+        TAGS + self.next
+    }
+    /// Whether any are after this ship, or will be again soon.
+    pub fn after(&self, ship: EntityId) -> bool {
+        self.chases.contains_key(&ship) || self.again.contains_key(&ship)
+    }
+}
+
 /// Who comes, at each level of threat.
-fn flight(sort: Sort) -> &'static [&'static str] {
+pub(super) fn flight(sort: Sort) -> &'static [&'static str] {
     match sort {
         Sort::OneSeat => &["picket"],
         Sort::Pairs => &["picket", "picket"],
         Sort::Gunships => &["gunship", "picket"],
-        Sort::WarshipBoarding => &["gunship", "picket", "gunship", "picket"],
+        Sort::WarshipBoarding => &["warship", "gunship", "picket", "picket"],
+    }
+}
+
+/// Who comes past on a round, and to help in a chase: nobody brings a second warship.
+pub(super) fn light(sort: Sort) -> &'static [&'static str] {
+    match sort {
+        Sort::WarshipBoarding => &flight(sort)[1..3],
+        _ => flight(sort),
     }
 }
 
@@ -106,6 +125,11 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// Patrols that were with this ship anyway are the first after her.
+    pub(super) fn take_over(&mut self, c: Chased, tag: u64) {
+        self.patrols.chases.insert(c.ship, Chase { tag, what: c, hailed: None, firing: false, fought: 0, still: 0, dead: 0 });
+    }
+
     fn call_off(&mut self, ship: EntityId, word: Option<&str>) {
         let (Some(c), Some(combat)) = (self.patrols.chases.remove(&ship), &mut self.combat) else { return };
         let speaker = combat.patrols().find(|p| p.tag == c.tag && p.working).map(|p| p.id);
@@ -127,17 +151,17 @@ impl<S: Storage> Game<S> {
         if q.burning || s.state.is_down() || q.status != Status::Working {
             return;
         }
-        self.patrols.next += 1;
-        let tag = TAGS + self.patrols.next;
+        let tag = self.patrols.new_tag();
         if self.dispatch(c, tag, flight(c.patrol)) {
             self.patrols.chases.insert(c.ship, Chase { tag, what: *c, hailed: None, firing: false, fought: 0, still: 0, dead: 0 });
         }
     }
 
     /// As many of these as the area can spare. Whether any came.
-    fn dispatch(&mut self, c: &Chased, tag: u64, kinds: &[&str]) -> bool {
+    pub(super) fn dispatch(&mut self, c: &Chased, tag: u64, kinds: &[&str]) -> bool {
         let (Some(s), Some(combat)) = (self.ships.get(&c.ship), &self.combat) else { return false };
-        let busy: Vec<_> = self.patrols.chases.values().filter(|o| o.what.area == c.area).map(|o| o.tag).collect();
+        let chases = self.patrols.chases.values().map(|o| (o.what.area, o.tag));
+        let busy: Vec<_> = chases.chain(self.rounds.out.values().map(|o| (o.what.area, o.tag))).filter(|o| o.0 == c.area).map(|o| o.1).collect();
         let out = combat.patrols().filter(|p| p.working && busy.contains(&p.tag)).count();
         let room = usize::try_from(c.most).unwrap_or(0).saturating_sub(out).min(kinds.len());
         let Some(at) = self.comes_from(&s.state).filter(|_| room > 0) else { return false };
@@ -223,7 +247,7 @@ impl<S: Storage> Game<S> {
         if taken {
             self.patrol_takes(c.ship);
         } else if help {
-            self.dispatch(c, chase.tag, &flight(c.patrol)[..1]);
+            self.dispatch(c, chase.tag, &light(c.patrol)[..1]);
         }
     }
 
@@ -355,7 +379,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// Those aboard hear which side each patrol they see is on now.
-    fn tell_sides(&mut self, ship: EntityId) {
+    pub(super) fn tell_sides(&mut self, ship: EntityId) {
         let Some(combat) = &self.combat else { return };
         let all: Vec<_> = combat.patrols().map(|p| p.id).collect();
         let mut out = Vec::new();
