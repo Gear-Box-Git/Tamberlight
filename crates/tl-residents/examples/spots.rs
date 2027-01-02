@@ -181,6 +181,9 @@ fn sees(place: &tl_sim::place::Place, a: DVec3, b: DVec3) -> bool {
     (0..=n).map(|i| a.lerp(b, f64::from(i) / f64::from(n.max(1))) + DVec3::Y * 1.45).all(|p| place.colliders.iter().filter(|c| c.at.distance(p) < c.half.length() + 0.1).all(|c| !matches!(c.nearest(p), tl_sim::place::Nearest::Inside { .. })))
 }
 
+/// A building, its busy, the circles it may stand in, and how many spots it wants.
+type Wanted = (&'static str, &'static str, Vec<(DVec3, f64)>, usize);
+
 fn main() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     tl_world::set_outposts(true);
@@ -197,7 +200,7 @@ fn main() {
     }
     let known = |address: &str| library.setting.stands.iter().any(|s| s.address == address);
     let (mut out, mut done) = (String::new(), std::collections::BTreeSet::new());
-    let mut all: Vec<(&str, &str, Vec<(DVec3, f64)>, usize)> = ZONES.iter().map(|&(a, b, m, r, n)| (a, b, vec![(m.into(), r)], n)).collect();
+    let mut all: Vec<Wanted> = ZONES.iter().map(|&(a, b, m, r, n)| (a, b, vec![(m.into(), r)], n)).collect();
     for &(address, points, most) in ROOMS {
         let building = address.split('/').next().unwrap();
         let place = &tl_sim::scene().iter().find(|b| b.name == building).unwrap_or_else(|| panic!("no {building}")).place;
@@ -241,7 +244,7 @@ fn main() {
             }
         }
         let found = free.len();
-        let near = |p: &DVec3| middles.iter().map(|m| *m).min_by(|a, b| a.0.distance(*p).total_cmp(&b.0.distance(*p))).unwrap().0;
+        let near = |p: &DVec3| middles.iter().copied().min_by(|a, b| a.0.distance(*p).total_cmp(&b.0.distance(*p))).unwrap().0;
         // In twos: one near the middle and as far from others as can be, and one to talk to.
         let mut here: Vec<(DVec3, f64)> = Vec::new();
         while here.len() < most {

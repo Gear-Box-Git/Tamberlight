@@ -29,7 +29,9 @@ There are 58 outposts beyond the two ports, on three moons and in space. Pick on
 course and land on its pad. Most have a job board and a fuel pump. If your
 ship is stuck at one, say /tow in the chat, or press T if she is wrecked, and she is brought
 back to a port for a price. After the first delivery the job board at Corrin has a letter
-run to one of them, Picket 9. Outposts have no people or shops yet.
+run to one of them, Picket 9. People live and work at every outpost, in shifts, so somebody
+is up at any hour. At weather posts a screen tells when the next storm comes, and at relays
+one tells what is running short and what pays.
 
 Test mode on the title screen opens a separate world for trying things out. It never
 touches your saved games. F2 opens its menu there: go to any place, take another ship,
