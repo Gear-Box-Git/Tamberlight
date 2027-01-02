@@ -31,7 +31,7 @@ static func rows(s: UiState, everyone := true) -> Array:
 	if everyone:
 		for c in s.crew:
 			if c.get("name") in named and not out.any(func(r: Array) -> bool: return r[0] == c["name"]):
-				out.append([c["name"], false, ""])
+				out.append([c["name"], false, "Muted" if c["name"] in s.muted else ""])
 	return out
 
 

@@ -52,10 +52,10 @@ func arrange(v: VBoxContainer) -> void:
 	_fill_paints()
 
 
-## There is no keyboard on the screen, so a controller cannot type the number.
+## A controller's accept brings up keys on the screen, so only a keyboard is told to press Enter.
 func _number_words() -> String:
 	if controls != null and controls.device != "keys":
-		return "None. Up to 3 figures, typed on a keyboard"
+		return "None. Up to 3 figures"
 	return "None. Type up to 3 figures, then Enter"
 
 
@@ -66,7 +66,7 @@ func _on_device(_d: String) -> void:
 
 func fill_slots() -> void:
 	if _told and _worn.is_empty() and _stored.is_empty() and _for_sale.is_empty():
-		list.add_child(UiKit.wrapped("You have no armour. The wardrobe in your flat sells some."))
+		list.add_child(UiKit.wrapped("You have no armour. The wardrobe in the lodgings over Corrin's hall sells some."))
 	for s: Array in SLOTS:
 		list.add_child(_slot_row(s[0], s[1]))
 

@@ -39,7 +39,7 @@ static func asked(event: InputEvent, screen: String) -> bool:
 	if event is InputEventKey:
 		return event.pressed and not event.echo and event.keycode == KEY_F5
 	return screen == "title" and event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y \
-			and (Input.is_joy_known(event.device) or event.has_meta("pad"))
+			and UiSticks.is_pad(event)
 
 
 static func stops_with() -> String:

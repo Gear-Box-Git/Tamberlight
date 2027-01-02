@@ -3,6 +3,7 @@
 
     python3 tools/check/print/bars.py                     every ship inside, ship outside, prop and place
     python3 tools/check/print/bars.py path/to/model.glb   only these
+    python3 tools/check/print/bars.py --since origin/main only those that differ from that version
 
 Prints each find and exits with 1 if there are any over the number `known.json` allows that model:
 some are real slats and ribs, some are still to be replaced. Lower the number when you replace them, never raise it for new print.
@@ -16,6 +17,7 @@ Real writing is raised letters, or a printed sheet from art/print (material "pri
 import io
 import json
 import struct
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -176,6 +178,8 @@ def finds(path):
         long, short, _ = q["s"]
         if 0.02 <= long <= 1.0 and 0.0015 <= short <= 0.09 and long / short >= 2.4 and q["s"][2] <= INK:
             bars.append(q)
+        elif abs(q["n"][1]) > 0.99 and abs(q["mid"][1]) < 0.012:    # stripes painted on a floor, not paper
+            continue
         elif 0.09 <= long <= 0.42 and long / short <= 2.2 and q["light"] > 0.42:
             sheets.append(q)
 
@@ -208,8 +212,13 @@ def finds(path):
     return out
 
 
-def models():
-    for p in sorted(ASSETS.rglob("*.glb")):
+def models(since=None):
+    """All that are looked at, or only those that are new or changed `since` a version."""
+    found = ASSETS.rglob("*.glb")
+    if since:
+        said = subprocess.run(["git", "diff", "--name-only", "--diff-filter=d", "-z", since, "--", "client/assets/*.glb"], cwd=ROOT, check=True, capture_output=True, encoding="utf-8").stdout
+        found = [ROOT / n for n in said.split("\0") if n]
+    for p in sorted(found):
         if "_lod1" in p.name or "_lod2" in p.name or p.parts[-2] in ("character", "animals"):
             continue
         yield p
@@ -217,8 +226,9 @@ def models():
 
 def main(names):
     known = json.loads(KNOWN.read_text()) if KNOWN.exists() else {}
+    names = list(models(names[1])) if names[:1] == ["--since"] else [Path(n).resolve() for n in names] or models()
     bad = 0
-    for p in ([Path(n).resolve() for n in names] or models()):
+    for p in names:
         key = str(p.relative_to(ASSETS)) if p.is_relative_to(ASSETS) else p.name
         got, allowed = finds(p), known.get(key, {}).get("most", 0)
         if len(got) <= allowed:

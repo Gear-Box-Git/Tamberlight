@@ -175,7 +175,7 @@ fn somebody_is_about_at_every_outpost_at_any_hour() {
     let name = |near: &Near| if let Near::Place(n) = near { n.clone() } else { String::new() };
     // Nobody has lived in these for a long time.
     let ruins = ["first_landing", "the_patience"];
-    let outposts: Vec<_> = tl_sim::scene().iter().filter(|b| b.is_outpost() && !ruins.contains(&b.name) && !b.name.starts_with("wreck_")).map(|b| b.name).collect();
+    let outposts: Vec<_> = tl_sim::scene().iter().filter(|b| b.is_outpost() && b.bay.is_none() && !ruins.contains(&b.name) && !b.name.starts_with("wreck_")).map(|b| b.name).collect();
     assert!(outposts.len() > 50, "{}", outposts.len());
     let spots = |o: &str| (0u16..).zip(&setting.stands).filter(|(_, s)| name(&s.spot.near) == o).map(|(i, _)| i).collect::<Vec<u16>>();
     // What is there, its spots, who is seen, how many at most, and for how long there is nobody.

@@ -139,7 +139,7 @@ impl<S: Storage> Jobs<S> {
         match self.items.get(&item) {
             Some(i) => match &i.kind {
                 ItemKind::Crate { good, .. } => self.content.goods.get(good).map_or(0, |g| g.value * i64::from(i.condition) / 1000),
-                ItemKind::Ship { .. } => 1_000_000,
+                ItemKind::Ship { .. } | ItemKind::Rover { .. } => 1_000_000,
                 ItemKind::Gear { worth, .. } => *worth,
             },
             None => 0,
@@ -266,7 +266,7 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         let worth = |s: &Side| s.items.iter().map(|i| self.worth(*i)).sum::<i64>().saturating_add(s.credits);
-        let is_ship = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Ship { .. }));
+        let is_ship = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Ship { .. } | ItemKind::Rover { .. }));
         // A ship has no fixed price, so it cannot excuse a large payment by a new account.
         let got = |s: &Side| worth(s) - s.items.iter().filter(|i| is_ship(i)).map(|i| self.worth(*i)).sum::<i64>();
         let linked = |i: &&ItemId| self.items.get(i).is_some_and(|i| i.share.is_some());
@@ -537,6 +537,29 @@ impl<S: Storage> Jobs<S> {
         let mut c = Change::with(ctx.records);
         c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(who, hands), item));
         c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+        c.notices.push(Notice::CrateMoved { item });
+        self.save(ctx.tx, c)
+    }
+
+    /// A tug takes somebody's own crate to another site and is paid for it, in one save.
+    pub fn freight(&mut self, ctx: Ctx, who: AccountId, item: ItemId, to: &str, fee: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let from = self.ledger.holder(item).ok_or(Refusal::Gone)?.clone();
+        let free = matches!(self.items.get(&item).map(|i| &i.kind), Some(ItemKind::Crate { job: None, .. }));
+        if !free || fee < 0 || from.owner != who || !matches!(from.place, Place::Site(_) | Place::Loose) {
+            return Err(Refusal::NotAllowed.into());
+        }
+        if self.ledger.credits(who) < fee {
+            return Err(Refusal::NotEnoughMoney.into());
+        }
+        let place = self.at(Some(to))?;
+        let mut c = Change::with(ctx.records);
+        if fee > 0 {
+            c.pay(who, tl_ledger::npc_account(&self.content.new_player.port), fee);
+        }
+        c.entries.extend(Entry::item(from, Holder::new(who, place), item));
         c.notices.push(Notice::CrateMoved { item });
         self.save(ctx.tx, c)
     }

@@ -6,6 +6,13 @@ extends Node
 var state: UiState
 var game: Object
 var names := {} ## EntityId -> person's name
+var others := {} ## ids of people who are not players
+var heard := {} ## id -> name of everyone heard on voice, until the game ends
+## name -> ids the game was told to mute. By name, so that it holds when they come back under a new number.
+var muted := {}
+## Money sent and not answered yet: {"seq", "name", "amount", "since": ms}. Kept here, so that closing a
+## screen cannot lead to paying twice: the server answers each request exactly once, even after a lost connection.
+var paying := {}
 var you := -1 ## our own body's EntityId
 var me := -1 ## our own body
 var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
@@ -46,6 +53,7 @@ signal company_changed() ## what we know of our company is out of date
 signal told(news: Dictionary) ## a story's people speak, or it ends. Whoever hears it calls `pass_on` if it has no better use for it
 signal answered(refusal: String) ## to any request; empty when the server agreed
 signal replied(seq: int, refusal: String) ## the same, with the number that `request` gave
+signal money_answered(name: String, amount: int, refusal: String) ## to `send_money`
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
@@ -105,7 +113,7 @@ func pull() -> void:
 				state.take({"retrying": false})
 				state.notice.emit("Connected again", "good")
 			var now := translate(d)
-			if now.get("context") == "foot":
+			if now.get("context") in ["foot", "drive"]:
 				now.erase("markers") # boot.gd adds its own to these
 			state.take(now)
 
@@ -120,10 +128,7 @@ func look_up_trips() -> void:
 	var found: Dictionary = game.call("trips")
 	for id in found:
 		if found[id].get("blocked", false):
-			var wick: Variant = found[id].get("wick")
-			found[id] = {"note": "Something is in the way from here. Fly round it first.", "note_tone": "attention"}
-			if wick != null:
-				found[id]["wick"] = wick
+			found[id].merge({"note": "Something is in the way from here. Fly round it first.", "note_tone": "attention"}, true)
 	state.take({"places": found})
 
 
@@ -173,6 +178,10 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	var k := variant(info.get("kind"))
 	if k[0] == "Person":
 		names[id] = k[1]["name"]
+		if not k[1].get("player", true):
+			others[id] = true
+		if muted.has(names[id]):
+			_hush(id, names[id])
 		if id == you:
 			var own: Variant = k[1].get("look")
 			state.take({"look": own if own is Dictionary else {}, "look_known": true})
@@ -184,6 +193,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 
 func _on_despawned(id: int) -> void:
 	names.erase(id)
+	others.erase(id)
 	ships.erase(id)
 
 
@@ -195,6 +205,10 @@ func _on_state(id: int, now: Dictionary) -> void:
 func _on_reply(seq: int, refusal: String) -> void:
 	answered.emit(refusal)
 	replied.emit(seq, refusal)
+	if not paying.is_empty() and seq == paying["seq"]:
+		var sent := paying
+		paying = {}
+		money_answered.emit(sent["name"], sent["amount"], refusal)
 	var why: Dictionary = _why.get(seq, {})
 	_why.erase(seq)
 	var how: String = _courses.get(seq, "")
@@ -214,6 +228,11 @@ func _on_ended(reason: String) -> void:
 	state.take({"retrying": false, "playing": [], "look": {}, "look_known": false, "outfit": {}, "wardrobe": {}, "counter": {}})
 	_why.clear()
 	names.clear()
+	others.clear()
+	heard.clear()
+	muted.clear()
+	paying = {}
+	state.take({"muted": []})
 	ships.clear()
 	_lines.clear()
 	ended.emit(reason)
@@ -233,7 +252,7 @@ func translate(d: Dictionary) -> Dictionary:
 	if out.get("objective") is Dictionary and not out["objective"].is_empty() and state.context == "pilot" and d.get("jobs") is Array and not d["jobs"].is_empty() \
 			and d["jobs"][0].get("goal", "") in ON_FOOT and not d.get("job_far", false) and float(state.ship.get("speed", 1.0)) < STANDING:
 		out["objective"] = out["objective"].merged({"hint": LEAVE_SEAT}, true)
-	# With nothing on, say what the test menu asked, or where work is. Boards are in Corrin's hall and by the flat's door.
+	# With nothing on, say what the test menu asked, or where work is. Boards are in Corrin's hall and its lodgings.
 	var idle: bool = d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty()
 	if not idle: # the one you had goes a moment after the task begins
 		if Time.get_ticks_msec() - int(state.task.get("since", 0)) > TASK_BEGINS:
@@ -242,7 +261,7 @@ func translate(d: Dictionary) -> Dictionary:
 		out["objective"] = {"title": state.task["title"], "steps": [{"text": state.task["text"], "done": false}]}
 	elif d.get("here", "corrin") == "corrin" and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
 		out["objective"] = {"title": "Find work", "steps": [{"text": "Take a job from the job board", "done": false}],
-			"hint": "There is one in Corrin's arrivals hall, and one by the door of your flat."}
+			"hint": "There is one in Corrin's arrivals hall, and one up in the lodgings."}
 	elif d.get("context") == "foot" and state.markers.any(func(m: Dictionary) -> bool: return m.get("idle", false)):
 		out["objective"] = {"title": "", "steps": [{"text": "Find work at the job board", "done": false}]}
 	if d.get("landing") is Dictionary:
@@ -444,7 +463,7 @@ func request(action: Dictionary, why := {}) -> int:
 		_note_cost(action)
 		var seq: Variant = game.call("request", action)
 		if why.is_empty() and action.get("type") == "HailTower":
-			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "corrin")]}
+			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "port")]}
 		elif why.is_empty() and action.get("type") in ["AcceptJob", "AbandonJob"]:
 			why = UiWords.JOB_ASKS
 		if not why.is_empty():
@@ -475,6 +494,45 @@ func _paid_for(amount: int) -> String:
 	if fits.call(_spent_on):
 		return _spent_on[0] if state.here == "" or state.place == "" else "%s, %s" % [_spent_on[0], state.place]
 	return "Payment" if amount >= 0 else "Cost"
+
+
+## Stops or lets through one person's voice, until you leave the game.
+func mute(name: String, on: bool) -> void:
+	if on:
+		muted.get_or_add(name, [])
+		for known: Dictionary in [names, heard]:
+			for id: int in known:
+				if known[id] == name and id != me:
+					_hush(id, name)
+	else:
+		for id: int in muted.get(name, []):
+			_tell_mute(id, false)
+		muted.erase(name)
+	state.take({"muted": muted.keys()})
+
+
+func _hush(id: int, name: String) -> void:
+	if not id in muted[name]:
+		muted[name].append(id)
+	_tell_mute(id, true) # every time: the game forgets on a new connection
+
+
+func _tell_mute(id: int, on: bool) -> void:
+	if game != null and game.has_method("mute_person"):
+		game.call("mute_person", id, on)
+
+
+## Gives money to somebody close by. False while one payment still waits for its answer.
+func send_money(to: int, amount: int) -> bool:
+	if not paying.is_empty():
+		return false
+	var name: String = names.get(to, "Someone")
+	var seq := request({"type": "Deal", "value": {"type": "Pay", "to": to, "amount": amount}}, UiWords.PAY)
+	if seq < 0:
+		return false
+	_spent_on = ["Sent to %s" % name, Time.get_ticks_msec()]
+	paying = {"seq": seq, "name": name, "amount": amount, "since": Time.get_ticks_msec()}
+	return true
 
 
 ## Marks for the party where we stand. False when there is nothing to mark.

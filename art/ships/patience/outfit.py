@@ -197,17 +197,17 @@ def well_doors(ship, name, x, y, folds):
 
 
 # ------------------------------------------------------------------ on her back
-def hood(w=1.5, l=1.2, h=.8):
-    """Air intake hood with a grille in its slanted face, looking along -Y."""
+def blowout(w=1.5, l=1.2, h=.8):
+    """Box over a tank's relief valve. Its slanted face, along -Y, is a shut lid that only opens if the tank bursts."""
     v = [(s*w/2, y, z) for s in (-1, 1) for y, z in ((-l/2, 0), (l/2, 0), (l/2, h), (-l*.05, h), (-l/2, h*.35))]
     m = Mesh().add(v, [(0, 4, 3, 2, 1), (5, 6, 7, 8, 9), (1, 2, 7, 6), (2, 3, 8, 7), (0, 5, 9, 4), (4, 9, 8, 3)], O.GREY)
     a = math.degrees(math.atan2(l*.45, h*.65))
     ln = math.hypot(l*.45, h*.65)
-    g = K.quad(0, -.012, 0, w-.24, ln-.16, O.BLACK)
-    for i in range(int((ln-.2)/.11)):
-        g.join(K.quad(0, -.045, -ln/2+.15+i*.11, w-.26, .085, O.RIB, -35))
+    g = P.box(w-.16, .07, ln-.08, O.GREY, .02, (0, -.025, 0)).join(P.box(w-.10, .03, ln-.03, O.DGREY, 0, (0, -.005, 0)))
     for s in (-1, 1):
-        g.join(P.box(.08, .10, ln-.02, O.DGREY, 0, (s*(w/2-.09), -.03, 0))).join(P.box(w-.10, .10, .08, O.DGREY, 0, (0, -.03, s*(ln/2-.05))))
+        g.join(P.box(.16, .05, .12, STEEL, 0, (s*w*.28, -.07, ln/2-.08))).join(P.rod((s*w*.28-.11, -.08, ln/2-.02), (s*w*.28+.11, -.08, ln/2-.02), .03, STEEL, 8))
+        g.join(P.box(.07, .05, .14, O.RED, 0, (s*w*.28, -.08, -ln/2+.11)))           # pins that shear
+    g.join(P.box(w*.5, .012, .05, O.YELLOW, 0, (0, -.064, 0)))
     m.join(g.turned("x", -a).at(0, -l*.275, h*.675))
     return m.join(foot(w, l))
 
@@ -231,16 +231,17 @@ def deck_hatch(w=1.4, l=1.4):
 
 
 def cooler(w=2.4, l=1.6, h=.7):
-    """Heat exchanger on feet, two fans on top."""
+    """Heat exchanger on feet: two banks of plates on top with a pipe along each. Nothing in it turns: there is no air to blow."""
     m = P.box(w, l, h, O.RIB, 0, (0, 0, h/2+.14)).join(foot(w, l))
     for a in (-1, 1):
         for b in (-1, 1):
             m.join(P.box(.14, .14, .14, O.DGREY, 0, (a*(w/2-.12), b*(l/2-.12), .07)))
         x = a*w/4
-        m.join(P.lathe([(.50, 0), (.50, .10), (.44, .10), (.42, .01)], O.DGREY, 22).at(x, 0, h+.14)).join(P.cyl(.43, .008, O.BLACK, 22).at(x, 0, h+.14)).join(P.cyl(.10, .07, STEEL, 12).at(x, 0, h+.14))
-        for q in range(0, 360, 60):
-            m.join(K.quad(0, 0, 0, .13, .30, O.GREY, -70).at(0, .26, h+.18).turned("z", q).at(x, 0, 0))
-        m.join(P.box(.90, .03, .02, STEEL, 0, (x, 0, h+.245))).join(P.box(.03, .90, .02, STEEL, 0, (x, 0, h+.25)))
+        for k in range(9):
+            m.join(P.box(.035, l-.34, .15, O.GREY, 0, (x-.40+k*.10, 0, h+.215)))
+        for b in (-1, 1):
+            m.join(P.box(.96, .07, .18, O.DGREY, 0, (x, b*(l/2-.14), h+.23)))
+        m.join(P.rod((x-.44, 0, h+.31), (x+.44, 0, h+.31), .035, STEEL, 8))
         for k in range(5):
             m.join(K.quad(0, a*(l/2+.012), .30+k*.11, w-.2, .07, O.DGREY, 0 if a < 0 else 180))
     return m.join(P.tube([(w/2, .3, .5), (w/2+.3, .3, .5), (w/2+.3, .3, .02)], .07, "bare", 8, .1)).join(P.tube([(w/2, -.1, .4), (w/2+.3, -.1, .4), (w/2+.3, -.1, .02)], .05, O.RED, 8, .1))
@@ -262,7 +263,7 @@ def cabinet():
     return m
 
 
-FITTINGS = ((hood, 1.7), (cooler, 2.2), (deck_hatch, 1.6), (mushroom, .9), (cabinet, 1.5), (mushroom, .9))
+FITTINGS = ((blowout, 1.7), (cooler, 2.2), (deck_hatch, 1.6), (mushroom, .9), (cabinet, 1.5), (mushroom, .9))
 
 
 def deck_lamp():

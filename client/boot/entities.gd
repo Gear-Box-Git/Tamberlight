@@ -17,6 +17,10 @@ signal changing(id: int)
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
+var rovers: Dictionary[int, RoverModel] = {}
+var loads := {} ## the rover that each crate on one is on
+## Who sits in which rover, and the seat.
+var riders: Dictionary[int, Array] = {}
 ## What players have made of themselves in the character creator: `Look` of tl-core.
 var looks: Dictionary[int, Dictionary] = {}
 var scars: Dictionary[int, Array] = {} ## what injuries left on each face, beside the scars in its look
@@ -75,9 +79,12 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		_bring(id, info)
 		return
 	if kind["type"] == "Place":
-		var place := scenery.find(kind["name"], Game.transform_of(id).origin)
-		if place == null and Game.is_outpost(info.get("body", -1)):
-			place = scenery.open(kind["name"], info["body"], Game.is_on_ground(info["body"]))
+		var at := Game.transform_of(id).origin
+		var place: Place
+		if Game.is_outpost(info.get("body", -1)):  # asked first: its hangars share their files with Corrin's
+			place = scenery.open(kind["name"], info["body"], Game.is_on_ground(info["body"]), at)
+		else:
+			place = scenery.find(kind["name"], at)
 		if place == null:
 			push_error("The server named a place that is not built here: " + kind["name"])
 			return
@@ -108,6 +115,13 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		return
 	if kind["type"] == "Base":
 		_base(id, kind)
+		return
+	if kind["type"] == "Rover":
+		rovers[id] = RoverModel.create(kind["model"], id)
+		nodes[id] = rovers[id]
+		add_child(rovers[id])
+		Game.follow(id, rovers[id])
+		_seat_riders()
 		return
 	if kind["type"] == "Crate":
 		crates[id] = CargoCrate.create(kind["good"])
@@ -261,6 +275,7 @@ func _person(id: int) -> void:
 	people[id] = rig
 	_look_like(id)
 	rig.set_manner(id, Manners.Doing.NOTHING)
+	_seat_riders()
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
 	var hands := PersonHands.new()
@@ -278,6 +293,8 @@ func _on_state(id: int, state: Dictionary) -> void:
 		_dress(id, state["person"])
 	elif crates.has(id):
 		_light(id, crates[id])
+	elif rovers.has(id):
+		_light(id, rovers[id])
 	if ships.has(id) and state["ship"] != null:
 		ships[id].apply_visible(state["ship"])
 		_wick(id, state["ship"]["dimmed"])
@@ -311,13 +328,43 @@ func _dress(id: int, body: Dictionary) -> void:
 		rig.set_helmet(body["helmet_on"])
 		_clothe(id)
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
+	if id != me: # your own follows your keys
+		_tools[id].read(body.get("reading", false))
 	_tools[id].show_tool(StringName(body["tool"]) if body["tool"] != null else &"", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
-	if crate == null:
+	if crate == null and not rovers.values().any(func(r: RoverModel) -> bool: return r.driver == rig):
 		rig.set_hands(null, null)
-	else:
+	elif crate != null:
 		var held := Transform3D(Basis(), IN_HANDS)
 		rig.set_hands(held * crate.hand("left"), held * crate.hand("right"))
+
+
+## Puts everyone who sits in a rover at the height of its seat, and the driver's hands on the wheel.
+func _seat_riders() -> void:
+	for who: int in riders:
+		var rover: RoverModel = rovers.get(riders[who][0])
+		if rover == null or not people.has(who):
+			continue
+		people[who].set_seat(rover.seat_height(riders[who][1]))
+		if riders[who][1] == "seat_driver":
+			rover.driver = people[who]
+
+
+func _unseat(who: int) -> void:
+	if not riders.has(who):
+		return
+	var rover: RoverModel = rovers.get(riders[who][0])
+	riders.erase(who)
+	if people.has(who):
+		people[who].set_seat(0.0)
+		if rover != null and rover.driver == people[who]:
+			rover.driver = null
+
+
+## The rover the player is in, or -1.
+func ride(rover: int) -> void:
+	for id: int in rovers:
+		rovers[id].own = id == rover
 
 
 func wears_helmet(id: int) -> bool:
@@ -350,6 +397,7 @@ func _remove(id: int) -> void:
 		if key.begins_with("%d/" % id):
 			locks.erase(key)
 	ships.erase(id)
+	rovers.erase(id)
 	prizes.erase(id)
 	people.erase(id)
 	players.erase(id)
@@ -364,6 +412,7 @@ func _remove(id: int) -> void:
 		if near != null:
 			unseen[id] = [goods.get(id, ""), near, near.global_transform.affine_inverse() * at]
 	crates.erase(id)
+	loads.erase(id)
 	packs.erase(id)
 	goods.erase(id)
 	_appeared.erase(id)
@@ -413,10 +462,19 @@ func _on_event(event: Dictionary) -> void:
 			_seam(event["target"], event["point"], event["state"])
 		"Seated":
 			seats[event["who"]] = event["seat"]
+			_unseat(event["who"])
+			if event["seat"] in ["seat_driver", "seat_passenger"] and not ships.has(event["ship"]):
+				riders[event["who"]] = [event["ship"], event["seat"]]
+				_seat_riders()
 		"LeftSeat":
 			seats.erase(event["who"])
+			_unseat(event["who"])
 		"CrateStrapped" when crates.has(event["id"]):
 			crates[event["id"]].set_strapped(event["strapped"])
+			if event.get("on") != null:
+				loads[event["id"]] = event["on"]
+			else:
+				loads.erase(event["id"])
 
 
 func _seam(place: int, point: String, state: Dictionary) -> void:

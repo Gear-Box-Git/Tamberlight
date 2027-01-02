@@ -509,3 +509,41 @@ fn a_storm_drains_the_suit_of_whoever_stands_out_in_it() {
     wait(&mut game, 30.0, None);
     assert_eq!(own(&game).air, 1.0, "a cabin keeps the dust out");
 }
+
+/// Every row of the test menu that sends somebody to a place by name sends them to one that there is, in a ship
+/// that fits there. A row with a bed for its place once did nothing, and only the long check of the client saw it.
+#[test]
+fn every_row_of_the_menu_leads_somewhere() {
+    let list = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../client/test/try_list.gd")).unwrap();
+    let mut game = open(&MemoryStorage::new(), true);
+    let specs: HashMap<String, ShipSpec> = std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/ships")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron"))
+        .map(|f| (f.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&f).unwrap()).unwrap())).collect();
+    let (mut tried, mut bad) = (0, vec![]);
+    for row in list.split("{\"title\": \"").skip(1) {
+        let title = row.split('"').next().unwrap();
+        let mut model = "tern";
+        for step in row.split("[\"").skip(1) {
+            let mut words = step.split('"');
+            let (what, to) = (words.next().unwrap(), words.nth(1).unwrap_or(""));
+            if what == "model" {
+                model = to;
+            }
+            // Animals, beaten ships and stories are met where they are, and need more than a place.
+            let by_name = !["animal/", "beaten/"].iter().any(|p| to.starts_with(p)) && !["next", "story", ""].contains(&to);
+            if !matches!(what, "foot" | "ship") || !by_name {
+                continue;
+            }
+            tried += 1;
+            let spot = all().into_iter().find(|s| s.id == to).or_else(|| tl_sim::spots::anywhere(&World::current(), Tick(0), to));
+            let good = spot.as_ref().is_some_and(|s| if what == "foot" { s.foot.is_some() } else { s.ship.is_some_and(|b| b.fits(&specs[model])) });
+            if !good {
+                bad.push(format!("{title}: {what} {to} in a {model}"));
+            }
+            if what == "foot" && good {
+                go(&mut game, to, false);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    assert!(tried > 60, "only {tried} places read from the list");
+}

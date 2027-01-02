@@ -41,7 +41,7 @@ func _note() -> Label:
 
 
 func show_state(s: UiState) -> void:
-	var foot := s.context == "foot"
+	var foot := s.in_the_open()
 	var from := s.person if foot else s.ship
 	var ids := ["health", "air"] if foot else ["hull", "shield", "fuel"]
 	var any := false

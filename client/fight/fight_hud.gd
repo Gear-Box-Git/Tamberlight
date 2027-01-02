@@ -32,6 +32,8 @@ var _title: Label
 var _line: Label
 var _bar: UiBar
 var _sting := 0.0
+## The same, softened: it swells instead of jumping, and many hits close together are one.
+var _ache := Soften.Glow.new()
 var _landed := 0.0 ## the player's last shot that hit: 1 just now, down to 0
 var _landed_as := "" ## "body", "plate" or "fell"
 var _stung: Array = [] ## [where from, how hard, seconds left]
@@ -115,6 +117,7 @@ func _label(style: String) -> Label:
 ## The player was hit.
 func stung() -> void:
 	_sting = 1.0
+	_ache.feed()
 
 
 ## The player's own shot landed on someone.
@@ -142,11 +145,15 @@ func _process(dt: float) -> void:
 		s[2] -= dt
 	_stung = _stung.filter(func(s: Array) -> bool: return s[2] > 0.0)
 	_sting = maxf(0.0, _sting - dt * 2.5)
+	_ache.fall = 1.0
+	_ache.step(dt)
+	var red := _ache.level * 0.35 if Soften.on() else _sting * 0.5
 	var heard := _breath.step(fight.hands["winded"])
 	if heard != "" and AudioDirector.current != null:
 		AudioDirector.current.play(heard)
 	var foot := fight.ui.state.context == "foot"
-	visible = fight.on and (foot or fight.wakes_in >= 0.0 or fight.is_stopped())
+	# In a seat too: whoever flies or shoots has to see that they are hurt.
+	visible = fight.on and (foot or fight.ui.state.context in ["pilot", "gunner"] or fight.wakes_in >= 0.0 or fight.is_stopped())
 	if not visible:
 		fight.ui.hud.markers.cover = Rect2()
 		return
@@ -155,9 +162,9 @@ func _process(dt: float) -> void:
 	var dead := fight.wakes_in >= 0.0
 	var m := _hurt.material as ShaderMaterial
 	m.set_shader_parameter("blur", clampf(fight.hurt["blur"], 0, 1))
-	m.set_shader_parameter("red", clampf(1.0 - fight.hurt["blood"], 0.0, 0.8) + _sting * 0.5)
+	m.set_shader_parameter("red", clampf(1.0 - fight.hurt["blood"], 0.0, 0.8) + red)
 	m.set_shader_parameter("dark", 1.0 if dead else (0.55 if down else 0.0))
-	_hurt.visible = down or dead or _sting > 0.0 or fight.hurt["blur"] > 0.01 or fight.hurt["blood"] < 0.98
+	_hurt.visible = down or dead or red > 0.0 or fight.hurt["blur"] > 0.01 or fight.hurt["blood"] < 0.98
 	var size := _cross.size
 	_cross.visible = foot and not down and not quiet
 	_cross.queue_redraw()
@@ -165,7 +172,7 @@ func _process(dt: float) -> void:
 	if _scope.closeness > 0.0:
 		_scope.off = _wander()
 	var wanted: bool = fight.prison.is_empty() and fight.record.get("wanted", false)
-	_mine.visible = (not fight.prison.is_empty() or wanted) and not quiet
+	_mine.visible = (foot or dead or fight.is_stopped()) and (not fight.prison.is_empty() or wanted) and not quiet
 	if _mine.visible and wanted:
 		_mine.text = "Wanted. %s on your head" % UiWords.number(fight.record["bounty"])
 		UiHudDraw.fold(_mine, size.x * 0.36, UiStyle.SIZE_BODY)

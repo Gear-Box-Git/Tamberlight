@@ -11,6 +11,11 @@ use tl_sim::step_person;
 
 /// Each thinks this often, in ticks. They act on it every tick.
 const THINK: u64 = 6;
+/// Nobody at a post does a thing while no player is this near, metres. It is further than people can be
+/// seen from, and than any of them looks.
+const NEAR: f64 = 700.0;
+/// How often that is looked at, in ticks.
+const LOOK_UP: u64 = 15;
 /// Radians a second they can turn.
 const TURN: f64 = 5.0;
 /// Lost from sight this long, someone is given up on.
@@ -66,6 +71,8 @@ pub struct Mind {
     /// Corners to walk by first, in this frame, and until when.
     corners: Option<(FrameId, Vec<DVec3>, Tick)>,
     search: Option<detour::Search>,
+    /// No player is anywhere near, so they wait.
+    pub(super) rests: bool,
 }
 
 pub fn posts(data: &FightData) -> Vec<Post> {
@@ -143,6 +150,7 @@ impl Fight {
                 got_to: (DVec3::ZERO, Tick(0)),
                 corners: None,
                 search: None,
+                rests: false,
             }));
             self.fighters.insert(who, f);
     }
@@ -161,9 +169,19 @@ impl Fight {
             self.take_heart(h);
         }
         self.watch(h);
+        if tick.0.is_multiple_of(LOOK_UP) {
+            self.rest_or_rouse(h);
+        }
         let theirs: Vec<_> = self.fighters.iter().filter(|(_, f)| f.is_npc()).map(|(a, f)| (*a, f.id)).collect();
         for (who, id) in theirs {
             let warder = self.fighters[&who].mind.as_ref().is_some_and(|m| m.kind == warder::KIND);
+            // They stand where they were, on ground that does not move under them.
+            if self.fighters[&who].mind.as_ref().is_some_and(|m| m.rests) {
+                let f = self.fighters.get_mut(&who).expect("listed");
+                f.input = still(&f.foot);
+                (f.foot.vel, f.foot.landed_at) = (f.foot.floor_vel, 0.0);
+                continue;
+            }
             let haste = if warder { self.haste(who) } else { 1.0 };
             if !warder && self.fighters[&who].able(tick) {
                 if (tick.0 + id.0).is_multiple_of(THINK) {
@@ -185,6 +203,35 @@ impl Fight {
             }
             let input = f.input;
             step_person(&mut f.foot, &input, h.around);
+        }
+    }
+
+    /// Whoever holds a post with no player near it, and nothing on their mind, rests until one comes.
+    fn rest_or_rouse(&mut self, h: &Here) {
+        let tick = h.tick();
+        let outside = |f: &Fighter| {
+            let pose = f.foot.pose();
+            let pose = match pose.frame {
+                FrameId::Beside(ship) => pose.out_of(&h.around.ships.iter().find(|s| s.id == ship)?.pose),
+                _ => pose,
+            };
+            h.around.pose_in(&pose, FrameId::System).map(|p| p.pos)
+        };
+        // Of somebody whose place cannot be told, it is safer to think that they are near.
+        let mut lost = false;
+        let players: Vec<_> = self.fighters.values().filter(|f| !f.is_npc()).filter_map(|f| {
+            let at = outside(f);
+            lost |= at.is_none();
+            at
+        }).collect();
+        let alone = |f: &Fighter| !lost && outside(f).is_some_and(|at| players.iter().all(|p| p.distance_squared(at) > NEAR * NEAR));
+        let rests: Vec<_> = self.fighters.iter().filter_map(|(who, f)| {
+            let m = f.mind.as_ref()?;
+            let calm = matches!(m.of, Of::Post(_)) && m.foe.is_none() && f.foot.grounded && f.able(tick) && f.doing.is_none();
+            Some((*who, calm && alone(f)))
+        }).collect();
+        for (who, rests) in rests {
+            self.fighters.get_mut(&who).and_then(|f| f.mind.as_mut()).expect("listed").rests = rests;
         }
     }
 

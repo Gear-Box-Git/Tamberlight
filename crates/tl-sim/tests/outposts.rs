@@ -24,7 +24,7 @@ fn open() -> (World, Vec<&'static Built>) {
 fn every() -> (World, Vec<&'static Built>) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| tl_world::set_outposts(true));
-    (World::current(), scene().iter().filter(|b| matches!(b.pose.frame, FrameId::Body(id) if id > tl_world::body::VANTRY)).collect())
+    (World::current(), scene().iter().filter(|b| b.bay.is_none() && matches!(b.pose.frame, FrameId::Body(id) if id > tl_world::body::VANTRY)).collect())
 }
 
 fn id(b: &Built) -> u16 {

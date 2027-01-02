@@ -77,7 +77,6 @@ var _shelf := {}
 var _scars: Variant = null
 var _tried_at := {} ## the counter that a gun was taken to the range from
 var _from_bench := false ## and it was on the workbench there
-var _fov := 0.0
 var _let_go_first := false ## the trigger was pressed while stopped, and does nothing until let go
 
 
@@ -287,7 +286,7 @@ func _process(dt: float) -> void:
 	if not doing.is_empty():
 		doing["gone"] += dt
 	_count_down(dt)
-	if state["context"] == "foot":
+	if state["context"] == "foot" or is_down():
 		_keys(state, dt)
 	elif can_answer() and not ui.controls.blocked:
 		_stop_keys()
@@ -452,10 +451,9 @@ func _recoil(dt: float) -> void:
 
 
 func _zoom() -> void:
-	if _fov == 0.0:
-		_fov = _camera.fov
+	var fov: float = UiSettings.shared().get_value("fov")
 	var power: float = maxf(1.25, spec().get("zoom", 1.0))
-	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_fov) / 2.0) / lerpf(1.0, power, aimed)))
+	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) / 2.0) / lerpf(1.0, power, aimed)))
 
 
 # What is here to do
@@ -538,7 +536,7 @@ func sent(action: Dictionary) -> void:
 
 ## What the buttons do now, put before what `Hands` offers.
 func prompts(rest: Array) -> Array:
-	if not on or ui.state.context != "foot":
+	if not on or ui.state.context != "foot" and not (is_down() and ui.state.context in ["pilot", "gunner"]):
 		return rest
 	if wakes_in >= 0.0:
 		return []
@@ -656,7 +654,7 @@ func _on_event(event: Dictionary) -> void:
 			wanted = e["value"]
 			wanted_at = Time.get_ticks_msec() / 1000.0
 		"Freed":
-			ui.state.notice.emit("Time served. You are home at %s, and your record is clean." % e["place"], "good")
+			ui.state.notice.emit("Time served. You are back in %s, and your record is clean." % e["place"], "good")
 		"Wronged":
 			wrongs.append({"by": e["by"], "crime": e["crime"]})
 			ui.state.notice.emit("%s hurt you. You can forgive it under Law" % e["by"], "attention")

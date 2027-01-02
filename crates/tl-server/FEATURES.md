@@ -20,9 +20,16 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own. Ship combat is finished enough to be on in every game: its name, `combat`, is still accepted and still listed to clients.
 
-`Preview::OPEN` lists those that are finished: `trade`, `fight` (guns on foot, injuries and the law), `outposts`, `bases`, `life` and `social` so far. The server program switches on what `Preview::open_in` gives for the kind of world, so nobody has to name them: all of them, but `social` not in single player. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
+`Preview::OPEN` lists those that are finished: `trade`, `fight` (guns on foot, injuries and the law), `outposts`, `bases`, `stories`, `life` and `social` so far. The server program switches on what `Preview::open_in` gives for the kind of world, so nobody has to name them: all of them, but `social` not in single player. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
+
+### Outposts
+
+- `notices.rs`: what the screens at weather posts, relays and radios say. On for everyone.
+- `fight/beds.rs`: every bed at an outpost is a bunk, and `wards` in `data/fight/fight.ron` says which are clinics, or the one hospital. Nobody wakes in one unless they lay down there last, or died close to a clinic. They go on with `fight`.
+- `depots.rs`: a tug takes people's own crates between the Harrow depot and Corrin's freight floor. On for everyone.
+- `vault.rs`: the keys and the vault of False Bottom, where no law and no tax reaches. On for everyone. `data/jobs` knows nothing of it: the crates are made like those out of a seam.
 
 ### Bases and crafting
 
@@ -110,6 +117,16 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.
 
+## Halls that open a copy
+
+The arrivals hall holds 100. Whoever comes when it is full is in a copy of it (`copies.rs`, NET-007): the same place, with the same floor, where people of the other copy are not. `Game::copies` knows who is in which. Outside a hall everybody is together.
+
+- People are kept apart by what they are sent: list a person, or anything they carry, with `Sight::add_in`, and nobody in another copy hears of it.
+- Anything that looks for people near by has to leave out those for whom `Copies::apart` is true. Talk, voices, shots, blades, blasts, witnesses, care and arrests do.
+- Doors, lifts, counters and the computer's people are one for all copies. So are crates that stand on the floor.
+- A party comes together in one copy, and whoever is after somebody, in a fight or as a marshal, comes to theirs, full or not. So nobody gets away by going in.
+- Whoever steps out has 30 seconds to come back to the same copy.
+
 ## Civil ships at the ports
 
 `traffic.rs` flies residents' ships to Corrin Ring's moorings and Vantry's pads while a player is near enough to see them. They follow lanes worked out once from the named pads and the colliders, so a new building or pad moves the lanes, and `tests/traffic.rs` fails if one goes through a wall. They take pads through the tower like everyone else, always leave one free, and wait for players. They are not in `ships`: a feature that looks for every ship must ask `Game::traffic()` too. Nothing of them is saved.
@@ -191,3 +208,17 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 `src/game.rs` is shared by five threads. Keep each change to it small, put your hooks in one pull request of their own, and merge main just before you open it. Do not run `cargo fmt`: it rewrites the whole repository.
 
 Questions go to the multiplayer server thread.
+
+## Rovers
+
+`rovers.rs`, behind the preview `rovers`. How one drives is in `crates/tl-sim/src/rover.rs`, its numbers in `data/vehicles` and its shape in `client/assets/vehicles`. The ship seller at Corrin sells them (`data/market/rovers.ron`), and test worlds hand them out (`TestAsk::Rover`).
+
+- A rover is an item in the ledger. Nothing moves it but `crates/tl-jobs/src/yard.rs`, and where it stands is a record written in the same transaction. A player may own four.
+- A new one waits in store. `BringRover` puts it beside their ship in the hangar at Corrin, `StoreRover` puts it away. That is free when it is at Corrin and costs a twentieth of its price from anywhere else, so none is ever lost. One that left the world with a ship comes back the same way, and a crate on it goes to the yard at Corrin. It is sold back from the store for 60 %.
+- Its bed takes one crate that a person can carry. In the ledger that crate is in the rover; in the world `Crate::on` ties it to the bed. Only those who may drive it may load it, and a loaded one can't be put away or sold. Loading a rover does not count as loading the ship of a job.
+
+- Its owner drives, and so may whoever may fly their ships. Anyone may sit beside the driver. Nobody gets out above 2.5 m/s.
+- Somebody in a seat is measured from the same thing as the rover, never from the rover itself. Each tick puts them where their seat is, and the client draws them where it draws the rover.
+- It changes frame on a ramp as people do. In a hold it adds its weight to the ship, charges, and keeps the door from shutting on it.
+- It is saved with its ship. While she is out of the world, in a store, so is the rover.
+- It fits up the ramps of the Tern, Relay, Shoal, Gannet and Commons. The Drudge's hold is 35 cm too short and the Mastiff's door too narrow.

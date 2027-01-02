@@ -8,7 +8,7 @@ signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "mak
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
-## "menu", "foot", "pilot" or "gunner"
+## "menu", "foot", "pilot", "drive" or "gunner"
 var context := "menu"
 var connected := false
 ## Playing alone, in a world that stops when we leave it.
@@ -57,6 +57,8 @@ var person := {}
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
 var ship := {}
+## The rover you sit in, or {}: {"id", "model", "seat", "speed" m/s, "charge" percent, "lamps" 0 to 2}
+var rover := {}
 ## Ship combat, empty when there is none. Made by crates/tl-client/src/combat.rs.
 var combat := {}
 ## Inertial dampeners, for the ship and the suit.
@@ -97,8 +99,11 @@ var law := "" ## "clean"
 var fight := {}
 var shelf := {} ## the counter being looked at: {"target", "point", "rows", "stored"}
 var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader", "you"}]
-## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note",
+var muted: Array = [] ## names of those whose voice you have turned off
+## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law" or "threat" (a level, or null for no law),
+##  "crew" and "friends": [names], "people" (at least so many players, 0 when too few to say), "note",
 ##  "wick": {"cost": kg, "trouble": "|no_glass|blocked"} where the Wick could cross to}
+## Outposts and stations are there by their number as well, such as "53".
 var places := {}
 var route := "" ## place id we have a course to
 var here := "" ## place id
@@ -168,6 +173,7 @@ func take(from: Dictionary) -> void:
 			"money", "money_log": changed.emit("money")
 			"begin": changed.emit("begin")
 			"crew": changed.emit("crew")
+			"muted": changed.emit("muted")
 			"news": changed.emit("news")
 			"fight": changed.emit("fight")
 			"shelf": changed.emit("shelf")
@@ -182,6 +188,11 @@ func take(from: Dictionary) -> void:
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
 			"look", "look_known": changed.emit("look")
+
+
+## Whether the health, air and way shown are your own and not your ship's: on foot, or at the wheel of an open rover.
+func in_the_open() -> bool:
+	return context in ["foot", "drive"]
 
 
 ## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.

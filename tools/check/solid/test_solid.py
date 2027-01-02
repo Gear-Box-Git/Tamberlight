@@ -74,6 +74,13 @@ class Tests(unittest.TestCase):
     def test_a_floor_nobody_sees(self):
         self.assertEqual(Room(without=("floor",)).look(), {("air", "floor")})
 
+    def test_nobody_drops_through_a_floor(self):
+        cellar = {"cellar": ((0, -2.7, 0), (5, 0.1, 5))}          # solid, drawn nowhere, 2.6 m under the room
+        self.assertEqual(Room(hard=cellar).look(), set())
+        self.assertEqual(Room(hard={"beams": ((0, -0.4, 0), (5, 0.1, 5))}).look(), set())      # nor sinks into one
+        room = Room(drawn={"floor": ((-1, -0.1, 0), (2, 0.1, 3))}, hard={**cellar, "floor": ((-1, -0.1, 0), (2, 0.1, 3))})
+        self.assertIn(("air", "cellar"), room.look())               # but through a hole in it they do
+
     def test_a_door_without_a_box(self):
         self.assertEqual(Room().look(hollow=["door_flat"]), {("door", "door_flat")})
 

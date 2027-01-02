@@ -33,6 +33,7 @@ func _initialize() -> void:
 	await _left_half_built()
 	_numbers()
 	_vantry()
+	_stations()
 	_shades()
 	_crowd()
 	_glows()
@@ -80,7 +81,7 @@ func _left_half_built() -> void:
 		p.slowly = true
 		p.patience = -1
 		root.add_child(p)
-		while p._slice == 0:
+		while not p.data.has("name"):  # its file is read
 			await process_frame
 		for i in wait:
 			await process_frame
@@ -97,7 +98,7 @@ func _left_half_built() -> void:
 func _numbers() -> void:
 	var tower := FileAccess.get_file_as_string("res://../data/dialogue/tower.ron")
 	var link := UiGameLink.new()
-	for town: Array in [[5, "corrin", 4], [7, "vantry", 4]]:
+	for town: Array in [[5, "corrin", 26], [7, "vantry", 22], [56, "port", 12]]:
 		for pad: int in town[2]:
 			var n := str(pad + 1)
 			var line := {"type": "Cleared", "pad": pad}
@@ -105,7 +106,7 @@ func _numbers() -> void:
 			check(clip == "tower_%s_cleared_%s" % [town[1], n] and SoundBank.shared().has("voice/" + clip), "%s says pad %s, not %s" % [town[1], n, clip])
 			check(UiWords.tower(town[0], line).to_lower().contains("pad %s." % n), "%s writes pad %s" % [town[1], n])
 			check(str(link._landing({"state": "cleared", "pad": pad}).pad) == n, "the landing panel shows pad %s" % n)
-	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}."), "and the clips are read from the same words")
+	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}.") and tower.contains("cleared for pad {pad}."), "and the clips are read from the same words")
 	link.free()
 	var ring := CorrinRing.new()
 	root.add_child(ring)
@@ -148,6 +149,42 @@ func _vantry() -> void:
 	port.look_from(Vector3(0, 2000, 0))
 	check(not port.hall._inside_shown, "but not from high up")
 	port.queue_free()
+
+
+## Every station with hangars on it draws them, each painted with its number, and only the rooms that can be seen.
+func _stations() -> void:
+	for file: String in ["harrow_refinery", "ostrell_bastion", "stackhouse", "lantern_drum_two", "reefwright_shell", "odd_lot", "burrow"]:
+		var port := StationPort.new(file, Place._read(file).spawns)
+		port.slowly = false
+		root.add_child(port.hub)
+		port.stand()
+		check(port.bays.size() == 11, "%s has its hangars, not %d" % [file, port.bays.size()])
+		for i in port.bays.size():
+			var h := port.bays[i]
+			var n := i + 2  # after the open pad
+			var shown := range(1, Bays.NUMBERS + 1).filter(func(k: int) -> bool: return h._groups.has("home_%d" % k) and h._groups["home_%d" % k].visible and h._groups["home_%d" % k].get_child_count() > 0)
+			check(shown == [n], "hangar %d of %s is painted %s" % [n, file, shown])
+			check(port.piece(h.place, h.global_position + Vector3(0.1, 0, 0)) == h, "the server's hangar %d of %s is that one" % [n, file])
+			port.look_from(h.to_global(Vector3(0, 1.7, 0)))
+			check(port.bays.filter(func(p: Place) -> bool: return p._inside_shown) == [h], "in hangar %d of %s only it is drawn" % [n, file])
+			check(not port.hub._inside_shown and port.hub.visible, "and the rooms of %s are not" % file)
+			port.look_from(h.to_global(Vector3(0, 5, Bays.room_of(h).position.z - 20.0)))
+			check(h._inside_shown and port.hub._inside_shown, "hangar %d of %s can be seen from before its door" % [n, file])
+			port.look_from(h.to_global(Vector3(0, 5, -600)))
+			check(not h._inside_shown, "but not from far off while that is shut")
+		port.hub.free()
+	# An outpost with pits instead: from the air they show through an open roof, and only then.
+	var yard := StationPort.new("burrow", [{"name": "pitsmall_origin_2", "at": [400, 0, 0], "yaw": 0.0}, {"name": "pitmedium_origin_3", "at": [480, 0, 0], "yaw": 90.0}])
+	yard.slowly = false
+	root.add_child(yard.hub)
+	yard.stand()
+	for h in yard.bays:
+		for open: float in [0.0, 1.0]:
+			h.set_point("door_main_1", open, 0.0)
+			yard.look_from(h.to_global(Vector3(0, 60, 0)))
+			check(yard.bays.filter(func(p: Place) -> bool: return p._inside_shown) == ([h] if open else []), "%s from above with its roof at %d" % [h.place, open])
+		h.set_point("door_main_1", 0.0, 0.0)
+	yard.hub.free()
 
 
 ## Of many people only the nearest few cast shadows, and what never cast one never does.
@@ -362,6 +399,19 @@ func _glows() -> void:
 					given += more[i].x if more[i].y != 2.0 else 0.0
 				check(absf(given - area) < 0.01 * area, "%s gives as much light from far off, %.2f of %.2f" % [name, given, area])
 	check(lit >= 20, "many things have lights, %d" % lit)
+	# From far off every lit room was a cold white square, several times as bright as the room is from nearby.
+	for name: String in spec:
+		if spec[name].has("glow"):
+			var picture := (load("res://assets/places/tex/%s_a.jpg" % spec[name].glow) as Texture2D).get_image()
+			if picture.is_compressed():
+				picture.decompress()
+			var sum := Color(0, 0, 0)
+			for y in range(4, picture.get_height(), 8):
+				for x in range(4, picture.get_width(), 8):
+					sum += picture.get_pixel(x, y).srgb_to_linear()
+			sum /= (picture.get_height() / 8) * (picture.get_width() / 8)
+			var told := Color(spec[name].get("mean", "#FFFFFF") as String).srgb_to_linear()
+			check(absf(told.r - sum.r) + absf(told.g - sum.g) + absf(told.b - sum.b) < 0.05, "%s looks from far off as it does from nearby: %s, %s" % [name, told, sum])
 	# A pane is about a pixel over the size that is left out when the points are in, whatever the screen.
 	for tall: float in [504.0, 1080.0, 2160.0]:
 		for fov: float in [20.0, 60.0, 90.0]:
@@ -536,6 +586,18 @@ func _wear() -> void:
 	check(flat.is_empty(), "wear leaves the bumps below it as they were made: %s" % [flat])
 	for name: String in PlaceMaterials.COARSE + PlaceMaterials.COARSE_ROCK:
 		check(PlaceMaterials.worn(name).detail_normal != null, "%s has a grain up close" % name)
+	# The arrivals hall's white vault looked stained.
+	var darkest := func(name: String) -> float:
+		var over: Image = PlaceMaterials.worn(name).detail_albedo.get_image()
+		if over.is_compressed():
+			over.decompress()
+		var least := 1.0
+		for y in range(0, over.get_height(), 8):
+			for x in range(0, over.get_width(), 8):
+				least = minf(least, over.get_pixel(x, y).get_luminance())
+		return least
+	for name: String in PlaceMaterials.CLEAN:
+		check(darkest.call(name) > darkest.call("concrete") + 0.1, "%s is cleaner than a workshop" % name)
 	p.set_quality(1, 1, 1)
 	check(not own.any(worn), "no wear on Medium")
 	check(PlaceMaterials._worn.keys().all(func(n: String) -> bool: return is_equal_approx(PlaceMaterials._worn[n].normal_scale, PlaceMaterials.get_material(n).normal_scale)), "without wear the bumps are as made")

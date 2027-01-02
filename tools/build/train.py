@@ -15,7 +15,7 @@ until the faulty one is alone. Labels keep this, because a waiting run is lost w
 Whoever got the label `land` first goes first. One that others have pushed out by clashing PUSHED times gets the label
 `first`: until it lands, and for HOLD minutes at most, whatever would clash with it waits. Anybody may give that label.
 
-A pull request that does not merge cleanly is left out and told so. Two things may clash: the line with the network
+A pull request that does not merge cleanly, or whose own quick check is red, is left out and told so. Two things may clash: the line with the network
 version, which gets the next number, and new functions that two have put in the same place, which are both kept.
 """
 import json, os, re, subprocess, sys
@@ -30,6 +30,7 @@ FIRST = "first"
 PUSHED = 3
 HOLD = 90
 CLASHES = "This does not merge cleanly"
+QUICK = "budget"  # the job of ci.yml that every pull request runs at each push
 # The long tests that run after something they can be affected by has landed, if not begun in the last so many hours:
 # `crowd` for what makes ships and people move, `views` for what is drawn.
 LONG = {"crowd": ("crates/tl-sim/", "crates/tl-flight/", "crates/tl-server/"), "views": ("client/",)}
@@ -197,6 +198,12 @@ def give_back(number, why):
     api(f"issues/{number}/comments", "-f", f"body={why} Add the label `{LABEL}` again when it is ready.")
 
 
+def red(head):
+    """Whether the quick checks of this commit failed when last run. Those that still run, or that a label skipped, say nothing."""
+    runs = [r for r in api(f"commits/{head}/check-runs?check_name={QUICK}&per_page=100")["check_runs"] if r["conclusion"] in ("success", "failure")]
+    return bool(runs) and max(runs, key=lambda r: r["started_at"])["conclusion"] == "failure"
+
+
 def choose(waiting, turn):
     """Who goes together: everybody who is no suspect, or half of the suspects from the smallest group. They take turns."""
     fresh = [p for p in waiting if suspicion(p) is None]
@@ -277,6 +284,9 @@ def join(only):
         if git("diff", "--name-only", f"origin/main...refs/pull/{n}", "--", ".github/workflows").stdout.strip():
             give_back(n, "This changes the checks themselves, so somebody has to merge it by hand.")
             back.append(n)
+        elif red(p["head"]["sha"]):
+            give_back(n, f"Its own quick check `{QUICK}` is red, and would stop everything that lands beside it. Push a mend, or the newest `main` if it is not yours.")
+            back.append(n)
         else:
             before = git("rev-parse", "HEAD").stdout.strip()
             try:
@@ -308,6 +318,14 @@ def join(only):
 
 def again(only=()):
     api("actions/workflows/train.yml/dispatches", "-f", "ref=main", *(("-f", f"inputs[only]={' '.join(map(str, sorted(only)))}") if only else ()))
+
+
+def wake():
+    """Somebody has given the label. A run that waits will see it, and one that has begun may have looked too early."""
+    runs = api("actions/workflows/train.yml/runs?event=workflow_dispatch&per_page=20")["workflow_runs"]
+    if any(r["status"] in ("queued", "pending", "waiting", "requested") for r in runs):
+        return print("A group waits already, and takes this along if it can.")
+    again()
 
 
 def area(job):
@@ -377,6 +395,8 @@ def main():
     what, *rest = sys.argv[1:]
     if what == "join":
         join({int(n) for n in rest})
+    elif what == "wake":
+        wake()
     elif what == "landed":
         # Refused if somebody else has changed main meanwhile. Then the same ones go round once more.
         gained = git("diff", "--name-only", "origin/main", f"origin/{rest[0]}").stdout.splitlines()

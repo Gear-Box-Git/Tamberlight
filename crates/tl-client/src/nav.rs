@@ -8,7 +8,7 @@ use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_flight::ShipState;
 use tl_sim::lamps::{lamps, Lamps};
-use tl_sim::{berths, mated, pad_frame, pad_list, pads, ports, ship_docks};
+use tl_sim::{berths, mated, pad_frame, pad_list, pads, ship_docks};
 use tl_world::body;
 use tl_world::data::{Body, Kind};
 
@@ -184,6 +184,9 @@ impl Nav {
         }
         let Some(pad) = t.pad else { return Some(v) };
         v["pad"] = pad.into();
+        if tl_sim::pad_list(t.station).get(usize::from(pad)).is_some_and(|p| p.bay.is_some()) {
+            v["hangar"] = true.into();
+        }
         if usize::from(pad) >= pads(t.station).len() {
             v["dock"] = true.into();
             let there = berths(t.station).get(usize::from(pad))?.frame;
@@ -226,8 +229,7 @@ pub fn open_ground(view: &View, ship: &ShipState) -> Value {
 /// The body whose tower answers here, or -1.
 fn tower_at(view: &View, here: &str) -> i64 {
     let named = |id: &u16| view.name(*id).is_some() && on_map(view, *id) == here;
-    let docks = ports().iter().filter_map(|p| if let FrameId::Body(b) = p.pose.frame { Some(b) } else { None });
-    [body::CORRIN, body::VANTRY].into_iter().chain(docks).find(named).map_or(-1, i64::from)
+    tl_sim::towers().iter().copied().find(named).map_or(-1, i64::from)
 }
 
 /// A ship with a course set is measured from the star, even in her hangar. For names, towers and pads she is
@@ -242,15 +244,27 @@ fn at_port(view: &View, at: Pose) -> Pose {
 
 /// Its name, and its id on the map.
 pub fn where_is(view: &View, at: Pose) -> (String, String) {
+    let id = body_at(view, at);
+    let Some(name) = id.and_then(|b| view.name(b)) else { return ("Open space".into(), String::new()) };
+    (name.into(), on_map(view, id.unwrap_or_default()))
+}
+
+/// The town, outpost, station or moon that somebody is at.
+pub fn body_at(view: &View, at: Pose) -> Option<u16> {
     let at = at_port(view, at);
-    let frame = view.outside(at, 0).map(|p| p.frame);
-    let id = match frame {
+    match view.outside(at, 0).map(|p| p.frame) {
         Some(FrameId::Body(body::CORRIN_RIM)) => Some(body::CORRIN),
         Some(FrameId::Body(b)) => Some(b),
         _ => view.pulled_by(at),
-    };
-    let Some(name) = id.and_then(|b| view.name(b)) else { return ("Open space".into(), String::new()) };
-    (name.into(), on_map(view, id.unwrap_or_default()))
+    }
+}
+
+/// The same, but a ship on or close above a town's pads is at the town, though it is measured from the moon.
+pub fn town_at(view: &View, at: Pose) -> Option<u16> {
+    let b = body_at(view, at)?;
+    let town = view.bodies().iter().filter(|t| moon(view, t.id) == Some(b)).map(|t| t.id);
+    let near = |t: &u16| view.seen_from(at, FrameId::Body(*t)).is_some_and(|p| p.pos.length() < HERE);
+    Some(town.into_iter().find(near).unwrap_or(b))
 }
 
 /// A body's id on the map, where a town or an outpost on a moon is part of that moon.
@@ -279,7 +293,7 @@ pub fn port(view: &View, key: &str) -> Option<u16> {
 }
 
 /// The moon a town or an outpost stands on.
-fn moon(view: &View, body: u16) -> Option<u16> {
+pub fn moon(view: &View, body: u16) -> Option<u16> {
     let b = view.world().body(body).filter(|b| b.kind == Kind::Site)?;
     view.world().anchor(b.id).and_then(|a| if let FrameId::Body(m) = a.frame { Some(m) } else { None })
 }
@@ -331,8 +345,10 @@ pub fn mark_the_way(view: &View, subject: EntityId, chosen: Option<u16>, job: Op
     };
     let berth = |id: u16| berths(id).get(pad? as usize).copied();
     // Out of a hangar there is one way, and it is behind a door until the tower opens it.
-    if leaving && station == view.name(body::CORRIN).unwrap_or_default() && pad.is_some_and(|p| (p as usize) < pads(body::CORRIN).len()) {
-        if let Some(p) = berth(body::CORRIN) {
+    let from = view.world().bodies().iter().find(|b| leaving && b.name == station).map(|b| b.id);
+    if let Some((from, pad)) = from.zip(pad) {
+        let front = tl_sim::pad_list(from).get(pad as usize).is_some_and(|p| p.bay.is_some() && !p.is_pit());
+        if let Some(p) = berth(from).filter(|_| front) {
             add("Way out".into(), "good", Pose { pos: p.pos + p.rot * WAY_OUT, ..p }, 40.0);
         }
     }
@@ -343,7 +359,9 @@ pub fn mark_the_way(view: &View, subject: EntityId, chosen: Option<u16>, job: Op
         let tone = if job == Some(*id) { "good" } else { "" };
         if b.name == station && !leaving {
             if let (Some(p), false) = (berth(*id), down) {
-                add(format!("{}, pad {}", b.name, pad.unwrap_or_default() + 1), tone, p, 30.0);
+                let n = pad.unwrap_or_default();
+                let word = if tl_sim::pad_list(*id).get(n as usize).is_some_and(|p| p.bay.is_some()) { "hangar" } else { "pad" };
+                add(format!("{}, {word} {}", b.name, n + 1), tone, p, 30.0);
                 continue;
             }
         }

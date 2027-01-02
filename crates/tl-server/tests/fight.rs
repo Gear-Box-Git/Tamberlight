@@ -51,6 +51,10 @@ fn heard(g: &mut G, who: AccountId) -> Vec<FightEvent> {
 fn buy_at(target: EntityId, id: &str) -> Action {
     Action::Fight(FightAction::Buy { target, point: "term_guns".into(), id: id.into(), count: 1 })
 }
+/// The lodgings over the hall at Corrin, with the gun wall, the wardrobe and the bunks.
+fn lodge() -> &'static tl_sim::Built {
+    scene().iter().find(|b| b.name == "corrin_hall").unwrap()
+}
 fn rest(g: &mut G, ticks: u32) {
     for _ in 0..ticks {
         g.step(|_, _| Control::None);
@@ -130,8 +134,8 @@ fn shots_go_through_armour_put_someone_down_and_death_loses_nothing() {
     assert!(body(&g, BOB).is_dead());
     rest(&mut g, 30 * 14);
     assert!(body(&g, BOB).is_up());
-    let at = scene()[1].pose.rot.inverse() * (foot(&g, BOB).pos - scene()[1].pose.pos);
-    assert!(at.x > 23.0 && at.z > 15.0, "wakes in his own flat, not hers: {at}");
+    let near = |k: u8| (foot(&g, BOB).pos - lodge().out(lodge().place.point(&format!("bed_{k}")).unwrap().at, DQuat::IDENTITY).pos).length();
+    assert!((1..=8).any(|k| near(k) < 1.5), "wakes in a bunk over the hall: {:?}", foot(&g, BOB).pos);
     let kit = g.fighting().unwrap().kit_of(BOB).unwrap();
     assert_eq!((kit.guns.len(), kit.worn.pieces.len(), kit.dressings), (1, 8, 0));
     assert!(kit.guns[0].condition < 0.95);
@@ -228,13 +232,13 @@ fn buying_takes_the_money_once_and_only_at_the_counter() {
     g.join(ANN, "Ann").unwrap();
     rest(&mut g, 3);
     let hangar = g.take_out().into_iter().find_map(|(_, m)| match m {
-        ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } if name == "corrin_hangar" && pose == scene()[0].pose => Some(id),
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "corrin_hall" => Some(id),
         _ => None,
     }).unwrap();
     let buy = |id: &str, count| Action::Fight(FightAction::Buy { target: hangar, point: "term_guns".into(), id: id.into(), count });
     assert_eq!(g.request(ANN, TxId(1), buy("dray_steward", 1)), Err(Refusal::TooFar));
-    let p = scene()[0].place.point("term_guns").unwrap();
-    g.move_person(ANN, scene()[0].out(p.at, DQuat::IDENTITY));
+    let p = lodge().place.point("term_guns").unwrap();
+    g.move_person(ANN, lodge().out(p.at, DQuat::IDENTITY));
     rest(&mut g, 2);
     let have = g.jobs().ledger().credits(ANN);
     assert!(have >= 980, "{have}");
@@ -257,10 +261,10 @@ fn shopper(disk: &MemoryStorage, now: u64, point: &str) -> (G, EntityId) {
     g.join(ANN, "Ann").unwrap();
     rest(&mut g, 3);
     let hangar = g.take_out().into_iter().find_map(|(_, m)| match m {
-        ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } if name == "corrin_hangar" && pose == scene()[0].pose => Some(id),
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, .. } if name == "corrin_hall" => Some(id),
         _ => None,
     }).unwrap();
-    g.move_person(ANN, scene()[0].out(scene()[0].place.point(point).unwrap().at, DQuat::IDENTITY));
+    g.move_person(ANN, lodge().out(lodge().place.point(point).unwrap().at, DQuat::IDENTITY));
     rest(&mut g, 2);
     g.take_out();
     (g, hangar)
@@ -476,8 +480,8 @@ fn parts_go_on_and_come_off_a_gun_at_the_bench() {
 #[test]
 fn a_fast_gun_is_told_of_a_few_shots_at_a_time() {
     let mut g = two(&MemoryStorage::new());
-    let hangar = g.sight().look(id(&g, ANN), &[]).into_iter().find(|i| g.request(ANN, TxId(9), buy_at(*i, "dray_steward")) == Err(Refusal::TooFar)).unwrap();
-    g.move_person(ANN, scene()[0].out(scene()[0].place.point("term_guns").unwrap().at, DQuat::IDENTITY));
+    let hangar = g.building_named("corrin_hall").unwrap();
+    g.move_person(ANN, lodge().out(lodge().place.point("term_guns").unwrap().at, DQuat::IDENTITY));
     rest(&mut g, 2);
     g.request(ANN, TxId(10), buy_at(hangar, "dray_steward")).unwrap();
     g.move_person(ANN, floor(12.0));
@@ -504,12 +508,44 @@ fn a_fast_gun_is_told_of_a_few_shots_at_a_time() {
     assert!(told.len() <= 50 / 8 + 3, "{} shots in {} messages", own.len(), told.len());
 }
 
+/// A client only asks for it: others see a slate come up on an arm that is free, and never what is on it.
+#[test]
+fn others_see_who_reads_their_slate_and_only_when_an_arm_is_free() {
+    let mut g = two(&MemoryStorage::new());
+    let ann = id(&g, ANN);
+    let read = |g: &mut G, tool| g.step(|who, _| if who == ANN { Control::Foot(FootInput { reading: true, tool, ..Default::default() }) } else { Control::None });
+    let seen = |g: &G| g.snapshot(BOB).unwrap().0.entities.iter().find(|e| e.id == ann).unwrap().person.unwrap().reading;
+    assert!(!seen(&g));
+    read(&mut g, None);
+    assert!(seen(&g), "Bob sees it come up");
+    assert!(!g.snapshot(ANN).unwrap().0.entities.iter().any(|e| e.id != ann && e.person.is_some_and(|p| p.reading)), "and nobody else reads");
+    rest(&mut g, 1);
+    assert!(!seen(&g), "and go down");
+    ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+    read(&mut g, None);
+    assert!(!seen(&g), "a gun takes both hands");
+    ask(&mut g, ANN, FightAction::Draw { gun: None }).unwrap();
+    read(&mut g, None);
+    assert!(seen(&g));
+    ask(&mut g, BOB, FightAction::Draw { gun: Some(0) }).unwrap();
+    for _ in 0..12 {
+        if !body(&g, ANN).is_up() {
+            break;
+        }
+        ask(&mut g, BOB, FightAction::Reload { round: RoundKind::Standard }).unwrap();
+        shoot(&mut g, BOB, ANN, 1.2, 150);
+    }
+    assert!(!body(&g, ANN).is_up());
+    read(&mut g, None);
+    assert!(!seen(&g), "nobody reads while they lie there");
+}
+
 #[test]
 fn foam_sets_where_it_lands_and_can_be_shot_away_and_a_light_stays() {
     let mut g = two(&MemoryStorage::new());
-    let hangar = scene()[0].place.point("term_guns").unwrap();
-    let shop = g.sight().look(id(&g, ANN), &[]).into_iter().find(|i| g.request(ANN, TxId(9), buy_at(*i, "harrow_foam")) == Err(Refusal::TooFar)).unwrap();
-    g.move_person(ANN, scene()[0].out(hangar.at, DQuat::IDENTITY));
+    let hangar = lodge().place.point("term_guns").unwrap();
+    let shop = g.building_named("corrin_hall").unwrap();
+    g.move_person(ANN, lodge().out(hangar.at, DQuat::IDENTITY));
     rest(&mut g, 2);
     for (n, what) in ["harrow_foam", "dray_sticky_light"].into_iter().enumerate() {
         g.request(ANN, TxId(10 + n as u128), buy_at(shop, what)).unwrap();
@@ -733,7 +769,7 @@ fn an_outlaw_who_gives_up_works_off_the_sentence_and_goes_home() {
     let mut g = open_at(&disk, 1_000_000 + 890);
     g.join(ANN, "Ann").unwrap();
     rest(&mut g, 60);
-    assert_eq!(foot(&g, ANN).frame, FrameId::Body(body::CORRIN), "served, and home");
+    assert_eq!(foot(&g, ANN).frame, lodge().pose.frame, "served, and home");
     assert!(!g.fighting().unwrap().is_wanted(ANN));
 }
 
@@ -952,16 +988,30 @@ fn a_bed_wakes_people_only_as_far_away_as_its_grade_reaches() {
     let mut g = open(&MemoryStorage::new());
     g.join(ANN, "Ann").unwrap();
     rest(&mut g, 3);
-    let flat = scene()[0].place.point("bed_1").unwrap().at;
-    g.move_person(ANN, scene()[0].out(flat, DQuat::IDENTITY));
+    let bunk = lodge().place.point("bed_3").unwrap().at;
+    g.move_person(ANN, lodge().out(bunk, DQuat::IDENTITY));
     rest(&mut g, 3);
-    let hangar = g.sight().look(id(&g, ANN), &[]).into_iter().find(|i| ask(&mut g, ANN, FightAction::Rest { target: *i, point: "bed_1".into() }).is_ok());
+    let hangar = g.sight().look(id(&g, ANN), &[]).into_iter().find(|i| ask(&mut g, ANN, FightAction::Rest { target: *i, point: "bed_3".into() }).is_ok());
     assert!(hangar.is_some());
-    assert_eq!(wake(&mut g), "your flat at Corrin", "the bed she chose, close by");
+    assert_eq!(wake(&mut g), "your bunk at Corrin", "the bed she chose, close by");
     let vantry = scene().iter().find(|b| b.name == "vantry").unwrap();
     g.move_person(ANN, vantry.out(vantry.place.spawn("npc_street_3").unwrap().at, DQuat::IDENTITY));
     rest(&mut g, 3);
     assert_eq!(wake(&mut g), "the clinic at Vantry", "too far for a cot, and a sick bay is near");
+}
+
+/// Everyone once woke in the one bed of the first flat, on top of each other.
+#[test]
+fn two_who_die_at_corrin_wake_in_bunks_of_their_own() {
+    let mut g = two(&MemoryStorage::new());
+    for who in [ANN, BOB] {
+        g.with_fight(|f, h| f.harm_for_test(h, who, None, Limb::Head, 400.0));
+    }
+    rest(&mut g, 30 * 30);
+    assert!(body(&g, ANN).is_up() && body(&g, BOB).is_up());
+    let (ann, bob) = (foot(&g, ANN), foot(&g, BOB));
+    assert_eq!((ann.frame, bob.frame), (lodge().pose.frame, lodge().pose.frame));
+    assert!(ann.pos.distance(bob.pos) > 1.0, "{} {}", ann.pos, bob.pos);
 }
 
 #[test]
@@ -1073,4 +1123,31 @@ fn a_bad_head_wound_leaves_a_scar_until_a_clinic_removes_it() {
     let mut g = open(&disk);
     g.join(BOB, "Bob").unwrap();
     assert_eq!(scars(&g, BOB), [0; 3]);
+}
+
+/// Guards, clerks and robbers at the far ends of the system used to look, walk and turn for nobody.
+#[test]
+fn whoever_holds_a_post_waits_until_somebody_comes_near() {
+    let mut g = open(&MemoryStorage::default());
+    g.join(ANN, "Ann").unwrap();
+    g.move_person(ANN, floor(12.0));
+    rest(&mut g, 90); // they come, and settle on the floor
+    let world = tl_world::World::tamber();
+    let outside = |g: &G, p: &Pose| world.change_frame(p, &Default::default(), tl_core::FrameId::System, g.tick()).unwrap().0.pos;
+    let posts = |g: &G| g.fighting().unwrap().others().filter_map(|(id, _, pose, foot)| Some((id, pose, *foot?))).collect::<Vec<_>>();
+    let far = |g: &G, p: &Pose| outside(g, p).distance(outside(g, &foot(g, ANN).pose())) > 1_000.0;
+    let moved = |g: &G, was: &[(EntityId, Pose, FootState)]| {
+        let now: HashMap<_, _> = posts(g).into_iter().map(|(id, _, f)| (id, f)).collect();
+        was.iter().filter(|(id, _, f)| now.get(id).is_some_and(|n| n.pos != f.pos || n.look_yaw != f.look_yaw)).count()
+    };
+    let was: Vec<_> = posts(&g).into_iter().filter(|p| far(&g, &p.1)).collect();
+    assert!(was.len() > 5, "only {} are far off", was.len());
+    rest(&mut g, 30 * 30);
+    assert_eq!(moved(&g, &was), 0, "of {} with nobody near", was.len());
+    // Somebody comes to one of them at Vantry, and those there carry on.
+    let town = tl_core::FrameId::Body(tl_world::body::VANTRY);
+    let there = was.iter().find(|p| p.1.frame == town).expect("a guard at Vantry").1;
+    g.move_person(ANN, Pose { pos: there.pos + there.rot * DVec3::X * 1.5, ..there });
+    rest(&mut g, 30 * 30);
+    assert!(moved(&g, &was) > 0, "they never woke");
 }

@@ -47,6 +47,8 @@ enum Fault {
     DiesAfter(u64),
     /// Sends the whole file whatever was asked.
     IgnoresRange,
+    /// Answers the first two questions for the releases with an error.
+    BusyAtFirst,
     /// Sends everybody on to another site.
     SendsAway,
 }
@@ -118,6 +120,14 @@ fn answer(mut stream: &TcpStream, shelf: &Shelf, port: u16) -> Option<()> {
         (body.len() == length).then_some(())
     };
     if path.starts_with("/releases") {
+        if *shelf.fault.lock().unwrap() == Fault::BusyAtFirst {
+            let mut asked = shelf.asked.lock().unwrap();
+            let times = asked.entry(("/releases".into(), 0)).or_default();
+            *times += 1;
+            if *times <= 2 {
+                return say("502 Bad Gateway", "", b"", 0);
+            }
+        }
         let files = shelf.files.lock().unwrap();
         let rows: Vec<_> = shelf.tags.lock().unwrap().iter().enumerate().map(|(n, (tag, test))| {
             let assets: Vec<_> = files.iter().filter_map(|(k, v)| {
@@ -235,8 +245,8 @@ fn tree(at: &Path) -> HashMap<String, Vec<u8>> {
 /// What the launcher does.
 fn bring_up_to_date(home: &Home, site: &Site, progress: &Progress) -> Result<Option<Release>, Error> {
     let lock = home.lock()?;
-    home.recover(&lock)?;
-    let Some(release) = home.newer(&site.releases(home.product)?) else { return Ok(None) };
+    home.recover(&lock, progress)?;
+    let Some(release) = home.newer(&home.releases(site, progress)?) else { return Ok(None) };
     let feed = home.feed(site, &release)?;
     home.update(site, &release, &feed, &lock, progress)?;
     Ok(Some(release))
@@ -322,7 +332,7 @@ fn what_the_player_put_there_stays() {
     let two = s.release(2);
     s.go().unwrap();
     holds(&s.home, &two, &mine);
-    s.home.uninstall(&s.home.lock().unwrap()).unwrap();
+    s.home.uninstall(&s.home.lock().unwrap(), &Progress::default()).unwrap();
     let left = tree(&s.home.current());
     assert_eq!(left.len(), 2, "{:?}", left.keys()); // the log goes with the game
     assert_eq!(left["tamberlight-world/world.tlsave"], mine[1].as_bytes());
@@ -408,27 +418,27 @@ fn a_swap_cut_short_is_finished() {
     // Cut between the two renames.
     fs::rename(&current, &old).unwrap();
     fs::rename(other.current(), &next).unwrap();
-    s.home.recover(&s.home.lock().unwrap()).unwrap();
+    s.home.recover(&s.home.lock().unwrap(), &Progress::default()).unwrap();
     holds(&s.home, &two, &["mine.txt"]);
 
     // Cut after both.
     go(&other, &s.server).unwrap();
     fs::rename(&current, &old).unwrap();
     fs::rename(other.current(), &current).unwrap();
-    s.home.recover(&s.home.lock().unwrap()).unwrap();
+    s.home.recover(&s.home.lock().unwrap(), &Progress::default()).unwrap();
     holds(&s.home, &two, &["mine.txt"]);
 
     // The new one not whole: the old one comes back.
     fs::rename(&current, &old).unwrap();
     fs::create_dir(&next).unwrap();
     fs::write(next.join("Game.pck.part"), "half").unwrap();
-    s.home.recover(&s.home.lock().unwrap()).unwrap();
+    s.home.recover(&s.home.lock().unwrap(), &Progress::default()).unwrap();
     assert!(s.home.installed().is_some() && current.join("mine.txt").exists());
 
     // The player's own file in both: neither is lost.
     fs::create_dir(&old).unwrap();
     fs::write(old.join("mine.txt"), "older").unwrap();
-    s.home.recover(&s.home.lock().unwrap()).unwrap();
+    s.home.recover(&s.home.lock().unwrap(), &Progress::default()).unwrap();
     assert_eq!(fs::read(s.home.root.join("game-kept-1/mine.txt")).unwrap(), b"older");
     assert_eq!(fs::read(current.join("mine.txt")).unwrap(), b"mine");
     let _ = one;
@@ -533,6 +543,95 @@ fn the_launcher_replaces_itself() {
     assert!(fs::read(&mine).unwrap() == fs::read(&new).unwrap());
     assert!(!s.home.launcher(&site, &release, &feed, &mine, &Progress::default()).unwrap());
     assert!(!mine.with_extension("new").exists() && !mine.with_extension("old").exists());
+}
+
+/// A virus scanner that takes every new program the moment it is there, before we can, and keeps it for a while.
+#[cfg(windows)]
+struct Scanner(Arc<std::sync::atomic::AtomicBool>, Option<thread::JoinHandle<u32>>);
+
+#[cfg(windows)]
+impl Scanner {
+    fn start(folder: PathBuf, hold: std::time::Duration, again: bool) -> Self {
+        use std::os::windows::fs::OpenOptionsExt;
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = stop.clone();
+        Self(stop, Some(thread::spawn(move || {
+            let mut times = 0;
+            let mut done = std::collections::HashSet::new();
+            while !seen.load(SeqCst) {
+                for name in ["Game.exe", "Game.exe.part", "Game.pck", "Game.pck.part", "installed.json"] {
+                    let path = folder.join(name);
+                    if !again && done.contains(name) {
+                        continue;
+                    }
+                    // Nobody else may read, write, rename or delete it meanwhile. Fails while we have it open.
+                    if let Ok(_held) = fs::OpenOptions::new().read(true).share_mode(0).open(&path) {
+                        times += 1;
+                        done.insert(name);
+                        thread::sleep(hold);
+                    }
+                }
+                thread::yield_now();
+            }
+            times
+        })))
+    }
+
+    fn stop(mut self) -> u32 {
+        self.0.store(true, SeqCst);
+        self.1.take().unwrap().join().unwrap()
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_virus_scanner_only_costs_time() {
+    let s = Scene::new("scanner");
+    let hold = std::time::Duration::from_millis(1500);
+    for n in 1..=2 {
+        let game = s.release(n);
+        let scanner = Scanner::start(s.home.root.join("game-next"), hold, false);
+        let got = s.go();
+        assert!(scanner.stop() > 0, "the scanner never got hold of a file");
+        got.unwrap();
+        holds(&s.home, &game, &[]);
+    }
+    // In the installed game too, which has to move aside.
+    let three = s.release(3);
+    let scanner = Scanner::start(s.home.current(), hold, false);
+    let got = s.go();
+    assert!(scanner.stop() > 0);
+    got.unwrap();
+    holds(&s.home, &three, &[]);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_that_is_never_let_go_is_named_and_what_arrived_is_kept() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let s = Scene::new("held");
+    let one = s.release(1);
+    let next = s.home.root.join("game-next");
+    fs::create_dir_all(&next).unwrap();
+    let path = next.join("Game.exe.part");
+    fs::write(&path, "").unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+    let progress = Progress::default();
+    progress.patience.store(1000, SeqCst);
+    assert_eq!(bring_up_to_date(&s.home, &s.server.site(), &progress).unwrap_err(), Error::Held("Game.exe".into()));
+    drop(held);
+    s.go().unwrap();
+    holds(&s.home, &one, &[]);
+}
+
+/// The first question to GitHub may fail too.
+#[test]
+fn asks_again_for_the_releases() {
+    let s = Scene::new("first");
+    let one = s.release(1);
+    s.server.fault(Fault::BusyAtFirst);
+    s.go().unwrap();
+    holds(&s.home, &one, &[]);
 }
 
 /// Part of a real file, over the real line: `cargo test -p tl-update -- --ignored`.

@@ -13,7 +13,7 @@ func _initialize() -> void:
 	var exe := ProjectSettings.globalize_path("res://bin/tamberlight-server") + (".exe" if OS.get_name() == "Windows" else "")
 	var save := OS.get_user_data_dir().path_join("fight_test_%d" % OS.get_process_id())
 	var data := ProjectSettings.globalize_path("res://").path_join("../data")
-	_server = OS.execute_with_pipe(exe, ["--port", "0", "--bind", "127.0.0.1", "--save", save, "--start", "flat", "--preview", "fight", "--data", data, "--with-parent"])
+	_server = OS.execute_with_pipe(exe, ["--port", "0", "--bind", "127.0.0.1", "--save", save, "--start", "lodgings", "--preview", "fight", "--data", data, "--with-parent"])
 	var said: String = _server["stdio"].get_line() if not _server.is_empty() else ""
 	if not said.begins_with("LISTENING port="):
 		printerr("FAIL the server did not start: ", said)
@@ -50,6 +50,7 @@ func _more() -> void:
 	await _stops(asked)
 	await _marshals()
 	await _wanted()
+	_seated()
 	link.set("game", real)
 
 
@@ -185,9 +186,9 @@ func _stops(asked: Asked) -> void:
 	check(not fight.call("is_stopped"), "and a lost connection")
 	var said: Array = []
 	boot.get("ui").state.notice.connect(func(words: String, _tone: String) -> void: said.append(words))
-	hear({"type": "Freed", "place": "your flat at Corrin"})
+	hear({"type": "Freed", "place": "the arrivals hall at Corrin"})
 	await wait(0.7)
-	check(said == ["Time served. You are home at your flat at Corrin, and your record is clean."], "time served says where you are: %s" % [said])
+	check(said == ["Time served. You are back in the arrivals hall at Corrin, and your record is clean."], "time served says where you are: %s" % [said])
 
 
 func _marshals() -> void:
@@ -248,6 +249,25 @@ func _marshals() -> void:
 	check(not fight.get("calls").has(8), "or its time is up")
 	record["on_shift"] = false
 	hear(record)
+
+
+## In a seat the body is not drawn, so the screen has to show that it is hurt. Pilots used to die without a sign.
+func _seated() -> void:
+	var hud: Node = fight.get("hud")
+	var state: Object = boot.get("ui").state
+	var hurt: Dictionary = fight.get("hurt")
+	var was := [state.context, hurt["blood"]]
+	for seat: String in ["pilot", "gunner"]:
+		state.context = seat
+		hurt["blood"] = 1.0
+		hud._process(0.0)
+		check(not hud.get("_hurt").visible and not hud.get("_cross").visible and not hud.get("_down").visible, "%s, unhurt, sees nothing of it" % seat)
+		hurt["blood"] = 0.5
+		hud._process(0.0)
+		check(hud.get("visible") and hud.get("_hurt").visible and not hud.get("_gun").visible, "%s sees that blood is lost" % seat)
+	state.context = was[0]
+	hurt["blood"] = was[1]
+	hud._process(0.0)
 
 
 func _wanted() -> void:

@@ -11,6 +11,7 @@ uniform sampler3D noise3 : repeat_enable, filter_linear;
 uniform float air : hint_range(0.0, 1.0) = 0.0;
 uniform int steps = 24;
 uniform float gain = 1.0;
+uniform float flutter = 0.05; // how far a flame flickers; 0 with "Soften bright flashes"
 uniform float inside = 1.2; // how far up the bell the box of a main or lift flame begins, in nozzle radii
 
 varying flat vec4 inst;
@@ -109,7 +110,7 @@ void fragment() {
 		sum += c * ds;
 		t += dt;
 	}
-	float flicker = 0.95 + 0.05 * sin(TIME * 47.0 + seed * 40.0) * sin(TIME * 31.0 + seed * 17.0);
+	float flicker = 0.95 + flutter * sin(TIME * 47.0 + seed * 40.0) * sin(TIME * 31.0 + seed * 17.0);
 	vec3 glow = min(sum * inst.x * gain * flicker, vec3(6.0));
 	float clear = through_haze(t0 * len);
 	ALBEDO = glow * clear;

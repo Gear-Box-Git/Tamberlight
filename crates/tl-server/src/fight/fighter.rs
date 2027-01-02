@@ -1,6 +1,7 @@
 //! One person as a fighter: their body, what they carry and how they hold it.
 
 use super::{npc::Mind, Say};
+use crate::game::copies::Copy;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
@@ -364,6 +365,8 @@ pub struct Fighter {
     pub foot: FootState,
     pub seated: bool,
     pub online: bool,
+    /// The copy of a hall they are in. People in another copy of it are not there for them.
+    pub copy: Option<Copy>,
     pub input: FootInput,
     /// No input has come from them for a while, or they hold the trigger since then and the gun is not up again yet.
     pub unheard: bool,
@@ -388,8 +391,6 @@ pub struct Fighter {
     pub resting: Option<Grade>,
     /// Ore dug in the Hale mine and not yet weighed, grams.
     pub ore: i64,
-    /// Which of the buildings of its name holds their own flat.
-    pub home: usize,
     pub outside: Outside,
     pub stamina: f64,
     /// The gun lies on something while they aim.
@@ -465,12 +466,12 @@ impl Fighter {
             hold: hold::Hold::default(),
             press: GunInput::default(),
             stats: None,
+            copy: None,
             doing: None,
             given_up: false,
             up_at: Tick(0),
             resting: None,
             ore: 0,
-            home: 0,
             outside: Outside::Safe,
             stamina: 1.0,
             rested: false,
