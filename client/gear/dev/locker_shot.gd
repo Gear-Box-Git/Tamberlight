@@ -1,5 +1,8 @@
 ## Development only: a picture of the suit locker or the workbench with made-up belongings.
 ## xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://gear/dev/locker_shot.gd -- out.png suit|chest|bench|build|gun|sight [text_scale]
+## With TURN set in the environment, it has been turned that many radians.
+## Also `light`, `heavy` and `light_chest` or `heavy_chest` for the locker with a whole set on, and `with:<gun>+<part>+...` for the
+## bench with that gun on it.
 extends SceneTree
 
 const WORN := ["dray_light_skin", "ostrell_light_pressure", "ostrell_medium_chest", "ostrell_medium_arms", "harrow_heavy_legs", "ostrell_medium_boots", "ostrell_medium_helmet", "ostrell_medium_pack"]
@@ -22,7 +25,7 @@ func _run() -> void:
 	back.color = Color("1d2526")
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(back)
-	var bench := a[1] in ["bench", "build", "gun", "sight", "stock"]
+	var bench := a[1] in ["bench", "build", "gun", "sight", "stock", "muzzle", "magazine"] or a[1].begins_with("with:")
 	var s: GearScreen = WorkbenchScreen.new() if bench else SuitLockerScreen.new()
 	s.setup(UiState.new(), UiGameLink.new(), UiControls.new())
 	root.add_child(s)
@@ -31,15 +34,35 @@ func _run() -> void:
 		(s as WorkbenchScreen).money = 9000
 		(s as WorkbenchScreen)._choose({"type": "New", "value": "ostrell_p9"})
 		(s as WorkbenchScreen)._put(["sight_ring", "muzzle_hush34", "stock_wire"])
+	elif a[1].begins_with("with:"):
+		var bits := a[1].trim_prefix("with:").split("+")
+		(s as WorkbenchScreen).show_guns([{"id": bits[0], "parts": Array(bits.slice(1)), "seed": 3, "condition": 0.9}], [], [], 1000)
+		(s as WorkbenchScreen)._choose({"type": "Carried", "value": 0})
+	elif a[1].get_slice("_", 0) in ["light", "heavy"]:
+		var weight := a[1].get_slice("_", 0)
+		var worn := ["dray_light_skin", "ostrell_light_pressure"]
+		for slot in ArmourModel.SLOTS:
+			worn.append("%s_%s_%s" % ["dray" if weight == "light" else "harrow", weight, slot])
+		(s as SuitLockerScreen).show_kit(worn.map(func(id: String) -> Dictionary: return {"id": id, "sides": [1.0, 1.0, 1.0, 1.0]}), [], [], 8.5, 6400)
+		if a[1].ends_with("_chest"):
+			s.open_slot("chest")
 	elif not a[1] in ["suit", "bench"]:
 		s.open_slot(a[1])
 	s.refresh()
+	# Nothing is drawn while it settles, which a machine without a graphics card is slow at.
+	RenderingServer.render_loop_enabled = false
 	for i in 6:
 		await process_frame
 	for b: Button in s.list.find_children("*", "Button", true, false):
-		if str(b.get_meta("key")).begins_with("buy:harrow_heavy") or str(b.get_meta("key")).begins_with("buy:sight_scope26"):
+		if str(b.get_meta("key")).begins_with("buy:harrow_heavy") or str(b.get_meta("key")).begins_with("fit:sight_scope26") or str(b.get_meta("key")).begins_with("fit:muzzle_brake") or str(b.get_meta("key")).begins_with("fit:stock_heavy"):
 			b.grab_focus()
 	for i in 10:
+		await process_frame
+	if OS.has_environment("TURN"): # how far it has been turned by hand, in radians
+		s.stage.turn(float(OS.get_environment("TURN")))
+		await process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 3:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(a[0])

@@ -10,6 +10,7 @@ var value := 1.0:
 			queue_redraw()
 var plain := false
 var mark := -1.0 ## white tick for "before" or "standard"
+var changed := Color.TRANSPARENT ## the colour of the stretch between the mark and the value, if it has one
 
 
 static func make(width := 128.0, always_plain := false) -> UiBar:
@@ -32,5 +33,8 @@ func _draw() -> void:
 	if value <= 0.005 and not plain:
 		draw_rect(Rect2(-1, -3, size.x + 2, 10), UiStyle.danger(), false, 2)
 	draw_rect(Rect2(0, 0, size.x * value, 4), colour())
+	if mark >= 0.0 and changed.a > 0.0:
+		var from := minf(value, clampf(mark, 0, 1))
+		draw_rect(Rect2(size.x * from, 0, size.x * absf(value - clampf(mark, 0, 1)), 4), changed)
 	if mark >= 0.0:
 		draw_rect(Rect2(size.x * clampf(mark, 0, 1) - 1, -4, 2, 12), UiStyle.TEXT)

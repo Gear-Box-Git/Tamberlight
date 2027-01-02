@@ -27,16 +27,30 @@ var _number: LineEdit
 func arrange(v: VBoxContainer) -> void:
 	home = "Suit and armour"
 	nothing = {"put_on": null, "take_off": ""}
-	var columns := UiKit.hbox(30)
+	# The title and the purse head the two columns of words, so that the figure has the whole height.
+	v.remove_child(top)
+	top.queue_free()
+	_title.get_parent().remove_child(_title)
+	_purse.get_parent().remove_child(_purse)
+	var columns := UiKit.hbox(24)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(columns)
-	var scroll := UiKit.scroll(list)
-	scroll.size_flags_stretch_ratio = 1.15
-	columns.add_child(scroll)
+	var left := UiKit.vbox(10)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.15
+	columns.add_child(left)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(_title)
+	left.add_child(UiKit.scroll(list))
+	stage.room = "lockers"
+	stage.size_flags_stretch_ratio = 1.35
 	columns.add_child(stage)
 	var right := UiKit.vbox(12)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(right)
+	_purse.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_purse.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(_purse)
 	if controls != null:
 		controls.device_changed.connect(_on_device)
 	right.add_child(UiKit.label("All together", "Heading"))
