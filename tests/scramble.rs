@@ -226,7 +226,7 @@ impl Den {
     fn foot(&self, i: usize) -> Option<FootState> {
         match self.game.own_view(account(i))?.1? {
             Own::Person { state, .. } => Some(*state),
-            Own::Ship { .. } => None,
+            Own::Ship { .. } | Own::Rover { .. } => None,
         }
     }
     /// In the axes of the ship or building.

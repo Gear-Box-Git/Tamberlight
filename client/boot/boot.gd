@@ -250,7 +250,7 @@ func _process(dt: float) -> void:
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
 		part.callv("set_view", place)
-	caves.light_way(camera.global_basis, me["context"] == "foot", guns.watch.hides())
+	caves.light_way(camera.global_basis, me["context"] in ["foot", "drive"], guns.watch.hides())
 
 
 func _look_from(me: Dictionary, dt: float) -> void:
@@ -270,7 +270,7 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		_box = entities.ships[ship].data.box
 		ui.controls.view = ShipView.size_of(entities.ships[ship].data.length)
 	else:
-		ui.controls.view = "foot" if me["context"] == "foot" else ""
+		ui.controls.view = "foot" if me["context"] in ["foot", "drive"] else ""
 	if seated and entities.people.has(me["id"]):
 		entities.people[me["id"]].auto_update = true  # moved on here only while it carries the camera
 	if seated and outside:
@@ -346,7 +346,7 @@ func _use_hands(me: Dictionary) -> void:
 		return
 	ui.state.take({"calls": guns.calls_marked(feet, camera.global_basis, Game.thrown() if not guns.calls.is_empty() else [])})
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
-	if ui.state.context == "foot":
+	if ui.state.in_the_open():
 		# "markers" has the way of a story too, "leads" only that of a job.
 		# Nobody at a lane of the range is on their way anywhere, and a marker there lies over the target or its screen.
 		if guns.lane.lane >= 0:

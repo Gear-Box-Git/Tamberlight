@@ -24,7 +24,7 @@ func _run() -> void:
 			pictures = a.trim_prefix("--pictures=")
 	RenderingServer.render_loop_enabled = false
 	if pictures != "": # without a graphics card, the far ground takes half a minute a frame with these
-		load("res://ui/settings/ui_settings.gd").shared().set_value("graphics", "medium")
+		load("res://ui/settings/ui_settings.gd").shared().set_value("graphics", "low")
 		root.use_taa = false
 		root.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
 	var asks: Object = load("res://test/try_list.gd")
@@ -86,6 +86,8 @@ func _drive(title: String) -> void:
 	var me: int = game.local_state()["id"]
 	var off: float = boot.entities.people[me].global_position.distance_to(boot.entities.rovers[rover.id].global_transform * Vector3(-0.33, 0.356, 0.1))
 	say(off < 0.05, title + ": the driver is %.3f m from the seat" % off)
+	say(boot.ui.hud.status._bars["air"].visible and not boot.ui.hud.status._bars["fuel"].visible, title + ": shows the driver's own air")
+	say(not boot.ui.state.markers.is_empty(), title + ": marks the way back to the ship")
 	boot.ui.controls.wheel_look = Vector2(2.4, 0.1)
 	await _wait(0.3)
 	await _shot(title + "_5_side")

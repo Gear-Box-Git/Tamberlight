@@ -473,6 +473,7 @@ impl Fuzz {
             5 | 6 => {
                 let at = self.game.own_view(who(i)).and_then(|(_, own)| own).map_or(Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, |o| match o {
                     tl_sim::Own::Person { state, .. } => state.pose(),
+                    tl_sim::Own::Rover { state, .. } => state.pose,
                     tl_sim::Own::Ship { .. } => Pose { frame: FrameId::Interior(ship), pos: DVec3::ZERO, rot: DQuat::IDENTITY },
                 });
                 let to = DVec3::new(self.rng.unit() * 3.0 - 1.5, 0.0, self.rng.unit() * 3.0 - 1.5);

@@ -186,6 +186,11 @@ func take(from: Dictionary) -> void:
 			"look", "look_known": changed.emit("look")
 
 
+## Whether the health, air and way shown are your own and not your ship's: on foot, or at the wheel of an open rover.
+func in_the_open() -> bool:
+	return context in ["foot", "drive"]
+
+
 ## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.
 static func at_station(s: Dictionary, context: String, person: Dictionary) -> bool:
 	return context == "foot" and s.get("role") != null and person.get("stance") == "Seated"
