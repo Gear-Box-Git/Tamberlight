@@ -18,7 +18,7 @@ const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far
 const FOV := 80.0
 
 var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
-	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1", "floors": "40", "quick": "", "resume": "", "seen": "", "torch": ""}
+	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1", "floors": "40", "quick": "", "resume": "", "seen": "", "torch": "", "moving": ""}
 var world: Node3D
 var caves: Node3D                    ## Beside open ground, so that a cave's mouth is not a hole into nothing.
 var cam := Camera3D.new()
@@ -122,6 +122,9 @@ func _run() -> void:
 		_views = _views.filter(func(v: Dictionary) -> bool: return v.get("inside", false) or not v.name.begins_with("floor_") or v.name.right(1) in ["0", "1"])
 	if arg.lamps == "0":
 		_views = _views.filter(func(v: Dictionary) -> bool: return v.get("inside", true))
+	if arg.moving != "":             # smoothing over time would smear one picture into the next
+		root.use_taa = false
+		root.msaa_3d = Viewport.MSAA_4X       # or the bars of every grating count as flicker
 	if arg.list == "":
 		for v in _views:
 			if arg.resume == "" or not FileAccess.file_exists("%s/%s.jpg" % [arg.out, v.name]):      # goes on after a run that was cut short
@@ -187,6 +190,7 @@ func _view(name: String, from: Vector3, to: Vector3, more := {}) -> void:
 
 
 var _torch: SpotLight3D
+var _warm := false                   ## The first view for `moving.py` has been waited for.
 
 
 func _shoot(v: Dictionary) -> void:
@@ -236,8 +240,49 @@ func _shoot(v: Dictionary) -> void:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [arg.out, v.name], 0.92)
+	if arg.moving != "":
+		await _moving(v)
 	if arg.checks == "1":
 		await _check(v)
+
+
+## Takes the same view again for `moving.py`, in a folder of its own: as it is, twice; from a hair to the side, where only surfaces that
+## flicker change. moving=2 adds every mesh at its finest, and nothing left out for being far away.
+func _moving(v: Dictionary) -> void:
+	var dir: String = arg.out + "/moving"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var coarse := root.mesh_lod_threshold
+	var shot := func(what: String) -> void:
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s.%s.png" % [dir, v.name, what])
+	if not _warm:                    # reflections are caught in the first second
+		_warm = true
+		for i in 60:
+			await process_frame
+	await shot.call("a")
+	await shot.call("same")
+	var was := cam.position
+	cam.position += cam.basis.x * 0.002 + cam.basis.y * 0.001
+	cam.near *= 1.03
+	await shot.call("hair")
+	cam.position = was
+	cam.near /= 1.03
+	if arg.moving != "2":
+		return
+	root.mesh_lod_threshold = 0.0
+	await shot.call("fine")
+	root.mesh_lod_threshold = coarse
+	var ranges: Array = []
+	for n: GeometryInstance3D in _stage.find_children("*", "GeometryInstance3D", true, false):
+		if n.visibility_range_end > 0.0 or n.visibility_range_begin > 0.0:
+			ranges.append([n, n.visibility_range_begin, n.visibility_range_end])
+			n.visibility_range_end = 0.0 if n.visibility_range_begin == 0.0 else 0.001       # the plain stand-ins go, the real pieces stay
+			n.visibility_range_begin = 0.0
+	if not ranges.is_empty():
+		await shot.call("near")
+	for r: Array in ranges:
+		r[0].visibility_range_begin = r[1]
+		r[0].visibility_range_end = r[2]
 
 
 ## Takes the same view with backs of surfaces and holes painted, and counts them.
@@ -790,7 +835,9 @@ func _plan_place(name: String) -> void:
 				walk.append(p)
 		rooms.append_array(_spread(here, 2))
 	print("in rooms ", rooms.size(), ", walkable with rooms ", walk.size())
-	var sets := _sets(["floors", "things", "doors", "use", "reach"])
+	var sets := _sets(["floors", "things", "doors", "use", "reach", "walls"])
+	if "walls" in sets:      # every stretch of wall, and what stands against it, from an arm's length
+		_wall_views(walk, space)
 	if "reach" in sets:      # the views that standing still in the middle misses: crouched, jumping, on top of things, close to a surface, over the shoulder
 		var some := _spread(walk, 6)
 		for i in some.size():
@@ -915,6 +962,27 @@ func _reach_views(name: String, p: Vector3, floor_y: float, space: PhysicsDirect
 		_view(name + "_along", close, close + wall.rotated(Vector3.UP, 1.2) - Vector3.UP * 0.1, more)
 	if most > 2.5:
 		_view(name + "_shoulder", p + Vector3.UP * 0.35 + open.rotated(Vector3.UP, 0.25) * 2.3, p - Vector3.UP * 0.3, more)
+
+
+## Nose to the walls: one view for each 2.5 m of whatever stands up within reach of where people walk, up to `floors` times two.
+func _wall_views(walk: Array[Vector3], space: PhysicsDirectSpaceState3D) -> void:
+	var seen := {}
+	var found: Array = []
+	for p in walk:
+		for k in 8:
+			var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 8)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p - Vector3.UP * 0.4, p - Vector3.UP * 0.4 + way * 3.0))
+			if hit.is_empty() or absf(hit.normal.y) > 0.5 or hit.normal.dot(-way) < 0.8:
+				continue
+			var key := Vector4i(roundi(hit.position.x / 2.5), roundi(hit.position.y / 2.5), roundi(hit.position.z / 2.5), roundi(atan2(hit.normal.x, hit.normal.z) / (PI / 4)))
+			if seen.has(key):
+				continue
+			seen[key] = true
+			found.append([hit.position + (hit.normal * Vector3(1, 0, 1)).normalized() * 0.85 + Vector3.UP * 0.4, hit.position + Vector3.UP * 0.15])
+	var most := int(arg.floors) * 2
+	for i in mini(most, found.size()):
+		var f: Array = found[i * found.size() / mini(most, found.size())]
+		_view("wall_%03d" % i, f[0], f[1], {"inside": _place.is_indoors(f[0])})
 
 
 func _door_views(q: Dictionary, spots: Array[Vector3], space: PhysicsDirectSpaceState3D) -> void:
