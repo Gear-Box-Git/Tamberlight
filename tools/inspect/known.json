@@ -48,6 +48,7 @@
  "place:reefwright_terraces": {"loose": 4, "ends": 12, "signs": 0, "room": 0, "moves": 0, "trips": 1, "flicker": 0, "gaps": 0, "files": "df743f0bc269"},
  "place:reefwright_urchin": {"loose": 15, "ends": 12, "signs": 0, "room": 0, "moves": 1, "trips": 0, "flicker": 0, "gaps": 0, "files": "7f9d66fe6093"},
  "place:second_crop": {"loose": 11, "ends": 5, "signs": 0, "room": 1, "moves": 2, "trips": 0, "flicker": 2, "gaps": 0, "files": "d31233a933d1"},
+ "place:sill_camp": {"loose": 34, "ends": 22, "signs": 0, "room": 0, "moves": 0, "trips": 1, "flicker": 2, "gaps": 0, "parts": 0, "files": "a6f9b49d471c"},
  "place:slow_puncture": {"loose": 18, "ends": 3, "signs": 1, "room": 0, "moves": 4, "trips": 0, "flicker": 1, "gaps": 0, "files": "ee08c942c555"},
  "place:stack_breakers": {"loose": 13, "ends": 2, "signs": 0, "room": 0, "moves": 0, "trips": 1, "flicker": 2, "gaps": 0, "files": "c173315ba674"},
  "place:stack_clinic": {"loose": 11, "ends": 5, "signs": 0, "room": 0, "moves": 1, "trips": 0, "flicker": 0, "gaps": 0, "files": "08168db183a1"},
