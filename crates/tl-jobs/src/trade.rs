@@ -520,6 +520,29 @@ impl<S: Storage> Jobs<S> {
         self.save(ctx.tx, c)
     }
 
+    /// A tug takes somebody's own crate to another site and is paid for it, in one save.
+    pub fn freight(&mut self, ctx: Ctx, who: AccountId, item: ItemId, to: &str, fee: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let from = self.ledger.holder(item).ok_or(Refusal::Gone)?.clone();
+        let free = matches!(self.items.get(&item).map(|i| &i.kind), Some(ItemKind::Crate { job: None, .. }));
+        if !free || fee < 0 || from.owner != who || !matches!(from.place, Place::Site(_) | Place::Loose) {
+            return Err(Refusal::NotAllowed.into());
+        }
+        if self.ledger.credits(who) < fee {
+            return Err(Refusal::NotEnoughMoney.into());
+        }
+        let place = self.at(Some(to))?;
+        let mut c = Change::with(ctx.records);
+        if fee > 0 {
+            c.pay(who, tl_ledger::npc_account(&self.content.new_player.port), fee);
+        }
+        c.entries.extend(Entry::item(from, Holder::new(who, place), item));
+        c.notices.push(Notice::CrateMoved { item });
+        self.save(ctx.tx, c)
+    }
+
     /// Dock hands carry a crate from the quay into a ship, or out of it to a site, for someone who
     /// could have carried it. `ship` comes with how many crates it can hold. Two saves: repeating the
     /// request finishes a half-done one, unless the server restarted and put the crate down in between.

@@ -6,7 +6,7 @@ Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing t
 
 | Track | Owns | Milestone 1 delivers |
 |---|---|---|
-| **A. Foundation** | `crates/tl-core`, `crates/tl-client` (Godot binding), `client/project.godot`, `client/boot`, root files, `.github`, `docs`, `tools/build` | Client starts, connects and shows a flying box in the first hours; then nightly Windows and Linux builds, releases, integration |
+| **A. Foundation** | `crates/tl-core`, `crates/tl-client` (Godot binding), `client/project.godot`, `client/boot`, `art/logo`, root files, `.github`, `docs`, `tools/build` | Client starts, connects and shows a flying box in the first hours; then nightly Windows and Linux builds, releases, integration |
 | **B. Flight** | `crates/tl-flight`, `data/ships` | Space and air model for winged and VTOL ships, heat, stall, wind, glide, hover fuel cost, long burn, assists, autoland |
 | **C. World** | `crates/tl-world`, `client/world`, `data/world` | Tamber system, Oru terrain and sky, Ondra, day and night, wind field, Ring and Vantry positions |
 | **D. Server** | `crates/tl-server`, `crates/tl-net`, `crates/tl-store`, except `crates/tl-server/src/work.rs` (crates and job progress in the running server), which track I writes | 4-player server, prediction and correction, areas, saving, reconnect, self-host package |

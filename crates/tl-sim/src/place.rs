@@ -223,6 +223,10 @@ impl Place {
         let within = |kind: &str| self.volumes.iter().any(|v| v.kind == kind && v.holds(at));
         (within("gravity") || within("interior")) && !within("torn")
     }
+    /// Where people are indoors, and the open floor of a hall that has no walls round it.
+    pub fn halls(&self) -> impl Iterator<Item = &Volume> + '_ {
+        self.volumes("interior").chain(self.volumes("hall"))
+    }
     pub fn volumes(&self, kind: &str) -> impl Iterator<Item = &Volume> + '_ {
         let kind = kind.to_owned();
         self.volumes.iter().filter(move |v| v.kind == kind)

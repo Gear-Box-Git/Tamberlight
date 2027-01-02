@@ -73,7 +73,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, ship_spec, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, in_storm, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, bend_past, give_pad, is_round, keep_apart, make_room, mated, pad_frame, part_burns, plot_course, in_storm, ports, Other, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, data::Kind as BodyKind, Environment, World};
 
@@ -86,6 +86,8 @@ mod rounds;
 mod patrol_loans;
 #[path = "boarding.rs"]
 mod boarding;
+#[path = "nets.rs"]
+mod nets;
 #[path = "airlock.rs"]
 mod airlock;
 #[path = "hull_work.rs"]
@@ -94,6 +96,10 @@ mod hull_work;
 mod open_ground;
 #[path = "notices.rs"]
 mod notices;
+#[path = "vault.rs"]
+mod vault;
+#[path = "depots.rs"]
+mod depots;
 #[path = "rescue.rs"]
 mod rescue;
 #[path = "workshop.rs"]
@@ -207,6 +213,8 @@ pub enum Start {
     Flat,
     /// At the controls of their ship.
     Seat,
+    /// In the lodgings over Corrin's hall, with the gun wall and the wardrobe at hand.
+    Lodgings,
     /// In Corrin's arrivals hall, without a ship: they choose a first job, and it brings them a small one.
     /// What everybody gets who plays. The others give a Tern at once, for tests and for trying things.
     Hall,
@@ -252,6 +260,8 @@ pub struct Game<S> {
     making: Option<Making>,
     /// Seams of ore. Comes with trade.
     mining: Option<Mining>,
+    vault: Option<vault::Vault>,
+    depots: depots::Depots,
     /// Gates to fly through and things to scan. Comes with trade.
     marks: Option<Marks>,
     /// Who did what, in investigations. Comes with trade.
@@ -302,6 +312,7 @@ pub struct Game<S> {
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
     prizes: boarding::Prizes,
+    nets: nets::Nets,
     /// Whether everything saved has been looked over, by `resettle`.
     settled: bool,
     /// Who was last aboard a ship, or owned one, when it took or gave a hit.
@@ -581,7 +592,7 @@ impl Streets<'_> {
 
 impl Town for Streets<'_> {
     fn tax(&self, who: AccountId) -> i64 {
-        self.fight.and_then(|f| f.area_tax(who)).unwrap_or(crate::deals::CALM_TAX)
+        self.fight.and_then(|f| f.area_tax(who)).unwrap_or_else(|| if self.here(who).is_some_and(|p| vault::is_lawless(&p.pose())) { 0 } else { crate::deals::CALM_TAX })
     }
     fn price_on(&self, who: AccountId) -> Option<i64> {
         self.fight.and_then(|f| f.price_on(who))
@@ -591,7 +602,7 @@ impl Town for Streets<'_> {
         self.near.ships.iter().any(|(id, s)| s.owner == who && !s.lent && turret(*id))
     }
     fn port(&self, who: AccountId) -> Option<&'static str> {
-        self.near.port(self.stations, who).or_else(|| {
+        self.near.port(self.stations, who).map(crate::stations::building).or_else(|| {
             let pose = self.here(who)?.pose();
             let pose = match pose.frame {
                 FrameId::Interior(ship) => pose.out_of(&self.near.ships.get(&ship).filter(|s| s.state.is_down())?.state.pose),
@@ -603,7 +614,7 @@ impl Town for Streets<'_> {
     fn docked(&self, ship: ItemId) -> Option<(&'static str, Vec<f64>)> {
         let s = self.near.ships.values().find(|s| s.item == ship).filter(|s| s.state.is_down())?;
         let bays = self.near.holds.get(&s.model).map(|h| h.bays.iter().map(|b| b.size).collect());
-        let at = s.at.map(|i| self.stations[i].key).or_else(|| outpost_under(self.near.world, &s.state.pose, self.near.tick).filter(|_| !s.in_store()))?;
+        let at = s.at.map(|i| crate::stations::building(self.stations[i].key)).or_else(|| outpost_under(self.near.world, &s.state.pose, self.near.tick).filter(|_| !s.in_store()))?;
         Some((at, bays.unwrap_or_default()))
     }
     fn account(&self, id: EntityId) -> Option<AccountId> {
@@ -801,6 +812,8 @@ impl<S: Storage> Game<S> {
             deals: None,
             making: None,
             mining: None,
+            vault: None,
+            depots: Default::default(),
             marks: None,
             cases: None,
             twists: None,
@@ -831,6 +844,7 @@ impl<S: Storage> Game<S> {
             store: Default::default(),
             fleet: None,
             prizes: Default::default(),
+            nets: Default::default(),
             settled: false,
             trouble: BTreeMap::new(),
             abroad: BTreeMap::new(),
@@ -855,6 +869,7 @@ impl<S: Storage> Game<S> {
         game.old_power = OldPower::open(old, &mut game.doors);
         game.free_caught_ships();
         game.open_prizes()?;
+        game.open_nets()?;
         game.with_crates(|work, jobs, near, next_id| {
             work.reload(jobs, near, next_id)?;
             work.drop_all(jobs, near, now)
@@ -898,7 +913,7 @@ impl<S: Storage> Game<S> {
                 self.mining = Some(Mining::open(&mut self.jobs, &self.buildings, scene(), self.now).map_err(|e| e.to_string())?);
             }
             // `Host::start` put them in the world, which has to be done before `open`.
-            Preview::Outposts if tl_world::outposts_open() => {}
+            Preview::Outposts if tl_world::outposts_open() => self.vault = vault::Vault::open(&mut self.jobs)?,
             Preview::Outposts => return Err(format!("{} is not in this version yet", preview.name())),
             Preview::Craft | Preview::Bases => {
                 // Bases bring workshops with them, whichever comes first.
@@ -1520,8 +1535,7 @@ impl<S: Storage> Game<S> {
             }
         }
         let (you, foot) = (self.people[&who].id, self.people[&who].foot);
-        let home = self.ship(first).and_then(|(_, s)| self.stations[0].pad_under(&self.world, &s.pose, self.tick)).unwrap_or(0);
-        if let Some(Err(e)) = self.fight(|f, h| f.join(h, who, you, name, &foot, home.into())) {
+        if let Some(Err(e)) = self.fight(|f, h| f.join(h, who, you, name, &foot)) {
             log("joining a fight", e);
             self.people.remove(&who);
             return Err(Refusal::Busy);
@@ -1569,7 +1583,7 @@ impl<S: Storage> Game<S> {
             Start::Seat | Start::Flat if self.ship(ship).is_some_and(|(id, _)| self.ships[&id].in_store()) => self.arrival(who, self.stations[0].id),
             Start::Seat => None,
             Start::Flat => self.home(who, ship),
-            Start::Hall => self.arrivals(who),
+            Start::Hall | Start::Lodgings => self.arrivals(who),
             Start::Vantry(east, south) => {
                 let town = scene().iter().find(|b| b.place.name == "vantry")?;
                 // From well above, down to the ground.
@@ -1802,6 +1816,8 @@ impl<S: Storage> Game<S> {
                     None => self.use_ship_door(who, target, &point),
                 }
             }
+            Action::Interact { target, point } if self.vault.as_ref().is_some_and(|v| v.has(self.building(target), &point)) => self.use_vault(who, &point),
+            Action::Interact { target, point } if self.is_freight_desk(target, &point) => self.book_freight(who, target, &point),
             Action::Interact { target, point } if notices::tells(&point) => self.read_notice(who, target, &point),
             Action::Interact { target, point } => self.use_point(who, target, &point),
             // Let go of out here, a crate would be gone for good.
@@ -2013,6 +2029,9 @@ impl<S: Storage> Game<S> {
         s.onward = course.round.map(|r| (to, over, r));
         let takes = course.seconds + LANE_CLEAR;
         s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
+        if self.keep_clear_of_nets(ship) {
+            self.tells.push((tl_combat::To::Crew(ship), tl_combat::Tell::RoundNet { ship }));
+        }
         Ok(())
     }
 
@@ -2925,6 +2944,7 @@ impl<S: Storage> Game<S> {
         knocks.extend(self.part_ships());
         knocks.extend(self.step_traffic());
         self.hold_prizes();
+        self.step_nets();
         if let Some(c) = &mut self.combat {
             for (id, s) in &mut self.ships {
                 c.after_flight(*id, &mut s.state);
@@ -2965,6 +2985,8 @@ impl<S: Storage> Game<S> {
             }
         }
         self.use_tools(&walks);
+        self.step_vault();
+        self.step_depots();
         self.step_animals();
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
@@ -3015,6 +3037,7 @@ impl<S: Storage> Game<S> {
             self.tend_embers();
             self.end_unused_loans();
             self.tend_prizes();
+            self.net_wicks();
             self.bring_in_the_lost();
             if let Err(e) = self.jobs.update(self.now) {
                 log("jobs", e);

@@ -45,6 +45,10 @@ const PUT_DOWN := 0.9
 const BED_REACH := 2.3
 ## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
 const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
+## The vault of False Bottom and the hooks of its keys. The same as `KEYS` in crates/tl-server/src/vault.rs.
+const VAULT := {"term_vault": "Use the vault's lock", "term_watch": "Take the red key, one notch", "term_bar": "Take the blue key, two notches", "term_stall_1": "Take the yellow key, three notches"}
+## Desks that send crates from one depot to the other. The same as `DEPOTS` in crates/tl-server/src/depots.rs.
+const FREIGHT := {"term_manifest": "Send your crates to Corrin", "term_port_freight": "Send your crates to the Harrow depot"}
 ## Places with a counter that trades: the towns in crates/tl-server/src/deals.rs, and data/market/outposts.ron.
 const TRADES: Array[String] = ["corrin_hall", "vantry",
 	"ostrell_canyon_fort", "ostrell_dust_clinic", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_terraces", "reefwright_fan",
@@ -113,6 +117,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if not me.get("rover", {}).is_empty():
 			use = {"text": "Get out", "action": {"type": "LeaveSeat"}, "why": OUT}
 		return [{"action": "use", "text": use["text"]}]
+	if _spreads(me, ship):
+		return [{"action": "put_down", "text": "Spread the net"}] + _use_prompt(ship, feet, camera, false)
 	if _carried(me) >= 0:
 		var out := [{"action": "put_down", "text": "Put down"}]
 		if ship >= 0 or _bed_near(feet) >= 0:
@@ -145,6 +151,8 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
 	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
+	if _spreads(me, ship) and pressed.call("put_down"):
+		return {"order": {"type": "LayNet"}}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap or _bed_near(Game.transform_of(me["id"]).origin) >= 0):
@@ -269,7 +277,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			elif p["name"] == "term_repair":
 				t["action"] = _interact(id, p["name"])
 				t["why"] = {"TooFar": "Your ship has to stand on the pad here.", "Gone": "Your ship needs no repairs.", "Busy": "They are working on your ship already.", "NotAllowed": "You cannot pay for this repair."}
-			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]) and not _of_vault(p, place) and not FREIGHT.has(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
@@ -394,6 +402,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at ships for sale"
 		"terminal" when NOTICES.has(p["name"]):
 			return NOTICES[p["name"]]
+		"terminal" when FREIGHT.has(p["name"]):
+			return FREIGHT[p["name"]]
+		"terminal" when _of_vault(p, place):
+			return VAULT[p["name"]]
 		"terminal" when p["name"] == "term_map":
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
@@ -414,6 +426,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 	return ""
 
 
+static func _of_vault(p: Dictionary, place: Node3D) -> bool:
+	return VAULT.has(p["name"]) and place.get("place") == "false_bottom"
+
+
 static func _is_old(point: String) -> bool:
 	return point == "term_start" or point.begins_with("term_power_") or point.begins_with("door_old_")
 
@@ -424,6 +440,11 @@ static func _story(ask: Variant) -> Dictionary:
 
 static func _interact(target: int, point: String) -> Dictionary:
 	return {"type": "Interact", "target": target, "point": point}
+
+
+## Out in space with a pirate net in their arms.
+func _spreads(me: Dictionary, ship: int) -> bool:
+	return ship < 0 and me["person"].get("stance", "") == "Float" and entities.goods.get(_carried(me), "") == CombatNets.GOOD
 
 
 static func _carried(me: Dictionary) -> int:

@@ -64,6 +64,11 @@ impl Play {
         (self.goal, self.hands) = (None, PilotInput::default());
         self.told.clear();
     }
+    /// A little over a day later by the clock on the wall. The tests start at 1,000.
+    fn next_day(&mut self) {
+        self.game.set_now(1_000 + 24 * 3600 + 5);
+        self.run(60);
+    }
     /// The prize there is, if any.
     fn prize(&mut self) -> Option<EntityId> {
         let all: Vec<_> = self.game.ships_mut().map(|s| s.0).collect();
@@ -169,9 +174,26 @@ impl Play {
             }
             c.harm(mine, id, 60.0);
         }
-        // Until she counts as beaten.
+        // Until she counts as beaten. A ship left burning can blow up, some minutes later and with all that is in her.
+        self.douse(id);
         self.run(30 * 13);
+        self.douse(id);
         id
+    }
+    fn douse(&mut self, id: EntityId) {
+        if let Some(s) = self.game.combat_mut().unwrap().systems_mut(id) {
+            s.rooms.iter_mut().for_each(|r| r.fire = 0.0);
+        }
+    }
+    /// A beaten raider with somebody left alive in her, and how many they are. Now and then the shots that
+    /// beat a small ship also kill everybody aboard, and then it takes another game.
+    fn beaten_alive(previews: &[Preview], kind: &str) -> (Self, EntityId, usize) {
+        (0..20).find_map(|_| {
+            let mut p = Self::with(previews);
+            let id = p.beaten(kind, off());
+            let fit = p.game.combat_mut().unwrap().systems(id)?.0.people.iter().filter(|x| x.able).count();
+            (fit > 0).then_some((p, id, fit))
+        }).expect("a crew that lived")
     }
     fn pose(&mut self, id: EntityId) -> Pose {
         self.game.ships_mut().find(|s| s.0 == id).unwrap().1.pose
@@ -200,8 +222,7 @@ fn off() -> DVec3 {
 #[test]
 fn a_raider_is_clamped_cut_open_taken_and_sold() {
     for kind in ["scrap", "digger", "wren", "magpie", "drudge"] {
-        let mut p = Play::new();
-        let id = p.beaten(kind, off());
+        let (mut p, id, _) = Play::beaten_alive(&[Preview::Combat], kind);
         p.clamp(id);
         assert!(p.tells(BOB).contains(&Tell::Prize { ship: id, held: Some(p.ship()), taken: false, locked: true }), "{kind}");
         assert!(p.tells(ANN).iter().any(|t| matches!(t, Tell::Contact(c) if c.ship == id && c.side == Side::Prize)));
@@ -391,6 +412,8 @@ fn a_prize_nobody_wants_is_cleared_away_and_air_or_a_landing_opens_the_clamps() 
     assert_eq!(held(&p), Some(false));
     assert!(p.game.ships_mut().any(|s| s.0 == id));
     p.run(30 * 602);
+    assert!(p.game.ships_mut().any(|s| s.0 == id), "a wreck now, for whoever finds her");
+    p.next_day();
     assert!(!p.game.ships_mut().any(|s| s.0 == id));
 }
 
@@ -430,12 +453,12 @@ fn a_prize_can_be_mended_and_flown_away() {
 #[test]
 fn her_crew_fight_for_her_until_the_last_is_down() {
     for (kind, crew) in [("scrap", 1), ("digger", 1), ("wren", 2), ("magpie", 3), ("drudge", 4)] {
-        let mut p = Play::with(&[Preview::Combat, Preview::Fight]);
-        let id = p.beaten(kind, off());
+        let (mut p, id, fit) = Play::beaten_alive(&[Preview::Combat, Preview::Fight], kind);
+        assert!(fit <= crew, "{kind}: {fit} of {crew}");
         p.clamp(id);
         let model = p.game.combat_mut().unwrap().introduce(id).map(|t| match t { Tell::Contact(c) => c.model, _ => panic!() }).unwrap();
         let there = p.game.fighting().unwrap().crew(id).count();
-        assert!((1..=crew).contains(&there), "{kind}: {there} of {crew}");
+        assert_eq!(there, fit, "{kind}: everybody who lived is aboard");
         // Let go and caught again, she has the same people in her.
         p.combat(ANN, Ask::LetGo).unwrap();
         p.run(10);
@@ -564,6 +587,7 @@ fn crates_are_carried_off_a_prize_and_the_rest_goes_with_her() {
         p.combat(ANN, Ask::LetGo).unwrap();
         p.fly_to(Pose { frame: FrameId::System, pos: EMPTY + DVec3::Y * 5.0e6, rot: DQuat::IDENTITY });
         p.run(30 * 602);
+        p.next_day();
         assert_eq!(p.prize(), None, "{kind}");
         for (i, (_, item, _)) in there.iter().enumerate() {
             assert_eq!(p.owner(*item).filter(|o| *o != tl_ledger::SCRAP), (i < most).then_some(BOB), "{kind}: {i}");
@@ -663,6 +687,46 @@ fn a_prize_outlasts_a_restart() {
     p.restart(&on);
     p.run(90);
     assert_eq!(p.money(BOB), after);
+    tl_ledger::Ledger::open(p.disk.clone()).unwrap().audit().unwrap();
+}
+
+/// Beaten and left, she is there for a day, also after a restart, and then her hold is for whoever comes.
+#[test]
+fn a_beaten_raider_nobody_boarded_lies_there_for_a_day() {
+    let on = [Preview::Combat, Preview::Fight];
+    let mut p = Play::with(&on);
+    let id = p.beaten("wren", off());
+    let away = Pose { frame: FrameId::System, pos: EMPTY + DVec3::Y * 5.0e6, rot: DQuat::IDENTITY };
+    p.fly_to(away);
+    p.run(30 * 3);
+    assert_eq!(p.prize(), Some(id), "a wreck, with the same number");
+    let lies = p.pose(id);
+    p.run(30 * 60);
+    assert_eq!(p.pose(id), lies, "she does not drift off");
+
+    // The server dies with nothing saved since.
+    p.restart(&on);
+    let id = p.prize().expect("still there");
+    p.run(30);
+    assert!(p.pose(id).pos.distance(lies.pos) < 0.01);
+
+    // Somebody comes, clamps on and walks in: her crew are gone, her crates are not.
+    p.fly_to(Pose { pos: lies.pos - off(), rot: DQuat::from_rotation_y(0.7), ..lies });
+    p.run(45);
+    p.clamp(id);
+    assert_eq!(p.game.fighting().unwrap().crew(id).count(), 0);
+    let (n, item, at) = p.crates(id)[0];
+    p.take(id, n, at).unwrap();
+    assert_eq!(p.owner(item), Some(BOB));
+    p.combat(ANN, Ask::LetGo).unwrap();
+    let ship = p.ship();
+    p.put(BOB, FrameId::Interior(ship), DVec3::new(0.0, -2.05, -9.0));
+    p.fly_to(away);
+    p.run(60);
+    assert_eq!(p.prize(), Some(id));
+    p.next_day();
+    assert_eq!(p.prize(), None);
+    assert!(!p.disk.all_records().keys().any(|(kind, _)| kind == "prize"));
     tl_ledger::Ledger::open(p.disk.clone()).unwrap().audit().unwrap();
 }
 

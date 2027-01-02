@@ -14,6 +14,10 @@ const ANN: AccountId = AccountId(2000);
 const BOB: AccountId = AccountId(2001);
 type G = Game<MemoryStorage>;
 
+/// The lodgings over the hall at Corrin, with the gun wall, the wardrobe and the bunks.
+fn lodge() -> &'static tl_sim::Built {
+    scene().iter().find(|b| b.name == "corrin_hall").unwrap()
+}
 fn floor(z: f64) -> Pose {
     scene()[0].out(DVec3::new(-15.0, 0.02, z), DQuat::IDENTITY)
 }
@@ -37,7 +41,7 @@ fn open(disk: &MemoryStorage, now: u64) -> G {
     g
 }
 fn to_locker(g: &mut G, who: AccountId) {
-    g.move_person(who, scene()[0].out(scene()[0].place.point("term_guns").unwrap().at, DQuat::IDENTITY));
+    g.move_person(who, lodge().out(lodge().place.point("term_guns").unwrap().at, DQuat::IDENTITY));
     rest(g, 2);
 }
 fn ask(g: &mut G, who: AccountId, a: FightAction) -> Result<(), Refusal> {
