@@ -541,10 +541,10 @@ func test_four_places_are_compared_with_the_age_of_each_price() -> void:
 func test_a_place_without_a_shop_is_no_place_to_go() -> void:
 	var s := UiTradeScreen.new()
 	await _deal(s)
-	check("Freighters also trade it with Sill camp" in _words(s._detail) and not "Go there once" in _words(s._detail), _words(s._detail))
+	check("Freighters also trade it with Sill camp" in _words(s._detail) and not "Also traded at" in _words(s._detail), _words(s._detail))
 	var d := UiDemo.deals()
 	d["shop"]["shelves"][0]["places"][1]["price"] = null
 	s.state.take({"deals": d})
 	await frames(1)
-	check("Also traded at Vantry. Go there once" in _words(s._detail), _words(s._detail))
+	check("Also traded at Vantry. Visit a shop there" in _words(s._detail), _words(s._detail))
 	_shut(s)

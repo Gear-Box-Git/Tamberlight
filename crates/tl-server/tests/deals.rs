@@ -4,7 +4,7 @@ use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
 use tl_core::{deal::*, msg::*, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
-use tl_jobs::{Content, Ctx, Goal, Jobs, Verb};
+use tl_jobs::{Content, Ctx, Goal, JobDef, Jobs, Verb};
 use tl_ledger::{Asset, Entry, Fault, Holder, Ledger, MemoryStorage, Place, MINT};
 use tl_market::{till, warehouse, MarketSpec};
 use tl_server::{game::Game, preview::Preview};
@@ -531,12 +531,13 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
             assert!(content.spots.contains_key(site), "{key}: {site} is not built");
         }
         let (from, to) = (&content.sites[&d.from].station, &content.sites[&d.to].station);
-        let port = |p: &String| p == from || p == to;
+        let port = |p: &String| ["corrin", "vantry", "ostrell_picket"].contains(&p.as_str());
+        let chosen = |i: usize| content.twists.get(*key).is_some_and(|t| t.choices.iter().any(|c| usize::from(c.step) == i));
         for (i, s) in d.steps.iter().enumerate() {
             let seen = match &s.goal {
                 Goal::Enter(site) => content.spots.contains_key(site),
                 Goal::Clearance(p) | Goal::Leave(p) | Goal::Land(p) => port(p),
-                Goal::Air(b) => b == "oru",
+                Goal::Air(b) => ["oru", "sill", "hale", "ondra"].contains(&b.as_str()),
                 Goal::Load | Goal::Sit | Goal::Burn | Goal::Deliver => true,
                 Goal::Do(Verb::Buy, good, _) => sells(from, good),
                 Goal::Do(Verb::Sell, good, _) => sells(to, good),
@@ -545,13 +546,22 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
                 Goal::Do(Verb::Refine, good, _) => to == "vantry" && good == "lampstone",
                 Goal::Do(Verb::Accuse, _, _) => content.cases.contains_key(*key),
                 Goal::Do(v, t, _) if content.fights.get(*key).is_some_and(|f| f.tells(*v, t)) => true,
+                Goal::Do(..) if chosen(i) => true,
                 Goal::Do(..) => content.marks.get(*key).is_some_and(|m| m.iter().any(|m| usize::from(m.step) == i)),
             };
             assert!(seen, "{key}: nobody would notice {:?}", s.goal);
         }
     }
     let offered = |g: &G| g.jobs().offers(ANN).into_iter().filter(|o| content.jobs[&o.def].trial).count();
-    assert_eq!(offered(&g), trials.iter().filter(|(k, d)| d.after.is_none() && content.begun_with(k).is_none() && d.to != "ostrell_picket.dock").count());
+    // This world has no outposts, so neither is there work that leads to one.
+    let near = |k: &String, d: &JobDef| {
+        let twist = content.twists.get(k);
+        let eyes = twist.iter().filter_map(|t| t.watch.as_ref()).flat_map(|w| &w.eyes).map(|e| e.near);
+        let marks = content.marks.get(k).into_iter().flatten().map(|m| m.near).chain(twist.iter().flat_map(|t| &t.choices).map(|c| c.near)).chain(eyes);
+        let sites = [&d.from, &d.to].map(|s| content.sites[s].station.as_str());
+        marks.map(|n| n.station()).chain(sites).all(|s| tl_jobs::outposts::named(s).is_none() && s != "ostrell_picket")
+    };
+    assert_eq!(offered(&g), trials.iter().filter(|(k, d)| d.after.is_none() && content.begun_with(k).is_none() && near(k, d)).count());
     // Work with guns among it: ship combat is on in every game.
     assert!(g.jobs().offers(ANN).iter().any(|o| content.fights.contains_key(&o.def)));
     let mut off = shut(&MemoryStorage::new());

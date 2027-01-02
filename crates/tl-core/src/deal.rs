@@ -145,6 +145,8 @@ pub struct BatchCard {
 pub struct Shop {
     /// Key in `data/market/places.ron`.
     pub place: String,
+    /// The outpost this desk is at, where that only has what `place` sends it.
+    pub outpost: Option<String>,
     /// Market minutes. Ages of prices count from here.
     pub minute: i64,
     /// Taken from what you sell, in hundredths of a percent.
@@ -156,7 +158,8 @@ pub struct Shop {
     pub crates: Vec<OwnCrate>,
     /// Freight of the jobs you are on, here or aboard your ship, for the dock hands to shift.
     pub cargo: Vec<OwnCrate>,
-    /// Every port with a shop that somebody can walk into, this one too. The rest only trade by freighter.
+    /// Every place of the market whose prices a shop shows that somebody can walk into, this one too: its own or that of
+    /// an outpost it supplies. The rest only trade by freighter.
     pub ports: Vec<String>,
     /// What you have seen elsewhere, newest first.
     pub seen: Vec<SeenPrice>,

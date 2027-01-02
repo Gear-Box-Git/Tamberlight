@@ -131,7 +131,7 @@ fn news(market: &Market, content: &Content) -> String {
                 let (Ok(buy), Ok(sell)) = (market.quote_buy(&from.key, good, LOAD), market.quote_sell(&to.key, good, LOAD, Condition::Clean, crate::deals::CALM_TAX)) else { continue };
                 let gain = sell.net - buy.gross;
                 if gain > 0 {
-                    let words = format!("{} from {} sells for more at {}: about {gain} credits on half a tonne.", sentence(&named(good)), from.name, to.name);
+                    let words = format!("Carry {} from {} to {}: half a tonne makes about {gain} credits.", named(good), from.name, to.name);
                     runs.push((gain, words));
                 }
             }
@@ -144,11 +144,6 @@ fn news(market: &Market, content: &Content) -> String {
         out.extend(runs.into_iter().filter(|r| r.0 >= WORTH).take(MOST).map(|r| r.1));
     }
     if out.is_empty() { QUIET.into() } else { out.join(" ") }
-}
-
-fn sentence(words: &str) -> String {
-    let mut all = words.chars();
-    all.next().map(|c| c.to_uppercase().chain(all).collect()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -174,11 +169,15 @@ mod tests {
     #[test]
     fn a_relay_passes_on_what_is_short_and_what_pays() {
         let content = Content::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
-        let mut market = Market::new(tl_market::MarketSpec::standard());
+        let mut spec = tl_market::MarketSpec::standard();
+        assert!(news(&Market::new(spec.clone()), &content).starts_with("Carry lampglass rods from Harrow refinery to Corrin Ring"));
+        // The two towns alone start out with nothing worth carrying.
+        spec.places.retain(|p| p.key != "harrow_refinery");
+        let mut market = Market::new(spec);
         assert!(news(&market, &content).starts_with("Prices are much the same"), "{}", news(&market, &content));
         let have = market.stock("vantry", "cold_medicine").unwrap();
         market.run_down("vantry", "cold_medicine", have).unwrap();
         let said = news(&market, &content);
-        assert!(said.contains("Vantry is short of cold medicine.") && said.contains("Cold medicine from Corrin Ring sells for more at Vantry"), "{said}");
+        assert!(said.contains("Vantry is short of cold medicine.") && said.contains("Carry cold medicine from Corrin Ring to Vantry"), "{said}");
     }
 }

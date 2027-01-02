@@ -107,7 +107,7 @@ func owned(good: String) -> Array:
 func fill_lists() -> void:
 	_title.text = "Buy and sell"
 	var s := shop()
-	_sub.text = "%s, %s of each sale goes to the port" % [s["place"], UiWords.percent(s["tax"])] if not s.is_empty() else ""
+	_sub.text = "%s, %s of each sale goes to the port" % [s["place"] if s.get("outpost") == null else "%s, with goods from %s" % [s["outpost"], s["place"]], UiWords.percent(s["tax"])] if not s.is_empty() else ""
 	for g: String in [ALL, MINE, GEAR, CARGO, STALLS, WANTED, KEPT]:
 		var n := listed(g).size()
 		if n > 0 or not g in [GEAR, CARGO, KEPT]:
@@ -288,7 +288,7 @@ func _compare(r: Dictionary) -> void:
 	var unseen: Array = r["places"].filter(func(p: Dictionary) -> bool: return p["price"] == null)
 	var named := func(open: bool) -> Array: return unseen.filter(func(p: Dictionary) -> bool: return p.get("open", false) == open).map(func(p: Dictionary) -> String: return p["name"])
 	if not named.call(true).is_empty():
-		_detail.add_child(UiKit.wrapped("Also traded at %s. Go there once to learn the price." % UiWords.list(named.call(true)), "Quiet"))
+		_detail.add_child(UiKit.wrapped("Also traded at %s. Visit a shop there, or at an outpost it supplies, to learn the price." % UiWords.list(named.call(true)), "Quiet"))
 	if not named.call(false).is_empty():
 		_detail.add_child(UiKit.wrapped("Freighters also trade it with %s, where no shop is open to you yet." % UiWords.list(named.call(false)), "Quiet"))
 

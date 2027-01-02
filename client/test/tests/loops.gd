@@ -688,6 +688,32 @@ func play_trading() -> void:
 	ui.close_all()
 
 
+func play_outpost_desks() -> void:
+	await start("An outpost's shop and repairs")
+	await until(func() -> bool: return place("harrow_garage") != null, 30)
+	await wait(6.0)
+	await picture("shop_desk")
+	if not await use("Buy and sell"):
+		return
+	await until(func() -> bool: return ui.state.deals.has("shop") and not ui.screen.waiting, 8)
+	var shop := func() -> Dictionary: return ui.state.deals["shop"]
+	say(shop.call().get("outpost") != null and shop.call()["crates"].size() == 6, "%s sees the six crates" % shop.call().get("outpost"))
+	var money: int = ui.state.money
+	ui.screen._pick_group(UiTradeScreen.MINE)
+	await amount(6)
+	await foot("Sell ")
+	await answer()
+	say(ui.state.money > money, "sold for %d. %s" % [ui.state.money - money, ui.screen.answer])
+	await picture("shop_screen")
+	ui.close_all()
+	await wait(1.0)
+	game.request(TryList.ask(["foot", "harrow_garage/term_repair"]))
+	await wait(4.0)
+	if await use("Repair your ship"):
+		note("the desk answers: %s" % [refused])
+	await picture("repair_desk")
+
+
 func play_contracts() -> void:
 	await start("Contracts")
 	if not await use("Look at the job board"):

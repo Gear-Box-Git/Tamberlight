@@ -39,8 +39,14 @@ const LONGEST := 44
 const PUT_DOWN := 0.9
 ## Desks that tell you something, and what reading them is called. The same as `desk` in crates/tl-server/src/notices.rs.
 const NOTICES := {"term_weather": "Read the weather", "term_relay": "Hear the news", "term_radio": "Hear the news"}
-## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
-const TRADES: Array[String] = ["corrin_hall", "vantry"]
+## Places with a counter that trades: the towns in crates/tl-server/src/deals.rs, and data/market/outposts.ron.
+const TRADES: Array[String] = ["corrin_hall", "vantry",
+	"ostrell_canyon_fort", "ostrell_dust_clinic", "ostrell_cold_battery", "ostrell_motor_pool", "reefwright_terraces", "reefwright_fan",
+	"harrow_garage", "stack_halfway", "stack_pound", "stack_pithead", "stack_breakers", "stack_clinic",
+	"stack_greens", "stack_needle", "burrow_cellars", "picked_clean", "slow_puncture", "harrow_refinery",
+	"ostrell_bastion", "lantern_drum_two", "lantern_high_table", "reefwright_shell", "stackhouse", "odd_lot",
+	"false_bottom", "burrow", "burrow_hollow",
+]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
 const OUTFITTERS := ["corrin_hall", "vantry"]
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
@@ -58,12 +64,19 @@ var use := {}
 var _me := -1
 var _marks: Array = []
 var _trade := false # shops and trade are switched on here
+## What the repair desk beside you asks, as `Workshop` in crates/tl-client/src/combat.rs. Empty until it has said.
+var workshop := {}
 ## The ship's combat state, empty while there is none.
 var fight := {}
 
 
 func _init(all: Node3D) -> void:
 	entities = all
+
+
+func on_combat(e: Dictionary) -> void:
+	if e["type"] == "Workshop":
+		workshop = e
 
 
 ## The prompts to show. `me` is `Game.local_state()`, `ship` the ship around you or -1.
@@ -236,6 +249,9 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["pump"] = _interact(id, p["name"])
 			elif p["name"].begins_with("term_call"):
 				t["screen"] = "ships" # a desk in a hall, with no ship beside it to fuel
+			elif p["name"] == "term_repair":
+				t["action"] = _interact(id, p["name"])
+				t["why"] = {"TooFar": "Your ship has to stand on the pad here.", "Gone": "Your ship needs no repairs.", "Busy": "They are working on your ship already.", "NotAllowed": "You cannot pay for this repair."}
 			elif p["kind"] == "terminal" and not _is_pump(p["name"]) and not NOTICES.has(p["name"]):
 				t["screen"] = "trade"
 			else:
@@ -338,6 +354,9 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Look at the map"
 		"terminal" when _is_pump(p["name"]):
 			return "Fill the ship's tank, up to 200 credits"
+		"terminal" when p["name"] == "term_repair":
+			var price: Variant = workshop.get("price")
+			return "Repair your ship for " + UiWords.credits(int(price)) if price != null and price > 0 and workshop["left"] == null else "Repair your ship"
 		"terminal" when p["name"] == "term_outfitter" and place.get("place") in OUTFITTERS:
 			return "Look at the clothes"
 		"terminal" when p["name"] == "term_wardrobe":
