@@ -1,0 +1,32 @@
+// Which shop each outpost with a shop desk belongs to: a place in places.ron, whose stock and prices it
+// shares. The outposts of a moon get their goods from its town, so nothing is earned by carrying it from one to
+// the next, but plenty by carrying it to another moon. An outpost that is a place of its own there names itself.
+[
+    (outpost: "ostrell_canyon_fort", shop: "vantry"),
+    (outpost: "ostrell_dust_clinic", shop: "vantry"),
+    (outpost: "ostrell_cold_battery", shop: "sill_camp"),
+    (outpost: "ostrell_motor_pool", shop: "corrin_yards"),
+    (outpost: "reefwright_terraces", shop: "vantry"),
+    (outpost: "reefwright_fan", shop: "vantry"),
+    (outpost: "harrow_garage", shop: "vantry"),
+    (outpost: "stack_halfway", shop: "vantry"),
+    (outpost: "stack_pound", shop: "vantry"),
+    (outpost: "stack_pithead", shop: "corrin_yards"),
+    (outpost: "stack_breakers", shop: "corrin_yards"),
+    (outpost: "stack_clinic", shop: "corrin_yards"),
+    (outpost: "stack_greens", shop: "sill_camp"),
+    (outpost: "stack_needle", shop: "sill_camp"),
+    (outpost: "burrow_cellars", shop: "corrin_yards"),
+    (outpost: "picked_clean", shop: "vantry"),
+    (outpost: "slow_puncture", shop: "vantry"),
+    (outpost: "harrow_refinery", shop: "harrow_refinery"),
+    (outpost: "ostrell_bastion", shop: "corrin_ring"),
+    (outpost: "lantern_drum_two", shop: "corrin_ring"),
+    (outpost: "lantern_high_table", shop: "corrin_ring"),
+    (outpost: "reefwright_shell", shop: "corrin_ring"),
+    (outpost: "stackhouse", shop: "corrin_ring"),
+    (outpost: "odd_lot", shop: "grindstone_station"),
+    (outpost: "false_bottom", shop: "grindstone_station"),
+    (outpost: "burrow", shop: "grindstone_station"),
+    (outpost: "burrow_hollow", shop: "grindstone_station"),
+]

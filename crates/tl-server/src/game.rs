@@ -84,6 +84,8 @@ mod hull_work;
 mod open_ground;
 #[path = "rescue.rs"]
 mod rescue;
+#[path = "workshop.rs"]
+mod workshop;
 #[path = "rides.rs"]
 mod rides;
 /// Animals among the people. The animals themselves are in `animals.rs`.
@@ -536,12 +538,20 @@ impl Town for Streets<'_> {
         self.near.ships.iter().any(|(id, s)| s.owner == who && !s.lent && turret(*id))
     }
     fn port(&self, who: AccountId) -> Option<&'static str> {
-        self.near.port(self.stations, who)
+        self.near.port(self.stations, who).or_else(|| {
+            let pose = self.here(who)?.pose();
+            let pose = match pose.frame {
+                FrameId::Interior(ship) => pose.out_of(&self.near.ships.get(&ship).filter(|s| s.state.is_down())?.state.pose),
+                _ => pose,
+            };
+            outpost_under(self.near.world, &pose, self.near.tick)
+        })
     }
     fn docked(&self, ship: ItemId) -> Option<(&'static str, Vec<f64>)> {
         let s = self.near.ships.values().find(|s| s.item == ship).filter(|s| s.state.is_down())?;
         let bays = self.near.holds.get(&s.model).map(|h| h.bays.iter().map(|b| b.size).collect());
-        Some((self.stations[s.at?].key, bays.unwrap_or_default()))
+        let at = s.at.map(|i| self.stations[i].key).or_else(|| outpost_under(self.near.world, &s.state.pose, self.near.tick).filter(|_| !s.in_store()))?;
+        Some((at, bays.unwrap_or_default()))
     }
     fn account(&self, id: EntityId) -> Option<AccountId> {
         self.near.people.iter().find(|(_, p)| p.id == id && p.gone.is_none()).map(|(a, _)| *a)
@@ -2383,6 +2393,9 @@ impl<S: Storage> Game<S> {
         if rescue::is_pump(name) {
             return self.fill_up(who, target, name);
         }
+        if name == workshop::DESK {
+            return self.mend_at_desk(who, target);
+        }
         let i = self.building(target).ok_or(Refusal::Invalid)?;
         let ((built, doors), me) = (self.doors.get(i).ok_or(Refusal::Invalid)?, &self.people[&who]);
         let point = built.place.point(name).filter(|p| p.moves()).ok_or(Refusal::Invalid)?;
@@ -2816,6 +2829,7 @@ impl<S: Storage> Game<S> {
         }
         if tick.0.is_multiple_of(SECOND) {
             self.spare_beginners();
+            self.tell_repairs();
             self.step_hired();
             self.step_wards();
             for i in 0..self.stations.len() {
