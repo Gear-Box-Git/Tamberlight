@@ -169,7 +169,7 @@ func _process(dt: float) -> void:
 	if state.connected and get_window().has_focus() \
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
-	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
+	controls.context = state.context if state.context in ["foot", "pilot", "drive", "gunner"] else "none"
 	if UiState.at_station(state.combat, state.context, state.person):
 		controls.context = "station"
 	controls.speed_now = float(state.ship.get("speed", 0.0))

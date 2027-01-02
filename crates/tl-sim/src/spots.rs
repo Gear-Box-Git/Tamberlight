@@ -86,12 +86,12 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(
         find("corrin_hangar"),
         RING,
-        &[("flat_1", "Your flat"), ("hangar", "Hangar floor"), ("term_guns", "Gun locker"), ("term_wardrobe", "Wardrobe"), ("term_jobs", "Job board"), ("term_ship", "Ship terminal")],
+        &[("hangar", "Hangar floor"), ("term_jobs", "Job board"), ("term_ship", "Ship terminal")],
     );
     inside(
         find("corrin_hall"),
         RING,
-        &[("hall", "Arrivals hall"), ("long_table", "The Long Table"), ("term_jobs_1", "Hiring wall"), ("term_port_1", "Ring Stores"), ("term_stylist", "Stylist")],
+        &[("hall", "Arrivals hall"), ("term_call_1", "Ship desk"), ("arrive_1", "Lodgings"), ("term_guns", "Gun wall"), ("term_wardrobe", "Wardrobe"), ("long_table", "The Long Table"), ("term_jobs_1", "Hiring wall"), ("term_port_1", "Ring Stores"), ("term_stylist", "Stylist")],
     );
     inside(
         find("vantry"),
@@ -103,9 +103,11 @@ pub fn spots(world: &World) -> Vec<Spot> {
         MINE,
         &[("arrive_1", "The gate"), ("post_hall_1", "Hall and weigh gate"), ("ore_1", "Digging face of block A"), ("mend_1", "Pump room"), ("post_lift_1", "The lift"), ("watch_g1", "Great chamber"), ("watch_g2", "Old workings"), ("vent_1", "First air shaft"), ("vent_2", "Second air shaft"), ("vent_3", "Third air shaft")],
     );
+    inside(find("corrin_hall"), RING, &[("term_ships", "Ships and rovers for sale")]);
     inside(find("gorge_camp"), VANTRY, &[("arrive_1", "The robbers' gorge")]);
     inside(find("firing_range"), VANTRY, &[("arrive_1", "Firing range")]);
     inside(find("harrow_garage"), "Outposts on Oru", &[("term_shop", "Harrow garage, the shop"), ("term_repair", "Harrow garage, repairs")]);
+    inside(find("ostrell_dust_clinic"), "Outposts on Oru", &[("bed_med_1", "Leeward, the clinic")]);
     for (station, group) in [(body::CORRIN, RING), (body::VANTRY, VANTRY)] {
         for (pad, p) in pad_list(station).iter().enumerate() {
             let (name, pad) = (if p.bay.is_some() { "Hangar" } else { "Pad" }, pad as u16);

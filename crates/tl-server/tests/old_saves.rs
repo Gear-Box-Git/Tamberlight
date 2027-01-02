@@ -70,7 +70,7 @@ fn whatever_stood_where_an_outpost_is_now_comes_out_of_it_whole() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     tl_world::set_outposts(true);
     let sites = World::current();
-    let outposts: Vec<&Built> = scene().iter().filter(|b| b.is_outpost()).collect();
+    let outposts: Vec<&Built> = scene().iter().filter(|b| b.is_outpost() && b.bay.is_none()).collect();
     assert_eq!(outposts.len(), 58);
     let ways = ways_in();
     let disk = MemoryStorage::new();
@@ -189,7 +189,7 @@ fn ships_parked_on_the_pads_of_outposts_stay_there() {
     let mut g = open(&disk, true);
     let spec = ShipSpec::tern();
     let mut parked = vec![];
-    for (i, b) in scene().iter().filter(|b| b.is_outpost() && b.name != "false_bottom").enumerate() {
+    for (i, b) in scene().iter().filter(|b| b.is_outpost() && b.bay.is_none() && b.name != "false_bottom").enumerate() {
         let FrameId::Body(id) = b.pose.frame else { panic!() };
         let Some(pad) = tl_sim::pads(id).first().copied() else { continue };
         g.join(who(i), &format!("P{i}")).unwrap();

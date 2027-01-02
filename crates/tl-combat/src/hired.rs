@@ -41,6 +41,10 @@ impl Hull {
     pub(crate) fn raider(&self) -> bool {
         self.npc.as_ref().is_some_and(|n| n.trip.is_none() && !n.guard)
     }
+    /// A ship with players to it. A wreck nobody is in is none.
+    pub(crate) fn players(&self) -> bool {
+        self.npc.is_none() && !(self.prize && self.sys.people.is_empty())
+    }
     /// A computer-run ship that fights raiders.
     pub(crate) fn guard(&self) -> bool {
         self.npc.as_ref().is_some_and(|n| n.guard)

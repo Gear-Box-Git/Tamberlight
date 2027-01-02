@@ -19,6 +19,7 @@ use crate::wicks::SEE_EMBER;
 const SEE_PLACE: f64 = 30_000.0;
 const SEE_SHIP: f64 = 100_000.0;
 const SEE_PERSON: f64 = 500.0;
+const SEE_ROVER: f64 = 2_000.0;
 /// The same for a ship when it or whoever looks is in the worst of a storm, which hides it from eyes and scanners. Well
 /// past the last of it that can be seen there.
 const SEE_IN_STORM: f64 = 6_000.0;
@@ -70,6 +71,7 @@ pub enum Kind {
         /// Metres at which it is first sent: a giant is news from further off than a crab.
         reach: u16,
     },
+    Rover,
 }
 
 impl Kind {
@@ -293,6 +295,7 @@ impl Sight {
             Kind::Ship { .. } => SEE_SHIP + (SEE_IN_STORM - SEE_SHIP) * me.murk.max(t.murk),
             Kind::Ember => SEE_EMBER,
             Kind::Person { .. } | Kind::Crate => SEE_PERSON,
+            Kind::Rover => SEE_ROVER,
             Kind::Animal { reach } => reach.into(),
         };
         let reach = t.hull.map_or(reach, |(_, shows)| reach.min(shows)) * slack;

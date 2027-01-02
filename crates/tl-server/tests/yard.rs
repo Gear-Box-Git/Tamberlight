@@ -2,11 +2,12 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{deal::*, msg::*, ship::PilotInput, AccountId, FrameId, ItemId, Pose, TxId};
+use tl_core::{deal::*, msg::*, ship::PilotInput, test::TestAsk, AccountId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::{ship_id, Content, MOST_SHIPS};
 use tl_ledger::{derive_id, Entry, Fault, Holder, MemoryStorage, Place, MINT};
 use tl_market::ships::ships;
+use tl_world::{Environment, World};
 use tl_server::{game::{Game, Start}, preview::Preview};
 
 const ANN: AccountId = AccountId(1000);
@@ -372,4 +373,149 @@ fn a_trader_moves_to_another_server_with_ships_in_store_prices_seen_and_a_case_h
     for disk in [&from, &to] {
         tl_ledger::Ledger::open(disk.clone()).unwrap().audit().unwrap();
     }
+}
+
+// Rovers
+
+fn my_rovers(g: &mut G, who: AccountId) -> Vec<OwnRover> {
+    g.take_out();
+    g.request(who, TxId(rand::random()), Action::Deal(DealAsk::Ships)).unwrap();
+    g.take_out().into_iter().find_map(|(a, m)| if let (true, ToClient::Event(GameEvent::Deal(DealNews::Ships { my_rovers, .. }))) = (a == who, m) { Some(my_rovers) } else { None }).unwrap()
+}
+fn with_rovers(disk: &MemoryStorage) -> G {
+    open_with(disk, &[Preview::Trade, Preview::Combat, Preview::Wick, Preview::Rovers])
+}
+
+#[test]
+fn a_rover_is_bought_brought_put_away_and_sold() {
+    let disk = MemoryStorage::new();
+    let mut g = with_rovers(&disk);
+    join(&mut g, ANN, true);
+    join(&mut g, BOB, false);
+    aside(&mut g, ANN);
+    aside(&mut g, BOB);
+    let before = money(&g, ANN);
+    let buy = |at_most| DealAsk::BuyRover { model: "cob".into(), at_most };
+    assert_eq!(ask(&mut g, ANN, "cheap", buy(11_999)), Err(Refusal::PriceMoved));
+    assert_eq!(ask(&mut g, ANN, "none", DealAsk::BuyRover { model: "tern".into(), at_most: 1_000_000 }), Err(Refusal::Invalid));
+    ask(&mut g, ANN, "buy", buy(12_000)).unwrap();
+    ask(&mut g, ANN, "buy", buy(12_000)).unwrap(); // the reply was lost
+    assert_eq!(before - money(&g, ANN), 12_000);
+    let rover = tl_jobs::rover_id(tx("buy"));
+    let listed = |in_store, fetch| OwnRover { rover, model: "cob".into(), in_store, back: 7_200, fetch, loaded: false };
+    assert_eq!(my_rovers(&mut g, ANN), [listed(true, 0)]);
+    assert!(g.rover(ANN).is_none(), "in store");
+
+    for a in [DealAsk::BringRover { rover }, DealAsk::StoreRover { rover, at_most: 9_999 }, DealAsk::SellRover { rover, at_least: 1 }] {
+        assert_eq!(ask(&mut g, BOB, &format!("{a:?}"), a), Err(Refusal::Gone), "not Bob's");
+    }
+    ask(&mut g, ANN, "bring", DealAsk::BringRover { rover }).unwrap();
+    ask(&mut g, ANN, "bring", DealAsk::BringRover { rover }).unwrap();
+    assert!(ask(&mut g, ANN, "again", DealAsk::BringRover { rover }).is_err(), "it is out already");
+    assert!(ask(&mut g, ANN, "sell out", DealAsk::SellRover { rover, at_least: 1 }).is_err(), "only from store");
+    wait(&mut g, 60);
+    let (_, s) = g.rover(ANN).unwrap();
+    let (s, hangar) = (*s, &tl_sim::scene()[0]);
+    assert!(s.asleep && s.pose.up().dot(hangar.pose.up()) > 0.999, "it does not stand: {s:?}");
+    assert!(s.pose.pos.distance(hangar.pose.pos) < 60.0);
+    assert_eq!(my_rovers(&mut g, ANN), [listed(false, 0)]);
+
+    // It is where it was after a restart, and still one.
+    g.save();
+    drop(g);
+    let mut g = with_rovers(&disk);
+    join(&mut g, ANN, false);
+    aside(&mut g, ANN);
+    wait(&mut g, 10);
+    assert!(g.rover(ANN).unwrap().1.pose.pos.distance(s.pose.pos) < 0.05);
+    ask(&mut g, ANN, "store", DealAsk::StoreRover { rover, at_most: 0 }).unwrap();
+    wait(&mut g, 10);
+    assert!(g.rover(ANN).is_none());
+    let had = money(&g, ANN);
+    assert_eq!(ask(&mut g, ANN, "dear", DealAsk::SellRover { rover, at_least: 7_201 }), Err(Refusal::PriceMoved));
+    ask(&mut g, ANN, "sell", DealAsk::SellRover { rover, at_least: 7_200 }).unwrap();
+    assert_eq!(money(&g, ANN) - had, 7_200);
+    assert!(my_rovers(&mut g, ANN).is_empty());
+    g.save();
+    drop(g);
+    let mut g = with_rovers(&disk);
+    join(&mut g, ANN, false);
+    wait(&mut g, 10);
+    assert!(g.rover(ANN).is_none(), "a sold one came back");
+}
+
+#[test]
+fn a_rover_left_far_away_is_fetched_for_a_fee() {
+    let mut g = with_rovers(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    ask(&mut g, ANN, "buy", DealAsk::BuyRover { model: "cob".into(), at_most: 12_000 }).unwrap();
+    let rover = tl_jobs::rover_id(tx("buy"));
+    ask(&mut g, ANN, "bring", DealAsk::BringRover { rover }).unwrap();
+    let far = World::tamber();
+    let up = DVec3::new(0.3, 0.9, 0.2).normalize();
+    let ground = far.body(2).unwrap().radius + far.height(2, up) + 0.3;
+    *g.rover_mut(ANN).unwrap() = tl_sim::rover::RoverState::new(Pose { frame: FrameId::Body(2), pos: up * ground, rot: DQuat::from_rotation_arc(DVec3::Y, up) });
+    wait(&mut g, 30);
+    assert_eq!(my_rovers(&mut g, ANN)[0].fetch, 600);
+    let before = money(&g, ANN);
+    assert_eq!(ask(&mut g, ANN, "free", DealAsk::StoreRover { rover, at_most: 0 }), Err(Refusal::PriceMoved));
+    ask(&mut g, ANN, "fetch", DealAsk::StoreRover { rover, at_most: 600 }).unwrap();
+    assert_eq!(before - money(&g, ANN), 600);
+    assert!(my_rovers(&mut g, ANN)[0].in_store && g.rover(ANN).is_none());
+}
+
+#[test]
+fn nobody_buys_a_rover_without_money_or_too_many_or_where_there_are_none() {
+    let mut g = with_rovers(&MemoryStorage::new());
+    join(&mut g, ANN, true);
+    join(&mut g, BOB, false);
+    [ANN, BOB].into_iter().for_each(|w| aside(&mut g, w));
+    let buy = || DealAsk::BuyRover { model: "cob".into(), at_most: 12_000 };
+    assert!(money(&g, BOB) < 12_000);
+    assert_eq!(ask(&mut g, BOB, "poor", buy()), Err(Refusal::NotEnoughMoney));
+    for n in 0..tl_jobs::MOST_ROVERS {
+        ask(&mut g, ANN, &format!("one {n}"), buy()).unwrap();
+        wait(&mut g, 60);
+    }
+    assert_eq!(ask(&mut g, ANN, "one more", buy()), Err(Refusal::NoSpace));
+    // They all find room beside one Tern, and none stands in another.
+    for n in 0..tl_jobs::MOST_ROVERS {
+        ask(&mut g, ANN, &format!("bring {n}"), DealAsk::BringRover { rover: tl_jobs::rover_id(tx(&format!("one {n}"))) }).unwrap();
+        wait(&mut g, 60);
+    }
+    let mut off = open(&MemoryStorage::new());
+    join(&mut off, ANN, true);
+    aside(&mut off, ANN);
+    assert_eq!(ask(&mut off, ANN, "off", buy()), Err(Refusal::Invalid));
+}
+
+/// It could not be put away while a crate was on it, and nobody could take the crate off.
+#[test]
+fn a_loaded_rover_that_went_with_a_ship_comes_back_and_so_does_its_crate() {
+    let mut g = with_rovers(&MemoryStorage::new());
+    g.allow_tests();
+    join(&mut g, ANN, true);
+    aside(&mut g, ANN);
+    let load = Action::Test(TestAsk::Rover { model: "cob".into(), load: Some("tea_and_coffee".into()) });
+    g.request(ANN, tx("loaded"), load).unwrap();
+    wait(&mut g, 60);
+    let rover = my_rovers(&mut g, ANN)[0].clone();
+    assert!(rover.loaded && !rover.in_store);
+    let away = |to| DealAsk::StoreRover { rover: rover.rover, at_most: to };
+    assert_eq!(ask(&mut g, ANN, "full", away(600)), Err(Refusal::Busy), "it stands there with a crate on");
+    let item = first(&g, ANN);
+    let ship = g.ship(item).unwrap().0;
+    *g.rover_mut(ANN).unwrap() = tl_sim::rover::RoverState::new(Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, -2.0, -6.0), rot: DQuat::IDENTITY });
+    assert!(g.store_ship(item, tl_world::body::CORRIN));
+    wait(&mut g, 60);
+    assert!(g.rover(ANN).is_none());
+    assert!(!my_rovers(&mut g, ANN)[0].loaded, "nothing that she could take off");
+    ask(&mut g, ANN, "fetch", away(600)).unwrap();
+    wait(&mut g, 2);
+    assert!(my_rovers(&mut g, ANN)[0].in_store);
+    let (_, c) = g.crates().crates().next().expect("the crate is in the world again");
+    assert!(c.on.is_none() && c.held.is_none());
+    let at = g.jobs().ledger().holder(c.item).unwrap().clone();
+    assert_eq!((at.owner, at.place), (ANN, tl_ledger::Place::Site("corrin.freight".into())));
 }
