@@ -12,7 +12,7 @@ fn every_row_of_the_test_menu_goes_to_a_place_that_is_there() {
     for what in ["foot", "ship"] {
         for to in rows.split(&format!("[\"{what}\", \"")).skip(1).map(|r| r.split('"').next().unwrap()) {
             // The server finds these itself.
-            if to == "story" || to.starts_with("animal/") || to.starts_with("beaten/") {
+            if to == "story" || ["animal/", "beaten/", "wreck/"].iter().any(|p| to.starts_with(p)) {
                 continue;
             }
             let spot = find_spot(&world, to).or_else(|| anywhere(&world, Tick(0), to)).unwrap_or_else(|| panic!("{what} {to}: no such place"));
