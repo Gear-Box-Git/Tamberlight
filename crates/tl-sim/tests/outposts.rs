@@ -345,6 +345,18 @@ fn the_hangar_deck_of_the_wreck_is_clear_over_the_lift_engines() {
     }
 }
 
+/// The switches, the generator and both shut doors can be walked up to from the pad.
+#[test]
+fn every_old_switch_of_first_landing_can_be_reached() {
+    let (_, all) = open();
+    let b = *all.iter().find(|b| b.name == "first_landing").unwrap();
+    let inside = Inside::new(b, true);
+    for p in b.place.points.iter().filter(|p| p.moves()) {
+        let way = inside.way(b.place.spawn("arrive_1").unwrap().at, |at| at.distance(p.at) < 0.8);
+        assert!(way.is_ok(), "no way to {}", p.name);
+    }
+}
+
 /// Two rooms of First Landing are shut until somebody brings back the old power. Then people walk right in, and out again.
 #[test]
 fn the_old_doors_of_first_landing_hold_shut_and_let_people_through_open() {

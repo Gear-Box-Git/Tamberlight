@@ -479,6 +479,22 @@ def lamps(p):
         if k != SEALED:                                     # nobody ever mended that one
             lit.cyl("lamp_warm", 0.075, 0.045, b - [0, 0.125, 0], seg=12, bevel=0.01)
             p.light(b - [0, 0.3, 0], WARM, 1.1, 6, far=70, group=POWERED)
+    for k, x in ((BEDS, SCHOOL), (GARDEN, STORE)):          # and one over each door that the power opens
+        r = turn(k)
+        a, b = r @ np.array([x - 0.2, F + 3.0, 0]), r @ np.array([x - 0.95, F + 3.15, 0])
+        m.rod("steel_dark", a, b, 0.022, 6)
+        m.cyl("steel_dark", 0.13, 0.09, b - [0, 0.09, 0], seg=14, r2=0.05, bevel=0.01)
+        lit.cyl("lamp_warm", 0.075, 0.045, b - [0, 0.125, 0], seg=12, bevel=0.01)
+        p.light(b - [0, 0.3, 0], WARM, 1.5, 6, far=70, group=POWERED)
+    for i, lean in enumerate((25, -10, 40)):                # the generator's three dials: the needle rests, or glows upright on fresh glass
+        at = np.array([A + 11 - 4.172, F + 1.35, 2.65 + 0.45 * i])
+        r = turn(WORKS)
+        for mesh, paint, tilt, out in ((m, "paint_white", 115, 0), (lit, "lamp_warm", lean, 0.014)):
+            way = np.array([0, math.cos(math.radians(tilt)), math.sin(math.radians(tilt))])
+            hub = at - [out, 0.06, 0]
+            mesh.rod(paint, r @ hub, r @ (hub + 0.16 * way), 0.005, 5)
+        lit.box("black", (0.008, 0.28, 0.28), r @ (at - [0.005, 0, 0]), r, bevel=0.002)
+        lit.box("lamp_warm", (0.004, 0.012, 0.2), r @ (at - [0.012, 0.11, 0]), r, bevel=0)
     grow = turn(GARDEN) @ np.array([STORE + 1.25, F + 1.58, 3.25])
     lit.box("lamp_cool", (1.4, 0.02, 0.12), grow, turn(GARDEN), bevel=0.004)
     p.light(grow - [0, 0.15, 0], "#FFB8D8", 0.9, 2.6, far=40, group=POWERED)
