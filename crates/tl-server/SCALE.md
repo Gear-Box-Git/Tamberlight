@@ -106,6 +106,16 @@ Nobody was dropped in any of them. From 400 on one pad the pretend players need 
 | Before crowds on foot were made cheap | 28 ms | 40 to 48 ms | not noted |
 | Now, with ships flown side by side | 18 ms | 27 to 32 ms | 61 ms |
 
+Twenty minutes of it on 2 January 2027, 500 players:
+
+| Minute | Middle of all ticks | Slowest in a hundred | Memory of game and players | Save |
+|---|---|---|---|---|
+| 1 | 16.5 ms | 26 ms | 175 MB | 11.0 MB |
+| 10 | 19.8 ms | 31 ms | 175 MB | 15.1 MB |
+| 20 | 21.8 ms | 33 ms | 186 MB | 19.8 MB |
+
+The slowest single tick took 139 ms. Ticks get slower as time goes by, and why is not known yet, so hours at this load are not shown to work.
+
 A tick may take 33 ms. Each player is sent about 245 kbit/s of who is where and 18 kbit/s of news. The first tick after all 500 join at the same moment takes about half a second.
 
 The 5,000 simulated residents (`residents.rs`) are part of this. Working out where all of them are takes 0.4 ms, once a minute. Players near a town are told who stands there when it changes, and nothing in the snapshots.
