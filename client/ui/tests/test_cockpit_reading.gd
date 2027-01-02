@@ -10,7 +10,7 @@ const NEAR_FLOOR := 10.0 ## capital height in picture pixels, for what is flown 
 const REST_FLOOR := 8.0
 const OWN := 2.5 ## metres: further off than this a screen is another post's, not the pilot's
 ## The pilot's screens whose glass is too small or too far for the floor with the smallest letters we draw.
-## Only the ship's model can mend these. A screen that gets better must leave this list.
+## Only the ship's model can mend these.
 const SMALL_GLASS: Array[String] = [
 	"meridian/screen_load", "meridian/screen_main", "relay/screen_crew", # part under a hood, and the rest is not enough
 	"drudge/screen_radar", # 2.3 m off
@@ -322,10 +322,7 @@ func test_letters_can_be_read_from_the_seat() -> void:
 				small.append("%s/%s" % [name, s["name"]])
 		ship.free()
 	check(seen_ships >= 21, "every ship with a pilot's seat was measured: %d" % seen_ships)
-	small.sort()
-	var known := SMALL_GLASS.duplicate()
-	known.sort()
-	same(small, known, "the pilot's screens under the floor")
+	_none_new(small, SMALL_GLASS, "the pilot's screens under the floor")
 
 
 ## What is still behind something, which only the ship's model can mend. A word is listed when more than two
@@ -382,7 +379,13 @@ func test_the_ship_hides_none_of_the_pilots_words() -> void:
 			if not lost.is_empty():
 				hidden.append("%s/%s: %s" % [name, s["name"], ", ".join(lost)])
 		ship.free()
-	hidden.sort()
-	var known := STILL_HIDDEN.duplicate()
-	known.sort()
-	same(hidden, known, "words behind something of the ship")
+	_none_new(hidden, STILL_HIDDEN, "words behind something of the ship")
+
+
+## Only what is not listed is a fault. Ships are mended in other pull requests than this list, so what is mended is
+## only named here: take it off the list, and its row out of UiCockpitScreens.OPEN if nothing hides the glass now.
+func _none_new(found: Array[String], known: Array[String], what: String) -> void:
+	same(found.filter(func(s: String) -> bool: return s not in known), [], what + " that are not listed")
+	for s in known:
+		if s not in found:
+			print("mended, take it off the list: ", s)
