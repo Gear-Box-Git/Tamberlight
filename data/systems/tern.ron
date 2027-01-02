@@ -3,7 +3,7 @@
 (
     name: "Tern",
     half: (11.65, 4.1, 20.0),
-    flaps: Some(((7.75, -2.28, 13.91), (2.73, 0.25, 0.99))), // the right one: middle and half size
+    flaps: Some(((7.75, -2.28, 14.04), (2.73, 0.25, 0.86))), // the right one: middle and half size
     hull: 1080.0,
     structure: 860.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -33,14 +33,14 @@
     doors: [(0, 1), (1, 2), (2, 3), (4, 5), (5, 6), (6, 7), (7, 8), (8, 9), (9, 10)],
     passages: [(2, 9)],
     bays: [
-        (part: Reactor, room: 0, at: (-0.6, -1.05, 4.64), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
-        (part: Cooler, room: 0, at: (1.58, -1.72, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
-        (part: Shield, room: 0, at: (1.58, -1.14, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
-        (part: LongDrive, room: 0, at: (0.95, -0.9, 5.55), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
-        (part: AirPlant, room: 0, at: (1.58, -0.55, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
-        (part: Scanner, room: 10, at: (0.0, 1.93, -17.16), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
-        (part: Engines, room: 0, at: (0.0, -1.3, 5.54), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
-        (part: Tanks, room: 0, at: (-1.54, -1.3, 5.36), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+        (part: Reactor, room: 0, at: (-0.6, -1.05, 4.64), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (-0.57, -0.65, 5.836), faces: (0.0, 0.0, -1.0), wide: 0.4))),
+        (part: Cooler, room: 0, at: (1.58, -1.72, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.545, -1.58, 4.6), faces: (-1.0, 0.0, 0.0), wide: 0.6))),
+        (part: Shield, room: 0, at: (1.58, -1.14, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.524, -1.08, 4.6), faces: (-1.0, 0.0, 0.0), wide: 0.6))),
+        (part: LongDrive, room: 0, at: (0.95, -0.9, 5.55), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.03, -0.27, 5.85), faces: (0.0, 0.0, -1.0), wide: 0.4))),
+        (part: AirPlant, room: 0, at: (1.58, -0.55, 4.62), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.55, -0.56, 4.62), faces: (-1.0, 0.0, 0.0), wide: 0.6))),
+        (part: Scanner, room: 10, at: (0.0, 1.93, -17.16), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (1.19, 2.76, -14.934), faces: (0.0, 0.0, -1.0), wide: 0.45))),
+        (part: Engines, room: 0, at: (0.0, -1.3, 5.54), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (-0.56, -1.57, 5.837), faces: (0.0, 0.0, -1.0), wide: 0.4))),
+        (part: Tanks, room: 0, at: (-1.54, -1.3, 5.36), size: 2, fitted: (maker: Dray, grade: C, size: 2), hatch: Some((at: (-0.49, -1.01, 5.843), faces: (0.0, 0.0, -1.0), wide: 0.4))),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -20.0), hp: 120.0, stops: 0.22, mass: 232.0, drag: 12.3),

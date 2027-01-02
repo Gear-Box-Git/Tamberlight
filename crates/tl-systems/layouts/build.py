@@ -3,16 +3,22 @@
 
     python crates/tl-systems/layouts/build.py                 every ship below
     python crates/tl-systems/layouts/build.py conger fry      only these
-    python crates/tl-systems/layouts/build.py --check         say which files are out of date
+    python crates/tl-systems/layouts/build.py --check         say which files are out of date, and which hatches are in a bad place
     ... --models DIR                                          also look for <ship>.json in DIR
 
 Rooms, doors, seats and where each part sits come from client/assets/ships/<ship>/<ship>.json, so
 the engineer's screen, the fires and the places people walk to agree with what is drawn. Room names
 are the model's. A ship whose model is not here is left alone.
 The Ostrell Stoats and Mastiff are balanced by hand against each other. For those only the rooms,
-doors, seats and the places of the parts are written, and the rest of the file is kept.
+doors, seats and the places of the parts and their hatches are written, and the rest of the file is kept.
+
+`hatches.py` beside this finds the service hatch of every bay; it needs `pip install numpy embreex` and about half a
+minute a ship. `look_hatches.py` draws them all. After a ship is rebuilt: run this, mend STAND in tests/reach.rs where
+people now stand elsewhere, run this again, and look at the pictures.
 """
 import itertools, json, pathlib, re, struct, sys
+
+import hatches
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 KINDS = ["Reactor", "Cooler", "Shield", "LongDrive", "AirPlant", "Scanner", "Engines", "Tanks"]
@@ -161,7 +167,16 @@ BASE = dict(  # columns: guns, shield, engines, long drive, air, cooling
 )
 
 
-def write(ship, model):
+def hatch(places, kind):
+    """What a bay's row says of its hatch."""
+    if kind not in places:
+        return ""
+    at, faces, wide = places[kind]
+    three = lambda v, n: "("+", ".join(repr(round(float(x), n)+0.0) for x in v)+")"
+    return f", hatch: Some((at: {three(at, 3)}, faces: {three(faces, 4)}, wide: {f(wide)}))"
+
+
+def write(ship, model, scene):
     maker, blocks, front, turrets, guards, scan, _ = SHIPS[ship]
     fly = flight(ship)
     tough, gun = MAKERS[maker]
@@ -189,8 +204,9 @@ def write(ship, model):
     for k, pairs in (("doors", doors), ("passages", passages)):
         o.append(f"    {k}: [{', '.join(f'({a}, {b})' for a, b in pairs)}],")
     o.append("    bays: [")
+    places = hatches.hatches(ship, model, [(*b, size, 1.6) for b in bays], scene)
     for kind, room, pos in bays:
-        o.append(f"        (part: {kind}, room: {room}, at: {vec(pos)}, size: {size}, fitted: (maker: {maker}, grade: C, size: {size})),")
+        o.append(f"        (part: {kind}, room: {room}, at: {vec(pos)}, size: {size}, fitted: (maker: {maker}, grade: C, size: {size}){hatch(places, kind)}),")
     o += ["    ],", "    plates: ["]
     rows = max(2, round(L/25))
     hp, stops = round(hull*.115, -1), min(.45, .22*tough)
@@ -238,7 +254,7 @@ def write(ship, model):
 BY_HAND = dict(stoat=None, stoat_crew=None, mastiff="missile_room")  # and where the torpedo tubes are loaded
 
 
-def refit(ship, model, text):
+def refit(ship, model, text, scene):
     """Puts the model's rooms into a file balanced by hand."""
     names, boxes, doors, passages, seats, parts = from_model(ship, model)
     bays = place(names, boxes, parts, seats[0][2])
@@ -247,9 +263,10 @@ def refit(ship, model, text):
         body = "".join(f"        {r},\n" for r in rows)
         text, n = re.subn(rf"    {key}: \[\n.*?\n    \],\n", lambda _: f"    {key}: [\n{body}    ],\n", text, flags=re.S)
         assert n == 1, (ship, key)
-    fitted = re.findall(r"(size: \d, fitted: \(maker: [^\n]*\)),\n", text)[:len(KINDS)]
+    fitted = [re.sub(r", hatch: .*", "", x) for x in re.findall(r"(size: \d, fitted: \(maker: [^\n]*)\),\n", text)[:len(KINDS)]]
+    places = hatches.hatches(ship, model, [(*b, *sizes(own)) for b, own in zip(bays, fitted)], scene)
     lines("rooms", room_rows(names, boxes))
-    lines("bays", [f"(part: {k}, room: {r}, at: {vec(p)}, {own}" for (k, r, p), own in zip(bays, fitted)])
+    lines("bays", [f"(part: {k}, room: {r}, at: {vec(p)}, {own}{hatch(places, k)})" for (k, r, p), own in zip(bays, fitted)])
     lines("seats", [f'(name: "{n}", role: {role}, room: {r})' for n, role, r in seats])
     for key, pairs in (("doors", doors), ("passages", passages)):
         text = re.sub(rf"    {key}: \[.*\],", f"    {key}: [{', '.join(f'({a}, {b})' for a, b in pairs)}],", text)
@@ -258,6 +275,25 @@ def refit(ship, model, text):
     if BY_HAND[ship]:
         text = re.sub(r"(torpedo: .*?room: )\d+", rf"\g<1>{names.index(BY_HAND[ship])}", text)
     return text
+
+
+def sizes(row):
+    """Size and reach in a bay's row."""
+    far = re.search(r"reach: ([\d.]+)", row)
+    return int(re.search(r"size: (\d)", row)[1]), float(far[1]) if far else 1.6
+
+
+def read(text):
+    """The bays and hatches in a file, as hatches.py takes them."""
+    rows, have = [], {}
+    nums = lambda s: [float(x) for x in s.split(",")]
+    for b in re.findall(r"\(part: .*", text):
+        kind, room, at = re.search(r"part: (\w+), room: (\d+), at: \(([^)]*)\)", b).groups()
+        rows.append((kind, int(room), nums(at), *sizes(b)))
+        h = re.search(r"hatch: Some\(\(at: \(([^)]*)\), faces: \(([^)]*)\), wide: ([\d.]+)", b)
+        if h:
+            have[kind] = (nums(h[1]), nums(h[2]), float(h[3]))
+    return rows, have
 
 
 def flaps(ship, model):
@@ -317,7 +353,7 @@ def main(args):
         del args[i:i+2]
     check = "--check" in args
     ships = [a for a in args if a != "--check"] or [*SHIPS, *BY_HAND]
-    stale = []
+    stale, wrong, proud = [], [], []
     for ship in ships:
         files = [ROOT/f"client/assets/ships/{ship}/{ship}.json"] + ([extra/f"{ship}.json"] if extra else [])
         model = next((json.loads(p.read_text()) for p in files if p.exists()), None)
@@ -325,15 +361,29 @@ def main(args):
         if model is None:
             print(ship, "left alone: its model is not here")
             continue
-        text = refit(ship, model, path.read_text()) if ship in BY_HAND else write(ship, model)
+        scene, old = hatches.Ship(ship, model), path.read_text()
+        text = refit(ship, model, old, scene) if ship in BY_HAND else write(ship, model, scene)
         if check:
-            if path.read_text() != text:
+            if old != text:
                 stale.append(ship)
+            text = old
         else:
             path.write_text(text)
             print(ship, "written")
+        try:
+            bad, out = hatches.check(ship, model, *read(text), scene)
+        except IndexError:
+            bad, out = [f"{ship}: its rooms are not the model's"], []
+        wrong, proud = wrong+bad, proud+out
+    if proud:
+        print("No flat side to sit on, so these hatches stand out from the machine on a box:", *proud, sep="\n  ")
+    if wrong:
+        print("Hatches in a bad place:", *wrong, sep="\n  ")
     if stale:
         raise SystemExit("out of date: "+", ".join(stale)+". Run crates/tl-systems/layouts/build.py")
+    if wrong:
+        raise SystemExit(1)
 
 
-main(sys.argv[1:])
+if __name__ == "__main__":
+    main(sys.argv[1:])

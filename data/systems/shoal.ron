@@ -3,7 +3,7 @@
 (
     name: "Shoal",
     half: (62.5, 9.0, 70.0),
-    flaps: Some(((35.55, 1.8, 42.88), (16.24, 2.21, 9.46))), // the right one: middle and half size
+    flaps: Some(((35.55, 1.8, 43.45), (16.36, 2.22, 8.89))), // the right one: middle and half size
     hull: 2850.0,
     structure: 2280.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
@@ -18,38 +18,38 @@
     ),
     shield: (sides: 4, strength: 840.0, regen: 71.4),
     rooms: [
-        (name: "whorl", at: (0.0, 1.2, -6.0), half: (3.79, 5.7, 8.0)), // 0
-        (name: "hold", at: (0.0, -2.3, 13.0), half: (5.44, 2.2, 11.0)), // 1
-        (name: "probes", at: (0.0, -2.4, -23.5), half: (4.27, 2.1, 9.5)), // 2
+        (name: "whorl", at: (0.0, 1.2, -6.0), half: (6.1, 5.7, 8.0)), // 0
+        (name: "hold", at: (0.0, -2.3, 13.0), half: (6.9, 2.2, 11.0)), // 1
+        (name: "probes", at: (0.0, -2.4, -23.5), half: (5.3, 2.1, 9.5)), // 2
         (name: "fore", at: (0.0, 1.75, -27.0), half: (1.21, 1.55, 13.0)), // 3
         (name: "aft", at: (0.0, 1.75, 15.0), half: (1.21, 1.55, 13.0)), // 4
-        (name: "canteen", at: (-5.0, 1.7, -20.5), half: (2.19, 1.5, 5.5)), // 5
-        (name: "cabin_a", at: (-5.0, 1.7, -29.8), half: (2.19, 1.5, 2.8)), // 6
-        (name: "cabin_b", at: (-5.0, 1.7, -36.2), half: (2.19, 1.5, 2.8)), // 7
-        (name: "sickbay", at: (5.0, 1.7, -19.25), half: (2.19, 1.5, 4.25)), // 8
-        (name: "wetlab", at: (5.0, 1.7, -28.25), half: (2.19, 1.5, 3.75)), // 9
-        (name: "drylab", at: (5.0, 1.7, -36.0), half: (2.19, 1.5, 3.0)), // 10
-        (name: "maproom", at: (-5.0, 1.7, 8.5), half: (2.19, 1.5, 5.5)), // 11
-        (name: "workshop", at: (-5.0, 1.7, 21.0), half: (2.19, 1.5, 6.0)), // 12
-        (name: "samples", at: (5.0, 1.7, 8.5), half: (2.19, 1.5, 5.5)), // 13
-        (name: "suits", at: (5.0, 1.7, 21.0), half: (2.19, 1.5, 6.0)), // 14
-        (name: "muster", at: (0.0, 1.95, -44.0), half: (3.94, 1.75, 4.0)), // 15
+        (name: "canteen", at: (-5.0, 1.7, -20.5), half: (2.4, 1.5, 5.5)), // 5
+        (name: "cabin_a", at: (-5.0, 1.7, -29.8), half: (2.4, 1.5, 2.8)), // 6
+        (name: "cabin_b", at: (-5.0, 1.7, -36.2), half: (2.4, 1.5, 2.8)), // 7
+        (name: "sickbay", at: (5.0, 1.7, -19.25), half: (2.4, 1.5, 4.25)), // 8
+        (name: "wetlab", at: (5.0, 1.7, -28.25), half: (2.4, 1.5, 3.75)), // 9
+        (name: "drylab", at: (5.0, 1.7, -36.0), half: (2.4, 1.5, 3.0)), // 10
+        (name: "maproom", at: (-5.0, 1.7, 8.5), half: (2.4, 1.5, 5.5)), // 11
+        (name: "workshop", at: (-5.0, 1.7, 21.0), half: (2.4, 1.5, 6.0)), // 12
+        (name: "samples", at: (5.0, 1.7, 8.5), half: (2.4, 1.5, 5.5)), // 13
+        (name: "suits", at: (5.0, 1.7, 21.0), half: (2.4, 1.5, 6.0)), // 14
+        (name: "muster", at: (0.0, 1.95, -44.0), half: (4.7, 1.75, 4.0)), // 15
         (name: "bridge", at: (0.0, 3.07, -59.0), half: (8.6, 2.52, 11.0)), // 16
-        (name: "engines", at: (0.0, 2.7, 38.5), half: (4.56, 2.5, 10.5)), // 17
-        (name: "garden", at: (0.0, 5.4, -22.5), half: (3.56, 1.5, 8.5)), // 18
-        (name: "officers", at: (0.0, 5.3, 9.5), half: (3.02, 1.4, 7.5)), // 19
+        (name: "engines", at: (0.0, 2.7, 38.5), half: (5.9, 2.5, 10.5)), // 17
+        (name: "garden", at: (0.0, 5.4, -22.5), half: (4.1, 1.5, 8.5)), // 18
+        (name: "officers", at: (0.0, 5.3, 9.5), half: (3.4, 1.4, 7.5)), // 19
     ],
     doors: [(0, 1), (0, 2), (0, 3), (0, 4), (0, 18), (0, 19), (3, 15), (15, 16), (4, 17), (3, 5), (3, 6), (3, 7), (3, 8), (3, 9), (3, 10), (4, 11), (4, 12), (4, 13), (4, 14)],
     passages: [],
     bays: [
-        (part: Reactor, room: 17, at: (0.0, 1.2, 36.83), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
-        (part: Cooler, room: 17, at: (2.94, 1.2, 32.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
-        (part: Shield, room: 17, at: (3.13, 1.2, 37.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
-        (part: LongDrive, room: 17, at: (0.0, 1.2, 42.81), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
-        (part: AirPlant, room: 17, at: (2.83, 1.2, 46.4), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
-        (part: Scanner, room: 10, at: (5.04, 1.2, -34.6), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
-        (part: Engines, room: 17, at: (-2.83, 1.2, 46.4), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
-        (part: Tanks, room: 17, at: (3.13, 1.2, 42.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+        (part: Reactor, room: 17, at: (0.0, 1.2, 36.83), size: 4, fitted: (maker: Reefwright, grade: C, size: 4), hatch: Some((at: (0.0, 1.21, 36.834), faces: (0.0, 0.0, -1.0), wide: 0.8))),
+        (part: Cooler, room: 17, at: (2.94, 1.2, 32.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4), hatch: Some((at: (3.005, 1.29, 32.01), faces: (-1.0, 0.0, 0.0), wide: 0.7))),
+        (part: Shield, room: 17, at: (3.13, 1.2, 37.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4), hatch: Some((at: (3.311, 1.49, 36.89), faces: (-1.0, 0.0, 0.0), wide: 0.45))),
+        (part: LongDrive, room: 17, at: (0.0, 1.2, 42.81), size: 4, fitted: (maker: Reefwright, grade: C, size: 4), hatch: Some((at: (0.0, 1.45, 43.057), faces: (0.0, 0.0, -1.0), wide: 0.8))),
+        (part: AirPlant, room: 17, at: (2.83, 1.2, 46.4), size: 4, fitted: (maker: Reefwright, grade: C, size: 4), hatch: Some((at: (3.065, 1.29, 46.4), faces: (-1.0, 0.0, 0.0), wide: 0.8))),
+        (part: Scanner, room: 10, at: (5.34, 1.2, -34.6), size: 4, fitted: (maker: Reefwright, grade: C, size: 4), hatch: Some((at: (5.962, 1.95, -34.59), faces: (-1.0, 0.0, 0.0), wide: 0.45))),
+        (part: Engines, room: 17, at: (-2.83, 1.2, 46.4), size: 4, fitted: (maker: Reefwright, grade: C, size: 4), hatch: Some((at: (-2.733, 1.19, 46.4), faces: (1.0, 0.0, 0.0), wide: 0.8))),
+        (part: Tanks, room: 17, at: (3.13, 1.2, 42.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4), hatch: Some((at: (3.514, 1.29, 41.98), faces: (-1.0, 0.0, 0.0), wide: 0.8))),
     ],
     plates: [
         (name: "nose", at: (0.0, 0.0, -70.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
