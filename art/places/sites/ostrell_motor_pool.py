@@ -3,6 +3,8 @@
 Put it on Hale at lat 34.275, lon 15.942, y = 0 set 1.6 m above the ground there, with -Z north and the road running along Z.
 Two lanes go straight through. An office deck at y = 4 looks down on the floor.
 """
+import math
+
 import numpy as np
 
 from ..kit import drift
@@ -190,9 +192,19 @@ def build():
     sl(hoist, "yellow", -1.5, 1.5, -0.12, 0.02, -3.4, 3.4, bevel=0.03)
     for i in range(12):
         sl(hoist, "black", -1.45, 1.45, 0.02, 0.026, -3.3 + 0.56 * i, -3.1 + 0.56 * i, bevel=0)
-    for s in (-1, 1):
-        hoist.beam("steel_dark", (s * 1.2, -0.1, -2.8), (s * 1.2, -1.9, 0), 0.14)
-        hoist.beam("steel_dark", (s * 1.2, -0.1, 2.8), (s * 1.2, -1.9, 0), 0.14)
+    for z in (-3.34, 3.34):  # stops for the wheels
+        hoist.box("steel_dark", (2.7, 0.12, 0.1), (0, 0.08, z), bevel=0.02)
+    well = Mesh()
+    sl(well, "steel_dark", -9.56, -6.44, 0.0, 0.006, 5.54, 12.46, bevel=0)  # the plate lies in a frame let into the floor
+    for x in (-1.15, 1.15):
+        for z in (-2.6, 2.6):  # four rams that come straight up out of their wells
+            hoist.cyl("steel_satin", 0.1, 1.9, (x, -2.0, z), seg=24)
+            hoist.cyl("steel_dark", 0.17, 0.05, (x, -0.17, z), seg=24)
+            well.lathe("steel", [(0.25, 0.006), (0.25, 0.03), (0.235, 0.04), (0.115, 0.04), (0.115, 0.006)], (x - 8, 0, z + 9), seg=28, color=0.6)
+            for k in range(6):
+                a = math.pi * k / 3
+                well.cyl("steel_satin", 0.016, 0.012, (x - 8 + 0.18 * math.cos(a), 0.04, z + 9 + 0.18 * math.sin(a)), seg=6)
+    p.own_mesh("hoist_well", well)
     hoist.collide((3.0, 0.14, 6.8), (0, -0.05, 0))
     p.moving("lift_hoist", "lift", hoist, (-8, 0.02, 9), (0, 1.8, 0), 5.0, radius=2.6, use_at=(-11, 0, 9))
     p.put("ob_p_carrier", (4.0, 0, 10.5), 180)
