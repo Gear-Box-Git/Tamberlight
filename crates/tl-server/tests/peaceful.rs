@@ -78,15 +78,21 @@ impl Play {
             (0..30).for_each(|_| g.step(|_, _| Control::None));
         }
         g.step(|_, _| Control::None);
-        let job = g.jobs().offers(ANN).into_iter().find(|o| o.def == key).ok_or("nobody offers it")?.id;
-        g.request(ANN, TxId(rand::random()), Action::AcceptJob { offer: job }).map_err(|e| format!("it cannot be taken: {e:?}"))?;
         let ship = g.jobs().player(ANN).unwrap().first_ship;
         let hull = g.ship(ship).unwrap().0;
-        let on = g.jobs().job(job).map_or(0, |j| j.crew.len());
+        let mut p = Play { g, crew, job: 0, def: content.jobs[key].clone(), ship, hull, careless, turn: 0 };
+        let job = p.g.jobs().offers(ANN).into_iter().find(|o| o.def == key).ok_or("nobody offers it")?.id;
+        if p.ask(ANN, Action::AcceptJob { offer: job }).is_err() {
+            // Somebody who is hurt does not wait for a flight from the other port.
+            p.park(port(&content.sites[&p.def.from].station).ok_or("it is given out nowhere")?)?;
+            p.ask(ANN, Action::AcceptJob { offer: job }).map_err(|e| format!("it cannot be taken: {e}"))?;
+        }
+        p.job = job;
+        let on = p.g.jobs().job(job).map_or(0, |j| j.crew.len());
         if on != people {
             return Err(format!("{on} people are on it, not {people}"));
         }
-        Ok(Play { g, crew, job, def: content.jobs[key].clone(), ship, hull, careless, turn: 0 })
+        Ok(p)
     }
 
     fn state(&self) -> Option<(u8, u32)> {
@@ -472,7 +478,8 @@ fn all(people: usize, careless: bool, least: i64) {
     let mut content = Content::load(&data()).unwrap();
     // Each is played by somebody new, who has done nothing that it may come after.
     content.jobs.values_mut().for_each(|d| d.after = None);
-    let list = Mutex::new(jobs(&content));
+    // What somebody begins with is theirs alone.
+    let list = Mutex::new(jobs(&content).into_iter().filter(|k| people == 1 || content.begun_with(k).is_none()).collect::<Vec<_>>());
     let (bad, n) = (Mutex::new(Vec::new()), list.lock().unwrap().len());
     std::thread::scope(|s| {
         for _ in 0..std::thread::available_parallelism().map_or(2, usize::from).min(4) {
@@ -500,4 +507,148 @@ fn a_careful_pilot_alone_finishes_every_job() {
 #[test]
 fn a_careless_crew_of_two_finishes_every_job_for_less() {
     all(2, true, 10);
+}
+
+/// Metres from a spot to the nearest solid box of any building. Doors and lifts count as shut.
+fn room(at: &Pose) -> f64 {
+    let gap = |b: &Built| {
+        let here = b.pose.rot.inverse() * (at.pos - b.pose.pos);
+        b.place.colliders.iter().map(move |c| ((c.rot.inverse() * (here - c.at)).abs() - c.half).max(DVec3::ZERO).length()).fold(f64::INFINITY, f64::min)
+    };
+    scene().iter().filter(|b| b.pose.frame == at.frame).map(gap).fold(f64::INFINITY, f64::min)
+}
+
+/// What is wrong with where a point is.
+fn unclear(world: &tl_world::World, m: &Mark) -> Option<String> {
+    if m.near.aboard().is_some() || m.by == By::Landed {
+        return None;
+    }
+    let at = m.pose();
+    let ground = tl_sim::ground_under(world, &at, tl_core::Tick(0)).map(|g| g.height);
+    if m.by == By::Ship {
+        // Half of a wide gate at least, and room for the ship.
+        let wants = (m.tall.unwrap_or(m.radius) * 0.5).max(20.0);
+        return (room(&at) < wants || ground.is_some_and(|g| g < wants)).then(|| format!("{:.0} m from a building and {ground:?} m from the ground, and a ship wants {wants}", room(&at)));
+    }
+    // Places in free space have no floor outdoors, and people float there.
+    let floats = ground.is_none_or(|g| g > 30.0) && matches!(m.near, Near::At(_));
+    if let By::Tool(_) = m.by {
+        if m.look == Some(tl_jobs::marks::Look::Person) {
+            return standing(&at, ground);
+        }
+        return (!floats && ground.is_none_or(|g| !(-0.3..3.0).contains(&g))).then(|| format!("nobody can stand by it: {ground:?} m from the ground"));
+    }
+    if floats { None } else { standing(&at, ground) }
+}
+fn standing(at: &Pose, ground: Option<f64>) -> Option<String> {
+    let chest = Pose { pos: at.pos + at.up() * 1.0, ..*at };
+    let on_floor = ground.is_some_and(|g| g.abs() < 0.6);
+    (!on_floor || room(&chest) < 0.3).then(|| format!("nobody can stand there: {ground:?} m from the floor, {:.1} m from a wall", room(&chest)))
+}
+
+/// No point, choice or guard is inside a building or the ground, and the next gate of a race is in sight.
+#[test]
+fn every_point_is_in_the_clear() {
+    tl_world::set_outposts(true);
+    let (content, world) = (Content::load(&data()).unwrap(), tl_world::World::with_sites());
+    let mut bad = Vec::new();
+    for key in jobs(&content) {
+        let (marks, twist) = (content.marks.get(&key).cloned().unwrap_or_default(), content.twists.get(&key));
+        let picks = twist.iter().flat_map(|t| &t.choices).flat_map(|c| (0..c.options.len()).filter_map(|i| c.mark(i)));
+        let guards = twist.iter().filter_map(|t| t.watch.as_ref()).flat_map(|w| &w.eyes).flat_map(|e| {
+            let by = if e.sees == tl_jobs::twists::Sees::Ships { By::Ship } else { By::Foot };
+            e.path.iter().map(move |at| Mark { near: e.near, at: *at, by, radius: 30.0, ..Mark::default() })
+        });
+        for m in marks.iter().cloned().chain(picks).chain(guards) {
+            if let Some(why) = unclear(&world, &m) {
+                bad.push(format!("{key}, step {}, {:?} {:?}: {why}", m.step, m.near, m.at));
+            }
+        }
+        for w in marks.windows(2).filter(|w| w[0].step == w[1].step && w.iter().all(|m| m.by == By::Ship) && w[0].tall.is_none()) {
+            let (a, b) = (w[0].pose(), w[1].pose());
+            let apart = a.pos.distance(b.pos);
+            if a.frame == b.frame && !(w[0].radius..20_000.0).contains(&apart) {
+                bad.push(format!("{key}, step {}: {apart:.0} m from {:?} to {:?}", w[0].step, w[0].at, w[1].at));
+            }
+            if w[1].under.is_some_and(|y| y <= b.pos.y + w[1].radius) {
+                bad.push(format!("{key}, step {}: seen while going through {:?}", w[0].step, w[1].at));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} points:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The game with one more job, which has one of everything.
+fn example() -> Content {
+    tl_world::set_outposts(true);
+    let ron = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    let mut c = Content::load(&data()).unwrap();
+    let twist: tl_jobs::twists::Twist = ron.from_str(include_str!("peaceful_example_twist.ron")).unwrap();
+    c.jobs.insert("example".into(), ron.from_str(include_str!("peaceful_example.ron")).unwrap());
+    c.marks.insert("example".into(), twist.marks.clone());
+    c.twists.insert("example".into(), twist);
+    c
+}
+fn lost(p: &Play) -> u32 {
+    p.g.jobs().job(p.job).unwrap().lost.into()
+}
+
+#[test]
+fn clues_choices_clouds_guests_and_seats_all_work() {
+    let c = example();
+    assert_eq!(play(&c, "example", 1, false), Ok(100));
+    // The wrong valve costs a tenth.
+    assert_eq!(play(&c, "example", 2, true), Ok(90));
+}
+
+#[test]
+fn a_guard_sees_who_walks_up_and_not_who_creeps_by() {
+    let mut p = Play::begin(&example(), "example", 1, false).unwrap();
+    let mut stay = |far: f64, crouch: bool, seconds: u32| {
+        let at = p.floor(Pose { frame: FrameId::Body(7), pos: DVec3::new(40.0, 0.5, 40.0 + far), rot: DQuat::IDENTITY });
+        p.g.move_person(ANN, at);
+        for _ in 0..seconds * 30 {
+            p.g.step(|_, _| Control::Foot(FootInput { crouch, ..Default::default() }));
+        }
+        lost(&p)
+    };
+    assert_eq!(stay(5.0, true, 6), 0, "crouching 5 m away");
+    assert_eq!(stay(5.0, false, 2), 0, "only for a moment");
+    assert_eq!(stay(5.0, false, 3), 10);
+    assert_eq!(stay(5.0, false, 6), 10, "once, until out of sight");
+    stay(30.0, false, 1);
+    assert_eq!(stay(5.0, false, 5), 20);
+}
+
+#[test]
+fn a_rough_ride_and_a_hot_hull_cost_pay() {
+    let mut p = Play::begin(&example(), "example", 1, false).unwrap();
+    while p.state().unwrap().0 < 2 {
+        p.step().unwrap();
+    }
+    p.sit_down();
+    let cloud = p.g.jobs().content().marks["example"][2].clone();
+    let fly = |p: &mut Play, hull: f64, skin: f64, ticks: u32| {
+        for _ in 0..ticks {
+            let s = p.g.ship_mut(p.ship).unwrap();
+            (s.pose, s.vel) = (cloud.pose(), Velocity { linear: DVec3::X * 200.0, angular: DVec3::ZERO });
+            s.visible.skin_temp = skin as f32;
+            p.g.combat_mut().unwrap().systems_mut(p.hull).unwrap().hull = tl_systems::SystemsSpec::tern().hull * hull;
+            p.g.step(|_, _| Control::None);
+        }
+    };
+    let care = |p: &Play| p.g.twists().unwrap().care(p.job).unwrap();
+    fly(&mut p, 1.0, 400.0, 90);
+    let (calm, (_, some)) = (care(&p), p.state().unwrap());
+    assert!(some > 20 && some < 40, "{some} kg in 3 seconds of 10");
+    fly(&mut p, 1.0, 1_500.0, 30);
+    assert_eq!((lost(&p), p.state().unwrap().1), (5, some), "too hot to scoop");
+    let whole = care(&p);
+    assert!(whole < calm && calm < 90.0, "3.3 g is too much for them");
+    fly(&mut p, 0.9, 400.0, 2);
+    assert!((whole - care(&p) - 20.0).abs() < 2.0, "a tenth of the hull is 20 points: {whole} and then {}", care(&p));
+    assert!(p.g.jobs().job(p.job).unwrap().score.is_some_and(|s| s < 85));
+    // Hurt so badly that it is the job's mishap.
+    fly(&mut p, 0.2, 400.0, 2);
+    assert_eq!((care(&p), lost(&p)), (0.0, 25));
 }

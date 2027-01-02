@@ -317,8 +317,9 @@ impl<S: Storage> Jobs<S> {
     fn stands(&self, key: &str, d: &JobDef) -> bool {
         let points = self.content.marks.get(key).into_iter().flatten().map(|m| m.near);
         let choices = self.content.twists.get(key).into_iter().flat_map(|t| &t.choices).map(|c| c.near);
+        let eyes = self.content.twists.get(key).and_then(|t| t.watch.as_ref()).into_iter().flat_map(|w| &w.eyes).map(|e| e.near);
         [&d.from, &d.to].into_iter().all(|site| self.content.sites.get(site).is_none_or(|s| !self.shut.contains(&s.station)))
-            && points.chain(choices).all(|n| !self.shut.iter().any(|s| s == n.station()))
+            && points.chain(choices).chain(eyes).all(|n| !self.shut.iter().any(|s| s == n.station()))
     }
 
     /// The work of the events that are on now: its key, and a number for the event. Each player can take it
