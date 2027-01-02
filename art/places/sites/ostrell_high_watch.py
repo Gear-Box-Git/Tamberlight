@@ -9,6 +9,7 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import H, KIT as OSTRELL, KNEE, LEAN, TALL, armour, bx, mc, plate
 from ..kits.station import KIT as STATION
+from ..stackhouse import dressing as D
 from ..ostrell.common import DOOR_HOLE, UP, bxrim, ground, inside, lift, octagon, outer_door, deck, pad, rail, ramp, room, shell, slab
 
 Y = 36.0
@@ -35,7 +36,7 @@ def build():
     bxrim(m, -6.5, 6.5, -6.9, 6.9, 4.6)
     for y in (0, Y):  # close the wedge between the flat lift wall and the leaning walls beside it
         for s in (-1, 1):
-            plate(m, "grey", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 2.0, y, 1.6), ry(90))
+            plate(m, "grey", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 2.05 - 0.05, y, 1.6), ry(90))
     # watch room, glass on three sides
     room(p, -6, 6, -10.4, 1.6, Y, doors=(("w", 2), ("e", 2)),
          special={**{("n", i): "ob_wall_window" for i in range(3)}, **{(s, i): "ob_wall_window" for s in "we" for i in (0, 1)}, ("s", 1): None})
@@ -122,6 +123,15 @@ def build():
     p.put("ob_p_plot", (0, Y, -4.4), 0, 0.8)
     p.put("ob_p_bunk", (3.2, Y, 1.6 - TALL - 0.5), 180)
     p.put("ob_p_lockers_kit", (-3.6, Y, 1.3), 180)
+    # the corner where the watch lives between turns
+    k = Mesh()
+    D.rug(k, 2.0, 4.5, -2.1, -0.35, "#5B6250", "#C9B295")
+    D.rug(k, -5.0, -2.9, -3.1, -0.7, "#7E3A31", "#C9B295", across=True)
+    D.wall(k, 5.9, -1.5, -90, lambda w: (D.trunk(w, 0, color="#5B6250"), D.trunk(w, 0, 0.3, "#7A4A34", (0.5, 0.24, 0.34)), D.boots(w, 0.6), D.bag(w, -0.8, "#7A4A34")), solid=(0.66, 0.56, 0.42))
+    w = Mesh().merge(k, (0, Y, 0))
+    p.own_mesh("belongings", w, far=45, indoors=True)
+    p.put("ob_p_table", (-3.95, Y, -1.9), 90)
+    p.put("ob_p_heater", (5.3, Y, -3.4), -90)
     p.point("term_relay", "terminal", (0, Y, -8.0), 1.6, label="Relay desk")
     p.point("term_jobs", "terminal", (4, Y, -8.0), 1.6, label="Jobs")
     p.point("bed_1", "bed", (3.2, Y, -0.4), 1.6, label="Sleep")
