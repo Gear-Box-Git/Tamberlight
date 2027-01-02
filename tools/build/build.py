@@ -235,9 +235,9 @@ def licences(out, engine):
 
 
 def import_script_changed():
-    """Has Godot import models again if the script that finishes them has changed, which it does not notice itself.
+    """Has Godot import models again if the scripts that finish them or the materials have changed, which it does not notice itself.
     Returns what to call once they are imported."""
-    now = hashlib.md5(b"".join((CLIENT / "places" / f).read_bytes().replace(b"\r", b"") for f in ("shades.gd", "shade_import.gd"))).hexdigest()
+    now = hashlib.md5(b"".join((CLIENT / f).read_bytes().replace(b"\r", b"") for f in ("places/shades.gd", "places/shade_import.gd", "places/place_glow.gd", "assets/places/materials.json"))).hexdigest()
     last = CLIENT / ".godot/imported/shades.md5"
     if not last.exists() or last.read_text() != now:
         for how in CLIENT.glob("assets/**/*.glb.import"):
