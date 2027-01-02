@@ -59,3 +59,19 @@ An excerpt; `run`, `idle` and `sit_idle` would be listed too.
 ## It cannot see
 
 Clipping between parts; sliding during a blend; flutter kicks played backwards; jumps under the limits or slow glides; a door *exported* open; a sidecar that says something different from what the game does; negative speeds set in Godot scenes or scripts; clips that speed up or slow down their travel. ANI-006, a second pair of eyes, is still needed.
+
+## Reverse play in scripts and scenes (ANI-008)
+
+    python tools/check/anim/reverse.py [folder, default client]
+
+`check.py` judges the clips inside `.glb` files; `reverse.py` reads every `.gd`, `.tscn`, `.tres` and model `.import` for playback turned backwards by hand:
+
+- `play_backwards` and its kin;
+- a negative speed given to `play()` or `play_section()`;
+- a negative `speed_scale`, `custom_speed` or `TimeScale`;
+- ping-pong loops;
+- a number below zero given to anything with `speed` in its name.
+
+Reverse play that is meant says why on the same line: `# reverse: the door shuts as it opened` (`;` in scenes and resources).
+
+It does not see a speed worked out elsewhere (`play(clip, -1, rate)` where `rate` is below zero), nor anything played from Rust. Tests: `python tools/check/anim/test_reverse.py`; CI runs them with the others, over the real client.

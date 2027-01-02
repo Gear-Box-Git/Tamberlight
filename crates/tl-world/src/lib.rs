@@ -25,7 +25,8 @@ mod works;
 
 pub use cave_mesh::Chunk;
 pub use system::{body, outposts_open, set_outposts, World};
-pub use weather::Weather;
+pub use data::StormKind;
+pub use weather::{NearStorm, Strike, Weather};
 
 use glam::DVec3;
 use tl_core::{Pose, Tick};

@@ -381,7 +381,9 @@ impl Combat {
         // One that is shooting gives itself away.
         let loud = if them.quiet < 5.0 { 1.5 } else { 1.0 };
         Some(move |watcher: Option<EntityId>, far: f64| {
-            far < PLAIN || watcher.and_then(|w| self.ships.get(&w)).is_some_and(|me| far < me.sys.sight(&me.spec, &sig) * loud)
+            // Near enough for a window, but not out of the thick of a storm.
+            far < PLAIN * (1.0 - 0.6 * them.track.dust)
+                || watcher.and_then(|w| self.ships.get(&w)).is_some_and(|me| far < me.sys.sight(&me.spec, &sig) * loud * me.track.clear_to(&them.track))
         })
     }
 
@@ -446,6 +448,9 @@ impl Combat {
         }
         self.sync_people(people);
         self.run_raiders(world, doors, next_id);
+        for h in self.ships.values_mut() {
+            h.track.dust = h.track.now().map_or(0.0, |p| world.weather_at(&p.pose, tick).dust);
+        }
         self.work_insides(world);
         self.shake_hands();
         // What flies already comes up to where the ships are now. What is fired now starts from there, and

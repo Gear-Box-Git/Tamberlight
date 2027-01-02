@@ -22,6 +22,7 @@ func _initialize() -> void:
 	var ships := DirAccess.get_directories_at("res://assets/ships")
 	_ship = "all"
 	_crates()
+	_slivers()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
 	var only := Array(OS.get_cmdline_user_args())    # after --, to check just these. tools/build/build.py runs them one by one
 	# A big ship goes in parts, side by side: sight=shut, sight=open or sight=mixed looks round its rooms with the doors
@@ -990,6 +991,15 @@ func _on_the_ground(m: ShipModel) -> void:
 	_ok(d.visible and d.modulate.a > 0.5, "a landed ship leaves the ground under her bright")
 	m.apply_visible({"gear": 0.0}, 0.0)
 	_ok(not d.visible, "the dark patch flies along with the gear up")
+
+
+## Half a millimetre of a doorway round a corner let everything beyond it be drawn.
+func _slivers() -> void:
+	var near := PackedVector3Array([Vector3(-0.5, 0, -1), Vector3(0.5, 0, -1), Vector3(0.5, 2, -1), Vector3(-0.5, 2, -1)])
+	for wide: float in [0.0005, 0.3]:             # of the far doorway, in sight past the edge of the near one
+		var x := 1.0 - wide
+		var far := PackedVector3Array([Vector3(x, 0, -2), Vector3(x + 1.0, 0, -2), Vector3(x + 1.0, 2, -2), Vector3(x, 2, -2)])
+		_ok(ShipRooms._through(Vector3(0, 1, 0), near, far).is_empty() == (wide < 0.01), "a doorway %s m wide past a corner" % wide)
 
 
 ## Reflections see the rooms with their lamps, from a place where nothing is in the way. Under way they see plain boxes,

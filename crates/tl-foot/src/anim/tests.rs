@@ -1167,13 +1167,13 @@ const RIFLE: super::Gun = super::Gun {
     left: Vec3::new(0.0, 0.062, -0.32),
     eye: Vec3::new(0.0, 0.137, 0.15),
     raised: 1.0,
-    aimed: 1.0, loading: None,
+    aimed: 1.0, loading: None, work: None,
 };
 const PISTOL: super::Gun = super::Gun {
     left: Vec3::new(-0.012, -0.014, -0.012),
     eye: Vec3::new(0.0, 0.078, 0.5),
     raised: 1.0,
-    aimed: 1.0, loading: None,
+    aimed: 1.0, loading: None, work: None,
 };
 
 #[test]
@@ -1962,4 +1962,239 @@ fn arms(doing: super::Doing, seed: u32, frame: usize) -> String {
     let mut it = super::manner::Idle::new(&m);
     (0..frame).for_each(|_| it.step(&m, true, true, 0.0, DT as f32));
     format!("{:?}", it.arms)
+}
+
+/// People who do one thing after another at random, moved by the game's own mover and drawn as the game draws
+/// them: each tick of the server is two frames, and steps up are smoothed.
+mod live {
+    use super::*;
+    use crate::testworld::{Gravity, TestWorld, Water};
+    use crate::{Collision, FootInput, FootState};
+    use tl_core::{FrameId, TICK_DT};
+
+    pub struct Seen {
+        pub what: String,
+        /// What changed last, and how many frames ago.
+        pub last: String,
+        pub since: usize,
+        pub frame: Frame,
+    }
+
+    struct Dice(u32);
+    impl Dice {
+        fn roll(&mut self) -> f64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 17;
+            self.0 ^= self.0 << 5;
+            f64::from(self.0) / f64::from(u32::MAX)
+        }
+        fn one<T: Copy>(&mut self, of: &[T]) -> T {
+            of[((self.roll() * of.len() as f64) as usize).min(of.len() - 1)]
+        }
+    }
+
+    pub fn world(kind: &str) -> TestWorld {
+        let mut w = TestWorld::flat();
+        match kind {
+            "land" => {
+                w.stairs(DVec3::new(0.0, 0.0, -6.0), 8, 0.18, 0.28, 3.0);
+                w.ramp(DVec3::new(6.0, 0.0, -4.0), 0.35, 8.0, 3.0);
+                w.block(DVec3::new(-6.0, 0.3, -4.0), DVec3::new(1.5, 0.3, 1.5));
+                w.block(DVec3::new(-6.0, 0.8, 4.0), DVec3::new(1.5, 0.8, 1.5));
+                w.room(DVec3::new(0.0, 5.0, 0.0), DVec3::new(12.0, 5.0, 12.0));
+            }
+            "water" => {
+                w.room(DVec3::new(0.0, 5.0, 0.0), DVec3::new(12.0, 5.0, 12.0));
+                w.ramp(DVec3::new(0.0, 0.0, 5.0), 0.35, 14.0, 24.0);
+                w.water.push(Water { centre: DVec3::new(0.0, 1.5, 0.0), half: DVec3::new(12.0, 1.5, 12.0), rot: DQuat::IDENTITY, flow: DVec3::ZERO });
+            }
+            _ => {
+                w.room(DVec3::new(0.0, 5.0, 0.0), DVec3::new(8.0, 5.0, 8.0));
+                w.gravity = Gravity::None;
+            }
+        }
+        w
+    }
+
+    /// `hands`: also use tools, guns, the slate and crates. One thing changes at a time.
+    pub fn play(rig: &Rig, kind: &str, seed: u32, seconds: f64, hands: bool) -> Vec<Seen> {
+        let w = world(kind);
+        let start = DVec3::new(0.0, 0.01, 9.0).min(DVec3::splat(7.0));
+        let mut s = FootState::new(FrameId::System, start, DVec3::Y, 0.0);
+        let mut dice = Dice(seed * 7919 + 13);
+        let mut i = FootInput::default();
+        let mut a = Animator::new(rig.clone());
+        let (mut next, mut lag, mut expected) = (1.0, DVec3::ZERO, None::<DVec3>);
+        let (mut last, mut since) = ("start".to_string(), 0);
+        let mut more = standing();
+        let mut pitch = 0.0;
+        let (mut turn, mut doing) = (0.0, "stands".to_string());
+        let ground = |from: DVec3, reach: DVec3| w.ray(from, reach).map(|h| (h.point, h.normal));
+        let mut out = vec![];
+        let ticks = (seconds / TICK_DT) as usize;
+        for n in 0..ticks {
+            next -= TICK_DT;
+            if next < 0.0 {
+                next = dice.one(&[0.15, 0.4, 0.9, 1.6]);
+                let (was, now);
+                was = doing.clone();
+                i.jump = false;
+                match (dice.roll() * if hands { 8.0 } else { 5.0 }) as usize {
+                    0 | 1 => {
+                        let k = dice.one(&[0.0, 0.3, 1.0, 1.0]);
+                        let deg = dice.one(&[0.0, 0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]);
+                        i.run = dice.roll() < 0.5;
+                        i.move_dir = heading(deg) * k;
+                        if kind != "land" {
+                            i.move_dir.y = dice.one(&[0.0, 0.0, 0.7, -0.7]);
+                            i.move_dir = i.move_dir.clamp_length_max(1.0);
+                        }
+                        now = if k == 0.0 { "stands".into() } else { format!("{} {k} at {deg}", if i.run { "runs" } else { "walks" }) };
+                    }
+                    2 => {
+                        i.crouch = !i.crouch;
+                        now = format!("{doing}, crouch {}", i.crouch);
+                    }
+                    3 => {
+                        i.jump = true;
+                        now = format!("{doing}, jump");
+                    }
+                    4 => {
+                        turn = dice.one(&[0.0, 0.0, 1.5, -1.5, 5.0, -5.0]);
+                        pitch = dice.roll() * 2.0 - 1.0;
+                        now = format!("{doing}, turns {turn}");
+                    }
+                    5 => {
+                        // One gun goes away before another comes out.
+                        let gun = match more.gun {
+                            Some(g) => dice.one(&[None, Some(g), Some(g)]),
+                            None => dice.one(&[Some(RIFLE), Some(PISTOL)]),
+                        };
+                        let (raised, aimed) = dice.one(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]);
+                        more.gun = gun.map(|g| super::super::Gun { raised, aimed, ..g });
+                        now = format!("{doing}, gun {:?}", more.gun.map(|g| (g.left.z, raised, aimed)));
+                    }
+                    6 => {
+                        more.tool = dice.one(&[ToolPose::None, ToolPose::Low, ToolPose::Aim, ToolPose::Patch]);
+                        more.reading = dice.roll() < 0.3;
+                        now = format!("{doing}, tool {:?} {}", more.tool, more.reading);
+                    }
+                    _ => {
+                        let on = more.left_hand.is_none();
+                        let size = rig.at(Bone::ThighL).y / 0.93;
+                        let grip = |x: f32| Grip { pos: Vec3::new(x, 1.0, -0.33) * size, fingers: Vec3::NEG_Z, palm: Vec3::new(-x, 0.0, 0.0).normalize() };
+                        more.left_hand = on.then(|| grip(-0.21));
+                        more.right_hand = on.then(|| grip(0.21));
+                        now = format!("{doing}, crate {on}");
+                    }
+                }
+                last = format!("{was} -> {now}");
+                since = 0;
+                if now.starts_with("stands") || now.starts_with("runs") || now.starts_with("walks") {
+                    doing = now.split(',').next().unwrap().to_string();
+                }
+            }
+            i.yaw += turn * TICK_DT;
+            i.pitch += (pitch - i.pitch) * 0.25;
+            let old = s;
+            crate::step(&mut s, &i, &w, TICK_DT);
+            if old.stance != s.stance {
+                last = format!("{:?} -> {:?} ({doing})", old.stance, s.stance);
+                since = 0;
+            }
+            for k in [0.5, 1.0] {
+                let now = if k < 1.0 { old } else { s };
+                let v = s.visible(false);
+                let pos = old.pos.lerp(s.pos, k);
+                let vel = old.vel.lerp(s.vel, k);
+                lag += expected.map_or(DVec3::ZERO, |e| e - pos);
+                lag *= (-DT / 0.09).exp();
+                expected = Some(pos + vel * DT);
+                let input = AnimInput {
+                    pos: pos + lag,
+                    rot: old.body_rot().slerp(s.body_rot(), k),
+                    vel,
+                    floor_vel: s.floor_vel,
+                    stance: now.stance,
+                    look_yaw: v.look_yaw,
+                    look_pitch: v.look_pitch,
+                    ..more
+                };
+                let frame = Frame { pose: a.update(&input, &ground, DT as f32), input };
+                out.push(Seen { what: format!("{kind} {seed}, {:.2} s", (n as f64 + k) * TICK_DT), last: last.clone(), since, frame });
+                since += 1;
+            }
+        }
+        out
+    }
+}
+
+#[test]
+fn people_who_do_anything_at_any_moment_never_twist_or_snap() {
+    use crate::Collision;
+    let mut faults = Faults::default();
+    for (rig_no, (name, rig)) in rigs().into_iter().enumerate() {
+        for (kind, hands) in [("land", false), ("land", true), ("water", false), ("air", false)] {
+            let world = live::world(kind);
+            // How often, in frames: knees, elbows and feet turn fast now and then, and never often.
+            let (mut frames, mut jumps, mut flips, mut inside, mut through) = (0, 0, 0, 0, 0);
+            let mut worst = (0.0, String::new());
+            for seed in 0..4 {
+                let seen = live::play(&rig, kind, seed + 10 * rig_no as u32, 20.0, hands);
+                for w in seen[58..].windows(3) {
+                    let [a, b, c] = [&w[0].frame, &w[1].frame, &w[2].frame];
+                    frames += 1;
+                    let mut far = 0.0f64;
+                    for k in 1..c.pose.pos.len() {
+                        let p = |f: &Frame| f.world(f.pose.pos[k]);
+                        far = far.max((p(c) - p(b) * 2.0 + p(a)).length());
+                        let q = |f: &Frame| (f.input.rot.as_quat() * f.pose.rot[k]).normalize();
+                        let turn = (q(b) * q(a).inverse()).angle_between(q(c) * q(b).inverse()).to_degrees();
+                        if turn > worst.0 {
+                            worst = (turn, format!("{} in {}, {} frames after {}", super::BONES[k].1, w[2].what, w[2].since, w[2].last));
+                        }
+                        flips += usize::from(turn > 60.0);
+                    }
+                    jumps += usize::from(far > 0.2);
+                    for i in 0..2 {
+                        let gap = hand_points(&rig, c, i).into_iter().map(|p| off_body(&rig, c, p)).fold(f32::MAX, f32::min);
+                        inside += usize::from(gap < -0.03);
+                        // Feet are in no wall, and under no floor by half a metre.
+                        if matches!(c.input.stance, Stance::Stand | Stance::Crouch) {
+                            let over = c.sole(&rig, i)[0] + DVec3::Y * 0.5;
+                            let hit = world.ray(over, DVec3::NEG_Y).is_some_and(|h| h.point.distance(over) < 1e-6);
+                            through += usize::from(hit);
+                        }
+                    }
+                }
+            }
+            let what = format!("{name}, {kind}{}", if hands { " with things in hand" } else { "" });
+            let share = |n: usize| n as f64 / frames as f64;
+            faults.check(share(flips) < 0.0003, || format!("{what}: a joint snaps round in {flips} of {frames} frames, by {:.0} degrees at {}", worst.0, worst.1));
+            faults.check(share(jumps) < 0.002, || format!("{what}: a joint jumps in {jumps} of {frames} frames"));
+            faults.check(share(inside) < 0.003, || format!("{what}: a hand is in the body in {inside} of {frames} frames"));
+            faults.check(share(through) < 0.002, || format!("{what}: a foot is in a wall in {through} of {frames} frames"));
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn a_hand_that_works_the_bolt_leaves_the_gun_where_it_is() {
+    for (name, rig) in rigs() {
+        let bolt = Grip { pos: Vec3::new(0.05, 0.09, -0.02), fingers: Vec3::new(-0.5, 0.0, -0.9), palm: Vec3::new(-0.3, -0.9, 0.0) };
+        let work = |away: fn(f64) -> f64| play(&rig, 2.2, &floor, |t| AnimInput {
+            gun: Some(super::Gun { work: Some((bolt, away(t) as f32)), ..RIFLE }),
+            ..standing()
+        });
+        let (still, frames) = (work(|_| 0.0), work(|t| ((t - 1.5) * 4.0).clamp(0.0, 1.0)));
+        let (before, after) = (still.last().unwrap(), frames.last().unwrap());
+        let off = before.pose.tool.pos.distance(after.pose.tool.pos);
+        let turned = before.pose.tool.rot.angle_between(after.pose.tool.rot).to_degrees();
+        assert!(off < 0.015 && turned < 3.0, "{name}: the gun moves {off:.3} m and turns {turned:.1} degrees");
+        let palm = after.at(Bone::HandR) + (after.at(Bone::Middle1R) - after.at(Bone::HandR)) * 0.75;
+        let want = after.pose.tool.pos + after.pose.tool.rot * bolt.pos;
+        assert!(palm.distance(want) < 0.03, "{name}: the hand misses the bolt by {:.3} m", palm.distance(want));
+        assert!(worst_pop(&frames[60..]).0 < 0.03, "{name}: {:?}", worst_pop(&frames[60..]));
+    }
 }
