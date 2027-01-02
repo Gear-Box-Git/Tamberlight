@@ -25,13 +25,13 @@ impl Size {
         Self::MOST.iter().find(|(_, most)| fits(most)).map_or(Size::Huge, |s| s.0)
     }
 
-    /// What an open pad takes, by half its sides. The builders' usual pad is made for a Tern, and the longest ships of
-    /// her size may stand out over its ends.
+    /// What an open pad takes, by half its sides. A ship stands on its legs, so one of a Tern's size may
+    /// stick out over the ends of a pad.
     fn on(a: f64, b: f64) -> Self {
         let (long, wide) = (a.max(b) * 2.0, a.min(b) * 2.0);
         match () {
             _ if long >= 210.0 && wide >= 58.0 => Size::Large,
-            _ if long >= 40.0 && wide >= 24.0 => Size::Medium,
+            _ if wide >= 24.0 => Size::Medium,
             _ => Size::Small,
         }
     }

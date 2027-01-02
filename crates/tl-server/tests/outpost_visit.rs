@@ -9,7 +9,7 @@ use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{Ledger, MemoryStorage};
 use tl_market::MarketSpec;
 use tl_server::{game::{Game, Start}, preview::Preview};
-use tl_sim::{pads, scene, Built};
+use tl_sim::{scene, Built};
 use tl_world::body;
 
 type G = Game<MemoryStorage>;
