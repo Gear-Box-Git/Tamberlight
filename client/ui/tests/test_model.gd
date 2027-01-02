@@ -242,6 +242,16 @@ func test_attitude_signs() -> void:
 	same(snappedf(yaw["heading"], 0.1), 90.0, "turning right from north faces east")
 
 
+## The body stays put for a while when somebody looks round, and the compass named the way it faced.
+func test_the_compass_goes_by_the_eyes() -> void:
+	var l := _link()
+	l.game.now = {"connected": true, "context": "foot", "pose": {"frame": {"type": "Body", "value": 7}, "pos": [0.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]},
+		"person": {"look_yaw": PI / 3, "look_pitch": 0.0}}
+	l.pull()
+	same(snappedf(l.state.heading, 0.1), 120.0, "south, and the head turned left to the south-east")
+	l.free()
+
+
 func test_up_at_stations_and_settlements() -> void:
 	var at := func(body: int) -> Dictionary:
 		return {"frame": {"type": "Body", "value": body}, "pos": [40.0, 3.0, 12.0], "rot": [0.0, 0.0, 0.0, 1.0]}

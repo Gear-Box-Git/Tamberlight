@@ -89,6 +89,8 @@ pub enum Fact<'a> {
     Burning { ship: ItemId },
     InAir { ship: ItemId, body: &'a str },
     Landed { ship: ItemId, station: &'a str },
+    /// Flies close by a port, however it came there. May be told again and again.
+    Near { ship: ItemId, station: &'a str },
 }
 
 /// What to send out or change in the world. Collect with [`Jobs::take_notices`] after each call.
@@ -1132,10 +1134,15 @@ impl<S: Storage> Jobs<S> {
             .filter(|job| match fact {
                 Fact::Entered { who, .. } => job.has(who),
                 Fact::Sat { who, ship } => job.has(who) && (job.waiting().next().is_none() || self.all_aboard(job, ship)),
-                Fact::Cleared { ship, .. } | Fact::Left { ship, .. } | Fact::Burning { ship } | Fact::InAir { ship, .. } | Fact::Landed { ship, .. } => self.all_aboard(job, ship),
+                Fact::Cleared { ship, .. } | Fact::Left { ship, .. } | Fact::Burning { ship } | Fact::InAir { ship, .. } | Fact::Landed { ship, .. } | Fact::Near { ship, .. } => self.all_aboard(job, ship),
             })
             .filter_map(|job| {
-                self.moved_on(job, |g| match (g, fact) {
+                let brought = match fact {
+                    Fact::Near { station, .. } => return self.came_near(job, station),
+                    Fact::Landed { station, .. } => self.back_at(job, station),
+                    _ => None,
+                };
+                brought.or_else(|| self.moved_on(job, |g| match (g, fact) {
                     (Goal::Enter(a), Fact::Entered { site: b, .. }) => a == b,
                     (Goal::Clearance(a), Fact::Cleared { station: b, .. }) => a == b,
                     (Goal::Leave(a), Fact::Left { station: b, .. }) => a == b,
@@ -1143,7 +1150,7 @@ impl<S: Storage> Jobs<S> {
                     (Goal::Land(a), Fact::Landed { station: b, .. }) => a == b,
                     (Goal::Sit, Fact::Sat { .. }) | (Goal::Burn, Fact::Burning { .. }) => true,
                     _ => false,
-                })
+                }))
             })
             .collect();
         for job in changed {
@@ -1235,6 +1242,55 @@ impl<S: Storage> Jobs<S> {
         let i = job.next(steps, matches)?;
         let mut job = job.clone();
         job.passed(i, steps);
+        Some(job)
+    }
+
+    /// The leg of the flight that the job is on, if it is on one: its steps from leaving a port to landing at the next.
+    fn leg(&self, job: &Job) -> Option<(std::ops::Range<usize>, &[Step])> {
+        let steps = self.steps(job);
+        let flown = |s: &Step| matches!(s.goal, Goal::Clearance(_) | Goal::Leave(_) | Goal::Burn | Goal::Air(_));
+        let now = usize::from(job.stage);
+        let from = (0..now).rev().take_while(|i| flown(&steps[*i])).last().unwrap_or(now);
+        let to = (now..steps.len()).find(|i| !flown(&steps[*i]))?;
+        matches!(steps[to].goal, Goal::Land(_)).then_some((from..to, steps))
+    }
+
+    /// Where a job that this ship is flying for lands next.
+    pub fn bound_for(&self, ship: ItemId) -> impl Iterator<Item = &str> + '_ {
+        self.jobs.values().filter(move |j| self.all_aboard(j, ship)).filter_map(|j| {
+            let (leg, steps) = self.leg(j)?;
+            if let Goal::Land(port) = &steps[leg.end].goal { Some(port.as_str()) } else { None }
+        })
+    }
+
+    /// Towed or flown back to the port a flight began at: leaving it is asked for again. Otherwise somebody who
+    /// stands in a hangar would be told to start a long burn.
+    fn back_at(&self, job: &Job, station: &str) -> Option<Job> {
+        let (leg, steps) = self.leg(job)?;
+        if matches!(&steps[leg.end].goal, Goal::Land(p) if p == station) {
+            return None; // there and back
+        }
+        let port = |g: &Goal| matches!(g, Goal::Clearance(p) | Goal::Leave(p) if p == station);
+        let left = (leg.start..usize::from(job.stage)).find(|i| port(&steps[*i].goal))?;
+        if (left..usize::from(job.stage)).all(|i| matches!(steps[i].goal, Goal::Clearance(_))) {
+            return None; // she has not left yet
+        }
+        let mut job = job.clone();
+        job.reached = left as u8;
+        job.restage(steps);
+        Some(job)
+    }
+
+    /// Already where the long burn goes, by another way, such as the Wick or a long flight by hand.
+    fn came_near(&self, job: &Job, station: &str) -> Option<Job> {
+        let (leg, steps) = self.leg(job)?;
+        let now = usize::from(job.stage);
+        let there = matches!(&steps[leg.end].goal, Goal::Land(p) if p == station);
+        if steps[now].goal != Goal::Burn || !there {
+            return None;
+        }
+        let mut job = job.clone();
+        job.passed(now, steps);
         Some(job)
     }
 

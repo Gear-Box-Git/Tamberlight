@@ -652,3 +652,82 @@ fn a_rough_ride_and_a_hot_hull_cost_pay() {
     fly(&mut p, 0.2, 400.0, 2);
     assert_eq!((care(&p), lost(&p)), (0.0, 25));
 }
+
+/// Plays a job whose ship runs dry on every flight once and is towed: near where it goes, or near Corrin.
+fn towed(content: &Content, key: &str, near: bool) -> Result<(), String> {
+    let mut p = Play::begin(content, key, 1, false)?;
+    let mut flights = std::collections::BTreeSet::new();
+    for _ in 0..400 {
+        let Some((stage, _)) = p.state() else { return Ok(()) };
+        let now = usize::from(stage);
+        let steps = p.def.steps.clone();
+        let flown = |s: &tl_jobs::Step| matches!(s.goal, Goal::Burn | Goal::Air(_) | Goal::Land(_));
+        let lands = (now..steps.len()).take_while(|i| flown(&steps[*i])).find_map(|i| if let Goal::Land(to) = &steps[i].goal { Some((i, to.as_str())) } else { None });
+        if let Some((_, to)) = lands.filter(|(i, _)| flights.insert(*i)) {
+            let pad = pads(if near { port(to).ok_or("no such port")?.body() } else { body::CORRIN }).first().copied();
+            let Some(pad) = pad else { continue }; // it docks, and has no pads to be towed to
+            p.sit_down();
+            let s = p.g.ship_mut(p.ship).unwrap();
+            (s.pose, s.vel, s.fuel) = (Pose { pos: pad.pos + pad.up() * 20_000.0, ..pad }, Velocity::default(), 0.0);
+            p.g.step(|_, _| Control::None);
+            p.ask(ANN, Action::Say { channel: Channel::Nearby, text: "/tow".into() })?;
+            (0..30).for_each(|_| p.g.step(|_, _| Control::None));
+            let on_the_way = |s: &&tl_jobs::Step| flown(s) || matches!(s.goal, Goal::Clearance(_) | Goal::Leave(_));
+            let from_corrin = steps[..now].iter().rev().take_while(on_the_way).any(|s| matches!(&s.goal, Goal::Leave(p) if p == "corrin"));
+            let goal = p.state().map(|s| &steps[usize::from(s.0)].goal);
+            match goal {
+                // It never was at Corrin on this flight, so no step is for leaving it: the HUD says to, as long as she stands there.
+                Some(Goal::Burn | Goal::Air(_) | Goal::Land(_)) if !p.at_port(to) && !from_corrin => continue,
+                Some(Goal::Burn | Goal::Air(_) | Goal::Land(_)) => return Err(format!("towed from {:?} on the way to {to}, and told to {goal:?} while standing in port", steps[now].goal)),
+                Some(Goal::Clearance(_) | Goal::Leave(_)) if p.at_port(to) => return Err(format!("towed to {to}, and told to {goal:?}")),
+                _ => continue,
+            }
+        }
+        p.step().map_err(|e| format!("step {stage}, {:?}: {e}", steps[now].title))?;
+    }
+    Err("it never ends".into())
+}
+
+#[test]
+fn a_tow_never_leaves_a_job_stuck() {
+    tl_world::set_outposts(true);
+    let mut content = Content::load(&data()).unwrap();
+    content.jobs.values_mut().for_each(|d| d.after = None);
+    let flies = |key: &String| content.jobs[key].steps.iter().any(|s| matches!(s.goal, Goal::Land(_)));
+    let all: Vec<_> = jobs(&content).into_iter().filter(flies).flat_map(|k| [(k.clone(), true), (k, false)]).collect();
+    let bad: Vec<_> = all.iter().filter_map(|(key, near)| towed(&content, key, *near).err().map(|e| format!("{key}, near its end {near}: {e}"))).collect();
+    assert!(all.len() > 20 && bad.is_empty(), "{} of {} failed:\n{}", bad.len(), all.len(), bad.join("\n"));
+}
+
+/// The stuck job of somebody who was towed back before the game knew what to do about it, in a save.
+#[test]
+fn a_job_stuck_after_a_tow_comes_right_when_the_game_opens() {
+    tl_world::set_outposts(true);
+    let disk = MemoryStorage::new();
+    let content = Content::load(&data()).unwrap();
+    let open = || {
+        let mut g = Game::open(disk.clone(), content.clone(), HashMap::from([("tern".to_string(), ShipSpec::tern())]), 1_000).unwrap();
+        g.start = Start::Seat;
+        g.offer_all_work(true);
+        g.join(ANN, "Ann").unwrap();
+        g
+    };
+    let mut g = open();
+    let (ship, offer) = (g.jobs().player(ANN).unwrap().first_ship, g.jobs().offers(ANN).into_iter().find(|o| o.def == "first_repair").unwrap().id);
+    g.request(ANN, TxId(7), Action::AcceptJob { offer }).unwrap();
+    let goal = |g: &G| content.jobs["first_repair"].steps[usize::from(g.jobs().job(offer).unwrap().stage)].goal.clone();
+    g.tell_jobs(Fact::Sat { who: ANN, ship });
+    // Told that she left, she stands in her hangar all the same, as after such a tow.
+    g.tell_jobs(Fact::Left { ship, station: "corrin" });
+    assert_eq!(goal(&g), Goal::Burn);
+    g.save();
+    drop(g);
+    let mut g = open();
+    assert_eq!(goal(&g), Goal::Clearance("corrin".into()));
+    // And by hand all the way, or with the Wick, she is there without a burn.
+    g.tell_jobs(Fact::Left { ship, station: "corrin" });
+    g.tell_jobs(Fact::Near { ship, station: "corrin" });
+    assert_eq!(goal(&g), Goal::Burn, "only just out of the door");
+    g.tell_jobs(Fact::Near { ship, station: "vantry" });
+    assert_eq!(goal(&g), Goal::Air("oru".into()));
+}

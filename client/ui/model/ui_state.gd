@@ -35,7 +35,7 @@ var heading := 0.0 ## degrees, 0 north, clockwise
 var markers: Array = []
 ## Places the law has called a marshal to, shaped as `markers`. Shown on foot and flying alike.
 var calls: Array = []
-## {"title", "steps": [{"text", "done"}], "hint": how to do the step}
+## {"title", "steps": [{"text", "done"}], "hint": what to do and where, "how": with which buttons, see UiHow}
 var objective := {}
 ## What can be done right now: [{"action": id, "text", "hold": bool, "off": reason or ""}]
 var prompts: Array = []
