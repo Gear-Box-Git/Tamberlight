@@ -713,7 +713,7 @@ def cy_taxi_cab(m):
     (rx_, h, rz), door, w = CAB["room"], CAB["doorway"], CAB["wall"]
     ox, oz, low = rx_ + 2 * w, rz + 2 * w, 0.95
     m.box("steel_dark", (2 * ox, 0.1, 2 * oz), (0, -0.05, 0), bevel=0.01)
-    m.box("rubber", (2 * rx_, 0.012, 2 * rz), (0, 0.006, 0), bevel=0)
+    m.box("steel_dark", (2 * rx_, 0.012, 2 * rz), (0, 0.006, 0), bevel=0)
     m.box("yellow", (2 * ox - 0.1, 0.2, 2 * oz - 0.06), (0, -0.19, 0), bevel=0.05)
     m.box("yellow", (2 * ox + 0.06, 0.14, 2 * oz), (0, h + 0.09, 0), bevel=0.05)
     m.box("white", (2 * rx_, 0.02, 2 * rz), (0, h + 0.01, 0), bevel=0)
@@ -736,7 +736,7 @@ def cy_taxi_cab(m):
             m.cyl("white", 0.3, 0.78, (at, -0.16, z), seg=18)
             m.cyl("steel_dark", 0.25, 0.1, (at, 0.6, z), seg=18)
             m.cyl("steel_dark", 0.22, 0.1, (at, -0.24, z), seg=18)
-        m.box("lamp_warm" if s > 0 else "red", (0.03, 0.12, 0.5), (s * (CAB_LONG - 0.02), 0.4, 0), bevel=0)
+        m.box("lamp_warm", (0.03, 0.12 if s > 0 else 0.04, 0.5), (s * (CAB_LONG - 0.02), 0.4, 0), bevel=0)
     for z, parts in ((rz + w, ((-rx_, rx_),)), (-rz - w, ((-rx_, -door), (door, rx_)))):
         for a, b in parts:
             mid, ln = (a + b) / 2, b - a
@@ -751,7 +751,7 @@ def cy_taxi_cab(m):
             m.box("steel_dark", (rx_ / n, 0.07, 0.01), (-rx_ + (i + 0.5) * rx_ / n, 0.84 - 0.07 * (i // 2 % 2), oz + 0.004), bevel=0)
     m.box("white", (2 * door, 0.014, 0.1), (0, 0.007, -rz + 0.02), bevel=0)
     bx, bh, bz = CAB["bench"]
-    m.box("timber", (2 * bx, 0.05, 2 * bz), (0, bh - 0.025, rz - bz), bevel=0.01)
+    m.box("white", (2 * bx, 0.05, 2 * bz), (0, bh - 0.025, rz - bz), bevel=0.01)
     for x in (-bx + 0.1, bx - 0.1):
         m.box("steel_dark", (0.06, bh - 0.05, 2 * bz - 0.06), (x, (bh - 0.05) / 2, rz - bz), bevel=0)
     m.rod("white", (-1.45, h - 0.2, -0.3), (1.45, h - 0.2, -0.3), 0.018)  # to hold on to
@@ -765,8 +765,8 @@ def cy_taxi_cab(m):
     m.box("steel_dark", (0.05, 4 * TAXI_ROW + 0.16, 0.66), (x + 0.02, y, z), bevel=0.012)
     for i, name in enumerate(TAXI_TO):
         row = y + (1.5 - i) * TAXI_ROW
-        m.box("sign_green", (0.01, TAXI_ROW - 0.03, 0.58), (x - 0.008, row, z), bevel=0)
-        m.text("paint_white", name.upper(), 0.06, (x - 0.014, row - 0.03, z), ry(-90), depth=0)
+        m.box("steel_dark", (0.01, TAXI_ROW - 0.03, 0.58), (x - 0.008, row, z), bevel=0)
+        m.text("white", name.upper(), 0.06, (x - 0.014, row - 0.03, z), ry(-90), depth=0)
 
 
 @piece()
@@ -775,10 +775,10 @@ def cy_taxi_door(m):
     (_, h, rz), wide, w = CAB["room"], 2 * CAB["doorway"] + 0.04, CAB["wall"]
     z = -rz - 2 * w - 0.02
     m.box("yellow", (wide, 0.95, 0.03), (0, 0.48, z), bevel=0.006)
-    m.box("white", (wide, 0.16, 0.03), (0, h - 0.1, z), bevel=0.006)
+    m.box("yellow", (wide, 0.16, 0.03), (0, h - 0.1, z), bevel=0.006)
     m.box("glass", (wide - 0.12, h - 1.14, 0.012), (0, (h + 0.79) / 2, z), bevel=0)
     for x in (-wide / 2 + 0.03, wide / 2 - 0.03):
-        m.box("white", (0.06, h - 0.1, 0.03), (x, h / 2, z), bevel=0.005)
+        m.box("yellow", (0.06, h - 0.1, 0.03), (x, h / 2, z), bevel=0.005)
 
 
 @piece()
@@ -814,9 +814,9 @@ def cy_taxi_stand(m):
     px, pz = TAXI_POST  # the post
     m.box("steel_dark", (0.3, 0.05, 0.6), (px, 0.025, pz), bevel=0.01)
     m.box("yellow", (0.16, 2.3, 0.46), (px, 1.15, pz), bevel=0.03, solid=True)
-    m.box("sign_green", (0.02, 0.4, 0.38), (px - 0.085, 1.35, pz), bevel=0)
-    m.text("paint_white", "CALL", 0.1, (px - 0.097, 1.38, pz), ry(-90), depth=0, track=0.1)
-    m.cyl("red", 0.05, 0.03, (px - 0.09, 1.27, pz), rz(90), seg=12)
+    m.box("steel_dark", (0.02, 0.4, 0.38), (px - 0.085, 1.35, pz), bevel=0)
+    m.text("yellow", "CALL", 0.1, (px - 0.097, 1.38, pz), ry(-90), depth=0, track=0.1)
+    m.cyl("lamp_warm", 0.05, 0.03, (px - 0.09, 1.27, pz), rz(90), seg=12)
     for s in (-1, 1):
         m.text("steel_dark", "TAXI", 0.15, (px + s * 0.083, 1.95, pz), ry(s * 90), depth=0, track=0.05)
     m.box("lamp_warm", (0.1, 0.05, 0.4), (px - 0.09, 2.28, pz), bevel=0)

@@ -123,7 +123,7 @@ def check(root):
     for name in sorted(set(re.findall(r'file!\("(\w+)"\)', placed))):
         text = read(f"client/assets/places/{name}.ron").split("points: [", 1)[-1].split("\n    ],", 1)[0]
         points = re.findall(r'\(name: "(\w+)", kind: "(\w+)", at', text)
-        dead = {re.sub(r"_?\d+$", "", n) for n, k in points if not n.startswith(worded) and (k not in kinds or k == "terminal" and not n.startswith(("term_jobs", "term_shop", "term_port", "term_fuel", "term_ship", "term_call", "term_base", "term_bench")))}
+        dead = {re.sub(r"_?\d+$", "", n) for n, k in points if not n.startswith(worded) and (k not in kinds or k == "terminal" and not n.startswith(("term_jobs", "term_shop", "term_port", "term_fuel", "term_ship", "term_call", "term_base", "term_bench", "taxi_call")))}
         out += [f"thing to use without a prompt: {name} {n}" for n in sorted(dead)]
     return out
 
