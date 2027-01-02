@@ -13,6 +13,7 @@ cargo test -p tl-jobs                   # one crate; -p tl-bots plays the game w
 cargo clippy --workspace --all-targets -- -D warnings
 python3 tools/check/budget/budget.py    # weigh every model
 python3 tools/check/words/words.py      # everything the game can say has words
+python3 tools/check/print/bars.py --since origin/main   # no stand-in print on models you changed
 python3 tools/check/coverage/ticks.py   # every ticked requirement names a test
 ```
 
@@ -23,7 +24,7 @@ Run the tests of what you changed. The long ones run when it lands. Do not run `
 1. Run the tests of what you changed on your own machine. Then, just before the label and not hours earlier, merge the newest `main` into your branch, build, run `cargo metadata > /dev/null`, and commit `Cargo.lock` if it changed. Most that fail to land clash with something that landed in between, or no longer build with it.
 2. Open a pull request to `main`, then give it the label `land`:
    `gh api repos/gear-box-git/tamberlight/issues/NUMBER/labels -f "labels[]=land"`
-3. `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main`. If yours fails or clashes, it takes the label off and says why. The label `suspect N` only means that one of N failed and it is finding out which. Mend it and add the label again.
+3. `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main`. If yours fails or clashes, it takes the label off and says why. One whose own quick check `budget` is red does not get on. The label `suspect N` only means that one of N failed and it is finding out which. Mend it and add the label again.
 
 - Go straight to `land`. The label `check` runs the long checks on one pull request alone, on machines that the groups need: GitHub gives us 20 at once. Keep it for what you can't test on your own machine.
 - A change to `.github/workflows` is merged by hand once its checks are green, never by label. One that only touches `.md` files may be merged by hand too, after the quick checks: it does not disturb a group that is being checked.
