@@ -896,7 +896,8 @@
   "tex": null,
   "tile": 2.0,
   "emit": 0.75,
-  "glow": "rooms"
+  "glow": "rooms",
+  "mean": "#836E54"
  },
  "window_dark": {
   "color": "#FFFFFF",
