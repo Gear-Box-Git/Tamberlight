@@ -194,7 +194,7 @@ const HIGH: f64 = 0.4;
 /// How fast a foot goes up or down at the most, standing, metres a second.
 const QUICK: f32 = 5.0;
 /// How far an ankle gives to lay the foot along the ground, radians: toes up or down, and onto its side.
-const ANKLE: (f64, f64) = (0.6, 0.3);
+const ANKLE: (f64, f64) = (0.8, 0.3);
 
 /// The way the top of a foot faces on ground with this normal: no further over than an ankle gives.
 fn ankle(n: DVec3, dir: DVec3, up: DVec3) -> DVec3 {
