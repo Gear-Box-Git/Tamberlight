@@ -129,7 +129,7 @@ def build():
     family_room(p, (0, 0, 17), 180, 2, ("bed_1", "bed_2"))
     p.put("bw_room_8", (10, 0, 8), -90)
     stairwell(p, "stairs", (-9.9, 0, 8), 90, 3)
-    lock(p, "rim_lock", (-15.8, RIM, 8), 90)
+    lock(p, "rim_lock", (-15.82, RIM, 8), 90)  # its floor just behind the face of the stairwell
     q = Mesh()
     shows = ("burrow_log", "burrow_sky", "burrow_relay", "burrow_dish", "burrow_power")
     for i in range(5):  # the listening desk: a curve of receivers round one chair
@@ -211,6 +211,22 @@ def build():
     room_lamp(p, "bw_room_8", (10, 0, 8), -90, 0, 1.2)
     p.put("bw_hooks_2", (2.75, 0, 4.0), 0).put("bw_table_2", (2.85, 0, 11.0), 0).put("bw_chair", (2.6, 0, 10.1), 0)
     room_lamp(p, "bw_node_4", (0, 0, 8))
+    n = Mesh()  # the hall between the four arches
+    h = Walls(p, n, (0, 0, 8), 4.0)
+    h.boards("wens", OCHRE, 2.35, 1.0, arches="wens")
+    h.quilt("n", -3.15, 1.95, 1.2, 1.3, 2)
+    h.fix(pb.sampler, "w", -3.15, 1.75, 1)
+    h.board("w", 3.15, ["b_listen", "b_find", "b_map"])
+    h.fix(pb.clock, "e", -3.15, 2.1, hour=4, minute=20)
+    h.sheet("e", -3.15, "burrow", "b_year", 1.5)
+    h.fix(pb.reading_shelf, "e", 3.1, 1.6, 4)
+    h.herbs("s", 3.15, 2, 2)
+    h.quilt("s", -3.15, 1.95, 1.2, 1.1, 5)
+    for x, z, seed in ((-3.45, 4.6, 5), (-3.45, 11.4, 8)):
+        pb.planter(n, (x, 0, z), 0, 0.22, 0.38, 0.5, seed)
+        n.collide((0.5, 0.9, 0.5), (x, 0.45, z))
+    p.own_mesh("hall_walls", n, far=45, indoors=True)
+    p.put("pr_crate_teal", (-13.05, 0, 9.05), 4).put("pr_crate_white", (-13.05, 1.25, 9.05), -6)
     p.put("bw_rug", (0, 0, 8))
     p.light((0, 3.1, 8), WARM_LIGHT, 3.2, 9, shadow=True, far=50).light((10, 3.0, 8), WARM_LIGHT, 2.4, 8, far=50)
     for x, y, z in ((0, 6.5, -4), (-14, 6, -34), (14, 6, -34)):
