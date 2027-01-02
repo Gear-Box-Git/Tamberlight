@@ -32,7 +32,7 @@ pub const MOST: usize = 20;
 const PORTS: [(u16, &str, u64, (u64, u64)); 3] =
     [(body::CORRIN, "corrin_ring", 70, (70, 200)), (body::VANTRY, "vantry", 80, (60, 150)), (SILL_CAMP, "sill_camp", 300, (90, 240))];
 /// Its number in `data/world/sites.ron`. Without the outposts it is not there.
-const SILL_CAMP: u16 = 66;
+const SILL_CAMP: u16 = 86;
 /// Moorings at a port whose pads are players' own.
 const MOORINGS: usize = 6;
 /// The longest lane, metres: past this nobody at the port can see a ship. `sight.rs` shows them up to 110 km.
