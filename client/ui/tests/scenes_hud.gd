@@ -64,6 +64,16 @@ static func hud_busy(root: Node) -> UiHud:
 	return h
 
 
+## Setting the radio while others talk on it.
+static func hud_radio(root: Node) -> UiHud:
+	var h := _make(root, "foot", ["Ari", "I will watch the ramp."])
+	h.state.said.emit({"who": "Far Away", "text": "Anyone hauling to Oru?", "channel": {"type": "Radio", "value": 4}, "kind": "chat"})
+	h.state.talking = ["Far Away", "Ari", "You"]
+	h.state.talking_on = {"Far Away": "channel 4", "You": "company"}
+	h.radio.open()
+	return h
+
+
 static func _make(root: Node, scene: String, line: Array) -> UiHud:
 	var s := UiState.new()
 	UiDemo.fill(s, scene)

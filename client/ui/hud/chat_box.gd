@@ -4,7 +4,6 @@ extends PanelContainer
 
 signal opened(on: bool)
 
-const CHANNELS: Array[String] = ["Nearby", "Party"]
 const HINTS: Array[String] = ["Type, then Enter. Lost? /back. Ship stuck? /tow", "Type, then Enter. Lost? /back", "Type, then Enter", "Type here"]
 ## There is no keyboard on the screen, so a controller or flight stick can only close it.
 const AWAY := {"pad": ["Type on a keyboard, then Enter. B closes", "B closes"], "stick": ["Type on a keyboard, then Enter. Button 2 closes", "Button 2 closes"]}
@@ -12,7 +11,7 @@ const AWAY := {"pad": ["Type on a keyboard, then Enter. B closes", "B closes"], 
 var link: UiGameLink
 var controls: UiControls
 var _width := 0.0
-var channel := 0
+var channel: Variant = "Nearby" ## as UiRadio has them
 var edit: LineEdit
 var _to: Label
 
@@ -58,8 +57,8 @@ func _on_device(_d: String) -> void:
 func open() -> void:
 	if visible:
 		return
-	if link.state.crew.is_empty():
-		channel = 0
+	if not channel in UiRadio.channels(link.state):
+		channel = "Nearby"
 	_label()
 	visible = true
 	edit.clear()
@@ -77,7 +76,7 @@ func close() -> void:
 
 
 func _send(text: String) -> void:
-	link.say(text, CHANNELS[channel])
+	link.say(text, channel)
 	close()
 
 
@@ -87,9 +86,10 @@ func _key(e: InputEvent) -> void:
 		close()
 	elif e.is_action_pressed("ui_up") or e.is_action_pressed("ui_down"):
 		edit.accept_event()
-		channel = 0 if link.state.crew.is_empty() else posmod(channel + 1, CHANNELS.size())
+		var all := UiRadio.channels(link.state)
+		channel = all[posmod(all.find(channel) + (1 if e.is_action_pressed("ui_down") else -1), all.size())]
 		_label()
 
 
 func _label() -> void:
-	_to.text = "To " + CHANNELS[channel].to_lower()
+	_to.text = "To " + UiRadio.words(channel)

@@ -1,7 +1,7 @@
 //! Speech from one end to the other, with loss and uneven arrival.
 
 use std::f32::consts::TAU;
-use tl_core::EntityId;
+use tl_core::{msg::Channel, EntityId};
 use tl_net::voice::*;
 
 const WHO: EntityId = EntityId(7);
@@ -108,6 +108,31 @@ fn someone_who_starts_again_is_heard_again() {
     let heard = listen(&spoken, |_| Some(0));
     let loud = |s: &[f32]| s.chunks(FRAME).filter(|f| level(f) > 0.05).count();
     assert!(loud(&heard[..60 * FRAME]) >= 23 && loud(&heard[60 * FRAME..]) >= 23);
+}
+
+#[test]
+fn one_voice_that_comes_by_two_ways_is_played_once() {
+    let rate = 48_000.0;
+    let spoken = speak(&mut Microphone::new(rate).unwrap(), rate, &hum(rate, 1.0));
+    let mut voices = Voices::default();
+    let (mut sound, mut on) = (Vec::new(), Vec::new());
+    for (n, frames) in spoken.iter().enumerate() {
+        for f in frames {
+            let air = f.clone().heard_from(WHO);
+            if n < 25 {
+                voices.hear(air.clone());
+            }
+            voices.hear(air.by(Channel::Radio(4)));
+        }
+        let mut out = [0.0; FRAME];
+        voices.play(WHO, &mut out);
+        sound.extend(out);
+        on.push(voices.on(WHO));
+    }
+    assert_eq!(voices.talking().count(), 1);
+    let middle = &sound[10 * FRAME..40 * FRAME];
+    assert!((0.18..0.3).contains(&note(middle)), "{}", note(middle));
+    assert_eq!(on.last(), Some(&Some(Channel::Radio(4))));
 }
 
 #[test]

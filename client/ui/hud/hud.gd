@@ -35,6 +35,7 @@ var trip: UiTripPanel
 var party: UiPartyList
 var hints: UiHintList
 var chat: UiChatBox
+var radio: UiRadioBox
 var tips: UiTips
 var helpless := false ## down or dead: no time to learn the keys for walking
 var net: Label
@@ -82,11 +83,13 @@ func _ready() -> void:
 	party = UiPartyList.make()
 	warnings = UiWarnings.make(state)
 	chat = UiChatBox.make(link, controls)
+	radio = UiRadioBox.make(state, controls)
 	tips = UiTips.make(controls)
 	net = UiKit.label("", "HudSmall")
-	for w in [speech, party, warnings, chat, tips, net]:
+	for w in [speech, party, warnings, chat, radio, tips, net]:
 		add_child(w)
 	chat.opened.connect(_chat_changed)
+	radio.opened.connect(_chat_changed)
 	UiSettings.shared().changed.connect(_setting)
 	_setting("")
 	refresh(0.0)
@@ -99,9 +102,11 @@ func _setting(_key: String) -> void:
 
 
 func _process(dt: float) -> void:
-	if state.context != "menu" and not quiet and not (controls != null and controls.blocked) \
-			and InputMap.has_action("chat") and Input.is_action_just_pressed("chat"):
-		chat.open()
+	if state.context != "menu" and not quiet and not (controls != null and controls.blocked) and InputMap.has_action("chat"):
+		if Input.is_action_just_pressed("chat"):
+			chat.open()
+		elif Input.is_action_just_pressed("radio_pick"):
+			radio.open()
 	refresh(dt)
 
 
@@ -111,6 +116,7 @@ func refresh(dt: float) -> void:
 	visible = state.context in ["foot", "pilot", "gunner"]
 	if not visible:
 		chat.close()
+		radio.close()
 		return
 	_faint.visible = not quiet
 	_vignette.visible = not quiet
@@ -127,7 +133,7 @@ func refresh(dt: float) -> void:
 	hints.show_state(state)
 	party.show_state(state, not quiet)
 	warnings.show_state(state, quiet)
-	tips.tick(state, not quiet and not helpless and not chat.visible and not state.retrying and not state.fight.get("stopped", false), dt)
+	tips.tick(state, not quiet and not helpless and not chat.visible and not radio.visible and not state.retrying and not state.fight.get("stopped", false), dt)
 	speed.put(UiReadout.speed_of(state) if air else [])
 	height.put(UiReadout.height_of(state) if air else [], UiReadout.air_facts(state))
 	var s := UiReadout.speed_of(state) if flying and not air else []
@@ -246,6 +252,10 @@ func _layout(_air: bool) -> void:
 			cs.x = minf(cs.x, w - 2.0 * (side + maxf(speech.size.x, obj_w) + GAP)) # up between the corners
 		chat.fit(cs.x)
 		_put(chat, Vector2((w - cs.x) / 2.0, y), cs)
+	elif radio.visible:
+		var rs := radio.get_combined_minimum_size()
+		y = minf(y, minf(status_top, floor_y - hint_size.y) - GAP) - rs.y
+		_put(radio, Vector2((w - rs.x) / 2.0, y), rs)
 	if tips.visible:
 		tips.fit(minf(room, 560.0))
 		var tip := tips.get_combined_minimum_size()
@@ -278,7 +288,7 @@ func _layout(_air: bool) -> void:
 ## Screen places of every block now showing. Used to keep labels off them, and by the tests.
 func blocks() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for b: Control in [compass, objective, speech, status, speed, height, space_speed, trip, hints, party, warnings, chat, tips]:
+	for b: Control in [compass, objective, speech, status, speed, height, space_speed, trip, hints, party, warnings, chat, radio, tips]:
 		if b.is_visible_in_tree() and b.size.x > 1 and b.size.y > 1 and b.get_combined_minimum_size().y > 1:
 			out.append(Rect2(b.position, b.size))
 	return out

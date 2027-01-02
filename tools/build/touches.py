@@ -31,6 +31,7 @@ AREAS = {
         "rust-toolchain",
         "tests/",
         "tools/build/rust_tests.py",
+        "tools/build/speech_model.py",
     ),
     "client": ("client/", "data/", *BUILDS),
     # Models, sounds and scripts behave the same on both systems, so for those Windows waits for main.

@@ -14,6 +14,8 @@ const ALL := {
 	"chat": ["any", "Type a message", "key:Enter", "pad:lb+right", "stick:b1+b6"],
 	"dampeners": ["any", "Inertial dampeners, on or off", "key:Z", "pad:lb+b", "stick:b1+b5"],
 	"talk": ["any", "Hold to talk", "key:B", "pad:lb+left", "stick:b1+b7"],
+	"radio": ["any", "Hold to talk on the radio", "key:QuoteLeft", "pad:rb+ls", "stick:b17"],
+	"radio_pick": ["any", "Radio channel", "key:U", "pad:rb+rs", "stick:b18"],
 	"view": ["any", "Change view", "key:V", "pad:rs", "stick:b5"],
 	"test_menu": ["any", "Test menu, in the test world", "key:F2", "pad:rb+up", "stick:b14"],
 	"report": ["any", "Save a picture of a fault", "key:F8", "pad:rb+down", "stick:b15"],
@@ -113,7 +115,7 @@ const NOT_YET := ["fire_stun", "gun_stun"]
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {
 	# Nothing is left within reach, and these two are for looking for faults, not for playing.
-	"test_menu": "key:Insert", "report": "key:Home",
+	"test_menu": "key:Insert", "report": "key:Home", "radio": "key:PageDown", "radio_pick": "key:Backspace",
 	"wrist": "key:Tab", "menu": "key:Escape", "chat": "key:F1", "talk": "key:F2", "view": "key:F3",
 	"look_up": "key:T", "look_down": "key:G", "look_left": "key:F", "look_right": "key:H",
 	"look_around": "key:F12", "zoom_in": "key:F10", "zoom_out": "key:F11", "shoulder": "key:6",
@@ -136,7 +138,7 @@ const LEFT_HAND := {
 	"seat_leave": "key:E", "seat_turret": "key:C", "seat_target": "key:R", "seat_decoy": "key:X", "seat_torpedo": "key:Space", "seat_load": "key:Q",
 }
 const RIGHT_HAND := {
-	"test_menu": "key:F2", "report": "key:F8",
+	"test_menu": "key:F2", "report": "key:F8", "radio": "key:Ctrl", "radio_pick": "key:F5",
 	"wrist": "key:Backspace", "menu": "key:Delete", "chat": "key:Enter", "talk": "key:Insert", "view": "key:End",
 	"look_up": "key:Up", "look_down": "key:Down", "look_left": "key:Left", "look_right": "key:Right",
 	"look_around": "key:Home", "zoom_in": "key:PageUp", "zoom_out": "key:PageDown", "shoulder": "key:Y",

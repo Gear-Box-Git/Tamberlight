@@ -157,7 +157,24 @@ Known limits: contracts between players are not shared with the party: `Jobs::si
 
 ## Voice
 
-`tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other and have not blocked each other. A rule about who may hear whom goes in that function. Sound is never kept.
+`src/radio.rs` decides who hears whom, in speech and in text. A rule about that goes there, and holds for both. Sound is never kept.
+
+| Channel | Who hears it | Needs |
+|---|---|---|
+| `Nearby` | In speech: people within 30 m who can see each other. In text: within 40 m | |
+| `Party` | The party and those linked with it, at any distance | `--preview social` |
+| `Company` | Its members, at any distance | `--preview social` |
+| `Radio(n)`, 1 to 999 | Everyone tuned to that number, at any distance | `Action::Tune`. One number at a time, and only those on it may use it |
+
+- `tl_net` passes speech on as it arrives, by what `Game::on_air` says once every six ticks, and whenever somebody begins or changes channel. Each packet says what it goes out on (`voice::Over`: near, a radio channel, or both). That is only a wish: `on_air` reaches nobody on a channel the speaker is not on. A channel that cannot exist ends the connection.
+- Each listener gets a voice once. Who would hear it both ways hears it through the air within 10 m, and by radio from further off.
+- Nobody who is blocked is heard or read, on any channel, either way.
+- A listener is sent 12 voices at most: the party's first, then the nearest, then the company, then open channels, and among equals whoever began first. A speaker reaches 200 people by radio at most (`Game::most_ears`), with 75 packets and 10,000 bytes a second, and may change channel about twice a second. Text by radio is limited to one message a second, with eight saved up.
+- Somebody heard by radio may never have been seen, so the listener is told the name once: `GameEvent::OnAir`.
+- Being tuned in is not saved. The client says it again after every connection.
+- `Action::Spoke` is what somebody said aloud, written down by their own computer (`crates/tl-speech`). It reaches those the voice does, is marked `spoken`, and is never an order like `/tow`.
+
+With several copies of the world, text to the party and the company crosses over (`CrewSaid`, `FirmSaid`). Speech does not cross, and neither do open channels: each copy has its own channel 4.
 
 ## Events in the towns
 

@@ -311,6 +311,9 @@ fn asking_by_name_does_not_tell_who_is_online_or_in_a_party() {
 fn someone_blocked_is_not_heard() {
     let mut p = three(&MemoryStorage::new());
     p.ask(ANN, SocialAsk::Block { who: Whom::Named("Bob".into()), yes: true }).unwrap();
+    for (who, _) in ALL {
+        p.game.request(who, TxId(70 + who.0), Action::Tune { to: Some(1) }).unwrap();
+    }
     p.log.clear();
     for (i, channel) in [Channel::Nearby, Channel::Radio(1)].into_iter().enumerate() {
         p.game.request(BOB, TxId(i as u128), Action::Say { channel, text: "hey".into() }).unwrap();

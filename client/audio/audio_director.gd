@@ -15,7 +15,7 @@ const CAPTIONS := {
 }
 ## Bus, and the bus it feeds. Effects, Speech, Music and Voice are the player's volume settings.
 ## Around is everything that makes way for speech and alarms.
-const BUSES := [["Effects", "Master"], ["Speech", "Master"], ["Music", "Master"], ["Voice", "Master"],
+const BUSES := [["Effects", "Master"], ["Speech", "Master"], ["Music", "Master"], ["Voice", "Master"], ["Radio", "Voice"],
 	["Around", "Effects"], ["UI", "Effects"],
 	["Ship", "Around"], ["Outside", "Around"], ["World", "Around"], ["Foot", "Around"]]
 ## Decibels that the rest gives way under speech and alarms.

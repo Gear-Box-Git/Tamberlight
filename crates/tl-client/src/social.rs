@@ -34,7 +34,7 @@ impl Friends {
             }
             SocialNews::Crew(all) => self.crew.clone_from(all),
             SocialNews::Company(card) => self.company = card.as_deref().cloned(),
-            SocialNews::CompanyChanged | SocialNews::Asked { .. } | SocialNews::CrewSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Loan(_) | SocialNews::Wears { .. } => {}
+            SocialNews::CompanyChanged | SocialNews::Asked { .. } | SocialNews::CrewSaid { .. } | SocialNews::FirmSaid { .. } | SocialNews::Called { .. } | SocialNews::Lesson(_) | SocialNews::Loan(_) | SocialNews::Wears { .. } => {}
         }
     }
 

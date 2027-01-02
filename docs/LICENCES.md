@@ -6,6 +6,7 @@
 | Godot 4.8 | godotengine.org | MIT | Client engine |
 | Rust crates | crates.io, listed in `Cargo.lock` | Each crate's own; to be checked automatically before the first release | Client and server |
 | Opus voice codec (libopus 1.6), built from source by the crate `opusic-sys` | opus-codec.org, crates.io | BSD 3-Clause; its notice must ship with the game | Client and server |
+| Moonshine Tiny (English), the model that writes down what players say, by Useful Sensors (now Moonshine AI) | Model: `@moonshine-ai/moonshine-js` 0.1.29 (npmjs.com), word list: `moonshine-voice` 0.1.6 (pypi.org); `tools/build/speech_model.py` | MIT; its text ships beside it as `speech/LICENCE.txt`. Only the English model is MIT: those for other languages are not, and are not used | The folder `speech` beside the game, 28 MB |
 | Barlow Condensed SemiBold | github.com/google/fonts, ofl/barlowcondensed | SIL OFL 1.1 (copy in `art/places/fonts`) | Raised lettering in places |
 | Vollkorn SC Bold | github.com/google/fonts, ofl/vollkornsc | SIL OFL 1.1 (copy in `art/places/fonts`) | Vantry shop signs |
 | Barlow and Barlow Condensed, used for raised lettering on models | Google Fonts, github.com/google/fonts, `ofl/barlow` and `ofl/barlowcondensed` | SIL Open Font License 1.1, copy in `art/gear/fonts/OFL.txt` | `art/gear` |

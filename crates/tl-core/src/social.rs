@@ -88,6 +88,8 @@ pub enum SocialNews {
     Loan(LoanNews),
     /// Somebody of the party in another copy of the world says something.
     CrewSaid { by: String, text: String },
+    /// The same for somebody of the company.
+    FirmSaid { by: String, text: String },
     /// To the leader who called everyone together: who cannot come yet, by name, and why.
     Called { waiting: Vec<(String, WhyNot)> },
     /// The looks that someone in sight has on, or you yourself. Not sent for people who have none on until

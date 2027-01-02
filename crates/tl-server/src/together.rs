@@ -155,11 +155,16 @@ impl<S: Storage> Game<S> {
         Ok(parcel)
     }
 
-    /// Words to the party for those of them in other copies, where nobody knows the speaker's body.
-    pub(super) fn say_abroad(&mut self, who: AccountId, to: &[AccountId], text: &str) {
-        let by = self.people[&who].name.clone();
+    /// Words to the party or company for those of them in other copies, where nobody knows the speaker's body.
+    pub(super) fn say_abroad(&mut self, who: AccountId, to: &[AccountId], channel: Channel, text: &str) {
+        let (by, text) = (self.people[&who].name.clone(), text.to_string());
+        let said = match channel {
+            Channel::Party => SocialNews::CrewSaid { by, text },
+            Channel::Company => SocialNews::FirmSaid { by, text },
+            _ => return,
+        };
         for a in to.iter().filter(|a| self.abroad.contains_key(a)) {
-            self.out.push((*a, ToClient::Event(GameEvent::Social(SocialNews::CrewSaid { by: by.clone(), text: text.into() }))));
+            self.out.push((*a, ToClient::Event(GameEvent::Social(said.clone()))));
         }
     }
 }

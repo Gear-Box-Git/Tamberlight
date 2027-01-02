@@ -31,7 +31,10 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `ship_order(ask) -> int` | Something about the guns or systems of the ship you are in: an `Ask` from `crates/tl-combat`, such as `{"type": "Repair"}`. Answers like `request` |
 | `turrets_of(ship) -> Dictionary` | Gun name to where it points in the ship's axes, for turrets that somebody works |
 | `follow_body(body, node)` | The same for a moon or a station, so what you put in the node stands on it |
-| `talk(sound, rate)`, `stop_talking()` | Sends what the microphone hears to people near. `client/audio/voice_chat.gd` calls these while the `talk` key is held |
+| `talk_over(near, channel, number)` | What speech goes out on from now on: to people near, and by radio on `Party`, `Company`, `Radio` with its number, or empty for none |
+| `talk(sound, rate)`, `stop_talking()` | Sends what the microphone hears. `client/audio/voice_chat.gd` calls these while the `talk` or `radio` key is held |
+| `heard_on(id) -> String` | How somebody who talks reaches us: `Nearby`, `Party`, `Company`, or the number of an open channel |
+| `can_write_speech()`, `write_speech(on)` | Whether the model for it is there, and writing down what the player says |
 | `talkers()`, `voice_of(id, frames)`, `voice_level(metres)`, `mute_person(id, muted)` | Who is talking, their sound at 48,000 a second, how loud it is from that far, and silencing someone |
 | `true_place(position) -> Array` | A drawn position as `[frame, x, y, z, seconds]`, with 64-bit numbers |
 | `gun(id, parts)`, `sway(degrees)`, `thrown()`, `way_from(id, direction)` | For `client/fight`: a gun's numbers with those parts on it, how far the sights have wandered now, where thrown things are drawn, and a direction as it is drawn |
@@ -77,6 +80,14 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 | `play_test(player_name, fresh)` | Opens the test world, or begins a new one |
 | `is_testing() -> bool`, `has_preview(name) -> bool` | About the world being played |
 | `test_places() -> Array`, `test_ships() -> Array` | What the menu lists |
+
+## Voice and radio
+
+`client/audio/voice_chat.gd` opens the microphone and plays what others say: people near at their heads, fading with distance and thinner when a helmet is between, and the radio from nowhere, on the bus `Radio`, with a soft click at each end. Two keys are held to talk: `talk` for people near, and `radio` for the channel that is set. With both held, both hear it. "Always on" in the settings is for people near only.
+
+`radio_pick` opens `client/ui/hud/radio_box.gd`: whom the radio key talks to, the number of the open channel, and silence. The same and the volume are in the settings under Sound. `client/ui/model/ui_radio.gd` knows which channels reach anybody now and what each is called. The list above the status block shows who talks and on what (`UiState.talking`, `talking_on`). In the chat box, up and down go through the same channels, so nothing needs a voice.
+
+"Write down what I say" is off until the player wants it. `crates/tl-speech` then listens along on a thread of its own, writes each sentence down and sends it to the same channel, where it shows as subtitles. It is English only and costs about 150 MB of memory and, on a cloud machine, a thirtieth of the time spoken. The model (28 MB) is not in the repository: `python3 tools/build/speech_model.py` fetches it to `build/speech`, `--run` and `--export` do so by themselves, and the exported game has it in the folder `speech`.
 
 ## Stuck players
 

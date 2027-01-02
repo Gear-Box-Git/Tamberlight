@@ -22,5 +22,6 @@ tl-market.workspace = true
 tl-net.workspace = true
 tl-residents.workspace = true
 tl-sim.workspace = true
+tl-speech.workspace = true
 tl-systems.workspace = true
 tl-world = { workspace = true, features = ["godot"] }

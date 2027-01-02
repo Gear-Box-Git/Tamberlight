@@ -14,7 +14,7 @@ static func make() -> UiPartyList:
 	return p
 
 
-## [[name, talking, note]]. Talkers come first, so they are the last to be cut.
+## [[name, talking, note]]. The note says on which radio channel. Talkers come first, so they are the last to be cut.
 static func rows(s: UiState, everyone := true) -> Array:
 	var out: Array = []
 	if s.mic_live:
@@ -25,9 +25,9 @@ static func rows(s: UiState, everyone := true) -> Array:
 			continue
 		var on: bool = c.get("talking", false) or c.get("name") in s.talking
 		named.append(c.get("name"))
-		if on: out.append([c["name"], true, ""])
+		if on: out.append([c["name"], true, s.talking_on.get(c["name"], "")])
 	for n in s.talking:
-		if n not in named: out.append([n, true, ""])
+		if n not in named: out.append([n, true, s.talking_on.get(n, "")])
 	if everyone:
 		for c in s.crew:
 			if c.get("name") in named and not out.any(func(r: Array) -> bool: return r[0] == c["name"]):

@@ -63,7 +63,6 @@ use tl_core::{
 use tl_flight::{burn::PlotError, state::Load, wick, ShipSpec, ShipState};
 use tl_foot::{FootInput, FootState, Ladder};
 use tl_jobs::{Closed, Content, Ctx, Fact, ItemKind, JobError, Jobs, Landing, Notice};
-use tl_net::voice::RANGE;
 use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
     air::Air,
@@ -125,6 +124,9 @@ pub mod testmode;
 /// Ships that are not out, and whose hangar is whose.
 #[path = "store.rs"]
 mod store;
+/// Who hears whom, and the radio channels.
+#[path = "radio.rs"]
+mod radio;
 
 /// The pilot's seat, as named in ship models.
 pub const PILOT: &str = "seat_pilot";
@@ -143,8 +145,6 @@ const BACK_SOON: u64 = 60 * SECOND;
 /// Someone who leaves on purpose keeps them only this long.
 const GOODBYE: u64 = 5 * SECOND;
 const HEAR: f64 = 40.0;
-/// The nearest this many voices reach someone. More at once is only noise.
-const MOST_VOICES: usize = 12;
 /// Metres past a door's own reach that still count, since the player may have moved a little.
 const SLACK: f64 = 0.5;
 /// Metres round the middle of a person that a door must not close on.
@@ -280,6 +280,9 @@ pub struct Game<S> {
     backs: bring_back::Backs,
     calls: calls::Calls,
     store: store::Store,
+    radio: radio::Radio,
+    /// One speaker is sent to no more people than this by radio: every word of theirs costs the server that often.
+    pub most_ears: usize,
     /// Ships on loan, when that is switched on.
     fleet: Option<Fleet>,
     /// Raiders that players have clamped on to.
@@ -770,6 +773,8 @@ impl<S: Storage> Game<S> {
             test: None,
             backs: Default::default(),
             calls: Default::default(),
+            most_ears: radio::MOST_EARS,
+            radio: radio::Radio::default(),
             store: Default::default(),
             fleet: None,
             prizes: Default::default(),
@@ -1425,6 +1430,7 @@ impl<S: Storage> Game<S> {
         })?;
         let first = self.ship_out(who).unwrap_or(first);
         let was_here = self.people.get(&who).is_some_and(|p| p.gone.is_none());
+        self.radio.forget(who);
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = None;
             p.known.clear();
@@ -1599,6 +1605,7 @@ impl<S: Storage> Game<S> {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(Tick(self.tick.0 + LINGER));
         }
+        self.radio.forget(who);
         self.tell_who_is_here(who, Coming::Lost);
         self.with_circles(|c, _, _| c.left(who));
         if let Some(t) = &mut self.tales {
@@ -1616,6 +1623,7 @@ impl<S: Storage> Game<S> {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(Tick(self.tick.0 + if at_peace { GOODBYE } else { LINGER }));
         }
+        self.radio.forget(who);
         self.tell_who_is_here(who, Coming::Left);
         self.with_circles(|c, _, _| c.left(who));
         if let Some(t) = &mut self.tales {
@@ -1720,6 +1728,8 @@ impl<S: Storage> Game<S> {
             Action::Greet(whom) => self.greet(who, whom),
             Action::Begin { start } => self.begin(who, ctx, &start),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
+            Action::Spoke { channel, text } => self.spoke(who, channel, text.trim()),
+            Action::Tune { to } => self.tune(who, to),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
             Action::Interact { target, point } if point.starts_with("ladder_") => self.take_ladder(who, target, &point),
@@ -2215,31 +2225,6 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    fn say(&mut self, who: AccountId, channel: Channel, text: &str) -> Result<(), Refusal> {
-        if text.trim().eq_ignore_ascii_case(TOW_WORD) {
-            return self.ask_for_tow(who);
-        }
-        if bring_back::WORDS.iter().any(|w| text.trim().eq_ignore_ascii_case(w)) {
-            return self.ask_back(who);
-        }
-        let me = &self.people[&who];
-        let (id, here) = (me.id, self.in_system(&me.pose()));
-        let to: Vec<_> = match channel {
-            Channel::Nearby => self.people.iter().filter(|(_, p)| self.in_system(&p.pose()).distance(here) < HEAR).map(|(a, _)| *a).collect(),
-            Channel::Radio(_) => self.people.keys().copied().collect(),
-            Channel::Party if self.circles.is_some() => self.crew(who),
-            Channel::Party => return Err(Refusal::Invalid),
-        };
-        let to: Vec<_> = to.into_iter().filter(|a| !self.blocked(who, *a)).collect();
-        if channel == Channel::Party {
-            self.say_abroad(who, &to, text);
-        }
-        for a in to {
-            self.send(a, ToClient::Event(GameEvent::Said { who: id, channel, text: text.into() }));
-        }
-        Ok(())
-    }
-
     // Ships on loan
 
     /// Puts a ship of this model on open ground, and this player at its door. It replaces the one
@@ -2251,7 +2236,7 @@ impl<S: Storage> Game<S> {
             names.sort_unstable();
             let text = format!("{} and one of: {}", fleet::COMMAND, names.join(", "));
             let id = self.people[&who].id;
-            self.send(who, ToClient::Event(GameEvent::Said { who: id, channel: Channel::Nearby, text }));
+            self.send(who, ToClient::Event(GameEvent::Said { who: id, channel: Channel::Nearby, text, spoken: false }));
             return Ok(());
         };
         let old = self.fleet.as_ref().and_then(|f| f.0.get(&who)).copied();
@@ -3560,34 +3545,6 @@ impl<S: Storage> Game<S> {
     pub fn picked(&self, who: &[AccountId]) -> Vec<Vec<usize>> {
         let (people, sight, tick) = (&self.people, &self.sight, self.tick);
         side_by_side(who, |w| people.get(w).map_or(Vec::new(), |me| sight.pick(me.id, &me.known, tick)))
-    }
-
-    /// For each of these who are speaking: what they are in the world, and who hears them. Both
-    /// must be able to see each other, so a voice never gives away someone hidden, and a hull
-    /// keeps sound in both ways.
-    pub fn hearing(&self, speaking: &[AccountId]) -> HashMap<AccountId, (EntityId, Vec<AccountId>)> {
-        let here = |a: &AccountId| self.people.get(a).filter(|p| p.gone.is_none());
-        let who: HashMap<EntityId, AccountId> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, p)| (p.id, *a)).collect();
-        let mut out: HashMap<_, _> = speaking.iter().filter_map(|a| Some((*a, (here(a)?.id, Vec::new())))).collect();
-        let mut heard: HashMap<AccountId, Vec<(f64, AccountId)>> = HashMap::new();
-        for speaker in out.keys() {
-            let me = &self.people[speaker];
-            for (id, a) in me.known.iter().filter(|id| **id != me.id).filter_map(|id| Some((*id, *who.get(id)?))) {
-                let far = self.sight.apart(me.id, id).unwrap_or(f64::INFINITY);
-                if far < RANGE && self.people[&a].known.binary_search(&me.id).is_ok() && !self.blocked(*speaker, a) {
-                    heard.entry(a).or_default().push((far, *speaker));
-                }
-            }
-        }
-        for (listener, mut near) in heard {
-            near.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for (_, speaker) in near.into_iter().take(MOST_VOICES) {
-                if let Some((_, to)) = out.get_mut(&speaker) {
-                    to.push(listener);
-                }
-            }
-        }
-        out
     }
 
     /// A player's snapshot without the things round them.

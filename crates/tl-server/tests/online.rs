@@ -916,3 +916,210 @@ fn crewmates_hear_each_other_on_a_bad_connection() {
     println!("{came} of {spoken} frames came, {loud} heard");
     assert!(spoken > 100 && came * 10 > spoken * 8 && loud * 2 > spoken, "{came} of {spoken} frames came, {loud} heard");
 }
+
+/// Four players on the real server: Ann and Bob in her hold, Cat in Ann's party and Dan in her company, each
+/// in a ship of their own far off.
+#[test]
+fn four_players_talk_and_write_on_every_channel() {
+    use tl_core::{social::*, TxId};
+    use tl_ledger::{Batch, Entry, Holder, Ledger, RecordChange, MINT};
+    use tl_net::voice::{Microphone, Over, FRAME};
+
+    const NAMES: [&str; 4] = ["Ann", "Bob", "Cat", "Dan"];
+    struct One {
+        client: Client,
+        you: Option<EntityId>,
+        circle: Option<Circle>,
+        /// Who was heard on what, and how many frames of each.
+        heard: std::collections::BTreeMap<(EntityId, String), u32>,
+        read: Vec<(EntityId, Channel, String, bool)>,
+        names: Vec<(EntityId, String)>,
+        refused: u32,
+        ended: bool,
+    }
+    struct Four(Vec<One>);
+    impl Four {
+        fn poll(&mut self) {
+            for p in &mut self.0 {
+                while let Some(e) = p.client.poll() {
+                    match e {
+                        ClientEvent::Ended(_) => p.ended = true,
+                        ClientEvent::Message(ToClient::Welcome { you, .. }) => p.you = Some(you),
+                        ClientEvent::Message(ToClient::Event(GameEvent::Social(SocialNews::Circle(c)))) => p.circle = Some(*c),
+                        ClientEvent::Message(ToClient::Event(GameEvent::Said { who, channel, text, spoken })) => p.read.push((who, channel, text, spoken)),
+                        ClientEvent::Message(ToClient::Event(GameEvent::OnAir { who, name })) => p.names.push((who, name)),
+                        ClientEvent::Message(ToClient::Reply { result: Err(_), .. }) => p.refused += 1,
+                        _ => {}
+                    }
+                }
+                while let Some(h) = p.client.poll_voice() {
+                    *p.heard.entry((h.from, format!("{:?}", h.on))).or_default() += 1;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        fn wait(&mut self, what: &str, done: impl Fn(&[One]) -> bool) {
+            let start = Instant::now();
+            while !done(&self.0) {
+                assert!(start.elapsed() < Duration::from_secs(20), "never happened: {what}");
+                self.poll();
+            }
+        }
+        fn rest(&mut self, seconds: f64) {
+            let start = Instant::now();
+            while start.elapsed().as_secs_f64() < seconds {
+                self.poll();
+            }
+        }
+        fn clear(&mut self) {
+            self.rest(0.3);
+            self.0.iter_mut().for_each(|p| (p.heard.clear(), p.read.clear(), p.refused = 0).2);
+        }
+        /// This one talks for most of a second. Who heard it, by name, and on what.
+        fn talk(&mut self, who: usize, over: Over) -> Vec<(&'static str, String)> {
+            self.clear();
+            let mut mic = Microphone::new(48_000.0).unwrap();
+            for _ in 0..40 {
+                let tone: Vec<f32> = (0..FRAME).map(|i| (i as f32 * std::f32::consts::TAU * 200.0 / 48_000.0).sin() * 0.3).collect();
+                mic.push(&tone).iter().for_each(|s| self.0[who].client.say_over(s, over));
+                self.rest(0.02);
+            }
+            self.rest(0.3);
+            let from = self.0[who].you.unwrap();
+            let mut out = Vec::new();
+            for (p, name) in self.0.iter().zip(NAMES) {
+                let frames: u32 = p.heard.values().sum();
+                assert!(frames <= 40, "{name} was sent {frames} frames of 40");
+                for ((id, on), frames) in &p.heard {
+                    assert_eq!(*id, from, "{name} heard someone who said nothing");
+                    assert!(*frames >= 20, "{name} heard {frames} of 40 frames");
+                    out.push((name, on.clone()));
+                }
+            }
+            out
+        }
+        /// This one writes a line. Who else got it, by name.
+        fn write(&mut self, who: usize, channel: Channel) -> Vec<&'static str> {
+            self.rest(1.1);
+            self.clear();
+            self.0[who].client.request(Action::Say { channel, text: "Ready?".into() });
+            self.rest(0.5);
+            let line = (self.0[who].you.unwrap(), channel, "Ready?".to_string(), false);
+            self.0.iter().zip(NAMES).enumerate().filter(|(i, (p, _))| *i != who && p.read.contains(&line)).map(|(_, (_, name))| name).collect()
+        }
+        fn ask(&mut self, who: usize, ask: SocialAsk) {
+            self.0[who].client.request(Action::Social(ask));
+        }
+    }
+
+    let folder = Folder::new();
+    let ids: Vec<Identity> = (0..4).map(|_| Identity::generate().unwrap()).collect();
+    {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let file = folder.0.join("world.tlsave");
+        std::fs::create_dir_all(&folder.0).unwrap();
+        let store = tl_store::SqliteStore::open(file.clone()).unwrap();
+        let mut game = tl_server::game::Game::open(store, tl_jobs::Content::load(&data).unwrap(), [("tern".to_string(), ShipSpec::tern())].into(), 1_000).unwrap();
+        game.start = tl_server::game::Start::Seat;
+        ids.iter().zip(NAMES).for_each(|(id, name)| _ = game.join(id.account(), name).unwrap());
+        let ship = game.ship(game.jobs().player(ids[0].account()).unwrap().first_ship).unwrap().0;
+        for (i, id) in ids[..2].iter().enumerate() {
+            let _ = game.request(id.account(), TxId(i as u128 + 1), Action::LeaveSeat);
+            let pos = glam::DVec3::new(-1.0, -2.05, -9.0 + 3.0 * i as f64);
+            game.move_person(id.account(), tl_core::Pose { frame: tl_core::FrameId::Interior(ship), pos, rot: glam::DQuat::IDENTITY });
+        }
+        game.give(TxId(77), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ids[0].account()), 200_000));
+        game.save();
+        drop(game);
+        // Nobody new may found a company.
+        let mut l = Ledger::open(tl_store::SqliteStore::open(file).unwrap()).unwrap();
+        let records = l.records(tl_jobs::KIND_PLAYER).unwrap().into_iter().map(|(key, was)| {
+            let mut player: serde_json::Value = serde_json::from_slice(&was).unwrap();
+            player["done"] = serde_json::json!({ "courier_cake_for_pim": tl_jobs::SETTLED_AFTER_JOBS });
+            RecordChange::put(tl_jobs::KIND_PLAYER, key, serde_json::to_vec(&player).unwrap())
+        });
+        let records = records.collect();
+        l.commit(Batch { tx: TxId(78), entries: vec![], records }).unwrap();
+    }
+    let server = Program::start_with(&folder.0, 0, &["--preview", "social"]);
+    let mut all = Four(Vec::new());
+    for (id, name) in ids.iter().zip(NAMES) {
+        let client = Client::connect(ConnectOptions::new(server.addr.to_string(), name, id.clone())).unwrap();
+        all.0.push(One { client, you: None, circle: None, heard: Default::default(), read: vec![], names: vec![], refused: 0, ended: false });
+        all.wait("joining", |all| all.last().unwrap().circle.is_some() && all.last().unwrap().you.is_some());
+    }
+    let (ann, cat, dan) = (0, 2, 3);
+    let circle = |p: &One| p.circle.clone().unwrap();
+    all.ask(ann, SocialAsk::Invite(Whom::Named("Cat".into())));
+    all.wait("the invitation", |all| !circle(&all[cat]).invites.is_empty());
+    let party = circle(&all.0[cat]).invites[0].id;
+    all.ask(cat, SocialAsk::AnswerParty { party, yes: true });
+    all.ask(ann, SocialAsk::Found { name: "Ann's Haulage".into(), tag: "ANN".into() });
+    all.wait("the company", |all| circle(&all[ann]).company.is_some());
+    all.ask(ann, SocialAsk::Recruit(Whom::Named("Dan".into())));
+    all.wait("the offer", |all| !circle(&all[dan]).offers.is_empty());
+    let company = circle(&all.0[dan]).offers[0].id;
+    all.ask(dan, SocialAsk::AnswerCompany { company, yes: true });
+    all.wait("both", |all| circle(&all[dan]).company.is_some() && !circle(&all[cat]).parties.is_empty());
+    for who in [0, 1, 3] {
+        all.0[who].client.request(Action::Tune { to: Some(4) });
+    }
+
+    let on = |c: Channel, names: &[&'static str]| names.iter().map(|n| (*n, format!("{c:?}"))).collect::<Vec<_>>();
+    let four = Channel::Radio(4);
+    let reaches: [(Channel, &[&str]); 4] = [(Channel::Nearby, &["Bob"]), (Channel::Party, &["Cat"]), (Channel::Company, &["Dan"]), (four, &["Bob", "Dan"])];
+    for (c, names) in reaches {
+        assert_eq!(all.talk(ann, Over::only(c)), on(c, names), "Ann talks on {c:?}");
+        // Typed words carry further than a voice and through a hull, so those parked beside her read her too.
+        let read = all.write(ann, c);
+        assert!(if c == Channel::Nearby { read.contains(&"Bob") } else { read == names }, "Ann writes on {c:?}: {read:?}");
+    }
+    assert_eq!(all.talk(cat, Over::only(Channel::Party)), on(Channel::Party, &["Ann"]));
+    assert_eq!(all.talk(dan, Over::only(four)), on(four, &["Ann", "Bob"]));
+    assert!(all.0[1].names.iter().any(|(id, name)| Some(*id) == all.0[dan].you && name == "Dan"), "Bob knows whom he hears");
+    // Both ways at once, and each of them once.
+    assert_eq!(all.talk(ann, Over { near: true, radio: Some(four) }), [on(Channel::Nearby, &["Bob"]), on(four, &["Dan"])].concat());
+    // Channels that she is not on, whatever she says about it.
+    assert_eq!(all.talk(ann, Over::only(Channel::Radio(5))), []);
+    assert_eq!(all.talk(cat, Over::only(Channel::Company)), []);
+    assert_eq!((all.write(cat, Channel::Company), all.0[cat].refused), (vec![], 1));
+    assert_eq!((all.write(cat, four), all.0[cat].refused), (vec![], 1));
+
+    // Written down by her own computer, marked as such.
+    all.clear();
+    all.0[ann].client.request(Action::Spoke { channel: Channel::Party, text: "On my way".into() });
+    all.wait("the words", |all| all[cat].read.iter().any(|(_, c, text, spoken)| *c == Channel::Party && text == "On my way" && *spoken));
+    assert!(all.0[1].read.is_empty() && all.0[dan].read.is_empty());
+
+    // Ann wants nothing to do with Dan any more, and neither hears the other on any channel.
+    all.ask(ann, SocialAsk::Block { who: Whom::Named("Dan".into()), yes: true });
+    all.rest(0.5);
+    assert_eq!(all.talk(ann, Over::only(Channel::Company)), []);
+    assert_eq!(all.talk(ann, Over::only(four)), on(four, &["Bob"]));
+    assert_eq!(all.talk(dan, Over::only(four)), on(four, &["Bob"]));
+    assert_eq!((all.write(dan, four), all.write(ann, four)), (vec!["Bob"], vec!["Bob"]));
+    assert_eq!((all.write(dan, Channel::Company), all.write(ann, Channel::Company)), (vec![], vec![]));
+
+    // A flood of speech and of words is thinned out, for everybody's sake, and costs nobody the line.
+    all.clear();
+    let mut mic = Microphone::new(48_000.0).unwrap();
+    mic.threshold = 0.0;
+    for i in 0..600 {
+        mic.push(&[0.1; FRAME]).iter().for_each(|s| all.0[ann].client.say_over(s, Over::only(four)));
+        if i % 20 == 0 {
+            all.0[ann].client.request(Action::Say { channel: four, text: "spam".into() });
+        }
+    }
+    all.rest(2.0);
+    let (frames, lines) = (all.0[1].heard.values().sum::<u32>(), all.0[1].read.len());
+    assert!((1..=225).contains(&frames) && (1..=12).contains(&lines), "{frames} frames of 600, {lines} lines of 30");
+    assert!(all.0.iter().all(|p| !p.ended));
+
+    // No such channel: whoever makes one up is talking nonsense, and is shown the door. Nobody else notices.
+    all.clear();
+    let made_up = mic.push(&[0.1; FRAME]);
+    made_up.iter().for_each(|s| all.0[ann].client.say_over(s, Over::only(Channel::Radio(5000))));
+    all.rest(1.0);
+    assert!(all.0[1..].iter().all(|p| p.heard.is_empty() && !p.ended));
+    assert_eq!(all.talk(dan, Over::only(four)), on(four, &["Bob"]));
+}
