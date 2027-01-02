@@ -580,6 +580,24 @@ func _run() -> void:
 	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
 	expect(hints.call(), [])
 
+	# A first job in the cutting: the drill is offered on the way there, and first, or why it cannot come out.
+	me["person"]["carrying"] = null
+	me["jobs"] = [{"goal": "Seam", "wants": ["Sample", "lampstone", 1], "tool": "Drill"}]
+	rock.show_state(fresh)
+	tools.head = ""
+	var far := Transform3D(Basis(), rock.position + Vector3(90, 0, 0))
+	var on_the_way := func() -> Array: return tools.prompts(me, [rock], far).map(UiHintList.words)
+	expect(on_the_way.call(), ["Take out the drill"])
+	me["person"]["carrying"] = 3
+	expect(on_the_way.call(), ["Take out the drill: put down what you carry first"])
+	me["person"]["carrying"] = null
+	expect(tools.input(me, change, nothing)["tool"], "Drill")
+	expect(hints.call()[0], "Test the rock (hold)")
+	tools.head = ""
+	expect(tools.prompts(me, [rock], far.translated(Vector3(5000, 0, 0))), [])
+	rock.show_state(fresh.merged({"gone": true, "back_s": 170}, true))
+	expect(on_the_way.call(), [])
+
 	# A job that asks for scans puts the scanner first.
 	me = {"context": "foot", "deals": {"open": true}, "person": {"carrying": null, "stance": "Stand"}, "marks": [
 		{"position": rock.position, "aim": rock.position, "way": Vector3.UP, "up": Vector3.UP, "radius": 4.0, "ship": false, "hold": false, "tool": "Scan", "look": "Steam", "over": 0.0, "who": 0, "ring": true, "next": true}]}

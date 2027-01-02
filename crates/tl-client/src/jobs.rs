@@ -5,9 +5,9 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
-use tl_core::{msg::{GameEvent, JobCard}, Pose};
+use tl_core::{msg::{GameEvent, JobCard}, person::ToolHead, Pose};
 use tl_sim::cabin::{cabin, ship_spec};
-use tl_jobs::{marks::{next, Mark}, twists::Twist, Content, Goal, JobDef, Verb, Work};
+use tl_jobs::{marks::{next, By, Mark}, twists::Twist, Content, Goal, JobDef, Verb, Work};
 
 #[derive(Default)]
 pub struct Jobs {
@@ -164,6 +164,21 @@ impl Jobs {
         }
     }
 
+    fn tool(&self, c: &JobCard, d: &JobDef) -> Option<ToolHead> {
+        let all = self.content.marks.get(&c.key).map_or(&[][..], Vec::as_slice);
+        let choice = || self.content.twists.get(&c.key)?.choices.iter().find(|o| o.step == c.stage).map(|o| o.by);
+        let naming = || self.content.cases.get(&c.key)?.people(c.stage, 0.0).next().filter(|_| c.stage == 2).map(|m| m.by);
+        match next(all, c.stage, c.done).map(|n| n.0.by).or_else(choice).or_else(naming) {
+            Some(By::Tool(head)) => Some(head),
+            Some(_) => None,
+            // A seam is tested cold, and warmed before it is cracked.
+            None => match &d.steps.get(usize::from(c.stage))?.goal {
+                g @ Goal::Do(verb, ..) if goal(g) == "Seam" => Some(if *verb == Verb::Sample { ToolHead::Drill } else { ToolHead::Cutter }),
+                _ => None,
+            },
+        }
+    }
+
     /// The port or outpost where the points or choices of the step in hand are.
     fn point_at(&self, c: &JobCard) -> Option<&str> {
         let all = self.content.marks.get(&c.key).map_or(&[][..], Vec::as_slice);
@@ -289,6 +304,8 @@ impl Jobs {
             "to": d.to,
             "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
             "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
+            // The head of the hand tool it is done with, however far off it is.
+            "tool": self.tool(c, d).map(|t| format!("{t:?}")),
             "site": d.steps.get(stage).map_or("", |s| if let Goal::Enter(site) = &s.goal { site.as_str() } else { "" }),
             "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
@@ -512,6 +529,32 @@ mod tests {
     }
 
     /// With tea to buy on the Ring, the marker led from the job board to the pilot's seat, for the port where it is sold.
+    /// A new player asked where the drill was: the step only said to take it out. What the hint names has to be
+    /// what the game offers, or the words under it about the button are wrong or missing.
+    #[test]
+    fn a_step_that_names_a_tool_is_done_with_it() {
+        let jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let names = [("drill", ToolHead::Drill), ("cutter", ToolHead::Cutter), ("scanner", ToolHead::Scan), ("sealer", ToolHead::Patch), ("medical head", ToolHead::Med)];
+        let (mut seen, mut wrong) = (0, Vec::new());
+        for (key, d) in &jobs.content.jobs {
+            if !d.trial {
+                continue;
+            }
+            for (stage, step) in d.steps.iter().enumerate() {
+                let head = jobs.tool(&card(1, key, stage as u8), d);
+                let said: Vec<_> = names.iter().filter(|(n, _)| ["hold the ", "hold your ", "take out the ", "change to the "].iter().any(|v| step.hint.to_lowercase().contains(&format!("{v}{n}")))).map(|(_, t)| *t).collect();
+                seen += usize::from(!said.is_empty());
+                if !said.is_empty() && !head.is_some_and(|h| said.contains(&h)) {
+                    wrong.push(format!("{key}, {}: {} ({head:?})", step.title, step.hint));
+                }
+            }
+        }
+        assert!(seen > 5 && wrong.is_empty(), "{seen} {wrong:#?}");
+        let first = |key: &str, stage| jobs.tool(&card(1, key, stage), &jobs.content.jobs[key]);
+        assert_eq!([first("first_dig", 7), first("first_dig", 8), first("first_dig", 9)], [Some(ToolHead::Drill), Some(ToolHead::Cutter), None]);
+        assert_eq!([first("first_repair", 7), first("first_survey", 7)], [Some(ToolHead::Patch), Some(ToolHead::Scan)]);
+    }
+
     #[test]
     fn nothing_leads_away_from_the_port_where_a_step_is_done() {
         let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
