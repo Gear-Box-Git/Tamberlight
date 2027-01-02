@@ -176,6 +176,8 @@ Mentors come with it (`Circles::teach`). A lesson begins when someone who offers
 - No two people have one name. Who joins under a name that somebody has, or one that looks like it, gets a number behind it (`Social::called`), and the people screen tells them what others call them. Names are known from the first time someone joins with this on.
 - Somebody who goes on flying a ship that is not lent to them any more has ten minutes to land. Then it is towed to a port, and they pay (`src/loans.rs`). A ship that a borrower left far from its owner can be had back with `/tow`.
 
+Friends can share a long burn (`src/shell.rs`): one ship leads, the others get her route beside hers and light when she does. Anything else that gives a ship a course of its own, or takes one away, calls `part_from`.
+
 Known limits: contracts between players are not shared with the party: `Jobs::sign` can already split the pay, but `DealAsk::Sign` gives it nobody. It would take handing it `Circles::split` as `hands_off` is, leaving the poster out, a check that no mentor is paid by a student that way, and a line in the contract that says so. Company wars, and a company's hangar, paint and station, have rules in `tl-social` but are not joined to the server, and no screen offers them.
 
 ## Everyday clothes

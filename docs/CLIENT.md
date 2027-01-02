@@ -18,6 +18,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `request(action) -> int` | Asks the server for something. The number comes back in `replied` |
 | `set_course(place) -> int` | Plots a long burn to a place on the map, such as `oru`. Empty clears it. Answers like `request` |
 | `set_crossing(place) -> int` | The same with the Wick drive (`docs/WICK_DRIVE.md`). A ship has one course at a time: a burn replaces a crossing and the other way round |
+| `request({"type": "FlyAlong", "with": ship})` | Goes along with the long burn that a friend near by has plotted. `local_state().shell` has `offers` (`ship`, `name`, `to`), and once one is taken `with` (names) and `leads`. `burn.waits` is true for a ship that the other's drive lights. `set_course("")` leaves it. The event `Shell` says why a ship was left behind. Rules: `crates/tl-server/src/shell.rs` |
 | `set_damper(on) -> int` | Turns the damper of the ship you fly on or off (`docs/WICK_DRIVE.md`). Answers like `request`. Refused with `NotAllowed` (not the pilot), `Busy` (docked, held or in a burn) or `Invalid` (no damper, or no Wick in this world) |
 | `trips() -> Dictionary` | Minutes, fuel, weather, law and who is there for each place on the map, from the ship you fly or else from where your own one stands. The keys are in `UiState.places`. Slow, so ask every second or two |
 | `mark_here(label) -> int` | Marks where you stand for your party. Answers like `request` |

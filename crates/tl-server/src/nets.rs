@@ -145,7 +145,8 @@ impl<S: Storage> Game<S> {
             if self.combat.as_ref().is_none_or(|c| c.is_spared(*id)) {
                 continue;
             }
-            if t <= TICK_DT * 1.5 {
+            // Who goes along takes the course of the one who leads, bends and all.
+            if t <= TICK_DT * 1.5 && s.along.is_none() {
                 lit.push(*id);
             }
             let (from, to) = (burn.at((t - TICK_DT).max(0.0)).0, burn.at(t).0);
@@ -215,7 +216,7 @@ impl<S: Storage> Game<S> {
     /// Bends a ship's course round every net that her crew can see. Says whether one was in the way.
     pub(super) fn keep_clear_of_nets(&mut self, ship: EntityId) -> bool {
         let seen: Vec<_> = self.nets.values().map(|n| self.in_system(&n.at)).filter(|at| self.sees_net(ship, *at)).collect();
-        let seen: Vec<_> = seen.into_iter().map(|pos| Obstacle { pos, radius: REACH + ROOM }).collect();
+        let seen: Vec<_> = seen.into_iter().map(|pos| Obstacle { pos, radius: REACH + ROOM + self.shell_width(ship) }).collect();
         let Some(s) = self.ships.get_mut(&ship).filter(|_| !seen.is_empty()) else { return false };
         bend_past(&self.world, &mut s.state, &seen, self.tick)
     }

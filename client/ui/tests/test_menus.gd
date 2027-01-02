@@ -376,6 +376,41 @@ func test_the_job_board_offers_only_what_is_there() -> void:
 		_shut(j)
 
 
+func test_the_map_offers_to_fly_along_with_a_friend() -> void:
+	var m := UiMapScreen.new()
+	await _open(m, "pilot")
+	var g := AlongGame.new()
+	m.link.game = g
+	m.state.take({"place": "Corrin Ring", "here": "corrin", "places": {"oru": {"trip_min": 9.0, "fuel": 0.3}},
+		"shell": {"with": [], "leads": false, "offers": [{"ship": 7, "name": "Ann", "to": "Vantry"}]}})
+	m.view.select("oru")
+	await frames(2)
+	same(m._along.map(func(b: Button) -> String: return b.text), ["Fly along with Ann to Vantry"], "offered")
+	m._along[0].pressed.emit()
+	same(g.asked, [{"type": "FlyAlong", "with": 7}], "asked")
+	m.state.take({"burn": {"to": "Oru", "state": "align", "waits": true}, "shell": {"with": ["Ann"], "leads": false, "offers": []}})
+	await frames(2)
+	same(m._along.map(func(b: Button) -> String: return b.text), ["Do not fly along with Ann"], "and a way out")
+	m._along[0].pressed.emit()
+	same(g.asked[-1], "", "which gives up the course")
+	m.state.take({"shell": {}, "burn": {}})
+	await frames(2)
+	same(m._along.size(), 0, "nothing to offer")
+	_shut(m)
+	g.free()
+
+
+class AlongGame:
+	extends Node
+	var asked := []
+	func request(a: Dictionary) -> int:
+		asked.append(a)
+		return asked.size()
+	func set_course(place: String) -> int:
+		asked.append(place)
+		return asked.size()
+
+
 func test_the_map_says_why_not() -> void:
 	var m := UiMapScreen.new()
 	await _open(m, "pilot")

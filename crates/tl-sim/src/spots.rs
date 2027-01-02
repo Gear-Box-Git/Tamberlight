@@ -123,6 +123,8 @@ pub fn spots(world: &World) -> Vec<Spot> {
         ("between", "Half way to Oru", Berth::Between(0.5)),
         ("vantry", "Coming in over Vantry", Berth::Over { town: body::VANTRY, up: 3_000.0, speed: 160.0 }),
         ("entry", "Falling into Oru's air", Berth::High { body: body::ORU, lat: 8.0, lon: 0.0, up: 92_000.0, speed: 900.0, mode: FlightMode::Work }),
+        // Flat ground to put down on whatever has gone wrong, 24 km north-east of Vantry: see `tl_world::ground`.
+        ("salt", "Over a salt flat near Vantry", air(body::ORU, 16.65, 5.69, 3_000.0, 90.0)),
         ("storm", "Over Oru's dust storm", Berth::Storm { body: body::ORU, up: 4_000.0 }),
         ("ice_storm", "In Sill's ice storm", Berth::Storm { body: body::SILL, up: 1_500.0 }),
         ("metal_storm", "In Hale's metal storm", Berth::Storm { body: body::HALE, up: 600.0 }),

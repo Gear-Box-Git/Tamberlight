@@ -195,6 +195,13 @@ impl Plant<'_> {
     /// Climb asked for with the lift engines on, m/s. The landing assist slows it near the ground.
     fn climb_wanted(&self, input: &PilotInput) -> f64 {
         let climb = input.translate.y * climb_range(&input.assists, self.env);
+        if input.assists.landing && !input.assists.autoland && (self.state.faults.engines_dead || self.state.fuel <= 0.0) {
+            // On the emergency tank there is none to spare for hovering. She falls until the burn is needed,
+            // whoever switched it on and when, and then it sets her down.
+            let gap = self.env.ground.map_or(f64::INFINITY, |g| g.height - self.spec.standing_height()).max(0.0);
+            let spare = (self.lift_thrust / self.mass * 0.8 - self.env.gravity.length()).max(0.5);
+            return -(0.9 + 0.3 * gap).min((1.7 * spare * gap).sqrt() + 0.9);
+        }
         match self.env.ground {
             Some(g) if input.assists.landing => {
                 let gap = (g.height - self.spec.standing_height()).max(0.0);
@@ -419,14 +426,15 @@ pub struct Steering {
     pub from_thrusters: DVec3,
 }
 
-/// Chases `rate`, cancelling the turning forces it can predict in `outside`.
-pub fn steer(p: &Plant, rate: DVec3, outside: DVec3, inertia: DVec3) -> Steering {
+/// Chases `rate`, cancelling the turning forces it can predict in `known`.
+pub fn steer(p: &Plant, rate: DVec3, known: DVec3, inertia: DVec3) -> Steering {
     let (state, spec) = (p.state, p.spec);
     let spin = state.pose.rot.inverse() * state.vel.angular;
-    let want = (rate - spin) * inertia * 8.0 - outside;
+    let want = (rate - spin) * inertia * spec.limits.answer - known;
     let mut torque = DVec3::ZERO;
     let mut flaps = [0.0; 2];
 
+    let jammed = state.faults.flap_jam.iter().any(Option::is_some);
     let flying = state.visible.mode == FlightMode::Air;
     if let (true, Some(w)) = (flying, &spec.wing) {
         let push = p.flow.q * w.area;
@@ -434,7 +442,9 @@ pub fn steer(p: &Plant, rate: DVec3, outside: DVec3, inertia: DVec3) -> Steering
         // Below a whisper of air the flaps rest instead of flapping about.
         let alive = smooth(p.flow.q / 30.0);
         let ask = (want / full).clamp(DVec3::NEG_ONE, DVec3::ONE) * alive;
-        let both = [ask.x + ask.z, ask.x - ask.z];
+        // With one flap stuck the other cannot hold both nose and wings, and wings come first.
+        let nose = if jammed { ask.x.abs().min(1.0 - ask.z.abs()).copysign(ask.x) } else { ask.x };
+        let both = [nose + ask.z, nose - ask.z];
         for i in 0..2 {
             flaps[i] = state.faults.flap_jam[i].unwrap_or(both[i].clamp(-1.0, 1.0) * w.flap_travel);
         }
@@ -448,9 +458,8 @@ pub fn steer(p: &Plant, rate: DVec3, outside: DVec3, inertia: DVec3) -> Steering
         // On wings the flaps take over as the air thickens.
         let share = if flying && spec.wing.is_some() { 1.0 - 0.9 * smooth((p.flow.q - 1500.0) / 4000.0) } else { 1.0 };
         let max = spec.thrusters.torque * share * p.thrusters;
-        // A jammed flap is not something the computer knows about, so the pilot has to fight it.
-        let jammed = state.faults.flap_jam.iter().any(Option::is_some);
-        let rest = if jammed { want * 0.25 } else { want - torque };
+        // The computer does not know how a stuck flap rolls her, so the pilot has to fight that.
+        let rest = if jammed { DVec3::new(want.x - torque.x, want.y - torque.y, want.z * 0.25) } else { want - torque };
         from_thrusters = rest.clamp(-max, max);
         torque += from_thrusters;
     }

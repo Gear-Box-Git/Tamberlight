@@ -3,7 +3,7 @@
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
 use tl_combat::{decode_all, encode, Ask, Tell};
-use tl_core::{msg::*, ship::{FlightMode, PilotInput}, AccountId, EntityId, FrameId, ItemId, Pose, TxId, Velocity};
+use tl_core::{msg::*, ship::{FlightMode, PilotInput}, social::{SocialAsk, Whom}, AccountId, EntityId, FrameId, ItemId, Pose, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
@@ -12,6 +12,7 @@ use tl_world::{body, Environment};
 
 const ANN: AccountId = AccountId(1000);
 const BOB: AccountId = AccountId(1001);
+const CAT: AccountId = AccountId(1002);
 /// Empty space, far from any port.
 const EMPTY: DVec3 = DVec3::new(1.0e8, 2.0e7, 5.0e7);
 
@@ -42,6 +43,8 @@ impl Play {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), specs(), 1_000).unwrap();
         game.start = Start::Seat;
+        game.social = Some(tl_social::Rules::load(&data).unwrap());
+        game.turn_on(Preview::Social).unwrap();
         game.turn_on(Preview::Wick).unwrap();
         game.join(ANN, "Ann").unwrap();
         game.join(BOB, "Bob").unwrap();
@@ -205,6 +208,57 @@ fn flt_018_a_net_the_scanner_shows_is_gone_round() {
     assert_eq!(p.heard(ANN, |t| matches!(t, Tell::RoundNet { .. })), 1, "and the crew are told");
     assert!(p.burn(60.0), "past it");
     assert_eq!(p.heard(ANN, |t| matches!(t, Tell::Netted { .. })), 0);
+}
+
+/// FLT-008 with FLT-018: one who goes along is led round a net that only she who leads can see, as he is behind her.
+#[test]
+fn friends_in_one_shell_go_round_a_net_together() {
+    let mut p = Play::new(true);
+    p.game.join(CAT, "Cat").unwrap();
+    for (me, them) in [(ANN, "Cat"), (CAT, "Ann")] {
+        p.ask(me, Action::Social(SocialAsk::Befriend(Whom::Named(them.into())))).unwrap();
+    }
+    p.plot();
+    let sight = 80_000.0; // of a Tern whose scanner nobody sits at
+    let hub = p.along(sight - 700.0);
+    p.bob_lays_one_at(hub).unwrap();
+    p.bob_home();
+    let hers = p.game.jobs().player(CAT).unwrap().first_ship;
+    let at = p.game.ship_pose(p.ship()).unwrap();
+    let back = (at.pos - hub).normalize();
+    for side in [back, (back + back.any_orthonormal_vector()).normalize()] {
+        p.fly_to(at.pos);
+        let s = p.game.ship_mut(hers).unwrap();
+        (s.pose, s.vel, s.burn) = (Pose { pos: at.pos + side * 1_900.0, ..at }, Velocity::default(), None);
+        let both = |p: &mut Play, throttle: f64, ticks: u32| {
+            for _ in 0..ticks {
+                p.game.step(|who, _| match who {
+                    ANN => Control::Pilot(PilotInput { mode: FlightMode::Travel, throttle, panels_open: true, ..Default::default() }),
+                    CAT => Control::Pilot(PilotInput { mode: FlightMode::Travel, panels_open: true, ..Default::default() }),
+                    _ => Control::None,
+                });
+                for (who, m) in p.game.take_out() {
+                    if let ToClient::Combat(b) = m {
+                        p.told.extend(decode_all(&b).unwrap().into_iter().map(|t| (who, t)));
+                    }
+                }
+            }
+        };
+        both(&mut p, 0.0, 30 * 12);
+        p.plot();
+        let with = p.ship();
+        p.ask(CAT, Action::FlyAlong { with }).unwrap();
+        let lit = |p: &Play, item| p.game.ship(item).unwrap().1.burn.and_then(|b| b.elapsed);
+        let item = p.item();
+        for _ in 0..120 {
+            if lit(&p, item).is_none_or(|t| t < 40.0) {
+                both(&mut p, 1.0, 30);
+            }
+        }
+        assert!(lit(&p, item).is_some_and(|t| t >= 40.0) && lit(&p, hers).is_some_and(|t| t >= 40.0), "{side}: both past it");
+        assert_eq!(p.told.iter().filter(|(_, t)| matches!(t, Tell::Netted { .. })).count(), 0, "{side}");
+        both(&mut p, 0.0, 30);
+    }
 }
 
 #[test]

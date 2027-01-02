@@ -51,7 +51,8 @@ var person := {}
 ## {"name", "model", "mode": "Work|Travel|Air", "speed", "height", "climb", "pitch" (degrees, nose up +), "roll" (degrees, left +, as in tl-core),
 ##  "path": Vector2 degrees right and up of the nose, "throttle", "lift", "lift_engines", "hull", "shield",
 ##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "too_hot", "too_fast_for_gear",
-##  "sinking_fast", "gear_lost", "panels_lost", "flap_jammed", "stall_near" 0..1,
+##  "sinking_fast", "gear_lost", "panels_lost", "flap_jammed", "stall_near" 0..1, "tiles_lost" 0..1,
+##  "burn_in" seconds until the emergency burn must be lit, or null,
 ##  "burn_ended": "|arrived|no_fuel|broken|air|dropped|strayed" since the last course was set,
 ##  "flaps": [l, r], "g", "wind_speed", "wind_from", "engines": [4 x 0..1], "assists": {}, "docked": "",
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
@@ -66,8 +67,12 @@ var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]
 var radar: Array = []
 var radar_range := 2000.0
-## {"to", "round": name of what this burn only goes round, or null, "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn}
+## {"to", "round": name of what this burn only goes round, or null, "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1, "no_room": too near something to turn,
+##  "waits": a friend's ship leads, and hers lights it}
 var burn := {}
+## Long burns with friends: {"with": names of those who share ours, "leads": our drive lights for them, "offers": the ships
+## of friends near by that we could go along with, [{"ship", "name", "to"}]}
+var shell := {}
 ## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "short": just out and pulled short, "trouble": a key
 ## of UiWords.WICK or ""}, and with a crossing plotted {"to", "state": "align|ready|warming", "warmed" 0..1, "off_line": degrees,
 ## "distance", "cost": kg, "fuel_after" 0..1 of ordinary fuel on arrival, "enough_to_land": bool}
@@ -81,6 +86,8 @@ var damper := {}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", or with no tower "open": over a moon where the
 ##  landing computer can find level ground, or "down": standing on it, "distance", "height", "side" m off centre,
 ##  "base": the name of your own base that it goes to, over open ground only,
+##  "way": the line down to the pad as places to draw, nearest first, "off_line" m above it, "line_speed" m/s and
+##  "verdict": "", "steep" or "shallow", while a pad is between 600 m and 400 km away,
 ##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
 ## The landing computer is flying, and brakes later than a pilot should.

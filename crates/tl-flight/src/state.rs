@@ -133,6 +133,12 @@ pub struct Telemetry {
     pub feet_down: u8,
     /// Hardest downward speed of this landing. 0 once clear of the ground.
     pub touchdown: f64,
+    /// How close the wings are to stalling: 0 far from it, 1 there.
+    #[serde(default)]
+    pub stall_near: f64,
+    /// Seconds until the emergency burn has to be lit to land on it. `None` with nothing to light or no need.
+    #[serde(default)]
+    pub reserve_in: Option<f64>,
     pub warnings: Warnings,
 }
 

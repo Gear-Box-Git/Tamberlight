@@ -1,14 +1,14 @@
 //! What crosses the network. The client only asks; the server decides.
 
 use crate::rover::DriveInput;
-use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{animal::AnimalNews, calls::{ShipAsk, ShipNews}, deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, shell::ShellNews, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use crate::event::EventNews;
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use crate::{clothes::{ClothesAction, ClothesRow, Outfit}, look::Look};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 56;
+pub const PROTOCOL: u32 = 57;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -105,6 +105,9 @@ pub enum Action {
     HailTower { station: u16 },
     /// Plot a long burn to a body or station listed in `data/world`. `None` clears it.
     PlotBurn { to: Option<u16> },
+    /// Go along with the long burn that a friend near by has plotted, beside their ship and as they light it.
+    /// `PlotBurn` with nothing ends it. Answered with [`GameEvent::Shell`].
+    FlyAlong { with: EntityId },
     /// Plot a crossing with the Wick drive instead, for ships that carry one. `None` clears it.
     PlotWick { to: Option<u16> },
     /// Turn the damper of the ship you fly on or off. It works on a ship that is warming its Wick, ahead
@@ -193,6 +196,8 @@ pub enum Refusal {
     PriceMoved,
     /// Nobody in the lift has a ship in a hangar here. It has to be called at a desk first.
     NoHangar,
+    /// Too little in the tank for the trip.
+    NoFuel,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -305,6 +310,8 @@ pub enum GameEvent {
     /// To whoever works a damper, twice a second: what it has hold of, how far off she is and how much
     /// of her grip is left, 0..=1. `None` while it finds nothing.
     Damping { on: Option<EntityId>, far: f32, grip: f32 },
+    /// To whoever flies a ship: who burns beside it, and with whom it could.
+    Shell(ShellNews),
     /// This player came close enough to an ember to read which body or station it leads to.
     EmberRead { ember: EntityId, to: u16 },
     Make(MakeNews),

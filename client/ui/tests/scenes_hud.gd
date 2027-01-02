@@ -31,6 +31,15 @@ static func hud_wick(root: Node) -> UiHud:
 	return h
 
 
+## Waiting to burn beside a friend.
+static func hud_shell(root: Node) -> UiHud:
+	var h := _make(root, "space", ["Moss", "Stay close to her."])
+	h.state.take({"prompts": [], "wick": {}, "shell": {"with": ["Annabel Quillfeather"], "leads": false, "offers": []},
+		"burn": {"to": "Oru", "state": "align", "off_line": 3.2, "total_s": 260.0, "fuel": 0.11, "waits": true}})
+	h.controls.flight_mode = "Travel"
+	return h
+
+
 ## Tending the flame, which has a ring of its own beside the words.
 static func hud_flame(root: Node) -> UiHud:
 	var h := hud_wick(root)

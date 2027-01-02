@@ -45,6 +45,11 @@ pub fn plot_burn_in(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u1
 
 /// The same to a moon, ending over a spot of its ground that is given in the moon's own frame.
 pub fn plot_burn_over(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, spot: Option<DVec3>, lane: u64, tick: Tick) -> Result<(), PlotError> {
+    plot_across(world, ship, spec, to, spot, lane, tick).map(|_| ())
+}
+
+/// The same, and gives the two directions in which the lanes lie side by side at its end.
+fn plot_across(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, spot: Option<DVec3>, lane: u64, tick: Tick) -> Result<(DVec3, DVec3), PlotError> {
     let still = Velocity::default();
     let place = world.body(to).filter(|b| b.id != body::TAMBER).ok_or(PlotError::TooClose)?;
     let (here, vel) = world.change_frame(&ship.pose, &ship.vel, FrameId::System, tick).ok_or(PlotError::TooClose)?;
@@ -87,7 +92,7 @@ pub fn plot_burn_over(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: 
     bend_clear(world, &mut burn, &moons, &[], tick);
     change_ship_frame(world, ship, FrameId::System, tick);
     ship.burn = Some(burn);
-    Ok(())
+    Ok((x, y))
 }
 
 /// Takes a route round the stations and the belt as well as round `moons`, if there is a way.
@@ -167,13 +172,15 @@ pub struct Course {
     /// Where the first burn ends, in the frame of the body that it goes round. From there the course has to be
     /// plotted again. `None` when one burn is enough.
     pub round: Option<(u16, DVec3)>,
+    /// The two directions in which the lanes lie side by side where the first burn ends.
+    pub across: (DVec3, DVec3),
 }
 
 /// Plots a burn, or when a moon or a planet is in the way, the first of two that go round it. Without this a
 /// ship on the far side of a moon would have to fly half way round it before it could go anywhere.
 pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, spot: Option<DVec3>, lane: u64, tick: Tick) -> Result<Course, PlotError> {
-    let blocked = match plot_burn_over(world, ship, spec, to, spot, lane, tick) {
-        Ok(()) => return Ok(Course { seconds: ship.burn.map_or(0.0, |b| b.duration), round: None }),
+    let blocked = match plot_across(world, ship, spec, to, spot, lane, tick) {
+        Ok(across) => return Ok(Course { seconds: ship.burn.map_or(0.0, |b| b.duration), round: None, across }),
         Err(PlotError::Blocked(n)) => n,
         Err(e) => return Err(e),
     };
@@ -191,7 +198,8 @@ pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16
     for (out, back) in [(1.6, 0.0), (1.6, 1.5), (3.0, 0.0), (3.0, 1.5)] {
         for turn in 0..8 {
             let (sin, cos) = (f64::from(turn) * std::f64::consts::FRAC_PI_4).sin_cos();
-            let aside = (x * cos + y * sin) * (size * out + a) - ahead * (size * back + b);
+            let side = x * cos + y * sin;
+            let aside = side * (size * out + a) - ahead * (size * back + b);
             let secs = duration(here.pos.distance(centre + aside), spec.drive.speed);
             let then = Tick(tick.0 + (secs * f64::from(TICK_HZ)) as u64);
             let end = Pose { frame: FrameId::System, pos: world.body_pose(around.id, then).pos + aside, rot: DQuat::IDENTITY };
@@ -213,7 +221,7 @@ pub fn plot_course(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16
                 Ok(()) => {
                     let seconds = first.duration + next.burn.map_or(0.0, |b| b.duration);
                     if best.is_none_or(|(c, _)| seconds < c.seconds) {
-                        best = Some((Course { seconds, round: Some((around.id, at.pos)) }, first));
+                        best = Some((Course { seconds, round: Some((around.id, at.pos)), across: (side, -ahead) }, first));
                     }
                 }
                 Err(e) => short |= e == PlotError::NotEnoughFuel,
@@ -318,6 +326,70 @@ pub fn part_burns<'a>(ships: impl Iterator<Item = &'a mut ShipState>) {
         }
         under_way[i].burn = Some(best);
     }
+}
+
+/// Ships in one shell arrive no further apart than this, metres.
+pub const TOGETHER: f64 = 800.0;
+/// Least room between them on the way, however small they are, metres.
+const SHELL_ROOM: f64 = 150.0;
+
+/// A ship in the same shell, as seen from the one that leads: where it is, where it will arrive, and the room
+/// it needs to ours. The leader is the first of them, with nothing for both.
+#[derive(Clone, Copy, Debug)]
+pub struct Beside {
+    pub from: DVec3,
+    pub to: DVec3,
+    pub room: f64,
+}
+
+/// Room between the middles of two ships that fly in one shell, metres.
+pub fn shell_room(a: &ShipSpec, b: &ShipSpec) -> f64 {
+    ((a.size.length() + b.size.length()) / 2.0 + ARRIVING + 20.0).max(SHELL_ROOM)
+}
+
+/// A place beside the ship that leads, for one that is `from` off her now: its lane, and how far off her it
+/// arrives. The nearest lane that nobody has, if on the way there it comes too near none of `others`.
+/// It slides over as the burn goes on, in a straight line as seen from the leader.
+pub fn place_beside(from: DVec3, across: (DVec3, DVec3), leads: u64, taken: &[u64], others: &[Beside]) -> Option<(u64, DVec3)> {
+    let (a, b) = lane_end(leads);
+    let off = |lane: u64| {
+        let (x, y) = lane_end(lane);
+        across.0 * (x - a) + across.1 * (y - b)
+    };
+    let mut free: Vec<_> = (0..LANES).filter(|l| *l != leads % LANES && !taken.contains(l)).map(|l| (l, off(l))).filter(|(_, o)| o.length() <= TOGETHER).collect();
+    free.sort_by(|p, q| p.1.length().total_cmp(&q.1.length()));
+    free.into_iter().find(|(_, to)| others.iter().all(|o| {
+        let (start, end) = (from - o.from, *to - o.to);
+        let step = end - start;
+        let least = (start + step * (-start.dot(step) / step.length_squared().max(1e-9)).clamp(0.0, 1.0)).length();
+        // Those that are close already may stay as close at first.
+        end.length() >= o.room && least >= o.room.min(start.length() * 0.9)
+    }))
+}
+
+/// Gives a ship its part in a burn that another has plotted: the same route in the same time, `off` beside
+/// it at the end. It waits until hers is lit.
+pub fn wait_beside(world: &World, ship: &mut ShipState, lead: &Burn, off: DVec3, tick: Tick) {
+    change_ship_frame(world, ship, FrameId::System, tick);
+    ship.burn = Some(Burn { from: ship.pose.pos, from_vel: ship.vel.linear, to: lead.to + off, elapsed: None, start: DQuat::IDENTITY, waits: true, ..*lead });
+}
+
+/// The burn of a ship that goes along as another's drive lights, and whether its own way is clear: it starts
+/// from somewhere else. The shell brings both to the speed of the one that leads.
+pub fn join_burn(world: &World, ship: &mut ShipState, lead: &Burn, off: DVec3, tick: Tick) -> bool {
+    change_ship_frame(world, ship, FrameId::System, tick);
+    let t = lead.elapsed.unwrap_or(0.0);
+    let burn = Burn { from: ship.pose.pos - lead.from_vel * t, to: lead.to + off, start: ship.pose.rot, waits: true, ..*lead };
+    let solid: Vec<_> = round(world).chain(world.bodies().iter().filter(|b| b.kind == Kind::Station)).map(|b| {
+        Obstacle { pos: world.body_pose(b.id, tick).pos, radius: solid(b) + SHELL_ROOM }
+    }).collect();
+    const PIECES: u32 = 200;
+    let at = |i: u32| burn.at(burn.duration * f64::from(i) / f64::from(PIECES)).0;
+    if (0..PIECES).any(|i| solid.iter().any(|o| line_meets(at(i), at(i + 1), o))) {
+        return false;
+    }
+    ship.burn = Some(burn);
+    true
 }
 
 /// Forgets a plotted burn, or drops out of one under way.
@@ -469,6 +541,70 @@ mod tests {
         assert!(matches!(plot(&mut s, body::CORRIN), Err(PlotError::Blocked(_))));
     }
 
+    /// From every side and at every distance that is allowed: beside her all the way, and never through her.
+    #[test]
+    fn a_ship_that_goes_along_keeps_its_place_in_the_shell() {
+        let world = World::tamber();
+        let (spec, tick) = (ShipSpec::tern(), Tick(0));
+        let mut lead = leaving_corrin(&world);
+        let course = plot_course(&world, &mut lead, &spec, body::VANTRY, None, 3, tick).unwrap();
+        lead.burn.as_mut().unwrap().elapsed = Some(TICK_DT);
+        let hers = lead.burn.unwrap();
+        let (x, y) = hers.direction().any_orthonormal_pair();
+        let room = shell_room(&spec, &spec);
+        for way in [x, -x, y, -y, hers.direction(), -hers.direction(), (x + y).normalize()] {
+            for far in [160.0, 700.0, 1_900.0] {
+                let her = Beside { from: DVec3::ZERO, to: DVec3::ZERO, room };
+                let (lane, off) = place_beside(way * far, course.across, 3, &[0, 1, 2], &[her]).unwrap();
+                assert!(lane > 3 && off.length() <= TOGETHER);
+                let mut s = lead.clone();
+                s.burn = None;
+                s.pose.pos += way * far;
+                s.vel.linear += way * 20.0;
+                wait_beside(&world, &mut s, &hers, off, tick);
+                // Whatever its pilot does, it does not light by itself.
+                let (mut alone, mut then) = (s.clone(), tick);
+                let go = PilotInput { mode: FlightMode::Travel, throttle: 1.0, ..Default::default() };
+                for _ in 0..30 * 30 {
+                    then.0 += 1;
+                    step_ship(&mut alone, &go, &spec, &world, &AllDoors::default(), then);
+                }
+                assert!(alone.burn.is_some_and(|b| b.elapsed.is_none()));
+                let at = s.pose.pos;
+                assert!(join_burn(&world, &mut s, &hers, off, tick), "{way} {far}");
+                let mine = s.burn.unwrap();
+                assert!(mine.at(TICK_DT).0.distance(at) < 0.1, "no jump");
+                for i in 0..=1_000 {
+                    let t = hers.duration * f64::from(i) / 1_000.0;
+                    let gap = mine.at(t).0.distance(hers.at(t).0);
+                    assert!(gap > 140.0 && gap < far.max(TOGETHER) + 5.0, "{way} {far}: {gap:.0} m apart");
+                }
+            }
+        }
+        // Somebody else has the nearest place, so it takes another.
+        let her = Beside { from: DVec3::ZERO, to: DVec3::ZERO, room };
+        let (lane, off) = place_beside(x * 500.0, course.across, 3, &[], &[her]).unwrap();
+        let other = Beside { from: y * 500.0, to: off, room };
+        assert_ne!(place_beside(x * 500.0, course.across, 3, &[], &[her, other]).unwrap().0, lane);
+        assert_ne!(place_beside(x * 500.0, course.across, 3, &[lane], &[her]).unwrap().0, lane);
+    }
+
+    /// The leader's way is clear and the other's is not, because it sets off from the far side of a station.
+    #[test]
+    fn nobody_is_taken_along_through_a_station() {
+        let world = World::tamber();
+        let ring = world.bodies().iter().find(|b| b.id == body::CORRIN).unwrap();
+        let hub = world.body_pose(body::CORRIN, Tick(0)).pos;
+        let mut lead = leaving_corrin(&world);
+        plot_burn(&world, &mut lead, &ShipSpec::tern(), body::VANTRY, Tick(0)).unwrap();
+        let mut hers = lead.burn.unwrap();
+        hers.elapsed = Some(0.0);
+        let mut s = lead.clone();
+        s.burn = None;
+        s.pose.pos = hub - hers.direction() * (ring.radius + 400.0);
+        assert!(!join_burn(&world, &mut s, &hers, DVec3::X * 300.0, Tick(0)) && s.burn.is_none());
+    }
+
     /// Head on along one line, and one that follows another: the two worst.
     #[test]
     fn burns_under_way_do_not_go_through_each_other() {
@@ -553,6 +689,7 @@ mod tests {
                 let b = s.burn.unwrap();
                 all += 1;
                 bent += usize::from(b.bend != DVec3::ZERO);
+                assert!((120.0..=540.0).contains(&b.duration), "{} to {}: {} s", from.name, to.name, b.duration);
                 let path: Vec<_> = (0..=3000).map(|i| b.at(b.duration * f64::from(i) / 3000.0).0).collect();
                 for o in world.bodies().iter().filter(|o| matches!(o.kind, Kind::Moon | Kind::Station)) {
                     let (pos, solid) = (world.body_pose(o.id, Tick(0)).pos, o.radius + o.air.map_or(200.0, |a| a.top));

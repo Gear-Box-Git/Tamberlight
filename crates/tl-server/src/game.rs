@@ -30,6 +30,8 @@ mod refit;
 /// Ships that jobs bring along. Next to combat, for the same reason.
 #[path = "dampers.rs"]
 mod dampers;
+#[path = "shell.rs"]
+mod shell;
 #[path = "hired.rs"]
 mod hired;
 /// Bodyguards hired by the minute.
@@ -298,6 +300,7 @@ pub struct Game<S> {
     /// Wick drives. `None` until switched on.
     wicks: Option<Wicks>,
     dampers: dampers::Dampers,
+    shells: shell::Shells,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
     hired: hired::Hired,
@@ -440,6 +443,10 @@ struct Ship {
     /// What to plot when the burn under way has taken it round a moon: where to, over which spot there, and
     /// where this burn ends.
     onward: Option<(u16, Option<DVec3>, (u16, DVec3))>,
+    /// The course as it was last plotted. Not known after a restart.
+    course: Option<shell::Plotted>,
+    /// The ship beside which it burns, or waits to. See `shell.rs`.
+    along: Option<ItemId>,
 }
 
 /// Seconds after a burn should have ended that nobody else is sent to the same place in the sky.
@@ -827,6 +834,7 @@ impl<S: Storage> Game<S> {
             sight: Sight::default(),
             wicks: None,
             dampers: Default::default(),
+            shells: Default::default(),
             out: Vec::new(),
             combat: None,
             tales: None,
@@ -1447,6 +1455,7 @@ impl<S: Storage> Game<S> {
         let full = saved.is_none() && parked.is_none() && self.stations[0].takes(spec);
         let stowed = saved.as_ref().and_then(|s| s.stowed).or(full.then_some(self.stations[0].id));
         let lane = saved.as_ref().and_then(|s| s.lane);
+        let (along, onward) = saved.as_ref().map_or((None, None), |s| (s.along, s.onward));
         let air = airlock::filled(&model, saved.as_ref().map_or(&[], |s| &s.air));
         let id = self.new_id();
         if let Some(w) = &mut self.wicks {
@@ -1455,7 +1464,7 @@ impl<S: Storage> Game<S> {
         let shelved = stowed.and_then(|port| self.stations.iter().position(|s| s.id == port));
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: saved.and_then(|s| s.borrower), waiting: None, queued: None, stowed: None, lent: false, prize: false, lane, bound: None, onward: None },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: saved.and_then(|s| s.borrower), waiting: None, queued: None, stowed: None, lent: false, prize: false, lane, bound: None, onward, course: None, along },
         );
         if let Some(i) = shelved {
             self.put_away(id, i);
@@ -1560,6 +1569,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.repeat_clearance(who);
+        self.shells.forget(who);
         self.pass_on_notices();
         let ctx = tl_social::Ctx::new(TxId(rand::random()), self.now);
         if let Some(Err(e)) = self.with_circles(|c, jobs, near| c.joined(jobs, near, ctx, who)) {
@@ -1763,7 +1773,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Gone);
         }
         let ctx = Ctx::new(tx, self.now);
-        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. } | Action::Clothes(ClothesAction::Browse { .. } | ClothesAction::Buy { .. }));
+        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. } | Action::FlyAlong { .. } | Action::Clothes(ClothesAction::Browse { .. } | ClothesAction::Buy { .. }));
         if hands && self.fight.as_ref().is_some_and(|f| !f.may_act(who, self.tick)) {
             return Err(Refusal::NotAllowed);
         }
@@ -1777,6 +1787,7 @@ impl<S: Storage> Game<S> {
             Action::Fight(tl_core::fight::FightAction::Borrow { model }) => self.borrow_patrol(who, &model),
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
+            Action::FlyAlong { with } => self.fly_along(who, with),
             Action::PlotWick { to } => self.plot_wick(who, to),
             Action::Damp { on } => self.set_damper(who, on),
             Action::Interact { target, point } if self.rovers.as_ref().is_some_and(|r| r.has(target)) => self.use_rover(who, target, &point),
@@ -1996,6 +2007,7 @@ impl<S: Storage> Game<S> {
         let Some(to) = to else {
             clear_burn(&mut s.state);
             s.bound = None;
+            self.part_from(ship);
             return Ok(());
         };
         if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
@@ -2008,11 +2020,15 @@ impl<S: Storage> Game<S> {
         if let Some(s) = self.ships.get_mut(&ship) {
             s.bound = None;
         }
+        self.part_from(ship);
         Ok(())
     }
 
     /// The second burn of a course that goes round a moon, as soon as the first is over.
     fn go_round(&mut self, ship: EntityId) {
+        if self.goes_round_beside(ship) {
+            return;
+        }
         let Some(s) = self.ships.get_mut(&ship).filter(|s| s.onward.is_some() && s.state.burn.is_none()) else { return };
         let Some((to, over, round)) = s.onward.take() else { return };
         if is_round(&self.world, &s.state, round, self.tick) {
@@ -2020,12 +2036,22 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// The places over `to` that other ships have been given.
+    fn lanes_taken(&self, ship: EntityId, to: u16) -> Vec<u64> {
+        let now = self.tick.0;
+        self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect()
+    }
+
     fn plot_ship(&mut self, ship: EntityId, to: u16, over: Option<DVec3>) -> Result<(), Refusal> {
         let now = self.tick.0;
-        let taken: Vec<u64> = self.ships.iter().filter(|(id, _)| **id != ship).filter_map(|(_, o)| o.lane.filter(|l| l.0 == to && (l.2 > now || o.state.burn.is_some())).map(|l| l.1)).collect();
+        let taken = self.lanes_taken(ship, to);
         let lane = (0..).find(|n| !taken.contains(n)).unwrap_or(0);
+        // Those who go along set the pace too.
+        let speed = self.pace(ship);
         let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
-        let course = plot_course(&self.world, &mut s.state, &self.specs[&s.model], to, over, lane, self.tick).map_err(|e| match e {
+        let mut spec = self.specs[&s.model].clone();
+        spec.drive.speed = speed;
+        let course = plot_course(&self.world, &mut s.state, &spec, to, over, lane, self.tick).map_err(|e| match e {
             PlotError::TooClose => Refusal::Invalid,
             PlotError::Blocked(_) => Refusal::NoSpace,
             PlotError::NotEnoughFuel => Refusal::NotAllowed,
@@ -2033,9 +2059,11 @@ impl<S: Storage> Game<S> {
         s.onward = course.round.map(|r| (to, over, r));
         let takes = course.seconds + LANE_CLEAR;
         s.lane = Some((to, lane, now + (takes * f64::from(tl_core::TICK_HZ)) as u64));
+        s.course = Some(shell::Plotted { to, over, seconds: course.seconds, across: course.across, speed });
         if self.keep_clear_of_nets(ship) {
             self.tells.push((tl_combat::To::Crew(ship), tl_combat::Tell::RoundNet { ship }));
         }
+        self.regroup(ship);
         Ok(())
     }
 
@@ -2060,6 +2088,7 @@ impl<S: Storage> Game<S> {
             wick::PlotError::NotEnoughGlass => Refusal::NotAllowed,
         })?;
         s.state.landing = None; // it is off somewhere else
+        self.part_from(ship);
         self.damper_off(ship);
         Ok(())
     }
@@ -2435,6 +2464,8 @@ impl<S: Storage> Game<S> {
             lane: None,
             bound: None,
             onward: None,
+            course: None,
+            along: None,
             excused: true,
             lent: true,
             prize: false,
@@ -2945,6 +2976,7 @@ impl<S: Storage> Game<S> {
         }
         let (mut knocks, news) = self.fly_ships(&flown);
         part_burns(self.ships.values_mut().map(|s| &mut s.state));
+        self.step_shells();
         knocks.extend(self.part_ships());
         knocks.extend(self.step_traffic());
         self.hold_prizes();
@@ -3595,6 +3627,7 @@ impl<S: Storage> Game<S> {
         let mut saved = SavedShip::of(&s.state, &s.levers, pad);
         saved.stowed = s.stowed;
         saved.lane = s.lane;
+        (saved.along, saved.onward) = (s.along, s.onward);
         saved.borrower = s.pilot.filter(|p| *p != s.owner);
         saved.air = airlock::missing(s);
         saved

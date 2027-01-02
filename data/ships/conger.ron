@@ -19,18 +19,18 @@
         area: 280.0, span: 27.0, chord: 11.4,
         lift_slope: 3.5, lift_zero: 0.08, stall: 0.35,
         flap_lift: 0.45, flap_drag: 0.045, induced: 0.075,
-        control: (0.35, 0.08, 0.05), flap_travel: 0.45,
+        control: (0.315, 0.072, 0.045), flap_travel: 0.45,
     )),
     hull: (
         drag_front: 5.141, drag_side: 104.0, drag_belly: 315.0,
         drag_gear: 8.4, drag_panels: 28.6, drag_brake: 26.7,
-        weathercock: 0.05, damping: 0.5,
+        weathercock: 0.065, damping: 0.7,
     ),
     heat: (intake: 10.0, off_belly: 1.6, capacity: 9000.0, limit: 1700.0),
     gear: (
         feet: [(0.0, -3.36, -9.3), (2.94, -3.36, 6.6), (-2.94, -3.36, 6.6)],
         stroke: 0.45, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
     ),
-    limits: (turn_rate: (0.84, 0.56, 1.375), g: 4.0, panel_time: 5.0, mode_time: 4.0),
+    limits: (turn_rate: (0.84, 0.56, 1.375), g: 4.0, answer: 6.0, panel_time: 5.0, mode_time: 4.0),
     drive: (speed: 1.0, fuel_rate: 10.0),
 )

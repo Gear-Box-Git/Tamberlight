@@ -225,6 +225,38 @@ fn a_pump_fills_the_tank_for_money_and_strands_nobody() {
     assert!(state.fuel > 21_000.0 && !state.faults.gear_lost && state.on_ground(), "{state:?}");
 }
 
+/// Once used, the emergency burn stayed empty for good.
+#[test]
+fn a_pump_fills_the_tank_of_the_emergency_burn_too() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let pick = ShipSpec::from_ron(&std::fs::read_to_string(data.join("ships/pick.ron")).unwrap()).unwrap();
+    let reserve = pick.lift.as_ref().unwrap().reserve;
+    // Ann's first ship is one that cannot glide.
+    let ships = HashMap::from([("tern".to_string(), pick)]);
+    let mut g = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
+    g.start = Start::Seat;
+    g.join(ANN, "Ann").unwrap();
+    fly(&mut g, 60, PilotInput { gear_down: true, ..Default::default() });
+    ask(&mut g, ANN, Action::LeaveSeat).unwrap();
+    let s = item(&g, ANN);
+    let me = ship(&g, ANN).1.pose.pos;
+    let (_, desk, at) = tl_sim::scene()
+        .iter()
+        .flat_map(|b| b.place.points.iter().filter(|p| p.name == "term_ship").map(move |p| ((b.pose.pos + b.pose.rot * p.at).distance(me), b, p.at)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap();
+    let target = g.building_named(desk.name).unwrap();
+    g.move_person(ANN, Pose { frame: desk.pose.frame, pos: desk.pose.pos + desk.pose.rot * (at + DVec3::Y * 0.02), rot: desk.pose.rot });
+    let before = g.jobs().ledger().credits(ANN);
+    let fuel = ship(&g, ANN).1.fuel;
+    g.ship_mut(s).unwrap().reserve = 0.0;
+    ask(&mut g, ANN, Action::Interact { target, point: "term_ship".into() }).unwrap();
+    let state = ship(&g, ANN).1;
+    assert!((state.reserve - reserve).abs() < 1e-9 && state.fuel >= fuel, "{} of {reserve}", state.reserve);
+    assert!((1..=25).contains(&(before - g.jobs().ledger().credits(ANN))));
+    assert_eq!(ask(&mut g, ANN, Action::Interact { target, point: "term_ship".into() }), Err(Refusal::NoSpace), "both are full");
+}
+
 #[test]
 fn someone_who_dropped_out_makes_room_on_a_full_server_but_may_come_back_first() {
     let mut g = open(&MemoryStorage::new());

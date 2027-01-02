@@ -32,6 +32,14 @@ const ALL: Array[Dictionary] = [
 		"then": "Shut the heat panels, keep the belly forward and slow down before the thick air."},
 	{"title": "Flying in a dust storm", "about": "Over the middle of Oru's storm.", "asks": [["mend"], ["ship", "flight/storm"]],
 		"then": "Go down into the dust and see how she handles."},
+	{"title": "Gliding with dead engines", "about": "In a Tern over a salt flat near Vantry, with nothing left in the tank.", "asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "flight/salt"], ["trouble", "NoFuel"]],
+		"then": "Keep the nose a little down so she does not stall, circle down over the flat, and lower the legs early: by hand they take 12 seconds."},
+	{"title": "The emergency burn", "about": "In a Pick over a salt flat near Vantry, with nothing left in the tank. She has no wings to glide on.", "asks": [["mend"], ["empty"], ["model", "pick"], ["ship", "flight/salt"], ["trouble", "NoFuel"]],
+		"then": "Lower the legs. When the warning counts down to nothing, turn the lift engines on: their own small tank sets you down once."},
+	{"title": "A jammed flap", "about": "In a Tern over a salt flat near Vantry, with the right flap stuck.", "asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "flight/salt"], ["trouble", "JammedFlap"]],
+		"then": "She rolls by herself. Hold the stick against it and land. On the ground, free the flap from outside."},
+	{"title": "Heat tiles missing", "about": "In a Tern above Oru's air, with half of her heat tiles gone.", "asks": [["mend"], ["empty"], ["model", "tern"], ["ship", "flight/entry"], ["trouble", "LostTiles"]],
+		"then": "Shut the heat panels and slow down high up. She gets hotter than she should."},
 	{"title": "Standing out in a dust storm", "about": "On foot in the middle of Oru's storm.", "asks": [["mend"], ["foot", "storm"]],
 		"then": "Your helmet shuts by itself. Watch your air run down, look round for lightning in the cloud, and listen for the thunder after it."},
 	{"title": "The ice storm on Sill", "about": "In the air inside Sill's ice storm.", "asks": [["mend"], ["ship", "flight/ice_storm"]],
@@ -189,6 +197,9 @@ const ALL: Array[Dictionary] = [
 	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
 		"then": "In the menu choose Friends and party, then Mentors, and ask for one. The lesson itself takes a second player, so try that in a shared world."},
+	{"title": "Burning with a friend", "about": "Two ships in one long burn. In your ship in open space, far from Corrin Ring.", "needs": "social",
+		"asks": [["mend"], ["ship", "flight/far"]],
+		"then": "This takes a second player, so try it in a shared world. With a friend within 2 km who has set a course, open the full map and choose to fly along. Then go to travel mode and wait: your drive lights with theirs."},
 	{"title": "Story: Second Place", "about": "A rival pilot who wants to beat you.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "second_place", ""]],
 		"then": "Vex and Fitz are in front of you at the race office. Talk to Vex, then fly the canyon."},
@@ -257,6 +268,7 @@ static func ask(a: Array) -> Dictionary:
 		"event": value = {"type": "Event", "kind": a[1]}
 		"mend": value = "Mend"
 		"scar": value = "Scar"
+		"trouble": value = {"type": "Trouble", "value": a[1]}
 		"rover": value = {"type": "Rover", "model": a[1], "load": a[2] if a.size() > 2 else null}
 		"arm": value = {"type": "Arm", "guns": a[1]}
 		"jail": value = {"type": "Jail", "at": a[1]}

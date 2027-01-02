@@ -276,6 +276,8 @@ func translate(d: Dictionary) -> Dictionary:
 		out["wick"] = {} # this ship has no such drive
 	if not d.get("damper") is Dictionary:
 		out["damper"] = {}
+	if not d.get("shell") is Dictionary:
+		out["shell"] = {}
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
 	if not d.has("context") and not d.has("pose"):
 		out["context"] = "menu" # connected, but our body has not arrived yet
@@ -706,6 +708,10 @@ func on_event(e: Variant) -> void:
 		"Damping":
 			if b["on"] != null:
 				_held = int(b["on"]) # kept when our nose slips off her: her news is ours still
+		"Shell":
+			var words := UiWords.shell(variant(b["value"]))
+			if not words.is_empty():
+				state.notice.emit(words[0], words[1])
 		"EmberRead":
 			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":
