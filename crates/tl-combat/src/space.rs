@@ -42,6 +42,8 @@ pub struct Track {
     pub held: bool,
     /// On a long burn: too fast to fight.
     pub burning: bool,
+    /// How thick the storm round it is, 0..=1.
+    pub dust: f64,
 }
 
 impl Track {
@@ -54,6 +56,11 @@ impl Track {
         self.skin_temp = f64::from(s.visible.skin_temp);
         self.held = held;
         self.burning = s.burn.is_some_and(|b| b.elapsed.is_some());
+    }
+    /// Share of a scanner's reach that is left from this ship to another, or to a missile's seeker. Blown dust, snow and
+    /// metal all throw the beam back.
+    pub fn clear_to(&self, other: &Track) -> f64 {
+        1.0 - 0.9 * self.dust.max(other.dust)
     }
     pub fn now(&self) -> Option<&Place> {
         self.past.front()

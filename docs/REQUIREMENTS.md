@@ -197,7 +197,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 - [ ] **WLD-007** Stations built from one shared modular kit. _Accept:_ Kit pieces validated for size, collision and pivots. (step 5; #stations)
 - [ ] **WLD-008** Harrow refinery with a walkable furnace floor. _Accept:_ Rushed batch costs and wastes more. (step 3; P06; #stations)
 - [ ] **WLD-009** Land types per moon. _Accept:_ Oru five, Sill four, Hale three as listed, each captured. (step 5; P07)
-- [ ] **WLD-010** Dust, ice and metal-dust storms move across the map. _Accept:_ Storm hides from scanners, drains suits, grounds light ships, visible approaching. (step 5; P08; brief world)
+- [ ] **WLD-010** Dust, ice and metal-dust storms move across the map. _Accept:_ Storm hides from scanners, drains suits, grounds light ships, visible approaching. (step 5; P08; brief world) _So far:_ three kinds that hide from scanners, drain suits and are seen coming, in `crates/tl-world/tests` and the server's. Nothing keeps light ships on the ground yet.
 - [ ] **WLD-011** Four cave types: sandstone, ice, flooded, lava tube. _Accept:_ More than one exit each; largest takes the rover. (step 5; P10; brief world)
 - [x] **WLD-012** First Landing: one site, five wings, restorable power, doors stay open. _Accept:_ State persists for the next crew. (step 5; P11; brief world) _Evidence:_ `crates/tl-server/tests/old_power.rs`: the order of the switches, the generator and the doors, and all of it after the server starts again. `crates/tl-sim/tests/outposts.rs`: `every_old_switch_of_first_landing_can_be_reached`, `the_old_doors_of_first_landing_hold_shut_and_let_people_through_open`. On for everyone.
 - [ ] **WLD-013** Lawless Grindstone station with colour keys, timed vault, one ship exit. _Accept:_ No patrols, no tax; run completes by bots. (step 5; P12; brief world)
@@ -298,10 +298,10 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 
 ## AUD: Audio, music, effects
 
-- [ ] **AUD-001** **[STEP 1]** Sparse music, one theme per place and maker, only at real moments. _Accept:_ Trigger list documented; no looping bed. (step 1; J19; brief audio)
+- [x] **AUD-001** **[STEP 1]** Sparse music, one theme per place and maker, only at real moments. _Accept:_ Trigger list documented; no looping bed. (step 1; J19; brief audio) _Evidence:_ `client/audio/tests/music_test.gd`: "is in the lists of moments", "is not marked as a loop", "music stays rare", and each moment with those beside it that have none.
 - [x] **AUD-002** **[STEP 1]** Only your ship is heard in space. _Accept:_ Other ships' sounds are absent in vacuum. (step 1; #life; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "another ship is silent in space", "sound needs air at both ends".
-- [ ] **AUD-003** Distinct engine voice per maker. _Accept:_ Blind test names all seven. (step 6; #life; brief audio)
-- [ ] **AUD-004** Convincing storms, fire and weighty animation. _Accept:_ Capture review against artifact passes. (step 5; brief audio)
+- [ ] **AUD-003** Distinct engine voice per maker. _Accept:_ Blind test names all seven. (step 6; #life; brief audio) _So far:_ all seven sound different to the listener in `art/audio/engine_check.py`, 176 of 176 ships and distances. No person has taken a blind test yet.
+- [ ] **AUD-004** Convincing storms, fire and weighty animation. _Accept:_ Capture review against artifact passes. (step 5; brief audio) _So far:_ walls, lightning, ice and metal-dust storms, and fire with smoke; no one has compared them with the artifact yet.
 
 ## MON: Free to play
 
