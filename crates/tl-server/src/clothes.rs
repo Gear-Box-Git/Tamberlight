@@ -23,12 +23,21 @@ pub(super) struct Wardrobe {
     /// None until they have chosen one.
     pub(super) outfit: Option<Outfit>,
     /// Paid for with this, in a save that may or may not have worked.
-    unsure: Option<(TxId, String)>,
+    unsure: Option<(TxId, Unsure)>,
+}
+
+#[derive(Clone)]
+enum Unsure {
+    Piece(String),
+    Look(Look),
 }
 
 impl Wardrobe {
     pub(super) fn is_sure(&self) -> bool {
         self.unsure.is_none()
+    }
+    pub(super) fn wait_for(&mut self, tx: TxId, look: Look) {
+        self.unsure = Some((tx, Unsure::Look(look)));
     }
     fn owns(&self, id: &str) -> bool {
         catalogue().is_free(id) || self.bought.contains(id)
@@ -70,13 +79,19 @@ impl<S: Storage> Game<S> {
     fn at_clothes_counter(&self, who: AccountId, target: EntityId, name: &str) -> Result<&'static Shop, Refusal> {
         let built = self.buildings.iter().position(|b| *b == target).and_then(|i| scene().get(i)).ok_or(Refusal::Invalid)?;
         let shop = catalogue().shops.iter().find(|s| s.place == built.name && s.point == name).ok_or(Refusal::Invalid)?;
+        self.at_counter(who, target, name).map(|_| shop)
+    }
+
+    /// The building with this counter, if they stand at it.
+    pub(super) fn at_counter(&self, who: AccountId, target: EntityId, name: &str) -> Result<&'static Built, Refusal> {
+        let built = self.buildings.iter().position(|b| *b == target).and_then(|i| scene().get(i)).ok_or(Refusal::Invalid)?;
         let point = built.place.point(name).ok_or(Refusal::Invalid)?;
         let me = self.people.get(&who).ok_or(Refusal::Gone)?;
         if me.seat.is_some() {
             return Err(Refusal::Busy);
         }
         let near = self.inside(built, &me.pose()).is_some_and(|here| here.distance(point.at) <= point.radius + SLACK);
-        if near { Ok(shop) } else { Err(Refusal::TooFar) }
+        if near { Ok(built) } else { Err(Refusal::TooFar) }
     }
 
     /// The price and the new wardrobe are in one save, so neither can be had without the other.
@@ -104,7 +119,7 @@ impl<S: Storage> Game<S> {
             // It may have been saved all the same, which only the books can say.
             let mine = &mut self.people.get_mut(&who).ok_or(Refusal::Gone)?.clothes;
             mine.bought.remove(id);
-            mine.unsure = Some((tx, id.into()));
+            mine.unsure = Some((tx, Unsure::Piece(id.into())));
             self.settle_clothes(who)?;
             if !self.people[&who].clothes.owns(id) {
                 return Err(Refusal::Busy);
@@ -117,18 +132,29 @@ impl<S: Storage> Game<S> {
 
     /// Finds out whether a purchase went through that the last save left unclear. `Busy` while the books cannot say.
     pub(super) fn settle_clothes(&mut self, who: AccountId) -> Result<(), Refusal> {
-        let Some((tx, id)) = self.people.get(&who).and_then(|p| p.clothes.unsure.clone()) else { return Ok(()) };
+        let Some((tx, what)) = self.people.get(&who).and_then(|p| p.clothes.unsure.clone()) else { return Ok(()) };
         let books = self.jobs.ledger_mut();
         let read = if books.needs_reload() { books.reload() } else { Ok(()) };
         let paid = read.and_then(|()| books.applied(tx)).map_err(|e| {
-            log("whether clothes were paid for", e);
+            log("whether clothes or a look were paid for", e);
             Refusal::Busy
         })?;
         let mine = &mut self.people.get_mut(&who).ok_or(Refusal::Gone)?.clothes;
         mine.unsure = None;
-        if paid.is_some() {
-            mine.bought.insert(id);
-            self.send_wardrobe(who, None);
+        if paid.is_none() {
+            return Ok(());
+        }
+        match what {
+            Unsure::Piece(id) => {
+                mine.bought.insert(id);
+                self.send_wardrobe(who, None);
+            }
+            Unsure::Look(look) => {
+                let person = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+                person.look = Some(look);
+                let id = person.id;
+                self.send_seen(id, GameEvent::Look { who: id, look });
+            }
         }
         Ok(())
     }

@@ -36,7 +36,7 @@ func build() -> void:
 	if state.connected and not state.solo:
 		v.add_child(UiKit.button("People near you", func() -> void: go.emit("nearby"), "WordButton"))
 	if state.context == "foot" and state.connected:
-		v.add_child(UiKit.button("Your look", func() -> void: go.emit("look"), "WordButton"))
+		v.add_child(UiKit.button("Your look", _look, "WordButton"))
 		v.add_child(UiKit.button("Your clothes", func() -> void: go.emit("clothes"), "WordButton"))
 	if state.context == "foot":
 		v.add_child(UiKit.button("Bring me back", _ask_back, "WordButton"))
@@ -53,6 +53,14 @@ func build() -> void:
 
 func back() -> bool:
 	return Confirm.dismiss(confirm)
+
+
+## Free for somebody who has no look yet, and in a test world. Everybody else is told where to go.
+func _look() -> void:
+	if state.testing or state.look.is_empty():
+		go.emit("look")
+		return
+	confirm = Confirm.ask(self, "Changing your look", UiLookScreen.where_to(state), "Open the map", func() -> void: go.emit("map"), "Back")
 
 
 func _ask_back() -> void:

@@ -45,6 +45,12 @@ func build() -> void:
 		go.emit("workbench"))
 	_bench.set_meta("key", "workbench")
 	right.add_child(_bench)
+	if UiLookScreen.WORKS.has(state.shelf.get("point", "")):
+		var change := UiKit.button("Change your face or body, %s" % UiWords.credits(int(UiLookScreen.prices().get(state.shelf["point"], 0))), func() -> void:
+			state.take({"counter": {"target": state.shelf["target"], "point": state.shelf["point"]}})
+			go.emit("restyle"))
+		change.set_meta("key", "restyle")
+		right.add_child(change)
 	right.add_child(UiKit.scroll(_side))
 	state.changed.connect(_on_changed)
 	refresh()

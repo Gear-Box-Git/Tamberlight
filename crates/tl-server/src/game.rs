@@ -1763,7 +1763,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Gone);
         }
         let ctx = Ctx::new(tx, self.now);
-        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. } | Action::Clothes(ClothesAction::Browse { .. } | ClothesAction::Buy { .. }));
+        let hands = matches!(action, Action::Interact { .. } | Action::PickUp { .. } | Action::Place { .. } | Action::PlotBurn { .. } | Action::Clothes(ClothesAction::Browse { .. } | ClothesAction::Buy { .. }) | Action::Restyle { .. });
         if hands && self.fight.as_ref().is_some_and(|f| !f.may_act(who, self.tick)) {
             return Err(Refusal::NotAllowed);
         }
@@ -1802,7 +1802,8 @@ impl<S: Storage> Game<S> {
                 self.job_call(who).and_then(|()| self.lend(who, model, fly))
             }
             Action::Test(ask) => self.test_ask(who, ctx, ask),
-            Action::Look(look) => self.change_look(who, tx, look),
+            Action::Look(look) => self.choose_look(who, tx, look),
+            Action::Restyle { target, point, look } => self.restyle(who, tx, target, &point, look),
             Action::Clothes(ask) => self.clothes_ask(who, tx, ask),
             Action::Make(ask) => self.make(who, ctx, ask),
             Action::Social(ask) => self.social(who, tx, ask),

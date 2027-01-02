@@ -6,7 +6,7 @@ extends UiScreen
 signal done ## chosen: back into the game
 
 const FIRST := "Try this"
-const LAST: Array[String] = ["Jobs", "Ships", "Repairs and supplies", "Time of day"]
+const LAST: Array[String] = ["Jobs", "Ships", "Your look", "Repairs and supplies", "Time of day"]
 const REFUSED := "Not in this version yet"
 
 ## The page last used, so that going from place to place is quick.
@@ -79,6 +79,7 @@ func open_page(p: String) -> void:
 		FIRST: _try()
 		"Jobs": _jobs()
 		"Ships": _ships()
+		"Your look": _looks()
 		"Repairs and supplies": _supplies()
 		"Time of day": _hours()
 		_: _go_to(p)
@@ -132,6 +133,14 @@ func _ships() -> void:
 	for s: Dictionary in link.game.call("test_ships") if link.game != null and link.game.has_method("test_ships") else []:
 		if ResourceLoader.exists("%s/%s/%s_out_lod0.glb" % [ShipData.FOLDER, s["model"], s["model"]]):
 			_row(s["name"], s["maker"], [["Fly it", _do.bind([["model", s["model"]]])]])
+
+
+func _looks() -> void:
+	_row("Change everything", "The whole creator, free and from anywhere. Only a test world lets you do this after your first look.", [["Open the creator", func() -> void: go.emit("look")]])
+	_row("Go to the nearest stylist", "Hair, beard, glasses and make-up, the way it works in the real game. Comes with 1,000 credits.",
+		[["Take me there", _start.bind(TryList.named("Stylist at Vantry" if state.here == "oru" else "Stylist at Corrin Ring"))]])
+	_row("Go to the clinic", "Face, body, eyes, skin and scars, the way it works in the real game. Comes with 1,000 credits.",
+		[["Take me there", _start.bind(TryList.named("Clinic at Vantry"))]])
 
 
 func _supplies() -> void:

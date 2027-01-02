@@ -125,9 +125,82 @@ impl Default for Look {
     }
 }
 
+/// Where a look is changed after the first time. Any point of these names, in whatever place it stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Work {
+    /// Hair, beard, glasses and make-up.
+    Stylist,
+    /// Face, body, skin, eyes and scars.
+    Clinic,
+}
+
+impl Work {
+    pub const ALL: [Work; 2] = [Work::Stylist, Work::Clinic];
+
+    pub fn at(point: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|w| w.point() == point)
+    }
+    pub fn point(self) -> &'static str {
+        match self {
+            Work::Stylist => "term_stylist",
+            Work::Clinic => "term_clinic",
+        }
+    }
+    /// Credits for one visit, however much is changed.
+    pub fn price(self) -> i64 {
+        match self {
+            Work::Stylist => 40,
+            Work::Clinic => 250,
+        }
+    }
+    /// On the map.
+    pub fn name(self) -> &'static str {
+        match self {
+            Work::Stylist => "Stylist",
+            Work::Clinic => "Clinic",
+        }
+    }
+}
+
 impl Look {
     /// No more heads than this go into one face.
     pub const HEADS: usize = 4;
+
+    /// This look with only what is done there taken from `new`. `client/ui/screens/look_screen.gd` has the same list.
+    pub fn changed_at(self, work: Work, new: Look) -> Look {
+        // `style` gives the hair and make-up, `rest` everything else.
+        let (style, rest) = match work {
+            Work::Stylist => (new, self),
+            Work::Clinic => (self, new),
+        };
+        Look {
+            hair: style.hair,
+            hair_colour: style.hair_colour,
+            grey: style.grey,
+            beard: style.beard,
+            glasses: style.glasses,
+            lip_colour: style.lip_colour,
+            shadow_colour: style.shadow_colour,
+            marks: Marks {
+                stubble: style.marks.stubble,
+                blush: style.marks.blush,
+                liner: style.marks.liner,
+                shadow: style.marks.shadow,
+                lipstick: style.marks.lipstick,
+                freckles: rest.marks.freckles,
+                scar_brow: rest.marks.scar_brow,
+                scar_cheek: rest.marks.scar_cheek,
+                scar_lip: rest.marks.scar_lip,
+            },
+            body: rest.body,
+            heads: rest.heads,
+            shape: rest.shape,
+            figure: rest.figure,
+            skin: rest.skin,
+            warmth: rest.warmth,
+            eyes: rest.eyes,
+        }
+    }
 
     /// The same look with every number within its limits. Looks that come from players go through this.
     pub fn cleaned(mut self) -> Self {

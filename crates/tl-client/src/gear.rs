@@ -17,6 +17,11 @@ use tl_gear::{
 
 static CAT: LazyLock<Catalogue> = LazyLock::new(Catalogue::builtin);
 
+/// What a stylist and a clinic ask for changing a look, by the name of their counter.
+fn look_prices() -> Value {
+    tl_core::look::Work::ALL.iter().map(|w| (w.point().to_owned(), json!(w.price()))).collect::<serde_json::Map<_, _>>().into()
+}
+
 fn clothes() -> Value {
     let all: tl_core::clothes::Catalogue = ron::from_str(include_str!("../../../data/clothes/clothes.ron")).expect("data/clothes/clothes.ron");
     json!(all)
@@ -55,6 +60,12 @@ impl GearBook {
     fn build(gun: GString, had: PackedStringArray, parts: PackedStringArray, seed: i64, quality: i64) -> VarDictionary {
         let list = |of: PackedStringArray| of.as_slice().iter().map(|p| p.to_string()).collect();
         to_dict(&build(&gun.to_string(), list(had), list(parts), seed as u64, quality))
+    }
+
+    /// Credits for a visit to a stylist or a clinic, by the name of the counter.
+    #[func]
+    fn look_prices() -> VarDictionary {
+        to_dict(&look_prices())
     }
 
     /// Everyday clothes, as `data/clothes/clothes.ron` has them: `{shops, free, items}`. A colour is `[name, "#rrggbb"]`.

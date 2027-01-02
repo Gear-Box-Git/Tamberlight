@@ -4,6 +4,7 @@ use crate::view::View;
 use glam::DVec3;
 use std::cell::{Cell, RefCell};
 use serde_json::{json, Value};
+use tl_core::look::Work;
 use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_flight::ShipState;
@@ -322,9 +323,22 @@ pub fn is_abroad(view: &View, subject: EntityId, body: u16) -> bool {
     away.is_some_and(|d| d > ABROAD)
 }
 
-/// Every town, outpost and station there is, for the map.
+/// Every town, outpost and station there is, for the map, each with the `looks` that can be changed there.
 pub fn places(view: &View) -> Value {
-    view.bodies().iter().filter(|b| matches!(b.kind, Kind::Site | Kind::Station) && b.id != body::CORRIN_RIM).filter_map(|b| place(view, b.id)).collect()
+    let all = view.bodies().iter().filter(|b| matches!(b.kind, Kind::Site | Kind::Station) && b.id != body::CORRIN_RIM);
+    all.filter_map(|b| {
+        let mut it = place(view, b.id)?;
+        it["looks"] = looks_at(b.id).into();
+        Some(it)
+    })
+    .collect()
+}
+
+/// The words for the stylists and clinics in the buildings of a place.
+fn looks_at(body: u16) -> Vec<&'static str> {
+    let here = |f: FrameId| f == FrameId::Body(body) || body == body::CORRIN && f == FrameId::Body(body::CORRIN_RIM);
+    let has = |w: &Work| tl_sim::scene().iter().any(|b| here(b.pose.frame) && b.place.point(w.point()).is_some());
+    Work::ALL.iter().filter(|w| has(w)).map(|w| w.name()).collect()
 }
 
 /// Puts where the job in hand goes, then the place chosen on the map, before the nearest places in `into`,

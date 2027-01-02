@@ -9,6 +9,7 @@ import numpy as np
 
 from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz, smooth_path
 from ..kit.seen import keep_seen
+from ..kits import salon
 from ..kits import vantry as V
 from . import gear  # noqa: F401  adds the gunsmith and the outfitter to the trades
 from . import goods as VG
@@ -166,6 +167,47 @@ def back_rows(p):
 
 
 
+def barber(m, w, at, rot, depth=2.6, h=GH):
+    """A barber's, open to the street and deep enough to step into: one chair at its mirror, one to wait on. Gives the lamps' places."""
+    b = Mesh()
+    top, c, i = 2.65, np.array([1.0, 0.97, 0.9]), w / 2 - 0.01
+    V.quad(b, "plaster", (-w / 2, 0, -depth), (w / 2, 0, -depth), (w / 2, top, -depth), (-w / 2, top, -depth), (0, 0, 1), c * 0.9)
+    V.quad(b, "plaster", (-i, 0, 0), (-i, 0, -depth), (-i, top, -depth), (-i, top, 0), (1, 0, 0), c * 0.85)
+    V.quad(b, "plaster", (i, 0, -depth), (i, 0, 0), (i, top, 0), (i, top, -depth), (-1, 0, 0), c * 0.85)
+    V.returns(b, "plaster", w, h, c)
+    V.quad(b, "timber", (-w / 2, top, -depth), (w / 2, top, -depth), (w / 2, top, 0), (-w / 2, top, 0), (0, -1, 0), 0.8)
+    V.quad(b, "timber_dark", (-w / 2, 0.01, 0), (w / 2, 0.01, 0), (w / 2, 0.01, -depth), (-w / 2, 0.01, -depth), (0, 1, 0))
+    b.box("plaster", (w, h - top, 0.12), (0, (h + top) / 2, -0.06), skip="-x+x")
+    for s in (-1, 1):
+        b.box("timber_dark", (0.16, top, 0.2), (s * (w / 2 - 0.08), top / 2, -0.02), bevel=0.015)
+        b.box("teal", (0.02, 1.0, depth - 0.16), (s * (i - 0.012), 0.5, -depth / 2 - 0.04), bevel=0, color=0.8)
+        b.collide((0.16, h, depth + 0.1), (s * (w / 2 - 0.08), h / 2, -depth / 2 + 0.05))
+    b.box("timber_dark", (w, 0.14, 0.2), (0, top - 0.07, -0.02), bevel=0.015)
+    b.collide((w, 1.0, depth + 0.2), (0, -0.495, -depth / 2 + 0.1))  # the floor, as the lane ends at the houses
+    b.collide((w, h, 0.2), (0, h / 2, -depth - 0.1)).collide((w, h - top, depth), (0, (h + top) / 2, -depth / 2))
+    b.box("teal", (w - 0.04, 1.0, 0.02), (0, 0.5, -depth + 0.012), bevel=0, color=0.8)
+    for y in (1.35, 1.75):  # towels and bottles for the next one
+        VG.plank(b, "timber", (1.3, 0.03, 0.24), (1.0, y, -depth + 0.12), seed=3)
+        if y < 1.5:
+            VG.row(b, 0.42, 1.0, y + 0.015, -depth + 0.13, np.random.default_rng(5), ["folded"])
+        else:
+            salon.bottles(b, 0.6, 1.2, y + 0.015, -depth + 0.12)
+    salon.station(b, (-0.95, 0, -depth), w=1.5, frame="timber_dark", shelf="timber", seed=2, seen=salon.LANE, lamp="lamp_warm")
+    salon.chair(b, (-0.95, 0, -depth + 1.3), ry(180), "#7A2F24")
+    salon.desk(b, (1.45, 0, -0.5), front="red", top="timber_dark")
+    chair(b, (1.75, 0.01, -2.0), ry(-90))
+    for a, c in (("steel_bright", "steel"), ("screen_ink", "paint_white")):  # the street's own, as every material here is drawn on its own
+        b.parts.setdefault(c, []).extend(b.parts.pop(a))
+    lamps = []
+    for x in (-0.95, 1.1):
+        V.bulb(b, (x, top, -1.1), 0.5)
+        lamps.append((x, top - 0.6, -1.0))
+    V.fascia(b, "COMB & RAZOR", w - 0.1, (0, h - 0.36, 0.02), mat="blue_grey")
+    V.awning(b, w - 0.15, 0.9, (0, h - 0.78, 0.12), c1=RED[0], c2=RED[1], rng=np.random.default_rng(12), drop=0.3)
+    m.merge(b, at, rot)
+    return [rot @ np.array(q) + np.asarray(at, float) for q in lamps]
+
+
 def shops(p, blocks):
     front, stock = {0: Mesh(), 1: Mesh()}, {}
     lamps = []
@@ -207,7 +249,8 @@ def shops(p, blocks):
     shop("n", 54.0, 5.0, "SCALES", 6, counter="red", board="blue_grey", stripes=OCHRE, stock="scales")
     shut("n", 59.0, 4.0, 43, paint="red")
     shop("n", 75.0, 4.5, "MENDING", 8, counter="sign_green", board="timber_dark", stripes=GREEN, stock="cloth")
-    shut("n", 79.5, 4.5, 44, paint="teal")
+    at, r = side("n", 79.5 + 2.25, 0.05)
+    lamps.append((79.5, np.mean(barber(front[1], 4.5, at, r), 0), 4.5))
     shop("n", 84.0, 4.5, "SUITS & SEALS", 9, counter="blue_grey", board="blue_grey", stripes=OCHRE, stock="suits")
     shut("n", 88.5, 7.5, 45, paint="green")
     shade = Mesh()  # a house with all its bars and sills would be drawn again for every shadow
@@ -251,6 +294,11 @@ def signs(p):
     hang("n", 82.0, 4.8, "KEYS CUT", 1.0, 0.45, "red", font=SANS)
     hang("s", 81.5, 5.6, "OLD STAIR HOTEL", 1.3, 0.7, "blue_grey")
     hang("n", 64.3, 4.6, "CLINIC", 1.15, 0.6, "sign_green", "#F2EFE6", font=SANS)
+    for s, x, y in LAMPS:
+        off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
+        at, r = side(s, x, off, y)
+        V.wall_lamp(m, at, r)
+        p.light(at + r @ np.array([0, -0.25, 0.9]), "#FFC688", 4.2, 9.0, far=70)
     p.own_mesh("street_signs", m, far=300, shadow=False)
 
 
@@ -294,13 +342,6 @@ def overhead(p):
     V.cloth_line(m, (92.0, 9.6, -2.3), (92.6, 9.9, 2.3), g, 0.35, big=True)
     V.cloth_line(m, (84.0, 7.4, -2.3), (85.0, 7.4, 2.3), g, 0.3)
     p.own_mesh("street_overhead", m, far=600)
-    lm = Mesh()
-    for s, x, y in LAMPS:
-        off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
-        at, r = side(s, x, off, y)
-        V.wall_lamp(lm, at, r)
-        p.light(at + r @ np.array([0, -0.25, 0.9]), "#FFC688", 4.2, 9.0, far=70)
-    p.own_mesh("street_lamps", lm, far=300, shadow=False)
 
 
 def stool(m, at):
@@ -357,7 +398,7 @@ def props(p):
     m.merge(b, (39.6, Y, -1.75), ry(-20))
     # benches
     bench = p.kits[-1].pieces["va_bench"]
-    for i, (x, z, r) in enumerate(((62.0, 1.98, N), (76.0, -1.98, S), (81.0, 1.98, N))):
+    for i, (x, z, r) in enumerate(((62.0, 1.98, N), (76.0, -1.98, S), (80.8, -1.98, S))):
         m.merge(bench, (x, Y, z), r)
         p.point(f"seat_bench_{i + 1}", "seat", (x, Y, z - math.copysign(0.45, z)), 1.2, yaw=0.0 if z > 0 else 180.0)
     # job board
@@ -379,6 +420,7 @@ def props(p):
     p.point("term_gunsmith", "terminal", (66.75, Y, -1.35), 1.8, yaw=0.0, label="Gunsmith")
     p.point("way_range", "terminal", (69.7, Y, -1.45), 1.8, yaw=180.0, label="Firing range")  # the door in way_door()
     p.point("term_outfitter", "terminal", (86.25, Y, 1.35), 1.8, yaw=180.0, label="Suits and armour")
+    p.point("term_stylist", "terminal", (80.3, Y, FACE - 0.35), 1.5, yaw=180.0, label="Stylist")
     p.point("term_jobs_vantry", "terminal", (50.85, Y, 1.2), 1.5, yaw=180.0, label="Job board")
     m.box("lamp_warm", (1.2, 0.03, 0.05), (50.85, Y + 2.42, 1.95), bevel=0)
     eyes = [(x, Y + y, z) for x in range(37, 92) for y in (0.6, 1.2, 1.8, 2.6) for z in (-2.2, -1.1, 0.0, 1.1, 2.2)]
@@ -675,6 +717,7 @@ def residents(p):
     p.resident((76.6, Y, 0.9, 18, 180), (66.4, Y, 0.4, 0, 0), (54.6, Y, -0.8, 12, 0), body="m2", dye="#A9594A")
     p.resident((84.6, Y, -0.9, 20, 0), (69.0, Y, 0.9, 12, 180), body="f2", dye="#74604A")
     p.resident((70.2, Y, FACE + 5.75, 60, 0), body="f", dye="#DCE6E2")  # the clinic's clerk
+    p.resident((81.6, Y, FACE + 1.15, 30, -90), (80.9, Y, FACE + 1.3, 0, 0), (80.3, Y, FACE + 1.15, 16, 0), body="m2", dye="#3E4A52", speed=0.7)  # the barber
 
 
 def add(p):
