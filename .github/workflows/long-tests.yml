@@ -1,9 +1,11 @@
 # Tests that take too long for every pull request. See tests/README.md.
 name: long tests
+# A run of one job skips the others, and its green says nothing about them.
+run-name: "long tests${{ inputs.only && format(': only {0}', inputs.only) || '' }}"
 on:
   schedule:
     - cron: "47 16 * * *"
-  # By hand, and by train.yml for `crowd` when something that moves ships or people has landed.
+  # By hand, and by train.yml: `crowd` when something that moves ships or people has landed, `views` for what is drawn.
   workflow_dispatch:
     inputs:
       only:
