@@ -33,7 +33,7 @@
     "skimming_under_the_drifters": (marks: [
         (step: 0, by: Tool(Patch), near: Aboard(Reactor), at: (0.0, 0.0, 0.0), radius: 3.0, seconds: 3.0),
         (step: 2, by: Ship, near: Sky((over: Ondra, lat: 20.0, lon: 70.0)), at: (0.0, 8500.0, 0.0), radius: 30000.0, tall: 1500.0, seconds: 40.0, counts: 2000, flows: true, quiet: true, most: 400.0, hot: 600.0),
-        (step: 3, by: Ship, near: At("stackhouse"), at: (170.0, 20.0, 0.0), radius: 60.0, most: 8.0, seconds: 12.0, counts: 2000, flows: true),
+        (step: 3, by: Ship, near: At("stackhouse"), at: (-170.0, 20.0, 0.0), radius: 60.0, most: 8.0, seconds: 12.0, counts: 2000, flows: true),
     ]),
     "skimming_keep_the_stove_lit": (marks: [
         (step: 1, by: Ship, near: Sky((over: Ondra, lat: -15.0, lon: 100.0)), at: (0.0, 9000.0, 0.0), radius: 15000.0, tall: 700.0, seconds: 45.0, counts: 2500, flows: true, most: 350.0, hot: 520.0),

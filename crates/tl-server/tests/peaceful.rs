@@ -493,6 +493,8 @@ fn all(people: usize, careless: bool, least: i64) {
     let mut content = Content::load(&data()).unwrap();
     // Each is played by somebody new, who has done nothing that it may come after.
     content.jobs.values_mut().for_each(|d| d.after = None);
+    // The bot puts its ship straight on a deck and asks no tower.
+    content.new_player.landing_fine = 0;
     // What somebody begins with is theirs alone.
     let list = Mutex::new(jobs(&content).into_iter().filter(|k| people == 1 || content.begun_with(k).is_none()).collect::<Vec<_>>());
     let (bad, n) = (Mutex::new(Vec::new()), list.lock().unwrap().len());

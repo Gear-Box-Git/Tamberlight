@@ -3174,8 +3174,9 @@ impl<S: Storage> Game<S> {
             // Only the pilot: a gate counts once, however many are aboard.
             let ship = p.seat.as_ref().filter(|s| s.name == PILOT).and_then(|s| self.ships.get(&s.ship));
             let theirs = self.ships.values().filter(|s| s.state.on_ground() && ours(s.owner, who));
+            // By its building, as points name a place: a port at an outpost may go by another name.
             let at = |s: &Ship| match s.at {
-                Some(i) => Some(self.stations[i].key),
+                Some(i) => Some(tl_jobs::outposts::all().iter().find(|o| o.id == self.stations[i].id).map_or(self.stations[i].key, |o| o.scene)),
                 None => outpost_under(&self.world, &s.state.pose, self.tick),
             };
             let inside = if let FrameId::Interior(id) = p.foot.frame { self.ships.get(&id) } else { None };
