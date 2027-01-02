@@ -43,6 +43,7 @@ const SCREENS := {
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
+	"fitting": preload("res://engineering/fitting_screen.gd"),
 	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
 	"workbench": preload("res://gear/locker/workbench.gd"),
 	"range": preload("res://gear/locker/range_screen.gd"),

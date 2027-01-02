@@ -24,6 +24,9 @@ use crate::{
 /// Ship combat, on in every game. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
+/// Parts and guns bought and fitted. It changes money and ships together, so it lives in here too.
+#[path = "refit.rs"]
+mod refit;
 /// Ships that jobs bring along. Next to combat, for the same reason.
 #[path = "dampers.rs"]
 mod dampers;
@@ -1824,6 +1827,7 @@ impl<S: Storage> Game<S> {
             // Let go of out here, a crate would be gone for good.
             Action::Place { .. } if self.people.get(&who).is_some_and(|p| matches!(p.foot.frame, FrameId::Beside(_))) => Err(Refusal::NotAllowed),
             Action::PickUp { .. } | Action::Place { .. } if self.crates_lost => Err(Refusal::Busy),
+            Action::PickUp { .. } if self.part_in_hands(who).is_some() => Err(Refusal::Busy),
             Action::PickUp { item } => self.with_crates(|w, jobs, near, _| w.pick_up(jobs, near, ctx, who, item)).map_err(|e| refusal("pick up", e)),
             Action::Place { pose, strap } => {
                 let beds = self.beds_for(who);
@@ -1881,7 +1885,7 @@ impl<S: Storage> Game<S> {
         if !Cabin::in_reach(person.foot.pos, place) {
             return Err(Refusal::TooFar);
         }
-        if self.work.carried_by(who).is_some() {
+        if self.hands_full(who) {
             return Err(Refusal::Busy);
         }
         let from = (person.foot.stance != Stance::Float).then_some(person.foot.pos);
@@ -2395,7 +2399,7 @@ impl<S: Storage> Game<S> {
         };
         let old = self.fleet.as_ref().and_then(|f| f.0.get(&who)).copied();
         let aboard = |p: &Person| old.is_some_and(|o| p.foot.frame == FrameId::Interior(o));
-        if self.work.carried_by(who).is_some() || self.people.iter().any(|(a, p)| *a != who && aboard(p)) {
+        if self.hands_full(who) || self.people.iter().any(|(a, p)| *a != who && aboard(p)) {
             return Err(Refusal::Busy);
         }
         let others = self.ships.iter().filter(|(id, s)| Some(**id) != old && !s.in_store());
@@ -3409,7 +3413,7 @@ impl<S: Storage> Game<S> {
         for (who, foot, outside, (pressure, foul), puffing, homing, lost) in moved {
             let held = self.work.carried_by(who).and_then(|id| Some((id, self.work.get(id)?)));
             let mass = held.and_then(|(_, c)| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
-            let held = held.map(|(id, _)| id);
+            let (held, mass) = held.map(|(id, _)| (id, mass)).or_else(|| self.part_in_hands(who)).unzip();
             let Some(p) = self.people.get_mut(&who) else { continue };
             told.extend(p.suit.step(pressure, foul, puffing).map(|news| (who, news)));
             p.homing = homing.then(|| p.homing.unwrap_or(self.tick));
@@ -3427,7 +3431,7 @@ impl<S: Storage> Game<S> {
             (p.foot, p.outside) = (foot, outside);
             if p.foot.carrying != held {
                 match held {
-                    Some(id) => tl_foot::pick_up(&mut p.foot, id, mass),
+                    Some(id) => tl_foot::pick_up(&mut p.foot, id, mass.unwrap_or(0.0)),
                     None => drop(tl_foot::put_down(&mut p.foot)),
                 }
             }
@@ -3528,7 +3532,10 @@ impl<S: Storage> Game<S> {
         }
         for (id, s) in &mut self.ships {
             let load = loads.get(id).copied().unwrap_or_default();
-            s.state.cargo = Load { mass: load.mass, at: load.at / load.mass.max(1.0) };
+            // Lighter parts than she was built with, or empty bays, count as less than nothing.
+            let parts = self.combat.as_ref().map_or(0.0, |c| c.extra_mass(*id));
+            let mass = load.mass + parts;
+            s.state.cargo = Load { mass, at: if mass.abs() > 1.0 { load.at / mass } else { DVec3::ZERO } };
         }
     }
 
@@ -3646,7 +3653,7 @@ impl<S: Storage> Game<S> {
         let held: HashMap<AccountId, EntityId> = self.work.crates().filter_map(|(id, c)| Some((c.held?, id))).collect();
         for (who, p) in &self.people {
             let helmet = p.suit.helmet || self.fight.as_ref().is_some_and(|f| f.helmet_on(*who));
-            let person = PersonVisible { carrying: held.get(who).copied(), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), reading: p.reading, ..p.foot.visible(helmet) };
+            let person = PersonVisible { carrying: held.get(who).copied().or_else(|| self.part_in_hands(*who).map(|u| u.0)), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), reading: p.reading, ..p.foot.visible(helmet) };
             let at_glass = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
             all.add_in(self.copies.of(*who), Kind::Person { at_glass }, EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
         }

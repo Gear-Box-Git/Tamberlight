@@ -53,6 +53,8 @@ def dead_keys(root, sources):
         if p.name == "ui_controls.gd":
             for names in re.findall(r'^\t\t("\w+"(?:, "\w+")*):', block(text, "func _pressed("), re.M):
                 read.update(QUOTED.findall(names))
+        if p.name == "block_keys.gd":  # one key for each thing that takes power, asked for by that list
+            read.update(QUOTED.findall(block(text, "const KEYS := {")))
     return [i for i in ids if i not in read]
 
 

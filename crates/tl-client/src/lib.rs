@@ -4,6 +4,7 @@ pub mod combat;
 pub mod damping;
 pub mod deals;
 pub mod doors;
+pub mod engineering;
 pub mod events;
 pub mod facts;
 mod fight;

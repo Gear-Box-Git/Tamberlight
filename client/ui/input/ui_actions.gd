@@ -38,6 +38,7 @@ const ALL := {
 	"foot_roll_left": ["foot", "Roll left while floating", "key:Q", "pad:lb+lx-", "stick:a2-"],
 	"foot_roll_right": ["foot", "Roll right while floating", "key:E", "pad:lb+lx+", "stick:a2+"],
 	"use": ["foot", "Use or pick up", "key:F", "pad:x", "stick:b0"],
+	"bay_other": ["foot", "The other thing to do at a hatch", "key:U", "pad:rb+right", "stick:b8+h0r"],
 	"put_down": ["foot", "Put down, or throw", "key:G", "pad:y", "stick:b1+b0"],
 	"strap": ["foot", "Strap crate, reload or clear a jam", "key:R", "pad:rb", "stick:b1+b2"],
 	"tool_use": ["foot", "Use tool or fire", "mouse:left", "pad:rt+", "stick:b9"],
@@ -115,11 +116,16 @@ const ALL := {
 	"seat_decoy": ["station", "Throw a decoy", "key:2", "pad:b", "stick:b9"],
 	"seat_torpedo": ["station", "Fire a torpedo", "key:1", "pad:rt+", "stick:b10"],
 	"seat_load": ["station", "Load a torpedo", "key:G", "pad:down", "stick:b2"],
+	"seat_block_guns": ["station", "Engineer: a block to guns, hold to take one", "key:4", "pad:rb+x", "stick:b1+h0u"],
+	"seat_block_shield": ["station", "Engineer: a block to the shield, hold to take one", "key:5", "pad:rb+y", "stick:b1+h0r"],
+	"seat_block_engines": ["station", "Engineer: a block to engines, hold to take one", "key:6", "pad:rb+ls", "stick:b1+h0d"],
+	"seat_block_drive": ["station", "Engineer: a block to the long drive, hold to take one", "key:7", "pad:rb+rs", "stick:b1+h0l"],
+	"seat_block_air": ["station", "Engineer: a block to air, hold to take one", "key:8", "pad:rb+lt+", "stick:b1+b0"],
+	"seat_block_cooling": ["station", "Engineer: a block to cooling, hold to take one", "key:9", "pad:rb+rt+", "stick:b1+b2"],
 }
 
-## Work, but nothing in the game answers to them yet: no ship can carry stunners, and spacewalks are
-## on their way. Left out of settings and hints.
-const NOT_YET := ["fire_stun", "gun_stun"]
+## Work, but nothing in the game answers to them yet. Left out of settings and hints. None now: stunners are sold at a dock.
+const NOT_YET := []
 
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {
@@ -130,7 +136,7 @@ const LEFT_HAND := {
 	"look_around": "key:F12", "zoom_in": "key:F10", "zoom_out": "key:F11", "shoulder": "key:6",
 	"foot_forward": "key:W", "foot_back": "key:S", "foot_left": "key:A", "foot_right": "key:D",
 	"foot_up": "key:Space", "foot_down": "key:Ctrl", "foot_run": "key:Shift", "use": "key:E",
-	"put_down": "key:Q", "strap": "key:R", "tool_use": "key:C", "tool_aim": "key:X",
+	"put_down": "key:Q", "bay_other": "key:Delete", "strap": "key:R", "tool_use": "key:C", "tool_aim": "key:X",
 	"tool_head": "key:1", "lamp": "key:2", "foot_roll_left": "key:3", "foot_roll_right": "key:4",
 	"gun_mode": "key:B", "strike": "key:V", "mend": "key:Z",
 	"helmet": "key:CapsLock", "grab": "key:Alt", "suit_home": "key:F4",
@@ -146,6 +152,7 @@ const LEFT_HAND := {
 	"gun_fire": "key:Space", "gun_stun": "key:X", "gun_target": "key:R", "gun_slow": "key:Shift", "gun_leave": "key:CapsLock", "gun_next": "key:C",
 	"drive_forward": "key:W", "drive_back": "key:S", "drive_left": "key:A", "drive_right": "key:D", "drive_brake": "key:Space", "drive_lamps": "key:2", "drive_leave": "key:E",
 	"seat_leave": "key:E", "seat_turret": "key:C", "seat_target": "key:R", "seat_decoy": "key:X", "seat_torpedo": "key:Space", "seat_load": "key:Q",
+	"seat_block_guns": "key:1", "seat_block_shield": "key:2", "seat_block_engines": "key:3", "seat_block_drive": "key:4", "seat_block_air": "key:6", "seat_block_cooling": "key:W",
 }
 const RIGHT_HAND := {
 	"test_menu": "key:F2", "report": "key:F8",
@@ -154,7 +161,7 @@ const RIGHT_HAND := {
 	"look_around": "key:Home", "zoom_in": "key:PageUp", "zoom_out": "key:PageDown", "shoulder": "key:Y",
 	"foot_forward": "key:I", "foot_back": "key:K", "foot_left": "key:J", "foot_right": "key:L",
 	"foot_up": "key:Space", "foot_down": "key:M", "foot_run": "key:N", "use": "key:O",
-	"put_down": "key:U", "strap": "key:P", "tool_use": "key:Semicolon", "tool_aim": "key:Apostrophe",
+	"put_down": "key:U", "bay_other": "key:6", "strap": "key:P", "tool_use": "key:Semicolon", "tool_aim": "key:Apostrophe",
 	"tool_head": "key:BracketLeft", "lamp": "key:BracketRight", "foot_roll_left": "key:9", "foot_roll_right": "key:0",
 	"gun_mode": "key:8", "strike": "key:H", "mend": "key:Comma",
 	"helmet": "key:7", "grab": "key:Slash", "suit_home": "key:Period",
@@ -170,6 +177,7 @@ const RIGHT_HAND := {
 	"gun_fire": "key:Space", "gun_stun": "key:M", "gun_target": "key:P", "gun_slow": "key:N", "gun_leave": "key:Slash", "gun_next": "key:K",
 	"drive_forward": "key:I", "drive_back": "key:K", "drive_left": "key:J", "drive_right": "key:L", "drive_brake": "key:Space", "drive_lamps": "key:BracketRight", "drive_leave": "key:O",
 	"seat_leave": "key:O", "seat_turret": "key:K", "seat_target": "key:P", "seat_decoy": "key:M", "seat_torpedo": "key:Space", "seat_load": "key:U",
+	"seat_block_guns": "key:6", "seat_block_shield": "key:7", "seat_block_engines": "key:8", "seat_block_drive": "key:9", "seat_block_air": "key:0", "seat_block_cooling": "key:Equal",
 }
 
 const CONTEXT_WORDS := {"any": "Everywhere", "foot": "On foot", "pilot": "Flying", "drive": "Driving", "gunner": "At a turret", "station": "In another seat aboard"}
