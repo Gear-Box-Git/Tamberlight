@@ -259,9 +259,11 @@ fn a_block_holds_on_every_channel_both_ways() {
 #[test]
 fn names_come_once_to_those_who_hear_a_stranger_by_radio() {
     let mut p = four(false);
-    (p.tune(ANN, 4), p.tune(BOB, 4));
+    p.tune(ANN, 4);
+    p.tune(BOB, 4);
     p.log.clear();
-    (p.hears(ANN, Over::only(Channel::Radio(4))), p.hears(ANN, Over::only(Channel::Radio(4))));
+    p.hears(ANN, Over::only(Channel::Radio(4)));
+    p.hears(ANN, Over::only(Channel::Radio(4)));
     p.reads(ANN, Channel::Radio(4)).unwrap();
     p.log.clear();
     p.hears(BOB, Over::only(Channel::Radio(4)));
@@ -287,7 +289,8 @@ fn written_speech_goes_where_the_voice_does_and_orders_nothing() {
 #[test]
 fn a_flood_of_words_on_a_channel_is_cut_short() {
     let mut p = four(false);
-    (p.tune(ANN, 4), p.tune(BOB, 4));
+    p.tune(ANN, 4);
+    p.tune(BOB, 4);
     p.log.clear();
     let say = |p: &mut Play| p.ask(ANN, Action::Say { channel: Channel::Radio(4), text: "spam".into() });
     let passed = (0..100).filter(|_| say(&mut p).is_ok()).count();
@@ -306,7 +309,8 @@ fn nobody_is_sent_more_than_twelve_voices_and_the_party_comes_first() {
         p.game.join(*a, &format!("P{i}")).unwrap();
         p.tune(*a, 9);
     }
-    (p.tune(ANN, 9), p.tune(DAN, 9));
+    p.tune(ANN, 9);
+    p.tune(DAN, 9);
     p.gather(&[ANN, CAT], 2.0);
     let air = |who, over| Talking { who, over };
     // Bob and Cat begin last, and still are heard: he is in the party, and she stands beside Ann.

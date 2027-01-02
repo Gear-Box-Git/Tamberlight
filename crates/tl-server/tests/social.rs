@@ -243,7 +243,7 @@ fn someone_blocked_is_not_heard() {
     let mut p = three(&MemoryStorage::new());
     p.ask(ANN, SocialAsk::Block { who: Whom::Named("Bob".into()), yes: true }).unwrap();
     for (who, _) in ALL {
-        p.game.request(who, TxId(70 + who.0 as u128), Action::Tune { to: Some(1) }).unwrap();
+        p.game.request(who, TxId(70 + who.0), Action::Tune { to: Some(1) }).unwrap();
     }
     p.log.clear();
     for (i, channel) in [Channel::Nearby, Channel::Radio(1)].into_iter().enumerate() {

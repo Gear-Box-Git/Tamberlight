@@ -137,6 +137,8 @@ const ALL: Array[Dictionary] = [
 	{"title": "The firing range", "about": "Four lanes by the gunsmith in Vantry, with every gun to try for nothing.", "needs": "fight",
 		"asks": [["mend"], ["foot", "firing_range/arrive_1"]],
 		"then": "Walk up to a lane and press F to choose a gun. F there again sends the target out to 100 metres and changes guns. Your shots are counted on the screen beside you."},
+	{"title": "Radio", "about": "In your ship outside Corrin Ring, with the radio to set.", "asks": [["mend"], ["ship", "flight/near"]],
+		"then": "Press U, type a number for the open channel and set the radio to talk on it. Hold ` to talk and listen for the click. Chat goes there too: up and down choose the channel. In the settings, under Sound, have what you say written down. Hearing each other takes a second player, so it cannot be tried in a test world."},
 	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
 		"then": "In the menu choose Friends and party, then Mentors, and ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
