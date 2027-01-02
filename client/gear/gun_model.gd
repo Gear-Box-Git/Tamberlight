@@ -23,6 +23,9 @@ const DEEP_HANDLES := {"ostrell_sp2": 1.45, "dray_courier": 1.35, "kettle_pocket
 const HAMMER_FALLS := {"kettle_lever": 52.0}
 const BY_HAND := {"harrow_breaker": "pump", "harrow_tamper": "pump", "dray_porter": "pump", "kettle_lever": "lever", "cal_sporting": "bolt_handle"}
 
+## Gap of a shot whose action takes as long as working it after loading may: 0.45 s less the hand's way back.
+const WORKS := 0.34
+
 var id := ""
 var _model: Node3D
 var _rest := {}
@@ -112,7 +115,7 @@ func show_event(event: StringName, value := 0, gap := 0.1) -> void:
 			loading.moment(event)
 			# A pump or a lever puts the first round in the chamber. Bolts and slides are drawn by the hand.
 			if BY_HAND.get(id, "") in ["pump", "lever"]:
-				_shot_action(0.5)
+				_shot_action(WORKS, GunLoading.RETURNS_TO_PUMP)
 		&"Cleared":
 			_cycle_bolt(0.25)
 
@@ -138,7 +141,7 @@ func _shot(gap: float) -> void:
 
 
 ## The action goes back and forward, by itself or by hand.
-func _shot_action(gap: float) -> void:
+func _shot_action(gap: float, wait := 0.12) -> void:
 	match BY_HAND.get(id, ""):
 		"":
 			# Break-open guns do nothing until they are opened.
@@ -146,8 +149,8 @@ func _shot_action(gap: float) -> void:
 				_cycle_bolt(minf(gap * 0.85, 0.09))
 		"pump":
 			var t := minf(gap * 0.35, 0.22)
-			_go("pump", [[0.12, Vector3.ZERO, Vector3.ZERO], [t, Vector3(0, 0, 0.075), Vector3.ZERO], [t, Vector3.ZERO, Vector3.ZERO]])
-			_cycle_bolt(t * 2, 0.12)
+			_go("pump", [[wait, Vector3.ZERO, Vector3.ZERO], [t, Vector3(0, 0, 0.075), Vector3.ZERO], [t, Vector3.ZERO, Vector3.ZERO]])
+			_cycle_bolt(t * 2, wait)
 		"lever":
 			var t := minf(gap * 0.35, 0.20)
 			_go("lever", [[0.10, Vector3.ZERO, Vector3.ZERO], [t, Vector3.ZERO, Vector3(52, 0, 0)], [t, Vector3.ZERO, Vector3.ZERO]])
@@ -168,10 +171,21 @@ func draw_bolt(back: float, lift := 0.0) -> void:
 func hold_open(yes: bool) -> void:
 	if not id in GunLoading.STAYS_BACK or point("bolt") == null or yes == _held_open:
 		return
-	if yes and _moves.has("bolt") and _moves["bolt"] and _moves["bolt"].is_running():
-		return # it is still going
 	_held_open = yes
-	draw_bolt((0.03 if point("hand_left").position.z > -0.05 else 0.043) if yes else 0.0)
+	# After the last shot it is on its way back, and stays there instead of shutting first.
+	slide_bolt((0.03 if point("hand_left").position.z > -0.05 else 0.043) if yes else 0.0, 0.03)
+
+
+## The bolt or slide goes this far back from wherever it is, in so many seconds.
+func slide_bolt(back: float, seconds: float) -> void:
+	_go("bolt", [[seconds, Vector3(0, 0, back), Vector3.ZERO]])
+
+
+## A piece goes back where it rests from wherever it is.
+func settle(piece: String, seconds: float) -> void:
+	var node := point(piece)
+	if node and not node.transform.is_equal_approx(_rest[piece]):
+		_go(piece, [[seconds, Vector3.ZERO, Vector3.ZERO]])
 
 
 func _stop(piece: String) -> void:
