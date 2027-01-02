@@ -168,7 +168,20 @@ func _stops(asked: Asked) -> void:
 	hear({"type": "Prison", "left": 300, "block": 0, "dug": [0, 0, 0, 0], "ore": 0})
 	check(not fight.call("is_stopped"), "so does prison")
 	hear({"type": "Prison", "left": null, "block": 0, "dug": [], "ore": 0})
+	# A patrol ship is answered from the pilot's seat, which a guard is not.
+	var ui: Node = boot.get("ui")
+	ui.state.combat["contacts"] = [{"id": 999, "name": "Fair Warning"}]
+	hear({"type": "Stopped", "by": 999, "why": "Checkpoint", "seconds": 30.0, "fine": 0})
+	ui.state.combat.erase("contacts")
+	ui.state.context = "pilot"
+	check(fight.call("can_answer"), "whoever is flying can answer a patrol ship")
+	await wait(0.15)
+	check("Fair Warning has stopped you" in hud.get("_stop_by").text.replace("\n", " ") and "alongside" in hud.get("_stop_note").text, "which is named, and says to hold still: %s" % [hud.get("_stop_note").text])
+	hear({"type": "StopOver", "how": "Waved"})
 	await stop("Checkpoint")
+	ui.state.context = "pilot"
+	check(not fight.call("can_answer"), "a guard has to wait until they stand up")
+	await wait(0.1)
 	root.get_node("/root/Game").emit_signal("connection_lost")
 	check(not fight.call("is_stopped"), "and a lost connection")
 	var said: Array = []
@@ -206,6 +219,24 @@ func _marshals() -> void:
 	hear({"type": "Suspect", "who": 999, "why": "Report"})
 	root.get_node("/root/Game").emit_signal("despawned", 999)
 	check(offers.call().is_empty(), "or have gone")
+
+	# Between inmates: some of the time one has worked off, for the other.
+	var given := func() -> Array:
+		var body := PersonRig.new()
+		entities.people[999] = body
+		var out: Array = fight.call("things", game.call("transform_of", 999).origin).filter(func(t: Dictionary) -> bool: return t["action"].get("value", {}).get("to") == 999)
+		entities.people.erase(999)
+		body.free()
+		return out.map(func(t: Dictionary) -> String: return t["text"])
+	var names: Dictionary = boot.get("ui").link.names
+	names[999] = "Sam"
+	check(given.call().is_empty(), "nobody outside gives their time away")
+	hear({"type": "Prison", "left": 300, "block": 0, "dug": [0, 0, 0, 0], "ore": 0})
+	check(given.call() == ["Give Sam a minute of the time you worked off"], "an inmate can do another a favour: %s" % [given.call()])
+	names[999] = "Warder Holt"
+	check(given.call().is_empty(), "but not a warder")
+	names.erase(999)
+	hear({"type": "Prison", "left": null, "block": 0, "dug": [], "ore": 0})
 
 	hear({"type": "Call", "id": 7, "crime": "Assault", "by": "Sam", "area": "Vantry", "at": {}, "seconds": 300.0})
 	var places := [{"id": 7, "kind": "call", "place": Vector3(0, 0, -30)}]
@@ -252,6 +283,14 @@ func _wanted() -> void:
 	check(FightWords.record_news({}, killed)[0].begins_with("You are wanted"), "and so is a first crime, or someone who comes back")
 	var law := {"type": "Record", "wanted": true, "fines": 2700, "bounty": 1500, "sentence": 1200, "rank": null, "on_shift": false,
 		"crimes": [{"id": 1, "crime": "Smuggling", "area": "Vantry", "fine": 1500}, {"id": 2, "crime": "Assault", "area": "Corrin", "fine": 1200}]}
+	hear(law)
+	# A marshal on shift borrows a ship from the same page.
+	hear(clean.merged({"rank": "Cadet", "on_shift": true, "ships": ["stoat"]}, true))
+	ui.call("open", "wrist", "Law")
+	await wait(0.6)
+	var borrow := root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Borrow a Stoat, one seat" and b.is_visible_in_tree())
+	check(borrow.size() == 1, "a marshal on shift is offered a ship")
+	await _wrist_down()
 	hear(law)
 	hear({"type": "Area", "name": "Vantry", "threat": "Crackdown", "tax_bp": 700})
 	hear({"type": "WantedList", "value": []})

@@ -388,7 +388,9 @@ static func _count(n: float) -> int:
 func _buttons() -> void:
 	if ui.controls.blocked:
 		return
-	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target") or Input.is_action_just_pressed("seat_target"):
+	# A patrol waits for an answer, which these same keys give.
+	var law: bool = ui.state.fight.get("stopped", false) and state["role"] == "Pilot"
+	if not law and Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target") or Input.is_action_just_pressed("seat_target"):
 		_mark(_next(true))
 	elif state["target"] == null and state["role"] in ["Pilot", "Gunner"] and (Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("gun_fire")):
 		var near := _next()
@@ -396,7 +398,9 @@ func _buttons() -> void:
 			_mark(near)
 	# The missile button works the clamps when there is nothing to fire at.
 	var clamp: Variant = state.get("clamp")
-	if state["role"] == "Pilot" and Input.is_action_just_pressed("missile") and (clamp == "ready" or clamp == "held" and not _fighting()):
+	if law:
+		pass
+	elif state["role"] == "Pilot" and Input.is_action_just_pressed("missile") and (clamp == "ready" or clamp == "held" and not _fighting()):
 		Game.ship_order({"type": "Clamp" if clamp == "ready" else "LetGo"})
 	# One button for both: whichever is locked, the quick ones first.
 	elif Input.is_action_just_pressed("missile") and state["missiles"] + state.get("tubes", 0) > 0:
@@ -407,9 +411,9 @@ func _buttons() -> void:
 		Game.ship_order({"type": "Order", "value": {"type": "Start", "value": {"type": "LoadTube", "value": state["load"]}}})
 	elif Input.is_action_just_pressed("seat_load") and state["role"] == "Engineer" and state.get("fix") != null and state["doing"] == null:
 		Game.ship_order({"type": "FixHere"})
-	if Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
+	if not law and Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
 		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
-	if Input.is_action_just_pressed("fight_power") and CombatHud.sets_power(state):
+	if not law and Input.is_action_just_pressed("fight_power") and CombatHud.sets_power(state):
 		Game.ship_order({"type": "Order", "value": {"type": "Preset", "value": "Work" if state.get("preset") == "Fight" else "Fight"}})
 	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})

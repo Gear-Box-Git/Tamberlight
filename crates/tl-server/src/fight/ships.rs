@@ -3,7 +3,7 @@
 
 use super::*;
 use std::collections::BTreeSet;
-use tl_law::{spec::{LevelSpec, Patrol}, Crime};
+use tl_law::{spec::{LevelSpec, Patrol}, stop::Load, Crime, Level};
 
 /// Whoever is hurt or dies aboard this long after a ship was wrongly fired on is that gunner's doing.
 const BLAME: u64 = 5 * 60 * SECOND;
@@ -155,6 +155,27 @@ impl Fight {
         let all = self.outlaws_aboard(ship);
         all.iter().for_each(|w| self.take_in(h, *w));
         all.len()
+    }
+
+    // Patrols on their rounds
+
+    /// The law over a ship at this place, if there is any.
+    pub fn round(&self, h: &Here, ship: EntityId, at: &Pose) -> Option<(Chased, i64, Level)> {
+        let area = self.area_at(h, at);
+        let l = self.law.book.known(area);
+        let c = Chased { ship, area, since: h.now, arrive: l.arrive, patrol: l.patrol, most: l.patrols.into() };
+        (area != "open").then_some((c, l.rounds, l.level))
+    }
+
+    /// Whether a patrol has any business with them now: not if they were searched a moment ago, or are
+    /// being spoken to.
+    pub fn may_look(&self, who: AccountId) -> bool {
+        self.fighters.get(&who).is_some_and(|f| f.online && f.body.is_up()) && !self.police_busy(who) && self.law.prison.block(who).is_none()
+    }
+
+    /// What the scanner of a patrol ship makes of what somebody has aboard.
+    pub fn look_through(&mut self, load: &Load, level: Level) -> bool {
+        self.scan_shows(load, level)
     }
 
     /// A player has an outlaw's ship: for holding her, or for blowing her up.

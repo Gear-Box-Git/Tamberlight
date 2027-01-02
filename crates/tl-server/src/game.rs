@@ -77,6 +77,10 @@ use tl_world::{body, Environment, World};
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
 #[path = "patrols.rs"]
 mod patrols;
+#[path = "rounds.rs"]
+mod rounds;
+#[path = "patrol_loans.rs"]
+mod patrol_loans;
 #[path = "boarding.rs"]
 mod boarding;
 #[path = "nets.rs"]
@@ -301,6 +305,8 @@ pub struct Game<S> {
     follows: bool,
     menders: hull_work::Menders,
     patrols: patrols::Patrols,
+    rounds: rounds::Rounds,
+    patrol_loans: patrol_loans::Loans,
     /// Who put each player's ship out of action last.
     downed: BTreeMap<EntityId, EntityId>,
 }
@@ -806,6 +812,8 @@ impl<S: Storage> Game<S> {
             follows: false,
             menders: Default::default(),
             patrols: Default::default(),
+            rounds: Default::default(),
+            patrol_loans: Default::default(),
             downed: Default::default(),
         };
         let outposts = tl_jobs::outposts::all().iter().filter(|o| game.world.site(o.scene).is_some()).map(|o| o.scene);
@@ -1304,6 +1312,11 @@ impl<S: Storage> Game<S> {
     pub fn has(&self, who: AccountId) -> bool {
         self.people.contains_key(&who)
     }
+    /// Every ship in the world that a player could sit in.
+    #[doc(hidden)]
+    pub fn hulls(&self) -> usize {
+        self.ships.len()
+    }
     /// The ship with this item id, and its state.
     pub fn ship(&self, item: ItemId) -> Option<(EntityId, &ShipState)> {
         self.ships.iter().find(|(_, s)| s.item == item).map(|(id, s)| (*id, &s.state))
@@ -1711,6 +1724,7 @@ impl<S: Storage> Game<S> {
                 let hot = self.people.iter().find(|(_, p)| p.id == on).map(|(w, _)| self.hot_goods(*w, false)).unwrap_or_default();
                 self.fight(|f, h| f.stop_over_goods(h, who, tx, on, hot)).unwrap_or(Err(Refusal::Invalid))
             }
+            Action::Fight(tl_core::fight::FightAction::Borrow { model }) => self.borrow_patrol(who, &model),
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
@@ -2882,6 +2896,8 @@ impl<S: Storage> Game<S> {
             self.step_hired();
             self.step_wards();
             self.step_patrols();
+            self.step_rounds();
+            self.step_patrol_loans();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     // One that its owner has called is not in sight yet: `step_calls` goes on with it.
