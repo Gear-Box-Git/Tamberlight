@@ -20,7 +20,7 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own. Ship combat is finished enough to be on in every game: its name, `combat`, is still accepted and still listed to clients.
 
-`Preview::OPEN` lists those that are finished: `trade`, `outposts`, `bases` and `life` so far. The server program switches them on in every world, so nobody has to name them. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
+`Preview::OPEN` lists those that are finished: `trade`, `outposts`, `bases`, `life` and `social` so far. The server program switches on what `Preview::open_in` gives for the kind of world, so nobody has to name them: all of them, but `social` not in single player. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
@@ -132,16 +132,18 @@ Known limits: the law works on foot only. There are no patrol ships yet, and nob
 
 ## Friends, parties and companies
 
-`src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
+`src/circle.rs`, on in every shared world (`Preview::open_in`), and not in single player, where nobody else is. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
 
-Mentors come with it (`Circles::teach`). A lesson begins when someone who offers to teach, and has finished ten jobs, sits down in the ship of a player who asked for a mentor, with that player aboard. It ends when they are more than 300 m apart, or one is away, for two minutes. While it lasts and for `hands_off_days` after it, `Social::hands_off` and `may_take` say who may take nothing from whom. Trade (`Deals::fair`), bases (`Making::hands_off`), shared pay, companies, lent ships, fuel, repairs and the packs of the dead all ask, and no lesson begins while the two are paid for work together (`Jobs::owe_each_other`). Only new players can ask for a mentor. Anything new that passes money, goods or ships between players has to ask too. Earned looks are kept and listed, but cannot be worn yet.
+Mentors come with it (`Circles::teach`). A lesson begins when someone who offers to teach, and has finished ten jobs, sits down in the ship of a player who asked for a mentor, with that player aboard. It ends when they are more than 300 m apart, or one is away, for two minutes. While it lasts and for `hands_off_days` after it, `Social::hands_off` and `may_take` say who may take nothing from whom. Trade (`Deals::fair`), bases (`Making::hands_off`), shared pay, companies, lent ships, fuel, repairs and the packs of the dead all ask, and no lesson begins while the two are paid for work together (`Jobs::owe_each_other`). Only new players can ask for a mentor. Anything new that passes money, goods or ships between players has to ask too. Earned looks are put on and taken off under Mentors (`SocialAsk::WearLook`), and everybody in sight is told with `SocialNews::Wears`.
 
 - `Game::blocked(a, b)`: ask before one player's words, voice, request or trade reaches another. When the other did the blocking, answer as if they were not there.
 - `Game::crew(who)`: everyone in their party and those linked with it.
 - Other players are named by `Who`, never by account.
-- Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company.
+- Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company. Somebody who blocked them always looks away, also in the company's list and in the news of who came (`Game::tell_who_is_here`).
+- No two people have one name. Who joins under a name that somebody has, or one that looks like it, gets a number behind it (`Social::called`), and the people screen tells them what others call them. Names are known from the first time someone joins with this on.
+- Somebody who goes on flying a ship that is not lent to them any more has ten minutes to land. Then it is towed to a port, and they pay (`src/loans.rs`). A ship that a borrower left far from its owner can be had back with `/tow`.
 
-Known limits: a borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
+Known limits: contracts between players are not shared with the party: `Jobs::sign` can already split the pay, but `DealAsk::Sign` gives it nobody. It would take handing it `Circles::split` as `hands_off` is, leaving the poster out, a check that no mentor is paid by a student that way, and a line in the contract that says so. Company wars, and a company's hangar, paint and station, have rules in `tl-social` but are not joined to the server, and no screen offers them.
 
 ## Everyday clothes
 
