@@ -82,6 +82,11 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Invalid);
         }
         let ask: Ask = decode(bytes).ok_or(Refusal::Invalid)?;
+        match ask {
+            Ask::LayNet => return self.lay_net(who, tx),
+            Ask::CutNet => return self.cut_net(who),
+            _ => {}
+        }
         let me = &self.people[&who];
         let FrameId::Interior(ship) = me.foot.frame else { return Err(Refusal::TooFar) };
         match ask {

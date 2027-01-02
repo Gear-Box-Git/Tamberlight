@@ -87,7 +87,7 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
 		return [{"action": "use", "text": use["text"]}]
 	if _carried(me) >= 0:
-		var out := [{"action": "put_down", "text": "Put down"}]
+		var out := [{"action": "put_down", "text": "Spread the net" if _spreads(me, ship) else "Put down"}]
 		if ship >= 0:
 			out.push_front({"action": "strap", "text": "Strap it down"})
 		return out + _use_prompt(ship, feet, camera, false)
@@ -115,6 +115,8 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
 	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
+	if _spreads(me, ship) and pressed.call("put_down"):
+		return {"order": {"type": "LayNet"}}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
@@ -351,6 +353,11 @@ static func _story(ask: Variant) -> Dictionary:
 
 static func _interact(target: int, point: String) -> Dictionary:
 	return {"type": "Interact", "target": target, "point": point}
+
+
+## Out in space with a pirate net in their arms.
+func _spreads(me: Dictionary, ship: int) -> bool:
+	return ship < 0 and me["person"].get("stance", "") == "Float" and entities.goods.get(_carried(me), "") == CombatNets.GOOD
 
 
 static func _carried(me: Dictionary) -> int:

@@ -249,6 +249,8 @@ impl Combat {
             Ask::Tow => return crate::dock::tow(ship, h).map(Some),
             // The server moves ships about, and only lets a pilot ask.
             Ask::Clamp | Ask::LetGo => need(role == Some(Role::Pilot))?,
+            // For people outside, whom only the server knows.
+            Ask::LayNet | Ask::CutNet => return Err(Refusal::Invalid),
         }
         Ok(None)
     }

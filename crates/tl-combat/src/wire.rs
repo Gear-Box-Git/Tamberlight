@@ -1,5 +1,5 @@
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use tl_core::EntityId;
+use tl_core::{EntityId, Pose};
 use tl_systems::{dock::Quote, guns::FireEvent, missiles::Decoy, Damage, Event, Order, Status, Systems};
 
 /// What somebody aboard may ask for. The server checks every one against their seat and room.
@@ -24,6 +24,10 @@ pub enum Ask {
     Clamp,
     /// Let go of her again.
     LetGo,
+    /// From here on for people who float outside: spread the net in their arms where they are.
+    LayNet,
+    /// Cut the net whose hub they are at. It takes a while, and they have to stay.
+    CutNet,
 }
 
 /// What people are told. Never says anything about a ship they have not been shown.
@@ -56,6 +60,13 @@ pub enum Tell {
     Sold { name: String, share: i64 },
     /// To the crew only, five times a second.
     Report(Box<Report>),
+    /// A pirate net somebody can see, `mine` if they spread it. `cut` is how far somebody has cut it, 0 to 1.
+    Net { id: EntityId, at: Pose, mine: bool, cut: f32 },
+    NetGone { id: EntityId },
+    /// To her crew, and to whoever spread it: a net has stopped this ship.
+    Netted { ship: EntityId, net: EntityId },
+    /// To her crew: the course she has plotted goes round a net.
+    RoundNet { ship: EntityId },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
