@@ -4,7 +4,7 @@ Build axes: +X starboard, +Y nose, +Z up. Meshes come back in ship coordinates u
 """
 import math
 import numpy as np
-from shipkit import Mesh, T, chain, detail, fine, prims, rot
+from shipkit import Mesh, T, chain, detail, fine, pressure_suit, prims, rot
 from shipkit import fittings as F, parts as K, rooms
 from shipkit.loft import pchip
 from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
@@ -1345,59 +1345,15 @@ def boots(mat=DARK):
     return Mesh().join(boot(-1, mat).at(-.075)).join(boot(1, mat).at(.075))
 
 
-def helmet(shell=WHITE, stripe=pal("#B8452A")):
-    """Suit helmet standing on z = 0, facing +Y: round shell, gold visor in a rim, orange-red stripe, lamp and neck ring."""
-    r, c = .165, .185
-    m = P.lathe([(r*math.cos(a), c+r*math.sin(a)) for a in np.linspace(-1.0, math.pi/2, few(13, 7))], shell, 28)
-    m.join(P.lathe([(.105, 0), (.118, .004), (.118, .022), (.108, .028), (.108, .040), (.092, .050)], STEEL, 28, cap0=True))
-    def at(th, ph, q):
-        return (q*math.sin(th)*math.cos(ph), q*math.cos(th)*math.cos(ph), c+q*math.sin(ph))
-    n, k = few(12, 8), few(8, 5)
-    v = []
-    for j in range(k+1):
-        for i in range(n+1):
-            x, y = 2*i/n-1, 2*j/k-1
-            x, y = x*math.sqrt(1-y*y*.35), y*math.sqrt(1-x*x*.35)       # soft corners
-            v.append(at(x*1.12, .10+y*.52, r+.006+.010*max(0, 1-x*x)*max(0, 1-y*y)))
-    m.add(v, [(j*(n+1)+i+1, j*(n+1)+i, (j+1)*(n+1)+i, (j+1)*(n+1)+i+1) for j in range(k) for i in range(n)], pal("#6A4A20", .12, .8), smooth=True)
-    edge = [i for i in range(n+1)]+[j*(n+1)+n for j in range(1, k+1)]+[k*(n+1)+i for i in range(n-1, -1, -1)]+[j*(n+1) for j in range(k-1, 0, -1)]
-    m.join(P.tube([v[i] for i in edge+edge[:1]], .008, GREY, few(8, 5)))
-    pts = [[(x, r_*math.cos(p), c+r_*math.sin(p)) for p in np.linspace(.75, math.pi-.1, 16)] for x, r_ in ((-.028, math.sqrt((r+.003)**2-.028**2)), (.028, math.sqrt((r+.003)**2-.028**2)))]
-    m.add(pts[0]+pts[1], [(k_, 16+k_, 17+k_, k_+1) for k_ in range(15)], stripe, smooth=True)
-    for s in (-1, 1):
-        m.join(P.lathe([(.040, 0), (.040, .014), (.032, .020), (.012, .020), (0, .017)], GREY, 18).turned("y", 90*s).at(s*(r-.006), -.005, c))
-    return m
+def helmet(shell=WHITE):
+    """Suit helmet standing on z = 0, facing +Y."""
+    return pressure_suit.helmet(None if shell == WHITE else shell).turned("z", 180)
 
 
-def suit(boots_on=False):
-    """Empty pressure suit on a hanger, its hook at y = 0 on the wall, facing +Y. Neck at z = 1.52, legs end at 0.42."""
-    body, soft, plate = pal("#8C8D8A", .85), pal("#77787A", .9), pal("#D9D5CB", .55)
-    n = few(18, 10)
-    def tube_(rows, mat, wave=0.0):
-        t = np.linspace(0, 2*math.pi, n, endpoint=False)
-        return loops([[(cx+rx*math.cos(a)*(1+wave*math.sin(5*a+z*9)), cy+ry*math.sin(a)*(1+wave*math.sin(4*a+z*7)), z) for a in t] for z, cx, cy, rx, ry in rows], mat, True, True)
-    y = .17
-    m = tube_([(.80, 0, y, .165, .105), (.88, 0, y, .170, .11), (.98, 0, y, .155, .10), (1.12, 0, y, .175, .11), (1.30, 0, y, .195, .115), (1.42, 0, y, .165, .10), (1.49, 0, y, .105, .085), (1.52, 0, y, .092, .085)][::few(1, 2)]+([(1.52, 0, y, .092, .085)] if LEAN else []), body, .02)
-    m.join(P.lathe([(.088, 1.51), (.104, 1.512), (.104, 1.535), (.090, 1.54), (.082, 1.52)], STEEL, 24).at(0, y, 0))
-    m.join(P.tube([(0, .0, 1.80), (0, .02, 1.83), (0, .07, 1.79), (0, y, 1.60), (0, y, 1.47)], .006, STEEL, 8, .03)).join(P.box(.06, .012, .10, STEEL, .003, (0, .006, 1.80)))
-    for s in (-1, 1):
-        m.join(tube_([(.42, s*.092, y, .066, .074), (.44, s*.092, y, .074, .080), (.56, s*.092, y, .070, .078), (.62, s*.092, y, .080, .088), (.68, s*.092, y, .074, .080), (.84, s*.088, y, .084, .098)][few(0, 1)::few(1, 2)], body, .035))
-        arm = [(s*.175, y, 1.38), (s*.225, y, 1.28), (s*.238, y+.005, 1.10), (s*.236, y+.03, .92), (s*.232, y+.05, .82)]
-        m.join(P.tube(arm, .058, body, few(14, 7), few(.10, 0)))
-        m.join(P.lathe([(.060, 0), (.066, .004), (.066, .022), (.060, .026)][few(0, 1):few(4, 3)], STEEL, 18, not LEAN, not LEAN).moved(P.between(arm[-1], arm[-2])))
-        m.join(pad(.085, .070, .15, soft, .028).at(s*.230, y+.055, .745))
-        m.join(pad(.16, .19, .10, plate, .045).turned("y", s*28).at(s*.195, y, 1.405))
-        m.join(pad(.115, .05, .16, plate, .022).at(s*.092, y+.078, .63))
-    m.join(pad(.27, .07, .25, plate, .03).at(0, y+.105, 1.27)).join(pad(.30, .10, .44, plate, .04).at(0, y-.115, 1.22))
-    if LEAN:
-        return m.join(P.box(.10, .008, .06, BLACK, 0, (.05, y+.142, 1.32))).join(P.box(.03, .012, .03, RED, 0, (-.055, y+.144, 1.33))).join(P.box(.03, .012, .03, YELLOW, 0, (-.055, y+.144, 1.28)))
-    if fine():
-        m.join(P.box(.10, .008, .06, BLACK, .003, (.05, y+.142, 1.32))).join(P.box(.085, .002, .045, pal("#2E8A6A", .3), 0, (.05, y+.147, 1.32)))
-        for k, c in enumerate((RED, YELLOW)):
-            m.join(P.lathe([(.016, 0), (.016, .012), (.012, .016), (0, .016)], c, 14).turned("x", -90).at(-.055, y+.138, 1.33-.05*k))
-        m.join(P.tube([(.09, y+.13, 1.20), (.15, y+.13, 1.12), (.19, y+.02, 1.16), (.12, y-.10, 1.24)], .013, DARK, 10, .06))
-        m.join(P.lathe([(.158, .955), (.164, .96), (.164, .99), (.158, .995)], DARK, 24).moved(chain(T(0, y, 0), np.diag([1, .66, 1, 1.0]))))
-    return m
+def suit(body="m"):
+    """Empty pressure suit without its helmet and pack, boots on z = 0, its back at y = 0 on the wall, facing +Y. Neck at z = 1.60, or 1.43 for f2."""
+    m = pressure_suit.suit(body=body, leave=("helmet", "pack")).turned("z", 180)
+    return m.at(0, -m.bounds()[0][1], 0)
 
 
 def suit_locker(w=.56, d=.46, h=1.9, back=0.0):
@@ -1414,9 +1370,8 @@ def suit_locker(w=.56, d=.46, h=1.9, back=0.0):
         return m
     m.join(P.box(w-.06, .02, .03, STEEL, .004, (0, d-.02, h-.39)))
     m.join(helmet().at(0, d*.50, h-.405))
-    m.join(suit().moved(chain(T(0, .012, -.42), np.diag([.84, .95, 1, 1]))))
-    tray = P.ring(P.rounded(.40, d-.06, .03, 3), P.rounded(.385, d-.075, .025, 3), 0, .035, DARK).at(0, d/2, .10)
-    m.join(tray).join(boots().at(0, .06, .103))
+    m.join(P.box(w-.05, d-.05, .008, "rubber", .002, (0, d/2, .104)))
+    m.join(suit("f2").moved(chain(T(0, .016, .108), np.diag([.93, .93, .93, 1]))))             # with its boots, under the helmet's shelf
     m.join(P.box(w*.6, .010, .012, "lightwarm", .002, (0, d-.05, h-.442)))
     return m
 

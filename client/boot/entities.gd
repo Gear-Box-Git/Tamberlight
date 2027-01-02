@@ -276,6 +276,7 @@ func _person(id: int) -> void:
 	nodes[id] = floor_node
 	people[id] = rig
 	_look_like(id)
+	SuitCollar.wear(rig)
 	rig.set_manner(id, Manners.Doing.NOTHING)
 	_seat_riders()
 	Game.follow_person(id, rig)

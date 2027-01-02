@@ -546,8 +546,8 @@ def suit_place(back=None):
         m.join(P.box(.03, .26, .03, STEEL, 0).turned("x", 40).at(x, .11, 1.87)).join(P.box(.04, .04, .14, GREY, 0, (x, .02, .06)))
     if not fine():
         return m
-    m.join(D.suit().at(0, .025, 0)).join(D.helmet().at(0, .185, 2.0))
-    return m.join(P.box(.44, .34, .03, "rubber", .006, (0, .20, .115))).join(P.box(.44, .30, .10, D.CABINET, .004, (0, .18, .05))).join(D.boots().at(0, .05, .128))
+    m.join(D.suit().at(0, .032, .128)).join(D.helmet().at(0, .185, 2.0))
+    return m.join(P.box(.60, .38, .03, "rubber", .006, (0, .22, .115))).join(P.box(.60, .34, .10, D.CABINET, .004, (0, .20, .05)))
 
 
 # ------------------------------------------------------------ under the ship

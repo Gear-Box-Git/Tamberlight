@@ -9,7 +9,7 @@ import bpy                                                      # brings mathuti
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
-from shipkit import mesh, Mesh, T, chain, detail, fine, fittings as F, parts as K, rooms, rot
+from shipkit import mesh, Mesh, T, chain, detail, fine, fittings as F, parts as K, pressure_suit, rooms, rot
 from shipkit.mats import BLACK, COPPER, DARK, MIRROR, STEEL, pal
 from shipkit.ship import Part
 from .volt import BRONZE, COMP, EDGE, INK, LINE, LINEP, ORANGE, PALE, RED, REDP, TITAN, P, bolts, collar, grip, mix, pipe, sides, sliced, spare
@@ -1391,68 +1391,16 @@ def boot(h=.26, mat=BLACK, sole=pal("#3B3A38", .85)):
     return m
 
 
-def helmet(mat=SHELL):
-    """Bubble helmet on its neck ring, looking along +Z, standing on y = 0."""
-    m = P.lathe([(.105, 0), (.118, 0), (.118, .022), (.105, .028)], TITAN, 36).moved(UPRIGHT)
-    p = [(.105, .02), (.128, .06), (.140, .12), (.134, .18), (.110, .225), (.070, .255), (.030, .268), (0, .270)]
-    m.join(P.lathe(p, mat, 36).moved(chain(UPRIGHT, np.diag([.94, 1.08, 1, 1]))))
-    n = 13 if fine() else 5
-    a, b = np.linspace(-66, 66, n), np.linspace(.075, .195, 7)
-    r = lambda y: float(np.interp(y, [z for _, z in p], [q for q, _ in p]))
-    v = [((r(y)+.005)*.94*math.sin(math.radians(q)), y, (r(y)+.005)*1.08*math.cos(math.radians(q))) for q in a for y in b]
-    k = len(b)
-    m.add(v, [(i*k+j, (i+1)*k+j, (i+1)*k+j+1, i*k+j+1) for i in range(n-1) for j in range(k-1)], pal("#8A6A2E", .12, .9), smooth=True)
-    rim = [v[i*k] for i in range(n)]+[v[(n-1)*k+j] for j in range(1, k)]+[v[i*k+k-1] for i in range(n-2, -1, -1)]+[v[j] for j in range(k-2, -1, -1)]
-    m.join(P.tube(rim, .006, BLACK, 8))
-    if fine():
-        for sg in (-1, 1):
-            m.join(P.cyl(.026, .014, TITAN, 20, bevel=.003).moved(chain(T(sg*.126, .115, 0), rot("y", 90*sg))))
-    return m
+def helmet():
+    """Helmet on its neck ring, looking along +Z, standing on y = 0."""
+    return pressure_suit.helmet().moved(UPRIGHT)
 
 
-def suit(h=1.4, mat=SHELL, trim=REDP):
-    """Empty pressure suit hanging by its neck ring, ring at y = h, boots just clear of the ground. Faces +Z."""
-    m, s = Mesh(), (h-.02)/1.40
-    def limb(points, radii, mat, squash=1.0):
-        """Soft tube whose thickness changes along it, with folds."""
-        p = np.array(points, float)
-        k = sides(16) if fine() else 6
-        t = np.linspace(0, 1, k+1)
-        g = np.linspace(0, 1, len(p))
-        c = np.stack([np.interp(t, g, p[:, j]) for j in range(3)], 1)
-        c[1:-1] = (c[:-2]+c[1:-1]*2+c[2:])/4
-        r = np.interp(t, g, radii)
-        n = sides(14) if fine() else 7
-        v = []
-        for i in range(k+1):
-            d = c[min(i+1, k)]-c[max(i-1, 0)]
-            d /= np.linalg.norm(d)
-            a = np.cross(d, (0, 0, 1))
-            a /= np.linalg.norm(a)
-            b = np.cross(d, a)
-            q = r[i]*(1+.05*math.sin(i*2.9))
-            v += [tuple(c[i]+a*q*math.cos(w)+b*q*squash*math.sin(w)) for w in np.linspace(0, 2*math.pi, n, endpoint=False)]
-        f = [(i*n+j, i*n+(j+1) % n, (i+1)*n+(j+1) % n, (i+1)*n+j) for i in range(k) for j in range(n)]
-        return Mesh().add(v, f+[tuple(range(n))[::-1], tuple(range(k*n, k*n+n))], mat, smooth=True)
-    m.join(limb([(0, 1.36, 0), (0, 1.29, 0), (0, 1.16, .0), (0, .98, 0), (0, .82, 0), (0, .74, 0)], [.10, .185, .205, .180, .170, .13], mat, .62))
-    for sg in (-1, 1):
-        m.join(limb([(sg*.15, 1.24, 0), (sg*.235, 1.14, .005), (sg*.265, .95, .02), (sg*.265, .74, .045)], [.075, .068, .058, .045], mat))
-        m.join(limb([(sg*.265, .765, .043), (sg*.268, .68, .05), (sg*.262, .62, .055), (sg*.25, .57, .06)], [.040, .046, .042, .018], BLACK, .6))      # gloves
-        m.join(limb([(sg*.262, .67, .075), (sg*.24, .64, .10), (sg*.232, .61, .105)], [.017, .016, .010], BLACK))
-        m.join(limb([(sg*.075, .82, 0), (sg*.095, .62, .0), (sg*.10, .42, .0), (sg*.10, .22, -.01)], [.092, .082, .072, .058], mat))
-        m.join(boot(.27).at(sg*.10, .0, .02))
-        if fine():
-            m.join(P.lathe([(.044, -.010), (.052, -.008), (.052, .008), (.044, .010)], TITAN, 24).moved(chain(T(sg*.265, .735, .045), UPRIGHT)))
-            m.join(P.lathe([(.062, -.02), (.066, -.02), (.066, .02), (.062, .02)], trim, 24).moved(chain(T(sg*.262, 1.0, .015), UPRIGHT)))
-            m.join(plate(.10, .10, HARD, .010, .02, 0).turned("x", 0).at(sg*.10, .47, .070))       # knee pads
-    m.join(P.lathe([(.108, 0), (.120, .004), (.120, .024), (.108, .030), (.098, .030), (.098, 0)], TITAN, 32).moved(chain(T(0, 1.355, 0), UPRIGHT, np.diag([1, .92, 1, 1]))))
-    if fine():
-        m.join((P.box(.20, .16, .05, HARD, .015) if spare() else F.pad(.20, .16, .05, HARD, .015)).at(0, 1.13, .125)).join(gauge(.018, 20).at(-.05, 1.15, .150)).join(lights(2, .026).at(.04, 1.155, .150)).join(toggle(ORANGE).at(.04, 1.10, .150))
-        for sg in (-1, 1):
-            m.join(P.tube([(sg*.07, 1.06, .13), (sg*.10, 1.00, .15), (sg*.17, 1.02, .10), (sg*.19, 1.14, .02)], .011, ORANGE if sg > 0 else BLACK, 10, .05))
-        m.join(P.lathe([(.176, -.018), (.181, -.018), (.181, .018), (.176, .018)], trim, 32).moved(chain(T(0, .90, 0), UPRIGHT, np.diag([1, .64, 1, 1]))))
-        m.join(P.box(.05, .035, .012, STEEL, .003, (0, .90, .118)))
-    return m.moved(np.diag([s, s, s, 1]))
+def suit(h=1.4, whole=False):
+    """Empty pressure suit, its neck ring at y = h, boots on the ground. Faces +Z. whole: with its helmet on."""
+    m = pressure_suit.suit("#33363B", body="f2", leave=("pack",) if whole else ("helmet", "pack"))
+    k = h/pressure_suit.neck("f2")
+    return m.moved(chain(UPRIGHT, np.diag([k, k, k, 1])))
 
 
 def panel_side(sx, x, y, z):
@@ -1495,18 +1443,17 @@ def suit_locker(ship, at, faces, w=.6, h=1.75, d=.42, shut=False):
     if shut:
         m.join(front(w-.05, top-.05, "door").at(0, top/2+.02, d-.012)).join(front(w-.05, h-top-.05, "door").at(0, (top+h)/2, d-.012)).join(louvre(w*.5, .12).at(0, .25, d+.006)).join(louvre(w*.5, .12).at(0, top-.18, d+.006))
     elif detail() < 2:
-        z, k = d*.50, min(1, (w-.10)/.62)
+        z = d*.50
         if tall:                                                  # helmet on the shelf, suit on a hanger under it
             ring = top-.115
             m.join(P.rod((-w/2+.02, top-.055, z), (w/2-.02, top-.055, z), .012, STEEL, 12))
             m.join(P.tube([(-.10, ring+.01, z), (-.10, ring+.03, z), (0, ring+.055, z), (.10, ring+.03, z), (.10, ring+.01, z)], .007, STEEL, 8, .03)).join(P.rod((0, ring+.05, z), (0, top-.060, z), .006, STEEL, 8))
             m.join(helmet().at(0, top+.012, d*.46))
         else:                                                     # low lockers: the suit stands with its helmet on, held at the shoulders
-            ring = (h-.09)/1.62*1.36
-            m.join(helmet().moved(np.diag([ring/1.36]*3+[1])).at(0, ring+.055*ring, z))
+            ring = (h-.10)*pressure_suit.neck("f2")/1.70              # as tall as fits
             for sg in (-1, 1):
                 m.join(P.tube([(sg*.12, ring*.93, .02), (sg*.12, ring*.93, z-.05), (sg*.12, ring*.955, z)], .009, ORANGE, 10, .03)).join(F.flange(.009, TITAN).at(sg*.12, ring*.93, .018))
-        m.join(suit(ring).moved(np.diag([k, 1, .95, 1])).at(0, .035, z))
+        m.join(suit(ring, not tall).at(0, .033, z-.03))
     if fine():
         m.join(tag("SUIT", .14, .030, INK).at(0, h-.012, d+.008))
         for sx in (-1, 1):

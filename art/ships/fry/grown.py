@@ -5,7 +5,7 @@ Fittings are made on z = 0 facing +Z, furniture stands on z = 0 with its front t
 """
 import math
 import numpy as np
-from shipkit import Mesh, T, chain, detail, fine, prims as P, rot
+from shipkit import Mesh, T, chain, detail, fine, pressure_suit, prims as P, rot
 from shipkit import mesh
 from shipkit.mesh import round_seg
 from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
@@ -811,27 +811,9 @@ def locker(ship, x, y, z, faces, w=.72, d=.46, h=1.86, doors=2):
 
 
 def suit(ship, x, y, z, faces, colour="#8B8578"):
-    """A pressure suit on its stand: the maker's overlapping bands, round helmet in an ivory hood."""
+    """A pressure suit on a low stand: cloth in the ship's colour, ivory plates."""
     turn = math.degrees(math.atan2(faces[0], -faces[1]))
-    band, dark = pal(colour, .5), pal("#3E4548", .8)
-    m = lathe([(.27, 0), (.26, .014), (.16, .035), (.05, .05), (.035, .10)], "bone", 28).join(limb([(0, .12, .04), (0, .15, .6), (0, .13, 1.2), (0, .04, 1.42)], .022, IVORY))
-    for s in (-1, 1):
-        m.join(limb([(s*.10, 0, .92), (s*.12, -.01, .72), (s*.125, .0, .50), (s*.13, .01, .20)], [.095, .088, .070, .058], dark))
-        m.join(pebble(.125, .29, .12, band, 2.6, 2.4, n=24).at(s*.135, -.045, .115)).join(pebble(.13, .30, .05, HOSE, 2.8, 3, n=24, rows=7).at(s*.135, -.045, .070))
-        m.join(limb([(s*.20, 0, 1.36), (s*.275, .0, 1.24), (s*.30, -.02, 1.06), (s*.285, -.07, .86)], [.075, .070, .058, .048], dark))
-        m.join(pebble(.085, .10, .15, band, 2.4, n=20).at(s*.283, -.08, .79))
-        for v, r in ((.66, .098), (.60, .092), (.36, .076), (.30, .072))[::2 if spare() else 1]:
-            m.join(lathe([(r*.80, -.03), (r*1.06, -.024), (r*1.08, .018), (r*.80, .03)], band, 20).at(s*.125, 0, v))
-        for t in (0, 1, 2):
-            m.join(pebble(.19-.02*t, .20-.02*t, .07, band, 2.4, n=20, rows=7).turned("y", s*-28).at(s*(.225+.025*t), 0, 1.36-.055*t))
-    for k in range(6):
-        v, r = .93+.085*k, (.155, .150, .158, .175, .190, .185)[k]
-        m.join(loft([[(a*q, b*.72*q, v+o) for a, b in egg(2*r, 2*r, 2.4, 30 if not spare() else 34)] for q, o in ((.95, -.055), (1.05, -.045), (1.07, .02), (.98, .05), (.6, .055))], band, None, cap0=True, cap1=True))
-    m.join(limb([(-.16, -.115, 1.33), (-.02, -.150, 1.16), (.13, -.125, 1.00)], .014, COPPER))
-    m.join(pebble(.13, .06, .10, IVORY, 2.6, n=20).at(0, -.135, 1.20)).join(led("lightgreen", .007), chain(T(-.025, -.166, 1.21), FRONT)).join(led("lightamber", .007), chain(T(.025, -.166, 1.21), FRONT))
-    m.join(lathe([(.135, 1.40), (.142, 1.415), (.142, 1.44), (.13, 1.45)], COPPER, 28)).join(pebble(.30, .31, .32, IVORY, 2.1, n=32, rows=13).at(0, .012, 1.575))
-    m.join(pebble(.235, .24, .215, pal("#12191B", .06), 2.2, n=30, rows=12).at(0, -.055, 1.58)).join(limb([(a, -.056-.12*math.sqrt(max(0, 1-(a/.1175)**2-(b/.1075)**2)), 1.58+b) for a, b in egg(.186, .166, 2.2, 20)+[egg(.186, .166, 2.2, 20)[0]]], .009, COPPER))
-    m.join(pebble(.30, .15, .46, IVORY, 3, 2.6, n=28).at(0, .185, 1.18)).join(vein([(.08, .16, 1.40), (.17, .06, 1.42), (.13, -.10, 1.33), (.05, -.125, 1.24)], .011, HOSE))
+    m = lathe([(.31, 0), (.30, .014), (.24, .026), (0, .026)], "bone", 28).join(pressure_suit.suit(colour, IVORY).at(0, 0, .026))
     ship.inside.join(m.turned("z", turn).at(x, y, z))
     ship.solid((x, y, z+.9), (.6, .5, 1.8), kind="furniture")
 

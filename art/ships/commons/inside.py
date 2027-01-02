@@ -1,7 +1,7 @@
 """The Commons from inside: hold, gallery, the Street and its sheds, engine room, stair tower, bridge."""
 import math
 import numpy as np
-from shipkit import Mesh, T, chain, fine, fittings as F, rot
+from shipkit import Mesh, T, chain, fine, fittings as F, pressure_suit, rot
 from shipkit.print import printed, _sheet
 from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREY, MIRROR, RED, STEEL, YELLOW, pal
 from stray import patchwork as W
@@ -299,23 +299,12 @@ def bunk_curtain(c, seed, top):
 
 
 def suit(c, seed=0):
-    """Pressure suit hanging from a hook 2.1 m up, facing -Y, y = 0 through its middle."""
-    m = P.lathe([(.15, .86), (.205, .94), (.235, 1.38), (.22, 1.56), (.12, 1.65)], c, 18).moved(np.diag([1, .68, 1, 1.0]))
-    m.join(P.lathe([(.08, 1.634), (.155, 1.63), (.15, 1.67), (.10, 1.672)], STEEL, 16))
-    m.join(P.lathe([(.14, 1.66), (.165, 1.74), (.160, 1.86), (.10, 1.96), (0, 1.985)], pal(W.CREAM, .4), 20))
-    v = [(.172*math.sin(t), -.172*math.cos(t), z) for z in (1.73, 1.85) for t in np.linspace(-1.0, 1.0, 7)]
-    m.add(v, [(i, i+1, i+8, i+7) for i in range(6)], pal("#2A2018", .12, .4), smooth=True)
-    m.join(P.tube([(p[0]*1.01, p[1]*1.01, p[2]) for p in v[:7]+v[13:6:-1]+v[:1]], .008, STEEL, 4))
+    """Pressure suit hanging by two straps from a rail 2.1 m up, facing -Y, y = 0 through its middle."""
+    m = pressure_suit.suit(c, near=False)
     for s in (-1, 1):
-        m.join(P.tube([(s*.19, 0, 1.52), (s*.29, -.01, 1.40), (s*.32, -.04, 1.16), (s*.31, -.09, .92)], .068, c, 12)).join(P.cyl(.074, .035, STEEL, 14).at(s*.31, -.085, .905))
-        m.join(P.box(.085, .06, .15, DARK, .025, (s*.31, -.09, .84))).join(P.box(.03, .035, .09, DARK, .012, (s*.255, -.10, .86)))
-        m.join(P.tube([(s*.10, 0, .95), (s*.115, 0, .60), (s*.12, 0, .12)], .090, c, 12)).join(P.cyl(.096, .03, STEEL, 14).at(s*.12, 0, .24))
-        m.join(P.box(.15, .29, .10, DARK, .035, (s*.12, -.04, .085))).join(P.box(.155, .30, .03, "rubber", .008, (s*.12, -.04, .018)))
-        m.join(P.tube([(s*.10, .17, 1.45), (s*.20, .04, 1.58), (s*.09, -.155, 1.42)], .014, BLACK, 6))
-    m.join(P.box(.32, .15, .52, pal(W.GREYP, .6), .03, (0, .20, 1.32))).join(P.box(.19, .05, .13, DARK, .012, (0, -.165, 1.36)))
-    for k in range(3):
-        m.join(W._face(W._lamp(("lightgreen", "lightamber", RED)[k])).at(-.05+k*.05, -.19, 1.385))
-    return m.join(P.tube([(0, .02, 1.98), (0, .02, 2.08), (0, .05, 2.12), (0, .08, 2.08)], .007, STEEL, 5))
+        m.join(P.tube([(s*.135, .02, 1.50), (s*.150, .035, 1.80), (s*.155, .06, 2.10), (s*.155, .08, 2.085)], .009, BLACK, 6))
+        m.join(P.box(.030, .018, .05, STEEL, .003, (s*.1525, .047, 1.95)))
+    return m
 
 
 def globe(r, c, ring=False):
