@@ -245,3 +245,17 @@ class SmallOutpostRooms(unittest.TestCase):
             d = q - b
             self.assertTrue(((d[:, 0] < -1.9) & (d[:, 0] > -2.9) & (abs(d[:, 2]) < 1) & (d[:, 1] > 1.5)).any(), "no screen")
             self.assertTrue(((np.hypot(d[:, 0], d[:, 2]) < 1) & (d[:, 1] < 0.03)).any(), "no rug")
+
+    def test_people_who_sleep_at_an_ostrell_post_have_their_own_things_there(self):
+        """The bunks at Cold Battery and High Watch stood on bare plate floor with nothing near them."""
+        from .kit.borrow import Model
+        from .test_places import corners
+        for name in ("ostrell_cold_battery", "ostrell_high_watch"):
+            q = corners(Model(f"assets/places/{name}.glb"), "belongings").reshape(-1, 3)
+            with open(f"client/assets/places/{name}.json") as f:
+                beds = [p["at"] for p in json.load(f)["points"] if p["kind"] == "bed"]
+            for b in beds:
+                d = q - b
+                near = (np.hypot(d[:, 0], d[:, 2]) < 3.2) & (d[:, 1] > -0.01)
+                self.assertTrue((near & (d[:, 1] > 0.3)).any(), f"{name}: no trunk or bag")
+                self.assertTrue((near & (d[:, 1] < 0.03)).any(), f"{name}: no rug")
