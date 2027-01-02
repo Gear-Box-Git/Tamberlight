@@ -43,6 +43,8 @@ func run(from: Node, words: PackedStringArray) -> bool:
 	for j: Dictionary in Game.test_jobs():
 		if not words.is_empty() and not Array(words).any(func(w: String) -> bool: return w in j["key"]):
 			continue
+		if j["key"] in ELSEWHERE: # crates/tl-server/tests/docks.rs delivers it
+			continue
 		if j["fights"] and not Game.has_preview("combat"):
 			continue
 		n += 1
@@ -401,7 +403,7 @@ func _carry(goal: String, here: Callable) -> void:
 		return
 	# The marker can stand at the next corner of the way, so how far is left decides, not how near the marker is.
 	var there: bool = to["distance"] < _flat(to["position"]).length() + 3.0
-	if carrying and there and goal != "Load" and _flat(to["position"]).length() < (0.8 if to["name"] != "Landing pad" else 3.0 if goal == "Shop" else 6.0): # a pad has room, and crates in the middle. Goods for the shop must not lie over its edge
+	if carrying and there and goal != "Load" and _flat(to["position"]).length() < ((0.8 if _whole else 2.0) if to["name"] != "Landing pad" else 3.0 if goal == "Shop" else 6.0): # a pad has room, and crates in the middle. Beside the crate that already lies there, if that is in the way. Goods for the shop must not lie over its edge
 		await _tap(KEY_G, 0.6)
 		if Game.local_state()["person"]["carrying"] != null: # no room there, so a little to one side
 			boot.ui.controls.yaw += randf_range(-1.5, 1.5)
