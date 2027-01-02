@@ -37,6 +37,10 @@ impl Ship {
 }
 
 impl<S: Storage> Game<S> {
+    /// The air behind a ship's outer doors. A patrol's collar holds it in.
+    fn air_by_doors(&self, s: &Ship) -> f64 {
+        if self.rounds.collars.values().any(|c| c.0 == s.item) { 1.0 } else { s.air_beyond(&self.world, self.tick) }
+    }
 
     /// Whether an outside door may be open now: people can walk out, or float beside her.
     fn may_open_out(&self, s: &Ship, door: &str) -> bool {
@@ -52,7 +56,7 @@ impl<S: Storage> Game<S> {
         }
         let ship = &self.ships[&id];
         let cabin = cabin(&ship.model).ok_or(Refusal::Invalid)?;
-        let outside = ship.air_beyond(&self.world, self.tick);
+        let outside = self.air_by_doors(ship);
         if ship.doors.heading(&door.name) == 0.0 && door.is_outer() && !self.may_open_out(ship, &door.name) {
             return Err(Refusal::NotAllowed);
         }
@@ -74,7 +78,7 @@ impl<S: Storage> Game<S> {
         if door.is_outer() || s.doors.heading(name) > 0.0 || s.air.waiting().any(|w| w == name) {
             return;
         }
-        let (was, outside) = (self.ship_doors(id), s.air_beyond(&self.world, self.tick));
+        let (was, outside) = (self.ship_doors(id), self.air_by_doors(s));
         let burns = s.state.burn.is_some_and(|b| b.elapsed.is_some());
         let s = self.ships.get_mut(&id).expect("just seen");
         // They know what is behind it, so being warned does not stop them.
@@ -82,6 +86,28 @@ impl<S: Storage> Game<S> {
             s.air.ask(cabin, &mut s.doors, door, outside, burns);
         }
         self.tell_ship_doors(id, was);
+    }
+
+    /// A patrol's officers come and go by this outer door, sealed to their own ship. Once a second.
+    pub(super) fn step_collars(&mut self) {
+        let wanted = self.fight.as_ref().map(|f| f.collars()).unwrap_or_default();
+        for (id, door, _) in &wanted {
+            if let Some(s) = self.ships.get(id) {
+                self.rounds.collars.insert(*id, (s.item, door.clone()));
+            }
+        }
+        let all: Vec<_> = self.rounds.collars.iter().map(|(id, c)| (*id, c.1.clone())).collect();
+        for (id, door) in all {
+            let open = wanted.iter().any(|w| w.0 == id && w.2);
+            // The seal stays until the door is shut, or her air would go.
+            if self.ships.get(&id).is_none_or(|s| !open && s.doors.open(&door) <= 0.0 && s.doors.heading(&door) == 0.0) {
+                self.rounds.collars.remove(&id);
+                continue;
+            }
+            let was = self.ship_doors(id);
+            self.ships.get_mut(&id).expect("just seen").doors.set(&door, open);
+            self.tell_ship_doors(id, was);
+        }
     }
 
     /// A long burn moves only the ship and what is inside. Whoever is out on the hull keeps the ordinary
@@ -173,7 +199,7 @@ impl<S: Storage> Game<S> {
                 continue;
             };
             let was = self.ship_doors(id);
-            let outside = s.air_beyond(&self.world, self.tick);
+            let outside = self.air_by_doors(s);
             let (mut doors, mut air) = (s.doors.clone(), s.air.clone());
             // Taking off shuts whatever leads outside, and so does leaving a port.
             let left = s.was.docked && s.port().is_none();
@@ -183,7 +209,7 @@ impl<S: Storage> Game<S> {
                     doors.set(&d.name, false);
                 }
             }
-            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).chain(self.fight.iter().flat_map(|f| f.crew(id)).map(|(_, f)| f.foot.pos)).collect();
+            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).chain(self.fight.iter().flat_map(|f| f.crew(id).chain(f.officers(id))).map(|(_, f)| f.foot.pos)).collect();
             doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p)) || self.crate_in_way(FrameId::Interior(id), |c| c, b));
             air.step(cabin, &mut doors, outside, TICK_DT);
             let s = self.ships.get_mut(&id).expect("just seen");

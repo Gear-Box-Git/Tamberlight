@@ -3706,8 +3706,8 @@ impl<S: Storage> Game<S> {
         }
         for (id, _, pose, foot) in self.fight.iter().flat_map(|f| f.others()) {
             let kind = if foot.is_some() { Kind::Person { at_glass: false } } else { Kind::Crate };
-            let vel = foot.map_or(Velocity::default(), |f| f.velocity());
-            all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|f| f.visible(false)) });
+            let vel = foot.map_or(Velocity::default(), |(f, _)| f.velocity());
+            all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|(f, helmet)| f.visible(helmet)) });
         }
         for (id, r) in self.rovers.iter().flat_map(|r| r.states()) {
             all.add(Kind::Rover, EntityState { id, pose: r.pose, vel: r.vel, ship: None, person: None });

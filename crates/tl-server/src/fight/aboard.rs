@@ -59,14 +59,14 @@ impl Fight {
     /// Crews of ships that are gone go with them.
     pub(super) fn lost_with_ships(&mut self, around: &Around) {
         self.fighters.retain(|_, f| match f.mind.as_ref().map(|m| &m.of) {
-            Some(npc::Of::Ship { ship, .. }) => around.ships.iter().any(|s| s.id == *ship),
+            Some(npc::Of::Ship { ship, .. } | npc::Of::Search { ship }) => around.ships.iter().any(|s| s.id == *ship),
             _ => true,
         });
     }
 }
 
 /// Places to stand in a ship, one in each room in turn, those with the most room first.
-fn spots(around: &Around, ship: EntityId) -> Vec<Pose> {
+pub(super) fn spots(around: &Around, ship: EntityId) -> Vec<Pose> {
     let Some(c) = around.ships.iter().find(|s| s.id == ship).and_then(|s| cabin(s.model)) else { return Vec::new() };
     let frame = FrameId::Interior(ship);
     let stands = |x: f64, z: f64, room: &tl_sim::cabin::Room| {
@@ -107,7 +107,7 @@ const BEFORE: f64 = 0.75;
 const LINED_UP: f64 = 0.2;
 
 /// The room someone is in, or the nearest in a doorway.
-fn room(c: &Cabin, at: DVec3) -> Option<usize> {
+pub(super) fn room_at(c: &Cabin, at: DVec3) -> Option<usize> {
     let at = at + DVec3::Y * 0.3;
     (0..c.rooms.len()).min_by(|a, b| {
         let far = |i: usize| at.distance(at.clamp(c.rooms[i].min, c.rooms[i].max));
@@ -117,7 +117,7 @@ fn room(c: &Cabin, at: DVec3) -> Option<usize> {
 
 pub(super) fn next_door<'a>(around: &'a Around, ship: EntityId, from: DVec3, to: DVec3) -> Next<'a> {
     let Some((s, c)) = around.ships.iter().find(|s| s.id == ship).and_then(|s| Some((s, cabin(s.model)?))) else { return Next::NoWay };
-    let (Some(from_room), Some(to_room)) = (room(c, from), room(c, to)) else { return Next::NoWay };
+    let (Some(from_room), Some(to_room)) = (room_at(c, from), room_at(c, to)) else { return Next::NoWay };
     if from_room == to_room {
         return Next::Here;
     }

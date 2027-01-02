@@ -1134,7 +1134,7 @@ fn whoever_holds_a_post_waits_until_somebody_comes_near() {
     rest(&mut g, 90); // they come, and settle on the floor
     let world = tl_world::World::tamber();
     let outside = |g: &G, p: &Pose| world.change_frame(p, &Default::default(), tl_core::FrameId::System, g.tick()).unwrap().0.pos;
-    let posts = |g: &G| g.fighting().unwrap().others().filter_map(|(id, _, pose, foot)| Some((id, pose, *foot?))).collect::<Vec<_>>();
+    let posts = |g: &G| g.fighting().unwrap().others().filter_map(|(id, _, pose, foot)| Some((id, pose, *foot?.0))).collect::<Vec<_>>();
     let far = |g: &G, p: &Pose| outside(g, p).distance(outside(g, &foot(g, ANN).pose())) > 1_000.0;
     let moved = |g: &G, was: &[(EntityId, Pose, FootState)]| {
         let now: HashMap<_, _> = posts(g).into_iter().map(|(id, _, f)| (id, f)).collect();

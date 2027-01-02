@@ -118,7 +118,7 @@ impl<S: Storage> Game<S> {
                 self.fight(|f, h| f.jail_at(h, who, &at)).unwrap_or(Err(Refusal::NotAllowed))
             }
             TestAsk::Law(scene) => {
-                if scene == LawScene::Checkpoint {
+                if matches!(scene, LawScene::Checkpoint | LawScene::Lockdown) {
                     self.round_now(who);
                 }
                 // They may have been moved here in this very tick.
