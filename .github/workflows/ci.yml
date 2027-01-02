@@ -146,8 +146,8 @@ jobs:
             build/godot
           key: client2-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'tools/build/godot.sha512') }}
           restore-keys: client2-${{ matrix.os }}-
-      # Godot's converted copies of the assets, and the pictures it unpacks from ship and cargo models. The two
-      # must travel together. Godot redoes whatever has changed since.
+      # Godot's converted copies of the assets, and the pictures it unpacks from ship, cargo and vehicle models.
+      # The two must travel together. Godot redoes whatever has changed since.
       - id: imported
         uses: actions/cache/restore@v5
         with:
@@ -163,10 +163,15 @@ jobs:
             client/assets/cargo/*/*_l1_*.jpg*
             client/assets/cargo/*/*_l2_*.jpg*
             client/assets/cargo/*/*_palette_*.png*
-          key: imported3-${{ matrix.os }}-${{ hashFiles('client/assets/**') }}
+            client/assets/vehicles/*/*_t_*.jpg*
+            client/assets/vehicles/*/*_paint_*.jpg*
+            client/assets/vehicles/*/*_l1_*.jpg*
+            client/assets/vehicles/*/*_l2_*.jpg*
+            client/assets/vehicles/*/*_palette_*.png*
+          key: imported4-${{ matrix.os }}-${{ hashFiles('client/assets/**') }}
           restore-keys: |
+            imported4-${{ matrix.os }}-
             imported3-${{ matrix.os }}-
-            imported2-${{ matrix.os }}-
       # What Godot needs to export the game, for the last of the checks on a server.
       - id: templates
         if: runner.os == 'Linux' && startsWith(matrix.part, 'live')
