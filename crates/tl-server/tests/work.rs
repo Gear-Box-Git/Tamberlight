@@ -654,7 +654,8 @@ fn a_hard_landing_is_saved_once() {
     let disk = MemoryStorage::default();
     let mut g = open(&disk, 1).unwrap();
     g.jobs.offer_all(true);
-    let many = g.jobs.content().jobs.iter().filter(|(_, d)| d.after.is_none() && (d.from == "corrin.hangar" || d.from == "corrin.freight")).max_by_key(|(_, d)| d.crates).unwrap().0.clone();
+    // One whose crates are there from the start.
+    let many = g.jobs.content().jobs.iter().filter(|(_, d)| d.after.is_none() && d.crates_at_step == 0 && (d.from == "corrin.hangar" || d.from == "corrin.freight")).max_by_key(|(_, d)| d.crates).unwrap().0.clone();
     g.accept("sign", ANN, &many).unwrap();
     let hits: Vec<_> = g.work.crates().map(|(_, c)| (c.item, 25.0)).collect();
     assert!(hits.len() > 1);
