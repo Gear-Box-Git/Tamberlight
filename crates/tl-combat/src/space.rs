@@ -2,7 +2,7 @@
 //! against where the target was on the shooter's screen.
 
 use std::collections::VecDeque;
-use tl_core::{FrameId, Pose, Tick, Velocity};
+use tl_core::{FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::ShipState;
 use tl_world::{body, Environment, World};
 
@@ -18,6 +18,11 @@ pub struct Place {
 }
 
 impl Place {
+    /// A tick earlier, at the speed it has.
+    pub fn a_tick_ago(mut self) -> Place {
+        self.pose.pos -= self.vel.linear * TICK_DT;
+        self
+    }
     pub fn seen_from(&self, world: &World, frame: FrameId, tick: Tick) -> Option<Place> {
         world.change_frame(&self.pose, &self.vel, frame, tick).map(|(pose, vel)| Place { pose, vel })
     }
@@ -26,6 +31,8 @@ impl Place {
 #[derive(Clone, Debug, Default)]
 pub struct Track {
     past: VecDeque<Place>,
+    /// The tick of the newest place.
+    at: Tick,
     pub throttle: f64,
     pub panels: f64,
     pub skin_temp: f64,
@@ -38,7 +45,8 @@ pub struct Track {
 }
 
 impl Track {
-    pub fn push(&mut self, _tick: Tick, s: &ShipState, held: bool) {
+    pub fn push(&mut self, tick: Tick, s: &ShipState, held: bool) {
+        self.at = tick;
         self.past.push_front(Place { pose: s.pose, vel: s.vel });
         self.past.truncate(KEEP);
         self.throttle = f64::from(s.visible.throttle);
@@ -49,6 +57,12 @@ impl Track {
     }
     pub fn now(&self) -> Option<&Place> {
         self.past.front()
+    }
+    /// Where it was as this tick began, whether or not it has moved since. Whoever is about to move has
+    /// to measure from here: at 6 km/s one tick is 200 metres.
+    pub fn before(&self, tick: Tick) -> Option<Place> {
+        let p = *self.now()?;
+        Some(if self.at == tick { p.a_tick_ago() } else { p })
     }
     /// As it was `ago` ticks back, or as far back as is known. Measured from its frame as that frame
     /// is now, which is how a client draws it.

@@ -269,7 +269,7 @@ impl Combat {
             let aim = view.draw_pose(Pose { pos: pose.pos + lead, ..pose });
             let way = pose.rot.inverse() * lead;
             contacts.push(json!({
-                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "trader": c.side == Side::Trader, "prize": c.side == Side::Prize, "status": format!("{:?}", c.status), "running": c.running, "far": far,
+                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "wanted": c.side == Side::Wanted, "patrol": c.side == Side::Patrol, "trader": c.side == Side::Trader, "prize": c.side == Side::Prize, "status": format!("{:?}", c.status), "running": c.running, "far": far,
                 "position": vec3(at.0), "lead": aim.map(|a| vec3(a.0)), "off": way.angle_between(DVec3::NEG_Z), "x": way.x, "y": -way.z,
                 "in_range": mine.as_ref().is_some_and(|m| far < m.0.gun.range),
             }));
@@ -385,7 +385,7 @@ impl Combat {
         // What the pilot's clamps would do now.
         let holding = self.prizes.iter().any(|(id, by)| *by == Some(r.ship) || *id == r.ship && by.is_some());
         let near = |id: EntityId| {
-            self.contacts.get(&id).filter(|c| matches!(c.side, Side::Raider | Side::Prize) && c.status == Status::Disabled)?;
+            self.contacts.get(&id).filter(|c| matches!(c.side, Side::Raider | Side::Prize | Side::Wanted) && c.status == Status::Disabled)?;
             let far = self.lead(view, r.ship, id, speed)?.1;
             let drift = view.drift(r.ship, id).length();
             let long = |s: &SystemsSpec| s.half.length();
