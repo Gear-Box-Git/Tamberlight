@@ -32,6 +32,18 @@ mod own {
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
 
+    /// A plain message, for when our own window does not open.
+    pub fn tell(text: &str) {
+        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING};
+        // SAFETY: the text outlives the call.
+        unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Tamberlight"), MB_ICONWARNING) };
+    }
+
+    /// Opens a text file in whatever the player reads those with.
+    pub fn show(file: &Path) {
+        let _ = std::process::Command::new("explorer").arg(file).spawn();
+    }
+
     pub fn has_screen() -> bool {
         true
     }
@@ -158,6 +170,12 @@ mod own {
     pub const CAN_CHOOSE: bool = false;
 
     pub fn use_terminal() {}
+
+    pub fn tell(_: &str) {}
+
+    pub fn show(file: &Path) {
+        let _ = std::process::Command::new("xdg-open").arg(file).spawn();
+    }
 
     pub fn has_screen() -> bool {
         ["WAYLAND_DISPLAY", "DISPLAY"].iter().any(|v| env::var_os(v).is_some_and(|v| !v.is_empty()))
