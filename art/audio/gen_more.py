@@ -1,4 +1,5 @@
-"""Bank `more`: knocks through the hull, water, falls and helmets, tools, weather, caves, the Wick, small room machines.
+"""Bank `more`: knocks through the hull, water, falls and helmets, tools, weather, caves, the Wick, small room machines,
+the ground rover.
 
 Run: python art/audio/gen_more.py             whole bank and more.json
      python art/audio/gen_more.py wick knock  only those groups, other sounds left as they are
@@ -8,6 +9,7 @@ from multiprocessing import Pool
 import numpy as np
 from check_bank import decode, seam_jump
 from tl_audio import OUT, SR, Bank, band, db, env, noise, reverb, rng, soft, t
+import gen_engines as E
 import gen_ship as S
 import gen_world as W
 from gen_world import air, burst, contact, grit, metal, mix, motor, norm, rattle, room, rustle, slam, slow, snap, solenoid, takes, thud
@@ -398,7 +400,33 @@ def lock():
     takes("lock/felt", [band(mix((thud(f"lf{i}", 74 + 9 * i, 0.07, 0.6), 0, 0.8), (thud(f"lfb{i}", 236 + 14 * i, 0.03, 0.6), 0.19, 0.5)), 40, 900) for i in (1, 2)], "Foot", -9, 0.9, 3)
 
 
-GROUPS = {f.__name__: f for f in (water, mining, suit, tool, weather, storms, cave, wick, knock, body, place, lock)}
+# ---------------------------------------------------------------- the Cob, the ground rover
+
+
+def rover():
+    """Low and dull on purpose: a hum that is heard for a whole drive must not whine, and nothing here rings."""
+    T, n = 10, "rover"
+    # One very even shaft, so nothing flutters, with just enough above 150 Hz to be heard on small speakers.
+    hum = unit(E.hum(T, 58, n, [.7, 1, .8, .4, .14, .05], 0.2)) + 0.12 * E.air(T, n, 240, 0.1)
+    # Dark and quiet at the top, so the join needs many tries.
+    S.save_loop(B, "rover/hum", band(hum, 35, 380, 3), dict(bus="World", loop=True, rms=-20, peak=-2, radius=3, gain=-9), 9)
+    # Tyres on gravel and dust: the rumble of the ground, many small grains, now and then a stone.
+    low = unit(band(noise(T, n + "low", -4), 60, 380)) * np.exp(0.18 * slow(T, n + "low", 6))
+    grains = unit(band(S.scatter(T, n + "grain", 700, 0.7, 0.35), 180, 1300, 3)) * np.exp(0.15 * slow(T, n + "grain", 4))
+    stones = unit(S.ring(band(S.scatter(T, n + "stone", 14, 0.6), None, 500), [190, 270, 390], 3))
+    loop("rover/roll", band(low + 0.75 * grains + 0.16 * stones, 45, 1600, 3), -22, radius=3, gain=-7)
+    # Springs taking up and the body coming down on them.
+    xs = []
+    for i, (body, spring, late) in enumerate(((64, 142, .07), (57, 127, .095), (72, 161, .055)), 1):
+        k, x = f"{n}knock{i}", np.zeros(int(0.8 * SR))
+        S.put(x, S.thump(k, body, 0.7, 0.06, 0.35, 0.5), 0, 1.0)
+        S.put(x, S.strike(k, spring, 0.5, 0.035, 550, 0.4), 0.004, 0.3)
+        S.put(x, S.thump(k + "b", body * 1.25, 0.5, 0.04, 0.3, 0.5), late, 0.45)
+        xs.append(S.filt(x, None, 900))
+    takes("rover/knock", xs, "World", -4, 1.2, 3, -3)
+
+
+GROUPS = {f.__name__: f for f in (water, mining, suit, tool, weather, storms, cave, wick, knock, body, place, lock, rover)}
 
 
 def run(name):

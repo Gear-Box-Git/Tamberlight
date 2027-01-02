@@ -38,6 +38,10 @@ run to one of them, Picket 9. People live and work at every outpost, in shifts, 
 is up at any hour. At weather posts a screen tells when the next storm comes, and at relays
 one tells what is running short and what pays. Many have a desk that buys and sells, and
 many can repair your ship. Crates you buy wait beside the pad.
+The Harrow depot on Hale and the freight
+desk in Corrin's hall send your crates to each other. False Bottom, in the Grindstone, has
+a vault with three keys, and no law. Lie down in a bunk to wake there if you die near it.
+The hospital at the Quiet Lawn wakes you from anywhere.
 
 There are six stories, in any order. Open the slate (Tab) and choose Stories: it says who
 begins each and where they are, and can lead you there. Every story has three endings.
@@ -83,8 +87,8 @@ and the notes that go with it. Please send both.
 
 To play with friends: one of you chooses Multiplayer, then Host a game. The menu
 (Escape) then shows the address the others type in, and who is playing. Everyone
-needs this same version. You each wake in a flat beside your own hangar at Corrin
-Ring, and are told which hangar a friend's ship is in when they join.
+needs this same version. You each wake in the lodgings over the arrivals hall at
+Corrin Ring, and are told which hangar a friend's ship is in when they join.
 Hold B to talk to people near you, and ` (left of 1) to talk by radio. The comma
 key sets whom the radio talks to: your party, your company, or anyone on the same
 numbered channel.

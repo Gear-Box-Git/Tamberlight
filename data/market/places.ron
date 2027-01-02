@@ -234,8 +234,10 @@
                 (good: "lampglass", stock: 625, price: 58000, empty_price: 76000, room: 1750),
                 (good: "fine_steel", stock: 5000, price: 470, empty_price: 640, room: 14000),
                 (good: "copper_wire", stock: 5000, price: 340, empty_price: 480, room: 14000),
+                (good: "snare_net", stock: 600, price: 30000, empty_price: 42000, room: 1200),
             ],
             makes: [
+                (good: "snare_net", kg_per_day: 600),
                 (good: "lampstone", kg_per_day: 160000),
                 (good: "metal_ore", kg_per_day: 330000),
                 (good: "scrap", kg_per_day: 100000),

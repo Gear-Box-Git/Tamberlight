@@ -15,6 +15,7 @@ var entities: Node3D
 var sparks := CombatSparks.new()
 var fires := CombatFires.new()
 var clamps := CombatClamps.new()
+var nets := CombatNets.new()
 var wounds := CombatWounds.new()
 ## When work on the hull within reach was last seen to go on, in `Time.get_ticks_msec`. CabinSound asks.
 var worked_outside := -1000000
@@ -41,8 +42,10 @@ func _init(root: UiRoot, all: Node3D) -> void:
 	add_child(sparks)
 	add_child(fires)
 	add_child(clamps)
+	add_child(nets)
 	add_child(wounds)
 	clamps.root = self
+	nets.root = self
 	_edge.shader = preload("res://combat/shaders/edge.gdshader")
 
 
@@ -67,12 +70,14 @@ func _ready() -> void:
 		sparks.clear()
 		_looks.clear()
 		_dead.clear()
+		nets.clear()
 		missiles.clear())
 
 
 func _process(dt: float) -> void:
 	state = ui.state.combat if ui.state.connected else {}
 	_origin = Game.true_place(Vector3.ZERO)
+	nets.step()
 	clamps.step(dt) # also for people outside, who have no reports
 	_put_scars()
 	if state.is_empty():
@@ -113,6 +118,8 @@ func on_news(e: Dictionary) -> void:
 		return
 	if e["type"] == "Prize":
 		clamps.on_news(e)
+		return
+	if nets.on_news(e):
 		return
 	if e.has("ship") and not _where.has(e["ship"]):
 		return # not placed here yet

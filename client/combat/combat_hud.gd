@@ -29,6 +29,8 @@ func _process(_dt: float) -> void:
 
 ## The interface root sets this to say whether a menu is up.
 var visible_now: Callable = func() -> bool: return true
+## The ids of the pirate nets there are to mark. CombatNets keeps them.
+static var nets: Array = []
 
 
 ## Whether guns matter now: something to shoot at, or a gun in hand away from port.
@@ -74,11 +76,25 @@ func _draw() -> void:
 	if fighting:
 		for c: Dictionary in _s["contacts"]:
 			if c["id"] != _s["target"]: _mark(cam, c)
+	_nets(cam)
 	if not fighting and _s["doing"] == null:
 		_repairs(cam, get_node("/root/Game").transform_of(_s["ship"]))
 	if _s["doing"] != null:
 		var d: Dictionary = _s["doing"]
 		_label(mid + Vector2(0, 90), "%s, %d s" % [d["text"], ceili(d["left"])], UiStyle.SIZE_ROW, UiStyle.TEXT, true)
+
+
+## Every pirate net the scanner shows, and how far off its hub is.
+func _nets(cam: Camera3D) -> void:
+	for id: int in nets:
+		var there: Variant = get_node("/root/Game").net_at(id)
+		if there == null or cam.is_position_behind(there):
+			continue
+		var at := _on_screen(cam, there)
+		if not Rect2(Vector2.ZERO, size).grow(-30).has_point(at):
+			continue
+		UiHudDraw.diamond(self, at, 7 * k, UiStyle.danger(), false)
+		_label(at + Vector2(0, 20 * k), "Net  %s" % UiWords.distance(cam.global_position.distance_to(there)), UiStyle.SIZE_SMALL, UiStyle.SECONDARY)
 
 
 ## A mark on each part in this room that needs work, and what it needs once it is within reach.

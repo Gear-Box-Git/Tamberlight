@@ -221,6 +221,8 @@ pub struct Fight {
     smoke: Vec<Smoke>,
     /// Supplies left at each medical bed that has been used, and when that was counted.
     supplies: BTreeMap<String, Supplies>,
+    /// What people call each outpost, by the name of its file.
+    towns: BTreeMap<String, String>,
     stuck: Vec<Stuck>,
     cameras: Vec<Camera>,
     growing: Vec<Growing>,
@@ -339,6 +341,12 @@ impl Fight {
             tossed: Vec::new(),
             smoke: Vec::new(),
             supplies,
+            towns: if tl_world::outposts_open() {
+                let world = tl_world::World::with_sites();
+                world.bodies().iter().filter_map(|b| Some((b.scene.clone()?, b.name.replacen("The ", "the ", 1)))).collect()
+            } else {
+                BTreeMap::new()
+            },
             stuck: Vec::new(),
             cameras,
             growing: Vec::new(),
@@ -385,8 +393,8 @@ impl Fight {
         (std::mem::take(&mut self.say), std::mem::take(&mut self.moves))
     }
 
-    /// A player is here, or back. `home` says which of the hangars has their flat.
-    pub fn join(&mut self, h: &mut Here, who: AccountId, id: EntityId, name: &str, foot: &FootState, home: usize) -> Result<(), String> {
+    /// A player is here, or back.
+    pub fn join(&mut self, h: &mut Here, who: AccountId, id: EntityId, name: &str, foot: &FootState) -> Result<(), String> {
         if !self.fighters.contains_key(&who) {
             let rows = h.books.rows(KIND_FIGHTER).map_err(|e| e.to_string())?;
             let saved = match rows.into_iter().find(|(k, _)| *k == key(who)) {
@@ -403,7 +411,7 @@ impl Fight {
             self.give_back(h, who);
         }
         let f = self.fighters.get_mut(&who).expect("just added");
-        (f.online, f.name, f.home, f.untold, f.told) = (true, name.into(), home, true, Default::default());
+        (f.online, f.name, f.untold, f.told) = (true, name.into(), true, Default::default());
         Ok(())
     }
 

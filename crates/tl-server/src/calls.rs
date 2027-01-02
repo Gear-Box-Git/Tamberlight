@@ -31,7 +31,7 @@ const DRY: f64 = 0.05;
 const PATIENCE: u64 = 120;
 const LANDS_IN: u64 = 150;
 /// Where it comes into sight: metres out from the pad, and up.
-const FROM_RING: (f64, f64) = (700.0, 60.0);
+const FROM_FRONT: (f64, f64) = (700.0, 60.0);
 const FROM_SKY: (f64, f64) = (1_500.0, 500.0);
 
 #[derive(Default)]
@@ -358,7 +358,9 @@ impl<S: Storage> Game<S> {
         let pose = if rises {
             on
         } else {
-            let (out, up) = if port == body::CORRIN { FROM_RING } else { FROM_SKY };
+            // In level through a hangar's front door, or down on a pad or a pit.
+            let front = tl_sim::pad_list(port).get(usize::from(pad)).is_some_and(|p| p.bay.is_some() && !p.is_pit());
+            let (out, up) = if front { FROM_FRONT } else { FROM_SKY };
             let pos = on.pos + on.forward() * (out + fleet::reach(&spec)) + on.up() * up;
             Pose { pos, rot: tl_flight::state::level(-on.forward(), on.up()), ..on }
         };

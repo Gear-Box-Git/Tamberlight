@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use tl_core::{
     make::MakeAsk,
     msg::{Action, Control, FootInput, InputFrame},
+    rover::DriveInput,
     ship::{Assists, PilotInput},
     social::SocialAsk,
     Tick, TICK_HZ,
@@ -105,6 +106,7 @@ pub fn clean_control(control: Control) -> Control {
                 ..p
             })
         }
+        Control::Drive(d) => Control::Drive(DriveInput { throttle: clean(d.throttle, 1.0), steer: clean(d.steer, 1.0), lamps: d.lamps.min(2), ..d }),
         Control::None => Control::None,
     }
 }

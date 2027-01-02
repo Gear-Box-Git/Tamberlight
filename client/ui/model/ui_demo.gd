@@ -129,11 +129,18 @@ static func deals() -> Dictionary:
 				"from": "Corrin Ring freight lift", "to": "Corrin Ring freight lift", "pay": 800, "share": 0.0, "bond": 0, "hours": 24, "goods": []}]}}
 
 
+static func _cob(more: Dictionary) -> Dictionary:
+	return {"model": "cob", "name": "Cob", "maker": "Dray & Sons", "about": "Two seats, a battery and a bed for one crate of up to 80 cm. Goes up the cargo ramp of a Tern, a Relay, a Shoal, a Gannet or a Commons.",
+		"length": 3.19, "mass": 520.0, "speed": 61.2, "crates": 1, "seats": 2, "crate_size": 0.8}.merged(more)
+
+
 static func ships() -> Dictionary:
 	var ship := func(model: String, name: String, maker: String, about: String, more: Dictionary) -> Dictionary:
 		return {"model": model, "name": name, "maker": maker, "about": about, "length": 14.0, "pull": 2.4, "crates": 2, "seats": 2}.merged(more, true)
 	return {"for_sale": [ship.call("stray", "Stray", "Patchwork Union", "A small tug with one bunk. Cheap to run, and slow to turn a profit on cargo.", {"price": 24000, "crates": 1}),
 			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"price": 46000})],
+		"rovers": [_cob({"price": 12000})],
+		"my_rovers": [_cob({"rover": "401", "in_store": true, "back": 7200, "fetch": 0, "loaded": false}), _cob({"rover": "402", "in_store": false, "back": 7200, "fetch": 600, "loaded": false})],
 		"mine": [ship.call("tern", "Tern", "Dray & Sons", "", {"ship": "301", "in_store": false, "back": null, "crates": 24, "seats": 9, "pull": 2.6, "length": 40.0}),
 			ship.call("wren", "Wren", "Dray & Sons", "A small Tern with the same habits. Every gust moves her more.", {"ship": "302", "in_store": true, "back": 27600})]}
 

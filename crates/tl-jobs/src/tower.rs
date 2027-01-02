@@ -10,6 +10,8 @@ pub const HOLD_SECONDS: u64 = 15 * 60;
 pub struct Room {
     pub size: u8,
     pub shut: bool,
+    /// Nobody is sent here. Who lands on it by hand still takes it.
+    pub by_hand: bool,
 }
 
 /// What a ship needs of a pad.
@@ -25,7 +27,7 @@ pub struct Need {
 impl Need {
     /// Never a hangar two sizes too large: there are few of those.
     fn met_by(self, room: Room) -> bool {
-        self.size <= room.size && (room.shut || !self.shut) && !(room.shut && self.open) && (!room.shut || room.size - self.size <= 1)
+        !room.by_hand && self.size <= room.size && (room.shut || !self.shut) && !(room.shut && self.open) && (!room.shut || room.size - self.size <= 1)
     }
 }
 

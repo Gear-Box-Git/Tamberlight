@@ -66,7 +66,7 @@ impl Sim {
     fn foot(&self, who: AccountId) -> Option<FootState> {
         match self.game.own_view(who)?.1? {
             Own::Person { state, .. } => Some(*state),
-            Own::Ship { .. } => None,
+            Own::Ship { .. } | Own::Rover { .. } => None,
         }
     }
     fn flying(&self) -> bool {
