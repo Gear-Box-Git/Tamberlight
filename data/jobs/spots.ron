@@ -42,6 +42,37 @@
         drop: Some(Volume("drop_clinic")),
         crates: (69.0, 0.3, 5.6),
     ),
+    "sill_camp.freight": (
+        place: "sill_camp",
+        area: [Box((30.5, 1.7, -4.9), (3.5, 1.9, 2.7))],
+        crates: (30.5, 0.0, -4.9),
+    ),
+    // Anywhere by the landing mats will do. What waits for a ship stands on the freight square.
+    "sill_camp.strip": (
+        place: "sill_camp",
+        area: [Volume("pad_1"), Volume("pad_2"), Volume("pad_3"), Volume("pad_4"), Box((0.0, 2.0, 49.0), (110.0, 3.0, 49.0)), Box((12.0, 2.0, -3.0), (36.0, 3.0, 4.0))],
+        crates: (30.5, 0.0, -4.9),
+    ),
+    "sill_camp.clinic": (
+        place: "sill_camp",
+        area: [Volume("interior_clinic")],
+        crates: (-29.4, 0.0, -16.0),
+    ),
+    "sill_camp.the_thaw": (
+        place: "sill_camp",
+        area: [Volume("interior_thaw")],
+        crates: (9.4, 0.0, -25.2),
+    ),
+    "sill_camp.bunks": (
+        place: "sill_camp",
+        area: [Volume("interior_bunks")],
+        crates: (-31.6, 0.0, -30.0),
+    ),
+    "sill_camp.weather_post": (
+        place: "sill_camp",
+        area: [Volume("interior_weather")],
+        crates: (34.4, 0.0, -18.2),
+    ),
     "ostrell_picket.dock": (
         place: "ostrell_picket",
         area: [Volume("hall")],

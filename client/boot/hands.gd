@@ -36,7 +36,7 @@ const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
 ## Places with a counter that trades: the same as PORTS in crates/tl-server/src/deals.rs.
-const TRADES: Array[String] = ["corrin_hall", "vantry"]
+const TRADES: Array[String] = ["corrin_hall", "vantry", "sill_camp"]
 ## Where clothes are sold, as in data/clothes/clothes.ron.
 const OUTFITTERS := ["corrin_hall", "vantry"]
 ## Corrin's tower, which sends a tow to wrecks that are near no port.

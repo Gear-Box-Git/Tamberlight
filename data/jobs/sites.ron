@@ -4,5 +4,6 @@
     "corrin.freight": (name: "Freight lift, Corrin Ring", station: "corrin"),
     "vantry.pad": (name: "Landing pad, Vantry", station: "vantry"),
     "ostrell_picket.dock": (name: "Docking arm, Picket 9", station: "ostrell_picket"),
+    "sill_camp.freight": (name: "Freight square, Sill Camp", station: "sill_camp"),
     "vantry.clinic": (name: "Clinic counter, Vantry", station: "vantry"),
 }

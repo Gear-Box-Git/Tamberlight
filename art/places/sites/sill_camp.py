@@ -653,6 +653,11 @@ def outside(p):
         m.box("steel_dark", (0.5, 0.14, 0.3), (x - 0.85, 2.95, -5.84), bevel=0.01)
         m.box("lamp_warm", (0.4, 0.03, 0.2), (x - 0.85, 2.87, -5.84), bevel=0)
         p.light((x - 0.85, 2.7, -5.2), WARM, 2.6, 7, far=180)
+    # where loads for the strip are stood, within reach of two mats
+    for s in (-1, 1):
+        m.box("yellow", (7.0, 0.012, 0.16), (30.5, 0.006, -4.9 + 2.6 * s), bevel=0, skip="-y")
+        m.box("yellow", (0.16, 0.012, 5.36), (30.5 + 3.42 * s, 0.006, -4.9), bevel=0, skip="-y")
+    m.text("yellow", "FREIGHT", 0.6, (30.5, 0.008, -2.75), rx(-90), depth=0.004, track=0.1)
     # steel mats to stamp your boots on
     for x in (-5.85, 4.15, -19.85, 18.15):
         m.box("grating", (1.9, 0.03, 1.6), (x, 0.015, -5.1), bevel=0)
