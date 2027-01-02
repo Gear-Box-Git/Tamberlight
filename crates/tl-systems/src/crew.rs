@@ -162,10 +162,16 @@ impl Job {
         }
     }
 
+    /// Whether [`order`] would let somebody in `room` start it.
+    pub fn can(self, s: &Systems, spec: &SystemsSpec, who: EntityId, room: usize) -> bool {
+        self.possible(s, spec, room).is_ok() && self.handy(s, spec, who).is_ok()
+    }
+
     /// Whether their hands are free for it: fitting wants the unit in them, everything else wants them empty.
     fn handy(self, s: &Systems, spec: &SystemsSpec, who: EntityId) -> Result<(), No> {
         match self {
             Job::FitPart(k) => s.candidate(spec, k, Some(who)).map(drop),
+            Job::OpenBay(_) | Job::ShutBay(_) => Ok(()),
             _ if s.carried_by(who).is_some() => Err(No::HandsFull),
             _ => Ok(()),
         }

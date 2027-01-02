@@ -3295,7 +3295,7 @@ impl<S: Storage> Game<S> {
         for (id, s) in &mut self.ships {
             let load = loads.get(id).copied().unwrap_or_default();
             // Lighter parts than she was built with, or empty bays, count as less than nothing.
-            let parts = self.combat.as_ref().and_then(|c| c.systems(*id)).map_or(0.0, |(sys, spec)| sys.extra_mass(spec));
+            let parts = self.combat.as_ref().map_or(0.0, |c| c.extra_mass(*id));
             let mass = load.mass + parts;
             s.state.cargo = Load { mass, at: if mass.abs() > 1.0 { load.at / mass } else { DVec3::ZERO } };
         }

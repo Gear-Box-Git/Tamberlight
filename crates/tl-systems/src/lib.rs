@@ -32,4 +32,4 @@ pub use parts::{Consumer, Grade, Maker, Part, PartKind};
 pub use refit::{Fitted, Refit, Unit};
 pub use spec::{Hatch, Preset, Role, SystemsSpec};
 pub use state::{Condition, Event, Status, Systems};
-pub use step::{heat_share, step, Outside, FUSE_TEMP};
+pub use step::{heat_share, step, Outside, FUSE_TEMP, PART_TEMP};

@@ -63,6 +63,10 @@ impl Gun {
 }
 
 impl SystemsSpec {
+    /// Kilograms of guns on her mounts.
+    pub fn guns_mass(&self) -> f64 {
+        self.hardpoints.iter().filter_map(crate::guns::stats).map(|g| g.mass).sum()
+    }
     /// Puts the guns this ship really has into her model's layout.
     pub fn wear(&mut self, mounts: &[Fitted]) {
         if mounts.len() == self.hardpoints.len() {

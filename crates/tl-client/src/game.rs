@@ -2,6 +2,7 @@ use crate::combat::Combat;
 use crate::damping::Damping;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
+use crate::engineering;
 use crate::events::Events;
 use crate::facts;
 use crate::fight::Fight;
@@ -369,6 +370,27 @@ impl Game {
                 -1
             }
         }
+    }
+
+    /// What the dock sells for the ship you are in: `bays` and `mounts`, each with `rows`, whose `what` goes
+    /// into `{"type": "Refit", "value": what}` for `ship_order`. Empty away from a dock.
+    #[func]
+    fn refit_offers(&self) -> VarDictionary {
+        to_dict(&self.you.map_or(serde_json::Value::Null, |y| self.combat.offers(&self.view, y)))
+    }
+
+    /// How the ship you are in flies, by the server's own rules: as she is for an empty `what`, or with that
+    /// change made. Empty if it cannot be made.
+    #[func]
+    fn refit_flies(&self, what: VarDictionary) -> VarDictionary {
+        let what = if what.is_empty() { None } else { match engineering::read(from_dict(&what)) {
+            Ok(w) => Some(w),
+            Err(e) => {
+                godot_error!("Game.refit_flies: {e}");
+                return VarDictionary::new();
+            }
+        } };
+        to_dict(&self.you.map_or(serde_json::Value::Null, |y| self.combat.flies(&self.view, y, what)))
     }
 
     /// Where each manned turret of a ship points, by name, in the ship's axes.

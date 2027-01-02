@@ -137,9 +137,16 @@ struct Hands {
     seen: u8,
 }
 
+/// The id of a part in somebody's hands: far above those the server gives out, which count up from 1.
+pub fn carry_id(ship: EntityId, unit: u32) -> EntityId {
+    EntityId(1 << 62 | ship.0 << 12 | u64::from(unit) & 0xFFF)
+}
+
 struct Hull {
     name: String,
     model: String,
+    /// Kilograms of guns on a new one of her model.
+    built_guns: f64,
     spec: SystemsSpec,
     sys: Systems,
     hands: BTreeMap<EntityId, Hands>,
@@ -187,6 +194,7 @@ impl Hull {
         Self {
             name: name.into(),
             model: model.into(),
+            built_guns: SystemsSpec::named(model).map_or(0.0, |s| s.guns_mass()),
             sys,
             spec,
             hands: BTreeMap::new(),
@@ -324,10 +332,14 @@ impl Combat {
         let h = self.ships.get(&id)?;
         crew::record(&dock::mended(&h.sys, &h.spec))
     }
+    /// Kilograms her parts and guns weigh beyond those her model was built with. Below 0 if they are lighter.
+    pub fn extra_mass(&self, id: EntityId) -> f64 {
+        self.ships.get(&id).map_or(0.0, |h| h.sys.extra_mass(&h.spec) + h.spec.guns_mass() - h.built_guns)
+    }
     /// What somebody carries out of a ship's bays: an id for it that no other thing has, and its weight.
     pub fn carries(&self, ship: EntityId, who: EntityId) -> Option<(EntityId, f64)> {
         let u = self.ships.get(&ship)?.sys.carried_by(who)?;
-        Some((EntityId(1 << 62 | ship.0 << 12 | u64::from(u.id) & 0xFFF), u.state.part.mass(u.kind)))
+        Some((carry_id(ship, u.id), u.state.part.mass(u.kind)))
     }
     pub fn systems(&self, id: EntityId) -> Option<(&Systems, &SystemsSpec)> {
         self.ships.get(&id).map(|h| (&h.sys, &h.spec))
