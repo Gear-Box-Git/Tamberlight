@@ -5,6 +5,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D stone : filter_linear_mipmap_anisotropic, repeat_enable; // Made by make_stone.py.
+uniform sampler2D trodden : filter_linear_mipmap_anisotropic, repeat_enable; // Made by make_trodden.py.
 uniform int kind = 0; // Sandstone, ice, flooded, lava, mine.
 uniform vec3 mid : source_color;
 uniform vec3 dark : source_color;
@@ -150,6 +151,16 @@ void fragment() {
 		}
 	}
 
+	// Grit and chips underfoot. The noise alone is a smear at the height of a person's eyes.
+	float tread = floor_part * (1.0 - 0.85 * sill) * (1.0 - smoothstep(9.0, 30.0, far));
+	// Turned and moved a little from place to place, so that the same chips are not seen twice.
+	// Only by the slow part of the noise, or the chips are drawn out into curls.
+	vec4 under = texture(trodden, place.xz / 1.3 + textureLod(noise, place.xz / 37.0, 6.0).rg * 1.5);
+	// Frost covers the chips in ice.
+	float chips = under.g * (kind == 1 ? 0.0 : 1.0);
+	paint *= 1.0 + (under.r - 0.5) * (kind == 1 ? 0.5 : 1.5) * tread;
+	paint = mix(paint, mix(mid, pale, 0.3) * (0.45 + under.r), chips * tread * 0.55);
+
 	// Lampstone: an amber band with ragged edges, brightest in the middle.
 	float across = abs(COLOR.b - 0.5) * 2.0 + (near.r - 0.5) * 0.12 + (grit.r - 0.5) * 0.08;
 	float width = (kind == 4 ? 0.3 : 0.15) * smoothstep(0.05, 0.7, COLOR.g);
@@ -190,6 +201,7 @@ void fragment() {
 	bump *= 1.0 - 0.85 * sill;
 	vec3 uphill = near_up * bump * mix(1.0, 0.45, floor_part) * (1.0 - smoothstep(40.0, 120.0, far)) + grit_up * 0.6 * bump * mix(1.0, 0.5, floor_part) * grit_fade;
 	uphill = kind == 4 ? lean : uphill;
+	uphill += vec3(under.b - 0.502, 0.0, under.a - 0.502) * (kind == 1 ? 0.5 : 1.3) * tread;
 	vec3 bent = normalize(n - (uphill - n * dot(uphill, n)));
 	// Bumps finer than a pixel blur the shine. Left sharp, wet walls and ice sparkle as the eye moves.
 	vec3 across_x = dFdx(bent);
@@ -206,7 +218,11 @@ void light() {
 	// A lamp held near a wall would burn it out to white, so strong light is squeezed, as eyes do.
 	vec3 lit = LIGHT_COLOR * reach;
 	if (!LIGHT_IS_DIRECTIONAL) {
-		lit *= 1.45 / (1.0 + max(lit.r * ALBEDO.r, max(lit.g * ALBEDO.g, lit.b * ALBEDO.b)) / 7.0);
+		float most = max(lit.r * ALBEDO.r, max(lit.g * ALBEDO.g, lit.b * ALBEDO.b));
+		lit *= 1.45 / (1.0 + most / 7.0);
+		// Pale stone a step from a lamp went white even so: past what the eye sees as bright, only a little more gets through.
+		most *= 1.45 / (1.0 + most / 7.0);
+		lit *= most > 1.2 ? (1.2 + (most - 1.2) / (1.0 + (most - 1.2) / 1.2)) / most : 1.0;
 	}
 	// Ice passes some light round corners and back out bluer.
 	float soft = clamp((toward + 0.45) / 1.45, 0.0, 1.0);
