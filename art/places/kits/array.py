@@ -156,7 +156,8 @@ def lifts(p, at, yaw=0.0, n=4, first=1):
     for k in range(n):
         q = at + r @ np.array([(k - (n - 1) / 2) * PITCH, 0, -FRONT - 0.1])
         p.put("ar_lift", q, yaw)
-        cc.add_ride(p, str(first + k), q, r, (yaw + 180) % 360, "TO YOUR HANGAR", "Go to your hangar")
+        cc.add_ride(p, str(first + k), q, r, (yaw + 180) % 360, "TO YOUR HANGAR", "Go to your hangar",
+                    lamps=cc.run_lamps(0.6, 0.5, 5), run=1.0)  # no shaft over this housing: the lamps stay inside it
 
 
 # the desks

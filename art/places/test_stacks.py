@@ -8,8 +8,9 @@ import numpy as np
 from .check import rot
 from .kit.mesh import ry
 from .kit.place import OUT
+from .kits.array import TALL
 from .sites import bay_large, bay_small
-from .test_places import load
+from .test_places import corners, load
 
 FILES = {"hangar": ("corrin_hangar", 20.0, 12.0, 36.7), "small": ("bay_small", 8.5, 6.0, 1 - bay_small.B.front), "large": ("bay_large", 29.0, 43.0, 1 - bay_large.B.front)}
 
@@ -57,6 +58,16 @@ class Stacks(unittest.TestCase):
                 q = np.array(q)
                 hit = meets(at, turn, half, np.array([-0.35, 0.3, -0.35]), np.array([0.35, 1.8, 0.35]), np.eye(3), q)
                 self.assertFalse(hit.any(), f"{name}: {what} is not on free floor: {at[hit][:3].round(1).tolist()}")
+
+    def test_lamps_of_a_lift_stay_in_its_housing(self):
+        """They once stood out over it in rows, ten metres up the wall of the hall."""
+        from .kit.borrow import Model
+        for name in self.stations():
+            model = Model(f"assets/places/{name}.glb")
+            for p in load(name)["points"]:
+                if p["name"].startswith("ride_"):
+                    top = corners(model, p["name"])[..., 1].max()
+                    self.assertLess(top, TALL, f"{name}: {p['name']} shows over its housing")
 
 
 if __name__ == "__main__":
