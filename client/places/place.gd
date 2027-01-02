@@ -689,6 +689,7 @@ func _probe(p: Dictionary) -> void:
 	n.ambient_color = Color(p.ambient as String)
 	n.ambient_color_energy = fill(Color(p.ambient as String), p.energy) if p.interior else float(p.energy)
 	n.set_meta("y", n.position.y)
+	Mirrors.keep(n)
 	add_child(n)
 	_reflections.append(n)
 

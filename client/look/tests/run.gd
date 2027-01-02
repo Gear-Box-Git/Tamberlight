@@ -25,10 +25,82 @@ func _run() -> void:
 	_stones()
 	_ondra()
 	_ground_tiles()
+	await _mirrors()
 	await _lamps()
 	await _in_the_world()
 	print("look: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
+
+
+## Godot closes the game at the 65th reflection, and hiding one gives no place back.
+func _mirrors() -> void:
+	for file in _scripts("res://"):
+		var text := FileAccess.get_file_as_string(file)
+		ok(text.count("ReflectionProbe.new()") <= text.count("Mirrors.keep("), "%s makes a reflection without Mirrors.keep" % file)
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.make_current()
+	var was := Mirrors.placed()
+	var row: Array[ReflectionProbe] = []
+	for i in 100:
+		var p := ReflectionProbe.new()
+		p.size = Vector3.ONE * 4.0
+		p.position.x = i * 10.0
+		Mirrors.keep(p)
+		root.add_child(p)
+		row.append(p)
+		ok(not Mirrors.has_place(p), "a new reflection has a place before anybody looked whether there is room")
+	var near := func() -> Array: return range(100).filter(func(i: int) -> bool: return Mirrors.has_place(row[i]))
+	Mirrors.share(row)
+	ok(near.call() == range(Mirrors.MOST), "the nearest have the places, not %s" % [near.call()])
+	camera.position.x = 15.0
+	Mirrors.share(row)
+	ok(near.call() == range(Mirrors.MOST), "a step or two changes nothing")
+	camera.position.x = 990.0
+	Mirrors.share(row)
+	ok(near.call() == range(100 - Mirrors.MOST, 100), "at the other end the others have them")
+	for i in range(90, 100):
+		row[i].visible = false
+	Mirrors.share(row)
+	ok(near.call() == range(90 - Mirrors.MOST, 90), "hidden ones come last")
+	var shelf := Node3D.new()
+	root.add_child(shelf)
+	row[89].reparent(shelf)
+	ok(not Mirrors.has_place(row[89]), "one that is moved about waits for its turn")
+	Mirrors.share(row)
+	ok(Mirrors.has_place(row[89]), "and gets it")
+	for p in row:
+		p.free()
+	ok(Mirrors.placed() == was, "a reflection that is gone keeps its place")
+	shelf.free()
+	# As near as it gets: aboard the ship with the most rooms, at the port with the most bays, among every other ship.
+	var port := Node3D.new()
+	root.add_child(port)
+	var ring := CorrinRing.new()
+	port.add_child(ring)
+	for model in DirAccess.get_directories_at("res://assets/ships"):
+		var ship := ShipModel.create(model)
+		port.add_child(ship)
+		ship.set_quality(2, 2, 2)
+		ship.set_aboard(model == "gannet")
+	for i in 5:
+		await process_frame
+	var all := port.find_children("*", "ReflectionProbe", true, false)
+	ok(all.size() > 64, "more reflections than Godot has room for, only %d" % all.size())
+	ok(Mirrors.placed() <= Mirrors.MOST, "%d reflections have a place" % Mirrors.placed())
+	port.free()
+	camera.free()
+
+
+func _scripts(folder: String) -> Array[String]:
+	var out: Array[String] = []
+	for f in DirAccess.get_files_at(folder):
+		if f.ends_with(".gd") and "/tests/" not in folder and "/lab/" not in folder:
+			out.append(folder.path_join(f))
+	for d in DirAccess.get_directories_at(folder):
+		if not d.begins_with("."):
+			out.append_array(_scripts(folder.path_join(d)))
+	return out
 
 
 func _grade() -> void:

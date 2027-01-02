@@ -56,7 +56,8 @@ static func holding(bays: Array[Place], eye: Vector3) -> Place:
 	return home
 
 
-## Draws a bay's rooms or leaves them out. One left out keeps no reflections, of which there is room for few.
+## Draws a bay's rooms or leaves them out. Its reflections are hidden too, so that
+## others come first when there is no room for all: see client/look/mirrors.gd.
 static func show(h: Place, on: bool) -> void:
 	h.show_inside(on)
 	for p in h._reflections:
