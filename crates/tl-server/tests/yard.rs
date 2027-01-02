@@ -321,7 +321,7 @@ fn a_job_in_a_hurry_is_taken_where_it_starts() {
     aside(&mut g, ANN);
     g.offer_all_work(true);
     let content = g.jobs().content().clone();
-    let (mut here, mut there) = (0, 0);
+    let (mut here, mut there, mut outposts) = (0, 0, 0);
     for o in g.jobs().offers(ANN) {
         let d = content.def(&o.def).unwrap();
         let Some(minutes) = d.due_minutes.into_iter().chain(d.expires_minutes).min().filter(|m| *m <= 45 && d.trial) else { continue };
@@ -331,16 +331,24 @@ fn a_job_in_a_hurry_is_taken_where_it_starts() {
             let cards = g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Event(GameEvent::Jobs { offers, .. }) = m { Some(offers) } else { None }).unwrap();
             cards.into_iter().find(|c| c.id == o.id).unwrap().notes
         };
-        if content.sites[&d.from].station == "corrin" {
+        let start = content.sites[&d.from].station.as_str();
+        let outpost = tl_jobs::outposts::named(tl_server::stations::building(start));
+        // Ports have a tower and a job board. The others need not, so their jobs can be taken from anywhere.
+        let port = outpost.is_none_or(|o| tl_sim::towers().contains(&o.id));
+        let name = outpost.map_or("Vantry", |o| o.name);
+        if start == "corrin" {
             here += 1;
             assert!(note.is_empty(), "{}: {note:?}", o.def);
-        } else {
+        } else if port {
             there += 1;
-            assert_eq!(note, [format!("It starts at Vantry and has only {minutes} minutes. Take it from a job board there.")]);
+            assert_eq!(note, [format!("It starts at {name} and has only {minutes} minutes. Take it from a job board there.")], "{}", o.def);
             assert_eq!(g.request(ANN, TxId(rand::random()), Action::AcceptJob { offer: o.id }), Err(Refusal::TooFar), "{}", o.def);
+        } else {
+            outposts += 1;
+            assert_eq!(note, [format!("It starts at {name}, and its {minutes} minutes run from when you take it.")], "{}", o.def);
         }
     }
-    assert!(here > 0 && there > 0, "{here} {there}");
+    assert!(here > 0 && there > 1 && outposts > 0, "{here} {there} {outposts}");
 }
 
 #[test]
