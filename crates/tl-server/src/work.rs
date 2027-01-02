@@ -11,7 +11,7 @@ use tl_core::{
     msg::{GameEvent, Refusal},
     AccountId, EntityId, FrameId, ItemId, Pose, TxId,
 };
-use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice, Verb};
+use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice, Spot, Verb};
 use tl_ledger::{derive_id, Outcome, Place as Held, RecordChange, Storage};
 use tl_sim::place::{crate_block, Block, Nearest, Place};
 
@@ -119,15 +119,23 @@ impl Hold {
 struct Built {
     place: Place,
     origin: Pose,
+    /// The port it belongs to, by its key, for those whose hangars share their files with other ports'.
+    port: Option<&'static str>,
     /// Everything that never moves, in the frame of `origin`.
     walls: Vec<Block>,
 }
 
 impl Built {
     fn new(place: Place, origin: Pose) -> Self {
-        let mut b = Self { place, origin, walls: Vec::new() };
+        let mut b = Self { place, origin, port: crate::stations::port_at(origin.frame), walls: Vec::new() };
         b.walls = b.place.colliders.iter().filter(|c| c.point.is_none()).map(|c| b.out(c)).collect();
         b
+    }
+    /// Where a site is in this building. Hangars of one kind stand at many ports, and only those at the site's own count.
+    fn part<'a>(&self, content: &'a Content, site: &str) -> Option<&'a Spot> {
+        let spot = content.spots.get(site)?.all().find(|s| s.place == self.place.name)?;
+        let port = &content.sites.get(site)?.station;
+        self.port.is_none_or(|p| p == port).then_some(spot)
     }
     fn local(&self, pose: &Pose) -> Option<Pose> {
         (pose.frame == self.origin.frame).then(|| pose.into_frame(&self.origin, pose.frame))
@@ -521,14 +529,16 @@ impl Work {
         for (id, item, pose, edge) in waiting {
             let Some(ItemKind::Crate { job: Some(job), .. }) = jobs.item(item).map(|i| &i.kind) else { continue };
             let Some(job) = jobs.job(*job) else { continue };
-            let Some(site) = jobs.content().spots.get(&job.from) else { continue };
+            if !jobs.content().spots.contains_key(&job.from) {
+                continue;
+            }
             if jobs.ledger().holder(item).is_none_or(|h| h.place != Held::Site(job.from.clone())) {
                 continue;
             }
             let house = |at: &Pose| {
                 let at = &around.outside(at);
                 let hangar = |b: &Built| b.place.volumes("interior").any(|v| b.local(at).is_some_and(|p| v.holds(p.pos + DVec3::Y * 0.1))) && b.place.point("door_main_1").is_some();
-                self.built.iter().position(|b| site.all().any(|s| s.place == b.place.name) && hangar(b))
+                self.built.iter().position(|b| b.part(jobs.content(), &job.from).is_some() && hangar(b))
             };
             let here = house(&pose);
             let Some(leader) = around.person(job.leader) else { continue };
@@ -546,16 +556,13 @@ impl Work {
     /// True if this pose is at the site for this use. Floors are at the very
     /// edge of most areas, hence the margin.
     fn at_site(&self, content: &Content, site: &str, pose: &Pose, what: Use) -> bool {
-        let Some(spot) = content.spots.get(site) else { return false };
-        spot.all().any(|spot| {
+        self.built.iter().filter_map(|b| Some((b, b.part(content, site)?, b.local(pose)?))).any(|(b, spot, p)| {
             let areas: Vec<&Area> = match (&spot.drop, what) {
                 (Some(drop), Use::HandOver) => vec![drop],
                 (Some(drop), Use::Wait) => spot.area.iter().chain([drop]).collect(),
                 _ => spot.area.iter().collect(),
             };
-            self.built.iter().filter(|b| b.place.name == spot.place).filter_map(|b| Some((b, b.local(pose)?))).any(|(b, p)| {
-                areas.iter().copied().filter_map(|a| bounds(&b.place, a)).any(|(at, half)| (p.pos - at).abs().cmple(half + 0.1).all())
-            })
+            areas.into_iter().filter_map(|a| bounds(&b.place, a)).any(|(at, half)| (p.pos - at).abs().cmple(half + 0.1).all())
         })
     }
     fn site_at(&self, content: &Content, pose: &Pose) -> Option<String> {
@@ -702,14 +709,14 @@ impl Work {
     /// A free spot on the floor of the site nearest to `near`. `None` for sites that nobody has placed yet.
     /// Without a site, or for one that is not built, the first site that is.
     fn appear(&self, content: &Content, site: Option<&str>, near: Option<Pose>, around: &impl Around, edge: f64) -> Option<Pose> {
-        let built = |s: &str| content.spots.get(s).is_none_or(|s| self.built.iter().any(|b| b.place.name == s.place));
+        let built = |s: &str| !content.spots.contains_key(s) || self.built.iter().any(|b| b.part(content, s).is_some());
         let site = site.filter(|s| built(s));
-        let spot = match site {
-            Some(s) => content.spots.get(s)?,
-            None => content.spots.values().find(|s| self.built.iter().any(|b| b.place.name == s.place))?,
+        let of = match site {
+            Some(s) => content.spots.contains_key(s).then_some(s)?,
+            None => content.spots.keys().find(|s| built(s))?,
         };
         let far = |b: &&Built| near.map_or(0.0, |n| around.apart(&n, &b.origin));
-        let all = self.built.iter().filter_map(|b| Some((b, spot.all().find(|s| s.place == b.place.name)?)));
+        let all = self.built.iter().filter_map(|b| Some((b, b.part(content, of)?)));
         let (b, spot) = all.min_by(|a, b| far(&a.0).total_cmp(&far(&b.0)))?;
         let mid = DVec3::from(spot.crates);
         let step = edge + 0.1;
@@ -927,5 +934,34 @@ mod tests {
             }
         }
         assert!(bays > 300, "only {bays} places looked at");
+    }
+
+    /// Hangars of one kind stand at eight ports. What was for a hangar at Corrin could be handed over in any of them.
+    #[test]
+    fn a_hangar_counts_only_for_its_own_port() {
+        tl_world::set_outposts(true);
+        let content = Content::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
+        let places: Vec<_> = tl_sim::scene().iter().map(|b| (b.place.clone(), b.pose)).collect();
+        let work = Work::new(&content, places).unwrap();
+        let mut seen = 0;
+        for b in tl_sim::scene().iter().filter(|b| b.bay.is_some()) {
+            let port = crate::stations::port_at(b.pose.frame).unwrap();
+            let pad = b.place.spawns.iter().find(|s| s.name.starts_with("pad_") || s.name == "ship_tern").unwrap();
+            let on = b.out(pad.at + DVec3::Y * 0.2, pad.rot());
+            for (key, site) in content.sites.iter().filter(|(k, _)| k.ends_with(".hangar") || k.ends_with(".pad") || k.ends_with(".hall")) {
+                assert_eq!(work.at_site(&content, key, &on, Use::HandOver), site.station == port, "{} of {port} for {key}", b.name);
+                seen += 1;
+            }
+        }
+        assert!(seen > 500, "{seen}");
+        // And every port's dock hands have a clear place to put things.
+        for (_, key, site) in crate::stations::PORTS {
+            assert_eq!(content.sites[site].station, key);
+            let s = &content.spots[site];
+            let b = tl_sim::scene().iter().find(|b| b.place.name == s.place).unwrap();
+            let at = b.out(DVec3::from(s.crates) + DVec3::Y * 0.05, DQuat::IDENTITY);
+            assert!(work.at_site(&content, site, &at, Use::HandOver), "{site}");
+            assert!(work.solids(&at, 1.0).iter().all(|w| gap(w, at.pos + at.up() * 0.5) > 0.4), "{site}: something stands there");
+        }
     }
 }

@@ -24,6 +24,17 @@ impl Size {
         let fits = |most: &[f64; 3]| spec.size.x <= most[0] && spec.size.z <= most[1] && spec.size.y <= most[2];
         Self::MOST.iter().find(|(_, most)| fits(most)).map_or(Size::Huge, |s| s.0)
     }
+
+    /// What an open pad takes, by half its sides. The builders' usual pad is made for a Tern, and the longest ships of
+    /// her size may stand out over its ends.
+    fn on(a: f64, b: f64) -> Self {
+        let (long, wide) = (a.max(b) * 2.0, a.min(b) * 2.0);
+        match () {
+            _ if long >= 210.0 && wide >= 58.0 => Size::Large,
+            _ if long >= 40.0 && wide >= 24.0 => Size::Medium,
+            _ => Size::Small,
+        }
+    }
 }
 
 /// Somewhere a ship can stand.
@@ -34,6 +45,9 @@ pub struct Pad {
     pub size: Size,
     /// The hangar it is in, by place in [`scene`]. None for one under the open sky.
     pub bay: Option<usize>,
+    /// The open deck of a station that has hangars. It lies among masts and roofs, for those who fly in by hand: no tower
+    /// sends a ship there.
+    pub by_hand: bool,
 }
 
 impl Pad {
@@ -62,6 +76,7 @@ pub fn pad_list(station: u16) -> &'static [Pad] {
         let mut all = All::new();
         // Hangars stand before their port in the scene, so they are put aside until it has been.
         let (bays, rest): (Vec<_>, Vec<_>) = scene().iter().enumerate().partition(|(_, b)| b.bay.is_some());
+        let decks: Vec<u16> = bays.iter().filter(|(_, b)| !b.name.starts_with("pit")).filter_map(|(_, b)| if let FrameId::Body(id) = b.pose.frame { Some(id) } else { None }).collect();
         for (i, b) in rest.into_iter().chain(bays) {
             let FrameId::Body(id) = b.pose.frame else { continue };
             let list = all.entry(id).or_default();
@@ -72,16 +87,33 @@ pub fn pad_list(station: u16) -> &'static [Pad] {
                     "bay_large" => Size::Large,
                     _ => Size::Medium,
                 };
-                list.extend(marked().take(1).map(|pose| Pad { pose, size, bay: Some(i) }));
+                list.extend(marked().take(1).map(|pose| Pad { pose, size, bay: Some(i), by_hand: false }));
             } else if id > body::VANTRY {
-                list.extend(b.place.volumes("pad").map(|v| Pad { pose: b.berth(v), size: Size::Huge, bay: None }));
+                list.extend(b.place.volumes("pad").map(|v| Pad { pose: b.berth(v), size: Size::on(v.half.x, v.half.z), bay: None, by_hand: decks.contains(&id) }));
             } else {
-                list.extend(marked().map(|pose| Pad { pose, size: Size::Medium, bay: None }));
+                list.extend(marked().map(|pose| Pad { pose, size: Size::Medium, bay: None, by_hand: false }));
             }
         }
         all
     });
     all.get(&station).map_or(&[], Vec::as_slice)
+}
+
+/// Every port with a tower: Corrin and Vantry, then wherever there is a ship desk (`term_call`) or ships dock.
+pub fn towers() -> &'static [u16] {
+    static ALL: [OnceLock<Vec<u16>>; 2] = [const { OnceLock::new() }; 2];
+    ALL[usize::from(tl_world::outposts_open())].get_or_init(|| {
+        let mut all = vec![body::CORRIN, body::VANTRY];
+        let desks = scene().iter().filter(|b| b.place.points.iter().any(|p| p.name.starts_with("term_call"))).map(|b| b.pose.frame);
+        for f in desks.chain(ports().iter().map(|p| p.pose.frame)) {
+            if let FrameId::Body(id) = f {
+                if id > body::VANTRY && !all.contains(&id) {
+                    all.push(id);
+                }
+            }
+        }
+        all
+    })
 }
 
 /// Where ships stand, as [`pad_list`] has them.

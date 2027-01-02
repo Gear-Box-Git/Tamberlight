@@ -76,7 +76,7 @@ func _left_half_built() -> void:
 func _numbers() -> void:
 	var tower := FileAccess.get_file_as_string("res://../data/dialogue/tower.ron")
 	var link := UiGameLink.new()
-	for town: Array in [[5, "corrin", 26], [7, "vantry", 22]]:
+	for town: Array in [[5, "corrin", 26], [7, "vantry", 22], [56, "port", 12]]:
 		for pad: int in town[2]:
 			var n := str(pad + 1)
 			var line := {"type": "Cleared", "pad": pad}
@@ -84,7 +84,7 @@ func _numbers() -> void:
 			check(clip == "tower_%s_cleared_%s" % [town[1], n] and SoundBank.shared().has("voice/" + clip), "%s says pad %s, not %s" % [town[1], n, clip])
 			check(UiWords.tower(town[0], line).to_lower().contains("pad %s." % n), "%s writes pad %s" % [town[1], n])
 			check(str(link._landing({"state": "cleared", "pad": pad}).pad) == n, "the landing panel shows pad %s" % n)
-	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}."), "and the clips are read from the same words")
+	check(tower.contains("Pad {pad}.") and tower.contains("clear for pad {pad}.") and tower.contains("cleared for pad {pad}."), "and the clips are read from the same words")
 	link.free()
 	var ring := CorrinRing.new()
 	root.add_child(ring)
