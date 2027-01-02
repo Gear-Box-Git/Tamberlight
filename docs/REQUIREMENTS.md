@@ -298,7 +298,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 47, step 5: 37, step 6: 11
 
 ## AUD: Audio, music, effects
 
-- [ ] **AUD-001** **[STEP 1]** Sparse music, one theme per place and maker, only at real moments. _Accept:_ Trigger list documented; no looping bed. (step 1; J19; brief audio)
+- [x] **AUD-001** **[STEP 1]** Sparse music, one theme per place and maker, only at real moments. _Accept:_ Trigger list documented; no looping bed. (step 1; J19; brief audio) _Evidence:_ `client/audio/tests/music_test.gd`: "is in the lists of moments", "is not marked as a loop", "music stays rare", and each moment with those beside it that have none.
 - [x] **AUD-002** **[STEP 1]** Only your ship is heard in space. _Accept:_ Other ships' sounds are absent in vacuum. (step 1; #life; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "another ship is silent in space", "sound needs air at both ends".
 - [ ] **AUD-003** Distinct engine voice per maker. _Accept:_ Blind test names all seven. (step 6; #life; brief audio)
 - [ ] **AUD-004** Convincing storms, fire and weighty animation. _Accept:_ Capture review against artifact passes. (step 5; brief audio)

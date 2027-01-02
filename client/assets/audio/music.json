@@ -19,6 +19,136 @@
   "radius": 0.0,
   "seconds": 19.868
  },
+ "music/grindstone": {
+  "bus": "Music",
+  "files": [
+   "music/grindstone.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 49.123
+ },
+ "music/grindstone_short": {
+  "bus": "Music",
+  "files": [
+   "music/grindstone_short.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 14.644
+ },
+ "music/hale": {
+  "bus": "Music",
+  "files": [
+   "music/hale.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 58.926
+ },
+ "music/hale_short": {
+  "bus": "Music",
+  "files": [
+   "music/hale_short.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 18.051
+ },
+ "music/maker_dray": {
+  "bus": "Music",
+  "files": [
+   "music/maker_dray.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 20.237
+ },
+ "music/maker_finch": {
+  "bus": "Music",
+  "files": [
+   "music/maker_finch.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 22.809
+ },
+ "music/maker_harrow": {
+  "bus": "Music",
+  "files": [
+   "music/maker_harrow.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 24.692
+ },
+ "music/maker_ostrell": {
+  "bus": "Music",
+  "files": [
+   "music/maker_ostrell.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 23.022
+ },
+ "music/maker_patch": {
+  "bus": "Music",
+  "files": [
+   "music/maker_patch.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 22.051
+ },
+ "music/maker_reef": {
+  "bus": "Music",
+  "files": [
+   "music/maker_reef.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 24.545
+ },
+ "music/maker_volt": {
+  "bus": "Music",
+  "files": [
+   "music/maker_volt.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 20.417
+ },
+ "music/ondra": {
+  "bus": "Music",
+  "files": [
+   "music/ondra.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 53.91
+ },
+ "music/ondra_short": {
+  "bus": "Music",
+  "files": [
+   "music/ondra_short.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 17.447
+ },
  "music/oru": {
   "bus": "Music",
   "files": [
@@ -38,5 +168,35 @@
   "loop": false,
   "radius": 0.0,
   "seconds": 18.003
+ },
+ "music/patience": {
+  "bus": "Music",
+  "files": [
+   "music/patience.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 58.655
+ },
+ "music/sill": {
+  "bus": "Music",
+  "files": [
+   "music/sill.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 58.803
+ },
+ "music/sill_short": {
+  "bus": "Music",
+  "files": [
+   "music/sill_short.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 16.498
  }
 }
