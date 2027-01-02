@@ -27,8 +27,17 @@ func _run() -> void:
 	_ground_tiles()
 	await _lamps()
 	await _in_the_world()
+	_softened()
 	print("look: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
+
+
+## "Soften bright flashes" has a file of its own beside this one.
+func _softened() -> void:
+	var said := []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://look/tests/soften_test.gd"], said, true)
+	print("\n".join(said))
+	ok(code == 0, "softened flashes")
 
 
 func _grade() -> void:
@@ -250,6 +259,9 @@ func _in_the_world() -> void:
 	var drop: float = cave.get_node("Walls").ahead(3, down, 7.0)
 	ok(drop > 0.5 and drop < 4.0, "the cave's floor is %.1f m under the eyes" % drop)
 	ok(cave.get_node("Walls").ahead(3, down, 0.3) == 0.3, "and nothing is nearer than it is")
+	# Floors were a smear at the height of a person's eyes, with only noise on them.
+	for skin: ShaderMaterial in cave.get_node("Walls").skins:
+		ok(skin.get_shader_parameter("trodden") is Texture2D, "cave floor %d has grit and chips on it" % skin.get_shader_parameter("kind"))
 	cave.free()
 	ok(Look.open_eyes(2.0, 1.0) == Look.EXPOSURE, "a moon's day is as it was")
 	ok(Look.open_eyes(0.0, 1.0) > Look.EXPOSURE * 1.8, "eyes open up at night on a moon")

@@ -22,7 +22,7 @@ piece = KIT.piece
 STOREY = 3.0
 TERRACE_SLOPE = 0.13
 
-PLASTERS = ["#CDBFA6", "#BFA684", "#D2BC98", "#9C9A90", "#BC946E", "#A8694C", "#D8D0C0", "#96644C"]  # sand, cream and clay, and one grey
+PLASTERS = ["#CDBFA6", "#BFA684", "#D2BC98", "#A39781", "#BC946E", "#A8694C", "#D8D0C0", "#96644C"]  # sand, cream and clay, and one warm grey: a true grey looks blue beside the red rock
 
 
 def quad(m, mat, at, u, v, color=1.0):

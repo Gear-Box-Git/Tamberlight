@@ -1,11 +1,23 @@
 //! What trade and the law know of each other.
 
 use super::*;
+use tl_core::msg::Watched;
 
 impl Fight {
     /// The trade tax where this person is, as they were last told it, in hundredths of a percent.
     pub fn area_tax(&self, who: AccountId) -> Option<i64> {
         self.fighters.get(&who)?.told.area.map(|a| a.2)
+    }
+
+    /// Whether a place has any law, also while the law is switched off.
+    pub fn is_lawful(body: u16) -> bool {
+        let area = law::area(FrameId::Body(body));
+        law::AREAS.iter().any(|a| a.0 == area && !a.1)
+    }
+
+    /// How closely the law watches a place.
+    pub fn watched(&mut self, body: u16, now: i64) -> Watched {
+        self.law.threat(law::area(FrameId::Body(body)), now).0.map_or(Watched::Never, Watched::At)
     }
 
     /// What the law pays for bringing this person in, if it wants them.
