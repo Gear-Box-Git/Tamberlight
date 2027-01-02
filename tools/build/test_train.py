@@ -208,6 +208,15 @@ def pull(number, *labels):
     return {"number": number, "labels": [{"name": l} for l in ("land", *labels)]}
 
 
+class Waking(unittest.TestCase):
+    def test_a_label_pushes_no_waiting_group_aside(self):
+        """Ten that had to land for a release lost their turn to the label of an eleventh."""
+        for states, starts in (((), True), (("completed", "cancelled"), True), (("in_progress", "completed"), True), (("pending", "in_progress"), False), (("queued",), False)):
+            with mock.patch.object(train, "api", return_value={"workflow_runs": [{"status": s} for s in states]}), mock.patch.object(train, "again") as again, contextlib.redirect_stdout(io.StringIO()):
+                train.wake()
+            self.assertEqual(again.called, starts, states)
+
+
 class Blaming(unittest.TestCase):
     def test_only_those_that_can_affect_a_failed_check(self):
         changed = {"1": ["crates/tl-sim/src/a.rs"], "2": ["art/ships/a.py"], "3": ["client/ui/a.gd", "README.md"]}
