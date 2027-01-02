@@ -244,7 +244,7 @@ func _shape_now() -> int:
 		"Jobs": return hash([state.jobs, state.job_to, state.destination, state.ship.is_empty(), state.mine.get("where"), _board().is_empty()])
 		"Law", "Gear": return FightPages.shape(app, state.fight)
 		"Money": return hash([state.money_log, state.deals.get("open", false)])
-		"Crew": return hash([state.crew, state.social.get("open", false), state.playing])
+		"Crew": return hash([state.crew, state.social.get("open", false), state.playing, state.muted])
 		"Friends": return hash(state.social)
 		"News": return hash(state.news)
 		"Ship":
@@ -594,14 +594,15 @@ func _crew() -> void:
 			if str(c.get(k, "")) != "": where.append(str(c[k]))
 		words.add_child(UiKit.wrapped(". ".join(where), "Quiet"))
 		h.add_child(words)
-		h.add_child(UiKit.label("Talking" if c.get("talking", false) else ("Online" if on else "Offline"), "Body", "good" if on else "quiet"))
+		var word := "Muted" if c.get("name") in state.muted else "Talking" if c.get("talking", false) else "Online" if on else "Offline"
+		h.add_child(UiKit.label(word, "Body", "good" if on else "quiet"))
 		v.add_child(h)
 		v.add_child(UiKit.line())
+	# Muting and money are for anyone near, with friends switched on or not.
+	v.add_child(_small("People near you", func() -> void: go.emit("nearby"), "nearby"))
 	if state.social.get("open", false):
 		v.add_child(_small("Friends and party", func() -> void: go.emit("people"), "people"))
-		_page.add_child(UiKit.scroll(v))
-	else:
-		_page.add_child(_focus_scroll(v))
+	_page.add_child(UiKit.scroll(v))
 
 
 func _friends() -> void:

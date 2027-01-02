@@ -4,6 +4,9 @@
 use crate::{Act, Animal, Habitat, Spec};
 use glam::{DQuat, DVec3};
 
+/// How quickly the ground stops a body that falls on the run, m/s².
+const SKID: f64 = 9.0;
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Wish {
     /// Direction and speed. Zero to stop.
@@ -140,4 +143,24 @@ pub fn in_flow(a: &mut Animal, spec: &Spec, hab: &dyn Habitat, wish: Wish, carri
     if movable {
         a.set(if a.speed > 0.05 { Act::Go } else { Act::Stand });
     }
+}
+
+/// Killed on the move, a body goes on the way it went until the ground or the air has stopped it.
+pub fn carry_on(a: &mut Animal, hab: &dyn Habitat, dt: f64) {
+    let step = a.velocity(hab.up(a.pos)) * dt;
+    if step == DVec3::ZERO {
+        return;
+    }
+    let solid = crate::wildlife::on_solid(a.kind);
+    let next = solid.then(|| hab.ground(a.pos + step)).flatten().map_or(a.pos + step, |g| g.point);
+    let pace = a.speed.abs().max(a.slip.abs()).max(a.climb.abs());
+    // Skidding takes off so much each second, and floating a share of what is left.
+    let less = if solid { SKID * dt } else { (pace * 1.2 + 0.05) * dt };
+    let left = if hab.allowed(a.kind, next) { (1.0 - less / pace).max(0.0) } else { 0.0 };
+    if left > 0.0 {
+        a.pos = next;
+    }
+    a.speed *= left;
+    a.slip *= left;
+    a.climb *= left;
 }

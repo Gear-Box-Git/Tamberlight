@@ -39,6 +39,9 @@ is up at any hour. At weather posts a screen tells when the next storm comes, an
 one tells what is running short and what pays. Many have a desk that buys and sells, and
 many can repair your ship. Crates you buy wait beside the pad.
 
+There are six stories, in any order. Open the slate (Tab) and choose Stories: it says who
+begins each and where they are, and can lead you there. Every story has three endings.
+
 You can buy guns at the gunsmith and armour at the outfitter. You can be hurt, and a bed in
 a clinic mends you. Your suit keeps out heat and cold only so far: the Health page on the wrist
 slate says how warm it is and what your suit stands. Hunger and thirst come slowly and never

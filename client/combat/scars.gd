@@ -47,15 +47,17 @@ func show_look(look: Dictionary, quiet: bool) -> void:
 		marks.append(o)
 	for o in left:
 		o["decal"].queue_free()
-	for o in marks:
-		o["decal"].emission_energy = 6.0 * o["hot"]
+	if not Soften.on(): # softened, _process brings the glow up
+		for o in marks:
+			o["decal"].emission_energy = 6.0 * o["hot"]
 
 
 func _process(dt: float) -> void:
 	for m in marks:
 		if m["hot"] > 0.0:
 			m["hot"] = maxf(m["hot"] - dt / COOLS, 0.0)
-			m["decal"].emission_energy = 6.0 * m["hot"] * m["hot"]
+			var lit: float = 6.0 * m["hot"] * m["hot"]
+			m["decal"].emission_energy = move_toward(m["decal"].emission_energy, lit * Soften.DIM, dt * 6.0) if Soften.on() else lit
 
 
 ## A cold mark, for anything else that is burnt. The caller gives it a size and a place: it looks along its own -y.
@@ -79,6 +81,7 @@ func _decal(m: Dictionary) -> Decal:
 	d.cull_mask = OUTSIDE
 	d.texture_albedo = _burnt
 	d.texture_emission = _ember
+	d.emission_energy = 0.0 # until it is hot
 	d.size = _size(m)
 	# Only what faces outwards is burnt, not the cabin wall behind it.
 	d.normal_fade = 0.35

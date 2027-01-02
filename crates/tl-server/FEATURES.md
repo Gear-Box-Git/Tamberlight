@@ -20,7 +20,7 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `fight`, `outposts`, `wick`, `craft` (guns, suits and ship parts of players' own making), `bases`, `social`, `survival` (warmth, dose, hunger, breath and blacking out in hard turns; part of `fight`), `ships`, `stories` (which brings `outposts` with it), `animals`. Do not add a flag of your own. Ship combat is finished enough to be on in every game: its name, `combat`, is still accepted and still listed to clients.
 
-`Preview::OPEN` lists those that are finished: `trade`, `fight` (guns on foot, injuries and the law), `survival`, `outposts`, `bases`, `life` and `social` so far. The server program switches on what `Preview::open_in` gives for the kind of world, so nobody has to name them: all of them, but `social` not in single player. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
+`Preview::OPEN` lists those that are finished: `trade`, `fight` (guns on foot, injuries and the law), `survival`, `outposts`, `bases`, `stories`, `life` and `social` so far. The server program switches on what `Preview::open_in` gives for the kind of world, so nobody has to name them: all of them, but `social` not in single player. A `Game` in a test has only what the test turns on. `ships` is never added: it lends any ship for nothing, which is for tests. In play, ships are bought, and the seller offers each one that fits a hangar at Corrin.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
@@ -109,6 +109,16 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Ship doors and the air behind them: `airlock.rs`, with the rules in `tl_sim::air`. Never set a door of a ship yourself; use `ask_ship_door`.
 - Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.
+
+## Halls that open a copy
+
+The arrivals hall holds 100. Whoever comes when it is full is in a copy of it (`copies.rs`, NET-007): the same place, with the same floor, where people of the other copy are not. `Game::copies` knows who is in which. Outside a hall everybody is together.
+
+- People are kept apart by what they are sent: list a person, or anything they carry, with `Sight::add_in`, and nobody in another copy hears of it.
+- Anything that looks for people near by has to leave out those for whom `Copies::apart` is true. Talk, voices, shots, blades, blasts, witnesses, care and arrests do.
+- Doors, lifts, counters and the computer's people are one for all copies. So are crates that stand on the floor.
+- A party comes together in one copy, and whoever is after somebody, in a fight or as a marshal, comes to theirs, full or not. So nobody gets away by going in.
+- Whoever steps out has 30 seconds to come back to the same copy.
 
 ## Civil ships at the ports
 

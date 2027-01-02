@@ -39,7 +39,7 @@ impl Fight {
     }
 
     pub(super) fn in_reach(&self, h: &Here, who: AccountId, on: EntityId) -> Result<AccountId, Refusal> {
-        let on = self.who(on)?;
+        let on = self.beside(who, on)?;
         let (a, b) = (self.fighters.get(&who).ok_or(Refusal::Gone)?, &self.fighters[&on]);
         if apart(h.around, &a.foot.pose(), &b.foot.pose()) > REACH { Err(Refusal::TooFar) } else { Ok(on) }
     }

@@ -1,6 +1,7 @@
 //! One person as a fighter: their body, what they carry and how they hold it.
 
 use super::{npc::Mind, Say};
+use crate::game::copies::Copy;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
@@ -370,6 +371,8 @@ pub struct Fighter {
     pub foot: FootState,
     pub seated: bool,
     pub online: bool,
+    /// The copy of a hall they are in. People in another copy of it are not there for them.
+    pub copy: Option<Copy>,
     pub input: FootInput,
     /// No input has come from them for a while, or they hold the trigger since then and the gun is not up again yet.
     pub unheard: bool,
@@ -485,6 +488,7 @@ impl Fighter {
             hold: hold::Hold::default(),
             press: GunInput::default(),
             stats: None,
+            copy: None,
             doing: None,
             given_up: false,
             up_at: Tick(0),

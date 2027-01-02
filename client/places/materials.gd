@@ -12,6 +12,9 @@ const UNDER := 2.0
 const COARSE: Array[String] = ["floor_polished", "grown_floor", "apron", "apron_dry", "pad_slab", "pad_dry"]
 const COARSE_ROCK: Array[String] = ["hill_rock", "hill_stone", "cliff", "strata", "strata_near", "rock"]
 const FLOOR_BACK := 1.08
+## Walls and floors that somebody cleans every night: halls, clinics, washrooms. With a workshop's wear they looked stained.
+const CLEAN: Array[String] = ["plaster_white", "terrazzo", "terrazzo_hall", "tile_white"]
+const CLEAN_BACK := 1.012
 const ROCK_SIZE := 1.7  ## Metres.
 const ROCK_BACK := 1.05
 const ON_SALT: Array[String] = ["stack_halfway"]
@@ -102,6 +105,8 @@ static func worn(name: String) -> StandardMaterial3D:
 		lay_over(m, "grain_rock", ROCK_SIZE, ROCK_BACK, true)
 	elif name in COARSE:
 		lay_over(m, "grain_floor", WEAR_SIZE, FLOOR_BACK, true)
+	elif name in CLEAN:
+		lay_over(m, "wear_clean", WEAR_SIZE, CLEAN_BACK)
 	else:
 		lay_over(m, "wear", WEAR_SIZE)
 	m.uv2_world_triplanar = true
